@@ -44,7 +44,7 @@ const OPTIC = args.optic;
 const RAIL = args.rail;
 const MUZZLE = args.muzzle;
 const FOREGRIP = args.foregrip;
-if (FOREGRIP !== undefined && (FOREGRIP !== 'dd_vertical' || WEAPON === 'pistol' || args.list))
+if (FOREGRIP !== undefined && (FOREGRIP !== 'dd_vertical' || args.list))
   throw new Error('Use --foregrip=dd_vertical with a long-gun capture.');
 const requested: unknown = {
   optic: OPTIC === undefined || OPTIC === 'none' ? null : OPTIC,

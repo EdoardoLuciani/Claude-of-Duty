@@ -1,16 +1,15 @@
 import * as THREE from 'three';
 
 import fits from '../../tools/blender/foregrips/fit-review.json' with { type: 'json' };
-import { disposeMaterials } from '../core/dispose-materials.ts';
 import { hasOwn } from '../core/guards.ts';
-import { isMesh } from '../core/three-guards.ts';
 import { loadWeaponGLTF } from '../weapons/asset-loader.ts';
 import { convertWeaponScene } from '../weapons/asset-material.ts';
-import { PICATINNY_PITCH } from '../weapons/attachments.ts';
+import { disposeAttachmentAsset, PICATINNY_PITCH } from '../weapons/attachments.ts';
 import { requiredNode } from '../weapons/authored-model.ts';
 import type { WeaponId } from '../weapons/defs.ts';
 import type { WeaponEntry } from '../weapons/runtime-types.ts';
 
+const PREVIEW_NODE = 'dd-vertical-preview';
 const FIT_MODELS = {
   rifle: 'm4',
   shotgun: 'm590',
@@ -30,30 +29,28 @@ export async function mountForegripPreview(
   const id = entry.id;
   if (!hasOwn(FIT_MODELS, id)) throw new Error(`[capture] ${id} has no DD Vertical seat`);
   const candidate = fits[FIT_MODELS[id]].dd_vertical;
-  if ('poseFrom' in candidate && candidate.poseFrom !== 'm4') {
-    throw new Error(`[capture] unknown foregrip pose source for ${id}: ${candidate.poseFrom}`);
+  let fit: typeof fits.m4.dd_vertical;
+  if ('poseFrom' in candidate) {
+    if (candidate.poseFrom !== 'm4') {
+      throw new Error(`[capture] unknown foregrip pose source for ${id}: ${candidate.poseFrom}`);
+    }
+    fit = { ...fits.m4.dd_vertical, ...candidate };
+  } else {
+    fit = candidate;
   }
-  const fit = 'poseFrom' in candidate ? { ...fits.m4.dd_vertical, ...candidate } : candidate;
   const { pose } = fit;
   const mount = requiredNode(entry.model.root, 'MOUNT_foregrip');
-  if (mount.getObjectByName('dd-vertical-preview')) return;
+  if (mount.getObjectByName(PREVIEW_NODE)) return;
 
   const { scene } = await loadWeaponGLTF(renderer, 'models/attachments/dd_vertical.runtime.glb');
   const socket = requiredNode(scene, 'SOCKET_mount').getWorldPosition(new THREE.Vector3());
   const materials = convertWeaponScene(scene, undefined, true);
-  const release = (): void => {
-    scene.removeFromParent();
-    scene.traverse((object): void => {
-      if (isMesh(object)) object.geometry.dispose();
-      object.dispose();
-    });
-    disposeMaterials(materials);
-  };
-  if (entry.group.parent !== viewRig || mount.getObjectByName('dd-vertical-preview')) {
+  const release = (): void => disposeAttachmentAsset(scene, materials);
+  if (entry.group.parent !== viewRig || mount.getObjectByName(PREVIEW_NODE)) {
     release();
     return;
   }
-  scene.name = 'dd-vertical-preview';
+  scene.name = PREVIEW_NODE;
   scene.position.set(0, fit.inset, -fit.slot * PICATINNY_PITCH).sub(socket);
   mount.add(scene);
 
@@ -71,21 +68,12 @@ export async function mountForegripPreview(
     .multiply(entry.model.root.getWorldQuaternion(new THREE.Quaternion()))
     .multiply(new THREE.Quaternion().fromArray(fit.quaternion));
 
-  const update = animation.update.bind(animation);
   const handTarget = animation.handTarget.bind(animation);
   const applyHands = animation.applyHands.bind(animation);
   const dispose = animation.dispose.bind(animation);
-  let held = true;
-  animation.update = (...args): void => {
-    update(...args);
-    const clip = args[1];
-    held =
-      clip === null ||
-      (clip === 'pump' && fit.clips.includes('Pump')) ||
-      (clip === 'cycle' && fit.clips.includes('Bolt_Cycle'));
-  };
+  const held = (): boolean => animation.name !== null && fit.clips.includes(animation.name);
   animation.handTarget = (side, pos, quat): void => {
-    if (side !== 'left' || !held) {
+    if (side !== 'left' || !held()) {
       handTarget(side, pos, quat);
       return;
     }
@@ -96,7 +84,7 @@ export async function mountForegripPreview(
   };
   animation.applyHands = (left, right): void => {
     applyHands(left, right);
-    if (!held) return;
+    if (!held()) return;
     for (let i = 0; i < 4; i++) {
       left.fingers[i].root.rotation.set(0, pose.fingerSpread[i], 0);
       for (let j = 0; j < 3; j++) left.fingers[i].joints[j].rotation.set(-pose.fingers[i][j], 0, 0);
