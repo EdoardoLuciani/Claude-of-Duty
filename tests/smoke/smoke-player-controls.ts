@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
 
-import * as THREE from 'three';
-
 /** Player consumers of canonical controls, exercised in fixed/update input phase order. */
 import type { EngineContext } from '../../src/core/context.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
@@ -16,7 +14,7 @@ import { PlayerSystem } from '../../src/player/index.ts';
 import { LedgeProbe } from '../../src/player/mantle.ts';
 import { LEDGE_NONE } from '../../src/player/mantle.ts';
 import { Movement } from '../../src/player/movement.ts';
-import { FLASHLIGHT, HEALING, MOVE } from '../../src/player/tuning.ts';
+import { HEALING, MOVE } from '../../src/player/tuning.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import type { Viewmodel } from '../../src/weapons/viewmodel.ts';
@@ -57,7 +55,7 @@ function fixture(): PlayerFixture {
   weapons.player = player;
   weapons.states.set('rifle', weapons._makeState('rifle'));
   weapons.viewmodel = partialFixture<Viewmodel>({
-    active: partialFixture<WeaponEntry>({ id: 'rifle', flashlightEmitter: new THREE.Object3D() }),
+    active: partialFixture<WeaponEntry>({ id: 'rifle' }),
     clipName: null,
     stopClip(): void {},
     holdBandage(): void {},
@@ -76,7 +74,6 @@ function fixture(): PlayerFixture {
   player.rig = new CameraRig(ctx);
   player.health = new Health(ctx, player.rig);
   player.healCtrl = new HealController(player);
-  player.flashlight = new THREE.SpotLight(FLASHLIGHT.color, 0);
   player.physics = new PhysicsSystem();
   player.movement.probe = new LedgeProbe(null);
   player.movement.probe.probe = (): typeof LEDGE_NONE => LEDGE_NONE;
@@ -110,123 +107,9 @@ function fixture(): PlayerFixture {
     input.beginFrame();
     for (let i = 0; i < steps; i++) player.fixedUpdate(ctx.time.fixed, ctx);
     player.update(dt, ctx);
-    player.updateMountedFlashlight(dt);
     input.endFrame();
   }
   return { input, player, ctx, events, frame };
-}
-
-for (const steps of [0, 1, 3]) {
-  const { input, player, ctx, frame } = fixture();
-  input._onKeyDown(
-    partialFixture<KeyboardEvent>({ code: 'KeyF', repeat: false, preventDefault(): void {} })
-  );
-  assert.equal(
-    input.actionPressed('flashlight'),
-    false,
-    'pending DOM input is not a frame snapshot'
-  );
-  ctx.time.frame++;
-  input.beginFrame();
-  for (let i = 0; i < steps; i++) {
-    player.fixedUpdate(ctx.time.fixed, ctx);
-    assert.equal(player.flashlightOn, false, 'fixed steps do not consume flashlight presses');
-  }
-  player.update(1 / 60, ctx);
-  input.endFrame();
-  assert.equal(player.flashlightOn, true, `${steps} fixed steps: F toggles in update`);
-  assert.equal(player.flashlight.intensity, 0, 'switch waits for the final weapon pose');
-  player.updateMountedFlashlight(1 / 60);
-  assert.equal(player.flashlight.intensity, FLASHLIGHT.intensity);
-  assert.equal(input.action('use'), false, 'F never activates interact');
-  assert.equal(
-    input.actionPressed('flashlight'),
-    true,
-    'consumer reads do not drain snapshot edges'
-  );
-  frame({ steps });
-  assert.equal(input.actionPressed('flashlight'), false, 'next beginFrame clears the old edge');
-  assert.equal(player.flashlightOn, true, 'holding F does not retoggle');
-  frame({ steps, down: ['KeyT'], up: ['KeyF'] });
-  assert.equal(input.action('use'), true, 'T holds interact');
-  assert.equal(input.action('flashlight'), false, 'T never holds flashlight');
-  assert.equal(player.flashlightOn, true, 'T does not toggle flashlight');
-  frame({ steps });
-  assert.equal(input.action('use'), true, 'interact remains held without a fresh edge');
-  assert.equal(input.actionPressed('use'), false);
-  frame({ steps, down: ['KeyF'], up: ['KeyT'] });
-  assert.equal(player.flashlightOn, false, 'fresh F toggles off');
-  assert.equal(player.flashlight.intensity, 0);
-}
-
-for (const guard of ['zero-dt', 'control-disabled', 'input-disabled', 'frozen', 'dead']) {
-  const { player, input, frame } = fixture();
-  player.setFlashlightEnabled(true);
-  player.updateMountedFlashlight(1 / 60);
-  if (guard === 'control-disabled') player.setControlEnabled(false);
-  if (guard === 'input-disabled') input.enabled = false;
-  if (guard === 'frozen') input.frozen = true;
-  if (guard === 'dead') {
-    player.health.dead = true;
-    player._death.active = true;
-  }
-  frame({ down: ['KeyF'], dt: guard === 'zero-dt' ? 0 : 1 / 60, steps: 0 });
-  assert(player.flashlightOn, `${guard} blocks F without resetting the switch`);
-  assert.equal(player.flashlight.shadow.needsUpdate, guard !== 'dead');
-}
-{
-  const { player, ctx, frame } = fixture();
-  const active = ctx.get('weapons').viewmodel.active;
-  assert(active?.flashlightEmitter);
-  const emitter = active.flashlightEmitter;
-  active.flashlightEmitter = null;
-  player.setFlashlightEnabled(true);
-  frame({ down: ['KeyF'] });
-  assert.equal(
-    player.flashlight.intensity,
-    0,
-    'neither the setter nor F can light an unequipped gun'
-  );
-  assert(!player.flashlightOn);
-  active.flashlightEmitter = emitter;
-  emitter.position.set(0.2, -0.1, -0.5);
-  emitter.rotation.y = Math.PI / 2;
-  ctx.camera.position.set(3, 2, 1);
-  ctx.camera.quaternion.identity();
-  ctx.camera.fov = 90;
-  ctx.viewCamera.fov = (Math.atan(0.5) * 360) / Math.PI;
-  player.setFlashlightEnabled(true);
-  player.updateMountedFlashlight(1 / 60);
-  const light = player.flashlight;
-  assert(light.position.distanceTo(new THREE.Vector3(3.4, 1.8, 0.5)) < 1e-8);
-  assert(light.target.position.distanceTo(new THREE.Vector3(2.4, 1.8, 0.5)) < 1e-8);
-  player.physics.raycastAny = (): boolean => true;
-  player.updateMountedFlashlight(1 / 60);
-  assert(
-    player.flashlightOn && light.intensity === 0 && !light.shadow.needsUpdate,
-    'a clipped lens does not light past the wall'
-  );
-  player.physics.raycastAny = (): boolean => false;
-  player.movement.mantleMotion.active = true;
-  player.updateMountedFlashlight(1 / 60);
-  player.setFlashlightEnabled(false);
-  assert(
-    player.flashlightOn && light.intensity === 0,
-    'a mantle suspends the beam and blocks switching'
-  );
-  player.movement.mantleMotion.active = false;
-  player.updateMountedFlashlight(1 / 60);
-  assert.equal(
-    light.intensity,
-    FLASHLIGHT.intensity,
-    'the same weapon resumes its light after the mantle'
-  );
-  player.respawn();
-  assert(
-    player.flashlightOn && light.intensity === 0,
-    'respawn suppresses output, not the retained build switch'
-  );
-  assert.equal(player.flashlight, light, 'the spotlight is retained');
 }
 
 for (const steps of [1, 3]) {
@@ -320,10 +203,7 @@ for (const [code, stance] of [
     'partial walking hold grants nothing'
   );
   frame({ down: ['KeyF', 'KeyT'] });
-  assert.ok(
-    !player.flashlightOn && input.action('use') && player.healCtrl.active,
-    'F cannot switch a stowed light, and F/T do not interrupt the heal hold'
-  );
+  assert.ok(input.action('use') && player.healCtrl.active, 'F/T do not interrupt the heal hold');
   for (let i = 0; i < 180 && player.healCtrl.active; i++) frame();
   assert.deepEqual(
     [player.health.value, player.bandages],

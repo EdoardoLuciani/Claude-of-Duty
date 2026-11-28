@@ -23,6 +23,7 @@ import { ProjectileSim } from '../../src/weapons/ballistics.ts';
 import { buildManifestClips, Clip } from '../../src/weapons/clips.ts';
 import { WEAPON_IDS } from '../../src/weapons/defs.ts';
 import type { WeaponId } from '../../src/weapons/defs.ts';
+import { FLASHLIGHT, WeaponFlashlight } from '../../src/weapons/flashlight.ts';
 import { HandEquipment } from '../../src/weapons/hand-equipment.ts';
 import { MAX_SHOTS_PER_FRAME } from '../../src/weapons/index.ts';
 import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
@@ -360,52 +361,85 @@ for (const [primary, first, second] of [
 
   wp.viewmodel.stopClip();
   wp.viewmodel.active = rifle;
-  player.ctx = wp.ctx;
-  assert(wp.physics);
-  player.physics = wp.physics;
-  player.flashlight = new THREE.SpotLight(0xffffff, 0);
+  wp._flashlight = new WeaponFlashlight(new THREE.Scene(), FLASHLIGHT.shadowMapSize);
+  const light = wp._flashlight.light;
+  // Late update samples the final weapon pose; the harness only runs update.
+  const lit = (): boolean => {
+    wp._updateFlashlight(1 / 60);
+    return light.intensity > 0;
+  };
   const combo = { ...BASE_ATTACHMENTS, rail: 'tlr_rm1' } as const;
   const pistol = wp.viewmodel.weapons.get('pistol');
   assert(pistol);
   Object.assign(pistol, { def: weaponState(wp, 'pistol').def, ...mountableWeapon('pistol') });
   assert(wp.setAttachments('pistol', combo) && wp.setAttachments('rifle', combo));
-  assert(!wp.state.laserEnabled && !player.flashlightOn, 'both TLR switches start off');
+  assert(!wp.state.laserEnabled && !wp.state.flashlightEnabled, 'both TLR switches start off');
+  assert.equal(wp.getHudState().flashlight, 'off');
   tap('KeyL');
-  assert(wp.state.laserEnabled && !player.flashlightOn);
-  player.setFlashlightEnabled(true);
-  tap('KeyL');
-  assert(!wp.state.laserEnabled && player.flashlightOn, 'L does not change the TLR flashlight');
-  player.updateMountedFlashlight(1 / 60);
-  assert(player.flashlight.intensity > 0 && wp.setWeapon('pistol'));
-  assert(player.flashlightOn && player.flashlight.intensity === 0, 'holster suppresses the beam');
+  assert(wp.state.laserEnabled && !wp.state.flashlightEnabled, 'L does not change the flashlight');
+  frame({ down: ['KeyF'] });
+  assert(wp.state.flashlightEnabled && wp.state.laserEnabled, 'F does not change the laser');
+  assert.equal(light.intensity, 0, 'the switch waits for the final weapon pose');
+  frame();
+  assert(wp.state.flashlightEnabled, 'holding F does not retoggle');
+  frame({ up: ['KeyF'] });
+  assert(lit() && light.shadow.needsUpdate && wp.getHudState().flashlight === 'on');
+  assert(wp.physics);
+  const raycastAny = wp.physics.raycastAny.bind(wp.physics);
+  wp.physics.raycastAny = (): boolean => true;
+  assert(!lit() && wp.state.flashlightEnabled, 'a clipped lens goes dark without a toggle');
+  assert.equal(wp.getHudState().flashlight, 'blocked');
+  wp.physics.raycastAny = raycastAny;
+  tap('KeyF');
+  assert(!wp.state.flashlightEnabled && light.intensity === 0, 'a fresh F switches off at once');
+  assert(!lit(), 'an off switch stays dark');
+  tap('KeyF');
+  assert(lit());
+  for (const gate of ['zero-dt', 'frozen', 'disabled', 'dead', 'control', 'mantle']) {
+    input.frozen = gate === 'frozen';
+    input.enabled = gate !== 'disabled';
+    player.health.dead = gate === 'dead';
+    player.controlEnabled = gate !== 'control';
+    player.movement.mantleMotion.active = gate === 'mantle';
+    frame({ down: ['KeyF'], dt: gate === 'zero-dt' ? 0 : 1 / 60 });
+    frame({ up: ['KeyF'] });
+    assert(wp.state.flashlightEnabled, `${gate} ignores F without resetting the switch`);
+    assert.equal(lit(), gate !== 'dead' && gate !== 'mantle', `${gate} emission`);
+  }
+  player.controlEnabled = input.enabled = true;
+  input.frozen = player.health.dead = player.movement.mantleMotion.active = false;
+  assert(lit(), 'the same weapon resumes its light after the gate clears');
+  assert(wp.setWeapon('pistol'));
+  assert(wp.state.flashlightEnabled && light.intensity === 0, 'holster suppresses the beam');
   wp.setWeaponImmediate('pistol');
   wp.viewmodel.active = pistol;
-  assert(!player.flashlightOn, 'another fitted weapon does not inherit the switch');
+  assert(
+    !wp.state.flashlightEnabled && !lit(),
+    'another fitted weapon does not inherit the switch'
+  );
   wp.setWeaponImmediate('rifle');
   wp.viewmodel.active = rifle;
-  player.updateMountedFlashlight(1 / 60);
-  assert(
-    player.flashlightOn && player.flashlight.intensity > 0,
-    'drawing the rifle resumes its beam'
-  );
+  assert(wp.state.flashlightEnabled && lit(), 'drawing the rifle resumes its beam');
   tap('KeyG');
-  player.setFlashlightEnabled(false);
-  assert(
-    player.flashlightOn && player.flashlight.intensity === 0,
-    'busy hands suppress the beam and reject toggles'
-  );
+  tap('KeyF');
+  assert(wp.state.flashlightEnabled && !lit(), 'busy hands suppress the beam and reject F');
   wp.setWeaponImmediate('rifle');
+  assert(wp.beginHeal() && light.intensity === 0);
+  tap('KeyF');
+  assert(wp.state.flashlightEnabled, 'healing blocks the flashlight switch');
+  wp.endHeal();
   assert(wp.setAttachments('rifle', BASE_ATTACHMENTS));
-  assert(!player.flashlightOn && wp.setAttachments('rifle', combo), 'removal discards the switch');
-  player.setFlashlightEnabled(true);
+  assert(!wp.state.flashlightEnabled && wp.setAttachments('rifle', combo), 'removal discards it');
+  tap('KeyF');
+  assert(lit());
   wp._onPlayerDeath();
   assert(
-    player.flashlightOn && player.flashlight.intensity === 0,
+    wp.state.flashlightEnabled && light.intensity === 0,
     'death stops emission without changing the switch'
   );
   wp.resetForNewGame();
   assert(
-    !player.flashlightOn && wp.flashlightEmitter === null,
+    !wp.state.flashlightEnabled && wp.flashlightEmitter === null,
     'new run discards the combo and switch'
   );
 }

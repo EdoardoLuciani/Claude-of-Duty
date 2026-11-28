@@ -6,6 +6,17 @@ import type { EngineSystems } from '../core/context.ts';
 import { MASK } from '../physics/surfaces.ts';
 import { viewRayToWorld } from './viewmodel.ts';
 
+/** Whether the first-person lens has crossed a world surface as seen from the eye. */
+export function lensBehindWorld(
+  physics: EngineSystems['physics'],
+  camera: THREE.Camera,
+  lens: THREE.Vector3,
+  scratch: THREE.Vector3
+): boolean {
+  scratch.subVectors(lens, camera.position);
+  return physics.raycastAny(camera.position, scratch, scratch.length(), MASK.WORLD);
+}
+
 /** One retained world draw for the beam and surface spot; no lights or decals.
  * Only transforms/attributes change when mounted: the shader is warmed at boot. */
 export class WeaponLaser {
@@ -71,8 +82,7 @@ export class WeaponLaser {
     // Sampling after the firing overlay keeps the ribbon on the lens and along
     // its -Z axis during sway, recoil and ADS alike.
     viewRayToWorld(camera, viewCamera, this.direction, this.origin);
-    this.up.subVectors(this.origin, camera.position);
-    if (physics.raycastAny(camera.position, this.up, this.up.length(), MASK.WORLD)) {
+    if (lensBehindWorld(physics, camera, this.origin, this.up)) {
       this.mesh.visible = false;
       return;
     }

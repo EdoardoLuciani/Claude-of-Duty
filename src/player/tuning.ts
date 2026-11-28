@@ -10,23 +10,6 @@ const JUMP_APEX = 0.6;
 /** v = sqrt(2 g h) — solved from the apex so tuning the apex is meaningful. */
 export const JUMP_SPEED = Math.sqrt(2 * Math.abs(GRAVITY) * JUMP_APEX);
 
-export const FLASHLIGHT = Object.freeze({
-  color: 0xfff7ec,
-  intensity: 144,
-  range: 30,
-  angle: 46 * DEG,
-  penumbra: 0.58,
-  decay: 1.45,
-  profileSize: 128,
-  hotspotWidth: 0.3,
-  spill: 0.5,
-  spillFadeStart: 0.32,
-  shadowMapSize: 1024,
-  shadowNear: 0.025,
-  shadowBias: -0.0002,
-  shadowNormalBias: 0.008,
-});
-
 export const STANCE = {
   stand: {
     name: 'stand',
