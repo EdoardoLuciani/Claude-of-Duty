@@ -133,11 +133,13 @@ const STANDALONE_TOOLS: Partial<Record<ModelId, string[]>> = {
   railway: ['tools/blender/railway', 'tools/blender/exps3/build.py'],
   exps3: ['tools/blender/exps3'],
   tor_mini: ['tools/blender/tor_mini'],
+  tlr_rm1: ['tools/blender/tlr_rm1'],
   dd_vertical: ['tools/blender/foregrips/build.py'],
   field_radio: ['tools/blender/field_radio/build.py'],
 };
 const BLENDER_ARGS: Partial<Record<ModelId, readonly string[]>> = {
   dd_vertical: ['--', 'dd_vertical'],
+  tlr_rm1: ['--', '--optimize'],
 };
 
 /** One Blender build plus its gltfpack cook for a MODEL_COOKS entry. */

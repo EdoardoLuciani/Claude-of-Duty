@@ -396,7 +396,7 @@ artwork is mapped in `src/ui/market-art.ts`; its provenance lives in
 `optic: null` uses irons. Viewmodel entries hold the mounted instances and their
 resolved data, never a copy of the build.
 `src/weapons/attachment-rules.ts` owns the finite catalog (`railway | acog | scope | exps3`
-optics, TOR Mini `laser`, and `suppressor | m4_72` for the muzzle),
+optics, TOR Mini `laser` or TLR RM 1 `tlr_rm1` for the rail, and `suppressor | m4_72` for the muzzle),
 compatibility and effective-definition resolution without importing weapon loading or mounting.
 `src/weapons/attachments.ts` owns asset loading and the shared gameplay/inspection mount solver.
 `src/market/attachments.ts` owns prices, not compatibility. Market holds one
@@ -407,7 +407,10 @@ ownership, so a rejected build never drops the old gun.
 
 `WeaponDef.fits` is a per-slot partial record keyed by attachment ID: each entry
 enables a verified fit and holds its data (`fits.optic[id].eyeRelief`, optional
-`railSlots` at `PICATINNY_PITCH`, `fits.muzzle[id].model`; rail entries are empty).
+`railSlots` at `PICATINNY_PITCH`, `fits.muzzle[id].model`, and optional rail mount override
+and local forward offset). TOR Mini and TLR share one rail slot even on the EVOLYS's
+separate seats; confirming replacement discards the old module without refund. The TLR
+is a visual-only option: neither of its emitters is wired to the player or preview.
 The suppressor shares a catalog ID across its can models. The M4-72 Brake shares
 one model across its verified fits. Stock, suppressor and brake are mutually exclusive.
 `isAttachmentConfig()` is the shared compatibility rule for gameplay, URL/debug input
@@ -424,9 +427,9 @@ asset disables only that key, never the base weapon. Weapons own shared assets;
 mounts and inspection clones own transforms only. `weapons.setAttachments(id, config)`
 changes an owned, loaded weapon synchronously outside the frame loop.
 `mountAttachments()` validates all assets/datums before attaching groups under
-`MOUNT_optic`/`MOUNT_rail`/`MOUNT_muzzle` and switching authored hardware via
-`slotVisuals()`. Fixed side rails remain part of the base weapon when the laser is
-removed. The MCX, MPX and AX338 also have baked-in underside rail adapters.
+`MOUNT_optic`/`MOUNT_rail`/`MOUNT_muzzle` (or a fit's named rail mount) and switching
+authored hardware via `slotVisuals()`. Rail hardware, including the EVOLYS's combo
+adapter, remains part of the base model when the module is removed. The MCX, MPX and AX338 also have baked-in underside rail adapters.
 On the long guns, `MOUNT_foregrip` is a shared Blender-fit and developer-capture
 datum, not a catalog slot. The opt-in capture attaches the DD Vertical to this
 datum and reads the reviewed held hand pose without changing the stored build.
@@ -444,8 +447,8 @@ the same resolver against the authored base.
 Frame-time reticle, ADS, laser and fire consumers allocate nothing.
 
 Optics define `MOUNT_base` and `SOCKET_sight`; rigid attachments define
-`SOCKET_mount` plus `SOCKET_laser` or `SOCKET_muzzle`, in metres, -Z forward,
-+Y up, unit scale. Catalog `OpticData` owns magnification, sensitivity, reticle,
+`SOCKET_mount` plus their output datums (`SOCKET_laser`, `SOCKET_flashlight` or
+`SOCKET_muzzle`), in metres, -Z forward, +Y up, unit scale. Catalog `OpticData` owns magnification, sensitivity, reticle,
 glass and scope presentation, not weapon class. Mounting resolves the active bore
 exit (fitted device, else the weapon's `SOCKET_muzzle`) once; `viewmodel.muzzleWorld()`
 reads it for ballistics/FX; ejection stays at `SOCKET_ejection`. Fitted exits share

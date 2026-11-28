@@ -6,7 +6,12 @@ import { BASE_ATTACHMENTS, buildDef, OPTIC_IDS } from '../../src/weapons/attachm
 import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import type { Viewmodel } from '../../src/weapons/viewmodel.ts';
 import { fixture } from '../lib/fixture.ts';
-import { mountableWeapon, opticAsset, rigidAsset } from '../lib/weapon-attachment-fixture.ts';
+import {
+  datums,
+  mountableWeapon,
+  opticAsset,
+  rigidAsset,
+} from '../lib/weapon-attachment-fixture.ts';
 
 /**
  * Bun smoke test for the market and armour systems — no browser.
@@ -356,15 +361,15 @@ weapons.viewmodel = fixture<Viewmodel>({
   reticle: new THREE.Object3D(),
   scopeOverlay: new THREE.Object3D(),
 });
-Object.assign(weapons, {
-  _attachments: {
-    railway: opticAsset(),
-    acog: opticAsset(),
-    laser: rigidAsset('SOCKET_laser'),
-    srd762ti: rigidAsset('SOCKET_muzzle'),
-    m4_72: rigidAsset('SOCKET_muzzle'),
-  },
-});
+const attachmentAssets = {
+  railway: opticAsset(),
+  acog: opticAsset(),
+  laser: rigidAsset('SOCKET_laser'),
+  srd762ti: rigidAsset('SOCKET_muzzle'),
+  m4_72: rigidAsset('SOCKET_muzzle'),
+  tlr_rm1: rigidAsset(undefined, datums('SOCKET_mount', 'SOCKET_flashlight', 'SOCKET_laser')),
+};
+Object.assign(weapons, { _attachments: attachmentAssets });
 market.openShop();
 market.credits = 1350;
 assert(market.beginBuild('pistol'));
@@ -475,6 +480,38 @@ assert.equal(market.credits, 0);
 assert(weaponState('lmg').def.suppressed, 'a mounted can suppresses fire audio/FX');
 assert(market.setBuild(BASE_ATTACHMENTS) && market.confirmBuild());
 assert.equal(weaponState('lmg').def.suppressed, false, 'removal restores the unsuppressed gun');
+
+// Both modules are one rail-slot choice, even on the EVOLYS's different seats.
+const lmgEntry = entries.get('lmg');
+assert(lmgEntry);
+const side = Object.assign(new THREE.Object3D(), { name: 'MOUNT_tlr_rm1' });
+lmgEntry.model.root.add(side);
+market.credits = 600;
+assert(market.setBuild({ ...BASE_ATTACHMENTS, rail: 'laser' }) && market.confirmBuild());
+const tor = lmgEntry.railGroup;
+assert(lmgEntry.laserEmitter && weaponState('lmg').laserEnabled);
+const combo = { ...BASE_ATTACHMENTS, rail: 'tlr_rm1' } as const;
+assert(market.setBuild(combo));
+assert.equal(
+  market.getHudState().build?.slots.find((line): boolean => line.slot === 'rail')?.discarded,
+  'TOR Mini'
+);
+assert.equal(market.credits, 400);
+assert.equal(lmgEntry.railGroup, tor, 'preview does not replace the active module');
+market.credits = 399;
+assert(!market.confirmBuild());
+assert.equal(market.credits, 399);
+assert.equal(weapons.getAttachments('lmg').rail, 'laser');
+market.credits = 400;
+assert(market.confirmBuild());
+assert.equal(market.credits, 0, 'no refund for the replaced TOR Mini');
+assert.equal(tor.parent, null);
+assert.equal(lmgEntry.railGroup.parent, side);
+assert.equal(lmgEntry.laserEmitter, null, 'the visual combo must not drive the TOR beam');
+assert(!weaponState('lmg').laserEnabled);
+assert(market.setBuild(BASE_ATTACHMENTS) && market.confirmBuild());
+assert.equal(side.children.length, 0);
+assert.equal(market.credits, 0);
 // Confirming changes handling; removal restores the same live definition in place.
 const authoredLmg = structuredClone(WEAPON_DEFS.lmg);
 const liveDef = weaponState('lmg').def;

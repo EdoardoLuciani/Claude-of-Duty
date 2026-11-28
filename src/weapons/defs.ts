@@ -81,7 +81,7 @@ export interface WeaponDef {
    * and holds its fit data. Unverified fits stay absent; handling effects are catalog data. */
   fits?: {
     optic?: Partial<Record<OpticId, { eyeRelief: number; railSlots?: number }>>;
-    rail?: Partial<Record<RailId, Record<string, never>>>;
+    rail?: Partial<Record<RailId, { mount?: 'MOUNT_tlr_rm1'; forwardOffset?: number }>>;
     muzzle?: Partial<Record<MuzzleId, { model: MuzzleModel }>>;
   };
   /** Authored `IRON_sights` are hidden whenever an optic is mounted (an optional
@@ -166,7 +166,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     fits: {
       optic: OPTIC_FITS,
       muzzle: { suppressor: { model: 'srd762ti' }, m4_72: M4_72_FIT },
-      rail: { laser: {} },
+      rail: { laser: {}, tlr_rm1: {} },
     },
     removableIrons: true,
     removableMuzzleDevice: true,
@@ -246,7 +246,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
         // includes that forward offset.
         scope: { eyeRelief: 0.16, railSlots: 7 },
       },
-      rail: { laser: {} },
+      rail: { laser: {}, tlr_rm1: {} },
     },
     removableIrons: true,
     removableMuzzleDevice: true,
@@ -318,7 +318,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     fits: {
       optic: OPTIC_FITS,
       muzzle: { suppressor: { model: 'srd762ti' }, m4_72: M4_72_FIT },
-      rail: { laser: {} },
+      rail: { laser: {}, tlr_rm1: {} },
     },
     removableIrons: true,
     removableMuzzleDevice: true,
@@ -394,7 +394,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
         scope: { ...OPTIC_FITS.scope, railSlots: 6 },
       },
       muzzle: { suppressor: { model: 'srd762ti' }, m4_72: M4_72_FIT },
-      rail: { laser: {} },
+      rail: { laser: {}, tlr_rm1: { mount: 'MOUNT_tlr_rm1' } },
     },
     removableIrons: true,
     removableMuzzleDevice: true,
@@ -460,9 +460,9 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     hipRot: [0.005, 0.005, -0.115],
     adsCant: [0, 0, 0.003],
     eyeRelief: 0.34,
-    // Fixed iron sights; only the under-barrel laser and compact can are supported.
+    // Fixed irons. The combo sits forward within the preceding groove to clear the guard.
     fits: {
-      rail: { laser: {} },
+      rail: { laser: {}, tlr_rm1: { forwardOffset: 0.0212652 } },
       muzzle: { suppressor: { model: 'suppressor9mm' } },
     },
     removableMuzzleDevice: true,
@@ -531,7 +531,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     // The optional TOR Mini stays on the fixed forward magazine-tube clamps.
     fits: {
       optic: { ...OPTIC_FITS, acog: { eyeRelief: 0.1 } },
-      rail: { laser: {} },
+      rail: { laser: {}, tlr_rm1: {} },
       muzzle: { suppressor: { model: 'suppressor12g' }, m4_72: M4_72_FIT },
     },
     sprintPos: [0.09, -0.27, -0.28],
@@ -590,7 +590,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     eyeRelief: 0.07,
     fits: {
       optic: OPTIC_FITS,
-      rail: { laser: {} },
+      rail: { laser: {}, tlr_rm1: {} },
       muzzle: { suppressor: { model: 'suppressor338' }, m4_72: M4_72_FIT },
     },
     removableIrons: true,

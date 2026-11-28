@@ -13,12 +13,14 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = [str(p) for p in Path(__file__).resolve().parents[:2]]
+from picatinny import cut_channel
 from studio import PLUG, render, scene_collection, setup
 
 MM = .001
 ENVELOPE = (30.0, 92.5, 38.1)  # X width, Y length, Z height
 OUT = Path(__file__).resolve().parents[3] / '.cache/blender/attachments/tlr-rm1'
+MOUNT = Vector((0, -8.58, .40)) * MM  # Saddle bed over the locating rib.
 
 
 def finish(name, color, rough, metal=0, grain=0, transmission=0):
@@ -264,7 +266,7 @@ def model():
             face.use_smooth = False
             face.material_index = pad_slot
 
-    # External rail saddle only. The open channel and lug are visual approximations.
+    # Photo-derived saddle exterior with the shared in-game contact frame.
     jaw = [(-8.6,3.76),(10.45,3.76),(11.5,3.50),(12.05,2.5),(12.05,-5.15),(11.65,-6.40),(10.6,-7.27),
            (9.65,-7.65),(-6.35,-7.65),(-7.9,-7.25),(-8.75,-6.60),(-9.15,-5.44),(-9.15,2.95)]
     fixed_jaw = profile(body, 'Fixed jaw — raised saddle and U-shaped side plate', jaw, 9.0, 14.25, clamp, .68)
@@ -272,10 +274,6 @@ def model():
               (11.0,-6.6),(7.9,-7.2),(-7.1,-7.2),(-9.41,-6.7),(-10.1,-5.52),(-10.1,1.5)]
     moving_jaw = profile(body, 'Moving jaw — captive raised side plate', moving, -14.16, -8.9, anod, .86)
     moving_jaw['uv_weight'] = 1.7
-    for obj, side in [(fixed_jaw,1),(moving_jaw,-1)]:
-        flank = [(8.4,-.09),(10.57,1.06),(9.92,2.17),(8.32,4.68),(5,4.68),(5,-.09)]
-        cutter = profile(cutters, 'Open saddle relief', [(side*x,z) for x,z in flank], -13, 14, dark, 0, axis='Y')
-        subtract(obj,cutter)
     bed = box(body, 'Dark saddle bed', (0,1.6,-.15), (18.1,23.6,1.1), clamp, .31)
     bed['bake_ratio'] = .32
     for y in (-4.5,3.4,9.1):
@@ -283,9 +281,12 @@ def model():
                            axis='Z', sides=30))
     box(body, 'Transverse locating rib, exterior', (0,-8.58,.54), (18.5,2.3,1.43), clamp, .33)
     lip = [(9.2,2.48),(9.85,3.36),(10.25,3.77),(10.96,4.0),(12.10,4),(12.6,3.57),(12.4,2.75)]
-    for side in (1,-1):
-        profile(body, 'Rounded upper saddle lip', [(side*x,z) for x,z in lip], -7.6, 9.95,
-                clamp, .20, 'Y')['bake_ratio'] = 1.0  # Preserve the authored rail height.
+    lips = [profile(body, 'Rounded upper saddle lip', [(side*x,z) for x,z in lip], -7.6, 9.95,
+                    clamp, .20, 'Y') for side in (1,-1)]
+    for obj in lips:
+        obj['bake_ratio'] = 1.0
+    fit = Matrix.Translation(MOUNT) @ Matrix.Rotation(math.pi, 4, 'Y')
+    cut_channel([carrier, fixed_jaw, moving_jaw, *lips], fit, -.008, .024)
     pin = (14.22,.65,-2.95)
     turn(body, 'Right counterbore shadow', pin, [(-.24,2.96),(.10,2.94)], dark, axis='X')
     turn(body, 'Fine rim of right counterbore', pin, [(.10,2.94),(.16,2.91),(.16,2.77),(.095,2.76)],
@@ -380,6 +381,7 @@ def model():
                       (-22.8,-1.65),(-22.7,-5.90),(-40.58,-6.0),(-41.5,-7.7),(-56.8,-10.0)]
     shoulder = profile(tail, 'Molded shoulder with rear raised lip', rail_extension, -12.50, 12.50, polymer, .62)
     shoulder['uv_split'] = True
+    cut_channel([shoulder], fit, -.055, -.039)
     for obj in (tail_shell, shoulder):
         subtract(obj, box(cutters, 'Shallow top notch in rear collar', (0,-50.65,-1.08), (10.18,5.15,4.0), dark,.80))
     box(tail, 'Satin bottom of rear collar notch', (0,-50.65,-3.15), (9.83,4.88,.3), dark,.10)
@@ -525,6 +527,21 @@ def validate(collections):
     print('Envelope X/Y/Z (mm):', *(round(x,3) for x in measured), flush=True)
 
 
+def add_fit_datums(collection):
+    body, = collection.objects
+    root = bpy.data.objects.new('ATTACHMENT_tlr_rm1', None)
+    collection.objects.link(root)
+    body.parent = root
+    root.select_set(True)
+    for name, point in [('SOCKET_mount', MOUNT),
+                        ('SOCKET_flashlight', (0, .0352, -.01344)),
+                        ('SOCKET_laser', (-.005, .0178, -.0296))]:
+        datum = bpy.data.objects.new(name, None)
+        collection.objects.link(datum)
+        datum.parent, datum.location = root, point
+        datum.select_set(True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=OUT)
@@ -547,6 +564,7 @@ def main():
 
         target = optimize(model_collections, args.output)
         validate((target,))
+        add_fit_datums(target)
         bpy.ops.wm.save_as_mainfile(filepath=str(args.output / 'tlr-rm1-optimized.blend'))
         bpy.ops.export_scene.gltf(filepath=str(args.output / 'tlr-rm1-optimized.glb'),
                                   export_format='GLB', use_selection=True, export_tangents=True)

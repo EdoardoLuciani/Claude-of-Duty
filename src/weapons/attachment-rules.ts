@@ -3,7 +3,7 @@ import { WEAPON_DEFS, type WeaponDef, type WeaponId } from './defs.ts';
 
 export const OPTIC_IDS = ['railway', 'acog', 'scope', 'exps3'] as const;
 export type OpticId = (typeof OPTIC_IDS)[number];
-export type RailId = 'laser';
+export type RailId = 'laser' | 'tlr_rm1';
 export type MuzzleId = 'suppressor' | 'm4_72';
 export const MUZZLE_MODELS = [
   'srd762ti',
@@ -124,6 +124,7 @@ const HANDLING: Record<
   suppressor: { adsTime: 1.08, recoil: 0.88 },
   m4_72: { adsTime: 1.16, verticalRecoil: 0.68 },
   laser: {},
+  tlr_rm1: {},
 };
 /** Kick magnitudes a recoil effect scales; spring, bracing and pattern shape stay authored. */
 const RECOIL_MAGNITUDES = ['pitch', 'yaw', 'kickBack', 'kickUp', 'roll', 'punch'] as const;

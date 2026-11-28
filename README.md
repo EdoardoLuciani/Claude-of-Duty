@@ -6,7 +6,9 @@
 
 Claude of Duty is a first-person survival shooter. Scout the market district before the first
 wave, then hold out as enemy waves grow larger. Spend the credits you earn between waves on
-supplies, new weapons, and attachments. Or choose **Training Grounds** to try a build for free.
+supplies, new weapons, and attachments. The rail slot offers the TOR Mini or the
+TLR RM 1 combo on each weapon. The combo is cosmetic for now; its light and laser
+are inactive. Or choose **Training Grounds** to try a build for free.
 
 Every player weapon except the P320 Full-Size can fit the M4-72 Brake. It reduces upward kick at
 the cost of slower aiming and keeps the normal shot sound. Preview the fitted model and compare
