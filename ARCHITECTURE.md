@@ -444,7 +444,9 @@ Both grips fit all six long guns and clear either rail module. The active grip
 selects its own rest-seat calibration and release/regrip timings, shared with Blender.
 Only a mounted foregrip overrides the support hand; weapon tracks, firing hand
 and stock contact beats remain authored. The wrist follows the animated mount,
-including the M590 forend. Both grips reduce recoil and slow aiming through
+including the M590 forend. The M590's AFG-2 inspect eases the authored forward
+travel in camera space so the support arm can reach the grip. Both grips reduce
+recoil and slow aiming through
 the same build resolver the market uses; AFG-2 has the smaller trade-off.
 Instances follow authored parents/animation, never a baked live pose;
 ADS uses the rest-pose optic datum in the weapon frame, while the reticle

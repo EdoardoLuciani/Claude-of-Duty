@@ -6,6 +6,8 @@ export type ForegripFit = Pick<
   typeof fits.m4.dd_vertical,
   'slot' | 'inset' | 'position' | 'quaternion' | 'pose' | 'clips'
 > & {
+  /** Fraction of Inspect's authored forward travel recovered in camera space. */
+  inspectPullback?: number;
   transition: {
     peelOffset: number[];
     peelRotation?: number[];

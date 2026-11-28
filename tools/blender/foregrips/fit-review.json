@@ -45,6 +45,7 @@
       "inset": 0.00015,
       "clips": ["Idle", "Pump", "Draw", "Holster", "Inspect"],
       "firingHand": true,
+      "inspectPullback": 0.8,
       "position": [-0.0487737, -0.0875423, -0.3345452],
       "quaternion": [-0.3928409, -0.2938668, 0.8672337, 0.0849928],
       "pose": {
