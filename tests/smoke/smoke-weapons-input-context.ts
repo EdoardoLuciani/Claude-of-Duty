@@ -454,6 +454,7 @@ for (const [primary, first, second] of [
         id,
         group: new THREE.Group(),
         parts: {},
+        foregripMotion: null,
         rhandPose: 'wrap',
         lhandPose: 'wrap',
         animation: fixture<WeaponEntry['animation']>({ reset(): void {} }),
@@ -481,6 +482,7 @@ for (const [primary, first, second] of [
   vm.active = fixture<WeaponEntry>({
     def: wp.current,
     group: new THREE.Group(),
+    foregripMotion: null,
     clips: buildManifestClips({ reloadTac: 'Reload_Tactical' }, m590Manifest.clips),
     sight: new THREE.Vector3(),
     mountedOptic: null,
@@ -500,6 +502,55 @@ for (const [primary, first, second] of [
   assert.deepEqual(phases, ['start', 'shellin', 'end', 'start', 'shellin', 'end']);
   assert.equal(wp.ammo.mag, 3, 'both shells transfer alongside the chambered round');
   assert.equal(wp.state.reserve, 0);
+}
+
+// The incoming adapter samples Draw in the frame that finishes Holster, using
+// the loaded rifle's ammo and framing rather than the empty pistol's snapshot.
+{
+  const { wp } = makeHarness();
+  const vm = new Viewmodel(wp.ctx, wp.mats);
+  vm._solveHands = (): void => {};
+  const sampled: unknown[][] = [];
+  for (const id of ['rifle', 'pistol'] as const) {
+    const state = weaponState(wp, id);
+    const entry = fixture<WeaponEntry>({
+      id,
+      def: state.def,
+      group: new THREE.Group(),
+      parts: {},
+      foregripMotion: null,
+      clips: {
+        draw: new Clip('draw', 0.6, []),
+        holster: new Clip('holster', 0.3, [{ t: 0.29, name: 'end' }]),
+      },
+      lhandPose: 'wrap',
+      rhandPose: 'wrap',
+      sight: new THREE.Vector3(),
+      mountedOptic: null,
+      animation: fixture<WeaponEntry['animation']>({
+        reset(): void {},
+        update(_dt, clip, _time, empty, magazine, rounds): void {
+          sampled.push([id, clip, empty, magazine, rounds]);
+        },
+      }),
+    });
+    vm.weapons.set(id, entry);
+  }
+  wp.viewmodel = vm;
+  vm.onClipEvent = (event, clip): void => wp._onClipEvent(event, clip);
+  const pistol = weaponState(wp, 'pistol');
+  pistol.mag = 0;
+  pistol.chambered = false;
+  wp.activeId = 'pistol';
+  wp._syncAmmoState(pistol);
+  vm.setActive('pistol');
+  assert(wp.setWeapon('rifle'));
+  vm.clipT = 0.28;
+  vm.clipPrevT = 0.28;
+  const rifle = weaponState(wp, 'rifle');
+  vm.update(1 / 60, wp._state);
+  assert.deepEqual(sampled, [['rifle', 'draw', false, true, rifle.mag + 1]]);
+  assert(vm.rig.position.distanceTo(new THREE.Vector3().fromArray(rifle.def.hipPos)) < 0.02);
 }
 
 // Same-frame operations retain their order, independent of physical event order.

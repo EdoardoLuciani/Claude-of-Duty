@@ -28,10 +28,15 @@ export function opticAsset(scene = datums('MOUNT_base', 'SOCKET_sight')): Assets
 
 /** Owned rigid record: `SOCKET_mount` plus any gameplay output socket. */
 export function rigidAsset(
-  output: 'SOCKET_laser' | 'SOCKET_muzzle',
-  scene = datums('SOCKET_mount', output)
+  output?: 'SOCKET_laser' | 'SOCKET_muzzle',
+  scene = output ? datums('SOCKET_mount', output) : datums('SOCKET_mount')
 ): Assets['laser'] {
-  return { scene, mount: datum(scene, 'SOCKET_mount'), output, dispose(): void {} };
+  return {
+    scene,
+    mount: datum(scene, 'SOCKET_mount'),
+    ...(output ? { output } : {}),
+    dispose(): void {},
+  };
 }
 
 /** Attachment fields of a weapon entry whose scene has every mount and removable part. */
@@ -44,6 +49,8 @@ export function mountableWeapon(
   | 'opticGroup'
   | 'railGroup'
   | 'muzzleGroup'
+  | 'foregripGroup'
+  | 'foregripMotion'
   | 'baseMuzzleSocket'
   | 'muzzleSocket'
   | 'laserEmitter'
@@ -57,6 +64,7 @@ export function mountableWeapon(
     'MOUNT_optic',
     'MOUNT_rail',
     'MOUNT_muzzle',
+    'MOUNT_foregrip',
     'SOCKET_muzzle'
   );
   const model = fixture<WeaponModelRecord>({
@@ -74,6 +82,8 @@ export function mountableWeapon(
     opticGroup: new THREE.Group(),
     railGroup: new THREE.Group(),
     muzzleGroup: new THREE.Group(),
+    foregripGroup: new THREE.Group(),
+    foregripMotion: null,
     baseMuzzleSocket: muzzleSocket,
     muzzleSocket,
     laserEmitter: null,

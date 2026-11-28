@@ -25,6 +25,7 @@ import {
 } from './bandage-path.ts';
 import type { Clip } from './clips.ts';
 import { HIP_SWAY, type WeaponDef } from './defs.ts';
+import { createForegripMotion } from './foregrip-motion.ts';
 import { HAND_POSES } from './hand-poses.ts';
 import { Arm } from './hands.ts';
 import type { ReticleMaterials } from './materials-tsl.ts';
@@ -557,11 +558,14 @@ export class Viewmodel {
     // Before fitting a muzzle device: its exit shares this name under MOUNT_muzzle.
     const muzzleSocket = requiredNode(model.root, 'SOCKET_muzzle');
 
+    const grip = def.fits?.foregrip?.dd_vertical;
     const entry: WeaponEntry = {
       id: model.id,
       opticGroup: new THREE.Group(),
       railGroup: new THREE.Group(),
       muzzleGroup: new THREE.Group(),
+      foregripGroup: new THREE.Group(),
+      foregripMotion: grip ? createForegripMotion(grip, model.root) : null,
       baseMuzzleSocket: muzzleSocket,
       muzzleSocket,
       ejectionSocket: requiredNode(model.root, 'SOCKET_ejection'),
@@ -597,6 +601,7 @@ export class Viewmodel {
     if (!w || w === this.active) return this.active;
     if (this.active) {
       this.active.group.visible = false;
+      this.active.foregripMotion?.cancelRegrip();
       this.active.animation.reset();
     }
     this.active = w;
@@ -616,6 +621,7 @@ export class Viewmodel {
     if (!w) return 0;
     const clip = w.clips[name] as (typeof w.clips)[string] | undefined;
     if (!clip) return 0;
+    w.foregripMotion?.cancelRegrip();
     w.animation.reset();
     this.clip = clip;
     this.clipT = 0;
@@ -623,8 +629,14 @@ export class Viewmodel {
     return clip.duration;
   }
 
-  stopClip(): void {
-    this.active?.animation.reset();
+  stopClip(regrip = false): void {
+    const w = this.active;
+    if (w) {
+      if (regrip && w.foregripGroup.parent)
+        w.foregripMotion?.beginRegrip(w.animation, this.armL, this.armR);
+      else w.foregripMotion?.cancelRegrip();
+      w.animation.reset();
+    }
     this.clip = null;
   }
 
@@ -1036,12 +1048,30 @@ export class Viewmodel {
   }
 
   update(dt: number, s: ViewState): void {
-    const w = this.active;
-    if (!w) return;
-    const def = w.def;
+    if (!this.active) return;
     // Defensive: a non-positive or absurd dt would integrate the whole
     // animation stack backwards (a negative step snaps ADS straight to 1).
     dt = dt > 0 ? (dt < 0.1 ? dt : 0.1) : 0;
+    // Resolve clip callbacks before resolving pose/FOV; holster can activate another gun.
+    if (this.clip) {
+      this.clipT += dt;
+      const c = this.clip;
+      const tt = clamp(this.clipT, 0, c.duration);
+      // Callbacks may restart this same Clip; keep their reset cursor intact.
+      const prevT = this.clipPrevT;
+      this.clipPrevT = tt;
+      for (const ev of c.events) {
+        if (ev.t > prevT && ev.t <= tt) this.onClipEvent?.(ev.name, c.name);
+      }
+      // An end callback can start draw (or the next tube reload) immediately.
+      // Do not clear that new clip while finishing the previous one.
+      if (this.clip === c && this.clipT >= c.duration) {
+        this.stopClip();
+      }
+    }
+
+    const w = this.active;
+    const def = w.def;
     this.armR.updatePose(dt);
     this.armL.updatePose(dt);
 
@@ -1188,23 +1218,6 @@ export class Viewmodel {
     py -= this.landSpring.value * 0.014 + this.jumpSpring.value * 0.006;
     rx -= this.landSpring.value * 0.05;
 
-    if (this.clip) {
-      this.clipT += dt;
-      const c = this.clip;
-      const tt = clamp(this.clipT, 0, c.duration);
-      // Callbacks may restart this same Clip; keep their reset cursor intact.
-      const prevT = this.clipPrevT;
-      this.clipPrevT = tt;
-      for (const ev of c.events) {
-        if (ev.t > prevT && ev.t <= tt) this.onClipEvent?.(ev.name, c.name);
-      }
-      // An end callback can start draw (or the next tube reload) immediately.
-      // Do not clear that new clip while finishing the previous one.
-      if (this.clip === c && this.clipT >= c.duration) {
-        this.stopClip();
-      }
-    }
-
     if (this._grenadeState === 1) {
       const k = dt / GRENADE_COOK_BLEND_T;
       this._cookBlend = clamp01(this._cookBlend + (this._cookType ? k : -k));
@@ -1219,8 +1232,7 @@ export class Viewmodel {
       if (this._throwT >= this._throwDuration) {
         this._grenadeState = 0;
         this._throwT = 0;
-        const w = this.active;
-        if (w) w.group.visible = true;
+        w.group.visible = true;
         this.play('draw'); // the rifle comes back up
         this.onClipEvent?.('grenade:done', 'grenadeThrow');
       }
@@ -1257,9 +1269,8 @@ export class Viewmodel {
     this.rig.updateMatrix();
     this.rig.updateMatrixWorld(true);
 
-    // Baked parts must be sampled before solving arms and querying sockets.
     w.animation.update(dt, this.clipName, this.clipT, s.empty, s.magazineLoaded, s.remainingRounds);
-    this._solveHands(w);
+    this._solveHands(w, dt);
 
     const fovBase = 60;
     const targetFov = fovBase * lerp(1, def.viewFov, ads);
@@ -1273,7 +1284,7 @@ export class Viewmodel {
     this._updateScope(w, ads);
   }
 
-  _solveHands(w: WeaponEntry): void {
+  _solveHands(w: WeaponEntry, dt = 0): void {
     if (this._bandageState) {
       // Raise/stow the authored pose as a unit. Neither elbow nor upper arm
       // participates in the winding motion; only the right forearm and hand do.
@@ -1324,8 +1335,11 @@ export class Viewmodel {
     w.animation.handTarget('right', this._handPos, this._handQuat);
     this.armR.solve(this._handPos, this._handQuat);
     w.animation.handTarget('left', this._handPosL, this._handQuatL);
+    const foregrip = w.foregripGroup.parent ? w.foregripMotion : undefined;
+    foregrip?.target(w.animation, this.rig, this._handPosL, this._handQuatL, dt);
     this.armL.solve(this._handPosL, this._handQuatL);
     w.animation.applyHands(this.armL, this.armR);
+    foregrip?.apply(w.animation, this.armL);
   }
 
   /**

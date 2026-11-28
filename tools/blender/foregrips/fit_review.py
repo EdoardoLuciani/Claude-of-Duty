@@ -27,7 +27,7 @@ WEAPONS = {
     'm590': ('M590', C, 'Bottom Picatinny lug', ('suppressor12g', 'm4_72'), True),
     'evolys': ('EVOLYS', C, None, ('srd762ti', 'm4_72'), False),
     'mcx': ('MCX', MCX_BASIS, FOREGRIP_ADAPTER_TOOTH, ('srd762ti', 'm4_72'), False),
-    'mpx': ('MPX', MPX_BASIS, FOREGRIP_ADAPTER_TOOTH, ('suppressor9mm',), False),
+    'mpx': ('MPX', MPX_BASIS, FOREGRIP_ADAPTER_TOOTH, ('srd762ti', 'm4_72'), False),
     'ax338': ('AX338', C, FOREGRIP_ADAPTER_TOOTH, ('suppressor338', 'm4_72'), False),
 }
 MOVING = {'bolt', 'bolt_head', 'charging_handle', 'trigger', 'dust_cover', 'mag_release', 'magazine',
@@ -255,8 +255,9 @@ def main(weapon, output):
         return attachment_source.seat(id, bpy.data.objects[socket], weapon=weapon)
 
     laser = mount('laser', 'MOUNT_rail')
-    emitter = attachment_source.named(laser, 'SOCKET_laser')
-    mounted = {'laser': laser, **{id: mount(id, 'MOUNT_optic') for id in attachment_source.OPTICS},
+    # Match the runtime rail fit: only EVOLYS uses a separate side mount.
+    tlr = attachment_source.seat('tlr_rm1', bpy.data.objects['MOUNT_tlr_rm1' if weapon == 'evolys' else 'MOUNT_rail'])
+    mounted = {'laser': laser, 'tlr_rm1': tlr, **{id: mount(id, 'MOUNT_optic') for id in attachment_source.OPTICS},
                **{id: mount(id, 'MOUNT_muzzle') for id in muzzle_props}}
     attachments = {id: [o for o in objects if o.type == 'MESH'] for id, objects in mounted.items()}
     rail_frame = datum.matrix_world.copy()
@@ -279,14 +280,17 @@ def main(weapon, output):
     nonseating = {'weapon': surface(fixed, rig_inverse), **accessory_trees}
     if other_guard is not None:
         nonseating['guard shell'] = other_guard
-    # Laser is receiver-fixed on the pump weapon, so recheck from rig space.
-    emitter_frame = rig_inverse @ emitter.matrix_world
-    emission = emitter_frame.translation
-    forward = (emitter_frame.to_3x3() @ Vector((0, 1, 0))).normalized()
+    # Emitters are receiver-fixed on the pump weapon, so recheck from rig space.
+    emitters = [(module, socket, rig_inverse @ attachment_source.named(objects, socket).matrix_world)
+                for module, objects, sockets in [('laser', laser, ['SOCKET_laser']),
+                                                   ('tlr_rm1', tlr, ['SOCKET_laser', 'SOCKET_flashlight'])]
+                for socket in sockets]
 
-    def rigid_conflicts(target):
-        return [name for name, geometry in nonseating.items() if target.overlap(geometry)] + (
-            ['TOR Mini beam'] if target.ray_cast(emission, forward, 1)[0] is not None else [])
+    def rigid_conflicts(target, id):
+        return [name for name, geometry in nonseating.items()
+                if (id == 'dd_vertical' or name != 'tlr_rm1') and target.overlap(geometry)] + [
+            f'{module} {socket}' for module, socket, frame in emitters if (id == 'dd_vertical' or module != 'tlr_rm1')
+            and target.ray_cast(frame.translation, (frame.to_3x3() @ Vector((0, 1, 0))).normalized(), 1)[0] is not None]
 
     if other_guard is not None:
         # Report all whole grooves with the AFG-2 envelope inside the rail, not
@@ -299,7 +303,7 @@ def main(weapon, output):
             bound = bounds(trial, rail_inverse)
             if min(p.y for p in bound) >= span[0] - .0001 and max(p.y for p in bound) <= span[1] + .0001:
                 probe = surface(trial, rig_inverse)
-                print(f'EVOLYS AFG-2 slot {slot}: {rigid_conflicts(probe) or "clear rigid candidate (not pose-verified)"}')
+                print(f'EVOLYS AFG-2 slot {slot}: {rigid_conflicts(probe, 'afg2') or "clear rigid candidate (not pose-verified)"}')
         holder.hide_render = True
         for o in trial:
             o.hide_render = True
@@ -317,7 +321,7 @@ def main(weapon, output):
             assert all(span[0] <= p.y <= span[1] for p in grip_bounds), (id, 'grip overhangs the adapter')
         target = surface(grip, rig_inverse)
         assert target.overlap(seats), (id, 'floating above the bottom rail')
-        assert not (conflicts := rigid_conflicts(target)), (id, 'intersects', conflicts)
+        assert not (conflicts := rigid_conflicts(target, id)), (id, 'intersects', conflicts)
         assert not pump_shell or not target.overlap(pump_shell), (id, 'intersects slide outside the tooth faces')
         targets[id], grips[id] = surface(grip, inner), grip
         views[id] = rail_in_carrier @ Matrix.Translation((0, offset, -.045))
@@ -345,7 +349,7 @@ def main(weapon, output):
                     # The slide's own geometry was already checked in Idle.
                     for id, objects in grips.items():
                         target = surface(objects, posed_rig_inverse)
-                        assert not (conflicts := rigid_conflicts(target)), (id, name, frame, conflicts)
+                        assert not (conflicts := rigid_conflicts(target, id)), (id, name, frame, conflicts)
         for id, count in clashes.items():
             print(f'{weapon} / {id} / {name}: stock skin intersects at {count}/{samples} samples', flush=True)
 
@@ -424,7 +428,8 @@ def main(weapon, output):
                 # Only the pump separates the foregrip and accessory frames during a clip.
                 accessory_skin = surface(posed, rig.matrix_world.inverted()) if moving_carrier else skin_tree
                 for accessory, accessory_tree in draft_accessories.items():
-                    assert not accessory_tree.overlap(accessory_skin), (id, name, frame, 'draft skin intersects', accessory)
+                    if id == 'dd_vertical' or accessory != 'tlr_rm1':
+                        assert not accessory_tree.overlap(accessory_skin), (id, name, frame, 'draft skin intersects', accessory)
                 if progress <= 0:
                     max_gap = max(max_gap, patch_gap(glove, patches, inverse, target))
             assert max_gap < .003, (id, name, 'draft palm or pad is off the grip', max_gap)

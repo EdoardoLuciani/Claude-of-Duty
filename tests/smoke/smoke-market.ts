@@ -367,6 +367,7 @@ const attachmentAssets = {
   laser: rigidAsset('SOCKET_laser'),
   srd762ti: rigidAsset('SOCKET_muzzle'),
   m4_72: rigidAsset('SOCKET_muzzle'),
+  dd_vertical: rigidAsset(),
   tlr_rm1: rigidAsset('SOCKET_laser', datums('SOCKET_mount', 'SOCKET_flashlight', 'SOCKET_laser')),
 };
 Object.assign(weapons, { _attachments: attachmentAssets });
@@ -383,7 +384,7 @@ assert(
 for (const optic of OPTIC_IDS)
   assert(!market.setBuild({ ...BASE_ATTACHMENTS, optic }), `${optic} cannot replace pistol irons`);
 assert(
-  market.setBuild({ optic: null, rail: 'laser', muzzle: 'suppressor' }),
+  market.setBuild({ ...BASE_ATTACHMENTS, rail: 'laser', muzzle: 'suppressor' }),
   'pistol laser and suppressor remain compatible together'
 );
 assert.deepEqual(
@@ -400,6 +401,64 @@ market.cancelBuild();
 assert.equal(market.credits, 1350);
 assert.equal(weapons.getAttachments('rifle'), BASE_ATTACHMENTS);
 assert(!market.confirmBuild());
+
+// The grip is a separate slot. Preview math and the live build agree, while
+// removing it leaves the selected rail module in place and does not refund it.
+const gripBuild = { ...BASE_ATTACHMENTS, foregrip: 'dd_vertical' } as const;
+assert(market.beginBuild('pistol'));
+assert(!market.setBuild(gripBuild), 'P320 rejects a foregrip draft');
+assert.equal(market.getHudState().build?.config.foregrip, null);
+assert(!weapons.applyBuild('pistol', gripBuild));
+assert.equal(market.credits, 1350);
+assert(market.beginBuild('rifle'));
+class InheritedGrip {
+  readonly optic = null;
+  readonly muzzle = null;
+  readonly rail = null;
+  get foregrip(): 'dd_vertical' {
+    return 'dd_vertical';
+  }
+}
+const inheritedGrip = new InheritedGrip();
+assert(!market.setBuild(inheritedGrip));
+assert(!weapons.setAttachments('rifle', inheritedGrip));
+assert.equal(weapons.getAttachments('rifle'), BASE_ATTACHMENTS);
+assert.equal(market.credits, 1350);
+const { dd_vertical: gripAsset, ...withoutGrip } = attachmentAssets;
+Object.assign(weapons, { _attachments: withoutGrip });
+assert(market.setBuild(gripBuild));
+assert(!market.confirmBuild(), 'an unavailable grip must not charge');
+assert.equal(market.credits, 1350);
+Object.assign(weapons, { _attachments: attachmentAssets });
+const gripOffer = market
+  .getHudState()
+  .attachments.find((offer): boolean => offer.id === 'dd_vertical');
+assert(gripOffer?.compatible && gripOffer.available);
+const rifleEntryForGrip = entries.get('rifle');
+assert(rifleEntryForGrip);
+const b = buildDef('rifle', BASE_ATTACHMENTS);
+const g = buildDef('rifle', gripBuild);
+assert(g.recoil.pitch < b.recoil.pitch && g.recoil.yaw < b.recoil.yaw && g.adsTime > b.adsTime);
+assert.equal(g.damage, b.damage);
+assert.equal(g.muzzleVelocity, b.muzzleVelocity);
+assert.equal(rifleEntryForGrip.foregripGroup.parent, null, 'draft does not mount the grip');
+assert(market.setBuild({ ...gripBuild, rail: 'laser' }) && market.confirmBuild());
+const mountedGrip = rifleEntryForGrip.foregripGroup;
+assert.equal(mountedGrip.parent?.name, 'MOUNT_foregrip');
+assert.equal(gripAsset.scene.parent, null, 'the mount owns a clone, not the shared asset');
+assert.equal(market.credits, 1350 - gripOffer.cost - 200);
+assert.deepEqual(weaponState('rifle').def, g, 'laser does not change the grip handling');
+assert(market.setBuild({ ...BASE_ATTACHMENTS, rail: 'laser' }));
+assert.equal(
+  market.getHudState().build?.slots.find((line): boolean => line.slot === 'foregrip')?.discarded,
+  'DD Vertical'
+);
+assert(market.confirmBuild() && mountedGrip.parent === null);
+assert.equal(weapons.getAttachments('rifle').rail, 'laser');
+assert.equal(market.credits, 1350 - gripOffer.cost - 200, 'removal gives no refund');
+assert.deepEqual(weaponState('rifle').def, b);
+assert(market.setBuild(BASE_ATTACHMENTS) && market.confirmBuild());
+market.credits = 1350;
 
 const rifle = weaponState('rifle');
 const rifleBase = buildDef('rifle', BASE_ATTACHMENTS);
@@ -520,7 +579,12 @@ const authoredLmg = structuredClone(WEAPON_DEFS.lmg);
 const liveDef = weaponState('lmg').def;
 const baseDef = structuredClone(liveDef);
 const basePattern = weaponState('lmg').pattern;
-const fullBuild = { optic: 'acog', muzzle: 'suppressor', rail: 'laser' } as const;
+const fullBuild = {
+  ...BASE_ATTACHMENTS,
+  optic: 'acog',
+  muzzle: 'suppressor',
+  rail: 'laser',
+} as const;
 market.credits = 950;
 assert(market.setBuild(fullBuild) && market.confirmBuild());
 assert(liveDef.adsTime > baseDef.adsTime, 'fitted build takes longer to aim');

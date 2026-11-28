@@ -2,7 +2,6 @@ import * as THREE from 'three';
 
 import type { AiStats } from '../ai/index.ts';
 import type { Engine } from '../core/engine.ts';
-import { isWeaponId } from '../weapons/defs.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
 import type { ViewModel } from '../weapons/viewmodel.ts';
 import { stageAi } from './ai-stage.ts';
@@ -257,7 +256,6 @@ declare global {
     __SHOTS__?: typeof SHOTS;
     __APPLY_SHOT__?: (name: string, options?: unknown) => ShotResult;
     __RENDER_INFO__?: ReturnType<typeof shotRenderInfo> | null;
-    __PREVIEW_DD_VERTICAL__?: (id: unknown) => Promise<void>;
     __LOCKSTEP__?: boolean;
     __PUMP__?: (frames?: number) => Promise<number>;
     __PRESENT__?: (frames?: number) => Promise<number>;
@@ -320,21 +318,6 @@ export function installShotApi(
   };
 
   if (capture) {
-    const isCurrentSession = (): boolean => window.__ENGINE__ === engine && engine.running;
-    window.__PREVIEW_DD_VERTICAL__ = async (id): Promise<void> => {
-      if (!isWeaponId(id)) throw new Error('[capture] unknown foregrip preview weapon');
-      const { mountForegripPreview } = await import('./foregrip-preview.ts');
-      if (!isCurrentSession()) return;
-      const vm = engine.ctx.get('weapons').viewmodel;
-      const entry = vm.weapons.get(id);
-      if (!entry) throw new Error(`[capture] ${id} has not loaded`);
-      await mountForegripPreview(
-        entry,
-        vm.rig,
-        engine.ctx.get('render').renderer,
-        (): boolean => isCurrentSession() && vm.weapons.get(id) === entry
-      );
-    };
     engine.input.frozen = true;
     // Fixed timestep in capture mode so temporal effects converge identically.
     //

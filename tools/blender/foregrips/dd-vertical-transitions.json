@@ -29,10 +29,10 @@
       }
     },
     "mcx": {
-      "returnLead": { "Reload_Empty": 18 },
+      "returnLead": { "Reload_Empty": 55 },
       "clips": {
         "Reload_Tactical": [0.01, 0.25, 2.11, 2.46],
-        "Reload_Empty": [0.01, 0.25, 2.976, 3.24],
+        "Reload_Empty": [0.01, 0.25, 2.98, 3.24],
         "Inspect": [0.02, 0.25, 3.62, 4.13]
       }
     },

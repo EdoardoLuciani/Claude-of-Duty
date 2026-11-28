@@ -1067,7 +1067,7 @@ export class WeaponSystem {
       this._fireTimer = 0.25;
       return false;
     }
-    if (this.inspecting || this.reloading) this.viewmodel.stopClip();
+    if (this.inspecting || this.reloading) this.viewmodel.stopClip(this.inspecting);
     this._tubeLoop = false;
 
     const def = s.def;
@@ -1267,6 +1267,7 @@ export class WeaponSystem {
         if (clipName === 'holster' && this._switchTo) {
           this.activeId = this._switchTo;
           this._switchTo = null;
+          this._syncAmmoState(this._requireState(this.activeId));
           this.viewmodel.setActive(this.activeId);
           this.viewmodel.play('draw');
           this._shotIndex = 0;

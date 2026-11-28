@@ -1,9 +1,9 @@
 # Foregrip exterior assets
 
 These are original Blender game props, not functional parts or installation
-resources. The DD Vertical is cooked for opt-in developer captures; the AFG-2
-has a standalone art bake. Neither is available in the Supply Market or normal
-play. `SOCKET_mount` is an origin for placing
+resources. The DD Vertical is available in the Supply Market on verified long
+guns. The AFG-2 has a standalone art bake but is not available to equip.
+`SOCKET_mount` is an origin for placing
 the visual in a game scene (+Y forward and +Z inward in Blender), not a physical
 interface. The rail-facing surfaces are closed cosmetic approximations. The
 vertical grip's bottom is a shallow exterior dish, not a storage compartment.
@@ -52,7 +52,8 @@ return start and reseat times in authored clip seconds. The hand opens while
 peeling off the shaft, then arcs outboard. Reloads keep the stock contact
 beats, and the M4A1 and MCX keep their open-handed inspect reveals.
 
-`fit_review.py` checks rail contact, catalog accessories and the laser ray.
+`fit_review.py` checks rail contact, catalog accessories and the module emitter rays.
+The DD Vertical is checked with both the TOR Mini and the TLR RM 1.
 It sweeps the deformed support arm, firing arm and moving parts through the
 reviewed motion. During unchanged stock contact beats the left hand may touch
 the original weapon, but it still has to clear the added grip and accessories.
@@ -94,7 +95,8 @@ For the native WebGPU preview, use the in-game weapon IDs
 bun tools/capture.ts --weapon=shotgun --foregrip=dd_vertical --clip=pump --at=0.16 --out=/tmp/m590-grip.png
 ```
 
-This grip motion remains capture-only; no pair is available in the catalog.
+The capture command equips the same build that the market preview and normal
+weapon lifecycle use. The foregrip’s **None** option keeps the stock support-hand motion.
 
 [magpul]: https://magpul.com/afg-2-angled-fore-grip.html
 [talos]: https://www.talosdefense.com/parts-upgrades/grips-stocks/magpul-angled-fore-grip-gen-2-afg2
