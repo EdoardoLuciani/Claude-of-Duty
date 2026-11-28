@@ -14,6 +14,7 @@ import {
   OPTICS,
   SLOTS,
   type AttachmentConfig,
+  type ForegripId,
   type MuzzleModel,
   type OpticId,
   type RailId,
@@ -23,10 +24,10 @@ import { WEAPON_DEFS, type WeaponId } from './defs.ts';
 import type { WeaponEntry, WeaponModelRecord } from './runtime-types.ts';
 
 /** MIL-STD-1913 groove pitch (tools/blender/picatinny.py): one `railSlots` step. */
-export const PICATINNY_PITCH = 0.394 * 0.0254;
+const PICATINNY_PITCH = 0.394 * 0.0254;
 
 /** The owned asset releases shared geometry and finishes; instances never do. */
-export function disposeAttachmentAsset(scene: THREE.Group, finishes: WeaponSceneMaterials): void {
+function disposeAttachmentAsset(scene: THREE.Group, finishes: WeaponSceneMaterials): void {
   scene.removeFromParent();
   const geometries = new Set<THREE.BufferGeometry>();
   scene.traverse((node): void => {
@@ -73,25 +74,30 @@ type OpticModel = ReturnType<typeof makeOpticModel>;
 /** Owned rigid attachment with an authored `SOCKET_mount` and primary output socket. */
 function makeRigidAttachment(
   gltf: GLTF,
-  output: string
+  output?: string
 ): {
   scene: THREE.Group;
   mount: THREE.Vector3;
-  output: string;
+  output?: string;
   dispose(): void;
 } {
   const scene = gltf.scene;
   scene.updateMatrixWorld(true);
   const mount = requiredNode(scene, 'SOCKET_mount').getWorldPosition(new THREE.Vector3());
-  requiredNode(scene, output);
+  if (output !== undefined) requiredNode(scene, output);
   const finishes = convertWeaponScene(scene);
-  return { scene, mount, output, dispose: (): void => disposeAttachmentAsset(scene, finishes) };
+  return {
+    scene,
+    mount,
+    ...(output === undefined ? {} : { output }),
+    dispose: (): void => disposeAttachmentAsset(scene, finishes),
+  };
 }
 type RigidAttachmentModel = ReturnType<typeof makeRigidAttachment>;
 
-/** Loaded assets keyed by optic/rail id or muzzle model; a missing entry makes it unavailable. */
+/** Loaded assets keyed by attachment id (or muzzle model). Missing assets are unavailable. */
 export type AttachmentAssets = Partial<
-  Record<OpticId, OpticModel> & Record<RailId | MuzzleModel, RigidAttachmentModel>
+  Record<OpticId, OpticModel> & Record<RailId | MuzzleModel | ForegripId, RigidAttachmentModel>
 >;
 
 /** Load every attachment in parallel; a failure only makes that attachment unavailable. */
@@ -118,6 +124,7 @@ export async function loadAttachments(
       requiredNode(gltf.scene, 'SOCKET_flashlight');
       return makeRigidAttachment(gltf, 'SOCKET_laser');
     }),
+    load('dd_vertical', (gltf): RigidAttachmentModel => makeRigidAttachment(gltf)),
     ...MUZZLE_MODELS.map((id): Promise<void> =>
       load(id, (gltf): RigidAttachmentModel => makeRigidAttachment(gltf, 'SOCKET_muzzle'))
     ),
@@ -135,6 +142,7 @@ export function hasAttachmentAssets(
   return (
     (config.optic === null || assets[config.optic] !== undefined) &&
     (config.rail === null || assets[config.rail] !== undefined) &&
+    (config.foregrip === null || assets[config.foregrip] !== undefined) &&
     (muzzle === null || (muzzle !== undefined && assets[muzzle] !== undefined))
   );
 }
@@ -144,6 +152,7 @@ interface AttachmentMounts {
   opticGroup: THREE.Group;
   railGroup: THREE.Group;
   muzzleGroup: THREE.Group;
+  foregripGroup: THREE.Group;
 }
 
 function releaseAttachmentMount(group: THREE.Group): void {
@@ -157,6 +166,7 @@ export function releaseAttachmentMounts(mounts: AttachmentMounts): void {
   releaseAttachmentMount(mounts.opticGroup);
   releaseAttachmentMount(mounts.railGroup);
   releaseAttachmentMount(mounts.muzzleGroup);
+  releaseAttachmentMount(mounts.foregripGroup);
 }
 
 /** Release the mounts copied along with a configured weapon scene clone. */
@@ -179,7 +189,7 @@ export function slotVisuals(
   model: WeaponModelRecord,
   slot: (typeof SLOTS)[number]
 ): SlotVisuals | undefined {
-  if (slot === 'rail') return;
+  if (slot === 'rail' || slot === 'foregrip') return;
   const [flag, name] = REPLACED[slot];
   if (!WEAPON_DEFS[model.id][flag]) return;
   return {
@@ -224,7 +234,7 @@ export function mountAttachments(
   mountedOptic: WeaponEntry['mountedOptic'];
   sight: THREE.Vector3;
 } {
-  const { optic: opticId } = config;
+  const { optic: opticId, foregrip: gripId } = config;
   if (!isAttachmentConfig(config, model.id))
     throw new Error(`[weapons] incompatible attachments: ${model.id} ${JSON.stringify(config)}`);
   const opticAsset = opticId && assets[opticId];
@@ -246,6 +256,9 @@ export function mountAttachments(
   // isAttachmentConfig guarantees a model for any installed muzzle attachment.
   const muzzleModel = fittedMuzzleModel(model.id, config.muzzle) ?? null;
   const muzzle = stageMount(model, 'muzzle', muzzleModel, muzzleModel && assets[muzzleModel]);
+  const grip = stageMount(model, 'foregrip', gripId, gripId && assets[gripId]);
+  const gripFit = gripId && WEAPON_DEFS[model.id].fits?.foregrip?.[gripId];
+  if (gripFit) grip.group.position.set(0, gripFit.inset, -gripFit.slot * PICATINNY_PITCH);
   const visuals = SLOTS.map((slot): SlotVisuals | undefined => slotVisuals(model, slot));
   let mountedOptic: WeaponEntry['mountedOptic'] = null;
   const sight = new THREE.Vector3().fromArray(model.nodes.sight);
@@ -265,6 +278,7 @@ export function mountAttachments(
   opticSlot.parent?.add(opticSlot.group);
   rail.parent?.add(rail.group);
   muzzle.parent?.add(muzzle.group);
+  grip.parent?.add(grip.group);
   for (const [i, slot] of SLOTS.entries()) {
     const nodes = visuals[i];
     if (!nodes) continue;
@@ -277,6 +291,7 @@ export function mountAttachments(
     opticGroup: opticSlot.group,
     railGroup: rail.group,
     muzzleGroup: muzzle.group,
+    foregripGroup: grip.group,
     laserEmitter: rail.socket,
     flashlightEmitter,
     muzzleSocket: muzzle.socket,
@@ -296,6 +311,7 @@ export function configureWeaponAttachments(
   entry.opticGroup = mounted.opticGroup;
   entry.railGroup = mounted.railGroup;
   entry.muzzleGroup = mounted.muzzleGroup;
+  entry.foregripGroup = mounted.foregripGroup;
   entry.laserEmitter = mounted.laserEmitter;
   entry.flashlightEmitter = mounted.flashlightEmitter;
   entry.muzzleSocket = mounted.muzzleSocket ?? entry.baseMuzzleSocket;

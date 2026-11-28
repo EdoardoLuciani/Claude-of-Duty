@@ -6,6 +6,7 @@ import type { loadAX338 } from './ax338.ts';
 import type { Clip } from './clips.ts';
 import type { WeaponDef, WeaponId, WeaponMode } from './defs.ts';
 import type { loadEvolys } from './evolys.ts';
+import type { ForegripMotion } from './foregrip-motion.ts';
 import type { Arm } from './hands.ts';
 import type { loadM4 } from './m4.ts';
 import type { loadM590 } from './m590.ts';
@@ -46,6 +47,9 @@ export interface WeaponEntry {
   opticGroup: THREE.Group;
   railGroup: THREE.Group;
   muzzleGroup: THREE.Group;
+  foregripGroup: THREE.Group;
+  /** Rest-seat calibration; used only when the slot is mounted. */
+  foregripMotion?: ForegripMotion;
   /** The weapon's own `SOCKET_muzzle`, resolved before mounting any muzzle device
    * that shares the socket name. Never look the bore exit up by name afterwards. */
   readonly baseMuzzleSocket: THREE.Object3D;

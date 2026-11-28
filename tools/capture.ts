@@ -44,9 +44,8 @@ const OPTIC = args.optic;
 const RAIL = args.rail;
 const MUZZLE = args.muzzle;
 const FOREGRIP = args.foregrip;
-if (FOREGRIP !== undefined && (FOREGRIP !== 'dd_vertical' || args.list))
-  throw new Error('Use --foregrip=dd_vertical with a long-gun capture.');
 const requested: unknown = {
+  foregrip: FOREGRIP === undefined || FOREGRIP === 'none' ? null : FOREGRIP,
   optic: OPTIC === undefined || OPTIC === 'none' ? null : OPTIC,
   muzzle: MUZZLE === undefined || MUZZLE === 'none' ? null : MUZZLE,
   rail: RAIL === undefined || RAIL === 'none' ? null : RAIL,
@@ -54,7 +53,7 @@ const requested: unknown = {
 // The game's own rule: unknown ids and unverified fits are rejected.
 if (!isAttachmentConfig(requested, WEAPON))
   throw new Error(
-    `${WEAPON} does not accept optic=${OPTIC ?? 'none'}, rail=${RAIL ?? 'none'}, muzzle=${MUZZLE ?? 'none'}.`
+    `${WEAPON} does not accept optic=${OPTIC ?? 'none'}, rail=${RAIL ?? 'none'}, muzzle=${MUZZLE ?? 'none'}, foregrip=${FOREGRIP ?? 'none'}.`
   );
 const ATTACHMENTS: AttachmentConfig = requested;
 
@@ -107,6 +106,7 @@ try {
       (args.optic ? `&attachmentOptic=${encodeURIComponent(String(args.optic))}` : '') +
       (RAIL ? `&attachmentRail=${encodeURIComponent(String(RAIL))}` : '') +
       (MUZZLE ? `&attachmentMuzzle=${encodeURIComponent(String(MUZZLE))}` : '') +
+      (FOREGRIP ? `&attachmentForegrip=${encodeURIComponent(String(FOREGRIP))}` : '') +
       `&attachmentWeapon=${encodeURIComponent(WEAPON)}`;
     await page.goto(
       `http://127.0.0.1:${PORT}/?capture=1&lockstep=1&shot=${encodeURIComponent(SHOT)}${attachmentQuery}`,
@@ -116,7 +116,7 @@ try {
       }
     );
     await page.waitForFunction('window.__READY__ === true', null, { timeout: TIMEOUT });
-    if (args.weapon || OPTIC || RAIL || MUZZLE)
+    if (args.weapon || OPTIC || RAIL || MUZZLE || FOREGRIP)
       await page.evaluate(
         ({ id, config }): void => {
           const weapons = window.__ENGINE__?.ctx.get('weapons');
@@ -129,11 +129,6 @@ try {
           config: ATTACHMENTS,
         }
       );
-    if (FOREGRIP)
-      await page.evaluate((id): Promise<void> => {
-        if (!window.__PREVIEW_DD_VERTICAL__) throw new Error('foregrip preview API unavailable');
-        return window.__PREVIEW_DD_VERTICAL__(id);
-      }, WEAPON);
     if (args.list) {
       const shots: unknown = await page.evaluate('Object.keys(window.__SHOTS__ ?? {})');
       console.log(JSON.stringify(shots, null, 2));

@@ -25,6 +25,7 @@ import {
 } from './bandage-path.ts';
 import type { Clip } from './clips.ts';
 import { HIP_SWAY, type WeaponDef } from './defs.ts';
+import { createForegripMotion } from './foregrip-motion.ts';
 import { HAND_POSES } from './hand-poses.ts';
 import { Arm } from './hands.ts';
 import type { ReticleMaterials } from './materials-tsl.ts';
@@ -562,6 +563,7 @@ export class Viewmodel {
       opticGroup: new THREE.Group(),
       railGroup: new THREE.Group(),
       muzzleGroup: new THREE.Group(),
+      foregripGroup: new THREE.Group(),
       baseMuzzleSocket: muzzleSocket,
       muzzleSocket,
       ejectionSocket: requiredNode(model.root, 'SOCKET_ejection'),
@@ -585,6 +587,8 @@ export class Viewmodel {
       lhandPose: `support:${model.id}`,
       rhandPose: `grip:${model.id}`,
     };
+    const grip = def.fits?.foregrip?.dd_vertical;
+    if (grip) entry.foregripMotion = createForegripMotion(grip, model.root);
     this.armR.poses[entry.rhandPose] = model.handPoses.right;
     this.armL.poses[entry.lhandPose] = model.handPoses.left;
     configureWeaponAttachments(entry, config, assets);
@@ -1257,9 +1261,17 @@ export class Viewmodel {
     this.rig.updateMatrix();
     this.rig.updateMatrixWorld(true);
 
-    // Baked parts must be sampled before solving arms and querying sockets.
-    w.animation.update(dt, this.clipName, this.clipT, s.empty, s.magazineLoaded, s.remainingRounds);
-    this._solveHands(w);
+    // An end callback may have switched weapons. Solve the visible entry, not the outgoing one.
+    const visible = this.active ?? w;
+    visible.animation.update(
+      dt,
+      this.clipName,
+      this.clipT,
+      s.empty,
+      s.magazineLoaded,
+      s.remainingRounds
+    );
+    this._solveHands(visible);
 
     const fovBase = 60;
     const targetFov = fovBase * lerp(1, def.viewFov, ads);
@@ -1269,8 +1281,8 @@ export class Viewmodel {
       vcam.updateProjectionMatrix();
     }
     // Reticle sizing must use the projection that renders this same frame.
-    this._updateReticle(w, ads);
-    this._updateScope(w, ads);
+    this._updateReticle(visible, ads);
+    this._updateScope(visible, ads);
   }
 
   _solveHands(w: WeaponEntry): void {
@@ -1324,8 +1336,11 @@ export class Viewmodel {
     w.animation.handTarget('right', this._handPos, this._handQuat);
     this.armR.solve(this._handPos, this._handQuat);
     w.animation.handTarget('left', this._handPosL, this._handQuatL);
+    const foregrip = w.foregripGroup.parent ? w.foregripMotion : undefined;
+    foregrip?.target(w.animation, this.rig, this._handPosL, this._handQuatL);
     this.armL.solve(this._handPosL, this._handQuatL);
     w.animation.applyHands(this.armL, this.armR);
+    foregrip?.apply(w.animation, this.armL);
   }
 
   /**

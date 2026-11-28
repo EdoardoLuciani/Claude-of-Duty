@@ -5,6 +5,7 @@ export const OPTIC_IDS = ['railway', 'acog', 'scope', 'exps3'] as const;
 export type OpticId = (typeof OPTIC_IDS)[number];
 export type RailId = 'laser' | 'tlr_rm1';
 export type MuzzleId = 'suppressor' | 'm4_72';
+export type ForegripId = 'dd_vertical';
 export const MUZZLE_MODELS = [
   'srd762ti',
   'suppressor9mm',
@@ -19,11 +20,13 @@ export interface AttachmentConfig {
   readonly optic: OpticId | null;
   readonly muzzle: MuzzleId | null;
   readonly rail: RailId | null;
+  readonly foregrip: ForegripId | null;
 }
 export const BASE_ATTACHMENTS: AttachmentConfig = Object.freeze({
   optic: null,
   muzzle: null,
   rail: null,
+  foregrip: null,
 });
 
 /** One rule for every slot: null keeps the base weapon; an id needs a fit record entry. */
@@ -35,9 +38,8 @@ function hasFit(fits: object | undefined, value: unknown): boolean {
 export function isAttachmentConfig(value: unknown, id: WeaponId): value is AttachmentConfig {
   // A missing slot reads as undefined, which every check below rejects.
   if (!isRecord(value)) return false;
-  const { optic, muzzle, rail } = value;
   const { fits } = WEAPON_DEFS[id];
-  return hasFit(fits?.optic, optic) && hasFit(fits?.rail, rail) && hasFit(fits?.muzzle, muzzle);
+  return SLOTS.every((slot): boolean => hasFit(fits?.[slot], value[slot]));
 }
 
 export interface OpticData {
@@ -99,6 +101,7 @@ export const SLOTS = [
   'optic',
   'muzzle',
   'rail',
+  'foregrip',
 ] as const satisfies readonly (keyof AttachmentConfig)[];
 
 /** The model a weapon mounts for a muzzle id; null for stock, undefined for no verified fit. */
@@ -125,6 +128,7 @@ const HANDLING: Record<
   m4_72: { adsTime: 1.16, verticalRecoil: 0.68 },
   laser: {},
   tlr_rm1: {},
+  dd_vertical: { adsTime: 1.06, recoil: 0.91 },
 };
 /** Kick magnitudes a recoil effect scales; spring, bracing and pattern shape stay authored. */
 const RECOIL_MAGNITUDES = ['pitch', 'yaw', 'kickBack', 'kickUp', 'roll', 'punch'] as const;

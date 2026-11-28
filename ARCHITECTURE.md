@@ -399,11 +399,12 @@ artwork is mapped in `src/ui/market-art.ts`; its provenance lives in
 [`docs/provenance/market-art.md`](docs/provenance/market-art.md).
 
 `WeaponState.attachments` is the gun's one stored build, an immutable
-`{ optic, muzzle, rail }` snapshot; null slots retain the base weapon, and
+`{ optic, muzzle, rail, foregrip }` snapshot; null slots retain the base weapon, and
 `optic: null` uses irons. Viewmodel entries hold the mounted instances and their
 resolved data, never a copy of the build.
 `src/weapons/attachment-rules.ts` owns the finite catalog (`railway | acog | scope | exps3`
-optics, TOR Mini `laser` or TLR RM 1 `tlr_rm1` for the rail, and `suppressor | m4_72` for the muzzle),
+optics, TOR Mini `laser` or TLR RM 1 `tlr_rm1` for the rail, `suppressor | m4_72` for the muzzle,
+and `dd_vertical` for support),
 compatibility and effective-definition resolution without importing weapon loading or mounting.
 `src/weapons/attachments.ts` owns asset loading and the shared gameplay/inspection mount solver.
 `src/market/attachments.ts` owns prices, not compatibility. Market holds one
@@ -429,19 +430,20 @@ only a suppressor reveals optional `MUZZLE_device_removed` geometry. On the P320
 Full-Size this swaps the inset stock crown for the cosmetic threaded extension.
 Permanent hardware stays when fitted. Missing required nodes fail loading.
 
-`loadAttachments()` returns assets keyed by optic/rail ID or muzzle model. A failed
+`loadAttachments()` returns assets keyed by attachment ID or muzzle model. A failed
 asset disables only that key, never the base weapon. Weapons own shared assets;
 mounts and inspection clones own transforms only. `weapons.setAttachments(id, config)`
 changes an owned, loaded weapon synchronously outside the frame loop.
 `mountAttachments()` validates all assets/datums before attaching groups under
-`MOUNT_optic`/`MOUNT_rail`/`MOUNT_muzzle` (or a fit's named rail mount) and switching
+`MOUNT_optic`/`MOUNT_rail`/`MOUNT_muzzle`/`MOUNT_foregrip` (or a fit's named rail mount) and switching
 authored hardware via `slotVisuals()`. Rail hardware, including the EVOLYS's combo
 adapter, remains part of the base model when the module is removed. The MCX, MPX and AX338 also have baked-in underside rail adapters.
-On the long guns, `MOUNT_foregrip` is a shared Blender-fit and developer-capture
-datum, not a catalog slot. The opt-in capture attaches the DD Vertical there
-and layers its reviewed held and release/regrip poses over the authored
-clips, without changing their mechanism tracks or the stored build. On the
-M590 the datum moves with the forend, so the fitted wrist follows it.
+The DD Vertical seats on the six long guns, independently of the rail module.
+Blender and the runtime share the calibration and release/regrip timings.
+Only a mounted foregrip overrides the support hand; weapon tracks, firing hand
+and stock contact beats remain authored. The wrist follows the animated mount,
+including the M590 forend. The grip reduces recoil and slows aiming through
+the same build resolver the market uses; AFG-2 has no catalog entry.
 Instances follow authored parents/animation, never a baked live pose;
 ADS uses the rest-pose optic datum in the weapon frame, while the reticle
 follows the live mount. The mount commit resolves the sight datum, eye relief,

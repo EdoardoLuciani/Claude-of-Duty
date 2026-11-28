@@ -27,12 +27,17 @@ import {
 import mcxManifest from '../../src/weapons/authored/mcx-virtus/manifest.json' with { type: 'json' };
 import mpxManifest from '../../src/weapons/authored/sig-mpx/manifest.json' with { type: 'json' };
 import { WEAPON_DEFS, WEAPON_IDS } from '../../src/weapons/defs.ts';
+import { createForegripMotion } from '../../src/weapons/foregrip-motion.ts';
 import { Arm } from '../../src/weapons/hands.ts';
 import { WeaponLaser } from '../../src/weapons/laser.ts';
 import { ReticleMaterials } from '../../src/weapons/materials-tsl.ts';
 import { createMCXAnimation, makeMCXModel } from '../../src/weapons/mcx.ts';
 import { makeMPXModel } from '../../src/weapons/mpx.ts';
-import type { WeaponEntry, WeaponModelRecord } from '../../src/weapons/runtime-types.ts';
+import type {
+  WeaponAnimation,
+  WeaponEntry,
+  WeaponModelRecord,
+} from '../../src/weapons/runtime-types.ts';
 import { Viewmodel } from '../../src/weapons/viewmodel.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
@@ -226,6 +231,58 @@ assert.throws(
   configureWeaponAttachments(entry, BASE_ATTACHMENTS, optics);
   assert.equal(entry.laserEmitter, null);
   assert.equal(railMount.children.length, 0);
+
+  const gripMount = datums();
+  gripMount.name = 'MOUNT_foregrip';
+  root.add(gripMount);
+  const grip = rigidAsset();
+  const gripConfig: AttachmentConfig = { ...laserConfig, foregrip: 'dd_vertical' };
+  assert(!hasAttachmentAssets('rifle', gripConfig, { laser }));
+  configureWeaponAttachments(entry, gripConfig, { laser, dd_vertical: grip });
+  const installedGrip = entry.foregripGroup;
+  assert.equal(installedGrip.parent, gripMount);
+  assert.equal(entry.railGroup.parent, railMount);
+  const gripBefore = installedGrip.getWorldPosition(new THREE.Vector3());
+  gripMount.position.z += 0.089;
+  assert(
+    Math.abs(installedGrip.getWorldPosition(new THREE.Vector3()).distanceTo(gripBefore) - 0.089) <
+      1e-8
+  );
+  assert.throws(
+    (): void => configureWeaponAttachments(entry, gripConfig, { laser }),
+    /unavailable/
+  );
+  assert.equal(entry.foregripGroup, installedGrip, 'failed staging preserves the installed grip');
+  configureWeaponAttachments(entry, BASE_ATTACHMENTS, {});
+  assert.equal(installedGrip.parent, null);
+  assert.equal(gripMount.children.length, 0);
+  // The M590 calibrates once at rest, then follows the live mount through the
+  // pump stroke. The same controller yields the stock wrist for shell handling.
+  const shotgunFit = WEAPON_DEFS.shotgun.fits?.foregrip?.dd_vertical;
+  assert(shotgunFit);
+  const viewRig = new THREE.Group();
+  const pumpRoot = datums('MOUNT_foregrip');
+  const pumpSlide = requiredNode(pumpRoot, 'MOUNT_foregrip');
+  pumpSlide.position.set(0, -0.025, -0.28);
+  viewRig.add(pumpRoot);
+  const motion = createForegripMotion(shotgunFit, pumpRoot);
+  const solved = new THREE.Vector3();
+  const turn = new THREE.Quaternion();
+  motion.target(fixture<WeaponAnimation>({ name: 'Idle', time: 0 }), viewRig, solved, turn);
+  const restWrist = new THREE.Vector3().fromArray(shotgunFit.position);
+  assert(solved.distanceTo(restWrist) < 1e-9);
+  pumpSlide.position.z += 0.089;
+  motion.target(fixture<WeaponAnimation>({ name: 'Pump', time: 0.2 }), viewRig, solved, turn);
+  assert(solved.distanceTo(restWrist.add(new THREE.Vector3(0, 0, 0.089))) < 1e-9);
+  const stockWrist = new THREE.Vector3(-0.1, -0.14, 0.07);
+  solved.copy(stockWrist);
+  motion.target(
+    fixture<WeaponAnimation>({ name: 'Reload_Empty', time: 0.6 }),
+    viewRig,
+    solved,
+    turn
+  );
+  assert(solved.equals(stockWrist), 'the shell-insertion beat keeps the authored hand');
   // A posed native skin deforms exactly as before rebasing, moved into game space.
   {
     const skinRoot = new THREE.Group();

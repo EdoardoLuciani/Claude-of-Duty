@@ -13,6 +13,7 @@ export const ATTACHMENT_OFFERS = {
   m4_72: { id: 'm4_72', slot: 'muzzle', label: 'M4-72 Brake', cost: 300 },
   laser: { id: 'laser', slot: 'rail', label: 'TOR Mini', cost: 200 },
   tlr_rm1: { id: 'tlr_rm1', slot: 'rail', label: 'TLR RM 1 Combo', cost: 400 },
+  dd_vertical: { id: 'dd_vertical', slot: 'foregrip', label: 'DD Vertical', cost: 250 },
 } as const satisfies {
   [K in AttachmentId]: { id: K; slot: keyof AttachmentConfig; label: string; cost: number };
 };
