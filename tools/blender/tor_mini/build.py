@@ -23,6 +23,7 @@ MM = .001
 HIGH = False
 sys.path.insert(0,str(ROOT/'tools/blender'))
 import picatinny
+from marking_font import apply as marking_font
 
 
 def active(obj):
@@ -198,6 +199,7 @@ def wordmark(pos, mat, root, receiver, side):
     name = 'STEINER wordmark '+str(side)
     data = bpy.data.curves.new(name, 'FONT')
     data.body, data.size = 'STEINER', 4.45 * MM
+    marking_font(data,'square')
     data.align_x, data.align_y, data.resolution_u = 'CENTER', 'CENTER', 3
     obj = bpy.data.objects.new(name, data)
     bpy.context.collection.objects.link(obj)

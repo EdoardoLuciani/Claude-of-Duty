@@ -9,6 +9,9 @@ import bpy
 from mathutils import Matrix
 from mathutils.bvhtree import BVHTree
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from marking_font import apply as marking_font
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -327,6 +330,7 @@ def dd_vertical():
         # Keep the shoulder emblem without tessellating the tiny wordmark.
         data = bpy.data.curves.new('Shoulder emblem', 'FONT')
         data.body, data.align_x, data.align_y = 'D', 'CENTER', 'CENTER'
+        marking_font(data, 'square')
         data.size, data.extrude, data.resolution_u = .0059, .000035, 3
         obj = bpy.data.objects.new(data.name, data)
         bpy.context.collection.objects.link(obj)

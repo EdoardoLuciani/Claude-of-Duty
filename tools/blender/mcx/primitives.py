@@ -2,6 +2,7 @@
 import math
 import bpy
 from mathutils import Vector
+from marking_font import apply as marking_font
 
 def create_primitives(asset, body, materials):
     anodized = materials['anodized']
@@ -183,9 +184,10 @@ def create_primitives(asset, body, materials):
         cut(cap, cylinder('CUT', (x, y*1.03, z), radius*.43, .006, None, 'Y', None, 6, 0))
 
 
-    def text(label, loc, size=.006, side=-1, parent=body, mat=marking):
+    def text(label, loc, size=.006, side=-1, parent=body, mat=marking, *, face='stamp'):
         curve = bpy.data.curves.new(label, 'FONT'); curve.body = label
         curve.size = size; curve.extrude = 0; curve.resolution_u = 3
+        marking_font(curve, face)
         obj = bpy.data.objects.new('Mark | ' + label, curve); asset.objects.link(obj)
         obj.location = loc
         obj.rotation_euler = (math.pi/2, 0, 0) if side == -1 else (math.pi/2, 0, math.pi)

@@ -320,7 +320,9 @@ are native DOM. Details: [docs/hud.md](docs/hud.md).
 
 The [asset/world editing map](docs/assets.md) connects authoring tools, products
 and runtime consumers. Each weapon's authoring lives in `tools/blender/<weapon>/`
-(`build.py`, `check.py`).
+(`build.py`, `check.py`). Weapon and attachment lettering uses checked-in
+[marking fonts](tools/blender/marking_fonts/README.md) for reproducible offline
+bakes, with no dependency on system fonts.
 
 `build/models.ts` owns gltfpack runtime cooking and per-model profiles
 (`bun build/models.ts`); `tools/build-assets.ts` rebuilds stale models during

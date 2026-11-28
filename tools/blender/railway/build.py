@@ -325,7 +325,7 @@ def build(root):
     slotted_head('Left exposed lock head',(-13.67,35.4,10.5),2.13,.53,steel,inset,root,side=-1)
     for side in (-1,1):
         side_name = 'right' if side == 1 else 'left'
-        text('Molded C-MORE wordmark','C-MORE',(side*13.82,-42.3,12.76),5.44,etch,root,side=side_name)
+        text('Molded C-MORE wordmark','C-MORE',(side*13.82,-42.3,12.76),5.44,etch,root,side=side_name,face='square')
         text('Molded maker line','C-MORE SYSTEMS',(side*13.82,-42.3,9.92),1.40,etch,root,side=side_name)
     for i in range(7):
         a = math.radians(23+42*i)

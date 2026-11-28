@@ -12,6 +12,7 @@ ROOT=Path(__file__).resolve().parents[3]
 OUT=ROOT/'.cache/blender/attachments/schmidt-bender-pm-ii'
 sys.path.insert(0,str(ROOT/'tools/blender'))
 import picatinny
+from marking_font import apply as marking_font
 
 
 def build():
@@ -110,6 +111,7 @@ def build():
 
     def text(label,loc,size,side=-1,parent=body):
         bpy.ops.object.text_add(location=xyz(loc));o=bpy.context.object;o.data.body=label;o.data.size=size;o.data.extrude=0
+        o.data.resolution_u=2;marking_font(o.data,'sans')
         right=xyz((0,0,-side));up=xyz((0,1,0));o.rotation_euler=Matrix((right,up,right.cross(up))).transposed().to_euler()
         active(o);bpy.ops.object.convert(target='MESH');return finish(o,'Mark | '+label,mark,parent,0)
 

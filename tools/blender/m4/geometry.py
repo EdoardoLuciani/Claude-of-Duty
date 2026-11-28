@@ -4,6 +4,7 @@ import bpy
 import numpy as np
 from mathutils import Vector, Matrix
 import picatinny
+from marking_font import apply as marking_font
 
 def build_geometry(materials):
     scene=bpy.context.scene
@@ -424,16 +425,17 @@ def build_geometry(materials):
     cartridge_part('Review fired case',(0,0,.02235),case_profile,brass,case)
 
     # Primary-backed words only; typography/stock contours remain approximations.
-    def text(label,loc,size,side=-1,mat=marking,parent=body):
+    def text(label,loc,size,side=-1,mat=marking,parent=body,face='stamp'):
         d=bpy.data.curves.new(label,'FONT');d.body=label;d.size=size;d.resolution_u=3
+        marking_font(d,face)
         o=bpy.data.objects.new('Mark | '+label,d);asset.objects.link(o);o.location=xyz(loc)
         o.rotation_euler=Matrix(((0,0,side),(side,0,0),(0,1,0))).to_euler();o.parent=parent;o.matrix_parent_inverse=parent.matrix_world.inverted();d.materials.append(mat);return o
     text('M4A1 CARBINE',(-.0201,.035,-.098),.0032)
     text('CAL. 5.56 MM',(-.0201,.029,-.098),.0028)
     for word,loc in [('SAFE',(-.0176,.050,.053)),('SEMI',(-.0176,.058,.035)),('AUTO',(-.0176,.049,.004))]:text(word,loc,.0022)
-    text('DANIEL DEFENSE',( -.0198,.084,-.400),.0024,mat=marking)
-    text('M4A1 RIS II FSP',(-.0198,.080,-.400),.0020,mat=marking)
-    text('OKAY',(-.01255,-.052,-.085),.0023,mat=magmat,parent=mag)
+    text('DANIEL DEFENSE',( -.0198,.084,-.400),.0024,face='square')
+    text('M4A1 RIS II FSP',(-.0198,.080,-.400),.0020,face='square')
+    text('OKAY',(-.01255,-.052,-.085),.0023,mat=magmat,parent=mag,face='sans')
     for name,pos in [('MOUNT_optic',(0,BORE+.0286,-.067)),('SOCKET_muzzle',(0,BORE,FH_TIP)),('SOCKET_ejection',(.023,.081,-.052)),('SOCKET_sight',(0,SIGHT_Y,.034)),('SOCKET_front_post',(0,SIGHT_Y,GAS-.007)),('SOCKET_bolt_face',(0,BORE,BOLT_FACE)),('SOCKET_barrel_crown',(0,BORE,CROWN))]:empty(name,pos,rig)
     # Conform markings to the actual shaped surface, not a floating label plane.
     from mathutils.bvhtree import BVHTree
