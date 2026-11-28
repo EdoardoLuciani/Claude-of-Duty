@@ -451,8 +451,7 @@ assert.equal(market.credits, 1350 - gripOffer.cost - 200);
 assert.deepEqual(weaponState('rifle').def, g, 'laser does not change the grip handling');
 const angledBuild = { ...BASE_ATTACHMENTS, rail: 'laser', foregrip: 'afg2' } as const;
 assert(market.beginBuild('pistol') && !market.setBuild(angledBuild));
-assert(market.beginBuild('lmg') && !market.setBuild(angledBuild));
-for (const id of ['mcx', 'smg', 'sniper'] as const) {
+for (const id of ['lmg', 'mcx', 'smg', 'sniper'] as const) {
   assert(market.beginBuild(id));
   assert(market.setBuild(angledBuild), `${id}: AFG-2 clears the TOR Mini`);
   assert(market.setBuild({ ...angledBuild, rail: 'tlr_rm1' }), `${id}: AFG-2 clears the TLR RM 1`);
@@ -569,16 +568,18 @@ assert(weaponState('lmg').def.suppressed, 'a mounted can suppresses fire audio/F
 assert(market.setBuild(BASE_ATTACHMENTS) && market.confirmBuild());
 assert.equal(weaponState('lmg').def.suppressed, false, 'removal restores the unsuppressed gun');
 
-// Both modules are one rail-slot choice, even on the EVOLYS's different seats.
+// Both modules use one shared side seat on the EVOLYS.
 const lmgEntry = entries.get('lmg');
 assert(lmgEntry);
-const side = Object.assign(new THREE.Object3D(), { name: 'MOUNT_tlr_rm1' });
-lmgEntry.model.root.add(side);
-market.credits = 600;
-assert(market.setBuild({ ...BASE_ATTACHMENTS, rail: 'laser' }) && market.confirmBuild());
+const side = lmgEntry.model.root.getObjectByName('MOUNT_rail');
+assert(side);
+market.credits = 800;
+assert(market.setBuild(angledBuild) && market.confirmBuild());
 const tor = lmgEntry.railGroup;
+assert.equal(tor.parent, side);
+assert.equal(lmgEntry.foregripGroup.parent?.name, 'MOUNT_foregrip');
 assert(lmgEntry.laserEmitter && weaponState('lmg').laserEnabled);
-const combo = { ...BASE_ATTACHMENTS, rail: 'tlr_rm1' } as const;
+const combo = { ...angledBuild, rail: 'tlr_rm1' } as const;
 assert(market.setBuild(combo));
 assert.equal(
   market.getHudState().build?.slots.find((line): boolean => line.slot === 'rail')?.discarded,
@@ -595,6 +596,8 @@ assert(market.confirmBuild());
 assert.equal(market.credits, 0, 'no refund for the replaced TOR Mini');
 assert.equal(tor.parent, null);
 assert.equal(lmgEntry.railGroup.parent, side);
+assert.equal(lmgEntry.foregripGroup.parent?.name, 'MOUNT_foregrip');
+assert.equal(weapons.getAttachments('lmg').foregrip, 'afg2');
 assert(
   lmgEntry.laserEmitter && lmgEntry.flashlightEmitter,
   'the purchased combo mounts both emitters'

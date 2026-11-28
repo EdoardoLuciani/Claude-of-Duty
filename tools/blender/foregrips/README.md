@@ -2,7 +2,7 @@
 
 These are original Blender game props, not functional parts or installation
 resources. The DD Vertical is available in the Supply Market on the long guns.
-The AFG-2 uses the same slot and fits the M4A1, M590, MCX, MPX, and AX338.
+The AFG-2 uses the same slot and also fits all six long guns.
 `SOCKET_mount` is an origin for placing
 the visual in a game scene (+Y forward and +Z inward in Blender), not a physical
 interface. The rail-facing surfaces are closed cosmetic approximations. The
@@ -64,15 +64,15 @@ inherit the M4A1 finger wrap through `poseFrom` with their own wrist positions.
 All enabled pairs are checked through draw, holster, both reloads and inspect.
 The table lists the other checked clips and where the AFG-2 cannot be seated.
 
-| Game model | DD Vertical Blender fit                  | AFG-2 Blender fit                                                       |
-| ---------- | ---------------------------------------- | ----------------------------------------------------------------------- |
-| M4A1       | Idle and firing                          | Idle and firing                                                         |
-| M590       | Idle and full pump stroke                | Idle and full pump stroke                                               |
-| EVOLYS     | Idle and firing, with TOR Mini clearance | Every full-span groove on the existing rail conflicts with the TOR Mini |
-| MCX Virtus | Idle and firing                          | Idle and firing on extended underside adapter                           |
-| SIG MPX    | Idle and firing                          | Idle and firing on extended underside adapter                           |
-| AX338      | Idle, firing, and bolt cycle             | Idle, firing, and bolt cycle on extended underside adapter              |
-| P320       | No support-hand seat                     | No support-hand seat                                                    |
+| Game model | DD Vertical Blender fit                     | AFG-2 Blender fit                                          |
+| ---------- | ------------------------------------------- | ---------------------------------------------------------- |
+| M4A1       | Idle and firing                             | Idle and firing                                            |
+| M590       | Idle and full pump stroke                   | Idle and full pump stroke                                  |
+| EVOLYS     | Idle and firing, with side module clearance | Idle and firing, with side module clearance                |
+| MCX Virtus | Idle and firing                             | Idle and firing on extended underside adapter              |
+| SIG MPX    | Idle and firing                             | Idle and firing on extended underside adapter              |
+| AX338      | Idle, firing, and bolt cycle                | Idle, firing, and bolt cycle on extended underside adapter |
+| P320       | No support-hand seat                        | No support-hand seat                                       |
 
 After running `bun tools/build-assets.ts`, run:
 
@@ -87,7 +87,7 @@ for model in m4:m4a1-block-ii/m4a1-block-ii m590:m590/m590 evolys:fn-evolys-762/
 done
 ```
 
-For the native WebGPU preview, use `rifle`, `shotgun`, `mcx`, `smg` or
+For the native WebGPU preview, use `rifle`, `shotgun`, `lmg`, `mcx`, `smg` or
 `sniper` with `--foregrip=afg2`:
 
 ```sh

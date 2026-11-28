@@ -96,9 +96,14 @@ assert (muzzle_mount.matrix_world.to_scale()-Vector((1,1,1))).length<1e-6
 assert bpy.data.objects['MUZZLE_device_mesh'].parent==bpy.data.objects['MUZZLE_device']
 assert bpy.data.objects['MUZZLE_device_removed_mesh'].parent==bpy.data.objects['MUZZLE_device_removed']
 rail=bpy.data.objects['MOUNT_rail']
+foregrip=bpy.data.objects['MOUNT_foregrip']
+assert rail.parent==foregrip.parent==hg.parent
+normal=CI@rail.matrix_world.to_3x3()@Vector((0,0,1))
+assert (normal-Vector((-1,0,0))).length<1e-6,'side rail must face inward from the right'
 lower_y=.075+(219-336)*(.948/1899)
-assert (CI@rail.matrix_world.translation-Vector((0,lower_y,-.363725))).length<1e-6
-normal=CI@rail.matrix_world.to_3x3()@C@Vector((0,1,0))
+assert (CI@rail.matrix_world.translation).x>0,'rail modules must sit to the right'
+assert (CI@foregrip.matrix_world.translation-Vector((0,lower_y,-.363725))).length<1e-6
+normal=CI@foregrip.matrix_world.to_3x3()@Vector((0,0,1))
 assert (normal-Vector((0,1,0))).length<1e-6
 # Actual underside teeth and the recoil-key slot, not just a floating mount datum.
 for a,b in picatinny.lands(-.392,-.2224,-.363725):

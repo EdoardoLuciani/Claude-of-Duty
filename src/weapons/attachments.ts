@@ -208,15 +208,14 @@ function stageMount(
   model: WeaponModelRecord,
   slot: (typeof SLOTS)[number],
   id: keyof AttachmentAssets | null,
-  asset: { scene: THREE.Group; mount: THREE.Vector3; output?: string } | null | undefined,
-  mountName = `MOUNT_${slot}`
+  asset: { scene: THREE.Group; mount: THREE.Vector3; output?: string } | null | undefined
 ): { group: THREE.Group; parent: THREE.Object3D | null; socket: THREE.Object3D | null } {
   const group = new THREE.Group();
   group.name = `${slot}_attachment`;
   if (id === null) return { group, parent: null, socket: null };
   if (!asset) throw new Error(`[weapons] ${id} asset unavailable`);
   // Look the node up under this rig, not the source: inspection mounts on a clone.
-  const parent = requiredNode(model.root, mountName);
+  const parent = requiredNode(model.root, `MOUNT_${slot}`);
   const instance = asset.scene.clone(true);
   instance.position.sub(asset.mount);
   group.add(instance);
@@ -246,13 +245,7 @@ export function mountAttachments(
   const slots = opticId ? (WEAPON_DEFS[model.id].fits?.optic?.[opticId]?.railSlots ?? 0) : 0;
   opticSlot.group.position.z = -slots * PICATINNY_PITCH;
   const railFit = config.rail ? WEAPON_DEFS[model.id].fits?.rail?.[config.rail] : undefined;
-  const rail = stageMount(
-    model,
-    'rail',
-    config.rail,
-    config.rail && assets[config.rail],
-    railFit?.mount
-  );
+  const rail = stageMount(model, 'rail', config.rail, config.rail && assets[config.rail]);
   rail.group.position.z = -(railFit?.forwardOffset ?? 0);
   const flashlightEmitter =
     config.rail === 'tlr_rm1' ? requiredNode(rail.group, 'SOCKET_flashlight') : null;

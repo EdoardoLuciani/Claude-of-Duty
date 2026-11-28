@@ -183,7 +183,7 @@ def patch_gap(glove, patches, inverse, target):
 def joined_rail(guard, inverse, rig_to_rail):
     """Partition the EVOLYS guard without exempting its shell from interference."""
     vertices, faces = geometry(guard, inverse)
-    _, rail = geometry(guard, inverse, 'LASER_mount_hardware')
+    _, rail = geometry(guard, inverse, 'FOREGRIP_rail')
     rail_faces = set(rail)
     shell = [face for face in faces if face not in rail_faces]
     assert shell
@@ -261,15 +261,14 @@ def main(weapon, output):
         return attachment_source.seat(id, bpy.data.objects[socket], weapon=weapon)
 
     laser = mount('laser', 'MOUNT_rail')
-    # Match the runtime rail fit: only EVOLYS uses a separate side mount.
-    tlr = attachment_source.seat('tlr_rm1', bpy.data.objects['MOUNT_tlr_rm1' if weapon == 'evolys' else 'MOUNT_rail'])
+    tlr = mount('tlr_rm1', 'MOUNT_rail')
     mounted = {'laser': laser, 'tlr_rm1': tlr, **{id: mount(id, 'MOUNT_optic') for id in attachment_source.OPTICS},
                **{id: mount(id, 'MOUNT_muzzle') for id in muzzle_props}}
     attachments = {id: [o for o in objects if o.type == 'MESH'] for id, objects in mounted.items()}
     rail_frame = datum.matrix_world.copy()
     rail_inverse = rail_frame.inverted()
     rail_in_carrier = inner @ rail_frame
-    other_guard = None
+    other_guard = span = None
     if tooth_prefix:
         rail_meshes = [o for o in meshes if o.name.startswith(tooth_prefix)]
         seats = surface(rail_meshes, rig_inverse)
@@ -297,22 +296,6 @@ def main(weapon, output):
             f'{module} {socket}' for module, socket, frame in emitters
             if target.ray_cast(frame.translation, (frame.to_3x3() @ Vector((0, 1, 0))).normalized(), 1)[0] is not None]
 
-    if other_guard is not None:
-        # Report all whole grooves with the AFG-2 envelope inside the rail, not
-        # just the nominated slot. This report never auto-enables a new pair.
-        inset = .00015
-        holder, trial = place('afg2', carrier, rail_frame @ Matrix.Translation((0, 0, inset)))
-        for slot in range(math.floor(span[0] / picatinny.PITCH), math.ceil(span[1] / picatinny.PITCH) + 1):
-            holder.matrix_basis = rail_in_carrier @ Matrix.Translation((0, slot * picatinny.PITCH, inset))
-            bpy.context.view_layer.update()
-            bound = bounds(trial, rail_inverse)
-            if min(p.y for p in bound) >= span[0] - .0001 and max(p.y for p in bound) <= span[1] + .0001:
-                probe = surface(trial, rig_inverse)
-                print(f'EVOLYS AFG-2 slot {slot}: {rigid_conflicts(probe) or "clear rigid candidate (not pose-verified)"}')
-        holder.hide_render = True
-        for o in trial:
-            o.hide_render = True
-
     targets, grips, views = {}, {}, {}
     permanent_adapter = None
     if adapter:
@@ -325,8 +308,8 @@ def main(weapon, output):
         _, grip = place(id, carrier, rail_frame @ Matrix.Translation((0, offset, candidate['inset'])))
         grip_bounds = bounds(grip, rail_inverse)
         assert max(p.z for p in grip_bounds) < picatinny.SLOT_DEPTH, (id, 'crown reaches the groove bed')
-        if adapter:
-            assert all(span[0] <= p.y <= span[1] for p in grip_bounds), (id, 'grip overhangs the adapter')
+        if span is not None:
+            assert all(span[0] <= p.y <= span[1] for p in grip_bounds), (id, 'grip overhangs the rail')
         target = surface(grip, rig_inverse)
         assert target.overlap(seats), (id, 'floating above the bottom rail')
         assert not (conflicts := rigid_conflicts(target)), (id, 'intersects', conflicts)

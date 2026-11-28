@@ -78,7 +78,7 @@ WEAPONS=[
     ('mcx-virtus/mcx-virtus',('Continuous top rail foot','Picatinny rail tooth'),('Laser rail adapter tooth','Laser rail adapter groove bed'),FOREGRIP_RAIL),
     ('sig-mpx/mpx',('Picatinny spine','Picatinny rail tooth'),('Laser rail adapter tooth','Laser rail adapter groove bed'),FOREGRIP_RAIL),
     ('p320-full-size/p320-full-size',(),('Frame | continuous Full-Size polymer shell',),()),
-    ('fn-evolys-762/fn-evolys-762',('receiver_mesh',),('handguard_mesh',),()),
+    ('fn-evolys-762/fn-evolys-762',('receiver_mesh',),('handguard_mesh',),('handguard_mesh',)),
     ('m590/m590',('Optic Picatinny lug','Optic rail groove bed'),('Laser rail adapter tooth','Laser rail adapter groove bed'),()),
     ('ax338/ax338',('Continuous top rail','Rail tooth'),('Laser rail adapter tooth','Laser rail adapter groove bed'),FOREGRIP_RAIL),
 ]
@@ -95,7 +95,12 @@ for file,optic_names,rail_names,foregrip_names in WEAPONS:
         inverse=mount.matrix_world.inverted()
         if slot!='optic':inverse=Matrix.Rotation(math.pi,4,'Y')@inverse
         meshes=[o for o in bpy.context.scene.objects if o.type=='MESH' and o.name.startswith(names)]
-        try:check_rail(surface(meshes,inverse),file+' '+slot)
+        if file.startswith('fn-evolys-762/') and slot == 'rail':
+            points, faces = attachment_source.geometry(meshes[0], inverse, 'LASER_mating_rail')
+            target = attachment_source.tree(points, faces)
+        else:
+            target = surface(meshes, inverse)
+        try:check_rail(target,file+' '+slot)
         except AssertionError as error:
             errors.append(str(error));print('PICATINNY_FAIL',error,flush=True)
 assert not errors,errors

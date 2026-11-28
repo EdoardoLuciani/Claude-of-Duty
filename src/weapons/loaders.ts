@@ -36,7 +36,5 @@ export async function loadWeapon(
   requiredNode(model.root, 'SOCKET_ejection');
   const { fits } = WEAPON_DEFS[id];
   for (const slot of Object.keys(fits ?? {})) requiredNode(model.root, `MOUNT_${slot}`);
-  for (const fit of Object.values(fits?.rail ?? {}))
-    if (fit.mount) requiredNode(model.root, fit.mount);
   return model;
 }

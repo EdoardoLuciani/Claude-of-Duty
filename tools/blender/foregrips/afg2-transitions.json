@@ -24,6 +24,16 @@
         "Reload_Empty": [0.207, 0.353, 0.68, 0.79]
       }
     },
+    "evolys": {
+      "peelOffset": [-0.02105, -0.05751, -0.02802],
+      "peelRotation": [-0.30292, -0.53, -0.04997],
+      "peelPhase": 0.42,
+      "bow": [-0.148, -0.103, -0.08],
+      "clips": {
+        "Reload_Tactical": [0.01, 0.3, 3.144, 3.371],
+        "Reload_Empty": [0.014, 0.38, 4.591, 4.768]
+      }
+    },
     "mcx": {
       "bow": [-0.126, -0.112, -0.018],
       "returnLead": { "Reload_Tactical": 30, "Reload_Empty": 36 },
