@@ -17,6 +17,7 @@ import { AmmoPickups } from './ammo-pickups.ts';
 import { disposeWeaponLoader } from './asset-loader.ts';
 import {
   BASE_ATTACHMENTS,
+  RAIL_MODULES,
   buildDef,
   isAttachmentConfig,
   SLOTS,
@@ -494,7 +495,7 @@ export class WeaponSystem {
     if (!entry) return false;
     configureWeaponAttachments(entry, config, this._attachments);
     if (config.rail !== state.attachments.rail) {
-      state.laserEnabled = config.rail === 'laser'; // TOR Mini retains its existing on-mount default.
+      state.laserEnabled = config.rail !== null && RAIL_MODULES[config.rail].laserOnMount;
       state.flashlightEnabled = false;
       if (this.activeId === id) this._hideModuleEffects();
     }

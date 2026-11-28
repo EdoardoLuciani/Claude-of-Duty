@@ -421,10 +421,13 @@ enables a verified fit and holds its data (`fits.optic[id].eyeRelief`, optional
 offset). TOR Mini and TLR share one rail slot and the same mount; confirming
 replacement discards the old module without refund. The
 TLR supplies both emitters in gameplay. Market inspection clones never emit light or a laser.
+Mounting, loading and switch defaults read `RAIL_MODULES` and `suppresses()`, never
+attachment IDs.
 The suppressor shares a catalog ID across its can models. The M4-72 Brake shares
 one model across its verified fits. Stock, suppressor and brake are mutually exclusive.
 `isAttachmentConfig()` is the shared compatibility rule for gameplay, URL/debug input
-(narrowed once in `src/dev/attachments.ts` before prewarm) and `tools/capture.ts`; reject
+(narrowed once in `src/dev/attachments.ts` before prewarm) and `tools/capture.ts`, which
+share its per-slot parsing; reject
 unverified fits, never silently change them. `removableIrons` swaps required `IRON_sights`
 for optional `IRON_sights_removed` with any optic; fixed irons stay and must clear it.
 `removableMuzzleDevice` hides required `MUZZLE_device` for any muzzle attachment;

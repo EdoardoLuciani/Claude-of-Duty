@@ -3,7 +3,8 @@ import { WEAPON_DEFS, type WeaponDef, type WeaponId } from './defs.ts';
 
 export const OPTIC_IDS = ['railway', 'acog', 'scope', 'exps3'] as const;
 export type OpticId = (typeof OPTIC_IDS)[number];
-export type RailId = 'laser' | 'tlr_rm1';
+export const RAIL_IDS = ['laser', 'tlr_rm1'] as const;
+export type RailId = (typeof RAIL_IDS)[number];
 export type MuzzleId = 'suppressor' | 'm4_72';
 export const FOREGRIP_IDS = ['dd_vertical', 'afg2'] as const;
 export type ForegripId = (typeof FOREGRIP_IDS)[number];
@@ -15,6 +16,23 @@ export const MUZZLE_MODELS = [
   'm4_72',
 ] as const;
 export type MuzzleModel = (typeof MUZZLE_MODELS)[number];
+
+/** What each rail module emits. Every module projects a laser from `SOCKET_laser`; a
+ * flashlight also needs `SOCKET_flashlight`. Only some lasers start on when mounted. */
+export const RAIL_MODULES: Record<RailId, { flashlight: boolean; laserOnMount: boolean }> = {
+  laser: { flashlight: false, laserOnMount: true },
+  tlr_rm1: { flashlight: true, laserOnMount: false },
+};
+
+const MUZZLE_DEVICES: Record<MuzzleId, { suppressed: boolean }> = {
+  suppressor: { suppressed: true },
+  m4_72: { suppressed: false },
+};
+
+/** Whether a muzzle device suppresses; only a suppressor reveals `MUZZLE_device_removed`. */
+export function suppresses(muzzle: MuzzleId | null): boolean {
+  return muzzle !== null && MUZZLE_DEVICES[muzzle].suppressed;
+}
 
 /** Null means the authored base weapon (`optic: null` aims through its irons). */
 export interface AttachmentConfig {
@@ -164,7 +182,7 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   recoil.kickUp *= verticalScale;
   return {
     ...base,
-    suppressed: config.muzzle === 'suppressor',
+    suppressed: suppresses(config.muzzle),
     adsFovScale: optic?.adsFovScale,
     adsSensScale: optic?.adsSensScale,
     adsTime,
