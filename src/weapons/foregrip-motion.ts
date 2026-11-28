@@ -133,7 +133,7 @@ export function createForegripMotion(fit: ForegripFit, root: THREE.Object3D): Fo
       }
       const u = handProgress(animation);
       if (u >= 1) return;
-      // The M590 seat rides the forend during both Pump and empty reload.
+      // Follow the live mount: a seat on a sliding forend rides it through the clip.
       mount.updateWorldMatrix(true, false);
       toView.copy(viewRig.matrixWorld).invert().multiply(mount.matrixWorld);
       fittedPos.copy(wrist).applyMatrix4(toView);

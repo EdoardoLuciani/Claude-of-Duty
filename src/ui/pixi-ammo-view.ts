@@ -11,6 +11,8 @@ const INK = 0xe7f2ef,
   MUTED = 0xa9bac5,
   AMBER = 0xffb02a;
 
+const LIGHT_LABELS = { on: 'LIGHT ON', blocked: 'LIGHT BLOCKED', off: 'LIGHT OFF' } as const;
+
 function fillLevel(rounds: number, capacity: number): number {
   if (!rounds) return 0;
   return rounds >= capacity ? 4 : clamp(Math.round((4 * rounds) / capacity), 1, 3);
@@ -144,16 +146,7 @@ export class PixiAmmoView {
     if (reloading) prompt = 'RELOADING';
     else if (empty) prompt = spares.length ? 'PRESS R TO RELOAD' : 'NO SPARE AMMO';
     this.label(this.prompt, prompt);
-    this.label(
-      this.flashlight,
-      s.flashlight === 'on'
-        ? 'LIGHT ON'
-        : s.flashlight === 'blocked'
-          ? 'LIGHT BLOCKED'
-          : s.flashlight === 'off'
-            ? 'LIGHT OFF'
-            : ''
-    );
+    this.label(this.flashlight, s.flashlight ? LIGHT_LABELS[s.flashlight] : '');
     this.label(this.laser, s.laser === true ? 'LASER ON' : s.laser === false ? 'LASER OFF' : '');
     const alpha =
       !reloading && empty

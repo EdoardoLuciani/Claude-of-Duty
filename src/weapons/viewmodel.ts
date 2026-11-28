@@ -659,8 +659,7 @@ export class Viewmodel {
   stopClip(regrip = false): void {
     const w = this.active;
     if (w) {
-      if (regrip && w.foregripGroup.parent)
-        w.foregripMotion?.beginRegrip(w.animation, this.armL, this.armR);
+      if (regrip) w.foregripMotion?.beginRegrip(w.animation, this.armL, this.armR);
       else w.foregripMotion?.cancelRegrip();
       w.animation.reset();
     }
@@ -1369,11 +1368,11 @@ export class Viewmodel {
     w.animation.handTarget('right', this._handPos, this._handQuat);
     this.armR.solve(this._handPos, this._handQuat);
     w.animation.handTarget('left', this._handPosL, this._handQuatL);
-    const foregrip = w.foregripGroup.parent ? w.foregripMotion : undefined;
-    foregrip?.target(w.animation, this.rig, this._handPosL, this._handQuatL, dt);
+    // Set only while a grip is mounted.
+    w.foregripMotion?.target(w.animation, this.rig, this._handPosL, this._handQuatL, dt);
     this.armL.solve(this._handPosL, this._handQuatL);
     w.animation.applyHands(this.armL, this.armR);
-    foregrip?.apply(w.animation, this.armL);
+    w.foregripMotion?.apply(w.animation, this.armL);
   }
 
   /**

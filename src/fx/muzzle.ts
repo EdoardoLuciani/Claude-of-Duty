@@ -106,6 +106,9 @@ const REF_LIGHT = MUZZLE_PROFILES.rifle.light;
 export const VIEW_FLASH_TIME = 0.005;
 export const VIEW_FLASH_DECAY = 2 / VIEW_FLASH_TIME;
 
+/** Third-person reference for the multipliers the first-person flash overrides. */
+const WORLD = { size: 1, radiance: 1, spill: 1, reach: 1, lightLife: 0.09, lightDecay: 16 };
+
 /** First-person flash relative to the third-person recipe. */
 const VIEW = {
   size: 0.64, // flame sprite size
@@ -116,6 +119,8 @@ const VIEW = {
   maxFrame: 1 / 30,
   spill: 0.5, // world spill peak; local and brief so nearby surfaces don't strobe in a burst
   reach: 0.7, // world spill cutoff distance
+  lightLife: VIEW_FLASH_TIME,
+  lightDecay: VIEW_FLASH_DECAY,
   // Flame sprites are drawn once, at this fraction of their life: just past the
   // shader's fade-in so the pulse shows on the firing frame.
   drawAge: PARTICLE_FADE_IN + 0.015,
@@ -158,6 +163,7 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   const d = o.direction;
   const gain = (o.intensity ?? 1) * (0.86 + rng.float() * 0.28); // shot-to-shot
   const view = o.view === true;
+  const look = view ? VIEW : WORLD;
   // Approximate averaging a brief pulse over the frame. At low FPS, the
   // displayed frame persists longer, so show less glare rather than more.
   const exposure = view
@@ -168,9 +174,8 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   const emberGain = 0.22 + 0.78 * Math.min(1, gain);
   // Roll size jitter once, independently of radiance jitter in `gain`.
   const sc = prof.scale * (o.scale ?? o.intensity ?? 1) * (0.88 + rng.float() * 0.24);
-  const flashSize = view ? VIEW.size : 1;
-  const flameScale = sc * flashSize;
-  const radiance = gain * (view ? VIEW.radiance : 1);
+  const flameScale = sc * look.size;
+  const radiance = gain * look.radiance;
   const flameGain = radiance * exposure;
   const emitLit = view ? fx.emitViewLit : fx.emitLit;
   const temp = prof.temp * (0.96 + rng.float() * 0.09);
@@ -353,8 +358,8 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
     setSpawnPosition(s, px, py, pz);
     setSpawnVelocity(s, vx, vy, vz);
     s.tile = tile;
-    s.size0 = size0 * 0.9 * flashSize;
-    s.size1 = size1 * 0.75 * flashSize;
+    s.size0 = size0 * 0.9 * look.size;
+    s.size1 = size1 * 0.75 * look.size;
     s.sizeCurve = 0.5;
     s.life = 0.05 + rng.float() * 0.03;
     s.drag = 7;
@@ -433,10 +438,10 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
     cr,
     cg,
     cb,
-    prof.light * lightGain * 0.18 * (view ? VIEW.spill : 1),
-    view ? VIEW_FLASH_TIME : 0.09,
-    view ? VIEW_FLASH_DECAY : 16,
-    5 * sc * (view ? VIEW.reach : 1),
+    prof.light * lightGain * 0.18 * look.spill,
+    look.lightLife,
+    look.lightDecay,
+    5 * sc * look.reach,
     2
   );
 

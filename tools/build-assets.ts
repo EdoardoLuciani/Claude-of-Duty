@@ -113,75 +113,72 @@ const SPENT_HULL_STEP: AssetStep = {
   commands: [blender('tools/blender/spent_hull/build.py'), bun('tools/blender/spent_hull/cook.ts')],
 };
 
-const STANDALONE_TOOLS: Partial<Record<ModelId, string[]>> = {
-  intel_case: ['tools/blender/intel_case'],
-  ammo_pickup: ['tools/blender/ammo_pickup'],
-  m67: ['tools/blender/m67'],
-  srd762ti: ['tools/blender/suppressor', 'tools/blender/can.py'],
-  suppressor9mm: ['tools/blender/suppressor9mm', 'tools/blender/can.py'],
-  suppressor338: ['tools/blender/suppressor338', 'tools/blender/can.py'],
-  suppressor12g: ['tools/blender/suppressor12g', 'tools/blender/can.py'],
-  m4_72: ['tools/blender/muzzle_brakes/build.py', 'tools/blender/can.py'],
-  acog: [
-    'tools/blender/acog',
-    'tools/blender/mcx/primitives.py',
-    'tools/blender/mcx/materials.py',
-    'tools/blender/mcx/export.py',
-    'tools/blender/mcx/finishes.py',
-  ],
-  scope: ['tools/blender/scope'],
-  railway: ['tools/blender/railway', 'tools/blender/exps3/build.py'],
-  exps3: ['tools/blender/exps3'],
-  tor_mini: ['tools/blender/tor_mini'],
-  tlr_rm1: ['tools/blender/tlr_rm1'],
-  dd_vertical: ['tools/blender/foregrips/build.py'],
-  afg2: ['tools/blender/foregrips/build.py'],
-  field_radio: ['tools/blender/field_radio/build.py'],
-};
-const LETTERED_ATTACHMENTS = new Set<ModelId>([
-  'srd762ti',
-  'suppressor338',
-  'suppressor12g',
-  'acog',
-  'scope',
-  'railway',
-  'exps3',
-  'tor_mini',
-  'tlr_rm1',
-  'dd_vertical',
-]);
-const BLENDER_ARGS: Partial<Record<ModelId, readonly string[]>> = {
-  dd_vertical: ['--', 'dd_vertical'],
-  afg2: ['--', 'afg2'],
-  tlr_rm1: ['--', '--optimize'],
+/** A standalone Blender build: `tools` are its inputs, the first being the build script or
+ * its directory. `lettered` bakes markings; `rail: false` skips the Picatinny helper. */
+interface StandaloneBuild {
+  tools: string[];
+  args?: readonly string[];
+  lettered?: true;
+  rail?: false;
+}
+const can = (directory: string): StandaloneBuild => ({
+  tools: [directory, 'tools/blender/can.py'],
+});
+const STANDALONE_BUILDS: Partial<Record<ModelId, StandaloneBuild>> = {
+  intel_case: { tools: ['tools/blender/intel_case'], rail: false },
+  ammo_pickup: { tools: ['tools/blender/ammo_pickup'], rail: false },
+  m67: { tools: ['tools/blender/m67'], rail: false },
+  srd762ti: { ...can('tools/blender/suppressor'), lettered: true },
+  suppressor9mm: can('tools/blender/suppressor9mm'),
+  suppressor338: { ...can('tools/blender/suppressor338'), lettered: true },
+  suppressor12g: { ...can('tools/blender/suppressor12g'), lettered: true },
+  m4_72: can('tools/blender/muzzle_brakes/build.py'),
+  acog: {
+    tools: [
+      'tools/blender/acog',
+      'tools/blender/mcx/primitives.py',
+      'tools/blender/mcx/materials.py',
+      'tools/blender/mcx/export.py',
+      'tools/blender/mcx/finishes.py',
+    ],
+    lettered: true,
+  },
+  scope: { tools: ['tools/blender/scope'], lettered: true },
+  railway: { tools: ['tools/blender/railway', 'tools/blender/exps3/build.py'], lettered: true },
+  exps3: { tools: ['tools/blender/exps3'], lettered: true },
+  tor_mini: { tools: ['tools/blender/tor_mini'], lettered: true },
+  tlr_rm1: { tools: ['tools/blender/tlr_rm1'], args: ['--', '--optimize'], lettered: true },
+  dd_vertical: {
+    tools: ['tools/blender/foregrips/build.py'],
+    args: ['--', 'dd_vertical'],
+    lettered: true,
+  },
+  afg2: { tools: ['tools/blender/foregrips/build.py'], args: ['--', 'afg2'] },
+  field_radio: { tools: ['tools/blender/field_radio/build.py'], rail: false },
 };
 
 /** One Blender build plus its gltfpack cook for a MODEL_COOKS entry. */
 function cookStep(id: ModelId, salt: string[]): AssetStep {
   const { directory, source, output } = MODEL_COOKS[id];
   const authored = authoredDirectory(id);
-  const args = BLENDER_ARGS[id] ?? [];
+  const build = STANDALONE_BUILDS[id];
+  const args = build?.args ?? [];
   // Weapons also depend on the shared review-arm baker and hand calibration helper.
-  const tools = STANDALONE_TOOLS[id] ?? [
+  const tools = build?.tools ?? [
     `tools/blender/${id}`,
     'tools/blender/review_hands.py',
     'tools/blender/hand-reference.ts',
   ];
   return {
     id,
-    inputs:
-      id === 'field_radio'
-        ? tools
-        : [
-            ...tools,
-            ...(id === 'm67' || id === 'ammo_pickup' || id === 'intel_case'
-              ? []
-              : ['tools/blender/picatinny.py']),
-            ...(authored ? [`${authored}/hand-reference.json`] : []),
-            ...(authored || LETTERED_ATTACHMENTS.has(id)
-              ? ['tools/blender/marking_font.py', 'tools/blender/marking_fonts']
-              : []),
-          ],
+    inputs: [
+      ...tools,
+      ...(build?.rail === false ? [] : ['tools/blender/picatinny.py']),
+      ...(authored ? [`${authored}/hand-reference.json`] : []),
+      ...(authored || build?.lettered
+        ? ['tools/blender/marking_font.py', 'tools/blender/marking_fonts']
+        : []),
+    ],
     // Only this model's cook settings, so one profile edit rebuilds one model.
     salt: [
       ...salt,
@@ -338,9 +335,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       await pool([
         ...Object.keys(MODEL_COOKS)
           .filter(isModelId)
-          .filter((id): boolean => !Object.hasOwn(STANDALONE_TOOLS, id))
+          .filter((id): boolean => !Object.hasOwn(STANDALONE_BUILDS, id))
           .map((id): AssetStep => cookStep(id, [armsHash])),
-        ...Object.keys(STANDALONE_TOOLS)
+        ...Object.keys(STANDALONE_BUILDS)
           .filter(isModelId)
           .map((id): AssetStep => cookStep(id, [])),
         SOLDIER_STEP,
