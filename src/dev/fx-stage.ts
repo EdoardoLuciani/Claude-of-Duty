@@ -27,13 +27,15 @@ const _stagedTracerOpts = Object.freeze({ flightTime: 0.1 });
 export function stageFxBurst(fx: FxSystem, kind = 'wall'): FxBurstResult {
   // Shots run back to back in one session; stop the old loop before staging the next.
   if (kind === 'none' || kind === 'clear' || kind === 'off') {
-    fx._captureStage?.clear();
+    fx._debugTick = null;
     return { staged: 'none' };
   }
-  return (fx._captureStage ??= new FxStage(fx)).burst(kind);
+  const stage = new FxStage(fx);
+  fx._debugTick = (dt): void => stage.tick(dt);
+  return stage.burst(kind);
 }
 
-export class FxStage {
+class FxStage {
   private readonly script: Array<{ t: number; fn: () => void }> = [];
   private scriptTime = 0;
   private scriptPeriod = 0;
@@ -42,14 +44,15 @@ export class FxStage {
   private probes: Float32Array | undefined;
   private readonly probeSurf = new Array<SurfaceName>(63).fill('concrete');
   private probeCount = 0;
+  // Own scratch: staged calls pass these into FX entry points that use the system's.
+  private readonly tmpA = new THREE.Vector3();
+  private readonly tmpB = new THREE.Vector3();
+  private readonly hitPoint = new THREE.Vector3();
+  private readonly hitNormal = new THREE.Vector3();
+  private readonly incoming = new THREE.Vector3();
+  private readonly eye = new THREE.Vector3();
 
   constructor(private readonly fx: FxSystem) {}
-
-  clear(): void {
-    this.script.length = 0;
-    this.scriptTime = 0;
-    this.scriptPeriod = 0;
-  }
 
   /** Loop staged FX across the capture's ~90-frame settle window, retaining old
    * decals/dust alongside fresh flashes instead of letting a single burst expire.
@@ -59,7 +62,6 @@ export class FxStage {
     fx.now = fx.ctx.time.elapsed;
     const cam = fx.ctx.camera;
     cam.updateMatrixWorld();
-    fx._camPos.setFromMatrixPosition(cam.matrixWorld);
     const target = this.findTarget();
     this.script.length = 0;
     this.scriptTime = 0;
@@ -74,11 +76,11 @@ export class FxStage {
       // fireball and shockwave rather than only the smoke afterwards.
       this.scriptPeriod = 1.1;
       const boom = (side: number): void => {
-        fx._tmpA
+        this.tmpA
           .copy(target.point)
           .addScaledVector(target.normal, 1.1)
           .addScaledVector(target.tangent, side * 1.6);
-        fx.explosion({ position: fx._tmpA, radius: 3.6, damage: 120 });
+        fx.explosion({ position: this.tmpA, radius: 3.6, damage: 120 });
       };
       at(0.02, (): void => boom(-1));
       at(0.56, (): void => boom(1));
@@ -161,30 +163,37 @@ export class FxStage {
     surfaceOverride?: SurfaceName | null
   ): void {
     const fx = this.fx;
-    fx._p
+    this.hitPoint
       .copy(target.point)
       .addScaledVector(target.tangent, u)
       .addScaledVector(target.bitangent, v);
-    fx._n.copy(target.normal);
+    this.hitNormal.copy(target.normal);
     if (target.world && fx.physics?.raycast) {
       // Re-trace so the hit sits on the real surface (and picks up its normal
       // and material) rather than on the plane through the first hit.
-      fx._tmpA.copy(fx._p).addScaledVector(fx._n, 1.2);
-      fx._tmpB.copy(fx._n).multiplyScalar(-1);
-      const hit = fx.physics.raycast(fx._tmpA, fx._tmpB, 2.6, fx.physics.MASK.WORLD);
+      this.tmpA.copy(this.hitPoint).addScaledVector(this.hitNormal, 1.2);
+      this.tmpB.copy(this.hitNormal).multiplyScalar(-1);
+      const hit = fx.physics.raycast(this.tmpA, this.tmpB, 2.6, fx.physics.MASK.WORLD);
       if (hit.hit) {
-        fx._p.copy(hit.point);
-        fx._n.copy(hit.normal);
+        this.hitPoint.copy(hit.point);
+        this.hitNormal.copy(hit.normal);
       }
     }
-    fx._d.copy(fx._n).multiplyScalar(-1);
+    this.incoming.copy(this.hitNormal).multiplyScalar(-1);
     // give the incoming round a believable oblique angle
-    fx._d.x += fx.rng.signed() * 0.35;
-    fx._d.y -= 0.18;
-    fx._d.z += fx.rng.signed() * 0.35;
-    fx._d.normalize();
+    this.incoming.x += fx.rng.signed() * 0.35;
+    this.incoming.y -= 0.18;
+    this.incoming.z += fx.rng.signed() * 0.35;
+    this.incoming.normalize();
     fx._suppressDecals = target.world === null;
-    spawnImpact(fx, fx._p, fx._n, fx._d, surfaceOverride ?? target.surface, 1.15);
+    spawnImpact(
+      fx,
+      this.hitPoint,
+      this.hitNormal,
+      this.incoming,
+      surfaceOverride ?? target.surface,
+      1.15
+    );
     fx._suppressDecals = false;
   }
 
@@ -198,14 +207,14 @@ export class FxStage {
     const wp = fx.ctx.peek('weapons');
     let welded = false;
     if (typeof wp?.muzzleWorld === 'function') {
-      wp.muzzleWorld(fx._tmpA);
-      welded = fx._tmpA.lengthSq() > 1e-6;
+      wp.muzzleWorld(this.tmpA);
+      welded = this.tmpA.lengthSq() > 1e-6;
     }
-    if (!welded) fx._tmpA.set(0.16, -0.13, -0.72).applyMatrix4(cam.matrixWorld);
-    fx._tmpB.set(0, 0, -1).transformDirection(cam.matrixWorld);
+    if (!welded) this.tmpA.set(0.16, -0.13, -0.72).applyMatrix4(cam.matrixWorld);
+    this.tmpB.set(0, 0, -1).transformDirection(cam.matrixWorld);
     fx.muzzleFlash({
-      position: fx._tmpA,
-      direction: fx._tmpB,
+      position: this.tmpA,
+      direction: this.tmpB,
       weapon: 'rifle',
       view: true,
     });
@@ -215,18 +224,18 @@ export class FxStage {
     const fx = this.fx;
     const cam = fx.ctx.camera;
     cam.updateMatrixWorld();
-    fx._tmpA.set(0.2, -0.1, -0.45).applyMatrix4(cam.matrixWorld);
-    fx._tmpB.set(fx.rng.range(1.3, 2.1), fx.rng.range(1.2, 2.0), fx.rng.range(-0.4, 0.4));
-    fx._tmpB.applyMatrix4(cam.matrixWorld).sub(cam.position);
-    fx.spawnShell(fx._tmpA, fx._tmpB);
+    this.tmpA.set(0.2, -0.1, -0.45).applyMatrix4(cam.matrixWorld);
+    this.tmpB.set(fx.rng.range(1.3, 2.1), fx.rng.range(1.2, 2.0), fx.rng.range(-0.4, 0.4));
+    this.tmpB.applyMatrix4(cam.matrixWorld).sub(cam.position);
+    fx.spawnShell(this.tmpA, this.tmpB);
   }
 
   private stageTracer(target: FxTargetFrame): void {
     const fx = this.fx;
     const cam = fx.ctx.camera;
-    fx._tmpA.set(0.18, -0.12, -0.7).applyMatrix4(cam.matrixWorld);
+    this.tmpA.set(0.18, -0.12, -0.7).applyMatrix4(cam.matrixWorld);
     const rng = fx.rng;
-    fx._tmpB
+    this.tmpB
       .copy(target.point)
       .addScaledVector(target.tangent, rng.signed() * Math.min(1.2, target.spanU * 0.45))
       .addScaledVector(target.bitangent, rng.signed() * Math.min(0.35, target.spanV * 0.4));
@@ -234,7 +243,7 @@ export class FxStage {
     // soon as its head passes behind the surface. The capture-only 100 ms
     // flight keeps the incoming streak readable without inventing hidden
     // lifetime.
-    fx.tracer(fx._tmpA, fx._tmpB, 250, _stagedTracerOpts);
+    fx.tracer(this.tmpA, this.tmpB, 250, _stagedTracerOpts);
   }
 
   /** Incoming round crossing the frame — reads as a firefight, not a range. */
@@ -242,13 +251,13 @@ export class FxStage {
     const fx = this.fx;
     const cam = fx.ctx.camera;
     const rng = fx.rng;
-    fx._tmpA
+    this.tmpA
       .set(rng.range(-14, -9), rng.range(-1.2, 1.4), rng.range(-16, -8))
       .applyMatrix4(cam.matrixWorld);
-    fx._tmpB
+    this.tmpB
       .set(rng.range(9, 15), rng.range(-1.4, 1.2), rng.range(-18, -9))
       .applyMatrix4(cam.matrixWorld);
-    fx.tracer(fx._tmpA, fx._tmpB, 280);
+    fx.tracer(this.tmpA, this.tmpB, 280);
   }
 
   private findTarget(): FxTargetFrame {
@@ -265,7 +274,7 @@ export class FxStage {
       spanU: 3,
       spanV: 1.2,
     });
-    fx._camPos.setFromMatrixPosition(cam.matrixWorld);
+    this.eye.setFromMatrixPosition(cam.matrixWorld);
     const ph = fx.physics;
     let best: Pick<FxTargetFrame, 'point' | 'normal' | 'surface' | 'distance'> | null = null;
     let bestDist = Infinity;
@@ -278,13 +287,13 @@ export class FxStage {
       for (let i = 0; i < 63; i++) {
         const yaw = ((i % 9) - 4) * 0.075;
         const pitch = (Math.floor(i / 9) - 3) * 0.08;
-        fx._tmpB.set(0, 0, -1).applyAxisAngle(_axisX, pitch).applyAxisAngle(_axisY, yaw);
-        fx._tmpB.transformDirection(cam.matrixWorld);
-        const hit = ph.raycast(fx._camPos, fx._tmpB, 40, ph.MASK.WORLD);
+        this.tmpB.set(0, 0, -1).applyAxisAngle(_axisX, pitch).applyAxisAngle(_axisY, yaw);
+        this.tmpB.transformDirection(cam.matrixWorld);
+        const hit = ph.raycast(this.eye, this.tmpB, 40, ph.MASK.WORLD);
         if (!hit.hit) continue;
         const d = hit.distance;
         // A grazing hit on a thin prop makes a poor showcase.
-        const face = -fx._tmpB.dot(hit.normal);
+        const face = -this.tmpB.dot(hit.normal);
         if (d < 1.2 || face < 0.3) continue;
         const b = np * 8;
         probes[b] = hit.point.x;
@@ -343,17 +352,17 @@ export class FxStage {
     } else {
       // Nothing close enough to shoot: stage the burst on a virtual plane in
       // front of the camera and skip decals (there is nothing to stick to).
-      fx._tmpB.set(0, 0, -1).transformDirection(cam.matrixWorld);
-      t.point.copy(fx._camPos).addScaledVector(fx._tmpB, 3.2);
-      t.normal.copy(fx._tmpB).multiplyScalar(-1);
+      this.tmpB.set(0, 0, -1).transformDirection(cam.matrixWorld);
+      t.point.copy(this.eye).addScaledVector(this.tmpB, 3.2);
+      t.normal.copy(this.tmpB).multiplyScalar(-1);
       t.surface = 'concrete';
       t.world = null;
       t.distance = 3.2;
     }
     // tangent frame on the surface, biased so 'up' on the wall is world up
-    fx._tmpA.set(0, 1, 0);
-    if (Math.abs(t.normal.y) > 0.9) fx._tmpA.set(1, 0, 0);
-    t.bitangent.copy(fx._tmpA).addScaledVector(t.normal, -t.normal.dot(fx._tmpA)).normalize();
+    this.tmpA.set(0, 1, 0);
+    if (Math.abs(t.normal.y) > 0.9) this.tmpA.set(1, 0, 0);
+    t.bitangent.copy(this.tmpA).addScaledVector(t.normal, -t.normal.dot(this.tmpA)).normalize();
     t.tangent.crossVectors(t.bitangent, t.normal).normalize();
 
     // Measure coplanar support in the surface frame to keep the staged burst
@@ -373,9 +382,9 @@ export class FxStage {
           continue;
         const off = pr[b] * t.normal.x + pr[b + 1] * t.normal.y + pr[b + 2] * t.normal.z - pd;
         if (off < -0.12 || off > 0.12) continue;
-        fx._tmpA.set(pr[b], pr[b + 1], pr[b + 2]).sub(t.point);
-        const u = fx._tmpA.dot(t.tangent);
-        const v = fx._tmpA.dot(t.bitangent);
+        this.tmpA.set(pr[b], pr[b + 1], pr[b + 2]).sub(t.point);
+        const u = this.tmpA.dot(t.tangent);
+        const v = this.tmpA.dot(t.bitangent);
         if (u < uMin) uMin = u;
         if (u > uMax) uMax = u;
         if (v < vMin) vMin = v;

@@ -5,7 +5,6 @@ import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts'
 import type { EngineEventMap, EngineEventName, EventWeapon } from '../core/events.ts';
 import { clamp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
-import type { FxStage } from '../dev/fx-stage.ts';
 import { Ambience } from './ambience.ts';
 import { loadFxAtlases, P, D } from './atlas.ts';
 import { DecalSystem } from './decals.ts';
@@ -93,7 +92,8 @@ export class FxSystem {
   declare _camPos: THREE.Vector3;
   declare _decalOpts: DecalOptions;
   declare _off: Array<() => void>;
-  _captureStage: FxStage | null = null;
+  /** Capture staging installed by `src/dev/`; null in normal play. */
+  _debugTick: ((dt: number) => void) | null = null;
   declare stats: { spawned: number; decals: number; live: number };
   declare _sunFactor: number;
   _sunW: { x: number; y: number; z: number } = { x: 0, y: 1, z: 0 };
@@ -240,7 +240,7 @@ export class FxSystem {
     on('player:land', (e): void => this.onLand(e));
     on('player:footstep', (e): void => this.onFootstep(e));
 
-    this._captureStage?.clear();
+    this._debugTick = null;
 
     this.stats = { spawned: 0, decals: 0, live: 0 };
 
@@ -776,7 +776,7 @@ export class FxSystem {
     this._syncLighting(ctx);
     this.lights.update(dt);
     this.viewLights?.update(dt);
-    this._captureStage?.tick(dt);
+    this._debugTick?.(dt);
     this.ambience.sunFactor = this._sunFactor;
     this.ambience.update(dt, this.now, ctx.camera);
   }

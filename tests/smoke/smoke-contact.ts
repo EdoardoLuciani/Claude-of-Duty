@@ -213,7 +213,7 @@ assert.equal(front.lastSeenZ, -12);
 ai._hudList = [];
 for (const flags of [
   { alive: false },
-  { staged: { heading: new THREE.Vector3() } },
+  { staged: { update(): void {} } },
   { silentDeath: true },
   { team: 0 },
 ])

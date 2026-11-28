@@ -11,7 +11,6 @@ import type { EngineEventMap } from '../core/events.ts';
 import { GRENADE_FUSE, clearGrenades, updateGrenades, type LiveGrenade } from '../core/grenades.ts';
 import type { SoldierRecord } from '../core/model-metadata.ts';
 import type { Rng } from '../core/rng.ts';
-import { updateStagedAgent } from '../dev/ai-stage.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 import type { SkySystem } from '../sky/index.ts';
 import { isAliveTeammate } from './actor.ts';
@@ -1184,7 +1183,7 @@ export class AiSystem {
     for (let i = this.agents.length - 1; i >= 0; i--) {
       const a = this.agents[i];
       if (a.alive) {
-        if (a.staged) updateStagedAgent(this, a, dt);
+        if (a.staged) a.staged.update(a, dt);
         else a.update(dt);
         alive++;
         if (!a.staged && !a.silentDeath && a.team !== 0) waveAlive++;
