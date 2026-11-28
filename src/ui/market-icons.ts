@@ -120,7 +120,7 @@ function rifle(parent: HTMLElement): void {
 
 function mcx(parent: HTMLElement): void {
   icon(parent, '0 0 64 20', (s): void => {
-    poly(s, '2,7 14,7 14,10 5,10 5,14 2,14'); // folding stock
+    poly(s, '2,7 14,7 14,10 5,10 5,14 2,14'); // stock
     r(s, 14, 6.6, 14, 5.6);
     r(s, 28, 7, 14, 4);
     r(s, 42, 7.2, 19, 4.2, 0.6); // suppressor

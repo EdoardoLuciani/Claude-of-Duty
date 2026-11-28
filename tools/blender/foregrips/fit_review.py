@@ -1,5 +1,6 @@
 """Review direct cosmetic foregrip fits on the baked game weapons; never export a fit."""
 import argparse
+import copy
 import json
 import math
 from pathlib import Path
@@ -35,6 +36,7 @@ MOVING = {'bolt', 'bolt_head', 'charging_handle', 'trigger', 'dust_cover', 'mag_
 PALM_AND_PADS = ('hand', 'thumb_1', *(f'finger_{i}_2' for i in range(4)))
 CAPTURE_CLIPS = ('Idle', 'Pump', 'Bolt_Cycle')
 SAMPLE_HZ = 120
+TRANSITIONS = json.loads(Path(__file__).with_name('dd-vertical-transitions.json').read_text())
 
 
 def frames(scene, clip):
@@ -79,6 +81,75 @@ def draft_skin(id, candidate, controls, rig, basis, name, clip, carrier, carrier
     review = author_review_hands(attachment_source.ROOT, rig, {'left': controls}, [],
                                  {name: clip}, basis=basis, label=f'{id}-{name}', frame_step=1)
     wrist.animation_data.action = None
+    select_clip([], review, {name: clip}, name)
+    return review
+
+
+def release_progress(time, timing):
+    start, clear, resume, seated = timing
+    return (time - start) / (clear - start) if time < resume else (seated - time) / (seated - resume)
+
+
+def smoothstep(value, start, end):
+    t = min(1, max(0, (value - start) / (end - start)))
+    return t * t * (3 - 2 * t)
+
+
+def draft_transition(candidate, controls, rig, basis, name, clip, carrier, carrier_rest, profile):
+    """Mirror the preview: unzip the grip locally, then take an outboard arc to stock motion."""
+    scene = bpy.context.scene
+    wrist = controls['wrist']
+    joints = list(controls.values())
+    samples = []
+    for frame in frames(scene, clip):
+        seek(scene, frame)
+        slide = (rig.matrix_world.inverted() @ carrier.matrix_world).translation - carrier_rest
+        samples.append((frame, wrist.location.copy(), [o.rotation_quaternion.copy() for o in joints], slide))
+    for obj in joints:
+        for track in obj.animation_data.nla_tracks:
+            track.mute = True
+        obj.animation_data.action = bpy.data.actions.new(f'DD Vertical | {name} | {obj.name}')
+    x, y, z, w = candidate['quaternion']
+    rotation = Quaternion((w, x, y, z))
+    loose = copy.deepcopy(candidate['pose'])
+    for digit in loose['fingers']:
+        digit[:] = [angle * TRANSITIONS['openFingers'] for angle in digit]
+    loose['thumb'][1] *= TRANSITIONS['openThumbTip']
+    set_hand_pose(controls, candidate['position'], rotation, loose, basis=basis)
+    opened = [obj.rotation_quaternion.copy() for obj in joints]
+    set_hand_pose(controls, candidate['position'], rotation, candidate['pose'], basis=basis)
+    held = [obj.rotation_quaternion.copy() for obj in joints]
+    rest = wrist.location.copy()
+    peel = basis @ Vector(profile.get('peelOffset', TRANSITIONS['peelOffset']))
+    bow = basis @ Vector(profile.get('bow', TRANSITIONS['bow']))
+    phase = TRANSITIONS['peelPhase']
+    timing = profile['clips'][name]
+    start, clear, resume, seated = timing
+    assert 0 <= start < clear <= resume < seated <= clip['duration'], (name, 'invalid release timing', timing)
+    return_lead = profile.get('returnLead', {}).get(name, 0)
+    cap = TRANSITIONS['returnLeadCap']
+    for frame, stock, rotations, slide in samples:
+        time = frame / scene.render.fps
+        u = release_progress(time, timing)
+        opened_t = smoothstep(u, 0, phase)
+        away = smoothstep(u, phase, 1)
+        anchor = rest + slide
+        lead = return_lead if time >= timing[2] else 0
+        arc = 4 * away * (1 - away)
+        boost = arc * lead * away**16
+        swing = arc + cap * boost / (cap + boost)
+        wrist.location = (anchor + peel * opened_t).lerp(stock, away) + bow * swing
+        wrist.keyframe_insert('location', frame=frame)
+        for obj, close, loose, stock_q in zip(joints, held, opened, rotations):
+            obj.rotation_quaternion = close.slerp(loose, opened_t).slerp(stock_q, away)
+            obj.keyframe_insert('rotation_quaternion', frame=frame)
+    review = author_review_hands(attachment_source.ROOT, rig, {'left': controls}, [],
+                                 {name: clip}, basis=basis, label=f'dd_vertical-{name}',
+                                 frame_step=scene.render.fps / SAMPLE_HZ)
+    for obj in joints:
+        action = obj.animation_data.action
+        obj.animation_data.action = None
+        bpy.data.actions.remove(action)
     select_clip([], review, {name: clip}, name)
     return review
 
@@ -315,12 +386,18 @@ def main(weapon, output):
             for obj in skin:
                 obj.hide_render = obj.name.startswith(f'{label}_left_')
         check_firing_hand = candidate.get('firingHand', False)
-        for name in candidate['clips']:
+        profile = TRANSITIONS['weapons'][weapon] if id == 'dd_vertical' else {'clips': {}}
+        assert profile['clips'].keys() <= clips.keys(), (id, 'missing transition clips', profile['clips'].keys() - clips.keys())
+        for name in [*candidate['clips'], *profile['clips']]:
             if name not in clips:
                 continue
             clip = clips[name]
             select_clip(parts, review, clips, name)
-            draft = draft_skin(id, candidate, controls, rig, basis, name, clip, carrier, carrier_rest)
+            timing = profile['clips'].get(name)
+            if timing:
+                draft = draft_transition(candidate, controls, rig, basis, name, clip, carrier, carrier_rest, profile)
+            else:
+                draft = draft_skin(id, candidate, controls, rig, basis, name, clip, carrier, carrier_rest)
             posed = [obj for obj in draft if obj.type == 'MESH']
             glove = next(obj for obj in posed if 'Charcoal_woven_glove' in obj.name)
             patches = patch_indices(glove)
@@ -330,22 +407,29 @@ def main(weapon, output):
                 seek(scene, frame)
                 inverse = carrier.matrix_world.inverted()
                 skin_tree = surface(posed, inverse)
-                visible = [o for o in draft_dynamic if not o.hide_render and shown(o)]
-                if draft_fixed is not None:
-                    assert not draft_fixed.overlap(skin_tree), (id, name, frame, 'draft skin intersects fixed weapon')
-                assert not visible or not surface(visible, inverse).overlap(skin_tree), (id, name, frame, 'draft skin intersects weapon')
+                progress = release_progress(frame / scene.render.fps, timing) if timing else 0
+                # Stock mid-clip motion deliberately contacts the receiver, controls and magazine/shell.
+                # Still check the added grip and accessories there, and check full clearance during the override.
+                override = progress < 1
+                if override:
+                    visible = [o for o in draft_dynamic if not o.hide_render and shown(o)]
+                    if draft_fixed is not None:
+                        assert not draft_fixed.overlap(skin_tree), (id, name, frame, 'draft skin intersects fixed weapon')
+                    assert not visible or not surface(visible, inverse).overlap(skin_tree), (id, name, frame, 'draft skin intersects weapon')
                 assert not target.overlap(skin_tree), (id, name, frame, 'draft skin intersects foregrip')
-                if check_firing_hand:
+                if check_firing_hand or timing:
                     firing_hand = surface(right_skin, inverse)
                     assert not target.overlap(firing_hand), (id, name, frame, 'firing hand intersects foregrip')
-                    assert not skin_tree.overlap(firing_hand), (id, name, frame, 'support arm intersects firing arm')
+                    assert not override or not skin_tree.overlap(firing_hand), (id, name, frame, 'support arm intersects firing arm')
                 # Only the pump separates the foregrip and accessory frames during a clip.
                 accessory_skin = surface(posed, rig.matrix_world.inverted()) if moving_carrier else skin_tree
                 for accessory, accessory_tree in draft_accessories.items():
                     assert not accessory_tree.overlap(accessory_skin), (id, name, frame, 'draft skin intersects', accessory)
-                max_gap = max(max_gap, patch_gap(glove, patches, inverse, target))
+                if progress <= 0:
+                    max_gap = max(max_gap, patch_gap(glove, patches, inverse, target))
             assert max_gap < .003, (id, name, 'draft palm or pad is off the grip', max_gap)
-            print(f'{weapon} / {id}: draft {name} skin clears weapon and attachments; palm/pad gap ≤ {max_gap*1000:.2f} mm', flush=True)
+            motion = 'edited hand motion' if timing else 'skin'
+            print(f'{weapon} / {id}: draft {name} {motion} clears weapon and attachments; palm/pad gap ≤ {max_gap*1000:.2f} mm', flush=True)
             if output and name in CAPTURE_CLIPS:
                 color_skin(posed)
                 if name != 'Idle':

@@ -1,6 +1,6 @@
-"""Six rigid-part clips. Motion is LINEAR at 60 Hz; visibility is CONSTANT.
+"""Rigid-part clips. Motion is LINEAR at 60 Hz; visibility is CONSTANT.
 
-The stock Actions exporter preserves these samplers directly. NLA tracks only
+The Blender Actions exporter preserves these samplers directly. NLA tracks only
 associate named actions with clips; they are muted during export/rest setup.
 """
 import math
@@ -14,7 +14,7 @@ SPARE_IN = (64, 117)  # spare appears and seats
 CHARGE = (129, 157)  # charging-latch stroke
 
 def build_animations(parts):
-    rig, mag, spare, bolt, handle, trigger, cover, stock, case, release = parts
+    rig, mag, spare, bolt, handle, trigger, cover, case, release = parts
     # Rig rest matrices, explicit channels on every clip prevent state leaking
     # when switching from one-shot reloads back to idle in an AnimationMixer.
     bpy.context.view_layer.update()
@@ -115,9 +115,6 @@ def build_animations(parts):
         (261,(0,0,0),(0,0,0)),
     ]:key(rig,f,loc,rot)
     end_clip('Inspect',270)
-    start_clip('Stock_Fold',120)
-    for f,a in [(10,0),(40,-165),(78,-165),(112,0)]:key(stock,f,rot=(0,0,a))
-    end_clip('Stock_Fold',120)
 
     return rest, clips
 

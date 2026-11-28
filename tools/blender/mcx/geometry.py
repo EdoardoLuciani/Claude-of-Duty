@@ -42,7 +42,7 @@ def build_geometry(materials):
     handle = empty('charging_handle', parent=rig)
     trigger = empty('trigger', (-.065, 0, -.034), rig)
     cover = empty('dust_cover', (-.02, -.027, -.022), rig)
-    stock = empty('stock_hinge', (-.183, .016, .007), rig)
+    stock = empty('stock_assembly', parent=body)
     case = empty('spent_case', parent=rig)
     release = empty('bolt_release', (-.072, .027, -.045), rig)
     irons = empty('IRON_sights', parent=body)
@@ -233,20 +233,16 @@ def build_geometry(materials):
             obj = profile('Charging latch',points,.009,anodized,handle,.001)
             obj.rotation_euler.x = -math.pi/2; obj.location.z = .030
             cylinder('Charging latch pivot',(-.175,side*.021,.0355),.0013,.0007,steel,'Z',handle,12,0)
-        # Factory VIRTUS folding/telescoping stock, with its molded butt body and
-        # exposed straight adjustment spine (not a minimalist two-strut skeleton).
 
     def build_stock():
+        # Factory VIRTUS stock in its fixed extended pose.
         box('Rear 1913 interface',(-.181,0,.001),(.014,.030,.051),steel)
-        # Reference-informed upper shoulder sits below the handle, not through its
-        # bow/latch path. Preserve the lower end (-23 mm) and the stock fold pivot.
-        # No published hinge drawing: these are exterior fit coordinates, not SIG specs.
+        # Keep the stock's upper shoulder below the charging-handle path.
         hinge_bottom, hinge_shoulder = -.023, .0195
-        cylinder('Stock folding knuckle',(-.183,.016,(hinge_bottom+hinge_shoulder)/2),
+        cylinder('Stock hinge knuckle',(-.183,.016,(hinge_bottom+hinge_shoulder)/2),
                  .0085,hinge_shoulder-hinge_bottom,steel,'Z',stock)
-        cylinder('Folding hinge cap',(-.183,.016,hinge_shoulder+.002),.009,.004,anodized,'Z',stock)
-        # Seat the spine's front end into the knuckle; the old -191 mm end floated
-        # beside the offset hinge axis. Rear stock length and fold pivot are unchanged.
+        cylinder('Stock hinge cap',(-.183,.016,hinge_shoulder+.002),.009,.004,anodized,'Z',stock)
+        # Seat the spine's front end into the knuckle.
         profile('Stock upper spine',[(-.184,.019),(-.365,.019),(-.369,-.008),(-.184,-.008)],.022,anodized,stock,.0012)
         for side in (-1,1):
             box('Stock spine inset',(-.252,side*.0115,.0045),(.104,.001,.014),polymer,stock,.001)
@@ -390,4 +386,4 @@ def build_geometry(materials):
     picatinny.build_rail('Foregrip rail adapter', foregrip.matrix_world @ Matrix.Rotation(math.pi, 4, 'Y'),
                         -.030, .030, anodized, body, asset, bottom=-.005)
 
-    return asset, [rig, mag, spare, bolt, handle, trigger, cover, stock, case, release]
+    return asset, [rig, mag, spare, bolt, handle, trigger, cover, case, release]

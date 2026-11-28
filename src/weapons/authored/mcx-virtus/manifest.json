@@ -83,14 +83,6 @@
       "duration": 4.5,
       "events": []
     },
-    "Stock_Fold": {
-      "frames": [
-        0,
-        120
-      ],
-      "duration": 2.0,
-      "events": []
-    },
     "Draw": {
       "frames": [
         0,

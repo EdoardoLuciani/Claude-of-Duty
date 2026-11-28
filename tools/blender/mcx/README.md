@@ -1,6 +1,6 @@
 # MCX VIRTUS / .300 BLK
 
-Gray 9-inch VIRTUS iron-sight base, short M-LOK guard, folding stock, open
+Gray 9-inch VIRTUS iron-sight base, short M-LOK guard, fixed extended stock, open
 three-prong muzzle device and MAG800 magazine. Optional TA31F/TA51 and SRD762Ti
 are shared attachments, not integrated geometry.
 
@@ -10,7 +10,7 @@ Python is authority; native blend/GLB/maps/manifest and cooked runtime GLB are
 generated. The adapter rebases the native frame once on load and samples authored
 mechanism, wrist/finger and equip actions. Shared upper/forearm IK, mounted optics
 and pooled cases remain runtime-owned.
-Preserve STEP magazine visibility, attachment seating and reload/fold clearance.
+Preserve STEP magazine visibility, attachment seating and reload clearance.
 The opaque finish uses vertex pigments and a stable canonical UV1 scalar lookup,
 with original UV0 detail maps; no glass remains in the base weapon. Do not compensate with lighting.
 
@@ -73,7 +73,7 @@ rail teeth. Use the same scale for the receiver, magazine and grip.
 The guard has a shallow lower edge, bore-height side slots and a diagonal rear
 shoulder supported by the receiver nose. The barrel, bare flash hider and muzzle
 attachment datum share that bore axis. The support-hand calibration follows the
-guard; optic/laser seating and the stock hinge retain their independent fits.
+guard; optic and laser seating retain their independent fits.
 The stock has a tapered lower shoulder, an angled recoil pad and a rounded toe
 with a narrow relief slot above it. The rifle photograph shows a translucent
 Lancer magazine. The lower receiver tapers into the grip saddle. The grip widens
@@ -142,8 +142,8 @@ every frame. Export bakes them to the LINEAR frame lattice. Preserve fractional
 endpoints, CONSTANT/STEP visibility and explicit resets. Hidden magazine scales
 must not collapse wrist contact trajectories.
 
-The single-influence mechanical skin retains its original helper controls;
-magazines and showcase case remain independent. The adapter rebases the native
+The single-influence mechanical skin retains its helper controls. The stock
+exports as part of the receiver, while magazines and the showcase case remain independent. The adapter rebases the native
 +X-forward scene, skin, curves and origin into game space once on load, like MPX.
 No exporter hooks or GLB repair.
 
