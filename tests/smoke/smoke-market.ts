@@ -486,7 +486,7 @@ const lmgEntry = entries.get('lmg');
 assert(lmgEntry);
 const side = Object.assign(new THREE.Object3D(), { name: 'MOUNT_tlr_rm1' });
 lmgEntry.model.root.add(side);
-market.credits = 500;
+market.credits = 600;
 assert(market.setBuild({ ...BASE_ATTACHMENTS, rail: 'laser' }) && market.confirmBuild());
 const tor = lmgEntry.railGroup;
 assert(lmgEntry.laserEmitter && weaponState('lmg').laserEnabled);
@@ -496,13 +496,13 @@ assert.equal(
   market.getHudState().build?.slots.find((line): boolean => line.slot === 'rail')?.discarded,
   'TOR Mini'
 );
-assert.equal(market.credits, 300);
+assert.equal(market.credits, 400);
 assert.equal(lmgEntry.railGroup, tor, 'preview does not replace the active module');
-market.credits = 299;
+market.credits = 399;
 assert(!market.confirmBuild());
-assert.equal(market.credits, 299);
+assert.equal(market.credits, 399);
 assert.equal(weapons.getAttachments('lmg').rail, 'laser');
-market.credits = 300;
+market.credits = 400;
 assert(market.confirmBuild());
 assert.equal(market.credits, 0, 'no refund for the replaced TOR Mini');
 assert.equal(tor.parent, null);
