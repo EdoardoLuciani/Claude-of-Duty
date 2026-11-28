@@ -13,7 +13,10 @@ import {
   MUZZLE_MODELS,
   OPTIC_IDS,
   OPTICS,
+  RAIL_IDS,
+  RAIL_MODULES,
   SLOTS,
+  suppresses,
   type AttachmentConfig,
   type ForegripId,
   type MuzzleModel,
@@ -120,11 +123,12 @@ export async function loadAttachments(
     ...OPTIC_IDS.map((id): Promise<void> =>
       load(id, (gltf): OpticModel => makeOpticModel(gltf, id))
     ),
-    load('laser', (gltf): RigidAttachmentModel => makeRigidAttachment(gltf, 'SOCKET_laser')),
-    load('tlr_rm1', (gltf): RigidAttachmentModel => {
-      requiredNode(gltf.scene, 'SOCKET_flashlight');
-      return makeRigidAttachment(gltf, 'SOCKET_laser');
-    }),
+    ...RAIL_IDS.map((id): Promise<void> =>
+      load(id, (gltf): RigidAttachmentModel => {
+        if (RAIL_MODULES[id].flashlight) requiredNode(gltf.scene, 'SOCKET_flashlight');
+        return makeRigidAttachment(gltf, 'SOCKET_laser');
+      })
+    ),
     ...FOREGRIP_IDS.map((id): Promise<void> =>
       load(id, (gltf): RigidAttachmentModel => makeRigidAttachment(gltf))
     ),
@@ -141,13 +145,12 @@ export function hasAttachmentAssets(
   config: AttachmentConfig,
   assets: AttachmentAssets
 ): boolean {
-  const muzzle = fittedMuzzleModel(id, config.muzzle);
-  return (
-    (config.optic === null || assets[config.optic] !== undefined) &&
-    (config.rail === null || assets[config.rail] !== undefined) &&
-    (config.foregrip === null || assets[config.foregrip] !== undefined) &&
-    (muzzle === null || (muzzle !== undefined && assets[muzzle] !== undefined))
-  );
+  for (const slot of SLOTS) {
+    // A muzzle id mounts its weapon's fitted model; undefined means no verified fit.
+    const asset = slot === 'muzzle' ? fittedMuzzleModel(id, config.muzzle) : config[slot];
+    if (asset !== null && (asset === undefined || assets[asset] === undefined)) return false;
+  }
+  return true;
 }
 
 /** Mounted instance groups, one per slot; an empty group has no parent. */
@@ -166,10 +169,7 @@ function releaseAttachmentMount(group: THREE.Group): void {
 
 /** Release instance transforms only; geometry/finishes stay with the owned assets. */
 export function releaseAttachmentMounts(mounts: AttachmentMounts): void {
-  releaseAttachmentMount(mounts.opticGroup);
-  releaseAttachmentMount(mounts.railGroup);
-  releaseAttachmentMount(mounts.muzzleGroup);
-  releaseAttachmentMount(mounts.foregripGroup);
+  for (const slot of SLOTS) releaseAttachmentMount(mounts[`${slot}Group`]);
 }
 
 /** Release the mounts copied along with a configured weapon scene clone. */
@@ -180,10 +180,13 @@ export function releaseClonedMounts(root: THREE.Object3D): void {
   }
 }
 
-const REPLACED = {
+/** Slots whose fit can swap authored hardware, with the def flag that enables it. */
+const REPLACED: Partial<
+  Record<keyof AttachmentConfig, readonly ['removableIrons' | 'removableMuzzleDevice', string]>
+> = {
   optic: ['removableIrons', 'IRON_sights'],
   muzzle: ['removableMuzzleDevice', 'MUZZLE_device'],
-} as const;
+};
 
 type SlotVisuals = { bare: THREE.Object3D; fitted: THREE.Object3D | undefined };
 
@@ -192,8 +195,9 @@ export function slotVisuals(
   model: WeaponModelRecord,
   slot: (typeof SLOTS)[number]
 ): SlotVisuals | undefined {
-  if (slot === 'rail' || slot === 'foregrip') return;
-  const [flag, name] = REPLACED[slot];
+  const replaced = REPLACED[slot];
+  if (!replaced) return;
+  const [flag, name] = replaced;
   if (!WEAPON_DEFS[model.id][flag]) return;
   return {
     bare: requiredNode(model.scene, name),
@@ -248,7 +252,9 @@ export function mountAttachments(
   const rail = stageMount(model, 'rail', config.rail, config.rail && assets[config.rail]);
   rail.group.position.z = -(railFit?.forwardOffset ?? 0);
   const flashlightEmitter =
-    config.rail === 'tlr_rm1' ? requiredNode(rail.group, 'SOCKET_flashlight') : null;
+    config.rail !== null && RAIL_MODULES[config.rail].flashlight
+      ? requiredNode(rail.group, 'SOCKET_flashlight')
+      : null;
   // isAttachmentConfig guarantees a model for any installed muzzle attachment.
   const muzzleModel = fittedMuzzleModel(model.id, config.muzzle) ?? null;
   const muzzle = stageMount(model, 'muzzle', muzzleModel, muzzleModel && assets[muzzleModel]);
@@ -280,8 +286,7 @@ export function mountAttachments(
     if (!nodes) continue;
     const fitted = config[slot] !== null;
     nodes.bare.visible = !fitted;
-    if (nodes.fitted)
-      nodes.fitted.visible = slot === 'muzzle' ? config.muzzle === 'suppressor' : fitted;
+    if (nodes.fitted) nodes.fitted.visible = slot === 'muzzle' ? suppresses(config.muzzle) : fitted;
   }
   return {
     opticGroup: opticSlot.group,

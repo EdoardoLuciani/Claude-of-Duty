@@ -19,6 +19,7 @@ import {
   BASE_ATTACHMENTS,
   buildDef,
   isAttachmentConfig,
+  RAIL_MODULES,
   SLOTS,
   type AttachmentConfig,
 } from './attachment-rules.ts';
@@ -494,7 +495,7 @@ export class WeaponSystem {
     if (!entry) return false;
     configureWeaponAttachments(entry, config, this._attachments);
     if (config.rail !== state.attachments.rail) {
-      state.laserEnabled = config.rail === 'laser'; // TOR Mini retains its existing on-mount default.
+      state.laserEnabled = config.rail !== null && RAIL_MODULES[config.rail].laserOnMount;
       state.flashlightEnabled = false;
       if (this.activeId === id) this._hideModuleEffects();
     }
