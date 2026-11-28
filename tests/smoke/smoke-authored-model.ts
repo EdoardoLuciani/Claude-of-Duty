@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
+import { hasOwn } from '../../src/core/guards.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { LAYER } from '../../src/physics/surfaces.ts';
 import { CameraRig } from '../../src/player/camera.ts';
@@ -24,6 +25,9 @@ import {
   rebaseNativeWeapon,
   requiredNode,
 } from '../../src/weapons/authored-model.ts';
+import ax338Manifest from '../../src/weapons/authored/ax338/manifest.json' with { type: 'json' };
+import evolysManifest from '../../src/weapons/authored/fn-evolys-762/manifest.json' with { type: 'json' };
+import m4Manifest from '../../src/weapons/authored/m4a1-block-ii/manifest.json' with { type: 'json' };
 import m590Manifest from '../../src/weapons/authored/m590/manifest.json' with { type: 'json' };
 import mcxManifest from '../../src/weapons/authored/mcx-virtus/manifest.json' with { type: 'json' };
 import mpxManifest from '../../src/weapons/authored/sig-mpx/manifest.json' with { type: 'json' };
@@ -948,6 +952,30 @@ assert.throws(
   assert(!flashlight.emitting && !light.shadow.needsUpdate);
   flashlight.dispose();
   assert.equal(scene.children.length, 0);
+}
+// Foregrip release windows end inside the authored clips the Blender review keyed them on.
+{
+  const manifests = {
+    rifle: m4Manifest,
+    shotgun: m590Manifest,
+    lmg: evolysManifest,
+    mcx: mcxManifest,
+    smg: mpxManifest,
+    sniper: ax338Manifest,
+  };
+  for (const id of WEAPON_IDS) {
+    const grips = WEAPON_DEFS[id].fits?.foregrip;
+    if (!grips) continue;
+    assert(hasOwn(manifests, id), `${id} foregrip fits need an authored manifest`);
+    const clips: Partial<Record<string, { duration: number }>> = manifests[id].clips;
+    for (const [grip, fit] of Object.entries(grips)) {
+      for (const [clip, times = []] of Object.entries(fit.transition.clips)) {
+        const duration = clips[clip]?.duration;
+        assert(duration !== undefined, `${id} ${grip}: ${clip} is not an authored clip`);
+        assert((times[3] ?? Infinity) <= duration, `${id} ${grip}: ${clip} reseats after it ends`);
+      }
+    }
+  }
 }
 console.log(
   'authored models: clip durations, attachment lifetime, laser and flashlight queries OK'
