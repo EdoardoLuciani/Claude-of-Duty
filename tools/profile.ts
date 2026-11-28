@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { attachmentParam } from '../src/dev/attachments.ts';
 import {
   REPO_ROOT,
   collectBrowserErrors,
@@ -141,7 +142,7 @@ try {
   collectBrowserErrors(page, errors);
   const start = performance.now();
   await page.goto(
-    `http://127.0.0.1:${port}/?capture=1&lockstep=1&q=${quality}&attachmentRail=${args.rail ?? 'none'}${args['worker-profile'] ? '&aiWorkerProfile=1' : ''}`,
+    `http://127.0.0.1:${port}/?capture=1&lockstep=1&q=${quality}&${attachmentParam('rail')}=${args.rail ?? 'none'}${args['worker-profile'] ? '&aiWorkerProfile=1' : ''}`,
     { waitUntil: 'domcontentloaded' }
   );
   await waitForGame(page);

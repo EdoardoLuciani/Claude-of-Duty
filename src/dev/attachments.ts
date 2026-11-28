@@ -1,30 +1,29 @@
-import { isAttachmentConfig, SLOTS } from '../weapons/attachment-rules.ts';
+import { isAttachmentConfig, SLOTS, type AttachmentConfig } from '../weapons/attachment-rules.ts';
 import { isWeaponId } from '../weapons/defs.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
 
-type Slot = (typeof SLOTS)[number];
-
 /** URL parameter that selects one slot's attachment, e.g. `attachmentOptic`. */
-export function attachmentParam(slot: Slot): string {
+export function attachmentParam(slot: keyof AttachmentConfig): string {
   return `attachment${slot[0].toUpperCase()}${slot.slice(1)}`;
 }
 
-type SlotValue = string | boolean | null;
-
 /** Unvalidated per-slot build; a missing value or `none` keeps the base slot. */
 export function requestedAttachments(
-  value: (slot: Slot) => SlotValue | undefined
-): Partial<Record<Slot, SlotValue>> {
-  const config: Partial<Record<Slot, SlotValue>> = {};
-  for (const slot of SLOTS) {
-    const id = value(slot);
-    config[slot] = id === undefined || id === 'none' ? null : id;
-  }
-  return config;
+  value: (slot: keyof AttachmentConfig) => unknown
+): Record<string, unknown> {
+  return Object.fromEntries(
+    SLOTS.map((slot): [string, unknown] => {
+      const id = value(slot);
+      return [slot, id === undefined || id === null || id === 'none' ? null : id];
+    })
+  );
 }
 
-export function describeAttachments(config: Partial<Record<Slot, SlotValue>>): string {
-  return SLOTS.map((slot): string => `${slot}=${String(config[slot] ?? 'none')}`).join(', ');
+export function describeAttachments(config: Record<string, unknown>): string {
+  return SLOTS.map((slot): string => {
+    const id = config[slot];
+    return `${slot}=${typeof id === 'string' ? id : id === null ? 'none' : JSON.stringify(id)}`;
+  }).join(', ');
 }
 
 /** Apply opt-in URL overrides after assets load and before material warmup. */

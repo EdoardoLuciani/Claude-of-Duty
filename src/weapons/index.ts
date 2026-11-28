@@ -17,9 +17,9 @@ import { AmmoPickups } from './ammo-pickups.ts';
 import { disposeWeaponLoader } from './asset-loader.ts';
 import {
   BASE_ATTACHMENTS,
-  RAIL_MODULES,
   buildDef,
   isAttachmentConfig,
+  RAIL_MODULES,
   SLOTS,
   type AttachmentConfig,
 } from './attachment-rules.ts';

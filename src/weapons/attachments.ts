@@ -169,10 +169,7 @@ function releaseAttachmentMount(group: THREE.Group): void {
 
 /** Release instance transforms only; geometry/finishes stay with the owned assets. */
 export function releaseAttachmentMounts(mounts: AttachmentMounts): void {
-  releaseAttachmentMount(mounts.opticGroup);
-  releaseAttachmentMount(mounts.railGroup);
-  releaseAttachmentMount(mounts.muzzleGroup);
-  releaseAttachmentMount(mounts.foregripGroup);
+  for (const slot of SLOTS) releaseAttachmentMount(mounts[`${slot}Group`]);
 }
 
 /** Release the mounts copied along with a configured weapon scene clone. */
@@ -183,10 +180,13 @@ export function releaseClonedMounts(root: THREE.Object3D): void {
   }
 }
 
-const REPLACED = {
+/** Slots whose fit can swap authored hardware, with the def flag that enables it. */
+const REPLACED: Partial<
+  Record<keyof AttachmentConfig, readonly ['removableIrons' | 'removableMuzzleDevice', string]>
+> = {
   optic: ['removableIrons', 'IRON_sights'],
   muzzle: ['removableMuzzleDevice', 'MUZZLE_device'],
-} as const;
+};
 
 type SlotVisuals = { bare: THREE.Object3D; fitted: THREE.Object3D | undefined };
 
@@ -195,8 +195,9 @@ export function slotVisuals(
   model: WeaponModelRecord,
   slot: (typeof SLOTS)[number]
 ): SlotVisuals | undefined {
-  if (slot === 'rail' || slot === 'foregrip') return;
-  const [flag, name] = REPLACED[slot];
+  const replaced = REPLACED[slot];
+  if (!replaced) return;
+  const [flag, name] = replaced;
   if (!WEAPON_DEFS[model.id][flag]) return;
   return {
     bare: requiredNode(model.scene, name),
@@ -251,7 +252,7 @@ export function mountAttachments(
   const rail = stageMount(model, 'rail', config.rail, config.rail && assets[config.rail]);
   rail.group.position.z = -(railFit?.forwardOffset ?? 0);
   const flashlightEmitter =
-    config.rail && RAIL_MODULES[config.rail].flashlight
+    config.rail !== null && RAIL_MODULES[config.rail].flashlight
       ? requiredNode(rail.group, 'SOCKET_flashlight')
       : null;
   // isAttachmentConfig guarantees a model for any installed muzzle attachment.

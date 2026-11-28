@@ -24,14 +24,11 @@ export const RAIL_MODULES: Record<RailId, { flashlight: boolean; laserOnMount: b
   tlr_rm1: { flashlight: true, laserOnMount: false },
 };
 
-const MUZZLE_DEVICES: Record<MuzzleId, { suppressed: boolean }> = {
-  suppressor: { suppressed: true },
-  m4_72: { suppressed: false },
-};
+const SUPPRESSED: Record<MuzzleId, boolean> = { suppressor: true, m4_72: false };
 
 /** Whether a muzzle device suppresses; only a suppressor reveals `MUZZLE_device_removed`. */
 export function suppresses(muzzle: MuzzleId | null): boolean {
-  return muzzle !== null && MUZZLE_DEVICES[muzzle].suppressed;
+  return muzzle !== null && SUPPRESSED[muzzle];
 }
 
 /** Null means the authored base weapon (`optic: null` aims through its irons). */

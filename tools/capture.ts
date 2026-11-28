@@ -49,12 +49,11 @@ const TIMEOUT = Number(args.timeout ?? 90000);
 const SETTLE = Number(args.settle ?? 90);
 const WEAPON = String(args.weapon ?? 'rifle');
 if (!isWeaponId(WEAPON)) throw new Error(`Unknown weapon: ${WEAPON}`);
-const requested = requestedAttachments((slot): string | boolean | undefined => args[slot]);
+const requested = requestedAttachments((slot): unknown => args[slot]);
 // The game's own rule: unknown ids and unverified fits are rejected.
 if (!isAttachmentConfig(requested, WEAPON))
   throw new Error(`${WEAPON} does not accept ${describeAttachments(requested)}.`);
 const ATTACHMENTS: AttachmentConfig = requested;
-const ATTACHMENT_ARGS = SLOTS.some((slot): boolean => args[slot] !== undefined);
 
 // Self-contained functions serialized by Playwright into the browser.
 function pump(frames: number): Promise<number> {
@@ -103,9 +102,8 @@ try {
   try {
     let attachmentQuery = `&attachmentWeapon=${encodeURIComponent(WEAPON)}`;
     for (const slot of SLOTS) {
-      const value = args[slot];
-      if (value)
-        attachmentQuery += `&${attachmentParam(slot)}=${encodeURIComponent(String(value))}`;
+      const id = ATTACHMENTS[slot];
+      if (id !== null) attachmentQuery += `&${attachmentParam(slot)}=${encodeURIComponent(id)}`;
     }
     await page.goto(
       `http://127.0.0.1:${PORT}/?capture=1&lockstep=1&shot=${encodeURIComponent(SHOT)}${attachmentQuery}`,
@@ -115,7 +113,7 @@ try {
       }
     );
     await page.waitForFunction('window.__READY__ === true', null, { timeout: TIMEOUT });
-    if (args.weapon || ATTACHMENT_ARGS)
+    if (args.weapon || SLOTS.some((slot): boolean => ATTACHMENTS[slot] !== null))
       await page.evaluate(
         ({ id, config }): void => {
           const weapons = window.__ENGINE__?.ctx.get('weapons');
