@@ -78,22 +78,22 @@ type OpticModel = ReturnType<typeof makeOpticModel>;
 /** Owned rigid attachment with an authored `SOCKET_mount` and primary output socket. */
 function makeRigidAttachment(
   gltf: GLTF,
-  output?: string
+  output: string | null = null
 ): {
   scene: THREE.Group;
   mount: THREE.Vector3;
-  output?: string;
+  output: string | null;
   dispose(): void;
 } {
   const scene = gltf.scene;
   scene.updateMatrixWorld(true);
   const mount = requiredNode(scene, 'SOCKET_mount').getWorldPosition(new THREE.Vector3());
-  if (output !== undefined) requiredNode(scene, output);
+  if (output !== null) requiredNode(scene, output);
   const finishes = convertWeaponScene(scene);
   return {
     scene,
     mount,
-    ...(output === undefined ? {} : { output }),
+    output,
     dispose: (): void => disposeAttachmentAsset(scene, finishes),
   };
 }
@@ -212,7 +212,7 @@ function stageMount(
   model: WeaponModelRecord,
   slot: (typeof SLOTS)[number],
   id: keyof AttachmentAssets | null,
-  asset: { scene: THREE.Group; mount: THREE.Vector3; output?: string } | null | undefined
+  asset: { scene: THREE.Group; mount: THREE.Vector3; output?: string | null } | null | undefined
 ): { group: THREE.Group; parent: THREE.Object3D | null; socket: THREE.Object3D | null } {
   const group = new THREE.Group();
   group.name = `${slot}_attachment`;
@@ -223,7 +223,7 @@ function stageMount(
   const instance = asset.scene.clone(true);
   instance.position.sub(asset.mount);
   group.add(instance);
-  const socket = asset.output === undefined ? null : requiredNode(instance, asset.output);
+  const socket = asset.output ? requiredNode(instance, asset.output) : null;
   return { group, parent, socket };
 }
 

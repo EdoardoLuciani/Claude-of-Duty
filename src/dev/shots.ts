@@ -4,7 +4,7 @@ import type { AiStats } from '../ai/index.ts';
 import type { Engine } from '../core/engine.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
 import type { ViewModel } from '../weapons/viewmodel.ts';
-import { stageAi } from './ai-stage.ts';
+import { stageFirefight } from './ai-stage.ts';
 import { field } from './diagnostic-values.ts';
 import { stageFxBurst } from './fx-stage.ts';
 import { rendererCounters } from './render-info.ts';
@@ -200,7 +200,7 @@ export const SHOTS: Record<string, ShotDefinition> = {
     time: 16.5,
     apply: (e): AiStats | undefined => {
       const ai = e.ctx.peek('ai');
-      return ai ? stageAi(ai, 'firefight') : undefined;
+      return ai ? stageFirefight(ai) : undefined;
     },
     doc: 'Enemies mid-firefight — character quality, animation, impact FX.',
   },

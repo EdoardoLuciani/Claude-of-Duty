@@ -143,7 +143,6 @@ export class AiSystem {
   squads: Squad[] = [];
   grid: SurfaceNav | null = null;
   cover: CoverMap | null = null;
-  inspect: boolean = false;
 
   _wave: number = 0;
   _waveTotal: number = 0;

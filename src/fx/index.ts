@@ -491,14 +491,9 @@ export class FxSystem {
   }
 
   /** A travelling tracer round. */
-  tracer(
-    from: THREE.Vector3,
-    to: THREE.Vector3,
-    speed: number | undefined,
-    opts: Parameters<typeof spawnTracer>[4] = {}
-  ): void {
+  tracer(from: THREE.Vector3, to: THREE.Vector3, speed: number | undefined): void {
     this.now = this.ctx.time.elapsed;
-    spawnTracer(this, from, to, speed ?? 0, opts);
+    spawnTracer(this, from, to, speed ?? 0);
   }
 
   /** Full explosion: fireball, shockwave, debris, smoke column, light, scorch. */

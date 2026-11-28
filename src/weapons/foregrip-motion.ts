@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 
+import { clamp, lerp, smoothstep } from '../core/math.ts';
 import { requiredNode } from './authored-model.ts';
 import type { ForegripFit } from './foregrip-fit.ts';
 import type { Arm } from './hands.ts';
 import type { WeaponAnimation } from './runtime-types.ts';
 
-const { smoothstep, lerp, clamp } = THREE.MathUtils;
 const INTERRUPTED_REGRIP = 0.16;
 
 export interface ForegripMotion {
@@ -139,8 +139,8 @@ export function createForegripMotion(fit: ForegripFit, root: THREE.Object3D): Fo
       fittedPos.copy(wrist).applyMatrix4(toView);
       fittedRotation.setFromRotationMatrix(toView).multiply(rotation).normalize();
       if (u > 0) {
-        const open = smoothstep(u, 0, transition.peelPhase);
-        const away = smoothstep(u, transition.peelPhase, 1);
+        const open = smoothstep(0, transition.peelPhase, u);
+        const away = smoothstep(transition.peelPhase, 1, u);
         const name = animation.name;
         const timing = name === null ? undefined : transition.clips[name];
         const lead =
@@ -178,8 +178,8 @@ export function createForegripMotion(fit: ForegripFit, root: THREE.Object3D): Fo
         if (regrip) left.updateFlex();
         return;
       }
-      const open = smoothstep(u, 0, transition.peelPhase);
-      const away = smoothstep(u, transition.peelPhase, 1);
+      const open = smoothstep(0, transition.peelPhase, u);
+      const away = smoothstep(transition.peelPhase, 1, u);
       const fingers = lerp(1, transition.openFingers, open);
       const thumbTip = lerp(1, transition.openThumbTip, open);
       for (let i = 0; i < 4; i++) {
