@@ -100,10 +100,8 @@ function positiveSpan(span: number): boolean {
 function length(a: Point, b: Point): number {
   return Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
 }
-export function ladderPhase(segment: number): LadderPhase | undefined {
-  if (segment === 0) return 'align';
-  if (segment === 1) return 'shaft';
-  return segment === 2 ? 'dismount' : undefined;
+export function ladderPhase(segment: number): LadderPhase {
+  return segment === 0 ? 'align' : segment === 1 ? 'shaft' : 'dismount';
 }
 
 export function ladderTraversalPoint(
@@ -225,7 +223,7 @@ export class LadderMotor {
   }
 
   get phase(): LadderPhase {
-    return ladderPhase(this.cursor.segment) ?? 'dismount';
+    return ladderPhase(this.cursor.segment);
   }
   private get start(): Point {
     return ladderTraversalPoint(this.descriptor, this.direction, this.cursor.segment);

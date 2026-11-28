@@ -22,23 +22,24 @@ interface FxTargetFrame {
 
 const _axisX = new THREE.Vector3(1, 0, 0);
 const _axisY = new THREE.Vector3(0, 1, 0);
-const _stagedTracerOpts = Object.freeze({ flightTime: 0.1 });
+// Impacts walk sustained fire across a wall on this loop, retaining fresh
+// sparks, expanding dust and accumulated decals at any grab phase.
+const SCRIPT_PERIOD = 0.9;
 
-export function stageFxBurst(fx: FxSystem, kind = 'wall'): FxBurstResult {
+export function stageFxBurst(fx: FxSystem, kind: 'wall' | 'none'): FxBurstResult {
   // Shots run back to back in one session; stop the old loop before staging the next.
-  if (kind === 'none' || kind === 'clear' || kind === 'off') {
+  if (kind === 'none') {
     fx._debugTick = null;
     return { staged: 'none' };
   }
   const stage = new FxStage(fx);
   fx._debugTick = (dt): void => stage.tick(dt);
-  return stage.burst(kind);
+  return stage.burst();
 }
 
 class FxStage {
   private readonly script: Array<{ t: number; fn: () => void }> = [];
   private scriptTime = 0;
-  private scriptPeriod = 0;
   private targetSupport: number | undefined;
   private target: FxTargetFrame | undefined;
   private probes: Float32Array | undefined;
@@ -57,7 +58,7 @@ class FxStage {
   /** Loop staged FX across the capture's ~90-frame settle window, retaining old
    * decals/dust alongside fresh flashes instead of letting a single burst expire.
    */
-  burst(kind: string): FxBurstResult {
+  burst(): FxBurstResult {
     const fx = this.fx;
     fx.now = fx.ctx.time.elapsed;
     const cam = fx.ctx.camera;
@@ -65,58 +66,8 @@ class FxStage {
     const target = this.findTarget();
     this.script.length = 0;
     this.scriptTime = 0;
-    this.scriptPeriod = 1.56;
-
-    const rng = fx.rng;
     const at = (t: number, fn: () => void): number => this.script.push({ t, fn });
 
-    if (kind === 'explosion') {
-      // Two detonations per loop, half a period apart, so whenever the harness
-      // presses the shutter one of them is inside its first half second —
-      // fireball and shockwave rather than only the smoke afterwards.
-      this.scriptPeriod = 1.1;
-      const boom = (side: number): void => {
-        this.tmpA
-          .copy(target.point)
-          .addScaledVector(target.normal, 1.1)
-          .addScaledVector(target.tangent, side * 1.6);
-        fx.explosion({ position: this.tmpA, radius: 3.6, damage: 120 });
-      };
-      at(0.02, (): void => boom(-1));
-      at(0.56, (): void => boom(1));
-      this.stageWallHits(at, target, 6, 0.1, 0.95);
-      return { staged: 'explosion', at: target.point.toArray() };
-    }
-
-    if (kind === 'muzzle') {
-      // Cyclic rate shorter than the flash lifetime: a flash is always lit.
-      this.scriptPeriod = 0.44;
-      for (let i = 0; i < 8; i++) {
-        const t = i * 0.055;
-        at(t, (): void => this.stageMuzzle());
-        if (i % 3 === 0) at(t + 0.01, (): void => this.stageShell());
-        if (i % 2 === 0) at(t + 0.004, (): void => this.stageTracer(target));
-      }
-      return { staged: 'muzzle' };
-    }
-
-    if (kind === 'combat' || kind === 'firefight') {
-      this.scriptPeriod = 1.6;
-      this.stageWallHits(at, target, 9, 0.04, 1.2);
-      at(1.3, (): void => this.impactAt(target, rng.signed() * 0.7, rng.range(-0.2, 0.5), 'metal'));
-      at(1.42, (): void => this.impactAt(target, rng.signed() * 0.6, rng.range(-0.2, 0.5), null));
-      at(1.5, (): void => this.impactAt(target, rng.signed() * 0.5, rng.range(-0.1, 0.6), 'metal'));
-      at(1.36, (): void => this.stageTracer(target));
-      at(1.44, (): void => this.stageCrossfire());
-      at(1.12, (): void => this.stageShell());
-      at(1.34, (): void => this.stageShell());
-      at(1.52, (): void => this.stageMuzzle());
-      return { staged: 'combat' };
-    }
-
-    // Impacts: walk sustained fire across a wall every 50 ms on a 0.9 s loop,
-    // retaining fresh sparks, expanding dust and accumulated decals at any grab phase.
-    this.scriptPeriod = 0.9;
     // 50 ms cadence against a 75 ms flash: strictly shorter than the flash
     // lifetime, so there is *always* a hot impact somewhere in the frame.
     this.stageWallHits(at, target, 18, 0.0, 0.85);
@@ -129,7 +80,7 @@ class FxStage {
     at(0.74, (): void => this.stageCrossfire());
     at(0.18, (): void => this.stageShell());
     at(0.52, (): void => this.stageShell());
-    return { staged: kind, at: target.point.toArray(), surface: target.surface };
+    return { staged: 'wall', at: target.point.toArray(), surface: target.surface };
   }
 
   private stageWallHits(
@@ -197,29 +148,6 @@ class FxStage {
     fx._suppressDecals = false;
   }
 
-  /** Stage view-space muzzle FX to match real first-person firing and reach viewFlash lighting.
-   * Use the weapon's muzzle transform; only FX-only scenes fall back to an eye-relative offset.
-   */
-  private stageMuzzle(): void {
-    const fx = this.fx;
-    const cam = fx.ctx.camera;
-    cam.updateMatrixWorld();
-    const wp = fx.ctx.peek('weapons');
-    let welded = false;
-    if (typeof wp?.muzzleWorld === 'function') {
-      wp.muzzleWorld(this.tmpA);
-      welded = this.tmpA.lengthSq() > 1e-6;
-    }
-    if (!welded) this.tmpA.set(0.16, -0.13, -0.72).applyMatrix4(cam.matrixWorld);
-    this.tmpB.set(0, 0, -1).transformDirection(cam.matrixWorld);
-    fx.muzzleFlash({
-      position: this.tmpA,
-      direction: this.tmpB,
-      weapon: 'rifle',
-      view: true,
-    });
-  }
-
   private stageShell(): void {
     const fx = this.fx;
     const cam = fx.ctx.camera;
@@ -228,22 +156,6 @@ class FxStage {
     this.tmpB.set(fx.rng.range(1.3, 2.1), fx.rng.range(1.2, 2.0), fx.rng.range(-0.4, 0.4));
     this.tmpB.applyMatrix4(cam.matrixWorld).sub(cam.position);
     fx.spawnShell(this.tmpA, this.tmpB);
-  }
-
-  private stageTracer(target: FxTargetFrame): void {
-    const fx = this.fx;
-    const cam = fx.ctx.camera;
-    this.tmpA.set(0.18, -0.12, -0.7).applyMatrix4(cam.matrixWorld);
-    const rng = fx.rng;
-    this.tmpB
-      .copy(target.point)
-      .addScaledVector(target.tangent, rng.signed() * Math.min(1.2, target.spanU * 0.45))
-      .addScaledVector(target.bitangent, rng.signed() * Math.min(0.35, target.spanV * 0.4));
-    // Stop on the wall: soft-depth clipping hides the entire anchored quad as
-    // soon as its head passes behind the surface. The capture-only 100 ms
-    // flight keeps the incoming streak readable without inventing hidden
-    // lifetime.
-    fx.tracer(this.tmpA, this.tmpB, 250, _stagedTracerOpts);
   }
 
   /** Incoming round crossing the frame — reads as a firefight, not a range. */
@@ -398,7 +310,7 @@ class FxStage {
 
   tick(dt: number): void {
     if (!this.script.length) return;
-    const period = this.scriptPeriod;
+    const period = SCRIPT_PERIOD;
     const prev = this.scriptTime;
     let now = prev + dt;
     if (now < period) {

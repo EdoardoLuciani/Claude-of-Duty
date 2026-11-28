@@ -213,15 +213,17 @@ export function uiSound(
       break;
     }
     case 'market_deny': {
-      const o1 = osc(actx, 'sawtooth', 138);
-      const lp = biquad(actx, 'lowpass', 640, 1.1);
-      const g = gain(actx, 0);
-      o1.connect(lp);
-      lp.connect(g);
-      g.connect(out);
-      ad(g.gain, t0, 0.32 * lvl, 0.005, 0.12);
-      o1.start(t0);
-      o1.stop(t0 + 0.24);
+      tone({
+        wave: 'sawtooth',
+        hz: 138,
+        at: t0,
+        dur: 0.24,
+        level: 0.32,
+        attack: 0.005,
+        decay: 0.12,
+        lp: 640,
+        q: 1.1,
+      });
       tone({
         wave: 'sawtooth',
         hz: 104,
@@ -265,15 +267,17 @@ export function uiSound(
       break;
     }
     case 'radio_denied': {
-      const o1 = osc(actx, 'sawtooth', 150);
-      const lp = biquad(actx, 'lowpass', 700, 1.2);
-      const g = gain(actx, 0);
-      o1.connect(lp);
-      lp.connect(g);
-      g.connect(out);
-      ad(g.gain, t0, 0.4 * lvl, 0.006, 0.16);
-      o1.start(t0);
-      o1.stop(t0 + 0.32);
+      tone({
+        wave: 'sawtooth',
+        hz: 150,
+        at: t0,
+        dur: 0.32,
+        level: 0.4,
+        attack: 0.006,
+        decay: 0.16,
+        lp: 700,
+        q: 1.2,
+      });
       tone({
         wave: 'sawtooth',
         hz: 112,

@@ -34,7 +34,7 @@ import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { FRAME_SOURCES } from '../lib/frame-sources.ts';
 import {
-  datums,
+  laserLightAsset,
   mountableWeapon,
   opticAsset,
   rigidAsset,
@@ -276,10 +276,7 @@ for (const [primary, first, second] of [
     _attachments: {
       railway: opticAsset(),
       laser: rigidAsset('SOCKET_laser'),
-      tlr_rm1: rigidAsset(
-        'SOCKET_laser',
-        datums('SOCKET_mount', 'SOCKET_laser', 'SOCKET_flashlight')
-      ),
+      tlr_rm1: laserLightAsset(),
     },
   });
   Object.assign(wp.viewmodel, {

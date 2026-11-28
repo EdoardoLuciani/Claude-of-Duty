@@ -1317,7 +1317,7 @@ export class Viewmodel {
     this._updateScope(w, ads);
   }
 
-  _solveHands(w: WeaponEntry, dt = 0): void {
+  _solveHands(w: WeaponEntry, dt: number): void {
     if (this._bandageState) {
       // Raise/stow the authored pose as a unit. Neither elbow nor upper arm
       // participates in the winding motion; only the right forearm and hand do.

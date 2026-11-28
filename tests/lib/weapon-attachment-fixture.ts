@@ -34,9 +34,14 @@ export function rigidAsset(
   return {
     scene,
     mount: datum(scene, 'SOCKET_mount'),
-    ...(output ? { output } : {}),
+    output: output ?? null,
     dispose(): void {},
   };
+}
+
+/** Rail module with both laser and flashlight emitters, like the TLR RM1. */
+export function laserLightAsset(): Assets['tlr_rm1'] {
+  return rigidAsset('SOCKET_laser', datums('SOCKET_mount', 'SOCKET_laser', 'SOCKET_flashlight'));
 }
 
 /** Attachment fields of a weapon entry whose scene has every mount and removable part. */

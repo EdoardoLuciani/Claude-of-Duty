@@ -11,19 +11,9 @@ import { resetSpawn, setSpawnColorRamp, setSpawnPosition, setSpawnVelocity } fro
 
 const MIN_SPEED = 55;
 const MAX_SPEED = 340;
-interface TracerOptions {
-  flightTime?: number;
-  warm?: number;
-}
 type TracerEmitter = Pick<FxSystem, 'rng' | 'emitAdd'>;
 
-export function spawnTracer(
-  fx: TracerEmitter,
-  from: Vec3Like,
-  to: Vec3Like,
-  speed: number,
-  opts?: TracerOptions
-): void {
+export function spawnTracer(fx: TracerEmitter, from: Vec3Like, to: Vec3Like, speed: number): void {
   const rng = fx.rng;
   let dx = to.x - from.x;
   let dy = to.y - from.y;
@@ -36,14 +26,7 @@ export function spawnTracer(
   // Start a little out of the bore so the tracer is not born inside the flash,
   // but subtract that offset from its lifetime so it still expires at `to`.
   const muzzleOffset = 0.25;
-  // Capture staging requests a readable flight time to a nearby wall; normal
-  // gameplay keeps the shipped-shooter speed clamps.
-  const flightTime = opts?.flightTime;
-  const v =
-    flightTime !== undefined && flightTime > 0
-      ? (dist - muzzleOffset) / flightTime
-      : Math.min(MAX_SPEED, Math.max(MIN_SPEED, speed || 260));
-  const warm = opts?.warm ?? 1;
+  const v = Math.min(MAX_SPEED, Math.max(MIN_SPEED, speed || 260));
   const life = (dist - muzzleOffset) / v;
   const ox = from.x + dx * muzzleOffset;
   const oy = from.y + dy * muzzleOffset;
@@ -62,7 +45,7 @@ export function spawnTracer(
   s.gravity = -1.2;
   // Anchored trail: the particle is the head; the projected segment trails it.
   s.flags = 2;
-  setSpawnColorRamp(s, 1, 0.52 * warm, 0.18 * warm, 1, 0.4 * warm, 0.12 * warm);
+  setSpawnColorRamp(s, 1, 0.52, 0.18, 1, 0.4, 0.12);
   s.i0 = 26;
   s.i1 = 16;
   s.alphaCurve = 0.25;
@@ -82,7 +65,7 @@ export function spawnTracer(
   s.drag = 0.02;
   s.gravity = -1.2;
   s.flags = 2;
-  setSpawnColorRamp(s, 1, 0.33 * warm, 0.1 * warm, 1, 0.24 * warm, 0.06 * warm);
+  setSpawnColorRamp(s, 1, 0.33, 0.1, 1, 0.24, 0.06);
   s.i0 = 5.5;
   s.i1 = 2.5;
   s.alphaCurve = 0.3;

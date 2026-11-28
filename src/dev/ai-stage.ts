@@ -159,9 +159,7 @@ function stageSlot(
  * one man up and firing from behind hard cover, one crouched and peeking, one
  * moving between positions, one reloading further back.
  */
-export function stageAi(ai: AiSystem, name: string): AiStats {
-  if (name !== 'firefight') return ai.stats;
-  if (ai.inspect) return stageInspect(ai);
+export function stageFirefight(ai: AiSystem): AiStats {
   if (!ai.grid) throw new Error('[ai] navigation is not ready');
 
   const cam = ai.ctx.camera;
@@ -230,32 +228,5 @@ export function stageAi(ai: AiSystem, name: string): AiStats {
   const inc = new THREE.Vector3().subVectors(hit, cam.position).normalize();
   casualty.applyDamage(260, 'torso', hit, inc);
 
-  return ai.stats;
-}
-
-/** Model inspection line-up (dev only). */
-function stageInspect(ai: AiSystem): AiStats {
-  const cam = ai.ctx.camera;
-  const F = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
-  F.y = 0;
-  F.normalize();
-  const right = new THREE.Vector3(F.z, 0, -F.x);
-  ai.ctx.peek('sky')?.setTimeOfDay(11.5);
-  const layout: Array<[string, number, number, number]> = [
-    ['vanguard', 1.9, 0.35, 0.25],
-    ['irregular', 2.7, -0.95, 3.0],
-    ['breacher', 3.6, 1.15, -0.7],
-  ];
-  for (const [nm, d, s2, extraYaw] of layout) {
-    const p = new THREE.Vector3()
-      .copy(cam.position)
-      .addScaledVector(F, d)
-      .addScaledVector(right, s2);
-    p.y = ai.groundAt(p.x, p.z, cam.position.y + 1.0);
-    const toCam = Math.atan2(cam.position.x - p.x, cam.position.z - p.z);
-    const a = ai.spawn(nm, p, toCam + extraYaw);
-    const pose: StagePose = { crouch: false, speed: 0, fire: false, heading: new THREE.Vector3() };
-    a.staged = { update: (agent, dt): void => updateStagedAgent(ai, agent, pose, dt) };
-  }
   return ai.stats;
 }

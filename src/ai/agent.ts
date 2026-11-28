@@ -2204,7 +2204,7 @@ export class Agent {
       !l.hold && !l.finished,
       l.travel,
       l.step.direction,
-      l.motor?.phase ?? ladderPhase(l.cursor.segment) ?? 'align'
+      l.motor?.phase ?? ladderPhase(l.cursor.segment)
     );
   }
 

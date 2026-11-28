@@ -42,7 +42,7 @@ import {
   shotInterval,
 } from './defs.ts';
 import type { WeaponDef, WeaponId, WeaponMode } from './defs.ts';
-import { WeaponFlashlight } from './flashlight.ts';
+import { type FlashlightHud, WeaponFlashlight } from './flashlight.ts';
 import { loadGrenade, type GrenadeAsset } from './grenade-mesh.ts';
 import { HandEquipment } from './hand-equipment.ts';
 import { createWeaponInspection } from './inspection.ts';
@@ -108,7 +108,7 @@ interface WeaponHudState {
   cooking: boolean;
   grenadeEquipped: boolean;
   /** Null when the held weapon doesn't have that emitter. */
-  flashlight: 'off' | 'on' | 'blocked' | null;
+  flashlight: FlashlightHud | null;
   laser: boolean | null;
   /** Whether the screen-centre crosshair applies: hip shots follow the bore, a throw does not. */
   crosshair: boolean;
