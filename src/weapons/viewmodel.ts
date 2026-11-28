@@ -1368,7 +1368,6 @@ export class Viewmodel {
     w.animation.handTarget('right', this._handPos, this._handQuat);
     this.armR.solve(this._handPos, this._handQuat);
     w.animation.handTarget('left', this._handPosL, this._handQuatL);
-    // Set only while a grip is mounted.
     w.foregripMotion?.target(w.animation, this.rig, this._handPosL, this._handQuatL, dt);
     this.armL.solve(this._handPosL, this._handQuatL);
     w.animation.applyHands(this.armL, this.armR);

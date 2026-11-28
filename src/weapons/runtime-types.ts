@@ -55,6 +55,7 @@ export interface WeaponEntry {
   foregripGroup: THREE.Group;
   /** Motion calibrated against the resting mount, not the live clip pose. */
   foregripMotions: Partial<Record<ForegripId, ForegripMotion>>;
+  /** The mounted grip's motion; null exactly when no grip is mounted. */
   foregripMotion: ForegripMotion | null;
   /** The weapon's own `SOCKET_muzzle`, resolved before mounting any muzzle device
    * that shares the socket name. Never look the bore exit up by name afterwards. */

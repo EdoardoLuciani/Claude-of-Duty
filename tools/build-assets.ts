@@ -113,26 +113,25 @@ const SPENT_HULL_STEP: AssetStep = {
   commands: [blender('tools/blender/spent_hull/build.py'), bun('tools/blender/spent_hull/cook.ts')],
 };
 
-/** A standalone Blender build: `tools` are its inputs, the first being the build script or
- * its directory. `lettered` bakes markings; `rail: false` skips the Picatinny helper. */
+const PICATINNY = 'tools/blender/picatinny.py';
+const MARKING = ['tools/blender/marking_font.py', 'tools/blender/marking_fonts'];
+const CAN = ['tools/blender/can.py', ...MARKING];
+
+/** A standalone Blender build: `tools` lists the files it imports, the first being the build
+ * script or its directory; `args` follow `--` on the Blender command line. */
 interface StandaloneBuild {
   tools: string[];
   args?: readonly string[];
-  lettered?: true;
-  rail?: false;
 }
-const can = (directory: string): StandaloneBuild => ({
-  tools: [directory, 'tools/blender/can.py'],
-});
 const STANDALONE_BUILDS: Partial<Record<ModelId, StandaloneBuild>> = {
-  intel_case: { tools: ['tools/blender/intel_case'], rail: false },
-  ammo_pickup: { tools: ['tools/blender/ammo_pickup'], rail: false },
-  m67: { tools: ['tools/blender/m67'], rail: false },
-  srd762ti: { ...can('tools/blender/suppressor'), lettered: true },
-  suppressor9mm: can('tools/blender/suppressor9mm'),
-  suppressor338: { ...can('tools/blender/suppressor338'), lettered: true },
-  suppressor12g: { ...can('tools/blender/suppressor12g'), lettered: true },
-  m4_72: can('tools/blender/muzzle_brakes/build.py'),
+  intel_case: { tools: ['tools/blender/intel_case'] },
+  ammo_pickup: { tools: ['tools/blender/ammo_pickup'] },
+  m67: { tools: ['tools/blender/m67'] },
+  srd762ti: { tools: ['tools/blender/suppressor', ...CAN] },
+  suppressor9mm: { tools: ['tools/blender/suppressor9mm', ...CAN] },
+  suppressor338: { tools: ['tools/blender/suppressor338', ...CAN] },
+  suppressor12g: { tools: ['tools/blender/suppressor12g', ...CAN] },
+  m4_72: { tools: ['tools/blender/muzzle_brakes/build.py', ...CAN] },
   acog: {
     tools: [
       'tools/blender/acog',
@@ -140,21 +139,23 @@ const STANDALONE_BUILDS: Partial<Record<ModelId, StandaloneBuild>> = {
       'tools/blender/mcx/materials.py',
       'tools/blender/mcx/export.py',
       'tools/blender/mcx/finishes.py',
+      PICATINNY,
+      ...MARKING,
     ],
-    lettered: true,
   },
-  scope: { tools: ['tools/blender/scope'], lettered: true },
-  railway: { tools: ['tools/blender/railway', 'tools/blender/exps3/build.py'], lettered: true },
-  exps3: { tools: ['tools/blender/exps3'], lettered: true },
-  tor_mini: { tools: ['tools/blender/tor_mini'], lettered: true },
-  tlr_rm1: { tools: ['tools/blender/tlr_rm1'], args: ['--', '--optimize'], lettered: true },
+  scope: { tools: ['tools/blender/scope', PICATINNY, ...MARKING] },
+  railway: {
+    tools: ['tools/blender/railway', 'tools/blender/exps3/build.py', PICATINNY, ...MARKING],
+  },
+  exps3: { tools: ['tools/blender/exps3', PICATINNY, ...MARKING] },
+  tor_mini: { tools: ['tools/blender/tor_mini', PICATINNY, ...MARKING] },
+  tlr_rm1: { tools: ['tools/blender/tlr_rm1', PICATINNY, ...MARKING], args: ['--', '--optimize'] },
   dd_vertical: {
-    tools: ['tools/blender/foregrips/build.py'],
+    tools: ['tools/blender/foregrips/build.py', ...MARKING],
     args: ['--', 'dd_vertical'],
-    lettered: true,
   },
-  afg2: { tools: ['tools/blender/foregrips/build.py'], args: ['--', 'afg2'] },
-  field_radio: { tools: ['tools/blender/field_radio/build.py'], rail: false },
+  afg2: { tools: ['tools/blender/foregrips/build.py', ...MARKING], args: ['--', 'afg2'] },
+  field_radio: { tools: ['tools/blender/field_radio/build.py'] },
 };
 
 /** One Blender build plus its gltfpack cook for a MODEL_COOKS entry. */
@@ -163,22 +164,17 @@ function cookStep(id: ModelId, salt: string[]): AssetStep {
   const authored = authoredDirectory(id);
   const build = STANDALONE_BUILDS[id];
   const args = build?.args ?? [];
-  // Weapons also depend on the shared review-arm baker and hand calibration helper.
+  // Weapons also depend on the shared review-arm baker, rail, calibration and markings.
   const tools = build?.tools ?? [
     `tools/blender/${id}`,
     'tools/blender/review_hands.py',
     'tools/blender/hand-reference.ts',
+    PICATINNY,
+    ...(authored ? [`${authored}/hand-reference.json`, ...MARKING] : []),
   ];
   return {
     id,
-    inputs: [
-      ...tools,
-      ...(build?.rail === false ? [] : ['tools/blender/picatinny.py']),
-      ...(authored ? [`${authored}/hand-reference.json`] : []),
-      ...(authored || build?.lettered
-        ? ['tools/blender/marking_font.py', 'tools/blender/marking_fonts']
-        : []),
-    ],
+    inputs: tools,
     // Only this model's cook settings, so one profile edit rebuilds one model.
     salt: [
       ...salt,
