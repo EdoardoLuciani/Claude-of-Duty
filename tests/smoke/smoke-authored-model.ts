@@ -28,6 +28,7 @@ import m590Manifest from '../../src/weapons/authored/m590/manifest.json' with { 
 import mcxManifest from '../../src/weapons/authored/mcx-virtus/manifest.json' with { type: 'json' };
 import mpxManifest from '../../src/weapons/authored/sig-mpx/manifest.json' with { type: 'json' };
 import { WEAPON_DEFS, WEAPON_IDS } from '../../src/weapons/defs.ts';
+import { FLASHLIGHT, WeaponFlashlight } from '../../src/weapons/flashlight.ts';
 import { createForegripMotion } from '../../src/weapons/foregrip-motion.ts';
 import { Arm } from '../../src/weapons/hands.ts';
 import { WeaponLaser } from '../../src/weapons/laser.ts';
@@ -916,4 +917,38 @@ assert.throws(
   laser.dispose();
   assert.equal(scene.children.length, 0);
 }
-console.log('authored models: clip durations, attachment lifetime and laser queries OK');
+// The TLR beam maps its view-space emitter into the world camera and never lights past a wall.
+{
+  const physics = new PhysicsSystem();
+  const scene = new THREE.Scene();
+  const flashlight = new WeaponFlashlight(scene, FLASHLIGHT.shadowMapSize);
+  const light = flashlight.light;
+  assert(!flashlight.emitting, 'the retained light starts dark');
+  const camera = new THREE.PerspectiveCamera(90);
+  camera.position.set(3, 2, 1);
+  const viewCamera = new THREE.PerspectiveCamera((Math.atan(0.5) * 360) / Math.PI);
+  const emitter = new THREE.Object3D();
+  emitter.position.set(0.2, -0.1, -0.5);
+  emitter.rotation.y = Math.PI / 2;
+  flashlight.update(camera, viewCamera, emitter, physics);
+  assert(light.position.distanceTo(new THREE.Vector3(3.4, 1.8, 0.5)) < 1e-8);
+  assert(light.target.position.distanceTo(new THREE.Vector3(2.4, 1.8, 0.5)) < 1e-8);
+  assert(light.intensity === FLASHLIGHT.intensity && light.shadow.needsUpdate);
+  const raycastAny = physics.raycastAny.bind(physics);
+  physics.raycastAny = (): boolean => true;
+  flashlight.update(camera, viewCamera, emitter, physics);
+  assert(
+    !flashlight.emitting && !light.shadow.needsUpdate,
+    'a clipped lens does not light past the wall'
+  );
+  physics.raycastAny = raycastAny;
+  flashlight.update(camera, viewCamera, emitter, physics);
+  assert(flashlight.emitting);
+  flashlight.suppress();
+  assert(!flashlight.emitting && !light.shadow.needsUpdate);
+  flashlight.dispose();
+  assert.equal(scene.children.length, 0);
+}
+console.log(
+  'authored models: clip durations, attachment lifetime, laser and flashlight queries OK'
+);

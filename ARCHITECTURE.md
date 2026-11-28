@@ -283,12 +283,12 @@ HDR exposure asynchronously samples unexposed world beauty with at most one read
 pending, excluding fog, TAA, viewmodel and post effects. Smoothing freezes with paused
 time. Keep the approved key/limits/bias.
 
-Player owns one retained shadowed spotlight with a procedural hotspot/spill profile.
-F and `setFlashlightEnabled()` require live controls and a held TLR. Weapons
-samples the mounted emitter after the final viewmodel pose and maps it into world
-space; there is no camera fallback. If the lens crosses a world surface or the
-beam hits inside its shadow near plane, the light goes dark without changing its
-switch. Only actual emission requests shadow updates. The switch belongs to the
+Weapons owns the TLR beam (`src/weapons/flashlight.ts`): one retained shadowed
+spotlight with a procedural hotspot/spill profile. F, like L, toggles only with live
+controls and a held TLR. Weapons samples the mounted emitter after the final
+viewmodel pose and maps it into world space; there is no camera fallback. If the
+lens crosses a world surface or the beam hits inside its shadow near plane, the
+light goes dark without changing its switch. Only actual emission requests shadow updates. The switch belongs to the
 installed TLR and starts off; only the player changes it. Holstering, swapping,
 busy hands, vaulting and death suppress emission without changing the switch.
 Removing the combo or starting a new run discards the switch with the build.
@@ -550,7 +550,7 @@ through the actual graph.
   projection, MRT/lighting/context, scene overrides and clear/target state. Failure
   is terminal except with diagnostic `?prewarm=0`.
 - Weapons await deferred models and reveal hidden parts and a temporary ammo visual,
-  without gameplay side effects. Their warmup shares one promise; failures stay
+  without gameplay side effects, then warm the AI skinned caster in the flashlight pass. Their warmup shares one promise; failures stay
   rejected. Calls before graph/viewmodel readiness reject without caching.
 - AI temporary meshes borrow real geometry and cast/receive shadows; dispose only
   their skeletons. Await flashlight warming while the skinned caster is attached.

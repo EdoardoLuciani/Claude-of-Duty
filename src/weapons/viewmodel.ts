@@ -3,8 +3,10 @@ import * as TSL from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import type { Node, UniformNode } from 'three/webgpu';
 
+import type { EngineSystems } from '../core/context.ts';
 import { Spring, TAU, clamp, clamp01, damp, lerp, smootherstep } from '../core/math.ts';
 import { isMesh } from '../core/three-guards.ts';
+import { MASK } from '../physics/surfaces.ts';
 import { loadArmAsset } from './arm-asset.ts';
 import { FOREGRIP_IDS, type AttachmentConfig } from './attachment-rules.ts';
 import {
@@ -77,6 +79,26 @@ export function viewRayToWorld(
   direction.x *= ratio;
   direction.y *= ratio;
   direction.transformDirection(camera.matrixWorld);
+}
+
+const _toLens = new THREE.Vector3();
+
+/** Sample a mounted emitter's lens and -Z axis in world framing, after the final viewmodel
+ * pose and firing vibration. False when the lens has crossed a world surface from the eye. */
+export function sampleMountedEmitter(
+  camera: THREE.PerspectiveCamera,
+  viewCamera: THREE.PerspectiveCamera,
+  emitter: THREE.Object3D,
+  physics: EngineSystems['physics'],
+  origin: THREE.Vector3,
+  direction: THREE.Vector3
+): boolean {
+  emitter.updateWorldMatrix(true, false);
+  origin.setFromMatrixPosition(emitter.matrixWorld);
+  direction.set(0, 0, -1).transformDirection(emitter.matrixWorld);
+  viewRayToWorld(camera, viewCamera, direction, origin);
+  _toLens.subVectors(origin, camera.position);
+  return !physics.raycastAny(camera.position, _toLens, _toLens.length(), MASK.WORLD);
 }
 
 /** Duration of the arm throw, and the beat where the grenade leaves. The

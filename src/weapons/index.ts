@@ -41,6 +41,7 @@ import {
   shotInterval,
 } from './defs.ts';
 import type { WeaponDef, WeaponId, WeaponMode } from './defs.ts';
+import { WeaponFlashlight } from './flashlight.ts';
 import { loadGrenade, type GrenadeAsset } from './grenade-mesh.ts';
 import { HandEquipment } from './hand-equipment.ts';
 import { createWeaponInspection } from './inspection.ts';
@@ -48,7 +49,7 @@ import { WeaponLaser } from './laser.ts';
 import { loadWeapon } from './loaders.ts';
 import { ReticleMaterials } from './materials-tsl.ts';
 import { RADIO_REQUESTS } from './radio-mesh.ts';
-import type { ViewState, WeaponModelRecord, WeaponState } from './runtime-types.ts';
+import type { ViewState, WeaponEntry, WeaponModelRecord, WeaponState } from './runtime-types.ts';
 import { Viewmodel, viewRayToWorld } from './viewmodel.ts';
 import type { ViewModel } from './viewmodel.ts';
 
@@ -82,7 +83,9 @@ interface AmmoSnapshot {
 }
 
 interface WeaponWarmupReport {
+  ok: boolean;
   graphWarm: Awaited<ReturnType<EngineSystems['render']['warmGraph']>>;
+  skinnedCaster: Awaited<ReturnType<EngineSystems['ai']['prewarmShadowCaster']>> | null;
 }
 
 type WeaponPoseState = Required<ViewState>;
@@ -156,6 +159,7 @@ export class WeaponSystem {
   }
   private _attachments: AttachmentAssets = {};
   private _laser: WeaponLaser | null = null;
+  _flashlight: WeaponFlashlight | null = null;
   _restTask: Promise<void> | null = null;
   declare player: EngineSystems['player'] | null;
   declare fx: EngineSystems['fx'] | null;
@@ -311,6 +315,7 @@ export class WeaponSystem {
     // Attachments load alongside the spawn weapons. A failed asset only makes that
     // attachment unavailable; the base weapons and their irons remain usable.
     this._laser = new WeaponLaser(ctx.scene);
+    this._flashlight = new WeaponFlashlight(ctx.scene, ctx.config.q.shadowMapSize);
     // Stored before init settles (see catch) so dispose() releases them even if a spawn weapon fails.
     const attachments = loadAttachments(renderer).then((assets): void => {
       this._attachments = assets;
@@ -561,16 +566,20 @@ export class WeaponSystem {
     const render = this.ctx.peek('render');
     // An early caller may try again after initialization. Once work starts, all
     // callers share its result, including failure: boot warmup never retries in gameplay.
-    if (!render?.hasGraph() || !this._viewmodel?.grenade.children.length)
+    if (!render?.hasGraph() || !this._viewmodel?.grenade.children.length || !this._flashlight)
       return Promise.reject(new Error('[weapons] warmup graph or viewmodel not ready'));
-    this._warmTask = this._prewarmMaterials(render);
+    this._warmTask = this._prewarmMaterials(render, this._flashlight.light);
     return this._warmTask;
   }
 
-  private async _prewarmMaterials(render: EngineSystems['render']): Promise<WeaponWarmupReport> {
+  private async _prewarmMaterials(
+    render: EngineSystems['render'],
+    flashlight: THREE.SpotLight
+  ): Promise<WeaponWarmupReport> {
     const visible: Array<[THREE.Object3D, boolean]> = [];
     let pickup;
     let worldGrenade;
+    let graphWarm;
     const attachments: THREE.Group[] = [];
     try {
       // Deferred assets must finish before the loading screen is released.
@@ -630,17 +639,17 @@ export class WeaponSystem {
       render.patchMaterials(worldGrenade);
       // Include the temporary pickup and dropped magazines in the flashlight's
       // real shadow pass, not only in the CSM warmup while the light is off.
-      const flashlight = this.ctx.peek('player')?.flashlight;
-      const graphWarm = flashlight
-        ? await render.prewarmLightShadow(flashlight)
-        : await render.warmGraph();
-      return { graphWarm };
+      graphWarm = await render.prewarmLightShadow(flashlight);
     } finally {
       for (const [group, value] of visible) group.visible = value;
       pickup?.removeFromParent();
       worldGrenade?.removeFromParent();
       for (const attachment of attachments) attachment.removeFromParent();
     }
+    // Survival also needs the skinned caster in the flashlight's shadow pass.
+    const skinnedCaster = (await this.ctx.peek('ai')?.prewarmShadowCaster(flashlight)) ?? null;
+    flashlight.shadow.needsUpdate = false;
+    return { ok: skinnedCaster?.ok ?? true, graphWarm, skinnedCaster };
   }
 
   _requireState(id: WeaponId): WeaponState {
@@ -767,43 +776,28 @@ export class WeaponSystem {
     );
   }
 
-  get flashlightEmitter(): THREE.Object3D | null {
+  /** The held weapon's mounted instance while its rail modules may emit. */
+  private get heldRailEntry(): WeaponEntry | null {
     const entry = this._viewmodel?.active;
-    return this.canUseRailModule && entry?.id === this.activeId ? entry.flashlightEmitter : null;
+    return this.canUseRailModule && entry?.id === this.activeId ? entry : null;
   }
 
-  /** Change the held module's switch only with live player controls. */
-  setFlashlightEnabled(enabled: boolean): void {
-    const { ctx, player, state } = this;
-    if (
-      !state ||
-      state.flashlightEnabled === enabled ||
-      !player?.controlEnabled ||
-      !this.flashlightEmitter ||
-      this.debugMode !== null ||
-      !ctx.input.enabled ||
-      ctx.input.frozen ||
-      ctx.time.scale <= 0 ||
-      ctx.engine.gameplaySuspended
-    )
-      return;
-    state.flashlightEnabled = enabled;
-    if (!enabled) player.suppressFlashlight();
+  get flashlightEmitter(): THREE.Object3D | null {
+    return this.heldRailEntry?.flashlightEmitter ?? null;
   }
 
-  /** Sample only the live instance, after viewmodel animation and firing vibration. */
-  mountedFlashlightWorld(origin: THREE.Vector3, direction: THREE.Vector3): boolean {
-    const emitter = this.flashlightEmitter;
-    if (!emitter) return false;
-    emitter.updateWorldMatrix(true, false);
-    origin.setFromMatrixPosition(emitter.matrixWorld);
-    direction.set(0, 0, -1).transformDirection(emitter.matrixWorld);
-    viewRayToWorld(this.ctx.camera, this.ctx.viewCamera, direction, origin);
-    return true;
+  /** Recompute the beam every frame after the final viewmodel pose, like the laser. */
+  _updateFlashlight(dt: number): void {
+    const flashlight = this._flashlight;
+    if (!flashlight || dt <= 0) return;
+    const emitter = this.state?.flashlightEnabled ? this.flashlightEmitter : null;
+    if (emitter && this.physics)
+      flashlight.update(this.ctx.camera, this.ctx.viewCamera, emitter, this.physics);
+    else flashlight.suppress();
   }
 
   private _hideModuleEffects(): void {
-    this.player?.suppressFlashlight();
+    this._flashlight?.suppress();
     if (this._laser) this._laser.mesh.visible = false;
   }
 
@@ -847,13 +841,12 @@ export class WeaponSystem {
     h.lethalCount = this.grenades;
     h.cooking = this.cooking;
     h.grenadeEquipped = this.grenadeEquipped;
-    const held = this.canUseRailModule ? vm?.active : null;
-    const player = this.player;
+    const held = this.heldRailEntry;
     h.flashlight = !held?.flashlightEmitter
       ? null
       : !s.flashlightEnabled
         ? 'off'
-        : player && player.flashlight.intensity > 0
+        : this._flashlight?.emitting
           ? 'on'
           : 'blocked';
     h.laser = held?.laserEmitter ? (this._laser?.mesh.visible ?? false) : null;
@@ -1742,6 +1735,8 @@ export class WeaponSystem {
         this.canUseRailModule
       )
         s.laserEnabled = !s.laserEnabled;
+      if (dt > 0 && input.actionPressed('flashlight') && this.flashlightEmitter)
+        s.flashlightEnabled = !s.flashlightEnabled;
       if (input.actionPressed('reload')) this.reload();
       if (input.actionPressed('fireMode')) this.cycleFireMode();
       if (input.actionPressed('inspect')) this.inspect();
@@ -1868,7 +1863,7 @@ export class WeaponSystem {
     this._emitPendingShots(vm);
 
     this.player?.applyFireVibe(vm.anchor);
-    this.player?.updateMountedFlashlight(dt);
+    this._updateFlashlight(dt);
 
     // ---- deferred shell ejection ---------------------------------------
     for (const q of this._shellQueue) {
@@ -1895,11 +1890,10 @@ export class WeaponSystem {
     }
 
     const laser = this._laser;
-    const emitter = vm.active?.laserEmitter;
+    const emitter = this.heldRailEntry?.laserEmitter;
     const def = this.current;
     const physics = this.physics;
-    const showLaser =
-      laser && emitter && def && physics && this.state?.laserEnabled && this.canUseRailModule;
+    const showLaser = laser && emitter && def && physics && this.state?.laserEnabled;
     if (laser) laser.mesh.visible = false;
 
     if (showLaser) {
@@ -2051,6 +2045,8 @@ export class WeaponSystem {
     this._grenadeAsset = null;
     this._laser?.dispose();
     this._laser = null;
+    this._flashlight?.dispose();
+    this._flashlight = null;
     for (const asset of Object.values(this._attachments)) asset.dispose();
     this._attachments = {};
     this.mats?.dispose();
