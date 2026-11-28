@@ -15,6 +15,7 @@ from mathutils import Matrix, Vector
 ROOT=Path(__file__).resolve().parents[3]
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import picatinny
+from marking_font import apply as marking_font
 from review_hands import without_review_hands
 from evolys.actions import author_actions
 from evolys.export import consolidate_static_surfaces, prepare_export_actions, validate_export
@@ -82,7 +83,7 @@ def build(output, render=False, quick=False):
     canvas=material('06 | woven tan pouch',(.22,.17,.10),0,.95)
     brass=material('07 | cartridge brass',(.53,.35,.12),1,.32)
     copper=material('08 | projectile jacket',(.34,.17,.075),1,.32)
-    mark=material('09 | laser markings',(.60,.57,.47),0,.88)
+    mark=material('09 | laser markings',(.13,.11,.085),0,.88)
 
     # Geometry is authored in game metres, converted only at the Blender boundary.
     def finish(o,name,mat=black,parent=body,bevel=.0005,smooth=False):
@@ -134,11 +135,27 @@ def build(output, render=False, quick=False):
         verts=[center+t*a+normal*b+Vector((0,0,z)) for a in (-.048,.048) for b in (-.0105,.0105) for z in (-.045,.045)]
         return mesh('CUT angled belt mouth',verts,[(0,1,3,2),(4,6,7,5),(0,4,5,1),(2,3,7,6),(0,2,6,4),(1,5,7,3)],None,None,0)
 
-    def text(label,loc,size,side=-1,parent=body):
+    def text(label,loc,size,side=-1,face='stamp'):
         bpy.ops.object.text_add(location=xyz(loc));o=bpy.context.object;o.data.body=label;o.data.size=size;o.data.extrude=0;o.data.space_character=1.05
-        # local text +X lies along longitudinal direction, +Y points game-up.
+        o.data.resolution_u=2;marking_font(o.data,face)
+        # Local text +X lies along the receiver, +Y points game-up.
         right=xyz((0,0,-side));up=xyz((0,1,0));normal=right.cross(up);o.rotation_euler=Matrix((right,up,normal)).transposed().to_euler()
-        active(o);bpy.ops.object.convert(target='MESH');return finish(o,'Mark | '+label,mark,parent,0)
+        active(o);bpy.ops.object.convert(target='MESH');o=finish(o,'Mark | '+label,mark,body,0)
+        bpy.context.view_layer.update()
+        host=upper.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        to_host=host.matrix_world.inverted()@o.matrix_world
+        to_mark=to_host.inverted();direction=(to_host.to_3x3()@Vector((0,0,1))).normalized()
+        for vertex in o.data.vertices:
+            origin=to_host@vertex.co+direction*.004
+            hit,point,_,_=host.ray_cast(origin,-direction,distance=.006)
+            assert hit,('unseated receiver marking',label,tuple(origin))
+            vertex.co=to_mark@(point+direction*.00004)
+        # Converted glyphs have an empty UV layer. Give the finish atlas a
+        # planar mapping now that the metal badge is no longer a UV donor.
+        uv=o.data.uv_layers.active or o.data.uv_layers.new(name='UVMap')
+        for loop in o.data.loops:
+            p=o.data.vertices[loop.vertex_index].co
+            uv.data[loop.index].uv=(.5+8*p.x,.5+8*p.y)
 
     # Right studio photo traced in its displayed 2000-pixel coordinate system.
     # ONE 948 mm full-retracted scale, no independent horizontal/vertical fitting.
@@ -240,10 +257,8 @@ def build(output, render=False, quick=False):
         cut(ring,cyl('CUT sling eye',(side*.015,y,z),.0048,.010,None,None,'X',32,0))
         # Relief borders follow the actual lower strut, outside the sling aperture.
         profile('Stock lower reinforcing rib',traced([(135,407),(275,305),(279,311),(140,416)]),.002,black,stock,x=side*.015,bevel=.0007)
-        z,y=zy(259,261);cyl('Stock latch pin',(side*.016,y,z),.0035,.002,bright,stock,'X',24)
+        z,y=zy(259,261);cyl('Stock latch pin',(side*.015,y,z),.0035,.003,bright,stock,'X',24)
     profile('Stock latch',traced([(173,290),(185,284),(246,264),(268,264),(276,268),(276,274),(269,279),(191,299),(178,299),(172,295)]),.025,black,stock,bevel=.001)
-    loop=cyl('Receiver sling loop',(-.018,.040,.121),.008,.003,steel,stock,'X',32)
-    cut(loop,cyl('CUT rear sling loop',(-.018,.040,.121),.0055,.010,None,None,'X',24,0))
     profile('Butt pad',traced([(57,197),(61,190),(76,186),(84,188),(85,213),(84,231),(88,254),(106,412),(104,422),(98,428),(90,431),(82,429),(76,423),(72,414),(66,348),(60,267),(57,236)]),.047,rubber,stock,bevel=.002,smooth=True)
     # Side-hinged feed cover: hinge at forward end, vertical pivot. Exterior and
     # tray contours are photo-informed, not functional manufacturing internals.
@@ -266,15 +281,12 @@ def build(output, render=False, quick=False):
     cyl('Charging pull knob',(.047,.073,-.075),.009,.026,black,charging,'X',32)
     box('Visible bolt through port',(.009,.099,-.078),(.014,.014,.065),bright,bolt,.001)
     for side in (-1,1):
-        for px,py in [(615,174),(639,186),(781,182),(1059,186),(1240,179),(615,328),(1415,286),(1548,197)]:
-            z,y=zy(px,py);cyl('Receiver fastener',(side*.025,y,z),.0038,.003,steel,body,'X',24)
-        cyl('Selector axle',(side*.024,.031,.015),.007,.005,steel,body,'X',24)
+        for px,py in [(615,174),(639,186),(781,182),(1240,179),(615,328)]+([(1059,186)] if side>0 else []):
+            z,y=zy(px,py);cyl('Receiver fastener',(side*.024,y,z),.0038,.004,steel,body,'X',24)
+        cyl('Selector axle',(side*.024,.031,.015),.007,.008,steel,body,'X',24)
         box('Selector lever',(side*.028,.033,.001),(.006,.005,.025),black,body,.001)
-        text('S  A',(side*.028,.020,.025),.004,side)
-    text('FN HERSTAL BELGIUM\nFN EVOLYS\nCAL 7.62x51',(-.026,.111,.052),.0035,-1)
-    # A small reference-informed FN cartouche; no specimen serial or invented label.
-    cyl('Receiver logo medallion',(-.026,.110,.080),.007,.0003,mark,body,'X',32,0)
-    text('FN',(-.0265,.107,.084),.004,-1)
+        text('S  A',(side*.0235,.019,.025),.0035,side)
+    text('FN HERSTAL BELGIUM\nFN EVOLYS\nCAL 7.62x51',(-.0235,.106,.052),.0035,face='sans')
     # Rail-mounted removable irons. The rear aperture and front post tip own
     # one axis; neither belongs to the separately mounted optic assembly.
     rail_top=rail_y+.002;sight_y=rail_top+.026

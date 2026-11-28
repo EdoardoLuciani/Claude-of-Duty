@@ -138,6 +138,18 @@ const STANDALONE_TOOLS: Partial<Record<ModelId, string[]>> = {
   afg2: ['tools/blender/foregrips/build.py'],
   field_radio: ['tools/blender/field_radio/build.py'],
 };
+const LETTERED_ATTACHMENTS = new Set<ModelId>([
+  'srd762ti',
+  'suppressor338',
+  'suppressor12g',
+  'acog',
+  'scope',
+  'railway',
+  'exps3',
+  'tor_mini',
+  'tlr_rm1',
+  'dd_vertical',
+]);
 const BLENDER_ARGS: Partial<Record<ModelId, readonly string[]>> = {
   dd_vertical: ['--', 'dd_vertical'],
   afg2: ['--', 'afg2'],
@@ -166,6 +178,9 @@ function cookStep(id: ModelId, salt: string[]): AssetStep {
               ? []
               : ['tools/blender/picatinny.py']),
             ...(authored ? [`${authored}/hand-reference.json`] : []),
+            ...(authored || LETTERED_ATTACHMENTS.has(id)
+              ? ['tools/blender/marking_font.py', 'tools/blender/marking_fonts']
+              : []),
           ],
     // Only this model's cook settings, so one profile edit rebuilds one model.
     salt: [

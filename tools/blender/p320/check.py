@@ -80,6 +80,20 @@ for vertex in surface.data.vertices:
     assert part in membership, 'expected mechanical group: '+part
     membership[part]+=1
 assert all(membership.values()), 'every mechanical joint must own geometry: '+str(membership)
+# Decimation must not smear the bevel/recess normals across the planar slide.
+slide_vertices={v.index for v in surface.data.vertices
+                if surface.vertex_groups[v.groups[0].group].name=='slide'}
+local=rest@surface.matrix_world
+positions=[local@v.co for v in surface.data.vertices]
+for plane,normal,point,alignment in (
+    ('raked rear',Vector((0,-.0227,.006)).normalized(),Vector((0,-.038,.0497)),.998),
+    ('roof',Vector((0,0,1)),Vector((0,0,.0497)),.95),
+):
+    faces=[f for f in surface.data.polygons if f.area>1e-7 and (local.to_3x3()@f.normal).dot(normal)>.99
+           and all(i in slide_vertices and abs((positions[i]-point).dot(normal))<.00002 for i in f.vertices)]
+    assert faces,('slide plane missing',plane)
+    assert all((local.to_3x3()@surface.data.corner_normals[i].vector).dot(normal)>alignment
+               for face in faces for i in face.loop_indices),('warped slide shading',plane)
 for name,info in clips.items():
     for o in s.objects:
         if not o.animation_data:continue

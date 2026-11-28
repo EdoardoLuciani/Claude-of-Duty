@@ -16,6 +16,7 @@ from mathutils import Matrix, Vector
 ROOT=Path(__file__).resolve().parents[3]
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import picatinny
+from marking_font import apply as marking_font
 from review_hands import without_review_hands
 from ax338.actions import author_actions
 from ax338.export import prepare_export_actions, validate_export
@@ -137,8 +138,9 @@ def build(output,render=False,quick=False):
         bpy.context.view_layer.update();active(o);m=o.modifiers.new('True opening','BOOLEAN');m.operation='DIFFERENCE';m.object=cutter;bpy.ops.object.modifier_apply(modifier=m.name);bpy.data.objects.remove(cutter,do_unlink=True)
 
 
-    def text(label,loc,size,side=-1,parent=body):
+    def text(label,loc,size,side=-1,parent=body,*,face='stamp'):
         bpy.ops.object.text_add(location=xyz(loc));o=bpy.context.object;o.data.body=label;o.data.size=size;o.data.extrude=0
+        o.data.resolution_u=2;marking_font(o.data,face)
         right=xyz((0,0,-side));up=xyz((0,1,0));o.rotation_euler=Matrix((right,up,right.cross(up))).transposed().to_euler()
         active(o);bpy.ops.object.convert(target='MESH');return finish(o,'Mark | '+label,mark,parent,0)
 
@@ -334,7 +336,7 @@ def build(output,render=False,quick=False):
     for side in (-1,1):
         box('Front sight guard',(side*.008,.139,front),(.003,.035,.005),steel,irons,.0006)
     for side in (-1,1):
-        text('ACCURACY INTERNATIONAL',(side*.0211,.091,-.116),.0032,side)
+        text('ACCURACY INTERNATIONAL',(side*.0211,.091,-.116),.0032,side,face='sans')
         text('AX338  .338 LAPUA MAG',(side*.0211,.064,-.103),.0026,side)
     for name,pos in [('SOCKET_muzzle',(0,.075,muzzle)),('SOCKET_ejection',(.027,.081,-.035)),('SOCKET_sight',(0,sight_y,rear)),('SOCKET_magazine',(0,.080,-.075)),
                      ('MOUNT_optic',(0,.118,-.089)),('MOUNT_muzzle',(0,.075,crown)),('MOUNT_rail',(.038,.075,-.455))]:empty(name,pos,rig)

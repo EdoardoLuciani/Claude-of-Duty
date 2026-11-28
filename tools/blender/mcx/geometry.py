@@ -123,7 +123,7 @@ def build_geometry(materials):
         # Manufacturer/address text is only on the documented non-ejection side.
         text('SIG SAUER INC.',(-.065,.021,-.031),.0031,1)
         text('EXETER-NH-USA',(-.065,.021,-.035),.0024,1)
-        text('SIG SAUER',(.028,.0252,-.054),.004,1)
+        text('SIG SAUER',(.028,.0252,-.054),.004,1,face='oblique')
         profile('Magazine release fence', [(-.049,-.027),(-.039,-.025),(-.029,-.029),
             (-.029,-.044),(-.043,-.053),(-.049,-.047)], .004, coating, y=-.021, bevel=.002)
         box('Magazine release button', (-.039,-.024,-.036), (.007,.003,.016), steel, bevel=.0015)
@@ -151,7 +151,7 @@ def build_geometry(materials):
             panel = [(-.138,-.075),(-.105,-.081),(-.123,-.138),(-.162,-.128),(-.149,-.090)]
             cut(grip,profile('CUT',panel,.0024,None,None,.001,y=side*.0172))
             profile('Grip inset stipple panel',panel,.0004,rubber,bevel=.0005,y=side*.0162)
-            text('SIG SAUER',(-.127 if side==-1 else -.105,side*.0145,-.058),.0033,side,mat=polymer)
+            text('SIG SAUER',(-.127 if side==-1 else -.105,side*.0145,-.058),.0033,side,mat=polymer,face='oblique')
         for i in range(11):
             z=-.083-i*.0047; x=-.103-i*.00165
             box('Grip front traction rib',(x,0,z),(.0012,.024,.0010),rubber,bevel=.0003)
@@ -273,7 +273,7 @@ def build_geometry(materials):
             socket = cylinder('Stock sling socket',(-.419,side*.021,-.008),.0065,.003,steel,'Y',stock)
             cut(socket,cylinder('CUT',(-.419,side*.021,-.008),.0042,.008,None,'Y',None,24,0))
             fastener(-.199,side*.015,-.007,.003,stock)
-            text('SIG SAUER',(-.421 if side==-1 else -.397,side*.020,-.027),.0035,side,stock,mat=polymer)
+            text('SIG SAUER',(-.421 if side==-1 else -.397,side*.020,-.027),.0035,side,stock,mat=polymer,face='oblique')
 
     def build_magazines():
         # Blend the seated neck into the body's forward sweep just below the well.

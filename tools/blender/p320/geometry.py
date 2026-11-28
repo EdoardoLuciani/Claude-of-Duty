@@ -1,12 +1,12 @@
 """Reference-specific P320 assemblies, pivots, lettering and unique atlas UVs."""
 import math
-from pathlib import Path
 import bmesh
 import bpy
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
 from .materials import build_source_materials
 import picatinny
+from marking_font import apply as marking_font
 
 def build_geometry(asset):
     def active(o):
@@ -118,7 +118,8 @@ def build_geometry(asset):
     faces += [(j+i,j+(i+1)%n,j+(i+1)%n+n,j+i+n) for j in (0,n) for i in range(n)]
     shroud=mesh('Slide | chamfered Nitron shell',verts,faces,nitron,slide,.00065)
     for face in shroud.data.polygons:
-        face.use_smooth=abs(face.normal.y)<.98
+        # The raked rear end is planar even though its normal is not axial.
+        face.use_smooth=abs(face.normal.y)<.95
     rounded_cut(shroud,(0,.046,.0235),(.022,.185,.033),.0015)
     # Front face has independent barrel and guide rod openings, not a black decal.
     cut(shroud,cyl('CUT',(0,.147,.037),.00765,.017,None,None,'Y',64,0))
@@ -144,12 +145,10 @@ def build_geometry(asset):
     profile('Extractor claw',[(.014,.040),(.017,.039),(.031,.039),(.034,.042),(.029,.0435),(.017,.0435)],
             .0022,steel,slide,.00065,.01245)
     wordmark = bpy.data.curves.new('SIGSAUER  P320', 'FONT')
-    wordmark.body = 'SIGSAUER  P320'
+    wordmark.body = 'SIG SAUER  P320'
     wordmark.size = .0045
     wordmark.resolution_u = 4
-    font_path = Path('/usr/share/fonts/dejavu-sans-fonts/DejaVuSansCondensed-Oblique.ttf')
-    if font_path.exists():
-        wordmark.font = bpy.data.fonts.load(str(font_path))
+    marking_font(wordmark, 'oblique')
     wordmark.materials.append(mark)
     label = bpy.data.objects.new('Mark | SIGSAUER  P320', wordmark)
     asset.objects.link(label)
@@ -290,6 +289,7 @@ def build_geometry(asset):
     chamber_mark = bpy.data.curves.new('Chamber lettering','FONT')
     chamber_mark.body='SIG\n9MM PARA'; chamber_mark.align_x='CENTER'
     chamber_mark.size=.00225; chamber_mark.space_line=.86
+    marking_font(chamber_mark, 'stamp')
     chamber_mark.materials.append(cavity)
     engraving=bpy.data.objects.new('Mark | chamber legend',chamber_mark);asset.objects.link(engraving)
     engraving.parent=barrel; engraving.matrix_parent_inverse=barrel.matrix_world.inverted()
@@ -395,6 +395,7 @@ def build_geometry(asset):
     grip_marks=[]
     for sign in (-1,1):
         letters=bpy.data.curves.new('Grip maker mark','FONT');letters.body='SIG SAUER'
+        marking_font(letters, 'oblique')
         letters.align_x='CENTER';letters.size=.0036;letters.resolution_u=4;letters.materials.append(cavity)
         mark_obj=bpy.data.objects.new('Mark | molded grip legend',letters);asset.objects.link(mark_obj)
         mark_obj.parent=body;mark_obj.location=(sign*.016,-.016,-.038)

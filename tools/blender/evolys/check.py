@@ -233,6 +233,44 @@ for obj in hands:
             assert gap<.0045,(finger,gap,'support fingertip floats off handguard')
     finally:evaluated.to_mesh_clear()
 print('EVOLYS_SUPPORT_HOLD_OK: actual distal glove contact and no Idle pouch intersection')
+# Verify the deformed firing glove, not just the control positions. The three
+# wrapping pads stay against the grip; the index releases before straightening.
+right_glove=bpy.data.objects['EVOLYS_right_Charcoal_woven_glove_skin']
+finger_vertices=[[] for _ in range(4)];pads=[[] for _ in range(4)]
+for vertex in right_glove.data.vertices:
+    for weight in vertex.groups:
+        bone=right_glove.vertex_groups[weight.group].name
+        if weight.weight<=.5 or not bone.startswith('finger_'):continue
+        finger=int(bone.split('_')[1]);finger_vertices[finger].append(vertex.index)
+        if bone==f'finger_{finger}_2':pads[finger].append(vertex.index)
+blade=bpy.data.objects['trigger_mesh']
+for name,fractions,contact in (
+    ('Idle',(0,),'trigger'),('Fire',(0,.12,.30,.53,.73,1),'trigger'),
+    ('Last_Shot',(.12,.53,.73),'trigger'),
+    ('Reload_Tactical',(.40,),'indexed'),('Reload_Empty',(.40,),'indexed'),
+    ('Reload_Tactical',(.02,.04,.06,.96,.97,.98),None),
+    ('Reload_Empty',(.02,.04,.06,.96,.97,.98),None),
+    ('Draw',(.40,.515,.65),None),('Holster',(.35,.475,.62),None),
+):
+    for f in fractions:
+        sample(name,f*clips[name]['duration'])
+        receiver=rig_tree([bpy.data.objects['receiver_mesh']]);trigger_tree=rig_tree([blade])
+        evaluated=right_glove.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        transform=rig.matrix_world.inverted()@evaluated.matrix_world
+        vertices=evaluated.data.vertices
+        for finger,indices in enumerate(finger_vertices):
+            surface=trigger_tree if finger==0 and contact=='trigger' else receiver
+            gap=min(surface.find_nearest(transform@vertices[i].co)[3] for i in pads[finger])
+            if finger or contact=='trigger':assert gap<.0015,(name,f,finger,'firing pad lost contact',gap)
+            if finger==0 and contact=='indexed':
+                assert gap<.007 and min(trigger_tree.find_nearest(transform@vertices[i].co)[3]
+                                       for i in pads[finger])>.02,(name,f,'index not clear of the trigger')
+            for i in indices:
+                point=transform@vertices[i].co
+                for tree in (receiver,trigger_tree):
+                    hit,normal,_,_=tree.find_nearest(point)
+                    assert (point-hit).dot(normal)>-.001,(name,f,finger,'firing finger crosses solid geometry')
+print('EVOLYS_FIRING_HOLD_OK: fitted finger pads, trigger travel and indexed transitions')
 for name,info in clips.items():
     for frame in range(math.ceil(info['duration']*120)+1):
         time=min(frame/120,info['duration']);sample(name,time);poses+=1

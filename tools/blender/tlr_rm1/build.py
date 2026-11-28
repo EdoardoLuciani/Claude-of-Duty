@@ -15,6 +15,7 @@ from mathutils import Matrix, Vector
 
 sys.path[:0] = [str(p) for p in Path(__file__).resolve().parents[:2]]
 from picatinny import cut_channel
+from marking_font import apply as marking_font
 from studio import PLUG, render, scene_collection, setup
 
 MM = .001
@@ -140,9 +141,10 @@ def subtract(obj, cutter):
     bpy.data.objects.remove(cutter, do_unlink=True)
 
 
-def label(collection, receiver, name, words, side, x, y, z, height, width, material, weight=.035, shear=0):
+def label(collection, receiver, name, words, side, x, y, z, height, width, material, weight=.035, shear=0, *, face='sans'):
     data = bpy.data.curves.new(name, 'FONT')
     data.body, data.align_x, data.align_y = words, 'CENTER', 'CENTER'
+    marking_font(data, face)
     data.resolution_u, data.size = 5, height * MM
     data.offset, data.shear = weight * MM, shear
     obj = bpy.data.objects.new(name, data)
@@ -474,10 +476,10 @@ def model():
                for origin,path in zip((12.6,9.25,6.15,6.15),glyphs)]
     strokes(marks, carrier, 'Outlined TLR lettering', outline, -1,12.62,white,.089)
     label(marks, carrier, 'TLR registration', '®', -1, 12.62, 2.75,-12.87,1.08,1.02,white,.04)
-    label(marks, carrier, 'Model wordmark', 'RM', -1, 12.62, -1.18,-14.2,4.19,6.15,white,.136)
+    label(marks, carrier, 'Model wordmark', 'RM', -1, 12.62, -1.18,-14.2,4.19,6.15,white,.05,face='square')
     strokes(marks, carrier, 'The stepped numeral one', [[(-6.05,-13.38),(-7.10,-12.96),(-7.10,-15.69)]],
             -1,12.62,white,.24)
-    label(marks, carrier, 'Series marking', 'LASER-G', -1, 12.62, -2.94,-17.52,2.83,10.0,white,.067,.16)
+    label(marks, carrier, 'Series marking', 'LASER-G', -1, 12.62, -2.94,-17.52,2.83,10.0,white,.035,face='oblique')
     label(marks, moving_jaw, 'Sample serial marking', 'S/N 017040A', -1, 14.18, -7.0,-1.45,1.43,5.9,white)
     label(marks, moving_jaw, 'Date marking', '1023', -1, 14.18, -7.2,-3.05,1.42,2.75,white)
     strokes(marks, moving_jaw, 'Battery outline', [[(9.0,-1.5),(5.8,-1.5),(5.8,-4.22),(9,-4.22),

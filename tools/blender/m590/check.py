@@ -107,12 +107,31 @@ while pending:
     visited.add(i);pending.extend(adjacency[i]-visited)
 assert len(visited)==len(adjacency),'connected front base/shroud topology'
 front_shroud=tree([front_base]);muzzle_z=manifest['dimensions']['barrelCrown'][2]
+barrel=tree(pick('Heavy barrel'))
+for x in (-.008,0,.008):
+    z=muzzle_z+.033
+    underside=front_shroud.ray_cast(Vector((x,.065,z)),Vector((0,1,0)),.025)[0]
+    crown=barrel.ray_cast(Vector((x,.100,z)),Vector((0,-1,0)),.03)[0]
+    assert underside is not None and crown is not None and underside.y<crown.y,('detached front sight saddle',x)
 for side in (-1,1):
     hit=front_shroud.ray_cast(Vector((side*.05,.0845,muzzle_z+.019)),Vector((-side,0,0)),.05)[0]
     assert hit is not None and abs(hit.x)>.0075,('front cheek/base slit',side,hit)
 assert len(pick('Ghost ring aperture'))==1 and len(pick('Ghost ring pedestal'))==1, 'single integrated rear sight'
-assert len(pick('Rear sight protective ear'))==2, 'paired integrated rear protection'
+ears=pick('Rear sight protective ear')
+assert len(ears)==2 and all(tree([ear]).overlap(receiver) for ear in ears), 'paired ears seated on the receiver'
+for detail in ('Elevator shelf','Action release button'):
+    assert tree(pick(detail)).overlap(receiver),(detail,'detached from receiver')
 assert len(pick('Rear sight elevation head'))==1 and len(pick('Rear sight windage head'))==1, 'modeled sight adjustment heads'
+# The grip flutes must be cut into the cap itself, not floating over the tube.
+cap=tree(pick('Threaded clean-out cap'));cap_center=Vector((0,.0348,muzzle_z+.022))
+def cap_radius(angle):
+    radial=Vector((math.cos(angle),math.sin(angle),0))
+    hit=cap.ray_cast(cap_center+radial*.025,-radial,.02)[0]
+    assert hit is not None,'cap surface missing'
+    return (hit-cap_center).length
+for i in range(16):
+    groove,land=(cap_radius((i+step)*math.tau/16) for step in (0,.5))
+    assert land-groove>.0006,('cap flute not recessed into cap',i,land,groove)
 for lug in pick('Side Picatinny lug'):
     bvh=tree([lug]);centre=CI@lug.matrix_world@sum((v.co for v in lug.data.vertices),Vector())/len(lug.data.vertices)
     side=1 if centre.x>0 else -1

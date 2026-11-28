@@ -41,6 +41,12 @@ def build_surfaces(asset, sources):
                 reduce = obj.modifiers.new('Baked bevel reduction', 'DECIMATE')
                 reduce.ratio = 0.32
                 bpy.ops.object.modifier_apply(modifier=reduce.name)
+            if source.name.startswith('Slide | chamfered Nitron shell'):
+                # Collapse changes the adjacent face areas. Rebuild the normals
+                # so slivers from the openings don't pull on the broad flats.
+                normals = obj.modifiers.new('Machined slide normals', 'WEIGHTED_NORMAL')
+                normals.keep_sharp = True
+                bpy.ops.object.modifier_apply(modifier=normals.name)
             low.append(obj)
         active(low[0])
         for obj in low:
