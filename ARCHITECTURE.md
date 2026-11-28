@@ -404,7 +404,7 @@ artwork is mapped in `src/ui/market-art.ts`; its provenance lives in
 resolved data, never a copy of the build.
 `src/weapons/attachment-rules.ts` owns the finite catalog (`railway | acog | scope | exps3`
 optics, TOR Mini `laser` or TLR RM 1 `tlr_rm1` for the rail, `suppressor | m4_72` for the muzzle,
-and `dd_vertical` for support),
+and `dd_vertical | afg2` for support),
 compatibility and effective-definition resolution without importing weapon loading or mounting.
 `src/weapons/attachments.ts` owns asset loading and the shared gameplay/inspection mount solver.
 `src/market/attachments.ts` owns prices, not compatibility. Market holds one
@@ -438,12 +438,13 @@ changes an owned, loaded weapon synchronously outside the frame loop.
 `MOUNT_optic`/`MOUNT_rail`/`MOUNT_muzzle`/`MOUNT_foregrip` (or a fit's named rail mount) and switching
 authored hardware via `slotVisuals()`. Rail hardware, including the EVOLYS's combo
 adapter, remains part of the base model when the module is removed. The MCX, MPX and AX338 also have baked-in underside rail adapters.
-The DD Vertical seats on the six long guns, independently of the rail module.
-Blender and the runtime share the calibration and release/regrip timings.
+The DD Vertical seats on all six long guns; the AFG-2 seats on the M4A1 and
+M590. These verified fits clear either rail module. The active grip selects its
+own rest-seat calibration and release/regrip timings, shared with Blender.
 Only a mounted foregrip overrides the support hand; weapon tracks, firing hand
 and stock contact beats remain authored. The wrist follows the animated mount,
-including the M590 forend. The grip reduces recoil and slows aiming through
-the same build resolver the market uses; AFG-2 has no catalog entry.
+including the M590 forend. Both grips reduce recoil and slow aiming through
+the same build resolver the market uses; AFG-2 has the smaller trade-off.
 Instances follow authored parents/animation, never a baked live pose;
 ADS uses the rest-pose optic datum in the weapon frame, while the reticle
 follows the live mount. The mount commit resolves the sight datum, eye relief,

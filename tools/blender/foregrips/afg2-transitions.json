@@ -1,0 +1,28 @@
+{
+  "peelPhase": 0.35,
+  "openFingers": 0.5,
+  "openThumbTip": 0.8,
+  "returnLeadCap": 0.65,
+  "peelOffset": [-0.0192, -0.048, 0.0259],
+  "peelRotation": [-0.42, -0.5, 0],
+  "bow": [-0.115, -0.165, -0.018],
+  "weapons": {
+    "m4": {
+      "returnLead": { "Reload_Tactical": 8, "Reload_Empty": 8 },
+      "clips": {
+        "Reload_Tactical": [0, 0.188, 1.87, 2.081],
+        "Reload_Empty": [0, 0.214, 2.77, 2.88]
+      }
+    },
+    "m590": {
+      "peelPhase": 0.28,
+      "peelOffset": [-0.014, -0.053, 0.03],
+      "peelRotation": [-0.38, -0.55, 0],
+      "bow": [-0.087, -0.094, -0.012],
+      "clips": {
+        "Reload_Tactical": [0.0085, 0.118, 0.463, 0.546],
+        "Reload_Empty": [0.207, 0.353, 0.68, 0.79]
+      }
+    }
+  }
+}

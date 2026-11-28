@@ -1,7 +1,12 @@
 import type * as THREE from 'three';
 
 import type { EngineContext, EngineSystems } from '../core/context.ts';
-import type { AttachmentConfig, BuiltWeaponDef, OpticData } from './attachment-rules.ts';
+import type {
+  AttachmentConfig,
+  BuiltWeaponDef,
+  ForegripId,
+  OpticData,
+} from './attachment-rules.ts';
 import type { loadAX338 } from './ax338.ts';
 import type { Clip } from './clips.ts';
 import type { WeaponDef, WeaponId, WeaponMode } from './defs.ts';
@@ -48,7 +53,8 @@ export interface WeaponEntry {
   railGroup: THREE.Group;
   muzzleGroup: THREE.Group;
   foregripGroup: THREE.Group;
-  /** Rest-seat calibration; used only when the slot is mounted. */
+  /** Motion calibrated against the resting mount, not the live clip pose. */
+  foregripMotions: Partial<Record<ForegripId, ForegripMotion>>;
   foregripMotion: ForegripMotion | null;
   /** The weapon's own `SOCKET_muzzle`, resolved before mounting any muzzle device
    * that shares the socket name. Never look the bore exit up by name afterwards. */

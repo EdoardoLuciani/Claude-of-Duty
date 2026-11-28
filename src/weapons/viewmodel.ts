@@ -6,7 +6,7 @@ import type { Node, UniformNode } from 'three/webgpu';
 import { Spring, TAU, clamp, clamp01, damp, lerp, smootherstep } from '../core/math.ts';
 import { isMesh } from '../core/three-guards.ts';
 import { loadArmAsset } from './arm-asset.ts';
-import type { AttachmentConfig } from './attachment-rules.ts';
+import { FOREGRIP_IDS, type AttachmentConfig } from './attachment-rules.ts';
 import {
   configureWeaponAttachments,
   releaseAttachmentMounts,
@@ -558,14 +558,19 @@ export class Viewmodel {
     // Before fitting a muzzle device: its exit shares this name under MOUNT_muzzle.
     const muzzleSocket = requiredNode(model.root, 'SOCKET_muzzle');
 
-    const grip = def.fits?.foregrip?.dd_vertical;
+    const foregripMotions: WeaponEntry['foregripMotions'] = {};
+    for (const id of FOREGRIP_IDS) {
+      const fit = def.fits?.foregrip?.[id];
+      if (fit) foregripMotions[id] = createForegripMotion(fit, model.root);
+    }
     const entry: WeaponEntry = {
       id: model.id,
       opticGroup: new THREE.Group(),
       railGroup: new THREE.Group(),
       muzzleGroup: new THREE.Group(),
       foregripGroup: new THREE.Group(),
-      foregripMotion: grip ? createForegripMotion(grip, model.root) : null,
+      foregripMotions,
+      foregripMotion: null,
       baseMuzzleSocket: muzzleSocket,
       muzzleSocket,
       ejectionSocket: requiredNode(model.root, 'SOCKET_ejection'),

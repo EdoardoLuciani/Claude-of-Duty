@@ -5,7 +5,8 @@ export const OPTIC_IDS = ['railway', 'acog', 'scope', 'exps3'] as const;
 export type OpticId = (typeof OPTIC_IDS)[number];
 export type RailId = 'laser' | 'tlr_rm1';
 export type MuzzleId = 'suppressor' | 'm4_72';
-export type ForegripId = 'dd_vertical';
+export const FOREGRIP_IDS = ['dd_vertical', 'afg2'] as const;
+export type ForegripId = (typeof FOREGRIP_IDS)[number];
 export const MUZZLE_MODELS = [
   'srd762ti',
   'suppressor9mm',
@@ -130,6 +131,7 @@ const HANDLING: Record<
   laser: {},
   tlr_rm1: {},
   dd_vertical: { adsTime: 1.06, recoil: 0.91 },
+  afg2: { adsTime: 1.02, recoil: 0.96 },
 };
 /** Kick magnitudes a recoil effect scales; spring, bracing and pattern shape stay authored. */
 const RECOIL_MAGNITUDES = ['pitch', 'yaw', 'kickBack', 'kickUp', 'roll', 'punch'] as const;

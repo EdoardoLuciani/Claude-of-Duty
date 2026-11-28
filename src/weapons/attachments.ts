@@ -8,6 +8,7 @@ import { loadWeaponGLTF } from './asset-loader.ts';
 import { convertWeaponScene, type WeaponSceneMaterials } from './asset-material.ts';
 import {
   fittedMuzzleModel,
+  FOREGRIP_IDS,
   isAttachmentConfig,
   MUZZLE_MODELS,
   OPTIC_IDS,
@@ -124,7 +125,9 @@ export async function loadAttachments(
       requiredNode(gltf.scene, 'SOCKET_flashlight');
       return makeRigidAttachment(gltf, 'SOCKET_laser');
     }),
-    load('dd_vertical', (gltf): RigidAttachmentModel => makeRigidAttachment(gltf)),
+    ...FOREGRIP_IDS.map((id): Promise<void> =>
+      load(id, (gltf): RigidAttachmentModel => makeRigidAttachment(gltf))
+    ),
     ...MUZZLE_MODELS.map((id): Promise<void> =>
       load(id, (gltf): RigidAttachmentModel => makeRigidAttachment(gltf, 'SOCKET_muzzle'))
     ),
@@ -312,7 +315,9 @@ export function configureWeaponAttachments(
   entry.railGroup = mounted.railGroup;
   entry.muzzleGroup = mounted.muzzleGroup;
   entry.foregripGroup = mounted.foregripGroup;
-  if (!mounted.foregripGroup.parent) entry.foregripMotion?.cancelRegrip();
+  const motion = config.foregrip === null ? null : (entry.foregripMotions[config.foregrip] ?? null);
+  if (motion !== entry.foregripMotion) entry.foregripMotion?.cancelRegrip();
+  entry.foregripMotion = motion;
   entry.laserEmitter = mounted.laserEmitter;
   entry.flashlightEmitter = mounted.flashlightEmitter;
   entry.muzzleSocket = mounted.muzzleSocket ?? entry.baseMuzzleSocket;

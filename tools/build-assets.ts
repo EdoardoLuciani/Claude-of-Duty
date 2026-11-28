@@ -135,10 +135,12 @@ const STANDALONE_TOOLS: Partial<Record<ModelId, string[]>> = {
   tor_mini: ['tools/blender/tor_mini'],
   tlr_rm1: ['tools/blender/tlr_rm1'],
   dd_vertical: ['tools/blender/foregrips/build.py'],
+  afg2: ['tools/blender/foregrips/build.py'],
   field_radio: ['tools/blender/field_radio/build.py'],
 };
 const BLENDER_ARGS: Partial<Record<ModelId, readonly string[]>> = {
   dd_vertical: ['--', 'dd_vertical'],
+  afg2: ['--', 'afg2'],
   tlr_rm1: ['--', '--optimize'],
 };
 

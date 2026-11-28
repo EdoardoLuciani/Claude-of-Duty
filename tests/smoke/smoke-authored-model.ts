@@ -235,6 +235,13 @@ assert.throws(
   const gripMount = datums();
   gripMount.name = 'MOUNT_foregrip';
   root.add(gripMount);
+  const ddFit = WEAPON_DEFS.rifle.fits?.foregrip?.dd_vertical;
+  const afgFit = WEAPON_DEFS.rifle.fits?.foregrip?.afg2;
+  assert(ddFit && afgFit);
+  const verticalMotion = createForegripMotion(ddFit, root);
+  const angledMotion = createForegripMotion(afgFit, root);
+  entry.foregripMotions.dd_vertical = verticalMotion;
+  entry.foregripMotions.afg2 = angledMotion;
   const grip = rigidAsset();
   const gripConfig: AttachmentConfig = { ...laserConfig, foregrip: 'dd_vertical' };
   assert(!hasAttachmentAssets('rifle', gripConfig, { laser }));
@@ -253,8 +260,16 @@ assert.throws(
     /unavailable/
   );
   assert.equal(entry.foregripGroup, installedGrip, 'failed staging preserves the installed grip');
-  configureWeaponAttachments(entry, BASE_ATTACHMENTS, {});
+  assert.equal(entry.foregripMotion, verticalMotion);
+  configureWeaponAttachments(
+    entry,
+    { ...gripConfig, foregrip: 'afg2' },
+    { laser, afg2: rigidAsset() }
+  );
   assert.equal(installedGrip.parent, null);
+  assert.equal(entry.foregripMotion, angledMotion);
+  configureWeaponAttachments(entry, BASE_ATTACHMENTS, {});
+  assert.equal(entry.foregripMotion, null);
   assert.equal(gripMount.children.length, 0);
   // The M590 calibrates once at rest, then follows the live mount through the
   // pump stroke. The same controller yields the stock wrist for shell handling.

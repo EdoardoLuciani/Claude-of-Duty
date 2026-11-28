@@ -1,8 +1,8 @@
 # Foregrip exterior assets
 
 These are original Blender game props, not functional parts or installation
-resources. The DD Vertical is available in the Supply Market on verified long
-guns. The AFG-2 has a standalone art bake but is not available to equip.
+resources. The DD Vertical is available in the Supply Market on the long guns.
+The AFG-2 uses the same slot and fits the M4A1 and M590.
 `SOCKET_mount` is an origin for placing
 the visual in a game scene (+Y forward and +Z inward in Blender), not a physical
 interface. The rail-facing surfaces are closed cosmetic approximations. The
@@ -47,13 +47,13 @@ views without changing the saved scene.
 ## Weapon fit review
 
 `fit-review.json` holds cosmetic seats, left-hand poses and held clips.
-`dd-vertical-transitions.json` defines the release start, stock-path handoff,
-return start and reseat times in authored clip seconds. The hand opens while
-peeling off the shaft, then arcs outboard. Reloads keep the stock contact
-beats, and the M4A1 and MCX keep their open-handed inspect reveals.
+`dd-vertical-transitions.json` and `afg2-transitions.json` define the release,
+stock-path handoff, return and reseat times in authored clip seconds. Reloads
+keep the original magazine, shell and control contact beats. The M4A1 keeps its
+support hand seated when inspecting with the angled grip.
 
 `fit_review.py` checks rail contact, catalog accessories and the module emitter rays.
-The DD Vertical is checked with both the TOR Mini and the TLR RM 1.
+Both grips are checked with the TOR Mini and the TLR RM 1.
 It sweeps the deformed support arm, firing arm and moving parts through the
 reviewed motion. During unchanged stock contact beats the left hand may touch
 the original weapon, but it still has to clear the added grip and accessories.
@@ -61,21 +61,20 @@ All supported weapons seat on their authored `MOUNT_foregrip`. The M590 mount
 and wrist follow the moving forend. MCX, MPX and AX338 inherit the M4A1 finger
 wrap through `poseFrom`, with their own wrist positions.
 
-All six DD Vertical pairs are checked through draw, holster, both reloads and
-inspect. The table lists the other checked clips.
+All enabled pairs are checked through draw, holster, both reloads and inspect.
+The table lists the other checked clips and where the AFG-2 cannot be seated.
 
 | Game model | DD Vertical Blender fit                  | AFG-2 Blender fit                                                       |
 | ---------- | ---------------------------------------- | ----------------------------------------------------------------------- |
-| M4A1       | Idle and firing                          | Idle                                                                    |
+| M4A1       | Idle and firing                          | Idle and firing                                                         |
 | M590       | Idle and full pump stroke                | Idle and full pump stroke                                               |
 | EVOLYS     | Idle and firing, with TOR Mini clearance | Every full-span groove on the existing rail conflicts with the TOR Mini |
-| MCX Virtus | Idle and firing                          | Not reviewed                                                            |
-| SIG MPX    | Idle and firing                          | Not reviewed                                                            |
-| AX338      | Idle, firing, and bolt cycle             | Not reviewed                                                            |
+| MCX Virtus | Idle and firing                          | Existing adapter is shorter than the AFG-2                              |
+| SIG MPX    | Idle and firing                          | Existing adapter is shorter than the AFG-2                              |
+| AX338      | Idle, firing, and bolt cycle             | Existing adapter is shorter than the AFG-2                              |
 | P320       | No support-hand seat                     | No support-hand seat                                                    |
 
-After running `bun tools/build-assets.ts` and baking the AFG-2 to its default
-output location (omit `--output` in the bake command above), run:
+After running `bun tools/build-assets.ts`, run:
 
 ```sh
 for model in m4:m4a1-block-ii/m4a1-block-ii m590:m590/m590 evolys:fn-evolys-762/fn-evolys-762 \
@@ -88,11 +87,10 @@ for model in m4:m4a1-block-ii/m4a1-block-ii m590:m590/m590 evolys:fn-evolys-762/
 done
 ```
 
-For the native WebGPU preview, use the in-game weapon IDs
-`rifle`, `shotgun`, `lmg`, `mcx`, `smg` or `sniper`:
+For the native WebGPU preview, use `rifle` or `shotgun` with `--foregrip=afg2`:
 
 ```sh
-bun tools/capture.ts --weapon=shotgun --foregrip=dd_vertical --clip=pump --at=0.16 --out=/tmp/m590-grip.png
+bun tools/capture.ts --weapon=shotgun --foregrip=afg2 --clip=pump --at=0.16 --out=/tmp/m590-grip.png
 ```
 
 The capture command equips the same build that the market preview and normal

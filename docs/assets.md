@@ -120,9 +120,9 @@ The [Al-Maktaba intel case](../tools/blender/intel_case/README.md) is authored i
 and level compilation; [`src/intel/prop.ts`](../src/intel/prop.ts) consumes the
 named hinge, emissive meshes and effect socket, not the editable scene.
 
-The standalone [DD Vertical foregrip](../tools/blender/foregrips/README.md) is cooked
-as `public/models/attachments/dd_vertical.runtime.glb`. Gameplay and inspection
-share that mesh; the fitted support hand uses the same calibration as Blender.
+The standalone [foregrips](../tools/blender/foregrips/README.md) are cooked
+as `public/models/attachments/{dd_vertical,afg2}.runtime.glb`. Gameplay and inspection
+share each mesh; the fitted support hand uses the same calibration as Blender.
 
 The standalone [TOR Mini laser](../tools/blender/tor_mini/README.md)
 is authored by [`tools/blender/tor_mini/`](../tools/blender/tor_mini/), with native

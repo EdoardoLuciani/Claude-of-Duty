@@ -3,7 +3,8 @@
     "afg2": {
       "slot": 7,
       "inset": 0.00015,
-      "clips": ["Idle"],
+      "clips": ["Idle", "Fire", "Last_Shot", "Draw", "Holster", "Inspect"],
+      "firingHand": true,
       "position": [-0.0490094, -0.0446225, -0.2657363],
       "quaternion": [-0.3943922, -0.2898639, 0.8677601, 0.0861748],
       "pose": {
@@ -42,7 +43,8 @@
     "afg2": {
       "slot": 9,
       "inset": 0.00015,
-      "clips": ["Idle", "Pump"],
+      "clips": ["Idle", "Pump", "Draw", "Holster", "Inspect"],
+      "firingHand": true,
       "position": [-0.0487737, -0.0875423, -0.3345452],
       "quaternion": [-0.3928409, -0.2938668, 0.8672337, 0.0849928],
       "pose": {

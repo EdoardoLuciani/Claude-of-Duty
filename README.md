@@ -14,7 +14,8 @@ putting the weapon away hides the beam without changing the switch. Or choose
 Every player weapon except the P320 Full-Size can fit the M4-72 Brake. It reduces upward kick at
 the cost of slower aiming and keeps the normal shot sound. Preview the fitted model and compare
 handling in the market before confirming. Long guns can also fit the DD Vertical foregrip:
-it reduces recoil with a small aiming-speed trade-off. Choose **None** to remove it without
+it reduces recoil with a small aiming-speed trade-off. The M4A1 and M590 can also fit the
+AFG-2 for a smaller trade-off. Choose **None** to remove either grip without
 changing the optic, muzzle device, or light/laser module.
 
 ![First-person view of the player firing a rifle down a sunlit market street](docs/screenshots/market-firefight.webp)

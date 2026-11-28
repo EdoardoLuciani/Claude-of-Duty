@@ -139,6 +139,7 @@ export const MODEL_COOKS = {
   tor_mini: attachment('steiner-tor-mini', 'tor-mini.glb', 'laser'),
   tlr_rm1: attachment('tlr-rm1', 'tlr-rm1-optimized.glb', 'tlr_rm1'),
   dd_vertical: attachment('dd_vertical', 'dd_vertical.glb', 'dd_vertical', ['-vc', '16']),
+  afg2: attachment('afg2', 'afg2.glb', 'afg2', ['-vc', '16']),
   // The P320 error limit clips the rounded optical opening on this smaller asset.
   exps3: attachment('eotech-exps3-0', 'exps3-0.glb', 'exps3', [
     '-si',

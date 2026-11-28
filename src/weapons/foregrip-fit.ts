@@ -1,4 +1,5 @@
-import transitions from '../../tools/blender/foregrips/dd-vertical-transitions.json' with { type: 'json' };
+import angled from '../../tools/blender/foregrips/afg2-transitions.json' with { type: 'json' };
+import vertical from '../../tools/blender/foregrips/dd-vertical-transitions.json' with { type: 'json' };
 import fits from '../../tools/blender/foregrips/fit-review.json' with { type: 'json' };
 
 export type ForegripFit = Pick<
@@ -6,23 +7,40 @@ export type ForegripFit = Pick<
   'slot' | 'inset' | 'position' | 'quaternion' | 'pose' | 'clips'
 > & {
   transition: {
-    peelOffset?: number[];
-    bow?: number[];
+    peelOffset: number[];
+    peelRotation?: number[];
+    bow: number[];
+    peelPhase: number;
+    openFingers: number;
+    openThumbTip: number;
+    returnLeadCap: number;
     returnLead?: Partial<Record<string, number>>;
     clips: Partial<Record<string, number[]>>;
   };
 };
 
+const { weapons: verticalTimings, ...verticalMotion } = vertical;
+const { weapons: angledTimings, ...angledMotion } = angled;
+
 /** The same calibration and clip data used by the Blender clearance review. */
-function verticalFit(model: keyof typeof transitions.weapons): ForegripFit {
+function verticalFit(model: keyof typeof verticalTimings): ForegripFit {
   const fit = fits[model].dd_vertical;
   if ('poseFrom' in fit && fit.poseFrom !== 'm4')
     throw new Error(`[weapons] unknown foregrip pose source: ${fit.poseFrom}`);
   return {
     ...('poseFrom' in fit ? { ...fits.m4.dd_vertical, ...fit } : fit),
-    transition: transitions.weapons[model],
+    transition: { ...verticalMotion, ...verticalTimings[model] },
   };
 }
+
+function angledFit(model: keyof typeof angledTimings): ForegripFit {
+  return { ...fits[model].afg2, transition: { ...angledMotion, ...angledTimings[model] } };
+}
+
+export const AFG2_FITS = {
+  rifle: angledFit('m4'),
+  shotgun: angledFit('m590'),
+};
 
 export const DD_VERTICAL_FITS = {
   rifle: verticalFit('m4'),

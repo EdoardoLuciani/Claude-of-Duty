@@ -51,6 +51,7 @@ export function mountableWeapon(
   | 'muzzleGroup'
   | 'foregripGroup'
   | 'foregripMotion'
+  | 'foregripMotions'
   | 'baseMuzzleSocket'
   | 'muzzleSocket'
   | 'laserEmitter'
@@ -84,6 +85,7 @@ export function mountableWeapon(
     muzzleGroup: new THREE.Group(),
     foregripGroup: new THREE.Group(),
     foregripMotion: null,
+    foregripMotions: {},
     baseMuzzleSocket: muzzleSocket,
     muzzleSocket,
     laserEmitter: null,
