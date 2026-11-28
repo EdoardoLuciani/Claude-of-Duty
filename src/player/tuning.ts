@@ -12,14 +12,14 @@ export const JUMP_SPEED = Math.sqrt(2 * Math.abs(GRAVITY) * JUMP_APEX);
 
 export const FLASHLIGHT = Object.freeze({
   color: 0xfff7ec,
-  intensity: 28,
-  range: 20,
+  intensity: 112,
+  range: 30,
   angle: 25 * DEG,
   penumbra: 0.42,
   decay: 2,
   profileSize: 128,
   hotspotWidth: 0.22,
-  spill: 0.28,
+  spill: 0.34,
   spillFadeStart: 0.48,
   shadowMapSize: 1024,
   shadowNear: 0.025,
