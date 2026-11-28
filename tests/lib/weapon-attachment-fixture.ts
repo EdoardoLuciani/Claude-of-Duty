@@ -26,10 +26,10 @@ export function opticAsset(scene = datums('MOUNT_base', 'SOCKET_sight')): Assets
   return { scene, mount, sight: datum(scene, 'SOCKET_sight'), dispose(): void {} };
 }
 
-/** Owned rigid (laser/can) record: `SOCKET_mount` plus its output socket. */
+/** Owned rigid record: `SOCKET_mount` plus any gameplay output socket. */
 export function rigidAsset(
-  output: 'SOCKET_laser' | 'SOCKET_muzzle',
-  scene = datums('SOCKET_mount', output)
+  output?: 'SOCKET_laser' | 'SOCKET_muzzle',
+  scene = output ? datums('SOCKET_mount', output) : datums('SOCKET_mount')
 ): Assets['laser'] {
   return { scene, mount: datum(scene, 'SOCKET_mount'), output, dispose(): void {} };
 }

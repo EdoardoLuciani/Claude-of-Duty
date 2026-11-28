@@ -25,7 +25,7 @@ unit scale). `MUZZLE_device` owns the original slotted flash hider and its shoul
 `MUZZLE_device_removed` is an open thread sleeve shown only with the can installed,
 clearing the can's rear opening without scaling the attachment.
 
-The TOR Mini mounts directly on the underside Picatinny rail, with no side bracket.
+The TOR Mini mounts directly on the underside Picatinny rail. The visual-only TLR RM 1 uses the separate right-side `MOUNT_tlr_rm1` seat whose adapter is baked into the handguard. It leaves the underside available to the DD Vertical developer preview; both light/laser modules still use the same shop slot.
 The rail's exposed teeth below the molded covers follow FN's
 [studio profile](https://fnherstal.com/app/uploads/FN-EVOLYS-7.62-studio-001.png)
 and [bipod reference](https://fnherstal.com/app/uploads/STM7400-scaled.jpg). The

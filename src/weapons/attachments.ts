@@ -70,21 +70,20 @@ function makeOpticModel(
 }
 type OpticModel = ReturnType<typeof makeOpticModel>;
 
-/** Owned rigid attachment with an authored `SOCKET_mount` origin and an output socket:
- * `SOCKET_laser` (TOR Mini beam emitter) or `SOCKET_muzzle` (fitted bore exit). */
+/** Owned rigid attachment with an authored `SOCKET_mount` and, when active, an output socket. */
 function makeRigidAttachment(
   gltf: GLTF,
-  output: string
+  output?: string
 ): {
   scene: THREE.Group;
   mount: THREE.Vector3;
-  output: string;
+  output: string | undefined;
   dispose(): void;
 } {
   const scene = gltf.scene;
   scene.updateMatrixWorld(true);
   const mount = requiredNode(scene, 'SOCKET_mount').getWorldPosition(new THREE.Vector3());
-  requiredNode(scene, output);
+  if (output) requiredNode(scene, output);
   const finishes = convertWeaponScene(scene);
   return { scene, mount, output, dispose: (): void => disposeAttachmentAsset(scene, finishes) };
 }
@@ -115,6 +114,12 @@ export async function loadAttachments(
       load(id, (gltf): OpticModel => makeOpticModel(gltf, id))
     ),
     load('laser', (gltf): RigidAttachmentModel => makeRigidAttachment(gltf, 'SOCKET_laser')),
+    load('tlr_rm1', (gltf): RigidAttachmentModel => {
+      // Preserve and validate both datums, but bind neither to gameplay yet.
+      requiredNode(gltf.scene, 'SOCKET_flashlight');
+      requiredNode(gltf.scene, 'SOCKET_laser');
+      return makeRigidAttachment(gltf);
+    }),
     ...MUZZLE_MODELS.map((id): Promise<void> =>
       load(id, (gltf): RigidAttachmentModel => makeRigidAttachment(gltf, 'SOCKET_muzzle'))
     ),
@@ -192,14 +197,18 @@ function stageMount(
   model: WeaponModelRecord,
   slot: (typeof SLOTS)[number],
   id: keyof AttachmentAssets | null,
-  asset: { scene: THREE.Group; mount: THREE.Vector3; output?: string } | null | undefined
+  asset:
+    | { scene: THREE.Group; mount: THREE.Vector3; output?: string | undefined }
+    | null
+    | undefined,
+  mountName = `MOUNT_${slot}`
 ): { group: THREE.Group; parent: THREE.Object3D | null; socket: THREE.Object3D | null } {
   const group = new THREE.Group();
   group.name = `${slot}_attachment`;
   if (id === null) return { group, parent: null, socket: null };
   if (!asset) throw new Error(`[weapons] ${id} asset unavailable`);
   // Look the node up under this rig, not the source: inspection mounts on a clone.
-  const parent = requiredNode(model.root, `MOUNT_${slot}`);
+  const parent = requiredNode(model.root, mountName);
   const instance = asset.scene.clone(true);
   instance.position.sub(asset.mount);
   group.add(instance);
@@ -227,7 +236,15 @@ export function mountAttachments(
   // Select physical grooves along the rail, never a vertical seating correction.
   const slots = opticId ? (WEAPON_DEFS[model.id].fits?.optic?.[opticId]?.railSlots ?? 0) : 0;
   opticSlot.group.position.z = -slots * PICATINNY_PITCH;
-  const rail = stageMount(model, 'rail', config.rail, config.rail && assets[config.rail]);
+  const railFit = config.rail ? WEAPON_DEFS[model.id].fits?.rail?.[config.rail] : undefined;
+  const rail = stageMount(
+    model,
+    'rail',
+    config.rail,
+    config.rail && assets[config.rail],
+    railFit?.mount
+  );
+  rail.group.position.z = -(railFit?.forwardOffset ?? 0);
   // isAttachmentConfig guarantees a model for any installed muzzle attachment.
   const muzzleModel = fittedMuzzleModel(model.id, config.muzzle) ?? null;
   const muzzle = stageMount(model, 'muzzle', muzzleModel, muzzleModel && assets[muzzleModel]);
