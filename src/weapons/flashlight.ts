@@ -3,8 +3,7 @@ import * as THREE from 'three';
 import type { EngineSystems } from '../core/context.ts';
 import { DEG, smoothstep } from '../core/math.ts';
 import { MASK } from '../physics/surfaces.ts';
-import { lensBehindWorld } from './laser.ts';
-import { viewRayToWorld } from './viewmodel.ts';
+import { sampleMountedEmitter } from './viewmodel.ts';
 
 export const FLASHLIGHT = Object.freeze({
   color: 0xfff7ec,
@@ -55,7 +54,6 @@ export class WeaponFlashlight {
     FLASHLIGHT.penumbra,
     FLASHLIGHT.decay
   );
-  private readonly toLens = new THREE.Vector3();
 
   constructor(scene: THREE.Scene, shadowMapSize: number) {
     const light = this.light;
@@ -91,14 +89,10 @@ export class WeaponFlashlight {
   ): void {
     const light = this.light;
     const direction = light.target.position;
-    emitter.updateWorldMatrix(true, false);
-    light.position.setFromMatrixPosition(emitter.matrixWorld);
-    direction.set(0, 0, -1).transformDirection(emitter.matrixWorld);
-    viewRayToWorld(camera, viewCamera, direction, light.position);
     // Hold the switch state if the first-person model briefly crosses a wall.
     // Don't project from its far side, or past a surface inside the shadow near plane.
     const blocked =
-      lensBehindWorld(physics, camera, light.position, this.toLens) ||
+      !sampleMountedEmitter(camera, viewCamera, emitter, physics, light.position, direction) ||
       physics.raycastAny(light.position, direction, FLASHLIGHT.shadowNear, MASK.WORLD);
     direction.add(light.position);
     light.intensity = blocked ? 0 : FLASHLIGHT.intensity;

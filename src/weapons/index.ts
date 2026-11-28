@@ -49,7 +49,7 @@ import { WeaponLaser } from './laser.ts';
 import { loadWeapon } from './loaders.ts';
 import { ReticleMaterials } from './materials-tsl.ts';
 import { RADIO_REQUESTS } from './radio-mesh.ts';
-import type { ViewState, WeaponModelRecord, WeaponState } from './runtime-types.ts';
+import type { ViewState, WeaponEntry, WeaponModelRecord, WeaponState } from './runtime-types.ts';
 import { Viewmodel, viewRayToWorld } from './viewmodel.ts';
 import type { ViewModel } from './viewmodel.ts';
 
@@ -382,7 +382,6 @@ export class WeaponSystem {
     this._off.push(ctx.events.on('player:death', (): void => this._onPlayerDeath()));
     this._off.push(
       ctx.events.on('player:respawn', (): void => {
-        this._flashlight?.suppress();
         this._resetHandEquipment();
         this.carpetBombs = CARPET_STRIKES_PER_LIFE;
         this.grenades = GRENADES_PER_LIFE;
@@ -567,19 +566,21 @@ export class WeaponSystem {
     const render = this.ctx.peek('render');
     // An early caller may try again after initialization. Once work starts, all
     // callers share its result, including failure: boot warmup never retries in gameplay.
-    if (!render?.hasGraph() || !this._viewmodel?.grenade.children.length)
+    if (!render?.hasGraph() || !this._viewmodel?.grenade.children.length || !this._flashlight)
       return Promise.reject(new Error('[weapons] warmup graph or viewmodel not ready'));
-    this._warmTask = this._prewarmMaterials(render);
+    this._warmTask = this._prewarmMaterials(render, this._flashlight.light);
     return this._warmTask;
   }
 
-  private async _prewarmMaterials(render: EngineSystems['render']): Promise<WeaponWarmupReport> {
+  private async _prewarmMaterials(
+    render: EngineSystems['render'],
+    flashlight: THREE.SpotLight
+  ): Promise<WeaponWarmupReport> {
     const visible: Array<[THREE.Object3D, boolean]> = [];
     let pickup;
     let worldGrenade;
     let graphWarm;
     const attachments: THREE.Group[] = [];
-    const flashlight = this._flashlight?.light;
     try {
       // Deferred assets must finish before the loading screen is released.
       await this._restTask;
@@ -638,9 +639,7 @@ export class WeaponSystem {
       render.patchMaterials(worldGrenade);
       // Include the temporary pickup and dropped magazines in the flashlight's
       // real shadow pass, not only in the CSM warmup while the light is off.
-      graphWarm = flashlight
-        ? await render.prewarmLightShadow(flashlight)
-        : await render.warmGraph();
+      graphWarm = await render.prewarmLightShadow(flashlight);
     } finally {
       for (const [group, value] of visible) group.visible = value;
       pickup?.removeFromParent();
@@ -648,9 +647,8 @@ export class WeaponSystem {
       for (const attachment of attachments) attachment.removeFromParent();
     }
     // Survival also needs the skinned caster in the flashlight's shadow pass.
-    const skinnedCaster =
-      (flashlight && (await this.ctx.peek('ai')?.prewarmShadowCaster(flashlight))) ?? null;
-    if (flashlight) flashlight.shadow.needsUpdate = false;
+    const skinnedCaster = (await this.ctx.peek('ai')?.prewarmShadowCaster(flashlight)) ?? null;
+    flashlight.shadow.needsUpdate = false;
     return { ok: skinnedCaster?.ok ?? true, graphWarm, skinnedCaster };
   }
 
@@ -778,16 +776,21 @@ export class WeaponSystem {
     );
   }
 
-  get flashlightEmitter(): THREE.Object3D | null {
+  /** The held weapon's mounted instance while its rail modules may emit. */
+  private get heldRailEntry(): WeaponEntry | null {
     const entry = this._viewmodel?.active;
-    return this.canUseRailModule && entry?.id === this.activeId ? entry.flashlightEmitter : null;
+    return this.canUseRailModule && entry?.id === this.activeId ? entry : null;
   }
 
-  /** Place the beam after the final viewmodel pose and firing vibration. */
+  get flashlightEmitter(): THREE.Object3D | null {
+    return this.heldRailEntry?.flashlightEmitter ?? null;
+  }
+
+  /** Recompute the beam every frame after the final viewmodel pose, like the laser. */
   _updateFlashlight(dt: number): void {
     const flashlight = this._flashlight;
-    if (!flashlight || !this.state?.flashlightEnabled || dt <= 0) return;
-    const emitter = this.flashlightEmitter;
+    if (!flashlight || dt <= 0) return;
+    const emitter = this.state?.flashlightEnabled ? this.flashlightEmitter : null;
     if (emitter && this.physics)
       flashlight.update(this.ctx.camera, this.ctx.viewCamera, emitter, this.physics);
     else flashlight.suppress();
@@ -838,7 +841,7 @@ export class WeaponSystem {
     h.lethalCount = this.grenades;
     h.cooking = this.cooking;
     h.grenadeEquipped = this.grenadeEquipped;
-    const held = this.canUseRailModule ? vm?.active : null;
+    const held = this.heldRailEntry;
     h.flashlight = !held?.flashlightEmitter
       ? null
       : !s.flashlightEnabled
@@ -1725,14 +1728,15 @@ export class WeaponSystem {
 
     // ---- input -----------------------------------------------------------
     if (live) {
-      if (dt > 0 && this.canUseRailModule) {
-        if (input.actionPressed('laser') && s.attachments.rail !== null)
-          s.laserEnabled = !s.laserEnabled;
-        if (input.actionPressed('flashlight') && this.flashlightEmitter) {
-          s.flashlightEnabled = !s.flashlightEnabled;
-          if (!s.flashlightEnabled) this._flashlight?.suppress();
-        }
-      }
+      if (
+        dt > 0 &&
+        input.actionPressed('laser') &&
+        s.attachments.rail !== null &&
+        this.canUseRailModule
+      )
+        s.laserEnabled = !s.laserEnabled;
+      if (dt > 0 && input.actionPressed('flashlight') && this.flashlightEmitter)
+        s.flashlightEnabled = !s.flashlightEnabled;
       if (input.actionPressed('reload')) this.reload();
       if (input.actionPressed('fireMode')) this.cycleFireMode();
       if (input.actionPressed('inspect')) this.inspect();
@@ -1886,11 +1890,10 @@ export class WeaponSystem {
     }
 
     const laser = this._laser;
-    const emitter = vm.active?.laserEmitter;
+    const emitter = this.heldRailEntry?.laserEmitter;
     const def = this.current;
     const physics = this.physics;
-    const showLaser =
-      laser && emitter && def && physics && this.state?.laserEnabled && this.canUseRailModule;
+    const showLaser = laser && emitter && def && physics && this.state?.laserEnabled;
     if (laser) laser.mesh.visible = false;
 
     if (showLaser) {

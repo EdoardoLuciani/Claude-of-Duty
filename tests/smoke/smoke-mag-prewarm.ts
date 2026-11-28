@@ -178,6 +178,7 @@ const failedSystem = new WeaponSystem();
 failedSystem.createGrenade = (): THREE.Mesh => system.createGrenade();
 failedSystem.ctx = system.ctx;
 failedSystem.viewmodel = system.viewmodel;
+failedSystem._flashlight = system._flashlight;
 failedSystem.pickups = system.pickups;
 failedSystem._restTask = Promise.resolve();
 failedSystem._droppedMags = system._droppedMags;

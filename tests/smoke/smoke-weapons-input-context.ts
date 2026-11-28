@@ -390,9 +390,9 @@ for (const [primary, first, second] of [
   assert(!lit() && wp.state.flashlightEnabled, 'a clipped lens goes dark without a toggle');
   assert.equal(wp.getHudState().flashlight, 'blocked');
   wp.physics.raycastAny = raycastAny;
+  assert(lit(), 'the beam returns once the lens clears the wall');
   tap('KeyF');
-  assert(!wp.state.flashlightEnabled && light.intensity === 0, 'a fresh F switches off at once');
-  assert(!lit(), 'an off switch stays dark');
+  assert(!wp.state.flashlightEnabled && !lit(), 'a fresh F switches the beam off');
   tap('KeyF');
   assert(lit());
   for (const gate of ['zero-dt', 'frozen', 'disabled', 'dead', 'control', 'mantle']) {
