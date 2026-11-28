@@ -4,6 +4,7 @@ interface AuthoredActionState {
   mixer: THREE.AnimationMixer;
   actions: Partial<Record<string, THREE.AnimationAction>>;
   name: string | null;
+  time: number;
 }
 
 export function createAuthoredActions(
@@ -34,7 +35,8 @@ export function sampleAuthoredAction(state: AuthoredActionState, name: string, t
     state.name = name;
   }
   action.paused = false;
-  action.time = Math.min(time, action.getClip().duration);
+  state.time = Math.min(time, action.getClip().duration);
+  action.time = state.time;
   state.mixer.update(0);
 }
 

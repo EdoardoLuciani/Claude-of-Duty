@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import transitions from '../../tools/blender/foregrips/dd-vertical-transitions.json' with { type: 'json' };
 import fits from '../../tools/blender/foregrips/fit-review.json' with { type: 'json' };
 import { hasOwn } from '../core/guards.ts';
 import { loadWeaponGLTF } from '../weapons/asset-loader.ts';
@@ -19,8 +20,9 @@ const FIT_MODELS = {
   sniper: 'ax338',
 } as const satisfies Partial<Record<WeaponId, keyof typeof fits>>;
 
-/** Capture-only: preview the verified held poses without adding a purchasable fit.
- * Unreviewed transitions still show the stock hand path for clearance diagnosis. */
+const smoothstep = THREE.MathUtils.smoothstep;
+
+/** Capture-only: use reviewed grip motion without adding a purchasable fit. */
 export async function mountForegripPreview(
   entry: WeaponEntry,
   viewRig: THREE.Object3D,
@@ -29,7 +31,15 @@ export async function mountForegripPreview(
 ): Promise<void> {
   const id = entry.id;
   if (!hasOwn(FIT_MODELS, id)) throw new Error(`[capture] ${id} has no DD Vertical seat`);
-  const candidate = fits[FIT_MODELS[id]].dd_vertical;
+  const weapon = FIT_MODELS[id];
+  const candidate = fits[weapon].dd_vertical;
+  const profile: {
+    peelOffset?: number[];
+    bow?: number[];
+    parkOffset?: number[];
+    returnLead?: Partial<Record<string, number>>;
+    clips: Partial<Record<string, number[]>>;
+  } = transitions.weapons[weapon];
   let fit: typeof fits.m4.dd_vertical;
   if ('poseFrom' in candidate) {
     if (candidate.poseFrom !== 'm4') {
@@ -72,26 +82,91 @@ export async function mountForegripPreview(
   const handTarget = animation.handTarget.bind(animation);
   const applyHands = animation.applyHands.bind(animation);
   const dispose = animation.dispose.bind(animation);
-  const held = (): boolean => animation.name !== null && fit.clips.includes(animation.name);
+  const stockPos = new THREE.Vector3();
+  const stockRotation = new THREE.Quaternion();
+  const offset = new THREE.Vector3();
+  const peelOffset = new THREE.Vector3().fromArray(profile.peelOffset ?? transitions.peelOffset);
+  const bow = new THREE.Vector3().fromArray(profile.bow ?? transitions.bow);
+  const park = profile.parkOffset && new THREE.Vector3().fromArray(profile.parkOffset);
+  const wristSpace = entry.model.root.quaternion;
+  const progress = (): number => {
+    const { name, time } = animation;
+    if (name === null) return 1;
+    if (fit.clips.includes(name)) return 0;
+    const times = profile.clips[name];
+    if (!times) return 1;
+    const [start, clear, resume, seated] = times;
+    return time < resume ? (time - start) / (clear - start) : (seated - time) / (seated - resume);
+  };
+
   animation.handTarget = (side, pos, quat): void => {
-    if (side !== 'left' || !held()) {
+    const u = side === 'left' ? progress() : 1;
+    const parked = side === 'left' && animation.name === 'Stock_Fold' ? park : undefined;
+    if (u >= 1 && !parked) {
       handTarget(side, pos, quat);
       return;
     }
+    const open = smoothstep(u, 0, transitions.peelPhase);
+    const away = smoothstep(u, transitions.peelPhase, 1);
     mount.updateWorldMatrix(true, false);
     toView.copy(viewRig.matrixWorld).invert().multiply(mount.matrixWorld);
     pos.copy(wrist).applyMatrix4(toView);
     quat.setFromRotationMatrix(toView).multiply(rotation).normalize();
+    if (u <= 0) return;
+    handTarget(side, stockPos, stockRotation);
+    if (parked) stockPos.copy(pos).add(offset.copy(parked).applyQuaternion(wristSpace));
+    const name = animation.name;
+    const handoff = name === null ? undefined : profile.clips[name];
+    // Give tight stock-contact exits an earlier outboard lead on the return arc.
+    const lead =
+      name !== null && handoff && animation.time >= handoff[2]
+        ? (profile.returnLead?.[name] ?? 0)
+        : 0;
+    const arc = 4 * away * (1 - away);
+    const boost = arc * lead * away ** 16;
+    const cap = transitions.returnLeadCap;
+    const swing = arc + (cap * boost) / (cap + boost);
+    pos
+      .addScaledVector(offset.copy(peelOffset).applyQuaternion(wristSpace), open)
+      .lerp(stockPos, away)
+      .addScaledVector(offset.copy(bow).applyQuaternion(wristSpace), swing);
+    quat.slerp(stockRotation, away);
+  };
+  const euler = new THREE.Euler();
+  const joint = new THREE.Quaternion();
+  const blendJoint = (
+    target: THREE.Quaternion,
+    x: number,
+    y: number,
+    z: number,
+    away: number
+  ): void => {
+    joint.setFromEuler(euler.set(x, y, z)).slerp(target, away);
+    target.copy(joint);
   };
   animation.applyHands = (left, right): void => {
     applyHands(left, right);
-    if (!held()) return;
+    const u = progress();
+    if (u >= 1) return;
+    const open = smoothstep(u, 0, transitions.peelPhase);
+    const away = smoothstep(u, transitions.peelPhase, 1);
+    const fingers = THREE.MathUtils.lerp(1, transitions.openFingers, open);
+    const thumbTip = THREE.MathUtils.lerp(1, transitions.openThumbTip, open);
     for (let i = 0; i < 4; i++) {
-      left.fingers[i].root.rotation.set(0, pose.fingerSpread[i], 0);
-      for (let j = 0; j < 3; j++) left.fingers[i].joints[j].rotation.set(-pose.fingers[i][j], 0, 0);
+      blendJoint(left.fingers[i].root.quaternion, 0, pose.fingerSpread[i], 0, away);
+      for (let j = 0; j < 3; j++) {
+        blendJoint(left.fingers[i].joints[j].quaternion, -pose.fingers[i][j] * fingers, 0, 0, away);
+      }
     }
-    left.thumb.root.rotation.set(pose.thumbBase[0], pose.thumbBase[1], pose.thumbBase[2]);
-    for (let j = 0; j < 2; j++) left.thumb.joints[j].rotation.set(-pose.thumb[j], 0, 0);
+    blendJoint(
+      left.thumb.root.quaternion,
+      pose.thumbBase[0],
+      pose.thumbBase[1],
+      pose.thumbBase[2],
+      away
+    );
+    blendJoint(left.thumb.joints[0].quaternion, -pose.thumb[0], 0, 0, away);
+    blendJoint(left.thumb.joints[1].quaternion, -pose.thumb[1] * thumbTip, 0, 0, away);
     left.updateFlex();
   };
   animation.dispose = (): void => {

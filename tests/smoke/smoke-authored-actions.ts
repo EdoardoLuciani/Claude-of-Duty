@@ -50,7 +50,13 @@ const animations = ['Idle', 'Fire'].map(
       new THREE.NumberKeyframeTrack('.position[x]', [0, 1], [0, 2]),
     ])
 );
-const native = { root, mixer, actions: createAuthoredActions(mixer, animations), name: null };
+const native = {
+  root,
+  mixer,
+  actions: createAuthoredActions(mixer, animations),
+  name: null,
+  time: 0,
+};
 for (const action of Object.values(native.actions)) {
   assert.equal(action.loop, THREE.LoopOnce);
   assert.equal(action.clampWhenFinished, true);
@@ -58,6 +64,7 @@ for (const action of Object.values(native.actions)) {
 const fireAction = native.actions.Fire;
 assert(fireAction);
 sampleAuthoredAction(native, 'Fire', 2);
+assert.equal(native.time, 1);
 assert.equal(root.position.x, 2);
 assert.equal(fireAction.time, 1);
 assert.equal(mixer.time, 0);
@@ -68,6 +75,7 @@ assert.throws(
 assert.equal(native.name, 'Fire', 'missing gestures do not interrupt the current action');
 assert.equal(fireAction.isScheduled(), true);
 sampleAuthoredAction(native, 'Idle', 0.25);
+assert.equal(native.time, 0.25);
 assert.equal(root.position.x, 0.5);
 assert.equal(fireAction.isRunning(), false);
 disposeAuthoredMixer(native);
@@ -144,12 +152,16 @@ const second = createAuthoredRig({
 assert.notEqual(first.mixer, second.mixer);
 assert.notEqual(first.poseQ, second.poseQ);
 first.reset();
+first._sample('Fire', 0.4);
+assert.equal(first.time, 0.4);
+assert.equal(second.time, 0);
 first.fire();
 assert.equal(first.fireTime, 0);
 assert.equal(second.fireTime, Infinity);
 first.reset();
 assert.equal(first.fireTime, Infinity);
 assert.equal(first.name, 'Idle');
+assert.equal(first.time, 0);
 // Copied methods update the final adapter, and reset dispatches its sampling override.
 const composed = {
   ...first,

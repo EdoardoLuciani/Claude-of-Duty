@@ -46,25 +46,32 @@ views without changing the saved scene.
 
 ## Weapon fit review
 
-`fit-review.json` holds cosmetic seats, left-hand poses and held clip checks.
-`fit_review.py` checks rail contact, the catalog accessories and laser ray,
-and sweeps stock hands and mechanisms through the native clips. Held clips
-check the deformed support arm and optionally its clearance from the firing
-arm. All supported weapons seat on their authored `MOUNT_foregrip`. The M590
-mount and wrist follow the moving forend. MCX, MPX and AX338 inherit the M4A1
-wrap and review settings through `poseFrom`, with their own wrist positions
-and clip overrides where needed.
-Captures compare the bare rail, the grip with the stock glove, and the fitted pose.
+`fit-review.json` holds cosmetic seats, left-hand poses and held clips.
+`dd-vertical-transitions.json` defines the release start, stock-path handoff,
+return start and reseat times in authored clip seconds. The hand opens while
+peeling off the shaft, then arcs outboard. Reloads keep the stock contact
+beats, and the M4A1 and MCX keep their open-handed inspect reveals.
 
-| Game model | DD Vertical Blender fit                        | AFG-2 Blender fit                                                       |
-| ---------- | ---------------------------------------------- | ----------------------------------------------------------------------- |
-| M4A1       | Idle and firing clips                          | Idle                                                                    |
-| M590       | Idle and full pump stroke                      | Idle and full pump stroke                                               |
-| EVOLYS     | Idle and firing clips, with TOR Mini clearance | Every full-span groove on the existing rail conflicts with the TOR Mini |
-| MCX Virtus | Idle and firing                                | Not reviewed                                                            |
-| SIG MPX    | Idle and firing clips                          | Not reviewed                                                            |
-| AX338      | Idle, firing, and bolt cycle                   | Not reviewed                                                            |
-| P320       | No support-hand seat                           | No support-hand seat                                                    |
+`fit_review.py` checks rail contact, catalog accessories and the laser ray.
+It sweeps the deformed support arm, firing arm and moving parts through the
+reviewed motion. During unchanged stock contact beats the left hand may touch
+the original weapon, but it still has to clear the added grip and accessories.
+All supported weapons seat on their authored `MOUNT_foregrip`. The M590 mount
+and wrist follow the moving forend. MCX, MPX and AX338 inherit the M4A1 finger
+wrap through `poseFrom`, with their own wrist positions.
+
+All six DD Vertical pairs are checked through draw, holster, both reloads and
+inspect. The table lists the other checked clips.
+
+| Game model | DD Vertical Blender fit                  | AFG-2 Blender fit                                                       |
+| ---------- | ---------------------------------------- | ----------------------------------------------------------------------- |
+| M4A1       | Idle and firing                          | Idle                                                                    |
+| M590       | Idle and full pump stroke                | Idle and full pump stroke                                               |
+| EVOLYS     | Idle and firing, with TOR Mini clearance | Every full-span groove on the existing rail conflicts with the TOR Mini |
+| MCX Virtus | Idle, firing, and stock-fold showcase    | Not reviewed                                                            |
+| SIG MPX    | Idle and firing                          | Not reviewed                                                            |
+| AX338      | Idle, firing, and bolt cycle             | Not reviewed                                                            |
+| P320       | No support-hand seat                     | No support-hand seat                                                    |
 
 After running `bun tools/build-assets.ts` and baking the AFG-2 to its default
 output location (omit `--output` in the bake command above), run:
@@ -80,19 +87,17 @@ for model in m4:m4a1-block-ii/m4a1-block-ii m590:m590/m590 evolys:fn-evolys-762/
 done
 ```
 
-For the native WebGPU held-pose preview, use the in-game weapon IDs
+For the native WebGPU preview, use the in-game weapon IDs
 `rifle`, `shotgun`, `lmg`, `mcx`, `smg` or `sniper`:
 
 ```sh
 bun tools/capture.ts --weapon=shotgun --foregrip=dd_vertical --clip=pump --at=0.16 --out=/tmp/m590-grip.png
 ```
 
-The preview mounts the prop and uses the reviewed support-hand pose at idle,
-while firing and through the held pump or bolt cycle. It keeps the stock hand
-motion for unreviewed transitions so they can be inspected with the grip in
-place. The MCX stock clears the prop but crosses the fitted sleeve if the hand
-stays on. Stock fold, draw, holster, reload and inspect need authored release
-and regrip before enabling a pair in the catalog.
+Use `--weapon=mcx --clip=stockFold` to review the MCX stock-fold showcase. The
+support hand parks outboard until the stock returns. The showcase is not bound
+to gameplay input. All of this grip motion remains capture-only; no pair is
+available in the catalog.
 
 [magpul]: https://magpul.com/afg-2-angled-fore-grip.html
 [talos]: https://www.talosdefense.com/parts-upgrades/grips-stocks/magpul-angled-fore-grip-gen-2-afg2

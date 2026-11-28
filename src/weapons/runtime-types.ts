@@ -72,8 +72,9 @@ export interface WeaponEntry {
   rhandPose: string;
 }
 export interface WeaponAnimation {
-  /** The sampled authored action, not the viewmodel gesture alias. */
+  /** The sampled authored action and local time, not the viewmodel gesture alias or clock. */
   readonly name: string | null;
+  readonly time: number;
   clips(): Record<string, Clip>;
   reset(): void;
   update(
