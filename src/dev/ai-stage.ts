@@ -3,14 +3,20 @@ import * as THREE from 'three';
 import { STATE, type Agent } from '../ai/agent.ts';
 import type { AiStats, AiSystem } from '../ai/index.ts';
 
+// Own scratch: staged agents run inside AiSystem.update, which uses its own.
+const _player = new THREE.Vector3();
+const _forward = new THREE.Vector3();
+const _side = new THREE.Vector3();
+const _probe = new THREE.Vector3();
+
 /**
  * Pin an agent into a photogenic combat beat: it still animates, aims and
  * fires for real, it just does not get to decide where to stand.
  */
-export function updateStagedAgent(ai: AiSystem, a: Agent, dt: number): void {
+function updateStagedAgent(ai: AiSystem, a: Agent, dt: number): void {
   const s = a.staged;
   if (!s) return;
-  const p = ai.playerPosition(ai._v3);
+  const p = ai.playerPosition(_player);
   a.stateTime += dt;
   a.fireCooldown -= dt;
   a.burstCooldown -= dt;
@@ -58,7 +64,7 @@ function stageSlot(
   placed: THREE.Vector3[]
 ): THREE.Vector3 {
   const g = ai.grid;
-  const F = ai._v.set(0, 0, -1).applyQuaternion(cam.quaternion);
+  const F = _forward.set(0, 0, -1).applyQuaternion(cam.quaternion);
   F.y = 0;
   F.normalize();
   const rx = F.z,
@@ -67,14 +73,14 @@ function stageSlot(
   const ideal = new THREE.Vector3()
     .copy(cam.position)
     .addScaledVector(F, wantDepth)
-    .add(ai._v2.set(rx, 0, rz).multiplyScalar(ndcX * tanH * wantDepth));
+    .add(_side.set(rx, 0, rz).multiplyScalar(ndcX * tanH * wantDepth));
   const yRef = cam.position.y - 1.7;
   const out = new THREE.Vector3(ideal.x, yRef, ideal.z);
   if (!g) {
     out.y = ai.groundAt(out.x, out.z, cam.position.y + 3);
     return out;
   }
-  const chest = ai._v3;
+  const chest = _probe;
   const spacing = 0.8,
     span = Math.ceil(7 / spacing);
   let bestScore = Infinity,
@@ -148,6 +154,7 @@ function stageSlot(
  */
 export function stageAi(ai: AiSystem, name: string): AiStats {
   if (name !== 'firefight') return ai.stats;
+  ai._updateStaged ??= (agent, dt): void => updateStagedAgent(ai, agent, dt);
   if (ai.inspect) return stageInspect(ai);
   if (!ai.grid) throw new Error('[ai] navigation is not ready');
 
@@ -196,7 +203,7 @@ export function stageAi(ai: AiSystem, name: string): AiStats {
     a.burstCooldown = ai.rng.range(0, 0.3);
     a.burstLeft = ai.rng.int(2, 6);
     a.peeking = true;
-    a.aimTarget.copy(ai.playerPosition(ai._v3));
+    a.aimTarget.copy(ai.playerPosition(_player));
     a.animator.update(0.016, 0);
     placedPositions.push(pos.clone());
   }
