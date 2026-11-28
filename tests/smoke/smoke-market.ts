@@ -368,6 +368,7 @@ const attachmentAssets = {
   srd762ti: rigidAsset('SOCKET_muzzle'),
   m4_72: rigidAsset('SOCKET_muzzle'),
   dd_vertical: rigidAsset(),
+  afg2: rigidAsset(),
   tlr_rm1: rigidAsset('SOCKET_laser', datums('SOCKET_mount', 'SOCKET_flashlight', 'SOCKET_laser')),
 };
 Object.assign(weapons, { _attachments: attachmentAssets });
@@ -448,14 +449,41 @@ assert.equal(mountedGrip.parent?.name, 'MOUNT_foregrip');
 assert.equal(gripAsset.scene.parent, null, 'the mount owns a clone, not the shared asset');
 assert.equal(market.credits, 1350 - gripOffer.cost - 200);
 assert.deepEqual(weaponState('rifle').def, g, 'laser does not change the grip handling');
-assert(market.setBuild({ ...BASE_ATTACHMENTS, rail: 'laser' }));
+const angledBuild = { ...BASE_ATTACHMENTS, rail: 'laser', foregrip: 'afg2' } as const;
+assert(market.beginBuild('pistol') && !market.setBuild(angledBuild));
+for (const id of ['lmg', 'mcx', 'smg', 'sniper'] as const) {
+  assert(market.beginBuild(id));
+  assert(market.setBuild(angledBuild), `${id}: AFG-2 clears the TOR Mini`);
+  assert(market.setBuild({ ...angledBuild, rail: 'tlr_rm1' }), `${id}: AFG-2 clears the TLR RM 1`);
+}
+assert(market.beginBuild('rifle') && market.setBuild(angledBuild));
 assert.equal(
   market.getHudState().build?.slots.find((line): boolean => line.slot === 'foregrip')?.discarded,
   'DD Vertical'
 );
-assert(market.confirmBuild() && mountedGrip.parent === null);
+const angledPrice = market.getHudState().build?.total;
+assert(angledPrice);
+assert.equal(rifleEntryForGrip.foregripGroup, mountedGrip, 'the draft does not replace the grip');
+assert(market.confirmBuild());
+const angledMount = rifleEntryForGrip.foregripGroup;
+assert.equal(mountedGrip.parent, null);
+assert.equal(angledMount.parent?.name, 'MOUNT_foregrip');
+assert.notEqual(angledMount.position.z, mountedGrip.position.z, 'the new grip uses its own groove');
+const angledStats = buildDef('rifle', angledBuild);
+assert.deepEqual(weaponState('rifle').def, angledStats);
+assert(g.recoil.pitch < angledStats.recoil.pitch && angledStats.recoil.pitch < b.recoil.pitch);
+assert(b.adsTime < angledStats.adsTime && angledStats.adsTime < g.adsTime);
+assert.equal(angledStats.damage, b.damage);
+assert.equal(angledStats.muzzleVelocity, b.muzzleVelocity);
 assert.equal(weapons.getAttachments('rifle').rail, 'laser');
-assert.equal(market.credits, 1350 - gripOffer.cost - 200, 'removal gives no refund');
+assert(market.setBuild({ ...BASE_ATTACHMENTS, rail: 'laser' }));
+assert.equal(
+  market.getHudState().build?.slots.find((line): boolean => line.slot === 'foregrip')?.discarded,
+  'AFG-2'
+);
+assert(market.confirmBuild() && angledMount.parent === null);
+assert.equal(weapons.getAttachments('rifle').rail, 'laser');
+assert.equal(market.credits, 1350 - gripOffer.cost - 200 - angledPrice, 'removal gives no refund');
 assert.deepEqual(weaponState('rifle').def, b);
 assert(market.setBuild(BASE_ATTACHMENTS) && market.confirmBuild());
 market.credits = 1350;
@@ -540,16 +568,18 @@ assert(weaponState('lmg').def.suppressed, 'a mounted can suppresses fire audio/F
 assert(market.setBuild(BASE_ATTACHMENTS) && market.confirmBuild());
 assert.equal(weaponState('lmg').def.suppressed, false, 'removal restores the unsuppressed gun');
 
-// Both modules are one rail-slot choice, even on the EVOLYS's different seats.
+// Both modules use one shared side seat on the EVOLYS.
 const lmgEntry = entries.get('lmg');
 assert(lmgEntry);
-const side = Object.assign(new THREE.Object3D(), { name: 'MOUNT_tlr_rm1' });
-lmgEntry.model.root.add(side);
-market.credits = 600;
-assert(market.setBuild({ ...BASE_ATTACHMENTS, rail: 'laser' }) && market.confirmBuild());
+const side = lmgEntry.model.root.getObjectByName('MOUNT_rail');
+assert(side);
+market.credits = 800;
+assert(market.setBuild(angledBuild) && market.confirmBuild());
 const tor = lmgEntry.railGroup;
+assert.equal(tor.parent, side);
+assert.equal(lmgEntry.foregripGroup.parent?.name, 'MOUNT_foregrip');
 assert(lmgEntry.laserEmitter && weaponState('lmg').laserEnabled);
-const combo = { ...BASE_ATTACHMENTS, rail: 'tlr_rm1' } as const;
+const combo = { ...angledBuild, rail: 'tlr_rm1' } as const;
 assert(market.setBuild(combo));
 assert.equal(
   market.getHudState().build?.slots.find((line): boolean => line.slot === 'rail')?.discarded,
@@ -566,6 +596,8 @@ assert(market.confirmBuild());
 assert.equal(market.credits, 0, 'no refund for the replaced TOR Mini');
 assert.equal(tor.parent, null);
 assert.equal(lmgEntry.railGroup.parent, side);
+assert.equal(lmgEntry.foregripGroup.parent?.name, 'MOUNT_foregrip');
+assert.equal(weapons.getAttachments('lmg').foregrip, 'afg2');
 assert(
   lmgEntry.laserEmitter && lmgEntry.flashlightEmitter,
   'the purchased combo mounts both emitters'

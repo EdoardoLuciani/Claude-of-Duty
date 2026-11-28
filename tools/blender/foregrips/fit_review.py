@@ -12,12 +12,12 @@ from mathutils import Matrix, Quaternion, Vector
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import attachment_source
 import picatinny
-from attachment_source import FOREGRIP_ADAPTER_TOOTH, bounds, geometry, surface, tree
+from attachment_source import FOREGRIP_ADAPTER_SURFACES, FOREGRIP_ADAPTER_TOOTH, bounds, geometry, surface, tree
 from m4.actions import C, set_hand_pose
 from m4.animations import select_clip
 from mcx.hands import C as MCX_BASIS
 from mpx.actions import C as MPX_BASIS
-from review_hands import author_review_hands
+from review_hands import author_review_hands, eq
 from tor_mini.mounts import PROFILES
 
 # Review label, hand basis, tooth prefix, catalog muzzle props, and whether
@@ -37,6 +37,7 @@ PALM_AND_PADS = ('hand', 'thumb_1', *(f'finger_{i}_2' for i in range(4)))
 CAPTURE_CLIPS = ('Idle', 'Pump', 'Bolt_Cycle')
 SAMPLE_HZ = 120
 TRANSITIONS = json.loads(Path(__file__).with_name('dd-vertical-transitions.json').read_text())
+ANGLED_TRANSITIONS = json.loads(Path(__file__).with_name('afg2-transitions.json').read_text())
 
 
 def frames(scene, clip):
@@ -95,7 +96,7 @@ def smoothstep(value, start, end):
     return t * t * (3 - 2 * t)
 
 
-def draft_transition(candidate, controls, rig, basis, name, clip, carrier, carrier_rest, profile):
+def draft_transition(candidate, controls, rig, basis, name, clip, carrier, carrier_rest, profile, settings=TRANSITIONS):
     """Mirror the preview: unzip the grip locally, then take an outboard arc to stock motion."""
     scene = bpy.context.scene
     wrist = controls['wrist']
@@ -108,26 +109,29 @@ def draft_transition(candidate, controls, rig, basis, name, clip, carrier, carri
     for obj in joints:
         for track in obj.animation_data.nla_tracks:
             track.mute = True
-        obj.animation_data.action = bpy.data.actions.new(f'DD Vertical | {name} | {obj.name}')
+        obj.animation_data.action = bpy.data.actions.new(f'Foregrip | {name} | {obj.name}')
     x, y, z, w = candidate['quaternion']
     rotation = Quaternion((w, x, y, z))
+    motion = {**settings, **profile}
     loose = copy.deepcopy(candidate['pose'])
     for digit in loose['fingers']:
-        digit[:] = [angle * TRANSITIONS['openFingers'] for angle in digit]
-    loose['thumb'][1] *= TRANSITIONS['openThumbTip']
+        digit[:] = [angle * motion['openFingers'] for angle in digit]
+    loose['thumb'][1] *= motion['openThumbTip']
     set_hand_pose(controls, candidate['position'], rotation, loose, basis=basis)
     opened = [obj.rotation_quaternion.copy() for obj in joints]
     set_hand_pose(controls, candidate['position'], rotation, candidate['pose'], basis=basis)
     held = [obj.rotation_quaternion.copy() for obj in joints]
     rest = wrist.location.copy()
-    peel = basis @ Vector(profile.get('peelOffset', TRANSITIONS['peelOffset']))
-    bow = basis @ Vector(profile.get('bow', TRANSITIONS['bow']))
-    phase = TRANSITIONS['peelPhase']
+    peel = basis @ Vector(motion['peelOffset'])
+    roll = motion.get('peelRotation')
+    peel_rotation = (basis @ eq(roll).to_matrix() @ basis.inverted()).to_quaternion() if roll else None
+    bow = basis @ Vector(motion['bow'])
+    phase = motion['peelPhase']
     timing = profile['clips'][name]
     start, clear, resume, seated = timing
     assert 0 <= start < clear <= resume < seated <= clip['duration'], (name, 'invalid release timing', timing)
     return_lead = profile.get('returnLead', {}).get(name, 0)
-    cap = TRANSITIONS['returnLeadCap']
+    cap = motion['returnLeadCap']
     for frame, stock, rotations, slide in samples:
         time = frame / scene.render.fps
         u = release_progress(time, timing)
@@ -141,10 +145,12 @@ def draft_transition(candidate, controls, rig, basis, name, clip, carrier, carri
         wrist.location = (anchor + peel * opened_t).lerp(stock, away) + bow * swing
         wrist.keyframe_insert('location', frame=frame)
         for obj, close, loose, stock_q in zip(joints, held, opened, rotations):
-            obj.rotation_quaternion = close.slerp(loose, opened_t).slerp(stock_q, away)
+            released_q = (Quaternion().slerp(peel_rotation, opened_t) @ close
+                          if obj == wrist and peel_rotation else close.slerp(loose, opened_t))
+            obj.rotation_quaternion = released_q.slerp(stock_q, away)
             obj.keyframe_insert('rotation_quaternion', frame=frame)
     review = author_review_hands(attachment_source.ROOT, rig, {'left': controls}, [],
-                                 {name: clip}, basis=basis, label=f'dd_vertical-{name}',
+                                 {name: clip}, basis=basis, label=f'foregrip-{name}',
                                  frame_step=scene.render.fps / SAMPLE_HZ)
     for obj in joints:
         action = obj.animation_data.action
@@ -177,7 +183,7 @@ def patch_gap(glove, patches, inverse, target):
 def joined_rail(guard, inverse, rig_to_rail):
     """Partition the EVOLYS guard without exempting its shell from interference."""
     vertices, faces = geometry(guard, inverse)
-    _, rail = geometry(guard, inverse, 'LASER_mount_hardware')
+    _, rail = geometry(guard, inverse, 'FOREGRIP_rail')
     rail_faces = set(rail)
     shell = [face for face in faces if face not in rail_faces]
     assert shell
@@ -255,15 +261,14 @@ def main(weapon, output):
         return attachment_source.seat(id, bpy.data.objects[socket], weapon=weapon)
 
     laser = mount('laser', 'MOUNT_rail')
-    # Match the runtime rail fit: only EVOLYS uses a separate side mount.
-    tlr = attachment_source.seat('tlr_rm1', bpy.data.objects['MOUNT_tlr_rm1' if weapon == 'evolys' else 'MOUNT_rail'])
+    tlr = mount('tlr_rm1', 'MOUNT_rail')
     mounted = {'laser': laser, 'tlr_rm1': tlr, **{id: mount(id, 'MOUNT_optic') for id in attachment_source.OPTICS},
                **{id: mount(id, 'MOUNT_muzzle') for id in muzzle_props}}
     attachments = {id: [o for o in objects if o.type == 'MESH'] for id, objects in mounted.items()}
     rail_frame = datum.matrix_world.copy()
     rail_inverse = rail_frame.inverted()
     rail_in_carrier = inner @ rail_frame
-    other_guard = None
+    other_guard = span = None
     if tooth_prefix:
         rail_meshes = [o for o in meshes if o.name.startswith(tooth_prefix)]
         seats = surface(rail_meshes, rig_inverse)
@@ -286,42 +291,28 @@ def main(weapon, output):
                                                    ('tlr_rm1', tlr, ['SOCKET_laser', 'SOCKET_flashlight'])]
                 for socket in sockets]
 
-    def rigid_conflicts(target, id):
-        return [name for name, geometry in nonseating.items()
-                if (id == 'dd_vertical' or name != 'tlr_rm1') and target.overlap(geometry)] + [
-            f'{module} {socket}' for module, socket, frame in emitters if (id == 'dd_vertical' or module != 'tlr_rm1')
-            and target.ray_cast(frame.translation, (frame.to_3x3() @ Vector((0, 1, 0))).normalized(), 1)[0] is not None]
-
-    if other_guard is not None:
-        # Report all whole grooves with the AFG-2 envelope inside the rail, not
-        # just the nominated slot. This report never auto-enables a new pair.
-        inset = .00015
-        holder, trial = place('afg2', carrier, rail_frame @ Matrix.Translation((0, 0, inset)))
-        for slot in range(math.floor(span[0] / picatinny.PITCH), math.ceil(span[1] / picatinny.PITCH) + 1):
-            holder.matrix_basis = rail_in_carrier @ Matrix.Translation((0, slot * picatinny.PITCH, inset))
-            bpy.context.view_layer.update()
-            bound = bounds(trial, rail_inverse)
-            if min(p.y for p in bound) >= span[0] - .0001 and max(p.y for p in bound) <= span[1] + .0001:
-                probe = surface(trial, rig_inverse)
-                print(f'EVOLYS AFG-2 slot {slot}: {rigid_conflicts(probe, 'afg2') or "clear rigid candidate (not pose-verified)"}')
-        holder.hide_render = True
-        for o in trial:
-            o.hide_render = True
+    def rigid_conflicts(target):
+        return [name for name, geometry in nonseating.items() if target.overlap(geometry)] + [
+            f'{module} {socket}' for module, socket, frame in emitters
+            if target.ray_cast(frame.translation, (frame.to_3x3() @ Vector((0, 1, 0))).normalized(), 1)[0] is not None]
 
     targets, grips, views = {}, {}, {}
+    permanent_adapter = None
     if adapter:
-        adapter_bounds = bounds(rail_meshes, rail_inverse)
+        # The groove bed continues past the last tooth on a cut-to-length rail.
+        adapter_bounds = bounds([o for o in meshes if o.name.startswith(FOREGRIP_ADAPTER_SURFACES)], rail_inverse)
         span = min(p.y for p in adapter_bounds), max(p.y for p in adapter_bounds)
+        permanent_adapter = surface([o for o in meshes if o.name.startswith('Foregrip rail adapter')], inner)
     for id, candidate in candidates.items():
         offset = candidate['slot'] * picatinny.PITCH
         _, grip = place(id, carrier, rail_frame @ Matrix.Translation((0, offset, candidate['inset'])))
         grip_bounds = bounds(grip, rail_inverse)
         assert max(p.z for p in grip_bounds) < picatinny.SLOT_DEPTH, (id, 'crown reaches the groove bed')
-        if adapter:
-            assert all(span[0] <= p.y <= span[1] for p in grip_bounds), (id, 'grip overhangs the adapter')
+        if span is not None:
+            assert all(span[0] <= p.y <= span[1] for p in grip_bounds), (id, 'grip overhangs the rail')
         target = surface(grip, rig_inverse)
         assert target.overlap(seats), (id, 'floating above the bottom rail')
-        assert not (conflicts := rigid_conflicts(target, id)), (id, 'intersects', conflicts)
+        assert not (conflicts := rigid_conflicts(target)), (id, 'intersects', conflicts)
         assert not pump_shell or not target.overlap(pump_shell), (id, 'intersects slide outside the tooth faces')
         targets[id], grips[id] = surface(grip, inner), grip
         views[id] = rail_in_carrier @ Matrix.Translation((0, offset, -.045))
@@ -338,6 +329,9 @@ def main(weapon, output):
             inverse = carrier.matrix_world.inverted()
             posed_skin = surface(skin, inverse)
             mechanism = surface([o for o in moving if shown(o)], inverse)
+            if permanent_adapter is not None:
+                assert not permanent_adapter.overlap(posed_skin), (name, frame, 'stock skin intersects underside adapter')
+                assert not permanent_adapter.overlap(mechanism), (name, frame, 'moving weapon intersects underside adapter')
             for id, target in targets.items():
                 assert not target.overlap(mechanism), (id, name, frame, 'intersects moving weapon')
                 clashes[id] += bool(target.overlap(posed_skin))
@@ -349,7 +343,7 @@ def main(weapon, output):
                     # The slide's own geometry was already checked in Idle.
                     for id, objects in grips.items():
                         target = surface(objects, posed_rig_inverse)
-                        assert not (conflicts := rigid_conflicts(target, id)), (id, name, frame, conflicts)
+                        assert not (conflicts := rigid_conflicts(target)), (id, name, frame, conflicts)
         for id, count in clashes.items():
             print(f'{weapon} / {id} / {name}: stock skin intersects at {count}/{samples} samples', flush=True)
 
@@ -390,7 +384,8 @@ def main(weapon, output):
             for obj in skin:
                 obj.hide_render = obj.name.startswith(f'{label}_left_')
         check_firing_hand = candidate.get('firingHand', False)
-        profile = TRANSITIONS['weapons'][weapon] if id == 'dd_vertical' else {'clips': {}}
+        settings = ANGLED_TRANSITIONS if id == 'afg2' else TRANSITIONS
+        profile = settings['weapons'][weapon]
         assert profile['clips'].keys() <= clips.keys(), (id, 'missing transition clips', profile['clips'].keys() - clips.keys())
         for name in [*candidate['clips'], *profile['clips']]:
             if name not in clips:
@@ -399,7 +394,7 @@ def main(weapon, output):
             select_clip(parts, review, clips, name)
             timing = profile['clips'].get(name)
             if timing:
-                draft = draft_transition(candidate, controls, rig, basis, name, clip, carrier, carrier_rest, profile)
+                draft = draft_transition(candidate, controls, rig, basis, name, clip, carrier, carrier_rest, profile, settings)
             else:
                 draft = draft_skin(id, candidate, controls, rig, basis, name, clip, carrier, carrier_rest)
             posed = [obj for obj in draft if obj.type == 'MESH']
@@ -428,8 +423,7 @@ def main(weapon, output):
                 # Only the pump separates the foregrip and accessory frames during a clip.
                 accessory_skin = surface(posed, rig.matrix_world.inverted()) if moving_carrier else skin_tree
                 for accessory, accessory_tree in draft_accessories.items():
-                    if id == 'dd_vertical' or accessory != 'tlr_rm1':
-                        assert not accessory_tree.overlap(accessory_skin), (id, name, frame, 'draft skin intersects', accessory)
+                    assert not accessory_tree.overlap(accessory_skin), (id, name, frame, 'draft skin intersects', accessory)
                 if progress <= 0:
                     max_gap = max(max_gap, patch_gap(glove, patches, inverse, target))
             assert max_gap < .003, (id, name, 'draft palm or pad is off the grip', max_gap)

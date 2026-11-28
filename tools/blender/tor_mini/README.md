@@ -82,7 +82,7 @@ Side mounts therefore keep forward -Z but turn the body outward.
 | ---------- | ----------------------------------------------------------------------- |
 | M4A1       | Right RIS II rail, forward grooves clear of the support hand            |
 | P320       | Frame bone, not slide; integral underside rail                          |
-| EVOLYS     | Handguard; direct underside Picatinny rail                              |
+| EVOLYS     | Handguard; right-side Picatinny adapter shared with TLR RM 1            |
 | M590       | Receiver; two fixed magazine-tube clamps ahead of the pump stroke       |
 | AX338      | Fixed right KeySlot/Picatinny adapter, ahead of hand/bolt/folding stock |
 | MCX VIRTUS | Receiver; upper-right chamfer adapter                                   |

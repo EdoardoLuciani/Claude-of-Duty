@@ -25,9 +25,8 @@ unit scale). `MUZZLE_device` owns the original slotted flash hider and its shoul
 `MUZZLE_device_removed` is an open thread sleeve shown only with the can installed,
 clearing the can's rear opening without scaling the attachment.
 
-The TOR Mini and DD Vertical fit on distinct underside seats. The TLR RM 1 uses
-the separate right-side `MOUNT_tlr_rm1` seat baked into the handguard and also
-clears the foregrip. Both light/laser modules use the same shop slot.
+The TOR Mini and TLR RM 1 use the same right-side `MOUNT_rail` and shop slot.
+The underside `MOUNT_foregrip` seats the DD Vertical or AFG-2 independently.
 The rail's exposed teeth below the molded covers follow FN's
 [studio profile](https://fnherstal.com/app/uploads/FN-EVOLYS-7.62-studio-001.png)
 and [bipod reference](https://fnherstal.com/app/uploads/STM7400-scaled.jpg). The
@@ -76,9 +75,9 @@ aperture centre, aligned with `SOCKET_front_post`. The shared rail-contact frame
 and each optic's groove offset keep the assembly clear of the charging hand.
 `MOUNT_muzzle` seats the unchanged SRD762Ti at the barrel crown.
 `MUZZLE_device` removes the original hider/shoulder and
-`MUZZLE_device_removed` supplies the open game-fit sleeve. `MOUNT_rail` seats TOR Mini directly
-on the reference underside Picatinny rail. The intentionally rearward support
-hold and staged release/regrip clear the rail and module without a side bracket.
+`MUZZLE_device_removed` supplies the open game-fit sleeve. The right-side
+module adapter and underside rail are both baked into the handguard. The stock
+support hand wraps behind the grip rail; fitted grips use their own release and return paths.
 Stock, bolt, handle, feed cover
 and trigger remain ordinary meshes in their original local/control frames.
 Only the eight-joint belt is skinned; both pouches have independent STEP ownership.
@@ -88,7 +87,7 @@ The registered cook uses shared gltfpack flags without added simplification.
 mounted Railway/ACOG/PM II surfaces against irons and animated cover, charging handle,
 stock, belt and deformed shared hands at 120 Hz. PM II crosses the front iron;
 Railway/ACOG retain both irons. The common TOR Mini checker adds all-clip 120 Hz
-laser/hand/emitter checks and lower-rail hardware versus evaluated hands.
+laser/hand/emitter checks and side hardware versus evaluated hands.
 The same sweep checks the actual shared SRD762Ti, its 7.8 mm through-bore gauge,
 fixed handguard/adapter clearance and coexistence with every optic and TOR Mini.
 There is no bipod geometry/control: bipod clearance is N/A, not certified.

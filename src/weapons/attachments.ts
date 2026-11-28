@@ -8,6 +8,7 @@ import { loadWeaponGLTF } from './asset-loader.ts';
 import { convertWeaponScene, type WeaponSceneMaterials } from './asset-material.ts';
 import {
   fittedMuzzleModel,
+  FOREGRIP_IDS,
   isAttachmentConfig,
   MUZZLE_MODELS,
   OPTIC_IDS,
@@ -124,7 +125,9 @@ export async function loadAttachments(
       requiredNode(gltf.scene, 'SOCKET_flashlight');
       return makeRigidAttachment(gltf, 'SOCKET_laser');
     }),
-    load('dd_vertical', (gltf): RigidAttachmentModel => makeRigidAttachment(gltf)),
+    ...FOREGRIP_IDS.map((id): Promise<void> =>
+      load(id, (gltf): RigidAttachmentModel => makeRigidAttachment(gltf))
+    ),
     ...MUZZLE_MODELS.map((id): Promise<void> =>
       load(id, (gltf): RigidAttachmentModel => makeRigidAttachment(gltf, 'SOCKET_muzzle'))
     ),
@@ -205,15 +208,14 @@ function stageMount(
   model: WeaponModelRecord,
   slot: (typeof SLOTS)[number],
   id: keyof AttachmentAssets | null,
-  asset: { scene: THREE.Group; mount: THREE.Vector3; output?: string } | null | undefined,
-  mountName = `MOUNT_${slot}`
+  asset: { scene: THREE.Group; mount: THREE.Vector3; output?: string } | null | undefined
 ): { group: THREE.Group; parent: THREE.Object3D | null; socket: THREE.Object3D | null } {
   const group = new THREE.Group();
   group.name = `${slot}_attachment`;
   if (id === null) return { group, parent: null, socket: null };
   if (!asset) throw new Error(`[weapons] ${id} asset unavailable`);
   // Look the node up under this rig, not the source: inspection mounts on a clone.
-  const parent = requiredNode(model.root, mountName);
+  const parent = requiredNode(model.root, `MOUNT_${slot}`);
   const instance = asset.scene.clone(true);
   instance.position.sub(asset.mount);
   group.add(instance);
@@ -243,13 +245,7 @@ export function mountAttachments(
   const slots = opticId ? (WEAPON_DEFS[model.id].fits?.optic?.[opticId]?.railSlots ?? 0) : 0;
   opticSlot.group.position.z = -slots * PICATINNY_PITCH;
   const railFit = config.rail ? WEAPON_DEFS[model.id].fits?.rail?.[config.rail] : undefined;
-  const rail = stageMount(
-    model,
-    'rail',
-    config.rail,
-    config.rail && assets[config.rail],
-    railFit?.mount
-  );
+  const rail = stageMount(model, 'rail', config.rail, config.rail && assets[config.rail]);
   rail.group.position.z = -(railFit?.forwardOffset ?? 0);
   const flashlightEmitter =
     config.rail === 'tlr_rm1' ? requiredNode(rail.group, 'SOCKET_flashlight') : null;
@@ -312,7 +308,9 @@ export function configureWeaponAttachments(
   entry.railGroup = mounted.railGroup;
   entry.muzzleGroup = mounted.muzzleGroup;
   entry.foregripGroup = mounted.foregripGroup;
-  if (!mounted.foregripGroup.parent) entry.foregripMotion?.cancelRegrip();
+  const motion = config.foregrip === null ? null : (entry.foregripMotions[config.foregrip] ?? null);
+  if (motion !== entry.foregripMotion) entry.foregripMotion?.cancelRegrip();
+  entry.foregripMotion = motion;
   entry.laserEmitter = mounted.laserEmitter;
   entry.flashlightEmitter = mounted.flashlightEmitter;
   entry.muzzleSocket = mounted.muzzleSocket ?? entry.baseMuzzleSocket;

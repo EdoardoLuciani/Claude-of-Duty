@@ -565,10 +565,13 @@ def build(output, render=False, quick=False):
 
     foregrip = empty('MOUNT_foregrip', (.257, 0, -.031), body)
     foregrip.rotation_euler.z = -math.pi / 2
-    box('Foregrip rail adapter backing', (.257, 0, -.0249), (.072, .020, .003), alloy)
+    rail_rear, rail_front = -.085, .044
+    backing_front = hg_end - .006 - .257
+    box('Foregrip rail adapter backing', (.257 + (rail_rear + backing_front) / 2, 0, -.0249),
+        (backing_front - rail_rear, .020, .003), alloy)
     bpy.context.view_layer.update()
     picatinny.build_rail('Foregrip rail adapter', foregrip.matrix_world @ Matrix.Rotation(math.pi, 4, 'Y'),
-                        -.035, .035, steel, body, asset, bottom=-.005)
+                        rail_rear, rail_front, steel, body, asset, bottom=-.005)
 
     # Stage 3: surface-fitted markings and original component atlas UVs.
     # Project original text mesh vertices onto their declared physical surface, not

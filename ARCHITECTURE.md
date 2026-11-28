@@ -404,7 +404,7 @@ artwork is mapped in `src/ui/market-art.ts`; its provenance lives in
 resolved data, never a copy of the build.
 `src/weapons/attachment-rules.ts` owns the finite catalog (`railway | acog | scope | exps3`
 optics, TOR Mini `laser` or TLR RM 1 `tlr_rm1` for the rail, `suppressor | m4_72` for the muzzle,
-and `dd_vertical` for support),
+and `dd_vertical | afg2` for support),
 compatibility and effective-definition resolution without importing weapon loading or mounting.
 `src/weapons/attachments.ts` owns asset loading and the shared gameplay/inspection mount solver.
 `src/market/attachments.ts` owns prices, not compatibility. Market holds one
@@ -415,9 +415,9 @@ ownership, so a rejected build never drops the old gun.
 
 `WeaponDef.fits` is a per-slot partial record keyed by attachment ID: each entry
 enables a verified fit and holds its data (`fits.optic[id].eyeRelief`, optional
-`railSlots` at `PICATINNY_PITCH`, `fits.muzzle[id].model`, and optional rail mount override
-and local forward offset). TOR Mini and TLR share one rail slot even on the EVOLYS's
-separate seats; confirming replacement discards the old module without refund. The
+`railSlots` at `PICATINNY_PITCH`, `fits.muzzle[id].model`, and optional local rail forward
+offset). TOR Mini and TLR share one rail slot and the same mount; confirming
+replacement discards the old module without refund. The
 TLR supplies both emitters in gameplay. Market inspection clones never emit light or a laser.
 The suppressor shares a catalog ID across its can models. The M4-72 Brake shares
 one model across its verified fits. Stock, suppressor and brake are mutually exclusive.
@@ -435,15 +435,19 @@ asset disables only that key, never the base weapon. Weapons own shared assets;
 mounts and inspection clones own transforms only. `weapons.setAttachments(id, config)`
 changes an owned, loaded weapon synchronously outside the frame loop.
 `mountAttachments()` validates all assets/datums before attaching groups under
-`MOUNT_optic`/`MOUNT_rail`/`MOUNT_muzzle`/`MOUNT_foregrip` (or a fit's named rail mount) and switching
-authored hardware via `slotVisuals()`. Rail hardware, including the EVOLYS's combo
-adapter, remains part of the base model when the module is removed. The MCX, MPX and AX338 also have baked-in underside rail adapters.
-The DD Vertical seats on the six long guns, independently of the rail module.
-Blender and the runtime share the calibration and release/regrip timings.
+`MOUNT_optic`/`MOUNT_rail`/`MOUNT_muzzle`/`MOUNT_foregrip` and switching authored hardware
+via `slotVisuals()`. Rail hardware remains part of the base model when the module
+is removed. The EVOLYS shares its right-side adapter between both rail modules;
+their mount is independent of the underside grip rail. The MCX, MPX and AX338
+also have baked-in underside rail adapters.
+Both grips fit all six long guns and clear either rail module. The active grip
+selects its own rest-seat calibration and release/regrip timings, shared with Blender.
 Only a mounted foregrip overrides the support hand; weapon tracks, firing hand
 and stock contact beats remain authored. The wrist follows the animated mount,
-including the M590 forend. The grip reduces recoil and slows aiming through
-the same build resolver the market uses; AFG-2 has no catalog entry.
+including the M590 forend. The M590's AFG-2 inspect eases the authored forward
+travel in camera space so the support arm can reach the grip. Both grips reduce
+recoil and slow aiming through
+the same build resolver the market uses; AFG-2 has the smaller trade-off.
 Instances follow authored parents/animation, never a baked live pose;
 ADS uses the rest-pose optic datum in the weapon frame, while the reticle
 follows the live mount. The mount commit resolves the sight datum, eye relief,

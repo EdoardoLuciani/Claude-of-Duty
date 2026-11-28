@@ -24,6 +24,7 @@ import {
   rebaseNativeWeapon,
   requiredNode,
 } from '../../src/weapons/authored-model.ts';
+import m590Manifest from '../../src/weapons/authored/m590/manifest.json' with { type: 'json' };
 import mcxManifest from '../../src/weapons/authored/mcx-virtus/manifest.json' with { type: 'json' };
 import mpxManifest from '../../src/weapons/authored/sig-mpx/manifest.json' with { type: 'json' };
 import { WEAPON_DEFS, WEAPON_IDS } from '../../src/weapons/defs.ts';
@@ -235,6 +236,13 @@ assert.throws(
   const gripMount = datums();
   gripMount.name = 'MOUNT_foregrip';
   root.add(gripMount);
+  const ddFit = WEAPON_DEFS.rifle.fits?.foregrip?.dd_vertical;
+  const afgFit = WEAPON_DEFS.rifle.fits?.foregrip?.afg2;
+  assert(ddFit && afgFit);
+  const verticalMotion = createForegripMotion(ddFit, root);
+  const angledMotion = createForegripMotion(afgFit, root);
+  entry.foregripMotions.dd_vertical = verticalMotion;
+  entry.foregripMotions.afg2 = angledMotion;
   const grip = rigidAsset();
   const gripConfig: AttachmentConfig = { ...laserConfig, foregrip: 'dd_vertical' };
   assert(!hasAttachmentAssets('rifle', gripConfig, { laser }));
@@ -253,19 +261,29 @@ assert.throws(
     /unavailable/
   );
   assert.equal(entry.foregripGroup, installedGrip, 'failed staging preserves the installed grip');
-  configureWeaponAttachments(entry, BASE_ATTACHMENTS, {});
+  assert.equal(entry.foregripMotion, verticalMotion);
+  configureWeaponAttachments(
+    entry,
+    { ...gripConfig, foregrip: 'afg2' },
+    { laser, afg2: rigidAsset() }
+  );
   assert.equal(installedGrip.parent, null);
+  assert.equal(entry.foregripMotion, angledMotion);
+  configureWeaponAttachments(entry, BASE_ATTACHMENTS, {});
+  assert.equal(entry.foregripMotion, null);
   assert.equal(gripMount.children.length, 0);
   // The M590 calibrates once at rest, then follows the live mount through the
   // pump stroke. The same controller yields the stock wrist for shell handling.
   const shotgunFit = WEAPON_DEFS.shotgun.fits?.foregrip?.dd_vertical;
-  assert(shotgunFit);
+  const angledShotgunFit = WEAPON_DEFS.shotgun.fits?.foregrip?.afg2;
+  assert(shotgunFit && angledShotgunFit);
   const viewRig = new THREE.Group();
   const pumpRoot = datums('MOUNT_foregrip');
   const pumpSlide = requiredNode(pumpRoot, 'MOUNT_foregrip');
   pumpSlide.position.set(0, -0.025, -0.28);
   viewRig.add(pumpRoot);
   const motion = createForegripMotion(shotgunFit, pumpRoot);
+  const angledShotgunMotion = createForegripMotion(angledShotgunFit, pumpRoot);
   const solved = new THREE.Vector3();
   const turn = new THREE.Quaternion();
   motion.target(fixture<WeaponAnimation>({ name: 'Idle', time: 0 }), viewRig, solved, turn);
@@ -283,6 +301,29 @@ assert.throws(
     turn
   );
   assert(solved.equals(stockWrist), 'the shell-insertion beat keeps the authored hand');
+  const shellIn = m590Manifest.clips.Reload_Empty.events.find(
+    ({ event }): boolean => event === 'shellin'
+  );
+  const [forendReturn] = m590Manifest.contactWindows.Reload_Empty.forend[1] ?? [];
+  assert(shellIn && forendReturn !== undefined);
+  solved.copy(stockWrist);
+  angledShotgunMotion.target(
+    fixture<WeaponAnimation>({ name: 'Reload_Empty', time: shellIn.time }),
+    viewRig,
+    solved,
+    turn
+  );
+  assert(solved.equals(stockWrist), 'the AFG-2 leaves the empty-reload shell contact authored');
+  angledShotgunMotion.target(
+    fixture<WeaponAnimation>({ name: 'Reload_Empty', time: forendReturn }),
+    viewRig,
+    solved,
+    turn
+  );
+  const angledWrist = new THREE.Vector3().fromArray(angledShotgunFit.position);
+  angledWrist.z += 0.089;
+  assert(solved.distanceTo(angledWrist) < 1e-9, 'the AFG-2 is seated at forend contact');
+  pumpSlide.position.z -= 0.089;
   // Firing from an open M4 inspect starts from the displayed hand, not the new Fire pose.
   const rifleFit = WEAPON_DEFS.rifle.fits?.foregrip?.dd_vertical;
   assert(rifleFit);
@@ -697,6 +738,55 @@ assert.throws(
   );
   assert.notEqual(clonedMount, socket);
   configureWeaponAttachments(entry, BASE_ATTACHMENTS, optics);
+  // A long inspect push would stretch the fitted M590 arm. Presentation pulls
+  // the view rig back, leaving the authored push and mounted wrist intact.
+  viewmodel.rig.add(pumpRoot);
+  const fittedGroup = new THREE.Group();
+  pumpSlide.add(fittedGroup);
+  const inspectPush = -0.18;
+  const shotgunAnimation = fixture<WeaponAnimation>({
+    name: 'Inspect',
+    time: 2.976,
+    update(): void {
+      pumpRoot.position.set(-0.03, 0.05, inspectPush);
+      pumpRoot.rotation.set(0.38, 0.89, 1.58);
+    },
+    handTarget(_side, pos, quat): void {
+      pos.set(0, -0.08, inspectPush);
+      quat.identity();
+    },
+    applyHands(): void {},
+  });
+  viewmodel.active = fixture<WeaponEntry>({
+    def: WEAPON_DEFS.shotgun,
+    group: pumpRoot,
+    model: fixture<WeaponModelRecord>({ root: pumpRoot }),
+    animation: shotgunAnimation,
+    foregripGroup: fittedGroup,
+    foregripMotion: angledShotgunMotion,
+    rhandPose: viewmodel.armR.pose,
+    lhandPose: viewmodel.armL.pose,
+    mountedOptic: null,
+  });
+  const hip = {
+    ads: false,
+    speed: 0,
+    sprint: false,
+    lowReady: false,
+    crouch: false,
+    airborne: false,
+    empty: false,
+    steadiness: 1,
+  };
+  viewmodel.update(0, hip);
+  assert(viewmodel.armL.forePivot.scale.z < 1.2, 'M590 AFG-2 inspect stays within reach');
+  assert.equal(pumpRoot.position.z, inspectPush, 'presentation preserves the native root track');
+  assert(
+    viewmodel.armL.hand.position.distanceTo(
+      angledWrist.fromArray(angledShotgunFit.position).applyMatrix4(pumpRoot.matrix)
+    ) < 1e-9,
+    'the inspect wrist remains seated in rig space'
+  );
   viewmodel.dispose();
   materials.dispose();
   assert.equal(disposed, 0, 'mounted-instance disposal never releases borrowed geometry');

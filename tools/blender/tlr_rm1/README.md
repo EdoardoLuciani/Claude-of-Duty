@@ -31,4 +31,4 @@ Printed marks and small bevel detail are baked from the freshly authored source;
 
 The optimized GLB includes `SOCKET_mount` at the saddle bed over its locating rib, plus `SOCKET_flashlight` and `SOCKET_laser` at the separate optical exits. All three point +Y forward in Blender. The regular asset build cooks this GLB as `models/attachments/tlr_rm1.runtime.glb`. Gameplay samples both emitters from the final held pose. Market inspection never activates them.
 
-Five long guns reuse their existing TOR Mini seats. The EVOLYS seats the combo on its right-side adapter and keeps the underside rail clear for the DD Vertical developer preview. The P320 seats it against the forward side of a groove so the housing can sit close to the trigger guard without clipping. The two modules are alternatives in the same shop slot.
+Every long gun shares its TOR Mini seat with the combo. The EVOLYS uses its right-side adapter, clear of either underside foregrip. The P320 seats it against the forward side of a groove so the housing can sit close to the trigger guard without clipping. The two modules are alternatives in the same shop slot.

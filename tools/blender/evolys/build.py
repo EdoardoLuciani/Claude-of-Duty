@@ -302,17 +302,15 @@ def build(output, render=False, quick=False):
     frame_matrix=Matrix.Translation(C@Vector(bottom_rail))@Matrix.Rotation(math.pi,4,'Y')
     picatinny.build_rail('Lower Picatinny',frame_matrix,-.141325,.028275,fde,hg,asset)
     empty('MOUNT_muzzle',(0,.075,barrel_end),rig)
-    # Identity keeps the emitter forward and the body below its contact datum.
-    empty('MOUNT_rail',bottom_rail,hg)
-    # Keep the combo's seat separate from the underside TOR Mini and foregrip rail.
-    side=empty('MOUNT_tlr_rm1',(.034,lower_y+.065,bottom_rail[2]-.010),hg)
+    # Both rail modules use the right-side adapter, leaving the underside for grips.
+    side=empty('MOUNT_rail',(.034,lower_y+.065,bottom_rail[2]-.010),hg)
     side.rotation_euler.y=-math.pi/2
     bpy.context.view_layer.update()
     frame=side.matrix_world
-    picatinny.build_rail('TLR side rail',frame@Matrix.Rotation(math.pi,4,'Y'),-.0226,.0226,fde,hg,asset)
+    picatinny.build_rail('Side Picatinny',frame@Matrix.Rotation(math.pi,4,'Y'),-.0226,.0226,fde,hg,asset)
     support=[(-.008,.0038),(.008,.0038),(.009,.0135),(-.009,.0135)]
     verts,faces=picatinny.prism(support,-.019,.019)
-    mesh('TLR side rail backing',[C.transposed()@(frame@Vector(v)) for v in verts],faces,fde,hg,bevel=0)
+    mesh('Side rail backing',[C.transposed()@(frame@Vector(v)) for v in verts],faces,fde,hg,bevel=0)
     # Soft 100-round pouch with a rigid lid and open fabric throat for the belt tail.
     for parent in (pouch,spare):
         fabric=box('Pouch fabric body',(-.023,-.048,-.166),(.108,.107,.125),canvas,parent,.008)
@@ -378,9 +376,13 @@ def build(output, render=False, quick=False):
         for o in objects:
             active(o);bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
             assert o.data.polygons,'Unexpected empty geometry: '+o.name
-            if o.name.startswith('Lower Picatinny '):
-                group=o.vertex_groups.new(name='LASER_mount_hardware')
-                group.add(list(range(len(o.data.vertices))),1,'REPLACE')
+            groups = ('FOREGRIP_rail',) if o.name.startswith('Lower Picatinny ') else ()
+            if o.name.startswith(('Side Picatinny ', 'Side rail backing')):
+                groups += ('LASER_mount_hardware',)
+                if o.name.startswith('Side Picatinny '):
+                    groups += ('LASER_mating_rail',)
+            for name in groups:
+                o.vertex_groups.new(name=name).add(list(range(len(o.data.vertices))),1,'REPLACE')
             if not o.data.uv_layers:
                 o.data.uv_layers.new(name='UVMap')
                 bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.uv.smart_project(angle_limit=1.15,island_margin=.01);bpy.ops.object.mode_set(mode='OBJECT')

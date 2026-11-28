@@ -68,8 +68,12 @@ def check_laser_mount(weapon):
     # EVOLYS joins the actual support parts into its handguard; the authored
     # vertex group preserves their identity without treating the whole guard as new.
     hardware_sources = []
+    mating_faces = None
     if weapon == 'evolys':
-        hardware_sources = [(bpy.data.objects['handguard_mesh'], 'LASER_mount_hardware')]
+        guard = bpy.data.objects['handguard_mesh']
+        hardware_sources = [(guard, 'LASER_mount_hardware')]
+        _, faces = geometry(guard, inverse, 'LASER_mating_rail')
+        mating_faces = set(faces)
     elif weapon in ('mpx','mcx','m590'):
         hardware_sources = [(o, None) for o in weapon_meshes if o.name.startswith('Laser rail ')]
         assert hardware_sources, (weapon, 'missing laser support hardware')
@@ -156,7 +160,8 @@ def check_laser_mount(weapon):
                         # Rail teeth/clamp mating only: never exempt the hand,
                         # adapter web, whole forend, or an entire frame mesh.
                         patch = [points[i] for i in triangles[weapon_face]]
-                        mating = obj.name.startswith(seats) and all(
+                        mating = obj.name.startswith(seats) and (
+                            mating_faces is None or triangles[weapon_face] in mating_faces) and all(
                             abs(p.x) <= .015 and (-.060 if weapon == 'p320' else -.030) <= p.y <= .035 and -.0006 <= p.z <= .015 for p in patch)
                         assert mating, (weapon, name, sample, obj.name, 'laser intersection', [tuple(p) for p in patch])
                         contact = True

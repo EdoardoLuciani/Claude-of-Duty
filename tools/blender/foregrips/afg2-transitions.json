@@ -1,0 +1,63 @@
+{
+  "peelPhase": 0.35,
+  "openFingers": 0.5,
+  "openThumbTip": 0.8,
+  "returnLeadCap": 0.65,
+  "peelOffset": [-0.0192, -0.048, 0.0259],
+  "peelRotation": [-0.42, -0.5, 0],
+  "bow": [-0.115, -0.165, -0.018],
+  "weapons": {
+    "m4": {
+      "returnLead": { "Reload_Tactical": 8, "Reload_Empty": 8 },
+      "clips": {
+        "Reload_Tactical": [0, 0.188, 1.87, 2.081],
+        "Reload_Empty": [0, 0.214, 2.77, 2.88]
+      }
+    },
+    "m590": {
+      "peelPhase": 0.28,
+      "peelOffset": [-0.014, -0.053, 0.03],
+      "peelRotation": [-0.38, -0.55, 0],
+      "bow": [-0.087, -0.094, -0.012],
+      "clips": {
+        "Reload_Tactical": [0.0085, 0.118, 0.463, 0.546],
+        "Reload_Empty": [0.207, 0.353, 0.669, 0.741]
+      }
+    },
+    "evolys": {
+      "peelOffset": [-0.02105, -0.05751, -0.02802],
+      "peelRotation": [-0.30292, -0.53, -0.04997],
+      "peelPhase": 0.42,
+      "bow": [-0.148, -0.103, -0.08],
+      "clips": {
+        "Reload_Tactical": [0.01, 0.3, 3.144, 3.371],
+        "Reload_Empty": [0.014, 0.38, 4.591, 4.768]
+      }
+    },
+    "mcx": {
+      "bow": [-0.126, -0.112, -0.018],
+      "returnLead": { "Reload_Tactical": 30, "Reload_Empty": 36 },
+      "clips": {
+        "Reload_Tactical": [0.01, 0.305, 2.029, 2.46],
+        "Reload_Empty": [0.01, 0.305, 2.936, 3.24]
+      }
+    },
+    "mpx": {
+      "peelOffset": [-0.0245, -0.0432, 0.00889],
+      "peelRotation": [-0.48023, -0.4143, -0.19302],
+      "bow": [-0.13, -0.118, -0.013],
+      "returnLead": { "Reload_Tactical": 12, "Reload_Empty": 34 },
+      "clips": {
+        "Reload_Tactical": [0, 0.205, 1.539, 1.825],
+        "Reload_Empty": [0, 0.276, 2.213, 2.477]
+      }
+    },
+    "ax338": {
+      "bow": [-0.09, -0.09, 0.01],
+      "clips": {
+        "Reload_Tactical": [0.01, 0.18, 2.57, 2.775],
+        "Reload_Empty": [0.01, 0.18, 3.32, 3.565]
+      }
+    }
+  }
+}
