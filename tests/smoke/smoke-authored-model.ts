@@ -283,6 +283,40 @@ assert.throws(
     turn
   );
   assert(solved.equals(stockWrist), 'the shell-insertion beat keeps the authored hand');
+  // Firing from an open M4 inspect starts from the displayed hand, not the new Fire pose.
+  const rifleFit = WEAPON_DEFS.rifle.fits?.foregrip?.dd_vertical;
+  assert(rifleFit);
+  const rifleRoot = datums('MOUNT_foregrip');
+  viewRig.add(rifleRoot);
+  const interrupted = createForegripMotion(rifleFit, rifleRoot);
+  const left = new Arm(-1);
+  left.hand.position.set(-0.18, -0.1, -0.09);
+  left.hand.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.4);
+  const displayed = left.hand.position.clone();
+  const displayedTurn = left.hand.quaternion.clone();
+  const pad = left.fingers[0].joints[0].quaternion;
+  const displayedPad = pad.clone();
+  const fire = fixture<WeaponAnimation>({ name: 'Fire', time: 0.01 });
+  const inspecting = fixture<WeaponAnimation>({
+    name: 'Inspect',
+    time: 0.4,
+    handTarget(_side, pos, quat): void {
+      pos.copy(displayed);
+      quat.copy(displayedTurn);
+    },
+    applyHands(): void {
+      pad.copy(displayedPad);
+    },
+  });
+  interrupted.beginRegrip(inspecting, left, new Arm(1));
+  interrupted.target(fire, viewRig, solved, turn);
+  pad.identity();
+  interrupted.apply(fire, left);
+  assert(solved.equals(displayed) && turn.equals(displayedTurn) && pad.equals(displayedPad));
+  interrupted.target(fire, viewRig, solved, turn, 1 / 60);
+  assert(solved.distanceTo(displayed) < 0.03, 'the first firing frame does not snap to the grip');
+  for (let i = 0; i < 12; i++) interrupted.target(fire, viewRig, solved, turn, 1 / 60);
+  assert(solved.distanceTo(new THREE.Vector3().fromArray(rifleFit.position)) < 1e-9);
   // A posed native skin deforms exactly as before rebasing, moved into game space.
   {
     const skinRoot = new THREE.Group();

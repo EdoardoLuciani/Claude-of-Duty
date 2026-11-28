@@ -49,7 +49,7 @@ export interface WeaponEntry {
   muzzleGroup: THREE.Group;
   foregripGroup: THREE.Group;
   /** Rest-seat calibration; used only when the slot is mounted. */
-  foregripMotion?: ForegripMotion;
+  foregripMotion: ForegripMotion | null;
   /** The weapon's own `SOCKET_muzzle`, resolved before mounting any muzzle device
    * that shares the socket name. Never look the bore exit up by name afterwards. */
   readonly baseMuzzleSocket: THREE.Object3D;

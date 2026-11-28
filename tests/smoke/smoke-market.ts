@@ -411,6 +411,19 @@ assert.equal(market.getHudState().build?.config.foregrip, null);
 assert(!weapons.applyBuild('pistol', gripBuild));
 assert.equal(market.credits, 1350);
 assert(market.beginBuild('rifle'));
+class InheritedGrip {
+  readonly optic = null;
+  readonly muzzle = null;
+  readonly rail = null;
+  get foregrip(): 'dd_vertical' {
+    return 'dd_vertical';
+  }
+}
+const inheritedGrip = new InheritedGrip();
+assert(!market.setBuild(inheritedGrip));
+assert(!weapons.setAttachments('rifle', inheritedGrip));
+assert.equal(weapons.getAttachments('rifle'), BASE_ATTACHMENTS);
+assert.equal(market.credits, 1350);
 const { dd_vertical: gripAsset, ...withoutGrip } = attachmentAssets;
 Object.assign(weapons, { _attachments: withoutGrip });
 assert(market.setBuild(gripBuild));

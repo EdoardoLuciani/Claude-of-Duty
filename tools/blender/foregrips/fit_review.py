@@ -27,7 +27,7 @@ WEAPONS = {
     'm590': ('M590', C, 'Bottom Picatinny lug', ('suppressor12g', 'm4_72'), True),
     'evolys': ('EVOLYS', C, None, ('srd762ti', 'm4_72'), False),
     'mcx': ('MCX', MCX_BASIS, FOREGRIP_ADAPTER_TOOTH, ('srd762ti', 'm4_72'), False),
-    'mpx': ('MPX', MPX_BASIS, FOREGRIP_ADAPTER_TOOTH, ('suppressor9mm',), False),
+    'mpx': ('MPX', MPX_BASIS, FOREGRIP_ADAPTER_TOOTH, ('srd762ti', 'm4_72'), False),
     'ax338': ('AX338', C, FOREGRIP_ADAPTER_TOOTH, ('suppressor338', 'm4_72'), False),
 }
 MOVING = {'bolt', 'bolt_head', 'charging_handle', 'trigger', 'dust_cover', 'mag_release', 'magazine',
@@ -255,9 +255,8 @@ def main(weapon, output):
         return attachment_source.seat(id, bpy.data.objects[socket], weapon=weapon)
 
     laser = mount('laser', 'MOUNT_rail')
-    # Match the runtime rail fit: EVOLYS has its own side seat; M590 shifts the combo forward.
-    tlr = attachment_source.seat('tlr_rm1', bpy.data.objects['MOUNT_tlr_rm1' if weapon == 'evolys' else 'MOUNT_rail'],
-                                 forward_offset=.0212652 if weapon == 'm590' else 0)
+    # Match the runtime rail fit: only EVOLYS uses a separate side mount.
+    tlr = attachment_source.seat('tlr_rm1', bpy.data.objects['MOUNT_tlr_rm1' if weapon == 'evolys' else 'MOUNT_rail'])
     mounted = {'laser': laser, 'tlr_rm1': tlr, **{id: mount(id, 'MOUNT_optic') for id in attachment_source.OPTICS},
                **{id: mount(id, 'MOUNT_muzzle') for id in muzzle_props}}
     attachments = {id: [o for o in objects if o.type == 'MESH'] for id, objects in mounted.items()}

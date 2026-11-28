@@ -312,6 +312,7 @@ export function configureWeaponAttachments(
   entry.railGroup = mounted.railGroup;
   entry.muzzleGroup = mounted.muzzleGroup;
   entry.foregripGroup = mounted.foregripGroup;
+  if (!mounted.foregripGroup.parent) entry.foregripMotion?.cancelRegrip();
   entry.laserEmitter = mounted.laserEmitter;
   entry.flashlightEmitter = mounted.flashlightEmitter;
   entry.muzzleSocket = mounted.muzzleSocket ?? entry.baseMuzzleSocket;

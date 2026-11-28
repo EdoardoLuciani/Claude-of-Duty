@@ -6,15 +6,19 @@ import type { ForegripFit } from './foregrip-fit.ts';
 import type { Arm } from './hands.ts';
 import type { WeaponAnimation } from './runtime-types.ts';
 
-const { smoothstep, lerp } = THREE.MathUtils;
+const { smoothstep, lerp, clamp } = THREE.MathUtils;
+const INTERRUPTED_REGRIP = 0.16;
 
 export interface ForegripMotion {
   target(
     animation: WeaponAnimation,
     viewRig: THREE.Object3D,
     pos: THREE.Vector3,
-    quat: THREE.Quaternion
+    quat: THREE.Quaternion,
+    dt?: number
   ): void;
+  beginRegrip(animation: WeaponAnimation, left: Arm, right: Arm): void;
+  cancelRegrip(): void;
   apply(animation: WeaponAnimation, left: Arm): void;
 }
 
@@ -38,6 +42,14 @@ export function createForegripMotion(fit: ForegripFit, root: THREE.Object3D): Fo
   const offset = new THREE.Vector3();
   const euler = new THREE.Euler();
   const joint = new THREE.Quaternion();
+  let regrip: {
+    pos: THREE.Vector3;
+    quat: THREE.Quaternion;
+    joints: { target: THREE.Quaternion; from: THREE.Quaternion }[];
+    release: number;
+    duration: number;
+    elapsed: number;
+  } | null = null;
 
   const progress = ({ name, time }: WeaponAnimation): number => {
     if (name === null) return 1;
@@ -47,6 +59,8 @@ export function createForegripMotion(fit: ForegripFit, root: THREE.Object3D): Fo
     const [start, clear, resume, seated] = times;
     return time < resume ? (time - start) / (clear - start) : (seated - time) / (seated - resume);
   };
+  const handProgress = (animation: WeaponAnimation): number =>
+    regrip ? regrip.release * (1 - regrip.elapsed / regrip.duration) : progress(animation);
   const blendJoint = (
     target: THREE.Quaternion,
     x: number,
@@ -59,13 +73,59 @@ export function createForegripMotion(fit: ForegripFit, root: THREE.Object3D): Fo
   };
 
   return {
+    beginRegrip(animation: WeaponAnimation, left: Arm, right: Arm): void {
+      const release = clamp(progress(animation), 0, 1);
+      if (release === 0) return;
+      // Reverse the released portion of the reviewed arc. Keep its stock endpoint
+      // in weapon space so the hand comes back with the receiver when Fire starts.
+      const pos = new THREE.Vector3();
+      const quat = new THREE.Quaternion();
+      animation.handTarget('left', pos, quat);
+      pos.applyMatrix4(toView.copy(root.matrix).invert());
+      quat.premultiply(fittedRotation.copy(root.quaternion).invert());
+      const joints = left.fingers.flatMap(({ root, joints }): THREE.Object3D[] => [
+        root,
+        ...joints,
+      ]);
+      joints.push(left.thumb.root, ...left.thumb.joints);
+      const displayed = joints.map(({ quaternion }): THREE.Quaternion => quaternion.clone());
+      animation.applyHands(left, right);
+      const sources = joints.map(
+        ({ quaternion }, i): { target: THREE.Quaternion; from: THREE.Quaternion } => {
+          const from = quaternion.clone();
+          quaternion.copy(displayed[i]);
+          return { target: quaternion, from };
+        }
+      );
+      left.updateFlex();
+      regrip = {
+        pos,
+        quat,
+        joints: sources,
+        release,
+        duration: INTERRUPTED_REGRIP * lerp(0.6, 1, release),
+        elapsed: 0,
+      };
+    },
+    cancelRegrip(): void {
+      regrip = null;
+    },
     target(
       animation: WeaponAnimation,
       viewRig: THREE.Object3D,
       pos: THREE.Vector3,
-      quat: THREE.Quaternion
+      quat: THREE.Quaternion,
+      dt = 0
     ): void {
-      const u = progress(animation);
+      if (regrip) {
+        regrip.elapsed += dt;
+        if (regrip.elapsed >= regrip.duration) regrip = null;
+        else {
+          pos.copy(regrip.pos).applyMatrix4(root.matrix);
+          quat.copy(root.quaternion).multiply(regrip.quat);
+        }
+      }
+      const u = handProgress(animation);
       if (u >= 1) return;
       // The M590 seat rides the forend during both Pump and empty reload.
       mount.updateWorldMatrix(true, false);
@@ -97,8 +157,12 @@ export function createForegripMotion(fit: ForegripFit, root: THREE.Object3D): Fo
       quat.copy(fittedRotation);
     },
     apply(animation: WeaponAnimation, left: Arm): void {
-      const u = progress(animation);
-      if (u >= 1) return;
+      const u = handProgress(animation);
+      if (regrip) for (const { target, from } of regrip.joints) target.copy(from);
+      if (u >= 1) {
+        if (regrip) left.updateFlex();
+        return;
+      }
       const open = smoothstep(u, 0, transitions.peelPhase);
       const away = smoothstep(u, transitions.peelPhase, 1);
       const fingers = lerp(1, transitions.openFingers, open);

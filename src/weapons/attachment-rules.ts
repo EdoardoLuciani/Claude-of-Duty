@@ -39,7 +39,8 @@ export function isAttachmentConfig(value: unknown, id: WeaponId): value is Attac
   // A missing slot reads as undefined, which every check below rejects.
   if (!isRecord(value)) return false;
   const { fits } = WEAPON_DEFS[id];
-  return SLOTS.every((slot): boolean => hasFit(fits?.[slot], value[slot]));
+  // Only own slots survive the immutable build snapshot made by the callers.
+  return SLOTS.every((slot): boolean => hasOwn(value, slot) && hasFit(fits?.[slot], value[slot]));
 }
 
 export interface OpticData {

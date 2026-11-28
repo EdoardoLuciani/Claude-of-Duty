@@ -106,12 +106,12 @@ def load(id, names=None):
     return objects, named(objects, 'MOUNT_base' if id in OPTICS else 'SOCKET_mount')
 
 
-def seat(id, mount, names=None, weapon=None, forward_offset=0):
+def seat(id, mount, names=None, weapon=None):
     """Load an attachment and parent it under a weapon mount with its datum on the
     mount origin (or the weapon's selected rail slot), so it follows the mount through
     posed clips. Returns its objects and wrapper."""
     objects, datum = load(id, names)
-    offset = Vector((0, forward_offset + RAIL_SLOTS.get(weapon, {}).get(id, 0)*picatinny.PITCH, 0))
+    offset = Vector((0, RAIL_SLOTS.get(weapon, {}).get(id, 0)*picatinny.PITCH, 0))
     wrapper = bpy.data.objects.new(f'fit check | {id}', None)
     bpy.context.scene.collection.objects.link(wrapper)
     wrapper.parent = mount
