@@ -34,7 +34,9 @@ export async function loadWeapon(
   // Fail this weapon's load, not the batch it is mounted with.
   requiredNode(model.root, 'SOCKET_muzzle');
   requiredNode(model.root, 'SOCKET_ejection');
-  for (const slot of Object.keys(WEAPON_DEFS[id].fits ?? {}))
-    requiredNode(model.root, `MOUNT_${slot}`);
+  const { fits } = WEAPON_DEFS[id];
+  for (const slot of Object.keys(fits ?? {})) requiredNode(model.root, `MOUNT_${slot}`);
+  for (const fit of Object.values(fits?.rail ?? {}))
+    if (fit.mount) requiredNode(model.root, fit.mount);
   return model;
 }
