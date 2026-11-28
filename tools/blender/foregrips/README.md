@@ -46,9 +46,11 @@ views without changing the saved scene.
 
 ## Weapon fit review
 
-`fit-review.json` holds cosmetic seats, left-hand poses and held clips.
-`dd-vertical-transitions.json` and `afg2-transitions.json` define the release,
-stock-path handoff, return and reseat times in authored clip seconds. Reloads
+The fit data lives in [`src/weapons/authored/foregrips/`](../../../src/weapons/authored/foregrips/),
+shared with the game's `src/weapons/foregrip-fit.ts`, which rejects out-of-order
+release timings at load. `fit-review.json` holds cosmetic seats, left-hand poses
+and held clips. `dd-vertical-transitions.json` and `afg2-transitions.json` define
+the release, stock-path handoff, return and reseat times in authored clip seconds. Reloads
 keep the original magazine, shell and control contact beats. Inspection keeps
 the support hand seated with the angled grip.
 
