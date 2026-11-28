@@ -438,9 +438,10 @@ changes an owned, loaded weapon synchronously outside the frame loop.
 `MOUNT_optic`/`MOUNT_rail`/`MOUNT_muzzle`/`MOUNT_foregrip` (or a fit's named rail mount) and switching
 authored hardware via `slotVisuals()`. Rail hardware, including the EVOLYS's combo
 adapter, remains part of the base model when the module is removed. The MCX, MPX and AX338 also have baked-in underside rail adapters.
-The DD Vertical seats on all six long guns; the AFG-2 seats on the M4A1 and
-M590. These verified fits clear either rail module. The active grip selects its
-own rest-seat calibration and release/regrip timings, shared with Blender.
+The DD Vertical seats on all six long guns; the AFG-2 fits all except the EVOLYS,
+whose TOR Mini uses the underside rail. The verified fits clear either rail module.
+The active grip selects its own rest-seat calibration and release/regrip timings,
+shared with Blender.
 Only a mounted foregrip overrides the support hand; weapon tracks, firing hand
 and stock contact beats remain authored. The wrist follows the animated mount,
 including the M590 forend. Both grips reduce recoil and slow aiming through

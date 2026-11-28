@@ -381,9 +381,11 @@ def build_geometry(materials):
     # Permanent cosmetic underside rail; the backing bridges the open lower slots.
     foregrip = empty('MOUNT_foregrip', (.212, 0, -.024), body)
     foregrip.rotation_euler.z = -math.pi / 2
-    box('Foregrip rail adapter backing', (.212, 0, -.0179), (.062, .022, .003), coating)
+    rear, front = -.094, .030
+    box('Foregrip rail adapter backing', (.212 + (rear + front) / 2, 0, -.0179),
+        (front - rear + .002, .022, .003), coating)
     bpy.context.view_layer.update()
     picatinny.build_rail('Foregrip rail adapter', foregrip.matrix_world @ Matrix.Rotation(math.pi, 4, 'Y'),
-                        -.030, .030, anodized, body, asset, bottom=-.005)
+                        rear, front, anodized, body, asset, bottom=-.005)
 
     return asset, [rig, mag, spare, bolt, handle, trigger, cover, case, release]

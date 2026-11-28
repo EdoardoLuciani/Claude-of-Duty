@@ -146,6 +146,7 @@ def author_hands(root,asset,parts,clips):
             empty = name=='Reload_Empty'
             # Drop clear of the fixed rails before turning toward the magazine.
             pose('left',.1,lowered(rest,.038))
+            pose('left',.245,rest+C @ Vector((-.090,-.136,.033)),p=opened)
             follow(mag,magazine,*MAG_OUT)
             follow(spare,magazine,*SPARE_IN)
             if empty:
@@ -154,8 +155,9 @@ def author_hands(root,asset,parts,clips):
                 approach,turned = contact(handle,latch,CHARGE[0]+3)
                 pose('left',(CHARGE[0]+3)/FPS,lowered(approach,.09),turned,pinch)
                 follow(handle,latch,CHARGE[0]+8,CHARGE[1]+5)
-                pose('left',2.88,lowered(approach.lerp(rest,.5),.12),turned.slerp(held['left'][1],.5),pinch)
-                pose('left',3.05,lowered(rest,.05))
+                # Return below and outboard of the longer underside adapter.
+                pose('left',2.88,lowered(approach.lerp(rest,.5),.145),turned.slerp(held['left'][1],.5),opened)
+                pose('left',3.05,lowered(rest,.103)+C @ Vector((-.045,0,0)),p=opened)
                 pose('left',3.25)
             else:
                 pose('left',2.20,lowered(rest+Vector((-.027,.014,0)),.067),p=opened)
@@ -175,8 +177,8 @@ def author_hands(root,asset,parts,clips):
             # Unwrap the fingers outside the guard at the two grip transitions.
             for t in (.045,.135,duration-.135,duration-.045):
                 key(hands['right']['wrist'],'location',pos+C @ Vector((.023,-.004,0)),t*FPS)
-            pose('left',.10,rest+C @ Vector((-.009,-.041,.009)))
-            pose('left',.19,rest+C @ Vector((-.054,-.047,.014)))
+            pose('left',.10,rest+C @ Vector((-.015,-.057,.009)))
+            pose('left',.19,rest+C @ Vector((-.054,-.062,.014)))
             pose('left',.29,rest+C @ Vector((-.096,-.113,.022)),p=opened)
             # Park relative to ready, not the rolling receiver.
             for f,offset in [
@@ -190,7 +192,7 @@ def author_hands(root,asset,parts,clips):
                       ready_to_rig.to_quaternion() @ held['left'][1])
             wrist('left',3.58,rest+C @ Vector((-.108,-.080,.024)))
             pose('left',3.75,rest+C @ Vector((-.064,-.070,.013)),p=opened)
-            pose('left',3.90,rest+C @ Vector((-.010,-.036,.006)))
+            pose('left',3.90,rest+C @ Vector((-.061,-.074,.006)),p=opened)
             pose('left',4.05)
         elif name=='Draw':
             pose('left',0,rest+C @ Vector((-.02,-.09,.06)))

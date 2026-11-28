@@ -12,7 +12,7 @@ from mathutils import Matrix, Quaternion, Vector
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import attachment_source
 import picatinny
-from attachment_source import FOREGRIP_ADAPTER_TOOTH, bounds, geometry, surface, tree
+from attachment_source import FOREGRIP_ADAPTER_SURFACES, FOREGRIP_ADAPTER_TOOTH, bounds, geometry, surface, tree
 from m4.actions import C, set_hand_pose
 from m4.animations import select_clip
 from mcx.hands import C as MCX_BASIS
@@ -314,9 +314,12 @@ def main(weapon, output):
             o.hide_render = True
 
     targets, grips, views = {}, {}, {}
+    permanent_adapter = None
     if adapter:
-        adapter_bounds = bounds(rail_meshes, rail_inverse)
+        # The groove bed continues past the last tooth on a cut-to-length rail.
+        adapter_bounds = bounds([o for o in meshes if o.name.startswith(FOREGRIP_ADAPTER_SURFACES)], rail_inverse)
         span = min(p.y for p in adapter_bounds), max(p.y for p in adapter_bounds)
+        permanent_adapter = surface([o for o in meshes if o.name.startswith('Foregrip rail adapter')], inner)
     for id, candidate in candidates.items():
         offset = candidate['slot'] * picatinny.PITCH
         _, grip = place(id, carrier, rail_frame @ Matrix.Translation((0, offset, candidate['inset'])))
@@ -343,6 +346,9 @@ def main(weapon, output):
             inverse = carrier.matrix_world.inverted()
             posed_skin = surface(skin, inverse)
             mechanism = surface([o for o in moving if shown(o)], inverse)
+            if permanent_adapter is not None:
+                assert not permanent_adapter.overlap(posed_skin), (name, frame, 'stock skin intersects underside adapter')
+                assert not permanent_adapter.overlap(mechanism), (name, frame, 'moving weapon intersects underside adapter')
             for id, target in targets.items():
                 assert not target.overlap(mechanism), (id, name, frame, 'intersects moving weapon')
                 clashes[id] += bool(target.overlap(posed_skin))

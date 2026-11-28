@@ -38,7 +38,7 @@ Game-frame metres, +Y up / -Z forward, under `AX338_RIG`:
 | `MOUNT_optic`    | Identity orientation; actual top-rail tooth contact plane                                   |
 | `MOUNT_muzzle`   | Barrel-crown seating plane for the dedicated .338 can; identity, unit scale                 |
 | `MOUNT_rail`     | Right-side KeySlot/Picatinny adapter ahead of the support hand; local +Y points inward (-X) |
-| `MOUNT_foregrip` | Fixed underside Picatinny adapter; review datum, not a catalog slot                         |
+| `MOUNT_foregrip` | Fixed underside Picatinny adapter shared by the DD Vertical and AFG-2                       |
 
 The underside adapter is part of the base forend and stays visible independently
 of the side laser.

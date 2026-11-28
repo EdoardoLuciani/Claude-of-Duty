@@ -43,7 +43,7 @@ function thumbPose(
 // trigger, thumb and three grip-pad targets under the existing joint bounds.
 const grips: Record<Side, GripFrame> = {
   right: { pos: [0.03, -0.11, 0.16], finger: [0, 0.111, -0.9938], back: [1, 0, 0] },
-  left: { pos: [-0.067, -0.04, -0.115], finger: [0.7, -0.1, -0.71], back: [-0.14, -0.985, 0.001] },
+  left: { pos: [-0.067, -0.043, -0.115], finger: [0.7, -0.1, -0.71], back: [-0.14, -0.985, 0.001] },
 };
 const sides: Partial<
   Record<

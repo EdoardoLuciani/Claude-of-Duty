@@ -166,7 +166,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     adsCant: [0, 0, 0],
     eyeRelief: 0.06,
     fits: {
-      foregrip: { dd_vertical: DD_VERTICAL_FITS.mcx },
+      foregrip: { dd_vertical: DD_VERTICAL_FITS.mcx, afg2: AFG2_FITS.mcx },
       optic: OPTIC_FITS,
       muzzle: { suppressor: { model: 'srd762ti' }, m4_72: M4_72_FIT },
       rail: { laser: {}, tlr_rm1: {} },
@@ -320,7 +320,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     // Keep the deployed peep centred without letting its housing dominate ADS.
     eyeRelief: 0.095,
     fits: {
-      foregrip: { dd_vertical: DD_VERTICAL_FITS.smg },
+      foregrip: { dd_vertical: DD_VERTICAL_FITS.smg, afg2: AFG2_FITS.smg },
       optic: OPTIC_FITS,
       muzzle: { suppressor: { model: 'srd762ti' }, m4_72: M4_72_FIT },
       rail: { laser: {}, tlr_rm1: {} },
@@ -596,7 +596,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     adsCant: [0, 0, 0],
     eyeRelief: 0.07,
     fits: {
-      foregrip: { dd_vertical: DD_VERTICAL_FITS.sniper },
+      foregrip: { dd_vertical: DD_VERTICAL_FITS.sniper, afg2: AFG2_FITS.sniper },
       optic: OPTIC_FITS,
       rail: { laser: {}, tlr_rm1: {} },
       muzzle: { suppressor: { model: 'suppressor338' }, m4_72: M4_72_FIT },

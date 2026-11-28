@@ -452,6 +452,11 @@ assert.deepEqual(weaponState('rifle').def, g, 'laser does not change the grip ha
 const angledBuild = { ...BASE_ATTACHMENTS, rail: 'laser', foregrip: 'afg2' } as const;
 assert(market.beginBuild('pistol') && !market.setBuild(angledBuild));
 assert(market.beginBuild('lmg') && !market.setBuild(angledBuild));
+for (const id of ['mcx', 'smg', 'sniper'] as const) {
+  assert(market.beginBuild(id));
+  assert(market.setBuild(angledBuild), `${id}: AFG-2 clears the TOR Mini`);
+  assert(market.setBuild({ ...angledBuild, rail: 'tlr_rm1' }), `${id}: AFG-2 clears the TLR RM 1`);
+}
 assert(market.beginBuild('rifle') && market.setBuild(angledBuild));
 assert.equal(
   market.getHudState().build?.slots.find((line): boolean => line.slot === 'foregrip')?.discarded,

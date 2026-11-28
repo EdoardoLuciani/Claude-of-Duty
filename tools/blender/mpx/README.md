@@ -53,8 +53,8 @@ bridging the crown to the shared rear mount); see the
 sits back from the front lip on the upper-right handguard chamfer and stays
 visible with or without the laser. The TOR Mini shares the rail's cant and
 still points along the bore. The separate underside Picatinny adapter is also
-part of the base handguard. `MOUNT_foregrip` is its review datum, not a catalog
-slot. The stock support hand opens and closes below this rail.
+part of the base handguard. The DD Vertical and AFG-2 share `MOUNT_foregrip`
+and use different grooves. The stock support hand opens and closes below this rail.
 
 `check.py` verifies catalog seating, iron clashes, both iron states, concurrent
 slots, fixed surfaces, every clip's mechanisms and deformed hands at 120 Hz, plus

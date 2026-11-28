@@ -40,6 +40,9 @@ function angledFit(model: keyof typeof angledTimings): ForegripFit {
 export const AFG2_FITS = {
   rifle: angledFit('m4'),
   shotgun: angledFit('m590'),
+  mcx: angledFit('mcx'),
+  smg: angledFit('mpx'),
+  sniper: angledFit('ax338'),
 };
 
 export const DD_VERTICAL_FITS = {

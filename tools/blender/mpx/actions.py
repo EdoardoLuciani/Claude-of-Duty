@@ -131,7 +131,9 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
         for k,s in [(0,0),(out-.05,0),(out-.025,1),(out,1),(out+.035,0),(1,0)]: key(mag_catch,k*d,(.0015*s,0,0))
         if empty: key(rounds,0,scale=0)
         clips[name]['magazineReleaseWindow'] = [(out-.025)*d,out*d]
-        pose('left', .07*d, [-.09, -.07, -.12], p=relaxed('left'))
+        # Drop below the longer adapter before turning toward the magazine.
+        pose('left', .055, support + Vector((0,-.028,0)))
+        pose('left', .09*d, [-.143, -.132, -.105], p=relaxed('left'))
         contact('magazine', (out-.05)*d)
         removed = Vector(ref['magazine']['pos']) + Vector((-.01, -.29, .06))
         # Tactical: glove carries the partial magazine down into the pouch.
@@ -144,7 +146,7 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
                 pm = Matrix.LocRotScale(part.location, part.rotation_quaternion, Vector((1, 1, 1)))
                 gm = CI.to_4x4() @ pm @ C.to_4x4()
                 pose('left', f/FPS, gm @ Vector(ref['magazine']['pos']), gm.to_quaternion() @ Quaternion((ref['magazine']['quaternion'][3], *ref['magazine']['quaternion'][:3])), magazine_pose(f/(d*FPS),out) if part == mag else ref['magazine']['pose'])
-        pose('left', (insert+.06)*d, [-.10, -.15, -.085], p=relaxed('left'))
+        pose('left', (insert+.06)*d, [-.133, -.15, -.085], p=relaxed('left'))
         if empty:
             for k, z in [(0, .038), (.835, .038), (.865, 0), (1, 0)]: key(bolt, k*d, (0, 0, z))
             for k, angle in [(0, 0), (.80, 0), (.84, -9), (.875, 0), (1, 0)]: key(release, k*d, rot=(0, 0, angle))
@@ -157,9 +159,11 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
                 shift = CI @ (delta @ pad-pad)
                 contact('boltRelease',f/FPS,Vector(ref['boltRelease']['pos'])+shift)
             clips[name]['boltContactWindow'] = [math.ceil(.815*d*FPS)/FPS,math.floor(.865*d*FPS)/FPS]
-            pose('left', .895*d, [-.10, -.075, -.055], p=relaxed('left'))
+            pose('left', .887*d, [-.133, -.106, -.055], p=relaxed('left'))
             pose('left', .93*d, support + Vector((0, -.034, .005)))
             clips[name]['events'].append({'time': .865*d, 'event': 'boltrelease'})
+        else:
+            pose('left', .92*d, support + Vector((0,-.046,0)))
         pose('left', .96*d)
         clips[name]['magazineClearTime'] = clear*d; clips[name]['magazineInsertTime'] = insert*d
         clips[name]['contactWindows'] = [[(out-.05)*d, (clear-.016)*d, 'magazine'], [appear*d, (insert+.025)*d, 'magazine_spare']]
@@ -207,12 +211,13 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
         # Approach below/outboard of the PM II objective. Change the curl
         # below the rail, not while the glove is already against it.
         approach = support + Vector((-.13,-.095,.05) if drawing else (-.27,-.18,.05))
-        low = support + Vector((0, -.025, 0))
+        low = support + Vector((0, -.025 if drawing else -.04, 0))
         if drawing:
             keys = [(0,r['pos'],rq,r['pose']),(.30*d,r['pos'],rq,r['pose']),(.70*d,approach,gq,r['pose']),
                     (.89*d,low,gq,r['pose']),(.95*d,low,gq,gp),(d,support,gq,gp)]
         else:
-            keys = [(0,support,gq,gp),(.03*d,support,gq,gp),(.13*d,low,gq,gp),(.28*d,approach,gq,r['pose']),
+            keys = [(0,support,gq,gp),(.03*d,support,gq,gp),(.13*d,low,gq,gp),
+                    (.20*d,low.lerp(approach,.4),gq,gp),(.28*d,approach,gq,r['pose']),
                     (.60*d,approach,gq,r['pose']),(.95*d,r['pos'],rq,r['pose']),(d,r['pos'],rq,r['pose'])]
         free_left_path(keys)
         clips[name]['events'] = [{'time': d-.0001, 'event': 'end'}]; finish(name)
