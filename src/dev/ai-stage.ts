@@ -9,13 +9,20 @@ const _forward = new THREE.Vector3();
 const _side = new THREE.Vector3();
 const _probe = new THREE.Vector3();
 
+interface StagePose {
+  crouch: boolean;
+  speed: number;
+  fire: boolean;
+  heading: THREE.Vector3;
+  reloadEvery?: number;
+  suppression?: number;
+}
+
 /**
  * Pin an agent into a photogenic combat beat: it still animates, aims and
  * fires for real, it just does not get to decide where to stand.
  */
-function updateStagedAgent(ai: AiSystem, a: Agent, dt: number): void {
-  const s = a.staged;
-  if (!s) return;
+function updateStagedAgent(ai: AiSystem, a: Agent, s: StagePose, dt: number): void {
   const p = ai.playerPosition(_player);
   a.stateTime += dt;
   a.fireCooldown -= dt;
@@ -26,11 +33,11 @@ function updateStagedAgent(ai: AiSystem, a: Agent, dt: number): void {
   a.alertness = 1;
   a.lastKnown.copy(p);
   a.lastKnownAge = 0;
-  a.crouch = !!s.crouch;
-  a.aimWeight = s.aimWeight ?? 1;
+  a.crouch = s.crouch;
+  a.aimWeight = 1;
   a.suppression = s.suppression ?? 0;
-  a.desiredSpeed = s.speed ?? 0;
-  a.wantFire = s.fire !== false;
+  a.desiredSpeed = s.speed;
+  a.wantFire = s.fire;
   if (s.speed) {
     a.hasMoveTarget = true;
     if (!a.path[0]) a.path[0] = new THREE.Vector3();
@@ -154,7 +161,6 @@ function stageSlot(
  */
 export function stageAi(ai: AiSystem, name: string): AiStats {
   if (name !== 'firefight') return ai.stats;
-  ai._updateStaged ??= (agent, dt): void => updateStagedAgent(ai, agent, dt);
   if (ai.inspect) return stageInspect(ai);
   if (!ai.grid) throw new Error('[ai] navigation is not ready');
 
@@ -189,15 +195,17 @@ export function stageAi(ai: AiSystem, name: string): AiStats {
     const yaw = Math.atan2(cam.position.x - pos.x, cam.position.z - pos.z);
     const a = ai.spawn(variant, pos, yaw);
     squad.add(a);
-    a.staged = {
+    const pose: StagePose = {
       crouch,
       speed,
       fire,
-      noDamage: true,
       heading: right.clone().multiplyScalar(-1),
-      aimWeight: 1,
-      reloadEvery: reload || 0,
+      reloadEvery: reload,
       suppression: crouch ? 0.15 : 0,
+    };
+    a.staged = {
+      noDamage: true,
+      update: (agent, dt): void => updateStagedAgent(ai, agent, pose, dt),
     };
     // stagger the burst timers so the frame catches muzzle flashes
     a.burstCooldown = ai.rng.range(0, 0.3);
@@ -246,13 +254,8 @@ function stageInspect(ai: AiSystem): AiStats {
     p.y = ai.groundAt(p.x, p.z, cam.position.y + 1.0);
     const toCam = Math.atan2(cam.position.x - p.x, cam.position.z - p.z);
     const a = ai.spawn(nm, p, toCam + extraYaw);
-    a.staged = {
-      crouch: false,
-      speed: 0,
-      fire: false,
-      aimWeight: 1,
-      heading: new THREE.Vector3(0, 0, 1),
-    };
+    const pose: StagePose = { crouch: false, speed: 0, fire: false, heading: new THREE.Vector3() };
+    a.staged = { update: (agent, dt): void => updateStagedAgent(ai, agent, pose, dt) };
   }
   return ai.stats;
 }

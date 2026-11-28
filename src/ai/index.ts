@@ -180,8 +180,6 @@ export class AiSystem {
     grenadeHolds: 0,
     pathsDeferred: 0,
   };
-  /** Capture staging installed by `src/dev/`: it drives staged agents in place of `Agent.update`. */
-  _updateStaged: ((agent: Agent, dt: number) => void) | null = null;
   /* scratch */
   _v: THREE.Vector3 = new THREE.Vector3();
   _v2: THREE.Vector3 = new THREE.Vector3();
@@ -1185,7 +1183,7 @@ export class AiSystem {
     for (let i = this.agents.length - 1; i >= 0; i--) {
       const a = this.agents[i];
       if (a.alive) {
-        if (a.staged) this._updateStaged?.(a, dt);
+        if (a.staged) a.staged.update(a, dt);
         else a.update(dt);
         alive++;
         if (!a.staged && !a.silentDeath && a.team !== 0) waveAlive++;

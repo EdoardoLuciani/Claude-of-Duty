@@ -24,20 +24,15 @@ const _axisX = new THREE.Vector3(1, 0, 0);
 const _axisY = new THREE.Vector3(0, 1, 0);
 const _stagedTracerOpts = Object.freeze({ flightTime: 0.1 });
 
-const stages = new WeakMap<FxSystem, FxStage>();
-
 export function stageFxBurst(fx: FxSystem, kind = 'wall'): FxBurstResult {
   // Shots run back to back in one session; stop the old loop before staging the next.
   if (kind === 'none' || kind === 'clear' || kind === 'off') {
-    stages.get(fx)?.clear();
     fx._debugTick = null;
     return { staged: 'none' };
   }
-  let stage = stages.get(fx);
-  if (!stage) stages.set(fx, (stage = new FxStage(fx)));
-  const staged = stage;
-  fx._debugTick = (dt): void => staged.tick(dt);
-  return staged.burst(kind);
+  const stage = new FxStage(fx);
+  fx._debugTick = (dt): void => stage.tick(dt);
+  return stage.burst(kind);
 }
 
 class FxStage {
@@ -58,12 +53,6 @@ class FxStage {
   private readonly eye = new THREE.Vector3();
 
   constructor(private readonly fx: FxSystem) {}
-
-  clear(): void {
-    this.script.length = 0;
-    this.scriptTime = 0;
-    this.scriptPeriod = 0;
-  }
 
   /** Loop staged FX across the capture's ~90-frame settle window, retaining old
    * decals/dust alongside fresh flashes instead of letting a single burst expire.

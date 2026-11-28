@@ -117,15 +117,10 @@ const HITBOXES: Array<[string, string, string, number, number]> = [
 
 let _nextId = 1;
 
+/** A capture-staged actor: excluded from combat bookkeeping and driven by `update`. */
 export interface StagedAgent {
-  crouch?: boolean;
-  speed?: number;
-  fire?: boolean;
   noDamage?: boolean;
-  heading: THREE.Vector3;
-  aimWeight?: number;
-  reloadEvery?: number;
-  suppression?: number;
+  update(agent: Agent, dt: number): void;
 }
 export interface AgentOptions {
   variant?: string;
@@ -135,7 +130,6 @@ export interface AgentOptions {
   team?: number;
   friendly?: boolean;
   name?: string;
-  staged?: StagedAgent;
   squad?: Squad | null;
   patrol?: THREE.Vector3[] | null;
 }
