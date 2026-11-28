@@ -36,8 +36,10 @@ MOVING = {'bolt', 'bolt_head', 'charging_handle', 'trigger', 'dust_cover', 'mag_
 PALM_AND_PADS = ('hand', 'thumb_1', *(f'finger_{i}_2' for i in range(4)))
 CAPTURE_CLIPS = ('Idle', 'Pump', 'Bolt_Cycle')
 SAMPLE_HZ = 120
-TRANSITIONS = json.loads(Path(__file__).with_name('dd-vertical-transitions.json').read_text())
-ANGLED_TRANSITIONS = json.loads(Path(__file__).with_name('afg2-transitions.json').read_text())
+# Shared with the game: src/weapons/foregrip-fit.ts reads the same authored data.
+DATA = attachment_source.ROOT / 'src/weapons/authored/foregrips'
+TRANSITIONS = json.loads((DATA / 'dd-vertical-transitions.json').read_text())
+ANGLED_TRANSITIONS = json.loads((DATA / 'afg2-transitions.json').read_text())
 
 
 def frames(scene, clip):
@@ -249,7 +251,7 @@ def main(weapon, output):
     skin = [obj for obj in review if obj.type == 'MESH']
     right_skin = [obj for obj in skin if obj.name.startswith(f'{label}_right_')]
     clips = json.loads(scene['clips'])
-    fits = json.loads(Path(__file__).with_name('fit-review.json').read_text())
+    fits = json.loads((DATA / 'fit-review.json').read_text())
     candidates = {id: {**fits[fit['poseFrom']][id], **fit} if 'poseFrom' in fit else fit
                   for id, fit in fits[weapon].items()}
     select_clip(parts, review, clips, 'Idle')
