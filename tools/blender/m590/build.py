@@ -324,8 +324,10 @@ def build(output, render=False, quick=False):
         rib.modifiers['Selective edge radius'].width=.0012;rib.modifiers['Selective edge radius'].segments=3
     for x in (-.0132,.0132):box('Twin action bar',(x,.040,-.290),(.0024,.004,.280),steel,forend,.0005)
     profile('Bottom rail spine',[(-.500,.014),(-.494,.009),(-.301,.009),(-.294,.014),(-.294,.018),(-.500,.018)],picatinny.NECK_HALF*2,polymer,forend,.0003)
-    for a,b in picatinny.lands(-.500,-.294,-.298):
-        loft('Bottom Picatinny lug',[[(x,.004-y,z) for x,y in picatinny.section()] for z in (a,b)],polymer,forend,0)
+    crown,groove=.004,-.298
+    empty('MOUNT_foregrip',(0,crown,groove),forend)
+    for a,b in picatinny.lands(-.500,-.294,groove):
+        loft('Bottom Picatinny lug',[[(x,crown-y,z) for x,y in picatinny.section()] for z in (a,b)],polymer,forend,0)
     for x in (-.023,.023):
         profile('Side rail transition',[(-.501,.032),(-.497,.024),(-.425,.024),(-.420,.032),(-.424,.046),(-.495,.046)],.004,polymer,forend,.0012,x=x)
         for i in range(7):

@@ -66,7 +66,7 @@ const CORES = availableParallelism();
 const JOBS = Math.max(1, Math.min(4, Math.floor(CORES / 4)));
 const THREADS = String(Math.max(1, Math.floor(CORES / JOBS)));
 
-const blender = (script: string): [string, ...string[]] => [
+const blender = (script: string, ...args: string[]): [string, ...string[]] => [
   BLENDER,
   '-b',
   '-t',
@@ -75,6 +75,7 @@ const blender = (script: string): [string, ...string[]] => [
   '1',
   '--python',
   script,
+  ...args,
 ];
 const bun = (...args: string[]): [string, ...string[]] => [process.execPath, ...args];
 
@@ -132,13 +133,18 @@ const STANDALONE_TOOLS: Partial<Record<ModelId, string[]>> = {
   railway: ['tools/blender/railway', 'tools/blender/exps3/build.py'],
   exps3: ['tools/blender/exps3'],
   tor_mini: ['tools/blender/tor_mini'],
+  dd_vertical: ['tools/blender/foregrips/build.py'],
   field_radio: ['tools/blender/field_radio/build.py'],
+};
+const BLENDER_ARGS: Partial<Record<ModelId, readonly string[]>> = {
+  dd_vertical: ['--', 'dd_vertical'],
 };
 
 /** One Blender build plus its gltfpack cook for a MODEL_COOKS entry. */
 function cookStep(id: ModelId, salt: string[]): AssetStep {
   const { directory, source, output } = MODEL_COOKS[id];
   const authored = authoredDirectory(id);
+  const args = BLENDER_ARGS[id] ?? [];
   // Weapons also depend on the shared review-arm baker and hand calibration helper.
   const tools = STANDALONE_TOOLS[id] ?? [
     `tools/blender/${id}`,
@@ -158,7 +164,13 @@ function cookStep(id: ModelId, salt: string[]): AssetStep {
             ...(authored ? [`${authored}/hand-reference.json`] : []),
           ],
     // Only this model's cook settings, so one profile edit rebuilds one model.
-    salt: [...salt, JSON.stringify(MODEL_COOKS[id]), ...modelCookBaseFlags(id), GLTFPACK_VERSION],
+    salt: [
+      ...salt,
+      JSON.stringify(MODEL_COOKS[id]),
+      ...modelCookBaseFlags(id),
+      GLTFPACK_VERSION,
+      ...args,
+    ],
     // The editable .blend is used by authoring and attachment-fit checks.
     outputs: [
       `${directory}/${source}`,
@@ -166,7 +178,7 @@ function cookStep(id: ModelId, salt: string[]): AssetStep {
       `${directory}/${source.replace(/\.glb$/, '.blend')}`,
     ],
     commands: [
-      blender(tools[0].endsWith('.py') ? tools[0] : `${tools[0]}/build.py`),
+      blender(tools[0].endsWith('.py') ? tools[0] : `${tools[0]}/build.py`, ...args),
       bun('build/models.ts', id),
     ],
   };

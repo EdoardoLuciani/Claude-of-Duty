@@ -1,8 +1,9 @@
 # Foregrip exterior assets
 
 These are original Blender game props, not functional parts or installation
-resources. Each has a standalone bake and is not registered with the normal
-asset build, Supply Market, or gameplay. `SOCKET_mount` is an origin for placing
+resources. The DD Vertical is cooked for opt-in developer captures; the AFG-2
+has a standalone art bake. Neither is available in the Supply Market or normal
+play. `SOCKET_mount` is an origin for placing
 the visual in a game scene (+Y forward and +Z inward in Blender), not a physical
 interface. The rail-facing surfaces are closed cosmetic approximations. The
 vertical grip's bottom is a shallow exterior dish, not a storage compartment.
@@ -49,9 +50,10 @@ views without changing the saved scene.
 `fit_review.py` checks rail contact, the catalog accessories and laser ray,
 and sweeps stock hands and mechanisms through the native clips. Held clips
 check the deformed support arm and optionally its clearance from the firing
-arm. The M590 mount and wrist follow the moving forend. MCX, MPX and AX338
-seat on `MOUNT_foregrip` and inherit the M4A1 wrap and review settings through
-`poseFrom`, with their own wrist positions and clip overrides where needed.
+arm. All supported weapons seat on their authored `MOUNT_foregrip`. The M590
+mount and wrist follow the moving forend. MCX, MPX and AX338 inherit the M4A1
+wrap and review settings through `poseFrom`, with their own wrist positions
+and clip overrides where needed.
 Captures compare the bare rail, the grip with the stock glove, and the fitted pose.
 
 | Game model | DD Vertical Blender fit                        | AFG-2 Blender fit                                                       |
@@ -64,8 +66,8 @@ Captures compare the bare rail, the grip with the stock glove, and the fitted po
 | AX338      | Idle, firing, and bolt cycle                   | Not reviewed                                                            |
 | P320       | No support-hand seat                           | No support-hand seat                                                    |
 
-After running `bun tools/build-assets.ts` and baking both props to their default
-output locations (omit `--output` in the bake command above), run:
+After running `bun tools/build-assets.ts` and baking the AFG-2 to its default
+output location (omit `--output` in the bake command above), run:
 
 ```sh
 for model in m4:m4a1-block-ii/m4a1-block-ii m590:m590/m590 evolys:fn-evolys-762/fn-evolys-762 \
@@ -78,10 +80,19 @@ for model in m4:m4a1-block-ii/m4a1-block-ii m590:m590/m590 evolys:fn-evolys-762/
 done
 ```
 
-These are Blender-only fits; the stock wrists and gameplay are unchanged.
-The MCX stock clears the mounted prop as it folds but crosses the fitted sleeve
-if the hand stays on. Stock fold, draw, holster, reload and inspect need
-release and regrip review in the runtime viewmodel before enabling a pair.
+For the native WebGPU held-pose preview, use the in-game weapon IDs
+`rifle`, `shotgun`, `lmg`, `mcx`, `smg` or `sniper`:
+
+```sh
+bun tools/capture.ts --weapon=shotgun --foregrip=dd_vertical --clip=pump --at=0.16 --out=/tmp/m590-grip.png
+```
+
+The preview mounts the prop and uses the reviewed support-hand pose at idle,
+while firing and through the held pump or bolt cycle. It keeps the stock hand
+motion for unreviewed transitions so they can be inspected with the grip in
+place. The MCX stock clears the prop but crosses the fitted sleeve if the hand
+stays on. Stock fold, draw, holster, reload and inspect need authored release
+and regrip before enabling a pair in the catalog.
 
 [magpul]: https://magpul.com/afg-2-angled-fore-grip.html
 [talos]: https://www.talosdefense.com/parts-upgrades/grips-stocks/magpul-angled-fore-grip-gen-2-afg2
