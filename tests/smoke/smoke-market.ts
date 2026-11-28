@@ -367,7 +367,7 @@ const attachmentAssets = {
   laser: rigidAsset('SOCKET_laser'),
   srd762ti: rigidAsset('SOCKET_muzzle'),
   m4_72: rigidAsset('SOCKET_muzzle'),
-  tlr_rm1: rigidAsset(undefined, datums('SOCKET_mount', 'SOCKET_flashlight', 'SOCKET_laser')),
+  tlr_rm1: rigidAsset('SOCKET_laser', datums('SOCKET_mount', 'SOCKET_flashlight', 'SOCKET_laser')),
 };
 Object.assign(weapons, { _attachments: attachmentAssets });
 market.openShop();
@@ -507,8 +507,11 @@ assert(market.confirmBuild());
 assert.equal(market.credits, 0, 'no refund for the replaced TOR Mini');
 assert.equal(tor.parent, null);
 assert.equal(lmgEntry.railGroup.parent, side);
-assert.equal(lmgEntry.laserEmitter, null, 'the visual combo must not drive the TOR beam');
-assert(!weaponState('lmg').laserEnabled);
+assert(
+  lmgEntry.laserEmitter && lmgEntry.flashlightEmitter,
+  'the purchased combo mounts both emitters'
+);
+assert(!weaponState('lmg').laserEnabled, 'the combo starts with its laser off');
 assert(market.setBuild(BASE_ATTACHMENTS) && market.confirmBuild());
 assert.equal(side.children.length, 0);
 assert.equal(market.credits, 0);

@@ -70,20 +70,20 @@ function makeOpticModel(
 }
 type OpticModel = ReturnType<typeof makeOpticModel>;
 
-/** Owned rigid attachment with an authored `SOCKET_mount` and, when active, an output socket. */
+/** Owned rigid attachment with an authored `SOCKET_mount` and primary output socket. */
 function makeRigidAttachment(
   gltf: GLTF,
-  output?: string
+  output: string
 ): {
   scene: THREE.Group;
   mount: THREE.Vector3;
-  output: string | undefined;
+  output: string;
   dispose(): void;
 } {
   const scene = gltf.scene;
   scene.updateMatrixWorld(true);
   const mount = requiredNode(scene, 'SOCKET_mount').getWorldPosition(new THREE.Vector3());
-  if (output) requiredNode(scene, output);
+  requiredNode(scene, output);
   const finishes = convertWeaponScene(scene);
   return { scene, mount, output, dispose: (): void => disposeAttachmentAsset(scene, finishes) };
 }
@@ -115,10 +115,8 @@ export async function loadAttachments(
     ),
     load('laser', (gltf): RigidAttachmentModel => makeRigidAttachment(gltf, 'SOCKET_laser')),
     load('tlr_rm1', (gltf): RigidAttachmentModel => {
-      // Preserve and validate both datums, but bind neither to gameplay yet.
       requiredNode(gltf.scene, 'SOCKET_flashlight');
-      requiredNode(gltf.scene, 'SOCKET_laser');
-      return makeRigidAttachment(gltf);
+      return makeRigidAttachment(gltf, 'SOCKET_laser');
     }),
     ...MUZZLE_MODELS.map((id): Promise<void> =>
       load(id, (gltf): RigidAttachmentModel => makeRigidAttachment(gltf, 'SOCKET_muzzle'))
@@ -197,10 +195,7 @@ function stageMount(
   model: WeaponModelRecord,
   slot: (typeof SLOTS)[number],
   id: keyof AttachmentAssets | null,
-  asset:
-    | { scene: THREE.Group; mount: THREE.Vector3; output?: string | undefined }
-    | null
-    | undefined,
+  asset: { scene: THREE.Group; mount: THREE.Vector3; output?: string } | null | undefined,
   mountName = `MOUNT_${slot}`
 ): { group: THREE.Group; parent: THREE.Object3D | null; socket: THREE.Object3D | null } {
   const group = new THREE.Group();
@@ -224,6 +219,7 @@ export function mountAttachments(
   assets: AttachmentAssets
 ): AttachmentMounts & {
   laserEmitter: THREE.Object3D | null;
+  flashlightEmitter: THREE.Object3D | null;
   muzzleSocket: THREE.Object3D | null;
   mountedOptic: WeaponEntry['mountedOptic'];
   sight: THREE.Vector3;
@@ -245,6 +241,8 @@ export function mountAttachments(
     railFit?.mount
   );
   rail.group.position.z = -(railFit?.forwardOffset ?? 0);
+  const flashlightEmitter =
+    config.rail === 'tlr_rm1' ? requiredNode(rail.group, 'SOCKET_flashlight') : null;
   // isAttachmentConfig guarantees a model for any installed muzzle attachment.
   const muzzleModel = fittedMuzzleModel(model.id, config.muzzle) ?? null;
   const muzzle = stageMount(model, 'muzzle', muzzleModel, muzzleModel && assets[muzzleModel]);
@@ -280,6 +278,7 @@ export function mountAttachments(
     railGroup: rail.group,
     muzzleGroup: muzzle.group,
     laserEmitter: rail.socket,
+    flashlightEmitter,
     muzzleSocket: muzzle.socket,
     mountedOptic,
     sight,
@@ -298,6 +297,7 @@ export function configureWeaponAttachments(
   entry.railGroup = mounted.railGroup;
   entry.muzzleGroup = mounted.muzzleGroup;
   entry.laserEmitter = mounted.laserEmitter;
+  entry.flashlightEmitter = mounted.flashlightEmitter;
   entry.muzzleSocket = mounted.muzzleSocket ?? entry.baseMuzzleSocket;
   entry.mountedOptic = mounted.mountedOptic;
   entry.sight.copy(mounted.sight);

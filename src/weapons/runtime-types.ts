@@ -52,6 +52,7 @@ export interface WeaponEntry {
   muzzleSocket: THREE.Object3D;
   readonly ejectionSocket: THREE.Object3D;
   laserEmitter: THREE.Object3D | null;
+  flashlightEmitter: THREE.Object3D | null;
   /** Mounted optic: live parent, mount-local sight datum and catalog presentation. */
   mountedOptic: { mount: THREE.Object3D; sight: THREE.Vector3; optic: OpticData } | null;
   def: WeaponDef;

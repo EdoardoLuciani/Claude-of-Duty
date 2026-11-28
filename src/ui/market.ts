@@ -137,7 +137,8 @@ export class MarketOverlay {
       'ow-market-inspect-help',
       this.buildPanel,
       'Optics replace removable irons and magnify the aimed view. The suppressor quiets ' +
-        'shots and shrinks the muzzle flash; the laser beam does not predict spread or drop.'
+        'shots and shrinks the muzzle flash. The TLR adds a flashlight and laser; the TOR Mini adds only a laser. ' +
+        'Neither laser predicts spread or drop.'
     );
     this.stats = new MarketStats(this.buildPanel);
     const baseCost = el('div', 'ow-market-build-base', this.buildPanel);

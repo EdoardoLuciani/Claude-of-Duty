@@ -25,6 +25,8 @@ export class PixiAmmoView {
   private name: BitmapText;
   private mode: BitmapText;
   private prompt: BitmapText;
+  private flashlight: BitmapText;
+  private laser: BitmapText;
   private bar = new Graphics()
     .rect(0, 0, 216, 3)
     .fill(0x263943)
@@ -49,6 +51,9 @@ export class PixiAmmoView {
     // Warnings/reload feedback live above the readout, not below the bottom bar.
     this.prompt = this.text('', WIDTH / 2, 4, HUD_TYPE.label, AMBER);
     this.prompt.anchor.x = 0.5;
+    this.flashlight = this.text('', 16, 101, HUD_TYPE.label, MUTED);
+    this.laser = this.text('', WIDTH - 16, 101, HUD_TYPE.label, MUTED);
+    this.laser.anchor.x = 1;
     this.bar.position.set(16, 22);
     this.fill.position.copyFrom(this.bar.position);
     this.stage.addChild(this.bar, this.fill);
@@ -139,6 +144,17 @@ export class PixiAmmoView {
     if (reloading) prompt = 'RELOADING';
     else if (empty) prompt = spares.length ? 'PRESS R TO RELOAD' : 'NO SPARE AMMO';
     this.label(this.prompt, prompt);
+    this.label(
+      this.flashlight,
+      s.flashlight === 'on'
+        ? 'LIGHT ON'
+        : s.flashlight === 'blocked'
+          ? 'LIGHT BLOCKED'
+          : s.flashlight === 'off'
+            ? 'LIGHT OFF'
+            : ''
+    );
+    this.label(this.laser, s.laser === true ? 'LASER ON' : s.laser === false ? 'LASER OFF' : '');
     const alpha =
       !reloading && empty
         ? Math.round((0.55 + 0.45 * Math.abs(Math.sin((s.time ?? 0) * 3.8))) * 1000) / 1000

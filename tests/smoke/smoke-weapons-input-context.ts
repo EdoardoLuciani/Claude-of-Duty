@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import { bindingLabel } from '../../src/core/bindings.ts';
+import type { EngineContext } from '../../src/core/context.ts';
 import { GRENADE_FUSE } from '../../src/core/grenades.ts';
 import { Input } from '../../src/core/input.ts';
 import { EventBus } from '../../src/core/registry.ts';
@@ -31,7 +32,12 @@ import { ArmedWeaponSystem, weaponState } from '../lib/ballistics-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { FRAME_SOURCES } from '../lib/frame-sources.ts';
-import { mountableWeapon, opticAsset, rigidAsset } from '../lib/weapon-attachment-fixture.ts';
+import {
+  datums,
+  mountableWeapon,
+  opticAsset,
+  rigidAsset,
+} from '../lib/weapon-attachment-fixture.ts';
 
 interface FrameOptions {
   down?: string[];
@@ -264,7 +270,16 @@ for (const [primary, first, second] of [
 // Mounted laser switches belong to the gun, not the flashlight or active slot.
 {
   const { wp, input, tap, frame, player } = makeHarness();
-  Object.assign(wp, { _attachments: { railway: opticAsset(), laser: rigidAsset('SOCKET_laser') } });
+  Object.assign(wp, {
+    _attachments: {
+      railway: opticAsset(),
+      laser: rigidAsset('SOCKET_laser'),
+      tlr_rm1: rigidAsset(
+        'SOCKET_laser',
+        datums('SOCKET_mount', 'SOCKET_laser', 'SOCKET_flashlight')
+      ),
+    },
+  });
   Object.assign(wp.viewmodel, {
     reticle: new THREE.Object3D(),
     scopeOverlay: new THREE.Object3D(),
@@ -309,6 +324,10 @@ for (const [primary, first, second] of [
     tap('KeyL');
     assert(!wp.state.laserEnabled, 'accessories block the laser switch');
     tap('Digit1');
+    assert.equal(wp.viewmodel.clipName, 'draw');
+    tap('KeyL');
+    assert(!wp.state.laserEnabled, 'drawing blocks the laser switch');
+    wp.viewmodel.stopClip();
   }
   assert(wp.beginHeal());
   tap('KeyL');
@@ -337,6 +356,34 @@ for (const [primary, first, second] of [
     assert(!weaponState(wp, 'rifle').laserEnabled, 'drop/restart clears the switch');
     assert(irons.visible, 'the mounted build is reset, not only the stored config');
   }
+
+  wp.viewmodel.stopClip();
+  wp.viewmodel.active = rifle;
+  player.ctx = createTestContext({
+    input,
+    engine: fixture<EngineContext['engine']>({ gameplaySuspended: false }),
+    providers: { weapons: wp },
+  });
+  player.flashlight = new THREE.SpotLight(0xffffff, 0);
+  assert(wp.setAttachments('rifle', { ...BASE_ATTACHMENTS, rail: 'tlr_rm1' }));
+  assert(!wp.state.laserEnabled && !player.flashlightOn, 'both TLR switches start off');
+  tap('KeyL');
+  assert(wp.state.laserEnabled && !player.flashlightOn);
+  player.setFlashlightEnabled(true);
+  tap('KeyL');
+  assert(!wp.state.laserEnabled && player.flashlightOn, 'L does not change the TLR flashlight');
+  assert(wp.setWeapon('pistol'));
+  assert(!player.flashlightOn && wp.flashlightEmitter === null, 'holster clears the light');
+  wp.setWeaponImmediate('rifle');
+  player.setFlashlightEnabled(true);
+  tap('KeyG');
+  assert(!player.flashlightOn && wp.grenadeEquipped, 'equipping a grenade clears the light');
+  player.setFlashlightEnabled(true);
+  assert(!player.flashlightOn, 'the setter cannot enable the light with busy hands');
+  wp.setWeaponImmediate('rifle');
+  player.setFlashlightEnabled(true);
+  assert(player.flashlightOn && wp.setAttachments('rifle', BASE_ATTACHMENTS));
+  assert(!player.flashlightOn && wp.flashlightEmitter === null, 'removal clears the light');
 }
 {
   const { wp, shots } = makeHarness();

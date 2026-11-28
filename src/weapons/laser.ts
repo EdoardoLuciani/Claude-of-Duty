@@ -71,6 +71,11 @@ export class WeaponLaser {
     // Sampling after the firing overlay keeps the ribbon on the lens and along
     // its -Z axis during sway, recoil and ADS alike.
     viewRayToWorld(camera, viewCamera, this.direction, this.origin);
+    this.up.subVectors(this.origin, camera.position);
+    if (physics.raycastAny(camera.position, this.up, this.up.length(), MASK.WORLD)) {
+      this.mesh.visible = false;
+      return;
+    }
     const hit = physics.raycast(this.origin, this.direction, maxRange, MASK.BULLET, owner);
     this.end.copy(hit.point);
     this.normal.copy(hit.normal);

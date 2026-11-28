@@ -11,15 +11,20 @@ const JUMP_APEX = 0.6;
 export const JUMP_SPEED = Math.sqrt(2 * Math.abs(GRAVITY) * JUMP_APEX);
 
 export const FLASHLIGHT = Object.freeze({
-  color: 0xfff4e0,
-  intensity: 14,
-  range: 19,
-  angle: (28 * Math.PI) / 180,
-  penumbra: 0.45,
+  color: 0xfff7ec,
+  intensity: 28,
+  range: 20,
+  angle: 25 * DEG,
+  penumbra: 0.42,
+  decay: 2,
+  profileSize: 128,
+  hotspotWidth: 0.22,
+  spill: 0.28,
+  spillFadeStart: 0.48,
   shadowMapSize: 1024,
-  shadowNear: 0.08,
+  shadowNear: 0.025,
   shadowBias: -0.0002,
-  shadowNormalBias: 0.015,
+  shadowNormalBias: 0.008,
 });
 
 export const STANCE = {

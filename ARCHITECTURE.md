@@ -87,8 +87,8 @@ handoff and defaults to Survival.
 
 `src/core/bindings.ts` owns default bindings, action IDs and labels. Input snapshots
 actions; gameplay consumers own their state machines. `src/ui/controls.ts` builds the
-pause-menu reference from the binding labels. F toggles the flashlight; L independently
-toggles the mounted weapon laser. Tab and wheel are cycle requests, not guaranteed swaps.
+pause-menu reference from the binding labels. F toggles the mounted TLR flashlight; L
+independently toggles the TLR or TOR Mini laser. Tab and wheel are cycle requests, not guaranteed swaps.
 
 Time contains `elapsed, raw, dt, fixed, alpha, scale, frame`; interpolate with
 `alpha`. Respect `config.q` feature flags and particle/decal/shadow budgets.
@@ -283,9 +283,14 @@ HDR exposure asynchronously samples unexposed world beauty with at most one read
 pending, excluding fog, TAA, viewmodel and post effects. Smoothing freezes with paused
 time. Keep the approved key/limits/bias.
 
-Player owns one always-present shadowed spotlight. F/`setFlashlightEnabled()`
-changes intensity, not light count; shadow updates run only while on. Death/restart
-switch it off; pause/shop preserve it.
+Player owns one retained shadowed spotlight with a procedural hotspot/spill profile.
+F and `setFlashlightEnabled(true)` require live controls and a held TLR. Weapons
+samples the mounted emitter after the final viewmodel pose and maps it into world
+space; there is no camera fallback. If the lens crosses a world surface or the
+beam hits inside its shadow near plane, the light goes dark without changing its
+switch. Only actual emission requests shadow updates. The switch starts off and
+clears on holster, weapon swap, busy hands, module change, death and restart.
+Pausing or opening the shop freezes the switch and beam without updating shadows.
 
 Unexpected GPU loss is terminal and stops the loop; intentional destruction is not
 a gameplay failure. Init/prewarm must not publish readiness after loss. Detach owned
@@ -409,8 +414,8 @@ ownership, so a rejected build never drops the old gun.
 enables a verified fit and holds its data (`fits.optic[id].eyeRelief`, optional
 `railSlots` at `PICATINNY_PITCH`, `fits.muzzle[id].model`, and optional rail mount override
 and local forward offset). TOR Mini and TLR share one rail slot even on the EVOLYS's
-separate seats; confirming replacement discards the old module without refund. The TLR
-is a visual-only option: neither of its emitters is wired to the player or preview.
+separate seats; confirming replacement discards the old module without refund. The
+TLR supplies both emitters in gameplay. Market inspection clones never emit light or a laser.
 The suppressor shares a catalog ID across its can models. The M4-72 Brake shares
 one model across its verified fits. Stock, suppressor and brake are mutually exclusive.
 `isAttachmentConfig()` is the shared compatibility rule for gameplay, URL/debug input
@@ -436,7 +441,7 @@ datum and reads the reviewed held hand pose without changing the stored build.
 Instances follow authored parents/animation, never a baked live pose;
 ADS uses the rest-pose optic datum in the weapon frame, while the reticle
 follows the live mount. The mount commit resolves the sight datum, eye relief,
-`OpticData`, laser emitter and muzzle socket on the viewmodel entry. Separately,
+`OpticData`, rail emitter datums and muzzle socket on the viewmodel entry. Separately,
 `buildDef(id, config)` resolves suppression, optic ADS FOV/sensitivity (undefined
 defers to player config), ADS time and recoil from the authored `WeaponDef`.
 Attachment multipliers multiply across slots from the authored definition, never onto a
@@ -471,9 +476,11 @@ the zeroed sight line with the viewmodel's ADS weight. Hip poses rest on that ze
 Hip aim error is therefore sway: `HIP_SWAY` times the stance/movement `steadiness`
 (`SPREAD_MODS`, also applied to the cone) that `ViewState` carries to the viewmodel.
 The HUD hides the screen-centre crosshair while a gun is out.
-L toggles per-weapon state across swaps and pause/shop; new mounts start on,
-removal/drop/restart/death switch off. Busy hands hide the beam and block L.
-The laser changes no AI perception; the flashlight keeps separate light ownership.
+L toggles a per-weapon switch across swaps and pause/shop. A new TOR Mini starts on;
+a new TLR starts off. Removal/drop/restart/death switch it off. Holstering, drawing
+and busy hands hide the beam and block L. If the lens has clipped through world
+geometry, the beam stays hidden until clear. The weapon HUD reports the held
+module’s output; neither emitter changes AI perception.
 
 `tools/blender/soldiers/` builds seeded parametric soldiers; a Bun GLTFExporter cook
 preserves the runtime joint/attribute format. `tools/export-models.ts` validates and

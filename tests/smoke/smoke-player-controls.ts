@@ -8,6 +8,7 @@ import type { EngineEventMap } from '../../src/core/events.ts';
 import { Input } from '../../src/core/input.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
 import { CharacterController } from '../../src/physics/character.ts';
+import { PhysicsSystem } from '../../src/physics/index.ts';
 import { CameraRig } from '../../src/player/camera.ts';
 import { HealController } from '../../src/player/heal.ts';
 import { Health } from '../../src/player/health.ts';
@@ -17,6 +18,8 @@ import { LEDGE_NONE } from '../../src/player/mantle.ts';
 import { Movement } from '../../src/player/movement.ts';
 import { FLASHLIGHT, HEALING, MOVE } from '../../src/player/tuning.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
+import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
+import type { Viewmodel } from '../../src/weapons/viewmodel.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture as partialFixture } from '../lib/fixture.ts';
 
@@ -47,7 +50,17 @@ function fixture(): PlayerFixture {
   weapons.beginHeal = (): boolean => true;
   weapons.endHeal = (): void => {};
   weapons.setHealProgress = (): void => {};
-  const ctx = createTestContext({ input, providers: { weapons, player } });
+  const ctx = createTestContext({
+    input,
+    engine: partialFixture<EngineContext['engine']>({ gameplaySuspended: false }),
+    providers: { weapons, player },
+  });
+  weapons.ctx = ctx;
+  weapons.player = player;
+  weapons.viewmodel = partialFixture<Viewmodel>({
+    active: partialFixture<WeaponEntry>({ id: 'rifle', flashlightEmitter: new THREE.Object3D() }),
+    clipName: null,
+  });
   ctx.config.fov = 75;
   ctx.config.adsFovScale = 0.62;
   ctx.config.adsSensScale = 0.7;
@@ -61,8 +74,8 @@ function fixture(): PlayerFixture {
   player.rig = new CameraRig(ctx);
   player.health = new Health(ctx, player.rig);
   player.healCtrl = new HealController(player);
-  player.flashlightOn = false;
-  player.flashlight = new THREE.SpotLight();
+  player.flashlight = new THREE.SpotLight(FLASHLIGHT.color, 0);
+  player.physics = new PhysicsSystem();
   player.movement.probe = new LedgeProbe(null);
   player.movement.probe.probe = (): typeof LEDGE_NONE => LEDGE_NONE;
   const character = new CharacterController(new StaticWorld());
@@ -95,6 +108,7 @@ function fixture(): PlayerFixture {
     input.beginFrame();
     for (let i = 0; i < steps; i++) player.fixedUpdate(ctx.time.fixed, ctx);
     player.update(dt, ctx);
+    player.updateMountedFlashlight(dt);
     input.endFrame();
   }
   return { input, player, ctx, events, frame };
@@ -119,6 +133,8 @@ for (const steps of [0, 1, 3]) {
   player.update(1 / 60, ctx);
   input.endFrame();
   assert.equal(player.flashlightOn, true, `${steps} fixed steps: F toggles in update`);
+  assert.equal(player.flashlight.intensity, 0, 'switch waits for the final weapon pose');
+  player.updateMountedFlashlight(1 / 60);
   assert.equal(player.flashlight.intensity, FLASHLIGHT.intensity);
   assert.equal(input.action('use'), false, 'F never activates interact');
   assert.equal(
@@ -144,6 +160,7 @@ for (const steps of [0, 1, 3]) {
 for (const guard of ['zero-dt', 'control-disabled', 'input-disabled', 'frozen', 'dead']) {
   const { player, input, frame } = fixture();
   player.setFlashlightEnabled(true);
+  player.updateMountedFlashlight(1 / 60);
   if (guard === 'control-disabled') player.setControlEnabled(false);
   if (guard === 'input-disabled') input.enabled = false;
   if (guard === 'frozen') input.frozen = true;
@@ -156,9 +173,37 @@ for (const guard of ['zero-dt', 'control-disabled', 'input-disabled', 'frozen', 
   assert.equal(player.flashlight.shadow.needsUpdate, guard !== 'dead');
 }
 {
-  const { player } = fixture();
+  const { player, ctx, frame } = fixture();
+  const active = ctx.get('weapons').viewmodel.active;
+  assert(active?.flashlightEmitter);
+  const emitter = active.flashlightEmitter;
+  active.flashlightEmitter = null;
   player.setFlashlightEnabled(true);
+  frame({ down: ['KeyF'] });
+  assert.equal(
+    player.flashlight.intensity,
+    0,
+    'neither the setter nor F can light an unequipped gun'
+  );
+  assert(!player.flashlightOn);
+  active.flashlightEmitter = emitter;
+  emitter.position.set(0.2, -0.1, -0.5);
+  emitter.rotation.y = Math.PI / 2;
+  ctx.camera.position.set(3, 2, 1);
+  ctx.camera.quaternion.identity();
+  ctx.camera.fov = 90;
+  ctx.viewCamera.fov = (Math.atan(0.5) * 360) / Math.PI;
+  player.setFlashlightEnabled(true);
+  player.updateMountedFlashlight(1 / 60);
   const light = player.flashlight;
+  assert(light.position.distanceTo(new THREE.Vector3(3.4, 1.8, 0.5)) < 1e-8);
+  assert(light.target.position.distanceTo(new THREE.Vector3(2.4, 1.8, 0.5)) < 1e-8);
+  player.physics.raycastAny = (): boolean => true;
+  player.updateMountedFlashlight(1 / 60);
+  assert(
+    player.flashlightOn && light.intensity === 0 && !light.shadow.needsUpdate,
+    'a clipped lens does not light past the wall'
+  );
   player.respawn();
   assert.equal(player.flashlightOn, false, 'restart/respawn switches off');
   assert.equal(

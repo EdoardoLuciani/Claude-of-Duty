@@ -566,6 +566,7 @@ export class Viewmodel {
       muzzleSocket,
       ejectionSocket: requiredNode(model.root, 'SOCKET_ejection'),
       laserEmitter: null,
+      flashlightEmitter: null,
       mountedOptic: null,
       def,
       model,

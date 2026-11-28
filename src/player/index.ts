@@ -11,7 +11,9 @@ import type { EngineEventMap } from '../core/events.ts';
 import { DEG, clamp, clamp01, lerp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
+import { MASK } from '../physics/surfaces.ts';
 import { CameraRig } from './camera.ts';
+import { makeFlashlightProfile } from './flashlight-profile.ts';
 import { HealController } from './heal.ts';
 import { Health } from './health.ts';
 import { LowHealthPass } from './lowhealth.ts';
@@ -69,8 +71,9 @@ export class PlayerSystem {
   declare ctx: PlayerContext;
   declare physics: PlayerPhysics;
   declare rng: Rng;
-  declare flashlightOn: boolean;
+  private lightEnabled = false;
   declare flashlight: THREE.SpotLight;
+  private readonly toFlashlight = new THREE.Vector3();
   declare _unregisterPass: (() => void) | null;
   /** Per-weapon ADS overrides, published by `weapons` once a gun is held. */
   declare adsFovScale: number | undefined;
@@ -231,16 +234,18 @@ export class PlayerSystem {
     }
 
     // One permanent spot/shadow slot: toggling changes intensity, never count.
-    this.flashlightOn = false;
     this.flashlight = new THREE.SpotLight(
       FLASHLIGHT.color,
       0,
       FLASHLIGHT.range,
       FLASHLIGHT.angle,
       FLASHLIGHT.penumbra,
-      2
+      FLASHLIGHT.decay
     );
     this.flashlight.name = 'player-flashlight';
+    this.flashlight.map = makeFlashlightProfile();
+    // A valid direction for shadow prewarm before any held weapon can emit.
+    this.flashlight.target.position.z = -1;
     this.flashlight.castShadow = true;
     this.flashlight.shadow.mapSize.setScalar(
       Math.min(FLASHLIGHT.shadowMapSize, ctx.config.q.shadowMapSize)
@@ -250,7 +255,6 @@ export class PlayerSystem {
     this.flashlight.shadow.normalBias = FLASHLIGHT.shadowNormalBias;
     this.flashlight.shadow.autoUpdate = false;
     ctx.scene.add(this.flashlight, this.flashlight.target);
-    this.lateUpdate();
 
     // ---- incoming damage / suppression ----------------------------------
     const on = <K extends keyof PlayerEventsMap>(
@@ -380,24 +384,60 @@ export class PlayerSystem {
     this._publishState();
   }
 
-  setFlashlightEnabled(enabled: boolean): void {
-    this.flashlightOn = enabled && !this.health.dead;
-    this.flashlight.intensity = this.flashlightOn ? FLASHLIGHT.intensity : 0;
-    this.flashlight.shadow.needsUpdate = this.flashlightOn;
+  get flashlightOn(): boolean {
+    return this.lightEnabled;
   }
 
-  lateUpdate(): void {
-    const camera = this.ctx.camera;
-    this.flashlight.position.copy(camera.position);
-    this.flashlight.target.position
-      .set(0, 0, -1)
-      .applyQuaternion(camera.quaternion)
-      .add(camera.position);
-    this.flashlight.shadow.needsUpdate = this.flashlightOn;
+  /** Enabling requires the same held module and live controls as a key press. Off is unconditional. */
+  setFlashlightEnabled(enabled: boolean): void {
+    if (enabled === this.flashlightOn) return;
+    if (enabled) {
+      const { ctx } = this;
+      const weapons = ctx.peek('weapons');
+      if (
+        this.health.dead ||
+        !this.controlEnabled ||
+        !weapons?.flashlightEmitter ||
+        weapons.debugMode !== null ||
+        !ctx.input.enabled ||
+        ctx.input.frozen ||
+        ctx.time.scale <= 0 ||
+        ctx.engine.gameplaySuspended
+      )
+        return;
+      // Do not illuminate from the previous pose; wait for the final viewmodel transform.
+      this.lightEnabled = true;
+    } else {
+      this.lightEnabled = false;
+      this.flashlight.intensity = 0;
+      this.flashlight.shadow.needsUpdate = false;
+    }
+  }
+
+  /** Called by weapons after its final late pose; no camera-origin fallback. */
+  updateMountedFlashlight(dt: number): void {
+    if (!this.flashlightOn || dt <= 0) return;
+    const { flashlight: light, ctx } = this;
+    const direction = light.target.position;
+    if (
+      this.health.dead ||
+      !ctx.peek('weapons')?.mountedFlashlightWorld(light.position, direction)
+    ) {
+      this.setFlashlightEnabled(false);
+      return;
+    }
+    const fromCamera = this.toFlashlight.subVectors(light.position, ctx.camera.position);
+    // Hold the switch state if the first-person model briefly crosses a wall.
+    // Don't project from its far side, or past a surface inside the shadow near plane.
+    const blocked =
+      this.physics.raycastAny(ctx.camera.position, fromCamera, fromCamera.length(), MASK.WORLD) ||
+      this.physics.raycastAny(light.position, direction, FLASHLIGHT.shadowNear, MASK.WORLD);
+    direction.add(light.position);
+    light.intensity = blocked ? 0 : FLASHLIGHT.intensity;
+    light.shadow.needsUpdate = !blocked;
   }
 
   async prewarmMaterials(ctx: PlayerContext): Promise<{ ok: boolean; reason?: string }> {
-    this.lateUpdate();
     // Weapons already warm the world casters. Survival also needs the skinned caster.
     const result = (await ctx.peek('ai')?.prewarmShadowCaster(this.flashlight)) ?? { ok: true };
     this.flashlight.shadow.needsUpdate = false;
@@ -411,6 +451,7 @@ export class PlayerSystem {
     d.active = true;
     d.elapsed = 0;
 
+    this.setFlashlightEnabled(false);
     this.setControlEnabled(false);
     this.adsRequested = false;
 
@@ -1033,8 +1074,12 @@ export class PlayerSystem {
       this.physics?.removeCollider(this.hitbox);
       this.hitbox = null;
     }
-    this.ctx.scene.remove(this.flashlight, this.flashlight.target);
-    this.flashlight.shadow.dispose();
+    if (this.flashlight) {
+      this.setFlashlightEnabled(false);
+      this.ctx.scene.remove(this.flashlight, this.flashlight.target);
+      this.flashlight.map?.dispose();
+      this.flashlight.dispose();
+    }
     this._unregisterPass?.();
     this.lowHealthPass?.dispose();
     this.lowHealthPass = null;
