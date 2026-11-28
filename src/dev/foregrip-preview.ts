@@ -24,7 +24,8 @@ const FIT_MODELS = {
 export async function mountForegripPreview(
   entry: WeaponEntry,
   viewRig: THREE.Object3D,
-  renderer: Parameters<typeof loadWeaponGLTF>[0]
+  renderer: Parameters<typeof loadWeaponGLTF>[0],
+  isCurrent: () => boolean
 ): Promise<void> {
   const id = entry.id;
   if (!hasOwn(FIT_MODELS, id)) throw new Error(`[capture] ${id} has no DD Vertical seat`);
@@ -46,7 +47,7 @@ export async function mountForegripPreview(
   const socket = requiredNode(scene, 'SOCKET_mount').getWorldPosition(new THREE.Vector3());
   const materials = convertWeaponScene(scene, undefined, true);
   const release = (): void => disposeAttachmentAsset(scene, materials);
-  if (entry.group.parent !== viewRig || mount.getObjectByName(PREVIEW_NODE)) {
+  if (!isCurrent() || mount.getObjectByName(PREVIEW_NODE)) {
     release();
     return;
   }
