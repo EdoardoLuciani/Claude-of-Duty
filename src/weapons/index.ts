@@ -410,6 +410,7 @@ export class WeaponSystem {
       def,
       attachments: BASE_ATTACHMENTS,
       laserEnabled: false,
+      flashlightEnabled: false,
       pattern: buildRecoilPattern(def, Rng),
       mag: def.magSize,
       chambered: true,
@@ -489,6 +490,7 @@ export class WeaponSystem {
     configureWeaponAttachments(entry, config, this._attachments);
     if (config.rail !== state.attachments.rail) {
       state.laserEnabled = config.rail === 'laser'; // TOR Mini retains its existing on-mount default.
+      state.flashlightEnabled = false;
       if (this.activeId === id) this._hideModuleEffects();
     }
     this._storeBuild(state, Object.freeze({ ...config }));
@@ -512,6 +514,7 @@ export class WeaponSystem {
   _resetAttachments(id: WeaponId): void {
     const state = this._requireState(id);
     state.laserEnabled = false;
+    state.flashlightEnabled = false;
     if (state.attachments === BASE_ATTACHMENTS) return;
     this._storeBuild(state, BASE_ATTACHMENTS);
     const entry = this._viewmodel?.weapons.get(id);
@@ -769,6 +772,25 @@ export class WeaponSystem {
     return this.canUseRailModule && entry?.id === this.activeId ? entry.flashlightEmitter : null;
   }
 
+  /** Change the held module's switch only with live player controls. */
+  setFlashlightEnabled(enabled: boolean): void {
+    const { ctx, player, state } = this;
+    if (
+      !state ||
+      state.flashlightEnabled === enabled ||
+      !player?.controlEnabled ||
+      !this.flashlightEmitter ||
+      this.debugMode !== null ||
+      !ctx.input.enabled ||
+      ctx.input.frozen ||
+      ctx.time.scale <= 0 ||
+      ctx.engine.gameplaySuspended
+    )
+      return;
+    state.flashlightEnabled = enabled;
+    if (!enabled) player.suppressFlashlight();
+  }
+
   /** Sample only the live instance, after viewmodel animation and firing vibration. */
   mountedFlashlightWorld(origin: THREE.Vector3, direction: THREE.Vector3): boolean {
     const emitter = this.flashlightEmitter;
@@ -781,7 +803,7 @@ export class WeaponSystem {
   }
 
   private _hideModuleEffects(): void {
-    this.player?.setFlashlightEnabled(false);
+    this.player?.suppressFlashlight();
     if (this._laser) this._laser.mesh.visible = false;
   }
 
@@ -829,9 +851,9 @@ export class WeaponSystem {
     const player = this.player;
     h.flashlight = !held?.flashlightEmitter
       ? null
-      : !player?.flashlightOn
+      : !s.flashlightEnabled
         ? 'off'
-        : player.flashlight.intensity > 0
+        : player && player.flashlight.intensity > 0
           ? 'on'
           : 'blocked';
     h.laser = held?.laserEmitter ? (this._laser?.mesh.visible ?? false) : null;

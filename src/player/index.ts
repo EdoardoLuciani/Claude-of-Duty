@@ -71,7 +71,6 @@ export class PlayerSystem {
   declare ctx: PlayerContext;
   declare physics: PlayerPhysics;
   declare rng: Rng;
-  private lightEnabled = false;
   declare flashlight: THREE.SpotLight;
   private readonly toFlashlight = new THREE.Vector3();
   declare _unregisterPass: (() => void) | null;
@@ -364,7 +363,7 @@ export class PlayerSystem {
     ) {
       this.setFlashlightEnabled(!this.flashlightOn);
     }
-    if (this.health.dead) this.setFlashlightEnabled(false);
+    if (this.health.dead) this.suppressFlashlight();
 
     this._updateAds(dt);
     this._drainMovementEvents();
@@ -384,34 +383,21 @@ export class PlayerSystem {
     this._publishState();
   }
 
+  /** The active build's switch, not whether its beam is currently visible. */
   get flashlightOn(): boolean {
-    return this.lightEnabled;
+    return this.ctx.peek('weapons')?.state?.flashlightEnabled ?? false;
   }
 
-  /** Enabling requires the same held module and live controls as a key press. Off is unconditional. */
   setFlashlightEnabled(enabled: boolean): void {
-    if (enabled === this.flashlightOn) return;
-    if (enabled) {
-      const { ctx } = this;
-      const weapons = ctx.peek('weapons');
-      if (
-        this.health.dead ||
-        !this.controlEnabled ||
-        !weapons?.flashlightEmitter ||
-        weapons.debugMode !== null ||
-        !ctx.input.enabled ||
-        ctx.input.frozen ||
-        ctx.time.scale <= 0 ||
-        ctx.engine.gameplaySuspended
-      )
-        return;
-      // Do not illuminate from the previous pose; wait for the final viewmodel transform.
-      this.lightEnabled = true;
-    } else {
-      this.lightEnabled = false;
-      this.flashlight.intensity = 0;
-      this.flashlight.shadow.needsUpdate = false;
-    }
+    this.ctx.peek('weapons')?.setFlashlightEnabled(enabled);
+  }
+
+  /** Stop emission without touching the installed module's switch. */
+  suppressFlashlight(): void {
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- may run before light initialization
+    if (!this.flashlight) return;
+    this.flashlight.intensity = 0;
+    this.flashlight.shadow.needsUpdate = false;
   }
 
   /** Called by weapons after its final late pose; no camera-origin fallback. */
@@ -423,7 +409,7 @@ export class PlayerSystem {
       this.health.dead ||
       !ctx.peek('weapons')?.mountedFlashlightWorld(light.position, direction)
     ) {
-      this.setFlashlightEnabled(false);
+      this.suppressFlashlight();
       return;
     }
     const fromCamera = this.toFlashlight.subVectors(light.position, ctx.camera.position);
@@ -451,7 +437,7 @@ export class PlayerSystem {
     d.active = true;
     d.elapsed = 0;
 
-    this.setFlashlightEnabled(false);
+    this.suppressFlashlight();
     this.setControlEnabled(false);
     this.adsRequested = false;
 
@@ -951,7 +937,7 @@ export class PlayerSystem {
   }
 
   respawn(index = 0): void {
-    this.setFlashlightEnabled(false);
+    this.suppressFlashlight();
     const world = this.ctx.peek('world');
     const sp = world?.spawn(index);
     this.health.reset(true);
@@ -1075,7 +1061,6 @@ export class PlayerSystem {
       this.hitbox = null;
     }
     if (this.flashlight) {
-      this.setFlashlightEnabled(false);
       this.ctx.scene.remove(this.flashlight, this.flashlight.target);
       this.flashlight.map?.dispose();
       this.flashlight.dispose();

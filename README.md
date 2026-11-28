@@ -7,8 +7,9 @@
 Claude of Duty is a first-person survival shooter. Scout the market district before the first
 wave, then hold out as enemy waves grow larger. Spend the credits you earn between waves on
 supplies, new weapons, and attachments. Each weapon can carry either the TOR Mini laser
-or the TLR RM 1 flashlight/laser combo. The flashlight starts off and turns off when you
-put that weapon away. Or choose **Training Grounds** to try a build for free.
+or the TLR RM 1 flashlight/laser combo. Each combo remembers its flashlight switch;
+putting the weapon away hides the beam without changing the switch. Or choose
+**Training Grounds** to try a build for free.
 
 Every player weapon except the P320 Full-Size can fit the M4-72 Brake. It reduces upward kick at
 the cost of slower aiming and keeps the normal shot sound. Preview the fitted model and compare

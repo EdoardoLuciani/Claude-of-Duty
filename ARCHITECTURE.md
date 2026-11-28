@@ -284,13 +284,15 @@ pending, excluding fog, TAA, viewmodel and post effects. Smoothing freezes with 
 time. Keep the approved key/limits/bias.
 
 Player owns one retained shadowed spotlight with a procedural hotspot/spill profile.
-F and `setFlashlightEnabled(true)` require live controls and a held TLR. Weapons
+F and `setFlashlightEnabled()` require live controls and a held TLR. Weapons
 samples the mounted emitter after the final viewmodel pose and maps it into world
 space; there is no camera fallback. If the lens crosses a world surface or the
 beam hits inside its shadow near plane, the light goes dark without changing its
-switch. Only actual emission requests shadow updates. The switch starts off and
-clears on holster, weapon swap, busy hands, module change, death and restart.
-Pausing or opening the shop freezes the switch and beam without updating shadows.
+switch. Only actual emission requests shadow updates. The switch belongs to the
+installed TLR and starts off; only the player changes it. Holstering, swapping,
+busy hands, vaulting and death suppress emission without changing the switch.
+Removing the combo or starting a new run discards the switch with the build.
+Pause and the shop freeze the current beam without updating shadows.
 
 Unexpected GPU loss is terminal and stops the loop; intentional destruction is not
 a gameplay failure. Init/prewarm must not publish readiness after loss. Detach owned

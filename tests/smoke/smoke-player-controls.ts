@@ -47,8 +47,6 @@ function fixture(): PlayerFixture {
   const player = new PlayerSystem();
   const events: HealEvent[] = [];
   const weapons = new WeaponSystem();
-  weapons.beginHeal = (): boolean => true;
-  weapons.endHeal = (): void => {};
   weapons.setHealProgress = (): void => {};
   const ctx = createTestContext({
     input,
@@ -57,9 +55,13 @@ function fixture(): PlayerFixture {
   });
   weapons.ctx = ctx;
   weapons.player = player;
+  weapons.states.set('rifle', weapons._makeState('rifle'));
   weapons.viewmodel = partialFixture<Viewmodel>({
     active: partialFixture<WeaponEntry>({ id: 'rifle', flashlightEmitter: new THREE.Object3D() }),
     clipName: null,
+    stopClip(): void {},
+    holdBandage(): void {},
+    endBandage(): void {},
   });
   ctx.config.fov = 75;
   ctx.config.adsFovScale = 0.62;
@@ -169,7 +171,7 @@ for (const guard of ['zero-dt', 'control-disabled', 'input-disabled', 'frozen', 
     player._death.active = true;
   }
   frame({ down: ['KeyF'], dt: guard === 'zero-dt' ? 0 : 1 / 60, steps: 0 });
-  assert.equal(player.flashlightOn, guard !== 'dead', `${guard} blocks F; only death switches off`);
+  assert(player.flashlightOn, `${guard} blocks F without resetting the switch`);
   assert.equal(player.flashlight.shadow.needsUpdate, guard !== 'dead');
 }
 {
@@ -204,13 +206,27 @@ for (const guard of ['zero-dt', 'control-disabled', 'input-disabled', 'frozen', 
     player.flashlightOn && light.intensity === 0 && !light.shadow.needsUpdate,
     'a clipped lens does not light past the wall'
   );
-  player.respawn();
-  assert.equal(player.flashlightOn, false, 'restart/respawn switches off');
-  assert.equal(
-    player.flashlight,
-    light,
-    'toggles and restart preserve the permanent light identity'
+  player.physics.raycastAny = (): boolean => false;
+  player.movement.mantleMotion.active = true;
+  player.updateMountedFlashlight(1 / 60);
+  player.setFlashlightEnabled(false);
+  assert(
+    player.flashlightOn && light.intensity === 0,
+    'a mantle suspends the beam and blocks switching'
   );
+  player.movement.mantleMotion.active = false;
+  player.updateMountedFlashlight(1 / 60);
+  assert.equal(
+    light.intensity,
+    FLASHLIGHT.intensity,
+    'the same weapon resumes its light after the mantle'
+  );
+  player.respawn();
+  assert(
+    player.flashlightOn && light.intensity === 0,
+    'respawn suppresses output, not the retained build switch'
+  );
+  assert.equal(player.flashlight, light, 'the spotlight is retained');
 }
 
 for (const steps of [1, 3]) {
@@ -305,8 +321,8 @@ for (const [code, stance] of [
   );
   frame({ down: ['KeyF', 'KeyT'] });
   assert.ok(
-    player.flashlightOn && input.action('use') && player.healCtrl.active,
-    'F/T do not interrupt heal hold'
+    !player.flashlightOn && input.action('use') && player.healCtrl.active,
+    'F cannot switch a stowed light, and F/T do not interrupt the heal hold'
   );
   for (let i = 0; i < 180 && player.healCtrl.active; i++) frame();
   assert.deepEqual(

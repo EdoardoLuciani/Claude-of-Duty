@@ -19,6 +19,7 @@ export interface WeaponState {
   /** The gun's one stored build; its viewmodel entry only holds the mounted instances. */
   attachments: AttachmentConfig;
   laserEnabled: boolean;
+  flashlightEnabled: boolean;
   pattern: Float32Array;
   mag: number;
   chambered: boolean;
