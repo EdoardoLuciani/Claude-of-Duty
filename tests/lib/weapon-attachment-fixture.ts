@@ -28,8 +28,8 @@ export function opticAsset(scene = datums('MOUNT_base', 'SOCKET_sight')): Assets
 
 /** Owned rigid record: `SOCKET_mount` plus any gameplay output socket. */
 export function rigidAsset(
-  output?: 'SOCKET_laser' | 'SOCKET_muzzle',
-  scene = output ? datums('SOCKET_mount', output) : datums('SOCKET_mount')
+  output: 'SOCKET_laser' | 'SOCKET_muzzle',
+  scene = datums('SOCKET_mount', output)
 ): Assets['laser'] {
   return { scene, mount: datum(scene, 'SOCKET_mount'), output, dispose(): void {} };
 }
@@ -47,6 +47,7 @@ export function mountableWeapon(
   | 'baseMuzzleSocket'
   | 'muzzleSocket'
   | 'laserEmitter'
+  | 'flashlightEmitter'
   | 'mountedOptic'
   | 'sight'
 > {
@@ -76,6 +77,7 @@ export function mountableWeapon(
     baseMuzzleSocket: muzzleSocket,
     muzzleSocket,
     laserEmitter: null,
+    flashlightEmitter: null,
     mountedOptic: null,
     sight: new THREE.Vector3(),
   };

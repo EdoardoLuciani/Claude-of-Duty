@@ -18,6 +18,8 @@ export interface AmmoState {
   lethalCount?: number;
   cooking?: boolean;
   grenadeEquipped?: boolean;
+  flashlight?: 'off' | 'on' | 'blocked' | null;
+  laser?: boolean | null;
 }
 
 export interface EquipmentSlot {

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import { bindingLabel } from '../../src/core/bindings.ts';
+import type { EngineContext } from '../../src/core/context.ts';
 import { GRENADE_FUSE } from '../../src/core/grenades.ts';
 import { Input } from '../../src/core/input.ts';
 import { EventBus } from '../../src/core/registry.ts';
@@ -31,7 +32,12 @@ import { ArmedWeaponSystem, weaponState } from '../lib/ballistics-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { FRAME_SOURCES } from '../lib/frame-sources.ts';
-import { mountableWeapon, opticAsset, rigidAsset } from '../lib/weapon-attachment-fixture.ts';
+import {
+  datums,
+  mountableWeapon,
+  opticAsset,
+  rigidAsset,
+} from '../lib/weapon-attachment-fixture.ts';
 
 interface FrameOptions {
   down?: string[];
@@ -89,10 +95,11 @@ function makeHarness(): WeaponHarness {
   });
   wp.ctx = createTestContext({
     input,
+    engine: fixture<EngineContext['engine']>({ gameplaySuspended: false }),
     scene: new THREE.Scene(),
     camera: new THREE.PerspectiveCamera(),
     events: new EventBus(),
-    providers: { player, ui: wp.ui },
+    providers: { player, ui: wp.ui, weapons: wp },
   });
   wp.rng = new Rng(372);
   // A projectile spawn is the only per-pellet side effect of an accepted shot,
@@ -264,7 +271,16 @@ for (const [primary, first, second] of [
 // Mounted laser switches belong to the gun, not the flashlight or active slot.
 {
   const { wp, input, tap, frame, player } = makeHarness();
-  Object.assign(wp, { _attachments: { railway: opticAsset(), laser: rigidAsset('SOCKET_laser') } });
+  Object.assign(wp, {
+    _attachments: {
+      railway: opticAsset(),
+      laser: rigidAsset('SOCKET_laser'),
+      tlr_rm1: rigidAsset(
+        'SOCKET_laser',
+        datums('SOCKET_mount', 'SOCKET_laser', 'SOCKET_flashlight')
+      ),
+    },
+  });
   Object.assign(wp.viewmodel, {
     reticle: new THREE.Object3D(),
     scopeOverlay: new THREE.Object3D(),
@@ -309,6 +325,10 @@ for (const [primary, first, second] of [
     tap('KeyL');
     assert(!wp.state.laserEnabled, 'accessories block the laser switch');
     tap('Digit1');
+    assert.equal(wp.viewmodel.clipName, 'draw');
+    tap('KeyL');
+    assert(!wp.state.laserEnabled, 'drawing blocks the laser switch');
+    wp.viewmodel.stopClip();
   }
   assert(wp.beginHeal());
   tap('KeyL');
@@ -337,6 +357,57 @@ for (const [primary, first, second] of [
     assert(!weaponState(wp, 'rifle').laserEnabled, 'drop/restart clears the switch');
     assert(irons.visible, 'the mounted build is reset, not only the stored config');
   }
+
+  wp.viewmodel.stopClip();
+  wp.viewmodel.active = rifle;
+  player.ctx = wp.ctx;
+  assert(wp.physics);
+  player.physics = wp.physics;
+  player.flashlight = new THREE.SpotLight(0xffffff, 0);
+  const combo = { ...BASE_ATTACHMENTS, rail: 'tlr_rm1' } as const;
+  const pistol = wp.viewmodel.weapons.get('pistol');
+  assert(pistol);
+  Object.assign(pistol, { def: weaponState(wp, 'pistol').def, ...mountableWeapon('pistol') });
+  assert(wp.setAttachments('pistol', combo) && wp.setAttachments('rifle', combo));
+  assert(!wp.state.laserEnabled && !player.flashlightOn, 'both TLR switches start off');
+  tap('KeyL');
+  assert(wp.state.laserEnabled && !player.flashlightOn);
+  player.setFlashlightEnabled(true);
+  tap('KeyL');
+  assert(!wp.state.laserEnabled && player.flashlightOn, 'L does not change the TLR flashlight');
+  player.updateMountedFlashlight(1 / 60);
+  assert(player.flashlight.intensity > 0 && wp.setWeapon('pistol'));
+  assert(player.flashlightOn && player.flashlight.intensity === 0, 'holster suppresses the beam');
+  wp.setWeaponImmediate('pistol');
+  wp.viewmodel.active = pistol;
+  assert(!player.flashlightOn, 'another fitted weapon does not inherit the switch');
+  wp.setWeaponImmediate('rifle');
+  wp.viewmodel.active = rifle;
+  player.updateMountedFlashlight(1 / 60);
+  assert(
+    player.flashlightOn && player.flashlight.intensity > 0,
+    'drawing the rifle resumes its beam'
+  );
+  tap('KeyG');
+  player.setFlashlightEnabled(false);
+  assert(
+    player.flashlightOn && player.flashlight.intensity === 0,
+    'busy hands suppress the beam and reject toggles'
+  );
+  wp.setWeaponImmediate('rifle');
+  assert(wp.setAttachments('rifle', BASE_ATTACHMENTS));
+  assert(!player.flashlightOn && wp.setAttachments('rifle', combo), 'removal discards the switch');
+  player.setFlashlightEnabled(true);
+  wp._onPlayerDeath();
+  assert(
+    player.flashlightOn && player.flashlight.intensity === 0,
+    'death stops emission without changing the switch'
+  );
+  wp.resetForNewGame();
+  assert(
+    !player.flashlightOn && wp.flashlightEmitter === null,
+    'new run discards the combo and switch'
+  );
 }
 {
   const { wp, shots } = makeHarness();

@@ -7,7 +7,7 @@ import { clamp, clamp01, damp } from '../core/math.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { PlayableMap } from '../core/playable-maps.ts';
 import type { WeaponMode } from '../weapons/defs.ts';
-import { AmmoPanel } from './ammo.ts';
+import { AmmoPanel, type AmmoState } from './ammo.ts';
 import { Compass, ScoreBar } from './compass.ts';
 import { Crosshair } from './crosshair.ts';
 import { DamageArcs } from './damage.ts';
@@ -64,11 +64,12 @@ const HUD_DEFAULTS = {
   nextWaveIn: 0,
   time: 0,
 };
-type HudState = Omit<typeof HUD_DEFAULTS, 'fireMode'> & {
-  fireMode: WeaponMode;
-  cooking?: boolean;
-  grenadeEquipped?: boolean;
-};
+type HudState = Omit<typeof HUD_DEFAULTS, 'fireMode'> &
+  Pick<AmmoState, 'flashlight' | 'laser'> & {
+    fireMode: WeaponMode;
+    cooking?: boolean;
+    grenadeEquipped?: boolean;
+  };
 type UiContext = EngineContext;
 
 /** Shared-device Pixi HUD with native menus; lateUpdate follows the final camera pose.
@@ -465,6 +466,8 @@ export class UiSystem {
       s.lethalCount = ws.lethalCount;
       s.cooking = ws.cooking;
       s.grenadeEquipped = ws.grenadeEquipped;
+      s.flashlight = ws.flashlight;
+      s.laser = ws.laser;
     }
 
     const gameState = ctx.peek('game')?.getHudState();

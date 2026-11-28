@@ -103,6 +103,9 @@ interface WeaponHudState {
   lethalCount: number;
   cooking: boolean;
   grenadeEquipped: boolean;
+  /** Null when the held weapon doesn't have that emitter. */
+  flashlight: 'off' | 'on' | 'blocked' | null;
+  laser: boolean | null;
   /** Whether the screen-centre crosshair applies: hip shots follow the bore, a throw does not. */
   crosshair: boolean;
 }
@@ -278,6 +281,8 @@ export class WeaponSystem {
     lethalCount: GRENADES_PER_LIFE,
     cooking: false,
     grenadeEquipped: false,
+    flashlight: null,
+    laser: null,
     crosshair: false,
   };
 
@@ -405,6 +410,7 @@ export class WeaponSystem {
       def,
       attachments: BASE_ATTACHMENTS,
       laserEnabled: false,
+      flashlightEnabled: false,
       pattern: buildRecoilPattern(def, Rng),
       mag: def.magSize,
       chambered: true,
@@ -482,7 +488,11 @@ export class WeaponSystem {
     const entry = this._viewmodel?.weapons.get(id);
     if (!entry) return false;
     configureWeaponAttachments(entry, config, this._attachments);
-    if (config.rail !== state.attachments.rail) state.laserEnabled = config.rail === 'laser';
+    if (config.rail !== state.attachments.rail) {
+      state.laserEnabled = config.rail === 'laser'; // TOR Mini retains its existing on-mount default.
+      state.flashlightEnabled = false;
+      if (this.activeId === id) this._hideModuleEffects();
+    }
     this._storeBuild(state, Object.freeze({ ...config }));
     if (this.activeId === id) {
       this.viewmodel.reticle.visible = false;
@@ -504,11 +514,12 @@ export class WeaponSystem {
   _resetAttachments(id: WeaponId): void {
     const state = this._requireState(id);
     state.laserEnabled = false;
+    state.flashlightEnabled = false;
     if (state.attachments === BASE_ATTACHMENTS) return;
     this._storeBuild(state, BASE_ATTACHMENTS);
     const entry = this._viewmodel?.weapons.get(id);
     if (entry) configureWeaponAttachments(entry, BASE_ATTACHMENTS, this._attachments);
-    if (id === this.activeId && this._laser) this._laser.mesh.visible = false;
+    if (id === this.activeId) this._hideModuleEffects();
   }
 
   _hasMesh(id: WeaponId): boolean {
@@ -742,6 +753,60 @@ export class WeaponSystem {
     return this._switchTo !== null;
   }
 
+  private get canUseRailModule(): boolean {
+    const clip = this._viewmodel?.clipName;
+    return (
+      !this.disabled &&
+      !this.player?.dead &&
+      !this.player?.mantling &&
+      this.owned.has(this.activeId) &&
+      !this.switching &&
+      clip !== 'holster' &&
+      clip !== 'draw' &&
+      this._hands.state === 'weapon'
+    );
+  }
+
+  get flashlightEmitter(): THREE.Object3D | null {
+    const entry = this._viewmodel?.active;
+    return this.canUseRailModule && entry?.id === this.activeId ? entry.flashlightEmitter : null;
+  }
+
+  /** Change the held module's switch only with live player controls. */
+  setFlashlightEnabled(enabled: boolean): void {
+    const { ctx, player, state } = this;
+    if (
+      !state ||
+      state.flashlightEnabled === enabled ||
+      !player?.controlEnabled ||
+      !this.flashlightEmitter ||
+      this.debugMode !== null ||
+      !ctx.input.enabled ||
+      ctx.input.frozen ||
+      ctx.time.scale <= 0 ||
+      ctx.engine.gameplaySuspended
+    )
+      return;
+    state.flashlightEnabled = enabled;
+    if (!enabled) player.suppressFlashlight();
+  }
+
+  /** Sample only the live instance, after viewmodel animation and firing vibration. */
+  mountedFlashlightWorld(origin: THREE.Vector3, direction: THREE.Vector3): boolean {
+    const emitter = this.flashlightEmitter;
+    if (!emitter) return false;
+    emitter.updateWorldMatrix(true, false);
+    origin.setFromMatrixPosition(emitter.matrixWorld);
+    direction.set(0, 0, -1).transformDirection(emitter.matrixWorld);
+    viewRayToWorld(this.ctx.camera, this.ctx.viewCamera, direction, origin);
+    return true;
+  }
+
+  private _hideModuleEffects(): void {
+    this.player?.suppressFlashlight();
+    if (this._laser) this._laser.mesh.visible = false;
+  }
+
   get firing(): boolean {
     return this._sinceShot < 0.12;
   }
@@ -782,6 +847,16 @@ export class WeaponSystem {
     h.lethalCount = this.grenades;
     h.cooking = this.cooking;
     h.grenadeEquipped = this.grenadeEquipped;
+    const held = this.canUseRailModule ? vm?.active : null;
+    const player = this.player;
+    h.flashlight = !held?.flashlightEmitter
+      ? null
+      : !s.flashlightEnabled
+        ? 'off'
+        : player && player.flashlight.intensity > 0
+          ? 'on'
+          : 'blocked';
+    h.laser = held?.laserEmitter ? (this._laser?.mesh.visible ?? false) : null;
     h.crosshair = this.grenadeEquipped;
     return h;
   }
@@ -868,6 +943,7 @@ export class WeaponSystem {
     this._stowGrenade();
     this._stowRadio();
     this._switchTo = id;
+    this._hideModuleEffects();
     this._tubeLoop = false;
     // A burst queued on the outgoing gun must not resume when it comes back.
     this._burstLeft = 0;
@@ -943,6 +1019,7 @@ export class WeaponSystem {
 
   beginHeal(): boolean {
     if (!this.canBeginHeal() || !this._hands.hold('bandage')) return false;
+    this._hideModuleEffects();
     this._viewmodel?.stopClip();
     this._viewmodel?.holdBandage();
     return true;
@@ -1375,6 +1452,7 @@ export class WeaponSystem {
       if (this.grenades > 0) {
         this._stowRadio();
         if (!this._hands.hold('grenade')) return;
+        this._hideModuleEffects();
         // Arming interrupts a reload in progress, like a weapon switch does.
         if (this.reloading) this._viewmodel?.stopClip();
         this._viewmodel?.holdGrenade();
@@ -1535,7 +1613,7 @@ export class WeaponSystem {
    *  throw without releasing it — the release beat must fire exactly once. */
   _onPlayerDeath(): void {
     for (const state of this.states.values()) state.laserEnabled = false;
-    if (this._laser) this._laser.mesh.visible = false;
+    this._hideModuleEffects();
     this._dropCookedGrenade();
     this._stowGrenade(true);
     this._stowRadio();
@@ -1567,6 +1645,7 @@ export class WeaponSystem {
 
   _equipRadio(): boolean {
     if (!this._hands.hold('radio')) return false;
+    this._hideModuleEffects();
     this._radioCursor = 0;
     if (this.reloading) this._viewmodel?.stopClip();
     this._viewmodel?.holdRadio();
@@ -1656,9 +1735,10 @@ export class WeaponSystem {
     // ---- input -----------------------------------------------------------
     if (live) {
       if (
+        dt > 0 &&
         input.actionPressed('laser') &&
-        s.attachments.rail === 'laser' &&
-        this._hands.state === 'weapon'
+        s.attachments.rail !== null &&
+        this.canUseRailModule
       )
         s.laserEnabled = !s.laserEnabled;
       if (input.actionPressed('reload')) this.reload();
@@ -1787,6 +1867,7 @@ export class WeaponSystem {
     this._emitPendingShots(vm);
 
     this.player?.applyFireVibe(vm.anchor);
+    this.player?.updateMountedFlashlight(dt);
 
     // ---- deferred shell ejection ---------------------------------------
     for (const q of this._shellQueue) {
@@ -1817,14 +1898,7 @@ export class WeaponSystem {
     const def = this.current;
     const physics = this.physics;
     const showLaser =
-      laser &&
-      emitter &&
-      def &&
-      physics &&
-      this.state?.laserEnabled &&
-      !this.disabled &&
-      !this.player?.dead &&
-      this._hands.state === 'weapon';
+      laser && emitter && def && physics && this.state?.laserEnabled && this.canUseRailModule;
     if (laser) laser.mesh.visible = false;
 
     if (showLaser) {
@@ -1920,6 +1994,7 @@ export class WeaponSystem {
     // Finish a bolt cycle cut short by the swap; stopClip() below drops its chamber event.
     this.chamberFromMagazine(true);
     this._switchTo = null;
+    if (this.activeId !== id) this._hideModuleEffects();
     this.activeId = id;
     // A forced swap can skip the release beat, but not a committed throw.
     this._stowGrenade(true);
