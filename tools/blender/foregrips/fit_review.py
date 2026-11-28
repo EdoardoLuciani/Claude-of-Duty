@@ -19,16 +19,15 @@ from mpx.actions import C as MPX_BASIS
 from review_hands import author_review_hands
 from tor_mini.mounts import PROFILES
 
-# Review label, hand basis, carrier, rail origin, tooth prefix, catalog muzzle
-# props, and whether the carrier slides. On adapter models the datum defines the
-# carrier and rail frame; EVOLYS joins its rail into the guard.
+# Review label, hand basis, tooth prefix, catalog muzzle props, and whether
+# the carrier slides. EVOLYS joins its rail into the guard.
 WEAPONS = {
-    'm4': ('M4', C, 'handguard', (.250, .04645), 'RIS II bottom tooth', ('srd762ti', 'm4_72'), False),
-    'm590': ('M590', C, 'forend', (.298, .004), 'Bottom Picatinny lug', ('suppressor12g', 'm4_72'), True),
-    'evolys': ('EVOLYS', C, 'handguard', None, None, ('srd762ti', 'm4_72'), False),
-    'mcx': ('MCX', MCX_BASIS, None, None, FOREGRIP_ADAPTER_TOOTH, ('srd762ti', 'm4_72'), False),
-    'mpx': ('MPX', MPX_BASIS, None, None, FOREGRIP_ADAPTER_TOOTH, ('suppressor9mm',), False),
-    'ax338': ('AX338', C, None, None, FOREGRIP_ADAPTER_TOOTH, ('suppressor338', 'm4_72'), False),
+    'm4': ('M4', C, 'RIS II bottom tooth', ('srd762ti', 'm4_72'), False),
+    'm590': ('M590', C, 'Bottom Picatinny lug', ('suppressor12g', 'm4_72'), True),
+    'evolys': ('EVOLYS', C, None, ('srd762ti', 'm4_72'), False),
+    'mcx': ('MCX', MCX_BASIS, FOREGRIP_ADAPTER_TOOTH, ('srd762ti', 'm4_72'), False),
+    'mpx': ('MPX', MPX_BASIS, FOREGRIP_ADAPTER_TOOTH, ('suppressor9mm',), False),
+    'ax338': ('AX338', C, FOREGRIP_ADAPTER_TOOTH, ('suppressor338', 'm4_72'), False),
 }
 MOVING = {'bolt', 'bolt_head', 'charging_handle', 'trigger', 'dust_cover', 'mag_release', 'magazine',
           'magazine_spare', 'spent_case', 'shell_insert', 'feed_cover', 'pouch', 'pouch_spare', 'belt_rig',
@@ -161,10 +160,11 @@ def capture(output, label, view):
 
 def main(weapon, output):
     scene = bpy.context.scene
-    label, basis, carrier_name, origin, tooth_prefix, muzzle_props, moving_carrier = WEAPONS[weapon]
+    label, basis, tooth_prefix, muzzle_props, moving_carrier = WEAPONS[weapon]
     rig_name, collection, _, _ = PROFILES[weapon]
-    datum = bpy.data.objects['MOUNT_foregrip'] if carrier_name is None else None
-    carrier = datum.parent if datum else bpy.data.objects[carrier_name]
+    datum = bpy.data.objects['MOUNT_foregrip']
+    carrier = datum.parent
+    adapter = tooth_prefix == FOREGRIP_ADAPTER_TOOTH
     rig = bpy.data.objects[rig_name]
     parts = list(bpy.data.collections[collection].objects)
     review = list(bpy.data.collections[f'{label} | authored hands (shared appearance)'].objects)
@@ -188,11 +188,7 @@ def main(weapon, output):
     mounted = {'laser': laser, **{id: mount(id, 'MOUNT_optic') for id in attachment_source.OPTICS},
                **{id: mount(id, 'MOUNT_muzzle') for id in muzzle_props}}
     attachments = {id: [o for o in objects if o.type == 'MESH'] for id, objects in mounted.items()}
-    if datum:
-        rail_frame = datum.matrix_world.copy()
-    else:
-        groove, bottom = origin or (rig_inverse @ bpy.data.objects['MOUNT_rail'].matrix_world.translation).yz
-        rail_frame = rig.matrix_world @ Matrix.Translation((0, groove, bottom))
+    rail_frame = datum.matrix_world.copy()
     rail_inverse = rail_frame.inverted()
     rail_in_carrier = inner @ rail_frame
     other_guard = None
@@ -238,7 +234,7 @@ def main(weapon, output):
             o.hide_render = True
 
     targets, grips, views = {}, {}, {}
-    if datum:
+    if adapter:
         adapter_bounds = bounds(rail_meshes, rail_inverse)
         span = min(p.y for p in adapter_bounds), max(p.y for p in adapter_bounds)
     for id, candidate in candidates.items():
@@ -246,7 +242,7 @@ def main(weapon, output):
         _, grip = place(id, carrier, rail_frame @ Matrix.Translation((0, offset, candidate['inset'])))
         grip_bounds = bounds(grip, rail_inverse)
         assert max(p.z for p in grip_bounds) < picatinny.SLOT_DEPTH, (id, 'crown reaches the groove bed')
-        if datum:
+        if adapter:
             assert all(span[0] <= p.y <= span[1] for p in grip_bounds), (id, 'grip overhangs the adapter')
         target = surface(grip, rig_inverse)
         assert target.overlap(seats), (id, 'floating above the bottom rail')

@@ -23,7 +23,7 @@ import { WEAPON_DEFS, type WeaponId } from './defs.ts';
 import type { WeaponEntry, WeaponModelRecord } from './runtime-types.ts';
 
 /** MIL-STD-1913 groove pitch (tools/blender/picatinny.py): one `railSlots` step. */
-const PICATINNY_PITCH = 0.394 * 0.0254;
+export const PICATINNY_PITCH = 0.394 * 0.0254;
 
 /** The owned asset releases shared geometry and finishes; instances never do. */
 function disposeAttachmentAsset(scene: THREE.Group, finishes: WeaponSceneMaterials): void {

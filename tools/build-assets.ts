@@ -66,7 +66,7 @@ const CORES = availableParallelism();
 const JOBS = Math.max(1, Math.min(4, Math.floor(CORES / 4)));
 const THREADS = String(Math.max(1, Math.floor(CORES / JOBS)));
 
-const blender = (script: string): [string, ...string[]] => [
+const blender = (script: string, ...args: string[]): [string, ...string[]] => [
   BLENDER,
   '-b',
   '-t',
@@ -75,6 +75,7 @@ const blender = (script: string): [string, ...string[]] => [
   '1',
   '--python',
   script,
+  ...args,
 ];
 const bun = (...args: string[]): [string, ...string[]] => [process.execPath, ...args];
 
@@ -132,6 +133,7 @@ const STANDALONE_TOOLS: Partial<Record<ModelId, string[]>> = {
   railway: ['tools/blender/railway', 'tools/blender/exps3/build.py'],
   exps3: ['tools/blender/exps3'],
   tor_mini: ['tools/blender/tor_mini'],
+  dd_vertical: ['tools/blender/foregrips/build.py'],
   field_radio: ['tools/blender/field_radio/build.py'],
 };
 
@@ -166,7 +168,10 @@ function cookStep(id: ModelId, salt: string[]): AssetStep {
       `${directory}/${source.replace(/\.glb$/, '.blend')}`,
     ],
     commands: [
-      blender(tools[0].endsWith('.py') ? tools[0] : `${tools[0]}/build.py`),
+      blender(
+        tools[0].endsWith('.py') ? tools[0] : `${tools[0]}/build.py`,
+        ...(id === 'dd_vertical' ? ['--', id] : [])
+      ),
       bun('build/models.ts', id),
     ],
   };

@@ -258,10 +258,11 @@ def build_geometry(materials):
         screw=cyl('RIS II mounting screw',(x,y,HG_REAR-.0025),.0032,.005,steel,axis='Z',sides=24)
         cut(screw,cyl('CUT',(x,y,HG_REAR+.0005),.00145,.002,None,None,'Z',6,0))
     # Identical rail profile on top/bottom/sides; rotate, never scale its head.
+    guard_groove,bottom_radius=-.250,.02855
     def rail(name,z0,z1,side='top',mat=fde):
         angle=0 if side=='top' else math.pi if side=='bottom' else -side*math.pi/2
-        radius=.0286 if side=='top' else .02855 if side=='bottom' else .028321
-        origin=-.067 if name=='Upper receiver rail' else -.250
+        radius=.0286 if side=='top' else bottom_radius if side=='bottom' else .028321
+        origin=-.067 if name=='Upper receiver rail' else guard_groove
         def rings(outline,a,b):
             return [[(x*math.cos(angle)-y*math.sin(angle),
                       BORE+x*math.sin(angle)+y*math.cos(angle),z)
@@ -474,8 +475,9 @@ def build_geometry(materials):
         if o.type=='MESH' and o.parent in (mag,round_live):
             clone=o.copy();clone.data=o.data;asset.objects.link(clone);clone.parent=spare if o.parent==mag else round_spare;clone.name=o.name+' | spare'
     # Right RIS II seat: TOR Mini sits outboard, ahead of the support hand and FSP.
-    rail_mount=empty('MOUNT_rail',(.028321,BORE,-.250-16*picatinny.PITCH),guard_root)
+    rail_mount=empty('MOUNT_rail',(.028321,BORE,guard_groove-16*picatinny.PITCH),guard_root)
     rail_mount.rotation_euler.y=-math.pi/2
+    empty('MOUNT_foregrip',(0,BORE-bottom_radius,guard_groove),guard_root)
     parts=[rig,bolt,head,handle,trigger,cover,release,mag,spare,case,round_live,round_spare]
     parents=[body,muzzle_device,muzzle_adapter,guard_root,stock_root,irons_root,low_block,bolt,head,handle,trigger,cover,release,mag,spare,case,round_live,round_spare]
     return asset,parts,parents,(front_post,front_tip,stalk,cup)

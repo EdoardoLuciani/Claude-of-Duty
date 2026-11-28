@@ -43,6 +43,9 @@ if (!isWeaponId(WEAPON)) throw new Error(`Unknown weapon: ${WEAPON}`);
 const OPTIC = args.optic;
 const RAIL = args.rail;
 const MUZZLE = args.muzzle;
+const FOREGRIP = args.foregrip;
+if (FOREGRIP !== undefined && (FOREGRIP !== 'dd_vertical' || WEAPON === 'pistol' || args.list))
+  throw new Error('Use --foregrip=dd_vertical with a long-gun capture.');
 const requested: unknown = {
   optic: OPTIC === undefined || OPTIC === 'none' ? null : OPTIC,
   muzzle: MUZZLE === undefined || MUZZLE === 'none' ? null : MUZZLE,
@@ -126,6 +129,11 @@ try {
           config: ATTACHMENTS,
         }
       );
+    if (FOREGRIP)
+      await page.evaluate((id): Promise<void> => {
+        if (!window.__PREVIEW_DD_VERTICAL__) throw new Error('foregrip preview API unavailable');
+        return window.__PREVIEW_DD_VERTICAL__(id);
+      }, WEAPON);
     if (args.list) {
       const shots: unknown = await page.evaluate('Object.keys(window.__SHOTS__ ?? {})');
       console.log(JSON.stringify(shots, null, 2));

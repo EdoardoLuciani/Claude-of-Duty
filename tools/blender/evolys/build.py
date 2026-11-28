@@ -297,11 +297,13 @@ def build(output, render=False, quick=False):
     # FN's studio profile shows a direct underside rail below the molded covers.
     lower_y=zy(0,336)[1]
     box('Lower Picatinny spine',(0,lower_y+.007,-.3072),(picatinny.NECK_HALF*2,.008,.1696),fde,hg,.0002)
-    frame_matrix=Matrix.Translation(C@Vector((0,lower_y,-.363725)))@Matrix.Rotation(math.pi,4,'Y')
+    bottom_rail=(0,lower_y,-.363725)
+    empty('MOUNT_foregrip',bottom_rail,hg)
+    frame_matrix=Matrix.Translation(C@Vector(bottom_rail))@Matrix.Rotation(math.pi,4,'Y')
     picatinny.build_rail('Lower Picatinny',frame_matrix,-.141325,.028275,fde,hg,asset)
     empty('MOUNT_muzzle',(0,.075,barrel_end),rig)
     # Identity keeps the emitter forward and the body below its contact datum.
-    empty('MOUNT_rail',(0,lower_y,-.363725),hg)
+    empty('MOUNT_rail',bottom_rail,hg)
     # Soft 100-round pouch with a rigid lid and open fabric throat for the belt tail.
     for parent in (pouch,spare):
         fabric=box('Pouch fabric body',(-.023,-.048,-.166),(.108,.107,.125),canvas,parent,.008)
