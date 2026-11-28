@@ -122,7 +122,6 @@ def draft_transition(candidate, controls, rig, basis, name, clip, carrier, carri
     rest = wrist.location.copy()
     peel = basis @ Vector(profile.get('peelOffset', TRANSITIONS['peelOffset']))
     bow = basis @ Vector(profile.get('bow', TRANSITIONS['bow']))
-    park = basis @ Vector(profile['parkOffset']) if name == 'Stock_Fold' else None
     phase = TRANSITIONS['peelPhase']
     timing = profile['clips'][name]
     start, clear, resume, seated = timing
@@ -135,12 +134,11 @@ def draft_transition(candidate, controls, rig, basis, name, clip, carrier, carri
         opened_t = smoothstep(u, 0, phase)
         away = smoothstep(u, phase, 1)
         anchor = rest + slide
-        target = stock if park is None else anchor + park
         lead = return_lead if time >= timing[2] else 0
         arc = 4 * away * (1 - away)
         boost = arc * lead * away**16
         swing = arc + cap * boost / (cap + boost)
-        wrist.location = (anchor + peel * opened_t).lerp(target, away) + bow * swing
+        wrist.location = (anchor + peel * opened_t).lerp(stock, away) + bow * swing
         wrist.keyframe_insert('location', frame=frame)
         for obj, close, loose, stock_q in zip(joints, held, opened, rotations):
             obj.rotation_quaternion = close.slerp(loose, opened_t).slerp(stock_q, away)
@@ -412,7 +410,7 @@ def main(weapon, output):
                 progress = release_progress(frame / scene.render.fps, timing) if timing else 0
                 # Stock mid-clip motion deliberately contacts the receiver, controls and magazine/shell.
                 # Still check the added grip and accessories there, and check full clearance during the override.
-                override = progress < 1 or name == 'Stock_Fold'
+                override = progress < 1
                 if override:
                     visible = [o for o in draft_dynamic if not o.hide_render and shown(o)]
                     if draft_fixed is not None:

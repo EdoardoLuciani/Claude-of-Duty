@@ -36,7 +36,6 @@ export async function mountForegripPreview(
   const profile: {
     peelOffset?: number[];
     bow?: number[];
-    parkOffset?: number[];
     returnLead?: Partial<Record<string, number>>;
     clips: Partial<Record<string, number[]>>;
   } = transitions.weapons[weapon];
@@ -87,7 +86,6 @@ export async function mountForegripPreview(
   const offset = new THREE.Vector3();
   const peelOffset = new THREE.Vector3().fromArray(profile.peelOffset ?? transitions.peelOffset);
   const bow = new THREE.Vector3().fromArray(profile.bow ?? transitions.bow);
-  const park = profile.parkOffset && new THREE.Vector3().fromArray(profile.parkOffset);
   const wristSpace = entry.model.root.quaternion;
   const progress = (): number => {
     const { name, time } = animation;
@@ -101,8 +99,7 @@ export async function mountForegripPreview(
 
   animation.handTarget = (side, pos, quat): void => {
     const u = side === 'left' ? progress() : 1;
-    const parked = side === 'left' && animation.name === 'Stock_Fold' ? park : undefined;
-    if (u >= 1 && !parked) {
+    if (u >= 1) {
       handTarget(side, pos, quat);
       return;
     }
@@ -114,7 +111,6 @@ export async function mountForegripPreview(
     quat.setFromRotationMatrix(toView).multiply(rotation).normalize();
     if (u <= 0) return;
     handTarget(side, stockPos, stockRotation);
-    if (parked) stockPos.copy(pos).add(offset.copy(parked).applyQuaternion(wristSpace));
     const name = animation.name;
     const handoff = name === null ? undefined : profile.clips[name];
     // Give tight stock-contact exits an earlier outboard lead on the return arc.

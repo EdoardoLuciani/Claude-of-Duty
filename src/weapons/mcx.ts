@@ -24,11 +24,6 @@ import type { WeaponAnimation } from './runtime-types.ts';
 const MCX_URL = 'models/weapons/mcx-virtus.runtime.glb';
 const SHOT_START = 2 / 60;
 const EJECT_DELAY = 4 / 60 - SHOT_START;
-const ALIASES: Readonly<Record<string, string>> = {
-  ...MAGAZINE_ALIASES,
-  // Authored showcase for clip capture; not bound to gameplay input.
-  stockFold: 'Stock_Fold',
-};
 
 export function makeMCXModel(gltf: GLTF): MCXModel {
   // Source +X forward; the game origin is the shooting-hand web, not the chamber.
@@ -37,7 +32,7 @@ export function makeMCXModel(gltf: GLTF): MCXModel {
   const { root, opticMountRest, animations, point } = authoredModel(
     gltf,
     'MCX_RIG',
-    ['Idle', 'Fire', ...Object.values(ALIASES)],
+    ['Idle', 'Fire', ...Object.values(MAGAZINE_ALIASES)],
     manifest.clips
   );
   const model = {
@@ -96,7 +91,7 @@ export function createMCXAnimation(model: MCXModel, def: WeaponDef): WeaponAnima
     // Fire is sampled at `speed`, so the authored ejection beat arrives sooner.
     ejectDelay: EJECT_DELAY / speed,
     clips(): Record<string, Clip> {
-      return buildMagazineClips(ALIASES, manifest.clips);
+      return buildMagazineClips(MAGAZINE_ALIASES, manifest.clips);
     },
     _sample(name: string, time: number): void {
       sampleAuthoredPose(this, name, Math.fround(time));
@@ -114,7 +109,7 @@ export function createMCXAnimation(model: MCXModel, def: WeaponDef): WeaponAnima
     },
     update(dt: number, clipName: string | null, clipTime: number, empty: boolean): void {
       this.fireTime += dt * speed;
-      const gesture = clipName === null ? undefined : ALIASES[clipName];
+      const gesture = clipName === null ? undefined : MAGAZINE_ALIASES[clipName];
       if (gesture) this._sample(gesture, clipTime);
       else if (this.fireTime < manifest.clips.Fire.duration) this._sample('Fire', this.fireTime);
       else this._sample('Idle', 0);

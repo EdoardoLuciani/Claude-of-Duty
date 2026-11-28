@@ -68,7 +68,7 @@ inspect. The table lists the other checked clips.
 | M4A1       | Idle and firing                          | Idle                                                                    |
 | M590       | Idle and full pump stroke                | Idle and full pump stroke                                               |
 | EVOLYS     | Idle and firing, with TOR Mini clearance | Every full-span groove on the existing rail conflicts with the TOR Mini |
-| MCX Virtus | Idle, firing, and stock-fold showcase    | Not reviewed                                                            |
+| MCX Virtus | Idle and firing                          | Not reviewed                                                            |
 | SIG MPX    | Idle and firing                          | Not reviewed                                                            |
 | AX338      | Idle, firing, and bolt cycle             | Not reviewed                                                            |
 | P320       | No support-hand seat                     | No support-hand seat                                                    |
@@ -94,10 +94,7 @@ For the native WebGPU preview, use the in-game weapon IDs
 bun tools/capture.ts --weapon=shotgun --foregrip=dd_vertical --clip=pump --at=0.16 --out=/tmp/m590-grip.png
 ```
 
-Use `--weapon=mcx --clip=stockFold` to review the MCX stock-fold showcase. The
-support hand parks outboard until the stock returns. The showcase is not bound
-to gameplay input. All of this grip motion remains capture-only; no pair is
-available in the catalog.
+This grip motion remains capture-only; no pair is available in the catalog.
 
 [magpul]: https://magpul.com/afg-2-angled-fore-grip.html
 [talos]: https://www.talosdefense.com/parts-upgrades/grips-stocks/magpul-angled-fore-grip-gen-2-afg2

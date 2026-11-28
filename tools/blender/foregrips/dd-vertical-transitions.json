@@ -29,13 +29,11 @@
       }
     },
     "mcx": {
-      "parkOffset": [-0.12, -0.14, 0.06],
       "returnLead": { "Reload_Empty": 18 },
       "clips": {
         "Reload_Tactical": [0.01, 0.25, 2.11, 2.46],
         "Reload_Empty": [0.01, 0.25, 2.976, 3.24],
-        "Inspect": [0.02, 0.25, 3.62, 4.13],
-        "Stock_Fold": [0.02, 0.28, 1.72, 1.96]
+        "Inspect": [0.02, 0.25, 3.62, 4.13]
       }
     },
     "mpx": {

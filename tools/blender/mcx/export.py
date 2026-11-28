@@ -56,8 +56,7 @@ def consolidate_mechanics(asset, parts):
     """
     rig = parts[0]
     parents = [bpy.data.objects[name] for name in (
-        'receiver', 'bolt', 'charging_handle', 'trigger', 'dust_cover',
-        'stock_hinge', 'bolt_release',
+        'receiver', 'bolt', 'charging_handle', 'trigger', 'dust_cover', 'bolt_release',
     )]
     data = bpy.data.armatures.new('MCX mechanics')
     armature = bpy.data.objects.new('MCX_mechanics', data)
@@ -129,6 +128,15 @@ def export_asset(asset, parts, output):
     Parts must be in their rest pose, with all NLA tracks muted. Actions mode
     reads the authored curves, not a blended/evaluated NLA scene snapshot.
     """
+    # Keep the source stock grouped for editing, but export it as receiver geometry.
+    receiver = bpy.data.objects['receiver']
+    stock = bpy.data.objects['stock_assembly']
+    for obj in stock.children:
+        world = obj.matrix_world.copy()
+        obj.parent = receiver
+        obj.matrix_world = world
+    bpy.data.objects.remove(stock, do_unlink=True)
+
     surfaces = sorted(
         (obj for obj in asset.objects if obj.type in {'MESH', 'FONT'}),
         key=lambda item: item.name,
@@ -156,7 +164,7 @@ def export_asset(asset, parts, output):
     consolidate_finishes(asset, output)
 
     # One mesh per rigid parent. Explicit ordering fixes the active join object.
-    for parent in [bpy.data.objects['receiver'], *parts[1:]]:
+    for parent in [receiver, *parts[1:]]:
         meshes = sorted(
             (obj for obj in asset.objects if obj.type == 'MESH' and obj.parent == parent),
             key=lambda item: item.name,
