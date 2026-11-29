@@ -52,15 +52,10 @@ export const MAGAZINE_ALIASES: Readonly<Record<string, string>> = Object.freeze(
 
 interface AuthoredFireState {
   fireTime: number;
-  _sample(name: string, time: number): void;
-}
-
-interface FireOptions {
-  aliases?: Readonly<Record<string, string>>;
   /** Authored Fire seconds per gameplay second. */
-  speed?: number;
-  /** Whether an empty shot plays `Last_Shot` instead of `Fire`. */
-  lastShot?: boolean;
+  fireSpeed: number;
+  aliases: Readonly<Record<string, string>>;
+  _sample(name: string, time: number): void;
 }
 
 /** Advance the fire clock once and sample the gesture, the shot or Idle; the adapter then
@@ -71,14 +66,13 @@ export function sampleAuthoredFire(
   dt: number,
   clipName: string | null,
   clipTime: number,
-  empty: boolean,
-  { aliases = MAGAZINE_ALIASES, speed = 1, lastShot = true }: FireOptions = {}
+  empty: boolean
 ): string | undefined {
-  state.fireTime += dt * speed;
-  const gesture = clipName === null ? undefined : aliases[clipName];
+  state.fireTime += dt * state.fireSpeed;
+  const gesture = clipName === null ? undefined : state.aliases[clipName];
   if (gesture) state._sample(gesture, clipTime);
   else if (state.fireTime < (clips.Fire?.duration ?? 0))
-    state._sample(empty && lastShot ? 'Last_Shot' : 'Fire', state.fireTime);
+    state._sample(empty && clips.Last_Shot ? 'Last_Shot' : 'Fire', state.fireTime);
   else state._sample('Idle', 0);
   return gesture;
 }

@@ -28,7 +28,7 @@ def build():
         o=bpy.data.objects.new(name,None);asset.objects.link(o);o.location=xyz(loc);o.parent=parent;return o
     optic=empty('SCOPE');body=optic
     # Seeded packed finish maps shared with the AX338; the PNG bytes stay exact.
-    material,_=finish_materials(338,'ax338',OUT)
+    material=finish_materials(338,'ax338',OUT)
     black=material('02 | black furniture',(.010,.012,.014),0,.76)
     steel=material('03 | coated steel',(.018,.021,.023),0,.52)
     bright=material('04 | exposed steel',(.17,.18,.18),1,.36)

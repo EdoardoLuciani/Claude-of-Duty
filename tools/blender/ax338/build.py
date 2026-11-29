@@ -46,7 +46,7 @@ def build(output,render=False,quick=False):
     mag=empty('magazine',parent=rig);spare=empty('magazine_spare',parent=rig)
     mag_rounds=empty('magazine_round',parent=mag);spare_rounds=empty('magazine_spare_round',parent=spare)
     # Seeded packed finish maps shared with other builds; the PNG bytes stay exact.
-    material,(albedo,rough,normal)=finish_materials(338,'ax338',OUT)
+    material=finish_materials(338,'ax338',OUT)
     fde=material('01 | Dark Earth stockside',(.28,.19,.085),0,.70)
     black=material('02 | black furniture',(.010,.012,.014),0,.76)
     steel=material('03 | coated steel',(.018,.021,.023),0,.52)
@@ -371,6 +371,7 @@ def build(output,render=False,quick=False):
         points=[C.inverted()@(inverse@(o.matrix_world@v.co)) for v in o.data.vertices]
         contact_boxes.append({'part':o.name,'min':[round(min(p[i] for p in points),8) for i in range(3)],'max':[round(max(p[i] for p in points),8) for i in range(3)]})
     # Consolidation operates after source save and only on runtime geometry.
+    albedo,rough,normal=(bpy.data.images['ax338_'+map] for map in ('surface','roughness','normal'))
     consolidate_finishes(asset,rough,albedo,normal,OUT)
     for parent in (body,hg,stock,irons,muzzle_device,muzzle_adapter,bolt,trigger,mag,spare,mag_rounds,spare_rounds):
         objects=[o for o in list(asset.objects) if o.type=='MESH' and o.parent==parent]

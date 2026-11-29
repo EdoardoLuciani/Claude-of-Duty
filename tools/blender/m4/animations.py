@@ -1,4 +1,4 @@
-"""Existing poses plus native 120 Hz Actions export curves, with STEP visibility."""
+"""M4 clip authoring and selection on the editable rig, with STEP visibility."""
 import math
 import bpy
 from m4.actions import author_actions

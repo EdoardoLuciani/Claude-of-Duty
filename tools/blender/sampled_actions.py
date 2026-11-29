@@ -1,4 +1,4 @@
-"""Native Action baking shared by the M4 and AX338 weapon exports."""
+"""Native Action baking on the historical NLA sample lattice, shared by weapon exports."""
 import math
 
 import bpy

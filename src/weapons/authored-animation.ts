@@ -8,8 +8,7 @@ import { createMPXAnimation } from './mpx.ts';
 import { createP320Animation } from './p320.ts';
 import type { WeaponAnimation, WeaponModelRecord } from './runtime-types.ts';
 
-/** The same authored rest pose and mechanism visibility for gameplay and inspection.
- * Callers refresh `model.root` world matrices after each `update()`. */
+/** The same authored rest pose and mechanism visibility for gameplay and inspection. */
 export function createWeaponAnimation(model: WeaponModelRecord, def: WeaponDef): WeaponAnimation {
   const animation = createAnimation(model, def);
   animation.reset();

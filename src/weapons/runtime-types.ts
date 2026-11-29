@@ -74,6 +74,7 @@ export interface WeaponAnimation {
   readonly time: number;
   clips(): Record<string, Clip>;
   reset(): void;
+  /** Poses local transforms only; callers refresh `model.root` world matrices after. */
   update(
     dt: number,
     clipName: string | null,

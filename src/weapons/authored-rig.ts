@@ -5,6 +5,7 @@ import { isSkinnedMesh } from '../core/three-guards.ts';
 import {
   createAuthoredActions,
   disposeAuthoredMixer,
+  MAGAZINE_ALIASES,
   sampleAuthoredAction,
 } from './authored-actions.ts';
 import {
@@ -20,7 +21,7 @@ import type { Clip } from './clips.ts';
 import type { WeaponModelRecord } from './runtime-types.ts';
 
 type RigModel = Pick<WeaponModelRecord, 'root' | 'animations' | 'materials' | 'textures'> &
-  Partial<Pick<WeaponModelRecord, 'clips'>>;
+  Partial<Pick<WeaponModelRecord, 'clips' | 'aliases'>>;
 export interface AuthoredRig {
   model: RigModel;
   root: THREE.Object3D;
@@ -31,6 +32,9 @@ export interface AuthoredRig {
   name: string | null;
   time: number;
   fireTime: number;
+  /** Authored Fire seconds per gameplay second. */
+  fireSpeed: number;
+  aliases: Readonly<Record<string, string>>;
   node: (name: string) => THREE.Object3D;
   clips(): Record<string, Clip>;
   _sample(name: string, time: number): void;
@@ -73,6 +77,8 @@ export function createAuthoredRig(model: RigModel, { scaled = [] }: RigOptions =
     name: null,
     time: 0,
     fireTime: Infinity,
+    fireSpeed: 1,
+    aliases: model.aliases ?? MAGAZINE_ALIASES,
     node,
     clips: model.clips ?? ((): Record<string, Clip> => ({})),
     _sample(name: string, time: number): void {

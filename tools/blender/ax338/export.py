@@ -1,7 +1,6 @@
-"""AX338-only source preparation; stock export products are read-only."""
+"""Validate the AX338 export products; they are read-only."""
 import json
 import struct
-import bpy
 
 
 def validate_export(path, clips):

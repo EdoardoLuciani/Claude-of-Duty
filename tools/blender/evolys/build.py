@@ -42,7 +42,7 @@ def build(output, render=False, quick=False):
     charging=empty('charging_handle',parent=rig);bolt=empty('bolt',parent=rig);trigger=empty('trigger',(0,.003,-.020),rig)
     pouch=empty('pouch',parent=rig);spare=empty('pouch_spare',parent=rig)
     # Seeded packed finish maps shared with other builds; the PNG bytes stay exact.
-    material,_=finish_materials(762,'evolys',OUT)
+    material=finish_materials(762,'evolys',OUT)
     fde=material('01 | tan receiver',(.50,.40,.265),0,.70)
     black=material('02 | black furniture',(.023,.026,.028),0,.76)
     steel=material('03 | parkerized steel',(.045,.051,.052),.8,.52)

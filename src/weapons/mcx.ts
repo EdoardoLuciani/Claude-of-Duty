@@ -42,6 +42,7 @@ export function createMCXAnimation(model: AuthoredWeapon<'mcx'>, def: WeaponDef)
     ...rig,
     // Fire is sampled at `speed`, so the authored ejection beat arrives sooner.
     ejectDelay: EJECT_DELAY / speed,
+    fireSpeed: speed,
     _sample(name: string, time: number): void {
       rig._sample.call(this, name, Math.fround(time));
     },
@@ -54,10 +55,7 @@ export function createMCXAnimation(model: AuthoredWeapon<'mcx'>, def: WeaponDef)
       boltBone.position.z = 0;
     },
     update(dt: number, clipName: string | null, clipTime: number, empty: boolean): void {
-      const gesture = sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty, {
-        speed,
-        lastShot: false,
-      });
+      const gesture = sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty);
       // Source -X lockback is game +Z after rebasing.
       if (lockedBack(this, gesture, empty, 7 / 60)) {
         bolt.position.z = 0.068;

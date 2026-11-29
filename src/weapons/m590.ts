@@ -29,10 +29,9 @@ export function createM590Animation(model: AuthoredWeapon<'shotgun'>): WeaponAni
   });
   const animation = {
     ...rig,
-    fire(): void {}, // Reactive recoil and the gameplay Pump clip own discharge.
 
     update(dt: number, clipName: string | null, clipTime: number, empty: boolean): void {
-      sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty, { aliases: ALIASES });
+      sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty);
     },
   };
   return animation;
