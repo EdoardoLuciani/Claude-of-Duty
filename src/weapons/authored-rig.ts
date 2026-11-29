@@ -17,11 +17,10 @@ import {
   type HandSide,
 } from './authored-hands.ts';
 import { requiredNode } from './authored-model.ts';
-import type { Clip } from './clips.ts';
 import type { WeaponModelRecord } from './runtime-types.ts';
 
 type RigModel = Pick<WeaponModelRecord, 'root' | 'animations' | 'materials' | 'textures'> &
-  Partial<Pick<WeaponModelRecord, 'clips' | 'aliases'>>;
+  Partial<Pick<WeaponModelRecord, 'aliases'>>;
 export interface AuthoredRig {
   model: RigModel;
   root: THREE.Object3D;
@@ -36,7 +35,6 @@ export interface AuthoredRig {
   fireSpeed: number;
   aliases: Readonly<Record<string, string>>;
   node: (name: string) => THREE.Object3D;
-  clips(): Record<string, Clip>;
   _sample(name: string, time: number): void;
   fire(): void;
   reset(): void;
@@ -56,7 +54,7 @@ interface RigOptions {
   scaled?: readonly string[];
 }
 
-/** Shared native mixer, hands, clips, scale-driven part visibility and disposal; weapon
+/** Shared native mixer, hands, scale-driven part visibility and disposal; weapon
  * modules own their mechanisms. Spread into the final adapter before use: its receiver
  * owns the mutable clocks.
  * Keep receiver methods (not arrows); reset must dispatch the adapter's _sample override,
@@ -80,7 +78,6 @@ export function createAuthoredRig(model: RigModel, { scaled = [] }: RigOptions =
     fireSpeed: 1,
     aliases: model.aliases ?? MAGAZINE_ALIASES,
     node,
-    clips: model.clips ?? ((): Record<string, Clip> => ({})),
     _sample(name: string, time: number): void {
       sampleAuthoredPose(this, name, time);
       for (const part of hidden) part.visible = part.scale.x > 0.5;

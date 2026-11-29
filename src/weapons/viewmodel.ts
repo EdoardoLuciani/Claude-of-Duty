@@ -606,7 +606,7 @@ export class Viewmodel {
       meshes,
       tris,
       animation,
-      clips: animation.clips(),
+      clips: model.clips(),
       // the sight point and its axis, in weapon space
       sight: new THREE.Vector3().fromArray(model.nodes.sight),
       eyeRelief: def.eyeRelief,
