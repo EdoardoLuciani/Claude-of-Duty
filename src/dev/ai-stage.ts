@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import { STATE, type Agent } from '../ai/agent.ts';
-import type { AiStats, AiSystem } from '../ai/index.ts';
+import type { AiSystem } from '../ai/index.ts';
 import type { SurfaceNav } from '../ai/nav.ts';
 
 // Own scratch: staged agents run inside AiSystem.update, which uses its own.
@@ -156,7 +156,7 @@ function stageSlot(
  * one man up and firing from behind hard cover, one crouched and peeking, one
  * moving between positions, one reloading further back.
  */
-export function stageFirefight(ai: AiSystem): AiStats {
+export function stageFirefight(ai: AiSystem): void {
   const grid = ai.grid;
   if (!grid) throw new Error('[ai] navigation is not ready');
 
@@ -225,6 +225,4 @@ export function stageFirefight(ai: AiSystem): AiStats {
   const hit = new THREE.Vector3(dPos.x, dPos.y + 1.35, dPos.z);
   const inc = new THREE.Vector3().subVectors(hit, cam.position).normalize();
   casualty.applyDamage(260, 'torso', hit, inc);
-
-  return ai.stats;
 }

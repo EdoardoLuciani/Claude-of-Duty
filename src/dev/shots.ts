@@ -1,12 +1,11 @@
 import * as THREE from 'three';
 
-import type { AiStats } from '../ai/index.ts';
 import type { Engine } from '../core/engine.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
 import type { ViewModel } from '../weapons/viewmodel.ts';
 import { stageFirefight } from './ai-stage.ts';
 import { field } from './diagnostic-values.ts';
-import { stageFxBurst } from './fx-stage.ts';
+import { stageFxBurst, stopFxBurst } from './fx-stage.ts';
 import { rendererCounters } from './render-info.ts';
 
 type ShotOptions = NonNullable<Parameters<WeaponSystem['debugPose']>[1]>;
@@ -110,21 +109,20 @@ export const SHOTS: Record<string, ShotDefinition> = {
     look: [-2, 1.8, -2],
     fov: 80,
     time: 16.5,
-    apply: (e): string | undefined => e.ctx.peek('weapons')?.debugPose('idle'),
+    apply: (e): void => e.ctx.peek('weapons')?.debugPose('idle'),
     doc: 'Hip-fire viewmodel — weapon silhouette, materials, hand rig.',
   },
   ads: {
     pos: [6, 1.7, 10],
     look: [-2, 1.8, -2],
     time: 16.5,
-    apply: (e): string | undefined => {
+    apply: (e): void => {
       const weapons = e.ctx.peek('weapons');
-      const pose = weapons?.debugPose('ads');
+      weapons?.debugPose('ads');
       // Capture freezes player FOV updates; frame the mounted optic's effective
       // ADS magnification.
       e.camera.fov = e.config.fov * (weapons?.current?.adsFovScale ?? e.config.adsFovScale);
       e.camera.updateProjectionMatrix();
-      return pose;
     },
     doc: 'Aiming down sights — optic alignment, depth of field, reticle.',
   },
@@ -133,7 +131,7 @@ export const SHOTS: Record<string, ShotDefinition> = {
     look: [-2, 1.8, -2],
     fov: 80,
     time: 16.5,
-    apply: (e, o): string | undefined => e.ctx.peek('weapons')?.debugPose('fire', o),
+    apply: (e, o): void => e.ctx.peek('weapons')?.debugPose('fire', o),
     doc: 'Mid-recoil with muzzle flash — flash shape, light spill, shell eject.',
   },
   grenade: grenadeShot('Grenade idle hold — frag seated in the right palm.', (vm): void => {
@@ -198,9 +196,9 @@ export const SHOTS: Record<string, ShotDefinition> = {
     look: [-6, 1.7, -4],
     fov: 80,
     time: 16.5,
-    apply: (e): AiStats | undefined => {
+    apply: (e): void => {
       const ai = e.ctx.peek('ai');
-      return ai ? stageFirefight(ai) : undefined;
+      if (ai) stageFirefight(ai);
     },
     doc: 'Enemies mid-firefight — character quality, animation, impact FX.',
   },
@@ -214,7 +212,7 @@ export const SHOTS: Record<string, ShotDefinition> = {
     time: 16.5,
     apply: (e): void => {
       const fx = e.ctx.peek('fx');
-      if (fx) stageFxBurst(fx, 'wall');
+      if (fx) stageFxBurst(fx);
     },
     doc: 'Bullet impacts on a wall — decals, debris, dust puffs, sparks.',
   },
@@ -309,7 +307,7 @@ export function installShotApi(
     engine.ctx.peek('weapons')?.debugPose('idle');
     engine.ctx.peek('radio')?.clearStrike();
     const fx = engine.ctx.peek('fx');
-    if (fx) stageFxBurst(fx, 'none');
+    if (fx) stopFxBurst(fx);
 
     if (shot.time !== undefined) engine.ctx.peek('sky')?.setTimeOfDay(shot.time);
     shot.apply?.(engine, readShotOptions(options));
