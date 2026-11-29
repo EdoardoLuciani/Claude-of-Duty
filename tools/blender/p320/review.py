@@ -57,7 +57,7 @@ else:
         video=scratch/f'{name}.mp4';videos.append(video)
         label=name.replace('_',' ') + ('  [20% speed]' if step==1 else '')
         subprocess.run(['ffmpeg','-y','-loglevel','error','-framerate',str(fps),'-i',str(scratch/f'{name}-%04d.png'),'-frames:v',str(round(index*30/fps)),
-            '-vf',f"drawtext=expansion=none:text='P320 COMPACT  |  {label}':x=24:y=24:fontsize=22:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=10",
+            '-vf',f"drawtext=expansion=none:text='P320 FULL-SIZE  |  {label}':x=24:y=24:fontsize=22:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=10",
             '-c:v','libx264','-crf','18','-pix_fmt','yuv420p','-r','30',str(video)],check=True)
     listing=scratch/'clips.txt';listing.write_text(''.join("file '"+str(v)+"'\n" for v in videos))
     subprocess.run(['ffmpeg','-y','-loglevel','error','-f','concat','-safe','0','-i',str(listing),
