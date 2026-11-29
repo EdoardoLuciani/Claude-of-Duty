@@ -1,3 +1,4 @@
+import { sampleAuthoredFire } from './authored-actions.ts';
 import { createAuthoredRig } from './authored-rig.ts';
 import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
 import handReference from './authored/m590/hand-reference.json' with { type: 'json' };
@@ -30,12 +31,9 @@ export function createM590Animation(model: AuthoredWeapon<'shotgun'>): WeaponAni
     ...rig,
     fire(): void {}, // Reactive recoil and the gameplay Pump clip own discharge.
 
-    update(_dt: number, clipName: string | null, clipTime: number): void {
-      const gesture = clipName ? ALIASES[clipName] : undefined;
-      this._sample(gesture ?? 'Idle', gesture ? clipTime : 0);
-      this.root.updateMatrixWorld(true);
+    update(dt: number, clipName: string | null, clipTime: number, empty: boolean): void {
+      sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty, { aliases: ALIASES });
     },
   };
-  animation.reset();
   return animation;
 }

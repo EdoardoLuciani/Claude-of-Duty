@@ -116,6 +116,8 @@ const SPENT_HULL_STEP: AssetStep = {
 const PICATINNY = 'tools/blender/picatinny.py';
 const MARKING = ['tools/blender/marking_font.py', 'tools/blender/marking_fonts'];
 const CAN = ['tools/blender/can.py', ...MARKING];
+const FINISH_MAPS = 'tools/blender/finish_maps.py';
+const SAMPLED_ACTIONS = 'tools/blender/sampled_actions.py';
 
 /** A standalone Blender build: `tools` lists the files it imports, the first being the build
  * script or its directory; `args` follow `--` on the Blender command line. */
@@ -143,7 +145,7 @@ const STANDALONE_BUILDS: Partial<Record<ModelId, StandaloneBuild>> = {
       ...MARKING,
     ],
   },
-  scope: { tools: ['tools/blender/scope', PICATINNY, ...MARKING] },
+  scope: { tools: ['tools/blender/scope', FINISH_MAPS, PICATINNY, ...MARKING] },
   railway: {
     tools: ['tools/blender/railway', 'tools/blender/exps3/build.py', PICATINNY, ...MARKING],
   },
@@ -164,11 +166,14 @@ function cookStep(id: ModelId, salt: string[]): AssetStep {
   const authored = authoredDirectory(id);
   const build = STANDALONE_BUILDS[id];
   const args = build?.args ?? [];
-  // Weapons also depend on the shared review-arm baker, rail, calibration and markings.
+  // Weapons also depend on the shared review-arm baker, finish maps, action baking, rail,
+  // calibration and markings.
   const tools = build?.tools ?? [
     `tools/blender/${id}`,
     'tools/blender/review_hands.py',
     'tools/blender/hand-reference.ts',
+    FINISH_MAPS,
+    SAMPLED_ACTIONS,
     PICATINNY,
     ...(authored ? [`${authored}/hand-reference.json`, ...MARKING] : []),
   ];

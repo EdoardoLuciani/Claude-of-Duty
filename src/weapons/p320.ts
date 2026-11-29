@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import { isSkinnedMesh } from '../core/three-guards.ts';
-import { sampleAuthoredFire } from './authored-actions.ts';
+import { lockedBack, sampleAuthoredFire } from './authored-actions.ts';
 import { createAuthoredRig } from './authored-rig.ts';
 import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
 import handReference from './authored/p320-full-size/hand-reference.json' with { type: 'json' };
@@ -59,9 +59,7 @@ export function createP320Animation(model: AuthoredWeapon<'pistol'>): WeaponAnim
       magazineLoaded = !empty
     ): void {
       const gesture = sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty);
-      // Persist lockback during idle/inspect/draw too, not just the fire clip.
-      // Reload_Empty already owns its opening and timed slide-release motion.
-      if (empty && gesture !== 'Reload_Empty' && this.fireTime >= EJECT_DELAY) {
+      if (lockedBack(this, gesture, empty, EJECT_DELAY)) {
         slide.position.copy(slideRest);
         slide.position.z += 0.027;
         barrel.position.copy(barrelRest);
@@ -76,9 +74,7 @@ export function createP320Animation(model: AuthoredWeapon<'pistol'>): WeaponAnim
         magazineRound.scale.setScalar(0);
         magazineRoundScaleOverridden = true;
       }
-      this.root.updateMatrixWorld(true);
     },
   };
-  animation.reset();
   return animation;
 }

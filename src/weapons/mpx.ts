@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { sampleAuthoredFire } from './authored-actions.ts';
+import { lockedBack, sampleAuthoredFire } from './authored-actions.ts';
 import { createAuthoredRig } from './authored-rig.ts';
 import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
 import handReference from './authored/sig-mpx/hand-reference.json' with { type: 'json' };
@@ -40,7 +40,6 @@ export function createMPXAnimation(model: AuthoredWeapon<'smg'>): WeaponAnimatio
       rig.reset.call(this);
       // Mixer caches cannot observe our out-of-band lockback override.
       bolt.position.copy(boltRest);
-      this.root.updateMatrixWorld(true);
     },
 
     update(
@@ -51,17 +50,14 @@ export function createMPXAnimation(model: AuthoredWeapon<'smg'>): WeaponAnimatio
       magazineLoaded = !empty
     ): void {
       const gesture = sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty);
-      // Lockback survives idle/inspect/draw/switch; empty reload owns release.
-      if (empty && gesture !== 'Reload_Empty' && this.fireTime >= EJECT_DELAY) {
+      if (lockedBack(this, gesture, empty, EJECT_DELAY)) {
         bolt.position.copy(boltRest);
         bolt.position.z += 0.038;
       }
       rounds.visible = magazineLoaded && rounds.scale.x > 0.5;
-      this.root.updateMatrixWorld(true);
     },
   };
   animation._sample('Idle', 0);
   boltRest.copy(bolt.position);
-  animation.reset();
   return animation;
 }

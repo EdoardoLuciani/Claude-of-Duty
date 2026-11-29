@@ -19,6 +19,7 @@ import {
   mountAttachments,
   releaseAttachmentMounts,
 } from '../../src/weapons/attachments.ts';
+import { createWeaponAnimation } from '../../src/weapons/authored-animation.ts';
 import {
   authoredModel,
   checkAuthoredDuration,
@@ -39,7 +40,7 @@ import { createForegripMotion } from '../../src/weapons/foregrip-motion.ts';
 import { Arm } from '../../src/weapons/hands.ts';
 import { WeaponLaser } from '../../src/weapons/laser.ts';
 import { ReticleMaterials } from '../../src/weapons/materials-tsl.ts';
-import { createMCXAnimation, MCX } from '../../src/weapons/mcx.ts';
+import { MCX } from '../../src/weapons/mcx.ts';
 import { MPX } from '../../src/weapons/mpx.ts';
 import { FIT_MODELS, railOffset } from '../../src/weapons/rail-slots.ts';
 import type {
@@ -472,7 +473,7 @@ assert.throws(
     }),
     MCX
   );
-  const animation = createMCXAnimation(nativeMCX, WEAPON_DEFS.mcx);
+  const animation = createWeaponAnimation(nativeMCX, WEAPON_DEFS.mcx);
   const target = new THREE.Vector3(),
     rotation = new THREE.Quaternion();
   animation.handTarget?.('left', target, rotation);

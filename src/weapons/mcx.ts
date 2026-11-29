@@ -1,4 +1,4 @@
-import { MAGAZINE_ALIASES } from './authored-actions.ts';
+import { lockedBack, sampleAuthoredFire } from './authored-actions.ts';
 import { createAuthoredRig } from './authored-rig.ts';
 import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
 import handReference from './authored/mcx-virtus/hand-reference.json' with { type: 'json' };
@@ -54,19 +54,16 @@ export function createMCXAnimation(model: AuthoredWeapon<'mcx'>, def: WeaponDef)
       boltBone.position.z = 0;
     },
     update(dt: number, clipName: string | null, clipTime: number, empty: boolean): void {
-      this.fireTime += dt * speed;
-      const gesture = clipName === null ? undefined : MAGAZINE_ALIASES[clipName];
-      if (gesture) this._sample(gesture, clipTime);
-      else if (this.fireTime < manifest.clips.Fire.duration) this._sample('Fire', this.fireTime);
-      else this._sample('Idle', 0);
+      const gesture = sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty, {
+        speed,
+        lastShot: false,
+      });
       // Source -X lockback is game +Z after rebasing.
-      if (empty && !gesture && this.fireTime >= 7 / 60) {
+      if (lockedBack(this, gesture, empty, 7 / 60)) {
         bolt.position.z = 0.068;
         boltBone.position.z = bolt.position.z;
       }
-      this.root.updateMatrixWorld(true);
     },
   };
-  animation.reset();
   return animation;
 }

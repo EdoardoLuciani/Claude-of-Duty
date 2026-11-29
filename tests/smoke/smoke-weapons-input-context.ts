@@ -518,6 +518,7 @@ for (const [primary, first, second] of [
     sight: new THREE.Vector3(),
     mountedOptic: null,
     animation: fixture<WeaponEntry['animation']>({ reset(): void {}, update(): void {} }),
+    model: fixture<WeaponEntry['model']>({ root: new THREE.Group() }),
   });
   wp.viewmodel = vm;
   vm.onClipEvent = (name, clip): void => wp._onClipEvent(name, clip);
@@ -564,6 +565,7 @@ for (const [primary, first, second] of [
           sampled.push([id, clip, empty, magazine, rounds]);
         },
       }),
+      model: fixture<WeaponEntry['model']>({ root: new THREE.Group() }),
     });
     vm.weapons.set(id, entry);
   }

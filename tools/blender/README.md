@@ -103,6 +103,10 @@ transitions, and do not replace in-engine captures and final human approval.
 - Save editable components/modifiers/sparse poses before preparing runtime copies.
   Preserve each weapon's own UV strategy, sampling lattice, fractional endpoints,
   STEP visibility and reset channels; local guides record exceptions.
+- Shared build modules are cache inputs in `tools/build-assets.ts`: `finish_maps.py`
+  writes the seeded AX338/EVOLYS/PM II finish maps and their material, and
+  `sampled_actions.py` bakes the M4/AX338 native Actions on that sampling lattice.
+  Register any new shared module there, or edits to it will not trigger rebuilds.
 - Export with stock native Actions; inspect outputs read-only. No exporter hooks,
   GLB/texture repair, runtime material compensation or saved-file-only fallback.
 - Use compatible process-local OCIO with AgX if necessary. Never disable color
