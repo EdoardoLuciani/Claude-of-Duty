@@ -1,14 +1,6 @@
-import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { Renderer } from 'three/webgpu';
-
 import { MAGAZINE_ALIASES } from './authored-actions.ts';
 import { createAuthoredRig } from './authored-rig.ts';
-import {
-  loadAuthoredWeapon,
-  makeAuthoredWeapon,
-  type AuthoredWeapon,
-  type AuthoredWeaponSpec,
-} from './authored-weapon.ts';
+import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
 import handReference from './authored/mcx-virtus/hand-reference.json' with { type: 'json' };
 import manifest from './authored/mcx-virtus/manifest.json' with { type: 'json' };
 import { buildMagazineClips } from './clips.ts';
@@ -18,12 +10,12 @@ import type { WeaponAnimation } from './runtime-types.ts';
 
 const SHOT_START = 2 / 60;
 const EJECT_DELAY = 4 / 60 - SHOT_START;
-const MCX: AuthoredWeaponSpec<'mcx'> = {
+export const MCX: AuthoredWeaponSpec<'mcx'> = {
   id: 'mcx',
   url: 'models/weapons/mcx-virtus.runtime.glb',
   rig: 'MCX_RIG',
-  required: ['Idle', 'Fire', ...Object.values(MAGAZINE_ALIASES)],
   clips: manifest.clips,
+  build: buildMagazineClips,
   hands: handReference,
   ejectDir: [1, 0.35, 0.35],
   shell: { caseLen: 0.0348, rimR: 0.0048 },
@@ -35,20 +27,9 @@ const MCX: AuthoredWeaponSpec<'mcx'> = {
   },
 };
 
-export function makeMCXModel(gltf: GLTF): AuthoredWeapon<'mcx'> {
-  return makeAuthoredWeapon(gltf, MCX);
-}
-
-export function loadMCX(renderer: Pick<Renderer, 'hasFeature'>): Promise<AuthoredWeapon<'mcx'>> {
-  return loadAuthoredWeapon(renderer, MCX);
-}
-
 /** Native Blender wrists/fingers and mechanisms under shared movement/ADS/arm IK. */
 export function createMCXAnimation(model: AuthoredWeapon<'mcx'>, def: WeaponDef): WeaponAnimation {
   const rig = createAuthoredRig(model, {
-    aliases: MAGAZINE_ALIASES,
-    manifest: manifest.clips,
-    build: buildMagazineClips,
     scaled: ['magazine', 'magazine_spare'],
   });
   const bolt = rig.node('bolt');
@@ -68,8 +49,7 @@ export function createMCXAnimation(model: AuthoredWeapon<'mcx'>, def: WeaponDef)
       this.fireTime = SHOT_START;
     },
     reset(): void {
-      this.fireTime = Infinity;
-      this._sample('Idle', 0);
+      rig.reset.call(this);
       bolt.position.z = 0;
       boltBone.position.z = 0;
     },

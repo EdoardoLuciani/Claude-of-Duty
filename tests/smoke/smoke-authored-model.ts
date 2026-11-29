@@ -25,6 +25,7 @@ import {
   rebaseNativeWeapon,
   requiredNode,
 } from '../../src/weapons/authored-model.ts';
+import { makeAuthoredWeapon } from '../../src/weapons/authored-weapon.ts';
 import ax338Manifest from '../../src/weapons/authored/ax338/manifest.json' with { type: 'json' };
 import evolysManifest from '../../src/weapons/authored/fn-evolys-762/manifest.json' with { type: 'json' };
 import m4Manifest from '../../src/weapons/authored/m4a1-block-ii/manifest.json' with { type: 'json' };
@@ -38,8 +39,8 @@ import { createForegripMotion } from '../../src/weapons/foregrip-motion.ts';
 import { Arm } from '../../src/weapons/hands.ts';
 import { WeaponLaser } from '../../src/weapons/laser.ts';
 import { ReticleMaterials } from '../../src/weapons/materials-tsl.ts';
-import { createMCXAnimation, makeMCXModel } from '../../src/weapons/mcx.ts';
-import { makeMPXModel } from '../../src/weapons/mpx.ts';
+import { createMCXAnimation, MCX } from '../../src/weapons/mcx.ts';
+import { MPX } from '../../src/weapons/mpx.ts';
 import { FIT_MODELS, railOffset } from '../../src/weapons/rail-slots.ts';
 import type {
   WeaponAnimation,
@@ -453,7 +454,7 @@ assert.throws(
     mcxRoot.add(node);
   }
   const fingerValues = new Float32Array(nativeHandRotation.toArray());
-  const nativeMCX = makeMCXModel(
+  const nativeMCX = makeAuthoredWeapon(
     fixture<GLTF>({
       scene: mcxScene,
       animations: Object.entries(mcxManifest.clips).map(([name, data]): THREE.AnimationClip => {
@@ -468,7 +469,8 @@ assert.throws(
           new THREE.QuaternionKeyframeTrack('L_finger_0_root.quaternion', [0], fingerValues)
         );
       }),
-    })
+    }),
+    MCX
   );
   const animation = createMCXAnimation(nativeMCX, WEAPON_DEFS.mcx);
   const target = new THREE.Vector3(),
@@ -539,7 +541,7 @@ assert.throws(
     node.name = name;
     nativeRoot.add(node);
   }
-  const mpx = makeMPXModel(
+  const mpx = makeAuthoredWeapon(
     fixture<GLTF>({
       scene: nativeScene,
       animations: Object.entries(mpxManifest.clips).map(([name, data]): THREE.AnimationClip => {
@@ -553,7 +555,8 @@ assert.throws(
           )
         );
       }),
-    })
+    }),
+    MPX
   );
   const mounted = mountAttachments(mpx, laserConfig, { laser });
   const outward = 0.0105 * diagonal;

@@ -30,9 +30,7 @@ export interface WeaponState {
   mode: WeaponMode;
   modeIndex: number;
 }
-export type AuthoredModels = { [K in WeaponId]: AuthoredWeapon<K> };
-export type AuthoredWeaponModel = AuthoredModels[WeaponId];
-export type WeaponModelRecord = AuthoredWeaponModel;
+export type WeaponModelRecord = { [K in WeaponId]: AuthoredWeapon<K> }[WeaponId];
 export interface WeaponEntry {
   id: WeaponId;
   opticGroup: THREE.Group;

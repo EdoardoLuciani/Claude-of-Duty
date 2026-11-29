@@ -1,23 +1,17 @@
 import type * as THREE from 'three';
-import type { Renderer } from 'three/webgpu';
 
 import { hasOwn } from '../core/guards.ts';
-import { sampleAuthoredFire, MAGAZINE_ALIASES } from './authored-actions.ts';
+import { sampleAuthoredFire } from './authored-actions.ts';
 import { createAuthoredRig } from './authored-rig.ts';
-import {
-  loadAuthoredWeapon,
-  type AuthoredWeapon,
-  type AuthoredWeaponSpec,
-} from './authored-weapon.ts';
+import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
 import handReference from './authored/fn-evolys-762/hand-reference.json' with { type: 'json' };
 import manifest from './authored/fn-evolys-762/manifest.json' with { type: 'json' };
 import type { WeaponAnimation } from './runtime-types.ts';
 
-const EVOLYS: AuthoredWeaponSpec<'lmg'> = {
+export const EVOLYS: AuthoredWeaponSpec<'lmg'> = {
   id: 'lmg',
   url: 'models/weapons/fn-evolys-762.runtime.glb',
   rig: 'EVOLYS_RIG',
-  required: ['Idle', 'Fire', 'Last_Shot', ...Object.values(MAGAZINE_ALIASES)],
   clips: manifest.clips,
   hands: handReference,
   ejectDir: [0.86, 0.44, 0.26],
@@ -26,23 +20,14 @@ const EVOLYS: AuthoredWeaponSpec<'lmg'> = {
   reactiveFire: true,
 };
 
-export function loadEvolys(renderer: Pick<Renderer, 'hasFeature'>): Promise<AuthoredWeapon<'lmg'>> {
-  return loadAuthoredWeapon(renderer, EVOLYS);
-}
-
 /** Native Blender mechanism/belt/hand tracks, under shared ADS/sway/recoil.
  * Only ammunition-tail visibility is runtime-driven. No per-shot belt objects,
  * new textures, duplicate cases, frame allocations or second animation rig. */
 export function createEvolysAnimation(model: AuthoredWeapon<'lmg'>): WeaponAnimation {
   const rig = createAuthoredRig(model, {
-    aliases: MAGAZINE_ALIASES,
-    manifest: manifest.clips,
     scaled: ['pouch', 'pouch_spare'],
   });
   const { node } = rig;
-  node('feed_cover');
-  node('bolt');
-  node('charging_handle');
   const belt = node('belt_mesh');
   const bones = Array.from({ length: manifest.belt.rounds }, (_, i): THREE.Object3D =>
     node(`belt_${i}`)
@@ -51,8 +36,7 @@ export function createEvolysAnimation(model: AuthoredWeapon<'lmg'>): WeaponAnima
   const animation = {
     ...rig,
     reset(): void {
-      this.fireTime = Infinity;
-      this._sample('Idle', 0);
+      rig.reset.call(this);
       this._beltVisibility(lastRounds, false);
     },
 

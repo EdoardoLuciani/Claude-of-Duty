@@ -12,10 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import attachment_source
 from tor_mini.mounts import PROFILES
 
-# Editable weapon .blend stem -> fit-data model id.
-HOSTS = {'m4a1-block-ii': 'm4', 'mcx-virtus': 'mcx', 'fn-evolys-762': 'evolys', 'ax338': 'ax338',
-         'mpx': 'mpx', 'm590': 'm590'}
-host = HOSTS[Path(bpy.data.filepath).stem]
+# The open editable weapon is the one whose rig is in the scene.
+host, = (id for id, (rig, *_) in PROFILES.items() if rig in bpy.data.objects)
 scene = bpy.context.scene
 mount = bpy.data.objects['MOUNT_muzzle']
 hidden_parts = set()

@@ -1,23 +1,17 @@
-import type { Renderer } from 'three/webgpu';
-
-import { sampleAuthoredAction, sampleAuthoredFire, MAGAZINE_ALIASES } from './authored-actions.ts';
+import { sampleAuthoredFire, MAGAZINE_ALIASES } from './authored-actions.ts';
 import { createAuthoredRig } from './authored-rig.ts';
-import {
-  loadAuthoredWeapon,
-  type AuthoredWeapon,
-  type AuthoredWeaponSpec,
-} from './authored-weapon.ts';
+import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
 import handReference from './authored/ax338/hand-reference.json' with { type: 'json' };
 import manifest from './authored/ax338/manifest.json' with { type: 'json' };
 import type { WeaponAnimation } from './runtime-types.ts';
 
 const ALIASES = { ...MAGAZINE_ALIASES, cycle: 'Bolt_Cycle' };
-const AX338: AuthoredWeaponSpec<'sniper'> = {
+export const AX338: AuthoredWeaponSpec<'sniper'> = {
   id: 'sniper',
   url: 'models/weapons/ax338.runtime.glb',
   rig: 'AX338_RIG',
-  required: ['Idle', 'Fire', 'Last_Shot', ...Object.values(ALIASES)],
   clips: manifest.clips,
+  aliases: ALIASES,
   hands: handReference,
   ejectDir: [0.88, 0.4, 0.22],
   shell: { caseLen: 0.0697, rimR: 0.0074 },
@@ -25,17 +19,8 @@ const AX338: AuthoredWeaponSpec<'sniper'> = {
   reactiveFire: true,
 };
 
-export function loadAX338(
-  renderer: Pick<Renderer, 'hasFeature'>
-): Promise<AuthoredWeapon<'sniper'>> {
-  return loadAuthoredWeapon(renderer, AX338);
-}
-
 export function createAX338Animation(model: AuthoredWeapon<'sniper'>): WeaponAnimation {
-  const rig = createAuthoredRig(model, {
-    aliases: ALIASES,
-    manifest: manifest.clips,
-  });
+  const rig = createAuthoredRig(model, { scaled: ['magazine', 'magazine_spare'] });
   const { node } = rig;
   const bolt = node('bolt');
   const magazine = node('magazine');
@@ -53,14 +38,12 @@ export function createAX338Animation(model: AuthoredWeapon<'sniper'>): WeaponAni
     magazineBody: node('magazine_mesh'),
 
     _sample(name: string, time: number): void {
-      sampleAuthoredAction(this, name, time);
+      rig._sample.call(this, name, time);
       // Integer-encoded animation components are normalized individually by glTF,
       // not as a quaternion. Restore unit rotations before matrices/hand contacts.
       for (const control of rotationControls) control.quaternion.normalize();
       this.root.updateMatrix();
       this.poseQ.copy(this.root.quaternion);
-      magazine.visible = magazine.scale.x > 0.5;
-      spare.visible = spare.scale.x > 0.5;
     },
 
     update(

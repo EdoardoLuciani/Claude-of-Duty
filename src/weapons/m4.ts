@@ -1,23 +1,17 @@
 import * as THREE from 'three';
-import type { Renderer } from 'three/webgpu';
 
-import { sampleAuthoredFire, MAGAZINE_ALIASES } from './authored-actions.ts';
+import { sampleAuthoredFire } from './authored-actions.ts';
 import { createAuthoredRig } from './authored-rig.ts';
-import {
-  loadAuthoredWeapon,
-  type AuthoredWeapon,
-  type AuthoredWeaponSpec,
-} from './authored-weapon.ts';
+import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
 import handReference from './authored/m4a1-block-ii/hand-reference.json' with { type: 'json' };
 import manifest from './authored/m4a1-block-ii/manifest.json' with { type: 'json' };
 import { configureM4Finishes } from './m4-finishes.ts';
 import type { WeaponAnimation } from './runtime-types.ts';
 
-const M4: AuthoredWeaponSpec<'rifle'> = {
+export const M4: AuthoredWeaponSpec<'rifle'> = {
   id: 'rifle',
   url: 'models/weapons/m4a1-block-ii.runtime.glb',
   rig: 'M4_RIG',
-  required: ['Idle', 'Fire', 'Last_Shot', ...Object.values(MAGAZINE_ALIASES)],
   clips: manifest.clips,
   hands: handReference,
   ejectDir: [0.86, 0.44, 0.26],
@@ -27,14 +21,8 @@ const M4: AuthoredWeaponSpec<'rifle'> = {
   finishes: (_source, material): void => configureM4Finishes(material),
 };
 
-export function loadM4(renderer: Pick<Renderer, 'hasFeature'>): Promise<AuthoredWeapon<'rifle'>> {
-  return loadAuthoredWeapon(renderer, M4);
-}
-
 export function createM4Animation(model: AuthoredWeapon<'rifle'>): WeaponAnimation {
   const rig = createAuthoredRig(model, {
-    aliases: MAGAZINE_ALIASES,
-    manifest: manifest.clips,
     scaled: ['magazine', 'magazine_spare'],
   });
   const { node } = rig;

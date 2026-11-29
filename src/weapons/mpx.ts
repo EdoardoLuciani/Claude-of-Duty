@@ -1,25 +1,17 @@
 import * as THREE from 'three';
-import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { Renderer } from 'three/webgpu';
 
-import { sampleAuthoredFire, MAGAZINE_ALIASES } from './authored-actions.ts';
+import { sampleAuthoredFire } from './authored-actions.ts';
 import { createAuthoredRig } from './authored-rig.ts';
-import {
-  loadAuthoredWeapon,
-  makeAuthoredWeapon,
-  type AuthoredWeapon,
-  type AuthoredWeaponSpec,
-} from './authored-weapon.ts';
+import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
 import handReference from './authored/sig-mpx/hand-reference.json' with { type: 'json' };
 import manifest from './authored/sig-mpx/manifest.json' with { type: 'json' };
 import type { WeaponAnimation } from './runtime-types.ts';
 
 const EJECT_DELAY = 0.025;
-const MPX: AuthoredWeaponSpec<'smg'> = {
+export const MPX: AuthoredWeaponSpec<'smg'> = {
   id: 'smg',
   url: 'models/weapons/mpx.runtime.glb',
   rig: 'MPX_RIG',
-  required: ['Idle', 'Fire', 'Last_Shot', ...Object.values(MAGAZINE_ALIASES)],
   clips: manifest.clips,
   hands: handReference,
   ejectDir: [0.82, 0.52, 0.24],
@@ -30,18 +22,8 @@ const MPX: AuthoredWeaponSpec<'smg'> = {
   reactiveFire: true,
 };
 
-export function makeMPXModel(gltf: GLTF): AuthoredWeapon<'smg'> {
-  return makeAuthoredWeapon(gltf, MPX);
-}
-
-export function loadMPX(renderer: Pick<Renderer, 'hasFeature'>): Promise<AuthoredWeapon<'smg'>> {
-  return loadAuthoredWeapon(renderer, MPX);
-}
-
 export function createMPXAnimation(model: AuthoredWeapon<'smg'>): WeaponAnimation {
   const rig = createAuthoredRig(model, {
-    aliases: MAGAZINE_ALIASES,
-    manifest: manifest.clips,
     scaled: ['magazine', 'magazine_spare'],
   });
   const bolt = rig.node('bolt');
@@ -55,8 +37,7 @@ export function createMPXAnimation(model: AuthoredWeapon<'smg'>): WeaponAnimatio
     ejectDelay: EJECT_DELAY,
 
     reset(): void {
-      this.fireTime = Infinity;
-      this._sample('Idle', 0);
+      rig.reset.call(this);
       // Mixer caches cannot observe our out-of-band lockback override.
       bolt.position.copy(boltRest);
       this.root.updateMatrixWorld(true);
