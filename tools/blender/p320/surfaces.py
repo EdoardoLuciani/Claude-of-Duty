@@ -1,16 +1,11 @@
 """P320-only low surfaces; high geometry remains an editable bake source."""
 import math
 import bpy
+from common import active
 
 # Shallow details are baked onto their host instead of overlapping it at runtime.
 BAKE_ONLY = ('Mark |', 'Magazine release | ribs', 'Takedown lever | traction',
              'Slide catch | serration', 'SIGLITE |')
-
-
-def active(obj):
-    bpy.ops.object.select_all(action='DESELECT')
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
 
 
 def build_surfaces(asset, sources):

@@ -19,6 +19,7 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from marking_font import apply as marking_font
+from common import active
 
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / '.cache/blender/attachments/eotech-exps3-0'
@@ -107,12 +108,6 @@ def finishes(output):
                 mat.node_tree.links.new(texture.outputs['Color'], normal.inputs['Color'])
                 mat.node_tree.links.new(normal.outputs['Normal'], bsdf.inputs['Normal'])
     return mats
-
-
-def active(obj):
-    bpy.ops.object.select_all(action='DESELECT')
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
 
 
 def mesh(name, vertices, faces, mat, parent):

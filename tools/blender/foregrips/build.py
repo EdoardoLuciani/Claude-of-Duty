@@ -11,6 +11,7 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from marking_font import apply as marking_font
+from common import active, ease
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -19,12 +20,6 @@ def finish(name, value):
     material = bpy.data.materials.new(name)
     material.diffuse_color = (value * .99, value, value * 1.02, 1)
     return material
-
-
-def activate(obj):
-    bpy.ops.object.select_all(action='DESELECT')
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
 
 
 def loft(name, rings, material):
@@ -52,7 +47,7 @@ def profile(name, outline, half_width, material, x=0):
 
 
 def bevel(obj, width, segments=3):
-    activate(obj)
+    active(obj)
     mod = obj.modifiers.new('Molded edge radii', 'BEVEL')
     mod.width, mod.segments, mod.limit_method = width, segments, 'ANGLE'
     mod.harden_normals = True
@@ -61,7 +56,7 @@ def bevel(obj, width, segments=3):
 
 
 def shade(obj):
-    activate(obj)
+    active(obj)
     for face in obj.data.polygons:
         face.use_smooth = True
     mod = obj.modifiers.new('Weighted normals', 'WEIGHTED_NORMAL')
@@ -75,7 +70,7 @@ def round_edges(obj, width, segments=3):
 
 
 def recess(obj, cutter):
-    activate(obj)
+    active(obj)
     mod = obj.modifiers.new('Visible recess', 'BOOLEAN')
     mod.object = cutter
     bpy.ops.object.modifier_apply(modifier=mod.name)
@@ -92,11 +87,6 @@ def cylinder(name, location, radius, depth, material, sides=24):
     return obj
 
 
-def ease(t):
-    t = max(0, min(1, t))
-    return t*t*(3-2*t)
-
-
 def afg_cheek(x, y, z):
     # Round the diagonal beam into the underside and heel without changing its side outline.
     distance = z - (.582*y - .0263)
@@ -110,7 +100,7 @@ def afg_cheek(x, y, z):
 
 def round_afg_cheek(shell):
     # Sample the host cheek before cutting the web, leaving its drafted rings intact.
-    activate(shell)
+    active(shell)
     bpy.ops.mesh.customdata_custom_splitnormals_clear()
     bm = bmesh.new()
     bm.from_mesh(shell.data)
@@ -337,7 +327,7 @@ def dd_vertical():
         obj.location = (side*.01749, -.0069*side, -.0084)
         obj.rotation_euler = (pi/2, 0, side*pi/2)
         data.materials.append(relief)
-        activate(obj)
+        active(obj)
         bpy.ops.object.convert(target='MESH')
 
         def panel_surface(outline, depth):
@@ -463,7 +453,7 @@ def export(asset, output):
         colors.data.foreach_set('color', tint * len(colors.data))
         data.materials.clear()
         data.materials.append(material)
-    activate(batch[0])
+    active(batch[0])
     for obj in batch:
         obj.select_set(True)
     bpy.ops.object.join()
