@@ -9,6 +9,7 @@ import bpy
 from mathutils import Matrix, Vector, Quaternion
 ROOT=Path(__file__).resolve().parents[3];OUT=ROOT/'.cache/blender/weapons/fn-evolys-762'
 sys.path.insert(0,str(ROOT/'tools/blender'))
+import attachment_source
 manifest=json.loads((OUT/'manifest.json').read_text());scene=bpy.context.scene
 C=Matrix(((1,0,0),(0,0,-1),(0,1,0)));CI=C.inverted()
 asset=bpy.data.collections['EVOLYS | authored components']
@@ -122,15 +123,11 @@ start=belt.pose.bones['belt_3'].matrix.translation.copy();sample('Fire',.060)
 end=belt.pose.bones['belt_3'].matrix.translation.copy();assert abs((end-start).length-.0127)<.0002
 # Actual deformed belt triangles must not cross the lid, cloth, receiver,
 # fixed feed guides or closed cover at any sampled firing phase.
-def world_bvh(o):
-    evaluated=o.evaluated_get(bpy.context.evaluated_depsgraph_get());m=evaluated.to_mesh();m.calc_loop_triangles()
-    tree=BVHTree.FromPolygons([evaluated.matrix_world@v.co for v in m.vertices],[tuple(t.vertices) for t in m.loop_triangles],all_triangles=True)
-    evaluated.to_mesh_clear();return tree
 for k in range(13):
     sample('Fire',manifest['clips']['Fire']['duration']*k/12)
-    skin=bpy.data.objects['belt_mesh'];skin_bvh=world_bvh(skin)
+    skin_bvh=attachment_source.surface([bpy.data.objects['belt_mesh']])
     for name in ('receiver_mesh','feed_cover_mesh','pouch_mesh'):
-        collisions=skin_bvh.overlap(world_bvh(bpy.data.objects[name]))
+        collisions=skin_bvh.overlap(attachment_source.surface([bpy.data.objects[name]]))
         assert not collisions,('belt penetrates solid mesh',name,k,len(collisions))
     # The hidden lower rounds stay inside the pouch footprint, not beside it.
     for i in (6,7):
@@ -178,7 +175,6 @@ print('EVOLYS_CHARGING_CONTACT_OK: original wrist trajectory and held wrist/fing
 # trees stay in weapon-rig space while each moving surface follows its clip.
 sample('Idle',0)
 rig=bpy.data.objects['EVOLYS_RIG']
-import attachment_source
 def rig_tree(objects):
     return attachment_source.surface(objects,rig.matrix_world.inverted())
 fixed_irons=rig_tree([irons]);rail_tree=rig_tree([bpy.data.objects['receiver_mesh']]);attachments={}

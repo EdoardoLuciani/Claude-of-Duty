@@ -307,16 +307,6 @@ for (const [primary, first, second] of [
   assert(!wp.state.laserEnabled, 'switching away and back preserves the per-gun switch');
   assert(wp.setAttachments('rifle', { ...config, optic: 'railway' }));
   assert(!wp.state.laserEnabled, 'optic changes preserve an off switch');
-  for (const gate of ['frozen', 'disabled', 'dead', 'control']) {
-    input.frozen = gate === 'frozen';
-    input.enabled = gate !== 'disabled';
-    player.health.dead = gate === 'dead';
-    player.controlEnabled = gate !== 'control';
-    tap('KeyL');
-    assert(!wp.state.laserEnabled, `${gate} ignores L`);
-  }
-  player.controlEnabled = input.enabled = true;
-  input.frozen = player.health.dead = false;
   for (const equip of ['KeyG', 'KeyX']) {
     tap(equip);
     assert(wp.grenadeEquipped || wp.radioEquipped);
@@ -390,16 +380,17 @@ for (const [primary, first, second] of [
   assert(lit(), 'the beam returns once the lens clears the wall');
   tap('KeyF');
   assert(!wp.state.flashlightEnabled && !lit(), 'a fresh F switches the beam off');
-  tap('KeyF');
-  assert(lit());
+  tap('KeyF', 'KeyL');
+  assert(lit() && !wp.state.laserEnabled);
   for (const gate of ['zero-dt', 'frozen', 'disabled', 'dead', 'control', 'mantle']) {
     input.frozen = gate === 'frozen';
     input.enabled = gate !== 'disabled';
     player.health.dead = gate === 'dead';
     player.controlEnabled = gate !== 'control';
     player.movement.mantleMotion.active = gate === 'mantle';
-    frame({ down: ['KeyF'], dt: gate === 'zero-dt' ? 0 : 1 / 60 });
-    frame({ up: ['KeyF'] });
+    frame({ down: ['KeyF', 'KeyL'], dt: gate === 'zero-dt' ? 0 : 1 / 60 });
+    frame({ up: ['KeyF', 'KeyL'] });
+    assert(!wp.state.laserEnabled, `${gate} ignores L`);
     assert(wp.state.flashlightEnabled, `${gate} ignores F without resetting the switch`);
     assert.equal(lit(), gate !== 'dead' && gate !== 'mantle', `${gate} emission`);
   }

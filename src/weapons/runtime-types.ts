@@ -72,7 +72,6 @@ export interface WeaponAnimation {
   /** The sampled authored action and local time, not the viewmodel gesture alias or clock. */
   readonly name: string | null;
   readonly time: number;
-  clips(): Record<string, Clip>;
   reset(): void;
   /** Poses local transforms only; callers refresh `model.root` world matrices after. */
   update(

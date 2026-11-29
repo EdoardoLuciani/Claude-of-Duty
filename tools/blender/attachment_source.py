@@ -66,20 +66,15 @@ def bounds(objects, transform):
     return corners
 
 
-def surface(objects, transform):
+def surface(objects, transform=Matrix.Identity(4)):
     """BVH of the evaluated meshes' rendered triangles in `transform` space (e.g. the
     inverted rig matrix). Triangles, not polygon fans, keep concave ngons open."""
     vertices, faces = [], []
-    depsgraph = bpy.context.evaluated_depsgraph_get()
     for obj in objects:
-        evaluated = obj.evaluated_get(depsgraph)
-        mesh = evaluated.to_mesh()
-        mesh.calc_loop_triangles()
-        matrix = transform @ evaluated.matrix_world
+        points, triangles = geometry(obj, transform)
         offset = len(vertices)
-        vertices.extend(matrix @ v.co for v in mesh.vertices)
-        faces.extend(tuple(offset + i for i in t.vertices) for t in mesh.loop_triangles)
-        evaluated.to_mesh_clear()
+        vertices.extend(points)
+        faces.extend(tuple(offset + i for i in face) for face in triangles)
     assert vertices, 'missing fit surfaces'
     return tree(vertices, faces)
 
