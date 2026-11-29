@@ -1296,13 +1296,6 @@ export class Viewmodel {
     this.rig.updateMatrixWorld(true);
 
     w.animation.update(dt, this.clipName, this.clipT, s.empty, s.magazineLoaded, s.remainingRounds);
-    const inspectPullback = w.foregripMotion?.inspectPullback;
-    if (inspectPullback && w.animation.name === 'Inspect') {
-      // Keep the fitted hold within reach without changing the authored turn,
-      // wrist targets, or body-fixed shoulders.
-      this.rig.position.z += Math.max(0, -w.model.root.position.z) * inspectPullback;
-      this.rig.updateMatrixWorld(true);
-    }
     this._solveHands(w, dt);
 
     const fovBase = 60;

@@ -294,5 +294,5 @@ print('EVOLYS_CHECK_OK: mesh envelope, barrel, vents, packed maps, aligned remov
 
 # Actual shared rail attachment, independent of the optic catalog.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tor_mini.mounts import check_laser_mount
-check_laser_mount('evolys')
+from tor_mini.mounts import check_rail_modules
+check_rail_modules('evolys')

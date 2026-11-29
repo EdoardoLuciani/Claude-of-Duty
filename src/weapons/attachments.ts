@@ -25,10 +25,8 @@ import {
 } from './attachment-rules.ts';
 import { requiredNode } from './authored-model.ts';
 import { WEAPON_DEFS, type WeaponId } from './defs.ts';
+import { railOffset } from './rail-slots.ts';
 import type { WeaponEntry, WeaponModelRecord } from './runtime-types.ts';
-
-/** MIL-STD-1913 groove pitch (tools/blender/picatinny.py): one `railSlots` step. */
-const PICATINNY_PITCH = 0.394 * 0.0254;
 
 /** The owned asset releases shared geometry and finishes; instances never do. */
 function disposeAttachmentAsset(scene: THREE.Group, finishes: WeaponSceneMaterials): void {
@@ -50,6 +48,7 @@ function makeOpticModel(
   scene: THREE.Group;
   mount: THREE.Vector3;
   sight: THREE.Vector3;
+  output: null;
   dispose(): void;
 } {
   const scene = gltf.scene;
@@ -71,7 +70,13 @@ function makeOpticModel(
       material.specularIntensity = glass.tint.specularIntensity;
     }
   });
-  return { scene, mount, sight, dispose: (): void => disposeAttachmentAsset(scene, finishes) };
+  return {
+    scene,
+    mount,
+    sight,
+    output: null,
+    dispose: (): void => disposeAttachmentAsset(scene, finishes),
+  };
 }
 type OpticModel = ReturnType<typeof makeOpticModel>;
 
@@ -139,6 +144,18 @@ export async function loadAttachments(
   return assets;
 }
 
+type SlotAsset = keyof AttachmentAssets;
+
+/** The asset a slot mounts: a muzzle id mounts its weapon's fitted model. Null keeps the
+ * base weapon; undefined means no verified fit. */
+function slotAsset(
+  id: WeaponId,
+  slot: (typeof SLOTS)[number],
+  config: AttachmentConfig
+): SlotAsset | null | undefined {
+  return slot === 'muzzle' ? fittedMuzzleModel(id, config.muzzle) : config[slot];
+}
+
 /** Whether every installed slot's asset loaded; fit validity is `isAttachmentConfig`. */
 export function hasAttachmentAssets(
   id: WeaponId,
@@ -146,8 +163,7 @@ export function hasAttachmentAssets(
   assets: AttachmentAssets
 ): boolean {
   for (const slot of SLOTS) {
-    // A muzzle id mounts its weapon's fitted model; undefined means no verified fit.
-    const asset = slot === 'muzzle' ? fittedMuzzleModel(id, config.muzzle) : config[slot];
+    const asset = slotAsset(id, slot, config);
     if (asset !== null && (asset === undefined || assets[asset] === undefined)) return false;
   }
   return true;
@@ -205,21 +221,24 @@ export function slotVisuals(
   };
 }
 
-/** Stage one slot's instance for the weapon's authored `MOUNT_<slot>`, with the asset's
- * mount datum at its origin, and resolve the instance's output socket (if any).
+/** Stage one slot's instance on the weapon's authored `MOUNT_<slot>`, with the asset's
+ * mount datum on its rail slot (`railOffset`), and resolve its output socket (if any).
+ * Every slot seats the same way; an asset's contact depth lives in its own mount datum.
  * Mount-local instances keep slide/cover/bone animation authoritative. Nothing is attached here. */
 function stageMount(
   model: WeaponModelRecord,
   slot: (typeof SLOTS)[number],
-  id: keyof AttachmentAssets | null,
-  asset: { scene: THREE.Group; mount: THREE.Vector3; output?: string | null } | null | undefined
+  id: SlotAsset | null,
+  assets: AttachmentAssets
 ): { group: THREE.Group; parent: THREE.Object3D | null; socket: THREE.Object3D | null } {
   const group = new THREE.Group();
   group.name = `${slot}_attachment`;
   if (id === null) return { group, parent: null, socket: null };
+  const asset = assets[id];
   if (!asset) throw new Error(`[weapons] ${id} asset unavailable`);
   // Look the node up under this rig, not the source: inspection mounts on a clone.
   const parent = requiredNode(model.root, `MOUNT_${slot}`);
+  group.position.z = -railOffset(model.id, id);
   const instance = asset.scene.clone(true);
   instance.position.sub(asset.mount);
   group.add(instance);
@@ -240,27 +259,21 @@ export function mountAttachments(
   mountedOptic: WeaponEntry['mountedOptic'];
   sight: THREE.Vector3;
 } {
-  const { optic: opticId, foregrip: gripId } = config;
+  const opticId = config.optic;
   if (!isAttachmentConfig(config, model.id))
     throw new Error(`[weapons] incompatible attachments: ${model.id} ${JSON.stringify(config)}`);
-  const opticAsset = opticId && assets[opticId];
-  const opticSlot = stageMount(model, 'optic', opticId, opticAsset);
-  // Select physical grooves along the rail, never a vertical seating correction.
-  const slots = opticId ? (WEAPON_DEFS[model.id].fits?.optic?.[opticId]?.railSlots ?? 0) : 0;
-  opticSlot.group.position.z = -slots * PICATINNY_PITCH;
-  const railFit = config.rail ? WEAPON_DEFS[model.id].fits?.rail?.[config.rail] : undefined;
-  const rail = stageMount(model, 'rail', config.rail, config.rail && assets[config.rail]);
-  rail.group.position.z = -(railFit?.forwardOffset ?? 0);
+  // isAttachmentConfig guarantees a fitted model for any installed muzzle attachment.
+  const stage = (slot: (typeof SLOTS)[number]): ReturnType<typeof stageMount> =>
+    stageMount(model, slot, slotAsset(model.id, slot, config) ?? null, assets);
+  const opticSlot = stage('optic');
+  const rail = stage('rail');
+  const muzzle = stage('muzzle');
+  const grip = stage('foregrip');
   const flashlightEmitter =
     config.rail !== null && RAIL_MODULES[config.rail].flashlight
       ? requiredNode(rail.group, 'SOCKET_flashlight')
       : null;
-  // isAttachmentConfig guarantees a model for any installed muzzle attachment.
-  const muzzleModel = fittedMuzzleModel(model.id, config.muzzle) ?? null;
-  const muzzle = stageMount(model, 'muzzle', muzzleModel, muzzleModel && assets[muzzleModel]);
-  const grip = stageMount(model, 'foregrip', gripId, gripId && assets[gripId]);
-  const gripFit = gripId && WEAPON_DEFS[model.id].fits?.foregrip?.[gripId];
-  if (gripFit) grip.group.position.set(0, gripFit.inset, -gripFit.slot * PICATINNY_PITCH);
+  const opticAsset = opticId && assets[opticId];
   const visuals = SLOTS.map((slot): SlotVisuals | undefined => slotVisuals(model, slot));
   let mountedOptic: WeaponEntry['mountedOptic'] = null;
   const sight = new THREE.Vector3().fromArray(model.nodes.sight);

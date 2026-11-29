@@ -30,6 +30,7 @@ import evolysManifest from '../../src/weapons/authored/fn-evolys-762/manifest.js
 import m4Manifest from '../../src/weapons/authored/m4a1-block-ii/manifest.json' with { type: 'json' };
 import m590Manifest from '../../src/weapons/authored/m590/manifest.json' with { type: 'json' };
 import mcxManifest from '../../src/weapons/authored/mcx-virtus/manifest.json' with { type: 'json' };
+import railSlots from '../../src/weapons/authored/rail-slots.json' with { type: 'json' };
 import mpxManifest from '../../src/weapons/authored/sig-mpx/manifest.json' with { type: 'json' };
 import { WEAPON_DEFS, WEAPON_IDS } from '../../src/weapons/defs.ts';
 import { FLASHLIGHT, WeaponFlashlight } from '../../src/weapons/flashlight.ts';
@@ -39,6 +40,7 @@ import { WeaponLaser } from '../../src/weapons/laser.ts';
 import { ReticleMaterials } from '../../src/weapons/materials-tsl.ts';
 import { createMCXAnimation, makeMCXModel } from '../../src/weapons/mcx.ts';
 import { makeMPXModel } from '../../src/weapons/mpx.ts';
+import { FIT_MODELS, railOffset } from '../../src/weapons/rail-slots.ts';
 import type {
   WeaponAnimation,
   WeaponEntry,
@@ -192,7 +194,7 @@ assert.throws(
     assert(ironsRemoved.visible);
     // Rail slots move the optic forward along its mount; the sight datum follows.
     const shift = entry.opticGroup.position.z;
-    assert.equal(shift < 0, Boolean(WEAPON_DEFS.rifle.fits?.optic?.[optic]?.railSlots));
+    assert.equal(shift, -railOffset('rifle', optic));
     assert(entry.sight.distanceTo(new THREE.Vector3(0, 0.1461072, -0.085 + shift)) < 1e-8);
     assert.equal(entry.eyeRelief, WEAPON_DEFS.rifle.fits?.optic?.[optic]?.eyeRelief);
     const mountedLens = entry.opticGroup.children[0].children[2];
@@ -743,12 +745,12 @@ assert.throws(
   );
   assert.notEqual(clonedMount, socket);
   configureWeaponAttachments(entry, BASE_ATTACHMENTS, optics);
-  // A long inspect push would stretch the fitted M590 arm. Presentation pulls
-  // the view rig back, leaving the authored push and mounted wrist intact.
+  // The authored M590 Inspect peak (tools/blender/m590/actions.py) keeps the fitted
+  // AFG-2 within the support arm's reach, with no presentation offset.
   viewmodel.rig.add(pumpRoot);
   const fittedGroup = new THREE.Group();
   pumpSlide.add(fittedGroup);
-  const inspectPush = -0.18;
+  const inspectPush = -0.0358;
   const shotgunAnimation = fixture<WeaponAnimation>({
     name: 'Inspect',
     time: 2.976,
@@ -785,7 +787,6 @@ assert.throws(
   };
   viewmodel.update(0, hip);
   assert(viewmodel.armL.forePivot.scale.z < 1.2, 'M590 AFG-2 inspect stays within reach');
-  assert.equal(pumpRoot.position.z, inspectPush, 'presentation preserves the native root track');
   assert(
     viewmodel.armL.hand.position.distanceTo(
       angledWrist.fromArray(angledShotgunFit.position).applyMatrix4(pumpRoot.matrix)
@@ -952,6 +953,17 @@ assert.throws(
   assert(!flashlight.emitting && !light.shadow.needsUpdate);
   flashlight.dispose();
   assert.equal(scene.children.length, 0);
+}
+// Every rail slot (and lug float) places an attachment the weapon actually fits; a stray
+// or misspelled key would otherwise seat at the mount datum without complaint.
+for (const table of Object.values(railSlots)) {
+  for (const [model, entries] of Object.entries(table)) {
+    const id = WEAPON_IDS.find((weapon): boolean => FIT_MODELS[weapon] === model);
+    assert(id, `${model} rail slots need a weapon`);
+    const fits = new Set(Object.values(WEAPON_DEFS[id].fits ?? {}).flatMap(Object.keys));
+    for (const attachment of Object.keys(entries))
+      assert(fits.has(attachment), `${id} has a rail slot for unfitted ${attachment}`);
+  }
 }
 // Foregrip release windows end inside the authored clips the Blender review keyed them on.
 {

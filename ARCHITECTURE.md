@@ -416,9 +416,14 @@ Confirmation rechecks credits, shop state and asset readiness, applies
 ownership, so a rejected build never drops the old gun.
 
 `WeaponDef.fits` is a per-slot partial record keyed by attachment ID: each entry
-enables a verified fit and holds its data (`fits.optic[id].eyeRelief`, optional
-`railSlots` at `PICATINNY_PITCH`, `fits.muzzle[id].model`, and optional local rail forward
-offset). TOR Mini and TLR share one rail slot and the same mount; confirming
+enables a verified fit and holds its data (`fits.optic[id].eyeRelief`,
+`fits.muzzle[id].model`, the foregrip hold). Placement follows one rule for every slot:
+the asset's `SOCKET_mount` (an optic's `MOUNT_base`) seats on the weapon's
+`MOUNT_<slot>`, moved forward only by its rail slot in `src/weapons/authored/rail-slots.json`
+(`railOffset()`): whole Picatinny grooves, plus an optional lug float that seats a
+module's locating rib toward the forward face of its groove. The Blender fit checks read
+the same table, and an asset's own contact depth lives in its `SOCKET_mount`.
+TOR Mini and TLR share one rail slot and the same mount; confirming
 replacement discards the old module without refund. The
 TLR supplies both emitters in gameplay. Market inspection clones never emit light or a laser.
 Mounting, loading and switch defaults read `RAIL_MODULES` and `suppresses()`, never

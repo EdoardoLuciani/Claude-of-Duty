@@ -16,7 +16,7 @@ Refit intentionally with `bun tools/blender/evolys/hand-reference.ts`.
 front post tip. A mounted optic hides them, leaving the bare rail without replacement parts.
 
 `MOUNT_optic` is the rearmost identity rail-contact frame. The optics seat whole
-grooves farther forward (`fits.optic[id].railSlots`) to clear the calibrated
+grooves farther forward (`src/weapons/authored/rail-slots.json`) to clear the calibrated
 charging-hand sweep. Railway and ACOG clear the irons; the PM II
 crosses the front sight. Any mounted optic hides the irons at runtime.
 

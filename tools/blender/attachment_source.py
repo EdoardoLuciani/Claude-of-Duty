@@ -3,6 +3,7 @@ Optics seat on `MOUNT_base`; rigid attachments on `SOCKET_mount`.
 
 Build the attachment first (`bun tools/build-assets.ts`); checks read its editable `.blend`.
 """
+import json
 from pathlib import Path
 
 import bpy
@@ -30,9 +31,9 @@ SOURCES = {
     'afg2': 'afg2/afg2.blend',
     'dd_vertical': 'dd_vertical/dd_vertical.blend',
 }
-# Whole forward grooves per weapon fit; mirrors `fits.optic[id].railSlots` in
-# src/weapons/defs.ts, which places the same optic at runtime.
-RAIL_SLOTS = {'m4': {'scope': 7}, 'evolys': {'railway': 3, 'exps3': 3, 'acog': 6, 'scope': 6}}
+# Rail slots forward of each weapon's `MOUNT_<slot>`, shared with the game's
+# src/weapons/rail-slots.ts so checks and runtime seat every attachment alike.
+RAIL_SLOTS = json.loads((ROOT/'src/weapons/authored/rail-slots.json').read_text())
 
 
 def geometry(obj, transform, group=None):
@@ -106,12 +107,19 @@ def load(id, names=None):
     return objects, named(objects, 'MOUNT_base' if id in OPTICS else 'SOCKET_mount')
 
 
+def rail_offset(weapon, id):
+    """The attachment datum's offset along its weapon mount: whole rail grooves, plus any
+    lug float (the locating rib seated toward the forward face of its groove)."""
+    grooves = RAIL_SLOTS['grooves'].get(weapon, {}).get(id, 0)
+    return Vector((0, grooves*picatinny.PITCH + RAIL_SLOTS['lugFloat'].get(weapon, {}).get(id, 0), 0))
+
+
 def seat(id, mount, names=None, weapon=None):
     """Load an attachment and parent it under a weapon mount with its datum on the
-    mount origin (or the weapon's selected rail slot), so it follows the mount through
-    posed clips. Returns its objects and wrapper."""
+    weapon's rail slot for it, so it follows the mount through posed clips.
+    Returns its objects and wrapper."""
     objects, datum = load(id, names)
-    offset = Vector((0, RAIL_SLOTS.get(weapon, {}).get(id, 0)*picatinny.PITCH, 0))
+    offset = rail_offset(weapon, id)
     wrapper = bpy.data.objects.new(f'fit check | {id}', None)
     bpy.context.scene.collection.objects.link(wrapper)
     wrapper.parent = mount

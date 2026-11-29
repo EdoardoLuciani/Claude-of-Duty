@@ -9,7 +9,6 @@ import type { WeaponAnimation } from './runtime-types.ts';
 const INTERRUPTED_REGRIP = 0.16;
 
 export interface ForegripMotion {
-  readonly inspectPullback: number;
   target(
     animation: WeaponAnimation,
     viewRig: THREE.Object3D,
@@ -78,7 +77,6 @@ export function createForegripMotion(fit: ForegripFit, root: THREE.Object3D): Fo
   };
 
   return {
-    inspectPullback: fit.inspectPullback ?? 0,
     beginRegrip(animation: WeaponAnimation, left: Arm, right: Arm): void {
       const release = clamp(progress(animation), 0, 1);
       if (release === 0) return;

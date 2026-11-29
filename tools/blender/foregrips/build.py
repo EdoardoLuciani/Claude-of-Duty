@@ -434,6 +434,10 @@ def dd_vertical():
     smooth(loft('Round-ended scallops and closed end dish', rings, polymer))
 
 
+# How far the crown seats into the rail (+Z inward) at the groove-centre mount datum.
+RAIL_INSET = {'afg2': .00015, 'dd_vertical': .00115}
+
+
 def export(asset, output):
     root = bpy.data.objects.new(f'ATTACHMENT_{asset}', None)
     bpy.context.collection.objects.link(root)
@@ -441,6 +445,7 @@ def export(asset, output):
     mount = bpy.data.objects.new('SOCKET_mount', None)
     bpy.context.collection.objects.link(mount)
     mount.parent = root
+    mount.location.z = -RAIL_INSET[asset]
 
     # Encode the finish tints in vertex colors so the prop is one opaque primitive.
     material = bpy.data.materials.new('Foregrip | opaque finishes')

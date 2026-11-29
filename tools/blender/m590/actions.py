@@ -155,17 +155,18 @@ def author_actions(root,asset,rig,parts,forend,bolt,trigger,shell):
         # Empty reload opens BEFORE shell insertion, not at the return onset.
         events(name,d,[(.02,'start')]+([(.22,'pump')] if empty_reload else [])+[(accept,'shellin')]+([(.94,'boltrelease')] if empty_reload else [])+[(.995,'end')])
         finish(name)
-    # Move the gun as a unit; the support hand stays on the seated pump.
+    # Move the gun as a unit; the support hand stays on the seated pump. The turn stays
+    # close to the body so the arm still reaches a forward-mounted grip.
     d=4.8;begin('Inspect',d)
     turn=[
         (0,(0,0,0,0,0,0)),
-        (.10,(.018,.035,-.066,9,20,1)),
-        (.22,(.026,.068,-.128,10,49,4)),
-        (.36,(.021,.064,-.132,8,47,6)),
-        (.48,(.001,.027,-.151,12,49,32)),
-        (.62,(-.033,.052,-.179,22,51,91)),
-        (.78,(-.026,.060,-.170,20,48,85)),
-        (.90,(.007,.031,-.075,10,23,30)),
+        (.10,(.018,.035,-.0132,9,20,1)),
+        (.22,(.026,.068,-.0256,10,49,4)),
+        (.36,(.021,.064,-.0264,8,47,6)),
+        (.48,(.001,.027,-.0302,12,49,32)),
+        (.62,(-.033,.052,-.0358,22,51,91)),
+        (.78,(-.026,.060,-.034,20,48,85)),
+        (.90,(.007,.031,-.015,10,23,30)),
         (.98,(0,0,0,0,0,0)),
     ]
     for t in samples(d):

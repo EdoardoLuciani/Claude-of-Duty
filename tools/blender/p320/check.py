@@ -137,8 +137,8 @@ check_mounts(clips)
 print(f'P320_BLENDER_OK: 8 synchronized actions, wrists {maximum*1000:.4f} mm, mechanical skin/source matrix error {skin_error:.9f}, packed shared-UV atlases, rigid weights and discrete magazines')
 
 # Actual shared rail attachment, independent of the optic catalog.
-from tor_mini.mounts import check_laser_mount
-check_laser_mount('p320')
+from tor_mini.mounts import check_rail_modules
+check_rail_modules('p320')
 
 from p320.suppressor import check_suppressor
 check_suppressor(clips)

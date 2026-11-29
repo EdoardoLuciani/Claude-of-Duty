@@ -3,8 +3,8 @@
 These are original Blender game props, not functional parts or installation
 resources. The DD Vertical is available in the Supply Market on the long guns.
 The AFG-2 uses the same slot and also fits all six long guns.
-`SOCKET_mount` is an origin for placing
-the visual in a game scene (+Y forward and +Z inward in Blender), not a physical
+`SOCKET_mount` sits on the groove-centre rail datum at the depth the crown
+seats into the rail (+Y forward and +Z inward in Blender); it is not a functional
 interface. The rail-facing surfaces are closed cosmetic approximations. The
 vertical grip's bottom is a shallow exterior dish, not a storage compartment.
 
@@ -48,9 +48,10 @@ views without changing the saved scene.
 
 The fit data lives in [`src/weapons/authored/foregrips/`](../../../src/weapons/authored/foregrips/),
 shared with the game's `src/weapons/foregrip-fit.ts`, which rejects out-of-order
-release timings at load. `fit-review.json` holds cosmetic seats, left-hand poses
-and held clips. `dd-vertical-transitions.json` and `afg2-transitions.json` define
-the release, stock-path handoff, return and reseat times in authored clip seconds. Reloads
+release timings at load. `fit-review.json` holds cosmetic wrist seats, left-hand poses
+and held clips. `transitions.json`, keyed by grip, defines the release, stock-path
+handoff, return and reseat times in authored clip seconds. Rail slots come from the
+shared [`rail-slots.json`](../../../src/weapons/authored/rail-slots.json). Reloads
 keep the original magazine, shell and control contact beats. Inspection keeps
 the support hand seated with the angled grip.
 

@@ -244,8 +244,8 @@ for angle in range(181):
 print('AX338_ATTACHMENT_CLEARANCE_OK:',mechanical_poses,'120 Hz bolt and deformed-hand poses; 181 stock fold poses; all optics and irons')
 
 # Actual shared rail attachment, independent of the optic catalog.
-from tor_mini.mounts import check_laser_mount
-check_laser_mount('ax338')
+from tor_mini.mounts import check_rail_modules
+check_rail_modules('ax338')
 
 from ax338.muzzle import check_muzzle
 check_muzzle()
