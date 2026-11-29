@@ -1,5 +1,4 @@
 import type { WeaponMode } from '../weapons/defs.ts';
-import type { FlashlightHud } from '../weapons/flashlight.ts';
 
 export interface AmmoState {
   magSize: number;
@@ -19,7 +18,7 @@ export interface AmmoState {
   lethalCount?: number;
   cooking?: boolean;
   grenadeEquipped?: boolean;
-  flashlight?: FlashlightHud | null;
+  flashlight?: boolean | null;
   laser?: boolean | null;
 }
 

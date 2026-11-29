@@ -16,6 +16,11 @@ try {
   // Both bytes decode to U+FFFD as UTF-8, but a font edit must invalidate the cook.
   assert.notEqual(key('label.ttf', Buffer.from([0xff])), key('label.ttf', Buffer.from([0xfe])));
   assert.equal(key('fit.json', '{}\r\n'), key('fit.json', '{}\n'));
+  // Package modules import siblings relatively; a helper edit must reach the importing step.
+  writeFileSync(join(directory, 'helper.py'), 'A = 1\n');
+  const recipe = key('recipe.py', 'from .helper import A\n');
+  writeFileSync(join(directory, 'helper.py'), 'A = 2\n');
+  assert.notEqual(key('recipe.py', 'from .helper import A\n'), recipe);
 
   const output = join(directory, '.cache/blender/soldiers');
   mkdirSync(output, { recursive: true });

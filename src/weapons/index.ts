@@ -42,7 +42,7 @@ import {
   shotInterval,
 } from './defs.ts';
 import type { WeaponDef, WeaponId, WeaponMode } from './defs.ts';
-import { type FlashlightHud, WeaponFlashlight } from './flashlight.ts';
+import { WeaponFlashlight } from './flashlight.ts';
 import { loadGrenade, type GrenadeAsset } from './grenade-mesh.ts';
 import { HandEquipment } from './hand-equipment.ts';
 import { createWeaponInspection } from './inspection.ts';
@@ -107,8 +107,8 @@ interface WeaponHudState {
   lethalCount: number;
   cooking: boolean;
   grenadeEquipped: boolean;
-  /** Null when the held weapon doesn't have that emitter. */
-  flashlight: FlashlightHud | null;
+  /** Switch state; null when the held weapon doesn't have that emitter. */
+  flashlight: boolean | null;
   laser: boolean | null;
   /** Whether the screen-centre crosshair applies: hip shots follow the bore, a throw does not. */
   crosshair: boolean;
@@ -844,14 +844,8 @@ export class WeaponSystem {
     h.cooking = this.cooking;
     h.grenadeEquipped = this.grenadeEquipped;
     const held = this.heldRailEntry;
-    h.flashlight = !held?.flashlightEmitter
-      ? null
-      : !s.flashlightEnabled
-        ? 'off'
-        : this._flashlight?.emitting
-          ? 'on'
-          : 'blocked';
-    h.laser = held?.laserEmitter ? (this._laser?.mesh.visible ?? false) : null;
+    h.flashlight = held?.flashlightEmitter ? s.flashlightEnabled : null;
+    h.laser = held?.laserEmitter ? s.laserEnabled : null;
     h.crosshair = this.grenadeEquipped;
     return h;
   }
