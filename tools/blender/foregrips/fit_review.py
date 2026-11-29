@@ -18,7 +18,7 @@ from m4.animations import select_clip
 from mcx.hands import C as MCX_BASIS
 from mpx.actions import C as MPX_BASIS
 from review_hands import author_review_hands, eq
-from tor_mini.mounts import PROFILES
+from tor_mini.mounts import MODULES as RAIL_MODULES, PROFILES
 
 # Review label, hand basis, tooth prefix, catalog muzzle props, and whether
 # the carrier slides. EVOLYS joins its rail into the guard.
@@ -279,9 +279,8 @@ def main(weapon, output):
         nonseating['guard shell'] = other_guard
     # Emitters are receiver-fixed on the pump weapon, so recheck from rig space.
     emitters = [(module, socket, rig_inverse @ attachment_source.named(objects, socket).matrix_world)
-                for module, objects, sockets in [('laser', laser, ['SOCKET_laser']),
-                                                   ('tlr_rm1', tlr, ['SOCKET_laser', 'SOCKET_flashlight'])]
-                for socket in sockets]
+                for module, objects in [('laser', laser), ('tlr_rm1', tlr)]
+                for socket in RAIL_MODULES[module][2]]
 
     def rigid_conflicts(target):
         return [name for name, geometry in nonseating.items() if target.overlap(geometry)] + [

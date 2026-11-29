@@ -426,7 +426,8 @@ the same table, and an asset's own contact depth lives in its `SOCKET_mount`.
 TOR Mini and TLR share one rail slot and the same mount; confirming
 replacement discards the old module without refund. The
 TLR supplies both emitters in gameplay. Market inspection clones never emit light or a laser.
-Loading and switch defaults read `RAIL_MODULES`, never attachment IDs.
+Mounting, loading and switch defaults read `RAIL_MODULES` and `suppresses()`, never
+attachment IDs.
 The suppressor shares a catalog ID across its can models. The M4-72 Brake shares
 one model across its verified fits. Stock, suppressor and brake are mutually exclusive.
 `isAttachmentConfig()` is the shared compatibility rule for gameplay, URL/debug input
@@ -435,8 +436,7 @@ share its per-slot parsing; reject
 unverified fits, never silently change them. `removableIrons` swaps required `IRON_sights`
 for optional `IRON_sights_removed` with any optic; fixed irons stay and must clear it.
 `removableMuzzleDevice` hides required `MUZZLE_device` for any muzzle attachment;
-the optional `MUZZLE_device_removed` adapter shows under suppressors, and the brake
-replaces it. On the P320
+only a suppressor reveals optional `MUZZLE_device_removed` geometry. On the P320
 Full-Size this swaps the inset stock crown for the cosmetic threaded extension.
 Permanent hardware stays when fitted. Missing required nodes fail loading.
 

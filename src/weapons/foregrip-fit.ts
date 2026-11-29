@@ -1,12 +1,7 @@
 import { hasOwn } from '../core/guards.ts';
+import type { ForegripId } from './attachment-rules.ts';
 import fits from './authored/foregrips/fit-review.json' with { type: 'json' };
 import transitions from './authored/foregrips/transitions.json' with { type: 'json' };
-import type { WeaponId } from './defs.ts';
-import { FIT_MODELS } from './rail-slots.ts';
-
-// Defined beside the fit data, not the catalog, so `defs.ts` can build fits without an import cycle.
-export const FOREGRIP_IDS = ['dd_vertical', 'afg2'] as const;
-export type ForegripId = (typeof FOREGRIP_IDS)[number];
 
 export type ForegripFit = Pick<
   typeof fits.m4.dd_vertical,
@@ -27,10 +22,6 @@ export type ForegripFit = Pick<
 };
 
 type FitModel = keyof typeof fits;
-/** Weapons whose Blender model has reviewed foregrip seats. */
-type GripWeapon = {
-  [K in WeaponId]: (typeof FIT_MODELS)[K] extends FitModel ? K : never;
-}[WeaponId];
 
 function isFitModel(value: string): value is FitModel {
   return hasOwn(fits, value);
@@ -64,10 +55,7 @@ function foregripFit(model: FitModel, id: ForegripId): ForegripFit {
   return { ...foregripSeat(model, id), transition };
 }
 
-/** Every grip's verified fit for a weapon with an authored `MOUNT_foregrip`. */
-export function foregripFits(weapon: GripWeapon): Partial<Record<ForegripId, ForegripFit>> {
-  const model = FIT_MODELS[weapon];
-  return Object.fromEntries(
-    FOREGRIP_IDS.map((id): [ForegripId, ForegripFit] => [id, foregripFit(model, id)])
-  );
+/** Every grip's verified fit for a weapon model with an authored `MOUNT_foregrip`. */
+export function foregripFits(model: FitModel): Record<ForegripId, ForegripFit> {
+  return { dd_vertical: foregripFit(model, 'dd_vertical'), afg2: foregripFit(model, 'afg2') };
 }

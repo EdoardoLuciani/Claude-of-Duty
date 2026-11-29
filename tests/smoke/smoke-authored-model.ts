@@ -30,6 +30,7 @@ import evolysManifest from '../../src/weapons/authored/fn-evolys-762/manifest.js
 import m4Manifest from '../../src/weapons/authored/m4a1-block-ii/manifest.json' with { type: 'json' };
 import m590Manifest from '../../src/weapons/authored/m590/manifest.json' with { type: 'json' };
 import mcxManifest from '../../src/weapons/authored/mcx-virtus/manifest.json' with { type: 'json' };
+import railSlots from '../../src/weapons/authored/rail-slots.json' with { type: 'json' };
 import mpxManifest from '../../src/weapons/authored/sig-mpx/manifest.json' with { type: 'json' };
 import { WEAPON_DEFS, WEAPON_IDS } from '../../src/weapons/defs.ts';
 import { FLASHLIGHT, WeaponFlashlight } from '../../src/weapons/flashlight.ts';
@@ -39,7 +40,7 @@ import { WeaponLaser } from '../../src/weapons/laser.ts';
 import { ReticleMaterials } from '../../src/weapons/materials-tsl.ts';
 import { createMCXAnimation, makeMCXModel } from '../../src/weapons/mcx.ts';
 import { makeMPXModel } from '../../src/weapons/mpx.ts';
-import { railOffset } from '../../src/weapons/rail-slots.ts';
+import { FIT_MODELS, railOffset } from '../../src/weapons/rail-slots.ts';
 import type {
   WeaponAnimation,
   WeaponEntry,
@@ -952,6 +953,17 @@ assert.throws(
   assert(!flashlight.emitting && !light.shadow.needsUpdate);
   flashlight.dispose();
   assert.equal(scene.children.length, 0);
+}
+// Every rail slot (and lug float) places an attachment the weapon actually fits; a stray
+// or misspelled key would otherwise seat at the mount datum without complaint.
+for (const table of Object.values(railSlots)) {
+  for (const [model, entries] of Object.entries(table)) {
+    const id = WEAPON_IDS.find((weapon): boolean => FIT_MODELS[weapon] === model);
+    assert(id, `${model} rail slots need a weapon`);
+    const fits = new Set(Object.values(WEAPON_DEFS[id].fits ?? {}).flatMap(Object.keys));
+    for (const attachment of Object.keys(entries))
+      assert(fits.has(attachment), `${id} has a rail slot for unfitted ${attachment}`);
+  }
 }
 // Foregrip release windows end inside the authored clips the Blender review keyed them on.
 {

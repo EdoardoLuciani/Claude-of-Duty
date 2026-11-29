@@ -110,10 +110,8 @@ def load(id, names=None):
 def rail_offset(weapon, id):
     """The attachment datum's offset along its weapon mount: whole rail grooves, plus any
     lug float (the locating rib seated toward the forward face of its groove)."""
-    slot = RAIL_SLOTS.get(weapon, {}).get(id, 0)
-    if isinstance(slot, dict):
-        return Vector((0, slot['grooves']*picatinny.PITCH + slot['lugFloat'], 0))
-    return Vector((0, slot*picatinny.PITCH, 0))
+    grooves = RAIL_SLOTS['grooves'].get(weapon, {}).get(id, 0)
+    return Vector((0, grooves*picatinny.PITCH + RAIL_SLOTS['lugFloat'].get(weapon, {}).get(id, 0), 0))
 
 
 def seat(id, mount, names=None, weapon=None):

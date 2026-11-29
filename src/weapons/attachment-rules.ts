@@ -1,13 +1,13 @@
 import { hasOwn, isRecord } from '../core/guards.ts';
 import { WEAPON_DEFS, type WeaponDef, type WeaponId } from './defs.ts';
-import { FOREGRIP_IDS, type ForegripId } from './foregrip-fit.ts';
 
 export const OPTIC_IDS = ['railway', 'acog', 'scope', 'exps3'] as const;
 export type OpticId = (typeof OPTIC_IDS)[number];
 export const RAIL_IDS = ['laser', 'tlr_rm1'] as const;
 export type RailId = (typeof RAIL_IDS)[number];
 export type MuzzleId = 'suppressor' | 'm4_72';
-export { FOREGRIP_IDS, type ForegripId };
+export const FOREGRIP_IDS = ['dd_vertical', 'afg2'] as const;
+export type ForegripId = (typeof FOREGRIP_IDS)[number];
 export const MUZZLE_MODELS = [
   'srd762ti',
   'suppressor9mm',
@@ -26,8 +26,8 @@ export const RAIL_MODULES: Record<RailId, { flashlight: boolean; laserOnMount: b
 
 const SUPPRESSED: Record<MuzzleId, boolean> = { suppressor: true, m4_72: false };
 
-/** Whether a muzzle device suppresses. */
-function suppresses(muzzle: MuzzleId | null): boolean {
+/** Whether a muzzle device suppresses; only a suppressor reveals `MUZZLE_device_removed`. */
+export function suppresses(muzzle: MuzzleId | null): boolean {
   return muzzle !== null && SUPPRESSED[muzzle];
 }
 

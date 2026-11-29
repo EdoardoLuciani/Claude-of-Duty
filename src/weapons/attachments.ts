@@ -16,6 +16,7 @@ import {
   RAIL_IDS,
   RAIL_MODULES,
   SLOTS,
+  suppresses,
   type AttachmentConfig,
   type ForegripId,
   type MuzzleModel,
@@ -47,6 +48,7 @@ function makeOpticModel(
   scene: THREE.Group;
   mount: THREE.Vector3;
   sight: THREE.Vector3;
+  output: null;
   dispose(): void;
 } {
   const scene = gltf.scene;
@@ -68,7 +70,13 @@ function makeOpticModel(
       material.specularIntensity = glass.tint.specularIntensity;
     }
   });
-  return { scene, mount, sight, dispose: (): void => disposeAttachmentAsset(scene, finishes) };
+  return {
+    scene,
+    mount,
+    sight,
+    output: null,
+    dispose: (): void => disposeAttachmentAsset(scene, finishes),
+  };
 }
 type OpticModel = ReturnType<typeof makeOpticModel>;
 
@@ -196,10 +204,6 @@ const REPLACED: Partial<
   muzzle: ['removableMuzzleDevice', 'MUZZLE_device'],
 };
 
-/** Attachments that also replace the authored `<part>_removed` hardware left when the bare
- * part comes off: the brake threads on in place of the suppressor adapter. */
-const REPLACES_REMOVED_PART: Partial<Record<SlotAsset, true>> = { m4_72: true };
-
 type SlotVisuals = { bare: THREE.Object3D; fitted: THREE.Object3D | undefined };
 
 /** Authored hardware whose visibility follows the slot, excluding permanent parts. */
@@ -219,7 +223,7 @@ export function slotVisuals(
 
 /** Stage one slot's instance on the weapon's authored `MOUNT_<slot>`, with the asset's
  * mount datum on its rail slot (`railOffset`), and resolve its output socket (if any).
- * Every slot seats the same way: physical grooves, never a seating correction.
+ * Every slot seats the same way; an asset's contact depth lives in its own mount datum.
  * Mount-local instances keep slide/cover/bone animation authoritative. Nothing is attached here. */
 function stageMount(
   model: WeaponModelRecord,
@@ -238,7 +242,7 @@ function stageMount(
   const instance = asset.scene.clone(true);
   instance.position.sub(asset.mount);
   group.add(instance);
-  const socket = 'output' in asset && asset.output ? requiredNode(instance, asset.output) : null;
+  const socket = asset.output ? requiredNode(instance, asset.output) : null;
   return { group, parent, socket };
 }
 
@@ -259,12 +263,12 @@ export function mountAttachments(
   if (!isAttachmentConfig(config, model.id))
     throw new Error(`[weapons] incompatible attachments: ${model.id} ${JSON.stringify(config)}`);
   // isAttachmentConfig guarantees a fitted model for any installed muzzle attachment.
-  const assetOf = (slot: (typeof SLOTS)[number]): SlotAsset | null =>
-    slotAsset(model.id, slot, config) ?? null;
-  const opticSlot = stageMount(model, 'optic', assetOf('optic'), assets);
-  const rail = stageMount(model, 'rail', assetOf('rail'), assets);
-  const muzzle = stageMount(model, 'muzzle', assetOf('muzzle'), assets);
-  const grip = stageMount(model, 'foregrip', assetOf('foregrip'), assets);
+  const stage = (slot: (typeof SLOTS)[number]): ReturnType<typeof stageMount> =>
+    stageMount(model, slot, slotAsset(model.id, slot, config) ?? null, assets);
+  const opticSlot = stage('optic');
+  const rail = stage('rail');
+  const muzzle = stage('muzzle');
+  const grip = stage('foregrip');
   const flashlightEmitter =
     config.rail !== null && RAIL_MODULES[config.rail].flashlight
       ? requiredNode(rail.group, 'SOCKET_flashlight')
@@ -293,9 +297,9 @@ export function mountAttachments(
   for (const [i, slot] of SLOTS.entries()) {
     const nodes = visuals[i];
     if (!nodes) continue;
-    const asset = assetOf(slot);
-    nodes.bare.visible = asset === null;
-    if (nodes.fitted) nodes.fitted.visible = asset !== null && !REPLACES_REMOVED_PART[asset];
+    const fitted = config[slot] !== null;
+    nodes.bare.visible = !fitted;
+    if (nodes.fitted) nodes.fitted.visible = slot === 'muzzle' ? suppresses(config.muzzle) : fitted;
   }
   return {
     opticGroup: opticSlot.group,
