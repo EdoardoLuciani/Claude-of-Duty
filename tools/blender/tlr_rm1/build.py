@@ -22,6 +22,9 @@ MM = .001
 ENVELOPE = (30.0, 92.5, 38.1)  # X width, Y length, Z height
 OUT = Path(__file__).resolve().parents[3] / '.cache/blender/attachments/tlr-rm1'
 MOUNT = Vector((0, -8.58, .40)) * MM  # Saddle bed over the locating rib.
+# Groove-centre seat: the rib is pushed against the forward face of its groove before
+# tightening, so the groove centre sits behind the rib.
+SEAT = MOUNT - Vector((0, 1.25, 0)) * MM
 
 
 def finish(name, color, rough, metal=0, grain=0, transmission=0):
@@ -535,7 +538,7 @@ def add_fit_datums(collection):
     collection.objects.link(root)
     body.parent = root
     root.select_set(True)
-    for name, point in [('SOCKET_mount', MOUNT),
+    for name, point in [('SOCKET_mount', SEAT),
                         ('SOCKET_flashlight', (0, .0352, -.01344)),
                         ('SOCKET_laser', (-.005, .0178, -.0296))]:
         datum = bpy.data.objects.new(name, None)

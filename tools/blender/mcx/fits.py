@@ -42,7 +42,7 @@ def check_attachment_fits():
     attachments = []
     loaded = []
     for id, slot in [*((id,'optic') for id in attachment_source.OPTICS),('srd762ti','muzzle'),('laser','rail')]:
-        objects = attachment_source.seat(id, bpy.data.objects['MOUNT_'+slot])
+        objects = attachment_source.seat(id, bpy.data.objects['MOUNT_'+slot], 'mcx')
         loaded.extend(objects)
         meshes = [o for o in objects if o.type == 'MESH' and
                   (slot != 'rail' or o.name.startswith('TOR_MINI_body'))]

@@ -31,7 +31,7 @@ SOURCES = {
     'afg2': 'afg2/afg2.blend',
     'dd_vertical': 'dd_vertical/dd_vertical.blend',
 }
-# Rail slots forward of each weapon's `MOUNT_<slot>`, shared with the game's
+# Whole grooves forward of each weapon's `MOUNT_<slot>`, shared with the game's
 # src/weapons/rail-slots.ts so checks and runtime seat every attachment alike.
 RAIL_SLOTS = json.loads((ROOT/'src/weapons/authored/rail-slots.json').read_text())
 
@@ -108,13 +108,11 @@ def load(id, names=None):
 
 
 def rail_offset(weapon, id):
-    """The attachment datum's offset along its weapon mount: whole rail grooves, plus any
-    lug float (the locating rib seated toward the forward face of its groove)."""
-    grooves = RAIL_SLOTS['grooves'].get(weapon, {}).get(id, 0)
-    return Vector((0, grooves*picatinny.PITCH + RAIL_SLOTS['lugFloat'].get(weapon, {}).get(id, 0), 0))
+    """The attachment datum's offset along its weapon mount: whole rail grooves."""
+    return Vector((0, RAIL_SLOTS.get(weapon, {}).get(id, 0)*picatinny.PITCH, 0))
 
 
-def seat(id, mount, names=None, weapon=None):
+def seat(id, mount, weapon, names=None):
     """Load an attachment and parent it under a weapon mount with its datum on the
     weapon's rail slot for it, so it follows the mount through posed clips.
     Returns its objects and wrapper."""

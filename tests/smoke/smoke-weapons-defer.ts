@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { BASE_ATTACHMENTS } from '../../src/weapons/attachment-rules.ts';
 import { WEAPON_IDS } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
-import type { AuthoredWeaponModel, WeaponEntry } from '../../src/weapons/runtime-types.ts';
+import type { WeaponModelRecord, WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import type { Viewmodel } from '../../src/weapons/viewmodel.ts';
 import { fixture } from '../lib/fixture.ts';
 
@@ -50,10 +50,10 @@ function makeWp(): WeaponSystem {
 
 {
   const wp = makeWp();
-  let resolve: ((model: AuthoredWeaponModel) => void) | undefined;
+  let resolve: ((model: WeaponModelRecord) => void) | undefined;
   wp._restTask = wp._mountRest(
     ['lmg'],
-    (): Promise<AuthoredWeaponModel> =>
+    (): Promise<WeaponModelRecord> =>
       new Promise((done): void => {
         resolve = done;
       })
@@ -67,7 +67,7 @@ function makeWp(): WeaponSystem {
   assert.equal(wp.applyBuild('lmg', BASE_ATTACHMENTS), false);
   assert(wp.owns('rifle') && !wp.owns('lmg'));
   assert(resolve);
-  resolve(fixture<AuthoredWeaponModel & { then?: undefined }>({ id: 'lmg' }, ['then']));
+  resolve(fixture<WeaponModelRecord & { then?: undefined }>({ id: 'lmg' }, ['then']));
   await wp._restTask;
   assert.equal(settled, true);
   assert.equal(wp.stats.tris, 12);
@@ -89,7 +89,7 @@ function makeWp(): WeaponSystem {
 
 {
   const wp = makeWp();
-  wp._restTask = wp._mountRest(['lmg'], async (): Promise<AuthoredWeaponModel> => {
+  wp._restTask = wp._mountRest(['lmg'], async (): Promise<WeaponModelRecord> => {
     throw new Error('nope');
   });
   await wp._restTask; // Load failure still resolves the task; it must not sell a ghost.
@@ -113,8 +113,8 @@ function makeWp(): WeaponSystem {
   wp.viewmodel.addWeapon = (): never => {
     throw new Error('mount failed');
   };
-  wp._restTask = wp._mountRest(['lmg'], async (): Promise<AuthoredWeaponModel> =>
-    fixture<AuthoredWeaponModel & { then?: undefined }>({ id: 'lmg' }, ['then'])
+  wp._restTask = wp._mountRest(['lmg'], async (): Promise<WeaponModelRecord> =>
+    fixture<WeaponModelRecord & { then?: undefined }>({ id: 'lmg' }, ['then'])
   );
   await assert.rejects(wp._restTask, /mount failed/, 'mount errors still reject the deferred task');
   assert.equal(wp.applyBuild('lmg', BASE_ATTACHMENTS), false);

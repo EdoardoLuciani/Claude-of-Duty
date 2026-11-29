@@ -1,90 +1,45 @@
 import * as THREE from 'three';
-import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { Renderer } from 'three/webgpu';
 
-import { disposeMaterials } from '../core/dispose-materials.ts';
 import { isSkinnedMesh } from '../core/three-guards.ts';
-import { loadWeaponGLTF } from './asset-loader.ts';
-import { convertWeaponScene } from './asset-material.ts';
-import { sampleAuthoredFire, MAGAZINE_ALIASES, disposeAuthoredMixer } from './authored-actions.ts';
-import { authoredModel, requiredNode, type AuthoredModelData } from './authored-model.ts';
-import { createAuthoredRig, sampleAuthoredPose } from './authored-rig.ts';
+import { sampleAuthoredFire } from './authored-actions.ts';
+import { createAuthoredRig } from './authored-rig.ts';
+import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
 import handReference from './authored/p320-full-size/hand-reference.json' with { type: 'json' };
 import manifest from './authored/p320-full-size/manifest.json' with { type: 'json' };
-import { buildMagazineClips, type Clip } from './clips.ts';
+import { buildMagazineClips } from './clips.ts';
 import type { WeaponAnimation } from './runtime-types.ts';
 
-const P320_URL = 'models/weapons/p320-full-size.runtime.glb';
 const EJECT_DELAY = 2 / 60;
-const REQUIRED = ['Idle', 'Fire', 'Last_Shot', ...Object.values(MAGAZINE_ALIASES)];
-
-function makeP320Model(gltf: GLTF): P320Model {
-  const scene = gltf.scene;
-  const { root, opticMountRest, animations, point } = authoredModel(
-    gltf,
-    'P320_RIG',
-    REQUIRED,
-    manifest.clips
-  );
-  const model = {
-    id: 'pistol' as const,
-    label: 'P320 Full-Size',
-    scene,
-    root,
-    opticMountRest,
-    animations,
-    handPoses: { left: handReference.sides.left.grip, right: handReference.sides.right.grip },
-    nodes: {
-      sight: point('SOCKET_sight'),
-      ejectDir: [0.82, 0.52, 0.24],
-    },
-    shell: { caseLen: 0.0192, rimR: 0.00478 },
-    magSize: { len: 0.09 },
-  };
-  const converted = convertWeaponScene(scene, (_source, material): void => {
-    for (const value of Object.values(material as object)) {
-      if (value instanceof THREE.Texture) value.anisotropy = 8;
-    }
-  });
-  return { ...model, ...converted };
-}
-
-export async function loadP320(
-  renderer: Pick<Renderer, 'hasFeature'>,
-  url = P320_URL
-): Promise<P320Model> {
-  return makeP320Model(await loadWeaponGLTF(renderer, url));
-}
+export const P320: AuthoredWeaponSpec<'pistol'> = {
+  id: 'pistol',
+  url: 'models/weapons/p320-full-size.runtime.glb',
+  rig: 'P320_RIG',
+  clips: manifest.clips,
+  build: buildMagazineClips,
+  hands: handReference,
+  ejectDir: [0.82, 0.52, 0.24],
+  shell: { caseLen: 0.0192, rimR: 0.00478 },
+  magSize: { len: 0.09 },
+};
 
 /** Samples the actual Blender curves, including fingers. Upper/forearm IK is
  * the only runtime solve; wrists and finger contact are not reconstructed. */
-type P320Model = AuthoredModelData<'pistol'> & {
-  label: string;
-  handPoses: {
-    left: typeof handReference.sides.left.grip;
-    right: typeof handReference.sides.right.grip;
-  };
-};
-export function createP320Animation(model: P320Model): WeaponAnimation {
-  const rig = createAuthoredRig(model);
-  const node = (name: string): THREE.Object3D => requiredNode(rig.root, name);
+export function createP320Animation(model: AuthoredWeapon<'pistol'>): WeaponAnimation {
+  const rig = createAuthoredRig(model, {
+    scaled: ['magazine', 'magazine_spare'],
+  });
+  const { node } = rig;
   const slide = node('slide');
   const barrel = node('barrel');
   const slideRest = slide.position.clone();
   const barrelRest = barrel.position.clone();
-  const magazine = node('magazine');
-  const spare = node('magazine_spare');
   const magazineRound = node('magazine_round');
-  const skin = node('P320_surface');
-  if (!isSkinnedMesh(skin)) throw new Error('P320: missing mechanical skin');
+  if (!isSkinnedMesh(node('P320_surface'))) throw new Error('P320: missing mechanical skin');
   const magazineRoundAuthoredScale = new THREE.Vector3();
   let magazineRoundScaleOverridden = false;
   const animation = {
     ...rig,
     ejectDelay: EJECT_DELAY,
-    clips(): Record<string, Clip> {
-      return buildMagazineClips(MAGAZINE_ALIASES, manifest.clips);
-    },
 
     _sample(name: string, time: number): void {
       // PropertyMixer skips unchanged constant channels. Undo our visibility
@@ -93,9 +48,7 @@ export function createP320Animation(model: P320Model): WeaponAnimation {
         magazineRound.scale.copy(magazineRoundAuthoredScale);
         magazineRoundScaleOverridden = false;
       }
-      sampleAuthoredPose(this, name, time);
-      magazine.visible = magazine.scale.x > 0.5;
-      spare.visible = spare.scale.x > 0.5;
+      rig._sample.call(this, name, time);
     },
 
     update(
@@ -108,7 +61,7 @@ export function createP320Animation(model: P320Model): WeaponAnimation {
       const gesture = sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty);
       // Persist lockback during idle/inspect/draw too, not just the fire clip.
       // Reload_Empty already owns its opening and timed slide-release motion.
-      if (empty && gesture !== 'Reload_Empty' && this.fireTime >= 2 / 60) {
+      if (empty && gesture !== 'Reload_Empty' && this.fireTime >= EJECT_DELAY) {
         slide.position.copy(slideRest);
         slide.position.z += 0.027;
         barrel.position.copy(barrelRest);
@@ -124,12 +77,6 @@ export function createP320Animation(model: P320Model): WeaponAnimation {
         magazineRoundScaleOverridden = true;
       }
       this.root.updateMatrixWorld(true);
-    },
-
-    dispose(): void {
-      disposeAuthoredMixer(this);
-      skin.skeleton.dispose();
-      disposeMaterials(this.model);
     },
   };
   animation.reset();

@@ -103,7 +103,7 @@ def check_rail_modules(weapon):
     forward = Vector((0, 1, 0))
     modules, seated = {}, []
     for module, (names, body_name, sockets) in MODULES.items():
-        objects = attachment_source.seat(module, mount, names, weapon=weapon)
+        objects = attachment_source.seat(module, mount, weapon, names)
         seated.extend(objects)
         vertices, faces = geometry(attachment_source.named(objects, body_name), inverse)
         emissions = [inverse @ attachment_source.named(objects, socket).matrix_world.translation for socket in sockets]
@@ -131,7 +131,7 @@ def check_rail_modules(weapon):
     optic_objects = []
     if weapon not in ('mcx', 'mpx', 'p320'):
         for optic in attachment_source.OPTICS:
-            objects = attachment_source.seat(optic, bpy.data.objects['MOUNT_optic'], weapon=weapon)
+            objects = attachment_source.seat(optic, bpy.data.objects['MOUNT_optic'], weapon)
             optics.extend(o for o in objects if o.type == 'MESH')
             optic_objects.extend(objects)
     clips = json.loads(scene['clips'])

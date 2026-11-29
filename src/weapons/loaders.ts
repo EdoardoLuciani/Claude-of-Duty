@@ -1,27 +1,38 @@
 import type { Renderer } from 'three/webgpu';
 
 import { requiredNode } from './authored-model.ts';
-import { loadAX338 } from './ax338.ts';
+import {
+  loadAuthoredWeapon,
+  type AuthoredWeapon,
+  type AuthoredWeaponSpec,
+} from './authored-weapon.ts';
+import { AX338 } from './ax338.ts';
 import { isWeaponId, WEAPON_DEFS } from './defs.ts';
 import type { WeaponId } from './defs.ts';
-import { loadEvolys } from './evolys.ts';
-import { loadM4 } from './m4.ts';
-import { loadM590 } from './m590.ts';
-import { loadMCX } from './mcx.ts';
-import { loadMPX } from './mpx.ts';
-import { loadP320 } from './p320.ts';
-import type { AuthoredModels, WeaponModelRecord } from './runtime-types.ts';
+import { EVOLYS } from './evolys.ts';
+import { M4 } from './m4.ts';
+import { M590 } from './m590.ts';
+import { MCX } from './mcx.ts';
+import { MPX } from './mpx.ts';
+import { P320 } from './p320.ts';
+import type { WeaponModelRecord } from './runtime-types.ts';
 
-const LOADERS: {
-  [K in WeaponId]: (renderer: Pick<Renderer, 'hasFeature'>) => Promise<AuthoredModels[K]>;
-} = {
-  rifle: loadM4,
-  mcx: loadMCX,
-  pistol: loadP320,
-  lmg: loadEvolys,
-  smg: loadMPX,
-  sniper: loadAX338,
-  shotgun: loadM590,
+type Loader<K extends WeaponId> = (
+  renderer: Pick<Renderer, 'hasFeature'>
+) => Promise<AuthoredWeapon<K>>;
+
+function loader<K extends WeaponId>(spec: AuthoredWeaponSpec<K>): Loader<K> {
+  return (renderer): Promise<AuthoredWeapon<K>> => loadAuthoredWeapon(renderer, spec);
+}
+
+const LOADERS: { [K in WeaponId]: Loader<K> } = {
+  rifle: loader(M4),
+  mcx: loader(MCX),
+  pistol: loader(P320),
+  lmg: loader(EVOLYS),
+  smg: loader(MPX),
+  sniper: loader(AX338),
+  shotgun: loader(M590),
 };
 
 /** Gameplay and preview mount the same required authored assets. */

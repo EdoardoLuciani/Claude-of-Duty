@@ -66,12 +66,11 @@ build, not the separate gltfpack cook.
 weapon rail and attachment clamp. Weapon sources own orientation, support, length and mount location; do not scale
 the profile or add vertical runtime seating offsets. A mount origin is a groove centre.
 Every slot seats an attachment's `SOCKET_mount` (an optic's `MOUNT_base`) on its weapon's
-`MOUNT_<slot>`, moved only by its rail slot in
-[`src/weapons/authored/rail-slots.json`](../../src/weapons/authored/rail-slots.json):
-whole grooves (default zero), plus an optional lug float that seats a module's locating
-rib toward the forward face of its groove.
-Gameplay, inspection, rest/live ADS datums and `attachment_source.seat` all read that
-table. An attachment's own contact depth belongs in its `SOCKET_mount`.
+`MOUNT_<slot>`, moved only by whole grooves (default zero) from
+[`src/weapons/authored/rail-slots.json`](../../src/weapons/authored/rail-slots.json).
+Gameplay, inspection, rest/live ADS datums and `attachment_source.seat(id, mount, weapon)`
+all read that table. How an attachment sits in its groove (contact depth, a rib pushed
+forward) belongs in its own `SOCKET_mount`.
 Optic/laser sources machine the matching channel before UV/bake/export, retaining
 exact saddle contact and 0.1 mm transverse assembly clearance on the flanks.
 

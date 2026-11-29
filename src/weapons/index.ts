@@ -1881,8 +1881,7 @@ export class WeaponSystem {
       const current = this.current;
       if (current) this._shellPayload.weapon = current;
       const model = vm.active?.model;
-      this._shellPayload.fxClass =
-        (model && 'fxClass' in model ? model.fxClass : current?.class) ?? 'rifle';
+      this._shellPayload.fxClass = model?.fxClass ?? current?.class ?? 'rifle';
       const shell = vm.active?.shell;
       this._shellPayload.caseLen = shell?.caseLen ?? 0.0446;
       this._shellPayload.caseRadius = shell?.rimR ?? 0.00495;

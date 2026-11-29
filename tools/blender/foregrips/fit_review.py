@@ -250,7 +250,7 @@ def main(weapon, output):
     carrier_rest = (rig_inverse @ carrier.matrix_world).translation
 
     def mount(id, socket):
-        return attachment_source.seat(id, bpy.data.objects[socket], weapon=weapon)
+        return attachment_source.seat(id, bpy.data.objects[socket], weapon)
 
     laser = mount('laser', 'MOUNT_rail')
     tlr = mount('tlr_rm1', 'MOUNT_rail')
@@ -295,7 +295,7 @@ def main(weapon, output):
         span = min(p.y for p in adapter_bounds), max(p.y for p in adapter_bounds)
         permanent_adapter = surface([o for o in meshes if o.name.startswith('Foregrip rail adapter')], inner)
     for id in candidates:
-        grip = [o for o in attachment_source.seat(id, datum, weapon=weapon) if o.type == 'MESH']
+        grip = [o for o in attachment_source.seat(id, datum, weapon) if o.type == 'MESH']
         grip_bounds = bounds(grip, rail_inverse)
         assert max(p.z for p in grip_bounds) < picatinny.SLOT_DEPTH, (id, 'crown reaches the groove bed')
         if span is not None:

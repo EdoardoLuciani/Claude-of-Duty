@@ -420,9 +420,12 @@ enables a verified fit and holds its data (`fits.optic[id].eyeRelief`,
 `fits.muzzle[id].model`, the foregrip hold). Placement follows one rule for every slot:
 the asset's `SOCKET_mount` (an optic's `MOUNT_base`) seats on the weapon's
 `MOUNT_<slot>`, moved forward only by its rail slot in `src/weapons/authored/rail-slots.json`
-(`railOffset()`): whole Picatinny grooves, plus an optional lug float that seats a
-module's locating rib toward the forward face of its groove. The Blender fit checks read
-the same table, and an asset's own contact depth lives in its `SOCKET_mount`.
+(`railOffset()`): whole Picatinny grooves. The Blender fit checks read the same table.
+How an asset sits in its groove (contact depth, a rib pushed forward) lives in its own
+`SOCKET_mount`. Each weapon module exports an `AuthoredWeaponSpec` (asset, rig, clip
+aliases, hands, shell data) that `authored-weapon.ts` turns into its model, and
+`createAuthoredRig()` supplies scale-driven part visibility and disposal, so a weapon
+module holds only its mechanisms.
 TOR Mini and TLR share one rail slot and the same mount; confirming
 replacement discards the old module without refund. The
 TLR supplies both emitters in gameplay. Market inspection clones never emit light or a laser.

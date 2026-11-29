@@ -7,17 +7,11 @@ import type {
   ForegripId,
   OpticData,
 } from './attachment-rules.ts';
-import type { loadAX338 } from './ax338.ts';
+import type { AuthoredWeapon } from './authored-weapon.ts';
 import type { Clip } from './clips.ts';
 import type { WeaponDef, WeaponId, WeaponMode } from './defs.ts';
-import type { loadEvolys } from './evolys.ts';
 import type { ForegripMotion } from './foregrip-motion.ts';
 import type { Arm } from './hands.ts';
-import type { loadM4 } from './m4.ts';
-import type { loadM590 } from './m590.ts';
-import type { loadMCX } from './mcx.ts';
-import type { loadMPX } from './mpx.ts';
-import type { loadP320 } from './p320.ts';
 
 export interface WeaponState {
   /** Private copy of the authored definition plus the stored build's stats. */
@@ -36,17 +30,7 @@ export interface WeaponState {
   mode: WeaponMode;
   modeIndex: number;
 }
-export type AuthoredModels = {
-  rifle: Awaited<ReturnType<typeof loadM4>>;
-  mcx: Awaited<ReturnType<typeof loadMCX>>;
-  pistol: Awaited<ReturnType<typeof loadP320>>;
-  lmg: Awaited<ReturnType<typeof loadEvolys>>;
-  smg: Awaited<ReturnType<typeof loadMPX>>;
-  sniper: Awaited<ReturnType<typeof loadAX338>>;
-  shotgun: Awaited<ReturnType<typeof loadM590>>;
-};
-export type AuthoredWeaponModel = AuthoredModels[WeaponId];
-export type WeaponModelRecord = AuthoredWeaponModel;
+export type WeaponModelRecord = { [K in WeaponId]: AuthoredWeapon<K> }[WeaponId];
 export interface WeaponEntry {
   id: WeaponId;
   opticGroup: THREE.Group;
