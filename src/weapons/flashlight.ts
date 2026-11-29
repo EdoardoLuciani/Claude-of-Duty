@@ -8,7 +8,7 @@ import { sampleMountedEmitter } from './viewmodel.ts';
 /** HUD view of a mounted flashlight; `blocked` is switched on but not emitting. */
 export type FlashlightHud = 'off' | 'on' | 'blocked';
 
-export const FLASHLIGHT = Object.freeze({
+const FLASHLIGHT = Object.freeze({
   color: 0xfff7ec,
   intensity: 144,
   range: 30,
