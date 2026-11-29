@@ -33,7 +33,7 @@ const { values: args } = parseArgs({
   options: { out: { type: 'string' }, force: { type: 'boolean' }, check: { type: 'boolean' } },
 });
 const OUT = resolve(ROOT, args.out ?? 'public/models/world');
-const LOCK = join(ROOT, 'node_modules', '.cache', 'claude-of-duty-world.lock');
+const LOCK = join(ROOT, 'node_modules', '.cache', 'claude-of-duty-world.lock.sqlite');
 
 function run(command: string, commandArgs: string[]): Promise<void> {
   return new Promise((done, reject): void => {

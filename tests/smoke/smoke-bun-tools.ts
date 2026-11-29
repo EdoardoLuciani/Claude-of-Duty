@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -7,10 +7,43 @@ import { fileURLToPath } from 'node:url';
 
 import { GLTFPACK_FLAGS, MODEL_COOKS } from '../../build/models.ts';
 import { BUN } from '../../tools/lib/browser-harness.ts';
+import { withLock } from '../../tools/lib/lock.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const directory = mkdtempSync(join(tmpdir(), 'cod-bun-tools-'));
 try {
+  const lock = join(directory, 'export.lock.sqlite');
+  const options = { label: 'test', timeoutMs: 2000, pollMs: 2 };
+  const module = new URL('../../tools/lib/lock.ts', import.meta.url).href;
+  const crash = (): SpawnSyncReturns<string> =>
+    spawnSync(
+      BUN,
+      [
+        '-e',
+        `import { withLock } from ${JSON.stringify(module)};
+      await withLock(process.argv[1], { label: 'child', timeoutMs: 50, pollMs: 2 },
+        async () => process.exit(23));`,
+        lock,
+      ],
+      { encoding: 'utf8', timeout: 5000 }
+    );
+  await withLock(lock, options, async (): Promise<void> => {
+    const contender = crash();
+    assert.match(contender.stderr, /timed out waiting for exporter lock/);
+  });
+  assert.equal(crash().status, 23, 'a child exits while holding the lock');
+  let active = false;
+  await Promise.all(
+    Array.from({ length: 3 }, (): Promise<void> =>
+      withLock(lock, options, async (): Promise<void> => {
+        assert(!active, 'waiters enter one at a time after owner death');
+        active = true;
+        await Bun.sleep(10);
+        active = false;
+      })
+    )
+  );
+
   const encoder = join(directory, 'gltfpack.mjs');
   const log = join(directory, 'args.json');
   const input = join(directory, MODEL_COOKS.p320.source);

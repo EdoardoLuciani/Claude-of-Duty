@@ -4,7 +4,7 @@
  * tools/build-assets.ts regenerates .cache/blender/soldiers/ first.
  *
  * Content hashing covers shared inputs and canonical products. Missing outputs
- * force a full restage; --force bypasses the cache. Keep the pid lock and atomic
+ * force a full restage; --force bypasses the cache. Keep the exporter lock and atomic
  * writes: overlapping asset commands must never publish half-written files.
  * Runtime retains canonical RIG joints, FLOAT attributes and nine surface groups.
  */
@@ -25,13 +25,8 @@ import { hashFiles, sourceClosure } from './lib/source-hash.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'public', 'models');
-// Lock lives outside public/ so the dev server never serves it and the watcher never
-// sees it. mkdir is atomic, which makes it a usable mutex; ownership and an
-// init grace period make the mutex safe (see withLock).
-const LOCK_DIR = join(ROOT, 'node_modules', '.cache', 'claude-of-duty-models.lock');
+const LOCK = join(ROOT, 'node_modules', '.cache', 'claude-of-duty-models.lock.sqlite');
 const HASH_STAMP = join(ROOT, 'node_modules', '.cache', 'claude-of-duty-models.hash');
-/** Overridable so tests can exercise the missing-owner grace period quickly. */
-const LOCK_GRACE_MS = Number(process.env.MODELS_LOCK_GRACE_MS ?? 10000);
 
 /* ====================================================================== */
 /*  soldiers                                                              */
@@ -81,8 +76,8 @@ const FORCE = process.argv.includes('--force');
 const tStart = performance.now();
 console.log('[models] exporting to', OUT);
 
-const lockOptions = { label: 'models', graceMs: LOCK_GRACE_MS, timeoutMs: 60000, pollMs: 200 };
-await withLock(LOCK_DIR, lockOptions, async (): Promise<void> => {
+const lockOptions = { label: 'models', timeoutMs: 60000, pollMs: 200 };
+await withLock(LOCK, lockOptions, async (): Promise<void> => {
   // Authored replacements must remove stale procedural outputs on cache hits.
   for (const id of ['lmg', 'smg', 'sniper', 'shotgun']) {
     for (const ext of ['glb', 'json'])
