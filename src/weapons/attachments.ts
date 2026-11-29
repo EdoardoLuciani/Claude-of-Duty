@@ -13,10 +13,12 @@ import {
   MUZZLE_MODELS,
   OPTIC_IDS,
   OPTICS,
+  perSlot,
   RAIL_IDS,
   RAIL_MODULES,
   SLOTS,
   suppresses,
+  type Slot,
   type AttachmentConfig,
   type ForegripId,
   type MuzzleModel,
@@ -150,7 +152,7 @@ type SlotAsset = keyof AttachmentAssets;
  * base weapon; undefined means no verified fit. */
 function slotAsset(
   id: WeaponId,
-  slot: (typeof SLOTS)[number],
+  slot: Slot,
   config: AttachmentConfig
 ): SlotAsset | null | undefined {
   return slot === 'muzzle' ? fittedMuzzleModel(id, config.muzzle) : config[slot];
@@ -171,10 +173,7 @@ export function hasAttachmentAssets(
 
 /** Mounted instance groups, one per slot; an empty group has no parent. */
 interface AttachmentMounts {
-  opticGroup: THREE.Group;
-  railGroup: THREE.Group;
-  muzzleGroup: THREE.Group;
-  foregripGroup: THREE.Group;
+  slotGroups: Record<Slot, THREE.Group>;
 }
 
 function releaseAttachmentMount(group: THREE.Group): void {
@@ -185,7 +184,7 @@ function releaseAttachmentMount(group: THREE.Group): void {
 
 /** Release instance transforms only; geometry/finishes stay with the owned assets. */
 export function releaseAttachmentMounts(mounts: AttachmentMounts): void {
-  for (const slot of SLOTS) releaseAttachmentMount(mounts[`${slot}Group`]);
+  for (const slot of SLOTS) releaseAttachmentMount(mounts.slotGroups[slot]);
 }
 
 /** Release the mounts copied along with a configured weapon scene clone. */
@@ -207,10 +206,7 @@ const REPLACED: Partial<
 type SlotVisuals = { bare: THREE.Object3D; fitted: THREE.Object3D | undefined };
 
 /** Authored hardware whose visibility follows the slot, excluding permanent parts. */
-export function slotVisuals(
-  model: WeaponModelRecord,
-  slot: (typeof SLOTS)[number]
-): SlotVisuals | undefined {
+export function slotVisuals(model: WeaponModelRecord, slot: Slot): SlotVisuals | undefined {
   const replaced = REPLACED[slot];
   if (!replaced) return;
   const [flag, name] = replaced;
@@ -227,7 +223,7 @@ export function slotVisuals(
  * Mount-local instances keep slide/cover/bone animation authoritative. Nothing is attached here. */
 function stageMount(
   model: WeaponModelRecord,
-  slot: (typeof SLOTS)[number],
+  slot: Slot,
   id: SlotAsset | null,
   assets: AttachmentAssets
 ): { group: THREE.Group; parent: THREE.Object3D | null; socket: THREE.Object3D | null } {
@@ -263,12 +259,10 @@ export function mountAttachments(
   if (!isAttachmentConfig(config, model.id))
     throw new Error(`[weapons] incompatible attachments: ${model.id} ${JSON.stringify(config)}`);
   // isAttachmentConfig guarantees a fitted model for any installed muzzle attachment.
-  const stage = (slot: (typeof SLOTS)[number]): ReturnType<typeof stageMount> =>
-    stageMount(model, slot, slotAsset(model.id, slot, config) ?? null, assets);
-  const opticSlot = stage('optic');
-  const rail = stage('rail');
-  const muzzle = stage('muzzle');
-  const grip = stage('foregrip');
+  const staged = perSlot((slot): ReturnType<typeof stageMount> =>
+    stageMount(model, slot, slotAsset(model.id, slot, config) ?? null, assets)
+  );
+  const { optic: opticSlot, rail, muzzle } = staged;
   const flashlightEmitter =
     config.rail !== null && RAIL_MODULES[config.rail].flashlight
       ? requiredNode(rail.group, 'SOCKET_flashlight')
@@ -290,10 +284,7 @@ export function mountAttachments(
     sight.copy(mountedOptic.sight).applyMatrix4(transform);
   }
   // Staging succeeded: attach instances and switch the slot hardware.
-  opticSlot.parent?.add(opticSlot.group);
-  rail.parent?.add(rail.group);
-  muzzle.parent?.add(muzzle.group);
-  grip.parent?.add(grip.group);
+  for (const slot of SLOTS) staged[slot].parent?.add(staged[slot].group);
   for (const [i, slot] of SLOTS.entries()) {
     const nodes = visuals[i];
     if (!nodes) continue;
@@ -302,10 +293,7 @@ export function mountAttachments(
     if (nodes.fitted) nodes.fitted.visible = slot === 'muzzle' ? suppresses(config.muzzle) : fitted;
   }
   return {
-    opticGroup: opticSlot.group,
-    railGroup: rail.group,
-    muzzleGroup: muzzle.group,
-    foregripGroup: grip.group,
+    slotGroups: perSlot((slot): THREE.Group => staged[slot].group),
     laserEmitter: rail.socket,
     flashlightEmitter,
     muzzleSocket: muzzle.socket,
@@ -322,10 +310,7 @@ export function configureWeaponAttachments(
 ): void {
   const mounted = mountAttachments(entry.model, config, assets);
   releaseAttachmentMounts(entry);
-  entry.opticGroup = mounted.opticGroup;
-  entry.railGroup = mounted.railGroup;
-  entry.muzzleGroup = mounted.muzzleGroup;
-  entry.foregripGroup = mounted.foregripGroup;
+  entry.slotGroups = mounted.slotGroups;
   const motion = config.foregrip === null ? null : (entry.foregripMotions[config.foregrip] ?? null);
   if (motion !== entry.foregripMotion) entry.foregripMotion?.cancelRegrip();
   entry.foregripMotion = motion;

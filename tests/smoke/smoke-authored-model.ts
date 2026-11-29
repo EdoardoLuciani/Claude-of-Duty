@@ -191,22 +191,22 @@ assert.throws(
     root.rotation.x = i * 0.1;
     configureWeaponAttachments(entry, config, optics);
     assert.equal(root.children.length, 5, 'empty slot groups stay detached');
-    assert.equal(entry.opticGroup.parent, socket, 'instance follows its authored mount');
+    assert.equal(entry.slotGroups.optic.parent, socket, 'instance follows its authored mount');
     assert.equal(irons.visible, false, 'a mounted optic replaces the removable irons');
     assert(ironsRemoved.visible);
     // Rail slots move the optic forward along its mount; the sight datum follows.
-    const shift = entry.opticGroup.position.z;
+    const shift = entry.slotGroups.optic.position.z;
     assert.equal(shift, -railOffset('rifle', optic));
     assert(entry.sight.distanceTo(new THREE.Vector3(0, 0.1461072, -0.085 + shift)) < 1e-8);
     assert.equal(entry.eyeRelief, WEAPON_DEFS.rifle.fits?.optic?.[optic]?.eyeRelief);
-    const mountedLens = entry.opticGroup.children[0].children[2];
+    const mountedLens = entry.slotGroups.optic.children[0].children[2];
     assert(mountedLens instanceof THREE.Mesh);
     assert.equal(mountedLens.geometry, geometry);
-    const oldMount = entry.opticGroup;
+    const oldMount = entry.slotGroups.optic;
     configureWeaponAttachments(entry, BASE_ATTACHMENTS, optics);
     assert.equal(oldMount.parent, null);
     assert.equal(oldMount.children.length, 0);
-    assert.equal(entry.opticGroup.children.length, 0);
+    assert.equal(entry.slotGroups.optic.children.length, 0);
     assert.equal(entry.mountedOptic, null);
     assert(irons.visible);
     assert.equal(ironsRemoved.visible, false);
@@ -225,7 +225,7 @@ assert.throws(
   const laserConfig: AttachmentConfig = { ...BASE_ATTACHMENTS, rail: 'laser' };
   assert(isAttachmentConfig(laserConfig, 'rifle'));
   configureWeaponAttachments(entry, laserConfig, { ...optics, laser });
-  assert.equal(entry.railGroup.parent, railMount);
+  assert.equal(entry.slotGroups.rail.parent, railMount);
   assert(entry.laserEmitter);
   const previous = entry.laserEmitter.getWorldPosition(new THREE.Vector3());
   railMount.position.z += 0.089;
@@ -236,8 +236,8 @@ assert.throws(
   );
   railMount.position.z -= 0.089;
   configureWeaponAttachments(entry, { ...laserConfig, optic: 'railway' }, { ...optics, laser });
-  assert.equal(entry.opticGroup.parent, socket, 'optic and rail coexist');
-  assert.equal(entry.railGroup.parent, railMount);
+  assert.equal(entry.slotGroups.optic.parent, socket, 'optic and rail coexist');
+  assert.equal(entry.slotGroups.rail.parent, railMount);
   configureWeaponAttachments(entry, BASE_ATTACHMENTS, optics);
   assert.equal(entry.laserEmitter, null);
   assert.equal(railMount.children.length, 0);
@@ -256,9 +256,9 @@ assert.throws(
   const gripConfig: AttachmentConfig = { ...laserConfig, foregrip: 'dd_vertical' };
   assert(!hasAttachmentAssets('rifle', gripConfig, { laser }));
   configureWeaponAttachments(entry, gripConfig, { laser, dd_vertical: grip });
-  const installedGrip = entry.foregripGroup;
+  const installedGrip = entry.slotGroups.foregrip;
   assert.equal(installedGrip.parent, gripMount);
-  assert.equal(entry.railGroup.parent, railMount);
+  assert.equal(entry.slotGroups.rail.parent, railMount);
   const gripBefore = installedGrip.getWorldPosition(new THREE.Vector3());
   gripMount.position.z += 0.089;
   assert(
@@ -269,7 +269,11 @@ assert.throws(
     (): void => configureWeaponAttachments(entry, gripConfig, { laser }),
     /unavailable/
   );
-  assert.equal(entry.foregripGroup, installedGrip, 'failed staging preserves the installed grip');
+  assert.equal(
+    entry.slotGroups.foregrip,
+    installedGrip,
+    'failed staging preserves the installed grip'
+  );
   assert.equal(entry.foregripMotion, verticalMotion);
   configureWeaponAttachments(
     entry,
@@ -505,7 +509,7 @@ assert.throws(
   mcxRoot.rotation.y = 0.3;
   const mcxPosed = mountAttachments(nativeMCX, config, optics);
   assert(mcxPosed.sight.distanceTo(mcxExpected) < 1e-10, 'MCX remount preserves rest ADS');
-  assert.equal(mcxPosed.opticGroup.parent, mcxMount, 'MCX art still follows the live rig');
+  assert.equal(mcxPosed.slotGroups.optic.parent, mcxMount, 'MCX art still follows the live rig');
   releaseAttachmentMounts(mcxPosed);
   // MPX rebases native +X geometry, but shared attachments keep canonical locals.
   const nativeScene = new THREE.Group(),
@@ -620,16 +624,16 @@ assert.throws(
   for (let i = 0; i < 3; i++) {
     configureWeaponAttachments(entry, suppressed, { ...optics, srd762ti: can });
     assert.equal(baseDevice.visible, false);
-    assert.equal(entry.muzzleGroup.parent, muzzleMount);
+    assert.equal(entry.slotGroups.muzzle.parent, muzzleMount);
     root.rotation.x += 0.1;
     muzzleMount.position.z -= 0.01;
     muzzleMount.updateWorldMatrix(true, false);
     const expected = canExit.position.clone().applyMatrix4(muzzleMount.matrixWorld);
     assert(viewmodel.muzzleWorld(new THREE.Vector3()).distanceTo(expected) < 1e-10);
     assert.notEqual(entry.muzzleSocket, canExit, 'instances own their transforms');
-    const installed = entry.muzzleGroup;
+    const installed = entry.slotGroups.muzzle;
     assert.throws((): void => configureWeaponAttachments(entry, suppressed, optics), /unavailable/);
-    assert.equal(entry.muzzleGroup, installed, 'failed staging retains the mounted can');
+    assert.equal(entry.slotGroups.muzzle, installed, 'failed staging retains the mounted can');
     assert.equal(baseDevice.visible, false);
     configureWeaponAttachments(entry, BASE_ATTACHMENTS, optics);
     assert.equal(installed.parent, null);
@@ -689,10 +693,10 @@ assert.throws(
     assert.equal(weaponScene.visible, false, 'mounted scope hides the gun at full ADS');
     assert.equal(viewmodel.maskUniforms.uSniper.value, optic === 'scope' ? 1 : 0);
     assert.equal(viewmodel.reticleUniforms.uChevron.value, optic === 'acog' ? 1 : 0);
-    const mount = entry.opticGroup;
+    const mount = entry.slotGroups.optic;
     const liveOptic = entry.mountedOptic;
     assert.throws((): void => configureWeaponAttachments(entry, config, {}), /unavailable/);
-    assert.equal(entry.opticGroup, mount, 'failed staging preserves the current optic');
+    assert.equal(entry.slotGroups.optic, mount, 'failed staging preserves the current optic');
     assert.equal(entry.mountedOptic, liveOptic, 'failed staging preserves the live reticle datum');
     configureWeaponAttachments(entry, BASE_ATTACHMENTS, optics);
     viewmodel._updateScope(entry, 1);
@@ -738,7 +742,7 @@ assert.throws(
   assert(entry.sight.equals(restSight), 'attaching while locked open retains the rest ADS datum');
   slide.position.z = 0;
   weaponScene.updateMatrixWorld(true);
-  const instanceSight = entry.opticGroup.getObjectByName('SOCKET_sight');
+  const instanceSight = entry.slotGroups.optic.getObjectByName('SOCKET_sight');
   assert(instanceSight);
   assert(instanceSight.getWorldPosition(new THREE.Vector3()).distanceTo(liveSight) < 1e-10);
   const clone = weaponScene.clone(true);
@@ -752,8 +756,6 @@ assert.throws(
   // The authored M590 Inspect peak (tools/blender/m590/actions.py) keeps the fitted
   // AFG-2 within the support arm's reach, with no presentation offset.
   viewmodel.rig.add(pumpRoot);
-  const fittedGroup = new THREE.Group();
-  pumpSlide.add(fittedGroup);
   const inspectPush = -0.0358;
   const shotgunAnimation = fixture<WeaponAnimation>({
     name: 'Inspect',
@@ -773,7 +775,6 @@ assert.throws(
     group: pumpRoot,
     model: fixture<WeaponModelRecord>({ root: pumpRoot }),
     animation: shotgunAnimation,
-    foregripGroup: fittedGroup,
     foregripMotion: angledShotgunMotion,
     rhandPose: viewmodel.armR.pose,
     lhandPose: viewmodel.armL.pose,

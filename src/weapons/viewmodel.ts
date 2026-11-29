@@ -8,7 +8,7 @@ import { Spring, TAU, clamp, clamp01, damp, lerp, smootherstep } from '../core/m
 import { isMesh } from '../core/three-guards.ts';
 import { MASK } from '../physics/surfaces.ts';
 import { loadArmAsset } from './arm-asset.ts';
-import { FOREGRIP_IDS, type AttachmentConfig } from './attachment-rules.ts';
+import { FOREGRIP_IDS, perSlot, type AttachmentConfig } from './attachment-rules.ts';
 import {
   configureWeaponAttachments,
   releaseAttachmentMounts,
@@ -587,10 +587,7 @@ export class Viewmodel {
     }
     const entry: WeaponEntry = {
       id: model.id,
-      opticGroup: new THREE.Group(),
-      railGroup: new THREE.Group(),
-      muzzleGroup: new THREE.Group(),
-      foregripGroup: new THREE.Group(),
+      slotGroups: perSlot((): THREE.Group => new THREE.Group()),
       foregripMotions,
       foregripMotion: null,
       baseMuzzleSocket: muzzleSocket,

@@ -120,6 +120,17 @@ export const SLOTS = [
   'rail',
   'foregrip',
 ] as const satisfies readonly (keyof AttachmentConfig)[];
+export type Slot = (typeof SLOTS)[number];
+
+/** One value per attachment slot. */
+export function perSlot<T>(make: (slot: Slot) => T): Record<Slot, T> {
+  return {
+    optic: make('optic'),
+    muzzle: make('muzzle'),
+    rail: make('rail'),
+    foregrip: make('foregrip'),
+  };
+}
 
 /** The model a weapon mounts for a muzzle id; null for stock, undefined for no verified fit. */
 export function fittedMuzzleModel(
