@@ -28,7 +28,7 @@
   "devDependencies": {
     "@recast-navigation/generators": "0.44.0",
     "@types/bun": "^1.4.5",
-    "@types/node": "^26.6.7",
+    "@types/node": "^26.6.11",
     "@types/pngjs": "^6.0.5",
     "@types/three": "0.187.0",
     "knip": "^6.48.0",
