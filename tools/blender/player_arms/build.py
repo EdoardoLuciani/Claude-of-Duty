@@ -12,6 +12,8 @@ import sys
 from pathlib import Path
 from mathutils import Vector
 import numpy as np
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from common import active
 
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / '.cache/blender/player/arms'
@@ -33,11 +35,6 @@ scene.world.color = (.18, .18, .18)
 
 def xyz(p):
     return (p[0], -p[2], p[1])
-
-def active(obj):
-    bpy.ops.object.select_all(action='DESELECT')
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
 
 # Tileable yarn / leather grain, baked into glTF-compatible PBR images.
 NORMAL_IMAGES = {}

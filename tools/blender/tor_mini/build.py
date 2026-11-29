@@ -23,13 +23,8 @@ MM = .001
 HIGH = False
 sys.path.insert(0,str(ROOT/'tools/blender'))
 import picatinny
+from common import active
 from marking_font import apply as marking_font
-
-
-def active(obj):
-    bpy.ops.object.select_all(action='DESELECT')
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
 
 
 def material(name, color, metal, rough, grain=0):

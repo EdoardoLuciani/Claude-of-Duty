@@ -5,6 +5,7 @@ products, never fallback build inputs. `bun run dev` / `bun run build` run
 these builds through `tools/build-assets.ts` when inputs change. Native products
 go to ignored `.cache/blender/<family>/<asset>/`; the cook copies weapon manifests
 that code imports into `src/weapons/authored/`. Imports must not build objects or reset scenes.
+`common.py` holds the small selection and easing helpers recipes share.
 
 Start with the [asset/world editing map](../../docs/assets.md). Each weapon has
 one tooling directory here: `m4/`, `mcx/`, `p320/`, `evolys/`, `mpx/`, `ax338/`,

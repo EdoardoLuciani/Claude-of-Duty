@@ -11,17 +11,12 @@ import bpy
 from mathutils import Vector
 
 from studio import scene_collection
+from common import active
 
 ATLAS_SIZE = 1024
 BAKE_SIZE = 2 * ATLAS_SIZE  # Supersample the engraved and printed strokes, not the shipped maps.
 MAX_TRIANGLES = 8000
 PART_SPACING = .14
-
-
-def active(obj):
-    bpy.ops.object.select_all(action='DESELECT')
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
 
 
 def join(parts, name):

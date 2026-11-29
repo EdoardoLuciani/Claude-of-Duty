@@ -113,12 +113,9 @@ const SPENT_HULL_STEP: AssetStep = {
   commands: [blender('tools/blender/spent_hull/build.py'), bun('tools/blender/spent_hull/cook.ts')],
 };
 
-const PICATINNY = 'tools/blender/picatinny.py';
-const MARKING = ['tools/blender/marking_font.py', 'tools/blender/marking_fonts'];
-const CAN = ['tools/blender/can.py', ...MARKING];
-
-/** A standalone Blender build: `tools` lists the files it imports, the first being the build
- * script or its directory; `args` follow `--` on the Blender command line. */
+/** A standalone Blender build: `tools` starts with the build script or its directory, plus
+ * any data it reads; imported `tools/blender` modules are found by `inputFiles`. `args`
+ * follow `--` on the Blender command line. */
 interface StandaloneBuild {
   tools: string[];
   args?: readonly string[];
@@ -127,22 +124,19 @@ const STANDALONE_BUILDS: Partial<Record<ModelId, StandaloneBuild>> = {
   intel_case: { tools: ['tools/blender/intel_case'] },
   ammo_pickup: { tools: ['tools/blender/ammo_pickup'] },
   m67: { tools: ['tools/blender/m67'] },
-  srd762ti: { tools: ['tools/blender/suppressor', ...CAN] },
-  suppressor9mm: { tools: ['tools/blender/suppressor9mm', ...CAN] },
-  suppressor338: { tools: ['tools/blender/suppressor338', ...CAN] },
-  suppressor12g: { tools: ['tools/blender/suppressor12g', ...CAN] },
-  m4_72: { tools: ['tools/blender/muzzle_brakes/build.py', ...CAN] },
-  acog: { tools: ['tools/blender/acog', PICATINNY, ...MARKING] },
-  scope: { tools: ['tools/blender/scope', PICATINNY, ...MARKING] },
-  railway: { tools: ['tools/blender/railway', PICATINNY, ...MARKING] },
-  exps3: { tools: ['tools/blender/exps3', PICATINNY, ...MARKING] },
-  tor_mini: { tools: ['tools/blender/tor_mini', PICATINNY, ...MARKING] },
-  tlr_rm1: { tools: ['tools/blender/tlr_rm1', PICATINNY, ...MARKING], args: ['--', '--optimize'] },
-  dd_vertical: {
-    tools: ['tools/blender/foregrips/build.py', ...MARKING],
-    args: ['--', 'dd_vertical'],
-  },
-  afg2: { tools: ['tools/blender/foregrips/build.py', ...MARKING], args: ['--', 'afg2'] },
+  srd762ti: { tools: ['tools/blender/suppressor'] },
+  suppressor9mm: { tools: ['tools/blender/suppressor9mm'] },
+  suppressor338: { tools: ['tools/blender/suppressor338'] },
+  suppressor12g: { tools: ['tools/blender/suppressor12g'] },
+  m4_72: { tools: ['tools/blender/muzzle_brakes/build.py'] },
+  acog: { tools: ['tools/blender/acog'] },
+  scope: { tools: ['tools/blender/scope'] },
+  railway: { tools: ['tools/blender/railway'] },
+  exps3: { tools: ['tools/blender/exps3'] },
+  tor_mini: { tools: ['tools/blender/tor_mini'] },
+  tlr_rm1: { tools: ['tools/blender/tlr_rm1'], args: ['--', '--optimize'] },
+  dd_vertical: { tools: ['tools/blender/foregrips/build.py'], args: ['--', 'dd_vertical'] },
+  afg2: { tools: ['tools/blender/foregrips/build.py'], args: ['--', 'afg2'] },
   field_radio: { tools: ['tools/blender/field_radio/build.py'] },
 };
 
@@ -152,13 +146,11 @@ function cookStep(id: ModelId, salt: string[]): AssetStep {
   const authored = authoredDirectory(id);
   const build = STANDALONE_BUILDS[id];
   const args = build?.args ?? [];
-  // Weapons also depend on the shared review-arm baker, rail, calibration and markings.
+  // Weapons also depend on the hand calibration helper and its committed calibration.
   const tools = build?.tools ?? [
     `tools/blender/${id}`,
-    'tools/blender/review_hands.py',
     'tools/blender/hand-reference.ts',
-    PICATINNY,
-    ...(authored ? [`${authored}/hand-reference.json`, ...MARKING] : []),
+    ...(authored ? [`${authored}/hand-reference.json`] : []),
   ];
   return {
     id,
@@ -198,7 +190,7 @@ function listFiles(path: string): string[] {
 
 const PYTHON_IMPORT = /^\s*(?:from|import)\s+(\w+)(?:\.(\w+))?/gm;
 
-/** Input files plus the `tools/blender` modules their build scripts import, transitively,
+/** Input files plus the `tools/blender` and sibling modules their build scripts import, transitively,
  * so a build never lists the helper modules it uses. Checks beside a build are not followed. */
 function inputFiles(inputs: readonly string[]): string[] {
   const files = new Set(inputs.flatMap(listFiles));
@@ -213,13 +205,18 @@ function inputFiles(inputs: readonly string[]): string[] {
       PYTHON_IMPORT
     )) {
       const module = member ? `tools/blender/${name}/${member}.py` : undefined;
-      for (const path of [`tools/blender/${name}.py`, module]) {
+      // Recipes also import siblings by bare name (`from bake import ...`).
+      const sibling = `${dirname(script)}/${name}.py`;
+      for (const path of [`tools/blender/${name}.py`, sibling, module]) {
         if (!path || !existsSync(join(ROOT, path))) continue;
         files.add(path);
         scripts.add(path);
       }
     }
   }
+  // The one helper that reads committed data: its fonts are inputs too.
+  if (files.has('tools/blender/marking_font.py'))
+    for (const font of listFiles('tools/blender/marking_fonts')) files.add(font);
   return [...files];
 }
 

@@ -142,8 +142,8 @@ directly): arms and bandage, each weapon and its cook, standalone
 attachments, the M67 grenade, field radio, spent hull, ammo pickup case, intel
 case and soldiers in Blender, then procedural textures and soldier staging.
 Bun world generation and validation run alongside these steps. Each
-Blender step reruns only when its declared inputs (recipe directories,
-weapon calibration, upstream steps) change; hashes live in ignored `.cache/assets/`
+Blender step reruns only when its inputs (recipe directories, the `tools/blender`
+modules they import, weapon calibration, upstream steps) change; hashes live in ignored `.cache/assets/`
 and `--force` rebuilds all. These products are ignored, not committed; the cook
 copies each weapon's fresh `manifest.json` into `src/weapons/authored/`, which stays
 committed with `src/weapons/hand-poses.ts` and `bandage-path.ts` because code imports them. World products, including `level.json`, are also ignored.

@@ -7,17 +7,13 @@ import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import can
+from common import ease
 
 STEM = 'm4-72'
 # Game-art scale: keep the authored M4A1 shot-effect origin at the nose.
 LENGTH = .06604
 RADIUS = LENGTH * .189
 SIDES = 48
-
-
-def ease(t):
-    t = min(1, max(0, t))
-    return t*t*(3-2*t)
 
 
 def make_shell(root):

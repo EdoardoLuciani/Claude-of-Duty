@@ -9,14 +9,9 @@ import bpy
 from mathutils import Vector
 
 from check import MAX_TARGET_TRIANGLES
+from common import active
 
 SIZE = 2048
-
-
-def active(obj):
-    bpy.ops.object.select_all(action='DESELECT')
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
 
 
 def join(objects,name):

@@ -4,6 +4,7 @@ from review_hands import without_review_hands
 from mathutils import Vector
 
 from mcx.finishes import consolidate_finishes
+from common import active
 
 # One repeat per 10 cm, independent of component bounds or packing order.
 SURFACE_TILE_METRES = 0.10
@@ -42,12 +43,6 @@ def prepare_surfaces(asset):
             surface_uvs(obj)
 
 
-def activate(obj):
-    bpy.ops.object.select_all(action='DESELECT')
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
-
-
 def consolidate_mechanics(asset, parts):
     """One rigid-influence skin; detachable magazines/casing stay independent.
 
@@ -62,7 +57,7 @@ def consolidate_mechanics(asset, parts):
     armature = bpy.data.objects.new('MCX_mechanics', data)
     asset.objects.link(armature)
     armature.parent = rig
-    activate(armature)
+    active(armature)
     bpy.ops.object.mode_set(mode='EDIT')
     for parent in parents:
         bone = data.edit_bones.new('MECH_' + parent.name)
@@ -112,7 +107,7 @@ def consolidate_mechanics(asset, parts):
         mesh.parent = armature
         mesh.matrix_world = world
         meshes.append(mesh)
-    activate(meshes[0])
+    active(meshes[0])
     for mesh in meshes:
         mesh.select_set(True)
     bpy.ops.object.join()
@@ -144,14 +139,14 @@ def export_asset(asset, parts, output):
     # Triangulate is a mesh-only modifier, so fonts become meshes first.
     fonts = [obj for obj in surfaces if obj.type == 'FONT']
     if fonts:
-        activate(fonts[0])
+        active(fonts[0])
         for obj in fonts:
             obj.select_set(True)
         bpy.ops.object.convert(target='MESH')
 
     # Evaluate the final modifier stacks in one operation, then project UVs
     # onto exactly the triangles that will be exported.
-    activate(surfaces[0])
+    active(surfaces[0])
     for obj in surfaces:
         obj.select_set(True)
         triangulate = obj.modifiers.new('Runtime triangles', 'TRIANGULATE')
@@ -171,7 +166,7 @@ def export_asset(asset, parts, output):
         )
         if not meshes:
             continue
-        activate(meshes[0])
+        active(meshes[0])
         for obj in meshes:
             obj.select_set(True)
         bpy.ops.object.join()

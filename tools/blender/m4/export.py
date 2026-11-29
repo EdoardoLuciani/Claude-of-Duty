@@ -4,9 +4,7 @@ import struct
 import bpy
 from review_hands import without_review_hands
 from m4.finishes import consolidate_finishes
-
-def active(o):
-    bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.context.view_layer.objects.active=o
+from common import active
 
 def export_asset(output, asset, parents, separate, clips):
     OUT=output
