@@ -6,6 +6,7 @@ import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { attachmentParam } from '../src/dev/attachments.ts';
+import { RAIL_IDS } from '../src/weapons/attachment-rules.ts';
 import {
   REPO_ROOT,
   collectBrowserErrors,
@@ -69,9 +70,10 @@ assert(
   Object.keys(args).every((key): boolean => options.includes(key)),
   `Supported options: ${options.join(', ')}`
 );
+const rail = args.rail ?? 'none';
 assert(
-  args.rail === undefined || args.rail === 'none' || args.rail === 'laser',
-  'rail must be none or laser'
+  rail === 'none' || RAIL_IDS.some((id): boolean => id === rail),
+  `rail must be one of: none, ${RAIL_IDS.join(', ')}`
 );
 const port = Number(args.port ?? 8080),
   width = Number(args.w ?? 1280),
@@ -142,7 +144,7 @@ try {
   collectBrowserErrors(page, errors);
   const start = performance.now();
   await page.goto(
-    `http://127.0.0.1:${port}/?capture=1&lockstep=1&q=${quality}&${attachmentParam('rail')}=${args.rail ?? 'none'}${args['worker-profile'] ? '&aiWorkerProfile=1' : ''}`,
+    `http://127.0.0.1:${port}/?capture=1&lockstep=1&q=${quality}&${attachmentParam('rail')}=${rail}${args['worker-profile'] ? '&aiWorkerProfile=1' : ''}`,
     { waitUntil: 'domcontentloaded' }
   );
   await waitForGame(page);
@@ -594,7 +596,7 @@ try {
     dirty,
     browserExecutable: args.executable ?? full ?? 'Playwright default',
     queryTrial: args['query-trial'] ?? null,
-    rail: args.rail ?? 'none',
+    rail,
     frames,
     warmup,
     width,
