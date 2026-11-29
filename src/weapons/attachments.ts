@@ -50,7 +50,6 @@ function makeOpticModel(
   scene: THREE.Group;
   mount: THREE.Vector3;
   sight: THREE.Vector3;
-  output: null;
   dispose(): void;
 } {
   const scene = gltf.scene;
@@ -72,13 +71,7 @@ function makeOpticModel(
       material.specularIntensity = glass.tint.specularIntensity;
     }
   });
-  return {
-    scene,
-    mount,
-    sight,
-    output: null,
-    dispose: (): void => disposeAttachmentAsset(scene, finishes),
-  };
+  return { scene, mount, sight, dispose: (): void => disposeAttachmentAsset(scene, finishes) };
 }
 type OpticModel = ReturnType<typeof makeOpticModel>;
 
@@ -97,12 +90,7 @@ function makeRigidAttachment(
   const mount = requiredNode(scene, 'SOCKET_mount').getWorldPosition(new THREE.Vector3());
   if (output !== null) requiredNode(scene, output);
   const finishes = convertWeaponScene(scene);
-  return {
-    scene,
-    mount,
-    output,
-    dispose: (): void => disposeAttachmentAsset(scene, finishes),
-  };
+  return { scene, mount, output, dispose: (): void => disposeAttachmentAsset(scene, finishes) };
 }
 type RigidAttachmentModel = ReturnType<typeof makeRigidAttachment>;
 
@@ -238,7 +226,7 @@ function stageMount(
   const instance = asset.scene.clone(true);
   instance.position.sub(asset.mount);
   group.add(instance);
-  const socket = asset.output ? requiredNode(instance, asset.output) : null;
+  const socket = 'output' in asset && asset.output ? requiredNode(instance, asset.output) : null;
   return { group, parent, socket };
 }
 
