@@ -6,7 +6,6 @@ import type { FxSystem } from '../fx/index.ts';
 import type { SurfaceName } from '../physics/surfaces.ts';
 
 type DecalWorld = NonNullable<Parameters<DecalSystem['add']>[0]['world']>;
-type FxBurstResult = { staged: string; at?: number[]; surface?: string };
 
 interface FxTargetFrame {
   point: THREE.Vector3;
@@ -26,23 +25,33 @@ const _axisY = new THREE.Vector3(0, 1, 0);
 // sparks, expanding dust and accumulated decals at any grab phase.
 const SCRIPT_PERIOD = 0.9;
 
-export function stageFxBurst(fx: FxSystem, kind: 'wall' | 'none'): FxBurstResult {
-  // Shots run back to back in one session; stop the old loop before staging the next.
-  if (kind === 'none') {
-    fx._debugTick = null;
-    return { staged: 'none' };
-  }
+export function stageFxBurst(fx: FxSystem): void {
   const stage = new FxStage(fx);
   fx._debugTick = (dt): void => stage.tick(dt);
-  return stage.burst();
+  stage.burst();
+}
+
+/** Shots run back to back in one session; stop the old loop before staging the next. */
+export function stopFxBurst(fx: FxSystem): void {
+  fx._debugTick = null;
 }
 
 class FxStage {
   private readonly script: Array<{ t: number; fn: () => void }> = [];
   private scriptTime = 0;
   private targetSupport: number | undefined;
-  private target: FxTargetFrame | undefined;
-  private probes: Float32Array | undefined;
+  private readonly target: FxTargetFrame = {
+    point: new THREE.Vector3(),
+    normal: new THREE.Vector3(),
+    tangent: new THREE.Vector3(),
+    bitangent: new THREE.Vector3(),
+    surface: 'concrete',
+    world: null,
+    distance: 0,
+    spanU: 3,
+    spanV: 1.2,
+  };
+  private readonly probes = new Float32Array(63 * 8);
   private readonly probeSurf = new Array<SurfaceName>(63).fill('concrete');
   private probeCount = 0;
   // Own scratch: staged calls pass these into FX entry points that use the system's.
@@ -58,14 +67,12 @@ class FxStage {
   /** Loop staged FX across the capture's ~90-frame settle window, retaining old
    * decals/dust alongside fresh flashes instead of letting a single burst expire.
    */
-  burst(): FxBurstResult {
+  burst(): void {
     const fx = this.fx;
     fx.now = fx.ctx.time.elapsed;
     const cam = fx.ctx.camera;
     cam.updateMatrixWorld();
     const target = this.findTarget();
-    this.script.length = 0;
-    this.scriptTime = 0;
     const at = (t: number, fn: () => void): number => this.script.push({ t, fn });
 
     // 50 ms cadence against a 75 ms flash: strictly shorter than the flash
@@ -80,7 +87,6 @@ class FxStage {
     at(0.74, (): void => this.stageCrossfire());
     at(0.18, (): void => this.stageShell());
     at(0.52, (): void => this.stageShell());
-    return { staged: 'wall', at: target.point.toArray(), surface: target.surface };
   }
 
   private stageWallHits(
@@ -175,17 +181,8 @@ class FxStage {
   private findTarget(): FxTargetFrame {
     const fx = this.fx;
     const cam = fx.ctx.camera;
-    const t = (this.target ??= {
-      point: new THREE.Vector3(),
-      normal: new THREE.Vector3(),
-      tangent: new THREE.Vector3(),
-      bitangent: new THREE.Vector3(),
-      surface: 'concrete',
-      world: null,
-      distance: 0,
-      spanU: 3,
-      spanV: 1.2,
-    });
+    const t = this.target;
+    const pr = this.probes;
     this.eye.setFromMatrixPosition(cam.matrixWorld);
     const ph = fx.physics;
     let best: Pick<FxTargetFrame, 'point' | 'normal' | 'surface' | 'distance'> | null = null;
@@ -194,7 +191,6 @@ class FxStage {
       // Dense 9x7 probes find facing walls rather than skipping to grazing props.
       // Record hits, then score coplanar support so a broad wall beats a centred
       // post or narrow pillar. Prefer targets in the 1.5-9 m screenshot band.
-      const probes = this.probes ?? (this.probes = new Float32Array(63 * 8));
       let np = 0;
       for (let i = 0; i < 63; i++) {
         const yaw = ((i % 9) - 4) * 0.075;
@@ -208,35 +204,35 @@ class FxStage {
         const face = -this.tmpB.dot(hit.normal);
         if (d < 1.2 || face < 0.3) continue;
         const b = np * 8;
-        probes[b] = hit.point.x;
-        probes[b + 1] = hit.point.y;
-        probes[b + 2] = hit.point.z;
-        probes[b + 3] = hit.normal.x;
-        probes[b + 4] = hit.normal.y;
-        probes[b + 5] = hit.normal.z;
-        probes[b + 6] = d;
-        probes[b + 7] = Math.abs(d - 5) + (Math.abs(yaw) + Math.abs(pitch)) * 7 + (1 - face) * 3;
+        pr[b] = hit.point.x;
+        pr[b + 1] = hit.point.y;
+        pr[b + 2] = hit.point.z;
+        pr[b + 3] = hit.normal.x;
+        pr[b + 4] = hit.normal.y;
+        pr[b + 5] = hit.normal.z;
+        pr[b + 6] = d;
+        pr[b + 7] = Math.abs(d - 5) + (Math.abs(yaw) + Math.abs(pitch)) * 7 + (1 - face) * 3;
         this.probeSurf[np] = hit.surface;
         np++;
       }
       this.probeCount = np;
       for (let i = 0; i < np; i++) {
         const a = i * 8;
-        const nx = probes[a + 3];
-        const ny = probes[a + 4];
-        const nz = probes[a + 5];
-        const pd = probes[a] * nx + probes[a + 1] * ny + probes[a + 2] * nz;
+        const nx = pr[a + 3];
+        const ny = pr[a + 4];
+        const nz = pr[a + 5];
+        const pd = pr[a] * nx + pr[a + 1] * ny + pr[a + 2] * nz;
         let support = 0;
         for (let j = 0; j < np; j++) {
           if (j === i) continue;
           const c = j * 8;
-          if (probes[c + 3] * nx + probes[c + 4] * ny + probes[c + 5] * nz < 0.96) continue;
-          const off = probes[c] * nx + probes[c + 1] * ny + probes[c + 2] * nz - pd;
+          if (pr[c + 3] * nx + pr[c + 4] * ny + pr[c + 5] * nz < 0.96) continue;
+          const off = pr[c] * nx + pr[c + 1] * ny + pr[c + 2] * nz - pd;
           if (off > -0.12 && off < 0.12) support++;
         }
         // Each co-planar neighbour is worth a metre of framing error: 6+ of them
         // (a broad face) beats a perfectly centred sliver every time.
-        const score = probes[a + 7] - Math.min(support, 12) * 1.0;
+        const score = pr[a + 7] - Math.min(support, 12) * 1.0;
         if (score < bestDist) {
           bestDist = score;
           this.targetSupport = support;
@@ -246,10 +242,10 @@ class FxStage {
             surface: 'concrete',
             distance: 0,
           };
-          best.point.set(probes[a], probes[a + 1], probes[a + 2]);
+          best.point.set(pr[a], pr[a + 1], pr[a + 2]);
           best.normal.set(nx, ny, nz);
           best.surface = this.probeSurf[i];
-          best.distance = probes[a + 6];
+          best.distance = pr[a + 6];
         }
       }
     }
@@ -281,8 +277,7 @@ class FxStage {
     // on the selected face rather than spraying past narrow pillars.
     t.spanU = 0.35;
     t.spanV = 0.25;
-    const pr = this.probes;
-    if (pr && this.probeCount > 0 && t.world) {
+    if (this.probeCount > 0 && t.world) {
       const pd = t.point.dot(t.normal);
       let uMin = 0;
       let uMax = 0;
@@ -309,7 +304,6 @@ class FxStage {
   }
 
   tick(dt: number): void {
-    if (!this.script.length) return;
     const period = SCRIPT_PERIOD;
     const prev = this.scriptTime;
     let now = prev + dt;

@@ -9,9 +9,10 @@ import manifest from './authored/fn-evolys-762/manifest.json' with { type: 'json
 import type { WeaponAnimation } from './runtime-types.ts';
 
 /** Reload clips hide the belt between their clear and insert beats. */
-const CLIPS: Partial<
-  Record<string, { duration: number; beltClearTime?: number; beltInsertTime?: number }>
-> = manifest.clips;
+const BELT_RELOADS = {
+  Reload_Tactical: manifest.clips.Reload_Tactical,
+  Reload_Empty: manifest.clips.Reload_Empty,
+};
 
 export const EVOLYS: AuthoredWeaponSpec<'lmg'> = {
   id: 'lmg',
@@ -66,10 +67,8 @@ export function createEvolysAnimation(model: AuthoredWeapon<'lmg'>): WeaponAnima
       lastRounds = remainingRounds;
       const gesture = sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty);
       const firing = !gesture && this.fireTime < manifest.clips.Fire.duration;
-      const belt = gesture && hasOwn(CLIPS, gesture) ? CLIPS[gesture] : undefined;
-      const clear = belt?.beltClearTime;
-      const insert = belt?.beltInsertTime;
-      const loaded = !clear || clipTime < clear || (insert !== undefined && clipTime >= insert);
+      const belt = gesture && hasOwn(BELT_RELOADS, gesture) ? BELT_RELOADS[gesture] : undefined;
+      const loaded = !belt || clipTime < belt.beltClearTime || clipTime >= belt.beltInsertTime;
       this._beltVisibility(remainingRounds, firing, loaded);
     },
   };

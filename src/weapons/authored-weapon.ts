@@ -1,8 +1,7 @@
 import type * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { MeshPhysicalNodeMaterial, Renderer } from 'three/webgpu';
+import type { MeshPhysicalNodeMaterial } from 'three/webgpu';
 
-import { loadWeaponGLTF } from './asset-loader.ts';
 import { convertWeaponScene, type WeaponSceneMaterials } from './asset-material.ts';
 import { MAGAZINE_ALIASES } from './authored-actions.ts';
 import { authoredModel, rebaseNativeWeapon } from './authored-model.ts';
@@ -87,11 +86,4 @@ export function makeAuthoredWeapon<Id extends WeaponId>(
     fxClass: spec.fxClass ?? null,
     ...converted,
   };
-}
-
-export async function loadAuthoredWeapon<Id extends WeaponId>(
-  renderer: Pick<Renderer, 'hasFeature'>,
-  spec: AuthoredWeaponSpec<Id>
-): Promise<AuthoredWeapon<Id>> {
-  return makeAuthoredWeapon(await loadWeaponGLTF(renderer, spec.url), spec);
 }
