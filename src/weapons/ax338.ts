@@ -1,74 +1,45 @@
-import * as THREE from 'three';
-import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Renderer } from 'three/webgpu';
 
-import { loadWeaponGLTF } from './asset-loader.ts';
-import { convertWeaponScene } from './asset-material.ts';
 import { sampleAuthoredAction, sampleAuthoredFire, MAGAZINE_ALIASES } from './authored-actions.ts';
-import { authoredModel, requiredNode, type AuthoredModelData } from './authored-model.ts';
 import { createAuthoredRig } from './authored-rig.ts';
+import {
+  loadAuthoredWeapon,
+  type AuthoredWeapon,
+  type AuthoredWeaponSpec,
+} from './authored-weapon.ts';
 import handReference from './authored/ax338/hand-reference.json' with { type: 'json' };
 import manifest from './authored/ax338/manifest.json' with { type: 'json' };
-import { buildManifestClips, type Clip } from './clips.ts';
 import type { WeaponAnimation } from './runtime-types.ts';
 
-const AX338_URL = 'models/weapons/ax338.runtime.glb';
 const ALIASES = { ...MAGAZINE_ALIASES, cycle: 'Bolt_Cycle' };
-const REQUIRED = ['Idle', 'Fire', 'Last_Shot', ...Object.values(ALIASES)];
-
-function makeAX338Model(gltf: GLTF): AX338Model {
-  const scene = gltf.scene;
-  const { root, opticMountRest, animations, point } = authoredModel(
-    gltf,
-    'AX338_RIG',
-    REQUIRED,
-    manifest.clips
-  );
-  const model = {
-    id: 'sniper' as const,
-    label: 'AX-338',
-    scene,
-    root,
-    opticMountRest,
-    animations,
-    reactiveFire: true,
-    handPoses: { left: handReference.sides.left.grip, right: handReference.sides.right.grip },
-    nodes: {
-      sight: point('SOCKET_sight'),
-      ejectDir: [0.88, 0.4, 0.22],
-    },
-    shell: { caseLen: 0.0697, rimR: 0.0074 },
-    magSize: { len: manifest.dimensions.magazineHeight },
-  };
-  const converted = convertWeaponScene(scene, (_source, material): void => {
-    for (const value of Object.values(material as object)) {
-      if (value instanceof THREE.Texture) value.anisotropy = 8;
-    }
-  });
-  return { ...model, ...converted };
-}
-
-export async function loadAX338(renderer: Pick<Renderer, 'hasFeature'>): Promise<AX338Model> {
-  return makeAX338Model(await loadWeaponGLTF(renderer, AX338_URL));
-}
-
-/** Blender owns mechanisms and wrist/finger choreography; the existing recoil,
- * shared arm skin, upper/forearm IK and ammunition/event system remain in charge. */
-type AX338Model = AuthoredModelData<'sniper'> & {
-  label: string;
-  reactiveFire: boolean;
-  handPoses: {
-    left: typeof handReference.sides.left.grip;
-    right: typeof handReference.sides.right.grip;
-  };
+const AX338: AuthoredWeaponSpec<'sniper'> = {
+  id: 'sniper',
+  url: 'models/weapons/ax338.runtime.glb',
+  rig: 'AX338_RIG',
+  required: ['Idle', 'Fire', 'Last_Shot', ...Object.values(ALIASES)],
+  clips: manifest.clips,
+  hands: handReference,
+  ejectDir: [0.88, 0.4, 0.22],
+  shell: { caseLen: 0.0697, rimR: 0.0074 },
+  magSize: { len: manifest.dimensions.magazineHeight },
+  reactiveFire: true,
 };
-export function createAX338Animation(model: AX338Model): WeaponAnimation {
-  const rig = createAuthoredRig(model);
-  const node = (name: string): THREE.Object3D => requiredNode(rig.root, name);
+
+export function loadAX338(
+  renderer: Pick<Renderer, 'hasFeature'>
+): Promise<AuthoredWeapon<'sniper'>> {
+  return loadAuthoredWeapon(renderer, AX338);
+}
+
+export function createAX338Animation(model: AuthoredWeapon<'sniper'>): WeaponAnimation {
+  const rig = createAuthoredRig(model, {
+    aliases: ALIASES,
+    manifest: manifest.clips,
+  });
+  const { node } = rig;
   const bolt = node('bolt');
   const magazine = node('magazine');
   const spare = node('magazine_spare');
-  const magazineBody = node('magazine_mesh');
   const magazineRound = node('magazine_round');
   const spareRound = node('magazine_spare_round');
   const rotationControls = [rig.root, bolt, node('trigger'), magazine, spare];
@@ -79,10 +50,7 @@ export function createAX338Animation(model: AX338Model): WeaponAnimation {
 
   const animation = {
     ...rig,
-    magazineBody,
-    clips(): Record<string, Clip> {
-      return buildManifestClips(ALIASES, manifest.clips);
-    },
+    magazineBody: node('magazine_mesh'),
 
     _sample(name: string, time: number): void {
       sampleAuthoredAction(this, name, time);

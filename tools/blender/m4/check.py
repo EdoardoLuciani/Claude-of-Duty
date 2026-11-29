@@ -255,7 +255,7 @@ import attachment_source
 pose('Idle')
 mounted={};loaded=[]
 for id in attachment_source.OPTICS:
-    objects=attachment_source.seat(id,bpy.data.objects['MOUNT_optic'],weapon='m4');loaded.extend(objects)
+    objects=attachment_source.seat(id,bpy.data.objects['MOUNT_optic'],'m4');loaded.extend(objects)
     mounted[id]=tree([o for o in objects if o.type=='MESH'])
 fixed=tree([o for o in meshes if o.parent.name in ('receiver','handguard','IRON_sights_removed') and
             not o.name.startswith(('Upper receiver rail','RIS II top tooth','RIS II top web'))])

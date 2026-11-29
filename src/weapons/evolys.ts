@@ -1,74 +1,45 @@
-import * as THREE from 'three';
-import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type * as THREE from 'three';
 import type { Renderer } from 'three/webgpu';
 
-import { disposeMaterials } from '../core/dispose-materials.ts';
 import { hasOwn } from '../core/guards.ts';
-import { loadWeaponGLTF } from './asset-loader.ts';
-import { convertWeaponScene } from './asset-material.ts';
-import { sampleAuthoredFire, MAGAZINE_ALIASES, disposeAuthoredMixer } from './authored-actions.ts';
-import { authoredModel, requiredNode, type AuthoredModelData } from './authored-model.ts';
-import { createAuthoredRig, sampleAuthoredPose } from './authored-rig.ts';
+import { sampleAuthoredFire, MAGAZINE_ALIASES } from './authored-actions.ts';
+import { createAuthoredRig } from './authored-rig.ts';
+import {
+  loadAuthoredWeapon,
+  type AuthoredWeapon,
+  type AuthoredWeaponSpec,
+} from './authored-weapon.ts';
 import handReference from './authored/fn-evolys-762/hand-reference.json' with { type: 'json' };
 import manifest from './authored/fn-evolys-762/manifest.json' with { type: 'json' };
-import { buildManifestClips, type Clip } from './clips.ts';
 import type { WeaponAnimation } from './runtime-types.ts';
 
-const EVOLYS_URL = 'models/weapons/fn-evolys-762.runtime.glb';
-const REQUIRED = ['Idle', 'Fire', 'Last_Shot', ...Object.values(MAGAZINE_ALIASES)];
+const EVOLYS: AuthoredWeaponSpec<'lmg'> = {
+  id: 'lmg',
+  url: 'models/weapons/fn-evolys-762.runtime.glb',
+  rig: 'EVOLYS_RIG',
+  required: ['Idle', 'Fire', 'Last_Shot', ...Object.values(MAGAZINE_ALIASES)],
+  clips: manifest.clips,
+  hands: handReference,
+  ejectDir: [0.86, 0.44, 0.26],
+  shell: { caseLen: 0.051, rimR: 0.005975 },
+  magSize: { len: 0.125 },
+  reactiveFire: true,
+};
 
-function makeEvolysModel(gltf: GLTF): EvolysModel {
-  const scene = gltf.scene;
-  const { root, opticMountRest, animations, point } = authoredModel(
-    gltf,
-    'EVOLYS_RIG',
-    REQUIRED,
-    manifest.clips
-  );
-  const model = {
-    id: 'lmg' as const,
-    label: 'EVOLYS-7.62',
-    scene,
-    root,
-    opticMountRest,
-    animations,
-    reactiveFire: true,
-    handPoses: { left: handReference.sides.left.grip, right: handReference.sides.right.grip },
-    nodes: {
-      sight: point('SOCKET_sight'),
-      ejectDir: [0.86, 0.44, 0.26],
-    },
-    shell: { caseLen: 0.051, rimR: 0.005975 },
-    magSize: { len: 0.125 },
-  };
-  const converted = convertWeaponScene(scene, (_source, material): void => {
-    for (const value of Object.values(material as object)) {
-      if (value instanceof THREE.Texture) value.anisotropy = 8;
-    }
-  });
-  return { ...model, ...converted };
-}
-
-export async function loadEvolys(renderer: Pick<Renderer, 'hasFeature'>): Promise<EvolysModel> {
-  return makeEvolysModel(await loadWeaponGLTF(renderer, EVOLYS_URL));
+export function loadEvolys(renderer: Pick<Renderer, 'hasFeature'>): Promise<AuthoredWeapon<'lmg'>> {
+  return loadAuthoredWeapon(renderer, EVOLYS);
 }
 
 /** Native Blender mechanism/belt/hand tracks, under shared ADS/sway/recoil.
  * Only ammunition-tail visibility is runtime-driven. No per-shot belt objects,
  * new textures, duplicate cases, frame allocations or second animation rig. */
-type EvolysModel = AuthoredModelData<'lmg'> & {
-  label: string;
-  reactiveFire: boolean;
-  handPoses: {
-    left: typeof handReference.sides.left.grip;
-    right: typeof handReference.sides.right.grip;
-  };
-};
-export function createEvolysAnimation(model: EvolysModel): WeaponAnimation {
-  const rig = createAuthoredRig(model);
-  const node = (name: string): THREE.Object3D => requiredNode(rig.root, name);
-  const pouch = node('pouch');
-  const spare = node('pouch_spare');
+export function createEvolysAnimation(model: AuthoredWeapon<'lmg'>): WeaponAnimation {
+  const rig = createAuthoredRig(model, {
+    aliases: MAGAZINE_ALIASES,
+    manifest: manifest.clips,
+    scaled: ['pouch', 'pouch_spare'],
+  });
+  const { node } = rig;
   node('feed_cover');
   node('bolt');
   node('charging_handle');
@@ -79,16 +50,6 @@ export function createEvolysAnimation(model: EvolysModel): WeaponAnimation {
   let lastRounds = 100;
   const animation = {
     ...rig,
-    clips(): Record<string, Clip> {
-      return buildManifestClips(MAGAZINE_ALIASES, manifest.clips);
-    },
-
-    _sample(name: string, time: number): void {
-      sampleAuthoredPose(this, name, time);
-      pouch.visible = pouch.scale.x > 0.5;
-      spare.visible = spare.scale.x > 0.5;
-    },
-
     reset(): void {
       this.fireTime = Infinity;
       this._sample('Idle', 0);
@@ -129,16 +90,6 @@ export function createEvolysAnimation(model: EvolysModel): WeaponAnimation {
         !clearTime || clipTime < clearTime || (insertTime !== undefined && clipTime >= insertTime);
       this._beltVisibility(remainingRounds, firing, loaded);
       this.root.updateMatrixWorld(true);
-    },
-
-    dispose(): void {
-      disposeAuthoredMixer(this);
-      const skeletons = new Set<THREE.Skeleton>();
-      this.root.traverse((node): void => {
-        if (node instanceof THREE.SkinnedMesh) skeletons.add(node.skeleton);
-      });
-      for (const skeleton of skeletons) skeleton.dispose();
-      disposeMaterials(this.model);
     },
   };
   animation.reset();

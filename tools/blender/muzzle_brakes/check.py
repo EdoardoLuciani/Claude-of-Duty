@@ -10,16 +10,12 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import attachment_source
+from tor_mini.mounts import PROFILES
 
-HOST_COLLECTIONS = {
-    'm4a1-block-ii': 'M4A1 | authored components',
-    'mcx-virtus': 'MCX VIRTUS | authored components',
-    'fn-evolys-762': 'EVOLYS | authored components',
-    'ax338': 'AX338 | authored components',
-    'mpx': 'MPX | editable exterior components',
-    'm590': 'M590 | authored components',
-}
-host = Path(bpy.data.filepath).stem
+# Editable weapon .blend stem -> fit-data model id.
+HOSTS = {'m4a1-block-ii': 'm4', 'mcx-virtus': 'mcx', 'fn-evolys-762': 'evolys', 'ax338': 'ax338',
+         'mpx': 'mpx', 'm590': 'm590'}
+host = HOSTS[Path(bpy.data.filepath).stem]
 scene = bpy.context.scene
 mount = bpy.data.objects['MOUNT_muzzle']
 hidden_parts = set()
@@ -29,7 +25,7 @@ if host != 'm590':  # The M-590 keeps its permanent front assembly.
     adapter = bpy.data.objects.get('MUZZLE_device_removed')
     if adapter is not None:
         hidden_parts.update(adapter.children_recursive)
-weapon = [o for o in bpy.data.collections[HOST_COLLECTIONS[host]].objects
+weapon = [o for o in bpy.data.collections[PROFILES[host][1]].objects
           if o.type == 'MESH' and o not in hidden_parts]
 hands = [o for o in scene.objects if o.type == 'MESH' and
          any('authored hands' in c.name for c in o.users_collection)]
@@ -47,7 +43,7 @@ def select_clip(name):
 
 select_clip('Idle')
 scene.frame_set(0)
-objects = attachment_source.seat('m4_72', mount)
+objects = attachment_source.seat('m4_72', mount, host)
 brake_exit = attachment_source.named(objects, 'SOCKET_muzzle')
 shell, = [o for o in objects if o.type == 'MESH']
 inverse = mount.matrix_world.inverted()

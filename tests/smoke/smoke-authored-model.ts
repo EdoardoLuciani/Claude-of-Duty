@@ -954,16 +954,14 @@ assert.throws(
   flashlight.dispose();
   assert.equal(scene.children.length, 0);
 }
-// Every rail slot (and lug float) places an attachment the weapon actually fits; a stray
-// or misspelled key would otherwise seat at the mount datum without complaint.
-for (const table of Object.values(railSlots)) {
-  for (const [model, entries] of Object.entries(table)) {
-    const id = WEAPON_IDS.find((weapon): boolean => FIT_MODELS[weapon] === model);
-    assert(id, `${model} rail slots need a weapon`);
-    const fits = new Set(Object.values(WEAPON_DEFS[id].fits ?? {}).flatMap(Object.keys));
-    for (const attachment of Object.keys(entries))
-      assert(fits.has(attachment), `${id} has a rail slot for unfitted ${attachment}`);
-  }
+// Every rail slot places an attachment the weapon actually fits; a stray or misspelled
+// key would otherwise seat at the mount datum without complaint.
+for (const [model, entries] of Object.entries(railSlots)) {
+  const id = WEAPON_IDS.find((weapon): boolean => FIT_MODELS[weapon] === model);
+  assert(id, `${model} rail slots need a weapon`);
+  const fits = new Set(Object.values(WEAPON_DEFS[id].fits ?? {}).flatMap(Object.keys));
+  for (const attachment of Object.keys(entries))
+    assert(fits.has(attachment), `${id} has a rail slot for unfitted ${attachment}`);
 }
 // Foregrip release windows end inside the authored clips the Blender review keyed them on.
 {

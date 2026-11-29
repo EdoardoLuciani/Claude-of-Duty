@@ -1,39 +1,32 @@
 {
-  "grooves": {
-    "m4": {
-      "scope": 7,
-      "afg2": 7,
-      "dd_vertical": 6
-    },
-    "m590": {
-      "afg2": 9,
-      "dd_vertical": 9
-    },
-    "evolys": {
-      "railway": 3,
-      "exps3": 3,
-      "acog": 6,
-      "scope": 6,
-      "afg2": -4,
-      "dd_vertical": -6
-    },
-    "mcx": {
-      "afg2": -3
-    },
-    "mpx": {
-      "afg2": -2
-    },
-    "ax338": {
-      "afg2": -1,
-      "dd_vertical": -3
-    },
-    "p320": {
-      "tlr_rm1": 2
-    }
+  "m4": {
+    "scope": 7,
+    "afg2": 7,
+    "dd_vertical": 6
   },
-  "lugFloat": {
-    "p320": {
-      "tlr_rm1": 0.00125
-    }
+  "m590": {
+    "afg2": 9,
+    "dd_vertical": 9
+  },
+  "evolys": {
+    "railway": 3,
+    "exps3": 3,
+    "acog": 6,
+    "scope": 6,
+    "afg2": -4,
+    "dd_vertical": -6
+  },
+  "mcx": {
+    "afg2": -3
+  },
+  "mpx": {
+    "afg2": -2
+  },
+  "ax338": {
+    "afg2": -1,
+    "dd_vertical": -3
+  },
+  "p320": {
+    "tlr_rm1": 2
   }
 }

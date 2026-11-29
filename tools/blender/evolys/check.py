@@ -185,7 +185,7 @@ fixed_irons=rig_tree([irons]);rail_tree=rig_tree([bpy.data.objects['receiver_mes
 bpy.data.objects['MUZZLE_device_removed'].hide_viewport=False
 bpy.context.view_layer.update()
 for attachment_id,seat in [*((id,mount) for id in attachment_source.OPTICS),('srd762ti',muzzle_mount),('laser',rail)]:
-    objects=attachment_source.seat(attachment_id,seat,weapon='evolys')
+    objects=attachment_source.seat(attachment_id,seat,'evolys')
     meshes=[o for o in objects if o.type=='MESH']
     attachments[attachment_id]=rig_tree(meshes)
     if attachment_id in attachment_source.OPTICS:

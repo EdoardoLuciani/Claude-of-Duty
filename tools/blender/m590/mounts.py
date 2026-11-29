@@ -109,7 +109,7 @@ def check_mounts(manifest, rig_transform, meshes, review, pose, tree, point, bas
     receiver_mount = rig_transform(mounts['optic'])
     optics = {}
     for optic, stations in (('railway', (7, 10)), ('acog', (5, 12)), ('scope', (1, 3, 14, 16)), ('exps3', (7, 10))):
-        objects = attachment_source.seat(optic, mounts['optic'])
+        objects = attachment_source.seat(optic, mounts['optic'], 'm590')
         # The muzzle check reads each mounted optic back from this collection.
         collection = bpy.data.collections.new('M590 check | mounted ' + optic)
         bpy.context.scene.collection.children.link(collection)

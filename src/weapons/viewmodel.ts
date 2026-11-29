@@ -1015,7 +1015,7 @@ export class Viewmodel {
     if (!w) return;
     w.animation.fire();
     // MCX/P320 bake the kick; mechanism-only assets retain reactive recoil.
-    if (!('reactiveFire' in w.model && w.model.reactiveFire)) return;
+    if (!w.model.reactiveFire) return;
     const r = w.def.recoil;
     const ads = this.adsT;
     // Aiming braces the weapon: less travel, faster return.

@@ -1,71 +1,43 @@
 import * as THREE from 'three';
-import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Renderer } from 'three/webgpu';
 
-import { loadWeaponGLTF } from './asset-loader.ts';
-import { convertWeaponScene } from './asset-material.ts';
 import { sampleAuthoredFire, MAGAZINE_ALIASES } from './authored-actions.ts';
-import { authoredModel, requiredNode, type AuthoredModelData } from './authored-model.ts';
-import { createAuthoredRig, sampleAuthoredPose } from './authored-rig.ts';
+import { createAuthoredRig } from './authored-rig.ts';
+import {
+  loadAuthoredWeapon,
+  type AuthoredWeapon,
+  type AuthoredWeaponSpec,
+} from './authored-weapon.ts';
 import handReference from './authored/m4a1-block-ii/hand-reference.json' with { type: 'json' };
 import manifest from './authored/m4a1-block-ii/manifest.json' with { type: 'json' };
-import { buildManifestClips, type Clip } from './clips.ts';
 import { configureM4Finishes } from './m4-finishes.ts';
 import type { WeaponAnimation } from './runtime-types.ts';
 
-const M4_URL = 'models/weapons/m4a1-block-ii.runtime.glb';
-const REQUIRED = ['Idle', 'Fire', 'Last_Shot', ...Object.values(MAGAZINE_ALIASES)];
-
-function makeM4Model(gltf: GLTF): M4Model {
-  const scene = gltf.scene;
-  const { root, opticMountRest, animations, point } = authoredModel(
-    gltf,
-    'M4_RIG',
-    REQUIRED,
-    manifest.clips
-  );
-  const model = {
-    id: 'rifle' as const,
-    label: 'M4A1',
-    scene,
-    root,
-    opticMountRest,
-    animations,
-    reactiveFire: true,
-    handPoses: { left: handReference.sides.left.grip, right: handReference.sides.right.grip },
-    nodes: {
-      sight: point('SOCKET_sight'),
-      ejectDir: [0.86, 0.44, 0.26],
-    },
-    shell: { caseLen: 0.0447, rimR: 0.00478 },
-    magSize: { len: 0.16 },
-  };
-  const converted = convertWeaponScene(scene, (_source, material): void => {
-    configureM4Finishes(material);
-    for (const value of Object.values(material as object)) {
-      if (value instanceof THREE.Texture) value.anisotropy = 8;
-    }
-  });
-  return { ...model, ...converted };
-}
-
-export async function loadM4(renderer: Pick<Renderer, 'hasFeature'>): Promise<M4Model> {
-  return makeM4Model(await loadWeaponGLTF(renderer, M4_URL));
-}
-
-/** Blender owns mechanisms and wrist/finger choreography; the existing recoil,
- * shared arm skin, upper/forearm IK and ammunition/event system remain in charge. */
-type M4Model = AuthoredModelData<'rifle'> & {
-  label: string;
-  reactiveFire: boolean;
-  handPoses: {
-    left: typeof handReference.sides.left.grip;
-    right: typeof handReference.sides.right.grip;
-  };
+const M4: AuthoredWeaponSpec<'rifle'> = {
+  id: 'rifle',
+  url: 'models/weapons/m4a1-block-ii.runtime.glb',
+  rig: 'M4_RIG',
+  required: ['Idle', 'Fire', 'Last_Shot', ...Object.values(MAGAZINE_ALIASES)],
+  clips: manifest.clips,
+  hands: handReference,
+  ejectDir: [0.86, 0.44, 0.26],
+  shell: { caseLen: 0.0447, rimR: 0.00478 },
+  magSize: { len: 0.16 },
+  reactiveFire: true,
+  finishes: (_source, material): void => configureM4Finishes(material),
 };
-export function createM4Animation(model: M4Model): WeaponAnimation {
-  const rig = createAuthoredRig(model);
-  const node = (name: string): THREE.Object3D => requiredNode(rig.root, name);
+
+export function loadM4(renderer: Pick<Renderer, 'hasFeature'>): Promise<AuthoredWeapon<'rifle'>> {
+  return loadAuthoredWeapon(renderer, M4);
+}
+
+export function createM4Animation(model: AuthoredWeapon<'rifle'>): WeaponAnimation {
+  const rig = createAuthoredRig(model, {
+    aliases: MAGAZINE_ALIASES,
+    manifest: manifest.clips,
+    scaled: ['magazine', 'magazine_spare'],
+  });
+  const { node } = rig;
   const bolt = node('bolt');
   const boltRest = bolt.position.clone();
   const boltHead = node('bolt_head');
@@ -81,29 +53,17 @@ export function createM4Animation(model: M4Model): WeaponAnimation {
         THREE.MathUtils.degToRad(-115)
       )
     );
-  const magazine = node('magazine');
   const spare = node('magazine_spare');
-  const magazineBody = node('magazine_mesh');
   const magazineRound = node('magazine_round');
   const spareRound = node('magazine_spare_round');
   // The editable scene previews ejection. Runtime keeps the existing single
   // physical casing at its original scheduled event, never a duplicate mesh.
-  const reviewCase = node('spent_case');
+  node('spent_case').visible = false;
   let wasOpen: boolean | undefined;
   let coverOpen = false;
   const animation = {
     ...rig,
-    magazineBody,
-    clips(): Record<string, Clip> {
-      return buildManifestClips(MAGAZINE_ALIASES, manifest.clips);
-    },
-
-    _sample(name: string, time: number): void {
-      sampleAuthoredPose(this, name, time);
-      magazine.visible = magazine.scale.x > 0.5;
-      spare.visible = spare.scale.x > 0.5;
-      reviewCase.visible = false;
-    },
+    magazineBody: node('magazine_mesh'),
 
     fire(): void {
       wasOpen = coverOpen;

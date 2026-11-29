@@ -42,7 +42,7 @@ const _fitAxis = new THREE.Vector3();
 const _fitAx0 = new THREE.Vector3();
 
 type Vec3 = [number, number, number];
-interface HandPoseData {
+export interface HandPoseData {
   fingers: number[][];
   thumb: number[];
   thumbBase?: number[];

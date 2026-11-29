@@ -23,17 +23,13 @@ export interface WeaponSceneMaterials {
 /** Convert one shared adapter material per authored GLTF material. */
 export function convertWeaponScene(
   scene: THREE.Object3D,
-  configure?: (source: Material, replacement: MeshPhysicalNodeMaterial) => void,
-  requireSingleMaterial = false
+  configure?: (source: Material, replacement: MeshPhysicalNodeMaterial) => void
 ): WeaponSceneMaterials {
   const result: WeaponSceneMaterials = { materials: new Set(), textures: new Set() };
   const replacements = new Map<Material, MeshPhysicalNodeMaterial>();
   const sharedTextures = new Map<string, Texture>();
   scene.traverse((object): void => {
     if (!isMesh(object)) return;
-    if (requireSingleMaterial && Array.isArray(object.material)) {
-      throw new Error('Weapon GLB: expected single-material mesh primitives');
-    }
     const mesh = object;
     const source = mesh.material;
     if (Array.isArray(source))

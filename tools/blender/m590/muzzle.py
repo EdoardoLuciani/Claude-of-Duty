@@ -14,7 +14,7 @@ def check_muzzle(manifest, rig_transform, meshes, review, pose, tree, point, bas
     transform = basis @ rig_transform(mount) @ basis.inverted()
     assert all(abs(transform[i][j]-(1 if i == j else 0)) < 1e-7
                for i in range(3) for j in range(3)), 'unit bore-forward mount'
-    loaded = attachment_source.seat('suppressor12g', mount)
+    loaded = attachment_source.seat('suppressor12g', mount, 'm590')
     exit = attachment_source.named(loaded, 'SOCKET_muzzle')
     can = tree([o for o in loaded if o.type == 'MESH'])
     expected = Vector((0, .068, -.8872884763))
@@ -40,7 +40,7 @@ def check_muzzle(manifest, rig_transform, meshes, review, pose, tree, point, bas
         assert can.ray_cast(point(sight), Vector((0, 0, -1)), 1)[0] is None, (optic, 'can blocks optic sightline')
     print('M590_SUPPRESSOR12G_SIGHTLINE: low irons occluded; actual Railway/ACOG/PM II meshes and sight rays clear; no sight auto-switch or tuning changes')
     # Include the real optional TOR Mini, not just its permanent clamp hardware.
-    laser = attachment_source.seat('laser', bpy.data.objects['MOUNT_rail'],
+    laser = attachment_source.seat('laser', bpy.data.objects['MOUNT_rail'], 'm590',
                                    ('ATTACHMENT_tor_mini', 'TOR_MINI_body', 'SOCKET_mount'))
     assert not can.overlap(tree([o for o in laser if o.type == 'MESH'])), 'can intersects TOR Mini'
     moving = [o for o in meshes if o.parent.name in ('forend', 'bolt', 'trigger', 'shell_insert')]
