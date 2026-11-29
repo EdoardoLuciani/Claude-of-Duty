@@ -52,26 +52,39 @@ export const MAGAZINE_ALIASES: Readonly<Record<string, string>> = Object.freeze(
 
 interface AuthoredFireState {
   fireTime: number;
+  /** Authored Fire seconds per gameplay second. */
+  fireSpeed: number;
+  aliases: Readonly<Record<string, string>>;
   _sample(name: string, time: number): void;
 }
 
-/** Advance the fire clock once, then let the adapter apply its own mechanical overrides. */
+/** Advance the fire clock once and sample the gesture, the shot or Idle; the adapter then
+ * applies its own mechanical overrides. Returns the authored gesture, if any. */
 export function sampleAuthoredFire(
   state: AuthoredFireState,
-  clips: { Fire: { duration: number } },
+  clips: Partial<Record<string, { duration: number }>>,
   dt: number,
   clipName: string | null,
   clipTime: number,
-  empty: boolean,
-  aliases: Record<string, string> = MAGAZINE_ALIASES
+  empty: boolean
 ): string | undefined {
-  state.fireTime += dt;
-  const gesture = clipName === null ? undefined : aliases[clipName];
+  state.fireTime += dt * state.fireSpeed;
+  const gesture = clipName === null ? undefined : state.aliases[clipName];
   if (gesture) state._sample(gesture, clipTime);
-  else if (state.fireTime < clips.Fire.duration)
-    state._sample(empty ? 'Last_Shot' : 'Fire', state.fireTime);
+  else if (state.fireTime < (clips.Fire?.duration ?? 0))
+    state._sample(empty && clips.Last_Shot ? 'Last_Shot' : 'Fire', state.fireTime);
   else state._sample('Idle', 0);
   return gesture;
+}
+
+/** Lockback survives idle, inspect, draw and switches; only the empty reload releases it. */
+export function lockedBack(
+  state: { fireTime: number },
+  gesture: string | undefined,
+  empty: boolean,
+  delay: number
+): boolean {
+  return empty && gesture !== 'Reload_Empty' && state.fireTime >= delay;
 }
 
 export function disposeAuthoredMixer(state: {

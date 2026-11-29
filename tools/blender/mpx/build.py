@@ -18,6 +18,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import picatinny
+from finish_maps import finish_material, value_noise
 from marking_font import apply as marking_font
 from review_hands import without_review_hands
 from mpx.actions import author_actions
@@ -82,16 +83,7 @@ def build(output, render=False, quick=False):
 
 
     def field(grid):
-        small = rng.random((grid, grid)).astype(np.float32)
-        xx = np.arange(N)*grid/N
-        lo = xx.astype(int)
-        t = xx-lo
-        t = t*t*(3-2*t)
-        a = small[lo[:, None] % grid, lo[None, :] % grid]
-        b = small[(lo[:, None]+1) % grid, lo[None, :] % grid]
-        c = small[lo[:, None] % grid, (lo[None, :]+1) % grid]
-        d = small[(lo[:, None]+1) % grid, (lo[None, :]+1) % grid]
-        return (a*(1-t[:, None])+b*t[:, None])*(1-t[None, :])+(c*(1-t[:, None])+d*t[:, None])*t[None, :]
+        return value_noise(rng, grid, N)
 
 
     def image(name, rgb, colour=False):
@@ -131,29 +123,9 @@ def build(output, render=False, quick=False):
     finish_slots = {}
 
     def material(slot, name, color, metal, roughness, detail):
-        m = bpy.data.materials.new(f'{slot + 1:02d} | {name}')
+        m = finish_material(f'{slot + 1:02d} | {name}', color, metal, roughness,
+                            (base_map, orm_map, normal_map), detail)
         finish_slots[m] = slot
-        m.use_nodes = True
-        m.diffuse_color = (*color, 1)
-        nodes, links = m.node_tree.nodes, m.node_tree.links
-        p = nodes.get('Principled BSDF')
-        p.inputs['Base Color'].default_value = (*color, 1)
-        p.inputs['Metallic'].default_value = metal
-        p.inputs['Roughness'].default_value = roughness
-        tex = nodes.new('ShaderNodeTexImage'); tex.image = base_map
-        mix = nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'; mix.blend_type = 'MULTIPLY'
-        mix.inputs[0].default_value = 1
-        mix.inputs[7].default_value = (*color, 1)
-        links.new(tex.outputs['Color'], mix.inputs[6])
-        links.new(mix.outputs[2], p.inputs['Base Color'])
-        tex = nodes.new('ShaderNodeTexImage'); tex.image = orm_map
-        sep = nodes.new('ShaderNodeSeparateColor')
-        links.new(tex.outputs['Color'], sep.inputs[0])
-        mul = nodes.new('ShaderNodeMath'); mul.operation = 'MULTIPLY'; mul.inputs[1].default_value = roughness
-        links.new(sep.outputs['Green'], mul.inputs[0]); links.new(mul.outputs[0], p.inputs['Roughness'])
-        tex = nodes.new('ShaderNodeTexImage'); tex.image = normal_map
-        nm = nodes.new('ShaderNodeNormalMap'); nm.inputs['Strength'].default_value = detail
-        links.new(tex.outputs['Color'], nm.inputs['Color']); links.new(nm.outputs['Normal'], p.inputs['Normal'])
         return m
 
 

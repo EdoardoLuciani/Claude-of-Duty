@@ -103,6 +103,9 @@ transitions, and do not replace in-engine captures and final human approval.
 - Save editable components/modifiers/sparse poses before preparing runtime copies.
   Preserve each weapon's own UV strategy, sampling lattice, fractional endpoints,
   STEP visibility and reset channels; local guides record exceptions.
+- Shared helpers (`finish_maps.py` value noise, finish maps and material;
+  `sampled_actions.py` Action baking) need no registration: `tools/build-assets.ts`
+  follows each build script's imports of `tools/blender` modules into its cache inputs.
 - Export with stock native Actions; inspect outputs read-only. No exporter hooks,
   GLB/texture repair, runtime material compensation or saved-file-only fallback.
 - Use compatible process-local OCIO with AgX if necessary. Never disable color

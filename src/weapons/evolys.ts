@@ -73,9 +73,7 @@ export function createEvolysAnimation(model: AuthoredWeapon<'lmg'>): WeaponAnima
       const loaded =
         !clearTime || clipTime < clearTime || (insertTime !== undefined && clipTime >= insertTime);
       this._beltVisibility(remainingRounds, firing, loaded);
-      this.root.updateMatrixWorld(true);
     },
   };
-  animation.reset();
   return animation;
 }

@@ -1296,6 +1296,7 @@ export class Viewmodel {
     this.rig.updateMatrixWorld(true);
 
     w.animation.update(dt, this.clipName, this.clipT, s.empty, s.magazineLoaded, s.remainingRounds);
+    w.model.root.updateMatrixWorld(true);
     this._solveHands(w, dt);
 
     const fovBase = 60;

@@ -132,21 +132,9 @@ const STANDALONE_BUILDS: Partial<Record<ModelId, StandaloneBuild>> = {
   suppressor338: { tools: ['tools/blender/suppressor338', ...CAN] },
   suppressor12g: { tools: ['tools/blender/suppressor12g', ...CAN] },
   m4_72: { tools: ['tools/blender/muzzle_brakes/build.py', ...CAN] },
-  acog: {
-    tools: [
-      'tools/blender/acog',
-      'tools/blender/mcx/primitives.py',
-      'tools/blender/mcx/materials.py',
-      'tools/blender/mcx/export.py',
-      'tools/blender/mcx/finishes.py',
-      PICATINNY,
-      ...MARKING,
-    ],
-  },
+  acog: { tools: ['tools/blender/acog', PICATINNY, ...MARKING] },
   scope: { tools: ['tools/blender/scope', PICATINNY, ...MARKING] },
-  railway: {
-    tools: ['tools/blender/railway', 'tools/blender/exps3/build.py', PICATINNY, ...MARKING],
-  },
+  railway: { tools: ['tools/blender/railway', PICATINNY, ...MARKING] },
   exps3: { tools: ['tools/blender/exps3', PICATINNY, ...MARKING] },
   tor_mini: { tools: ['tools/blender/tor_mini', PICATINNY, ...MARKING] },
   tlr_rm1: { tools: ['tools/blender/tlr_rm1', PICATINNY, ...MARKING], args: ['--', '--optimize'] },
@@ -208,11 +196,38 @@ function listFiles(path: string): string[] {
     .sort();
 }
 
+const PYTHON_IMPORT = /^\s*(?:from|import)\s+(\w+)(?:\.(\w+))?/gm;
+
+/** Input files plus the `tools/blender` modules their build scripts import, transitively,
+ * so a build never lists the helper modules it uses. Checks beside a build are not followed. */
+function inputFiles(inputs: readonly string[]): string[] {
+  const files = new Set(inputs.flatMap(listFiles));
+  const scripts = new Set(
+    inputs
+      .map((path): string => (path.endsWith('.py') ? path : `${path}/build.py`))
+      .filter((path): boolean => existsSync(join(ROOT, path)))
+  );
+  // Set iteration also visits the modules added while scanning.
+  for (const script of scripts) {
+    for (const [, name, member] of readFileSync(join(ROOT, script), 'utf8').matchAll(
+      PYTHON_IMPORT
+    )) {
+      const module = member ? `tools/blender/${name}/${member}.py` : undefined;
+      for (const path of [`tools/blender/${name}.py`, module]) {
+        if (!path || !existsSync(join(ROOT, path))) continue;
+        files.add(path);
+        scripts.add(path);
+      }
+    }
+  }
+  return [...files];
+}
+
 function inputHash(step: AssetStep): string {
   const hash = createHash('sha256').update(
     [RECIPE, BLENDER_VERSION, step.id, ...(step.salt ?? [])].join('\0')
   );
-  for (const path of step.inputs.flatMap(listFiles)) {
+  for (const path of inputFiles(step.inputs)) {
     const bytes = readFileSync(join(ROOT, path));
     // Normalize text checkouts without decoding the binary Blender dependencies.
     hash

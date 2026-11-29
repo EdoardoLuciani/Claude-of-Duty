@@ -9,12 +9,12 @@ import math
 import sys
 from pathlib import Path
 import bpy
-import numpy as np
 from mathutils import Matrix, Vector
 
 ROOT=Path(__file__).resolve().parents[3]
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import picatinny
+from finish_maps import finish_materials
 from marking_font import apply as marking_font
 from review_hands import without_review_hands
 from evolys.actions import author_actions
@@ -41,40 +41,8 @@ def build(output, render=False, quick=False):
     cover=empty('feed_cover',(-.025,.060,-.215),rig)
     charging=empty('charging_handle',parent=rig);bolt=empty('bolt',parent=rig);trigger=empty('trigger',(0,.003,-.020),rig)
     pouch=empty('pouch',parent=rig);spare=empty('pouch_spare',parent=rig)
-    # Three original packed 1024 maps shared across material slots, like M4/MCX.
-    rng=np.random.default_rng(762);N=1024
-    def field(grid):
-        a=rng.random((grid,grid)).astype(np.float32);t=np.arange(N)*grid/N;i=t.astype(int);t=t-i;t=t*t*(3-2*t)
-        return ((a[i[:,None]%grid,i[None,:]%grid]*(1-t[:,None])+a[(i[:,None]+1)%grid,i[None,:]%grid]*t[:,None])*(1-t[None,:])
-          +(a[i[:,None]%grid,(i[None,:]+1)%grid]*(1-t[:,None])+a[(i[:,None]+1)%grid,(i[None,:]+1)%grid]*t[:,None])*t[None,:])
-    cloud=field(12)*.4+field(53)*.4+field(200)*.2
-    fine=rng.uniform(-1,1,(N,N));yy,xx=np.mgrid[0:N,0:N]
-    scratches=((np.sin(xx*.27+yy*.008)> .997)&(fine>.35)).astype(float)
-    def image(name,rgb,color=False):
-        a=np.ones((N,N,4),dtype=np.float32)
-        if rgb.ndim==2:a[:,:,:3]=rgb[:,:,None]
-        else:a[:,:,:3]=rgb
-        im=bpy.data.images.new(name,width=N,height=N,alpha=True);im.colorspace_settings.name='sRGB' if color else 'Non-Color';im.pixels.foreach_set(a.ravel())
-        im.filepath_raw=str(OUT/(name+'.png'));im.file_format='PNG';im.save();im.pack();return im
-    albedo=image('evolys_surface',np.clip(.86+cloud*.09+fine*.025+scratches*.08,0,1),True)
-    rough=image('evolys_roughness',np.clip(.85+cloud*.09+fine*.06-scratches*.2,0,1))
-    grain=np.sin(xx*2.1)*np.sin(yy*1.7)*.08+fine*.07
-    normal_pixels=np.stack((.5+grain,.5+np.roll(grain,3,0),np.full_like(grain,1)),axis=2)
-    # Reserve atlas quarters for moulded stipple and woven pouch; remaining UVs
-    # use subtle coated-metal detail. No extra runtime texture or material pass.
-    height=field(200)*.00018
-    height[:,256:512]=(np.sin(xx[:,256:512]*1.7)*np.sin(yy[:,256:512]*1.7)+1)*.00008
-    for x0,x1,span in [(0,256,.075),(256,512,.13)]:
-        part=height[:,x0:x1];dx=(np.roll(part,-1,1)-np.roll(part,1,1))/(2*span/(x1-x0));dy=(np.roll(part,-1,0)-np.roll(part,1,0))/(2*span/N)
-        vector=np.stack((-dx,-dy,np.ones_like(dx)),axis=2);vector/=np.linalg.norm(vector,axis=2,keepdims=True);normal_pixels[:,x0:x1]=vector*.5+.5
-    normal=image('evolys_normal',normal_pixels)
-
-    def material(name,color,metal=0,r=.6):
-        m=bpy.data.materials.new(name);m.use_nodes=True;m.diffuse_color=(*color,1)
-        ns=m.node_tree.nodes;links=m.node_tree.links;shader=ns.get('Principled BSDF');shader.inputs['Base Color'].default_value=(*color,1);shader.inputs['Metallic'].default_value=metal;shader.inputs['Roughness'].default_value=r
-        tex=ns.new('ShaderNodeTexImage');tex.image=albedo;mix=ns.new('ShaderNodeMix');mix.data_type='RGBA';mix.blend_type='MULTIPLY';mix.inputs[0].default_value=1;mix.inputs[7].default_value=(*color,1);links.new(tex.outputs['Color'],mix.inputs[6]);links.new(mix.outputs[2],shader.inputs['Base Color'])
-        t=ns.new('ShaderNodeTexImage');t.image=rough;sep=ns.new('ShaderNodeSeparateColor');links.new(t.outputs['Color'],sep.inputs[0]);mul=ns.new('ShaderNodeMath');mul.operation='MULTIPLY';mul.inputs[1].default_value=r;links.new(sep.outputs[1],mul.inputs[0]);links.new(mul.outputs[0],shader.inputs['Roughness'])
-        t=ns.new('ShaderNodeTexImage');t.image=normal;n=ns.new('ShaderNodeNormalMap');n.inputs['Strength'].default_value=.25;links.new(t.outputs['Color'],n.inputs['Color']);links.new(n.outputs[0],shader.inputs['Normal']);return m
+    # Seeded packed finish maps shared with other builds; the PNG bytes stay exact.
+    material=finish_materials(762,'evolys',OUT)
     fde=material('01 | tan receiver',(.50,.40,.265),0,.70)
     black=material('02 | black furniture',(.023,.026,.028),0,.76)
     steel=material('03 | parkerized steel',(.045,.051,.052),.8,.52)

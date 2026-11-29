@@ -45,6 +45,8 @@ export interface AuthoredWeapon<Id extends WeaponId> extends WeaponSceneMaterial
   /** Weapon-frame `MOUNT_optic` at load (rest pose), like `nodes.sight`; null without a mount. */
   readonly opticMountRest: THREE.Matrix4 | null;
   animations: THREE.AnimationClip[];
+  /** Gameplay gesture names for authored clips. */
+  aliases: Readonly<Record<string, string>>;
   /** Gameplay clips with their authored durations and event beats. */
   clips(): Record<string, Clip>;
   nodes: { sight: [number, number, number]; ejectDir: number[] };
@@ -75,6 +77,7 @@ export function makeAuthoredWeapon<Id extends WeaponId>(
     root,
     opticMountRest,
     animations,
+    aliases,
     clips: (): Record<string, Clip> => build(aliases, spec.clips),
     nodes: { sight: point('SOCKET_sight'), ejectDir: spec.ejectDir },
     shell: spec.shell,

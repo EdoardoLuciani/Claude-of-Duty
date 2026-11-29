@@ -10,7 +10,8 @@ import sys
 import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from m4.animations import FPS, build_animations, select_clip, prepare_export_actions
+from m4.animations import FPS, build_animations, select_clip
+from sampled_actions import prepare_export_actions
 from m4.export import export_asset
 from m4.geometry import build_geometry
 from m4.materials import build_materials

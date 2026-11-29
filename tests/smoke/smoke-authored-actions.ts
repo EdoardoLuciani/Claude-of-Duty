@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import {
   createAuthoredActions,
   disposeAuthoredMixer,
+  MAGAZINE_ALIASES,
   sampleAuthoredAction,
   sampleAuthoredFire,
 } from '../../src/weapons/authored-actions.ts';
@@ -21,9 +22,11 @@ import { createAuthoredRig } from '../../src/weapons/authored-rig.ts';
 const samples: [string, number][] = [];
 const state = {
   fireTime: 0,
+  fireSpeed: 1,
+  aliases: MAGAZINE_ALIASES,
   _sample: (...args: [string, number]): number => samples.push(args),
 };
-const clips = { Fire: { duration: 0.1 } };
+const clips = { Fire: { duration: 0.1 }, Last_Shot: { duration: 0.1 } };
 const sample = (dt: number, name: string | null, time: number, empty = false): string | undefined =>
   sampleAuthoredFire(state, clips, dt, name, time, empty);
 assert.equal(sample(0.025, 'reloadEmpty', 0.6, true), 'Reload_Empty');
@@ -40,6 +43,9 @@ sample(2.25, 'unknown', 0.5);
 assert.deepEqual(samples.pop(), ['Idle', 0], 'Idle is a single pose');
 assert.equal(sample(0, 'draw', 0.3), 'Draw');
 assert.equal(sample(0, 'holster', 0.4), 'Holster');
+state.fireTime = 0;
+sampleAuthoredFire(state, { Fire: clips.Fire }, 0.02, null, 0, true);
+assert.deepEqual(samples.pop(), ['Fire', 0.02], 'an asset without Last_Shot fires its Fire clip');
 
 // Sampling clamps native time, switches actions and never advances mixer time.
 const root = new THREE.Object3D();

@@ -53,14 +53,12 @@ export function createAX338Animation(model: AuthoredWeapon<'sniper'>): WeaponAni
       empty: boolean,
       magazineLoaded = !empty
     ): void {
-      sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty, ALIASES);
+      sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty);
       magazineRound.visible = magazineLoaded;
       spareRound.visible = spare.visible;
       // On interruption every channel is sampled from the complete Idle action.
       // No persistent scale/bolt state or duplicate casing is introduced here.
-      this.root.updateMatrixWorld(true);
     },
   };
-  animation.reset();
   return animation;
 }

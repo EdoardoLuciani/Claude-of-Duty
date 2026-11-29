@@ -13,6 +13,7 @@ import numpy as np
 from mathutils import Vector, Matrix
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import picatinny
+from finish_maps import finish_material
 from marking_font import apply as marking_font
 from review_hands import without_review_hands
 from m590.actions import author_actions
@@ -60,16 +61,7 @@ def build(output, render=False, quick=False):
     dx=(np.roll(h,-1,1)-np.roll(h,1,1))*.18;dy=(np.roll(h,-1,0)-np.roll(h,1,0))*.18
     normal=np.dstack((-dx,-dy,np.ones_like(dx)));normal/=np.linalg.norm(normal,axis=2,keepdims=True)
     nmap=image('m590-normal',normal*.5+.5)
-    def material(name,color,metal,roughness):
-        m=bpy.data.materials.new(name);m.use_nodes=True;m.diffuse_color=(*color,1)
-        n,l=m.node_tree.nodes,m.node_tree.links;p=n.get('Principled BSDF')
-        p.inputs['Base Color'].default_value=(*color,1);p.inputs['Metallic'].default_value=metal;p.inputs['Roughness'].default_value=roughness
-        t=n.new('ShaderNodeTexImage');t.image=albedo
-        mix=n.new('ShaderNodeMix');mix.data_type='RGBA';mix.blend_type='MULTIPLY';mix.inputs[0].default_value=1;mix.inputs[7].default_value=(*color,1)
-        l.new(t.outputs[0],mix.inputs[6]);l.new(mix.outputs[2],p.inputs['Base Color'])
-        t=n.new('ShaderNodeTexImage');t.image=rough;s=n.new('ShaderNodeSeparateColor');l.new(t.outputs[0],s.inputs[0])
-        mul=n.new('ShaderNodeMath');mul.operation='MULTIPLY';mul.inputs[1].default_value=roughness;l.new(s.outputs[1],mul.inputs[0]);l.new(mul.outputs[0],p.inputs['Roughness'])
-        t=n.new('ShaderNodeTexImage');t.image=nmap;nm=n.new('ShaderNodeNormalMap');nm.inputs['Strength'].default_value=.25;l.new(t.outputs[0],nm.inputs['Color']);l.new(nm.outputs[0],p.inputs['Normal']);return m
+    def material(name,color,metal,roughness):return finish_material(name,color,metal,roughness,(albedo,rough,nmap))
     steel=material('01 | parkerized steel',(.027,.031,.035),1,.72)
     receiver_finish=material('07 | anodized aluminium',(.022,.024,.027),1,.80)
     polymer=material('02 | moulded black polymer',(.026,.031,.035),0,.79)

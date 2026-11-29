@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { sampleAuthoredFire } from './authored-actions.ts';
+import { lockedBack, sampleAuthoredFire } from './authored-actions.ts';
 import { createAuthoredRig } from './authored-rig.ts';
 import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
 import handReference from './authored/m4a1-block-ii/hand-reference.json' with { type: 'json' };
@@ -67,7 +67,7 @@ export function createM4Animation(model: AuthoredWeapon<'rifle'>): WeaponAnimati
       magazineLoaded = !empty
     ): void {
       const gesture = sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty);
-      if (empty && gesture !== 'Reload_Empty' && this.fireTime >= 0.0465) {
+      if (lockedBack(this, gesture, empty, 0.0465)) {
         bolt.position.copy(boltRest);
         bolt.position.z += 0.062;
         boltHead.quaternion.copy(unlockedHead);
@@ -78,9 +78,7 @@ export function createM4Animation(model: AuthoredWeapon<'rifle'>): WeaponAnimati
         cover.quaternion.copy(openCover);
       magazineRound.visible = magazineLoaded;
       spareRound.visible = spare.visible;
-      this.root.updateMatrixWorld(true);
     },
   };
-  animation.reset();
   return animation;
 }
