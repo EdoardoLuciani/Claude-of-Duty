@@ -27,9 +27,9 @@ and commands. Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing a subsyste
 ## Code and assets
 
 - Use checked `.ts` for first-party runtime, test, tool, and world-authoring modules.
-- No new runtime dependencies without approval. Approved: `three` and pinned
-  `@recast-navigation/core` for offline-baked navigation. Keep runtime assets and
-  WASM local; do not add runtime network dependencies.
+- No new runtime dependencies without approval. Approved: `three`, pinned `pixi.js`
+  for the HUD, and pinned `@recast-navigation/core` for offline-baked navigation.
+  Keep runtime assets and WASM local; do not add runtime network dependencies.
 - Avoid hot-path allocations and keep draw calls and state changes low. For weapon
   changes, consider both definitions and animation/handling in `src/weapons/`.
 - Never commit secrets (including `auth.json`-style files) or log credentials.
