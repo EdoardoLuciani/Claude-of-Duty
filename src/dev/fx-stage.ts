@@ -6,7 +6,6 @@ import type { FxSystem } from '../fx/index.ts';
 import type { SurfaceName } from '../physics/surfaces.ts';
 
 type DecalWorld = NonNullable<Parameters<DecalSystem['add']>[0]['world']>;
-type FxBurstResult = { staged: string; at?: number[]; surface?: string };
 
 interface FxTargetFrame {
   point: THREE.Vector3;
@@ -26,23 +25,33 @@ const _axisY = new THREE.Vector3(0, 1, 0);
 // sparks, expanding dust and accumulated decals at any grab phase.
 const SCRIPT_PERIOD = 0.9;
 
-export function stageFxBurst(fx: FxSystem, kind: 'wall' | 'none'): FxBurstResult {
+export function stageFxBurst(fx: FxSystem, kind: 'wall' | 'none'): void {
   // Shots run back to back in one session; stop the old loop before staging the next.
   if (kind === 'none') {
     fx._debugTick = null;
-    return { staged: 'none' };
+    return;
   }
   const stage = new FxStage(fx);
   fx._debugTick = (dt): void => stage.tick(dt);
-  return stage.burst();
+  stage.burst();
 }
 
 class FxStage {
   private readonly script: Array<{ t: number; fn: () => void }> = [];
   private scriptTime = 0;
   private targetSupport: number | undefined;
-  private target: FxTargetFrame | undefined;
-  private probes: Float32Array | undefined;
+  private readonly target: FxTargetFrame = {
+    point: new THREE.Vector3(),
+    normal: new THREE.Vector3(),
+    tangent: new THREE.Vector3(),
+    bitangent: new THREE.Vector3(),
+    surface: 'concrete',
+    world: null,
+    distance: 0,
+    spanU: 3,
+    spanV: 1.2,
+  };
+  private readonly probes = new Float32Array(63 * 8);
   private readonly probeSurf = new Array<SurfaceName>(63).fill('concrete');
   private probeCount = 0;
   // Own scratch: staged calls pass these into FX entry points that use the system's.
@@ -58,14 +67,12 @@ class FxStage {
   /** Loop staged FX across the capture's ~90-frame settle window, retaining old
    * decals/dust alongside fresh flashes instead of letting a single burst expire.
    */
-  burst(): FxBurstResult {
+  burst(): void {
     const fx = this.fx;
     fx.now = fx.ctx.time.elapsed;
     const cam = fx.ctx.camera;
     cam.updateMatrixWorld();
     const target = this.findTarget();
-    this.script.length = 0;
-    this.scriptTime = 0;
     const at = (t: number, fn: () => void): number => this.script.push({ t, fn });
 
     // 50 ms cadence against a 75 ms flash: strictly shorter than the flash
@@ -80,7 +87,6 @@ class FxStage {
     at(0.74, (): void => this.stageCrossfire());
     at(0.18, (): void => this.stageShell());
     at(0.52, (): void => this.stageShell());
-    return { staged: 'wall', at: target.point.toArray(), surface: target.surface };
   }
 
   private stageWallHits(
@@ -175,17 +181,7 @@ class FxStage {
   private findTarget(): FxTargetFrame {
     const fx = this.fx;
     const cam = fx.ctx.camera;
-    const t = (this.target ??= {
-      point: new THREE.Vector3(),
-      normal: new THREE.Vector3(),
-      tangent: new THREE.Vector3(),
-      bitangent: new THREE.Vector3(),
-      surface: 'concrete',
-      world: null,
-      distance: 0,
-      spanU: 3,
-      spanV: 1.2,
-    });
+    const t = this.target;
     this.eye.setFromMatrixPosition(cam.matrixWorld);
     const ph = fx.physics;
     let best: Pick<FxTargetFrame, 'point' | 'normal' | 'surface' | 'distance'> | null = null;
@@ -194,7 +190,7 @@ class FxStage {
       // Dense 9x7 probes find facing walls rather than skipping to grazing props.
       // Record hits, then score coplanar support so a broad wall beats a centred
       // post or narrow pillar. Prefer targets in the 1.5-9 m screenshot band.
-      const probes = this.probes ?? (this.probes = new Float32Array(63 * 8));
+      const probes = this.probes;
       let np = 0;
       for (let i = 0; i < 63; i++) {
         const yaw = ((i % 9) - 4) * 0.075;
@@ -282,7 +278,7 @@ class FxStage {
     t.spanU = 0.35;
     t.spanV = 0.25;
     const pr = this.probes;
-    if (pr && this.probeCount > 0 && t.world) {
+    if (this.probeCount > 0 && t.world) {
       const pd = t.point.dot(t.normal);
       let uMin = 0;
       let uMax = 0;

@@ -212,9 +212,9 @@ export const SHOTS: Record<string, ShotDefinition> = {
     look: [-1.8, 1.5, 9.0],
     fov: 60,
     time: 16.5,
-    apply: (e): ReturnType<typeof stageFxBurst> | undefined => {
+    apply: (e): void => {
       const fx = e.ctx.peek('fx');
-      return fx ? stageFxBurst(fx, 'wall') : undefined;
+      if (fx) stageFxBurst(fx, 'wall');
     },
     doc: 'Bullet impacts on a wall — decals, debris, dust puffs, sparks.',
   },

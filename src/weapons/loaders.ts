@@ -1,11 +1,8 @@
 import type { Renderer } from 'three/webgpu';
 
+import { loadWeaponGLTF } from './asset-loader.ts';
 import { requiredNode } from './authored-model.ts';
-import {
-  loadAuthoredWeapon,
-  type AuthoredWeapon,
-  type AuthoredWeaponSpec,
-} from './authored-weapon.ts';
+import { makeAuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
 import { AX338 } from './ax338.ts';
 import { isWeaponId, WEAPON_DEFS } from './defs.ts';
 import type { WeaponId } from './defs.ts';
@@ -17,22 +14,14 @@ import { MPX } from './mpx.ts';
 import { P320 } from './p320.ts';
 import type { WeaponModelRecord } from './runtime-types.ts';
 
-type Loader<K extends WeaponId> = (
-  renderer: Pick<Renderer, 'hasFeature'>
-) => Promise<AuthoredWeapon<K>>;
-
-function loader<K extends WeaponId>(spec: AuthoredWeaponSpec<K>): Loader<K> {
-  return (renderer): Promise<AuthoredWeapon<K>> => loadAuthoredWeapon(renderer, spec);
-}
-
-const LOADERS: { [K in WeaponId]: Loader<K> } = {
-  rifle: loader(M4),
-  mcx: loader(MCX),
-  pistol: loader(P320),
-  lmg: loader(EVOLYS),
-  smg: loader(MPX),
-  sniper: loader(AX338),
-  shotgun: loader(M590),
+const SPECS: { [K in WeaponId]: AuthoredWeaponSpec<K> } = {
+  rifle: M4,
+  mcx: MCX,
+  pistol: P320,
+  lmg: EVOLYS,
+  smg: MPX,
+  sniper: AX338,
+  shotgun: M590,
 };
 
 /** Gameplay and preview mount the same required authored assets. */
@@ -41,7 +30,8 @@ export async function loadWeapon(
   renderer: Pick<Renderer, 'hasFeature'>
 ): Promise<WeaponModelRecord> {
   if (!isWeaponId(id)) throw new Error(`[weapons] unknown weapon ${id}`);
-  const model = await LOADERS[id](renderer);
+  const spec = SPECS[id];
+  const model = makeAuthoredWeapon(await loadWeaponGLTF(renderer, spec.url), spec);
   // Fail this weapon's load, not the batch it is mounted with.
   requiredNode(model.root, 'SOCKET_muzzle');
   requiredNode(model.root, 'SOCKET_ejection');
