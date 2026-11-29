@@ -4,6 +4,7 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 import type { SystemId } from './context.ts';
 import { validateTriangleGeometry } from './geometry-validation.ts';
+import { errorMessage } from './guards.ts';
 import { parseSoldierMetadata, parseWorldManifest } from './model-metadata.ts';
 import type { SoldierRecord, WorldPrefetch } from './model-metadata.ts';
 import { DEFAULT_PLAYABLE_MAP, SESSION_MODE_POLICY } from './playable-maps.ts';
@@ -87,9 +88,7 @@ export class ModelSystem {
   async _loadGLB(url: string): Promise<GLTF> {
     return new Promise<GLTF>((resolve, reject): void => {
       this.loader.load(url, resolve, undefined, (err: unknown): void => {
-        const message =
-          typeof err === 'object' && err !== null && 'message' in err ? err.message : err;
-        reject(new Error(`[models] failed to load ${url}: ${String(message ?? err)}`));
+        reject(new Error(`[models] failed to load ${url}: ${errorMessage(err)}`));
       });
     });
   }

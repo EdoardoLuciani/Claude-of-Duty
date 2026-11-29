@@ -570,13 +570,7 @@ export class PlayerSystem {
   }
 
   _onDamageDealt(e: PlayerEventsMap['damage:dealt']): void {
-    const t = e.target;
-    if (
-      t !== this &&
-      t !== 'player' &&
-      !(typeof t === 'object' && t !== null && 'isPlayer' in t && t.isPlayer === true)
-    )
-      return;
+    if (e.target !== this) return;
     // Direction indicators need the *shooter*, not the impact point: `ai` sets
     // `point` to where the round landed (which is the player), and `from` to the
     // muzzle. Using `point` pinned every arc to dead ahead.
@@ -607,7 +601,7 @@ export class PlayerSystem {
   }
 
   _onBulletSegment(e: PlayerEventsMap['bullet:segment']): void {
-    if (this.health.dead || e.shooter === this || e.shooter === 'player') return;
+    if (this.health.dead || e.shooter === this) return;
     if (e.shot && this._nearMissShots.includes(e.shot)) return;
     const eye = this.ctx.camera.position;
     const dx = e.to.x - e.from.x,

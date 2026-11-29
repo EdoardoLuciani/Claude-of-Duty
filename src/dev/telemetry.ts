@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { DEFAULT_BINDINGS, type ActionId } from '../core/bindings.ts';
 import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts';
 import type { EngineEventMap, EngineEventName } from '../core/events.ts';
-import { hasOwn } from '../core/guards.ts';
+import { hasOwn, isPlayerActor } from '../core/guards.ts';
 import { isInstancedMesh } from '../core/three-guards.ts';
 import { STANCE } from '../player/tuning.ts';
 import {
@@ -376,7 +376,7 @@ const weaponId = (w: unknown): string | null =>
 
 function entityId(v: unknown): string | null {
   if (!v) return null;
-  if (v === 'player' || field(v, 'isPlayer') === true) return 'player';
+  if (isPlayerActor(v)) return 'player';
   const id = numberField(v, 'id');
   if (id !== null) return `ai:${id}`;
   return stringField(v, 'name');

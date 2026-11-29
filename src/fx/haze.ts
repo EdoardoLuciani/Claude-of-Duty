@@ -3,6 +3,7 @@ import { Fn, clamp, screenUV, uniform, uniformTexture, vec2, vec4 } from 'three/
 import type { Node, Renderer } from 'three/webgpu';
 import type { JoinNode } from 'three/webgpu';
 
+import { errorMessage } from '../core/guards.ts';
 import type { RenderSystem } from '../render/index-webgpu.ts';
 import { P } from './atlas.ts';
 import { ParticleLayer, resetSpawn, setSpawnPosition } from './particles.ts';
@@ -97,12 +98,7 @@ export class HazeSystem {
       else this.render(renderer, cam);
       return { ok: true };
     } catch (error) {
-      return {
-        ok: false,
-        error: String(
-          error && typeof error === 'object' && 'message' in error ? error.message : error
-        ),
-      };
+      return { ok: false, error: errorMessage(error) };
     } finally {
       geometry.setDrawRange(start, count);
       geometry.instanceCount = instances;

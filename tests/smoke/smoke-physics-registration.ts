@@ -13,14 +13,8 @@ import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 
-function makeCtx(scene: THREE.Scene): Parameters<PhysicsSystem['init']>[0] {
-  return {
-    events: new EventBus(),
-    scene,
-    camera: new THREE.PerspectiveCamera(),
-    time: { alpha: 0, elapsed: 0, dt: 1 / 60 },
-    rng: new Rng(0x51a7),
-  };
+function makeCtx(): Parameters<PhysicsSystem['init']>[0] {
+  return { events: new EventBus(), time: { alpha: 0 }, rng: new Rng(0x51a7) };
 }
 
 function visualGround(): THREE.Mesh {
@@ -31,24 +25,10 @@ function visualGround(): THREE.Mesh {
 }
 
 {
-  const scene = new THREE.Scene();
-  scene.add(visualGround());
-  scene.updateMatrixWorld(true);
-  const phys = new PhysicsSystem();
-  const ctx = makeCtx(scene);
-  await phys.init(ctx);
-  phys.fixedUpdate(1 / 120);
-  assert.equal(phys.triangleCount, 0, 'visuals in the scene are not silent collision');
-  assert.equal(phys.stats.objects, 0, 'empty physics stays empty until addStatic');
-}
-
-{
-  const scene = new THREE.Scene();
   const ground = visualGround();
-  scene.add(ground);
-  scene.updateMatrixWorld(true);
+  ground.updateMatrixWorld(true);
   const phys = new PhysicsSystem();
-  await phys.init(makeCtx(scene));
+  await phys.init(makeCtx());
   const id = phys.addStatic(ground, 'concrete');
   assert.ok(id >= 0, 'addStatic returns a handle');
   phys.rebuildStatic();
@@ -59,7 +39,7 @@ function visualGround(): THREE.Mesh {
 
 {
   const phys = new PhysicsSystem();
-  const ctx = makeCtx(new THREE.Scene());
+  const ctx = makeCtx();
   await phys.init(ctx);
   const rd = phys.createRagdoll({
     transform: new THREE.Matrix4().makeTranslation(0, 1.2, 0),

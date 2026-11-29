@@ -37,7 +37,6 @@ import { synthetic } from '../lib/nav240/fixtures.ts';
 const events = new EventBus();
 const phys = new PhysicsSystem();
 phys.ctx = createTestContext({ events });
-phys.ctx.time.dt = 1 / 60;
 const rng = midpointRng();
 
 function makePlayer(height = 1.78, stance: BrainPlayer['testStance'] = 'stand'): BrainPlayer {

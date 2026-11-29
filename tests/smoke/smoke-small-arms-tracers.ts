@@ -90,7 +90,7 @@ function fireRifle(wp: ArmedWeaponSystem): Array<boolean | undefined> {
 const events = new EventBus();
 const rng = new Rng(0x278c00);
 const phys = new PhysicsSystem();
-phys.ctx = { events, scene: null, camera: null, time: { alpha: 0, elapsed: 0, dt: 1 / 60 }, rng };
+phys.ctx = { events, time: { alpha: 0 }, rng };
 phys.rng = rng.fork();
 phys.ballistics.rng = phys.rng;
 phys

@@ -5,6 +5,7 @@
 import type { AiSystem } from '../ai/index.ts';
 import type { SystemId, EngineContext } from '../core/context.ts';
 import type { EngineEventMap } from '../core/events.ts';
+import { isPlayerActor } from '../core/guards.ts';
 import type { SearchState } from './search-assist.ts';
 import { resetSearchState, tickSearchAssist } from './search-assist.ts';
 
@@ -65,8 +66,8 @@ export class GameSystem {
         !e.killed ||
         !target ||
         typeof target !== 'object' ||
-        this._isPlayerTarget(target) ||
-        !this._isPlayerTarget(e.source)
+        isPlayerActor(target) ||
+        !isPlayerActor(e.source)
       )
         return;
       // Staged actors and the visual player corpse are not gameplay enemies.
@@ -90,17 +91,6 @@ export class GameSystem {
 
     on('player:death', (): void => resetSearchState(this._search));
     on('game:restart', (): void => this.reset());
-  }
-
-  _isPlayerTarget(target: unknown): boolean {
-    return (
-      target === 'player' ||
-      target === this.ctx.peek('player') ||
-      (typeof target === 'object' &&
-        target !== null &&
-        'isPlayer' in target &&
-        target.isPlayer === true)
-    );
   }
 
   addScore(points: number, reason = 'bonus'): number {

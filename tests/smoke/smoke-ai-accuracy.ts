@@ -28,7 +28,6 @@ const HEIGHT = { stand: 1.78, crouch: 1.12, prone: 0.7 };
 const events = new EventBus();
 const phys = new PhysicsSystem();
 phys.ctx = createTestContext({ events });
-phys.ctx.time.dt = DT;
 
 function inRange(name: string, value: number, [lo, hi]: readonly [number, number]): void {
   assert.ok(value >= lo && value <= hi, `${name}=${value.toFixed(3)} outside [${lo}, ${hi}]`);

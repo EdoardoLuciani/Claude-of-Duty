@@ -199,7 +199,7 @@ export class LadderMotor {
       return;
     }
     try {
-      if (!this.validController()) {
+      if (!this.validProfile() || !this.validController()) {
         this.finish('failed', 'controller');
         return;
       }
@@ -231,12 +231,23 @@ export class LadderMotor {
   private get target(): Point {
     return ladderTraversalPoint(this.descriptor, this.direction, this.cursor.segment + 1);
   }
+  /** The profile captured at entry; afterwards the controller only has to still match it. */
+  private validProfile(): boolean {
+    return (
+      Number.isFinite(this.radius) &&
+      this.radius > 0 &&
+      Number.isFinite(this.height) &&
+      this.height >= 2 * this.radius &&
+      Number.isFinite(this.slopeLimit) &&
+      Number.isInteger(this.maxIterations) &&
+      this.maxIterations > 0
+    );
+  }
+  /** What can change between frames: the shared foot, world and controller options. */
   private validController(): boolean {
     const c = this.controller;
     return (
       finitePoint(c.position) &&
-      Number.isFinite(c.p0y) &&
-      Number.isFinite(c.p1y) &&
       c.world === this.world &&
       c.world.nodeCount > 0 &&
       c.world.triCount > 0 &&
@@ -246,32 +257,8 @@ export class LadderMotor {
       c.mask === MASK.CHARACTER &&
       c.radius === this.radius &&
       c.height === this.height &&
-      Number.isFinite(c.radius) &&
-      c.radius > 0 &&
-      Number.isFinite(c.height) &&
-      c.height >= 2 * c.radius &&
-      Number.isFinite(c.slopeLimit) &&
       c.slopeLimit === this.slopeLimit &&
-      c.maxIterations === this.maxIterations &&
-      Number.isInteger(c.maxIterations) &&
-      c.maxIterations > 0
-    );
-  }
-  private validProgress(): boolean {
-    const s = this.state;
-    return (
-      Number.isInteger(s.segment) &&
-      s.segment >= 0 &&
-      s.segment <= 2 &&
-      Number.isInteger(s.moves) &&
-      s.moves >= 0 &&
-      s.moves <= this.maxMoves &&
-      Number.isFinite(s.distance) &&
-      s.distance >= 0 &&
-      Number.isFinite(s.pendingTime) &&
-      s.pendingTime >= 0 &&
-      Number.isFinite(this.verticalTravel) &&
-      this.verticalTravel >= 0
+      c.maxIterations === this.maxIterations
     );
   }
   private fits(): boolean {
@@ -303,10 +290,8 @@ export class LadderMotor {
   private pathError(): number {
     const a = this.start,
       b = this.target,
-      span = length(a, b),
       p = this.controller.position;
-    if (!positiveSpan(span)) return Infinity;
-    const t = this.cursor.distance / span;
+    const t = this.cursor.distance / length(a, b);
     return Math.hypot(
       p.x - (a.x + (b.x - a.x) * t),
       p.y - (a.y + (b.y - a.y) * t),
@@ -337,23 +322,17 @@ export class LadderMotor {
         return this.finish('failed', 'controller');
       if (!Number.isFinite(dt) || dt > LADDER.maxFrameTime) return this.finish('failed', 'time');
       if (dt <= 0) return this.status;
-      if (!this.validProgress() || !(this.pathError() <= EPS))
-        return this.finish('failed', 'trajectory');
       s.pendingTime += dt;
-      if (!Number.isFinite(s.pendingTime)) return this.finish('failed', 'time');
       // Three forward-only phases bound empty boundary transitions separately
       // from the eight native moves. Transitions spend neither time nor moves.
       for (let i = 0, moves = 0; i < LADDER.maxSubsteps + 3; i++) {
-        if (!this.validController()) return this.finish('failed', 'controller');
-        if (!this.validProgress() || !(this.pathError() <= EPS))
-          return this.finish('failed', 'trajectory');
+        // The foot must be on the trajectory at entry and at every segment boundary.
+        if (!(this.pathError() <= EPS)) return this.finish('failed', 'trajectory');
         const p = c.position,
           a = this.start,
           b = this.target,
           span = length(a, b);
         const remaining = span - s.distance;
-        if (!positiveSpan(span) || !Number.isFinite(remaining) || remaining < 0)
-          return this.finish('failed', 'trajectory');
         if (remaining > 0) {
           if (moves >= LADDER.maxSubsteps || s.pendingTime + EPS < LADDER.step) break;
           if (s.moves >= this.maxMoves) return this.finish('failed', 'budget');
@@ -367,15 +346,6 @@ export class LadderMotor {
           const x = p.x,
             y = p.y,
             z = p.z;
-          if (
-            !Number.isFinite(dx) ||
-            !Number.isFinite(dy) ||
-            !Number.isFinite(dz) ||
-            !Number.isFinite(x + dx) ||
-            !Number.isFinite(y + dy) ||
-            !Number.isFinite(z + dz)
-          )
-            return this.finish('failed', 'trajectory');
           c.move(dx, dy, dz);
           moves++;
           s.moves++;
@@ -383,14 +353,9 @@ export class LadderMotor {
           if (!(Math.hypot(p.x - x - dx, p.y - y - dy, p.z - z - dz) <= EPS))
             return this.finish('failed', 'trajectory');
           // Record actual swept progress, never a timer-interpolated position.
-          const verticalTravel = this.verticalTravel + Math.abs(p.y - y);
-          const distance =
-            s.distance +
+          this.verticalTravel += Math.abs(p.y - y);
+          s.distance +=
             ((p.x - x) * (b.x - a.x) + (p.y - y) * (b.y - a.y) + (p.z - z) * (b.z - a.z)) / span;
-          if (!Number.isFinite(verticalTravel) || !Number.isFinite(distance))
-            return this.finish('failed', 'trajectory');
-          this.verticalTravel = verticalTravel;
-          s.distance = distance;
           if (!(this.pathError() <= EPS) || !this.fits())
             return this.finish('failed', 'trajectory');
           if (remaining - travel > EPS) continue;

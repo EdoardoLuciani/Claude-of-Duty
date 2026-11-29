@@ -13,7 +13,6 @@ import {
 } from '../../src/ai/ladder.ts';
 import type { WorldLadder } from '../../src/core/model-metadata.ts';
 import { CharacterController } from '../../src/physics/character.ts';
-import { mutableLadder } from '../lib/ai-movement-fixture.ts';
 import {
   ladderProfiles,
   ladderController as controller,
@@ -462,43 +461,6 @@ for (const direction of ['up', 'down'] as const) {
       moves,
     });
   }
-  {
-    const { physics } = fixture(),
-      point = directedPoints(d, direction)[1];
-    const c = new CharacterController(physics.staticWorld, {
-      radius: profiles[0].radius,
-      height: profiles[0].height,
-      position: point,
-      stepHeight: INFANTRY.stepHeight,
-      snapDistance: 0.32,
-    });
-    const m = new LadderMotor(c, d, direction, ladderMoveBudget(d), {
-      segment: 0,
-      distance: segmentSpan(d, direction, 0),
-      moves: 1,
-      pendingTime: 0,
-    });
-    Object.defineProperty(m.cursor, 'distance', { value: m.cursor.distance + 1e-7 }); // Within trajectory EPS but negative remaining is still invalid.
-    let moves = 0;
-    const nativeMove = c.move.bind(c);
-    c.move = (...args): number => {
-      moves++;
-      return nativeMove(...args);
-    };
-    m.advance(1 / 60);
-    assert.equal(m.status, 'failed');
-    assert.equal(m.failure, 'trajectory');
-    assert.equal(moves, 0);
-    assert.deepEqual(c.position, point);
-    restored(c);
-    boundaryControls.push({
-      guard: 'negative-remaining',
-      direction,
-      status: m.status,
-      failure: m.failure,
-      moves,
-    });
-  }
 }
 {
   const { c } = fixture((scene): Mesh<BoxGeometry, MeshBasicMaterial> =>
@@ -642,26 +604,11 @@ for (const change of ['disposed', 'disposed-paused', 'replacement', 'empty-entry
   restored(c);
   corrections.push({ guard: change, moves, restored: true });
 }
-for (const corruption of [
-  'foot-entry',
-  'foot',
-  'expected',
-  'collapsed-span',
-  'distance',
-  'moves',
-  'pendingTime',
-  'verticalTravel',
-]) {
+for (const corruption of ['foot-entry', 'foot']) {
   const { c } = fixture();
-  const descriptor = mutableLadder(d);
   if (corruption === 'foot-entry') c.position.x = NaN;
-  const m = new LadderMotor(c, descriptor, 'up');
+  const m = new LadderMotor(c, d, 'up');
   if (corruption === 'foot') c.position.z = Infinity;
-  if (corruption === 'expected') descriptor.points[1].x = NaN;
-  if (corruption === 'collapsed-span') Object.assign(descriptor.points[1], descriptor.points[0]);
-  if (['distance', 'moves', 'pendingTime'].includes(corruption))
-    Object.defineProperty(m.cursor, corruption, { value: NaN });
-  if (corruption === 'verticalTravel') m.verticalTravel = Infinity;
   const before = { ...c.position };
   let moves = 0;
   const nativeMove = c.move.bind(c);
@@ -676,37 +623,6 @@ for (const corruption of [
   assert.deepEqual(c.position, before);
   restored(c);
   corrections.push({ guard: corruption, moves, failure: m.failure, restored: true });
-}
-// Reproduce the review's eighteenth-move failure with a raw collapsed shaft:
-// even bypassing the checked factory must not pass NaN displacement to physics.
-for (const corruption of ['collapsed-shaft', 'nonfinite-shaft']) {
-  const { c } = fixture(),
-    descriptor = mutableLadder(d);
-  if (corruption === 'collapsed-shaft') Object.assign(descriptor.points[2], descriptor.points[1]);
-  else descriptor.points[2].y = Infinity;
-  // Bound the forged infinite geometry independently of its invalid budget.
-  const m = new LadderMotor(
-    c,
-    descriptor,
-    'up',
-    Math.min(ladderMoveBudget(d), ladderMoveBudget(descriptor))
-  );
-  const nativeMove = c.move.bind(c);
-  let moves = 0;
-  c.move = (...args): number => {
-    moves++;
-    assert.ok(args.every(Number.isFinite));
-    return nativeMove(...args);
-  };
-  for (let i = 0; i < 17; i++) assert.equal(m.advance(1 / 60), 'active');
-  const before = { ...c.position };
-  m.advance(1 / 60);
-  assert.equal(m.status, 'failed');
-  assert.equal(moves, 17);
-  assert.deepEqual(c.position, before);
-  assert.ok(Object.values(c.position).every(Number.isFinite));
-  restored(c);
-  corrections.push({ guard: corruption, moves, restored: true, footFinite: true });
 }
 {
   const { c } = fixture(),

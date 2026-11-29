@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts';
 import type { EngineEventMap } from '../core/events.ts';
 import { GRENADE_FUSE, clearGrenades, updateGrenades, type LiveGrenade } from '../core/grenades.ts';
+import { errorMessage, isPlayerActor } from '../core/guards.ts';
 import type { SoldierRecord } from '../core/model-metadata.ts';
 import type { Rng } from '../core/rng.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
@@ -89,10 +90,6 @@ import {
   LOS_GRACE,
   LOS_RANGE,
 } from './contact.ts';
-
-function isPlayerActor(actor: unknown): boolean {
-  return typeof actor === 'object' && actor !== null && 'isPlayer' in actor && !!actor.isPlayer;
-}
 
 function segmentDistanceSq(
   x: number,
@@ -338,7 +335,7 @@ export class AiSystem {
         skeleton.dispose(); // borrowed model geometry/materials stay owned by models/AI
       }
     } catch (err: unknown) {
-      out.error = err instanceof Error ? err.message : String(err);
+      out.error = errorMessage(err);
     }
     out.ms = Math.round(performance.now() - t0);
     console.info(`[ai] prewarmMaterials ${JSON.stringify(out)}`);
