@@ -1253,7 +1253,6 @@ export class PhysicsSystem {
     const { spec, boneMap } = specFromSkeleton(skeleton, opts);
     if (!spec.length) return null;
     const { transform, ...options } = opts;
-    void transform;
     const rd = this.createRagdoll({ ...options, bones: spec });
     rd.adoptSkeleton(
       skeleton,

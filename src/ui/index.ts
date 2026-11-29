@@ -294,7 +294,7 @@ export class UiSystem {
       this.clearPrompt();
     });
 
-    this.resize(ctx.canvas.clientWidth || innerWidth, ctx.canvas.clientHeight || innerHeight, ctx);
+    this.resize(ctx.canvas.clientWidth || innerWidth, ctx.canvas.clientHeight || innerHeight);
     // A HUD failure is a boot failure: main.ts keeps its native reload/error dialog.
     // Never start gameplay with an invisible HUD or a retired HTML fallback.
     const { PixiHud } = await import('./pixi-hud.ts');
@@ -582,8 +582,7 @@ export class UiSystem {
     this._blipCount = n;
   }
 
-  resize(w: number, h: number, _ctx: UiContext = this.ctx): void {
-    void _ctx;
+  resize(w: number, h: number): void {
     this.vw = w;
     this.vh = h;
     // Fit the 16:9 reference in both axes; never stretch or retain a tall
