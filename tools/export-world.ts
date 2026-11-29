@@ -23,7 +23,7 @@ import type { MaterialOptions } from '../src/materials/index.ts';
 import { PhysicsSystem } from '../src/physics/index.ts';
 import { surfaceIndex } from '../src/physics/surfaces.ts';
 import { exportGlb } from './lib/export-glb.ts';
-import { withLock, writeAtomic } from './lib/lock.ts';
+import { writeAtomic } from './lib/write-atomic.ts';
 import { buildCollision } from './worldgen/pack.ts';
 import { PLAYABLE_MAP_BUILDERS } from './worldgen/playable-builds.ts';
 import { worldSourceHash } from './worldgen/source-hash.ts';
@@ -33,7 +33,6 @@ const { values: args } = parseArgs({
   options: { out: { type: 'string' }, force: { type: 'boolean' }, check: { type: 'boolean' } },
 });
 const OUT = resolve(ROOT, args.out ?? 'public/models/world');
-const LOCK = join(ROOT, 'node_modules', '.cache', 'claude-of-duty-world.lock');
 
 function run(command: string, commandArgs: string[]): Promise<void> {
   return new Promise((done, reject): void => {
@@ -199,21 +198,18 @@ async function compileWorld(
   }
 }
 
-const lockOptions = { label: 'world', timeoutMs: 120000, pollMs: 150 };
-await withLock(LOCK, lockOptions, async (): Promise<void> => {
-  const sourceHash = worldSourceHash(ROOT);
-  for (const map of PLAYABLE_MAPS) {
-    const out = join(OUT, map.bundleDirectory);
-    if (cacheReady(out, map, sourceHash)) console.log(`[world] up to date: ${map.label}`);
-    else await compileWorld(out, map, sourceHash);
-  }
-  await Promise.all(
-    PLAYABLE_MAPS.map((map): Promise<void> =>
-      run(process.execPath, [
-        resolve(ROOT, 'tools/validate-world-assets.ts'),
-        `--manifest=${join(OUT, map.bundleDirectory, 'level.json')}`,
-        `--map=${map.id}`,
-      ])
-    )
-  );
-});
+const sourceHash = worldSourceHash(ROOT);
+for (const map of PLAYABLE_MAPS) {
+  const out = join(OUT, map.bundleDirectory);
+  if (cacheReady(out, map, sourceHash)) console.log(`[world] up to date: ${map.label}`);
+  else await compileWorld(out, map, sourceHash);
+}
+await Promise.all(
+  PLAYABLE_MAPS.map((map): Promise<void> =>
+    run(process.execPath, [
+      resolve(ROOT, 'tools/validate-world-assets.ts'),
+      `--manifest=${join(OUT, map.bundleDirectory, 'level.json')}`,
+      `--map=${map.id}`,
+    ])
+  )
+);

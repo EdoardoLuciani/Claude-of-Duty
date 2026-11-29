@@ -81,6 +81,10 @@ bun run dev    # http://127.0.0.1:5173/
 bun run verify # contributor checks; no Blender bake required
 ```
 
+Run only one asset-producing command at a time per worktree. Let builds, tests, and manual
+exports finish before starting another. The dev server only generates assets at startup;
+once it is serving, it can stay open. Use separate worktrees for concurrent builds.
+
 For a static build, run `bun run build` and serve `dist/` over HTTP locally or HTTPS online.
 The **Build playable artifact** workflow can also build a downloadable copy without publishing.
 
