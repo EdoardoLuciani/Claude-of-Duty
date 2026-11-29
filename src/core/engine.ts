@@ -4,6 +4,7 @@ import { FIXED_DT, MAX_SUBSTEPS } from './config.ts';
 import type { RuntimeConfig } from './config.ts';
 import type { EngineContext, EngineSystems, SystemId, EngineTime } from './context.ts';
 import type { EngineError } from './events.ts';
+import { errorMessage } from './guards.ts';
 import { Input } from './input.ts';
 import { Registry, EventBus, describeSystem } from './registry.ts';
 import type { Subsystem, FrameHook, SystemConstructor } from './registry.ts';
@@ -253,8 +254,7 @@ export class Engine {
   /** Terminal errors may also arrive asynchronously (for example device loss). */
   fail(system: string, method: string, err: unknown): void {
     if (this.error) return;
-    const message = typeof err === 'object' && err !== null && 'message' in err ? err.message : err;
-    this.error = { system, method, message: String(message ?? err).slice(0, 200) };
+    this.error = { system, method, message: errorMessage(err).slice(0, 200) };
     this.time.scale = this.time.dt = this._accum = 0;
     this.input.enabled = false;
     this.input.frozen = true;

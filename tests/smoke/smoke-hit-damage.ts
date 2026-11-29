@@ -28,7 +28,6 @@ const events = new EventBus();
 const rng = new Rng(0x5eed1234);
 const phys = new PhysicsSystem();
 phys.ctx = createTestContext({ events, rng });
-phys.ctx.time.dt = 1 / 60;
 phys.rng = rng.fork();
 phys.ballistics.rng = phys.rng;
 

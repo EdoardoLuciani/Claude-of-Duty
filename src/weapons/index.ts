@@ -208,13 +208,13 @@ export class WeaponSystem {
   _boreDir: THREE.Vector3 = new THREE.Vector3();
   _disc: { x: number; y: number } = { x: 0, y: 0 };
   _firePayload: {
-    actor: string;
+    actor: EngineSystems['player'] | null;
     weapon: WeaponDef;
     origin: THREE.Vector3;
     dir: THREE.Vector3;
     seed: number;
   } = {
-    actor: 'player',
+    actor: null,
     weapon: WEAPON_DEFS.rifle,
     origin: new THREE.Vector3(),
     dir: new THREE.Vector3(),
@@ -1838,6 +1838,7 @@ export class WeaponSystem {
     vm.muzzleWorld(this._firePayload.origin);
     vm.boreDir(this._firePayload.dir);
     if (def) this._firePayload.weapon = def;
+    this._firePayload.actor = this.ctx.peek('player');
     for (let i = 0; i < this._pendingShots; i++) {
       this._firePayload.seed = this._shotSeeds[i];
       this.ctx.events.emit('weapon:fire', this._firePayload);

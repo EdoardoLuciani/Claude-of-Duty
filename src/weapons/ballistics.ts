@@ -366,7 +366,7 @@ export class ProjectileSim {
     const impact = p.hasImpact ? p.impact : null;
     if (impact) to = impact.point;
     this.ctx.events.emit('shot:resolved', {
-      shooter: p.shooter ?? 'player',
+      shooter: p.shooter,
       weapon: p.weapon,
       from: p.origin,
       to,

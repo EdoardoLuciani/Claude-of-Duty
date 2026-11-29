@@ -1,6 +1,7 @@
 import { RenderTarget } from 'three/webgpu';
 
 import type { Engine } from './engine.ts';
+import { errorMessage } from './guards.ts';
 
 /** Strict-WebGPU material warmup; never creates or requests a WebGL context. */
 export async function prewarm(
@@ -38,9 +39,7 @@ export async function prewarm(
       try {
         hooks[id] = (await system.prewarmMaterials(engine.ctx)) ?? { ok: true };
       } catch (error) {
-        const message =
-          typeof error === 'object' && error !== null && 'message' in error ? error.message : error;
-        hooks[id] = { ok: false, reason: String(message ?? error) };
+        hooks[id] = { ok: false, reason: errorMessage(error) };
       }
     }
     onProgress(1);

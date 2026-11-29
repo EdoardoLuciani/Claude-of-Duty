@@ -232,7 +232,7 @@ function tick(
     assert.equal(game.kills, 0, 'non-player kills give no kill credit');
   }
   assert.equal(events.filter((e): boolean => e.type === 'score:change').length, 0);
-  for (const source of ['player', player, { isPlayer: true }]) {
+  for (const source of [player, { isPlayer: true }]) {
     for (const headshot of [false, true]) {
       const score = game.score;
       const kills = game.kills;

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { bindingLabel } from '../core/bindings.ts';
 import type { SystemId, EngineContext } from '../core/context.ts';
 import type { EngineEventMap, EngineEventName } from '../core/events.ts';
+import { isPlayerActor } from '../core/guards.ts';
 import { clamp, clamp01, damp } from '../core/math.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { PlayableMap } from '../core/playable-maps.ts';
@@ -155,7 +156,7 @@ export class UiSystem {
     ): number => this._unsubs.push(ctx.events.on(type, fn));
 
     on('weapon:fire', (e): void => {
-      if (!this._isPlayerTarget(e.actor)) return;
+      if (!isPlayerActor(e.actor)) return;
       const recoil = 'recoil' in e && typeof e.recoil === 'number' ? e.recoil : 1;
       this.crosshair.onFire(recoil);
     });
@@ -163,8 +164,7 @@ export class UiSystem {
     on('damage:dealt', (e): void => {
       // Only player-sourced damage to other actors earns hit/kill feedback.
       // AI-on-AI damage and damage to the player must not draw a "YOU killed" row.
-      if (this._isPlayerTarget(e.target)) return;
-      if (!this._isPlayerTarget(e.source)) return;
+      if (isPlayerActor(e.target) || !isPlayerActor(e.source)) return;
       const armoured = ('armour' in e && e.armour === true) || e.part === 'armour';
       const kind = e.killed ? 'kill' : e.headshot ? 'head' : armoured ? 'armour' : 'hit';
       this.hitmarker(kind);
@@ -307,15 +307,6 @@ export class UiSystem {
   /* ------------------------------------------------------------- helpers -- */
 
   /** True when an actor handle identifies the local player. */
-  _isPlayerTarget(t: unknown): boolean {
-    if (!t) return false;
-    return (
-      t === 'player' ||
-      t === this.ctx.peek('player') ||
-      (typeof t === 'object' && 'isPlayer' in t && t.isPlayer === true)
-    );
-  }
-
   _playerPos(): THREE.Vector3 {
     const p = this.ctx.peek('player');
     const pos = p?.position;

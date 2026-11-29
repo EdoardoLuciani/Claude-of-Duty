@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 
 import { UNITS } from '../core/config.ts';
-import type { SystemId, EngineContext } from '../core/context.ts';
+import type { SystemId, EngineContext, EngineTime } from '../core/context.ts';
 import type { BulletSegmentEvent } from '../core/events.ts';
 import type { Rng } from '../core/rng.ts';
 import { StaticWorld } from './bvh.ts';
@@ -226,13 +226,7 @@ const BLAST_ROUTE_OFFSETS = [0, 1, -1, 0.35, 1, 0.35, -1, 1, 1, 1, 0, 2, -2, 0.5
 const BLAST_INDIRECT_EXPOSURE = 0.65;
 const BLAST_WAYPOINT_CLEARANCE = 0.08;
 
-interface PhysicsContext {
-  scene: THREE.Scene | null;
-  camera: THREE.PerspectiveCamera | null;
-  rng: { fork(): Rng };
-  time: { elapsed?: number; dt?: number; alpha?: number };
-  events: EngineContext['events'];
-}
+type PhysicsContext = Pick<EngineContext, 'rng' | 'events'> & { time: Pick<EngineTime, 'alpha'> };
 interface PhysicsStats {
   triangles: number;
   nodes: number;
@@ -1300,7 +1294,7 @@ export class PhysicsSystem {
   update(dt: number, ctx: PhysicsContext): void {
     // Interpolate rigid bodies into their render transforms using the engine's
     // physics alpha so debris never strobes when the frame rate dips.
-    const alpha = ctx.time.alpha ?? 0;
+    const alpha = ctx.time.alpha;
     const list = this.bodies.bodies;
     for (let i = 0; i < list.length; i++) {
       const b = list[i];

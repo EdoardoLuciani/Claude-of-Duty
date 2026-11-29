@@ -5,6 +5,7 @@
 
 import type { SystemId, EngineContext } from '../core/context.ts';
 import type { EngineEventMap, EngineEventName, ReloadPhase } from '../core/events.ts';
+import { isPlayerActor } from '../core/guards.ts';
 import { clamp } from '../core/math.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { Rng } from '../core/rng.ts';
@@ -190,16 +191,6 @@ function isVec(p: unknown): p is Vec3Like {
     'z' in p &&
     typeof p.z === 'number' &&
     Number.isFinite(p.z)
-  );
-}
-
-function isPlayerHandle(handle: unknown): boolean {
-  return (
-    handle === 'player' ||
-    (typeof handle === 'object' &&
-      handle !== null &&
-      'isPlayer' in handle &&
-      handle.isPlayer === true)
   );
 }
 
@@ -1099,8 +1090,7 @@ export class AudioSystem {
     if (p.exit) return; // only the entry side gets a sound
     // Player contact precedes armour/health resolution. damage:taken owns the
     // immediate headlocked feedback, including armour-only hits; never double it.
-    const player = this.ctx.peek('player');
-    if (isPlayerHandle(p.actor) || (player != null && p.actor === player)) return;
+    if (isPlayerActor(p.actor)) return;
     if (this._budget.impact++ > 4) return;
     const pt = p.point;
     const dist = field.distanceTo(pt.x, pt.y, pt.z);
@@ -1124,7 +1114,7 @@ export class AudioSystem {
   _onBulletSegment(p: EngineEventMap['bullet:segment']): void {
     if (!this.running) return;
     const lp = this.field!.listenerPos;
-    if (isPlayerHandle(p.shooter)) return;
+    if (isPlayerActor(p.shooter)) return;
     if (p.shot && this._whizzShots.includes(p.shot)) return;
     // Closest approach of the trajectory to the listener.
     const ax = p.from.x,
@@ -1269,13 +1259,12 @@ export class AudioSystem {
     // "Damage dealt TO p.target" — `ai` also uses this for rounds that hit the
     // player, and a hitmarker tick for being shot at is backwards. Incoming
     // damage is handled by _onDamageTaken.
-    const t = p.target;
-    if (t === 'player' || isPlayerHandle(t) || t === this.ctx.peek('player')) return;
+    if (isPlayerActor(p.target)) return;
     const armoured = p.part === 'armour' || ('armour' in p && p.armour === true);
     this.ui(p.headshot ? 'headshot' : armoured ? 'armour' : 'hitmarker', 1);
     if (p.killed) this.ui('kill', 1);
     else if (p.point && p.target && this.rng.float() < 0.3) {
-      this.bark('hurt', p.point, { level: 0.85, voice: actorVoice(t) });
+      this.bark('hurt', p.point, { level: 0.85, voice: actorVoice(p.target) });
     }
   }
 

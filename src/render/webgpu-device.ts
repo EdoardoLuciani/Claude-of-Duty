@@ -1,5 +1,7 @@
 import { Renderer, WebGPUBackend, StandardNodeLibrary } from 'three/webgpu';
 
+import { errorMessage } from '../core/guards.ts';
+
 /**
  * Use Three's public WebGPU backend directly: WebGPURenderer would install an
  * automatic WebGL2 fallback. Initialize before materials or the game loop.
@@ -37,8 +39,7 @@ export async function createWebGpuRenderer(
   } catch (error) {
     // No WebGL fallback was registered; failed device initialization cannot
     // enter gameplay or construct a WebGL context.
-    const message = error instanceof Error ? error.message : String(error);
-    throw new Error(`WebGPU initialization failed: ${message}`, { cause: error });
+    throw new Error(`WebGPU initialization failed: ${errorMessage(error)}`, { cause: error });
   }
   return renderer;
 }
