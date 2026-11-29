@@ -1,13 +1,22 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 
 import { VARIANTS } from '../../src/ai/soldier.ts';
-import { SOLDIER_STEP } from '../../tools/build-assets.ts';
+import { inputHash, SOLDIER_STEP } from '../../tools/build-assets.ts';
 
 const directory = mkdtempSync(join(tmpdir(), 'cod-asset-output-cache-'));
 try {
+  const key = (name: string, data: Buffer | string): string => {
+    const file = join(directory, name);
+    writeFileSync(file, data);
+    return inputHash({ id: 'fixture', inputs: [relative(join(import.meta.dir, '../..'), file)] });
+  };
+  // Both bytes decode to U+FFFD as UTF-8, but a font edit must invalidate the cook.
+  assert.notEqual(key('label.ttf', Buffer.from([0xff])), key('label.ttf', Buffer.from([0xfe])));
+  assert.equal(key('fit.json', '{}\r\n'), key('fit.json', '{}\n'));
+
   const output = join(directory, '.cache/blender/soldiers');
   mkdirSync(output, { recursive: true });
   const expected = [

@@ -223,17 +223,17 @@ function inputFiles(inputs: readonly string[]): string[] {
   return [...files];
 }
 
-function inputHash(step: AssetStep): string {
+export function inputHash(step: Pick<AssetStep, 'id' | 'inputs' | 'salt'>): string {
   const hash = createHash('sha256').update(
     [RECIPE, BLENDER_VERSION, step.id, ...(step.salt ?? [])].join('\0')
   );
   for (const path of inputFiles(step.inputs)) {
     const bytes = readFileSync(join(ROOT, path));
-    // Normalize text checkouts without decoding the binary Blender dependencies.
+    // Normalize known text inputs only; fonts, blends and other binaries are byte-exact.
     hash
       .update(path)
       .update('\0')
-      .update(path.endsWith('.blend') ? bytes : canonicalText(bytes))
+      .update(/\.(?:py|ts|json|txt)$/.test(path) ? canonicalText(bytes) : bytes)
       .update('\0');
   }
   return hash.digest('hex');
