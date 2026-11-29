@@ -308,7 +308,7 @@ export class Accum {
     return this;
   }
 
-  build(keep = false): THREE.BufferGeometry {
+  build(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.name = this.name;
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos!, 3));
@@ -325,10 +325,8 @@ export class Accum {
     );
     g.computeBoundingSphere();
     g.computeBoundingBox();
-    if (!keep) {
-      // Free the JS-side scratch: these arrays are megabytes.
-      this.pos = this.nrm = this.uv = this.col = this.solid = this.idx = null;
-    }
+    // Free the JS-side scratch: these arrays are megabytes.
+    this.pos = this.nrm = this.uv = this.col = this.solid = this.idx = null;
     return g;
   }
 }

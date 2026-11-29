@@ -376,7 +376,7 @@ const intelCadences = new WeakMap<BaseAudioContext, AudioBuffer>();
  * Reference: https://freesound.org/people/HVR_EAS/sounds/532937/
  * The mixer protects output; interruption kills the actual loop within 30 ms.
  */
-export function intelSiren(actx: BaseAudioContext): { node: GainNode; stop(when?: number): void } {
+export function intelSiren(actx: BaseAudioContext): { node: GainNode; stop(): void } {
   const now = actx.currentTime;
   const level = 0.22; // audible warning, not gunfire-level sustained energy
   let envelope = intelCadences.get(actx);
@@ -417,9 +417,10 @@ export function intelSiren(actx: BaseAudioContext): { node: GainNode; stop(when?
   };
   return {
     node: out,
-    stop(when = actx.currentTime): void {
+    stop(): void {
       if (stopped) return;
       stopped = true;
+      const when = actx.currentTime;
       out.gain.cancelScheduledValues(when);
       out.gain.setValueAtTime(when > now + 0.01 ? level : 0, when);
       out.gain.linearRampToValueAtTime(0, when + 0.025);

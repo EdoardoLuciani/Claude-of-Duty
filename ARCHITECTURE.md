@@ -237,8 +237,7 @@ Public render surface:
 - `addLight(light)`, `prewarmLightShadow(light)`.
 - `hasGraph()`, `warmGraph()`: prewarm hooks warm the actual graph through these.
 - `viewLightLevel`; borrowed `sunDir` (never mutate).
-- `screenSize`; `depthTexture` (positive view-space metres),
-  `velocityTexture`, `hdrTexture` (world only).
+- `screenSize`; `depthTexture` (positive view-space metres).
 
 Post passes normally consume textures through `asNode`; optional
 `asColorNode(color, exposure)` must not sample displaced/neighbouring pixels.

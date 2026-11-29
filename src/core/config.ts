@@ -2,10 +2,6 @@
  * Central tuning + quality configuration.
  * Subsystems read from here rather than hardcoding magic numbers, so the
  * quality scaler and the capture harness can drive everything from one place.
- *
- * `dprCap` caps the device-pixel-ratio multiplier on the internal render
- * target. Every preset is 1, so a high-DPR display never renders above CSS
- * resolution; `renderScale` is the remaining resolution lever.
  */
 
 import { applyDefinedPatch } from './patch.ts';
@@ -27,7 +23,6 @@ export const UNITS = {
 export const QUALITY_PRESETS = {
   low: {
     renderScale: 0.72,
-    dprCap: 1.0,
     shadowMapSize: 1024,
     cascades: 3,
     shadowDistance: 60,
@@ -40,7 +35,6 @@ export const QUALITY_PRESETS = {
   },
   medium: {
     renderScale: 0.8,
-    dprCap: 1.0,
     shadowMapSize: 2048,
     cascades: 3,
     shadowDistance: 80,
@@ -53,7 +47,6 @@ export const QUALITY_PRESETS = {
   },
   high: {
     renderScale: 1.0,
-    dprCap: 1.0,
     shadowMapSize: 2048,
     cascades: 3,
     shadowDistance: 130,
@@ -66,7 +59,6 @@ export const QUALITY_PRESETS = {
   },
   ultra: {
     renderScale: 1.0,
-    dprCap: 1.0,
     shadowMapSize: 2048,
     cascades: 4,
     shadowDistance: 160,

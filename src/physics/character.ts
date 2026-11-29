@@ -49,14 +49,10 @@ export class CharacterController {
   wasGrounded: boolean = false;
   groundNormal: CharacterVector = { x: 0, y: 1, z: 0 };
   groundSurface: number = 0;
-  groundDistance: number = 0;
-  groundObject: number = -1;
-  onSteepSlope: boolean = false;
   touchingCeiling: boolean = false;
   touchingWall: boolean = false;
   wallNormal: CharacterVector = { x: 0, y: 0, z: 0 };
   lastMoveBlocked: boolean = false;
-  steppedUp: number = 0;
   /** Impact speed along the ground normal on the frame we landed. */
   landingSpeed: number = 0;
   enabled: boolean = true;
@@ -163,7 +159,6 @@ export class CharacterController {
     this.touchingCeiling = false;
     this.touchingWall = false;
     this.lastMoveBlocked = false;
-    this.steppedUp = 0;
 
     this.depenetrate(4);
 
@@ -190,8 +185,6 @@ export class CharacterController {
         // The only thing within snap range is a cliff face — don't cling to it.
         this.position.y = yBefore - want;
       }
-      const gained = this.position.y - st.y;
-      if (gained > 1e-4) this.steppedUp = gained;
     }
 
     this.depenetrate(3);
@@ -370,8 +363,6 @@ export class CharacterController {
       this.groundNormal.y = ny;
       this.groundNormal.z = nz;
       this.groundSurface = hit.surface;
-      this.groundObject = hit.object;
-      this.onSteepSlope = false;
     } else if (ny < -0.5) {
       this.touchingCeiling = true;
     } else {
@@ -379,7 +370,6 @@ export class CharacterController {
       this.wallNormal.x = nx;
       this.wallNormal.y = ny;
       this.wallNormal.z = nz;
-      if (ny > 0.05) this.onSteepSlope = true;
     }
   }
 
@@ -427,13 +417,10 @@ export class CharacterController {
   /**
    * Sweep straight down up to `dist`. Returns the drop distance, or -1 if
    * nothing was hit (the capsule is then left where it started).
-   * `radiusScale` shrinks the capsule for the trace — the step-up drop uses a
-   * thinner probe so the bottom hemisphere settles onto a step tread instead of
-   * hanging on its nose.
    */
-  _sweepDown(dist: number, radiusScale = 1): number {
+  _sweepDown(dist: number): number {
     const hit = this._hit2;
-    const r = this.radius * radiusScale;
+    const r = this.radius;
     const ok = this.world.sweepCapsule(
       this.position.x,
       this.position.y + r,
@@ -520,7 +507,6 @@ export class CharacterController {
    */
   probeGround(): boolean {
     const probe = 0.06;
-    const cos = this.cosSlope;
     const hit = this._hit;
     const w = this.world;
 
@@ -540,7 +526,7 @@ export class CharacterController {
       hit
     );
 
-    let found = thin && hit.ny >= cos;
+    let found = thin && hit.ny >= this.cosSlope;
     if (!found) {
       const wide = w.sweepCapsule(
         this.position.x,
@@ -562,25 +548,13 @@ export class CharacterController {
       found = wide && hit.ny > 0.15;
     }
 
-    if (found) {
-      this.grounded = true;
+    this.grounded = found;
+    // A miss leaves the last ground normal and surface in place.
+    if (hit.hit) {
       this.groundNormal.x = hit.nx;
       this.groundNormal.y = hit.ny;
       this.groundNormal.z = hit.nz;
       this.groundSurface = hit.surface;
-      this.groundObject = hit.object;
-      this.groundDistance = hit.t;
-      this.onSteepSlope = hit.ny < cos;
-    } else {
-      this.grounded = false;
-      this.groundDistance = hit.hit ? hit.t : Infinity;
-      this.onSteepSlope = hit.hit && hit.ny > 0.05 && hit.ny < cos;
-      if (hit.hit) {
-        this.groundNormal.x = hit.nx;
-        this.groundNormal.y = hit.ny;
-        this.groundNormal.z = hit.nz;
-        this.groundSurface = hit.surface;
-      }
     }
 
     // Ceiling probe — the movement machine needs this to cancel a jump.

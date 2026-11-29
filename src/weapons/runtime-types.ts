@@ -112,7 +112,6 @@ export interface ViewPoseKey {
   lfinger: number[];
   lback: number[];
   rpose?: string;
-  lpose?: string;
 }
 export type ViewmodelContext = Pick<
   EngineContext,

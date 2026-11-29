@@ -55,7 +55,6 @@ interface BulletHoleOptions {
   e?: number;
   life?: number;
   maxAngle?: number;
-  halo?: boolean;
   soot?: number;
   haloScale?: number;
   haloLife?: number;
@@ -192,7 +191,6 @@ function bulletHole(fx: ImpactFx, p: Vec3Like, n: Vec3Like, o: BulletHoleOptions
     depth: Math.max(0.03, size * 0.85),
     maxAngle: o.maxAngle ?? 62,
   });
-  if (o.halo === false) return;
   // Separate, much larger, structureless dust/scorch wash. Soot on the harder
   // surfaces, pale drift on the powdery ones.
   const sooty = rng.float() < (o.soot ?? 0.35);

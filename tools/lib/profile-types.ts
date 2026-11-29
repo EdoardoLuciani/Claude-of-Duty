@@ -1,6 +1,7 @@
 import type { TimestampQuery } from 'three';
 import 'three/src/renderers/common/Backend.js';
 
+import type { trackNodeBuilders } from '../../src/dev/native-builds.ts';
 import type { combatLane } from './combat-fixture.ts';
 import type { createCombatProfile } from './profile-combat.ts';
 
@@ -14,7 +15,7 @@ declare module 'three/src/renderers/common/Backend.js' {
 declare global {
   interface Window {
     __PROFILE__: { combatLane: typeof combatLane; create: typeof createCombatProfile };
-    __NATIVE_BUILDS__: number;
+    __NATIVE_BUILD_OBSERVER__: ReturnType<typeof trackNodeBuilders>;
   }
 }
 export interface FrameSample {

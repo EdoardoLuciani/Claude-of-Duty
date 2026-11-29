@@ -160,7 +160,6 @@ export class Animator {
   _pole: THREE.Vector3 = new THREE.Vector3();
   _elbow: THREE.Vector3 = new THREE.Vector3();
   _target: THREE.Vector3 = new THREE.Vector3();
-  _up: THREE.Vector3 = new THREE.Vector3(0, 1, 0);
   _probeOut: { y: number; nx: number; ny: number; nz: number; hit: boolean } = {
     y: 0,
     nx: 0,

@@ -91,7 +91,6 @@ interface CoverPickOptions {
   maxTravel?: number;
   elevated?: boolean;
   yRef?: number;
-  yTol?: number;
   failed?: CoverFailedPoint[];
   now?: number;
   avoid?: { x: number; z: number; r?: number } | null;
@@ -816,7 +815,7 @@ export class CoverMap {
       squad = opts.squad ?? null,
       maxTravel = opts.maxTravel ?? 22;
     const yRef = opts.elevated ? null : (opts.yRef ?? pos.y),
-      yTol = opts.yTol ?? 1.6;
+      yTol = 1.6;
     if (!this.grid) return null;
     const ref = this.grid.project(pos, this._v3),
       component = this.grid.walkingComponents.get(ref);

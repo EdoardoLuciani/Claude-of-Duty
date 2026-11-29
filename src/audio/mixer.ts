@@ -503,11 +503,7 @@ export class Mixer {
       if (t > this._tin.until - 3.5) this._tin.g.gain.setTargetAtTime(0, t, 1.1);
       if (t > this._tin.until) {
         for (const n of this._tin.nodes) {
-          try {
-            n.stop?.(t);
-          } catch {
-            /* already stopped */
-          }
+          n.stop?.(t);
           n.disconnect();
         }
         this._tin.g.disconnect();
@@ -553,11 +549,7 @@ export class Mixer {
     this._pendingConcussion = null;
     if (this._tin) {
       for (const n of this._tin.nodes) {
-        try {
-          n.stop?.();
-        } catch {
-          /* noop */
-        }
+        n.stop?.();
         n.disconnect();
       }
       this._tin.g.disconnect();

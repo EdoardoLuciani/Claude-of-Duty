@@ -189,7 +189,7 @@ export class StaticWorld {
   }
 
   build(): void {
-    const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+    const t0 = performance.now();
     let total = 0;
     for (const o of this.objects) if (o && o.alive) total += o.triCount;
 
@@ -292,7 +292,7 @@ export class StaticWorld {
     this._buildNodes(total);
     this.dirty = false;
     this.version++;
-    this.buildMs = (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
+    this.buildMs = performance.now() - t0;
   }
 
   _buildNodes(total: number): void {

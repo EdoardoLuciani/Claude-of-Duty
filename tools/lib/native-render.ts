@@ -81,14 +81,8 @@ export async function verifyNative(page: NativePage): Promise<NativeDevice> {
     if (!r.backend.isWebGPUBackend) throw new Error('native WebGPU required');
     if (!r.debug) throw new Error('node-builder diagnostics unavailable');
     const a = r.backend.device.adapterInfo;
-    window.__NATIVE_BUILDS__ = 0;
-    window.__NATIVE_BUILD_INFO__ = [];
     window.__NATIVE_BUILD_OBSERVER__?.dispose();
-    window.__NATIVE_BUILD_OBSERVER__ = trackNodeBuilders(r, { onBuild(builder, object) {
-      window.__NATIVE_BUILDS__++;
-      window.__NATIVE_BUILD_INFO__.push({ material: object.material?.name, type: object.material?.type,
-        object: builder.object?.name, scene: object.scene?.name, pass: object.passId });
-    } });
+    window.__NATIVE_BUILD_OBSERVER__ = trackNodeBuilders(r);
     return { vendor: a.vendor, architecture: a.architecture, fallback: a.isFallbackAdapter };
   })()`)
   );

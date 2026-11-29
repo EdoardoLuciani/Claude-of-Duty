@@ -13,7 +13,6 @@ interface RunSummary {
 export class GameOverScreen {
   declare onRestart: (() => void) | null;
   declare root: HTMLDialogElement;
-  declare eyebrow: HTMLElement;
   declare title: HTMLElement;
   declare summary: HTMLElement;
   declare button: HTMLButtonElement;
@@ -36,7 +35,7 @@ export class GameOverScreen {
     this.root.setAttribute('closedby', 'none'); // Only NEW GAME leaves this screen.
     this.root.oncancel = (event): void => event.preventDefault();
     const panel = el('div', 'ow-gameover-panel', this.root);
-    this.eyebrow = el('div', 'ow-gameover-eyebrow', panel, 'MISSION STATUS');
+    el('div', 'ow-gameover-eyebrow', panel, 'MISSION STATUS');
     this.title = el('div', 'ow-gameover-title', panel, 'KILLED IN ACTION');
     this.title.id = 'ow-gameover-title';
     el('div', 'ow-gameover-rule', panel);

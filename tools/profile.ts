@@ -186,7 +186,7 @@ try {
         captureStep = Object.getOwnPropertyDescriptor(engine, 'step');
       let fixture: ReturnType<typeof createCombatProfile> | null = null;
       let measuredElapsed: number | null = null;
-      const samples: FrameSample[] = []; // waitForGame already installed __NATIVE_BUILDS__.
+      const samples: FrameSample[] = []; // waitForGame already installed __NATIVE_BUILD_OBSERVER__.
       const stages: ProfileStage[] = [];
       const restores: Array<() => void> = [];
       let sampleIndex = -1;
@@ -312,7 +312,7 @@ try {
           fixture.before(i, realtime ? actionFrame : i);
           // Snapshot scalars: engine.step() mutates these counters through Three's
           // renderer. The deltas below are not same-value operands (DeepScan).
-          const before = window.__NATIVE_BUILDS__,
+          const before = window.__NATIVE_BUILD_OBSERVER__.count ?? 0,
             calls = renderer.info.render.calls,
             draws = renderer.info.render.drawCalls;
           renderMs = 0;
@@ -375,7 +375,7 @@ try {
                     reloading: weapons.reloading,
                   }
                 : {}),
-              nodeBuilders: window.__NATIVE_BUILDS__ - before,
+              nodeBuilders: (window.__NATIVE_BUILD_OBSERVER__.count ?? 0) - before,
               calls: renderer.info.render.calls - calls,
               draws: renderer.info.render.drawCalls - draws,
               geometries: renderer.info.memory.geometries,
