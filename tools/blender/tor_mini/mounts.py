@@ -1,4 +1,4 @@
-"""Sample actual mounted TOR Mini surfaces in an existing editable weapon scene.
+"""Sample actual mounted rail-module (TOR Mini, TLR RM 1) surfaces in an existing editable weapon scene.
 
 Called by weapon checks; may also run independently to distinguish laser fit
 from pre-existing weapon/hand certificates. Sampling is not continuous clearance
@@ -26,6 +26,13 @@ PROFILES = {
     'mcx': ('MCX_RIG', 'MCX VIRTUS | authored components', 'receiver', ('Laser rail adapter tooth',)),
     'mpx': ('MPX_RIG', 'MPX | editable exterior components', 'receiver', ('Laser rail adapter tooth',)),
 }
+# Rail modules: loaded names (None loads the exported asset), body mesh, emitter sockets and
+# broad-phase box. The TOR Mini keeps its reviewed box; other modules derive one from their body.
+MODULES = {
+    'laser': (('ATTACHMENT_tor_mini', 'TOR_MINI_body', 'SOCKET_mount', 'SOCKET_laser'), 'TOR_MINI_body',
+              ('SOCKET_laser',), ((-.018, -.028, -.032), (.018, 1.026, .007))),
+    'tlr_rm1': (None, 'TLR_RM1_optimized', ('SOCKET_laser', 'SOCKET_flashlight'), None),
+}
 FOREGRIP_GUARDS = {
     'mcx': 'Hollow octagonal VIRTUS handguard',
     'mpx': 'Hollow five-slot M-LOK handguard',
@@ -51,7 +58,7 @@ def overlaps_bounds(points, low, high):
     return all(max(p[i] for p in points) >= low[i] and min(p[i] for p in points) <= high[i] for i in range(3))
 
 
-def check_laser_mount(weapon):
+def check_laser_mount(weapon, module='laser'):
     rig_name, collection, parent, seats = PROFILES[weapon]
     scene = bpy.context.scene
     rig = bpy.data.objects[rig_name]
@@ -84,13 +91,22 @@ def check_laser_mount(weapon):
         hardware_vertices.extend(points)
         hardware_faces.extend(tuple(offset + i for i in triangle) for triangle in triangles)
     hardware = tree(hardware_vertices, hardware_faces) if hardware_faces else None
-    loaded, base = attachment_source.load('laser', ('ATTACHMENT_tor_mini', 'TOR_MINI_body', 'SOCKET_mount', 'SOCKET_laser'))
-    body = attachment_source.named(loaded, 'TOR_MINI_body')
-    emitter = attachment_source.named(loaded, 'SOCKET_laser')
-    vertices, faces = geometry(body, base.matrix_world.inverted())
+    names, body_name, sockets, broad = MODULES[module]
+    loaded, base = attachment_source.load(module, names)
+    offset = attachment_source.rail_offset(weapon, module)
+    seat = Matrix.Translation(offset) @ base.matrix_world.inverted()
+    vertices, faces = geometry(attachment_source.named(loaded, body_name), seat)
     laser = tree(vertices, faces)
-    emission = base.matrix_world.inverted() @ emitter.matrix_world.translation
+    emissions = [seat @ attachment_source.named(loaded, socket).matrix_world.translation for socket in sockets]
     forward = Vector((0, 1, 0))
+    # Rail mating faces near the seated clamp; the span moves with the module's rail slot.
+    along = ((-.060 if weapon == 'p320' else -.030) + offset.y, .035 + offset.y)
+    if broad:
+        low, high = broad
+    else:
+        # The module and its forward emission corridors.
+        low, high = ([reduce(v[i] for v in vertices) for i in range(3)] for reduce in (min, max))
+        high[1] = max(high[1], *(e.y + 1 for e in emissions))
     # Reuse the laser's evaluated hand/mechanism sweep for the fixed underside rail.
     foregrip = ()
     if weapon in FOREGRIP_GUARDS:
@@ -140,7 +156,6 @@ def check_laser_mount(weapon):
                     corners = bounds([evaluated], inverse)
                     # Broad phase covers both the real module and its forward
                     # emission corridor; only overlapping surfaces need a BVH.
-                    low, high = (-.018, -.028, -.032), (.018, 1.026, .007)
                     check_hardware = hardware is not None and obj in hands
                     check_laser = check_hardware or overlaps_bounds(corners, low, high)
                     check_foregrip = foregrip and obj in moving and overlaps_bounds(corners, grip_low, grip_high)
@@ -154,7 +169,8 @@ def check_laser_mount(weapon):
                         continue
                     if check_hardware:
                         assert not hardware.overlap(target), (weapon, name, sample, obj.name, 'laser support hardware intersects hand')
-                    assert target.ray_cast(emission, forward, 1.0)[0] is None, (weapon, name, sample, obj.name, 'blocked emitter')
+                    for emission in emissions:
+                        assert target.ray_cast(emission, forward, 1.0)[0] is None, (weapon, name, sample, obj.name, 'blocked emitter')
                     overlaps = laser.overlap(target)
                     for laser_face, weapon_face in overlaps:
                         # Rail teeth/clamp mating only: never exempt the hand,
@@ -162,8 +178,8 @@ def check_laser_mount(weapon):
                         patch = [points[i] for i in triangles[weapon_face]]
                         mating = obj.name.startswith(seats) and (
                             mating_faces is None or triangles[weapon_face] in mating_faces) and all(
-                            abs(p.x) <= .015 and (-.060 if weapon == 'p320' else -.030) <= p.y <= .035 and -.0006 <= p.z <= .015 for p in patch)
-                        assert mating, (weapon, name, sample, obj.name, 'laser intersection', [tuple(p) for p in patch])
+                            abs(p.x) <= .015 and along[0] <= p.y <= along[1] and -.0006 <= p.z <= .015 for p in patch)
+                        assert mating, (weapon, module, name, sample, obj.name, 'module intersection', [tuple(p) for p in patch])
                         contact = True
                 count += 1
         if weapon == 'ax338':
@@ -183,7 +199,7 @@ def check_laser_mount(weapon):
                     if obj.type == 'MESH':
                         points, triangles = geometry(obj, inverse @ rotation)
                         assert not mounted.overlap(tree(points, triangles)), (weapon, angle, obj.name, 'fold hits laser')
-        assert contact, (weapon, 'no actual rail/clamp contact')
+        assert contact, (weapon, module, 'no actual rail/clamp contact')
     finally:
         for obj in loaded + optic_objects:
             bpy.data.objects.remove(obj, do_unlink=True)
@@ -192,10 +208,10 @@ def check_laser_mount(weapon):
                 for track in o.animation_data.nla_tracks:
                     track.mute = track.name != 'Idle'
         scene.frame_set(0)
-    print('TOR_MINI_MOUNT_OK:', weapon, count, 'sampled poses; actual rail contact, emitter ray, weapon/mechanisms and', len(hands), 'review-hand meshes; runtime/visual review separate')
+    print(f'{module.upper()}_MOUNT_OK:', weapon, count, 'sampled poses; actual rail contact, emitter ray, weapon/mechanisms and', len(hands), 'review-hand meshes; runtime/visual review separate')
     if foregrip:
         print('UNDERSIDE_RAIL_OK:', weapon, count, 'sampled stock poses')
 
 
 if __name__ == '__main__':
-    check_laser_mount(sys.argv[sys.argv.index('--') + 1])
+    check_laser_mount(*sys.argv[sys.argv.index('--') + 1:])

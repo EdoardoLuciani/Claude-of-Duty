@@ -1,15 +1,17 @@
 import { hasOwn } from '../core/guards.ts';
-import type { ForegripId } from './attachment-rules.ts';
-import angled from './authored/foregrips/afg2-transitions.json' with { type: 'json' };
-import vertical from './authored/foregrips/dd-vertical-transitions.json' with { type: 'json' };
 import fits from './authored/foregrips/fit-review.json' with { type: 'json' };
+import transitions from './authored/foregrips/transitions.json' with { type: 'json' };
+import type { WeaponId } from './defs.ts';
+import { FIT_MODELS } from './rail-slots.ts';
+
+// Defined beside the fit data, not the catalog, so `defs.ts` can build fits without an import cycle.
+export const FOREGRIP_IDS = ['dd_vertical', 'afg2'] as const;
+export type ForegripId = (typeof FOREGRIP_IDS)[number];
 
 export type ForegripFit = Pick<
   typeof fits.m4.dd_vertical,
-  'slot' | 'inset' | 'position' | 'quaternion' | 'pose' | 'clips'
+  'position' | 'quaternion' | 'pose' | 'clips'
 > & {
-  /** Fraction of Inspect's authored forward travel recovered in camera space. */
-  inspectPullback?: number;
   transition: {
     peelOffset: number[];
     peelRotation?: number[];
@@ -24,9 +26,13 @@ export type ForegripFit = Pick<
   };
 };
 
-const TRANSITIONS = { dd_vertical: vertical, afg2: angled };
+type FitModel = keyof typeof fits;
+/** Weapons whose Blender model has reviewed foregrip seats. */
+type GripWeapon = {
+  [K in WeaponId]: (typeof FIT_MODELS)[K] extends FitModel ? K : never;
+}[WeaponId];
 
-function isFitModel(value: string): value is keyof typeof fits {
+function isFitModel(value: string): value is FitModel {
   return hasOwn(fits, value);
 }
 
@@ -42,7 +48,7 @@ function checkedTimings(label: string, clips: ForegripFit['transition']['clips']
 }
 
 /** A seat inherits the `poseFrom` model's seat and pose, as in the Blender clearance review. */
-function foregripSeat(model: keyof typeof fits, id: ForegripId): Omit<ForegripFit, 'transition'> {
+function foregripSeat(model: FitModel, id: ForegripId): Omit<ForegripFit, 'transition'> {
   const own = fits[model][id];
   if (!('poseFrom' in own)) return own;
   if (!isFitModel(own.poseFrom))
@@ -51,23 +57,17 @@ function foregripSeat(model: keyof typeof fits, id: ForegripId): Omit<ForegripFi
 }
 
 /** The same calibration and clip data used by the Blender clearance review. */
-function foregripFit(model: keyof typeof fits, id: ForegripId): ForegripFit {
-  const { weapons, ...motion } = TRANSITIONS[id];
+function foregripFit(model: FitModel, id: ForegripId): ForegripFit {
+  const { weapons, ...motion } = transitions[id];
   const transition = { ...motion, ...weapons[model] };
   checkedTimings(`${model} ${id}`, transition.clips);
   return { ...foregripSeat(model, id), transition };
 }
 
-function foregripFits(model: keyof typeof fits): Record<ForegripId, ForegripFit> {
-  return { dd_vertical: foregripFit(model, 'dd_vertical'), afg2: foregripFit(model, 'afg2') };
+/** Every grip's verified fit for a weapon with an authored `MOUNT_foregrip`. */
+export function foregripFits(weapon: GripWeapon): Partial<Record<ForegripId, ForegripFit>> {
+  const model = FIT_MODELS[weapon];
+  return Object.fromEntries(
+    FOREGRIP_IDS.map((id): [ForegripId, ForegripFit] => [id, foregripFit(model, id)])
+  );
 }
-
-/** Both grips' verified fits for each weapon with an authored `MOUNT_foregrip`. */
-export const FOREGRIP_FITS = {
-  rifle: foregripFits('m4'),
-  shotgun: foregripFits('m590'),
-  lmg: foregripFits('evolys'),
-  mcx: foregripFits('mcx'),
-  smg: foregripFits('mpx'),
-  sniper: foregripFits('ax338'),
-};

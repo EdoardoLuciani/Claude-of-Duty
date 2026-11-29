@@ -3,7 +3,7 @@
  */
 
 import type { ForegripId, MuzzleId, MuzzleModel, OpticId, RailId } from './attachment-rules.ts';
-import { FOREGRIP_FITS, type ForegripFit } from './foregrip-fit.ts';
+import { foregripFits, type ForegripFit } from './foregrip-fit.ts';
 
 export const WEAPON_IDS = ['rifle', 'smg', 'pistol', 'lmg', 'shotgun', 'sniper', 'mcx'] as const;
 export type WeaponId = (typeof WEAPON_IDS)[number];
@@ -81,8 +81,8 @@ export interface WeaponDef {
   /** Verified fits per attachment slot: a key enables that attachment on this weapon
    * and holds its fit data. Unverified fits stay absent; handling effects are catalog data. */
   fits?: {
-    optic?: Partial<Record<OpticId, { eyeRelief: number; railSlots?: number }>>;
-    rail?: Partial<Record<RailId, { forwardOffset?: number }>>;
+    optic?: Partial<Record<OpticId, { eyeRelief: number }>>;
+    rail?: Partial<Record<RailId, Record<string, never>>>;
     muzzle?: Partial<Record<MuzzleId, { model: MuzzleModel }>>;
     foregrip?: Partial<Record<ForegripId, ForegripFit>>;
   };
@@ -166,7 +166,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     adsCant: [0, 0, 0],
     eyeRelief: 0.06,
     fits: {
-      foregrip: FOREGRIP_FITS.mcx,
+      foregrip: foregripFits('mcx'),
       optic: OPTIC_FITS,
       muzzle: { suppressor: { model: 'srd762ti' }, m4_72: M4_72_FIT },
       rail: { laser: {}, tlr_rm1: {} },
@@ -242,13 +242,13 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     // Bring the eye closer to open the rear aperture; its bore and aim datum stay authored.
     eyeRelief: 0.03,
     fits: {
-      foregrip: FOREGRIP_FITS.rifle,
+      foregrip: foregripFits('rifle'),
       muzzle: { suppressor: { model: 'srd762ti' }, m4_72: M4_72_FIT },
       optic: {
         ...OPTIC_FITS,
-        // Forward rail slots clear the ocular from the charging hand; eye relief
-        // includes that forward offset.
-        scope: { eyeRelief: 0.16, railSlots: 7 },
+        // Forward rail slots (rail-slots.json) clear the ocular from the charging hand;
+        // eye relief includes that forward offset.
+        scope: { eyeRelief: 0.16 },
       },
       rail: { laser: {}, tlr_rm1: {} },
     },
@@ -320,7 +320,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     // Keep the deployed peep centred without letting its housing dominate ADS.
     eyeRelief: 0.095,
     fits: {
-      foregrip: FOREGRIP_FITS.smg,
+      foregrip: foregripFits('smg'),
       optic: OPTIC_FITS,
       muzzle: { suppressor: { model: 'srd762ti' }, m4_72: M4_72_FIT },
       rail: { laser: {}, tlr_rm1: {} },
@@ -389,15 +389,13 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     adsCant: [0, 0, 0.004],
     eyeRelief: 0.03,
     fits: {
-      foregrip: FOREGRIP_FITS.lmg,
+      foregrip: foregripFits('lmg'),
       optic: {
         ...OPTIC_FITS,
-        // MOUNT_optic is the rearmost seat; each body sits whole grooves forward,
+        // MOUNT_optic is the rearmost seat; each body sits whole grooves forward (rail-slots.json),
         // clear of the charging-hand sweep and the late empty-reload glove return.
-        railway: { eyeRelief: 0.245, railSlots: 3 },
-        exps3: { eyeRelief: 0.16, railSlots: 3 },
-        acog: { ...OPTIC_FITS.acog, railSlots: 6 },
-        scope: { ...OPTIC_FITS.scope, railSlots: 6 },
+        railway: { eyeRelief: 0.245 },
+        exps3: { eyeRelief: 0.16 },
       },
       muzzle: { suppressor: { model: 'srd762ti' }, m4_72: M4_72_FIT },
       rail: { laser: {}, tlr_rm1: {} },
@@ -466,9 +464,9 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     hipRot: [0.005, 0.005, -0.115],
     adsCant: [0, 0, 0.003],
     eyeRelief: 0.34,
-    // Fixed irons. The combo sits forward within the preceding groove to clear the guard.
+    // Fixed irons. The combo seats two grooves forward to clear the trigger guard.
     fits: {
-      rail: { laser: {}, tlr_rm1: { forwardOffset: 0.0212652 } },
+      rail: { laser: {}, tlr_rm1: {} },
       muzzle: { suppressor: { model: 'suppressor9mm' } },
     },
     removableMuzzleDevice: true,
@@ -536,7 +534,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     // Extended integrated-sight rail seats Railway/ACOG and both PM II pedestals.
     // The optional TOR Mini stays on the fixed forward magazine-tube clamps.
     fits: {
-      foregrip: FOREGRIP_FITS.shotgun,
+      foregrip: foregripFits('shotgun'),
       optic: { ...OPTIC_FITS, acog: { eyeRelief: 0.1 } },
       rail: { laser: {}, tlr_rm1: {} },
       muzzle: { suppressor: { model: 'suppressor12g' }, m4_72: M4_72_FIT },
@@ -596,7 +594,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     adsCant: [0, 0, 0],
     eyeRelief: 0.07,
     fits: {
-      foregrip: FOREGRIP_FITS.sniper,
+      foregrip: foregripFits('sniper'),
       optic: OPTIC_FITS,
       rail: { laser: {}, tlr_rm1: {} },
       muzzle: { suppressor: { model: 'suppressor338' }, m4_72: M4_72_FIT },

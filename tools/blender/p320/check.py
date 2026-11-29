@@ -139,6 +139,7 @@ print(f'P320_BLENDER_OK: 8 synchronized actions, wrists {maximum*1000:.4f} mm, m
 # Actual shared rail attachment, independent of the optic catalog.
 from tor_mini.mounts import check_laser_mount
 check_laser_mount('p320')
+check_laser_mount('p320', 'tlr_rm1')
 
 from p320.suppressor import check_suppressor
 check_suppressor(clips)

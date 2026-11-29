@@ -38,8 +38,7 @@ CAPTURE_CLIPS = ('Idle', 'Pump', 'Bolt_Cycle')
 SAMPLE_HZ = 120
 # Shared with the game: src/weapons/foregrip-fit.ts reads the same authored data.
 DATA = attachment_source.ROOT / 'src/weapons/authored/foregrips'
-TRANSITIONS = json.loads((DATA / 'dd-vertical-transitions.json').read_text())
-ANGLED_TRANSITIONS = json.loads((DATA / 'afg2-transitions.json').read_text())
+TRANSITIONS = json.loads((DATA / 'transitions.json').read_text())
 FITS = json.loads((DATA / 'fit-review.json').read_text())
 
 
@@ -99,7 +98,7 @@ def smoothstep(value, start, end):
     return t * t * (3 - 2 * t)
 
 
-def draft_transition(candidate, controls, rig, basis, name, clip, carrier, carrier_rest, profile, settings=TRANSITIONS):
+def draft_transition(candidate, controls, rig, basis, name, clip, carrier, carrier_rest, profile, settings):
     """Mirror the preview: unzip the grip locally, then take an outboard arc to stock motion."""
     scene = bpy.context.scene
     wrist = controls['wrist']
@@ -192,15 +191,6 @@ def joined_rail(guard, inverse, rig_to_rail):
     assert shell
     stations = [(rig_to_rail @ vertices[i]).y for i in {i for face in rail for i in face}]
     return tree(vertices, rail), tree(vertices, shell), (min(stations), max(stations))
-
-
-def place(id, carrier, frame):
-    preview = bpy.data.objects.new(f'Foregrip review | {id}', None)
-    bpy.context.scene.collection.objects.link(preview)
-    preview.parent = carrier
-    preview.matrix_basis = carrier.matrix_world.inverted() @ frame
-    bpy.context.view_layer.update()
-    return preview, [o for o in attachment_source.seat(id, preview) if o.type == 'MESH']
 
 
 def color_skin(objects):
@@ -305,9 +295,8 @@ def main(weapon, output):
         adapter_bounds = bounds([o for o in meshes if o.name.startswith(FOREGRIP_ADAPTER_SURFACES)], rail_inverse)
         span = min(p.y for p in adapter_bounds), max(p.y for p in adapter_bounds)
         permanent_adapter = surface([o for o in meshes if o.name.startswith('Foregrip rail adapter')], inner)
-    for id, candidate in candidates.items():
-        offset = candidate['slot'] * picatinny.PITCH
-        _, grip = place(id, carrier, rail_frame @ Matrix.Translation((0, offset, candidate['inset'])))
+    for id in candidates:
+        grip = [o for o in attachment_source.seat(id, datum, weapon=weapon) if o.type == 'MESH']
         grip_bounds = bounds(grip, rail_inverse)
         assert max(p.z for p in grip_bounds) < picatinny.SLOT_DEPTH, (id, 'crown reaches the groove bed')
         if span is not None:
@@ -317,7 +306,7 @@ def main(weapon, output):
         assert not (conflicts := rigid_conflicts(target)), (id, 'intersects', conflicts)
         assert not pump_shell or not target.overlap(pump_shell), (id, 'intersects slide outside the tooth faces')
         targets[id], grips[id] = surface(grip, inner), grip
-        views[id] = rail_in_carrier @ Matrix.Translation((0, offset, -.045))
+        views[id] = rail_in_carrier @ Matrix.Translation(attachment_source.rail_offset(weapon, id) + Vector((0, 0, -.045)))
         print(f'{weapon} / {id}: bottom-tooth contact, clear of non-seating surfaces and mounted accessories', flush=True)
 
     checked_strokes = {round(carrier_rest.y, 6)}
@@ -386,7 +375,7 @@ def main(weapon, output):
             for obj in skin:
                 obj.hide_render = obj.name.startswith(f'{label}_left_')
         check_firing_hand = candidate.get('firingHand', False)
-        settings = ANGLED_TRANSITIONS if id == 'afg2' else TRANSITIONS
+        settings = TRANSITIONS[id]
         profile = settings['weapons'][weapon]
         assert profile['clips'].keys() <= clips.keys(), (id, 'missing transition clips', profile['clips'].keys() - clips.keys())
         for name in [*candidate['clips'], *profile['clips']]:

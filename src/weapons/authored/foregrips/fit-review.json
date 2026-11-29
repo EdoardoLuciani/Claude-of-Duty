@@ -1,8 +1,6 @@
 {
   "m4": {
     "afg2": {
-      "slot": 7,
-      "inset": 0.00015,
       "clips": ["Idle", "Fire", "Last_Shot", "Draw", "Holster", "Inspect"],
       "firingHand": true,
       "position": [-0.0490094, -0.0446225, -0.2657363],
@@ -20,8 +18,6 @@
       }
     },
     "dd_vertical": {
-      "slot": 6,
-      "inset": 0.00115,
       "clips": ["Idle", "Fire", "Last_Shot", "Draw", "Holster"],
       "firingHand": true,
       "position": [-0.027239, -0.0251926, -0.2169104],
@@ -41,11 +37,8 @@
   },
   "m590": {
     "afg2": {
-      "slot": 9,
-      "inset": 0.00015,
       "clips": ["Idle", "Pump", "Draw", "Holster", "Inspect"],
       "firingHand": true,
-      "inspectPullback": 0.8,
       "position": [-0.0487737, -0.0875423, -0.3345452],
       "quaternion": [-0.3928409, -0.2938668, 0.8672337, 0.0849928],
       "pose": {
@@ -61,8 +54,6 @@
       }
     },
     "dd_vertical": {
-      "slot": 9,
-      "inset": 0.00115,
       "clips": ["Idle", "Pump", "Draw", "Holster", "Inspect"],
       "firingHand": true,
       "position": [-0.0275978, -0.0678099, -0.2952867],
@@ -82,8 +73,6 @@
   },
   "evolys": {
     "afg2": {
-      "slot": -4,
-      "inset": 0.00015,
       "clips": ["Idle", "Fire", "Last_Shot", "Draw", "Holster", "Inspect"],
       "firingHand": true,
       "position": [-0.0809225, -0.0480807, -0.3131683],
@@ -101,8 +90,6 @@
       }
     },
     "dd_vertical": {
-      "slot": -6,
-      "inset": 0.00115,
       "clips": ["Idle", "Fire", "Last_Shot", "Draw", "Holster", "Inspect"],
       "firingHand": true,
       "position": [-0.0995264, -0.0579798, -0.3079055],
@@ -122,8 +109,6 @@
   },
   "mcx": {
     "afg2": {
-      "slot": -3,
-      "inset": 0.00015,
       "clips": ["Idle", "Fire", "Draw", "Holster", "Inspect"],
       "firingHand": true,
       "position": [-0.053155, -0.116637, -0.1277338],
@@ -141,8 +126,6 @@
       }
     },
     "dd_vertical": {
-      "slot": 0,
-      "inset": 0.00115,
       "clips": ["Idle", "Fire", "Draw", "Holster"],
       "position": [-0.027239, -0.0956426, -0.1188648],
       "poseFrom": "m4"
@@ -150,8 +133,6 @@
   },
   "mpx": {
     "afg2": {
-      "slot": -2,
-      "inset": 0.00015,
       "clips": ["Idle", "Fire", "Last_Shot", "Draw", "Holster", "Inspect"],
       "firingHand": true,
       "position": [-0.0504697, -0.1221492, -0.1824017],
@@ -169,8 +150,6 @@
       }
     },
     "dd_vertical": {
-      "slot": 0,
-      "inset": 0.00115,
       "clips": ["Idle", "Fire", "Last_Shot", "Draw", "Holster", "Inspect"],
       "position": [-0.027239, -0.1026426, -0.1638648],
       "poseFrom": "m4"
@@ -178,8 +157,6 @@
   },
   "ax338": {
     "afg2": {
-      "slot": -1,
-      "inset": 0.00015,
       "clips": ["Idle", "Fire", "Last_Shot", "Bolt_Cycle", "Draw", "Holster", "Inspect"],
       "firingHand": true,
       "position": [-0.0499718, -0.0509065, -0.3181129],
@@ -197,8 +174,6 @@
       }
     },
     "dd_vertical": {
-      "slot": -3,
-      "inset": 0.00115,
       "clips": ["Idle", "Fire", "Last_Shot", "Bolt_Cycle", "Draw", "Holster", "Inspect"],
       "position": [-0.027239, -0.0276426, -0.262842],
       "poseFrom": "m4"
