@@ -125,10 +125,6 @@ export class RenderSystem {
   _fogFrame: UniformNode<'float', number> = uniform(0);
   declare _volumeShadow: ReturnType<typeof createVolumetricShadow> | null;
   declare depthTexture: Texture | null;
-  declare velocityTexture: Texture | null;
-  declare normalTexture: Texture | null;
-  declare aoTexture: Texture | null;
-  declare hdrTexture: Texture;
   declare hdrRt: RenderTarget;
   declare viewRt: RenderTarget;
   declare _disposing: boolean;
@@ -233,10 +229,6 @@ export class RenderSystem {
       options
     );
     this.depthTexture = this._graph.linearDepth.value;
-    this.velocityTexture = this.q.taa ? this._graph.prePass.getTextureNode('velocity').value : null;
-    this.normalTexture = this._graph.prePass.getTextureNode().value;
-    this.aoTexture = this._graph.aoBlur?.textureNode.value ?? null;
-    this.hdrTexture = this._graph.worldPass.renderTarget.texture;
     this.hdrRt = this._graph.worldPass.renderTarget;
     this.viewRt = this._graph.viewPass.renderTarget;
     this._meterPass = createHdrMeter(this.renderer, this.hdrRt.texture, this.depthTexture);
@@ -381,7 +373,8 @@ export class RenderSystem {
   }
 
   resize(w: number, h: number): void {
-    const pr = Math.min(globalThis.devicePixelRatio || 1, this.q.dprCap) * this.q.renderScale;
+    // Never render above CSS resolution; renderScale is the resolution lever.
+    const pr = Math.min(globalThis.devicePixelRatio || 1, 1) * this.q.renderScale;
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     const size = this.renderer.getDrawingBufferSize(this._size);

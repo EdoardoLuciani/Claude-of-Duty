@@ -487,7 +487,7 @@ export class SoldierMaterials {
     this.details = {};
     this.camoStats = {};
     const nz = new TileNoise(rng.fork());
-    const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+    const t0 = performance.now();
 
     // ---- camouflage cloth, one bake per pattern ------------------------
     // Measure first, then bake through the budget remap, then report what the
@@ -766,7 +766,7 @@ export class SoldierMaterials {
       1.15
     );
 
-    this.bakeMs = (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
+    this.bakeMs = performance.now() - t0;
     for (const k in this.sets) {
       const s = this.sets[k];
       this._disposables.push(s.albedo, s.normal, s.orm);

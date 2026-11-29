@@ -91,7 +91,6 @@ export class FxSystem {
   declare _fog: THREE.Vector4;
   declare _p: THREE.Vector3;
   declare _n: THREE.Vector3;
-  declare _d: THREE.Vector3;
   declare _p2: THREE.Vector3;
   declare _d2: THREE.Vector3;
   declare _tmpA: THREE.Vector3;
@@ -205,7 +204,6 @@ export class FxSystem {
     // scratch
     this._p = new THREE.Vector3();
     this._n = new THREE.Vector3();
-    this._d = new THREE.Vector3();
     this._p2 = new THREE.Vector3();
     this._d2 = new THREE.Vector3();
     this._tmpA = new THREE.Vector3();
@@ -417,7 +415,6 @@ export class FxSystem {
     direction: THREE.Vector3;
     weapon?: EventWeapon;
     view?: boolean;
-    viewSpace?: boolean;
     intensity?: number | undefined;
     light?: number | undefined;
     scale?: number | undefined;
@@ -427,19 +424,11 @@ export class FxSystem {
     let dir = o.direction;
     // The light always lives in the world, even when the sprites are drawn in
     // viewmodel space, because it is the world it has to illuminate.
-    if (o.viewSpace) {
-      // Caller handed us a point already in viewmodel space (the usual case for
-      // a weapon whose muzzle is a bone in viewScene): map it back out for the
-      // light and leave the sprites where they are.
-      this._fromView(pos);
-      this._lightPos.copy(this._p2);
-    } else {
-      this._lightPos.copy(pos);
-      if (o.view) {
-        this._toView(pos, dir);
-        pos = this._p2;
-        dir = this._d2;
-      }
+    this._lightPos.copy(pos);
+    if (o.view) {
+      this._toView(pos, dir);
+      pos = this._p2;
+      dir = this._d2;
     }
     this._flashArg.position = pos;
     this._flashArg.direction = dir;
@@ -448,7 +437,7 @@ export class FxSystem {
     this._flashArg.intensity = o.intensity;
     this._flashArg.light = o.light;
     this._flashArg.scale = o.scale;
-    this._flashArg.view = o.view === true || o.viewSpace === true;
+    this._flashArg.view = o.view === true;
     return muzzleFlash(this, this._flashArg);
   }
 

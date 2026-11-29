@@ -327,11 +327,7 @@ export class UiSystem {
   sfx(id: string, gain = 1): void {
     const a = this.ctx.peek('audio');
     if (!a) return;
-    try {
-      a.playUi(id, gain);
-    } catch {
-      /* audio is optional feedback — never let it break the HUD */
-    }
+    a.playUi(id, gain);
   }
 
   hitmarker(kind: 'hit' | 'armour' | 'head' | 'kill' = 'hit'): void {

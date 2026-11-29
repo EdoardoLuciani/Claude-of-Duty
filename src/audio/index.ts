@@ -470,16 +470,8 @@ export class AudioSystem {
       const now = actx.currentTime;
       for (const d of this._dry) {
         if (!d.node || now < d.end) continue;
-        try {
-          d.node.disconnect();
-        } catch {
-          /* already gone */
-        }
-        try {
-          d.send?.disconnect();
-        } catch {
-          /* already gone */
-        }
+        d.node.disconnect();
+        d.send?.disconnect();
         d.node = null;
         d.send = null;
       }
@@ -759,11 +751,7 @@ export class AudioSystem {
         tracked: o.tracked,
       });
       if (!em) {
-        try {
-          voice.node.disconnect();
-        } catch {
-          /* noop */
-        }
+        voice.node.disconnect();
         return false;
       }
       field.hold(em, voice.node, voice.end);
@@ -807,12 +795,8 @@ export class AudioSystem {
       }
       if (!slot) {
         slot = this._dry[this._dryCursor];
-        try {
-          slot.node!.disconnect();
-          slot.send?.disconnect();
-        } catch {
-          /* noop */
-        }
+        slot.node!.disconnect();
+        slot.send?.disconnect();
         this._dryCursor = (this._dryCursor + 1) % this._dry.length;
       }
       slot.node = g;

@@ -83,7 +83,6 @@ export interface EngineEventMap {
     empty?: boolean;
     firstPerson?: boolean;
     fx?: boolean;
-    viewSpace?: boolean;
     intensity?: number;
     light?: number;
     flashScale?: number;

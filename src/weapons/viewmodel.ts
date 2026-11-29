@@ -802,7 +802,6 @@ export class Viewmodel {
     const rpose = w < 0.45 ? (a.rpose ?? 'grenade') : (b.rpose ?? 'grenade');
     if (this.armR.pose !== rpose) this.armR.setPose(rpose, 0.1);
     this.armR.solve(this._handPos, this._handQuat);
-    const lpose = w < 0.45 ? (a.lpose ?? 'open') : (b.lpose ?? 'open');
     this._handPosL.set(
       a.lhand[0] + (b.lhand[0] - a.lhand[0]) * w,
       a.lhand[1] + (b.lhand[1] - a.lhand[1]) * w,
@@ -817,7 +816,7 @@ export class Viewmodel {
     lback[1] = a.lback[1] + (b.lback[1] - a.lback[1]) * w;
     lback[2] = a.lback[2] + (b.lback[2] - a.lback[2]) * w;
     handBasis(this._handQuatL, lfinger, lback);
-    if (this.armL.pose !== lpose) this.armL.setPose(lpose, 0.1);
+    if (this.armL.pose !== 'open') this.armL.setPose('open', 0.1);
     this.armL.solve(this._handPosL, this._handQuatL);
   }
 
