@@ -442,9 +442,9 @@ const g = buildDef('rifle', gripBuild);
 assert(g.recoil.pitch < b.recoil.pitch && g.recoil.yaw < b.recoil.yaw && g.adsTime > b.adsTime);
 assert.equal(g.damage, b.damage);
 assert.equal(g.muzzleVelocity, b.muzzleVelocity);
-assert.equal(rifleEntryForGrip.foregripGroup.parent, null, 'draft does not mount the grip');
+assert.equal(rifleEntryForGrip.slotGroups.foregrip.parent, null, 'draft does not mount the grip');
 assert(market.setBuild({ ...gripBuild, rail: 'laser' }) && market.confirmBuild());
-const mountedGrip = rifleEntryForGrip.foregripGroup;
+const mountedGrip = rifleEntryForGrip.slotGroups.foregrip;
 assert.equal(mountedGrip.parent?.name, 'MOUNT_foregrip');
 assert.equal(gripAsset.scene.parent, null, 'the mount owns a clone, not the shared asset');
 assert.equal(market.credits, 1350 - gripOffer.cost - 200);
@@ -462,9 +462,13 @@ assert(market.beginBuild('rifle') && market.setBuild(angledBuild));
 assert.equal(discarded('foregrip'), 'DD Vertical');
 const angledPrice = market.getHudState().build?.total;
 assert(angledPrice);
-assert.equal(rifleEntryForGrip.foregripGroup, mountedGrip, 'the draft does not replace the grip');
+assert.equal(
+  rifleEntryForGrip.slotGroups.foregrip,
+  mountedGrip,
+  'the draft does not replace the grip'
+);
 assert(market.confirmBuild());
-const angledMount = rifleEntryForGrip.foregripGroup;
+const angledMount = rifleEntryForGrip.slotGroups.foregrip;
 assert.equal(mountedGrip.parent, null);
 assert.equal(angledMount.parent?.name, 'MOUNT_foregrip');
 assert.notEqual(angledMount.position.z, mountedGrip.position.z, 'the new grip uses its own groove');
@@ -571,15 +575,15 @@ const side = lmgEntry.model.root.getObjectByName('MOUNT_rail');
 assert(side);
 market.credits = 800;
 assert(market.setBuild(angledBuild) && market.confirmBuild());
-const tor = lmgEntry.railGroup;
+const tor = lmgEntry.slotGroups.rail;
 assert.equal(tor.parent, side);
-assert.equal(lmgEntry.foregripGroup.parent?.name, 'MOUNT_foregrip');
+assert.equal(lmgEntry.slotGroups.foregrip.parent?.name, 'MOUNT_foregrip');
 assert(lmgEntry.laserEmitter && weaponState('lmg').laserEnabled);
 const combo = { ...angledBuild, rail: 'tlr_rm1' } as const;
 assert(market.setBuild(combo));
 assert.equal(discarded('rail'), 'TOR Mini');
 assert.equal(market.credits, 400);
-assert.equal(lmgEntry.railGroup, tor, 'preview does not replace the active module');
+assert.equal(lmgEntry.slotGroups.rail, tor, 'preview does not replace the active module');
 market.credits = 399;
 assert(!market.confirmBuild());
 assert.equal(market.credits, 399);
@@ -588,8 +592,8 @@ market.credits = 400;
 assert(market.confirmBuild());
 assert.equal(market.credits, 0, 'no refund for the replaced TOR Mini');
 assert.equal(tor.parent, null);
-assert.equal(lmgEntry.railGroup.parent, side);
-assert.equal(lmgEntry.foregripGroup.parent?.name, 'MOUNT_foregrip');
+assert.equal(lmgEntry.slotGroups.rail.parent, side);
+assert.equal(lmgEntry.slotGroups.foregrip.parent?.name, 'MOUNT_foregrip');
 assert.equal(weapons.getAttachments('lmg').foregrip, 'afg2');
 assert(
   lmgEntry.laserEmitter && lmgEntry.flashlightEmitter,

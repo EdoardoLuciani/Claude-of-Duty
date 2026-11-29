@@ -6,6 +6,7 @@ import type {
   BuiltWeaponDef,
   ForegripId,
   OpticData,
+  Slot,
 } from './attachment-rules.ts';
 import type { AuthoredWeapon } from './authored-weapon.ts';
 import type { Clip } from './clips.ts';
@@ -33,10 +34,8 @@ export interface WeaponState {
 export type WeaponModelRecord = { [K in WeaponId]: AuthoredWeapon<K> }[WeaponId];
 export interface WeaponEntry {
   id: WeaponId;
-  opticGroup: THREE.Group;
-  railGroup: THREE.Group;
-  muzzleGroup: THREE.Group;
-  foregripGroup: THREE.Group;
+  /** Mounted instance group per slot; an empty group has no parent. */
+  slotGroups: Record<Slot, THREE.Group>;
   /** Motion calibrated against the resting mount, not the live clip pose. */
   foregripMotions: Partial<Record<ForegripId, ForegripMotion>>;
   /** The mounted grip's motion; null exactly when no grip is mounted. */

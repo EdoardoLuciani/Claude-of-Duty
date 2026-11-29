@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import { perSlot } from '../../src/weapons/attachment-rules.ts';
 import type { AttachmentAssets } from '../../src/weapons/attachments.ts';
 import { requiredNode } from '../../src/weapons/authored-model.ts';
 import { WEAPON_DEFS, type WeaponId } from '../../src/weapons/defs.ts';
@@ -51,10 +52,7 @@ export function mountableWeapon(
   WeaponEntry,
   | 'model'
   | 'eyeRelief'
-  | 'opticGroup'
-  | 'railGroup'
-  | 'muzzleGroup'
-  | 'foregripGroup'
+  | 'slotGroups'
   | 'foregripMotion'
   | 'foregripMotions'
   | 'baseMuzzleSocket'
@@ -85,10 +83,7 @@ export function mountableWeapon(
   return {
     model,
     eyeRelief: WEAPON_DEFS[id].eyeRelief,
-    opticGroup: new THREE.Group(),
-    railGroup: new THREE.Group(),
-    muzzleGroup: new THREE.Group(),
-    foregripGroup: new THREE.Group(),
+    slotGroups: perSlot((): THREE.Group => new THREE.Group()),
     foregripMotion: null,
     foregripMotions: {},
     baseMuzzleSocket: muzzleSocket,
