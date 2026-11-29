@@ -422,9 +422,6 @@ export class FxSystem {
     this.now = this.ctx.time.elapsed;
     let pos = o.position;
     let dir = o.direction;
-    // The light always lives in the world, even when the sprites are drawn in
-    // viewmodel space, because it is the world it has to illuminate.
-    this._lightPos.copy(pos);
     if (o.view) {
       this._toView(pos, dir);
       pos = this._p2;
@@ -432,7 +429,9 @@ export class FxSystem {
     }
     this._flashArg.position = pos;
     this._flashArg.direction = dir;
-    this._flashArg.lightPos = this._lightPos;
+    // The light always lives in the world, even when the sprites are drawn in
+    // viewmodel space, because it is the world it has to illuminate.
+    this._flashArg.lightPos = o.position;
     this._flashArg.weapon = o.weapon ?? undefined;
     this._flashArg.intensity = o.intensity;
     this._flashArg.light = o.light;
@@ -451,9 +450,8 @@ export class FxSystem {
     scale: undefined,
     view: false,
   };
-  _lightPos = new THREE.Vector3();
 
-  /** Viewmodel-scene point -> world space (for the punctual light). */
+  /** Viewmodel-scene point -> world space. */
   _fromView(pos: THREE.Vector3Like): THREE.Vector3 {
     const cam = this.ctx.camera;
     const vcam = this.ctx.viewCamera;

@@ -236,8 +236,6 @@ export class TentRadio {
     const lfo = this._lfo;
     const lfoG = this._lfoG;
     this._src = this._gain = this._lfo = this._lfoG = null;
-    // Both sources were started before being stored, so stop() cannot throw;
-    // argument-less disconnect() never does.
     const later = t + 1.1;
     src?.stop(later);
     lfo?.stop(later);

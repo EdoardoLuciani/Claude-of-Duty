@@ -3,6 +3,7 @@ import { runInThisContext } from 'node:vm';
 
 import { chromium, type LaunchOptions } from 'playwright';
 
+import type { trackNodeBuilders } from '../../src/dev/native-builds.ts';
 import { launchChromium } from '../../tools/lib/browser-harness.ts';
 import {
   advanceClipTo,
@@ -43,16 +44,12 @@ const documentStub = {
   }),
   body: { append(): void {} },
 };
-interface NativeObservation {
-  count: number | null;
-  dispose(): void;
-}
 const nativeWindow: {
   __READY__: boolean;
   __LOCKSTEP__?: boolean;
   __PUMP__?: (frames?: number) => Promise<number>;
   __ENGINE__?: { ctx: { get(): object } };
-  __NATIVE_BUILD_OBSERVER__?: NativeObservation;
+  __NATIVE_BUILD_OBSERVER__?: ReturnType<typeof trackNodeBuilders>;
 } = { __READY__: false };
 Object.defineProperty(globalThis, 'document', { configurable: true, value: documentStub });
 Object.defineProperty(globalThis, 'window', { configurable: true, value: nativeWindow });

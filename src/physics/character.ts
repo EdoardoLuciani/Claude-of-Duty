@@ -507,7 +507,6 @@ export class CharacterController {
    */
   probeGround(): boolean {
     const probe = 0.06;
-    const cos = this.cosSlope;
     const hit = this._hit;
     const w = this.world;
 
@@ -527,7 +526,7 @@ export class CharacterController {
       hit
     );
 
-    let found = thin && hit.ny >= cos;
+    let found = thin && hit.ny >= this.cosSlope;
     if (!found) {
       const wide = w.sweepCapsule(
         this.position.x,
@@ -549,20 +548,13 @@ export class CharacterController {
       found = wide && hit.ny > 0.15;
     }
 
-    if (found) {
-      this.grounded = true;
+    this.grounded = found;
+    // A miss leaves the last ground normal and surface in place.
+    if (hit.hit) {
       this.groundNormal.x = hit.nx;
       this.groundNormal.y = hit.ny;
       this.groundNormal.z = hit.nz;
       this.groundSurface = hit.surface;
-    } else {
-      this.grounded = false;
-      if (hit.hit) {
-        this.groundNormal.x = hit.nx;
-        this.groundNormal.y = hit.ny;
-        this.groundNormal.z = hit.nz;
-        this.groundSurface = hit.surface;
-      }
     }
 
     // Ceiling probe — the movement machine needs this to cancel a jump.
