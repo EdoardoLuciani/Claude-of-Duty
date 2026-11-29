@@ -1967,7 +1967,8 @@ export class WeaponSystem {
     }
     this._state.sprint = false;
     this._state.speed = 0;
-    // Stage smoke and brass first, then fire on the exact lockstep capture frame.
+    // Stage smoke and brass first, then fire on the exact lockstep capture frame
+    // (pump and bolt guns fire only the capture-frame shot; see _runDebug()).
     if (kind === 'fire') {
       const grab = Math.round(opts.grabFrame ?? 90);
       this._scriptFrames = [grab - 21, grab - 14, grab - 7, grab].filter((f): boolean => f >= 2);
@@ -2010,8 +2011,13 @@ export class WeaponSystem {
     this._debugFrame = this._debugFrame + 1;
     const frames = this._scriptFrames;
     if (!frames) return;
+    // Checked here, not in debugPose(): the harness equips the requested weapon afterwards.
+    // A pump or bolt cycle outlasts the staging shots and would block the capture-frame shot.
+    const def = this.state?.def;
+    const stage = def?.action !== 'pump' && def?.boltAction !== true;
+    const grab = frames[frames.length - 1];
     for (const f of frames) {
-      if (f === this._debugFrame) {
+      if (f === this._debugFrame && (stage || f === grab)) {
         this._fireTimer = 0;
         this.tryFire();
       }
