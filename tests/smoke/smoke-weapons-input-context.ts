@@ -361,7 +361,7 @@ for (const [primary, first, second] of [
   Object.assign(pistol, { def: weaponState(wp, 'pistol').def, ...mountableWeapon('pistol') });
   assert(wp.setAttachments('pistol', combo) && wp.setAttachments('rifle', combo));
   assert(!wp.state.laserEnabled && !wp.state.flashlightEnabled, 'both TLR switches start off');
-  assert.equal(wp.getHudState().flashlight, 'off');
+  assert.equal(wp.getHudState().flashlight, false);
   tap('KeyL');
   assert(wp.state.laserEnabled && !wp.state.flashlightEnabled, 'L does not change the flashlight');
   frame({ down: ['KeyF'] });
@@ -370,12 +370,16 @@ for (const [primary, first, second] of [
   frame();
   assert(wp.state.flashlightEnabled, 'holding F does not retoggle');
   frame({ up: ['KeyF'] });
-  assert(lit() && light.shadow.needsUpdate && wp.getHudState().flashlight === 'on');
+  assert(lit() && light.shadow.needsUpdate && wp.getHudState().flashlight === true);
   assert(wp.physics);
   const raycastAny = wp.physics.raycastAny.bind(wp.physics);
   wp.physics.raycastAny = (): boolean => true;
   assert(!lit() && wp.state.flashlightEnabled, 'a clipped lens goes dark without a toggle');
-  assert.equal(wp.getHudState().flashlight, 'blocked');
+  const hud = wp.getHudState();
+  assert(
+    hud.flashlight === true && hud.laser === true,
+    'the HUD reports switches, not a clipped beam'
+  );
   wp.physics.raycastAny = raycastAny;
   assert(lit(), 'the beam returns once the lens clears the wall');
   tap('KeyF');

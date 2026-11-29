@@ -933,7 +933,7 @@ assert.throws(
   const scene = new THREE.Scene();
   const flashlight = new WeaponFlashlight(scene, 512);
   const light = flashlight.light;
-  assert(!flashlight.emitting, 'the retained light starts dark');
+  assert(light.intensity === 0, 'the retained light starts dark');
   const camera = new THREE.PerspectiveCamera(90);
   camera.position.set(3, 2, 1);
   const viewCamera = new THREE.PerspectiveCamera((Math.atan(0.5) * 360) / Math.PI);
@@ -943,19 +943,19 @@ assert.throws(
   flashlight.update(camera, viewCamera, emitter, physics);
   assert(light.position.distanceTo(new THREE.Vector3(3.4, 1.8, 0.5)) < 1e-8);
   assert(light.target.position.distanceTo(new THREE.Vector3(2.4, 1.8, 0.5)) < 1e-8);
-  assert(flashlight.emitting && light.shadow.needsUpdate);
+  assert(light.intensity > 0 && light.shadow.needsUpdate);
   const raycastAny = physics.raycastAny.bind(physics);
   physics.raycastAny = (): boolean => true;
   flashlight.update(camera, viewCamera, emitter, physics);
   assert(
-    !flashlight.emitting && !light.shadow.needsUpdate,
+    light.intensity === 0 && !light.shadow.needsUpdate,
     'a clipped lens does not light past the wall'
   );
   physics.raycastAny = raycastAny;
   flashlight.update(camera, viewCamera, emitter, physics);
-  assert(flashlight.emitting);
+  assert(light.intensity > 0);
   flashlight.suppress();
-  assert(!flashlight.emitting && !light.shadow.needsUpdate);
+  assert(light.intensity === 0 && !light.shadow.needsUpdate);
   flashlight.dispose();
   assert.equal(scene.children.length, 0);
 }
