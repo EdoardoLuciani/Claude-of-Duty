@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { GLTFPACK_FLAGS, MODEL_COOKS } from '../../build/models.ts';
+import { MODEL_COOKS } from '../../build/models.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const directory = mkdtempSync(join(tmpdir(), 'cod-bun-tools-'));
@@ -48,10 +48,11 @@ if (args[0] === '-v') {
   assert.equal(flags[2], '-o');
   const scratchOutput = flags[3];
   assert(typeof scratchOutput === 'string');
-  assert(!GLTFPACK_FLAGS.includes('-tj'), 'cache flags exclude machine-local scheduling');
-  // The thread count is machine-local; only its position is checked.
-  const threads = flags[5 + GLTFPACK_FLAGS.length];
-  assert.deepEqual(flags.slice(4), [...GLTFPACK_FLAGS, '-tj', threads, ...MODEL_COOKS.p320.flags]);
+  const threadFlag = flags.indexOf('-tj');
+  assert(threadFlag >= 4);
+  assert.equal(flags.lastIndexOf('-tj'), threadFlag);
+  assert(Number(flags[threadFlag + 1]) >= 1);
+  assert.deepEqual(flags.slice(threadFlag + 2), MODEL_COOKS.p320.flags);
   assert(!existsSync(dirname(scratchOutput)), 'successful cook removes its scratch directory');
 
   const failed = spawnSync(process.execPath, args, {

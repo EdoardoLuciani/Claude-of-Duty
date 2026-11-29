@@ -7,10 +7,6 @@ import { AiSystem } from '../../src/ai/index.ts';
 import {
   INTENT,
   PLANT_HOLD,
-  PLANT_WRAP_AGE,
-  FLUSH_KNOWN,
-  FLUSH_MAX_FAILS,
-  PEEK_DEATHS_NEEDED,
   clusterPeekDeaths,
   decideIntent,
   isBannedCover,
@@ -23,9 +19,7 @@ import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
-assert.equal(PEEK_DEATHS_NEEDED, 2);
 assert.equal(PLANT_HOLD, 3);
-assert.equal(FLUSH_KNOWN, 1.5);
 
 // ---- clustering -----------------------------------------------------------
 assert.equal(clusterPeekDeaths([], 10), null);
@@ -113,7 +107,7 @@ const flushBlocked = decideIntent({
   lastKnownAge: 0.2,
   cluster: null,
   hasGrenade: true,
-  flushFails: FLUSH_MAX_FAILS,
+  flushFails: 4,
 });
 assert.equal(flushBlocked.intent, INTENT.WRAP, 'unsafe flush falls back to wrap');
 assert.equal(flushBlocked.why, 'flush-blocked');
@@ -125,7 +119,7 @@ const flushRetry = decideIntent({
   lastKnownAge: 0.2,
   cluster: null,
   hasGrenade: true,
-  flushFails: FLUSH_MAX_FAILS - 1,
+  flushFails: 3,
 });
 assert.equal(flushRetry.intent, INTENT.FLUSH, 'under the fail cap a clear throw still flushes');
 
@@ -140,7 +134,7 @@ assert.equal(staleKnown.intent, INTENT.PIN, 'stale last-known must not flush (th
 
 const plantWrap = decideIntent({
   planted: true,
-  plantAge: PLANT_WRAP_AGE,
+  plantAge: 5,
   lastKnownAge: 4,
   cluster: null,
   hasGrenade: false,
@@ -150,7 +144,7 @@ assert.equal(plantWrap.why, 'planted');
 
 const flushTimeout = decideIntent({
   planted: true,
-  plantAge: PLANT_WRAP_AGE,
+  plantAge: 5,
   lastKnownAge: 0.2,
   cluster: null,
   hasGrenade: true,

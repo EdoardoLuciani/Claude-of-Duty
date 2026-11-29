@@ -11,14 +11,14 @@ import type { Agent } from '../../src/ai/agent.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { GameSystem } from '../../src/game/index.ts';
 import type { SearchCue, SearchState, SearchAgent } from '../../src/game/search-assist.ts';
-import { SEARCH_ASSIST, resetSearchState, tickSearchAssist } from '../../src/game/search-assist.ts';
+import { resetSearchState, tickSearchAssist } from '../../src/game/search-assist.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import { BrainPlayer } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 
 const ORIGIN = { x: 0, z: 0 };
-const Q = SEARCH_ASSIST.quietSeconds;
-const R = SEARCH_ASSIST.repeatSeconds;
+const Q = 30;
+const R = 15;
 
 interface SearchTestAgent extends SearchAgent {
   staged: boolean;

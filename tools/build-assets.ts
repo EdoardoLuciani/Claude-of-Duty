@@ -93,7 +93,7 @@ const ARMS: AssetStep = {
   ],
 };
 
-export const SOLDIER_STEP: AssetStep = {
+const SOLDIER_STEP: AssetStep = {
   id: 'soldiers',
   inputs: [...SOLDIER_INPUTS],
   salt: [REVISION],
@@ -221,7 +221,7 @@ function inputFiles(inputs: readonly string[]): string[] {
   return [...files];
 }
 
-export function inputHash(step: Pick<AssetStep, 'id' | 'inputs' | 'salt'>): string {
+function inputHash(step: AssetStep): string {
   const hash = createHash('sha256').update(
     [RECIPE, BLENDER_VERSION, step.id, ...(step.salt ?? [])].join('\0')
   );

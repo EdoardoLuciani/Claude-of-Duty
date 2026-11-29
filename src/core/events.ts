@@ -35,7 +35,7 @@ export interface EngineError {
   message: string;
 }
 /** Actor handles are intentionally opaque: receivers own identity/health checks. */
-export interface DamageDealtEvent {
+interface DamageDealtEvent {
   target: unknown;
   amount: number;
   headshot?: boolean;
@@ -58,7 +58,7 @@ export interface BulletSegmentEvent {
   speed: number;
   tracer: boolean;
 }
-export interface BulletImpactEvent {
+interface BulletImpactEvent {
   point: Vector3;
   normal: Vector3;
   surface: SurfaceName;

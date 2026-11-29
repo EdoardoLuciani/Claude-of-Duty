@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -7,17 +7,13 @@ import { join, resolve } from 'node:path';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 
 import { VARIANTS, MATERIAL_SLOTS } from '../../src/ai/soldier.ts';
+import { isRecord } from '../../src/core/guards.ts';
 
 const fileReader = globalThis.FileReader;
 const cook: typeof import('../../tools/blender/soldiers/cook.ts') =
   await import('../../tools/blender/soldiers/cook.ts');
-const {
-  BLENDER_VERSION,
-  exportSoldiers,
-  loadCommittedSoldiers,
-  soldierInputHash,
-  soldierInputPaths,
-} = await import('../../tools/blender/soldiers/export.ts');
+const { BLENDER_VERSION, loadCommittedSoldiers, soldierInputPaths } =
+  await import('../../tools/blender/soldiers/export.ts');
 assert.equal(globalThis.FileReader, fileReader, 'reader imports do not install an encoder adapter');
 const directory = mkdtempSync(join(tmpdir(), 'cod-bun-authoring-'));
 try {
@@ -54,17 +50,16 @@ try {
     },
     variant: VARIANTS.vanguard,
   };
-  cook.validateMesh(payload);
-  assert.throws(
-    (): void => cook.validateMesh({ ...payload, mesh: { ...mesh, position: 'invalid' } }),
+  await assert.rejects(
+    cook.cookSoldier({ ...payload, mesh: { ...mesh, position: 'invalid' } }),
     /position number array/
   );
   const invalid = structuredClone(payload);
   invalid.mesh.skinWeight[0] = 0.5;
-  assert.throws((): void => cook.validateMesh(invalid), /weight sum/);
+  await assert.rejects(cook.cookSoldier(invalid), /weight sum/);
   const invalidGroup = structuredClone(payload);
   invalidGroup.mesh.groups[1].start++;
-  assert.throws((): void => cook.validateMesh(invalidGroup), /contiguous groups/);
+  await assert.rejects(cook.cookSoldier(invalidGroup), /contiguous groups/);
   const encoded = await cook.cookSoldier(payload);
   assert.equal(encoded.glb.readUInt32LE(0), 0x46546c67);
   assert.deepEqual(encoded.meta.weapon, payload.weapon);
@@ -97,9 +92,16 @@ fs.writeFileSync(path.join(output, name + '.blend'), 'test blend');
     { mode: 0o755 }
   );
   const output = join(directory, 'soldiers');
-  const manifest = await exportSoldiers({ output, blender });
-  assert.equal(manifest.inputHash, soldierInputHash());
-  assert.equal(Object.keys(manifest.files).length, Object.keys(VARIANTS).length * 3);
+  const generate = (executable: string): SpawnSyncReturns<string> =>
+    spawnSync(
+      process.execPath,
+      ['tools/blender/soldiers/export.ts', '--output', output, '--blender', executable],
+      { cwd: resolve(import.meta.dirname, '../..'), encoding: 'utf8' }
+    );
+  const generated = generate(blender);
+  assert.equal(generated.status, 0, generated.stderr);
+  const manifestPath = join(output, 'manifest.json');
+  const manifest = readFileSync(manifestPath, 'utf8');
   assert(soldierInputPaths().some((file): boolean => file.endsWith('tools/lib/export-glb.ts')));
   const read = loadCommittedSoldiers(output);
   assert.equal(read.length, Object.keys(VARIANTS).length);
@@ -119,19 +121,20 @@ fs.writeFileSync(path.join(output, name + '.blend'), 'test blend');
     read[0].json,
     'CRLF metadata is canonicalized'
   );
-  writeFileSync(join(output, 'manifest.json'), JSON.stringify({ ...manifest, inputHash: 'stale' }));
+  const parsed: unknown = JSON.parse(manifest);
+  assert(isRecord(parsed));
+  writeFileSync(manifestPath, JSON.stringify({ ...parsed, inputHash: 'stale' }));
   assert.throws((): void => {
     loadCommittedSoldiers(output);
   }, /stale source input hash/);
-  writeFileSync(join(output, 'manifest.json'), JSON.stringify(manifest));
+  writeFileSync(manifestPath, manifest);
   writeFileSync(join(output, 'vanguard.json'), '{}');
   assert.throws((): void => {
     loadCommittedSoldiers(output);
   }, /metadata hash/);
-  await assert.rejects(
-    exportSoldiers({ output, blender: join(directory, 'missing') }),
-    /Blender failed/
-  );
+  const failed = generate(join(directory, 'missing'));
+  assert.notEqual(failed.status, 0);
+  assert.match(failed.stderr, /Blender failed/);
   assert.equal(
     existsSync(join(output, 'manifest.json')),
     false,

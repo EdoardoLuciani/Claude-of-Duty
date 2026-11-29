@@ -1,5 +1,5 @@
 /** Peak safety tuning, separate from the sustained-energy target. */
-export const PEAK_LIMITER = { ceiling: 0.99, releaseMs: 80 } as const;
+const PEAK_LIMITER = { ceiling: 0.99, releaseMs: 80 } as const;
 
 /** Linked gain envelope for audio delayed by exactly lookaheadSamples.
  * The sliding maximum includes that delayed sample and all its known future.

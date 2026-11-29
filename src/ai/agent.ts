@@ -50,7 +50,7 @@ export type AiState = (typeof STATE)[keyof typeof STATE];
 
 export { STATE };
 
-export const FIRE_BLOCK = Object.freeze({
+const FIRE_BLOCK = Object.freeze({
   ACQUIRING: 'acquiring',
   RELOCATING: 'relocating',
   PEEK_WAIT: 'peek-wait',
@@ -67,7 +67,7 @@ const SEARCH_OUTCOME = Object.freeze({
   FAILED: 'failed',
 });
 
-export const EVIDENCE = {
+const EVIDENCE = {
   VISUAL: 'visual',
   SOUND: 'sound',
   GUNFIRE: 'gunfire',
@@ -75,18 +75,18 @@ export const EVIDENCE = {
   REPORT: 'report',
 };
 
-export const EVIDENCE_TTL = 10;
-export const VISUAL_LOCK = 2;
-export const SOUND_ERROR = 6;
-export const SEARCH_RADIUS = 7;
-export const SEARCH_CANDIDATES = 3;
-export const SEARCH_DURATION = 8;
+const EVIDENCE_TTL = 10;
+const VISUAL_LOCK = 2;
+const SOUND_ERROR = 6;
+const SEARCH_RADIUS = 7;
+const SEARCH_CANDIDATES = 3;
+const SEARCH_DURATION = 8;
 const SEARCH_DWELL = 1.1;
 const SEARCH_ARRIVE = 0.5;
 const SEARCH_TRAVEL_MAX = 90;
 const COVER_ARRIVE = 0.25;
-export const RELOCATE_GIVE_UP = 1;
-export const PEEK_WAIT_GIVE_UP = 4.5;
+const RELOCATE_GIVE_UP = 1;
+const PEEK_WAIT_GIVE_UP = 4.5;
 const MUZZLE_AIM_DOT = 0.72;
 const PATH_FAIL_WAIT = 0.35;
 const PATH_FAIL_WAIT_MAX = 2.5;

@@ -66,7 +66,7 @@ interface HudState {
 }
 
 /** Looting time after a wave clear, before the shop pauses the wave countdown. */
-export const MARKET_DELAY = 15;
+const MARKET_DELAY = 15;
 
 /** Catalog order is the shop layout. Kits/strikes BUY (MAX at cap);
  *  guns are bought as builds (`beginBuild`/`confirmBuild`), EQUIPPED when owned. */

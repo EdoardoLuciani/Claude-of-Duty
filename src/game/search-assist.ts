@@ -5,7 +5,7 @@
  */
 import { FIRE_TTL, LOS_GRACE } from '../ai/contact.ts';
 
-export const SEARCH_ASSIST = Object.freeze({
+const SEARCH_ASSIST = Object.freeze({
   remainingMax: 2,
   quietSeconds: 30,
   repeatSeconds: 15,

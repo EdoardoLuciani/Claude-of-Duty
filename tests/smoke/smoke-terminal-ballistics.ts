@@ -9,12 +9,7 @@ import type { Animator } from '../../src/ai/animator.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import { AudioSystem } from '../../src/audio/index.ts';
 import type { EngineContext } from '../../src/core/context.ts';
-import type {
-  EngineEventMap,
-  BulletSegmentEvent,
-  BulletImpactEvent,
-  DamageDealtEvent,
-} from '../../src/core/events.ts';
+import type { EngineEventMap, BulletSegmentEvent } from '../../src/core/events.ts';
 import { applyDefinedPatch } from '../../src/core/patch.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
@@ -33,9 +28,9 @@ const v = (x = 0, y = 1, z = 0): THREE.Vector3 => new THREE.Vector3(x, y, z);
 interface BallisticsFixture {
   events: EventBus;
   phys: PhysicsSystem;
-  damage: Array<DamageDealtEvent & { point: THREE.Vector3; from: THREE.Vector3 }>;
+  damage: Array<EngineEventMap['damage:dealt'] & { point: THREE.Vector3; from: THREE.Vector3 }>;
   segments: BulletSegmentEvent[];
-  effects: BulletImpactEvent[];
+  effects: EngineEventMap['bullet:impact'][];
 }
 function fixture(): BallisticsFixture {
   const events = new EventBus(),
@@ -43,7 +38,7 @@ function fixture(): BallisticsFixture {
   phys.ctx = createTestContext({ events });
   const damage: BallisticsFixture['damage'] = [],
     segments: BulletSegmentEvent[] = [],
-    effects: BulletImpactEvent[] = [];
+    effects: EngineEventMap['bullet:impact'][] = [];
   events.on('damage:dealt', (e): void => {
     assert(e.point && e.from);
     damage.push({ ...e, point: e.point.clone(), from: e.from.clone() });

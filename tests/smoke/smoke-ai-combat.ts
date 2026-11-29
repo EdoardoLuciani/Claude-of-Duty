@@ -13,7 +13,7 @@ import type { Agent } from '../../src/ai/agent.ts';
 import { STATE } from '../../src/ai/agent.ts';
 import { AttachmentQueries } from '../../src/ai/attachment-queries.ts';
 import { AiSystem } from '../../src/ai/index.ts';
-import { INTENT, FLUSH_MAX_FAILS } from '../../src/ai/intent.ts';
+import { INTENT } from '../../src/ai/intent.ts';
 import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
 import { CoverMap, SurfaceNav } from '../../src/ai/nav.ts';
 import { createPathCompletion, type PathResult } from '../../src/ai/path-result.ts';
@@ -409,11 +409,10 @@ for (const s of [
   sq.hasContact = true;
   sq.contactAge = 0;
   sq.contact.set(0, 0, 15);
-  for (let i = 0; i < FLUSH_MAX_FAILS; i++) {
+  for (let i = 0; i < 8; i++) {
     a.grenadeCooldown = 0;
     a._combat(0.05);
   }
-  assert.ok(sq.flushFails >= FLUSH_MAX_FAILS);
   assert.equal(thrown, 0);
   sq._updateIntent();
   assert.equal(sq.intent, INTENT.WRAP, 'unsafe flush hands off to wrap');

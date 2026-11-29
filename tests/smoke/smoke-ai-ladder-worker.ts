@@ -5,12 +5,7 @@ import { Vector3 } from 'three';
 
 import { AttachmentQueries, NAV_PENDING, NAV_CANCELLED } from '../../src/ai/attachment-queries.ts';
 import type { ClientMessage, LadderQuery, QueryKey } from '../../src/ai/attachment-types.ts';
-import {
-  parseQueryKey,
-  parseClientMessage,
-  queryIdentity,
-  LADDER_QUERY_MAX_MOVES,
-} from '../../src/ai/attachment-types.ts';
+import { parseQueryKey, parseClientMessage, queryIdentity } from '../../src/ai/attachment-types.ts';
 import { canStand, checkAttachment } from '../../src/ai/attachment.ts';
 import { INFANTRY } from '../../src/ai/capabilities.ts';
 import {
@@ -398,7 +393,7 @@ try {
     (q): number => (q.descriptor.radius = 0),
     (q): number => (q.descriptor.points[2].y += 13),
     (q): number => (q.foot.x = NaN),
-    (q): number => (q.maxMoves = LADDER_QUERY_MAX_MOVES + 1),
+    (q): number => (q.maxMoves = Number.MAX_SAFE_INTEGER),
     (q): number => (q.maxMoves = 0),
     (q): number => (q.cursor.segment = 3),
     (q): number => (q.cursor.distance = -1),
@@ -660,7 +655,6 @@ const report = {
     outstanding: 256,
     cachePerGeneration: 512,
     nativeIterations: 32,
-    maxMoves: LADDER_QUERY_MAX_MOVES,
   },
 };
 if (process.env.LADDER_WORKER_REPORT)

@@ -8,7 +8,7 @@ import * as THREE from 'three';
  *   bun test ./tests/smoke/smoke-ai-patrol.ts
  */
 import type { Agent } from '../../src/ai/agent.ts';
-import { STATE, EVIDENCE, SEARCH_DURATION } from '../../src/ai/agent.ts';
+import { STATE } from '../../src/ai/agent.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import { SurfaceNav } from '../../src/ai/nav.ts';
 import type { PathResult } from '../../src/ai/path-result.ts';
@@ -314,7 +314,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
     position: new THREE.Vector3(0, 0, 0),
     patrolPoints: [new THREE.Vector3(10, 0, 10)],
   });
-  a._noteEvidence(new THREE.Vector3(10, 0, 10), EVIDENCE.VISUAL, 0);
+  a._noteEvidence(new THREE.Vector3(10, 0, 10), 'visual', 0);
   a._setState(STATE.ALERT);
   let held = false;
   const { total, maxFrame } = countPaths(ai, (step): void => {
@@ -329,7 +329,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   assert.ok(total < 40, `search then patrol flooded (${total})`);
   if (a.state === STATE.PATROL) assert.equal(held, true);
   assert.equal(a.wantFire, false);
-  assert.ok(a.stateTime < SEARCH_DURATION + 8);
+  assert.ok(a.stateTime < 16);
 }
 
 /* ---- spawn-to-patrol validation: capsule is not enough ----------------- */

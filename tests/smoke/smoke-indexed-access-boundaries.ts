@@ -2,13 +2,16 @@ import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
+import { VARIANTS } from '../../src/ai/soldier.ts';
 import { classifySpace } from '../../src/audio/ir.ts';
-import { mergePrimitives } from '../../src/core/models.ts';
+import { ModelSystem } from '../../src/core/models.ts';
 import { bakeMasks } from '../../src/materials/masks.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
 import { Ragdoll } from '../../src/physics/ragdoll.ts';
 import { solidIds } from '../../src/physics/solids.ts';
+import { fixture } from '../lib/fixture.ts';
 
 function triangle(): THREE.BufferGeometry {
   return new THREE.BufferGeometry().setAttribute(
@@ -21,7 +24,6 @@ const consumers = [
   (g: THREE.BufferGeometry): number => new StaticWorld().addMesh(new THREE.Mesh(g), undefined),
   (g: THREE.BufferGeometry): unknown => solidIds(g),
   (g: THREE.BufferGeometry): unknown => bakeMasks(g),
-  (g: THREE.BufferGeometry): unknown => mergePrimitives([new THREE.SkinnedMesh(g)]),
 ];
 
 test('geometry consumers reject indices that cannot address a vertex', (): void => {
@@ -76,28 +78,60 @@ test('parallel geometry attributes must cover the vertices that will be read', (
   assert.throws((): unknown => bakeMasks(g), /normal/);
   g.setAttribute('_solid', new THREE.Float32BufferAttribute([0, 0], 1));
   assert.throws((): number => new StaticWorld().addMesh(new THREE.Mesh(g), undefined), /_solid/);
+});
 
+// Simulate the loader's scene with one skinned mesh per material primitive.
+async function soldierGeometry(...meshes: THREE.SkinnedMesh[]): Promise<THREE.BufferGeometry> {
+  const scene = new THREE.Group();
+  for (const mesh of meshes) {
+    mesh.bind(new THREE.Skeleton([]));
+    scene.add(mesh);
+  }
+  const models = new ModelSystem();
+  models._soldiers = new Map();
+  models._loadGLB = async (): Promise<GLTF> =>
+    fixture<GLTF & { then?: undefined }>({ scene }, ['then']);
+  const origin = [0, 0, 0];
+  models._fetch = async (): Promise<Response> =>
+    Response.json({
+      name: 'vanguard',
+      variant: VARIANTS.vanguard,
+      slots: [],
+      weapon: {
+        muzzle: origin,
+        foregrip: origin,
+        magBottom: origin,
+        ejection: origin,
+        stockTop: origin,
+      },
+    });
+  return (await models.getSoldier('vanguard')).geometry;
+}
+
+test('soldier loading rejects missing or short attributes on later primitives', async (): Promise<void> => {
   const a = triangle().setIndex([0, 1, 2]);
   const b = triangle().setIndex([0, 1, 2]);
   a.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
-  assert.throws(
-    (): unknown => mergePrimitives([new THREE.SkinnedMesh(a), new THREE.SkinnedMesh(b)]),
+  await assert.rejects(
+    soldierGeometry(new THREE.SkinnedMesh(a), new THREE.SkinnedMesh(b)),
     /attribute 'uv'/
   );
   b.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0], 2));
-  assert.throws(
-    (): unknown => mergePrimitives([new THREE.SkinnedMesh(a), new THREE.SkinnedMesh(b)]),
+  await assert.rejects(
+    soldierGeometry(new THREE.SkinnedMesh(a), new THREE.SkinnedMesh(b)),
     /attribute 'uv'/
   );
 });
 
-test('primitive merging rejects absent or empty indexed inputs before allocating', (): void => {
-  assert.throws((): unknown => mergePrimitives([]), /primitive/);
-  assert.throws((): unknown => mergePrimitives([new THREE.SkinnedMesh(triangle())]), /index/);
-  const empty = triangle().setIndex([]);
-  assert.throws((): unknown => mergePrimitives([new THREE.SkinnedMesh(empty)]), /index/);
+test('soldier loading rejects missing geometry and merges valid primitive slices', async (): Promise<void> => {
+  await assert.rejects(soldierGeometry(), /no skinned mesh/);
   const g = triangle().setIndex([0, 1, 2]);
-  const merged = mergePrimitives([new THREE.SkinnedMesh(g), new THREE.SkinnedMesh(g)]);
+  for (const invalid of [triangle(), triangle().setIndex([]), triangle().setIndex([0, 1, 3])])
+    await assert.rejects(
+      soldierGeometry(new THREE.SkinnedMesh(g), new THREE.SkinnedMesh(invalid)),
+      /index/
+    );
+  const merged = await soldierGeometry(new THREE.SkinnedMesh(g), new THREE.SkinnedMesh(g));
   assert.deepEqual(Array.from(merged.getIndex()?.array ?? []), [0, 1, 2, 3, 4, 5]);
   assert.equal(merged.getAttribute('position').count, 6);
 
@@ -109,7 +143,7 @@ test('primitive merging rejects absent or empty indexed inputs before allocating
         .setAttribute('position', new THREE.Float32BufferAttribute(shared, 3))
         .setIndex(index)
     );
-  const sliced = mergePrimitives([primitive([1, 2, 3]), primitive([2, 3, 4])]);
+  const sliced = await soldierGeometry(primitive([1, 2, 3]), primitive([2, 3, 4]));
   assert.deepEqual(Array.from(sliced.getIndex()?.array ?? []), [0, 1, 2, 3, 4, 5]);
   assert.deepEqual(Array.from(sliced.getAttribute('position').array), [
     ...shared.slice(3, 12),

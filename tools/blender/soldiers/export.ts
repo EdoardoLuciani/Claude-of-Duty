@@ -66,13 +66,13 @@ export function soldierProductPaths(directory = ASSET_ROOT): string[] {
 }
 
 /** LF source text + portable relative names + Three revision, never computed float JSON. */
-export function soldierInputHash(root = ROOT): string {
+function soldierInputHash(): string {
   const hash = createHash('sha256').update(`soldiers-v1\0three:${REVISION}\0`);
   for (const file of SOURCE_INPUTS)
     hash
       .update(file)
       .update('\0')
-      .update(canonicalText(fs.readFileSync(path.join(root, file))))
+      .update(canonicalText(fs.readFileSync(path.join(ROOT, file))))
       .update('\0');
   return hash.digest('hex');
 }
@@ -154,7 +154,7 @@ function atomicWrite(file: string, bytes: string | Uint8Array): void {
 }
 
 /** All variants are staged before publication. Only this explicit API needs Blender. */
-export async function exportSoldiers({
+async function exportSoldiers({
   output,
   seed = DEFAULT_SEED,
   blender = process.env.BLENDER ?? 'blender',

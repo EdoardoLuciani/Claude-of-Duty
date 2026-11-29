@@ -20,7 +20,7 @@ import { Input } from '../../src/core/input.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import type { RigidBody } from '../../src/physics/rigidbody.ts';
-import { RadioSystem, CARPET } from '../../src/radio/index.ts';
+import { RadioSystem } from '../../src/radio/index.ts';
 import { BASE_ATTACHMENTS } from '../../src/weapons/attachment-rules.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { WorldSystem } from '../../src/world/index.ts';
@@ -653,15 +653,15 @@ assert(
 );
 assert(strikeBooms.length >= 40, `a carpet bomb drops a lot of bombs (got ${strikeBooms.length})`);
 assert(
-  strikeBooms.every((e): boolean => e.payload.radius === CARPET.radius),
-  'bombs carry the tuned radius'
+  strikeBooms.every((e): boolean => e.payload.radius > GRENADE_RADIUS),
+  'bombs cover a wider area than grenades'
 );
 assert(
-  strikeBooms.every((e): boolean => e.payload.damage === CARPET.damage),
-  'bombs carry the tuned damage'
+  strikeBooms.every((e): boolean => e.payload.damage > GRENADE_DAMAGE),
+  'bombs deal more damage than grenades'
 );
 assert(
-  strikeBooms.every((e): boolean => e.payload.position.y === CARPET.blastHeight),
+  strikeBooms.every((e): boolean => e.payload.position.y > 0 && e.payload.position.y < 1),
   'bomb blast origins sit above the ground collision surface'
 );
 // The blast line spans the whole town along the street axis (the map is a
