@@ -1,6 +1,6 @@
 # Streamlight TLR RM 1 Laser-G (HPL)
 
-Editable exterior reference model for [#506](https://github.com/EdoardoLuciani/Claude-of-Duty/issues/506). The barrel band, offset laser window, rail saddle, selector, pressure pad and markings are built in Blender. Surface finishes are procedural and the markings are original vector geometry; no product photo, downloaded mesh, font file or texture is required. The cable plug is hidden by default and only included to match one manufacturer photo.
+Rail flashlight/laser combo for [#506](https://github.com/EdoardoLuciani/Claude-of-Duty/issues/506), sold in the Supply Market. The barrel band, offset laser window, rail saddle, selector, pressure pad and markings are built in Blender. Surface finishes are procedural and the markings use the committed [marking fonts](../marking_fonts/README.md); no product photo, downloaded mesh or texture is required. The cable plug is hidden by default and only included to match one manufacturer photo.
 
 ## Build and review
 

@@ -35,7 +35,7 @@ import mcxManifest from '../../src/weapons/authored/mcx-virtus/manifest.json' wi
 import railSlots from '../../src/weapons/authored/rail-slots.json' with { type: 'json' };
 import mpxManifest from '../../src/weapons/authored/sig-mpx/manifest.json' with { type: 'json' };
 import { WEAPON_DEFS, WEAPON_IDS } from '../../src/weapons/defs.ts';
-import { FLASHLIGHT, WeaponFlashlight } from '../../src/weapons/flashlight.ts';
+import { WeaponFlashlight } from '../../src/weapons/flashlight.ts';
 import { createForegripMotion } from '../../src/weapons/foregrip-motion.ts';
 import { Arm } from '../../src/weapons/hands.ts';
 import { WeaponLaser } from '../../src/weapons/laser.ts';
@@ -930,7 +930,7 @@ assert.throws(
 {
   const physics = new PhysicsSystem();
   const scene = new THREE.Scene();
-  const flashlight = new WeaponFlashlight(scene, FLASHLIGHT.shadowMapSize);
+  const flashlight = new WeaponFlashlight(scene, 512);
   const light = flashlight.light;
   assert(!flashlight.emitting, 'the retained light starts dark');
   const camera = new THREE.PerspectiveCamera(90);
@@ -942,7 +942,7 @@ assert.throws(
   flashlight.update(camera, viewCamera, emitter, physics);
   assert(light.position.distanceTo(new THREE.Vector3(3.4, 1.8, 0.5)) < 1e-8);
   assert(light.target.position.distanceTo(new THREE.Vector3(2.4, 1.8, 0.5)) < 1e-8);
-  assert(light.intensity === FLASHLIGHT.intensity && light.shadow.needsUpdate);
+  assert(flashlight.emitting && light.shadow.needsUpdate);
   const raycastAny = physics.raycastAny.bind(physics);
   physics.raycastAny = (): boolean => true;
   flashlight.update(camera, viewCamera, emitter, physics);

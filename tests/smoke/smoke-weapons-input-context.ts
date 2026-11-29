@@ -23,7 +23,7 @@ import { ProjectileSim } from '../../src/weapons/ballistics.ts';
 import { buildManifestClips, Clip } from '../../src/weapons/clips.ts';
 import { WEAPON_IDS } from '../../src/weapons/defs.ts';
 import type { WeaponId } from '../../src/weapons/defs.ts';
-import { FLASHLIGHT, WeaponFlashlight } from '../../src/weapons/flashlight.ts';
+import { WeaponFlashlight } from '../../src/weapons/flashlight.ts';
 import { HandEquipment } from '../../src/weapons/hand-equipment.ts';
 import { MAX_SHOTS_PER_FRAME } from '../../src/weapons/index.ts';
 import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
@@ -348,7 +348,7 @@ for (const [primary, first, second] of [
 
   wp.viewmodel.stopClip();
   wp.viewmodel.active = rifle;
-  wp._flashlight = new WeaponFlashlight(new THREE.Scene(), FLASHLIGHT.shadowMapSize);
+  wp._flashlight = new WeaponFlashlight(new THREE.Scene(), 512);
   const light = wp._flashlight.light;
   // Late update samples the final weapon pose; the harness only runs update.
   const lit = (): boolean => {
