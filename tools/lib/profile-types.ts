@@ -14,7 +14,7 @@ declare module 'three/src/renderers/common/Backend.js' {
 declare global {
   interface Window {
     __PROFILE__: { combatLane: typeof combatLane; create: typeof createCombatProfile };
-    __NATIVE_BUILDS__: number;
+    __NATIVE_BUILD_OBSERVER__: { readonly count: number | null };
   }
 }
 export interface FrameSample {

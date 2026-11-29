@@ -52,10 +52,8 @@ const nativeWindow: {
   __LOCKSTEP__?: boolean;
   __PUMP__?: (frames?: number) => Promise<number>;
   __ENGINE__?: { ctx: { get(): object } };
-  __NATIVE_BUILDS__: number;
-  __NATIVE_BUILD_INFO__: object[];
   __NATIVE_BUILD_OBSERVER__?: NativeObservation;
-} = { __READY__: false, __NATIVE_BUILDS__: 0, __NATIVE_BUILD_INFO__: [] };
+} = { __READY__: false };
 Object.defineProperty(globalThis, 'document', { configurable: true, value: documentStub });
 Object.defineProperty(globalThis, 'window', { configurable: true, value: nativeWindow });
 const page = {
@@ -117,14 +115,16 @@ try {
   ];
   await verifyNative(page);
   assert.equal(debug.onNodeBuilderCreated(...builds), 42);
-  assert.equal(nativeWindow.__NATIVE_BUILDS__, 1);
-  assert.equal(nativeWindow.__NATIVE_BUILD_INFO__.length, 1);
   const first = nativeWindow.__NATIVE_BUILD_OBSERVER__;
+  assert.equal(first?.count, 1);
   await verifyNative(page);
   assert.equal(debug.onNodeBuilderCreated(...builds), 42);
-  assert.equal(nativeWindow.__NATIVE_BUILDS__, 1, 're-verification must not double-count');
-  assert.equal(first?.count, 1, 're-verification disposes the old observer');
-  assert.equal(nativeWindow.__NATIVE_BUILD_INFO__.length, 1);
+  assert.equal(
+    nativeWindow.__NATIVE_BUILD_OBSERVER__?.count,
+    1,
+    're-verification must not double-count'
+  );
+  assert.equal(first.count, 1, 're-verification disposes the old observer');
   nativeWindow.__NATIVE_BUILD_OBSERVER__!.dispose();
   assert.equal(captureMethod(debug, 'onNodeBuilderCreated'), previous);
 
