@@ -489,7 +489,7 @@ export class RigidBodyWorld {
       b.updateInertiaWorld();
       const n = this._collect(b);
       if (n > 0) {
-        this._solve(b, n, h);
+        this._solve(b, n);
       }
     }
 
@@ -635,8 +635,7 @@ export class RigidBodyWorld {
     return count;
   }
 
-  _solve(b: RigidBody, n: number, _dt?: number): void {
-    void _dt;
+  _solve(b: RigidBody, n: number): void {
     const iw = b.invInertiaWorld.elements;
     const im = b.invMass;
     let maxApproach = 0;
