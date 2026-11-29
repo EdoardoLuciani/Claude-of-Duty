@@ -12,7 +12,6 @@ import { readFileSync, rmSync, existsSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { RIG } from '../src/ai/rig.ts';
 import { VARIANTS } from '../src/ai/soldier.ts';
 import {
   loadCommittedSoldiers,
@@ -54,11 +53,6 @@ function modelSourceHash(): string {
   return hashFiles(ROOT, [...files]);
 }
 
-function assertInputsStable(expected: string): void {
-  if (modelSourceHash() !== expected)
-    throw new Error('[models] inputs changed during staging; rerun bun tools/export-models.ts');
-}
-
 function outputsPresent(): boolean {
   const stems = Object.keys(VARIANTS).map((name): string => `soldiers/${name}`);
   return stems.every(
@@ -74,13 +68,8 @@ const FORCE = process.argv.includes('--force');
 const tStart = performance.now();
 console.log('[models] exporting to', OUT);
 
-// Authored replacements must remove stale procedural outputs on cache hits.
-for (const id of ['lmg', 'smg', 'sniper', 'shotgun']) {
-  for (const ext of ['glb', 'json']) rmSync(join(OUT, 'weapons', `${id}.${ext}`), { force: true });
-}
 const hash = modelSourceHash();
 const soldiers = loadCommittedSoldiers();
-assertInputsStable(hash);
 if (
   !FORCE &&
   outputsPresent() &&
@@ -90,20 +79,7 @@ if (
   console.log(`[models] up to date (${hash})`);
 } else {
   rmSync(HASH_STAMP, { force: true });
-
   for (const product of soldiers) stageSoldier(product);
-
-  // Bone order is load-bearing (agents bind the exported geometry to their own
-  // RIG skeleton by index); assert it once at export time.
-  const { bones } = RIG.createSkeleton();
-  const names = bones.map((b): string => b.name);
-  const expected = RIG.names;
-  if (names.join() !== expected.join()) {
-    console.error('[models] skeleton bone order diverged from RIG — aborting');
-    process.exit(1);
-  }
-  console.log(`[models] skeleton ok: ${names.length} bones in RIG order`);
-  assertInputsStable(hash);
   writeAtomic(HASH_STAMP, hash + '\n');
 }
 

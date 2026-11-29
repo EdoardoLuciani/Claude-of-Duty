@@ -448,7 +448,7 @@ export class Agent {
     this.navGoal = navCache();
 
     if (phys) {
-      for (const [part, a, b, r, dmg] of HITBOXES) {
+      for (const [part, , , r, dmg] of HITBOXES) {
         const c = phys.addCollider({
           shape: 'capsule',
           layer: phys.LAYER.ACTOR,
@@ -458,7 +458,6 @@ export class Agent {
           radius: r * this.scale,
           damageScale: dmg,
         });
-        c.userData = { a, b };
         this.colliders.push(c);
       }
     }
@@ -3277,12 +3276,10 @@ export class Agent {
   syncHitboxes(): void {
     if (!this.alive) return;
     const an = this.animator;
+    // Colliders are created in HITBOXES order and only ever cleared together.
     for (let i = 0; i < this.colliders.length; i++) {
       const c = this.colliders[i];
-      const data = c.userData;
-      if (!data || typeof data.a !== 'string' || typeof data.b !== 'string')
-        throw new Error('[ai] invalid bone hitbox');
-      const { a, b } = data;
+      const [, a, b] = HITBOXES[i];
       an.bonePos(a, this._boneA);
       an.bonePos(b, this._boneB);
       c.setSegment(

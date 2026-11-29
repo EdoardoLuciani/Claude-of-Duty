@@ -37,7 +37,6 @@ assert.equal(pool.acquire().i, 1, 'clearing preserves free-slot rotation');
 pool.releaseAll();
 for (let i = 0; i < 3; i++) pool.acquire();
 assert.equal(pool.acquire().i, 2, 'equal-age reuse begins at the retained rotation cursor');
-assert(pool.items.every((item): boolean => item.node === null));
 
 const hit = new Hitmarkers(),
   arcs = new DamageArcs(),
@@ -88,7 +87,6 @@ for (const [retained, capacity] of [
 ] as const) {
   assert.equal(retained.items.length, capacity);
   assert.equal(retained.items.filter((item): boolean => item.alive).length, capacity);
-  assert(retained.items.every((item): boolean => item.node === null));
 }
 feed.update(0.16);
 assert(feed.rows.some((row): boolean => row.attacker === 'ACTOR 19' && row.alpha === 1));

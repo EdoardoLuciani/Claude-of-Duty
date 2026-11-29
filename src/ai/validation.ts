@@ -2,14 +2,6 @@ import type { Vector3Like } from 'three';
 
 import { isRecord } from '../core/guards.ts';
 
-export function isVector3Like(value: unknown): value is Vector3Like {
-  return (
-    isRecord(value) &&
-    typeof value.x === 'number' &&
-    typeof value.y === 'number' &&
-    typeof value.z === 'number'
-  );
-}
 /** A finite {x, y, z} copy of `value`; throws `message` otherwise. */
 export function parseFinitePoint(value: unknown, message: string): Vector3Like {
   if (!isRecord(value) || !isNumber(value.x) || !isNumber(value.y) || !isNumber(value.z))

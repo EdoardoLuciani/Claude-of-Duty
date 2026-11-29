@@ -29,7 +29,6 @@ import { prepareSoldierSurfaces, resolveVariantName, VARIANTS } from './soldier.
 import { Squad } from './squad.ts';
 import { SoldierMaterialsNode } from './textures-tsl.ts';
 import { COMBAT, GRENADE, OPENING_WAVE_DELAY, SURVIVAL_WAVES } from './tuning.ts';
-import { isVector3Like } from './validation.ts';
 
 export type AiVariant = Pick<SoldierRecord, 'geometry' | 'weapon' | 'stats' | 'variant'> & {
   material: THREE.Material;
@@ -207,7 +206,7 @@ export class AiSystem {
     position: new THREE.Vector3(),
     velocity: new THREE.Vector3(),
   };
-  _grenades: LiveGrenade<ReturnType<PhysicsSystem['addRigidBody']>>[] = [];
+  _grenades: LiveGrenade[] = [];
   _grenadeArc: GrenadeArc = { dx: 0, dz: 0, dist: 0, vy: 0, vh: 0, tAir: 0, y: 0, valid: false };
   _grenadePoint: THREE.Vector3 = new THREE.Vector3();
   _grenadeStep: THREE.Vector3 = new THREE.Vector3();
@@ -654,10 +653,9 @@ export class AiSystem {
   /** Stance-aware mid-capsule sample (stand ~1.1 m, crouch ~0.7 m, prone ~0.43 m). */
   playerPosition(out: THREE.Vector3, sample = 0): THREE.Vector3 {
     const p = this.ctx.peek('player');
-    const fallback = p && 'capsulePosition' in p ? p.capsulePosition : null;
-    const src = p?.position ?? (isVector3Like(fallback) ? fallback : null);
-    if (p && src && Number.isFinite(src.x)) {
-      const h = Number.isFinite(p.height) ? p.height : 1.78;
+    if (p) {
+      const src = p.position;
+      const h = p.height;
       const c = p.hitbox;
       const y =
         sample === 1
@@ -667,7 +665,7 @@ export class AiSystem {
             : Math.max(0.32, Math.min(h - 0.22, h * 0.62));
       // Sample the actual damage capsule, including its leaning upper end.
       // Camera recoil, bob and death-camera motion must not create fake targets.
-      if (c && Number.isFinite(c.by)) {
+      if (c) {
         const top = c.by + c.radius;
         const py = sample === 1 ? top - 0.12 : Math.min(src.y + y, top - 0.12);
         const t = Math.max(0, Math.min(1, (py - c.ay) / Math.max(0.01, c.by - c.ay)));
@@ -954,7 +952,7 @@ export class AiSystem {
     this.ladderClaims.clear();
     this._ladderQueue.clear();
     this.squads.length = 0;
-    clearGrenades(this._grenades, this._phys);
+    clearGrenades(this._grenades, this.phys);
     this._wave = 0;
     this._waveTotal = 0;
     this._waveRemaining = 0;
@@ -1159,7 +1157,7 @@ export class AiSystem {
   }
 
   _updateGrenades(dt: number): void {
-    updateGrenades(this._grenades, dt, this.ctx, this._phys);
+    updateGrenades(this._grenades, dt, this.ctx, this.phys);
   }
 
   update(dt: number, ctx: EngineContext): void {
@@ -1543,7 +1541,7 @@ export class AiSystem {
     this.ladderClaims?.clear();
     this._ladderQueue?.clear();
     this.squads.length = 0;
-    clearGrenades(this._grenades, this._phys);
+    clearGrenades(this._grenades, this.phys);
     this.ground?.dispose();
     this.grid?.dispose();
     this.grid = null;

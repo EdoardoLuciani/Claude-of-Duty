@@ -136,7 +136,7 @@ for (const dead of [true, false]) {
 }
 {
   const ai = new AiSystem();
-  const ctx = createTestContext();
+  const ctx = createTestContext({ providers: { physics: new PhysicsSystem() } });
   ai.ctx = ctx;
   ai.grid = partialFixture<SurfaceNav>({ worker: null });
   ai.populate = (): number => 6;

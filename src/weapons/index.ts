@@ -164,7 +164,7 @@ export class WeaponSystem {
   _restTask: Promise<void> | null = null;
   declare player: EngineSystems['player'] | null;
   declare fx: EngineSystems['fx'] | null;
-  declare physics: EngineSystems['physics'] | null;
+  declare physics: EngineSystems['physics'];
   declare audio: EngineSystems['audio'] | null;
   declare ui: EngineSystems['ui'] | null;
   declare _off: Array<() => void>;
@@ -363,10 +363,10 @@ export class WeaponSystem {
     this.viewmodel.setActive(this.activeId);
     this.viewmodel.play('draw');
 
+    this.physics = ctx.get('physics');
     // Player hooks (all optional: the viewmodel works standalone).
     this.player = ctx.peek('player');
     this.fx = ctx.peek('fx');
-    this.physics = ctx.peek('physics');
     this.audio = ctx.peek('audio');
     this.ui = ctx.peek('ui');
     this._off = [];
@@ -792,8 +792,7 @@ export class WeaponSystem {
     const flashlight = this._flashlight;
     if (!flashlight || dt <= 0) return;
     const emitter = this.state?.flashlightEnabled ? this.flashlightEmitter : null;
-    if (emitter && this.physics)
-      flashlight.update(this.ctx.camera, this.ctx.viewCamera, emitter, this.physics);
+    if (emitter) flashlight.update(this.ctx.camera, this.ctx.viewCamera, emitter, this.physics);
     else flashlight.suppress();
   }
 
@@ -907,7 +906,7 @@ export class WeaponSystem {
     this._clearGrenades();
     for (const p of this._droppedMags) {
       p.group.visible = false;
-      if (p.body && this.physics?.removeRigidBody) this.physics.removeRigidBody(p.body);
+      if (p.body) this.physics.removeRigidBody(p.body);
       p.body = null;
       p.until = 0;
     }
@@ -1336,7 +1335,6 @@ export class WeaponSystem {
 
   /** Spawn the discarded magazine as a real rigid body in the world. */
   _dropMagazine(): void {
-    const phys = this.physics ?? (this.physics = this.ctx.peek('physics'));
     const w = this.viewmodel.active;
     if (!w) return;
     const proxy = this._magProxy(w);
@@ -1357,19 +1355,15 @@ export class WeaponSystem {
     vel.x += this.rng.signed() * 0.25;
     vel.z += this.rng.signed() * 0.25;
 
-    if (phys?.spawnDebris) {
-      proxy.body = phys.spawnDebris(proxy.group.position, vel, {
-        size: Math.max(0.02, w.magLen * 0.28),
-        surface: 'rubber',
-        mass: 0.38,
-        lifetime: 22,
-        restitution: 0.18,
-        object3D: proxy.group,
-      });
-      proxy.until = this.ctx.time.elapsed + 22;
-    } else {
-      proxy.until = this.ctx.time.elapsed + 2;
-    }
+    proxy.body = this.physics.spawnDebris(proxy.group.position, vel, {
+      size: Math.max(0.02, w.magLen * 0.28),
+      surface: 'rubber',
+      mass: 0.38,
+      lifetime: 22,
+      restitution: 0.18,
+      object3D: proxy.group,
+    });
+    proxy.until = this.ctx.time.elapsed + 22;
   }
 
   /** Two reusable world-space magazine props per weapon. */
@@ -1403,7 +1397,7 @@ export class WeaponSystem {
     // Reuse the oldest.
     let best = pool[0];
     for (const p of pool) if (p.until < best.until) best = p;
-    if (best.body && this.physics?.removeRigidBody) this.physics.removeRigidBody(best.body);
+    if (best.body) this.physics.removeRigidBody(best.body);
     best.body = null;
     return best;
   }
@@ -1544,7 +1538,7 @@ export class WeaponSystem {
     // Release can occur after this frame's physics-to-render sync.
     mesh.position.set(position.x, position.y, position.z);
     this.ctx.scene.add(mesh);
-    const body = this.physics?.addRigidBody({
+    const body = this.physics.addRigidBody({
       shape: 'sphere',
       radius: 0.05,
       mass: 0.42,
@@ -1892,8 +1886,7 @@ export class WeaponSystem {
     const laser = this._laser;
     const emitter = this.heldRailEntry?.laserEmitter;
     const def = this.current;
-    const physics = this.physics;
-    const showLaser = laser && emitter && def && physics && this.state?.laserEnabled;
+    const showLaser = laser && emitter && def && this.state?.laserEnabled;
     if (laser) laser.mesh.visible = false;
 
     if (showLaser) {
@@ -1901,7 +1894,7 @@ export class WeaponSystem {
         ctx.camera,
         ctx.viewCamera,
         emitter,
-        physics,
+        this.physics,
         this.player,
         ctx.get('render').screenSize.height,
         def.maxRange
@@ -1914,7 +1907,7 @@ export class WeaponSystem {
       for (const p of this._droppedMags) {
         if (p.group.visible && p.until && now > p.until) {
           p.group.visible = false;
-          if (p.body && this.physics?.removeRigidBody) {
+          if (p.body) {
             this.physics.removeRigidBody(p.body);
             p.body = null;
           }
@@ -2035,7 +2028,7 @@ export class WeaponSystem {
     this._clearGrenades();
     for (const p of this._droppedMags) {
       p.group.removeFromParent();
-      if (p.body && this.physics?.removeRigidBody) this.physics.removeRigidBody(p.body);
+      if (p.body) this.physics.removeRigidBody(p.body);
     }
     this._droppedMags.length = 0;
     this._pickups?.dispose();

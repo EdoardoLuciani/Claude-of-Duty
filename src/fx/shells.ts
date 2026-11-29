@@ -35,14 +35,11 @@ interface ShellSlot extends CaseScale {
   alive: boolean;
   age: number;
   body: RigidBody | null;
+  /** Physics interpolates the body's render transform into this proxy. */
   proxy: THREE.Object3D;
-  pos: THREE.Vector3;
-  vel: THREE.Vector3;
-  quat: THREE.Quaternion;
-  spin: THREE.Vector3;
   fade: number;
 }
-type ShellFx = Pick<FxSystem, 'rng' | 'gravity' | 'physics' | 'audioPing' | 'emitLit'>;
+type ShellFx = Pick<FxSystem, 'rng' | 'physics' | 'audioPing' | 'emitLit'>;
 export interface ShellOptions {
   caseLen?: number;
   caseRadius?: number;
@@ -103,8 +100,9 @@ export class ShellSystem {
   cursor: number = 0;
   _lastCount: number = 0;
   _m: THREE.Matrix4 = new THREE.Matrix4();
-  _q: THREE.Quaternion = new THREE.Quaternion();
   _e: THREE.Euler = new THREE.Euler();
+  _vel: THREE.Vector3 = new THREE.Vector3();
+  _spin: THREE.Vector3 = new THREE.Vector3();
   _s: THREE.Vector3 = new THREE.Vector3(1, 1, 1);
 
   constructor(fx: ShellFx, hullGeometry: THREE.BufferGeometry) {
@@ -162,11 +160,6 @@ export class ShellSystem {
         age: 0,
         body: null,
         proxy,
-        // fallback integration when physics is absent
-        pos: new THREE.Vector3(),
-        vel: new THREE.Vector3(),
-        quat: new THREE.Quaternion(),
-        spin: new THREE.Vector3(),
         fade: 1,
         lengthScale: 1,
         radiusScale: 1,
@@ -202,54 +195,47 @@ export class ShellSystem {
     // fatter.
     setCaseScale(slot, opts.caseLen, opts.caseRadius);
     slot.fade = 1;
-    slot.pos.copy(position);
-    slot.vel.set(velocity?.x ?? 2.4, velocity?.y ?? 1.6, velocity?.z ?? 0);
+    const vel = this._vel.set(velocity?.x ?? 2.4, velocity?.y ?? 1.6, velocity?.z ?? 0);
     // Real ejection is violent and always tumbling end over end. `weapons` may
     // publish the ejector-imparted spin rate; otherwise roll one.
     const spin = opts.spin !== undefined && opts.spin > 0 ? opts.spin : 0;
+    const angularVelocity = this._spin;
     if (spin) {
-      slot.spin.set(rng.signed() * spin, rng.signed() * spin * 0.7, rng.signed() * spin);
+      angularVelocity.set(rng.signed() * spin, rng.signed() * spin * 0.7, rng.signed() * spin);
     } else {
-      slot.spin.set(rng.range(-38, 38), rng.range(-26, 26), rng.range(-38, 38));
+      angularVelocity.set(rng.range(-38, 38), rng.range(-26, 26), rng.range(-38, 38));
     }
     this._e.set(rng.float() * 6.28, rng.float() * 6.28, rng.float() * 6.28);
-    slot.quat.setFromEuler(this._e);
+    slot.proxy.position.copy(position);
+    slot.proxy.quaternion.setFromEuler(this._e);
 
-    const physics = fx.physics;
-    if (physics?.addRigidBody) {
-      slot.proxy.position.copy(slot.pos);
-      slot.proxy.quaternion.copy(slot.quat);
-      slot.body = physics.addRigidBody({
-        shape: 'box',
-        halfExtents: {
-          x: 0.0047 * slot.radiusScale,
-          y: 0.0225 * slot.lengthScale,
-          z: 0.0047 * slot.radiusScale,
-        },
-        radius: 0.0047 * slot.radiusScale,
-        mass: 0.0115 * slot.lengthScale * slot.radiusScale ** 2, // brass volume
-        position: slot.pos,
-        quaternion: slot.quat,
-        velocity: slot.vel,
-        angularVelocity: slot.spin,
-        restitution: 0.36,
-        friction: 0.42,
-        linearDamping: 0.1,
-        angularDamping: 0.25,
-        lifetime: LIFETIME + 1,
-        surfaceType: 'metal',
-        object3D: slot.proxy,
-        onImpact: this._onImpact,
-      });
-      slot.body.userData = slot;
-    }
+    slot.body = fx.physics.addRigidBody({
+      shape: 'box',
+      halfExtents: {
+        x: 0.0047 * slot.radiusScale,
+        y: 0.0225 * slot.lengthScale,
+        z: 0.0047 * slot.radiusScale,
+      },
+      radius: 0.0047 * slot.radiusScale,
+      mass: 0.0115 * slot.lengthScale * slot.radiusScale ** 2, // brass volume
+      position,
+      quaternion: slot.proxy.quaternion,
+      velocity: vel,
+      angularVelocity,
+      restitution: 0.36,
+      friction: 0.42,
+      linearDamping: 0.1,
+      angularDamping: 0.25,
+      lifetime: LIFETIME + 1,
+      surfaceType: 'metal',
+      object3D: slot.proxy,
+      onImpact: this._onImpact,
+    });
     return slot;
   }
 
   _release(slot: ShellSlot): void {
-    if (slot.body && this.fx.physics?.removeRigidBody) {
-      this.fx.physics.removeRigidBody(slot.body);
-    }
+    if (slot.body) this.fx.physics.removeRigidBody(slot.body);
     slot.body = null;
     slot.alive = false;
   }
@@ -295,7 +281,6 @@ export class ShellSystem {
   };
 
   update(dt: number): void {
-    const gravity = this.fx.gravity;
     let count = 0;
     let brassCount = 0,
       hullCount = 0;
@@ -308,18 +293,6 @@ export class ShellSystem {
       if (slot.age > LIFETIME) {
         this._release(slot);
         continue;
-      }
-      if (slot.body) {
-        slot.pos.copy(slot.proxy.position);
-        slot.quat.copy(slot.proxy.quaternion);
-      } else {
-        // No physics yet: ballistic arc with a crude floor bounce so brass
-        // still behaves if this subsystem boots first.
-        slot.vel.y += gravity * dt;
-        slot.pos.addScaledVector(slot.vel, dt);
-        this._e.set(slot.spin.x * dt, slot.spin.y * dt, slot.spin.z * dt);
-        this._q.setFromEuler(this._e);
-        slot.quat.multiply(this._q);
       }
       const fadeAt = LIFETIME - FADE;
       slot.fade = slot.age > fadeAt ? Math.max(0, 1 - (slot.age - fadeAt) / FADE) : 1;
@@ -342,7 +315,7 @@ export class ShellSystem {
         const mesh = variant === 0 ? this.mesh : this.hullMesh;
         const fade = slot.alive && slot.shotgun === (mesh === this.hullMesh) ? slot.fade : 0;
         this._s.set(fade * slot.radiusScale, fade * slot.lengthScale, fade * slot.radiusScale);
-        this._m.compose(slot.pos, slot.quat, this._s);
+        this._m.compose(slot.proxy.position, slot.proxy.quaternion, this._s);
         mesh.setMatrixAt(i, this._m);
       }
     }

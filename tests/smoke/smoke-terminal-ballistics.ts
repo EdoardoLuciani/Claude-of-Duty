@@ -1091,6 +1091,7 @@ for (const friendly of [true, false]) {
   applyDefinedPatch(fx, {
     ctx: createTestContext(),
     rng: new Rng(123),
+    physics: new PhysicsSystem(),
     pScale: 1,
     stats: { spawned: 0, decals: 0, live: 0 },
     emitLit: (s): number => particles.push({ ...s }),
