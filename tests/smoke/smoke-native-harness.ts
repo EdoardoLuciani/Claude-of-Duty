@@ -113,7 +113,8 @@ try {
   await verifyNative(page);
   assert.equal(debug.onNodeBuilderCreated(...builds), 42);
   const first = nativeWindow.__NATIVE_BUILD_OBSERVER__;
-  assert.equal(first?.count, 1);
+  assert(first, 'verifyNative installs the observer');
+  assert.equal(first.count, 1);
   await verifyNative(page);
   assert.equal(debug.onNodeBuilderCreated(...builds), 42);
   assert.equal(
