@@ -8,6 +8,11 @@ import handReference from './authored/fn-evolys-762/hand-reference.json' with { 
 import manifest from './authored/fn-evolys-762/manifest.json' with { type: 'json' };
 import type { WeaponAnimation } from './runtime-types.ts';
 
+/** Reload clips hide the belt between their clear and insert beats. */
+const CLIPS: Partial<
+  Record<string, { duration: number; beltClearTime?: number; beltInsertTime?: number }>
+> = manifest.clips;
+
 export const EVOLYS: AuthoredWeaponSpec<'lmg'> = {
   id: 'lmg',
   url: 'models/weapons/fn-evolys-762.runtime.glb',
@@ -61,17 +66,10 @@ export function createEvolysAnimation(model: AuthoredWeapon<'lmg'>): WeaponAnima
       lastRounds = remainingRounds;
       const gesture = sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty);
       const firing = !gesture && this.fireTime < manifest.clips.Fire.duration;
-      const info = gesture && hasOwn(manifest.clips, gesture) ? manifest.clips[gesture] : undefined;
-      const clearTime =
-        info && 'beltClearTime' in info && typeof info.beltClearTime === 'number'
-          ? info.beltClearTime
-          : undefined;
-      const insertTime =
-        info && 'beltInsertTime' in info && typeof info.beltInsertTime === 'number'
-          ? info.beltInsertTime
-          : undefined;
-      const loaded =
-        !clearTime || clipTime < clearTime || (insertTime !== undefined && clipTime >= insertTime);
+      const belt = gesture && hasOwn(CLIPS, gesture) ? CLIPS[gesture] : undefined;
+      const clear = belt?.beltClearTime;
+      const insert = belt?.beltInsertTime;
+      const loaded = !clear || clipTime < clear || (insert !== undefined && clipTime >= insert);
       this._beltVisibility(remainingRounds, firing, loaded);
     },
   };
