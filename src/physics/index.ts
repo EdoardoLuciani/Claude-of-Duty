@@ -1290,7 +1290,7 @@ export class PhysicsSystem {
     this._rayCount = 0;
   }
 
-  update(dt: number, ctx: PhysicsContext): void {
+  update(_dt: number, ctx: PhysicsContext): void {
     // Interpolate rigid bodies into their render transforms using the engine's
     // physics alpha so debris never strobes when the frame rate dips.
     const alpha = ctx.time.alpha;

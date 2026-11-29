@@ -137,7 +137,7 @@ export function registerDressingProps(A: Assembler): Assembler {
     'concrete_prop',
     ((): THREE.BufferGeometry => {
       const g = chamferBox(0.44, 0.21, 0.21, 0.012);
-      paintMasks(g, (x, y, z, nx, ny, nz, out): void => {
+      paintMasks(g, (_x, _y, _z, _nx, ny, _nz, out): void => {
         out[0] = 0.7;
         out[1] = 0.3 + Math.max(0, -ny) * 0.5;
         out[2] = Math.max(0, -ny) * 0.4;
@@ -165,7 +165,7 @@ export function registerDressingProps(A: Assembler): Assembler {
       }
       const g = mergeSimple(list);
       for (const p of list) p.dispose();
-      paintMasks(g, (x, y, z, nx, ny, nz, out): void => {
+      paintMasks(g, (_x, _y, _z, _nx, _ny, _nz, out): void => {
         out[0] = 0.8;
         out[1] = 0.35;
       });
@@ -206,7 +206,7 @@ export function registerDressingProps(A: Assembler): Assembler {
       list.push(lid);
       const g = mergeSimple(list);
       for (const p of list) p.dispose();
-      paintMasks(g, (x, y, z, nx, ny, nz, out): void => {
+      paintMasks(g, (_x, _y, _z, _nx, _ny, _nz, out): void => {
         out[0] = 0.85;
         out[1] = 0.45;
       });
@@ -232,7 +232,7 @@ export function registerDressingProps(A: Assembler): Assembler {
         }
       const g = mergeSimple(list);
       for (const p of list) p.dispose();
-      paintMasks(g, (x, y, z, nx, ny, nz, out): void => {
+      paintMasks(g, (_x, _y, _z, _nx, ny, _nz, out): void => {
         out[0] = 0.8;
         out[1] = 0.3 + Math.max(0, -ny) * 0.4;
       });
@@ -938,7 +938,7 @@ function merlonRun(
       );
     }
     if (rng.float() < 0.45) {
-      const g = spallPatch(rng, w * rng.range(0.3, 0.62), h * rng.range(0.25, 0.55), 0.02);
+      const g = spallPatch(w * rng.range(0.3, 0.62), h * rng.range(0.25, 0.55), 0.02);
       A.addOnce(
         'brick_fine',
         g,
@@ -1045,7 +1045,7 @@ export function buildGate(A: Assembler): void {
     // standing proud reads as a paint splash rather than as exposed clay block.
     const sp = Math.round(w * h * 0.05);
     for (let i = 0; i < sp; i++) {
-      const g = spallPatch(rng, rng.range(0.24, 0.7), rng.range(0.22, 0.6), 0.022);
+      const g = spallPatch(rng.range(0.24, 0.7), rng.range(0.22, 0.6), 0.022);
       A.addOnce(
         'brick_fine',
         g,

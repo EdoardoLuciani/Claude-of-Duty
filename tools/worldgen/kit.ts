@@ -614,7 +614,6 @@ export function doorUnit<T extends WallOpening>(
   A: GeometrySink,
   pm: THREE.Matrix4,
   o: T,
-  rng: Rng,
   opts: DoorOptions = {}
 ): T {
   const t = opts.t ?? 0.34;
@@ -1291,7 +1290,7 @@ export function pockGeometry(rng: Rng, r = 0.05): THREE.BufferGeometry {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  paintMasks(g, (x, y, z, nx, ny, nz, out): void => {
+  paintMasks(g, (x, y, _z, _nx, _ny, _nz, out): void => {
     // Wear (exposed substrate) and AO are strongest in the crater floor; the
     // raised rim is cleaner and catches light, which is what sells the depth.
     const t = Math.min(1, Math.hypot(x, y) / (r * 0.8));
@@ -1305,7 +1304,7 @@ export function pockGeometry(rng: Rng, r = 0.05): THREE.BufferGeometry {
 }
 
 /** A crumbled corner / spalled patch: exposes the substrate under the render. */
-export function spallPatch(rng: Rng, w: number, h: number, depth = 0.03): THREE.ExtrudeGeometry {
+export function spallPatch(w: number, h: number, depth = 0.03): THREE.ExtrudeGeometry {
   const g = polyPrism(
     ((): number[][] => {
       const pts = [];
@@ -1320,7 +1319,7 @@ export function spallPatch(rng: Rng, w: number, h: number, depth = 0.03): THREE.
     depth
   );
   g.rotateX(Math.PI / 2);
-  paintMasks(g, (x, y, z, nx, ny, nz, out): void => {
+  paintMasks(g, (_x, _y, _z, _nx, _ny, nz, out): void => {
     out[0] = 0.3;
     out[1] = 0.55 + 0.3 * (1 - Math.abs(nz));
     out[2] = 0.5 * (1 - Math.abs(nz)) + 0.2;

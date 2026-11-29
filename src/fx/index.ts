@@ -749,7 +749,7 @@ export class FxSystem {
     this.viewLights?.update(dt);
     this._debugTick?.(dt);
     this.ambience.sunFactor = this._sunFactor;
-    this.ambience.update(dt, this.now, ctx.camera);
+    this.ambience.update(dt, ctx.camera);
   }
 
   lateUpdate(dt: number, ctx: FxContext): void {

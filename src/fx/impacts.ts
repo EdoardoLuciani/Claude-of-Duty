@@ -864,7 +864,7 @@ function glass(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like): void {
 }
 
 /** Water: a column that rises and collapses, droplets, an expanding ripple. */
-function water(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number): void {
+function water(fx: ImpactFx, p: Vec3Like, n: Vec3Like, _inc: Vec3Like, e: number): void {
   const rng = fx.rng;
   const q = fx.pScale;
   let s;

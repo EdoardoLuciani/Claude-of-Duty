@@ -695,7 +695,7 @@ function buildFacade(
         const o = { x: bx, y: doorH / 2, w: usable ? 1.8 : 1.12, h: doorH, kind };
         pushOpening(o);
         deco.push((): WallOpening => {
-          return doorUnit(kitA, pm, o, rng, {
+          return doorUnit(kitA, pm, o, {
             t,
             // Rest usable leaves against the inner return, outside traversal.
             open: usable ? Math.PI / 2 : 0,
@@ -814,7 +814,7 @@ function buildFacade(
         }
         const bwid = Math.min(bw - 0.35, 2.6);
         deco.push((): void => {
-          doorUnit(kitA, pm, o, rng, {
+          doorUnit(kitA, pm, o, {
             t,
             open: floorIsEnterable(spec, f) ? Math.PI / 2 : 0,
             leafKey: 'wood_dark',
@@ -881,7 +881,7 @@ function buildFacade(
     raggedAmp: 0.55,
     jag: isTop && !spec.ruin ? 0.03 : 0,
     warp: 0.02,
-    paint: (x, wy, z, nx, ny, nz, out): void => {
+    paint: (x, wy, z, _nx, _ny, _nz, out): void => {
       // extra grime toward the base of the ground floor and under the eaves
       const base = f === 0 ? Math.max(0, 1 - wy / 1.4) : 0;
       const n = fbm3(x * 0.7, wy * 0.7, z * 0.7, 2);
@@ -977,7 +977,7 @@ function buildFacade(
     const sy = rng.range(0.4, h - 0.5);
     const pw = rng.range(0.35, 1.0);
     const ph = rng.range(0.3, 0.8);
-    const g = spallPatch(rng, pw, ph, 0.03);
+    const g = spallPatch(pw, ph, 0.03);
     // A patch is surface finish; it cannot span a real opening.
     if (inOpening(sx, sy, pw * 0.5, ph * 0.5, wallHoles, 0.12)) {
       g.dispose();
@@ -992,7 +992,7 @@ function buildFacade(
     const py = rng.range(0.5, h - 1.2);
     const pw = rng.range(0.6, 1.4);
     const ph = rng.range(0.5, 1.1);
-    const g = spallPatch(rng, pw, ph, 0.02);
+    const g = spallPatch(pw, ph, 0.02);
     // Same value family as the wall: a bright white patch on cream render reads
     // as a sheet of paper stuck to the building.
     if (!inOpening(px, py, pw * 0.5, ph * 0.5, wallHoles, 0.12)) {
@@ -1374,14 +1374,14 @@ function buildInterior(
           rng,
           warp: 0.012,
           bevel: 0.012,
-          paint: (px, py, pz, nx, ny, nz, out): void => {
+          paint: (_px, py, _pz, _nx, _ny, _nz, out): void => {
             const base = Math.max(0, 1 - py / 1.1);
             out[1] = Math.min(1, out[1] + base * base * 0.5);
             out[2] = Math.min(1, out[2] + base * base * 0.35);
           },
         });
         for (const hole of holes) {
-          doorUnit(A, pm, hole, rng, { t: it, leaf: false });
+          doorUnit(A, pm, hole, { t: it, leaf: false });
         }
       }
     }

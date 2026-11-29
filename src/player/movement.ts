@@ -389,7 +389,7 @@ export class Movement {
     if (v.y < -MOVE.terminalSpeed) v.y = -MOVE.terminalSpeed;
 
     // ---- ledge detection (before the move, so we never fight the wall) ---
-    if (this._tryLedge(h, wish, wishLen, cmd, forwardIntent)) {
+    if (this._tryLedge(wish, wishLen, cmd, forwardIntent)) {
       this._publish();
       return;
     }
@@ -850,7 +850,6 @@ export class Movement {
   }
 
   _tryLedge(
-    h: number,
     wish: THREE.Vector3,
     wishLen: number,
     cmd: MovementInput,

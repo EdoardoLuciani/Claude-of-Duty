@@ -81,7 +81,7 @@ function stubAgent(over: Partial<Agent> = {}): Agent {
   );
 
   cover.pick = (): null => null;
-  cover.peekOffset = (c, _t, _e, out): number => {
+  cover.peekOffset = (_c, _t, _e, out): number => {
     out.copy(a.coverPos);
     return 0;
   };

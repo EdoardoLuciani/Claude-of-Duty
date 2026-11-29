@@ -640,7 +640,7 @@ export function wallPanel(
 
   // Masks: reveals (normals in the panel plane) get crevice grime + AO, the
   // bottom of the wall gets the dirt splash, chamfers get wear.
-  paintMasks(geo, (x, y, z, nx, ny, nz, out): void => {
+  paintMasks(geo, (x, y, z, _nx, ny, nz, out): void => {
     const face = Math.abs(nz);
     const reveal = 1 - face;
     const n = fbm3(x * 2.3, y * 2.1, z * 2.7, 2);
