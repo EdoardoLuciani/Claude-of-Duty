@@ -119,7 +119,7 @@ class FxStage {
       .addScaledVector(target.tangent, u)
       .addScaledVector(target.bitangent, v);
     this.hitNormal.copy(target.normal);
-    if (target.world && fx.physics?.raycast) {
+    if (target.world) {
       // Re-trace so the hit sits on the real surface (and picks up its normal
       // and material) rather than on the plane through the first hit.
       this.tmpA.copy(this.hitPoint).addScaledVector(this.hitNormal, 1.2);
@@ -190,7 +190,7 @@ class FxStage {
     const ph = fx.physics;
     let best: Pick<FxTargetFrame, 'point' | 'normal' | 'surface' | 'distance'> | null = null;
     let bestDist = Infinity;
-    if (ph?.raycast && ph.staticWorld.triCount > 0) {
+    if (ph.staticWorld.triCount > 0) {
       // Dense 9x7 probes find facing walls rather than skipping to grazing props.
       // Record hits, then score coplanar support so a broad wall beats a centred
       // post or narrow pillar. Prefer targets in the 1.5-9 m screenshot band.
@@ -259,7 +259,7 @@ class FxStage {
       t.point.copy(best.point);
       t.normal.copy(best.normal);
       t.surface = best.surface;
-      t.world = ph?.staticWorld ?? null;
+      t.world = ph.staticWorld;
       t.distance = best.distance;
     } else {
       // Nothing close enough to shoot: stage the burst on a virtual plane in

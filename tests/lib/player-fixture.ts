@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 
 import type { EngineContext } from '../../src/core/context.ts';
 import { Rng } from '../../src/core/rng.ts';
+import { PhysicsSystem } from '../../src/physics/index.ts';
 import { CameraRig } from '../../src/player/camera.ts';
 import { HealController } from '../../src/player/heal.ts';
 import { Health } from '../../src/player/health.ts';
@@ -15,6 +16,7 @@ import type { WeaponDef } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { ReticleMaterials } from '../../src/weapons/materials-tsl.ts';
 import { Viewmodel } from '../../src/weapons/viewmodel.ts';
+import { createTestContext } from './context.ts';
 import { fixture } from './fixture.ts';
 
 /** Real viewmodel state, with rendering/hand presentation held inert by each test. */
@@ -84,8 +86,9 @@ export function initializeWeaponStates(
   }
 }
 
-export function inertProjectileSim(ctx: EngineContext): ProjectileSim {
-  const sim = new ProjectileSim(ctx);
+/** A sim that never spawns, so its physics is never queried. */
+export function inertProjectileSim(): ProjectileSim {
+  const sim = new ProjectileSim(createTestContext({ providers: { physics: new PhysicsSystem() } }));
   sim.spawn = (): null => null;
   sim.clear = (): void => {};
   return sim;

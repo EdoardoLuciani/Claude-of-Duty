@@ -116,7 +116,6 @@ export const ease: Record<string, (t: number) => number> = {
 };
 
 export interface PoolRecord {
-  readonly node: null;
   alive: boolean;
   t: number;
   life: number;
@@ -133,7 +132,6 @@ export class Pool {
 
   constructor(count: number) {
     this.items = Array.from({ length: count }, (_, i): PoolRecord => ({
-      node: null,
       alive: false,
       t: 0,
       life: 1,

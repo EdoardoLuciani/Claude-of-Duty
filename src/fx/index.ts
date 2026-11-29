@@ -35,23 +35,30 @@ import { V, cone } from './util.ts';
 type FxEventMap = EngineEventMap;
 export type FxContext = Pick<
   EngineContext,
-  'scene' | 'viewScene' | 'camera' | 'viewCamera' | 'config' | 'time' | 'rng' | 'events' | 'peek'
+  | 'scene'
+  | 'viewScene'
+  | 'camera'
+  | 'viewCamera'
+  | 'config'
+  | 'time'
+  | 'rng'
+  | 'events'
+  | 'get'
+  | 'peek'
 >;
 type DecalOptions = Parameters<DecalSystem['add']>[0];
 /** Projection inputs and world/time bookkeeping belong to FX, not its callers. */
 export type FxDecalOptions = Partial<
   Omit<DecalOptions, 'point' | 'normal' | 'world' | 'now' | 'mask'>
 > & {
-  noFallback?: boolean;
   primaryImpact?: boolean;
 };
 export class FxSystem {
   declare ctx: FxContext;
   declare rng: Rng;
   declare render: EngineSystems['render'] | null;
-  declare _physics: EngineSystems['physics'] | null;
+  declare physics: EngineSystems['physics'];
   declare _audio: EngineSystems['audio'] | null;
-  gravity: number = UNITS.gravity;
   now: number = 0;
   declare _atlas: { texture: THREE.Texture; cols: number; size: number };
   declare _decalAtlas: {
@@ -100,13 +107,13 @@ export class FxSystem {
   declare _suppressDecals: boolean;
   _warmScene: THREE.Scene | null = null;
   static readonly id = 'fx';
-  static readonly deps: SystemId[] = ['render', 'materials'];
+  static readonly deps: SystemId[] = ['render', 'materials', 'physics'];
 
   async init(ctx: FxContext): Promise<void> {
     this.ctx = ctx;
     this.rng = ctx.rng.fork();
     this.render = ctx.peek('render');
-    this._physics = ctx.peek('physics');
+    this.physics = ctx.get('physics');
     this._audio = ctx.peek('audio');
 
     const q = ctx.config.q;
@@ -216,8 +223,8 @@ export class FxSystem {
       maxAngle: 62,
       depth: 0.08,
       flip: false,
-      world: null,
-      mask: 0xffff,
+      world: this.physics.staticWorld,
+      mask: this.physics.MASK.WORLD,
       now: 0,
     };
 
@@ -365,11 +372,6 @@ export class FxSystem {
     const peak = key * 0.4 * clamp(strength, 0, 2.2);
     // Lift 4 cm off the bore: an on-axis source grazes the receiver (N.L ~0.15).
     pool.flash(x, y + 0.04, z, r, g, b, peak, VIEW_FLASH_TIME, VIEW_FLASH_DECAY, 1.6, 2);
-  }
-
-  get physics(): EngineSystems['physics'] | undefined {
-    if (!this._physics) this._physics = this.ctx.peek('physics');
-    return this._physics ?? undefined;
   }
 
   /** Electrical arcs from the exposed cache controller, also on completion. */
@@ -539,10 +541,6 @@ export class FxSystem {
     o.depth = opts.depth ?? Math.max(0.04, o.size * 0.32);
     o.flip = opts.flip ?? this.rng.float() < 0.5;
     o.now = this.now;
-    const ph = this.physics;
-    o.world = ph?.staticWorld ?? null;
-    o.mask = ph?.MASK.WORLD ?? 0xffff;
-    if (opts.noFallback && !o.world) return false;
     const ok = this.decals.add(o);
     if (ok) this.stats.decals++;
     return ok;
@@ -559,16 +557,14 @@ export class FxSystem {
     let nx = 0;
     let ny = 1;
     let nz = 0;
-    if (ph?.raycast) {
-      const hit = ph.raycast(this._tmpA, this._tmpB, radius * 1.5 + 1, ph.MASK.WORLD);
-      if (hit.hit) {
-        px = hit.point.x;
-        py = hit.point.y;
-        pz = hit.point.z;
-        nx = hit.normal.x;
-        ny = hit.normal.y;
-        nz = hit.normal.z;
-      }
+    const hit = ph.raycast(this._tmpA, this._tmpB, radius * 1.5 + 1, ph.MASK.WORLD);
+    if (hit.hit) {
+      px = hit.point.x;
+      py = hit.point.y;
+      pz = hit.point.z;
+      nx = hit.normal.x;
+      ny = hit.normal.y;
+      nz = hit.normal.z;
     }
     this._tmpA.set(px, py, pz);
     this._tmpB.set(nx, ny, nz);
@@ -586,7 +582,6 @@ export class FxSystem {
   /** Blood on whatever is behind the body we just hit. */
   bloodSpatterBehind(point: THREE.Vector3Like, incident: THREE.Vector3Like): void {
     const ph = this.physics;
-    if (!ph?.raycast) return;
     this._tmpA.copy(point);
     this._tmpB.copy(incident);
     const hit = ph.raycast(this._tmpA, this._tmpB, 2.6, ph.MASK.WORLD);
@@ -680,20 +675,17 @@ export class FxSystem {
       s.seed = rng.float();
       this.emitLit(s);
     }
-    const ph = this.physics;
-    if (ph?.groundHeight) {
-      const gy = ph.groundHeight(e.point.x, e.point.z, e.point.y + 1);
-      if (Number.isFinite(gy)) {
-        this._tmpA.set(e.point.x, gy, e.point.z);
-        this._tmpB.set(0, 1, 0);
-        this.addDecal(this._tmpA, this._tmpB, {
-          tile: this.rng.float() < 0.5 ? D.BLOOD_A : D.BLOOD_B,
-          size: this.rng.range(0.5, 0.9),
-          life: 120,
-          fade: 0.85,
-          maxAngle: 80,
-        });
-      }
+    const gy = this.physics.groundHeight(e.point.x, e.point.z, e.point.y + 1);
+    if (Number.isFinite(gy)) {
+      this._tmpA.set(e.point.x, gy, e.point.z);
+      this._tmpB.set(0, 1, 0);
+      this.addDecal(this._tmpA, this._tmpB, {
+        tile: this.rng.float() < 0.5 ? D.BLOOD_A : D.BLOOD_B,
+        size: this.rng.range(0.5, 0.9),
+        life: 120,
+        fade: 0.85,
+        maxAngle: 80,
+      });
     }
   }
 
@@ -703,14 +695,11 @@ export class FxSystem {
     this.now = this.ctx.time.elapsed;
     const rng = this.rng;
     const cam = this.ctx.camera;
-    const ph = this.physics;
     const x = cam.position.x;
     const z = cam.position.z;
     let y = cam.position.y - UNITS.playerHeight + UNITS.eyeOffset;
-    if (ph?.groundHeight) {
-      const gy = ph.groundHeight(x, z, cam.position.y + 1);
-      if (Number.isFinite(gy)) y = gy;
-    }
+    const gy = this.physics.groundHeight(x, z, cam.position.y + 1);
+    if (Number.isFinite(gy)) y = gy;
     const strength = clamp((v - 3) / 7, 0.2, 1.3);
     for (let i = 0; i < Math.round(7 * this.pScale * strength) + 2; i++) {
       const a = rng.float() * 6.283;

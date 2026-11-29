@@ -59,8 +59,8 @@ for (const height of [0.2, 1, 1.78]) {
             }),
             _sky: null,
             agents: [actor],
-            _phys: fixture<NonNullable<AiSystem['_phys']>>({
-              staticWorld: fixture<NonNullable<AiSystem['_phys']>['staticWorld']>({ dirty: false }),
+            phys: fixture<NonNullable<AiSystem['phys']>>({
+              staticWorld: fixture<NonNullable<AiSystem['phys']>['staticWorld']>({ dirty: false }),
             }),
             _mvp: new Matrix4(),
             _sphere: new Sphere(),

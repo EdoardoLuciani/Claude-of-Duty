@@ -343,9 +343,9 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   const world = new WorldSystem();
   world.spawnPoints = [island, far];
   ai.ctx = createTestContext({ providers: { world } });
-  ai._phys = brainPhysics();
-  ai._phys.checkCapsule = (): boolean => true;
-  ai._phys.groundHeight = (): number => 0;
+  ai.phys = brainPhysics();
+  ai.phys.checkCapsule = (): boolean => true;
+  ai.phys.groundHeight = (): number => 0;
   ai.rng = makeRng(0.2);
   ai.agents = [];
   ai.squads = [];

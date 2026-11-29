@@ -880,7 +880,7 @@ for (const noDamage of [false, true]) {
   actor(f, 4, { layer: f.phys.LAYER.PLAYER, radius: 0.1, owner: player });
   const ai = new AiSystem();
   applyDefinedPatch(ai, {
-    _phys: f.phys,
+    phys: f.phys,
     ctx: createTestContext({ events: f.events }),
     _fireEvent: {
       actor: null,
@@ -953,7 +953,7 @@ for (const friendly of [true, false]) {
   };
   const ai = new AiSystem();
   applyDefinedPatch(ai, {
-    _phys: f.phys,
+    phys: f.phys,
     agents: [],
     stats: checkedFixture<AiSystem['stats']>({ friendlyHolds: 0 }),
     _fireEvent: {
@@ -1091,6 +1091,7 @@ for (const friendly of [true, false]) {
   applyDefinedPatch(fx, {
     ctx: createTestContext(),
     rng: new Rng(123),
+    physics: new PhysicsSystem(),
     pScale: 1,
     stats: { spawned: 0, decals: 0, live: 0 },
     emitLit: (s): number => particles.push({ ...s }),

@@ -9,18 +9,18 @@ export const GRENADE_FUSE = 3.5;
 export const GRENADE_RADIUS = 10; // m
 export const GRENADE_DAMAGE = 250;
 
-export interface LiveGrenade<Body extends RigidBody | undefined = RigidBody | undefined> {
-  body: Body;
+export interface LiveGrenade {
+  body: RigidBody;
   mesh: Object3D;
   fuse: number;
   /** Thrower captured at spawn. */
   source: unknown;
 }
 
-type GrenadePhysics = Pick<EngineSystems['physics'], 'removeRigidBody'> | null;
+type GrenadePhysics = Pick<EngineSystems['physics'], 'removeRigidBody'>;
 
 function removeGrenade(grenade: LiveGrenade, physics: GrenadePhysics): void {
-  if (grenade.body && physics?.removeRigidBody) physics.removeRigidBody(grenade.body);
+  physics.removeRigidBody(grenade.body);
   grenade.mesh.removeFromParent();
 }
 
@@ -44,7 +44,7 @@ export function updateGrenades(
     // Emit before cleanup, with an independent position for listeners to retain.
     ctx.events.emit('explosion', {
       kind: 'grenade',
-      position: new Vector3().copy(grenade.body?.position ?? grenade.mesh.position),
+      position: new Vector3().copy(grenade.body.position),
       radius: GRENADE_RADIUS,
       damage: GRENADE_DAMAGE,
       source: grenade.source,

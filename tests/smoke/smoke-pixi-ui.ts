@@ -363,7 +363,6 @@ for (let i = 0; i < 8; i++)
 feed.update(0.16);
 assert.equal(feed.pool.items.filter((x): boolean => x.alive).length, 6);
 assert.equal(Math.max(...feed.rows.map((r): number => r.sequence)), 8);
-assert(feed.pool.items.every((x): boolean => x.node === null));
 feed.update(0);
 assert(feed.rows.some((r): boolean => r.headshot && r.alpha === 1));
 feed.update(6);

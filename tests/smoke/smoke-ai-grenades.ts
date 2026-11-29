@@ -21,7 +21,7 @@ function fixture(): {
 } {
   const phys = new PhysicsSystem(),
     ai = new AiSystem();
-  ai._phys = phys;
+  ai.phys = phys;
   const weapons = new WeaponSystem();
   weapons.createGrenade = (): THREE.Mesh => new THREE.Mesh();
   ai.ctx = createTestContext({ providers: { weapons } });

@@ -273,7 +273,7 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   const events = new EventBus();
   phys.ctx = createTestContext({ events });
   const ai = makeAi();
-  ai._phys = phys;
+  ai.phys = phys;
   ai.ctx = createTestContext({ events });
   ai.ctx.time.frame = 1;
   ai._flashGain = ai._flashLight = (): number => 0;

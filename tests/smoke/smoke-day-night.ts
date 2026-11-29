@@ -172,8 +172,8 @@ assert.equal(shadowSetups, 1);
     canRollback: captureMethod(AiSystem.prototype, 'canRollback'),
     agents: [a],
     ctx: createTestContext({ camera, providers }),
-    phys: fixture<NonNullable<AiSystem['_phys']>>({
-      staticWorld: fixture<NonNullable<AiSystem['_phys']>['staticWorld']>({ dirty: false }),
+    phys: fixture<NonNullable<AiSystem['phys']>>({
+      staticWorld: fixture<NonNullable<AiSystem['phys']>['staticWorld']>({ dirty: false }),
     }),
     _frustum: new THREE.Frustum(),
     _mvp: new THREE.Matrix4(),
