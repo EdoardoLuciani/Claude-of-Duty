@@ -223,8 +223,8 @@ export class FxSystem {
       maxAngle: 62,
       depth: 0.08,
       flip: false,
-      world: null,
-      mask: 0xffff,
+      world: this.physics.staticWorld,
+      mask: this.physics.MASK.WORLD,
       now: 0,
     };
 
@@ -541,9 +541,6 @@ export class FxSystem {
     o.depth = opts.depth ?? Math.max(0.04, o.size * 0.32);
     o.flip = opts.flip ?? this.rng.float() < 0.5;
     o.now = this.now;
-    const ph = this.physics;
-    o.world = ph.staticWorld;
-    o.mask = ph.MASK.WORLD;
     const ok = this.decals.add(o);
     if (ok) this.stats.decals++;
     return ok;

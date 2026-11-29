@@ -119,6 +119,8 @@ interface WeaponStats {
   live: number;
   fired: number;
 }
+/** Seconds a dropped magazine stays in the world; also its debris body lifetime. */
+const DROPPED_MAG_LIFETIME = 22;
 interface DroppedMagazine {
   group: THREE.Object3D;
   body: ReturnType<EngineSystems['physics']['spawnDebris']> | null;
@@ -300,6 +302,7 @@ export class WeaponSystem {
   async init(ctx: EngineContext): Promise<void> {
     this.ctx = ctx;
     this.rng = ctx.rng.fork();
+    this.physics = ctx.get('physics');
     this._sim = new ProjectileSim(ctx);
     this._viewmodel = new Viewmodel(ctx, this.mats);
     await this.viewmodel.loadArms();
@@ -363,7 +366,6 @@ export class WeaponSystem {
     this.viewmodel.setActive(this.activeId);
     this.viewmodel.play('draw');
 
-    this.physics = ctx.get('physics');
     // Player hooks (all optional: the viewmodel works standalone).
     this.player = ctx.peek('player');
     this.fx = ctx.peek('fx');
@@ -906,8 +908,7 @@ export class WeaponSystem {
     this._clearGrenades();
     for (const p of this._droppedMags) {
       p.group.visible = false;
-      if (p.body) this.physics.removeRigidBody(p.body);
-      p.body = null;
+      this._releaseMagBody(p);
       p.until = 0;
     }
     this.owned = new Set(['rifle', 'pistol']);
@@ -1359,11 +1360,16 @@ export class WeaponSystem {
       size: Math.max(0.02, w.magLen * 0.28),
       surface: 'rubber',
       mass: 0.38,
-      lifetime: 22,
+      lifetime: DROPPED_MAG_LIFETIME,
       restitution: 0.18,
       object3D: proxy.group,
     });
-    proxy.until = this.ctx.time.elapsed + 22;
+    proxy.until = this.ctx.time.elapsed + DROPPED_MAG_LIFETIME;
+  }
+
+  _releaseMagBody(p: DroppedMagazine): void {
+    if (p.body) this.physics.removeRigidBody(p.body);
+    p.body = null;
   }
 
   /** Two reusable world-space magazine props per weapon. */
@@ -1397,8 +1403,7 @@ export class WeaponSystem {
     // Reuse the oldest.
     let best = pool[0];
     for (const p of pool) if (p.until < best.until) best = p;
-    if (best.body) this.physics.removeRigidBody(best.body);
-    best.body = null;
+    this._releaseMagBody(best);
     return best;
   }
 
@@ -1907,10 +1912,7 @@ export class WeaponSystem {
       for (const p of this._droppedMags) {
         if (p.group.visible && p.until && now > p.until) {
           p.group.visible = false;
-          if (p.body) {
-            this.physics.removeRigidBody(p.body);
-            p.body = null;
-          }
+          this._releaseMagBody(p);
         }
       }
     }
@@ -2028,7 +2030,7 @@ export class WeaponSystem {
     this._clearGrenades();
     for (const p of this._droppedMags) {
       p.group.removeFromParent();
-      if (p.body) this.physics.removeRigidBody(p.body);
+      this._releaseMagBody(p);
     }
     this._droppedMags.length = 0;
     this._pickups?.dispose();

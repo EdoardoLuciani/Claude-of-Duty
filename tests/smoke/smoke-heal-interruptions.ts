@@ -60,7 +60,7 @@ function fixture(activeId: WeaponId = 'rifle'): HealFixture {
   });
   weapons.ctx = ctx;
   weapons.player = player;
-  weapons.sim = inertProjectileSim(ctx);
+  weapons.sim = inertProjectileSim();
   weapons.stats = { tris: 0, drawCalls: 0, live: 0, fired: 0 };
   weapons.viewmodel = presentationViewmodel(ctx);
   initializeWeaponStates(weapons, {

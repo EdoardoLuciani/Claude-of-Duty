@@ -97,7 +97,7 @@ wp.ctx.events.on('explosion', (payload): void => {
   events.push({ type: 'explosion', payload });
 });
 wp.rng = new Rng(0x1234abcd);
-wp.sim = inertProjectileSim(wp.ctx);
+wp.sim = inertProjectileSim();
 wp.stats = { tris: 0, drawCalls: 0, live: 0, fired: 0 };
 const vm = presentationViewmodel(wp.ctx, calls);
 wp.viewmodel = vm;

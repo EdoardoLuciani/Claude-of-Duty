@@ -38,7 +38,6 @@ export interface RigidBodyOptions {
   ccd?: boolean;
   lifetime?: number;
   object3D?: THREE.Object3D | null;
-  userData?: unknown;
   onSleep?: ((body: RigidBody) => void) | null;
   onImpact?:
     | ((
@@ -84,7 +83,6 @@ export class RigidBody {
   declare ccd: boolean;
   declare lifetime: number;
   declare object3D: THREE.Object3D | null;
-  declare userData: unknown;
   declare onSleep: RigidBodyOptions['onSleep'];
   declare onImpact: RigidBodyOptions['onImpact'];
   declare probes: Float32Array;
@@ -138,7 +136,6 @@ export class RigidBody {
     this.lifetime = opts.lifetime ?? Infinity;
 
     this.object3D = opts.object3D ?? null;
-    this.userData = opts.userData ?? null;
     this.onSleep = opts.onSleep ?? null;
     this.onImpact = opts.onImpact ?? null;
 

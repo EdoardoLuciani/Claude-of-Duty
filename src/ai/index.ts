@@ -227,7 +227,7 @@ export class AiSystem {
   declare _off: Array<() => void>;
   declare _planningAlive?: Set<number>;
   declare _sky: SkySystem | null;
-  declare _phys: PhysicsSystem | null;
+  declare phys: PhysicsSystem;
 
   static readonly id = 'ai';
   static readonly deps: SystemId[] = ['physics', 'world', 'models', 'weapons'];
@@ -235,6 +235,7 @@ export class AiSystem {
   async init(ctx: EngineContext): Promise<void> {
     this.ctx = ctx;
     this.rng = ctx.rng.fork();
+    this.phys = ctx.get('physics');
     this.root.name = 'ai';
     ctx.scene.add(this.root);
 
@@ -586,10 +587,6 @@ export class AiSystem {
     return v;
   }
 
-  get phys(): PhysicsSystem {
-    return this._phys ?? (this._phys = this.ctx.get('physics'));
-  }
-
   async _buildNav(): Promise<void> {
     const phys = this.phys,
       models = this.ctx.peek('models');
@@ -654,7 +651,6 @@ export class AiSystem {
   playerPosition(out: THREE.Vector3, sample = 0): THREE.Vector3 {
     const p = this.ctx.peek('player');
     if (p) {
-      const src = p.position;
       const h = p.height;
       const c = p.hitbox;
       const y =
@@ -667,11 +663,11 @@ export class AiSystem {
       // Camera recoil, bob and death-camera motion must not create fake targets.
       if (c) {
         const top = c.by + c.radius;
-        const py = sample === 1 ? top - 0.12 : Math.min(src.y + y, top - 0.12);
+        const py = sample === 1 ? top - 0.12 : Math.min(p.position.y + y, top - 0.12);
         const t = Math.max(0, Math.min(1, (py - c.ay) / Math.max(0.01, c.by - c.ay)));
         return out.set(c.ax + (c.bx - c.ax) * t, py, c.az + (c.bz - c.az) * t);
       }
-      return out.set(src.x, src.y + y, src.z);
+      return out.set(p.position.x, p.position.y + y, p.position.z);
     }
     out.setFromMatrixPosition(this.ctx.camera.matrixWorld);
     out.y -= 0.1;

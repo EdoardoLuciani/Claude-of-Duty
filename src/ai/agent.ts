@@ -3279,9 +3279,9 @@ export class Agent {
     // Colliders are created in HITBOXES order and only ever cleared together.
     for (let i = 0; i < this.colliders.length; i++) {
       const c = this.colliders[i];
-      const [, a, b] = HITBOXES[i];
-      an.bonePos(a, this._boneA);
-      an.bonePos(b, this._boneB);
+      const box = HITBOXES[i];
+      an.bonePos(box[1], this._boneA);
+      an.bonePos(box[2], this._boneB);
       c.setSegment(
         this._boneA.x,
         this._boneA.y,

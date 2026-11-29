@@ -412,7 +412,7 @@ for (const motion of [
   player.setAdsProgress = (): void => {};
   wp.ctx = ctx;
   wp.rng = new Rng(1);
-  wp.sim = inertProjectileSim(ctx);
+  wp.sim = inertProjectileSim();
   wp.stats = { tris: 0, drawCalls: 0, live: 0, fired: 0 };
   const vm = presentationViewmodel(ctx);
   wp.viewmodel = vm;

@@ -47,7 +47,7 @@ Object.assign(
       camera,
       providers: { sky: fixture<EngineSystems['sky']>(sky), physics: phys },
     }),
-    _phys: phys,
+    phys: phys,
     _frustum: new Frustum(),
     _mvp: new Matrix4(),
     _sphere: new Sphere(),

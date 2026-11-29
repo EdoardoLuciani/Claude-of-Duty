@@ -170,8 +170,8 @@ ctx.events.on('hud:heard', (payload): number => heard.push({ type: 'hud:heard', 
 const ai = new AiSystem();
 ai.ctx = ctx;
 ai.agents = [front, behind, fartherBehind, farFront, idleFront, alertFront];
-ai._phys = brainPhysics();
-ai._phys.lineOfSight = (_from, to): boolean => {
+ai.phys = brainPhysics();
+ai.phys.lineOfSight = (_from, to): boolean => {
   sampleY.push(to.y);
   return true;
 };

@@ -127,7 +127,6 @@ export interface ColliderOptions {
   damageScale?: number;
   enabled?: boolean;
   onHit?: ((hit: unknown, damage: number, ix: number, iy: number, iz: number) => void) | null;
-  userData?: Record<string, unknown> | null;
   p0?: THREE.Vector3;
   p1?: THREE.Vector3;
   center?: THREE.Vector3;
@@ -150,7 +149,6 @@ export class Collider {
   declare onHit:
     | ((hit: unknown, damage: number, ix: number, iy: number, iz: number) => void)
     | null;
-  declare userData: Record<string, unknown> | null;
 
   ax: number = 0;
   ay: number = 0;
@@ -177,7 +175,6 @@ export class Collider {
     this.damageScale = opts.damageScale ?? 1;
     this.enabled = opts.enabled !== false;
     this.onHit = opts.onHit ?? null;
-    this.userData = opts.userData ?? null;
     if (opts.p0 && opts.p1) {
       this.setSegment(opts.p0.x, opts.p0.y, opts.p0.z, opts.p1.x, opts.p1.y, opts.p1.z);
     }

@@ -144,6 +144,7 @@ export function brainAi(
     providers: { physics, ...(player ? { player } : {}) },
   });
   ai.ctx.time.dt = 1 / 60;
+  ai.phys = physics;
   return ai;
 }
 
