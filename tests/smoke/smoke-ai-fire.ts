@@ -11,13 +11,7 @@ import * as THREE from 'three';
  *   bun test ./tests/smoke/smoke-ai-fire.ts
  */
 import type { Agent } from '../../src/ai/agent.ts';
-import {
-  STATE,
-  FIRE_BLOCK,
-  PATH_OUTCOME,
-  RELOCATE_GIVE_UP,
-  PEEK_WAIT_GIVE_UP,
-} from '../../src/ai/agent.ts';
+import { STATE, FIRE_BLOCK, RELOCATE_GIVE_UP, PEEK_WAIT_GIVE_UP } from '../../src/ai/agent.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
 import { CoverMap } from '../../src/ai/nav.ts';
@@ -179,7 +173,7 @@ function run(
   const a = stubAgent({ cover: farCover(), repathTimer: 9 });
   wirePath(a);
   a.ai.requestPath = (_from, _to, _out, completion): PathResult => {
-    completion.outcome = PATH_OUTCOME.UNREACHABLE;
+    completion.outcome = 'unreachable';
     return completion;
   };
   const shots = attachShots(a);

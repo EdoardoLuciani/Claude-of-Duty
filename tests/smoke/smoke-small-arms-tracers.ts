@@ -207,7 +207,6 @@ const agent = makeAgent({
     open: 0,
     enclosure: 0,
     meanFree: 0,
-    ceiling: 0,
   };
   audio.actx = fixture<AudioContext>({ currentTime: 0 });
   audio.mixer = fixture<NonNullable<AudioSystem['mixer']>>({ duck(): void {} });

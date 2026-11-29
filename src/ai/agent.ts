@@ -50,13 +50,6 @@ export type AiState = (typeof STATE)[keyof typeof STATE];
 
 export { STATE };
 
-export const PATH_OUTCOME = Object.freeze({
-  SUCCESS: 'success',
-  DEFERRED: 'deferred',
-  INVALID: 'invalid',
-  UNREACHABLE: 'unreachable',
-});
-
 export const FIRE_BLOCK = Object.freeze({
   ACQUIRING: 'acquiring',
   RELOCATING: 'relocating',
@@ -180,7 +173,6 @@ export class Agent {
   declare def: AiVariant;
   declare scale: number;
   declare bones: ReturnType<typeof RIG.createSkeleton>['bones'];
-  declare skeleton: THREE.Skeleton;
   declare mesh: THREE.SkinnedMesh;
   group: THREE.Group = new THREE.Group();
   declare mass: number;
@@ -387,7 +379,6 @@ export class Agent {
 
     const { bones, skeleton, root } = RIG.createSkeleton();
     this.bones = bones;
-    this.skeleton = skeleton;
     this.mesh = new THREE.SkinnedMesh(def.geometry, def.material);
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
@@ -413,9 +404,9 @@ export class Agent {
     // animator pass and a same-frame ragdoll hand-off.
     this.group.updateMatrixWorld(true);
 
+    this.rng.u32(); // Preserve the actor stream formerly consumed by the animator fork.
     this.animator = new Animator(RIG, bones, {
       weapon: def.weapon,
-      rng: this.rng.fork(),
       scale: this.scale,
       probe: (x, z, fromY, out): boolean => this.ai.probeGround(x, z, fromY, out),
     });
@@ -1964,7 +1955,7 @@ export class Agent {
     // Validate actual feet and goal; do not hide a bad start by snapping it.
     const result = this.ai.requestPath(this.position, dest, this.path, this._pathCompletion, this);
     this.pathOutcome = result.outcome;
-    if (result.outcome === PATH_OUTCOME.DEFERRED) {
+    if (result.outcome === 'deferred') {
       // A deferral leaves the active route and the last resolved diagnostics alone.
       this.pathPending = true;
       if (result.reason === 'attachment-pending') this._waitingNav = true;
@@ -2695,7 +2686,7 @@ export class Agent {
       // Stop retrying an unexecutable objective. The brain may choose another;
       // stranded actors keep the bounded watchdog, including visibility checks.
       this.recoveryOutcome = 'failed';
-      this.pathOutcome = PATH_OUTCOME.INVALID;
+      this.pathOutcome = 'invalid';
       this.pathReason = 'execution-blocked';
       if (this.pathObjective === 'local') this.pathObjective = 'move';
       this.hasMoveTarget = false;

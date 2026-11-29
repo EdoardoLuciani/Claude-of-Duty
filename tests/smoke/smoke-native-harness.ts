@@ -5,12 +5,7 @@ import { chromium, type LaunchOptions } from 'playwright';
 
 import type { trackNodeBuilders } from '../../src/dev/native-builds.ts';
 import { launchChromium } from '../../tools/lib/browser-harness.ts';
-import {
-  advanceClipTo,
-  waitForGame,
-  verifyNative,
-  captureNative,
-} from '../../tools/lib/native-render.ts';
+import { advanceClipTo, waitForGame, captureNative } from '../../tools/lib/native-render.ts';
 import { captureMethod } from '../lib/render-fixture.ts';
 
 // Exercise launcher options without requiring a GPU/browser on CPU CI.
@@ -106,16 +101,35 @@ try {
       debug,
     };
   nativeWindow.__ENGINE__!.ctx.get = (): object => ({ renderer });
+  const adapter = renderer.backend.device.adapterInfo;
+  const selected = process.env.MESA_VK_DEVICE_SELECT;
+  try {
+    delete process.env.MESA_VK_DEVICE_SELECT;
+    for (const vendor of ['intel', 'nvidia', 'amd', 'apple']) {
+      adapter.vendor = vendor;
+      assert.equal((await waitForGame(page)).vendor, vendor);
+    }
+    process.env.MESA_VK_DEVICE_SELECT = '1002:7550!';
+    await assert.rejects(waitForGame(page), /explicitly selected AMD/);
+    adapter.vendor = 'amd';
+    adapter.isFallbackAdapter = true;
+    await assert.rejects(waitForGame(page), /hardware WebGPU/);
+    adapter.isFallbackAdapter = false;
+    assert.equal((await waitForGame(page)).architecture, 'rdna-4');
+  } finally {
+    if (selected === undefined) delete process.env.MESA_VK_DEVICE_SELECT;
+    else process.env.MESA_VK_DEVICE_SELECT = selected;
+  }
   const builds: [{ object: { name: string } }, { material: { name: string } }] = [
     { object: { name: 'mesh' } },
     { material: { name: 'test' } },
   ];
-  await verifyNative(page);
+  await waitForGame(page);
   assert.equal(debug.onNodeBuilderCreated(...builds), 42);
   const first = nativeWindow.__NATIVE_BUILD_OBSERVER__;
-  assert(first, 'verifyNative installs the observer');
+  assert(first, 'game readiness installs the observer');
   assert.equal(first.count, 1);
-  await verifyNative(page);
+  await waitForGame(page);
   assert.equal(debug.onNodeBuilderCreated(...builds), 42);
   assert.equal(
     nativeWindow.__NATIVE_BUILD_OBSERVER__?.count,

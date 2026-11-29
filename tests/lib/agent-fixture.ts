@@ -42,10 +42,9 @@ export function makeAgent(over: Partial<Agent> = {}): Agent {
  * weakening the operational AiVariant weapon metadata contract. */
 export function detachFixtureAgent(agent: Agent): void {
   agent.group.removeFromParent();
-  agent.skeleton.dispose();
+  agent.mesh.skeleton.dispose();
   agent.animator = new Animator(RIG, agent.bones, {
     weapon: null,
-    rng: agent.animator.rng,
     probe: agent.animator.probe ?? null,
     scale: agent.scale,
   });

@@ -7,7 +7,6 @@ import { join, resolve } from 'node:path';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 
 import { VARIANTS, MATERIAL_SLOTS } from '../../src/ai/soldier.ts';
-import { BUN } from '../../tools/lib/browser-harness.ts';
 
 const fileReader = globalThis.FileReader;
 const cook: typeof import('../../tools/blender/soldiers/cook.ts') =
@@ -83,7 +82,7 @@ try {
   const blender = join(directory, 'blender');
   writeFileSync(
     blender,
-    `#!${BUN}
+    `#!${process.execPath}
 import fs from 'node:fs';
 import path from 'node:path';
 if (process.argv.includes('--version')) { console.log('Blender ${BLENDER_VERSION}'); process.exit(0); }
@@ -138,15 +137,19 @@ fs.writeFileSync(path.join(output, name + '.blend'), 'test blend');
     false,
     'failed authoring invalidates the manifest'
   );
-  const relative = spawnSync(BUN, ['tools/blender/soldiers/export.ts', '--output', 'relative'], {
-    cwd: resolve(import.meta.dirname, '../..'),
-    encoding: 'utf8',
-  });
+  const relative = spawnSync(
+    process.execPath,
+    ['tools/blender/soldiers/export.ts', '--output', 'relative'],
+    {
+      cwd: resolve(import.meta.dirname, '../..'),
+      encoding: 'utf8',
+    }
+  );
   assert.notEqual(relative.status, 0);
   assert.match(relative.stderr, /--output must be absolute/);
   const reference = join(directory, 'reference.json');
   mkdirSync(join(directory, 'empty-path'));
-  const cli = spawnSync(BUN, ['tools/blender/soldiers/reference.ts', reference], {
+  const cli = spawnSync(process.execPath, ['tools/blender/soldiers/reference.ts', reference], {
     cwd: resolve(import.meta.dirname, '../..'),
     encoding: 'utf8',
     env: { ...process.env, PATH: join(directory, 'empty-path') },

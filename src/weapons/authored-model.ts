@@ -19,7 +19,7 @@ type AuthoredClips = Readonly<Record<string, { readonly duration: number }>>;
  * so lost or drifted animation fails at load instead of playing wrong. Idle is a single
  * pose authored as 0 s.
  */
-export function checkAuthoredDuration(
+function checkAuthoredDuration(
   clip: THREE.AnimationClip,
   authored: AuthoredClips,
   rigName: string

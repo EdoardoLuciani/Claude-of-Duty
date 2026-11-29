@@ -429,11 +429,10 @@ for (const motion of [
   check('idle weapons can begin heal', wp.canBeginHeal() === true);
   check('beginHeal stows the gun', wp.beginHeal() === true && wp.healing && vm._bandageState === 1);
   check('cannot overlap a second heal', wp.canBeginHeal() === false);
-  check('fire blocked while healing', wp.canFire() === false);
   const rifle = wp.states.get('rifle');
   assert.ok(rifle);
   rifle.chambered = false;
-  wp.tryFire();
+  check('empty trigger fires no shot', !wp.tryFire());
   check('tryFire cancels healing', wp.healing === false);
   rifle.chambered = true;
   assert(wp.beginHeal());

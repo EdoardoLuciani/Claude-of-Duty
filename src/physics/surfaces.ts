@@ -21,7 +21,7 @@ export const SURFACE_NAMES = [
 ] as const;
 export type SurfaceName = (typeof SURFACE_NAMES)[number];
 
-export function isSurfaceName(value: unknown): value is SurfaceName {
+function isSurfaceName(value: unknown): value is SurfaceName {
   return typeof value === 'string' && hasOwn(SURFACE, value);
 }
 

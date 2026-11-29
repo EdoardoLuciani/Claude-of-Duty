@@ -8,7 +8,7 @@ import * as THREE from 'three';
  *   bun test ./tests/smoke/smoke-contact.ts
  */
 import type { Agent } from '../../src/ai/agent.ts';
-import { FIRE_JITTER, LOS_RANGE, hudContact, fireJitter } from '../../src/ai/contact.ts';
+import { LOS_RANGE, hudContact, fireJitter } from '../../src/ai/contact.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { UiSystem } from '../../src/ui/index.ts';
@@ -127,8 +127,12 @@ const j0 = fireJitter(7, { x: 0, z: 0 });
 const j1 = fireJitter(7, { x: 0, z: 0 });
 assert.equal(j0.x, j1.x);
 assert.equal(j0.z, j1.z);
-assert.ok(Math.abs(Math.hypot(j0.x, j0.z) - FIRE_JITTER) < 1e-9);
-assert.notEqual(j0.x, fireJitter(8, { x: 0, z: 0 }).x);
+const j2 = fireJitter(8, { x: 0, z: 0 });
+assert.notEqual(j0.x, j2.x);
+assert.ok(
+  Math.abs(Math.hypot(j0.x, j0.z) - Math.hypot(j2.x, j2.z)) < 1e-9,
+  'different directions, same offset radius'
+);
 
 // Unblocked enemies still need to be inside the player's view frustum.
 const camera = new THREE.PerspectiveCamera(80, 16 / 9, 0.05, 1200);

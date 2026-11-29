@@ -1154,7 +1154,7 @@ function surfaceArea(
  * Handles indexed and non-indexed geometry, multi-material groups (each group
  * can carry its own surface, inferred from the material name), and instancing.
  */
-export function bakeMesh(
+function bakeMesh(
   mesh: THREE.Mesh | THREE.InstancedMesh,
   surfaceOverride?: number | SurfaceName
 ): BakedMesh | null {

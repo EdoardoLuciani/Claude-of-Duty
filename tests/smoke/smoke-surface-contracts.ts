@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 
 import { BoxGeometry, Mesh, MeshBasicMaterial } from 'three';
 
-import { bakeMesh } from '../../src/physics/bvh.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { SURFACE } from '../../src/physics/surfaces.ts';
 
@@ -13,7 +12,6 @@ material.name = 'steel_panel';
 const mesh = new Mesh(geometry, material);
 const physics = new PhysicsSystem();
 const world = physics.staticWorld;
-assert.equal(bakeMesh(mesh)?.uniformSurface, SURFACE.metal, 'material names infer a surface');
 
 mesh.userData.surface = 'metla';
 assert.throws((): unknown => physics.addStatic(mesh), /invalid surface/);
@@ -22,9 +20,15 @@ material.userData.surface = 'metla';
 assert.throws((): unknown => physics.addStatic(mesh), /invalid surface/);
 assert.equal(world.objects.length, 0, 'rejection cannot register a collider');
 delete mesh.userData.surface;
+delete material.userData.surface;
+const inferred = physics.addStatic(mesh);
+assert.equal(world.objects[inferred]?.surface, SURFACE.metal, 'material names infer a surface');
+physics.removeStatic(inferred);
 geometry.clearGroups();
 material.userData.surface = 'fabric';
-assert.equal(bakeMesh(mesh)?.uniformSurface, SURFACE.fabric, 'explicit metadata beats the name');
+const explicit = physics.addStatic(mesh);
+assert.equal(world.objects[explicit]?.surface, SURFACE.fabric, 'explicit metadata beats the name');
+physics.removeStatic(explicit);
 delete material.userData.surface;
 
 const id = physics.addStatic(mesh, 'glass', { ballisticSurface: 'metal' });

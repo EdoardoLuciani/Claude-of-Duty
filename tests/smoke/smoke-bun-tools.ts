@@ -6,7 +6,6 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { GLTFPACK_FLAGS, MODEL_COOKS } from '../../build/models.ts';
-import { BUN } from '../../tools/lib/browser-harness.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const directory = mkdtempSync(join(tmpdir(), 'cod-bun-tools-'));
@@ -36,7 +35,7 @@ if (args[0] === '-v') {
   );
   const env = { ...process.env, GLTFPACK: encoder };
   const args = ['build/models.ts', 'p320', directory];
-  const cooked = spawnSync(BUN, args, { cwd: root, env, encoding: 'utf8' });
+  const cooked = spawnSync(process.execPath, args, { cwd: root, env, encoding: 'utf8' });
   assert.equal(cooked.status, 0, cooked.stdout + cooked.stderr);
   assert.match(cooked.stdout, /Cooked/);
   assert.deepEqual(readFileSync(input), bytes, 'cooking never overwrites the source');
@@ -55,7 +54,7 @@ if (args[0] === '-v') {
   assert.deepEqual(flags.slice(4), [...GLTFPACK_FLAGS, '-tj', threads, ...MODEL_COOKS.p320.flags]);
   assert(!existsSync(dirname(scratchOutput)), 'successful cook removes its scratch directory');
 
-  const failed = spawnSync(BUN, args, {
+  const failed = spawnSync(process.execPath, args, {
     cwd: root,
     env: { ...env, FAKE_FAIL: '1' },
     encoding: 'utf8',
@@ -69,21 +68,21 @@ if (args[0] === '-v') {
   assert(typeof failedScratch === 'string');
   assert(!existsSync(dirname(failedScratch)), 'failed cook also removes its scratch directory');
 
-  const wrongVersion = spawnSync(BUN, args, {
+  const wrongVersion = spawnSync(process.execPath, args, {
     cwd: root,
     env: { ...env, FAKE_VERSION: 'gltfpack unsupported' },
     encoding: 'utf8',
   });
   assert.notEqual(wrongVersion.status, 0);
   assert.match(wrongVersion.stderr, /pinned native gltfpack/);
-  const unknown = spawnSync(BUN, ['build/models.ts', 'not-a-model'], {
+  const unknown = spawnSync(process.execPath, ['build/models.ts', 'not-a-model'], {
     cwd: root,
     env,
     encoding: 'utf8',
   });
   assert.notEqual(unknown.status, 0);
   assert.match(unknown.stderr, /unknown model/);
-  const invalid = spawnSync(BUN, ['build/bun.ts', 'not-a-command'], {
+  const invalid = spawnSync(process.execPath, ['build/bun.ts', 'not-a-command'], {
     cwd: root,
     encoding: 'utf8',
   });

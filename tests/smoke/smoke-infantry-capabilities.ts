@@ -73,7 +73,7 @@ for (const [name, variant] of Object.entries(VARIANTS)) {
   a._move(0);
   assert.equal(c.height, a.height);
   a.dispose();
-  a.skeleton.dispose();
+  a.mesh.skeleton.dispose();
 }
 geometry.dispose();
 material.dispose();

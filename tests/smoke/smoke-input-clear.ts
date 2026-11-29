@@ -65,7 +65,7 @@ assert.equal(input.action('forward'), false);
 assert.equal(input.fire, false);
 assert.equal(input.firePressed, false);
 assert.equal(input.actionReleased('fire'), false);
-assert.equal(input.pressed('Escape'), false);
+assert.equal(input.actionPressed('pause'), false);
 assert.equal(input.action('crouch'), false);
 assert.equal(input.actionStarted('crouch'), false);
 assert.deepEqual(input.moveVector(), { x: 0, y: 0 });
@@ -85,7 +85,10 @@ assert.deepEqual(input.look, { x: 0.005, y: -0.002 });
 assert.equal(input.wheel, -1);
 
 // Ordered transitions preserve both edges and the final held state for keys and buttons.
-for (const code of ['KeyW', 'Mouse0']) {
+for (const [code, action] of [
+  ['KeyW', 'forward'],
+  ['Mouse0', 'fire'],
+] as const) {
   const press = (): void => {
     if (code === 'Mouse0')
       input._onMouseDown(fixture<MouseEvent>({ target: input.canvas, button: 0 }));
@@ -101,18 +104,27 @@ for (const code of ['KeyW', 'Mouse0']) {
   release();
   press();
   input.beginFrame();
-  assert(input.held(code) && input.pressed(code) && input.released(code), `${code}: repress`);
+  assert(
+    input.action(action) && input.actionPressed(action) && input.actionReleased(action),
+    `${code}: repress`
+  );
   input.beginFrame();
-  assert(input.held(code) && !input.pressed(code) && !input.released(code));
+  assert(input.action(action) && !input.actionPressed(action) && !input.actionReleased(action));
   input.clear();
   press();
   release();
   input.beginFrame();
-  assert(!input.held(code) && input.pressed(code) && input.released(code), `${code}: tap`);
+  assert(
+    !input.action(action) && input.actionPressed(action) && input.actionReleased(action),
+    `${code}: tap`
+  );
   press();
   input._onBlur();
   input.beginFrame();
-  assert(!input.held(code) && !input.pressed(code), `${code}: blur discards pending press`);
+  assert(
+    !input.action(action) && !input.actionPressed(action),
+    `${code}: blur discards pending press`
+  );
   input._gameplayFocus = true;
   press();
   input.beginFrame();
@@ -120,7 +132,10 @@ for (const code of ['KeyW', 'Mouse0']) {
   press();
   input._onBlur();
   input.beginFrame();
-  assert(!input.held(code) && input.released(code), `${code}: blur releases held input`);
+  assert(
+    !input.action(action) && input.actionReleased(action),
+    `${code}: blur releases held input`
+  );
 }
 
 input.clear();

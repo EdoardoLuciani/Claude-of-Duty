@@ -21,7 +21,6 @@ interface AmmoPickup {
   slot: number;
   group: THREE.Group;
   baseY: number;
-  born: number;
   expires: number;
   phase: number;
 }
@@ -244,7 +243,6 @@ export class AmmoPickups {
       slot: this._slots.indexOf(null),
       group,
       baseY: group.position.y,
-      born: this.ctx.time.elapsed,
       expires: this.ctx.time.elapsed + this.lifetime,
       phase: this.rng.range(0, Math.PI * 2),
     };

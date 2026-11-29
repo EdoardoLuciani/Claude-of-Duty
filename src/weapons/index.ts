@@ -63,7 +63,7 @@ const byFullest = (a: number, b: number): number => b - a;
 /** Catch-up bound for held AUTO/BURST fire within one frame. The engine clamps
  *  dt to 0.1 s, which needs at most two 1100 rpm rounds; due rounds beyond the
  *  bound are dropped rather than banked into later frames. */
-export const MAX_SHOTS_PER_FRAME = 3;
+const MAX_SHOTS_PER_FRAME = 3;
 /** Carpet-bomb strikes: one per life, up to 3 with market purchases. */
 const CARPET_STRIKES_PER_LIFE = 1;
 const CARPET_STRIKES_MAX = 3;
@@ -720,10 +720,6 @@ export class WeaponSystem {
     };
   }
 
-  get fireMode(): WeaponMode {
-    return this.state?.mode ?? 'semi';
-  }
-
   get adsProgress(): number {
     return this._viewmodel?.adsT ?? 0;
   }
@@ -1036,11 +1032,6 @@ export class WeaponSystem {
       this._fireTimer <= 0 &&
       (!this.reloading || s.def.reloadStyle === 'tube')
     );
-  }
-
-  canFire(): boolean {
-    const s = this.state;
-    return !!s && this.canPullTrigger(s) && this._hands.state === 'weapon' && s.chambered;
   }
 
   /** One round leaves the barrel. Returns false if the trigger clicked dry. */

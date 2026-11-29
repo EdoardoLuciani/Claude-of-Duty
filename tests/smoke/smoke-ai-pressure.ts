@@ -11,7 +11,6 @@ import { TACTICS } from '../../src/ai/tuning.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
-import { observeFriendlyDamage } from '../../tools/lib/combat-fixture.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import { brainPhysics, brainAnimator, coverPoint } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
@@ -312,8 +311,7 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
     team: a.team,
     position: new THREE.Vector3(0, 0, 4),
   });
-  const player = makeAgent({ team: 0 });
-  ai.agents.push(a, friend, player);
+  ai.agents.push(a, friend);
   phys
     .addCollider({
       shape: 'capsule',
@@ -324,13 +322,10 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
       radius: 0.098,
     })
     .setSegment(0, 1.65, 4, 0, 1.75, 4, 0.098);
-  const report = { friendlyHits: 0, friendlyDamage: 0 },
-    stop = observeFriendlyDamage(events, ai.agents, a.team, report);
-  events.emit('damage:dealt', { target: player, amount: 10 });
-  events.emit('damage:dealt', { target: { team: a.team }, amount: 10 });
-  assert.equal(report.friendlyHits, 0, 'ignore other teams and actors outside this fixture');
-  assert.equal(report.friendlyDamage, 0);
-  ai.agents.pop();
+  const damage: number[] = [];
+  const stop = events.on('damage:dealt', ({ target, amount }): void => {
+    if (target === friend || target === a) damage.push(amount);
+  });
   let summary: EngineEventMap['shot:resolved'] | undefined;
   const stopShot = events.on('shot:resolved', (e): void => {
     summary = e;
@@ -343,7 +338,7 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
     'head lies outside the conservative torso margin'
   );
   assert.equal(ai.onAgentFire(a, origin, dir), false, 'resolved firing guard rejects the ally too');
-  assert.equal(report.friendlyHits, 0);
+  assert.deepEqual(damage, []);
   assert.equal(summary, undefined, 'rejected fire publishes no shot summary');
   const shot = phys.fireBullet({
     origin,
@@ -358,12 +353,8 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
     friend,
     'physical result includes the ally beyond wood'
   );
-  assert.equal(report.friendlyHits, 1, 'damage observer catches the penetrated friendly hit');
-  assert.ok(report.friendlyDamage > 0 && report.friendlyDamage < a.weaponDamage);
-  assert.throws(
-    (): void => assert.equal(report.friendlyHits, 0),
-    'browser zero-friendly-hit gate must reject the control'
-  );
+  assert.equal(damage.length, 1, 'control shot registers friendly damage');
+  assert.ok(damage[0] > 0 && damage[0] < a.weaponDamage);
   stop();
   stopShot();
   phys.dispose();

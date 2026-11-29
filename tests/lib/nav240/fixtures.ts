@@ -7,7 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 import type { SurfaceNav } from '../../../src/ai/nav.ts';
 import { PhysicsSystem } from '../../../src/physics/index.ts';
-import { isSurfaceName } from '../../../src/physics/surfaces.ts';
+import { parseSurfaceName } from '../../../src/physics/surfaces.ts';
 import { parseNavigationMetadata } from '../nav240-metadata.ts';
 import type { NavigationMetadata } from '../nav240-metadata.ts';
 export interface NavigationCase {
@@ -73,8 +73,7 @@ export function physicsFor(scene: THREE.Object3D): PhysicsSystem {
   scene.traverse((o): void => {
     if (!(o instanceof THREE.Mesh)) return;
     const surface: unknown = o.userData.surface ?? 'concrete';
-    if (!isSurfaceName(surface)) throw new Error('invalid fixture surface');
-    physics.addStatic(o, surface);
+    physics.addStatic(o, parseSurfaceName(surface));
   });
   physics.rebuildStatic();
   return physics;

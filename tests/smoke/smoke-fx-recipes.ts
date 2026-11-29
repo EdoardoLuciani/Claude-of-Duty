@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import { DecalSystem } from '../../src/fx/decals.ts';
-import { ParticleLayer, resetSpawn, STRIDE, disposeQuadSource } from '../../src/fx/particles.ts';
+import { ParticleLayer, resetSpawn, disposeQuadSource } from '../../src/fx/particles.ts';
 
 // Evicting one permanent mark must keep the batch visible until the last one goes.
 const atlas = new THREE.Texture();
@@ -42,7 +42,7 @@ try {
   assert.equal(layer.cursor, 2);
   assert.equal(layer.expireAt, 2.266);
   assert.deepEqual(
-    Array.from(layer.array.slice(0, STRIDE)),
+    Array.from(layer.array.slice(0, layer.ibuf.stride)),
     [
       16, 0, 0, 0.2, 0, 0, 0, 0.3, 2.25, 62.5, 1.4, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0.4,
       1, 1, 0, 1, 0, 2,
@@ -51,7 +51,7 @@ try {
   layer.flush(2.25);
   assert.equal(layer.geometry.instanceCount, 16);
   assert.equal(layer.mesh.visible, true);
-  assert.deepEqual(layer.ibuf.updateRanges, [{ start: 0, count: 16 * STRIDE }]);
+  assert.deepEqual(layer.ibuf.updateRanges, [{ start: 0, count: layer.array.length }]);
   const version = layer.ibuf.version;
   layer.flush(3);
   assert.equal(layer.mesh.visible, false);

@@ -18,7 +18,7 @@ import { NoiseBank, SPEED_OF_SOUND, gain as mkGain } from './dsp.ts';
 import { isEnvironmentKind } from './environment.ts';
 import { EXPLOSION_MIX, explosionDistanceGain, type ExplosionKind } from './explosions.ts';
 import { uiSound, heartbeat, intelSiren } from './foley.ts';
-import { classifySpace, SPACE_KEYS } from './ir.ts';
+import { classifySpace, SPACE_KEYS, type SpaceWeights } from './ir.ts';
 import { BUS_NAMES, Mixer, type BusName } from './mixer.ts';
 import { TentRadio } from './music.ts';
 import { radioCue } from './radio.ts';
@@ -88,16 +88,6 @@ interface AudioOptions {
   force?: boolean | undefined;
 }
 type AudioRuntimeContext = Pick<EngineContext, 'rng' | 'camera' | 'config' | 'events' | 'peek'>;
-interface SpaceMetrics {
-  tight: number;
-  room: number;
-  street: number;
-  tunnel: number;
-  open: number;
-  enclosure: number;
-  meanFree: number;
-  ceiling: number;
-}
 interface AudioStats {
   voices: number;
   dropped: number;
@@ -221,7 +211,7 @@ export class AudioSystem {
   /* preallocated scratch — update() allocates nothing */
   _probeDirs: Vec3Like[] = [];
   _probeHits: Float64Array = new Float64Array(PROBE_RAYS);
-  _space: SpaceMetrics = {
+  _space: SpaceWeights = {
     tight: 0,
     room: 0,
     street: 0.35,
@@ -229,7 +219,6 @@ export class AudioSystem {
     open: 0.65,
     enclosure: 0,
     meanFree: PROBE_DIST,
-    ceiling: PROBE_DIST,
   };
   _probeTimer: number = 0;
   _lastProbe: Vec3Like = { x: 1e9, y: 0, z: 0 };
