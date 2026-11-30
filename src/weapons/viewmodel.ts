@@ -645,7 +645,8 @@ export class Viewmodel {
     if (!w) return 0;
     const clip = w.clips[name] as (typeof w.clips)[string] | undefined;
     if (!clip) return 0;
-    w.foregripMotion?.cancelRegrip();
+    // Cutting a clip short eases a released support hand back to the grip.
+    if (this.clip) w.foregripMotion?.beginRegrip(w.animation, this.armL, this.armR);
     w.animation.reset();
     this.clip = clip;
     this.clipT = 0;

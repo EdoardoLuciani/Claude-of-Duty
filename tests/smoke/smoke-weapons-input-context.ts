@@ -525,6 +525,47 @@ for (const [primary, first, second] of [
   assert.equal(wp.state.reserve, 0);
 }
 
+// Firing mid-reload eases the released foregrip hand back through the pump.
+{
+  const { wp } = makeHarness();
+  assert(wp.applyBuild('shotgun', BASE_ATTACHMENTS));
+  const vm = new Viewmodel(wp.ctx, wp.mats);
+  vm._solveHands = (): void => {};
+  vm.addRecoil = (): void => {};
+  const regrips: string[] = [];
+  vm.active = fixture<WeaponEntry>({
+    def: wp.current,
+    group: new THREE.Group(),
+    foregripMotion: fixture<NonNullable<WeaponEntry['foregripMotion']>>({
+      beginRegrip(): void {
+        regrips.push('begin');
+      },
+      cancelRegrip(): void {
+        regrips.push('cancel');
+      },
+    }),
+    clips: buildManifestClips({ reloadTac: 'Reload_Tactical', pump: 'Pump' }, m590Manifest.clips),
+    sight: new THREE.Vector3(),
+    mountedOptic: null,
+    muzzleSocket: new THREE.Object3D(),
+    animation: fixture<WeaponEntry['animation']>({
+      reset(): void {},
+      update(): void {},
+      fire(): void {},
+      poseQ: new THREE.Quaternion(),
+    }),
+    model: fixture<WeaponEntry['model']>({ root: new THREE.Group() }),
+  });
+  wp.viewmodel = vm;
+  vm.onClipEvent = (name, clip): void => wp._onClipEvent(name, clip);
+  wp.state.mag = 1;
+  assert(wp.reload());
+  for (let i = 0; i < 12; i++) vm.update(1 / 60, wp._state);
+  regrips.length = 0;
+  assert(wp.reloading && wp.tryFire() && vm.clipName === 'pump');
+  assert.deepEqual(regrips, ['begin'], 'the pump does not cancel the regrip');
+}
+
 // The incoming adapter samples Draw in the frame that finishes Holster, using
 // the loaded rifle's ammo and framing rather than the empty pistol's snapshot.
 {

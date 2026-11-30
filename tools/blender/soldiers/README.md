@@ -105,8 +105,9 @@ canonical metadata/positive statistics/five finite sockets. It never invokes
 Blender or reads large blend binaries. Missing, stale or corrupt products fail
 with a regeneration command—there is no public-product/procedural fallback.
 Imports are side-effect-free, and reading works with `BLENDER=/missing` and no
-Blender in `PATH`. The normal exporter retains its locking, atomic writes,
-cache invalidation and missing-output recovery. Source or formatting changes in declared
+Blender in `PATH`. The normal exporter retains its atomic writes, cache
+invalidation and missing-output recovery. It takes no lock: run one export per
+worktree at a time. Source or formatting changes in declared
 inputs require final products to be regenerated afterward.
 
 The cook validates finite float32 attributes, unit normals, normalized ordered

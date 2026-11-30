@@ -47,7 +47,12 @@ import type { JoinNode, TextureNode, UniformNode } from 'three/webgpu';
 
 const STRIDE = 32;
 /** Sprites fade in over this fraction of their life. */
-export const PARTICLE_FADE_IN = 0.045;
+const PARTICLE_FADE_IN = 0.045;
+/** Flag 4 starts a sprite just past its fade-in, so a single-frame flame shows on its
+ * birth frame. Applied in the shader: a birth-time offset is lost to float32 rounding
+ * once the clock runs long. */
+export const PARTICLE_FLAG_BORN_VISIBLE = 4;
+const BORN_VISIBLE_AGE = PARTICLE_FADE_IN + 0.015;
 
 // interleaved slot offsets
 const O_PS = 0; // pos.xyz, size0
@@ -247,7 +252,8 @@ function buildParticleMaterial(o: ParticleOptions): {
 
   const vertex = Fn((): Node<'vec4'> => {
     const t = uniforms.uTime.sub(aLife.x);
-    const n = t.mul(aLife.y);
+    const bornVisible = mod(aExtra.w, 8.0).greaterThanEqual(3.5);
+    const n = t.mul(aLife.y).add(select(bornVisible, float(BORN_VISIBLE_AGE), float(0)));
     const alive = t.greaterThanEqual(0).and(n.lessThan(1));
 
     const k = max(aLife.z, 0.02);

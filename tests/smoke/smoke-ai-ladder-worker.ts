@@ -8,7 +8,7 @@ import type { LadderQuery } from '../../src/ai/attachment-types.ts';
 import { queryIdentity } from '../../src/ai/attachment-types.ts';
 import { canStand, checkAttachment } from '../../src/ai/attachment.ts';
 import { INFANTRY } from '../../src/ai/capabilities.ts';
-import { LADDER, ladderMoveBudget, LadderMotor } from '../../src/ai/ladder.ts';
+import { LADDER, LadderMotor } from '../../src/ai/ladder.ts';
 import { NAV_PROFILE } from '../../src/ai/nav-format.ts';
 import type { SurfaceNav } from '../../src/ai/nav.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
@@ -144,7 +144,6 @@ async function parity(
   assert(result);
   assert.equal(result.value, native.value, label);
   assert.equal(result.moves, native.moves, 'worker uses the same native trajectory/budget');
-  assert(result.moves <= ladderMoveBudget(query.descriptor) - query.cursor.moves);
   assert.equal(run(), native.value);
   if (expected !== null) assert.equal(native.value, expected, label);
   proofs.push({

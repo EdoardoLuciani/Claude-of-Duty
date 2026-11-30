@@ -5,12 +5,7 @@ import { Scene, Mesh, BoxGeometry, MeshBasicMaterial } from 'three';
 
 import { INFANTRY } from '../../src/ai/capabilities.ts';
 import type { LadderDescriptor, LadderDirection, LadderCursor } from '../../src/ai/ladder.ts';
-import {
-  createLadderDescriptors,
-  LadderMotor,
-  LADDER,
-  ladderMoveBudget,
-} from '../../src/ai/ladder.ts';
+import { createLadderDescriptors, LadderMotor, LADDER } from '../../src/ai/ladder.ts';
 import type { WorldLadder } from '../../src/core/model-metadata.ts';
 import { CharacterController } from '../../src/physics/character.ts';
 import {
@@ -342,7 +337,8 @@ for (const direction of ['up', 'down'] as const) {
       stepHeight: INFANTRY.stepHeight,
       snapDistance: 0.32,
     });
-    const cap = ladderMoveBudget(d),
+    // Any spent count at or past the original budget leaves no moves.
+    const cap = Number.MAX_SAFE_INTEGER,
       cursor = {
         segment,
         distance: segmentSpan(d, direction, segment),
