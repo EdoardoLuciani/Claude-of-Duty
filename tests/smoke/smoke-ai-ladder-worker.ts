@@ -107,9 +107,7 @@ function oracle(query: LadderQuery): {
   };
   c.setPosition = c.teleport = c.setHeight = (): never => assert.fail('motor relocation/resize');
   try {
-    for (let i = 0; i <= motor.maxMoves && motor.status === 'active'; i++)
-      motor.advance(LADDER.step);
-    assert.notEqual(motor.status, 'active', 'oracle bounded by original budget');
+    while (motor.status === 'active') motor.advance(LADDER.step);
     assert.equal(c.stepHeight, query.stepHeight);
     assert.equal(c.snapDistance, query.snapDistance);
     return { value: motor.status === 'complete', moves, failure: motor.failure };

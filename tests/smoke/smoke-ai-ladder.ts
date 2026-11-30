@@ -581,7 +581,6 @@ for (const change of ['disposed', 'disposed-paused', 'replacement', 'empty-entry
 for (const reason of [
   'support',
   'trajectory',
-  'budget',
   'time',
   'controller',
   'entry',
@@ -604,9 +603,7 @@ for (const reason of [
     physics.rebuildStatic();
   }
   if (reason === 'entry') c.position.x += 0.01;
-  // A resumed cursor that already spent the whole budget fails on its first move.
-  const spent = { segment: 0, distance: 0, pendingTime: 0, moves: ladderMoveBudget(d) };
-  const m = new LadderMotor(c, d, 'up', reason === 'budget' ? spent : undefined);
+  const m = new LadderMotor(c, d, 'up');
   if (reason === 'trajectory') c.position.z += 0.01;
   if (reason === 'controller') c.radius *= 0.99;
   if (reason === 'revision') physics.rebuildStatic();

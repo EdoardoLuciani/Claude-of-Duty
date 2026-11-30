@@ -47,8 +47,7 @@ function checkLadder(query: LadderQuery): boolean {
   c.grounded = false;
   const motor = new LadderMotor(c, query.descriptor, query.direction, query.cursor);
   try {
-    for (let i = 0; i <= motor.maxMoves && motor.status === 'active'; i++)
-      motor.advance(LADDER.step);
+    while (motor.status === 'active') motor.advance(LADDER.step);
     return motor.status === 'complete';
   } finally {
     motor.cancel();

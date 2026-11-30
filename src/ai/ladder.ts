@@ -128,7 +128,7 @@ export class LadderMotor {
   readonly controller: CharacterController;
   readonly descriptor: LadderDescriptor;
   readonly direction: LadderDirection;
-  readonly maxMoves: number;
+  private readonly maxMoves: number;
   status: LadderStatus = 'active';
   failure: LadderFailure | null = null;
   verticalTravel = 0;
@@ -162,29 +162,23 @@ export class LadderMotor {
     this.slopeLimit = c.slopeLimit;
     this.maxIterations = c.maxIterations;
     this.state = cursor ? { ...cursor } : { segment: 0, distance: 0, pendingTime: 0, moves: 0 };
-    const s = this.state;
-    try {
-      if (!this.validController()) {
-        this.finish('failed', 'controller');
-        return;
-      }
-      if (!(this.pathError() <= EPS)) {
-        this.finish('failed', 'entry');
-        return;
-      }
-      if (!this.fits()) {
-        this.finish('failed', 'overlap');
-        return;
-      }
-      if (s.segment === 0 && s.distance === 0 && !this.supported()) {
-        this.finish('failed', 'support');
-        return;
-      }
-      c.stepHeight = c.snapDistance = 0;
-    } catch (error) {
+    if (!this.validController()) {
       this.finish('failed', 'controller');
-      throw error;
+      return;
     }
+    if (!(this.pathError() <= EPS)) {
+      this.finish('failed', 'entry');
+      return;
+    }
+    if (!this.fits()) {
+      this.finish('failed', 'overlap');
+      return;
+    }
+    if (this.state.segment === 0 && this.state.distance === 0 && !this.supported()) {
+      this.finish('failed', 'support');
+      return;
+    }
+    c.stepHeight = c.snapDistance = 0;
   }
 
   get phase(): LadderPhase {

@@ -149,8 +149,7 @@ export async function bakePhysicsNav(
           slopeLimit: INFANTRY.slopeRadians,
         });
         const motor = new LadderMotor(c, d, direction);
-        for (let i = 0; motor.status === 'active' && i <= motor.maxMoves; i++)
-          motor.advance(LADDER.step);
+        while (motor.status === 'active') motor.advance(LADDER.step);
         if (motor.status !== 'complete')
           throw new Error(`[nav bake] ladder ${d.id}/${direction}: ${motor.failure}`);
       }
