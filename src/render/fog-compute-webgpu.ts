@@ -26,7 +26,7 @@ type FogBuilder = (inputs: VolumetricBuildOptions) => Node<'vec3'> | Node<'vec4'
 /** Relative depth difference at which a half-resolution sample's weight halves;
  * the quadratic falloff lets the closest-depth sample dominate across edges. */
 const DEPTH_TOLERANCE = 0.02;
-/** Sky depth sorts behind all geometry when picking a representative pixel. */
+/** Sky depth sorts behind all geometry when picking the nearest representative pixel. */
 const SKY_DEPTH = 1e9;
 
 /** Native compute passes scheduled by the render graph. The shadowed march runs at
@@ -71,7 +71,9 @@ export function createFogCompute(
 
   // Each half-resolution texel marches one of its 2x2 pixels: the nearest on one
   // checkerboard colour, the farthest on the other, so both sides of a depth edge
-  // have a matching sample in every upsampling footprint.
+  // have a matching sample in every upsampling footprint. Sky bypasses fog, so it
+  // represents a texel only when all four pixels are sky; every geometry pixel's
+  // own texel then holds geometry.
   const marchKernel = Fn((): void => {
     const texel = globalId.xy;
     If(
@@ -85,7 +87,8 @@ export function createFogCompute(
         for (let i = 0; i < 4; i++) {
           const pixel = min(base.add(vec2(i & 1, i >> 1)), last);
           const d = depthAt(pixel).toVar();
-          const key = select(d.lessThanEqual(1e-6), float(SKY_DEPTH), d);
+          // Raw sky depth (0) already loses the farthest pick.
+          const key = select(nearest.and(d.lessThanEqual(1e-6)), float(SKY_DEPTH), d);
           if (i === 0) {
             pick.assign(pixel);
             pickDepth.assign(key);
@@ -117,11 +120,13 @@ export function createFogCompute(
       const coordinate = globalId.xy.toVec2().add(0.5);
       const pixelDepth = depthAt(globalId.xy.toVec2()).toVar();
       // Bilinear footprint over the four nearest half-resolution texels, reweighted
-      // by depth similarity. Sky samples (depth 0) never match geometry.
+      // by depth similarity. Sky samples (depth 0) carry no weight; the pixel's own
+      // texel is geometry whenever the pixel is, so a fogged pixel's weight is nonzero.
       const position = coordinate.mul(0.5).sub(0.5);
       const origin = position.floor();
       const f = position.sub(origin);
       const lastTexel = halfSize.sub(1);
+      const halfTexture = texture(half);
       const toRelative = float(1).div(max(pixelDepth, 1e-4).mul(DEPTH_TOLERANCE)).toVar();
       const sum = vec3(0).toVar();
       const weight = float(0).toVar();
@@ -129,10 +134,14 @@ export function createFogCompute(
         const ox = i & 1,
           oy = i >> 1;
         const at = origin.add(vec2(ox, oy)).clamp(vec2(0), lastTexel);
-        const sample = textureLoad(texture(half), ivec2(at)).toVar();
+        const sample = textureLoad(halfTexture, ivec2(at)).toVar();
         const bilinear = (ox ? f.x : f.x.oneMinus()).mul(oy ? f.y : f.y.oneMinus());
         const relative = sample.a.sub(pixelDepth).mul(toRelative);
-        const w = bilinear.add(1e-4).div(relative.mul(relative).add(1));
+        const w = select(
+          sample.a.lessThanEqual(1e-6),
+          float(0),
+          bilinear.add(1e-4).div(relative.mul(relative).add(1))
+        );
         sum.addAssign(sample.rgb.mul(w));
         weight.addAssign(w);
       }
