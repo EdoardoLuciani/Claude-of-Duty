@@ -45,8 +45,6 @@ export interface LadderQuery extends ControllerSettings {
   foot: Vector3Like;
 }
 export type QueryKey = number[] | LadderQuery;
-// Upper bound on controller iterations for one ladder proof.
-export const LADDER_QUERY_MAX_ITERATIONS = 32;
 export function queryIdentity(key: QueryKey): string {
   return Array.isArray(key)
     ? key.join(',')

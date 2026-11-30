@@ -15,7 +15,6 @@ import { makeHitRecord } from '../physics/math.ts';
 import { MASK } from '../physics/surfaces.ts';
 import { Animator } from './animator.ts';
 import { NAV_PENDING, NAV_CANCELLED } from './attachment-queries.ts';
-import { LADDER_QUERY_MAX_ITERATIONS } from './attachment-types.ts';
 import { INFANTRY, vaultPoint } from './capabilities.ts';
 import type { AiSystem } from './index.ts';
 import type { AiVariant } from './index.ts';
@@ -2226,21 +2225,7 @@ export class Agent {
       l.status = 'blocked';
       return;
     }
-    if (
-      !c.enabled ||
-      c.mask !== MASK.CHARACTER ||
-      c.radius !== this.radius ||
-      !Number.isFinite(c.stepHeight) ||
-      c.stepHeight < 0 ||
-      !Number.isFinite(c.snapDistance) ||
-      c.snapDistance < 0 ||
-      !Number.isFinite(c.slopeLimit) ||
-      c.slopeLimit < 0 ||
-      c.slopeLimit > Math.PI / 2 ||
-      !Number.isInteger(c.maxIterations) ||
-      c.maxIterations < 1 ||
-      c.maxIterations > LADDER_QUERY_MAX_ITERATIONS
-    ) {
+    if (!c.enabled || c.mask !== MASK.CHARACTER || c.radius !== this.radius) {
       l.motor?.cancel();
       l.status = 'blocked';
       return;
