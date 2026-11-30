@@ -25,7 +25,7 @@ import { loadMap, physicsFor } from '../lib/nav240/fixtures.ts';
 
 const f = await loadMap();
 assert(f.meta.volumes);
-const descriptors = createLadderDescriptors(f.meta.volumes);
+const descriptors = f.ladders;
 assert.equal(descriptors.length, 6);
 const profiles = ladderProfiles();
 const results = [],

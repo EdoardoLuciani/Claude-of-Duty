@@ -11,7 +11,7 @@ import { execute, makeWalker } from '../lib/nav240/harness.ts';
 const source = await loadMap(),
   baseCount = source.cases.length;
 addFollowupCases(source);
-const f = { ...source, grid: await SurfaceNav.load(source.surfaceRaw, source.physics) };
+const f = { ...source, grid: await SurfaceNav.load(source.surfaceRaw, source.physics, source) };
 const candidate = {
   query(
     from: Vector3,

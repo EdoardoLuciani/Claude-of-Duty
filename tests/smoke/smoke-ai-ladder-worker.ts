@@ -8,12 +8,7 @@ import type { LadderQuery } from '../../src/ai/attachment-types.ts';
 import { queryIdentity } from '../../src/ai/attachment-types.ts';
 import { canStand, checkAttachment } from '../../src/ai/attachment.ts';
 import { INFANTRY } from '../../src/ai/capabilities.ts';
-import {
-  LADDER,
-  createLadderDescriptors,
-  ladderMoveBudget,
-  LadderMotor,
-} from '../../src/ai/ladder.ts';
+import { LADDER, ladderMoveBudget, LadderMotor } from '../../src/ai/ladder.ts';
 import { NAV_PROFILE } from '../../src/ai/nav-format.ts';
 import type { SurfaceNav } from '../../src/ai/nav.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
@@ -48,7 +43,7 @@ async function until(fn: () => unknown): Promise<void> {
 }
 const f = await loadMap();
 assert(f.meta.volumes);
-const descriptors = createLadderDescriptors(f.meta.volumes);
+const descriptors = f.ladders;
 assert.equal(descriptors.length, 6);
 const profiles = ladderProfiles();
 const probe = new CharacterController(f.physics.staticWorld, {

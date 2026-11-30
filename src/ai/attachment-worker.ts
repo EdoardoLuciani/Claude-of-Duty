@@ -116,7 +116,6 @@ self.onmessage = ({ data }: MessageEvent<ClientMessage>): void => {
   if (failed) return;
   try {
     if (data.type === 'init') {
-      if (nav) throw new Error('[ai worker] duplicate initialization');
       const world = restoreSnapshot(data.world);
       const controller = new CharacterController(world, data.controller);
       controller.enabled = data.controller.enabled;
@@ -167,11 +166,6 @@ self.onmessage = ({ data }: MessageEvent<ClientMessage>): void => {
       }
       post({ type: 'ready' });
     } else if (data.type === 'queries') {
-      if (
-        !nav ||
-        data.jobs.length + [...queues.values()].reduce((n, q): number => n + q.length, 0) > 256
-      )
-        throw new Error('[ai worker] query queue limit');
       for (const job of data.jobs) {
         if (!queues.has(job.actor)) {
           queues.set(job.actor, []);
