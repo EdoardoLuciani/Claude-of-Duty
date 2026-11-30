@@ -85,6 +85,14 @@ Run only one asset-producing command at a time per worktree. Let builds, tests, 
 exports finish before starting another. The dev server only generates assets at startup;
 once it is serving, it can stay open. Use separate worktrees for concurrent builds.
 
+To benchmark static-world shadow submission on a machine with native WebGPU and
+timestamp queries, run `bun tools/bench-shadow-cascades.ts --out=/tmp/cascades.json`.
+Use `--executable=/path/to/chrome` to select a browser or `--port=8097` to select
+a free port. The tool replays moving Survival shadow cameras with ordinary draws
+and render bundles in both Three.js and raw WebGPU. It checks depth against
+ordinary Three and reports CPU submission and GPU pass times for all three
+cascades together, not gameplay frame times.
+
 For a static build, run `bun run build` and serve `dist/` over HTTP locally or HTTPS online.
 The **Build playable artifact** workflow can also build a downloadable copy without publishing.
 
