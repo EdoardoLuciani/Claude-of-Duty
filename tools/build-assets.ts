@@ -13,21 +13,18 @@
  * Usage: bun tools/build-assets.ts [--force]   Env: BLENDER, GLTFPACK tool paths.
  */
 import { spawn, spawnSync, type StdioOptions } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import {
   closeSync,
   existsSync,
   mkdirSync,
   openSync,
   readFileSync,
-  readdirSync,
   rmSync,
-  statSync,
   writeFileSync,
   writeSync,
 } from 'node:fs';
 import { availableParallelism } from 'node:os';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { REVISION } from 'three';
@@ -52,9 +49,9 @@ import {
   ASSET_ROOT as SOLDIERS,
   BLENDER_VERSION,
   SOURCE_INPUTS as SOLDIER_INPUTS,
-  canonicalText,
   soldierProductPaths,
 } from './blender/soldiers/export.ts';
+import { blenderInputFiles, hashAssetInputs } from './lib/asset-inputs.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CACHE = join(ROOT, '.cache', 'assets');
@@ -176,65 +173,12 @@ function cookStep(id: ModelId, salt: string[]): AssetStep {
   };
 }
 
-function listFiles(path: string): string[] {
-  const abs = join(ROOT, path);
-  if (!statSync(abs).isDirectory()) return [path];
-  return readdirSync(abs, { recursive: true, withFileTypes: true })
-    .filter(
-      (entry): boolean =>
-        entry.isFile() && !entry.name.endsWith('.md') && !entry.parentPath.includes('__pycache__')
-    )
-    .map((entry): string => relative(ROOT, join(entry.parentPath, entry.name)).split(sep).join('/'))
-    .sort();
-}
-
-const PYTHON_IMPORT = /^\s*(?:from|import)\s+(\.?)(\w+)(?:\.(\w+))?/gm;
-
-/** Input files plus the `tools/blender` and sibling modules their build scripts import, transitively,
- * so a build never lists the helper modules it uses. Checks beside a build are not followed. */
-function inputFiles(inputs: readonly string[]): string[] {
-  const files = new Set(inputs.flatMap(listFiles));
-  const scripts = new Set(
-    inputs
-      .map((path): string => (path.endsWith('.py') ? path : `${path}/build.py`))
-      .filter((path): boolean => existsSync(join(ROOT, path)))
-  );
-  // Set iteration also visits the modules added while scanning.
-  for (const script of scripts) {
-    for (const [, dot, name, member] of readFileSync(join(ROOT, script), 'utf8').matchAll(
-      PYTHON_IMPORT
-    )) {
-      // Recipes import siblings by bare name (`from bake import ...`); packages use `from .surfaces`.
-      const sibling = `${dirname(script)}/${name}.py`;
-      const module = member ? `tools/blender/${name}/${member}.py` : undefined;
-      const candidates = dot ? [sibling] : [`tools/blender/${name}.py`, sibling, module];
-      for (const path of candidates) {
-        if (!path || !existsSync(join(ROOT, path))) continue;
-        files.add(path);
-        scripts.add(path);
-      }
-    }
-  }
-  // The one helper that reads committed data: its fonts are inputs too.
-  if (files.has('tools/blender/marking_font.py'))
-    for (const font of listFiles('tools/blender/marking_fonts')) files.add(font);
-  return [...files];
-}
-
 function inputHash(step: AssetStep): string {
-  const hash = createHash('sha256').update(
-    [RECIPE, BLENDER_VERSION, step.id, ...(step.salt ?? [])].join('\0')
+  return hashAssetInputs(
+    ROOT,
+    [RECIPE, BLENDER_VERSION, step.id, ...(step.salt ?? [])],
+    blenderInputFiles(ROOT, step.inputs)
   );
-  for (const path of inputFiles(step.inputs)) {
-    const bytes = readFileSync(join(ROOT, path));
-    // Normalize known text inputs only; fonts, blends and other binaries are byte-exact.
-    hash
-      .update(path)
-      .update('\0')
-      .update(/\.(?:py|ts|json|txt)$/.test(path) ? canonicalText(bytes) : bytes)
-      .update('\0');
-  }
-  return hash.digest('hex');
 }
 
 let blenderChecked = false;
