@@ -31,14 +31,12 @@ export function instrument<This, Args extends unknown[], Result>(
     }
   };
 }
-export type LadderQueryOptions = Pick<ControllerSettings, 'radius' | 'height'> & {
-  maxMoves: number;
-} & Partial<Omit<ControllerSettings, 'radius' | 'height'>>;
+export type LadderQueryOptions = Pick<ControllerSettings, 'radius' | 'height'> &
+  Partial<Omit<ControllerSettings, 'radius' | 'height'>>;
 export interface LadderQuery extends ControllerSettings {
   kind: 'ladder';
   descriptor: LadderDescriptor;
   direction: LadderDirection;
-  maxMoves: number;
   cursor: LadderCursor;
   foot: Vector3Like;
 }
@@ -54,7 +52,7 @@ export function queryIdentity(key: QueryKey): string {
     d.id, d.volumeIndex, d.radius, d.normal.x, d.normal.y, d.normal.z,
     p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, p2.x, p2.y, p2.z, p3.x, p3.y, p3.z,
     foot.x, foot.y, foot.z, c.segment, c.distance, c.moves, c.pendingTime,
-    key.maxMoves, key.radius, key.height, key.stepHeight, key.snapDistance,
+    key.radius, key.height, key.stepHeight, key.snapDistance,
     key.slopeLimit, key.maxIterations, key.mask,
   ];
   return `${key.direction},${String(key.enabled)},${values.map(signed).join(',')}`;

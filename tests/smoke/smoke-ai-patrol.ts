@@ -414,9 +414,12 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
 
 /* ---- recorded survivor locations: move or a bounded failure ------------ */
 {
-  const { meta, surfaceRaw, physics } = await loadMap();
+  const { meta, surfaceRaw, physics, ladders } = await loadMap();
   assert.ok(meta.navigation);
-  const grid = await SurfaceNav.load(surfaceRaw, physics, { sha256: meta.navigation.sha256 });
+  const grid = await SurfaceNav.load(surfaceRaw, physics, {
+    sha256: meta.navigation.sha256,
+    ladders,
+  });
 
   const patrol = meta.spawns.map(
     (s): THREE.Vector3 => new THREE.Vector3(s.position[0], s.position[1], s.position[2])

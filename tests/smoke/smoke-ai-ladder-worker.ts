@@ -8,13 +8,7 @@ import type { LadderQuery } from '../../src/ai/attachment-types.ts';
 import { queryIdentity } from '../../src/ai/attachment-types.ts';
 import { canStand, checkAttachment } from '../../src/ai/attachment.ts';
 import { INFANTRY } from '../../src/ai/capabilities.ts';
-import {
-  LADDER,
-  createLadderDescriptors,
-  ladderMoveBudget,
-  LadderMotor,
-} from '../../src/ai/ladder.ts';
-import type { LadderDescriptor } from '../../src/ai/ladder.ts';
+import { LADDER, ladderMoveBudget, LadderMotor } from '../../src/ai/ladder.ts';
 import { NAV_PROFILE } from '../../src/ai/nav-format.ts';
 import type { SurfaceNav } from '../../src/ai/nav.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
@@ -49,7 +43,7 @@ async function until(fn: () => unknown): Promise<void> {
 }
 const f = await loadMap();
 assert(f.meta.volumes);
-const descriptors = createLadderDescriptors(f.meta.volumes);
+const descriptors = f.ladders;
 assert.equal(descriptors.length, 6);
 const profiles = ladderProfiles();
 const probe = new CharacterController(f.physics.staticWorld, {
@@ -74,13 +68,9 @@ const service = new AttachmentQueries(nav, {
     return worker;
   },
 });
-const options = (
-  d: LadderDescriptor,
-  profile = profiles[0]
-): { radius: number; height: number; maxMoves: number } => ({
+const options = (profile = profiles[0]): { radius: number; height: number } => ({
   radius: profile.radius,
   height: profile.height,
-  maxMoves: ladderMoveBudget(d),
 });
 const payload = (d = descriptors[0]): LadderQuery => ({
   kind: 'ladder',
@@ -88,7 +78,7 @@ const payload = (d = descriptors[0]): LadderQuery => ({
   direction: 'up',
   foot: d.points[0],
   cursor: zero(),
-  ...options(d),
+  ...options(),
   stepHeight: probe.stepHeight,
   snapDistance: probe.snapDistance,
   slopeLimit: probe.slopeLimit,
@@ -103,7 +93,7 @@ function oracle(query: LadderQuery): {
 } {
   const c = new CharacterController(f.physics.staticWorld, { ...query, position: query.foot });
   c.enabled = query.enabled;
-  const motor = new LadderMotor(c, query.descriptor, query.direction, query.maxMoves, query.cursor);
+  const motor = new LadderMotor(c, query.descriptor, query.direction, query.cursor);
   let moves = 0;
   const move = c.move.bind(c);
   c.move = (...args): number => {
@@ -112,9 +102,7 @@ function oracle(query: LadderQuery): {
   };
   c.setPosition = c.teleport = c.setHeight = (): never => assert.fail('motor relocation/resize');
   try {
-    for (let i = 0; i <= query.maxMoves && motor.status === 'active'; i++)
-      motor.advance(LADDER.step);
-    assert.notEqual(motor.status, 'active', 'oracle bounded by original budget');
+    while (motor.status === 'active') motor.advance(LADDER.step);
     assert.equal(c.stepHeight, query.stepHeight);
     assert.equal(c.snapDistance, query.snapDistance);
     return { value: motor.status === 'complete', moves, failure: motor.failure };
@@ -156,7 +144,7 @@ async function parity(
   assert(result);
   assert.equal(result.value, native.value, label);
   assert.equal(result.moves, native.moves, 'worker uses the same native trajectory/budget');
-  assert(result.moves <= query.maxMoves - query.cursor.moves);
+  assert(result.moves <= ladderMoveBudget(query.descriptor) - query.cursor.moves);
   assert.equal(run(), native.value);
   if (expected !== null) assert.equal(native.value, expected, label);
   proofs.push({
@@ -175,7 +163,7 @@ try {
       for (const direction of ['up', 'down'] as const) {
         const query = {
           ...payload(d),
-          ...options(d, profile),
+          ...options(profile),
           direction,
           foot: d.points[direction === 'up' ? 0 : 3],
         };
@@ -261,11 +249,10 @@ try {
       }
 
   const d = descriptors[0];
-  await parity({ ...payload(d), maxMoves: 1 }, 'short budget rejects only its own key', false);
   const fullBefore = service.stats.submitted;
   assert.equal(
     service.run(++actor, 'full', (): boolean =>
-      service.checkLadder(d, 'up', d.points[0], zero(), options(d))
+      service.checkLadder(d, 'up', d.points[0], zero(), options())
     ),
     true
   );
@@ -329,7 +316,6 @@ try {
     (q): number => (q.foot.x += 1e-12),
     (q): number => (q.cursor.pendingTime = 1e-12),
     (q): number => (q.cursor.moves = 1),
-    (q): number => q.maxMoves--,
     (q): string => (q.direction = 'down'),
     (q): number => (q.descriptor.radius += 1e-12),
     (q): number => (q.descriptor.points[0].x += 1e-12),
@@ -368,7 +354,7 @@ try {
     service.run(
       movingActor,
       'moving',
-      (): boolean => service.checkLadder(d, 'up', movingFoot, zero(), options(d)),
+      (): boolean => service.checkLadder(d, 'up', movingFoot, zero(), options()),
       movingFoot
     );
   assert.equal(moving(), NAV_PENDING);
@@ -447,7 +433,7 @@ try {
   replacement.dispose();
   assert.equal(
     service.run(++actor, 'disposed-source', (): boolean =>
-      service.checkLadder(d, 'up', d.points[0], zero(), options(d))
+      service.checkLadder(d, 'up', d.points[0], zero(), options())
     ),
     NAV_CANCELLED,
     'dead original source cancels before a cached success, not blocked or eternally pending'
@@ -469,7 +455,7 @@ try {
         'up',
         { ...d.points[0], x: d.points[0].x + i * 1e-10 },
         zero(),
-        options(d)
+        options()
       );
   });
   assert.equal(service.jobs.size, 256);
@@ -493,7 +479,7 @@ for (const control of ['deadline', 'inactive', 'death', 'dispose']) {
   try {
     await s.start();
     s.run(1, 'control', (): boolean =>
-      s.checkLadder(descriptors[0], 'up', descriptors[0].points[0], zero(), options(descriptors[0]))
+      s.checkLadder(descriptors[0], 'up', descriptors[0].points[0], zero(), options())
     );
     const job = [...s.jobs.values()][0];
     if (control === 'deadline') {

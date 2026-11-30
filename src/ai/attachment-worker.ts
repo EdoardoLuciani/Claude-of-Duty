@@ -33,8 +33,7 @@ function failure(error: unknown): void {
   });
 }
 function checkLadder(query: LadderQuery): boolean {
-  const c = ladderController;
-  if (!c) throw new Error('[ai worker] missing ladder scratch');
+  const c = ladderController!;
   c.radius = query.radius;
   c.height = query.height;
   c.stepHeight = query.stepHeight;
@@ -46,12 +45,9 @@ function checkLadder(query: LadderQuery): boolean {
   c.setPosition(query.foot.x, query.foot.y, query.foot.z);
   c.velocity.x = c.velocity.y = c.velocity.z = 0;
   c.grounded = false;
-  const motor = new LadderMotor(c, query.descriptor, query.direction, query.maxMoves, query.cursor);
+  const motor = new LadderMotor(c, query.descriptor, query.direction, query.cursor);
   try {
-    for (let i = 0; i <= query.maxMoves && motor.status === 'active'; i++)
-      motor.advance(LADDER.step);
-    if (motor.status === 'active')
-      throw new Error('[ai worker] ladder check exceeded bounded work');
+    while (motor.status === 'active') motor.advance(LADDER.step);
     return motor.status === 'complete';
   } finally {
     motor.cancel();
@@ -120,7 +116,6 @@ self.onmessage = ({ data }: MessageEvent<ClientMessage>): void => {
   if (failed) return;
   try {
     if (data.type === 'init') {
-      if (nav) throw new Error('[ai worker] duplicate initialization');
       const world = restoreSnapshot(data.world);
       const controller = new CharacterController(world, data.controller);
       controller.enabled = data.controller.enabled;
@@ -171,11 +166,6 @@ self.onmessage = ({ data }: MessageEvent<ClientMessage>): void => {
       }
       post({ type: 'ready' });
     } else if (data.type === 'queries') {
-      if (
-        !nav ||
-        data.jobs.length + [...queues.values()].reduce((n, q): number => n + q.length, 0) > 256
-      )
-        throw new Error('[ai worker] query queue limit');
       for (const job of data.jobs) {
         if (!queues.has(job.actor)) {
           queues.set(job.actor, []);

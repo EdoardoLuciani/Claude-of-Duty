@@ -25,7 +25,7 @@ import { loadMap, physicsFor } from '../lib/nav240/fixtures.ts';
 
 const f = await loadMap();
 assert(f.meta.volumes);
-const descriptors = createLadderDescriptors(f.meta.volumes);
+const descriptors = f.ladders;
 assert.equal(descriptors.length, 6);
 const profiles = ladderProfiles();
 const results = [],
@@ -48,7 +48,7 @@ function run(
   final: { x: number; y: number; z: number };
   supported: boolean;
 } {
-  const motor = new LadderMotor(c, d, direction, ladderMoveBudget(d), cursor);
+  const motor = new LadderMotor(c, d, direction, cursor);
   let calls = 0,
     moves = 0,
     maxMove = 0,
@@ -170,19 +170,13 @@ for (const d of descriptors)
       restored(c);
       const clone = controller(f.physics.staticWorld, d, direction, profile);
       clone.setPosition(position.x, position.y, position.z); // detached oracle starts at exact cursor
-      const resumed = new LadderMotor(clone, d, direction, ladderMoveBudget(d), cursor);
+      const resumed = new LadderMotor(clone, d, direction, cursor);
       while (resumed.status === 'active') resumed.advance(1 / 60);
       assert.equal(resumed.status, 'complete');
       restored(clone);
       assert.deepEqual(c.position, position);
       const reverse = reverseCursor(d, cursor);
-      const returning = new LadderMotor(
-        c,
-        d,
-        direction === 'up' ? 'down' : 'up',
-        ladderMoveBudget(d),
-        reverse
-      );
+      const returning = new LadderMotor(c, d, direction === 'up' ? 'down' : 'up', reverse);
       while (returning.status === 'active') returning.advance(1 / 60);
       assert.equal(returning.status, 'complete');
       restored(c);
@@ -242,13 +236,7 @@ for (const descriptor of descriptors)
             pendingTime: 0,
             moves: mode === 'resume' ? spent : 0,
           };
-          const m = new LadderMotor(
-            c,
-            descriptor,
-            selectedDirection,
-            ladderMoveBudget(descriptor),
-            cursor
-          );
+          const m = new LadderMotor(c, descriptor, selectedDirection, cursor);
           assert.equal(m.status, 'active');
           const paused = JSON.stringify([m.cursor, c.position]);
           m.advance(0);
@@ -280,7 +268,6 @@ for (const descriptor of descriptors)
             cursor.moves + nativeMoves - before,
             'spent budget must survive normalization'
           );
-          assert.equal(m.maxMoves, ladderMoveBudget(descriptor));
           const target = directedPoints(descriptor, selectedDirection)[3];
           assert.ok(
             Math.hypot(c.position.x - target.x, c.position.y - target.y, c.position.z - target.z) <
@@ -368,7 +355,7 @@ for (const direction of ['up', 'down'] as const) {
       moves++;
       return nativeMove(...args);
     };
-    const m = new LadderMotor(c, d, direction, cap, cursor),
+    const m = new LadderMotor(c, d, direction, cursor),
       foot = { ...c.position };
     assert.equal(m.status, 'active');
     m.advance(0);
@@ -421,7 +408,7 @@ for (const direction of ['up', 'down'] as const) {
       stepHeight: INFANTRY.stepHeight,
       snapDistance: 0.32,
     });
-    const m = new LadderMotor(c, d, direction, ladderMoveBudget(d), {
+    const m = new LadderMotor(c, d, direction, {
       segment: 2,
       distance: segmentSpan(d, direction, 2),
       moves: 1,
@@ -594,7 +581,6 @@ for (const change of ['disposed', 'disposed-paused', 'replacement', 'empty-entry
 for (const reason of [
   'support',
   'trajectory',
-  'budget',
   'time',
   'controller',
   'entry',
@@ -617,7 +603,7 @@ for (const reason of [
     physics.rebuildStatic();
   }
   if (reason === 'entry') c.position.x += 0.01;
-  const m = new LadderMotor(c, d, 'up', reason === 'budget' ? 1 : ladderMoveBudget(d));
+  const m = new LadderMotor(c, d, 'up');
   if (reason === 'trajectory') c.position.z += 0.01;
   if (reason === 'controller') c.radius *= 0.99;
   if (reason === 'revision') physics.rebuildStatic();

@@ -5,7 +5,7 @@ import { Vector3 } from 'three';
 
 import type { Agent } from '../../src/ai/agent.ts';
 import { AttachmentQueries } from '../../src/ai/attachment-queries.ts';
-import { LADDER, createLadderDescriptors, ladderMoveBudget } from '../../src/ai/ladder.ts';
+import { LADDER } from '../../src/ai/ladder.ts';
 import { unpackNav, packNav } from '../../src/ai/nav-format.ts';
 import type { NavRoute, NavCache } from '../../src/ai/nav.ts';
 import { SurfaceNav, NAV_PENDING, NAV_CANCELLED } from '../../src/ai/nav.ts';
@@ -18,7 +18,7 @@ import { loadMap } from '../lib/nav240/fixtures.ts';
 // Browser transport only: all route proofs use the production module worker.
 const f = await loadMap();
 assert(f.meta.volumes);
-const descriptors = createLadderDescriptors(f.meta.volumes);
+const descriptors = f.ladders;
 assert(f.meta.navigation);
 const expected = { sha256: f.meta.navigation.sha256, ladders: descriptors };
 const bake = await unpackNav(f.surfaceRaw, expected);
@@ -172,7 +172,6 @@ try {
     assert(sample.type === 'query' && sample.key && !Array.isArray(sample.key));
     const key = sample.key;
     assert.deepEqual(key.descriptor, descriptors[key.descriptor.id - 1]);
-    assert.equal(key.maxMoves, ladderMoveBudget(key.descriptor));
     assert.deepEqual(key.cursor, { segment: 0, distance: 0, pendingTime: 0, moves: 0 });
   }
   // A completed negative physical answer preserves the previously owned route,

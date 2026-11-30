@@ -85,7 +85,7 @@ assert.equal(NAV_PROFILE.step, INFANTRY.stepHeight);
 // silently credited for the other. The real controller traverses authored stairs.
 const source = await loadMap();
 addAccessCases(source);
-const map = { ...source, grid: await SurfaceNav.load(source.surfaceRaw, source.physics) };
+const map = { ...source, grid: await SurfaceNav.load(source.surfaceRaw, source.physics, source) };
 const direct = {
   query: (
     _from: THREE.Vector3,

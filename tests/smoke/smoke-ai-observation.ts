@@ -336,7 +336,7 @@ for (const width of [1, 14]) {
 // Exact September 27 eye-height clues. Native v2 connects only the first roof;
 // the second remains disconnected and must retain visible observation alternatives.
 const map = await loadMap(),
-  grid = await SurfaceNav.load(map.surfaceRaw, map.physics);
+  grid = await SurfaceNav.load(map.surfaceRaw, map.physics, map);
 // E5's street-facing opaque curtain blocks the chest and head sightlines.
 {
   const levelToWorld = new THREE.Matrix4().fromArray(map.meta.transform);

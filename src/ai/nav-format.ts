@@ -1,11 +1,9 @@
 // Versioned, checked envelope around the pinned 32-bit Detour tile-set format.
 // Kept separate from the WASM module so invalid assets fail before native import.
-import type { Vector3Like } from 'three';
-
 import { isRecord } from '../core/guards.ts';
 import { INFANTRY } from './capabilities.ts';
-import { LADDER, LADDER_MOTOR_VERSION, type LadderDescriptor } from './ladder.ts';
-import { isNumberArray, parseFinitePoint } from './validation.ts';
+import { LADDER_MOTOR_VERSION, type LadderDescriptor } from './ladder.ts';
+import { isNumberArray } from './validation.ts';
 export const NAV_VERSION = 2;
 export const NAV_LADDER_FLAG = 2,
   NAV_LINK_RADIUS = 0.7;
@@ -79,93 +77,6 @@ async function navHash(buffer: Uint8Array): Promise<string> {
     new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new Uint8Array(buffer).buffer)),
     (b): string => b.toString(16).padStart(2, '0')
   ).join('');
-}
-
-const parseLadderPoint = (value: unknown): Vector3Like =>
-  parseFinitePoint(value, '[nav] invalid ladder point');
-
-// Full-precision motor geometry is authoritative; native endpoints are float32
-// topology only. Do not recover motor coordinates from Detour vertices.
-function checkedLadders(
-  value: unknown,
-  bounds: NavMetadata['bounds']
-): readonly LadderDescriptor[] {
-  check(Array.isArray(value) && value.length <= 1024, 'invalid ladder descriptors');
-  return Object.freeze(
-    value.map(
-      (
-        v: unknown,
-        i
-      ): Readonly<{
-        id: number;
-        volumeIndex: number;
-        normal: Readonly<{ x: number; y: number; z: number }>;
-        radius: number;
-        points: LadderDescriptor['points'];
-      }> => {
-        if (
-          !isRecord(v) ||
-          v.id !== i + 1 ||
-          v.volumeIndex !== i ||
-          typeof v.radius !== 'number' ||
-          !Number.isFinite(v.radius) ||
-          v.radius <= 0 ||
-          v.radius > 2 ||
-          !isRecord(v.normal) ||
-          !Array.isArray(v.points) ||
-          v.points.length !== 4
-        )
-          throw new Error('[nav] invalid ladder descriptor');
-        const normal = parseLadderPoint(v.normal),
-          points: LadderDescriptor['points'] = [
-            parseLadderPoint(v.points[0]),
-            parseLadderPoint(v.points[1]),
-            parseLadderPoint(v.points[2]),
-            parseLadderPoint(v.points[3]),
-          ];
-        const [lower, bottom, top, upper] = points;
-        check(
-          normal.y === 0 &&
-            Math.abs(Math.hypot(normal.x, normal.z) - 1) <= 1e-6 &&
-            lower.y === bottom.y &&
-            top.y === upper.y &&
-            bottom.x === top.x &&
-            bottom.z === top.z &&
-            top.y > bottom.y &&
-            top.y - bottom.y <= 12 &&
-            lower.x === bottom.x + normal.x * LADDER.lowerOffset &&
-            lower.z === bottom.z + normal.z * LADDER.lowerOffset &&
-            upper.x === top.x + normal.x * LADDER.upperOffset &&
-            upper.z === top.z + normal.z * LADDER.upperOffset,
-          'invalid ladder geometry'
-        );
-        for (let k = 0; k < 3; k++) {
-          const span = Math.hypot(
-            points[k + 1].x - points[k].x,
-            points[k + 1].y - points[k].y,
-            points[k + 1].z - points[k].z
-          );
-          check(Number.isFinite(span) && span > 0, 'invalid ladder span');
-        }
-        for (const p of points)
-          for (const [axis, n] of [p.x, p.y, p.z].entries()) {
-            check(n >= bounds.min[axis] && n <= bounds.max[axis], 'ladder outside bounds');
-          }
-        return Object.freeze({
-          id: i + 1,
-          volumeIndex: i,
-          normal: Object.freeze(normal),
-          radius: v.radius,
-          points: Object.freeze([
-            Object.freeze(points[0]),
-            Object.freeze(points[1]),
-            Object.freeze(points[2]),
-            Object.freeze(points[3]),
-          ] as const),
-        });
-      }
-    )
-  );
 }
 
 // The upstream importer uses unchecked memcpy. Check every tile's byte extent
@@ -464,13 +375,13 @@ export async function unpackNav(
   for (const key of ['sourceHash', 'collisionAsset'] as const)
     if (expected[key] !== undefined) check(meta[key] === expected[key], `${key} mismatch`);
   check(value.ladderMotorVersion === LADDER_MOTOR_VERSION, 'incompatible ladder motor');
-  meta.ladders = checkedLadders(value.ladders, meta.bounds);
+  // The caller supplies the authored ladders; the bake must have been built from them.
+  meta.ladders = expected.ladders ?? [];
+  check(
+    JSON.stringify(value.ladders) === JSON.stringify(meta.ladders),
+    'authored ladder binding mismatch'
+  );
   meta.ladderMotorVersion = LADDER_MOTOR_VERSION;
-  if (expected.ladders)
-    check(
-      JSON.stringify(meta.ladders) === JSON.stringify(expected.ladders),
-      'authored ladder binding mismatch'
-    );
   const nav = b.slice(HEADER + jsonSize, HEADER + jsonSize + navSize);
   const surfaces = validateTiles(nav, meta.ladders);
   check(surfaces.size === count, 'polygon count mismatch');

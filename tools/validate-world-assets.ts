@@ -437,7 +437,6 @@ async function parseNavGzip(
       if (typeof collisionAsset !== 'string') throw new Error('invalid collision asset');
       expected.collisionAsset = collisionAsset;
     }
-    const bake = await unpackNav(raw, expected);
     const volumes = manifest.volumes;
     if (
       !Array.isArray(volumes) ||
@@ -455,8 +454,8 @@ async function parseNavGzip(
       )
     )
       throw new Error('Invalid ladder volume');
-    if (JSON.stringify(bake.meta.ladders) !== JSON.stringify(createLadderDescriptors(volumes)))
-      throw new Error('authored ladder binding mismatch');
+    expected.ladders = createLadderDescriptors(volumes);
+    const bake = await unpackNav(raw, expected);
     if (
       bake.components.size !== navigation.polygons ||
       bake.points.length !== navigation.coverPoints ||

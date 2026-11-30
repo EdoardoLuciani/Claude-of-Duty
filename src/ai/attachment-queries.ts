@@ -384,7 +384,6 @@ export class AttachmentQueries {
       cursor: { ...cursor },
       radius: options.radius,
       height: options.height,
-      maxMoves: options.maxMoves,
       stepHeight,
       snapDistance,
       slopeLimit,

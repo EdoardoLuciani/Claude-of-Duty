@@ -10,7 +10,7 @@ import * as THREE from 'three';
 
 import { NAV_PENDING, NAV_CANCELLED, AttachmentQueries } from './attachment-queries.ts';
 import { INFANTRY, vaultPoint } from './capabilities.ts';
-import { ladderMoveBudget, type LadderDescriptor, type LadderDirection } from './ladder.ts';
+import type { LadderDescriptor, LadderDirection } from './ladder.ts';
 import {
   unpackNav,
   NAV_PROFILE,
@@ -679,7 +679,7 @@ export class SurfaceNav {
                       direction,
                       a,
                       { segment: 0, distance: 0, moves: 0, pendingTime: 0 },
-                      { radius, height, maxMoves: ladderMoveBudget(d) }
+                      { radius, height }
                     ) ||
                     !this.canAttach(b, end, radius, height) ||
                     !walkingLeg(start, i)
