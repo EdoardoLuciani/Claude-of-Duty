@@ -82,8 +82,6 @@ export function tickSearchAssist(
   state.lastCueAt = now;
   // 0 = north (−Z), clockwise. At the origin there is no direction.
   const octant =
-    best < 1e-8 || best === Infinity
-      ? 0
-      : (Math.round(Math.atan2(bestDx, -bestDz) / (Math.PI / 4)) + 8) % 8;
+    best < 1e-8 ? 0 : (Math.round(Math.atan2(bestDx, -bestDz) / (Math.PI / 4)) + 8) % 8;
   return { bearing: octant * 45, sector: SECTORS[octant], remaining };
 }
