@@ -11,6 +11,7 @@ import {
   type SoldierMetadata,
   type SoldierWeapon,
 } from '../../../src/core/model-metadata.ts';
+import { exportGlb } from '../../lib/export-glb.ts';
 
 const ATTRIBUTES = { position: 3, normal: 3, uv: 2, color: 3, skinIndex: 4, skinWeight: 4 };
 const SOCKETS: Array<keyof SoldierWeapon> = [
@@ -198,8 +199,6 @@ export async function cookSoldier(data: unknown): Promise<{ glb: Buffer; meta: S
     mesh.bind(skeleton);
     root.add(mesh);
     scene.updateMatrixWorld(true);
-    // Keep imports/reader-only calls free of the exporter's FileReader adapter.
-    const { exportGlb } = await import('../../lib/export-glb.ts');
     return {
       glb: await exportGlb(scene),
       meta: {

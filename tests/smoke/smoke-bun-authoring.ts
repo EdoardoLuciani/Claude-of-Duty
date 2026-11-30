@@ -6,11 +6,13 @@ import { join, resolve } from 'node:path';
 
 import { VARIANTS, MATERIAL_SLOTS } from '../../src/ai/soldier.ts';
 import { isRecord } from '../../src/core/guards.ts';
+import * as cook from '../../tools/blender/soldiers/cook.ts';
+import {
+  BLENDER_VERSION,
+  loadCommittedSoldiers,
+  soldierInputPaths,
+} from '../../tools/blender/soldiers/export.ts';
 
-const cook: typeof import('../../tools/blender/soldiers/cook.ts') =
-  await import('../../tools/blender/soldiers/cook.ts');
-const { BLENDER_VERSION, loadCommittedSoldiers, soldierInputPaths } =
-  await import('../../tools/blender/soldiers/export.ts');
 const root = resolve(import.meta.dirname, '../..');
 const exportSoldiers = (...args: string[]): SpawnSyncReturns<string> =>
   spawnSync(process.execPath, ['tools/blender/soldiers/export.ts', ...args], {
