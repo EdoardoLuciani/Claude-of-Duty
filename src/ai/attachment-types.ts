@@ -2,7 +2,6 @@ import type { Vector3, Vector3Like } from 'three';
 
 import type { CharacterController } from '../physics/character.ts';
 import type { QuerySnapshot } from '../physics/query-snapshot.ts';
-import type { LADDER_MOTOR_VERSION } from './ladder.ts';
 import type { LadderDescriptor, LadderDirection, LadderCursor } from './ladder.ts';
 
 export interface AttachmentOracle {
@@ -37,7 +36,6 @@ export type LadderQueryOptions = Pick<ControllerSettings, 'radius' | 'height'> &
 } & Partial<Omit<ControllerSettings, 'radius' | 'height'>>;
 export interface LadderQuery extends ControllerSettings {
   kind: 'ladder';
-  motorVersion: typeof LADDER_MOTOR_VERSION;
   descriptor: LadderDescriptor;
   direction: LadderDirection;
   maxMoves: number;
@@ -45,12 +43,21 @@ export interface LadderQuery extends ControllerSettings {
   foot: Vector3Like;
 }
 export type QueryKey = number[] | LadderQuery;
+const signed = (n: number): string => (Object.is(n, -0) ? '-0' : String(n));
+/** Proof cache key: every field that affects the result, independent of object field order. */
 export function queryIdentity(key: QueryKey): string {
-  return Array.isArray(key)
-    ? key.join(',')
-    : JSON.stringify(key, (_name, value: unknown): unknown =>
-        typeof value === 'number' && Object.is(value, -0) ? '-0' : value
-      );
+  if (Array.isArray(key)) return key.join(',');
+  const { descriptor: d, foot, cursor: c } = key,
+    [p0, p1, p2, p3] = d.points;
+  // prettier-ignore
+  const values = [
+    d.id, d.volumeIndex, d.radius, d.normal.x, d.normal.y, d.normal.z,
+    p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, p2.x, p2.y, p2.z, p3.x, p3.y, p3.z,
+    foot.x, foot.y, foot.z, c.segment, c.distance, c.moves, c.pendingTime,
+    key.maxMoves, key.radius, key.height, key.stepHeight, key.snapDistance,
+    key.slopeLimit, key.maxIterations, key.mask,
+  ];
+  return `${key.direction},${String(key.enabled)},${values.map(signed).join(',')}`;
 }
 interface QueryRequest {
   id: number;

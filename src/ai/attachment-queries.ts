@@ -16,7 +16,6 @@ import type {
   LadderQueryOptions,
   ClientMessage,
 } from './attachment-types.ts';
-import { LADDER_MOTOR_VERSION } from './ladder.ts';
 import type { LadderDescriptor, LadderDirection, LadderCursor } from './ladder.ts';
 import type { SurfaceNav } from './nav.ts';
 
@@ -379,7 +378,6 @@ export class AttachmentQueries {
     // Copy the live foot and cursor: the key outlives this call.
     const key: LadderQuery = {
       kind: 'ladder',
-      motorVersion: LADDER_MOTOR_VERSION,
       descriptor,
       direction,
       foot: { x: foot.x, y: foot.y, z: foot.z },
@@ -457,8 +455,8 @@ export class AttachmentQueries {
     this.stats.maxPending = Math.max(this.stats.maxPending, this.jobs.size);
     return false;
   }
-  receive(message: WorkerMessage): void {
-    if (this.disposed || this.error || message.type !== 'result') return;
+  receive(message: Extract<WorkerMessage, { type: 'result' }>): void {
+    if (this.disposed || this.error) return;
     const job = this.jobs.get(message.id);
     this.stats.workerMs += message.ms;
     this.stats.motorMoves += message.moves;

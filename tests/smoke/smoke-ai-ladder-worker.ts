@@ -10,7 +10,6 @@ import { canStand, checkAttachment } from '../../src/ai/attachment.ts';
 import { INFANTRY } from '../../src/ai/capabilities.ts';
 import {
   LADDER,
-  LADDER_MOTOR_VERSION,
   createLadderDescriptors,
   ladderMoveBudget,
   LadderMotor,
@@ -85,7 +84,6 @@ const options = (
 });
 const payload = (d = descriptors[0]): LadderQuery => ({
   kind: 'ladder',
-  motorVersion: LADDER_MOTOR_VERSION,
   descriptor: d,
   direction: 'up',
   foot: d.points[0],
