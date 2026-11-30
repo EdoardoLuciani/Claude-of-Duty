@@ -48,7 +48,7 @@ import type { JoinNode, TextureNode, UniformNode } from 'three/webgpu';
 const STRIDE = 32;
 /** Sprites fade in over this fraction of their life. */
 const PARTICLE_FADE_IN = 0.045;
-/** Flag 4 starts a sprite just past its fade-in, so a single-frame flame shows on its
+/** This flag starts a sprite just past its fade-in, so a single-frame flame shows on its
  * birth frame. Applied in the shader: a birth-time offset is lost to float32 rounding
  * once the clock runs long. */
 export const PARTICLE_FLAG_BORN_VISIBLE = 4;

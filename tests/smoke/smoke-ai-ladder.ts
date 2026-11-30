@@ -337,13 +337,13 @@ for (const direction of ['up', 'down'] as const) {
       stepHeight: INFANTRY.stepHeight,
       snapDistance: 0.32,
     });
-    // Any spent count at or past the original budget leaves no moves.
-    const cap = Number.MAX_SAFE_INTEGER,
+    // A count at or past the original budget leaves no moves.
+    const spent = Number.MAX_SAFE_INTEGER,
       cursor = {
         segment,
         distance: segmentSpan(d, direction, segment),
         pendingTime: 0,
-        moves: cap,
+        moves: spent,
       };
     let moves = 0;
     const nativeMove = c.move.bind(c);
@@ -357,7 +357,7 @@ for (const direction of ['up', 'down'] as const) {
     m.advance(0);
     assert.deepEqual(m.cursor, cursor);
     m.advance(1 / 120);
-    assert.equal(m.cursor.moves, cap);
+    assert.equal(m.cursor.moves, spent);
     assert.equal(moves, 0);
     assert.deepEqual(c.position, foot);
     if (segment === 2) {
@@ -373,7 +373,7 @@ for (const direction of ['up', 'down'] as const) {
       assert.equal(m.status, 'failed');
       assert.equal(m.failure, 'budget');
     }
-    assert.equal(m.cursor.moves, cap);
+    assert.equal(m.cursor.moves, spent);
     assert.equal(moves, 0);
     assert.deepEqual(c.position, foot);
     restored(c);
