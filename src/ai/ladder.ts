@@ -146,13 +146,12 @@ export class LadderMotor {
     controller: CharacterController,
     descriptor: LadderDescriptor,
     direction: LadderDirection,
-    maxMoves = ladderMoveBudget(descriptor),
     cursor?: Readonly<LadderCursor>
   ) {
     this.controller = controller;
     this.descriptor = descriptor;
     this.direction = direction;
-    this.maxMoves = maxMoves;
+    this.maxMoves = ladderMoveBudget(descriptor);
     const c = controller;
     this.stepHeight = c.stepHeight;
     this.snapDistance = c.snapDistance;
@@ -164,28 +163,8 @@ export class LadderMotor {
     this.maxIterations = c.maxIterations;
     this.state = cursor ? { ...cursor } : { segment: 0, distance: 0, pendingTime: 0, moves: 0 };
     const s = this.state;
-    if (
-      !Number.isInteger(maxMoves) ||
-      maxMoves < 1 ||
-      maxMoves > ladderMoveBudget(descriptor) ||
-      !Number.isInteger(s.segment) ||
-      s.segment < 0 ||
-      s.segment > 2 ||
-      !Number.isInteger(s.moves) ||
-      s.moves < 0 ||
-      s.moves > maxMoves ||
-      !Number.isFinite(s.distance) ||
-      s.distance < 0 ||
-      s.distance > length(this.start, this.target) ||
-      !Number.isFinite(s.pendingTime) ||
-      s.pendingTime < 0 ||
-      s.pendingTime > maxMoves * LADDER.step
-    ) {
-      this.finish('failed', 'entry');
-      return;
-    }
     try {
-      if (!this.validProfile() || !this.validController()) {
+      if (!this.validController()) {
         this.finish('failed', 'controller');
         return;
       }
@@ -216,18 +195,6 @@ export class LadderMotor {
   }
   private get target(): Point {
     return ladderTraversalPoint(this.descriptor, this.direction, this.cursor.segment + 1);
-  }
-  /** The profile captured at entry; afterwards the controller only has to still match it. */
-  private validProfile(): boolean {
-    return (
-      Number.isFinite(this.radius) &&
-      this.radius > 0 &&
-      Number.isFinite(this.height) &&
-      this.height >= 2 * this.radius &&
-      Number.isFinite(this.slopeLimit) &&
-      Number.isInteger(this.maxIterations) &&
-      this.maxIterations > 0
-    );
   }
   /** What can change between frames: the world and controller options. */
   private validController(): boolean {

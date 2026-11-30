@@ -33,8 +33,7 @@ function failure(error: unknown): void {
   });
 }
 function checkLadder(query: LadderQuery): boolean {
-  const c = ladderController;
-  if (!c) throw new Error('[ai worker] missing ladder scratch');
+  const c = ladderController!;
   c.radius = query.radius;
   c.height = query.height;
   c.stepHeight = query.stepHeight;
@@ -46,12 +45,10 @@ function checkLadder(query: LadderQuery): boolean {
   c.setPosition(query.foot.x, query.foot.y, query.foot.z);
   c.velocity.x = c.velocity.y = c.velocity.z = 0;
   c.grounded = false;
-  const motor = new LadderMotor(c, query.descriptor, query.direction, query.maxMoves, query.cursor);
+  const motor = new LadderMotor(c, query.descriptor, query.direction, query.cursor);
   try {
-    for (let i = 0; i <= query.maxMoves && motor.status === 'active'; i++)
+    for (let i = 0; i <= motor.maxMoves && motor.status === 'active'; i++)
       motor.advance(LADDER.step);
-    if (motor.status === 'active')
-      throw new Error('[ai worker] ladder check exceeded bounded work');
     return motor.status === 'complete';
   } finally {
     motor.cancel();

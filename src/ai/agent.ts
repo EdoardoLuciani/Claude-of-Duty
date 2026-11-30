@@ -18,13 +18,7 @@ import { INFANTRY, vaultPoint } from './capabilities.ts';
 import type { AiSystem } from './index.ts';
 import type { AiVariant } from './index.ts';
 import { isBannedCover, FRIENDLY_HOLD, GRENADE_CLOSE_SPEED, LONG_RANGE } from './intent.ts';
-import {
-  LADDER,
-  LadderMotor,
-  ladderMoveBudget,
-  ladderPhase,
-  ladderTraversalPoint,
-} from './ladder.ts';
+import { LADDER, LadderMotor, ladderPhase, ladderTraversalPoint } from './ladder.ts';
 import type { LadderDescriptor, LadderCursor } from './ladder.ts';
 import type { BakedCoverPoint } from './nav-format.ts';
 import type { CoverMap, NavCache, SurfaceNav, NavRoute, NavLadderStep } from './nav.ts';
@@ -2347,7 +2341,6 @@ export class Agent {
       l.status = 'blocked';
       return;
     }
-    const maxMoves = ladderMoveBudget(l.descriptor);
     const result = worker.run(
       this.id,
       'ladder',
@@ -2355,7 +2348,6 @@ export class Agent {
         worker.checkLadder(l.descriptor, l.step.direction, this.position, l.cursor, {
           radius: c.radius,
           height: c.height,
-          maxMoves,
           stepHeight: c.stepHeight,
           snapDistance: c.snapDistance,
           slopeLimit: c.slopeLimit,
@@ -2373,7 +2365,7 @@ export class Agent {
       l.status = 'blocked';
       return;
     }
-    l.motor = new LadderMotor(c, l.descriptor, l.step.direction, maxMoves, l.cursor);
+    l.motor = new LadderMotor(c, l.descriptor, l.step.direction, l.cursor);
     l.status = l.motor.status === 'active' ? 'climbing' : 'blocked';
     this._poseLadder(l);
   }
