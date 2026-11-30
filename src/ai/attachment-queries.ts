@@ -4,7 +4,7 @@ import type { StaticWorld } from '../physics/bvh.ts';
 import type { CharacterController } from '../physics/character.ts';
 import { querySnapshot } from '../physics/query-snapshot.ts';
 import { AttachmentConnection, ATTACHMENT_DEADLINE_MS } from './attachment-connection.ts';
-import { parseSnapshotCopy, parseQueryKey, queryIdentity } from './attachment-types.ts';
+import { queryIdentity } from './attachment-types.ts';
 import type {
   PlanningScope,
   PlanningJob,
@@ -12,6 +12,7 @@ import type {
   QueryCosts,
   QueryKey,
   WorkerMessage,
+  LadderQuery,
   LadderQueryOptions,
   ClientMessage,
 } from './attachment-types.ts';
@@ -147,7 +148,7 @@ export class AttachmentQueries {
         this.nav._probe === c &&
         c.world === world &&
         this.config === this.signature();
-      const data = parseSnapshotCopy(await querySnapshot(world, current));
+      const data = await querySnapshot(world, current);
       if (!data || !current()) return;
       this.stats.snapshotBytes = data.bytes;
       const controller = {
@@ -375,13 +376,14 @@ export class AttachmentQueries {
       mask = c.mask,
       enabled = c.enabled,
     } = options;
-    const key = parseQueryKey({
+    // Copy the live foot and cursor: the key outlives this call.
+    const key: LadderQuery = {
       kind: 'ladder',
       motorVersion: LADDER_MOTOR_VERSION,
       descriptor,
       direction,
-      foot,
-      cursor,
+      foot: { x: foot.x, y: foot.y, z: foot.z },
+      cursor: { ...cursor },
       radius: options.radius,
       height: options.height,
       maxMoves: options.maxMoves,
@@ -391,7 +393,7 @@ export class AttachmentQueries {
       maxIterations,
       mask,
       enabled,
-    });
+    };
     return this.submit(key, foot === this.current.origin);
   }
   private invalidateCurrent(): void {

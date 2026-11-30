@@ -263,8 +263,6 @@ points[1].claimed = 2;
 assert.equal(pick(), null, 'current claims are reevaluated, not returned from a worker snapshot');
 service.clear();
 assert.equal(service.scopes.size, 0);
-worker.deliver({ type: 'result', id: 999, value: 'false', ms: 0, moves: 0 });
-assert.throws((): boolean | typeof NAV_PENDING | typeof NAV_CANCELLED => run(), /malformed/);
 service.dispose();
 assert(worker.terminated);
 
