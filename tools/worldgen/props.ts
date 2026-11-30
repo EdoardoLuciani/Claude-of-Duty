@@ -327,12 +327,12 @@ function jerseyBarrier(): THREE.BufferGeometry {
   // lifting eyes and a scuffed reflector
   p.cyl(0.035, 0.1, 0, 0.95, -0.55, { radial: 8, rx: Math.PI / 2, wear: 1 });
   p.cyl(0.035, 0.1, 0, 0.95, 0.55, { radial: 8, rx: Math.PI / 2, wear: 1 });
-  const out = p.build();
-  paintMasks(out, ({ y, ny, out: o }): void => {
-    o[1] = Math.min(1, o[1] + Math.max(0, 1 - y / 0.35) ** 2 * 0.6 + Math.max(0, -ny) * 0.4);
-    o[2] = Math.min(1, o[2] + Math.max(0, 1 - y / 0.3) ** 2 * 0.45);
+  const barrier = p.build();
+  paintMasks(barrier, ({ y, ny, out }): void => {
+    out[1] = Math.min(1, out[1] + Math.max(0, 1 - y / 0.35) ** 2 * 0.6 + Math.max(0, -ny) * 0.4);
+    out[2] = Math.min(1, out[2] + Math.max(0, 1 - y / 0.3) ** 2 * 0.45);
   });
-  return out;
+  return barrier;
 }
 
 function concreteBlock(rng: Rng, w = 1.2, h = 0.9, d = 0.8): THREE.BufferGeometry {

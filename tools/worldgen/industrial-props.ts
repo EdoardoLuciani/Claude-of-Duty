@@ -36,12 +36,12 @@ function authoredGeometry({
     uv.setXY(i, side ? pos.getZ(i) : pos.getX(i), !side && ny >= nz ? pos.getZ(i) : pos.getY(i));
   }
   geometry.setAttribute('uv', uv);
-  return paintMasks(geometry, ({ y, nx, ny, nz, out: masks }): void => {
+  return paintMasks(geometry, ({ y, nx, ny, nz, out }): void => {
     const bed = 1 - Math.min(1, y / 0.2);
     const bevel = 1 - Math.max(Math.abs(nx), Math.abs(ny), Math.abs(nz));
-    masks[0] = 0.12 + bevel * 1.5;
-    masks[1] = 0.12 + bed * 0.38;
-    masks[2] = bed * 0.18 + Math.max(0, -ny) * 0.18;
+    out[0] = 0.12 + bevel * 1.5;
+    out[1] = 0.12 + bed * 0.38;
+    out[2] = bed * 0.18 + Math.max(0, -ny) * 0.18;
   });
 }
 

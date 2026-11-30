@@ -21,7 +21,6 @@ interface MaskSample {
   out: number[];
 }
 export type MaskPainter = (vertex: MaskSample) => void;
-const _sample: MaskSample = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, out: [0, 0, 0] };
 export interface AssemblyOptions {
   /** Render-only; defaults to the geometry's `userData.visualOnly` mark. */
   visualOnly?: boolean;
@@ -87,6 +86,18 @@ const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _n = new THREE.Vector3();
 const _nm = new THREE.Matrix3();
+const _sample: MaskSample = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, out: [0, 0, 0] };
+
+/** Load the shared painter sample; its masks are filled separately. */
+function sample(x: number, y: number, z: number, nx: number, ny: number, nz: number): MaskSample {
+  _sample.x = x;
+  _sample.y = y;
+  _sample.z = z;
+  _sample.nx = nx;
+  _sample.ny = ny;
+  _sample.nz = nz;
+  return _sample;
+}
 
 // ----------------------------------------------------------------- random --
 /** FNV-1a hash of a stable name. */
@@ -281,13 +292,7 @@ export class Accum {
         out[0] = r;
         out[1] = g;
         out[2] = b;
-        _sample.x = _v0.x;
-        _sample.y = _v0.y;
-        _sample.z = _v0.z;
-        _sample.nx = _n.x;
-        _sample.ny = _n.y;
-        _sample.nz = _n.z;
-        paint(_sample);
+        paint(sample(_v0.x, _v0.y, _v0.z, _n.x, _n.y, _n.z));
         r = out[0];
         g = out[1];
         b = out[2];
@@ -360,13 +365,7 @@ export function paintMasks(geo: THREE.BufferGeometry, fn: MaskPainter): THREE.Bu
     out[0] = ca.getX(i);
     out[1] = ca.getY(i);
     out[2] = ca.getZ(i);
-    _sample.x = pa.getX(i);
-    _sample.y = pa.getY(i);
-    _sample.z = pa.getZ(i);
-    _sample.nx = na.getX(i);
-    _sample.ny = na.getY(i);
-    _sample.nz = na.getZ(i);
-    fn(_sample);
+    fn(sample(pa.getX(i), pa.getY(i), pa.getZ(i), na.getX(i), na.getY(i), na.getZ(i)));
     ca.setXYZ(i, out[0], out[1], out[2]);
   }
   ca.needsUpdate = true;
