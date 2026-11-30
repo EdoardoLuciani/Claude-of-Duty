@@ -93,7 +93,7 @@ interface LightingNodeContext {
   irradiance: Node<'vec3'>;
   lightingModel: { clearcoatRadiance?: Node<'vec3'> | null };
 }
-export function isLightingContext(value: unknown): value is LightingNodeContext {
+function isLightingContext(value: unknown): value is LightingNodeContext {
   if (!isRecord(value) || !isRecord(value.lightingModel)) return false;
   for (const name of ['ambientOcclusion', 'iblIrradiance', 'radiance', 'irradiance']) {
     const node = value[name];

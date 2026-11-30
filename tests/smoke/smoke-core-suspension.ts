@@ -97,7 +97,7 @@ assert(calls.includes('telemetry:update'));
 assert(Math.abs(engine._accum - 0.005) < 1e-9);
 engine.input.down.add('KeyW');
 engine.setGameplaySuspended(false);
-assert(engine.input.held('KeyW'), 'idempotent calls do not discard active input');
+assert(engine.input.action('forward'), 'idempotent calls do not discard active input');
 
 // A gate raised inside any gameplay hook stops the remaining hooks immediately,
 // including non-dt late hooks. In particular, do not subtract a fixed step from

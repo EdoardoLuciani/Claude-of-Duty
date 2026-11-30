@@ -17,7 +17,7 @@ import { errorMessage } from '../core/guards.ts';
  * Events: radio:strike { position }
  */
 
-export const CARPET = {
+const CARPET = {
   planeSpeed: 40, // m/s along the flight path
   altitude: 55, // m the bomber flies above the ground
   dropStep: 20, // m between bomb lines along the path

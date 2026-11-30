@@ -50,7 +50,7 @@ export interface LadderQuery extends ControllerSettings {
 export type QueryKey = number[] | LadderQuery;
 // Bounds for an untrusted complete native check, never silently clamped.
 export const LADDER_QUERY_MAX_ITERATIONS = 32;
-export const LADDER_QUERY_MAX_MOVES =
+const LADDER_QUERY_MAX_MOVES =
   Math.ceil((12 + LADDER.lowerOffset + LADDER.upperOffset) / (LADDER.speed * LADDER.step)) + 6;
 const point = (value: unknown): Vector3Like =>
   parseFinitePoint(value, '[ai worker] invalid ladder point');

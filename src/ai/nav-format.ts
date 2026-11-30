@@ -74,11 +74,9 @@ const bytes = (b: ByteInput): Uint8Array =>
 const check: (ok: unknown, why: string) => asserts ok = (ok, why): asserts ok => {
   if (!ok) throw new Error(`[nav] ${why}`);
 };
-export async function navHash(buffer: ByteInput): Promise<string> {
+async function navHash(buffer: Uint8Array): Promise<string> {
   return Array.from(
-    new Uint8Array(
-      await globalThis.crypto.subtle.digest('SHA-256', new Uint8Array(bytes(buffer)).buffer)
-    ),
+    new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new Uint8Array(buffer).buffer)),
     (b): string => b.toString(16).padStart(2, '0')
   ).join('');
 }

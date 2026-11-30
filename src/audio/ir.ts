@@ -20,11 +20,8 @@ export interface IRSpec {
 }
 export type SpaceName = keyof typeof IR_SPECS;
 export interface SpaceWeights extends Record<SpaceName, number> {
-  enclosure?: number;
-  meanFree?: number;
-  ceiling?: number;
-  closeSides?: number;
-  median?: number;
+  enclosure: number;
+  meanFree: number;
 }
 
 /** IR controls: seconds/predelay/taps/slapTime are seconds; rt60 is the diffuse -60 dB time.
@@ -227,11 +224,7 @@ function normalise(buf: AudioBuffer, target: number): void {
  * `hits` is a flat array of ray distances (Infinity/maxDist when nothing was
  * hit), in the order produced by PROBE_DIRS: 8 around the horizon, 1 up.
  */
-export function classifySpace(
-  hits: ArrayLike<number>,
-  maxDist: number,
-  out?: SpaceWeights
-): SpaceWeights {
+export function classifySpace(hits: ArrayLike<number>, maxDist: number, w: SpaceWeights): void {
   const horiz = hits.length - 1;
   if (!Number.isInteger(horiz) || horiz < 1 || horiz > SORT.length)
     throw new RangeError('[audio] space probes require 1–16 horizontal distances and one ceiling');
@@ -275,7 +268,6 @@ export function classifySpace(
 
   // Weights deliberately overlap: real spaces are blends, and blending the
   // convolvers is also what stops an audible switch in a doorway.
-  const w: SpaceWeights = out ?? { tight: 0, room: 0, street: 0, tunnel: 0, open: 0 };
   const indoor = roofed;
   const outdoor = 1 - indoor;
   // Eight rays cannot reliably tell a corridor from a room with an open door, so
@@ -289,8 +281,8 @@ export function classifySpace(
   w.street = outdoor * clamp(closeSides * 2.2, 0, 1);
   w.open = outdoor * clamp(1 - closeSides * 1.8, 0.06, 1);
 
-  // Normalise over the space weights ONLY — `out` is reused across frames and
-  // also carries the enclosure/meanFree/ceiling readouts.
+  // Normalise over the space weights ONLY — the output is reused across frames and
+  // also carries the enclosure/meanFree readouts.
   let tot = 0;
   for (const k of SPACE_KEYS) tot += w[k];
   if (tot < 1e-4) {
@@ -301,8 +293,4 @@ export function classifySpace(
   // Readouts for the ambience bed and the debug overlay.
   w.enclosure = clamp(roofed * (0.45 + 0.55 * closeSides), 0, 1);
   w.meanFree = mean;
-  w.ceiling = ceil;
-  w.closeSides = closeSides;
-  w.median = median;
-  return w;
 }

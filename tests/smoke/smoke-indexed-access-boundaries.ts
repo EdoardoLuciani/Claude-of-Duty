@@ -2,13 +2,16 @@ import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
+import { VARIANTS } from '../../src/ai/soldier.ts';
 import { classifySpace } from '../../src/audio/ir.ts';
-import { mergePrimitives } from '../../src/core/models.ts';
+import { ModelSystem } from '../../src/core/models.ts';
 import { bakeMasks } from '../../src/materials/masks.ts';
-import { StaticWorld, bakeMesh } from '../../src/physics/bvh.ts';
+import { StaticWorld } from '../../src/physics/bvh.ts';
 import { Ragdoll } from '../../src/physics/ragdoll.ts';
 import { solidIds } from '../../src/physics/solids.ts';
+import { fixture } from '../lib/fixture.ts';
 
 function triangle(): THREE.BufferGeometry {
   return new THREE.BufferGeometry().setAttribute(
@@ -18,10 +21,9 @@ function triangle(): THREE.BufferGeometry {
 }
 
 const consumers = [
-  (g: THREE.BufferGeometry): unknown => bakeMesh(new THREE.Mesh(g)),
+  (g: THREE.BufferGeometry): number => new StaticWorld().addMesh(new THREE.Mesh(g), undefined),
   (g: THREE.BufferGeometry): unknown => solidIds(g),
   (g: THREE.BufferGeometry): unknown => bakeMasks(g),
-  (g: THREE.BufferGeometry): unknown => mergePrimitives([new THREE.SkinnedMesh(g)]),
 ];
 
 test('geometry consumers reject indices that cannot address a vertex', (): void => {
@@ -56,16 +58,16 @@ test('geometry consumers reject indices that cannot address a vertex', (): void 
 test('instance counts cannot read missing matrices or create phantom collision', (): void => {
   const mesh = new THREE.InstancedMesh(triangle(), new THREE.MeshBasicMaterial(), 1);
   mesh.count = 0;
-  assert.equal(bakeMesh(mesh), null);
   const world = new StaticWorld();
   assert.equal(world.addMesh(mesh, 'concrete'), -1);
   assert.equal(world.objects.length, 0);
   for (const count of [-1, 0.5, 2, NaN, Infinity]) {
     mesh.count = count;
-    assert.throws((): unknown => bakeMesh(mesh), /instance count/);
+    assert.throws((): number => world.addMesh(mesh, undefined), /instance count/);
   }
   mesh.count = 1;
-  assert.equal(bakeMesh(mesh)?.count, 1);
+  const id = world.addMesh(mesh, undefined);
+  assert.equal(world.objects[id]?.triCount, 1);
 });
 
 test('parallel geometry attributes must cover the vertices that will be read', (): void => {
@@ -75,29 +77,61 @@ test('parallel geometry attributes must cover the vertices that will be read', (
   g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(6), 2));
   assert.throws((): unknown => bakeMasks(g), /normal/);
   g.setAttribute('_solid', new THREE.Float32BufferAttribute([0, 0], 1));
-  assert.throws((): unknown => bakeMesh(new THREE.Mesh(g)), /_solid/);
+  assert.throws((): number => new StaticWorld().addMesh(new THREE.Mesh(g), undefined), /_solid/);
+});
 
+// Simulate the loader's scene with one skinned mesh per material primitive.
+async function soldierGeometry(...meshes: THREE.SkinnedMesh[]): Promise<THREE.BufferGeometry> {
+  const scene = new THREE.Group();
+  for (const mesh of meshes) {
+    mesh.bind(new THREE.Skeleton([]));
+    scene.add(mesh);
+  }
+  const models = new ModelSystem();
+  models._soldiers = new Map();
+  models._loadGLB = async (): Promise<GLTF> =>
+    fixture<GLTF & { then?: undefined }>({ scene }, ['then']);
+  const origin = [0, 0, 0];
+  models._fetch = async (): Promise<Response> =>
+    Response.json({
+      name: 'vanguard',
+      variant: VARIANTS.vanguard,
+      slots: [],
+      weapon: {
+        muzzle: origin,
+        foregrip: origin,
+        magBottom: origin,
+        ejection: origin,
+        stockTop: origin,
+      },
+    });
+  return (await models.getSoldier('vanguard')).geometry;
+}
+
+test('soldier loading rejects missing or short attributes on later primitives', async (): Promise<void> => {
   const a = triangle().setIndex([0, 1, 2]);
   const b = triangle().setIndex([0, 1, 2]);
   a.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
-  assert.throws(
-    (): unknown => mergePrimitives([new THREE.SkinnedMesh(a), new THREE.SkinnedMesh(b)]),
+  await assert.rejects(
+    soldierGeometry(new THREE.SkinnedMesh(a), new THREE.SkinnedMesh(b)),
     /attribute 'uv'/
   );
   b.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0], 2));
-  assert.throws(
-    (): unknown => mergePrimitives([new THREE.SkinnedMesh(a), new THREE.SkinnedMesh(b)]),
+  await assert.rejects(
+    soldierGeometry(new THREE.SkinnedMesh(a), new THREE.SkinnedMesh(b)),
     /attribute 'uv'/
   );
 });
 
-test('primitive merging rejects absent or empty indexed inputs before allocating', (): void => {
-  assert.throws((): unknown => mergePrimitives([]), /primitive/);
-  assert.throws((): unknown => mergePrimitives([new THREE.SkinnedMesh(triangle())]), /index/);
-  const empty = triangle().setIndex([]);
-  assert.throws((): unknown => mergePrimitives([new THREE.SkinnedMesh(empty)]), /index/);
+test('soldier loading rejects missing geometry and merges valid primitive slices', async (): Promise<void> => {
+  await assert.rejects(soldierGeometry(), /no skinned mesh/);
   const g = triangle().setIndex([0, 1, 2]);
-  const merged = mergePrimitives([new THREE.SkinnedMesh(g), new THREE.SkinnedMesh(g)]);
+  for (const invalid of [triangle(), triangle().setIndex([]), triangle().setIndex([0, 1, 3])])
+    await assert.rejects(
+      soldierGeometry(new THREE.SkinnedMesh(g), new THREE.SkinnedMesh(invalid)),
+      /index/
+    );
+  const merged = await soldierGeometry(new THREE.SkinnedMesh(g), new THREE.SkinnedMesh(g));
   assert.deepEqual(Array.from(merged.getIndex()?.array ?? []), [0, 1, 2, 3, 4, 5]);
   assert.equal(merged.getAttribute('position').count, 6);
 
@@ -109,7 +143,7 @@ test('primitive merging rejects absent or empty indexed inputs before allocating
         .setAttribute('position', new THREE.Float32BufferAttribute(shared, 3))
         .setIndex(index)
     );
-  const sliced = mergePrimitives([primitive([1, 2, 3]), primitive([2, 3, 4])]);
+  const sliced = await soldierGeometry(primitive([1, 2, 3]), primitive([2, 3, 4]));
   assert.deepEqual(Array.from(sliced.getIndex()?.array ?? []), [0, 1, 2, 3, 4, 5]);
   assert.deepEqual(Array.from(sliced.getAttribute('position').array), [
     ...shared.slice(3, 12),
@@ -128,9 +162,16 @@ test('ragdoll parent indices are checked before conversion to Int32', (): void =
 });
 
 test('space classification excludes the ceiling from the horizon median', (): void => {
-  const hits = Float64Array.from({ length: 17 }, (_, i): number => i + 1);
-  assert.equal(classifySpace(hits, 40).median, 8.5);
-  assert.deepEqual(classifySpace(new Float64Array(9).fill(40), 40), {
+  const weights = { tight: 0, room: 0, street: 0, tunnel: 0, open: 0, enclosure: 0, meanFree: 0 };
+  // Eight near walls, eight far walls, and a low ceiling. Including the ceiling
+  // in the median would turn this roofed space into a tight room.
+  const hits = new Float64Array(17).fill(2);
+  hits.fill(16, 8, 16);
+  classifySpace(hits, 40, weights);
+  assert.equal(weights.tight, 0);
+  assert.ok(weights.room > 0);
+  classifySpace(new Float64Array(9).fill(40), 40, weights);
+  assert.deepEqual(weights, {
     tight: 0,
     room: 0,
     street: 0,
@@ -138,8 +179,5 @@ test('space classification excludes the ceiling from the horizon median', (): vo
     open: 1,
     enclosure: 0,
     meanFree: 40,
-    ceiling: 40,
-    closeSides: 0,
-    median: 40,
   });
 });

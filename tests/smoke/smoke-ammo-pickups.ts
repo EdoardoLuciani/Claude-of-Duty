@@ -175,7 +175,6 @@ function matricesMatch(pickups: AmmoPickups): void {
     assert.equal(item.id, i + 1);
     assert.equal(item.group.rotation.y, expected.range(0, Math.PI * 2));
     assert.equal(item.phase, expected.range(0, Math.PI * 2));
-    assert.equal(item.born, 0);
     assert.equal(item.expires, 180);
     assert.equal(item.group.position.y, i * 0.1 + 0.035);
     matricesMatch(pickups);

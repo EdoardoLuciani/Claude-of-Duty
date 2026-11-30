@@ -3,7 +3,7 @@
  *
  * Unsuppressed, exposed, clear-LOS shooting is tuned here. Do not chase
  * miss rates by inflating hitboxes or damage, and do not grant knowledge
- * through walls. BASELINE windows are locked by tests/smoke/smoke-ai-accuracy.ts.
+ * through walls. Accuracy windows are locked by tests/smoke/smoke-ai-accuracy.ts.
  */
 
 export interface Direction3 {
@@ -162,25 +162,3 @@ export function applySpread(
   dir.y /= m;
   dir.z /= m;
 }
-
-/**
- * Unsuppressed, exposed, head-on, clear-LOS windows (hits/shots).
- * 50 m open combat relocates above LONG_RANGE — dispersion + acquire only.
- */
-export const BASELINE = {
-  acquire: { 10: [0.2, 0.32], 25: [0.3, 0.42], 50: [0.48, 0.64] },
-  ttfs: { 10: [0.22, 0.36], 25: [0.32, 0.48] },
-  /** Ready-weapon TTFS above; this includes constructor firstBurstMin/Max. */
-  ttfsSpawn: { 10: [0.5, 1.7] },
-  spread: {
-    stand: { 10: [0.56, 0.78], 25: [0.16, 0.32], 50: [0.04, 0.14] },
-    crouch: { 10: [0.48, 0.7] },
-    prone: { 10: [0.34, 0.56] },
-  },
-  aimed: {
-    standStill: { 10: [0.52, 0.78], 25: [0.1, 0.3] },
-    crouchStill: { 10: [0.38, 0.66] },
-    proneStill: { 10: [0.28, 0.56] },
-    standMove: { 10: [0.08, 0.28] },
-  },
-} as const;

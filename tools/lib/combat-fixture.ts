@@ -1,31 +1,8 @@
 import type { Vector3 } from 'three';
 
 import type { AiSystem } from '../../src/ai/index.ts';
-import type { EventBus } from '../../src/core/registry.ts';
 import type { PhysicsSystem } from '../../src/physics/index.ts';
 import type { WorldSystem } from '../../src/world/index.ts';
-
-export interface FriendlyDamageReport {
-  friendlyHits: number;
-  friendlyDamage: number;
-}
-// Controlled rifle fixtures: only the AI team fires. Count all damage to that
-// team's fixture actors, including penetration hits with no `source` field.
-export function observeFriendlyDamage(
-  events: EventBus,
-  actors: readonly { team: number }[],
-  team: number,
-  report: FriendlyDamageReport
-): () => void {
-  report.friendlyHits = 0;
-  report.friendlyDamage = 0;
-  return events.on('damage:dealt', ({ target, amount }): void => {
-    const actor = actors.find((actor): boolean => actor === target);
-    if (!actor || actor.team !== team) return;
-    report.friendlyHits++;
-    report.friendlyDamage += amount;
-  });
-}
 
 // Browser E2E placement only: exact clear lanes, not snapping authored offsets
 // into walls and then mistaking a setup failure for a combat failure.

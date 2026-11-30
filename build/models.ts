@@ -34,7 +34,7 @@ const GEOMETRY_FLAGS = [
   '24',
   '-cc',
 ];
-export const GLTFPACK_FLAGS = [...GEOMETRY_FLAGS, '-tu', '-tq', '8'];
+const GLTFPACK_FLAGS = [...GEOMETRY_FLAGS, '-tu', '-tq', '8'];
 // Opt assets in here after validating their adapters and visual/animation fidelity.
 // Simplification is model-specific, never a blanket default for all models.
 // `directory` holds native Blender products; `output` is repo-relative under public/.

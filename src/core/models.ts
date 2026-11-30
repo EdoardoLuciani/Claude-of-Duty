@@ -159,7 +159,7 @@ interface PrimitiveSlice {
  * N× the vertices. Slice + rebase, then concatenate in primitive order, which
  * reproduces the original authored vertex array exactly.
  */
-export function mergePrimitives(meshes: THREE.SkinnedMesh[]): THREE.BufferGeometry {
+function mergePrimitives(meshes: THREE.SkinnedMesh[]): THREE.BufferGeometry {
   const first = meshes.at(0);
   if (!first) throw new Error('[models] cannot merge an empty primitive list');
   const parts = meshes.map((m): PrimitiveSlice => {

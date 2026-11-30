@@ -8,7 +8,7 @@ import * as THREE from 'three';
  *   bun test ./tests/smoke/smoke-ai-patrol.ts
  */
 import type { Agent } from '../../src/ai/agent.ts';
-import { STATE, PATH_OUTCOME, EVIDENCE, SEARCH_DURATION } from '../../src/ai/agent.ts';
+import { STATE } from '../../src/ai/agent.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import { SurfaceNav } from '../../src/ai/nav.ts';
 import type { PathResult } from '../../src/ai/path-result.ts';
@@ -141,7 +141,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   assert.equal(a._failStreak, 1, 'deferral must not erase execution failure');
   a.ai._pathBudget = 2;
   a._goTo(a._pendingDest);
-  assert.equal(a.pathOutcome, PATH_OUTCOME.SUCCESS);
+  assert.equal(a.pathOutcome, 'success');
   assert.equal(a._failStreak, 1, 'a successful solve alone must not erase execution failure');
   a.desiredSpeed = 1.5;
   for (let i = 0; i < 240 && a._recoveryCount; i++) {
@@ -224,7 +224,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   assert.ok(total < 24, `disconnected hammered paths (${total})`);
   assert.equal(held, true, 'disconnected patrol must enter a hold');
   assert.ok(
-    a.pathOutcome === PATH_OUTCOME.UNREACHABLE || a.pathOutcome === PATH_OUTCOME.INVALID,
+    a.pathOutcome === 'unreachable' || a.pathOutcome === 'invalid',
     `expected bounded failure, got ${a.pathOutcome}`
   );
   assert.equal(a.hasMoveTarget, false);
@@ -250,7 +250,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
     a.position.distanceTo(start) > 2,
     `valid patrol did not move (${a.position.distanceTo(start).toFixed(2)})`
   );
-  assert.equal(a.pathOutcome, PATH_OUTCOME.SUCCESS);
+  assert.equal(a.pathOutcome, 'success');
   assert.ok(a.hasMoveTarget || a.position.distanceTo(new THREE.Vector3(8, 0, 8)) < 2);
 
   // arrived at the only endpoint: stop spending the budget so others can move
@@ -297,10 +297,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   assert.ok(maxFrame <= 2, `shared budget spilled (${maxFrame})`);
   assert.ok(deferred >= 1 || pendingSeen >= 1, 'three agents must defer under pathsPerFrame=2');
   for (const a of agents) {
-    assert.ok(
-      a.pathOutcome !== PATH_OUTCOME.UNREACHABLE,
-      `deferred treated as unreachable for ${a.id}`
-    );
+    assert.ok(a.pathOutcome !== 'unreachable', `deferred treated as unreachable for ${a.id}`);
     assert.ok(
       a.position.distanceTo(starts[a.id - 1]) > 1 || a.hasMoveTarget || a.pathPending,
       `agent ${a.id} neither moved nor kept a live path`
@@ -317,7 +314,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
     position: new THREE.Vector3(0, 0, 0),
     patrolPoints: [new THREE.Vector3(10, 0, 10)],
   });
-  a._noteEvidence(new THREE.Vector3(10, 0, 10), EVIDENCE.VISUAL, 0);
+  a._noteEvidence(new THREE.Vector3(10, 0, 10), 'visual', 0);
   a._setState(STATE.ALERT);
   let held = false;
   const { total, maxFrame } = countPaths(ai, (step): void => {
@@ -332,7 +329,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   assert.ok(total < 40, `search then patrol flooded (${total})`);
   if (a.state === STATE.PATROL) assert.equal(held, true);
   assert.equal(a.wantFire, false);
-  assert.ok(a.stateTime < SEARCH_DURATION + 8);
+  assert.ok(a.stateTime < 16);
 }
 
 /* ---- spawn-to-patrol validation: capsule is not enough ----------------- */
@@ -408,7 +405,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   assert.ok(a.patrolPoints);
   const ok = a._goTo(a.patrolPoints[0]);
   assert.equal(ok, false);
-  assert.equal(a.pathOutcome, PATH_OUTCOME.INVALID);
+  assert.equal(a.pathOutcome, 'invalid');
   assert.equal(req, 1, 'endpoint validation must go through the shared request boundary');
   assert.equal(solverPops, 0, 'an invalid start must never enter the path search');
   assert.equal(a.hasMoveTarget, false);
@@ -449,10 +446,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   for (let i = 0; i < agents.length; i++) {
     const a = agents[i];
     const moved = a.position.distanceTo(starts[i]);
-    const failed =
-      a._holdMove ||
-      a.pathOutcome === PATH_OUTCOME.UNREACHABLE ||
-      a.pathOutcome === PATH_OUTCOME.INVALID;
+    const failed = a._holdMove || a.pathOutcome === 'unreachable' || a.pathOutcome === 'invalid';
     assert.ok(
       moved > 0.8 || (failed && !a.hasMoveTarget && a.desiredSpeed < 0.2),
       `survivor ${a.id} neither moved (${moved.toFixed(2)} m) nor held a bounded failure ` +

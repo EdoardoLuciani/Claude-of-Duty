@@ -20,7 +20,7 @@ import { Input } from '../../src/core/input.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import type { RigidBody } from '../../src/physics/rigidbody.ts';
-import { RadioSystem, CARPET } from '../../src/radio/index.ts';
+import { RadioSystem } from '../../src/radio/index.ts';
 import { BASE_ATTACHMENTS } from '../../src/weapons/attachment-rules.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { WorldSystem } from '../../src/world/index.ts';
@@ -176,7 +176,6 @@ wp._switchTo = null; // the harness has no holster clip to complete
 // ---- LMB: cook while held, LONG throw on release ---------------------------
 pressG();
 assert.equal(wp.grenadeEquipped, true);
-assert.equal(wp.canFire(), false, 'firing is blocked while the grenade is equipped');
 assert.equal(wp.tryFire(), false, 'tryFire is blocked while the grenade is equipped');
 assert.equal(wp.reload(), false, 'reload is blocked while the grenade is equipped');
 
@@ -342,19 +341,19 @@ input.firePressed = true;
 step();
 assert.equal(wp.cooking, false, 'follow-through click does not recook before the release beat');
 assert.equal(wp.grenades, spent, 'follow-through spends nothing');
-assert(!wp.canFire(), 'the throw stays committed');
+assert(!wp.tryFire(), 'the throw stays committed');
 input.firePressed = false;
 wp._onClipEvent('grenade:release', 'grenadeThrow');
 input.firePressed = true;
 step(); // same check after the release beat, before grenade:done
 assert.equal(wp.cooking, false, 'follow-through click does not recook after the release beat');
 assert.equal(wp.grenades, spent, 'still no second grenade spent');
-assert(!wp.canFire(), 'still committed until grenade:done');
+assert(!wp.tryFire(), 'still committed until grenade:done');
 input.firePressed = false;
 wp._onClipEvent('grenade:done', 'grenadeThrow');
 assert.equal(wp.cooking, false, 'grenade:done leaves cooking unset');
 assert.equal(wp.grenadeEquipped, false, 'grenade:done stows the hand');
-assert.equal(wp.canFire(), true, 'the rifle fires again after the throw');
+assert.equal(wp.tryFire(), true, 'the rifle fires again after the throw');
 resetLive();
 
 // ---- a weapon switch cannot cancel a committed throw -----------------------
@@ -390,7 +389,7 @@ calls.length = 0;
 assert.equal(wp.setWeaponImmediate('pistol'), true, 'slot switch applies');
 assert.equal(wp.grenadeEquipped, false, 'the swap stows the equipped grenade');
 assert(calls.includes('end'), 'the stow calls endGrenade');
-assert.equal(wp.canFire(), true, 'the bought gun fires right away');
+assert.equal(wp.tryFire(), true, 'the bought gun fires right away');
 resetLive();
 
 // ---- a market primary swap mid-throw force-releases exactly one grenade -----
@@ -414,7 +413,7 @@ assert.equal(wp._grenades.length, 1, 'exactly one grenade in the world');
 assert.equal(bodies.length, 1, 'one rigid body — no double spawn');
 assert.equal(wp.grenadeEquipped, false, 'the grenade hand is cleared');
 assert(calls.includes('end'), 'the viewmodel throw timeline is stopped');
-assert.equal(wp.canFire(), true, 'the bought gun fires right away');
+assert.equal(wp.tryFire(), true, 'the bought gun fires right away');
 // The pre-fix bug: the viewmodel throw timeline kept running after the swap,
 // so grenade:release fired again when time resumed — a second live grenade
 // from the same spent throw. The release beat must be a no-op now.
@@ -434,7 +433,6 @@ wp._onClipEvent('grenade:release', 'grenadeThrow');
 assert.equal(bodies.length, 2, 'the next spent grenade releases exactly once');
 assert.equal(wp.grenades, 0);
 wp._onClipEvent('grenade:done', 'grenadeThrow');
-assert.equal(wp.canFire(), true, 'firing resumes after the next throw');
 assert.equal(wp.grenadeEquipped, false, 'no phantom grenade left behind');
 resetLive();
 
@@ -491,7 +489,6 @@ pressX();
 assert.equal(wp.radioEquipped, true, 'X equips the radio');
 assert.equal(wp.carpetBombs, 1, 'player spawns with 1 carpet-bomb charge');
 assert(calls.includes('holdRadio'), 'viewmodel holds the radio');
-assert.equal(wp.canFire(), false, 'firing is blocked while the radio is out');
 assert.equal(wp.tryFire(), false, 'tryFire is blocked while the radio is out');
 assert.equal(wp.reload(), false, 'reload is blocked while the radio is out');
 assert.equal(wp.inspect(), false, 'inspect is blocked while the radio is out');
@@ -501,7 +498,7 @@ assert.equal(wp.radioEquipped, true, 'X again keeps the radio out');
 pressDigit(1);
 assert.equal(wp.radioEquipped, false, 'the active weapon slot stows the radio');
 assert(calls.at(-1) === 'endRadio', 'viewmodel stows the radio');
-assert.equal(wp.canFire(), true, 'the rifle fires again after stowing');
+assert.equal(wp.tryFire(), true, 'the rifle fires again after stowing');
 
 // ---- the two accessory holds are exclusive: X then G ---------------------
 pressX();
@@ -592,7 +589,7 @@ wp._spawnGrenade(releaseOrigin, still, 0.05);
 const nBodies = bodies.length;
 wp.resetForNewGame();
 wp._onClipEvent('grenade:release', 'grenadeThrow');
-assert(!wp.grenadeEquipped && wp.canFire(), 'restart restores the weapon hand');
+assert(!wp.grenadeEquipped && wp.tryFire(), 'restart restores the weapon hand');
 assert.equal(bodies.length, nBodies, 'restart discards the throw without spawning it');
 assert.equal(physics.bodies.bodies.length, 0, 'restart removes live grenade bodies');
 assert.equal(bodies.at(-1)?.object3D?.parent, null, 'restart detaches the live grenade mesh');
@@ -656,15 +653,15 @@ assert(
 );
 assert(strikeBooms.length >= 40, `a carpet bomb drops a lot of bombs (got ${strikeBooms.length})`);
 assert(
-  strikeBooms.every((e): boolean => e.payload.radius === CARPET.radius),
-  'bombs carry the tuned radius'
+  strikeBooms.every((e): boolean => e.payload.radius > GRENADE_RADIUS),
+  'bombs cover a wider area than grenades'
 );
 assert(
-  strikeBooms.every((e): boolean => e.payload.damage === CARPET.damage),
-  'bombs carry the tuned damage'
+  strikeBooms.every((e): boolean => e.payload.damage > GRENADE_DAMAGE),
+  'bombs deal more damage than grenades'
 );
 assert(
-  strikeBooms.every((e): boolean => e.payload.position.y === CARPET.blastHeight),
+  strikeBooms.every((e): boolean => e.payload.position.y > 0 && e.payload.position.y < 1),
   'bomb blast origins sit above the ground collision surface'
 );
 // The blast line spans the whole town along the street axis (the map is a

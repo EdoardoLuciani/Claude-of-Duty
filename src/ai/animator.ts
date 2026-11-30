@@ -69,7 +69,6 @@ interface AnimatorState {
 }
 interface AnimatorOptions {
   weapon?: WeaponAnchors | null;
-  rng?: unknown;
   probe?:
     | ((
         x: number,
@@ -84,7 +83,6 @@ export class Animator {
   rig!: Rig;
   bones!: THREE.Bone[];
   weapon!: WeaponAnchors | null;
-  rng: unknown;
   probe!: AnimatorOptions['probe'];
   scale!: number;
   P!: Poser;
@@ -109,7 +107,7 @@ export class Animator {
   /**
    * @param rig    the shared Rig
    * @param bones  this instance's THREE.Bone array (same order as the rig)
-   * @param opts   { weapon, rng, probe, scale }
+   * @param opts   { weapon, probe, scale }
    */
   enabled: boolean = true;
   state: AnimatorState = {
@@ -177,7 +175,6 @@ export class Animator {
     this.rig = rig;
     this.bones = bones;
     this.weapon = opts.weapon ?? null;
-    this.rng = opts.rng ?? null;
     this.probe = opts.probe ?? null;
     this.scale = opts.scale ?? 1;
 

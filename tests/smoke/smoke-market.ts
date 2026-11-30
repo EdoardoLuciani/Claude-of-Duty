@@ -21,7 +21,7 @@ import {
  *   bun test ./tests/smoke/smoke-market.ts
  */
 import { AiSystem } from '../../src/ai/index.ts';
-import { MarketSystem, MARKET_DELAY } from '../../src/market/index.ts';
+import { MarketSystem } from '../../src/market/index.ts';
 import { Health } from '../../src/player/health.ts';
 import { WEAPON_DEFS, WEAPON_IDS, PRIMARY_IDS } from '../../src/weapons/defs.ts';
 import type { WeaponId } from '../../src/weapons/defs.ts';
@@ -159,7 +159,7 @@ check('closed purchases fail', !market.buy('grenade'));
 // ---- dead player blocks the auto-open ------------------------------------
 context.events.emit('wave:complete', { wave: 2, nextWave: 3, delay: ai.waveDelay }); // arm the timer
 player.dead = true;
-context.time.elapsed += MARKET_DELAY;
+context.time.elapsed += market.getHudState().marketIn;
 market.update();
 check('no open over the death screen', market.open === false);
 player.dead = false;

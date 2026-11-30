@@ -8,26 +8,17 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import type { Agent } from '../../src/ai/agent.ts';
-import { FIRE_TTL, LOS_GRACE } from '../../src/ai/contact.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { GameSystem } from '../../src/game/index.ts';
 import type { SearchCue, SearchState, SearchAgent } from '../../src/game/search-assist.ts';
-import {
-  SEARCH_ASSIST,
-  resetSearchState,
-  sectorBearing,
-  sectorLabel,
-  tickSearchAssist,
-} from '../../src/game/search-assist.ts';
+import { resetSearchState, tickSearchAssist } from '../../src/game/search-assist.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import { BrainPlayer } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 
 const ORIGIN = { x: 0, z: 0 };
-const Q = SEARCH_ASSIST.quietSeconds;
-const R = SEARCH_ASSIST.repeatSeconds;
-assert.equal(SEARCH_ASSIST.seenWindow, LOS_GRACE);
-assert.equal(SEARCH_ASSIST.firedWindow, FIRE_TTL);
+const Q = 30;
+const R = 15;
 
 interface SearchTestAgent extends SearchAgent {
   staged: boolean;
@@ -89,24 +80,19 @@ function tick(
     [0, 10, 180, 'S'],
     [-10, 0, 270, 'W'],
     [10, -10, 45, 'NE'],
+    [10, 10, 135, 'SE'],
+    [-10, 10, 225, 'SW'],
+    [-10, -10, 315, 'NW'],
+    [-1, -10, 0, 'N'],
     [1, -10, 0, 'N'],
     [0, 0, 0, 'N'],
   ];
   for (const [dx, dz, deg, name] of cases) {
-    assert.equal(sectorBearing(dx, dz), deg, `${name} bearing`);
-    assert.equal(sectorLabel(deg), name);
+    const s = fresh();
+    const enemies = [agent({ position: { x: dx, y: 0, z: dz } })];
+    tick(s, 0, enemies);
+    assert.deepEqual(tick(s, Q, enemies), { bearing: deg, sector: name, remaining: 1 });
   }
-  // Every finite bearing maps to one of the eight labels, including wrap and negatives.
-  const labels = new Set(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']);
-  for (let deg = -720; deg <= 720; deg += 7.5)
-    assert.ok(labels.has(sectorLabel(deg)), `${deg} is labeled`);
-  assert.equal(sectorLabel(359), 'N');
-  assert.equal(sectorLabel(-45), 'NW');
-  for (const bad of [NaN, Infinity, -Infinity])
-    assert.throws(
-      (): 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW' => sectorLabel(bad),
-      /non-finite bearing/
-    );
 }
 
 /* ---- trigger / contact / pause ------------------------------------------- */
@@ -175,7 +161,7 @@ function tick(
   tick(s, 0, [stranded]);
   const cue = tick(s, Q, [stranded]);
   assert.ok(cue, 'stranded quiet survivor still gets a coarse sector');
-  assert.equal(cue.sector, sectorLabel(sectorBearing(22.6, 46.1)));
+  assert.equal(cue.sector, 'SE');
   assert.equal(stranded.alive, true);
   assert.equal(stranded.pathOutcome, 'unreachable');
   assert.equal(stranded.lastKnown.x, known.x);

@@ -45,7 +45,7 @@ import type { JoinNode, TextureNode, UniformNode } from 'three/webgpu';
  * view-space depth in metres; sRGB atlas decoding stays native.
  */
 
-export const STRIDE = 32;
+const STRIDE = 32;
 /** Sprites fade in over this fraction of their life. */
 export const PARTICLE_FADE_IN = 0.045;
 

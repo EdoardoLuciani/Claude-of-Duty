@@ -3,7 +3,7 @@ import type { Page } from 'playwright';
 import { trackNodeBuilders } from '../../src/dev/native-builds.ts';
 import { packedReadback } from './native-readback.ts';
 
-export interface NativePage {
+interface NativePage {
   evaluate(expression: string | (() => unknown)): Promise<unknown>;
 }
 interface ReadyPage extends NativePage {
@@ -13,10 +13,10 @@ interface ReadyPage extends NativePage {
     options: { timeout: number }
   ): Promise<unknown>;
 }
-export interface NativeDevice {
+interface NativeDevice {
   vendor: string;
   architecture: string;
-  fallback?: boolean;
+  fallback: boolean;
 }
 function readDevice(value: unknown): NativeDevice {
   if (
@@ -51,27 +51,7 @@ export async function waitForGame(
   return verifyNative(page);
 }
 
-/** Correctness gates accept any hardware adapter unless explicitly pinned. */
-export function assertHardwareDevice<T extends NativeDevice>(device: T, selected = ''): T {
-  if (device.fallback !== false) throw new Error('hardware WebGPU adapter required');
-  if (selected === '1002:7550!' && (device.vendor !== 'amd' || device.architecture !== 'rdna-4'))
-    throw new Error('explicitly selected AMD RDNA 4 adapter required');
-  return device;
-}
-
-export async function verifyPreviewNative(page: NativePage): Promise<NativeDevice> {
-  const device = readDevice(
-    await page.evaluate(`(() => {
-    const r = window.__PREVIEW_RENDERER__;
-    if (!r?.backend.isWebGPUBackend) throw new Error('native WebGPU required');
-    const a = r.backend.device.adapterInfo;
-    return { vendor: a.vendor, architecture: a.architecture, fallback: a.isFallbackAdapter };
-  })()`)
-  );
-  return assertHardwareDevice(device, process.env.MESA_VK_DEVICE_SELECT);
-}
-
-export async function verifyNative(page: NativePage): Promise<NativeDevice> {
+async function verifyNative(page: NativePage): Promise<NativeDevice> {
   // Serialize the self-contained observer through Playwright, also on builds
   // which do not serve development module URLs. No runtime renderer interception.
   const device = readDevice(
@@ -86,7 +66,12 @@ export async function verifyNative(page: NativePage): Promise<NativeDevice> {
     return { vendor: a.vendor, architecture: a.architecture, fallback: a.isFallbackAdapter };
   })()`)
   );
-  assertHardwareDevice(device, process.env.MESA_VK_DEVICE_SELECT);
+  if (device.fallback) throw new Error('hardware WebGPU adapter required');
+  if (
+    process.env.MESA_VK_DEVICE_SELECT === '1002:7550!' &&
+    (device.vendor !== 'amd' || device.architecture !== 'rdna-4')
+  )
+    throw new Error('explicitly selected AMD RDNA 4 adapter required');
   console.log('Actual native device:', device);
   return device;
 }

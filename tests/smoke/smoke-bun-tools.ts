@@ -5,8 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { GLTFPACK_FLAGS, MODEL_COOKS } from '../../build/models.ts';
-import { BUN } from '../../tools/lib/browser-harness.ts';
+import { MODEL_COOKS } from '../../build/models.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const directory = mkdtempSync(join(tmpdir(), 'cod-bun-tools-'));
@@ -36,7 +35,7 @@ if (args[0] === '-v') {
   );
   const env = { ...process.env, GLTFPACK: encoder };
   const args = ['build/models.ts', 'p320', directory];
-  const cooked = spawnSync(BUN, args, { cwd: root, env, encoding: 'utf8' });
+  const cooked = spawnSync(process.execPath, args, { cwd: root, env, encoding: 'utf8' });
   assert.equal(cooked.status, 0, cooked.stdout + cooked.stderr);
   assert.match(cooked.stdout, /Cooked/);
   assert.deepEqual(readFileSync(input), bytes, 'cooking never overwrites the source');
@@ -49,13 +48,14 @@ if (args[0] === '-v') {
   assert.equal(flags[2], '-o');
   const scratchOutput = flags[3];
   assert(typeof scratchOutput === 'string');
-  assert(!GLTFPACK_FLAGS.includes('-tj'), 'cache flags exclude machine-local scheduling');
-  // The thread count is machine-local; only its position is checked.
-  const threads = flags[5 + GLTFPACK_FLAGS.length];
-  assert.deepEqual(flags.slice(4), [...GLTFPACK_FLAGS, '-tj', threads, ...MODEL_COOKS.p320.flags]);
+  const threadFlag = flags.indexOf('-tj');
+  assert(threadFlag >= 4);
+  assert.equal(flags.lastIndexOf('-tj'), threadFlag);
+  assert(Number(flags[threadFlag + 1]) >= 1);
+  assert.deepEqual(flags.slice(threadFlag + 2), MODEL_COOKS.p320.flags);
   assert(!existsSync(dirname(scratchOutput)), 'successful cook removes its scratch directory');
 
-  const failed = spawnSync(BUN, args, {
+  const failed = spawnSync(process.execPath, args, {
     cwd: root,
     env: { ...env, FAKE_FAIL: '1' },
     encoding: 'utf8',
@@ -69,21 +69,21 @@ if (args[0] === '-v') {
   assert(typeof failedScratch === 'string');
   assert(!existsSync(dirname(failedScratch)), 'failed cook also removes its scratch directory');
 
-  const wrongVersion = spawnSync(BUN, args, {
+  const wrongVersion = spawnSync(process.execPath, args, {
     cwd: root,
     env: { ...env, FAKE_VERSION: 'gltfpack unsupported' },
     encoding: 'utf8',
   });
   assert.notEqual(wrongVersion.status, 0);
   assert.match(wrongVersion.stderr, /pinned native gltfpack/);
-  const unknown = spawnSync(BUN, ['build/models.ts', 'not-a-model'], {
+  const unknown = spawnSync(process.execPath, ['build/models.ts', 'not-a-model'], {
     cwd: root,
     env,
     encoding: 'utf8',
   });
   assert.notEqual(unknown.status, 0);
   assert.match(unknown.stderr, /unknown model/);
-  const invalid = spawnSync(BUN, ['build/bun.ts', 'not-a-command'], {
+  const invalid = spawnSync(process.execPath, ['build/bun.ts', 'not-a-command'], {
     cwd: root,
     encoding: 'utf8',
   });

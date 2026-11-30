@@ -50,14 +50,7 @@ export type AiState = (typeof STATE)[keyof typeof STATE];
 
 export { STATE };
 
-export const PATH_OUTCOME = Object.freeze({
-  SUCCESS: 'success',
-  DEFERRED: 'deferred',
-  INVALID: 'invalid',
-  UNREACHABLE: 'unreachable',
-});
-
-export const FIRE_BLOCK = Object.freeze({
+const FIRE_BLOCK = Object.freeze({
   ACQUIRING: 'acquiring',
   RELOCATING: 'relocating',
   PEEK_WAIT: 'peek-wait',
@@ -74,7 +67,7 @@ const SEARCH_OUTCOME = Object.freeze({
   FAILED: 'failed',
 });
 
-export const EVIDENCE = {
+const EVIDENCE = {
   VISUAL: 'visual',
   SOUND: 'sound',
   GUNFIRE: 'gunfire',
@@ -82,18 +75,18 @@ export const EVIDENCE = {
   REPORT: 'report',
 };
 
-export const EVIDENCE_TTL = 10;
-export const VISUAL_LOCK = 2;
-export const SOUND_ERROR = 6;
-export const SEARCH_RADIUS = 7;
-export const SEARCH_CANDIDATES = 3;
-export const SEARCH_DURATION = 8;
+const EVIDENCE_TTL = 10;
+const VISUAL_LOCK = 2;
+const SOUND_ERROR = 6;
+const SEARCH_RADIUS = 7;
+const SEARCH_CANDIDATES = 3;
+const SEARCH_DURATION = 8;
 const SEARCH_DWELL = 1.1;
 const SEARCH_ARRIVE = 0.5;
 const SEARCH_TRAVEL_MAX = 90;
 const COVER_ARRIVE = 0.25;
-export const RELOCATE_GIVE_UP = 1;
-export const PEEK_WAIT_GIVE_UP = 4.5;
+const RELOCATE_GIVE_UP = 1;
+const PEEK_WAIT_GIVE_UP = 4.5;
 const MUZZLE_AIM_DOT = 0.72;
 const PATH_FAIL_WAIT = 0.35;
 const PATH_FAIL_WAIT_MAX = 2.5;
@@ -180,7 +173,6 @@ export class Agent {
   declare def: AiVariant;
   declare scale: number;
   declare bones: ReturnType<typeof RIG.createSkeleton>['bones'];
-  declare skeleton: THREE.Skeleton;
   declare mesh: THREE.SkinnedMesh;
   group: THREE.Group = new THREE.Group();
   declare mass: number;
@@ -387,7 +379,6 @@ export class Agent {
 
     const { bones, skeleton, root } = RIG.createSkeleton();
     this.bones = bones;
-    this.skeleton = skeleton;
     this.mesh = new THREE.SkinnedMesh(def.geometry, def.material);
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
@@ -415,7 +406,6 @@ export class Agent {
 
     this.animator = new Animator(RIG, bones, {
       weapon: def.weapon,
-      rng: this.rng.fork(),
       scale: this.scale,
       probe: (x, z, fromY, out): boolean => this.ai.probeGround(x, z, fromY, out),
     });
@@ -1964,7 +1954,7 @@ export class Agent {
     // Validate actual feet and goal; do not hide a bad start by snapping it.
     const result = this.ai.requestPath(this.position, dest, this.path, this._pathCompletion, this);
     this.pathOutcome = result.outcome;
-    if (result.outcome === PATH_OUTCOME.DEFERRED) {
+    if (result.outcome === 'deferred') {
       // A deferral leaves the active route and the last resolved diagnostics alone.
       this.pathPending = true;
       if (result.reason === 'attachment-pending') this._waitingNav = true;
@@ -2695,7 +2685,7 @@ export class Agent {
       // Stop retrying an unexecutable objective. The brain may choose another;
       // stranded actors keep the bounded watchdog, including visibility checks.
       this.recoveryOutcome = 'failed';
-      this.pathOutcome = PATH_OUTCOME.INVALID;
+      this.pathOutcome = 'invalid';
       this.pathReason = 'execution-blocked';
       if (this.pathObjective === 'local') this.pathObjective = 'move';
       this.hasMoveTarget = false;

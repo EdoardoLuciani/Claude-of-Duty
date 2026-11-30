@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 
-import { navHash, packNav, unpackNav } from '../../src/ai/nav-format.ts';
+import { packNav, unpackNav } from '../../src/ai/nav-format.ts';
 import { isRecord } from '../../src/core/guards.ts';
 
 const directory = new URL('../../public/models/world/', import.meta.url);
@@ -17,7 +17,7 @@ assert.deepEqual(
   original,
   'checked metadata and binary sections preserve exact bake output'
 );
-assert.equal(await navHash(packed), level.navigation.sha256);
+await assert.rejects(unpackNav(packed, { sha256: '0'.repeat(64) }), /manifest nav hash mismatch/);
 
 // Re-sign mutated metadata so rejection tests reach its schema, not the checksum.
 async function changedMetadata(

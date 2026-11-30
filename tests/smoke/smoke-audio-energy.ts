@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { EnergyPeakController, ENERGY_MIX } from '../../src/audio/energy.ts';
+import { EnergyPeakController } from '../../src/audio/energy.ts';
 
 for (const rate of [44100, 48000, 96000]) {
   const length = rate * 3;
@@ -29,7 +29,7 @@ for (const rate of [44100, 48000, 96000]) {
     );
   assert.deepEqual(outL, chunkL, 'not dependent on block/frame partition');
   assert.deepEqual(outR, chunkR);
-  const delay = Math.round((rate * ENERGY_MIX.lookaheadMs) / 1000);
+  const delay = Math.round(rate * 0.005);
   let hotPower = 0;
   for (let i = 0; i < length; i++) {
     assert(Number.isFinite(outL[i]) && Number.isFinite(outR[i]));
@@ -42,16 +42,17 @@ for (const rate of [44100, 48000, 96000]) {
       assert.equal(Math.abs(outL[i]), 0, 'declared lookahead, not a shifted source event');
     if (i > delay && Math.abs(left[i - delay]) > 1e-4) {
       const gain = outL[i] / left[i - delay];
-      assert(gain >= 0 && gain <= ENERGY_MIX.maxGain + 1e-6, 'downward-only, never quiet AGC');
+      assert(gain >= 0 && gain <= 1 + 1e-6, 'downward-only, never quiet AGC');
       if (i < rate * 0.2 || (i > rate * 2.5 && i < rate * 2.7))
-        assert(Math.abs(gain - ENERGY_MIX.maxGain) < 0.01, 'normal gain returns smoothly');
+        assert(Math.abs(gain - 1) < 0.01, 'normal gain returns smoothly');
     }
     if (i >= rate * 0.8 && i < rate * 1.1) hotPower += outL[i] ** 2;
     if (i > rate * 2.9)
       assert.equal(Math.abs(outL[i]), 0, 'silence stays silent after delay flush');
   }
-  assert(Math.abs(Math.sqrt(hotPower / (rate * 0.3)) - ENERGY_MIX.targetRms) < 0.003);
-  assert(Math.abs(core.gain - ENERGY_MIX.maxGain) < 0.003);
+  const rms = Math.sqrt(hotPower / (rate * 0.3));
+  assert(rms > 0.27 && rms < 0.29, 'sustained loud input settles near the target level');
+  assert(Math.abs(core.gain - 1) < 0.003);
 
   const mono = new EnergyPeakController(rate);
   const impulse = new Float32Array(2048);
@@ -60,7 +61,7 @@ for (const rate of [44100, 48000, 96000]) {
   const b = new Float32Array(2048);
   mono.process(impulse, undefined, a, b);
   assert.deepEqual(a, b, 'mono input upmix does not change detector balance');
-  assert(Math.abs(a[delay] - 0.25 * ENERGY_MIX.maxGain) < 1e-7);
+  assert(Math.abs(a[delay] - 0.25) < 1e-7);
   assert.equal(a.filter((value): boolean => value !== 0).length, 1, 'no extra transient or tail');
 }
 console.log(

@@ -22,7 +22,6 @@ import {
 import { createWeaponAnimation } from '../../src/weapons/authored-animation.ts';
 import {
   authoredModel,
-  checkAuthoredDuration,
   rebaseNativeWeapon,
   requiredNode,
 } from '../../src/weapons/authored-model.ts';
@@ -74,7 +73,16 @@ const authored = {
   Fire: { duration: 0.06315789473684211 },
   Inspect: { duration: 40.1 },
 };
-const check = (c: THREE.AnimationClip): void => checkAuthoredDuration(c, authored, 'TEST_RIG');
+const scene = new THREE.Group();
+const rig = new THREE.Object3D();
+rig.name = 'TEST_RIG';
+scene.add(rig);
+function check(
+  c: THREE.AnimationClip,
+  manifest: Record<string, { duration: number }> = authored
+): void {
+  authoredModel(fixture<GLTF>({ scene, animations: [c] }), rig.name, [c.name], manifest);
+}
 
 // Idle is a single pose: the cook's one key at t=0 is exactly its authored 0 s.
 check(collapsed('Idle'));
@@ -103,20 +111,16 @@ nan.duration = NaN;
 assert.throws((): void => check(nan), /Fire lasts NaN s/, 'NaN never passes the tolerance check');
 for (const duration of [-1, NaN])
   assert.throws(
-    (): void => checkAuthoredDuration(collapsed('Idle'), { Idle: { duration } }, 'TEST_RIG'),
+    (): void => check(collapsed('Idle'), { Idle: { duration } }),
     /no authored duration for Idle/
   );
 assert.throws(
-  (): void => checkAuthoredDuration(collapsed('Fire'), { Fire: { duration: 0 } }, 'TEST_RIG'),
+  (): void => check(collapsed('Fire'), { Fire: { duration: 0 } }),
   /no authored duration for Fire/,
   'only Idle may be a 0 s pose'
 );
 
 // authoredModel normalizes every required clip before an adapter sees it.
-const scene = new THREE.Group();
-const rig = new THREE.Object3D();
-rig.name = 'TEST_RIG';
-scene.add(rig);
 const gltf = fixture<GLTF>({
   scene,
   animations: [collapsed('Idle'), clip('Fire', track([0, Math.fround(authored.Fire.duration)]))],

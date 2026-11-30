@@ -285,30 +285,8 @@ const HITCH_MS = 50;
 const HITCH_EMA = 3;
 const MAX_RECORDS = 400;
 
-/**
- * One frame's verdict against the adaptive threshold, exported so the rule can
- * be simulated without a browser.
- *
- * A frame is a hitch when it is longer than both HITCH_MS and HITCH_EMA x the
- * recent frame time. EVERY frame feeds that baseline, but a stall contributes at
- * most the current threshold to it: a machine slower than HITCH_MS has to raise
- * the bar, otherwise the baseline can never move and every single frame is
- * logged forever.
- */
-export function hitchVerdict(
-  ema: number,
-  ms: number
-): { threshold: number; hitch: boolean; ema: number } {
-  const threshold = Math.max(HITCH_MS, ema * HITCH_EMA);
-  return {
-    threshold,
-    hitch: ms >= threshold,
-    ema: ema * 0.9 + Math.min(ms, threshold) * 0.1,
-  };
-}
-
 /** Build revision / world identity. Missing values are `unknown`, never invented. */
-export function collectProvenance(input: { revision?: unknown; world?: unknown } = {}):
+function collectProvenance(input: { revision?: unknown; world?: unknown }):
   | { revision: string; world: string }
   | {
       revision: string;
@@ -459,7 +437,7 @@ function buildTar(files: Array<{ name: string; data: Uint8Array }>): Uint8Array<
   return out;
 }
 
-export async function packTgz(
+async function packTgz(
   files: Array<{ name: string; data: Uint8Array }>
 ): Promise<Uint8Array<ArrayBuffer>> {
   const tar = buildTar(files);
@@ -1023,9 +1001,10 @@ export class TelemetrySystem {
     this._lastFrameWall = now;
     if (last == null) return;
     const ms = now - last;
-    const verdict = hitchVerdict(this._frameEma, ms);
-    this._frameEma = verdict.ema;
-    if (!verdict.hitch) return;
+    // Slow machines must adapt without letting a single freeze dominate the baseline.
+    const threshold = Math.max(HITCH_MS, this._frameEma * HITCH_EMA);
+    this._frameEma = this._frameEma * 0.9 + Math.min(ms, threshold) * 0.1;
+    if (ms < threshold) return;
     const rec = this._hitchRecord(now, ms, last);
     if (pushWorst(this.hitches, rec, MAX_RECORDS, 'wallMs')) this._hitchDropped++;
     this._updateBadge(true);

@@ -80,7 +80,6 @@ export class Movement {
   climbMotion: ClimbMotion = { active: false, x: 0, y: 0, z: 0, y0: 0, y1: 0, nx: 1, nz: 0 };
   // ---- authored state ------------------------------------------------
   state: PlayerMoveState = 'stand';
-  prevState: PlayerMoveState = 'stand';
   stateTime: number = 0;
   stance: PlayerStance = 'stand'; // physical stance: stand | crouch | prone
   stanceWant: PlayerStance = 'stand';
@@ -1090,7 +1089,6 @@ export class Movement {
 
   _setState(next: PlayerMoveState): void {
     if (next === this.state) return;
-    this.prevState = this.state;
     this.state = next;
     this.stateTime = 0;
   }

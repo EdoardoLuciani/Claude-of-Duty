@@ -2,7 +2,7 @@
  * Input aggregation: keyboard, mouse (pointer-locked), and movement/look gamepad axes, exposed as
  * a stable per-frame snapshot so gameplay never touches raw DOM events.
  *
- * Edge queries (`pressed`, `released`) are valid only during the frame in which
+ * Edge queries (`actionPressed`, `actionReleased`) are valid only during the frame in which
  * the transition happened — read them in update(), not fixedUpdate().
  */
 
@@ -393,18 +393,6 @@ export class Input {
   /** Any bound key/button released this frame. */
   actionReleased(name: ActionId): boolean {
     return this._actionIn(name, this._released);
-  }
-
-  held(code: string): boolean {
-    return this.down.has(code);
-  }
-
-  pressed(code: string): boolean {
-    return this._pressed.has(code);
-  }
-
-  released(code: string): boolean {
-    return this._released.has(code);
   }
 
   get fire(): boolean {

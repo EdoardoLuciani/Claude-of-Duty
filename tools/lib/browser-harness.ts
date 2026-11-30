@@ -17,9 +17,9 @@ export function parseArgs(argv = process.argv.slice(2)): Record<string, string |
   );
 }
 
-export function portOpen(port: number, host = '127.0.0.1'): Promise<boolean> {
+function portOpen(port: number): Promise<boolean> {
   return new Promise((resolveOpen): void => {
-    const socket = net.connect({ port, host }, (): void => {
+    const socket = net.connect({ port, host: '127.0.0.1' }, (): void => {
       socket.destroy();
       resolveOpen(true);
     });
@@ -30,9 +30,6 @@ export function portOpen(port: number, host = '127.0.0.1'): Promise<boolean> {
     });
   });
 }
-
-/** First-party tools and their subprocesses use the same active Bun binary. */
-export const BUN = process.execPath;
 
 interface DevServerOptions {
   port?: number;
@@ -60,12 +57,16 @@ export async function ensureDevServer({
     throw new RangeError('startupTimeoutMs / OW_STARTUP_TIMEOUT_MS must be positive and finite');
   if (await portOpen(port)) return null;
 
-  const server = spawn(BUN, ['build/bun.ts', preview ? 'preview' : 'dev', '--port', String(port)], {
-    cwd: root,
-    stdio,
-    detached: false,
-    env: noHmr ? { ...process.env, OW_NO_HMR: '1' } : process.env,
-  });
+  const server = spawn(
+    process.execPath,
+    ['build/bun.ts', preview ? 'preview' : 'dev', '--port', String(port)],
+    {
+      cwd: root,
+      stdio,
+      detached: false,
+      env: noHmr ? { ...process.env, OW_NO_HMR: '1' } : process.env,
+    }
+  );
   let startupError: Error | null = null;
   server.once('error', (error): void => {
     startupError = error;

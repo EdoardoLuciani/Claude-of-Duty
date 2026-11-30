@@ -1,4 +1,4 @@
-export const OUTAGE = Object.freeze({
+const OUTAGE = Object.freeze({
   hour: 21,
   flickerSeconds: 2.1,
   flickerCycles: 3,
