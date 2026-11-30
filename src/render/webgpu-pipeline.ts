@@ -241,7 +241,7 @@ export function createWorldViewPipeline(
   if (fog) {
     const inputs = { color: asTexture(world), depth: prePass.getTextureNode('linearDepth') };
     const fogInputs: FogInputs = inputs;
-    if (fogCompute) fogPass = createFogCompute(fog, fogInputs);
+    if (fogCompute) fogPass = createFogCompute(fog, inputs);
     world = fogPass ? fogPass.textureNode : fog(fogInputs);
   }
   // World-depth haze must not distort an occluding first-person weapon.
@@ -285,7 +285,7 @@ export function createWorldViewPipeline(
   const output = Fn((): Node<'vec4'> | Lut3DNode => {
     prePass.getTextureNode('linearDepth').sample(screenUV).toVar();
     if (aoBlur) aoBlur.textureNode.sample(screenUV).toVar();
-    if (fogPass) fogPass.computeNode.toStack();
+    if (fogPass) for (const node of fogPass.computeNodes) node.toStack();
     return final;
   })();
   const pipeline = new RenderPipeline(renderer, output);

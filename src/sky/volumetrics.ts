@@ -32,6 +32,7 @@ import { skIGN, skVal3 } from './noise.ts';
 
 /** World fog marches shadowed inscatter and composites per-channel analytic transmittance before
  * the first-person pass. TAA resolves upstream; fog owns no temporal history.
+ * Callers may march inscatter separately (e.g. at reduced resolution) and pass it back in.
  * Scattering gain and extinction are independently tuned. Depth is positive view metres;
  * zero background bypasses fog because the sky already integrates atmospheric scattering.
  * Optional visibility(worldPos,pixelNoise) supplies CSM occlusion; cloud shadow remains without it.
@@ -60,6 +61,10 @@ export interface VolumetricBuildOptions {
   frame?: Node<'float'>;
   uv?: Node<'vec2'>;
   coordinate?: Node<'vec2'>;
+  /** Precomputed marched inscatter (e.g. upsampled); replaces the per-pixel march. */
+  inscatter?: Node<'vec3'>;
+  /** Return only the marched inscatter, not the composited colour. */
+  inscatterOnly?: boolean;
 }
 
 export function createVolumetricNodes(
@@ -76,6 +81,8 @@ export function createVolumetricNodes(
     frame,
     uv,
     coordinate,
+    inscatter,
+    inscatterOnly,
   }: VolumetricBuildOptions) => Node<'vec3'>;
   skFogDensity: FnNode<[Vector3 | Node<'vec3'>], Node<'float'>>;
   skFogAmbient: FnNode<[number | Node<'float'> | Node<'uint'>], Node<'vec3'>>;
@@ -187,6 +194,8 @@ export function createVolumetricNodes(
     frame = float(0),
     uv = screenUV,
     coordinate = screenCoordinate,
+    inscatter: inscatterInput,
+    inscatterOnly = false,
   }: VolumetricBuildOptions): Node<'vec3'> {
     const fogged = Fn((): VarNode<'vec3', Node<'vec3'>> => {
       // TSL evaluates expressions where they are consumed, not where JS
@@ -197,8 +206,6 @@ export function createVolumetricNodes(
 
       // `color`/`depth` may be texture nodes (a `PassNode`'s getTextureNode()) or
       // values already evaluated for this fragment (e.g. TSL's `linearDepth`).
-      const colorNode =
-        'sample' in color && typeof color.sample === 'function' ? color.sample(uv) : color;
       const depthValue =
         'sample' in depth && typeof depth.sample === 'function' ? depth.sample(uv).r : depth;
       const sky = depthValue.lessThanEqual(1e-6);
@@ -206,76 +213,85 @@ export function createVolumetricNodes(
       // view ray. Fogging its cleared-depth pixels a second time replaces the
       // clouds and blue sky with a featureless grey haze.
       const dist = sky.select(float(0), min(depthValue.mul(rayLen), uFog.w)).toFloat();
-      const outCol = colorNode.rgb.toVar();
+      const outCol = vec3(0).toVar();
+      if (!inscatterOnly) {
+        const colorNode =
+          'sample' in color && typeof color.sample === 'function' ? color.sample(uv) : color;
+        outCol.assign(colorNode.rgb);
+      }
 
       If(dist.greaterThan(0.02), (): void => {
-        const cosKey = dot(dir, uKeyDir).toVar();
-        const phase = skFogInscatterPhase(cosKey).toVar();
-        const ambient = skFogAmbient(cosKey).mul(uFog2.z).toVar();
-
         const od = skHeightIntegral(camPos.y, dir.y, dist);
         const trans = exp(uFogExt.mul(od).negate());
 
         const inscatter = vec3(0).toVar();
-        if (march) {
-          const dith = skIGN(coordinate.add(frame.mul(5.588238))).toVar();
-          // Static per-pixel shadow-filter rotation is also invariant over the
-          // march. Passing it in prevents a callback from rebuilding it per step.
-          const shadowNoise = visibility ? skIGN(coordinate).toVar('fogShadowNoise') : null;
-          // Explicit variables keep both expensive cloud taps outside Loop.
-          // Build them only for the marched path, not analytic-only quality.
-          const cloudNear = skCloudShadow(camPos.xz, uKeyDir).toVar();
-          const cloudFar = skCloudShadow(camPos.add(dir.mul(dist)).xz, uKeyDir).toVar();
-          const L = vec3(0).toVar();
-          const T = float(1).toVar();
-          const prev = float(0).toVar();
-          Loop(steps, ({ i }): void => {
-            const f = i.toFloat().add(dith).div(steps);
-            const t = dist
-              .mul(
-                f
-                  .mul(f)
-                  .mul(float(3).sub(f.mul(2)))
-                  .mul(0.35)
-              )
-              .add(dist.mul(f.mul(f).mul(f)).mul(0.65));
-            const dt = t.sub(prev).toVar();
-            prev.assign(t);
-            If(dt.greaterThan(1e-5), (): void => {
-              const wp = camPos.add(dir.mul(t));
-              const dens = skFogDensity(wp);
-              If(dens.greaterThan(1e-4), (): void => {
-                const sigmaS = uFog.x.mul(dens).mul(skFogNearRamp(t));
-                const sigmaE = max(1e-7, uFog2.x.mul(dens));
-                let vis = mix(cloudNear, cloudFar, f);
-                if (visibility) vis = vis.mul(visibility(wp, shadowNoise ?? undefined));
-                // Ambient occlusion proxy: a shadowed sample sees far less sky.
-                const ambOcc = float(0.42).add(vis.mul(0.58));
-                const j = uKeyIrr.mul(vis.mul(phase)).add(ambient.mul(ambOcc));
-                const aT = exp(sigmaE.mul(dt).negate());
-                L.addAssign(T.mul(j).mul(sigmaS).mul(float(1).sub(aT)).div(sigmaE));
-                T.mulAssign(aT);
+        if (inscatterInput) {
+          inscatter.assign(inscatterInput);
+        } else {
+          // Built only where this pixel marches or integrates its own inscatter.
+          const cosKey = dot(dir, uKeyDir).toVar();
+          const phase = skFogInscatterPhase(cosKey).toVar();
+          const ambient = skFogAmbient(cosKey).mul(uFog2.z).toVar();
+          if (march) {
+            const dith = skIGN(coordinate.add(frame.mul(5.588238))).toVar();
+            // Static per-pixel shadow-filter rotation is also invariant over the
+            // march. Passing it in prevents a callback from rebuilding it per step.
+            const shadowNoise = visibility ? skIGN(coordinate).toVar('fogShadowNoise') : null;
+            // Explicit variables keep both expensive cloud taps outside Loop.
+            // Build them only for the marched path, not analytic-only quality.
+            const cloudNear = skCloudShadow(camPos.xz, uKeyDir).toVar();
+            const cloudFar = skCloudShadow(camPos.add(dir.mul(dist)).xz, uKeyDir).toVar();
+            const L = vec3(0).toVar();
+            const T = float(1).toVar();
+            const prev = float(0).toVar();
+            Loop(steps, ({ i }): void => {
+              const f = i.toFloat().add(dith).div(steps);
+              const t = dist
+                .mul(
+                  f
+                    .mul(f)
+                    .mul(float(3).sub(f.mul(2)))
+                    .mul(0.35)
+                )
+                .add(dist.mul(f.mul(f).mul(f)).mul(0.65));
+              const dt = t.sub(prev).toVar();
+              prev.assign(t);
+              If(dt.greaterThan(1e-5), (): void => {
+                const wp = camPos.add(dir.mul(t));
+                const dens = skFogDensity(wp);
+                If(dens.greaterThan(1e-4), (): void => {
+                  const sigmaS = uFog.x.mul(dens).mul(skFogNearRamp(t));
+                  const sigmaE = max(1e-7, uFog2.x.mul(dens));
+                  let vis = mix(cloudNear, cloudFar, f);
+                  if (visibility) vis = vis.mul(visibility(wp, shadowNoise ?? undefined));
+                  // Ambient occlusion proxy: a shadowed sample sees far less sky.
+                  const ambOcc = float(0.42).add(vis.mul(0.58));
+                  const j = uKeyIrr.mul(vis.mul(phase)).add(ambient.mul(ambOcc));
+                  const aT = exp(sigmaE.mul(dt).negate());
+                  L.addAssign(T.mul(j).mul(sigmaS).mul(float(1).sub(aT)).div(sigmaE));
+                  T.mulAssign(aT);
+                });
               });
             });
-          });
-          inscatter.assign(L);
-        } else {
-          // No raymarch: single scattering with a uniform visibility term, with
-          // the near-field ramp folded in analytically (it averages 0.5 over the
-          // first twelve metres).
-          const odNear = skHeightIntegral(camPos.y, dir.y, min(dist, 12.0));
-          const odS = max(0, od.sub(odNear.mul(0.5)));
-          const mono = float(1).sub(exp(uFog2.x.mul(odS).negate()));
-          inscatter.assign(
-            uKeyIrr
-              .mul(phase.mul(0.55))
-              .add(ambient)
-              .mul(uFog.x.div(max(1e-6, uFog2.x)))
-              .mul(mono)
-          );
+            inscatter.assign(L);
+          } else {
+            // No raymarch: single scattering with a uniform visibility term, with
+            // the near-field ramp folded in analytically (it averages 0.5 over the
+            // first twelve metres).
+            const odNear = skHeightIntegral(camPos.y, dir.y, min(dist, 12.0));
+            const odS = max(0, od.sub(odNear.mul(0.5)));
+            const mono = float(1).sub(exp(uFog2.x.mul(odS).negate()));
+            inscatter.assign(
+              uKeyIrr
+                .mul(phase.mul(0.55))
+                .add(ambient)
+                .mul(uFog.x.div(max(1e-6, uFog2.x)))
+                .mul(mono)
+            );
+          }
         }
 
-        outCol.assign(outCol.mul(trans).add(inscatter));
+        outCol.assign(inscatterOnly ? inscatter : outCol.mul(trans).add(inscatter));
       });
       return outCol;
     });
