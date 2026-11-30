@@ -60,7 +60,7 @@ guard = bvh('Sculpted trigger guard')
 assert not bvh('Curved trigger blade').overlap(guard), 'trigger must clear guard'
 assert guard.ray_cast(Vector((-.037,-.05,-.068)), Vector((0,1,0)), .1)[0] is not None, 'front guard band reaches the well'
 assert bvh('Length adjustment latch').overlap(bvh('Stock upper spine')), 'stock latch must attach to spine'
-assert objects['Length adjustment latch'].parent == objects['stock_hinge']
+assert objects['Length adjustment latch'].parent == objects['stock_assembly']
 rig_inverse = objects['MCX_RIG'].matrix_world.inverted()
 stock_frame = surface([objects['Stock butt frame']], rig_inverse)
 assert stock_frame.overlap(surface([objects['Rubber recoil pad']], rig_inverse)), 'recoil pad must attach to the stock'
@@ -75,10 +75,6 @@ for frame in range(13):
     if frame == 2:
         assert tip_x() < rest_tip - .005, 'trigger must pull rearwards, not towards muzzle'
 assert abs(tip_x() - rest_tip) < 1e-5, 'trigger returns to rest'
-
-for frame in (0, 25, 60, 90, 120):
-    pose('Stock_Fold', frame)
-    assert bvh('Length adjustment latch').overlap(bvh('Stock upper spine')), f'latch detaches at fold {frame}'
 
 pose('Idle', 0)
 assert not any(o.get('sharedOptic') or o.name.startswith(('ACOG','Suppressor')) for o in asset.objects), 'no integrated accessories'
@@ -186,7 +182,7 @@ pose('Idle', 0)
 # guarantee separation, including full containment (BVH surface tests alone
 # would miss that case). All tested components are rigid, so cache local verts.
 stock_parts = [o for o in asset.objects if o.type == 'MESH'
-               and (o.parent == objects['stock_hinge'] or o.name == 'Rear 1913 interface')]
+               and (o.parent == objects['stock_assembly'] or o.name == 'Rear 1913 interface')]
 charging_parts = [o for o in asset.objects if o.type == 'MESH' and o.parent == objects['charging_handle']]
 charging_parts.sort(key=lambda o: o.name != 'Ambidextrous charging handle')
 local_vertices = {}
@@ -202,13 +198,12 @@ def local_bounds(obj, inverse):
     return ([min(v[i] for v in vertices) for i in range(3)],
             [max(v[i] for v in vertices) for i in range(3)])
 
-knuckle = mesh_world('Stock folding knuckle')[0]
-cap = mesh_world('Folding hinge cap')[0]
+knuckle = mesh_world('Stock hinge knuckle')[0]
+cap = mesh_world('Stock hinge cap')[0]
 assert abs(min(v.z for v in knuckle)+.023) < 1e-6, 'hinge lower end unchanged'
 assert abs(max(v.z for v in knuckle)-min(v.z for v in cap)) < 1e-6, 'cap seated on hinge shoulder'
-assert bvh('Stock folding knuckle').overlap(bvh('Stock upper spine')), 'hinge supports stock spine'
-assert (objects['stock_hinge'].matrix_world.translation-Vector((-.183,.016,.007))).length < 1e-6, 'fold pivot unchanged'
-minimum_separation = {'moving_stock':float('inf'),'rear_plate':float('inf')}
+assert bvh('Stock hinge knuckle').overlap(bvh('Stock upper spine')), 'hinge supports stock spine'
+minimum_separation = {'stock':float('inf'),'rear_plate':float('inf')}
 def stock_handle_clearance(label):
     inverse = objects['MCX_RIG'].matrix_world.inverted()
     stocks = [(o.name,local_bounds(o,inverse)) for o in stock_parts]
@@ -216,30 +211,20 @@ def stock_handle_clearance(label):
     for s,(lo_s,hi_s) in stocks:
         for c,(lo_c,hi_c) in charges:
             separation = max(max(lo_s[i]-hi_c[i],lo_c[i]-hi_s[i]) for i in range(3))
-            # The fixed rear plate already has a 0.5 mm gap. Keep its shape;
-            # corrected moving stock/hinge hardware gets a >=1.9 mm margin.
+            # Keep the existing rear plate gap and the wider stock clearance.
             required = .0004 if s == 'Rear 1913 interface' else .0019
             assert separation >= required, f'{label}: {s} / {c} lacks {required*1000:.1f} mm conservative clearance ({separation*1000:.3f} mm)'
-            group = 'rear_plate' if s == 'Rear 1913 interface' else 'moving_stock'
+            group = 'rear_plate' if s == 'Rear 1913 interface' else 'stock'
             minimum_separation[group] = min(minimum_separation[group],separation)
 
 stock_handle_clearance('Idle')
-# Entire clips at 120 Hz, including between authored/exported integer frames.
-for clip,end in [('Reload_Empty',198),('Stock_Fold',120)]:
-    for step in range(end*2+1):
-        frame = step/2
-        pose(clip,frame)
-        stock_handle_clearance(f'{clip} {frame}')
-# Also rack with the stock fully folded; this combination has no native clip.
-pose('Stock_Fold',60)
-folded_rotation = objects['stock_hinge'].rotation_euler.copy()
-for step in range(129*2,157*2+1):
-    pose('Reload_Empty',step/2)
-    objects['stock_hinge'].rotation_euler = folded_rotation
-    bpy.context.view_layer.update()
-    stock_handle_clearance(f'folded rack {step/2}')
+# Empty reload at 120 Hz, including between the authored integer frames.
+for step in range(198*2+1):
+    frame = step/2
+    pose('Reload_Empty',frame)
+    stock_handle_clearance(f'Reload_Empty {frame}')
 pose('Idle', 0)
-print(f'MCX_STOCK_HANDLE_CLEARANCE_OK: moving stock/hinge >= {minimum_separation["moving_stock"]*1000:.3f} mm; fixed rear plate >= {minimum_separation["rear_plate"]*1000:.3f} mm; full clips/midframes/folded rack')
+print(f'MCX_STOCK_HANDLE_CLEARANCE_OK: fixed stock >= {minimum_separation["stock"]*1000:.3f} mm; rear plate >= {minimum_separation["rear_plate"]*1000:.3f} mm through empty reload')
 print('MCX_GEOMETRY_OK: moving parts clear/attached, rounded receiver/grip, seated magazine and open well, open aligned irons and base muzzle')
 
 # The rotated adapter must actually seat on the upper handguard, not float
@@ -262,8 +247,8 @@ from mcx.review_hands import check_review_hands
 check_review_hands()
 
 # Actual shared rail attachment, independent of the optic catalog.
-from tor_mini.mounts import check_laser_mount
-check_laser_mount('mcx')
+from tor_mini.mounts import check_rail_modules
+check_rail_modules('mcx')
 
 from mcx.fits import check_attachment_fits
 check_attachment_fits()

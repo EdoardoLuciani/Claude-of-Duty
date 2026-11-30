@@ -1,7 +1,7 @@
-import { parseClientMessage, type ClientMessage } from '../../src/ai/attachment-types.ts';
+import type { ClientMessage, WorkerMessage } from '../../src/ai/attachment-types.ts';
 import type { LadderDescriptor } from '../../src/ai/ladder.ts';
 
-/** Browser-compatible transport with explicit lifecycle and malformed-delivery controls. */
+/** Browser-compatible transport with explicit lifecycle and delivery controls. */
 export class MovementWorker extends EventTarget implements Worker {
   onmessage: Worker['onmessage'] = null;
   onmessageerror: Worker['onmessageerror'] = null;
@@ -17,16 +17,15 @@ export class MovementWorker extends EventTarget implements Worker {
     this.throws = throws;
   }
 
-  postMessage(message: unknown): void {
-    const parsed = parseClientMessage(message);
-    if (parsed.type === this.throws) throw new Error(`send ${parsed.type}`);
-    this.messages.push(structuredClone(parsed));
-    if (parsed.type === 'init' && !this.silent)
+  postMessage(message: ClientMessage): void {
+    if (message.type === this.throws) throw new Error(`send ${message.type}`);
+    this.messages.push(structuredClone(message));
+    if (message.type === 'init' && !this.silent)
       queueMicrotask((): void => this.deliver({ type: 'ready' }));
   }
 
-  deliver(data: unknown): void {
-    this.onmessage?.(new MessageEvent<unknown>('message', { data }));
+  deliver(data: WorkerMessage): void {
+    this.onmessage?.(new MessageEvent<WorkerMessage>('message', { data }));
   }
 
   terminate(): void {
@@ -47,7 +46,7 @@ export interface MutableLadderDescriptor {
   ];
 }
 
-/** Owned, mutable geometry for deliberately corrupting serialized ladder inputs. */
+/** Owned, mutable copy for perturbing ladder descriptors. */
 export function mutableLadder(descriptor: LadderDescriptor): MutableLadderDescriptor {
   return {
     ...descriptor,

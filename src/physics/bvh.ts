@@ -189,7 +189,7 @@ export class StaticWorld {
   }
 
   build(): void {
-    const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+    const t0 = performance.now();
     let total = 0;
     for (const o of this.objects) if (o && o.alive) total += o.triCount;
 
@@ -292,7 +292,7 @@ export class StaticWorld {
     this._buildNodes(total);
     this.dirty = false;
     this.version++;
-    this.buildMs = (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
+    this.buildMs = performance.now() - t0;
   }
 
   _buildNodes(total: number): void {
@@ -1154,7 +1154,7 @@ function surfaceArea(
  * Handles indexed and non-indexed geometry, multi-material groups (each group
  * can carry its own surface, inferred from the material name), and instancing.
  */
-export function bakeMesh(
+function bakeMesh(
   mesh: THREE.Mesh | THREE.InstancedMesh,
   surfaceOverride?: number | SurfaceName
 ): BakedMesh | null {
@@ -1169,11 +1169,7 @@ export function bakeMesh(
   const instancedMesh = mesh instanceof THREE.InstancedMesh ? mesh : null;
   const isInstanced = instancedMesh !== null;
   const instances = instancedMesh ? instancedMesh.count : 1;
-  if (
-    !Number.isInteger(instances) ||
-    instances < 0 ||
-    (instancedMesh && instances > instancedMesh.instanceMatrix.count)
-  )
+  if (instancedMesh && instances > instancedMesh.instanceMatrix.count)
     throw new RangeError('[physics] instance count must fit the instance matrix buffer');
   if (instances === 0) return null;
   const total = triPerInstance * instances;
@@ -1183,8 +1179,6 @@ export function bakeMesh(
   const solids = new Int32Array(total);
   // Optional authored ids; three types getAttribute() as always present.
   const solidAttr = geo.hasAttribute('_solid') ? geo.getAttribute('_solid') : null;
-  if (solidAttr && (solidAttr.itemSize !== 1 || solidAttr.count !== posAttr.count))
-    throw new Error('[physics] _solid must contain one id per position vertex');
   const components = solidAttr ? null : solidIds(geo);
   const ids = solidAttr ? solidAttr.array : components!.ids;
   let solidCount = components?.count ?? 0;

@@ -412,7 +412,7 @@ for (const motion of [
   player.setAdsProgress = (): void => {};
   wp.ctx = ctx;
   wp.rng = new Rng(1);
-  wp.sim = inertProjectileSim(ctx);
+  wp.sim = inertProjectileSim();
   wp.stats = { tris: 0, drawCalls: 0, live: 0, fired: 0 };
   const vm = presentationViewmodel(ctx);
   wp.viewmodel = vm;
@@ -420,7 +420,6 @@ for (const motion of [
   initializeWeaponStates(wp, {
     label: 'test',
     magSize: 30,
-    reserve: 90,
     modes: ['auto'],
     rpm: 700,
   });
@@ -430,24 +429,20 @@ for (const motion of [
   check('idle weapons can begin heal', wp.canBeginHeal() === true);
   check('beginHeal stows the gun', wp.beginHeal() === true && wp.healing && vm._bandageState === 1);
   check('cannot overlap a second heal', wp.canBeginHeal() === false);
-  check('fire blocked while healing', wp.canFire() === false);
   const rifle = wp.states.get('rifle');
   assert.ok(rifle);
   rifle.chambered = false;
-  wp.tryFire();
+  check('empty trigger fires no shot', !wp.tryFire());
   check('tryFire cancels healing', wp.healing === false);
   rifle.chambered = true;
-  wp.beginHeal();
-  wp.reload();
+  assert(wp.beginHeal());
+  assert(wp.reload());
   check('reload cancels healing', wp.healing === false);
-  wp.beginHeal();
-  wp.inspect();
-  check('inspect cancels healing', wp.healing === false);
-  const s = rifle;
-  s.mag = 10;
-  s.reserve = 80;
-  wp.viewmodel.play('reloadTac');
   check('cannot start during reload', wp.canBeginHeal() === false);
+  wp.viewmodel.stopClip();
+  assert(wp.beginHeal());
+  assert(wp.inspect());
+  check('inspect cancels healing', wp.healing === false);
   wp.viewmodel.stopClip();
   input._pressed.add('KeyG');
   wp._updateGrenade(0, input, true);

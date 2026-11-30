@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import { perSlot } from '../../src/weapons/attachment-rules.ts';
 import type { AttachmentAssets } from '../../src/weapons/attachments.ts';
 import { requiredNode } from '../../src/weapons/authored-model.ts';
 import { WEAPON_DEFS, type WeaponId } from '../../src/weapons/defs.ts';
@@ -21,17 +22,27 @@ function datum(scene: THREE.Object3D, name: string): THREE.Vector3 {
 }
 
 /** Owned optic record without a GLB: `MOUNT_base` and `SOCKET_sight` datums. */
-export function opticAsset(scene = datums('MOUNT_base', 'SOCKET_sight')): Assets['rmr'] {
+export function opticAsset(scene = datums('MOUNT_base', 'SOCKET_sight')): Assets['railway'] {
   const mount = datum(scene, 'MOUNT_base');
   return { scene, mount, sight: datum(scene, 'SOCKET_sight'), dispose(): void {} };
 }
 
-/** Owned rigid (laser/can) record: `SOCKET_mount` plus its output socket. */
+/** Owned rigid record: `SOCKET_mount` plus any gameplay output socket. */
 export function rigidAsset(
-  output: 'SOCKET_laser' | 'SOCKET_muzzle',
-  scene = datums('SOCKET_mount', output)
+  output?: 'SOCKET_laser' | 'SOCKET_muzzle',
+  scene = output ? datums('SOCKET_mount', output) : datums('SOCKET_mount')
 ): Assets['laser'] {
-  return { scene, mount: datum(scene, 'SOCKET_mount'), output, dispose(): void {} };
+  return {
+    scene,
+    mount: datum(scene, 'SOCKET_mount'),
+    output: output ?? null,
+    dispose(): void {},
+  };
+}
+
+/** Rail module with both laser and flashlight emitters, like the TLR RM1. */
+export function laserLightAsset(): Assets['tlr_rm1'] {
+  return rigidAsset('SOCKET_laser', datums('SOCKET_mount', 'SOCKET_laser', 'SOCKET_flashlight'));
 }
 
 /** Attachment fields of a weapon entry whose scene has every mount and removable part. */
@@ -41,12 +52,13 @@ export function mountableWeapon(
   WeaponEntry,
   | 'model'
   | 'eyeRelief'
-  | 'opticGroup'
-  | 'railGroup'
-  | 'muzzleGroup'
+  | 'slotGroups'
+  | 'foregripMotion'
+  | 'foregripMotions'
   | 'baseMuzzleSocket'
   | 'muzzleSocket'
   | 'laserEmitter'
+  | 'flashlightEmitter'
   | 'mountedOptic'
   | 'sight'
 > {
@@ -56,6 +68,7 @@ export function mountableWeapon(
     'MOUNT_optic',
     'MOUNT_rail',
     'MOUNT_muzzle',
+    'MOUNT_foregrip',
     'SOCKET_muzzle'
   );
   const model = fixture<WeaponModelRecord>({
@@ -70,12 +83,13 @@ export function mountableWeapon(
   return {
     model,
     eyeRelief: WEAPON_DEFS[id].eyeRelief,
-    opticGroup: new THREE.Group(),
-    railGroup: new THREE.Group(),
-    muzzleGroup: new THREE.Group(),
+    slotGroups: perSlot((): THREE.Group => new THREE.Group()),
+    foregripMotion: null,
+    foregripMotions: {},
     baseMuzzleSocket: muzzleSocket,
     muzzleSocket,
     laserEmitter: null,
+    flashlightEmitter: null,
     mountedOptic: null,
     sight: new THREE.Vector3(),
   };

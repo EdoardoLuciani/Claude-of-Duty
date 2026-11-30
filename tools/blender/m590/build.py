@@ -13,6 +13,8 @@ import numpy as np
 from mathutils import Vector, Matrix
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import picatinny
+from finish_maps import finish_material
+from marking_font import apply as marking_font
 from review_hands import without_review_hands
 from m590.actions import author_actions
 ROOT=Path(__file__).resolve().parents[3]
@@ -59,16 +61,7 @@ def build(output, render=False, quick=False):
     dx=(np.roll(h,-1,1)-np.roll(h,1,1))*.18;dy=(np.roll(h,-1,0)-np.roll(h,1,0))*.18
     normal=np.dstack((-dx,-dy,np.ones_like(dx)));normal/=np.linalg.norm(normal,axis=2,keepdims=True)
     nmap=image('m590-normal',normal*.5+.5)
-    def material(name,color,metal,roughness):
-        m=bpy.data.materials.new(name);m.use_nodes=True;m.diffuse_color=(*color,1)
-        n,l=m.node_tree.nodes,m.node_tree.links;p=n.get('Principled BSDF')
-        p.inputs['Base Color'].default_value=(*color,1);p.inputs['Metallic'].default_value=metal;p.inputs['Roughness'].default_value=roughness
-        t=n.new('ShaderNodeTexImage');t.image=albedo
-        mix=n.new('ShaderNodeMix');mix.data_type='RGBA';mix.blend_type='MULTIPLY';mix.inputs[0].default_value=1;mix.inputs[7].default_value=(*color,1)
-        l.new(t.outputs[0],mix.inputs[6]);l.new(mix.outputs[2],p.inputs['Base Color'])
-        t=n.new('ShaderNodeTexImage');t.image=rough;s=n.new('ShaderNodeSeparateColor');l.new(t.outputs[0],s.inputs[0])
-        mul=n.new('ShaderNodeMath');mul.operation='MULTIPLY';mul.inputs[1].default_value=roughness;l.new(s.outputs[1],mul.inputs[0]);l.new(mul.outputs[0],p.inputs['Roughness'])
-        t=n.new('ShaderNodeTexImage');t.image=nmap;nm=n.new('ShaderNodeNormalMap');nm.inputs['Strength'].default_value=.25;l.new(t.outputs[0],nm.inputs['Color']);l.new(nm.outputs[0],p.inputs['Normal']);return m
+    def material(name,color,metal,roughness):return finish_material(name,color,metal,roughness,(albedo,rough,nmap))
     steel=material('01 | parkerized steel',(.027,.031,.035),1,.72)
     receiver_finish=material('07 | anodized aluminium',(.022,.024,.027),1,.80)
     polymer=material('02 | moulded black polymer',(.026,.031,.035),0,.79)
@@ -166,15 +159,20 @@ def build(output, render=False, quick=False):
         profile('Safety traction ridge',[(z-.0004,safety_top(z-.0004)+.0025),(z+.0004,safety_top(z+.0004)+.0025),(z+.0004,safety_top(z+.0004)+.0031),(z-.0004,safety_top(z-.0004)+.0031)],.009,steel,bevel=.0001)
     for z,y in ((-.017,.045),(-.027,.032)):
         cyl('Trigger plate cross pin',(0,y,z),.0024,.040,wear,axis='X')
-    box('Action release button',(-.021,.019,.004),(.003,.008,.014),polymer)
+    box('Action release button',(-.019,.019,.004),(.004,.008,.014),polymer)
     # Original editable rollmark, no downloaded decals.
     d=bpy.data.curves.new('M590A1 rollmark','FONT');d.body='590A1  12 GA';d.size=.0026;d.extrude=.000025
-    o=bpy.data.objects.new('M590A1 left rollmark',d);asset.objects.link(o);o.location=xyz((-.0201,.061,-.033))
-    o.rotation_euler=Matrix((xyz((0,0,1)),xyz((0,1,0)),xyz((-1,0,0)))).transposed().to_euler()
+    d.resolution_u=2;marking_font(d,'stamp')
+    y=.061
+    (x0,y0),(x1,y1)=section[1:3]
+    slope=(x1-x0)/(y1-y0);wall=x0+(y-y0)*slope
+    o=bpy.data.objects.new('M590A1 left rollmark',d);asset.objects.link(o);o.location=xyz((-wall,y,-.033))
+    rise=Vector((-slope,1,0)).normalized();out=Vector((-1,-slope,0)).normalized()
+    o.rotation_euler=Matrix((xyz((0,0,1)),xyz(rise),xyz(out))).transposed().to_euler()
     o.data.materials.append(wear);o.parent=body
     active(o);bpy.ops.object.convert(target='MESH')
     # Physical cavity surfaces remain open; elevator is above the belly mouth.
-    box('Elevator shelf',(0,.075,-.068),(.018,.002,.055),steel,bevel=.0003)
+    box('Elevator shelf',(0,.075,-.068),(.031,.002,.055),steel,bevel=.0003)
     box('Bolt carrier',(0,.068,breech_z+.024),(.020,.019,.048),wear,bolt,.001)
     # The broad visible bolt face closes the window and retreats with the bolt, not the receiver.
     box('Visible bolt surface',(.014,.061,-.132),(.003,.014,.073),wear,bolt,.0025)
@@ -182,17 +180,20 @@ def build(output, render=False, quick=False):
     box('Visible extractor relief',(.0158,.061,-.155),(.0007,.002,.018),steel,bolt,.0003)
     cyl('Bolt face',(0,.068,breech_z+.002),.0092,.004,wear,bolt,axis='Z')
     # Nominal barrel is closed-breech to muzzle; exposed portion starts at receiver nose.
-    tube('Heavy barrel',(0,.068,(muzzle_z+breech_z)/2),.0129,.0093,BARREL)
-    tube('Barrel crown',(0,.068,muzzle_z+.002),.0129,.0093,.004)
+    barrel_radius=.0129
+    tube('Heavy barrel',(0,.068,(muzzle_z+breech_z)/2),barrel_radius,.0093,BARREL)
+    tube('Barrel crown',(0,.068,muzzle_z+.002),barrel_radius,.0093,.004)
     # Permanent 12g adapter: sleeve overlaps the barrel, with an open bore and
     # a forward contact face for the future suppressor (not a suppressor itself).
     tube('12g adapter collar',(0,.068,muzzle_z+.004),.0155,.01305,.008,sides=32)
     tube('12g adapter nose',(0,.068,muzzle_z-.006),.0145,.0093,.012,sides=32)
     tube('Magazine tube',(0,.0348,(-.175+muzzle_z+.012)/2),.013,.0095,-muzzle_z-.012-.175)
-    cyl('Threaded clean-out cap',(0,.0348,muzzle_z+.022),.0142,.020,steel,axis='Z')
+    cap_z=muzzle_z+.022
+    cap=cyl('Threaded clean-out cap',(0,.0348,cap_z),.0142,.020,steel,axis='Z')
     for i in range(16):
         a=i*math.tau/16
-        box('Cap fluting',(.0142*math.cos(a),.0348+.0142*math.sin(a),muzzle_z+.046),(.001,.001,.010),steel,bevel=.0001)
+        flute=cyl('CUT cap flute',(.0144*math.cos(a),.0348+.0144*math.sin(a),cap_z),.0011,.013,None,None,'Z',12,0)
+        cut(cap,flute)
     box('Barrel lug',(0,.052,muzzle_z+.100),(.020,.030,.024),bevel=.002)
     cyl('Barrel lug screw',(0,.052,muzzle_z+.100),.003,.025,steel,axis='X')
     # AIMPRO-style integrated rail/rear sight, not a bridge over the factory ring.
@@ -226,10 +227,16 @@ def build(output, render=False, quick=False):
     cyl('Rear sight elevation head',(0,.089,-.067),.0026,.0012,steel,axis='Y',sides=24)
     cyl('Rear sight windage head',(.0063,.0885,-.058),.0015,.001,steel,axis='X',sides=24)
     for x in (-.010,.010):
-        profile('Rear sight protective ear',[(-.079,base_top),(-.079,.094),(-.064,.104),(-.060,.106),(-.045,.106),(-.040,.101),(-.040,base_top)],.0025,steel,x=x,bevel=.0004)
+        # The toes straddle the center rail and seat directly on the receiver crown.
+        profile('Rear sight protective ear',[(-.079,.0815),(-.079,.094),(-.064,.104),(-.060,.106),(-.045,.106),(-.040,.101),(-.040,.0815)],.0025,steel,x=x,bevel=.0004)
     # Connected low skirts/base from owner 08:20-25, retaining both protective
     # cheeks and the central blade. Exact transverse spacing remains inferred.
-    front_base=profile('Front sight pedestal',[(muzzle_z+.060,.080),(muzzle_z+.009,.080),(muzzle_z+.010,.084),(muzzle_z+.027,.084),(muzzle_z+.029,.090),(muzzle_z+.039,.090)],.019,bevel=.0005)
+    saddle=[]
+    for i in range(-4,5):
+        x=i*.0095/4;seat_y=.068+math.sqrt(barrel_radius**2-x**2)-.00025
+        saddle.append([(x,y,muzzle_z+z) for z,y in ((.060,seat_y),(.009,seat_y),(.010,.084),
+                                                   (.027,.084),(.029,.090),(.039,.090))])
+    front_base=loft('Front sight pedestal',saddle,bevel=.0005,rounded=False)
     box('Front sight blade',(0,.088,muzzle_z+.020),(.0026,.016,.0032),wear,bevel=.00015)
     for x in (-.008,.008):
         cheek=profile('Front sight protective cheek',[(muzzle_z+.055,.081),(muzzle_z+.011,.081),(muzzle_z+.011,.087),(muzzle_z+.014,.090),(muzzle_z+.017,.095),(muzzle_z+.0175,.098),(muzzle_z+.019,.0995),(muzzle_z+.021,.100),(muzzle_z+.024,.0995),(muzzle_z+.027,.098),(muzzle_z+.033,.094),(muzzle_z+.040,.089)],.0025,x=x,bevel=0)
@@ -324,8 +331,10 @@ def build(output, render=False, quick=False):
         rib.modifiers['Selective edge radius'].width=.0012;rib.modifiers['Selective edge radius'].segments=3
     for x in (-.0132,.0132):box('Twin action bar',(x,.040,-.290),(.0024,.004,.280),steel,forend,.0005)
     profile('Bottom rail spine',[(-.500,.014),(-.494,.009),(-.301,.009),(-.294,.014),(-.294,.018),(-.500,.018)],picatinny.NECK_HALF*2,polymer,forend,.0003)
-    for a,b in picatinny.lands(-.500,-.294,-.298):
-        loft('Bottom Picatinny lug',[[(x,.004-y,z) for x,y in picatinny.section()] for z in (a,b)],polymer,forend,0)
+    crown,groove=.004,-.298
+    empty('MOUNT_foregrip',(0,crown,groove),forend)
+    for a,b in picatinny.lands(-.500,-.294,groove):
+        loft('Bottom Picatinny lug',[[(x,crown-y,z) for x,y in picatinny.section()] for z in (a,b)],polymer,forend,0)
     for x in (-.023,.023):
         profile('Side rail transition',[(-.501,.032),(-.497,.024),(-.425,.024),(-.420,.032),(-.424,.046),(-.495,.046)],.004,polymer,forend,.0012,x=x)
         for i in range(7):
@@ -405,8 +414,9 @@ def build(output, render=False, quick=False):
         for name,cam in cams.items():
             scene.camera=cam;scene.render.filepath=str(render_dir/(name+'.png'));bpy.ops.render.render(write_still=True)
         hc.hide_render=False;scene.camera=cams['hands']
+        inspect_samples=[phase*clips['Inspect']['duration'] for phase in (.23,.48,.71)]
         for name,times in {'Pump':[0,.144,.2475,.369,.45],'Reload_Tactical':[0,.187,.32,.451,.462,.55],
-                           'Reload_Empty':[.209,.418,.57,.646,.665,.741,.836,.8835,.95],'Inspect':[.6,1.6,2.4]}.items():
+                           'Reload_Empty':[.209,.418,.57,.646,.665,.741,.836,.8835,.95],'Inspect':inspect_samples}.items():
             for t in times:
                 pose(name,t);scene.render.filepath=str(render_dir/f'{name}-{t:.4f}.png');bpy.ops.render.render(write_still=True)
     # Restore identity/scale-one parents before copying, including the hidden hull.

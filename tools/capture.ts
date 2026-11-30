@@ -10,7 +10,16 @@ import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
 import type { Engine } from '../src/core/engine.ts';
-import { isAttachmentConfig, type AttachmentConfig } from '../src/weapons/attachment-rules.ts';
+import {
+  attachmentParam,
+  describeAttachments,
+  requestedAttachments,
+} from '../src/dev/attachments.ts';
+import {
+  isAttachmentConfig,
+  SLOTS,
+  type AttachmentConfig,
+} from '../src/weapons/attachment-rules.ts';
 import { isWeaponId } from '../src/weapons/defs.ts';
 import {
   ensureDevServer,
@@ -40,19 +49,10 @@ const TIMEOUT = Number(args.timeout ?? 90000);
 const SETTLE = Number(args.settle ?? 90);
 const WEAPON = String(args.weapon ?? 'rifle');
 if (!isWeaponId(WEAPON)) throw new Error(`Unknown weapon: ${WEAPON}`);
-const OPTIC = args.optic;
-const RAIL = args.rail;
-const MUZZLE = args.muzzle;
-const requested: unknown = {
-  optic: OPTIC === undefined || OPTIC === 'none' ? null : OPTIC,
-  muzzle: MUZZLE === undefined || MUZZLE === 'none' ? null : MUZZLE,
-  rail: RAIL === undefined || RAIL === 'none' ? null : RAIL,
-};
+const requested = requestedAttachments((slot): unknown => args[slot]);
 // The game's own rule: unknown ids and unverified fits are rejected.
 if (!isAttachmentConfig(requested, WEAPON))
-  throw new Error(
-    `${WEAPON} does not accept optic=${OPTIC ?? 'none'}, rail=${RAIL ?? 'none'}, muzzle=${MUZZLE ?? 'none'}.`
-  );
+  throw new Error(`${WEAPON} does not accept ${describeAttachments(requested)}.`);
 const ATTACHMENTS: AttachmentConfig = requested;
 
 // Self-contained functions serialized by Playwright into the browser.
@@ -100,11 +100,11 @@ try {
     logs.push(`[pageerror] ${e.message}\n${e.stack ?? ''}`);
   });
   try {
-    const attachmentQuery =
-      (args.optic ? `&attachmentOptic=${encodeURIComponent(String(args.optic))}` : '') +
-      (RAIL ? `&attachmentRail=${encodeURIComponent(String(RAIL))}` : '') +
-      (MUZZLE ? `&attachmentMuzzle=${encodeURIComponent(String(MUZZLE))}` : '') +
-      `&attachmentWeapon=${encodeURIComponent(WEAPON)}`;
+    let attachmentQuery = `&attachmentWeapon=${encodeURIComponent(WEAPON)}`;
+    for (const slot of SLOTS) {
+      const id = ATTACHMENTS[slot];
+      if (id !== null) attachmentQuery += `&${attachmentParam(slot)}=${encodeURIComponent(id)}`;
+    }
     await page.goto(
       `http://127.0.0.1:${PORT}/?capture=1&lockstep=1&shot=${encodeURIComponent(SHOT)}${attachmentQuery}`,
       {
@@ -113,7 +113,7 @@ try {
       }
     );
     await page.waitForFunction('window.__READY__ === true', null, { timeout: TIMEOUT });
-    if (args.weapon || OPTIC || RAIL || MUZZLE)
+    if (args.weapon || SLOTS.some((slot): boolean => ATTACHMENTS[slot] !== null))
       await page.evaluate(
         ({ id, config }): void => {
           const weapons = window.__ENGINE__?.ctx.get('weapons');

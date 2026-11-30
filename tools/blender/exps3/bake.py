@@ -3,6 +3,7 @@ import math
 
 import bpy
 from mathutils import Vector
+from common import active
 
 
 ATLAS_SIZE = 1024
@@ -13,12 +14,6 @@ UV_DENSITY = {'print':32, 'relief':12, 'edge':4, 'casting':.5, 'plain':1, 'hidde
 BAKED_DETAILS = ('Rear cast brand', 'Hood brand ', 'Printed mark ', 'Battery polarity ',
     'Warning label ', 'Laser warning ', 'NV moulded legend', 'DOWN index ',
     'RIGHT index ', 'DOWN rotation ', 'RIGHT rotation ')
-
-
-def active(obj):
-    bpy.ops.object.select_all(action='DESELECT')
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
 
 
 def join(objects, name):

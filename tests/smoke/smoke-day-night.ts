@@ -10,22 +10,17 @@ import { FxSystem } from '../../src/fx/index.ts';
 import { MaterialSystemNode } from '../../src/materials/index.ts';
 import { Health } from '../../src/player/health.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
-import { FLASHLIGHT } from '../../src/player/tuning.ts';
 import { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { IndirectFill } from '../../src/render/indirect-webgpu.ts';
-import { MOON_ILLUMINANCE_NIGHT } from '../../src/sky/atmosphere.ts';
 import { Celestial } from '../../src/sky/celestial.ts';
 import { SkySystem } from '../../src/sky/index.ts';
 import { CLOCK } from '../../src/sky/tuning.ts';
 import { WorldSystem } from '../../src/world/index.ts';
-import { OUTAGE, tickStreetlightOutage } from '../../src/world/lighting.ts';
+import { tickStreetlightOutage } from '../../src/world/lighting.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { captureMethod } from '../lib/render-fixture.ts';
 
-assert.equal(MOON_ILLUMINANCE_NIGHT, 0.03);
-assert.equal(CLOCK.startHour, 16.5);
-assert.equal(CLOCK.hoursPerSecond * 600, 9);
 const state = { elapsed: -1 };
 assert.equal(tickStreetlightOutage(state, 1, 20.99), 1);
 assert.equal(state.elapsed, -1);
@@ -33,8 +28,7 @@ assert.equal(tickStreetlightOutage(state, 1 / 60, 21), 1);
 assert.equal(state.elapsed, 0);
 assert.equal(tickStreetlightOutage(state, 0.4, 21), 0, 'flicker drops power');
 assert.equal(tickStreetlightOutage(state, 0.35, 21), 1, 'flicker restores power');
-state.elapsed = OUTAGE.flickerSeconds;
-assert.equal(tickStreetlightOutage(state, 0, 21), 0);
+assert.equal(tickStreetlightOutage(state, 2.1 - state.elapsed, 21), 0);
 assert.equal(tickStreetlightOutage(state, 0, 21), 0, 'pause does not age outage');
 assert.equal(tickStreetlightOutage(state, 179.99, 23), 0);
 assert.equal(tickStreetlightOutage(state, 0.02, 23), 1, 'three full dark minutes then restore');
@@ -173,8 +167,8 @@ assert.equal(shadowSetups, 1);
     canRollback: captureMethod(AiSystem.prototype, 'canRollback'),
     agents: [a],
     ctx: createTestContext({ camera, providers }),
-    phys: fixture<NonNullable<AiSystem['_phys']>>({
-      staticWorld: fixture<NonNullable<AiSystem['_phys']>['staticWorld']>({ dirty: false }),
+    phys: fixture<NonNullable<AiSystem['phys']>>({
+      staticWorld: fixture<NonNullable<AiSystem['phys']>['staticWorld']>({ dirty: false }),
     }),
     _frustum: new THREE.Frustum(),
     _mvp: new THREE.Matrix4(),
@@ -279,30 +273,4 @@ assert.equal(lamp.visible, true, 'power cut does not remove a shader light slot'
 world.setStreetlightPower(1);
 assert.equal(lamp.intensity, 14 * 0.55);
 
-// Toggle keeps the spot/shadow slot, follows camera, and refuses a dead player.
-const p = fixture<PlayerSystem>({
-  setFlashlightEnabled: captureMethod(PlayerSystem.prototype, 'setFlashlightEnabled'),
-  lateUpdate: captureMethod(PlayerSystem.prototype, 'lateUpdate'),
-  ctx,
-  health: new Health(ctx, null),
-  flashlightOn: false,
-  flashlight: new THREE.SpotLight(FLASHLIGHT.color, 0),
-});
-p.flashlight.castShadow = true;
-p.setFlashlightEnabled(true);
-assert.equal(p.flashlight.intensity, FLASHLIGHT.intensity);
-ctx.camera.position.set(3, 2, 1);
-p.lateUpdate();
-assert.deepEqual(p.flashlight.position.toArray(), [3, 2, 1]);
-assert.deepEqual(p.flashlight.target.position.toArray(), [3, 2, 0]);
-assert.equal(p.flashlight.shadow.needsUpdate, true);
-p.setFlashlightEnabled(false);
-assert.equal(p.flashlight.intensity, 0);
-assert.equal(p.flashlight.visible, true);
-assert.equal(p.flashlight.castShadow, true);
-assert.equal(p.flashlight.shadow.needsUpdate, false);
-p.health.dead = true;
-p.setFlashlightEnabled(true);
-assert.equal(p.flashlightOn, false);
-
-console.log('day/night, outage, dark-sky authority and flashlight smoke passed');
+console.log('day/night, outage and dark-sky authority smoke passed');

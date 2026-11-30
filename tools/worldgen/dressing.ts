@@ -137,7 +137,7 @@ export function registerDressingProps(A: Assembler): Assembler {
     'concrete_prop',
     ((): THREE.BufferGeometry => {
       const g = chamferBox(0.44, 0.21, 0.21, 0.012);
-      paintMasks(g, (x, y, z, nx, ny, nz, out): void => {
+      paintMasks(g, ({ ny, out }): void => {
         out[0] = 0.7;
         out[1] = 0.3 + Math.max(0, -ny) * 0.5;
         out[2] = Math.max(0, -ny) * 0.4;
@@ -165,7 +165,7 @@ export function registerDressingProps(A: Assembler): Assembler {
       }
       const g = mergeSimple(list);
       for (const p of list) p.dispose();
-      paintMasks(g, (x, y, z, nx, ny, nz, out): void => {
+      paintMasks(g, ({ out }): void => {
         out[0] = 0.8;
         out[1] = 0.35;
       });
@@ -206,7 +206,7 @@ export function registerDressingProps(A: Assembler): Assembler {
       list.push(lid);
       const g = mergeSimple(list);
       for (const p of list) p.dispose();
-      paintMasks(g, (x, y, z, nx, ny, nz, out): void => {
+      paintMasks(g, ({ out }): void => {
         out[0] = 0.85;
         out[1] = 0.45;
       });
@@ -232,7 +232,7 @@ export function registerDressingProps(A: Assembler): Assembler {
         }
       const g = mergeSimple(list);
       for (const p of list) p.dispose();
-      paintMasks(g, (x, y, z, nx, ny, nz, out): void => {
+      paintMasks(g, ({ ny, out }): void => {
         out[0] = 0.8;
         out[1] = 0.3 + Math.max(0, -ny) * 0.4;
       });

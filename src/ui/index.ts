@@ -3,11 +3,12 @@ import * as THREE from 'three';
 import { bindingLabel } from '../core/bindings.ts';
 import type { SystemId, EngineContext } from '../core/context.ts';
 import type { EngineEventMap, EngineEventName } from '../core/events.ts';
+import { isPlayerActor } from '../core/guards.ts';
 import { clamp, clamp01, damp } from '../core/math.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { PlayableMap } from '../core/playable-maps.ts';
 import type { WeaponMode } from '../weapons/defs.ts';
-import { AmmoPanel } from './ammo.ts';
+import { AmmoPanel, type AmmoState } from './ammo.ts';
 import { Compass, ScoreBar } from './compass.ts';
 import { Crosshair } from './crosshair.ts';
 import { DamageArcs } from './damage.ts';
@@ -39,8 +40,9 @@ const HUD_DEFAULTS = {
   pulse: 0,
   credits: 0,
   marketIn: 0,
-  ammo: 30,
-  reserve: 210,
+  spares: [30, 30] as readonly number[],
+  nextSpare: 0,
+  loadedRounds: 30,
   magSize: 30,
   reloading: false,
   magazineOut: false,
@@ -63,11 +65,12 @@ const HUD_DEFAULTS = {
   nextWaveIn: 0,
   time: 0,
 };
-type HudState = Omit<typeof HUD_DEFAULTS, 'fireMode'> & {
-  fireMode: WeaponMode;
-  cooking?: boolean;
-  grenadeEquipped?: boolean;
-};
+type HudState = Omit<typeof HUD_DEFAULTS, 'fireMode'> &
+  Pick<AmmoState, 'flashlight' | 'laser'> & {
+    fireMode: WeaponMode;
+    cooking?: boolean;
+    grenadeEquipped?: boolean;
+  };
 type UiContext = EngineContext;
 
 /** Shared-device Pixi HUD with native menus; lateUpdate follows the final camera pose.
@@ -153,7 +156,7 @@ export class UiSystem {
     ): number => this._unsubs.push(ctx.events.on(type, fn));
 
     on('weapon:fire', (e): void => {
-      if (!this._isPlayerTarget(e.actor)) return;
+      if (!isPlayerActor(e.actor)) return;
       const recoil = 'recoil' in e && typeof e.recoil === 'number' ? e.recoil : 1;
       this.crosshair.onFire(recoil);
     });
@@ -161,8 +164,7 @@ export class UiSystem {
     on('damage:dealt', (e): void => {
       // Only player-sourced damage to other actors earns hit/kill feedback.
       // AI-on-AI damage and damage to the player must not draw a "YOU killed" row.
-      if (this._isPlayerTarget(e.target)) return;
-      if (!this._isPlayerTarget(e.source)) return;
+      if (isPlayerActor(e.target) || !isPlayerActor(e.source)) return;
       const armoured = ('armour' in e && e.armour === true) || e.part === 'armour';
       const kind = e.killed ? 'kill' : e.headshot ? 'head' : armoured ? 'armour' : 'hit';
       this.hitmarker(kind);
@@ -261,7 +263,11 @@ export class UiSystem {
       }
     });
     on('ammo:pickup', (e): void => {
-      this.banner.show('Ammunition Recovered', `+${e.amount} ROUNDS`, 1.5);
+      this.banner.show(
+        'Ammunition Recovered',
+        e.replacedSpare ? 'Lowest spare replaced' : `+1 full ${e.pack}`,
+        1.5
+      );
       this.sfx('objective', 0.45);
     });
     on('intel:available', (e): void => {
@@ -288,7 +294,7 @@ export class UiSystem {
       this.clearPrompt();
     });
 
-    this.resize(ctx.canvas.clientWidth || innerWidth, ctx.canvas.clientHeight || innerHeight, ctx);
+    this.resize(ctx.canvas.clientWidth || innerWidth, ctx.canvas.clientHeight || innerHeight);
     // A HUD failure is a boot failure: main.ts keeps its native reload/error dialog.
     // Never start gameplay with an invisible HUD or a retired HTML fallback.
     const { PixiHud } = await import('./pixi-hud.ts');
@@ -301,15 +307,6 @@ export class UiSystem {
   /* ------------------------------------------------------------- helpers -- */
 
   /** True when an actor handle identifies the local player. */
-  _isPlayerTarget(t: unknown): boolean {
-    if (!t) return false;
-    return (
-      t === 'player' ||
-      t === this.ctx.peek('player') ||
-      (typeof t === 'object' && 'isPlayer' in t && t.isPlayer === true)
-    );
-  }
-
   _playerPos(): THREE.Vector3 {
     const p = this.ctx.peek('player');
     const pos = p?.position;
@@ -321,11 +318,7 @@ export class UiSystem {
   sfx(id: string, gain = 1): void {
     const a = this.ctx.peek('audio');
     if (!a) return;
-    try {
-      a.playUi(id, gain);
-    } catch {
-      /* audio is optional feedback — never let it break the HUD */
-    }
+    a.playUi(id, gain);
   }
 
   hitmarker(kind: 'hit' | 'armour' | 'head' | 'kill' = 'hit'): void {
@@ -385,8 +378,9 @@ export class UiSystem {
     this.menu.close();
     this.killfeed.clear();
     this.clearPrompt();
-    const rifle = this.ctx.peek('weapons')?.states.get('rifle');
-    if (rifle) rifle.reserve = Math.round(rifle.def.reserve * 0.4);
+    const weapons = this.ctx.peek('weapons');
+    const rifle = weapons?.states.get('rifle');
+    if (rifle) weapons?.fillSpares(rifle, 1);
     const hp = this.ctx.peek('player')?.health;
     if (hp) hp.armour = 50;
     const m = this.ctx.peek('market');
@@ -446,8 +440,9 @@ export class UiSystem {
     if (ws) {
       s.weaponName = ws.name;
       s.fireMode = ws.mode;
-      s.ammo = ws.ammo;
-      s.reserve = ws.reserve;
+      s.spares = ws.spares;
+      s.nextSpare = ws.nextSpare;
+      s.loadedRounds = ws.loadedRounds;
       s.magSize = ws.magSize;
       s.reloading = ws.reloading;
       s.magazineOut = ws.magazineOut;
@@ -458,6 +453,8 @@ export class UiSystem {
       s.lethalCount = ws.lethalCount;
       s.cooking = ws.cooking;
       s.grenadeEquipped = ws.grenadeEquipped;
+      s.flashlight = ws.flashlight;
+      s.laser = ws.laser;
     }
 
     const gameState = ctx.peek('game')?.getHudState();
@@ -576,8 +573,7 @@ export class UiSystem {
     this._blipCount = n;
   }
 
-  resize(w: number, h: number, _ctx: UiContext = this.ctx): void {
-    void _ctx;
+  resize(w: number, h: number): void {
     this.vw = w;
     this.vh = h;
     // Fit the 16:9 reference in both axes; never stretch or retain a tall

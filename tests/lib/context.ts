@@ -58,5 +58,3 @@ export function createTestInput(
   applyDefinedPatch(input, overrides);
   return input;
 }
-
-export { createTestContext as createContext, createTestInput as createInput };

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 import { Agent } from '../../src/ai/agent.ts';
 import { TACTICS } from '../../src/ai/tuning.ts';
-import { CALLOUT_CAST, calloutBank } from '../../src/audio/callouts.ts';
+import { calloutBank } from '../../src/audio/callouts.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { makeAgent } from '../lib/agent-fixture.ts';
 import { BrainPlayer, brainPhysics } from '../lib/ai-brain-fixture.ts';
@@ -70,20 +70,18 @@ assert(a.grenadeCooldown >= 16);
 
 // Exercise the actual constructor's consecutive IDs, not random per-line voice selection.
 const reference = makeAgent();
-const counts = Object.fromEntries(
-  CALLOUT_CAST.map((voice): ['orus' | 'algenib' | 'alnilam' | 'iapetus', number] => [voice, 0])
-);
+const counts = new Map<string, number>();
 for (let i = 0; i < 20; i++) {
   const enemy = new Agent(reference.ai);
   const voice = calloutBank(enemy.id, 'spot').replace('-spot', '');
-  counts[voice]++;
+  counts.set(voice, (counts.get(voice) ?? 0) + 1);
   assert.equal(calloutBank(enemy.id, 'reload'), voice + '-reload');
   assert.equal(calloutBank(enemy.id, 'grenade'), voice + '-grenade');
   enemy.group.removeFromParent();
-  enemy.skeleton.dispose();
+  enemy.mesh.skeleton.dispose();
 }
 assert.deepEqual(
-  Object.values(counts),
+  [...counts.values()],
   [5, 5, 5, 5],
   'uniform cast without extra gameplay RNG draws'
 );

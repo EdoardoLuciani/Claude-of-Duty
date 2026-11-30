@@ -12,15 +12,13 @@ import { GRENADE_FUSE, GRENADE_RADIUS } from '../core/grenades.ts';
 import type { Rng } from '../core/rng.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 import { makeHitRecord } from '../physics/math.ts';
-import { MASK } from '../physics/surfaces.ts';
 import { Animator } from './animator.ts';
 import { NAV_PENDING, NAV_CANCELLED } from './attachment-queries.ts';
-import { LADDER_QUERY_MAX_ITERATIONS } from './attachment-types.ts';
 import { INFANTRY, vaultPoint } from './capabilities.ts';
 import type { AiSystem } from './index.ts';
 import type { AiVariant } from './index.ts';
 import { isBannedCover, FRIENDLY_HOLD, GRENADE_CLOSE_SPEED, LONG_RANGE } from './intent.ts';
-import { LADDER, LadderMotor, ladderMoveBudget } from './ladder.ts';
+import { LADDER, LadderMotor, ladderPhase, ladderTraversalPoint } from './ladder.ts';
 import type { LadderDescriptor, LadderCursor } from './ladder.ts';
 import type { BakedCoverPoint } from './nav-format.ts';
 import type { CoverMap, NavCache, SurfaceNav, NavRoute, NavLadderStep } from './nav.ts';
@@ -44,14 +42,7 @@ export type AiState = (typeof STATE)[keyof typeof STATE];
 
 export { STATE };
 
-export const PATH_OUTCOME = Object.freeze({
-  SUCCESS: 'success',
-  DEFERRED: 'deferred',
-  INVALID: 'invalid',
-  UNREACHABLE: 'unreachable',
-});
-
-export const FIRE_BLOCK = Object.freeze({
+const FIRE_BLOCK = Object.freeze({
   ACQUIRING: 'acquiring',
   RELOCATING: 'relocating',
   PEEK_WAIT: 'peek-wait',
@@ -68,7 +59,7 @@ const SEARCH_OUTCOME = Object.freeze({
   FAILED: 'failed',
 });
 
-export const EVIDENCE = {
+const EVIDENCE = {
   VISUAL: 'visual',
   SOUND: 'sound',
   GUNFIRE: 'gunfire',
@@ -76,18 +67,18 @@ export const EVIDENCE = {
   REPORT: 'report',
 };
 
-export const EVIDENCE_TTL = 10;
-export const VISUAL_LOCK = 2;
-export const SOUND_ERROR = 6;
-export const SEARCH_RADIUS = 7;
-export const SEARCH_CANDIDATES = 3;
-export const SEARCH_DURATION = 8;
+const EVIDENCE_TTL = 10;
+const VISUAL_LOCK = 2;
+const SOUND_ERROR = 6;
+const SEARCH_RADIUS = 7;
+const SEARCH_CANDIDATES = 3;
+const SEARCH_DURATION = 8;
 const SEARCH_DWELL = 1.1;
 const SEARCH_ARRIVE = 0.5;
 const SEARCH_TRAVEL_MAX = 90;
 const COVER_ARRIVE = 0.25;
-export const RELOCATE_GIVE_UP = 1;
-export const PEEK_WAIT_GIVE_UP = 4.5;
+const RELOCATE_GIVE_UP = 1;
+const PEEK_WAIT_GIVE_UP = 4.5;
 const MUZZLE_AIM_DOT = 0.72;
 const PATH_FAIL_WAIT = 0.35;
 const PATH_FAIL_WAIT_MAX = 2.5;
@@ -111,15 +102,10 @@ const HITBOXES: Array<[string, string, string, number, number]> = [
 
 let _nextId = 1;
 
+/** A capture-staged actor: excluded from combat bookkeeping and driven by `update`. */
 export interface StagedAgent {
-  crouch?: boolean;
-  speed?: number;
-  fire?: boolean;
   noDamage?: boolean;
-  heading: THREE.Vector3;
-  aimWeight?: number;
-  reloadEvery?: number;
-  suppression?: number;
+  update(agent: Agent, dt: number): void;
 }
 export interface AgentOptions {
   variant?: string;
@@ -129,7 +115,6 @@ export interface AgentOptions {
   team?: number;
   friendly?: boolean;
   name?: string;
-  staged?: StagedAgent;
   squad?: Squad | null;
   patrol?: THREE.Vector3[] | null;
 }
@@ -180,7 +165,6 @@ export class Agent {
   declare def: AiVariant;
   declare scale: number;
   declare bones: ReturnType<typeof RIG.createSkeleton>['bones'];
-  declare skeleton: THREE.Skeleton;
   declare mesh: THREE.SkinnedMesh;
   group: THREE.Group = new THREE.Group();
   declare mass: number;
@@ -338,20 +322,25 @@ export class Agent {
   _failWait: number = 0;
   _failStreak: number = 0;
   _holdMove: boolean = false;
-  declare lodIrrelevant: boolean;
-  declare _animSkip: number;
-  declare _animAccum: number;
-  declare _v: THREE.Vector3;
-  declare _v2: THREE.Vector3;
-  declare _v3: THREE.Vector3;
-  declare _eye: THREE.Vector3;
-  declare _dir: THREE.Vector3;
-  declare _steer: THREE.Vector3;
-  declare _boneA: THREE.Vector3;
-  declare _boneB: THREE.Vector3;
-  declare _muzzleDir: THREE.Vector3;
-  declare _stepPayload: EngineEventMap['ai:footstep'];
-  declare clip: string;
+  /** set by AiSystem._updateRelevance: nothing this actor does reaches a pixel */
+  lodIrrelevant: boolean = false;
+  _animSkip: number = 0;
+  _animAccum: number = 0;
+  _v: THREE.Vector3 = new THREE.Vector3();
+  _v2: THREE.Vector3 = new THREE.Vector3();
+  _v3: THREE.Vector3 = new THREE.Vector3();
+  _eye: THREE.Vector3 = new THREE.Vector3();
+  _dir: THREE.Vector3 = new THREE.Vector3();
+  _steer: THREE.Vector3 = new THREE.Vector3();
+  _boneA: THREE.Vector3 = new THREE.Vector3();
+  _boneB: THREE.Vector3 = new THREE.Vector3();
+  _muzzleDir: THREE.Vector3 = new THREE.Vector3();
+  _stepPayload: EngineEventMap['ai:footstep'] = {
+    position: new THREE.Vector3(),
+    surface: 'concrete',
+    gait: 'walk',
+  };
+  clip: string = 'idle';
   declare _searchPending: boolean;
   _searchGeometry: Float64Array = new Float64Array(24);
   declare _searchGeometryCount: number;
@@ -382,7 +371,6 @@ export class Agent {
 
     const { bones, skeleton, root } = RIG.createSkeleton();
     this.bones = bones;
-    this.skeleton = skeleton;
     this.mesh = new THREE.SkinnedMesh(def.geometry, def.material);
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
@@ -410,7 +398,6 @@ export class Agent {
 
     this.animator = new Animator(RIG, bones, {
       weapon: def.weapon,
-      rng: this.rng.fork(),
       scale: this.scale,
       probe: (x, z, fromY, out): boolean => this.ai.probeGround(x, z, fromY, out),
     });
@@ -443,7 +430,7 @@ export class Agent {
     this.navGoal = navCache();
 
     if (phys) {
-      for (const [part, a, b, r, dmg] of HITBOXES) {
+      for (const [part, , , r, dmg] of HITBOXES) {
         const c = phys.addCollider({
           shape: 'capsule',
           layer: phys.LAYER.ACTOR,
@@ -453,7 +440,6 @@ export class Agent {
           radius: r * this.scale,
           damageScale: dmg,
         });
-        c.userData = { a, b };
         this.colliders.push(c);
       }
     }
@@ -483,25 +469,6 @@ export class Agent {
     this._recoveryOrigin = this.position.clone();
     this._safePosition = this.position.clone();
     this._clearSearch();
-
-    /** set by AiSystem._updateRelevance: nothing this actor does reaches a pixel */
-    this.lodIrrelevant = false;
-    this._animSkip = 0;
-    this._animAccum = 0;
-
-    this._v = new THREE.Vector3();
-    this._v2 = new THREE.Vector3();
-    this._v3 = new THREE.Vector3();
-    this._eye = new THREE.Vector3();
-    this._dir = new THREE.Vector3();
-    this._steer = new THREE.Vector3();
-    this._boneA = new THREE.Vector3();
-    this._boneB = new THREE.Vector3();
-    this._muzzleDir = new THREE.Vector3();
-
-    this._stepPayload = { position: new THREE.Vector3(), surface: 'concrete', gait: 'walk' };
-
-    this.clip = 'idle';
   }
 
   get _coverMap(): CoverMap {
@@ -1979,7 +1946,7 @@ export class Agent {
     // Validate actual feet and goal; do not hide a bad start by snapping it.
     const result = this.ai.requestPath(this.position, dest, this.path, this._pathCompletion, this);
     this.pathOutcome = result.outcome;
-    if (result.outcome === PATH_OUTCOME.DEFERRED) {
+    if (result.outcome === 'deferred') {
       // A deferral leaves the active route and the last resolved diagnostics alone.
       this.pathPending = true;
       if (result.reason === 'attachment-pending') this._waitingNav = true;
@@ -2053,9 +2020,8 @@ export class Agent {
     const c = this.controller;
     if (!c) return false;
     for (let segment = 0; segment < 3; segment++) {
-      const i = l.step.direction === 'up' ? segment : 3 - segment;
-      const a = l.descriptor.points[i],
-        b = l.descriptor.points[l.step.direction === 'up' ? i + 1 : i - 1];
+      const a = ladderTraversalPoint(l.descriptor, l.step.direction, segment),
+        b = ladderTraversalPoint(l.descriptor, l.step.direction, segment + 1);
       const dx = b.x - a.x,
         dy = b.y - a.y,
         dz = b.z - a.z;
@@ -2219,8 +2185,7 @@ export class Agent {
       !l.hold && !l.finished,
       l.travel,
       l.step.direction,
-      l.motor?.phase ??
-        (l.cursor.segment === 1 ? 'shaft' : l.cursor.segment === 2 ? 'dismount' : 'align')
+      l.motor?.phase ?? ladderPhase(l.cursor.segment)
     );
   }
 
@@ -2250,25 +2215,6 @@ export class Agent {
     ) {
       l.motor?.cancel();
       l.nav.worker?.cancel(`${this.id}:ladder`);
-      l.status = 'blocked';
-      return;
-    }
-    if (
-      !c.enabled ||
-      c.mask !== MASK.CHARACTER ||
-      c.radius !== this.radius ||
-      !Number.isFinite(c.stepHeight) ||
-      c.stepHeight < 0 ||
-      !Number.isFinite(c.snapDistance) ||
-      c.snapDistance < 0 ||
-      !Number.isFinite(c.slopeLimit) ||
-      c.slopeLimit < 0 ||
-      c.slopeLimit > Math.PI / 2 ||
-      !Number.isInteger(c.maxIterations) ||
-      c.maxIterations < 1 ||
-      c.maxIterations > LADDER_QUERY_MAX_ITERATIONS
-    ) {
-      l.motor?.cancel();
       l.status = 'blocked';
       return;
     }
@@ -2335,7 +2281,7 @@ export class Agent {
     if (!l.motor && !l.aligned) {
       if (l.retry > 0) return;
       c.setHeight(this.height);
-      if (c.height !== this.height || c.radius !== this.radius || !this._ladderSupported()) {
+      if (c.height !== this.height || !this._ladderSupported()) {
         l.status = 'blocked';
         l.retry = PATH_FAIL_WAIT;
         return;
@@ -2391,11 +2337,10 @@ export class Agent {
       return;
     }
     const worker = l.nav.worker;
-    if (!worker || c.height !== this.height || c.radius !== this.radius) {
+    if (!worker || c.height !== this.height) {
       l.status = 'blocked';
       return;
     }
-    const maxMoves = ladderMoveBudget(l.descriptor);
     const result = worker.run(
       this.id,
       'ladder',
@@ -2403,7 +2348,6 @@ export class Agent {
         worker.checkLadder(l.descriptor, l.step.direction, this.position, l.cursor, {
           radius: c.radius,
           height: c.height,
-          maxMoves,
           stepHeight: c.stepHeight,
           snapDistance: c.snapDistance,
           slopeLimit: c.slopeLimit,
@@ -2421,7 +2365,7 @@ export class Agent {
       l.status = 'blocked';
       return;
     }
-    l.motor = new LadderMotor(c, l.descriptor, l.step.direction, maxMoves, l.cursor);
+    l.motor = new LadderMotor(c, l.descriptor, l.step.direction, l.cursor);
     l.status = l.motor.status === 'active' ? 'climbing' : 'blocked';
     this._poseLadder(l);
   }
@@ -2712,7 +2656,7 @@ export class Agent {
       // Stop retrying an unexecutable objective. The brain may choose another;
       // stranded actors keep the bounded watchdog, including visibility checks.
       this.recoveryOutcome = 'failed';
-      this.pathOutcome = PATH_OUTCOME.INVALID;
+      this.pathOutcome = 'invalid';
       this.pathReason = 'execution-blocked';
       if (this.pathObjective === 'local') this.pathObjective = 'move';
       this.hasMoveTarget = false;
@@ -3293,14 +3237,12 @@ export class Agent {
   syncHitboxes(): void {
     if (!this.alive) return;
     const an = this.animator;
+    // Colliders are created in HITBOXES order and only ever cleared together.
     for (let i = 0; i < this.colliders.length; i++) {
       const c = this.colliders[i];
-      const data = c.userData;
-      if (!data || typeof data.a !== 'string' || typeof data.b !== 'string')
-        throw new Error('[ai] invalid bone hitbox');
-      const { a, b } = data;
-      an.bonePos(a, this._boneA);
-      an.bonePos(b, this._boneB);
+      const box = HITBOXES[i];
+      an.bonePos(box[1], this._boneA);
+      an.bonePos(box[2], this._boneB);
       c.setSegment(
         this._boneA.x,
         this._boneA.y,

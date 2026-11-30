@@ -8,7 +8,7 @@ import * as THREE from 'three';
  *   bun test ./tests/smoke/smoke-contact.ts
  */
 import type { Agent } from '../../src/ai/agent.ts';
-import { FIRE_JITTER, LOS_RANGE, hudContact, fireJitter } from '../../src/ai/contact.ts';
+import { hudContact, fireJitter } from '../../src/ai/contact.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { UiSystem } from '../../src/ui/index.ts';
@@ -35,7 +35,6 @@ function agent(partial = {}): {
   };
 }
 
-assert.equal(LOS_RANGE, 30);
 assert.equal(hudContact(10, agent()), null, 'never seen / never fired stays hidden');
 assert.equal(hudContact(10, agent({ lastSeen: 7.9 })), null, 'LOS grace is 2 s');
 assert.equal(hudContact(10, agent({ lastFired: 6.9 })), null, 'fire window is 3 s');
@@ -127,8 +126,12 @@ const j0 = fireJitter(7, { x: 0, z: 0 });
 const j1 = fireJitter(7, { x: 0, z: 0 });
 assert.equal(j0.x, j1.x);
 assert.equal(j0.z, j1.z);
-assert.ok(Math.abs(Math.hypot(j0.x, j0.z) - FIRE_JITTER) < 1e-9);
-assert.notEqual(j0.x, fireJitter(8, { x: 0, z: 0 }).x);
+const j2 = fireJitter(8, { x: 0, z: 0 });
+assert.notEqual(j0.x, j2.x);
+assert.ok(
+  Math.abs(Math.hypot(j0.x, j0.z) - Math.hypot(j2.x, j2.z)) < 1e-9,
+  'different directions, same offset radius'
+);
 
 // Unblocked enemies still need to be inside the player's view frustum.
 const camera = new THREE.PerspectiveCamera(80, 16 / 9, 0.05, 1200);
@@ -170,8 +173,8 @@ ctx.events.on('hud:heard', (payload): number => heard.push({ type: 'hud:heard', 
 const ai = new AiSystem();
 ai.ctx = ctx;
 ai.agents = [front, behind, fartherBehind, farFront, idleFront, alertFront];
-ai._phys = brainPhysics();
-ai._phys.lineOfSight = (_from, to): boolean => {
+ai.phys = brainPhysics();
+ai.phys.lineOfSight = (_from, to): boolean => {
   sampleY.push(to.y);
   return true;
 };
@@ -213,7 +216,7 @@ assert.equal(front.lastSeenZ, -12);
 ai._hudList = [];
 for (const flags of [
   { alive: false },
-  { staged: { heading: new THREE.Vector3() } },
+  { staged: { update(): void {} } },
   { silentDeath: true },
   { team: 0 },
 ])

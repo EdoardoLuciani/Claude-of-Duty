@@ -5,6 +5,7 @@
 
 import type { SystemId, EngineContext } from '../core/context.ts';
 import type { EngineEventMap, EngineEventName, ReloadPhase } from '../core/events.ts';
+import { isPlayerActor } from '../core/guards.ts';
 import { clamp } from '../core/math.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { Rng } from '../core/rng.ts';
@@ -17,7 +18,7 @@ import { NoiseBank, SPEED_OF_SOUND, gain as mkGain } from './dsp.ts';
 import { isEnvironmentKind } from './environment.ts';
 import { EXPLOSION_MIX, explosionDistanceGain, type ExplosionKind } from './explosions.ts';
 import { uiSound, heartbeat, intelSiren } from './foley.ts';
-import { classifySpace, SPACE_KEYS } from './ir.ts';
+import { classifySpace, SPACE_KEYS, type SpaceWeights } from './ir.ts';
 import { BUS_NAMES, Mixer, type BusName } from './mixer.ts';
 import { TentRadio } from './music.ts';
 import { radioCue } from './radio.ts';
@@ -87,16 +88,6 @@ interface AudioOptions {
   force?: boolean | undefined;
 }
 type AudioRuntimeContext = Pick<EngineContext, 'rng' | 'camera' | 'config' | 'events' | 'peek'>;
-interface SpaceMetrics {
-  tight: number;
-  room: number;
-  street: number;
-  tunnel: number;
-  open: number;
-  enclosure: number;
-  meanFree: number;
-  ceiling: number;
-}
 interface AudioStats {
   voices: number;
   dropped: number;
@@ -193,16 +184,6 @@ function isVec(p: unknown): p is Vec3Like {
   );
 }
 
-function isPlayerHandle(handle: unknown): boolean {
-  return (
-    handle === 'player' ||
-    (typeof handle === 'object' &&
-      handle !== null &&
-      'isPlayer' in handle &&
-      handle.isPlayer === true)
-  );
-}
-
 function actorVoice(actor: unknown): number {
   if (typeof actor !== 'object' || actor === null || !('id' in actor)) return 0;
   return typeof actor.id === 'number' || typeof actor.id === 'string' ? Number(actor.id) | 0 : 0;
@@ -230,7 +211,7 @@ export class AudioSystem {
   /* preallocated scratch — update() allocates nothing */
   _probeDirs: Vec3Like[] = [];
   _probeHits: Float64Array = new Float64Array(PROBE_RAYS);
-  _space: SpaceMetrics = {
+  _space: SpaceWeights = {
     tight: 0,
     room: 0,
     street: 0.35,
@@ -238,7 +219,6 @@ export class AudioSystem {
     open: 0.65,
     enclosure: 0,
     meanFree: PROBE_DIST,
-    ceiling: PROBE_DIST,
   };
   _probeTimer: number = 0;
   _lastProbe: Vec3Like = { x: 1e9, y: 0, z: 0 };
@@ -470,16 +450,8 @@ export class AudioSystem {
       const now = actx.currentTime;
       for (const d of this._dry) {
         if (!d.node || now < d.end) continue;
-        try {
-          d.node.disconnect();
-        } catch {
-          /* already gone */
-        }
-        try {
-          d.send?.disconnect();
-        } catch {
-          /* already gone */
-        }
+        d.node.disconnect();
+        d.send?.disconnect();
         d.node = null;
         d.send = null;
       }
@@ -663,16 +635,12 @@ export class AudioSystem {
           gear: o.gear,
         });
       case 'shell':
-        return this.samples!.combat(
-          CASING_BANK[o.surface ?? 'concrete'] ?? 'casing-concrete',
-          rng,
-          {
-            when,
-            level: o.level,
-            delay: o.flight ?? COMBAT_MIX.casingFlight,
-            send: COMBAT_MIX.casingSend,
-          }
-        );
+        return this.samples!.combat(CASING_BANK[o.surface ?? 'concrete'], rng, {
+          when,
+          level: o.level,
+          delay: o.flight ?? COMBAT_MIX.casingFlight,
+          send: COMBAT_MIX.casingSend,
+        });
       case 'reload':
         return this.samples!.reload(o.reloadWeapon ?? '', o.phase, rng, { when });
       case 'explosion':
@@ -759,11 +727,7 @@ export class AudioSystem {
         tracked: o.tracked,
       });
       if (!em) {
-        try {
-          voice.node.disconnect();
-        } catch {
-          /* noop */
-        }
+        voice.node.disconnect();
         return false;
       }
       field.hold(em, voice.node, voice.end);
@@ -807,12 +771,8 @@ export class AudioSystem {
       }
       if (!slot) {
         slot = this._dry[this._dryCursor];
-        try {
-          slot.node!.disconnect();
-          slot.send?.disconnect();
-        } catch {
-          /* noop */
-        }
+        slot.node!.disconnect();
+        slot.send?.disconnect();
         this._dryCursor = (this._dryCursor + 1) % this._dry.length;
       }
       slot.node = g;
@@ -1115,8 +1075,7 @@ export class AudioSystem {
     if (p.exit) return; // only the entry side gets a sound
     // Player contact precedes armour/health resolution. damage:taken owns the
     // immediate headlocked feedback, including armour-only hits; never double it.
-    const player = this.ctx.peek('player');
-    if (isPlayerHandle(p.actor) || (player != null && p.actor === player)) return;
+    if (isPlayerActor(p.actor)) return;
     if (this._budget.impact++ > 4) return;
     const pt = p.point;
     const dist = field.distanceTo(pt.x, pt.y, pt.z);
@@ -1140,7 +1099,7 @@ export class AudioSystem {
   _onBulletSegment(p: EngineEventMap['bullet:segment']): void {
     if (!this.running) return;
     const lp = this.field!.listenerPos;
-    if (isPlayerHandle(p.shooter)) return;
+    if (isPlayerActor(p.shooter)) return;
     if (p.shot && this._whizzShots.includes(p.shot)) return;
     // Closest approach of the trajectory to the listener.
     const ax = p.from.x,
@@ -1285,13 +1244,12 @@ export class AudioSystem {
     // "Damage dealt TO p.target" — `ai` also uses this for rounds that hit the
     // player, and a hitmarker tick for being shot at is backwards. Incoming
     // damage is handled by _onDamageTaken.
-    const t = p.target;
-    if (t === 'player' || isPlayerHandle(t) || t === this.ctx.peek('player')) return;
+    if (isPlayerActor(p.target)) return;
     const armoured = p.part === 'armour' || ('armour' in p && p.armour === true);
     this.ui(p.headshot ? 'headshot' : armoured ? 'armour' : 'hitmarker', 1);
     if (p.killed) this.ui('kill', 1);
     else if (p.point && p.target && this.rng.float() < 0.3) {
-      this.bark('hurt', p.point, { level: 0.85, voice: actorVoice(t) });
+      this.bark('hurt', p.point, { level: 0.85, voice: actorVoice(p.target) });
     }
   }
 
@@ -1308,9 +1266,8 @@ export class AudioSystem {
 
   _onDeath(p: EngineEventMap['actor:death']): void {
     this._callouts?.forget(actorVoice(p.actor));
-    // Speech is cancelled above even for a death reported without an impact point.
-    const pt = p.point as EngineEventMap['actor:death']['point'] | undefined;
-    if (!this.running || !pt) return;
+    if (!this.running) return;
+    const pt = p.point;
     this.bark('death', pt, { level: 1, force: true, voice: actorVoice(p.actor) });
     const phys = this.ctx.peek('physics');
     const ground = phys?.raycast(pt.x, pt.y + 0.5, pt.z, 0, -1, 0, 4, phys.MASK.WORLD);

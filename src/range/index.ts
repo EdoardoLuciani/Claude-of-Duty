@@ -45,7 +45,7 @@ export class RangeSystem {
     this.off.push(
       ctx.events.on('player:mantle', ({ kind }): void => this.advance(kind)),
       ctx.events.on('bullet:impact', (e): void => {
-        if (!this.step || e.exit || (e.shooter !== player && e.shooter !== 'player')) return;
+        if (!this.step || e.exit || e.shooter !== player) return;
         const label = this.queries.rangeTargetAt(e.point, e.normal)?.label;
         if (label) this.advance(label);
       }),

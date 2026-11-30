@@ -34,7 +34,7 @@ const GEOMETRY_FLAGS = [
   '24',
   '-cc',
 ];
-export const GLTFPACK_FLAGS = [...GEOMETRY_FLAGS, '-tu', '-tq', '8'];
+const GLTFPACK_FLAGS = [...GEOMETRY_FLAGS, '-tu', '-tq', '8'];
 // Opt assets in here after validating their adapters and visual/animation fidelity.
 // Simplification is model-specific, never a blanket default for all models.
 // `directory` holds native Blender products; `output` is repo-relative under public/.
@@ -74,9 +74,19 @@ export const MODEL_COOKS = {
   suppressor9mm: attachment('compact-9mm', 'suppressor9mm.glb', 'suppressor9mm'),
   suppressor338: attachment('suppressor-338', 'suppressor338.glb', 'suppressor338'),
   srd762ti: attachment('sig-srd762ti', 'suppressor.glb', 'srd762ti'),
+  m4_72: attachment('m4-72', 'm4-72.glb', 'm4_72', ['-si', '0.28', '-se', '0.007', '-sp']),
   acog: attachment('trijicon-acog', 'acog.glb', 'acog'),
   scope: attachment('schmidt-bender-pm-ii', 'scope.glb', 'scope'),
-  rmr: attachment('trijicon-rmr', 'rmr.glb', 'rmr'),
+  railway: attachment('c-more-railway', 'railway.glb', 'railway', [
+    '-si',
+    '0.43',
+    '-se',
+    '0.0012',
+    '-sp',
+    '-slb',
+    '-vc',
+    '16',
+  ]),
   m67: {
     directory: '.cache/blender/weapons/m67',
     source: 'm67.glb',
@@ -127,6 +137,9 @@ export const MODEL_COOKS = {
   },
   // Preserve the small aperture, screw slots and pressure-pad silhouettes.
   tor_mini: attachment('steiner-tor-mini', 'tor-mini.glb', 'laser'),
+  tlr_rm1: attachment('tlr-rm1', 'tlr-rm1-optimized.glb', 'tlr_rm1'),
+  dd_vertical: attachment('dd_vertical', 'dd_vertical.glb', 'dd_vertical', ['-vc', '16']),
+  afg2: attachment('afg2', 'afg2.glb', 'afg2', ['-vc', '16']),
   // The P320 error limit clips the rounded optical opening on this smaller asset.
   exps3: attachment('eotech-exps3-0', 'exps3-0.glb', 'exps3', [
     '-si',
@@ -136,10 +149,10 @@ export const MODEL_COOKS = {
     '-sp',
   ]),
   p320: {
-    directory: '.cache/blender/weapons/p320-compact',
-    authored: 'src/weapons/authored/p320-compact',
-    source: 'p320-compact.glb',
-    output: 'public/models/weapons/p320-compact.runtime.glb',
+    directory: '.cache/blender/weapons/p320-full-size',
+    authored: 'src/weapons/authored/p320-full-size',
+    source: 'p320-full-size.glb',
+    output: 'public/models/weapons/p320-full-size.runtime.glb',
     flags: ['-si', '0.50', '-se', '0.001', '-sp'],
   },
 };

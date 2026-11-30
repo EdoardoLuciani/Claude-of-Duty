@@ -92,14 +92,12 @@ blend hashes, but contain no timestamps or absolute authoring/output paths.
 - `loadCommittedSoldiers(directory = ASSET_ROOT)` returns
   `[{ name, glb: Buffer, json: Buffer, meta }]` for the entire registry.
 - `ASSET_ROOT` is the canonical `.cache/blender/soldiers/` directory.
-- `soldierInputHash(root?)` hashes the declared LF-normalized source text and
-  `Three.REVISION`, not computed reference floats, mtimes or machine paths.
-- `SOURCE_INPUTS` lists relative sources; `soldierInputPaths(root?)` returns
+- `SOURCE_INPUTS` lists relative sources; `soldierInputPaths()` returns
   absolute paths for an outer cache's dependency list.
-- `soldierProductPaths(directory?)` returns manifest + GLB/JSON paths for the
+- `soldierProductPaths()` returns manifest + GLB/JSON paths for the
   outer cache. Editable blends are not runtime dependencies.
-- `exportSoldiers({ output, seed?, blender? })` is the explicit authoring API;
-  only this API/CLI invokes Blender.
+
+Run the CLI above to author a family; only that command invokes Blender.
 
 The reader checks manifest version, uint32 seed, current source hash, pinned
 Blender/Three versions, exact catalog, GLB/JSON SHA256, GLB header/length, and
@@ -107,8 +105,9 @@ canonical metadata/positive statistics/five finite sockets. It never invokes
 Blender or reads large blend binaries. Missing, stale or corrupt products fail
 with a regeneration command—there is no public-product/procedural fallback.
 Imports are side-effect-free, and reading works with `BLENDER=/missing` and no
-Blender in `PATH`. The normal exporter retains its locking, atomic writes,
-cache invalidation and missing-output recovery. Source or formatting changes in declared
+Blender in `PATH`. The normal exporter retains its atomic writes, cache
+invalidation and missing-output recovery. It takes no lock: run one export per
+worktree at a time. Source or formatting changes in declared
 inputs require final products to be regenerated afterward.
 
 The cook validates finite float32 attributes, unit normals, normalized ordered

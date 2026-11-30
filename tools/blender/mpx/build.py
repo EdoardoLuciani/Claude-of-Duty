@@ -18,6 +18,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import picatinny
+from finish_maps import finish_material, value_noise
+from marking_font import apply as marking_font
 from review_hands import without_review_hands
 from mpx.actions import author_actions
 from mpx.animations import prepare_export_actions
@@ -81,16 +83,7 @@ def build(output, render=False, quick=False):
 
 
     def field(grid):
-        small = rng.random((grid, grid)).astype(np.float32)
-        xx = np.arange(N)*grid/N
-        lo = xx.astype(int)
-        t = xx-lo
-        t = t*t*(3-2*t)
-        a = small[lo[:, None] % grid, lo[None, :] % grid]
-        b = small[(lo[:, None]+1) % grid, lo[None, :] % grid]
-        c = small[lo[:, None] % grid, (lo[None, :]+1) % grid]
-        d = small[(lo[:, None]+1) % grid, (lo[None, :]+1) % grid]
-        return (a*(1-t[:, None])+b*t[:, None])*(1-t[None, :])+(c*(1-t[:, None])+d*t[:, None])*t[None, :]
+        return value_noise(rng, grid, N)
 
 
     def image(name, rgb, colour=False):
@@ -130,29 +123,9 @@ def build(output, render=False, quick=False):
     finish_slots = {}
 
     def material(slot, name, color, metal, roughness, detail):
-        m = bpy.data.materials.new(f'{slot + 1:02d} | {name}')
+        m = finish_material(f'{slot + 1:02d} | {name}', color, metal, roughness,
+                            (base_map, orm_map, normal_map), detail)
         finish_slots[m] = slot
-        m.use_nodes = True
-        m.diffuse_color = (*color, 1)
-        nodes, links = m.node_tree.nodes, m.node_tree.links
-        p = nodes.get('Principled BSDF')
-        p.inputs['Base Color'].default_value = (*color, 1)
-        p.inputs['Metallic'].default_value = metal
-        p.inputs['Roughness'].default_value = roughness
-        tex = nodes.new('ShaderNodeTexImage'); tex.image = base_map
-        mix = nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'; mix.blend_type = 'MULTIPLY'
-        mix.inputs[0].default_value = 1
-        mix.inputs[7].default_value = (*color, 1)
-        links.new(tex.outputs['Color'], mix.inputs[6])
-        links.new(mix.outputs[2], p.inputs['Base Color'])
-        tex = nodes.new('ShaderNodeTexImage'); tex.image = orm_map
-        sep = nodes.new('ShaderNodeSeparateColor')
-        links.new(tex.outputs['Color'], sep.inputs[0])
-        mul = nodes.new('ShaderNodeMath'); mul.operation = 'MULTIPLY'; mul.inputs[1].default_value = roughness
-        links.new(sep.outputs['Green'], mul.inputs[0]); links.new(mul.outputs[0], p.inputs['Roughness'])
-        tex = nodes.new('ShaderNodeTexImage'); tex.image = normal_map
-        nm = nodes.new('ShaderNodeNormalMap'); nm.inputs['Strength'].default_value = detail
-        links.new(tex.outputs['Color'], nm.inputs['Color']); links.new(nm.outputs['Normal'], p.inputs['Normal'])
         return m
 
 
@@ -257,8 +230,9 @@ def build(output, render=False, quick=False):
         cut(o, cyl('CUT', loc, r*.46, .006, None, axis, None, 6, 0))
 
 
-    def text(label,loc,size=.003,side=-1,parent=body,mat=markmat,surface=None):
+    def text(label,loc,size=.003,side=-1,parent=body,mat=markmat,surface=None,*,face='stamp'):
         c = bpy.data.curves.new(label, 'FONT'); c.body = label; c.size = size; c.resolution_u = 2
+        marking_font(c,face)
         o = bpy.data.objects.new('Mark | '+label, c); asset.objects.link(o)
         o.location = loc; o.rotation_euler = (math.pi/2, 0, 0) if side == -1 else (math.pi/2, 0, math.pi)
         c.materials.append(mat); o.parent = parent; o.matrix_parent_inverse = parent.matrix_world.inverted()
@@ -347,7 +321,7 @@ def build(output, render=False, quick=False):
     box('Bolt-release lower lever', (.033,.026,-.050), (.004,.004,.018), steel, release, .001)
     text('SIG SAUER INC.',(.015,.0233,-.034),.0028,1,surface=lower)
     text('NEWINGTON NH USA',(.024,.0233,-.038),.0021,1,surface=lower)
-    text('MPX 9mm',(.054,-.024,-.066),.004,-1,surface=well)
+    text('MPX 9mm',(.054,-.024,-.066),.004,-1,surface=well,face='square')
     text('MPX-GAME-0001',(.074,.024,-.068),.0023,1,surface=well)
 
     # Grip stations: smooth palm swell and rounded heel, not an extruded rectangle.
@@ -372,7 +346,7 @@ def build(output, render=False, quick=False):
     for side in (-1,1):
         traced('Grip traction inset',[(630,332),(663,335),(646,377),(626,412),(587,396),(608,357)],
                .0010,rubber,y=side*.0162,bevel=.001)
-        text('SIG SAUER',(-.064 if side==-1 else -.044,side*.014,-.074),.0030,side,mat=polymer,surface=grip)
+        text('SIG SAUER',(-.064 if side==-1 else -.044,side*.014,-.074),.0030,side,mat=polymer,surface=grip,face='oblique')
     for i in range(8):
         x=-.046-i*.0031; z=-.097-i*.0054
         box('Grip front traction rib',(x,0,z),(.0015,.027,.0010),rubber,bevel=.0004)
@@ -511,7 +485,7 @@ def build(output, render=False, quick=False):
         cut(qd,cyl('CUT',(-.289,side*.0185,-.019),.0048,.020,None,'Y',None,32,0))
         for x in (-.28,-.205):
             box('Cheek moulding relief',(x,side*.018,.010),(.017,.001,.006),rubber,stock,.001)
-        text('SIG SAUER',(-.293 if side == -1 else -.270,side*.0178,-.084),.004,side,stock,mat=polymer,surface=butt)
+        text('SIG SAUER',(-.293 if side == -1 else -.270,side*.0178,-.084),.004,side,stock,mat=polymer,surface=butt,face='oblique')
     traced('Buttpad',[(328,202),(333,204),(327,222),(342,344),(386,344),
         (386,354),(377,359),(335,358),(329,348),(315,224),(317,210)],
         .037,rubber,stock,bevel=.002)
@@ -562,6 +536,16 @@ def build(output, render=False, quick=False):
     web.rotation_euler = roll.to_euler()
     bpy.context.view_layer.update()
     picatinny.build_rail('Laser rail adapter',rail.matrix_world@Matrix.Rotation(math.pi,4,'Y'),-.0126,.0226,steel,body,asset)
+
+    foregrip = empty('MOUNT_foregrip', (.257, 0, -.031), body)
+    foregrip.rotation_euler.z = -math.pi / 2
+    rail_rear, rail_front = -.085, .044
+    backing_front = hg_end - .006 - .257
+    box('Foregrip rail adapter backing', (.257 + (rail_rear + backing_front) / 2, 0, -.0249),
+        (backing_front - rail_rear, .020, .003), alloy)
+    bpy.context.view_layer.update()
+    picatinny.build_rail('Foregrip rail adapter', foregrip.matrix_world @ Matrix.Rotation(math.pi, 4, 'Y'),
+                        rail_rear, rail_front, steel, body, asset, bottom=-.005)
 
     # Stage 3: surface-fitted markings and original component atlas UVs.
     # Project original text mesh vertices onto their declared physical surface, not

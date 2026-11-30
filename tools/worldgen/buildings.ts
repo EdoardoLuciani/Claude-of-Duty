@@ -695,7 +695,7 @@ function buildFacade(
         const o = { x: bx, y: doorH / 2, w: usable ? 1.8 : 1.12, h: doorH, kind };
         pushOpening(o);
         deco.push((): WallOpening => {
-          return doorUnit(kitA, pm, o, rng, {
+          return doorUnit(kitA, pm, o, {
             t,
             // Rest usable leaves against the inner return, outside traversal.
             open: usable ? Math.PI / 2 : 0,
@@ -814,7 +814,7 @@ function buildFacade(
         }
         const bwid = Math.min(bw - 0.35, 2.6);
         deco.push((): void => {
-          doorUnit(kitA, pm, o, rng, {
+          doorUnit(kitA, pm, o, {
             t,
             open: floorIsEnterable(spec, f) ? Math.PI / 2 : 0,
             leafKey: 'wood_dark',
@@ -881,7 +881,7 @@ function buildFacade(
     raggedAmp: 0.55,
     jag: isTop && !spec.ruin ? 0.03 : 0,
     warp: 0.02,
-    paint: (x, wy, z, nx, ny, nz, out): void => {
+    paint: ({ x, y: wy, z, out }): void => {
       // extra grime toward the base of the ground floor and under the eaves
       const base = f === 0 ? Math.max(0, 1 - wy / 1.4) : 0;
       const n = fbm3(x * 0.7, wy * 0.7, z * 0.7, 2);
@@ -1374,14 +1374,14 @@ function buildInterior(
           rng,
           warp: 0.012,
           bevel: 0.012,
-          paint: (px, py, pz, nx, ny, nz, out): void => {
-            const base = Math.max(0, 1 - py / 1.1);
+          paint: ({ y, out }): void => {
+            const base = Math.max(0, 1 - y / 1.1);
             out[1] = Math.min(1, out[1] + base * base * 0.5);
             out[2] = Math.min(1, out[2] + base * base * 0.35);
           },
         });
         for (const hole of holes) {
-          doorUnit(A, pm, hole, rng, { t: it, leaf: false });
+          doorUnit(A, pm, hole, { t: it, leaf: false });
         }
       }
     }

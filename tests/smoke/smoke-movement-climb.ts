@@ -50,7 +50,6 @@ function snapshot(f: ClimbFixture): object {
     position: m.position.toArray(),
     velocity: m.velocity.toArray(),
     state: m.state,
-    prevState: m.prevState,
     stateTime: m.stateTime,
     grounded: m.grounded,
     stance: m.stance,

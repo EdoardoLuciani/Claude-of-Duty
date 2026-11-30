@@ -28,7 +28,15 @@ def pose(name,t=0):
             o.animation_data.action=None
             for track in o.animation_data.nla_tracks:track.mute=track.name!=name
     f=t*120;scene.frame_set(math.floor(f),subframe=f-math.floor(f));bpy.context.view_layer.update()
-def point(o):return CI@rig.matrix_world.inverted()@o.matrix_world.translation
+def rig_transform(o):
+    # Compose in rig space to avoid rounding from the animated world round trip.
+    transform=Matrix.Identity(4)
+    while o!=rig:
+        assert o.parent,o.name
+        transform=o.matrix_parent_inverse@o.matrix_basis@transform
+        o=o.parent
+    return transform
+def point(o):return CI@rig_transform(o).translation
 # Use evaluated rendered triangles, never Boolean-ngon fan approximations.
 def geometry(objects):
     vertices=[];faces=[];owners=[];deps=bpy.context.evaluated_depsgraph_get()
@@ -54,7 +62,8 @@ assert abs((point(bpy.data.objects['DATUM_trigger_face'])-point(bpy.data.objects
 exterior=[];deps=bpy.context.evaluated_depsgraph_get()
 for o in meshes:
     if o.parent.name=='shell_insert' or o.name.startswith('12g adapter'):continue
-    ev=o.evaluated_get(deps);data=ev.to_mesh();exterior.extend((CI@rig.matrix_world.inverted()@ev.matrix_world@v.co).z for v in data.vertices);ev.to_mesh_clear()
+    ev=o.evaluated_get(deps);data=ev.to_mesh();matrix=CI@rig_transform(o)
+    exterior.extend((matrix@v.co).z for v in data.vertices);ev.to_mesh_clear()
 assert abs(max(exterior)-min(exterior)-39.5*.0254)<.0002,'manufacturer nominal OAL'
 print('M590_MANUFACTURER_ANCHORS_OK: SKU50774; OAL',max(exterior)-min(exterior),'barrel469.9mm; LOP352.425mm; local photo estimates not certified CAD')
 for o in controls:
@@ -98,12 +107,31 @@ while pending:
     visited.add(i);pending.extend(adjacency[i]-visited)
 assert len(visited)==len(adjacency),'connected front base/shroud topology'
 front_shroud=tree([front_base]);muzzle_z=manifest['dimensions']['barrelCrown'][2]
+barrel=tree(pick('Heavy barrel'))
+for x in (-.008,0,.008):
+    z=muzzle_z+.033
+    underside=front_shroud.ray_cast(Vector((x,.065,z)),Vector((0,1,0)),.025)[0]
+    crown=barrel.ray_cast(Vector((x,.100,z)),Vector((0,-1,0)),.03)[0]
+    assert underside is not None and crown is not None and underside.y<crown.y,('detached front sight saddle',x)
 for side in (-1,1):
     hit=front_shroud.ray_cast(Vector((side*.05,.0845,muzzle_z+.019)),Vector((-side,0,0)),.05)[0]
     assert hit is not None and abs(hit.x)>.0075,('front cheek/base slit',side,hit)
 assert len(pick('Ghost ring aperture'))==1 and len(pick('Ghost ring pedestal'))==1, 'single integrated rear sight'
-assert len(pick('Rear sight protective ear'))==2, 'paired integrated rear protection'
+ears=pick('Rear sight protective ear')
+assert len(ears)==2 and all(tree([ear]).overlap(receiver) for ear in ears), 'paired ears seated on the receiver'
+for detail in ('Elevator shelf','Action release button'):
+    assert tree(pick(detail)).overlap(receiver),(detail,'detached from receiver')
 assert len(pick('Rear sight elevation head'))==1 and len(pick('Rear sight windage head'))==1, 'modeled sight adjustment heads'
+# The grip flutes must be cut into the cap itself, not floating over the tube.
+cap=tree(pick('Threaded clean-out cap'));cap_center=Vector((0,.0348,muzzle_z+.022))
+def cap_radius(angle):
+    radial=Vector((math.cos(angle),math.sin(angle),0))
+    hit=cap.ray_cast(cap_center+radial*.025,-radial,.02)[0]
+    assert hit is not None,'cap surface missing'
+    return (hit-cap_center).length
+for i in range(16):
+    groove,land=(cap_radius((i+step)*math.tau/16) for step in (0,.5))
+    assert land-groove>.0006,('cap flute not recessed into cap',i,land,groove)
 for lug in pick('Side Picatinny lug'):
     bvh=tree([lug]);centre=CI@lug.matrix_world@sum((v.co for v in lug.data.vertices),Vector())/len(lug.data.vertices)
     side=1 if centre.x>0 else -1
@@ -240,7 +268,11 @@ for name in ('Pump','Reload_Empty'):
         seen.add(state)
         moving=tree(forend_objects)
         assert not moving.overlap(fixed),(name,frame,'pump/receiver/barrel intersection')
-        rear_z=max((CI@rig.matrix_world.inverted()@o.matrix_world@v.co).z for o in pick('Factory ribbed slide') for v in o.data.vertices)
+        rear_edges=[]
+        for o in pick('Factory ribbed slide'):
+            matrix=CI@rig_transform(o)
+            rear_edges.append(max((matrix@v.co).z for v in o.data.vertices))
+        rear_z=max(rear_edges)
         minimum=min(minimum,-.194-rear_z);assert -.194-rear_z>=.0055
 # Source wrists and shell paths are rigidly locked during declared contact beats.
 max_drift=0
@@ -251,7 +283,7 @@ for name in ('Reload_Tactical','Reload_Empty'):
     for frame in range(math.ceil(a*120),math.floor(b*120)+1):
         pose(name,frame/120);poses+=1
         shell=bpy.data.objects['shell_insert'];wrist=bpy.data.objects['hand_L']
-        matrix=CI@rig.matrix_world.inverted()@shell.matrix_world
+        matrix=CI@rig_transform(shell)
         local=Vector(ref['shell']['pos'])-Vector(ref['shell']['hullPosition'])
         expected=matrix@CI.inverted()@local;actual=point(wrist);drift=(actual-expected).length
         max_drift=max(max_drift,drift);assert drift<.00001,(name,frame,drift)
@@ -265,7 +297,7 @@ for name in ('Reload_Tactical','Reload_Empty'):
     a,b=ref['contactWindows'][name]['thumb']
     for frame in range(math.ceil(a*120),math.floor(b*120)+1):
         pose(name,frame/120)
-        matrix=CI@rig.matrix_world.inverted()@bpy.data.objects['shell_insert'].matrix_world
+        matrix=CI@rig_transform(bpy.data.objects['shell_insert'])
         local=Vector(ref['insertion']['pos'])-Vector(ref['shell']['hullPosition'])
         assert (point(bpy.data.objects['hand_L'])-matrix@CI.inverted()@local).length<.00001
     a,b=ref['contactWindows'][name]['insertionClearance']
@@ -278,14 +310,14 @@ pose('Idle')
 # Mount checks append actual shared source optics only after the original
 # mechanism/skin gates, so they cannot alter those source selections.
 from m590.mounts import check_mounts
-check_mounts(manifest,rig,meshes,review,pose,tree,point,CI)
+check_mounts(manifest,rig_transform,meshes,review,pose,tree,point,CI)
 print('M590_SOURCE_OK:',len(meshes),'editable component meshes;',len(controls),'native controls;',poses,'120Hz mechanism/contact poses;',len(seen),'distinct strokes;',skin_poses,'actual deformed glove clearance poses; rear clearance',minimum*1000,'mm; wrist/shell drift',max_drift*1000,'mm')
 
 # Actual shared rail attachment, independent of the optic catalog.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tor_mini.mounts import check_laser_mount
-check_laser_mount('m590')
+from tor_mini.mounts import check_rail_modules
+check_rail_modules('m590')
 
 # Dedicated large-bore can; independent of the receiver's optic/rail fit seam.
 from m590.muzzle import check_muzzle
-check_muzzle(manifest,rig,meshes,review,pose,tree,point,CI)
+check_muzzle(manifest,rig_transform,meshes,review,pose,tree,point,CI)

@@ -1,17 +1,18 @@
 import type * as THREE from 'three';
 
 import type { EngineContext, EngineSystems } from '../core/context.ts';
-import type { AttachmentConfig, BuiltWeaponDef, OpticData } from './attachment-rules.ts';
-import type { loadAX338 } from './ax338.ts';
+import type {
+  AttachmentConfig,
+  BuiltWeaponDef,
+  ForegripId,
+  OpticData,
+  Slot,
+} from './attachment-rules.ts';
+import type { AuthoredWeapon } from './authored-weapon.ts';
 import type { Clip } from './clips.ts';
 import type { WeaponDef, WeaponId, WeaponMode } from './defs.ts';
-import type { loadEvolys } from './evolys.ts';
+import type { ForegripMotion } from './foregrip-motion.ts';
 import type { Arm } from './hands.ts';
-import type { loadM4 } from './m4.ts';
-import type { loadM590 } from './m590.ts';
-import type { loadMCX } from './mcx.ts';
-import type { loadMPX } from './mpx.ts';
-import type { loadP320 } from './p320.ts';
 
 export interface WeaponState {
   /** Private copy of the authored definition plus the stored build's stats. */
@@ -19,36 +20,34 @@ export interface WeaponState {
   /** The gun's one stored build; its viewmodel entry only holds the mounted instances. */
   attachments: AttachmentConfig;
   laserEnabled: boolean;
+  flashlightEnabled: boolean;
   pattern: Float32Array;
   mag: number;
   chambered: boolean;
-  reserve: number;
+  /** Sum of the spare packs; never stored separately. */
+  readonly reserve: number;
+  /** Nonempty spare magazines, belts, or shell bundles (see `ammoPack`), fullest first. */
+  readonly spares: number[];
   mode: WeaponMode;
   modeIndex: number;
 }
-export type AuthoredModels = {
-  rifle: Awaited<ReturnType<typeof loadM4>>;
-  mcx: Awaited<ReturnType<typeof loadMCX>>;
-  pistol: Awaited<ReturnType<typeof loadP320>>;
-  lmg: Awaited<ReturnType<typeof loadEvolys>>;
-  smg: Awaited<ReturnType<typeof loadMPX>>;
-  sniper: Awaited<ReturnType<typeof loadAX338>>;
-  shotgun: Awaited<ReturnType<typeof loadM590>>;
-};
-export type AuthoredWeaponModel = AuthoredModels[WeaponId];
-export type WeaponModelRecord = AuthoredWeaponModel;
+export type WeaponModelRecord = { [K in WeaponId]: AuthoredWeapon<K> }[WeaponId];
 export interface WeaponEntry {
   id: WeaponId;
-  opticGroup: THREE.Group;
-  railGroup: THREE.Group;
-  muzzleGroup: THREE.Group;
-  /** The weapon's own `SOCKET_muzzle`, resolved before any can (whose endcap shares
-   * that name) is mounted. Never look the bore exit up by name afterwards. */
+  /** Mounted instance group per slot; an empty group has no parent. */
+  slotGroups: Record<Slot, THREE.Group>;
+  /** Motion calibrated against the resting mount, not the live clip pose. */
+  foregripMotions: Partial<Record<ForegripId, ForegripMotion>>;
+  /** The mounted grip's motion; null exactly when no grip is mounted. */
+  foregripMotion: ForegripMotion | null;
+  /** The weapon's own `SOCKET_muzzle`, resolved before mounting any muzzle device
+   * that shares the socket name. Never look the bore exit up by name afterwards. */
   readonly baseMuzzleSocket: THREE.Object3D;
-  /** Active bore exit: a mounted can's endcap, else `baseMuzzleSocket`. */
+  /** Active bore exit: the fitted device's exit, else `baseMuzzleSocket`. */
   muzzleSocket: THREE.Object3D;
   readonly ejectionSocket: THREE.Object3D;
   laserEmitter: THREE.Object3D | null;
+  flashlightEmitter: THREE.Object3D | null;
   /** Mounted optic: live parent, mount-local sight datum and catalog presentation. */
   mountedOptic: { mount: THREE.Object3D; sight: THREE.Vector3; optic: OpticData } | null;
   def: WeaponDef;
@@ -69,8 +68,11 @@ export interface WeaponEntry {
   rhandPose: string;
 }
 export interface WeaponAnimation {
-  clips(): Record<string, Clip>;
+  /** The sampled authored action and local time, not the viewmodel gesture alias or clock. */
+  readonly name: string | null;
+  readonly time: number;
   reset(): void;
+  /** Poses local transforms only; callers refresh `model.root` world matrices after. */
   update(
     dt: number,
     clipName: string | null,
@@ -110,7 +112,6 @@ export interface ViewPoseKey {
   lfinger: number[];
   lback: number[];
   rpose?: string;
-  lpose?: string;
 }
 export type ViewmodelContext = Pick<
   EngineContext,

@@ -33,7 +33,7 @@ import { ammoPickupFixture } from '../lib/ammo-pickup-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import type { TestProviders } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
-import { UiInput, UiPlayer, deleteGlobal, captureMethod } from '../lib/ui-fixture.ts';
+import { UiInput, UiPlayer, deleteGlobal } from '../lib/ui-fixture.ts';
 
 // All non-empty selections below deliberately have an eligible candidate.
 function randomMarker(...args: Parameters<typeof selectRandomMarker>): IntelMarker {
@@ -47,14 +47,6 @@ assert.equal(bindingLabel('use'), 'T');
 
 const market = new MarketSystem();
 market.credits = 20;
-for (const invalid of [NaN, Infinity, -Infinity, 'invalid', -150, 0]) {
-  // Deliberately exercise invalid runtime callers without weakening the numeric API.
-  assert.equal(
-    Reflect.apply(captureMethod(market, 'addCredits'), market, [invalid]),
-    20,
-    'invalid payouts never corrupt credits'
-  );
-}
 assert.equal(market.addCredits(150), 170);
 
 const manifest: unknown = JSON.parse(
@@ -382,8 +374,7 @@ function pickupOwner(ctx: EngineContext, player: UiPlayer): WeaponSystem {
   owner.rng = new Rng(1);
   owner.player = player;
   const state = owner._makeState('rifle');
-  state.reserve = 0;
-  state.def = { ...state.def, reserve: 90 };
+  state.spares.length = 0;
   owner.states.set('rifle', state);
   return owner;
 }

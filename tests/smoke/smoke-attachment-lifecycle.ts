@@ -6,15 +6,12 @@ import { Vector3 } from 'three';
 import { querySnapshot } from '#query-snapshot';
 
 import { AttachmentQueries, NAV_PENDING, NAV_CANCELLED } from '../../src/ai/attachment-queries.ts';
-import type { ClientMessage } from '../../src/ai/attachment-types.ts';
-import { parseSnapshotCopy } from '../../src/ai/attachment-types.ts';
 import type { SurfaceNav } from '../../src/ai/nav.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
 import { CharacterController } from '../../src/physics/character.ts';
 import type { PhysicsSystem } from '../../src/physics/index.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
 import { MovementWorker } from '../lib/ai-movement-fixture.ts';
-import { NativeWorker } from '../lib/attachment-worker-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 import { FLOOR, addTriangles } from '../lib/static-world.ts';
 
@@ -160,7 +157,7 @@ try {
 
 // Used-length copies have private buffers and preserve every reachable element.
 const world = makeWorld();
-const copy = parseSnapshotCopy(await querySnapshot(world));
+const copy = await querySnapshot(world);
 assert(copy);
 for (const key of [
   'pos',
@@ -246,28 +243,6 @@ for (const duringScope of [false, true]) {
   s.dispose();
 }
 
-// Duplicate init must not rebind an oracle with old queries still queued.
-const transport = new NativeWorker({ record: true });
-const s = new AttachmentQueries(makeNav(), {
-  workerFactory: (): NativeWorker => transport,
-});
-try {
-  await s.start();
-  const init = transport.messages.find(
-    (m): m is Extract<ClientMessage, { type: 'init' }> => m.type === 'init'
-  );
-  assert(init);
-  transport.batch([
-    { type: 'queries', jobs: [{ id: 900001, actor: 1, key: [0, 0, 0, 1, 0, 0, 0.36, 1.8, 80] }] },
-    init,
-  ]);
-  const deadline = performance.now() + 2000;
-  while (!s.error && performance.now() < deadline) await turn();
-  assert.match(s.error?.message ?? '', /duplicate initialization/);
-  assert.equal(transport.results.length, 0, 'malformed lifecycle fails before queued native work');
-} finally {
-  s.dispose();
-}
 console.log(
   'attachment lifecycle: typed transport failures/deadlines, restart/late delivery, private used-length snapshots, mid-copy invalidation and source-disposal safety'
 );

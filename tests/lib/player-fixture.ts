@@ -2,13 +2,13 @@ import { Vector3 } from 'three';
 
 import type { EngineContext } from '../../src/core/context.ts';
 import { Rng } from '../../src/core/rng.ts';
+import { PhysicsSystem } from '../../src/physics/index.ts';
 import { CameraRig } from '../../src/player/camera.ts';
 import { HealController } from '../../src/player/heal.ts';
 import { Health } from '../../src/player/health.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
 import { Movement } from '../../src/player/movement.ts';
 import type { ArmAsset } from '../../src/weapons/arm-asset.ts';
-import { BASE_ATTACHMENTS, buildDef } from '../../src/weapons/attachment-rules.ts';
 import { ProjectileSim } from '../../src/weapons/ballistics.ts';
 import { Clip } from '../../src/weapons/clips.ts';
 import { buildRecoilPattern, WEAPON_IDS } from '../../src/weapons/defs.ts';
@@ -16,6 +16,7 @@ import type { WeaponDef } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { ReticleMaterials } from '../../src/weapons/materials-tsl.ts';
 import { Viewmodel } from '../../src/weapons/viewmodel.ts';
+import { createTestContext } from './context.ts';
 import { fixture } from './fixture.ts';
 
 /** Real viewmodel state, with rendering/hand presentation held inert by each test. */
@@ -76,23 +77,18 @@ export function initializeWeaponStates(
   // These state-machine tests intentionally do not load authored model assets.
   weapons._hasMesh = (): boolean => true;
   for (const id of WEAPON_IDS) {
-    const def = { ...buildDef(id, BASE_ATTACHMENTS), ...patch };
-    weapons.states.set(id, {
-      def,
-      attachments: BASE_ATTACHMENTS,
-      laserEnabled: false,
-      pattern: buildRecoilPattern(def, Rng),
-      mag: def.magSize,
-      chambered: true,
-      reserve: def.reserve,
-      mode: def.modes[0],
-      modeIndex: 0,
-    });
+    const state = weapons._makeState(id);
+    Object.assign(state.def, patch);
+    state.pattern = buildRecoilPattern(state.def, Rng);
+    weapons['resetWeaponAmmo'](state);
+    state.mode = state.def.modes[0];
+    weapons.states.set(id, state);
   }
 }
 
-export function inertProjectileSim(ctx: EngineContext): ProjectileSim {
-  const sim = new ProjectileSim(ctx);
+/** A sim that never spawns, so its physics is never queried. */
+export function inertProjectileSim(): ProjectileSim {
+  const sim = new ProjectileSim(createTestContext({ providers: { physics: new PhysicsSystem() } }));
   sim.spawn = (): null => null;
   sim.clear = (): void => {};
   return sim;

@@ -36,7 +36,7 @@ export function buildGround(A: Assembler): void {
     pa.setY(i, h - 0.03);
   }
   terrain.computeVertexNormals();
-  paintMasks(terrain, (x, y, z, nx, ny, nz, out): void => {
+  paintMasks(terrain, ({ x, z, out }): void => {
     out[1] = 0.25 + fbm3(x * 0.3, 1.1, z * 0.3, 2) * 0.4;
     out[0] = 0.2;
   });
@@ -58,7 +58,7 @@ export function buildGround(A: Assembler): void {
     rp.setY(i, camber + wear + rut);
   }
   road.computeVertexNormals();
-  paintMasks(road, (x, y, z, nx, ny, nz, out): void => {
+  paintMasks(road, ({ x, z, out }): void => {
     const n = fbm3(x * 0.7, 4.4, z * 0.7, 3);
     out[1] = 0.1 + Math.max(0, (Math.abs(x) - 3.4) / 1.5) * 0.35 + n * 0.18;
     out[0] = 0.2 + n * 0.3;
@@ -126,7 +126,7 @@ export function buildGround(A: Assembler): void {
   for (const [x, z, yaw] of MANHOLES) {
     const ring = A.cache('manhole', (): THREE.BufferGeometry => {
       const g = new THREE.CylinderGeometry(0.36, 0.36, 0.04, 18, 1);
-      paintMasks(g, (px, py, pz, nx, ny, nz, out): void => {
+      paintMasks(g, ({ ny, out }): void => {
         out[0] = ny > 0.5 ? 0.95 : 0.4;
         out[1] = 0.55;
       });

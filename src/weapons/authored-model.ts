@@ -3,8 +3,6 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 import { hasOwn } from '../core/guards.ts';
 import { isMesh, isSkinnedMesh } from '../core/three-guards.ts';
-import type { WeaponSceneMaterials } from './asset-material.ts';
-import type { WeaponId } from './defs.ts';
 
 /** Required authored nodes, never a procedural fallback. */
 export function requiredNode(root: THREE.Object3D, name: string): THREE.Object3D {
@@ -21,7 +19,7 @@ type AuthoredClips = Readonly<Record<string, { readonly duration: number }>>;
  * so lost or drifted animation fails at load instead of playing wrong. Idle is a single
  * pose authored as 0 s.
  */
-export function checkAuthoredDuration(
+function checkAuthoredDuration(
   clip: THREE.AnimationClip,
   authored: AuthoredClips,
   rigName: string
@@ -133,22 +131,4 @@ export function authoredModel(
     return [p.x, p.y, p.z];
   };
   return { root, opticMountRest, animations, point };
-}
-
-/** Common adapter product; weapons add their own hand poses and metadata. */
-export interface AuthoredModelData<Id extends WeaponId> extends WeaponSceneMaterials {
-  id: Id;
-  scene: THREE.Group;
-  root: THREE.Object3D;
-  /** Weapon-frame `MOUNT_optic` at load (rest pose), like `point()`; null without a mount. */
-  readonly opticMountRest: THREE.Matrix4 | null;
-  animations: THREE.AnimationClip[];
-  nodes: AuthoredNodes;
-  shell: { caseLen: number; rimR: number };
-  magSize: { len: number };
-}
-
-interface AuthoredNodes {
-  sight: [number, number, number];
-  ejectDir: number[];
 }

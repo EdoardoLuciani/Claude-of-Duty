@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 
 import * as THREE from 'three/webgpu';
 
+import type { AiSystem } from '../../src/ai/index.ts';
 import type { Engine } from '../../src/core/engine.ts';
 import { prewarm } from '../../src/core/prewarm.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
-import { PlayerSystem } from '../../src/player/index.ts';
 import { RenderSystem } from '../../src/render/index-webgpu.ts';
+import type { WeaponFlashlight } from '../../src/weapons/flashlight.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import { ammoPickupFixture } from '../lib/ammo-pickup-fixture.ts';
@@ -52,6 +53,11 @@ let calls = 0,
     throw Error('warmup resolver missing');
   };
 const flashlight = new THREE.SpotLight();
+const skinnedCaster = {
+  ok: true,
+  skinnedShadowDraws: 1,
+  graphWarm: { ms: 3, geometries: 1, frameUnchanged: true },
+};
 const weapon = fixture<WeaponEntry>({
   id: 'rifle',
   group,
@@ -70,6 +76,7 @@ system.viewmodel = fixture<WeaponSystem['viewmodel']>({
   grenade,
   weapons: new Map([['rifle', weapon]]),
 });
+system._flashlight = fixture<WeaponFlashlight>({ light: flashlight });
 system.rng = new Rng(1);
 system.rng.signed = (): never => assert.fail('warmup consumed gameplay RNG');
 let graphReady = true;
@@ -104,7 +111,16 @@ system.ctx = createTestContext({
   scene,
   viewScene,
   viewCamera: new THREE.PerspectiveCamera(),
-  providers: { player: fixture<PlayerSystem>({ flashlight }), render },
+  providers: {
+    ai: fixture<AiSystem>({
+      async prewarmShadowCaster(light): ReturnType<AiSystem['prewarmShadowCaster']> {
+        assert.equal(light, flashlight, 'the skinned caster needs the same flashlight variant');
+        assert.equal(scene.children.length, 2, 'temporary ammo visual was removed first');
+        return skinnedCaster;
+      },
+    }),
+    render,
+  },
 });
 system.pickups = ammoPickupFixture(system);
 let loaded = (): void => {
@@ -134,7 +150,7 @@ assert.equal(muzzleAdapter.visible, true, 'muzzle adapter remains warm until com
 const graphWarm = { ms: 12, geometries: 8, frameUnchanged: true };
 finish(graphWarm);
 const report = await pending;
-assert.deepEqual(report, { graphWarm });
+assert.deepEqual(report, { ok: true, graphWarm, skinnedCaster });
 assert.equal(system.prewarmMaterials(), pending, 'completed work stays cached');
 assert.equal(calls, 1, 'completion never repeats native warmup');
 assert.equal(radio.visible, false);
@@ -162,6 +178,7 @@ const failedSystem = new WeaponSystem();
 failedSystem.createGrenade = (): THREE.Mesh => system.createGrenade();
 failedSystem.ctx = system.ctx;
 failedSystem.viewmodel = system.viewmodel;
+failedSystem._flashlight = system._flashlight;
 failedSystem.pickups = system.pickups;
 failedSystem._restTask = Promise.resolve();
 failedSystem._droppedMags = system._droppedMags;

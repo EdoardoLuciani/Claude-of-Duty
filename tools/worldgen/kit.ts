@@ -614,7 +614,6 @@ export function doorUnit<T extends WallOpening>(
   A: GeometrySink,
   pm: THREE.Matrix4,
   o: T,
-  rng: Rng,
   opts: DoorOptions = {}
 ): T {
   const t = opts.t ?? 0.34;
@@ -1291,7 +1290,7 @@ export function pockGeometry(rng: Rng, r = 0.05): THREE.BufferGeometry {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  paintMasks(g, (x, y, z, nx, ny, nz, out): void => {
+  paintMasks(g, ({ x, y, out }): void => {
     // Wear (exposed substrate) and AO are strongest in the crater floor; the
     // raised rim is cleaner and catches light, which is what sells the depth.
     const t = Math.min(1, Math.hypot(x, y) / (r * 0.8));
@@ -1306,13 +1305,16 @@ export function pockGeometry(rng: Rng, r = 0.05): THREE.BufferGeometry {
 
 /** A crumbled corner / spalled patch: exposes the substrate under the render. */
 export function spallPatch(rng: Rng, w: number, h: number, depth = 0.03): THREE.ExtrudeGeometry {
+  // Each patch samples its own slice of the noise, or every outline is the same.
+  const slice = rng.range(0, 1000);
   const g = polyPrism(
     ((): number[][] => {
       const pts = [];
       const n = 11;
       for (let i = 0; i < n; i++) {
         const t = (i / n) * Math.PI * 2;
-        const rr = 0.5 * (1 + (fbm3(Math.cos(t) * 2 + 9, Math.sin(t) * 2 + 3, 1.7, 2) - 0.5) * 0.9);
+        const rr =
+          0.5 * (1 + (fbm3(Math.cos(t) * 2 + 9, Math.sin(t) * 2 + 3, slice, 2) - 0.5) * 0.9);
         pts.push([Math.cos(t) * rr * w, Math.sin(t) * rr * h]);
       }
       return pts;
@@ -1320,7 +1322,7 @@ export function spallPatch(rng: Rng, w: number, h: number, depth = 0.03): THREE.
     depth
   );
   g.rotateX(Math.PI / 2);
-  paintMasks(g, (x, y, z, nx, ny, nz, out): void => {
+  paintMasks(g, ({ nz, out }): void => {
     out[0] = 0.3;
     out[1] = 0.55 + 0.3 * (1 - Math.abs(nz));
     out[2] = 0.5 * (1 - Math.abs(nz)) + 0.2;

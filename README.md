@@ -5,8 +5,18 @@
 **The streets are quiet. They won't stay that way.**
 
 Claude of Duty is a first-person survival shooter. Scout the market district before the first
-wave, then hold out against increasingly tough squads. Spend the credits you earn between waves
-on supplies, new weapons, and attachments. Or choose **Training Grounds** to try a build for free.
+wave, then hold out as enemy waves grow larger. Spend the credits you earn between waves on
+supplies, new weapons, and attachments. Each weapon can carry either the TOR Mini laser
+or the TLR RM 1 flashlight/laser combo. Each combo remembers its flashlight switch;
+putting the weapon away hides the beam without changing the switch. Or choose
+**Training Grounds** to try a build for free.
+
+Every player weapon except the P320 Full-Size can fit the M4-72 Brake. It reduces upward kick at
+the cost of slower aiming and keeps the normal shot sound. Preview the fitted model and compare
+handling in the market before confirming. Long guns can also fit the DD Vertical or AFG-2.
+Both reduce recoil at the cost of slower aiming; the AFG-2 has a smaller effect on both.
+Choose **None** to remove either grip without
+changing the optic, muzzle device, or light/laser module.
 
 ![First-person view of the player firing a rifle down a sunlit market street](docs/screenshots/market-firefight.webp)
 
@@ -47,10 +57,17 @@ Survival.
 | R, 1 / 2                  | Reload, switch weapons                  |
 | Hold T, hold H            | Collect ammo or intel, bandage          |
 | G, X                      | Equip grenade, equip field radio        |
-| F, L                      | Toggle flashlight, toggle mounted laser |
+| F, L                      | Toggle mounted flashlight, toggle laser |
 | Esc                       | Pause or close the market               |
 
 Open **Esc → Controls** for the full reference. If you die, choose **New Game** to try again.
+
+The ammo HUD shows approximate fill for
+loaded and spare ammo. Reloading selects the fullest spare magazine or belt even if it holds less
+than the one in use, and keeps the old one if it still has rounds. The tube-fed shotgun loads
+shells individually from spare bundles. A field ammo box gives the equipped weapon one full spare
+and replaces its emptiest spare if no slots are free. The pickup prompt tells you when it will
+replace a spare. The market refills all owned weapons' spare stock to capacity.
 
 ## Run locally
 
@@ -63,6 +80,10 @@ bun ci
 bun run dev    # http://127.0.0.1:5173/
 bun run verify # contributor checks; no Blender bake required
 ```
+
+Run only one asset-producing command at a time per worktree. Let builds, tests, and manual
+exports finish before starting another. The dev server only generates assets at startup;
+once it is serving, it can stay open. Use separate worktrees for concurrent builds.
 
 For a static build, run `bun run build` and serve `dist/` over HTTP locally or HTTPS online.
 The **Build playable artifact** workflow can also build a downloadable copy without publishing.

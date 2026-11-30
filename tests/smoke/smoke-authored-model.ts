@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
+import { hasOwn } from '../../src/core/guards.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { LAYER } from '../../src/physics/surfaces.ts';
 import { CameraRig } from '../../src/player/camera.ts';
@@ -18,21 +19,34 @@ import {
   mountAttachments,
   releaseAttachmentMounts,
 } from '../../src/weapons/attachments.ts';
+import { createWeaponAnimation } from '../../src/weapons/authored-animation.ts';
 import {
   authoredModel,
-  checkAuthoredDuration,
   rebaseNativeWeapon,
   requiredNode,
 } from '../../src/weapons/authored-model.ts';
+import { makeAuthoredWeapon } from '../../src/weapons/authored-weapon.ts';
+import ax338Manifest from '../../src/weapons/authored/ax338/manifest.json' with { type: 'json' };
+import evolysManifest from '../../src/weapons/authored/fn-evolys-762/manifest.json' with { type: 'json' };
+import m4Manifest from '../../src/weapons/authored/m4a1-block-ii/manifest.json' with { type: 'json' };
+import m590Manifest from '../../src/weapons/authored/m590/manifest.json' with { type: 'json' };
 import mcxManifest from '../../src/weapons/authored/mcx-virtus/manifest.json' with { type: 'json' };
+import railSlots from '../../src/weapons/authored/rail-slots.json' with { type: 'json' };
 import mpxManifest from '../../src/weapons/authored/sig-mpx/manifest.json' with { type: 'json' };
 import { WEAPON_DEFS, WEAPON_IDS } from '../../src/weapons/defs.ts';
+import { WeaponFlashlight } from '../../src/weapons/flashlight.ts';
+import { createForegripMotion } from '../../src/weapons/foregrip-motion.ts';
 import { Arm } from '../../src/weapons/hands.ts';
 import { WeaponLaser } from '../../src/weapons/laser.ts';
 import { ReticleMaterials } from '../../src/weapons/materials-tsl.ts';
-import { createMCXAnimation, makeMCXModel } from '../../src/weapons/mcx.ts';
-import { makeMPXModel } from '../../src/weapons/mpx.ts';
-import type { WeaponEntry, WeaponModelRecord } from '../../src/weapons/runtime-types.ts';
+import { MCX } from '../../src/weapons/mcx.ts';
+import { MPX } from '../../src/weapons/mpx.ts';
+import { FIT_MODELS, railOffset } from '../../src/weapons/rail-slots.ts';
+import type {
+  WeaponAnimation,
+  WeaponEntry,
+  WeaponModelRecord,
+} from '../../src/weapons/runtime-types.ts';
 import { Viewmodel } from '../../src/weapons/viewmodel.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
@@ -59,7 +73,16 @@ const authored = {
   Fire: { duration: 0.06315789473684211 },
   Inspect: { duration: 40.1 },
 };
-const check = (c: THREE.AnimationClip): void => checkAuthoredDuration(c, authored, 'TEST_RIG');
+const scene = new THREE.Group();
+const rig = new THREE.Object3D();
+rig.name = 'TEST_RIG';
+scene.add(rig);
+function check(
+  c: THREE.AnimationClip,
+  manifest: Record<string, { duration: number }> = authored
+): void {
+  authoredModel(fixture<GLTF>({ scene, animations: [c] }), rig.name, [c.name], manifest);
+}
 
 // Idle is a single pose: the cook's one key at t=0 is exactly its authored 0 s.
 check(collapsed('Idle'));
@@ -88,20 +111,16 @@ nan.duration = NaN;
 assert.throws((): void => check(nan), /Fire lasts NaN s/, 'NaN never passes the tolerance check');
 for (const duration of [-1, NaN])
   assert.throws(
-    (): void => checkAuthoredDuration(collapsed('Idle'), { Idle: { duration } }, 'TEST_RIG'),
+    (): void => check(collapsed('Idle'), { Idle: { duration } }),
     /no authored duration for Idle/
   );
 assert.throws(
-  (): void => checkAuthoredDuration(collapsed('Fire'), { Fire: { duration: 0 } }, 'TEST_RIG'),
+  (): void => check(collapsed('Fire'), { Fire: { duration: 0 } }),
   /no authored duration for Fire/,
   'only Idle may be a 0 s pose'
 );
 
 // authoredModel normalizes every required clip before an adapter sees it.
-const scene = new THREE.Group();
-const rig = new THREE.Object3D();
-rig.name = 'TEST_RIG';
-scene.add(rig);
 const gltf = fixture<GLTF>({
   scene,
   animations: [collapsed('Idle'), clip('Fire', track([0, Math.fround(authored.Fire.duration)]))],
@@ -145,7 +164,7 @@ assert.throws(
   const geometry = new THREE.BoxGeometry(0.02, 0.01, 0.001);
   assetScene.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial()));
   const asset = opticAsset(assetScene);
-  const optics = { rmr: asset, acog: asset, scope: asset, exps3: asset };
+  const optics = { railway: asset, acog: asset, scope: asset, exps3: asset };
   let disposed = 0;
   geometry.addEventListener('dispose', (): void => {
     disposed++;
@@ -168,30 +187,30 @@ assert.throws(
     muzzleSocket: baseSocket,
     def: { ...WEAPON_DEFS.rifle },
   });
-  const config: AttachmentConfig = { ...BASE_ATTACHMENTS, optic: 'rmr' };
+  const config: AttachmentConfig = { ...BASE_ATTACHMENTS, optic: 'railway' };
   for (let i = 0; i < 9; i++) {
-    const optic = (['rmr', 'acog', 'scope'] as const)[i % 3];
+    const optic = (['railway', 'acog', 'scope'] as const)[i % 3];
     const config: AttachmentConfig = { ...BASE_ATTACHMENTS, optic };
     // Mounting while the authored root is posed must not bake its current pose.
     root.rotation.x = i * 0.1;
     configureWeaponAttachments(entry, config, optics);
     assert.equal(root.children.length, 5, 'empty slot groups stay detached');
-    assert.equal(entry.opticGroup.parent, socket, 'instance follows its authored mount');
+    assert.equal(entry.slotGroups.optic.parent, socket, 'instance follows its authored mount');
     assert.equal(irons.visible, false, 'a mounted optic replaces the removable irons');
     assert(ironsRemoved.visible);
     // Rail slots move the optic forward along its mount; the sight datum follows.
-    const shift = entry.opticGroup.position.z;
-    assert.equal(shift < 0, Boolean(WEAPON_DEFS.rifle.fits?.optic?.[optic]?.railSlots));
+    const shift = entry.slotGroups.optic.position.z;
+    assert.equal(shift, -railOffset('rifle', optic));
     assert(entry.sight.distanceTo(new THREE.Vector3(0, 0.1461072, -0.085 + shift)) < 1e-8);
     assert.equal(entry.eyeRelief, WEAPON_DEFS.rifle.fits?.optic?.[optic]?.eyeRelief);
-    const mountedLens = entry.opticGroup.children[0].children[2];
+    const mountedLens = entry.slotGroups.optic.children[0].children[2];
     assert(mountedLens instanceof THREE.Mesh);
     assert.equal(mountedLens.geometry, geometry);
-    const oldMount = entry.opticGroup;
+    const oldMount = entry.slotGroups.optic;
     configureWeaponAttachments(entry, BASE_ATTACHMENTS, optics);
     assert.equal(oldMount.parent, null);
     assert.equal(oldMount.children.length, 0);
-    assert.equal(entry.opticGroup.children.length, 0);
+    assert.equal(entry.slotGroups.optic.children.length, 0);
     assert.equal(entry.mountedOptic, null);
     assert(irons.visible);
     assert.equal(ironsRemoved.visible, false);
@@ -210,7 +229,7 @@ assert.throws(
   const laserConfig: AttachmentConfig = { ...BASE_ATTACHMENTS, rail: 'laser' };
   assert(isAttachmentConfig(laserConfig, 'rifle'));
   configureWeaponAttachments(entry, laserConfig, { ...optics, laser });
-  assert.equal(entry.railGroup.parent, railMount);
+  assert.equal(entry.slotGroups.rail.parent, railMount);
   assert(entry.laserEmitter);
   const previous = entry.laserEmitter.getWorldPosition(new THREE.Vector3());
   railMount.position.z += 0.089;
@@ -220,12 +239,142 @@ assert.throws(
     ) < 1e-8
   );
   railMount.position.z -= 0.089;
-  configureWeaponAttachments(entry, { ...laserConfig, optic: 'rmr' }, { ...optics, laser });
-  assert.equal(entry.opticGroup.parent, socket, 'optic and rail coexist');
-  assert.equal(entry.railGroup.parent, railMount);
+  configureWeaponAttachments(entry, { ...laserConfig, optic: 'railway' }, { ...optics, laser });
+  assert.equal(entry.slotGroups.optic.parent, socket, 'optic and rail coexist');
+  assert.equal(entry.slotGroups.rail.parent, railMount);
   configureWeaponAttachments(entry, BASE_ATTACHMENTS, optics);
   assert.equal(entry.laserEmitter, null);
   assert.equal(railMount.children.length, 0);
+
+  const gripMount = datums();
+  gripMount.name = 'MOUNT_foregrip';
+  root.add(gripMount);
+  const ddFit = WEAPON_DEFS.rifle.fits?.foregrip?.dd_vertical;
+  const afgFit = WEAPON_DEFS.rifle.fits?.foregrip?.afg2;
+  assert(ddFit && afgFit);
+  const verticalMotion = createForegripMotion(ddFit, root);
+  const angledMotion = createForegripMotion(afgFit, root);
+  entry.foregripMotions.dd_vertical = verticalMotion;
+  entry.foregripMotions.afg2 = angledMotion;
+  const grip = rigidAsset();
+  const gripConfig: AttachmentConfig = { ...laserConfig, foregrip: 'dd_vertical' };
+  assert(!hasAttachmentAssets('rifle', gripConfig, { laser }));
+  configureWeaponAttachments(entry, gripConfig, { laser, dd_vertical: grip });
+  const installedGrip = entry.slotGroups.foregrip;
+  assert.equal(installedGrip.parent, gripMount);
+  assert.equal(entry.slotGroups.rail.parent, railMount);
+  const gripBefore = installedGrip.getWorldPosition(new THREE.Vector3());
+  gripMount.position.z += 0.089;
+  assert(
+    Math.abs(installedGrip.getWorldPosition(new THREE.Vector3()).distanceTo(gripBefore) - 0.089) <
+      1e-8
+  );
+  assert.throws(
+    (): void => configureWeaponAttachments(entry, gripConfig, { laser }),
+    /unavailable/
+  );
+  assert.equal(
+    entry.slotGroups.foregrip,
+    installedGrip,
+    'failed staging preserves the installed grip'
+  );
+  assert.equal(entry.foregripMotion, verticalMotion);
+  configureWeaponAttachments(
+    entry,
+    { ...gripConfig, foregrip: 'afg2' },
+    { laser, afg2: rigidAsset() }
+  );
+  assert.equal(installedGrip.parent, null);
+  assert.equal(entry.foregripMotion, angledMotion);
+  configureWeaponAttachments(entry, BASE_ATTACHMENTS, {});
+  assert.equal(entry.foregripMotion, null);
+  assert.equal(gripMount.children.length, 0);
+  // The M590 calibrates once at rest, then follows the live mount through the
+  // pump stroke. The same controller yields the stock wrist for shell handling.
+  const shotgunFit = WEAPON_DEFS.shotgun.fits?.foregrip?.dd_vertical;
+  const angledShotgunFit = WEAPON_DEFS.shotgun.fits?.foregrip?.afg2;
+  assert(shotgunFit && angledShotgunFit);
+  const viewRig = new THREE.Group();
+  const pumpRoot = datums('MOUNT_foregrip');
+  const pumpSlide = requiredNode(pumpRoot, 'MOUNT_foregrip');
+  pumpSlide.position.set(0, -0.025, -0.28);
+  viewRig.add(pumpRoot);
+  const motion = createForegripMotion(shotgunFit, pumpRoot);
+  const angledShotgunMotion = createForegripMotion(angledShotgunFit, pumpRoot);
+  const solved = new THREE.Vector3();
+  const turn = new THREE.Quaternion();
+  motion.target(fixture<WeaponAnimation>({ name: 'Idle', time: 0 }), viewRig, solved, turn);
+  const restWrist = new THREE.Vector3().fromArray(shotgunFit.position);
+  assert(solved.distanceTo(restWrist) < 1e-9);
+  pumpSlide.position.z += 0.089;
+  motion.target(fixture<WeaponAnimation>({ name: 'Pump', time: 0.2 }), viewRig, solved, turn);
+  assert(solved.distanceTo(restWrist.add(new THREE.Vector3(0, 0, 0.089))) < 1e-9);
+  const stockWrist = new THREE.Vector3(-0.1, -0.14, 0.07);
+  solved.copy(stockWrist);
+  motion.target(
+    fixture<WeaponAnimation>({ name: 'Reload_Empty', time: 0.6 }),
+    viewRig,
+    solved,
+    turn
+  );
+  assert(solved.equals(stockWrist), 'the shell-insertion beat keeps the authored hand');
+  const shellIn = m590Manifest.clips.Reload_Empty.events.find(
+    ({ event }): boolean => event === 'shellin'
+  );
+  const [forendReturn] = m590Manifest.contactWindows.Reload_Empty.forend[1] ?? [];
+  assert(shellIn && forendReturn !== undefined);
+  solved.copy(stockWrist);
+  angledShotgunMotion.target(
+    fixture<WeaponAnimation>({ name: 'Reload_Empty', time: shellIn.time }),
+    viewRig,
+    solved,
+    turn
+  );
+  assert(solved.equals(stockWrist), 'the AFG-2 leaves the empty-reload shell contact authored');
+  angledShotgunMotion.target(
+    fixture<WeaponAnimation>({ name: 'Reload_Empty', time: forendReturn }),
+    viewRig,
+    solved,
+    turn
+  );
+  const angledWrist = new THREE.Vector3().fromArray(angledShotgunFit.position);
+  angledWrist.z += 0.089;
+  assert(solved.distanceTo(angledWrist) < 1e-9, 'the AFG-2 is seated at forend contact');
+  pumpSlide.position.z -= 0.089;
+  // Firing from an open M4 inspect starts from the displayed hand, not the new Fire pose.
+  const rifleFit = WEAPON_DEFS.rifle.fits?.foregrip?.dd_vertical;
+  assert(rifleFit);
+  const rifleRoot = datums('MOUNT_foregrip');
+  viewRig.add(rifleRoot);
+  const interrupted = createForegripMotion(rifleFit, rifleRoot);
+  const left = new Arm(-1);
+  left.hand.position.set(-0.18, -0.1, -0.09);
+  left.hand.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.4);
+  const displayed = left.hand.position.clone();
+  const displayedTurn = left.hand.quaternion.clone();
+  const pad = left.fingers[0].joints[0].quaternion;
+  const displayedPad = pad.clone();
+  const fire = fixture<WeaponAnimation>({ name: 'Fire', time: 0.01 });
+  const inspecting = fixture<WeaponAnimation>({
+    name: 'Inspect',
+    time: 0.4,
+    handTarget(_side, pos, quat): void {
+      pos.copy(displayed);
+      quat.copy(displayedTurn);
+    },
+    applyHands(): void {
+      pad.copy(displayedPad);
+    },
+  });
+  interrupted.beginRegrip(inspecting, left, new Arm(1));
+  interrupted.target(fire, viewRig, solved, turn);
+  pad.identity();
+  interrupted.apply(fire, left);
+  assert(solved.equals(displayed) && turn.equals(displayedTurn) && pad.equals(displayedPad));
+  interrupted.target(fire, viewRig, solved, turn, 1 / 60);
+  assert(solved.distanceTo(displayed) < 0.03, 'the first firing frame does not snap to the grip');
+  for (let i = 0; i < 12; i++) interrupted.target(fire, viewRig, solved, turn, 1 / 60);
+  assert(solved.distanceTo(new THREE.Vector3().fromArray(rifleFit.position)) < 1e-9);
   // A posed native skin deforms exactly as before rebasing, moved into game space.
   {
     const skinRoot = new THREE.Group();
@@ -314,7 +463,7 @@ assert.throws(
     mcxRoot.add(node);
   }
   const fingerValues = new Float32Array(nativeHandRotation.toArray());
-  const nativeMCX = makeMCXModel(
+  const nativeMCX = makeAuthoredWeapon(
     fixture<GLTF>({
       scene: mcxScene,
       animations: Object.entries(mcxManifest.clips).map(([name, data]): THREE.AnimationClip => {
@@ -329,9 +478,10 @@ assert.throws(
           new THREE.QuaternionKeyframeTrack('L_finger_0_root.quaternion', [0], fingerValues)
         );
       }),
-    })
+    }),
+    MCX
   );
-  const animation = createMCXAnimation(nativeMCX, WEAPON_DEFS.mcx);
+  const animation = createWeaponAnimation(nativeMCX, WEAPON_DEFS.mcx);
   const target = new THREE.Vector3(),
     rotation = new THREE.Quaternion();
   animation.handTarget?.('left', target, rotation);
@@ -363,7 +513,7 @@ assert.throws(
   mcxRoot.rotation.y = 0.3;
   const mcxPosed = mountAttachments(nativeMCX, config, optics);
   assert(mcxPosed.sight.distanceTo(mcxExpected) < 1e-10, 'MCX remount preserves rest ADS');
-  assert.equal(mcxPosed.opticGroup.parent, mcxMount, 'MCX art still follows the live rig');
+  assert.equal(mcxPosed.slotGroups.optic.parent, mcxMount, 'MCX art still follows the live rig');
   releaseAttachmentMounts(mcxPosed);
   // MPX rebases native +X geometry, but shared attachments keep canonical locals.
   const nativeScene = new THREE.Group(),
@@ -400,7 +550,7 @@ assert.throws(
     node.name = name;
     nativeRoot.add(node);
   }
-  const mpx = makeMPXModel(
+  const mpx = makeAuthoredWeapon(
     fixture<GLTF>({
       scene: nativeScene,
       animations: Object.entries(mpxManifest.clips).map(([name, data]): THREE.AnimationClip => {
@@ -414,7 +564,8 @@ assert.throws(
           )
         );
       }),
-    })
+    }),
+    MPX
   );
   const mounted = mountAttachments(mpx, laserConfig, { laser });
   const outward = 0.0105 * diagonal;
@@ -477,16 +628,16 @@ assert.throws(
   for (let i = 0; i < 3; i++) {
     configureWeaponAttachments(entry, suppressed, { ...optics, srd762ti: can });
     assert.equal(baseDevice.visible, false);
-    assert.equal(entry.muzzleGroup.parent, muzzleMount);
+    assert.equal(entry.slotGroups.muzzle.parent, muzzleMount);
     root.rotation.x += 0.1;
     muzzleMount.position.z -= 0.01;
     muzzleMount.updateWorldMatrix(true, false);
     const expected = canExit.position.clone().applyMatrix4(muzzleMount.matrixWorld);
     assert(viewmodel.muzzleWorld(new THREE.Vector3()).distanceTo(expected) < 1e-10);
     assert.notEqual(entry.muzzleSocket, canExit, 'instances own their transforms');
-    const installed = entry.muzzleGroup;
+    const installed = entry.slotGroups.muzzle;
     assert.throws((): void => configureWeaponAttachments(entry, suppressed, optics), /unavailable/);
-    assert.equal(entry.muzzleGroup, installed, 'failed staging retains the mounted can');
+    assert.equal(entry.slotGroups.muzzle, installed, 'failed staging retains the mounted can');
     assert.equal(baseDevice.visible, false);
     configureWeaponAttachments(entry, BASE_ATTACHMENTS, optics);
     assert.equal(installed.parent, null);
@@ -546,10 +697,10 @@ assert.throws(
     assert.equal(weaponScene.visible, false, 'mounted scope hides the gun at full ADS');
     assert.equal(viewmodel.maskUniforms.uSniper.value, optic === 'scope' ? 1 : 0);
     assert.equal(viewmodel.reticleUniforms.uChevron.value, optic === 'acog' ? 1 : 0);
-    const mount = entry.opticGroup;
+    const mount = entry.slotGroups.optic;
     const liveOptic = entry.mountedOptic;
     assert.throws((): void => configureWeaponAttachments(entry, config, {}), /unavailable/);
-    assert.equal(entry.opticGroup, mount, 'failed staging preserves the current optic');
+    assert.equal(entry.slotGroups.optic, mount, 'failed staging preserves the current optic');
     assert.equal(entry.mountedOptic, liveOptic, 'failed staging preserves the live reticle datum');
     configureWeaponAttachments(entry, BASE_ATTACHMENTS, optics);
     viewmodel._updateScope(entry, 1);
@@ -595,7 +746,7 @@ assert.throws(
   assert(entry.sight.equals(restSight), 'attaching while locked open retains the rest ADS datum');
   slide.position.z = 0;
   weaponScene.updateMatrixWorld(true);
-  const instanceSight = entry.opticGroup.getObjectByName('SOCKET_sight');
+  const instanceSight = entry.slotGroups.optic.getObjectByName('SOCKET_sight');
   assert(instanceSight);
   assert(instanceSight.getWorldPosition(new THREE.Vector3()).distanceTo(liveSight) < 1e-10);
   const clone = weaponScene.clone(true);
@@ -606,6 +757,51 @@ assert.throws(
   );
   assert.notEqual(clonedMount, socket);
   configureWeaponAttachments(entry, BASE_ATTACHMENTS, optics);
+  // The authored M590 Inspect peak (tools/blender/m590/actions.py) keeps the fitted
+  // AFG-2 within the support arm's reach, with no presentation offset.
+  viewmodel.rig.add(pumpRoot);
+  const inspectPush = -0.0358;
+  const shotgunAnimation = fixture<WeaponAnimation>({
+    name: 'Inspect',
+    time: 2.976,
+    update(): void {
+      pumpRoot.position.set(-0.03, 0.05, inspectPush);
+      pumpRoot.rotation.set(0.38, 0.89, 1.58);
+    },
+    handTarget(_side, pos, quat): void {
+      pos.set(0, -0.08, inspectPush);
+      quat.identity();
+    },
+    applyHands(): void {},
+  });
+  viewmodel.active = fixture<WeaponEntry>({
+    def: WEAPON_DEFS.shotgun,
+    group: pumpRoot,
+    model: fixture<WeaponModelRecord>({ root: pumpRoot }),
+    animation: shotgunAnimation,
+    foregripMotion: angledShotgunMotion,
+    rhandPose: viewmodel.armR.pose,
+    lhandPose: viewmodel.armL.pose,
+    mountedOptic: null,
+  });
+  const hip = {
+    ads: false,
+    speed: 0,
+    sprint: false,
+    lowReady: false,
+    crouch: false,
+    airborne: false,
+    empty: false,
+    steadiness: 1,
+  };
+  viewmodel.update(0, hip);
+  assert(viewmodel.armL.forePivot.scale.z < 1.2, 'M590 AFG-2 inspect stays within reach');
+  assert(
+    viewmodel.armL.hand.position.distanceTo(
+      angledWrist.fromArray(angledShotgunFit.position).applyMatrix4(pumpRoot.matrix)
+    ) < 1e-9,
+    'the inspect wrist remains seated in rig space'
+  );
   viewmodel.dispose();
   materials.dispose();
   assert.equal(disposed, 0, 'mounted-instance disposal never releases borrowed geometry');
@@ -735,4 +931,71 @@ assert.throws(
   laser.dispose();
   assert.equal(scene.children.length, 0);
 }
-console.log('authored models: clip durations, attachment lifetime and laser queries OK');
+// The TLR beam maps its view-space emitter into the world camera and never lights past a wall.
+{
+  const physics = new PhysicsSystem();
+  const scene = new THREE.Scene();
+  const flashlight = new WeaponFlashlight(scene, 512);
+  const light = flashlight.light;
+  assert(light.intensity === 0, 'the retained light starts dark');
+  const camera = new THREE.PerspectiveCamera(90);
+  camera.position.set(3, 2, 1);
+  const viewCamera = new THREE.PerspectiveCamera((Math.atan(0.5) * 360) / Math.PI);
+  const emitter = new THREE.Object3D();
+  emitter.position.set(0.2, -0.1, -0.5);
+  emitter.rotation.y = Math.PI / 2;
+  flashlight.update(camera, viewCamera, emitter, physics);
+  assert(light.position.distanceTo(new THREE.Vector3(3.4, 1.8, 0.5)) < 1e-8);
+  assert(light.target.position.distanceTo(new THREE.Vector3(2.4, 1.8, 0.5)) < 1e-8);
+  assert(light.intensity > 0 && light.shadow.needsUpdate);
+  const raycastAny = physics.raycastAny.bind(physics);
+  physics.raycastAny = (): boolean => true;
+  flashlight.update(camera, viewCamera, emitter, physics);
+  assert(
+    light.intensity === 0 && !light.shadow.needsUpdate,
+    'a clipped lens does not light past the wall'
+  );
+  physics.raycastAny = raycastAny;
+  flashlight.update(camera, viewCamera, emitter, physics);
+  assert(light.intensity > 0);
+  flashlight.suppress();
+  assert(light.intensity === 0 && !light.shadow.needsUpdate);
+  flashlight.dispose();
+  assert.equal(scene.children.length, 0);
+}
+// Every rail slot places an attachment the weapon actually fits; a stray or misspelled
+// key would otherwise seat at the mount datum without complaint.
+for (const [model, entries] of Object.entries(railSlots)) {
+  const id = WEAPON_IDS.find((weapon): boolean => FIT_MODELS[weapon] === model);
+  assert(id, `${model} rail slots need a weapon`);
+  const fits = new Set(Object.values(WEAPON_DEFS[id].fits ?? {}).flatMap(Object.keys));
+  for (const attachment of Object.keys(entries))
+    assert(fits.has(attachment), `${id} has a rail slot for unfitted ${attachment}`);
+}
+// Foregrip release windows end inside the authored clips the Blender review keyed them on.
+{
+  const manifests = {
+    rifle: m4Manifest,
+    shotgun: m590Manifest,
+    lmg: evolysManifest,
+    mcx: mcxManifest,
+    smg: mpxManifest,
+    sniper: ax338Manifest,
+  };
+  for (const id of WEAPON_IDS) {
+    const grips = WEAPON_DEFS[id].fits?.foregrip;
+    if (!grips) continue;
+    assert(hasOwn(manifests, id), `${id} foregrip fits need an authored manifest`);
+    const clips: Partial<Record<string, { duration: number }>> = manifests[id].clips;
+    for (const [grip, fit] of Object.entries(grips)) {
+      for (const [clip, times = []] of Object.entries(fit.transition.clips)) {
+        const duration = clips[clip]?.duration;
+        assert(duration !== undefined, `${id} ${grip}: ${clip} is not an authored clip`);
+        assert((times[3] ?? Infinity) <= duration, `${id} ${grip}: ${clip} reseats after it ends`);
+      }
+    }
+  }
+}
+console.log(
+  'authored models: clip durations, attachment lifetime, laser and flashlight queries OK'
+);

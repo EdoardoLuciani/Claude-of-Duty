@@ -5,9 +5,10 @@ import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
+import { createLadderDescriptors, type LadderDescriptor } from '../../../src/ai/ladder.ts';
 import type { SurfaceNav } from '../../../src/ai/nav.ts';
 import { PhysicsSystem } from '../../../src/physics/index.ts';
-import { isSurfaceName } from '../../../src/physics/surfaces.ts';
+import { parseSurfaceName } from '../../../src/physics/surfaces.ts';
 import { parseNavigationMetadata } from '../nav240-metadata.ts';
 import type { NavigationMetadata } from '../nav240-metadata.ts';
 export interface NavigationCase {
@@ -28,6 +29,8 @@ export interface NavigationFixture {
 export interface MapFixture extends NavigationFixture {
   meta: NavigationMetadata;
   surfaceRaw: Uint8Array;
+  /** Authored ladders the nav bake is bound to; pass them when loading surfaceRaw. */
+  ladders: readonly LadderDescriptor[];
 }
 // Measured physical outcomes for anchors 0–7, not merely query results.
 const RECORDED: Array<[number, [number, number, number], string[]]> = [
@@ -73,8 +76,7 @@ export function physicsFor(scene: THREE.Object3D): PhysicsSystem {
   scene.traverse((o): void => {
     if (!(o instanceof THREE.Mesh)) return;
     const surface: unknown = o.userData.surface ?? 'concrete';
-    if (!isSurfaceName(surface)) throw new Error('invalid fixture surface');
-    physics.addStatic(o, surface);
+    physics.addStatic(o, parseSurfaceName(surface));
   });
   physics.rebuildStatic();
   return physics;
@@ -145,7 +147,8 @@ export async function loadMap(): Promise<MapFixture> {
       cases.push({ name: `${spec.id}/stairs-down`, from: to.clone(), to: from.clone() });
     }
   }
-  return { name: 'map', physics, bounds, cases, meta, surfaceRaw, grid: null };
+  const ladders = createLadderDescriptors(meta.volumes ?? []);
+  return { name: 'map', physics, bounds, cases, meta, surfaceRaw, ladders, grid: null };
 }
 // September 26 capture: exact world-space upstairs objectives plus the occupied
 // W2 setback terrace. Testing only the stair landing missed its facade barrier.

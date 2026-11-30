@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 import { Vector3 } from 'three';
 
-import { EVIDENCE, STATE, SEARCH_DURATION } from '../../src/ai/agent.ts';
+import { STATE } from '../../src/ai/agent.ts';
 import { SurfaceNav } from '../../src/ai/nav.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { loadMap, addFollowupCases, vec } from '../lib/nav240/fixtures.ts';
@@ -11,7 +11,7 @@ import { execute, makeWalker } from '../lib/nav240/harness.ts';
 const source = await loadMap(),
   baseCount = source.cases.length;
 addFollowupCases(source);
-const f = { ...source, grid: await SurfaceNav.load(source.surfaceRaw, source.physics) };
+const f = { ...source, grid: await SurfaceNav.load(source.surfaceRaw, source.physics, source) };
 const candidate = {
   query(
     from: Vector3,
@@ -43,7 +43,7 @@ Object.assign(a, {
   stateTime: 0,
   lastKnown: c.to.clone(),
   lastKnownAge: 0,
-  lastKnownKind: EVIDENCE.SOUND,
+  lastKnownKind: 'sound',
   rng: new Rng(17),
   searchPoint: new Vector3(),
   _searchCand: [new Vector3(), new Vector3(), new Vector3()],
@@ -52,9 +52,11 @@ Object.assign(a, {
   wantFire: false,
 });
 a._beginSearch();
+const investigationSeconds = a._searchUntil;
+assert.ok(investigationSeconds > 0);
 const initialGoal = a.moveTarget.clone(),
   deadline = a._searchTravelUntil;
-assert.ok(deadline > SEARCH_DURATION * 3 && deadline <= 90);
+assert.ok(deadline > investigationSeconds * 3 && deadline <= 90);
 assert.equal(a._searchReached, false, 'a solved path is not arrival');
 for (let frame = 0; frame < 6000 && !a._searchReached; frame++) {
   const dt = 1 / 60;
@@ -62,7 +64,7 @@ for (let frame = 0; frame < 6000 && !a._searchReached; frame++) {
   a.stateTime += dt;
   a.lastKnownAge += dt;
   if (frame % 120 === 60)
-    a._noteEvidence(c.to.clone().add(new Vector3(frame % 240 ? 3 : -3, 0, 0)), EVIDENCE.SOUND, 0);
+    a._noteEvidence(c.to.clone().add(new Vector3(frame % 240 ? 3 : -3, 0, 0)), 'sound', 0);
   a._think(dt);
   a._move(dt);
   a._tickNoProgress(dt);
@@ -80,9 +82,9 @@ for (let frame = 0; frame < 6000 && !a._searchReached; frame++) {
 assert.equal(a._searchReached, true);
 assert.ok(a.position.distanceTo(initialGoal) < 0.5);
 assert.ok(Math.abs(a.position.y - c.to.y) <= 0.18);
-assert.ok(a.stateTime > SEARCH_DURATION, 'fixture must exceed the old search deadline');
+assert.ok(a.stateTime > investigationSeconds, 'fixture must exceed the old search deadline');
 assert.ok(
-  a._searchUntil >= a.stateTime + SEARCH_DURATION - 0.02,
+  a._searchUntil >= a.stateTime + investigationSeconds - 0.02,
   'arrival gets investigation time'
 );
 assert.equal(a.recoveries.length, 0);

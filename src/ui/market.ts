@@ -109,7 +109,7 @@ export class MarketOverlay {
     el('h3', 'ow-market-sec-l', this.buildPanel, 'CUSTOMIZE BUILD');
     for (const slot of SLOTS) {
       const row = el('label', 'ow-market-build-slot', this.buildPanel);
-      el('span', null, row, slot.toUpperCase());
+      el('span', null, row, slot === 'foregrip' ? 'GRIP' : slot.toUpperCase());
       const select = el('select', null, row);
       select.setAttribute('aria-label', `${slot} attachment`);
       const none = el('option', null, select, slot === 'optic' ? 'Iron sights · free' : 'None');
@@ -137,7 +137,8 @@ export class MarketOverlay {
       'ow-market-inspect-help',
       this.buildPanel,
       'Optics replace removable irons and magnify the aimed view. The suppressor quiets ' +
-        'shots and shrinks the muzzle flash; the laser beam does not predict spread or drop.'
+        'shots and shrinks the muzzle flash. The TLR adds a flashlight and laser; the TOR Mini adds only a laser. ' +
+        'Neither laser predicts spread or drop. Grips reduce recoil but slow aiming. The AFG-2 has a smaller effect on both.'
     );
     this.stats = new MarketStats(this.buildPanel);
     const baseCost = el('div', 'ow-market-build-base', this.buildPanel);

@@ -195,16 +195,10 @@ export function gain(actx: BaseAudioContext, value = 1): GainNode {
   return g;
 }
 
-export function osc(
-  actx: BaseAudioContext,
-  type: OscillatorType,
-  freq: number,
-  detune = 0
-): OscillatorNode {
+export function osc(actx: BaseAudioContext, type: OscillatorType, freq: number): OscillatorNode {
   const o = actx.createOscillator();
   o.type = type;
   o.frequency.value = freq;
-  o.detune.value = detune;
   return o;
 }
 

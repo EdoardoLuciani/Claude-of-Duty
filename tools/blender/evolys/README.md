@@ -15,9 +15,9 @@ Refit intentionally with `bun tools/blender/evolys/hand-reference.ts`.
 `IRON_sights` owns both iron assemblies; `SOCKET_sight` is the rear aperture centre, aligned with the
 front post tip. A mounted optic hides them, leaving the bare rail without replacement parts.
 
-`MOUNT_optic` is the rearmost identity rail-contact frame, where the RMR seats.
-Larger optics sit whole grooves farther forward (`fits.optic[id].railSlots`) to
-clear the calibrated charging-hand sweep. RMR and ACOG clear the irons; the PM II
+`MOUNT_optic` is the rearmost identity rail-contact frame. The optics seat whole
+grooves farther forward (`src/weapons/authored/rail-slots.json`) to clear the calibrated
+charging-hand sweep. Railway and ACOG clear the irons; the PM II
 crosses the front sight. Any mounted optic hides the irons at runtime.
 
 `MOUNT_muzzle` seats the shared SRD762Ti at the barrel crown (+Y up, -Z forward,
@@ -25,12 +25,14 @@ unit scale). `MUZZLE_device` owns the original slotted flash hider and its shoul
 `MUZZLE_device_removed` is an open thread sleeve shown only with the can installed,
 clearing the can's rear opening without scaling the attachment.
 
-The TOR Mini mounts directly on the underside Picatinny rail, with no side bracket.
+The TOR Mini and TLR RM 1 use the same right-side `MOUNT_rail` and shop slot.
+The underside `MOUNT_foregrip` seats the DD Vertical or AFG-2 independently.
 The rail's exposed teeth below the molded covers follow FN's
 [studio profile](https://fnherstal.com/app/uploads/FN-EVOLYS-7.62-studio-001.png)
 and [bipod reference](https://fnherstal.com/app/uploads/STM7400-scaled.jpg). The
-support hold sits behind the rail with glove-pad contact on the molded cover, and
-reload/inspection routes keep the fingers curled until below/outboard of the rail.
+support hold sits behind the rail with glove-pad contact on the molded cover. Reload
+keeps the fingers curled until below and outboard of the rail. Inspect keeps the
+support grip planted while showing the feed cover and the opposite receiver side.
 The handguard owns the rail; the stock is rigid with no authored fold clip.
 
 Run from the repository root with Blender 5.3.0 and gltfpack 1.3:
@@ -69,23 +71,23 @@ preserve held endpoint samples, matching NLA names and TRS resets.
 
 Receiver/handguard join as static surfaces. `IRON_sights` remains independently
 removable; there is no integrated optic or lens. `SOCKET_sight` owns the rear
-aperture centre, aligned with `SOCKET_front_post`. `MOUNT_optic` is the rail-contact
-frame for the RMR; larger optics seat whole grooves forward of the charging hand.
+aperture centre, aligned with `SOCKET_front_post`. The shared rail-contact frame
+and each optic's groove offset keep the assembly clear of the charging hand.
 `MOUNT_muzzle` seats the unchanged SRD762Ti at the barrel crown.
 `MUZZLE_device` removes the original hider/shoulder and
-`MUZZLE_device_removed` supplies the open game-fit sleeve. `MOUNT_rail` seats TOR Mini directly
-on the reference underside Picatinny rail. The intentionally rearward support
-hold and staged release/regrip clear the rail and module without a side bracket.
+`MUZZLE_device_removed` supplies the open game-fit sleeve. The right-side
+module adapter and underside rail are both baked into the handguard. The stock
+support hand wraps behind the grip rail; fitted grips use their own release and return paths.
 Stock, bolt, handle, feed cover
 and trigger remain ordinary meshes in their original local/control frames.
 Only the eight-joint belt is skinned; both pouches have independent STEP ownership.
 Keep 12.7 mm belt pitch, separate finish tiles and persistent runtime round masks.
 The registered cook uses shared gltfpack flags without added simplification.
 `check.py` requires freshly generated shared optic blends and checks actual
-mounted RMR/ACOG/PM II surfaces against irons and animated cover, charging handle,
+mounted Railway/ACOG/PM II surfaces against irons and animated cover, charging handle,
 stock, belt and deformed shared hands at 120 Hz. PM II crosses the front iron;
-RMR/ACOG retain both irons. The common TOR Mini checker adds all-clip 120 Hz
-laser/hand/emitter checks and lower-rail hardware versus evaluated hands.
+Railway/ACOG retain both irons. The common TOR Mini checker adds all-clip 120 Hz
+laser/hand/emitter checks and side hardware versus evaluated hands.
 The same sweep checks the actual shared SRD762Ti, its 7.8 mm through-bore gauge,
 fixed handguard/adapter clearance and coexistence with every optic and TOR Mini.
 There is no bipod geometry/control: bipod clearance is N/A, not certified.

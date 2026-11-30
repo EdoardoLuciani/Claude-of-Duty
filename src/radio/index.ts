@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 
 import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts';
+import { errorMessage } from '../core/guards.ts';
 
 /**
  * RADIO — carpet-bomb strike: bomber, falling bombs, blast chain.
@@ -16,7 +17,7 @@ import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts'
  * Events: radio:strike { position }
  */
 
-export const CARPET = {
+const CARPET = {
   planeSpeed: 40, // m/s along the flight path
   altitude: 55, // m the bomber flies above the ground
   dropStep: 20, // m between bomb lines along the path
@@ -195,7 +196,7 @@ export class RadioSystem {
       this._warmed = true;
       return { ok: true, graphWarm };
     } catch (error) {
-      return { ok: false, error: String(error instanceof Error ? error.message : error) };
+      return { ok: false, error: errorMessage(error) };
     } finally {
       // Meshes borrow shared geometry/materials; only detach the staging tree.
       stage.removeFromParent();

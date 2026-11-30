@@ -11,14 +11,14 @@ from mathutils import Matrix, Vector
 import attachment_source
 
 
-def check_mounts(manifest, rig, meshes, review, pose, tree, point, basis):
+def check_mounts(manifest, rig_transform, meshes, review, pose, tree, point, basis):
     pose('Idle')
     mounts = {slot: bpy.data.objects['MOUNT_' + slot] for slot in manifest['mounts']}
     for slot, data in manifest['mounts'].items():
         mount = mounts[slot]
         assert mount.parent.name == data['parent'], (slot, 'mount ownership')
         assert (point(mount) - Vector(data['pos'])).length < 1e-7
-        rotation = basis @ rig.matrix_world.inverted() @ mount.matrix_world @ basis.inverted()
+        rotation = basis @ rig_transform(mount) @ basis.inverted()
         expected = Matrix.Rotation(data['rot'][2], 4, 'Z')
         for axis in range(3):
             # Blender Euler/matrix conversion rounds the 90-degree rail turn
@@ -86,7 +86,8 @@ def check_mounts(manifest, rig, meshes, review, pose, tree, point, basis):
     print('M590_CANTILEVER_BARREL_OK: nine paired surface rays; minimum gap mm', min(barrel_gaps) * 1000)
     tooth_z = []
     for tooth in seating_teeth:
-        z = [(basis @ rig.matrix_world.inverted() @ tooth.matrix_world @ v.co).z for v in tooth.data.vertices]
+        transform = basis @ rig_transform(tooth)
+        z = [(transform @ v.co).z for v in tooth.data.vertices]
         tooth_z.append((min(z) + max(z)) / 2)
     tooth_z.sort()
     assert all(abs(b - a - .0100076) < 1e-7 for a, b in zip(tooth_z, tooth_z[1:])), 'rail slot pitch'
@@ -105,10 +106,10 @@ def check_mounts(manifest, rig, meshes, review, pose, tree, point, basis):
 
     # Cached BVHs are in rig space. Receiver hardware must remain rigid in
     # that frame throughout every clip, while the laser rail stays on the fixed magazine-tube clamps.
-    receiver_mount = rig.matrix_world.inverted() @ mounts['optic'].matrix_world
+    receiver_mount = rig_transform(mounts['optic'])
     optics = {}
-    for optic, stations in (('rmr', (7, 10)), ('acog', (5, 12)), ('scope', (1, 3, 14, 16)), ('exps3', (7, 10))):
-        objects = attachment_source.seat(optic, mounts['optic'])
+    for optic, stations in (('railway', (7, 10)), ('acog', (5, 12)), ('scope', (1, 3, 14, 16)), ('exps3', (7, 10))):
+        objects = attachment_source.seat(optic, mounts['optic'], 'm590')
         # The muzzle check reads each mounted optic back from this collection.
         collection = bpy.data.collections.new('M590 check | mounted ' + optic)
         bpy.context.scene.collection.children.link(collection)
@@ -141,7 +142,7 @@ def check_mounts(manifest, rig, meshes, review, pose, tree, point, basis):
                 for obj in objects:
                     evaluated = obj.evaluated_get(deps)
                     data = evaluated.to_mesh()
-                    transform = basis @ rig.matrix_world.inverted() @ evaluated.matrix_world
+                    transform = basis @ rig_transform(obj)
                     result.extend(transform @ v.co for v in data.vertices)
                     evaluated.to_mesh_clear()
                 return result
@@ -179,12 +180,10 @@ def check_mounts(manifest, rig, meshes, review, pose, tree, point, basis):
     for name, clip in manifest['clips'].items():
         for frame in range(math.ceil(clip['duration'] * 120) + 1):
             pose(name, min(frame / 120, clip['duration']))
-            mounted = rig.matrix_world.inverted() @ mounts['optic'].matrix_world
-            assert all(abs(mounted[i][j] - receiver_mount[i][j]) < 2e-7 for i in range(4) for j in range(4)), (name, frame, 'receiver mount moved relative to cached hardware')
+            mounted = rig_transform(mounts['optic'])
+            assert all(abs(mounted[i][j] - receiver_mount[i][j]) < 1e-7 for i in range(4) for j in range(4)), (name, frame, 'receiver mount moved relative to cached hardware')
             # The fixed tube-mounted laser does not inherit pump travel.
-            # Inverting the animated rig adds up to 1.011e-7 m of float32
-            # error during Inspect; keep the same two-step numerical bound.
-            assert (point(mounts['rail']) - Vector(manifest['mounts']['rail']['pos'])).length < 2e-7
+            assert (point(mounts['rail']) - Vector(manifest['mounts']['rail']['pos'])).length < 1e-7
             visible = [o for o in moving if o.parent.name != 'shell_insert' or o.parent.scale.x > .5]
             moving_tree = tree(visible + hands)
             assert not additions.overlap(moving_tree), (name, frame, 'new rail/adapter crosses mechanism or hand')
@@ -192,4 +191,4 @@ def check_mounts(manifest, rig, meshes, review, pose, tree, point, basis):
                 assert not optic_tree.overlap(moving_tree), (optic, name, frame, 'mounted optic crosses mechanism or hand')
             count += 1
     pose('Idle')
-    print('M590_ATTACHMENT_CLEARANCE_OK:', count, '120Hz poses; RMR/ACOG/PM II real optics; both hands, pump, bolt, trigger and visible insertion shell; dedicated 12g suppressor and TOR Mini checked separately')
+    print('M590_ATTACHMENT_CLEARANCE_OK:', count, '120Hz poses; Railway/ACOG/PM II real optics; both hands, pump, bolt, trigger and visible insertion shell; dedicated 12g suppressor and TOR Mini checked separately')

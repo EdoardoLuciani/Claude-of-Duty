@@ -42,7 +42,7 @@ def build_geometry(materials):
     handle = empty('charging_handle', parent=rig)
     trigger = empty('trigger', (-.065, 0, -.034), rig)
     cover = empty('dust_cover', (-.02, -.027, -.022), rig)
-    stock = empty('stock_hinge', (-.183, .016, .007), rig)
+    stock = empty('stock_assembly', parent=body)
     case = empty('spent_case', parent=rig)
     release = empty('bolt_release', (-.072, .027, -.045), rig)
     irons = empty('IRON_sights', parent=body)
@@ -123,7 +123,7 @@ def build_geometry(materials):
         # Manufacturer/address text is only on the documented non-ejection side.
         text('SIG SAUER INC.',(-.065,.021,-.031),.0031,1)
         text('EXETER-NH-USA',(-.065,.021,-.035),.0024,1)
-        text('SIG SAUER',(.028,.0252,-.054),.004,1)
+        text('SIG SAUER',(.028,.0252,-.054),.004,1,face='oblique')
         profile('Magazine release fence', [(-.049,-.027),(-.039,-.025),(-.029,-.029),
             (-.029,-.044),(-.043,-.053),(-.049,-.047)], .004, coating, y=-.021, bevel=.002)
         box('Magazine release button', (-.039,-.024,-.036), (.007,.003,.016), steel, bevel=.0015)
@@ -151,7 +151,7 @@ def build_geometry(materials):
             panel = [(-.138,-.075),(-.105,-.081),(-.123,-.138),(-.162,-.128),(-.149,-.090)]
             cut(grip,profile('CUT',panel,.0024,None,None,.001,y=side*.0172))
             profile('Grip inset stipple panel',panel,.0004,rubber,bevel=.0005,y=side*.0162)
-            text('SIG SAUER',(-.127 if side==-1 else -.105,side*.0145,-.058),.0033,side,mat=polymer)
+            text('SIG SAUER',(-.127 if side==-1 else -.105,side*.0145,-.058),.0033,side,mat=polymer,face='oblique')
         for i in range(11):
             z=-.083-i*.0047; x=-.103-i*.00165
             box('Grip front traction rib',(x,0,z),(.0012,.024,.0010),rubber,bevel=.0003)
@@ -233,20 +233,16 @@ def build_geometry(materials):
             obj = profile('Charging latch',points,.009,anodized,handle,.001)
             obj.rotation_euler.x = -math.pi/2; obj.location.z = .030
             cylinder('Charging latch pivot',(-.175,side*.021,.0355),.0013,.0007,steel,'Z',handle,12,0)
-        # Factory VIRTUS folding/telescoping stock, with its molded butt body and
-        # exposed straight adjustment spine (not a minimalist two-strut skeleton).
 
     def build_stock():
+        # Factory VIRTUS stock in its fixed extended pose.
         box('Rear 1913 interface',(-.181,0,.001),(.014,.030,.051),steel)
-        # Reference-informed upper shoulder sits below the handle, not through its
-        # bow/latch path. Preserve the lower end (-23 mm) and the stock fold pivot.
-        # No published hinge drawing: these are exterior fit coordinates, not SIG specs.
+        # Keep the stock's upper shoulder below the charging-handle path.
         hinge_bottom, hinge_shoulder = -.023, .0195
-        cylinder('Stock folding knuckle',(-.183,.016,(hinge_bottom+hinge_shoulder)/2),
+        cylinder('Stock hinge knuckle',(-.183,.016,(hinge_bottom+hinge_shoulder)/2),
                  .0085,hinge_shoulder-hinge_bottom,steel,'Z',stock)
-        cylinder('Folding hinge cap',(-.183,.016,hinge_shoulder+.002),.009,.004,anodized,'Z',stock)
-        # Seat the spine's front end into the knuckle; the old -191 mm end floated
-        # beside the offset hinge axis. Rear stock length and fold pivot are unchanged.
+        cylinder('Stock hinge cap',(-.183,.016,hinge_shoulder+.002),.009,.004,anodized,'Z',stock)
+        # Seat the spine's front end into the knuckle.
         profile('Stock upper spine',[(-.184,.019),(-.365,.019),(-.369,-.008),(-.184,-.008)],.022,anodized,stock,.0012)
         for side in (-1,1):
             box('Stock spine inset',(-.252,side*.0115,.0045),(.104,.001,.014),polymer,stock,.001)
@@ -277,7 +273,7 @@ def build_geometry(materials):
             socket = cylinder('Stock sling socket',(-.419,side*.021,-.008),.0065,.003,steel,'Y',stock)
             cut(socket,cylinder('CUT',(-.419,side*.021,-.008),.0042,.008,None,'Y',None,24,0))
             fastener(-.199,side*.015,-.007,.003,stock)
-            text('SIG SAUER',(-.421 if side==-1 else -.397,side*.020,-.027),.0035,side,stock,mat=polymer)
+            text('SIG SAUER',(-.421 if side==-1 else -.397,side*.020,-.027),.0035,side,stock,mat=polymer,face='oblique')
 
     def build_magazines():
         # Blend the seated neck into the body's forward sweep just below the well.
@@ -382,4 +378,14 @@ def build_geometry(materials):
     bpy.context.view_layer.update()
     picatinny.build_rail('Laser rail adapter',rail.matrix_world@Matrix.Rotation(math.pi,4,'Y'),-.0226,.0226,anodized,body,asset)
 
-    return asset, [rig, mag, spare, bolt, handle, trigger, cover, stock, case, release]
+    # Permanent cosmetic underside rail; the backing bridges the open lower slots.
+    foregrip = empty('MOUNT_foregrip', (.212, 0, -.024), body)
+    foregrip.rotation_euler.z = -math.pi / 2
+    rear, front = -.094, .030
+    box('Foregrip rail adapter backing', (.212 + (rear + front) / 2, 0, -.0179),
+        (front - rear + .002, .022, .003), coating)
+    bpy.context.view_layer.update()
+    picatinny.build_rail('Foregrip rail adapter', foregrip.matrix_world @ Matrix.Rotation(math.pi, 4, 'Y'),
+                        rear, front, anodized, body, asset, bottom=-.005)
+
+    return asset, [rig, mag, spare, bolt, handle, trigger, cover, case, release]

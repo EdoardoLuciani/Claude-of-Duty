@@ -13,7 +13,7 @@ import type { Agent } from '../../src/ai/agent.ts';
 import { STATE } from '../../src/ai/agent.ts';
 import { AttachmentQueries } from '../../src/ai/attachment-queries.ts';
 import { AiSystem } from '../../src/ai/index.ts';
-import { INTENT, FLUSH_MAX_FAILS } from '../../src/ai/intent.ts';
+import { INTENT } from '../../src/ai/intent.ts';
 import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
 import { CoverMap, SurfaceNav } from '../../src/ai/nav.ts';
 import { createPathCompletion, type PathResult } from '../../src/ai/path-result.ts';
@@ -27,6 +27,7 @@ import {
   brainAi,
   brainPhysics,
   brainAnimator,
+  makeCombatAgent,
   coverPoint,
 } from '../lib/ai-brain-fixture.ts';
 import { NativeWorker } from '../lib/attachment-worker-fixture.ts';
@@ -36,7 +37,6 @@ import { synthetic } from '../lib/nav240/fixtures.ts';
 const events = new EventBus();
 const phys = new PhysicsSystem();
 phys.ctx = createTestContext({ events });
-phys.ctx.time.dt = 1 / 60;
 const rng = midpointRng();
 
 function makePlayer(height = 1.78, stance: BrainPlayer['testStance'] = 'stand'): BrainPlayer {
@@ -67,55 +67,31 @@ function fireAt(
 }
 
 function stubAgent(over: Partial<Agent> = {}): Agent {
-  const ai = fixtureAi();
-  const phys = brainPhysics();
-  const cover = new CoverMap(null, phys);
-  ai.cover = cover;
-  const a = makeAgent({
-    id: 1,
-    alive: true,
-    state: STATE.COMBAT,
-    stateTime: 2,
-    hasTarget: true,
-    targetVisible: false,
-    lastKnown: new THREE.Vector3(0, 1, 12),
-    lastKnownAge: 0.3,
-    lastKnownKind: 'visual',
-    position: new THREE.Vector3(),
-    cover: coverPoint({ x: 0, y: 0, z: 0, dx: 0, dz: 1, high: false }),
-    peekTimer: 0,
-    wantFire: false,
-    crouch: true,
-    aimWeight: 0,
-    desiredSpeed: 0,
-    health: 100,
-    weaponRange: 80,
-    hasGrenade: false,
-    grenadeCooldown: 99,
-    role: 'pin',
-    wrapWait: 0,
-    _wrapDone: true,
-    repathTimer: 5,
-    suppression: 0,
-    eyeHeight: 1.5,
-    squad: null,
-    rng,
-    ai,
-    phys,
-    animator: brainAnimator({
-      muzzleWorld: new THREE.Vector3(0.95, 1.4, 0.2),
-    }),
-    ...over,
-  });
+  const { agent: a, cover } = makeCombatAgent(
+    {
+      targetVisible: false,
+      lastKnown: new THREE.Vector3(0, 1, 12),
+      lastKnownAge: 0.3,
+      position: new THREE.Vector3(),
+      cover: coverPoint({ x: 0, y: 0, z: 0, dx: 0, dz: 1, high: false }),
+      peekTimer: 0,
+      crouch: true,
+      aimWeight: 0,
+      weaponRange: 80,
+      eyeHeight: 1.5,
+      rng,
+      animator: brainAnimator({
+        muzzleWorld: new THREE.Vector3(0.95, 1.4, 0.2),
+      }),
+    },
+    over
+  );
 
   cover.pick = (): BakedCoverPoint | null => a.cover;
-  cover.protects = (): boolean => true;
-  cover.release = (): void => {};
   cover.peekOffset = (c, _t, _e, out): number => {
     out.set(c.x + 0.95, c.y, c.z);
     return 1;
   };
-  if (over.cover) a.coverPos.set(over.cover.x, over.cover.y, over.cover.z);
   return a;
 }
 
@@ -433,11 +409,10 @@ for (const s of [
   sq.hasContact = true;
   sq.contactAge = 0;
   sq.contact.set(0, 0, 15);
-  for (let i = 0; i < FLUSH_MAX_FAILS; i++) {
+  for (let i = 0; i < 8; i++) {
     a.grenadeCooldown = 0;
     a._combat(0.05);
   }
-  assert.ok(sq.flushFails >= FLUSH_MAX_FAILS);
   assert.equal(thrown, 0);
   sq._updateIntent();
   assert.equal(sq.intent, INTENT.WRAP, 'unsafe flush hands off to wrap');

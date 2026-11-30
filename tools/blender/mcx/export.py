@@ -4,6 +4,7 @@ from review_hands import without_review_hands
 from mathutils import Vector
 
 from mcx.finishes import consolidate_finishes
+from common import active
 
 # One repeat per 10 cm, independent of component bounds or packing order.
 SURFACE_TILE_METRES = 0.10
@@ -42,12 +43,6 @@ def prepare_surfaces(asset):
             surface_uvs(obj)
 
 
-def activate(obj):
-    bpy.ops.object.select_all(action='DESELECT')
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
-
-
 def consolidate_mechanics(asset, parts):
     """One rigid-influence skin; detachable magazines/casing stay independent.
 
@@ -56,14 +51,13 @@ def consolidate_mechanics(asset, parts):
     """
     rig = parts[0]
     parents = [bpy.data.objects[name] for name in (
-        'receiver', 'bolt', 'charging_handle', 'trigger', 'dust_cover',
-        'stock_hinge', 'bolt_release',
+        'receiver', 'bolt', 'charging_handle', 'trigger', 'dust_cover', 'bolt_release',
     )]
     data = bpy.data.armatures.new('MCX mechanics')
     armature = bpy.data.objects.new('MCX_mechanics', data)
     asset.objects.link(armature)
     armature.parent = rig
-    activate(armature)
+    active(armature)
     bpy.ops.object.mode_set(mode='EDIT')
     for parent in parents:
         bone = data.edit_bones.new('MECH_' + parent.name)
@@ -113,7 +107,7 @@ def consolidate_mechanics(asset, parts):
         mesh.parent = armature
         mesh.matrix_world = world
         meshes.append(mesh)
-    activate(meshes[0])
+    active(meshes[0])
     for mesh in meshes:
         mesh.select_set(True)
     bpy.ops.object.join()
@@ -129,6 +123,15 @@ def export_asset(asset, parts, output):
     Parts must be in their rest pose, with all NLA tracks muted. Actions mode
     reads the authored curves, not a blended/evaluated NLA scene snapshot.
     """
+    # Keep the source stock grouped for editing, but export it as receiver geometry.
+    receiver = bpy.data.objects['receiver']
+    stock = bpy.data.objects['stock_assembly']
+    for obj in stock.children:
+        world = obj.matrix_world.copy()
+        obj.parent = receiver
+        obj.matrix_world = world
+    bpy.data.objects.remove(stock, do_unlink=True)
+
     surfaces = sorted(
         (obj for obj in asset.objects if obj.type in {'MESH', 'FONT'}),
         key=lambda item: item.name,
@@ -136,14 +139,14 @@ def export_asset(asset, parts, output):
     # Triangulate is a mesh-only modifier, so fonts become meshes first.
     fonts = [obj for obj in surfaces if obj.type == 'FONT']
     if fonts:
-        activate(fonts[0])
+        active(fonts[0])
         for obj in fonts:
             obj.select_set(True)
         bpy.ops.object.convert(target='MESH')
 
     # Evaluate the final modifier stacks in one operation, then project UVs
     # onto exactly the triangles that will be exported.
-    activate(surfaces[0])
+    active(surfaces[0])
     for obj in surfaces:
         obj.select_set(True)
         triangulate = obj.modifiers.new('Runtime triangles', 'TRIANGULATE')
@@ -156,14 +159,14 @@ def export_asset(asset, parts, output):
     consolidate_finishes(asset, output)
 
     # One mesh per rigid parent. Explicit ordering fixes the active join object.
-    for parent in [bpy.data.objects['receiver'], *parts[1:]]:
+    for parent in [receiver, *parts[1:]]:
         meshes = sorted(
             (obj for obj in asset.objects if obj.type == 'MESH' and obj.parent == parent),
             key=lambda item: item.name,
         )
         if not meshes:
             continue
-        activate(meshes[0])
+        active(meshes[0])
         for obj in meshes:
             obj.select_set(True)
         bpy.ops.object.join()

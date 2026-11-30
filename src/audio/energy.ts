@@ -1,7 +1,7 @@
 import { LookaheadPeakGain } from './peak.ts';
 
 /** Shared mix tuning, not per-weapon gain or automatic quiet-scene boosting. */
-export const ENERGY_MIX = {
+const ENERGY_MIX = {
   maxGain: 1,
   targetRms: 0.28,
   windowMs: 20,

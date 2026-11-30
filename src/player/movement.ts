@@ -80,7 +80,6 @@ export class Movement {
   climbMotion: ClimbMotion = { active: false, x: 0, y: 0, z: 0, y0: 0, y1: 0, nx: 1, nz: 0 };
   // ---- authored state ------------------------------------------------
   state: PlayerMoveState = 'stand';
-  prevState: PlayerMoveState = 'stand';
   stateTime: number = 0;
   stance: PlayerStance = 'stand'; // physical stance: stand | crouch | prone
   stanceWant: PlayerStance = 'stand';
@@ -389,7 +388,7 @@ export class Movement {
     if (v.y < -MOVE.terminalSpeed) v.y = -MOVE.terminalSpeed;
 
     // ---- ledge detection (before the move, so we never fight the wall) ---
-    if (this._tryLedge(h, wish, wishLen, cmd, forwardIntent)) {
+    if (this._tryLedge(wish, wishLen, cmd, forwardIntent)) {
       this._publish();
       return;
     }
@@ -850,7 +849,6 @@ export class Movement {
   }
 
   _tryLedge(
-    h: number,
     wish: THREE.Vector3,
     wishLen: number,
     cmd: MovementInput,
@@ -1090,7 +1088,6 @@ export class Movement {
 
   _setState(next: PlayerMoveState): void {
     if (next === this.state) return;
-    this.prevState = this.state;
     this.state = next;
     this.stateTime = 0;
   }

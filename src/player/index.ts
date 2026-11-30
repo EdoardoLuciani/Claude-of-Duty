@@ -18,16 +18,7 @@ import { LowHealthPass } from './lowhealth.ts';
 import { Movement } from './movement.ts';
 import type { PlayerMoveState } from './movement.ts';
 import { approach } from './springs.ts';
-import {
-  STANCE,
-  MOVE,
-  CAMERA,
-  HEALTH,
-  HEALING,
-  FOOTSTEP,
-  JUMP_SPEED,
-  FLASHLIGHT,
-} from './tuning.ts';
+import { STANCE, MOVE, CAMERA, HEALTH, HEALING, FOOTSTEP, JUMP_SPEED } from './tuning.ts';
 
 /** Presentation adds leaning without inventing a locomotion transition. */
 export type PlayerState = PlayerMoveState | 'lean';
@@ -69,8 +60,6 @@ export class PlayerSystem {
   declare ctx: PlayerContext;
   declare physics: PlayerPhysics;
   declare rng: Rng;
-  declare flashlightOn: boolean;
-  declare flashlight: THREE.SpotLight;
   declare _unregisterPass: (() => void) | null;
   /** Per-weapon ADS overrides, published by `weapons` once a gun is held. */
   declare adsFovScale: number | undefined;
@@ -230,28 +219,6 @@ export class PlayerSystem {
       this._unregisterPass = render.registerPass(this.lowHealthPass);
     }
 
-    // One permanent spot/shadow slot: toggling changes intensity, never count.
-    this.flashlightOn = false;
-    this.flashlight = new THREE.SpotLight(
-      FLASHLIGHT.color,
-      0,
-      FLASHLIGHT.range,
-      FLASHLIGHT.angle,
-      FLASHLIGHT.penumbra,
-      2
-    );
-    this.flashlight.name = 'player-flashlight';
-    this.flashlight.castShadow = true;
-    this.flashlight.shadow.mapSize.setScalar(
-      Math.min(FLASHLIGHT.shadowMapSize, ctx.config.q.shadowMapSize)
-    );
-    this.flashlight.shadow.camera.near = FLASHLIGHT.shadowNear;
-    this.flashlight.shadow.bias = FLASHLIGHT.shadowBias;
-    this.flashlight.shadow.normalBias = FLASHLIGHT.shadowNormalBias;
-    this.flashlight.shadow.autoUpdate = false;
-    ctx.scene.add(this.flashlight, this.flashlight.target);
-    this.lateUpdate();
-
     // ---- incoming damage / suppression ----------------------------------
     const on = <K extends keyof PlayerEventsMap>(
       type: K,
@@ -350,18 +317,6 @@ export class PlayerSystem {
     this._consumeLook(dt);
     this.movement.latchInput(ctx.time.frame);
 
-    if (
-      dt > 0 &&
-      this.controlEnabled &&
-      ctx.input.enabled &&
-      !ctx.input.frozen &&
-      !this.health.dead &&
-      ctx.input.actionPressed('flashlight')
-    ) {
-      this.setFlashlightEnabled(!this.flashlightOn);
-    }
-    if (this.health.dead) this.setFlashlightEnabled(false);
-
     this._updateAds(dt);
     this._drainMovementEvents();
     this.health.update(dt);
@@ -378,30 +333,6 @@ export class PlayerSystem {
     this.lowHealthPass?.sync(this.health);
     this._syncHitbox();
     this._publishState();
-  }
-
-  setFlashlightEnabled(enabled: boolean): void {
-    this.flashlightOn = enabled && !this.health.dead;
-    this.flashlight.intensity = this.flashlightOn ? FLASHLIGHT.intensity : 0;
-    this.flashlight.shadow.needsUpdate = this.flashlightOn;
-  }
-
-  lateUpdate(): void {
-    const camera = this.ctx.camera;
-    this.flashlight.position.copy(camera.position);
-    this.flashlight.target.position
-      .set(0, 0, -1)
-      .applyQuaternion(camera.quaternion)
-      .add(camera.position);
-    this.flashlight.shadow.needsUpdate = this.flashlightOn;
-  }
-
-  async prewarmMaterials(ctx: PlayerContext): Promise<{ ok: boolean; reason?: string }> {
-    this.lateUpdate();
-    // Weapons already warm the world casters. Survival also needs the skinned caster.
-    const result = (await ctx.peek('ai')?.prewarmShadowCaster(this.flashlight)) ?? { ok: true };
-    this.flashlight.shadow.needsUpdate = false;
-    return result;
   }
 
   /** Lock gameplay and stage the overhead death shot exactly once. */
@@ -639,13 +570,7 @@ export class PlayerSystem {
   }
 
   _onDamageDealt(e: PlayerEventsMap['damage:dealt']): void {
-    const t = e.target;
-    if (
-      t !== this &&
-      t !== 'player' &&
-      !(typeof t === 'object' && t !== null && 'isPlayer' in t && t.isPlayer === true)
-    )
-      return;
+    if (e.target !== this) return;
     // Direction indicators need the *shooter*, not the impact point: `ai` sets
     // `point` to where the round landed (which is the player), and `from` to the
     // muzzle. Using `point` pinned every arc to dead ahead.
@@ -676,7 +601,7 @@ export class PlayerSystem {
   }
 
   _onBulletSegment(e: PlayerEventsMap['bullet:segment']): void {
-    if (this.health.dead || e.shooter === this || e.shooter === 'player') return;
+    if (this.health.dead || e.shooter === this) return;
     if (e.shot && this._nearMissShots.includes(e.shot)) return;
     const eye = this.ctx.camera.position;
     const dx = e.to.x - e.from.x,
@@ -910,7 +835,6 @@ export class PlayerSystem {
   }
 
   respawn(index = 0): void {
-    this.setFlashlightEnabled(false);
     const world = this.ctx.peek('world');
     const sp = world?.spawn(index);
     this.health.reset(true);
@@ -1033,8 +957,6 @@ export class PlayerSystem {
       this.physics?.removeCollider(this.hitbox);
       this.hitbox = null;
     }
-    this.ctx.scene.remove(this.flashlight, this.flashlight.target);
-    this.flashlight.shadow.dispose();
     this._unregisterPass?.();
     this.lowHealthPass?.dispose();
     this.lowHealthPass = null;

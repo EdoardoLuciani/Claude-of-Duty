@@ -52,7 +52,6 @@ function fixture(dead: boolean, stance: PlayerStance): RespawnFixture {
   player.rig = new CameraRig(ctx);
   player.health = new Health(ctx, player.rig);
   player.healCtrl = new HealController(player);
-  player.flashlight = new THREE.SpotLight();
   player.hitbox = new Collider({ owner: player });
   player.movement.teleport(-35, 0, -45);
   player.movement.stance = stance;

@@ -13,21 +13,18 @@
  * Usage: bun tools/build-assets.ts [--force]   Env: BLENDER, GLTFPACK tool paths.
  */
 import { spawn, spawnSync, type StdioOptions } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import {
   closeSync,
   existsSync,
   mkdirSync,
   openSync,
   readFileSync,
-  readdirSync,
   rmSync,
-  statSync,
   writeFileSync,
   writeSync,
 } from 'node:fs';
 import { availableParallelism } from 'node:os';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { REVISION } from 'three';
@@ -52,9 +49,9 @@ import {
   ASSET_ROOT as SOLDIERS,
   BLENDER_VERSION,
   SOURCE_INPUTS as SOLDIER_INPUTS,
-  canonicalText,
   soldierProductPaths,
 } from './blender/soldiers/export.ts';
+import { blenderInputFiles, hashAssetInputs } from './lib/asset-inputs.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CACHE = join(ROOT, '.cache', 'assets');
@@ -66,7 +63,7 @@ const CORES = availableParallelism();
 const JOBS = Math.max(1, Math.min(4, Math.floor(CORES / 4)));
 const THREADS = String(Math.max(1, Math.floor(CORES / JOBS)));
 
-const blender = (script: string): [string, ...string[]] => [
+const blender = (script: string, ...args: string[]): [string, ...string[]] => [
   BLENDER,
   '-b',
   '-t',
@@ -75,6 +72,7 @@ const blender = (script: string): [string, ...string[]] => [
   '1',
   '--python',
   script,
+  ...args,
 ];
 const bun = (...args: string[]): [string, ...string[]] => [process.execPath, ...args];
 
@@ -92,7 +90,7 @@ const ARMS: AssetStep = {
   ],
 };
 
-export const SOLDIER_STEP: AssetStep = {
+const SOLDIER_STEP: AssetStep = {
   id: 'soldiers',
   inputs: [...SOLDIER_INPUTS],
   salt: [REVISION],
@@ -112,52 +110,56 @@ const SPENT_HULL_STEP: AssetStep = {
   commands: [blender('tools/blender/spent_hull/build.py'), bun('tools/blender/spent_hull/cook.ts')],
 };
 
-const STANDALONE_TOOLS: Partial<Record<ModelId, string[]>> = {
-  intel_case: ['tools/blender/intel_case'],
-  ammo_pickup: ['tools/blender/ammo_pickup'],
-  m67: ['tools/blender/m67'],
-  srd762ti: ['tools/blender/suppressor', 'tools/blender/can.py'],
-  suppressor9mm: ['tools/blender/suppressor9mm', 'tools/blender/can.py'],
-  suppressor338: ['tools/blender/suppressor338', 'tools/blender/can.py'],
-  suppressor12g: ['tools/blender/suppressor12g', 'tools/blender/can.py'],
-  acog: [
-    'tools/blender/acog',
-    'tools/blender/mcx/primitives.py',
-    'tools/blender/mcx/materials.py',
-    'tools/blender/mcx/export.py',
-    'tools/blender/mcx/finishes.py',
-  ],
-  scope: ['tools/blender/scope'],
-  rmr: ['tools/blender/rmr'],
-  exps3: ['tools/blender/exps3'],
-  tor_mini: ['tools/blender/tor_mini'],
-  field_radio: ['tools/blender/field_radio/build.py'],
+/** A standalone Blender build: `tools` starts with the build script or its directory, plus
+ * any data it reads; imported `tools/blender` modules are found by `inputFiles`. `args`
+ * follow `--` on the Blender command line. */
+interface StandaloneBuild {
+  tools: string[];
+  args?: readonly string[];
+}
+const STANDALONE_BUILDS: Partial<Record<ModelId, StandaloneBuild>> = {
+  intel_case: { tools: ['tools/blender/intel_case'] },
+  ammo_pickup: { tools: ['tools/blender/ammo_pickup'] },
+  m67: { tools: ['tools/blender/m67'] },
+  srd762ti: { tools: ['tools/blender/suppressor'] },
+  suppressor9mm: { tools: ['tools/blender/suppressor9mm'] },
+  suppressor338: { tools: ['tools/blender/suppressor338'] },
+  suppressor12g: { tools: ['tools/blender/suppressor12g'] },
+  m4_72: { tools: ['tools/blender/muzzle_brakes/build.py'] },
+  acog: { tools: ['tools/blender/acog'] },
+  scope: { tools: ['tools/blender/scope'] },
+  railway: { tools: ['tools/blender/railway'] },
+  exps3: { tools: ['tools/blender/exps3'] },
+  tor_mini: { tools: ['tools/blender/tor_mini'] },
+  tlr_rm1: { tools: ['tools/blender/tlr_rm1'], args: ['--', '--optimize'] },
+  dd_vertical: { tools: ['tools/blender/foregrips/build.py'], args: ['--', 'dd_vertical'] },
+  afg2: { tools: ['tools/blender/foregrips/build.py'], args: ['--', 'afg2'] },
+  field_radio: { tools: ['tools/blender/field_radio/build.py'] },
 };
 
 /** One Blender build plus its gltfpack cook for a MODEL_COOKS entry. */
 function cookStep(id: ModelId, salt: string[]): AssetStep {
   const { directory, source, output } = MODEL_COOKS[id];
   const authored = authoredDirectory(id);
-  // Weapons also depend on the shared review-arm baker and hand calibration helper.
-  const tools = STANDALONE_TOOLS[id] ?? [
+  const build = STANDALONE_BUILDS[id];
+  const args = build?.args ?? [];
+  // Weapons also depend on the hand calibration helper and its committed calibration.
+  const tools = build?.tools ?? [
     `tools/blender/${id}`,
-    'tools/blender/review_hands.py',
     'tools/blender/hand-reference.ts',
+    ...(authored ? [`${authored}/hand-reference.json`] : []),
   ];
   return {
     id,
-    inputs:
-      id === 'field_radio'
-        ? tools
-        : [
-            ...tools,
-            ...(id === 'm67' || id === 'ammo_pickup' || id === 'intel_case'
-              ? []
-              : ['tools/blender/picatinny.py']),
-            ...(authored ? [`${authored}/hand-reference.json`] : []),
-          ],
+    inputs: tools,
     // Only this model's cook settings, so one profile edit rebuilds one model.
-    salt: [...salt, JSON.stringify(MODEL_COOKS[id]), ...modelCookBaseFlags(id), GLTFPACK_VERSION],
+    salt: [
+      ...salt,
+      JSON.stringify(MODEL_COOKS[id]),
+      ...modelCookBaseFlags(id),
+      GLTFPACK_VERSION,
+      ...args,
+    ],
     // The editable .blend is used by authoring and attachment-fit checks.
     outputs: [
       `${directory}/${source}`,
@@ -165,38 +167,18 @@ function cookStep(id: ModelId, salt: string[]): AssetStep {
       `${directory}/${source.replace(/\.glb$/, '.blend')}`,
     ],
     commands: [
-      blender(tools[0].endsWith('.py') ? tools[0] : `${tools[0]}/build.py`),
+      blender(tools[0].endsWith('.py') ? tools[0] : `${tools[0]}/build.py`, ...args),
       bun('build/models.ts', id),
     ],
   };
 }
 
-function listFiles(path: string): string[] {
-  const abs = join(ROOT, path);
-  if (!statSync(abs).isDirectory()) return [path];
-  return readdirSync(abs, { recursive: true, withFileTypes: true })
-    .filter(
-      (entry): boolean =>
-        entry.isFile() && !entry.name.endsWith('.md') && !entry.parentPath.includes('__pycache__')
-    )
-    .map((entry): string => relative(ROOT, join(entry.parentPath, entry.name)).split(sep).join('/'))
-    .sort();
-}
-
 function inputHash(step: AssetStep): string {
-  const hash = createHash('sha256').update(
-    [RECIPE, BLENDER_VERSION, step.id, ...(step.salt ?? [])].join('\0')
+  return hashAssetInputs(
+    ROOT,
+    [RECIPE, BLENDER_VERSION, step.id, ...(step.salt ?? [])],
+    blenderInputFiles(ROOT, step.inputs)
   );
-  for (const path of step.inputs.flatMap(listFiles)) {
-    const bytes = readFileSync(join(ROOT, path));
-    // Normalize text checkouts without decoding the binary Blender dependencies.
-    hash
-      .update(path)
-      .update('\0')
-      .update(path.endsWith('.blend') ? bytes : canonicalText(bytes))
-      .update('\0');
-  }
-  return hash.digest('hex');
 }
 
 let blenderChecked = false;
@@ -306,9 +288,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       await pool([
         ...Object.keys(MODEL_COOKS)
           .filter(isModelId)
-          .filter((id): boolean => !Object.hasOwn(STANDALONE_TOOLS, id))
+          .filter((id): boolean => !Object.hasOwn(STANDALONE_BUILDS, id))
           .map((id): AssetStep => cookStep(id, [armsHash])),
-        ...Object.keys(STANDALONE_TOOLS)
+        ...Object.keys(STANDALONE_BUILDS)
           .filter(isModelId)
           .map((id): AssetStep => cookStep(id, [])),
         SOLDIER_STEP,

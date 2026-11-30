@@ -94,8 +94,11 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
             t=ad.nla_tracks.new();t.name=name;st=t.strips.new(name,0,a);st.action_frame_start=0;st.action_frame_end=math.ceil(clips[name]['frames'][1]);st.extrapolation='HOLD';st.blend_type='REPLACE';ad.action=None;t.mute=True
     def relaxed(side):
         p=copy.deepcopy(ref['sides'][side]['grip']);p['fingers']=[[.15,.25,.18],[.20,.30,.20],[.25,.32,.24],[.32,.36,.27]];p['thumb']=[.12,.20];return p
-    def indexed():
-        p=copy.deepcopy(ref['sides']['right']['grip']);p['fingers'][0]=[-.05,.10,.15];p['fingerSpread'][0]=.22;return p
+    def index_pose(angles,spread):
+        p=copy.deepcopy(ref['sides']['right']['grip']);p['fingers'][0]=angles;p['fingerSpread'][0]=spread;return p
+    indexed=index_pose((.205,.08,.12),.03)
+    # Retract past the guard before extending the index alongside the receiver.
+    clear_guard=index_pose((.273,.113,.388),.270)
     def contact(name,time,pos=None):
         data=ref[name];pose('left',time,pos or data['pos'],Quaternion((data['quaternion'][3],*data['quaternion'][:3])),data['pose'])
     release=Vector(ref['grips']['left']['pos'])+Vector((0,-.065,0))
@@ -108,8 +111,10 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
         for t,z in [(0,.050),(.014,0),(.042,.058),(.068,.050),(duration,.050)]:key(bolt,t,(0,0,z))
         for t,a in [(0,0),(.010,-10),(.040,-10),(.075,0)]:key(trigger,t,rot=(a,0,0))
         bone_pose(0,0);bone_pose(.008,0);bone_pose(.050,1);bone_pose(duration,1)
-        p=copy.deepcopy(ref['sides']['right']['grip']);p['fingers'][0]=[a+.03 for a in p['fingers'][0]]
-        pose('right',.010,p=p);pose('right',.040,p=p);pose('right',duration)
+        # Follow the moving trigger with the pad, not a uniform curl that
+        # drives the whole index knuckle into the grip.
+        p=index_pose((.394,.225,.567),.463)
+        pose('right',.010,p=p);pose('right',.040,p=p);pose('right',.075)
         clips[name]['events']=[{'time':.014,'event':'review_ignition'},{'time':.042,'event':'review_feed'}];finish(name)
     for name,d,empty in [('Reload_Tactical',3.4,False),('Reload_Empty',4.8,True)]:
         begin(name,d)
@@ -123,7 +128,8 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
         for k,loc,s in [(0,(0,0,0),1),(.25,(0,0,0),1),(.28,(-.04,-.035,0),1),(.38,(-.08,-.25,.06),0),(.995,(0,0,0),0),(1,(0,0,0),1)]:key(pouch,k*d,loc,scale=s)
         for k,loc,s in [(0,(-.08,-.25,.06),0),(.40,(-.08,-.25,.06),1),(.49,(-.045,-.12,.02),1),(.57,(0,0,0),1),(.995,(0,0,0),1),(1,(0,0,0),0)]:key(spare,k*d,loc,scale=s)
         for k,load in [(0,0 if empty else 1),(.23,0),(.69,0),(.70,1),(1,1)]:bone_pose(k*d,load=load)
-        for k in (.08,.40,.75,.94):pose('right',k*d,p=indexed())
+        for k in (.04,.97):pose('right',k*d,p=clear_guard)
+        for k in (.08,.40,.75,.94):pose('right',k*d,p=indexed)
         # Keep the fingers curled until below and outboard of the lower rail.
         pose('left',.025*d,release)
         pose('left',.05*d,outboard)
@@ -178,18 +184,27 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
             end.handle_left_type='FREE';end.handle_left=expected.keyframe_points[3].handle_left
             curve.update();bpy.data.actions.remove(reference)
 
-    begin('Inspect',3.6)
-    for t,loc,rot in [(.45,(-.02,.065,-.12),(-10,-40,12)),(1.20,(-.02,.065,-.12),(-10,-40,12)),(1.95,(-.03,.06,-.13),(6,40,-12)),(2.75,(-.03,.06,-.13),(6,40,-12)),(3.45,(0,0,0),(0,0,0))]:key(rig,t,loc,rot)
-    for t in (.2,.9,1.8,3.2):pose('right',t,p=indexed())
-    pose('left',.05,release)
-    pose('left',.12,outboard)
-    for t,pos in [(.35,[-.26,-.10,-.23]),(.8,[-.26,-.17,-.17]),(2.9,[-.26,-.17,-.17]),(3.1,outboard),(3.28,outboard),(3.38,release),(3.45,ref['grips']['left']['pos'])]:pose('left',t,pos,p=relaxed('left') if t<3.2 else None)
-    key(bolt,0,(0,0,.050));key(bolt,3.6,(0,0,.050));clips['Inspect']['events']=[{'time':3.582,'event':'end'}];finish('Inspect')
+    # Let the feed side settle before rolling the supported receiver over.
+    d=5;begin('Inspect',d)
+    for phase,loc,rot in [
+        (.07,(.010,-.019,-.064),(-6,8,2)),
+        (.18,(.020,.058,-.176),(7,47,-7)),
+        (.27,(.012,.067,-.179),(9,57,-13)),
+        (.43,(-.001,.058,-.175),(8,53,-8)),
+        (.54,(-.015,.039,-.174),(22,49,29)),
+        (.66,(-.036,.054,-.188),(42,44,79)),
+        (.79,(-.033,.054,-.180),(39,42,75)),
+        (.88,(-.009,.026,-.114),(23,33,39)),
+        (.97,(0,0,0),(0,0,0)),
+    ]:key(rig,phase*d,loc,rot)
+    key(bolt,0,(0,0,.050));key(bolt,d,(0,0,.050))
+    clips['Inspect']['events']=[{'time':.995*d,'event':'end'}];finish('Inspect')
     for name,d,drawing in [('Draw',.75,True),('Holster',.5,False)]:
         begin(name,d)
         for k,a in ([(0,1),(.25,.78),(.78,.04),(.93,0),(1,0)] if drawing else [(0,0),(.2,.08),(.75,.8),(1,1)]):
             key(rig,k*d,(.025*a,-.15*a,.24*a),(-22*a,20*a,12*a));pos=Vector(ref['grips']['left']['pos'])+Vector((-.08*a,-.055*a,0))
-            pose('left',k*d,pos,p=relaxed('left') if a>.2 else None);pose('right',k*d,p=indexed() if a>.2 else None)
+            pose('left',k*d,pos,p=relaxed('left') if a>.2 else None);pose('right',k*d,p=indexed if a>.2 else None)
+        pose('right',(.515 if drawing else .475)*d,p=clear_guard)
         key(bolt,0,(0,0,.050));key(bolt,d,(0,0,.050));clips[name]['events']=[{'time':.995*d,'event':'end'}];finish(name)
     # Shared review skins are baked from these controls, never exported.
     author_review_hands(root,rig,hand_controls,all_parts,clips,basis=C,label='EVOLYS')

@@ -2,11 +2,16 @@ import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
 
-import { BASE_ATTACHMENTS } from '../../src/weapons/attachment-rules.ts';
+import { BASE_ATTACHMENTS, buildDef, OPTIC_IDS } from '../../src/weapons/attachment-rules.ts';
 import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import type { Viewmodel } from '../../src/weapons/viewmodel.ts';
 import { fixture } from '../lib/fixture.ts';
-import { mountableWeapon, opticAsset, rigidAsset } from '../lib/weapon-attachment-fixture.ts';
+import {
+  laserLightAsset,
+  mountableWeapon,
+  opticAsset,
+  rigidAsset,
+} from '../lib/weapon-attachment-fixture.ts';
 
 /**
  * Bun smoke test for the market and armour systems — no browser.
@@ -16,7 +21,7 @@ import { mountableWeapon, opticAsset, rigidAsset } from '../lib/weapon-attachmen
  *   bun test ./tests/smoke/smoke-market.ts
  */
 import { AiSystem } from '../../src/ai/index.ts';
-import { MarketSystem, MARKET_DELAY } from '../../src/market/index.ts';
+import { MarketSystem } from '../../src/market/index.ts';
 import { Health } from '../../src/player/health.ts';
 import { WEAPON_DEFS, WEAPON_IDS, PRIMARY_IDS } from '../../src/weapons/defs.ts';
 import type { WeaponId } from '../../src/weapons/defs.ts';
@@ -43,21 +48,7 @@ weapons.ctx = context;
 weapons.player = player;
 weapons._hasMesh = (): boolean => true;
 weapons.setWeaponImmediate = (): boolean => true;
-const reserves: Record<WeaponId, [number, number]> = {
-  rifle: [30, 90],
-  mcx: [180, 180],
-  pistol: [40, 68],
-  smg: [60, 224],
-  lmg: [150, 150],
-  shotgun: [30, 30],
-  sniper: [30, 30],
-};
-for (const id of WEAPON_IDS) {
-  const state = weapons._makeState(id);
-  state.reserve = reserves[id][0];
-  state.def = { ...state.def, reserve: reserves[id][1] };
-  weapons.states.set(id, state);
-}
+for (const id of WEAPON_IDS) weapons.states.set(id, weapons._makeState(id));
 providers.weapons = weapons;
 providers.player = player;
 
@@ -149,15 +140,15 @@ check('unaffordable purchase is unchanged', !market.buy('armour') && player.heal
 
 // ---- ammo refill ---------------------------------------------------------
 check(
-  'ammo reports 44% and rejects insufficient credits',
-  item('ammo').level === 44 && !market.buy('ammo')
+  'two starting spares report half capacity and reject insufficient credits',
+  item('ammo').level === 50 && !market.buy('ammo')
 );
 market.credits = 99999;
 check('ammo is buyable below full', item('ammo').affordable && market.buy('ammo'));
 check(
   'refill tops reserves and disables itself',
-  weaponState('rifle').reserve === 90 &&
-    weaponState('pistol').reserve === 68 &&
+  weaponState('rifle').spares.length === 4 &&
+    weaponState('pistol').spares.length === 4 &&
     !item('ammo').affordable &&
     !market.buy('ammo') &&
     item('ammo').action === 'max'
@@ -168,7 +159,7 @@ check('closed purchases fail', !market.buy('grenade'));
 // ---- dead player blocks the auto-open ------------------------------------
 context.events.emit('wave:complete', { wave: 2, nextWave: 3, delay: ai.waveDelay }); // arm the timer
 player.dead = true;
-context.time.elapsed += MARKET_DELAY;
+context.time.elapsed += market.getHudState().marketIn;
 market.update();
 check('no open over the death screen', market.open === false);
 player.dead = false;
@@ -260,7 +251,7 @@ check(
 );
 check(
   'P320 offered as a 400-credit secondary',
-  item('pistol').label === 'P320 Compact' &&
+  item('pistol').label === 'P320 Full-Size' &&
     item('pistol').cost === 400 &&
     item('pistol').slot === 'secondary'
 );
@@ -304,7 +295,7 @@ for (const previous of ['smg', 'shotgun'] as const) {
   const pistol = weaponState('pistol');
   pistol.mag = 0;
   pistol.chambered = false;
-  pistol.reserve = 0;
+  pistol.spares.length = 0;
   market.credits = 399;
   check(
     'P320 unaffordable below 400 without charging or swapping',
@@ -330,7 +321,7 @@ for (const previous of ['smg', 'shotgun'] as const) {
     'P320 purchase refreshes ammo and disables duplicate purchase',
     pistol.mag === pistol.def.magSize &&
       pistol.chambered &&
-      pistol.reserve === pistol.def.reserve &&
+      pistol.reserve === 2 * pistol.def.magSize &&
       item('pistol').action === 'equipped' &&
       !item('pistol').affordable &&
       !buyGun('pistol')
@@ -370,14 +361,17 @@ weapons.viewmodel = fixture<Viewmodel>({
   reticle: new THREE.Object3D(),
   scopeOverlay: new THREE.Object3D(),
 });
-Object.assign(weapons, {
-  _attachments: {
-    rmr: opticAsset(),
-    acog: opticAsset(),
-    laser: rigidAsset('SOCKET_laser'),
-    srd762ti: rigidAsset('SOCKET_muzzle'),
-  },
-});
+const attachmentAssets = {
+  railway: opticAsset(),
+  acog: opticAsset(),
+  laser: rigidAsset('SOCKET_laser'),
+  srd762ti: rigidAsset('SOCKET_muzzle'),
+  m4_72: rigidAsset('SOCKET_muzzle'),
+  dd_vertical: rigidAsset(),
+  afg2: rigidAsset(),
+  tlr_rm1: laserLightAsset(),
+};
+Object.assign(weapons, { _attachments: attachmentAssets });
 market.openShop();
 market.credits = 1350;
 assert(market.beginBuild('pistol'));
@@ -388,10 +382,10 @@ assert(
     .every((offer): boolean => !offer.compatible),
   'pistol offers no optic customization'
 );
-for (const optic of ['rmr', 'acog', 'scope', 'exps3'] as const)
+for (const optic of OPTIC_IDS)
   assert(!market.setBuild({ ...BASE_ATTACHMENTS, optic }), `${optic} cannot replace pistol irons`);
 assert(
-  market.setBuild({ optic: null, rail: 'laser', muzzle: 'suppressor' }),
+  market.setBuild({ ...BASE_ATTACHMENTS, rail: 'laser', muzzle: 'suppressor' }),
   'pistol laser and suppressor remain compatible together'
 );
 assert.deepEqual(
@@ -400,7 +394,7 @@ assert.deepEqual(
   'draft preserves pistol irons'
 );
 market.cancelBuild();
-const redDotLaser = { ...BASE_ATTACHMENTS, optic: 'rmr', rail: 'laser' } as const;
+const redDotLaser = { ...BASE_ATTACHMENTS, optic: 'railway', rail: 'laser' } as const;
 assert(market.beginBuild('rifle') && market.setBuild(redDotLaser));
 assert.equal(market.getHudState().build?.total, 450, 'owned gun charges attachments only');
 assert.equal(weapons.getAttachments('rifle'), BASE_ATTACHMENTS, 'draft does not equip');
@@ -408,6 +402,133 @@ market.cancelBuild();
 assert.equal(market.credits, 1350);
 assert.equal(weapons.getAttachments('rifle'), BASE_ATTACHMENTS);
 assert(!market.confirmBuild());
+
+// The grip is a separate slot. Preview math and the live build agree, while
+// removing it leaves the selected rail module in place and does not refund it.
+const gripBuild = { ...BASE_ATTACHMENTS, foregrip: 'dd_vertical' } as const;
+assert(market.beginBuild('pistol'));
+assert(!market.setBuild(gripBuild), 'P320 rejects a foregrip draft');
+assert.equal(market.getHudState().build?.config.foregrip, null);
+assert(!weapons.applyBuild('pistol', gripBuild));
+assert.equal(market.credits, 1350);
+assert(market.beginBuild('rifle'));
+class InheritedGrip {
+  readonly optic = null;
+  readonly muzzle = null;
+  readonly rail = null;
+  get foregrip(): 'dd_vertical' {
+    return 'dd_vertical';
+  }
+}
+const inheritedGrip = new InheritedGrip();
+assert(!market.setBuild(inheritedGrip));
+assert(!weapons.setAttachments('rifle', inheritedGrip));
+assert.equal(weapons.getAttachments('rifle'), BASE_ATTACHMENTS);
+assert.equal(market.credits, 1350);
+const { dd_vertical: gripAsset, ...withoutGrip } = attachmentAssets;
+Object.assign(weapons, { _attachments: withoutGrip });
+assert(market.setBuild(gripBuild));
+assert(!market.confirmBuild(), 'an unavailable grip must not charge');
+assert.equal(market.credits, 1350);
+Object.assign(weapons, { _attachments: attachmentAssets });
+const gripOffer = market
+  .getHudState()
+  .attachments.find((offer): boolean => offer.id === 'dd_vertical');
+assert(gripOffer?.compatible && gripOffer.available);
+const rifleEntryForGrip = entries.get('rifle');
+assert(rifleEntryForGrip);
+const b = buildDef('rifle', BASE_ATTACHMENTS);
+const g = buildDef('rifle', gripBuild);
+assert(g.recoil.pitch < b.recoil.pitch && g.recoil.yaw < b.recoil.yaw && g.adsTime > b.adsTime);
+assert.equal(g.damage, b.damage);
+assert.equal(g.muzzleVelocity, b.muzzleVelocity);
+assert.equal(rifleEntryForGrip.slotGroups.foregrip.parent, null, 'draft does not mount the grip');
+assert(market.setBuild({ ...gripBuild, rail: 'laser' }) && market.confirmBuild());
+const mountedGrip = rifleEntryForGrip.slotGroups.foregrip;
+assert.equal(mountedGrip.parent?.name, 'MOUNT_foregrip');
+assert.equal(gripAsset.scene.parent, null, 'the mount owns a clone, not the shared asset');
+assert.equal(market.credits, 1350 - gripOffer.cost - 200);
+assert.deepEqual(weaponState('rifle').def, g, 'laser does not change the grip handling');
+const discarded = (slot: string): string | null | undefined =>
+  market.getHudState().build?.slots.find((line): boolean => line.slot === slot)?.discarded;
+const angledBuild = { ...BASE_ATTACHMENTS, rail: 'laser', foregrip: 'afg2' } as const;
+assert(market.beginBuild('pistol') && !market.setBuild(angledBuild));
+for (const id of ['lmg', 'mcx', 'smg', 'sniper'] as const) {
+  assert(market.beginBuild(id));
+  assert(market.setBuild(angledBuild), `${id}: AFG-2 clears the TOR Mini`);
+  assert(market.setBuild({ ...angledBuild, rail: 'tlr_rm1' }), `${id}: AFG-2 clears the TLR RM 1`);
+}
+assert(market.beginBuild('rifle') && market.setBuild(angledBuild));
+assert.equal(discarded('foregrip'), 'DD Vertical');
+const angledPrice = market.getHudState().build?.total;
+assert(angledPrice);
+assert.equal(
+  rifleEntryForGrip.slotGroups.foregrip,
+  mountedGrip,
+  'the draft does not replace the grip'
+);
+assert(market.confirmBuild());
+const angledMount = rifleEntryForGrip.slotGroups.foregrip;
+assert.equal(mountedGrip.parent, null);
+assert.equal(angledMount.parent?.name, 'MOUNT_foregrip');
+assert.notEqual(angledMount.position.z, mountedGrip.position.z, 'the new grip uses its own groove');
+const angledStats = buildDef('rifle', angledBuild);
+assert.deepEqual(weaponState('rifle').def, angledStats);
+assert(g.recoil.pitch < angledStats.recoil.pitch && angledStats.recoil.pitch < b.recoil.pitch);
+assert(b.adsTime < angledStats.adsTime && angledStats.adsTime < g.adsTime);
+assert.equal(angledStats.damage, b.damage);
+assert.equal(angledStats.muzzleVelocity, b.muzzleVelocity);
+assert.equal(weapons.getAttachments('rifle').rail, 'laser');
+assert(market.setBuild({ ...BASE_ATTACHMENTS, rail: 'laser' }));
+assert.equal(discarded('foregrip'), 'AFG-2');
+assert(market.confirmBuild() && angledMount.parent === null);
+assert.equal(weapons.getAttachments('rifle').rail, 'laser');
+assert.equal(market.credits, 1350 - gripOffer.cost - 200 - angledPrice, 'removal gives no refund');
+assert.deepEqual(weaponState('rifle').def, b);
+assert(market.setBuild(BASE_ATTACHMENTS) && market.confirmBuild());
+market.credits = 1350;
+
+const rifle = weaponState('rifle');
+const rifleBase = buildDef('rifle', BASE_ATTACHMENTS);
+const { pitch, yaw } = rifleBase.recoil;
+const riflePattern = rifle.pattern.slice();
+const rifleScene = entries.get('rifle')?.model.scene;
+const rifleMount = rifleScene?.getObjectByName('MOUNT_muzzle');
+const rifleStock = rifleScene?.getObjectByName('MUZZLE_device');
+assert(rifleScene && rifleMount && rifleStock);
+const adapter = Object.assign(new THREE.Object3D(), { name: 'MUZZLE_device_removed' });
+adapter.visible = false;
+rifleScene.add(adapter);
+
+const brake = { ...BASE_ATTACHMENTS, muzzle: 'm4_72' } as const;
+assert(market.beginBuild('pistol') && !market.setBuild(brake), 'no unverified brake fits');
+assert(market.beginBuild('rifle') && market.setBuild(brake));
+assert.equal(rifle.attachments.muzzle, null, 'draft never equips');
+const preview = buildDef('rifle', brake);
+assert(preview.recoil.pitch < pitch);
+assert.equal(preview.recoil.yaw, yaw);
+assert(preview.adsTime > rifleBase.adsTime);
+assert.equal(preview.damage, rifleBase.damage);
+assert.equal(preview.muzzleVelocity, rifleBase.muzzleVelocity);
+assert.equal(preview.suppressed, false);
+assert(market.confirmBuild());
+assert.equal(market.credits, 1050);
+assert.deepEqual(rifle.def, preview, 'market draft and gameplay share tuning');
+assert.equal(rifleMount.children.length, 1);
+assert(!rifleStock.visible && !adapter.visible, 'the brake does not use the can adapter');
+assert(Math.abs(rifle.pattern[0] / riflePattern[0] - preview.recoil.pitch / pitch) < 1e-6);
+assert.equal(rifle.pattern[1], riflePattern[1]);
+
+assert(market.setBuild({ ...BASE_ATTACHMENTS, muzzle: 'suppressor' }) && market.confirmBuild());
+assert.equal(rifleMount.children.length, 1, 'switching replaces rather than stacking a muzzle');
+assert(!rifleStock.visible && adapter.visible, 'the suppressor still uses its adapter');
+assert(market.setBuild(BASE_ATTACHMENTS) && market.confirmBuild());
+assert(rifleStock.visible && !adapter.visible);
+assert.deepEqual(rifle.def, rifleBase);
+assert.deepEqual(rifle.pattern, riflePattern);
+assert.equal(rifleMount.children.length, 0);
+market.credits = 1350;
+
 assert(market.beginBuild('lmg') && market.setBuild(redDotLaser));
 const hudBuild = market.getHudState().build;
 assert(hudBuild);
@@ -426,9 +547,13 @@ assert(!market.confirmBuild(), 'unchanged build cannot be purchased twice');
 market.credits = 400;
 assert(market.setBuild({ ...redDotLaser, optic: 'acog' }));
 assert.equal(market.getHudState().build?.total, 400);
-assert.equal(market.getHudState().build?.slots[0].discarded, 'Red dot');
+assert.equal(market.getHudState().build?.slots[0].discarded, 'Railway');
 market.cancelBuild();
-assert.equal(weapons.getAttachments('lmg').optic, 'rmr', 'cancel preserves replaced attachment');
+assert.equal(
+  weapons.getAttachments('lmg').optic,
+  'railway',
+  'cancel preserves replaced attachment'
+);
 assert(market.beginBuild('lmg') && market.setBuild({ ...redDotLaser, optic: 'acog' }));
 assert(market.confirmBuild());
 assert.equal(market.credits, 0, 'replacement gives no refund');
@@ -442,12 +567,53 @@ assert.equal(market.credits, 0);
 assert(weaponState('lmg').def.suppressed, 'a mounted can suppresses fire audio/FX');
 assert(market.setBuild(BASE_ATTACHMENTS) && market.confirmBuild());
 assert.equal(weaponState('lmg').def.suppressed, false, 'removal restores the unsuppressed gun');
+
+// Both modules use one shared side seat on the EVOLYS.
+const lmgEntry = entries.get('lmg');
+assert(lmgEntry);
+const side = lmgEntry.model.root.getObjectByName('MOUNT_rail');
+assert(side);
+market.credits = 800;
+assert(market.setBuild(angledBuild) && market.confirmBuild());
+const tor = lmgEntry.slotGroups.rail;
+assert.equal(tor.parent, side);
+assert.equal(lmgEntry.slotGroups.foregrip.parent?.name, 'MOUNT_foregrip');
+assert(lmgEntry.laserEmitter && weaponState('lmg').laserEnabled);
+const combo = { ...angledBuild, rail: 'tlr_rm1' } as const;
+assert(market.setBuild(combo));
+assert.equal(discarded('rail'), 'TOR Mini');
+assert.equal(market.credits, 400);
+assert.equal(lmgEntry.slotGroups.rail, tor, 'preview does not replace the active module');
+market.credits = 399;
+assert(!market.confirmBuild());
+assert.equal(market.credits, 399);
+assert.equal(weapons.getAttachments('lmg').rail, 'laser');
+market.credits = 400;
+assert(market.confirmBuild());
+assert.equal(market.credits, 0, 'no refund for the replaced TOR Mini');
+assert.equal(tor.parent, null);
+assert.equal(lmgEntry.slotGroups.rail.parent, side);
+assert.equal(lmgEntry.slotGroups.foregrip.parent?.name, 'MOUNT_foregrip');
+assert.equal(weapons.getAttachments('lmg').foregrip, 'afg2');
+assert(
+  lmgEntry.laserEmitter && lmgEntry.flashlightEmitter,
+  'the purchased combo mounts both emitters'
+);
+assert(!weaponState('lmg').laserEnabled, 'the combo starts with its laser off');
+assert(market.setBuild(BASE_ATTACHMENTS) && market.confirmBuild());
+assert.equal(side.children.length, 0);
+assert.equal(market.credits, 0);
 // Confirming changes handling; removal restores the same live definition in place.
 const authoredLmg = structuredClone(WEAPON_DEFS.lmg);
 const liveDef = weaponState('lmg').def;
 const baseDef = structuredClone(liveDef);
 const basePattern = weaponState('lmg').pattern;
-const fullBuild = { optic: 'acog', muzzle: 'suppressor', rail: 'laser' } as const;
+const fullBuild = {
+  ...BASE_ATTACHMENTS,
+  optic: 'acog',
+  muzzle: 'suppressor',
+  rail: 'laser',
+} as const;
 market.credits = 950;
 assert(market.setBuild(fullBuild) && market.confirmBuild());
 assert(liveDef.adsTime > baseDef.adsTime, 'fitted build takes longer to aim');

@@ -7,7 +7,7 @@ visual/animation/gameplay acceptance is pending.
 [Shared workflow](../README.md)
 
 The adapter converts +X-forward/+Z-up/−Y-right once and samples eight clips with
-unchanged timelines/events and calibrated grip endpoints. Draw/holster support-hand
+calibrated grip endpoints. The two-sided inspect keeps both hands on the weapon. Draw/holster support-hand
 approaches move below/outboard of the PM II; holster releases early and returns
 after the objective clears. Ordinary meshes retain independent mechanisms,
 magazines and rounds.
@@ -45,14 +45,16 @@ folded flat for any mounted optic.
 | Rail   | `MOUNT_rail`, bore-forward        | TOR Mini `laser`               |
 
 Optic and muzzle frames rotate Blender +Y forward onto weapon +X; the adapter
-preserves canonical shared-attachment locals at all three mount boundaries. RMR and
+preserves canonical shared-attachment locals at all three mount boundaries. Railway and
 ACOG clear the deployed irons; the PM II needs them folded. The can swaps
 `MUZZLE_device` (thread protector) for `MUZZLE_device_removed` (an adapter sleeve
 bridging the crown to the shared rear mount); see the
 [shared calibre decision](../suppressor/README.md). The short Picatinny rail
 sits back from the front lip on the upper-right handguard chamfer and stays
 visible with or without the laser. The TOR Mini shares the rail's cant and
-still points along the bore.
+still points along the bore. The separate underside Picatinny adapter is also
+part of the base handguard. The DD Vertical and AFG-2 share `MOUNT_foregrip`
+and use different grooves. The stock support hand opens and closes below this rail.
 
 `check.py` verifies catalog seating, iron clashes, both iron states, concurrent
 slots, fixed surfaces, every clip's mechanisms and deformed hands at 120 Hz, plus

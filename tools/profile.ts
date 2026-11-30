@@ -5,6 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { attachmentParam } from '../src/dev/attachments.ts';
+import { RAIL_IDS } from '../src/weapons/attachment-rules.ts';
 import {
   REPO_ROOT,
   collectBrowserErrors,
@@ -68,9 +70,10 @@ assert(
   Object.keys(args).every((key): boolean => options.includes(key)),
   `Supported options: ${options.join(', ')}`
 );
+const rail = args.rail ?? 'none';
 assert(
-  args.rail === undefined || args.rail === 'none' || args.rail === 'laser',
-  'rail must be none or laser'
+  rail === 'none' || RAIL_IDS.some((id): boolean => id === rail),
+  `rail must be one of: none, ${RAIL_IDS.join(', ')}`
 );
 const port = Number(args.port ?? 8080),
   width = Number(args.w ?? 1280),
@@ -141,7 +144,7 @@ try {
   collectBrowserErrors(page, errors);
   const start = performance.now();
   await page.goto(
-    `http://127.0.0.1:${port}/?capture=1&lockstep=1&q=${quality}&attachmentRail=${args.rail ?? 'none'}${args['worker-profile'] ? '&aiWorkerProfile=1' : ''}`,
+    `http://127.0.0.1:${port}/?capture=1&lockstep=1&q=${quality}&${attachmentParam('rail')}=${rail}${args['worker-profile'] ? '&aiWorkerProfile=1' : ''}`,
     { waitUntil: 'domcontentloaded' }
   );
   await waitForGame(page);
@@ -183,7 +186,7 @@ try {
         captureStep = Object.getOwnPropertyDescriptor(engine, 'step');
       let fixture: ReturnType<typeof createCombatProfile> | null = null;
       let measuredElapsed: number | null = null;
-      const samples: FrameSample[] = []; // waitForGame already installed __NATIVE_BUILDS__.
+      const samples: FrameSample[] = []; // waitForGame already installed __NATIVE_BUILD_OBSERVER__.
       const stages: ProfileStage[] = [];
       const restores: Array<() => void> = [];
       let sampleIndex = -1;
@@ -309,7 +312,7 @@ try {
           fixture.before(i, realtime ? actionFrame : i);
           // Snapshot scalars: engine.step() mutates these counters through Three's
           // renderer. The deltas below are not same-value operands (DeepScan).
-          const before = window.__NATIVE_BUILDS__,
+          const before = window.__NATIVE_BUILD_OBSERVER__.count ?? 0,
             calls = renderer.info.render.calls,
             draws = renderer.info.render.drawCalls;
           renderMs = 0;
@@ -372,7 +375,7 @@ try {
                     reloading: weapons.reloading,
                   }
                 : {}),
-              nodeBuilders: window.__NATIVE_BUILDS__ - before,
+              nodeBuilders: (window.__NATIVE_BUILD_OBSERVER__.count ?? 0) - before,
               calls: renderer.info.render.calls - calls,
               draws: renderer.info.render.drawCalls - draws,
               geometries: renderer.info.memory.geometries,
@@ -593,7 +596,7 @@ try {
     dirty,
     browserExecutable: args.executable ?? full ?? 'Playwright default',
     queryTrial: args['query-trial'] ?? null,
-    rail: args.rail ?? 'none',
+    rail,
     frames,
     warmup,
     width,

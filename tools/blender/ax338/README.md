@@ -13,6 +13,8 @@ Ordinary meshes retain nine clips, independent magazines and `IRON_sights`.
 Preserve 60°/100 mm bolt motion, the 1.1 s cycle, 2.8/3.6 s reloads, events,
 STEP visibility and spent-ammo persistence. Runtime sampling normalizes rotations.
 The registered cook uses 16-bit colors/positions without added simplification.
+Inspect shows the bolt side first, then the other receiver side. Both hands stay
+on the rifle and the bolt remains closed.
 
 Run from the repository root with Blender 5.3.0 and gltfpack 1.3:
 
@@ -30,14 +32,18 @@ before running the attachment checks (normal `bun run build` does this).
 
 Game-frame metres, +Y up / -Z forward, under `AX338_RIG`:
 
-| Datum          | Contract                                                                                    |
-| -------------- | ------------------------------------------------------------------------------------------- |
-| `SOCKET_sight` | Rear aperture centre, aligned with the front post tip                                       |
-| `MOUNT_optic`  | Identity orientation; actual top-rail tooth contact plane                                   |
-| `MOUNT_muzzle` | Barrel-crown seating plane for the dedicated .338 can; identity, unit scale                 |
-| `MOUNT_rail`   | Right-side KeySlot/Picatinny adapter ahead of the support hand; local +Y points inward (-X) |
+| Datum            | Contract                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------- |
+| `SOCKET_sight`   | Rear aperture centre, aligned with the front post tip                                       |
+| `MOUNT_optic`    | Identity orientation; actual top-rail tooth contact plane                                   |
+| `MOUNT_muzzle`   | Barrel-crown seating plane for the dedicated .338 can; identity, unit scale                 |
+| `MOUNT_rail`     | Right-side KeySlot/Picatinny adapter ahead of the support hand; local +Y points inward (-X) |
+| `MOUNT_foregrip` | Fixed underside Picatinny adapter shared by the DD Vertical and AFG-2                       |
 
-Irons are one removable `IRON_sights` assembly with no replacement part. RMR and
+The underside adapter is part of the base forend and stays visible independently
+of the side laser.
+
+Irons are one removable `IRON_sights` assembly with no replacement part. Railway and
 ACOG clear the installed irons; the PM II crosses the rear aperture, and any mounted
 optic hides the irons at runtime.
 

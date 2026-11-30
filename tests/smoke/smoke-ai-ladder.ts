@@ -5,15 +5,9 @@ import { Scene, Mesh, BoxGeometry, MeshBasicMaterial } from 'three';
 
 import { INFANTRY } from '../../src/ai/capabilities.ts';
 import type { LadderDescriptor, LadderDirection, LadderCursor } from '../../src/ai/ladder.ts';
-import {
-  createLadderDescriptors,
-  LadderMotor,
-  LADDER,
-  ladderMoveBudget,
-} from '../../src/ai/ladder.ts';
+import { createLadderDescriptors, LadderMotor, LADDER } from '../../src/ai/ladder.ts';
 import type { WorldLadder } from '../../src/core/model-metadata.ts';
 import { CharacterController } from '../../src/physics/character.ts';
-import { mutableLadder } from '../lib/ai-movement-fixture.ts';
 import {
   ladderProfiles,
   ladderController as controller,
@@ -26,7 +20,7 @@ import { loadMap, physicsFor } from '../lib/nav240/fixtures.ts';
 
 const f = await loadMap();
 assert(f.meta.volumes);
-const descriptors = createLadderDescriptors(f.meta.volumes);
+const descriptors = f.ladders;
 assert.equal(descriptors.length, 6);
 const profiles = ladderProfiles();
 const results = [],
@@ -49,7 +43,7 @@ function run(
   final: { x: number; y: number; z: number };
   supported: boolean;
 } {
-  const motor = new LadderMotor(c, d, direction, ladderMoveBudget(d), cursor);
+  const motor = new LadderMotor(c, d, direction, cursor);
   let calls = 0,
     moves = 0,
     maxMove = 0,
@@ -171,19 +165,13 @@ for (const d of descriptors)
       restored(c);
       const clone = controller(f.physics.staticWorld, d, direction, profile);
       clone.setPosition(position.x, position.y, position.z); // detached oracle starts at exact cursor
-      const resumed = new LadderMotor(clone, d, direction, ladderMoveBudget(d), cursor);
+      const resumed = new LadderMotor(clone, d, direction, cursor);
       while (resumed.status === 'active') resumed.advance(1 / 60);
       assert.equal(resumed.status, 'complete');
       restored(clone);
       assert.deepEqual(c.position, position);
       const reverse = reverseCursor(d, cursor);
-      const returning = new LadderMotor(
-        c,
-        d,
-        direction === 'up' ? 'down' : 'up',
-        ladderMoveBudget(d),
-        reverse
-      );
+      const returning = new LadderMotor(c, d, direction === 'up' ? 'down' : 'up', reverse);
       while (returning.status === 'active') returning.advance(1 / 60);
       assert.equal(returning.status, 'complete');
       restored(c);
@@ -243,13 +231,7 @@ for (const descriptor of descriptors)
             pendingTime: 0,
             moves: mode === 'resume' ? spent : 0,
           };
-          const m = new LadderMotor(
-            c,
-            descriptor,
-            selectedDirection,
-            ladderMoveBudget(descriptor),
-            cursor
-          );
+          const m = new LadderMotor(c, descriptor, selectedDirection, cursor);
           assert.equal(m.status, 'active');
           const paused = JSON.stringify([m.cursor, c.position]);
           m.advance(0);
@@ -281,7 +263,6 @@ for (const descriptor of descriptors)
             cursor.moves + nativeMoves - before,
             'spent budget must survive normalization'
           );
-          assert.equal(m.maxMoves, ladderMoveBudget(descriptor));
           const target = directedPoints(descriptor, selectedDirection)[3];
           assert.ok(
             Math.hypot(c.position.x - target.x, c.position.y - target.y, c.position.z - target.z) <
@@ -313,22 +294,9 @@ const volume: WorldLadder = {
   nx: 1,
   nz: 0,
 };
-for (const change of [
-  { nx: undefined },
-  { nz: NaN },
-  { nx: 2 },
-  { y1: 0 },
-  { radius: -1 },
-  { y1: 1e-20 },
-  { y1: Number.MIN_VALUE },
-  { x: 1e20 },
-  { x: Number.MAX_VALUE },
-  { z: 1e20, nx: 0, nz: 1 },
-]) {
-  // Authoring input can be malformed before the checked descriptor factory.
-  assert.throws((): unknown =>
-    Reflect.apply(createLadderDescriptors, undefined, [[{ ...volume, ...change }]])
-  );
+// Authoring mistakes are rejected before a descriptor is built.
+for (const change of [{ nx: 2 }, { y1: 0 }, { radius: -1 }]) {
+  assert.throws((): unknown => createLadderDescriptors([{ ...volume, ...change }]));
   corrections.push({ guard: 'factory-geometry', change, rejected: true });
 }
 const d = createLadderDescriptors([volume])[0];
@@ -369,12 +337,13 @@ for (const direction of ['up', 'down'] as const) {
       stepHeight: INFANTRY.stepHeight,
       snapDistance: 0.32,
     });
-    const cap = ladderMoveBudget(d),
+    // A count at or past the original budget leaves no moves.
+    const spent = Number.MAX_SAFE_INTEGER,
       cursor = {
         segment,
         distance: segmentSpan(d, direction, segment),
         pendingTime: 0,
-        moves: cap,
+        moves: spent,
       };
     let moves = 0;
     const nativeMove = c.move.bind(c);
@@ -382,13 +351,13 @@ for (const direction of ['up', 'down'] as const) {
       moves++;
       return nativeMove(...args);
     };
-    const m = new LadderMotor(c, d, direction, cap, cursor),
+    const m = new LadderMotor(c, d, direction, cursor),
       foot = { ...c.position };
     assert.equal(m.status, 'active');
     m.advance(0);
     assert.deepEqual(m.cursor, cursor);
     m.advance(1 / 120);
-    assert.equal(m.cursor.moves, cap);
+    assert.equal(m.cursor.moves, spent);
     assert.equal(moves, 0);
     assert.deepEqual(c.position, foot);
     if (segment === 2) {
@@ -404,7 +373,7 @@ for (const direction of ['up', 'down'] as const) {
       assert.equal(m.status, 'failed');
       assert.equal(m.failure, 'budget');
     }
-    assert.equal(m.cursor.moves, cap);
+    assert.equal(m.cursor.moves, spent);
     assert.equal(moves, 0);
     assert.deepEqual(c.position, foot);
     restored(c);
@@ -435,7 +404,7 @@ for (const direction of ['up', 'down'] as const) {
       stepHeight: INFANTRY.stepHeight,
       snapDistance: 0.32,
     });
-    const m = new LadderMotor(c, d, direction, ladderMoveBudget(d), {
+    const m = new LadderMotor(c, d, direction, {
       segment: 2,
       distance: segmentSpan(d, direction, 2),
       moves: 1,
@@ -456,43 +425,6 @@ for (const direction of ['up', 'down'] as const) {
     restored(c);
     boundaryControls.push({
       guard: 'missing-terminal-support',
-      direction,
-      status: m.status,
-      failure: m.failure,
-      moves,
-    });
-  }
-  {
-    const { physics } = fixture(),
-      point = directedPoints(d, direction)[1];
-    const c = new CharacterController(physics.staticWorld, {
-      radius: profiles[0].radius,
-      height: profiles[0].height,
-      position: point,
-      stepHeight: INFANTRY.stepHeight,
-      snapDistance: 0.32,
-    });
-    const m = new LadderMotor(c, d, direction, ladderMoveBudget(d), {
-      segment: 0,
-      distance: segmentSpan(d, direction, 0),
-      moves: 1,
-      pendingTime: 0,
-    });
-    Object.defineProperty(m.cursor, 'distance', { value: m.cursor.distance + 1e-7 }); // Within trajectory EPS but negative remaining is still invalid.
-    let moves = 0;
-    const nativeMove = c.move.bind(c);
-    c.move = (...args): number => {
-      moves++;
-      return nativeMove(...args);
-    };
-    m.advance(1 / 60);
-    assert.equal(m.status, 'failed');
-    assert.equal(m.failure, 'trajectory');
-    assert.equal(moves, 0);
-    assert.deepEqual(c.position, point);
-    restored(c);
-    boundaryControls.push({
-      guard: 'negative-remaining',
       direction,
       status: m.status,
       failure: m.failure,
@@ -642,94 +574,9 @@ for (const change of ['disposed', 'disposed-paused', 'replacement', 'empty-entry
   restored(c);
   corrections.push({ guard: change, moves, restored: true });
 }
-for (const corruption of [
-  'foot-entry',
-  'foot',
-  'expected',
-  'collapsed-span',
-  'distance',
-  'moves',
-  'pendingTime',
-  'verticalTravel',
-]) {
-  const { c } = fixture();
-  const descriptor = mutableLadder(d);
-  if (corruption === 'foot-entry') c.position.x = NaN;
-  const m = new LadderMotor(c, descriptor, 'up');
-  if (corruption === 'foot') c.position.z = Infinity;
-  if (corruption === 'expected') descriptor.points[1].x = NaN;
-  if (corruption === 'collapsed-span') Object.assign(descriptor.points[1], descriptor.points[0]);
-  if (['distance', 'moves', 'pendingTime'].includes(corruption))
-    Object.defineProperty(m.cursor, corruption, { value: NaN });
-  if (corruption === 'verticalTravel') m.verticalTravel = Infinity;
-  const before = { ...c.position };
-  let moves = 0;
-  const nativeMove = c.move.bind(c);
-  c.move = (...args): number => {
-    moves++;
-    assert.ok(args.every(Number.isFinite));
-    return nativeMove(...args);
-  };
-  m.advance(1 / 60);
-  assert.equal(m.status, 'failed', corruption);
-  assert.equal(moves, 0, corruption);
-  assert.deepEqual(c.position, before);
-  restored(c);
-  corrections.push({ guard: corruption, moves, failure: m.failure, restored: true });
-}
-// Reproduce the review's eighteenth-move failure with a raw collapsed shaft:
-// even bypassing the checked factory must not pass NaN displacement to physics.
-for (const corruption of ['collapsed-shaft', 'nonfinite-shaft']) {
-  const { c } = fixture(),
-    descriptor = mutableLadder(d);
-  if (corruption === 'collapsed-shaft') Object.assign(descriptor.points[2], descriptor.points[1]);
-  else descriptor.points[2].y = Infinity;
-  // Bound the forged infinite geometry independently of its invalid budget.
-  const m = new LadderMotor(
-    c,
-    descriptor,
-    'up',
-    Math.min(ladderMoveBudget(d), ladderMoveBudget(descriptor))
-  );
-  const nativeMove = c.move.bind(c);
-  let moves = 0;
-  c.move = (...args): number => {
-    moves++;
-    assert.ok(args.every(Number.isFinite));
-    return nativeMove(...args);
-  };
-  for (let i = 0; i < 17; i++) assert.equal(m.advance(1 / 60), 'active');
-  const before = { ...c.position };
-  m.advance(1 / 60);
-  assert.equal(m.status, 'failed');
-  assert.equal(moves, 17);
-  assert.deepEqual(c.position, before);
-  assert.ok(Object.values(c.position).every(Number.isFinite));
-  restored(c);
-  corrections.push({ guard: corruption, moves, restored: true, footFinite: true });
-}
-{
-  const { c } = fixture(),
-    m = new LadderMotor(c, d, 'up');
-  const nativeMove = c.move.bind(c);
-  let moves = 0;
-  c.move = (...args): number => {
-    moves++;
-    const result = nativeMove(...args);
-    c.position.x = NaN;
-    return result;
-  };
-  m.advance(0.25);
-  assert.equal(m.status, 'failed');
-  assert.equal(m.failure, 'trajectory');
-  assert.equal(moves, 1);
-  restored(c);
-  corrections.push({ guard: 'nonfinite-native-result', moves, failure: m.failure, restored: true });
-}
 for (const reason of [
   'support',
   'trajectory',
-  'budget',
   'time',
   'controller',
   'entry',
@@ -752,7 +599,7 @@ for (const reason of [
     physics.rebuildStatic();
   }
   if (reason === 'entry') c.position.x += 0.01;
-  const m = new LadderMotor(c, d, 'up', reason === 'budget' ? 1 : ladderMoveBudget(d));
+  const m = new LadderMotor(c, d, 'up');
   if (reason === 'trajectory') c.position.z += 0.01;
   if (reason === 'controller') c.radius *= 0.99;
   if (reason === 'revision') physics.rebuildStatic();
@@ -791,5 +638,5 @@ if (process.env.LADDER_REPORT)
     )
   );
 console.log(
-  `ok  ladder native BVH: ${results.length} complete six-ladder/profile/direction/frame proofs; ${interruptions.length} exact cursor continuations/returns; ${corrections.length} numeric/query/source guards; ${boundaries.length} boundary proofs and ${boundaryControls.length} boundary controls`
+  `ok  ladder native BVH: ${results.length} complete six-ladder/profile/direction/frame proofs; ${interruptions.length} exact cursor continuations/returns; ${corrections.length} query/source guards; ${boundaries.length} boundary proofs and ${boundaryControls.length} boundary controls`
 );

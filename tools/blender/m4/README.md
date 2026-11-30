@@ -16,6 +16,9 @@ See the [attachment contract](../../../ARCHITECTURE.md#models) for supported com
 Runtime ADS uses 30 mm eye relief and 42° weapon FOV, a readability trade-off,
 not changed ballistics. Hand calibration and review-arm inputs are read-only.
 
+`Inspect` uses the CS2 [M4A4](https://www.youtube.com/watch?v=-7spynqkYTk&t=556s)
+and [M4A1-S](https://www.youtube.com/watch?v=-7spynqkYTk&t=579s) viewmodels as motion references only.
+
 Run from the repository root with Blender 5.3.0 and gltfpack 1.3:
 
 ```sh
@@ -29,6 +32,13 @@ Use `--output /tmp/m4-review` for scratch builds. Refit hands only intentionally
 Preserve events, STEP visibility, iron rays, lockback, contacts and resource
 ownership. Representation/storage measurements and bounded normal-rounding
 acceptance remain in Git history; they are not general visual or FPS approval.
+
+## Foregrip fit review
+
+The [shared foregrip fit review](../foregrips/README.md#weapon-fit-review)
+includes both M4 candidates, with distinct left-hand idle poses in the same
+game-space convention as the stock hand reference. The draft poses do not
+replace the stock pose or register a player attachment.
 
 ## Side-profile references
 

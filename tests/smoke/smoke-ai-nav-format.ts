@@ -2,22 +2,25 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 
-import { navHash, packNav, unpackNav } from '../../src/ai/nav-format.ts';
-import { isRecord } from '../../src/ai/validation.ts';
+import { createLadderDescriptors } from '../../src/ai/ladder.ts';
+import { packNav, unpackNav } from '../../src/ai/nav-format.ts';
+import { isRecord } from '../../src/core/guards.ts';
+import { parseNavigationMetadata } from '../lib/nav240-metadata.ts';
 
 const directory = new URL('../../public/models/world/', import.meta.url);
 const level: unknown = JSON.parse(readFileSync(new URL('level.json', directory), 'utf8'));
 assert(isRecord(level) && isRecord(level.assets) && typeof level.assets.nav === 'string');
 assert(isRecord(level.navigation) && typeof level.navigation.sha256 === 'string');
 const original = new Uint8Array(gunzipSync(readFileSync(new URL(level.assets.nav, directory))));
-const baked = await unpackNav(original, { sha256: level.navigation.sha256 });
+const ladders = createLadderDescriptors(parseNavigationMetadata(level).volumes ?? []);
+const baked = await unpackNav(original, { sha256: level.navigation.sha256, ladders });
 const packed = await packNav(baked.meta, baked.nav, baked.components, baked.points);
 assert.deepEqual(
   packed,
   original,
   'checked metadata and binary sections preserve exact bake output'
 );
-assert.equal(await navHash(packed), level.navigation.sha256);
+await assert.rejects(unpackNav(packed, { sha256: '0'.repeat(64) }), /manifest nav hash mismatch/);
 
 // Re-sign mutated metadata so rejection tests reach its schema, not the checksum.
 async function changedMetadata(

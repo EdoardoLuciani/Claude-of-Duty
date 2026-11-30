@@ -36,9 +36,6 @@ interface MaskOptions {
   wear?: number;
   grime?: number;
   ao?: number;
-  edgeThreshold?: number;
-  downGrime?: number;
-  upWear?: number;
   rng?: Rng | null;
 }
 
@@ -46,18 +43,13 @@ export function bakeMasks(
   geometry: THREE.BufferGeometry,
   opts: MaskOptions = {}
 ): THREE.BufferGeometry {
-  const {
-    wear = 1,
-    grime = 1,
-    ao = 1,
-    /** vertices whose convexity exceeds this are treated as a hard edge */
-    edgeThreshold = 0.06,
-    /** extra grime on downward faces (undersides collect dirt) */
-    downGrime = 0.35,
-    /** extra wear on upward faces (walked on, rained on) */
-    upWear = 0.15,
-    rng = null,
-  } = opts;
+  const { wear = 1, grime = 1, ao = 1, rng = null } = opts;
+  /** vertices whose convexity exceeds this are treated as a hard edge */
+  const edgeThreshold = 0.06;
+  /** extra grime on downward faces (undersides collect dirt) */
+  const downGrime = 0.35;
+  /** extra wear on upward faces (walked on, rained on) */
+  const upWear = 0.15;
 
   if (!geometry.hasAttribute('position')) return geometry;
   const pos = geometry.getAttribute('position');
@@ -65,8 +57,6 @@ export function bakeMasks(
   if (!geometry.hasAttribute('normal')) geometry.computeVertexNormals();
   const nrm = geometry.getAttribute('normal');
   const count = pos.count;
-  if (!Number.isInteger(nrm.itemSize) || nrm.itemSize < 3 || nrm.count !== count)
-    throw new Error('[materials] normal must contain one xyz normal per position vertex');
   const index = geometry.getIndex();
   const idx = index ? index.array : null;
   const triCount = idx ? idx.length / 3 : count / 3;

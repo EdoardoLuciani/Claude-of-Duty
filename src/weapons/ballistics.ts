@@ -130,7 +130,7 @@ class Projectile {
 
 export class ProjectileSim {
   ctx: ProjectileContext;
-  _physics: ProjectilePhysics | null | undefined;
+  physics: ProjectilePhysics;
 
   pool: Projectile[] = [];
   live: Projectile[] = [];
@@ -139,12 +139,8 @@ export class ProjectileSim {
 
   constructor(ctx: ProjectileContext) {
     this.ctx = ctx;
+    this.physics = ctx.get('physics');
     for (let i = 0; i < MAX_LIVE; i++) this.pool.push(new Projectile());
-  }
-
-  get physics(): ProjectilePhysics | null | undefined {
-    if (!this._physics) this._physics = this.ctx.peek('physics');
-    return this._physics;
   }
 
   /**
@@ -186,7 +182,7 @@ export class ProjectileSim {
     p.pellet = o.pellet ?? 0;
     p.mask = o.mask;
     p.shooter = o.shooter ?? this.ctx.peek('player');
-    p.shot = this.physics?.nextShotId() ?? 0;
+    p.shot = this.physics.nextShotId();
     p.speed = o.speed ?? 800;
     p.tracer = o.tracer === true;
     p.hitActors.length = 0;
@@ -220,7 +216,7 @@ export class ProjectileSim {
         p.prev.copy(p.pos);
         p.speed = speed;
         this._hitDir.copy(p.vel).divideScalar(speed);
-        const hit = phys?.raycast(
+        const hit = phys.raycast(
           p.prev,
           this._hitDir,
           segLen,
@@ -228,7 +224,7 @@ export class ProjectileSim {
           p.shooter,
           p.hitActors
         );
-        if (hit?.hit && phys) {
+        if (hit.hit) {
           const shot = phys.fireBullet({
             origin: p.prev,
             dir: this._hitDir,
@@ -291,15 +287,13 @@ export class ProjectileSim {
           break;
         }
         p.pos.addScaledVector(this._hitDir, segLen);
-        if (phys) {
-          p.path.distance = p.travelled;
-          p.path.damage = p.path.endDamage = p.damage;
-          for (const pending of p.pending) {
-            if (pending.active) phys.selectBulletRegion(pending.hit, p.maxRange, p.dropoff, p.path);
-          }
+        p.path.distance = p.travelled;
+        p.path.damage = p.path.endDamage = p.damage;
+        for (const pending of p.pending) {
+          if (pending.active) phys.selectBulletRegion(pending.hit, p.maxRange, p.dropoff, p.path);
         }
         p.travelled += segLen;
-        phys?.emitBulletSegment(p.prev, p.pos, p);
+        phys.emitBulletSegment(p.prev, p.pos, p);
         this._flushPending(p);
         break;
       }
@@ -334,7 +328,6 @@ export class ProjectileSim {
 
   _extendActorExtent(pending: PendingActorHit): void {
     const phys = this.physics;
-    if (!phys) return;
     const plane = pending.extent,
       n = plane.normal;
     for (const c of phys.colliders) {
@@ -363,7 +356,7 @@ export class ProjectileSim {
         p.impact.part = hit.part;
         p.impact.amount = hit.amount;
       }
-      this.physics?.emitBulletDamage(hit, p);
+      this.physics.emitBulletDamage(hit, p);
     }
   }
 
@@ -373,7 +366,7 @@ export class ProjectileSim {
     const impact = p.hasImpact ? p.impact : null;
     if (impact) to = impact.point;
     this.ctx.events.emit('shot:resolved', {
-      shooter: p.shooter ?? 'player',
+      shooter: p.shooter,
       weapon: p.weapon,
       from: p.origin,
       to,

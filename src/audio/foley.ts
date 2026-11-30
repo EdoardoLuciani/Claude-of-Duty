@@ -19,6 +19,19 @@ interface HeartbeatOptions extends VoiceOptions {
   buffer: AudioBuffer;
 }
 
+/** One synth voice: start time and duration in seconds, optional lowpass in Hz. */
+interface Tone {
+  wave: OscillatorType;
+  hz: number;
+  at: number;
+  dur: number;
+  level: number;
+  attack?: number;
+  decay: number;
+  lp?: number;
+  q?: number;
+}
+
 /** Non-diegetic feedback. Short, dry, and deliberately synthetic. */
 export function uiSound(
   actx: BaseAudioContext,
@@ -30,16 +43,31 @@ export function uiSound(
   const t0 = o.when ?? actx.currentTime;
   const out = gain(actx, 1);
   const lvl = o.level ?? 1;
+  /** One oscillator voice into `out`; without `attack` the level is an instant hit. */
+  const tone = ({ wave, hz, at, dur, level, attack, decay, lp, q }: Tone): void => {
+    const source = osc(actx, wave, hz);
+    const g = gain(actx, 0);
+    const filter = lp === undefined ? null : biquad(actx, 'lowpass', lp, q);
+    source.connect(g);
+    if (filter) series(g, filter).connect(out);
+    else g.connect(out);
+    if (attack === undefined) hit(g.gain, at, level * lvl, decay);
+    else ad(g.gain, at, level * lvl, attack, decay);
+    source.start(at);
+    source.stop(at + dur);
+  };
   switch (kind) {
     case 'hitmarker': {
-      const o1 = osc(actx, 'square', 2400);
-      const g = gain(actx, 0);
-      const lp = biquad(actx, 'lowpass', 5200, 0.7);
-      o1.connect(g);
-      series(g, lp).connect(out);
-      hit(g.gain, t0, 0.55 * lvl, 0.022);
-      o1.start(t0);
-      o1.stop(t0 + 0.06);
+      tone({
+        wave: 'square',
+        hz: 2400,
+        at: t0,
+        dur: 0.06,
+        level: 0.55,
+        decay: 0.022,
+        lp: 5200,
+        q: 0.7,
+      });
       break;
     }
     case 'headshot': {
@@ -58,13 +86,16 @@ export function uiSound(
     }
     case 'kill': {
       for (let i = 0; i < 3; i++) {
-        const o1 = osc(actx, 'triangle', 900 * Math.pow(1.5, i));
-        const g = gain(actx, 0);
-        o1.connect(g);
-        g.connect(out);
-        ad(g.gain, t0 + i * 0.055, 0.3 * lvl, 0.004, 0.09);
-        o1.start(t0 + i * 0.055);
-        o1.stop(t0 + i * 0.055 + 0.2);
+        const t = t0 + i * 0.055;
+        tone({
+          wave: 'triangle',
+          hz: 900 * Math.pow(1.5, i),
+          at: t,
+          dur: 0.2,
+          level: 0.3,
+          attack: 0.004,
+          decay: 0.09,
+        });
       }
       break;
     }
@@ -86,25 +117,29 @@ export function uiSound(
     }
     case 'market_buy': {
       // Shop tick: two-tone blip plus a wood drawer thunk.
-      const tick = (t: number, f: number, g0: number, decay: number): void => {
-        const o = osc(actx, 'square', f);
-        const gg = gain(actx, 0);
-        const lp = biquad(actx, 'lowpass', 4200, 0.8);
-        o.connect(gg);
-        series(gg, lp).connect(out);
-        ad(gg.gain, t, g0 * lvl, 0.003, decay);
-        o.start(t);
-        o.stop(t + decay + 0.05);
-      };
-      tick(t0, 620, 0.3, 0.05);
-      tick(t0 + 0.08, 930, 0.22, 0.07);
-      const thump = osc(actx, 'sine', 140);
-      const tg = gain(actx, 0);
-      thump.connect(tg);
-      tg.connect(out);
-      ad(tg.gain, t0, 0.22 * lvl, 0.004, 0.07);
-      thump.start(t0);
-      thump.stop(t0 + 0.14);
+      tone({
+        wave: 'square',
+        hz: 620,
+        at: t0,
+        dur: 0.1,
+        level: 0.3,
+        attack: 0.003,
+        decay: 0.05,
+        lp: 4200,
+        q: 0.8,
+      });
+      tone({
+        wave: 'square',
+        hz: 930,
+        at: t0 + 0.08,
+        dur: 0.12,
+        level: 0.22,
+        attack: 0.003,
+        decay: 0.07,
+        lp: 4200,
+        q: 0.8,
+      });
+      tone({ wave: 'sine', hz: 140, at: t0, dur: 0.14, level: 0.22, attack: 0.004, decay: 0.07 });
       break;
     }
     case 'market_open': {
@@ -117,19 +152,28 @@ export function uiSound(
       g.connect(out);
       ad(g.gain, t0, 0.42 * lvl, 0.005, 0.14);
       src.start(t0, src._offset, 0.35);
-      const fifth = (t: number, f: number, g0: number): void => {
-        const o = osc(actx, 'triangle', f);
-        const og = gain(actx, 0);
-        const lp = biquad(actx, 'lowpass', 2400, 0.8);
-        o.connect(og);
-        og.connect(lp);
-        lp.connect(out);
-        ad(og.gain, t, g0 * lvl, 0.006, 0.18);
-        o.start(t);
-        o.stop(t + 0.32);
-      };
-      fifth(t0 + 0.1, 294, 0.16);
-      fifth(t0 + 0.2, 440, 0.12);
+      tone({
+        wave: 'triangle',
+        hz: 294,
+        at: t0 + 0.1,
+        dur: 0.32,
+        level: 0.16,
+        attack: 0.006,
+        decay: 0.18,
+        lp: 2400,
+        q: 0.8,
+      });
+      tone({
+        wave: 'triangle',
+        hz: 440,
+        at: t0 + 0.2,
+        dur: 0.32,
+        level: 0.12,
+        attack: 0.006,
+        decay: 0.18,
+        lp: 2400,
+        q: 0.8,
+      });
       break;
     }
     case 'market_close': {
@@ -155,91 +199,109 @@ export function uiSound(
       break;
     }
     case 'market_hover': {
-      const o = osc(actx, 'square', 1760);
-      const gg = gain(actx, 0);
-      const lp = biquad(actx, 'lowpass', 3600, 0.8);
-      o.connect(gg);
-      series(gg, lp).connect(out);
-      ad(gg.gain, t0, 0.12 * lvl, 0.002, 0.03);
-      o.start(t0);
-      o.stop(t0 + 0.06);
+      tone({
+        wave: 'square',
+        hz: 1760,
+        at: t0,
+        dur: 0.06,
+        level: 0.12,
+        attack: 0.002,
+        decay: 0.03,
+        lp: 3600,
+        q: 0.8,
+      });
       break;
     }
     case 'market_deny': {
-      const o1 = osc(actx, 'sawtooth', 138);
-      const lp = biquad(actx, 'lowpass', 640, 1.1);
-      const g = gain(actx, 0);
-      o1.connect(lp);
-      lp.connect(g);
-      g.connect(out);
-      ad(g.gain, t0, 0.32 * lvl, 0.005, 0.12);
-      o1.start(t0);
-      o1.stop(t0 + 0.24);
-      const o2 = osc(actx, 'sawtooth', 104);
-      const g2 = gain(actx, 0);
-      o2.connect(g2);
-      g2.connect(out);
-      ad(g2.gain, t0 + 0.1, 0.22 * lvl, 0.005, 0.12);
-      o2.start(t0 + 0.1);
-      o2.stop(t0 + 0.32);
+      tone({
+        wave: 'sawtooth',
+        hz: 138,
+        at: t0,
+        dur: 0.24,
+        level: 0.32,
+        attack: 0.005,
+        decay: 0.12,
+        lp: 640,
+        q: 1.1,
+      });
+      tone({
+        wave: 'sawtooth',
+        hz: 104,
+        at: t0 + 0.1,
+        dur: 0.22,
+        level: 0.22,
+        attack: 0.005,
+        decay: 0.12,
+      });
       break;
     }
     case 'grenade_warn': {
       // Three rising beeps — reads as "danger", not as a notification.
       for (let i = 0; i < 3; i++) {
         const bt = t0 + i * 0.14;
-        const o1 = osc(actx, 'square', 1150 * Math.pow(1.19, i));
-        const lp = biquad(actx, 'lowpass', 4200, 0.8);
-        const g = gain(actx, 0);
-        o1.connect(g);
-        series(g, lp).connect(out);
-        ad(g.gain, bt, 0.3 * lvl, 0.004, 0.07);
-        o1.start(bt);
-        o1.stop(bt + 0.16);
+        tone({
+          wave: 'square',
+          hz: 1150 * Math.pow(1.19, i),
+          at: bt,
+          dur: 0.16,
+          level: 0.3,
+          attack: 0.004,
+          decay: 0.07,
+          lp: 4200,
+          q: 0.8,
+        });
       }
       break;
     }
     case 'radio_open': {
       // Physical switch/static are required recordings; retain the functional tone.
-      const o = osc(actx, 'square', 880);
-      const og = gain(actx, 0);
-      o.connect(og);
-      og.connect(out);
-      ad(og.gain, t0 + 0.11, 0.14 * lvl, 0.004, 0.06);
-      o.start(t0 + 0.11);
-      o.stop(t0 + 0.28);
+      tone({
+        wave: 'square',
+        hz: 880,
+        at: t0 + 0.11,
+        dur: 0.17,
+        level: 0.14,
+        attack: 0.004,
+        decay: 0.06,
+      });
       break;
     }
     case 'radio_denied': {
-      const o1 = osc(actx, 'sawtooth', 150);
-      const lp = biquad(actx, 'lowpass', 700, 1.2);
-      const g = gain(actx, 0);
-      o1.connect(lp);
-      lp.connect(g);
-      g.connect(out);
-      ad(g.gain, t0, 0.4 * lvl, 0.006, 0.16);
-      o1.start(t0);
-      o1.stop(t0 + 0.32);
-      const o2 = osc(actx, 'sawtooth', 112);
-      const g2 = gain(actx, 0);
-      o2.connect(g2);
-      g2.connect(out);
-      ad(g2.gain, t0 + 0.14, 0.3 * lvl, 0.006, 0.14);
-      o2.start(t0 + 0.14);
-      o2.stop(t0 + 0.42);
+      tone({
+        wave: 'sawtooth',
+        hz: 150,
+        at: t0,
+        dur: 0.32,
+        level: 0.4,
+        attack: 0.006,
+        decay: 0.16,
+        lp: 700,
+        q: 1.2,
+      });
+      tone({
+        wave: 'sawtooth',
+        hz: 112,
+        at: t0 + 0.14,
+        dur: 0.28,
+        level: 0.3,
+        attack: 0.006,
+        decay: 0.14,
+      });
       break;
     }
     case 'radio_strike': {
       // Recorded transmission texture is composed with these acknowledgment tones.
       for (let i = 0; i < 2; i++) {
         const bt = t0 + 0.16 + i * 0.13;
-        const o = osc(actx, 'square', 660 * Math.pow(1.35, i));
-        const og = gain(actx, 0);
-        o.connect(og);
-        og.connect(out);
-        ad(og.gain, bt, 0.26 * lvl, 0.004, 0.09);
-        o.start(bt);
-        o.stop(bt + 0.2);
+        tone({
+          wave: 'square',
+          hz: 660 * Math.pow(1.35, i),
+          at: bt,
+          dur: 0.2,
+          level: 0.26,
+          attack: 0.004,
+          decay: 0.09,
+        });
       }
       break;
     }
@@ -282,34 +344,24 @@ export function uiSound(
       // Recorded receive texture is separate; keep all three useful rising beeps.
       for (let i = 0; i < 3; i++) {
         const bt = t0 + 0.08 + i * 0.16;
-        const o = osc(actx, 'square', 720 * Math.pow(1.28, i));
-        const og = gain(actx, 0);
-        o.connect(og);
-        og.connect(out);
-        ad(og.gain, bt, 0.7 * lvl, 0.004, 0.1);
-        o.start(bt);
-        o.stop(bt + 0.18);
+        tone({
+          wave: 'square',
+          hz: 720 * Math.pow(1.28, i),
+          at: bt,
+          dur: 0.18,
+          level: 0.7,
+          attack: 0.004,
+          decay: 0.1,
+        });
       }
       break;
     }
     case 'lowhealth': {
-      const o1 = osc(actx, 'sine', 92);
-      const g = gain(actx, 0);
-      o1.connect(g);
-      g.connect(out);
-      ad(g.gain, t0, 0.45 * lvl, 0.05, 0.55);
-      o1.start(t0);
-      o1.stop(t0 + 0.9);
+      tone({ wave: 'sine', hz: 92, at: t0, dur: 0.9, level: 0.45, attack: 0.05, decay: 0.55 });
       break;
     }
     default: {
-      const o1 = osc(actx, 'sine', 1200);
-      const g = gain(actx, 0);
-      o1.connect(g);
-      g.connect(out);
-      hit(g.gain, t0, 0.26 * lvl, 0.03);
-      o1.start(t0);
-      o1.stop(t0 + 0.08);
+      tone({ wave: 'sine', hz: 1200, at: t0, dur: 0.08, level: 0.26, decay: 0.03 });
     }
   }
   return { node: out, end: t0 + 0.9, send: 0 };
@@ -324,7 +376,7 @@ const intelCadences = new WeakMap<BaseAudioContext, AudioBuffer>();
  * Reference: https://freesound.org/people/HVR_EAS/sounds/532937/
  * The mixer protects output; interruption kills the actual loop within 30 ms.
  */
-export function intelSiren(actx: BaseAudioContext): { node: GainNode; stop(when?: number): void } {
+export function intelSiren(actx: BaseAudioContext): { node: GainNode; stop(): void } {
   const now = actx.currentTime;
   const level = 0.22; // audible warning, not gunfire-level sustained energy
   let envelope = intelCadences.get(actx);
@@ -365,9 +417,10 @@ export function intelSiren(actx: BaseAudioContext): { node: GainNode; stop(when?
   };
   return {
     node: out,
-    stop(when = actx.currentTime): void {
+    stop(): void {
       if (stopped) return;
       stopped = true;
+      const when = actx.currentTime;
       out.gain.cancelScheduledValues(when);
       out.gain.setValueAtTime(when > now + 0.01 ? level : 0, when);
       out.gain.linearRampToValueAtTime(0, when + 0.025);

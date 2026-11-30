@@ -66,7 +66,6 @@ export class LedgeProbe {
   _p0: THREE.Vector3 = new THREE.Vector3();
   _p1: THREE.Vector3 = new THREE.Vector3();
   _dir: THREE.Vector3 = new THREE.Vector3();
-  _origin: THREE.Vector3 = new THREE.Vector3();
   /** Last successful result. Reused; copy anything you keep. */
   result: LedgeResult = {
     kind: LEDGE_NONE,

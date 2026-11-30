@@ -25,7 +25,7 @@ assert set(clips) == required
 for name in ['MPX_RIG', 'bolt', 'trigger', 'magazine', 'magazine_spare', 'hand_L', 'hand_R', 'MPX_arm_left', 'MPX_arm_right']:
     assert {t.name for t in bpy.data.objects[name].animation_data.nla_tracks} == required, name
 assert clips['Reload_Tactical']['duration'] == 1.85 and clips['Reload_Empty']['duration'] == 2.5
-assert clips['Inspect']['duration'] == 2.9 and clips['Draw']['duration'] == .52 and clips['Holster']['duration'] == .34
+assert clips['Inspect']['duration'] == 4 and clips['Draw']['duration'] == .52 and clips['Holster']['duration'] == .34
 assert not any(e['event'] == 'magdrop' for e in clips['Reload_Tactical']['events'])
 assert sum(e['event'] == 'magdrop' for e in clips['Reload_Empty']['events']) == 1
 scene.frame_set(0)
@@ -168,8 +168,8 @@ print('MPX saved source: maps/datums/slots/seams/port, mounted trigger, referenc
 
 # Actual shared rail attachment, independent of the optic catalog.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tor_mini.mounts import check_laser_mount
-check_laser_mount('mpx')
+from tor_mini.mounts import check_rail_modules
+check_rail_modules('mpx')
 
 # Mount every actual shared asset; do not substitute proxy attachment bounds.
 rig = bpy.data.objects['MPX_RIG']
@@ -197,7 +197,7 @@ for name in ('IRON_sights_removed','MUZZLE_device_removed'):
 bpy.context.view_layer.update()
 mounted = {}
 loaded = []
-for id,slot in [('rmr','optic'),('acog','optic'),('scope','optic'),('exps3','optic'),('srd762ti','muzzle'),('laser','rail')]:
+for id,slot in [*((id,'optic') for id in attachment_source.OPTICS),('srd762ti','muzzle'),('laser','rail')]:
     objects,base = attachment_source.load(id)
     mesh = [o for o in objects if o.type == 'MESH']
     seating = bpy.data.objects['MOUNT_'+slot].matrix_world @ base.matrix_world.inverted()

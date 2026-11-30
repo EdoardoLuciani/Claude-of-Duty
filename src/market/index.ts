@@ -66,7 +66,7 @@ interface HudState {
 }
 
 /** Looting time after a wave clear, before the shop pauses the wave countdown. */
-export const MARKET_DELAY = 15;
+const MARKET_DELAY = 15;
 
 /** Catalog order is the shop layout. Kits/strikes BUY (MAX at cap);
  *  guns are bought as builds (`beginBuild`/`confirmBuild`), EQUIPPED when owned. */
@@ -79,7 +79,7 @@ const CATALOG = [
     max: 100,
     unit: 'pct',
     slot: 'kit',
-    blurb: 'Reserve · full mags',
+    blurb: 'Refill all spares',
   },
   {
     id: 'grenade',
@@ -110,7 +110,7 @@ const CATALOG = [
   },
   {
     id: 'pistol',
-    label: 'P320 Compact',
+    label: 'P320 Full-Size',
     cost: 400,
     step: 1,
     max: 1,
@@ -374,7 +374,8 @@ export class MarketSystem {
       // Keep slot/id correlation explicit without allocating candidate objects per frame.
       if (offer.slot === 'optic') this._candidate.optic = offer.id;
       else if (offer.slot === 'muzzle') this._candidate.muzzle = offer.id;
-      else this._candidate.rail = offer.id;
+      else if (offer.slot === 'rail') this._candidate.rail = offer.id;
+      else this._candidate.foregrip = offer.id;
       offer.compatible = isAttachmentConfig(this._candidate, id);
       offer.available = offer.compatible && this.weapons.canConfigure(id, this._candidate);
     }
@@ -401,9 +402,7 @@ export class MarketSystem {
 
   /** Cache payout. Separate from score:change so the record and the shop can diverge. */
   addCredits(n: number): number {
-    const add = Math.max(0, Math.round(n));
-    if (!Number.isFinite(add) || !add) return this.credits;
-    this.credits += add;
+    this.credits += n;
     return this.credits;
   }
 

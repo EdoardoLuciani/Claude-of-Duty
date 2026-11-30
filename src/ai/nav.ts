@@ -10,7 +10,7 @@ import * as THREE from 'three';
 
 import { NAV_PENDING, NAV_CANCELLED, AttachmentQueries } from './attachment-queries.ts';
 import { INFANTRY, vaultPoint } from './capabilities.ts';
-import { ladderMoveBudget, type LadderDescriptor, type LadderDirection } from './ladder.ts';
+import type { LadderDescriptor, LadderDirection } from './ladder.ts';
 import {
   unpackNav,
   NAV_PROFILE,
@@ -91,7 +91,6 @@ interface CoverPickOptions {
   maxTravel?: number;
   elevated?: boolean;
   yRef?: number;
-  yTol?: number;
   failed?: CoverFailedPoint[];
   now?: number;
   avoid?: { x: number; z: number; r?: number } | null;
@@ -680,7 +679,7 @@ export class SurfaceNav {
                       direction,
                       a,
                       { segment: 0, distance: 0, moves: 0, pendingTime: 0 },
-                      { radius, height, maxMoves: ladderMoveBudget(d) }
+                      { radius, height }
                     ) ||
                     !this.canAttach(b, end, radius, height) ||
                     !walkingLeg(start, i)
@@ -816,7 +815,7 @@ export class CoverMap {
       squad = opts.squad ?? null,
       maxTravel = opts.maxTravel ?? 22;
     const yRef = opts.elevated ? null : (opts.yRef ?? pos.y),
-      yTol = opts.yTol ?? 1.6;
+      yTol = 1.6;
     if (!this.grid) return null;
     const ref = this.grid.project(pos, this._v3),
       component = this.grid.walkingComponents.get(ref);

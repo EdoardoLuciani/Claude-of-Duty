@@ -1,24 +1,48 @@
 import { hasOwn, isRecord } from '../core/guards.ts';
 import { WEAPON_DEFS, type WeaponDef, type WeaponId } from './defs.ts';
 
-export const OPTIC_IDS = ['rmr', 'acog', 'scope', 'exps3'] as const;
+export const OPTIC_IDS = ['railway', 'acog', 'scope', 'exps3'] as const;
 export type OpticId = (typeof OPTIC_IDS)[number];
-export type RailId = 'laser';
-export type MuzzleId = 'suppressor';
-/** Calibre-specific can models; each weapon's muzzle fit names the one it mounts. */
-export const CAN_MODELS = ['srd762ti', 'suppressor9mm', 'suppressor338', 'suppressor12g'] as const;
-export type CanModel = (typeof CAN_MODELS)[number];
+export const RAIL_IDS = ['laser', 'tlr_rm1'] as const;
+export type RailId = (typeof RAIL_IDS)[number];
+export type MuzzleId = 'suppressor' | 'm4_72';
+export const FOREGRIP_IDS = ['dd_vertical', 'afg2'] as const;
+export type ForegripId = (typeof FOREGRIP_IDS)[number];
+export const MUZZLE_MODELS = [
+  'srd762ti',
+  'suppressor9mm',
+  'suppressor338',
+  'suppressor12g',
+  'm4_72',
+] as const;
+export type MuzzleModel = (typeof MUZZLE_MODELS)[number];
+
+/** What each rail module emits. Every module projects a laser from `SOCKET_laser`; a
+ * flashlight also needs `SOCKET_flashlight`. Only some lasers start on when mounted. */
+export const RAIL_MODULES: Record<RailId, { flashlight: boolean; laserOnMount: boolean }> = {
+  laser: { flashlight: false, laserOnMount: true },
+  tlr_rm1: { flashlight: true, laserOnMount: false },
+};
+
+const SUPPRESSED: Record<MuzzleId, boolean> = { suppressor: true, m4_72: false };
+
+/** Whether a muzzle device suppresses; only a suppressor reveals `MUZZLE_device_removed`. */
+export function suppresses(muzzle: MuzzleId | null): boolean {
+  return muzzle !== null && SUPPRESSED[muzzle];
+}
 
 /** Null means the authored base weapon (`optic: null` aims through its irons). */
 export interface AttachmentConfig {
   readonly optic: OpticId | null;
   readonly muzzle: MuzzleId | null;
   readonly rail: RailId | null;
+  readonly foregrip: ForegripId | null;
 }
 export const BASE_ATTACHMENTS: AttachmentConfig = Object.freeze({
   optic: null,
   muzzle: null,
   rail: null,
+  foregrip: null,
 });
 
 /** One rule for every slot: null keeps the base weapon; an id needs a fit record entry. */
@@ -30,9 +54,9 @@ function hasFit(fits: object | undefined, value: unknown): boolean {
 export function isAttachmentConfig(value: unknown, id: WeaponId): value is AttachmentConfig {
   // A missing slot reads as undefined, which every check below rejects.
   if (!isRecord(value)) return false;
-  const { optic, muzzle, rail } = value;
   const { fits } = WEAPON_DEFS[id];
-  return hasFit(fits?.optic, optic) && hasFit(fits?.rail, rail) && hasFit(fits?.muzzle, muzzle);
+  // Only own slots survive the immutable build snapshot made by the callers.
+  return SLOTS.every((slot): boolean => hasOwn(value, slot) && hasFit(fits?.[slot], value[slot]));
 }
 
 export interface OpticData {
@@ -66,10 +90,10 @@ export const OPTICS: Record<
     optic: { apertureR: 0.011, dotMoa: 1, ringMoa: 68, minDotPixels: 2, dotOpacity: 0.9 },
     glass: { prefix: '10 |', opacity: 0.13 },
   },
-  rmr: {
+  railway: {
     adsFovScale: 0.62,
     adsSensScale: 0.62,
-    optic: { apertureR: 0.0055, dotMoa: 3.25, minDotPixels: 5, dotOpacity: 0.9 },
+    optic: { apertureR: 0.0145, dotMoa: 4, minDotPixels: 4, dotOpacity: 0.9 },
     glass: { prefix: '10 |', opacity: 0.13 },
   },
   acog: {
@@ -94,10 +118,25 @@ export const SLOTS = [
   'optic',
   'muzzle',
   'rail',
+  'foregrip',
 ] as const satisfies readonly (keyof AttachmentConfig)[];
+export type Slot = (typeof SLOTS)[number];
 
-/** The can model a weapon mounts for a muzzle id; null without a muzzle, undefined without that fit. */
-export function fittedCan(id: WeaponId, muzzle: MuzzleId | null): CanModel | null | undefined {
+/** One value per attachment slot. */
+export function perSlot<T>(make: (slot: Slot) => T): Record<Slot, T> {
+  return {
+    optic: make('optic'),
+    muzzle: make('muzzle'),
+    rail: make('rail'),
+    foregrip: make('foregrip'),
+  };
+}
+
+/** The model a weapon mounts for a muzzle id; null for stock, undefined for no verified fit. */
+export function fittedMuzzleModel(
+  id: WeaponId,
+  muzzle: MuzzleId | null
+): MuzzleModel | null | undefined {
   return muzzle && WEAPON_DEFS[id].fits?.muzzle?.[muzzle]?.model;
 }
 
@@ -106,15 +145,19 @@ export function fittedCan(id: WeaponId, muzzle: MuzzleId | null): CanModel | nul
  * presentation live with their own data, not here. */
 const HANDLING: Record<
   NonNullable<AttachmentConfig[keyof AttachmentConfig]>,
-  { adsTime?: number; recoil?: number }
+  { adsTime?: number; recoil?: number; verticalRecoil?: number }
 > = {
-  rmr: {},
+  railway: {},
   exps3: { adsTime: 1.04 },
   acog: { adsTime: 1.1 },
   scope: { adsTime: 1.18 },
   // Can mass at the muzzle slows aiming; its gas trap softens every shot.
   suppressor: { adsTime: 1.08, recoil: 0.88 },
+  m4_72: { adsTime: 1.16, verticalRecoil: 0.68 },
   laser: {},
+  tlr_rm1: {},
+  dd_vertical: { adsTime: 1.06, recoil: 0.91 },
+  afg2: { adsTime: 1.02, recoil: 0.96 },
 };
 /** Kick magnitudes a recoil effect scales; spring, bracing and pattern shape stay authored. */
 const RECOIL_MAGNITUDES = ['pitch', 'yaw', 'kickBack', 'kickUp', 'roll', 'punch'] as const;
@@ -132,18 +175,22 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   const optic = config.optic === null ? undefined : OPTICS[config.optic];
   let adsTime = base.adsTime;
   let recoilScale = 1;
+  let verticalScale = 1;
   for (const slot of SLOTS) {
     const attachment = config[slot];
     if (attachment === null) continue;
     const effect = HANDLING[attachment];
     adsTime *= effect.adsTime ?? 1;
     recoilScale *= effect.recoil ?? 1;
+    verticalScale *= effect.verticalRecoil ?? 1;
   }
   const recoil = { ...base.recoil };
   for (const key of RECOIL_MAGNITUDES) recoil[key] *= recoilScale;
+  recoil.pitch *= verticalScale;
+  recoil.kickUp *= verticalScale;
   return {
     ...base,
-    suppressed: config.muzzle !== null,
+    suppressed: suppresses(config.muzzle),
     adsFovScale: optic?.adsFovScale,
     adsSensScale: optic?.adsSensScale,
     adsTime,

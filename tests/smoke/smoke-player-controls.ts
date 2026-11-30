@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 
-import * as THREE from 'three';
-
 /** Player consumers of canonical controls, exercised in fixed/update input phase order. */
 import type { EngineContext } from '../../src/core/context.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { Input } from '../../src/core/input.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
 import { CharacterController } from '../../src/physics/character.ts';
+import { PhysicsSystem } from '../../src/physics/index.ts';
 import { CameraRig } from '../../src/player/camera.ts';
 import { HealController } from '../../src/player/heal.ts';
 import { Health } from '../../src/player/health.ts';
@@ -15,8 +14,10 @@ import { PlayerSystem } from '../../src/player/index.ts';
 import { LedgeProbe } from '../../src/player/mantle.ts';
 import { LEDGE_NONE } from '../../src/player/mantle.ts';
 import { Movement } from '../../src/player/movement.ts';
-import { FLASHLIGHT, HEALING, MOVE } from '../../src/player/tuning.ts';
+import { HEALING, MOVE } from '../../src/player/tuning.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
+import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
+import type { Viewmodel } from '../../src/weapons/viewmodel.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture as partialFixture } from '../lib/fixture.ts';
 
@@ -44,10 +45,22 @@ function fixture(): PlayerFixture {
   const player = new PlayerSystem();
   const events: HealEvent[] = [];
   const weapons = new WeaponSystem();
-  weapons.beginHeal = (): boolean => true;
-  weapons.endHeal = (): void => {};
   weapons.setHealProgress = (): void => {};
-  const ctx = createTestContext({ input, providers: { weapons, player } });
+  const ctx = createTestContext({
+    input,
+    engine: partialFixture<EngineContext['engine']>({ gameplaySuspended: false }),
+    providers: { weapons, player },
+  });
+  weapons.ctx = ctx;
+  weapons.player = player;
+  weapons.states.set('rifle', weapons._makeState('rifle'));
+  weapons.viewmodel = partialFixture<Viewmodel>({
+    active: partialFixture<WeaponEntry>({ id: 'rifle' }),
+    clipName: null,
+    stopClip(): void {},
+    holdBandage(): void {},
+    endBandage(): void {},
+  });
   ctx.config.fov = 75;
   ctx.config.adsFovScale = 0.62;
   ctx.config.adsSensScale = 0.7;
@@ -61,8 +74,7 @@ function fixture(): PlayerFixture {
   player.rig = new CameraRig(ctx);
   player.health = new Health(ctx, player.rig);
   player.healCtrl = new HealController(player);
-  player.flashlightOn = false;
-  player.flashlight = new THREE.SpotLight();
+  player.physics = new PhysicsSystem();
   player.movement.probe = new LedgeProbe(null);
   player.movement.probe.probe = (): typeof LEDGE_NONE => LEDGE_NONE;
   const character = new CharacterController(new StaticWorld());
@@ -98,74 +110,6 @@ function fixture(): PlayerFixture {
     input.endFrame();
   }
   return { input, player, ctx, events, frame };
-}
-
-for (const steps of [0, 1, 3]) {
-  const { input, player, ctx, frame } = fixture();
-  input._onKeyDown(
-    partialFixture<KeyboardEvent>({ code: 'KeyF', repeat: false, preventDefault(): void {} })
-  );
-  assert.equal(
-    input.actionPressed('flashlight'),
-    false,
-    'pending DOM input is not a frame snapshot'
-  );
-  ctx.time.frame++;
-  input.beginFrame();
-  for (let i = 0; i < steps; i++) {
-    player.fixedUpdate(ctx.time.fixed, ctx);
-    assert.equal(player.flashlightOn, false, 'fixed steps do not consume flashlight presses');
-  }
-  player.update(1 / 60, ctx);
-  input.endFrame();
-  assert.equal(player.flashlightOn, true, `${steps} fixed steps: F toggles in update`);
-  assert.equal(player.flashlight.intensity, FLASHLIGHT.intensity);
-  assert.equal(input.action('use'), false, 'F never activates interact');
-  assert.equal(
-    input.actionPressed('flashlight'),
-    true,
-    'consumer reads do not drain snapshot edges'
-  );
-  frame({ steps });
-  assert.equal(input.actionPressed('flashlight'), false, 'next beginFrame clears the old edge');
-  assert.equal(player.flashlightOn, true, 'holding F does not retoggle');
-  frame({ steps, down: ['KeyT'], up: ['KeyF'] });
-  assert.equal(input.action('use'), true, 'T holds interact');
-  assert.equal(input.action('flashlight'), false, 'T never holds flashlight');
-  assert.equal(player.flashlightOn, true, 'T does not toggle flashlight');
-  frame({ steps });
-  assert.equal(input.action('use'), true, 'interact remains held without a fresh edge');
-  assert.equal(input.actionPressed('use'), false);
-  frame({ steps, down: ['KeyF'], up: ['KeyT'] });
-  assert.equal(player.flashlightOn, false, 'fresh F toggles off');
-  assert.equal(player.flashlight.intensity, 0);
-}
-
-for (const guard of ['zero-dt', 'control-disabled', 'input-disabled', 'frozen', 'dead']) {
-  const { player, input, frame } = fixture();
-  player.setFlashlightEnabled(true);
-  if (guard === 'control-disabled') player.setControlEnabled(false);
-  if (guard === 'input-disabled') input.enabled = false;
-  if (guard === 'frozen') input.frozen = true;
-  if (guard === 'dead') {
-    player.health.dead = true;
-    player._death.active = true;
-  }
-  frame({ down: ['KeyF'], dt: guard === 'zero-dt' ? 0 : 1 / 60, steps: 0 });
-  assert.equal(player.flashlightOn, guard !== 'dead', `${guard} blocks F; only death switches off`);
-  assert.equal(player.flashlight.shadow.needsUpdate, guard !== 'dead');
-}
-{
-  const { player } = fixture();
-  player.setFlashlightEnabled(true);
-  const light = player.flashlight;
-  player.respawn();
-  assert.equal(player.flashlightOn, false, 'restart/respawn switches off');
-  assert.equal(
-    player.flashlight,
-    light,
-    'toggles and restart preserve the permanent light identity'
-  );
 }
 
 for (const steps of [1, 3]) {
@@ -259,10 +203,7 @@ for (const [code, stance] of [
     'partial walking hold grants nothing'
   );
   frame({ down: ['KeyF', 'KeyT'] });
-  assert.ok(
-    player.flashlightOn && input.action('use') && player.healCtrl.active,
-    'F/T do not interrupt heal hold'
-  );
+  assert.ok(input.action('use') && player.healCtrl.active, 'F/T do not interrupt the heal hold');
   for (let i = 0; i < 180 && player.healCtrl.active; i++) frame();
   assert.deepEqual(
     [player.health.value, player.bandages],

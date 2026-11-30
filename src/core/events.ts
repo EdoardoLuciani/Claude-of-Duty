@@ -3,7 +3,7 @@ import type { Vector3 } from 'three';
 import type { SurfaceName } from '../physics/surfaces.ts';
 import type { PlayerState } from '../player/index.ts';
 import type { PlayerStance } from '../player/tuning.ts';
-import type { WeaponClass, WeaponId } from '../weapons/defs.ts';
+import type { AmmoPack, WeaponClass, WeaponId } from '../weapons/defs.ts';
 
 /** Gameplay and AI identities are closed; compact descriptors must identify a weapon. */
 type EventWeaponId = WeaponId | 'ai_rifle';
@@ -35,7 +35,7 @@ export interface EngineError {
   message: string;
 }
 /** Actor handles are intentionally opaque: receivers own identity/health checks. */
-export interface DamageDealtEvent {
+interface DamageDealtEvent {
   target: unknown;
   amount: number;
   headshot?: boolean;
@@ -58,7 +58,7 @@ export interface BulletSegmentEvent {
   speed: number;
   tracer: boolean;
 }
-export interface BulletImpactEvent {
+interface BulletImpactEvent {
   point: Vector3;
   normal: Vector3;
   surface: SurfaceName;
@@ -83,7 +83,6 @@ export interface EngineEventMap {
     empty?: boolean;
     firstPerson?: boolean;
     fx?: boolean;
-    viewSpace?: boolean;
     intensity?: number;
     light?: number;
     flashScale?: number;
@@ -195,7 +194,13 @@ export interface EngineEventMap {
     changedLowState?: boolean;
   };
   'player:heartbeat': { strength: number; fraction: number };
-  'ammo:pickup': { amount: number; weapon: EventWeapon; position: Vector3 };
+  'ammo:pickup': {
+    amount: number;
+    pack: AmmoPack;
+    replacedSpare: boolean;
+    weapon: EventWeapon;
+    position: Vector3;
+  };
   'intel:spawn': { id: string; position: Vector3 };
   'intel:available': { count: number };
   'intel:noise': { position: Vector3; loudness: number };

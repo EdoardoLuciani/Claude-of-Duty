@@ -236,7 +236,7 @@ function ridge(
   const points = land.getAttribute('position');
   for (let i = 0; i < points.count; i++) points.setY(i, elevation(points.getX(i), points.getZ(i)));
   land.computeVertexNormals();
-  paintMasks(land, (x, _y, z, _nx, ny, _nz, out): void => {
+  paintMasks(land, ({ x, z, ny, out }): void => {
     const mottling = fbm3(x * 0.42, cx + cz, z * 0.42);
     out[0] = (1 - ny) * 0.75;
     out[1] = mottling * 0.85;

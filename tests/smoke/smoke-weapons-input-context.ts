@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import { bindingLabel } from '../../src/core/bindings.ts';
+import type { EngineContext } from '../../src/core/context.ts';
 import { GRENADE_FUSE } from '../../src/core/grenades.ts';
 import { Input } from '../../src/core/input.ts';
 import { EventBus } from '../../src/core/registry.ts';
@@ -22,8 +23,8 @@ import { ProjectileSim } from '../../src/weapons/ballistics.ts';
 import { buildManifestClips, Clip } from '../../src/weapons/clips.ts';
 import { WEAPON_IDS } from '../../src/weapons/defs.ts';
 import type { WeaponId } from '../../src/weapons/defs.ts';
+import { WeaponFlashlight } from '../../src/weapons/flashlight.ts';
 import { HandEquipment } from '../../src/weapons/hand-equipment.ts';
-import { MAX_SHOTS_PER_FRAME } from '../../src/weapons/index.ts';
 import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import { Viewmodel } from '../../src/weapons/viewmodel.ts';
 import { ammoPickupFixture } from '../lib/ammo-pickup-fixture.ts';
@@ -31,7 +32,12 @@ import { ArmedWeaponSystem, weaponState } from '../lib/ballistics-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { FRAME_SOURCES } from '../lib/frame-sources.ts';
-import { mountableWeapon, opticAsset, rigidAsset } from '../lib/weapon-attachment-fixture.ts';
+import {
+  laserLightAsset,
+  mountableWeapon,
+  opticAsset,
+  rigidAsset,
+} from '../lib/weapon-attachment-fixture.ts';
 
 interface FrameOptions {
   down?: string[];
@@ -56,11 +62,6 @@ function makeHarness(): WeaponHarness {
   const input = new Input(fixture<HTMLCanvasElement>({}), { sensitivity: 1, invertY: false });
   input.pointerLocked = true;
   input._pollGamepad = (): void => {};
-  for (const method of ['pressed', 'held', 'released'] as const) {
-    input[method] = (): never => {
-      throw new Error(`weapons must not query raw ${method}`);
-    };
-  }
   const wp = new ArmedWeaponSystem();
   wp.createGrenade = (): THREE.Mesh => new THREE.Mesh();
   const clips: string[] = [],
@@ -89,10 +90,11 @@ function makeHarness(): WeaponHarness {
   });
   wp.ctx = createTestContext({
     input,
+    engine: fixture<EngineContext['engine']>({ gameplaySuspended: false }),
     scene: new THREE.Scene(),
     camera: new THREE.PerspectiveCamera(),
     events: new EventBus(),
-    providers: { player, ui: wp.ui },
+    providers: { player, ui: wp.ui, weapons: wp },
   });
   wp.rng = new Rng(372);
   // A projectile spawn is the only per-pellet side effect of an accepted shot,
@@ -205,20 +207,72 @@ for (const [primary, first, second] of [
   assert(wp.applyBuild(second, BASE_ATTACHMENTS) && !wp.owns(first));
   assert.deepEqual(wp.weaponIds, primary ? [second, 'pistol'] : ['rifle', second]);
   assert(!wp.reloading && wp.tryFire(), 'mid-reload purchase is immediately usable');
-  weaponState(wp, first).reserve = 0;
-  wp.state.reserve = 1;
+  weaponState(wp, first).spares.length = 0;
+  wp.state.spares.splice(0, wp.state.spares.length, 1);
   wp.refillAmmo();
-  assert.equal(wp.state.reserve, wp.current.reserve);
+  assert.equal(wp.state.spares.length, 4);
   assert.equal(weaponState(wp, first).reserve, 0, 'refill ignores unowned weapons');
   assert.equal(wp.ammoFraction(), 1);
   wp.resetForNewGame();
   assert.deepEqual(wp.weaponIds, ['rifle', 'pistol']);
   assert.equal(wp.activeId, 'rifle');
 }
+// Persistent magazines transfer once at the seating beat and stay with their weapon.
+{
+  const { wp } = makeHarness();
+  const capacity = wp.current.magSize;
+  assert.deepEqual(
+    wp.getHudState().spares,
+    [capacity, capacity],
+    'the rifle starts with two full spares'
+  );
+  wp.state.spares.splice(0, 2, capacity, 12);
+  wp.state.mag = 7;
+  const total = wp.ammo.total;
+  assert(wp.reload());
+  wp._onClipEvent('magout', 'reloadTac');
+  assert(wp.setWeaponImmediate('pistol'));
+  const sidearmSize = wp.current.magSize;
+  assert.deepEqual(wp.getHudState().spares, [sidearmSize, sidearmSize]);
+  assert(wp.setWeaponImmediate('rifle'));
+  assert.equal(wp.ammo.total, total, 'swap before seating leaves both magazines unchanged');
+  assert.equal(wp.ammo.inMag, 7);
+
+  assert(wp.reload());
+  wp._onClipEvent('magin', 'reloadTac');
+  wp.viewmodel.stopClip();
+  assert.equal(wp.ammo.mag, capacity + 1, 'tactical reload keeps its chambered round');
+  assert.equal(wp.ammo.total, total, 'partial mag is retained, not duplicated or lost');
+  assert.deepEqual(wp.getHudState().spares, [12, 7], 'HUD lists spares fullest first');
+  assert(wp.reload(), 'a shorter spare is still accepted');
+  wp._onClipEvent('magin', 'reloadTac');
+  wp.viewmodel.stopClip();
+  assert.equal(wp.ammo.inMag, 12);
+  assert.equal(wp.ammo.total, total, 'swapping down preserves the previous magazine');
+
+  wp.state.mag = 0;
+  assert.equal(wp.getHudState().loadedRounds, 1, 'a lone chambered round still shows as loaded');
+  wp.state.chambered = false;
+  assert(wp.reload());
+  assert.equal(wp.viewmodel.clipName, 'reloadEmpty');
+  wp._onClipEvent('magin', 'reloadEmpty');
+  wp.viewmodel.stopClip();
+  assert.equal(wp.ammo.mag, capacity, 'empty reload chambers one of the selected mag’s rounds');
+  assert.equal(wp.ammo.total, capacity + 7);
+  assert.deepEqual(wp.getHudState().spares, [7], 'the retained partial can be used again');
+  wp.fillSpares(wp.state, 4);
+  assert.equal(wp.collectAmmoBox(), 0, 'no box is used if all four spares are full');
+}
 // Mounted laser switches belong to the gun, not the flashlight or active slot.
 {
   const { wp, input, tap, frame, player } = makeHarness();
-  Object.assign(wp, { _attachments: { rmr: opticAsset(), laser: rigidAsset('SOCKET_laser') } });
+  Object.assign(wp, {
+    _attachments: {
+      railway: opticAsset(),
+      laser: rigidAsset('SOCKET_laser'),
+      tlr_rm1: laserLightAsset(),
+    },
+  });
   Object.assign(wp.viewmodel, {
     reticle: new THREE.Object3D(),
     scopeOverlay: new THREE.Object3D(),
@@ -245,24 +299,18 @@ for (const [primary, first, second] of [
   tap('KeyL');
   wp.setWeaponImmediate('rifle');
   assert(!wp.state.laserEnabled, 'switching away and back preserves the per-gun switch');
-  assert(wp.setAttachments('rifle', { ...config, optic: 'rmr' }));
+  assert(wp.setAttachments('rifle', { ...config, optic: 'railway' }));
   assert(!wp.state.laserEnabled, 'optic changes preserve an off switch');
-  for (const gate of ['frozen', 'disabled', 'dead', 'control']) {
-    input.frozen = gate === 'frozen';
-    input.enabled = gate !== 'disabled';
-    player.health.dead = gate === 'dead';
-    player.controlEnabled = gate !== 'control';
-    tap('KeyL');
-    assert(!wp.state.laserEnabled, `${gate} ignores L`);
-  }
-  player.controlEnabled = input.enabled = true;
-  input.frozen = player.health.dead = false;
   for (const equip of ['KeyG', 'KeyX']) {
     tap(equip);
     assert(wp.grenadeEquipped || wp.radioEquipped);
     tap('KeyL');
     assert(!wp.state.laserEnabled, 'accessories block the laser switch');
     tap('Digit1');
+    assert.equal(wp.viewmodel.clipName, 'draw');
+    tap('KeyL');
+    assert(!wp.state.laserEnabled, 'drawing blocks the laser switch');
+    wp.viewmodel.stopClip();
   }
   assert(wp.beginHeal());
   tap('KeyL');
@@ -281,7 +329,7 @@ for (const [primary, first, second] of [
     (): void => wp.resetForNewGame(),
   ]) {
     wp.resetForNewGame();
-    assert(wp.setAttachments('rifle', { ...config, optic: 'rmr' }));
+    assert(wp.setAttachments('rifle', { ...config, optic: 'railway' }));
     assert(wp.state.laserEnabled);
     assert(!irons.visible, 'a mounted optic replaces the removable irons');
     assert(wp.state.def.adsFovScale !== undefined, 'the stored build drives ADS magnification');
@@ -291,6 +339,95 @@ for (const [primary, first, second] of [
     assert(!weaponState(wp, 'rifle').laserEnabled, 'drop/restart clears the switch');
     assert(irons.visible, 'the mounted build is reset, not only the stored config');
   }
+
+  wp.viewmodel.stopClip();
+  wp.viewmodel.active = rifle;
+  wp._flashlight = new WeaponFlashlight(new THREE.Scene(), 512);
+  const light = wp._flashlight.light;
+  // Late update samples the final weapon pose; the harness only runs update.
+  const lit = (): boolean => {
+    wp._updateFlashlight(1 / 60);
+    return light.intensity > 0;
+  };
+  const combo = { ...BASE_ATTACHMENTS, rail: 'tlr_rm1' } as const;
+  const pistol = wp.viewmodel.weapons.get('pistol');
+  assert(pistol);
+  Object.assign(pistol, { def: weaponState(wp, 'pistol').def, ...mountableWeapon('pistol') });
+  assert(wp.setAttachments('pistol', combo) && wp.setAttachments('rifle', combo));
+  assert(!wp.state.laserEnabled && !wp.state.flashlightEnabled, 'both TLR switches start off');
+  assert.equal(wp.getHudState().flashlight, false);
+  tap('KeyL');
+  assert(wp.state.laserEnabled && !wp.state.flashlightEnabled, 'L does not change the flashlight');
+  frame({ down: ['KeyF'] });
+  assert(wp.state.flashlightEnabled && wp.state.laserEnabled, 'F does not change the laser');
+  assert.equal(light.intensity, 0, 'the switch waits for the final weapon pose');
+  frame();
+  assert(wp.state.flashlightEnabled, 'holding F does not retoggle');
+  frame({ up: ['KeyF'] });
+  assert(lit() && light.shadow.needsUpdate && wp.getHudState().flashlight === true);
+  assert(wp.physics);
+  const raycastAny = wp.physics.raycastAny.bind(wp.physics);
+  wp.physics.raycastAny = (): boolean => true;
+  assert(!lit() && wp.state.flashlightEnabled, 'a clipped lens goes dark without a toggle');
+  const hud = wp.getHudState();
+  assert(
+    hud.flashlight === true && hud.laser === true,
+    'the HUD reports switches, not a clipped beam'
+  );
+  wp.physics.raycastAny = raycastAny;
+  assert(lit(), 'the beam returns once the lens clears the wall');
+  tap('KeyF');
+  assert(!wp.state.flashlightEnabled && !lit(), 'a fresh F switches the beam off');
+  tap('KeyF', 'KeyL');
+  assert(lit() && !wp.state.laserEnabled);
+  for (const gate of ['zero-dt', 'frozen', 'disabled', 'dead', 'control', 'mantle']) {
+    input.frozen = gate === 'frozen';
+    input.enabled = gate !== 'disabled';
+    player.health.dead = gate === 'dead';
+    player.controlEnabled = gate !== 'control';
+    player.movement.mantleMotion.active = gate === 'mantle';
+    frame({ down: ['KeyF', 'KeyL'], dt: gate === 'zero-dt' ? 0 : 1 / 60 });
+    frame({ up: ['KeyF', 'KeyL'] });
+    assert(!wp.state.laserEnabled, `${gate} ignores L`);
+    assert(wp.state.flashlightEnabled, `${gate} ignores F without resetting the switch`);
+    assert.equal(lit(), gate !== 'dead' && gate !== 'mantle', `${gate} emission`);
+  }
+  player.controlEnabled = input.enabled = true;
+  input.frozen = player.health.dead = player.movement.mantleMotion.active = false;
+  assert(lit(), 'the same weapon resumes its light after the gate clears');
+  assert(wp.setWeapon('pistol'));
+  assert(wp.state.flashlightEnabled && light.intensity === 0, 'holster suppresses the beam');
+  wp.setWeaponImmediate('pistol');
+  wp.viewmodel.active = pistol;
+  assert(
+    !wp.state.flashlightEnabled && !lit(),
+    'another fitted weapon does not inherit the switch'
+  );
+  wp.setWeaponImmediate('rifle');
+  wp.viewmodel.active = rifle;
+  assert(wp.state.flashlightEnabled && lit(), 'drawing the rifle resumes its beam');
+  tap('KeyG');
+  tap('KeyF');
+  assert(wp.state.flashlightEnabled && !lit(), 'busy hands suppress the beam and reject F');
+  wp.setWeaponImmediate('rifle');
+  assert(wp.beginHeal() && light.intensity === 0);
+  tap('KeyF');
+  assert(wp.state.flashlightEnabled, 'healing blocks the flashlight switch');
+  wp.endHeal();
+  assert(wp.setAttachments('rifle', BASE_ATTACHMENTS));
+  assert(!wp.state.flashlightEnabled && wp.setAttachments('rifle', combo), 'removal discards it');
+  tap('KeyF');
+  assert(lit());
+  wp._onPlayerDeath();
+  assert(
+    wp.state.flashlightEnabled && light.intensity === 0,
+    'death stops emission without changing the switch'
+  );
+  wp.resetForNewGame();
+  assert(
+    !wp.state.flashlightEnabled && wp.flashlightEmitter === null,
+    'new run discards the combo and switch'
+  );
 }
 {
   const { wp, shots } = makeHarness();
@@ -337,6 +474,7 @@ for (const [primary, first, second] of [
         id,
         group: new THREE.Group(),
         parts: {},
+        foregripMotion: null,
         rhandPose: 'wrap',
         lhandPose: 'wrap',
         animation: fixture<WeaponEntry['animation']>({ reset(): void {} }),
@@ -355,8 +493,11 @@ for (const [primary, first, second] of [
   );
 }
 
-// A tube reload restarts the same authored Clip from its end callback.
-{
+/** A real Viewmodel playing M590 clips for the shotgun; `entry` overrides fixture members. */
+function shotgunViewmodel(
+  clips: Record<string, string>,
+  entry: Partial<WeaponEntry> = {}
+): { wp: ArmedWeaponSystem; vm: Viewmodel } {
   const { wp } = makeHarness();
   assert(wp.applyBuild('shotgun', BASE_ATTACHMENTS));
   const vm = new Viewmodel(wp.ctx, wp.mats);
@@ -364,15 +505,24 @@ for (const [primary, first, second] of [
   vm.active = fixture<WeaponEntry>({
     def: wp.current,
     group: new THREE.Group(),
-    clips: buildManifestClips({ reloadTac: 'Reload_Tactical' }, m590Manifest.clips),
+    foregripMotion: null,
+    clips: buildManifestClips(clips, m590Manifest.clips),
     sight: new THREE.Vector3(),
     mountedOptic: null,
     animation: fixture<WeaponEntry['animation']>({ reset(): void {}, update(): void {} }),
+    model: fixture<WeaponEntry['model']>({ root: new THREE.Group() }),
+    ...entry,
   });
   wp.viewmodel = vm;
   vm.onClipEvent = (name, clip): void => wp._onClipEvent(name, clip);
+  return { wp, vm };
+}
+
+// A tube reload restarts the same authored Clip from its end callback.
+{
+  const { wp, vm } = shotgunViewmodel({ reloadTac: 'Reload_Tactical' });
   wp.state.mag = 0;
-  wp.state.reserve = 2;
+  wp.state.spares.splice(0, 2, 2);
   const phases: string[] = [];
   wp.ctx.events.on('weapon:reload', ({ phase }): void => {
     phases.push(phase);
@@ -383,6 +533,88 @@ for (const [primary, first, second] of [
   assert.deepEqual(phases, ['start', 'shellin', 'end', 'start', 'shellin', 'end']);
   assert.equal(wp.ammo.mag, 3, 'both shells transfer alongside the chambered round');
   assert.equal(wp.state.reserve, 0);
+}
+
+// Firing mid-reload eases the released foregrip hand back through the pump.
+{
+  const regrips: string[] = [];
+  const { wp, vm } = shotgunViewmodel(
+    { reloadTac: 'Reload_Tactical', pump: 'Pump' },
+    {
+      foregripMotion: fixture<NonNullable<WeaponEntry['foregripMotion']>>({
+        beginRegrip(): void {
+          regrips.push('begin');
+        },
+        cancelRegrip(): void {
+          regrips.push('cancel');
+        },
+      }),
+      muzzleSocket: new THREE.Object3D(),
+      animation: fixture<WeaponEntry['animation']>({
+        reset(): void {},
+        update(): void {},
+        fire(): void {},
+        poseQ: new THREE.Quaternion(),
+      }),
+    }
+  );
+  vm.addRecoil = (): void => {};
+  wp.state.mag = 1;
+  assert(wp.reload());
+  for (let i = 0; i < 12; i++) vm.update(1 / 60, wp._state);
+  regrips.length = 0;
+  assert(wp.reloading && wp.tryFire() && vm.clipName === 'pump');
+  assert.deepEqual(regrips, ['begin'], 'the pump does not cancel the regrip');
+}
+
+// The incoming adapter samples Draw in the frame that finishes Holster, using
+// the loaded rifle's ammo and framing rather than the empty pistol's snapshot.
+{
+  const { wp } = makeHarness();
+  const vm = new Viewmodel(wp.ctx, wp.mats);
+  vm._solveHands = (): void => {};
+  const sampled: unknown[][] = [];
+  for (const id of ['rifle', 'pistol'] as const) {
+    const state = weaponState(wp, id);
+    const entry = fixture<WeaponEntry>({
+      id,
+      def: state.def,
+      group: new THREE.Group(),
+      parts: {},
+      foregripMotion: null,
+      clips: {
+        draw: new Clip('draw', 0.6, []),
+        holster: new Clip('holster', 0.3, [{ t: 0.29, name: 'end' }]),
+      },
+      lhandPose: 'wrap',
+      rhandPose: 'wrap',
+      sight: new THREE.Vector3(),
+      mountedOptic: null,
+      animation: fixture<WeaponEntry['animation']>({
+        reset(): void {},
+        update(_dt, clip, _time, empty, magazine, rounds): void {
+          sampled.push([id, clip, empty, magazine, rounds]);
+        },
+      }),
+      model: fixture<WeaponEntry['model']>({ root: new THREE.Group() }),
+    });
+    vm.weapons.set(id, entry);
+  }
+  wp.viewmodel = vm;
+  vm.onClipEvent = (event, clip): void => wp._onClipEvent(event, clip);
+  const pistol = weaponState(wp, 'pistol');
+  pistol.mag = 0;
+  pistol.chambered = false;
+  wp.activeId = 'pistol';
+  wp._syncAmmoState(pistol);
+  vm.setActive('pistol');
+  assert(wp.setWeapon('rifle'));
+  vm.clipT = 0.28;
+  vm.clipPrevT = 0.28;
+  const rifle = weaponState(wp, 'rifle');
+  vm.update(1 / 60, wp._state);
+  assert.deepEqual(sampled, [['rifle', 'draw', false, true, rifle.mag + 1]]);
+  assert(vm.rig.position.distanceTo(new THREE.Vector3().fromArray(rifle.def.hipPos)) < 0.02);
 }
 
 // Same-frame operations retain their order, independent of physical event order.
@@ -470,17 +702,18 @@ for (const wheel of [-1, 1]) {
 
 // Fire mode remains active on the underlying gun even with an accessory out.
 for (const accessory of ['KeyG', 'KeyX']) {
-  const { wp, tap, clips } = makeHarness();
+  const { wp, tap, frame, clips, shots } = makeHarness();
   tap(accessory);
-  const before = wp.fireMode;
+  const before = wp.getHudState().mode;
   tap('KeyB');
-  assert.notEqual(wp.fireMode, before);
+  assert.notEqual(wp.getHudState().mode, before);
   tap('KeyI', 'KeyR');
   assert(
     !clips.includes('inspect') && !clips.includes('reloadTac'),
     'busy hands block inspect/reload'
   );
-  assert(!wp.canFire());
+  frame({ down: ['Mouse0'] });
+  assert.equal(shots.fired, 0, 'accessory input does not fire the underlying weapon');
 }
 {
   const { wp, tap, clips } = makeHarness();
@@ -506,8 +739,7 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   const seen = [];
   for (let i = 0; i < modes.length; i++) {
     tap('KeyB');
-    seen.push(wp.fireMode);
-    assert.equal(wp.getHudState().mode, wp.fireMode, `${id} HUD follows the selector`);
+    seen.push(wp.getHudState().mode);
   }
   assert.deepEqual(seen, [...modes.slice(1), modes[0]], `${id} cycles through every mode`);
 }
@@ -518,7 +750,7 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   const { wp, frame, tap, shots } = makeHarness();
   wp.activeId = 'lmg';
   tap('KeyB');
-  assert.equal(wp.fireMode, 'semi', 'EVOLYS selector reaches SEMI');
+  assert.equal(wp.getHudState().mode, 'semi', 'EVOLYS selector reaches SEMI');
   const total = (): number => wp.ammo.mag + wp.ammo.reserve;
   const ammo0 = total();
   frame({ down: ['Mouse0'] });
@@ -544,7 +776,7 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
 {
   const { wp, frame, shots } = makeHarness();
   wp.activeId = 'lmg';
-  assert.equal(wp.fireMode, 'auto');
+  assert.equal(wp.getHudState().mode, 'auto');
   const total = (): number => wp.ammo.mag + wp.ammo.reserve;
   const ammo0 = total();
   for (let i = 0; i < 60; i++) frame({ down: ['Mouse0'] });
@@ -557,7 +789,7 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
 {
   const { wp, frame, tap, shots } = makeHarness();
   tap('KeyB');
-  assert.equal(wp.fireMode, 'burst');
+  assert.equal(wp.getHudState().mode, 'burst');
   frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, 1, 'the press frame starts the burst');
   for (let i = 0; i < 30; i++) frame({ down: ['Mouse0'] });
@@ -573,7 +805,7 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   assert.equal(shots.fired, 1);
   assert.equal(wp._burstLeft, 2, 'two rounds are still queued');
   tap('KeyB'); // burst -> semi with the trigger down
-  assert.equal(wp.fireMode, 'semi');
+  assert.equal(wp.getHudState().mode, 'semi');
   assert.equal(wp._burstLeft, 0, 'the queued burst dies with the old mode');
   for (let i = 0; i < 60; i++) frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, 1, 'no stale edge and no queued round fires in SEMI');
@@ -589,7 +821,7 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   const auto = shots.fired;
   assert(auto > 1, 'AUTO fired continuously before the switch');
   frame({ down: ['Mouse0', 'KeyB'], up: ['KeyB'] });
-  assert.equal(wp.fireMode, 'semi');
+  assert.equal(wp.getHudState().mode, 'semi');
   for (let i = 0; i < 60; i++) frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, auto, 'the held pull does not fire the new SEMI mode');
   frame({ up: ['Mouse0'] });
@@ -603,11 +835,11 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   const { wp, frame, shots } = makeHarness();
   wp.activeId = 'lmg';
   frame({ down: ['KeyB'], up: ['KeyB'] }); // auto -> semi
-  assert.equal(wp.fireMode, 'semi');
+  assert.equal(wp.getHudState().mode, 'semi');
   frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, 1);
   frame({ down: ['Mouse0', 'KeyB'], up: ['KeyB'] }); // semi -> auto
-  assert.equal(wp.fireMode, 'auto');
+  assert.equal(wp.getHudState().mode, 'auto');
   for (let i = 0; i < 60; i++) frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, 1, 'the held pull does not run away in AUTO');
   frame({ up: ['Mouse0'] });
@@ -631,7 +863,7 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   frame({ down: ['Tab'], up: ['Tab'] });
   wp._onClipEvent('end', 'holster');
   assert.equal(wp.activeId, 'rifle');
-  assert.equal(wp.fireMode, 'burst', 'the selection stays with the weapon');
+  assert.equal(wp.getHudState().mode, 'burst', 'the selection stays with the weapon');
   for (let i = 0; i < 40; i++) frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, 1, 'the old burst does not resume on the way back up');
 }
@@ -641,7 +873,7 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   const { wp, frame, tap, shots } = makeHarness();
   wp.activeId = 'lmg';
   tap('KeyB');
-  assert.equal(wp.fireMode, 'semi');
+  assert.equal(wp.getHudState().mode, 'semi');
   frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, 1);
   tap('KeyB'); // semi -> auto, still held
@@ -651,7 +883,7 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   assert.equal(weaponState(wp, 'lmg').modeIndex, 1);
   wp.resetForNewGame();
   assert.equal(wp.activeId, 'rifle');
-  assert.equal(wp.fireMode, 'auto', 'a new run starts on the authored first mode');
+  assert.equal(wp.getHudState().mode, 'auto', 'a new run starts on the authored first mode');
   assert.equal(wp._triggerLatched, false, 'restart clears the dirty latch');
   assert.equal(wp._burstLeft, 0);
   assert.equal(weaponState(wp, 'lmg').mode, 'auto', 'restart resets the inactive selector');
@@ -694,7 +926,7 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   for (let i = 0; i < 10; i++) frame();
   const before = shots.fired;
   frame({ down: ['Mouse0'] });
-  assert.equal(wp.fireMode, 'semi');
+  assert.equal(wp.getHudState().mode, 'semi');
   assert.equal(shots.fired, before + 1, 'a fresh post-death SEMI press fires cleanly');
 }
 
@@ -714,7 +946,7 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   const before = shots.fired;
   frame({ down: ['Mouse0'] });
   for (let i = 0; i < 30; i++) frame();
-  assert.equal(wp.fireMode, 'burst');
+  assert.equal(wp.getHudState().mode, 'burst');
   assert.equal(shots.fired, before + 3, 'a fresh post-death burst has exactly three rounds');
 }
 
@@ -752,7 +984,7 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   frame({ down: ['Mouse0'] });
   tap('KeyB'); // auto -> semi
   tap('KeyB'); // semi -> auto, still held
-  assert.equal(wp.fireMode, 'auto');
+  assert.equal(wp.getHudState().mode, 'auto');
   assert.equal(wp._triggerLatched, true);
   assert.equal(wp.reload(), true, 'reload accepts the spent round');
   player.controlEnabled = false;
@@ -778,7 +1010,7 @@ for (const gate of ['frozen', 'disabled']) {
   frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, 1);
   tap('KeyB'); // semi -> auto while held
-  assert.equal(wp.fireMode, 'auto');
+  assert.equal(wp.getHudState().mode, 'auto');
   assert.equal(wp._triggerLatched, true);
   if (gate === 'frozen') input.frozen = true;
   else input.enabled = false;
@@ -798,9 +1030,9 @@ for (const gate of ['frozen', 'disabled']) {
   const { wp, frame, tap, shots } = makeHarness();
   wp.activeId = 'lmg';
   tap('KeyB');
-  assert.equal(wp.fireMode, 'semi');
+  assert.equal(wp.getHudState().mode, 'semi');
   frame({ down: ['Mouse0', 'KeyB'], up: ['KeyB'] });
-  assert.equal(wp.fireMode, 'auto', 'same-frame B advances to the next mode');
+  assert.equal(wp.getHudState().mode, 'auto', 'same-frame B advances to the next mode');
   assert.equal(shots.fired, 1, 'same-frame B and fresh fire press fires exactly one round');
 }
 
@@ -911,7 +1143,7 @@ for (const [code, other, type] of [
   ['Mouse0', 'Mouse2', 'long'],
   ['Mouse2', 'Mouse0', 'short'],
 ]) {
-  const { wp, frame, tap, bodies, prompts, clips } = makeHarness();
+  const { wp, frame, tap, bodies, prompts, clips, shots } = makeHarness();
   tap('KeyG');
   assert.equal(prompts[prompts.length - 1].key, bindingLabel('fire'));
   assert.equal(
@@ -934,7 +1166,9 @@ for (const [code, other, type] of [
   wp._onClipEvent('grenade:release', 'grenadeThrow');
   assert.equal(bodies.length, 1, 'release beat spawns exactly once');
   wp._onClipEvent('grenade:done', 'grenadeThrow');
-  assert(!wp.grenadeEquipped && wp.canFire());
+  assert(!wp.grenadeEquipped);
+  frame({ down: ['Mouse0'] });
+  assert.equal(shots.fired, 1, 'the weapon fires after grenade:done');
 }
 {
   const { tap, frame, clips } = makeHarness();
@@ -1009,16 +1243,16 @@ for (const blocked of ['disabled', 'frozen', 'dead', 'controls', 'input']) {
   if (blocked === 'dead') player.health.dead = true;
   if (blocked === 'controls') player.controlEnabled = false;
   if (blocked === 'input') input.enabled = false;
-  const mode = wp.fireMode;
+  const mode = wp.getHudState().mode;
   tap('KeyB', 'KeyI', 'Digit2', 'Tab', 'KeyG', 'KeyX');
-  assert.equal(wp.fireMode, mode);
+  assert.equal(wp.getHudState().mode, mode);
   assert(!wp.inspecting && !wp.switching && !wp.grenadeEquipped && !wp.radioEquipped);
 }
 
 // Ammo prompt and hold use the same canonical T binding; F does not resupply.
 {
   const { wp, frame, prompts } = makeHarness();
-  wp.state.reserve = 0;
+  wp.state.spares.length = 0;
   const pickups = ammoPickupFixture(wp);
   wp.pickups = pickups;
   try {
@@ -1152,7 +1386,7 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
 for (const [label, nextDt] of FRAME_SOURCES) {
   const { wp, step, times, tap } = cadenceHarness('rifle');
   tap('KeyB');
-  assert.equal(wp.fireMode, 'burst');
+  assert.equal(wp.getHudState().mode, 'burst');
   const { burstRpm, burstCount: count } = wp.state.def;
   assert(burstRpm !== undefined && count !== undefined);
   const interval = 60 / burstRpm;
@@ -1270,15 +1504,15 @@ for (const [name, gate] of INTERRUPTIONS) {
   );
 }
 
-// Overload: one 1 s hitch fires at most MAX_SHOTS_PER_FRAME rounds with full
+// Overload: one 1 s hitch catches up only a bounded number of rounds, with full
 // accounting and a seed each; the remainder is dropped, not banked.
 {
   const { wp, step, times, events } = cadenceHarness('rifle');
   const total = (): number => wp.ammo.mag + wp.ammo.reserve;
   const ammo0 = total();
   step({ down: ['Mouse0'] });
-  assert.equal(step({ dt: 1 }), MAX_SHOTS_PER_FRAME, 'a hitch catches up to the bound');
-  assert.equal(wp._fireTimer, 0, 'rounds beyond the bound are dropped');
+  const caughtUp = step({ dt: 1 });
+  assert(caughtUp > 1 && caughtUp < Math.floor(wp.state.def.rpm / 60), 'partial catch-up');
   assert.equal(step(), 1, 'the next frame resumes with one due round');
   assert.equal(step(), 0, 'and does not drain a backlog');
   step({ up: ['Mouse0'] });

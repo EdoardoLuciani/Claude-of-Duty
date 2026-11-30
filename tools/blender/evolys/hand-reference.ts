@@ -14,7 +14,7 @@ import {
 } from '../hand-reference.ts';
 
 const grips: Record<Side, GripFrame> = {
-  right: { pos: [0.035, -0.035, 0.099], finger: [0.15, 0.35, -0.92], back: [1, 0.03, 0.04] },
+  right: { pos: [0.034, -0.085, 0.132], finger: [0.15, 0.458, -0.871], back: [1, 0.025, 0.043] },
   left: { pos: [-0.089, 0.006, -0.269], finger: [0.98, -0.1, -0.15], back: [-0.14, -0.985, 0.001] },
 };
 const sides: Partial<Record<Side, HandSideReference>> = {};
@@ -35,15 +35,16 @@ for (const side of ['right', 'left'] as const) {
     'evolys',
     side === 'right'
       ? {
-          thumb: [-0.027, 0.02, 0.039],
-          index: [0, -0.001, -0.019],
+          // Seat the index pad inside the guard and wrap the other fingers
+          // around the grip rather than splaying them through the guard.
+          thumb: [-0.022, 0.007, 0.038],
           fingers: [
-            [0.2, 0.6, 0.8],
-            [0.8, 1.3, 1.1],
-            [1, 1.4, 1.1],
-            [1.4, 1.4, 1.1],
+            [0.406, 0.178, 0.664],
+            [0, 1.323, 1.301],
+            [0.612, 1.449, 1.073],
+            [1.058, 1.401, 0.666],
           ],
-          spread: [0, 0.6, 0.62, 0.64],
+          spread: [0.43, 0.193, 0.256, 0.043],
         }
       : {
           thumb: [-0.028, 0.083, -0.295],

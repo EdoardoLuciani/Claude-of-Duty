@@ -16,12 +16,7 @@ import type { Renderer } from 'three/webgpu';
 import { AiSystem } from '../../src/ai/index.ts';
 import type { WorldPrefetch, WorldManifest } from '../../src/core/model-metadata.ts';
 import { ModelSystem } from '../../src/core/models.ts';
-import {
-  TelemetrySystem,
-  collectProvenance,
-  hitchVerdict,
-  packTgz,
-} from '../../src/dev/telemetry.ts';
+import { TelemetrySystem } from '../../src/dev/telemetry.ts';
 import { GameSystem } from '../../src/game/index.ts';
 import { MarketSystem } from '../../src/market/index.ts';
 import { HealController } from '../../src/player/heal.ts';
@@ -49,15 +44,6 @@ function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
     provenance: { revision, world: 'unknown' },
   };
 }
-
-let failures = 0;
-const check = (name: string, cond: boolean, extra = ''): void => {
-  if (cond) console.log(`  ok  ${name}`);
-  else {
-    failures++;
-    console.error(`FAIL  ${name}${extra ? ` — ${extra}` : ''}`);
-  }
-};
 
 // Provenance is the loaded world, not a newly deployed manifest. An older
 // session's pending read must not overwrite a restarted recording either.
@@ -158,88 +144,73 @@ const check = (name: string, cond: boolean, extra = ''): void => {
   assert.equal(recorder.events[2].amount, 50);
 }
 
-const json = new TextEncoder().encode(
-  JSON.stringify({
-    schema: 3,
-    events: [{ t: 1, type: 'session:start' }],
-    markers: [
-      {
-        t: 2,
-        raw: 2,
-        frame: 10,
-        label: 'manual',
-        note: 'enemy stuck behind crate',
-        screenshot: 'marks/001.jpg',
-        player: [1, 0, 2],
-      },
-    ],
-    playerSamples: [],
-    enemySamples: [],
-  })
-);
-const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]);
-
 // The adaptive hitch threshold. A machine slower than the 50 ms floor has to raise
 // the bar instead of logging every frame — an earlier version fed the baseline
 // only from frames under the threshold, so on a 10 fps machine it could never
 // move and all 300 frames of a steady stream were logged.
-const sim = (frames: number[]): { hitches: number[]; threshold: number } => {
-  let ema = 16.7;
-  let threshold = 0;
-  const hitches: number[] = [];
+const sim = (frames: number[]): (number | null)[] => {
+  const recorder = new TelemetrySystem();
+  recorder.ctx = createTestContext();
+  recorder.badge = fixture<HTMLDivElement>({ textContent: '' });
+  let now = 0;
+  recorder._probeFrame(now);
   for (const ms of frames) {
-    const verdict = hitchVerdict(ema, ms);
-    ema = verdict.ema;
-    threshold = verdict.threshold;
-    if (verdict.hitch) hitches.push(ms);
+    now += ms;
+    recorder._probeFrame(now);
   }
-  return { hitches, threshold: Math.round(threshold) };
+  return recorder.hitches.map((hitch): number | null => hitch.wallMs);
 };
-const steady = (ms: number, n: number): number[] => Array.from({ length: n }, (): number => ms);
-check('60 fps logs only the freeze', sim([...steady(16.7, 300), 2000]).hitches.join() === '2000');
-check(
-  '10 fps stops logging its own frames',
-  sim(steady(100, 300)).hitches.length === 4,
-  String(sim(steady(100, 300)).hitches.length)
-);
-check('10 fps raises its own bar', sim(steady(100, 300)).threshold === 300);
-check('10 fps still logs a freeze', sim([...steady(100, 300), 2000]).hitches.at(-1) === 2000);
-check('19 fps no longer logs every frame', sim(steady(52.6, 300)).hitches.length === 1);
-check('20 fps logs nothing', sim(steady(50, 300)).hitches.length === 0);
+const steady = (ms: number): number[] => Array<number>(300).fill(ms);
+assert.deepEqual(sim([...steady(16.7), 2000]), [2000]);
+assert.equal(sim(steady(100)).length, 4, 'a 10 fps machine stops logging its own frames');
+assert.equal(sim([...steady(100), 2000]).at(-1), 2000);
+assert.equal(sim(steady(52.6)).length, 1);
+assert.equal(sim(steady(50)).length, 0);
 
-const tgz = await packTgz([
-  { name: 'telemetry.json', data: json },
-  { name: 'marks/001.jpg', data: jpeg },
-]);
-check('tgz is gzip', tgz[0] === 0x1f && tgz[1] === 0x8b);
 // The archive must open with the system tar, which is what users extract it with.
 const archiveDir = mkdtempSync(join(tmpdir(), 'cod-telemetry-'));
 try {
   const archive = join(archiveDir, 'telemetry.tgz');
-  writeFileSync(archive, tgz);
+  const recorder = new TelemetrySystem();
+  recorder.ctx = createTestContext();
+  recorder.meta = telemetryMeta('code-A');
+  recorder.badge = fixture<HTMLDivElement>({ textContent: '' });
+  const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]);
+  recorder.markers.push(
+    fixture<TelemetrySystem['markers'][number] & { toJSON?: undefined }>(
+      { screenshot: 'marks/001.jpg', label: 'manual' },
+      ['toJSON']
+    )
+  );
+  recorder._shots.push(new Blob([jpeg]));
+  const anchor = { href: '', click(): void {}, remove(): void {} };
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  try {
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      value: {
+        createElement: (): typeof anchor => anchor,
+        body: { appendChild(): void {} },
+      },
+    });
+    const result = await recorder.download();
+    assert(result);
+    const tgz = await (await fetch(anchor.href)).arrayBuffer();
+    assert.equal(tgz.byteLength, result.bytes);
+    writeFileSync(archive, Buffer.from(tgz));
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'document', original);
+    else Reflect.deleteProperty(globalThis, 'document');
+  }
   const extract = (name: string): Buffer => {
     const result = spawnSync('tar', ['-xzOf', archive, name]);
     assert.equal(result.status, 0, `tar failed: ${result.error?.message ?? String(result.stderr)}`);
     return result.stdout;
   };
-  check('tgz roundtrip json', extract('telemetry.json').equals(Buffer.from(json)));
-  check('tgz roundtrip jpeg', extract('marks/001.jpg').equals(Buffer.from(jpeg)));
+  assert.equal(extract('telemetry.json').toString(), JSON.stringify(recorder.snapshot()));
+  assert.deepEqual(extract('marks/001.jpg'), Buffer.from(jpeg));
 } finally {
   rmSync(archiveDir, { recursive: true, force: true });
 }
 
-check(
-  'missing provenance is unknown',
-  collectProvenance().revision === 'unknown' && collectProvenance().world === 'unknown'
-);
-const missingSource = collectProvenance({ world: { visual: 'level-visual.abc.glb.gz' } }).world;
-check(
-  'missing world source hash is unknown',
-  typeof missingSource === 'object' && missingSource.sourceHash === 'unknown'
-);
-
-if (failures) {
-  console.error(`${failures} telemetry smoke checks failed`);
-  process.exit(1);
-}
 console.log('telemetry smoke ok');

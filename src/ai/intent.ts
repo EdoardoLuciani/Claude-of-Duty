@@ -12,15 +12,15 @@ export type IntentName = (typeof INTENT)[keyof typeof INTENT];
 
 export const PLANT_HOLD = 3;
 export const PLANT_RADIUS = 8;
-export const PLANT_WRAP_AGE = 5;
-export const FLUSH_KNOWN = 1.5;
-export const PEEK_DEATHS_NEEDED = 2;
+const PLANT_WRAP_AGE = 5;
+const FLUSH_KNOWN = 1.5;
+const PEEK_DEATHS_NEEDED = 2;
 const CLUSTER_RADIUS = 6;
 export const CLUSTER_MAX_AGE = 16;
 export const GRENADE_CLOSE_SPEED = 4.6;
 export const FRIENDLY_HOLD = 0.7;
 export const LONG_RANGE = 40;
-export const FLUSH_MAX_FAILS = 4;
+const FLUSH_MAX_FAILS = 4;
 
 export interface DeathPoint {
   x: number;

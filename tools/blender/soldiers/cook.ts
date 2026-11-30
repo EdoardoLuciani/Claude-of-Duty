@@ -13,7 +13,7 @@ import {
 } from '../../../src/core/model-metadata.ts';
 
 const ATTRIBUTES = { position: 3, normal: 3, uv: 2, color: 3, skinIndex: 4, skinWeight: 4 };
-export const SOCKETS: Array<keyof SoldierWeapon> = [
+const SOCKETS: Array<keyof SoldierWeapon> = [
   'muzzle',
   'foregrip',
   'magBottom',
@@ -74,7 +74,7 @@ export function validateMetadata(value: unknown, name?: string): asserts value i
   }
 }
 
-export function validateMesh(data: unknown): asserts data is SoldierMetadata & MeshPayload {
+function validateMesh(data: unknown): asserts data is SoldierMetadata & MeshPayload {
   validateMetadata(data);
   validateMeshPayload(data);
   assert.equal(data.version, 1, 'soldier mesh version');

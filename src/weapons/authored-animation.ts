@@ -10,6 +10,12 @@ import type { WeaponAnimation, WeaponModelRecord } from './runtime-types.ts';
 
 /** The same authored rest pose and mechanism visibility for gameplay and inspection. */
 export function createWeaponAnimation(model: WeaponModelRecord, def: WeaponDef): WeaponAnimation {
+  const animation = createAnimation(model, def);
+  animation.reset();
+  return animation;
+}
+
+function createAnimation(model: WeaponModelRecord, def: WeaponDef): WeaponAnimation {
   switch (model.id) {
     case 'rifle':
       return createM4Animation(model);

@@ -87,8 +87,8 @@ handoff and defaults to Survival.
 
 `src/core/bindings.ts` owns default bindings, action IDs and labels. Input snapshots
 actions; gameplay consumers own their state machines. `src/ui/controls.ts` builds the
-pause-menu reference from the binding labels. F toggles the flashlight; L independently
-toggles the mounted weapon laser. Tab and wheel are cycle requests, not guaranteed swaps.
+pause-menu reference from the binding labels. F toggles the mounted TLR flashlight; L
+independently toggles the TLR or TOR Mini laser. Tab and wheel are cycle requests, not guaranteed swaps.
 
 Time contains `elapsed, raw, dt, fixed, alpha, scale, frame`; interpolate with
 `alpha`. Respect `config.q` feature flags and particle/decal/shadow budgets.
@@ -237,8 +237,7 @@ Public render surface:
 - `addLight(light)`, `prewarmLightShadow(light)`.
 - `hasGraph()`, `warmGraph()`: prewarm hooks warm the actual graph through these.
 - `viewLightLevel`; borrowed `sunDir` (never mutate).
-- `screenSize`; `depthTexture` (positive view-space metres),
-  `velocityTexture`, `hdrTexture` (world only).
+- `screenSize`; `depthTexture` (positive view-space metres).
 
 Post passes normally consume textures through `asNode`; optional
 `asColorNode(color, exposure)` must not sample displaced/neighbouring pixels.
@@ -283,9 +282,16 @@ HDR exposure asynchronously samples unexposed world beauty with at most one read
 pending, excluding fog, TAA, viewmodel and post effects. Smoothing freezes with paused
 time. Keep the approved key/limits/bias.
 
-Player owns one always-present shadowed spotlight. F/`setFlashlightEnabled()`
-changes intensity, not light count; shadow updates run only while on. Death/restart
-switch it off; pause/shop preserve it.
+Weapons owns the TLR beam (`src/weapons/flashlight.ts`): one retained shadowed
+spotlight with a procedural hotspot/spill profile. F, like L, toggles only with live
+controls and a held TLR. Weapons samples the mounted emitter after the final
+viewmodel pose and maps it into world space; there is no camera fallback. If the
+lens crosses a world surface or the beam hits inside its shadow near plane, the
+light goes dark without changing its switch. Only actual emission requests shadow updates. The switch belongs to the
+installed TLR and starts off; only the player changes it. Holstering, swapping,
+busy hands, vaulting and death suppress emission without changing the switch.
+Removing the combo or starting a new run discards the switch with the build.
+Pause and the shop freeze the current beam without updating shadows.
 
 Unexpected GPU loss is terminal and stops the loop; intentional destruction is not
 a gameplay failure. Init/prewarm must not publish readiness after loss. Detach owned
@@ -313,7 +319,9 @@ are native DOM. Details: [docs/hud.md](docs/hud.md).
 
 The [asset/world editing map](docs/assets.md) connects authoring tools, products
 and runtime consumers. Each weapon's authoring lives in `tools/blender/<weapon>/`
-(`build.py`, `check.py`).
+(`build.py`, `check.py`). Weapon and attachment lettering uses checked-in
+[marking fonts](tools/blender/marking_fonts/README.md) for reproducible offline
+bakes, with no dependency on system fonts.
 
 `build/models.ts` owns gltfpack runtime cooking and per-model profiles
 (`bun build/models.ts`); `tools/build-assets.ts` rebuilds stale models during
@@ -337,8 +345,15 @@ consume that data without executing gameplay or rewriting calibration.
 against the schema. Key internal state by `WeaponId`; narrow DOM/URL/debug strings
 with `isWeaponId`. Adapter IDs and the loader table check complete per-ID coverage.
 `weapons.ammo` always returns a complete snapshot; `mag` includes
-the chamber, `inMag` excludes it. Preserve shared IK, ADS/sway/recoil and pooled
-casings. Weapons force physical materials and borrow source maps; arms use one
+the chamber, `inMag` excludes it. Reserve rounds are derived from per-weapon
+spares sorted fullest first. A magazine or belt swap commits
+at `magin` and retains the old one if it still holds rounds. Shotguns consume shells
+from the least-full bundle at `shellin`. Field boxes supply one full spare to the
+equipped weapon, replacing the least-full spare at capacity. The `ammo:pickup`
+event reports net added rounds, pack type and whether a spare was replaced.
+Market refills restore full reserve capacity, which can exceed starting stock. Preserve
+shared IK, ADS/sway/recoil and pooled casings.
+Weapons force physical materials and borrow source maps; arms use one
 opaque material per skeleton with packed texture arrays.
 
 `src/weapons/asset-loader.ts` fetches models concurrently, bounds parsing memory and
@@ -385,13 +400,14 @@ artwork is mapped in `src/ui/market-art.ts`; its provenance lives in
 [`docs/provenance/market-art.md`](docs/provenance/market-art.md).
 
 `WeaponState.attachments` is the gun's one stored build, an immutable
-`{ optic, muzzle, rail }` snapshot; null slots retain the base weapon, and
+`{ optic, muzzle, rail, foregrip }` snapshot; null slots retain the base weapon, and
 `optic: null` uses irons. Viewmodel entries hold the mounted instances and their
 resolved data, never a copy of the build.
-`src/weapons/attachment-rules.ts` owns the finite catalog (`rmr | acog | scope | exps3`
-optics, TOR Mini `laser`, one `suppressor`), compatibility and effective-definition
-resolution without importing weapon loading or mounting. `src/weapons/attachments.ts`
-owns asset loading and the shared gameplay/inspection mount solver.
+`src/weapons/attachment-rules.ts` owns the finite catalog (`railway | acog | scope | exps3`
+optics, TOR Mini `laser` or TLR RM 1 `tlr_rm1` for the rail, `suppressor | m4_72` for the muzzle,
+and `dd_vertical | afg2` for support),
+compatibility and effective-definition resolution without importing weapon loading or mounting.
+`src/weapons/attachments.ts` owns asset loading and the shared gameplay/inspection mount solver.
 `src/market/attachments.ts` owns prices, not compatibility. Market holds one
 unconfirmed build; selecting, inspecting or editing never changes gameplay or credits.
 Confirmation rechecks credits, shop state and asset readiness, applies
@@ -399,43 +415,70 @@ Confirmation rechecks credits, shop state and asset readiness, applies
 ownership, so a rejected build never drops the old gun.
 
 `WeaponDef.fits` is a per-slot partial record keyed by attachment ID: each entry
-enables a verified fit and holds its data (`fits.optic[id].eyeRelief`, optional
-`railSlots` at `PICATINNY_PITCH`, `fits.muzzle.suppressor.model`; rail entries
-are empty). The player-facing muzzle ID is always `suppressor`; assets are keyed by
-can model. `isAttachmentConfig()` is the shared compatibility rule for gameplay,
-URL/debug input (narrowed once in `src/dev/attachments.ts` before prewarm) and
-`tools/capture.ts`; reject unverified fits, never silently change them.
-`removableIrons` swaps required `IRON_sights` for optional `IRON_sights_removed`
-with any optic; fixed irons stay and must clear it. `removableMuzzleDevice` similarly
-swaps required `MUZZLE_device` for optional `MUZZLE_device_removed`; permanent
-hardware stays under the can. Missing required nodes fail loading.
+enables a verified fit and holds its data (`fits.optic[id].eyeRelief`,
+`fits.muzzle[id].model`, the foregrip hold). Placement follows one rule for every slot:
+the asset's `SOCKET_mount` (an optic's `MOUNT_base`) seats on the weapon's
+`MOUNT_<slot>`, moved forward only by its rail slot in `src/weapons/authored/rail-slots.json`
+(`railOffset()`): whole Picatinny grooves. The Blender fit checks read the same table.
+How an asset sits in its groove (contact depth, a rib pushed forward) lives in its own
+`SOCKET_mount`. Each weapon module exports an `AuthoredWeaponSpec` (asset, rig, clip
+aliases, hands, shell data) that `authored-weapon.ts` turns into its model, and
+`createAuthoredRig()` supplies scale-driven part visibility and disposal, so a weapon
+module holds only its mechanisms.
+TOR Mini and TLR share one rail slot and the same mount; confirming
+replacement discards the old module without refund. The
+TLR supplies both emitters in gameplay. Market inspection clones never emit light or a laser.
+Mounting, loading and switch defaults read `RAIL_MODULES` and `suppresses()`, never
+attachment IDs.
+The suppressor shares a catalog ID across its can models. The M4-72 Brake shares
+one model across its verified fits. Stock, suppressor and brake are mutually exclusive.
+`isAttachmentConfig()` is the shared compatibility rule for gameplay, URL/debug input
+(narrowed once in `src/dev/attachments.ts` before prewarm) and `tools/capture.ts`, which
+share its per-slot parsing; reject
+unverified fits, never silently change them. `removableIrons` swaps required `IRON_sights`
+for optional `IRON_sights_removed` with any optic; fixed irons stay and must clear it.
+`removableMuzzleDevice` hides required `MUZZLE_device` for any muzzle attachment;
+only a suppressor reveals optional `MUZZLE_device_removed` geometry. On the P320
+Full-Size this swaps the inset stock crown for the cosmetic threaded extension.
+Permanent hardware stays when fitted. Missing required nodes fail loading.
 
-`loadAttachments()` returns assets keyed by optic/rail ID or can model. A failed
+`loadAttachments()` returns assets keyed by attachment ID or muzzle model. A failed
 asset disables only that key, never the base weapon. Weapons own shared assets;
 mounts and inspection clones own transforms only. `weapons.setAttachments(id, config)`
 changes an owned, loaded weapon synchronously outside the frame loop.
 `mountAttachments()` validates all assets/datums before attaching groups under
-`MOUNT_optic`/`MOUNT_rail`/`MOUNT_muzzle` and switching authored hardware via
-`slotVisuals()`. Fixed side rails remain part of the base weapon when the laser is
-removed. Instances follow authored parents/animation, never a baked live pose;
+`MOUNT_optic`/`MOUNT_rail`/`MOUNT_muzzle`/`MOUNT_foregrip` and switching authored hardware
+via `slotVisuals()`. Rail hardware remains part of the base model when the module
+is removed. The EVOLYS shares its right-side adapter between both rail modules;
+their mount is independent of the underside grip rail. The MCX, MPX and AX338
+also have baked-in underside rail adapters.
+Both grips fit all six long guns and clear either rail module. The active grip
+selects its own rest-seat calibration and release/regrip timings, shared with Blender.
+Only a mounted foregrip overrides the support hand; weapon tracks, firing hand
+and stock contact beats remain authored. The wrist follows the animated mount,
+including the M590 forend. The M590's AFG-2 inspect eases the authored forward
+travel in camera space so the support arm can reach the grip. Both grips reduce
+recoil and slow aiming through
+the same build resolver the market uses; AFG-2 has the smaller trade-off.
+Instances follow authored parents/animation, never a baked live pose;
 ADS uses the rest-pose optic datum in the weapon frame, while the reticle
 follows the live mount. The mount commit resolves the sight datum, eye relief,
-`OpticData`, laser emitter and muzzle socket on the viewmodel entry. Separately,
+`OpticData`, rail emitter datums and muzzle socket on the viewmodel entry. Separately,
 `buildDef(id, config)` resolves suppression, optic ADS FOV/sensitivity (undefined
 defers to player config), ADS time and recoil from the authored `WeaponDef`.
 Attachment multipliers multiply across slots from the authored definition, never onto a
-previous build, and never change ballistics.
+previous build, and never change ballistics. Only the suppressor changes shot report/FX.
 `WeaponSystem` updates the gun's private definition in place (the viewmodel shares it)
 and rebuilds its recoil pattern. The market compares owned and draft definitions from
 the same resolver against the authored base.
 Frame-time reticle, ADS, laser and fire consumers allocate nothing.
 
 Optics define `MOUNT_base` and `SOCKET_sight`; rigid attachments define
-`SOCKET_mount` plus `SOCKET_laser` or `SOCKET_muzzle`, in metres, -Z forward,
-+Y up, unit scale. Catalog `OpticData` owns magnification, sensitivity, reticle,
+`SOCKET_mount` plus their output datums (`SOCKET_laser`, `SOCKET_flashlight` or
+`SOCKET_muzzle`), in metres, -Z forward, +Y up, unit scale. Catalog `OpticData` owns magnification, sensitivity, reticle,
 glass and scope presentation, not weapon class. Mounting resolves the active bore
-exit (a can's endcap, else the weapon's `SOCKET_muzzle`) once; `viewmodel.muzzleWorld()`
-reads it for ballistics/FX; ejection stays at `SOCKET_ejection`. A can's endcap shares
+exit (fitted device, else the weapon's `SOCKET_muzzle`) once; `viewmodel.muzzleWorld()`
+reads it for ballistics/FX; ejection stays at `SOCKET_ejection`. Fitted exits share
 the `SOCKET_muzzle` name, so the weapon's own socket is held from load as
 `baseMuzzleSocket`, never looked up by name on a mounted rig.
 Prewarm covers every loaded attachment and both iron/muzzle hardware states.
@@ -455,9 +498,11 @@ the zeroed sight line with the viewmodel's ADS weight. Hip poses rest on that ze
 Hip aim error is therefore sway: `HIP_SWAY` times the stance/movement `steadiness`
 (`SPREAD_MODS`, also applied to the cone) that `ViewState` carries to the viewmodel.
 The HUD hides the screen-centre crosshair while a gun is out.
-L toggles per-weapon state across swaps and pause/shop; new mounts start on,
-removal/drop/restart/death switch off. Busy hands hide the beam and block L.
-The laser changes no AI perception; the flashlight keeps separate light ownership.
+L toggles a per-weapon switch across swaps and pause/shop. A new TOR Mini starts on;
+a new TLR starts off. Removal/drop/restart/death switch it off. Holstering, drawing
+and busy hands hide the beam and block L. If the lens has clipped through world
+geometry, the beam stays hidden until clear. The weapon HUD reports the held
+module’s output; neither emitter changes AI perception.
 
 `tools/blender/soldiers/` builds seeded parametric soldiers; a Bun GLTFExporter cook
 preserves the runtime joint/attribute format. `tools/export-models.ts` validates and
@@ -515,7 +560,7 @@ through the actual graph.
   projection, MRT/lighting/context, scene overrides and clear/target state. Failure
   is terminal except with diagnostic `?prewarm=0`.
 - Weapons await deferred models and reveal hidden parts and a temporary ammo visual,
-  without gameplay side effects. Their warmup shares one promise; failures stay
+  without gameplay side effects, then warm the AI skinned caster in the flashlight pass. Their warmup shares one promise; failures stay
   rejected. Calls before graph/viewmodel readiness reject without caching.
 - AI temporary meshes borrow real geometry and cast/receive shadows; dispose only
   their skeletons. Await flashlight warming while the skinned caster is attached.

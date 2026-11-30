@@ -11,13 +11,7 @@ import * as THREE from 'three';
  *   bun test ./tests/smoke/smoke-ai-fire.ts
  */
 import type { Agent } from '../../src/ai/agent.ts';
-import {
-  STATE,
-  FIRE_BLOCK,
-  PATH_OUTCOME,
-  RELOCATE_GIVE_UP,
-  PEEK_WAIT_GIVE_UP,
-} from '../../src/ai/agent.ts';
+import { STATE } from '../../src/ai/agent.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
 import { CoverMap } from '../../src/ai/nav.ts';
@@ -26,7 +20,12 @@ import { Squad } from '../../src/ai/squad.ts';
 import { COMBAT } from '../../src/ai/tuning.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
-import { midpointRng, brainPhysics, brainAnimator, coverPoint } from '../lib/ai-brain-fixture.ts';
+import {
+  midpointRng,
+  brainAnimator,
+  makeCombatAgent,
+  coverPoint,
+} from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { FRAME_SOURCES } from '../lib/frame-sources.ts';
 import { testNav } from '../lib/test-nav.ts';
@@ -42,68 +41,44 @@ const DT = 1 / 60;
 const rng = midpointRng();
 
 function stubAgent(over: Partial<Agent> = {}): Agent {
-  const ai = makeAi();
-  const phys = brainPhysics();
-  const cover = new CoverMap(null, phys);
-  ai.cover = cover;
-  const a = makeAgent({
-    id: 1,
-    alive: true,
-    state: STATE.COMBAT,
-    stateTime: 2,
-    hasTarget: true,
-    targetVisible: true,
-    // Navigation wait contracts apply outside the new close-defense interrupt.
-    lastKnown: new THREE.Vector3(0, 1.1, -10),
-    lastKnownAge: 0.2,
-    lastKnownKind: 'visual',
-    position: new THREE.Vector3(0, 0, 10),
-    yaw: Math.PI,
-    targetYaw: Math.PI,
-    peekTimer: 9,
-    wantFire: false,
-    crouch: false,
-    aimWeight: 1,
-    desiredSpeed: 0,
-    speed: 0,
-    aimTarget: new THREE.Vector3(0, 1.1, -10),
-    health: 100,
-    weaponRange: COMBAT.viewRange,
-    fireRate: COMBAT.fireRate,
-    spread: 0,
-    magSize: 30,
-    ammo: 30,
-    burstLeft: 0,
-    fireCooldown: 0,
-    burstCooldown: 0,
-    suppression: 0,
-    hasGrenade: false,
-    grenadeCooldown: 99,
-    role: 'pin',
-    wrapWait: 0,
-    _wrapDone: true,
-    repathTimer: 5,
-    eyeHeight: 1.62,
-    squad: null,
-    rng,
-    ctx: createTestContext(),
-    ai,
-    phys,
-    animator: brainAnimator({
-      muzzleWorld: new THREE.Vector3(0.15, 1.42, 10),
-      muzzleDir: new THREE.Vector3(0, 0, -1),
-    }),
-    ...over,
-  });
+  const { agent: a, cover } = makeCombatAgent(
+    {
+      targetVisible: true,
+      // Navigation wait contracts apply outside the new close-defense interrupt.
+      lastKnown: new THREE.Vector3(0, 1.1, -10),
+      lastKnownAge: 0.2,
+      position: new THREE.Vector3(0, 0, 10),
+      yaw: Math.PI,
+      targetYaw: Math.PI,
+      peekTimer: 9,
+      crouch: false,
+      aimWeight: 1,
+      speed: 0,
+      aimTarget: new THREE.Vector3(0, 1.1, -10),
+      weaponRange: COMBAT.viewRange,
+      fireRate: COMBAT.fireRate,
+      spread: 0,
+      magSize: 30,
+      ammo: 30,
+      burstLeft: 0,
+      fireCooldown: 0,
+      burstCooldown: 0,
+      eyeHeight: 1.62,
+      rng,
+      ctx: createTestContext(),
+      animator: brainAnimator({
+        muzzleWorld: new THREE.Vector3(0.15, 1.42, 10),
+        muzzleDir: new THREE.Vector3(0, 0, -1),
+      }),
+    },
+    over
+  );
 
   cover.pick = (): null => null;
-  cover.protects = (): boolean => true;
-  cover.release = (): void => {};
-  cover.peekOffset = (c, _t, _e, out): number => {
+  cover.peekOffset = (_c, _t, _e, out): number => {
     out.copy(a.coverPos);
     return 0;
   };
-  if (over.cover) a.coverPos.set(over.cover.x, over.cover.y, over.cover.z);
   a.ai.agents = [a];
   return a;
 }
@@ -190,7 +165,7 @@ function run(
   const shots = attachShots(a);
   tickAgent(a);
   assert.ok(shots.length >= 1, `clear shot never fired (block=${a.fireBlock})`);
-  assert.notEqual(a.fireBlock, FIRE_BLOCK.RELOCATING);
+  assert.notEqual(a.fireBlock, 'relocating');
 }
 
 /* 2. unreachable cover drops and fires */
@@ -198,7 +173,7 @@ function run(
   const a = stubAgent({ cover: farCover(), repathTimer: 9 });
   wirePath(a);
   a.ai.requestPath = (_from, _to, _out, completion): PathResult => {
-    completion.outcome = PATH_OUTCOME.UNREACHABLE;
+    completion.outcome = 'unreachable';
     return completion;
   };
   const shots = attachShots(a);
@@ -218,13 +193,13 @@ function run(
   assert.equal(a.hasMoveTarget, false);
   const shots = attachShots(a);
   let t = 0;
-  while (t < RELOCATE_GIVE_UP - 2 * DT) {
+  while (t < 0.9) {
     tickStarved(a);
     t += DT;
     assert.equal(shots.length, 0, `fired at t=${t.toFixed(3)} before the relocate bound`);
   }
-  assert.equal(a.fireBlock, FIRE_BLOCK.RELOCATING);
-  while (t < RELOCATE_GIVE_UP + 0.2 && shots.length === 0) {
+  assert.equal(a.fireBlock, 'relocating');
+  while (t < 1.2 && shots.length === 0) {
     tickStarved(a);
     t += DT;
   }
@@ -232,8 +207,8 @@ function run(
     shots.length >= 1,
     `deferred nav never fell back (t=${t.toFixed(3)} block=${a.fireBlock})`
   );
-  assert.ok(t < RELOCATE_GIVE_UP + 0.15, `fallback waited ${t.toFixed(3)}s`);
-  assert.notEqual(a.fireBlock, FIRE_BLOCK.RELOCATING);
+  assert.ok(t < 1.15, `fallback waited ${t.toFixed(3)}s`);
+  assert.notEqual(a.fireBlock, 'relocating');
 }
 
 /* 4. distant walking relocate keeps the weapon down */
@@ -249,9 +224,9 @@ function run(
   a.moveTarget.copy(a.coverPos);
   a.path[0] = a.coverPos.clone();
   a.pathLen = 1;
-  const { shots } = run(a, RELOCATE_GIVE_UP + 0.4);
+  const { shots } = run(a, 1.4);
   assert.equal(shots.length, 0, 'a walking relocate must keep the weapon down');
-  assert.equal(a.fireBlock, FIRE_BLOCK.RELOCATING);
+  assert.equal(a.fireBlock, 'relocating');
 }
 
 /* 5. two blocked peeks abandon, then a clear muzzle fires */
@@ -296,7 +271,7 @@ function run(
   a._shoot(DT);
   a._updateFireBlock();
   assert.equal(shots.length, 0, 'must not shoot a teammate');
-  assert.equal(a.fireBlock, FIRE_BLOCK.FRIENDLY);
+  assert.equal(a.fireBlock, 'friendly');
 
   // Sustained defensive fire must not turn a friendly hold into route arrival.
   a._setState(STATE.RETREAT);
@@ -331,7 +306,7 @@ function run(
   const sShots = attachShots(sup);
   tickAgent(sup);
   assert.equal(sShots.length, 0);
-  assert.equal(sup.fireBlock, FIRE_BLOCK.SUPPRESSED);
+  assert.equal(sup.fireBlock, 'suppressed');
 
   const rel = stubAgent({ repathTimer: 9 });
   rel.animator.reloadT = 0;
@@ -340,7 +315,7 @@ function run(
   rel._shoot(DT);
   rel._updateFireBlock();
   assert.equal(rShots.length, 0);
-  assert.equal(rel.fireBlock, FIRE_BLOCK.RELOAD);
+  assert.equal(rel.fireBlock, 'reload');
 }
 
 /* Suppression changes tactics, not authorization to return safe fire. */
@@ -370,7 +345,7 @@ for (const state of [STATE.COMBAT, STATE.FLANK, STATE.RETREAT]) {
   assert.equal(a.crouch, true);
   assert.equal(a.desiredSpeed, 0);
   assert.equal(a.wantFire, false);
-  assert.equal(a.fireBlock, FIRE_BLOCK.SUPPRESSED);
+  assert.equal(a.fireBlock, 'suppressed');
   assert.equal(a.combatAction, 'suppressed-hide');
   assert.equal(shots.length, fired, 'duck only after reaching verified protection');
   a.suppression = 0.4;
@@ -427,9 +402,9 @@ for (const reason of [
   a._shoot(DT);
   a._updateFireBlock();
   assert.equal(shots.length, 0, `suppression cannot bypass ${reason}`);
-  if (reason === 'muzzle' || reason === 'alignment') assert.equal(a.fireBlock, FIRE_BLOCK.MUZZLE);
-  if (reason === 'friendly') assert.equal(a.fireBlock, FIRE_BLOCK.FRIENDLY);
-  if (reason === 'reload') assert.equal(a.fireBlock, FIRE_BLOCK.RELOAD);
+  if (reason === 'muzzle' || reason === 'alignment') assert.equal(a.fireBlock, 'muzzle');
+  if (reason === 'friendly') assert.equal(a.fireBlock, 'friendly');
+  if (reason === 'reload') assert.equal(a.fireBlock, 'reload');
 }
 {
   const cover = coverPoint({ x: 0, y: 0, z: 10, high: false });
@@ -454,7 +429,7 @@ for (const reason of [
   a._shoot(DT);
   a._updateFireBlock();
   assert.equal(shots.length, 0, 'blocked muzzle must not fire');
-  assert.equal(a.fireBlock, FIRE_BLOCK.MUZZLE);
+  assert.equal(a.fireBlock, 'muzzle');
 
   a.animator.muzzleDir.set(1, 0, 0);
   a.phys.lineOfSight = (): boolean => true;
@@ -463,7 +438,7 @@ for (const reason of [
   a._shoot(DT);
   a._updateFireBlock();
   assert.equal(shots.length, 0, 'misaligned barrel must not fire');
-  assert.equal(a.fireBlock, FIRE_BLOCK.MUZZLE);
+  assert.equal(a.fireBlock, 'muzzle');
 }
 
 /* 9. wrap pending path gives up instead of mute-looping */
@@ -481,7 +456,7 @@ for (const reason of [
   wirePath(a);
   sq.hasWrapDest = true;
   sq.wrapDest.set(20, 0, 20);
-  const { shots } = run(a, RELOCATE_GIVE_UP + 0.2, tickStarved);
+  const { shots } = run(a, 1.2, tickStarved);
   assert.ok(shots.length >= 1, `wrap-pending never fell back (block=${a.fireBlock})`);
   assert.equal(a.role, 'hold');
 }
@@ -496,13 +471,13 @@ for (const reason of [
   sq.requestPeek = (): boolean => false;
   const shots = attachShots(a);
   let t = 0;
-  while (t < PEEK_WAIT_GIVE_UP - 2 * DT) {
+  while (t < 4.4) {
     tickAgent(a);
     t += DT;
     assert.equal(shots.length, 0);
   }
-  assert.equal(a.fireBlock, FIRE_BLOCK.PEEK_WAIT);
-  while (t < PEEK_WAIT_GIVE_UP + 0.2 && shots.length === 0) {
+  assert.equal(a.fireBlock, 'peek-wait');
+  while (t < 4.7 && shots.length === 0) {
     tickAgent(a);
     t += DT;
   }
@@ -515,9 +490,9 @@ for (const reason of [
   waiter.squad = sq2;
   sq2.members = [waiter];
   sq2.requestPeek = (): boolean => false;
-  const { shots: wShots } = run(waiter, PEEK_WAIT_GIVE_UP + 0.3);
+  const { shots: wShots } = run(waiter, 4.8);
   assert.equal(wShots.length, 0, 'a live peek token is expected delay, not a fallback');
-  assert.equal(waiter.fireBlock, FIRE_BLOCK.PEEK_WAIT);
+  assert.equal(waiter.fireBlock, 'peek-wait');
 }
 
 /* 11. one leftover path slot must not cancel a successful wrap retry */
@@ -565,10 +540,10 @@ for (const reason of [
   a._goTo(a.coverPos);
   const shots = attachShots(a);
   let t = 0;
-  while (t < RELOCATE_GIVE_UP + 0.5) {
+  while (t < 1.5) {
     tickAgent(a);
     t += DT;
-    if (t > RELOCATE_GIVE_UP + DT) {
+    if (t > 1 + DT) {
       assert.equal(a.cover, null, `reclaimed cover at t=${t.toFixed(3)}`);
     }
   }

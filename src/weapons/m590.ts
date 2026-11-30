@@ -1,108 +1,38 @@
-import * as THREE from 'three';
-import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { Renderer } from 'three/webgpu';
-
-import { disposeMaterials } from '../core/dispose-materials.ts';
-import { isSkinnedMesh } from '../core/three-guards.ts';
-import { loadWeaponGLTF } from './asset-loader.ts';
-import { convertWeaponScene } from './asset-material.ts';
-import { disposeAuthoredMixer } from './authored-actions.ts';
-import { authoredModel, requiredNode, type AuthoredModelData } from './authored-model.ts';
-import { createAuthoredRig, sampleAuthoredPose } from './authored-rig.ts';
+import { sampleAuthoredFire } from './authored-actions.ts';
+import { createAuthoredRig } from './authored-rig.ts';
+import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
 import handReference from './authored/m590/hand-reference.json' with { type: 'json' };
 import manifest from './authored/m590/manifest.json' with { type: 'json' };
-import { buildManifestClips, type Clip } from './clips.ts';
 import type { WeaponAnimation } from './runtime-types.ts';
 
-type M590Model = AuthoredModelData<'shotgun'> & {
-  label: string;
-  fxClass: string;
-  reactiveFire: boolean;
-  handPoses: {
-    left: typeof handReference.sides.left.grip;
-    right: typeof handReference.sides.right.grip;
-  };
-};
-
-const M590_URL = 'models/weapons/m590.runtime.glb';
 const ALIASES: Record<string, string> = manifest.aliases;
-
-function makeM590Model(gltf: GLTF): M590Model {
-  const scene = gltf.scene;
-  const { root, opticMountRest, animations, point } = authoredModel(
-    gltf,
-    'M590_RIG',
-    ['Idle', ...Object.values(ALIASES)],
-    manifest.clips
-  );
-  const converted = convertWeaponScene(scene, (_source, material): void => {
-    for (const value of Object.values(material as object)) {
-      if (value instanceof THREE.Texture) value.anisotropy = 8;
-    }
-  });
-  return {
-    id: 'shotgun',
-    label: 'M-590',
-    fxClass: manifest.fxClass,
-    scene,
-    root,
-    opticMountRest,
-    animations,
-    reactiveFire: true,
-    handPoses: { left: handReference.sides.left.grip, right: handReference.sides.right.grip },
-    nodes: {
-      sight: point('SOCKET_sight'),
-      ejectDir: manifest.ejectionDirection,
-    },
-    shell: manifest.shell,
-    magSize: { len: manifest.shell.caseLen },
-    ...converted,
-  };
-}
-
-export async function loadM590(renderer: Pick<Renderer, 'hasFeature'>): Promise<M590Model> {
-  return makeM590Model(await loadWeaponGLTF(renderer, M590_URL));
-}
+export const M590: AuthoredWeaponSpec<'shotgun'> = {
+  id: 'shotgun',
+  url: 'models/weapons/m590.runtime.glb',
+  rig: 'M590_RIG',
+  clips: manifest.clips,
+  aliases: ALIASES,
+  hands: handReference,
+  ejectDir: manifest.ejectionDirection,
+  shell: manifest.shell,
+  magSize: { len: manifest.shell.caseLen },
+  reactiveFire: true,
+  fxClass: manifest.fxClass,
+};
 
 /** Provisional native 89 mm pump travel belongs to the asset, not the adapter.
  * Clip supplies event time; one mixer samples mechanisms and shared hand controls. */
-export function createM590Animation(model: M590Model): WeaponAnimation {
-  const rig = createAuthoredRig(model);
-  const skeletons = new Set<THREE.Skeleton>();
-  const node = (name: string): THREE.Object3D => requiredNode(rig.root, name);
-  const shellInsert = node('shell_insert');
-  rig.root.traverse((object): void => {
-    if (isSkinnedMesh(object)) skeletons.add(object.skeleton);
+export function createM590Animation(model: AuthoredWeapon<'shotgun'>): WeaponAnimation {
+  const rig = createAuthoredRig(model, {
+    // STEP scale is the sole visibility source; never join shared mag hide/drop paths.
+    scaled: ['shell_insert'],
   });
-
   const animation = {
     ...rig,
-    clips(): Record<string, Clip> {
-      return buildManifestClips(ALIASES, manifest.clips);
-    },
 
-    _sample(name: string, time: number): void {
-      sampleAuthoredPose(this, name, time);
-      // STEP scale is the sole visibility source; never join shared mag hide/drop paths.
-      shellInsert.visible = shellInsert.scale.x > 0.5;
-      this.root.updateMatrixWorld(true);
-    },
-
-    fire(): void {}, // Reactive recoil and the gameplay Pump clip own discharge.
-
-    update(_dt: number, clipName: string | null, clipTime: number): void {
-      const gesture = clipName ? ALIASES[clipName] : undefined;
-      this._sample(gesture ?? 'Idle', gesture ? clipTime : 0);
-    },
-
-    dispose(): void {
-      this.reset();
-      disposeAuthoredMixer(this);
-      for (const skeleton of skeletons) skeleton.dispose();
-      skeletons.clear();
-      disposeMaterials(this.model);
+    update(dt: number, clipName: string | null, clipTime: number, empty: boolean): void {
+      sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty);
     },
   };
-  animation.reset();
   return animation;
 }

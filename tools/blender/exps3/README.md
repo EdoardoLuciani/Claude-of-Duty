@@ -28,7 +28,7 @@ Native metres export -Z forward/+Y up under `ATTACHMENT_exps3`. `MOUNT_base`
 and retained `SOCKET_mount` identify the QD saddle contact; `SOCKET_sight` is the
 photo-derived optical centre. The clamp channel, including the relief through the
 low rear casting, is cut from the shared `tools/blender/picatinny.py` profile. A fit
-may select whole forward rail grooves via `railSlots`, never a vertical seating
+may select whole forward rail grooves via `rail-slots.json`, never a vertical seating
 offset; `check_picatinny.py` verifies every clamp and weapon rail.
 
 ## Rendering

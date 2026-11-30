@@ -152,11 +152,7 @@ class Emitter {
       this._sendConnected = false;
     }
     if (this.attached) {
-      try {
-        this.attached.disconnect();
-      } catch {
-        /* noop */
-      }
+      this.attached.disconnect();
       this.attached = null;
     }
     this.tracked = false;

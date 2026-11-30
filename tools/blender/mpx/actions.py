@@ -21,6 +21,7 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
     scene = bpy.context.scene
     ref = json.loads((root / 'src/weapons/authored/sig-mpx/hand-reference.json').read_text())
     indexed = ref['sides']['right']['indexed']
+    support = Vector(ref['grips']['left']['pos'])
     controls = []; hands = {}; clips = {}
     def control(name):
         o = bpy.data.objects.new(name, None); asset.objects.link(o); o.parent = rig
@@ -130,7 +131,9 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
         for k,s in [(0,0),(out-.05,0),(out-.025,1),(out,1),(out+.035,0),(1,0)]: key(mag_catch,k*d,(.0015*s,0,0))
         if empty: key(rounds,0,scale=0)
         clips[name]['magazineReleaseWindow'] = [(out-.025)*d,out*d]
-        pose('left', .07*d, [-.09, -.07, -.16], p=relaxed('left'))
+        # Drop below the longer adapter before turning toward the magazine.
+        pose('left', .055, support + Vector((0,-.028,0)))
+        pose('left', .09*d, [-.143, -.132, -.105], p=relaxed('left'))
         contact('magazine', (out-.05)*d)
         removed = Vector(ref['magazine']['pos']) + Vector((-.01, -.29, .06))
         # Tactical: glove carries the partial magazine down into the pouch.
@@ -143,7 +146,7 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
                 pm = Matrix.LocRotScale(part.location, part.rotation_quaternion, Vector((1, 1, 1)))
                 gm = CI.to_4x4() @ pm @ C.to_4x4()
                 pose('left', f/FPS, gm @ Vector(ref['magazine']['pos']), gm.to_quaternion() @ Quaternion((ref['magazine']['quaternion'][3], *ref['magazine']['quaternion'][:3])), magazine_pose(f/(d*FPS),out) if part == mag else ref['magazine']['pose'])
-        pose('left', (insert+.06)*d, [-.10, -.15, -.085], p=relaxed('left'))
+        pose('left', (insert+.06)*d, [-.133, -.15, -.085], p=relaxed('left'))
         if empty:
             for k, z in [(0, .038), (.835, .038), (.865, 0), (1, 0)]: key(bolt, k*d, (0, 0, z))
             for k, angle in [(0, 0), (.80, 0), (.84, -9), (.875, 0), (1, 0)]: key(release, k*d, rot=(0, 0, angle))
@@ -156,31 +159,66 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
                 shift = CI @ (delta @ pad-pad)
                 contact('boltRelease',f/FPS,Vector(ref['boltRelease']['pos'])+shift)
             clips[name]['boltContactWindow'] = [math.ceil(.815*d*FPS)/FPS,math.floor(.865*d*FPS)/FPS]
-            pose('left', .895*d, [-.10, -.075, -.055], p=relaxed('left'))
+            pose('left', .887*d, [-.133, -.106, -.055], p=relaxed('left'))
+            pose('left', .93*d, support + Vector((0, -.034, .005)))
             clips[name]['events'].append({'time': .865*d, 'event': 'boltrelease'})
+        else:
+            pose('left', .92*d, support + Vector((0,-.046,0)))
         pose('left', .96*d)
         clips[name]['magazineClearTime'] = clear*d; clips[name]['magazineInsertTime'] = insert*d
         clips[name]['contactWindows'] = [[(out-.05)*d, (clear-.016)*d, 'magazine'], [appear*d, (insert+.025)*d, 'magazine_spare']]
         clips[name]['events'] += [{'time': .02*d, 'event': 'start'}, {'time': out*d, 'event': 'magout'}, {'time': insert*d, 'event': 'magin'}, {'time': d-.0001, 'event': 'end'}]
         if empty: clips[name]['events'].append({'time': clear*d, 'event': 'magdrop'})
         clips[name]['events'].sort(key=lambda e: e['time']); finish(name)
-    begin('Inspect', 2.9)
-    for t, loc, rot in [(.40, (-.10, .035, -.10), (-4, -75, 8)), (1.0, (-.10, .035, -.10), (-4, -75, 8)), (1.65, (-.10, .035, -.10), (4, 75, -8)), (2.25, (-.10, .035, -.10), (4, 75, -8)), (2.78, (0, 0, 0), (0, 0, 0))]: key(rig, t, loc, rot)
-    for t in (.18, .75, 1.5, 2.5): pose('right', t, p=indexed)
-    # A two-handed roll: support contact is maintained throughout, including
-    # the return. There is no floating palm or rail-crossing regrip.
-    clips['Inspect']['events'] = [{'time': 2.8999, 'event': 'end'}]; finish('Inspect')
+    d = 4
+    begin('Inspect', d)
+    for phase, loc, rot in [
+        (.04, (.008, -.008, .006), (-3, 5, 0)),
+        (.147, (.006, .058, -.073), (9, 42, 7)),
+        (.203, (.006, .053, -.069), (7, 39, 6)),
+        (.363, (-.006, .042, -.081), (8, 45, 11)),
+        (.47, (-.017, .048, -.075), (22, 40, 47)),
+        (.543, (-.022, .058, -.072), (28, 35, 73)),
+        (.65, (-.019, .056, -.069), (26, 32, 70)),
+        (.78, (-.008, .031, -.037), (18, 20, 28)),
+        (.89, (.005, -.006, .004), (-2, 2, -2)),
+        (.963, (0, 0, 0), (0, 0, 0)),
+    ]: key(rig, phase*d, loc, rot)
+    # Keep the support grip; seat the firing fingers on the visible side.
+    pos = (.04050, -.09420, .15695)
+    q = Quaternion((.682278, -.073526, -.025364, -.726944))
+    fitted = {
+        'fingerSpread': [-.197, -.025, -.097, -.210],
+        'fingers': [[-.202, 1.256, .239], [.220, 1.531, 1.133], [.353, 1.564, .976], [.383, 1.679, .808]],
+        'thumbBase': [-1.292, -.477, -2.720],
+        'thumb': [.042, 1.144],
+    }
+    for phase in (.067, .933): pose('right', phase*d, pos, q, fitted)
+    right_wrist = hands['right']['wrist']
+    right_wrist.location = xyz((.059, -.105, .159))
+    for phase in (.017, .05, .95, .983):
+        right_wrist.keyframe_insert('location', frame=phase*d*FPS)
+    clips['Inspect']['events'] = [{'time': d-.0001, 'event': 'end'}]; finish('Inspect')
     for name, d, drawing in [('Draw', .52, True), ('Holster', .34, False)]:
         begin(name, d)
-        for k,a in ([(0,1),(.25,.75),(.70,.12),(.86,0),(1,0)] if drawing else [(0,0),(.15,.08),(.65,.75),(1,1)]):
+        # On holster, let the stock hand peel below the rail before dipping the gun.
+        for k,a in ([(0,1),(.25,.75),(.70,.12),(.86,0),(1,0)] if drawing else [(0,0),(.13,0),(.25,.08),(.65,.75),(1,1)]):
             key(rig,k*d,(.11*a,-.38*a,.12*a),(-44*a,42*a,36*a))
             pose('right',k*d,p=indexed if a > .02 else None)
-        g = ref['grips']['left']['pos']; gp = ref['sides']['left']['grip']
+        gp = ref['sides']['left']['grip']
         gq = Quaternion((ref['sides']['left']['quaternion'][3],*ref['sides']['left']['quaternion'][:3]))
         r = ref['restLeft']; rq = Quaternion((r['quaternion'][3],*r['quaternion'][:3]))
-        # Approach below/outboard of the PM II objective, then seat the unchanged grip.
-        approach = list(Vector(g)+Vector((-.13,-.095,.05) if drawing else (-.27,-.18,.05)))
-        keys = [(0,r['pos'],rq,r['pose']),(.30*d,r['pos'],rq,r['pose']),(.70*d,approach,gq,r['pose']),(.90*d,g,gq,r['pose']),(.98*d,g,gq,gp),(d,g,gq,gp)] if drawing else [(0,g,gq,gp),(.03*d,g,gq,gp),(.28*d,approach,gq,r['pose']),(.60*d,approach,gq,r['pose']),(.95*d,r['pos'],rq,r['pose']),(d,r['pos'],rq,r['pose'])]
+        # Approach below/outboard of the PM II objective. Change the curl
+        # below the rail, not while the glove is already against it.
+        approach = support + Vector((-.13,-.095,.05) if drawing else (-.27,-.18,.05))
+        low = support + Vector((0, -.025 if drawing else -.04, 0))
+        if drawing:
+            keys = [(0,r['pos'],rq,r['pose']),(.30*d,r['pos'],rq,r['pose']),(.70*d,approach,gq,r['pose']),
+                    (.89*d,low,gq,r['pose']),(.95*d,low,gq,gp),(d,support,gq,gp)]
+        else:
+            keys = [(0,support,gq,gp),(.03*d,support,gq,gp),(.13*d,low,gq,gp),
+                    (.20*d,low.lerp(approach,.4),gq,gp),(.28*d,approach,gq,r['pose']),
+                    (.60*d,approach,gq,r['pose']),(.95*d,r['pos'],rq,r['pose']),(d,r['pos'],rq,r['pose'])]
         free_left_path(keys)
         clips[name]['events'] = [{'time': d-.0001, 'event': 'end'}]; finish(name)
     author_review_hands(root, rig, hands, all_parts, clips, basis=C, label='MPX')

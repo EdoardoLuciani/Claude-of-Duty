@@ -88,7 +88,7 @@ for (const distinction of [
   'Fire: auto (hold) · semi (press) · burst (press starts burst); weapon out',
   'Aim down sights (hold; weapon out)',
   'Interact (hold): ammo 0.45s / aimed intel 4s',
-  'Flashlight (toggle)',
+  'Mounted flashlight (toggle; TLR RM 1 required)',
   'Mounted weapon laser (toggle; weapon out)',
   'Bandage (hold 3s)',
   'Equip grenade (weapon keys stow)',

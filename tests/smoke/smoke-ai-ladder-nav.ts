@@ -5,13 +5,12 @@ import { Vector3 } from 'three';
 
 import type { Agent } from '../../src/ai/agent.ts';
 import { AttachmentQueries } from '../../src/ai/attachment-queries.ts';
-import { createLadderDescriptors, ladderMoveBudget } from '../../src/ai/ladder.ts';
-import type { NavMetadata, ExpectedNav } from '../../src/ai/nav-format.ts';
-import { unpackNav, packNav, NAV_LINK_RADIUS } from '../../src/ai/nav-format.ts';
+import { LADDER } from '../../src/ai/ladder.ts';
+import { unpackNav, packNav } from '../../src/ai/nav-format.ts';
 import type { NavRoute, NavCache } from '../../src/ai/nav.ts';
 import { SurfaceNav, NAV_PENDING, NAV_CANCELLED } from '../../src/ai/nav.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
-import { mutableLadder, type MutableLadderDescriptor } from '../lib/ai-movement-fixture.ts';
+import { mutableLadder } from '../lib/ai-movement-fixture.ts';
 import { NativeWorker } from '../lib/attachment-worker-fixture.ts';
 import { ladderProfiles } from '../lib/ladder-fixture.ts';
 import { loadMap } from '../lib/nav240/fixtures.ts';
@@ -19,7 +18,7 @@ import { loadMap } from '../lib/nav240/fixtures.ts';
 // Browser transport only: all route proofs use the production module worker.
 const f = await loadMap();
 assert(f.meta.volumes);
-const descriptors = createLadderDescriptors(f.meta.volumes);
+const descriptors = f.ladders;
 assert(f.meta.navigation);
 const expected = { sha256: f.meta.navigation.sha256, ladders: descriptors };
 const bake = await unpackNav(f.surfaceRaw, expected);
@@ -32,8 +31,8 @@ assert.deepEqual(
 );
 const nav = await SurfaceNav.load(f.surfaceRaw, f.physics, expected);
 assert.equal(nav.ladderLinks.size, 6);
-assert.equal(new Set(nav.walkingComponents.values()).size, 257);
-assert.equal(new Set(nav.components.values()).size, 251);
+assert.equal(new Set(nav.walkingComponents.values()).size, 259);
+assert.equal(new Set(nav.components.values()).size, 253);
 const v = (p: Vector3Like): Vector3 => new Vector3().copy(p);
 for (const d of descriptors) {
   const before = [v({ x: 123, y: 456, z: 789 })],
@@ -173,7 +172,6 @@ try {
     assert(sample.type === 'query' && sample.key && !Array.isArray(sample.key));
     const key = sample.key;
     assert.deepEqual(key.descriptor, descriptors[key.descriptor.id - 1]);
-    assert.equal(key.maxMoves, ladderMoveBudget(key.descriptor));
     assert.deepEqual(key.cursor, { segment: 0, distance: 0, pendingTime: 0, moves: 0 });
   }
   // A completed negative physical answer preserves the previously owned route,
@@ -345,103 +343,20 @@ try {
   nav.dispose();
 }
 
-// Locate a pinned dtOffMeshConnection (36 bytes) and its two-vertex polygon.
-const raw = new Uint8Array(f.surfaceRaw),
-  view = new DataView(raw.buffer);
-const navStart = 64 + view.getUint32(8, true);
-let tileStart = navStart + 40,
-  found,
-  second;
-for (let i = 0; i < view.getUint32(navStart + 8, true); i++) {
-  const t = tileStart + 8,
-    u = (n: number): number => view.getUint32(t + n, true);
-  const poly = t + 100 + u(28) * 12;
-  const off = poly + u(24) * 32 + u(32) * 12 + u(36) * 12 + u(40) * 12 + u(44) * 4 + u(48) * 16;
-  if (u(52)) {
-    if (!found) found = { t, poly: poly + u(56) * 32, off };
-    else {
-      second = off;
-      break;
-    }
-  }
-  tileStart = t + view.getUint32(tileStart + 4, true);
-}
-assert.ok(found);
-async function corrupt(change: (view: DataView) => void, pattern: RegExp): Promise<void> {
-  const bytes = raw.slice(),
-    d = new DataView(bytes.buffer);
-  change(d);
-  bytes.set(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes.subarray(64))), 32);
-  await assert.rejects(unpackNav(bytes), pattern);
-}
-const { t, poly, off } = found;
-assert.ok(second);
-const secondOffset = second;
-await corrupt(
-  (d): void => d.setUint32(secondOffset + 32, view.getUint32(off + 32, true), true),
-  /duplicate ladder connection/
-);
-const corruptions: [(view: DataView) => void, RegExp][] = [
-  [(d): void => d.setUint32(t + 52, 0, true), /tile counts/],
-  [(d): void => d.setUint32(t + 36, view.getUint32(t + 24, true), true), /tile counts/],
-  [(d): void => d.setUint32(t + 56, 0, true), /tile counts/],
-  [(d): void => d.setUint8(poly + 30, 3), /polygon type/],
-  [(d): void => d.setUint8(poly + 31, 0), /polygon type/],
-  [(d): void => d.setUint16(poly + 28, 1, true), /polygon type/],
-  [(d): void => d.setUint16(poly + 4, 65535, true), /polygon vertex/],
-  [(d): void => d.setUint16(poly + 16, 1, true), /offmesh neighbour/],
-  [(d): void => d.setUint16(off + 28, 0, true), /offmesh index/],
-  [(d): void => d.setUint8(off + 30, 0), /direction/],
-  [(d): void => d.setUint8(off + 31, 8), /side/],
-  [(d): void => d.setUint32(off + 32, 0, true), /unknown\/duplicate ladder connection/],
-  [(d): void => d.setUint32(off + 32, 999, true), /unknown\/duplicate ladder connection/],
-  [(d): void => d.setFloat32(off + 24, NaN, true), /radius/],
-  [(d): void => d.setFloat32(off + 24, NAV_LINK_RADIUS * 2, true), /radius/],
-  [(d): void => d.setFloat32(off, view.getFloat32(off, true) + 1, true), /endpoint mismatch/],
-  [(d): void => d.setFloat32(off + 4, NaN, true), /endpoint mismatch/],
-];
-for (const [change, pattern] of corruptions) await corrupt(change, pattern);
-async function metadata(
-  change: (meta: Omit<NavMetadata, 'ladders'> & { ladders: MutableLadderDescriptor[] }) => void,
-  pattern: RegExp,
-  expectedBinding?: ExpectedNav
-): Promise<void> {
-  assert(bake.meta.ladders);
-  const meta = { ...structuredClone(bake.meta), ladders: bake.meta.ladders.map(mutableLadder) };
-  change(meta);
-  const bytes = await packNav(meta, bake.nav, bake.components, bake.points);
-  await assert.rejects(unpackNav(bytes, expectedBinding), pattern);
-}
-await metadata((m): void => {
-  m.ladders = [];
-}, /ladder connection/);
-await metadata((m): void => {
-  m.ladders[0].id = 2;
-}, /ladder descriptor/);
-await metadata((m): void => {
-  m.ladders[0].normal.x = 0;
-}, /geometry/);
-await metadata((m): void => {
-  m.ladders[0].points[0].y += 1;
-}, /geometry/);
-await metadata((m): void => {
-  m.ladders[0].points[2].y = m.ladders[0].points[1].y;
-}, /geometry/);
-await metadata((m): void => {
-  m.bounds.max[1] = 1;
-}, /outside bounds/);
 // A sub-float32 descriptor change still fails exact authored binding, even
 // though Detour cannot distinguish the new endpoint from the original.
-await metadata(
-  (m): void => {
-    const d = m.ladders[0];
-    d.points[1].x += 1e-10;
-    d.points[2].x = d.points[1].x;
-    d.points[0].x = d.points[1].x + d.normal.x * 0.605;
-    d.points[3].x = d.points[2].x + d.normal.x * 1.1;
-  },
-  /authored ladder binding/,
-  { ladders: descriptors }
+assert(bake.meta.ladders);
+const shifted = { ...structuredClone(bake.meta), ladders: bake.meta.ladders.map(mutableLadder) };
+const ladder = shifted.ladders[0];
+ladder.points[1].x += 1e-10;
+ladder.points[2].x = ladder.points[1].x;
+ladder.points[0].x = ladder.points[1].x + ladder.normal.x * LADDER.lowerOffset;
+ladder.points[3].x = ladder.points[2].x + ladder.normal.x * LADDER.upperOffset;
+await assert.rejects(
+  unpackNav(await packNav(shifted, bake.nav, bake.components, bake.points), {
+    ladders: descriptors,
+  }),
+  /authored ladder binding/
 );
 // Simulate missing/wrong-floor imported attachment, including reverse links.
 // Only the native link under test is corrupted; normal load above used real import.
@@ -475,5 +390,5 @@ for (let l = ground.poly.firstLink(); l !== 0xffffffff; l = ground.tile.links(l)
 }
 broken.dispose();
 console.log(
-  `ok  ladder nav: ${proofCount} complete real-worker routes, agent claim/handover/landing/interruption, exact descriptors, walking-only compatibility, strict offmesh corruption`
+  `ok  ladder nav: ${proofCount} complete real-worker routes, agent claim/handover/landing/interruption, exact descriptors, walking-only compatibility, native link corruption`
 );

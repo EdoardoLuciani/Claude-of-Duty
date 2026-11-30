@@ -237,37 +237,13 @@ export class TentRadio {
     const lfoG = this._lfoG;
     this._src = this._gain = this._lfo = this._lfoG = null;
     const later = t + 1.1;
-    try {
-      src?.stop(later);
-    } catch {
-      /* already stopped */
-    }
-    try {
-      lfo?.stop(later);
-    } catch {
-      /* already stopped */
-    }
+    src?.stop(later);
+    lfo?.stop(later);
     setTimeout((): void => {
-      try {
-        src?.disconnect();
-      } catch {
-        /* noop */
-      }
-      try {
-        g?.disconnect();
-      } catch {
-        /* noop */
-      }
-      try {
-        lfo?.disconnect();
-      } catch {
-        /* noop */
-      }
-      try {
-        lfoG?.disconnect();
-      } catch {
-        /* noop */
-      }
+      src?.disconnect();
+      g?.disconnect();
+      lfo?.disconnect();
+      lfoG?.disconnect();
     }, 1200);
   }
 

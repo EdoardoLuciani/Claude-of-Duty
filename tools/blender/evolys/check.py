@@ -9,6 +9,7 @@ import bpy
 from mathutils import Matrix, Vector, Quaternion
 ROOT=Path(__file__).resolve().parents[3];OUT=ROOT/'.cache/blender/weapons/fn-evolys-762'
 sys.path.insert(0,str(ROOT/'tools/blender'))
+import attachment_source
 manifest=json.loads((OUT/'manifest.json').read_text());scene=bpy.context.scene
 C=Matrix(((1,0,0),(0,0,-1),(0,1,0)));CI=C.inverted()
 asset=bpy.data.collections['EVOLYS | authored components']
@@ -67,7 +68,7 @@ assert abs(sight.x)<1e-6 and abs(front.x)<1e-6 and abs(front.y-sight.y)<1e-6
 assert abs(sight.y-rail_top-.026)<.000002
 irons=bpy.data.objects['IRON_sights_mesh']
 assert irons.parent==bpy.data.objects['IRON_sights']
-assert not any('RMR' in o.name or o.name=='optic' for o in asset.objects)
+assert not any(o.name.startswith('ATTACHMENT_') or o.name=='optic' for o in asset.objects)
 assert not any(m.name.startswith('10 |') for o in asset.objects if o.type=='MESH' for m in o.data.materials if m)
 ps=points(irons)
 for z in (sight.z,front.z):
@@ -96,9 +97,14 @@ assert (muzzle_mount.matrix_world.to_scale()-Vector((1,1,1))).length<1e-6
 assert bpy.data.objects['MUZZLE_device_mesh'].parent==bpy.data.objects['MUZZLE_device']
 assert bpy.data.objects['MUZZLE_device_removed_mesh'].parent==bpy.data.objects['MUZZLE_device_removed']
 rail=bpy.data.objects['MOUNT_rail']
+foregrip=bpy.data.objects['MOUNT_foregrip']
+assert rail.parent==foregrip.parent==hg.parent
+normal=CI@rail.matrix_world.to_3x3()@Vector((0,0,1))
+assert (normal-Vector((-1,0,0))).length<1e-6,'side rail must face inward from the right'
 lower_y=.075+(219-336)*(.948/1899)
-assert (CI@rail.matrix_world.translation-Vector((0,lower_y,-.363725))).length<1e-6
-normal=CI@rail.matrix_world.to_3x3()@C@Vector((0,1,0))
+assert (CI@rail.matrix_world.translation).x>0,'rail modules must sit to the right'
+assert (CI@foregrip.matrix_world.translation-Vector((0,lower_y,-.363725))).length<1e-6
+normal=CI@foregrip.matrix_world.to_3x3()@Vector((0,0,1))
 assert (normal-Vector((0,1,0))).length<1e-6
 # Actual underside teeth and the recoil-key slot, not just a floating mount datum.
 for a,b in picatinny.lands(-.392,-.2224,-.363725):
@@ -117,15 +123,11 @@ start=belt.pose.bones['belt_3'].matrix.translation.copy();sample('Fire',.060)
 end=belt.pose.bones['belt_3'].matrix.translation.copy();assert abs((end-start).length-.0127)<.0002
 # Actual deformed belt triangles must not cross the lid, cloth, receiver,
 # fixed feed guides or closed cover at any sampled firing phase.
-def world_bvh(o):
-    evaluated=o.evaluated_get(bpy.context.evaluated_depsgraph_get());m=evaluated.to_mesh();m.calc_loop_triangles()
-    tree=BVHTree.FromPolygons([evaluated.matrix_world@v.co for v in m.vertices],[tuple(t.vertices) for t in m.loop_triangles],all_triangles=True)
-    evaluated.to_mesh_clear();return tree
 for k in range(13):
     sample('Fire',manifest['clips']['Fire']['duration']*k/12)
-    skin=bpy.data.objects['belt_mesh'];skin_bvh=world_bvh(skin)
+    skin_bvh=attachment_source.surface([bpy.data.objects['belt_mesh']])
     for name in ('receiver_mesh','feed_cover_mesh','pouch_mesh'):
-        collisions=skin_bvh.overlap(world_bvh(bpy.data.objects[name]))
+        collisions=skin_bvh.overlap(attachment_source.surface([bpy.data.objects[name]]))
         assert not collisions,('belt penetrates solid mesh',name,k,len(collisions))
     # The hidden lower rounds stay inside the pouch footprint, not beside it.
     for i in (6,7):
@@ -173,14 +175,13 @@ print('EVOLYS_CHARGING_CONTACT_OK: original wrist trajectory and held wrist/fing
 # trees stay in weapon-rig space while each moving surface follows its clip.
 sample('Idle',0)
 rig=bpy.data.objects['EVOLYS_RIG']
-import attachment_source
 def rig_tree(objects):
     return attachment_source.surface(objects,rig.matrix_world.inverted())
 fixed_irons=rig_tree([irons]);rail_tree=rig_tree([bpy.data.objects['receiver_mesh']]);attachments={}
 bpy.data.objects['MUZZLE_device_removed'].hide_viewport=False
 bpy.context.view_layer.update()
-for attachment_id,seat in [('rmr',mount),('acog',mount),('scope',mount),('exps3',mount),('srd762ti',muzzle_mount),('laser',rail)]:
-    objects=attachment_source.seat(attachment_id,seat,weapon='evolys')
+for attachment_id,seat in [*((id,mount) for id in attachment_source.OPTICS),('srd762ti',muzzle_mount),('laser',rail)]:
+    objects=attachment_source.seat(attachment_id,seat,'evolys')
     meshes=[o for o in objects if o.type=='MESH']
     attachments[attachment_id]=rig_tree(meshes)
     if attachment_id in attachment_source.OPTICS:
@@ -228,6 +229,44 @@ for obj in hands:
             assert gap<.0045,(finger,gap,'support fingertip floats off handguard')
     finally:evaluated.to_mesh_clear()
 print('EVOLYS_SUPPORT_HOLD_OK: actual distal glove contact and no Idle pouch intersection')
+# Verify the deformed firing glove, not just the control positions. The three
+# wrapping pads stay against the grip; the index releases before straightening.
+right_glove=bpy.data.objects['EVOLYS_right_Charcoal_woven_glove_skin']
+finger_vertices=[[] for _ in range(4)];pads=[[] for _ in range(4)]
+for vertex in right_glove.data.vertices:
+    for weight in vertex.groups:
+        bone=right_glove.vertex_groups[weight.group].name
+        if weight.weight<=.5 or not bone.startswith('finger_'):continue
+        finger=int(bone.split('_')[1]);finger_vertices[finger].append(vertex.index)
+        if bone==f'finger_{finger}_2':pads[finger].append(vertex.index)
+blade=bpy.data.objects['trigger_mesh']
+for name,fractions,contact in (
+    ('Idle',(0,),'trigger'),('Fire',(0,.12,.30,.53,.73,1),'trigger'),
+    ('Last_Shot',(.12,.53,.73),'trigger'),
+    ('Reload_Tactical',(.40,),'indexed'),('Reload_Empty',(.40,),'indexed'),
+    ('Reload_Tactical',(.02,.04,.06,.96,.97,.98),None),
+    ('Reload_Empty',(.02,.04,.06,.96,.97,.98),None),
+    ('Draw',(.40,.515,.65),None),('Holster',(.35,.475,.62),None),
+):
+    for f in fractions:
+        sample(name,f*clips[name]['duration'])
+        receiver=rig_tree([bpy.data.objects['receiver_mesh']]);trigger_tree=rig_tree([blade])
+        evaluated=right_glove.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        transform=rig.matrix_world.inverted()@evaluated.matrix_world
+        vertices=evaluated.data.vertices
+        for finger,indices in enumerate(finger_vertices):
+            surface=trigger_tree if finger==0 and contact=='trigger' else receiver
+            gap=min(surface.find_nearest(transform@vertices[i].co)[3] for i in pads[finger])
+            if finger or contact=='trigger':assert gap<.0015,(name,f,finger,'firing pad lost contact',gap)
+            if finger==0 and contact=='indexed':
+                assert gap<.007 and min(trigger_tree.find_nearest(transform@vertices[i].co)[3]
+                                       for i in pads[finger])>.02,(name,f,'index not clear of the trigger')
+            for i in indices:
+                point=transform@vertices[i].co
+                for tree in (receiver,trigger_tree):
+                    hit,normal,_,_=tree.find_nearest(point)
+                    assert (point-hit).dot(normal)>-.001,(name,f,finger,'firing finger crosses solid geometry')
+print('EVOLYS_FIRING_HOLD_OK: fitted finger pads, trigger travel and indexed transitions')
 for name,info in clips.items():
     for frame in range(math.ceil(info['duration']*120)+1):
         time=min(frame/120,info['duration']);sample(name,time);poses+=1
@@ -246,10 +285,10 @@ for name,info in clips.items():
                 assert not tree.overlap(target),(name,frame,obj.name,attachment_id,'attachment collision')
             assert not tree.overlap(fixed_irons),(name,frame,obj.name,'iron collision')
 print('EVOLYS_FREE_HAND_CLEARANCE_OK:',free_poses,'native free-motion poses; both hands against visible pouch instances')
-print(f'EVOLYS_ATTACHMENT_CLEARANCE_OK: {poses} native poses, rmr/acog with irons, scope with irons removed, SRD762Ti and TOR Mini; cover, charging, stock, belt and both deformed hands; bipod N/A (not authored), sprint uses the same rigid mount')
+print(f'EVOLYS_ATTACHMENT_CLEARANCE_OK: {poses} native poses, railway/acog with irons, scope with irons removed, SRD762Ti and TOR Mini; cover, charging, stock, belt and both deformed hands; bipod N/A (not authored), sprint uses the same rigid mount')
 print('EVOLYS_CHECK_OK: mesh envelope, barrel, vents, packed maps, aligned removable irons, closed stock joints, one-pitch native feed, belt/solid clearance, enclosed tail and synchronized DCC wrists/skins')
 
 # Actual shared rail attachment, independent of the optic catalog.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tor_mini.mounts import check_laser_mount
-check_laser_mount('evolys')
+from tor_mini.mounts import check_rail_modules
+check_rail_modules('evolys')

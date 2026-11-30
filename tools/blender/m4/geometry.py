@@ -4,6 +4,7 @@ import bpy
 import numpy as np
 from mathutils import Vector, Matrix
 import picatinny
+from marking_font import apply as marking_font
 
 def build_geometry(materials):
     scene=bpy.context.scene
@@ -258,10 +259,11 @@ def build_geometry(materials):
         screw=cyl('RIS II mounting screw',(x,y,HG_REAR-.0025),.0032,.005,steel,axis='Z',sides=24)
         cut(screw,cyl('CUT',(x,y,HG_REAR+.0005),.00145,.002,None,None,'Z',6,0))
     # Identical rail profile on top/bottom/sides; rotate, never scale its head.
+    guard_groove,bottom_radius=-.250,.02855
     def rail(name,z0,z1,side='top',mat=fde):
         angle=0 if side=='top' else math.pi if side=='bottom' else -side*math.pi/2
-        radius=.0286 if side=='top' else .02855 if side=='bottom' else .028321
-        origin=-.067 if name=='Upper receiver rail' else -.250
+        radius=.0286 if side=='top' else bottom_radius if side=='bottom' else .028321
+        origin=-.067 if name=='Upper receiver rail' else guard_groove
         def rings(outline,a,b):
             return [[(x*math.cos(angle)-y*math.sin(angle),
                       BORE+x*math.sin(angle)+y*math.cos(angle),z)
@@ -423,16 +425,17 @@ def build_geometry(materials):
     cartridge_part('Review fired case',(0,0,.02235),case_profile,brass,case)
 
     # Primary-backed words only; typography/stock contours remain approximations.
-    def text(label,loc,size,side=-1,mat=marking,parent=body):
+    def text(label,loc,size,side=-1,mat=marking,parent=body,face='stamp'):
         d=bpy.data.curves.new(label,'FONT');d.body=label;d.size=size;d.resolution_u=3
+        marking_font(d,face)
         o=bpy.data.objects.new('Mark | '+label,d);asset.objects.link(o);o.location=xyz(loc)
         o.rotation_euler=Matrix(((0,0,side),(side,0,0),(0,1,0))).to_euler();o.parent=parent;o.matrix_parent_inverse=parent.matrix_world.inverted();d.materials.append(mat);return o
     text('M4A1 CARBINE',(-.0201,.035,-.098),.0032)
     text('CAL. 5.56 MM',(-.0201,.029,-.098),.0028)
     for word,loc in [('SAFE',(-.0176,.050,.053)),('SEMI',(-.0176,.058,.035)),('AUTO',(-.0176,.049,.004))]:text(word,loc,.0022)
-    text('DANIEL DEFENSE',( -.0198,.084,-.400),.0024,mat=marking)
-    text('M4A1 RIS II FSP',(-.0198,.080,-.400),.0020,mat=marking)
-    text('OKAY',(-.01255,-.052,-.085),.0023,mat=magmat,parent=mag)
+    text('DANIEL DEFENSE',( -.0198,.084,-.400),.0024,face='square')
+    text('M4A1 RIS II FSP',(-.0198,.080,-.400),.0020,face='square')
+    text('OKAY',(-.01255,-.052,-.085),.0023,mat=magmat,parent=mag,face='sans')
     for name,pos in [('MOUNT_optic',(0,BORE+.0286,-.067)),('SOCKET_muzzle',(0,BORE,FH_TIP)),('SOCKET_ejection',(.023,.081,-.052)),('SOCKET_sight',(0,SIGHT_Y,.034)),('SOCKET_front_post',(0,SIGHT_Y,GAS-.007)),('SOCKET_bolt_face',(0,BORE,BOLT_FACE)),('SOCKET_barrel_crown',(0,BORE,CROWN))]:empty(name,pos,rig)
     # Conform markings to the actual shaped surface, not a floating label plane.
     from mathutils.bvhtree import BVHTree
@@ -474,8 +477,9 @@ def build_geometry(materials):
         if o.type=='MESH' and o.parent in (mag,round_live):
             clone=o.copy();clone.data=o.data;asset.objects.link(clone);clone.parent=spare if o.parent==mag else round_spare;clone.name=o.name+' | spare'
     # Right RIS II seat: TOR Mini sits outboard, ahead of the support hand and FSP.
-    rail_mount=empty('MOUNT_rail',(.028321,BORE,-.250-16*picatinny.PITCH),guard_root)
+    rail_mount=empty('MOUNT_rail',(.028321,BORE,guard_groove-16*picatinny.PITCH),guard_root)
     rail_mount.rotation_euler.y=-math.pi/2
+    empty('MOUNT_foregrip',(0,BORE-bottom_radius,guard_groove),guard_root)
     parts=[rig,bolt,head,handle,trigger,cover,release,mag,spare,case,round_live,round_spare]
     parents=[body,muzzle_device,muzzle_adapter,guard_root,stock_root,irons_root,low_block,bolt,head,handle,trigger,cover,release,mag,spare,case,round_live,round_spare]
     return asset,parts,parents,(front_post,front_tip,stalk,cup)

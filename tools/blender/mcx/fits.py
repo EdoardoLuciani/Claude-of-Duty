@@ -36,12 +36,13 @@ def check_attachment_fits():
         assert (local.translation-Vector(position)).length < 1e-6, name
         assert (local.to_3x3() @ Vector((0,1,0))-Vector((1,0,0))).length < 1e-6, name
         assert (local.to_3x3() @ Vector((0,0,1))-Vector((0,0,1))).length < 1e-6, name
-    fixed = [o for o in asset.objects if o.type == 'MESH' and o.parent == bpy.data.objects['receiver']]
+    fixed_parents = (bpy.data.objects['receiver'], bpy.data.objects['stock_assembly'])
+    fixed = [o for o in asset.objects if o.type == 'MESH' and o.parent in fixed_parents]
     hands = [o for o in bpy.data.collections['MCX | authored hands (shared appearance)'].objects if o.type == 'MESH']
     attachments = []
     loaded = []
-    for id, slot in [('rmr','optic'),('acog','optic'),('scope','optic'),('exps3','optic'),('srd762ti','muzzle'),('laser','rail')]:
-        objects = attachment_source.seat(id, bpy.data.objects['MOUNT_'+slot])
+    for id, slot in [*((id,'optic') for id in attachment_source.OPTICS),('srd762ti','muzzle'),('laser','rail')]:
+        objects = attachment_source.seat(id, bpy.data.objects['MOUNT_'+slot], 'mcx')
         loaded.extend(objects)
         meshes = [o for o in objects if o.type == 'MESH' and
                   (slot != 'rail' or o.name.startswith('TOR_MINI_body'))]
@@ -93,7 +94,7 @@ def check_attachment_fits():
                 frame = time*60
                 scene.frame_set(int(frame),subframe=frame%1)
                 inverse = rig.matrix_world.inverted()
-                moving = [o for o in asset.objects if o.type == 'MESH' and o.parent not in (bpy.data.objects['receiver'],installed,folded,device)]
+                moving = [o for o in asset.objects if o.type == 'MESH' and o.parent not in (*fixed_parents, installed, folded, device)]
                 # Rigid mechanism states repeat during held review poses.
                 state = tuple(round(v,7) for o in moving for row in (inverse@o.matrix_world) for v in row)
                 if state not in checked:
@@ -109,4 +110,4 @@ def check_attachment_fits():
         for obj in loaded:
             bpy.data.objects.remove(obj,do_unlink=True)
         select_review_clip('Idle')
-    print('MCX_ATTACHMENT_FITS_OK:',count,'120Hz poses; RMR/ACOG installed irons, PM II folded irons; all optics + suppressor; mechanisms and both review arms')
+    print('MCX_ATTACHMENT_FITS_OK:',count,'120Hz poses; Railway/ACOG installed irons, PM II folded irons; all optics + suppressor; mechanisms and both review arms')

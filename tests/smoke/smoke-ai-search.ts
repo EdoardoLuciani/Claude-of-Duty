@@ -8,16 +8,7 @@ import * as THREE from 'three';
  *   bun test ./tests/smoke/smoke-ai-search.ts
  */
 import type { Agent } from '../../src/ai/agent.ts';
-import {
-  STATE,
-  EVIDENCE,
-  EVIDENCE_TTL,
-  VISUAL_LOCK,
-  SOUND_ERROR,
-  SEARCH_RADIUS,
-  SEARCH_CANDIDATES,
-  SEARCH_DURATION,
-} from '../../src/ai/agent.ts';
+import { STATE } from '../../src/ai/agent.ts';
 import { AttachmentQueries, NAV_PENDING, NAV_CANCELLED } from '../../src/ai/attachment-queries.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import type { SurfaceNav } from '../../src/ai/nav.ts';
@@ -69,27 +60,23 @@ const hidden = new THREE.Vector3(10, 0, 1);
 /* ---- evidence ordering --------------------------------------------------- */
 {
   const a = makeSearchAgent();
-  assert.equal(a._noteEvidence(seen, EVIDENCE.VISUAL, 0), true);
-  assert.equal(a.lastKnownKind, EVIDENCE.VISUAL);
+  assert.equal(a._noteEvidence(seen, 'visual', 0), true);
+  assert.equal(a.lastKnownKind, 'visual');
   a.lastKnownAge = 0.4;
-  assert.equal(a._noteEvidence(hidden, EVIDENCE.SOUND, 0), false, 'fresh visual beats sound');
+  assert.equal(a._noteEvidence(hidden, 'sound', 0), false, 'fresh visual beats sound');
   assert.ok(a.lastKnown.distanceTo(seen) < 1e-6);
-  assert.equal(a.lastKnownKind, EVIDENCE.VISUAL);
+  assert.equal(a.lastKnownKind, 'visual');
 
-  a.lastKnownAge = VISUAL_LOCK + 0.2;
-  assert.equal(a._noteEvidence(hidden, EVIDENCE.SOUND, 0), true, 'expired visual lock yields');
-  assert.equal(a.lastKnownKind, EVIDENCE.SOUND);
+  a.lastKnownAge = 3;
+  assert.equal(a._noteEvidence(hidden, 'sound', 0), true, 'expired visual lock yields');
+  assert.equal(a.lastKnownKind, 'sound');
   assert.ok(a.lastKnown.distanceTo(hidden) < 1e-6);
 
   const b = makeSearchAgent();
-  b._noteEvidence(seen, EVIDENCE.VISUAL, 0);
+  b._noteEvidence(seen, 'visual', 0);
   b.lastKnownAge = 0.3;
-  assert.equal(
-    b._noteEvidence(hidden, EVIDENCE.FIRE, 0.4),
-    false,
-    'older fire cannot replace visual'
-  );
-  assert.equal(b.lastKnownKind, EVIDENCE.VISUAL);
+  assert.equal(b._noteEvidence(hidden, 'fire', 0.4), false, 'older fire cannot replace visual');
+  assert.equal(b.lastKnownKind, 'visual');
 }
 
 /* ---- sound is uncertain, never a visual target --------------------------- */
@@ -97,12 +84,12 @@ const hidden = new THREE.Vector3(10, 0, 1);
   const a = makeSearchAgent({ position: origin.clone() });
   a.hear(new THREE.Vector3(10, 0, 0), 20);
   assert.equal(a.hasTarget, false);
-  assert.equal(a.lastKnownKind, EVIDENCE.SOUND);
+  assert.equal(a.lastKnownKind, 'sound');
   assert.ok(
     a.lastKnown.distanceTo(new THREE.Vector3(10, 0, 0)) > 0.2,
     'sound must not copy the event'
   );
-  assert.ok(a.lastKnown.distanceTo(new THREE.Vector3(10, 0, 0)) <= SOUND_ERROR + 0.01);
+  assert.ok(a.lastKnown.distanceTo(new THREE.Vector3(10, 0, 0)) <= 6.01);
   assert.equal(a.state, STATE.ALERT);
   a._think(0.05);
   assert.equal(a.wantFire, false);
@@ -119,13 +106,13 @@ const hidden = new THREE.Vector3(10, 0, 1);
     state: STATE.COMBAT,
     lastKnown: seen.clone(),
     lastKnownAge: 0,
-    lastKnownKind: EVIDENCE.VISUAL,
+    lastKnownKind: 'visual',
   });
   const mate = makeSearchAgent({ state: STATE.IDLE, lastKnownAge: Infinity });
   sq.add(seer);
   sq.add(mate);
   sq.update(0.05);
-  assert.equal(mate.lastKnownKind, EVIDENCE.REPORT);
+  assert.equal(mate.lastKnownKind, 'report');
   assert.ok(mate.lastKnown.distanceTo(seen) < 1e-6);
   assert.ok(mate.lastKnownAge < 0.2, `first share keeps observation age, got ${mate.lastKnownAge}`);
   assert.equal(mate.state, STATE.ALERT);
@@ -160,12 +147,11 @@ const hidden = new THREE.Vector3(10, 0, 1);
 {
   // Begin with a valid route, then explicitly fail the next candidate below.
   const a = makeSearchAgent({ position: origin.clone() });
-  a._noteEvidence(seen, EVIDENCE.VISUAL, 0);
+  a._noteEvidence(seen, 'visual', 0);
   a._setState(STATE.ALERT);
   assert.ok(a._searchUntil > 0);
-  assert.ok(a._searchCount >= 1 && a._searchCount <= SEARCH_CANDIDATES);
+  assert.ok(a._searchCount >= 1 && a._searchCount <= a._searchCand.length);
   const until = a._searchUntil;
-  assert.equal(until, SEARCH_DURATION);
 
   // skip a candidate without resetting the deadline
   a._searchDwell = 0;
@@ -185,7 +171,7 @@ const hidden = new THREE.Vector3(10, 0, 1);
 /* ---- cancellation -------------------------------------------------------- */
 {
   const a = makeSearchAgent({ position: origin.clone() });
-  a._noteEvidence(seen, EVIDENCE.VISUAL, 0);
+  a._noteEvidence(seen, 'visual', 0);
   a._setState(STATE.ALERT);
   assert.ok(a._searchUntil > 0);
   a._setState(STATE.COMBAT);
@@ -211,7 +197,7 @@ const hidden = new THREE.Vector3(10, 0, 1);
     hasTarget: true,
     targetVisible: false,
     lastKnown: seen.clone(),
-    lastKnownKind: EVIDENCE.SOUND,
+    lastKnownKind: 'sound',
     lastKnownAge: 0.2,
     cover: null,
   });
@@ -224,7 +210,7 @@ const hidden = new THREE.Vector3(10, 0, 1);
     hasTarget: true,
     targetVisible: false,
     lastKnown: seen.clone(),
-    lastKnownKind: EVIDENCE.VISUAL,
+    lastKnownKind: 'visual',
     lastKnownAge: 0.2,
     cover: null,
   });
@@ -232,7 +218,7 @@ const hidden = new THREE.Vector3(10, 0, 1);
   assert.equal(v.wantFire, true, 'fresh visual memory may still suppress');
 
   const s = makeSearchAgent({ position: origin.clone(), wantFire: true });
-  s._noteEvidence(seen, EVIDENCE.VISUAL, 0);
+  s._noteEvidence(seen, 'visual', 0);
   s._setState(STATE.ALERT);
   s._think(0.05);
   assert.equal(s.wantFire, false);
@@ -247,7 +233,7 @@ const hidden = new THREE.Vector3(10, 0, 1);
     position: origin.clone(),
     yaw: 0,
   });
-  a._noteEvidence(seen, EVIDENCE.VISUAL, 0);
+  a._noteEvidence(seen, 'visual', 0);
   a._setState(STATE.ALERT);
   assert.ok(a._searchUntil > 0);
 
@@ -283,7 +269,7 @@ const hidden = new THREE.Vector3(10, 0, 1);
   assert.ok(a.state === STATE.IDLE || a.state === STATE.PATROL, `ended in ${a.state}`);
   assert.equal(a._searchUntil, 0);
   assert.equal(fired, 0, 'search must not fire');
-  assert.ok(visited <= SEARCH_CANDIDATES, `visited ${visited}`);
+  assert.ok(visited <= a._searchCand.length, `visited ${visited}`);
   assert.ok(maxFramePaths <= 2, `pathsPerFrame=2, saw ${maxFramePaths} in one frame`);
   for (const d of dests) {
     assert.ok(
@@ -291,7 +277,7 @@ const hidden = new THREE.Vector3(10, 0, 1);
       `tracked unseen relocate to ${d.x.toFixed(1)},${d.z.toFixed(1)}`
     );
     assert.ok(
-      d.distanceTo(seen) < SEARCH_RADIUS + 4,
+      d.distanceTo(seen) < 11,
       `search dest ${d.x.toFixed(1)},${d.z.toFixed(1)} left the evidence area`
     );
   }
@@ -301,14 +287,14 @@ const hidden = new THREE.Vector3(10, 0, 1);
 {
   const ai = makeAi(connected);
   const a = makeSearchAgent({ ai, position: origin.clone(), yaw: 0 });
-  a._noteEvidence(seen, EVIDENCE.VISUAL, 0);
+  a._noteEvidence(seen, 'visual', 0);
   a._setState(STATE.ALERT);
   assert.equal(a.state, STATE.ALERT);
   ai.playerPosition = (out): THREE.Vector3 => out.copy(seen);
   a.awareness = 1;
   a._sense(0.2);
   assert.equal(a.hasTarget, true);
-  assert.equal(a.lastKnownKind, EVIDENCE.VISUAL);
+  assert.equal(a.lastKnownKind, 'visual');
   a._think(0.05);
   assert.equal(a.state, STATE.COMBAT);
   assert.equal(a._searchUntil, 0);
@@ -329,7 +315,7 @@ const hidden = new THREE.Vector3(10, 0, 1);
   });
   // Neither direct access nor a useful observation lane exists.
   a.phys.lineOfSight = (): boolean => false;
-  a._noteEvidence(new THREE.Vector3(10, 0, 10), EVIDENCE.VISUAL, 0);
+  a._noteEvidence(new THREE.Vector3(10, 0, 10), 'visual', 0);
   a._setState(STATE.ALERT);
   // With no route, a bounded look-in-place now precedes abandoning the cue.
   for (let i = 0; i < 120 && a.state === STATE.ALERT; i++) pump(a);
@@ -342,22 +328,22 @@ const hidden = new THREE.Vector3(10, 0, 1);
 /* ---- new sound may redirect; reports do not extend ----------------------- */
 {
   const a = makeSearchAgent({ position: origin.clone() });
-  a._noteEvidence(seen, EVIDENCE.VISUAL, 0);
+  a._noteEvidence(seen, 'visual', 0);
   a._setState(STATE.ALERT);
   a.stateTime = 4;
-  a.lastKnownAge = VISUAL_LOCK + 0.3;
+  a.lastKnownAge = 3;
   const until = a._searchUntil;
   a.hear(new THREE.Vector3(8, 0, 2), 40);
-  assert.equal(a.lastKnownKind, EVIDENCE.SOUND);
+  assert.equal(a.lastKnownKind, 'sound');
   assert.ok(a._searchUntil >= until, 'fresh sound may keep/extend the clock');
   const afterSound = a._searchUntil;
-  assert.equal(a._noteEvidence(hidden, EVIDENCE.REPORT, 0), false);
+  assert.equal(a._noteEvidence(hidden, 'report', 0), false);
   assert.equal(a._searchUntil, afterSound, 'report must not extend search');
 }
 
 /* ---- expired evidence does not start a search ---------------------------- */
 {
-  const a = makeSearchAgent({ lastKnownAge: EVIDENCE_TTL, lastKnownKind: EVIDENCE.VISUAL });
+  const a = makeSearchAgent({ lastKnownAge: 10, lastKnownKind: 'visual' });
   a.lastKnown.copy(seen);
   a._setState(STATE.ALERT);
   assert.equal(a._searchUntil, 0);
@@ -384,7 +370,7 @@ const hidden = new THREE.Vector3(10, 0, 1);
     this._searchCand[0].copy(this.lastKnown);
     return undefined;
   };
-  a._noteEvidence(new THREE.Vector3(10, 0, 10), EVIDENCE.VISUAL, 0);
+  a._noteEvidence(new THREE.Vector3(10, 0, 10), 'visual', 0);
   ai._pathBudget = 0;
   a._setState(STATE.ALERT);
   assert.equal(a.pathPending, true);
@@ -394,7 +380,7 @@ const hidden = new THREE.Vector3(10, 0, 1);
   }
   assert.ok(a._searchIndex > 0 || a._searchUntil === 0, 'failed solve must skip the candidate');
   assert.ok(req < 40, `shared-budget flooded (${req})`);
-  while (a.state === STATE.ALERT && a.stateTime < SEARCH_DURATION + 1) pump(a);
+  while (a.state === STATE.ALERT && a.stateTime < 10) pump(a);
   assert.equal(a.pathPending, false, 'expiry cancels the pending request');
   const atIdle = req;
   ai.pathsPerFrame = 0;
@@ -465,17 +451,17 @@ for (const answer of [NAV_PENDING, NAV_CANCELLED] as const) {
   const a = makeSearchAgent({
     ai,
     position: origin.clone(),
-    lastKnownAge: EVIDENCE_TTL + 1,
-    lastKnownKind: EVIDENCE.VISUAL,
+    lastKnownAge: 12,
+    lastKnownKind: 'visual',
   });
   a.lastKnown.copy(seen);
   a._setState(STATE.ALERT);
   assert.equal(a._searchUntil, 0);
   a.stateTime = 1;
   a.hear(new THREE.Vector3(2, 0, 3), 20);
-  assert.equal(a.lastKnownKind, EVIDENCE.SOUND);
-  assert.ok(a._searchCount >= 1 && a._searchCount <= SEARCH_CANDIDATES);
-  assert.equal(a._searchUntil, 1 + SEARCH_DURATION, 'deadline is relative to the new cue');
+  assert.equal(a.lastKnownKind, 'sound');
+  assert.ok(a._searchCount >= 1 && a._searchCount <= a._searchCand.length);
+  assert.ok(a._searchUntil > a.stateTime, 'deadline is relative to the new cue');
   assert.equal(a.state, STATE.ALERT);
 }
 
@@ -489,7 +475,7 @@ disconnected.dispose();
     [5.5, 3.45, 5.5, 6, 6],
   ]);
   const a = makeSearchAgent({ ai: makeAi(stacked), position: origin.clone() });
-  a._noteEvidence(new THREE.Vector3(5.5, 3.45, 5.5), EVIDENCE.SOUND, 0);
+  a._noteEvidence(new THREE.Vector3(5.5, 3.45, 5.5), 'sound', 0);
   a._setState(STATE.ALERT);
   assert.ok(a.searchPoint.y < 0.18, 'approach on the reachable floor');
   assert.ok(a.hasMoveTarget);

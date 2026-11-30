@@ -2,13 +2,7 @@ import assert from 'node:assert/strict';
 
 import { Vector3 } from 'three';
 
-import {
-  CALLOUT_CAST,
-  CALLOUT_MIX,
-  CALLOUT_URLS,
-  CalloutPlayer,
-  calloutBank,
-} from '../../src/audio/callouts.ts';
+import { CALLOUT_MIX, CALLOUT_URLS, CalloutPlayer, calloutBank } from '../../src/audio/callouts.ts';
 import { AudioSystem } from '../../src/audio/index.ts';
 import { WeaponSampleBank } from '../../src/audio/samples.ts';
 import provenance from '../../src/audio/samples/callouts/provenance.json' with { type: 'json' };
@@ -31,7 +25,7 @@ const { actx, sources } = audioFixture();
 actx.state = 'running';
 const rng = new Rng(497),
   bank = new WeaponSampleBank(actx);
-assert.deepEqual(CALLOUT_CAST, ['orus', 'algenib', 'alnilam', 'iapetus']);
+const voices = ['orus', 'algenib', 'alnilam', 'iapetus'];
 assert.equal(Object.values(CALLOUT_URLS).flat().length, 36);
 assert.equal(provenance.files['orus-grenade-1'].text, 'Frag out!');
 for (const [key, urls] of fixtureEntries(CALLOUT_URLS)) {
@@ -41,7 +35,7 @@ for (const [key, urls] of fixtureEntries(CALLOUT_URLS)) {
   );
 }
 for (let actor = 0; actor < 20; actor++) {
-  const voice: (typeof CALLOUT_CAST)[number] = CALLOUT_CAST[actor % 4];
+  const voice = voices[actor % voices.length];
   for (const kind of ['spot', 'reload', 'grenade'] as const) {
     assert.equal(calloutBank(actor, kind), voice + '-' + kind);
     let previous = -1;
@@ -181,9 +175,6 @@ events.emit('ui:pause', { paused: false });
 assert.equal(bark(), false, 'unpausing cannot undo player death');
 events.emit('game:restart', {});
 assert(bark());
-// Deliberately malformed legacy event: cancellation must precede the missing-point guard.
-Reflect.apply(audio._onDeath.bind(audio), audio, [{ actor: { id: 0 } }]);
-assert(at(sources, -1).stopped, 'death cancels speech even without an impact point');
 events.emit('game:restart', {});
 events.emit('ai:bark', { kind: 'reload', position: pos, voice: 2 });
 assert.equal(fixtureBuffer(at(sources, -1).buffer).key, 'alnilam-reload');

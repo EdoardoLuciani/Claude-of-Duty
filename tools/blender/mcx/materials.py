@@ -8,6 +8,8 @@ from pathlib import Path
 import bpy
 import numpy as np
 
+from finish_maps import finish_material, value_noise
+
 TEXTURE_SIZE = 1024
 TEXTURE_SEED = 300
 
@@ -35,17 +37,7 @@ def build_materials(output: Path):
     size = TEXTURE_SIZE
 
     def field(grid):
-        small = rng.random((grid, grid)).astype(np.float32)
-        xx = np.arange(size) * grid / size
-        lo = xx.astype(int)
-        t = xx - lo
-        t = t * t * (3 - 2 * t)
-        a = small[lo[:, None] % grid, lo[None, :] % grid]
-        b = small[(lo[:, None] + 1) % grid, lo[None, :] % grid]
-        c = small[lo[:, None] % grid, (lo[None, :] + 1) % grid]
-        d = small[(lo[:, None] + 1) % grid, (lo[None, :] + 1) % grid]
-        return ((a * (1 - t[:, None]) + b * t[:, None]) * (1 - t[None, :])
-                + (c * (1 - t[:, None]) + d * t[:, None]) * t[None, :])
+        return value_noise(rng, grid, size)
 
     def image(name, rgb, color=False):
         img = bpy.data.images.new(name, width=size, height=size, alpha=False)
@@ -78,42 +70,7 @@ def build_materials(output: Path):
     nmap = image('micro_normal', normal * .5 + .5)
 
     def material(name, color, metal, roughness, detail):
-        mat = bpy.data.materials.new(name)
-        mat.diffuse_color = (*color, 1)
-        mat.use_nodes = True
-        nodes, links = mat.node_tree.nodes, mat.node_tree.links
-        shader = nodes.get('Principled BSDF')
-        shader.inputs['Base Color'].default_value = (*color, 1)
-        shader.inputs['Metallic'].default_value = metal
-        shader.inputs['Roughness'].default_value = roughness
-
-        texture = nodes.new('ShaderNodeTexImage')
-        texture.image = albedo
-        tint = nodes.new('ShaderNodeMix')
-        tint.data_type = 'RGBA'
-        tint.blend_type = 'MULTIPLY'
-        tint.inputs[0].default_value = 1
-        tint.inputs[7].default_value = (*color, 1)
-        links.new(texture.outputs['Color'], tint.inputs[6])
-        links.new(tint.outputs[2], shader.inputs['Base Color'])
-
-        texture = nodes.new('ShaderNodeTexImage')
-        texture.image = rough
-        channels = nodes.new('ShaderNodeSeparateColor')
-        links.new(texture.outputs['Color'], channels.inputs[0])
-        multiplier = nodes.new('ShaderNodeMath')
-        multiplier.operation = 'MULTIPLY'
-        multiplier.inputs[1].default_value = roughness
-        links.new(channels.outputs['Green'], multiplier.inputs[0])
-        links.new(multiplier.outputs[0], shader.inputs['Roughness'])
-
-        texture = nodes.new('ShaderNodeTexImage')
-        texture.image = nmap
-        normal_node = nodes.new('ShaderNodeNormalMap')
-        normal_node.inputs['Strength'].default_value = detail
-        links.new(texture.outputs['Color'], normal_node.inputs['Color'])
-        links.new(normal_node.outputs['Normal'], shader.inputs['Normal'])
-        return mat
+        return finish_material(name, color, metal, roughness, (albedo, rough, nmap), detail)
 
     materials = {key: material(*finish) for key, finish in FINISHES.items()}
     # Explicit optic exceptions, not shared finish defaults.

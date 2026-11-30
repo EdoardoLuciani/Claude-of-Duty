@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { DEFAULT_BINDINGS, type ActionId } from '../core/bindings.ts';
 import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts';
 import type { EngineEventMap, EngineEventName } from '../core/events.ts';
-import { hasOwn } from '../core/guards.ts';
+import { hasOwn, isPlayerActor } from '../core/guards.ts';
+import { isInstancedMesh } from '../core/three-guards.ts';
 import { STANCE } from '../player/tuning.ts';
 import {
   entries,
@@ -284,30 +285,8 @@ const HITCH_MS = 50;
 const HITCH_EMA = 3;
 const MAX_RECORDS = 400;
 
-/**
- * One frame's verdict against the adaptive threshold, exported so the rule can
- * be simulated without a browser.
- *
- * A frame is a hitch when it is longer than both HITCH_MS and HITCH_EMA x the
- * recent frame time. EVERY frame feeds that baseline, but a stall contributes at
- * most the current threshold to it: a machine slower than HITCH_MS has to raise
- * the bar, otherwise the baseline can never move and every single frame is
- * logged forever.
- */
-export function hitchVerdict(
-  ema: number,
-  ms: number
-): { threshold: number; hitch: boolean; ema: number } {
-  const threshold = Math.max(HITCH_MS, ema * HITCH_EMA);
-  return {
-    threshold,
-    hitch: ms >= threshold,
-    ema: ema * 0.9 + Math.min(ms, threshold) * 0.1,
-  };
-}
-
 /** Build revision / world identity. Missing values are `unknown`, never invented. */
-export function collectProvenance(input: { revision?: unknown; world?: unknown } = {}):
+function collectProvenance(input: { revision?: unknown; world?: unknown }):
   | { revision: string; world: string }
   | {
       revision: string;
@@ -375,7 +354,7 @@ const weaponId = (w: unknown): string | null =>
 
 function entityId(v: unknown): string | null {
   if (!v) return null;
-  if (v === 'player' || field(v, 'isPlayer') === true) return 'player';
+  if (isPlayerActor(v)) return 'player';
   const id = numberField(v, 'id');
   if (id !== null) return `ai:${id}`;
   return stringField(v, 'name');
@@ -388,10 +367,6 @@ function recordField(key: string, value: unknown): unknown {
   if (value instanceof THREE.Vector3) return vec(value);
   if (key === 'weapon') return weaponId(value);
   return ENTITY_FIELDS.has(key) ? entityId(value) : undefined;
-}
-
-function isInstancedMesh(mesh: THREE.Object3D): mesh is THREE.InstancedMesh {
-  return mesh instanceof THREE.InstancedMesh;
 }
 
 const TAR_BLOCK = 512;
@@ -462,7 +437,7 @@ function buildTar(files: Array<{ name: string; data: Uint8Array }>): Uint8Array<
   return out;
 }
 
-export async function packTgz(
+async function packTgz(
   files: Array<{ name: string; data: Uint8Array }>
 ): Promise<Uint8Array<ArrayBuffer>> {
   const tar = buildTar(files);
@@ -1026,9 +1001,10 @@ export class TelemetrySystem {
     this._lastFrameWall = now;
     if (last == null) return;
     const ms = now - last;
-    const verdict = hitchVerdict(this._frameEma, ms);
-    this._frameEma = verdict.ema;
-    if (!verdict.hitch) return;
+    // Slow machines must adapt without letting a single freeze dominate the baseline.
+    const threshold = Math.max(HITCH_MS, this._frameEma * HITCH_EMA);
+    this._frameEma = this._frameEma * 0.9 + Math.min(ms, threshold) * 0.1;
+    if (ms < threshold) return;
     const rec = this._hitchRecord(now, ms, last);
     if (pushWorst(this.hitches, rec, MAX_RECORDS, 'wallMs')) this._hitchDropped++;
     this._updateBadge(true);

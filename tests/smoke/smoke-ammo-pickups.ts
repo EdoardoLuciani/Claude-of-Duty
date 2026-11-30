@@ -4,6 +4,7 @@ import * as THREE from 'three';
 
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { Rng } from '../../src/core/rng.ts';
+import { isInstancedMesh } from '../../src/core/three-guards.ts';
 import { IntelSystem } from '../../src/intel/index.ts';
 import { UiSystem } from '../../src/ui/index.ts';
 import type { AmmoPickups } from '../../src/weapons/ammo-pickups.ts';
@@ -37,9 +38,6 @@ function rngState(rng: Rng): {
   spare: number | undefined;
 } {
   return { s0: rng.s0, s1: rng.s1, s2: rng.s2, s3: rng.s3, spare: rng['_spare'] };
-}
-function isInstancedMesh(value: unknown): value is THREE.InstancedMesh {
-  return value instanceof THREE.InstancedMesh;
 }
 function harness(): AmmoHarness {
   const prompts: (PromptData & { owner: unknown })[] = [],
@@ -75,8 +73,8 @@ function harness(): AmmoHarness {
   });
   const weapons = new WeaponSystem();
   const state = weapons._makeState('rifle');
-  state.reserve = 0;
-  state.def = { ...state.def, reserve: 90 };
+  state.spares.length = 0;
+  weapons.states.set('rifle', state);
   const owner = {
     ctx,
     rng: new Rng(123),
@@ -87,10 +85,10 @@ function harness(): AmmoHarness {
     disabled: false,
     grenadeEquipped: false,
     radioEquipped: false,
-    addReserve(n: number): number {
-      this.state.reserve += n;
-      return n;
+    get ammoBoxGain(): number {
+      return weapons.ammoBoxGain;
     },
+    collectAmmoBox: weapons.collectAmmoBox.bind(weapons),
   };
   return {
     pickups: ammoPickupFixture(owner),
@@ -177,7 +175,6 @@ function matricesMatch(pickups: AmmoPickups): void {
     assert.equal(item.id, i + 1);
     assert.equal(item.group.rotation.y, expected.range(0, Math.PI * 2));
     assert.equal(item.phase, expected.range(0, Math.PI * 2));
-    assert.equal(item.born, 0);
     assert.equal(item.expires, 180);
     assert.equal(item.group.position.y, i * 0.1 + 0.035);
     matricesMatch(pickups);
@@ -291,10 +288,13 @@ function matricesMatch(pickups: AmmoPickups): void {
   block(ctx.time, 'scale', 0);
   block(h.player.healCtrl, 'active', true);
   pickups.update(0.45);
-  assert.equal(owner.state.reserve, 45);
+  assert.deepEqual(owner.state.spares, [owner.current.magSize]);
+  assert.equal(prompts.at(-1)?.sub, '+1 full magazine · hold');
   assert.equal(pickups.items.length, 0);
   assert.equal(events[0].name, 'ammo:pickup');
-  assert.equal(events[0].payload.amount, 45);
+  assert.equal(events[0].payload.amount, owner.current.magSize);
+  assert.equal(events[0].payload.pack, 'magazine');
+  assert.equal(events[0].payload.replacedSpare, false);
   assert.equal(events[0].payload.weapon, owner.current);
   assert.equal(owner.current.id, 'rifle');
   assert(events[0].payload.position.equals(first.group.position));
@@ -305,6 +305,22 @@ function matricesMatch(pickups: AmmoPickups): void {
   pickups.update(0.1);
   assert.equal(pickups._nearest, null);
   assert.equal(pickups._prompting, false);
+  pickups.dispose();
+}
+
+// The pickup prompt distinguishes a replacement from adding a spare.
+{
+  const { pickups, input, owner, prompts, events } = harness();
+  const capacity = owner.current.magSize;
+  owner.state.spares.push(capacity, capacity, capacity, 2);
+  pickups.spawn({ x: 0, y: 0, z: 0 });
+  input.use = true;
+  pickups.update(0.45);
+  assert.equal(prompts.at(-1)?.sub, 'Replace lowest spare · hold');
+  assert.deepEqual(owner.state.spares, Array<number>(4).fill(capacity));
+  assert.equal(events[0].payload.amount, capacity - 2);
+  assert.equal(events[0].payload.replacedSpare, true);
+  assert.equal(pickups.items.length, 0);
   pickups.dispose();
 }
 

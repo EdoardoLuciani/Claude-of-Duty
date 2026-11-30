@@ -17,6 +17,10 @@ import bmesh
 import numpy as np
 from mathutils import Matrix, Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from marking_font import apply as marking_font
+from common import active
+
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / '.cache/blender/attachments/eotech-exps3-0'
 MM = 0.001
@@ -106,12 +110,6 @@ def finishes(output):
     return mats
 
 
-def active(obj):
-    bpy.ops.object.select_all(action='DESELECT')
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
-
-
 def mesh(name, vertices, faces, mat, parent):
     data = bpy.data.meshes.new(name)
     data.from_pydata([tuple(v * MM for v in p) for p in vertices], [], faces)
@@ -190,9 +188,10 @@ def prism(name, contour, low, high, mat, parent, axis='X', bevel=.2):
     return finish(mesh(name, verts, faces, mat, parent), bevel)
 
 
-def text(name, value, pos, size, mat, parent, side='left', angle=0, relief=0):
+def text(name, value, pos, size, mat, parent, side='left', angle=0, relief=0, *, face='stamp'):
     data = bpy.data.curves.new(name, 'FONT')
     data.body = value
+    marking_font(data, face)
     data.size = size * MM
     data.align_x = 'CENTER'
     data.align_y = 'CENTER'
@@ -573,12 +572,12 @@ def build_geometry(mats):
             screw('Rear cover Torx '+str(x)+' '+str(z),(x,-34.8 if z == 2 else -33.9,z),
                   mats,root,'Y',-1)
     # Shallow cast relief intersects its backing; no floating badge/shadow gap.
-    wordmark = text('Rear cast brand','EOTECH',(0,-34.995,17.7),2.4,mats['body'],root,'rear',relief=.1)
+    wordmark = text('Rear cast brand','EOTECH',(0,-34.995,17.7),2.4,mats['body'],root,'rear',relief=.1,face='square')
     wordmark.scale.x = 1.25
     brand_icon('Rear cast mark',(0,-34.97,23),mats['body'],root,'rear',depth=.15)
     # Reconstructed vector marks, never sampled from third-party photographs.
     for side,sign in [('left',-1),('right',1)]:
-        text('Hood brand '+side, 'EOTECH', (sign*23.89,-2.5,47.6), 2.8, mats['paint'], root, side)
+        text('Hood brand '+side, 'EOTECH', (sign*23.89,-2.5,47.6), 2.8, mats['paint'], root, side, face='square')
         brand_icon('Printed mark '+side,(sign*23.84,-2.5,54),mats['paint'],root,side)
     box('Warning label black border', (-26.12,-2.5,32.5), (.15,23.2,10), mats['ink'], root, .3)
     box('Warning label yellow field', (-26.23,-2.5,32.5), (.08,22,8.8), mats['yellow'], root, .15)

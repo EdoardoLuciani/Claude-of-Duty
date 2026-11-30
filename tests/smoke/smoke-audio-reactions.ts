@@ -45,7 +45,7 @@ assert.throws(
   'unknown cues cannot synthesize or substitute tactical speech'
 );
 const calls: Array<{ kind: string; opts: Parameters<AudioSystem['bark']>[2] }> = [];
-audio._playAt = (kind, x, y, z, opts): boolean => {
+audio._playAt = (kind, _x, _y, _z, opts): boolean => {
   calls.push({ kind, opts });
   return true;
 };
@@ -53,7 +53,10 @@ audio._lastReactionEnd = 10;
 audio._callouts = new CalloutPlayer(actx, fixture<SpatialField>({}), bank, rng);
 audio._callouts.play = (): boolean => true;
 audio._callouts.stop = (): void => {};
-audio._callouts.forget = (): void => {};
+const forgotten: number[] = [];
+audio._callouts.forget = (voice): void => {
+  forgotten.push(voice);
+};
 actx.currentTime = 9;
 assert.equal(audio.bark('hurt', { x: 1, y: 1, z: 1 }), false, 'duration-aware reaction gate');
 assert.equal(
@@ -75,6 +78,7 @@ audio.bark = (kind, _pos, opts): boolean => {
 };
 audio._onDamageDealt({ target: actor, point: new Vector3(1, 1, 1), killed: false, amount: 0 });
 audio._onDeath({ actor, point: new Vector3(1, 1, 1), impulse: new Vector3() });
+assert.deepEqual(forgotten, [31], "death cancels the speaker's callouts");
 assert.equal(
   at(
     calls.filter((c): boolean => c.kind === 'hurt'),

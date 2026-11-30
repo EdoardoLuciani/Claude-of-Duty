@@ -14,6 +14,7 @@ from pathlib import Path
 import bpy
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+from marking_font import apply as marking_font
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -79,13 +80,15 @@ def ring(name, count, radius, y, dims, mat, root):
         obj.data.materials.append(mat)
 
 
-def text(name, body, location, size, mat, root, extrude=0):
+def text(name, body, location, size, mat, root, extrude=0, *, face='stamp'):
     """Shallow side marking following the tangent at `location`, read along the bore."""
     bpy.ops.object.text_add(location=location)
     obj = bpy.context.object
     obj.name = name
     obj.data.body = body
+    marking_font(obj.data, face)
     obj.data.size = size
+    obj.data.resolution_u = 2
     obj.data.extrude = extrude
     obj.rotation_euler = (math.pi/2, 0, math.pi/2)
     bpy.ops.object.convert(target='MESH')

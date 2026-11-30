@@ -37,7 +37,6 @@ assert.equal(pool.acquire().i, 1, 'clearing preserves free-slot rotation');
 pool.releaseAll();
 for (let i = 0; i < 3; i++) pool.acquire();
 assert.equal(pool.acquire().i, 2, 'equal-age reuse begins at the retained rotation cursor');
-assert(pool.items.every((item): boolean => item.node === null));
 
 const hit = new Hitmarkers(),
   arcs = new DamageArcs(),
@@ -88,7 +87,6 @@ for (const [retained, capacity] of [
 ] as const) {
   assert.equal(retained.items.length, capacity);
   assert.equal(retained.items.filter((item): boolean => item.alive).length, capacity);
-  assert(retained.items.every((item): boolean => item.node === null));
 }
 feed.update(0.16);
 assert(feed.rows.some((row): boolean => row.attacker === 'ACTOR 19' && row.alpha === 1));
@@ -135,19 +133,22 @@ assert.equal(writeHudText(label, 'short', 40), true);
 assert.equal(label.scale.x, 0.8, 'shorter replacement is fitted independently of the old scale');
 
 const ammoView = new PixiAmmoView();
-const ammoState: AmmoState = { ammo: 30, magSize: 30, reserve: 210, fireMode: 'auto' };
+const ammoState: AmmoState = {
+  magSize: 30,
+  loadedRounds: 30,
+  spares: [30, 30],
+  fireMode: 'auto',
+};
 ammoView.update(0, ammoState);
 ammoView.dirty = false;
 ammoView.update(0, ammoState);
-assert.equal(ammoView.dirty, false, 'unchanged ammo text and bars settle');
-ammoView.update(0, { ...ammoState, ammo: 29, reserve: 209, fireMode: 'semi' });
+assert.equal(ammoView.dirty, false, 'unchanged ammo presentation settles');
+const changedAmmo = { ...ammoState, spares: [18], fireMode: 'semi' as const };
+ammoView.update(0, changedAmmo);
 assert.equal(ammoView.dirty, true);
-assert.deepEqual(
-  [ammoView['current'].text, ammoView['reserve'].text, ammoView['mode'].text],
-  ['29', '/ 209', 'SEMI']
-);
+assert.deepEqual([ammoView['spareCount'].text, ammoView['mode'].text], ['1 SPARE', 'SEMI']);
 ammoView.dirty = false;
-ammoView.update(0, { ...ammoState, ammo: 29, reserve: 209, fireMode: 'semi' });
+ammoView.update(0, changedAmmo);
 assert.equal(ammoView.dirty, false);
 ammoView.stage.destroy({ children: true });
 

@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import type { Engine } from '../core/engine.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
 import type { ViewModel } from '../weapons/viewmodel.ts';
+import { stageFirefight } from './ai-stage.ts';
 import { field } from './diagnostic-values.ts';
+import { stageFxBurst, stopFxBurst } from './fx-stage.ts';
 import { rendererCounters } from './render-info.ts';
 
 type ShotOptions = NonNullable<Parameters<WeaponSystem['debugPose']>[1]>;
@@ -107,21 +109,20 @@ export const SHOTS: Record<string, ShotDefinition> = {
     look: [-2, 1.8, -2],
     fov: 80,
     time: 16.5,
-    apply: (e): string | undefined => e.ctx.peek('weapons')?.debugPose('idle'),
+    apply: (e): void => e.ctx.peek('weapons')?.debugPose('idle'),
     doc: 'Hip-fire viewmodel — weapon silhouette, materials, hand rig.',
   },
   ads: {
     pos: [6, 1.7, 10],
     look: [-2, 1.8, -2],
     time: 16.5,
-    apply: (e): string | undefined => {
+    apply: (e): void => {
       const weapons = e.ctx.peek('weapons');
-      const pose = weapons?.debugPose('ads');
+      weapons?.debugPose('ads');
       // Capture freezes player FOV updates; frame the mounted optic's effective
       // ADS magnification.
       e.camera.fov = e.config.fov * (weapons?.current?.adsFovScale ?? e.config.adsFovScale);
       e.camera.updateProjectionMatrix();
-      return pose;
     },
     doc: 'Aiming down sights — optic alignment, depth of field, reticle.',
   },
@@ -130,7 +131,7 @@ export const SHOTS: Record<string, ShotDefinition> = {
     look: [-2, 1.8, -2],
     fov: 80,
     time: 16.5,
-    apply: (e, o): string | undefined => e.ctx.peek('weapons')?.debugPose('fire', o),
+    apply: (e, o): void => e.ctx.peek('weapons')?.debugPose('fire', o),
     doc: 'Mid-recoil with muzzle flash — flash shape, light spill, shell eject.',
   },
   grenade: grenadeShot('Grenade idle hold — frag seated in the right palm.', (vm): void => {
@@ -195,8 +196,10 @@ export const SHOTS: Record<string, ShotDefinition> = {
     look: [-6, 1.7, -4],
     fov: 80,
     time: 16.5,
-    apply: (e): import('../ai/index.ts').AiStats | undefined =>
-      e.ctx.peek('ai')?.debugStage('firefight'),
+    apply: (e): void => {
+      const ai = e.ctx.peek('ai');
+      if (ai) stageFirefight(ai);
+    },
     doc: 'Enemies mid-firefight — character quality, animation, impact FX.',
   },
   impacts: {
@@ -207,8 +210,10 @@ export const SHOTS: Record<string, ShotDefinition> = {
     look: [-1.8, 1.5, 9.0],
     fov: 60,
     time: 16.5,
-    apply: (e): { staged: string; at?: number[]; surface?: string } | undefined =>
-      e.ctx.peek('fx')?.debugBurst('wall'),
+    apply: (e): void => {
+      const fx = e.ctx.peek('fx');
+      if (fx) stageFxBurst(fx);
+    },
     doc: 'Bullet impacts on a wall — decals, debris, dust puffs, sparks.',
   },
 };
@@ -267,8 +272,8 @@ export function installShotApi(
 
   /**
    * `opts.grabFrame` is how many frames the harness will pump before it presses
-   * the shutter. Shots whose subject is a transient (a muzzle flash lives ~52 ms)
-   * need it so they can land the event on the captured frame instead of guessing.
+   * the shutter. Transient shots like muzzle flash use it to land the event on
+   * the captured frame instead of guessing.
    */
   window.__APPLY_SHOT__ = (
     name: string,
@@ -301,7 +306,8 @@ export function installShotApi(
     // previous shot's looping debug state before staging the next one.
     engine.ctx.peek('weapons')?.debugPose('idle');
     engine.ctx.peek('radio')?.clearStrike();
-    engine.ctx.peek('fx')?.debugBurst('none');
+    const fx = engine.ctx.peek('fx');
+    if (fx) stopFxBurst(fx);
 
     if (shot.time !== undefined) engine.ctx.peek('sky')?.setTimeOfDay(shot.time);
     shot.apply?.(engine, readShotOptions(options));

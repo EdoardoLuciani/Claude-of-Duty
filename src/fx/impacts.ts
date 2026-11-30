@@ -55,7 +55,6 @@ interface BulletHoleOptions {
   e?: number;
   life?: number;
   maxAngle?: number;
-  halo?: boolean;
   soot?: number;
   haloScale?: number;
   haloLife?: number;
@@ -113,7 +112,6 @@ function spark(
   // Where does this leg land? One raycast along the launch direction is a good
   // enough predictor for a 0.2 s ballistic hop, and it costs one BVH walk.
   const ph = fx.physics;
-  if (!ph?.raycast) return;
   RAY_O.x = x;
   RAY_O.y = y;
   RAY_O.z = z;
@@ -193,7 +191,6 @@ function bulletHole(fx: ImpactFx, p: Vec3Like, n: Vec3Like, o: BulletHoleOptions
     depth: Math.max(0.03, size * 0.85),
     maxAngle: o.maxAngle ?? 62,
   });
-  if (o.halo === false) return;
   // Separate, much larger, structureless dust/scorch wash. Soot on the harder
   // surfaces, pale drift on the powdery ones.
   const sooty = rng.float() < (o.soot ?? 0.35);
@@ -867,7 +864,7 @@ function glass(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like): void {
 }
 
 /** Water: a column that rises and collapses, droplets, an expanding ripple. */
-function water(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number): void {
+function water(fx: ImpactFx, p: Vec3Like, n: Vec3Like, _inc: Vec3Like, e: number): void {
   const rng = fx.rng;
   const q = fx.pScale;
   let s;

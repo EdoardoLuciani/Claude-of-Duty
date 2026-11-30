@@ -1,9 +1,12 @@
 import type { WeaponMode } from '../weapons/defs.ts';
 
 export interface AmmoState {
-  ammo: number;
   magSize: number;
-  reserve: number;
+  /** Borrowed spare inventory, fullest first. */
+  spares: readonly number[];
+  nextSpare?: number;
+  /** Includes a lone chambered round; zero means empty. */
+  loadedRounds: number;
   weaponName?: string;
   fireMode?: WeaponMode;
   reloading?: boolean;
@@ -15,6 +18,8 @@ export interface AmmoState {
   lethalCount?: number;
   cooking?: boolean;
   grenadeEquipped?: boolean;
+  flashlight?: boolean | null;
+  laser?: boolean | null;
 }
 
 export interface EquipmentSlot {

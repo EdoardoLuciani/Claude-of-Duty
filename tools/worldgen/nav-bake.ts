@@ -3,12 +3,7 @@ import { generateTiledNavMesh } from '@recast-navigation/generators';
 import * as THREE from 'three';
 
 import { INFANTRY } from '../../src/ai/capabilities.ts';
-import {
-  createLadderDescriptors,
-  LadderMotor,
-  LADDER,
-  ladderMoveBudget,
-} from '../../src/ai/ladder.ts';
+import { createLadderDescriptors, LadderMotor, LADDER } from '../../src/ai/ladder.ts';
 import type { BakedCoverPoint, NavMetadata } from '../../src/ai/nav-format.ts';
 import {
   NAV_CONFIG,
@@ -153,9 +148,8 @@ export async function bakePhysicsNav(
           stepHeight: INFANTRY.stepHeight,
           slopeLimit: INFANTRY.slopeRadians,
         });
-        const motor = new LadderMotor(c, d, direction, ladderMoveBudget(d));
-        for (let i = 0; motor.status === 'active' && i <= motor.maxMoves; i++)
-          motor.advance(LADDER.step);
+        const motor = new LadderMotor(c, d, direction);
+        while (motor.status === 'active') motor.advance(LADDER.step);
         if (motor.status !== 'complete')
           throw new Error(`[nav bake] ladder ${d.id}/${direction}: ${motor.failure}`);
       }

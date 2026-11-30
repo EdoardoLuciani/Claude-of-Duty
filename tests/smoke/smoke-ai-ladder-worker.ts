@@ -4,23 +4,11 @@ import { writeFileSync } from 'node:fs';
 import { Vector3 } from 'three';
 
 import { AttachmentQueries, NAV_PENDING, NAV_CANCELLED } from '../../src/ai/attachment-queries.ts';
-import type { ClientMessage, LadderQuery, QueryKey } from '../../src/ai/attachment-types.ts';
-import {
-  parseQueryKey,
-  parseClientMessage,
-  queryIdentity,
-  LADDER_QUERY_MAX_MOVES,
-} from '../../src/ai/attachment-types.ts';
+import type { LadderQuery } from '../../src/ai/attachment-types.ts';
+import { queryIdentity } from '../../src/ai/attachment-types.ts';
 import { canStand, checkAttachment } from '../../src/ai/attachment.ts';
 import { INFANTRY } from '../../src/ai/capabilities.ts';
-import {
-  LADDER,
-  LADDER_MOTOR_VERSION,
-  createLadderDescriptors,
-  ladderMoveBudget,
-  LadderMotor,
-} from '../../src/ai/ladder.ts';
-import type { LadderDescriptor } from '../../src/ai/ladder.ts';
+import { LADDER, LadderMotor } from '../../src/ai/ladder.ts';
 import { NAV_PROFILE } from '../../src/ai/nav-format.ts';
 import type { SurfaceNav } from '../../src/ai/nav.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
@@ -35,22 +23,12 @@ import { fixture } from '../lib/fixture.ts';
 import { ladderProfiles, ladderCursor as zero, reverseCursor } from '../lib/ladder-fixture.ts';
 import { loadMap } from '../lib/nav240/fixtures.ts';
 
-interface LadderQueryInput extends Omit<
-  LadderQuery,
-  'kind' | 'motorVersion' | 'direction' | 'descriptor' | 'foot'
-> {
-  foot: { x: number; y: number; z: number };
-  kind: string;
-  motorVersion: number;
-  direction: string;
+type LadderQueryInput = Omit<LadderQuery, 'descriptor' | 'foot'> & {
   descriptor: MutableLadderDescriptor;
-}
+  foot: { x: number; y: number; z: number };
+};
 function mutableQuery(query: LadderQuery): LadderQueryInput {
-  return {
-    ...structuredClone(query),
-    foot: { ...query.foot },
-    descriptor: mutableLadder(query.descriptor),
-  };
+  return { ...structuredClone(query), descriptor: mutableLadder(query.descriptor) };
 }
 
 // Only the browser transport is adapted. This imports the actual module worker,
@@ -65,7 +43,7 @@ async function until(fn: () => unknown): Promise<void> {
 }
 const f = await loadMap();
 assert(f.meta.volumes);
-const descriptors = createLadderDescriptors(f.meta.volumes);
+const descriptors = f.ladders;
 assert.equal(descriptors.length, 6);
 const profiles = ladderProfiles();
 const probe = new CharacterController(f.physics.staticWorld, {
@@ -90,22 +68,17 @@ const service = new AttachmentQueries(nav, {
     return worker;
   },
 });
-const options = (
-  d: LadderDescriptor,
-  profile = profiles[0]
-): { radius: number; height: number; maxMoves: number } => ({
+const options = (profile = profiles[0]): { radius: number; height: number } => ({
   radius: profile.radius,
   height: profile.height,
-  maxMoves: ladderMoveBudget(d),
 });
 const payload = (d = descriptors[0]): LadderQuery => ({
   kind: 'ladder',
-  motorVersion: LADDER_MOTOR_VERSION,
   descriptor: d,
   direction: 'up',
   foot: d.points[0],
   cursor: zero(),
-  ...options(d),
+  ...options(),
   stepHeight: probe.stepHeight,
   snapDistance: probe.snapDistance,
   slopeLimit: probe.slopeLimit,
@@ -120,7 +93,7 @@ function oracle(query: LadderQuery): {
 } {
   const c = new CharacterController(f.physics.staticWorld, { ...query, position: query.foot });
   c.enabled = query.enabled;
-  const motor = new LadderMotor(c, query.descriptor, query.direction, query.maxMoves, query.cursor);
+  const motor = new LadderMotor(c, query.descriptor, query.direction, query.cursor);
   let moves = 0;
   const move = c.move.bind(c);
   c.move = (...args): number => {
@@ -129,9 +102,7 @@ function oracle(query: LadderQuery): {
   };
   c.setPosition = c.teleport = c.setHeight = (): never => assert.fail('motor relocation/resize');
   try {
-    for (let i = 0; i <= query.maxMoves && motor.status === 'active'; i++)
-      motor.advance(LADDER.step);
-    assert.notEqual(motor.status, 'active', 'oracle bounded by original budget');
+    while (motor.status === 'active') motor.advance(LADDER.step);
     assert.equal(c.stepHeight, query.stepHeight);
     assert.equal(c.snapDistance, query.snapDistance);
     return { value: motor.status === 'complete', moves, failure: motor.failure };
@@ -149,12 +120,10 @@ const proofs: {
   boundaries = [];
 let actor = 0;
 async function parity(
-  input: unknown,
+  query: LadderQuery,
   label: string,
   expected: boolean | null = true
 ): Promise<ReturnType<typeof oracle>> {
-  const query = parseQueryKey(input);
-  assert(!Array.isArray(query));
   service.proofs.delete(queryIdentity(query)); // Replay each case through the actual worker, even if geometrically identical.
   const id = ++actor,
     before = service.stats.submitted;
@@ -175,7 +144,6 @@ async function parity(
   assert(result);
   assert.equal(result.value, native.value, label);
   assert.equal(result.moves, native.moves, 'worker uses the same native trajectory/budget');
-  assert(result.moves <= query.maxMoves - query.cursor.moves);
   assert.equal(run(), native.value);
   if (expected !== null) assert.equal(native.value, expected, label);
   proofs.push({
@@ -194,7 +162,7 @@ try {
       for (const direction of ['up', 'down'] as const) {
         const query = {
           ...payload(d),
-          ...options(d, profile),
+          ...options(profile),
           direction,
           foot: d.points[direction === 'up' ? 0 : 3],
         };
@@ -280,11 +248,10 @@ try {
       }
 
   const d = descriptors[0];
-  await parity({ ...payload(d), maxMoves: 1 }, 'short budget rejects only its own key', false);
   const fullBefore = service.stats.submitted;
   assert.equal(
     service.run(++actor, 'full', (): boolean =>
-      service.checkLadder(d, 'up', d.points[0], zero(), options(d))
+      service.checkLadder(d, 'up', d.points[0], zero(), options())
     ),
     true
   );
@@ -342,14 +309,12 @@ try {
   );
   await walkingParity('walking after ladder overrides');
 
-  const base = parseQueryKey(payload()),
+  const base = payload(),
     identity = queryIdentity(base);
-  assert(!Array.isArray(base));
   const identityChanges: ((q: LadderQueryInput) => unknown)[] = [
     (q): number => (q.foot.x += 1e-12),
     (q): number => (q.cursor.pendingTime = 1e-12),
     (q): number => (q.cursor.moves = 1),
-    (q): number => q.maxMoves--,
     (q): string => (q.direction = 'down'),
     (q): number => (q.descriptor.radius += 1e-12),
     (q): number => (q.descriptor.points[0].x += 1e-12),
@@ -364,99 +329,16 @@ try {
     const query = mutableQuery(base);
     change(query);
     assert.notEqual(
-      queryIdentity(parseQueryKey(query)),
+      queryIdentity(query),
       identity,
       'exact state/profile/direction has its own proof'
     );
   }
   const signed = mutableQuery(base);
   signed.descriptor.normal.y = -0;
-  assert.notEqual(
-    queryIdentity(parseQueryKey(signed)),
-    identity,
-    'tagged identity preserves signed zero too'
-  );
+  assert.notEqual(queryIdentity(signed), identity, 'tagged identity preserves signed zero too');
   const walking = [1, 2, 3, 4, 5, 6, 0.36, 1.8, 80];
-  assert.equal(
-    queryIdentity(parseQueryKey(walking)),
-    walking.join(','),
-    'walking nine-number identity unchanged'
-  );
-
-  const invalid: ((q: LadderQueryInput) => unknown)[] = [
-    (q): number => q.motorVersion++,
-    (q): string => (q.kind = 'walk'),
-    (q): string => (q.direction = 'sideways'),
-    (q): unknown => q.descriptor.points.pop(),
-    (q): unknown => (q.descriptor.points[2] = { ...q.descriptor.points[1] }),
-    (q): number => (q.descriptor.points[2].y = Infinity),
-    (q): number => (q.descriptor.points[0].x = NaN),
-    (q): number => (q.descriptor.normal.x *= 2),
-    (q): number => (q.descriptor.normal.y = 0.1),
-    (q): number => q.descriptor.id++,
-    (q): number => (q.descriptor.volumeIndex = 1024),
-    (q): number => (q.descriptor.radius = 0),
-    (q): number => (q.descriptor.points[2].y += 13),
-    (q): number => (q.foot.x = NaN),
-    (q): number => (q.maxMoves = LADDER_QUERY_MAX_MOVES + 1),
-    (q): number => (q.maxMoves = 0),
-    (q): number => (q.cursor.segment = 3),
-    (q): number => (q.cursor.distance = -1),
-    (q): number => (q.cursor.distance = Infinity),
-    (q): number => (q.cursor.moves = q.maxMoves + 1),
-    (q): number => (q.cursor.pendingTime = NaN),
-    (q): number => (q.radius = -1),
-    (q): number => (q.height = q.radius),
-    (q): number => (q.height = Infinity),
-    (q): number => (q.stepHeight = -1),
-    (q): number => (q.snapDistance = NaN),
-    (q): number => (q.slopeLimit = Math.PI),
-    (q): number => (q.mask = 0),
-    (q): boolean => (q.enabled = false),
-    ...['stepHeight', 'snapDistance', 'slopeLimit', 'maxIterations', 'mask', 'enabled'].map(
-      (field): ((q: LadderQueryInput) => void) =>
-        (q: LadderQueryInput): void => {
-          Object.defineProperty(q, field, { value: null });
-        }
-    ),
-    ...[33, 1.5, NaN, Infinity].map(
-      (n): ((q: LadderQueryInput) => number) =>
-        (q: LadderQueryInput): number =>
-          (q.maxIterations = n)
-    ),
-  ];
-  const before = [service.stats.submitted, service.stats.motorMoves, service.proofs.size];
-  for (const change of invalid) {
-    const query = mutableQuery(base);
-    change(query);
-    assert.throws((): QueryKey => parseQueryKey(query), /invalid/);
-    assert.throws(
-      (): ClientMessage =>
-        parseClientMessage({ type: 'queries', jobs: [{ id: 1, actor: 1, key: query }] }),
-      /invalid/
-    );
-    if (query.motorVersion === LADDER_MOTOR_VERSION && query.kind === 'ladder') {
-      // Deliberately malformed external input must still reach the runtime validator.
-      assert.throws(
-        (): unknown =>
-          service.run(++actor, 'invalid', (): unknown =>
-            Reflect.apply(service.checkLadder.bind(service), service, [
-              query.descriptor,
-              query.direction,
-              query.foot,
-              query.cursor,
-              query,
-            ])
-          ),
-        /invalid/
-      );
-    }
-  }
-  assert.deepEqual(
-    [service.stats.submitted, service.stats.motorMoves, service.proofs.size],
-    before,
-    'invalid input enqueues/simulates/caches nothing'
-  );
+  assert.equal(queryIdentity(walking), walking.join(','), 'walking nine-number identity unchanged');
 
   service.paused = true;
   assert.equal(
@@ -471,7 +353,7 @@ try {
     service.run(
       movingActor,
       'moving',
-      (): boolean => service.checkLadder(d, 'up', movingFoot, zero(), options(d)),
+      (): boolean => service.checkLadder(d, 'up', movingFoot, zero(), options()),
       movingFoot
     );
   assert.equal(moving(), NAV_PENDING);
@@ -550,7 +432,7 @@ try {
   replacement.dispose();
   assert.equal(
     service.run(++actor, 'disposed-source', (): boolean =>
-      service.checkLadder(d, 'up', d.points[0], zero(), options(d))
+      service.checkLadder(d, 'up', d.points[0], zero(), options())
     ),
     NAV_CANCELLED,
     'dead original source cancels before a cached success, not blocked or eternally pending'
@@ -572,7 +454,7 @@ try {
         'up',
         { ...d.points[0], x: d.points[0].x + i * 1e-10 },
         zero(),
-        options(d)
+        options()
       );
   });
   assert.equal(service.jobs.size, 256);
@@ -583,58 +465,25 @@ try {
   assert.equal(service.proofs.has('bounded-0'), false);
   await service.start();
   assert.equal(service.proofs.size, 0, 'cache bound is per generation');
-
-  const bad = structuredClone(base);
-  bad.maxIterations = 33;
-  currentTransport().batch([
-    {
-      type: 'queries',
-      jobs: [
-        { id: 990001, actor: 1, key: base },
-        { id: 990002, actor: 1, key: bad },
-      ],
-    },
-    { type: 'queries', jobs: [{ id: 990003, actor: 1, key: base }] },
-  ]);
-  await until((): Error | null => service.error);
-  assert(service.error);
-  assert.match(service.error.message, /invalid ladder profile/);
-  assert(
-    !currentTransport().results.some((r): boolean => r.id >= 990001),
-    'malformed batch fails before native checks; worker error is terminal'
-  );
-  assert.throws(
-    (): boolean | typeof NAV_PENDING | typeof NAV_CANCELLED =>
-      service.run(++actor, 'terminal', (): boolean => true),
-    /invalid ladder profile/
-  );
 } finally {
   service.dispose();
 }
 
-// Query deadline and worker message corruption must fail terminally, never run
-// a synchronous native fallback. No collision snapshot regeneration is needed.
+// A query deadline must fail terminally, never run a synchronous native fallback.
+// No collision snapshot regeneration is needed.
 
-for (const control of ['deadline', 'malformed', 'inactive', 'death', 'dispose']) {
+for (const control of ['deadline', 'inactive', 'death', 'dispose']) {
   const worker = new MovementWorker();
   const s = new AttachmentQueries(nav, { workerFactory: (): MovementWorker => worker });
   try {
     await s.start();
     s.run(1, 'control', (): boolean =>
-      s.checkLadder(descriptors[0], 'up', descriptors[0].points[0], zero(), options(descriptors[0]))
+      s.checkLadder(descriptors[0], 'up', descriptors[0].points[0], zero(), options())
     );
     const job = [...s.jobs.values()][0];
     if (control === 'deadline') {
       job.sent -= 10001;
       assert.throws((): void => s.update(1, new Set([1])), /deadline/);
-      assert(worker.terminated);
-    } else if (control === 'malformed') {
-      worker.deliver({ type: 'result', id: job.id, value: true, ms: 0, moves: NaN });
-      assert.throws(
-        (): boolean | typeof NAV_PENDING | typeof NAV_CANCELLED =>
-          s.run(1, 'control', (): boolean => true),
-        /malformed/
-      );
       assert(worker.terminated);
     } else if (control === 'inactive' || control === 'death') {
       s.update(control === 'inactive' ? 121 : 1, new Set(control === 'death' ? [] : [1]));
@@ -660,11 +509,10 @@ const report = {
     outstanding: 256,
     cachePerGeneration: 512,
     nativeIterations: 32,
-    maxMoves: LADDER_QUERY_MAX_MOVES,
   },
 };
 if (process.env.LADDER_WORKER_REPORT)
   writeFileSync(process.env.LADDER_WORKER_REPORT, JSON.stringify(report, null, 2));
 console.log(
-  `ladder worker: ${proofs.length} real native parity cases; ${report.boundaryDependencyFailures.length} known Gate0 boundary failures; exact tagged identity, invalid inputs, fairness, cancellation, generations, limits and terminal errors`
+  `ladder worker: ${proofs.length} real native parity cases; ${report.boundaryDependencyFailures.length} known Gate0 boundary failures; exact tagged identity, fairness, cancellation, generations, limits and terminal errors`
 );

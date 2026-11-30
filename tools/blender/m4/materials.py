@@ -2,15 +2,14 @@
 import bpy
 import numpy as np
 
+from finish_maps import finish_material, value_noise
+
 def build_materials(output):
     OUT=output
     # Deterministic microstructure: three shared maps and one receiver albedo.
     # No duplicate arm maps.
     rng=np.random.default_rng(556);N=1024
-    def field(grid):
-        a=rng.random((grid,grid)).astype(np.float32);t=np.arange(N)*grid/N;i=t.astype(int);t=t-i;t=t*t*(3-2*t)
-        return ((a[i[:,None]%grid,i[None,:]%grid]*(1-t[:,None])+a[(i[:,None]+1)%grid,i[None,:]%grid]*t[:,None])*(1-t[None,:])
-          +(a[i[:,None]%grid,(i[None,:]+1)%grid]*(1-t[:,None])+a[(i[:,None]+1)%grid,(i[None,:]+1)%grid]*t[:,None])*t[None,:])
+    def field(grid):return value_noise(rng,grid,N)
     def image(name,values,color=False):
         im=bpy.data.images.new(name,width=N,height=N,alpha=False);im.colorspace_settings.name='sRGB' if color else 'Non-Color'
         pixels=np.ones((N,N,4),dtype=np.float32);pixels[:,:,:3]=values if values.ndim==3 else values[:,:,None]
@@ -36,15 +35,7 @@ def build_materials(output):
     receiver_mean=receiver_pixels.reshape((-1,3)).mean(axis=0)
     receiver_albedo=image('m4_receiver_surface',receiver_mean+(receiver_pixels-receiver_mean)*.25,True)
     def material(name,color,metal=0,roughness=.6,detail=.2,surface=albedo):
-        m=bpy.data.materials.new(name);m.diffuse_color=(*color,1);m.use_nodes=True
-        n,l=m.node_tree.nodes,m.node_tree.links;p=n.get('Principled BSDF')
-        p.inputs['Base Color'].default_value=(*color,1);p.inputs['Metallic'].default_value=metal;p.inputs['Roughness'].default_value=roughness
-        t=n.new('ShaderNodeTexImage');t.image=surface
-        mix=n.new('ShaderNodeMix');mix.data_type='RGBA';mix.blend_type='MULTIPLY';mix.inputs[0].default_value=1;mix.inputs[7].default_value=(*color,1)
-        l.new(t.outputs[0],mix.inputs[6]);l.new(mix.outputs[2],p.inputs['Base Color'])
-        t=n.new('ShaderNodeTexImage');t.image=rough;s=n.new('ShaderNodeSeparateColor');l.new(t.outputs[0],s.inputs[0])
-        mul=n.new('ShaderNodeMath');mul.operation='MULTIPLY';mul.inputs[1].default_value=roughness;l.new(s.outputs[1],mul.inputs[0]);l.new(mul.outputs[0],p.inputs['Roughness'])
-        t=n.new('ShaderNodeTexImage');t.image=nmap;nm=n.new('ShaderNodeNormalMap');nm.inputs['Strength'].default_value=detail;l.new(t.outputs[0],nm.inputs['Color']);l.new(nm.outputs[0],p.inputs['Normal']);return m
+        return finish_material(name,color,metal,roughness,(surface,rough,nmap),detail)
     anodized=material('01 | black anodized receiver',(.041,.043,.046),1,.44,.08,receiver_albedo)
     fde=material('02 | RIS II FDE anodizing',(.235,.150,.084),1,.56,.16)
     polymer=material('03 | moulded black furniture',(.026,.029,.032),0,.80,.55)

@@ -118,7 +118,7 @@ export function createCombatProfile(
   const off = [
     ctx.events.on('weapon:fire', (e): void => {
       if (!bucket) return;
-      if (e.actor === 'player') {
+      if (e.actor === player) {
         report.playerShots++;
         bucket.playerShots++;
       } else if (e.weapon === 'ai_rifle') {

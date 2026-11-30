@@ -42,7 +42,7 @@ const _fitAxis = new THREE.Vector3();
 const _fitAx0 = new THREE.Vector3();
 
 type Vec3 = [number, number, number];
-interface HandPoseData {
+export interface HandPoseData {
   fingers: number[][];
   thumb: number[];
   thumbBase?: number[];
@@ -50,8 +50,6 @@ interface HandPoseData {
 }
 interface ArmOptions {
   scale?: number;
-  upper?: number;
-  fore?: number;
   shoulderX?: number;
   shoulderY?: number;
   shoulderZ?: number;
@@ -125,8 +123,8 @@ export class Arm {
   constructor(side: number, opts: ArmOptions = {}) {
     this.side = side;
     this.scale = opts.scale ?? 1;
-    this.l1 = (opts.upper ?? 0.33) * this.scale;
-    this.l2 = (opts.fore ?? 0.3) * this.scale;
+    this.l1 = 0.33 * this.scale;
+    this.l2 = 0.3 * this.scale;
     this.root.name = side < 0 ? 'arm-left' : 'arm-right';
     this.shoulder = new THREE.Vector3(
       side * (opts.shoulderX ?? 0.19),

@@ -217,7 +217,6 @@ export class MaterialSystemNode {
       throw new Error(`[materials] "${key}" requires its authored physical material`);
     const set = this.getTextureSet(key, opts);
     const { bake, three, ...surface } = opts;
-    void bake;
     const p: SurfaceParams = { ...DEFAULT_PARAMS };
     applyDefinedPatch(p, def.mat);
     applyDefinedPatch(p, surface);

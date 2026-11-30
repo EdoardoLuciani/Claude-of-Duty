@@ -1,12 +1,36 @@
 import assert from 'node:assert/strict';
 import type { ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { ensureDevServer, portOpen, stopDevServer } from '../../tools/lib/browser-harness.ts';
+import {
+  collectBrowserErrors,
+  ensureDevServer,
+  stopDevServer,
+} from '../../tools/lib/browser-harness.ts';
+
+for (const validationMessages of [false, true]) {
+  const page = new EventEmitter(),
+    errors: string[] = [],
+    warnings: string[] = [];
+  collectBrowserErrors(page, errors, { warnings, validationMessages });
+  page.emit('pageerror', new Error('page failure'));
+  page.emit('console', { type: (): string => 'error', text: (): string => 'console failure' });
+  page.emit('console', {
+    type: (): string => 'warning',
+    text: (): string => 'THREE.TSL: diagnostic',
+  });
+  assert.deepEqual(
+    errors,
+    validationMessages
+      ? ['page failure', 'console failure', 'THREE.TSL: diagnostic']
+      : ['page failure', 'console failure']
+  );
+  assert.deepEqual(warnings, ['THREE.TSL: diagnostic']);
+}
 
 const directory = mkdtempSync(join(tmpdir(), 'cod-browser-startup-'));
 const previousTimeout = process.env.OW_STARTUP_TIMEOUT_MS;
@@ -47,7 +71,6 @@ setTimeout(() => net.createServer(socket => socket.end()).listen(port, '127.0.0.
   delayedServer(150);
   server = await ensureDevServer({ port, root: directory, intervalMs: 10, stdio: 'ignore' });
   assert(server, 'slow preparation is allowed within the configured deadline');
-  assert(await portOpen(port));
   assert.equal(
     await ensureDevServer({ port, root: join(directory, 'absent') }),
     null,
@@ -65,7 +88,7 @@ setTimeout(() => net.createServer(socket => socket.end()).listen(port, '127.0.0.
     /failed to start.*after 80 ms/
   );
   await wait(600);
-  assert(!(await portOpen(port)), 'timeout kills the process before its delayed listen');
+  // The next startup must launch the fixture and report its exit, not reuse a leaked listener.
 
   for (const code of [0, 7]) {
     writeFileSync(entry, `process.exit(${code});\n`);

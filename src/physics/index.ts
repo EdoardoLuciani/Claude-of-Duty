@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 
 import { UNITS } from '../core/config.ts';
-import type { SystemId, EngineContext } from '../core/context.ts';
+import type { SystemId, EngineContext, EngineTime } from '../core/context.ts';
 import type { BulletSegmentEvent } from '../core/events.ts';
 import type { Rng } from '../core/rng.ts';
 import { StaticWorld } from './bvh.ts';
@@ -127,7 +127,6 @@ export interface ColliderOptions {
   damageScale?: number;
   enabled?: boolean;
   onHit?: ((hit: unknown, damage: number, ix: number, iy: number, iz: number) => void) | null;
-  userData?: Record<string, unknown> | null;
   p0?: THREE.Vector3;
   p1?: THREE.Vector3;
   center?: THREE.Vector3;
@@ -150,7 +149,6 @@ export class Collider {
   declare onHit:
     | ((hit: unknown, damage: number, ix: number, iy: number, iz: number) => void)
     | null;
-  declare userData: Record<string, unknown> | null;
 
   ax: number = 0;
   ay: number = 0;
@@ -177,7 +175,6 @@ export class Collider {
     this.damageScale = opts.damageScale ?? 1;
     this.enabled = opts.enabled !== false;
     this.onHit = opts.onHit ?? null;
-    this.userData = opts.userData ?? null;
     if (opts.p0 && opts.p1) {
       this.setSegment(opts.p0.x, opts.p0.y, opts.p0.z, opts.p1.x, opts.p1.y, opts.p1.z);
     }
@@ -229,13 +226,7 @@ const BLAST_ROUTE_OFFSETS = [0, 1, -1, 0.35, 1, 0.35, -1, 1, 1, 1, 0, 2, -2, 0.5
 const BLAST_INDIRECT_EXPOSURE = 0.65;
 const BLAST_WAYPOINT_CLEARANCE = 0.08;
 
-interface PhysicsContext {
-  scene: THREE.Scene | null;
-  camera: THREE.PerspectiveCamera | null;
-  rng: { fork(): Rng };
-  time: { elapsed?: number; dt?: number; alpha?: number };
-  events: EngineContext['events'];
-}
+type PhysicsContext = Pick<EngineContext, 'rng' | 'events'> & { time: Pick<EngineTime, 'alpha'> };
 interface PhysicsStats {
   triangles: number;
   nodes: number;
@@ -1256,7 +1247,6 @@ export class PhysicsSystem {
     const { spec, boneMap } = specFromSkeleton(skeleton, opts);
     if (!spec.length) return null;
     const { transform, ...options } = opts;
-    void transform;
     const rd = this.createRagdoll({ ...options, bones: spec });
     rd.adoptSkeleton(
       skeleton,
@@ -1300,10 +1290,10 @@ export class PhysicsSystem {
     this._rayCount = 0;
   }
 
-  update(dt: number, ctx: PhysicsContext): void {
+  update(_dt: number, ctx: PhysicsContext): void {
     // Interpolate rigid bodies into their render transforms using the engine's
     // physics alpha so debris never strobes when the frame rate dips.
-    const alpha = ctx.time.alpha ?? 0;
+    const alpha = ctx.time.alpha;
     const list = this.bodies.bodies;
     for (let i = 0; i < list.length; i++) {
       const b = list[i];

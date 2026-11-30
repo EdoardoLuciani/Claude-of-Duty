@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { PLAYABLE_MAPS, SESSION_MODE_POLICY } from '../../src/core/playable-maps.ts';
-import { BUN } from '../../tools/lib/browser-harness.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const directory = join(root, 'public/models/world');
@@ -22,7 +21,7 @@ const files = PLAYABLE_MAPS.flatMap(({ bundleDirectory, mode }): string[] => {
   return names.map((name): string => join(bundle, name));
 });
 const mtimes = files.map((name): number => statSync(name).mtimeMs);
-const output = execFileSync(BUN, ['tools/export-world.ts', `--out=${directory}`], {
+const output = execFileSync(process.execPath, ['tools/export-world.ts', `--out=${directory}`], {
   cwd: root,
   encoding: 'utf8',
   timeout: 20000,

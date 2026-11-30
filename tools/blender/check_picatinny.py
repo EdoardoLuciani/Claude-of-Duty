@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import attachment_source
 import picatinny
-from attachment_source import surface
+from attachment_source import FOREGRIP_ADAPTER_SURFACES as FOREGRIP_RAIL, surface
 
 
 def hit(tree, origin, direction):
@@ -74,29 +74,34 @@ for id in (*attachment_source.OPTICS,'laser'):
         errors.append(str(error));print('PICATINNY_FAIL',error,flush=True)
 
 WEAPONS=[
-    ('m4a1-block-ii/m4a1-block-ii',('Upper receiver rail ',),('RIS II 1 ',)),
-    ('mcx-virtus/mcx-virtus',('Continuous top rail foot','Picatinny rail tooth'),('Laser rail adapter tooth','Laser rail adapter groove bed')),
-    ('sig-mpx/mpx',('Picatinny spine','Picatinny rail tooth'),('Laser rail adapter tooth','Laser rail adapter groove bed')),
-    ('p320-compact/p320-compact',(),('Frame | continuous compact medium polymer shell',)),
-    ('fn-evolys-762/fn-evolys-762',('receiver_mesh',),('handguard_mesh',)),
-    ('m590/m590',('Optic Picatinny lug','Optic rail groove bed'),('Laser rail adapter tooth','Laser rail adapter groove bed')),
-    ('ax338/ax338',('Continuous top rail','Rail tooth'),('Laser rail adapter tooth','Laser rail adapter groove bed')),
+    ('m4a1-block-ii/m4a1-block-ii',('Upper receiver rail ',),('RIS II 1 ',),()),
+    ('mcx-virtus/mcx-virtus',('Continuous top rail foot','Picatinny rail tooth'),('Laser rail adapter tooth','Laser rail adapter groove bed'),FOREGRIP_RAIL),
+    ('sig-mpx/mpx',('Picatinny spine','Picatinny rail tooth'),('Laser rail adapter tooth','Laser rail adapter groove bed'),FOREGRIP_RAIL),
+    ('p320-full-size/p320-full-size',(),('Frame | continuous Full-Size polymer shell',),()),
+    ('fn-evolys-762/fn-evolys-762',('receiver_mesh',),('handguard_mesh',),('handguard_mesh',)),
+    ('m590/m590',('Optic Picatinny lug','Optic rail groove bed'),('Laser rail adapter tooth','Laser rail adapter groove bed'),()),
+    ('ax338/ax338',('Continuous top rail','Rail tooth'),('Laser rail adapter tooth','Laser rail adapter groove bed'),FOREGRIP_RAIL),
 ]
-for file,optic_names,rail_names in WEAPONS:
+for file,optic_names,rail_names,foregrip_names in WEAPONS:
     bpy.ops.wm.open_mainfile(filepath=str(ROOT/'.cache/blender/weapons'/(file+'.blend')))
     for obj in bpy.context.scene.objects:
         if obj.animation_data:
             obj.animation_data.action=None
             for track in obj.animation_data.nla_tracks:track.mute=track.name!='Idle'
     bpy.context.scene.frame_set(0);bpy.context.view_layer.update()
-    for slot,names in [('optic',optic_names),('rail',rail_names)]:
+    for slot,names in [('optic',optic_names),('rail',rail_names),('foregrip',foregrip_names)]:
         if not names:continue
         mount=bpy.data.objects['MOUNT_'+slot]
         inverse=mount.matrix_world.inverted()
-        if slot=='rail':inverse=Matrix.Rotation(math.pi,4,'Y')@inverse
+        if slot!='optic':inverse=Matrix.Rotation(math.pi,4,'Y')@inverse
         meshes=[o for o in bpy.context.scene.objects if o.type=='MESH' and o.name.startswith(names)]
-        try:check_rail(surface(meshes,inverse),file+' '+slot)
+        if file.startswith('fn-evolys-762/') and slot == 'rail':
+            points, faces = attachment_source.geometry(meshes[0], inverse, 'LASER_mating_rail')
+            target = attachment_source.tree(points, faces)
+        else:
+            target = surface(meshes, inverse)
+        try:check_rail(target,file+' '+slot)
         except AssertionError as error:
             errors.append(str(error));print('PICATINNY_FAIL',error,flush=True)
 assert not errors,errors
-print('PICATINNY_INTERFACES_OK: 6 optic rails, 7 laser rails and 5 shared clamps',flush=True)
+print('PICATINNY_INTERFACES_OK: optic, laser and underside rails; all shared clamps',flush=True)

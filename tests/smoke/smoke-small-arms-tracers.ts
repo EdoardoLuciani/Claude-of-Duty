@@ -90,7 +90,7 @@ function fireRifle(wp: ArmedWeaponSystem): Array<boolean | undefined> {
 const events = new EventBus();
 const rng = new Rng(0x278c00);
 const phys = new PhysicsSystem();
-phys.ctx = { events, scene: null, camera: null, time: { alpha: 0, elapsed: 0, dt: 1 / 60 }, rng };
+phys.ctx = { events, time: { alpha: 0 }, rng };
 phys.rng = rng.fork();
 phys.ballistics.rng = phys.rng;
 phys
@@ -143,7 +143,7 @@ ai.ctx = createTestContext({ events, providers: { physics: phys } });
 ai.ctx.time.elapsed = 12;
 ai.ctx.time.frame = 40;
 ai.ctx.config.deterministic = false;
-ai._phys = phys;
+ai.phys = phys;
 ai._v = new THREE.Vector3();
 ai._v2 = new THREE.Vector3();
 ai._fireEvent = {
@@ -207,7 +207,6 @@ const agent = makeAgent({
     open: 0,
     enclosure: 0,
     meanFree: 0,
-    ceiling: 0,
   };
   audio.actx = fixture<AudioContext>({ currentTime: 0 });
   audio.mixer = fixture<NonNullable<AudioSystem['mixer']>>({ duck(): void {} });

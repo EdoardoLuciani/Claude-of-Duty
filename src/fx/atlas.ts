@@ -50,14 +50,14 @@ const ATLAS_COLS = 4;
 export function makeTexture(
   data: Uint8Array,
   size: number,
-  { srgb, mips = true, name }: { srgb: boolean; mips?: boolean; name: string }
+  { srgb, name }: { srgb: boolean; name: string }
 ): THREE.DataTexture {
   const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-  t.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
-  t.generateMipmaps = mips;
+  t.generateMipmaps = true;
   t.anisotropy = 4;
   t.name = name;
   t.needsUpdate = true;
