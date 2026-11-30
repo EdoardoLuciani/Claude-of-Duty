@@ -330,7 +330,13 @@ export class RenderSystem {
     this._fogFrame.value = ctx.time.frame;
     graph.exposure.value = this._exposure * 2 ** -this.settings.exposureBias;
     this.renderer.setRenderTarget(null);
+    // Transforms are final here; walk each scene once instead of once per pass.
+    const { scene, viewScene } = ctx;
+    scene.updateMatrixWorld();
+    viewScene.updateMatrixWorld();
+    scene.matrixWorldAutoUpdate = viewScene.matrixWorldAutoUpdate = false;
     graph.render();
+    scene.matrixWorldAutoUpdate = viewScene.matrixWorldAutoUpdate = true;
     this._updateExposure(ctx.time.dt);
   }
 
