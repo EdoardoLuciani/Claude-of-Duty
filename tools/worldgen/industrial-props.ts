@@ -36,7 +36,7 @@ function authoredGeometry({
     uv.setXY(i, side ? pos.getZ(i) : pos.getX(i), !side && ny >= nz ? pos.getZ(i) : pos.getY(i));
   }
   geometry.setAttribute('uv', uv);
-  return paintMasks(geometry, (_x, y, _z, nx, ny, nz, masks): void => {
+  return paintMasks(geometry, ({ y, nx, ny, nz, out: masks }): void => {
     const bed = 1 - Math.min(1, y / 0.2);
     const bevel = 1 - Math.max(Math.abs(nx), Math.abs(ny), Math.abs(nz));
     masks[0] = 0.12 + bevel * 1.5;

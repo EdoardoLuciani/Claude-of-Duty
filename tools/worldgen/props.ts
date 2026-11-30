@@ -77,7 +77,7 @@ function autoEdgeWear(geo: THREE.BufferGeometry, margin = 0.02, amount = 1): THR
   const sx = bb.max.x - bb.min.x;
   const sy = bb.max.y - bb.min.y;
   const sz = bb.max.z - bb.min.z;
-  return paintMasks(geo, (x, y, z, nx, ny, nz, out): void => {
+  return paintMasks(geo, ({ x, y, z, out }): void => {
     let near = 0;
     if (sx > margin * 3 && (x - bb.min.x < margin || bb.max.x - x < margin)) near++;
     if (sy > margin * 3 && (y - bb.min.y < margin || bb.max.y - y < margin)) near++;
@@ -274,7 +274,7 @@ function sandbag(rng: Rng, i = 0): THREE.BufferGeometry {
     lump: 1.2,
   });
   const bb = g.boundingBox!;
-  paintMasks(g, (x, y, z, nx, ny, nz, out): void => {
+  paintMasks(g, ({ x, y, z, ny, out }): void => {
     const n = fbm3(x * 12, y * 12, z * 12, 2);
     // creases and the underside of the bag: where dust and shadow collect
     const crease = Math.max(0, 1 - Math.abs(ny) * 3.2);
@@ -328,7 +328,7 @@ function jerseyBarrier(): THREE.BufferGeometry {
   p.cyl(0.035, 0.1, 0, 0.95, -0.55, { radial: 8, rx: Math.PI / 2, wear: 1 });
   p.cyl(0.035, 0.1, 0, 0.95, 0.55, { radial: 8, rx: Math.PI / 2, wear: 1 });
   const out = p.build();
-  paintMasks(out, (x, y, z, nx, ny, nz, o): void => {
+  paintMasks(out, ({ y, ny, out: o }): void => {
     o[1] = Math.min(1, o[1] + Math.max(0, 1 - y / 0.35) ** 2 * 0.6 + Math.max(0, -ny) * 0.4);
     o[2] = Math.min(1, o[2] + Math.max(0, 1 - y / 0.3) ** 2 * 0.45);
   });
@@ -414,7 +414,7 @@ function tyre(stagger: number, r = 0.33, visualOnly = false): THREE.BufferGeomet
     pa.setXYZ(i, x * f, y * 0.94 + Math.sign(y) * letter, z * f);
   }
   g.computeVertexNormals();
-  paintMasks(g, (x, y, z, nx, ny, nz, out): void => {
+  paintMasks(g, ({ x, y, z, ny, out }): void => {
     const rr = Math.hypot(x, z);
     const crown = Math.min(1, Math.max(0, (rr / r - 0.88) / 0.12));
     const hole = Math.max(0, 1 - (rr / r - 0.5) / 0.12); // inside the bead
@@ -497,7 +497,7 @@ function shelfUnit(w = 1.1, h = 1.9, d = 0.35): THREE.BufferGeometry {
 
 function mattress(): THREE.BufferGeometry {
   const g = chamferBox(1.85, 0.16, 0.85, 0.05);
-  paintMasks(g, (x, y, z, nx, ny, nz, out): void => {
+  paintMasks(g, ({ x, y, z, ny, out }): void => {
     const n = fbm3(x * 3 + 4, y * 3, z * 3, 2);
     out[0] = 0.2;
     out[1] = 0.45 + n * 0.4;
@@ -530,7 +530,7 @@ function chair(): THREE.BufferGeometry {
 
 function hessianMasks(g: THREE.BufferGeometry, h: number): void {
   const bb = g.boundingBox!;
-  paintMasks(g, (x, y, z, nx, ny, nz, out): void => {
+  paintMasks(g, ({ x, y, z, ny, out }): void => {
     const n = fbm3(x * 10, y * 10, z * 10, 2);
     const low = Math.max(0, 1 - (y - bb.min.y) / (h * 0.45));
     const top = Math.max(0, (y - bb.min.y) / h - 0.7) / 0.3;
@@ -866,7 +866,7 @@ function lampGlass(): THREE.BufferGeometry {
 // ================================================================== debris ==
 function brickChunk(rng: Rng): THREE.BufferGeometry {
   const g = rockGeometry(rng, 0.22, 0, 0.55);
-  paintMasks(g, (x, y, z, nx, ny, nz, out): void => {
+  paintMasks(g, ({ x, y, z, ny, out }): void => {
     out[0] = 0.5 + fbm3(x * 9, y * 9, z * 9, 2) * 0.5;
     out[1] = 0.4 + Math.max(0, -ny) * 0.4;
     out[2] = 0.25;
@@ -927,7 +927,7 @@ function plank(rng: Rng): THREE.BufferGeometry {
   const g = chamferBox(rng.range(0.9, 2.1), 0.035, rng.range(0.12, 0.2), 0.005);
   autoEdgeWear(g, 0.012, 1);
   warpGeometry(g, 0.012, 1.4, rng.float() * 9);
-  paintMasks(g, (x, y, z, nx, ny, nz, out): void => {
+  paintMasks(g, ({ ny, out }): void => {
     out[1] = Math.min(1, out[1] + 0.3 + Math.max(0, -ny) * 0.4);
   });
   return g;
@@ -1237,7 +1237,7 @@ export function burntCar(): THREE.BufferGeometry {
     rz: 0.05,
   });
   const g = body.build();
-  paintMasks(g, (x, y, z, nx, ny, nz, out): void => {
+  paintMasks(g, ({ z, ny, out }): void => {
     // soot: heaviest around the cabin and upward faces
     const soot = 0.45 + 0.5 * Math.max(0, ny) + 0.3 * Math.max(0, 1 - Math.abs(z) / 1.6);
     out[1] = Math.min(1, out[1] + soot * 0.8);

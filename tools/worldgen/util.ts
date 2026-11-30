@@ -9,15 +9,19 @@ export interface RectXZ {
   z1: number;
 }
 export type InstanceMasks = [number, number, number];
-export type MaskPainter = (
-  x: number,
-  y: number,
-  z: number,
-  nx: number,
-  ny: number,
-  nz: number,
-  out: number[]
-) => void;
+/** One vertex handed to a mask painter. Reused across vertices: never retain it. */
+interface MaskSample {
+  x: number;
+  y: number;
+  z: number;
+  nx: number;
+  ny: number;
+  nz: number;
+  /** The vertex masks, preloaded with their current values; write the new ones here. */
+  out: number[];
+}
+export type MaskPainter = (vertex: MaskSample) => void;
+const _sample: MaskSample = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, out: [0, 0, 0] };
 export interface AssemblyOptions {
   /** Render-only; defaults to the geometry's `userData.visualOnly` mark. */
   visualOnly?: boolean;
@@ -229,7 +233,7 @@ export class Accum {
   /**
    * @param {THREE.BufferGeometry} geo
    * @param {THREE.Matrix4|null} matrix
-   * @param {object} opts  { masks:[w,g,ao], paint(x,y,z,nx,ny,nz,out), mulMasks }
+   * @param {object} opts  { masks:[w,g,ao], paint(vertex), mulMasks }
    */
   add(
     geo: THREE.BufferGeometry,
@@ -252,7 +256,7 @@ export class Accum {
     const base = this.verts;
     const masks = opts?.masks ?? null;
     const paint = opts?.paint ?? null;
-    const out = paint ? [0, 0, 0] : null;
+    const out = _sample.out;
 
     if (matrix) _nm.getNormalMatrix(matrix);
 
@@ -274,13 +278,19 @@ export class Accum {
         b = Math.max(b, masks[2]);
       }
       if (paint) {
-        out![0] = r;
-        out![1] = g;
-        out![2] = b;
-        paint(_v0.x, _v0.y, _v0.z, _n.x, _n.y, _n.z, out!);
-        r = out![0];
-        g = out![1];
-        b = out![2];
+        out[0] = r;
+        out[1] = g;
+        out[2] = b;
+        _sample.x = _v0.x;
+        _sample.y = _v0.y;
+        _sample.z = _v0.z;
+        _sample.nx = _n.x;
+        _sample.ny = _n.y;
+        _sample.nz = _n.z;
+        paint(_sample);
+        r = out[0];
+        g = out[1];
+        b = out[2];
       }
       this.col!.push(r, g, b);
       const solid = sa ? sa.getX(i) : 0;
@@ -333,10 +343,7 @@ export class Accum {
 
 // ------------------------------------------------------------ mask helpers --
 /** Rewrite a geometry's mask attribute from a callback. Local space. */
-export function paintMasks(
-  geo: THREE.BufferGeometry,
-  fn: (...args: [...Parameters<MaskPainter>, index: number]) => void
-): THREE.BufferGeometry {
+export function paintMasks(geo: THREE.BufferGeometry, fn: MaskPainter): THREE.BufferGeometry {
   const pa = geo.getAttribute('position');
   let na = geo.getAttribute('normal');
   if (!na) {
@@ -348,12 +355,18 @@ export function paintMasks(
     ca = new THREE.Float32BufferAttribute(new Float32Array(pa.count * 3), 3);
     geo.setAttribute('color', ca);
   }
-  const out = [0, 0, 0];
+  const out = _sample.out;
   for (let i = 0; i < pa.count; i++) {
     out[0] = ca.getX(i);
     out[1] = ca.getY(i);
     out[2] = ca.getZ(i);
-    fn(pa.getX(i), pa.getY(i), pa.getZ(i), na.getX(i), na.getY(i), na.getZ(i), out, i);
+    _sample.x = pa.getX(i);
+    _sample.y = pa.getY(i);
+    _sample.z = pa.getZ(i);
+    _sample.nx = na.getX(i);
+    _sample.ny = na.getY(i);
+    _sample.nz = na.getZ(i);
+    fn(_sample);
     ca.setXYZ(i, out[0], out[1], out[2]);
   }
   ca.needsUpdate = true;
@@ -640,7 +653,7 @@ export function wallPanel(
 
   // Masks: reveals (normals in the panel plane) get crevice grime + AO, the
   // bottom of the wall gets the dirt splash, chamfers get wear.
-  paintMasks(geo, (x, y, z, nx, ny, nz, out): void => {
+  paintMasks(geo, ({ x, y, z, ny, nz, out }): void => {
     const face = Math.abs(nz);
     const reveal = 1 - face;
     const n = fbm3(x * 2.3, y * 2.1, z * 2.7, 2);
