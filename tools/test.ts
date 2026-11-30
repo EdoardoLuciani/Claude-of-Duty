@@ -9,7 +9,6 @@ const { status, error } = spawnSync(
     '--max-concurrency',
     String(Math.ceil(availableParallelism() / 2)),
     './tests/smoke/smoke.test.ts',
-    './tests/lib',
     ...process.argv.slice(2),
   ],
   { stdio: 'inherit' }

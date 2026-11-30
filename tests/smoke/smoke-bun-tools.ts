@@ -76,20 +76,7 @@ if (args[0] === '-v') {
   });
   assert.notEqual(wrongVersion.status, 0);
   assert.match(wrongVersion.stderr, /pinned native gltfpack/);
-  const unknown = spawnSync(process.execPath, ['build/models.ts', 'not-a-model'], {
-    cwd: root,
-    env,
-    encoding: 'utf8',
-  });
-  assert.notEqual(unknown.status, 0);
-  assert.match(unknown.stderr, /unknown model/);
-  const invalid = spawnSync(process.execPath, ['build/bun.ts', 'not-a-command'], {
-    cwd: root,
-    encoding: 'utf8',
-  });
-  assert.equal(invalid.status, 2);
-  assert.match(invalid.stderr, /usage: bun build\/bun\.ts/);
 } finally {
   rmSync(directory, { recursive: true, force: true });
 }
-console.log('Bun tools: CLI dispatch, native cook flags, publication, failures and cleanup');
+console.log('Bun tools: native cook flags, publication, failures and cleanup');

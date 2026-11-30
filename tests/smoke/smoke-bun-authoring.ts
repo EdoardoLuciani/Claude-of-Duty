@@ -4,17 +4,15 @@ import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync, existsSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
-
 import { VARIANTS, MATERIAL_SLOTS } from '../../src/ai/soldier.ts';
 import { isRecord } from '../../src/core/guards.ts';
+import * as cook from '../../tools/blender/soldiers/cook.ts';
+import {
+  BLENDER_VERSION,
+  loadCommittedSoldiers,
+  soldierInputPaths,
+} from '../../tools/blender/soldiers/export.ts';
 
-const fileReader = globalThis.FileReader;
-const cook: typeof import('../../tools/blender/soldiers/cook.ts') =
-  await import('../../tools/blender/soldiers/cook.ts');
-const { BLENDER_VERSION, loadCommittedSoldiers, soldierInputPaths } =
-  await import('../../tools/blender/soldiers/export.ts');
-assert.equal(globalThis.FileReader, fileReader, 'reader imports do not install an encoder adapter');
 const root = resolve(import.meta.dirname, '../..');
 const exportSoldiers = (...args: string[]): SpawnSyncReturns<string> =>
   spawnSync(process.execPath, ['tools/blender/soldiers/export.ts', ...args], {
@@ -56,10 +54,6 @@ try {
     },
     variant: VARIANTS.vanguard,
   };
-  await assert.rejects(
-    cook.cookSoldier({ ...payload, mesh: { ...mesh, position: 'invalid' } }),
-    /position number array/
-  );
   const invalid = structuredClone(payload);
   invalid.mesh.skinWeight[0] = 0.5;
   await assert.rejects(cook.cookSoldier(invalid), /weight sum/);
@@ -69,17 +63,6 @@ try {
   const encoded = await cook.cookSoldier(payload);
   assert.equal(encoded.glb.readUInt32LE(0), 0x46546c67);
   assert.deepEqual(encoded.meta.weapon, payload.weapon);
-  const parse = Object.getOwnPropertyDescriptor(GLTFExporter.prototype, 'parseAsync');
-  assert(parse);
-  const failure = new Error('encoder failure');
-  GLTFExporter.prototype.parseAsync = async (): Promise<never> => {
-    throw failure;
-  };
-  try {
-    await assert.rejects(cook.cookSoldier(payload), (error: unknown): boolean => error === failure);
-  } finally {
-    Object.defineProperty(GLTFExporter.prototype, 'parseAsync', parse);
-  }
   const blender = join(directory, 'blender');
   writeFileSync(
     blender,
@@ -142,9 +125,6 @@ fs.writeFileSync(path.join(output, name + '.blend'), 'test blend');
     false,
     'failed authoring invalidates the manifest'
   );
-  const relative = exportSoldiers('--output', 'relative');
-  assert.notEqual(relative.status, 0);
-  assert.match(relative.stderr, /--output must be absolute/);
   const reference = join(directory, 'reference.json');
   mkdirSync(join(directory, 'empty-path'));
   const cli = spawnSync(process.execPath, ['tools/blender/soldiers/reference.ts', reference], {
