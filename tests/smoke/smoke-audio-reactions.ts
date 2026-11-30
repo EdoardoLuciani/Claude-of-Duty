@@ -45,7 +45,7 @@ assert.throws(
   'unknown cues cannot synthesize or substitute tactical speech'
 );
 const calls: Array<{ kind: string; opts: Parameters<AudioSystem['bark']>[2] }> = [];
-audio._playAt = (kind, x, y, z, opts): boolean => {
+audio._playAt = (kind, _x, _y, _z, opts): boolean => {
   calls.push({ kind, opts });
   return true;
 };

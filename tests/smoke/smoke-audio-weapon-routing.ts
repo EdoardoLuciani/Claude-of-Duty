@@ -84,7 +84,7 @@ audio._playDry = (kind, options, bus, send): boolean => {
   assert(options);
   return capture(options, 0, 'dry');
 };
-audio._playAt = (kind, x, y, z, options): boolean => {
+audio._playAt = (kind, x, _y, _z, options): boolean => {
   assert.equal(kind, 'shot');
   assert(options);
   assert.equal(options.gain, 1);

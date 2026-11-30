@@ -614,7 +614,6 @@ export function doorUnit<T extends WallOpening>(
   A: GeometrySink,
   pm: THREE.Matrix4,
   o: T,
-  rng: Rng,
   opts: DoorOptions = {}
 ): T {
   const t = opts.t ?? 0.34;
@@ -1305,7 +1304,7 @@ export function pockGeometry(rng: Rng, r = 0.05): THREE.BufferGeometry {
 }
 
 /** A crumbled corner / spalled patch: exposes the substrate under the render. */
-export function spallPatch(rng: Rng, w: number, h: number, depth = 0.03): THREE.ExtrudeGeometry {
+export function spallPatch(w: number, h: number, depth = 0.03): THREE.ExtrudeGeometry {
   const g = polyPrism(
     ((): number[][] => {
       const pts = [];
