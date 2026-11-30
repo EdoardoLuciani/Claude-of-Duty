@@ -10,6 +10,16 @@ import type { LadderDirection, LadderPhase } from './ladder.ts';
 import { BORE_DIR, Rig } from './rig.ts';
 
 const DEG = Math.PI / 180;
+const _dp = new THREE.Vector3();
+const _ds = new THREE.Vector3();
+
+/** World rotation from a current matrixWorld. `update()` refreshes the actor's
+ * skeleton before IK and every IK edit refreshes the edited subtree, so the
+ * ancestor walk in getWorldQuaternion() would only recompute the same matrices. */
+function worldQuat(object: THREE.Object3D, out: THREE.Quaternion): THREE.Quaternion {
+  object.matrixWorld.decompose(_dp, out, _ds);
+  return out;
+}
 
 /** Pose accumulator handed to clip functions. */
 class Poser {
@@ -419,7 +429,7 @@ export class Animator {
   }
 
   _wq(i: number, out: THREE.Quaternion): THREE.Quaternion {
-    return this.bones[i].getWorldQuaternion(out);
+    return worldQuat(this.bones[i], out);
   }
 
   /** Rotate bone `i` in world space by quaternion `dq`, keeping its position. */
@@ -429,7 +439,7 @@ export class Animator {
     // NOTE: private scratch — callers pass their own quaternions in as `dq`,
     // so this must never reuse the shared _q/_q2/_q3 slots.
     const q = this._qa;
-    if (parent) parent.getWorldQuaternion(q);
+    if (parent) worldQuat(parent, q);
     else q.identity();
     const cur = this._qb.copy(q).multiply(b.quaternion); // current world
     cur.premultiply(dq);
@@ -449,11 +459,6 @@ export class Animator {
   }
 
   _aimIk(target: THREE.Vector3, weight: number): void {
-    const spread: [number, number][] = [
-      [this.iSpine, 0.12],
-      [this.iSpine1, 0.34],
-      [this.iSpine2, 0.54],
-    ];
     for (let iter = 0; iter < 2; iter++) {
       const hand = this.bones[this.iHandR];
       const bore = this._v
@@ -473,20 +478,20 @@ export class Animator {
       const axis = this._v4.crossVectors(bore, want);
       if (axis.lengthSq() < 1e-10) return;
       axis.normalize();
-      for (const [bi, f] of spread) {
-        this._q3.setFromAxisAngle(axis, ang * f);
-        this._applyWorld(bi, this._q3);
-      }
+      this._q3.setFromAxisAngle(axis, ang * 0.12);
+      this._applyWorld(this.iSpine, this._q3);
+      this._q3.setFromAxisAngle(axis, ang * 0.34);
+      this._applyWorld(this.iSpine1, this._q3);
+      this._q3.setFromAxisAngle(axis, ang * 0.54);
+      this._applyWorld(this.iSpine2, this._q3);
     }
   }
 
   _lookAt(target: THREE.Vector3, weight: number): void {
     // the head's forward is its local +Z
-    const chain: [number, number][] = [
-      [this.iNeck, 0.4],
-      [this.iHead, 0.6],
-    ];
-    for (const [bi, f] of chain) {
+    for (let k = 0; k < 2; k++) {
+      const bi = k === 0 ? this.iNeck : this.iHead;
+      const f = k === 0 ? 0.4 : 0.6;
       const wq = this._wq(bi, this._q2);
       const fwd = this._v.set(0, 0, 1).applyQuaternion(wq);
       const want = this._v2.copy(target).sub(this._wp(bi, this._v3));
@@ -526,7 +531,7 @@ export class Animator {
       t.copy(this.foregripLocal).applyMatrix4(hand.matrixWorld);
     }
     // pole: elbow down and out to the character's left
-    this._pole.set(0.6, -1, -0.25).applyQuaternion(bodyRoot.getWorldQuaternion(this._q2));
+    this._pole.set(0.6, -1, -0.25).applyQuaternion(worldQuat(bodyRoot, this._q2));
     this._twoBone(this.armL, t, this._pole);
   }
 
@@ -565,7 +570,7 @@ export class Animator {
       // knee pole: forward, in the actor's facing
       this._pole
         .set(k === 0 ? -0.12 : 0.12, 0.05, 1)
-        .applyQuaternion(bodyRoot.getWorldQuaternion(this._q2));
+        .applyQuaternion(worldQuat(bodyRoot, this._q2));
       this._twoBone(leg, target, this._pole);
       // roll the sole onto the ground plane
       const n = this._footN[k];
@@ -629,10 +634,7 @@ export class Animator {
     const hand = this.bones[this.iHandR];
     this.muzzleWorld.copy(this.muzzleLocal).applyMatrix4(hand.matrixWorld);
     this.ejectWorld.copy(this.ejectLocal).applyMatrix4(hand.matrixWorld);
-    this.muzzleDir
-      .copy(this.boreLocal)
-      .applyQuaternion(hand.getWorldQuaternion(this._q2))
-      .normalize();
+    this.muzzleDir.copy(this.boreLocal).applyQuaternion(worldQuat(hand, this._q2)).normalize();
   }
 
   /** World position of a bone, for hitboxes and FX. */
