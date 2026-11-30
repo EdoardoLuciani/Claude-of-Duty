@@ -1266,8 +1266,8 @@ export class AudioSystem {
 
   _onDeath(p: EngineEventMap['actor:death']): void {
     this._callouts?.forget(actorVoice(p.actor));
-    const pt = p.point;
     if (!this.running) return;
+    const pt = p.point;
     this.bark('death', pt, { level: 1, force: true, voice: actorVoice(p.actor) });
     const phys = this.ctx.peek('physics');
     const ground = phys?.raycast(pt.x, pt.y + 0.5, pt.z, 0, -1, 0, 4, phys.MASK.WORLD);

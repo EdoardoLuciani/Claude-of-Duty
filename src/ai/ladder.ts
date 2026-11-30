@@ -165,8 +165,6 @@ export class LadderMotor {
     this.state = cursor ? { ...cursor } : { segment: 0, distance: 0, pendingTime: 0, moves: 0 };
     const s = this.state;
     if (
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- worker requests are untrusted
-      (direction !== 'up' && direction !== 'down') ||
       !Number.isInteger(maxMoves) ||
       maxMoves < 1 ||
       maxMoves > ladderMoveBudget(descriptor) ||
@@ -231,7 +229,7 @@ export class LadderMotor {
       this.maxIterations > 0
     );
   }
-  /** What can change between frames: the shared foot, world and controller options. */
+  /** What can change between frames: the world and controller options. */
   private validController(): boolean {
     const c = this.controller;
     return (

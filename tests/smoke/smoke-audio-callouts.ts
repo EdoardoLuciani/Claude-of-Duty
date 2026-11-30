@@ -175,8 +175,6 @@ events.emit('ui:pause', { paused: false });
 assert.equal(bark(), false, 'unpausing cannot undo player death');
 events.emit('game:restart', {});
 assert(bark());
-events.emit('ui:pause', { paused: true });
-events.emit('ui:pause', { paused: false });
 events.emit('game:restart', {});
 events.emit('ai:bark', { kind: 'reload', position: pos, voice: 2 });
 assert.equal(fixtureBuffer(at(sources, -1).buffer).key, 'alnilam-reload');

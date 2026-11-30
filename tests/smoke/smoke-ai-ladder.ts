@@ -656,5 +656,5 @@ if (process.env.LADDER_REPORT)
     )
   );
 console.log(
-  `ok  ladder native BVH: ${results.length} complete six-ladder/profile/direction/frame proofs; ${interruptions.length} exact cursor continuations/returns; ${corrections.length} numeric/query/source guards; ${boundaries.length} boundary proofs and ${boundaryControls.length} boundary controls`
+  `ok  ladder native BVH: ${results.length} complete six-ladder/profile/direction/frame proofs; ${interruptions.length} exact cursor continuations/returns; ${corrections.length} query/source guards; ${boundaries.length} boundary proofs and ${boundaryControls.length} boundary controls`
 );

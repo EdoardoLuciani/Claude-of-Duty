@@ -5,7 +5,7 @@ import { Vector3 } from 'three';
 
 import type { Agent } from '../../src/ai/agent.ts';
 import { AttachmentQueries } from '../../src/ai/attachment-queries.ts';
-import { createLadderDescriptors, ladderMoveBudget } from '../../src/ai/ladder.ts';
+import { LADDER, createLadderDescriptors, ladderMoveBudget } from '../../src/ai/ladder.ts';
 import { unpackNav, packNav } from '../../src/ai/nav-format.ts';
 import type { NavRoute, NavCache } from '../../src/ai/nav.ts';
 import { SurfaceNav, NAV_PENDING, NAV_CANCELLED } from '../../src/ai/nav.ts';
@@ -351,8 +351,8 @@ const shifted = { ...structuredClone(bake.meta), ladders: bake.meta.ladders.map(
 const ladder = shifted.ladders[0];
 ladder.points[1].x += 1e-10;
 ladder.points[2].x = ladder.points[1].x;
-ladder.points[0].x = ladder.points[1].x + ladder.normal.x * 0.605;
-ladder.points[3].x = ladder.points[2].x + ladder.normal.x * 1.1;
+ladder.points[0].x = ladder.points[1].x + ladder.normal.x * LADDER.lowerOffset;
+ladder.points[3].x = ladder.points[2].x + ladder.normal.x * LADDER.upperOffset;
 await assert.rejects(
   unpackNav(await packNav(shifted, bake.nav, bake.components, bake.points), {
     ladders: descriptors,

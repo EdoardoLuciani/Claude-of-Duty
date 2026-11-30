@@ -156,12 +156,7 @@ export class EventBus<Events extends object = EngineEventMap> {
   }
 
   on<K extends keyof Events>(type: K, fn: (payload: Events[K]) => void): () => void {
-    let listeners = Object.hasOwn(this.#map, type) ? this.#map[type] : undefined;
-    if (!listeners) {
-      listeners = new Set<(payload: Events[K]) => void>();
-      Object.defineProperty(this.#map, type, { value: listeners, configurable: true });
-    }
-    listeners.add(fn);
+    (this.#map[type] ??= new Set()).add(fn);
     return (): void => this.off(type, fn);
   }
 
@@ -174,13 +169,13 @@ export class EventBus<Events extends object = EngineEventMap> {
   }
 
   off<K extends keyof Events>(type: K, fn: (payload: Events[K]) => void): void {
-    if (Object.hasOwn(this.#map, type)) this.#map[type]?.delete(fn);
+    this.#map[type]?.delete(fn);
   }
 
   // A union key and an independently chosen payload are not a correlated event.
   emit(...args: Emission<Events>): void;
   emit<K extends keyof Events>(type: K, payload: Events[K]): void {
-    const listeners = Object.hasOwn(this.#map, type) ? this.#map[type] : undefined;
+    const listeners = this.#map[type];
     if (!listeners) return;
     for (const fn of Array.from(listeners)) {
       try {

@@ -30,22 +30,12 @@ import { fixture } from '../lib/fixture.ts';
 import { ladderProfiles, ladderCursor as zero, reverseCursor } from '../lib/ladder-fixture.ts';
 import { loadMap } from '../lib/nav240/fixtures.ts';
 
-interface LadderQueryInput extends Omit<
-  LadderQuery,
-  'kind' | 'motorVersion' | 'direction' | 'descriptor' | 'foot'
-> {
-  foot: { x: number; y: number; z: number };
-  kind: string;
-  motorVersion: number;
-  direction: string;
+type LadderQueryInput = Omit<LadderQuery, 'descriptor' | 'foot'> & {
   descriptor: MutableLadderDescriptor;
-}
+  foot: { x: number; y: number; z: number };
+};
 function mutableQuery(query: LadderQuery): LadderQueryInput {
-  return {
-    ...structuredClone(query),
-    foot: { ...query.foot },
-    descriptor: mutableLadder(query.descriptor),
-  };
+  return { ...structuredClone(query), descriptor: mutableLadder(query.descriptor) };
 }
 
 // Only the browser transport is adapted. This imports the actual module worker,
