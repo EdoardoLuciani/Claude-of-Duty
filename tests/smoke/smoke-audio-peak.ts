@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { EnergyPeakController } from '../../src/audio/energy.ts';
 import { LookaheadPeakGain } from '../../src/audio/peak.ts';
 
+// Copied from the private limiter tuning: the oracle must not share its constants.
+const CEILING = 0.99;
+const RELEASE_MS = 80;
+
 assert.throws((): LookaheadPeakGain => new LookaheadPeakGain(48000, 0), RangeError);
 for (const rate of [44100, 48000, 96000]) {
   const delay = Math.round(rate * 0.005);
@@ -20,12 +24,27 @@ for (const rate of [44100, 48000, 96000]) {
   const peak = new LookaheadPeakGain(rate, delay);
   const gains = new Float64Array(length);
   let maximum = 0;
+  // Independent slow maximum oracle verifies queue expiry, equal peaks and the
+  // smoothing horizon; not a second copy of the monotonic-deque implementation.
+  let held = 1;
+  const history = new Float64Array(delay).fill(1);
+  let sum = delay;
+  const recovery = 1 - Math.exp(-1 / (rate * RELEASE_MS * 0.001));
   for (let i = 0; i < length; i++) {
     const gain = (gains[i] = peak.next(l[i], r[i]));
     assert(Number.isFinite(gain) && gain >= 0 && gain <= 1);
+    if (i < 3000) {
+      let hot = 0;
+      for (let j = Math.max(0, i - delay); j <= i; j++)
+        hot = Math.max(hot, Math.abs(l[j]), Math.abs(r[j]));
+      held = Math.min(1, CEILING / Math.max(hot, 1e-12), held + (1 - held) * recovery);
+      sum += held - history[i % delay];
+      history[i % delay] = held;
+      assert(Math.abs(gain - sum / delay) < 2e-12, 'independent window/attack oracle');
+    }
     if (i >= delay) {
       maximum = Math.max(maximum, Math.abs(l[i - delay] * gain), Math.abs(r[i - delay] * gain));
-      assert(maximum <= 1, 'gain alone contains peaks, no sample clamp');
+      assert(maximum <= CEILING + 1e-8, 'gain alone contains peaks, no sample clamp');
     }
   }
   assert(maximum > 0.98, 'actual large peaks preserved up to the declared limit');
@@ -56,8 +75,8 @@ for (const rate of [44100, 48000, 96000]) {
   assert.deepEqual(a, c, 'full controller block invariance');
   assert.deepEqual(b, d);
   for (let i = 0; i < length; i++) {
-    assert(Number.isFinite(a[i]) && Math.abs(a[i]) <= 1);
-    assert(Math.abs(b[i]) <= 1);
+    assert(Number.isFinite(a[i]) && Math.abs(a[i]) <= CEILING + 1e-7);
+    assert(Math.abs(b[i]) <= CEILING + 1e-7);
     if (i < delay)
       assert.equal(Math.abs(a[i]) + Math.abs(b[i]), 0, 'one shared lookahead, not two delays');
     const input = i >= delay ? l[i - delay] : 0;
