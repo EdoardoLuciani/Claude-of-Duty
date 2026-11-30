@@ -1,4 +1,5 @@
 import { clamp } from '../core/math.ts';
+import type { SurfaceName } from '../physics/surfaces.ts';
 import { recordingUrls } from './recordings.ts';
 /** Required recorded combat foley; source crops and design limits live beside the assets. */
 
@@ -28,7 +29,7 @@ export const COMBAT_MIX = {
   handlingSend: 0.05,
 } as const;
 
-export const CASING_BANK: Record<string, CombatKind> = {
+export const CASING_BANK: Record<SurfaceName, CombatKind> = {
   concrete: 'casing-concrete',
   plaster: 'casing-concrete',
   glass: 'casing-concrete',

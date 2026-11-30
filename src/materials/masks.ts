@@ -57,8 +57,6 @@ export function bakeMasks(
   if (!geometry.hasAttribute('normal')) geometry.computeVertexNormals();
   const nrm = geometry.getAttribute('normal');
   const count = pos.count;
-  if (!Number.isInteger(nrm.itemSize) || nrm.itemSize < 3 || nrm.count !== count)
-    throw new Error('[materials] normal must contain one xyz normal per position vertex');
   const index = geometry.getIndex();
   const idx = index ? index.array : null;
   const triCount = idx ? idx.length / 3 : count / 3;

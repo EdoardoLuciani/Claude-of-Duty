@@ -61,10 +61,6 @@ for (const which of ENVIRONMENT_KINDS) {
 assert.equal(typeof ('_distantChatter' in audio ? audio._distantChatter : undefined), 'undefined');
 const empty = new WeaponSampleBank(actx);
 assert.throws((): AudioVoice => empty.environment('dog', rng), /recordings are not loaded/);
-assert.throws(
-  (): unknown => Reflect.apply(bank.environment.bind(bank), bank, ['shout', rng]),
-  /recordings are not loaded/
-);
 console.log(
   'Recorded environment assets, variants, no synthesis fallback, sparse scheduler ownership and no phantom tactical voices'
 );

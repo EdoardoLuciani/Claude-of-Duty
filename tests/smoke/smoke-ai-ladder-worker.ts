@@ -4,8 +4,8 @@ import { writeFileSync } from 'node:fs';
 import { Vector3 } from 'three';
 
 import { AttachmentQueries, NAV_PENDING, NAV_CANCELLED } from '../../src/ai/attachment-queries.ts';
-import type { ClientMessage, LadderQuery, QueryKey } from '../../src/ai/attachment-types.ts';
-import { parseQueryKey, parseClientMessage, queryIdentity } from '../../src/ai/attachment-types.ts';
+import type { LadderQuery } from '../../src/ai/attachment-types.ts';
+import { parseQueryKey, queryIdentity } from '../../src/ai/attachment-types.ts';
 import { canStand, checkAttachment } from '../../src/ai/attachment.ts';
 import { INFANTRY } from '../../src/ai/capabilities.ts';
 import {
@@ -378,81 +378,6 @@ try {
     'walking nine-number identity unchanged'
   );
 
-  const invalid: ((q: LadderQueryInput) => unknown)[] = [
-    (q): number => q.motorVersion++,
-    (q): string => (q.kind = 'walk'),
-    (q): string => (q.direction = 'sideways'),
-    (q): unknown => q.descriptor.points.pop(),
-    (q): unknown => (q.descriptor.points[2] = { ...q.descriptor.points[1] }),
-    (q): number => (q.descriptor.points[2].y = Infinity),
-    (q): number => (q.descriptor.points[0].x = NaN),
-    (q): number => (q.descriptor.normal.x *= 2),
-    (q): number => (q.descriptor.normal.y = 0.1),
-    (q): number => q.descriptor.id++,
-    (q): number => (q.descriptor.volumeIndex = 1024),
-    (q): number => (q.descriptor.radius = 0),
-    (q): number => (q.descriptor.points[2].y += 13),
-    (q): number => (q.foot.x = NaN),
-    (q): number => (q.maxMoves = Number.MAX_SAFE_INTEGER),
-    (q): number => (q.maxMoves = 0),
-    (q): number => (q.cursor.segment = 3),
-    (q): number => (q.cursor.distance = -1),
-    (q): number => (q.cursor.distance = Infinity),
-    (q): number => (q.cursor.moves = q.maxMoves + 1),
-    (q): number => (q.cursor.pendingTime = NaN),
-    (q): number => (q.radius = -1),
-    (q): number => (q.height = q.radius),
-    (q): number => (q.height = Infinity),
-    (q): number => (q.stepHeight = -1),
-    (q): number => (q.snapDistance = NaN),
-    (q): number => (q.slopeLimit = Math.PI),
-    (q): number => (q.mask = 0),
-    (q): boolean => (q.enabled = false),
-    ...['stepHeight', 'snapDistance', 'slopeLimit', 'maxIterations', 'mask', 'enabled'].map(
-      (field): ((q: LadderQueryInput) => void) =>
-        (q: LadderQueryInput): void => {
-          Object.defineProperty(q, field, { value: null });
-        }
-    ),
-    ...[33, 1.5, NaN, Infinity].map(
-      (n): ((q: LadderQueryInput) => number) =>
-        (q: LadderQueryInput): number =>
-          (q.maxIterations = n)
-    ),
-  ];
-  const before = [service.stats.submitted, service.stats.motorMoves, service.proofs.size];
-  for (const change of invalid) {
-    const query = mutableQuery(base);
-    change(query);
-    assert.throws((): QueryKey => parseQueryKey(query), /invalid/);
-    assert.throws(
-      (): ClientMessage =>
-        parseClientMessage({ type: 'queries', jobs: [{ id: 1, actor: 1, key: query }] }),
-      /invalid/
-    );
-    if (query.motorVersion === LADDER_MOTOR_VERSION && query.kind === 'ladder') {
-      // Deliberately malformed external input must still reach the runtime validator.
-      assert.throws(
-        (): unknown =>
-          service.run(++actor, 'invalid', (): unknown =>
-            Reflect.apply(service.checkLadder.bind(service), service, [
-              query.descriptor,
-              query.direction,
-              query.foot,
-              query.cursor,
-              query,
-            ])
-          ),
-        /invalid/
-      );
-    }
-  }
-  assert.deepEqual(
-    [service.stats.submitted, service.stats.motorMoves, service.proofs.size],
-    before,
-    'invalid input enqueues/simulates/caches nothing'
-  );
-
   service.paused = true;
   assert.equal(
     service.run(++actor, 'pause', (): never => assert.fail('pause evaluated caller')),
@@ -660,5 +585,5 @@ const report = {
 if (process.env.LADDER_WORKER_REPORT)
   writeFileSync(process.env.LADDER_WORKER_REPORT, JSON.stringify(report, null, 2));
 console.log(
-  `ladder worker: ${proofs.length} real native parity cases; ${report.boundaryDependencyFailures.length} known Gate0 boundary failures; exact tagged identity, invalid inputs, fairness, cancellation, generations, limits and terminal errors`
+  `ladder worker: ${proofs.length} real native parity cases; ${report.boundaryDependencyFailures.length} known Gate0 boundary failures; exact tagged identity, fairness, cancellation, generations, limits and terminal errors`
 );

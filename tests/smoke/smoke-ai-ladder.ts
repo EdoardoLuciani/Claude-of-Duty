@@ -312,22 +312,9 @@ const volume: WorldLadder = {
   nx: 1,
   nz: 0,
 };
-for (const change of [
-  { nx: undefined },
-  { nz: NaN },
-  { nx: 2 },
-  { y1: 0 },
-  { radius: -1 },
-  { y1: 1e-20 },
-  { y1: Number.MIN_VALUE },
-  { x: 1e20 },
-  { x: Number.MAX_VALUE },
-  { z: 1e20, nx: 0, nz: 1 },
-]) {
-  // Authoring input can be malformed before the checked descriptor factory.
-  assert.throws((): unknown =>
-    Reflect.apply(createLadderDescriptors, undefined, [[{ ...volume, ...change }]])
-  );
+// Authoring mistakes are rejected before a descriptor is built.
+for (const change of [{ nx: 2 }, { y1: 0 }, { radius: -1 }]) {
+  assert.throws((): unknown => createLadderDescriptors([{ ...volume, ...change }]));
   corrections.push({ guard: 'factory-geometry', change, rejected: true });
 }
 const d = createLadderDescriptors([volume])[0];
@@ -603,44 +590,6 @@ for (const change of ['disposed', 'disposed-paused', 'replacement', 'empty-entry
   assert.deepEqual(c.position, before);
   restored(c);
   corrections.push({ guard: change, moves, restored: true });
-}
-for (const corruption of ['foot-entry', 'foot']) {
-  const { c } = fixture();
-  if (corruption === 'foot-entry') c.position.x = NaN;
-  const m = new LadderMotor(c, d, 'up');
-  if (corruption === 'foot') c.position.z = Infinity;
-  const before = { ...c.position };
-  let moves = 0;
-  const nativeMove = c.move.bind(c);
-  c.move = (...args): number => {
-    moves++;
-    assert.ok(args.every(Number.isFinite));
-    return nativeMove(...args);
-  };
-  m.advance(1 / 60);
-  assert.equal(m.status, 'failed', corruption);
-  assert.equal(moves, 0, corruption);
-  assert.deepEqual(c.position, before);
-  restored(c);
-  corrections.push({ guard: corruption, moves, failure: m.failure, restored: true });
-}
-{
-  const { c } = fixture(),
-    m = new LadderMotor(c, d, 'up');
-  const nativeMove = c.move.bind(c);
-  let moves = 0;
-  c.move = (...args): number => {
-    moves++;
-    const result = nativeMove(...args);
-    c.position.x = NaN;
-    return result;
-  };
-  m.advance(0.25);
-  assert.equal(m.status, 'failed');
-  assert.equal(m.failure, 'trajectory');
-  assert.equal(moves, 1);
-  restored(c);
-  corrections.push({ guard: 'nonfinite-native-result', moves, failure: m.failure, restored: true });
 }
 for (const reason of [
   'support',

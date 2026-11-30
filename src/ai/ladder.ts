@@ -74,12 +74,6 @@ export function createLadderDescriptors(
         p(0, y1),
         p(LADDER.upperOffset, y1),
       ] as const);
-      if (
-        !points.every(finitePoint) ||
-        points.slice(1).some((p, i): boolean => !positiveSpan(length(points[i], p)))
-      ) {
-        throw new Error('Invalid ladder geometry');
-      }
       return Object.freeze({
         id: volumeIndex + 1,
         volumeIndex,
@@ -91,12 +85,6 @@ export function createLadderDescriptors(
   );
 }
 
-function finitePoint(p: Point): boolean {
-  return Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z);
-}
-function positiveSpan(span: number): boolean {
-  return Number.isFinite(span) && span > 0;
-}
 function length(a: Point, b: Point): number {
   return Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
 }
@@ -247,7 +235,6 @@ export class LadderMotor {
   private validController(): boolean {
     const c = this.controller;
     return (
-      finitePoint(c.position) &&
       c.world === this.world &&
       c.world.nodeCount > 0 &&
       c.world.triCount > 0 &&

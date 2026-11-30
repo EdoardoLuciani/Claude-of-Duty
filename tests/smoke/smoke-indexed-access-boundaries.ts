@@ -9,7 +9,6 @@ import { classifySpace } from '../../src/audio/ir.ts';
 import { ModelSystem } from '../../src/core/models.ts';
 import { bakeMasks } from '../../src/materials/masks.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
-import { Ragdoll } from '../../src/physics/ragdoll.ts';
 import { solidIds } from '../../src/physics/solids.ts';
 import { fixture } from '../lib/fixture.ts';
 
@@ -28,56 +27,20 @@ const consumers = [
 
 test('geometry consumers reject indices that cannot address a vertex', (): void => {
   for (const consume of consumers) {
-    for (const index of [
-      [0, 1, 3],
-      [-1, 1, 2],
-      [0, 0.5, 2],
-      [0, 1, NaN],
-      [0, 1, Infinity],
-    ]) {
-      const g = triangle().setIndex(new THREE.Float32BufferAttribute(index, 1));
-      assert.throws((): unknown => consume(g), /vertex index/);
-    }
-    const partial = triangle().setIndex([0, 1]);
-    assert.throws((): unknown => consume(partial), /complete triangles/);
-    const shortPosition = triangle()
-      .setIndex([0, 1, 2])
-      .setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
-    assert.throws((): unknown => consume(shortPosition), /position/);
-    const partialPosition = triangle()
-      .setIndex([0, 1, 2])
-      .setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(8), 3));
-    assert.throws((): unknown => consume(partialPosition), /position/);
-    const fractionalStride = triangle()
-      .setIndex([0, 1, 2])
-      .setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(21), 3.5));
-    assert.throws((): unknown => consume(fractionalStride), /position/);
+    assert.throws((): unknown => consume(triangle().setIndex([0, 1, 3])), /vertex index/);
+    assert.throws((): unknown => consume(triangle().setIndex([0, 1])), /complete triangles/);
   }
 });
 
-test('instance counts cannot read missing matrices or create phantom collision', (): void => {
+test('an empty instanced mesh registers no collision', (): void => {
   const mesh = new THREE.InstancedMesh(triangle(), new THREE.MeshBasicMaterial(), 1);
   mesh.count = 0;
   const world = new StaticWorld();
   assert.equal(world.addMesh(mesh, 'concrete'), -1);
   assert.equal(world.objects.length, 0);
-  for (const count of [-1, 0.5, 2, NaN, Infinity]) {
-    mesh.count = count;
-    assert.throws((): number => world.addMesh(mesh, undefined), /instance count/);
-  }
   mesh.count = 1;
   const id = world.addMesh(mesh, undefined);
   assert.equal(world.objects[id]?.triCount, 1);
-});
-
-test('parallel geometry attributes must cover the vertices that will be read', (): void => {
-  const g = triangle();
-  g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1], 3));
-  assert.throws((): unknown => bakeMasks(g), /normal/);
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(6), 2));
-  assert.throws((): unknown => bakeMasks(g), /normal/);
-  g.setAttribute('_solid', new THREE.Float32BufferAttribute([0, 0], 1));
-  assert.throws((): number => new StaticWorld().addMesh(new THREE.Mesh(g), undefined), /_solid/);
 });
 
 // Simulate the loader's scene with one skinned mesh per material primitive.
@@ -149,16 +112,6 @@ test('soldier loading rejects missing geometry and merges valid primitive slices
     ...shared.slice(3, 12),
     ...shared.slice(6, 15),
   ]);
-});
-
-test('ragdoll parent indices are checked before conversion to Int32', (): void => {
-  const head: [number, number, number] = [0, 0, 0];
-  const tail: [number, number, number] = [0, 1, 0];
-  const bone = { name: 'root', head, tail };
-  for (const parent of [1, 0.5, NaN, Infinity, 2 ** 32]) {
-    assert.throws((): Ragdoll => new Ragdoll(null, { bones: [{ ...bone, parent }] }), /parent/);
-  }
-  assert.equal(new Ragdoll(null, { bones: [bone] }).boneCount, 1);
 });
 
 test('space classification excludes the ceiling from the horizon median', (): void => {

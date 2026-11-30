@@ -635,16 +635,12 @@ export class AudioSystem {
           gear: o.gear,
         });
       case 'shell':
-        return this.samples!.combat(
-          CASING_BANK[o.surface ?? 'concrete'] ?? 'casing-concrete',
-          rng,
-          {
-            when,
-            level: o.level,
-            delay: o.flight ?? COMBAT_MIX.casingFlight,
-            send: COMBAT_MIX.casingSend,
-          }
-        );
+        return this.samples!.combat(CASING_BANK[o.surface ?? 'concrete'], rng, {
+          when,
+          level: o.level,
+          delay: o.flight ?? COMBAT_MIX.casingFlight,
+          send: COMBAT_MIX.casingSend,
+        });
       case 'reload':
         return this.samples!.reload(o.reloadWeapon ?? '', o.phase, rng, { when });
       case 'explosion':
@@ -1270,9 +1266,8 @@ export class AudioSystem {
 
   _onDeath(p: EngineEventMap['actor:death']): void {
     this._callouts?.forget(actorVoice(p.actor));
-    // Speech is cancelled above even for a death reported without an impact point.
-    const pt = p.point as EngineEventMap['actor:death']['point'] | undefined;
-    if (!this.running || !pt) return;
+    const pt = p.point;
+    if (!this.running) return;
     this.bark('death', pt, { level: 1, force: true, voice: actorVoice(p.actor) });
     const phys = this.ctx.peek('physics');
     const ground = phys?.raycast(pt.x, pt.y + 0.5, pt.z, 0, -1, 0, 4, phys.MASK.WORLD);
