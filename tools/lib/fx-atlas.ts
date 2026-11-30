@@ -79,7 +79,7 @@ const PARTICLE_PAINTERS: ParticlePainter[] = [
     out[3] = a;
   },
   // 4 — SPARK: point with a tight bloom halo
-  (n, x, y, r, out): void => {
+  (_n, _x, _y, r, out): void => {
     const core = Math.exp(-r * r * 26);
     const glow = Math.exp(-r * r * 4.5) * 0.4;
     const a = clamp01(core + glow) * smoothstep(1.0, 0.85, r);
@@ -89,7 +89,7 @@ const PARTICLE_PAINTERS: ParticlePainter[] = [
     out[3] = a;
   },
   // 5 — STREAK: capsule along +Y, bright head, fading tail (tracers, spark trails)
-  (n, x, y, r, out): void => {
+  (n, x, y, _r, out): void => {
     const halfW = 0.26 * (0.55 + 0.45 * smoothstep(-1.0, 0.6, y));
     const q = Math.abs(x) / halfW;
     const core = Math.exp(-q * q * 3.0);
@@ -107,7 +107,7 @@ const PARTICLE_PAINTERS: ParticlePainter[] = [
   //     +X. Deliberately one-sided and asymmetric: muzzle.js stamps a handful of
   //     these at independent rolls, so any radial symmetry in the sprite itself
   //     rebuilds the cartoon starburst this replaces. There is no spike term.
-  (n, x, y, r, out): void => {
+  (n, x, y, _r, out): void => {
     const u = clamp01((x + 1) * 0.5); // 0 at the root, 1 at the tip
     // Width: swells just past the crown where the gas is still choked, then
     // tapers to a torn point. Half-width in painter units.
@@ -174,7 +174,7 @@ const PARTICLE_PAINTERS: ParticlePainter[] = [
     out[3] = a;
   },
   // 9 — SPLINTER: tapered sliver with visible grain
-  (n, x, y, r, out): void => {
+  (n, x, y, _r, out): void => {
     const bend = 0.16 * Math.sin(y * 2.1 + 1.3);
     const w = 0.155 * (1 - 0.72 * Math.abs(y)) * (0.7 + 0.6 * n.fbm(y * 4.4 + 2.2, 7.7, 2));
     const d = Math.abs(x - bend) / Math.max(0.02, w);
@@ -187,7 +187,7 @@ const PARTICLE_PAINTERS: ParticlePainter[] = [
     out[3] = a;
   },
   // 10 — DROPLET: teardrop with a specular highlight (blood, water)
-  (n, x, y, r, out): void => {
+  (_n, x, y, _r, out): void => {
     const yy = y * 0.92;
     const head = Math.hypot(x, (yy - 0.16) * 1.05) / 0.5;
     const tailW = 0.42 * clamp01(0.9 - yy * 0.75);
@@ -212,7 +212,7 @@ const PARTICLE_PAINTERS: ParticlePainter[] = [
     out[3] = a;
   },
   // 12 — SPLASH: sheet of water, dense at the base, shredding at the crown
-  (n, x, y, r, out): void => {
+  (n, x, y, _r, out): void => {
     const width = 0.66 - 0.3 * smoothstep(-1, 1, y);
     const col = 1 - Math.abs(x) / Math.max(0.05, width);
     const body = n.warped(x * 2.4 + 2.4, y * 1.5 - 9.1, 0.7, 4);
@@ -554,7 +554,7 @@ const DECAL_PAINTERS: DecalPainter[] = [
     out[6] = 0;
   },
   // 7 — heavier blood with runs (roll-aligned to gravity by the decal system)
-  (n, x, y, r, out): void => {
+  (n, x, y, _r, out): void => {
     const ang = Math.atan2(y, x);
     const edge = 0.4 + 0.22 * n.fbm(Math.cos(ang) * 1.8 + 16.5, Math.sin(ang) * 1.8 + 2.2, 3);
     let a = smoothstep(edge, edge - 0.12, Math.hypot(x, (y + 0.12) * 1.18));
@@ -645,7 +645,7 @@ const DECAL_PAINTERS: DecalPainter[] = [
     out[6] = 0;
   },
   // 11 — ricochet scrape: long gouge with bright abraded metal
-  (n, x, y, r, out): void => {
+  (n, x, y, _r, out): void => {
     // The round skids along +X: the gouge is deepest where it bit and tapers
     // out, with abrasion striae running *along* travel, never across it.
     const wander = (n.fbm(x * 2.6 + 2.2, 1.7, 3) - 0.5) * 0.22;

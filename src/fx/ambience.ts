@@ -92,7 +92,7 @@ export class Ambience {
     e.haze = o.haze ?? 0;
   }
 
-  _puff(e: Emitter, now: number, dt: number): void {
+  _puff(e: Emitter, dt: number): void {
     const fx = this.fx;
     const rng = fx.rng;
     cone(V, rng, 0, 1, 0, 0.6, 0.7);
@@ -150,7 +150,7 @@ export class Ambience {
     }
   }
 
-  _motes(dt: number, now: number, camera: THREE.Camera): void {
+  _motes(dt: number, camera: THREE.Camera): void {
     const fx = this.fx;
     const rng = fx.rng;
     // Keep the population at `moteCount` by replacing what expires.
@@ -202,7 +202,7 @@ export class Ambience {
     }
   }
 
-  update(dt: number, now: number, camera: THREE.Camera): void {
+  update(dt: number, camera: THREE.Camera): void {
     for (const e of this.emitters) {
       if (!e.active) continue;
       e.age += dt;
@@ -214,10 +214,10 @@ export class Ambience {
       let guard = 8;
       while (e.acc >= 1 && guard-- > 0) {
         e.acc -= 1;
-        this._puff(e, now, dt);
+        this._puff(e, dt);
       }
     }
 
-    if (this.moteEnabled) this._motes(dt, now, camera);
+    if (this.moteEnabled) this._motes(dt, camera);
   }
 }
