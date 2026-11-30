@@ -4,7 +4,7 @@ import { TAU, clamp } from '../core/math.ts';
 import { P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
 import {
-  PARTICLE_FADE_IN,
+  PARTICLE_FLAG_BORN_VISIBLE,
   resetSpawn,
   setSpawnColorRamp,
   setSpawnPosition,
@@ -121,9 +121,6 @@ const VIEW = {
   reach: 0.7, // world spill cutoff distance
   lightLife: VIEW_FLASH_TIME,
   lightDecay: VIEW_FLASH_DECAY,
-  // Flame sprites are drawn once, at this fraction of their life: just past the
-  // shader's fade-in so the pulse shows on the firing frame.
-  drawAge: PARTICLE_FADE_IN + 0.015,
   alphaCurve: 1.5, // any frame sampling the end of the pulse sees only a faint tail
 };
 
@@ -144,7 +141,7 @@ function profileFor(weapon?: string | MuzzleWeapon): MuzzleProfile {
 function emitFlame(fx: MuzzleFx, s: typeof SP, view: boolean): void {
   if (view) {
     s.life = VIEW_FLASH_TIME;
-    s.delay = -VIEW.drawAge * s.life;
+    s.flags |= PARTICLE_FLAG_BORN_VISIBLE;
     s.alphaCurve = VIEW.alphaCurve;
     fx.emitViewAdd(s);
   } else {

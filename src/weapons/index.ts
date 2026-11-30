@@ -1046,7 +1046,7 @@ export class WeaponSystem {
       this._fireTimer = 0.25;
       return false;
     }
-    if (this.inspecting || this.reloading) this.viewmodel.stopClip(this.inspecting);
+    if (this.inspecting || this.reloading) this.viewmodel.stopClip(true);
     this._tubeLoop = false;
 
     const def = s.def;

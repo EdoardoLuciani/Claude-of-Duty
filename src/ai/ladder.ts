@@ -101,7 +101,7 @@ export function ladderTraversalPoint(
 }
 
 /** Original complete budget, independent of frame rate and interrupted cursor. */
-export function ladderMoveBudget(d: LadderDescriptor): number {
+function ladderMoveBudget(d: LadderDescriptor): number {
   return (
     d.points
       .slice(1)

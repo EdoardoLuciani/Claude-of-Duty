@@ -493,8 +493,11 @@ for (const [primary, first, second] of [
   );
 }
 
-// A tube reload restarts the same authored Clip from its end callback.
-{
+/** A real Viewmodel playing M590 clips for the shotgun; `entry` overrides fixture members. */
+function shotgunViewmodel(
+  clips: Record<string, string>,
+  entry: Partial<WeaponEntry> = {}
+): { wp: ArmedWeaponSystem; vm: Viewmodel } {
   const { wp } = makeHarness();
   assert(wp.applyBuild('shotgun', BASE_ATTACHMENTS));
   const vm = new Viewmodel(wp.ctx, wp.mats);
@@ -503,14 +506,21 @@ for (const [primary, first, second] of [
     def: wp.current,
     group: new THREE.Group(),
     foregripMotion: null,
-    clips: buildManifestClips({ reloadTac: 'Reload_Tactical' }, m590Manifest.clips),
+    clips: buildManifestClips(clips, m590Manifest.clips),
     sight: new THREE.Vector3(),
     mountedOptic: null,
     animation: fixture<WeaponEntry['animation']>({ reset(): void {}, update(): void {} }),
     model: fixture<WeaponEntry['model']>({ root: new THREE.Group() }),
+    ...entry,
   });
   wp.viewmodel = vm;
   vm.onClipEvent = (name, clip): void => wp._onClipEvent(name, clip);
+  return { wp, vm };
+}
+
+// A tube reload restarts the same authored Clip from its end callback.
+{
+  const { wp, vm } = shotgunViewmodel({ reloadTac: 'Reload_Tactical' });
   wp.state.mag = 0;
   wp.state.spares.splice(0, 2, 2);
   const phases: string[] = [];
@@ -523,6 +533,38 @@ for (const [primary, first, second] of [
   assert.deepEqual(phases, ['start', 'shellin', 'end', 'start', 'shellin', 'end']);
   assert.equal(wp.ammo.mag, 3, 'both shells transfer alongside the chambered round');
   assert.equal(wp.state.reserve, 0);
+}
+
+// Firing mid-reload eases the released foregrip hand back through the pump.
+{
+  const regrips: string[] = [];
+  const { wp, vm } = shotgunViewmodel(
+    { reloadTac: 'Reload_Tactical', pump: 'Pump' },
+    {
+      foregripMotion: fixture<NonNullable<WeaponEntry['foregripMotion']>>({
+        beginRegrip(): void {
+          regrips.push('begin');
+        },
+        cancelRegrip(): void {
+          regrips.push('cancel');
+        },
+      }),
+      muzzleSocket: new THREE.Object3D(),
+      animation: fixture<WeaponEntry['animation']>({
+        reset(): void {},
+        update(): void {},
+        fire(): void {},
+        poseQ: new THREE.Quaternion(),
+      }),
+    }
+  );
+  vm.addRecoil = (): void => {};
+  wp.state.mag = 1;
+  assert(wp.reload());
+  for (let i = 0; i < 12; i++) vm.update(1 / 60, wp._state);
+  regrips.length = 0;
+  assert(wp.reloading && wp.tryFire() && vm.clipName === 'pump');
+  assert.deepEqual(regrips, ['begin'], 'the pump does not cancel the regrip');
 }
 
 // The incoming adapter samples Draw in the frame that finishes Holster, using
