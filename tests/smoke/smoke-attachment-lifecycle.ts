@@ -7,7 +7,6 @@ import { querySnapshot } from '#query-snapshot';
 
 import { AttachmentQueries, NAV_PENDING, NAV_CANCELLED } from '../../src/ai/attachment-queries.ts';
 import type { ClientMessage } from '../../src/ai/attachment-types.ts';
-import { parseSnapshotCopy } from '../../src/ai/attachment-types.ts';
 import type { SurfaceNav } from '../../src/ai/nav.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
 import { CharacterController } from '../../src/physics/character.ts';
@@ -160,7 +159,7 @@ try {
 
 // Used-length copies have private buffers and preserve every reachable element.
 const world = makeWorld();
-const copy = parseSnapshotCopy(await querySnapshot(world));
+const copy = await querySnapshot(world);
 assert(copy);
 for (const key of [
   'pos',

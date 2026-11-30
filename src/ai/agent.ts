@@ -12,10 +12,8 @@ import { GRENADE_FUSE, GRENADE_RADIUS } from '../core/grenades.ts';
 import type { Rng } from '../core/rng.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 import { makeHitRecord } from '../physics/math.ts';
-import { MASK } from '../physics/surfaces.ts';
 import { Animator } from './animator.ts';
 import { NAV_PENDING, NAV_CANCELLED } from './attachment-queries.ts';
-import { LADDER_QUERY_MAX_ITERATIONS } from './attachment-types.ts';
 import { INFANTRY, vaultPoint } from './capabilities.ts';
 import type { AiSystem } from './index.ts';
 import type { AiVariant } from './index.ts';
@@ -2226,25 +2224,6 @@ export class Agent {
       l.status = 'blocked';
       return;
     }
-    if (
-      !c.enabled ||
-      c.mask !== MASK.CHARACTER ||
-      c.radius !== this.radius ||
-      !Number.isFinite(c.stepHeight) ||
-      c.stepHeight < 0 ||
-      !Number.isFinite(c.snapDistance) ||
-      c.snapDistance < 0 ||
-      !Number.isFinite(c.slopeLimit) ||
-      c.slopeLimit < 0 ||
-      c.slopeLimit > Math.PI / 2 ||
-      !Number.isInteger(c.maxIterations) ||
-      c.maxIterations < 1 ||
-      c.maxIterations > LADDER_QUERY_MAX_ITERATIONS
-    ) {
-      l.motor?.cancel();
-      l.status = 'blocked';
-      return;
-    }
     l.retry = Math.max(0, l.retry - dt);
     if (l.finished) {
       l.status = 'waiting';
@@ -2308,7 +2287,7 @@ export class Agent {
     if (!l.motor && !l.aligned) {
       if (l.retry > 0) return;
       c.setHeight(this.height);
-      if (c.height !== this.height || c.radius !== this.radius || !this._ladderSupported()) {
+      if (c.height !== this.height || !this._ladderSupported()) {
         l.status = 'blocked';
         l.retry = PATH_FAIL_WAIT;
         return;
@@ -2364,7 +2343,7 @@ export class Agent {
       return;
     }
     const worker = l.nav.worker;
-    if (!worker || c.height !== this.height || c.radius !== this.radius) {
+    if (!worker || c.height !== this.height) {
       l.status = 'blocked';
       return;
     }

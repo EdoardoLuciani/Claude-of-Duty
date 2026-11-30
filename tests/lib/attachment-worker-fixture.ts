@@ -1,7 +1,6 @@
 import { Worker as NodeWorker } from 'node:worker_threads';
 import type { Transferable as NodeTransferable } from 'node:worker_threads';
 
-import { parseWorkerMessage } from '../../src/ai/attachment-types.ts';
 import type { ClientMessage, WorkerMessage } from '../../src/ai/attachment-types.ts';
 
 class WorkerErrorEvent extends Event implements ErrorEvent {
@@ -39,8 +38,7 @@ export class NativeWorker extends EventTarget implements Worker {
       });`,
       { eval: true, execArgv: [] }
     );
-    this.thread.on('message', (value: unknown): void => {
-      const data = parseWorkerMessage(value);
+    this.thread.on('message', (data: WorkerMessage): void => {
       if (record && data.type === 'result') this.results.push(data);
       const event = new MessageEvent<WorkerMessage>('message', { data });
       this.onmessage?.(event);

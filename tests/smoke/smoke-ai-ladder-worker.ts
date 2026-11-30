@@ -5,12 +5,11 @@ import { Vector3 } from 'three';
 
 import { AttachmentQueries, NAV_PENDING, NAV_CANCELLED } from '../../src/ai/attachment-queries.ts';
 import type { LadderQuery } from '../../src/ai/attachment-types.ts';
-import { parseQueryKey, queryIdentity } from '../../src/ai/attachment-types.ts';
+import { queryIdentity } from '../../src/ai/attachment-types.ts';
 import { canStand, checkAttachment } from '../../src/ai/attachment.ts';
 import { INFANTRY } from '../../src/ai/capabilities.ts';
 import {
   LADDER,
-  LADDER_MOTOR_VERSION,
   createLadderDescriptors,
   ladderMoveBudget,
   LadderMotor,
@@ -85,7 +84,6 @@ const options = (
 });
 const payload = (d = descriptors[0]): LadderQuery => ({
   kind: 'ladder',
-  motorVersion: LADDER_MOTOR_VERSION,
   descriptor: d,
   direction: 'up',
   foot: d.points[0],
@@ -134,12 +132,10 @@ const proofs: {
   boundaries = [];
 let actor = 0;
 async function parity(
-  input: unknown,
+  query: LadderQuery,
   label: string,
   expected: boolean | null = true
 ): Promise<ReturnType<typeof oracle>> {
-  const query = parseQueryKey(input);
-  assert(!Array.isArray(query));
   service.proofs.delete(queryIdentity(query)); // Replay each case through the actual worker, even if geometrically identical.
   const id = ++actor,
     before = service.stats.submitted;
@@ -327,9 +323,8 @@ try {
   );
   await walkingParity('walking after ladder overrides');
 
-  const base = parseQueryKey(payload()),
+  const base = payload(),
     identity = queryIdentity(base);
-  assert(!Array.isArray(base));
   const identityChanges: ((q: LadderQueryInput) => unknown)[] = [
     (q): number => (q.foot.x += 1e-12),
     (q): number => (q.cursor.pendingTime = 1e-12),
@@ -349,24 +344,16 @@ try {
     const query = mutableQuery(base);
     change(query);
     assert.notEqual(
-      queryIdentity(parseQueryKey(query)),
+      queryIdentity(query),
       identity,
       'exact state/profile/direction has its own proof'
     );
   }
   const signed = mutableQuery(base);
   signed.descriptor.normal.y = -0;
-  assert.notEqual(
-    queryIdentity(parseQueryKey(signed)),
-    identity,
-    'tagged identity preserves signed zero too'
-  );
+  assert.notEqual(queryIdentity(signed), identity, 'tagged identity preserves signed zero too');
   const walking = [1, 2, 3, 4, 5, 6, 0.36, 1.8, 80];
-  assert.equal(
-    queryIdentity(parseQueryKey(walking)),
-    walking.join(','),
-    'walking nine-number identity unchanged'
-  );
+  assert.equal(queryIdentity(walking), walking.join(','), 'walking nine-number identity unchanged');
 
   service.paused = true;
   assert.equal(
@@ -493,39 +480,14 @@ try {
   assert.equal(service.proofs.has('bounded-0'), false);
   await service.start();
   assert.equal(service.proofs.size, 0, 'cache bound is per generation');
-
-  const bad = structuredClone(base);
-  bad.maxIterations = 33;
-  currentTransport().batch([
-    {
-      type: 'queries',
-      jobs: [
-        { id: 990001, actor: 1, key: base },
-        { id: 990002, actor: 1, key: bad },
-      ],
-    },
-    { type: 'queries', jobs: [{ id: 990003, actor: 1, key: base }] },
-  ]);
-  await until((): Error | null => service.error);
-  assert(service.error);
-  assert.match(service.error.message, /invalid ladder profile/);
-  assert(
-    !currentTransport().results.some((r): boolean => r.id >= 990001),
-    'malformed batch fails before native checks; worker error is terminal'
-  );
-  assert.throws(
-    (): boolean | typeof NAV_PENDING | typeof NAV_CANCELLED =>
-      service.run(++actor, 'terminal', (): boolean => true),
-    /invalid ladder profile/
-  );
 } finally {
   service.dispose();
 }
 
-// Query deadline and worker message corruption must fail terminally, never run
-// a synchronous native fallback. No collision snapshot regeneration is needed.
+// A query deadline must fail terminally, never run a synchronous native fallback.
+// No collision snapshot regeneration is needed.
 
-for (const control of ['deadline', 'malformed', 'inactive', 'death', 'dispose']) {
+for (const control of ['deadline', 'inactive', 'death', 'dispose']) {
   const worker = new MovementWorker();
   const s = new AttachmentQueries(nav, { workerFactory: (): MovementWorker => worker });
   try {
@@ -537,14 +499,6 @@ for (const control of ['deadline', 'malformed', 'inactive', 'death', 'dispose'])
     if (control === 'deadline') {
       job.sent -= 10001;
       assert.throws((): void => s.update(1, new Set([1])), /deadline/);
-      assert(worker.terminated);
-    } else if (control === 'malformed') {
-      worker.deliver({ type: 'result', id: job.id, value: true, ms: 0, moves: NaN });
-      assert.throws(
-        (): boolean | typeof NAV_PENDING | typeof NAV_CANCELLED =>
-          s.run(1, 'control', (): boolean => true),
-        /malformed/
-      );
       assert(worker.terminated);
     } else if (control === 'inactive' || control === 'death') {
       s.update(control === 'inactive' ? 121 : 1, new Set(control === 'death' ? [] : [1]));

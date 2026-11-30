@@ -1,4 +1,3 @@
-import { parseWorkerMessage } from './attachment-types.ts';
 import type { ClientMessage, InitMessage, WorkerMessage } from './attachment-types.ts';
 
 export const ATTACHMENT_DEADLINE_MS = 10000;
@@ -31,10 +30,9 @@ export class AttachmentConnection {
       );
       worker.onerror = (event): Error => this.fail(new Error(`[ai worker] ${event.message}`));
       worker.onmessageerror = (): Error => this.fail(new Error('[ai worker] invalid message'));
-      worker.onmessage = ({ data }: MessageEvent<unknown>): void => {
+      worker.onmessage = ({ data: message }: MessageEvent<WorkerMessage>): void => {
         if (!this.worker) return;
         try {
-          const message = parseWorkerMessage(data);
           if (message.type === 'error') throw new Error(message.message);
           if (message.type === 'ready') {
             if (!this.cancelInit) throw new Error('[ai worker] duplicate readiness');

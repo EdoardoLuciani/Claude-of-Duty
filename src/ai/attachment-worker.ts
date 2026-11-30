@@ -3,9 +3,10 @@ import type { Vector3Like } from 'three';
 
 import { CharacterController } from '../physics/character.ts';
 import { restoreSnapshot } from '../physics/query-snapshot.ts';
-import { instrument, parseClientMessage } from './attachment-types.ts';
+import { instrument } from './attachment-types.ts';
 import type {
   AttachmentOracle,
+  ClientMessage,
   LadderQuery,
   QueuedQuery,
   QueryCosts,
@@ -115,10 +116,9 @@ channel.port1.onmessage = (): void => {
   }
   schedule();
 };
-self.onmessage = ({ data: value }: MessageEvent<unknown>): void => {
+self.onmessage = ({ data }: MessageEvent<ClientMessage>): void => {
   if (failed) return;
   try {
-    const data = parseClientMessage(value);
     if (data.type === 'init') {
       if (nav) throw new Error('[ai worker] duplicate initialization');
       const world = restoreSnapshot(data.world);
