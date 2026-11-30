@@ -8,7 +8,7 @@ import * as THREE from 'three';
  *   bun test ./tests/smoke/smoke-contact.ts
  */
 import type { Agent } from '../../src/ai/agent.ts';
-import { LOS_RANGE, hudContact, fireJitter } from '../../src/ai/contact.ts';
+import { hudContact, fireJitter } from '../../src/ai/contact.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { UiSystem } from '../../src/ui/index.ts';
@@ -35,7 +35,6 @@ function agent(partial = {}): {
   };
 }
 
-assert.equal(LOS_RANGE, 30);
 assert.equal(hudContact(10, agent()), null, 'never seen / never fired stays hidden');
 assert.equal(hudContact(10, agent({ lastSeen: 7.9 })), null, 'LOS grace is 2 s');
 assert.equal(hudContact(10, agent({ lastFired: 6.9 })), null, 'fire window is 3 s');

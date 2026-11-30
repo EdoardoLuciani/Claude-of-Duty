@@ -15,6 +15,12 @@ const cook: typeof import('../../tools/blender/soldiers/cook.ts') =
 const { BLENDER_VERSION, loadCommittedSoldiers, soldierInputPaths } =
   await import('../../tools/blender/soldiers/export.ts');
 assert.equal(globalThis.FileReader, fileReader, 'reader imports do not install an encoder adapter');
+const root = resolve(import.meta.dirname, '../..');
+const exportSoldiers = (...args: string[]): SpawnSyncReturns<string> =>
+  spawnSync(process.execPath, ['tools/blender/soldiers/export.ts', ...args], {
+    cwd: root,
+    encoding: 'utf8',
+  });
 const directory = mkdtempSync(join(tmpdir(), 'cod-bun-authoring-'));
 try {
   const vertices = MATERIAL_SLOTS.length * 3;
@@ -93,11 +99,7 @@ fs.writeFileSync(path.join(output, name + '.blend'), 'test blend');
   );
   const output = join(directory, 'soldiers');
   const generate = (executable: string): SpawnSyncReturns<string> =>
-    spawnSync(
-      process.execPath,
-      ['tools/blender/soldiers/export.ts', '--output', output, '--blender', executable],
-      { cwd: resolve(import.meta.dirname, '../..'), encoding: 'utf8' }
-    );
+    exportSoldiers('--output', output, '--blender', executable);
   const generated = generate(blender);
   assert.equal(generated.status, 0, generated.stderr);
   const manifestPath = join(output, 'manifest.json');
@@ -140,20 +142,13 @@ fs.writeFileSync(path.join(output, name + '.blend'), 'test blend');
     false,
     'failed authoring invalidates the manifest'
   );
-  const relative = spawnSync(
-    process.execPath,
-    ['tools/blender/soldiers/export.ts', '--output', 'relative'],
-    {
-      cwd: resolve(import.meta.dirname, '../..'),
-      encoding: 'utf8',
-    }
-  );
+  const relative = exportSoldiers('--output', 'relative');
   assert.notEqual(relative.status, 0);
   assert.match(relative.stderr, /--output must be absolute/);
   const reference = join(directory, 'reference.json');
   mkdirSync(join(directory, 'empty-path'));
   const cli = spawnSync(process.execPath, ['tools/blender/soldiers/reference.ts', reference], {
-    cwd: resolve(import.meta.dirname, '../..'),
+    cwd: root,
     encoding: 'utf8',
     env: { ...process.env, PATH: join(directory, 'empty-path') },
   });

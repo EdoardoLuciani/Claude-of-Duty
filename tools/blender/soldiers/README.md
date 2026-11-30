@@ -92,9 +92,9 @@ blend hashes, but contain no timestamps or absolute authoring/output paths.
 - `loadCommittedSoldiers(directory = ASSET_ROOT)` returns
   `[{ name, glb: Buffer, json: Buffer, meta }]` for the entire registry.
 - `ASSET_ROOT` is the canonical `.cache/blender/soldiers/` directory.
-- `SOURCE_INPUTS` lists relative sources; `soldierInputPaths(root?)` returns
+- `SOURCE_INPUTS` lists relative sources; `soldierInputPaths()` returns
   absolute paths for an outer cache's dependency list.
-- `soldierProductPaths(directory?)` returns manifest + GLB/JSON paths for the
+- `soldierProductPaths()` returns manifest + GLB/JSON paths for the
   outer cache. Editable blends are not runtime dependencies.
 
 Run the CLI above to author a family; only that command invokes Blender.

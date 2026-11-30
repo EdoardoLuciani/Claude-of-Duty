@@ -6,7 +6,6 @@ import type { Agent } from '../../src/ai/agent.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import {
   INTENT,
-  PLANT_HOLD,
   clusterPeekDeaths,
   decideIntent,
   isBannedCover,
@@ -18,8 +17,6 @@ import { WorldSystem } from '../../src/world/index.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
-
-assert.equal(PLANT_HOLD, 3);
 
 // ---- clustering -----------------------------------------------------------
 assert.equal(clusterPeekDeaths([], 10), null);

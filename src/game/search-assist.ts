@@ -1,6 +1,5 @@
 /**
- * Last-enemy search assist: a 45° compass sector after a quiet stretch.
- * Contact windows match src/ai/contact.ts (LOS_GRACE / FIRE_TTL). Tick with
+ * Last-enemy search assist: a 45° compass sector after a quiet stretch. Tick with
  * gameplay elapsed time so pause/shop (scale = 0) cannot advance the timer.
  */
 import { FIRE_TTL, LOS_GRACE } from '../ai/contact.ts';

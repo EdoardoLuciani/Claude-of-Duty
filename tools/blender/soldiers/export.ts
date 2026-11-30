@@ -53,16 +53,16 @@ export const canonicalText = (bytes: Buffer): Buffer =>
   Buffer.from(bytes.toString('utf8').replace(/\r\n/g, '\n'));
 
 /** Absolute paths for the parent's cache dependency list; no file access or spawn. */
-export function soldierInputPaths(root = ROOT): string[] {
-  return SOURCE_INPUTS.map((file): string => path.join(root, file));
+export function soldierInputPaths(): string[] {
+  return SOURCE_INPUTS.map((file): string => path.join(ROOT, file));
 }
 
 /** Runtime inputs only: normal builds neither read nor hash the large .blend files. */
-export function soldierProductPaths(directory = ASSET_ROOT): string[] {
+export function soldierProductPaths(): string[] {
   return [
     'manifest.json',
     ...NAMES.flatMap((name): string[] => [`${name}.glb`, `${name}.json`]),
-  ].map((file): string => path.join(directory, file));
+  ].map((file): string => path.join(ASSET_ROOT, file));
 }
 
 /** LF source text + portable relative names + Three revision, never computed float JSON. */
@@ -153,7 +153,7 @@ function atomicWrite(file: string, bytes: string | Uint8Array): void {
   }
 }
 
-/** All variants are staged before publication. Only this explicit API needs Blender. */
+/** All variants are staged before publication. Only the CLI invokes Blender. */
 async function exportSoldiers({
   output,
   seed = DEFAULT_SEED,

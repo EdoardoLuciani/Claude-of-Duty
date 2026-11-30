@@ -404,7 +404,6 @@ export class Agent {
     // animator pass and a same-frame ragdoll hand-off.
     this.group.updateMatrixWorld(true);
 
-    this.rng.u32(); // Preserve the actor stream formerly consumed by the animator fork.
     this.animator = new Animator(RIG, bones, {
       weapon: def.weapon,
       scale: this.scale,

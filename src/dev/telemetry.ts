@@ -1004,7 +1004,7 @@ export class TelemetrySystem {
     // Slow machines must adapt without letting a single freeze dominate the baseline.
     const threshold = Math.max(HITCH_MS, this._frameEma * HITCH_EMA);
     this._frameEma = this._frameEma * 0.9 + Math.min(ms, threshold) * 0.1;
-    if (!(ms >= threshold)) return;
+    if (ms < threshold) return;
     const rec = this._hitchRecord(now, ms, last);
     if (pushWorst(this.hitches, rec, MAX_RECORDS, 'wallMs')) this._hitchDropped++;
     this._updateBadge(true);

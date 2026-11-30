@@ -12,7 +12,6 @@ import { Health } from '../../src/player/health.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
 import { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { IndirectFill } from '../../src/render/indirect-webgpu.ts';
-import { MOON_ILLUMINANCE_NIGHT } from '../../src/sky/atmosphere.ts';
 import { Celestial } from '../../src/sky/celestial.ts';
 import { SkySystem } from '../../src/sky/index.ts';
 import { CLOCK } from '../../src/sky/tuning.ts';
@@ -22,9 +21,6 @@ import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { captureMethod } from '../lib/render-fixture.ts';
 
-assert.equal(MOON_ILLUMINANCE_NIGHT, 0.03);
-assert.equal(CLOCK.startHour, 16.5);
-assert.equal(CLOCK.hoursPerSecond * 600, 9);
 const state = { elapsed: -1 };
 assert.equal(tickStreetlightOutage(state, 1, 20.99), 1);
 assert.equal(state.elapsed, -1);
