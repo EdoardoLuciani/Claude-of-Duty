@@ -105,6 +105,9 @@ export class Animator {
   armL!: [number, number, number];
   armR!: [number, number, number];
   legs!: [[number, number, number], [number, number, number]];
+  /** [bone, share of the correction] for aim twist and head look; built once. */
+  aimSpread!: ReadonlyArray<readonly [number, number]>;
+  lookSpread!: ReadonlyArray<readonly [number, number]>;
   boreLocal!: THREE.Vector3;
   muzzleLocal!: THREE.Vector3;
   foregripLocal!: THREE.Vector3;
@@ -202,6 +205,15 @@ export class Animator {
     this.legs = [
       [rig.index('UpLegR'), rig.index('LegR'), rig.index('FootR')],
       [rig.index('UpLegL'), rig.index('LegL'), rig.index('FootL')],
+    ];
+    this.aimSpread = [
+      [this.iSpine, 0.12],
+      [this.iSpine1, 0.34],
+      [this.iSpine2, 0.54],
+    ];
+    this.lookSpread = [
+      [this.iNeck, 0.4],
+      [this.iHead, 0.6],
     ];
 
     /* ---- weapon anchors, expressed in HandR bind-local space ---- */
@@ -478,20 +490,16 @@ export class Animator {
       const axis = this._v4.crossVectors(bore, want);
       if (axis.lengthSq() < 1e-10) return;
       axis.normalize();
-      this._q3.setFromAxisAngle(axis, ang * 0.12);
-      this._applyWorld(this.iSpine, this._q3);
-      this._q3.setFromAxisAngle(axis, ang * 0.34);
-      this._applyWorld(this.iSpine1, this._q3);
-      this._q3.setFromAxisAngle(axis, ang * 0.54);
-      this._applyWorld(this.iSpine2, this._q3);
+      for (const [bi, f] of this.aimSpread) {
+        this._q3.setFromAxisAngle(axis, ang * f);
+        this._applyWorld(bi, this._q3);
+      }
     }
   }
 
   _lookAt(target: THREE.Vector3, weight: number): void {
     // the head's forward is its local +Z
-    for (let k = 0; k < 2; k++) {
-      const bi = k === 0 ? this.iNeck : this.iHead;
-      const f = k === 0 ? 0.4 : 0.6;
+    for (const [bi, f] of this.lookSpread) {
       const wq = this._wq(bi, this._q2);
       const fwd = this._v.set(0, 0, 1).applyQuaternion(wq);
       const want = this._v2.copy(target).sub(this._wp(bi, this._v3));

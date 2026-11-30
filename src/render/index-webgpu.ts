@@ -335,11 +335,8 @@ export class RenderSystem {
     scene.updateMatrixWorld();
     viewScene.updateMatrixWorld();
     scene.matrixWorldAutoUpdate = viewScene.matrixWorldAutoUpdate = false;
-    try {
-      graph.render();
-    } finally {
-      scene.matrixWorldAutoUpdate = viewScene.matrixWorldAutoUpdate = true;
-    }
+    graph.render();
+    scene.matrixWorldAutoUpdate = viewScene.matrixWorldAutoUpdate = true;
     this._updateExposure(ctx.time.dt);
   }
 
