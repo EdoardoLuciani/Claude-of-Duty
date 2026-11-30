@@ -1169,11 +1169,7 @@ function bakeMesh(
   const instancedMesh = mesh instanceof THREE.InstancedMesh ? mesh : null;
   const isInstanced = instancedMesh !== null;
   const instances = instancedMesh ? instancedMesh.count : 1;
-  if (
-    !Number.isInteger(instances) ||
-    instances < 0 ||
-    (instancedMesh && instances > instancedMesh.instanceMatrix.count)
-  )
+  if (instancedMesh && instances > instancedMesh.instanceMatrix.count)
     throw new RangeError('[physics] instance count must fit the instance matrix buffer');
   if (instances === 0) return null;
   const total = triPerInstance * instances;
@@ -1183,8 +1179,6 @@ function bakeMesh(
   const solids = new Int32Array(total);
   // Optional authored ids; three types getAttribute() as always present.
   const solidAttr = geo.hasAttribute('_solid') ? geo.getAttribute('_solid') : null;
-  if (solidAttr && (solidAttr.itemSize !== 1 || solidAttr.count !== posAttr.count))
-    throw new Error('[physics] _solid must contain one id per position vertex');
   const components = solidAttr ? null : solidIds(geo);
   const ids = solidAttr ? solidAttr.array : components!.ids;
   let solidCount = components?.count ?? 0;

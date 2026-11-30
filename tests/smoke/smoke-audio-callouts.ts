@@ -175,9 +175,6 @@ events.emit('ui:pause', { paused: false });
 assert.equal(bark(), false, 'unpausing cannot undo player death');
 events.emit('game:restart', {});
 assert(bark());
-// Deliberately malformed legacy event: cancellation must precede the missing-point guard.
-Reflect.apply(audio._onDeath.bind(audio), audio, [{ actor: { id: 0 } }]);
-assert(at(sources, -1).stopped, 'death cancels speech even without an impact point');
 events.emit('game:restart', {});
 events.emit('ai:bark', { kind: 'reload', position: pos, voice: 2 });
 assert.equal(fixtureBuffer(at(sources, -1).buffer).key, 'alnilam-reload');

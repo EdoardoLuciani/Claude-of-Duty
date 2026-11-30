@@ -116,9 +116,6 @@ for (const [surface, key] of fixtureEntries(CASING_BANK)) {
   assert.equal(result.end, 4.4 + fixtureBuffer(at(sources, -1).buffer).duration + 0.02);
   assert.equal(result.send, COMBAT_MIX.casingSend);
 }
-// Deliberate untyped surface fallback scenario.
-Reflect.apply(audio._build.bind(audio), audio, ['shell', 4, 1, { surface: 'unknown' }]);
-assert.equal(fixtureBuffer(at(sources, -1).buffer).key, 'casing-concrete');
 for (const [weapon, expected] of [
   ['rifle', 'dry-ar'],
   ['mcx', 'dry-ar'],

@@ -402,9 +402,7 @@ export class MarketSystem {
 
   /** Cache payout. Separate from score:change so the record and the shop can diverge. */
   addCredits(n: number): number {
-    const add = Math.max(0, Math.round(n));
-    if (!Number.isFinite(add) || !add) return this.credits;
-    this.credits += add;
+    this.credits += n;
     return this.credits;
   }
 

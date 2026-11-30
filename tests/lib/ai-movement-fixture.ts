@@ -47,7 +47,7 @@ export interface MutableLadderDescriptor {
   ];
 }
 
-/** Owned, mutable geometry for deliberately corrupting serialized ladder inputs. */
+/** Owned, mutable copy for perturbing ladder descriptors. */
 export function mutableLadder(descriptor: LadderDescriptor): MutableLadderDescriptor {
   return {
     ...descriptor,

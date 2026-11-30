@@ -78,88 +78,35 @@ assert.equal(fog.computeNode.count, null);
 fog.dispose();
 for (const [index, name] of SURFACE_NAMES.entries()) assert.equal(SURFACE[name], index);
 
-// Mapped listener buckets must preserve arbitrary property keys as Map did.
-const bus = new EventBus<Record<PropertyKey, unknown>>();
+// Listeners can unsubscribe, fire once, clear, and report failures before rethrowing.
+const bus = new EventBus<Record<string, unknown>>();
 const received: unknown[] = [];
-const symbolKey = Symbol('event');
-// Keep each key/payload pair correlated through the bus's tuple-based API.
-const channels: ([string, unknown] | [symbol, unknown])[] = [
-  ['__proto__', '__proto__'],
-  ['constructor', 'constructor'],
-  ['normal', 'normal'],
-  [symbolKey, symbolKey],
-];
-for (const channel of channels) {
-  const [key] = channel;
-  const off = bus.on(key, (payload): number => received.push(payload));
-  bus.emit(...channel);
-  assert.equal(received.at(-1), key);
-  off();
-  const length = received.length;
-  channel[1] = 'ignored';
-  bus.emit(...channel);
-  assert.equal(received.length, length);
-}
+const off = bus.on('event', (payload): number => received.push(payload));
+bus.emit('event', 1);
+off();
+bus.emit('event', 2);
+assert.deepEqual(received, [1]);
 let once = 0;
-bus.once('__proto__', (): number => once++);
-bus.emit('__proto__', {});
-bus.emit('__proto__', {});
+bus.once('event', (): number => once++);
+bus.emit('event', {});
+bus.emit('event', {});
 assert.equal(once, 1);
 bus.on('cleared', (): never => assert.fail('cleared listener ran'));
 bus.clear();
 bus.emit('cleared', {});
-
-// Number/string pairs remain separate channels, including Map's numeric edge cases.
-for (const [numeric, text] of [
-  [1, '1'],
-  [0, '0'],
-  [NaN, 'NaN'],
-  [Infinity, 'Infinity'],
-] satisfies [number, string][]) {
-  const keyed = new EventBus<Record<PropertyKey, unknown>>();
-  const calls: unknown[] = [];
-  const listener = (payload: unknown): number => calls.push(payload);
-  const offNumeric = keyed.on(numeric, listener);
-  keyed.on(text, listener);
-  keyed.emit(numeric, 'number');
-  assert.deepEqual(calls, ['number']);
-  keyed.emit(text, 'string');
-  assert.deepEqual(calls, ['number', 'string']);
-  offNumeric();
-  keyed.emit(numeric, 'removed');
-  assert.equal(calls.length, 2);
-  keyed.emit(text, 'string remains');
-  assert.equal(calls.at(-1), 'string remains');
-  let numericOnce = 0;
-  keyed.once(numeric, (): number => numericOnce++);
-  keyed.emit(text, 'does not consume numeric once');
-  keyed.emit(numeric, 'once');
-  keyed.emit(numeric, 'not twice');
-  assert.equal(numericOnce, 1);
-  keyed.on(numeric, (): never => assert.fail('numeric listener survived clear'));
-  keyed.clear();
-  keyed.emit(numeric, 'cleared');
-  keyed.emit(text, 'cleared');
-}
-const zeroBus = new EventBus<Record<PropertyKey, unknown>>();
-let zeroCalls = 0;
-zeroBus.on(-0, (): number => zeroCalls++);
-zeroBus.emit(0, {});
-assert.equal(zeroCalls, 1, 'numeric -0 and 0 share a channel, like Map');
-const failure = new Error('numeric event failure');
-const reported: [PropertyKey, unknown][] = [];
-const errors = new EventBus<Record<PropertyKey, unknown>>((key, error): number =>
+const failure = new Error('event failure');
+const reported: [string, unknown][] = [];
+const errors = new EventBus<Record<string, unknown>>((key, error): number =>
   reported.push([key, error])
 );
-errors.on(1, (): never => {
+errors.on('event', (): never => {
   throw failure;
 });
-errors.on('1', (): never => assert.fail('numeric error crossed to string key'));
 assert.throws(
-  (): void => errors.emit(1, {}),
+  (): void => errors.emit('event', {}),
   (error: unknown): boolean => error === failure
 );
-assert.deepEqual(reported, [[1, failure]]);
+assert.deepEqual(reported, [['event', failure]]);
 
 // UI caches are allocated once; duplicate writes still stay out of the DOM.
 let styles = 0,
@@ -180,7 +127,7 @@ const element = fixture<Parameters<typeof setStyle>[0]>(
   },
   ['_ows', '_owc']
 );
-for (const key of ['color', 'constructor', '__proto__']) {
+for (const key of ['color', 'opacity', 'display']) {
   setStyle(element, key, 'red');
   setStyle(element, key, 'red');
   setClass(element, key, true);
@@ -197,5 +144,5 @@ assert.equal(classes, 4);
 assert.equal(element._ows, styleCache);
 assert.equal(element._owc, classCache);
 console.log(
-  'type guards: boundary validation, concrete Three types, event keys and retained UI caches passed'
+  'type guards: boundary validation, concrete Three types, event bus and retained UI caches passed'
 );

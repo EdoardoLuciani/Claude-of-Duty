@@ -74,12 +74,6 @@ export function createLadderDescriptors(
         p(0, y1),
         p(LADDER.upperOffset, y1),
       ] as const);
-      if (
-        !points.every(finitePoint) ||
-        points.slice(1).some((p, i): boolean => !positiveSpan(length(points[i], p)))
-      ) {
-        throw new Error('Invalid ladder geometry');
-      }
       return Object.freeze({
         id: volumeIndex + 1,
         volumeIndex,
@@ -91,12 +85,6 @@ export function createLadderDescriptors(
   );
 }
 
-function finitePoint(p: Point): boolean {
-  return Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z);
-}
-function positiveSpan(span: number): boolean {
-  return Number.isFinite(span) && span > 0;
-}
 function length(a: Point, b: Point): number {
   return Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
 }
@@ -177,8 +165,6 @@ export class LadderMotor {
     this.state = cursor ? { ...cursor } : { segment: 0, distance: 0, pendingTime: 0, moves: 0 };
     const s = this.state;
     if (
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- worker requests are untrusted
-      (direction !== 'up' && direction !== 'down') ||
       !Number.isInteger(maxMoves) ||
       maxMoves < 1 ||
       maxMoves > ladderMoveBudget(descriptor) ||
@@ -243,11 +229,10 @@ export class LadderMotor {
       this.maxIterations > 0
     );
   }
-  /** What can change between frames: the shared foot, world and controller options. */
+  /** What can change between frames: the world and controller options. */
   private validController(): boolean {
     const c = this.controller;
     return (
-      finitePoint(c.position) &&
       c.world === this.world &&
       c.world.nodeCount > 0 &&
       c.world.triCount > 0 &&
