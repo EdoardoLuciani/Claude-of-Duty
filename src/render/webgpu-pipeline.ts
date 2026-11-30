@@ -240,9 +240,8 @@ export function createWorldViewPipeline(
   let fogPass = null;
   if (fog) {
     const inputs = { color: asTexture(world), depth: prePass.getTextureNode('linearDepth') };
-    const fogInputs: FogInputs = inputs;
     if (fogCompute) fogPass = createFogCompute(fog, inputs);
-    world = fogPass ? fogPass.textureNode : fog(fogInputs);
+    world = fogPass ? fogPass.textureNode : fog(inputs);
   }
   // World-depth haze must not distort an occluding first-person weapon.
   if (warp) world = warp(asTexture(world));

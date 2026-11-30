@@ -213,12 +213,9 @@ export function createVolumetricNodes(
       // view ray. Fogging its cleared-depth pixels a second time replaces the
       // clouds and blue sky with a featureless grey haze.
       const dist = sky.select(float(0), min(depthValue.mul(rayLen), uFog.w)).toFloat();
-      const outCol = vec3(0).toVar();
-      if (!inscatterOnly) {
-        const colorNode =
-          'sample' in color && typeof color.sample === 'function' ? color.sample(uv) : color;
-        outCol.assign(colorNode.rgb);
-      }
+      const colorNode =
+        'sample' in color && typeof color.sample === 'function' ? color.sample(uv) : color;
+      const outCol = (inscatterOnly ? vec3(0) : colorNode.rgb).toVar();
 
       If(dist.greaterThan(0.02), (): void => {
         const od = skHeightIntegral(camPos.y, dir.y, dist);

@@ -97,26 +97,32 @@ export function createFogCompute(
           }
         }
         const coordinate = pick.add(0.5);
+        const stored = select(pickDepth.greaterThanEqual(SKY_DEPTH), float(0), pickDepth);
         const inscatter = fog({
           ...inputs,
+          depth: stored,
           uv: coordinate.div(size),
           coordinate,
           inscatterOnly: true,
         });
-        const stored = select(pickDepth.greaterThanEqual(SKY_DEPTH), float(0), pickDepth);
         textureStore(half, texel, vec4(inscatter, stored));
       }
     );
   })();
 
-  // Bilinear footprint over the four nearest half-resolution texels, reweighted by
-  // depth similarity. Sky samples (depth 0) never match geometry.
-  const upsampled = (coordinate: Node<'vec2'>, pixelDepth: Node<'float'>): Node<'vec3'> =>
-    Fn((): Node<'vec3'> => {
+  const compositeKernel = Fn((): void => {
+    If(globalId.x.lessThan(size.x.toUint()).and(globalId.y.lessThan(size.y.toUint())), (): void => {
+      // Match fragment pixel centres/dither; keep pass inputs in the native graph
+      // so TRAA retains its render-pipeline jitter callbacks.
+      const coordinate = globalId.xy.toVec2().add(0.5);
+      const pixelDepth = depthAt(globalId.xy.toVec2()).toVar();
+      // Bilinear footprint over the four nearest half-resolution texels, reweighted
+      // by depth similarity. Sky samples (depth 0) never match geometry.
       const position = coordinate.mul(0.5).sub(0.5);
       const origin = position.floor();
       const f = position.sub(origin);
       const lastTexel = halfSize.sub(1);
+      const toRelative = float(1).div(max(pixelDepth, 1e-4).mul(DEPTH_TOLERANCE)).toVar();
       const sum = vec3(0).toVar();
       const weight = float(0).toVar();
       for (let i = 0; i < 4; i++) {
@@ -125,25 +131,17 @@ export function createFogCompute(
         const at = origin.add(vec2(ox, oy)).clamp(vec2(0), lastTexel);
         const sample = textureLoad(texture(half), ivec2(at)).toVar();
         const bilinear = (ox ? f.x : f.x.oneMinus()).mul(oy ? f.y : f.y.oneMinus());
-        const relative = sample.a.sub(pixelDepth).div(max(pixelDepth, 1e-4).mul(DEPTH_TOLERANCE));
-        const similarity = float(1).div(relative.mul(relative).add(1));
-        const w = bilinear.add(1e-4).mul(similarity);
+        const relative = sample.a.sub(pixelDepth).mul(toRelative);
+        const w = bilinear.add(1e-4).div(relative.mul(relative).add(1));
         sum.addAssign(sample.rgb.mul(w));
         weight.addAssign(w);
       }
-      return sum.div(weight);
-    })();
-
-  const compositeKernel = Fn((): void => {
-    If(globalId.x.lessThan(size.x.toUint()).and(globalId.y.lessThan(size.y.toUint())), (): void => {
-      // Match fragment pixel centres/dither; keep pass inputs in the native graph
-      // so TRAA retains its render-pipeline jitter callbacks.
-      const coordinate = globalId.xy.toVec2().add(0.5);
       const color = fog({
         ...inputs,
+        depth: pixelDepth,
         uv: coordinate.div(size),
         coordinate,
-        inscatter: upsampled(coordinate, depthAt(globalId.xy.toVec2())),
+        inscatter: sum.div(weight),
       });
       textureStore(output, globalId.xy, vec4(color, 1));
     });
