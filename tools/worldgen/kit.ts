@@ -1304,14 +1304,17 @@ export function pockGeometry(rng: Rng, r = 0.05): THREE.BufferGeometry {
 }
 
 /** A crumbled corner / spalled patch: exposes the substrate under the render. */
-export function spallPatch(w: number, h: number, depth = 0.03): THREE.ExtrudeGeometry {
+export function spallPatch(rng: Rng, w: number, h: number, depth = 0.03): THREE.ExtrudeGeometry {
+  // Each patch samples its own slice of the noise, or every outline is the same.
+  const slice = rng.range(0, 1000);
   const g = polyPrism(
     ((): number[][] => {
       const pts = [];
       const n = 11;
       for (let i = 0; i < n; i++) {
         const t = (i / n) * Math.PI * 2;
-        const rr = 0.5 * (1 + (fbm3(Math.cos(t) * 2 + 9, Math.sin(t) * 2 + 3, 1.7, 2) - 0.5) * 0.9);
+        const rr =
+          0.5 * (1 + (fbm3(Math.cos(t) * 2 + 9, Math.sin(t) * 2 + 3, slice, 2) - 0.5) * 0.9);
         pts.push([Math.cos(t) * rr * w, Math.sin(t) * rr * h]);
       }
       return pts;

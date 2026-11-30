@@ -938,7 +938,7 @@ function merlonRun(
       );
     }
     if (rng.float() < 0.45) {
-      const g = spallPatch(w * rng.range(0.3, 0.62), h * rng.range(0.25, 0.55), 0.02);
+      const g = spallPatch(rng, w * rng.range(0.3, 0.62), h * rng.range(0.25, 0.55), 0.02);
       A.addOnce(
         'brick_fine',
         g,
@@ -1045,7 +1045,7 @@ export function buildGate(A: Assembler): void {
     // standing proud reads as a paint splash rather than as exposed clay block.
     const sp = Math.round(w * h * 0.05);
     for (let i = 0; i < sp; i++) {
-      const g = spallPatch(rng.range(0.24, 0.7), rng.range(0.22, 0.6), 0.022);
+      const g = spallPatch(rng, rng.range(0.24, 0.7), rng.range(0.22, 0.6), 0.022);
       A.addOnce(
         'brick_fine',
         g,

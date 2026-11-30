@@ -977,7 +977,7 @@ function buildFacade(
     const sy = rng.range(0.4, h - 0.5);
     const pw = rng.range(0.35, 1.0);
     const ph = rng.range(0.3, 0.8);
-    const g = spallPatch(pw, ph, 0.03);
+    const g = spallPatch(rng, pw, ph, 0.03);
     // A patch is surface finish; it cannot span a real opening.
     if (inOpening(sx, sy, pw * 0.5, ph * 0.5, wallHoles, 0.12)) {
       g.dispose();
@@ -992,7 +992,7 @@ function buildFacade(
     const py = rng.range(0.5, h - 1.2);
     const pw = rng.range(0.6, 1.4);
     const ph = rng.range(0.5, 1.1);
-    const g = spallPatch(pw, ph, 0.02);
+    const g = spallPatch(rng, pw, ph, 0.02);
     // Same value family as the wall: a bright white patch on cream render reads
     // as a sheet of paper stuck to the building.
     if (!inOpening(px, py, pw * 0.5, ph * 0.5, wallHoles, 0.12)) {
