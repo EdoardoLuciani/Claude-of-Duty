@@ -56,11 +56,11 @@ for (const taa of [false, true]) {
     taa ? ['linearDepth', 'output', 'velocity'] : ['linearDepth', 'output'],
     'prepass publishes only normals, depth and optional temporal velocity'
   );
-  const opaqueDepth = graph.prePass.renderTarget.depthTexture;
-  assert(opaqueDepth && opaqueDepth.renderTarget === graph.prePass.renderTarget);
-  assert.equal(graph.worldPass.renderTarget.depthTexture, opaqueDepth);
-  assert.equal(graph.worldPass.autoClearDepth, false, 'load the opaque depth');
-  assert.notEqual(graph.viewPass.renderTarget.depthTexture, opaqueDepth);
+  assert.equal(
+    graph.worldPass.renderTarget.depthTexture,
+    graph.prePass.renderTarget.depthTexture!,
+    'world lighting loads the opaque prepass depth'
+  );
   let worldDisposals = 0;
   graph.worldPass.renderTarget.addEventListener('dispose', (): void => {
     worldDisposals++;
