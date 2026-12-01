@@ -49,6 +49,8 @@ const matProp = new MeshStandardNodeMaterial({
   metalness: 0.1,
   transparent: true,
   opacity: 0.55,
+  depthWrite: false,
+  side: THREE.DoubleSide,
 });
 const matBomb = new MeshStandardNodeMaterial({
   color: 0x2c2f24,
@@ -99,17 +101,15 @@ function bomberMesh(): THREE.Group {
   const fin = new THREE.Mesh(GEO.fin, matBody);
   fin.position.set(0, 1.7, 5.4);
   g.add(fin);
-  const props: THREE.Mesh[] = [];
-  g.userData.props = props;
   for (const sx of [-6.5, 6.5]) {
     const eng = new THREE.Mesh(GEO.engine, matDark);
     eng.rotation.x = Math.PI / 2;
     eng.position.set(sx, 0.32, -3.8);
     g.add(eng);
+    // A translucent blur disc stands in for the spinning propeller.
     const prop = new THREE.Mesh(GEO.prop, matProp);
     prop.position.set(sx, 0.32, -5.1);
     g.add(prop);
-    props.push(prop);
   }
   return g;
 }
@@ -265,10 +265,6 @@ export class RadioSystem {
       s.plane.position.copy(s.start).addScaledVector(s.dir, s.travel);
       s.plane.position.y = ALTITUDE;
       s.plane.rotation.z = 0.05 + Math.sin(s.travel * 0.11) * 0.035;
-      const props: unknown = s.plane.userData.props;
-      if (Array.isArray(props)) {
-        for (const prop of props) if (prop instanceof THREE.Mesh) prop.rotation.z += dt * 26;
-      }
 
       const reached = Math.min(s.travel, s.lastDrop);
       while (s.dropIdx * CARPET.dropStep <= reached) {
