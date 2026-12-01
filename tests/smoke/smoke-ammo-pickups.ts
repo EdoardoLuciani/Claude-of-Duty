@@ -158,7 +158,6 @@ function matricesMatch(pickups: AmmoPickups): void {
     assert.equal(mesh.instanceMatrix.count, 32);
     assert.equal(mesh.castShadow, !ring);
     assert.equal(mesh.receiveShadow, !ring);
-    assert.equal(!!mesh.userData.owNoPrepass, ring);
     assert.equal(mesh.geometry.hasAttribute('ammoHistoryValid'), !ring);
   }
   pickups.dispose();

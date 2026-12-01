@@ -306,8 +306,8 @@ _domeGeometry.boundingSphere = new Sphere(new Vector3(), 1e8);
 const SKY_UV = positionGeometry.xy.mul(0.5).add(0.5).toVarying('vSkyUv');
 
 /** World-scene full-screen sky. Camera-matrix ray reconstruction follows jitter
- * and velocity independently of the triangle transform. Excluded from opaque
- * depth/normal prepass and native shadow casting.
+ * and velocity independently of the triangle transform. Writes no depth, so it
+ * stays out of the opaque prepass; excluded from native shadow casting.
  */
 export function createSkyDome(skyScreen: SkyNodeFn): Mesh {
   const material = new MeshBasicNodeMaterial({
@@ -327,7 +327,6 @@ export function createSkyDome(skyScreen: SkyNodeFn): Mesh {
   mesh.frustumCulled = false;
   mesh.renderOrder = 10000;
   mesh.matrixAutoUpdate = false;
-  mesh.userData.owNoPrepass = true;
   mesh.castShadow = false;
   return mesh;
 }

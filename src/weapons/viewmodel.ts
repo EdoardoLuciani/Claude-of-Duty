@@ -457,7 +457,6 @@ export class Viewmodel {
     for (const mark of [this.dotCore, this.reticleRing]) {
       mark.renderOrder = 21;
       mark.frustumCulled = false;
-      mark.userData.owNoPrepass = true;
       mark.castShadow = false;
       this.reticle.add(mark);
     }
@@ -506,7 +505,6 @@ export class Viewmodel {
     const mask = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), maskMat);
     mask.frustumCulled = false;
     mask.renderOrder = 30;
-    mask.userData.owNoPrepass = true;
     mask.castShadow = false;
     this.scopeOverlay.add(mask);
     this.scopeMask = mask;
@@ -558,7 +556,6 @@ export class Viewmodel {
     const milMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), reticleMat);
     milMesh.frustumCulled = false;
     milMesh.renderOrder = 31;
-    milMesh.userData.owNoPrepass = true;
     milMesh.castShadow = false;
     this.scopeOverlay.add(milMesh);
     this.scopeReticle = milMesh;
