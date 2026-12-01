@@ -256,11 +256,11 @@ ordinary translucency uses source-over. Injury effects include the viewmodel.
 
 Prepass layer 1 contains opaque meshes/lights, not sky/transparent FX. Schedule it
 exactly once before world rendering at every quality, even without AO. World
-beauty loads the prepass depth and uses the materials' normal depth tests.
-Temporal AA keeps opaque-only depth paired with prepass velocity; beauty-only
-depth writes do not enter its reprojection or history.
+beauty loads the prepass depth and uses the materials' normal depth tests;
+Temporal AA reads that depth after beauty, paired with prepass velocity.
 `afterDepth` draws haze against current-frame depth; soft particles borrow it.
-Mesh opt-outs: `userData.owNoPrepass = true`, native `castShadow = false`.
+Mesh opt-outs: `userData.owNoPrepass = true` (for meshes that write no depth),
+native `castShadow = false`.
 Ammo pickups share one Blender-authored opaque instanced case and a separate
 runtime-owned glow ring. Instances keep stable slots; the world camera's layer-1
 prepass callback validates their birth/reuse history.

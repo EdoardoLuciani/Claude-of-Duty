@@ -84,7 +84,6 @@ export function makeKit(scene: Group): IntelKit {
     materials.add(beacon).add(status);
     lens.material = beacon;
     leds.material = status;
-    lens.userData.owNoPrepass = leds.userData.owNoPrepass = true;
     return { root, beacon, dispose };
   } catch (error) {
     dispose();

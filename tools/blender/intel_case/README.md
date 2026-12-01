@@ -58,6 +58,6 @@ No bundled lights or runtime-mesh fallback. Each pool slot clones the transforms
 not the buffers, maps or materials. Restart reuses them; IntelSystem disposes
 them on teardown. Gameplay uses the same authored sites and interaction target.
 
-Keep the LED and lens batches out of prepass and shadow passes. The
+Keep the LED and lens batches out of shadow passes. The
 [export check](check.py) enforces the triangle budget.
 Review the hinge sweep and clearance at the authored sites.
