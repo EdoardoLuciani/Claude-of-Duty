@@ -56,6 +56,19 @@ for (const taa of [false, true]) {
     taa ? ['linearDepth', 'output', 'velocity'] : ['linearDepth', 'output'],
     'prepass publishes only normals, depth and optional temporal velocity'
   );
+  const opaqueDepth = graph.prePass.renderTarget.depthTexture;
+  assert(opaqueDepth && opaqueDepth.renderTarget === graph.prePass.renderTarget);
+  assert.equal(graph.worldPass.renderTarget.depthTexture, opaqueDepth);
+  assert.equal(graph.worldPass.autoClearDepth, false, 'load the opaque depth');
+  assert.notEqual(graph.viewPass.renderTarget.depthTexture, opaqueDepth);
+  let temporalDepthDisposals = 0;
+  if (graph.taaPass) {
+    const snapshot = graph.taaPass.depthNode.value;
+    assert.notEqual(snapshot, opaqueDepth, 'later beauty depth writes must not enter TRAA');
+    snapshot.addEventListener('dispose', (): void => {
+      temporalDepthDisposals++;
+    });
+  }
   let worldDisposals = 0;
   graph.worldPass.renderTarget.addEventListener('dispose', (): void => {
     worldDisposals++;
@@ -70,6 +83,7 @@ for (const taa of [false, true]) {
   );
   assert.equal(borrowedDisposals, 0, 'do not recursively destroy borrowed textures');
   assert.equal(worldDisposals, 1, 'explicit passes retain their own disposal');
+  assert.equal(temporalDepthDisposals, taa ? 1 : 0);
   assert.equal(captureMethod(view, 'onBeforeRender'), before);
   assert.equal(captureMethod(view, 'onAfterRender'), after);
   borrowed.dispose();

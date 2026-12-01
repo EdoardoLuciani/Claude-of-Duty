@@ -29,7 +29,7 @@ import {
   velocity,
 } from 'three/tsl';
 import type { NodeFrame } from 'three/webgpu';
-import { Lighting, NodeMaterial, RenderPipeline, Vector2 } from 'three/webgpu';
+import { DepthTexture, Lighting, NodeMaterial, RenderPipeline, Vector2 } from 'three/webgpu';
 import { AgXToneMapping, Color, SRGBColorSpace } from 'three/webgpu';
 import type { Renderer, Node } from 'three/webgpu';
 import type { PassNode, RTTNode, TextureNode, UniformNode } from 'three/webgpu';
@@ -116,7 +116,19 @@ export function createWorldViewPipeline(
     if (result !== node) intermediates.push(result);
     return result; // Existing texture/pass outputs remain borrowed.
   };
-  const worldPass = pass(scene, camera, { samples: 0 });
+  const prePass = pass(scene, camera, { samples: 0 });
+  const opaqueDepth = prePass.renderTarget.depthTexture!;
+  const worldPass = pass(scene, camera, {
+    samples: 0,
+    depthTexture: opaqueDepth,
+    autoClearDepth: false,
+  });
+  // Keep clip-space positions invariant across the unlit and lit GPU pipelines.
+  const depthContext = context({ invariant: true });
+  prePass.contextNode = worldPass.contextNode = depthContext;
+  // Beauty-only depth writers (e.g. the intel beacon) have no prepass velocity.
+  // TRAA needs the original opaque depth, including for its history copy.
+  const temporalDepth = taa ? new DepthTexture(1, 1, opaqueDepth.type) : null;
   worldPass.lighting = new ClusteredLighting();
   const worldLights = worldPass.lighting.getNode(scene);
   if (!hasClusterSize(worldLights))
@@ -160,7 +172,6 @@ export function createWorldViewPipeline(
   };
   // Opaque geometry only: custom translucent particle fragment shaders cannot
   // produce MRT attachments. Layer 1 excludes the sky dome and soft FX.
-  const prePass = pass(scene, camera, { samples: 0 });
   // Keep the original materials for mapped normals, alpha tests and vertex
   // deformation, but skip lighting/IBL and their bindings. A separate manager
   // isolates the prepass render-list/light cache from the lit world pass.
@@ -184,6 +195,15 @@ export function createWorldViewPipeline(
     r.setClearColor(0, 1);
     try {
       updatePrepass(frame);
+      if (temporalDepth) {
+        const { width, height } = prePass.renderTarget;
+        if (temporalDepth.image.width !== width || temporalDepth.image.height !== height) {
+          temporalDepth.image.width = width;
+          temporalDepth.image.height = height;
+          temporalDepth.needsUpdate = true;
+        }
+        r.copyTextureToTexture(opaqueDepth, temporalDepth);
+      }
       afterDepth?.(); // Consumers now see this frame's opaque depth.
     } finally {
       r.setClearColor(preClear, alpha);
@@ -218,17 +238,18 @@ export function createWorldViewPipeline(
         else renderer!.getDrawingBufferSize(self.value);
       });
     worldPass.contextNode = builtinAOContext(
-      texture(aoBlur.textureNode.value).sample(screenCoordinate.div(aoSize)).r
+      texture(aoBlur.textureNode.value).sample(screenCoordinate.div(aoSize)).r,
+      depthContext
     );
   }
   // TSL transitions among texture, variable, and vector nodes here; upstream
   // generic node types are not covariant across those equivalent color values.
   let world: Node<'vec3'> | Node<'vec4'> = worldPass.getTextureNode();
   // Resolve only the world. The weapon's ADS motion has no valid world velocity.
-  if (taa) {
+  if (temporalDepth) {
     taaPass = traa(
       worldPass.getTextureNode(),
-      prePass.getTextureNode('depth'),
+      texture(temporalDepth),
       prePass.getTextureNode('velocity'),
       camera
     );
@@ -325,6 +346,7 @@ export function createWorldViewPipeline(
       worldLights.dispose(); // PassNode does not dispose its lighting node.
       viewPass.dispose();
       prePass.dispose();
+      temporalDepth?.dispose();
       fogPass?.dispose();
       aoBlur?.dispose();
       aoPass?.dispose();

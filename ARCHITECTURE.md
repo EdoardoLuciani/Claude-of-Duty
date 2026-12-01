@@ -255,7 +255,10 @@ First-person RGB is premultiplied; additive FX/optics preserve destination alpha
 ordinary translucency uses source-over. Injury effects include the viewmodel.
 
 Prepass layer 1 contains opaque meshes/lights, not sky/transparent FX. Schedule it
-exactly once before world rendering at every quality, even without AO.
+exactly once before world rendering at every quality, even without AO. World
+beauty loads the prepass depth and uses the materials' normal depth tests.
+Temporal AA keeps opaque-only depth paired with prepass velocity; beauty-only
+depth writes do not enter its reprojection or history.
 `afterDepth` draws haze against current-frame depth; soft particles borrow it.
 Mesh opt-outs: `userData.owNoPrepass = true`, native `castShadow = false`.
 Ammo pickups share one Blender-authored opaque instanced case and a separate
