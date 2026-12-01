@@ -51,8 +51,7 @@ interface RegisteredLight {
 type RenderGraph = ReturnType<typeof createWorldViewPipeline>;
 type GroupedPositionNode = UniformNode<unknown, unknown>;
 
-/** The prepass holds exactly the opaque depth writers: world beauty loads its
- * depth, and TAA pairs that depth with prepass velocity. */
+/** Layer 1 membership: the prepass and the sun's shadow casters. */
 function writesOpaqueDepth(material: Material): boolean {
   return !material.transparent && material.depthWrite;
 }

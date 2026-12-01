@@ -254,12 +254,13 @@ lights must fit the light pool/cluster capacity and have positive cutoff ranges.
 First-person RGB is premultiplied; additive FX/optics preserve destination alpha,
 ordinary translucency uses source-over. Injury effects include the viewmodel.
 
-Prepass layer 1 contains lights and the meshes whose materials are all opaque
-and write depth, so not the sky or transparent FX. Schedule it exactly once
-before world rendering at every quality, even without AO. World beauty loads the prepass depth and uses the materials' normal depth tests;
-Temporal AA reads that depth after beauty, paired with prepass velocity.
+Layer 1 contains lights and the meshes whose materials are all opaque and write
+depth, so not the sky or transparent FX. It is both the prepass set and the sun
+shadow-caster set; meshes opt out of shadows with native `castShadow = false`.
+Schedule the prepass exactly once before world rendering at every quality, even
+without AO. World beauty loads the prepass depth and uses the materials' normal
+depth tests; Temporal AA reads that depth after beauty, paired with prepass velocity.
 `afterDepth` draws haze against current-frame depth; soft particles borrow it.
-Shadow opt-out: native `castShadow = false`.
 Ammo pickups share one Blender-authored opaque instanced case and a separate
 runtime-owned glow ring. Instances keep stable slots; the world camera's layer-1
 prepass callback validates their birth/reuse history.
