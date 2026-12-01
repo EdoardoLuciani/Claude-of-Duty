@@ -199,7 +199,6 @@ export function bindArmAsset(arm: Arm, asset: Pick<ArmAsset, 'meshes'>): void {
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
     mesh.castShadow = false;
-    mesh.userData.owNoPrepass = true;
     arm.root.add(mesh);
     mesh.updateWorldMatrix(true, false);
     mesh.bind(skeleton, mesh.matrixWorld);

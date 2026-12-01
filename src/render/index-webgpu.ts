@@ -51,6 +51,12 @@ interface RegisteredLight {
 type RenderGraph = ReturnType<typeof createWorldViewPipeline>;
 type GroupedPositionNode = UniformNode<unknown, unknown>;
 
+/** The prepass holds exactly the opaque depth writers: world beauty loads its
+ * depth, and TAA pairs that depth with prepass velocity. */
+function writesOpaqueDepth(material: Material): boolean {
+  return !material.transparent && material.depthWrite;
+}
+
 function copyDirectional(target: DirectionalLight, source: DirectionalLight): void {
   target.color.copy(source.color);
   target.intensity = source.intensity;
@@ -283,10 +289,10 @@ export class RenderSystem {
     if (Array.isArray(material)) {
       for (const entry of material) this.indirect.patch(entry);
     } else this.indirect.patch(material);
-    const opaque = Array.isArray(material)
-      ? material.every((entry): boolean => !entry.transparent)
-      : !material.transparent;
-    if (opaque && !mesh.userData.owNoPrepass) mesh.layers.enable(1);
+    const prepass = Array.isArray(material)
+      ? material.every(writesOpaqueDepth)
+      : writesOpaqueDepth(material);
+    if (prepass) mesh.layers.enable(1);
     else mesh.layers.disable(1);
   };
 

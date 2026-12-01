@@ -21,7 +21,6 @@ export interface PrototypeSpec {
   receiveShadow?: boolean;
   chunk?: boolean;
   maxDist?: number;
-  noPrepass?: boolean;
   /** Fold only the visual instances into the existing static batch of the same palette. */
   batchVisual?: boolean;
 }
@@ -38,7 +37,6 @@ export interface Prototype {
   receiveShadow: boolean;
   chunk: boolean;
   maxDist: number;
-  noPrepass: boolean;
   batchVisual: boolean;
   matrices: THREE.Matrix4[];
   masks: Array<InstanceMasks | null>;
@@ -270,7 +268,6 @@ export class Assembler {
       maxDist: spec.maxDist ?? 0,
       matrices: [],
       masks: [],
-      noPrepass: !!spec.noPrepass,
       batchVisual: spec.batchVisual ?? false,
     });
     return id;
@@ -480,7 +477,6 @@ export class Assembler {
           im.userData.castShadow = p.castShadow;
           im.userData.receiveShadow = p.receiveShadow;
           im.userData.collision = false;
-          if (p.noPrepass) im.userData.owNoPrepass = true;
           let needColor = false;
           for (let j = 0; j < list.length; j++) if (p.masks[list[j]]) needColor = true;
           if (needColor) {
@@ -545,7 +541,6 @@ export class Assembler {
       !mesh ||
       !p.castShadow ||
       !p.receiveShadow ||
-      p.noPrepass ||
       p.maxDist ||
       palette?.surface === 'glass' ||
       opts?.localSpace ||

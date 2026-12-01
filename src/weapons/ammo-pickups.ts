@@ -170,8 +170,7 @@ export class AmmoPickups {
       mesh.count = 1;
       mesh.castShadow = !ring;
       mesh.receiveShadow = !ring;
-      if (ring) mesh.userData.owNoPrepass = true;
-      else
+      if (!ring)
         mesh.onAfterRender = (_renderer, _scene, camera): void => {
           // Layer 1 on the world camera is the actual opaque/velocity prepass,
           // not a shadow. An unrendered batch cannot validate fresh slots.

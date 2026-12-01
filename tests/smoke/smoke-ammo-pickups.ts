@@ -158,7 +158,8 @@ function matricesMatch(pickups: AmmoPickups): void {
     assert.equal(mesh.instanceMatrix.count, 32);
     assert.equal(mesh.castShadow, !ring);
     assert.equal(mesh.receiveShadow, !ring);
-    assert.equal(!!mesh.userData.owNoPrepass, ring);
+    // The case is an opaque prepass depth writer; the glow ring stays out.
+    assert.equal(!mesh.material.transparent && mesh.material.depthWrite, !ring);
     assert.equal(mesh.geometry.hasAttribute('ammoHistoryValid'), !ring);
   }
   pickups.dispose();

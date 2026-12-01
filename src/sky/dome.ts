@@ -327,7 +327,6 @@ export function createSkyDome(skyScreen: SkyNodeFn): Mesh {
   mesh.frustumCulled = false;
   mesh.renderOrder = 10000;
   mesh.matrixAutoUpdate = false;
-  mesh.userData.owNoPrepass = true;
   mesh.castShadow = false;
   return mesh;
 }
