@@ -312,21 +312,20 @@ const SKY_UV = positionGeometry.xy.mul(0.5).add(0.5).toVarying('vSkyUv');
 export function createSkyDome(skyScreen: SkyNodeFn): Mesh {
   const material = new MeshBasicNodeMaterial({
     name: 'sky-dome',
-    depthTest: false,
     depthWrite: false,
     blending: NoBlending,
     toneMapped: false,
     side: DoubleSide,
   });
-  // The triangle is already in clip space: position.xy is the NDC. z = 1 puts
-  // it on the far plane, but the material has depth test/write off anyway.
+  // Draw at the far plane after opaque geometry: only uncovered pixels need
+  // the sky shader. Leave depth untouched for the transparent draws that follow.
   material.vertexNode = vec4(positionGeometry.xy, float(1), float(1));
   material.colorNode = skyScreen(dirFromCamera(SKY_UV));
 
   const mesh = new Mesh(_domeGeometry, material);
   mesh.name = 'sky-dome';
   mesh.frustumCulled = false;
-  mesh.renderOrder = -10000;
+  mesh.renderOrder = 10000;
   mesh.matrixAutoUpdate = false;
   mesh.userData.owNoPrepass = true;
   mesh.castShadow = false;
