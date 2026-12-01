@@ -116,7 +116,16 @@ export function createWorldViewPipeline(
     if (result !== node) intermediates.push(result);
     return result; // Existing texture/pass outputs remain borrowed.
   };
-  const worldPass = pass(scene, camera, { samples: 0 });
+  // Opaque geometry only: custom translucent particle fragment shaders cannot
+  // produce MRT attachments. Layer 1 excludes the sky dome and soft FX.
+  const prePass = pass(scene, camera, { samples: 0 });
+  const worldPass = pass(scene, camera, {
+    samples: 0,
+    depthTexture: prePass.renderTarget.depthTexture,
+    autoClearDepth: false,
+  });
+  // Keep clip-space positions invariant across the unlit and lit GPU pipelines.
+  prePass.contextNode = worldPass.contextNode = context({ invariant: true });
   worldPass.lighting = new ClusteredLighting();
   const worldLights = worldPass.lighting.getNode(scene);
   if (!hasClusterSize(worldLights))
@@ -158,9 +167,6 @@ export function createWorldViewPipeline(
     if (before === beforeView) Reflect.set(viewScene, 'onBeforeRender', oldBefore);
     if (after === afterView) Reflect.set(viewScene, 'onAfterRender', oldAfter);
   };
-  // Opaque geometry only: custom translucent particle fragment shaders cannot
-  // produce MRT attachments. Layer 1 excludes the sky dome and soft FX.
-  const prePass = pass(scene, camera, { samples: 0 });
   // Keep the original materials for mapped normals, alpha tests and vertex
   // deformation, but skip lighting/IBL and their bindings. A separate manager
   // isolates the prepass render-list/light cache from the lit world pass.
@@ -218,7 +224,8 @@ export function createWorldViewPipeline(
         else renderer!.getDrawingBufferSize(self.value);
       });
     worldPass.contextNode = builtinAOContext(
-      texture(aoBlur.textureNode.value).sample(screenCoordinate.div(aoSize)).r
+      texture(aoBlur.textureNode.value).sample(screenCoordinate.div(aoSize)).r,
+      worldPass.contextNode
     );
   }
   // TSL transitions among texture, variable, and vector nodes here; upstream
