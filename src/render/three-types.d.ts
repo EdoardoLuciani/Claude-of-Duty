@@ -4,6 +4,7 @@ import type { Node, TextureNode } from 'three/webgpu';
 import 'three/src/nodes/core/NodeBuilder.js';
 import 'three/src/nodes/core/Node.js';
 import 'three/examples/jsm/tsl/display/TRAANode.js';
+import 'three/src/renderers/common/Backend.js';
 
 // src/nodes/core/NodeBuilder.js: shaderStage, hasGeometryAttribute.
 declare module 'three/src/nodes/core/NodeBuilder.js' {
@@ -33,5 +34,13 @@ declare module 'three/examples/jsm/tsl/display/TRAANode.js' {
     getTextureNode(): TextureNode;
     setSize(width: number, height: number): void;
     clearViewOffset(): void;
+  }
+}
+
+// src/renderers/common/Backend.js: a promises array selects async pipeline
+// creation and receives its always-resolving promise.
+declare module 'three/src/renderers/common/Backend.js' {
+  export default interface Backend {
+    createRenderPipeline(renderObject: unknown, promises: Array<Promise<void>> | null): void;
   }
 }

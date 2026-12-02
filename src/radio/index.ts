@@ -3,7 +3,6 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 
 import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts';
-import { errorMessage } from '../core/guards.ts';
 
 /**
  * RADIO — carpet-bomb strike: bomber, falling bombs, blast chain.
@@ -159,7 +158,6 @@ export class RadioSystem {
   _audio: EngineSystems['audio'] | null = null;
   /** Strikes in flight. */
   active: Strike[] = [];
-  _warmed: boolean = false;
   _off: (() => void)[] = [];
 
   async init(ctx: RadioContext): Promise<void> {
@@ -169,36 +167,20 @@ export class RadioSystem {
     this._off.push(ctx.events.on('game:restart', (): void => this.clearStrike()));
   }
 
-  /** Warm real MRT/forward variants without starting a strike or drawing geometry. */
-  async prewarmMaterials(): Promise<
-    | { ok: false; reason: string }
-    | { ok: true; graphWarm: Awaited<ReturnType<EngineSystems['render']['warmGraph']>> }
-    | { ok: false; error: string }
-    | undefined
-  > {
-    if (this._warmed) return;
-    const render = this.ctx.peek('render');
-    const renderer = render?.renderer;
-    if (!renderer) return { ok: false, reason: 'no renderer' };
-
+  /** Stage bomber/bomb variants for the boot graph warm without starting a strike. */
+  prewarmMaterials(): () => void {
     const stage = new THREE.Group();
     const bombs = bombBatch(1);
     bombs.count = 1;
     stage.add(bomberMesh(), bombs);
     this.ctx.scene.add(stage);
-    try {
-      render.patchMaterials(stage);
-      const graphWarm = await render.warmGraph();
-      this._warmed = true;
-      return { ok: true, graphWarm };
-    } catch (error) {
-      return { ok: false, error: errorMessage(error) };
-    } finally {
+    this.ctx.get('render').patchMaterials(stage);
+    return (): void => {
       // Meshes borrow shared geometry/materials; free only the warm batch's
       // instance buffers.
       stage.removeFromParent();
       bombs.dispose();
-    }
+    };
   }
 
   /** Start a strike. No-op while one is already airborne. */

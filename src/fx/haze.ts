@@ -3,8 +3,6 @@ import { Fn, clamp, screenUV, uniform, uniformTexture, vec2, vec4 } from 'three/
 import type { Node, Renderer } from 'three/webgpu';
 import type { JoinNode } from 'three/webgpu';
 
-import { errorMessage } from '../core/guards.ts';
-import type { RenderSystem } from '../render/index-webgpu.ts';
 import { P } from './atlas.ts';
 import { ParticleLayer, resetSpawn, setSpawnPosition } from './particles.ts';
 
@@ -37,14 +35,12 @@ export class HazeSystem {
   declare layer: InstanceType<typeof ParticleLayer>;
   uStrength: ReturnType<typeof uniform<'vec2'>> = uniform(new THREE.Vector2(0.013, 0));
   uActive: ReturnType<typeof uniform<'float'>> = uniform(0);
-  declare _camera: THREE.Camera | null | undefined;
   declare _live: boolean;
   distortTexNode: ReturnType<typeof uniformTexture> = uniformTexture(_placeholder());
 
   enabled: boolean = true;
   rt: THREE.RenderTarget | null = null;
   size: THREE.Vector2 = new THREE.Vector2(1, 1);
-  _warmCam: THREE.Camera | null = null;
   _warp: Node<'vec4'> | null = null;
   _warpColor: ColorTextureNode | null = null;
 
@@ -66,47 +62,26 @@ export class HazeSystem {
     this.distortTexNode.name = 'fx-distort-sample';
   }
 
-  /** Warm offset sprites in their actual target without drawing geometry. */
-  async prewarm(
-    renderer: Renderer,
-    camera: THREE.Camera | null | undefined = this._camera,
-    drawGraph: RenderSystem['warmGraph'] | null = null
-  ): Promise<
-    | { ok: boolean; reason: string; error?: undefined }
-    | { ok: boolean; reason?: undefined; error?: undefined }
-    | { ok: boolean; error: string; reason?: undefined }
-  > {
-    if (!this.rt) return { ok: false, reason: 'target not ready' };
-    const cam = camera ?? (this._warmCam ??= new THREE.PerspectiveCamera());
+  /** Stage both transparent sides of the offset sprites for the boot graph
+   * warm (nesting depth is part of Three's render-context key): zero vertices,
+   * no particles. Returns the restore. */
+  stageWarmup(): () => void {
+    if (!this.rt) throw new Error('[haze] target not ready');
     const geometry = this.layer.geometry,
       { start, count } = geometry.drawRange;
     const instances = geometry.instanceCount,
       visible = this.layer.mesh.visible,
       live = this._live;
-    const target = renderer.getRenderTarget(),
-      color = renderer.getClearColor(new THREE.Color());
-    const alpha = renderer.getClearAlpha();
-    try {
-      // Gameplay warms through the real graph: nesting depth is part of Three's
-      // render-context key. Standalone previews can draw the private target.
-      // Exercise both transparent sides with zero vertices and no particles.
-      geometry.setDrawRange(0, 0);
-      geometry.instanceCount = 1;
-      this.layer.mesh.visible = true;
-      this._live = true;
-      if (drawGraph) await drawGraph();
-      else this.render(renderer, cam);
-      return { ok: true };
-    } catch (error) {
-      return { ok: false, error: errorMessage(error) };
-    } finally {
+    geometry.setDrawRange(0, 0);
+    geometry.instanceCount = 1;
+    this.layer.mesh.visible = true;
+    this._live = true;
+    return (): void => {
       geometry.setDrawRange(start, count);
       geometry.instanceCount = instances;
       this.layer.mesh.visible = visible;
       this._live = live;
-      renderer.setClearColor(color, alpha);
-      renderer.setRenderTarget(target);
-    }
+    };
   }
 
   resize(w: number, h: number): void {
@@ -164,14 +139,13 @@ export class HazeSystem {
     this.layer.emit(s, now);
   }
 
-  update(now: number, depthTexture: THREE.Texture | null, camera: THREE.Camera): void {
+  update(now: number, depthTexture: THREE.Texture | null): void {
     this.layer.setDepth(depthTexture);
     (this.layer.uniforms as { uSoftEnable: { value: THREE.Vector2 } }).uSoftEnable.value.x =
       depthTexture ? 1 : 0;
     this.layer.flush(now);
     const live = this.layer.mesh.visible;
     this.layer.mesh.visible = true; // culling is by instanceCount, not visibility
-    this._camera = camera;
     this._live = this.enabled && live && !!this.rt;
     // render() skips idle frames, leaving the last offsets in the target.
     // Gate them here so a finished shockwave cannot warp later frames.
@@ -182,8 +156,8 @@ export class HazeSystem {
    * Draw the offset sprites into the half-resolution target. Called by the render
    * graph after its current prepass, with the main camera. Returns false when idle.
    */
-  render(renderer: Renderer, camera: THREE.Camera | null | undefined = this._camera): boolean {
-    if (!this._live || !this.rt || !camera) return false;
+  render(renderer: Renderer, camera: THREE.Camera): boolean {
+    if (!this._live || !this.rt) return false;
     const prevTarget = renderer.getRenderTarget() ?? null;
     const prev = renderer.getClearColor(_col);
     const prevAlpha = renderer.getClearAlpha();
