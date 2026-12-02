@@ -1,5 +1,5 @@
 import { Mesh, InstancedMesh } from 'three';
-import type { BufferGeometry, Camera, Material, Object3D, Texture } from 'three';
+import type { BufferGeometry, Camera, LightShadow, Material, Object3D, Texture } from 'three';
 import type { MaterialEventMap, PerspectiveCamera, Scene } from 'three';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { lightPosition, lightTargetPosition, sharedUniformGroup, uniform } from 'three/tsl';
@@ -443,10 +443,6 @@ export class RenderSystem {
       this._releaseGraph();
     };
   }
-  /** True while the production graph exists, i.e. warmGraph() can run. */
-  hasGraph(): boolean {
-    return this._graph !== null;
-  }
   warmGraph(): Promise<{ ms: number; geometries: number; frameUnchanged: boolean }> {
     this._warmTask = this._warmGraphFrames();
     return this._warmTask;
@@ -457,6 +453,7 @@ export class RenderSystem {
     const graph = this._graph;
     if (!graph) throw new Error('[render] graph must be created before warmup');
     const saved: Array<[Mesh, boolean, boolean, number]> = [];
+    const lightShadows: Array<[LightShadow, boolean, boolean]> = [];
     const ranges = new Map<BufferGeometry, [number, number]>();
     const target = this.renderer.getRenderTarget();
     const camera = this.ctx.camera;
@@ -514,6 +511,19 @@ export class RenderSystem {
     // native graph without any world/view geometry, simulation or RNG.
     for (const scene of [this.ctx.scene, this.ctx.viewScene])
       scene.traverse((object): void => {
+        // Redraw on-demand shadow maps too, so every staged caster gets its
+        // variants in each light's shadow pass, e.g. the flashlight's.
+        if (
+          object.castShadow &&
+          (object instanceof DirectionalLight ||
+            object instanceof SpotLight ||
+            object instanceof PointLight)
+        ) {
+          const shadow = object.shadow;
+          lightShadows.push([shadow, shadow.autoUpdate, shadow.needsUpdate]);
+          shadow.autoUpdate = shadow.needsUpdate = true;
+          return;
+        }
         if (!isMesh(object)) return;
         const mesh = object;
         if (!Array.isArray(mesh.material) && !mesh.material.visible) return;
@@ -567,6 +577,10 @@ export class RenderSystem {
         object.layers.mask = mask;
       }
       for (const [geometry, [start, count]] of ranges) geometry.setDrawRange(start, count);
+      for (const [shadow, autoUpdate, needsUpdate] of lightShadows) {
+        shadow.autoUpdate = autoUpdate;
+        shadow.needsUpdate = needsUpdate;
+      }
       // The pinned TRAA node attaches these runtime helpers, though its public
       // declaration omits them. Keep the rest of the graph type inferred.
       const taaPass = graph.taaPass;

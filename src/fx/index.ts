@@ -308,7 +308,7 @@ export class FxSystem {
 
   /**
    * Compile real FX meshes without reparenting them or spawning particles.
-   * Haze separately warms its actual RG-target context with zero draw ranges.
+   * Haze stages its private RG-target context for the shared graph warm.
    */
   async prewarmMaterials(): Promise<() => void> {
     const renderer = this.render?.renderer;
@@ -760,7 +760,7 @@ export class FxSystem {
       this.viewLit.flush(this.now);
     }
     this.decals.flush(this.now);
-    this.hazeSys.update(this.now, depth, ctx.camera);
+    this.hazeSys.update(this.now, depth);
     this.stats.live = this.add.spawned + this.lit.spawned;
   }
 

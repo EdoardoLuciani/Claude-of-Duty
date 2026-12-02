@@ -235,7 +235,7 @@ Public render surface:
 - `renderer`: initialized strict-WebGPU renderer.
 - `registerPass({ order, asNode(color, exposure), resize, dispose })`.
 - `addLight(light)`.
-- `hasGraph()`, `warmGraph()`: boot prewarm warms the actual graph once through these.
+- `warmGraph()`: boot prewarm warms the actual graph once through it.
 - `viewLightLevel`; borrowed `sunDir` (never mutate).
 - `screenSize`; `depthTexture` (positive view-space metres).
 
@@ -562,17 +562,17 @@ graph; render warms world/view through the actual graph.
 
 - Warm actual native graph variants with zero draw ranges, through one full TRAA
   jitter cycle at visible rAF (120 s deadline; hidden/stalled tabs fail visibly).
-  Every additional graph warm costs another cycle, so hooks only stage.
+  Every additional graph warm costs another cycle, so hooks only stage. The warm
+  also redraws on-demand shadow maps (e.g. the flashlight), so every staged
+  caster, including AI skinned meshes, gets each light's shadow variants.
 - Native pipelines compile asynchronously during the cycle; the warm awaits them
   all before gameplay. Draws skip pipelines that are not ready, so gameplay frames
   keep Three's synchronous creation.
-- One failure-safe cleanup restores visibility, ranges/counts, camera layers/jitter/
-  projection, MRT/lighting/context, scene overrides and clear/target state. Failure
+- One failure-safe cleanup restores visibility, ranges/counts, shadow schedules,
+  camera layers/jitter/projection, MRT/lighting/context, scene overrides and clear/target state. Failure
   is terminal except with diagnostic `?prewarm=0`.
-- Weapons await deferred models, reveal hidden parts and a temporary ammo visual,
-  and force the flashlight shadow pass, so every staged caster (including AI
-  skinned meshes) gets its flashlight variants. Calls before graph/viewmodel
-  readiness reject.
+- Weapons await deferred models and reveal hidden parts and a temporary ammo
+  visual. Calls before viewmodel readiness reject.
 - AI temporary meshes borrow real geometry and cast/receive shadows; cleanup
   disposes only their skeletons.
 - Radio stages borrowed bomber/bomb visuals; intel stages a pooled cache.

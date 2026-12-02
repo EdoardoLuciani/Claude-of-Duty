@@ -559,75 +559,60 @@ export class WeaponSystem {
   /** Boot-only: stage hidden equipment variants for the shared graph warm. */
   async prewarmMaterials(): Promise<() => void> {
     const render = this.ctx.get('render');
-    const flashlight = this._flashlight?.light;
-    if (!render.hasGraph() || !this._viewmodel?.grenade.children.length || !flashlight)
-      throw new Error('[weapons] warmup graph or viewmodel not ready');
+    if (!this._viewmodel?.grenade.children.length)
+      throw new Error('[weapons] warmup viewmodel not ready');
     // Deferred assets must finish before the loading screen is released.
     await this._restTask;
     const visible: Array<[THREE.Object3D, boolean]> = [];
     const staged: THREE.Object3D[] = [];
-    const { autoUpdate, needsUpdate } = flashlight.shadow;
-    const cleanup = (): void => {
+    const reveal = (object: THREE.Object3D): void => {
+      visible.push([object, object.visible]);
+      object.visible = true;
+    };
+    // The owned source retains warm shader variants between mounted instances.
+    for (const asset of Object.values(this._attachments)) {
+      staged.push(asset.scene);
+      this.viewmodel.rig.add(asset.scene);
+    }
+    if (this._laser) reveal(this._laser.mesh);
+    // Warm both bare and fitted states of the authored slot hardware.
+    for (const w of this.viewmodel.weapons.values()) {
+      for (const slot of SLOTS) {
+        const nodes = slotVisuals(w.model, slot);
+        if (nodes?.bare) reveal(nodes.bare);
+        if (nodes?.fitted) reveal(nodes.fitted);
+      }
+    }
+    const groups = [...this.viewmodel.weapons.values()].map((w): THREE.Object3D => w.group);
+    groups.push(
+      this.viewmodel.radio,
+      this.viewmodel.grenade,
+      this.viewmodel.reticle,
+      this.viewmodel.reticleRing,
+      this.viewmodel.scopeOverlay,
+      ...staged
+    );
+    for (const group of groups) {
+      reveal(group);
+      render.patchMaterials(group);
+    }
+    // Discarded magazines need world depth/lighting/shadow variants, not the
+    // view shader. Pool creation consumes no body, item ID or gameplay RNG.
+    for (const weapon of this.viewmodel.weapons.values()) {
+      if (weapon.parts.magazine && !this._magPools.has(weapon.id)) this._magProxy(weapon);
+    }
+    for (const { group } of this._droppedMags) reveal(group);
+    // A held instance alone misses the world depth and lighting shader variants.
+    for (const object of [this._pickups?._makeVisual(), this.createGrenade()]) {
+      if (!object) continue;
+      staged.push(object);
+      this.ctx.scene.add(object);
+      render.patchMaterials(object);
+    }
+    return (): void => {
       for (const [object, value] of visible) object.visible = value;
       for (const object of staged) object.removeFromParent();
-      flashlight.shadow.autoUpdate = autoUpdate;
-      flashlight.shadow.needsUpdate = needsUpdate;
     };
-    try {
-      // The owned source retains warm shader variants between mounted instances.
-      for (const asset of Object.values(this._attachments)) {
-        staged.push(asset.scene);
-        this.viewmodel.rig.add(asset.scene);
-      }
-      const reveal = (object: THREE.Object3D): void => {
-        visible.push([object, object.visible]);
-        object.visible = true;
-      };
-      if (this._laser) reveal(this._laser.mesh);
-      // Warm both bare and fitted states of the authored slot hardware.
-      for (const w of this.viewmodel.weapons.values()) {
-        for (const slot of SLOTS) {
-          const nodes = slotVisuals(w.model, slot);
-          if (nodes?.bare) reveal(nodes.bare);
-          if (nodes?.fitted) reveal(nodes.fitted);
-        }
-      }
-      const groups = [...this.viewmodel.weapons.values()].map((w): THREE.Object3D => w.group);
-      groups.push(
-        this.viewmodel.radio,
-        this.viewmodel.grenade,
-        this.viewmodel.reticle,
-        this.viewmodel.reticleRing,
-        this.viewmodel.scopeOverlay,
-        ...staged
-      );
-      for (const group of groups) {
-        reveal(group);
-        render.patchMaterials(group);
-      }
-      // Discarded magazines need world depth/lighting/shadow variants, not the
-      // view shader. Pool creation consumes no body, item ID or gameplay RNG.
-      for (const weapon of this.viewmodel.weapons.values()) {
-        if (weapon.parts.magazine && !this._magPools.has(weapon.id)) this._magProxy(weapon);
-      }
-      for (const { group } of this._droppedMags) reveal(group);
-      // A held instance alone misses the world depth and lighting shader variants.
-      const pickup = this._pickups?._makeVisual();
-      for (const object of [pickup, this.createGrenade()]) {
-        if (!object) continue;
-        staged.push(object);
-        this.ctx.scene.add(object);
-        render.patchMaterials(object);
-      }
-      // Draw every staged caster, including AI skinned meshes, into the
-      // flashlight's real shadow pass, not only the CSM while the light is off.
-      flashlight.shadow.autoUpdate = true;
-      flashlight.shadow.needsUpdate = true;
-    } catch (error) {
-      cleanup();
-      throw error;
-    }
-    return cleanup;
   }
 
   _requireState(id: WeaponId): WeaponState {

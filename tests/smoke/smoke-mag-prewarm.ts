@@ -7,7 +7,6 @@ import { prewarm } from '../../src/core/prewarm.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { RenderSystem } from '../../src/render/index-webgpu.ts';
-import type { WeaponFlashlight } from '../../src/weapons/flashlight.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import { ammoPickupFixture } from '../lib/ammo-pickup-fixture.ts';
@@ -47,8 +46,6 @@ grenade.visible = false;
 const scene = new THREE.Scene(),
   viewScene = new THREE.Scene();
 viewScene.add(group, radio, scopeOverlay, reticle, grenade);
-const flashlight = new THREE.SpotLight();
-flashlight.shadow.autoUpdate = false;
 const weapon = fixture<WeaponEntry>({
   id: 'rifle',
   group,
@@ -67,10 +64,8 @@ system.viewmodel = fixture<WeaponSystem['viewmodel']>({
   grenade,
   weapons: new Map([['rifle', weapon]]),
 });
-system._flashlight = fixture<WeaponFlashlight>({ light: flashlight });
 system.rng = new Rng(1);
 system.rng.signed = (): never => assert.fail('warmup consumed gameplay RNG');
-let graphReady = true;
 const assertStaged = (): void => {
   assert(irons.visible && ironsRemoved.visible, 'warm both independent iron-sight variants');
   assert(muzzleDevice.visible && muzzleAdapter.visible, 'warm both muzzle states');
@@ -85,10 +80,6 @@ const assertStaged = (): void => {
     scopeOverlay.visible && reticle.visible && reticleRing.visible && grenade.visible,
     'hidden optics/grenade ancestors must be warmed'
   );
-  assert(
-    flashlight.shadow.autoUpdate && flashlight.shadow.needsUpdate,
-    'hidden pickups, magazines and skinned casters need flashlight shadow variants'
-  );
 };
 const assertRestored = (): void => {
   assert.equal(radio.visible, false);
@@ -102,15 +93,12 @@ const assertRestored = (): void => {
   assert.equal(reticleRing.visible, false);
   assert.equal(scene.children.length, 2, 'temporary ammo visual was removed');
   assert(system._droppedMags.every((p): boolean => !p.group.visible));
-  assert.equal(flashlight.shadow.autoUpdate, false);
-  assert.equal(flashlight.shadow.needsUpdate, false);
   assert.equal(system.pickups.items.length, 0);
   assert.equal(system.pickups._nextId, 1);
 };
 let graphs = 0,
   failGraph = false;
 const render = fixture<RenderSystem>({
-  hasGraph: (): boolean => graphReady,
   patchMaterials(): void {},
   async warmGraph(): ReturnType<RenderSystem['warmGraph']> {
     graphs++;
@@ -132,9 +120,6 @@ let loaded = (): void => {
 system._restTask = new Promise<void>((resolve): void => {
   loaded = resolve;
 });
-graphReady = false;
-await assert.rejects(system.prewarmMaterials(), /not ready/, 'early calls must not stage');
-graphReady = true;
 const pending = system.prewarmMaterials();
 await Promise.resolve();
 assert.equal(scene.children.length, 0, 'boot awaits deferred assets before staging');
@@ -184,4 +169,4 @@ assert.equal(system._droppedMags[0].body, body);
 system.pickups.dispose();
 geometry.dispose();
 material.dispose();
-console.log('magazine prewarm staging/flashlight/failure restoration passed');
+console.log('magazine prewarm staging/failure restoration passed');

@@ -52,16 +52,14 @@ export async function compilePipelinesAsync(
   draw: () => Promise<void>
 ): Promise<void> {
   const backend = renderer.backend;
-  if (!(backend instanceof WebGPUBackend)) return draw();
-  const utils = backend.pipelineUtils;
-  const create = utils.createRenderPipeline.bind(utils);
+  const create = backend.createRenderPipeline.bind(backend);
   const pending: Array<Promise<void>> = [];
-  utils.createRenderPipeline = (renderObject, promises): void =>
+  backend.createRenderPipeline = (renderObject, promises): void =>
     create(renderObject, promises ?? pending);
   try {
     await draw();
   } finally {
-    utils.createRenderPipeline = create;
+    backend.createRenderPipeline = create;
   }
   // Three resolves each promise even when its pipeline fails, after logging it.
   await Promise.all(pending);

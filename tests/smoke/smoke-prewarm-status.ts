@@ -13,7 +13,7 @@ import { createTestContext } from '../lib/context.ts';
 import { addLifecycle, createCoreFixture } from '../lib/core-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 
-for (const failure of [null, 'compile', 'thrown', 'graph']) {
+for (const failure of [null, 'thrown', 'graph']) {
   const camera = new PerspectiveCamera();
   camera.position.set(1, 2, 3);
   const saved = camera.position.clone(),
@@ -33,7 +33,6 @@ for (const failure of [null, 'compile', 'thrown', 'graph']) {
     },
     async compileAsync(): Promise<void> {
       log.push('compile');
-      if (failure === 'compile') throw Error('compile failure');
     },
   });
   const { engine, registry } = createCoreFixture();

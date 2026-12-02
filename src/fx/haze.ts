@@ -35,7 +35,6 @@ export class HazeSystem {
   declare layer: InstanceType<typeof ParticleLayer>;
   uStrength: ReturnType<typeof uniform<'vec2'>> = uniform(new THREE.Vector2(0.013, 0));
   uActive: ReturnType<typeof uniform<'float'>> = uniform(0);
-  declare _camera: THREE.Camera | null | undefined;
   declare _live: boolean;
   distortTexNode: ReturnType<typeof uniformTexture> = uniformTexture(_placeholder());
 
@@ -140,14 +139,13 @@ export class HazeSystem {
     this.layer.emit(s, now);
   }
 
-  update(now: number, depthTexture: THREE.Texture | null, camera: THREE.Camera): void {
+  update(now: number, depthTexture: THREE.Texture | null): void {
     this.layer.setDepth(depthTexture);
     (this.layer.uniforms as { uSoftEnable: { value: THREE.Vector2 } }).uSoftEnable.value.x =
       depthTexture ? 1 : 0;
     this.layer.flush(now);
     const live = this.layer.mesh.visible;
     this.layer.mesh.visible = true; // culling is by instanceCount, not visibility
-    this._camera = camera;
     this._live = this.enabled && live && !!this.rt;
     // render() skips idle frames, leaving the last offsets in the target.
     // Gate them here so a finished shockwave cannot warp later frames.
@@ -158,8 +156,8 @@ export class HazeSystem {
    * Draw the offset sprites into the half-resolution target. Called by the render
    * graph after its current prepass, with the main camera. Returns false when idle.
    */
-  render(renderer: Renderer, camera: THREE.Camera | null | undefined = this._camera): boolean {
-    if (!this._live || !this.rt || !camera) return false;
+  render(renderer: Renderer, camera: THREE.Camera): boolean {
+    if (!this._live || !this.rt) return false;
     const prevTarget = renderer.getRenderTarget() ?? null;
     const prev = renderer.getClearColor(_col);
     const prevAlpha = renderer.getClearAlpha();
