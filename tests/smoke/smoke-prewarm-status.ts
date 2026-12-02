@@ -124,15 +124,15 @@ for (const fail of [false, true]) {
     patches++;
     stage.traverse((mesh): void => {
       if (!isMesh(mesh)) return;
-      assert(!Array.isArray(mesh.material));
-      assert(mesh.material instanceof MeshStandardNodeMaterial);
-      assert.equal(mesh.material.isMeshStandardNodeMaterial, true);
       mesh.geometry.addEventListener('dispose', (): void => {
         disposed++;
       });
-      mesh.material.addEventListener('dispose', (): void => {
-        disposed++;
-      });
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        assert(material instanceof MeshStandardNodeMaterial);
+        material.addEventListener('dispose', (): void => {
+          disposed++;
+        });
+      }
     });
   };
   render.warmGraph = (): ReturnType<RenderSystem['warmGraph']> =>

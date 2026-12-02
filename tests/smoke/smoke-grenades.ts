@@ -628,7 +628,8 @@ radio._off = [];
 assert.equal(radio.callStrike(), true, 'a strike starts');
 assert.equal(radio.active.length, 1, 'one bomber in the air');
 assert.equal(radio.callStrike(), false, 'no second bomber while one is airborne');
-assert.equal(added.length, 1, 'the bomber mesh entered the scene');
+assert.equal(added.length, 2, 'the bomber and its bomb batch entered the scene');
+const bombBatch = radio.active[0].batch;
 assert(
   strikeEvents.some((e): boolean => e.type === 'radio:strike'),
   'a radio:strike event announces the strike'
@@ -652,6 +653,8 @@ assert(
   'all strike bombs select bomb audio'
 );
 assert(strikeBooms.length >= 40, `a carpet bomb drops a lot of bombs (got ${strikeBooms.length})`);
+assert.equal(bombBatch.count, strikeBooms.length, 'every dropped bomb took its own slot');
+assert.equal(bombBatch.count, bombBatch.instanceMatrix.count, 'the batch fits the whole strike');
 assert(
   strikeBooms.every((e): boolean => e.payload.radius > GRENADE_RADIUS),
   'bombs cover a wider area than grenades'
@@ -677,6 +680,7 @@ assert(
   `blasts cover the street extent in z (${Math.min(...zs).toFixed(0)}..${Math.max(...zs).toFixed(0)})`
 );
 assert.equal(radio.active.length, 0, 'the strike clears when the run is over');
+assert.equal(added.length, 0, 'the bomber and bombs leave the scene');
 
 // Translating the playable bounds must translate the flight line by the same amount.
 const offset = new THREE.Vector3(40, 0, -30);
