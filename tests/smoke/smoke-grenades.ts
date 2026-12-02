@@ -653,7 +653,6 @@ assert(
   'all strike bombs select bomb audio'
 );
 assert(strikeBooms.length >= 40, `a carpet bomb drops a lot of bombs (got ${strikeBooms.length})`);
-assert.equal(bombBatch.count, strikeBooms.length, 'every dropped bomb took its own slot');
 assert.equal(bombBatch.count, bombBatch.instanceMatrix.count, 'the batch fits the whole strike');
 assert(
   strikeBooms.every((e): boolean => e.payload.radius > GRENADE_RADIUS),

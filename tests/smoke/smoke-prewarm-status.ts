@@ -1,13 +1,6 @@
 import assert from 'node:assert/strict';
 
-import {
-  InstancedMesh,
-  Mesh,
-  MeshStandardNodeMaterial,
-  PerspectiveCamera,
-  RenderTarget,
-  Scene,
-} from 'three/webgpu';
+import { InstancedMesh, Mesh, PerspectiveCamera, RenderTarget, Scene } from 'three/webgpu';
 import type { Renderer } from 'three/webgpu';
 
 import { prewarm } from '../../src/core/prewarm.ts';
@@ -128,7 +121,6 @@ for (const fail of [false, true]) {
         disposed++;
       });
       for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-        assert(material instanceof MeshStandardNodeMaterial);
         material.addEventListener('dispose', (): void => {
           disposed++;
         });

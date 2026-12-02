@@ -64,63 +64,45 @@ const matGlow = new MeshStandardNodeMaterial({
   emissiveIntensity: 3,
 });
 
-/** Bake a primitive into its place in a merged model: rotate about X, then move. */
-function part(
-  geometry: THREE.BufferGeometry,
-  x: number,
-  y: number,
-  z: number,
-  rotX = 0
-): THREE.BufferGeometry {
-  return geometry.rotateX(rotX).translate(x, y, z);
-}
-
-/** Merge parts into one geometry; `groups` keeps one draw group per part. */
-function merge(parts: THREE.BufferGeometry[], groups = false): THREE.BufferGeometry {
-  const merged = mergeGeometries(parts, groups);
-  for (const geometry of parts) geometry.dispose();
-  return merged;
-}
-
 const QUARTER = Math.PI / 2;
 const ENGINES = [-6.5, 6.5];
 
 /** Shared bomber and bomb models; RadioSystem frees them in dispose(). */
 const GEO = {
   // Group 0 takes matBody, group 1 matDark.
-  plane: merge(
+  plane: mergeGeometries(
     [
-      merge([
-        part(new THREE.CylinderGeometry(0.95, 0.95, 12.5, 12), 0, 0, 0, QUARTER),
-        part(new THREE.BoxGeometry(22, 0.16, 2.8), 0, 0.35, -0.6),
-        part(new THREE.BoxGeometry(7, 0.12, 1.5), 0, 0.4, 5.6),
-        part(new THREE.BoxGeometry(0.12, 2.4, 1.8), 0, 1.7, 5.4),
+      mergeGeometries([
+        new THREE.CylinderGeometry(0.95, 0.95, 12.5, 12).rotateX(QUARTER),
+        new THREE.BoxGeometry(22, 0.16, 2.8).translate(0, 0.35, -0.6),
+        new THREE.BoxGeometry(7, 0.12, 1.5).translate(0, 0.4, 5.6),
+        new THREE.BoxGeometry(0.12, 2.4, 1.8).translate(0, 1.7, 5.4),
       ]),
-      merge([
-        part(new THREE.ConeGeometry(0.95, 3.2, 12), 0, 0, -7.85, -QUARTER),
-        part(new THREE.ConeGeometry(0.7, 1.6, 10), 0, 0, 7.05, QUARTER),
+      mergeGeometries([
+        new THREE.ConeGeometry(0.95, 3.2, 12).rotateX(-QUARTER).translate(0, 0, -7.85),
+        new THREE.ConeGeometry(0.7, 1.6, 10).rotateX(QUARTER).translate(0, 0, 7.05),
         ...ENGINES.map((x): THREE.BufferGeometry =>
-          part(new THREE.CylinderGeometry(0.62, 0.72, 2.6, 12), x, 0.32, -3.8, QUARTER)
+          new THREE.CylinderGeometry(0.62, 0.72, 2.6, 12).rotateX(QUARTER).translate(x, 0.32, -3.8)
         ),
       ]),
     ],
     true
   ),
   // Translucent blur discs stand in for the spinning propellers.
-  props: merge(
+  props: mergeGeometries(
     ENGINES.map((x): THREE.BufferGeometry =>
-      part(new THREE.CircleGeometry(0.95, 14), x, 0.32, -5.1)
+      new THREE.CircleGeometry(0.95, 14).translate(x, 0.32, -5.1)
     )
   ),
   // Nose down. Group 0 takes matBomb, group 1 the tail glow.
-  bomb: merge(
+  bomb: mergeGeometries(
     [
-      merge([
-        part(new THREE.CylinderGeometry(0.16, 0.16, 1.1, 8), 0, 0, 0, QUARTER),
-        part(new THREE.ConeGeometry(0.16, 0.5, 8), 0, 0, 0.8, QUARTER),
-        part(new THREE.ConeGeometry(0.12, 0.35, 8), 0, 0, -0.72, -QUARTER),
+      mergeGeometries([
+        new THREE.CylinderGeometry(0.16, 0.16, 1.1, 8).rotateX(QUARTER),
+        new THREE.ConeGeometry(0.16, 0.5, 8).rotateX(QUARTER).translate(0, 0, 0.8),
+        new THREE.ConeGeometry(0.12, 0.35, 8).rotateX(-QUARTER).translate(0, 0, -0.72),
       ]),
-      part(new THREE.SphereGeometry(0.06, 6, 6), 0, 0, -0.66),
+      new THREE.SphereGeometry(0.06, 6, 6).translate(0, 0, -0.66),
     ],
     true
   ).rotateX(QUARTER),
@@ -135,7 +117,6 @@ function bomberMesh(): THREE.Mesh {
 /** One strike's bombs. A bomb keeps its drop-order slot, and so its motion history. */
 function bombBatch(capacity: number): THREE.InstancedMesh {
   const batch = new THREE.InstancedMesh(GEO.bomb, [matBomb, matGlow], capacity);
-  batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   batch.count = 0;
   batch.frustumCulled = false; // Instances move every frame; the bounds would go stale.
   return batch;
@@ -158,8 +139,8 @@ interface Strike {
   dir: THREE.Vector3;
   speed: number;
   travel: number;
-  /** Travel of the final drop; the strike stays airborne until just past it. */
-  lastDrop: number;
+  /** Bomb lines this strike drops; they also size its batch. */
+  lines: number;
   dropIdx: number;
   bombs: Bomb[];
   /** Every bomb of this strike, in drop order. */
@@ -176,7 +157,7 @@ export class RadioSystem {
   _physics: EngineSystems['physics'] | null = null;
   _player: EngineSystems['player'] | null = null;
   _audio: EngineSystems['audio'] | null = null;
-  /** Active strikes: { plane, bombs, travel, start, dir } */
+  /** Strikes in flight. */
   active: Strike[] = [];
   _warmed: boolean = false;
   _off: (() => void)[] = [];
@@ -213,7 +194,8 @@ export class RadioSystem {
     } catch (error) {
       return { ok: false, error: errorMessage(error) };
     } finally {
-      // Meshes borrow shared geometry/materials; only detach the staging tree.
+      // Meshes borrow shared geometry/materials; free only the warm batch's
+      // instance buffers.
       stage.removeFromParent();
       bombs.dispose();
     }
@@ -258,7 +240,7 @@ export class RadioSystem {
       dir,
       speed: CARPET.planeSpeed,
       travel: 0,
-      lastDrop,
+      lines,
       dropIdx: 0,
       bombs: [],
       batch,
@@ -285,14 +267,13 @@ export class RadioSystem {
       s.plane.position.y = ALTITUDE;
       s.plane.rotation.z = 0.05 + Math.sin(s.travel * 0.11) * 0.035;
 
-      const reached = Math.min(s.travel, s.lastDrop);
-      while (s.dropIdx * CARPET.dropStep <= reached) {
+      while (s.dropIdx < s.lines && s.dropIdx * CARPET.dropStep <= s.travel) {
         s.dropIdx++;
         for (const off of CARPET.lateral) this._dropBomb(s, off);
       }
       // Audio may still be loading on the gesture that launched the strike.
       // Attach at the current plane position once ready; never restart mid-flight.
-      const airborne = s.travel < s.lastDrop + LEAD + 30;
+      const airborne = s.travel < (s.lines - 1) * CARPET.dropStep + LEAD + 30;
       if (airborne) {
         if (!s.engine || s.engine.ended) s.engine = audio?.startAircraft(s.plane.position) ?? null;
         s.engine?.move(s.plane.position, dt <= 0);
@@ -304,6 +285,7 @@ export class RadioSystem {
       }
 
       // Horizontal follow is derived from the bomber; only vy is integrated.
+      if (s.bombs.length) s.batch.instanceMatrix.needsUpdate = true;
       for (let b = s.bombs.length - 1; b >= 0; b--) {
         const bomb = s.bombs[b];
         const p = bomb.position;
@@ -319,7 +301,6 @@ export class RadioSystem {
           s.bombs.splice(b, 1);
         } else s.batch.setMatrixAt(bomb.slot, _matrix.makeTranslation(p));
       }
-      s.batch.instanceMatrix.needsUpdate = true;
 
       if (!airborne && s.bombs.length === 0) {
         this._remove(s);
@@ -331,11 +312,8 @@ export class RadioSystem {
   _dropBomb(s: Strike, lateral: number): void {
     const lx = -s.dir.z * lateral;
     const lz = s.dir.x * lateral;
-    const position = new THREE.Vector3(
-      s.plane.position.x + lx,
-      s.plane.position.y,
-      s.plane.position.z + lz
-    );
+    // The same frame's update places x/z under the bomber.
+    const position = new THREE.Vector3(0, s.plane.position.y, 0);
     s.bombs.push({ slot: s.batch.count++, position, lx, lz, vy: 0, age: 0 });
   }
 
