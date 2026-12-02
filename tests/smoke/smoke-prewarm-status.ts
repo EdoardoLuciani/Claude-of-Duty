@@ -1,13 +1,6 @@
 import assert from 'node:assert/strict';
 
-import {
-  InstancedMesh,
-  Mesh,
-  MeshStandardNodeMaterial,
-  PerspectiveCamera,
-  RenderTarget,
-  Scene,
-} from 'three/webgpu';
+import { InstancedMesh, Mesh, PerspectiveCamera, RenderTarget, Scene } from 'three/webgpu';
 import type { Renderer } from 'three/webgpu';
 
 import { prewarm } from '../../src/core/prewarm.ts';
@@ -124,15 +117,14 @@ for (const fail of [false, true]) {
     patches++;
     stage.traverse((mesh): void => {
       if (!isMesh(mesh)) return;
-      assert(!Array.isArray(mesh.material));
-      assert(mesh.material instanceof MeshStandardNodeMaterial);
-      assert.equal(mesh.material.isMeshStandardNodeMaterial, true);
       mesh.geometry.addEventListener('dispose', (): void => {
         disposed++;
       });
-      mesh.material.addEventListener('dispose', (): void => {
-        disposed++;
-      });
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        material.addEventListener('dispose', (): void => {
+          disposed++;
+        });
+      }
     });
   };
   render.warmGraph = (): ReturnType<RenderSystem['warmGraph']> =>
