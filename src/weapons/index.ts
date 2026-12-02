@@ -83,12 +83,6 @@ interface AmmoSnapshot {
   empty: boolean;
 }
 
-interface WeaponWarmupReport {
-  ok: boolean;
-  graphWarm: Awaited<ReturnType<EngineSystems['render']['warmGraph']>>;
-  skinnedCaster: Awaited<ReturnType<EngineSystems['ai']['prewarmShadowCaster']>> | null;
-}
-
 type WeaponPoseState = Required<ViewState>;
 interface WeaponHudState {
   name: string;
@@ -186,7 +180,6 @@ export class WeaponSystem {
   activeId: WeaponId = 'rifle';
   debugMode: string | null = null;
   disabled: boolean = false;
-  private _warmTask: Promise<WeaponWarmupReport> | null = null;
   _fireTimer: number = 0;
   _burstLeft: number = 0;
   _burstCooldown: number = 0;
@@ -563,49 +556,40 @@ export class WeaponSystem {
     this.stats.tris += tris;
   }
 
-  /** Boot-only native warmup; never run zero-range graph draws during gameplay. */
-  prewarmMaterials(): Promise<WeaponWarmupReport> {
-    if (this._warmTask) return this._warmTask;
-    const render = this.ctx.peek('render');
-    // An early caller may try again after initialization. Once work starts, all
-    // callers share its result, including failure: boot warmup never retries in gameplay.
-    if (!render?.hasGraph() || !this._viewmodel?.grenade.children.length || !this._flashlight)
-      return Promise.reject(new Error('[weapons] warmup graph or viewmodel not ready'));
-    this._warmTask = this._prewarmMaterials(render, this._flashlight.light);
-    return this._warmTask;
-  }
-
-  private async _prewarmMaterials(
-    render: EngineSystems['render'],
-    flashlight: THREE.SpotLight
-  ): Promise<WeaponWarmupReport> {
+  /** Boot-only: stage hidden equipment variants for the shared graph warm. */
+  async prewarmMaterials(): Promise<() => void> {
+    const render = this.ctx.get('render');
+    const flashlight = this._flashlight?.light;
+    if (!render.hasGraph() || !this._viewmodel?.grenade.children.length || !flashlight)
+      throw new Error('[weapons] warmup graph or viewmodel not ready');
+    // Deferred assets must finish before the loading screen is released.
+    await this._restTask;
     const visible: Array<[THREE.Object3D, boolean]> = [];
-    let pickup;
-    let worldGrenade;
-    let graphWarm;
-    const attachments: THREE.Group[] = [];
+    const staged: THREE.Object3D[] = [];
+    const { autoUpdate, needsUpdate } = flashlight.shadow;
+    const cleanup = (): void => {
+      for (const [object, value] of visible) object.visible = value;
+      for (const object of staged) object.removeFromParent();
+      flashlight.shadow.autoUpdate = autoUpdate;
+      flashlight.shadow.needsUpdate = needsUpdate;
+    };
     try {
-      // Deferred assets must finish before the loading screen is released.
-      await this._restTask;
       // The owned source retains warm shader variants between mounted instances.
       for (const asset of Object.values(this._attachments)) {
-        attachments.push(asset.scene);
+        staged.push(asset.scene);
         this.viewmodel.rig.add(asset.scene);
       }
-      if (this._laser) {
-        visible.push([this._laser.mesh, this._laser.mesh.visible]);
-        this._laser.mesh.visible = true;
-      }
+      const reveal = (object: THREE.Object3D): void => {
+        visible.push([object, object.visible]);
+        object.visible = true;
+      };
+      if (this._laser) reveal(this._laser.mesh);
       // Warm both bare and fitted states of the authored slot hardware.
       for (const w of this.viewmodel.weapons.values()) {
         for (const slot of SLOTS) {
           const nodes = slotVisuals(w.model, slot);
-          if (!nodes) continue;
-          for (const node of [nodes.bare, nodes.fitted]) {
-            if (!node) continue;
-            visible.push([node, node.visible]);
-            node.visible = true;
-          }
+          if (nodes?.bare) reveal(nodes.bare);
+          if (nodes?.fitted) reveal(nodes.fitted);
         }
       }
       const groups = [...this.viewmodel.weapons.values()].map((w): THREE.Object3D => w.group);
@@ -614,12 +598,11 @@ export class WeaponSystem {
         this.viewmodel.grenade,
         this.viewmodel.reticle,
         this.viewmodel.reticleRing,
-        this.viewmodel.scopeOverlay
+        this.viewmodel.scopeOverlay,
+        ...staged
       );
-      groups.push(...attachments);
       for (const group of groups) {
-        visible.push([group, group.visible]);
-        group.visible = true;
+        reveal(group);
         render.patchMaterials(group);
       }
       // Discarded magazines need world depth/lighting/shadow variants, not the
@@ -627,32 +610,24 @@ export class WeaponSystem {
       for (const weapon of this.viewmodel.weapons.values()) {
         if (weapon.parts.magazine && !this._magPools.has(weapon.id)) this._magProxy(weapon);
       }
-      for (const { group } of this._droppedMags) {
-        visible.push([group, group.visible]);
-        group.visible = true;
-      }
-      pickup = this._pickups?._makeVisual();
-      if (pickup) {
-        this.ctx.scene.add(pickup);
-        render.patchMaterials(pickup);
-      }
+      for (const { group } of this._droppedMags) reveal(group);
       // A held instance alone misses the world depth and lighting shader variants.
-      worldGrenade = this.createGrenade();
-      this.ctx.scene.add(worldGrenade);
-      render.patchMaterials(worldGrenade);
-      // Include the temporary pickup and dropped magazines in the flashlight's
-      // real shadow pass, not only in the CSM warmup while the light is off.
-      graphWarm = await render.prewarmLightShadow(flashlight);
-    } finally {
-      for (const [group, value] of visible) group.visible = value;
-      pickup?.removeFromParent();
-      worldGrenade?.removeFromParent();
-      for (const attachment of attachments) attachment.removeFromParent();
+      const pickup = this._pickups?._makeVisual();
+      for (const object of [pickup, this.createGrenade()]) {
+        if (!object) continue;
+        staged.push(object);
+        this.ctx.scene.add(object);
+        render.patchMaterials(object);
+      }
+      // Draw every staged caster, including AI skinned meshes, into the
+      // flashlight's real shadow pass, not only the CSM while the light is off.
+      flashlight.shadow.autoUpdate = true;
+      flashlight.shadow.needsUpdate = true;
+    } catch (error) {
+      cleanup();
+      throw error;
     }
-    // Survival also needs the skinned caster in the flashlight's shadow pass.
-    const skinnedCaster = (await this.ctx.peek('ai')?.prewarmShadowCaster(flashlight)) ?? null;
-    flashlight.shadow.needsUpdate = false;
-    return { ok: skinnedCaster?.ok ?? true, graphWarm, skinnedCaster };
+    return cleanup;
   }
 
   _requireState(id: WeaponId): WeaponState {

@@ -27,6 +27,7 @@ import { createHdrMeter } from './meter-webgpu.ts';
 import { VIEW_LIGHTING, updateViewLighting } from './view-lighting.ts';
 import { createVolumetricShadow } from './volumetric-shadow.ts';
 import { warmFrame } from './warm-frame.ts';
+import { compilePipelinesAsync } from './webgpu-device.ts';
 import { createWebGpuRenderer } from './webgpu-device.ts';
 import { createWorldViewPipeline } from './webgpu-pipeline.ts';
 import type { FogInputs, PipelineOptions, PostPass } from './webgpu-pipeline.ts';
@@ -406,21 +407,6 @@ export class RenderSystem {
   removeLight(light: DirectionalLight | PointLight): void {
     this.lights = this.lights.filter((l): boolean => l.light !== light);
   }
-  async prewarmLightShadow(
-    light: DirectionalLight | SpotLight
-  ): ReturnType<RenderSystem['warmGraph']> {
-    const { autoUpdate, needsUpdate } = light.shadow;
-    try {
-      // Actual forward/MRT/shadow variants, including the caller's skinned
-      // stand-in. Zero draw ranges: no geometry, clock/RNG or light-ID changes.
-      light.shadow.autoUpdate = true;
-      light.shadow.needsUpdate = true;
-      return await this.warmGraph();
-    } finally {
-      light.shadow.autoUpdate = autoUpdate;
-      light.shadow.needsUpdate = needsUpdate;
-    }
-  }
   setEnvMap(texture: Texture): void {
     this.ctx.scene.environment = texture;
     this.ctx.viewScene.environment = texture;
@@ -548,21 +534,24 @@ export class RenderSystem {
       // TRAA uses 32 jitter phases. Complete the cycle so gameplay starts
       // at the same phase as a cold graph, without resetting private fields.
       const frames = graph.taaPass ? 32 : 2;
-      for (let i = 0; i < frames; i++) {
-        // Prime pipeline/TAA callbacks before any scene shader is built. Its
-        // velocity node must already reference the unjittered projection.
-        if (i === 0) for (const [pass] of passFlags) pass.opaque = pass.transparent = false;
-        else
-          for (const [pass, opaque, transparent] of passFlags) {
-            pass.opaque = opaque;
-            pass.transparent = transparent;
-          }
-        await warmFrame(
-          (): void => graph.render(),
-          this._warmAbort.signal,
-          started + WARM_GRAPH_TIMEOUT_MS
-        );
-      }
+      // Native pipelines compile in parallel while the jitter cycle draws.
+      await compilePipelinesAsync(this.renderer, async (): Promise<void> => {
+        for (let i = 0; i < frames; i++) {
+          // Prime pipeline/TAA callbacks before any scene shader is built. Its
+          // velocity node must already reference the unjittered projection.
+          if (i === 0) for (const [pass] of passFlags) pass.opaque = pass.transparent = false;
+          else
+            for (const [pass, opaque, transparent] of passFlags) {
+              pass.opaque = opaque;
+              pass.transparent = transparent;
+            }
+          await warmFrame(
+            (): void => graph.render(),
+            this._warmAbort.signal,
+            started + WARM_GRAPH_TIMEOUT_MS
+          );
+        }
+      });
     } catch (error) {
       this._warmAbort.abort(error);
       if (!this._disposing) this.ctx.engine.fail('render', 'prewarm', error);
@@ -607,10 +596,7 @@ export class RenderSystem {
     };
   }
 
-  async prewarmMaterials(): Promise<{
-    ok: true;
-    graphWarm: { ms: number; geometries: number; frameUnchanged: boolean };
-  }> {
+  prewarmMaterials(): void {
     // Warm the same stable sky proxy and CSM/light variants as gameplay.
     this._syncSun(this.ctx);
     const key = this.activeSun;
@@ -624,8 +610,7 @@ export class RenderSystem {
     if (!meter) throw new Error('[render] HDR meter was not created');
     meter.warm();
     // Direct scene compiles use a different context from the production passes.
-    // The zero-range graph warm below covers world/view, CSM, MRT and post.
-    return { ok: true, graphWarm: await this.warmGraph() };
+    // prewarm() then covers world/view, CSM, MRT and post with one graph warm.
   }
   async dispose(): Promise<void> {
     this._disposing = true;

@@ -188,6 +188,8 @@ try {
   });
   owner.renderer = fixture<Renderer>({
     ...rendererProps,
+    // Not a WebGPU backend: warm draws keep synchronous pipeline creation.
+    backend: fixture<Renderer['backend']>({}),
     xr: fixture<Renderer['xr']>({ enabled: true }),
     shadowMap: { enabled: true, transmitted: false, type: 1 },
     toneMapping: 4,

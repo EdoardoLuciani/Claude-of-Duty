@@ -27,7 +27,7 @@ import { WorldSystem } from './world/index.ts';
 
 declare global {
   interface Window {
-    __PREWARM__?: Awaited<ReturnType<typeof prewarm>> | { ok: false; reason: string };
+    __PREWARM__?: Awaited<ReturnType<typeof prewarm>>;
     __READY__?: boolean;
     __ENGINE__?: Engine;
   }
@@ -148,7 +148,7 @@ async function bootSession(map: PlayableMap): Promise<void> {
   window.__STARTUP__.stage('Preparing graphics…');
   const warmup =
     params.get('prewarm') === '0'
-      ? { ok: false, reason: 'disabled by ?prewarm=0' }
+      ? { ok: false as const, reason: 'disabled by ?prewarm=0' }
       : await prewarm(engine);
   // Publish the same report on failure too; readiness remains strictly gated below.
   window.__PREWARM__ = warmup;

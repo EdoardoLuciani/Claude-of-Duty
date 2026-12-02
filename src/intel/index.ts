@@ -447,9 +447,8 @@ export class IntelSystem {
     this.budget = this.ctx.config.deterministic ? 0 : rollBudget(this.rng);
   }
 
-  /** Compile pooled props at boot without spawning, consuming RNG or drawing. */
-  async prewarmMaterials(ctx: IntelContext = this.ctx): Promise<{ ok: true }> {
-    const render = ctx.get('render');
+  /** Stage a pooled prop for the boot graph warm without spawning or consuming RNG. */
+  prewarmMaterials(ctx: IntelContext = this.ctx): () => void {
     const first = this._pool.at(0);
     if (!first) throw new Error('[intel] prewarm needs a pooled cache');
     const group = first.group;
@@ -457,17 +456,12 @@ export class IntelSystem {
       visible = group.visible;
     group.visible = true;
     ctx.scene.add(group);
-    try {
-      render.patchMaterials(group);
-      // Prime the actual world, unlit MRT and shadow variants without drawing
-      // geometry or toggling native light identities. No temporary WebGL target.
-      await render.warmGraph();
-    } finally {
+    ctx.get('render').patchMaterials(group);
+    return (): void => {
       group.visible = visible;
       group.removeFromParent();
       parent?.add(group);
-    }
-    return { ok: true };
+    };
   }
 
   dispose(): void {

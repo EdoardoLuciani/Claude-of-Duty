@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 
 import * as THREE from 'three/webgpu';
 
-import type { AiSystem } from '../../src/ai/index.ts';
 import type { Engine } from '../../src/core/engine.ts';
 import { prewarm } from '../../src/core/prewarm.ts';
 import { Rng } from '../../src/core/rng.ts';
@@ -48,16 +47,8 @@ grenade.visible = false;
 const scene = new THREE.Scene(),
   viewScene = new THREE.Scene();
 viewScene.add(group, radio, scopeOverlay, reticle, grenade);
-let calls = 0,
-  finish: (report: Awaited<ReturnType<RenderSystem['warmGraph']>>) => void = (): never => {
-    throw Error('warmup resolver missing');
-  };
 const flashlight = new THREE.SpotLight();
-const skinnedCaster = {
-  ok: true,
-  skinnedShadowDraws: 1,
-  graphWarm: { ms: 3, geometries: 1, frameUnchanged: true },
-};
+flashlight.shadow.autoUpdate = false;
 const weapon = fixture<WeaponEntry>({
   id: 'rifle',
   group,
@@ -80,47 +71,59 @@ system._flashlight = fixture<WeaponFlashlight>({ light: flashlight });
 system.rng = new Rng(1);
 system.rng.signed = (): never => assert.fail('warmup consumed gameplay RNG');
 let graphReady = true;
+const assertStaged = (): void => {
+  assert(irons.visible && ironsRemoved.visible, 'warm both independent iron-sight variants');
+  assert(muzzleDevice.visible && muzzleAdapter.visible, 'warm both muzzle states');
+  assert.equal(scene.children.length, 4);
+  const worldGrenade = scene.children.at(-1);
+  assert(worldGrenade instanceof THREE.Mesh && worldGrenade !== heldGrenade);
+  assert.equal(system._grenades.length, 0, 'warmup must not spawn live grenades');
+  assert.equal(system.pickups.items.length, 0);
+  assert.equal(system.pickups._nextId, 1);
+  assert(scene.children.every((o): boolean => o.visible));
+  assert(
+    scopeOverlay.visible && reticle.visible && reticleRing.visible && grenade.visible,
+    'hidden optics/grenade ancestors must be warmed'
+  );
+  assert(
+    flashlight.shadow.autoUpdate && flashlight.shadow.needsUpdate,
+    'hidden pickups, magazines and skinned casters need flashlight shadow variants'
+  );
+};
+const assertRestored = (): void => {
+  assert.equal(radio.visible, false);
+  assert.equal(group.visible, false);
+  assert(irons.visible);
+  assert.equal(ironsRemoved.visible, false);
+  assert(muzzleDevice.visible);
+  assert.equal(muzzleAdapter.visible, false, 'restore the base muzzle after warmup');
+  assert.equal(scopeOverlay.visible || reticle.visible, false);
+  assert.equal(grenade.visible, false);
+  assert.equal(reticleRing.visible, false);
+  assert.equal(scene.children.length, 2, 'temporary ammo visual was removed');
+  assert(system._droppedMags.every((p): boolean => !p.group.visible));
+  assert.equal(flashlight.shadow.autoUpdate, false);
+  assert.equal(flashlight.shadow.needsUpdate, false);
+  assert.equal(system.pickups.items.length, 0);
+  assert.equal(system.pickups._nextId, 1);
+};
+let graphs = 0,
+  failGraph = false;
 const render = fixture<RenderSystem>({
   hasGraph: (): boolean => graphReady,
   patchMaterials(): void {},
-  prewarmLightShadow(light): ReturnType<RenderSystem['warmGraph']> {
-    assert.equal(light, flashlight, 'hidden pickups and magazines need flashlight variants');
-    return render.warmGraph();
-  },
-  warmGraph(): ReturnType<RenderSystem['warmGraph']> {
-    calls++;
-    assert(irons.visible && ironsRemoved.visible, 'warm both independent iron-sight variants');
-    assert(muzzleDevice.visible && muzzleAdapter.visible, 'warm both muzzle states');
-    assert.equal(scene.children.length, 4);
-    const worldGrenade = scene.children.at(-1);
-    assert(worldGrenade instanceof THREE.Mesh && worldGrenade !== heldGrenade);
-    assert.equal(system._grenades.length, 0, 'warmup must not spawn live grenades');
-    assert.equal(system.pickups.items.length, 0);
-    assert.equal(system.pickups._nextId, 1);
-    assert(scene.children.every((o): boolean => o.visible));
-    assert(
-      scopeOverlay.visible && reticle.visible && reticleRing.visible && grenade.visible,
-      'hidden optics/grenade ancestors must be warmed'
-    );
-    return new Promise<Awaited<ReturnType<RenderSystem['warmGraph']>>>((resolve): void => {
-      finish = resolve;
-    });
+  async warmGraph(): ReturnType<RenderSystem['warmGraph']> {
+    graphs++;
+    assertStaged();
+    if (failGraph) throw new Error('intentional warmup failure');
+    return { ms: 0, geometries: 0, frameUnchanged: true };
   },
 });
 system.ctx = createTestContext({
   scene,
   viewScene,
   viewCamera: new THREE.PerspectiveCamera(),
-  providers: {
-    ai: fixture<AiSystem>({
-      async prewarmShadowCaster(light): ReturnType<AiSystem['prewarmShadowCaster']> {
-        assert.equal(light, flashlight, 'the skinned caster needs the same flashlight variant');
-        assert.equal(scene.children.length, 2, 'temporary ammo visual was removed first');
-        return skinnedCaster;
-      },
-    }),
-    render,
-  },
+  providers: { render },
 });
 system.pickups = ammoPickupFixture(system);
 let loaded = (): void => {
@@ -130,41 +133,17 @@ system._restTask = new Promise<void>((resolve): void => {
   loaded = resolve;
 });
 graphReady = false;
-await assert.rejects(system.prewarmMaterials(), /not ready/, 'early calls must not report success');
+await assert.rejects(system.prewarmMaterials(), /not ready/, 'early calls must not stage');
 graphReady = true;
 const pending = system.prewarmMaterials();
-const concurrent = system.prewarmMaterials();
-assert.equal(concurrent, pending, 'concurrent callers share the same work');
-let settled = false;
-void concurrent.then((): void => {
-  settled = true;
-});
 await Promise.resolve();
-assert.equal(settled, false, 'concurrent callers must wait for completion');
-assert.equal(calls, 0, 'boot awaits deferred assets before warming');
-assert.equal(scene.children.length, 0);
+assert.equal(scene.children.length, 0, 'boot awaits deferred assets before staging');
 loaded();
-await Promise.resolve();
-assert.equal(calls, 1);
-assert.equal(muzzleAdapter.visible, true, 'muzzle adapter remains warm until completion');
-const graphWarm = { ms: 12, geometries: 8, frameUnchanged: true };
-finish(graphWarm);
-const report = await pending;
-assert.deepEqual(report, { ok: true, graphWarm, skinnedCaster });
-assert.equal(system.prewarmMaterials(), pending, 'completed work stays cached');
-assert.equal(calls, 1, 'completion never repeats native warmup');
-assert.equal(radio.visible, false);
-assert.equal(group.visible, false);
-assert(irons.visible);
-assert.equal(ironsRemoved.visible, false);
-assert(muzzleDevice.visible);
-assert.equal(muzzleAdapter.visible, false, 'restore the base muzzle after warmup');
-assert.equal(scopeOverlay.visible || reticle.visible, false);
-assert.equal(grenade.visible, false);
-assert.equal(reticleRing.visible, false);
-assert.equal(scene.children.length, 2, 'temporary ammo visual was removed');
+const cleanup = await pending;
+assertStaged();
+cleanup();
+assertRestored();
 for (const p of system._droppedMags) {
-  assert.equal(p.group.visible, false);
   assert.equal(p.group.parent, scene);
   assert.equal(p.body, null);
   assert.equal(p.until, 0);
@@ -173,43 +152,19 @@ for (const p of system._droppedMags) {
   assert.equal(mesh.geometry, geometry);
   assert.equal(mesh.material, material);
 }
-// Failure restores visibility and leaves an existing pool/body untouched.
-const failedSystem = new WeaponSystem();
-failedSystem.createGrenade = (): THREE.Mesh => system.createGrenade();
-failedSystem.ctx = system.ctx;
-failedSystem.viewmodel = system.viewmodel;
-failedSystem._flashlight = system._flashlight;
-failedSystem.pickups = system.pickups;
-failedSystem._restTask = Promise.resolve();
-failedSystem._droppedMags = system._droppedMags;
-failedSystem._magPools = system._magPools;
+// The coordinator owns the graph warm and status; failure still restores
+// visibility and leaves an existing pool/body untouched.
 const body = fixture<NonNullable<(typeof system._droppedMags)[number]['body']>>({});
 system._droppedMags[0].body = body;
-failedSystem.physics = fixture<PhysicsSystem>({
+system.physics = fixture<PhysicsSystem>({
   removeRigidBody: (): never => assert.fail('warmup removed live debris'),
 });
-const failure = new Error('intentional warmup failure');
-let failures = 0;
-render.warmGraph = async (): ReturnType<RenderSystem['warmGraph']> => {
-  failures++;
-  throw failure;
-};
-const failed = failedSystem.prewarmMaterials();
-const failedConcurrent = failedSystem.prewarmMaterials();
-assert.equal(failedConcurrent, failed);
-await assert.rejects(failed, (error: unknown): boolean => error === failure);
-assert.equal(failedSystem.prewarmMaterials(), failed, 'failed boot work stays failed');
-assert.equal(failures, 1, 'failed warmup must not retry during gameplay');
-// The coordinator, not the weapon operation, owns status/error presentation.
 render.renderer = fixture<THREE.Renderer>({
   getRenderTarget: (): null => null,
   setRenderTarget(): void {},
 });
-const cases: [WeaponSystem, boolean][] = [
-  [system, true],
-  [failedSystem, false],
-];
-for (const [provider, ok] of cases) {
+for (const fail of [false, true]) {
+  failGraph = fail;
   const summary = await prewarm(
     fixture<Engine>({
       error: null,
@@ -217,28 +172,16 @@ for (const [provider, ok] of cases) {
       scene,
       viewScene,
       ctx: system.ctx,
-      registry: fixture<Engine['registry']>({ ordered: [provider] }),
+      registry: fixture<Engine['registry']>({ ordered: [system] }),
     })
   );
-  assert(summary.hooks);
-  assert.equal(summary.ok, ok);
-  if (ok) assert.equal(summary.hooks.weapons, report);
-  else assert.deepEqual(summary.hooks.weapons, { ok: false, reason: failure.message });
+  assert.equal(summary.ok, !fail);
+  if (!summary.ok) assert.equal(summary.reason, 'intentional warmup failure');
+  assertRestored();
 }
-assert.equal(failures, 1);
-assert(muzzleDevice.visible);
-assert.equal(muzzleAdapter.visible, false, 'failed warmup restores the muzzle too');
-assert.equal(radio.visible, false);
-assert.equal(group.visible, false);
-assert(system._droppedMags.every((p): boolean => !p.group.visible));
-assert.equal(scopeOverlay.visible || reticle.visible, false);
-assert.equal(grenade.visible, false);
-assert.equal(reticleRing.visible, false);
+assert.equal(graphs, 2, 'one graph warm per boot');
 assert.equal(system._droppedMags[0].body, body);
-assert.equal(scene.children.length, 2);
-assert.equal(system.pickups.items.length, 0);
-assert.equal(system.pickups._nextId, 1);
 system.pickups.dispose();
 geometry.dispose();
 material.dispose();
-console.log('magazine prewarm ownership/concurrency/failure restoration passed');
+console.log('magazine prewarm staging/flashlight/failure restoration passed');

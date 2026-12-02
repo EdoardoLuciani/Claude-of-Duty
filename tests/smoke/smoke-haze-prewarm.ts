@@ -21,7 +21,7 @@ const camera = new THREE.PerspectiveCamera(),
   target = new THREE.RenderTarget(),
   original = new THREE.RenderTarget();
 const haze = fixture<HazeSystem>({
-  prewarm: captureMethod(HazeSystem.prototype, 'prewarm'),
+  stageWarmup: captureMethod(HazeSystem.prototype, 'stageWarmup'),
   render: captureMethod(HazeSystem.prototype, 'render'),
   rt: target,
   scene,
@@ -29,22 +29,15 @@ const haze = fixture<HazeSystem>({
   _live: false,
 });
 let current: THREE.RenderTarget | null = original;
-let alpha = 0.4,
-  fail = false,
-  draws = 0;
-const color = new THREE.Color(0.1, 0.2, 0.3),
-  saved = color.clone();
+let draws = 0;
 const renderer = fixture<Renderer>({
   getRenderTarget: (): THREE.RenderTarget | null => current,
   setRenderTarget: (value): void => {
     current = value;
   },
-  getClearColor: (out): THREE.Color => out.copy(color),
-  getClearAlpha: (): number => alpha,
-  setClearColor: (value, a = alpha): void => {
-    color.set(value);
-    alpha = a;
-  },
+  getClearColor: (out): THREE.Color => out,
+  getClearAlpha: (): number => 0,
+  setClearColor(): void {},
   clear(): void {},
   render(s, c): void {
     draws++;
@@ -54,33 +47,17 @@ const renderer = fixture<Renderer>({
     assert.equal(geometry.drawRange.count, 0);
     assert.equal(geometry.instanceCount, 1);
     assert.equal(mesh.visible, true);
-    if (fail) throw new Error('intentional haze warm failure');
   },
 });
-for (const graph of [false, true])
-  for (const bad of [false, true]) {
-    fail = bad;
-    const draw = graph
-      ? async (): ReturnType<
-          import('../../src/render/index-webgpu.ts').RenderSystem['warmGraph']
-        > => {
-          await Promise.resolve();
-          haze.render(renderer, camera);
-          return { ms: 0, geometries: 1, frameUnchanged: true };
-        }
-      : null;
-    const result = await haze.prewarm(renderer, camera, draw);
-    assert.equal(result.ok, !bad);
-    if (bad) assert.match(result.error ?? '', /intentional haze warm failure/);
-    assert.equal(current, original);
-    assert.deepEqual(color, saved);
-    assert.equal(alpha, 0.4);
-    assert.deepEqual(geometry.drawRange, { start: 2, count: 9 });
-    assert.equal(geometry.instanceCount, 7);
-    assert.equal(mesh.visible, false);
-    assert.equal(haze._live, false);
-  }
-assert.equal(draws, 4);
+// The shared graph warm draws the staged sprites: zero vertices, one instance.
+const restore = haze.stageWarmup();
+haze.render(renderer, camera);
+restore();
+assert.equal(draws, 1);
+assert.deepEqual(geometry.drawRange, { start: 2, count: 9 });
+assert.equal(geometry.instanceCount, 7);
+assert.equal(mesh.visible, false);
+assert.equal(haze._live, false);
 geometry.dispose();
 material.dispose();
-console.log('haze native zero-range warmup and failure restoration passed');
+console.log('haze native zero-range warmup staging and restoration passed');

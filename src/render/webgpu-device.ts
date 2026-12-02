@@ -43,3 +43,26 @@ export async function createWebGpuRenderer(
   }
   return renderer;
 }
+
+/** Create native render pipelines asynchronously while `draw` runs, then await
+ * them all; Dawn compiles them in parallel. Draws skip pipelines that are not
+ * ready yet, so this suits warmup draws only, never gameplay frames. */
+export async function compilePipelinesAsync(
+  renderer: Renderer,
+  draw: () => Promise<void>
+): Promise<void> {
+  const backend = renderer.backend;
+  if (!(backend instanceof WebGPUBackend)) return draw();
+  const utils = backend.pipelineUtils;
+  const create = utils.createRenderPipeline.bind(utils);
+  const pending: Array<Promise<void>> = [];
+  utils.createRenderPipeline = (renderObject, promises): void =>
+    create(renderObject, promises ?? pending);
+  try {
+    await draw();
+  } finally {
+    utils.createRenderPipeline = create;
+  }
+  // Three resolves each promise even when its pipeline fails, after logging it.
+  await Promise.all(pending);
+}

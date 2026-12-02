@@ -310,9 +310,9 @@ export class FxSystem {
    * Compile real FX meshes without reparenting them or spawning particles.
    * Haze separately warms its actual RG-target context with zero draw ranges.
    */
-  async prewarmMaterials(): Promise<{ ok: boolean; reason?: string; haze?: unknown }> {
+  async prewarmMaterials(): Promise<() => void> {
     const renderer = this.render?.renderer;
-    if (!renderer) return { ok: false, reason: 'no renderer' };
+    if (!renderer) throw new Error('[fx] prewarm needs a renderer');
     const ctx = this.ctx;
 
     // Reaching the viewmodel layers means attaching them; see the note in init().
@@ -349,13 +349,7 @@ export class FxSystem {
     }
     // The refraction sprites live in the haze system's own private scene, which
     // no scene-graph walk from outside can reach.
-    const render = this.render;
-    const haze = await this.hazeSys.prewarm(
-      renderer,
-      ctx.camera,
-      render ? (): ReturnType<EngineSystems['render']['warmGraph']> => render.warmGraph() : null
-    );
-    return { ok: haze.ok, haze };
+    return this.hazeSys.stageWarmup();
   }
 
   /** View-scene spill tracks the viewmodel key for consistent relative brightness.

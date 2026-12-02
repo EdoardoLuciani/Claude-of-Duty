@@ -3,8 +3,6 @@ import { Fn, clamp, screenUV, uniform, uniformTexture, vec2, vec4 } from 'three/
 import type { Node, Renderer } from 'three/webgpu';
 import type { JoinNode } from 'three/webgpu';
 
-import { errorMessage } from '../core/guards.ts';
-import type { RenderSystem } from '../render/index-webgpu.ts';
 import { P } from './atlas.ts';
 import { ParticleLayer, resetSpawn, setSpawnPosition } from './particles.ts';
 
@@ -44,7 +42,6 @@ export class HazeSystem {
   enabled: boolean = true;
   rt: THREE.RenderTarget | null = null;
   size: THREE.Vector2 = new THREE.Vector2(1, 1);
-  _warmCam: THREE.Camera | null = null;
   _warp: Node<'vec4'> | null = null;
   _warpColor: ColorTextureNode | null = null;
 
@@ -66,47 +63,26 @@ export class HazeSystem {
     this.distortTexNode.name = 'fx-distort-sample';
   }
 
-  /** Warm offset sprites in their actual target without drawing geometry. */
-  async prewarm(
-    renderer: Renderer,
-    camera: THREE.Camera | null | undefined = this._camera,
-    drawGraph: RenderSystem['warmGraph'] | null = null
-  ): Promise<
-    | { ok: boolean; reason: string; error?: undefined }
-    | { ok: boolean; reason?: undefined; error?: undefined }
-    | { ok: boolean; error: string; reason?: undefined }
-  > {
-    if (!this.rt) return { ok: false, reason: 'target not ready' };
-    const cam = camera ?? (this._warmCam ??= new THREE.PerspectiveCamera());
+  /** Stage both transparent sides of the offset sprites for the boot graph
+   * warm (nesting depth is part of Three's render-context key): zero vertices,
+   * no particles. Returns the restore. */
+  stageWarmup(): () => void {
+    if (!this.rt) throw new Error('[haze] target not ready');
     const geometry = this.layer.geometry,
       { start, count } = geometry.drawRange;
     const instances = geometry.instanceCount,
       visible = this.layer.mesh.visible,
       live = this._live;
-    const target = renderer.getRenderTarget(),
-      color = renderer.getClearColor(new THREE.Color());
-    const alpha = renderer.getClearAlpha();
-    try {
-      // Gameplay warms through the real graph: nesting depth is part of Three's
-      // render-context key. Standalone previews can draw the private target.
-      // Exercise both transparent sides with zero vertices and no particles.
-      geometry.setDrawRange(0, 0);
-      geometry.instanceCount = 1;
-      this.layer.mesh.visible = true;
-      this._live = true;
-      if (drawGraph) await drawGraph();
-      else this.render(renderer, cam);
-      return { ok: true };
-    } catch (error) {
-      return { ok: false, error: errorMessage(error) };
-    } finally {
+    geometry.setDrawRange(0, 0);
+    geometry.instanceCount = 1;
+    this.layer.mesh.visible = true;
+    this._live = true;
+    return (): void => {
       geometry.setDrawRange(start, count);
       geometry.instanceCount = instances;
       this.layer.mesh.visible = visible;
       this._live = live;
-      renderer.setClearColor(color, alpha);
-      renderer.setRenderTarget(target);
-    }
+    };
   }
 
   resize(w: number, h: number): void {
