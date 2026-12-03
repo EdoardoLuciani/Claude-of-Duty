@@ -169,28 +169,40 @@ function parallaxUV(
   dy.assign(dFdy(uv0));
   const height = (at: Node<'vec2'>): Node<'float'> => texture(map, at).grad(dx, dy).a.oneMinus();
   If(depthNode.greaterThan(0).and(fade.greaterThan(0.001)), (): void => {
-    const nl = max(mix(float(maxLayers), 8, clamp(abs(vt.z), 0, 1)).mul(fade), 4).toVar();
-    const layer = float(1).div(nl).toVar();
-    const stepUv = vt.xy
+    const travel = vt.xy
       .div(max(abs(vt.z), 0.3))
       .mul(depth)
       .mul(fade)
-      .mul(layer)
       .toVar();
+    // Invert the screen-to-UV gradients to measure the full relief offset in pixels.
+    // Keep the authored budget up close; don't march in subpixel increments.
+    const det = dx.x.mul(dy.y).sub(dx.y.mul(dy.x)).abs();
+    const pixels = vec2(
+      travel.x.mul(dy.y).sub(travel.y.mul(dy.x)),
+      dx.x.mul(travel.y).sub(dx.y.mul(travel.x))
+    )
+      .length()
+      .div(max(det, 1e-20));
+    const budget = max(mix(float(maxLayers), 8, clamp(abs(vt.z), 0, 1)).mul(fade), 4);
+    const nl = pixels.clamp(1, budget).toVar();
+    const layer = float(1).div(nl).toVar();
+    const stepUv = travel.mul(layer).toVar();
     const cur = float(0).toVar();
     const h = height(coords).toVar();
+    const lastHeight = float(0).toVar();
     Loop(48, ({ i }): void => {
       // Break appends itself to the TSL stack; returning it appends it twice.
       If(cur.greaterThanEqual(h).or(float(i).greaterThanEqual(nl)), (): void => {
         Break();
       });
+      lastHeight.assign(h);
       coords.subAssign(stepUv);
       h.assign(height(coords));
       cur.addAssign(layer);
     });
     const prev = coords.add(stepUv);
     const after = h.sub(cur);
-    const before = height(prev).sub(cur).add(layer);
+    const before = lastHeight.sub(cur).add(layer);
     // At a crossing after <= 0 and before >= 0. Negate both terms so the
     // epsilon guard cannot turn the negative denominator positive.
     const mixWeight = clamp(after.negate().div(max(before.sub(after), 0.0001)), 0, 1);
