@@ -46,6 +46,8 @@ interface Cascade {
   camera: GPUBuffer;
   depth: GPUTexture | null;
   pass: GPURenderPassDescriptor | null;
+  visible: Uint8Array;
+  bundles: GPURenderBundle[];
 }
 
 const SHADER = /* wgsl */ `
@@ -229,6 +231,8 @@ export class StaticShadowPass {
         }),
         depth: null,
         pass: null,
+        visible: new Uint8Array(this.draws.length),
+        bundles: [],
       });
     }
   }
@@ -367,16 +371,41 @@ export class StaticShadowPass {
     this.viewProjection.set(this.matrix.elements);
     const device = this.device;
     device.queue.writeBuffer(cascade.camera, 0, this.viewProjection);
+    // Only the camera uniform changes while the same casters remain in view.
+    // Replay their commands, not the depth: dynamic casters still draw every frame.
+    let changed = cascade.bundles.length === 0;
+    for (let i = 0; i < draws.length; i++) {
+      const draw = draws[i];
+      const visible =
+        draw.shown && (!draw.sphere || this.frustum.intersectsSphere(draw.sphere)) ? 1 : 0;
+      if (visible !== cascade.visible[i]) {
+        cascade.visible[i] = visible;
+        changed = true;
+      }
+    }
+    if (changed) cascade.bundles[0] = this._record(cascade, texture.format);
     const encoder = device.createCommandEncoder();
     const pass = encoder.beginRenderPass(cascade.pass);
+    pass.executeBundles(cascade.bundles);
+    pass.end();
+    this.submit[0] = encoder.finish();
+    device.queue.submit(this.submit);
+  }
+
+  _record(cascade: Cascade, format: GPUTextureFormat): GPURenderBundle {
+    const pass = this.device.createRenderBundleEncoder({
+      colorFormats: [],
+      depthStencilFormat: format,
+    });
     pass.setBindGroup(0, cascade.group);
     let pipeline: GPURenderPipeline | null = null,
       cutout: Cutout | null = null,
       position: GPUBuffer | null = null,
       uv: GPUBuffer | null = null,
       index: GPUBuffer | null = null;
-    for (const draw of draws) {
-      if (!draw.shown || (draw.sphere && !this.frustum.intersectsSphere(draw.sphere))) continue;
+    for (let i = 0; i < this.draws.length; i++) {
+      if (!cascade.visible[i]) continue;
+      const draw = this.draws[i];
       if (draw.pipeline !== pipeline) pass.setPipeline((pipeline = draw.pipeline!));
       if (draw.cutout && draw.cutout !== cutout) pass.setBindGroup(1, (cutout = draw.cutout).group);
       if (draw.position !== position) pass.setVertexBuffer(0, (position = draw.position));
@@ -384,9 +413,7 @@ export class StaticShadowPass {
       if (draw.index !== index) pass.setIndexBuffer((index = draw.index), draw.format);
       pass.drawIndexed(draw.count, draw.instances, draw.start, 0, draw.base);
     }
-    pass.end();
-    this.submit[0] = encoder.finish();
-    device.queue.submit(this.submit);
+    return pass.finish();
   }
 
   dispose(): void {

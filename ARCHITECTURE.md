@@ -273,7 +273,8 @@ loads that depth and draws the static casters. It mirrors Three's caster rules
 (visibility, `castShadow`, layer 1, frustum culling, shadow side); materials report
 their caster coverage via `shadowCutout()`. The boot graph warm installs it: it binds
 Three's uploaded geometry buffers and captures transforms, instances and cutout
-parameters once, so world meshes stay static after load. Without that warm, Three draws
+parameters once, so world meshes stay static after load. Each cascade reuses its draw commands
+while its visible caster set is unchanged; its camera and depth still update. Without that warm, Three draws
 every caster. Surfaces whose mask needs their node graph stay in Three's pass. `tests/e2e/world-smoke.ts` checks
 cascade depth parity against Three.
 The marched fog inscatter runs at half resolution with depth-aware upsampling;
