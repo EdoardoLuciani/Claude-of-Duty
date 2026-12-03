@@ -45,7 +45,7 @@ declare module 'three/src/renderers/common/Backend.js' {
   export default interface Backend {
     createRenderPipeline(renderObject: unknown, promises: Array<Promise<void>> | null): void;
     // DataMap: the backend's per-resource record, e.g. a texture's GPUTexture.
-    get(object: object): { texture?: unknown };
+    get(object: object): { texture?: unknown; buffer?: unknown };
   }
 }
 
@@ -64,4 +64,13 @@ declare module 'three/examples/jsm/csm/CSMShadowNode.js' {
   export interface CSMShadowNode {
     _shadowNodes: Array<import('three/src/nodes/lighting/ShadowNode.js').default>;
   }
+}
+
+// The DOM lib types GPU devices and descriptors but omits the flag namespaces.
+declare global {
+  const GPUBufferUsage: Readonly<
+    Record<'MAP_READ' | 'COPY_SRC' | 'COPY_DST' | 'UNIFORM' | 'STORAGE', number>
+  >;
+  const GPUShaderStage: Readonly<Record<'VERTEX' | 'FRAGMENT', number>>;
+  const GPUMapMode: Readonly<Record<'READ', number>>;
 }

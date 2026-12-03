@@ -4,6 +4,7 @@ import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts'
 import { hasOwn } from '../core/guards.ts';
 import type { WorldManifest } from '../core/model-metadata.ts';
 import type { Rng } from '../core/rng.ts';
+import { isSingleMaterialMesh } from '../core/three-guards.ts';
 import { parseSurfaceName } from '../physics/surfaces.ts';
 import type { StaticShadowCaster } from '../render/static-shadows-webgpu.ts';
 import { tickStreetlightOutage } from './lighting.ts';
@@ -132,7 +133,7 @@ export class WorldSystem {
     this.root.matrixAutoUpdate = false;
     this.renderSystem?.setStaticShadowCasters(
       this.meshes!.flatMap((mesh): StaticShadowCaster[] => {
-        if (Array.isArray(mesh.material)) return [];
+        if (!isSingleMaterialMesh(mesh)) return [];
         const cutout = this.materials.shadowCutout(mesh.material);
         return cutout === undefined ? [] : [{ mesh, cutout }];
       })

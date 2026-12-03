@@ -331,10 +331,7 @@ export class RenderSystem {
     ctx.scene.traverseVisible(this._tagPrepassMesh);
     this._syncSun(ctx);
     const shadowNode = this.activeSun.shadow.shadowNode;
-    if (shadowNode instanceof StableCSMShadowNode) {
-      shadowNode.refreshCameraFrustums();
-      this._ensureStaticShadows();
-    }
+    if (shadowNode instanceof StableCSMShadowNode) shadowNode.refreshCameraFrustums();
     this.indirect.update(this.activeSun, ctx.get('sky'));
     updateViewLighting(this, ctx);
     ctx.viewScene.traverseVisible(this._tagViewMesh);
@@ -413,14 +410,6 @@ export class RenderSystem {
   }
   removeLight(light: DirectionalLight | PointLight): void {
     this.lights = this.lights.filter((l): boolean => l.light !== light);
-  }
-  _ensureStaticShadows(): StaticShadowPass | null {
-    if (this._staticShadows || !this._staticCasters.length) return this._staticShadows;
-    // Cascade nodes exist after the first lit build.
-    const shadowNode = this.activeSun.shadow.shadowNode;
-    if (shadowNode instanceof StableCSMShadowNode && shadowNode._shadowNodes.length)
-      this._staticShadows = new StaticShadowPass(this.renderer, shadowNode, this._staticCasters);
-    return this._staticShadows;
   }
   /** World casters whose sun-shadow depth bypasses Three; see StaticShadowPass. */
   setStaticShadowCasters(casters: readonly StaticShadowCaster[]): void {
@@ -624,8 +613,14 @@ export class RenderSystem {
       this.renderer.shadowMap.enabled = shadows;
       this.renderer.setRenderTarget(target);
     }
-    // Capture the static casters with their draw ranges restored, before gameplay.
-    await this._ensureStaticShadows()?.prepare();
+    // The warm drew every caster, so Three's geometry buffers and the cascade
+    // targets exist; capture the casters with their draw ranges restored.
+    const csm = this.activeSun.shadow.shadowNode;
+    if (!this._staticShadows && this._staticCasters.length && csm instanceof StableCSMShadowNode) {
+      const pass = new StaticShadowPass(this.renderer, csm, this._staticCasters);
+      await pass.install();
+      this._staticShadows = pass;
+    }
     return {
       ms: Math.round(performance.now() - started),
       geometries: ranges.size,

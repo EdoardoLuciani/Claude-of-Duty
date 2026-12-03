@@ -265,9 +265,8 @@ try {
       if (!engine || !pump) throw Error('capture not ready');
       const render = engine.ctx.get('render'),
         renderer = render.renderer;
-      for (let i = 0; i < 300 && !render._staticShadows?.ready; i++) await pump(1);
       const pass = render._staticShadows;
-      if (!pass?.ready) throw Error('static shadow pass not ready');
+      if (!pass) throw Error('static shadow pass not installed');
       // Shadows update once per node frame; a second render reuses the maps.
       const internals: unknown = renderer;
       const hasNodeFrame = (r: unknown): r is { _nodes: { nodeFrame: { update(): void } } } =>
@@ -328,8 +327,15 @@ try {
             return pixels;
           })
         );
+      // The pass hooks each cascade; its original draw is Three's full pass.
+      const hook = (raw: boolean): void => {
+        for (const cascade of pass.cascades)
+          cascade.node.renderShadow = raw
+            ? (frame): void => pass._render(cascade, frame)
+            : cascade.original;
+      };
       const draw = async (raw: boolean): Promise<Float32Array[]> => {
-        pass.ready = raw;
+        hook(raw);
         internals._nodes.nodeFrame.update();
         render.render(engine.ctx);
         return depths();
@@ -347,7 +353,7 @@ try {
           return { covered, differing, pixels: reference.length };
         });
       } finally {
-        pass.ready = true;
+        hook(true);
       }
     }
   );

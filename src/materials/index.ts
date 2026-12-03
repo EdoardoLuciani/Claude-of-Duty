@@ -83,7 +83,7 @@ export class MaterialSystemNode {
   declare renderer: Renderer;
   declare ctx: MaterialContext;
   private readonly _controls = new WeakMap<
-    object,
+    Material,
     { params: SurfaceParams; controls: MaterialControls; set: MaterialTextureSet }
   >();
   declare _quality: number;
@@ -274,7 +274,7 @@ export class MaterialSystemNode {
     if (p.uvMode !== 'mesh' || p.detile > 0) return undefined;
     return {
       texture: owned.set.albedo,
-      scale: owned.controls.tile.value,
+      scale: p.scale,
       offset: p.offset,
       threshold: material.alphaTest,
     };
