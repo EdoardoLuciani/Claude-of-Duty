@@ -5,6 +5,7 @@ import { hasOwn } from '../core/guards.ts';
 import type { WorldManifest } from '../core/model-metadata.ts';
 import type { Rng } from '../core/rng.ts';
 import { parseSurfaceName } from '../physics/surfaces.ts';
+import type { StaticShadowCaster } from '../render/static-shadows-webgpu.ts';
 import { tickStreetlightOutage } from './lighting.ts';
 import { PALETTE } from './palette.ts';
 import { WorldQueries } from './queries.ts';
@@ -129,6 +130,13 @@ export class WorldSystem {
     });
     for (const material of placeholders) material.dispose();
     this.root.matrixAutoUpdate = false;
+    this.renderSystem?.setStaticShadowCasters(
+      this.meshes!.flatMap((mesh): StaticShadowCaster[] => {
+        if (Array.isArray(mesh.material)) return [];
+        const cutout = this.materials.shadowCutout(mesh.material);
+        return cutout === undefined ? [] : [{ mesh, cutout }];
+      })
+    );
     ctx.scene.add(this.root);
 
     this.collisionRoot = collision.scene;
@@ -303,6 +311,7 @@ export class WorldSystem {
   /* oxlint-disable typescript/no-unnecessary-condition */
   dispose(): void {
     this._offRestart?.();
+    this.renderSystem?.setStaticShadowCasters([]);
     const geometries = new Set<THREE.BufferGeometry>();
     for (const mesh of this.meshes ?? []) geometries.add(mesh.geometry);
     for (const mesh of this.collisionMeshes ?? []) geometries.add(mesh.geometry);

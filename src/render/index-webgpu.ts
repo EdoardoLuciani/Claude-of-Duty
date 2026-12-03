@@ -24,6 +24,8 @@ import { StableCSMShadowNode } from './csm-webgpu.ts';
 import { IndirectFill } from './indirect-webgpu.ts';
 import { createGradeLut } from './lut.ts';
 import { createHdrMeter } from './meter-webgpu.ts';
+import { StaticShadowPass } from './static-shadows-webgpu.ts';
+import type { StaticShadowCaster } from './static-shadows-webgpu.ts';
 import { VIEW_LIGHTING, updateViewLighting } from './view-lighting.ts';
 import { createVolumetricShadow } from './volumetric-shadow.ts';
 import { warmFrame } from './warm-frame.ts';
@@ -101,6 +103,8 @@ export class RenderSystem {
   _graph: RenderGraph | null = null;
   _meterPass: ReturnType<typeof createHdrMeter> | null = null;
   _lightsReady: boolean = false;
+  _staticCasters: readonly StaticShadowCaster[] = [];
+  _staticShadows: StaticShadowPass | null = null;
   _size: Vector2 = new Vector2();
   // Sky lights remain authored data. Render through stable key/secondary IDs
   // so a sun/moon handoff changes values, not every lit shader's topology.
@@ -327,7 +331,10 @@ export class RenderSystem {
     ctx.scene.traverseVisible(this._tagPrepassMesh);
     this._syncSun(ctx);
     const shadowNode = this.activeSun.shadow.shadowNode;
-    if (shadowNode instanceof StableCSMShadowNode) shadowNode.refreshCameraFrustums();
+    if (shadowNode instanceof StableCSMShadowNode) {
+      shadowNode.refreshCameraFrustums();
+      this._ensureStaticShadows();
+    }
     this.indirect.update(this.activeSun, ctx.get('sky'));
     updateViewLighting(this, ctx);
     ctx.viewScene.traverseVisible(this._tagViewMesh);
@@ -406,6 +413,20 @@ export class RenderSystem {
   }
   removeLight(light: DirectionalLight | PointLight): void {
     this.lights = this.lights.filter((l): boolean => l.light !== light);
+  }
+  _ensureStaticShadows(): StaticShadowPass | null {
+    if (this._staticShadows || !this._staticCasters.length) return this._staticShadows;
+    // Cascade nodes exist after the first lit build.
+    const shadowNode = this.activeSun.shadow.shadowNode;
+    if (shadowNode instanceof StableCSMShadowNode && shadowNode._shadowNodes.length)
+      this._staticShadows = new StaticShadowPass(this.renderer, shadowNode, this._staticCasters);
+    return this._staticShadows;
+  }
+  /** World casters whose sun-shadow depth bypasses Three; see StaticShadowPass. */
+  setStaticShadowCasters(casters: readonly StaticShadowCaster[]): void {
+    this._staticShadows?.dispose();
+    this._staticShadows = null;
+    this._staticCasters = casters;
   }
   setEnvMap(texture: Texture): void {
     this.ctx.scene.environment = texture;
@@ -603,6 +624,8 @@ export class RenderSystem {
       this.renderer.shadowMap.enabled = shadows;
       this.renderer.setRenderTarget(target);
     }
+    // Capture the static casters with their draw ranges restored, before gameplay.
+    await this._ensureStaticShadows()?.prepare();
     return {
       ms: Math.round(performance.now() - started),
       geometries: ranges.size,
@@ -646,6 +669,8 @@ export class RenderSystem {
       slot.light.removeFromParent();
       slot.light.dispose();
     }
+    this._staticShadows?.dispose();
+    this._staticShadows = null;
     for (const light of [this._skyKey, this._skySecondary]) {
       light.shadow.shadowNode?.dispose();
       light.shadow.dispose();

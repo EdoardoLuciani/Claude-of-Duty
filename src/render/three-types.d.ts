@@ -5,6 +5,8 @@ import 'three/src/nodes/core/NodeBuilder.js';
 import 'three/src/nodes/core/Node.js';
 import 'three/examples/jsm/tsl/display/TRAANode.js';
 import 'three/src/renderers/common/Backend.js';
+import 'three/src/nodes/lighting/ShadowNode.js';
+import 'three/examples/jsm/csm/CSMShadowNode.js';
 
 // src/nodes/core/NodeBuilder.js: shaderStage, hasGeometryAttribute.
 declare module 'three/src/nodes/core/NodeBuilder.js' {
@@ -42,5 +44,24 @@ declare module 'three/examples/jsm/tsl/display/TRAANode.js' {
 declare module 'three/src/renderers/common/Backend.js' {
   export default interface Backend {
     createRenderPipeline(renderObject: unknown, promises: Array<Promise<void>> | null): void;
+    // DataMap: the backend's per-resource record, e.g. a texture's GPUTexture.
+    get(object: object): { texture?: unknown };
+  }
+}
+
+// src/nodes/lighting/ShadowNode.js: the cascade's light shadow, its target and
+// the overridable draw that updateShadow() calls with renderer state applied.
+declare module 'three/src/nodes/lighting/ShadowNode.js' {
+  export default interface ShadowNode {
+    shadow: import('three').LightShadow;
+    shadowMap: import('three').RenderTarget;
+    renderShadow(frame: import('three/webgpu').NodeFrame): void;
+  }
+}
+
+// examples/jsm/csm/CSMShadowNode.js: one ShadowNode per cascade after setup.
+declare module 'three/examples/jsm/csm/CSMShadowNode.js' {
+  export interface CSMShadowNode {
+    _shadowNodes: Array<import('three/src/nodes/lighting/ShadowNode.js').default>;
   }
 }

@@ -266,6 +266,15 @@ runtime-owned glow ring. Instances keep stable slots; the world camera's layer-1
 prepass callback validates their birth/reuse history.
 Refresh CSM frustums when the unjittered projection changes. Bias depends on slope/
 cascade texels. Fog borrows native cascade depth/matrices, adding no shadow draw.
+World meshes cast sun shadows through a raw WebGPU depth pass
+(`src/render/static-shadows-webgpu.ts`), not Three's per-draw path: Three clears each
+cascade and draws the dynamic casters with the static ones hidden, then the raw pass
+loads that depth and draws the static casters. It mirrors Three's caster rules
+(visibility, `castShadow`, layer 1, frustum culling, shadow side); materials report
+their caster coverage via `shadowCutout()`. World meshes stay static after load:
+transforms, instances, geometry and cutout parameters are captured once. Surfaces whose
+mask needs their node graph stay in Three's pass. `tests/e2e/world-smoke.ts` checks
+cascade depth parity against Three.
 The marched fog inscatter runs at half resolution with depth-aware upsampling;
 transmittance and the composite stay per pixel.
 Hoist noise outside the fog march; its uniform uses application frames. Haze keeps

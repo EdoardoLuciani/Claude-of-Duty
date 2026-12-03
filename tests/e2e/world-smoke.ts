@@ -256,6 +256,102 @@ try {
     }
   });
 
+  // Static casters bypass Three in the sun cascades. Redraw one frame through
+  // Three and through the raw pass; their cascade depths must match.
+  const staticShadows = await page.evaluate(
+    async (): Promise<Array<{ covered: number; differing: number; pixels: number }>> => {
+      const engine = window.__ENGINE__,
+        pump = window.__PUMP__;
+      if (!engine || !pump) throw Error('capture not ready');
+      const render = engine.ctx.get('render'),
+        renderer = render.renderer;
+      for (let i = 0; i < 300 && !render._staticShadows?.ready; i++) await pump(1);
+      const pass = render._staticShadows;
+      if (!pass?.ready) throw Error('static shadow pass not ready');
+      // Shadows update once per node frame; a second render reuses the maps.
+      const internals: unknown = renderer;
+      const hasNodeFrame = (r: unknown): r is { _nodes: { nodeFrame: { update(): void } } } =>
+        typeof r === 'object' && r !== null && '_nodes' in r;
+      if (!hasNodeFrame(internals)) throw Error('missing node frame');
+      const device = pass.device;
+      const read = device.createComputePipeline({
+        layout: 'auto',
+        compute: {
+          module: device.createShaderModule({
+            code: `@group(0) @binding(0) var depth: texture_depth_2d;
+@group(0) @binding(1) var<storage, read_write> out: array<f32>;
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let size = textureDimensions(depth);
+  if (all(id.xy < size)) { out[id.y * size.x + id.x] = textureLoad(depth, id.xy, 0); }
+}`,
+          }),
+          entryPoint: 'main',
+        },
+      });
+      // depth24plus cannot be copied to a buffer; load every texel instead.
+      const depths = (): Promise<Float32Array[]> =>
+        Promise.all(
+          pass.cascades.map(async ({ node }): Promise<Float32Array> => {
+            const texture = node.shadowMap.depthTexture;
+            const gpu = texture ? pass._gpuTexture(texture) : null;
+            if (!gpu) throw Error('missing cascade depth');
+            const size = gpu.width * gpu.height * 4;
+            const storage = device.createBuffer({
+              size,
+              usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+            });
+            const staging = device.createBuffer({
+              size,
+              usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+            });
+            const encoder = device.createCommandEncoder(),
+              compute = encoder.beginComputePass();
+            compute.setPipeline(read);
+            compute.setBindGroup(
+              0,
+              device.createBindGroup({
+                layout: read.getBindGroupLayout(0),
+                entries: [
+                  { binding: 0, resource: gpu.createView() },
+                  { binding: 1, resource: { buffer: storage } },
+                ],
+              })
+            );
+            compute.dispatchWorkgroups(Math.ceil(gpu.width / 8), Math.ceil(gpu.height / 8));
+            compute.end();
+            encoder.copyBufferToBuffer(storage, 0, staging, 0, size);
+            device.queue.submit([encoder.finish()]);
+            await staging.mapAsync(GPUMapMode.READ);
+            const pixels = new Float32Array(staging.getMappedRange()).slice();
+            staging.destroy();
+            storage.destroy();
+            return pixels;
+          })
+        );
+      const draw = async (raw: boolean): Promise<Float32Array[]> => {
+        pass.ready = raw;
+        internals._nodes.nodeFrame.update();
+        render.render(engine.ctx);
+        return depths();
+      };
+      try {
+        const three = await draw(false),
+          raw = await draw(true);
+        return three.map((reference, i): { covered: number; differing: number; pixels: number } => {
+          let covered = 0,
+            differing = 0;
+          for (let j = 0; j < reference.length; j++) {
+            if (reference[j] < 1) covered++;
+            if (!(Math.abs(reference[j] - raw[i][j]) <= 2e-5)) differing++;
+          }
+          return { covered, differing, pixels: reference.length };
+        });
+      } finally {
+        pass.ready = true;
+      }
+    }
+  );
+
   const failures = [...errors];
   // Keep an exact budget so unrelated placement/batching changes still fail.
   if (result.stats.drawCalls !== 130 || result.stats.instances !== 7803)
@@ -284,10 +380,20 @@ try {
         `${opening.name} physical attachment was ${opening.walkable}, expected ${opening.expected}`
       );
   }
+  for (const [i, cascade] of staticShadows.entries()) {
+    if (!cascade.covered) failures.push(`sun cascade ${i} has no casters`);
+    // Foliage cutout edges may sample alpha a hair apart; geometry must not.
+    if (cascade.differing > cascade.pixels * 2e-4)
+      failures.push(`sun cascade ${i}: ${cascade.differing} raw static shadow texels differ`);
+  }
   if (!hudText.draws) failures.push('changed HUD text did not redraw');
   if (hudText.uploads) failures.push(`changed HUD text uploaded ${hudText.uploads} canvases`);
   console.log(
-    JSON.stringify({ ok: failures.length === 0, ...result, hudText, errors: failures }, null, 2)
+    JSON.stringify(
+      { ok: failures.length === 0, ...result, hudText, staticShadows, errors: failures },
+      null,
+      2
+    )
   );
   if (failures.length) process.exitCode = 1;
 } finally {
