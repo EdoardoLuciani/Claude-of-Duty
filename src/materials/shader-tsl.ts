@@ -373,8 +373,8 @@ export function createSurfaceNodeMaterial(
           0,
           1
         ).mul(p.detile);
-        let weightA = float(1).sub(blend).add(alb.a.mul(0.6)).toVar();
-        let weightB = blend.add(alb2.a.mul(0.6)).toVar();
+        let weightA = float(1).sub(blend).toVar();
+        let weightB = blend.toVar();
         const threshold = max(weightA, weightB).sub(0.18);
         weightA = max(weightA.sub(threshold), 0).toVar();
         weightB = max(weightB.sub(threshold), 0).toVar();
