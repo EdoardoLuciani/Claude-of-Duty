@@ -115,6 +115,7 @@ class SnapshotWorld extends StaticWorld {
     mask: number
   ): number {
     const b = this.bounds;
+    let list: Int32Array = this.nearby;
     if (
       mask !== this.cachedMask ||
       minx < b[0] ||
@@ -135,16 +136,19 @@ class SnapshotWorld extends StaticWorld {
       this.count = super.queryAabb(b[0], b[1], b[2], b[3], b[4], b[5], mask);
       if (this.count <= this.nearby.length)
         for (let i = 0; i < this.count; i++) this.nearby[i] = this._cand[i];
-    }
-    // In dense patches let the tree prune, rather than scanning a large list per probe.
-    if (this.count > this.nearby.length)
+      // Filter this traversal in place; the write index never passes the read index.
+      list = this._cand;
+    } else if (this.count > this.nearby.length) {
+      // In dense patches let the tree prune, rather than scanning a large list per probe.
       return super.queryAabb(minx, miny, minz, maxx, maxy, maxz, mask);
+    }
     // Filter in BVH traversal order: equal-time sweeps and contact resolution depend on it.
+    const cand = this._cand;
     let n = 0;
     for (let i = 0; i < this.count; i++) {
-      const tri = this.nearby[i];
+      const tri = list[i];
       if (overlapsBounds(this.triBounds, tri * 6, minx, miny, minz, maxx, maxy, maxz))
-        this._cand[n++] = tri;
+        cand[n++] = tri;
     }
     return n;
   }
