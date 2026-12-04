@@ -150,6 +150,8 @@ function axisFrame(
   return { uv: coords.mul(scale).add(offset), sign: s, axis };
 }
 
+const cross2 = (a: Node<'vec2'>, b: Node<'vec2'>): Node<'float'> => a.x.mul(b.y).sub(a.y.mul(b.x));
+
 // Explicit gradients remain stable inside the divergent height march; sampling
 // the alpha of the authored albedo tile without grad chooses the wrong mip.
 function parallaxUV(
@@ -171,18 +173,14 @@ function parallaxUV(
   If(depthNode.greaterThan(0).and(fade.greaterThan(0.001)), (): void => {
     const travel = vt.xy
       .div(max(abs(vt.z), 0.3))
-      .mul(depth)
+      .mul(depthNode)
       .mul(fade)
       .toVar();
     // Invert the screen-to-UV gradients to measure the full relief offset in pixels.
     // Keep the authored budget up close; don't march in subpixel increments.
-    const det = dx.x.mul(dy.y).sub(dx.y.mul(dy.x)).abs();
-    const pixels = vec2(
-      travel.x.mul(dy.y).sub(travel.y.mul(dy.x)),
-      dx.x.mul(travel.y).sub(dx.y.mul(travel.x))
-    )
+    const pixels = vec2(cross2(travel, dy), cross2(dx, travel))
       .length()
-      .div(max(det, 1e-20));
+      .div(max(cross2(dx, dy).abs(), 1e-20));
     const budget = max(mix(float(maxLayers), 8, clamp(abs(vt.z), 0, 1)).mul(fade), 4);
     const nl = pixels.clamp(1, budget).toVar();
     const layer = float(1).div(nl).toVar();
