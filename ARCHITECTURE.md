@@ -139,6 +139,8 @@ correlated name/payload tuple. Semantics the types don't capture:
   continues unless it failed. Capture pumps reject `engine.error`. Only error
   listeners are individually isolated so UI/recorder retain the original error.
 - `weapon:shell` uses pooled world casings; shotgun FX uses the offline spent hull.
+  Their capsule proxies sweep the core for fast crossings and resolve tumble contacts at the
+  final pose of each physics tick, without intermediate debris substeps.
   Player case origins and launch directions are mapped from the animated ejection
   port through the first-person and world projections. AI cases already use world space.
 

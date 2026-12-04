@@ -209,14 +209,14 @@ export class ShellSystem {
     slot.proxy.position.copy(position);
     slot.proxy.quaternion.setFromEuler(this._e);
 
+    const radius = 0.0047 * slot.radiusScale;
     slot.body = fx.physics.addRigidBody({
-      shape: 'box',
-      halfExtents: {
-        x: 0.0047 * slot.radiusScale,
-        y: 0.0225 * slot.lengthScale,
-        z: 0.0047 * slot.radiusScale,
-      },
-      radius: 0.0047 * slot.radiusScale,
+      // The swept core catches fast wall/floor crossings. End-pose probes
+      // handle tumble and rest without substepping a centimetre-scale cosmetic.
+      shape: 'capsule',
+      ccd: 'sweep',
+      radius,
+      halfHeight: Math.max(0, 0.0225 * slot.lengthScale - radius),
       mass: 0.0115 * slot.lengthScale * slot.radiusScale ** 2, // brass volume
       position,
       quaternion: slot.proxy.quaternion,

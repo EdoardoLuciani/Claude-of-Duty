@@ -108,6 +108,7 @@ for (const shape of ['sphere', 'capsule'] as const) {
   const body = simulation.add(
     new RigidBody({
       shape,
+      ccd: shape === 'capsule' ? 'sweep' : true,
       radius: shape === 'sphere' ? 0.3 : 0.05,
       halfHeight: 0.6,
       quaternion: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2),
@@ -117,5 +118,21 @@ for (const shape of ['sphere', 'capsule'] as const) {
   simulation.step(1 / 120);
   assert(body.position.x < 0, `${shape} end contact must reach the discrete solver`);
 }
+
+// A fast casing would finish beyond the thin wall in one discrete step.
+const flight = new RigidBodyWorld(plane, 0);
+const casing = flight.add(
+  new RigidBody({
+    shape: 'capsule',
+    ccd: 'sweep',
+    radius: 0.005,
+    halfHeight: 0.0175,
+    position: { x: 0.98, y: 0, z: 0 },
+    velocity: { x: 6, y: 0, z: 0 },
+  })
+);
+flight.step(1 / 120);
+assert(casing.position.x > 0.98 && casing.position.x < 1, 'swept casing stops short of the wall');
+assert(casing.linearVelocity.x < 0, 'casing rebounds instead of tunnelling');
 
 console.log('smoke-physics-geometry: ok');
