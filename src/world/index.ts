@@ -4,18 +4,17 @@ import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts'
 import { hasOwn } from '../core/guards.ts';
 import type { WorldManifest } from '../core/model-metadata.ts';
 import type { Rng } from '../core/rng.ts';
-import { isSingleMaterialMesh } from '../core/three-guards.ts';
+import { isInstancedMesh, isSingleMaterialMesh } from '../core/three-guards.ts';
 import { parseSurfaceName } from '../physics/surfaces.ts';
 import type { StaticShadowCaster } from '../render/static-shadows-webgpu.ts';
 import { tickStreetlightOutage } from './lighting.ts';
 import { PALETTE } from './palette.ts';
+import { installPropCulling } from './prop-culling.ts';
 import { WorldQueries } from './queries.ts';
 
 type WorldMaterial = ReturnType<EngineSystems['materials']['get']>;
 
 type WorldMesh = THREE.Mesh & {
-  isInstancedMesh?: boolean;
-  computeBoundingSphere?: () => void;
   boundingSphere?: THREE.Sphere | null;
   userData: THREE.Mesh['userData'] & {
     owLodDist?: number;
@@ -108,6 +107,8 @@ export class WorldSystem {
       })
     );
 
+    ctx.scene.add(this.root);
+    this.root.updateWorldMatrix(true, true);
     const placeholders = new Set<THREE.Material>();
     this.root.traverse((object): void => {
       if (!isWorldMesh(object)) return;
@@ -126,7 +127,10 @@ export class WorldSystem {
       object.matrixAutoUpdate = false; // GLB does not persist the assembler's flag
       object.userData.owStatic = true;
       this.meshes!.push(object);
-      if (object.isInstancedMesh) object.computeBoundingSphere!();
+      if (isInstancedMesh(object)) {
+        object.computeBoundingSphere(); // distance LOD and static sun shadows
+        installPropCulling(object);
+      }
       if ((object.userData.owLodDist ?? 0) > 0) this.lodGroups!.push(object);
     });
     for (const material of placeholders) material.dispose();
@@ -138,7 +142,6 @@ export class WorldSystem {
         return cutout === undefined ? [] : [{ mesh, cutout }];
       })
     );
-    ctx.scene.add(this.root);
 
     this.collisionRoot = collision.scene;
     this.collisionRoot.name = 'world_collision';
