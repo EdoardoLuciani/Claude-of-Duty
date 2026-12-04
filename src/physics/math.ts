@@ -412,6 +412,10 @@ export function segTriangleClosest(
       out.by = _tmp.by;
       out.bz = _tmp.bz;
       out.s = endpoint;
+      // The endpoint's closest triangle point defines a separating plane.
+      // If the rest of the segment heads away from it, no edge test can improve d.
+      const along = ex * (p1x - p0x) + ey * (p1y - p0y) + ez * (p1z - p0z);
+      if (endpoint === 0 ? along >= 0 : along <= 0) return (out.d2 = d);
     }
   }
 
