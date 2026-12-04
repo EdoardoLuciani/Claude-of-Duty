@@ -1,7 +1,6 @@
 import type { Camera, Object3D, Scene } from 'three';
 import { Layers } from 'three';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
-import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import type GTAONode from 'three/addons/tsl/display/GTAONode.js';
 import { lut3D } from 'three/addons/tsl/display/Lut3DNode.js';
@@ -13,14 +12,17 @@ import {
   builtinAOContext,
   context,
   convertToTexture,
+  luminance,
   mrt,
   normalView,
   pass,
   positionView,
   renderGroup,
   renderOutput,
+  rtt,
   screenCoordinate,
   screenUV,
+  smoothstep,
   texture3D,
   Fn,
   texture,
@@ -30,7 +32,7 @@ import {
 } from 'three/tsl';
 import type { NodeFrame } from 'three/webgpu';
 import { Lighting, NodeMaterial, RenderPipeline, Vector2 } from 'three/webgpu';
-import { AgXToneMapping, Color, SRGBColorSpace } from 'three/webgpu';
+import { AgXToneMapping, Color, LinearMipmapLinearFilter, SRGBColorSpace } from 'three/webgpu';
 import type { Renderer, Node } from 'three/webgpu';
 import type { PassNode, RTTNode, TextureNode, UniformNode } from 'three/webgpu';
 
@@ -42,8 +44,7 @@ import type { createGradeLut } from './lut.ts';
 // Application art policy, not upstream defaults or a physical reflectance model.
 const BLOOM_STRENGTH = 0.14,
   BLOOM_THRESHOLD = 1.6;
-const BLOOM_RADIUS = 0,
-  BLOOM_INPUT_CEILING = 16;
+const BLOOM_INPUT_CEILING = 16;
 
 function hasClusterSize(node: object): node is { setSize(width: number, height: number): void } {
   return 'setSize' in node && typeof node.setSize === 'function';
@@ -264,19 +265,30 @@ export function createWorldViewPipeline(
       : post.asNode(asTexture(composite), exposure);
   }
   const exposed = composite.mul(exposure);
-  // A few viewmodel glints can hit RGBA16F's 65504 ceiling at glancing
-  // angles. Cap only bloom's input; the original HDR colour stays intact,
-  // while two anomalous pixels cannot light up half the screen.
-  const glow =
-    bloomStrength > 0
-      ? bloom(
-          vec4(exposed.rgb.min(BLOOM_INPUT_CEILING), exposed.a),
-          bloomStrength,
-          BLOOM_RADIUS,
-          bloomThreshold
-        )
-      : null;
-  const lit = glow ? exposed.add(glow) : exposed;
+  let lit = exposed;
+  if (bloomStrength > 0) {
+    // Cap bloom's input, not the original HDR colour: viewmodel glints can
+    // hit RGBA16F's ceiling and otherwise light up half the screen.
+    const rgb = exposed.rgb.min(BLOOM_INPUT_CEILING);
+    const mask = smoothstep(bloomThreshold, bloomThreshold + 0.01, luminance(rgb));
+    const bright = rtt(vec4(rgb.mul(mask), 1), null, null, {
+      resolutionScale: 0.5,
+      depthBuffer: false,
+      generateMipmaps: true,
+      minFilter: LinearMipmapLinearFilter,
+    });
+    bright.name = 'bloomHighlights';
+    // Reconstruct the tight halo and progressively wider glow from filtered
+    // highlights rather than submitting two Gaussian draws for each radius.
+    const halo = (lod: number): Node<'vec4'> => bright.level(float(lod));
+    const sum = halo(2.25)
+      .add(halo(3.75).mul(0.8))
+      .add(halo(5.25).mul(0.6))
+      .add(halo(6.5).mul(0.4))
+      .add(halo(7.5).mul(0.2));
+    intermediates.push(bright);
+    lit = exposed.add(sum.mul(bloomStrength));
+  }
   // The authored LUT is display-referred; grade AFTER AgX and sRGB encoding.
   const final = grade
     ? lut3D(
@@ -316,7 +328,7 @@ export function createWorldViewPipeline(
     dispose(): void {
       // Three r187 keeps the last effect material on each module's fullscreen quad.
       // Material.dispose frees GPU state, not the node graph that captures our session.
-      for (const effect of [taaPass, aoPass, glow]) {
+      for (const effect of [taaPass, aoPass]) {
         if (!effect) continue;
         const inputs: unknown[] = Object.values(effect);
         for (const input of inputs) {
@@ -336,7 +348,6 @@ export function createWorldViewPipeline(
       aoBlur?.dispose();
       aoPass?.dispose();
       taaPass?.dispose();
-      glow?.dispose();
     },
   };
 }
