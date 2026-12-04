@@ -331,7 +331,7 @@ export class RenderSystem {
     ctx.scene.traverseVisible(this._tagPrepassMesh);
     this._syncSun(ctx);
     const shadowNode = this.activeSun.shadow.shadowNode;
-    if (shadowNode instanceof StableCSMShadowNode) shadowNode.refreshCameraFrustums();
+    if (shadowNode instanceof StableCSMShadowNode) shadowNode.prepareCascades(this.sunDir);
     this.indirect.update(this.activeSun, ctx.get('sky'));
     updateViewLighting(this, ctx);
     ctx.viewScene.traverseVisible(this._tagViewMesh);
@@ -454,6 +454,8 @@ export class RenderSystem {
     };
   }
   warmGraph(): Promise<{ ms: number; geometries: number; frameUnchanged: boolean }> {
+    const csm = this._skyKey.shadow.shadowNode;
+    if (csm instanceof StableCSMShadowNode) csm.resetCascadeSchedule();
     this._warmTask = this._warmGraphFrames();
     return this._warmTask;
   }

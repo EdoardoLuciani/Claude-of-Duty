@@ -334,13 +334,42 @@ try {
             ? (frame): void => pass._render(cascade, frame)
             : cascade.original;
       };
-      const draw = async (raw: boolean): Promise<Float32Array[]> => {
-        hook(raw);
+      const frame = (): void => {
         internals._nodes.nodeFrame.update();
         render.render(engine.ctx);
+      };
+      const draw = async (raw: boolean): Promise<Float32Array[]> => {
+        hook(raw);
+        // Compare freshly rendered texels, never the same retained map twice.
+        for (const { node } of pass.cascades) node.shadow.needsUpdate = true;
+        frame();
         return depths();
       };
       try {
+        frame(); // Establish the current lens and pose before measuring a cycle.
+        const counts = pass.cascades.map((): number => 0);
+        for (const [i, cascade] of pass.cascades.entries()) {
+          cascade.node.renderShadow = (f): void => {
+            counts[i]++;
+            pass._render(cascade, f);
+          };
+        }
+        const farCount = counts.length - 1;
+        for (let i = 0; i < farCount; i++) frame();
+        if (counts[0] !== farCount || counts.slice(1).some((n): boolean => n !== 1))
+          throw Error(`unexpected steady-state cascade draws: ${counts.join(', ')}`);
+        const camera = engine.ctx.camera;
+        const fov = camera.fov;
+        try {
+          counts.fill(0);
+          camera.fov *= 0.75;
+          camera.updateProjectionMatrix();
+          frame();
+          if (counts.some((n): boolean => n !== 1)) throw Error('lens change kept stale shadows');
+        } finally {
+          camera.fov = fov;
+          camera.updateProjectionMatrix();
+        }
         const three = await draw(false),
           raw = await draw(true);
         return three.map((reference, i): { covered: number; differing: number; pixels: number } => {

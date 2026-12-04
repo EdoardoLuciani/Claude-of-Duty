@@ -41,7 +41,7 @@ import {
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  * THE SOFTWARE.
  */
-import { Matrix4, PCFShadowMap, DirectionalLight } from 'three/webgpu';
+import { Matrix4, PCFShadowMap, DirectionalLight, Quaternion, Vector3 } from 'three/webgpu';
 import type { DepthTexture, DirectionalLightShadow, Node } from 'three/webgpu';
 
 // PCF spans neighboring depth texels on a sloping receiver. Express the
@@ -121,23 +121,55 @@ const stablePCFShadowFilter = Fn<PCFArguments, Node<'float'>>(
   }
 );
 
-/** Cache only the CSM expression, never shader builds, values or shadow draws. */
+// Discontinuous view or light changes need new coverage before sampling any cascade.
+const CAMERA_CUT_DISTANCE_SQ = 2 ** 2;
+const CAMERA_CUT_HALF_ANGLE_COS = Math.cos((8 * Math.PI) / 360);
+const LIGHT_CUT_ANGLE_COS = Math.cos((2 * Math.PI) / 180);
 export class StableCSMShadowNode extends CSMShadowNode {
   declare _stableOutput: ReturnType<CSMShadowNode['setup']>;
   declare _stableFade: boolean;
   declare _stableCascades: number;
   _cameraProjection = new Matrix4();
+  _lastPosition = new Vector3();
+  _lastRotation = new Quaternion();
+  _lastSun = new Vector3();
+  _nextFar = 0;
 
   override updateFrustums(): void {
     super.updateFrustums();
     if (this.camera) this._cameraProjection.copy(this.camera.projectionMatrix);
   }
 
+  // Warm frames use zero draw ranges. Warm every cascade and refill every map
+  // on the first real frame, even when rewarming an already-running graph.
+  resetCascadeSchedule(): void {
+    this._nextFar = 0;
+    for (const { shadow } of this.lights) if (shadow) shadow.autoUpdate = true;
+  }
+
   // Called before the graph applies temporal jitter. Refit only real lens
   // changes, retaining the lights, split vectors and cached shader expression.
-  refreshCameraFrustums(): void {
-    if (this.camera && !this._cameraProjection.equals(this.camera.projectionMatrix))
-      this.updateFrustums();
+  prepareCascades(sunDirection: Vector3): void {
+    const camera = this.camera;
+    if (!camera) return; // Cold setup draws all maps with Three's defaults.
+    const refit = !this._cameraProjection.equals(camera.projectionMatrix);
+    if (refit) this.updateFrustums();
+    const refreshAll =
+      refit ||
+      this._nextFar === 0 ||
+      camera.position.distanceToSquared(this._lastPosition) > CAMERA_CUT_DISTANCE_SQ ||
+      Math.abs(camera.quaternion.dot(this._lastRotation)) < CAMERA_CUT_HALF_ANGLE_COS ||
+      sunDirection.dot(this._lastSun) < LIGHT_CUT_ANGLE_COS;
+    this._lastPosition.copy(camera.position);
+    this._lastRotation.copy(camera.quaternion);
+    this._lastSun.copy(sunDirection);
+    // ShadowNode advances shadow.matrix only when it draws. A skipped layer
+    // keeps its matching depth and transform for both world lighting and fog.
+    for (let i = 0; i < this.lights.length; i++) {
+      const shadow = this.lights[i].shadow;
+      if (shadow) shadow.autoUpdate = refreshAll || i === 0 || i === this._nextFar;
+    }
+    this._nextFar = refreshAll || this._nextFar + 1 >= this.lights.length ? 1 : this._nextFar + 1;
   }
 
   override setup(builder: NodeBuilder): ReturnType<CSMShadowNode['setup']> {
