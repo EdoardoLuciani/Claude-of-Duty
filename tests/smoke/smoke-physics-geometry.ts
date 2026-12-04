@@ -65,10 +65,10 @@ assert.equal(
   'degenerate capsules retain the distinct sphere exit guard'
 );
 closest.t = 123;
-segTriangleClosest(0.2, 0.2, 1, 0.4, 0.2, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, closest);
+const triangle = [0, 0, 0, 1, 0, 0, 0, 1, 0] as const;
+segTriangleClosest(0.2, 0.2, 1, 0.4, 0.2, 1, ...triangle, closest);
 assert.equal(closest.s, 0, 'equal-distance features retain the first endpoint');
 assert.equal(closest.t, 123, 'non-straddling closest queries do not overwrite t');
-const triangle = [0, 0, 0, 1, 0, 0, 0, 1, 0] as const;
 for (const [z0, z1, s] of [
   [0.5, 2, 0],
   [2, 0.5, 1],
