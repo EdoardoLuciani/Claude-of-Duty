@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import { mock } from 'node:test';
 
-import { Vector3 } from 'three';
+import { Mesh, PlaneGeometry, Vector3 } from 'three';
 
-import { querySnapshot } from '#query-snapshot';
+import { querySnapshot, restoreSnapshot } from '#query-snapshot';
 
 import { AttachmentQueries, NAV_PENDING, NAV_CANCELLED } from '../../src/ai/attachment-queries.ts';
 import type { SurfaceNav } from '../../src/ai/nav.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
 import { CharacterController } from '../../src/physics/character.ts';
 import type { PhysicsSystem } from '../../src/physics/index.ts';
-import { MASK } from '../../src/physics/surfaces.ts';
+import { LAYER, MASK } from '../../src/physics/surfaces.ts';
 import { MovementWorker } from '../lib/ai-movement-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 import { FLOOR, addTriangles } from '../lib/static-world.ts';
@@ -157,6 +157,8 @@ try {
 
 // Used-length copies have private buffers and preserve every reachable element.
 const world = makeWorld();
+world.addMesh(new Mesh(new PlaneGeometry(8, 8, 32, 32)), 'metal', LAYER.DEBRIS);
+world.build();
 const copy = await querySnapshot(world);
 assert(copy);
 for (const key of [
@@ -178,9 +180,23 @@ for (const key of [
 assert.equal(copy.snapshot.nodeBounds.length, world.nodeCount * 6);
 assert.equal(copy.snapshot.nodeMeta.length, world.nodeCount * 2);
 assert(copy.snapshot.nodeBounds.length < world.nodeBounds.length);
-structuredClone(copy.snapshot, { transfer: copy.transfer });
+const restored = restoreSnapshot(structuredClone(copy.snapshot, { transfer: copy.transfer }));
 assert(copy.transfer.every((b): boolean => b.byteLength === 0));
 assert(world.pos.byteLength > 0);
+
+// The worker must return the exact triangle list in native traversal order as
+// probes move, change masks, or enter a region too dense to keep locally.
+function compareBox(...box: Parameters<StaticWorld['queryAabb']>): void {
+  const expected = world.queryAabb(...box);
+  const actual = restored.queryAabb(...box);
+  assert.deepEqual(restored.candidates.slice(0, actual), world.candidates.slice(0, expected));
+}
+compareBox(-0.3, -0.3, 0.01, 0.3, 0.3, 1, MASK.ALL);
+compareBox(-0.2, -0.2, 0, 0.4, 0.4, 1, MASK.ALL);
+compareBox(-0.2, -0.2, 0, 0.4, 0.4, 1, LAYER.STATIC);
+compareBox(-4, -4, -1, 4, 4, 1, MASK.ALL);
+compareBox(-1, -1, 0, 0, 0, 1, MASK.ALL);
+compareBox(8, 0, 0, 9, 1, 1, MASK.ALL);
 
 // Force a copy yield on each chunk, independent of machine speed.
 let clock = 0;

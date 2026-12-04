@@ -1114,7 +1114,7 @@ export class StaticWorld {
   }
 }
 
-function overlapsBounds(
+export function overlapsBounds(
   bounds: Float32Array,
   offset: number,
   minx: number,
