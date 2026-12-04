@@ -65,9 +65,22 @@ assert.equal(
   'degenerate capsules retain the distinct sphere exit guard'
 );
 closest.t = 123;
-segTriangleClosest(0.2, 0.2, 1, 0.4, 0.2, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, closest);
+const triangle = [0, 0, 0, 1, 0, 0, 0, 1, 0] as const;
+segTriangleClosest(0.2, 0.2, 1, 0.4, 0.2, 1, ...triangle, closest);
 assert.equal(closest.s, 0, 'equal-distance features retain the first endpoint');
 assert.equal(closest.t, 123, 'non-straddling closest queries do not overwrite t');
+for (const [z0, z1, s] of [
+  [0.5, 2, 0],
+  [2, 0.5, 1],
+]) {
+  const d2 = segTriangleClosest(0.25, 0.25, z0, 0.25, 0.25, z1, ...triangle, closest);
+  assert.equal(d2, 0.25);
+  assert.deepEqual([closest.s, closest.az, closest.bz], [s, 0.5, 0]);
+}
+// Both endpoints are on the same side of the face, but neither is closest:
+// the middle of the segment passes the triangle's top vertex.
+assert.equal(segTriangleClosest(-1, 2, 0.5, 1, 2, 0.5, ...triangle, closest), 1.25);
+assert.deepEqual([closest.s, closest.bx, closest.by, closest.bz], [0.5, 0, 1, 0]);
 const identity = new THREE.Matrix4().elements;
 assert.equal(rayObb(0, 0, 0, 1, 0, 0, identity, 1, 1, 1, 10), 0);
 assert.equal(rayObbFar(0, 0, 0, 1, 0, 0, identity, 1, 1, 1, 10), 1);
