@@ -316,8 +316,8 @@ export function createSurfaceNodeMaterial(
     const baseUV = projected ? frame.uv : uv().mul(scale).add(offset);
     const dist = length(cameraPosition.sub(worldP));
     let coords = baseUV;
-    // Occlusion march follows the authored albedo height, with angle-dependent
-    // layer count and a distance fade. Triplanar uses the non-marching fallback.
+    // Occlusion march follows the authored albedo height, with layers scaled to the
+    // on-screen relief offset and a distance fade. Triplanar uses the non-marching fallback.
     if (p.parallax > 0 && p.uvMode === 'planar') {
       const view = p.localSpace
         ? normalize(modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz.sub(localP))
