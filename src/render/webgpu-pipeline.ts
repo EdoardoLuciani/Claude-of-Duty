@@ -272,7 +272,7 @@ export function createWorldViewPipeline(
     const rgb = exposed.rgb.min(BLOOM_INPUT_CEILING);
     const mask = smoothstep(bloomThreshold, bloomThreshold + 0.01, luminance(rgb));
     const bright = rtt(vec4(rgb.mul(mask), 1), null, null, {
-      resolutionScale: 0.5,
+      resolutionScale: 0.25,
       depthBuffer: false,
       generateMipmaps: true,
       minFilter: LinearMipmapLinearFilter,
@@ -281,13 +281,20 @@ export function createWorldViewPipeline(
     // Reconstruct the tight halo and progressively wider glow from filtered
     // highlights rather than submitting two Gaussian draws for each radius.
     const halo = (lod: number): Node<'vec4'> => bright.level(float(lod));
-    const sum = halo(2.25)
-      .add(halo(3.75).mul(0.8))
-      .add(halo(5.25).mul(0.6))
-      .add(halo(6.5).mul(0.4))
-      .add(halo(7.5).mul(0.2));
-    intermediates.push(bright);
-    lit = exposed.add(sum.mul(bloomStrength));
+    const sum = halo(1.25)
+      .add(halo(2.75).mul(0.8))
+      .add(halo(4.25).mul(0.6))
+      .add(halo(5.5).mul(0.4))
+      .add(halo(6.5).mul(0.2));
+    // Even the tightest halo spans multiple pixels. Combine the levels once
+    // at low resolution instead of doing five trilinear lookups per output pixel.
+    const glow = rtt(sum.mul(bloomStrength), null, null, {
+      resolutionScale: 0.125,
+      depthBuffer: false,
+    });
+    glow.name = 'bloomGlow';
+    intermediates.push(bright, glow);
+    lit = exposed.add(glow);
   }
   // The authored LUT is display-referred; grade AFTER AgX and sRGB encoding.
   const final = grade
