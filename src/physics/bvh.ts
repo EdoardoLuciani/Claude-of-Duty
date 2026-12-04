@@ -110,8 +110,6 @@ export class StaticWorld {
   _cl: ReturnType<typeof makeClosest> = makeClosest();
   _cl2: ReturnType<typeof makeClosest> = makeClosest();
   _cand: Int32Array = new Int32Array(4096);
-  /** Broad-phase cache; only for worlds that never rebuild, such as query snapshots. */
-  nearby: NearbyCandidates | null = null;
   // shared contact buffer for overlap queries
   contacts: ContactBuffer = {
     count: 0,
@@ -794,21 +792,6 @@ export class StaticWorld {
     maxz: number,
     mask: number
   ): number {
-    return this.nearby
-      ? this.nearby.query(this, minx, miny, minz, maxx, maxy, maxz, mask)
-      : this.traverseAabb(minx, miny, minz, maxx, maxy, maxz, mask);
-  }
-
-  /** `queryAabb` straight from the tree, bypassing any broad-phase cache. */
-  traverseAabb(
-    minx: number,
-    miny: number,
-    minz: number,
-    maxx: number,
-    maxy: number,
-    maxz: number,
-    mask: number
-  ): number {
     if (this.nodeCount === 0) return 0;
     const nb = this.nodeBounds;
     const meta = this.nodeMeta;
@@ -1131,65 +1114,7 @@ export class StaticWorld {
   }
 }
 
-// A motor walk issues many overlapping sweeps and ground probes. Gather a padded
-// box once and filter it per query; reuse only the broad phase, never contacts.
-export class NearbyCandidates {
-  private readonly tris = new Int32Array(512);
-  private readonly bounds = new Float64Array(6);
-  private mask: number | undefined;
-  private count = 0;
-
-  query(
-    world: StaticWorld,
-    minx: number,
-    miny: number,
-    minz: number,
-    maxx: number,
-    maxy: number,
-    maxz: number,
-    mask: number
-  ): number {
-    const b = this.bounds;
-    let list: Int32Array = this.tris;
-    if (
-      mask !== this.mask ||
-      minx < b[0] ||
-      miny < b[1] ||
-      minz < b[2] ||
-      maxx > b[3] ||
-      maxy > b[4] ||
-      maxz > b[5]
-    ) {
-      // Leave room for the next few strides and their vertical step lift/drop.
-      b[0] = minx - 0.25;
-      b[1] = miny - 0.6;
-      b[2] = minz - 0.25;
-      b[3] = maxx + 0.25;
-      b[4] = maxy + 0.6;
-      b[5] = maxz + 0.25;
-      this.mask = mask;
-      this.count = world.traverseAabb(b[0], b[1], b[2], b[3], b[4], b[5], mask);
-      if (this.count <= this.tris.length)
-        for (let i = 0; i < this.count; i++) this.tris[i] = world._cand[i];
-      // Filter this traversal in place; the write index never passes the read index.
-      list = world._cand;
-    } else if (this.count > this.tris.length) {
-      // In dense patches let the tree prune, rather than scanning a large list per probe.
-      return world.traverseAabb(minx, miny, minz, maxx, maxy, maxz, mask);
-    }
-    // Filter in BVH traversal order: equal-time sweeps and contact resolution depend on it.
-    const cand = world._cand;
-    const triBounds = world.triBounds;
-    let n = 0;
-    for (let i = 0; i < this.count; i++) {
-      const tri = list[i];
-      if (overlapsBounds(triBounds, tri * 6, minx, miny, minz, maxx, maxy, maxz)) cand[n++] = tri;
-    }
-    return n;
-  }
-}
-
-function overlapsBounds(
+export function overlapsBounds(
   bounds: Float32Array,
   offset: number,
   minx: number,
