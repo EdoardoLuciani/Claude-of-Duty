@@ -491,20 +491,17 @@ export class RigidBodyWorld {
     if (!(sub >= 1)) sub = 1;
     if (sub > 12) sub = 12;
     const h = dt / sub;
-    let candidates = this._queryMotion(b, sub * h);
-    if (candidates === 0) {
-      b.position.addScaledVector(b.linearVelocity, dt);
-      integrateQuaternionExact(b.quaternion, b.angularVelocity, dt);
-      b.updateInertiaWorld();
-      this._sleepCheck(b, dt);
-      return;
-    }
+    let candidates = this._queryMotion(b, dt);
 
     for (let s = 0; s < sub; s++) {
-      b.position.addScaledVector(b.linearVelocity, h);
-      integrateQuaternion(b.quaternion, b.angularVelocity, h);
+      // Nothing within probe reach for the rest of the step: advance it at once.
+      const free = candidates === 0;
+      const step = free ? (sub - s) * h : h;
+      b.position.addScaledVector(b.linearVelocity, step);
+      if (free) integrateQuaternionExact(b.quaternion, b.angularVelocity, step);
+      else integrateQuaternion(b.quaternion, b.angularVelocity, step);
       b.updateInertiaWorld();
-      if (candidates === 0) continue;
+      if (free) break;
       const n = this._collect(b, candidates);
       if (n > 0) {
         this._solve(b, n);
@@ -825,7 +822,11 @@ function applyImpulse(
 }
 
 const _deltaRotation = new THREE.Quaternion();
-/** Free flight has constant world-space angular velocity over the discrete step. */
+/**
+ * Exact rotation for a constant world-space angular velocity, for free flight.
+ * Contact steps keep the first-order integrator below: its slight per-step
+ * under-rotation is damping the resting-contact solver relies on to sleep.
+ */
 function integrateQuaternionExact(q: THREE.Quaternion, w: THREE.Vector3, dt: number): void {
   const speed = w.length();
   if (speed === 0) return;
