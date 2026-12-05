@@ -1,6 +1,6 @@
 import type { Material } from 'three';
 import { float, uniform, uv, vec3, vec4 } from 'three/tsl';
-import { Color, MeshStandardNodeMaterial, Vector3, Vector4 } from 'three/webgpu';
+import { Color, MeshStandardNodeMaterial, Vector3 } from 'three/webgpu';
 import type { Renderer, Texture, Node } from 'three/webgpu';
 
 import type { SystemId } from '../core/context.ts';
@@ -11,11 +11,7 @@ import type { SurfaceNode } from './forge-tsl.ts';
 import { LIBRARY, resolveName } from './library.ts';
 import type { BakeDefinition } from './library.ts';
 import { DEFAULT_PARAMS } from './params.ts';
-import type {
-  SurfaceParams,
-  SurfaceAuthoringParams,
-  SurfaceMaterialOptions,
-} from './shader-tsl.ts';
+import type { SurfaceParams, SurfaceMaterialOptions } from './shader-tsl.ts';
 import { createSurfaceNodeMaterial } from './shader-tsl.ts';
 import { isGeneratedSurface, SURFACES_TSL } from './surfaces-index-tsl.ts';
 
@@ -56,34 +52,17 @@ interface MaterialContext {
     id: 'sky'
   ): { keyDirection?: Vector3; keyLight?: { color: Color; intensity: number } } | null;
 }
-export interface MaterialOptions extends Partial<SurfaceAuthoringParams> {
+export interface MaterialOptions extends Partial<SurfaceParams> {
   bake?: Partial<BakeDefinition>;
   three?: SurfaceMaterialOptions;
 }
-interface MaterialChanges {
-  scale?: number;
-  tint?: number;
-  parallax?: number;
-  normalStrength?: number;
-  weather?: [number, number, number, number];
-  groundY?: number;
-}
-interface MaterialControls {
-  tile: { value: number };
-  tint: { value: Color };
-  parallax: { value: number };
-  normal: { value: number };
-  ground: { value: number };
-  weather: { value: Vector4 };
-}
-
 export class MaterialSystemNode {
   declare _injectedRenderer: Renderer | undefined;
   declare renderer: Renderer;
   declare ctx: MaterialContext;
-  private readonly _controls = new WeakMap<
+  private readonly _surfaces = new WeakMap<
     Material,
-    { params: SurfaceParams; controls: MaterialControls; set: MaterialTextureSet }
+    { params: SurfaceParams; set: MaterialTextureSet }
   >();
   declare _quality: number;
   declare _anisotropy: number;
@@ -96,7 +75,6 @@ export class MaterialSystemNode {
   _materials: Map<string, MeshStandardNodeMaterial> = new Map();
   _targets: Array<{ dispose(): void }> = [];
   _shared: MaterialSharedData | null = null;
-  _groundY: number = 0;
 
   constructor({ renderer }: { renderer?: Renderer } = {}) {
     this._injectedRenderer = renderer;
@@ -236,7 +214,6 @@ export class MaterialSystemNode {
     const p: SurfaceParams = { ...DEFAULT_PARAMS };
     applyDefinedPatch(p, def.mat);
     applyDefinedPatch(p, surface);
-    p.groundY = opts.groundY ?? this._groundY;
     const layerCap =
       this.ctx.config?.quality === 'low'
         ? 8
@@ -246,28 +223,11 @@ export class MaterialSystemNode {
             ? 32
             : 16;
     p.parallaxLayers = Math.min(p.parallaxLayers ?? 22, layerCap);
-    const tileScale = p.uvMode === 'mesh' ? p.scale : 1 / p.scale;
-    const controls = {
-      tile: uniform(tileScale),
-      tint: uniform(new Color(p.tint)),
-      parallax: uniform(p.parallax),
-      normal: uniform(p.normalStrength),
-      ground: uniform(p.groundY),
-      weather: uniform(new Vector4(...p.weather)),
-    };
-    p.tileNode = controls.tile;
-    p.tintNode = controls.tint.toVec3();
-    p.parallaxNode = controls.parallax;
-    p.normalAmpNode = controls.normal;
-    p.groundNode = controls.ground;
-    p.weatherNode = controls.weather;
     const shared = this._shared;
     if (!shared) throw new Error('[materials] init before requesting materials');
     const mat = createSurfaceNodeMaterial(set, p, shared, { ...def.three, ...three });
     mat.name = matKey;
-    mat.userData.owParams = p;
-    mat.userData.owControls = controls;
-    this._controls.set(mat, { params: p, controls, set });
+    this._surfaces.set(mat, { params: p, set });
     return mat;
   }
 
@@ -275,7 +235,7 @@ export class MaterialSystemNode {
    * mesh-UV albedo-alpha cutout, or `undefined` when only its node graph can
    * reproduce the mask (unknown materials, projected or detiled cutouts). */
   shadowCutout(material: Material): ShadowCutout | null | undefined {
-    const owned = this._controls.get(material);
+    const owned = this._surfaces.get(material);
     if (!owned) return undefined;
     const p = owned.params;
     if (!p.alphaMask) return null;
@@ -286,30 +246,6 @@ export class MaterialSystemNode {
       offset: p.offset,
       threshold: material.alphaTest,
     };
-  }
-
-  tune(
-    material: MeshStandardNodeMaterial,
-    changes: MaterialChanges = {}
-  ): MeshStandardNodeMaterial {
-    const owned = this._controls.get(material);
-    if (!owned) return material;
-    const { controls: c, params: p } = owned;
-    if (changes.scale !== undefined) {
-      c.tile.value = p.uvMode === 'mesh' ? changes.scale : 1 / changes.scale;
-      p.scale = changes.scale;
-    }
-    if (changes.tint !== undefined) c.tint.value.set(changes.tint);
-    if (changes.parallax !== undefined) c.parallax.value = changes.parallax;
-    if (changes.normalStrength !== undefined) c.normal.value = changes.normalStrength;
-    if (changes.weather !== undefined) c.weather.value.fromArray(changes.weather);
-    if (changes.groundY !== undefined) c.ground.value = changes.groundY;
-    return material;
-  }
-
-  setGroundLevel(y: number): void {
-    this._groundY = y;
-    for (const material of this._materials.values()) this.tune(material, { groundY: y });
   }
 
   dispose(): void {

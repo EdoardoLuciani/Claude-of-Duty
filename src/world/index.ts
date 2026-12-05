@@ -72,7 +72,6 @@ export class WorldSystem {
     this.rng = ctx.rng.fork(); // preserve the subsystem RNG fork order
     this.materials = ctx.get('materials');
     this.renderSystem = ctx.peek('render');
-    this.materials.setGroundLevel(0);
 
     const started = performance.now();
     const { meta, visual, collision } = await ctx.get('models').worldPrefetch;
