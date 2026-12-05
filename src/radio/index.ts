@@ -267,7 +267,8 @@ export class RadioSystem {
       }
 
       // Horizontal follow is derived from the bomber; only vy is integrated.
-      if (s.bombs.length) s.batch.instanceMatrix.needsUpdate = true;
+      const nextLine = s.dropIdx < s.lines;
+      if (s.bombs.length || nextLine) s.batch.instanceMatrix.needsUpdate = true;
       for (let b = s.bombs.length - 1; b >= 0; b--) {
         const bomb = s.bombs[b];
         const p = bomb.position;
@@ -282,6 +283,19 @@ export class RadioSystem {
           s.batch.setMatrixAt(bomb.slot, HIDDEN);
           s.bombs.splice(b, 1);
         } else s.batch.setMatrixAt(bomb.slot, _matrix.makeTranslation(p));
+      }
+
+      // Three snapshots every matrix, even beyond the drawn count. Give the next
+      // line its pre-release pose so its first motion vector follows the plane.
+      if (nextLine) {
+        const { x, y, z } = s.plane.position;
+        for (let j = 0; j < CARPET.lateral.length; j++) {
+          const off = CARPET.lateral[j];
+          s.batch.setMatrixAt(
+            s.batch.count + j,
+            _matrix.makeTranslation(x - s.dir.z * off, y, z + s.dir.x * off)
+          );
+        }
       }
 
       if (!airborne && s.bombs.length === 0) {

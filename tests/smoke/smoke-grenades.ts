@@ -643,6 +643,21 @@ assert(
   `the bomber flies the street axis from spawn yaw (got ${flightDir.x.toFixed(3)}, ${flightDir.z.toFixed(3)})`
 );
 
+// Between drops, the next (undrawn) line rides the plane for its motion history.
+radio.update(1 / 60);
+radio.update(1 / 60);
+const strike = radio.active[0];
+assert.equal(bombBatch.count, strike.bombs.length);
+const pose = new THREE.Matrix4();
+for (const bomb of strike.bombs) {
+  bombBatch.getMatrixAt(bombBatch.count + bomb.slot, pose);
+  assert.deepEqual(pose.elements.slice(12, 15), [
+    Math.fround(bomb.position.x),
+    Math.fround(strike.plane.position.y),
+    Math.fround(bomb.position.z),
+  ]);
+}
+
 // Fly the whole run at 60 Hz until the strike clears.
 let guard = 0;
 while (radio.active.length && guard++ < 60 * 60) radio.update(1 / 60);
