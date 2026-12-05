@@ -240,15 +240,13 @@ export class WorldSystem {
   updatePracticalLights(alt: number): void {
     // Solar altitude turns lamps on at dusk; power only affects streetlights.
     const mix = 1 - Math.min(1, Math.max(0, (alt + 0.05) / 0.16));
-    const mixChanged = Math.abs(mix - this._lampMix) > 0.01;
-    if (!mixChanged && this._lampPower === this._streetlightPower) return;
+    if (Math.abs(mix - this._lampMix) <= 0.01 && this._lampPower === this._streetlightPower) return;
     for (const { light, day, night, street } of this.practicals) {
-      if (!street && !mixChanged) continue;
       light.intensity =
         (day + (night - day) * mix) * (street ? this._streetlightPower : 1) * PRACTICAL_GAIN;
     }
     if (this.lampLens) this.lampLens.emissiveIntensity = 9 * mix * this._streetlightPower;
-    if (mixChanged) this._lampMix = mix;
+    this._lampMix = mix;
     this._lampPower = this._streetlightPower;
   }
 
