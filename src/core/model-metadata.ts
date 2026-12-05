@@ -45,9 +45,7 @@ export interface SoldierMetadata {
   variant: SoldierVariant;
 }
 export interface SoldierRecord extends SoldierMetadata {
-  requestedName: string;
   geometry: BufferGeometry;
-  boneNames: string[];
 }
 interface WorldBuilding {
   spec: {

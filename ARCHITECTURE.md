@@ -533,8 +533,8 @@ preserves the runtime joint/attribute format. `tools/export-models.ts` validates
 stages them; missing/stale/corrupt products fail rather than triggering Blender or a
 fallback. `tools/blender/spent_hull/` authors and validates one native spent hull GLB
 for the FX casing pool. `models.getSoldier(name)` returns
-`{ name, geometry, slots, boneNames, weapon, stats, variant }` as one skinned geometry
-with slot groups. Bone order must match `RIG.createSkeleton()`; mismatches fail boot.
+`{ name, geometry, slots, weapon, stats, variant }` as one skinned geometry
+with slot groups. The soldier cook uses `RIG.createSkeleton()`; runtime consumes that bone order.
 AI owns the soldier texture arrays and finish lookup textures.
 
 FX atlases (`tools/lib/fx-atlas.ts`) and recorded audio are required: missing
