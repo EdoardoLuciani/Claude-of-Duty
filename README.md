@@ -92,13 +92,13 @@ same-repository PR a preview deployment, linked from the PR. Run manually, it bu
 downloadable copy without publishing.
 
 Production records two first-party analytics events: `landing_viewed` when the map chooser
-opens and `game_started` when the player takes control. Each is recorded at most once per browser
-session; local, preview and capture runs do not report. The request carries only the event name,
-and sends no cookies. Analytics failures don’t interrupt play.
+first opens in a browser tab session, and `game_started` each time the player takes control of a
+new run, including restarts. Local, preview and capture runs do not report. The request carries
+only the event name and sends no cookies. Analytics failures don’t interrupt play.
 
 Enable [Workers Analytics Engine](https://dash.cloudflare.com/?to=/:account/workers/analytics-engine)
 for the hosting account before deploying to production. Preview builds do not bind the dataset.
-Query the `game_analytics` dataset for the funnel:
+Query the `game_analytics` dataset for landing and run totals (not unique players):
 
 ```sql
 SELECT blob1 AS event, sum(_sample_interval) AS events

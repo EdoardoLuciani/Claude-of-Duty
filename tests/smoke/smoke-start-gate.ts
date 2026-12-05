@@ -246,7 +246,11 @@ assert.equal(f.engine.gameplaySuspended, true, 'lock changes alone still cannot 
 f.click(); // Already-held lock can activate after explicit intent, without another lock event.
 flush();
 assert.equal(f.engine.gameplaySuspended, false);
-assert.deepEqual(events, ['landing_viewed', 'game_started'], 'restarts do not count again');
+assert.deepEqual(
+  events,
+  ['landing_viewed', 'game_started', 'game_started'],
+  'taking control after a restart counts as a new run'
+);
 f.gate.afterPose();
 // A lock lost between confirmation and the next frame cannot authorize a run.
 f.gate.restart();
@@ -312,7 +316,7 @@ assert.equal(
   ).status,
   400
 );
-assert.deepEqual(events, ['landing_viewed', 'game_started']);
+assert.deepEqual(events, ['landing_viewed', 'game_started', 'game_started', 'game_started']);
 console.log(
   'smoke-start-gate: ok (map chooser, intent, actual lock, retry, reset, pose, terminal, teardown, analytics)'
 );
