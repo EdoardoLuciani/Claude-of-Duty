@@ -35,8 +35,7 @@ export interface RigidBodyOptions {
   surface?: number;
   mask?: number;
   layer?: number;
-  /** 'sweep' keeps core CCD and end-pose contacts, without intermediate contact solves. */
-  ccd?: boolean | 'sweep';
+  ccd?: boolean;
   lifetime?: number;
   object3D?: THREE.Object3D | null;
   onSleep?: ((body: RigidBody) => void) | null;
@@ -81,7 +80,7 @@ export class RigidBody {
   declare surface: number;
   declare mask: number;
   declare layer: number;
-  declare ccd: boolean | 'sweep';
+  declare ccd: boolean;
   declare lifetime: number;
   declare object3D: THREE.Object3D | null;
   declare onSleep: RigidBodyOptions['onSleep'];
@@ -479,7 +478,7 @@ export class RigidBodyWorld {
 
     // --- Discrete substepping --------------------------------------------
     const maxStepDist = Math.max(0.004, probeR * 0.75);
-    let sub = b.ccd === true ? Math.ceil(travel / maxStepDist) : 1;
+    let sub = b.ccd ? Math.ceil(travel / maxStepDist) : 1;
     if (!(sub >= 1)) sub = 1;
     if (sub > 12) sub = 12;
     const h = dt / sub;
