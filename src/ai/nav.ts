@@ -109,45 +109,6 @@ interface LadderLink {
   upperRef: number;
 }
 
-export function navigationComponents(
-  mesh: SurfaceNav['mesh'],
-  walkingOnly = false
-): Map<number, number> {
-  const refs: number[] = [],
-    index = new Map<number, number>();
-  for (let i = 0; i < mesh.getMaxTiles(); i++) {
-    const tile = mesh.getTile(i),
-      header = tile.header();
-    if (!header) continue;
-    const base = mesh.getPolyRefBase(tile);
-    for (let j = 0; j < header.polyCount(); j++) {
-      if (walkingOnly && tile.polys(j).getType() !== 0) continue;
-      index.set(base + j, refs.length);
-      refs.push(base + j);
-    }
-  }
-  const parent = Int32Array.from({ length: refs.length }, (_, i): number => i);
-  const root = (i: number): number => {
-    while (parent[i] !== i) {
-      parent[i] = parent[parent[i]];
-      i = parent[i];
-    }
-    return i;
-  };
-  for (let i = 0; i < refs.length; i++) {
-    const { tile, poly } = mesh.getTileAndPolyByRef(refs[i]);
-    for (let k = poly.firstLink(); k !== Detour.DT_NULL_LINK; k = tile.links(k).next()) {
-      const ref = tile.links(k).ref(),
-        j = index.get(ref);
-      if (j === undefined) continue;
-      const a = root(i),
-        b = root(j);
-      if (a !== b) parent[Math.max(a, b)] = Math.min(a, b);
-    }
-  }
-  return new Map(refs.map((ref, i): [number, number] => [ref, root(i) + 1]));
-}
-
 /** One offline-baked surface authority. No grid, online bake or fallback solver. */
 export class SurfaceNav {
   physics!: NavPhysics;
@@ -175,7 +136,13 @@ export class SurfaceNav {
     const ready = performance.now(),
       { navMesh } = importNavMesh(bake.nav);
     try {
-      const nav = new SurfaceNav(physics, navMesh, bake.components, bake.meta);
+      const nav = new SurfaceNav(
+        physics,
+        navMesh,
+        bake.components,
+        bake.walkingComponents,
+        bake.meta
+      );
       nav.coverPoints = bake.points;
       Object.assign(nav.stats, {
         decodeMs: decoded - start,
@@ -209,6 +176,7 @@ export class SurfaceNav {
     physics: NavPhysics,
     mesh: ReturnType<typeof importNavMesh>['navMesh'],
     components: Map<number, number>,
+    walkingComponents: Map<number, number>,
     meta: NavMeta
   ) {
     this.physics = physics;
@@ -218,7 +186,7 @@ export class SurfaceNav {
     this.query = new NavMeshQuery(mesh, { maxNodes: MAX_NODES });
     this.query.defaultFilter.excludeFlags = NAV_LADDER_FLAG;
     this.routeFilter = new QueryFilter();
-    this.walkingComponents = navigationComponents(mesh, true);
+    this.walkingComponents = walkingComponents;
     this.ladders = meta.ladders;
     this.stats = {
       polygons: components.size,

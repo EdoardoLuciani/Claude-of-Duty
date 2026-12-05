@@ -13,7 +13,8 @@ export const NAV_PROFILE = Object.freeze({
 });
 
 export const NAV_HEADER_BYTES = 32,
-  COMPONENT_BYTES = 8,
+  COMPONENT_BYTES = 12,
+  NO_WALKING_COMPONENT = 0,
   COVER_BYTES = 32,
   COVER_FLAGS_OFFSET = 28;
 
@@ -44,6 +45,7 @@ export interface DecodedNav<Meta = RuntimeNavMetadata> {
   meta: Meta;
   nav: Uint8Array;
   components: Map<number, number>;
+  walkingComponents: Map<number, number>;
   points: BakedCoverPoint[];
 }
 
@@ -71,9 +73,14 @@ export function unpackNav(buffer: ArrayBuffer | ArrayBufferView): DecodedNav {
     new TextDecoder().decode(bytes.subarray(NAV_HEADER_BYTES, navStart))
   );
   const nav = bytes.subarray(navStart, componentsStart);
-  const components = new Map<number, number>();
-  for (let i = 0, offset = componentsStart; i < count; i++, offset += COMPONENT_BYTES)
-    components.set(d.getUint32(offset, true), d.getUint32(offset + 4, true));
+  const components = new Map<number, number>(),
+    walkingComponents = new Map<number, number>();
+  for (let i = 0, offset = componentsStart; i < count; i++, offset += COMPONENT_BYTES) {
+    const ref = d.getUint32(offset, true),
+      walking = d.getUint32(offset + 8, true);
+    components.set(ref, d.getUint32(offset + 4, true));
+    if (walking !== NO_WALKING_COMPONENT) walkingComponents.set(ref, walking);
+  }
   const points: BakedCoverPoint[] = [];
   for (let i = 0, offset = coverStart; i < coverCount; i++, offset += COVER_BYTES) {
     points.push({
@@ -88,5 +95,5 @@ export function unpackNav(buffer: ArrayBuffer | ArrayBufferView): DecodedNav {
       claimed: -1,
     });
   }
-  return { meta, nav, components, points };
+  return { meta, nav, components, walkingComponents, points };
 }

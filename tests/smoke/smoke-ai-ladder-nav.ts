@@ -32,6 +32,7 @@ assert.deepEqual(
 );
 const nav = await SurfaceNav.load(f.surfaceRaw, f.physics);
 assert.equal(nav.ladderLinks.size, 6);
+for (const ref of nav.ladderLinks.keys()) assert.equal(nav.walkingComponents.has(ref), false);
 assert.equal(new Set(nav.walkingComponents.values()).size, 259);
 assert.equal(new Set(nav.components.values()).size, 253);
 const v = (p: Vector3Like): Vector3 => new Vector3().copy(p);
@@ -354,7 +355,7 @@ ladder.points[0].x = ladder.points[1].x + ladder.normal.x * LADDER.lowerOffset;
 ladder.points[3].x = ladder.points[2].x + ladder.normal.x * LADDER.upperOffset;
 assert.throws(
   (): unknown =>
-    validateNav(packNav(shifted, bake.nav, bake.components, bake.points), {
+    validateNav(packNav(shifted, bake.nav, bake.components, bake.walkingComponents, bake.points), {
       ladders: descriptors,
     }),
   /authored ladder binding/
@@ -370,7 +371,11 @@ const native = broken.mesh.getTileAndPolyByRef(first),
 const original = firstLink.ref();
 for (const ref of [0, firstLink.edge() === 0 ? binding.upperRef : binding.lowerRef]) {
   firstLink.raw.set_ref(ref);
-  assert.throws((): void => validateNativeNav(broken.mesh, bake.components, descriptors), /ladder/);
+  assert.throws(
+    (): void =>
+      validateNativeNav(broken.mesh, bake.components, bake.walkingComponents, descriptors),
+    /ladder/
+  );
 }
 firstLink.raw.set_ref(original);
 const ground = broken.mesh.getTileAndPolyByRef(binding.lowerRef);
@@ -379,7 +384,8 @@ for (let l = ground.poly.firstLink(); l !== 0xffffffff; l = ground.tile.links(l)
   if (link.ref() === first) {
     link.raw.set_ref(0);
     assert.throws(
-      (): void => validateNativeNav(broken.mesh, bake.components, descriptors),
+      (): void =>
+        validateNativeNav(broken.mesh, bake.components, bake.walkingComponents, descriptors),
       /reverse ladder/
     );
     link.raw.set_ref(first);

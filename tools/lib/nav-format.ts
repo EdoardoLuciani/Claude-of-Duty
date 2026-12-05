@@ -8,6 +8,7 @@ import {
   NAV_PROFILE,
   NAV_HEADER_BYTES,
   COMPONENT_BYTES,
+  NO_WALKING_COMPONENT,
   COVER_BYTES,
   COVER_FLAGS_OFFSET,
   readNavHeader,
@@ -15,11 +16,10 @@ import {
   unpackNav,
   type BakedCoverPoint,
 } from '../../src/ai/nav-format.ts';
-import { navigationComponents } from '../../src/ai/nav.ts';
 import { isRecord } from '../../src/core/guards.ts';
 import type { WorldLadder } from '../../src/core/model-metadata.ts';
 
-export const NAV_VERSION = 3;
+export const NAV_VERSION = 4;
 export const NAV_LINK_RADIUS = 0.7;
 const NAV_ENGINE = 'recast-navigation@0.44.0';
 export const NAV_CONFIG = Object.freeze({
@@ -36,7 +36,7 @@ export const NAV_CONFIG = Object.freeze({
   detailSampleDist: 1,
   detailSampleMaxError: 1,
 });
-const MAGIC = 'OWSURF03',
+const MAGIC = 'OWSURF04',
   MAX_BYTES = 64 * 1024 * 1024;
 interface PackMetadata {
   config: typeof NAV_CONFIG;
@@ -276,10 +276,49 @@ function validateTiles(b: Uint8Array, ladders: readonly LadderDescriptor[]): Map
   return surfaces;
 }
 
+export function navigationComponents(mesh: NavMesh, walkingOnly = false): Map<number, number> {
+  const refs: number[] = [],
+    index = new Map<number, number>();
+  for (let i = 0; i < mesh.getMaxTiles(); i++) {
+    const tile = mesh.getTile(i),
+      header = tile.header();
+    if (!header) continue;
+    const base = mesh.getPolyRefBase(tile);
+    for (let j = 0; j < header.polyCount(); j++) {
+      if (walkingOnly && tile.polys(j).getType() !== 0) continue;
+      index.set(base + j, refs.length);
+      refs.push(base + j);
+    }
+  }
+  const parent = Int32Array.from({ length: refs.length }, (_, i): number => i);
+  const root = (i: number): number => {
+    while (parent[i] !== i) {
+      parent[i] = parent[parent[i]];
+      i = parent[i];
+    }
+    return i;
+  };
+  for (let i = 0; i < refs.length; i++) {
+    const { tile, poly } = mesh.getTileAndPolyByRef(refs[i]);
+    for (let k = poly.firstLink(); k !== Detour.DT_NULL_LINK; k = tile.links(k).next()) {
+      const ref = tile.links(k).ref(),
+        j = index.get(ref);
+      if (j === undefined) continue;
+      const a = root(i),
+        b = root(j);
+      if (a !== b) parent[Math.max(a, b)] = Math.min(a, b);
+    }
+  }
+  return new Map(refs.map((ref, i): [number, number] => [ref, root(i) + 1]));
+}
+
+/** One offline-baked surface authority. No grid, online bake or fallback solver. */
+
 export function packNav(
   metadata: PackMetadata,
   nav: Uint8Array,
   components: Map<number, number>,
+  walkingComponents: Map<number, number>,
   points: readonly BakedCoverPoint[]
 ): Uint8Array {
   const json = new TextEncoder().encode(
@@ -308,6 +347,7 @@ export function packNav(
   for (const [ref, component] of components) {
     d.setUint32(offset, ref, true);
     d.setUint32(offset + 4, component, true);
+    d.setUint32(offset + 8, walkingComponents.get(ref) ?? NO_WALKING_COMPONENT, true);
     offset += COMPONENT_BYTES;
   }
   for (const p of points) {
@@ -360,11 +400,15 @@ function validateMetadata(
 export function validateNativeNav(
   mesh: NavMesh,
   components: Map<number, number>,
+  bakedWalkingComponents: Map<number, number>,
   ladders: readonly LadderDescriptor[]
 ): void {
   for (const ref of components.keys()) check(mesh.isValidPolyRef(ref), 'unknown baked surface');
-  const walkingComponents = navigationComponents(mesh, true),
-    refs = new Set<number>();
+  const walkingComponents = navigationComponents(mesh, true);
+  check(walkingComponents.size === bakedWalkingComponents.size, 'walking component count mismatch');
+  for (const [ref, component] of walkingComponents)
+    check(bakedWalkingComponents.get(ref) === component, 'walking component mismatch');
+  const refs = new Set<number>();
   const query = new NavMeshQuery(mesh);
   query.defaultFilter.excludeFlags = NAV_LADDER_FLAG;
   try {
@@ -480,7 +524,7 @@ export function validateNav(raw: Uint8Array, expected: ExpectedNav = {}): Decode
   }
   const { navMesh } = importNavMesh(bake.nav);
   try {
-    validateNativeNav(navMesh, bake.components, ladders);
+    validateNativeNav(navMesh, bake.components, bake.walkingComponents, ladders);
   } finally {
     navMesh.destroy();
   }
