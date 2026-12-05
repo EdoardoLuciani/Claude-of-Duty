@@ -101,12 +101,7 @@ const make = (): ReturnType<typeof createWorldViewPipeline> =>
     gtao: false,
     bloomStrength: 0,
   });
-let finish = (): void => {
-  throw Error('missing readback resolver');
-};
-const pending = new Promise<void>((resolve): void => {
-  finish = resolve;
-});
+const { promise: pending, resolve: finish } = Promise.withResolvers<void>();
 const owner = fixture<RenderSystem>({
   _graph: make(),
   _metering: true,

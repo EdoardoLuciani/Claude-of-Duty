@@ -38,9 +38,8 @@ function emitted(): { pieces: Map<string, Piece>; w2Openings: BuildingInfo['faca
       .toArray()
       .map((v): string => v.toFixed(4))
       .join(',')}`;
-    const e = out.get(k) ?? { n: 0, x: box.min.x, z: box.min.z };
-    e.n++;
-    out.set(k, e);
+    const piece = out.getOrInsertComputed(k, (): Piece => ({ n: 0, x: box.min.x, z: box.min.z }));
+    piece.n++;
   };
   const A = new Assembler({
     materials: { get: (name): THREE.Material => Object.assign(new THREE.Material(), { name }) },

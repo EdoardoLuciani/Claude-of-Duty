@@ -113,10 +113,7 @@ for (const kind of ['grenade', 'bomb'] as const) {
         sum += gains[index + 1].gain.value;
         if (previous.has(key)) assert.notEqual(take, previous.get(key), 'no immediate repeat');
         previous.set(key, take);
-        if (!seen.has(key)) seen.set(key, new Set());
-        const takes = seen.get(key);
-        assert(takes);
-        takes.add(take);
+        seen.getOrInsertComputed(key, (): Set<number> => new Set()).add(take);
       });
       assert.equal(sum, 1, 'no crossfade level boost');
     }

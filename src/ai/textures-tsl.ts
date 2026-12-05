@@ -211,8 +211,12 @@ export class SoldierMaterialsNode {
 
   /** One opaque material per variant; every triangle selects its authored finish. */
   soldier(name: VariantName, slots: readonly string[]): SoldierNodeMaterial {
-    const cached = this.combined.get(name);
-    if (cached) return cached;
+    return this.combined.getOrInsertComputed(name, (variant): SoldierNodeMaterial =>
+      this.#createSoldierMaterial(variant, slots)
+    );
+  }
+
+  #createSoldierMaterial(name: VariantName, slots: readonly string[]): SoldierNodeMaterial {
     if (!this.arrays) throw new Error('[ai] soldier texture arrays are not loaded');
     const colors: Vector4[] = [],
       base: Vector4[] = [],
@@ -268,7 +272,6 @@ export class SoldierMaterialsNode {
     const normal = normalize(vec3(n.xy.mul(b.w).add(slope), n.z));
     mat.normalNode = normalMap(normal.mul(0.5).add(0.5));
     mat.name = `ai_${name}`;
-    this.combined.set(name, mat);
     return mat;
   }
 

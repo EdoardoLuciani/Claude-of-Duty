@@ -55,6 +55,10 @@ function checkLadder(query: LadderQuery): boolean {
 }
 const queues = new Map<number, QueuedQuery[]>();
 const actors: number[] = [];
+function newQueue(actor: number): QueuedQuery[] {
+  actors.push(actor);
+  return [];
+}
 const channel = new MessageChannel();
 const costs: QueryCosts = {};
 function timedCost(key: string): { calls: number; ms: number } {
@@ -167,11 +171,9 @@ self.onmessage = ({ data }: MessageEvent<ClientMessage>): void => {
       post({ type: 'ready' });
     } else if (data.type === 'queries') {
       for (const job of data.jobs) {
-        if (!queues.has(job.actor)) {
-          queues.set(job.actor, []);
-          actors.push(job.actor);
-        }
-        queues.get(job.actor)?.push({ ...job, queuedAt: performance.now() });
+        queues
+          .getOrInsertComputed(job.actor, newQueue)
+          .push({ ...job, queuedAt: performance.now() });
       }
       schedule();
     } else {
