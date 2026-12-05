@@ -449,9 +449,7 @@ export class IntelSystem {
 
   /** Stage a pooled prop for the boot graph warm without spawning or consuming RNG. */
   prewarmMaterials(ctx: IntelContext = this.ctx): () => void {
-    const first = this._pool.at(0);
-    if (!first) throw new Error('[intel] prewarm needs a pooled cache');
-    const group = first.group;
+    const { group } = this._pool[0];
     const parent = group.parent,
       visible = group.visible;
     group.visible = true;

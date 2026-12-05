@@ -90,7 +90,6 @@ export function createFogCompute(
           // Raw sky depth (0) already loses the farthest pick.
           const key = select(nearest.and(d.lessThanEqual(1e-6)), float(SKY_DEPTH), d);
           if (i === 0) {
-            pick.assign(pixel);
             pickDepth.assign(key);
           } else {
             If(select(nearest, key.lessThan(pickDepth), key.greaterThan(pickDepth)), (): void => {

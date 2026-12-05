@@ -203,8 +203,8 @@ export class RadioSystem {
     const halfSpan = ((max.x - min.x) * Math.abs(dx) + (max.z - min.z) * Math.abs(dz)) / 2;
     const startT = -halfSpan - LEAD;
 
-    const lastDrop = Math.floor((2 * halfSpan + 1e-3) / CARPET.dropStep) * CARPET.dropStep;
-    if (!Number.isFinite(lastDrop) || lastDrop < 0) return false;
+    const lines = Math.floor((2 * halfSpan + 1e-3) / CARPET.dropStep) + 1;
+    if (!Number.isFinite(lines) || lines < 1) return false;
 
     const start = new THREE.Vector3(cx + dx * startT, ALTITUDE, cz + dz * startT);
     const dir = new THREE.Vector3(dx, 0, dz);
@@ -212,7 +212,6 @@ export class RadioSystem {
     plane.position.copy(start);
     plane.rotation.y = Math.atan2(-dx, -dz);
     plane.rotation.z = 0.05;
-    const lines = lastDrop / CARPET.dropStep + 1;
     const batch = bombBatch(lines * CARPET.lateral.length);
     this.ctx.scene.add(plane, batch);
 
