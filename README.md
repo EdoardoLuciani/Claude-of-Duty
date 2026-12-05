@@ -91,5 +91,19 @@ The **Build playable artifact** workflow deploys `main` to Cloudflare Pages, kee
 same-repository PR a preview deployment, linked from the PR. Run manually, it builds a
 downloadable copy without publishing.
 
+Production records two first-party analytics events: `landing_viewed` when the map chooser
+opens and `game_started` when the player takes control. Each is recorded at most once per browser
+session; local, preview and capture runs do not report. The request carries only the event name,
+sends no cookies, and respects Global Privacy Control. Analytics failures don’t interrupt play.
+
+Query the `game_analytics` dataset in Cloudflare Workers Analytics Engine for the funnel:
+
+```sql
+SELECT blob1 AS event, sum(_sample_interval) AS events
+FROM game_analytics
+WHERE timestamp >= NOW() - INTERVAL '1' DAY
+GROUP BY blob1
+```
+
 [Contributor guide](AGENTS.md) · [Engine architecture](ARCHITECTURE.md) ·
 [Asset and map editing](docs/assets.md)
