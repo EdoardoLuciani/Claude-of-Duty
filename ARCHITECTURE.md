@@ -316,7 +316,7 @@ scene units, not SI candela; inverse-square falloff uses metres and Three's fini
 range attenuation. For a neutral Lambert card with linear reflectance ρ and zero
 specular, incident lux = π × unexposed world-beauty luminance (linear Rec.709 Y) ×
 `SCENE_LUX` / ρ. In a dev lockstep capture, call `await window.__MEASURE_LUX__({
-position: [x, y, z] })` after applying a shot; the optional `normal` defaults to up.
+position: [x, y, z] })` after applying a shot.
 Leave free space immediately in front of the card for the measuring camera.
 
 HDR exposure asynchronously samples unexposed world beauty with at most one readback

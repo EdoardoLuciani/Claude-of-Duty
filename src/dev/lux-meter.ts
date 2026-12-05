@@ -12,17 +12,15 @@ export interface LuxSample {
 /** Measure one uncluttered patch with the real world lighting, not the display pipeline. */
 export async function measureLux(
   engine: Engine,
+  pump: (frames: number) => Promise<number>,
   { position, normal = [0, 1, 0], reflectance = 0.18 }: LuxSample
 ): Promise<number> {
-  const pump = window.__PUMP__;
-  if (!pump || !window.__LOCKSTEP__) throw Error('lux meter requires a lockstep capture');
   const n = new Vector3(...normal).normalize();
   const render = engine.ctx.get('render');
   await render._meterTask;
   const camera = engine.camera;
   const previousPosition = camera.position.clone(),
     previousRotation = camera.quaternion.clone();
-  const exposure = render._exposure;
   const meterReady = render._meterReady,
     meterElapsed = render._meterElapsed;
   const material = new MeshPhysicalNodeMaterial({
@@ -38,7 +36,6 @@ export async function measureLux(
   try {
     render._meterReady = false;
     render._meterElapsed = -Infinity;
-    render._exposure = 1;
     engine.scene.add(card);
     camera.position.copy(card.position).addScaledVector(n, 0.5);
     camera.quaternion.copy(card.quaternion);
@@ -81,8 +78,6 @@ export async function measureLux(
     camera.position.copy(previousPosition);
     camera.quaternion.copy(previousRotation);
     camera.updateMatrixWorld();
-    render._exposure = exposure;
-    if (render._graph) render._graph.exposure.value = exposure;
     render._meterReady = meterReady;
     render._meterElapsed = meterElapsed;
   }
