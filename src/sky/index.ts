@@ -96,24 +96,6 @@ interface SkyOccParams {
 }
 
 /**
- * Floor on the beam's *luminous* transmittance, as a fraction of unity — see
- * the beam-floor note in `_updateCelestial`. 0.35 puts a 4-degree sun about a
- * stop of luminance under a noon sun (whose luminous transmittance is 0.77)
- * while leaving its physical hue untouched, which is what keeps a golden hour
- * reading as a key light instead of as an ambient wash.
- */
-const SUN_LUM_FLOOR = 0.35;
-
-/**
- * Gain on the sun's DIRECTIONAL LIGHT only — not on the irradiance the
- * atmosphere scatters, and not on the sky.
- *
- * Authored readability compensation: this moves the key, not atmospheric
- * irradiance or sky radiance. Material calibration remains a separate policy.
- */
-const SUN_KEY_GAIN = 1.55;
-
-/**
  * Whole-sky diffuse illuminance as a fraction of the beam. Real clear-sky
  * daylight runs 12-18% of the direct component; this is the CPU stand-in the
  * renderer scales its sky-fill band off (see `ambientColor`).
@@ -494,17 +476,9 @@ export class SkySystem {
     transmittanceToSpace(Math.max(muS, 0.0008), mie, this._sunT);
     const tint = SUN_TINT;
     const T = this._sunT;
-    // The key is the disc PLUS its aureole: raising the transmittance to a power
-    // below one keeps the ordering and hue direction while pulling the
-    // saturation back to what a golden hour photograph shows.
-    const aureoleP = THREE.MathUtils.lerp(
-      0.55,
-      1.0,
-      THREE.MathUtils.smoothstep(THREE.MathUtils.radToDeg(c.sunAlt), 0, 16)
-    );
-    const sr = Math.pow(T[0], aureoleP) * tint[0];
-    const sg = Math.pow(T[1], aureoleP) * tint[1];
-    const sb = Math.pow(T[2], aureoleP) * tint[2];
+    const sr = T[0] * tint[0];
+    const sg = T[1] * tint[1];
+    const sb = T[2] * tint[2];
     const smax = Math.max(1e-6, sr, sg, sb);
     this.sunLight.color.setRGB(sr / smax, sg / smax, sb / smax);
 
@@ -512,10 +486,8 @@ export class SkySystem {
     const altDeg = THREE.MathUtils.radToDeg(c.sunAlt);
     // 1 while the disc still lights the street, 0 by the time it is 6 deg under.
     const beamAlive = THREE.MathUtils.smoothstep(altDeg, -6.0, -1.0);
-    const lumFloor = SUN_LUM_FLOOR * beamAlive;
-    const beamGain = Math.max(1, lumFloor / Math.max(lumT, 1e-5));
-    this._baseSunIntensity = SUN_ILLUMINANCE_TOP * smax * discS * beamGain;
-    this._beamLuminance = SUN_ILLUMINANCE_TOP * Math.max(lumT * beamGain, 1e-6) * discS;
+    this._baseSunIntensity = SUN_ILLUMINANCE_TOP * smax * discS;
+    this._beamLuminance = SUN_ILLUMINANCE_TOP * Math.max(lumT, 1e-6) * discS;
 
     s.uSunIrradiance.value.set(
       SUN_ILLUMINANCE_TOP * tint[0],
@@ -626,7 +598,7 @@ export class SkySystem {
     // A cloud crossing the sun dims the whole street, so the range stays narrow:
     // 0.58..1.0 is about a stop of broken cover.
     const occ = 0.58 + 0.42 * this._cloudOcclusion;
-    this.sunLight.intensity = this._baseSunIntensity * occ * SUN_KEY_GAIN;
+    this.sunLight.intensity = this._baseSunIntensity * occ;
 
     const sunI = this.sunLight.intensity;
     const moonI = this.moonLight.intensity;

@@ -89,7 +89,8 @@ const transmittanceNode = (
 ): FnNode<[Vector2 | Node<'vec2'>], Node<'vec3'>> =>
   Fn<[Node<'vec2'>], Node<'vec3'>>(([vUv]): VarNode<'vec3', ConstNode<'vec3', Vector3>> => {
     const mu = vUv.x.mul(2).sub(1);
-    const h = mix(SK_GROUND_R, SK_TOP_R, vUv.y);
+    // Quadratic height resolves the dense lower atmosphere without a larger LUT.
+    const h = mix(SK_GROUND_R, SK_TOP_R, vUv.y.mul(vUv.y));
     const pos = vec3(0, h, 0);
     const dir = vec3(sqrt(max(0, float(1).sub(mu.mul(mu)))), mu, 0);
     const result = vec3(0).toVar();
