@@ -7,10 +7,8 @@ on:
   pull_request:
 
 concurrency:
-  group: >-
-    ${{ github.event_name == 'push' && format('pages-{0}', github.ref_name)
-    || github.event_name == 'pull_request' && format('pages-preview-{0}', github.event.pull_request.number)
-    || github.run_id }}
+  # One deploy per Pages branch alias at a time; manual runs never deploy.
+  group: pages-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
@@ -27,7 +25,7 @@ jobs:
     environment:
       name: >-
         ${{ github.event_name == 'push' && (github.ref_name == 'main' && 'production' || 'develop')
-        || 'preview' }}
+        || github.event_name == 'pull_request' && 'preview' || '' }}
       url: ${{ steps.deploy.outputs.pages-deployment-alias-url || steps.deploy.outputs.deployment-url }}
     env:
       BLENDER_VERSION: '5.3.0'
@@ -89,7 +87,8 @@ jobs:
         run: |
           blender --version
           gltfpack -v
-          time bun run build
+          # Validate already typechecks and lints these commits; skip the prebuild hook.
+          time bun build/bun.ts build
           test -s dist/index.html
           test -s dist/models/world/level.json
           test -s dist/models/player/arms.glb
