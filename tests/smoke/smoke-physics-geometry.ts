@@ -119,6 +119,36 @@ for (const shape of ['sphere', 'capsule'] as const) {
 }
 
 const dt = 1 / 120;
+// Fast enough for twelve discrete substeps, but moving away from the only wall.
+const air = new RigidBodyWorld(plane, 0);
+class AirBody extends RigidBody {
+  poseUpdates = 0;
+  override updateInertiaWorld(): void {
+    super.updateInertiaWorld();
+    this.poseUpdates++;
+  }
+}
+const airborne = new AirBody({
+  halfExtents: { x: 0.005, y: 0.0175, z: 0.005 },
+  position: { x: -1, y: 1, z: 2 },
+  quaternion: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.7),
+  velocity: { x: -8, y: 1, z: 2 },
+  angularVelocity: { x: -9, y: 38, z: 15 },
+  linearDamping: 0,
+  angularDamping: 0,
+});
+air.add(airborne);
+airborne.poseUpdates = 0;
+const expectedPosition = airborne.position.clone().addScaledVector(airborne.linearVelocity, dt);
+const spin = airborne.angularVelocity;
+const expectedRotation = new THREE.Quaternion()
+  .setFromAxisAngle(spin.clone().normalize(), spin.length() * dt)
+  .multiply(airborne.quaternion);
+air.step(dt);
+assert.equal(airborne.poseUpdates, 1, 'open-air pose is integrated once');
+assert(airborne.position.distanceTo(expectedPosition) < 1e-12, 'full free-flight displacement');
+assert(airborne.quaternion.angleTo(expectedRotation) < 1e-7, 'exact world-space rotation');
+
 const flight = new RigidBodyWorld(plane, 0);
 const casing = flight.add(
   new RigidBody({

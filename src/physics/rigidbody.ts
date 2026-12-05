@@ -483,6 +483,13 @@ export class RigidBodyWorld {
     if (sub > 12) sub = 12;
     const h = dt / sub;
     let candidates = this._queryMotion(b, sub * h);
+    if (candidates === 0) {
+      b.position.addScaledVector(b.linearVelocity, dt);
+      integrateQuaternionExact(b.quaternion, b.angularVelocity, dt);
+      b.updateInertiaWorld();
+      this._sleepCheck(b, dt);
+      return;
+    }
 
     for (let s = 0; s < sub; s++) {
       b.position.addScaledVector(b.linearVelocity, h);
@@ -798,6 +805,17 @@ function applyImpulse(
   b.angularVelocity.x += iw[0] * tx + iw[3] * ty + iw[6] * tz;
   b.angularVelocity.y += iw[1] * tx + iw[4] * ty + iw[7] * tz;
   b.angularVelocity.z += iw[2] * tx + iw[5] * ty + iw[8] * tz;
+}
+
+const _deltaRotation = new THREE.Quaternion();
+/** Free flight has constant world-space angular velocity over the discrete step. */
+function integrateQuaternionExact(q: THREE.Quaternion, w: THREE.Vector3, dt: number): void {
+  const speed = w.length();
+  if (speed === 0) return;
+  const halfAngle = speed * dt * 0.5;
+  const scale = Math.sin(halfAngle) / speed;
+  _deltaRotation.set(w.x * scale, w.y * scale, w.z * scale, Math.cos(halfAngle));
+  q.premultiply(_deltaRotation).normalize();
 }
 
 function integrateQuaternion(q: THREE.Quaternion, w: THREE.Vector3, dt: number): void {
