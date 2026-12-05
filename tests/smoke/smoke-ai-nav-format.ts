@@ -4,7 +4,7 @@ import { gunzipSync } from 'node:zlib';
 
 import { init } from '@recast-navigation/core';
 
-import { COMPONENT_BYTES, NAV_HEADER_BYTES } from '../../src/ai/nav-format.ts';
+import { COMPONENT_BYTES, NAV_HEADER_BYTES, readNavHeader } from '../../src/ai/nav-format.ts';
 import { isRecord } from '../../src/core/guards.ts';
 import { checkedLadderDescriptors, packNav, validateNav } from '../../tools/lib/nav-format.ts';
 import { parseNavigationMetadata } from '../lib/nav240-metadata.ts';
@@ -36,8 +36,8 @@ assert.throws(
 
 // Map construction collapses duplicate refs and boolean decoding discards reserved flag bits.
 // Both must still be rejected by the offline validator.
-const header = new DataView(original.buffer);
-const firstComponent = NAV_HEADER_BYTES + header.getUint32(8, true) + header.getUint32(12, true);
+const { jsonSize, navSize } = readNavHeader(new DataView(original.buffer));
+const firstComponent = NAV_HEADER_BYTES + jsonSize + navSize;
 const duplicate = original.slice();
 duplicate.copyWithin(firstComponent + COMPONENT_BYTES, firstComponent, firstComponent + 4);
 assert.throws((): unknown => validateNav(duplicate, { ladders }), /duplicate surface/);
@@ -63,20 +63,19 @@ assert.throws(
 function changedMetadata(
   change: (metadata: Record<string, unknown>) => void
 ): Uint8Array<ArrayBuffer> {
-  const oldSize = new DataView(original.buffer).getUint32(8, true);
   const metadata: unknown = JSON.parse(
-    new TextDecoder().decode(original.subarray(NAV_HEADER_BYTES, NAV_HEADER_BYTES + oldSize))
+    new TextDecoder().decode(original.subarray(NAV_HEADER_BYTES, NAV_HEADER_BYTES + jsonSize))
   );
   assert(isRecord(metadata));
   change(metadata);
   const json = new TextEncoder().encode(JSON.stringify(metadata));
   const size = (json.length + 3) & ~3;
-  const output = new Uint8Array(original.length + size - oldSize);
+  const output = new Uint8Array(original.length + size - jsonSize);
   output.set(original.subarray(0, NAV_HEADER_BYTES));
   new DataView(output.buffer).setUint32(8, size, true);
   output.fill(32, NAV_HEADER_BYTES, NAV_HEADER_BYTES + size);
   output.set(json, NAV_HEADER_BYTES);
-  output.set(original.subarray(NAV_HEADER_BYTES + oldSize), NAV_HEADER_BYTES + size);
+  output.set(original.subarray(NAV_HEADER_BYTES + jsonSize), NAV_HEADER_BYTES + size);
   return output;
 }
 
