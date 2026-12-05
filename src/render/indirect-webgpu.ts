@@ -6,6 +6,7 @@ import {
   If,
   Loop,
   abs,
+  cameraPosition,
   clamp,
   dot,
   float,
@@ -53,7 +54,10 @@ class IndirectEnvironmentNode extends EnvironmentNode {
     const context = builder.context;
     if (!isLightingContext(context)) throw new Error('[render] missing native lighting context');
     const ao = context.ambientOcclusion;
-    const indoor = this.view ? f.viewVisibility : f.roomGate(positionWorld, ao);
+    const room = f.roomMask(this.view ? cameraPosition : positionWorld).toVar();
+    const aoGate = mix(1, smoothstep(0.45, 0.98, ao), 0.6);
+    const worldGate = mix(INTERIOR_FLOOR, 1, clamp(min(room.oneMinus(), aoGate), 0, 1));
+    const indoor = this.view ? mix(f.viewVisibility, worldGate, room) : worldGate;
     const up = clamp(normalWorld.y, -1, 1);
     const skyGate = smoothstep(-0.95, 0.85, up);
     const groundGate = smoothstep(-0.05, 0.7, up.negate());
@@ -64,10 +68,12 @@ class IndirectEnvironmentNode extends EnvironmentNode {
     const bounce = clamp(dot(normalWorld, anti).add(0.12).div(1.12), 0, 1);
     context.iblIrradiance.mulAssign(f.iblScale.mul(indoor));
     if (this.view) {
-      // A coarse local-visibility proxy, including reflected sky. Unlike the
-      // world-only gate, it must not leave a bright outdoor reflection indoors.
-      context.radiance.mulAssign(indoor);
-      context.lightingModel.clearcoatRadiance?.mulAssign(indoor);
+      // In authored rooms the world gate attenuates *diffuse* IBL only. Applying
+      // it again to foreground reflections turned metal and grazing cloth black.
+      // Keep the local visibility estimate for unsheltered/exterior transitions.
+      const reflection = mix(f.viewVisibility, 1, room);
+      context.radiance.mulAssign(reflection);
+      context.lightingModel.clearcoatRadiance?.mulAssign(reflection);
     }
     context.irradiance.addAssign(
       f.sky
@@ -121,7 +127,7 @@ export class IndirectFill {
   // prevents per-object GPU uploads. Publish once when world data is ready.
   roomGroup: ReturnType<typeof sharedUniformGroup> = sharedUniformGroup('owRooms', 1, 'none');
   declare _roomsReady: boolean;
-  declare roomGate: (worldPos: Node<'vec3'>, ao: Node<'float'>) => Node<'float'>;
+  declare roomMask: (worldPos: Node<'vec3'>) => Node<'float'>;
 
   rooms: Vector4[] = Array.from({ length: MAX_ROOMS }, (): Vector4 => new Vector4());
   roomsY: Vector4[] = Array.from({ length: MAX_ROOMS }, (): Vector4 => new Vector4());
@@ -139,32 +145,29 @@ export class IndirectFill {
     this.roomHeights.setGroup(this.roomGroup);
     this.roomBoxes.updateType = 'none';
     this.roomHeights.updateType = 'none';
-    this.roomGate = Fn<[Node<'vec3'>, Node<'float'>], Node<'float'>>(
-      ([worldPos, ao]): Node<'float'> => {
-        const lx = worldPos.x
-          .mul(this.roomXf.x)
-          .add(worldPos.z.mul(this.roomXf.y))
-          .add(this.roomXf.z);
-        const lz = worldPos.z
-          .mul(this.roomXf.x)
-          .sub(worldPos.x.mul(this.roomXf.y))
-          .add(this.roomXf.w);
-        const indoor = float(0).toVar();
-        Loop(MAX_ROOMS, ({ i }): void => {
-          If(i.greaterThanEqual(this.roomCount), (): void => {
-            Break();
-          });
-          const r = this.roomBoxes.element(i),
-            ry = this.roomHeights.element(i);
-          const dx = r.z.sub(abs(lx.sub(r.x))),
-            dz = r.w.sub(abs(lz.sub(r.y)));
-          const dy = min(worldPos.y.sub(ry.x), ry.y.sub(worldPos.y));
-          indoor.assign(max(indoor, smoothstep(0.06, 0.3, min(min(dx, dz), dy))));
+    this.roomMask = Fn<[Node<'vec3'>], Node<'float'>>(([worldPos]): Node<'float'> => {
+      const lx = worldPos.x
+        .mul(this.roomXf.x)
+        .add(worldPos.z.mul(this.roomXf.y))
+        .add(this.roomXf.z);
+      const lz = worldPos.z
+        .mul(this.roomXf.x)
+        .sub(worldPos.x.mul(this.roomXf.y))
+        .add(this.roomXf.w);
+      const indoor = float(0).toVar();
+      Loop(MAX_ROOMS, ({ i }): void => {
+        If(i.greaterThanEqual(this.roomCount), (): void => {
+          Break();
         });
-        const aoGate = mix(1, smoothstep(0.45, 0.98, ao), 0.6);
-        return mix(INTERIOR_FLOOR, 1, clamp(min(float(1).sub(indoor), aoGate), 0, 1));
-      }
-    );
+        const r = this.roomBoxes.element(i),
+          ry = this.roomHeights.element(i);
+        const dx = r.z.sub(abs(lx.sub(r.x))),
+          dz = r.w.sub(abs(lz.sub(r.y)));
+        const dy = min(worldPos.y.sub(ry.x), ry.y.sub(worldPos.y));
+        indoor.assign(max(indoor, smoothstep(0.06, 0.3, min(min(dx, dz), dy))));
+      });
+      return indoor;
+    });
   }
 
   patch(material: Material | null | undefined): void {
