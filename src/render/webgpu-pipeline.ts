@@ -12,23 +12,16 @@ import {
   builtinAOContext,
   context,
   convertToTexture,
-  luminance,
   mrt,
   normalView,
   pass,
   positionView,
   renderGroup,
   renderOutput,
-  rtt,
   screenCoordinate,
   screenUV,
-  smoothstep,
   sample,
   texture3D,
-  textureSize,
-  uint,
-  vec2,
-  vec3,
   Fn,
   texture,
   uniform,
@@ -40,25 +33,23 @@ import { Lighting, NodeMaterial, RenderPipeline, Vector2 } from 'three/webgpu';
 import {
   AgXToneMapping,
   Color,
-  LinearMipmapNearestFilter,
   RedFormat,
   RGBAFormat,
   RGFormat,
   SRGBColorSpace,
-  UnsignedByteType,
 } from 'three/webgpu';
 import type { Renderer, Node } from 'three/webgpu';
 import type { PassNode, RTTNode, TextureNode, UniformNode } from 'three/webgpu';
 
 import type { VolumetricBuildOptions } from '../sky/volumetrics.ts';
 import { createAoBilateralBlur } from './ao-blur-webgpu.ts';
+import { createBloom } from './bloom-webgpu.ts';
 import { createFogCompute } from './fog-compute-webgpu.ts';
 import type { createGradeLut } from './lut.ts';
 
 // Application art policy, not upstream defaults or a physical reflectance model.
 const BLOOM_STRENGTH = 0.14,
   BLOOM_THRESHOLD = 1.6;
-const BLOOM_INPUT_CEILING = 16;
 
 function hasClusterSize(node: object): node is { setSize(width: number, height: number): void } {
   return 'setSize' in node && typeof node.setSize === 'function';
@@ -278,67 +269,8 @@ export function createWorldViewPipeline(
       : post.asNode(asTexture(composite), exposure);
   }
   const exposed = composite.mul(exposure);
-  let lit = exposed;
-  if (bloomStrength > 0) {
-    // Cap bloom's input, not the original HDR colour: viewmodel glints can
-    // hit RGBA16F's ceiling and otherwise light up half the screen.
-    const rgb = exposed.rgb.min(BLOOM_INPUT_CEILING);
-    const mask = smoothstep(bloomThreshold, bloomThreshold + 0.01, luminance(rgb));
-    // Threshold before filtering: subpixel lamps must contribute even if
-    // their neighbours are dark. The cap lets this full-size target use UNORM.
-    const highlights = rtt(vec4(rgb.mul(mask).div(BLOOM_INPUT_CEILING), 1), null, null, {
-      type: UnsignedByteType,
-      depthBuffer: false,
-    });
-    const prefilter = Fn((): Node<'vec4'> => {
-      const texel = textureSize(highlights, uint(0)).toVec2().reciprocal();
-      const sum = vec3(0).toVar(),
-        weights = float(0).toVar();
-      // At half resolution these four bilinear taps cover a 4x4 footprint.
-      for (const x of [-1, 1])
-        for (const y of [-1, 1]) {
-          const tap = highlights
-            .sample(screenUV.add(texel.mul(vec2(x, y))))
-            .rgb.mul(BLOOM_INPUT_CEILING);
-          const w = luminance(tap).add(1).reciprocal();
-          sum.addAssign(tap.mul(w));
-          weights.addAssign(w);
-        }
-      return vec4(sum.div(weights), 1);
-    })();
-    const bright = rtt(prefilter, null, null, {
-      resolutionScale: 0.5,
-      depthBuffer: false,
-      generateMipmaps: true,
-      minFilter: LinearMipmapNearestFilter,
-    });
-    bright.name = 'bloomHighlights';
-    // Tent-filter each mip in its own texels, including non-power-of-two sizes.
-    const size = textureSize(bright, uint(0)).toVec2();
-    const halo = (lod: number): Node<'vec4'> => {
-      const step = vec2(0.5).div(
-        size
-          .mul(2 ** -lod)
-          .floor()
-          .max(1)
-      );
-      const tap = (x: number, y: number): Node<'vec4'> =>
-        bright.sample(screenUV.add(step.mul(vec2(x, y)))).level(float(lod));
-      return tap(-1, -1).add(tap(1, -1)).add(tap(-1, 1)).add(tap(1, 1)).mul(0.25);
-    };
-    const sum = halo(1)
-      .add(halo(3).mul(0.8))
-      .add(halo(4).mul(0.6))
-      .add(halo(6).mul(0.4))
-      .add(halo(7).mul(0.2));
-    const glow = rtt(sum.mul(bloomStrength), null, null, {
-      resolutionScale: 0.25,
-      depthBuffer: false,
-    });
-    glow.name = 'bloomGlow';
-    intermediates.push(highlights, bright, glow);
-    lit = exposed.add(glow);
-  }
+  const bloom = bloomStrength > 0 ? createBloom(exposed, bloomStrength, bloomThreshold) : null;
+  const lit = bloom ? exposed.add(bloom.node) : exposed;
   // The authored LUT is display-referred; grade AFTER AgX and sRGB encoding.
   const final = grade
     ? lut3D(
@@ -396,6 +328,7 @@ export function createWorldViewPipeline(
       prePass.dispose();
       fogPass?.dispose();
       aoBlur?.dispose();
+      bloom?.dispose();
       aoPass?.dispose();
       taaPass?.dispose();
     },
