@@ -149,7 +149,10 @@ export function createAtmosphereNodes(shared: AtmosphereNodesContext): {
 
   /** Transmittance from pos along dir out to the top of the atmosphere. */
   const skTransmittance = Fn<[Node<'vec3'>, Node<'vec3'>], Node<'vec3'>>(
-    ([pos, dir]): Node<'vec3'> => texture(transmittanceTex, skLutUv(pos, dir)).rgb
+    ([pos, dir]): Node<'vec3'> => {
+      const uv = skLutUv(pos, dir);
+      return texture(transmittanceTex, vec2(uv.x, sqrt(uv.y))).rgb;
+    }
   );
 
   const skMultiScatter = Fn<[Node<'vec3'>, Node<'vec3'>], Node<'vec3'>>(
