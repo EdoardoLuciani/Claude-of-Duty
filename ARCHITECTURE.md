@@ -204,14 +204,20 @@ minimap PNG from the cooked collision BVH. The image covers the manifest's world
 the manifest's `minimap` entry supplies any building labels. `ModelSystem` starts the download alongside the other world assets; only the
 HUD awaits it. Pixi draws the labels and dynamic markers over the image. Survival-mode bundles
 also bake navigation from the same BVH, and `ModelSystem` includes it in the prefetched world
-when the manifest lists it. The game trusts this first-party bake: it decodes sections and binds
-live Detour ground links. The world validator checks provenance, format, records and imported links offline.
+when the manifest lists it. The game trusts this first-party bake: it decodes walking components
+and cover records, binds live Detour ground links, and joins the walking groups connected by
+ladders. The offline world validator checks provenance, the content-hashed filename, the manifest's
+navigation digest, format, records and imported links. Baked walking components must match the
+imported mesh.
 Optional world-space range station and target-face markers come from the loaded manifest via
 `WorldQueries`; runtime range and FX code do not import
 authoring coordinates. Preserve instancing/masks; never author separate collision
 geometry. Validate with `bun tools/export-world.ts --check`, world/physics tests and screenshots.
 
 ## AI physical planning
+
+Constructing the AI system starts Recast initialization alongside world loading. The nav loader
+awaits it before importing Detour data. Training has no AI system and does not initialize Recast.
 
 `src/ai/attachment.ts` owns the shared native attachment oracle; authoring and
 runtime use the same controller/BVH algorithm. Physics builds immutable collision

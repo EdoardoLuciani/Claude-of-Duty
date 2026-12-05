@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 
 import { init } from '@recast-navigation/core';
 
+import { COMPONENT_BYTES, NAV_HEADER_BYTES, readNavHeader } from '../../src/ai/nav-format.ts';
 import { isRecord } from '../../src/core/guards.ts';
 import { checkedLadderDescriptors, packNav, validateNav } from '../../tools/lib/nav-format.ts';
 import { parseNavigationMetadata } from '../lib/nav240-metadata.ts';
@@ -17,7 +17,7 @@ const original = new Uint8Array(gunzipSync(readFileSync(new URL(level.assets.nav
 const ladders = checkedLadderDescriptors(parseNavigationMetadata(level).volumes ?? []);
 await init();
 const baked = validateNav(original, { sha256: level.navigation.sha256, ladders });
-const packed = packNav(baked.meta, baked.nav, baked.components, baked.points);
+const packed = packNav(baked.meta, baked.nav, baked.componentRecords, baked.points);
 assert.deepEqual(
   packed,
   original,
@@ -28,41 +28,43 @@ assert.throws(
   /manifest nav hash mismatch/
 );
 
-// Re-sign mutations so rejection tests exercise the format, not just the digest.
-function resign(output: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
-  output.set(createHash('sha256').update(output.subarray(64)).digest(), 32);
-  return output;
-}
-
-// Map construction collapses duplicate refs and boolean decoding discards reserved flag bits.
-// Both must still be rejected by the offline validator.
-const header = new DataView(original.buffer);
-const firstComponent = 64 + header.getUint32(8, true) + header.getUint32(12, true);
+// The offline validator rejects duplicate surface records and reserved cover flag bits.
+const { jsonSize, navSize } = readNavHeader(new DataView(original.buffer));
+const firstComponent = NAV_HEADER_BYTES + jsonSize + navSize;
 const duplicate = original.slice();
-duplicate.copyWithin(firstComponent + 8, firstComponent, firstComponent + 4);
-assert.throws((): unknown => validateNav(resign(duplicate), { ladders }), /duplicate surface/);
+duplicate.copyWithin(firstComponent + COMPONENT_BYTES, firstComponent, firstComponent + 4);
+assert.throws((): unknown => validateNav(duplicate, { ladders }), /duplicate surface/);
 const flags = original.slice();
 new DataView(flags.buffer).setUint32(flags.length - 4, 2, true);
-assert.throws((): unknown => validateNav(resign(flags), { ladders }), /invalid cover flags/);
+assert.throws((): unknown => validateNav(flags, { ladders }), /invalid cover flags/);
+
+// Structurally valid component IDs still have to match the imported mesh.
+const wrongWalking = original.slice();
+const wrongRecords = new DataView(wrongWalking.buffer, firstComponent);
+const walking = wrongRecords.getUint32(4, true);
+assert(walking > 0);
+const other = [...baked.walkingComponents.values()].find((id): boolean => id !== walking);
+assert(other !== undefined);
+wrongRecords.setUint32(4, other, true);
+assert.throws((): unknown => validateNav(wrongWalking, { ladders }), /walking component mismatch/);
 
 function changedMetadata(
   change: (metadata: Record<string, unknown>) => void
 ): Uint8Array<ArrayBuffer> {
-  const oldSize = new DataView(original.buffer).getUint32(8, true);
   const metadata: unknown = JSON.parse(
-    new TextDecoder().decode(original.subarray(64, 64 + oldSize))
+    new TextDecoder().decode(original.subarray(NAV_HEADER_BYTES, NAV_HEADER_BYTES + jsonSize))
   );
   assert(isRecord(metadata));
   change(metadata);
   const json = new TextEncoder().encode(JSON.stringify(metadata));
   const size = (json.length + 3) & ~3;
-  const output = new Uint8Array(original.length + size - oldSize);
-  output.set(original.subarray(0, 64));
+  const output = new Uint8Array(original.length + size - jsonSize);
+  output.set(original.subarray(0, NAV_HEADER_BYTES));
   new DataView(output.buffer).setUint32(8, size, true);
-  output.fill(32, 64, 64 + size);
-  output.set(json, 64);
-  output.set(original.subarray(64 + oldSize), 64 + size);
-  return resign(output);
+  output.fill(32, NAV_HEADER_BYTES, NAV_HEADER_BYTES + size);
+  output.set(json, NAV_HEADER_BYTES);
+  output.set(original.subarray(NAV_HEADER_BYTES + jsonSize), NAV_HEADER_BYTES + size);
+  return output;
 }
 
 const missingFields: [string, RegExp][] = [

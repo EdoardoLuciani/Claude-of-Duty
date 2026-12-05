@@ -12,8 +12,9 @@ export const NAV_PROFILE = Object.freeze({
   stance: 'standing',
 });
 
-export const NAV_HEADER_BYTES = 64,
+export const NAV_HEADER_BYTES = 24,
   COMPONENT_BYTES = 8,
+  NO_WALKING_COMPONENT = 0,
   COVER_BYTES = 32,
   COVER_FLAGS_OFFSET = 28;
 
@@ -43,7 +44,8 @@ interface NavHeader {
 export interface DecodedNav<Meta = RuntimeNavMetadata> {
   meta: Meta;
   nav: Uint8Array;
-  components: Map<number, number>;
+  componentRecords: DataView;
+  walkingComponents: Map<number, number>;
   points: BakedCoverPoint[];
 }
 
@@ -71,9 +73,17 @@ export function unpackNav(buffer: ArrayBuffer | ArrayBufferView): DecodedNav {
     new TextDecoder().decode(bytes.subarray(NAV_HEADER_BYTES, navStart))
   );
   const nav = bytes.subarray(navStart, componentsStart);
-  const components = new Map<number, number>();
-  for (let i = 0, offset = componentsStart; i < count; i++, offset += COMPONENT_BYTES)
-    components.set(d.getUint32(offset, true), d.getUint32(offset + 4, true));
+  const componentRecords = new DataView(
+    bytes.buffer,
+    bytes.byteOffset + componentsStart,
+    count * COMPONENT_BYTES
+  );
+  const walkingComponents = new Map<number, number>();
+  for (let offset = 0; offset < componentRecords.byteLength; offset += COMPONENT_BYTES) {
+    const walking = componentRecords.getUint32(offset + 4, true);
+    if (walking !== NO_WALKING_COMPONENT)
+      walkingComponents.set(componentRecords.getUint32(offset, true), walking);
+  }
   const points: BakedCoverPoint[] = [];
   for (let i = 0, offset = coverStart; i < coverCount; i++, offset += COVER_BYTES) {
     points.push({
@@ -88,5 +98,48 @@ export function unpackNav(buffer: ArrayBuffer | ArrayBufferView): DecodedNav {
       claimed: -1,
     });
   }
-  return { meta, nav, components, points };
+  return { meta, nav, componentRecords, walkingComponents, points };
+}
+
+/** Join only the walking groups touched by ladders, then number the merged groups in bake order. */
+export function mergeLadderComponents(
+  records: DataView,
+  walkingComponents: ReadonlyMap<number, number>,
+  links: ReadonlyMap<number, { lowerRef: number; upperRef: number }>
+): Map<number, number> {
+  const parent = new Map<number, number>(),
+    ladderGroups = new Map<number, number>();
+  const root = (id: number): number => {
+    let next: number | undefined;
+    while ((next = parent.get(id)) !== undefined) id = next;
+    return id;
+  };
+  for (const [ref, { lowerRef, upperRef }] of links) {
+    const lower = root(walkingComponents.get(lowerRef)!),
+      upper = root(walkingComponents.get(upperRef)!);
+    if (lower !== upper) parent.set(upper, lower);
+    ladderGroups.set(ref, lower);
+  }
+
+  // The first polygon (including ladder polygons) determines the merged ID,
+  // preserving the Detour polygon ordinal used by the full bake.
+  const remap = new Uint32Array(records.byteLength / COMPONENT_BYTES + 1);
+  const components = new Map<number, number>();
+  for (
+    let ordinal = 1, offset = 0;
+    offset < records.byteLength;
+    ordinal++, offset += COMPONENT_BYTES
+  ) {
+    const ref = records.getUint32(offset, true),
+      walking = records.getUint32(offset + 4, true),
+      group = walking === NO_WALKING_COMPONENT ? ladderGroups.get(ref)! : walking;
+    let merged = remap[group];
+    if (merged === 0) {
+      const representative = root(group);
+      merged = remap[representative] ||= ordinal;
+      remap[group] = merged;
+    }
+    components.set(ref, merged);
+  }
+  return components;
 }

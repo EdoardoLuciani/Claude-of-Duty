@@ -446,12 +446,12 @@ async function parseNavGzip(
     await init();
     const bake = validateNav(raw, expected);
     if (
-      bake.components.size !== navigation.polygons ||
+      bake.polygons !== navigation.polygons ||
       bake.points.length !== navigation.coverPoints ||
-      new Set(bake.components.values()).size !== navigation.components
+      bake.componentCount !== navigation.components
     )
       fail('nav statistics disagree');
-    if (!bake.components.size || !bake.points.length) fail('nav bake is empty');
+    if (!bake.polygons || !bake.points.length) fail('nav bake is empty');
     return { compressedBytes: compressed.length, bake };
   } catch (error) {
     fail(`nav bake is invalid: ${errorMessage(error)}`);
@@ -487,5 +487,5 @@ const compressedMiB = (
 console.log(
   `[validate-world] ok — ${visual!.drawCalls} draws, ${visual!.instances} instances, ` +
     `${collision!.collideTris} collision tris, ${compressedMiB} MiB compressed` +
-    (navAsset ? `, nav ${navAsset.bake.components.size} polygons` : '')
+    (navAsset ? `, nav ${navAsset.bake.polygons} polygons` : '')
 );

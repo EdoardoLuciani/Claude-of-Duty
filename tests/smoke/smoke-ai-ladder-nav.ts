@@ -24,7 +24,6 @@ assert(f.meta.navigation);
 const expected = { sha256: f.meta.navigation.sha256, ladders: descriptors };
 await init();
 const bake = validateNav(f.surfaceRaw, expected);
-assert.equal(bake.meta.version, 2);
 assert.equal(descriptors.length, 6);
 assert.deepEqual(
   bake.meta.ladders,
@@ -33,6 +32,12 @@ assert.deepEqual(
 );
 const nav = await SurfaceNav.load(f.surfaceRaw, f.physics);
 assert.equal(nav.ladderLinks.size, 6);
+for (const [ref, { lowerRef, upperRef }] of nav.ladderLinks) {
+  assert.equal(nav.walkingComponents.has(ref), false);
+  assert(nav.components.has(ref));
+  assert.equal(nav.components.get(ref), nav.components.get(lowerRef));
+  assert.equal(nav.components.get(ref), nav.components.get(upperRef));
+}
 assert.equal(new Set(nav.walkingComponents.values()).size, 259);
 assert.equal(new Set(nav.components.values()).size, 253);
 const v = (p: Vector3Like): Vector3 => new Vector3().copy(p);
@@ -355,7 +360,7 @@ ladder.points[0].x = ladder.points[1].x + ladder.normal.x * LADDER.lowerOffset;
 ladder.points[3].x = ladder.points[2].x + ladder.normal.x * LADDER.upperOffset;
 assert.throws(
   (): unknown =>
-    validateNav(packNav(shifted, bake.nav, bake.components, bake.points), {
+    validateNav(packNav(shifted, bake.nav, bake.componentRecords, bake.points), {
       ladders: descriptors,
     }),
   /authored ladder binding/
@@ -371,7 +376,10 @@ const native = broken.mesh.getTileAndPolyByRef(first),
 const original = firstLink.ref();
 for (const ref of [0, firstLink.edge() === 0 ? binding.upperRef : binding.lowerRef]) {
   firstLink.raw.set_ref(ref);
-  assert.throws((): void => validateNativeNav(broken.mesh, bake.components, descriptors), /ladder/);
+  assert.throws(
+    (): unknown => validateNativeNav(broken.mesh, bake.walkingComponents, descriptors),
+    /ladder/
+  );
 }
 firstLink.raw.set_ref(original);
 const ground = broken.mesh.getTileAndPolyByRef(binding.lowerRef);
@@ -380,7 +388,7 @@ for (let l = ground.poly.firstLink(); l !== 0xffffffff; l = ground.tile.links(l)
   if (link.ref() === first) {
     link.raw.set_ref(0);
     assert.throws(
-      (): void => validateNativeNav(broken.mesh, bake.components, descriptors),
+      (): unknown => validateNativeNav(broken.mesh, bake.walkingComponents, descriptors),
       /reverse ladder/
     );
     link.raw.set_ref(first);

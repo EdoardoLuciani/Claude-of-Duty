@@ -11,7 +11,13 @@ import * as THREE from 'three';
 import { NAV_PENDING, NAV_CANCELLED, AttachmentQueries } from './attachment-queries.ts';
 import { INFANTRY, vaultPoint } from './capabilities.ts';
 import type { LadderDescriptor, LadderDirection } from './ladder.ts';
-import { unpackNav, NAV_PROFILE, NAV_LADDER_FLAG, type BakedCoverPoint } from './nav-format.ts';
+import {
+  unpackNav,
+  mergeLadderComponents,
+  NAV_PROFILE,
+  NAV_LADDER_FLAG,
+  type BakedCoverPoint,
+} from './nav-format.ts';
 import type { PathSolveOutcome } from './path-result.ts';
 import { TACTICS } from './tuning.ts';
 export { NAV_PENDING, NAV_CANCELLED } from './attachment-queries.ts';
@@ -109,45 +115,6 @@ interface LadderLink {
   upperRef: number;
 }
 
-export function navigationComponents(
-  mesh: SurfaceNav['mesh'],
-  walkingOnly = false
-): Map<number, number> {
-  const refs: number[] = [],
-    index = new Map<number, number>();
-  for (let i = 0; i < mesh.getMaxTiles(); i++) {
-    const tile = mesh.getTile(i),
-      header = tile.header();
-    if (!header) continue;
-    const base = mesh.getPolyRefBase(tile);
-    for (let j = 0; j < header.polyCount(); j++) {
-      if (walkingOnly && tile.polys(j).getType() !== 0) continue;
-      index.set(base + j, refs.length);
-      refs.push(base + j);
-    }
-  }
-  const parent = Int32Array.from({ length: refs.length }, (_, i): number => i);
-  const root = (i: number): number => {
-    while (parent[i] !== i) {
-      parent[i] = parent[parent[i]];
-      i = parent[i];
-    }
-    return i;
-  };
-  for (let i = 0; i < refs.length; i++) {
-    const { tile, poly } = mesh.getTileAndPolyByRef(refs[i]);
-    for (let k = poly.firstLink(); k !== Detour.DT_NULL_LINK; k = tile.links(k).next()) {
-      const ref = tile.links(k).ref(),
-        j = index.get(ref);
-      if (j === undefined) continue;
-      const a = root(i),
-        b = root(j);
-      if (a !== b) parent[Math.max(a, b)] = Math.min(a, b);
-    }
-  }
-  return new Map(refs.map((ref, i): [number, number] => [ref, root(i) + 1]));
-}
-
 /** One offline-baked surface authority. No grid, online bake or fallback solver. */
 export class SurfaceNav {
   physics!: NavPhysics;
@@ -164,6 +131,20 @@ export class SurfaceNav {
   private readonly staged: NavRoute = { points: [], ladderSteps: [] };
   worker: AttachmentQueries | null = null;
   repeatState = true;
+  private static initPromise: Promise<void> | undefined;
+
+  private static ready(): Promise<void> {
+    // Recast's guard only covers completed init, not concurrent calls.
+    return (this.initPromise ??= init());
+  }
+
+  static prefetch(): Promise<void> {
+    const ready = this.ready();
+    // Observe early rejection without swallowing it for load().
+    void ready.catch((): void => {});
+    return ready;
+  }
+
   static async load(
     buffer: ArrayBuffer | ArrayBufferView,
     physics: NavPhysics
@@ -171,11 +152,17 @@ export class SurfaceNav {
     const start = performance.now();
     const bake = unpackNav(buffer),
       decoded = performance.now();
-    await init();
+    await this.ready();
     const ready = performance.now(),
       { navMesh } = importNavMesh(bake.nav);
     try {
-      const nav = new SurfaceNav(physics, navMesh, bake.components, bake.meta);
+      const nav = new SurfaceNav(
+        physics,
+        navMesh,
+        bake.componentRecords,
+        bake.walkingComponents,
+        bake.meta
+      );
       nav.coverPoints = bake.points;
       Object.assign(nav.stats, {
         decodeMs: decoded - start,
@@ -208,20 +195,22 @@ export class SurfaceNav {
   constructor(
     physics: NavPhysics,
     mesh: ReturnType<typeof importNavMesh>['navMesh'],
-    components: Map<number, number>,
+    componentRecords: DataView,
+    walkingComponents: Map<number, number>,
     meta: NavMeta
   ) {
     this.physics = physics;
     this.mesh = mesh;
-    this.components = components;
     this.meta = meta;
     this.query = new NavMeshQuery(mesh, { maxNodes: MAX_NODES });
     this.query.defaultFilter.excludeFlags = NAV_LADDER_FLAG;
     this.routeFilter = new QueryFilter();
-    this.walkingComponents = navigationComponents(mesh, true);
+    this.walkingComponents = walkingComponents;
     this.ladders = meta.ladders;
+    this.bindLadders();
+    this.components = mergeLadderComponents(componentRecords, walkingComponents, this.ladderLinks);
     this.stats = {
-      polygons: components.size,
+      polygons: this.components.size,
       queries: 0,
       queryMs: 0,
       endpointChecks: 0,
@@ -237,7 +226,6 @@ export class SurfaceNav {
       id: 'nav-attachment',
     });
     physics.removeCharacter(this._probe);
-    this.bindLadders();
   }
 
   // Native import reconnects tiles. Resolve the live ground refs for route execution.

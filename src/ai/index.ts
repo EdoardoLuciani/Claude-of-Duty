@@ -219,6 +219,10 @@ export class AiSystem {
   static readonly id = 'ai';
   static readonly deps: SystemId[] = ['physics', 'world', 'models', 'weapons'];
 
+  constructor() {
+    void SurfaceNav.prefetch();
+  }
+
   async init(ctx: EngineContext): Promise<void> {
     this.ctx = ctx;
     this.rng = ctx.rng.fork();
