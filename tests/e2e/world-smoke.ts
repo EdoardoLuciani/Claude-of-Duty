@@ -372,7 +372,7 @@ try {
         // Turning keeps staggering, but never samples a distant map outside the
         // area it was drawn for. A high sun turns the cascades fastest. Allow
         // the texel Three's own snapping can miss.
-        const csm: unknown = render.activeSun.shadow.shadowNode;
+        const csm: unknown = render._key.shadow.shadowNode;
         const isCsm = (node: unknown): node is StableCSMShadowNode =>
           typeof node === 'object' && node !== null && 'frustums' in node;
         if (!isCsm(csm)) throw Error('sun has no cascaded shadow node');

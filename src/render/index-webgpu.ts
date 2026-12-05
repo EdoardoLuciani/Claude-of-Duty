@@ -76,7 +76,7 @@ export class RenderSystem {
   _staticShadows: StaticShadowPass | null = null;
   _size: Vector2 = new Vector2();
   // A single stable light carries the sky key across the sun/moon handoff.
-  activeSun: DirectionalLight = new DirectionalLight(0xffffff, 0);
+  _key: DirectionalLight = new DirectionalLight(0xffffff, 0);
   declare indirect: IndirectFill;
   declare sunDir: Vector3;
   viewSun: DirectionalLight = new DirectionalLight(0xffffff, 0);
@@ -123,9 +123,9 @@ export class RenderSystem {
     this.renderer.setClearColor(0, 0);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
-    this.activeSun.name = 'ow-world-key';
-    ctx.scene.add(this.activeSun, this.activeSun.target);
-    this._setupShadows(this.activeSun);
+    this._key.name = 'ow-world-key';
+    ctx.scene.add(this._key, this._key.target);
+    this._setupShadows();
     this.indirect = new IndirectFill(ctx);
     this.indirect.sunDir.value = this.sunDir;
     this.viewSun.name = 'ow-view-world-key';
@@ -149,7 +149,8 @@ export class RenderSystem {
     this.resize(ctx.canvas.clientWidth || 1280, ctx.canvas.clientHeight || 720);
   }
 
-  _setupShadows(light: DirectionalLight): void {
+  _setupShadows(): void {
+    const light = this._key;
     light.castShadow = true;
     // CSM now updates in the lit world pass, not the unlit prepass. Preserve
     // its opaque layer-1 caster set instead of inheriting the world's layers.
@@ -274,18 +275,18 @@ export class RenderSystem {
 
   _syncSun(ctx: EngineContext): void {
     const key = ctx.get('sky').keyLight;
-    this.activeSun.intensity = key.intensity;
-    this.activeSun.color.copy(key.color);
-    this.activeSun.position.copy(key.position);
-    this.activeSun.updateMatrixWorld();
+    this._key.intensity = key.intensity;
+    this._key.color.copy(key.color);
+    this._key.position.copy(key.position);
+    this._key.updateMatrixWorld();
   }
 
   render(ctx: EngineContext): void {
     ctx.scene.traverseVisible(this._tagPrepassMesh);
     this._syncSun(ctx);
-    const shadowNode = this.activeSun.shadow.shadowNode;
+    const shadowNode = this._key.shadow.shadowNode;
     if (shadowNode instanceof StableCSMShadowNode) shadowNode.prepareCascades();
-    this.indirect.update(this.activeSun, ctx.get('sky'));
+    this.indirect.update(this._key, ctx.get('sky'));
     updateViewLighting(this, ctx);
     ctx.viewScene.traverseVisible(this._tagViewMesh);
     const graph = this._getGraph();
@@ -550,7 +551,7 @@ export class RenderSystem {
     }
     // The warm drew every caster, so Three's geometry buffers and the cascade
     // targets exist; capture the casters with their draw ranges restored.
-    const csm = this.activeSun.shadow.shadowNode;
+    const csm = this._key.shadow.shadowNode;
     if (!this._staticShadows && this._staticCasters.length && csm instanceof StableCSMShadowNode) {
       const pass = new StaticShadowPass(this.renderer, csm, this._staticCasters);
       await pass.install();
@@ -566,7 +567,7 @@ export class RenderSystem {
   prewarmMaterials(): void {
     // Warm the same stable sky proxy and CSM/light variants as gameplay.
     this._syncSun(this.ctx);
-    const key = this.activeSun;
+    const key = this._key;
     // Hidden-variant hooks require this graph and its actual pass targets.
     this.ctx.scene.traverseVisible(this._tagPrepassMesh);
     this.ctx.viewScene.traverseVisible(this._tagViewMesh);
@@ -601,9 +602,9 @@ export class RenderSystem {
     }
     this._staticShadows?.dispose();
     this._staticShadows = null;
-    this.activeSun.shadow.shadowNode?.dispose();
-    this.activeSun.shadow.dispose();
-    this.ctx.scene.remove(this.activeSun, this.activeSun.target);
+    this._key.shadow.shadowNode?.dispose();
+    this._key.shadow.dispose();
+    this.ctx.scene.remove(this._key, this._key.target);
     try {
       await this.renderer.dispose();
     } finally {

@@ -22,7 +22,7 @@ const NO_PRACTICALS: readonly never[] = [];
 type ViewLightingContext = Pick<EngineContext, 'camera' | 'scene' | 'viewScene' | 'time' | 'peek'>;
 type RenderLightingState = Pick<
   RenderSystem,
-  | 'activeSun'
+  | '_key'
   | 'indirect'
   | '_viewSkyVisibility'
   | '_viewProbeWorld'
@@ -45,7 +45,7 @@ type RenderLightingState = Pick<
 export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingContext): void {
   const camera = ctx.camera,
     p = camera.position,
-    key = r.activeSun,
+    key = r._key,
     f = r.indirect;
   const physics = ctx.peek('physics'),
     tuning = VIEW_LIGHTING;

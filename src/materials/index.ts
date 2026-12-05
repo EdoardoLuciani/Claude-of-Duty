@@ -3,7 +3,7 @@ import { float, uniform, uv, vec3, vec4 } from 'three/tsl';
 import { Color, MeshStandardNodeMaterial, Vector3 } from 'three/webgpu';
 import type { Renderer, Texture, Node } from 'three/webgpu';
 
-import type { SystemId } from '../core/context.ts';
+import type { EngineContext, SystemId } from '../core/context.ts';
 import { hasOwn } from '../core/guards.ts';
 import { applyDefinedPatch } from '../core/patch.ts';
 import { bakeDetail, bakeMacro, bakeSurface } from './forge-tsl.ts';
@@ -41,17 +41,7 @@ interface MaterialSharedData {
   keyDir: Node<'vec3'> & { value: Vector3 };
   keyColor: Node<'vec3'> & { value: Vector3 };
 }
-interface MaterialContext {
-  config?: { quality?: 'low' | 'medium' | 'high' | 'ultra'; q?: { anisotropy?: number } };
-  peek?(id: 'render'): {
-    renderer?: Renderer;
-    sunDir?: Vector3;
-    activeSun?: { color: Color; intensity: number };
-  } | null;
-  peek?(
-    id: 'sky'
-  ): { keyDirection?: Vector3; keyLight?: { color: Color; intensity: number } } | null;
-}
+type MaterialContext = Pick<EngineContext, 'config' | 'get'>;
 export interface MaterialOptions extends Partial<SurfaceParams> {
   bake?: Partial<BakeDefinition>;
   three?: SurfaceMaterialOptions;
@@ -82,20 +72,14 @@ export class MaterialSystemNode {
 
   async init(ctx: MaterialContext): Promise<void> {
     this.ctx = ctx;
-    const renderer = this._injectedRenderer ?? ctx.peek?.('render')?.renderer;
-    const backend = renderer?.backend;
-    if (
-      !renderer ||
-      !backend ||
-      !('isWebGPUBackend' in backend) ||
-      backend.isWebGPUBackend !== true
-    )
+    const renderer = this._injectedRenderer ?? ctx.get('render').renderer;
+    const { backend } = renderer;
+    if (!('isWebGPUBackend' in backend) || backend.isWebGPUBackend !== true)
       throw new Error('[materials] WebGPU renderer required');
     this.renderer = renderer;
-    const q = ctx.config?.q;
-    const quality = ctx.config?.quality;
+    const { q, quality } = ctx.config;
     this._quality = quality === 'low' ? 0.5 : quality === 'medium' ? 0.75 : 1;
-    this._anisotropy = q?.anisotropy ?? 8;
+    this._anisotropy = q.anisotropy;
     const detail = bakeDetail(this.renderer, this._size(1024));
     const macro = bakeMacro(this.renderer, 256);
     this._targets.push(detail.albedo, detail.normal, macro);
@@ -103,20 +87,14 @@ export class MaterialSystemNode {
       detailNormal: detail.normal.texture,
       detailAlbedo: detail.albedo.texture,
       macro: macro.texture,
-      keyDir: uniform(
-        ctx.peek?.('sky')?.keyDirection ??
-          ctx.peek?.('render')?.sunDir ??
-          new Vector3(0.4, 0.8, 0.4).normalize()
-      ),
+      keyDir: uniform(ctx.get('sky').keyDirection),
       keyColor: uniform(new Vector3(1, 0.9, 0.8)),
     };
   }
 
   update(_dt: number, ctx: MaterialContext): void {
-    const light = ctx.peek?.('sky')?.keyLight ?? ctx.peek?.('render')?.activeSun;
-    if (!light || !this._shared) return;
-    const direction = ctx.peek?.('sky')?.keyDirection ?? ctx.peek?.('render')?.sunDir;
-    if (direction) this._shared.keyDir.value = direction;
+    if (!this._shared) return;
+    const light = ctx.get('sky').keyLight;
     this._shared.keyColor.value
       .set(light.color.r, light.color.g, light.color.b)
       .multiplyScalar(light.intensity);
@@ -215,11 +193,11 @@ export class MaterialSystemNode {
     applyDefinedPatch(p, def.mat);
     applyDefinedPatch(p, surface);
     const layerCap =
-      this.ctx.config?.quality === 'low'
+      this.ctx.config.quality === 'low'
         ? 8
-        : this.ctx.config?.quality === 'medium'
+        : this.ctx.config.quality === 'medium'
           ? 12
-          : this.ctx.config?.quality === 'ultra'
+          : this.ctx.config.quality === 'ultra'
             ? 32
             : 16;
     p.parallaxLayers = Math.min(p.parallaxLayers ?? 22, layerCap);

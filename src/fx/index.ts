@@ -102,7 +102,6 @@ export class FxSystem {
   _debugTick: ((dt: number) => void) | null = null;
   declare stats: { spawned: number; decals: number; live: number };
   declare _sunFactor: number;
-  _sunW: { x: number; y: number; z: number } = { x: 0, y: 1, z: 0 };
   declare _suppressDecals: boolean;
   _warmScene: THREE.Scene | null = null;
   static readonly id = 'fx';
@@ -574,17 +573,10 @@ export class FxSystem {
 
   /** World-space sun direction for recipe-level cluster self-shadowing: sub-puffs
    * thrown away from the light start darker. Per-sprite lighting alone gives every
-   * sub-puff the same treatment. Falls back to up until sky is available.
+   * sub-puff the same treatment.
    */
   sunWorld(): { x: number; y: number; z: number } {
-    const d = this.render?.sunDir;
-    const o = this._sunW;
-    if (d) {
-      o.x = d.x;
-      o.y = d.y;
-      o.z = d.z;
-    }
-    return o;
+    return this.ctx.get('sky').keyDirection;
   }
 
   /** Refraction sprite (hot gas, shimmer). */
@@ -760,22 +752,10 @@ export class FxSystem {
   }
 
   _syncLighting(ctx: FxContext): void {
-    const r = this.render;
-    const cam = ctx.camera;
-    // Sun direction and colour come from whatever light the renderer decided is
-    // the sun, so smoke is lit by the same key as the world.
-    // Render-owned light proxies synchronize at draw time. FX updates earlier:
-    // read the authored key now, not the previous draw's intensity (which would
-    // change emitted mote data during clock changes and capture setup).
-    const sun = ctx.peek('sky')?.keyLight ?? r?.activeSun;
-    if (r?.sunDir) {
-      this._sunView.copy(r.sunDir).transformDirection(cam.matrixWorldInverse).normalize();
-    }
-    let sunI = 4.3;
-    if (sun) {
-      sunI = sun.intensity;
-      this._sunCol.set(sun.color.r * sunI, sun.color.g * sunI, sun.color.b * sunI);
-    }
+    const { keyLight, keyDirection } = ctx.get('sky');
+    this._sunView.copy(keyDirection).transformDirection(ctx.camera.matrixWorldInverse).normalize();
+    const { color, intensity: sunI } = keyLight;
+    this._sunCol.set(color.r * sunI, color.g * sunI, color.b * sunI);
     this._sunFactor = clamp(sunI / 4.3, 0, 1.6);
 
     // Clear-sky irradiance is roughly a fifth of direct sun, blue above and
@@ -783,7 +763,7 @@ export class FxSystem {
     const a = clamp(sunI * 0.22, 0.02, 3.0);
     this._ambTop.set(a * 0.78, a * 0.92, a * 1.25);
     this._ambBot.set(a * 0.5, a * 0.44, a * 0.38);
-    this._upView.set(0, 1, 0).transformDirection(cam.matrixWorldInverse).normalize();
+    this._upView.set(0, 1, 0).transformDirection(ctx.camera.matrixWorldInverse).normalize();
 
     const fog = ctx.scene.fog;
     if (fog) {
@@ -803,13 +783,11 @@ export class FxSystem {
       const vcam = this.ctx.viewCamera;
       this._pushLighting(this.viewAdd);
       this._pushLighting(this.viewLit);
-      if (r?.sunDir) {
-        this.viewLit.uniforms.uSunDir.value
-          .copy(r.sunDir)
-          .transformDirection(vcam.matrixWorldInverse)
-          .normalize();
-        this.viewAdd.uniforms.uSunDir.value.copy(this.viewLit.uniforms.uSunDir.value);
-      }
+      this.viewLit.uniforms.uSunDir.value
+        .copy(keyDirection)
+        .transformDirection(vcam.matrixWorldInverse)
+        .normalize();
+      this.viewAdd.uniforms.uSunDir.value.copy(this.viewLit.uniforms.uSunDir.value);
       this.viewLit.uniforms.uUpView.value
         .set(0, 1, 0)
         .transformDirection(vcam.matrixWorldInverse)

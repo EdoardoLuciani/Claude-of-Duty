@@ -98,8 +98,7 @@ for (let i = 0; i < 2; i++) {
 /* oxlint-enable typescript/unbound-method */
 const render = fixture<RenderSystem>({
   _syncSun: captureMethod(RenderSystem.prototype, '_syncSun'),
-  activeSun: keyProxy,
-  sunDir: skyLights.keyDirection,
+  _key: keyProxy,
 });
 for (const key of [moon, sun, moon]) {
   key.position.set(key === moon ? -3 : 4, 8, 2);
@@ -109,7 +108,7 @@ for (const key of [moon, sun, moon]) {
   assert.equal(skyLights.keyLight, key);
   assert(skyLights.keyDirection.distanceTo(key.position.clone().normalize()) < 1e-12);
   render._syncSun(lightingCtx);
-  assert.equal(render.activeSun, keyProxy, 'handoffs retain the shader light identity');
+  assert.equal(render._key, keyProxy, 'handoffs retain the shader light identity');
   assert.equal(skyLights.shared.uKeyDir.value, skyLights.keyDirection);
   assert.equal(keyProxy.intensity, key.intensity);
   assert.deepEqual(keyProxy.color, key.color);
@@ -176,31 +175,28 @@ for (const key of [moon, sun, moon]) {
 
 const materials = new MaterialSystemNode();
 materials._shared = fixture<NonNullable<MaterialSystemNode['_shared']>>({
-  keyDir: uniform(new THREE.Vector3()),
   keyColor: uniform(new THREE.Vector3()),
 });
 materials.update(0, lightingCtx);
-assert.equal(materials._shared.keyDir.value, skyLights.keyDirection);
+assert.equal(materials._shared.keyColor.value.x, moon.color.r * moon.intensity);
 // The key uses the placed light (including its near-horizon clamp), not the
 // distinct astronomical sun/moon directions used by sky discs and atmosphere.
 skyLights._placeLight(moon, new THREE.Vector3(1, -0.1, 0).normalize(), 0.026);
 skyLights._applyLightIntensities();
 assert(skyLights.keyDirection.y > 0);
-assert.equal(materials._shared.keyDir.value, skyLights.shared.uKeyDir.value);
 moon.intensity = 0;
 skyLights._applyLightIntensities();
 render._syncSun(lightingCtx);
-assert.equal(render.activeSun.intensity, 0, 'zero owned key stays dark');
+assert.equal(render._key.intensity, 0, 'zero owned key stays dark');
 assert.equal('sun' in render, false);
 skyLights.keyLight = moon;
 sun.intensity = 3;
 
 // FX runs before render synchronization: emitted data must use this tick's
-// authored key, not yesterday's proxy value. Preview stubs retain a fallback.
+// authored key, not the previous draw's proxy value.
 const fx = fixture<FxSystem>({
   _syncLighting: captureMethod(FxSystem.prototype, '_syncLighting'),
   _viewAttached: false,
-  render,
   layers: [],
   _sunView: new THREE.Vector3(),
   _sunCol: new THREE.Vector3(),
@@ -217,8 +213,6 @@ skyLights.keyLight = sun;
 fx._syncLighting(fxCtx);
 assert.equal(fx._sunFactor, sun.intensity / 4.3);
 assert.equal(fx._sunCol.x, sun.color.r * sun.intensity);
-fx._syncLighting(createTestContext({ camera: fxCtx.camera, scene: fxCtx.scene }));
-assert.equal(fx._sunFactor, 1, 'isolated FX preview can use its render stub');
 
 // Native applies the legacy renderer practical gain (.55) in the world owner.
 // Power changes affect lamps and their emissive lenses, never interior bulbs.
