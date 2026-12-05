@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
+import type { StableCSMShadowNode } from '../../src/render/csm-webgpu.ts';
 import type { WorldSystem } from '../../src/world/index.ts';
 import { ensureDevServer, launchChromium, stopDevServer } from '../../tools/lib/browser-harness.ts';
 import { waitForGame } from '../../tools/lib/native-render.ts';
@@ -369,6 +370,42 @@ try {
         } finally {
           camera.fov = fov;
           camera.updateProjectionMatrix();
+        }
+        // Turning keeps staggering, but never samples a distant map outside the
+        // area it was drawn for. A high sun turns the cascades fastest. Allow
+        // the texel Three's own snapping can miss.
+        const csm: unknown = render.activeSun.shadow.shadowNode;
+        const isCsm = (node: unknown): node is StableCSMShadowNode =>
+          typeof node === 'object' && node !== null && 'frustums' in node;
+        if (!isCsm(csm)) throw Error('sun has no cascaded shadow node');
+        const corner = camera.position.clone(),
+          yaw = camera.rotation.y;
+        const sky = engine.ctx.get('sky'),
+          hour = sky.timeOfDay;
+        try {
+          sky.setTimeOfDay(12);
+          frame();
+          for (let step = 1; step <= 3 * farCount; step++) {
+            camera.rotation.y = yaw + (step * 7.5 * Math.PI) / 180; // under the old 8° cut
+            camera.updateMatrixWorld();
+            frame();
+            for (const [i, { node }] of pass.cascades.entries()) {
+              const { near, far } = csm.frustums[i].vertices;
+              const slack = 1 / node.shadow.mapSize.x;
+              for (const v of [...near, ...far]) {
+                const { x, y, z } = corner
+                  .copy(v)
+                  .applyMatrix4(camera.matrixWorld)
+                  .applyMatrix4(node.shadow.matrix);
+                if (x < -slack || x > 1 + slack || y < -slack || y > 1 + slack || z < 0)
+                  throw Error(`turning sampled cascade ${i} outside its map`);
+              }
+            }
+          }
+        } finally {
+          camera.rotation.y = yaw;
+          camera.updateMatrixWorld();
+          sky.setTimeOfDay(hour);
         }
         const three = await draw(false),
           raw = await draw(true);

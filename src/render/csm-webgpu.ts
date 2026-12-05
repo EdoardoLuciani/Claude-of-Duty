@@ -41,7 +41,7 @@ import {
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  * THE SOFTWARE.
  */
-import { Matrix4, PCFShadowMap, DirectionalLight, Quaternion, Vector3 } from 'three/webgpu';
+import { Matrix4, PCFShadowMap, DirectionalLight, Vector3 } from 'three/webgpu';
 import type { DepthTexture, DirectionalLightShadow, Node } from 'three/webgpu';
 
 // PCF spans neighboring depth texels on a sloping receiver. Express the
@@ -121,17 +121,16 @@ const stablePCFShadowFilter = Fn<PCFArguments, Node<'float'>>(
   }
 );
 
-// Discontinuous view or light changes need new coverage before sampling any cascade.
-const CAMERA_CUT_DISTANCE_SQ = 2 ** 2;
-const CAMERA_CUT_HALF_ANGLE_COS = Math.cos((8 * Math.PI) / 360);
+// An abrupt key-light change redraws every cascade so they never disagree.
 const LIGHT_CUT_ANGLE_COS = Math.cos((2 * Math.PI) / 180);
+// Keep PCF taps inside a retained map, not just the slice's corners.
+const COVER_MARGIN_TEXELS = 2;
+const _corner = new Vector3();
 export class StableCSMShadowNode extends CSMShadowNode {
   declare _stableOutput: ReturnType<CSMShadowNode['setup']>;
   declare _stableFade: boolean;
   declare _stableCascades: number;
   _cameraProjection = new Matrix4();
-  _lastPosition = new Vector3();
-  _lastRotation = new Quaternion();
   _lastSun = new Vector3();
   _nextFar = 0;
 
@@ -155,21 +154,39 @@ export class StableCSMShadowNode extends CSMShadowNode {
     const refit = !this._cameraProjection.equals(camera.projectionMatrix);
     if (refit) this.updateFrustums();
     const refreshAll =
-      refit ||
-      this._nextFar === 0 ||
-      camera.position.distanceToSquared(this._lastPosition) > CAMERA_CUT_DISTANCE_SQ ||
-      Math.abs(camera.quaternion.dot(this._lastRotation)) < CAMERA_CUT_HALF_ANGLE_COS ||
-      sunDirection.dot(this._lastSun) < LIGHT_CUT_ANGLE_COS;
-    this._lastPosition.copy(camera.position);
-    this._lastRotation.copy(camera.quaternion);
+      refit || this._nextFar === 0 || sunDirection.dot(this._lastSun) < LIGHT_CUT_ANGLE_COS;
     this._lastSun.copy(sunDirection);
     // ShadowNode advances shadow.matrix only when it draws. A skipped layer
-    // keeps its matching depth and transform for both world lighting and fog.
+    // keeps its matching depth and transform for both world lighting and fog,
+    // so it is reusable exactly while that transform still covers its slice.
     for (let i = 0; i < this.lights.length; i++) {
       const shadow = this.lights[i].shadow;
-      if (shadow) shadow.autoUpdate = refreshAll || i === 0 || i === this._nextFar;
+      if (shadow)
+        shadow.autoUpdate =
+          refreshAll ||
+          i === 0 ||
+          i === this._nextFar ||
+          !this._covers(i, shadow, camera.matrixWorld);
     }
     this._nextFar = refreshAll || this._nextFar + 1 >= this.lights.length ? 1 : this._nextFar + 1;
+  }
+
+  // Every corner of cascade i's current view slice lands inside its retained map.
+  _covers(
+    i: number,
+    shadow: Pick<DirectionalLightShadow, 'mapSize' | 'matrix'>,
+    cameraWorld: Matrix4
+  ): boolean {
+    const { near, far } = this.frustums[i].vertices;
+    const margin = COVER_MARGIN_TEXELS / shadow.mapSize.x;
+    for (let j = 0; j < 8; j++) {
+      _corner.copy(j < 4 ? near[j] : far[j - 4]).applyMatrix4(cameraWorld);
+      const { x, y, z } = _corner.applyMatrix4(shadow.matrix);
+      // Three's own fit can leave the far slice's tips past the far plane;
+      // a retained map shares that, so only test the sides and near plane.
+      if (x < margin || x > 1 - margin || y < margin || y > 1 - margin || z < 0) return false;
+    }
+    return true;
   }
 
   override setup(builder: NodeBuilder): ReturnType<CSMShadowNode['setup']> {
