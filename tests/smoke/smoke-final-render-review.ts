@@ -12,6 +12,8 @@ import {
   RenderTarget,
   Texture,
   Lighting,
+  SpotLight,
+  WebGPUBackend,
   type Renderer,
   type MRTNode,
 } from 'three/webgpu';
@@ -145,8 +147,12 @@ try {
   const mesh = new Mesh(new BoxGeometry(), new MeshBasicNodeMaterial());
   mesh.visible = false;
   mesh.geometry.setDrawRange(2, 12);
+  // On-demand shadow maps redraw during the warm, then keep their schedule.
+  const spot = new SpotLight();
+  spot.castShadow = true;
+  spot.shadow.autoUpdate = false;
   const scene = new Scene();
-  scene.add(mesh);
+  scene.add(mesh, spot);
   let target: RenderTarget | null = new RenderTarget(),
     clear = new Color(0.1, 0.2, 0.3),
     alpha = 0.4,
@@ -188,6 +194,7 @@ try {
   });
   owner.renderer = fixture<Renderer>({
     ...rendererProps,
+    backend: new WebGPUBackend(),
     xr: fixture<Renderer['xr']>({ enabled: true }),
     shadowMap: { enabled: true, transmitted: false, type: 1 },
     toneMapping: 4,
@@ -231,6 +238,7 @@ try {
       },
     }),
     render(): void {
+      assert(spot.shadow.autoUpdate && spot.shadow.needsUpdate, 'warm on-demand shadow passes');
       camera.setViewOffset(640, 320, 0.5, 0.5, 640, 320);
       owner.renderer.toneMapping = 0;
       owner.renderer.outputColorSpace = 'changed';
@@ -278,6 +286,7 @@ try {
   assert.equal(scene.overrideMaterial, null);
   assert.equal(scene.background, null);
   assert.equal(owner.renderer.shadowMap.enabled, true);
+  assert.equal(spot.shadow.autoUpdate || spot.shadow.needsUpdate, false);
   mesh.geometry.dispose();
   mesh.material.dispose();
 } finally {

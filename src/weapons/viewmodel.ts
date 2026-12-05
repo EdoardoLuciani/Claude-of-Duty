@@ -56,6 +56,18 @@ const _q2 = new THREE.Quaternion();
 const _e = new THREE.Euler(0, 0, 0, 'XYZ');
 const _m = new THREE.Matrix4();
 
+/** Weapon root under the rig. A hidden inactive weapon skips the forced per-frame
+ * matrix walks; the active one stays current while hidden (scoped ADS). */
+class WeaponGroup extends THREE.Object3D {
+  constructor(private readonly owner: Pick<Viewmodel, 'active'>) {
+    super();
+  }
+
+  override updateMatrixWorld(force?: boolean): void {
+    if (this.visible || this.owner.active?.group === this) super.updateMatrixWorld(force);
+  }
+}
+
 /** Map a rigid first-person ray (direction, and origin if given) through the separate
  * view FOV into world framing in place, so it lands where the player sees it. */
 export function viewRayToWorld(
@@ -445,7 +457,6 @@ export class Viewmodel {
     for (const mark of [this.dotCore, this.reticleRing]) {
       mark.renderOrder = 21;
       mark.frustumCulled = false;
-      mark.userData.owNoPrepass = true;
       mark.castShadow = false;
       this.reticle.add(mark);
     }
@@ -494,7 +505,6 @@ export class Viewmodel {
     const mask = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), maskMat);
     mask.frustumCulled = false;
     mask.renderOrder = 30;
-    mask.userData.owNoPrepass = true;
     mask.castShadow = false;
     this.scopeOverlay.add(mask);
     this.scopeMask = mask;
@@ -546,7 +556,6 @@ export class Viewmodel {
     const milMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), reticleMat);
     milMesh.frustumCulled = false;
     milMesh.renderOrder = 31;
-    milMesh.userData.owNoPrepass = true;
     milMesh.castShadow = false;
     this.scopeOverlay.add(milMesh);
     this.scopeReticle = milMesh;
@@ -564,7 +573,7 @@ export class Viewmodel {
     let tris = 0;
     const meshes: THREE.Mesh[] = [];
     const animation = createWeaponAnimation(model, def);
-    const group = new THREE.Object3D();
+    const group = new WeaponGroup(this);
     group.name = `weapon-${model.id}`;
     group.visible = false;
     this.rig.add(group);

@@ -34,13 +34,7 @@ export function solidIds(geometry: BufferGeometry): { ids: Float32Array; count: 
   const components = new Map<number, number>();
   const ids = new Float32Array(p.count);
   for (let i = 0; i < p.count; i++) {
-    const r = root(i);
-    let component = components.get(r);
-    if (component === undefined) {
-      component = components.size;
-      components.set(r, component);
-    }
-    ids[i] = component;
+    ids[i] = components.getOrInsert(root(i), components.size);
   }
   return { ids, count: components.size };
 }

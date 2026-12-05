@@ -52,7 +52,6 @@ export class WeaponLaser {
     this.mesh.name = 'weapon-laser';
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
-    this.mesh.userData.owNoPrepass = true;
     scene.add(this.mesh);
   }
 

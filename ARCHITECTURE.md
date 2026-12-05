@@ -234,8 +234,8 @@ Public render surface:
 
 - `renderer`: initialized strict-WebGPU renderer.
 - `registerPass({ order, asNode(color, exposure), resize, dispose })`.
-- `addLight(light)`, `prewarmLightShadow(light)`.
-- `hasGraph()`, `warmGraph()`: prewarm hooks warm the actual graph through these.
+- `addLight(light)`.
+- `warmGraph()`: boot prewarm warms the actual graph once through it.
 - `viewLightLevel`; borrowed `sunDir` (never mutate).
 - `screenSize`; `depthTexture` (positive view-space metres).
 
@@ -245,7 +245,10 @@ The graph owns RTTs it creates, not borrowed outputs. Pipeline disposal is not r
 
 Graph order: opaque depth/normal/velocity → GTAO/world lighting → world TAA →
 fog/haze → separate transparent-black, non-MSAA first-person pass → low-health
-effects → exposure → bloom → AgX → optional LUT. Exposure works without a LUT.
+effects → exposure → bloom → AgX → optional LUT. Bloom thresholds capped highlights
+at full resolution, downsamples them with luminance weighting, and combines tent-filtered
+mips into a halo that is bilinearly upsampled before tone mapping.
+Exposure works without a LUT.
 First-person depth/history never merges with world depth/history or world haze.
 View-pass context identity prevents camera-specialized environment cache sharing.
 Only world beauty uses clustered point lighting. The graph sizes its clustered node
@@ -254,15 +257,37 @@ lights must fit the light pool/cluster capacity and have positive cutoff ranges.
 First-person RGB is premultiplied; additive FX/optics preserve destination alpha,
 ordinary translucency uses source-over. Injury effects include the viewmodel.
 
-Prepass layer 1 contains opaque meshes/lights, not sky/transparent FX. Schedule it
-exactly once before world rendering at every quality, even without AO.
+Layer 1 contains lights and the meshes whose materials are all opaque and write
+depth, so not the sky or transparent FX. It is both the prepass set and the sun
+shadow-caster set; meshes opt out of shadows with native `castShadow = false`.
+Schedule the prepass exactly once before world rendering at every quality, even
+without AO. The prepass packs positive view metres (red, for every depth consumer) and,
+only when AO needs them, signed view normals into one target; temporal velocity is a
+separate attachment. World beauty loads the prepass depth and uses the materials' normal
+depth tests; Temporal AA reads that depth after beauty, paired with prepass velocity.
 `afterDepth` draws haze against current-frame depth; soft particles borrow it.
-Mesh opt-outs: `userData.owNoPrepass = true`, native `castShadow = false`.
 Ammo pickups share one Blender-authored opaque instanced case and a separate
 runtime-owned glow ring. Instances keep stable slots; the world camera's layer-1
 prepass callback validates their birth/reuse history.
-Refresh CSM frustums when the unjittered projection changes. Bias depends on slope/
-cascade texels. Fog borrows native cascade depth/matrices, adding no shadow draw.
+Refresh CSM frustums when the unjittered projection changes. After boot, redraw the nearest
+sun cascade each frame and rotate through the distant cascades. A lens change or abrupt
+change in key-light direction refreshes them together. Skipped cascades retain the matrix
+that produced their depth, and redraw as soon as that matrix no longer covers their current
+view slice. Bias depends on slope/cascade texels. Fog borrows those
+same depth/matrix pairs, adding no shadow draw.
+World meshes cast sun shadows through a raw WebGPU depth pass
+(`src/render/static-shadows-webgpu.ts`), not Three's per-draw path: Three clears each
+cascade and draws the dynamic casters with the static ones hidden, then the raw pass
+loads that depth and draws the static casters. It mirrors Three's caster rules
+(visibility, `castShadow`, layer 1, `intersectsFrustum`, shadow side); world prop batches
+override `intersectsFrustum` to skip draws whose occupied cells are all out of view; materials report
+their caster coverage via `shadowCutout()`. The boot graph warm installs it: it binds
+Three's uploaded geometry buffers and captures transforms, instances and cutout
+parameters once, so world meshes stay static after load. Without that warm, Three draws
+every caster. Surfaces whose mask needs their node graph stay in Three's pass. `tests/e2e/world-smoke.ts` checks
+cascade depth parity against Three.
+The marched fog inscatter runs at half resolution with depth-aware upsampling;
+transmittance and the composite stay per pixel.
 Hoist noise outside the fog march; its uniform uses application frames. Haze keeps
 a private RG target for transient, source-local refraction.
 
@@ -548,24 +573,30 @@ keeps them across graph start, pause, shop and restart.
 ## Prewarm
 
 `src/core/prewarm.ts` awaits subsystem `prewarmMaterials(ctx)` before gameplay.
-Build all producible variants without spawning gameplay entities, advancing
-clock/RNG or drawing gameplay geometry. Restore spawn camera state before hooks and
-bind the actual target (tone mapping/output color space affect keys).
-`compileAsync` alone does not warm CSM, MRT or the post graph; render warms world/view
-through the actual graph.
+Each hook stages hidden variants and returns their cleanup; prewarm then runs one
+`warmGraph()` and cleans up in reverse order, also after failure. Staging never
+spawns gameplay entities, advances clock/RNG or draws gameplay geometry. Restore
+spawn camera state before hooks and bind the actual target (tone mapping/output
+color space affect keys). `compileAsync` alone does not warm CSM, MRT or the post
+graph; render warms world/view through the actual graph.
 
-- Warm actual native graph variants with zero draw ranges. Await visible rAF;
-  each graph has a 120 s deadline. Hidden/stalled tabs fail visibly.
-- One failure-safe cleanup restores visibility, ranges/counts, camera layers/jitter/
-  projection, MRT/lighting/context, scene overrides and clear/target state. Failure
+- Warm actual native graph variants with zero draw ranges, through one full TRAA
+  jitter cycle at visible rAF (120 s deadline; hidden/stalled tabs fail visibly).
+  Every additional graph warm costs another cycle, so hooks only stage. The warm
+  also redraws on-demand shadow maps (e.g. the flashlight), so every staged
+  caster, including AI skinned meshes, gets each light's shadow variants.
+- Native pipelines compile asynchronously during the cycle; the warm awaits them
+  all before gameplay. Draws skip pipelines that are not ready, so gameplay frames
+  keep Three's synchronous creation.
+- One failure-safe cleanup restores visibility, ranges/counts, shadow schedules,
+  camera layers/jitter/projection, MRT/lighting/context, scene overrides and clear/target state. Failure
   is terminal except with diagnostic `?prewarm=0`.
-- Weapons await deferred models and reveal hidden parts and a temporary ammo visual,
-  without gameplay side effects, then warm the AI skinned caster in the flashlight pass. Their warmup shares one promise; failures stay
-  rejected. Calls before graph/viewmodel readiness reject without caching.
-- AI temporary meshes borrow real geometry and cast/receive shadows; dispose only
-  their skeletons. Await flashlight warming while the skinned caster is attached.
-- Radio stages borrowed bomber/bomb visuals and detaches on success/failure.
-- Haze warms its private RG context and restores its state even after failure.
+- Weapons await deferred models and reveal hidden parts and a temporary ammo
+  visual. Calls before viewmodel readiness reject.
+- AI temporary meshes borrow real geometry and cast/receive shadows; cleanup
+  disposes only their skeletons.
+- Radio stages borrowed bomber/bomb visuals; intel stages a pooled cache.
+- Haze stages its private RG context with zero vertices and restores its state.
 
 Diagnostic counters/readback live in `src/dev/render-info.ts`.
 

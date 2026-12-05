@@ -14,8 +14,10 @@ interface LoaderSession {
 const sessions = new WeakMap<FeatureRenderer, LoaderSession>();
 
 function sessionFor(renderer: FeatureRenderer): LoaderSession {
-  const existing = sessions.get(renderer);
-  if (existing) return existing;
+  return sessions.getOrInsertComputed(renderer, createSession);
+}
+
+function createSession(renderer: FeatureRenderer): LoaderSession {
   // The build serves three's transcoder files under the site's basis/ directory.
   const decoder = new KTX2Loader().setTranscoderPath('basis/').setWorkerLimit(2);
   // Our strict native Renderer has no isWebGPURenderer flag. Use the public
@@ -47,14 +49,12 @@ function sessionFor(renderer: FeatureRenderer): LoaderSession {
         throw reply.error;
       return event;
     });
-  const session = {
+  return {
     decoder,
     tail: Promise.resolve(),
     abort: new AbortController(),
     disposal: null,
   };
-  sessions.set(renderer, session);
-  return session;
 }
 
 /** Fetch immediately; only parsing/transcoding is queued to bound peak memory.

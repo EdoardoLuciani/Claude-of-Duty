@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { BufferGeometry, Group, Mesh, MeshBasicMaterial, SkinnedMesh, Texture } from 'three';
-import { float, vec3, vec4 } from 'three/tsl';
+import { texture as textureNode, vec3, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 
 import { hasOwn, isClosable, isImageBitmap, isRecord } from '../../src/core/guards.ts';
@@ -71,11 +71,18 @@ geometry.dispose();
 material.dispose();
 
 // Exercise the pinned compute API, not a newer @types-only method such as setCount.
-const fog = createFogCompute((): Node<'vec3'> => vec3(0), { color: vec4(0), depth: float(1) });
-assert.deepEqual(fog.computeNode.workgroupSize, [8, 8, 1]);
-assert.deepEqual(fog.computeNode.dispatchSize, [1, 1, 1]);
-assert.equal(fog.computeNode.count, null);
+const fogDepth = new Texture();
+const fog = createFogCompute((): Node<'vec3'> => vec3(0), {
+  color: vec4(0),
+  depth: textureNode(fogDepth),
+});
+for (const node of fog.computeNodes) {
+  assert.deepEqual(node.workgroupSize, [8, 8, 1]);
+  assert.deepEqual(node.dispatchSize, [1, 1, 1]);
+  assert.equal(node.count, null);
+}
 fog.dispose();
+fogDepth.dispose();
 for (const [index, name] of SURFACE_NAMES.entries()) assert.equal(SURFACE[name], index);
 
 // Listeners can unsubscribe, fire once, clear, and report failures before rethrowing.

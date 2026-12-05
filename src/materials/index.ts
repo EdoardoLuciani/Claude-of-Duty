@@ -1,4 +1,4 @@
-import type { BufferGeometry } from 'three';
+import type { BufferGeometry, Material } from 'three';
 import { float, uniform, uv, vec3, vec4 } from 'three/tsl';
 import { Color, MeshStandardNodeMaterial, Vector3, Vector4 } from 'three/webgpu';
 import type { Renderer, Texture, Node } from 'three/webgpu';
@@ -31,6 +31,13 @@ interface MaterialTextureSet {
   albedo: Texture;
   normal: Texture;
   orm: Texture;
+}
+/** Shadow coverage `texture(uv * scale + offset).a > threshold`. */
+export interface ShadowCutout {
+  texture: Texture;
+  scale: number;
+  offset: readonly [number, number];
+  threshold: number;
 }
 interface MaterialSharedData {
   detailNormal: Texture;
@@ -76,8 +83,8 @@ export class MaterialSystemNode {
   declare renderer: Renderer;
   declare ctx: MaterialContext;
   private readonly _controls = new WeakMap<
-    MeshStandardNodeMaterial,
-    { params: SurfaceParams; controls: MaterialControls }
+    Material,
+    { params: SurfaceParams; controls: MaterialControls; set: MaterialTextureSet }
   >();
   declare _quality: number;
   declare _anisotropy: number;
@@ -162,8 +169,12 @@ export class MaterialSystemNode {
     const cacheKey = `${key}|${bake.size}|${bake.seed}|${bake.worldSize}|${bake.relief}|${bake.tintA ?? ''}|${bake.tintB ?? ''}|${(
       bake.param ?? []
     ).join('_')}`;
-    let set = this._sets.get(cacheKey);
-    if (set) return set;
+    return this._sets.getOrInsertComputed(cacheKey, (): MaterialTextureSet =>
+      this.#bakeTextureSet(key, bake)
+    );
+  }
+
+  #bakeTextureSet(key: keyof typeof LIBRARY, bake: BakeDefinition): MaterialTextureSet {
     const tintA = new Color(bake.tintA ?? 0xffffff);
     const tintB = new Color(bake.tintB ?? 0xffffff);
     const coords = uv(),
@@ -189,7 +200,7 @@ export class MaterialSystemNode {
       target.texture.anisotropy = this._anisotropy;
       this._targets.push(target);
     }
-    set = {
+    return {
       name: key,
       size: bake.size,
       worldSize: bake.worldSize,
@@ -197,8 +208,6 @@ export class MaterialSystemNode {
       normal: targets.normal.texture,
       orm: targets.orm.texture,
     };
-    this._sets.set(cacheKey, set);
-    return set;
   }
 
   get(name: string, opts: MaterialOptions = {}): MeshStandardNodeMaterial {
@@ -210,8 +219,16 @@ export class MaterialSystemNode {
         .sort(([a], [b]): number => (a < b ? -1 : a > b ? 1 : 0))
         .map(([k, value]): string => `${k}=${JSON.stringify(value)}`)
         .join(',');
-    const cached = this._materials.get(matKey);
-    if (cached) return cached;
+    return this._materials.getOrInsertComputed(matKey, (name): MeshStandardNodeMaterial =>
+      this.#createMaterial(key, name, opts)
+    );
+  }
+
+  #createMaterial(
+    key: keyof typeof LIBRARY,
+    matKey: string,
+    opts: MaterialOptions
+  ): MeshStandardNodeMaterial {
     const def = LIBRARY[key];
     if (def.three?.physical && opts.three?.physical === false)
       throw new Error(`[materials] "${key}" requires its authored physical material`);
@@ -251,9 +268,25 @@ export class MaterialSystemNode {
     mat.name = matKey;
     mat.userData.owParams = p;
     mat.userData.owControls = controls;
-    this._controls.set(mat, { params: p, controls });
-    this._materials.set(matKey, mat);
+    this._controls.set(mat, { params: p, controls, set });
     return mat;
+  }
+
+  /** Depth-only caster coverage of a surface material: `null` when solid, a
+   * mesh-UV albedo-alpha cutout, or `undefined` when only its node graph can
+   * reproduce the mask (unknown materials, projected or detiled cutouts). */
+  shadowCutout(material: Material): ShadowCutout | null | undefined {
+    const owned = this._controls.get(material);
+    if (!owned) return undefined;
+    const p = owned.params;
+    if (!p.alphaMask) return null;
+    if (p.uvMode !== 'mesh' || p.detile > 0) return undefined;
+    return {
+      texture: owned.set.albedo,
+      scale: p.scale,
+      offset: p.offset,
+      threshold: material.alphaTest,
+    };
   }
 
   bakeMasks(

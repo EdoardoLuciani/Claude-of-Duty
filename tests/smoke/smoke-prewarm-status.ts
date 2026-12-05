@@ -1,13 +1,6 @@
 import assert from 'node:assert/strict';
 
-import {
-  InstancedMesh,
-  Mesh,
-  MeshStandardNodeMaterial,
-  PerspectiveCamera,
-  RenderTarget,
-  Scene,
-} from 'three/webgpu';
+import { InstancedMesh, Mesh, PerspectiveCamera, RenderTarget, Scene } from 'three/webgpu';
 import type { Renderer } from 'three/webgpu';
 
 import { prewarm } from '../../src/core/prewarm.ts';
@@ -20,7 +13,7 @@ import { createTestContext } from '../lib/context.ts';
 import { addLifecycle, createCoreFixture } from '../lib/core-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 
-for (const failure of [null, 'compile', 'returned', 'thrown']) {
+for (const failure of [null, 'thrown', 'graph']) {
   const camera = new PerspectiveCamera();
   camera.position.set(1, 2, 3);
   const saved = camera.position.clone(),
@@ -28,8 +21,7 @@ for (const failure of [null, 'compile', 'returned', 'thrown']) {
   const quaternion = camera.quaternion.clone(),
     fov = camera.fov;
   let target: RenderTarget | null = originalTarget;
-  let calls = 0,
-    done = false;
+  const log: string[] = [];
   let release: (() => void) | undefined;
   const renderer = fixture<Renderer>({
     get info(): never {
@@ -40,8 +32,7 @@ for (const failure of [null, 'compile', 'returned', 'thrown']) {
       target = value;
     },
     async compileAsync(): Promise<void> {
-      calls++;
-      if (failure === 'compile') throw Error('compile failure');
+      log.push('compile');
     },
   });
   const { engine, registry } = createCoreFixture();
@@ -50,6 +41,11 @@ for (const failure of [null, 'compile', 'returned', 'thrown']) {
   const render = new RenderSystem();
   render.renderer = renderer;
   render.patchMaterials = (): void => {};
+  render.warmGraph = async (): ReturnType<RenderSystem['warmGraph']> => {
+    log.push('graph');
+    if (failure === 'graph') throw Error('graph failure');
+    return { ms: 0, geometries: 0, frameUnchanged: true };
+  };
   engine.ctx = createTestContext({
     engine,
     camera,
@@ -60,8 +56,16 @@ for (const failure of [null, 'compile', 'returned', 'thrown']) {
   });
   registry.add('world', new WorldSystem());
   for (const dep of WorldSystem.deps) addLifecycle(registry, dep, {});
+  addLifecycle(registry, 'early', {
+    prewarmMaterials(): () => void {
+      log.push('stage early');
+      return (): void => {
+        log.push('cleanup early');
+      };
+    },
+  });
   addLifecycle(registry, 'fixture', {
-    async prewarmMaterials(): Promise<{ ok: false } | undefined> {
+    async prewarmMaterials(): Promise<() => void> {
       assert(camera.position.equals(saved), 'hooks start at the untouched spawn camera');
       await new Promise<void>((resolve): void => {
         release = resolve;
@@ -72,32 +76,28 @@ for (const failure of [null, 'compile', 'returned', 'thrown']) {
       // FX retains an explicit compile; its rejection must still fail boot.
       await renderer.compileAsync(engine.scene, camera);
       if (failure === 'thrown') throw Error('hook failure');
-      return failure === 'returned' ? { ok: false } : undefined;
+      log.push('stage fixture');
+      return (): void => {
+        log.push('cleanup fixture');
+      };
     },
   });
-  const pending = prewarm(engine, {
-    onProgress(): void {
-      done = true;
-    },
+  const pending = prewarm(engine);
+  await new Promise((resolve): void => {
+    setTimeout(resolve, 0);
   });
   assert.equal(typeof release, 'function', 'no pose/world compiles before the owning hooks');
-  assert.equal(done, false, 'readiness cannot precede the awaited hook');
+  assert(!log.includes('graph'), 'the graph warm waits for every staging hook');
   assert(release);
   release();
   const result = await pending;
-  assert.equal(done, true);
-  assert.equal(Object.hasOwn(engine, '__prewarmHooks'), false, 'return one canonical hook report');
-  assert(result.hooks);
-  if (failure) {
-    const report = result.hooks.fixture;
-    assert(typeof report === 'object' && report !== null && 'ok' in report);
-    assert.equal(report.ok, false, 'failed hooks remain available to boot diagnostics');
-  }
-  assert.equal(calls, 1, 'only the owning subsystem requests its compile');
+  const staged = failure === null || failure === 'graph';
   assert.deepEqual(
-    Object.keys(result.hooks),
-    ['fixture'],
-    'world warming belongs to the render graph'
+    log,
+    staged
+      ? ['stage early', 'compile', 'stage fixture', 'graph', 'cleanup fixture', 'cleanup early']
+      : ['stage early', 'compile', 'cleanup early'],
+    `one shared graph warm, cleanups in reverse even after failure: ${failure}`
   );
   assert.equal(result.ok, failure === null, `aggregate warmup status: ${failure}`);
   assert(camera.position.equals(saved), 'restore camera even after failure');
@@ -107,10 +107,9 @@ for (const failure of [null, 'compile', 'returned', 'thrown']) {
   originalTarget.dispose();
 }
 
-// Stage only borrowed visual assets in the real scene until the graph warmup
-// settles. The graph owns target/range restoration; radio owns scene cleanup.
-for (const fail of [false, true]) {
-  let settle: (() => void) | undefined;
+// Stage only borrowed visual assets in the real scene until cleanup. The graph
+// owns target/range restoration; radio owns scene cleanup.
+{
   let patches = 0,
     disposed = 0;
   const scene = new Scene(),
@@ -124,24 +123,16 @@ for (const fail of [false, true]) {
     patches++;
     stage.traverse((mesh): void => {
       if (!isMesh(mesh)) return;
-      assert(!Array.isArray(mesh.material));
-      assert(mesh.material instanceof MeshStandardNodeMaterial);
-      assert.equal(mesh.material.isMeshStandardNodeMaterial, true);
       mesh.geometry.addEventListener('dispose', (): void => {
         disposed++;
       });
-      mesh.material.addEventListener('dispose', (): void => {
-        disposed++;
-      });
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        material.addEventListener('dispose', (): void => {
+          disposed++;
+        });
+      }
     });
   };
-  render.warmGraph = (): ReturnType<RenderSystem['warmGraph']> =>
-    new Promise((resolve, reject): void => {
-      settle = (): void => {
-        if (fail) reject(Error('radio compile failure'));
-        else resolve({ ms: 0, geometries: 0, frameUnchanged: true });
-      };
-    });
   const radio = new RadioSystem();
   radio.active = [];
   const ctx = createTestContext({ scene, providers: { render } });
@@ -149,21 +140,15 @@ for (const fail of [false, true]) {
     assert.fail('warmup consumed gameplay RNG');
   };
   radio.ctx = ctx;
-  const task = radio.prewarmMaterials();
-  assert.notEqual(radio._warmed, true, 'radio is not ready while compiling');
+  const cleanup = radio.prewarmMaterials();
   assert.equal(scene.children.length, 2);
   assert.equal(patches, 1);
-  assert(settle);
-  settle();
-  const result = await task;
+  cleanup();
   assert.deepEqual(scene.children, [sentinel]);
   assert.deepEqual(radio.active, []);
   assert.equal(disposed, 0, 'shared geometry/materials remain borrowed');
-  assert.equal(radio._warmed === true, !fail);
-  assert(result);
-  assert.equal(result.ok, !fail, 'radio compile rejection must not become success');
 }
-assert.deepEqual(await new FxSystem().prewarmMaterials(), { ok: false, reason: 'no renderer' });
+await assert.rejects(new FxSystem().prewarmMaterials(), /needs a renderer/);
 for (const renderer of [
   fixture<Renderer>({}),
   fixture<Renderer>({
@@ -192,4 +177,4 @@ for (const renderer of [
   );
   assert.equal(fx._warmScene?.children.length, 0, 'failed FX compile detaches borrowed meshes');
 }
-console.log('warmup failure status, async radio readiness and restoration preserved');
+console.log('one shared warmup: failure status, staging cleanup and restoration preserved');

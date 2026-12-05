@@ -1,8 +1,8 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 
 import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts';
-import { errorMessage } from '../core/guards.ts';
 
 /**
  * RADIO — carpet-bomb strike: bomber, falling bombs, blast chain.
@@ -49,6 +49,8 @@ const matProp = new MeshStandardNodeMaterial({
   metalness: 0.1,
   transparent: true,
   opacity: 0.55,
+  depthWrite: false,
+  side: THREE.DoubleSide,
 });
 const matBomb = new MeshStandardNodeMaterial({
   color: 0x2c2f24,
@@ -61,96 +63,87 @@ const matGlow = new MeshStandardNodeMaterial({
   emissiveIntensity: 3,
 });
 
-/** Shared geometries — meshes borrow these; RadioSystem frees them in dispose(). */
+const QUARTER = Math.PI / 2;
+const ENGINES = [-6.5, 6.5];
+
+/** Shared bomber and bomb models; RadioSystem frees them in dispose(). */
 const GEO = {
-  fus: new THREE.CylinderGeometry(0.95, 0.95, 12.5, 12),
-  nose: new THREE.ConeGeometry(0.95, 3.2, 12),
-  tail: new THREE.ConeGeometry(0.7, 1.6, 10),
-  wing: new THREE.BoxGeometry(22, 0.16, 2.8),
-  tailWing: new THREE.BoxGeometry(7, 0.12, 1.5),
-  fin: new THREE.BoxGeometry(0.12, 2.4, 1.8),
-  engine: new THREE.CylinderGeometry(0.62, 0.72, 2.6, 12),
-  prop: new THREE.CircleGeometry(0.95, 14),
-  bombBody: new THREE.CylinderGeometry(0.16, 0.16, 1.1, 8),
-  bombNose: new THREE.ConeGeometry(0.16, 0.5, 8),
-  bombTail: new THREE.ConeGeometry(0.12, 0.35, 8),
-  bombGlow: new THREE.SphereGeometry(0.06, 6, 6),
+  // Group 0 takes matBody, group 1 matDark.
+  plane: mergeGeometries(
+    [
+      mergeGeometries([
+        new THREE.CylinderGeometry(0.95, 0.95, 12.5, 12).rotateX(QUARTER),
+        new THREE.BoxGeometry(22, 0.16, 2.8).translate(0, 0.35, -0.6),
+        new THREE.BoxGeometry(7, 0.12, 1.5).translate(0, 0.4, 5.6),
+        new THREE.BoxGeometry(0.12, 2.4, 1.8).translate(0, 1.7, 5.4),
+      ]),
+      mergeGeometries([
+        new THREE.ConeGeometry(0.95, 3.2, 12).rotateX(-QUARTER).translate(0, 0, -7.85),
+        new THREE.ConeGeometry(0.7, 1.6, 10).rotateX(QUARTER).translate(0, 0, 7.05),
+        ...ENGINES.map((x): THREE.BufferGeometry =>
+          new THREE.CylinderGeometry(0.62, 0.72, 2.6, 12).rotateX(QUARTER).translate(x, 0.32, -3.8)
+        ),
+      ]),
+    ],
+    true
+  ),
+  // Translucent blur discs stand in for the spinning propellers.
+  props: mergeGeometries(
+    ENGINES.map((x): THREE.BufferGeometry =>
+      new THREE.CircleGeometry(0.95, 14).translate(x, 0.32, -5.1)
+    )
+  ),
+  // Nose down. Group 0 takes matBomb, group 1 the tail glow.
+  bomb: mergeGeometries(
+    [
+      mergeGeometries([
+        new THREE.CylinderGeometry(0.16, 0.16, 1.1, 8).rotateX(QUARTER),
+        new THREE.ConeGeometry(0.16, 0.5, 8).rotateX(QUARTER).translate(0, 0, 0.8),
+        new THREE.ConeGeometry(0.12, 0.35, 8).rotateX(-QUARTER).translate(0, 0, -0.72),
+      ]),
+      new THREE.SphereGeometry(0.06, 6, 6).translate(0, 0, -0.66),
+    ],
+    true
+  ).rotateX(QUARTER),
 };
 
-function bomberMesh(): THREE.Group {
-  const g = new THREE.Group();
-  const fus = new THREE.Mesh(GEO.fus, matBody);
-  fus.rotation.x = Math.PI / 2;
-  g.add(fus);
-  const nose = new THREE.Mesh(GEO.nose, matDark);
-  nose.rotation.x = -Math.PI / 2;
-  nose.position.z = -7.85;
-  g.add(nose);
-  const tail = new THREE.Mesh(GEO.tail, matDark);
-  tail.rotation.x = Math.PI / 2;
-  tail.position.z = 7.05;
-  g.add(tail);
-  const wing = new THREE.Mesh(GEO.wing, matBody);
-  wing.position.set(0, 0.35, -0.6);
-  g.add(wing);
-  const tailWing = new THREE.Mesh(GEO.tailWing, matBody);
-  tailWing.position.set(0, 0.4, 5.6);
-  g.add(tailWing);
-  const fin = new THREE.Mesh(GEO.fin, matBody);
-  fin.position.set(0, 1.7, 5.4);
-  g.add(fin);
-  const props: THREE.Mesh[] = [];
-  g.userData.props = props;
-  for (const sx of [-6.5, 6.5]) {
-    const eng = new THREE.Mesh(GEO.engine, matDark);
-    eng.rotation.x = Math.PI / 2;
-    eng.position.set(sx, 0.32, -3.8);
-    g.add(eng);
-    const prop = new THREE.Mesh(GEO.prop, matProp);
-    prop.position.set(sx, 0.32, -5.1);
-    g.add(prop);
-    props.push(prop);
-  }
-  return g;
+function bomberMesh(): THREE.Mesh {
+  const plane = new THREE.Mesh(GEO.plane, [matBody, matDark]);
+  plane.add(new THREE.Mesh(GEO.props, matProp));
+  return plane;
 }
 
-function bombMesh(): THREE.Group {
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(GEO.bombBody, matBomb);
-  body.rotation.x = Math.PI / 2;
-  g.add(body);
-  const nose = new THREE.Mesh(GEO.bombNose, matBomb);
-  nose.rotation.x = Math.PI / 2;
-  nose.position.z = 0.8;
-  g.add(nose);
-  const tail = new THREE.Mesh(GEO.bombTail, matBomb);
-  tail.rotation.x = -Math.PI / 2;
-  tail.position.z = -0.72;
-  g.add(tail);
-  const glow = new THREE.Mesh(GEO.bombGlow, matGlow);
-  glow.position.z = -0.66;
-  g.add(glow);
-  g.rotation.x = Math.PI / 2;
-  return g;
+/** One strike's bombs. A bomb keeps its drop-order slot, and so its motion history. */
+function bombBatch(capacity: number): THREE.InstancedMesh {
+  const batch = new THREE.InstancedMesh(GEO.bomb, [matBomb, matGlow], capacity);
+  batch.count = 0;
+  batch.frustumCulled = false; // Instances move every frame; the bounds would go stale.
+  return batch;
 }
+
+const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
+const _matrix = new THREE.Matrix4();
 
 interface Bomb {
-  mesh: THREE.Group;
+  slot: number;
+  position: THREE.Vector3;
   lx: number;
   lz: number;
   vy: number;
   age: number;
 }
 interface Strike {
-  plane: THREE.Group;
+  plane: THREE.Mesh;
   start: THREE.Vector3;
   dir: THREE.Vector3;
   speed: number;
   travel: number;
-  /** Travel of the final drop; the strike stays airborne until just past it. */
-  lastDrop: number;
+  /** Bomb lines this strike drops; they also size its batch. */
+  lines: number;
   dropIdx: number;
   bombs: Bomb[];
+  /** Every bomb of this strike, in drop order. */
+  batch: THREE.InstancedMesh;
   engine: ReturnType<EngineSystems['audio']['startAircraft']>;
 }
 type RadioContext = Pick<EngineContext, 'scene' | 'get' | 'peek' | 'events'>;
@@ -163,9 +156,8 @@ export class RadioSystem {
   _physics: EngineSystems['physics'] | null = null;
   _player: EngineSystems['player'] | null = null;
   _audio: EngineSystems['audio'] | null = null;
-  /** Active strikes: { plane, bombs, travel, start, dir } */
+  /** Strikes in flight. */
   active: Strike[] = [];
-  _warmed: boolean = false;
   _off: (() => void)[] = [];
 
   async init(ctx: RadioContext): Promise<void> {
@@ -175,32 +167,20 @@ export class RadioSystem {
     this._off.push(ctx.events.on('game:restart', (): void => this.clearStrike()));
   }
 
-  /** Warm real MRT/forward variants without starting a strike or drawing geometry. */
-  async prewarmMaterials(): Promise<
-    | { ok: false; reason: string }
-    | { ok: true; graphWarm: Awaited<ReturnType<EngineSystems['render']['warmGraph']>> }
-    | { ok: false; error: string }
-    | undefined
-  > {
-    if (this._warmed) return;
-    const render = this.ctx.peek('render');
-    const renderer = render?.renderer;
-    if (!renderer) return { ok: false, reason: 'no renderer' };
-
+  /** Stage bomber/bomb variants for the boot graph warm without starting a strike. */
+  prewarmMaterials(): () => void {
     const stage = new THREE.Group();
-    stage.add(bomberMesh(), bombMesh());
+    const bombs = bombBatch(1);
+    bombs.count = 1;
+    stage.add(bomberMesh(), bombs);
     this.ctx.scene.add(stage);
-    try {
-      render.patchMaterials(stage);
-      const graphWarm = await render.warmGraph();
-      this._warmed = true;
-      return { ok: true, graphWarm };
-    } catch (error) {
-      return { ok: false, error: errorMessage(error) };
-    } finally {
-      // Meshes borrow shared geometry/materials; only detach the staging tree.
+    this.ctx.get('render').patchMaterials(stage);
+    return (): void => {
+      // Meshes borrow shared geometry/materials; free only the warm batch's
+      // instance buffers.
       stage.removeFromParent();
-    }
+      bombs.dispose();
+    };
   }
 
   /** Start a strike. No-op while one is already airborne. */
@@ -232,7 +212,9 @@ export class RadioSystem {
     plane.position.copy(start);
     plane.rotation.y = Math.atan2(-dx, -dz);
     plane.rotation.z = 0.05;
-    this.ctx.scene.add(plane);
+    const lines = lastDrop / CARPET.dropStep + 1;
+    const batch = bombBatch(lines * CARPET.lateral.length);
+    this.ctx.scene.add(plane, batch);
 
     const strike: Strike = {
       plane,
@@ -240,9 +222,10 @@ export class RadioSystem {
       dir,
       speed: CARPET.planeSpeed,
       travel: 0,
-      lastDrop,
+      lines,
       dropIdx: 0,
       bombs: [],
+      batch,
       engine: null,
     };
     this.active.push(strike);
@@ -265,19 +248,14 @@ export class RadioSystem {
       s.plane.position.copy(s.start).addScaledVector(s.dir, s.travel);
       s.plane.position.y = ALTITUDE;
       s.plane.rotation.z = 0.05 + Math.sin(s.travel * 0.11) * 0.035;
-      const props: unknown = s.plane.userData.props;
-      if (Array.isArray(props)) {
-        for (const prop of props) if (prop instanceof THREE.Mesh) prop.rotation.z += dt * 26;
-      }
 
-      const reached = Math.min(s.travel, s.lastDrop);
-      while (s.dropIdx * CARPET.dropStep <= reached) {
+      while (s.dropIdx < s.lines && s.dropIdx * CARPET.dropStep <= s.travel) {
         s.dropIdx++;
         for (const off of CARPET.lateral) this._dropBomb(s, off);
       }
       // Audio may still be loading on the gesture that launched the strike.
       // Attach at the current plane position once ready; never restart mid-flight.
-      const airborne = s.travel < s.lastDrop + LEAD + 30;
+      const airborne = s.travel < (s.lines - 1) * CARPET.dropStep + LEAD + 30;
       if (airborne) {
         if (!s.engine || s.engine.ended) s.engine = audio?.startAircraft(s.plane.position) ?? null;
         s.engine?.move(s.plane.position, dt <= 0);
@@ -289,31 +267,25 @@ export class RadioSystem {
       }
 
       // Horizontal follow is derived from the bomber; only vy is integrated.
+      if (s.bombs.length) s.batch.instanceMatrix.needsUpdate = true;
       for (let b = s.bombs.length - 1; b >= 0; b--) {
         const bomb = s.bombs[b];
+        const p = bomb.position;
         bomb.age += dt;
         bomb.vy -= BOMB_FALL * dt;
-        bomb.mesh.position.set(
-          s.plane.position.x + bomb.lx,
-          bomb.mesh.position.y + bomb.vy * dt,
-          s.plane.position.z + bomb.lz
-        );
-        bomb.mesh.rotation.z += dt * 2.2;
+        p.set(s.plane.position.x + bomb.lx, p.y + bomb.vy * dt, s.plane.position.z + bomb.lz);
 
-        const gy = physics?.groundHeight(
-          bomb.mesh.position.x,
-          bomb.mesh.position.z,
-          bomb.mesh.position.y + 2
-        );
-        if ((gy !== undefined && bomb.mesh.position.y <= gy) || bomb.age > BOMB_MAX_AGE) {
-          const groundY = typeof gy === 'number' && Number.isFinite(gy) ? gy : bomb.mesh.position.y;
+        const gy = physics?.groundHeight(p.x, p.z, p.y + 2);
+        if ((gy !== undefined && p.y <= gy) || bomb.age > BOMB_MAX_AGE) {
+          const groundY = typeof gy === 'number' && Number.isFinite(gy) ? gy : p.y;
           this._detonate(bomb, groundY);
+          s.batch.setMatrixAt(bomb.slot, HIDDEN);
           s.bombs.splice(b, 1);
-        }
+        } else s.batch.setMatrixAt(bomb.slot, _matrix.makeTranslation(p));
       }
 
       if (!airborne && s.bombs.length === 0) {
-        s.plane.removeFromParent();
+        this._remove(s);
         this.active.splice(i, 1);
       }
     }
@@ -322,29 +294,32 @@ export class RadioSystem {
   _dropBomb(s: Strike, lateral: number): void {
     const lx = -s.dir.z * lateral;
     const lz = s.dir.x * lateral;
-    const mesh = bombMesh();
-    mesh.position.set(s.plane.position.x + lx, s.plane.position.y, s.plane.position.z + lz);
-    this.ctx.scene.add(mesh);
-    s.bombs.push({ mesh, lx, lz, vy: 0, age: 0 });
+    // The same frame's update places x/z under the bomber.
+    const position = new THREE.Vector3(0, s.plane.position.y, 0);
+    s.bombs.push({ slot: s.batch.count++, position, lx, lz, vy: 0, age: 0 });
   }
 
   _detonate(bomb: Bomb, groundY: number): void {
-    bomb.mesh.position.y = groundY + CARPET.blastHeight;
+    bomb.position.y = groundY + CARPET.blastHeight;
     this.ctx.events.emit('explosion', {
       kind: 'bomb',
-      position: bomb.mesh.position,
+      position: bomb.position,
       radius: CARPET.radius,
       damage: CARPET.damage,
       source: this._player ?? (this._player = this.ctx.peek('player')),
     });
-    bomb.mesh.removeFromParent();
+  }
+
+  _remove(s: Strike): void {
+    s.plane.removeFromParent();
+    s.batch.removeFromParent();
+    s.batch.dispose(); // Frees this strike's instance buffers; the model is shared.
   }
 
   clearStrike(): void {
     for (const s of this.active) {
       s.engine?.stop();
-      s.plane.removeFromParent();
-      for (const b of s.bombs) b.mesh.removeFromParent();
+      this._remove(s);
     }
     this.active.length = 0;
   }

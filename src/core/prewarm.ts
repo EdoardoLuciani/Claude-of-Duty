@@ -1,15 +1,15 @@
 import { RenderTarget } from 'three/webgpu';
 
+import type { EngineSystems } from './context.ts';
 import type { Engine } from './engine.ts';
 import { errorMessage } from './guards.ts';
 
 /** Strict-WebGPU material warmup; never creates or requests a WebGL context. */
 export async function prewarm(
-  engine: Engine,
-  { onProgress = (): void => {} }: { onProgress?: (progress: number) => void } = {}
+  engine: Engine
 ): Promise<
-  | { ok: boolean; reason: string; hooks?: undefined; ms?: undefined }
-  | { ok: boolean; hooks: Record<string, unknown>; ms: number; reason?: undefined }
+  | { ok: false; reason: string }
+  | { ok: true; ms: number; graph: Awaited<ReturnType<EngineSystems['render']['warmGraph']>> }
 > {
   const render = engine.ctx.peek('render');
   const renderer = render?.renderer;
@@ -21,29 +21,27 @@ export async function prewarm(
   const pos = camera.position.clone(),
     quat = camera.quaternion.clone(),
     fov = camera.fov;
-  const hooks: Record<string, unknown> = {};
+  const cleanups: Array<() => void> = [];
   try {
-    // Register materials before their owning hooks warm the actual native graph.
+    // Register materials before their owning hooks stage hidden variants.
     // Pose compiles built unused fallback-light / non-graph variants.
     render.patchMaterials(engine.scene);
     render.patchMaterials(engine.viewScene);
     renderer.setRenderTarget(scratch);
-    // Each subsystem can reach hidden material variants without spawning an
-    // actor, altering the clock, or rendering a gameplay frame.
+    // Each subsystem stages hidden variants without spawning an actor, altering
+    // the clock, or rendering a gameplay frame. One graph warm then builds them
+    // all: every warm draws a full TRAA jitter cycle at display rate.
     for (const system of engine.registry.ordered) {
-      if (engine.error) break;
-      if (typeof system.prewarmMaterials !== 'function') continue;
-      // Real registry entries validate metadata at registration. Isolated warmup
-      // fixtures can omit it; preserve the original property-key coercion.
-      const id = String('id' in system.constructor ? system.constructor.id : undefined);
-      try {
-        hooks[id] = (await system.prewarmMaterials(engine.ctx)) ?? { ok: true };
-      } catch (error) {
-        hooks[id] = { ok: false, reason: errorMessage(error) };
-      }
+      if (engine.error) return { ok: false, reason: engine.error.message };
+      const cleanup = await system.prewarmMaterials?.(engine.ctx);
+      if (cleanup) cleanups.push(cleanup);
     }
-    onProgress(1);
+    const graph = await render.warmGraph();
+    return { ok: true, ms: Math.round(performance.now() - start), graph };
+  } catch (error) {
+    return { ok: false, reason: errorMessage(error) };
   } finally {
+    for (const cleanup of cleanups.reverse()) cleanup();
     camera.position.copy(pos);
     camera.quaternion.copy(quat);
     camera.fov = fov;
@@ -52,12 +50,4 @@ export async function prewarm(
     renderer.setRenderTarget(target ?? null);
     scratch.dispose();
   }
-  return {
-    ok: Object.values(hooks).every(
-      (hook): boolean =>
-        !(typeof hook === 'object' && hook !== null && 'ok' in hook && hook.ok === false)
-    ),
-    hooks,
-    ms: Math.round(performance.now() - start),
-  };
 }

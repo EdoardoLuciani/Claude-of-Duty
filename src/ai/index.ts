@@ -6,10 +6,10 @@
 
 import * as THREE from 'three';
 
-import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts';
+import type { SystemId, EngineContext } from '../core/context.ts';
 import type { EngineEventMap } from '../core/events.ts';
 import { GRENADE_FUSE, clearGrenades, updateGrenades, type LiveGrenade } from '../core/grenades.ts';
-import { errorMessage, isPlayerActor } from '../core/guards.ts';
+import { isPlayerActor } from '../core/guards.ts';
 import type { SoldierRecord } from '../core/model-metadata.ts';
 import type { Rng } from '../core/rng.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
@@ -71,14 +71,6 @@ interface SpawnAnchor {
   position: THREE.Vector3;
   yaw: number;
 }
-interface AiPrewarm {
-  ok: boolean;
-  materials: number;
-  programs: null;
-  ms: number;
-  graphWarm?: Awaited<ReturnType<EngineSystems['render']['warmGraph']>>;
-  error?: string;
-}
 import {
   fireJitter,
   hudContact,
@@ -90,6 +82,8 @@ import {
   LOS_GRACE,
   LOS_RANGE,
 } from './contact.ts';
+
+const newLadderQueue = (): Agent[] => []; // no closure per claim
 
 function segmentDistanceSq(
   x: number,
@@ -220,7 +214,6 @@ export class AiSystem {
   _sun: THREE.Vector3 = new THREE.Vector3(0, 1, 0);
   _lodStats: { irrelevant: number } = { irrelevant: 0 };
   declare _loadedVariants: Map<string, SoldierRecord>;
-  declare _prewarmed: AiPrewarm | null;
   declare _off: Array<() => void>;
   declare _planningAlive?: Set<number>;
   declare _sky: SkySystem | null;
@@ -287,108 +280,33 @@ export class AiSystem {
     // there is deliberately no first-frame bake or legacy-grid fallback.
     await this._buildNav();
     if (!ctx.config.deterministic) this._queueOpeningWave();
-    await this.prewarmMaterials();
+    // Create variant materials in a stable order; prewarm builds their variants.
+    for (const name in VARIANTS) this.variant(name);
   }
 
-  /** Prewarm all material variants using temporary skinned meshes borrowing actual geometry/groups.
-   * Use the production MRT/shadow graph with zero draw ranges restored by render; detach meshes
-   * and dispose only owned skeletons. No gameplay actors, IDs, clock or RNG advancement.
+  /** Stage every variant on a temporary skinned mesh that borrows its actual
+   * geometry/groups/materials, casting and receiving shadows. No Agent is
+   * created: no actor IDs, physics, AI state or RNG advances. The shared warm
+   * includes the flashlight shadow pass, covering skinned casters there too.
    */
-  async prewarmMaterials(): Promise<AiPrewarm> {
-    if (this._prewarmed) return this._prewarmed;
-    const t0 = performance.now();
-    const out: AiPrewarm = { ok: false, materials: 0, programs: null, ms: 0 }; // WebGL-only counter is unavailable.
-    this._prewarmed = out;
-    try {
-      const seen = new Set();
-      for (const name in VARIANTS) seen.add(this.variant(name).material);
-      out.materials = seen.size;
-
-      const r = this.ctx.peek('render');
-      // init() runs before render's production graph exists. Keep material
-      // creation order, but let the later engine hook warm the real variants.
-      if (!r?.renderer || !r.hasGraph()) {
-        this._prewarmed = null;
-        return out;
-      }
-      const scene = new THREE.Group();
-      const { skeleton, root } = RIG.createSkeleton();
-      scene.add(root);
-      try {
-        // Borrow the exact loaded geometry/groups/materials. A synthetic
-        // all-material triangle misses native shadow variants of real groups.
-        // No Agent is created: no actor IDs, physics, AI state or RNG advances.
-        for (const name in VARIANTS) {
-          const def = this.variant(name);
-          const mesh = new THREE.SkinnedMesh(def.geometry, def.material);
-          mesh.frustumCulled = false;
-          mesh.castShadow = mesh.receiveShadow = true;
-          scene.add(mesh);
-          mesh.bind(skeleton);
-        }
-        this.ctx.scene.add(scene);
-        r.patchMaterials(scene);
-        out.graphWarm = await r.warmGraph(); // zero ranges, restored even on failure
-        out.ok = true;
-      } finally {
-        scene.removeFromParent();
-        skeleton.dispose(); // borrowed model geometry/materials stay owned by models/AI
-      }
-    } catch (err: unknown) {
-      out.error = errorMessage(err);
-    }
-    out.ms = Math.round(performance.now() - t0);
-    console.info(`[ai] prewarmMaterials ${JSON.stringify(out)}`);
-    return out;
-  }
-
-  /** Guarantee native shadow skinning coverage, independent of spawn/frustum. */
-  async prewarmShadowCaster(light: THREE.SpotLight): Promise<{
-    ok: boolean;
-    skinnedShadowDraws: number;
-    graphWarm: { ms: number; geometries: number; frameUnchanged: boolean };
-  }> {
+  prewarmMaterials(): () => void {
+    const render = this.ctx.get('render');
+    const stage = new THREE.Group();
     const { skeleton, root } = RIG.createSkeleton();
-    const geo = this._dummySkinGeometry();
-    const mesh = new THREE.SkinnedMesh(geo, this.variant('vanguard').material);
-    mesh.bind(skeleton);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
-    let shadowDraws = 0;
-    mesh.onBeforeShadow = (_renderer, _object, camera): void => {
-      if (camera === light.shadow.camera) shadowDraws++;
-    };
-    this.ctx.scene.add(root, mesh);
-    try {
-      const graphWarm = await this.ctx.get('render').prewarmLightShadow(light);
-      return { ok: shadowDraws > 0, skinnedShadowDraws: shadowDraws, graphWarm };
-    } finally {
-      this.ctx.scene.remove(root, mesh);
-      geo.dispose();
-      skeleton.dispose();
+    stage.add(root);
+    for (const name in VARIANTS) {
+      const def = this.variant(name);
+      const mesh = new THREE.SkinnedMesh(def.geometry, def.material);
+      mesh.castShadow = mesh.receiveShadow = true;
+      stage.add(mesh);
+      mesh.bind(skeleton);
     }
-  }
-
-  /** Matching position, normal, UV, colour and skinning attributes are required
-   *  to compile the same shader permutations as a soldier. */
-  _dummySkinGeometry(): THREE.BufferGeometry {
-    const g = new THREE.BufferGeometry();
-    const n = 3;
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-    g.setAttribute(
-      'normal',
-      new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), 3)
-    );
-    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
-    g.setAttribute('soldierSurface', new THREE.BufferAttribute(new Float32Array(n), 1));
-    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
-    g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(n * 4), 4));
-    const w = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) w[i * 4] = 1;
-    g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4));
-    g.setIndex(new THREE.BufferAttribute(new Uint16Array([0, 1, 2]), 1));
-    return g;
+    this.ctx.scene.add(stage);
+    render.patchMaterials(stage);
+    return (): void => {
+      stage.removeFromParent();
+      skeleton.dispose(); // borrowed model geometry/materials stay owned by models/AI
+    };
   }
 
   _wireEvents(ctx: EngineContext): void {
@@ -779,14 +697,11 @@ export class AiSystem {
     if (!ref) return [];
     const component = nav.components.get(ref),
       out = [];
+    const project = (dest: THREE.Vector3): number => nav.project(dest, this._v2, null, true);
     for (const dest of route) {
       if (Math.hypot(dest.x - from.x, dest.z - from.z) < 0.8 && Math.abs(dest.y - from.y) < 0.18)
         continue;
-      let goal = cache?.get(dest);
-      if (goal === undefined) {
-        goal = nav.project(dest, this._v2, null, true);
-        cache?.set(dest, goal);
-      }
+      const goal = cache ? cache.getOrInsertComputed(dest, project) : project(dest);
       if (goal && nav.components.get(goal) === component) out.push(dest);
     }
     return out;
@@ -1312,11 +1227,7 @@ export class AiSystem {
     const id = descriptor.id,
       owner = this.ladderClaims.get(id);
     if (owner === a) return true;
-    let queue = this._ladderQueue.get(id);
-    if (!queue) {
-      queue = [];
-      this._ladderQueue.set(id, queue);
-    }
+    const queue = this._ladderQueue.getOrInsertComputed(id, newLadderQueue);
     for (let i = queue.length - 1; i >= 0; i--) {
       if (!queue[i].alive || queue[i].ladder?.descriptor.id !== id) queue.splice(i, 1);
     }

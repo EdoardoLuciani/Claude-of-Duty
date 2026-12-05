@@ -850,7 +850,7 @@ intel.dispose();
 assert.equal(released, 4, 'teardown disposes shared geometry, materials and textures once');
 ctx.events.emit('wave:complete', { wave: 20, nextWave: 0, delay: 20 });
 assert.equal(intel._alive.length, 0, 'dispose unsubscribes');
-// Boot prewarm is simulation-transparent and restores GPU/scene state on failure.
+// Boot prewarm staging is simulation-transparent and restores scene state.
 const warm = await harness();
 const lights = [
   { light: new THREE.PointLight(), range: 2 },
@@ -858,32 +858,20 @@ const lights = [
 ];
 lights[0].light.visible = false;
 lights[1].light.position.set(100, 0, 0);
-let calls = 0;
-let failCompile = false;
 const warmRender = new RenderSystem();
 warmRender.lights = lights;
 warmRender.patchMaterials = (): void => {};
-warmRender.warmGraph = async (): ReturnType<RenderSystem['warmGraph']> => {
-  // Native prewarm keeps the same light identities and delegates target /
-  // zero-draw restoration to the renderer's real-variant graph warmup.
-  assert.equal(lights[0].light.visible, false);
-  assert.equal(lights[1].light.visible, true);
-  assert(warm.ctx.scene.children.includes(warm.intel._pool[0].group));
-  assert.equal(warm.ctx.scene.overrideMaterial, null);
-  calls++;
-  if (failCompile) throw new Error('compile failure');
-  return { ms: 0, geometries: 0, frameUnchanged: true };
-};
 warm.ctx.render = warmRender;
 const clock = { ...warm.ctx.time };
 warm.intel.rng.u32 = (): never => {
   throw new Error('prewarm consumed gameplay RNG');
 };
-await warm.intel.prewarmMaterials();
-assert.equal(calls, 1);
-failCompile = true;
-await assert.rejects(warm.intel.prewarmMaterials(), /compile failure/);
-assert.equal(calls, 2);
+const cleanup = warm.intel.prewarmMaterials();
+// The shared graph warm keeps the same light identities and owns target /
+// zero-draw restoration; intel only stages a visible pooled cache.
+assert(warm.ctx.scene.children.includes(warm.intel._pool[0].group));
+assert(warm.intel._pool[0].group.visible);
+cleanup();
 assert.equal(warm.ctx.scene.overrideMaterial, null);
 assert.equal(lights[0].light.visible, false);
 assert.equal(lights[1].light.visible, true);

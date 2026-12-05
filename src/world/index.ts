@@ -4,16 +4,17 @@ import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts'
 import { hasOwn } from '../core/guards.ts';
 import type { WorldManifest } from '../core/model-metadata.ts';
 import type { Rng } from '../core/rng.ts';
+import { isInstancedMesh, isSingleMaterialMesh } from '../core/three-guards.ts';
 import { parseSurfaceName } from '../physics/surfaces.ts';
+import type { StaticShadowCaster } from '../render/static-shadows-webgpu.ts';
 import { tickStreetlightOutage } from './lighting.ts';
 import { PALETTE } from './palette.ts';
+import { installPropCulling } from './prop-culling.ts';
 import { WorldQueries } from './queries.ts';
 
 type WorldMaterial = ReturnType<EngineSystems['materials']['get']>;
 
 type WorldMesh = THREE.Mesh & {
-  isInstancedMesh?: boolean;
-  computeBoundingSphere?: () => void;
   boundingSphere?: THREE.Sphere | null;
   userData: THREE.Mesh['userData'] & {
     owLodDist?: number;
@@ -106,6 +107,8 @@ export class WorldSystem {
       })
     );
 
+    ctx.scene.add(this.root);
+    this.root.updateWorldMatrix(true, true);
     const placeholders = new Set<THREE.Material>();
     this.root.traverse((object): void => {
       if (!isWorldMesh(object)) return;
@@ -124,12 +127,21 @@ export class WorldSystem {
       object.matrixAutoUpdate = false; // GLB does not persist the assembler's flag
       object.userData.owStatic = true;
       this.meshes!.push(object);
-      if (object.isInstancedMesh) object.computeBoundingSphere!();
+      if (isInstancedMesh(object)) {
+        object.computeBoundingSphere(); // distance LOD and static sun shadows
+        installPropCulling(object);
+      }
       if ((object.userData.owLodDist ?? 0) > 0) this.lodGroups!.push(object);
     });
     for (const material of placeholders) material.dispose();
     this.root.matrixAutoUpdate = false;
-    ctx.scene.add(this.root);
+    this.renderSystem?.setStaticShadowCasters(
+      this.meshes!.flatMap((mesh): StaticShadowCaster[] => {
+        if (!isSingleMaterialMesh(mesh)) return [];
+        const cutout = this.materials.shadowCutout(mesh.material);
+        return cutout === undefined ? [] : [{ mesh, cutout }];
+      })
+    );
 
     this.collisionRoot = collision.scene;
     this.collisionRoot.name = 'world_collision';
@@ -171,13 +183,10 @@ export class WorldSystem {
   }
 
   _material(key: keyof typeof PALETTE): WorldMaterial {
-    let material = this._mats.get(key);
-    if (!material) {
-      const def = PALETTE[key];
-      material = this.materials.get(def.name, def.opts);
-      this._mats.set(key, material);
-    }
-    return material;
+    return this._mats.getOrInsertComputed(key, (name): WorldMaterial => {
+      const def = PALETTE[name];
+      return this.materials.get(def.name, def.opts);
+    });
   }
 
   // ----------------------------------------------------------------- lights --
@@ -303,6 +312,7 @@ export class WorldSystem {
   /* oxlint-disable typescript/no-unnecessary-condition */
   dispose(): void {
     this._offRestart?.();
+    this.renderSystem?.setStaticShadowCasters([]);
     const geometries = new Set<THREE.BufferGeometry>();
     for (const mesh of this.meshes ?? []) geometries.add(mesh.geometry);
     for (const mesh of this.collisionMeshes ?? []) geometries.add(mesh.geometry);

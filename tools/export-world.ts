@@ -79,12 +79,11 @@ async function compileWorld(
   const materials = {
     get(name: string, options: MaterialOptions = {}): THREE.MeshStandardMaterial {
       const key = `${name}|${!!options.vertexMasks}`;
-      let material = materialCache.get(key);
-      if (!material) {
-        material = new THREE.MeshStandardMaterial({ name, vertexColors: !!options.vertexMasks });
-        materialCache.set(key, material);
-      }
-      return material;
+      return materialCache.getOrInsertComputed(
+        key,
+        (): THREE.MeshStandardMaterial =>
+          new THREE.MeshStandardMaterial({ name, vertexColors: !!options.vertexMasks })
+      );
     },
   };
   const A = new Assembler({ materials });

@@ -194,7 +194,7 @@ const newId = [...pruning.jobs.keys()].at(-1);
 assert(newId !== undefined);
 assert.deepEqual([...pruning.jobs.keys()], [keptId, otherId, newId]);
 assert.deepEqual(
-  [...scope.proofs.values()].map((proof): number => proof.id),
+  Array.from(scope.proofs.values(), (proof): number => proof.id),
   [keptId, newId]
 );
 assert.deepEqual(

@@ -353,15 +353,18 @@ export function segTriangleClosest(
   const nx = aby * acz - abz * acy;
   const ny = abz * acx - abx * acz;
   const nz = abx * acy - aby * acx;
+  const sx = p1x - p0x,
+    sy = p1y - p0y,
+    sz = p1z - p0z;
   const d0 = nx * (p0x - ax) + ny * (p0y - ay) + nz * (p0z - az);
   const d1 = nx * (p1x - ax) + ny * (p1y - ay) + nz * (p1z - az);
   if (d0 > 0 !== d1 > 0) {
     const denom = d0 - d1;
     if (denom !== 0) {
       const u = d0 / denom;
-      const ix = p0x + (p1x - p0x) * u;
-      const iy = p0y + (p1y - p0y) * u;
-      const iz = p0z + (p1z - p0z) * u;
+      const ix = p0x + sx * u;
+      const iy = p0y + sy * u;
+      const iz = p0z + sz * u;
       // barycentric inside test
       const vx = ix - ax,
         vy = iy - ay,
@@ -412,6 +415,10 @@ export function segTriangleClosest(
       out.by = _tmp.by;
       out.bz = _tmp.bz;
       out.s = endpoint;
+      // The endpoint's closest triangle point defines a separating plane.
+      // If the rest of the segment heads away from it, no edge test can improve d.
+      const along = ex * sx + ey * sy + ez * sz;
+      if (endpoint === 0 ? along >= 0 : along <= 0) return (out.d2 = d);
     }
   }
 
