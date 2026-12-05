@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 
+import { overlapsBounds } from './bvh.ts';
 import { makeHitRecord, closestPtPointTriangle, makeClosest } from './math.ts';
 import { MASK, SURFACE_PROPS } from './surfaces.ts';
 
@@ -59,7 +60,7 @@ export interface RigidBodyOptions {
 }
 type StaticCollisionWorld = Pick<
   import('./bvh.ts').StaticWorld,
-  'triCount' | 'surface' | 'candidates' | 'pos' | 'nrm' | 'queryAabb' | 'sweepCapsule'
+  'triCount' | 'triBounds' | 'surface' | 'candidates' | 'pos' | 'nrm' | 'queryAabb' | 'sweepCapsule'
 >;
 
 export class RigidBody {
@@ -106,6 +107,8 @@ export class RigidBody {
   invInertiaWorld: THREE.Matrix3 = new THREE.Matrix3();
   /** Smallest probe radius — the resolution of discrete contact detection. */
   probeRadius: number = Infinity;
+  /** Maximum distance from the body center to any probe surface, in any orientation. */
+  probeReach: number = 0;
 
   constructor(opts: RigidBodyOptions = {}) {
     this.shape = opts.shape ?? 'box';
@@ -144,10 +147,16 @@ export class RigidBody {
     // Local-space contact probes: [x,y,z,r] * n
     this.probes = buildProbes(this);
     this.probeCount = this.probes.length / 4;
-    for (let i = 0; i < this.probeCount; i++) {
-      if (this.probes[i * 4 + 3] < this.probeRadius) this.probeRadius = this.probes[i * 4 + 3];
+    const probes = this.probes;
+    for (let i = 0; i < probes.length; i += 4) {
+      const r = probes[i + 3];
+      this.probeRadius = Math.min(this.probeRadius, r);
+      this.probeReach = Math.max(
+        this.probeReach,
+        Math.hypot(probes[i], probes[i + 1], probes[i + 2]) + r
+      );
     }
-    // Shape dimensions own broadphase bounds and the CCD core size.
+    // Shape dimensions set the sleep tolerance and CCD core size.
     if (this.shape === 'sphere') {
       this.boundRadius = this.radius;
       this.minExtent = this.radius;
@@ -482,14 +491,22 @@ export class RigidBodyWorld {
     if (!(sub >= 1)) sub = 1;
     if (sub > 12) sub = 12;
     const h = dt / sub;
+    let candidates = this._queryMotion(b, dt);
 
     for (let s = 0; s < sub; s++) {
-      b.position.addScaledVector(b.linearVelocity, h);
-      integrateQuaternion(b.quaternion, b.angularVelocity, h);
+      // Nothing within probe reach for the rest of the step: advance it at once.
+      const free = candidates === 0;
+      const step = free ? (sub - s) * h : h;
+      b.position.addScaledVector(b.linearVelocity, step);
+      if (free) integrateQuaternionExact(b.quaternion, b.angularVelocity, step);
+      else integrateQuaternion(b.quaternion, b.angularVelocity, step);
       b.updateInertiaWorld();
-      const n = this._collect(b);
+      if (free) break;
+      const n = this._collect(b, candidates);
       if (n > 0) {
         this._solve(b, n);
+        const remaining = sub - s - 1;
+        if (remaining > 0) candidates = this._queryMotion(b, remaining * h);
       }
     }
 
@@ -524,22 +541,32 @@ export class RigidBodyWorld {
     }
   }
 
-  /** Contact generation: probes vs static triangles. */
-  _collect(b: RigidBody): number {
-    const w = this.world;
-    if (w.triCount === 0) return 0;
-    const R = b.boundRadius + 0.05;
-    const n = w.queryAabb(
-      b.position.x - R,
-      b.position.y - R,
-      b.position.z - R,
-      b.position.x + R,
-      b.position.y + R,
-      b.position.z + R,
+  _queryMotion(b: RigidBody, dt: number): number {
+    if (this.world.triCount === 0) return 0;
+    const { x, y, z } = b.position;
+    const v = b.linearVelocity;
+    const endX = x + v.x * dt,
+      endY = y + v.y * dt,
+      endZ = z + v.z * dt;
+    const R = b.probeReach + 1e-4;
+    // Until a solve, the sweep encloses every pose box. Triangles outside a pose box can't
+    // touch its probes, and BVH traversal preserves the first candidate in equal-depth ties.
+    return this.world.queryAabb(
+      Math.min(x, endX) - R,
+      Math.min(y, endY) - R,
+      Math.min(z, endZ) - R,
+      Math.max(x, endX) + R,
+      Math.max(y, endY) + R,
+      Math.max(z, endZ) + R,
       b.mask
     );
-    if (n === 0) return 0;
+  }
+
+  /** Contact generation: probes vs static triangles. */
+  _collect(b: RigidBody, n: number): number {
+    const w = this.world;
     const cand = w.candidates;
+    const bounds = w.triBounds;
     const pos = w.pos;
     const nrm = w.nrm;
     const probes = b.probes;
@@ -556,6 +583,12 @@ export class RigidBodyWorld {
       const wy = rotY(q, lx, ly, lz) + b.position.y;
       const wz = rotZ(q, lx, ly, lz) + b.position.z;
 
+      const minx = wx - pr,
+        miny = wy - pr,
+        minz = wz - pr;
+      const maxx = wx + pr,
+        maxy = wy + pr,
+        maxz = wz + pr;
       let deepest = 0;
       let dnx = 0,
         dny = 0,
@@ -567,6 +600,7 @@ export class RigidBodyWorld {
 
       for (let c = 0; c < n; c++) {
         const tri = cand[c];
+        if (!overlapsBounds(bounds, tri * 6, minx, miny, minz, maxx, maxy, maxz)) continue;
         const p = tri * 9;
         closestPtPointTriangle(
           wx,
@@ -785,6 +819,21 @@ function applyImpulse(
   b.angularVelocity.x += iw[0] * tx + iw[3] * ty + iw[6] * tz;
   b.angularVelocity.y += iw[1] * tx + iw[4] * ty + iw[7] * tz;
   b.angularVelocity.z += iw[2] * tx + iw[5] * ty + iw[8] * tz;
+}
+
+const _deltaRotation = new THREE.Quaternion();
+/**
+ * Exact rotation for a constant world-space angular velocity, for free flight.
+ * Contact steps keep the first-order integrator below: its slight per-step
+ * under-rotation is damping the resting-contact solver relies on to sleep.
+ */
+function integrateQuaternionExact(q: THREE.Quaternion, w: THREE.Vector3, dt: number): void {
+  const speed = w.length();
+  if (speed === 0) return;
+  const halfAngle = speed * dt * 0.5;
+  const scale = Math.sin(halfAngle) / speed;
+  _deltaRotation.set(w.x * scale, w.y * scale, w.z * scale, Math.cos(halfAngle));
+  q.premultiply(_deltaRotation).normalize();
 }
 
 function integrateQuaternion(q: THREE.Quaternion, w: THREE.Vector3, dt: number): void {

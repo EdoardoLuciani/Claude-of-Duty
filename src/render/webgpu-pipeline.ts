@@ -23,6 +23,7 @@ import {
   screenCoordinate,
   screenUV,
   smoothstep,
+  sample,
   texture3D,
   Fn,
   texture,
@@ -32,7 +33,15 @@ import {
 } from 'three/tsl';
 import type { NodeFrame } from 'three/webgpu';
 import { Lighting, NodeMaterial, RenderPipeline, Vector2 } from 'three/webgpu';
-import { AgXToneMapping, Color, LinearMipmapLinearFilter, SRGBColorSpace } from 'three/webgpu';
+import {
+  AgXToneMapping,
+  Color,
+  LinearMipmapLinearFilter,
+  RedFormat,
+  RGBAFormat,
+  RGFormat,
+  SRGBColorSpace,
+} from 'three/webgpu';
 import type { Renderer, Node } from 'three/webgpu';
 import type { PassNode, RTTNode, TextureNode, UniformNode } from 'three/webgpu';
 
@@ -119,7 +128,9 @@ export function createWorldViewPipeline(
   };
   // Opaque geometry only: custom translucent particle fragment shaders cannot
   // produce MRT attachments. Layer 1 excludes the sky dome and soft FX.
-  const prePass = pass(scene, camera, { samples: 0 });
+  // Positive view metres stay in R for every depth consumer; AO's signed
+  // view normal fits alongside in GBA, so only allocate R without AO.
+  const prePass = pass(scene, camera, { samples: 0, format: gtao ? RGBAFormat : RedFormat });
   const worldPass = pass(scene, camera, {
     samples: 0,
     depthTexture: prePass.renderTarget.depthTexture,
@@ -180,35 +191,32 @@ export function createWorldViewPipeline(
   prepassLayers.set(1);
   prePass.setLayers(prepassLayers);
   prePass.transparent = false;
-  // GTAO sets a white clear before updating its depth dependency. With AO
-  // scheduled outside world lighting, don't inherit that clear in normals.
-  const updatePrepass = prePass.updateBefore.bind(prePass);
-  const preClear = new Color();
-  prePass.updateBefore = function (this: typeof prePass, frame: NodeFrame): undefined {
-    const r = frame.renderer!,
-      alpha = r.getClearAlpha();
-    r.getClearColor(preClear);
-    r.setClearColor(0, 1);
-    try {
+  if (afterDepth) {
+    const updatePrepass = prePass.updateBefore.bind(prePass);
+    prePass.updateBefore = (frame: NodeFrame): undefined => {
       updatePrepass(frame);
-      afterDepth?.(); // Consumers now see this frame's opaque depth.
-    } finally {
-      r.setClearColor(preClear, alpha);
-    }
-    return undefined;
-  };
-  const channels: Record<string, Node> = { output: normalView };
-  if (taa) channels.velocity = velocity;
-  // The native depth attachment is nonlinear; publish positive view metres.
-  channels.linearDepth = positionView.z.negate();
-  prePass.setMRT(mrt(channels));
+      afterDepth(); // Consumers now see this frame's opaque depth.
+    };
+  }
+  const metres = positionView.z.negate();
+  const linearDepth = prePass.getTextureNode();
+  const channels: Record<string, Node> = { output: gtao ? vec4(metres, normalView) : metres };
+  if (taa) {
+    prePass.getTexture('velocity').format = RGFormat;
+    channels.velocity = velocity;
+  }
+  // Sky has zero metres, normal and motion, independent of GTAO's white clear.
+  const targets = mrt(channels);
+  for (const name in channels) targets.setClearColor(name, 0, 0);
+  prePass.setMRT(targets);
   if (gtao) {
-    aoPass = ao(prePass.getTextureNode('depth'), prePass.getTextureNode(), camera);
+    const normals = sample((uv): Node<'vec3'> => linearDepth.sample(uv).gba);
+    aoPass = ao(prePass.getTextureNode('depth'), normals, camera);
     // Keep the existing half-resolution AO budget after the upstream sampling fix.
     aoPass.resolutionScale = 0.5;
     aoBlur = createAoBilateralBlur(
       aoPass.getTextureNode(),
-      prePass.getTextureNode('linearDepth'),
+      linearDepth,
       prePass.getTextureNode('depth'),
       camera
     );
@@ -247,7 +255,7 @@ export function createWorldViewPipeline(
   // view space and must never inherit world fog or temporal reprojection.
   let fogPass = null;
   if (fog) {
-    const inputs = { color: asTexture(world), depth: prePass.getTextureNode('linearDepth') };
+    const inputs = { color: asTexture(world), depth: linearDepth };
     if (fogCompute) fogPass = createFogCompute(fog, inputs);
     world = fogPass ? fogPass.textureNode : fog(inputs);
   }
@@ -308,7 +316,7 @@ export function createWorldViewPipeline(
   // Publish current depth before any world soft particles or haze, even without
   // AO. PassNode deduplicates this dependency: exactly one prepass per frame.
   const output = Fn((): Node<'vec4'> | Lut3DNode => {
-    prePass.getTextureNode('linearDepth').sample(screenUV).toVar();
+    linearDepth.sample(screenUV).toVar();
     if (aoBlur) aoBlur.textureNode.sample(screenUV).toVar();
     if (fogPass) for (const node of fogPass.computeNodes) node.toStack();
     return final;
@@ -324,7 +332,7 @@ export function createWorldViewPipeline(
     aoBlur,
     taaPass,
     exposure,
-    linearDepth: prePass.getTextureNode('linearDepth'),
+    linearDepth,
     detach,
     render(): void {
       // Resize before any draw/binding lookup, not from the lights' late update.

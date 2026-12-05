@@ -39,12 +39,7 @@ export async function loadBandage(): Promise<{
   for (const mesh of [wrap, body, cap]) {
     const source = mesh.material;
     if (Array.isArray(source)) throw new Error('Bandage: expected single material');
-    let replacement = replacements.get(source);
-    if (!replacement) {
-      replacement = createWeaponMaterial(source);
-      replacements.set(source, replacement);
-    }
-    mesh.material = replacement;
+    mesh.material = replacements.getOrInsertComputed(source, createWeaponMaterial);
   }
   for (const source of replacements.keys()) source.dispose();
   wrap.material.side = THREE.DoubleSide;

@@ -260,19 +260,26 @@ Layer 1 contains lights and the meshes whose materials are all opaque and write
 depth, so not the sky or transparent FX. It is both the prepass set and the sun
 shadow-caster set; meshes opt out of shadows with native `castShadow = false`.
 Schedule the prepass exactly once before world rendering at every quality, even
-without AO. World beauty loads the prepass depth and uses the materials' normal
+without AO. The prepass packs positive view metres (red, for every depth consumer) and,
+only when AO needs them, signed view normals into one target; temporal velocity is a
+separate attachment. World beauty loads the prepass depth and uses the materials' normal
 depth tests; Temporal AA reads that depth after beauty, paired with prepass velocity.
 `afterDepth` draws haze against current-frame depth; soft particles borrow it.
 Ammo pickups share one Blender-authored opaque instanced case and a separate
 runtime-owned glow ring. Instances keep stable slots; the world camera's layer-1
 prepass callback validates their birth/reuse history.
-Refresh CSM frustums when the unjittered projection changes. Bias depends on slope/
-cascade texels. Fog borrows native cascade depth/matrices, adding no shadow draw.
+Refresh CSM frustums when the unjittered projection changes. After boot, redraw the nearest
+sun cascade each frame and rotate through the distant cascades. A lens change or abrupt
+change in key-light direction refreshes them together. Skipped cascades retain the matrix
+that produced their depth, and redraw as soon as that matrix no longer covers their current
+view slice. Bias depends on slope/cascade texels. Fog borrows those
+same depth/matrix pairs, adding no shadow draw.
 World meshes cast sun shadows through a raw WebGPU depth pass
 (`src/render/static-shadows-webgpu.ts`), not Three's per-draw path: Three clears each
 cascade and draws the dynamic casters with the static ones hidden, then the raw pass
 loads that depth and draws the static casters. It mirrors Three's caster rules
-(visibility, `castShadow`, layer 1, frustum culling, shadow side); materials report
+(visibility, `castShadow`, layer 1, `intersectsFrustum`, shadow side); world prop batches
+override `intersectsFrustum` to skip draws whose occupied cells are all out of view; materials report
 their caster coverage via `shadowCutout()`. The boot graph warm installs it: it binds
 Three's uploaded geometry buffers and captures transforms, instances and cutout
 parameters once, so world meshes stay static after load. Without that warm, Three draws

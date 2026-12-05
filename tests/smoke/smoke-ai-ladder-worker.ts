@@ -134,7 +134,7 @@ async function parity(
   assert.equal(run(), NAV_PENDING);
   assert.equal(run(), NAV_PENDING, 'exact retry deduplicates');
   assert.equal(service.stats.submitted, before + 1);
-  const job = [...service.jobs.values()].find((j): boolean => j.scope.actor === id);
+  const job = service.jobs.values().find((j): boolean => j.scope.actor === id);
   assert(job);
   assert.deepEqual(job.key, query, 'query retains every exact number');
   const native = oracle(query);
@@ -285,7 +285,7 @@ try {
           service.request(from, to, 0.36, NAV_PROFILE.height, 80)
         );
     assert.equal(run(), NAV_PENDING);
-    const job = [...service.jobs.values()].find((j): boolean => j.scope.actor === id);
+    const job = service.jobs.values().find((j): boolean => j.scope.actor === id);
     assert(job);
     assert.deepEqual(job.key, [
       from.x,
