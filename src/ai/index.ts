@@ -20,9 +20,7 @@ import type { AgentOptions } from './agent.ts';
 import { AttachmentQueries } from './attachment-queries.ts';
 import { GroundShadows } from './grounding.ts';
 import { pickSquadAnchors } from './intent.ts';
-import { createLadderDescriptors } from './ladder.ts';
 import type { LadderDescriptor } from './ladder.ts';
-import { NAV_VERSION } from './nav-format.ts';
 import { SurfaceNav, CoverMap, NAV_PENDING, NAV_CANCELLED } from './nav.ts';
 import { PATH_DEFERRED, type PathCompletion, type PathResult } from './path-result.ts';
 import { RIG } from './rig.ts';
@@ -447,19 +445,12 @@ export class AiSystem {
     const phys = this.phys,
       models = this.ctx.peek('models');
     if (!models) throw new Error('[ai] missing cooked collision/navigation');
-    const { meta, navBytes } = await models.worldPrefetch;
+    const { navBytes } = await models.worldPrefetch;
     if (!navBytes) throw new Error('[ai] missing cooked collision/navigation');
     if (phys.staticWorld.dirty) phys.rebuildStatic();
     if (phys.triangleCount <= 0) throw new Error('[ai] no collision for navigation');
-    if (meta.navigation?.version !== NAV_VERSION || !/^[a-f0-9]{64}$/.test(meta.navigation.sha256))
-      throw new Error('[ai] missing navigation binding');
     const t0 = performance.now();
-    const nav = await SurfaceNav.load(navBytes, phys, {
-      ladders: createLadderDescriptors(meta.volumes ?? []),
-      sha256: meta.navigation.sha256,
-      sourceHash: meta.sourceHash,
-      collisionAsset: meta.assets.collision,
-    });
+    const nav = await SurfaceNav.load(navBytes, phys);
     nav.worker = new AttachmentQueries(nav, {
       // Node fixtures have no location.
       profile: new URLSearchParams(
