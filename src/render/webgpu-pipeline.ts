@@ -25,6 +25,10 @@ import {
   smoothstep,
   sample,
   texture3D,
+  textureSize,
+  uint,
+  vec2,
+  vec3,
   Fn,
   texture,
   uniform,
@@ -36,11 +40,12 @@ import { Lighting, NodeMaterial, RenderPipeline, Vector2 } from 'three/webgpu';
 import {
   AgXToneMapping,
   Color,
-  LinearMipmapLinearFilter,
+  LinearMipmapNearestFilter,
   RedFormat,
   RGBAFormat,
   RGFormat,
   SRGBColorSpace,
+  UnsignedByteType,
 } from 'three/webgpu';
 import type { Renderer, Node } from 'three/webgpu';
 import type { PassNode, RTTNode, TextureNode, UniformNode } from 'three/webgpu';
@@ -279,29 +284,59 @@ export function createWorldViewPipeline(
     // hit RGBA16F's ceiling and otherwise light up half the screen.
     const rgb = exposed.rgb.min(BLOOM_INPUT_CEILING);
     const mask = smoothstep(bloomThreshold, bloomThreshold + 0.01, luminance(rgb));
-    const bright = rtt(vec4(rgb.mul(mask), 1), null, null, {
-      resolutionScale: 0.25,
+    // Threshold before filtering: subpixel lamps must contribute even if
+    // their neighbours are dark. The cap lets this full-size target use UNORM.
+    const highlights = rtt(vec4(rgb.mul(mask).div(BLOOM_INPUT_CEILING), 1), null, null, {
+      type: UnsignedByteType,
+      depthBuffer: false,
+    });
+    const prefilter = Fn((): Node<'vec4'> => {
+      const texel = textureSize(highlights, uint(0)).toVec2().reciprocal();
+      const sum = vec3(0).toVar(),
+        weights = float(0).toVar();
+      // At half resolution these four bilinear taps cover a 4x4 footprint.
+      for (const x of [-1, 1])
+        for (const y of [-1, 1]) {
+          const tap = highlights
+            .sample(screenUV.add(texel.mul(vec2(x, y))))
+            .rgb.mul(BLOOM_INPUT_CEILING);
+          const w = luminance(tap).add(1).reciprocal();
+          sum.addAssign(tap.mul(w));
+          weights.addAssign(w);
+        }
+      return vec4(sum.div(weights), 1);
+    })();
+    const bright = rtt(prefilter, null, null, {
+      resolutionScale: 0.5,
       depthBuffer: false,
       generateMipmaps: true,
-      minFilter: LinearMipmapLinearFilter,
+      minFilter: LinearMipmapNearestFilter,
     });
     bright.name = 'bloomHighlights';
-    // Reconstruct the tight halo and progressively wider glow from filtered
-    // highlights rather than submitting two Gaussian draws for each radius.
-    const halo = (lod: number): Node<'vec4'> => bright.level(float(lod));
-    const sum = halo(1.25)
-      .add(halo(2.75).mul(0.8))
-      .add(halo(4.25).mul(0.6))
-      .add(halo(5.5).mul(0.4))
-      .add(halo(6.5).mul(0.2));
-    // Even the tightest halo spans multiple pixels. Combine the levels once
-    // at low resolution instead of doing five trilinear lookups per output pixel.
+    // Tent-filter each mip in its own texels, including non-power-of-two sizes.
+    const size = textureSize(bright, uint(0)).toVec2();
+    const halo = (lod: number): Node<'vec4'> => {
+      const step = vec2(0.5).div(
+        size
+          .mul(2 ** -lod)
+          .floor()
+          .max(1)
+      );
+      const tap = (x: number, y: number): Node<'vec4'> =>
+        bright.sample(screenUV.add(step.mul(vec2(x, y)))).level(float(lod));
+      return tap(-1, -1).add(tap(1, -1)).add(tap(-1, 1)).add(tap(1, 1)).mul(0.25);
+    };
+    const sum = halo(1)
+      .add(halo(3).mul(0.8))
+      .add(halo(4).mul(0.6))
+      .add(halo(6).mul(0.4))
+      .add(halo(7).mul(0.2));
     const glow = rtt(sum.mul(bloomStrength), null, null, {
-      resolutionScale: 0.125,
+      resolutionScale: 0.25,
       depthBuffer: false,
     });
     glow.name = 'bloomGlow';
-    intermediates.push(bright, glow);
+    intermediates.push(highlights, bright, glow);
     lit = exposed.add(glow);
   }
   // The authored LUT is display-referred; grade AFTER AgX and sRGB encoding.

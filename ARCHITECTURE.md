@@ -245,8 +245,9 @@ The graph owns RTTs it creates, not borrowed outputs. Pipeline disposal is not r
 
 Graph order: opaque depth/normal/velocity → GTAO/world lighting → world TAA →
 fog/haze → separate transparent-black, non-MSAA first-person pass → low-health
-effects → exposure → bloom → AgX → optional LUT. Bloom extracts capped highlights
-into a mipmapped HDR target and blends mip levels into a low-resolution halo.
+effects → exposure → bloom → AgX → optional LUT. Bloom thresholds capped highlights
+at full resolution, downsamples them with luminance weighting, and combines tent-filtered
+mips into a halo that is bilinearly upsampled before tone mapping.
 Exposure works without a LUT.
 First-person depth/history never merges with world depth/history or world haze.
 View-pass context identity prevents camera-specialized environment cache sharing.
