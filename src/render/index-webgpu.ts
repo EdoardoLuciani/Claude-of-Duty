@@ -294,7 +294,8 @@ export class RenderSystem {
     const graph = this._getGraph();
     // Idle native rAF/compile activity must not advance capture fog noise.
     this._fogFrame.value = ctx.time.frame;
-    graph.exposure.value = this._exposure;
+    // Gain from the preceding frame's adaptation, fixed for all draws and its meter sample.
+    graph.preGain.value = graph.exposure.value = this._exposure;
     this.renderer.setRenderTarget(null);
     // Transforms are final here; walk each scene once instead of once per pass.
     const { scene, viewScene } = ctx;

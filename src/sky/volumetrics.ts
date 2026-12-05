@@ -27,6 +27,7 @@ import {
 import type { Node } from 'three/webgpu';
 import type { ConstNode, JoinNode, VarNode } from 'three/webgpu';
 
+import { preGain } from '../render/pre-gain.ts';
 import { skHG, SK_PI } from './atmosphere-tsl.ts';
 import { skIGN, skVal3 } from './noise.ts';
 
@@ -286,6 +287,8 @@ export function createVolumetricNodes(
                 .mul(mono)
             );
           }
+          // Pack once, before either the half-resolution store or direct composite.
+          inscatter.mulAssign(preGain);
         }
 
         outCol.assign(inscatterOnly ? inscatter : outCol.mul(trans).add(inscatter));

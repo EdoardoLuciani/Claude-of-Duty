@@ -46,6 +46,7 @@ import { createAoBilateralBlur } from './ao-blur-webgpu.ts';
 import { createBloom } from './bloom-webgpu.ts';
 import { createFogCompute } from './fog-compute-webgpu.ts';
 import type { createGradeLut } from './lut.ts';
+import { preGain } from './pre-gain.ts';
 
 // Application art policy, not upstream defaults or a physical reflectance model.
 const BLOOM_STRENGTH = 0.14,
@@ -105,6 +106,7 @@ export function createWorldViewPipeline(
   aoPass: GTAONode | null;
   aoBlur: { textureNode: RTTNode; dispose(): void } | null;
   taaPass: TRAANode | null;
+  preGain: UniformNode<'float', number>;
   exposure: UniformNode<'float', number>;
   linearDepth: TextureNode;
   detach: () => void;
@@ -131,7 +133,9 @@ export function createWorldViewPipeline(
     autoClearDepth: false,
   });
   // Keep clip-space positions invariant across the unlit and lit GPU pipelines.
-  prePass.contextNode = worldPass.contextNode = context({ invariant: true });
+  prePass.contextNode = context({ invariant: true });
+  const pack = (c: Node<'vec4'>): Node<'vec4'> => vec4(c.rgb.mul(preGain), c.a);
+  worldPass.contextNode = context({ invariant: true, getOutput: pack });
   worldPass.lighting = new ClusteredLighting();
   const worldLights = worldPass.lighting.getNode(scene);
   if (!hasClusterSize(worldLights))
@@ -140,7 +144,7 @@ export function createWorldViewPipeline(
   const viewPass = pass(viewScene, viewCamera, { samples: 0 });
   // Environment hooks specialize by camera. Give the view pass an explicit
   // cache identity even when its light/environment topology equals the world.
-  viewPass.contextNode = context({});
+  viewPass.contextNode = context({ getOutput: pack });
   // PassNode resets Three's clear alpha to one for each pass (including after
   // native CSM renders). Clear the view scene to transparent black, otherwise
   // an empty pixel covers the entire world during alpha composition.
@@ -258,6 +262,7 @@ export function createWorldViewPipeline(
   const view = viewPass.getTextureNode();
   // The view pass is premultiplied; retain its partially transparent optic glass.
   let composite = world.mul(view.a.clamp(0, 1).oneMinus()).add(view);
+  composite = vec4(composite.rgb.div(preGain), composite.a);
   const exposure = uniform(1);
   for (const post of postPasses) {
     // Pointwise effects consume this fragment's colour directly. Resampling
@@ -266,7 +271,7 @@ export function createWorldViewPipeline(
       ? post.asColorNode(composite, exposure)
       : post.asNode(asTexture(composite), exposure);
   }
-  const exposed = composite.mul(exposure);
+  const exposed = vec4(composite.rgb.mul(exposure), 1);
   const bloom = bloomStrength > 0 ? createBloom(exposed, bloomStrength, BLOOM_THRESHOLD) : null;
   const lit = bloom ? exposed.add(bloom.node) : exposed;
   // The authored LUT is display-referred; grade AFTER AgX and sRGB encoding.
@@ -300,6 +305,7 @@ export function createWorldViewPipeline(
     aoPass,
     aoBlur,
     taaPass,
+    preGain,
     exposure,
     linearDepth,
     detach,

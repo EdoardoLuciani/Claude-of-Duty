@@ -70,7 +70,7 @@ export async function measureLux(
       );
     }
     ys.sort((a, b): number => a - b);
-    return (Math.PI * ys[40] * SCENE_LUX) / reflectance;
+    return (Math.PI * ys[40] * SCENE_LUX) / (reflectance * graph.preGain.value);
   } finally {
     card.removeFromParent();
     card.geometry.dispose();

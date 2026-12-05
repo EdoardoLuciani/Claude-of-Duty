@@ -322,7 +322,9 @@ specular, incident lux = π × unexposed world-beauty luminance (linear Rec.709 
 position: [x, y, z] })` after applying a shot.
 Leave free space immediately in front of the card for the measuring camera.
 
-HDR exposure asynchronously samples unexposed world beauty with at most one readback
+World and foreground HDR store linear RGB multiplied by the previous frame's camera gain; alpha, depth, material parameters and SI source ratings are unchanged. Fog and translucent FX use the same storage scale. The lux card and camera meter undo that gain before interpreting radiance.
+
+HDR exposure asynchronously samples world beauty with at most one readback
 pending, excluding fog, TAA, viewmodel and post effects. Smoothing freezes with paused
 time. Keep the approved key and limits.
 

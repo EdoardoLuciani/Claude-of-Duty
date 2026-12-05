@@ -3,6 +3,8 @@ import { clamp, dot, exp, float, log2, screenUV, smoothstep, texture, vec3, vec4
 import { DataUtils, HalfFloatType, NoColorSpace, RenderPipeline, RenderTarget } from 'three/webgpu';
 import type { Renderer } from 'three/webgpu';
 
+import { preGain } from './pre-gain.ts';
+
 /** Centre-weighted log luminance across the entire image, ignoring bright sky.
  * Draw only when sampled (not every frame); read 64×64 instead of the full HDR
  * buffer. The opaque prepass's cleared depth is zero on sky pixels. */
@@ -18,7 +20,7 @@ export function createHdrMeter(
     depthBuffer: false,
   });
   const uv = screenUV;
-  const color = texture(colorTexture).sample(uv).rgb;
+  const color = texture(colorTexture).sample(uv).rgb.div(preGain);
   const depth = texture(depthTexture).sample(uv).r;
   const luminance = clamp(dot(color, vec3(0.2126, 0.7152, 0.0722)), 1e-5, 40);
   const delta = uv.sub(0.5).mul(2);
