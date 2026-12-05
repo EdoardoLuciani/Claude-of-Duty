@@ -242,7 +242,6 @@ Public render surface:
 - `renderer`: initialized strict-WebGPU renderer.
 - `registerPass({ order, asNode(color, exposure), resize, dispose })`.
 - `warmGraph()`: boot prewarm warms the actual graph once through it.
-- `viewLightLevel`; borrowed `sunDir` (never mutate).
 - `screenSize`; `depthTexture` (positive view-space metres).
 
 Post passes normally consume textures through `asNode`; optional
@@ -279,8 +278,9 @@ Refresh CSM frustums when the unjittered projection changes. After boot, redraw 
 sun cascade each frame and rotate through the distant cascades. A lens change or abrupt
 change in key-light direction refreshes them together. Skipped cascades retain the matrix
 that produced their depth, and redraw as soon as that matrix no longer covers their current
-view slice. Bias depends on slope/cascade texels. Fog borrows those
-same depth/matrix pairs, adding no shadow draw.
+view slice. Bias depends on slope/cascade texels. The first-person key samples those
+depth/matrix pairs per fragment on every quality, without a second shadow draw. Fog
+shares the receiver when enabled.
 World meshes cast sun shadows through a raw WebGPU depth pass
 (`src/render/static-shadows-webgpu.ts`), not Three's per-draw path: Three clears each
 cascade and draws the dynamic casters with the static ones hidden, then the raw pass

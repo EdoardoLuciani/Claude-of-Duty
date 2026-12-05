@@ -1,12 +1,7 @@
 import type { EngineContext } from '../core/context.ts';
 import type { RenderSystem } from './index-webgpu.ts';
 
-// Intentional readability policy, not material/exposure compensation. The fill
-// is at most 10% of the estimated local incident RGB (sky + visible key + the
-// selected practicals), with no absolute day/night brightness floor.
 export const VIEW_LIGHTING = Object.freeze({
-  readability: 0.1,
-  fillDirection: Object.freeze([-0.45, 0.75, 0.55]),
   practicalCount: 2,
   skySamples: 12,
   // Unmodelled diffuse bounce when every sky ray is blocked; same floor as the
@@ -30,21 +25,15 @@ type RenderLightingState = Pick<
   | '_viewProbePosition'
   | '_viewSkyDirections'
   | '_viewVisibilityFrame'
-  | '_viewVisibility'
   | 'viewSun'
-  | 'viewFill'
   | 'viewPracticals'
   | '_viewLightPosition'
   | 'sunDir'
-  | 'viewLightLevel'
-  | '_viewFillDirection'
 >;
 
-/** Update existing light identities only. Occlusion is a camera-position proxy,
- * not per-fragment CSM or self-shadowing; world depth/history stays separate. */
+/** Sky accessibility is sampled at the camera; the direct key receives world CSM per fragment. */
 export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingContext): void {
-  const camera = ctx.camera,
-    p = camera.position,
+  const p = ctx.camera.position,
     key = r._key,
     f = r.indirect;
   const physics = ctx.peek('physics'),
@@ -86,21 +75,9 @@ export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingCont
         : 0;
   f.viewVisibility.value += (r._viewSkyVisibility - f.viewVisibility.value) * alpha;
   ctx.viewScene.environmentIntensity = ctx.scene.environmentIntensity;
-  const blocked = physics?.raycastAny(
-    p.x + r.sunDir.x * tuning.rayBias,
-    p.y + r.sunDir.y * tuning.rayBias,
-    p.z + r.sunDir.z * tuning.rayBias,
-    r.sunDir.x,
-    r.sunDir.y,
-    r.sunDir.z,
-    tuning.rayDistance,
-    physics.MASK.SIGHT
-  );
-  const visibility = blocked ? 0 : 1;
-  r._viewVisibility += (visibility - r._viewVisibility) * alpha;
   r._viewVisibilityFrame = ctx.time.frame;
   r.viewSun.color.copy(key.color);
-  r.viewSun.intensity = key.intensity * r._viewVisibility;
+  r.viewSun.intensity = key.intensity;
   r.viewSun.target.position.copy(p);
   r.viewSun.position.copy(p).add(r.sunDir);
 
@@ -113,7 +90,7 @@ export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingCont
     if (light.intensity <= 0) continue;
     light.getWorldPosition(r._viewLightPosition);
     const distance = r._viewLightPosition.distanceTo(p);
-    // Match native punctual attenuation for selection and the fill budget.
+    // Rank sources by native punctual attenuation at the camera.
     let attenuation = 1 / Math.max(distance ** light.decay, 0.01);
     if (light.distance > 0) attenuation *= Math.max(0, 1 - (distance / light.distance) ** 4) ** 2;
     const irradiance = light.intensity * attenuation;
@@ -125,16 +102,9 @@ export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingCont
     if (score <= slot.score) continue;
     slot.source = light;
     slot.score = score;
-    slot.irradiance = irradiance;
     slot.light.position.copy(r._viewLightPosition);
   }
 
-  r.viewFill.color
-    .setRGB(f.sky.value.x, f.sky.value.y, f.sky.value.z)
-    .multiplyScalar(f.viewVisibility.value);
-  r.viewFill.color.r += key.color.r * r.viewSun.intensity;
-  r.viewFill.color.g += key.color.g * r.viewSun.intensity;
-  r.viewFill.color.b += key.color.b * r.viewSun.intensity;
   for (const slot of r.viewPracticals) {
     const source = slot.source,
       light = slot.light;
@@ -143,14 +113,5 @@ export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingCont
     light.color.copy(source.color);
     light.distance = source.distance;
     light.decay = source.decay;
-    r.viewFill.color.r += source.color.r * slot.irradiance;
-    r.viewFill.color.g += source.color.g * slot.irradiance;
-    r.viewFill.color.b += source.color.b * slot.irradiance;
   }
-  // FX derives its existing relative flash strength from the whole local
-  // budget, not a sun key that can now be fully occluded inside a lit room.
-  r.viewLightLevel = Math.max(r.viewFill.color.r, r.viewFill.color.g, r.viewFill.color.b);
-  r.viewFill.intensity = tuning.readability;
-  r.viewFill.target.position.copy(p);
-  r.viewFill.position.copy(r._viewFillDirection).applyQuaternion(camera.quaternion).add(p);
 }
