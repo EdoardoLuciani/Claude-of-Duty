@@ -86,7 +86,10 @@ exports finish before starting another. The dev server only generates assets at 
 once it is serving, it can stay open. Use separate worktrees for concurrent builds.
 
 For a static build, run `bun run build` and serve `dist/` over HTTP locally or HTTPS online.
-The **Build playable artifact** workflow can also build a downloadable copy without publishing.
+The **Build playable artifact** workflow deploys `main` to Cloudflare Pages, keeps the latest
+`develop` at [dev.claudeofduty.dev](https://dev.claudeofduty.dev/), and gives each
+same-repository PR a preview deployment, linked from the PR. Run manually, it builds a
+downloadable copy without publishing.
 
 [Contributor guide](AGENTS.md) · [Engine architecture](ARCHITECTURE.md) ·
 [Asset and map editing](docs/assets.md)
