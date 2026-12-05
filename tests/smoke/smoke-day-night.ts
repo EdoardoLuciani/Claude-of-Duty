@@ -238,15 +238,16 @@ WorldSystem.prototype._addLights.call(world, [
   { kind: 'interior', color: [1, 1, 1], position: [4, 2, 0], range: 8, dayCd: 64, nightCd: 64 },
 ]);
 const [{ light: lamp }, { light: bulb }] = world.practicals;
-const c = lamp.color;
-assert.ok(Math.abs(c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722 - 1) < 1e-12);
+assert.ok(
+  Math.abs(lamp.color.r * 0.2126 + lamp.color.g * 0.7152 + lamp.color.b * 0.0722 - 1) < 1e-12
+);
 world.setStreetlightPower(1);
 assert.equal(lamp.intensity, 250 / SCENE_LUX);
 assert.equal(lens.emissiveIntensity, 9);
 assert.equal(bulb.intensity, 64 / SCENE_LUX);
 world.setStreetlightPower(0);
 assert.equal(lamp.intensity, 0);
-assert.equal(world.lampLens!.emissiveIntensity, 0);
+assert.equal(lens.emissiveIntensity, 0);
 assert.equal(bulb.intensity, 64 / SCENE_LUX);
 assert.equal(lamp.visible, true, 'power cut does not remove a shader light slot');
 world.setStreetlightPower(1);

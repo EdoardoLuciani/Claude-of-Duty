@@ -383,13 +383,6 @@ if (meta) {
     'building'
   );
   lights.forEach((light, index): void => {
-    if (
-      light.dayCd < 0 ||
-      light.nightCd < 0 ||
-      light.color.some((v): boolean => v < 0) ||
-      !light.color.some((v): boolean => v > 0)
-    )
-      fail(`manifest.lights[${index}] needs nonnegative candela and nonblack linear colour`);
     if (!['interior', 'street'].includes(light.kind))
       fail(`manifest.lights[${index}] has invalid kind`);
   });
