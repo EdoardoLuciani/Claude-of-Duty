@@ -285,7 +285,11 @@ export function createWorldViewPipeline(
   const output = Fn((): Node<'vec4'> | Lut3DNode => {
     linearDepth.sample(screenUV).toVar();
     if (aoBlur) aoBlur.textureNode.sample(screenUV).toVar();
-    if (fogPass) for (const node of fogPass.computeNodes) node.toStack();
+    if (fogPass) {
+      // The march reads CSM depth, but not world colour; schedule its shadow producer first.
+      worldPass.getTextureNode().sample(screenUV).toVar();
+      for (const node of fogPass.computeNodes) node.toStack();
+    }
     return final;
   })();
   const pipeline = new RenderPipeline(renderer, output);
