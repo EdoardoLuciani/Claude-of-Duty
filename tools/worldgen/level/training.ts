@@ -641,7 +641,6 @@ export function trainingMetadata(A: Assembler): BuildMetadata {
       position: [x, y - 0.24, z],
       color: [1, 0.65, 0.34],
       range,
-      priority: 3,
       day: 0,
       night,
     })),

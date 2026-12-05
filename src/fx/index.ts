@@ -184,7 +184,6 @@ export class FxSystem {
     });
 
     this.lights = new LightPool(ctx.scene, 4);
-    if (this.render?.addLight) this.lights.register(this.render);
 
     this.shells = new ShellSystem(this, await loadSpentHullGeometry());
     ctx.scene.add(this.shells.mesh, this.shells.hullMesh);
@@ -288,11 +287,7 @@ export class FxSystem {
     this.ctx.viewScene.add(this.viewLit.mesh);
     // viewScene cannot see world punctual lights. Keep its two pooled lights
     // attached and dark between shots so native lighting identities stay stable.
-    if (!this.viewLights) {
-      this.viewLights = new LightPool(this.ctx.viewScene, 2);
-      // NOT registered with render.addLight: that budgets/culls against world
-      // positions, and these live in view space.
-    }
+    this.viewLights ??= new LightPool(this.ctx.viewScene, 2);
   }
 
   /** Does viewScene already draw something of its own (i.e. is there a weapon)? */

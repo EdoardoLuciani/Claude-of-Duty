@@ -234,7 +234,6 @@ Public render surface:
 
 - `renderer`: initialized strict-WebGPU renderer.
 - `registerPass({ order, asNode(color, exposure), resize, dispose })`.
-- `addLight(light)`.
 - `warmGraph()`: boot prewarm warms the actual graph once through it.
 - `viewLightLevel`; borrowed `sunDir` (never mutate).
 - `screenSize`; `depthTexture` (positive view-space metres).
@@ -291,7 +290,7 @@ transmittance and the composite stay per pixel.
 Hoist noise outside the fog march; its uniform uses application frames. Haze keeps
 a private RG target for transient, source-local refraction.
 
-Three hashes visible light **IDs** and shadow state. Keep authored practicals and
+Three hashes visible light **IDs** and shadow state. World owns the unshadowed practicals used for first-person light selection. Keep practicals and
 FX pools visible with stable identities; dim via `intensity = 0`, not visibility.
 Zero intensity is not zero shader work. Stable sky proxies carry sun/moon values
 without changing shader IDs/CSM ownership; source lights are hidden.

@@ -58,7 +58,6 @@ export function worldMetadata(A: Assembler, buildings: BuildingInfo[]): BuildMet
       position: worldPosition(A, entry),
       color: warm,
       range: 13,
-      priority: 2,
       day: 5,
       night: 22,
     }));
@@ -69,7 +68,6 @@ export function worldMetadata(A: Assembler, buildings: BuildingInfo[]): BuildMet
       position: worldPosition(A, entry, -0.12),
       color: amber,
       range: 22,
-      priority: 3,
       day: 0,
       night: 14,
     }))

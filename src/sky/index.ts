@@ -84,7 +84,7 @@ interface SkyFog {
   phaseBackWeight: number;
   extinctionTint: THREE.Vector3;
 }
-type SkyRender = Pick<RenderSystem, 'renderer' | 'addLight' | 'removeLight' | 'setEnvMap'>;
+type SkyRender = Pick<RenderSystem, 'renderer' | 'setEnvMap'>;
 type SkyContext = EngineContext;
 interface SkyOccParams {
   coverage: number;
@@ -327,12 +327,10 @@ export class SkySystem {
     this.sunLight.castShadow = false;
     this.sunLight.target.name = 'sky-sun-target';
     ctx.scene.add(this.sunLight, this.sunLight.target);
-    r.addLight(this.sunLight, { range: 1e9, priority: 10 });
 
     this.moonLight.name = 'sky-moon';
     this.moonLight.castShadow = false;
     ctx.scene.add(this.moonLight, this.moonLight.target);
-    r.addLight(this.moonLight, { range: 1e9, priority: 9 });
 
     this.keyLight = this.sunLight;
 
@@ -690,8 +688,6 @@ export class SkySystem {
     this.pmrem.dispose();
     this.ctx.scene.remove(this.sunLight, this.sunLight.target);
     this.ctx.scene.remove(this.moonLight, this.moonLight.target);
-    this.render.removeLight(this.sunLight);
-    this.render.removeLight(this.moonLight);
     this.sunLight.dispose();
     this.moonLight.dispose();
   }

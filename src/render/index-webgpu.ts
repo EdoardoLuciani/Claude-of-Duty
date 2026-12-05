@@ -46,11 +46,6 @@ interface RenderSettings {
   exposureKey: number;
   autoExposure: boolean;
 }
-interface RegisteredLight {
-  light: DirectionalLight | PointLight;
-  range?: number;
-  priority?: number;
-}
 type RenderGraph = ReturnType<typeof createWorldViewPipeline>;
 type GroupedPositionNode = UniformNode<unknown, unknown>;
 
@@ -77,7 +72,6 @@ export class RenderSystem {
   screenSize: { width: number; height: number } = { width: 1, height: 1 };
   displaySize: { width: number; height: number } = { width: 1, height: 1 };
   passes: PostPass[] = [];
-  lights: RegisteredLight[] = [];
   // Share the public world-space light/target uniforms. View positions are now
   // camera-dependent Fn nodes; leave their internal uniforms owned by Three.
   _lightPositionGroup: ReturnType<typeof sharedUniformGroup> = sharedUniformGroup(
@@ -117,7 +111,6 @@ export class RenderSystem {
   viewFill: DirectionalLight = new DirectionalLight(0xffffff, 0);
   _viewFillDirection: Vector3 = new Vector3().fromArray(VIEW_LIGHTING.fillDirection).normalize();
   _viewLightPosition: Vector3 = new Vector3();
-  _viewToLight: Vector3 = new Vector3();
   _viewVisibility: number = 1;
   _viewVisibilityFrame: number | null = null;
   _viewProbePosition: Vector3 = new Vector3(Infinity, Infinity, Infinity);
@@ -401,16 +394,6 @@ export class RenderSystem {
     for (const pass of this.passes) pass.resize?.(size.x, size.y);
   }
 
-  addLight(
-    light: DirectionalLight | PointLight,
-    opts: { range?: number; priority?: number } = {}
-  ): DirectionalLight | PointLight {
-    if (!this.lights.some((l): boolean => l.light === light)) this.lights.push({ light, ...opts });
-    return light;
-  }
-  removeLight(light: DirectionalLight | PointLight): void {
-    this.lights = this.lights.filter((l): boolean => l.light !== light);
-  }
   /** World casters whose sun-shadow depth bypasses Three; see StaticShadowPass. */
   setStaticShadowCasters(casters: readonly StaticShadowCaster[]): void {
     this._staticShadows?.dispose();

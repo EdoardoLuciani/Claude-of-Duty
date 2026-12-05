@@ -246,18 +246,16 @@ assert.equal(fx._sunFactor, 1, 'isolated FX preview can use its render stub');
 // Native applies the legacy renderer practical gain (.55) in the world owner.
 // Power changes affect lamps and their emissive lenses, never interior bulbs.
 const lamp = new THREE.PointLight();
-lamp.userData.owDayIntensity = 0;
-lamp.userData.owNightIntensity = 14;
 const bulb = new THREE.PointLight();
-bulb.userData.owDayIntensity = 1;
-bulb.userData.owNightIntensity = 22;
 const nightCtx = createTestContext({ providers: { sky: fixture<SkySystem>({ sunAltitude: -1 }) } });
 const world = fixture<WorldSystem>({
   setStreetlightPower: captureMethod(WorldSystem.prototype, 'setStreetlightPower'),
   updatePracticalLights: captureMethod(WorldSystem.prototype, 'updatePracticalLights'),
   ctx: nightCtx,
-  lamps: [lamp],
-  bulbs: [bulb],
+  practicals: [
+    { light: lamp, street: true, day: 0, night: 14 },
+    { light: bulb, street: false, day: 1, night: 22 },
+  ],
   lampLens: new MeshStandardNodeMaterial({ emissiveIntensity: 0 }),
   _lampMix: -1,
   _lampPower: -1,

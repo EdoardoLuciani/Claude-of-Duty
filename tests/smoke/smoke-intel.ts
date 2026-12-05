@@ -852,14 +852,7 @@ ctx.events.emit('wave:complete', { wave: 20, nextWave: 0, delay: 20 });
 assert.equal(intel._alive.length, 0, 'dispose unsubscribes');
 // Boot prewarm staging is simulation-transparent and restores scene state.
 const warm = await harness();
-const lights = [
-  { light: new THREE.PointLight(), range: 2 },
-  { light: new THREE.PointLight(), range: 2 },
-];
-lights[0].light.visible = false;
-lights[1].light.position.set(100, 0, 0);
 const warmRender = new RenderSystem();
-warmRender.lights = lights;
 warmRender.patchMaterials = (): void => {};
 warm.ctx.render = warmRender;
 const clock = { ...warm.ctx.time };
@@ -873,8 +866,6 @@ assert(warm.ctx.scene.children.includes(warm.intel._pool[0].group));
 assert(warm.intel._pool[0].group.visible);
 cleanup();
 assert.equal(warm.ctx.scene.overrideMaterial, null);
-assert.equal(lights[0].light.visible, false);
-assert.equal(lights[1].light.visible, true);
 assert.deepEqual(warm.ctx.time, clock);
 assert.equal(warm.intel._used.size, 0);
 assert.equal(warm.intel._alive.length, 0);

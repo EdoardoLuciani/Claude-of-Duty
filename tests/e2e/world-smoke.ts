@@ -175,8 +175,7 @@ try {
       });
       return { spec: { id: value.spec.id }, traversable };
     }
-    if (!world.buildings || !world.bulbs || !world.lamps || !ai.grid)
-      throw Error('world not ready');
+    if (!world.buildings || !ai.grid) throw Error('world not ready');
     const doorTraversal: TraversalResult[] = [];
     const aiOpenings: SmokeResult['aiOpenings'] = [];
     for (const candidate of world.buildings) {
@@ -215,8 +214,8 @@ try {
       stats: world.stats,
       physicsTris: physics.triangleCount,
       buildings: world.buildings.length,
-      bulbs: world.bulbs.length,
-      lamps: world.lamps.length,
+      bulbs: world.practicals.filter((p): boolean => !p.street).length,
+      lamps: world.practicals.filter((p): boolean => p.street).length,
       spawns,
       roundTripError: Math.hypot(roundTrip.x - 12.5, roundTrip.y - 3.25, roundTrip.z + 8.75),
       enemySpawns: { pickFail, pickUnder },

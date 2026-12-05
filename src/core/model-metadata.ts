@@ -152,7 +152,6 @@ export interface WorldManifest {
     position: ModelVec3;
     color: ModelVec3;
     range: number;
-    priority: number;
     day: number;
     night: number;
   }>;
@@ -369,7 +368,6 @@ export function parseWorldManifest(value: unknown): WorldManifest {
         position: vec3(light.position),
         color: vec3(light.color),
         range: number(light.range),
-        priority: number(light.priority),
         day: number(light.day),
         night: number(light.night),
       };
