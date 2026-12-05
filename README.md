@@ -96,7 +96,9 @@ opens and `game_started` when the player takes control. Each is recorded at most
 session; local, preview and capture runs do not report. The request carries only the event name,
 sends no cookies, and respects Global Privacy Control. Analytics failures don’t interrupt play.
 
-Query the `game_analytics` dataset in Cloudflare Workers Analytics Engine for the funnel:
+Enable [Workers Analytics Engine](https://dash.cloudflare.com/?to=/:account/workers/analytics-engine)
+for the hosting account before deploying to production. Preview builds do not bind the dataset.
+Query the `game_analytics` dataset for the funnel:
 
 ```sql
 SELECT blob1 AS event, sum(_sample_interval) AS events
