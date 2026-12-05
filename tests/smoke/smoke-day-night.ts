@@ -100,18 +100,11 @@ for (let i = 0; i < 2; i++) {
   assert.equal(shared.setupEnvironment, original);
 }
 /* oxlint-enable typescript/unbound-method */
-let shadowSetups = 0;
 const render = fixture<RenderSystem>({
   _syncSun: captureMethod(RenderSystem.prototype, '_syncSun'),
-  _lightsReady: false,
-  _skyKey: keyProxy,
-  indirect: new IndirectFill(lightingCtx),
-  _setupShadows(light): void {
-    assert.equal(light, keyProxy);
-    shadowSetups++;
-  },
+  activeSun: keyProxy,
+  sunDir: skyLights.keyDirection,
 });
-render.activeSun = keyProxy;
 for (const key of [moon, sun, moon]) {
   key.position.set(key === moon ? -3 : 4, 8, 2);
   skyLights._baseSunIntensity = key === moon ? 0 : 3;
@@ -124,23 +117,18 @@ for (const key of [moon, sun, moon]) {
   );
   render._syncSun(lightingCtx);
   assert.equal(render.activeSun, keyProxy, 'handoffs retain the shader light identity');
-  assert.equal(render.sunDir, skyLights.keyDirection);
-  assert.equal(render.indirect.sunDir.value, skyLights.keyDirection);
   assert.equal(skyLights.shared.uKeyDir.value, skyLights.keyDirection);
   assert.equal(keyProxy.intensity, key.intensity);
   assert.deepEqual(keyProxy.color, key.color);
   assert.deepEqual(keyProxy.position, key.position);
   assert.equal('sun' in render, false, 'renderer has no fallback daylight');
-  assert.equal(sun.visible || moon.visible, false, 'source lights do not contribute twice');
 }
-assert.equal(shadowSetups, 1);
 
 // At 01:30 an elevated, off-screen soldier can cast a visible moon shadow.
 // The same rendered-key sweep protects emergency rollback visibility.
 {
   const celestial = new Celestial().setHour(1.5);
   skyLights.celestial = celestial;
-  skyLights._tmp = new THREE.Vector3();
   skyLights._placeLight(moon, celestial.moon, 0.026);
   skyLights._baseSunIntensity = 0;
   moon.intensity = 0.03;
@@ -202,7 +190,6 @@ materials.update(0, lightingCtx);
 assert.equal(materials._shared.keyDir.value, skyLights.keyDirection);
 // The key uses the placed light (including its near-horizon clamp), not the
 // distinct astronomical sun/moon directions used by sky discs and atmosphere.
-skyLights._tmp = new THREE.Vector3();
 skyLights._placeLight(moon, new THREE.Vector3(1, -0.1, 0).normalize(), 0.026);
 skyLights._applyLightIntensities();
 assert(skyLights.keyDirection.y > 0);

@@ -1,7 +1,6 @@
 import { Mesh, InstancedMesh } from 'three';
 import type { BufferGeometry, Camera, LightShadow, Material, Object3D, Texture } from 'three';
 import type { MaterialEventMap, PerspectiveCamera, Scene } from 'three';
-import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { lightPosition, lightTargetPosition, sharedUniformGroup, uniform } from 'three/tsl';
 import {
   Color,
@@ -48,15 +47,6 @@ function writesOpaqueDepth(material: Material): boolean {
   return !material.transparent && material.depthWrite;
 }
 
-function copyDirectional(target: DirectionalLight, source: DirectionalLight): void {
-  target.color.copy(source.color);
-  target.intensity = source.intensity;
-  target.position.copy(source.position);
-  target.target.position.copy(source.target.position);
-  target.updateMatrixWorld();
-  target.target.updateMatrixWorld();
-}
-
 /** One strict WebGPU owner; no WebGL context, shader patching, or runtime toggle. */
 export class RenderSystem {
   declare ctx: EngineContext;
@@ -82,14 +72,12 @@ export class RenderSystem {
   _meterElapsed: number = 0;
   _graph: RenderGraph | null = null;
   _meterPass: ReturnType<typeof createHdrMeter> | null = null;
-  _lightsReady: boolean = false;
   _staticCasters: readonly StaticShadowCaster[] = [];
   _staticShadows: StaticShadowPass | null = null;
   _size: Vector2 = new Vector2();
   // A single stable light carries the sky key across the sun/moon handoff.
-  _skyKey: DirectionalLight = new DirectionalLight(0xffffff, 0);
+  activeSun: DirectionalLight = new DirectionalLight(0xffffff, 0);
   declare indirect: IndirectFill;
-  declare activeSun: DirectionalLight;
   declare sunDir: Vector3;
   viewSun: DirectionalLight = new DirectionalLight(0xffffff, 0);
   viewFill: DirectionalLight = new DirectionalLight(0xffffff, 0);
@@ -135,11 +123,11 @@ export class RenderSystem {
     this.renderer.setClearColor(0, 0);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
-    this._skyKey.name = 'ow-world-key';
-    ctx.scene.add(this._skyKey, this._skyKey.target);
+    this.activeSun.name = 'ow-world-key';
+    ctx.scene.add(this.activeSun, this.activeSun.target);
+    this._setupShadows(this.activeSun);
     this.indirect = new IndirectFill(ctx);
     this.indirect.sunDir.value = this.sunDir;
-    this.activeSun = this._skyKey;
     this.viewSun.name = 'ow-view-world-key';
     this.viewFill.name = 'ow-view-readability';
     this._viewSkyDirections = Array.from({ length: VIEW_LIGHTING.skySamples }, (_, i): Vector3 => {
@@ -162,13 +150,10 @@ export class RenderSystem {
   }
 
   _setupShadows(light: DirectionalLight): void {
-    // A cached CSM belongs to this light, but render() disables the old key
-    // when day turns to night. Re-enable it every time that key comes back.
     light.castShadow = true;
     // CSM now updates in the lit world pass, not the unlit prepass. Preserve
     // its opaque layer-1 caster set instead of inheriting the world's layers.
     light.shadow.camera.layers.set(1);
-    if (light.shadow.shadowNode instanceof CSMShadowNode) return;
     light.shadow.mapSize.set(this.q.shadowMapSize, this.q.shadowMapSize);
     light.shadow.bias = -0.00008;
     light.shadow.normalBias = 0.02;
@@ -288,15 +273,11 @@ export class RenderSystem {
   };
 
   _syncSun(ctx: EngineContext): void {
-    const sky = ctx.get('sky');
-    copyDirectional(this._skyKey, sky.keyLight);
-    sky.sunLight.visible = sky.moonLight.visible = false;
-    this.sunDir = sky.keyDirection;
-    this.indirect.sunDir.value = this.sunDir;
-    if (!this._lightsReady) {
-      this._setupShadows(this.activeSun);
-      this._lightsReady = true;
-    }
+    const key = ctx.get('sky').keyLight;
+    this.activeSun.intensity = key.intensity;
+    this.activeSun.color.copy(key.color);
+    this.activeSun.position.copy(key.position);
+    this.activeSun.updateMatrixWorld();
   }
 
   render(ctx: EngineContext): void {
@@ -620,9 +601,9 @@ export class RenderSystem {
     }
     this._staticShadows?.dispose();
     this._staticShadows = null;
-    this._skyKey.shadow.shadowNode?.dispose();
-    this._skyKey.shadow.dispose();
-    this.ctx.scene.remove(this._skyKey, this._skyKey.target);
+    this.activeSun.shadow.shadowNode?.dispose();
+    this.activeSun.shadow.dispose();
+    this.ctx.scene.remove(this.activeSun, this.activeSun.target);
     try {
       await this.renderer.dispose();
     } finally {

@@ -293,7 +293,7 @@ a private RG target for transient, source-local refraction.
 Three hashes visible light **IDs** and shadow state. World owns the unshadowed practicals used for first-person light selection. Keep practicals and
 FX pools visible with stable identities; dim via `intensity = 0`, not visibility.
 Zero intensity is not zero shader work. One stable sky proxy carries the brighter of the sun and moon
-without changing shader IDs/CSM ownership; source lights are hidden.
+without changing shader IDs/CSM ownership; the celestial sources are data, not scene lights.
 Sky is required: render borrows its pre-init direction and renders only after sky
 initialization; a zero-intensity sky stays dark. Borrow `sky.keyDirection` for
 lighting. The clock (`src/sky/tuning.ts`) freezes in Training, in deterministic captures, on

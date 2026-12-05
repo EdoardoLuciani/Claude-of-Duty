@@ -84,6 +84,11 @@ interface SkyFog {
   phaseBackWeight: number;
   extinctionTint: THREE.Vector3;
 }
+interface SkyLight {
+  position: THREE.Vector3;
+  color: THREE.Color;
+  intensity: number;
+}
 type SkyRender = Pick<RenderSystem, 'renderer' | 'setEnvMap'>;
 type SkyContext = EngineContext;
 interface SkyOccParams {
@@ -173,12 +178,18 @@ export class SkySystem {
   declare dome: THREE.Mesh;
   declare envPass: BakePass;
   // ---- lights -----------------------------------------------------------
-  // The renderer takes over shadowing for whichever directional light is
-  // brightest, so castShadow stays off: its cascades beat three's single
-  // shadow frustum by a mile.
-  sunLight: THREE.DirectionalLight = new THREE.DirectionalLight(0xffffff, 4.0);
-  moonLight: THREE.DirectionalLight = new THREE.DirectionalLight(0x9fc0ff, 0.0);
-  declare keyLight: THREE.DirectionalLight;
+  // Celestial sources are data; render owns the actual directional light.
+  sunLight: SkyLight = {
+    position: new THREE.Vector3(),
+    color: new THREE.Color(0xffffff),
+    intensity: 4,
+  };
+  moonLight: SkyLight = {
+    position: new THREE.Vector3(),
+    color: new THREE.Color(0x9fc0ff),
+    intensity: 0,
+  };
+  declare keyLight: SkyLight;
   // ---- IBL --------------------------------------------------------------
   // 512x256 equirect -> PMREM, baked from the *same* shader and uniform nodes
   // as the visible sky, so the IBL can never disagree with it.
@@ -197,7 +208,6 @@ export class SkySystem {
   _envMoonDir: THREE.Vector3 = new THREE.Vector3(0, -1, 0);
   _skySunDir: THREE.Vector3 = new THREE.Vector3(0, -1, 0);
   _skyMoonDir: THREE.Vector3 = new THREE.Vector3(0, -1, 0);
-  _tmp: THREE.Vector3 = new THREE.Vector3();
   _cloudOcclusion: number = 1;
   _cloudOccTarget: number = 1;
   _baseSunIntensity: number = 0;
@@ -322,15 +332,6 @@ export class SkySystem {
     ctx.scene.add(this.dome);
     // QuadMesh writes native texture UVs; PMREM reads the same equirect convention.
     this.envPass = new BakePass('sky-env', skyEnv(dirFromEquirectUv(uv())));
-
-    this.sunLight.name = 'sky-sun';
-    this.sunLight.castShadow = false;
-    this.sunLight.target.name = 'sky-sun-target';
-    ctx.scene.add(this.sunLight, this.sunLight.target);
-
-    this.moonLight.name = 'sky-moon';
-    this.moonLight.castShadow = false;
-    ctx.scene.add(this.moonLight, this.moonLight.target);
 
     this.keyLight = this.sunLight;
 
@@ -619,16 +620,13 @@ export class SkySystem {
       this._envDirty = true;
   }
 
-  _placeLight(light: THREE.DirectionalLight, dir: THREE.Vector3, minY: number): void {
-    this._tmp.copy(dir);
-    if (this._tmp.y < minY) {
-      this._tmp.y = minY;
-      this._tmp.normalize();
+  _placeLight(light: SkyLight, dir: THREE.Vector3, minY: number): void {
+    const position = light.position.copy(dir);
+    if (position.y < minY) {
+      position.y = minY;
+      position.normalize();
     }
-    light.position.copy(this._tmp).multiplyScalar(600);
-    light.target.position.set(0, 0, 0);
-    light.updateMatrixWorld(true);
-    light.target.updateMatrixWorld(true);
+    position.multiplyScalar(600);
   }
 
   _applyLightIntensities(): void {
@@ -644,7 +642,7 @@ export class SkySystem {
 
     // The fog's key must be the light the renderer fitted its cascades to.
     const key = this.keyLight;
-    this.keyDirection.copy(key.position).sub(key.target.position).normalize();
+    this.keyDirection.copy(key.position).normalize();
     const i = key.intensity;
     this.shared.uKeyIrr.value.set(key.color.r * i, key.color.g * i, key.color.b * i);
   }
@@ -686,10 +684,6 @@ export class SkySystem {
     }
     this._pmremTarget?.dispose();
     this.pmrem.dispose();
-    this.ctx.scene.remove(this.sunLight, this.sunLight.target);
-    this.ctx.scene.remove(this.moonLight, this.moonLight.target);
-    this.sunLight.dispose();
-    this.moonLight.dispose();
   }
 }
 
