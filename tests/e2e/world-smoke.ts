@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
+import type { StableCSMShadowNode } from '../../src/render/csm-webgpu.ts';
 import type { WorldSystem } from '../../src/world/index.ts';
 import { ensureDevServer, launchChromium, stopDevServer } from '../../tools/lib/browser-harness.ts';
 import { waitForGame } from '../../tools/lib/native-render.ts';
@@ -328,19 +329,83 @@ try {
           })
         );
       // The pass hooks each cascade; its original draw is Three's full pass.
+      const counts = pass.cascades.map((): number => 0);
       const hook = (raw: boolean): void => {
-        for (const cascade of pass.cascades)
+        for (const [i, cascade] of pass.cascades.entries())
           cascade.node.renderShadow = raw
-            ? (frame): void => pass._render(cascade, frame)
+            ? (frame): void => {
+                counts[i]++;
+                pass._render(cascade, frame);
+              }
             : cascade.original;
+      };
+      const frame = (): void => {
+        internals._nodes.nodeFrame.update();
+        render.render(engine.ctx);
       };
       const draw = async (raw: boolean): Promise<Float32Array[]> => {
         hook(raw);
-        internals._nodes.nodeFrame.update();
-        render.render(engine.ctx);
+        // Compare freshly rendered texels, never the same retained map twice.
+        for (const { node } of pass.cascades) node.shadow.needsUpdate = true;
+        frame();
         return depths();
       };
       try {
+        frame(); // Establish the current lens and pose before measuring a cycle.
+        hook(true);
+        counts.fill(0);
+        const farCount = counts.length - 1;
+        for (let i = 0; i < farCount; i++) frame();
+        if (counts[0] !== farCount || counts.slice(1).some((n): boolean => n !== 1))
+          throw Error(`unexpected steady-state cascade draws: ${counts.join(', ')}`);
+        const camera = engine.ctx.camera;
+        const fov = camera.fov;
+        try {
+          counts.fill(0);
+          camera.fov *= 0.75;
+          camera.updateProjectionMatrix();
+          frame();
+          if (counts.some((n): boolean => n !== 1)) throw Error('lens change kept stale shadows');
+        } finally {
+          camera.fov = fov;
+          camera.updateProjectionMatrix();
+        }
+        // Turning keeps staggering, but never samples a distant map outside the
+        // area it was drawn for. A high sun turns the cascades fastest. Allow
+        // the texel Three's own snapping can miss.
+        const csm: unknown = render.activeSun.shadow.shadowNode;
+        const isCsm = (node: unknown): node is StableCSMShadowNode =>
+          typeof node === 'object' && node !== null && 'frustums' in node;
+        if (!isCsm(csm)) throw Error('sun has no cascaded shadow node');
+        const corner = camera.position.clone(),
+          yaw = camera.rotation.y;
+        const sky = engine.ctx.get('sky'),
+          hour = sky.timeOfDay;
+        try {
+          sky.setTimeOfDay(12);
+          frame();
+          for (let step = 1; step <= 3 * farCount; step++) {
+            camera.rotation.y = yaw + (step * 7.5 * Math.PI) / 180;
+            camera.updateMatrixWorld();
+            frame();
+            for (const [i, { node }] of pass.cascades.entries()) {
+              const { near, far } = csm.frustums[i].vertices;
+              const slack = 1 / node.shadow.mapSize.x;
+              for (const v of [...near, ...far]) {
+                const { x, y, z } = corner
+                  .copy(v)
+                  .applyMatrix4(camera.matrixWorld)
+                  .applyMatrix4(node.shadow.matrix);
+                if (x < -slack || x > 1 + slack || y < -slack || y > 1 + slack || z < 0)
+                  throw Error(`turning sampled cascade ${i} outside its map`);
+              }
+            }
+          }
+        } finally {
+          camera.rotation.y = yaw;
+          camera.updateMatrixWorld();
+          sky.setTimeOfDay(hour);
+        }
         const three = await draw(false),
           raw = await draw(true);
         return three.map((reference, i): { covered: number; differing: number; pixels: number } => {

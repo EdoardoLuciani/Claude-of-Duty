@@ -50,14 +50,8 @@ function makeWp(): WeaponSystem {
 
 {
   const wp = makeWp();
-  let resolve: ((model: WeaponModelRecord) => void) | undefined;
-  wp._restTask = wp._mountRest(
-    ['lmg'],
-    (): Promise<WeaponModelRecord> =>
-      new Promise((done): void => {
-        resolve = done;
-      })
-  );
+  const { promise, resolve } = Promise.withResolvers<WeaponModelRecord>();
+  wp._restTask = wp._mountRest(['lmg'], (): Promise<WeaponModelRecord> => promise);
   let settled = false;
   void wp._restTask.then((): void => {
     settled = true;
@@ -66,7 +60,6 @@ function makeWp(): WeaponSystem {
   assert.equal(settled, false, 'deferred task remains pending until load completes');
   assert.equal(wp.applyBuild('lmg', BASE_ATTACHMENTS), false);
   assert(wp.owns('rifle') && !wp.owns('lmg'));
-  assert(resolve);
   resolve(fixture<WeaponModelRecord & { then?: undefined }>({ id: 'lmg' }, ['then']));
   await wp._restTask;
   assert.equal(settled, true);

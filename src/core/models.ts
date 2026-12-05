@@ -99,11 +99,9 @@ export class ModelSystem {
    *   { geometry, slots, boneNames, weapon, stats, variant }
    */
   getSoldier(name: string): Promise<SoldierRecord> {
-    const cached = this._soldiers.get(name);
-    if (cached) return cached;
-    const pending = this._loadSoldier(name);
-    this._soldiers.set(name, pending);
-    return pending;
+    return this._soldiers.getOrInsertComputed(name, (variant): Promise<SoldierRecord> =>
+      this._loadSoldier(variant)
+    );
   }
 
   async _loadSoldier(name: string): Promise<SoldierRecord> {

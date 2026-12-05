@@ -583,7 +583,7 @@ export class WeaponSystem {
         if (nodes?.fitted) reveal(nodes.fitted);
       }
     }
-    const groups = [...this.viewmodel.weapons.values()].map((w): THREE.Object3D => w.group);
+    const groups = Array.from(this.viewmodel.weapons.values(), (w): THREE.Object3D => w.group);
     groups.push(
       this.viewmodel.radio,
       this.viewmodel.grenade,

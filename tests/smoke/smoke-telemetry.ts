@@ -48,16 +48,14 @@ function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
 // Provenance is the loaded world, not a newly deployed manifest. An older
 // session's pending read must not overwrite a restarted recording either.
 {
-  let resolve: ((value: WorldPrefetch) => void) | undefined;
+  const { promise, resolve } = Promise.withResolvers<WorldPrefetch>();
   const recorder = new TelemetrySystem();
   const meta = fixture<WorldManifest>({
     sourceHash: 'loaded-A',
     assets: { visual: 'visual-A', collision: 'collision-A', minimap: 'minimap-A', nav: 'nav-A' },
   });
   const models = new ModelSystem();
-  models.worldPrefetch = new Promise((r): void => {
-    resolve = r;
-  });
+  models.worldPrefetch = promise;
   recorder.ctx = createTestContext({ providers: { models } });
   const first = (recorder.meta = telemetryMeta('code-A'));
   const fetch = globalThis.fetch;
@@ -70,7 +68,6 @@ function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
   try {
     recorder._fillWorldProvenance();
     recorder.meta = telemetryMeta('next-session');
-    assert(resolve);
     resolve(fixture<WorldPrefetch & { then?: undefined }>({ meta }, ['then']));
     await recorder._provenanceReady;
     assert(typeof first.provenance.world === 'object');
