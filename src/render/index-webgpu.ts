@@ -37,15 +37,9 @@ import type { FogInputs, PipelineOptions, PostPass } from './webgpu-pipeline.ts'
 // Preserve the old 60-FPS response (24% per 16 frames), now in seconds.
 const METER_INTERVAL = 16 / 60;
 const WARM_GRAPH_TIMEOUT_MS = 120000;
+const EXPOSURE_KEY = 1.06;
 const EXPOSURE_RATE = -Math.log(1 - 0.24) / METER_INTERVAL;
 
-interface RenderSettings {
-  bloomStrength: number;
-  bloomThreshold: number;
-  exposureBias: number;
-  exposureKey: number;
-  autoExposure: boolean;
-}
 type RenderGraph = ReturnType<typeof createWorldViewPipeline>;
 type GroupedPositionNode = UniformNode<unknown, unknown>;
 
@@ -70,7 +64,6 @@ export class RenderSystem {
   _warmAbort: AbortController = new AbortController();
   declare renderer: Renderer;
   screenSize: { width: number; height: number } = { width: 1, height: 1 };
-  displaySize: { width: number; height: number } = { width: 1, height: 1 };
   passes: PostPass[] = [];
   // Share the public world-space light/target uniforms. View positions are now
   // camera-dependent Fn nodes; leave their internal uniforms owned by Three.
@@ -82,13 +75,6 @@ export class RenderSystem {
   _lightUniformGroups: Map<GroupedPositionNode, import('three/webgpu').UniformGroupNode> =
     new Map();
   grade: ReturnType<typeof createGradeLut> = createGradeLut('default');
-  settings: RenderSettings = {
-    bloomStrength: 0.14,
-    bloomThreshold: 1.6,
-    exposureBias: 0,
-    exposureKey: 1.06,
-    autoExposure: true,
-  };
   _exposure: number = 1;
   _exposureTarget: number = 1;
   _metering: boolean = false;
@@ -201,8 +187,6 @@ export class RenderSystem {
     const options: PipelineOptions = {
       gtao: this.q.gtao,
       taa: this.q.taa,
-      bloomStrength: this.settings.bloomStrength,
-      bloomThreshold: this.settings.bloomThreshold,
       grade: this.grade,
       // Postprocessing draws with an orthographic fullscreen camera. Its
       // built-in camera accessors are NOT the gameplay camera used by fog.
@@ -326,7 +310,7 @@ export class RenderSystem {
     const graph = this._getGraph();
     // Idle native rAF/compile activity must not advance capture fog noise.
     this._fogFrame.value = ctx.time.frame;
-    graph.exposure.value = this._exposure * 2 ** -this.settings.exposureBias;
+    graph.exposure.value = this._exposure;
     this.renderer.setRenderTarget(null);
     // Transforms are final here; walk each scene once instead of once per pass.
     const { scene, viewScene } = ctx;
@@ -339,7 +323,7 @@ export class RenderSystem {
   }
 
   _updateExposure(dt: number): void {
-    if (!this.settings.autoExposure || !(dt > 0)) return;
+    if (!(dt > 0)) return;
     if (this._meterReady)
       this._exposure += (this._exposureTarget - this._exposure) * -Math.expm1(-EXPOSURE_RATE * dt);
     // Sparse async measurements set a target; adaptation continues between
@@ -358,16 +342,10 @@ export class RenderSystem {
       const meter = this._meterPass;
       if (!meter) return;
       const luminance = await meter.sample();
-      if (
-        !this.settings.autoExposure ||
-        luminance == null ||
-        !Number.isFinite(luminance) ||
-        luminance <= 0
-      )
-        return;
+      if (luminance == null || !Number.isFinite(luminance) || luminance <= 0) return;
       // Preserve the existing EV100 conversion (1.2 * (100/12.5) = 9.6)
       // and approved target limits; only the adaptation timing changes.
-      const target = Math.max(0.003, Math.min(5, this.settings.exposureKey / (9.6 * luminance)));
+      const target = Math.max(0.003, Math.min(5, EXPOSURE_KEY / (9.6 * luminance)));
       this._exposureTarget = target;
       if (!this._meterReady) this._exposure = target;
       this._meterReady = true;
@@ -384,8 +362,6 @@ export class RenderSystem {
     const size = this.renderer.getDrawingBufferSize(this._size);
     this.screenSize.width = size.x;
     this.screenSize.height = size.y;
-    this.displaySize.width = w;
-    this.displaySize.height = h;
     for (const pass of this.passes) pass.resize?.(size.x, size.y);
   }
 

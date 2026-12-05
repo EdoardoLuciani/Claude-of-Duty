@@ -304,7 +304,7 @@ spares interiors and resets on restart; deterministic captures use
 
 HDR exposure asynchronously samples unexposed world beauty with at most one readback
 pending, excluding fog, TAA, viewmodel and post effects. Smoothing freezes with paused
-time. Keep the approved key/limits/bias.
+time. Keep the approved key and limits.
 
 Weapons owns the TLR beam (`src/weapons/flashlight.ts`): one retained shadowed
 spotlight with a procedural hotspot/spill profile. F, like L, toggles only with live
