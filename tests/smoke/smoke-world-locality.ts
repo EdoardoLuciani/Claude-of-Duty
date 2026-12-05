@@ -11,6 +11,7 @@ import { fillMasks } from '#worldgen/util';
 
 import { WORLD_BATCH_TINT } from '../../src/core/model-metadata.ts';
 import { isMesh } from '../../src/core/three-guards.ts';
+import { installPropCulling } from '../../src/world/prop-culling.ts';
 
 const box = new THREE.Box3();
 const identity = new THREE.Matrix4();
@@ -134,4 +135,25 @@ const collider = canonical.getObjectByName('prop_folded');
 assert(isMesh(collider) && !collider.geometry.hasAttribute(WORLD_BATCH_TINT));
 assert(collider instanceof THREE.InstancedMesh && collider.count === 1);
 assembler.dispose();
+
+// The street between props is empty; the scaled prop overhanging its cell isn't.
+const parent = new THREE.Group();
+parent.position.set(40, 0, -20);
+parent.rotation.y = Math.PI / 2;
+const props = new THREE.InstancedMesh(new THREE.BoxGeometry(2, 2, 2), material, 2);
+props.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, 0, -15));
+props.setMatrixAt(1, new THREE.Matrix4().makeScale(1, 1, 3).setPosition(0, 0, 15));
+parent.add(props);
+parent.updateMatrixWorld();
+const streetSlice = (x: number): THREE.Frustum =>
+  new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().makeOrthographic(x - 0.1, x + 0.1, 2, -2, 1, 30)
+  );
+assert(props.intersectsFrustum(streetSlice(40)), 'batch sphere spans the street');
+installPropCulling(props);
+assert(!props.intersectsFrustum(streetSlice(40)), 'empty street does not submit a draw');
+assert(props.intersectsFrustum(streetSlice(25)), 'first prop remains visible');
+assert(props.intersectsFrustum(streetSlice(57.5)), 'rotated, scaled overhang remains visible');
+props.geometry.dispose();
+props.dispose();
 material.dispose();

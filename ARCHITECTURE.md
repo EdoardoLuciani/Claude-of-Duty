@@ -272,7 +272,8 @@ World meshes cast sun shadows through a raw WebGPU depth pass
 (`src/render/static-shadows-webgpu.ts`), not Three's per-draw path: Three clears each
 cascade and draws the dynamic casters with the static ones hidden, then the raw pass
 loads that depth and draws the static casters. It mirrors Three's caster rules
-(visibility, `castShadow`, layer 1, frustum culling, shadow side); materials report
+(visibility, `castShadow`, layer 1, `intersectsFrustum`, shadow side); world prop batches
+override `intersectsFrustum` to skip draws whose occupied cells are all out of view; materials report
 their caster coverage via `shadowCutout()`. The boot graph warm installs it: it binds
 Three's uploaded geometry buffers and captures transforms, instances and cutout
 parameters once, so world meshes stay static after load. Without that warm, Three draws
