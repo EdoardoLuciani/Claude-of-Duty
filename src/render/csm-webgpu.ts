@@ -1,8 +1,10 @@
 import { CSMFrustum } from 'three/addons/csm/CSMFrustum.js';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
+import type { FnNode } from 'three/src/nodes/tsl/TSLCore.js';
 import {
   Fn,
+  If,
   abs,
   add,
   dot,
@@ -17,7 +19,11 @@ import {
   screenCoordinate,
   sqrt,
   texture,
+  uniform,
+  uniformTexture,
   vec2,
+  vec4,
+  wgslFn,
   vogelDiskSample,
 } from 'three/tsl';
 /*!
@@ -42,8 +48,25 @@ import {
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  * THE SOFTWARE.
  */
-import { Matrix4, PCFShadowMap, DirectionalLight, Vector3 } from 'three/webgpu';
-import type { DepthTexture, DirectionalLightShadow, Node } from 'three/webgpu';
+import {
+  Matrix4,
+  PCFShadowMap,
+  DirectionalLight,
+  Vector3,
+  Vector2,
+  DepthTexture,
+  LessEqualCompare,
+  LinearFilter,
+} from 'three/webgpu';
+import type {
+  DirectionalLightShadow,
+  Node,
+  PerspectiveCamera,
+  ConstNode,
+  VarNode,
+  TextureNode,
+  UniformNode,
+} from 'three/webgpu';
 
 // PCF spans neighboring depth texels on a sloping receiver. Express the
 // conservative receiver bias in cascade texels, not a resolution-independent
@@ -216,4 +239,145 @@ export class StableCSMShadowNode extends CSMShadowNode {
     }
     return this._stableOutput;
   }
+}
+
+// Three's depth.compare() only emits fragment-stage WGSL. The explicit-LOD
+// equivalent retains hardware comparison filtering in a compute shader.
+const compareLevel =
+  wgslFn(`fn cascadeCompare(depth: texture_depth_2d, comparison: sampler_comparison,
+  uv: vec2<f32>, receiver: f32) -> f32 {
+  return textureSampleCompareLevel(depth, comparison, uv, receiver);
+}`);
+
+interface ShadowLayer {
+  matrix: Node<'mat4'>;
+  depth: ReturnType<typeof uniformTexture>;
+  params: Node<'vec2'>;
+  split: Node<'float'>;
+}
+
+const sampleShadowLayer = (
+  layer: ShadowLayer,
+  point: Node<'vec3'>,
+  phi: Node<'float'>
+): VarNode<'float', ConstNode<'float', number>> =>
+  Fn((): VarNode<'float', ConstNode<'float', number>> => {
+    const h = layer.matrix.mul(vec4(point, 1)).toVar();
+    const uvz = h.xyz.div(h.w).toVar();
+    const result = float(1).toVar();
+    If(
+      uvz.x
+        .greaterThanEqual(0)
+        .and(uvz.x.lessThanEqual(1))
+        .and(uvz.y.greaterThanEqual(0))
+        .and(uvz.y.lessThanEqual(1))
+        .and(uvz.z.greaterThan(0))
+        .and(uvz.z.lessThan(1)),
+      (): void => {
+        const uv = vec2(uvz.x, uvz.y.oneMinus());
+        const receiver = max(0, uvz.z.sub(layer.params.x));
+        const tap = (i: number): Node<'float'> => {
+          const tapUV = uv.add(vogelDiskSample(float(i), float(4), phi).mul(layer.params.y));
+          return Fn<[], Node<'float'>>((_, builder): Node<'float'> =>
+            builder.shaderStage === 'compute'
+              ? compareLevel({
+                  depth: layer.depth,
+                  comparison: layer.depth,
+                  uv: tapUV,
+                  receiver,
+                }).toFloat()
+              : layer.depth.sample(tapUV).compare(receiver).toFloat()
+          )();
+        };
+        // Four Vogel taps, built in order 0..3 as before.
+        result.assign(tap(0).add(tap(1)).add(tap(2)).add(tap(3)).mul(0.25));
+      }
+    );
+    return result;
+  })();
+
+/** Four Vogel taps for both the fog march and the foreground key. Read each
+ * retained depth texture together with the world shadow matrix that produced it. */
+export function createCascadeReceiver(
+  csm: CSMShadowNode,
+  camera: PerspectiveCamera
+): {
+  visibility: FnNode<
+    [Vector3 | Node<'vec3'>, number | Node<'float'> | Node<'uint'> | undefined],
+    Node<'float'>
+  >;
+  dispose: () => void;
+} {
+  const placeholders: DepthTexture[] = [];
+  const identity = new Matrix4();
+  const layers = Array.from(
+    { length: csm.cascades },
+    (
+      _,
+      index
+    ): {
+      matrix: UniformNode<'mat4', Matrix4>;
+      depth: TextureNode;
+      params: UniformNode<'vec2', Vector2>;
+      split: UniformNode<'float', number>;
+    } => {
+      // Texture uniforms are deduplicated by initial texture UUID. A distinct
+      // placeholder per cascade prevents three later maps sharing one binding.
+      const empty = new DepthTexture(1, 1);
+      empty.compareFunction = LessEqualCompare;
+      empty.minFilter = empty.magFilter = LinearFilter;
+      placeholders.push(empty);
+      const shadow = (): DirectionalLightShadow | undefined => csm.lights[index]?.shadow;
+      const matrix = uniform(identity)
+        .setGroup(renderGroup)
+        .onRenderUpdate((): Matrix4 => shadow()?.matrix ?? identity);
+      const depth = uniformTexture(empty).onRenderUpdate(
+        (): DepthTexture => shadow()?.map?.depthTexture ?? empty
+      );
+      const params = uniform(new Vector2())
+        .setGroup(renderGroup)
+        .onRenderUpdate((_frame, self): Vector2 => {
+          const s = shadow();
+          if (s)
+            self.value.set(
+              (2.2 * (s.camera.right - s.camera.left)) /
+                s.mapSize.x /
+                (s.camera.far - s.camera.near),
+              1.6 / s.mapSize.x
+            );
+          return self.value;
+        });
+      const split = uniform(0)
+        .setGroup(renderGroup)
+        .onRenderUpdate((): number => (csm.breaks[index] ?? 0) * Math.min(camera.far, csm.maxFar));
+      return { matrix, depth, params, split };
+    }
+  );
+  const view = uniform(camera.matrixWorldInverse).setGroup(renderGroup);
+  const visibility = Fn<[Node<'vec3'>, Node<'float'> | undefined], Node<'float'>>(
+    ([point, noise = interleavedGradientNoise(screenCoordinate.xy)]): VarNode<
+      'float',
+      ConstNode<'float', number>
+    > => {
+      const distance = view.mul(vec4(point, 1)).z.negate().toVar();
+      const phi = noise.mul(6.28318530718).toVar();
+      const result = float(1).toVar();
+      let branch;
+      for (const layer of layers) {
+        const condition = distance.lessThan(layer.split);
+        // A void body: returning the assign node would emit `return` in this inline Fn().
+        const body = (): void => {
+          result.assign(sampleShadowLayer(layer, point, phi));
+        };
+        branch = branch ? branch.ElseIf(condition, body) : If(condition, body);
+      }
+      return result;
+    }
+  );
+  return {
+    visibility,
+    dispose: (): void => {
+      for (const empty of placeholders) empty.dispose();
+    },
+  };
 }

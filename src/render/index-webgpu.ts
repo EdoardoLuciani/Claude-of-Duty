@@ -25,8 +25,7 @@ import type { PassNode } from 'three/webgpu';
 
 import type { SystemId, EngineContext } from '../core/context.ts';
 import { isMesh } from '../core/three-guards.ts';
-import { createCascadeReceiver } from './cascade-receiver.ts';
-import { StableCSMShadowNode } from './csm-webgpu.ts';
+import { createCascadeReceiver, StableCSMShadowNode } from './csm-webgpu.ts';
 import { IndirectFill } from './indirect-webgpu.ts';
 import { createGradeLut } from './lut.ts';
 import { createHdrMeter } from './meter-webgpu.ts';
@@ -130,7 +129,6 @@ export class RenderSystem {
     this.indirect = new IndirectFill(ctx);
     this.indirect.sunDir.value = this.sunDir;
     this.viewSun.name = 'ow-view-world-key';
-    this._cascadeReceiver = createCascadeReceiver(this);
     this.viewSun.castShadow = true;
     this.viewSun.shadow.shadowNode = this._cascadeReceiver.visibility(positionWorld, 0);
     this._viewSkyDirections = Array.from({ length: VIEW_LIGHTING.skySamples }, (_, i): Vector3 => {
@@ -161,11 +159,13 @@ export class RenderSystem {
     light.shadow.mapSize.set(this.q.shadowMapSize, this.q.shadowMapSize);
     light.shadow.bias = -0.00008;
     light.shadow.normalBias = 0.02;
-    light.shadow.shadowNode = new StableCSMShadowNode(light, {
+    const csm = new StableCSMShadowNode(light, {
       cascades: this.q.cascades,
       maxFar: this.q.shadowDistance,
       lightMargin: 50,
     });
+    light.shadow.shadowNode = csm;
+    this._cascadeReceiver = createCascadeReceiver(csm, this.ctx.camera);
   }
 
   _getGraph(): RenderGraph {
