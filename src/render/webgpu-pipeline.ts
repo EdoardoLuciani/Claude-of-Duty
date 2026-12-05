@@ -31,7 +31,14 @@ import {
 } from 'three/tsl';
 import type { NodeFrame } from 'three/webgpu';
 import { Lighting, NodeMaterial, RenderPipeline, Vector2 } from 'three/webgpu';
-import { AgXToneMapping, Color, RedFormat, RGFormat, SRGBColorSpace } from 'three/webgpu';
+import {
+  AgXToneMapping,
+  Color,
+  RedFormat,
+  RGBAFormat,
+  RGFormat,
+  SRGBColorSpace,
+} from 'three/webgpu';
 import type { Renderer, Node } from 'three/webgpu';
 import type { PassNode, RTTNode, TextureNode, UniformNode } from 'three/webgpu';
 
@@ -119,7 +126,9 @@ export function createWorldViewPipeline(
   };
   // Opaque geometry only: custom translucent particle fragment shaders cannot
   // produce MRT attachments. Layer 1 excludes the sky dome and soft FX.
-  const prePass = pass(scene, camera, { samples: 0 });
+  // Positive view metres stay in R for every depth consumer; AO's signed
+  // view normal fits alongside in GBA, so only allocate R without AO.
+  const prePass = pass(scene, camera, { samples: 0, format: gtao ? RGBAFormat : RedFormat });
   const worldPass = pass(scene, camera, {
     samples: 0,
     depthTexture: prePass.renderTarget.depthTexture,
@@ -187,18 +196,17 @@ export function createWorldViewPipeline(
       afterDepth(); // Consumers now see this frame's opaque depth.
     };
   }
-  // Keep positive view metres in R for every depth consumer. AO's signed
-  // view normal fits alongside in GBA; without AO only allocate R.
   const metres = positionView.z.negate();
   const linearDepth = prePass.getTextureNode();
-  if (!gtao) linearDepth.value.format = RedFormat;
   const channels: Record<string, Node> = { output: gtao ? vec4(metres, normalView) : metres };
   if (taa) {
     prePass.getTexture('velocity').format = RGFormat;
     channels.velocity = velocity;
   }
-  // Sky has zero metres and no normal, independent of GTAO's white clear.
-  prePass.setMRT(mrt(channels).setClearColor('output', 0, 0));
+  // Sky has zero metres, normal and motion, independent of GTAO's white clear.
+  const targets = mrt(channels);
+  for (const name in channels) targets.setClearColor(name, 0, 0);
+  prePass.setMRT(targets);
   if (gtao) {
     const normals = sample((uv): Node<'vec3'> => linearDepth.sample(uv).gba);
     aoPass = ao(prePass.getTextureNode('depth'), normals, camera);
