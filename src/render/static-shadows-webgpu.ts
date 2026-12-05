@@ -1,6 +1,6 @@
 import type { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
-import { BackSide, DoubleSide, Frustum, FrontSide, Matrix4 } from 'three/webgpu';
-import type { BufferGeometry, Material, Mesh, Object3D, Renderer } from 'three/webgpu';
+import { BackSide, DoubleSide, FrontSide, Matrix4 } from 'three/webgpu';
+import type { BufferGeometry, Material, Mesh, Renderer } from 'three/webgpu';
 
 import { isInstancedMesh } from '../core/three-guards.ts';
 import type { ShadowCutout } from '../materials/index.ts';
@@ -21,7 +21,6 @@ interface Cutout {
 
 interface Draw {
   mesh: Mesh;
-  ancestors: Object3D[];
   cutout: Cutout | null;
   key: string;
   pipeline: GPURenderPipeline | null;
@@ -99,7 +98,6 @@ export class StaticShadowPass {
   readonly cascades: Cascade[] = [];
   readonly buffers: GPUBuffer[] = [];
   readonly matrix = new Matrix4();
-  readonly frustum = new Frustum();
   readonly viewProjection = new Float32Array(16);
   readonly submit: GPUCommandBuffer[] = [];
   readonly cascadeBindings: GPUBindGroupLayout;
@@ -163,11 +161,8 @@ export class StaticShadowPass {
       const flip = (side === BackSide) !== mesh.matrixWorld.determinant() < 0;
       const frontFace = flip ? 'cw' : 'ccw';
       const cullMode = side === DoubleSide ? 'none' : 'back';
-      const ancestors: Object3D[] = [];
-      for (let o = mesh.parent; o; o = o.parent) ancestors.push(o);
       this.draws.push({
         mesh,
-        ancestors,
         cutout: cutoutGroup,
         key: `${cutoutGroup ? cutoutGroup.threshold : 'solid'}/${frontFace}/${cullMode}`,
         pipeline: null,
@@ -325,9 +320,9 @@ export class StaticShadowPass {
     const camera = cascade.node.shadow.camera;
     const draws = this.draws;
     for (const draw of draws) {
-      const { mesh, ancestors } = draw;
+      const { mesh } = draw;
       let shown = mesh.visible && mesh.castShadow && mesh.layers.test(camera.layers);
-      for (let a = 0; shown && a < ancestors.length; a++) shown = ancestors[a].visible;
+      for (let p = mesh.parent; shown && p; p = p.parent) shown = p.visible;
       draw.shown = shown;
       if (shown) mesh.visible = false;
     }
@@ -353,11 +348,7 @@ export class StaticShadowPass {
     }
     // Three's shadow pass culls against the same camera after updateMatrices().
     this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    this.frustum.setFromProjectionMatrix(
-      this.matrix,
-      camera.coordinateSystem,
-      camera.reversedDepth
-    );
+    const frustum = cascade.node.shadow.getFrustum();
     this.viewProjection.set(this.matrix.elements);
     const device = this.device;
     device.queue.writeBuffer(cascade.camera, 0, this.viewProjection);
@@ -371,7 +362,7 @@ export class StaticShadowPass {
       index: GPUBuffer | null = null;
     for (const draw of draws) {
       // Same test as Three's camera passes, including per-object overrides.
-      if (!draw.shown || (draw.mesh.frustumCulled && !draw.mesh.intersectsFrustum(this.frustum)))
+      if (!draw.shown || (draw.mesh.frustumCulled && !draw.mesh.intersectsFrustum(frustum)))
         continue;
       if (draw.pipeline !== pipeline) pass.setPipeline((pipeline = draw.pipeline!));
       if (draw.cutout && draw.cutout !== cutout) pass.setBindGroup(1, (cutout = draw.cutout).group);

@@ -203,8 +203,8 @@ export class RadioSystem {
     const halfSpan = ((max.x - min.x) * Math.abs(dx) + (max.z - min.z) * Math.abs(dz)) / 2;
     const startT = -halfSpan - LEAD;
 
-    const lastDrop = Math.floor((2 * halfSpan + 1e-3) / CARPET.dropStep) * CARPET.dropStep;
-    if (!Number.isFinite(lastDrop) || lastDrop < 0) return false;
+    const lines = Math.floor((2 * halfSpan + 1e-3) / CARPET.dropStep) + 1;
+    if (!Number.isFinite(lines) || lines < 1) return false;
 
     const start = new THREE.Vector3(cx + dx * startT, ALTITUDE, cz + dz * startT);
     const dir = new THREE.Vector3(dx, 0, dz);
@@ -212,7 +212,6 @@ export class RadioSystem {
     plane.position.copy(start);
     plane.rotation.y = Math.atan2(-dx, -dz);
     plane.rotation.z = 0.05;
-    const lines = lastDrop / CARPET.dropStep + 1;
     const batch = bombBatch(lines * CARPET.lateral.length);
     this.ctx.scene.add(plane, batch);
 
@@ -267,7 +266,8 @@ export class RadioSystem {
       }
 
       // Horizontal follow is derived from the bomber; only vy is integrated.
-      if (s.bombs.length) s.batch.instanceMatrix.needsUpdate = true;
+      const nextLine = s.dropIdx < s.lines;
+      if (s.bombs.length || nextLine) s.batch.instanceMatrix.needsUpdate = true;
       for (let b = s.bombs.length - 1; b >= 0; b--) {
         const bomb = s.bombs[b];
         const p = bomb.position;
@@ -282,6 +282,19 @@ export class RadioSystem {
           s.batch.setMatrixAt(bomb.slot, HIDDEN);
           s.bombs.splice(b, 1);
         } else s.batch.setMatrixAt(bomb.slot, _matrix.makeTranslation(p));
+      }
+
+      // Three snapshots every matrix, even beyond the drawn count. Give the next
+      // line its pre-release pose so its first motion vector follows the plane.
+      if (nextLine) {
+        const { x, y, z } = s.plane.position;
+        for (let j = 0; j < CARPET.lateral.length; j++) {
+          const off = CARPET.lateral[j];
+          s.batch.setMatrixAt(
+            s.batch.count + j,
+            _matrix.makeTranslation(x - s.dir.z * off, y, z + s.dir.x * off)
+          );
+        }
       }
 
       if (!airborne && s.bombs.length === 0) {
