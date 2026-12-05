@@ -148,14 +148,10 @@ function createStartFixture(visible = true): {
   return { engine, gate, click, lock, fail, order };
 }
 const events: string[] = [];
-globalThis.fetch = Object.assign(
-  (input: string | URL | Request): Promise<Response> => {
-    assert(typeof input === 'string');
-    events.push(new URL(input, 'https://test').searchParams.get('event') ?? '');
-    return Promise.resolve(new Response(null, { status: 204 }));
-  },
-  { preconnect: globalThis.fetch.preconnect }
-);
+navigator.sendBeacon = (url): boolean => {
+  events.push(new URL(url, 'https://test').searchParams.get('event') ?? '');
+  return true;
+};
 
 const selected: PlayableMap[] = [];
 const menu = new StartMenu((map): void => {
