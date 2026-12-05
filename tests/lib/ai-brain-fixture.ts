@@ -81,7 +81,6 @@ export function coverPoint(over: Partial<BakedCoverPoint> = {}): BakedCoverPoint
     dx: 0,
     dz: 1,
     high: false,
-    component: 1,
     claimed: -1,
     dist: 0,
     surface: 1,

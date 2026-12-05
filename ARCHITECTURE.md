@@ -204,7 +204,8 @@ minimap PNG from the cooked collision BVH. The image covers the manifest's world
 the manifest's `minimap` entry supplies any building labels. `ModelSystem` starts the download alongside the other world assets; only the
 HUD awaits it. Pixi draws the labels and dynamic markers over the image. Survival-mode bundles
 also bake navigation from the same BVH, and `ModelSystem` includes it in the prefetched world
-when the manifest lists it.
+when the manifest lists it. The game trusts this first-party bake: it decodes sections and binds
+live Detour ground links. The world validator checks provenance, format, records and imported links offline.
 Optional world-space range station and target-face markers come from the loaded manifest via
 `WorldQueries`; runtime range and FX code do not import
 authoring coordinates. Preserve instancing/masks; never author separate collision

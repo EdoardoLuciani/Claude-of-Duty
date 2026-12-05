@@ -3,19 +3,19 @@ import { generateTiledNavMesh } from '@recast-navigation/generators';
 import * as THREE from 'three';
 
 import { INFANTRY } from '../../src/ai/capabilities.ts';
-import { createLadderDescriptors, LadderMotor, LADDER } from '../../src/ai/ladder.ts';
-import type { BakedCoverPoint, NavMetadata } from '../../src/ai/nav-format.ts';
-import {
-  NAV_CONFIG,
-  NAV_PROFILE,
-  NAV_LADDER_FLAG,
-  NAV_LINK_RADIUS,
-  packNav,
-} from '../../src/ai/nav-format.ts';
+import { LadderMotor, LADDER } from '../../src/ai/ladder.ts';
+import { NAV_PROFILE, NAV_LADDER_FLAG, type BakedCoverPoint } from '../../src/ai/nav-format.ts';
 import { SurfaceNav, navigationComponents } from '../../src/ai/nav.ts';
 import type { WorldLadder } from '../../src/core/model-metadata.ts';
 import { CharacterController } from '../../src/physics/character.ts';
 import type { PhysicsSystem } from '../../src/physics/index.ts';
+import {
+  checkedLadderDescriptors,
+  NAV_CONFIG,
+  NAV_LINK_RADIUS,
+  packNav,
+  validateNativeNav,
+} from '../lib/nav-format.ts';
 
 export interface NavBakeResult {
   buffer: Uint8Array;
@@ -97,7 +97,6 @@ function bakeCover(nav: SurfaceNav, phys: PhysicsSystem): (BakedCoverPoint & { s
               dist: distance,
               high,
               surface: ref,
-              component: nav.walkingComponents.get(ref)!,
               claimed: -1,
               score: 0,
             });
@@ -114,14 +113,14 @@ function bakeCover(nav: SurfaceNav, phys: PhysicsSystem): (BakedCoverPoint & { s
 export async function bakePhysicsNav(
   phys: PhysicsSystem,
   bounds: THREE.Box3,
-  provenance: Partial<NavMetadata> = {},
+  provenance: { sourceHash?: string; collisionAsset?: string } = {},
   volumes: WorldLadder[] = []
 ): Promise<NavBakeResult> {
   await init();
   const positions = phys.staticWorld.pos.subarray(0, phys.triangleCount * 9);
   const indices = Uint32Array.from({ length: positions.length / 3 }, (_, i): number => i);
   const start = performance.now();
-  const ladders = createLadderDescriptors(volumes);
+  const ladders = checkedLadderDescriptors(volumes);
   const generated = generateTiledNavMesh(positions, indices, {
     ...NAV_CONFIG,
     offMeshConnections: ladders.map((d): OffMeshConnectionParams => ({
@@ -137,6 +136,7 @@ export async function bakePhysicsNav(
   const components = navigationComponents(generated.navMesh);
   const nav = new SurfaceNav(phys, generated.navMesh, components, { ladders });
   try {
+    validateNativeNav(generated.navMesh, components, ladders);
     // Fail the bake, not individual links, if the real motor or either final
     // Detour walking attachment cannot execute. No shaft-top endpoint guesses.
     for (const [ref, { descriptor: d, lowerRef }] of nav.ladderLinks) {
@@ -175,7 +175,7 @@ export async function bakePhysicsNav(
       bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() },
       config: NAV_CONFIG,
     };
-    const buffer = await packNav(metadata, exportNavMesh(generated.navMesh), components, points);
+    const buffer = packNav(metadata, exportNavMesh(generated.navMesh), components, points);
     return {
       buffer,
       polygons: components.size,
