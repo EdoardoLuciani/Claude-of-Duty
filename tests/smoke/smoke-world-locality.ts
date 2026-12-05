@@ -100,7 +100,7 @@ const near = ({ x, z }: Piece): boolean =>
   Math.abs(x - spec.x) < spec.w / 2 + 3 && Math.abs(z - spec.z) < spec.d / 2 + 3;
 let local = 0;
 const leaked: string[] = [];
-for (const k of new Set(before.keys()).union(after)) {
+for (const k of new Set([...before.keys(), ...after.keys()])) {
   const a = before.get(k);
   const b = after.get(k);
   if (a?.n === b?.n) continue;

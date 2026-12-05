@@ -83,6 +83,8 @@ import {
   LOS_RANGE,
 } from './contact.ts';
 
+const newLadderQueue = (): Agent[] => []; // no closure per claim
+
 function segmentDistanceSq(
   x: number,
   z: number,
@@ -1225,7 +1227,7 @@ export class AiSystem {
     const id = descriptor.id,
       owner = this.ladderClaims.get(id);
     if (owner === a) return true;
-    const queue = this._ladderQueue.getOrInsertComputed(id, (): Agent[] => []);
+    const queue = this._ladderQueue.getOrInsertComputed(id, newLadderQueue);
     for (let i = queue.length - 1; i >= 0; i--) {
       if (!queue[i].alive || queue[i].ladder?.descriptor.id !== id) queue.splice(i, 1);
     }
