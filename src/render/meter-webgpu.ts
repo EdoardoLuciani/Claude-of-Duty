@@ -21,7 +21,11 @@ export function createHdrMeter(
     depthBuffer: false,
   });
   const uv = screenUV;
-  const color = texture(colorTexture).sample(uv).rgb.div(preGain);
+  const beauty = texture(colorTexture).sample(uv);
+  const color = beauty.rgb.div(preGain);
+  // A filtered sample can hide a saturated source texel. Inspect the same 2×2
+  // footprint; a clipped flash has no reliable scene luminance to meter.
+  const usable = beauty.gather(0).max(beauty.gather(1)).max(beauty.gather(2)).lessThan(65504).all();
   const depth = texture(depthTexture).sample(uv).r;
   const luminance = clamp(
     dot(color, vec3(0.2126, 0.7152, 0.0722)),
@@ -33,7 +37,10 @@ export function createHdrMeter(
   const skyWeight = float(1).sub(
     smoothstep(1500 / SCENE_LUX, 7500 / SCENE_LUX, luminance).mul(0.85)
   );
-  const weight = exp(dot(delta, delta).mul(-1.1)).mul(sky.select(skyWeight, float(1)));
+  const weight = usable.select(
+    exp(dot(delta, delta).mul(-1.1)).mul(sky.select(skyWeight, float(1))),
+    0
+  );
   const pipeline = new RenderPipeline(renderer, vec4(log2(luminance).mul(weight), weight, 0, 1));
   pipeline.outputColorTransform = false;
 

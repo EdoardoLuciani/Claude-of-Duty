@@ -325,7 +325,7 @@ Leave free space immediately in front of the card for the measuring camera.
 World and foreground HDR store linear RGB multiplied by the previous frame's camera gain; alpha, depth, material parameters and SI source ratings are unchanged. Fog and translucent FX use the same storage scale. The lux card and camera meter undo that gain before interpreting radiance.
 
 HDR exposure asynchronously samples world beauty with at most one readback
-pending, excluding fog, TAA, viewmodel and post effects. The camera meters log luminance. Its dark midtone sits below its daylight midtone, and its gain ceiling opens through twilight. Adaptation is bounded in stops per second in either direction and freezes with paused time.
+pending, excluding fog, TAA, viewmodel and post effects. Meter taps touching saturated beauty texels carry zero weight; an entirely saturated read leaves the target alone. The camera meters log luminance. Its dark midtone sits below its daylight midtone, and its gain ceiling opens through twilight. Adaptation is bounded in stops per second in either direction and freezes with paused time.
 
 Weapons owns the TLR beam (`src/weapons/flashlight.ts`): one retained shadowed
 spotlight with a procedural hotspot/spill profile. F, like L, toggles only with live
