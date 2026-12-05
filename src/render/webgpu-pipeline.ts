@@ -1,7 +1,6 @@
 import type { Camera, Object3D, Scene } from 'three';
 import { Layers } from 'three';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
-import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import type GTAONode from 'three/addons/tsl/display/GTAONode.js';
 import { lut3D } from 'three/addons/tsl/display/Lut3DNode.js';
@@ -44,14 +43,13 @@ import type { PassNode, RTTNode, TextureNode, UniformNode } from 'three/webgpu';
 
 import type { VolumetricBuildOptions } from '../sky/volumetrics.ts';
 import { createAoBilateralBlur } from './ao-blur-webgpu.ts';
+import { createBloom } from './bloom-webgpu.ts';
 import { createFogCompute } from './fog-compute-webgpu.ts';
 import type { createGradeLut } from './lut.ts';
 
 // Application art policy, not upstream defaults or a physical reflectance model.
 const BLOOM_STRENGTH = 0.14,
   BLOOM_THRESHOLD = 1.6;
-const BLOOM_RADIUS = 0,
-  BLOOM_INPUT_CEILING = 16;
 
 function hasClusterSize(node: object): node is { setSize(width: number, height: number): void } {
   return 'setSize' in node && typeof node.setSize === 'function';
@@ -271,19 +269,8 @@ export function createWorldViewPipeline(
       : post.asNode(asTexture(composite), exposure);
   }
   const exposed = composite.mul(exposure);
-  // A few viewmodel glints can hit RGBA16F's 65504 ceiling at glancing
-  // angles. Cap only bloom's input; the original HDR colour stays intact,
-  // while two anomalous pixels cannot light up half the screen.
-  const glow =
-    bloomStrength > 0
-      ? bloom(
-          vec4(exposed.rgb.min(BLOOM_INPUT_CEILING), exposed.a),
-          bloomStrength,
-          BLOOM_RADIUS,
-          bloomThreshold
-        )
-      : null;
-  const lit = glow ? exposed.add(glow) : exposed;
+  const bloom = bloomStrength > 0 ? createBloom(exposed, bloomStrength, bloomThreshold) : null;
+  const lit = bloom ? exposed.add(bloom.node) : exposed;
   // The authored LUT is display-referred; grade AFTER AgX and sRGB encoding.
   const final = grade
     ? lut3D(
@@ -323,7 +310,7 @@ export function createWorldViewPipeline(
     dispose(): void {
       // Three r187 keeps the last effect material on each module's fullscreen quad.
       // Material.dispose frees GPU state, not the node graph that captures our session.
-      for (const effect of [taaPass, aoPass, glow]) {
+      for (const effect of [taaPass, aoPass]) {
         if (!effect) continue;
         const inputs: unknown[] = Object.values(effect);
         for (const input of inputs) {
@@ -341,9 +328,9 @@ export function createWorldViewPipeline(
       prePass.dispose();
       fogPass?.dispose();
       aoBlur?.dispose();
+      bloom?.dispose();
       aoPass?.dispose();
       taaPass?.dispose();
-      glow?.dispose();
     },
   };
 }
