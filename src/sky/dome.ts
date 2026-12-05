@@ -45,8 +45,8 @@ import { ATMO } from './atmosphere.ts';
 import { fbm3 } from './noise.ts';
 
 /** Sky layers: LUT scattering, aureoles, sun, moon, night/stars, cirrus/cumulus, then ground bounce.
- * Screen sampling keeps stars and the solar disc. Environment sampling omits both so PMREM
- * integrates the same sky without extreme point/disc radiance.
+ * PMREM integrates scene radiance before the display shoulder, without painted discs,
+ * aureoles or point stars. Atmospheric forward scattering remains in both skies.
  */
 
 const owSkLum = Fn<[Node<'vec3'>], Node<'float'>>(([c]): Node<'float'> =>
@@ -92,7 +92,7 @@ type SkyNodeFn = (ray: Node<'vec3'>) => Node<'vec3'>;
 export function createSkySample(
   shared: SkySampleUniforms,
   deps: SkySampleDeps,
-  { points, moonOct }: { points: boolean; moonOct: number }
+  display: boolean
 ): FnNode<[Vector3 | Node<'vec3'>], Node<'vec3'>> {
   const {
     uViewPos,
@@ -205,8 +205,8 @@ export function createSkySample(
           );
 
           // Maria are basalt floods over anorthositic highlands: 0.06 vs 0.14.
-          const highlands = fbm3(moonOct)(n.mul(6.5));
-          const maria = smoothstep(0.44, 0.63, fbm3(Math.max(2, moonOct - 1))(n.mul(2.1).add(5.0)));
+          const highlands = fbm3(4)(n.mul(6.5));
+          const maria = smoothstep(0.44, 0.63, fbm3(3)(n.mul(2.1).add(5.0)));
           const albedo = mix(0.105, 0.155, highlands).mul(mix(1.0, 0.52, maria));
 
           const NdL = max(0, dot(n, uSunDir));
@@ -230,12 +230,12 @@ export function createSkySample(
 
     const cosS = dot(rayDir, uSunDir);
     const cosM = dot(rayDir, uMoonDir);
-    const thetaS = acos(clamp(cosS, -1, 1));
-    const thetaM = acos(clamp(cosM, -1, 1));
 
     // Aureoles go in before the discs so the discs sit *inside* their own glow.
-    col.addAssign(skAureole(rayDir, uSunIrradiance, cosS));
-    col.addAssign(skAureole(rayDir, uMoonIrradiance, cosM));
+    if (display) {
+      col.addAssign(skAureole(rayDir, uSunIrradiance, cosS));
+      col.addAssign(skAureole(rayDir, uMoonIrradiance, cosM));
+    }
 
     // ---- clouds -------------------------------------------------------------
     // Each deck samples the transmittance LUT at its own altitude, which is what
@@ -273,11 +273,12 @@ export function createSkySample(
     const murk = uHorizonMurk.mul(exp(abs(rayDir.y).mul(-26)));
     col.assign(mix(col, ambHor.mul(1.15), clamp(murk, 0, 0.85)));
 
-    col.assign(skRolloff(col));
-
-    // The discs go in AFTER the roll-off: they are supposed to clip and bloom.
-    if (points) col.addAssign(skSunDisc(thetaS));
-    col.addAssign(skMoonDisc(rayDir, thetaM));
+    if (display) {
+      col.assign(skRolloff(col));
+      // The discs go in AFTER the roll-off: they are supposed to clip and bloom.
+      col.addAssign(skSunDisc(acos(clamp(cosS, -1, 1))));
+      col.addAssign(skMoonDisc(rayDir, acos(clamp(cosM, -1, 1))));
+    }
 
     return max(col, vec3(0));
   });
