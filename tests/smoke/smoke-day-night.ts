@@ -74,13 +74,9 @@ sky.update(100, ctx);
 assert.equal(sky.hour, 3, 'capture default zero rate holds explicit time');
 
 // Zero owned directional light is authoritative: no daytime fallback.
-const moon = new THREE.DirectionalLight(0xaabbff, 0),
-  sun = new THREE.DirectionalLight(0xffeeaa, 3);
-const keyProxy = new THREE.DirectionalLight();
 const skyLights = new SkySystem();
-skyLights.keyLight = moon;
-skyLights.sunLight = sun;
-skyLights.moonLight = moon;
+const { sunLight: sun, moonLight: moon } = skyLights;
+const keyProxy = new THREE.DirectionalLight();
 skyLights._cloudOcclusion = 1;
 skyLights.shared = fixture<SkySystem['shared']>({
   uKeyDir: uniform(skyLights.keyDirection),
@@ -111,10 +107,7 @@ for (const key of [moon, sun, moon]) {
   moon.intensity = key === moon ? 0.03 : 0;
   skyLights._applyLightIntensities();
   assert.equal(skyLights.keyLight, key);
-  assert(
-    skyLights.keyDirection.distanceTo(key.position.clone().sub(key.target.position).normalize()) <
-      1e-12
-  );
+  assert(skyLights.keyDirection.distanceTo(key.position.clone().normalize()) < 1e-12);
   render._syncSun(lightingCtx);
   assert.equal(render.activeSun, keyProxy, 'handoffs retain the shader light identity');
   assert.equal(skyLights.shared.uKeyDir.value, skyLights.keyDirection);

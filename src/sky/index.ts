@@ -189,7 +189,7 @@ export class SkySystem {
     color: new THREE.Color(0x9fc0ff),
     intensity: 0,
   };
-  declare keyLight: SkyLight;
+  keyLight: SkyLight = this.sunLight;
   // ---- IBL --------------------------------------------------------------
   // 512x256 equirect -> PMREM, baked from the *same* shader and uniform nodes
   // as the visible sky, so the IBL can never disagree with it.
@@ -332,8 +332,6 @@ export class SkySystem {
     ctx.scene.add(this.dome);
     // QuadMesh writes native texture UVs; PMREM reads the same equirect convention.
     this.envPass = new BakePass('sky-env', skyEnv(dirFromEquirectUv(uv())));
-
-    this.keyLight = this.sunLight;
 
     this.envEquirect.texture.mapping = THREE.EquirectangularReflectionMapping;
     this.pmrem = new PMREMGenerator(this.renderer);
