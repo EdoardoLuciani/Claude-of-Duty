@@ -191,8 +191,7 @@ export class SkySystem {
   };
   keyLight: SkyLight = this.sunLight;
   // ---- IBL --------------------------------------------------------------
-  // 512x256 equirect -> PMREM, baked from the *same* shader and uniform nodes
-  // as the visible sky, so the IBL can never disagree with it.
+  // PMREM shares the atmosphere, not the visible dome's display treatment.
   envEquirect: ReturnType<typeof hdrTarget> = hdrTarget(512, 256, { name: 'sky-equirect' });
   declare pmrem: PMREMGenerator;
   _pmremTarget: ReturnType<PMREMGenerator['fromEquirectangular']> | null = null;
@@ -316,12 +315,12 @@ export class SkySystem {
     this.skyScreen = createSkySample(
       lutShared,
       { ...common, ...cloudsScreen, skNightSky: nightScreen },
-      { points: true, moonOct: 4 }
+      true
     );
     const skyEnv = createSkySample(
       lutShared,
       { ...common, ...cloudsEnv, skNightSky: nightEnv },
-      { points: false, moonOct: 2 }
+      false
     );
 
     // The sky is a full-screen dome triangle in the world scene, exactly as the
@@ -558,7 +557,7 @@ export class SkySystem {
     const moonDisc = THREE.MathUtils.lerp(0.35, 3.5, nightRamp);
     s.uMoonDiscRadiance.value.set(moonDisc, moonDisc * 0.985, moonDisc * 0.95);
 
-    // ---- ambient colour (published, not used for lighting) -----------------
+    // IndirectFill uses this hue and level for its diffuse sky band.
     const warm = (1 - THREE.MathUtils.smoothstep(altDeg, 1, 22)) * beamAlive;
     const night = 1 - beamAlive;
     const nh = NIGHT_AMBIENT_HUE;

@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import type { PointLight } from 'three';
 
 import type { StableCSMShadowNode } from '../../src/render/csm-webgpu.ts';
+import { ATMO } from '../../src/sky/atmosphere.ts';
 import type { WorldSystem } from '../../src/world/index.ts';
 import { ensureDevServer, launchChromium, stopDevServer } from '../../tools/lib/browser-harness.ts';
 import { waitForGame } from '../../tools/lib/native-render.ts';
@@ -460,7 +461,48 @@ try {
     }
   );
 
+  // Exercise the production ambient shader with known sky-view radiance:
+  // R = 1, G = max(0, cosθ). Their cosine means on an up card are 1 and 2/3.
+  const skyMean = await page.evaluate(
+    async (horizonDip): Promise<number[]> => {
+      const engine = window.__ENGINE__;
+      if (!engine) throw Error('engine unavailable');
+      const { renderer, _staticShadows: native } = engine.ctx.get('render');
+      const luts = engine.ctx.get('sky').luts,
+        rt = luts.skyViewRt;
+      const gpu = native?._gpuTexture(rt.texture);
+      if (!native || !gpu) throw Error('sky-view target unavailable');
+      const texels = new Float16Array(rt.width * rt.height * 4);
+      for (let y = 0; y < rt.height; y++) {
+        const v = (2 * (y + 0.5)) / rt.height - 1;
+        const mu = Math.max(0, Math.sin((v * Math.abs(v) * Math.PI) / 2 + horizonDip));
+        for (let x = 0; x < rt.width; x++) {
+          const i = (y * rt.width + x) * 4;
+          texels[i] = 1;
+          texels[i + 1] = mu;
+        }
+      }
+      try {
+        native.device.queue.writeTexture(
+          { texture: gpu },
+          texels,
+          { bytesPerRow: rt.width * 8 },
+          { width: rt.width, height: rt.height }
+        );
+        luts.ambientPass.render(renderer, luts.ambientRt);
+        const pixels = await renderer.readRenderTargetPixelsAsync(luts.ambientRt, 0, 0, 1, 1);
+        if (!(pixels instanceof Uint16Array)) throw Error('expected half-float sky ambient');
+        return Array.from(new Float16Array(pixels.buffer, pixels.byteOffset, 2));
+      } finally {
+        luts.bakeSkyView(renderer);
+      }
+    },
+    Math.acos(ATMO.groundRadiusMM / (ATMO.groundRadiusMM + ATMO.viewAltitudeMM))
+  );
+
   const failures = [...errors];
+  if (!(Math.abs(skyMean[0] - 1) <= 0.02 && Math.abs(skyMean[1] * 1.5 - 1) <= 0.03))
+    failures.push('upper sky cosine mean disagrees with analytic up-card irradiance');
   if (!(Math.abs(photometry.radianceRatio / 5 - 1) <= 0.01))
     failures.push('neutral card radiance is not proportional to reflectance');
   if (!(Math.abs(photometry.distanceRatio / 4 - 1) <= 0.03))
@@ -508,6 +550,7 @@ try {
         hudText,
         staticShadows,
         photometry,
+        skyMean,
         errors: failures,
       },
       null,

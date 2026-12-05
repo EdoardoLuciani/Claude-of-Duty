@@ -305,7 +305,10 @@ Sky is required: render borrows its pre-init direction and renders only after sk
 initialization; a zero-intensity sky stays dark. Borrow `sky.keyDirection` for
 lighting; materials and FX read key color and intensity directly from `sky.keyLight`. The clock (`src/sky/tuning.ts`) freezes in Training, in deterministic captures, on
 death and with paused time; `sky.setTimeOfDay()` sets it. Sun/moon changes
-invalidate environment bakes. The Survival-only streetlight outage (`src/world/lighting.ts`)
+invalidate environment bakes. World and view PMREM share the atmosphere with the
+visible dome but exclude its highlight shoulder, painted discs, aureoles and point stars.
+The ambient LUT stores mean radiance (cosine-weighted sky and uniform horizon band)
+for clouds, ground/horizon and fog; the surface sky-fill band uses the CPU `ambientColor`. The Survival-only streetlight outage (`src/world/lighting.ts`)
 spares interiors and resets on restart; deterministic captures use
 `world.setStreetlightPower()`.
 
