@@ -346,16 +346,11 @@ export class FxSystem {
     return this.hazeSys.stageWarmup();
   }
 
-  /** View-scene spill tracks the viewmodel key for consistent relative brightness.
-   * Inverse-square falloff gives a bright crown and a softer wash toward the magwell.
-   */
-  viewFlash(x: number, y: number, z: number, r: number, g: number, b: number, strength = 1): void {
+  /** The view light uses the world spill's peak with a short, weapon-local cutoff. */
+  viewFlash(x: number, y: number, z: number, r: number, g: number, b: number, peak: number): void {
     this._attachView();
     const pool = this.viewLights;
     if (!pool) return;
-    const key = this.render?.viewLightLevel ?? this.render?.viewSun.intensity ?? 2.5;
-    // Peak candela per key unit, before the muzzle's exposure carried in `strength`.
-    const peak = key * 0.4 * clamp(strength, 0, 2.2);
     // Lift 4 cm off the bore: an on-axis source grazes the receiver (N.L ~0.15).
     pool.flash(x, y + 0.04, z, r, g, b, peak, VIEW_FLASH_TIME, VIEW_FLASH_DECAY, 1.6, 2);
   }

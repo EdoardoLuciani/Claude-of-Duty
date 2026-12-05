@@ -82,9 +82,7 @@ export function screenAngle(
   return Math.atan2(vy, vx);
 }
 
-/** Per-class signature; unknown weapons use rifle. `light` is reference peak candela.
- * World spill applies a separate gain and cutoff; the view flash scales against REF_LIGHT.
- */
+/** Per-class signature; unknown weapons use rifle. Both spill lights use the same peak candela. */
 const MUZZLE_PROFILES = {
   rifle: { scale: 1.0, lobes: 3, jet: 1.0, light: 200, smoke: 1.0, temp: 1.0, sparks: 8 },
   carbine: { scale: 0.92, lobes: 3, jet: 0.9, light: 175, smoke: 0.9, temp: 1.02, sparks: 7 },
@@ -97,9 +95,6 @@ const MUZZLE_PROFILES = {
 } satisfies Record<string, MuzzleProfile>;
 /** Substring-match order (declaration order), hoisted so per-shot lookup allocates nothing. */
 const PROFILE_ENTRIES: ReadonlyArray<[string, MuzzleProfile]> = Object.entries(MUZZLE_PROFILES);
-
-/** The `light` a rifle carries, i.e. the reference the view flash is scaled on. */
-const REF_LIGHT = MUZZLE_PROFILES.rifle.light;
 
 // The measured rifle pulse in Pemčák et al. (2024), Fig. 6, is nearly gone by 6 ms.
 // https://doi.org/10.3849/aimt.01843
@@ -427,6 +422,7 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   // World spill belongs to ctx.scene, separate from the first-person weapon light.
   // Rifle reference peak is 36 cd before lightGain, with a 5*sc metre cutoff: Three's window
   // (1-(d/cutoff)^4)^2 / d^2 confines the warm pool without bleaching distant walls.
+  const peak = prof.light * lightGain * 0.18 * look.spill;
   const lp = o.lightPos ?? p;
   fx.lights.flash(
     lp.x + d.x * 0.1,
@@ -435,7 +431,7 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
     cr,
     cg,
     cb,
-    prof.light * lightGain * 0.18 * look.spill,
+    peak,
     look.lightLife,
     look.lightDecay,
     5 * sc * look.reach,
@@ -444,15 +440,7 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
 
   // The weapon lives in viewScene and needs its own light; world spill cannot reach it.
   if (view) {
-    fx.viewFlash(
-      p.x + d.x * 0.03,
-      p.y + d.y * 0.03,
-      p.z + d.z * 0.03,
-      cr,
-      cg,
-      cb,
-      lightGain * (prof.light / REF_LIGHT)
-    );
+    fx.viewFlash(p.x + d.x * 0.03, p.y + d.y * 0.03, p.z + d.z * 0.03, cr, cg, cb, peak);
   }
 
   // hot gas refraction

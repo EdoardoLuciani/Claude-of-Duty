@@ -32,7 +32,7 @@ import { createGradeLut } from './lut.ts';
 import { createHdrMeter } from './meter-webgpu.ts';
 import { StaticShadowPass } from './static-shadows-webgpu.ts';
 import type { StaticShadowCaster } from './static-shadows-webgpu.ts';
-import { VIEW_LIGHTING, updateViewLighting, estimateViewLight } from './view-lighting.ts';
+import { VIEW_LIGHTING, updateViewLighting } from './view-lighting.ts';
 import { warmFrame } from './warm-frame.ts';
 import { compilePipelinesAsync } from './webgpu-device.ts';
 import { createWebGpuRenderer } from './webgpu-device.ts';
@@ -97,11 +97,7 @@ export class RenderSystem {
     light: PointLight;
     source: PointLight | null;
     score: number;
-    irradiance: number;
   }>;
-  get viewLightLevel(): number {
-    return estimateViewLight(this, this.ctx);
-  }
   _fogFrame: UniformNode<'float', number> = uniform(0);
   declare _cascadeReceiver: ReturnType<typeof createCascadeReceiver>;
   declare depthTexture: Texture | null;
@@ -145,11 +141,11 @@ export class RenderSystem {
     });
     this.viewPracticals = Array.from(
       { length: VIEW_LIGHTING.practicalCount },
-      (): { light: PointLight; source: null; score: number; irradiance: number } => {
+      (): { light: PointLight; source: null; score: number } => {
         const light = new PointLight(0xffffff, 0);
         light.name = 'ow-view-practical';
         ctx.viewScene.add(light);
-        return { light, source: null, score: 0, irradiance: 0 };
+        return { light, source: null, score: 0 };
       }
     );
     ctx.viewScene.add(this.viewSun, this.viewSun.target);

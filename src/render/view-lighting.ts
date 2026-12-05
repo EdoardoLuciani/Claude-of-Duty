@@ -90,7 +90,7 @@ export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingCont
     if (light.intensity <= 0) continue;
     light.getWorldPosition(r._viewLightPosition);
     const distance = r._viewLightPosition.distanceTo(p);
-    // Match native punctual attenuation for selection and the FX light estimate.
+    // Rank sources by native punctual attenuation at the camera.
     let attenuation = 1 / Math.max(distance ** light.decay, 0.01);
     if (light.distance > 0) attenuation *= Math.max(0, 1 - (distance / light.distance) ** 4) ** 2;
     const irradiance = light.intensity * attenuation;
@@ -102,7 +102,6 @@ export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingCont
     if (score <= slot.score) continue;
     slot.source = light;
     slot.score = score;
-    slot.irradiance = irradiance;
     slot.light.position.copy(r._viewLightPosition);
   }
 
@@ -115,37 +114,4 @@ export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingCont
     light.distance = source.distance;
     light.decay = source.decay;
   }
-}
-
-/** Only FX needs a CPU incident estimate. Trace its key on demand at flash time. */
-export function estimateViewLight(r: RenderLightingState, ctx: ViewLightingContext): number {
-  const physics = ctx.peek('physics'),
-    p = ctx.camera.position,
-    tuning = VIEW_LIGHTING,
-    key = r.viewSun,
-    f = r.indirect;
-  const blocked = physics?.raycastAny(
-    p.x + r.sunDir.x * tuning.rayBias,
-    p.y + r.sunDir.y * tuning.rayBias,
-    p.z + r.sunDir.z * tuning.rayBias,
-    r.sunDir.x,
-    r.sunDir.y,
-    r.sunDir.z,
-    tuning.rayDistance,
-    physics.MASK.SIGHT
-  );
-  const sky = f.sky.value,
-    open = f.viewVisibility.value,
-    sun = blocked ? 0 : key.intensity;
-  let red = sky.x * open + key.color.r * sun,
-    green = sky.y * open + key.color.g * sun,
-    blue = sky.z * open + key.color.b * sun;
-  for (const slot of r.viewPracticals) {
-    const source = slot.source;
-    if (!source) continue;
-    red += source.color.r * slot.irradiance;
-    green += source.color.g * slot.irradiance;
-    blue += source.color.b * slot.irradiance;
-  }
-  return Math.max(red, green, blue);
 }
