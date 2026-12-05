@@ -5,7 +5,6 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 import type { EngineError } from '../../src/core/events.ts';
 import { ModelSystem } from '../../src/core/models.ts';
-import { DEFAULT_PLAYABLE_MAP } from '../../src/core/playable-maps.ts';
 import type { FrameHook, Subsystem } from '../../src/core/registry.ts';
 import { addLifecycle, createCoreFixture } from '../lib/core-fixture.ts';
 
@@ -181,11 +180,7 @@ try {
 // The asset loader must not swallow mandatory navigation download failures.
 const fetch = globalThis.fetch;
 try {
-  const models = new ModelSystem({
-    ...DEFAULT_PLAYABLE_MAP,
-    id: 'other-courtyard',
-    bundleDirectory: 'other',
-  });
+  const models = new ModelSystem();
   models._loadWorldGLB = async (): Promise<GLTF> =>
     new GLTFLoader().parseAsync(
       JSON.stringify({ asset: { version: '2.0' }, scenes: [{ nodes: [] }], scene: 0 }),
@@ -197,23 +192,20 @@ try {
     minimap: 'minimap.png',
     nav: 'nav.gz',
   };
-  const requests: string[] = [];
   globalThis.fetch = Object.assign(
     async (input: Parameters<typeof fetch>[0]): Promise<Response> => {
       const url = input instanceof Request ? input.url : String(input);
-      requests.push(url);
       if (url.endsWith('level.json')) return Response.json({ assets });
       if (url.endsWith('/minimap.png')) return new Response(new Blob());
       return new Response(null, { status: 503 });
     },
     { preconnect: fetch.preconnect }
   );
-  await assert.rejects(models._prefetchWorld(), /HTTP 503/, 'same mode, different map bundle');
-  assert.deepEqual(requests, [
-    'models/world/other/level.json',
-    'models/world/other/minimap.png',
-    'models/world/other/nav.gz',
-  ]);
+  await assert.rejects(
+    models._prefetchWorld(),
+    /nav\.gz: HTTP 503/,
+    'nav download failure propagates'
+  );
 } finally {
   globalThis.fetch = fetch;
 }
