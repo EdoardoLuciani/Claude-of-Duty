@@ -476,17 +476,9 @@ export class SkySystem {
     transmittanceToSpace(Math.max(muS, 0.0008), mie, this._sunT);
     const tint = SUN_TINT;
     const T = this._sunT;
-    // The key is the disc PLUS its aureole: raising the transmittance to a power
-    // below one keeps the ordering and hue direction while pulling the
-    // saturation back to what a golden hour photograph shows.
-    const aureoleP = THREE.MathUtils.lerp(
-      0.55,
-      1.0,
-      THREE.MathUtils.smoothstep(THREE.MathUtils.radToDeg(c.sunAlt), 0, 16)
-    );
-    const sr = Math.pow(T[0], aureoleP) * tint[0];
-    const sg = Math.pow(T[1], aureoleP) * tint[1];
-    const sb = Math.pow(T[2], aureoleP) * tint[2];
+    const sr = T[0] * tint[0];
+    const sg = T[1] * tint[1];
+    const sb = T[2] * tint[2];
     const smax = Math.max(1e-6, sr, sg, sb);
     this.sunLight.color.setRGB(sr / smax, sg / smax, sb / smax);
 
