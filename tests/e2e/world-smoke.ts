@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
+import type { StableCSMShadowNode } from '../../src/render/csm-webgpu.ts';
 import type { WorldSystem } from '../../src/world/index.ts';
 import { ensureDevServer, launchChromium, stopDevServer } from '../../tools/lib/browser-harness.ts';
 import { waitForGame } from '../../tools/lib/native-render.ts';
@@ -256,6 +257,172 @@ try {
     }
   });
 
+  // Static casters bypass Three in the sun cascades. Redraw one frame through
+  // Three and through the raw pass; their cascade depths must match.
+  const staticShadows = await page.evaluate(
+    async (): Promise<Array<{ covered: number; differing: number; pixels: number }>> => {
+      const engine = window.__ENGINE__,
+        pump = window.__PUMP__;
+      if (!engine || !pump) throw Error('capture not ready');
+      const render = engine.ctx.get('render'),
+        renderer = render.renderer;
+      const pass = render._staticShadows;
+      if (!pass) throw Error('static shadow pass not installed');
+      // Shadows update once per node frame; a second render reuses the maps.
+      const internals: unknown = renderer;
+      const hasNodeFrame = (r: unknown): r is { _nodes: { nodeFrame: { update(): void } } } =>
+        typeof r === 'object' && r !== null && '_nodes' in r;
+      if (!hasNodeFrame(internals)) throw Error('missing node frame');
+      const device = pass.device;
+      const read = device.createComputePipeline({
+        layout: 'auto',
+        compute: {
+          module: device.createShaderModule({
+            code: `@group(0) @binding(0) var depth: texture_depth_2d;
+@group(0) @binding(1) var<storage, read_write> out: array<f32>;
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let size = textureDimensions(depth);
+  if (all(id.xy < size)) { out[id.y * size.x + id.x] = textureLoad(depth, id.xy, 0); }
+}`,
+          }),
+          entryPoint: 'main',
+        },
+      });
+      // depth24plus cannot be copied to a buffer; load every texel instead.
+      const depths = (): Promise<Float32Array[]> =>
+        Promise.all(
+          pass.cascades.map(async ({ node }): Promise<Float32Array> => {
+            const texture = node.shadowMap.depthTexture;
+            const gpu = texture ? pass._gpuTexture(texture) : null;
+            if (!gpu) throw Error('missing cascade depth');
+            const size = gpu.width * gpu.height * 4;
+            const storage = device.createBuffer({
+              size,
+              usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+            });
+            const staging = device.createBuffer({
+              size,
+              usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+            });
+            const encoder = device.createCommandEncoder(),
+              compute = encoder.beginComputePass();
+            compute.setPipeline(read);
+            compute.setBindGroup(
+              0,
+              device.createBindGroup({
+                layout: read.getBindGroupLayout(0),
+                entries: [
+                  { binding: 0, resource: gpu.createView() },
+                  { binding: 1, resource: { buffer: storage } },
+                ],
+              })
+            );
+            compute.dispatchWorkgroups(Math.ceil(gpu.width / 8), Math.ceil(gpu.height / 8));
+            compute.end();
+            encoder.copyBufferToBuffer(storage, 0, staging, 0, size);
+            device.queue.submit([encoder.finish()]);
+            await staging.mapAsync(GPUMapMode.READ);
+            const pixels = new Float32Array(staging.getMappedRange()).slice();
+            staging.destroy();
+            storage.destroy();
+            return pixels;
+          })
+        );
+      // The pass hooks each cascade; its original draw is Three's full pass.
+      const counts = pass.cascades.map((): number => 0);
+      const hook = (raw: boolean): void => {
+        for (const [i, cascade] of pass.cascades.entries())
+          cascade.node.renderShadow = raw
+            ? (frame): void => {
+                counts[i]++;
+                pass._render(cascade, frame);
+              }
+            : cascade.original;
+      };
+      const frame = (): void => {
+        internals._nodes.nodeFrame.update();
+        render.render(engine.ctx);
+      };
+      const draw = async (raw: boolean): Promise<Float32Array[]> => {
+        hook(raw);
+        // Compare freshly rendered texels, never the same retained map twice.
+        for (const { node } of pass.cascades) node.shadow.needsUpdate = true;
+        frame();
+        return depths();
+      };
+      try {
+        frame(); // Establish the current lens and pose before measuring a cycle.
+        hook(true);
+        counts.fill(0);
+        const farCount = counts.length - 1;
+        for (let i = 0; i < farCount; i++) frame();
+        if (counts[0] !== farCount || counts.slice(1).some((n): boolean => n !== 1))
+          throw Error(`unexpected steady-state cascade draws: ${counts.join(', ')}`);
+        const camera = engine.ctx.camera;
+        const fov = camera.fov;
+        try {
+          counts.fill(0);
+          camera.fov *= 0.75;
+          camera.updateProjectionMatrix();
+          frame();
+          if (counts.some((n): boolean => n !== 1)) throw Error('lens change kept stale shadows');
+        } finally {
+          camera.fov = fov;
+          camera.updateProjectionMatrix();
+        }
+        // Turning keeps staggering, but never samples a distant map outside the
+        // area it was drawn for. A high sun turns the cascades fastest. Allow
+        // the texel Three's own snapping can miss.
+        const csm: unknown = render.activeSun.shadow.shadowNode;
+        const isCsm = (node: unknown): node is StableCSMShadowNode =>
+          typeof node === 'object' && node !== null && 'frustums' in node;
+        if (!isCsm(csm)) throw Error('sun has no cascaded shadow node');
+        const corner = camera.position.clone(),
+          yaw = camera.rotation.y;
+        const sky = engine.ctx.get('sky'),
+          hour = sky.timeOfDay;
+        try {
+          sky.setTimeOfDay(12);
+          frame();
+          for (let step = 1; step <= 3 * farCount; step++) {
+            camera.rotation.y = yaw + (step * 7.5 * Math.PI) / 180;
+            camera.updateMatrixWorld();
+            frame();
+            for (const [i, { node }] of pass.cascades.entries()) {
+              const { near, far } = csm.frustums[i].vertices;
+              const slack = 1 / node.shadow.mapSize.x;
+              for (const v of [...near, ...far]) {
+                const { x, y, z } = corner
+                  .copy(v)
+                  .applyMatrix4(camera.matrixWorld)
+                  .applyMatrix4(node.shadow.matrix);
+                if (x < -slack || x > 1 + slack || y < -slack || y > 1 + slack || z < 0)
+                  throw Error(`turning sampled cascade ${i} outside its map`);
+              }
+            }
+          }
+        } finally {
+          camera.rotation.y = yaw;
+          camera.updateMatrixWorld();
+          sky.setTimeOfDay(hour);
+        }
+        const three = await draw(false),
+          raw = await draw(true);
+        return three.map((reference, i): { covered: number; differing: number; pixels: number } => {
+          let covered = 0,
+            differing = 0;
+          for (let j = 0; j < reference.length; j++) {
+            if (reference[j] < 1) covered++;
+            if (!(Math.abs(reference[j] - raw[i][j]) <= 2e-5)) differing++;
+          }
+          return { covered, differing, pixels: reference.length };
+        });
+      } finally {
+        hook(true);
+      }
+    }
+  );
+
   const failures = [...errors];
   // Keep an exact budget so unrelated placement/batching changes still fail.
   if (result.stats.drawCalls !== 130 || result.stats.instances !== 7803)
@@ -284,10 +451,20 @@ try {
         `${opening.name} physical attachment was ${opening.walkable}, expected ${opening.expected}`
       );
   }
+  for (const [i, cascade] of staticShadows.entries()) {
+    if (!cascade.covered) failures.push(`sun cascade ${i} has no casters`);
+    // Foliage cutout edges may sample alpha a hair apart; geometry must not.
+    if (cascade.differing > cascade.pixels * 2e-4)
+      failures.push(`sun cascade ${i}: ${cascade.differing} raw static shadow texels differ`);
+  }
   if (!hudText.draws) failures.push('changed HUD text did not redraw');
   if (hudText.uploads) failures.push(`changed HUD text uploaded ${hudText.uploads} canvases`);
   console.log(
-    JSON.stringify({ ok: failures.length === 0, ...result, hudText, errors: failures }, null, 2)
+    JSON.stringify(
+      { ok: failures.length === 0, ...result, hudText, staticShadows, errors: failures },
+      null,
+      2
+    )
   );
   if (failures.length) process.exitCode = 1;
 } finally {

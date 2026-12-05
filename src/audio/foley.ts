@@ -379,18 +379,18 @@ const intelCadences = new WeakMap<BaseAudioContext, AudioBuffer>();
 export function intelSiren(actx: BaseAudioContext): { node: GainNode; stop(): void } {
   const now = actx.currentTime;
   const level = 0.22; // audible warning, not gunfire-level sustained energy
-  let envelope = intelCadences.get(actx);
-  if (!envelope) {
-    envelope = actx.createBuffer(1, Math.round(actx.sampleRate * 1.5), actx.sampleRate);
-    const data = envelope.getChannelData(0);
+  const envelope = intelCadences.getOrInsertComputed(actx, (context): AudioBuffer => {
+    const rate = context.sampleRate;
+    const buffer = context.createBuffer(1, Math.round(rate * 1.5), rate);
+    const data = buffer.getChannelData(0);
     for (let i = 0; i < data.length; i++) {
-      const t = i / actx.sampleRate;
+      const t = i / rate;
       const pulse = t < 0.7 ? t : t - 0.7;
       // 0.5 s ON / 0.2 s OFF / 0.5 s ON / 0.3 s OFF, with click-free edges.
       data[i] = pulse >= 0.5 ? 0 : Math.min(1, pulse / 0.008, (0.5 - pulse) / 0.008);
     }
-    intelCadences.set(actx, envelope);
-  }
+    return buffer;
+  });
   const cadence = actx.createBufferSource();
   cadence.buffer = envelope;
   cadence.loop = true;

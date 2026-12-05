@@ -21,7 +21,6 @@ export interface PrototypeSpec {
   receiveShadow?: boolean;
   chunk?: boolean;
   maxDist?: number;
-  noPrepass?: boolean;
   /** Fold only the visual instances into the existing static batch of the same palette. */
   batchVisual?: boolean;
 }
@@ -38,7 +37,6 @@ export interface Prototype {
   receiveShadow: boolean;
   chunk: boolean;
   maxDist: number;
-  noPrepass: boolean;
   batchVisual: boolean;
   matrices: THREE.Matrix4[];
   masks: Array<InstanceMasks | null>;
@@ -180,11 +178,7 @@ export class Assembler {
     matrix: THREE.Matrix4 | null = null,
     opts: AssemblyOptions | null = null
   ): this {
-    let a = this._static.get(key);
-    if (!a) {
-      a = new Accum(`world:${key}`);
-      this._static.set(key, a);
-    }
+    const a = this._static.getOrInsertComputed(key, (name): Accum => new Accum(`world:${name}`));
     a.add(geo, this._x(matrix), opts);
     return this;
   }
@@ -211,12 +205,7 @@ export class Assembler {
    * the level is built.
    */
   cache(key: string, factory: () => THREE.BufferGeometry): THREE.BufferGeometry {
-    let g = this._geoCache.get(key);
-    if (!g) {
-      g = factory();
-      this._geoCache.set(key, g);
-    }
-    return g;
+    return this._geoCache.getOrInsertComputed(key, factory);
   }
 
   /** Merge a one-off geometry and free it immediately. */
@@ -270,7 +259,6 @@ export class Assembler {
       maxDist: spec.maxDist ?? 0,
       matrices: [],
       masks: [],
-      noPrepass: !!spec.noPrepass,
       batchVisual: spec.batchVisual ?? false,
     });
     return id;
@@ -413,20 +401,16 @@ export class Assembler {
         : null;
       source.dispose();
       if (visualSource !== source) visualSource?.dispose();
-      const buckets = new Map<number, number[]>();
-      if (p.chunk && n > 24) {
-        for (let i = 0; i < n; i++) {
-          const m = p.matrices[i];
-          const gx = Math.floor(m.elements[12] / CHUNK);
-          const gz = Math.floor(m.elements[14] / CHUNK);
-          const k = gx * 97 + gz;
-          let b = buckets.get(k);
-          if (!b) buckets.set(k, (b = []));
-          b.push(i);
-        }
-      } else {
-        buckets.set(0, [...Array(n).keys()]);
-      }
+      const indices = p.matrices.keys();
+      const buckets =
+        p.chunk && n > 24
+          ? Map.groupBy(indices, (i): number => {
+              const m = p.matrices[i];
+              const gx = Math.floor(m.elements[12] / CHUNK);
+              const gz = Math.floor(m.elements[14] / CHUNK);
+              return gx * 97 + gz;
+            })
+          : new Map([[0, indices.toArray()]]);
 
       // Opted-in props draw inside their palette's static batch; collision keeps the buckets.
       if (p.batchVisual) this.foldVisualProp(p, p.visualGeo ?? p.geo, visualBatches);
@@ -480,7 +464,6 @@ export class Assembler {
           im.userData.castShadow = p.castShadow;
           im.userData.receiveShadow = p.receiveShadow;
           im.userData.collision = false;
-          if (p.noPrepass) im.userData.owNoPrepass = true;
           let needColor = false;
           for (let j = 0; j < list.length; j++) if (p.masks[list[j]]) needColor = true;
           if (needColor) {
@@ -545,7 +528,6 @@ export class Assembler {
       !mesh ||
       !p.castShadow ||
       !p.receiveShadow ||
-      p.noPrepass ||
       p.maxDist ||
       palette?.surface === 'glass' ||
       opts?.localSpace ||

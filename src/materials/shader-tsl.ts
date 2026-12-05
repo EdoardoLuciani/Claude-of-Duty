@@ -150,6 +150,8 @@ function axisFrame(
   return { uv: coords.mul(scale).add(offset), sign: s, axis };
 }
 
+const cross2 = (a: Node<'vec2'>, b: Node<'vec2'>): Node<'float'> => a.x.mul(b.y).sub(a.y.mul(b.x));
+
 // Explicit gradients remain stable inside the divergent height march; sampling
 // the alpha of the authored albedo tile without grad chooses the wrong mip.
 function parallaxUV(
@@ -169,28 +171,36 @@ function parallaxUV(
   dy.assign(dFdy(uv0));
   const height = (at: Node<'vec2'>): Node<'float'> => texture(map, at).grad(dx, dy).a.oneMinus();
   If(depthNode.greaterThan(0).and(fade.greaterThan(0.001)), (): void => {
-    const nl = max(mix(float(maxLayers), 8, clamp(abs(vt.z), 0, 1)).mul(fade), 4).toVar();
-    const layer = float(1).div(nl).toVar();
-    const stepUv = vt.xy
+    const travel = vt.xy
       .div(max(abs(vt.z), 0.3))
-      .mul(depth)
+      .mul(depthNode)
       .mul(fade)
-      .mul(layer)
       .toVar();
+    // Invert the screen-to-UV gradients to measure the full relief offset in pixels.
+    // Keep the authored budget up close; don't march in subpixel increments.
+    const pixels = vec2(cross2(travel, dy), cross2(dx, travel))
+      .length()
+      .div(max(cross2(dx, dy).abs(), 1e-20));
+    const budget = max(mix(float(maxLayers), 8, clamp(abs(vt.z), 0, 1)).mul(fade), 4);
+    const nl = pixels.clamp(1, budget).toVar();
+    const layer = float(1).div(nl).toVar();
+    const stepUv = travel.mul(layer).toVar();
     const cur = float(0).toVar();
     const h = height(coords).toVar();
+    const lastHeight = float(0).toVar();
     Loop(48, ({ i }): void => {
       // Break appends itself to the TSL stack; returning it appends it twice.
       If(cur.greaterThanEqual(h).or(float(i).greaterThanEqual(nl)), (): void => {
         Break();
       });
+      lastHeight.assign(h);
       coords.subAssign(stepUv);
       h.assign(height(coords));
       cur.addAssign(layer);
     });
     const prev = coords.add(stepUv);
     const after = h.sub(cur);
-    const before = height(prev).sub(cur).add(layer);
+    const before = lastHeight.sub(cur).add(layer);
     // At a crossing after <= 0 and before >= 0. Negate both terms so the
     // epsilon guard cannot turn the negative denominator positive.
     const mixWeight = clamp(after.negate().div(max(before.sub(after), 0.0001)), 0, 1);
@@ -304,8 +314,8 @@ export function createSurfaceNodeMaterial(
     const baseUV = projected ? frame.uv : uv().mul(scale).add(offset);
     const dist = length(cameraPosition.sub(worldP));
     let coords = baseUV;
-    // Occlusion march follows the authored albedo height, with angle-dependent
-    // layer count and a distance fade. Triplanar uses the non-marching fallback.
+    // Occlusion march follows the authored albedo height, with layers scaled to the
+    // on-screen relief offset and a distance fade. Triplanar uses the non-marching fallback.
     if (p.parallax > 0 && p.uvMode === 'planar') {
       const view = p.localSpace
         ? normalize(modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz.sub(localP))
@@ -373,8 +383,8 @@ export function createSurfaceNodeMaterial(
           0,
           1
         ).mul(p.detile);
-        let weightA = float(1).sub(blend).add(alb.a.mul(0.6)).toVar();
-        let weightB = blend.add(alb2.a.mul(0.6)).toVar();
+        let weightA = float(1).sub(blend).toVar();
+        let weightB = blend.toVar();
         const threshold = max(weightA, weightB).sub(0.18);
         weightA = max(weightA.sub(threshold), 0).toVar();
         weightB = max(weightB.sub(threshold), 0).toVar();

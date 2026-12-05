@@ -227,20 +227,18 @@ export class Ragdoll {
     const map = new Map<string, number>();
     const mat = opts.transform ?? null;
     const _v = new THREE.Vector3();
+    const storePoint = (): number => {
+      const index = px.length;
+      px.push(_v.x);
+      py.push(_v.y);
+      pz.push(_v.z);
+      pm.push(0);
+      return index;
+    };
     const addPoint = (arr: XYZ): number => {
       _v.set(arr[0], arr[1], arr[2]);
       if (mat) _v.applyMatrix4(mat);
-      const k = vertexKey(_v.x, _v.y, _v.z);
-      let i = map.get(k);
-      if (i === undefined) {
-        i = px.length;
-        px.push(_v.x);
-        py.push(_v.y);
-        pz.push(_v.z);
-        pm.push(0);
-        map.set(k, i);
-      }
-      return i;
+      return map.getOrInsertComputed(vertexKey(_v.x, _v.y, _v.z), storePoint);
     };
 
     this.boneHead = new Int32Array(nb);

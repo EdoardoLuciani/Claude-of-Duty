@@ -96,20 +96,22 @@ export async function buildCollision(
   let collideTris = 0;
 
   function geometryFor(object: THREE.Mesh): THREE.BufferGeometry {
-    let geometry = simplified.get(object.geometry);
-    if (geometry) return geometry;
-    const ratio =
-      object instanceof THREE.InstancedMesh
-        ? INSTANCE_COLLISION_RATIO
-        : object.userData.surface === 'fabric'
-          ? STATIC_FABRIC_COLLISION_RATIO
-          : STATIC_COLLISION_RATIO;
-    geometry = simplifyGeometry(object.geometry, ratio);
-    if (!geometry.getAttribute('_solid')) {
-      geometry.setAttribute('_solid', new THREE.Float32BufferAttribute(solidIds(geometry).ids, 1));
-    }
-    simplified.set(object.geometry, geometry);
-    return geometry;
+    return simplified.getOrInsertComputed(object.geometry, (source): THREE.BufferGeometry => {
+      const ratio =
+        object instanceof THREE.InstancedMesh
+          ? INSTANCE_COLLISION_RATIO
+          : object.userData.surface === 'fabric'
+            ? STATIC_FABRIC_COLLISION_RATIO
+            : STATIC_COLLISION_RATIO;
+      const geometry = simplifyGeometry(source, ratio);
+      if (!geometry.getAttribute('_solid')) {
+        geometry.setAttribute(
+          '_solid',
+          new THREE.Float32BufferAttribute(solidIds(geometry).ids, 1)
+        );
+      }
+      return geometry;
+    });
   }
 
   visualScene.traverse((object): void => {
@@ -137,11 +139,13 @@ export async function buildCollision(
       collideTris += triangleCount(geometry) * object.count;
     } else {
       const part = geometry.clone().applyMatrix4(object.matrixWorld);
-      let group = staticGroups.get(groupKey);
-      if (!group) {
-        group = { surface, ballisticSurface, sheetThickness, parts: [], solidCount: 0 };
-        staticGroups.set(groupKey, group);
-      }
+      const group = staticGroups.getOrInsertComputed(groupKey, (): StaticGroup => ({
+        surface,
+        ballisticSurface,
+        sheetThickness,
+        parts: [],
+        solidCount: 0,
+      }));
       const ids = part.getAttribute('_solid');
       let count = 0;
       for (let i = 0; i < ids.count; i++) {

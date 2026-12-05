@@ -17,31 +17,13 @@ const saved = {
   dispose: captureMethod(KTX2Loader.prototype, 'dispose'),
   postMessage: captureMethod(WorkerPool.prototype, 'postMessage'),
 };
-interface Pending<T> {
-  promise: Promise<T>;
-  resolve(value: T | PromiseLike<T>): void;
-  reject(reason?: unknown): void;
-}
-function pending<T>(): Pending<T> {
-  let resolve: Pending<T>['resolve'] = (): never => {
-    throw Error('pending promise not initialized');
-  };
-  let reject: Pending<T>['reject'] = (): never => {
-    throw Error('pending promise not initialized');
-  };
-  const promise = new Promise<T>((yes, no): void => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
 const tick = (): Promise<void> =>
   new Promise((resolve): void => {
     setImmediate(resolve);
   });
 const renderer = { hasFeature: (name: string): boolean => name === 'texture-compression-bc' };
-const downloads = new Map<string, Pending<Response>>(),
-  jobs: (Pending<MessageEvent<unknown>> & { id: number })[] = [],
+const downloads = new Map<string, PromiseWithResolvers<Response>>(),
+  jobs: (PromiseWithResolvers<MessageEvent<unknown>> & { id: number })[] = [],
   parsers: number[] = [],
   decoders = new Set<KTX2Loader>();
 function gltf(
@@ -69,7 +51,7 @@ const buffer = (id: number): ArrayBuffer => new Uint8Array([id]).buffer;
 try {
   globalThis.fetch = Object.assign(
     (url: Parameters<typeof fetch>[0], options: Parameters<typeof fetch>[1]): Promise<Response> => {
-      const request = pending<Response>();
+      const request = Promise.withResolvers<Response>();
       assert(options?.signal);
       options.signal.addEventListener('abort', (): void => request.reject(new Error('aborted')), {
         once: true,
@@ -99,7 +81,7 @@ try {
         'buffer' in message &&
         message.buffer instanceof ArrayBuffer
     );
-    const job = pending<MessageEvent<unknown>>();
+    const job = Promise.withResolvers<MessageEvent<unknown>>();
     jobs.push({ id: new Uint8Array(message.buffer)[0], ...job });
     return job.promise;
   };

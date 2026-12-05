@@ -11,9 +11,11 @@ export interface Subsystem {
   // Some systems store their render provider here instead of a lifecycle hook.
   // Only the keyed render provider is dispatched by Engine.step().
   render?: unknown;
-  prewarmMaterials?(ctx: EngineContext): unknown;
+  /** Stage hidden material variants for the shared boot graph warm; return their cleanup. */
+  prewarmMaterials?(ctx: EngineContext): PrewarmCleanup | Promise<PrewarmCleanup>;
   dispose?(): void | Promise<void>;
 }
+type PrewarmCleanup = (() => void) | void;
 export type FrameHook = 'fixedUpdate' | 'update' | 'lateUpdate';
 export type LifecycleHook = keyof Subsystem;
 export interface SystemDescriptor {
@@ -127,13 +129,11 @@ export class Registry<
     return this.#order.length ? this.#order : this.resolve();
   }
 
+  #systemsWith = (method: LifecycleHook): Subsystem[] =>
+    this.ordered.filter((system): boolean => typeof system[method] === 'function');
+
   with(method: LifecycleHook): Subsystem[] {
-    let list = this.#cache.get(method);
-    if (!list) {
-      list = this.ordered.filter((system): boolean => typeof system[method] === 'function');
-      this.#cache.set(method, list);
-    }
-    return list;
+    return this.#cache.getOrInsertComputed(method, this.#systemsWith);
   }
 
   invalidate(): void {

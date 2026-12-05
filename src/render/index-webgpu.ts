@@ -1,5 +1,5 @@
 import { Mesh, InstancedMesh } from 'three';
-import type { BufferGeometry, Camera, Material, Object3D, Texture } from 'three';
+import type { BufferGeometry, Camera, LightShadow, Material, Object3D, Texture } from 'three';
 import type { MaterialEventMap, PerspectiveCamera, Scene } from 'three';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { lightPosition, lightTargetPosition, sharedUniformGroup, uniform } from 'three/tsl';
@@ -24,9 +24,12 @@ import { StableCSMShadowNode } from './csm-webgpu.ts';
 import { IndirectFill } from './indirect-webgpu.ts';
 import { createGradeLut } from './lut.ts';
 import { createHdrMeter } from './meter-webgpu.ts';
+import { StaticShadowPass } from './static-shadows-webgpu.ts';
+import type { StaticShadowCaster } from './static-shadows-webgpu.ts';
 import { VIEW_LIGHTING, updateViewLighting } from './view-lighting.ts';
 import { createVolumetricShadow } from './volumetric-shadow.ts';
 import { warmFrame } from './warm-frame.ts';
+import { compilePipelinesAsync } from './webgpu-device.ts';
 import { createWebGpuRenderer } from './webgpu-device.ts';
 import { createWorldViewPipeline } from './webgpu-pipeline.ts';
 import type { FogInputs, PipelineOptions, PostPass } from './webgpu-pipeline.ts';
@@ -50,6 +53,11 @@ interface RegisteredLight {
 }
 type RenderGraph = ReturnType<typeof createWorldViewPipeline>;
 type GroupedPositionNode = UniformNode<unknown, unknown>;
+
+/** Layer 1 membership: the prepass and the sun's shadow casters. */
+function writesOpaqueDepth(material: Material): boolean {
+  return !material.transparent && material.depthWrite;
+}
 
 function copyDirectional(target: DirectionalLight, source: DirectionalLight): void {
   target.color.copy(source.color);
@@ -95,6 +103,8 @@ export class RenderSystem {
   _graph: RenderGraph | null = null;
   _meterPass: ReturnType<typeof createHdrMeter> | null = null;
   _lightsReady: boolean = false;
+  _staticCasters: readonly StaticShadowCaster[] = [];
+  _staticShadows: StaticShadowPass | null = null;
   _size: Vector2 = new Vector2();
   // Sky lights remain authored data. Render through stable key/secondary IDs
   // so a sun/moon handoff changes values, not every lit shader's topology.
@@ -283,10 +293,10 @@ export class RenderSystem {
     if (Array.isArray(material)) {
       for (const entry of material) this.indirect.patch(entry);
     } else this.indirect.patch(material);
-    const opaque = Array.isArray(material)
-      ? material.every((entry): boolean => !entry.transparent)
-      : !material.transparent;
-    if (opaque && !mesh.userData.owNoPrepass) mesh.layers.enable(1);
+    const prepass = Array.isArray(material)
+      ? material.every(writesOpaqueDepth)
+      : writesOpaqueDepth(material);
+    if (prepass) mesh.layers.enable(1);
     else mesh.layers.disable(1);
   };
 
@@ -321,7 +331,7 @@ export class RenderSystem {
     ctx.scene.traverseVisible(this._tagPrepassMesh);
     this._syncSun(ctx);
     const shadowNode = this.activeSun.shadow.shadowNode;
-    if (shadowNode instanceof StableCSMShadowNode) shadowNode.refreshCameraFrustums();
+    if (shadowNode instanceof StableCSMShadowNode) shadowNode.prepareCascades();
     this.indirect.update(this.activeSun, ctx.get('sky'));
     updateViewLighting(this, ctx);
     ctx.viewScene.traverseVisible(this._tagViewMesh);
@@ -330,7 +340,13 @@ export class RenderSystem {
     this._fogFrame.value = ctx.time.frame;
     graph.exposure.value = this._exposure * 2 ** -this.settings.exposureBias;
     this.renderer.setRenderTarget(null);
+    // Transforms are final here; walk each scene once instead of once per pass.
+    const { scene, viewScene } = ctx;
+    scene.updateMatrixWorld();
+    viewScene.updateMatrixWorld();
+    scene.matrixWorldAutoUpdate = viewScene.matrixWorldAutoUpdate = false;
     graph.render();
+    scene.matrixWorldAutoUpdate = viewScene.matrixWorldAutoUpdate = true;
     this._updateExposure(ctx.time.dt);
   }
 
@@ -395,20 +411,11 @@ export class RenderSystem {
   removeLight(light: DirectionalLight | PointLight): void {
     this.lights = this.lights.filter((l): boolean => l.light !== light);
   }
-  async prewarmLightShadow(
-    light: DirectionalLight | SpotLight
-  ): ReturnType<RenderSystem['warmGraph']> {
-    const { autoUpdate, needsUpdate } = light.shadow;
-    try {
-      // Actual forward/MRT/shadow variants, including the caller's skinned
-      // stand-in. Zero draw ranges: no geometry, clock/RNG or light-ID changes.
-      light.shadow.autoUpdate = true;
-      light.shadow.needsUpdate = true;
-      return await this.warmGraph();
-    } finally {
-      light.shadow.autoUpdate = autoUpdate;
-      light.shadow.needsUpdate = needsUpdate;
-    }
+  /** World casters whose sun-shadow depth bypasses Three; see StaticShadowPass. */
+  setStaticShadowCasters(casters: readonly StaticShadowCaster[]): void {
+    this._staticShadows?.dispose();
+    this._staticShadows = null;
+    this._staticCasters = casters;
   }
   setEnvMap(texture: Texture): void {
     this.ctx.scene.environment = texture;
@@ -446,10 +453,6 @@ export class RenderSystem {
       this._releaseGraph();
     };
   }
-  /** True while the production graph exists, i.e. warmGraph() can run. */
-  hasGraph(): boolean {
-    return this._graph !== null;
-  }
   warmGraph(): Promise<{ ms: number; geometries: number; frameUnchanged: boolean }> {
     this._warmTask = this._warmGraphFrames();
     return this._warmTask;
@@ -460,6 +463,7 @@ export class RenderSystem {
     const graph = this._graph;
     if (!graph) throw new Error('[render] graph must be created before warmup');
     const saved: Array<[Mesh, boolean, boolean, number]> = [];
+    const lightShadows: Array<[LightShadow, boolean, boolean]> = [];
     const ranges = new Map<BufferGeometry, [number, number]>();
     const target = this.renderer.getRenderTarget();
     const camera = this.ctx.camera;
@@ -517,6 +521,19 @@ export class RenderSystem {
     // native graph without any world/view geometry, simulation or RNG.
     for (const scene of [this.ctx.scene, this.ctx.viewScene])
       scene.traverse((object): void => {
+        // Redraw on-demand shadow maps too, so every staged caster gets its
+        // variants in each light's shadow pass, e.g. the flashlight's.
+        if (
+          object.castShadow &&
+          (object instanceof DirectionalLight ||
+            object instanceof SpotLight ||
+            object instanceof PointLight)
+        ) {
+          const shadow = object.shadow;
+          lightShadows.push([shadow, shadow.autoUpdate, shadow.needsUpdate]);
+          shadow.autoUpdate = shadow.needsUpdate = true;
+          return;
+        }
         if (!isMesh(object)) return;
         const mesh = object;
         if (!Array.isArray(mesh.material) && !mesh.material.visible) return;
@@ -537,21 +554,24 @@ export class RenderSystem {
       // TRAA uses 32 jitter phases. Complete the cycle so gameplay starts
       // at the same phase as a cold graph, without resetting private fields.
       const frames = graph.taaPass ? 32 : 2;
-      for (let i = 0; i < frames; i++) {
-        // Prime pipeline/TAA callbacks before any scene shader is built. Its
-        // velocity node must already reference the unjittered projection.
-        if (i === 0) for (const [pass] of passFlags) pass.opaque = pass.transparent = false;
-        else
-          for (const [pass, opaque, transparent] of passFlags) {
-            pass.opaque = opaque;
-            pass.transparent = transparent;
-          }
-        await warmFrame(
-          (): void => graph.render(),
-          this._warmAbort.signal,
-          started + WARM_GRAPH_TIMEOUT_MS
-        );
-      }
+      // Native pipelines compile in parallel while the jitter cycle draws.
+      await compilePipelinesAsync(this.renderer, async (): Promise<void> => {
+        for (let i = 0; i < frames; i++) {
+          // Prime pipeline/TAA callbacks before any scene shader is built. Its
+          // velocity node must already reference the unjittered projection.
+          if (i === 0) for (const [pass] of passFlags) pass.opaque = pass.transparent = false;
+          else
+            for (const [pass, opaque, transparent] of passFlags) {
+              pass.opaque = opaque;
+              pass.transparent = transparent;
+            }
+          await warmFrame(
+            (): void => graph.render(),
+            this._warmAbort.signal,
+            started + WARM_GRAPH_TIMEOUT_MS
+          );
+        }
+      });
     } catch (error) {
       this._warmAbort.abort(error);
       if (!this._disposing) this.ctx.engine.fail('render', 'prewarm', error);
@@ -567,6 +587,10 @@ export class RenderSystem {
         object.layers.mask = mask;
       }
       for (const [geometry, [start, count]] of ranges) geometry.setDrawRange(start, count);
+      for (const [shadow, autoUpdate, needsUpdate] of lightShadows) {
+        shadow.autoUpdate = autoUpdate;
+        shadow.needsUpdate = needsUpdate;
+      }
       // The pinned TRAA node attaches these runtime helpers, though its public
       // declaration omits them. Keep the rest of the graph type inferred.
       const taaPass = graph.taaPass;
@@ -589,6 +613,14 @@ export class RenderSystem {
       this.renderer.shadowMap.enabled = shadows;
       this.renderer.setRenderTarget(target);
     }
+    // The warm drew every caster, so Three's geometry buffers and the cascade
+    // targets exist; capture the casters with their draw ranges restored.
+    const csm = this.activeSun.shadow.shadowNode;
+    if (!this._staticShadows && this._staticCasters.length && csm instanceof StableCSMShadowNode) {
+      const pass = new StaticShadowPass(this.renderer, csm, this._staticCasters);
+      await pass.install();
+      this._staticShadows = pass;
+    }
     return {
       ms: Math.round(performance.now() - started),
       geometries: ranges.size,
@@ -596,10 +628,7 @@ export class RenderSystem {
     };
   }
 
-  async prewarmMaterials(): Promise<{
-    ok: true;
-    graphWarm: { ms: number; geometries: number; frameUnchanged: boolean };
-  }> {
+  prewarmMaterials(): void {
     // Warm the same stable sky proxy and CSM/light variants as gameplay.
     this._syncSun(this.ctx);
     const key = this.activeSun;
@@ -613,8 +642,7 @@ export class RenderSystem {
     if (!meter) throw new Error('[render] HDR meter was not created');
     meter.warm();
     // Direct scene compiles use a different context from the production passes.
-    // The zero-range graph warm below covers world/view, CSM, MRT and post.
-    return { ok: true, graphWarm: await this.warmGraph() };
+    // prewarm() then covers world/view, CSM, MRT and post with one graph warm.
   }
   async dispose(): Promise<void> {
     this._disposing = true;
@@ -636,6 +664,8 @@ export class RenderSystem {
       slot.light.removeFromParent();
       slot.light.dispose();
     }
+    this._staticShadows?.dispose();
+    this._staticShadows = null;
     for (const light of [this._skyKey, this._skySecondary]) {
       light.shadow.shadowNode?.dispose();
       light.shadow.dispose();
