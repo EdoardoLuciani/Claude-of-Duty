@@ -6,6 +6,7 @@ import type { ViewModel } from '../weapons/viewmodel.ts';
 import { stageFirefight } from './ai-stage.ts';
 import { field } from './diagnostic-values.ts';
 import { stageFxBurst, stopFxBurst } from './fx-stage.ts';
+import type { LuxSample } from './lux-meter.ts';
 import { rendererCounters } from './render-info.ts';
 
 type ShotOptions = NonNullable<Parameters<WeaponSystem['debugPose']>[1]>;
@@ -301,6 +302,7 @@ function shotRenderInfo(engine: Engine): {
 
 declare global {
   interface Window {
+    __MEASURE_LUX__?: (sample: LuxSample) => Promise<number>;
     __SHOTS__?: typeof SHOTS;
     __APPLY_SHOT__?: (name: string, options?: unknown) => ShotResult;
     __RENDER_INFO__?: ReturnType<typeof shotRenderInfo> | null;
@@ -470,5 +472,10 @@ export function installShotApi(
     requestAnimationFrame(info);
   }
 
-  return { pump: window.__PUMP__, present: window.__PRESENT__, lockstep };
+  const pump = window.__PUMP__;
+  if (capture && lockstep) {
+    window.__MEASURE_LUX__ = async (sample): Promise<number> =>
+      (await import('./lux-meter.ts')).measureLux(engine, pump, sample);
+  }
+  return { pump, present: window.__PRESENT__, lockstep };
 }

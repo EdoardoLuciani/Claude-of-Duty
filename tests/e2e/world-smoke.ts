@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
+import type { PointLight } from 'three';
+
 import type { StableCSMShadowNode } from '../../src/render/csm-webgpu.ts';
 import type { WorldSystem } from '../../src/world/index.ts';
 import { ensureDevServer, launchChromium, stopDevServer } from '../../tools/lib/browser-harness.ts';
@@ -422,7 +424,47 @@ try {
     }
   );
 
+  const photometry = await page.evaluate(
+    async (): Promise<{ radianceRatio: number; distanceRatio: number }> => {
+      const meter = window.__MEASURE_LUX__,
+        engine = window.__ENGINE__;
+      if (!engine || !meter || !window.__APPLY_SHOT__) throw Error('lux capture unavailable');
+      window.__APPLY_SHOT__('bulbRoom');
+      const lamps = engine.ctx.get('world').practicals.map((p): PointLight => p.light);
+      const eye = engine.camera.position;
+      const bulb = lamps.reduce((a, b): PointLight =>
+        b.position.distanceTo(eye) < a.position.distanceTo(eye) ? b : a
+      );
+      const saved = lamps.map((l): number => l.intensity);
+      const below = (r: number, reflectance = 0.18): Promise<number> =>
+        meter({ position: [bulb.position.x, bulb.position.y - r, bulb.position.z], reflectance });
+      try {
+        for (const light of lamps) light.intensity = 0;
+        const nearBg = await below(1),
+          farBg = await below(2);
+        bulb.intensity = 1;
+        const near = await below(1),
+          far = await below(2);
+        const white = await below(1, 0.9);
+        const range = (r: number): number => (1 - (r / bulb.distance) ** 4) ** 2;
+        return {
+          // Undo the meter's division by reflectance to compare the HDR signals.
+          radianceRatio: (white * 0.9) / (near * 0.18),
+          distanceRatio: (((near - nearBg) / (far - farBg)) * range(2)) / range(1),
+        };
+      } finally {
+        lamps.forEach((light, i): void => {
+          light.intensity = saved[i];
+        });
+      }
+    }
+  );
+
   const failures = [...errors];
+  if (!(Math.abs(photometry.radianceRatio / 5 - 1) <= 0.01))
+    failures.push('neutral card radiance is not proportional to reflectance');
+  if (!(Math.abs(photometry.distanceRatio / 4 - 1) <= 0.03))
+    failures.push('isolated practical does not follow inverse-square attenuation');
   // Keep an exact budget so unrelated placement/batching changes still fail.
   if (result.stats.drawCalls !== 130 || result.stats.instances !== 7803)
     failures.push('world draw/instance budget changed');
@@ -460,7 +502,14 @@ try {
   if (hudText.uploads) failures.push(`changed HUD text uploaded ${hudText.uploads} canvases`);
   console.log(
     JSON.stringify(
-      { ok: failures.length === 0, ...result, hudText, staticShadows, errors: failures },
+      {
+        ok: failures.length === 0,
+        ...result,
+        hudText,
+        staticShadows,
+        photometry,
+        errors: failures,
+      },
       null,
       2
     )
