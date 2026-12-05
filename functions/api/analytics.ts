@@ -1,23 +1,14 @@
-import { ANALYTICS_ORIGIN, isGameEvent } from '../../src/core/analytics.ts';
+const EVENTS = new Set(['landing_viewed', 'game_started']);
 
 type AnalyticsContext = {
   request: Request;
-  env: {
-    GAME_ANALYTICS: {
-      writeDataPoint(point: { blobs: string[] }): void;
-    };
-  };
+  // Bound only on production; previews and local runs accept and drop events.
+  env: { GAME_ANALYTICS?: { writeDataPoint(point: { blobs: string[] }): void } };
 };
 
-export function onRequest({ request, env }: AnalyticsContext): Response {
-  const url = new URL(request.url);
-  if (url.origin !== ANALYTICS_ORIGIN) return new Response(null, { status: 404 });
-  if (request.method !== 'POST')
-    return new Response(null, { status: 405, headers: { Allow: 'POST' } });
-  if (request.headers.get('Origin') !== url.origin) return new Response(null, { status: 403 });
-
-  const event = url.searchParams.get('event');
-  if (!isGameEvent(event)) return new Response(null, { status: 400 });
-  env.GAME_ANALYTICS.writeDataPoint({ blobs: [event] });
+export function onRequestPost({ request, env }: AnalyticsContext): Response {
+  const event = new URL(request.url).searchParams.get('event');
+  if (event === null || !EVENTS.has(event)) return new Response(null, { status: 400 });
+  env.GAME_ANALYTICS?.writeDataPoint({ blobs: [event] });
   return new Response(null, { status: 204 });
 }

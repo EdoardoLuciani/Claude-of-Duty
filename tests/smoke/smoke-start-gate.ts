@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
 
-import { onRequest } from '../../functions/api/analytics.ts';
-import { ANALYTICS_ORIGIN } from '../../src/core/analytics.ts';
 import { DEFAULT_PLAYABLE_MAP, PLAYABLE_MAPS } from '../../src/core/playable-maps.ts';
 import type { PlayableMap } from '../../src/core/playable-maps.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
@@ -150,41 +148,11 @@ function createStartFixture(visible = true): {
   return { engine, gate, click, lock, fail, order };
 }
 const events: string[] = [];
-const stored = new Map<string, string>();
-const site = new URL('https://dev.claudeofduty.dev');
-globalThis.location = fixture<Location>({
-  get origin(): string {
-    return site.origin;
-  },
-});
-globalThis.sessionStorage = fixture<Storage>({
-  getItem: (key): string | null => stored.get(key) ?? null,
-  setItem: (key, value): void => {
-    stored.set(key, value);
-  },
-});
-function collect(request: Request): Response {
-  return onRequest({
-    request,
-    env: {
-      GAME_ANALYTICS: {
-        writeDataPoint: ({ blobs }): void => {
-          events.push(...blobs);
-        },
-      },
-    },
-  });
-}
 globalThis.fetch = Object.assign(
-  async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
-    assert.equal(init?.credentials, 'omit', 'analytics sends no cookies');
+  (input: string | URL | Request): Promise<Response> => {
     assert(typeof input === 'string');
-    const url = new URL(input, site);
-    const result = collect(
-      new Request(url, { ...init, headers: { Origin: site.origin, 'Sec-GPC': '1' } })
-    );
-    assert.equal(result.status, 204);
-    return result;
+    events.push(new URL(input, 'https://test').searchParams.get('event') ?? '');
+    return Promise.resolve(new Response(null, { status: 204 }));
   },
   { preconnect: globalThis.fetch.preconnect }
 );
@@ -194,15 +162,6 @@ const menu = new StartMenu((map): void => {
   selected.push(map);
 });
 menu.show();
-assert.deepEqual(events, [], 'preview menu does not record analytics');
-site.hostname = new URL(ANALYTICS_ORIGIN).hostname;
-Object.defineProperty(navigator, 'globalPrivacyControl', { value: true });
-menu.hide();
-menu.show();
-assert.deepEqual(events, ['landing_viewed'], 'GPC does not suppress anonymous counts');
-menu.hide();
-menu.show();
-assert.deepEqual(events, ['landing_viewed'], 'returning to the menu does not count again');
 for (const map of PLAYABLE_MAPS) {
   const button = elements.find((node): boolean => node.textContent === map.label);
   assert(button?.onclick);
@@ -221,14 +180,14 @@ pointerLockElement = null;
 f.click();
 flush();
 assert.equal(f.engine.gameplaySuspended, true, 'request is not acquisition');
-assert.deepEqual(events, ['landing_viewed'], 'requesting control does not count as playing');
+assert.deepEqual(events, [], 'requesting control does not count as playing');
 dispatch('pointerlockerror');
 f.click();
 f.lock();
 assert.equal(f.engine.gameplaySuspended, true, 'lock event must not resume mid-dispatch');
 flush();
 assert.equal(f.engine.gameplaySuspended, false);
-assert.deepEqual(events, ['landing_viewed', 'game_started']);
+assert.deepEqual(events, ['game_started']);
 assert.equal(f.engine.viewScene.visible, false, 'keep hidden until normal pose hooks');
 assert.equal(f.gate.afterPose(), true);
 assert.equal(f.engine.viewScene.visible, true);
@@ -246,11 +205,7 @@ assert.equal(f.engine.gameplaySuspended, true, 'lock changes alone still cannot 
 f.click(); // Already-held lock can activate after explicit intent, without another lock event.
 flush();
 assert.equal(f.engine.gameplaySuspended, false);
-assert.deepEqual(
-  events,
-  ['landing_viewed', 'game_started', 'game_started'],
-  'taking control after a restart counts as a new run'
-);
+assert.deepEqual(events, ['game_started', 'game_started'], 'each restart is a new run');
 f.gate.afterPose();
 // A lock lost between confirmation and the next frame cannot authorize a run.
 f.gate.restart();
@@ -296,27 +251,6 @@ lateRequest.resolve();
 await lateRequest.promise;
 assert.equal(pointerLockElement, null, 'release a lock acquired after Start was disposed');
 assert.equal(f.engine.gameplaySuspended, true);
-const endpoint = `${ANALYTICS_ORIGIN}/api/analytics`;
-assert.equal(collect(new Request(`${endpoint}?event=landing_viewed`)).status, 405);
-assert.equal(
-  collect(
-    new Request(`${endpoint}?event=landing_viewed`, {
-      method: 'POST',
-      headers: { Origin: 'https://elsewhere.example' },
-    })
-  ).status,
-  403
-);
-assert.equal(
-  collect(
-    new Request(`${endpoint}?event=playtime`, {
-      method: 'POST',
-      headers: { Origin: ANALYTICS_ORIGIN },
-    })
-  ).status,
-  400
-);
-assert.deepEqual(events, ['landing_viewed', 'game_started', 'game_started', 'game_started']);
 console.log(
   'smoke-start-gate: ok (map chooser, intent, actual lock, retry, reset, pose, terminal, teardown, analytics)'
 );

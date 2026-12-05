@@ -56,7 +56,6 @@ export class StartMenu {
   show(): void {
     this.panel.showModal();
     this.firstChoice.focus();
-    recordGameEvent('landing_viewed');
   }
 
   hide(): void {

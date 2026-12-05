@@ -1,5 +1,6 @@
 import { AiSystem } from './ai/index.ts';
 import { AudioSystem } from './audio/index.ts';
+import { recordGameEvent } from './core/analytics.ts';
 import { createConfig, QUALITY_PRESETS } from './core/config.ts';
 import type { RuntimeConfig } from './core/config.ts';
 import { Engine } from './core/engine.ts';
@@ -235,6 +236,7 @@ if (capture) {
 } else {
   window.__STARTUP__.complete();
   startMenu?.show();
+  recordGameEvent('landing_viewed');
 }
 
 if (import.meta.hot) {
