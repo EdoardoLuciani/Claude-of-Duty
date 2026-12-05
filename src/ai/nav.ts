@@ -125,6 +125,14 @@ export class SurfaceNav {
   private readonly staged: NavRoute = { points: [], ladderSteps: [] };
   worker: AttachmentQueries | null = null;
   repeatState = true;
+  private static initPromise: Promise<void> | undefined;
+
+  static prefetch(): void {
+    // Recast's guard only covers completed init. Share the in-flight promise,
+    // observing early rejection without swallowing it for load().
+    void (this.initPromise ??= init()).catch((): void => {});
+  }
+
   static async load(
     buffer: ArrayBuffer | ArrayBufferView,
     physics: NavPhysics
@@ -132,7 +140,7 @@ export class SurfaceNav {
     const start = performance.now();
     const bake = unpackNav(buffer),
       decoded = performance.now();
-    await init();
+    await (this.initPromise ??= init());
     const ready = performance.now(),
       { navMesh } = importNavMesh(bake.nav);
     try {

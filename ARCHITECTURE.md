@@ -209,6 +209,8 @@ components with and without ladder links, plus cover records, and binds live Det
 The world validator checks provenance, format, records and imported links offline and verifies
 that the baked walking components match the imported mesh.
 It checks both the content-hashed filename and the manifest's navigation digest; the payload does not carry a second digest.
+Survival starts Recast initialization alongside world loading and awaits it when importing nav.
+Training does not initialize Recast.
 Optional world-space range station and target-face markers come from the loaded manifest via
 `WorldQueries`; runtime range and FX code do not import
 authoring coordinates. Preserve instancing/masks; never author separate collision

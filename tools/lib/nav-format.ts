@@ -312,8 +312,6 @@ export function navigationComponents(mesh: NavMesh, walkingOnly = false): Map<nu
   return new Map(refs.map((ref, i): [number, number] => [ref, root(i) + 1]));
 }
 
-/** One offline-baked surface authority. No grid, online bake or fallback solver. */
-
 export function packNav(
   metadata: PackMetadata,
   nav: Uint8Array,
