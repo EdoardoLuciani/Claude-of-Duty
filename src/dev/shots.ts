@@ -65,7 +65,7 @@ interface ShotDefinition {
   doc: string;
 }
 
-export const SHOTS: Record<string, ShotDefinition> = {
+const SHOTS: Record<string, ShotDefinition> = {
   // ---- environment / lighting ----
   hero: {
     pos: [12, 1.75, 18],
