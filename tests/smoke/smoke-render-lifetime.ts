@@ -4,6 +4,9 @@ import { screenUV, texture } from 'three/tsl';
 import {
   Scene,
   PerspectiveCamera,
+  RedFormat,
+  RGFormat,
+  RGBAFormat,
   RenderTarget,
   RTTNode,
   TextureNode,
@@ -15,7 +18,11 @@ import { createWorldViewPipeline } from '../../src/render/webgpu-pipeline.ts';
 import { fixture } from '../lib/fixture.ts';
 import { captureMethod, renderFixture } from '../lib/render-fixture.ts';
 
-for (const taa of [false, true]) {
+for (const [gtao, taa] of [
+  [false, false],
+  [false, true],
+  [true, true],
+] as const) {
   const scene = new Scene(),
     view = new Scene(),
     camera = new PerspectiveCamera();
@@ -41,7 +48,7 @@ for (const taa of [false, true]) {
     return node.sample(screenUV).mul(1);
   };
   const graph = createWorldViewPipeline(renderFixture({}), scene, camera, view, camera, {
-    gtao: false,
+    gtao,
     bloomStrength: 0,
     taa,
     fog: ({ color }): Node<'vec4'> => {
@@ -53,9 +60,13 @@ for (const taa of [false, true]) {
   });
   assert.deepEqual(
     Object.keys(graph.prePass.getMRT()!.outputNodes).sort(),
-    taa ? ['linearDepth', 'output', 'velocity'] : ['linearDepth', 'output'],
-    'prepass publishes only normals, depth and optional temporal velocity'
+    taa ? ['output', 'velocity'] : ['output'],
+    'prepass needs no separate normal attachment'
   );
+  assert.equal(graph.prePass.renderTarget.textures.length, taa ? 2 : 1);
+  assert.equal(graph.linearDepth.value, graph.prePass.renderTarget.texture);
+  assert.equal(graph.linearDepth.value.format, gtao ? RGBAFormat : RedFormat);
+  if (taa) assert.equal(graph.prePass.getTexture('velocity').format, RGFormat);
   assert.equal(
     graph.worldPass.renderTarget.depthTexture,
     graph.prePass.renderTarget.depthTexture!,
