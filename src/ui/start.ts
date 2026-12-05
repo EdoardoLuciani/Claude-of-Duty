@@ -1,3 +1,4 @@
+import { recordGameEvent } from '../core/analytics.ts';
 import type { Engine } from '../core/engine.ts';
 import { PLAYABLE_MAPS } from '../core/playable-maps.ts';
 import type { PlayableMap } from '../core/playable-maps.ts';
@@ -184,6 +185,7 @@ export class StartGate {
       this.engine.ctx.get('player').setControlEnabled(true);
       this.waiting = false;
       this.panel.close();
+      recordGameEvent('game_started');
     });
   };
 
