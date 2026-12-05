@@ -7,7 +7,6 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VARIANTS } from '../../src/ai/soldier.ts';
 import { classifySpace } from '../../src/audio/ir.ts';
 import { ModelSystem } from '../../src/core/models.ts';
-import { bakeMasks } from '../../src/materials/masks.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
 import { solidIds } from '../../src/physics/solids.ts';
 import { fixture } from '../lib/fixture.ts';
@@ -22,7 +21,6 @@ function triangle(): THREE.BufferGeometry {
 const consumers = [
   (g: THREE.BufferGeometry): number => new StaticWorld().addMesh(new THREE.Mesh(g), undefined),
   (g: THREE.BufferGeometry): unknown => solidIds(g),
-  (g: THREE.BufferGeometry): unknown => bakeMasks(g),
 ];
 
 test('geometry consumers reject indices that cannot address a vertex', (): void => {

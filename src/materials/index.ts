@@ -1,4 +1,4 @@
-import type { BufferGeometry, Material } from 'three';
+import type { Material } from 'three';
 import { float, uniform, uv, vec3, vec4 } from 'three/tsl';
 import { Color, MeshStandardNodeMaterial, Vector3, Vector4 } from 'three/webgpu';
 import type { Renderer, Texture, Node } from 'three/webgpu';
@@ -10,7 +10,6 @@ import { bakeDetail, bakeMacro, bakeSurface } from './forge-tsl.ts';
 import type { SurfaceNode } from './forge-tsl.ts';
 import { LIBRARY, resolveName } from './library.ts';
 import type { BakeDefinition } from './library.ts';
-import { bakeMasks } from './masks.ts';
 import { DEFAULT_PARAMS } from './params.ts';
 import type {
   SurfaceParams,
@@ -289,12 +288,6 @@ export class MaterialSystemNode {
     };
   }
 
-  bakeMasks(
-    geometry: BufferGeometry,
-    opts: Parameters<typeof bakeMasks>[1]
-  ): ReturnType<typeof bakeMasks> {
-    return bakeMasks(geometry, opts);
-  }
   tune(
     material: MeshStandardNodeMaterial,
     changes: MaterialChanges = {}
