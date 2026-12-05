@@ -12,6 +12,7 @@ import { Health } from '../../src/player/health.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
 import { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { IndirectFill } from '../../src/render/indirect-webgpu.ts';
+import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
 import { Celestial } from '../../src/sky/celestial.ts';
 import { SkySystem } from '../../src/sky/index.ts';
 import { CLOCK } from '../../src/sky/tuning.ts';
@@ -214,32 +215,45 @@ fx._syncLighting(fxCtx);
 assert.equal(fx._sunFactor, sun.intensity / 4.3);
 assert.equal(fx._sunCol.x, sun.color.r * sun.intensity);
 
-// Native applies the legacy renderer practical gain (.55) in the world owner.
 // Power changes affect lamps and their emissive lenses, never interior bulbs.
-const lamp = new THREE.PointLight();
-const bulb = new THREE.PointLight();
+const lens = new MeshStandardNodeMaterial({ emissive: 0xffffff });
 const nightCtx = createTestContext({ providers: { sky: fixture<SkySystem>({ sunAltitude: -1 }) } });
 const world = fixture<WorldSystem>({
   setStreetlightPower: captureMethod(WorldSystem.prototype, 'setStreetlightPower'),
   updatePracticalLights: captureMethod(WorldSystem.prototype, 'updatePracticalLights'),
   ctx: nightCtx,
-  practicals: [
-    { light: lamp, street: true, day: 0, night: 14 },
-    { light: bulb, street: false, day: 1, night: 22 },
-  ],
-  lampLens: new MeshStandardNodeMaterial({ emissiveIntensity: 0 }),
-  _lampMix: -1,
-  _lampPower: -1,
+  root: new THREE.Group(),
+  practicals: [],
+  _material: (): typeof lens => lens,
 });
+WorldSystem.prototype._addLights.call(
+  world,
+  [
+    {
+      kind: 'street',
+      color: [1, 0.5, 0.2],
+      position: [0, 3, 0],
+      range: 12,
+      dayCd: 0,
+      nightCd: 250,
+    },
+    { kind: 'interior', color: [1, 1, 1], position: [4, 2, 0], range: 8, dayCd: 64, nightCd: 64 },
+  ],
+  { areaM2: 0.1, faceFraction: 0.5 }
+);
+const [{ light: lamp }, { light: bulb }] = world.practicals;
+const c = lamp.color;
+assert.ok(Math.abs(c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722 - 1) < 1e-12);
 world.setStreetlightPower(1);
-assert.equal(lamp.intensity, 14 * 0.55);
-assert.equal(bulb.intensity, 22 * 0.55);
+assert.equal(lamp.intensity, 250 / SCENE_LUX);
+assert.equal(lens.emissiveIntensity, lamp.intensity * 5);
+assert.equal(bulb.intensity, 64 / SCENE_LUX);
 world.setStreetlightPower(0);
 assert.equal(lamp.intensity, 0);
 assert.equal(world.lampLens!.emissiveIntensity, 0);
-assert.equal(bulb.intensity, 22 * 0.55);
+assert.equal(bulb.intensity, 64 / SCENE_LUX);
 assert.equal(lamp.visible, true, 'power cut does not remove a shader light slot');
 world.setStreetlightPower(1);
-assert.equal(lamp.intensity, 14 * 0.55);
+assert.equal(lamp.intensity, 250 / SCENE_LUX);
 
 console.log('day/night, outage and dark-sky authority smoke passed');

@@ -82,7 +82,7 @@ export function screenAngle(
   return Math.atan2(vy, vx);
 }
 
-/** Per-class signature; unknown weapons use rifle. Both spill lights use the same peak candela. */
+/** Per-class signature; unknown weapons use rifle. Both spill lights use the same peak scene intensity. */
 const MUZZLE_PROFILES = {
   rifle: { scale: 1.0, lobes: 3, jet: 1.0, light: 200, smoke: 1.0, temp: 1.0, sparks: 8 },
   carbine: { scale: 0.92, lobes: 3, jet: 0.9, light: 175, smoke: 0.9, temp: 1.02, sparks: 7 },
@@ -420,7 +420,7 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   }
 
   // World spill belongs to ctx.scene, separate from the first-person weapon light.
-  // Rifle reference peak is 36 cd before lightGain, with a 5*sc metre cutoff: Three's window
+  // Rifle reference peak is 36 scene units before lightGain, with a 5*sc metre cutoff: Three's window
   // (1-(d/cutoff)^4)^2 / d^2 confines the warm pool without bleaching distant walls.
   const peak = prof.light * lightGain * 0.18 * look.spill;
   const lp = o.lightPos ?? p;

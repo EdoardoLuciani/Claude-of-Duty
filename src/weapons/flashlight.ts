@@ -7,7 +7,7 @@ import { sampleMountedEmitter } from './viewmodel.ts';
 
 const FLASHLIGHT = Object.freeze({
   color: 0xfff7ec,
-  intensity: 144,
+  intensity: 144, // Authored scene intensity; the profiled beam has non-square falloff.
   range: 30,
   angle: 46 * DEG,
   penumbra: 0.58,

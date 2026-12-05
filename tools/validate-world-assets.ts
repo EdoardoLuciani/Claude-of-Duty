@@ -382,7 +382,22 @@ if (meta) {
     ),
     'building'
   );
+  if (
+    !(
+      meta.streetLens.areaM2 > 0 &&
+      meta.streetLens.faceFraction >= 0 &&
+      meta.streetLens.faceFraction <= 1
+    )
+  )
+    fail('invalid street diffuser area or face fraction');
   lights.forEach((light, index): void => {
+    if (
+      light.dayCd < 0 ||
+      light.nightCd < 0 ||
+      light.color.some((v): boolean => v < 0) ||
+      !light.color.some((v): boolean => v > 0)
+    )
+      fail(`manifest.lights[${index}] needs nonnegative candela and nonblack linear colour`);
     if (!['interior', 'street'].includes(light.kind))
       fail(`manifest.lights[${index}] has invalid kind`);
   });

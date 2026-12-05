@@ -143,13 +143,15 @@ export interface WorldManifest {
     drawCalls: number;
     collideTris: number;
   };
+  /** Shared diffuser: projected face area and authored visible fraction of nominal intensity. */
+  streetLens: { areaM2: number; faceFraction: number };
   lights: Array<{
     kind: string;
     position: ModelVec3;
     color: ModelVec3;
     range: number;
-    day: number;
-    night: number;
+    dayCd: number;
+    nightCd: number;
   }>;
   WORLD?: WorldMarkerData | undefined;
   query?: WorldQueryData | undefined;
