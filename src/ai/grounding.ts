@@ -115,7 +115,6 @@ export class GroundShadows {
     m.receiveShadow = false;
     m.renderOrder = 6; // after the opaque world, before the FX smoke
     m.name = name;
-    m.userData.owProbe = true;
     m.count = 0;
     m.visible = false;
     return m;

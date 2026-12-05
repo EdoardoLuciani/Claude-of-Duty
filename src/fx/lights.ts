@@ -20,7 +20,6 @@ export class LightPool {
       const l = new THREE.PointLight(0xffffff, 0, 14, 2);
       l.castShadow = false;
       l.visible = true;
-      l.userData.owProbe = true;
       scene.add(l);
       this.lights.push({
         light: l,
