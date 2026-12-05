@@ -91,17 +91,5 @@ The **Build playable artifact** workflow deploys `main` to Cloudflare Pages, kee
 same-repository PR a preview deployment, linked from the PR. Run manually, it builds a
 downloadable copy without publishing.
 
-`functions/api/analytics.ts` counts `landing_viewed` (page load reaches the map chooser) and
-`game_started` (player takes control of a run, restarts included) by event name only, with no
-cookies or IDs. Only production writes them: the `GAME_ANALYTICS` Analytics Engine binding
-(dataset `game_analytics`) is set in the Pages dashboard for the Production environment.
-
-```sql
-SELECT blob1 AS event, sum(_sample_interval) AS events
-FROM game_analytics
-WHERE timestamp >= NOW() - INTERVAL '1' DAY
-GROUP BY blob1
-```
-
 [Contributor guide](AGENTS.md) · [Engine architecture](ARCHITECTURE.md) ·
 [Asset and map editing](docs/assets.md)
