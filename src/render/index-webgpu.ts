@@ -331,7 +331,7 @@ export class RenderSystem {
     ctx.scene.traverseVisible(this._tagPrepassMesh);
     this._syncSun(ctx);
     const shadowNode = this.activeSun.shadow.shadowNode;
-    if (shadowNode instanceof StableCSMShadowNode) shadowNode.refreshCameraFrustums();
+    if (shadowNode instanceof StableCSMShadowNode) shadowNode.prepareCascades();
     this.indirect.update(this.activeSun, ctx.get('sky'));
     updateViewLighting(this, ctx);
     ctx.viewScene.traverseVisible(this._tagViewMesh);

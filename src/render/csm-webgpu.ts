@@ -1,3 +1,4 @@
+import { CSMFrustum } from 'three/addons/csm/CSMFrustum.js';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
 import {
@@ -41,7 +42,7 @@ import {
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  * THE SOFTWARE.
  */
-import { Matrix4, PCFShadowMap, DirectionalLight } from 'three/webgpu';
+import { Matrix4, PCFShadowMap, DirectionalLight, Vector3 } from 'three/webgpu';
 import type { DepthTexture, DirectionalLightShadow, Node } from 'three/webgpu';
 
 // PCF spans neighboring depth texels on a sloping receiver. Express the
@@ -121,12 +122,21 @@ const stablePCFShadowFilter = Fn<PCFArguments, Node<'float'>>(
   }
 );
 
-/** Cache only the CSM expression, never shader builds, values or shadow draws. */
+// An abrupt key-light change redraws every cascade so they never disagree.
+const LIGHT_CUT_ANGLE_COS = Math.cos((2 * Math.PI) / 180);
+// Keep PCF taps inside a retained map, not just the slice's corners.
+const COVER_MARGIN_TEXELS = 2;
+const _toMap = new Matrix4();
+const _slice = new CSMFrustum();
+const _corners = [_slice.vertices.near, _slice.vertices.far];
+const _sun = new Vector3();
 export class StableCSMShadowNode extends CSMShadowNode {
   declare _stableOutput: ReturnType<CSMShadowNode['setup']>;
   declare _stableFade: boolean;
   declare _stableCascades: number;
   _cameraProjection = new Matrix4();
+  _lastSun = new Vector3();
+  _nextFar = 0;
 
   override updateFrustums(): void {
     super.updateFrustums();
@@ -135,9 +145,47 @@ export class StableCSMShadowNode extends CSMShadowNode {
 
   // Called before the graph applies temporal jitter. Refit only real lens
   // changes, retaining the lights, split vectors and cached shader expression.
-  refreshCameraFrustums(): void {
-    if (this.camera && !this._cameraProjection.equals(this.camera.projectionMatrix))
-      this.updateFrustums();
+  // The first real frame redraws every map; warm frames drew them empty.
+  prepareCascades(): void {
+    const { camera, light } = this;
+    // Cold setup draws all maps with Three's defaults; setup() requires a sun.
+    if (!camera || !(light instanceof DirectionalLight)) return;
+    const refit = !this._cameraProjection.equals(camera.projectionMatrix);
+    if (refit) this.updateFrustums();
+    _sun.subVectors(light.target.position, light.position).normalize();
+    const refreshAll =
+      refit || this._nextFar === 0 || _sun.dot(this._lastSun) < LIGHT_CUT_ANGLE_COS;
+    this._lastSun.copy(_sun);
+    // ShadowNode advances shadow.matrix only when it draws. A skipped layer
+    // keeps its matching depth and transform for both world lighting and fog,
+    // so it is reusable exactly while that transform still covers its slice.
+    for (let i = 0; i < this.lights.length; i++) {
+      const shadow = this.lights[i].shadow;
+      if (shadow)
+        shadow.autoUpdate =
+          refreshAll ||
+          i === 0 ||
+          i === this._nextFar ||
+          !this._covers(i, shadow, camera.matrixWorld);
+    }
+    this._nextFar = refreshAll || this._nextFar + 1 >= this.lights.length ? 1 : this._nextFar + 1;
+  }
+
+  // Every corner of cascade i's current view slice lands inside its retained map.
+  _covers(
+    i: number,
+    shadow: Pick<DirectionalLightShadow, 'mapSize' | 'matrix'>,
+    cameraWorld: Matrix4
+  ): boolean {
+    // Directional shadow matrices are affine: one combined transform per slice.
+    this.frustums[i].toSpace(_toMap.multiplyMatrices(shadow.matrix, cameraWorld), _slice);
+    const margin = COVER_MARGIN_TEXELS / shadow.mapSize.x;
+    for (const corners of _corners)
+      for (const { x, y, z } of corners)
+        // Three's own fit can leave the far slice's tips past the far plane;
+        // a retained map shares that, so only test the sides and near plane.
+        if (x < margin || x > 1 - margin || y < margin || y > 1 - margin || z < 0) return false;
+    return true;
   }
 
   override setup(builder: NodeBuilder): ReturnType<CSMShadowNode['setup']> {

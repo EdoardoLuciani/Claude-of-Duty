@@ -266,8 +266,12 @@ depth tests; Temporal AA reads that depth after beauty, paired with prepass velo
 Ammo pickups share one Blender-authored opaque instanced case and a separate
 runtime-owned glow ring. Instances keep stable slots; the world camera's layer-1
 prepass callback validates their birth/reuse history.
-Refresh CSM frustums when the unjittered projection changes. Bias depends on slope/
-cascade texels. Fog borrows native cascade depth/matrices, adding no shadow draw.
+Refresh CSM frustums when the unjittered projection changes. After boot, redraw the nearest
+sun cascade each frame and rotate through the distant cascades. A lens change or abrupt
+change in key-light direction refreshes them together. Skipped cascades retain the matrix
+that produced their depth, and redraw as soon as that matrix no longer covers their current
+view slice. Bias depends on slope/cascade texels. Fog borrows those
+same depth/matrix pairs, adding no shadow draw.
 World meshes cast sun shadows through a raw WebGPU depth pass
 (`src/render/static-shadows-webgpu.ts`), not Three's per-draw path: Three clears each
 cascade and draws the dynamic casters with the static ones hidden, then the raw pass
