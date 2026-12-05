@@ -66,21 +66,15 @@ try {
   preview.hide();
   assert.equal(pistol.disposed, 1);
 
-  let reject: (error: Error) => void = (): never => {
-    throw Error('rejection not initialized');
-  };
+  const failedLoad = Promise.withResolvers<TrackedModel>();
   const current = model();
-  const stale = fixture((id): Promise<{ scene: THREE.Group; dispose(): void }> =>
-    id === 'rifle'
-      ? new Promise((_, fail): void => {
-          reject = fail;
-        })
-      : Promise.resolve(current)
+  const stale = fixture((id): Promise<TrackedModel> =>
+    id === 'rifle' ? failedLoad.promise : Promise.resolve(current)
   );
   const pending = stale.select('rifle', 'Rifle');
   await Promise.resolve();
   await stale.select('pistol', 'Pistol');
-  reject(missing);
+  failedLoad.reject(missing);
   await pending;
   assert.equal(stale.model, current, 'late model failure cannot clear a newer selection');
   assert.equal(current.disposed, 0);
@@ -122,17 +116,11 @@ try {
   configured.hide();
   assert.equal(configured.model, null);
 
-  let finish: (value: TrackedModel) => void = (): never => {
-    throw Error('not initialized');
-  };
+  let oldLoad = Promise.withResolvers<TrackedModel>();
   const oldConfig = model();
   const newConfig = model();
   const racing = fixture((_id, value): Promise<TrackedModel> =>
-    value === BASE_ATTACHMENTS
-      ? new Promise((resolve): void => {
-          finish = resolve;
-        })
-      : Promise.resolve(newConfig)
+    value === BASE_ATTACHMENTS ? oldLoad.promise : Promise.resolve(newConfig)
   );
   let resets = 0;
   racing.reset = (): void => {
@@ -141,16 +129,17 @@ try {
   const oldRequest = racing.select('rifle', 'Rifle', BASE_ATTACHMENTS);
   await Promise.resolve();
   await racing.select('rifle', 'Rifle', config);
-  finish(oldConfig);
+  oldLoad.resolve(oldConfig);
   await oldRequest;
   assert.equal(oldConfig.disposed, 1, 'late same-weapon draft is released');
   assert.equal(racing.model, newConfig, 'late draft cannot overwrite the latest config');
   assert.equal(resets, 1, 'rapid edits before the first clone loads still frame the weapon');
   const closedModel = model();
+  oldLoad = Promise.withResolvers<TrackedModel>();
   const closedRequest = racing.select('rifle', 'Rifle', BASE_ATTACHMENTS);
   await Promise.resolve();
   racing.hide();
-  finish(closedModel);
+  oldLoad.resolve(closedModel);
   await closedRequest;
   assert.equal(closedModel.disposed, 1, 'closing releases a late preview');
   assert.equal(racing.model, null, 'closed market cannot recreate previews');

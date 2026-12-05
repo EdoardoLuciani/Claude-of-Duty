@@ -167,11 +167,11 @@ self.onmessage = ({ data }: MessageEvent<ClientMessage>): void => {
       post({ type: 'ready' });
     } else if (data.type === 'queries') {
       for (const job of data.jobs) {
-        if (!queues.has(job.actor)) {
-          queues.set(job.actor, []);
-          actors.push(job.actor);
-        }
-        queues.get(job.actor)?.push({ ...job, queuedAt: performance.now() });
+        const queue = queues.getOrInsertComputed(job.actor, (actor): QueuedQuery[] => {
+          actors.push(actor);
+          return [];
+        });
+        queue.push({ ...job, queuedAt: performance.now() });
       }
       schedule();
     } else {

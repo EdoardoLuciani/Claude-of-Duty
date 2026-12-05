@@ -37,9 +37,8 @@ function emitted(): { pieces: Map<string, Piece>; w2Openings: BuildingInfo['faca
       .toArray()
       .map((v): string => v.toFixed(4))
       .join(',')}`;
-    const e = out.get(k) ?? { n: 0, x: box.min.x, z: box.min.z };
-    e.n++;
-    out.set(k, e);
+    const piece = out.getOrInsertComputed(k, (): Piece => ({ n: 0, x: box.min.x, z: box.min.z }));
+    piece.n++;
   };
   const A = new Assembler({
     materials: { get: (name): THREE.Material => Object.assign(new THREE.Material(), { name }) },
@@ -101,7 +100,7 @@ const near = ({ x, z }: Piece): boolean =>
   Math.abs(x - spec.x) < spec.w / 2 + 3 && Math.abs(z - spec.z) < spec.d / 2 + 3;
 let local = 0;
 const leaked: string[] = [];
-for (const k of new Set([...before.keys(), ...after.keys()])) {
+for (const k of new Set(before.keys()).union(after)) {
   const a = before.get(k);
   const b = after.get(k);
   if (a?.n === b?.n) continue;

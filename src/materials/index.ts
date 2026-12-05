@@ -169,8 +169,12 @@ export class MaterialSystemNode {
     const cacheKey = `${key}|${bake.size}|${bake.seed}|${bake.worldSize}|${bake.relief}|${bake.tintA ?? ''}|${bake.tintB ?? ''}|${(
       bake.param ?? []
     ).join('_')}`;
-    let set = this._sets.get(cacheKey);
-    if (set) return set;
+    return this._sets.getOrInsertComputed(cacheKey, (): MaterialTextureSet =>
+      this.#bakeTextureSet(key, bake)
+    );
+  }
+
+  #bakeTextureSet(key: keyof typeof LIBRARY, bake: BakeDefinition): MaterialTextureSet {
     const tintA = new Color(bake.tintA ?? 0xffffff);
     const tintB = new Color(bake.tintB ?? 0xffffff);
     const coords = uv(),
@@ -196,7 +200,7 @@ export class MaterialSystemNode {
       target.texture.anisotropy = this._anisotropy;
       this._targets.push(target);
     }
-    set = {
+    return {
       name: key,
       size: bake.size,
       worldSize: bake.worldSize,
@@ -204,8 +208,6 @@ export class MaterialSystemNode {
       normal: targets.normal.texture,
       orm: targets.orm.texture,
     };
-    this._sets.set(cacheKey, set);
-    return set;
   }
 
   get(name: string, opts: MaterialOptions = {}): MeshStandardNodeMaterial {
@@ -217,8 +219,16 @@ export class MaterialSystemNode {
         .sort(([a], [b]): number => (a < b ? -1 : a > b ? 1 : 0))
         .map(([k, value]): string => `${k}=${JSON.stringify(value)}`)
         .join(',');
-    const cached = this._materials.get(matKey);
-    if (cached) return cached;
+    return this._materials.getOrInsertComputed(matKey, (name): MeshStandardNodeMaterial =>
+      this.#createMaterial(key, name, opts)
+    );
+  }
+
+  #createMaterial(
+    key: keyof typeof LIBRARY,
+    matKey: string,
+    opts: MaterialOptions
+  ): MeshStandardNodeMaterial {
     const def = LIBRARY[key];
     if (def.three?.physical && opts.three?.physical === false)
       throw new Error(`[materials] "${key}" requires its authored physical material`);
@@ -259,7 +269,6 @@ export class MaterialSystemNode {
     mat.userData.owParams = p;
     mat.userData.owControls = controls;
     this._controls.set(mat, { params: p, controls, set });
-    this._materials.set(matKey, mat);
     return mat;
   }
 

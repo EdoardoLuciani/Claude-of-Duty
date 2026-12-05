@@ -107,12 +107,9 @@ export class Mixer {
   reverbReturn!: GainNode;
   /** Load the local audio-thread processor once per context; no silent fallback. */
   static prepare(actx: BaseAudioContext): Promise<void> {
-    let ready = preparedContexts.get(actx);
-    if (!ready) {
-      ready = actx.audioWorklet.addModule(new URL('./energy-worklet.ts', import.meta.url).href);
-      preparedContexts.set(actx, ready);
-    }
-    return ready;
+    return preparedContexts.getOrInsertComputed(actx, (context): Promise<void> =>
+      context.audioWorklet.addModule(new URL('./energy-worklet.ts', import.meta.url).href)
+    );
   }
 
   /**

@@ -180,13 +180,10 @@ export class WorldSystem {
   }
 
   _material(key: keyof typeof PALETTE): WorldMaterial {
-    let material = this._mats.get(key);
-    if (!material) {
-      const def = PALETTE[key];
-      material = this.materials.get(def.name, def.opts);
-      this._mats.set(key, material);
-    }
-    return material;
+    return this._mats.getOrInsertComputed(key, (name): WorldMaterial => {
+      const def = PALETTE[name];
+      return this.materials.get(def.name, def.opts);
+    });
   }
 
   // ----------------------------------------------------------------- lights --

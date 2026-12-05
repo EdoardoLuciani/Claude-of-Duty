@@ -73,10 +73,8 @@ const check: (ok: unknown, why: string) => asserts ok = (ok, why): asserts ok =>
   if (!ok) throw new Error(`[nav] ${why}`);
 };
 async function navHash(buffer: Uint8Array): Promise<string> {
-  return Array.from(
-    new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new Uint8Array(buffer).buffer)),
-    (b): string => b.toString(16).padStart(2, '0')
-  ).join('');
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', new Uint8Array(buffer).buffer);
+  return new Uint8Array(digest).toHex();
 }
 
 // The upstream importer uses unchecked memcpy. Check every tile's byte extent

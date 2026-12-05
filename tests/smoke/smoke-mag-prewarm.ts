@@ -114,12 +114,8 @@ system.ctx = createTestContext({
   providers: { render },
 });
 system.pickups = ammoPickupFixture(system);
-let loaded = (): void => {
-  throw Error('asset resolver missing');
-};
-system._restTask = new Promise<void>((resolve): void => {
-  loaded = resolve;
-});
+const { promise, resolve: loaded } = Promise.withResolvers<void>();
+system._restTask = promise;
 const pending = system.prewarmMaterials();
 await Promise.resolve();
 assert.equal(scene.children.length, 0, 'boot awaits deferred assets before staging');

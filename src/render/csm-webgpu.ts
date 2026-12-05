@@ -105,14 +105,10 @@ interface PCFNodes {
 const shadowFields = new WeakMap<CascadeShadow, PCFNodes>();
 const stablePCFShadowFilter = Fn<PCFArguments, Node<'float'>>(
   ({ depthTexture, shadowCoord, shadow, depthLayer }): Node<'float'> => {
-    let fields = shadowFields.get(shadow);
-    if (!fields) {
-      fields = {
-        mapSize: groupedReference('mapSize', 'vec2', shadow),
-        radius: groupedReference('radius', 'float', shadow),
-      };
-      shadowFields.set(shadow, fields);
-    }
+    const fields = shadowFields.getOrInsertComputed(shadow, (value): PCFNodes => ({
+      mapSize: groupedReference('mapSize', 'vec2', value),
+      radius: groupedReference('radius', 'float', value),
+    }));
     const radiusScaled = fields.radius.mul(vec2(1).div(fields.mapSize).x);
     const phi = interleavedGradientNoise(screenCoordinate.xy).mul(6.28318530718);
     const compare = (i: number): Node<'float'> => {

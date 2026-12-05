@@ -221,19 +221,18 @@ const CURVE_CACHE = new Map<string, Curve>();
  */
 export function saturationCurve(drive = 4, asym = 0): Curve {
   const key = `${drive.toFixed(2)}:${asym.toFixed(2)}`;
-  let c = CURVE_CACHE.get(key);
-  if (c) return c;
-  const n = 2048;
-  c = new Float32Array(n);
-  const k = 1 + drive;
-  const norm = Math.tanh(k);
-  for (let i = 0; i < n; i++) {
-    const x = (i / (n - 1)) * 2 - 1;
-    const xa = x + asym * x * x * (x < 0 ? -1 : 1) * 0.5;
-    c[i] = Math.tanh(k * xa) / norm;
-  }
-  CURVE_CACHE.set(key, c);
-  return c;
+  return CURVE_CACHE.getOrInsertComputed(key, (): Curve => {
+    const n = 2048;
+    const c = new Float32Array(n);
+    const k = 1 + drive;
+    const norm = Math.tanh(k);
+    for (let i = 0; i < n; i++) {
+      const x = (i / (n - 1)) * 2 - 1;
+      const xa = x + asym * x * x * (x < 0 ? -1 : 1) * 0.5;
+      c[i] = Math.tanh(k * xa) / norm;
+    }
+    return c;
+  });
 }
 
 export function shaper(
