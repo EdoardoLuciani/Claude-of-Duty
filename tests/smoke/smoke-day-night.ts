@@ -76,8 +76,7 @@ assert.equal(sky.hour, 3, 'capture default zero rate holds explicit time');
 // Zero owned directional light is authoritative: no daytime fallback.
 const moon = new THREE.DirectionalLight(0xaabbff, 0),
   sun = new THREE.DirectionalLight(0xffeeaa, 3);
-const keyProxy = new THREE.DirectionalLight(),
-  secondaryProxy = new THREE.DirectionalLight();
+const keyProxy = new THREE.DirectionalLight();
 const skyLights = new SkySystem();
 skyLights.keyLight = moon;
 skyLights.sunLight = sun;
@@ -106,7 +105,6 @@ const render = fixture<RenderSystem>({
   _syncSun: captureMethod(RenderSystem.prototype, '_syncSun'),
   _lightsReady: false,
   _skyKey: keyProxy,
-  _skySecondary: secondaryProxy,
   indirect: new IndirectFill(lightingCtx),
   _setupShadows(light): void {
     assert.equal(light, keyProxy);
@@ -132,7 +130,6 @@ for (const key of [moon, sun, moon]) {
   assert.equal(keyProxy.intensity, key.intensity);
   assert.deepEqual(keyProxy.color, key.color);
   assert.deepEqual(keyProxy.position, key.position);
-  assert.equal(secondaryProxy.intensity, key === moon ? sun.intensity : moon.intensity);
   assert.equal('sun' in render, false, 'renderer has no fallback daylight');
   assert.equal(sun.visible || moon.visible, false, 'source lights do not contribute twice');
 }

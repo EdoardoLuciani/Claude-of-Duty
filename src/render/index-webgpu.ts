@@ -100,10 +100,8 @@ export class RenderSystem {
   _staticCasters: readonly StaticShadowCaster[] = [];
   _staticShadows: StaticShadowPass | null = null;
   _size: Vector2 = new Vector2();
-  // Sky lights remain authored data. Render through stable key/secondary IDs
-  // so a sun/moon handoff changes values, not every lit shader's topology.
+  // A single stable light carries the sky key across the sun/moon handoff.
   _skyKey: DirectionalLight = new DirectionalLight(0xffffff, 0);
-  _skySecondary: DirectionalLight = new DirectionalLight(0xffffff, 0);
   declare indirect: IndirectFill;
   declare activeSun: DirectionalLight;
   declare sunDir: Vector3;
@@ -152,8 +150,7 @@ export class RenderSystem {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this._skyKey.name = 'ow-world-key';
-    this._skySecondary.name = 'ow-world-secondary';
-    ctx.scene.add(this._skyKey, this._skyKey.target, this._skySecondary, this._skySecondary.target);
+    ctx.scene.add(this._skyKey, this._skyKey.target);
     this.indirect = new IndirectFill(ctx);
     this.indirect.sunDir.value = this.sunDir;
     this.activeSun = this._skyKey;
@@ -308,9 +305,7 @@ export class RenderSystem {
 
   _syncSun(ctx: EngineContext): void {
     const sky = ctx.get('sky');
-    const secondary = sky.keyLight === sky.sunLight ? sky.moonLight : sky.sunLight;
     copyDirectional(this._skyKey, sky.keyLight);
-    copyDirectional(this._skySecondary, secondary);
     sky.sunLight.visible = sky.moonLight.visible = false;
     this.sunDir = sky.keyDirection;
     this.indirect.sunDir.value = this.sunDir;
@@ -649,11 +644,9 @@ export class RenderSystem {
     }
     this._staticShadows?.dispose();
     this._staticShadows = null;
-    for (const light of [this._skyKey, this._skySecondary]) {
-      light.shadow.shadowNode?.dispose();
-      light.shadow.dispose();
-      this.ctx.scene.remove(light, light.target);
-    }
+    this._skyKey.shadow.shadowNode?.dispose();
+    this._skyKey.shadow.dispose();
+    this.ctx.scene.remove(this._skyKey, this._skyKey.target);
     try {
       await this.renderer.dispose();
     } finally {
