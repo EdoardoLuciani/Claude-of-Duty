@@ -15,7 +15,7 @@ import {
 } from '../../src/physics/math.ts';
 import { RigidBody, RigidBodyWorld } from '../../src/physics/rigidbody.ts';
 import { LAYER, MASK } from '../../src/physics/surfaces.ts';
-import { addTriangles } from '../lib/static-world.ts';
+import { addTriangles, FLOOR } from '../lib/static-world.ts';
 
 const hit = makeHitRecord();
 const closest = makeClosest();
@@ -117,5 +117,58 @@ for (const shape of ['sphere', 'capsule'] as const) {
   simulation.step(1 / 120);
   assert(body.position.x < 0, `${shape} end contact must reach the discrete solver`);
 }
+
+const dt = 1 / 120;
+const flight = new RigidBodyWorld(plane, 0);
+const casing = flight.add(
+  new RigidBody({
+    halfExtents: { x: 0.005, y: 0.0175, z: 0.005 },
+    position: { x: 0.98, y: 0, z: 0 },
+    velocity: { x: 6, y: 0, z: 0 },
+  })
+);
+flight.step(dt);
+assert(casing.position.x > 0.98 && casing.position.x < 1, 'fast casing stops short of thin wall');
+assert(casing.linearVelocity.x < 0, 'casing rebounds instead of tunnelling');
+
+// The CCD core clears the floor in the first step, but the lower corners do not.
+const ground = new StaticWorld();
+addTriangles(ground, FLOOR, 'concrete');
+ground.build();
+const skim = new RigidBodyWorld(ground);
+const box = skim.add(
+  new RigidBody({
+    halfExtents: { x: 0.01, y: 0.02, z: 0.02 },
+    position: { x: 0, y: 0.021, z: 0 },
+    velocity: { x: 4, y: -0.6, z: 0 },
+  })
+);
+skim.step(dt);
+assert(box.linearVelocity.y > 0, 'corner contacts turn downward motion upward');
+for (let i = 0; i < 240 && !box.sleeping; i++) skim.step(dt);
+assert(box.sleeping && Math.abs(box.position.y - box.hx) < 0.002, 'box settles on its side');
+
+// The core fits through the front slot; the corners rebound toward a wall behind the start.
+const slot = new StaticWorld();
+function strip(x: number, lo: number, hi: number, z: number): void {
+  addTriangles(slot, [x, lo, -z, x, hi, z, x, hi, -z, x, lo, -z, x, lo, z, x, hi, z], 'metal');
+}
+strip(0.047, 0.016, 0.1, 1);
+strip(0.047, -0.1, -0.016, 1);
+strip(-0.09, -0.1, 0.1, -1);
+slot.build();
+const rebound = new RigidBodyWorld(slot, 0);
+const chip = rebound.add(
+  new RigidBody({
+    halfExtents: { x: 0.014, y: 0.025, z: 0.014 },
+    velocity: { x: 50, y: 0, z: 0 },
+    restitution: 0.9,
+    friction: 0,
+    linearDamping: 0,
+  })
+);
+rebound.step(dt);
+assert(Math.abs(chip.position.x + 0.01085145) < 1e-6, 'both impacts occur within the tick');
+assert(Math.abs(chip.linearVelocity.x - 21.46878) < 1e-4, 'chip rebounds off the rear wall');
 
 console.log('smoke-physics-geometry: ok');

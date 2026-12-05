@@ -482,14 +482,18 @@ export class RigidBodyWorld {
     if (!(sub >= 1)) sub = 1;
     if (sub > 12) sub = 12;
     const h = dt / sub;
+    let candidates = this._queryMotion(b, sub * h);
 
     for (let s = 0; s < sub; s++) {
       b.position.addScaledVector(b.linearVelocity, h);
       integrateQuaternion(b.quaternion, b.angularVelocity, h);
       b.updateInertiaWorld();
-      const n = this._collect(b);
+      if (candidates === 0) continue;
+      const n = this._collect(b, candidates);
       if (n > 0) {
         this._solve(b, n);
+        const remaining = sub - s - 1;
+        if (remaining > 0) candidates = this._queryMotion(b, remaining * h);
       }
     }
 
@@ -524,21 +528,30 @@ export class RigidBodyWorld {
     }
   }
 
-  /** Contact generation: probes vs static triangles. */
-  _collect(b: RigidBody): number {
-    const w = this.world;
-    if (w.triCount === 0) return 0;
+  _queryMotion(b: RigidBody, dt: number): number {
+    if (this.world.triCount === 0) return 0;
+    const { x, y, z } = b.position;
+    const v = b.linearVelocity;
+    const endX = x + v.x * dt,
+      endY = y + v.y * dt,
+      endZ = z + v.z * dt;
     const R = b.boundRadius + 0.05;
-    const n = w.queryAabb(
-      b.position.x - R,
-      b.position.y - R,
-      b.position.z - R,
-      b.position.x + R,
-      b.position.y + R,
-      b.position.z + R,
+    // Until a solve, the sweep encloses every pose box. Triangles outside a pose box can't
+    // touch its probes, and BVH traversal preserves the first candidate in equal-depth ties.
+    return this.world.queryAabb(
+      Math.min(x, endX) - R,
+      Math.min(y, endY) - R,
+      Math.min(z, endZ) - R,
+      Math.max(x, endX) + R,
+      Math.max(y, endY) + R,
+      Math.max(z, endZ) + R,
       b.mask
     );
-    if (n === 0) return 0;
+  }
+
+  /** Contact generation: probes vs static triangles. */
+  _collect(b: RigidBody, n: number): number {
+    const w = this.world;
     const cand = w.candidates;
     const pos = w.pos;
     const nrm = w.nrm;
