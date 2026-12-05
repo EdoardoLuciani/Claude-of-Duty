@@ -5,8 +5,6 @@ and commands. Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing a subsyste
 
 ## Workflow
 
-- Use the **git worktree** provided for the task. Do not create another unless
-  explicitly asked.
 - Keep one change per branch. Use conventional commits, push, and open a PR
   against **develop**.
 - For visual changes, attach before/after screenshots with `gh pr create --attach`
