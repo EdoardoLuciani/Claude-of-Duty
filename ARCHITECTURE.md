@@ -309,6 +309,16 @@ invalidate environment bakes. The Survival-only streetlight outage (`src/world/l
 spares interiors and resets on restart; deterministic captures use
 `world.setStreetlightPower()`.
 
+Lighting is scene-linear: one illuminance unit is `SCENE_LUX` lux and one radiance
+unit is `SCENE_LUX` cd/m² (`src/sky/atmosphere.ts`). Directional intensity times
+linear light colour is normal-incidence illuminance. Point intensity is authored in
+scene units, not SI candela; inverse-square falloff uses metres and Three's finite
+range attenuation. For a neutral Lambert card with linear reflectance ρ and zero
+specular, incident lux = π × unexposed world-beauty luminance (linear Rec.709 Y) ×
+`SCENE_LUX` / ρ. In a dev lockstep capture, call `await window.__MEASURE_LUX__({
+position: [x, y, z] })` after applying a shot; the optional `normal` defaults to up.
+Leave free space immediately in front of the card for the measuring camera.
+
 HDR exposure asynchronously samples unexposed world beauty with at most one readback
 pending, excluding fog, TAA, viewmodel and post effects. Smoothing freezes with paused
 time. Keep the approved key and limits.
