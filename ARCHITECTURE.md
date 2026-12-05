@@ -328,7 +328,7 @@ HDR exposure asynchronously samples world beauty with at most one readback
 pending, excluding fog, TAA, viewmodel and post effects. Meter taps touching saturated beauty texels carry zero weight; an entirely saturated read leaves the target alone. The camera meters log luminance. Its dark midtone sits below its daylight midtone, and its gain ceiling opens through twilight. Adaptation is bounded in stops per second in either direction and freezes with paused time.
 
 Weapons owns the TLR beam (`src/weapons/flashlight.ts`): one retained shadowed
-spotlight with a procedural hotspot/spill profile. F, like L, toggles only with live
+spotlight. Its light node evaluates the continuous beam from the angle to the emitter axis, independently of shadow-map projection. The core and broad spill integrate to the source flux before distance cutoff. The profile uses the published [Partner A2 photometry](https://shop7222.hstatic.dk/upload_dir/docs/Partner_v3_en.pdf) as an optical reference, not a measured scan of the TLR housing. F, like L, toggles only with live
 controls and a held TLR. Weapons samples the mounted emitter after the final
 viewmodel pose and maps it into world space; there is no camera fallback. If the
 lens crosses a world surface or the beam hits inside its shadow near plane, the
