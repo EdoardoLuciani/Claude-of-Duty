@@ -258,7 +258,9 @@ Layer 1 contains lights and the meshes whose materials are all opaque and write
 depth, so not the sky or transparent FX. It is both the prepass set and the sun
 shadow-caster set; meshes opt out of shadows with native `castShadow = false`.
 Schedule the prepass exactly once before world rendering at every quality, even
-without AO. World beauty loads the prepass depth and uses the materials' normal
+without AO. The prepass stores positive view metres in red, with signed view normals
+in the remaining channels only when AO needs them. Temporal velocity is a separate
+two-channel attachment. World beauty loads the prepass depth and uses the materials' normal
 depth tests; Temporal AA reads that depth after beauty, paired with prepass velocity.
 `afterDepth` draws haze against current-frame depth; soft particles borrow it.
 Ammo pickups share one Blender-authored opaque instanced case and a separate
