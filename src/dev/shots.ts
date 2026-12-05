@@ -320,7 +320,7 @@ export function installShotApi(
   present: (frames?: number) => Promise<number>;
   lockstep: boolean;
 } {
-  if (!import.meta.PRODUCTION && capture && lockstep) {
+  if (capture && lockstep) {
     window.__MEASURE_LUX__ = async (sample): Promise<number> =>
       (await import('./lux-meter.ts')).measureLux(engine, sample);
   }

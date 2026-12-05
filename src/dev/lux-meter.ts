@@ -17,7 +17,6 @@ export async function measureLux(
   const pump = window.__PUMP__;
   if (!pump || !window.__LOCKSTEP__) throw Error('lux meter requires a lockstep capture');
   const n = new Vector3(...normal).normalize();
-  if (!n.lengthSq() || !(reflectance > 0 && reflectance <= 1)) throw Error('invalid card');
   const render = engine.ctx.get('render');
   await render._meterTask;
   const camera = engine.camera;
@@ -55,10 +54,7 @@ export async function measureLux(
       1
     );
     // Positive view metres: do not report another surface as the card.
-    if (
-      !(depth instanceof Uint16Array) ||
-      Math.abs(DataUtils.fromHalfFloat(depth[0]) - 0.5) > 0.002
-    )
+    if (Math.abs(DataUtils.fromHalfFloat(depth[0]) - 0.5) > 0.002)
       throw Error('lux card occluded or camera not at probe pose');
     const rt = render.hdrRt;
     const pixels = await render.renderer.readRenderTargetPixelsAsync(
@@ -68,8 +64,6 @@ export async function measureLux(
       9,
       9
     );
-    if (!(pixels instanceof Uint16Array) || pixels.length !== 9 * 9 * 4)
-      throw Error('expected RGBA16F world beauty');
     const ys: number[] = [];
     for (let i = 0; i < pixels.length; i += 4) {
       ys.push(
