@@ -206,6 +206,7 @@ HUD awaits it. Pixi draws the labels and dynamic markers over the image. Surviva
 also bake navigation from the same BVH, and `ModelSystem` includes it in the prefetched world
 when the manifest lists it. The game trusts this first-party bake: it decodes sections and binds
 live Detour ground links. The world validator checks provenance, format, records and imported links offline.
+It checks both the content-hashed filename and the manifest's navigation digest; the payload does not carry a second digest.
 Optional world-space range station and target-face markers come from the loaded manifest via
 `WorldQueries`; runtime range and FX code do not import
 authoring coordinates. Preserve instancing/masks; never author separate collision

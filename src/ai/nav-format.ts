@@ -12,7 +12,7 @@ export const NAV_PROFILE = Object.freeze({
   stance: 'standing',
 });
 
-export const NAV_HEADER_BYTES = 64,
+export const NAV_HEADER_BYTES = 32,
   COMPONENT_BYTES = 8,
   COVER_BYTES = 32,
   COVER_FLAGS_OFFSET = 28;

@@ -19,7 +19,7 @@ import { navigationComponents } from '../../src/ai/nav.ts';
 import { isRecord } from '../../src/core/guards.ts';
 import type { WorldLadder } from '../../src/core/model-metadata.ts';
 
-export const NAV_VERSION = 2;
+export const NAV_VERSION = 3;
 export const NAV_LINK_RADIUS = 0.7;
 const NAV_ENGINE = 'recast-navigation@0.44.0';
 export const NAV_CONFIG = Object.freeze({
@@ -36,7 +36,7 @@ export const NAV_CONFIG = Object.freeze({
   detailSampleDist: 1,
   detailSampleMaxError: 1,
 });
-const MAGIC = 'OWSURF02',
+const MAGIC = 'OWSURF03',
   MAX_BYTES = 64 * 1024 * 1024;
 interface PackMetadata {
   config: typeof NAV_CONFIG;
@@ -317,7 +317,6 @@ export function packNav(
     d.setUint32(offset + COVER_FLAGS_OFFSET, p.high ? 1 : 0, true);
     offset += COVER_BYTES;
   }
-  out.set(createHash('sha256').update(out.subarray(NAV_HEADER_BYTES)).digest(), 32);
   return out;
 }
 
@@ -442,8 +441,6 @@ export function validateNav(raw: Uint8Array, expected: ExpectedNav = {}): Decode
     'invalid section sizes'
   );
   check(coverStart + coverCount * COVER_BYTES === raw.length, 'bake lengths disagree');
-  const digest = createHash('sha256').update(raw.subarray(NAV_HEADER_BYTES)).digest();
-  check(digest.equals(raw.subarray(32, 64)), 'bake checksum mismatch');
   if (expected.sha256)
     check(
       createHash('sha256').update(raw).digest('hex') === expected.sha256,

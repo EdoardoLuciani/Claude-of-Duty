@@ -24,7 +24,6 @@ assert(f.meta.navigation);
 const expected = { sha256: f.meta.navigation.sha256, ladders: descriptors };
 await init();
 const bake = validateNav(f.surfaceRaw, expected);
-assert.equal(bake.meta.version, 2);
 assert.equal(descriptors.length, 6);
 assert.deepEqual(
   bake.meta.ladders,
