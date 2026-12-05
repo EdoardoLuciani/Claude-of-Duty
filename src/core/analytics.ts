@@ -9,12 +9,7 @@ export function isGameEvent(event: string | null): event is GameEvent {
 const sent = new Set<GameEvent>();
 
 export function recordGameEvent(event: GameEvent): void {
-  if (
-    location.origin !== ANALYTICS_ORIGIN ||
-    ('globalPrivacyControl' in navigator && navigator.globalPrivacyControl === true) ||
-    sent.has(event)
-  )
-    return;
+  if (location.origin !== ANALYTICS_ORIGIN || sent.has(event)) return;
 
   sent.add(event);
   const key = `cod:analytics:${event}`;

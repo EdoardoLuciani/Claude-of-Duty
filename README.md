@@ -94,7 +94,7 @@ downloadable copy without publishing.
 Production records two first-party analytics events: `landing_viewed` when the map chooser
 opens and `game_started` when the player takes control. Each is recorded at most once per browser
 session; local, preview and capture runs do not report. The request carries only the event name,
-sends no cookies, and respects Global Privacy Control. Analytics failures don’t interrupt play.
+and sends no cookies. Analytics failures don’t interrupt play.
 
 Enable [Workers Analytics Engine](https://dash.cloudflare.com/?to=/:account/workers/analytics-engine)
 for the hosting account before deploying to production. Preview builds do not bind the dataset.

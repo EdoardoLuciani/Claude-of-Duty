@@ -15,7 +15,6 @@ export function onRequest({ request, env }: AnalyticsContext): Response {
   if (request.method !== 'POST')
     return new Response(null, { status: 405, headers: { Allow: 'POST' } });
   if (request.headers.get('Origin') !== url.origin) return new Response(null, { status: 403 });
-  if (request.headers.get('Sec-GPC') === '1') return new Response(null, { status: 204 });
 
   const event = url.searchParams.get('event');
   if (!isGameEvent(event)) return new Response(null, { status: 400 });

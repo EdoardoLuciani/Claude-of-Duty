@@ -180,7 +180,9 @@ globalThis.fetch = Object.assign(
     assert.equal(init?.credentials, 'omit', 'analytics sends no cookies');
     assert(typeof input === 'string');
     const url = new URL(input, site);
-    const result = collect(new Request(url, { ...init, headers: { Origin: site.origin } }));
+    const result = collect(
+      new Request(url, { ...init, headers: { Origin: site.origin, 'Sec-GPC': '1' } })
+    );
     assert.equal(result.status, 204);
     return result;
   },
@@ -194,14 +196,10 @@ const menu = new StartMenu((map): void => {
 menu.show();
 assert.deepEqual(events, [], 'preview menu does not record analytics');
 site.hostname = new URL(ANALYTICS_ORIGIN).hostname;
-let privacyControl = true;
-Object.defineProperty(navigator, 'globalPrivacyControl', { get: (): boolean => privacyControl });
+Object.defineProperty(navigator, 'globalPrivacyControl', { value: true });
 menu.hide();
 menu.show();
-assert.deepEqual(events, [], 'Global Privacy Control disables reporting');
-privacyControl = false;
-menu.hide();
-menu.show();
+assert.deepEqual(events, ['landing_viewed'], 'GPC does not suppress anonymous counts');
 menu.hide();
 menu.show();
 assert.deepEqual(events, ['landing_viewed'], 'returning to the menu does not count again');
@@ -313,15 +311,6 @@ assert.equal(
     })
   ).status,
   400
-);
-assert.equal(
-  collect(
-    new Request(`${endpoint}?event=landing_viewed`, {
-      method: 'POST',
-      headers: { Origin: ANALYTICS_ORIGIN, 'Sec-GPC': '1' },
-    })
-  ).status,
-  204
 );
 assert.deepEqual(events, ['landing_viewed', 'game_started']);
 console.log(
