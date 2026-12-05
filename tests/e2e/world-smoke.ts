@@ -432,10 +432,10 @@ try {
       if (!engine || !meter || !window.__APPLY_SHOT__) throw Error('lux capture unavailable');
       window.__APPLY_SHOT__('bulbRoom');
       const lamps = engine.ctx.get('world').practicals.map((p): PointLight => p.light);
-      const bulb = lamps.find(
-        (l): boolean => Math.hypot(l.position.x - 7.61, l.position.z - 33.51) < 0.1
+      const eye = engine.camera.position;
+      const bulb = lamps.reduce((a, b): PointLight =>
+        b.position.distanceTo(eye) < a.position.distanceTo(eye) ? b : a
       );
-      if (!bulb) throw Error('missing room practical');
       const saved = lamps.map((l): number => l.intensity);
       const below = (r: number, reflectance = 0.18): Promise<number> =>
         meter({ position: [bulb.position.x, bulb.position.y - r, bulb.position.z], reflectance });

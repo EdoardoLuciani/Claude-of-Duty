@@ -320,10 +320,6 @@ export function installShotApi(
   present: (frames?: number) => Promise<number>;
   lockstep: boolean;
 } {
-  if (capture && lockstep) {
-    window.__MEASURE_LUX__ = async (sample): Promise<number> =>
-      (await import('./lux-meter.ts')).measureLux(engine, sample);
-  }
   window.__SHOTS__ = SHOTS;
 
   /**
@@ -476,5 +472,10 @@ export function installShotApi(
     requestAnimationFrame(info);
   }
 
-  return { pump: window.__PUMP__, present: window.__PRESENT__, lockstep };
+  const pump = window.__PUMP__;
+  if (capture && lockstep) {
+    window.__MEASURE_LUX__ = async (sample): Promise<number> =>
+      (await import('./lux-meter.ts')).measureLux(engine, pump, sample);
+  }
+  return { pump, present: window.__PRESENT__, lockstep };
 }
