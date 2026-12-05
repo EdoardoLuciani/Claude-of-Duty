@@ -329,10 +329,14 @@ try {
           })
         );
       // The pass hooks each cascade; its original draw is Three's full pass.
+      const counts = pass.cascades.map((): number => 0);
       const hook = (raw: boolean): void => {
-        for (const cascade of pass.cascades)
+        for (const [i, cascade] of pass.cascades.entries())
           cascade.node.renderShadow = raw
-            ? (frame): void => pass._render(cascade, frame)
+            ? (frame): void => {
+                counts[i]++;
+                pass._render(cascade, frame);
+              }
             : cascade.original;
       };
       const frame = (): void => {
@@ -348,13 +352,8 @@ try {
       };
       try {
         frame(); // Establish the current lens and pose before measuring a cycle.
-        const counts = pass.cascades.map((): number => 0);
-        for (const [i, cascade] of pass.cascades.entries()) {
-          cascade.node.renderShadow = (f): void => {
-            counts[i]++;
-            pass._render(cascade, f);
-          };
-        }
+        hook(true);
+        counts.fill(0);
         const farCount = counts.length - 1;
         for (let i = 0; i < farCount; i++) frame();
         if (counts[0] !== farCount || counts.slice(1).some((n): boolean => n !== 1))
@@ -386,7 +385,7 @@ try {
           sky.setTimeOfDay(12);
           frame();
           for (let step = 1; step <= 3 * farCount; step++) {
-            camera.rotation.y = yaw + (step * 7.5 * Math.PI) / 180; // under the old 8° cut
+            camera.rotation.y = yaw + (step * 7.5 * Math.PI) / 180;
             camera.updateMatrixWorld();
             frame();
             for (const [i, { node }] of pass.cascades.entries()) {

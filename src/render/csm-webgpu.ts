@@ -1,3 +1,4 @@
+import { CSMFrustum } from 'three/addons/csm/CSMFrustum.js';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
 import {
@@ -125,7 +126,10 @@ const stablePCFShadowFilter = Fn<PCFArguments, Node<'float'>>(
 const LIGHT_CUT_ANGLE_COS = Math.cos((2 * Math.PI) / 180);
 // Keep PCF taps inside a retained map, not just the slice's corners.
 const COVER_MARGIN_TEXELS = 2;
-const _corner = new Vector3();
+const _toMap = new Matrix4();
+const _slice = new CSMFrustum();
+const _corners = [_slice.vertices.near, _slice.vertices.far];
+const _sun = new Vector3();
 export class StableCSMShadowNode extends CSMShadowNode {
   declare _stableOutput: ReturnType<CSMShadowNode['setup']>;
   declare _stableFade: boolean;
@@ -139,23 +143,19 @@ export class StableCSMShadowNode extends CSMShadowNode {
     if (this.camera) this._cameraProjection.copy(this.camera.projectionMatrix);
   }
 
-  // Warm frames use zero draw ranges. Warm every cascade and refill every map
-  // on the first real frame, even when rewarming an already-running graph.
-  resetCascadeSchedule(): void {
-    this._nextFar = 0;
-    for (const { shadow } of this.lights) if (shadow) shadow.autoUpdate = true;
-  }
-
   // Called before the graph applies temporal jitter. Refit only real lens
   // changes, retaining the lights, split vectors and cached shader expression.
-  prepareCascades(sunDirection: Vector3): void {
-    const camera = this.camera;
-    if (!camera) return; // Cold setup draws all maps with Three's defaults.
+  // The first real frame redraws every map; warm frames drew them empty.
+  prepareCascades(): void {
+    const { camera, light } = this;
+    // Cold setup draws all maps with Three's defaults; setup() requires a sun.
+    if (!camera || !(light instanceof DirectionalLight)) return;
     const refit = !this._cameraProjection.equals(camera.projectionMatrix);
     if (refit) this.updateFrustums();
+    _sun.subVectors(light.target.position, light.position).normalize();
     const refreshAll =
-      refit || this._nextFar === 0 || sunDirection.dot(this._lastSun) < LIGHT_CUT_ANGLE_COS;
-    this._lastSun.copy(sunDirection);
+      refit || this._nextFar === 0 || _sun.dot(this._lastSun) < LIGHT_CUT_ANGLE_COS;
+    this._lastSun.copy(_sun);
     // ShadowNode advances shadow.matrix only when it draws. A skipped layer
     // keeps its matching depth and transform for both world lighting and fog,
     // so it is reusable exactly while that transform still covers its slice.
@@ -177,15 +177,14 @@ export class StableCSMShadowNode extends CSMShadowNode {
     shadow: Pick<DirectionalLightShadow, 'mapSize' | 'matrix'>,
     cameraWorld: Matrix4
   ): boolean {
-    const { near, far } = this.frustums[i].vertices;
+    // Directional shadow matrices are affine: one combined transform per slice.
+    this.frustums[i].toSpace(_toMap.multiplyMatrices(shadow.matrix, cameraWorld), _slice);
     const margin = COVER_MARGIN_TEXELS / shadow.mapSize.x;
-    for (let j = 0; j < 8; j++) {
-      _corner.copy(j < 4 ? near[j] : far[j - 4]).applyMatrix4(cameraWorld);
-      const { x, y, z } = _corner.applyMatrix4(shadow.matrix);
-      // Three's own fit can leave the far slice's tips past the far plane;
-      // a retained map shares that, so only test the sides and near plane.
-      if (x < margin || x > 1 - margin || y < margin || y > 1 - margin || z < 0) return false;
-    }
+    for (const corners of _corners)
+      for (const { x, y, z } of corners)
+        // Three's own fit can leave the far slice's tips past the far plane;
+        // a retained map shares that, so only test the sides and near plane.
+        if (x < margin || x > 1 - margin || y < margin || y > 1 - margin || z < 0) return false;
     return true;
   }
 
