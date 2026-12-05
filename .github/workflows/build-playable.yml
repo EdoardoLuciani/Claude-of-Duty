@@ -4,9 +4,13 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+  pull_request:
 
 concurrency:
-  group: ${{ github.event_name == 'push' && 'github-pages' || github.run_id }}
+  group: >-
+    ${{ github.event_name == 'push' && 'pages-production'
+    || github.event_name == 'pull_request' && format('pages-preview-{0}', github.event.pull_request.number)
+    || github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -14,8 +18,15 @@ permissions:
 
 jobs:
   build:
+    # Fork PRs get no secrets, so they cannot deploy a preview.
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    environment:
+      name: ${{ github.event_name == 'push' && 'production' || 'preview' }}
+      url: ${{ steps.deploy.outputs.pages-deployment-alias-url || steps.deploy.outputs.deployment-url }}
     env:
       BLENDER_VERSION: '5.3.0'
       GLTFPACK_VERSION: '1.3'
@@ -58,10 +69,12 @@ jobs:
         run: |
           printf '%s\n' "$RUNNER_TEMP/asset-tools/blender-${BLENDER_VERSION}-linux-x64" \
             "$RUNNER_TEMP/asset-tools" >> "$GITHUB_PATH"
-      - name: Cache generated assets
-        uses: actions/cache@v6
+      # PR pushes restore but never save: their keys rarely repeat and would evict main's bundle.
+      - name: Restore generated assets
+        id: assets
+        uses: actions/cache/restore@v6
         with:
-          path: |
+          path: &generated-assets |
             .cache/assets/*.sha256
             .cache/blender
             public/models
@@ -80,6 +93,12 @@ jobs:
           test -s dist/models/player/arms.glb
           test -s dist/basis/basis_transcoder.wasm
           du -sh dist
+      - name: Save generated assets
+        if: github.event_name != 'pull_request' && steps.assets.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: *generated-assets
+          key: ${{ steps.assets.outputs.cache-primary-key }}
       - name: Upload playable artifact
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7
@@ -88,23 +107,13 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 7
-      - name: Upload Pages artifact
-        if: github.event_name == 'push'
-        uses: actions/upload-pages-artifact@v5
+      - name: Deploy to Cloudflare Pages
+        if: github.event_name != 'workflow_dispatch'
+        id: deploy
+        uses: cloudflare/wrangler-action@v4
         with:
-          path: dist/
-
-  deploy:
-    if: github.event_name == 'push'
-    needs: build
-    runs-on: ubuntu-24.04
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.publish.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: publish
-        uses: actions/deploy-pages@v5
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: >-
+            pages deploy dist --project-name=claude-of-duty
+            --branch=${{ github.head_ref || github.ref_name }} --commit-dirty=true
