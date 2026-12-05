@@ -20,7 +20,6 @@ import type { AgentOptions } from './agent.ts';
 import { AttachmentQueries } from './attachment-queries.ts';
 import { GroundShadows } from './grounding.ts';
 import { pickSquadAnchors } from './intent.ts';
-import { createLadderDescriptors } from './ladder.ts';
 import type { LadderDescriptor } from './ladder.ts';
 import { SurfaceNav, CoverMap, NAV_PENDING, NAV_CANCELLED } from './nav.ts';
 import { PATH_DEFERRED, type PathCompletion, type PathResult } from './path-result.ts';
@@ -446,12 +445,12 @@ export class AiSystem {
     const phys = this.phys,
       models = this.ctx.peek('models');
     if (!models) throw new Error('[ai] missing cooked collision/navigation');
-    const { meta, navBytes } = await models.worldPrefetch;
+    const { navBytes } = await models.worldPrefetch;
     if (!navBytes) throw new Error('[ai] missing cooked collision/navigation');
     if (phys.staticWorld.dirty) phys.rebuildStatic();
     if (phys.triangleCount <= 0) throw new Error('[ai] no collision for navigation');
     const t0 = performance.now();
-    const nav = await SurfaceNav.load(navBytes, phys, createLadderDescriptors(meta.volumes ?? []));
+    const nav = await SurfaceNav.load(navBytes, phys);
     nav.worker = new AttachmentQueries(nav, {
       // Node fixtures have no location.
       profile: new URLSearchParams(

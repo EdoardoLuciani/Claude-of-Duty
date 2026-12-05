@@ -414,8 +414,8 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
 
 /* ---- recorded survivor locations: move or a bounded failure ------------ */
 {
-  const { meta, surfaceRaw, physics, ladders } = await loadMap();
-  const grid = await SurfaceNav.load(surfaceRaw, physics, ladders);
+  const { meta, surfaceRaw, physics } = await loadMap();
+  const grid = await SurfaceNav.load(surfaceRaw, physics);
 
   const patrol = meta.spawns.map(
     (s): THREE.Vector3 => new THREE.Vector3(s.position[0], s.position[1], s.position[2])

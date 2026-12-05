@@ -85,7 +85,7 @@ const source = await loadMap();
 addAccessCases(source);
 const map = {
   ...source,
-  grid: await SurfaceNav.load(source.surfaceRaw, source.physics, source.ladders),
+  grid: await SurfaceNav.load(source.surfaceRaw, source.physics),
 };
 const direct = {
   query: (

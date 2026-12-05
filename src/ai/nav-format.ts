@@ -27,7 +27,6 @@ export interface BakedCoverPoint {
   surface: number;
   high: boolean;
   claimed: number;
-  component: number;
 }
 
 interface RuntimeNavMetadata {
@@ -77,7 +76,6 @@ export function unpackNav(buffer: ArrayBuffer | ArrayBufferView): DecodedNav {
     components.set(d.getUint32(offset, true), d.getUint32(offset + 4, true));
   const points: BakedCoverPoint[] = [];
   for (let i = 0, offset = coverStart; i < coverCount; i++, offset += COVER_BYTES) {
-    const surface = d.getUint32(offset + 24, true);
     points.push({
       x: d.getFloat32(offset, true),
       y: d.getFloat32(offset + 4, true),
@@ -85,10 +83,9 @@ export function unpackNav(buffer: ArrayBuffer | ArrayBufferView): DecodedNav {
       dx: d.getFloat32(offset + 12, true),
       dz: d.getFloat32(offset + 16, true),
       dist: d.getFloat32(offset + 20, true),
-      surface,
+      surface: d.getUint32(offset + 24, true),
       high: d.getUint32(offset + COVER_FLAGS_OFFSET, true) === 1,
       claimed: -1,
-      component: components.get(surface)!,
     });
   }
   return { meta, nav, components, points };

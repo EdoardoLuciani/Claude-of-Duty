@@ -6,10 +6,11 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 
+import { init } from '@recast-navigation/core';
 import { PNG } from 'pngjs';
 
 import { isRecord } from '../src/core/guards.ts';
-import type { WorldLadder, WorldManifest } from '../src/core/model-metadata.ts';
+import type { WorldManifest } from '../src/core/model-metadata.ts';
 import {
   DEFAULT_PLAYABLE_MAP,
   PLAYABLE_MAPS,
@@ -405,9 +406,10 @@ function validateMinimap(file: string | null, meta: WorldManifest | null): void 
 }
 
 async function parseNavGzip(
-  file: string | null
-): Promise<{ compressedBytes: number; bake: Awaited<ReturnType<typeof validateNav>> } | null> {
-  if (!file) return null;
+  file: string | null,
+  meta: WorldManifest | null
+): Promise<{ compressedBytes: number; bake: ReturnType<typeof validateNav> } | null> {
+  if (!file || !meta?.volumes) return null;
   if (!existsSync(file)) {
     fail(`nav asset does not exist: ${file}`);
     return null;
@@ -440,25 +442,9 @@ async function parseNavGzip(
       if (typeof collisionAsset !== 'string') throw new Error('invalid collision asset');
       expected.collisionAsset = collisionAsset;
     }
-    const volumes = manifest.volumes;
-    if (
-      !Array.isArray(volumes) ||
-      !volumes.every(
-        (v: unknown): v is WorldLadder =>
-          isRecord(v) &&
-          v.kind === 'ladder' &&
-          finite(v.x) &&
-          finite(v.z) &&
-          finite(v.y0) &&
-          finite(v.y1) &&
-          finite(v.radius) &&
-          finite(v.nx) &&
-          finite(v.nz)
-      )
-    )
-      throw new Error('Invalid ladder volume');
-    expected.ladders = checkedLadderDescriptors(volumes);
-    const bake = await validateNav(raw, expected);
+    expected.ladders = checkedLadderDescriptors(meta.volumes);
+    await init();
+    const bake = validateNav(raw, expected);
     if (
       bake.components.size !== navigation.polygons ||
       bake.points.length !== navigation.coverPoints ||
@@ -476,7 +462,7 @@ async function parseNavGzip(
 const visualAsset = parseGlbGzip(resolveAsset('visual'), 'visual');
 const collisionAsset = parseGlbGzip(resolveAsset('collision'), 'collision');
 validateMinimap(resolveAsset('minimap'), meta);
-const navAsset = survival ? await parseNavGzip(resolveAsset('nav')) : null;
+const navAsset = survival ? await parseNavGzip(resolveAsset('nav'), meta) : null;
 const visual = inspectVisual(visualAsset);
 const collision = inspectCollision(collisionAsset);
 const actual = visual && collision ? { ...visual, collideTris: collision.collideTris } : null;

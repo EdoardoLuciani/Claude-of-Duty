@@ -5,7 +5,7 @@ import { Scene, Mesh, BoxGeometry, MeshBasicMaterial } from 'three';
 
 import { INFANTRY } from '../../src/ai/capabilities.ts';
 import type { LadderDescriptor, LadderDirection, LadderCursor } from '../../src/ai/ladder.ts';
-import { createLadderDescriptors, LadderMotor, LADDER } from '../../src/ai/ladder.ts';
+import { LadderMotor, LADDER } from '../../src/ai/ladder.ts';
 import type { WorldLadder } from '../../src/core/model-metadata.ts';
 import { CharacterController } from '../../src/physics/character.ts';
 import { checkedLadderDescriptors } from '../../tools/lib/nav-format.ts';
@@ -295,12 +295,12 @@ const volume: WorldLadder = {
   nx: 1,
   nz: 0,
 };
-// Authoring mistakes are rejected before a descriptor is built.
+// The offline bake rejects invalid authored ladder geometry.
 for (const change of [{ nx: 2 }, { y1: 0 }, { radius: -1 }]) {
   assert.throws((): unknown => checkedLadderDescriptors([{ ...volume, ...change }]));
-  corrections.push({ guard: 'factory-geometry', change, rejected: true });
+  corrections.push({ guard: 'bake-ladder-geometry', change, rejected: true });
 }
-const d = createLadderDescriptors([volume])[0];
+const d = checkedLadderDescriptors([volume])[0];
 function box(
   scene: Scene,
   x: number,

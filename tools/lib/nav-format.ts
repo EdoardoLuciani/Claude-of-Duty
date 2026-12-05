@@ -1,17 +1,8 @@
-import {
-  init,
-  importNavMesh,
-  Detour,
-  NavMeshQuery,
-  Raw,
-  type NavMesh,
-} from '@recast-navigation/core';
+import { createHash } from 'node:crypto';
 
-import {
-  createLadderDescriptors,
-  LADDER_MOTOR_VERSION,
-  type LadderDescriptor,
-} from '../../src/ai/ladder.ts';
+import { importNavMesh, Detour, NavMeshQuery, Raw, type NavMesh } from '@recast-navigation/core';
+
+import { LADDER, LADDER_MOTOR_VERSION, type LadderDescriptor } from '../../src/ai/ladder.ts';
 import {
   NAV_LADDER_FLAG,
   NAV_PROFILE,
@@ -47,16 +38,18 @@ export const NAV_CONFIG = Object.freeze({
 });
 const MAGIC = 'OWSURF02',
   MAX_BYTES = 64 * 1024 * 1024;
-export interface NavMetadata {
-  version?: number;
-  engine?: string;
-  profile?: typeof NAV_PROFILE;
-  config?: typeof NAV_CONFIG;
+interface PackMetadata {
+  config: typeof NAV_CONFIG;
   bounds: { min: number[]; max: number[] };
   sourceHash?: string | undefined;
   collisionAsset?: string | undefined;
-  ladderMotorVersion?: number;
-  ladders?: readonly LadderDescriptor[];
+  ladders: readonly LadderDescriptor[];
+}
+interface NavMetadata extends PackMetadata {
+  version: typeof NAV_VERSION;
+  engine: typeof NAV_ENGINE;
+  profile: typeof NAV_PROFILE;
+  ladderMotorVersion: typeof LADDER_MOTOR_VERSION;
 }
 export interface ExpectedNav {
   sha256?: string;
@@ -65,24 +58,40 @@ export interface ExpectedNav {
   ladders?: readonly LadderDescriptor[];
 }
 
+/** IDs bind to the exact ordered authored volume list, never proximity. */
 export function checkedLadderDescriptors(
   volumes: readonly WorldLadder[]
 ): readonly LadderDescriptor[] {
   if (volumes.length > 1024) throw new Error('Too many ladders');
-  for (const { x, z, y0, y1, radius, nx, nz } of volumes) {
-    if (
-      ![x, z, y0, y1, radius, nx, nz].every(Number.isFinite) ||
-      nx === undefined ||
-      nz === undefined ||
-      Math.abs(Math.hypot(nx, nz) - 1) > 1e-6 ||
-      y1 <= y0 ||
-      y1 - y0 > 12 ||
-      radius <= 0 ||
-      radius > 2
-    )
-      throw new Error('Invalid ladder volume');
-  }
-  return createLadderDescriptors(volumes);
+  return Object.freeze(
+    volumes.map(({ x, z, y0, y1, radius, nx, nz }, volumeIndex): LadderDescriptor => {
+      if (
+        ![x, z, y0, y1, radius, nx, nz].every(Number.isFinite) ||
+        nx === undefined ||
+        nz === undefined ||
+        Math.abs(Math.hypot(nx, nz) - 1) > 1e-6 ||
+        y1 <= y0 ||
+        y1 - y0 > 12 ||
+        radius <= 0 ||
+        radius > 2
+      )
+        throw new Error('Invalid ladder volume');
+      const p = (offset: number, y: number): LadderDescriptor['points'][number] =>
+        Object.freeze({ x: x + nx * offset, y: y + LADDER.footClearance, z: z + nz * offset });
+      return Object.freeze({
+        id: volumeIndex + 1,
+        volumeIndex,
+        normal: Object.freeze({ x: nx, y: 0, z: nz }),
+        radius,
+        points: Object.freeze([
+          p(LADDER.lowerOffset, y0),
+          p(0, y0),
+          p(0, y1),
+          p(LADDER.upperOffset, y1),
+        ] as const),
+      });
+    })
+  );
 }
 
 const check: (ok: unknown, why: string) => asserts ok = (ok, why): asserts ok => {
@@ -91,11 +100,6 @@ const check: (ok: unknown, why: string) => asserts ok = (ok, why): asserts ok =>
 function isNumberArray(value: unknown): value is number[] {
   return Array.isArray(value) && value.every(Number.isFinite);
 }
-async function navHash(buffer: Uint8Array): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', new Uint8Array(buffer).buffer);
-  return new Uint8Array(digest).toHex();
-}
-
 // The upstream importer uses unchecked memcpy. Check every tile's byte extent
 // and allocation counts ourselves, not just the outer file length.
 function validateTiles(b: Uint8Array, ladders: readonly LadderDescriptor[]): Map<number, boolean> {
@@ -272,12 +276,12 @@ function validateTiles(b: Uint8Array, ladders: readonly LadderDescriptor[]): Map
   return surfaces;
 }
 
-export async function packNav(
-  metadata: NavMetadata,
+export function packNav(
+  metadata: PackMetadata,
   nav: Uint8Array,
   components: Map<number, number>,
   points: readonly BakedCoverPoint[]
-): Promise<Uint8Array> {
+): Uint8Array {
   const json = new TextEncoder().encode(
     JSON.stringify({
       ...metadata,
@@ -285,7 +289,6 @@ export async function packNav(
       engine: NAV_ENGINE,
       profile: NAV_PROFILE,
       ladderMotorVersion: LADDER_MOTOR_VERSION,
-      ladders: metadata.ladders ?? [],
     })
   );
   const jsonSize = (json.length + 3) & ~3;
@@ -314,16 +317,15 @@ export async function packNav(
     d.setUint32(offset + COVER_FLAGS_OFFSET, p.high ? 1 : 0, true);
     offset += COVER_BYTES;
   }
-  out.set(
-    new Uint8Array(
-      await globalThis.crypto.subtle.digest('SHA-256', out.subarray(NAV_HEADER_BYTES))
-    ),
-    32
-  );
+  out.set(createHash('sha256').update(out.subarray(NAV_HEADER_BYTES)).digest(), 32);
   return out;
 }
 
-function validateMetadata(value: unknown, expected: ExpectedNav): asserts value is NavMetadata {
+function validateMetadata(
+  value: unknown,
+  expected: ExpectedNav,
+  ladders: readonly LadderDescriptor[]
+): asserts value is NavMetadata {
   if (
     !isRecord(value) ||
     !isRecord(value.bounds) ||
@@ -350,7 +352,7 @@ function validateMetadata(value: unknown, expected: ExpectedNav): asserts value 
     if (expected[key] !== undefined) check(value[key] === expected[key], `${key} mismatch`);
   check(value.ladderMotorVersion === LADDER_MOTOR_VERSION, 'incompatible ladder motor');
   check(
-    JSON.stringify(value.ladders) === JSON.stringify(expected.ladders ?? []),
+    JSON.stringify(value.ladders) === JSON.stringify(ladders),
     'authored ladder binding mismatch'
   );
 }
@@ -373,11 +375,10 @@ export function validateNativeNav(
       if (!h) continue;
       for (let k = 0; k < h.offMeshConCount(); k++) {
         const connection = tile.offMeshCons(k),
-          descriptor = ladders[connection.userId() - 1] as LadderDescriptor | undefined;
-        if (!descriptor || refs.has(mesh.getPolyRefBase(tile) + connection.poly()))
-          throw new Error('[nav] unbound ladder');
-        const ref = mesh.getPolyRefBase(tile) + connection.poly(),
-          poly = tile.polys(connection.poly());
+          descriptor = ladders[connection.userId() - 1] as LadderDescriptor | undefined,
+          ref = mesh.getPolyRefBase(tile) + connection.poly();
+        if (!descriptor || refs.has(ref)) throw new Error('[nav] unbound ladder');
+        const poly = tile.polys(connection.poly());
         const ends = [0, 0];
         for (
           let link = poly.firstLink();
@@ -427,10 +428,8 @@ export function validateNativeNav(
   }
 }
 
-export async function validateNav(
-  raw: Uint8Array,
-  expected: ExpectedNav = {}
-): Promise<DecodedNav<NavMetadata>> {
+/** Detour must be initialized before validating the imported mesh. */
+export function validateNav(raw: Uint8Array, expected: ExpectedNav = {}): DecodedNav<NavMetadata> {
   check(raw.length >= NAV_HEADER_BYTES && raw.length <= MAX_BYTES, 'invalid bake size');
   const d = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
   const { jsonSize, navSize, count, coverCount } = readNavHeader(d);
@@ -443,23 +442,18 @@ export async function validateNav(
     'invalid section sizes'
   );
   check(coverStart + coverCount * COVER_BYTES === raw.length, 'bake lengths disagree');
-  const digest = new Uint8Array(
-    await globalThis.crypto.subtle.digest(
-      'SHA-256',
-      new Uint8Array(raw.subarray(NAV_HEADER_BYTES)).buffer
-    )
-  );
-  check(
-    digest.every((v, i): boolean => v === raw[32 + i]),
-    'bake checksum mismatch'
-  );
+  const digest = createHash('sha256').update(raw.subarray(NAV_HEADER_BYTES)).digest();
+  check(digest.equals(raw.subarray(32, 64)), 'bake checksum mismatch');
   if (expected.sha256)
-    check((await navHash(raw)) === expected.sha256, 'manifest nav hash mismatch');
+    check(
+      createHash('sha256').update(raw).digest('hex') === expected.sha256,
+      'manifest nav hash mismatch'
+    );
 
   const bake = unpackNav(raw),
     meta: unknown = bake.meta;
-  validateMetadata(meta, expected);
   const ladders = expected.ladders ?? [];
+  validateMetadata(meta, expected, ladders);
   const surfaces = validateTiles(bake.nav, ladders);
   check(surfaces.size === count, 'polygon count mismatch');
   check(bake.components.size === count, 'duplicate surface/component');
@@ -487,7 +481,6 @@ export async function validateNav(
         'cover outside bounds'
       );
   }
-  await init();
   const { navMesh } = importNavMesh(bake.nav);
   try {
     validateNativeNav(navMesh, bake.components, ladders);

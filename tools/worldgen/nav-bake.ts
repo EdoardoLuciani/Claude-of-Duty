@@ -15,7 +15,6 @@ import {
   NAV_LINK_RADIUS,
   packNav,
   validateNativeNav,
-  type NavMetadata,
 } from '../lib/nav-format.ts';
 
 export interface NavBakeResult {
@@ -98,7 +97,6 @@ function bakeCover(nav: SurfaceNav, phys: PhysicsSystem): (BakedCoverPoint & { s
               dist: distance,
               high,
               surface: ref,
-              component: nav.walkingComponents.get(ref)!,
               claimed: -1,
               score: 0,
             });
@@ -115,7 +113,7 @@ function bakeCover(nav: SurfaceNav, phys: PhysicsSystem): (BakedCoverPoint & { s
 export async function bakePhysicsNav(
   phys: PhysicsSystem,
   bounds: THREE.Box3,
-  provenance: Partial<NavMetadata> = {},
+  provenance: { sourceHash?: string; collisionAsset?: string } = {},
   volumes: WorldLadder[] = []
 ): Promise<NavBakeResult> {
   await init();
@@ -177,7 +175,7 @@ export async function bakePhysicsNav(
       bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() },
       config: NAV_CONFIG,
     };
-    const buffer = await packNav(metadata, exportNavMesh(generated.navMesh), components, points);
+    const buffer = packNav(metadata, exportNavMesh(generated.navMesh), components, points);
     return {
       buffer,
       polygons: components.size,

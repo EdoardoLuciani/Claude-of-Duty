@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 
-import { createLadderDescriptors } from '../../src/ai/ladder.ts';
+import { init } from '@recast-navigation/core';
+
 import { isRecord } from '../../src/core/guards.ts';
-import { packNav, validateNav } from '../../tools/lib/nav-format.ts';
+import { checkedLadderDescriptors, packNav, validateNav } from '../../tools/lib/nav-format.ts';
 import { parseNavigationMetadata } from '../lib/nav240-metadata.ts';
 
 const directory = new URL('../../public/models/world/', import.meta.url);
@@ -12,19 +14,23 @@ const level: unknown = JSON.parse(readFileSync(new URL('level.json', directory),
 assert(isRecord(level) && isRecord(level.assets) && typeof level.assets.nav === 'string');
 assert(isRecord(level.navigation) && typeof level.navigation.sha256 === 'string');
 const original = new Uint8Array(gunzipSync(readFileSync(new URL(level.assets.nav, directory))));
-const ladders = createLadderDescriptors(parseNavigationMetadata(level).volumes ?? []);
-const baked = await validateNav(original, { sha256: level.navigation.sha256, ladders });
-const packed = await packNav(baked.meta, baked.nav, baked.components, baked.points);
+const ladders = checkedLadderDescriptors(parseNavigationMetadata(level).volumes ?? []);
+await init();
+const baked = validateNav(original, { sha256: level.navigation.sha256, ladders });
+const packed = packNav(baked.meta, baked.nav, baked.components, baked.points);
 assert.deepEqual(
   packed,
   original,
   'checked metadata and binary sections preserve exact bake output'
 );
-await assert.rejects(validateNav(packed, { sha256: '0'.repeat(64) }), /manifest nav hash mismatch/);
+assert.throws(
+  (): unknown => validateNav(packed, { sha256: '0'.repeat(64) }),
+  /manifest nav hash mismatch/
+);
 
 // Re-sign mutations so rejection tests exercise the format, not just the digest.
-async function resign(output: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
-  output.set(new Uint8Array(await crypto.subtle.digest('SHA-256', output.subarray(64))), 32);
+function resign(output: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+  output.set(createHash('sha256').update(output.subarray(64)).digest(), 32);
   return output;
 }
 
@@ -34,14 +40,14 @@ const header = new DataView(original.buffer);
 const firstComponent = 64 + header.getUint32(8, true) + header.getUint32(12, true);
 const duplicate = original.slice();
 duplicate.copyWithin(firstComponent + 8, firstComponent, firstComponent + 4);
-await assert.rejects(validateNav(await resign(duplicate), { ladders }), /duplicate surface/);
+assert.throws((): unknown => validateNav(resign(duplicate), { ladders }), /duplicate surface/);
 const flags = original.slice();
 new DataView(flags.buffer).setUint32(flags.length - 4, 2, true);
-await assert.rejects(validateNav(await resign(flags), { ladders }), /invalid cover flags/);
+assert.throws((): unknown => validateNav(resign(flags), { ladders }), /invalid cover flags/);
 
-async function changedMetadata(
+function changedMetadata(
   change: (metadata: Record<string, unknown>) => void
-): Promise<Uint8Array<ArrayBuffer>> {
+): Uint8Array<ArrayBuffer> {
   const oldSize = new DataView(original.buffer).getUint32(8, true);
   const metadata: unknown = JSON.parse(
     new TextDecoder().decode(original.subarray(64, 64 + oldSize))
@@ -66,12 +72,13 @@ const missingFields: [string, RegExp][] = [
   ['config', /incompatible bake configuration/],
 ];
 for (const [key, expected] of missingFields) {
-  await assert.rejects(
-    validateNav(
-      await changedMetadata((metadata): void => {
-        delete metadata[key];
-      })
-    ),
+  assert.throws(
+    (): unknown =>
+      validateNav(
+        changedMetadata((metadata): void => {
+          delete metadata[key];
+        })
+      ),
     expected,
     `the offline validator must reject a bake without ${key}`
   );
@@ -85,17 +92,18 @@ const invalidBounds: [unknown, RegExp][] = [
   [{ min: [0, 3, 0], max: [1, 2, 3] }, /invalid bounds/],
 ];
 for (const [value, expected] of invalidBounds) {
-  await assert.rejects(
-    validateNav(
-      await changedMetadata((metadata): void => {
-        metadata.bounds = value;
-      })
-    ),
+  assert.throws(
+    (): unknown =>
+      validateNav(
+        changedMetadata((metadata): void => {
+          metadata.bounds = value;
+        })
+      ),
     expected
   );
 }
-await assert.rejects(
-  validateNav(await changedMetadata((metadata): number => (metadata.sourceHash = 1))),
+assert.throws(
+  (): unknown => validateNav(changedMetadata((metadata): number => (metadata.sourceHash = 1))),
   /invalid sourceHash/
 );
 console.log('AI nav format: byte-identical round trip and metadata validation/error precedence');

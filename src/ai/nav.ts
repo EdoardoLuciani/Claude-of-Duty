@@ -36,7 +36,7 @@ type NavPhysics = Pick<
 >;
 type NavCoverPoint = BakedCoverPoint;
 interface NavMeta {
-  ladders?: readonly LadderDescriptor[];
+  ladders: readonly LadderDescriptor[];
   bounds?: { min: number[]; max: number[] };
 }
 interface NavStats {
@@ -166,8 +166,7 @@ export class SurfaceNav {
   repeatState = true;
   static async load(
     buffer: ArrayBuffer | ArrayBufferView,
-    physics: NavPhysics,
-    ladders?: readonly LadderDescriptor[]
+    physics: NavPhysics
   ): Promise<SurfaceNav> {
     const start = performance.now();
     const bake = unpackNav(buffer),
@@ -176,10 +175,7 @@ export class SurfaceNav {
     const ready = performance.now(),
       { navMesh } = importNavMesh(bake.nav);
     try {
-      const nav = new SurfaceNav(physics, navMesh, bake.components, {
-        ...bake.meta,
-        ladders: ladders ?? bake.meta.ladders,
-      });
+      const nav = new SurfaceNav(physics, navMesh, bake.components, bake.meta);
       nav.coverPoints = bake.points;
       Object.assign(nav.stats, {
         decodeMs: decoded - start,
@@ -213,7 +209,7 @@ export class SurfaceNav {
     physics: NavPhysics,
     mesh: ReturnType<typeof importNavMesh>['navMesh'],
     components: Map<number, number>,
-    meta: NavMeta = {}
+    meta: NavMeta
   ) {
     this.physics = physics;
     this.mesh = mesh;
@@ -223,7 +219,7 @@ export class SurfaceNav {
     this.query.defaultFilter.excludeFlags = NAV_LADDER_FLAG;
     this.routeFilter = new QueryFilter();
     this.walkingComponents = navigationComponents(mesh, true);
-    this.ladders = meta.ladders ?? [];
+    this.ladders = meta.ladders;
     this.stats = {
       polygons: components.size,
       queries: 0,
@@ -241,14 +237,7 @@ export class SurfaceNav {
       id: 'nav-attachment',
     });
     physics.removeCharacter(this._probe);
-    try {
-      this.bindLadders();
-    } catch (error) {
-      Raw.destroy(this.query.defaultFilter.raw);
-      Raw.destroy(this.routeFilter.raw);
-      this.query.destroy();
-      throw error;
-    }
+    this.bindLadders();
   }
 
   // Native import reconnects tiles. Resolve the live ground refs for route execution.
@@ -742,10 +731,11 @@ export class CoverMap {
     this.grid = nav;
     this.physics = physics;
     this.points = nav?.coverPoints ?? [];
+    if (!nav) return;
     for (const p of this.points) {
-      p.component = nav?.walkingComponents.get(p.surface) ?? p.component;
-      let list = this.byComponent.get(p.component);
-      if (!list) this.byComponent.set(p.component, (list = []));
+      const component = nav.walkingComponents.get(p.surface)!;
+      let list = this.byComponent.get(component);
+      if (!list) this.byComponent.set(component, (list = []));
       list.push(p);
     }
   }

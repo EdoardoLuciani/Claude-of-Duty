@@ -13,7 +13,7 @@ const source = await loadMap(),
 addFollowupCases(source);
 const f = {
   ...source,
-  grid: await SurfaceNav.load(source.surfaceRaw, source.physics, source.ladders),
+  grid: await SurfaceNav.load(source.surfaceRaw, source.physics),
 };
 const candidate = {
   query(

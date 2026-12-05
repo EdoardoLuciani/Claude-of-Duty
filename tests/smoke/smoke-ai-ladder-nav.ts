@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import { init } from '@recast-navigation/core';
 import type { Vector3Like } from 'three';
 import { Vector3 } from 'three';
 
@@ -21,7 +22,8 @@ assert(f.meta.volumes);
 const descriptors = f.ladders;
 assert(f.meta.navigation);
 const expected = { sha256: f.meta.navigation.sha256, ladders: descriptors };
-const bake = await validateNav(f.surfaceRaw, expected);
+await init();
+const bake = validateNav(f.surfaceRaw, expected);
 assert.equal(bake.meta.version, 2);
 assert.equal(descriptors.length, 6);
 assert.deepEqual(
@@ -29,7 +31,7 @@ assert.deepEqual(
   descriptors,
   'full precision authored coordinates survive encoding'
 );
-const nav = await SurfaceNav.load(f.surfaceRaw, f.physics, descriptors);
+const nav = await SurfaceNav.load(f.surfaceRaw, f.physics);
 assert.equal(nav.ladderLinks.size, 6);
 assert.equal(new Set(nav.walkingComponents.values()).size, 259);
 assert.equal(new Set(nav.components.values()).size, 253);
@@ -345,22 +347,22 @@ try {
 
 // A sub-float32 descriptor change still fails exact authored binding, even
 // though Detour cannot distinguish the new endpoint from the original.
-assert(bake.meta.ladders);
 const shifted = { ...structuredClone(bake.meta), ladders: bake.meta.ladders.map(mutableLadder) };
 const ladder = shifted.ladders[0];
 ladder.points[1].x += 1e-10;
 ladder.points[2].x = ladder.points[1].x;
 ladder.points[0].x = ladder.points[1].x + ladder.normal.x * LADDER.lowerOffset;
 ladder.points[3].x = ladder.points[2].x + ladder.normal.x * LADDER.upperOffset;
-await assert.rejects(
-  validateNav(await packNav(shifted, bake.nav, bake.components, bake.points), {
-    ladders: descriptors,
-  }),
+assert.throws(
+  (): unknown =>
+    validateNav(packNav(shifted, bake.nav, bake.components, bake.points), {
+      ladders: descriptors,
+    }),
   /authored ladder binding/
 );
 // Simulate missing/wrong-floor imported attachment, including reverse links.
 // Only the native link under test is corrupted; normal load above used real import.
-const broken = await SurfaceNav.load(f.surfaceRaw, f.physics, descriptors);
+const broken = await SurfaceNav.load(f.surfaceRaw, f.physics);
 const entry = broken.ladderLinks.entries().next().value;
 assert(entry);
 const [first, binding] = entry;
