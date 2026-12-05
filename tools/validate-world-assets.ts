@@ -315,7 +315,7 @@ try {
   process.exit(1);
 }
 
-// The runtime parser owns the schema; this tool adds cross-record and product checks.
+// Check the schema before the cross-record and product checks.
 let meta: WorldManifest | null = null;
 try {
   meta = parseWorldManifest(manifest);

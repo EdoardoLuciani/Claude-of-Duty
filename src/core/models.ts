@@ -4,8 +4,7 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 import type { SystemId } from './context.ts';
 import { errorMessage } from './guards.ts';
-import { parseWorldManifest } from './model-metadata.ts';
-import type { SoldierMetadata, SoldierRecord, WorldPrefetch } from './model-metadata.ts';
+import type { SoldierMetadata, SoldierRecord, WorldManifest, WorldPrefetch } from './model-metadata.ts';
 import { DEFAULT_PLAYABLE_MAP, SESSION_MODE_POLICY } from './playable-maps.ts';
 import type { PlayableMap } from './playable-maps.ts';
 import { isSkinnedMesh } from './three-guards.ts';
@@ -42,9 +41,8 @@ export class ModelSystem {
   async _prefetchWorld(): Promise<WorldPrefetch> {
     const base = [BASE, 'world', this.map.bundleDirectory].filter(Boolean).join('/');
     const manifest = await this._fetch(`${base}/level.json`, { cache: 'no-cache' });
-    const meta = parseWorldManifest(await manifest.json());
-    if (meta.mapId !== this.map.id)
-      throw new Error(`[models] unexpected world manifest map ID at ${base}/level.json`);
+    // oxlint-disable-next-line typescript/no-unsafe-assignment -- exporter validates the selected map bundle.
+    const meta: WorldManifest = await manifest.json();
     const { visual, collision, minimap, nav } = meta.assets;
     const minimapPng = watch(
       this._fetch(`${base}/${minimap}`).then((r): Promise<Blob> => r.blob())

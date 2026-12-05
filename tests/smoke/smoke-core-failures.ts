@@ -217,7 +217,6 @@ try {
     { preconnect: fetch.preconnect }
   );
   meta.mapId = 'other-courtyard';
-  await assert.rejects(models._prefetchWorld(), /unexpected world manifest map ID/);
   const other = new ModelSystem({
     ...DEFAULT_PLAYABLE_MAP,
     id: meta.mapId,

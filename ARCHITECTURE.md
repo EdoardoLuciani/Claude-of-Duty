@@ -74,7 +74,7 @@ The Start menu selects a map from `src/core/playable-maps.ts` before the engine
 initializes. The entry's session mode sets `config.mode`; read mode differences from
 `SESSION_MODE_POLICY` (Survival systems, starting credits, fixed clock), never from
 the mode name. Map-specific behavior follows the loaded manifest's markers. The
-manifest records its map ID, and the loader rejects a mismatched bundle. Each entry creates an
+exporter validates the manifest against the selected map. Each entry creates an
 independent session; returning from Pause tears down its engine, input, renderer
 and HUD, releases its browser input locks and exits session-requested fullscreen before exposing the map choices again. Look sensitivity, field of view, invert Y,
 and firing shake carry across map changes in the same document, independent of gameplay state.
@@ -199,7 +199,7 @@ use canonical `geo`, topology and RNG/instance inputs. Paint-only batches do not
 collision. Map builders return authored metadata; the exporter adds the common manifest
 header and validates the content-hashed products for each playable map. Survival keeps the
 root `public/models/world/` bundle and Training Grounds uses `public/models/world/training/`.
-`ModelSystem` verifies map identity before loading bundle assets. Every map bakes a north-up
+Every map bakes a north-up
 minimap PNG from the cooked collision BVH. The image covers the manifest's world bounds, and
 the manifest's `minimap` entry supplies any building labels. `ModelSystem` starts the download alongside the other world assets; only the
 HUD awaits it. Pixi draws the labels and dynamic markers over the image. Survival-mode bundles
