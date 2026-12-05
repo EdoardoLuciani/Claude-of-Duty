@@ -14,7 +14,6 @@ import { Assembler } from '#worldgen/builder';
 import { bakeMinimap } from '#worldgen/minimap-bake';
 import { bakePhysicsNav } from '#worldgen/nav-bake';
 
-import { NAV_VERSION } from '../src/ai/nav-format.ts';
 import { isRecord } from '../src/core/guards.ts';
 import { PLAYABLE_MAPS, SESSION_MODE_POLICY } from '../src/core/playable-maps.ts';
 import type { PlayableMap } from '../src/core/playable-maps.ts';
@@ -23,6 +22,7 @@ import type { MaterialOptions } from '../src/materials/index.ts';
 import { PhysicsSystem } from '../src/physics/index.ts';
 import { surfaceIndex } from '../src/physics/surfaces.ts';
 import { exportGlb } from './lib/export-glb.ts';
+import { NAV_VERSION } from './lib/nav-format.ts';
 import { writeAtomic } from './lib/write-atomic.ts';
 import { buildCollision } from './worldgen/pack.ts';
 import { PLAYABLE_MAP_BUILDERS } from './worldgen/playable-builds.ts';

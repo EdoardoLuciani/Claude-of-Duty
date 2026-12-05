@@ -8,6 +8,7 @@ import type { LadderDescriptor, LadderDirection, LadderCursor } from '../../src/
 import { createLadderDescriptors, LadderMotor, LADDER } from '../../src/ai/ladder.ts';
 import type { WorldLadder } from '../../src/core/model-metadata.ts';
 import { CharacterController } from '../../src/physics/character.ts';
+import { checkedLadderDescriptors } from '../../tools/lib/nav-format.ts';
 import {
   ladderProfiles,
   ladderController as controller,
@@ -296,7 +297,7 @@ const volume: WorldLadder = {
 };
 // Authoring mistakes are rejected before a descriptor is built.
 for (const change of [{ nx: 2 }, { y1: 0 }, { radius: -1 }]) {
-  assert.throws((): unknown => createLadderDescriptors([{ ...volume, ...change }]));
+  assert.throws((): unknown => checkedLadderDescriptors([{ ...volume, ...change }]));
   corrections.push({ guard: 'factory-geometry', change, rejected: true });
 }
 const d = createLadderDescriptors([volume])[0];

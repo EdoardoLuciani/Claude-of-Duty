@@ -8,9 +8,6 @@ import { gunzipSync } from 'node:zlib';
 
 import { PNG } from 'pngjs';
 
-import { createLadderDescriptors } from '../src/ai/ladder.ts';
-import type { ExpectedNav } from '../src/ai/nav-format.ts';
-import { unpackNav, NAV_VERSION } from '../src/ai/nav-format.ts';
 import { isRecord } from '../src/core/guards.ts';
 import type { WorldLadder, WorldManifest } from '../src/core/model-metadata.ts';
 import {
@@ -21,6 +18,12 @@ import {
 import { SURFACE_NAMES } from '../src/physics/surfaces.ts';
 import { PALETTE } from '../src/world/palette.ts';
 import { parseWorldManifest } from './lib/model-metadata-parse.ts';
+import {
+  checkedLadderDescriptors,
+  validateNav,
+  NAV_VERSION,
+  type ExpectedNav,
+} from './lib/nav-format.ts';
 import { minimapSize } from './worldgen/minimap-bake.ts';
 import { worldSourceHash } from './worldgen/source-hash.ts';
 
@@ -403,7 +406,7 @@ function validateMinimap(file: string | null, meta: WorldManifest | null): void 
 
 async function parseNavGzip(
   file: string | null
-): Promise<{ compressedBytes: number; bake: Awaited<ReturnType<typeof unpackNav>> } | null> {
+): Promise<{ compressedBytes: number; bake: Awaited<ReturnType<typeof validateNav>> } | null> {
   if (!file) return null;
   if (!existsSync(file)) {
     fail(`nav asset does not exist: ${file}`);
@@ -454,8 +457,8 @@ async function parseNavGzip(
       )
     )
       throw new Error('Invalid ladder volume');
-    expected.ladders = createLadderDescriptors(volumes);
-    const bake = await unpackNav(raw, expected);
+    expected.ladders = checkedLadderDescriptors(volumes);
+    const bake = await validateNav(raw, expected);
     if (
       bake.components.size !== navigation.polygons ||
       bake.points.length !== navigation.coverPoints ||

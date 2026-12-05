@@ -6,9 +6,9 @@ import { Vector3 } from 'three';
 import type { Agent } from '../../src/ai/agent.ts';
 import { AttachmentQueries } from '../../src/ai/attachment-queries.ts';
 import { LADDER } from '../../src/ai/ladder.ts';
-import { unpackNav, packNav } from '../../src/ai/nav-format.ts';
 import type { NavRoute, NavCache } from '../../src/ai/nav.ts';
 import { SurfaceNav, NAV_PENDING, NAV_CANCELLED } from '../../src/ai/nav.ts';
+import { validateNav, validateNativeNav, packNav } from '../../tools/lib/nav-format.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import { mutableLadder } from '../lib/ai-movement-fixture.ts';
 import { NativeWorker } from '../lib/attachment-worker-fixture.ts';
@@ -21,7 +21,7 @@ assert(f.meta.volumes);
 const descriptors = f.ladders;
 assert(f.meta.navigation);
 const expected = { sha256: f.meta.navigation.sha256, ladders: descriptors };
-const bake = await unpackNav(f.surfaceRaw, expected);
+const bake = await validateNav(f.surfaceRaw, expected);
 assert.equal(bake.meta.version, 2);
 assert.equal(descriptors.length, 6);
 assert.deepEqual(
@@ -29,7 +29,7 @@ assert.deepEqual(
   descriptors,
   'full precision authored coordinates survive encoding'
 );
-const nav = await SurfaceNav.load(f.surfaceRaw, f.physics, expected);
+const nav = await SurfaceNav.load(f.surfaceRaw, f.physics, descriptors);
 assert.equal(nav.ladderLinks.size, 6);
 assert.equal(new Set(nav.walkingComponents.values()).size, 259);
 assert.equal(new Set(nav.components.values()).size, 253);
@@ -353,14 +353,14 @@ ladder.points[2].x = ladder.points[1].x;
 ladder.points[0].x = ladder.points[1].x + ladder.normal.x * LADDER.lowerOffset;
 ladder.points[3].x = ladder.points[2].x + ladder.normal.x * LADDER.upperOffset;
 await assert.rejects(
-  unpackNav(await packNav(shifted, bake.nav, bake.components, bake.points), {
+  validateNav(await packNav(shifted, bake.nav, bake.components, bake.points), {
     ladders: descriptors,
   }),
   /authored ladder binding/
 );
 // Simulate missing/wrong-floor imported attachment, including reverse links.
 // Only the native link under test is corrupted; normal load above used real import.
-const broken = await SurfaceNav.load(f.surfaceRaw, f.physics, expected);
+const broken = await SurfaceNav.load(f.surfaceRaw, f.physics, descriptors);
 const entry = broken.ladderLinks.entries().next().value;
 assert(entry);
 const [first, binding] = entry;
@@ -369,10 +369,7 @@ const native = broken.mesh.getTileAndPolyByRef(first),
 const original = firstLink.ref();
 for (const ref of [0, firstLink.edge() === 0 ? binding.upperRef : binding.lowerRef]) {
   firstLink.raw.set_ref(ref);
-  assert.throws(
-    (): SurfaceNav => new SurfaceNav(f.physics, broken.mesh, bake.components, bake.meta),
-    /ladder/
-  );
+  assert.throws((): void => validateNativeNav(broken.mesh, bake.components, descriptors), /ladder/);
 }
 firstLink.raw.set_ref(original);
 const ground = broken.mesh.getTileAndPolyByRef(binding.lowerRef);
@@ -381,7 +378,7 @@ for (let l = ground.poly.firstLink(); l !== 0xffffffff; l = ground.tile.links(l)
   if (link.ref() === first) {
     link.raw.set_ref(0);
     assert.throws(
-      (): SurfaceNav => new SurfaceNav(f.physics, broken.mesh, bake.components, bake.meta),
+      (): void => validateNativeNav(broken.mesh, bake.components, descriptors),
       /reverse ladder/
     );
     link.raw.set_ref(first);

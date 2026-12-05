@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 
 import { createLadderDescriptors } from '../../src/ai/ladder.ts';
-import { packNav, unpackNav } from '../../src/ai/nav-format.ts';
 import { isRecord } from '../../src/core/guards.ts';
+import { packNav, validateNav } from '../../tools/lib/nav-format.ts';
 import { parseNavigationMetadata } from '../lib/nav240-metadata.ts';
 
 const directory = new URL('../../public/models/world/', import.meta.url);
@@ -13,16 +13,32 @@ assert(isRecord(level) && isRecord(level.assets) && typeof level.assets.nav === 
 assert(isRecord(level.navigation) && typeof level.navigation.sha256 === 'string');
 const original = new Uint8Array(gunzipSync(readFileSync(new URL(level.assets.nav, directory))));
 const ladders = createLadderDescriptors(parseNavigationMetadata(level).volumes ?? []);
-const baked = await unpackNav(original, { sha256: level.navigation.sha256, ladders });
+const baked = await validateNav(original, { sha256: level.navigation.sha256, ladders });
 const packed = await packNav(baked.meta, baked.nav, baked.components, baked.points);
 assert.deepEqual(
   packed,
   original,
   'checked metadata and binary sections preserve exact bake output'
 );
-await assert.rejects(unpackNav(packed, { sha256: '0'.repeat(64) }), /manifest nav hash mismatch/);
+await assert.rejects(validateNav(packed, { sha256: '0'.repeat(64) }), /manifest nav hash mismatch/);
 
-// Re-sign mutated metadata so rejection tests reach its schema, not the checksum.
+// Re-sign mutations so rejection tests exercise the format, not just the digest.
+async function resign(output: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
+  output.set(new Uint8Array(await crypto.subtle.digest('SHA-256', output.subarray(64))), 32);
+  return output;
+}
+
+// Map construction collapses duplicate refs and boolean decoding discards reserved flag bits.
+// Both must still be rejected by the offline validator.
+const header = new DataView(original.buffer);
+const firstComponent = 64 + header.getUint32(8, true) + header.getUint32(12, true);
+const duplicate = original.slice();
+duplicate.copyWithin(firstComponent + 8, firstComponent, firstComponent + 4);
+await assert.rejects(validateNav(await resign(duplicate), { ladders }), /duplicate surface/);
+const flags = original.slice();
+new DataView(flags.buffer).setUint32(flags.length - 4, 2, true);
+await assert.rejects(validateNav(await resign(flags), { ladders }), /invalid cover flags/);
+
 async function changedMetadata(
   change: (metadata: Record<string, unknown>) => void
 ): Promise<Uint8Array<ArrayBuffer>> {
@@ -40,8 +56,7 @@ async function changedMetadata(
   output.fill(32, 64, 64 + size);
   output.set(json, 64);
   output.set(original.subarray(64 + oldSize), 64 + size);
-  output.set(new Uint8Array(await crypto.subtle.digest('SHA-256', output.subarray(64))), 32);
-  return output;
+  return resign(output);
 }
 
 const missingFields: [string, RegExp][] = [
@@ -52,13 +67,13 @@ const missingFields: [string, RegExp][] = [
 ];
 for (const [key, expected] of missingFields) {
   await assert.rejects(
-    unpackNav(
+    validateNav(
       await changedMetadata((metadata): void => {
         delete metadata[key];
       })
     ),
     expected,
-    `${key} must be checked before constructing normalized metadata`
+    `the offline validator must reject a bake without ${key}`
   );
 }
 const invalidBounds: [unknown, RegExp][] = [
@@ -71,7 +86,7 @@ const invalidBounds: [unknown, RegExp][] = [
 ];
 for (const [value, expected] of invalidBounds) {
   await assert.rejects(
-    unpackNav(
+    validateNav(
       await changedMetadata((metadata): void => {
         metadata.bounds = value;
       })
@@ -80,7 +95,7 @@ for (const [value, expected] of invalidBounds) {
   );
 }
 await assert.rejects(
-  unpackNav(await changedMetadata((metadata): number => (metadata.sourceHash = 1))),
+  validateNav(await changedMetadata((metadata): number => (metadata.sourceHash = 1))),
   /invalid sourceHash/
 );
 console.log('AI nav format: byte-identical round trip and metadata validation/error precedence');

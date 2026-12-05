@@ -47,21 +47,12 @@ export type LadderFailure =
 export function createLadderDescriptors(
   volumes: readonly WorldLadder[]
 ): readonly LadderDescriptor[] {
-  if (volumes.length > 1024) throw new Error('Too many ladders');
   return Object.freeze(
     volumes.map((v, volumeIndex): LadderDescriptor => {
-      const { x, z, y0, y1, radius, nx, nz } = v;
-      if (
-        ![x, z, y0, y1, radius, nx, nz].every(Number.isFinite) ||
-        nx === undefined ||
-        nz === undefined ||
-        Math.abs(Math.hypot(nx, nz) - 1) > EPS ||
-        y1 <= y0 ||
-        y1 - y0 > 12 ||
-        radius <= 0 ||
-        radius > 2
-      )
-        throw new Error('Invalid ladder volume');
+      const { x, z, y0, y1, radius } = v;
+      // The nav baker requires authored unit normals for every ladder.
+      const nx = v.nx!,
+        nz = v.nz!;
       const p = (offset: number, y: number): Point =>
         Object.freeze({
           x: x + nx * offset,
