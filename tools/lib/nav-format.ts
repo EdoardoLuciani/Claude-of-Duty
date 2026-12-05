@@ -398,14 +398,10 @@ function validateMetadata(
 export function validateNativeNav(
   mesh: NavMesh,
   components: Map<number, number>,
-  bakedWalkingComponents: Map<number, number>,
+  walkingComponents: Map<number, number>,
   ladders: readonly LadderDescriptor[]
 ): void {
   for (const ref of components.keys()) check(mesh.isValidPolyRef(ref), 'unknown baked surface');
-  const walkingComponents = navigationComponents(mesh, true);
-  check(walkingComponents.size === bakedWalkingComponents.size, 'walking component count mismatch');
-  for (const [ref, component] of walkingComponents)
-    check(bakedWalkingComponents.get(ref) === component, 'walking component mismatch');
   const refs = new Set<number>();
   const query = new NavMeshQuery(mesh);
   query.defaultFilter.excludeFlags = NAV_LADDER_FLAG;
@@ -522,7 +518,11 @@ export function validateNav(raw: Uint8Array, expected: ExpectedNav = {}): Decode
   }
   const { navMesh } = importNavMesh(bake.nav);
   try {
-    validateNativeNav(navMesh, bake.components, bake.walkingComponents, ladders);
+    const walkingComponents = navigationComponents(navMesh, true);
+    check(walkingComponents.size === bake.walkingComponents.size, 'walking component count mismatch');
+    for (const [ref, component] of walkingComponents)
+      check(bake.walkingComponents.get(ref) === component, 'walking component mismatch');
+    validateNativeNav(navMesh, bake.components, walkingComponents, ladders);
   } finally {
     navMesh.destroy();
   }
