@@ -208,10 +208,6 @@ export function parseWorldManifest(value: unknown): WorldManifest {
         tag: string(spawn.tag),
       };
     }),
-    streetLens: {
-      areaM2: number(object(source.streetLens).areaM2),
-      faceFraction: number(object(source.streetLens).faceFraction),
-    },
     lights: array(source.lights, (value): WorldManifest['lights'][number] => {
       const light = object(value);
       return {

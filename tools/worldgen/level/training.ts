@@ -348,11 +348,11 @@ function targets(A: Assembler): void {
 // Undersides of the pavilion beams, workshop eave and ladder landing. One
 // anchor drives the visible fitting and the manifest light just below its lens.
 const WORK_LIGHTS = [
-  { x: TRAINING_STATION.x, y: 3.75, z: 11.18, nightCd: 270280.78, range: 9 },
-  { x: 4.7, y: 3.265, z: 5.8, nightCd: 183404.815, range: 10 },
-  { x: 17, y: 3.75, z: 11.18, nightCd: 241322.125, range: 11 },
-  { x: -17.54, y: 2.77, z: 12.36, nightCd: 144793.275, range: 8 },
-  { x: LADDER.x, y: LADDER.y1 - 0.2, z: -14.7, nightCd: 202710.585, range: 9 },
+  { x: TRAINING_STATION.x, y: 3.75, z: 11.18, nightCd: 270_280, range: 9 },
+  { x: 4.7, y: 3.265, z: 5.8, nightCd: 183_400, range: 10 },
+  { x: 17, y: 3.75, z: 11.18, nightCd: 241_320, range: 11 },
+  { x: -17.54, y: 2.77, z: 12.36, nightCd: 144_790, range: 8 },
+  { x: LADDER.x, y: LADDER.y1 - 0.2, z: -14.7, nightCd: 202_710, range: 9 },
 ];
 
 function workLights(A: Assembler): void {
@@ -636,7 +636,6 @@ export function trainingMetadata(A: Assembler): BuildMetadata {
     },
     spawns,
     volumes: [LADDER],
-    streetLens: { areaM2: 0.86 * 0.17, faceFraction: 0.098045 },
     lights: WORK_LIGHTS.map(({ x, y, z, nightCd, range }): WorldManifest['lights'][number] => ({
       kind: 'street',
       position: [x, y - 0.24, z],

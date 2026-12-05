@@ -226,27 +226,23 @@ const world = fixture<WorldSystem>({
   practicals: [],
   _material: (): typeof lens => lens,
 });
-WorldSystem.prototype._addLights.call(
-  world,
-  [
-    {
-      kind: 'street',
-      color: [1, 0.5, 0.2],
-      position: [0, 3, 0],
-      range: 12,
-      dayCd: 0,
-      nightCd: 250,
-    },
-    { kind: 'interior', color: [1, 1, 1], position: [4, 2, 0], range: 8, dayCd: 64, nightCd: 64 },
-  ],
-  { areaM2: 0.1, faceFraction: 0.5 }
-);
+WorldSystem.prototype._addLights.call(world, [
+  {
+    kind: 'street',
+    color: [1, 0.5, 0.2],
+    position: [0, 3, 0],
+    range: 12,
+    dayCd: 0,
+    nightCd: 250,
+  },
+  { kind: 'interior', color: [1, 1, 1], position: [4, 2, 0], range: 8, dayCd: 64, nightCd: 64 },
+]);
 const [{ light: lamp }, { light: bulb }] = world.practicals;
 const c = lamp.color;
 assert.ok(Math.abs(c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722 - 1) < 1e-12);
 world.setStreetlightPower(1);
 assert.equal(lamp.intensity, 250 / SCENE_LUX);
-assert.equal(lens.emissiveIntensity, lamp.intensity * 5);
+assert.equal(lens.emissiveIntensity, 9);
 assert.equal(bulb.intensity, 64 / SCENE_LUX);
 world.setStreetlightPower(0);
 assert.equal(lamp.intensity, 0);

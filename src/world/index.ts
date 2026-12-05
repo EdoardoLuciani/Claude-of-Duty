@@ -59,7 +59,6 @@ export class WorldSystem {
   declare _offRestart: (() => void) | null;
   readonly practicals: { light: THREE.PointLight; day: number; night: number; street: boolean }[] =
     [];
-  declare _lensRadiancePerIntensity: number;
   declare lampLens: WorldMaterial | null;
   declare _lampMix: number;
   declare _lampPower: number;
@@ -165,7 +164,7 @@ export class WorldSystem {
     for (const material of collisionPlaceholders) material.dispose();
     physics?.rebuildStatic();
 
-    this._addLights(meta.lights, meta.streetLens);
+    this._addLights(meta.lights);
     this._outage = { elapsed: -1 };
     this._streetlightPower = 1;
     this._offRestart = ctx.events.on('game:restart', (): void => {
@@ -193,15 +192,13 @@ export class WorldSystem {
    * buildings (what makes an interior read as lived-in against cool skylight)
    * and the street lamps, which only draw power after dusk.
    */
-  _addLights(data: WorldManifest['lights'], lens: WorldManifest['streetLens']): void {
-    let streetCount = 0;
+  _addLights(data: WorldManifest['lights']): void {
     for (const entry of data) {
       const color = new THREE.Color().fromArray(entry.color);
       color.multiplyScalar(1 / luminance(color));
       const day = entry.dayCd / SCENE_LUX;
       const night = entry.nightCd / SCENE_LUX;
       const street = entry.kind !== 'interior';
-      if (street) streetCount++;
       const light = new THREE.PointLight(color, day, entry.range, 2);
       light.position.fromArray(entry.position);
       light.castShadow = false;
@@ -209,11 +206,6 @@ export class WorldSystem {
       this.practicals.push({ light, day, night, street });
     }
     this.lampLens = this._material('lamp_lens');
-    // I_face / A_projected. The batched diffusers show the circuit mean;
-    // account for the existing emissive tint without changing its chromaticity.
-    this._lensRadiancePerIntensity = streetCount
-      ? lens.faceFraction / (streetCount * lens.areaM2 * luminance(this.lampLens.emissive))
-      : 0;
     this._lampMix = -1;
     this._lampPower = -1;
     // Keep these same PointLight instances visible on WebGPU. TSL hashes light
@@ -248,13 +240,10 @@ export class WorldSystem {
     // Solar altitude turns lamps on at dusk; power only affects streetlights.
     const mix = 1 - Math.min(1, Math.max(0, (alt + 0.05) / 0.16));
     if (Math.abs(mix - this._lampMix) <= 0.01 && this._lampPower === this._streetlightPower) return;
-    let streetIntensity = 0;
     for (const { light, day, night, street } of this.practicals) {
       light.intensity = (day + (night - day) * mix) * (street ? this._streetlightPower : 1);
-      if (street) streetIntensity += light.intensity;
     }
-    if (this.lampLens)
-      this.lampLens.emissiveIntensity = streetIntensity * this._lensRadiancePerIntensity;
+    if (this.lampLens) this.lampLens.emissiveIntensity = 9 * mix * this._streetlightPower;
     this._lampMix = mix;
     this._lampPower = this._streetlightPower;
   }

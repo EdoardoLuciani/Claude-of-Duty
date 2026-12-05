@@ -58,8 +58,8 @@ export function worldMetadata(A: Assembler, buildings: BuildingInfo[]): BuildMet
       position: worldPosition(A, entry),
       color: warm,
       range: 13,
-      dayCd: 41500.53408239037,
-      nightCd: 182602.34996251765,
+      dayCd: 41_500,
+      nightCd: 182_600,
     }));
   lights.push(
     ...A.lampAnchors.map((entry, index): (typeof lights)[number] => ({
@@ -69,7 +69,7 @@ export function worldMetadata(A: Assembler, buildings: BuildingInfo[]): BuildMet
       color: amber,
       range: 22,
       dayCd: 0,
-      nightCd: 107928.12247165294,
+      nightCd: 107_930,
     }))
   );
 
@@ -108,8 +108,6 @@ export function worldMetadata(A: Assembler, buildings: BuildingInfo[]): BuildMet
         };
       })
     ),
-    // Projected lampGlass face; diffuser coupling preserves the reviewed lens brightness.
-    streetLens: { areaM2: 0.4 * 0.2, faceFraction: 0.103644 },
     lights,
     query: { street: STREET, alleys: ALLEYS },
     WORLD: {

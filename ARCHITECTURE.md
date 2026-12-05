@@ -316,9 +316,7 @@ Lighting is scene-linear: one illuminance unit is `SCENE_LUX` lux and one radian
 unit is `SCENE_LUX` cd/m² (`src/sky/atmosphere.ts`). Directional intensity times
 linear light colour is normal-incidence illuminance. World practicals are authored in photopic candela; at load, divide by `SCENE_LUX`
 and normalize the linear colour to unit Rec.709 Y. Inverse-square falloff uses metres
-and Three's finite range attenuation. The shared street diffuser uses the circuit's
-mean face intensity over projected area. Interior bulbs use a separate material.
-Transient FX and the profiled weapon spot retain authored scene intensities. For a neutral Lambert card with linear reflectance ρ and zero
+and Three's finite range attenuation. Lamp lenses are emissive art. Transient FX and the profiled weapon spot retain authored scene intensities. For a neutral Lambert card with linear reflectance ρ and zero
 specular, incident lux = π × unexposed world-beauty luminance (linear Rec.709 Y) ×
 `SCENE_LUX` / ρ. In a dev lockstep capture, call `await window.__MEASURE_LUX__({
 position: [x, y, z] })` after applying a shot.
