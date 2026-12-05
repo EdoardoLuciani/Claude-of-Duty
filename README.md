@@ -1,6 +1,6 @@
 # Claude of Duty
 
-**[Play Claude of Duty in your browser](https://edoardoluciani.github.io/Claude-of-Duty/)**
+**[Play Claude of Duty in your browser](https://claudeofduty.dev/)**
 
 **The streets are quiet. They won't stay that way.**
 
