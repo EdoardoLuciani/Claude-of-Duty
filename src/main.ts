@@ -1,5 +1,4 @@
 import { AiSystem } from './ai/index.ts';
-import { SurfaceNav } from './ai/nav.ts';
 import { AudioSystem } from './audio/index.ts';
 import { createConfig, QUALITY_PRESETS } from './core/config.ts';
 import type { RuntimeConfig } from './core/config.ts';
@@ -122,11 +121,7 @@ async function bootSession(map: PlayableMap): Promise<void> {
     .add(FxSystem)
     .add(MarketSystem)
     .add(RadioSystem);
-  if (survivalSystems) {
-    // Start independently of world prefetch; AI init awaits it when loading nav.
-    SurfaceNav.prefetch();
-    engine.add(AiSystem).add(GameSystem);
-  }
+  if (survivalSystems) engine.add(AiSystem).add(GameSystem);
   engine.add(UiSystem, capture ? undefined : returnToStartMenu);
   if (survivalSystems) engine.add(IntelSystem);
   engine.add(RangeSystem).add(AudioSystem);

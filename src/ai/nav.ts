@@ -127,10 +127,16 @@ export class SurfaceNav {
   repeatState = true;
   private static initPromise: Promise<void> | undefined;
 
-  static prefetch(): void {
-    // Recast's guard only covers completed init. Share the in-flight promise,
-    // observing early rejection without swallowing it for load().
-    void (this.initPromise ??= init()).catch((): void => {});
+  private static ready(): Promise<void> {
+    // Recast's guard only covers completed init, not concurrent calls.
+    return (this.initPromise ??= init());
+  }
+
+  static prefetch(): Promise<void> {
+    const ready = this.ready();
+    // Observe early rejection without swallowing it for load().
+    void ready.catch((): void => {});
+    return ready;
   }
 
   static async load(
@@ -140,7 +146,7 @@ export class SurfaceNav {
     const start = performance.now();
     const bake = unpackNav(buffer),
       decoded = performance.now();
-    await (this.initPromise ??= init());
+    await this.ready();
     const ready = performance.now(),
       { navMesh } = importNavMesh(bake.nav);
     try {

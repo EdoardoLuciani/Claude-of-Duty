@@ -1,4 +1,4 @@
-import { init, exportNavMesh, Detour, type OffMeshConnectionParams } from '@recast-navigation/core';
+import { exportNavMesh, Detour, type OffMeshConnectionParams } from '@recast-navigation/core';
 import { generateTiledNavMesh } from '@recast-navigation/generators';
 import * as THREE from 'three';
 
@@ -117,7 +117,7 @@ export async function bakePhysicsNav(
   provenance: { sourceHash?: string; collisionAsset?: string } = {},
   volumes: WorldLadder[] = []
 ): Promise<NavBakeResult> {
-  await init();
+  await SurfaceNav.prefetch();
   const positions = phys.staticWorld.pos.subarray(0, phys.triangleCount * 9);
   const indices = Uint32Array.from({ length: positions.length / 3 }, (_, i): number => i);
   const start = performance.now();
