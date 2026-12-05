@@ -249,6 +249,7 @@ export function createSurfaceNodeMaterial(
     ao: Node<'float'>;
   } => {
     const projected = p.uvMode !== 'mesh';
+    // Keep these values uniform so materials share compiled shaders; constants specialize pipelines.
     const scale = uniform(projected ? 1 / p.scale : p.scale);
     const normalAmp = uniform(p.normalStrength);
     const weather = uniform(new Vector4(...p.weather));
