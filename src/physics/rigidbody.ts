@@ -106,6 +106,8 @@ export class RigidBody {
   invInertiaWorld: THREE.Matrix3 = new THREE.Matrix3();
   /** Smallest probe radius — the resolution of discrete contact detection. */
   probeRadius: number = Infinity;
+  /** Maximum distance from the body center to any probe surface, in any orientation. */
+  probeReach: number = 0;
 
   constructor(opts: RigidBodyOptions = {}) {
     this.shape = opts.shape ?? 'box';
@@ -144,10 +146,16 @@ export class RigidBody {
     // Local-space contact probes: [x,y,z,r] * n
     this.probes = buildProbes(this);
     this.probeCount = this.probes.length / 4;
-    for (let i = 0; i < this.probeCount; i++) {
-      if (this.probes[i * 4 + 3] < this.probeRadius) this.probeRadius = this.probes[i * 4 + 3];
+    const probes = this.probes;
+    for (let i = 0; i < probes.length; i += 4) {
+      const r = probes[i + 3];
+      this.probeRadius = Math.min(this.probeRadius, r);
+      this.probeReach = Math.max(
+        this.probeReach,
+        Math.hypot(probes[i], probes[i + 1], probes[i + 2]) + r
+      );
     }
-    // Shape dimensions own broadphase bounds and the CCD core size.
+    // Shape dimensions set the sleep tolerance and CCD core size.
     if (this.shape === 'sphere') {
       this.boundRadius = this.radius;
       this.minExtent = this.radius;
@@ -542,7 +550,7 @@ export class RigidBodyWorld {
     const endX = x + v.x * dt,
       endY = y + v.y * dt,
       endZ = z + v.z * dt;
-    const R = b.boundRadius + 0.05;
+    const R = b.probeReach + 1e-4;
     // Until a solve, the sweep encloses every pose box. Triangles outside a pose box can't
     // touch its probes, and BVH traversal preserves the first candidate in equal-depth ties.
     return this.world.queryAabb(

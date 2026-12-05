@@ -165,6 +165,22 @@ assert(casing.linearVelocity.x < 0, 'casing rebounds instead of tunnelling');
 const ground = new StaticWorld();
 addTriangles(ground, FLOOR, 'concrete');
 ground.build();
+// The floor is inside the old broadphase margin but beyond every rotating probe.
+const parallel = new RigidBodyWorld(ground, 0);
+const spinner = new AirBody({
+  halfExtents: { x: 0.0047, y: 0.0225, z: 0.0047 },
+  position: { x: 0, y: 0.04, z: 0 },
+  velocity: { x: 8, y: 0, z: 0 },
+  angularVelocity: { x: 36, y: 0, z: 0 },
+  linearDamping: 0,
+  angularDamping: 0,
+});
+parallel.add(spinner);
+spinner.poseUpdates = 0;
+parallel.step(dt);
+assert.equal(spinner.poseUpdates, 1, 'unreachable floor does not force substeps');
+assert(Math.abs(spinner.quaternion.x - Math.sin(36 * dt * 0.5)) < 1e-12, 'exact free spin');
+
 const skim = new RigidBodyWorld(ground);
 const box = skim.add(
   new RigidBody({
@@ -177,6 +193,42 @@ skim.step(dt);
 assert(box.linearVelocity.y > 0, 'corner contacts turn downward motion upward');
 for (let i = 0; i < 240 && !box.sleeping; i++) skim.step(dt);
 assert(box.sleeping && Math.abs(box.position.y - box.hx) < 0.002, 'box settles on its side');
+
+// Compare every solved manifold and the sleeping pose against testing the whole patch.
+const patch = new StaticWorld();
+const tiles: number[] = [];
+for (let x = -6; x < 6; x++)
+  for (let z = -6; z < 6; z++)
+    for (let i = 0; i < FLOOR.length; i += 3)
+      tiles.push((x + FLOOR[i] / 6) * 0.012, 0, (z + FLOOR[i + 2] / 6) * 0.012);
+addTriangles(patch, tiles, 'concrete');
+patch.build();
+function settlePatch(allTriangles: boolean): number[] {
+  const sim = new RigidBodyWorld(patch, -9.81);
+  if (allTriangles) sim._queryMotion = (b): number => patch.queryAabb(-1, -1, -1, 1, 1, 1, b.mask);
+  const resting = sim.add(
+    new RigidBody({
+      halfExtents: { x: 0.02, y: 0.02, z: 0.02 },
+      position: { x: 0, y: 0.02, z: 0 },
+    })
+  );
+  const trace: number[] = [];
+  const solve = sim._solve.bind(sim);
+  sim._solve = (body, n): void => {
+    trace.push(
+      body.age,
+      n,
+      ...sim._cp.subarray(0, 3 * n),
+      ...sim._cn.subarray(0, 3 * n),
+      ...sim._cd.subarray(0, n)
+    );
+    solve(body, n);
+  };
+  for (let i = 0; i < 180 && !resting.sleeping; i++) sim.step(dt);
+  assert(resting.sleeping && trace.length > 0, 'box settles in contact with the patch');
+  return trace.concat(resting.position.toArray(), resting.quaternion.toArray());
+}
+assert.deepEqual(settlePatch(false), settlePatch(true), 'dense floor preserves contacts and pose');
 
 // The core fits through the front slot; the corners rebound toward a wall behind the start.
 const slot = new StaticWorld();
