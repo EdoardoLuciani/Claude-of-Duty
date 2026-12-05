@@ -25,16 +25,13 @@ type RenderLightingState = Pick<
   | '_viewProbePosition'
   | '_viewSkyDirections'
   | '_viewVisibilityFrame'
-  | '_viewVisibility'
   | 'viewSun'
   | 'viewPracticals'
   | '_viewLightPosition'
   | 'sunDir'
-  | 'viewLightLevel'
 >;
 
-/** Update existing light identities only. Occlusion is a camera-position proxy,
- * not per-fragment CSM or self-shadowing; world depth/history stays separate. */
+/** Sky accessibility is sampled at the camera; the direct key receives world CSM per fragment. */
 export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingContext): void {
   const p = ctx.camera.position,
     key = r._key,
@@ -78,21 +75,9 @@ export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingCont
         : 0;
   f.viewVisibility.value += (r._viewSkyVisibility - f.viewVisibility.value) * alpha;
   ctx.viewScene.environmentIntensity = ctx.scene.environmentIntensity;
-  const blocked = physics?.raycastAny(
-    p.x + r.sunDir.x * tuning.rayBias,
-    p.y + r.sunDir.y * tuning.rayBias,
-    p.z + r.sunDir.z * tuning.rayBias,
-    r.sunDir.x,
-    r.sunDir.y,
-    r.sunDir.z,
-    tuning.rayDistance,
-    physics.MASK.SIGHT
-  );
-  const visibility = blocked ? 0 : 1;
-  r._viewVisibility += (visibility - r._viewVisibility) * alpha;
   r._viewVisibilityFrame = ctx.time.frame;
   r.viewSun.color.copy(key.color);
-  r.viewSun.intensity = key.intensity * r._viewVisibility;
+  r.viewSun.intensity = key.intensity;
   r.viewSun.target.position.copy(p);
   r.viewSun.position.copy(p).add(r.sunDir);
 
@@ -121,12 +106,6 @@ export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingCont
     slot.light.position.copy(r._viewLightPosition);
   }
 
-  const sky = f.sky.value,
-    open = f.viewVisibility.value,
-    sun = r.viewSun.intensity;
-  let red = sky.x * open + key.color.r * sun,
-    green = sky.y * open + key.color.g * sun,
-    blue = sky.z * open + key.color.b * sun;
   for (const slot of r.viewPracticals) {
     const source = slot.source,
       light = slot.light;
@@ -135,11 +114,38 @@ export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingCont
     light.color.copy(source.color);
     light.distance = source.distance;
     light.decay = source.decay;
+  }
+}
+
+/** Only FX needs a CPU incident estimate. Trace its key on demand at flash time. */
+export function estimateViewLight(r: RenderLightingState, ctx: ViewLightingContext): number {
+  const physics = ctx.peek('physics'),
+    p = ctx.camera.position,
+    tuning = VIEW_LIGHTING,
+    key = r.viewSun,
+    f = r.indirect;
+  const blocked = physics?.raycastAny(
+    p.x + r.sunDir.x * tuning.rayBias,
+    p.y + r.sunDir.y * tuning.rayBias,
+    p.z + r.sunDir.z * tuning.rayBias,
+    r.sunDir.x,
+    r.sunDir.y,
+    r.sunDir.z,
+    tuning.rayDistance,
+    physics.MASK.SIGHT
+  );
+  const sky = f.sky.value,
+    open = f.viewVisibility.value,
+    sun = blocked ? 0 : key.intensity;
+  let red = sky.x * open + key.color.r * sun,
+    green = sky.y * open + key.color.g * sun,
+    blue = sky.z * open + key.color.b * sun;
+  for (const slot of r.viewPracticals) {
+    const source = slot.source;
+    if (!source) continue;
     red += source.color.r * slot.irradiance;
     green += source.color.g * slot.irradiance;
     blue += source.color.b * slot.irradiance;
   }
-  // FX derives its existing relative flash strength from the whole local
-  // budget, not a sun key that can now be fully occluded inside a lit room.
-  r.viewLightLevel = Math.max(red, green, blue);
+  return Math.max(red, green, blue);
 }

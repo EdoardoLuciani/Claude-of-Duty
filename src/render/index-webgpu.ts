@@ -1,7 +1,13 @@
 import { Mesh, InstancedMesh } from 'three';
 import type { BufferGeometry, Camera, LightShadow, Material, Object3D, Texture } from 'three';
 import type { MaterialEventMap, PerspectiveCamera, Scene } from 'three';
-import { lightPosition, lightTargetPosition, sharedUniformGroup, uniform } from 'three/tsl';
+import {
+  positionWorld,
+  lightPosition,
+  lightTargetPosition,
+  sharedUniformGroup,
+  uniform,
+} from 'three/tsl';
 import {
   Color,
   DirectionalLight,
@@ -19,14 +25,14 @@ import type { PassNode } from 'three/webgpu';
 
 import type { SystemId, EngineContext } from '../core/context.ts';
 import { isMesh } from '../core/three-guards.ts';
+import { createCascadeReceiver } from './cascade-receiver.ts';
 import { StableCSMShadowNode } from './csm-webgpu.ts';
 import { IndirectFill } from './indirect-webgpu.ts';
 import { createGradeLut } from './lut.ts';
 import { createHdrMeter } from './meter-webgpu.ts';
 import { StaticShadowPass } from './static-shadows-webgpu.ts';
 import type { StaticShadowCaster } from './static-shadows-webgpu.ts';
-import { VIEW_LIGHTING, updateViewLighting } from './view-lighting.ts';
-import { createVolumetricShadow } from './volumetric-shadow.ts';
+import { VIEW_LIGHTING, updateViewLighting, estimateViewLight } from './view-lighting.ts';
 import { warmFrame } from './warm-frame.ts';
 import { compilePipelinesAsync } from './webgpu-device.ts';
 import { createWebGpuRenderer } from './webgpu-device.ts';
@@ -81,7 +87,6 @@ export class RenderSystem {
   declare sunDir: Vector3;
   viewSun: DirectionalLight = new DirectionalLight(0xffffff, 0);
   _viewLightPosition: Vector3 = new Vector3();
-  _viewVisibility: number = 1;
   _viewVisibilityFrame: number | null = null;
   _viewProbePosition: Vector3 = new Vector3(Infinity, Infinity, Infinity);
   _viewProbeWorld: unknown = null;
@@ -94,9 +99,11 @@ export class RenderSystem {
     score: number;
     irradiance: number;
   }>;
-  declare viewLightLevel: number;
+  get viewLightLevel(): number {
+    return estimateViewLight(this, this.ctx);
+  }
   _fogFrame: UniformNode<'float', number> = uniform(0);
-  declare _volumeShadow: ReturnType<typeof createVolumetricShadow> | null;
+  declare _cascadeReceiver: ReturnType<typeof createCascadeReceiver>;
   declare depthTexture: Texture | null;
   declare hdrRt: RenderTarget;
   declare viewRt: RenderTarget;
@@ -127,6 +134,9 @@ export class RenderSystem {
     this.indirect = new IndirectFill(ctx);
     this.indirect.sunDir.value = this.sunDir;
     this.viewSun.name = 'ow-view-world-key';
+    this._cascadeReceiver = createCascadeReceiver(this);
+    this.viewSun.castShadow = true;
+    this.viewSun.shadow.shadowNode = this._cascadeReceiver.visibility(positionWorld, 0);
     this._viewSkyDirections = Array.from({ length: VIEW_LIGHTING.skySamples }, (_, i): Vector3 => {
       const y = (i + 0.5) / VIEW_LIGHTING.skySamples;
       const radius = Math.sqrt(1 - y * y),
@@ -166,7 +176,6 @@ export class RenderSystem {
     if (this._graph) return this._graph;
     const haze = this.ctx.peek('fx')?.hazeSys;
     const sky = this.ctx.get('sky');
-    if (this.q.volumetrics) this._volumeShadow ??= createVolumetricShadow(this);
     const options: PipelineOptions = {
       gtao: this.q.gtao,
       taa: this.q.taa,
@@ -180,7 +189,7 @@ export class RenderSystem {
           camWorld: uniform(this.ctx.camera.matrixWorld),
           camPos: uniform(this.ctx.camera.position),
           frame: this._fogFrame,
-          visibility: this._volumeShadow?.visibility,
+          visibility: this.q.volumetrics ? this._cascadeReceiver.visibility : undefined,
         }),
       fogCompute: this.q.volumetrics,
       warp: haze ? (node: Node<'vec4'>): Node<'vec4'> => haze.warpNode(node) : null,
@@ -586,7 +595,8 @@ export class RenderSystem {
     this.indirect.dispose();
     this._meterPass?.dispose();
     this._graph?.dispose();
-    this._volumeShadow?.dispose();
+    this.viewSun.shadow.shadowNode?.dispose();
+    this._cascadeReceiver.dispose();
     this.grade.texture.dispose();
     this.viewSun.removeFromParent();
     this.viewSun.target.removeFromParent();

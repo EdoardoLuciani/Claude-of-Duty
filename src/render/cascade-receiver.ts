@@ -92,7 +92,7 @@ const sampleShadowLayer = (
     return result;
   })();
 
-export function createVolumetricShadow(render: CascadeRender): {
+export function createCascadeReceiver(render: CascadeRender): {
   visibility: FnNode<
     [Vector3 | Node<'vec3'>, number | Node<'float'> | Node<'uint'> | undefined],
     Node<'float'>

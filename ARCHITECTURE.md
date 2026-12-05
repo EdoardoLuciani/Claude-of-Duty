@@ -272,8 +272,11 @@ Refresh CSM frustums when the unjittered projection changes. After boot, redraw 
 sun cascade each frame and rotate through the distant cascades. A lens change or abrupt
 change in key-light direction refreshes them together. Skipped cascades retain the matrix
 that produced their depth, and redraw as soon as that matrix no longer covers their current
-view slice. Bias depends on slope/cascade texels. Fog borrows those
-same depth/matrix pairs, adding no shadow draw.
+view slice. Bias depends on slope/cascade texels. The first-person key samples those
+depth/matrix pairs per fragment on every quality, without a second shadow draw. Fog
+shares the receiver when enabled. World beauty runs before both consumers, including
+during graph warmup. Only the flash-light estimate traces the key at the camera, on demand;
+the sky-accessibility probe remains separate.
 World meshes cast sun shadows through a raw WebGPU depth pass
 (`src/render/static-shadows-webgpu.ts`), not Three's per-draw path: Three clears each
 cascade and draws the dynamic casters with the static ones hidden, then the raw pass
