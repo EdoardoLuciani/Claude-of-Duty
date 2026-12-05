@@ -53,10 +53,6 @@ interface SkyShared {
   uKeyDir: SkyUniform<'vec3', THREE.Vector3>;
   uKeyIrr: SkyUniform<'vec3', THREE.Vector3>;
   uFogDrift: SkyUniform<'vec3', THREE.Vector3>;
-  transmittanceTex?: THREE.Texture;
-  multiScatterTex?: THREE.Texture;
-  skyViewTex?: THREE.Texture;
-  ambientTex?: THREE.Texture;
   skCloudShadow?: (worldXZ: Node<'vec2'>, sunDir: Node<'vec3'>) => Node<'float'>;
 }
 interface SkyWeather {
