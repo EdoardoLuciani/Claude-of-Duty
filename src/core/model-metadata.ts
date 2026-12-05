@@ -148,8 +148,8 @@ export interface WorldManifest {
     position: ModelVec3;
     color: ModelVec3;
     range: number;
-    day: number;
-    night: number;
+    dayCd: number;
+    nightCd: number;
   }>;
   WORLD?: WorldMarkerData | undefined;
   query?: WorldQueryData | undefined;

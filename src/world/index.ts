@@ -7,6 +7,7 @@ import type { Rng } from '../core/rng.ts';
 import { isInstancedMesh, isSingleMaterialMesh } from '../core/three-guards.ts';
 import { parseSurfaceName } from '../physics/surfaces.ts';
 import type { StaticShadowCaster } from '../render/static-shadows-webgpu.ts';
+import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { tickStreetlightOutage } from './lighting.ts';
 import { PALETTE } from './palette.ts';
 import { installPropCulling } from './prop-culling.ts';
@@ -23,10 +24,9 @@ type WorldMesh = THREE.Mesh & {
 function isWorldMesh(object: THREE.Object3D): object is WorldMesh {
   return object instanceof THREE.Mesh;
 }
-// The WebGL renderer applied this to room bulbs and street lamps after the
-// world's day/night mix. Preserve that authored practical-to-sun ratio here;
-// the WebGPU owner intentionally no longer culls or rewrites light identities.
-const PRACTICAL_GAIN = 0.55;
+function luminance(color: THREE.Color): number {
+  return 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+}
 
 /** Runtime world loading uses committed visual/collision GLBs and manifest metadata.
  * Author map content in tools/worldgen; tools/export-world.ts owns export/collision cooking.
@@ -195,16 +195,15 @@ export class WorldSystem {
   _addLights(data: WorldManifest['lights']): void {
     for (const entry of data) {
       const color = new THREE.Color().fromArray(entry.color);
-      const light = new THREE.PointLight(color, entry.day, entry.range, 2);
+      color.multiplyScalar(1 / luminance(color));
+      const day = entry.dayCd / SCENE_LUX;
+      const night = entry.nightCd / SCENE_LUX;
+      const street = entry.kind !== 'interior';
+      const light = new THREE.PointLight(color, day, entry.range, 2);
       light.position.fromArray(entry.position);
       light.castShadow = false;
       this.root.add(light);
-      this.practicals.push({
-        light,
-        day: entry.day,
-        night: entry.night,
-        street: entry.kind !== 'interior',
-      });
+      this.practicals.push({ light, day, night, street });
     }
     this.lampLens = this._material('lamp_lens');
     this._lampMix = -1;
@@ -242,8 +241,7 @@ export class WorldSystem {
     const mix = 1 - Math.min(1, Math.max(0, (alt + 0.05) / 0.16));
     if (Math.abs(mix - this._lampMix) <= 0.01 && this._lampPower === this._streetlightPower) return;
     for (const { light, day, night, street } of this.practicals) {
-      light.intensity =
-        (day + (night - day) * mix) * (street ? this._streetlightPower : 1) * PRACTICAL_GAIN;
+      light.intensity = (day + (night - day) * mix) * (street ? this._streetlightPower : 1);
     }
     if (this.lampLens) this.lampLens.emissiveIntensity = 9 * mix * this._streetlightPower;
     this._lampMix = mix;

@@ -32,7 +32,7 @@ export class LightPool {
     }
   }
 
-  /** Linear RGB; peak in candela at t=0, duration in seconds, decay in 1/s,
+  /** Linear RGB; peak in scene intensity units at t=0, duration in seconds, decay in 1/s,
    * distance cutoff in metres. Higher priority wins when the pool is full.
    */
   flash(
