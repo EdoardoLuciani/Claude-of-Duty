@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 
+import { overlapsBounds } from './bvh.ts';
 import { makeHitRecord, closestPtPointTriangle, makeClosest } from './math.ts';
 import { MASK, SURFACE_PROPS } from './surfaces.ts';
 
@@ -59,7 +60,7 @@ export interface RigidBodyOptions {
 }
 type StaticCollisionWorld = Pick<
   import('./bvh.ts').StaticWorld,
-  'triCount' | 'surface' | 'candidates' | 'pos' | 'nrm' | 'queryAabb' | 'sweepCapsule'
+  'triCount' | 'triBounds' | 'surface' | 'candidates' | 'pos' | 'nrm' | 'queryAabb' | 'sweepCapsule'
 >;
 
 export class RigidBody {
@@ -568,6 +569,7 @@ export class RigidBodyWorld {
   _collect(b: RigidBody, n: number): number {
     const w = this.world;
     const cand = w.candidates;
+    const bounds = w.triBounds;
     const pos = w.pos;
     const nrm = w.nrm;
     const probes = b.probes;
@@ -584,6 +586,12 @@ export class RigidBodyWorld {
       const wy = rotY(q, lx, ly, lz) + b.position.y;
       const wz = rotZ(q, lx, ly, lz) + b.position.z;
 
+      const minx = wx - pr,
+        miny = wy - pr,
+        minz = wz - pr;
+      const maxx = wx + pr,
+        maxy = wy + pr,
+        maxz = wz + pr;
       let deepest = 0;
       let dnx = 0,
         dny = 0,
@@ -595,6 +603,7 @@ export class RigidBodyWorld {
 
       for (let c = 0; c < n; c++) {
         const tri = cand[c];
+        if (!overlapsBounds(bounds, tri * 6, minx, miny, minz, maxx, maxy, maxz)) continue;
         const p = tri * 9;
         closestPtPointTriangle(
           wx,
