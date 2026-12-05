@@ -4,7 +4,12 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 import type { SystemId } from './context.ts';
 import { errorMessage } from './guards.ts';
-import type { SoldierMetadata, SoldierRecord, WorldManifest, WorldPrefetch } from './model-metadata.ts';
+import type {
+  SoldierMetadata,
+  SoldierRecord,
+  WorldManifest,
+  WorldPrefetch,
+} from './model-metadata.ts';
 import { DEFAULT_PLAYABLE_MAP, SESSION_MODE_POLICY } from './playable-maps.ts';
 import type { PlayableMap } from './playable-maps.ts';
 import { isSkinnedMesh } from './three-guards.ts';

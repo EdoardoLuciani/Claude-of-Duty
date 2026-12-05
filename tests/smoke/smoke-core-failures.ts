@@ -181,7 +181,11 @@ try {
 // The asset loader must not swallow mandatory navigation download failures.
 const fetch = globalThis.fetch;
 try {
-  const models = new ModelSystem();
+  const models = new ModelSystem({
+    ...DEFAULT_PLAYABLE_MAP,
+    id: 'other-courtyard',
+    bundleDirectory: 'other',
+  });
   models._loadWorldGLB = async (): Promise<GLTF> =>
     new GLTFLoader().parseAsync(
       JSON.stringify({ asset: { version: '2.0' }, scenes: [{ nodes: [] }], scene: 0 }),
@@ -193,38 +197,19 @@ try {
     minimap: 'minimap.png',
     nav: 'nav.gz',
   };
-  const meta = {
-    version: 2,
-    mapId: 'courtyard',
-    assets,
-    sourceHash: 'fixture',
-    transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
-    bounds: { min: [-1, -1, -1], max: [1, 1, 1] },
-    minimap: { labels: [] },
-    spawns: [],
-    lights: [],
-    stats: { staticTris: 0, instTris: 0, instances: 0, drawCalls: 0, collideTris: 0 },
-  };
   const requests: string[] = [];
   globalThis.fetch = Object.assign(
     async (input: Parameters<typeof fetch>[0]): Promise<Response> => {
       const url = input instanceof Request ? input.url : String(input);
       requests.push(url);
-      if (url.endsWith('level.json')) return Response.json(meta);
+      if (url.endsWith('level.json')) return Response.json({ assets });
       if (url.endsWith('/minimap.png')) return new Response(new Blob());
       return new Response(null, { status: 503 });
     },
     { preconnect: fetch.preconnect }
   );
-  meta.mapId = 'other-courtyard';
-  const other = new ModelSystem({
-    ...DEFAULT_PLAYABLE_MAP,
-    id: meta.mapId,
-    bundleDirectory: 'other',
-  });
-  other._loadWorldGLB = models._loadWorldGLB.bind(models);
-  await assert.rejects(other._prefetchWorld(), /HTTP 503/, 'same mode, different map bundle');
-  assert.deepEqual(requests.slice(-3), [
+  await assert.rejects(models._prefetchWorld(), /HTTP 503/, 'same mode, different map bundle');
+  assert.deepEqual(requests, [
     'models/world/other/level.json',
     'models/world/other/minimap.png',
     'models/world/other/nav.gz',
