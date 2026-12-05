@@ -235,7 +235,7 @@ Public render surface:
 - `renderer`: initialized strict-WebGPU renderer.
 - `registerPass({ order, asNode(color, exposure), resize, dispose })`.
 - `warmGraph()`: boot prewarm warms the actual graph once through it.
-- `viewLightLevel`; borrowed `sunDir` (never mutate).
+- `viewLightLevel` estimates local incident sky, visible key and selected practical light for FX. It does not drive a camera-relative fill light. Borrowed `sunDir` must not be mutated.
 - `screenSize`; `depthTexture` (positive view-space metres).
 
 Post passes normally consume textures through `asNode`; optional

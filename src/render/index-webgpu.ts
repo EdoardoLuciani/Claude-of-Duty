@@ -80,8 +80,6 @@ export class RenderSystem {
   declare indirect: IndirectFill;
   declare sunDir: Vector3;
   viewSun: DirectionalLight = new DirectionalLight(0xffffff, 0);
-  viewFill: DirectionalLight = new DirectionalLight(0xffffff, 0);
-  _viewFillDirection: Vector3 = new Vector3().fromArray(VIEW_LIGHTING.fillDirection).normalize();
   _viewLightPosition: Vector3 = new Vector3();
   _viewVisibility: number = 1;
   _viewVisibilityFrame: number | null = null;
@@ -129,7 +127,6 @@ export class RenderSystem {
     this.indirect = new IndirectFill(ctx);
     this.indirect.sunDir.value = this.sunDir;
     this.viewSun.name = 'ow-view-world-key';
-    this.viewFill.name = 'ow-view-readability';
     this._viewSkyDirections = Array.from({ length: VIEW_LIGHTING.skySamples }, (_, i): Vector3 => {
       const y = (i + 0.5) / VIEW_LIGHTING.skySamples;
       const radius = Math.sqrt(1 - y * y),
@@ -145,7 +142,7 @@ export class RenderSystem {
         return { light, source: null, score: 0, irradiance: 0 };
       }
     );
-    ctx.viewScene.add(this.viewSun, this.viewSun.target, this.viewFill, this.viewFill.target);
+    ctx.viewScene.add(this.viewSun, this.viewSun.target);
     this.resize(ctx.canvas.clientWidth || 1280, ctx.canvas.clientHeight || 720);
   }
 
@@ -591,11 +588,9 @@ export class RenderSystem {
     this._graph?.dispose();
     this._volumeShadow?.dispose();
     this.grade.texture.dispose();
-    for (const light of [this.viewSun, this.viewFill]) {
-      light.removeFromParent();
-      light.target.removeFromParent();
-      light.dispose();
-    }
+    this.viewSun.removeFromParent();
+    this.viewSun.target.removeFromParent();
+    this.viewSun.dispose();
     for (const slot of this.viewPracticals) {
       slot.light.removeFromParent();
       slot.light.dispose();
