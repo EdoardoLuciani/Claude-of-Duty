@@ -5,7 +5,6 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 import type { EngineError } from '../../src/core/events.ts';
 import { ModelSystem } from '../../src/core/models.ts';
-import { DEFAULT_PLAYABLE_MAP } from '../../src/core/playable-maps.ts';
 import type { FrameHook, Subsystem } from '../../src/core/registry.ts';
 import { addLifecycle, createCoreFixture } from '../lib/core-fixture.ts';
 
@@ -193,43 +192,20 @@ try {
     minimap: 'minimap.png',
     nav: 'nav.gz',
   };
-  const meta = {
-    version: 2,
-    mapId: 'courtyard',
-    assets,
-    sourceHash: 'fixture',
-    transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
-    bounds: { min: [-1, -1, -1], max: [1, 1, 1] },
-    minimap: { labels: [] },
-    spawns: [],
-    lights: [],
-    stats: { staticTris: 0, instTris: 0, instances: 0, drawCalls: 0, collideTris: 0 },
-  };
-  const requests: string[] = [];
   globalThis.fetch = Object.assign(
     async (input: Parameters<typeof fetch>[0]): Promise<Response> => {
       const url = input instanceof Request ? input.url : String(input);
-      requests.push(url);
-      if (url.endsWith('level.json')) return Response.json(meta);
+      if (url.endsWith('level.json')) return Response.json({ assets });
       if (url.endsWith('/minimap.png')) return new Response(new Blob());
       return new Response(null, { status: 503 });
     },
     { preconnect: fetch.preconnect }
   );
-  meta.mapId = 'other-courtyard';
-  await assert.rejects(models._prefetchWorld(), /unexpected world manifest map ID/);
-  const other = new ModelSystem({
-    ...DEFAULT_PLAYABLE_MAP,
-    id: meta.mapId,
-    bundleDirectory: 'other',
-  });
-  other._loadWorldGLB = models._loadWorldGLB.bind(models);
-  await assert.rejects(other._prefetchWorld(), /HTTP 503/, 'same mode, different map bundle');
-  assert.deepEqual(requests.slice(-3), [
-    'models/world/other/level.json',
-    'models/world/other/minimap.png',
-    'models/world/other/nav.gz',
-  ]);
+  await assert.rejects(
+    models._prefetchWorld(),
+    /nav\.gz: HTTP 503/,
+    'nav download failure propagates'
+  );
 } finally {
   globalThis.fetch = fetch;
 }

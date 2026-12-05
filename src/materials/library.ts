@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import { hasOwn } from '../core/guards.ts';
 import type { SurfaceName } from '../physics/surfaces.ts';
-import type { SurfaceAuthoringParams, SurfaceMaterialOptions } from './shader-tsl.ts';
+import type { SurfaceParams, SurfaceMaterialOptions } from './shader-tsl.ts';
 import type { SURFACES_TSL } from './surfaces-index-tsl.ts';
 
 /**
@@ -26,7 +26,7 @@ export interface BakeDefinition {
 interface MaterialDefinition {
   surface: SurfaceName;
   bake: BakeDefinition;
-  mat: Partial<SurfaceAuthoringParams>;
+  mat: Partial<SurfaceParams>;
   three?: SurfaceMaterialOptions;
 }
 

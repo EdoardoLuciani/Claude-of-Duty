@@ -169,7 +169,6 @@ export class IndirectFill {
 
   patch(material: Material | null | undefined): void {
     if (!(material instanceof MeshStandardNodeMaterial) || this._patches.has(material)) return;
-    if (material.userData.owNoPatch) return;
     // oxlint-disable-next-line typescript/unbound-method -- preserve hook identity; call with its original receiver below.
     const original = material.setupEnvironment;
     const restore = (): void => {

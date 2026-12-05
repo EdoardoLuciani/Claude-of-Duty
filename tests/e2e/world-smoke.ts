@@ -175,8 +175,7 @@ try {
       });
       return { spec: { id: value.spec.id }, traversable };
     }
-    if (!world.buildings || !world.bulbs || !world.lamps || !ai.grid)
-      throw Error('world not ready');
+    if (!world.buildings || !ai.grid) throw Error('world not ready');
     const doorTraversal: TraversalResult[] = [];
     const aiOpenings: SmokeResult['aiOpenings'] = [];
     for (const candidate of world.buildings) {
@@ -215,8 +214,8 @@ try {
       stats: world.stats,
       physicsTris: physics.triangleCount,
       buildings: world.buildings.length,
-      bulbs: world.bulbs.length,
-      lamps: world.lamps.length,
+      bulbs: world.practicals.filter((p): boolean => !p.street).length,
+      lamps: world.practicals.filter((p): boolean => p.street).length,
       spawns,
       roundTripError: Math.hypot(roundTrip.x - 12.5, roundTrip.y - 3.25, roundTrip.z + 8.75),
       enemySpawns: { pickFail, pickUnder },
@@ -373,7 +372,7 @@ try {
         // Turning keeps staggering, but never samples a distant map outside the
         // area it was drawn for. A high sun turns the cascades fastest. Allow
         // the texel Three's own snapping can miss.
-        const csm: unknown = render.activeSun.shadow.shadowNode;
+        const csm: unknown = render._key.shadow.shadowNode;
         const isCsm = (node: unknown): node is StableCSMShadowNode =>
           typeof node === 'object' && node !== null && 'frustums' in node;
         if (!isCsm(csm)) throw Error('sun has no cascaded shadow node');

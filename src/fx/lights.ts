@@ -9,12 +9,8 @@ interface LightEntry {
   peak: number;
   age: number;
   duration: number;
-  rise: number;
   decay: number;
   priority: number;
-}
-interface LightRegistrar {
-  addLight?(light: THREE.PointLight, options: { range: number; priority: number }): void;
 }
 export class LightPool {
   lights: LightEntry[] = [];
@@ -24,26 +20,15 @@ export class LightPool {
       const l = new THREE.PointLight(0xffffff, 0, 14, 2);
       l.castShadow = false;
       l.visible = true;
-      l.userData.owProbe = true;
       scene.add(l);
       this.lights.push({
         light: l,
         peak: 0,
         age: 1e9,
         duration: 1,
-        rise: 0.008,
         decay: 3,
         priority: 0,
       });
-    }
-  }
-
-  /** Register with the renderer so it can budget/cull them. */
-  register(render: LightRegistrar): void {
-    for (const e of this.lights) {
-      // A generous range keeps the renderer's distance fade at 1 for anything
-      // in front of the player, so we control intensity ourselves.
-      render.addLight?.(e.light, { range: 90, priority: 3 });
     }
   }
 

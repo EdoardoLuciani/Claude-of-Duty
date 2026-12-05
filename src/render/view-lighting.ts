@@ -1,5 +1,3 @@
-import * as THREE from 'three';
-
 import type { EngineContext } from '../core/context.ts';
 import type { RenderSystem } from './index-webgpu.ts';
 
@@ -19,10 +17,12 @@ export const VIEW_LIGHTING = Object.freeze({
   rayBias: 0.02,
 });
 
+const NO_PRACTICALS: readonly never[] = [];
+
 type ViewLightingContext = Pick<EngineContext, 'camera' | 'scene' | 'viewScene' | 'time' | 'peek'>;
 type RenderLightingState = Pick<
   RenderSystem,
-  | 'activeSun'
+  | '_key'
   | 'indirect'
   | '_viewSkyVisibility'
   | '_viewProbeWorld'
@@ -34,9 +34,7 @@ type RenderLightingState = Pick<
   | 'viewSun'
   | 'viewFill'
   | 'viewPracticals'
-  | 'lights'
   | '_viewLightPosition'
-  | '_viewToLight'
   | 'sunDir'
   | 'viewLightLevel'
   | '_viewFillDirection'
@@ -47,7 +45,7 @@ type RenderLightingState = Pick<
 export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingContext): void {
   const camera = ctx.camera,
     p = camera.position,
-    key = r.activeSun,
+    key = r._key,
     f = r.indirect;
   const physics = ctx.peek('physics'),
     tuning = VIEW_LIGHTING;
@@ -106,24 +104,15 @@ export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingCont
   r.viewSun.target.position.copy(p);
   r.viewSun.position.copy(p).add(r.sunDir);
 
-  // Stable two-light pool: copy the strongest unoccluded authored point lights.
-  // Do not duplicate FX flashes, which already have their own view-light pool.
+  // Only world practicals compete for the two view slots. FX owns its flash pool.
   for (const slot of r.viewPracticals) {
     slot.source = null;
     slot.score = 0;
   }
-  for (const entry of r.lights) {
-    const light = entry.light;
-    if (
-      !(light instanceof THREE.PointLight) ||
-      !light.visible ||
-      light.intensity <= 0 ||
-      light.userData.owDayIntensity === undefined
-    )
-      continue;
+  for (const { light } of ctx.peek('world')?.practicals ?? NO_PRACTICALS) {
+    if (light.intensity <= 0) continue;
     light.getWorldPosition(r._viewLightPosition);
-    r._viewToLight.copy(r._viewLightPosition).sub(p);
-    const distance = r._viewToLight.length();
+    const distance = r._viewLightPosition.distanceTo(p);
     // Match native punctual attenuation for selection and the fill budget.
     let attenuation = 1 / Math.max(distance ** light.decay, 0.01);
     if (light.distance > 0) attenuation *= Math.max(0, 1 - (distance / light.distance) ** 4) ** 2;
@@ -134,24 +123,6 @@ export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingCont
     if (!slot) continue;
     for (const candidate of r.viewPracticals) if (candidate.score < slot.score) slot = candidate;
     if (score <= slot.score) continue;
-    r._viewToLight.divideScalar(Math.max(distance, 1e-6));
-    // Match the world's shadow policy. Authored practicals are currently
-    // unshadowed; adding view-only shadows would disagree with the lit room.
-    if (
-      light.castShadow &&
-      distance > tuning.rayBias * 2 &&
-      physics?.raycastAny(
-        p.x + r._viewToLight.x * tuning.rayBias,
-        p.y + r._viewToLight.y * tuning.rayBias,
-        p.z + r._viewToLight.z * tuning.rayBias,
-        r._viewToLight.x,
-        r._viewToLight.y,
-        r._viewToLight.z,
-        distance - tuning.rayBias * 2,
-        physics.MASK.SIGHT
-      )
-    )
-      continue;
     slot.source = light;
     slot.score = score;
     slot.irradiance = irradiance;

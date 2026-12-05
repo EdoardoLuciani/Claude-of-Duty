@@ -74,7 +74,7 @@ The Start menu selects a map from `src/core/playable-maps.ts` before the engine
 initializes. The entry's session mode sets `config.mode`; read mode differences from
 `SESSION_MODE_POLICY` (Survival systems, starting credits, fixed clock), never from
 the mode name. Map-specific behavior follows the loaded manifest's markers. The
-manifest records its map ID, and the loader rejects a mismatched bundle. Each entry creates an
+exporter validates the manifest against the selected map. Each entry creates an
 independent session; returning from Pause tears down its engine, input, renderer
 and HUD, releases its browser input locks and exits session-requested fullscreen before exposing the map choices again. Look sensitivity, field of view, invert Y,
 and firing shake carry across map changes in the same document, independent of gameplay state.
@@ -199,7 +199,7 @@ use canonical `geo`, topology and RNG/instance inputs. Paint-only batches do not
 collision. Map builders return authored metadata; the exporter adds the common manifest
 header and validates the content-hashed products for each playable map. Survival keeps the
 root `public/models/world/` bundle and Training Grounds uses `public/models/world/training/`.
-`ModelSystem` verifies map identity before loading bundle assets. Every map bakes a north-up
+Every map bakes a north-up
 minimap PNG from the cooked collision BVH. The image covers the manifest's world bounds, and
 the manifest's `minimap` entry supplies any building labels. `ModelSystem` starts the download alongside the other world assets; only the
 HUD awaits it. Pixi draws the labels and dynamic markers over the image. Survival-mode bundles
@@ -234,7 +234,6 @@ Public render surface:
 
 - `renderer`: initialized strict-WebGPU renderer.
 - `registerPass({ order, asNode(color, exposure), resize, dispose })`.
-- `addLight(light)`.
 - `warmGraph()`: boot prewarm warms the actual graph once through it.
 - `viewLightLevel`; borrowed `sunDir` (never mutate).
 - `screenSize`; `depthTexture` (positive view-space metres).
@@ -291,13 +290,13 @@ transmittance and the composite stay per pixel.
 Hoist noise outside the fog march; its uniform uses application frames. Haze keeps
 a private RG target for transient, source-local refraction.
 
-Three hashes visible light **IDs** and shadow state. Keep authored practicals and
+Three hashes visible light **IDs** and shadow state. World owns the unshadowed practicals used for first-person light selection. Keep practicals and
 FX pools visible with stable identities; dim via `intensity = 0`, not visibility.
-Zero intensity is not zero shader work. Stable sky proxies carry sun/moon values
-without changing shader IDs/CSM ownership; source lights are hidden.
+Zero intensity is not zero shader work. One stable, render-private directional light carries the brighter of the sun and moon
+without changing shader IDs/CSM ownership; the celestial sources are data, not scene lights.
 Sky is required: render borrows its pre-init direction and renders only after sky
 initialization; a zero-intensity sky stays dark. Borrow `sky.keyDirection` for
-lighting. The clock (`src/sky/tuning.ts`) freezes in Training, in deterministic captures, on
+lighting; materials and FX read key color and intensity directly from `sky.keyLight`. The clock (`src/sky/tuning.ts`) freezes in Training, in deterministic captures, on
 death and with paused time; `sky.setTimeOfDay()` sets it. Sun/moon changes
 invalidate environment bakes. The Survival-only streetlight outage (`src/world/lighting.ts`)
 spares interiors and resets on restart; deterministic captures use
@@ -305,7 +304,7 @@ spares interiors and resets on restart; deterministic captures use
 
 HDR exposure asynchronously samples unexposed world beauty with at most one readback
 pending, excluding fog, TAA, viewmodel and post effects. Smoothing freezes with paused
-time. Keep the approved key/limits/bias.
+time. Keep the approved key and limits.
 
 Weapons owns the TLR beam (`src/weapons/flashlight.ts`): one retained shadowed
 spotlight with a procedural hotspot/spill profile. F, like L, toggles only with live
@@ -534,8 +533,8 @@ preserves the runtime joint/attribute format. `tools/export-models.ts` validates
 stages them; missing/stale/corrupt products fail rather than triggering Blender or a
 fallback. `tools/blender/spent_hull/` authors and validates one native spent hull GLB
 for the FX casing pool. `models.getSoldier(name)` returns
-`{ name, geometry, slots, boneNames, weapon, stats, variant }` as one skinned geometry
-with slot groups. Bone order must match `RIG.createSkeleton()`; mismatches fail boot.
+`{ name, geometry, slots, weapon, stats, variant }` as one skinned geometry
+with slot groups. The soldier cook uses `RIG.createSkeleton()`; runtime consumes that bone order.
 AI owns the soldier texture arrays and finish lookup textures.
 
 FX atlases (`tools/lib/fx-atlas.ts`) and recorded audio are required: missing

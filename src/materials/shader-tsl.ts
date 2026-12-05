@@ -1,6 +1,5 @@
 import type {
   Vector3,
-  Vector4,
   MeshStandardMaterialParameters,
   MeshPhysicalMaterialParameters,
 } from 'three';
@@ -40,13 +39,14 @@ import {
   step,
   texture,
   transformNormalToView,
+  uniform,
   uv,
   vec2,
   vec3,
   vec4,
   vertexColor,
 } from 'three/tsl';
-import { Color, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
+import { Color, Vector4, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import type { Node, Texture } from 'three/webgpu';
 import type { ConstNode, JoinNode, NormalMapNode, VarNode, VertexColorNode } from 'three/webgpu';
 
@@ -61,22 +61,12 @@ export type SurfaceMaterialOptions =
   | (Omit<MeshStandardMaterialParameters, MaterialGraphInputs> & { physical?: false })
   | (Omit<MeshPhysicalMaterialParameters, MaterialGraphInputs> & { physical: true });
 
-/** Authored values exclude live uniforms installed and owned by MaterialSystem. */
-export type SurfaceAuthoringParams = Omit<
-  SurfaceParams,
-  'tileNode' | 'normalAmpNode' | 'weatherNode' | 'parallaxNode' | 'groundNode' | 'tintNode'
->;
-
 export interface SurfaceParams {
   uvMode: 'planar' | 'triplanar' | 'mesh';
   localSpace: boolean;
   scale: number;
   offset: [number, number];
-  tileNode?: number | Node<'float'>;
-  normalAmpNode?: number | Node<'float'>;
-  weatherNode?: Node<'vec4'>;
   parallax: number;
-  parallaxNode?: number | Node<'float'>;
   parallaxFade: [number, number];
   parallaxLayers?: number;
   detail: [number, number, number, number];
@@ -88,8 +78,6 @@ export interface SurfaceParams {
   macroRelief: number;
   detile: number;
   weather: [number, number, number, number];
-  groundY: number;
-  groundNode?: number | Node<'float'>;
   wear: [number, number, number, number];
   wearMaterial: [number, number, number, number];
   wearColor: number;
@@ -97,7 +85,6 @@ export interface SurfaceParams {
   grimeColor: number;
   rustColor: number;
   tint: number;
-  tintNode?: Node<'vec3'>;
   normalStrength: number;
   roughness: [number, number, number?];
   aoStrength: number;
@@ -158,11 +145,10 @@ function parallaxUV(
   map: Texture,
   uv0: Node<'vec2'>,
   vt: Node<'vec3'>,
-  depth: number | Node<'float'>,
+  depth: Node<'float'>,
   fade: Node<'float'>,
   maxLayers: number
 ): VarNode<'vec2', Node<'vec2'>> {
-  const depthNode = typeof depth === 'number' ? float(depth) : depth;
   const coords = uv0.toVar();
   // Explicit assignments keep derivatives outside the non-uniform march branch.
   const dx = vec2(0).toVar(),
@@ -170,10 +156,10 @@ function parallaxUV(
   dx.assign(dFdx(uv0));
   dy.assign(dFdy(uv0));
   const height = (at: Node<'vec2'>): Node<'float'> => texture(map, at).grad(dx, dy).a.oneMinus();
-  If(depthNode.greaterThan(0).and(fade.greaterThan(0.001)), (): void => {
+  If(depth.greaterThan(0).and(fade.greaterThan(0.001)), (): void => {
     const travel = vt.xy
       .div(max(abs(vt.z), 0.3))
-      .mul(depthNode)
+      .mul(depth)
       .mul(fade)
       .toVar();
     // Invert the screen-to-UV gradients to measure the full relief offset in pixels.
@@ -242,8 +228,6 @@ function runoff(
  * `p` is the merged library/variant parameter record; `shared` holds the
  * detail albedo/normal and macro maps. Owns neither the input textures nor the
  * baked geometry. Keeps vertex RGBA as wear/grime/AO/tint masks, not albedo.
- * Authoring options define the graph at construction; live tuning changes the
- * supplied uniform values, not this parameter record or its node references.
  */
 export function createSurfaceNodeMaterial(
   set: SurfaceTextureSet,
@@ -265,9 +249,10 @@ export function createSurfaceNodeMaterial(
     ao: Node<'float'>;
   } => {
     const projected = p.uvMode !== 'mesh';
-    const scale = p.tileNode ?? (projected ? 1 / p.scale : p.scale);
-    const normalAmp = p.normalAmpNode ?? p.normalStrength;
-    const weather = p.weatherNode ?? vec4(...p.weather);
+    // Keep these values uniform so materials share compiled shaders; constants specialize pipelines.
+    const scale = uniform(projected ? 1 / p.scale : p.scale);
+    const normalAmp = uniform(p.normalStrength);
+    const weather = uniform(new Vector4(...p.weather));
     const offset = vec2(...p.offset);
     const worldP = positionWorld,
       geometricN = normalize(normalWorldGeometry);
@@ -322,11 +307,7 @@ export function createSurfaceNodeMaterial(
         : normalize(cameraPosition.sub(worldP));
       const vt = normalize(vec3(dot(view, tangent!), dot(view, bitangent!), dot(view, faceN)));
       const fade = smoothstep(p.parallaxFade[0], p.parallaxFade[1], dist).oneMinus();
-      const depth = (
-        typeof p.parallaxNode === 'number'
-          ? float(p.parallaxNode)
-          : (p.parallaxNode ?? float(p.parallax))
-      ).mul(scale);
+      const depth = uniform(p.parallax).mul(scale);
       const map = set.albedo;
       const layers = p.parallaxLayers ?? 22;
       coords = Fn((): VarNode<'vec2', Node<'vec2'>> =>
@@ -577,7 +558,7 @@ export function createSurfaceNodeMaterial(
       ).toVar();
       roughness = clamp(roughness.add(streak.mul(0.09)), 0, 1).toVar();
       metalness = metalness.mul(float(1).sub(streak.mul(0.35))).toVar();
-      const above = worldP.y.sub(p.groundNode ?? p.groundY);
+      const above = worldP.y;
       const band = smoothstep(0.02, 0.22, above).oneMinus();
       const spray = smoothstep(0.1, max(weather.z, 0.101), above).oneMinus();
       const splash = vertical
@@ -653,7 +634,7 @@ export function createSurfaceNodeMaterial(
         color = color.mul(float(1).sub(f0.sub(0.5).mul(p.cloth[2] * 0.9))).toVar();
       }
     }
-    color = color.mul(p.tintNode ?? tint(p.tint)).toVar();
+    color = color.mul(uniform(new Color(p.tint)).toVec3()).toVar();
     const rough = clamp(
       roughness.mul(p.roughness[0]).add(p.roughness[1]),
       Math.max(p.roughness[2] ?? 0.06, 0.015),

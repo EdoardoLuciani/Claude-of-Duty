@@ -3,7 +3,6 @@
 import { isRecord } from '../core/guards.ts';
 import { INFANTRY } from './capabilities.ts';
 import { LADDER_MOTOR_VERSION, type LadderDescriptor } from './ladder.ts';
-import { isNumberArray } from './validation.ts';
 export const NAV_VERSION = 2;
 export const NAV_LADDER_FLAG = 2,
   NAV_LINK_RADIUS = 0.7;
@@ -72,6 +71,9 @@ const bytes = (b: ByteInput): Uint8Array =>
 const check: (ok: unknown, why: string) => asserts ok = (ok, why): asserts ok => {
   if (!ok) throw new Error(`[nav] ${why}`);
 };
+function isNumberArray(value: unknown): value is number[] {
+  return Array.isArray(value) && value.every(Number.isFinite);
+}
 async function navHash(buffer: Uint8Array): Promise<string> {
   const digest = await globalThis.crypto.subtle.digest('SHA-256', new Uint8Array(buffer).buffer);
   return new Uint8Array(digest).toHex();

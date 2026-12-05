@@ -3,10 +3,13 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 import type { SystemId } from './context.ts';
-import { validateTriangleGeometry } from './geometry-validation.ts';
 import { errorMessage } from './guards.ts';
-import { parseSoldierMetadata, parseWorldManifest } from './model-metadata.ts';
-import type { SoldierRecord, WorldPrefetch } from './model-metadata.ts';
+import type {
+  SoldierMetadata,
+  SoldierRecord,
+  WorldManifest,
+  WorldPrefetch,
+} from './model-metadata.ts';
 import { DEFAULT_PLAYABLE_MAP, SESSION_MODE_POLICY } from './playable-maps.ts';
 import type { PlayableMap } from './playable-maps.ts';
 import { isSkinnedMesh } from './three-guards.ts';
@@ -43,9 +46,8 @@ export class ModelSystem {
   async _prefetchWorld(): Promise<WorldPrefetch> {
     const base = [BASE, 'world', this.map.bundleDirectory].filter(Boolean).join('/');
     const manifest = await this._fetch(`${base}/level.json`, { cache: 'no-cache' });
-    const meta = parseWorldManifest(await manifest.json());
-    if (meta.mapId !== this.map.id)
-      throw new Error(`[models] unexpected world manifest map ID at ${base}/level.json`);
+    // oxlint-disable-next-line typescript/no-unsafe-assignment -- exporter validates the selected map bundle.
+    const meta: WorldManifest = await manifest.json();
     const { visual, collision, minimap, nav } = meta.assets;
     const minimapPng = watch(
       this._fetch(`${base}/${minimap}`).then((r): Promise<Blob> => r.blob())
@@ -93,11 +95,6 @@ export class ModelSystem {
     });
   }
 
-  /**
-   * @param {string} name  variant name ('vanguard' | 'irregular' | 'breacher')
-   * @returns {Promise<object>} soldier record:
-   *   { geometry, slots, boneNames, weapon, stats, variant }
-   */
   getSoldier(name: string): Promise<SoldierRecord> {
     return this._soldiers.getOrInsertComputed(name, (variant): Promise<SoldierRecord> =>
       this._loadSoldier(variant)
@@ -105,36 +102,17 @@ export class ModelSystem {
   }
 
   async _loadSoldier(name: string): Promise<SoldierRecord> {
-    const [gltf, metadata] = await Promise.all([
+    const [gltf, meta] = await Promise.all([
       this._loadGLB(`${BASE}/soldiers/${name}.glb`),
-      this._fetch(`${BASE}/soldiers/${name}.json`).then((r): Promise<unknown> => r.json()),
+      this._fetch(`${BASE}/soldiers/${name}.json`).then((r): Promise<SoldierMetadata> => r.json()),
     ]);
 
-    const meta = parseSoldierMetadata(metadata);
     const meshes: THREE.SkinnedMesh[] = [];
     gltf.scene.traverse((node: THREE.Object3D): void => {
       if (isSkinnedMesh(node)) meshes.push(node);
     });
-    const first = meshes.at(0);
-    if (!first) throw new Error(`[models] ${name}.glb: no skinned mesh`);
-
-    const geometry = meshes.length === 1 ? first.geometry : mergePrimitives(meshes);
-    const boneNames = first.skeleton.bones.map((bone): string => bone.name);
-
-    const record = {
-      // `name` is what the JSON METADATA claims the variant is (validated by
-      // the ai subsystem against the requested name); `requestedName` is what
-      // the caller asked for, so the mismatch is never masked.
-      requestedName: name,
-      name: meta.name,
-      geometry,
-      slots: meta.slots,
-      boneNames,
-      weapon: meta.weapon,
-      stats: meta.stats,
-      variant: meta.variant,
-    };
-    return record;
+    const geometry = meshes.length === 1 ? meshes[0].geometry : mergePrimitives(meshes);
+    return { ...meta, geometry };
   }
 }
 
@@ -158,14 +136,10 @@ interface PrimitiveSlice {
  * reproduces the original authored vertex array exactly.
  */
 function mergePrimitives(meshes: THREE.SkinnedMesh[]): THREE.BufferGeometry {
-  const first = meshes.at(0);
-  if (!first) throw new Error('[models] cannot merge an empty primitive list');
+  const first = meshes[0];
   const parts = meshes.map((m): PrimitiveSlice => {
     const g = m.geometry;
-    const index = g.getIndex();
-    if (!index || index.count === 0)
-      throw new Error('[models] primitive must have a nonempty triangle index');
-    validateTriangleGeometry(g, '[models] mergePrimitives');
+    const index = g.getIndex()!;
     let lo = Infinity;
     let hi = -1;
     for (let i = 0; i < index.count; i++) {
@@ -181,10 +155,6 @@ function mergePrimitives(meshes: THREE.SkinnedMesh[]): THREE.BufferGeometry {
   const out = new THREE.BufferGeometry();
   for (const [name, a0] of Object.entries(first.geometry.attributes)) {
     const itemSize = a0.itemSize;
-    if (!Number.isInteger(itemSize) || itemSize < 1)
-      throw new Error(
-        `[models] primitive attribute '${name}' must have a positive integer item size`
-      );
     const source = a0.array;
     const ArrayCtor =
       source instanceof Float32Array
@@ -207,9 +177,7 @@ function mergePrimitives(meshes: THREE.SkinnedMesh[]): THREE.BufferGeometry {
     const arr = new ArrayCtor(totalVerts * itemSize);
     let off = 0;
     for (const p of parts) {
-      const a = p.g.attributes[name] as (typeof p.g.attributes)[string] | undefined;
-      if (!a || a.itemSize !== itemSize || a.count < p.lo + p.count)
-        throw new Error(`[models] primitive attribute '${name}' does not cover its vertex slice`);
+      const a = p.g.attributes[name];
       const n = p.count * itemSize;
       // Copy the primitive's own slice of the shared buffer (indices are
       // absolute, so the used range is [lo, lo+count)).

@@ -67,7 +67,6 @@ export interface PipelineOptions {
   gtao?: boolean;
   taa?: boolean;
   bloomStrength?: number;
-  bloomThreshold?: number;
   grade?: ReturnType<typeof createGradeLut> | null;
   fog?: FogBuilder | null;
   fogCompute?: boolean;
@@ -91,7 +90,6 @@ export function createWorldViewPipeline(
     gtao = true,
     taa = false,
     bloomStrength = BLOOM_STRENGTH,
-    bloomThreshold = BLOOM_THRESHOLD,
     grade = null,
     fog = null,
     fogCompute = false,
@@ -269,7 +267,7 @@ export function createWorldViewPipeline(
       : post.asNode(asTexture(composite), exposure);
   }
   const exposed = composite.mul(exposure);
-  const bloom = bloomStrength > 0 ? createBloom(exposed, bloomStrength, bloomThreshold) : null;
+  const bloom = bloomStrength > 0 ? createBloom(exposed, bloomStrength, BLOOM_THRESHOLD) : null;
   const lit = bloom ? exposed.add(bloom.node) : exposed;
   // The authored LUT is display-referred; grade AFTER AgX and sRGB encoding.
   const final = grade

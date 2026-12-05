@@ -17,7 +17,6 @@ import { createTestContext } from './context.ts';
 const model: AiVariant = {
   geometry: new THREE.BoxGeometry(),
   material: new THREE.MeshBasicMaterial(),
-  parts: null,
   variant: { ...VARIANTS.vanguard, scale: 1, faceWrap: false, beard: false },
   weapon: {
     muzzle: [0, 0, 0],
@@ -26,7 +25,6 @@ const model: AiVariant = {
     ejection: [0, 0, 0],
     stockTop: [0, 0, 0],
   },
-  stats: { vertices: 0, triangles: 0 },
 };
 export function makeAgent(over: Partial<Agent> = {}): Agent {
   const ai = makeAi();

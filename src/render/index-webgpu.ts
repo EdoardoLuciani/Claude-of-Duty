@@ -1,7 +1,6 @@
 import { Mesh, InstancedMesh } from 'three';
 import type { BufferGeometry, Camera, LightShadow, Material, Object3D, Texture } from 'three';
 import type { MaterialEventMap, PerspectiveCamera, Scene } from 'three';
-import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { lightPosition, lightTargetPosition, sharedUniformGroup, uniform } from 'three/tsl';
 import {
   Color,
@@ -37,35 +36,15 @@ import type { FogInputs, PipelineOptions, PostPass } from './webgpu-pipeline.ts'
 // Preserve the old 60-FPS response (24% per 16 frames), now in seconds.
 const METER_INTERVAL = 16 / 60;
 const WARM_GRAPH_TIMEOUT_MS = 120000;
+const EXPOSURE_KEY = 1.06;
 const EXPOSURE_RATE = -Math.log(1 - 0.24) / METER_INTERVAL;
 
-interface RenderSettings {
-  bloomStrength: number;
-  bloomThreshold: number;
-  exposureBias: number;
-  exposureKey: number;
-  autoExposure: boolean;
-}
-interface RegisteredLight {
-  light: DirectionalLight | PointLight;
-  range?: number;
-  priority?: number;
-}
 type RenderGraph = ReturnType<typeof createWorldViewPipeline>;
 type GroupedPositionNode = UniformNode<unknown, unknown>;
 
 /** Layer 1 membership: the prepass and the sun's shadow casters. */
 function writesOpaqueDepth(material: Material): boolean {
   return !material.transparent && material.depthWrite;
-}
-
-function copyDirectional(target: DirectionalLight, source: DirectionalLight): void {
-  target.color.copy(source.color);
-  target.intensity = source.intensity;
-  target.position.copy(source.position);
-  target.target.position.copy(source.target.position);
-  target.updateMatrixWorld();
-  target.target.updateMatrixWorld();
 }
 
 /** One strict WebGPU owner; no WebGL context, shader patching, or runtime toggle. */
@@ -75,9 +54,7 @@ export class RenderSystem {
   _warmAbort: AbortController = new AbortController();
   declare renderer: Renderer;
   screenSize: { width: number; height: number } = { width: 1, height: 1 };
-  displaySize: { width: number; height: number } = { width: 1, height: 1 };
   passes: PostPass[] = [];
-  lights: RegisteredLight[] = [];
   // Share the public world-space light/target uniforms. View positions are now
   // camera-dependent Fn nodes; leave their internal uniforms owned by Three.
   _lightPositionGroup: ReturnType<typeof sharedUniformGroup> = sharedUniformGroup(
@@ -88,13 +65,6 @@ export class RenderSystem {
   _lightUniformGroups: Map<GroupedPositionNode, import('three/webgpu').UniformGroupNode> =
     new Map();
   grade: ReturnType<typeof createGradeLut> = createGradeLut('default');
-  settings: RenderSettings = {
-    bloomStrength: 0.14,
-    bloomThreshold: 1.6,
-    exposureBias: 0,
-    exposureKey: 1.06,
-    autoExposure: true,
-  };
   _exposure: number = 1;
   _exposureTarget: number = 1;
   _metering: boolean = false;
@@ -102,22 +72,17 @@ export class RenderSystem {
   _meterElapsed: number = 0;
   _graph: RenderGraph | null = null;
   _meterPass: ReturnType<typeof createHdrMeter> | null = null;
-  _lightsReady: boolean = false;
   _staticCasters: readonly StaticShadowCaster[] = [];
   _staticShadows: StaticShadowPass | null = null;
   _size: Vector2 = new Vector2();
-  // Sky lights remain authored data. Render through stable key/secondary IDs
-  // so a sun/moon handoff changes values, not every lit shader's topology.
-  _skyKey: DirectionalLight = new DirectionalLight(0xffffff, 0);
-  _skySecondary: DirectionalLight = new DirectionalLight(0xffffff, 0);
+  // A single stable light carries the sky key across the sun/moon handoff.
+  _key: DirectionalLight = new DirectionalLight(0xffffff, 0);
   declare indirect: IndirectFill;
-  declare activeSun: DirectionalLight;
   declare sunDir: Vector3;
   viewSun: DirectionalLight = new DirectionalLight(0xffffff, 0);
   viewFill: DirectionalLight = new DirectionalLight(0xffffff, 0);
   _viewFillDirection: Vector3 = new Vector3().fromArray(VIEW_LIGHTING.fillDirection).normalize();
   _viewLightPosition: Vector3 = new Vector3();
-  _viewToLight: Vector3 = new Vector3();
   _viewVisibility: number = 1;
   _viewVisibilityFrame: number | null = null;
   _viewProbePosition: Vector3 = new Vector3(Infinity, Infinity, Infinity);
@@ -158,12 +123,11 @@ export class RenderSystem {
     this.renderer.setClearColor(0, 0);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
-    this._skyKey.name = 'ow-world-key';
-    this._skySecondary.name = 'ow-world-secondary';
-    ctx.scene.add(this._skyKey, this._skyKey.target, this._skySecondary, this._skySecondary.target);
+    this._key.name = 'ow-world-key';
+    ctx.scene.add(this._key, this._key.target);
+    this._setupShadows();
     this.indirect = new IndirectFill(ctx);
     this.indirect.sunDir.value = this.sunDir;
-    this.activeSun = this._skyKey;
     this.viewSun.name = 'ow-view-world-key';
     this.viewFill.name = 'ow-view-readability';
     this._viewSkyDirections = Array.from({ length: VIEW_LIGHTING.skySamples }, (_, i): Vector3 => {
@@ -185,14 +149,12 @@ export class RenderSystem {
     this.resize(ctx.canvas.clientWidth || 1280, ctx.canvas.clientHeight || 720);
   }
 
-  _setupShadows(light: DirectionalLight): void {
-    // A cached CSM belongs to this light, but render() disables the old key
-    // when day turns to night. Re-enable it every time that key comes back.
+  _setupShadows(): void {
+    const light = this._key;
     light.castShadow = true;
     // CSM now updates in the lit world pass, not the unlit prepass. Preserve
     // its opaque layer-1 caster set instead of inheriting the world's layers.
     light.shadow.camera.layers.set(1);
-    if (light.shadow.shadowNode instanceof CSMShadowNode) return;
     light.shadow.mapSize.set(this.q.shadowMapSize, this.q.shadowMapSize);
     light.shadow.bias = -0.00008;
     light.shadow.normalBias = 0.02;
@@ -211,8 +173,6 @@ export class RenderSystem {
     const options: PipelineOptions = {
       gtao: this.q.gtao,
       taa: this.q.taa,
-      bloomStrength: this.settings.bloomStrength,
-      bloomThreshold: this.settings.bloomThreshold,
       grade: this.grade,
       // Postprocessing draws with an orthographic fullscreen camera. Its
       // built-in camera accessors are NOT the gameplay camera used by fog.
@@ -314,31 +274,25 @@ export class RenderSystem {
   };
 
   _syncSun(ctx: EngineContext): void {
-    const sky = ctx.get('sky');
-    const secondary = sky.keyLight === sky.sunLight ? sky.moonLight : sky.sunLight;
-    copyDirectional(this._skyKey, sky.keyLight);
-    copyDirectional(this._skySecondary, secondary);
-    sky.sunLight.visible = sky.moonLight.visible = false;
-    this.sunDir = sky.keyDirection;
-    this.indirect.sunDir.value = this.sunDir;
-    if (!this._lightsReady) {
-      this._setupShadows(this.activeSun);
-      this._lightsReady = true;
-    }
+    const key = ctx.get('sky').keyLight;
+    this._key.intensity = key.intensity;
+    this._key.color.copy(key.color);
+    this._key.position.copy(key.position);
+    this._key.updateMatrixWorld();
   }
 
   render(ctx: EngineContext): void {
     ctx.scene.traverseVisible(this._tagPrepassMesh);
     this._syncSun(ctx);
-    const shadowNode = this.activeSun.shadow.shadowNode;
+    const shadowNode = this._key.shadow.shadowNode;
     if (shadowNode instanceof StableCSMShadowNode) shadowNode.prepareCascades();
-    this.indirect.update(this.activeSun, ctx.get('sky'));
+    this.indirect.update(this._key, ctx.get('sky'));
     updateViewLighting(this, ctx);
     ctx.viewScene.traverseVisible(this._tagViewMesh);
     const graph = this._getGraph();
     // Idle native rAF/compile activity must not advance capture fog noise.
     this._fogFrame.value = ctx.time.frame;
-    graph.exposure.value = this._exposure * 2 ** -this.settings.exposureBias;
+    graph.exposure.value = this._exposure;
     this.renderer.setRenderTarget(null);
     // Transforms are final here; walk each scene once instead of once per pass.
     const { scene, viewScene } = ctx;
@@ -351,7 +305,7 @@ export class RenderSystem {
   }
 
   _updateExposure(dt: number): void {
-    if (!this.settings.autoExposure || !(dt > 0)) return;
+    if (!(dt > 0)) return;
     if (this._meterReady)
       this._exposure += (this._exposureTarget - this._exposure) * -Math.expm1(-EXPOSURE_RATE * dt);
     // Sparse async measurements set a target; adaptation continues between
@@ -370,16 +324,10 @@ export class RenderSystem {
       const meter = this._meterPass;
       if (!meter) return;
       const luminance = await meter.sample();
-      if (
-        !this.settings.autoExposure ||
-        luminance == null ||
-        !Number.isFinite(luminance) ||
-        luminance <= 0
-      )
-        return;
+      if (luminance == null || !Number.isFinite(luminance) || luminance <= 0) return;
       // Preserve the existing EV100 conversion (1.2 * (100/12.5) = 9.6)
       // and approved target limits; only the adaptation timing changes.
-      const target = Math.max(0.003, Math.min(5, this.settings.exposureKey / (9.6 * luminance)));
+      const target = Math.max(0.003, Math.min(5, EXPOSURE_KEY / (9.6 * luminance)));
       this._exposureTarget = target;
       if (!this._meterReady) this._exposure = target;
       this._meterReady = true;
@@ -396,21 +344,9 @@ export class RenderSystem {
     const size = this.renderer.getDrawingBufferSize(this._size);
     this.screenSize.width = size.x;
     this.screenSize.height = size.y;
-    this.displaySize.width = w;
-    this.displaySize.height = h;
     for (const pass of this.passes) pass.resize?.(size.x, size.y);
   }
 
-  addLight(
-    light: DirectionalLight | PointLight,
-    opts: { range?: number; priority?: number } = {}
-  ): DirectionalLight | PointLight {
-    if (!this.lights.some((l): boolean => l.light === light)) this.lights.push({ light, ...opts });
-    return light;
-  }
-  removeLight(light: DirectionalLight | PointLight): void {
-    this.lights = this.lights.filter((l): boolean => l.light !== light);
-  }
   /** World casters whose sun-shadow depth bypasses Three; see StaticShadowPass. */
   setStaticShadowCasters(casters: readonly StaticShadowCaster[]): void {
     this._staticShadows?.dispose();
@@ -615,7 +551,7 @@ export class RenderSystem {
     }
     // The warm drew every caster, so Three's geometry buffers and the cascade
     // targets exist; capture the casters with their draw ranges restored.
-    const csm = this.activeSun.shadow.shadowNode;
+    const csm = this._key.shadow.shadowNode;
     if (!this._staticShadows && this._staticCasters.length && csm instanceof StableCSMShadowNode) {
       const pass = new StaticShadowPass(this.renderer, csm, this._staticCasters);
       await pass.install();
@@ -631,7 +567,7 @@ export class RenderSystem {
   prewarmMaterials(): void {
     // Warm the same stable sky proxy and CSM/light variants as gameplay.
     this._syncSun(this.ctx);
-    const key = this.activeSun;
+    const key = this._key;
     // Hidden-variant hooks require this graph and its actual pass targets.
     this.ctx.scene.traverseVisible(this._tagPrepassMesh);
     this.ctx.viewScene.traverseVisible(this._tagViewMesh);
@@ -666,11 +602,9 @@ export class RenderSystem {
     }
     this._staticShadows?.dispose();
     this._staticShadows = null;
-    for (const light of [this._skyKey, this._skySecondary]) {
-      light.shadow.shadowNode?.dispose();
-      light.shadow.dispose();
-      this.ctx.scene.remove(light, light.target);
-    }
+    this._key.shadow.shadowNode?.dispose();
+    this._key.shadow.dispose();
+    this.ctx.scene.remove(this._key, this._key.target);
     try {
       await this.renderer.dispose();
     } finally {

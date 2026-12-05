@@ -74,14 +74,9 @@ sky.update(100, ctx);
 assert.equal(sky.hour, 3, 'capture default zero rate holds explicit time');
 
 // Zero owned directional light is authoritative: no daytime fallback.
-const moon = new THREE.DirectionalLight(0xaabbff, 0),
-  sun = new THREE.DirectionalLight(0xffeeaa, 3);
-const keyProxy = new THREE.DirectionalLight(),
-  secondaryProxy = new THREE.DirectionalLight();
 const skyLights = new SkySystem();
-skyLights.keyLight = moon;
-skyLights.sunLight = sun;
-skyLights.moonLight = moon;
+const { sunLight: sun, moonLight: moon } = skyLights;
+const keyProxy = new THREE.DirectionalLight();
 skyLights._cloudOcclusion = 1;
 skyLights.shared = fixture<SkySystem['shared']>({
   uKeyDir: uniform(skyLights.keyDirection),
@@ -101,49 +96,31 @@ for (let i = 0; i < 2; i++) {
   assert.equal(shared.setupEnvironment, original);
 }
 /* oxlint-enable typescript/unbound-method */
-let shadowSetups = 0;
 const render = fixture<RenderSystem>({
   _syncSun: captureMethod(RenderSystem.prototype, '_syncSun'),
-  _lightsReady: false,
-  _skyKey: keyProxy,
-  _skySecondary: secondaryProxy,
-  indirect: new IndirectFill(lightingCtx),
-  _setupShadows(light): void {
-    assert.equal(light, keyProxy);
-    shadowSetups++;
-  },
+  _key: keyProxy,
 });
-render.activeSun = keyProxy;
 for (const key of [moon, sun, moon]) {
   key.position.set(key === moon ? -3 : 4, 8, 2);
   skyLights._baseSunIntensity = key === moon ? 0 : 3;
   moon.intensity = key === moon ? 0.03 : 0;
   skyLights._applyLightIntensities();
   assert.equal(skyLights.keyLight, key);
-  assert(
-    skyLights.keyDirection.distanceTo(key.position.clone().sub(key.target.position).normalize()) <
-      1e-12
-  );
+  assert(skyLights.keyDirection.distanceTo(key.position.clone().normalize()) < 1e-12);
   render._syncSun(lightingCtx);
-  assert.equal(render.activeSun, keyProxy, 'handoffs retain the shader light identity');
-  assert.equal(render.sunDir, skyLights.keyDirection);
-  assert.equal(render.indirect.sunDir.value, skyLights.keyDirection);
+  assert.equal(render._key, keyProxy, 'handoffs retain the shader light identity');
   assert.equal(skyLights.shared.uKeyDir.value, skyLights.keyDirection);
   assert.equal(keyProxy.intensity, key.intensity);
   assert.deepEqual(keyProxy.color, key.color);
   assert.deepEqual(keyProxy.position, key.position);
-  assert.equal(secondaryProxy.intensity, key === moon ? sun.intensity : moon.intensity);
   assert.equal('sun' in render, false, 'renderer has no fallback daylight');
-  assert.equal(sun.visible || moon.visible, false, 'source lights do not contribute twice');
 }
-assert.equal(shadowSetups, 1);
 
 // At 01:30 an elevated, off-screen soldier can cast a visible moon shadow.
 // The same rendered-key sweep protects emergency rollback visibility.
 {
   const celestial = new Celestial().setHour(1.5);
   skyLights.celestial = celestial;
-  skyLights._tmp = new THREE.Vector3();
   skyLights._placeLight(moon, celestial.moon, 0.026);
   skyLights._baseSunIntensity = 0;
   moon.intensity = 0.03;
@@ -198,32 +175,28 @@ assert.equal(shadowSetups, 1);
 
 const materials = new MaterialSystemNode();
 materials._shared = fixture<NonNullable<MaterialSystemNode['_shared']>>({
-  keyDir: uniform(new THREE.Vector3()),
   keyColor: uniform(new THREE.Vector3()),
 });
 materials.update(0, lightingCtx);
-assert.equal(materials._shared.keyDir.value, skyLights.keyDirection);
+assert.equal(materials._shared.keyColor.value.x, moon.color.r * moon.intensity);
 // The key uses the placed light (including its near-horizon clamp), not the
 // distinct astronomical sun/moon directions used by sky discs and atmosphere.
-skyLights._tmp = new THREE.Vector3();
 skyLights._placeLight(moon, new THREE.Vector3(1, -0.1, 0).normalize(), 0.026);
 skyLights._applyLightIntensities();
 assert(skyLights.keyDirection.y > 0);
-assert.equal(materials._shared.keyDir.value, skyLights.shared.uKeyDir.value);
 moon.intensity = 0;
 skyLights._applyLightIntensities();
 render._syncSun(lightingCtx);
-assert.equal(render.activeSun.intensity, 0, 'zero owned key stays dark');
+assert.equal(render._key.intensity, 0, 'zero owned key stays dark');
 assert.equal('sun' in render, false);
 skyLights.keyLight = moon;
 sun.intensity = 3;
 
 // FX runs before render synchronization: emitted data must use this tick's
-// authored key, not yesterday's proxy value. Preview stubs retain a fallback.
+// authored key, not the previous draw's proxy value.
 const fx = fixture<FxSystem>({
   _syncLighting: captureMethod(FxSystem.prototype, '_syncLighting'),
   _viewAttached: false,
-  render,
   layers: [],
   _sunView: new THREE.Vector3(),
   _sunCol: new THREE.Vector3(),
@@ -240,24 +213,20 @@ skyLights.keyLight = sun;
 fx._syncLighting(fxCtx);
 assert.equal(fx._sunFactor, sun.intensity / 4.3);
 assert.equal(fx._sunCol.x, sun.color.r * sun.intensity);
-fx._syncLighting(createTestContext({ camera: fxCtx.camera, scene: fxCtx.scene }));
-assert.equal(fx._sunFactor, 1, 'isolated FX preview can use its render stub');
 
 // Native applies the legacy renderer practical gain (.55) in the world owner.
 // Power changes affect lamps and their emissive lenses, never interior bulbs.
 const lamp = new THREE.PointLight();
-lamp.userData.owDayIntensity = 0;
-lamp.userData.owNightIntensity = 14;
 const bulb = new THREE.PointLight();
-bulb.userData.owDayIntensity = 1;
-bulb.userData.owNightIntensity = 22;
 const nightCtx = createTestContext({ providers: { sky: fixture<SkySystem>({ sunAltitude: -1 }) } });
 const world = fixture<WorldSystem>({
   setStreetlightPower: captureMethod(WorldSystem.prototype, 'setStreetlightPower'),
   updatePracticalLights: captureMethod(WorldSystem.prototype, 'updatePracticalLights'),
   ctx: nightCtx,
-  lamps: [lamp],
-  bulbs: [bulb],
+  practicals: [
+    { light: lamp, street: true, day: 0, night: 14 },
+    { light: bulb, street: false, day: 1, night: 22 },
+  ],
   lampLens: new MeshStandardNodeMaterial({ emissiveIntensity: 0 }),
   _lampMix: -1,
   _lampPower: -1,

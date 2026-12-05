@@ -12,7 +12,6 @@ import { createLadderDescriptors } from '../src/ai/ladder.ts';
 import type { ExpectedNav } from '../src/ai/nav-format.ts';
 import { unpackNav, NAV_VERSION } from '../src/ai/nav-format.ts';
 import { isRecord } from '../src/core/guards.ts';
-import { parseWorldManifest } from '../src/core/model-metadata.ts';
 import type { WorldLadder, WorldManifest } from '../src/core/model-metadata.ts';
 import {
   DEFAULT_PLAYABLE_MAP,
@@ -21,6 +20,7 @@ import {
 } from '../src/core/playable-maps.ts';
 import { SURFACE_NAMES } from '../src/physics/surfaces.ts';
 import { PALETTE } from '../src/world/palette.ts';
+import { parseWorldManifest } from './lib/model-metadata-parse.ts';
 import { minimapSize } from './worldgen/minimap-bake.ts';
 import { worldSourceHash } from './worldgen/source-hash.ts';
 
@@ -315,12 +315,12 @@ try {
   process.exit(1);
 }
 
-// The runtime parser owns the schema; this tool adds cross-record and product checks.
+// Check the schema before the cross-record and product checks.
 let meta: WorldManifest | null = null;
 try {
   meta = parseWorldManifest(manifest);
 } catch (error) {
-  fail(`manifest does not match the runtime schema: ${errorMessage(error)}`);
+  fail(`manifest does not match the manifest schema: ${errorMessage(error)}`);
 }
 const expectedSourceHash = worldSourceHash(ROOT);
 if (manifest.sourceHash !== expectedSourceHash) {

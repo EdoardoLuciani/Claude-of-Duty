@@ -25,22 +25,18 @@ class Emitter {
   life: number = 2.6;
   growth: number = 3;
   ember: number = 0;
-  haze: number = 0;
 }
 
 /** Column controls exclude pooled position, lifetime bookkeeping and activation state. */
 export type ColumnOptions = Partial<
-  Pick<
-    Emitter,
-    'duration' | 'rate' | 'radius' | 'rise' | 'dark' | 'life' | 'growth' | 'ember' | 'haze'
-  >
+  Pick<Emitter, 'duration' | 'rate' | 'radius' | 'rise' | 'dark' | 'life' | 'growth' | 'ember'>
 >;
 
 interface AmbienceOptions {
   motes?: number;
   box?: number;
 }
-type AmbienceFx = Pick<FxSystem, 'rng' | 'emitLit' | 'emitAdd' | 'emitMote' | 'haze'>;
+type AmbienceFx = Pick<FxSystem, 'rng' | 'emitLit' | 'emitAdd' | 'emitMote'>;
 
 export class Ambience {
   fx: AmbienceFx;
@@ -89,7 +85,6 @@ export class Ambience {
     e.life = o.life ?? 3.2;
     e.growth = o.growth ?? 3;
     e.ember = o.ember ?? 0;
-    e.haze = o.haze ?? 0;
   }
 
   _puff(e: Emitter, dt: number): void {
@@ -144,9 +139,6 @@ export class Ambience {
       t.soft = 0.1;
       t.seed = rng.float();
       fx.emitAdd(t);
-    }
-    if (e.haze > 0 && rng.float() < 0.35) {
-      fx.haze(e.x, e.y + r * 0.6, e.z, r * 1.4, 2.4, 0.9, e.haze, P.SMOKE_A);
     }
   }
 

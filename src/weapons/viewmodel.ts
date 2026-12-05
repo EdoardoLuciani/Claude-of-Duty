@@ -501,7 +501,6 @@ export class Viewmodel {
       .greaterThan(0.5)
       .select(TSL.max(sniperEdge, lensShadow), maskEdge)
       .mul(maskU.uAlpha);
-    maskMat.userData.owUniforms = maskU;
     const mask = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), maskMat);
     mask.frustumCulled = false;
     mask.renderOrder = 30;
@@ -552,7 +551,6 @@ export class Viewmodel {
     reticleMat.vertexNode = TSL.vec4(TSL.positionLocal.xy.mul(useChevron.select(0.55, 1)), 0, 1);
     reticleMat.colorNode = useChevron.select(chevronCol, TSL.vec3(0));
     reticleMat.opacityNode = useChevron.select(chevronAlpha, milAlpha);
-    reticleMat.userData.owUniforms = retU;
     const milMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), reticleMat);
     milMesh.frustumCulled = false;
     milMesh.renderOrder = 31;

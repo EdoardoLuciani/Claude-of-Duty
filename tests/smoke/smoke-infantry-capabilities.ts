@@ -38,8 +38,6 @@ for (const [name, variant] of Object.entries(VARIANTS)) {
       ejection: [0, 0, 0],
       stockTop: [0, 0, 0],
     },
-    stats: { vertices: 0, triangles: 0 },
-    parts: null,
   });
   const a = new Agent(ai, { variant: name, position: new THREE.Vector3(-6, 0, -2) });
   const c = a.controller;

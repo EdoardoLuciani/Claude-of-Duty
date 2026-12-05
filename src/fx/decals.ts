@@ -135,7 +135,6 @@ export class DecalSystem {
     this.mesh.name = 'fx-decals';
     this.mesh.receiveShadow = false;
     this.mesh.castShadow = false;
-    this.mesh.userData.owProbe = true;
     this.mesh.visible = false;
   }
 

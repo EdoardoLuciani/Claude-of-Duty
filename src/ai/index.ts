@@ -31,9 +31,8 @@ import { Squad } from './squad.ts';
 import { SoldierMaterialsNode } from './textures-tsl.ts';
 import { COMBAT, GRENADE, OPENING_WAVE_DELAY, SURVIVAL_WAVES } from './tuning.ts';
 
-export type AiVariant = Pick<SoldierRecord, 'geometry' | 'weapon' | 'stats' | 'variant'> & {
+export type AiVariant = Pick<SoldierRecord, 'geometry' | 'weapon' | 'variant'> & {
   material: THREE.Material;
-  parts: null;
 };
 export interface AiStats {
   agents: number;
@@ -248,9 +247,7 @@ export class AiSystem {
         `(${this.materials.bakeMs.toFixed(0)}ms texture bake)`
     );
 
-    // Load exported soldiers without consuming gameplay RNG. Validate bone order
-    // and material groups before caching: agents bind their own skeletons by index,
-    // so incompatible or stale assets must fail boot rather than break later spawns.
+    // Load cooked soldier records without consuming gameplay RNG.
     this._loadedVariants = new Map();
     const models = ctx.get('models');
     const variantNames = Object.keys(VARIANTS);
@@ -260,7 +257,6 @@ export class AiSystem {
     for (let i = 0; i < variantNames.length; i++) {
       const name = variantNames[i];
       const rec = loaded[i];
-      this._validateSoldierRecord(name, rec);
       this._loadedVariants.set(name, rec);
       console.info(`[ai] model "${name}" ${rec.stats.triangles | 0} tris loaded from GLB`);
     }
@@ -419,59 +415,6 @@ export class AiSystem {
     return Math.hypot(px - dx * t, py - dy * t, pz - dz * t);
   }
 
-  /** Validate skin indices against RIG order and GLB groups against finish-slot order.
-   * Reject mismatches at boot with expected/actual details, before spawning actors.
-   */
-  _validateSoldierRecord(name: string, rec: SoldierRecord): void {
-    const problems = [];
-    // rec.name is the JSON METADATA's claimed variant (see models.js), so a
-    // file that belongs to another variant is caught here. Missing values are
-    // reported explicitly rather than as a generic comparison failure.
-    if (rec.name !== name) {
-      problems.push(`metadata variant name is "${rec.name}", expected "${name}"`);
-    }
-    const geo = rec.geometry;
-    // three types getAttribute() as present; loaded metadata may still omit it.
-    if (!geo.hasAttribute('position')) {
-      problems.push('geometry has no position attribute');
-    } else {
-      const pos = geo.getAttribute('position');
-      for (const attr of ['skinIndex', 'skinWeight']) {
-        const a = geo.getAttribute(attr);
-        if (!geo.hasAttribute(attr)) problems.push(`geometry is missing ${attr} (not skinned)`);
-        else if (a.count !== pos.count) {
-          problems.push(`${attr} count ${a.count} != position count ${pos.count}`);
-        }
-      }
-    }
-    if (!Array.isArray(rec.slots) || rec.slots.length !== geo.groups.length) {
-      problems.push(
-        `material slots (${rec.slots.length}) != geometry groups (${geo.groups.length})`
-      );
-    }
-    if (rec.boneNames.length !== RIG.names.length) {
-      problems.push(`skeleton has ${rec.boneNames.length} bones, RIG has ${RIG.names.length}`);
-    } else {
-      for (let i = 0; i < RIG.names.length; i++) {
-        if (rec.boneNames[i] !== RIG.names[i]) {
-          problems.push(
-            `skeleton bone order differs at index ${i}: "${rec.boneNames[i]}" vs RIG "${RIG.names[i]}"\n` +
-              `  GLB: ${rec.boneNames.join(', ')}\n` +
-              `  RIG: ${RIG.names.join(', ')}`
-          );
-          break;
-        }
-      }
-    }
-    if (problems.length) {
-      throw new Error(
-        `[ai] soldier model "${name}" is incompatible with this build:\n - ` +
-          problems.join('\n - ') +
-          '\nRegenerate the assets with: bun tools/export-models.ts'
-      );
-    }
-  }
-
   variant(name: string): AiVariant {
     let v = this._variants.get(name);
     if (!v) {
@@ -488,9 +431,7 @@ export class AiSystem {
       v = {
         geometry: rec.geometry,
         material: this.materials.soldier(resolveVariantName(name), rec.slots),
-        parts: null,
         weapon: rec.weapon,
-        stats: rec.stats,
         variant: rec.variant,
       };
       console.info(

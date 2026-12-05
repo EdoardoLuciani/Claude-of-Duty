@@ -20,7 +20,6 @@ export const DEFAULT_PARAMS: SurfaceParams = {
   macroRelief: 0,
   detile: 0,
   weather: [0.35, 0.3, 0.55, 0.4], // dust, rain, splash, cavity
-  groundY: 0,
   wear: [0.5, 0.7, 0.5, 0], // vertex R/G/B, reserved
   // Non-metal substrates must never acquire a metallic wear layer by default.
   wearMaterial: [0.42, 0.0, 0, 0.5],

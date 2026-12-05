@@ -42,10 +42,10 @@ try {
   assert.match(badMinimap.stderr, /minimap filename does not match its content hash/);
   assert.match(badMinimap.stderr, /minimap PNG is invalid/);
 
-  // Schema errors come from the runtime parser; cross-record errors are aggregated.
+  // Schema errors come from the manifest parser; cross-record errors are aggregated.
   const malformed = run({ ...baseline, transform: [1, 2] });
   assert.equal(malformed.status, 1);
-  assert.match(malformed.stderr, /does not match the runtime schema.*world transform matrix/);
+  assert.match(malformed.stderr, /does not match the manifest schema.*world transform matrix/);
   const spawn = { id: 'duplicate', tag: 'a', position: [0, 0, 0], forward: [0, 0, 1], yaw: 0 };
   const broken = run({
     ...baseline,

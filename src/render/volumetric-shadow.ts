@@ -39,7 +39,7 @@ interface CascadeShadow {
   mapSize: { x: number; y: number };
 }
 interface CascadeRender {
-  activeSun: {
+  _key: {
     shadow: DirectionalLight['shadow'];
   };
   q: { cascades: number; shadowDistance: number };
@@ -102,7 +102,7 @@ export function createVolumetricShadow(render: CascadeRender): {
   const placeholders: DepthTexture[] = [];
   const identity = new Matrix4();
   const csm = (): CSMShadowNode | undefined => {
-    const node = render.activeSun.shadow.shadowNode;
+    const node = render._key.shadow.shadowNode;
     return node instanceof CSMShadowNode ? node : undefined;
   };
   const layers = Array.from(
