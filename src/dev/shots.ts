@@ -65,8 +65,86 @@ interface ShotDefinition {
   doc: string;
 }
 
+function poseADS(e: Engine): void {
+  const weapons = e.ctx.peek('weapons');
+  weapons?.debugPose('ads');
+  // Capture freezes player FOV updates.
+  e.camera.fov = e.config.fov * (weapons?.current?.adsFovScale ?? e.config.adsFovScale);
+  e.camera.updateProjectionMatrix();
+}
+
 const SHOTS: Record<string, ShotDefinition> = {
   // ---- environment / lighting ----
+  sunEdge: {
+    pos: [11, 1.686, 18.2],
+    look: [6, 1.686, 18.2],
+    fov: 75,
+    time: 16.5,
+    doc: 'Rifle straddles a static caster shadow near the street.',
+  },
+  wallADS: {
+    pos: [16, 1.728, 16.2],
+    look: [17, 1.728, 16.2],
+    time: 16.5,
+    apply: poseADS,
+    doc: 'ADS at muzzle distance from a wall.',
+  },
+  moon: {
+    pos: [55, 1.8, -50],
+    look: [60, 1.7, -50],
+    fov: 75,
+    time: 1.5,
+    doc: 'Open-sky moon key on the sleeve.',
+  },
+  Bulb: {
+    pos: [7.61, 1.65, 33.51],
+    look: [10.61, 1.6, 31.51],
+    fov: 75,
+    time: 1.5,
+    doc: 'W5 interior directly below the first bulb.',
+  },
+  DayRay: {
+    pos: [7.61, 1.65, 33.51],
+    look: [10.61, 1.6, 31.51],
+    fov: 75,
+    time: 16.5,
+    doc: 'Same receiver below a daytime roof.',
+  },
+  EdgeBase: {
+    pos: [5.05, 1.72, 27.41],
+    look: [3.78, 1.64, 25.5],
+    fov: 75,
+    time: 16.5,
+    doc: 'From the W5 threshold, looking across the street.',
+  },
+  backHip: {
+    pos: [55, 1.8, -50],
+    look: [60, 1.7, -50],
+    fov: 75,
+    time: 16.5,
+    doc: 'Hip pose in the open with afternoon sun behind the player.',
+  },
+  backADS: {
+    pos: [55, 1.8, -50],
+    look: [60, 1.7, -50],
+    time: 16.5,
+    apply: poseADS,
+    doc: 'Same open-sky reverse key through the optic.',
+  },
+  doorDay: {
+    pos: [3.14, 1.6, 24.54],
+    look: [6.97, 1.84, 30.28],
+    fov: 75,
+    time: 16.5,
+    doc: 'Start of the W5 street-to-interior walk.',
+  },
+  doorNight: {
+    pos: [3.14, 1.6, 24.54],
+    look: [6.97, 1.84, 30.28],
+    fov: 75,
+    time: 1.5,
+    doc: 'Same W5 approach at night.',
+  },
   hero: {
     pos: [12, 1.75, 18],
     look: [-4, 2.2, -6],
@@ -116,14 +194,7 @@ const SHOTS: Record<string, ShotDefinition> = {
     pos: [6, 1.7, 10],
     look: [-2, 1.8, -2],
     time: 16.5,
-    apply: (e): void => {
-      const weapons = e.ctx.peek('weapons');
-      weapons?.debugPose('ads');
-      // Capture freezes player FOV updates; frame the mounted optic's effective
-      // ADS magnification.
-      e.camera.fov = e.config.fov * (weapons?.current?.adsFovScale ?? e.config.adsFovScale);
-      e.camera.updateProjectionMatrix();
-    },
+    apply: poseADS,
     doc: 'Aiming down sights — optic alignment, depth of field, reticle.',
   },
   muzzle: {
