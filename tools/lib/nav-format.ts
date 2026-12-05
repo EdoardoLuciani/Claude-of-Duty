@@ -12,6 +12,7 @@ import {
   COVER_BYTES,
   COVER_FLAGS_OFFSET,
   readNavHeader,
+  mergeLadderComponents,
   type DecodedNav,
   unpackNav,
   type BakedCoverPoint,
@@ -19,7 +20,7 @@ import {
 import { isRecord } from '../../src/core/guards.ts';
 import type { WorldLadder } from '../../src/core/model-metadata.ts';
 
-export const NAV_VERSION = 4;
+export const NAV_VERSION = 5;
 export const NAV_LINK_RADIUS = 0.7;
 const NAV_ENGINE = 'recast-navigation@0.44.0';
 export const NAV_CONFIG = Object.freeze({
@@ -36,7 +37,7 @@ export const NAV_CONFIG = Object.freeze({
   detailSampleDist: 1,
   detailSampleMaxError: 1,
 });
-const MAGIC = 'OWSURF04',
+const MAGIC = `OWSURF${String(NAV_VERSION).padStart(2, '0')}`,
   MAX_BYTES = 64 * 1024 * 1024;
 interface PackMetadata {
   config: typeof NAV_CONFIG;
@@ -276,8 +277,11 @@ function validateTiles(b: Uint8Array, ladders: readonly LadderDescriptor[]): Map
   return surfaces;
 }
 
-export function navigationComponents(mesh: NavMesh, walkingOnly = false): Map<number, number> {
-  const refs: number[] = [],
+export function navigationComponents(
+  mesh: NavMesh
+): Pick<DecodedNav, 'componentRecords' | 'walkingComponents'> {
+  const surfaces: number[] = [],
+    refs: number[] = [],
     index = new Map<number, number>();
   for (let i = 0; i < mesh.getMaxTiles(); i++) {
     const tile = mesh.getTile(i),
@@ -285,9 +289,11 @@ export function navigationComponents(mesh: NavMesh, walkingOnly = false): Map<nu
     if (!header) continue;
     const base = mesh.getPolyRefBase(tile);
     for (let j = 0; j < header.polyCount(); j++) {
-      if (walkingOnly && tile.polys(j).getType() !== 0) continue;
-      index.set(base + j, refs.length);
-      refs.push(base + j);
+      const ref = base + j;
+      surfaces.push(ref);
+      if (tile.polys(j).getType() !== 0) continue;
+      index.set(ref, refs.length);
+      refs.push(ref);
     }
   }
   const parent = Int32Array.from({ length: refs.length }, (_, i): number => i);
@@ -309,14 +315,24 @@ export function navigationComponents(mesh: NavMesh, walkingOnly = false): Map<nu
       if (a !== b) parent[Math.max(a, b)] = Math.min(a, b);
     }
   }
-  return new Map(refs.map((ref, i): [number, number] => [ref, root(i) + 1]));
+  const walkingComponents = new Map(refs.map((ref, i): [number, number] => [ref, root(i) + 1]));
+  const componentRecords = new DataView(new ArrayBuffer(surfaces.length * COMPONENT_BYTES));
+  for (let i = 0, offset = 0; i < surfaces.length; i++, offset += COMPONENT_BYTES) {
+    const ref = surfaces[i];
+    componentRecords.setUint32(offset, ref, true);
+    componentRecords.setUint32(
+      offset + 4,
+      walkingComponents.get(ref) ?? NO_WALKING_COMPONENT,
+      true
+    );
+  }
+  return { componentRecords, walkingComponents };
 }
 
 export function packNav(
   metadata: PackMetadata,
   nav: Uint8Array,
-  components: Map<number, number>,
-  walkingComponents: Map<number, number>,
+  componentRecords: DataView,
   points: readonly BakedCoverPoint[]
 ): Uint8Array {
   const json = new TextEncoder().encode(
@@ -329,25 +345,21 @@ export function packNav(
     })
   );
   const jsonSize = (json.length + 3) & ~3;
-  const compSize = components.size * COMPONENT_BYTES,
+  const compSize = componentRecords.byteLength,
     coverSize = points.length * COVER_BYTES;
   const out = new Uint8Array(NAV_HEADER_BYTES + jsonSize + nav.length + compSize + coverSize);
   const d = new DataView(out.buffer);
   out.set(new TextEncoder().encode(MAGIC));
   d.setUint32(8, jsonSize, true);
   d.setUint32(12, nav.length, true);
-  d.setUint32(16, components.size, true);
+  d.setUint32(16, compSize / COMPONENT_BYTES, true);
   d.setUint32(20, points.length, true);
   out.fill(32, NAV_HEADER_BYTES, NAV_HEADER_BYTES + jsonSize);
   out.set(json, NAV_HEADER_BYTES);
   out.set(nav, NAV_HEADER_BYTES + jsonSize);
   let offset = NAV_HEADER_BYTES + jsonSize + nav.length;
-  for (const [ref, component] of components) {
-    d.setUint32(offset, ref, true);
-    d.setUint32(offset + 4, component, true);
-    d.setUint32(offset + 8, walkingComponents.get(ref) ?? NO_WALKING_COMPONENT, true);
-    offset += COMPONENT_BYTES;
-  }
+  out.set(new Uint8Array(componentRecords.buffer, componentRecords.byteOffset, compSize), offset);
+  offset += compSize;
   for (const p of points) {
     for (const [k, value] of [p.x, p.y, p.z, p.dx, p.dz, p.dist].entries())
       d.setFloat32(offset + k * 4, value, true);
@@ -397,12 +409,10 @@ function validateMetadata(
 /** Detour reconnects tiles on import. Check the actual directed links as well as the bytes. */
 export function validateNativeNav(
   mesh: NavMesh,
-  components: Map<number, number>,
-  walkingComponents: Map<number, number>,
+  walkingComponents: ReadonlyMap<number, number>,
   ladders: readonly LadderDescriptor[]
-): void {
-  for (const ref of components.keys()) check(mesh.isValidPolyRef(ref), 'unknown baked surface');
-  const refs = new Set<number>();
+): Map<number, { lowerRef: number; upperRef: number }> {
+  const links = new Map<number, { lowerRef: number; upperRef: number }>();
   const query = new NavMeshQuery(mesh);
   query.defaultFilter.excludeFlags = NAV_LADDER_FLAG;
   try {
@@ -414,7 +424,7 @@ export function validateNativeNav(
         const connection = tile.offMeshCons(k),
           descriptor = ladders[connection.userId() - 1] as LadderDescriptor | undefined,
           ref = mesh.getPolyRefBase(tile) + connection.poly();
-        if (!descriptor || refs.has(ref)) throw new Error('[nav] unbound ladder');
+        if (!descriptor || links.has(ref)) throw new Error('[nav] unbound ladder');
         const poly = tile.polys(connection.poly());
         const ends = [0, 0];
         for (
@@ -455,10 +465,11 @@ export function validateNativeNav(
             if (reverse.tile.links(l).ref() === ref) incoming = true;
           if (!incoming) throw new Error('[nav] missing reverse ladder link');
         }
-        refs.add(ref);
+        links.set(ref, { lowerRef: ends[0], upperRef: ends[1] });
       }
     }
-    if (refs.size !== ladders.length) throw new Error('[nav] missing ladder binding');
+    if (links.size !== ladders.length) throw new Error('[nav] missing ladder binding');
+    return links;
   } finally {
     Raw.destroy(query.defaultFilter.raw);
     query.destroy();
@@ -466,13 +477,15 @@ export function validateNativeNav(
 }
 
 /** Detour must be initialized before validating the imported mesh. */
-export function validateNav(raw: Uint8Array, expected: ExpectedNav = {}): DecodedNav<NavMetadata> {
+export function validateNav(
+  raw: Uint8Array,
+  expected: ExpectedNav = {}
+): DecodedNav<NavMetadata> & { polygons: number; componentCount: number } {
   check(raw.length >= NAV_HEADER_BYTES && raw.length <= MAX_BYTES, 'invalid bake size');
   const d = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
   const { jsonSize, navSize, count, coverCount } = readNavHeader(d);
   const coverStart = NAV_HEADER_BYTES + jsonSize + navSize + count * COMPONENT_BYTES;
   check(new TextDecoder().decode(raw.subarray(0, 8)) === MAGIC, 'unsupported bake magic');
-  check(d.getUint32(24, true) === 0 && d.getUint32(28, true) === 0, 'unsupported reserved flags');
 
   check(
     jsonSize > 0 && jsonSize <= 65536 && jsonSize % 4 === 0 && navSize % 4 === 0 && count > 0,
@@ -491,12 +504,6 @@ export function validateNav(raw: Uint8Array, expected: ExpectedNav = {}): Decode
   validateMetadata(meta, expected, ladders);
   const surfaces = validateTiles(bake.nav, ladders);
   check(surfaces.size === count, 'polygon count mismatch');
-  check(bake.components.size === count, 'duplicate surface/component');
-  for (const [ref, component] of bake.components)
-    check(
-      ref > 0 && component > 0 && component <= count && surfaces.has(ref),
-      'invalid surface/component'
-    );
   for (let i = 0; i < coverCount; i++) {
     const p = bake.points[i];
     check(
@@ -518,13 +525,27 @@ export function validateNav(raw: Uint8Array, expected: ExpectedNav = {}): Decode
   }
   const { navMesh } = importNavMesh(bake.nav);
   try {
-    const walkingComponents = navigationComponents(navMesh, true);
-    check(walkingComponents.size === bake.walkingComponents.size, 'walking component count mismatch');
-    for (const [ref, component] of walkingComponents)
-      check(bake.walkingComponents.get(ref) === component, 'walking component mismatch');
-    validateNativeNav(navMesh, bake.components, walkingComponents, ladders);
+    const { componentRecords, walkingComponents } = navigationComponents(navMesh);
+    check(
+      componentRecords.byteLength === bake.componentRecords.byteLength,
+      'imported polygon count mismatch'
+    );
+    // Verify each ref (including ladder polys), its order, and its walking ID/sentinel.
+    for (let offset = 0; offset < componentRecords.byteLength; offset += COMPONENT_BYTES) {
+      check(
+        bake.componentRecords.getUint32(offset, true) === componentRecords.getUint32(offset, true),
+        'invalid or duplicate surface'
+      );
+      check(
+        bake.componentRecords.getUint32(offset + 4, true) ===
+          componentRecords.getUint32(offset + 4, true),
+        'walking component mismatch'
+      );
+    }
+    const links = validateNativeNav(navMesh, walkingComponents, ladders);
+    const components = mergeLadderComponents(componentRecords, walkingComponents, links);
+    return { ...bake, meta, polygons: count, componentCount: new Set(components.values()).size };
   } finally {
     navMesh.destroy();
   }
-  return { ...bake, meta };
 }

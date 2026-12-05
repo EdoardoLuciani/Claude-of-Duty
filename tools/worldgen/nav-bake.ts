@@ -134,11 +134,12 @@ export async function bakePhysicsNav(
     })),
   });
   if (!generated.success) throw new Error(`[nav bake] ${generated.error}`);
-  const components = navigationComponents(generated.navMesh),
-    walkingComponents = navigationComponents(generated.navMesh, true);
-  const nav = new SurfaceNav(phys, generated.navMesh, components, walkingComponents, { ladders });
+  const { componentRecords, walkingComponents } = navigationComponents(generated.navMesh);
+  const nav = new SurfaceNav(phys, generated.navMesh, componentRecords, walkingComponents, {
+    ladders,
+  });
   try {
-    validateNativeNav(generated.navMesh, components, walkingComponents, ladders);
+    validateNativeNav(generated.navMesh, walkingComponents, ladders);
     // Fail the bake, not individual links, if the real motor or either final
     // Detour walking attachment cannot execute. No shaft-top endpoint guesses.
     for (const [ref, { descriptor: d, lowerRef }] of nav.ladderLinks) {
@@ -177,18 +178,12 @@ export async function bakePhysicsNav(
       bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() },
       config: NAV_CONFIG,
     };
-    const buffer = packNav(
-      metadata,
-      exportNavMesh(generated.navMesh),
-      components,
-      walkingComponents,
-      points
-    );
+    const buffer = packNav(metadata, exportNavMesh(generated.navMesh), componentRecords, points);
     return {
       buffer,
-      polygons: components.size,
+      polygons: nav.components.size,
       coverCount: points.length,
-      components: new Set(components.values()).size,
+      components: new Set(nav.components.values()).size,
       bakeMs: performance.now() - start,
     };
   } finally {

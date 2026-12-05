@@ -11,7 +11,13 @@ import * as THREE from 'three';
 import { NAV_PENDING, NAV_CANCELLED, AttachmentQueries } from './attachment-queries.ts';
 import { INFANTRY, vaultPoint } from './capabilities.ts';
 import type { LadderDescriptor, LadderDirection } from './ladder.ts';
-import { unpackNav, NAV_PROFILE, NAV_LADDER_FLAG, type BakedCoverPoint } from './nav-format.ts';
+import {
+  unpackNav,
+  mergeLadderComponents,
+  NAV_PROFILE,
+  NAV_LADDER_FLAG,
+  type BakedCoverPoint,
+} from './nav-format.ts';
 import type { PathSolveOutcome } from './path-result.ts';
 import { TACTICS } from './tuning.ts';
 export { NAV_PENDING, NAV_CANCELLED } from './attachment-queries.ts';
@@ -153,7 +159,7 @@ export class SurfaceNav {
       const nav = new SurfaceNav(
         physics,
         navMesh,
-        bake.components,
+        bake.componentRecords,
         bake.walkingComponents,
         bake.meta
       );
@@ -189,21 +195,22 @@ export class SurfaceNav {
   constructor(
     physics: NavPhysics,
     mesh: ReturnType<typeof importNavMesh>['navMesh'],
-    components: Map<number, number>,
+    componentRecords: DataView,
     walkingComponents: Map<number, number>,
     meta: NavMeta
   ) {
     this.physics = physics;
     this.mesh = mesh;
-    this.components = components;
     this.meta = meta;
     this.query = new NavMeshQuery(mesh, { maxNodes: MAX_NODES });
     this.query.defaultFilter.excludeFlags = NAV_LADDER_FLAG;
     this.routeFilter = new QueryFilter();
     this.walkingComponents = walkingComponents;
     this.ladders = meta.ladders;
+    this.bindLadders();
+    this.components = mergeLadderComponents(componentRecords, walkingComponents, this.ladderLinks);
     this.stats = {
-      polygons: components.size,
+      polygons: this.components.size,
       queries: 0,
       queryMs: 0,
       endpointChecks: 0,
@@ -219,7 +226,6 @@ export class SurfaceNav {
       id: 'nav-attachment',
     });
     physics.removeCharacter(this._probe);
-    this.bindLadders();
   }
 
   // Native import reconnects tiles. Resolve the live ground refs for route execution.
