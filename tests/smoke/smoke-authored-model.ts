@@ -601,7 +601,9 @@ assert.throws(
   const materials = new ReticleMaterials();
   const viewmodel = new Viewmodel(
     createTestContext({
-      providers: { render: fixture<RenderSystem>({ screenSize: { width: 1920, height: 1080 } }) },
+      providers: {
+        render: fixture<RenderSystem>({ screenSize: { width: 1920, height: 1080 }, cameraGain: 4 }),
+      },
     }),
     materials
   );
@@ -697,6 +699,7 @@ assert.throws(
     assert.equal(weaponScene.visible, false, 'mounted scope hides the gun at full ADS');
     assert.equal(viewmodel.maskUniforms.uSniper.value, optic === 'scope' ? 1 : 0);
     assert.equal(viewmodel.reticleUniforms.uChevron.value, optic === 'acog' ? 1 : 0);
+    if (optic === 'acog') assert.equal(viewmodel.reticleUniforms.uReticleGain.value, 0.25);
     const mount = entry.slotGroups.optic;
     const liveOptic = entry.mountedOptic;
     assert.throws((): void => configureWeaponAttachments(entry, config, {}), /unavailable/);

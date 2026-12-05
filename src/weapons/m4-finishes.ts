@@ -1,6 +1,8 @@
 import { attribute, normalMap, texture, uv, varying, vec2, vec3 } from 'three/tsl';
 import type { MeshPhysicalNodeMaterial } from 'three/webgpu';
 
+import { SCENE_LUX } from '../sky/atmosphere.ts';
+
 /** UV1/UV2 are constant surface data, not a detail atlas. Keep the original UV0
  * derivative tangent frame and full-resolution receiver/checkering maps. */
 export function configureM4Finishes(material: MeshPhysicalNodeMaterial): void {
@@ -24,5 +26,5 @@ export function configureM4Finishes(material: MeshPhysicalNodeMaterial): void {
     texture(material.normalMap, uv(0)).rgb,
     vec2(Math.sign(material.normalScale.x), Math.sign(material.normalScale.y)).mul(detail.x)
   );
-  material.emissiveNode = paint.select(attribute('color', 'vec3').mul(2), vec3(0));
+  material.emissiveNode = paint.select(attribute('color', 'vec3').mul(2.5 / SCENE_LUX), vec3(0));
 }

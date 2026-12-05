@@ -4,6 +4,7 @@ import { MeshBasicNodeMaterial } from 'three/webgpu';
 
 import type { EngineSystems } from '../core/context.ts';
 import { MASK } from '../physics/surfaces.ts';
+import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { sampleMountedEmitter } from './viewmodel.ts';
 
 /** One retained world draw for the beam and surface spot; no lights or decals.
@@ -47,7 +48,7 @@ export class WeaponLaser {
       )
     );
     this.geometry.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
-    this.material.colorNode = attribute('color', 'vec3');
+    this.material.colorNode = attribute('color', 'vec3').mul(50 / SCENE_LUX);
     this.material.opacityNode = float(1).sub(smoothstep(0.1, 1, uv().sub(0.5).mul(2).length()));
     this.mesh.name = 'weapon-laser';
     this.mesh.frustumCulled = false;

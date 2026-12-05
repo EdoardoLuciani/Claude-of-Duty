@@ -39,6 +39,7 @@ import type { Node } from 'three/webgpu';
 import type { JoinNode, TextureNode, UniformNode } from 'three/webgpu';
 
 import { preGain } from '../render/pre-gain.ts';
+import { SCENE_LUX } from '../sky/atmosphere.ts';
 
 /** Instanced GPU particles: dv/dt=-kv+g, integrated analytically in the vertex stage.
  * x(t)=x0+(v0-g/k)(1-exp(-kt))/k+gt/k, plus per-particle turbulence.
@@ -423,7 +424,7 @@ function buildParticleMaterial(o: ParticleOptions): {
 
     const fogAmt = float(1.0).sub(exp(uniforms.uFog.w.mul(vViewZ).negate()));
     if (additive) {
-      c = c.mul(float(1.0).sub(fogAmt));
+      c = c.mul(float(1.0).sub(fogAmt)).mul(2.5 / SCENE_LUX);
       return vec4(c.mul(a).mul(preGain), a);
     }
     c = mix(c, uniforms.uFog.xyz, fogAmt);

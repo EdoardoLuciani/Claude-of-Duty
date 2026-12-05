@@ -243,7 +243,8 @@ export class WorldSystem {
     for (const { light, day, night, street } of this.practicals) {
       light.intensity = (day + (night - day) * mix) * (street ? this._streetlightPower : 1);
     }
-    if (this.lampLens) this.lampLens.emissiveIntensity = 9 * mix * this._streetlightPower;
+    if (this.lampLens)
+      this.lampLens.emissiveIntensity = (900 / SCENE_LUX) * mix * this._streetlightPower;
     this._lampMix = mix;
     this._lampPower = this._streetlightPower;
   }

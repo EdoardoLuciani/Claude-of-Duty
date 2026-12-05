@@ -3,18 +3,21 @@ import * as THREE from 'three';
 import type { EngineSystems } from '../core/context.ts';
 import { DEG, smoothstep } from '../core/math.ts';
 import { MASK } from '../physics/surfaces.ts';
+import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { sampleMountedEmitter } from './viewmodel.ts';
 
 const FLASHLIGHT = Object.freeze({
   color: 0xfff7ec,
-  intensity: 144, // Authored scene intensity; the profiled beam has non-square falloff.
+  intensity: 11000 / SCENE_LUX, // Peak cd on axis before the projected profile.
   range: 30,
   angle: 46 * DEG,
   penumbra: 0.58,
-  decay: 1.45,
+  decay: 2,
   profileSize: 128,
-  hotspotWidth: 0.3,
-  spill: 0.5,
+  // Integral of the radial profile times Three's penumbra over solid angle:
+  // ~500 lm at the rated peak, before the finite gameplay cutoff.
+  hotspotWidth: 0.0745,
+  spill: 0.01,
   spillFadeStart: 0.32,
   shadowMapSize: 1024,
   shadowNear: 0.025,
@@ -57,6 +60,9 @@ export class WeaponFlashlight {
 
   constructor(scene: THREE.Scene, shadowMapSize: number) {
     const light = this.light;
+    light.color.multiplyScalar(
+      1 / (0.2126 * light.color.r + 0.7152 * light.color.g + 0.0722 * light.color.b)
+    );
     light.name = 'weapon-flashlight';
     light.map = makeProfile();
     // A valid direction for shadow prewarm before any held weapon can emit.

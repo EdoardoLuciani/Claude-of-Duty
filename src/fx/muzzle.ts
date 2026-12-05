@@ -1,6 +1,7 @@
 import type { Vector3Like as Vec3Like } from 'three';
 
 import { TAU, clamp } from '../core/math.ts';
+import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
 import {
@@ -420,9 +421,9 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   }
 
   // World spill belongs to ctx.scene, separate from the first-person weapon light.
-  // Rifle reference peak is 36 scene units before lightGain, with a 5*sc metre cutoff: Three's window
+  // Rifle reference peak is 75 cd (before RGB tint) before lightGain, with a 5*sc metre cutoff: Three's window
   // (1-(d/cutoff)^4)^2 / d^2 confines the warm pool without bleaching distant walls.
-  const peak = prof.light * lightGain * 0.18 * look.spill;
+  const peak = prof.light * lightGain * (0.375 / SCENE_LUX) * look.spill;
   const lp = o.lightPos ?? p;
   fx.lights.flash(
     lp.x + d.x * 0.1,

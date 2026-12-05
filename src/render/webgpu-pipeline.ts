@@ -52,6 +52,8 @@ import { preGain } from './pre-gain.ts';
 const BLOOM_STRENGTH = 0.14,
   BLOOM_THRESHOLD = 1.6;
 
+const pack = (c: Node<'vec4'>): Node<'vec4'> => vec4(c.rgb.mul(preGain), c.a);
+
 function hasClusterSize(node: object): node is { setSize(width: number, height: number): void } {
   return 'setSize' in node && typeof node.setSize === 'function';
 }
@@ -134,7 +136,6 @@ export function createWorldViewPipeline(
   });
   // Keep clip-space positions invariant across the unlit and lit GPU pipelines.
   prePass.contextNode = context({ invariant: true });
-  const pack = (c: Node<'vec4'>): Node<'vec4'> => vec4(c.rgb.mul(preGain), c.a);
   worldPass.contextNode = context({ invariant: true, getOutput: pack });
   worldPass.lighting = new ClusteredLighting();
   const worldLights = worldPass.lighting.getNode(scene);

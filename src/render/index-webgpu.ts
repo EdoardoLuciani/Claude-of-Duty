@@ -25,6 +25,7 @@ import type { PassNode } from 'three/webgpu';
 
 import type { SystemId, EngineContext } from '../core/context.ts';
 import { isMesh } from '../core/three-guards.ts';
+import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { createCascadeReceiver, StableCSMShadowNode } from './csm-webgpu.ts';
 import { IndirectFill } from './indirect-webgpu.ts';
 import { createGradeLut } from './lut.ts';
@@ -38,11 +39,13 @@ import { createWebGpuRenderer } from './webgpu-device.ts';
 import { createWorldViewPipeline } from './webgpu-pipeline.ts';
 import type { FogInputs, PipelineOptions, PostPass } from './webgpu-pipeline.ts';
 
-// Preserve the old 60-FPS response (24% per 16 frames), now in seconds.
+// Sparse samples; the camera continues to adapt between them.
 const METER_INTERVAL = 16 / 60;
 const WARM_GRAPH_TIMEOUT_MS = 120000;
 const EXPOSURE_KEY = 1.06;
-const EXPOSURE_RATE = -Math.log(1 - 0.24) / METER_INTERVAL;
+// Work in stops: a distant bright doorway cannot cause a one-frame jump.
+const DARK_ADAPT_EV_S = 2;
+const LIGHT_ADAPT_EV_S = 4;
 
 type RenderGraph = ReturnType<typeof createWorldViewPipeline>;
 type GroupedPositionNode = UniformNode<unknown, unknown>;
@@ -307,10 +310,19 @@ export class RenderSystem {
     this._updateExposure(ctx.time.dt);
   }
 
+  /** Metered display gain for self-dimming reticles, not for scene lights. */
+  get cameraGain(): number {
+    return this._exposure;
+  }
+
   _updateExposure(dt: number): void {
     if (!(dt > 0)) return;
-    if (this._meterReady)
-      this._exposure += (this._exposureTarget - this._exposure) * -Math.expm1(-EXPOSURE_RATE * dt);
+    if (this._meterReady) {
+      const delta = Math.log2(this._exposureTarget / this._exposure);
+      const rate = delta > 0 ? DARK_ADAPT_EV_S : LIGHT_ADAPT_EV_S;
+      const step = Math.min(Math.abs(delta) * -Math.expm1(-2 * dt), rate * dt, 0.25);
+      this._exposure *= 2 ** (Math.sign(delta) * step);
+    }
     // Sparse async measurements set a target; adaptation continues between
     // them. Time-based cadence bounds detection delay even at low frame rates.
     this._meterElapsed += dt;
@@ -328,9 +340,17 @@ export class RenderSystem {
       if (!meter) return;
       const luminance = await meter.sample();
       if (luminance == null || !Number.isFinite(luminance) || luminance <= 0) return;
-      // Preserve the existing EV100 conversion (1.2 * (100/12.5) = 9.6)
-      // and approved target limits; only the adaptation timing changes.
-      const target = Math.max(0.003, Math.min(5, EXPOSURE_KEY / (9.6 * luminance)));
+      // Mesopic camera: as scene luminance falls, let the adapted midtone
+      // fall too. This retains the distinction between moonlight and lamplight.
+      const lowLight = Math.min(1, Math.max(0, -Math.log2((luminance * SCENE_LUX) / 250) / 12));
+      const key = EXPOSURE_KEY * 2 ** (-3.5 * lowLight);
+      // Retain the daylight gain ceiling; open it continuously through civil twilight.
+      const dusk = Math.min(1, Math.max(0, -this.ctx.get('sky').sunAltitude / 0.105));
+      const ceiling = (5 / 25000) * SCENE_LUX * 25600 ** dusk;
+      const target = Math.max(
+        (0.003 / 25000) * SCENE_LUX,
+        Math.min(ceiling, key / (9.6 * luminance))
+      );
       this._exposureTarget = target;
       if (!this._meterReady) this._exposure = target;
       this._meterReady = true;

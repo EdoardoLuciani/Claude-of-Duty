@@ -1,4 +1,5 @@
 import type { MaterialSystemNode } from '../materials/index.ts';
+import { SCENE_LUX } from '../sky/atmosphere.ts';
 
 /** Canonical world finishes/variants; meshes sharing a key can batch together.
  * surface controls impacts; optional ballisticSurface describes the underlying structure.
@@ -417,7 +418,7 @@ export const PALETTE = {
     opts: {
       scale: 0.4,
       tint: 0xfff0d8,
-      three: { emissive: 0xffd39a, emissiveIntensity: 12, toneMapped: true },
+      three: { emissive: 0xffd39a, emissiveIntensity: 10000 / SCENE_LUX, toneMapped: true },
     },
   },
   /** Whole-room glow is dimmer than the bulb; just lift the opening above window_void. */
@@ -428,7 +429,7 @@ export const PALETTE = {
       vertexMasks: true,
       tint: 0x6a5a45,
       scale: 1.2,
-      three: { emissive: 0xffb066, emissiveIntensity: 1.1, toneMapped: true },
+      three: { emissive: 0xffb066, emissiveIntensity: 1.5 / SCENE_LUX, toneMapped: true },
     },
   },
   /** Street-lamp diffuser. Emission is driven by time of day at runtime. */

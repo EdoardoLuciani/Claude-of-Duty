@@ -3,6 +3,7 @@ import { clamp, dot, exp, float, log2, screenUV, smoothstep, texture, vec3, vec4
 import { DataUtils, HalfFloatType, NoColorSpace, RenderPipeline, RenderTarget } from 'three/webgpu';
 import type { Renderer } from 'three/webgpu';
 
+import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { preGain } from './pre-gain.ts';
 
 /** Centre-weighted log luminance across the entire image, ignoring bright sky.
@@ -22,10 +23,16 @@ export function createHdrMeter(
   const uv = screenUV;
   const color = texture(colorTexture).sample(uv).rgb.div(preGain);
   const depth = texture(depthTexture).sample(uv).r;
-  const luminance = clamp(dot(color, vec3(0.2126, 0.7152, 0.0722)), 1e-5, 40);
+  const luminance = clamp(
+    dot(color, vec3(0.2126, 0.7152, 0.0722)),
+    0.0001 / SCENE_LUX,
+    1e6 / SCENE_LUX
+  );
   const delta = uv.sub(0.5).mul(2);
   const sky = depth.lessThanEqual(0).or(depth.greaterThan(400));
-  const skyWeight = float(1).sub(smoothstep(0.06, 0.3, luminance).mul(0.85));
+  const skyWeight = float(1).sub(
+    smoothstep(1500 / SCENE_LUX, 7500 / SCENE_LUX, luminance).mul(0.85)
+  );
   const weight = exp(dot(delta, delta).mul(-1.1)).mul(sky.select(skyWeight, float(1)));
   const pipeline = new RenderPipeline(renderer, vec4(log2(luminance).mul(weight), weight, 0, 1));
   pipeline.outputColorTransform = false;
