@@ -22,7 +22,10 @@ export function installPropCulling(mesh: InstancedMesh): void {
     else cells.set(key, box.clone());
   }
   const occupied = [...cells.values()];
+  const extent = new Box3();
+  for (const cell of occupied) extent.union(cell);
   mesh.intersectsFrustum = (frustum): boolean => {
+    if (!frustum.intersectsBox(extent)) return false; // most batches are off-screen
     for (const cell of occupied) if (frustum.intersectsBox(cell)) return true;
     return false;
   };

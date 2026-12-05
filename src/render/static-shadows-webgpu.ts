@@ -1,6 +1,6 @@
 import type { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { BackSide, DoubleSide, Frustum, FrontSide, Matrix4 } from 'three/webgpu';
-import type { BufferGeometry, Material, Mesh, Object3D, Renderer, Sphere } from 'three/webgpu';
+import type { BufferGeometry, Material, Mesh, Object3D, Renderer } from 'three/webgpu';
 
 import { isInstancedMesh } from '../core/three-guards.ts';
 import type { ShadowCutout } from '../materials/index.ts';
@@ -22,7 +22,6 @@ interface Cutout {
 interface Draw {
   mesh: Mesh;
   ancestors: Object3D[];
-  sphere: Sphere | null;
   cutout: Cutout | null;
   key: string;
   pipeline: GPURenderPipeline | null;
@@ -153,8 +152,6 @@ export class StaticShadowPass {
         if (!cutoutGroup) continue;
         cutouts.set(key, cutoutGroup);
       }
-      const sphereOwner = isInstancedMesh(mesh) ? mesh : geometry;
-      if (!sphereOwner.boundingSphere) sphereOwner.computeBoundingSphere();
       // Three's shadow override uses shadowSide, else the opposite face.
       const side =
         material.shadowSide ??
@@ -171,9 +168,6 @@ export class StaticShadowPass {
       this.draws.push({
         mesh,
         ancestors,
-        sphere: mesh.frustumCulled
-          ? sphereOwner.boundingSphere!.clone().applyMatrix4(mesh.matrixWorld)
-          : null,
         cutout: cutoutGroup,
         key: `${cutoutGroup ? cutoutGroup.threshold : 'solid'}/${frontFace}/${cullMode}`,
         pipeline: null,
@@ -376,7 +370,9 @@ export class StaticShadowPass {
       uv: GPUBuffer | null = null,
       index: GPUBuffer | null = null;
     for (const draw of draws) {
-      if (!draw.shown || (draw.sphere && !this.frustum.intersectsSphere(draw.sphere))) continue;
+      // Same test as Three's camera passes, including per-object overrides.
+      if (!draw.shown || (draw.mesh.frustumCulled && !draw.mesh.intersectsFrustum(this.frustum)))
+        continue;
       if (draw.pipeline !== pipeline) pass.setPipeline((pipeline = draw.pipeline!));
       if (draw.cutout && draw.cutout !== cutout) pass.setBindGroup(1, (cutout = draw.cutout).group);
       if (draw.position !== position) pass.setVertexBuffer(0, (position = draw.position));
