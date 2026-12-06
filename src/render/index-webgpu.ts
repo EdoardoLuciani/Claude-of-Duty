@@ -132,7 +132,7 @@ export class RenderSystem {
     this._key.name = 'ow-world-key';
     ctx.scene.add(this._key, this._key.target);
     this._setupShadows();
-    this.indirect = new IndirectLighting(ctx);
+    this.indirect = new IndirectLighting(ctx, this.renderer);
     this.viewSun.name = 'ow-view-world-key';
     this.viewSun.castShadow = true;
     this.viewSun.shadow.shadowNode = this._cascadeReceiver.visibility(positionWorld);

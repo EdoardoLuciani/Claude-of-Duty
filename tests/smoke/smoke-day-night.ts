@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
+import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
 import { uniform } from 'three/tsl';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { EnvironmentNode, MeshStandardNodeMaterial, type Renderer } from 'three/webgpu';
 
 import type { Agent } from '../../src/ai/agent.ts';
 import { AiSystem } from '../../src/ai/index.ts';
@@ -121,12 +122,20 @@ const providers = { sky: skyLights };
 const lightingCtx = createTestContext({ providers });
 // A shared material must not accumulate lighting hooks or retain former sessions.
 const shared = new MeshStandardNodeMaterial();
+shared.envNode = uniform(new THREE.Vector3());
+const gameRenderer = fixture<Renderer>({});
+const environment = (renderer: Renderer): unknown =>
+  shared.setupEnvironment(fixture<NodeBuilder>({ renderer, camera: lightingCtx.viewCamera }))
+    ?.constructor;
 /* oxlint-disable typescript/unbound-method -- comparing hook identity, never invoking it. */
 const original = shared.setupEnvironment;
 for (let i = 0; i < 2; i++) {
-  const fill = new IndirectLighting(lightingCtx);
+  const fill = new IndirectLighting(lightingCtx, gameRenderer);
   fill.patch(shared);
   assert.notEqual(shared.setupEnvironment, original);
+  assert.notEqual(environment(gameRenderer), EnvironmentNode);
+  // The market preview's renderer shares view materials, not the game's lighting field.
+  assert.equal(environment(fixture<Renderer>({})), EnvironmentNode);
   fill.dispose();
   assert.equal(shared.setupEnvironment, original);
 }
