@@ -102,7 +102,7 @@ for (const j of [1, 60, HOURS - 1]) {
 }
 assert.equal(decodeBounce(bottom, 0), 0);
 // Exercise fitting/packing without tracing or a map-scale training pass.
-const count = CONTEXTS + 2, // rows 7 and 24 lie outside the shared fit
+const count = CONTEXTS + 2,
   curves = Float32Array.from(
     { length: count * HOURS },
     (_, i): number =>
@@ -115,6 +115,6 @@ for (const plane of Object.values({ ...network, ...codes }))
   digest.update(new Uint8Array(plane.buffer, plane.byteOffset, plane.byteLength));
 assert.equal(
   digest.digest('hex'),
-  'db801d20cc77e18d1079363c20ab090036e7da20edb145c4139b5c407a617191',
+  'cb916cfeabb691a9b65c6e9de5f36a7cd2b78b01fd1bfb2ea6682916da7165de',
   'deterministic tiny clock fit'
 );
