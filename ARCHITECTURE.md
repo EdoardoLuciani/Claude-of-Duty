@@ -214,9 +214,9 @@ Both bundles publish `assets.sky`, an offline diffuse-transfer field on sided su
 Each receiver stores direct-sky cones, sector weights for reflected sky, and one whole-day code for diffusely reflected sunlight against
 a shared map network. The trace cache binds the cooked collision, level transform, chart
 selection, sampling sources, celestial site and sampled solar path. Changing the codec reuses
-the traced fields, not the encoded asset. The bake estimates incident light first. Every primary hit consults that field within a harmonic-distance radius. Open receivers subsample continuing paths; enclosed receivers continue every cache miss on the first bounce, with a separate direction stream per address so neighbouring receivers do not all miss the same small opening. The pilot rays contribute to refined estimates and select the second-pass budget. Exact small-aperture moments feed both the incident cache and the published sky cones. Incomplete stencils alone get a centre receiver; tangent clearance clips interpolation at perpendicular walls. Collision-surface albedos are shared by the offline gather and camera probe. For small sky apertures the bake clips blocker triangles out of convex sky polygons before integrating the openings; a blocker removes its angular footprint rather than voting an entire sky texel dark. Symmetric same-sheet samples reduce variance in the reflected terms; direct visibility is not pooled, and contacts stop reconstruction.
+the traced fields, not the encoded asset. The bake estimates incident light first. Every primary hit consults that field within a harmonic-distance radius. Open receivers subsample continuing paths; enclosed receivers continue every cache miss on the first bounce, with a separate direction stream per address so neighbouring receivers do not all miss the same small opening. The pilot rays contribute to refined estimates and select the second-pass budget. Exact small-aperture moments feed both the incident cache and the published sky cones. Incomplete stencils alone get a centre receiver. In refined regions, a facet missed by the lattice can use an edge it shares with a shallow neighbouring facet to seed its own clipped receivers; these trace on the missed facet instead of copying the neighbour's irradiance. Tangent clearance clips interpolation at perpendicular walls. Collision-surface albedos are shared by the offline gather and camera probe. For small sky apertures the bake clips blocker triangles out of convex sky polygons before integrating the openings; a blocker removes its angular footprint rather than voting an entire sky texel dark. Symmetric same-sheet samples reduce variance in the reflected terms; direct visibility is not pooled, and contacts stop reconstruction.
 
-On native WebGPU, `bun tests/e2e/sky-reference.ts` compares scene-linear indirect lux to independent, converged diffuse paths through the cooked collision. The reference reads the live lighting sky and beam, not the bake's charts, shadow atlas or clock. The same gate checks both sides of live clock knots and indirect-only scans across the shaded barrier, narrow gate pillar and target boards. In the Survival interior it also compares indirect lux across a solid wall, measures scene-linear luminance on shaded and sunlit surfaces, and tracks a patch of plaster in the composited frame during a strafe. For visual sweeps, `tools/capture.ts --indirect=<white lux>` shows incident RGB at a fixed scale, bypassing albedo, direct lights, AO, view materials, exposure and post.
+On native WebGPU, `bun tests/e2e/sky-reference.ts` compares scene-linear indirect lux to independent, converged diffuse paths through the cooked collision. The reference reads the live lighting sky and beam, not the bake's charts, shadow atlas or clock. The same gate checks both sides of live clock knots and indirect-only scans across the shaded barrier, narrow gate pillar and target boards. In the Survival interior it also compares indirect lux across a solid wall, measures scene-linear luminance on shaded and sunlit surfaces, and checks both moving plaster in the composited frame and solid pier depth across temporal jitter. For visual sweeps, `tools/capture.ts --indirect=<white lux>` shows incident RGB at a fixed scale, bypassing albedo, direct lights, AO, view materials, exposure and post.
 
 Optional world-space range station and target-face markers come from the loaded manifest via
 `WorldQueries`; runtime range and FX code do not import
@@ -260,8 +260,10 @@ The graph owns RTTs it creates, not borrowed outputs. Pipeline disposal is not r
 Graph order: opaque depth/normal/velocity → GTAO/world lighting → world TAA →
 fog/haze → separate transparent-black, non-MSAA first-person pass → low-health
 effects → exposure → bloom → AgX → optional LUT. Bloom thresholds capped highlights
-at full resolution, downsamples them with luminance weighting, and combines tent-filtered
-mips into a halo that is bilinearly upsampled before tone mapping.
+at full resolution and downsamples them with luminance weighting. It blurs before
+reducing each octave, then combines the Gaussian levels into a halo that is
+bilinearly upsampled before tone mapping. A coarse box mip must not imprint its
+texel shape on the halo.
 Exposure works without a LUT.
 First-person depth/history never merges with world depth/history or world haze.
 View-pass context identity prevents camera-specialized environment cache sharing.
@@ -290,8 +292,8 @@ that produced their depth, and redraw as soon as that matrix no longer covers th
 view slice. Bias depends on slope/cascade texels. The first-person key samples those
 depth/matrix pairs per fragment on every quality, without a second shadow draw. Fog
 shares the receiver when enabled.
-Masonry casters store the sun-facing surface so the receiver bias on shaded trim
-cannot skip the thickness of its blocker.
+Concrete and plaster casters store the sun-facing surface so the receiver bias on
+shaded trim cannot skip the thickness of its blocker.
 World meshes cast sun shadows through a raw WebGPU depth pass
 (`src/render/static-shadows-webgpu.ts`), not Three's per-draw path: Three clears each
 cascade and draws the dynamic casters with the static ones hidden, then the raw pass

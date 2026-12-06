@@ -1,6 +1,6 @@
 import {
+  Fn,
   float,
-  int,
   luminance,
   rtt,
   screenUV,
@@ -10,33 +10,42 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { LinearMipmapNearestFilter, UnsignedByteType } from 'three/webgpu';
-import type { Node } from 'three/webgpu';
+import { UnsignedByteType } from 'three/webgpu';
+import type { Node, RTTNode } from 'three/webgpu';
 
 // Viewmodel glints can hit RGBA16F's ceiling; capping bloom's input keeps two
 // anomalous pixels from lighting up half the screen.
 const INPUT_CEILING = 16;
-// Application art policy: [mip level, weight] pairs that shape the halo.
-const HALO: ReadonlyArray<readonly [number, number]> = [
-  [0, 1],
-  [2, 0.8],
-  [3, 0.6],
-  [5, 0.4],
-  [6, 0.2],
-];
+// Application art policy: weight of the halo at each successive octave.
+const HALO = [1, 0.8, 0.6, 0.4, 0.2, 0.1];
 const CORNERS = [
   [-1, -1],
   [1, -1],
   [-1, 1],
   [1, 1],
 ] as const;
+// [1, 4, 6, 4, 1] / 16, with the outer taps on each side paired by bilinear filtering.
+const GAUSSIAN: ReadonlyArray<readonly [number, number]> = [
+  [-1.2, 5 / 16],
+  [0, 6 / 16],
+  [1.2, 5 / 16],
+];
+
+const gaussian = Fn<[RTTNode], Node<'vec3'>>(([source]): Node<'vec3'> => {
+  const step = textureSize(source).toVec2().reciprocal().toVar();
+  const sum = vec3(0).toVar();
+  for (const [x, wx] of GAUSSIAN)
+    for (const [y, wy] of GAUSSIAN)
+      sum.addAssign(source.sample(screenUV.add(step.mul(vec2(x, y)))).rgb.mul(wx * wy));
+  return sum;
+});
 
 /** Glow to add to `color` before tone mapping. The original HDR colour is untouched. */
 export function createBloom(
   color: Node<'vec4'>,
   strength: number,
   threshold: number
-): { node: Node<'vec4'>; dispose(): void } {
+): { node: Node<'vec4'>; setSize(width: number, height: number): void; dispose(): void } {
   const rgb = color.rgb.min(INPUT_CEILING);
   const mask = smoothstep(threshold, threshold + 0.01, luminance(rgb));
   // Threshold every pixel before filtering so subpixel lamps still contribute.
@@ -57,32 +66,40 @@ export function createBloom(
     weighted = weighted.add(tap.mul(w));
     weights = weights.add(w);
   }
-  const mips = rtt(vec4(weighted.div(weights), 1), null, null, {
-    resolutionScale: 0.25,
-    depthBuffer: false,
-    generateMipmaps: true,
-    minFilter: LinearMipmapNearestFilter,
-  });
-  mips.name = 'bloomMips';
-  // Tent-filter each level in its own texels.
-  let halo: Node<'vec4'> = vec4(0);
-  for (const [lod, weight] of HALO) {
-    const step = vec2(0.5).div(textureSize(mips, int(lod)).toVec2());
-    for (const [x, y] of CORNERS)
-      halo = halo.add(
-        mips
-          .sample(screenUV.add(step.mul(vec2(x, y))))
-          .level(float(lod))
-          .mul(0.25 * weight)
-      );
+  const options = { depthBuffer: false };
+  const levels = [rtt(vec4(weighted.div(weights), 1), 1, 1, options)];
+  levels[0].name = 'bloomPrefilter';
+  // Blur *before* decimating. A box-filtered mip chain bins a small light into
+  // one broad texel; magnifying that texel prints its shape around the light.
+  let halo = gaussian(levels[0]).mul(HALO[0]);
+  for (let i = 1; i < HALO.length; i++) {
+    const level = rtt(vec4(gaussian(levels[i - 1]), 1), 1, 1, options);
+    level.name = `bloomGaussian${i}`;
+    levels.push(level);
+    halo = halo.add(level.sample(screenUV).rgb.mul(HALO[i]));
   }
-  const glow = rtt(halo.mul(strength), null, null, { resolutionScale: 0.25, depthBuffer: false });
+  const glow = rtt(vec4(halo.mul(strength), 0), 1, 1, options);
   glow.name = 'bloomGlow';
+  let lastWidth = 0,
+    lastHeight = 0;
   return {
     node: glow,
+    setSize(width, height): void {
+      if (width === lastWidth && height === lastHeight) return;
+      lastWidth = width;
+      lastHeight = height;
+      let w = Math.max(1, Math.floor(width / 4)),
+        h = Math.max(1, Math.floor(height / 4));
+      glow.setSize(w, h);
+      for (const level of levels) {
+        level.setSize(w, h);
+        w = Math.max(1, Math.floor(w / 2));
+        h = Math.max(1, Math.floor(h / 2));
+      }
+    },
     dispose(): void {
       glow.dispose();
-      mips.dispose();
+      for (const level of levels) level.dispose();
       highlights.dispose();
     },
   };

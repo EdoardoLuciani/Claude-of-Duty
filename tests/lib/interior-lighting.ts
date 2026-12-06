@@ -7,6 +7,7 @@ export async function interiorLighting(sceneLux: number): Promise<{
   joist: number;
   floor: number;
   rms: number;
+  wallDepth: number;
 }> {
   const e = window.__ENGINE__!,
     pump = window.__PUMP__!,
@@ -76,7 +77,8 @@ export async function interiorLighting(sceneLux: number): Promise<{
     screen = wall.clone();
   const draw = graph.render.bind(graph);
   let squared = 0,
-    count = 0;
+    count = 0,
+    wallDepth = 0;
   try {
     // Read the moving frame itself, not a second draw with a stationary camera.
     graph.render = (): void => {
@@ -104,6 +106,20 @@ export async function interiorLighting(sceneLux: number): Promise<{
         side
       );
       const data = new Float16Array(pixels.buffer, pixels.byteOffset, pixels.byteLength / 2);
+      // Scan the solid pier at sill height as jitter crosses the old seam.
+      // Read opaque depth so bloom/TAA cannot hide a gap behind the plaster.
+      const depth = await r.renderer.readRenderTargetPixelsAsync(
+        graph.prePass.renderTarget,
+        width / 2 - 10 + i,
+        height / 2 + 40,
+        80,
+        16
+      );
+      const metres = new Float16Array(depth.buffer, depth.byteOffset, depth.byteLength / 2);
+      for (let j = 0; j < metres.length; j += 4) {
+        if (!(metres[j] > 0)) throw Error('pier depth should not see sky');
+        wallDepth = Math.max(wallDepth, metres[j]);
+      }
       let sum = 0,
         sumSq = 0;
       for (let j = 0; j < last.length; j++) {
@@ -125,5 +141,5 @@ export async function interiorLighting(sceneLux: number): Promise<{
     graph.render = draw;
     target.dispose();
   }
-  return { inside, outside, trim, joist, floor, rms: Math.sqrt(squared / count) };
+  return { inside, outside, trim, joist, floor, rms: Math.sqrt(squared / count), wallDepth };
 }

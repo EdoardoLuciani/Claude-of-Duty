@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { buildWorld } from '#worldgen/build';
 import { Assembler } from '#worldgen/builder';
 import type { BuildingInfo } from '#worldgen/buildings';
+import { facadeWall } from '#worldgen/kit';
 import { BUILDINGS } from '#worldgen/level/layout';
 import { fillMasks } from '#worldgen/util';
 
@@ -112,6 +113,46 @@ for (const k of new Set([...before.keys(), ...after.keys()])) {
 }
 assert.ok(local > 0, 'the edit changes W2 itself');
 assert.deepEqual(leaked.slice(0, 5), [], `${leaked.length} pieces changed outside W2`);
+
+// Aligned window bottoms can produce collinear hole bridges in the cap. Check
+// the deformed geometry: every cap, bevel and reveal edge must have a mate.
+facadeWall(
+  {
+    cache(): never {
+      throw Error('the facade must own its geometry');
+    },
+    add(): void {},
+    addOnce(_key, geo): void {
+      const pos = geo.getAttribute('position');
+      const edgeUse = new Map<string, number>();
+      const vertex = (i: number): string => `${pos.getX(i)},${pos.getY(i)},${pos.getZ(i)}`;
+      for (let i = 0; i < pos.count; i += 3) {
+        for (let k = 0; k < 3; k++) {
+          const a = vertex(i + k),
+            b = vertex(i + ((k + 1) % 3));
+          const edge = a < b ? `${a}:${b}` : `${b}:${a}`;
+          edgeUse.set(edge, (edgeUse.get(edge) ?? 0) + 1);
+        }
+      }
+      assert(
+        [...edgeUse.values()].every((n): boolean => n === 2),
+        'warped facade has a crack'
+      );
+      geo.dispose();
+    },
+  },
+  identity,
+  {
+    w: 14,
+    h: 3.45,
+    t: 0.34,
+    key: 'plaster_cream',
+    openings: [
+      { x: -5.6, y: 1.86, w: 1.074, h: 1.62 },
+      { x: 2.8, y: 1.86, w: 1.169, h: 1.62 },
+    ],
+  }
+);
 
 // Keep the instance's diffuse multiplier distinct from the PBR mask colors.
 const material = new THREE.MeshStandardMaterial();
