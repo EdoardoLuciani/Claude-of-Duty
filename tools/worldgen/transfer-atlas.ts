@@ -1,7 +1,7 @@
 import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { MASK, SURFACE_NAMES, type SurfaceName } from '../../src/physics/surfaces.ts';
 import { Celestial } from '../../src/sky/celestial.ts';
-import { HOURS } from '../lib/transfer-format.ts';
+import { HOURS } from '../lib/transfer-chart.ts';
 
 type Point = [number, number];
 const PATCH = 0.5;

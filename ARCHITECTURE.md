@@ -216,9 +216,14 @@ A world rebuild reuses this product when those inputs still match. Its sparse su
 retain facing, depth layer, normal and material, with finer samples at openings and overhangs.
 The planned #1034 resolver uses the normals, surface IDs and depths to reject incompatible planes
 and layers rather than interpolating through a wall.
-Each receiver stores upper-sky cones and coefficients of a shared daylight clock basis for
-one diffuse solar bounce, independent of sky radiance and key color. It contains neither air
-probes nor moon transfer. The world validator checks the product; the game does not load it.
+SKYT v3 stores upper-sky cones and one whole-day Hyper32-H code per receiver for one diffuse
+solar bounce, independent of sky radiance and key color. The offline trace cache binds geometry,
+chart selection, sampling sources and solar path, but not the map's codec rate or trainer.
+Retraining reuses the same unit-key curves. The resolver can fold the shared grid and context
+projections for four neighboring knots once when the clock bracket changes. Each receiver then
+unpacks one latent, evaluates six gates and a short readout at those knots, and interpolates
+nonnegative radiance with monotone Hermite slopes (linear in the two end intervals, zero
+outside daylight). There is no per-pixel network, window selection, air probe or moon transfer. The world validator checks the product; the game does not load it.
 
 Optional world-space range station and target-face markers come from the loaded manifest via
 `WorldQueries`; runtime range and FX code do not import

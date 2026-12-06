@@ -5,14 +5,14 @@ import { gunzipSync } from 'node:zlib';
 
 import { isRecord } from '../../src/core/guards.ts';
 import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
+import { chartKey, HOURS, LOBES } from '../../tools/lib/transfer-chart.ts';
 import {
-  chartKey,
   decodeBounce,
-  MAX_RANK,
   transferInputs,
   validateTransfer,
   writeTransfer,
 } from '../../tools/lib/transfer-format.ts';
+import { fitTransfer } from '../../tools/worldgen/transfer-codec.ts';
 
 const root = resolve(import.meta.dirname, '../..');
 const directory = join(root, 'public/models/world/training');
@@ -30,9 +30,14 @@ const t = validateTransfer(bytes, expected);
 assert.deepEqual(writeTransfer(t), bytes, 'sided charts and clock payload round-trip');
 assert.throws((): unknown => validateTransfer(bytes.subarray(0, -1), expected), /dimensions/);
 const corrupt = Buffer.from(bytes);
-corrupt.writeUInt16LE(0x7e00, corrupt.length - 2); // NaN in the last coefficient plane
-assert.throws((): unknown => validateTransfer(corrupt, expected), /coefficient/);
-corrupt.writeUInt32LE(MAX_RANK + 1, 12);
+const n = t.keys.length,
+  contextOffset = bytes.length - (34 + 57) * n;
+corrupt[contextOffset] = 255;
+assert.throws((): unknown => validateTransfer(corrupt, expected), /node code/);
+corrupt[contextOffset] = bytes[contextOffset];
+corrupt.writeUInt16LE(0x7e00, contextOffset - 2);
+assert.throws((): unknown => validateTransfer(corrupt, expected), /nonfinite/);
+corrupt.writeUInt32LE(0xffffffff, 12);
 assert.throws((): unknown => validateTransfer(corrupt, expected), /dimensions/);
 
 // Both faces of the pitched canopy at (1,9) occupy one depth layer. An unsigned
@@ -49,3 +54,35 @@ assert(
   Math.abs(4.32419 * decodeBounce(t, top, 12) - 0.0004465) < 0.0002,
   'roof cannot gather through the canopy'
 );
+for (const j of [1, 60, HOURS - 1]) {
+  const a = t.hours[j - 1],
+    b = t.hours[j],
+    lo = decodeBounce(t, bottom, a),
+    hi = decodeBounce(t, bottom, b),
+    mid = decodeBounce(t, bottom, (a + b) / 2);
+  assert(mid >= Math.min(lo, hi) - 1e-10 && mid <= Math.max(lo, hi) + 1e-10, 'no overshoot');
+  if (j !== 60) assert(Math.abs(mid - (lo + hi) / 2) < 1e-9, 'linear end interval');
+}
+assert.equal(decodeBounce(t, bottom, 0), 0);
+// Exercise fitting/packing without tracing or a map-scale training pass.
+const count = 64,
+  curves = Float32Array.from(
+    { length: count * HOURS },
+    (_, i): number =>
+      0.0001 + Math.abs(Math.sin((i % HOURS) * 0.03 + Math.floor(i / HOURS) * 0.2)) * 0.3
+  ),
+  cones = new Uint8Array(count * 6 * LOBES);
+const fit = (): Buffer => {
+  const { network, codes } = fitTransfer(curves, cones, t.hours, 1);
+  return writeTransfer({
+    ...t,
+    keys: t.keys.slice(0, count),
+    depth: t.depth.slice(0, count),
+    normals: t.normals.slice(0, 2 * count),
+    surface: t.surface.slice(0, count),
+    sky: cones,
+    ...network,
+    ...codes,
+  });
+};
+assert.deepEqual(fit(), fit(), 'deterministic shared fit and quantized node codes');

@@ -169,7 +169,8 @@ async function compileWorld(
     const reusedSky = cachedSky(out, inputs);
     const skyGzip =
       reusedSky ?? gzipSync(await bakeTransfer(phys.staticWorld, sky, inputs), { level: 9 });
-    if (skyGzip.length > TRANSFER_GZIP_LIMIT) throw new Error('sky transfer exceeds gzip budget');
+    if (skyGzip.length > Math.min(TRANSFER_GZIP_LIMIT, sky.gzipBudgetMiB * 1048576))
+      throw new Error('sky transfer exceeds gzip budget');
     const skyFile = assetName('sky', skyGzip, 'bin.gz');
     const manifestData =
       JSON.stringify(
