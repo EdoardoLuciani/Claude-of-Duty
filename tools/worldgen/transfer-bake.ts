@@ -6,10 +6,12 @@ import {
   type TransferInputs,
   writeTransfer,
 } from '../lib/transfer-format.ts';
-import { makeAtlas, sunClock } from './transfer-atlas.ts';
+import { emitterFootprints, makeAtlas, sunClock } from './transfer-atlas.ts';
 import { chartNodes } from './transfer-charts.ts';
+import { emitterCurves } from './transfer-curves.ts';
 import { runJobs, shareGeometry } from './transfer-jobs.ts';
 import { fitClock } from './transfer-pca.ts';
+import { makeRayTree } from './transfer-ray-tree.ts';
 
 export async function bakeTransfer(
   w: StaticWorld,
@@ -23,13 +25,22 @@ export async function bakeTransfer(
   };
   const { rank, bounds, regions } = config;
   const { hours, directions } = sunClock();
-  const job = { geometry: await shareGeometry(w), atlas: makeAtlas(w), directions };
-  const visibility = runJobs(job);
+  const atlas = makeAtlas(w),
+    geometry = await shareGeometry(w);
+  const visibility = async (): Promise<void> => {
+    const samples = emitterFootprints(atlas);
+    await runJobs({ kind: 'footprints', geometry, atlas, samples });
+    await runJobs({ kind: 'sun', geometry, atlas, samples, directions });
+  };
+  const sun = visibility();
   const nodes = chartNodes(w, inputs.transform, bounds, regions),
     n = nodes.length;
-  log(`${n} sided receivers, ${job.atlas.radiance.length / HOURS / 2} emitter footprints`);
-  await visibility;
-  log('sun visibility');
+  log(`${n} sided receivers, ${atlas.radiance.length / HOURS / 2} emitter footprints`);
+  await sun;
+  log('sun visibility raster');
+  const tree = makeRayTree(w),
+    palette = emitterCurves(atlas.radiance);
+  log(`ray tree and ${palette.values.length / HOURS} distinct emitter curves`);
   const frames = new Float32Array(new SharedArrayBuffer(n * 24)),
     curves = new Float32Array(new SharedArrayBuffer(n * HOURS * 4)),
     sky = new Uint8Array(new SharedArrayBuffer(n * LOBES * 6));
@@ -50,7 +61,13 @@ export async function bakeTransfer(
       127.5 * (1 + (p.ny < 0 ? (1 - Math.abs(x)) * (z < 0 ? -1 : 1) : z))
     );
   }
-  await runJobs({ ...job, receivers: { frames, curves, sky } });
+  await runJobs({
+    kind: 'gather',
+    tree,
+    atlas: { layouts: atlas.layouts, address: atlas.address },
+    palette,
+    receivers: { frames, curves, sky },
+  });
   log('first-hit gather and sky cones');
   const result = writeTransfer({
     inputs,

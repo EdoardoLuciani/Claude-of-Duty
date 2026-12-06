@@ -1,11 +1,12 @@
 import type { StaticWorld } from '../../src/physics/bvh.ts';
-import { MASK, SURFACE_NAMES, type SurfaceName } from '../../src/physics/surfaces.ts';
+import { SURFACE_NAMES, type SurfaceName } from '../../src/physics/surfaces.ts';
 import { Celestial } from '../../src/sky/celestial.ts';
 import { HOURS } from '../lib/transfer-format.ts';
 
 type Point = [number, number];
 const PATCH = 0.5;
-const FINE = PATCH / 4;
+const SUBDIV = 4;
+const FINE = PATCH / SUBDIV;
 // Diffuse grey reflectances of the collision oracle, independent of the visual palette.
 const ALBEDO: Record<SurfaceName, number> = {
   concrete: 0.27,
@@ -21,7 +22,7 @@ const ALBEDO: Record<SurfaceName, number> = {
   rubber: 0.04,
   plaster: 0.45,
 };
-const REFLECTANCE = SURFACE_NAMES.map((s): number => ALBEDO[s]);
+export const REFLECTANCE = SURFACE_NAMES.map((s): number => ALBEDO[s]);
 
 /** Samples of the authored sun path, concentrated near the two horizon crossings. */
 export function sunClock(): { hours: Float32Array; directions: Float32Array } {
@@ -76,9 +77,11 @@ function centroid(p: Point[]): [number, number, number] {
   }
   return Math.abs(area) < 1e-16 ? [0, 0, 0] : [x / (3 * area), y / (3 * area), Math.abs(area)];
 }
-export interface Atlas {
+export interface AtlasLayout {
   layouts: Int32Array;
   address: Int32Array;
+}
+export interface Atlas extends AtlasLayout {
   radiance: Float16Array;
 }
 // Per triangle: dominant axis, projected min U,V, width, height, rectangle offset.
@@ -135,28 +138,41 @@ export function makeAtlas(w: StaticWorld): Atlas {
     radiance: new Float16Array(new SharedArrayBuffer(count * 2 * HOURS * 2)),
   };
 }
-/** Positive/negative triangle sides never share a direct-light value. Averages are by clipped area, not texel count. */
-export function shadeTriangle(w: StaticWorld, atlas: Atlas, tr: number, dirs: Float32Array): void {
-  const { layouts, address, radiance } = atlas,
+export interface Footprints {
+  points: Float32Array;
+  counts: Uint8Array;
+}
+export const POINT_STRIDE = 4 * SUBDIV * SUBDIV;
+export function emitterFootprints(atlas: Atlas): Footprints {
+  const count = atlas.radiance.length / (2 * HOURS);
+  return {
+    points: new Float32Array(new SharedArrayBuffer(count * POINT_STRIDE * 4)),
+    counts: new Uint8Array(new SharedArrayBuffer(count)),
+  };
+}
+/** Keep the clipped sub-point centroids and normalized areas once, in atlas order.
+ * Both sides reuse the footprint, but never direct-light values or normal biases. */
+export function prepareTriangle(
+  w: StaticWorld,
+  atlas: Atlas,
+  samples: Footprints,
+  tr: number
+): void {
+  const { layouts, address } = atlas,
     axis = layouts[tr * 6],
     a = (axis + 1) % 3,
     b = (axis + 2) % 3,
     n = w.nrm.subarray(3 * tr, 3 * tr + 3),
     origin = w.pos.subarray(9 * tr, 9 * tr + 3),
     point = [0, 0, 0];
-  const inc = new Float32Array(HOURS),
-    rho = REFLECTANCE[w.surface[tr]];
-  for (let h = 0; h < HOURS; h++)
-    inc[h] =
-      (rho * (dirs[h * 3] * n[0] + dirs[h * 3 + 1] * n[1] + dirs[h * 3 + 2] * n[2])) / Math.PI;
-  const fine = new Float32Array(16 * 4);
+  const fine = new Float32Array(POINT_STRIDE);
   patches(w, layouts, tr, (slot, u, v, poly): void => {
     let ct = 0,
       total = 0;
-    for (let y = 0; y < 4; y++) {
+    for (let y = 0; y < SUBDIV; y++) {
       const row = strip(poly, 1, v + y * FINE, FINE);
       if (row.length < 3) continue;
-      for (let x = 0; x < 4; x++) {
+      for (let x = 0; x < SUBDIV; x++) {
         const [px, py, area] = centroid(strip(row, 0, u + x * FINE, FINE));
         if (!area) continue;
         point[a] = px;
@@ -175,33 +191,13 @@ export function shadeTriangle(w: StaticWorld, atlas: Atlas, tr: number, dirs: Fl
       address[slot] = -1;
       return;
     }
-    for (let h = 0; h < HOURS; h++) {
-      const d = 3 * h,
-        bias = inc[h] < 0 ? -0.025 : 0.025,
-        bx = n[0] * bias,
-        by = n[1] * bias,
-        bz = n[2] * bias;
-      let lit = 0;
-      for (let i = 0; i < ct * 4; i += 4)
-        if (
-          !w.raycastAny(
-            fine[i] + bx,
-            fine[i + 1] + by,
-            fine[i + 2] + bz,
-            dirs[d],
-            dirs[d + 1],
-            dirs[d + 2],
-            1000,
-            MASK.SIGHT
-          )
-        )
-          lit += fine[i + 3];
-      radiance[(address[slot] * 2 + Number(bias < 0)) * HOURS + h] =
-        (Math.abs(inc[h]) * lit) / total;
-    }
+    const id = address[slot];
+    samples.counts[id] = ct;
+    for (let i = 0; i < ct; i++) fine[4 * i + 3] /= total;
+    samples.points.set(fine.subarray(0, ct * 4), id * POINT_STRIDE);
   });
 }
-export function hitPatch(atlas: Atlas, tr: number, xyz: number[], back: boolean): number {
+export function hitPatch(atlas: AtlasLayout, tr: number, xyz: number[], back: boolean): number {
   const l = atlas.layouts,
     i = 6 * tr,
     a = (l[i] + 1) % 3,

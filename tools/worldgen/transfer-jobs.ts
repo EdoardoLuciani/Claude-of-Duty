@@ -2,7 +2,9 @@ import { Worker } from 'node:worker_threads';
 
 import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { querySnapshot, type QuerySnapshot } from '../../src/physics/query-snapshot.ts';
-import type { Atlas } from './transfer-atlas.ts';
+import type { Atlas, AtlasLayout, Footprints } from './transfer-atlas.ts';
+import type { EmitterCurves } from './transfer-curves.ts';
+import type { RayTree } from './transfer-ray-tree.ts';
 
 export async function shareGeometry(w: StaticWorld): Promise<QuerySnapshot> {
   const result = await querySnapshot(w);
@@ -22,12 +24,22 @@ export interface Receivers {
   curves: Float32Array;
   sky: Uint8Array;
 }
-export interface Job {
-  geometry: QuerySnapshot;
-  directions: Float32Array;
-  atlas: Atlas;
-  receivers?: Receivers;
-}
+export type Job =
+  | { kind: 'footprints'; geometry: QuerySnapshot; atlas: Atlas; samples: Footprints }
+  | {
+      kind: 'sun';
+      geometry: QuerySnapshot;
+      atlas: Atlas;
+      samples: Footprints;
+      directions: Float32Array;
+    }
+  | {
+      kind: 'gather';
+      tree: RayTree;
+      atlas: AtlasLayout;
+      palette: EmitterCurves;
+      receivers: Receivers;
+    };
 export async function runJobs(job: Job): Promise<void> {
   const workers: Worker[] = [],
     counter = new Int32Array(new SharedArrayBuffer(4));

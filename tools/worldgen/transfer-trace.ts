@@ -1,15 +1,19 @@
-import type { StaticWorld } from '../../src/physics/bvh.ts';
-import { makeHitRecord } from '../../src/physics/math.ts';
-import { MASK } from '../../src/physics/surfaces.ts';
 import { HOURS, LOBES } from '../lib/transfer-format.ts';
-import { hitPatch, type Atlas } from './transfer-atlas.ts';
+import { hitPatch, type AtlasLayout } from './transfer-atlas.ts';
+import type { EmitterCurves } from './transfer-curves.ts';
 import type { Receivers } from './transfer-jobs.ts';
+import { firstHit, type RayTree } from './transfer-ray-tree.ts';
 
-const RAYS = 32768;
-function sphere(): Float64Array {
-  const out = new Float64Array(4 * RAYS);
-  for (let i = 0; i < RAYS; i++) {
-    const y = ((i + 0.5) * 2) / RAYS - 1,
+const SPARSE = 2048;
+const DENSE = 32768;
+/** Equal-solid-angle Fibonacci quadrature, ordered by octant and angular tile
+ * for cache locality. Reordering changes neither directions nor their weights. */
+function sphere(rays: number): Float64Array {
+  const out = new Float64Array(4 * rays),
+    order = new Uint32Array(rays),
+    keys = new Uint32Array(rays);
+  for (let i = 0; i < rays; i++) {
+    const y = ((i + 0.5) * 2) / rays - 1,
       a = i * 2.399963229728653 + 0.737,
       r = Math.sqrt(1 - y * y),
       x = r * Math.cos(a),
@@ -17,11 +21,19 @@ function sphere(): Float64Array {
     let az = Math.atan2(z, x) / (2 * Math.PI);
     az -= Math.floor(az);
     out.set([x, y, z, Math.floor(y * 16) * 32 + Math.floor(az * 32)], 4 * i);
+    order[i] = i;
+    keys[i] =
+      (Number(y < 0) * 4 + Number(x < 0) * 2 + Number(z < 0)) * 4096 +
+      Math.floor((Math.atan2(z, x) / (2 * Math.PI) + 0.5) * 64) * 32 +
+      Math.floor((y + 1) * 16);
   }
-  return out;
+  order.sort((a, b): number => keys[a] - keys[b]);
+  const sorted = new Float64Array(out.length);
+  for (let j = 0; j < rays; j++) sorted.set(out.subarray(4 * order[j], 4 * order[j] + 4), 4 * j);
+  return sorted;
 }
 // Weighted spherical Lloyd fit over visible equal-solid-angle bins. Moment fields: xyz, cosine mass, unweighted count.
-function coneEncoder(out: DataView): (bins: Float64Array, row: number) => void {
+function coneEncoder(out: DataView): (bins: Float64Array, row: number, rays: number) => void {
   const active: number[] = [],
     unit = new Float64Array(512 * 5),
     c = new Float64Array(3 * LOBES),
@@ -30,7 +42,7 @@ function coneEncoder(out: DataView): (bins: Float64Array, row: number) => void {
   function dot(k: number, j: number): number {
     return c[3 * k] * unit[j] + c[3 * k + 1] * unit[j + 1] + c[3 * k + 2] * unit[j + 2];
   }
-  return (bins, row): void => {
+  return (bins, row, rays): void => {
     active.length = 0;
     s.fill(0);
     dist.fill(1);
@@ -83,52 +95,60 @@ function coneEncoder(out: DataView): (bins: Float64Array, row: number) => void {
       const off = (row * LOBES + k) * 6;
       out.setUint8(off, Math.round(127.5 * (1 + s[j] / len)));
       out.setUint8(off + 1, Math.round(127.5 * (1 + s[j + 2] / len)));
-      out.setUint16(off + 2, Math.round((65535 * s[j + 4]) / (RAYS / 2)), true);
-      out.setFloat16(off + 4, s[j + 3] * ((4 * Math.PI) / RAYS), true);
+      out.setUint16(off + 2, Math.round((65535 * s[j + 4]) / (rays / 2)), true);
+      out.setFloat16(off + 4, s[j + 3] * ((4 * Math.PI) / rays), true);
     }
   };
 }
-/** Reuse the same scratch for the entire shard. Sparse-reset the direct-index accumulator
- * in first-hit order; no per-receiver Map, boxed weights or per-edge iterator tuples. */
+/** Open surfaces use the coarse gather. Refine a non-negligible signal seen
+ * through less than an eighth of the cosine hemisphere: a few bright hits
+ * through an opening otherwise dominate the relative error. No clock holdout,
+ * map identity or probe position enters the decision. */
 export function receiverTracer(
-  w: StaticWorld,
-  atlas: Atlas,
+  tree: RayTree,
+  atlas: AtlasLayout,
+  palette: EmitterCurves,
   rows: Receivers
 ): (row: number) => void {
-  const dirs = sphere(),
-    weights = new Float64Array(atlas.radiance.length / HOURS),
-    touched = new Uint32Array(RAYS),
+  const intersect = firstHit(tree),
+    sparse = sphere(SPARSE),
+    dense = sphere(DENSE);
+  const weights = new Float64Array(palette.values.length / HOURS),
+    touched = new Uint32Array(DENSE),
     bins = new Float64Array(512 * 5),
     sums = new Float64Array(HOURS),
-    hit = makeHitRecord(),
+    hit = { triangle: 0, distance: 0, back: false },
     xyz = [0, 0, 0],
     cones = coneEncoder(new DataView(rows.sky.buffer, rows.sky.byteOffset, rows.sky.byteLength));
-  return (row: number): void => {
-    bins.fill(0);
+  function gather(row: number, dirs: Float64Array): number {
     sums.fill(0);
-    let used = 0;
-    const i = 6 * row,
+    bins.fill(0);
+    let used = 0,
+      sky = 0;
+    const i = row * 6,
       f = rows.frames,
       x = f[i],
       y = f[i + 1],
       z = f[i + 2],
       nx = f[i + 3],
       ny = f[i + 4],
-      nz = f[i + 5];
+      nz = f[i + 5],
+      area = (16 * Math.PI) / dirs.length;
     for (let j = 0; j < dirs.length; j += 4) {
       const dx = dirs[j],
         dy = dirs[j + 1],
         dz = dirs[j + 2],
         cos = nx * dx + ny * dy + nz * dz;
       if (cos <= 0) continue;
-      if (w.raycast(x, y, z, dx, dy, dz, 1000, MASK.SIGHT, hit)) {
-        xyz[0] = hit.px;
-        xyz[1] = hit.py;
-        xyz[2] = hit.pz;
-        const id = hitPatch(atlas, hit.tri, xyz, !hit.frontFace);
+      if (intersect(x, y, z, dx, dy, dz, hit)) {
+        xyz[0] = x + hit.distance * dx;
+        xyz[1] = y + hit.distance * dy;
+        xyz[2] = z + hit.distance * dz;
+        const patch = hitPatch(atlas, hit.triangle, xyz, hit.back),
+          id = patch < 0 ? -1 : palette.index[patch];
         if (id >= 0) {
           if (weights[id] === 0) touched[used++] = id;
-          weights[id] += cos * ((4 * Math.PI) / RAYS);
+          weights[id] += cos * area;
         }
       } else if (dy > 0) {
         const b = dirs[j + 3] * 5;
@@ -137,16 +157,23 @@ export function receiverTracer(
         bins[b + 2] += cos * dz;
         bins[b + 3] += cos;
         bins[b + 4]++;
+        sky += cos;
       }
     }
     for (let k = 0; k < used; k++) {
       const id = touched[k],
-        wgt = weights[id],
-        p = id * HOURS;
+        w = weights[id];
       weights[id] = 0;
-      for (let h = 0; h < HOURS; h++) sums[h] += wgt * atlas.radiance[p + h];
+      const p = id * HOURS;
+      for (let h = 0; h < HOURS; h++) sums[h] += w * palette.values[p + h];
     }
+    return sky * area;
+  }
+  return (row): void => {
+    const sky = gather(row, sparse);
+    const refine = sky < Math.PI / 8 && (sky > 0 || sums.some((v): boolean => v > 1e-5));
+    if (refine) gather(row, dense);
     rows.curves.set(sums, row * HOURS);
-    cones(bins, row);
+    cones(bins, row, refine ? DENSE : SPARSE);
   };
 }

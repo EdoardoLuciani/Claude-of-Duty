@@ -160,6 +160,7 @@ async function compileWorld(
       : undefined;
     const navGzip = nav && gzipSync(Buffer.from(nav.buffer), { level: 9 });
     const navFile = navGzip && assetName('nav', navGzip, 'bin.gz');
+    const skyStarted = performance.now();
     const sky = {
       ...authored,
       regions: authored.regions(overheadRegions(phys.staticWorld, metadata.transform)),
@@ -169,6 +170,10 @@ async function compileWorld(
     const reusedSky = cachedSky(out, inputs);
     const skyGzip =
       reusedSky ?? gzipSync(await bakeTransfer(phys.staticWorld, sky, inputs), { level: 9 });
+    if (!reusedSky)
+      console.log(
+        `[transfer] ${map.label} total including gzip: ${((performance.now() - skyStarted) / 1000).toFixed(2)}s`
+      );
     if (skyGzip.length > TRANSFER_GZIP_LIMIT) throw new Error('sky transfer exceeds gzip budget');
     const skyFile = assetName('sky', skyGzip, 'bin.gz');
     const manifestData =

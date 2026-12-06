@@ -98,3 +98,12 @@ first-party imports (including workers); changing this shared hash rebuilds all
 bundles. Compare physical payloads separately from expected hash changes. Other
 model families retain their own pipelines. See [ARCHITECTURE.md](../../ARCHITECTURE.md)
 for runtime contracts.
+
+On a cold sky bake the CPU workers rasterize cooked collision along each daylight
+clock direction. A raster tile retains the overlapping depth planes, so emitter
+visibility is tested at each clipped sub-point rather than at the tile centre.
+A spatial kd tree accelerates first-hit gathers at the existing sided receivers.
+Open surfaces use sparse angular quadrature; receivers with a small sky aperture
+and non-negligible transport use the dense quadrature. Identical emitter clocks
+are summed together before fitting the per-map basis. These acceleration
+structures are temporary; none are shipped or loaded by the game.
