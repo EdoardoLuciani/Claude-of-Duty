@@ -8,6 +8,7 @@ import type { Matrix4Tuple } from 'three';
 import { clamp } from '../core/math.ts';
 
 export const EPS = 1e-9;
+export const BARY_EPS = 1e-6;
 interface ClosestResult {
   d2: number;
   ax: number;
@@ -98,12 +99,12 @@ export function rayTriangle(
     ty = oy - ay,
     tz = oz - az;
   const u = (tx * px + ty * py + tz * pz) * inv;
-  if (u < -1e-6 || u > 1.000001) return -1;
+  if (u < -BARY_EPS || u > 1 + BARY_EPS) return -1;
   const qx = ty * e1z - tz * e1y;
   const qy = tz * e1x - tx * e1z;
   const qz = tx * e1y - ty * e1x;
   const v = (dx * qx + dy * qy + dz * qz) * inv;
-  if (v < -1e-6 || u + v > 1.000001) return -1;
+  if (v < -BARY_EPS || u + v > 1 + BARY_EPS) return -1;
   const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
   if (out) out.frontFace = det > 0;
   return t;

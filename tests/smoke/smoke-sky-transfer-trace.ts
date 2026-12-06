@@ -9,7 +9,8 @@ import {
   emitterFootprints,
   makeAtlas,
   POINT_STRIDE,
-  prepareTriangle,
+  footprintPreparer,
+  NORMAL_BIAS,
   REFLECTANCE,
 } from '../../tools/worldgen/transfer-atlas.ts';
 import { firstHit, makeRayTree } from '../../tools/worldgen/transfer-ray-tree.ts';
@@ -31,10 +32,12 @@ for (const [x, y, width] of [
 const world = physicsFor(scene).staticWorld,
   atlas = makeAtlas(world),
   samples = emitterFootprints(atlas);
-for (let t = 0; t < world.triCount; t++) prepareTriangle(world, atlas, samples, t);
+const prepare = footprintPreparer(world, atlas, samples);
+for (let t = 0; t < world.triCount; t++) prepare(t);
 const dirs = Float32Array.from([0.6, 0.8, 0, -0.6, -0.8, 0]);
+const range = 1000;
 const raster = shadowRaster(world, atlas, samples, dirs),
-  nearest = firstHit(makeRayTree(world));
+  nearest = firstHit(makeRayTree(world), range);
 const hit = makeHitRecord(),
   result = { back: false, distance: 0, triangle: 0 };
 let partial = 0;
@@ -49,7 +52,8 @@ for (let h = 0; h < 2; h++) {
       ny = world.nrm[n + 1],
       nz = world.nrm[n + 2],
       cos = dx * nx + dy * ny + dz * nz;
-    const bias = cos < 0 ? -0.025 : 0.025,
+    // Ray oracle for transfer-shadow.ts: same normal offset and Lambertian irradiance.
+    const bias = cos < 0 ? -NORMAL_BIAS : NORMAL_BIAS,
       l = tr * 6,
       start = atlas.layouts[l + 5],
       end = start + atlas.layouts[l + 3] * atlas.layouts[l + 4];
@@ -63,7 +67,7 @@ for (let h = 0; h < 2; h++) {
         const x = pts[k] + bias * nx,
           y = pts[k + 1] + bias * ny,
           z = pts[k + 2] + bias * nz;
-        const blocked = world.raycast(x, y, z, dx, dy, dz, 1000, MASK.SIGHT, hit);
+        const blocked = world.raycast(x, y, z, dx, dy, dz, range, MASK.SIGHT, hit);
         assert.equal(nearest(x, y, z, dx, dy, dz, result), blocked);
         if (blocked) {
           assert.equal(result.back, !hit.frontFace);

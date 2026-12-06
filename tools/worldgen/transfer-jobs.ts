@@ -5,6 +5,7 @@ import { querySnapshot, type QuerySnapshot } from '../../src/physics/query-snaps
 import type { Atlas, AtlasLayout, Footprints } from './transfer-atlas.ts';
 import type { EmitterCurves } from './transfer-curves.ts';
 import type { RayTree } from './transfer-ray-tree.ts';
+import { shared } from './transfer-shared.ts';
 
 export async function shareGeometry(w: StaticWorld): Promise<QuerySnapshot> {
   const result = await querySnapshot(w);
@@ -25,7 +26,7 @@ export interface Receivers {
   sky: Uint8Array;
 }
 export type Job =
-  | { kind: 'footprints'; geometry: QuerySnapshot; atlas: Atlas; samples: Footprints }
+  | { kind: 'footprints'; geometry: QuerySnapshot; atlas: AtlasLayout; samples: Footprints }
   | {
       kind: 'sun';
       geometry: QuerySnapshot;
@@ -42,7 +43,7 @@ export type Job =
     };
 export async function runJobs(job: Job): Promise<void> {
   const workers: Worker[] = [],
-    counter = new Int32Array(new SharedArrayBuffer(4));
+    counter = shared(Int32Array, 1);
   try {
     await Promise.all(
       Array.from(

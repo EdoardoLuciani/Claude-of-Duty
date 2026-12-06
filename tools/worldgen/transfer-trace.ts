@@ -4,6 +4,9 @@ import type { EmitterCurves } from './transfer-curves.ts';
 import type { Receivers } from './transfer-jobs.ts';
 import { firstHit, type RayTree } from './transfer-ray-tree.ts';
 
+const TRACE_RANGE = 1000;
+const SMALL_APERTURE = Math.PI / 8;
+const MIN_BOUNCE = 1e-5;
 const SPARSE = 2048;
 const DENSE = 32768;
 /** Equal-solid-angle Fibonacci quadrature, ordered by octant and angular tile
@@ -18,13 +21,12 @@ function sphere(rays: number): Float64Array {
       r = Math.sqrt(1 - y * y),
       x = r * Math.cos(a),
       z = r * Math.sin(a);
-    let az = Math.atan2(z, x) / (2 * Math.PI);
-    az -= Math.floor(az);
-    out.set([x, y, z, Math.floor(y * 16) * 32 + Math.floor(az * 32)], 4 * i);
+    const az = Math.atan2(z, x) / (2 * Math.PI);
+    out.set([x, y, z, Math.floor(y * 16) * 32 + Math.floor((az - Math.floor(az)) * 32)], 4 * i);
     order[i] = i;
     keys[i] =
       (Number(y < 0) * 4 + Number(x < 0) * 2 + Number(z < 0)) * 4096 +
-      Math.floor((Math.atan2(z, x) / (2 * Math.PI) + 0.5) * 64) * 32 +
+      Math.floor((az + 0.5) * 64) * 32 +
       Math.floor((y + 1) * 16);
   }
   order.sort((a, b): number => keys[a] - keys[b]);
@@ -110,7 +112,7 @@ export function receiverTracer(
   palette: EmitterCurves,
   rows: Receivers
 ): (row: number) => void {
-  const intersect = firstHit(tree),
+  const intersect = firstHit(tree, TRACE_RANGE),
     sparse = sphere(SPARSE),
     dense = sphere(DENSE);
   const weights = new Float64Array(palette.values.length / HOURS),
@@ -120,7 +122,7 @@ export function receiverTracer(
     hit = { triangle: 0, distance: 0, back: false },
     xyz = [0, 0, 0],
     cones = coneEncoder(new DataView(rows.sky.buffer, rows.sky.byteOffset, rows.sky.byteLength));
-  function gather(row: number, dirs: Float64Array): number {
+  function gather(row: number, rays: number, dirs: Float64Array): number {
     sums.fill(0);
     bins.fill(0);
     let used = 0,
@@ -133,7 +135,7 @@ export function receiverTracer(
       nx = f[i + 3],
       ny = f[i + 4],
       nz = f[i + 5],
-      area = (16 * Math.PI) / dirs.length;
+      area = (4 * Math.PI) / rays;
     for (let j = 0; j < dirs.length; j += 4) {
       const dx = dirs[j],
         dy = dirs[j + 1],
@@ -170,10 +172,13 @@ export function receiverTracer(
     return sky * area;
   }
   return (row): void => {
-    const sky = gather(row, sparse);
-    const refine = sky < Math.PI / 8 && (sky > 0 || sums.some((v): boolean => v > 1e-5));
-    if (refine) gather(row, dense);
+    const sky = gather(row, SPARSE, sparse);
+    const rays =
+      sky < SMALL_APERTURE && (sky > 0 || sums.some((v): boolean => v > MIN_BOUNCE))
+        ? DENSE
+        : SPARSE;
+    if (rays === DENSE) gather(row, rays, dense);
     rows.curves.set(sums, row * HOURS);
-    cones(bins, row, refine ? DENSE : SPARSE);
+    cones(bins, row, rays);
   };
 }

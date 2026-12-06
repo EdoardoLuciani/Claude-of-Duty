@@ -2,8 +2,9 @@ import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { SURFACE_NAMES, type SurfaceName } from '../../src/physics/surfaces.ts';
 import { Celestial } from '../../src/sky/celestial.ts';
 import { HOURS } from '../lib/transfer-format.ts';
+import { shared } from './transfer-shared.ts';
 
-type Point = [number, number];
+export const NORMAL_BIAS = 0.025;
 const PATCH = 0.5;
 const SUBDIV = 4;
 const FINE = PATCH / SUBDIV;
@@ -42,41 +43,60 @@ export function sunClock(): { hours: Float32Array; directions: Float32Array } {
   return { hours, directions };
 }
 
-function clip(p: Point[], axis: 0 | 1, bound: number, sign: number): Point[] {
-  const out: Point[] = [];
-  if (!p.length) return out;
-  let a = p[p.length - 1],
-    da = (a[axis] - bound) * sign;
-  for (const b of p) {
-    const db = (b[axis] - bound) * sign;
+// Each half-plane adds at most one vertex to a convex polygon. A triangle
+// clipped to a patch and then a sub-patch sees at most eight half-planes.
+const polygon = (): Float64Array => new Float64Array(2 * (3 + 8));
+function clip(
+  p: Float64Array,
+  count: number,
+  out: Float64Array,
+  axis: number,
+  bound: number,
+  sign: number
+): number {
+  let size = 0;
+  for (let i = 0, a = 2 * (count - 1); i < 2 * count; a = i, i += 2) {
+    const da = (p[a + axis] - bound) * sign,
+      db = (p[i + axis] - bound) * sign;
     if (da >= 0 !== db >= 0) {
       const t = da / (da - db);
-      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      out[size++] = p[a] + (p[i] - p[a]) * t;
+      out[size++] = p[a + 1] + (p[i + 1] - p[a + 1]) * t;
     }
-    if (db >= 0) out.push(b);
-    a = b;
-    da = db;
+    if (db >= 0) {
+      out[size++] = p[i];
+      out[size++] = p[i + 1];
+    }
   }
-  return out;
+  return size / 2;
 }
-function strip(p: Point[], axis: 0 | 1, lo: number, size: number): Point[] {
-  return clip(clip(p, axis, lo, 1), axis, lo + size, -1);
+function strip(
+  p: Float64Array,
+  count: number,
+  tmp: Float64Array,
+  out: Float64Array,
+  axis: number,
+  lo: number,
+  size: number
+): number {
+  return clip(tmp, clip(p, count, tmp, axis, lo, 1), out, axis, lo + size, -1);
 }
-function centroid(p: Point[]): [number, number, number] {
+function centroid(p: Float64Array, count: number, center: Float64Array): number {
   let area = 0,
     x = 0,
     y = 0;
-  for (let j = 1; j + 1 < p.length; j++) {
-    const o = p[0],
-      a = p[j],
-      b = p[j + 1],
-      z = (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  for (let a = 2; a + 2 < 2 * count; a += 2) {
+    const z = (p[a] - p[0]) * (p[a + 3] - p[1]) - (p[a + 1] - p[1]) * (p[a + 2] - p[0]);
     area += z;
-    x += z * (o[0] + a[0] + b[0]);
-    y += z * (o[1] + a[1] + b[1]);
+    x += z * (p[0] + p[a] + p[a + 2]);
+    y += z * (p[1] + p[a + 1] + p[a + 3]);
   }
-  return Math.abs(area) < 1e-16 ? [0, 0, 0] : [x / (3 * area), y / (3 * area), Math.abs(area)];
+  if (Math.abs(area) < 1e-16) return 0;
+  center[0] = x / (3 * area);
+  center[1] = y / (3 * area);
+  return Math.abs(area);
 }
+// Gather needs only these two arrays; do not retain or post the sun radiance.
 export interface AtlasLayout {
   layouts: Int32Array;
   address: Int32Array;
@@ -85,31 +105,52 @@ export interface Atlas extends AtlasLayout {
   radiance: Float16Array;
 }
 // Per triangle: dominant axis, projected min U,V, width, height, rectangle offset.
+interface PatchScratch {
+  tri: Float64Array;
+  row: Float64Array;
+  patch: Float64Array;
+  tmp: Float64Array;
+  center: Float64Array;
+}
+function patchScratch(): PatchScratch {
+  return {
+    tri: polygon(),
+    row: polygon(),
+    patch: polygon(),
+    tmp: polygon(),
+    center: new Float64Array(2),
+  };
+}
 function patches(
   w: StaticWorld,
   l: Int32Array,
   tr: number,
-  visit: (slot: number, u: number, v: number, poly: Point[]) => void
+  scratch: PatchScratch,
+  visit: (slot: number, u: number, v: number, vertices: number) => void
 ): void {
   const i = tr * 6,
     axis = l[i],
     a = (axis + 1) % 3,
     b = (axis + 2) % 3,
     off = 9 * tr;
-  const tri: Point[] = [0, 3, 6].map((j): Point => [w.pos[off + j + a], w.pos[off + j + b]]);
+  const { tri, row, patch, tmp, center } = scratch;
+  for (let j = 0; j < 3; j++) {
+    tri[2 * j] = w.pos[off + 3 * j + a];
+    tri[2 * j + 1] = w.pos[off + 3 * j + b];
+  }
   for (let y = 0; y < l[i + 4]; y++) {
     const v = (l[i + 2] + y) * PATCH,
-      row = strip(tri, 1, v, PATCH);
-    if (row.length < 3) continue;
+      nr = strip(tri, 3, tmp, row, 1, v, PATCH);
+    if (nr < 3) continue;
     for (let x = 0; x < l[i + 3]; x++) {
       const u = (l[i + 1] + x) * PATCH,
-        p = strip(row, 0, u, PATCH);
-      if (centroid(p)[2]) visit(l[i + 5] + y * l[i + 3] + x, u, v, p);
+        np = strip(row, nr, tmp, patch, 0, u, PATCH);
+      if (centroid(patch, np, center)) visit(l[i + 5] + y * l[i + 3] + x, u, v, np);
     }
   }
 }
 export function makeAtlas(w: StaticWorld): Atlas {
-  const layouts = new Int32Array(new SharedArrayBuffer(w.triCount * 24));
+  const layouts = shared(Int32Array, w.triCount * 6);
   let slots = 0,
     count = 0;
   for (let tr = 0; tr < w.triCount; tr++) {
@@ -127,15 +168,16 @@ export function makeAtlas(w: StaticWorld): Atlas {
     layouts.set([axis, u, v, nu, nv, slots], 6 * tr);
     slots += nu * nv;
   }
-  const address = new Int32Array(new SharedArrayBuffer(slots * 4)).fill(-1);
-  for (let tr = 0; tr < w.triCount; tr++)
-    patches(w, layouts, tr, (slot): void => {
-      address[slot] = count++;
-    });
+  const address = shared(Int32Array, slots).fill(-1),
+    scratch = patchScratch();
+  const assign = (slot: number): void => {
+    address[slot] = count++;
+  };
+  for (let tr = 0; tr < w.triCount; tr++) patches(w, layouts, tr, scratch, assign);
   return {
     layouts,
     address,
-    radiance: new Float16Array(new SharedArrayBuffer(count * 2 * HOURS * 2)),
+    radiance: shared(Float16Array, count * 2 * HOURS),
   };
 }
 export interface Footprints {
@@ -146,56 +188,62 @@ export const POINT_STRIDE = 4 * SUBDIV * SUBDIV;
 export function emitterFootprints(atlas: Atlas): Footprints {
   const count = atlas.radiance.length / (2 * HOURS);
   return {
-    points: new Float32Array(new SharedArrayBuffer(count * POINT_STRIDE * 4)),
-    counts: new Uint8Array(new SharedArrayBuffer(count)),
+    points: shared(Float32Array, count * POINT_STRIDE),
+    counts: shared(Uint8Array, count),
   };
 }
 /** Keep the clipped sub-point centroids and normalized areas once, in atlas order.
  * Both sides reuse the footprint, but never direct-light values or normal biases. */
-export function prepareTriangle(
+export function footprintPreparer(
   w: StaticWorld,
-  atlas: Atlas,
-  samples: Footprints,
-  tr: number
-): void {
-  const { layouts, address } = atlas,
-    axis = layouts[tr * 6],
-    a = (axis + 1) % 3,
-    b = (axis + 2) % 3,
-    n = w.nrm.subarray(3 * tr, 3 * tr + 3),
-    origin = w.pos.subarray(9 * tr, 9 * tr + 3),
-    point = [0, 0, 0];
-  const fine = new Float32Array(POINT_STRIDE);
-  patches(w, layouts, tr, (slot, u, v, poly): void => {
-    let ct = 0,
-      total = 0;
-    for (let y = 0; y < SUBDIV; y++) {
-      const row = strip(poly, 1, v + y * FINE, FINE);
-      if (row.length < 3) continue;
-      for (let x = 0; x < SUBDIV; x++) {
-        const [px, py, area] = centroid(strip(row, 0, u + x * FINE, FINE));
-        if (!area) continue;
-        point[a] = px;
-        point[b] = py;
-        point[axis] = origin[axis] - ((px - origin[a]) * n[a] + (py - origin[b]) * n[b]) / n[axis];
-        fine.set(point, ct * 4);
-        fine[ct * 4 + 3] = area;
-        ct++;
-        total += area;
+  atlas: AtlasLayout,
+  samples: Footprints
+): (tr: number) => void {
+  const coarse = patchScratch(),
+    row = polygon(),
+    cell = polygon();
+  const { tmp, patch, center } = coarse,
+    { layouts, address } = atlas;
+  return (tr): void => {
+    const axis = layouts[6 * tr],
+      a = (axis + 1) % 3,
+      b = (axis + 2) % 3,
+      n = 3 * tr,
+      o = 9 * tr;
+    patches(w, layouts, tr, coarse, (slot, u, v, np): void => {
+      const id = address[slot],
+        base = id * POINT_STRIDE,
+        points = samples.points;
+      let ct = 0,
+        total = 0;
+      for (let y = 0; y < SUBDIV; y++) {
+        const nr = strip(patch, np, tmp, row, 1, v + y * FINE, FINE);
+        if (nr < 3) continue;
+        for (let x = 0; x < SUBDIV; x++) {
+          const area = centroid(cell, strip(row, nr, tmp, cell, 0, u + x * FINE, FINE), center);
+          if (!area) continue;
+          const j = base + 4 * ct++,
+            px = center[0],
+            py = center[1];
+          points[j + a] = px;
+          points[j + b] = py;
+          points[j + axis] =
+            w.pos[o + axis] -
+            ((px - w.pos[o + a]) * w.nrm[n + a] + (py - w.pos[o + b]) * w.nrm[n + b]) /
+              w.nrm[n + axis];
+          points[j + 3] = area;
+          total += area;
+        }
       }
-    }
-    // A sliver can survive the coarse polygon test while every fine piece is
-    // below the centroid area epsilon. It has no quadrature point: use the
-    // ordinary same-triangle boundary redirect, never divide by zero.
-    if (ct === 0) {
-      address[slot] = -1;
-      return;
-    }
-    const id = address[slot];
-    samples.counts[id] = ct;
-    for (let i = 0; i < ct; i++) fine[4 * i + 3] /= total;
-    samples.points.set(fine.subarray(0, ct * 4), id * POINT_STRIDE);
-  });
+      // Slivers without a fine quadrature point use the same-triangle redirect.
+      if (!ct) {
+        address[slot] = -1;
+        return;
+      }
+      samples.counts[id] = ct;
+      for (let i = 0; i < ct; i++) points[base + 4 * i + 3] /= total;
+    });
+  };
 }
 export function hitPatch(atlas: AtlasLayout, tr: number, xyz: number[], back: boolean): number {
   const l = atlas.layouts,

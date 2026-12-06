@@ -1,5 +1,7 @@
 import type { StaticWorld } from '../../src/physics/bvh.ts';
+import { BARY_EPS } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
+import { shared } from './transfer-shared.ts';
 
 /** A spatial kd tree for many rays from each chart point. Bounds are implicit in
  * the traversal interval: an interior node costs one split, not two box tests. */
@@ -11,114 +13,183 @@ export interface RayTree {
   planes: Float64Array;
   axes: Uint8Array;
 }
-interface Piece {
-  id: number;
-  vertices: number[];
-  min: number[];
-  max: number[];
-}
-function piece(id: number, vertices: number[]): Piece {
-  const min = [Infinity, Infinity, Infinity],
-    max = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < vertices.length; i++) {
-    const axis = i % 3;
-    min[axis] = Math.min(min[axis], vertices[i]);
-    max[axis] = Math.max(max[axis], vertices[i]);
+const MAX_DEPTH = 40,
+  PLANE = 10,
+  BINS = 16,
+  LEAF_SIZE = 5,
+  MIN_EXTENT = 0.001;
+// Append-only clipped polygons, pooled by tree depth. End offsets index packed
+// coordinates; leaves always refer to the original triangle/side.
+class Pieces {
+  count = 0;
+  ids: Int32Array;
+  end: Int32Array;
+  bounds: Float64Array;
+  xyz: Float64Array;
+  constructor(capacity = 8) {
+    this.ids = new Int32Array(capacity);
+    this.end = new Int32Array(capacity);
+    this.bounds = new Float64Array(capacity * 6);
+    this.xyz = new Float64Array(capacity * 9);
   }
-  return { id, vertices, min, max };
-}
-// Clip only the construction primitive. Leaves always refer to the original
-// triangle/side/atlas, including when a polygon spans more than one leaf.
-function partition(p: Piece, d: number, cut: number, left: Piece[], right: Piece[]): void {
-  if (p.max[d] < cut) {
-    left.push(p);
-    return;
-  }
-  if (p.min[d] >= cut) {
-    right.push(p);
-    return;
-  }
-  const a: number[] = [],
-    b: number[] = [],
-    v = p.vertices;
-  for (let j = 0, prev = v.length - 3; j < v.length; prev = j, j += 3) {
-    const x = v[prev + d] - cut,
-      y = v[j + d] - cut;
-    if (x * y < 0)
-      for (let k = 0; k < 3; k++) {
-        const value = k === d ? cut : v[prev + k] + (x / (x - y)) * (v[j + k] - v[prev + k]);
-        a.push(value);
-        b.push(value);
+  append(id: number, src: Float32Array | Float64Array, start: number, end: number): void {
+    const i = this.count++,
+      at = i ? this.end[i - 1] : 0,
+      next = at + end - start;
+    if (i === this.ids.length) {
+      const ids = new Int32Array(i * 2),
+        ends = new Int32Array(i * 2),
+        bounds = new Float64Array(i * 12);
+      ids.set(this.ids);
+      ends.set(this.end);
+      bounds.set(this.bounds);
+      this.ids = ids;
+      this.end = ends;
+      this.bounds = bounds;
+    }
+    if (next > this.xyz.length) {
+      const xyz = new Float64Array(Math.max(next, this.xyz.length * 2));
+      xyz.set(this.xyz);
+      this.xyz = xyz;
+    }
+    this.ids[i] = id;
+    this.end[i] = next;
+    for (let d = 0; d < 3; d++) {
+      let lo = Infinity,
+        hi = -Infinity;
+      for (let j = start + d; j < end; j += 3) {
+        const v = src[j];
+        this.xyz[at + j - start] = v;
+        lo = Math.min(lo, v);
+        hi = Math.max(hi, v);
       }
-    if (y <= 0) a.push(v[j], v[j + 1], v[j + 2]);
-    if (y >= 0) b.push(v[j], v[j + 1], v[j + 2]);
+      this.bounds[6 * i + d] = lo;
+      this.bounds[6 * i + 3 + d] = hi;
+    }
   }
-  if (a.length >= 9) left.push(piece(p.id, a));
-  if (b.length >= 9) right.push(piece(p.id, b));
 }
-const MAX_DEPTH = 40;
-const PLANE = 10;
+function partition(
+  list: Pieces,
+  d: number,
+  cut: number,
+  left: Pieces,
+  right: Pieces,
+  a: Float64Array,
+  b: Float64Array
+): void {
+  left.count = right.count = 0;
+  const v = list.xyz;
+  for (let i = 0; i < list.count; i++) {
+    const start = i ? list.end[i - 1] : 0,
+      id = list.ids[i],
+      end = list.end[i];
+    if (list.bounds[6 * i + 3 + d] < cut) {
+      left.append(id, v, start, end);
+      continue;
+    }
+    if (list.bounds[6 * i + d] >= cut) {
+      right.append(id, v, start, end);
+      continue;
+    }
+    let na = 0,
+      nb = 0;
+    for (let j = start, prev = end - 3; j < end; prev = j, j += 3) {
+      const x = v[prev + d] - cut,
+        y = v[j + d] - cut;
+      if (x * y < 0)
+        for (let k = 0; k < 3; k++) {
+          const value = k === d ? cut : v[prev + k] + (x / (x - y)) * (v[j + k] - v[prev + k]);
+          a[na++] = b[nb++] = value;
+        }
+      if (y <= 0) for (let k = 0; k < 3; k++) a[na++] = v[j + k];
+      if (y >= 0) for (let k = 0; k < 3; k++) b[nb++] = v[j + k];
+    }
+    if (na >= 9) left.append(id, a, 0, na);
+    if (nb >= 9) right.append(id, b, 0, nb);
+  }
+}
 export function makeRayTree(w: StaticWorld): RayTree {
-  const parts: Piece[] = [],
+  const parts = new Pieces(w.triCount),
     dimension: number[] = [],
     split: number[] = [],
     right: number[] = [],
     refs: number[] = [];
-  const planes = new Float64Array(new SharedArrayBuffer(w.triCount * PLANE * 8)),
-    axes = new Uint8Array(new SharedArrayBuffer(w.triCount));
+  const planes = shared(Float64Array, w.triCount * PLANE),
+    axes = shared(Uint8Array, w.triCount);
+  const p = w.pos,
+    e = new Float64Array(3),
+    f = new Float64Array(3),
+    n = new Float64Array(3);
   for (let t = 0; t < w.triCount; t++) {
     if (!(w.mask[t] & MASK.SIGHT)) continue;
-    const p = Array.from(w.pos.subarray(t * 9, t * 9 + 9));
-    parts.push(piece(t, p));
-    const e = [p[3] - p[0], p[4] - p[1], p[5] - p[2]],
-      f = [p[6] - p[0], p[7] - p[1], p[8] - p[2]];
-    const n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
+    const start = 9 * t;
+    parts.append(t, p, start, start + 9);
+    for (let i = 0; i < 3; i++) {
+      e[i] = p[start + 3 + i] - p[start + i];
+      f[i] = p[start + 6 + i] - p[start + i];
+    }
+    for (let i = 0; i < 3; i++) {
+      const u = (i + 1) % 3,
+        v = (i + 2) % 3;
+      n[i] = e[u] * f[v] - e[v] * f[u];
+    }
     let axis = 0;
     for (let i = 1; i < 3; i++) if (Math.abs(n[i]) > Math.abs(n[axis])) axis = i;
     const u = (axis + 1) % 3,
       v = (axis + 2) % 3;
     axes[t] = axis;
     // Plane equation followed by the dominant-axis 2-D barycentric transform.
-    planes.set(
-      [
-        ...n,
-        n[0] * p[0] + n[1] * p[1] + n[2] * p[2],
-        p[u],
-        p[v],
-        f[v] / n[axis],
-        -f[u] / n[axis],
-        -e[v] / n[axis],
-        e[u] / n[axis],
-      ],
-      PLANE * t
-    );
+    const at = PLANE * t;
+    planes.set(n, at);
+    planes[at + 3] = n[0] * p[start] + n[1] * p[start + 1] + n[2] * p[start + 2];
+    planes[at + 4] = p[start + u];
+    planes[at + 5] = p[start + v];
+    planes[at + 6] = f[v] / n[axis];
+    planes[at + 7] = -f[u] / n[axis];
+    planes[at + 8] = -e[v] / n[axis];
+    planes[at + 9] = e[u] / n[axis];
   }
-  const BINS = 16,
-    starts = new Int32Array(BINS),
+  const starts = new Int32Array(BINS),
     ends = new Int32Array(BINS);
-  function build(list: Piece[], lo: number[], hi: number[], depth: number): void {
+  // A half-space clips a convex polygon to at most one additional vertex.
+  const a = new Float64Array(3 * (3 + MAX_DEPTH)),
+    b = new Float64Array(a.length);
+  const left: Pieces[] = [],
+    other: Pieces[] = [],
+    root = w.rootBounds;
+  const lo = Float64Array.from(root.subarray(0, 3)),
+    hi = Float64Array.from(root.subarray(3)),
+    span = new Float64Array(3);
+  function build(list: Pieces, depth: number): void {
     const idx = dimension.length;
     // Leaf: split/right encode the range in refs. Interior: the left child
     // follows its parent, right indexes the other child, split is a coordinate.
     dimension.push(-1);
     split.push(refs.length);
-    right.push(list.length);
-    const n = list.length,
-      span = hi.map((v, i): number => v - lo[i]);
+    const n = list.count;
+    right.push(n);
+    for (let i = 0; i < 3; i++) span[i] = hi[i] - lo[i];
     // Binned surface-area heuristic including the cost of duplicated primitives.
     let best = (n - 1) * (span[0] * (span[1] + span[2]) + span[1] * span[2]),
       dim = -1,
       cut = 0;
-    if (n > 5 && depth < MAX_DEPTH)
+    if (n > LEAF_SIZE && depth < MAX_DEPTH)
       for (let d = 0; d < 3; d++) {
         const len = span[d];
-        if (len < 0.001) continue;
+        if (len < MIN_EXTENT) continue;
         starts.fill(0);
         ends.fill(0);
         const scale = BINS / len;
-        for (const p of list) {
-          starts[Math.min(BINS - 1, Math.max(0, Math.floor((p.min[d] - lo[d]) * scale)))]++;
-          ends[Math.min(BINS - 1, Math.max(0, Math.floor((p.max[d] - lo[d]) * scale)))]++;
+        for (let i = 0; i < n; i++) {
+          starts[
+            Math.min(BINS - 1, Math.max(0, Math.floor((list.bounds[6 * i + d] - lo[d]) * scale)))
+          ]++;
+          ends[
+            Math.min(
+              BINS - 1,
+              Math.max(0, Math.floor((list.bounds[6 * i + 3 + d] - lo[d]) * scale))
+            )
+          ]++;
         }
         let l = 0,
           r = n;
@@ -138,29 +209,31 @@ export function makeRayTree(w: StaticWorld): RayTree {
         }
       }
     if (dim < 0) {
-      for (const p of list) refs.push(p.id);
+      for (let i = 0; i < n; i++) refs.push(list.ids[i]);
       return;
     }
-    const a: Piece[] = [],
-      b: Piece[] = [];
-    for (const p of list) partition(p, dim, cut, a, b);
+    const l = (left[depth] ??= new Pieces()),
+      r = (other[depth] ??= new Pieces());
+    partition(list, dim, cut, l, r, a, b);
     dimension[idx] = dim;
     split[idx] = cut;
-    const h = hi.slice(),
-      l = lo.slice();
-    h[dim] = l[dim] = cut;
-    build(a, lo, h, depth + 1);
+    const min = lo[dim],
+      max = hi[dim];
+    hi[dim] = cut;
+    build(l, depth + 1);
+    hi[dim] = max;
     right[idx] = dimension.length;
-    build(b, l, hi, depth + 1);
+    lo[dim] = cut;
+    build(r, depth + 1);
+    lo[dim] = min;
   }
-  const b = w.nodeBounds;
-  build(parts, [b[0], b[1], b[2]], [b[3], b[4], b[5]], 0);
+  build(parts, 0);
   const integers = (values: number[]): Int32Array => {
-    const a = new Int32Array(new SharedArrayBuffer(values.length * 4));
+    const a = shared(Int32Array, values.length);
     a.set(values);
     return a;
   };
-  const s = new Float64Array(new SharedArrayBuffer(split.length * 8));
+  const s = shared(Float64Array, split.length);
   s.set(split);
   return {
     dimension: integers(dimension),
@@ -177,7 +250,8 @@ interface RayHit {
   distance: number;
 }
 export function firstHit(
-  tree: RayTree
+  tree: RayTree,
+  range: number
 ): (x: number, y: number, z: number, dx: number, dy: number, dz: number, hit: RayHit) => boolean {
   const { dimension, right, split, refs, axes, planes } = tree,
     stack = new Int32Array(MAX_DEPTH + 1),
@@ -186,7 +260,7 @@ export function firstHit(
   return (x, y, z, dx, dy, dz, hit): boolean => {
     let node = 0,
       min = 0,
-      max = 1000,
+      max = range,
       sp = 0,
       best = max,
       triangle = -1,
@@ -229,9 +303,9 @@ export function firstHit(
           u = (a === 0 ? y + t * dy : a === 1 ? z + t * dz : x + t * dx) - planes[p + 4],
           v = (a === 0 ? z + t * dz : a === 1 ? x + t * dx : y + t * dy) - planes[p + 5];
         const e = planes[p + 6] * u + planes[p + 7] * v;
-        if (e < -1e-6 || e > 1.000001) continue;
+        if (e < -BARY_EPS || e > 1 + BARY_EPS) continue;
         const f = planes[p + 8] * u + planes[p + 9] * v;
-        if (f < -1e-6 || e + f > 1.000001) continue;
+        if (f < -BARY_EPS || e + f > 1 + BARY_EPS) continue;
         best = t;
         triangle = id;
         back = det > 0;

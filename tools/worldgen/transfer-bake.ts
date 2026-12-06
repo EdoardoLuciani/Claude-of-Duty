@@ -1,3 +1,5 @@
+import { gzipSync } from 'node:zlib';
+
 import type { StaticWorld } from '../../src/physics/bvh.ts';
 import {
   HOURS,
@@ -6,12 +8,13 @@ import {
   type TransferInputs,
   writeTransfer,
 } from '../lib/transfer-format.ts';
-import { emitterFootprints, makeAtlas, sunClock } from './transfer-atlas.ts';
+import { type AtlasLayout, emitterFootprints, makeAtlas, sunClock } from './transfer-atlas.ts';
 import { chartNodes } from './transfer-charts.ts';
-import { emitterCurves } from './transfer-curves.ts';
+import { type EmitterCurves, emitterCurves } from './transfer-curves.ts';
 import { runJobs, shareGeometry } from './transfer-jobs.ts';
 import { fitClock } from './transfer-pca.ts';
 import { makeRayTree } from './transfer-ray-tree.ts';
+import { shared } from './transfer-shared.ts';
 
 export async function bakeTransfer(
   w: StaticWorld,
@@ -25,25 +28,29 @@ export async function bakeTransfer(
   };
   const { rank, bounds, regions } = config;
   const { hours, directions } = sunClock();
-  const atlas = makeAtlas(w),
-    geometry = await shareGeometry(w);
-  const visibility = async (): Promise<void> => {
-    const samples = emitterFootprints(atlas);
-    await runJobs({ kind: 'footprints', geometry, atlas, samples });
+  let layout: AtlasLayout, palette: EmitterCurves, nodes: ReturnType<typeof chartNodes>;
+  {
+    const atlas = makeAtlas(w),
+      samples = emitterFootprints(atlas),
+      geometry = await shareGeometry(w);
+    layout = { layouts: atlas.layouts, address: atlas.address };
+    const prepared = runJobs({ kind: 'footprints', geometry, atlas: layout, samples });
+    nodes = chartNodes(w, inputs.transform, bounds, regions);
+    log(`${nodes.length} sided receivers, ${samples.counts.length} emitter footprints`);
+    await prepared;
     await runJobs({ kind: 'sun', geometry, atlas, samples, directions });
-  };
-  const sun = visibility();
-  const nodes = chartNodes(w, inputs.transform, bounds, regions),
-    n = nodes.length;
-  log(`${n} sided receivers, ${atlas.radiance.length / HOURS / 2} emitter footprints`);
-  await sun;
-  log('sun visibility raster');
-  const tree = makeRayTree(w),
+    log('sun visibility raster');
     palette = emitterCurves(atlas.radiance);
+  }
+  // The dense emitter clocks and quadrature points are no longer live. Reclaim
+  // their shared backing stores before constructing the receiver acceleration tree.
+  Bun.gc(true);
+  const tree = makeRayTree(w),
+    n = nodes.length;
   log(`ray tree and ${palette.values.length / HOURS} distinct emitter curves`);
-  const frames = new Float32Array(new SharedArrayBuffer(n * 24)),
-    curves = new Float32Array(new SharedArrayBuffer(n * HOURS * 4)),
-    sky = new Uint8Array(new SharedArrayBuffer(n * LOBES * 6));
+  const frames = shared(Float32Array, n * 6),
+    curves = shared(Float32Array, n * HOURS),
+    sky = shared(Uint8Array, n * LOBES * 6);
   const keys = new Uint32Array(n),
     depth = new Int16Array(n),
     normals = new Uint8Array(2 * n),
@@ -64,7 +71,7 @@ export async function bakeTransfer(
   await runJobs({
     kind: 'gather',
     tree,
-    atlas: { layouts: atlas.layouts, address: atlas.address },
+    atlas: layout,
     palette,
     receivers: { frames, curves, sky },
   });
@@ -80,6 +87,7 @@ export async function bakeTransfer(
     hours,
     ...fitClock(curves, rank),
   });
-  log('clock SVD and packing');
-  return result;
+  const gzip = gzipSync(result, { level: 9 });
+  log('clock SVD, packing and gzip');
+  return gzip;
 }

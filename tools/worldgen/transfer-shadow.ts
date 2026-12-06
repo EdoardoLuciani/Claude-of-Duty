@@ -1,10 +1,20 @@
 import type { StaticWorld } from '../../src/physics/bvh.ts';
+import { BARY_EPS } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
 import { HOURS } from '../lib/transfer-format.ts';
-import { type Atlas, type Footprints, POINT_STRIDE, REFLECTANCE } from './transfer-atlas.ts';
+import {
+  type Atlas,
+  type Footprints,
+  NORMAL_BIAS,
+  POINT_STRIDE,
+  REFLECTANCE,
+} from './transfer-atlas.ts';
 
 // Tile size affects list length and build cost, not the quadrature resolution.
 const CELL = 0.5;
+// One guard tile covers biased edge samples. Keep the second tile in the
+// projection origin: shifting it changes rounding at coplanar depth ties.
+const TILE_PADDING = 2;
 interface LightView {
   dx: number;
   dy: number;
@@ -19,14 +29,13 @@ interface LightView {
   width: number;
   height: number;
 }
-function lightView(root: Float32Array, dx: number, dy: number, dz: number): LightView {
+function lightView(b: Float32Array, dx: number, dy: number, dz: number): LightView {
   const l = Math.hypot(dx, dz),
     ux = (l ? dz / l : 1) / CELL,
     uz = (l ? -dx / l : 0) / CELL,
     vx = dy * uz,
     vy = l / CELL,
     vz = -dy * ux;
-  const b = root;
   let umin = Infinity,
     umax = -Infinity,
     vmin = Infinity,
@@ -41,19 +50,18 @@ function lightView(root: Float32Array, dx: number, dy: number, dz: number): Ligh
         vmin = Math.min(vmin, v);
         vmax = Math.max(vmax, v);
       }
-  const u0 = Math.floor(umin) - 2,
-    v0 = Math.floor(vmin) - 2,
-    W = Math.ceil(umax) - u0 + 2,
-    H = Math.ceil(vmax) - v0 + 2;
+  const u0 = Math.floor(umin) - TILE_PADDING,
+    v0 = Math.floor(vmin) - TILE_PADDING,
+    W = Math.ceil(umax) - u0 + TILE_PADDING,
+    H = Math.ceil(vmax) - v0 + TILE_PADDING;
 
   return { dx, dy, dz, ux, uz, vx, vy, vz, u0, v0, width: W, height: H };
 }
 
-interface Fragments {
+interface DepthRaster {
   ids: Int32Array;
   links: Int32Array;
-}
-interface DepthRaster extends Fragments {
+  rect: Int32Array;
   data: Float64Array;
   cover: Int32Array;
   head: Int32Array;
@@ -63,22 +71,17 @@ interface DepthRaster extends Fragments {
 // Conservative orthographic scan conversion. Each nonempty tile keeps a full
 // cover plane (if available) and only the fragments that can still be in front.
 // Extents include off-chart casters and emitters.
-function rasterize(
-  w: StaticWorld,
-  view: LightView,
-  data: Float64Array,
-  rect: Int32Array,
-  scratch: Fragments
-): DepthRaster {
+function rasterize(w: StaticWorld, view: LightView, scratch: DepthRaster): void {
   const { dx, dy, dz, ux, uz, vx, vy, vz, u0, v0, width: W, height: H } = view,
     N = W * H,
     T = w.triCount,
     p = w.pos;
+  const { data, rect, cover, head, low, high } = scratch;
   let { ids, links } = scratch;
-  const cover = new Int32Array(N).fill(-1),
-    head = new Int32Array(N).fill(-1),
-    low = new Float64Array(N).fill(-Infinity),
-    high = new Float64Array(N).fill(-Infinity);
+  cover.fill(-1, 0, N);
+  head.fill(-1, 0, N);
+  low.fill(-Infinity, 0, N);
+  high.fill(-Infinity, 0, N);
   let count = 0;
   // Rasterize conservatively. The minimum depth of a full cover and the maximum
   // of *any* fragment bound the front depth throughout the tile. In pass two,
@@ -154,7 +157,7 @@ function rasterize(
             e = u * ex + v * ey,
             f = u * fx + v * fy,
             g = e + f;
-          if (e + E < -1e-6 || f + F < -1e-6 || g - G > 1.000001) continue;
+          if (e + E < -BARY_EPS || f + F < -BARY_EPS || g - G > 1 + BARY_EPS) continue;
           const k = j * W + i,
             zc = az + sx * u + sy * v;
           if (pass === 0) {
@@ -182,7 +185,6 @@ function rasterize(
 
   scratch.ids = ids;
   scratch.links = links;
-  return { data, cover, head, low, high, ids, links };
 }
 
 function shadeFootprints(
@@ -208,7 +210,7 @@ function shadeFootprints(
       ny = w.nrm[n + 1],
       nz = w.nrm[n + 2],
       dot = dx * nx + dy * ny + dz * nz,
-      bias = dot < 0 ? -0.025 : 0.025,
+      bias = dot < 0 ? -NORMAL_BIAS : NORMAL_BIAS,
       bu = bias * (ux * nx + uz * nz) - u0,
       bv = bias * (vx * nx + vy * ny + vz * nz) - v0,
       bz = bias * dot,
@@ -247,7 +249,7 @@ function shadeFootprints(
             if (data[a + 2] + data[a + 7] * U + data[a + 8] * V < t) continue;
             const e = data[a + 3] * U + data[a + 4] * V,
               f = data[a + 5] * U + data[a + 6] * V;
-            if (e >= -1e-6 && e <= 1.000001 && f >= -1e-6 && e + f <= 1.000001) {
+            if (e >= -BARY_EPS && e <= 1 + BARY_EPS && f >= -BARY_EPS && e + f <= 1 + BARY_EPS) {
               occluded = true;
               break;
             }
@@ -267,11 +269,24 @@ export function shadowRaster(
   dirs: Float32Array
 ): (hour: number) => void {
   // Worker-local projection scratch: one set per clock shard, not per knot.
-  const data = new Float64Array(w.triCount * 9),
-    rect = new Int32Array(w.triCount * 4);
-  const fragments = { ids: new Int32Array(2 ** 20), links: new Int32Array(2 ** 20) };
+  const bounds = w.rootBounds;
+  const views = Array.from({ length: dirs.length / 3 }, (_, h): LightView =>
+    lightView(bounds, dirs[3 * h], dirs[3 * h + 1], dirs[3 * h + 2])
+  );
+  const size = views.reduce((n, v): number => Math.max(n, v.width * v.height), 0);
+  const grid: DepthRaster = {
+    data: new Float64Array(w.triCount * 9),
+    rect: new Int32Array(w.triCount * 4),
+    ids: new Int32Array(2 ** 20),
+    links: new Int32Array(2 ** 20),
+    cover: new Int32Array(size),
+    head: new Int32Array(size),
+    low: new Float64Array(size),
+    high: new Float64Array(size),
+  };
   return (h): void => {
-    const view = lightView(w.nodeBounds, dirs[3 * h], dirs[3 * h + 1], dirs[3 * h + 2]);
-    shadeFootprints(w, atlas, samples, h, view, rasterize(w, view, data, rect, fragments));
+    const view = views[h];
+    rasterize(w, view, grid);
+    shadeFootprints(w, atlas, samples, h, view, grid);
   };
 }
