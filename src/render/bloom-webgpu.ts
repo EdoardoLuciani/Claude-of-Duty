@@ -40,6 +40,36 @@ const gaussian = Fn<[RTTNode], Node<'vec3'>>(([source]): Node<'vec3'> => {
   return sum;
 });
 
+// Reconstruct coarse levels with a cubic B-spline, not a bilinear tent.
+// Pair its four weights along each axis to evaluate it in four bilinear samples.
+const reconstruct = Fn<[RTTNode], Node<'vec3'>>(([source]): Node<'vec3'> => {
+  const size = textureSize(source).toVec2();
+  const p = screenUV.mul(size).sub(0.5).toVar();
+  const f = p.fract().toVar();
+  const g = f.oneMinus().toVar();
+  const a = g.mul(g).mul(g).div(6).toVar();
+  const d = f.mul(f).mul(f).div(6).toVar();
+  const b = float(2 / 3)
+    .sub(f.mul(f))
+    .add(d.mul(3))
+    .toVar();
+  const c = float(2 / 3)
+    .sub(g.mul(g))
+    .add(a.mul(3))
+    .toVar();
+  const loWeight = a.add(b).toVar();
+  const hiWeight = c.add(d).toVar();
+  const base = p.floor();
+  const lo = base.sub(0.5).add(b.div(loWeight)).div(size).toVar();
+  const hi = base.add(1.5).add(d.div(hiWeight)).div(size).toVar();
+  return source
+    .sample(lo)
+    .rgb.mul(loWeight.x.mul(loWeight.y))
+    .add(source.sample(vec2(hi.x, lo.y)).rgb.mul(hiWeight.x.mul(loWeight.y)))
+    .add(source.sample(vec2(lo.x, hi.y)).rgb.mul(loWeight.x.mul(hiWeight.y)))
+    .add(source.sample(hi).rgb.mul(hiWeight.x.mul(hiWeight.y)));
+});
+
 /** Glow to add to `color` before tone mapping. The original HDR colour is untouched. */
 export function createBloom(
   color: Node<'vec4'>,
@@ -76,7 +106,7 @@ export function createBloom(
     const level = rtt(vec4(gaussian(levels[i - 1]), 1), 1, 1, options);
     level.name = `bloomGaussian${i}`;
     levels.push(level);
-    halo = halo.add(level.sample(screenUV).rgb.mul(HALO[i]));
+    halo = halo.add(reconstruct(level).mul(HALO[i]));
   }
   const glow = rtt(vec4(halo.mul(strength), 0), 1, 1, options);
   glow.name = 'bloomGlow';

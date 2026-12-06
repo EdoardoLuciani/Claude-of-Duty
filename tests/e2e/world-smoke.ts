@@ -577,7 +577,7 @@ try {
       bloom.peak > 1 &&
       bloom.rings.every(
         ({ mean, angularVariation }): boolean =>
-          mean > bloom.peak * 0.002 && angularVariation < 0.28
+          mean > bloom.peak * 0.002 && angularVariation < 0.15
       )
     )
   )
