@@ -164,7 +164,7 @@ export interface WorldPrefetch {
   meta: WorldManifest;
   visual: GLTF;
   collision: GLTF;
-  skyBytes: ArrayBuffer;
+  skyBytes?: ArrayBuffer;
   navBytes: ArrayBuffer | undefined;
   minimapPng: Promise<Blob>;
 }

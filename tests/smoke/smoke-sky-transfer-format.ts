@@ -5,15 +5,16 @@ import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
 import { isRecord } from '../../src/core/guards.ts';
-import { SCATTER_BINS, SCATTER_BYTES } from '../../src/core/sky-transfer-grid.ts';
-import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
-import { chartKey, HOURS, LOBES } from '../../tools/lib/transfer-constants.ts';
 import {
   CONTEXTS,
-  COORDS,
   FEATURES,
-  liftFeatures,
+  featureRow,
   projectClock,
+} from '../../src/core/sky-transfer-format.ts';
+import { SCATTER_BINS, decodeScatter } from '../../src/core/sky-transfer-grid.ts';
+import { chartKey, HOURS, LOBES } from '../../src/core/sky-transfer-grid.ts';
+import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
+import {
   transferInputs,
   validateTransfer,
   writeTransfer,
@@ -45,12 +46,8 @@ function decodeBounce(node: number, hour: number): number {
   const { hours } = t;
   if (hour < hours[0] || hour > hours[HOURS - 1] || !t.gain[node]) return 0;
   const c = t.context[node],
-    scale = 2 ** t.exponent[node],
-    stride = t.keys.length;
-  const x = new Float32Array(FEATURES);
-  for (let k = 0; k < COORDS; k++)
-    x[1 + k] = t.coordinates[k * stride + node] * scale * t.unit[c * COORDS + k];
-  liftFeatures(x, c, t.gateScale, t.gateBias);
+    x = new Float32Array(FEATURES);
+  featureRow(t, node, x);
   const knot = (h: number): number => {
     let s = t.mean[h];
     for (let k = 0; k < FEATURES; k++) s += x[k] * table[(c * FEATURES + k) * HOURS + h];
@@ -89,11 +86,9 @@ const bottom = t.keys.indexOf(
 assert(top >= 0 && bottom >= 0);
 // A uniform unit sky still illuminates the underside through the apron, even
 // with the solar beam extinguished. Integrate the actual packed coefficients.
-const o = bottom * SCATTER_BYTES,
-  scale = new DataView(t.scatter.buffer).getFloat16(o + SCATTER_BYTES - 2, true);
+const view = new DataView(t.scatter.buffer);
 let reflected = 0;
-for (let k = 0; k < SCATTER_BINS; k++)
-  reflected += scale * (((t.scatter[o + (k >> 1)] >> ((k & 1) * 4)) & 15) / 15) ** 2;
+for (let k = 0; k < SCATTER_BINS; k++) reflected += decodeScatter(view, bottom, k);
 assert(
   reflected > 0.1 && reflected < Math.PI,
   'down-facing receiver has reflected sky, not a constant floor'

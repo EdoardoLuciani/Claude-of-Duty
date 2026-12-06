@@ -1,4 +1,12 @@
-import { SCATTER_BINS, SCATTER_BYTES, LOBES, HOURS } from '../../src/core/sky-transfer-grid.ts';
+import {
+  SCATTER_BINS,
+  decodeScatter,
+  encodeScatter,
+  coneWeight,
+  CLIPPED,
+  LOBES,
+  HOURS,
+} from '../../src/core/sky-transfer-grid.ts';
 import type { TraceField } from './transfer-sample.ts';
 
 /** Reduce sampling variance in the reflected terms. Use symmetric, same-sheet
@@ -19,14 +27,11 @@ export function poolReflections(
     half = new Float16Array(sky.buffer),
     packed = new DataView(scatter.buffer, scatter.byteOffset, scatter.byteLength);
   for (let i = 0; i < n; i++) {
+    if (surface[i] & CLIPPED) continue;
     index.set(keys[i], i);
-    const o = i * SCATTER_BYTES,
-      peak = packed.getFloat16(o + SCATTER_BYTES - 2, true);
-    for (let j = 0; j < SCATTER_BINS; j++) {
-      const q = ((scatter[o + (j >> 1)] >> ((j & 1) * 4)) & 15) / 15;
-      flux[i] += reflected[i * SCATTER_BINS + j] = q * q * peak;
-    }
-    for (let k = 0; k < LOBES; k++) areas[i] += half[(i * LOBES + k) * 3 + 2];
+    for (let j = 0; j < SCATTER_BINS; j++)
+      flux[i] += reflected[i * SCATTER_BINS + j] = decodeScatter(packed, i, j);
+    for (let k = 0; k < LOBES; k++) areas[i] += coneWeight(half, i * LOBES + k);
   }
   const original = curves.slice(),
     neighbors = new Int32Array(12),
@@ -35,7 +40,7 @@ export function poolReflections(
   for (let i = 0; i < n; i++) {
     // Well-exposed sites have a well-sampled direct term. Pool the harder,
     // reflected-only estimates where sparse escapes make variance visible.
-    if (areas[i] > 0.12) continue;
+    if (surface[i] & CLIPPED || areas[i] > 0.12) continue;
     const key = keys[i],
       o = i * 6;
     let count = 0;
@@ -103,13 +108,8 @@ export function poolReflections(
       for (let k = 0; k < SCATTER_BINS; k++)
         terms[k] += w * (reflected[a * SCATTER_BINS + k] + reflected[b * SCATTER_BINS + k]);
     }
-    const peak = Math.max(...terms),
-      off = i * SCATTER_BYTES;
-    packed.setFloat16(off + SCATTER_BYTES - 2, peak / mass, true);
-    for (let k = 0; k < SCATTER_BINS; k += 2) {
-      const q = (j: number): number => (peak ? Math.round(15 * Math.sqrt(terms[j] / peak)) : 0);
-      scatter[off + (k >> 1)] = q(k) | (q(k + 1) << 4);
-    }
+    for (let k = 0; k < SCATTER_BINS; k++) terms[k] /= mass;
+    encodeScatter(packed, i, terms);
   }
   function compatible(i: number, j: number, u: number, v: number): boolean {
     if (

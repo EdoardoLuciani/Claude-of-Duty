@@ -1,7 +1,6 @@
 import { wgsl, wgslFn } from 'three/tsl';
 
 import type { TransferField } from '../core/sky-transfer-format.ts';
-import type { GutterCell } from './sky-transfer-gutters.ts';
 import { volumeShader } from './sky-transfer-volume.ts';
 
 // Immutable open-addressed index, below 50% occupancy. One texel contains the full
@@ -11,58 +10,46 @@ function hash(k: number): number {
   k = Math.imul(k ^ (k >>> 15), 0x846ca68b);
   return (k ^ (k >>> 16)) >>> 0;
 }
-export function makeChartIndex(
-  t: TransferField,
-  width: number,
-  access: Uint8Array,
-  gutters: Map<number, GutterCell[]>
-): Uint32Array {
+export function makeChartIndex(t: TransferField, width: number, access: Uint8Array): Uint32Array {
   const n = t.keys.length;
-  let count = 0;
-  for (const cells of gutters.values()) count += cells.length;
-  const size = Math.max(
-    width,
-    2 ** Math.ceil(Math.log2(Math.max(2 * (n + gutters.size), 2 * count + width + 1)))
-  );
-  const out = new Uint32Array(width * Math.ceil((size + 2 * count) / width) * 4);
-  for (let i = 0; i < n; i++) {
-    const key = t.keys[i];
+  const size = Math.max(width, 2 ** Math.ceil(Math.log2(2 * (n + t.clips.length / 3))));
+  const out = new Uint32Array(4 * size);
+  function insert(key: number, id: number, z: number, support: number): void {
     let slot = hash(key) & (size - 1);
-    while (out[slot * 4 + 1]) slot = (slot + 1) & (size - 1);
-    out[slot * 4] = key;
-    out[slot * 4 + 1] = i + 1;
-    out[slot * 4 + 2] = (t.depth[i] & 65535) | (t.normals[i] << 16) | (t.normals[n + i] << 24);
-    out[slot * 4 + 3] = access[i] | (t.support[i] << 16);
-  }
-  let next = size;
-  for (const [key, cells] of gutters) {
-    let slot = hash(key) & (size - 1);
-    while (out[4 * slot + 1]) slot = (slot + 1) & (size - 1);
-    out[4 * slot] = key;
-    out[4 * slot + 1] = next;
-    out[4 * slot + 2] = cells.length;
-    for (const c of cells) {
-      out[4 * next] = c.plane;
-      out[4 * next + 1] = c.lo;
-      out[4 * next + 2] = c.hi;
-      next++;
-      for (let k = 0; k < 4; k++) out[4 * next + k] = c.rows[k] | (access[c.rows[k]] << 24);
-      next++;
+    while (out[4 * slot + 1]) {
+      if (out[4 * slot] === key) out[4 * slot + 1] |= 0x80000000;
+      slot = (slot + 1) & (size - 1);
     }
+    out[slot * 4] = key;
+    out[slot * 4 + 1] = id + 1;
+    out[slot * 4 + 2] = (z & 65535) | (t.normals[id] << 16) | (t.normals[n + id] << 24);
+    out[slot * 4 + 3] = access[id] | (support << 16);
   }
+  for (let i = 0; i < n; i++) insert(t.keys[i], i, t.depth[i], t.support[i]);
+  for (let i = 0; i < t.clips.length; i += 3)
+    insert(t.clips[i], t.clips[i + 1], t.clips[i + 2], t.clips[i + 2] >>> 16);
   return out;
 }
-const find = wgsl(`fn chartFind(chart: texture_2d<u32>, face: i32, layer: i32, uv: vec2i) -> vec4u {
+const find =
+  wgsl(`fn chartFind(chart: texture_2d<u32>, face: i32, layer: i32, uv: vec2i,expected:f32) -> vec4u {
   if (layer < -256 || layer > 255 || any(uv < vec2i(-512)) || any(uv > vec2i(511))) { return vec4u(0); }
   let key = (u32(face*512 + layer+256) << 20u) | (u32(uv.x+512) << 10u) | u32(uv.y+512);
   var h = (key ^ (key >> 16u)) * 0x7feb352du;
   h = (h ^ (h >> 15u)) * 0x846ca68bu;
   let dims = textureDimensions(chart);
-  let mask = (1u<<(31u-countLeadingZeros(dims.x*dims.y)))-1u;
+  let mask = dims.x*dims.y-1u;
   var slot = (h ^ (h >> 16u)) & mask;
+  var best=vec4u(0);var distance=1e6;
   loop {
-    let v = textureLoad(chart, vec2u(slot%dims.x, slot/dims.x), 0);
-    if (v.y == 0u || v.x == key) { return v; }
+    var v = textureLoad(chart, vec2u(slot%dims.x, slot/dims.x), 0);
+    if(v.y==0u){return best;}
+    if(v.x==key){
+      let last=(v.y&0x80000000u)==0u;
+      if(last && best.y==0u){return v;}
+      v.y&=0x7fffffffu;
+      let dz=abs(f32(layer)+f32(i32(v.z<<16u)>>16u)/32767-expected);
+      if(dz<distance){distance=dz;best=v;}if(last){return best;}
+    }
     slot = (slot+1u) & mask;
   }
 }`);
@@ -73,7 +60,7 @@ const tapType = wgsl(`struct ReceiverTap { light:vec4f, weight:f32 }`);
 const gather = wgsl(
   `fn layerTap(chart:texture_2d<u32>,field:texture_3d<f32>,depth:u32,face:i32,coord:vec2i,layer:i32,
  expected:f32,uv:vec2f,n:vec3f)->ReceiverTap {
- let e=chartFind(chart,face,layer,coord);let miss=ReceiverTap(vec4f(0),0);
+ let e=chartFind(chart,face,layer,coord,expected);let miss=ReceiverTap(vec4f(0),0);
  if(e.y==0u){return miss;}
  let z=f32(layer)+f32(i32(e.z<<16u)>>16u)/32767.0;
  let dz=abs(z-expected);if(dz>=.06){return miss;}
@@ -123,36 +110,13 @@ export const chartSample = wgslFn(
   let base=vec2i(floor(uv));
   let fine=vec2i(floor(uv*2.0));
   let f=fract(uv*2.0);
-  // Complete a clipped face with its own receivers, not irradiance from air.
-  // The odd/even address is unused by chart vertices and refinement centres.
-  let layer=i32(floor(p[axis]+.5));
-  let header=chartFind(chart,face,layer,2*fine+vec2i(1,0));
-  let width=textureDimensions(chart).x;
-  for(var j=0u;j<header.z && a[axis]>.9999;j++){
-    let ptr=header.y+2u*j;let cell=textureLoad(chart,vec2u(ptr%width,ptr/width),0);
-    let lo=vec2f(f32(cell.y&65535u),f32(cell.y>>16u))/65535;
-    let hi=vec2f(f32(cell.z&65535u),f32(cell.z>>16u))/65535;
-    if(abs(p[axis]-f32(layer)-f32(i32(cell.x))/32767)>.004 || any(f<lo-.0001)||any(f>hi+.0001)){continue;}
-    let ids=textureLoad(chart,vec2u((ptr+1u)%width,(ptr+1u)/width),0);
-    let frac=clamp((f-lo)/max(hi-lo,vec2f(.0001)),vec2f(0),vec2f(1));
-    let dims=textureDimensions(air);var edge=vec4f(0);
-    for(var k=0u;k<4u;k++){
-      let id=ids[k]&0xffffffu;let at=vec3u(id%dims.x,(id/dims.x)%dims.y,depth+id/(dims.x*dims.y));
-      let b=select(1-frac,frac,vec2u(k&1u,k>>1u)!=vec2u(0));
-      edge+=b.x*b.y*vec4f(textureLoad(air,at,0).rgb,f32(ids[k]>>24u)/255);
-    }
-    return edge;
-  }
-  let cc=2*fine+vec2i(1);
-  let centre=chartTap(chart,air,depth,face,cc,p[axis]-dot(vec2f(cc)*0.25-uv,slope),uv,worldNormal);
-  let cw=(1-2*max(abs(f.x-.5),abs(f.y-.5)))*centre.weight;
   var taps:array<ReceiverTap,4>;var loaded:array<bool,4>;
-  var sum=cw*centre.light;var w=cw;
-  var complete=1.0;var linear=vec4f(0);var linearW=0.0;
+  var sum=vec4f(0);var w=0.0;var complete=1.0;
+  var correction=vec4f(0);var correctionW=0.0;
   for(var j=0;j<4;j++){
     let corner=vec2i(j&1,j>>1);let coord=fine+corner;
-    let b=select(1-f,f,corner!=vec2i(0));let weight=mix(b.x*b.y,max(0.0,b.x+b.y-1),centre.weight);
-    if(weight<=0.0 && centre.weight==0){continue;}
+    let b=select(1-f,f,corner!=vec2i(0));let weight=b.x*b.y;
+    if(weight<=0){continue;}
     let expected=p[axis]-dot(vec2f(coord)*0.5-uv,slope);
     let t=chartTap(chart,air,depth,face,2*coord,expected,uv,worldNormal);
     var node=t.light*t.weight;var nodeW=t.weight;
@@ -173,13 +137,16 @@ export const chartSample = wgslFn(
     }
     sum+=weight*node;w+=weight*nodeW;
     complete=min(complete,nodeW);
-    linear+=b.x*b.y*node;linearW+=b.x*b.y*nodeW;
+    let delta=max(0.0,b.x+b.y-1)-weight;
+    correction+=delta*node;correctionW+=delta*nodeW;
   }
-  // A complete, compatible sheet needs no edge triangulation. Millimetre
-  // relief in plaster also generated refinement centres: interpolating their
-  // independent estimates as four facets stamps a diamond into every cell.
-  // Keep the centre only where it actually reconstructs an incomplete sheet.
-  sum=mix(sum,linear,complete);w=mix(w,linearW,complete);
+  if(complete<1){
+    let cc=2*fine+vec2i(1);
+    let t=chartTap(chart,air,depth,face,cc,p[axis]-dot(vec2f(cc)*.25-uv,slope),uv,worldNormal);
+    let cw=1-2*max(abs(f.x-.5),abs(f.y-.5));
+    let influence=(1-complete)*t.weight;
+    sum+=influence*(correction+cw*t.light);w+=influence*(correctionW+cw);
+  }
   if(w>=.125){return sum/w;}
   // The trilinear footprint spans a cell on either side. Keep its centre
   // a cell into the receiving hemisphere rather than sampling through plaster.

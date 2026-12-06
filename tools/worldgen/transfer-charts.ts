@@ -1,10 +1,14 @@
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Triangle, Vector3 } from 'three';
 
+import { chartKey, chartCoords, CLIPPED } from '../../src/core/sky-transfer-grid.ts';
 import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
-import { chartKey, DEPTH_RANGE, type Region } from '../lib/transfer-constants.ts';
 import type { BuildingInfo } from './buildings.ts';
+import { supportTracer } from './transfer-support.ts';
+
+export const DEPTH_RANGE = 0.515;
+export type Region = [number, number, number, number, number, number];
 
 /** Keep the signed quarter-metre tangent lattice centred on each map. */
 export function chartOrigin(bounds: Region): Int32Array {
@@ -76,12 +80,56 @@ export interface Chart {
   key: number;
   depth: number;
   surface: number;
+  support?: number;
+  source?: Chart;
   nx: number;
   ny: number;
   nz: number;
   x: number;
   y: number;
   z: number;
+}
+// Mesh edges, not triangle diagonals or material bounding boxes, delimit a sheet.
+function sheetEdges(w: StaticWorld): { sheet: Int32Array; internal: Uint8Array } {
+  const sheet = Int32Array.from({ length: w.triCount }, (_, i): number => i),
+    internal = new Uint8Array(3 * w.triCount);
+  const vertices = new Map<string, number>(),
+    edges = new Map<number, number>();
+  const root = (i: number): number => {
+    while (i !== sheet[i]) i = sheet[i] = sheet[sheet[i]];
+    return i;
+  };
+  for (let tr = 0; tr < w.triCount; tr++) {
+    const ids = [0, 1, 2].map((j): number => {
+      const p = 9 * tr + 3 * j;
+      return vertices.getOrInsertComputed(
+        w.pos[p] + ',' + w.pos[p + 1] + ',' + w.pos[p + 2],
+        (): number => vertices.size
+      );
+    });
+    for (let j = 0; j < 3; j++) {
+      const a = ids[j],
+        b = ids[(j + 1) % 3],
+        key = Math.min(a, b) * (3 * w.triCount) + Math.max(a, b),
+        prev = edges.get(key);
+      if (prev === undefined) {
+        edges.set(key, 3 * tr + j);
+        continue;
+      }
+      const other = Math.floor(prev / 3),
+        l = 3 * tr,
+        k = 3 * other;
+      if (
+        w.surface[tr] === w.surface[other] &&
+        w.nrm[l] * w.nrm[k] + w.nrm[l + 1] * w.nrm[k + 1] + w.nrm[l + 2] * w.nrm[k + 2] > 0.99999
+      ) {
+        internal[l + j] = internal[prev] = 1;
+        sheet[root(tr)] = root(other);
+      } else edges.set(key, 3 * tr + j);
+    }
+  }
+  for (let i = 0; i < sheet.length; i++) sheet[i] = root(i);
+  return { sheet, internal };
 }
 export function chartNodes(
   w: StaticWorld,
@@ -93,6 +141,18 @@ export function chartNodes(
   const bounds = extent.map((v, i): number => (i < 3 ? Math.floor(v) : Math.ceil(v))),
     nodes: Chart[] = [],
     hit = makeHitRecord();
+  const { sheet, internal } = sheetEdges(w);
+  const real = new Vector3(),
+    virtual = new Vector3(),
+    direction = new Vector3();
+  const clearance = supportTracer(w, transform);
+  const placement = new Matrix4().fromArray(transform),
+    inverse = placement.clone().invert();
+  const corners = new Triangle(),
+    point = new Vector3(),
+    site = new Vector3(),
+    normal = new Vector3(),
+    localNormal = new Vector3();
   for (let face = 0; face < 6; face++) {
     const axis = face >> 1,
       a = axis === 0 ? 2 : 0,
@@ -102,8 +162,9 @@ export function chartNodes(
       dy = transform[axis * 4 + 1] * sg,
       dz = transform[axis * 4 + 2] * sg;
     const local = [0, 0, 0];
+    const sampled = new Map<number, Chart[]>();
     const byKey = new Map<number, Chart>();
-    function sample(layer: number, u: number, v: number): void {
+    function sample(layer: number, u: number, v: number, incomplete?: (q: Chart) => boolean): void {
       local[axis] = layer;
       local[a] = u * 0.5;
       local[b] = v * 0.5;
@@ -140,6 +201,8 @@ export function chartNodes(
         y: hit.py + 0.003 * hit.ny,
         z: hit.pz + 0.003 * hit.nz,
       };
+      if (incomplete && !incomplete(node)) return;
+      sampled.getOrInsertComputed(hit.tri, (): Chart[] => []).push(node);
       nodes.push(node);
       byKey.set(key, node);
     }
@@ -171,35 +234,257 @@ export function chartNodes(
             }
           }
     }
+    // Rasterize the clipped footprint of each charted triangle. A lattice
+    // address can lie outside the triangle: trace its closest on-face point,
+    // but store the plane depth at the address (including on sloped faces).
+    // Exact lattice hits take precedence; two edge proposals prefer the nearer.
+    const sheets = new Map<number, Chart[]>();
+    for (const [tr, sites] of sampled)
+      sheets.getOrInsertComputed(sheet[tr], (): Chart[] => []).push(...sites);
+    const padding = new Map<number, Chart[]>();
+    // Full chartTap weight over a footprint (radius zero for a vertex).
+    // As in the shader, a complete coarse stencil can supply a fine vertex.
+    // 0: no sheet; 1: support ends within the footprint; 2: full weight.
+    function coverage(
+      x: number,
+      y: number,
+      z: number,
+      u: number,
+      v: number,
+      radius: number
+    ): number {
+      let best = 0;
+      function layerAt(layer: number): void {
+        if (layer < bounds[axis] || layer > bounds[axis + 3]) return;
+        const key = chartKey(face, layer, x * 4, y * 4);
+        function consider(q: Chart): void {
+          if (
+            Math.abs(q.depth + layer - z) > 0.035 ||
+            q.nx * normal.x + q.ny * normal.y + q.nz * normal.z < 0.9
+          )
+            return;
+          const mask = (q.support ??= clearance(face, q.x, q.y, q.z, q.nx, q.ny, q.nz));
+          best = Math.max(best, 1);
+          for (const [i, d] of [x - u, u - x, y - v, v - y].entries()) {
+            const limit = (mask >>> (4 * i)) & 15;
+            if (limit !== 15 && limit - 0.6 < 14 * (d + radius)) return;
+          }
+          best = 2;
+        }
+        const q = byKey.get(key);
+        if (q) consider(q);
+        if (best < 2) padding.get(key)?.forEach(consider);
+      }
+      const layer = Math.round(z);
+      layerAt(layer);
+      if (best < 2 && Math.abs(z - layer) >= 0.44) layerAt(layer + Math.sign(z - layer));
+      return best;
+    }
+    function coarse(
+      x: number,
+      y: number,
+      plane: (x: number, y: number) => number,
+      u: number,
+      v: number,
+      radius: number
+    ): number {
+      let lo = 2,
+        hi = 0;
+      for (const a of [Math.floor(x), Math.ceil(x)])
+        for (const b of [Math.floor(y), Math.ceil(y)]) {
+          const w = coverage(a, b, plane(a, b), u, v, radius);
+          lo = Math.min(lo, w);
+          hi = Math.max(hi, w);
+        }
+      return lo === 2 ? 2 : Math.min(1, hi);
+    }
+    for (let tr = 0; tr < w.triCount; tr++) {
+      const sites = sheets.get(sheet[tr]);
+      if (!sites) continue;
+      normal.fromArray(w.nrm, 3 * tr);
+      localNormal.copy(normal).transformDirection(inverse);
+      if (localNormal.getComponent(axis) * sg < 0.55) continue;
+      const vertices = [corners.a, corners.b, corners.c];
+      for (const [j, p] of vertices.entries())
+        p.fromArray(w.pos, 9 * tr + j * 3).applyMatrix4(inverse);
+      const z = corners.a.getComponent(axis),
+        u0 = corners.a.getComponent(a),
+        v0 = corners.a.getComponent(b);
+      const plane = (u: number, v: number): number =>
+        z -
+        ((u - u0) * localNormal.getComponent(a) + (v - v0) * localNormal.getComponent(b)) /
+          localNormal.getComponent(axis);
+      for (const p of vertices) p.set(p.getComponent(a), p.getComponent(b), 0);
+      const lx = Math.min(corners.a.x, corners.b.x, corners.c.x),
+        hx = Math.max(corners.a.x, corners.b.x, corners.c.x),
+        ly = Math.min(corners.a.y, corners.b.y, corners.c.y),
+        hy = Math.max(corners.a.y, corners.b.y, corners.c.y);
+      // Limit donors to the vicinity of this triangle. A disconnected sheet
+      // in the same plane does not turn uncharted geometry into a receiver.
+      const nearby = sites.filter((q): boolean => {
+        const { u, v } = chartCoords(q.key);
+        return u / 4 >= lx - 0.01 && u / 4 <= hx + 0.01 && v / 4 >= ly - 0.01 && v / 4 <= hy + 0.01;
+      });
+      if (!nearby.length) continue;
+      const fine = nearby.some((q): boolean => (q.key & 3) !== 0 || ((q.key >>> 10) & 3) !== 0),
+        step = fine ? 0.5 : 1;
+      for (
+        let v = Math.max(bounds[b], step * Math.floor(ly / step));
+        v <= Math.min(bounds[b + 3], step * Math.ceil(hy / step));
+        v += step
+      )
+        for (
+          let u = Math.max(bounds[a], step * Math.floor(lx / step));
+          u <= Math.min(bounds[a + 3], step * Math.ceil(hx / step));
+          u += step
+        ) {
+          const dep = plane(u, v),
+            layer = Math.round(dep);
+          if (layer < bounds[axis] || layer > bounds[axis + 3]) continue;
+          const key = chartKey(face, layer, 4 * u, 4 * v),
+            existing = byKey.get(key);
+          const owns = (q: Chart): boolean =>
+            Math.abs(q.depth + layer - dep) < (q.surface === w.surface[tr] ? 0.035 : 0.004) &&
+            q.nx * normal.x + q.ny * normal.y + q.nz * normal.z >= 0.9;
+          // Millimetre relief still owns its stencil. Do not preempt a regular
+          // receiver merely because a virtual plane is a little closer.
+          if ((existing && owns(existing)) || padding.get(key)?.some(owns)) continue;
+          if ((!Number.isInteger(u) || !Number.isInteger(v)) && coarse(u, v, plane, u, v, 0) === 2)
+            continue;
+          point.set(u, v, 0);
+          corners.closestPointToPoint(point, site);
+          const du = site.x - u,
+            dv = site.y - v;
+          if (Math.abs(du) >= step - 0.0001 || Math.abs(dv) >= step - 0.0001) continue;
+          const boundary = vertices.some((p, j): boolean => {
+            if (internal[3 * tr + j]) return false;
+            const q = vertices[(j + 1) % 3],
+              dx = q.x - p.x,
+              dy = q.y - p.y;
+            const t = Math.max(
+              0,
+              Math.min(1, ((u - p.x) * dx + (v - p.y) * dy) / (dx * dx + dy * dy))
+            );
+            return Math.abs(u - p.x - t * dx) < step && Math.abs(v - p.y - t * dy) < step;
+          });
+          if (!boundary) continue;
+          const x = site.x,
+            y = site.y;
+          point
+            .setComponent(axis, plane(x, y))
+            .setComponent(a, x)
+            .setComponent(b, y)
+            .applyMatrix4(placement)
+            .addScaledVector(normal, 0.003);
+          real.copy(point);
+          virtual
+            .setComponent(axis, dep)
+            .setComponent(a, u)
+            .setComponent(b, v)
+            .applyMatrix4(placement)
+            .addScaledVector(normal, 0.003);
+          const clear = (from: Vector3, to: Vector3): boolean => {
+            direction.subVectors(to, from);
+            const length = direction.length();
+            return (
+              length < 0.002 ||
+              !w.raycastAny(
+                from.x,
+                from.y,
+                from.z,
+                direction.x / length,
+                direction.y / length,
+                direction.z / length,
+                length,
+                MASK.SIGHT
+              )
+            );
+          };
+          if (!clear(real, virtual)) continue;
+          let source: Chart | undefined,
+            dist = Infinity;
+          for (const q of nearby) {
+            const d = (point.x - q.x) ** 2 + (point.y - q.y) ** 2 + (point.z - q.z) ** 2;
+            if (d < dist) {
+              dist = d;
+              source = q;
+            }
+          }
+          // Do not extrapolate along a hidden continuation of an otherwise
+          // charted plane. Native-pitch samples share transport within a cell.
+          if (
+            dist > 4.01 * step * step ||
+            (dist > 2.01 * step * step && Math.abs(du) + Math.abs(dv) < 0.0001)
+          )
+            continue;
+          const node: Chart = {
+            key,
+            depth: dep - layer,
+            surface: w.surface[tr] | CLIPPED,
+            nx: normal.x,
+            ny: normal.y,
+            nz: normal.z,
+            x: point.x,
+            y: point.y,
+            z: point.z,
+          };
+          if (!source || !clear(point.set(source.x, source.y, source.z), real)) continue;
+          node.support = clearance(
+            face,
+            virtual.x,
+            virtual.y,
+            virtual.z,
+            normal.x,
+            normal.y,
+            normal.z
+          );
+          if (dist <= 2.01 * step * step) node.source = source;
+          padding.getOrInsertComputed(key, (): Chart[] => []).push(node);
+        }
+    }
+    for (const [key, list] of padding) {
+      nodes.push(...list);
+      if (!byKey.has(key)) byKey.set(key, list[0]);
+    }
     // Near real edges a half-cell can straddle a beam, pier, sill or opening.
     // A centre sample triangulates that cell without prolonging the other
     // surface across it. Smooth and unrefined cells keep their original mesh.
     const tested = new Set<number>();
     for (const key of seen) {
-      const layer = ((key >>> 20) & 511) - 256,
-        u = ((key >>> 10) & 1023) - 512,
-        v = (key & 1023) - 512;
+      const { layer, u, v } = chartCoords(key);
       for (let i = 0; i < 4; i++) {
         const a = u - (i & 1),
           b = v - (i >> 1),
           k = chartKey(face, layer, 2 * a + 1, 2 * b + 1);
         if (tested.has(k)) continue;
         tested.add(k);
-        const corners = Array.from({ length: 4 }, (_, q): Chart | undefined =>
-          byKey.get(chartKey(face, layer, 2 * (a + (q & 1)), 2 * (b + (q >> 1))))
-        );
-        const found = corners.filter((c): c is Chart => !!c);
-        if (!found.length) continue;
-        const p = found[0];
-        if (
-          found.length < 4 ||
-          found.some(
-            (q): boolean =>
-              Math.abs((q.x - p.x) * p.nx + (q.y - p.y) * p.ny + (q.z - p.z) * p.nz) > 0.002 ||
-              p.nx * q.nx + p.ny * q.ny + p.nz * q.nz < 0.9995
-          )
-        )
-          sample(layer, a + 0.5, b + 0.5);
+        const missing = (p: Chart): boolean => {
+          normal.set(p.nx, p.ny, p.nz);
+          localNormal.copy(normal).transformDirection(inverse);
+          const u = (2 * a + 1) * 0.25,
+            v = (2 * b + 1) * 0.25;
+          const plane = (x: number, y: number): number =>
+            layer +
+            p.depth -
+            ((x - u) * localNormal.getComponent(axis === 0 ? 2 : 0) +
+              (y - v) * localNormal.getComponent(axis === 1 ? 2 : 1)) /
+              localNormal.getComponent(axis);
+          let lo = 2,
+            hi = 0;
+          for (let i = 0; i < 4; i++) {
+            const x = (a + (i & 1)) * 0.5,
+              y = (b + (i >> 1)) * 0.5;
+            let w = coverage(x, y, plane(x, y), u, v, 0.25);
+            if (w < 2 && (!Number.isInteger(x) || !Number.isInteger(y)))
+              w = Math.max(w, coarse(x, y, plane, u, v, 0.25));
+            lo = Math.min(lo, w);
+            hi = Math.max(hi, w);
+          }
+          // A centre refines an existing sheet. An isolated centre surrounded
+          // by four missing vertices would introduce a diamond of chart/air.
+          return lo < 2 && hi > 0;
+        };
+        sample(layer, a + 0.5, b + 0.5, missing);
       }
     }
   }

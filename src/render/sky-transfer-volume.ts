@@ -2,17 +2,16 @@ import { Fn, globalId, ivec2, ivec3, texture, textureLoad, textureStore, vec4 } 
 import {
   DataTexture,
   HalfFloatType,
-  RGBAIntegerFormat,
   Storage3DTexture,
-  UnsignedIntType,
   Vector3,
   type Node,
   type StorageTexture,
 } from 'three/webgpu';
 
 import type { TransferField } from '../core/sky-transfer-format.ts';
-import { SCATTER_BINS } from '../core/sky-transfer-grid.ts';
+import { chartCoords, CLIPPED, SCATTER_BINS } from '../core/sky-transfer-grid.ts';
 import { REFLECTANCE } from '../physics/diffuse-reflectance.ts';
+import { WIDTH, height, plane, transferTexel } from './sky-transfer-plane.ts';
 
 const columnKey = (x: number, z: number): number => (x + 256) * 1024 + z + 256;
 
@@ -22,18 +21,16 @@ const columnKey = (x: number, z: number): number => (x + 256) * 1024 + z + 256;
 function bindings(
   t: TransferField,
   access: Uint8Array
-): { ids: DataTexture; w: number; h: number; d: number; count: number; origin: Vector3 } {
+): { ids: DataTexture; w: number; h: number; d: number; origin: Vector3 } {
   const lo = [Infinity, Infinity, Infinity],
     hi = [-Infinity, -Infinity, -Infinity];
   const columns = new Map<number, number[]>();
   const depths = new Float32Array(t.keys.length);
   for (let i = 0; i < t.keys.length; i++) {
-    const k = t.keys[i],
-      face = k >>> 29,
+    const { face, layer, u: qu, v: qv } = chartCoords(t.keys[i]),
       axis = face >> 1,
-      layer = ((k >>> 20) & 511) - 256,
-      u = (((k >>> 10) & 1023) - 512) / 4,
-      v = ((k & 1023) - 512) / 4;
+      u = qu / 4,
+      v = qv / 4;
     const dep = layer + t.depth[i] / 32767;
     depths[i] = dep;
     const p = axis === 1 ? [u, dep, v] : axis === 0 ? [dep, v, u] : [u, v, dep];
@@ -41,7 +38,7 @@ function bindings(
       lo[d] = Math.min(lo[d], Math.floor(p[d]));
       hi[d] = Math.max(hi[d], Math.ceil(p[d]));
     }
-    if (axis !== 1 || u % 1 || v % 1) continue;
+    if (t.surface[i] & CLIPPED || axis !== 1 || u % 1 || v % 1) continue;
     const id = columnKey(u, v);
     let col = columns.get(id);
     if (!col) {
@@ -52,9 +49,7 @@ function bindings(
   }
   const [nx, h, d] = hi.map((v, j): number => 1 + v - lo[j]),
     w = nx + (nx % 2);
-  const count = w * h * d,
-    tw = 512;
-  const links = new Uint32Array(tw * Math.ceil(count / tw) * 4);
+  const links = new Uint32Array(WIDTH * height(w * h * d) * 4);
   for (let z = 0; z < d; z++)
     for (let x = 0; x < w; x++) {
       const col = columns.get(columnKey(x + lo[0], z + lo[2]));
@@ -83,15 +78,7 @@ function bindings(
         if (c >= 0) links[o + 3] = access[c];
       }
     }
-  const ids = new DataTexture(
-    links,
-    tw,
-    links.length / (4 * tw),
-    RGBAIntegerFormat,
-    UnsignedIntType
-  );
-  ids.needsUpdate = true;
-  return { ids, w, h, d, count, origin: new Vector3(lo[0], lo[1] + 0.5, lo[2]) };
+  return { ids: plane(links), w, h, d, origin: new Vector3(lo[0], lo[1] + 0.5, lo[2]) };
 }
 
 /** Filtered upper/lower air lobes + point-sampled surface irradiance in one binding. */
@@ -106,12 +93,11 @@ export class TransferVolume {
     t: TransferField,
     field: StorageTexture,
     sectors: StorageTexture,
-    fw: number,
     access: Uint8Array,
     basis: Node<'vec4'>,
     sun: Node<'vec3'>
   ) {
-    const { ids, w, h, d, count, origin } = bindings(t, access);
+    const { ids, w, h, d, origin } = bindings(t, access);
     this.origin = origin;
     this.depth = d;
     this.ids = ids;
@@ -131,7 +117,7 @@ export class TransferVolume {
     this.copy = Fn((): void => {
       const i = globalId.x,
         k = i.mul(2),
-        a = ivec2(k.mod(fw).toInt(), k.div(fw).toInt()),
+        a = transferTexel({ i: k }).toIVec2(),
         p = ivec3(
           i.mod(w).toInt(),
           i
@@ -152,14 +138,11 @@ export class TransferVolume {
         x = i.mod(w).toInt(),
         y = i.div(w).mod(h).toInt(),
         z = i.div(w * h).toInt();
-      const entry = textureLoad(
-        texture(ids),
-        ivec2(i.mod(512).toInt(), i.div(512).toInt())
-      ).toUVec4();
+      const entry = textureLoad(texture(ids), transferTexel({ i }).toIVec2()).toUVec4();
       const fk = entry.x.toFloat().max(1).toUint().sub(1).mul(2),
         ck = entry.y.toFloat().max(1).toUint().sub(1).mul(2);
-      const fa = ivec2(fk.mod(fw).toInt(), fk.div(fw).toInt()),
-        ca = ivec2(ck.mod(fw).toInt(), ck.div(fw).toInt());
+      const fa = transferTexel({ i: fk }).toIVec2(),
+        ca = transferTexel({ i: ck }).toIVec2();
       const fSky = vec4(lighting(fa), entry.z.bitAnd(255).toFloat().div(255)),
         cSky = vec4(lighting(ca), entry.w.toFloat().div(255));
       const floor = entry.x.notEqual(0),
@@ -171,7 +154,7 @@ export class TransferVolume {
       textureStore(atlas, ivec3(x, y, z), up);
       textureStore(atlas, ivec3(x, y.add(h), z), down);
     })()
-      .compute(count)
+      .compute(w * h * d)
       .setName('Resolve air irradiance');
   }
   dispose(): void {

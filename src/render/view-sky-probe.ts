@@ -6,7 +6,8 @@ import {
   texture,
   textureLoad,
   textureStore,
-  uniform,
+  equirectUV,
+  float,
   vec3,
   vec4,
   wgslFn,
@@ -21,7 +22,6 @@ import {
   type ComputeNode,
 } from 'three/webgpu';
 
-import type { StaticWorld } from '../physics/bvh.ts';
 import { REFLECTANCE } from '../physics/diffuse-reflectance.ts';
 import { makeHitRecord } from '../physics/math.ts';
 import { MASK } from '../physics/surfaces.ts';
@@ -44,9 +44,6 @@ const lookup = wgslFn(`fn viewCube(cube:texture_2d<f32>,n:vec3f)->vec4f {
   E+=n[j]*n[j]*textureLoad(cube,vec2u(2u*j+select(0u,1u,n[j]<0.0),0),0);
  }return E;
 }`);
-const skyLookup = wgslFn(`fn viewSky(env:texture_2d<f32>,s:sampler,d:vec3f)->vec3f {
- return textureSampleLevel(env,s,vec2f(atan2(d.z,d.x)/6.2831853+0.5,0.5+asin(d.y)/3.14159265),0).rgb;
-}`);
 /** Sample outgoing surface radiance, not just open/blocked sky. Directions are
  * world-fixed. A change of camera orientation only rotates the receiving normal. */
 export class ViewSkyProbe {
@@ -60,10 +57,9 @@ export class ViewSkyProbe {
   private dir = new Vector3();
   private lastSun = new Vector3();
   private version = -1;
-  private hour = NaN;
-  private revision = -1;
+
   private hit = makeHitRecord();
-  private beam = uniform(new Vector3());
+
   constructor(field: SkyTransfer, sky: SkySystem) {
     this.rays.type = this.cube.type = FloatType;
     this.rays.generateMipmaps = this.cube.generateMipmaps = false;
@@ -81,13 +77,13 @@ export class ViewSkyProbe {
       const p = textureLoad(h, ivec2(x, 0)),
         n = textureLoad(h, ivec2(x, 1)),
         d = textureLoad(h, ivec2(x, 2)).xyz;
-      const ambient = skyLookup({ env, s: env, d }).toVec3();
+      const ambient = env.sample(equirectUV(d)).level(float(0)).rgb;
       If(p.w.lessThan(0), (): void => {
         const open = d.y.greaterThan(0);
         textureStore(this.rays, ivec2(x, 0), vec4(open.select(ambient, vec3(0)), open.toFloat()));
       }).Else((): void => {
         const indirect = field.sample(p.xyz, n.xyz, ambient.mul(Math.PI)).rgb;
-        const L = indirect.add(this.beam.mul(n.w)).mul(p.w.div(Math.PI));
+        const L = indirect.add(field.sun.mul(n.w)).mul(p.w.div(Math.PI));
         textureStore(this.rays, ivec2(x, 0), vec4(L, 0));
       });
     })()
@@ -106,15 +102,18 @@ export class ViewSkyProbe {
   sample(normal: Node<'vec3'>): Node<'vec4'> {
     return lookup({ cube: texture(this.cube), n: normal }).toVec4();
   }
-  prepare(work: ComputeNode[], w: StaticWorld, p: Vector3, sky: SkySystem): void {
+  prepare(work: ComputeNode[], sky: SkySystem, dirty: boolean): void {
+    const w = sky.ctx.peek('physics')?.staticWorld,
+      p = sky.ctx.camera.position;
+    if (!w) return;
     const dir = this.dir.copy(sky.sunLight.position).normalize(),
       h = this.hit,
       data = this.data;
-    const moved = !this.pos.equals(p) || this.version !== w.version;
+    const moved = this.pos.distanceToSquared(p) >= 0.03 ** 2 || this.version !== w.version;
     const retrace = moved || this.lastSun.dot(dir) < 0.999999;
     if (retrace) {
       this.version = w.version;
-      this.pos.copy(p);
+      if (moved) this.pos.copy(p);
       this.lastSun.copy(dir);
       for (let i = 0; i < RAYS; i++) {
         const o = 4 * i,
@@ -156,20 +155,7 @@ export class ViewSkyProbe {
       }
       this.hits.needsUpdate = true;
     }
-    const { color: c, intensity } = sky.sunLight;
-    const beam = this.beam.value;
-    if (
-      !retrace &&
-      this.hour === sky.hour &&
-      this.revision === sky.envRevision &&
-      beam.x === c.r * intensity &&
-      beam.y === c.g * intensity &&
-      beam.z === c.b * intensity
-    )
-      return;
-    this.hour = sky.hour;
-    this.revision = sky.envRevision;
-    beam.set(c.r, c.g, c.b).multiplyScalar(intensity);
+    if (!dirty && !retrace) return;
     work.push(this.gather, this.integrate);
   }
   dispose(): void {

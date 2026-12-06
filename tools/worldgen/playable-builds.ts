@@ -1,11 +1,11 @@
 import type { PLAYABLE_MAPS } from '../../src/core/playable-maps.ts';
-import type { Region } from '../lib/transfer-constants.ts';
 import type { SkyConfig } from '../lib/transfer-format.ts';
 import { buildWorld } from './build.ts';
 import type { Assembler } from './builder.ts';
 import { LEVEL_TX, LEVEL_TZ, LEVEL_YAW } from './level/config.ts';
 import { buildTraining, trainingMetadata } from './level/training.ts';
 import { type BuildMetadata, COURTYARD_LOCAL_BOUNDS, worldMetadata } from './metadata.ts';
+import type { Region } from './transfer-charts.ts';
 import { openingRegions } from './transfer-charts.ts';
 
 interface PlayableBuild {

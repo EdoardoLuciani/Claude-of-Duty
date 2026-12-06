@@ -19,11 +19,13 @@ import {
 } from '../../tools/lib/browser-harness.ts';
 import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import { waitForGame } from '../../tools/lib/native-render.ts';
+import { sourceClosure, hashFiles } from '../../tools/lib/source-hash.ts';
 import { reference, type SurfaceProbe, type IncidentLight } from '../lib/diffuse-reference.ts';
 import { physicsFor } from '../lib/nav240/fixtures.ts';
 
 type CapturedLight = Omit<IncidentLight, 'pixels'> & { pixels: string; values: number[] };
 type Ray = [string, number, number, number, number, number, number];
+const HOURS = [12, 16.5, 19.2];
 const courtyard: Ray[] = [
   ['deep floor', -15.4, 1.6, 32.3, 0, -1, 0],
   ['ceiling', -14.35, 1.6, 31.35, 0, 1, 0],
@@ -75,7 +77,7 @@ try {
     await waitForGame(page);
     const lights: IncidentLight[] = [],
       measured: number[][] = [];
-    for (const hour of [12, 16.5, 19.2]) {
+    for (const hour of HOURS) {
       const data = await page.evaluate(
         async ({ hour, probes }): Promise<CapturedLight> => {
           const e = window.__ENGINE__!,
@@ -142,90 +144,58 @@ try {
     );
     assert(jump < 0.001, `solar knot jump: ${jump}`);
     console.log(map, 'max knot jump', jump);
-    if (map === 'courtyard') {
-      // Stay inside the single planar face of the concrete barrier on the left.
-      // The old column/PMREM switch cut this scan line with a >50-code step.
-      const scan = await page.evaluate(
-        async (): Promise<{ step: number; min: number; max: number }> => {
-          window.__APPLY_SHOT__!('hero');
-          await window.__PUMP__!(3);
-          const image = new Image();
-          image.src = 'data:image/png;base64,' + (await window.__CAPTURE_INDIRECT__!(40000));
-          await image.decode();
-          const canvas = document.createElement('canvas');
-          canvas.width = image.width;
-          canvas.height = image.height;
-          const ctx = canvas.getContext('2d')!;
-          ctx.drawImage(image, 0, 0);
-          const line = ctx.getImageData(
-            Math.round(image.width * 0.05),
-            Math.round((image.height * 570) / 720),
-            Math.round(image.width * 0.04),
-            1
-          ).data;
-          let min = 255,
-            max = 0,
-            step = 0;
-          for (let i = 0; i < line.length; i += 4) {
-            min = Math.min(min, line[i]);
-            max = Math.max(max, line[i]);
-            if (i > 0) step = Math.max(step, Math.abs(line[i] - line[i - 4]));
-          }
-          return { min, max, step };
-        }
-      );
-      assert(
-        scan.min > 0 && scan.max < 255 && scan.step <= 4,
-        'indirect barrier scan: ' + JSON.stringify(scan)
-      );
-      console.log('hero indirect-only barrier scan', scan);
-    } else {
-      const scans = await page.evaluate(async (): Promise<number[]> => {
-        window.__APPLY_SHOT__!('rangeReveal');
+    const scans = await page.evaluate(
+      async (map): Promise<{ min: number; max: number; step: number }[]> => {
+        const hero = map === 'courtyard';
+        window.__APPLY_SHOT__!(hero ? 'hero' : 'rangeReveal');
         await window.__PUMP__!(3);
         const image = new Image();
-        image.src = 'data:image/png;base64,' + (await window.__CAPTURE_INDIRECT__!(75000));
+        image.src =
+          'data:image/png;base64,' + (await window.__CAPTURE_INDIRECT__!(hero ? 40000 : 75000));
         await image.decode();
         const canvas = document.createElement('canvas');
         canvas.width = image.width;
         canvas.height = image.height;
         const ctx = canvas.getContext('2d')!;
         ctx.drawImage(image, 0, 0);
-        // Stay on a single face, from the outer band into its measured centre.
-        return [
-          [845, 245, 160],
-          [908, 427, 70],
-          [713, 380, 36],
-        ].map(([x, y, h]): number => {
+        const lines = hero
+          ? [[64, 570, 51, 1]]
+          : [
+              [845, 245, 1, 160],
+              [908, 427, 1, 70],
+              [713, 380, 1, 36],
+            ];
+        return lines.map(([x, y, w, h]): { min: number; max: number; step: number } => {
           const data = ctx.getImageData(
             Math.round((x * image.width) / 1280),
             Math.round((y * image.height) / 720),
-            1,
-            Math.round((h * image.height) / 720)
+            Math.max(1, Math.round((w * image.width) / 1280)),
+            Math.max(1, Math.round((h * image.height) / 720))
           ).data;
-          let lo = 255,
-            hi = 0;
+          let min = 255,
+            max = 0,
+            step = 0;
           for (let i = 0; i < data.length; i += 4) {
-            lo = Math.min(lo, data[i]);
-            hi = Math.max(hi, data[i]);
+            min = Math.min(min, data[i]);
+            max = Math.max(max, data[i]);
+            if (i) step = Math.max(step, Math.abs(data[i] - data[i - 4]));
           }
-          return lo === 0 || hi === 255 ? 255 : hi - lo;
+          return { min, max, step };
         });
-      });
+      },
+      map
+    );
+    console.log(map, 'indirect scans', scans);
+    for (const { min, max, step } of scans)
       assert(
-        scans.every((v): boolean => v < 8),
-        'padded pillar and board faces: ' + scans.join(',')
+        min > 0 && max < 255 && (map === 'courtyard' ? step <= 4 : max - min < 8),
+        'indirect face scan: ' + JSON.stringify(scans)
       );
-      console.log('reveal indirect-only face ranges', scans);
-    }
     // Memoize expensive reference paths, never the renderer under test. Changes to
     // the transport, collision, albedos, probe, sky pixels or beam spend new paths.
     const digest = createHash('sha256')
       .update(collision)
-      .update(await Bun.file(new URL('../lib/diffuse-reference.ts', import.meta.url)).bytes())
-      .update(
-        await Bun.file(new URL('../../src/physics/diffuse-reflectance.ts', import.meta.url)).bytes()
-      );
+      .update(hashFiles('.', sourceClosure('.', ['tests/lib/diffuse-reference.ts'])));
     for (const l of lights)
       digest
         .update(new Uint8Array(l.pixels.buffer))
@@ -244,7 +214,7 @@ try {
         ref = reference(w, p, lights);
         await Bun.write(file, JSON.stringify(ref));
       }
-      for (const [j, hour] of [12, 16.5, 19.2].entries()) {
+      for (const [j, hour] of HOURS.entries()) {
         const row = {
           probe: rays[i][0],
           hour,

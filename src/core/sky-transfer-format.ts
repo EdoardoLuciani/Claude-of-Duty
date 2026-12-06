@@ -1,14 +1,13 @@
 import { arrayReader } from './packed-planes.ts';
 import { HOURS, LOBES, SCATTER_BYTES } from './sky-transfer-grid.ts';
 
-export const VERSION = 5;
-export const HEADER = 16;
+export const VERSION = 6;
+export const HEADER = 20;
 export const COORDS = 32,
   CONTEXTS = 24,
   GRID = 96,
   GATES = 6,
   FEATURES = 1 + COORDS + GATES;
-export const TRANSFER_LIMIT = 24 * 1024 * 1024;
 export interface Network {
   mean: Float16Array;
   grid: Float16Array;
@@ -28,6 +27,7 @@ export interface TransferField extends Network, Codes {
   origin: Int32Array;
   hours: Float32Array;
   keys: Uint32Array;
+  clips: Uint32Array;
   depth: Int16Array;
   normals: Uint8Array;
   surface: Uint8Array;
@@ -35,12 +35,6 @@ export interface TransferField extends Network, Codes {
   sky: Uint8Array;
   scatter: Uint8Array;
 }
-const nodeBytes = 4 + 2 + 2 + 1 + 2 + 6 * LOBES + SCATTER_BYTES + 2 + 1 + 1 + COORDS;
-const sharedBytes =
-  12 +
-  4 * HOURS +
-  2 * (HOURS + GRID * HOURS + CONTEXTS * (FEATURES + COORDS + GATES) + GATES) +
-  CONTEXTS * FEATURES * GRID;
 function interleave(data: Uint8Array, stride: number): ArrayBuffer {
   const out = new Uint8Array(data.length),
     n = data.length / stride;
@@ -50,23 +44,10 @@ function interleave(data: Uint8Array, stride: number): ArrayBuffer {
 }
 export function readTransfer(bytes: Uint8Array): TransferField {
   const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (
-    bytes.length < HEADER ||
-    header.getUint32(0) !== 0x534b5954 ||
-    header.getUint32(4, true) !== VERSION
-  )
-    throw new Error('invalid sky transfer header');
   const n = header.getUint32(8, true),
-    meta = header.getUint32(12, true),
-    at = HEADER + meta;
-  if (
-    !n ||
-    meta > 4096 ||
-    bytes.length > TRANSFER_LIMIT ||
-    at + sharedBytes + n * nodeBytes !== bytes.length
-  )
-    throw new Error('invalid sky transfer dimensions');
+    at = HEADER + header.getUint32(12, true);
   const read = arrayReader(bytes, at),
+    clips = new Uint32Array(interleave(read(Uint8Array, header.getUint32(16, true) * 12), 12)),
     origin = read(Int32Array, 3),
     hours = read(Float32Array, HOURS);
   const mean = read(Float16Array, HOURS),
@@ -104,6 +85,7 @@ export function readTransfer(bytes: Uint8Array): TransferField {
   for (let i = 1; i < n; i++) keys[i] += keys[i - 1];
   return {
     hours,
+    clips,
     origin,
     keys,
     depth,
@@ -136,6 +118,13 @@ export function projectClock(net: Network): Float32Array {
   return table;
 }
 /** Complete the lifted row in-place; the caller supplies coordinates in x[1..COORDS]. */
+export function featureRow(t: TransferField, i: number, x: Float32Array): void {
+  const c = t.context[i],
+    scale = 2 ** t.exponent[i];
+  for (let k = 0; k < COORDS; k++)
+    x[k + 1] = t.coordinates[k * t.keys.length + i] * scale * t.unit[c * COORDS + k];
+  liftFeatures(x, c, t.gateScale, t.gateBias);
+}
 export function liftFeatures(
   x: Float32Array | Float64Array,
   c: number,

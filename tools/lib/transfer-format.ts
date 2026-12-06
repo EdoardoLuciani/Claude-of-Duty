@@ -2,29 +2,29 @@ import { createHash } from 'node:crypto';
 
 import { isRecord } from '../../src/core/guards.ts';
 import {
+  COORDS,
+  FEATURES,
+  GATES,
+  GRID,
   readTransfer,
   CONTEXTS,
   HEADER,
   VERSION,
   type TransferField,
 } from '../../src/core/sky-transfer-format.ts';
+import {
+  CLIPPED,
+  LOBES,
+  coneWeight,
+  HOURS,
+  SCATTER_BYTES,
+} from '../../src/core/sky-transfer-grid.ts';
 import { SURFACE_NAMES } from '../../src/physics/surfaces.ts';
 import { Celestial } from '../../src/sky/celestial.ts';
+import { DEPTH_RANGE, type Region } from '../worldgen/transfer-charts.ts';
 import { hashFiles, sourceClosure } from './source-hash.ts';
 import { packArrays } from './transfer-arrays.ts';
-import { LOBES, DEPTH_RANGE, coneWeight, type Region } from './transfer-constants.ts';
-export {
-  COORDS,
-  CONTEXTS,
-  GRID,
-  GATES,
-  FEATURES,
-  TRANSFER_LIMIT,
-  projectClock,
-  liftFeatures,
-  type Codes,
-  type Network,
-} from '../../src/core/sky-transfer-format.ts';
+export const TRANSFER_LIMIT = 24 * 1024 * 1024;
 export const TRANSFER_GZIP_LIMIT = 8 * 1024 * 1024;
 export interface SkyConfig {
   bounds: Region;
@@ -70,7 +70,7 @@ function check(ok: boolean, field: string): asserts ok {
 }
 // Group equal-significance bytes from successive receivers for gzip.
 function columns(
-  data: Uint8Array | Float16Array | Int16Array | Uint16Array,
+  data: Uint32Array | Uint8Array | Float16Array | Int16Array | Uint16Array,
   stride: number
 ): Uint8Array {
   const raw = new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
@@ -86,6 +86,7 @@ export function writeTransfer(t: Transfer): Buffer {
   header.write('SKYT');
   header.writeUInt32LE(VERSION, 4);
   header.writeUInt32LE(n, 8);
+  header.writeUInt32LE(t.clips.length / 3, 16);
   header.writeUInt32LE(metadata.length, 12);
   // Store cone byte channels together for gzip. Five mantissa bits suffice for
   // the positive cosine mass (<1.6% rounding). Relative precision also keeps
@@ -132,6 +133,7 @@ export function writeTransfer(t: Transfer): Buffer {
   return packArrays([
     header,
     metadata,
+    columns(t.clips, 12),
     t.origin,
     t.hours,
     t.mean,
@@ -156,10 +158,31 @@ export function writeTransfer(t: Transfer): Buffer {
 }
 export function validateTransfer(bytes: Uint8Array, expected: TransferInputs): Transfer {
   const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const nodeBytes = 4 + 2 + 2 + 1 + 2 + 6 * LOBES + SCATTER_BYTES + 2 + 1 + 1 + COORDS;
+  const sharedBytes =
+    12 +
+    4 * HOURS +
+    2 * (HOURS + GRID * HOURS + CONTEXTS * (FEATURES + COORDS + GATES) + GATES) +
+    CONTEXTS * FEATURES * GRID;
+  check(
+    bytes.length >= HEADER && b.toString('ascii', 0, 4) === 'SKYT' && b.readUInt32LE(4) === VERSION,
+    'header'
+  );
+  const count = b.readUInt32LE(8),
+    meta = b.readUInt32LE(12);
+  check(
+    count > 0 &&
+      meta <= 4096 &&
+      bytes.length <= TRANSFER_LIMIT &&
+      HEADER + meta + sharedBytes + count * nodeBytes + 12 * b.readUInt32LE(16) === bytes.length,
+    'dimensions'
+  );
   const field = readTransfer(bytes),
     { keys, hours, depth, surface, context, sky } = field,
     n = keys.length,
     at = HEADER + b.readUInt32LE(12);
+  for (let i = 0; i < field.clips.length; i += 3)
+    check(field.clips[i] >>> 29 < 6 && field.clips[i + 1] < n, 'clipped receiver');
   const stored: unknown = JSON.parse(b.toString('utf8', HEADER, at));
   check(isRecord(stored), 'metadata');
   for (const [field, value] of Object.entries(expected))
@@ -171,9 +194,10 @@ export function validateTransfer(bytes: Uint8Array, expected: TransferInputs): T
   const areas = new Uint16Array(sky.buffer),
     weights = new Float16Array(sky.buffer);
   for (let i = 0; i < n; i++) {
-    check(keys[i] >>> 29 < 6 && (i === 0 || keys[i] > keys[i - 1]), 'chart order');
+    check(keys[i] >>> 29 < 6 && (i === 0 || keys[i] >= keys[i - 1]), 'chart order');
     check(
-      Math.abs(depth[i]) <= Math.round(32767 * DEPTH_RANGE) && surface[i] < SURFACE_NAMES.length,
+      Math.abs(depth[i]) <= Math.round(32767 * DEPTH_RANGE) &&
+        (surface[i] & ~CLIPPED) < SURFACE_NAMES.length,
       'surface'
     );
     check(context[i] < CONTEXTS, 'context index');

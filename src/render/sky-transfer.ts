@@ -7,6 +7,7 @@ import {
   textureStore,
   texture3D,
   uniform,
+  vec3,
   vec4,
   wgslFn,
   wgsl,
@@ -14,11 +15,7 @@ import {
 import {
   DataTexture,
   FloatType,
-  HalfFloatType,
-  RGBAFormat,
-  RGBAIntegerFormat,
   StorageTexture,
-  UnsignedIntType,
   Vector3,
   Vector4,
   type ComputeNode,
@@ -28,11 +25,10 @@ import {
 } from 'three/webgpu';
 
 import {
-  COORDS,
   FEATURES,
   CONTEXTS,
   projectClock,
-  liftFeatures,
+  featureRow,
   readTransfer,
   type TransferField,
 } from '../core/sky-transfer-format.ts';
@@ -42,33 +38,15 @@ import {
   SCATTER_AZ,
   SCATTER_Y,
   SCATTER_BINS,
-  SCATTER_BYTES,
+  coneWeight,
+  decodeScatter,
+  decodeOct,
 } from '../core/sky-transfer-grid.ts';
-import type { StaticWorld } from '../physics/bvh.ts';
 import type { SkySystem } from '../sky/index.ts';
 import { chartSample, makeChartIndex } from './sky-transfer-charts.ts';
-import { chartGutters, type GutterCell } from './sky-transfer-gutters.ts';
+import { WIDTH, height, plane, halfPlane, address } from './sky-transfer-plane.ts';
 import { TransferVolume } from './sky-transfer-volume.ts';
 import { ViewSkyProbe } from './view-sky-probe.ts';
-
-const WIDTH = 512;
-const height = (texels: number): number => Math.ceil(texels / WIDTH);
-function halfPlane(texels: number): Float16Array {
-  return new Float16Array(WIDTH * height(texels) * 4);
-}
-function plane(data: Float16Array | Float32Array | Uint32Array): DataTexture {
-  const integer = data instanceof Uint32Array;
-  const tex = new DataTexture(
-    data instanceof Float16Array ? new Uint16Array(data.buffer) : data,
-    WIDTH,
-    data.length / (4 * WIDTH),
-    integer ? RGBAIntegerFormat : RGBAFormat,
-    integer ? UnsignedIntType : data instanceof Float32Array ? FloatType : HalfFloatType
-  );
-  tex.needsUpdate = true;
-  return tex;
-}
-
 // Each cone carries its own solid angle (filter footprint) and cosine integral (energy).
 // Store coordinates in the lighting equirect's native QuadMesh UVs: latitude runs from -π/2 at row zero to +π/2.
 function cones(t: TransferField, width: number, height: number): DataTexture {
@@ -76,9 +54,7 @@ function cones(t: TransferField, width: number, height: number): DataTexture {
     words = new Uint16Array(t.sky.buffer),
     weights = new Float16Array(t.sky.buffer);
   for (let i = 0; i < t.keys.length * LOBES; i++) {
-    const x = t.sky[i * 6] / 127.5 - 1,
-      z = t.sky[i * 6 + 1] / 127.5 - 1,
-      y = Math.max(0, 1 - Math.abs(x) - Math.abs(z));
+    const [x, y, z] = decodeOct(t.sky[i * 6], t.sky[i * 6 + 1]);
     const elevation = Math.atan2(y, Math.hypot(x, z));
     const area = words[i * 3 + 1] * ((2 * Math.PI) / 65535);
     // Equivalent equirectangular texel area; keep the whole filter above the horizon.
@@ -89,21 +65,15 @@ function cones(t: TransferField, width: number, height: number): DataTexture {
     out[i * 4] = Math.atan2(z, x) / (2 * Math.PI) + 0.5;
     out[i * 4 + 1] = Math.max(0.5 + 2 ** Math.ceil(lod - 1) / height, 0.5 + elevation / Math.PI);
     out[i * 4 + 2] = lod;
-    out[i * 4 + 3] = weights[i * 3 + 2];
+    out[i * 4 + 3] = coneWeight(weights, i);
   }
   return plane(out);
 }
 function scatteredSky(t: TransferField): DataTexture {
   const out = halfPlane((t.keys.length * SCATTER_BINS) / 4),
-    peak = new Float16Array(t.scatter.buffer);
-  for (let i = 0; i < t.keys.length; i++) {
-    const o = i * SCATTER_BYTES,
-      gain = peak[(o + SCATTER_BYTES - 2) / 2] / 225;
-    for (let k = 0; k < SCATTER_BINS; k++) {
-      const q = (t.scatter[o + (k >> 1)] >> ((k & 1) * 4)) & 15;
-      out[i * SCATTER_BINS + k] = q * q * gain;
-    }
-  }
+    view = new DataView(t.scatter.buffer);
+  for (let i = 0; i < t.keys.length; i++)
+    for (let k = 0; k < SCATTER_BINS; k++) out[i * SCATTER_BINS + k] = decodeScatter(view, i, k);
   return plane(out);
 }
 // Equal-solid-angle averages. Integrate in azimuth and sin(elevation), not UV;
@@ -126,11 +96,8 @@ function skyAccess(t: TransferField): Uint8Array {
     let area = 0;
     for (let k = 0; k < LOBES; k++) area += areas[(i * LOBES + k) * 3 + 1];
     // Fraction of the unobstructed upper sky seen by this oriented hemisphere.
-    let x = t.normals[i] / 127.5 - 1,
-      z = t.normals[n + i] / 127.5 - 1;
-    const y = 1 - Math.abs(x) - Math.abs(z);
-    if (y < 0) [x, z] = [(1 - Math.abs(z)) * Math.sign(x), (1 - Math.abs(x)) * Math.sign(z)];
-    const potential = 1 - Math.acos(y / Math.hypot(x, y, z)) / Math.PI;
+    const [, y] = decodeOct(t.normals[i], t.normals[n + i]);
+    const potential = 1 - Math.acos(y) / Math.PI;
     access[i] = Math.round(Math.min(255, area / (257 * Math.max(0.001, potential))));
   }
   return access;
@@ -141,22 +108,15 @@ function features(t: TransferField): DataTexture {
     out = halfPlane(n * ROW),
     x = new Float32Array(FEATURES);
   for (let i = 0; i < n; i++) {
-    const c = t.context[i],
-      scale = 2 ** t.exponent[i];
-    for (let k = 0; k < COORDS; k++)
-      x[k + 1] = t.coordinates[k * n + i] * scale * t.unit[c * COORDS + k];
-    liftFeatures(x, c, t.gateScale, t.gateBias);
+    featureRow(t, i, x);
     const off = i * ROW * 4;
     out.set(x, off);
-    out[off] = c; // implicit constant feature = 1
+    out[off] = t.context[i]; // implicit constant feature = 1
     out[off + FEATURES] = t.gain[i];
   }
   return plane(out);
 }
 
-const address = wgsl(
-  `fn transferAddress(i:u32)->vec2u { return vec2u(i % ${WIDTH}u, i / ${WIDTH}u); }`
-);
 const resolveSky = wgslFn(
   `fn resolveSky(id:u32, cones:texture_2d<f32>, sky:texture_2d<f32>, filterSky:sampler, scatter:texture_2d<f32>, sectors:texture_2d<f32>)->vec3f {
   var E=vec3f(0);
@@ -211,7 +171,7 @@ export class SkyTransfer {
   private readonly cones;
   private readonly features;
   private readonly clockData = new Float32Array(WIDTH * height(CONTEXTS * FEATURES) * 4);
-  private readonly clock = plane(this.clockData);
+  private readonly clock = plane(this.clockData, false);
   private readonly table;
   private readonly hours;
   private readonly mean;
@@ -225,12 +185,12 @@ export class SkyTransfer {
   private readonly bounceKernel;
   private readonly inverse;
   private readonly basis = uniform(new Vector4());
-  private readonly sun = uniform(new Vector3());
+  readonly sun = uniform(new Vector3());
   private interval = -2;
   private revision = -1;
-  private hour = NaN;
+  private fraction = NaN;
 
-  constructor(bytes: ArrayBuffer, inverse: Matrix4, sky: SkySystem, world?: StaticWorld) {
+  constructor(bytes: ArrayBuffer, inverse: Matrix4, sky: SkySystem) {
     const t = readTransfer(new Uint8Array(bytes)),
       n = t.keys.length;
     const local = inverse.clone();
@@ -240,14 +200,7 @@ export class SkyTransfer {
     this.mean = t.mean;
     this.table = projectClock(t);
     const access = skyAccess(t);
-    this.chart = plane(
-      makeChartIndex(
-        t,
-        WIDTH,
-        access,
-        world ? chartGutters(t, world, local) : new Map<number, GutterCell[]>()
-      )
-    );
+    this.chart = plane(makeChartIndex(t, WIDTH, access));
     this.features = features(t);
     this.cones = cones(t, sky.envEquirect.width, sky.envEquirect.height);
     this.resolved = new StorageTexture(WIDTH, height(2 * n));
@@ -302,18 +255,10 @@ export class SkyTransfer {
     })()
       .compute(n)
       .setName('Decode world solar bounce');
-    this.volume = new TransferVolume(
-      t,
-      this.resolved,
-      this.sectors,
-      WIDTH,
-      access,
-      this.basis,
-      this.sun
-    );
+    this.volume = new TransferVolume(t, this.resolved, this.sectors, access, this.basis, this.sun);
     this.view = new ViewSkyProbe(this, sky);
   }
-  update(renderer: Renderer, sky: SkySystem, world?: StaticWorld, camera?: Vector3): void {
+  update(renderer: Renderer, sky: SkySystem): void {
     const h = this.hours,
       hour = sky.hour;
     let j = this.interval;
@@ -346,16 +291,16 @@ export class SkyTransfer {
       }
     }
     const u = j < 0 ? 0 : (hour - h[j - 1]) / (h[j] - h[j - 1]);
-    const blend = u * u * (3 - 2 * u);
-    this.basis.value.set(1 - blend, blend, u * (1 - u) ** 2, -u * u * (1 - u));
+
     const { color: c, intensity } = sky.sunLight;
     const beam = this.sun.value,
       r = c.r * intensity,
       g = c.g * intensity,
       b = c.b * intensity;
-    const liveChanged = hour !== this.hour || r !== beam.x || g !== beam.y || b !== beam.z;
-    this.hour = hour;
-    beam.set(r, g, b);
+    const delta = Math.max(Math.abs(r - beam.x), Math.abs(g - beam.y), Math.abs(b - beam.z));
+    const liveChanged =
+      delta > 0.005 * Math.max(r, g, b, beam.x, beam.y, beam.z) ||
+      (intensity > 0 && Math.abs(u - this.fraction) >= 0.005);
     const work = this.dispatch;
     work.length = 0;
     if (changed) work.push(this.bounceKernel);
@@ -364,10 +309,15 @@ export class SkyTransfer {
       this.revision = sky.envRevision;
       work.push(this.sectorKernel, this.skyKernel);
     }
-    if (skyChanged || changed || liveChanged) {
+    const dirty = skyChanged || liveChanged || (changed && intensity > 0);
+    if (dirty) {
+      const blend = u * u * (3 - 2 * u);
+      this.basis.value.set(1 - blend, blend, u * (1 - u) ** 2, -u * u * (1 - u));
+      beam.set(r, g, b);
+      this.fraction = u;
       work.push(this.volume.copy, this.volume.kernel);
     }
-    if (world && camera) this.view.prepare(work, world, camera, sky);
+    this.view.prepare(work, sky, dirty);
     if (work.length) void renderer.compute(work);
   }
   sample(position: Node<'vec3'>, normal: Node<'vec3'>, ambient: Node<'vec3'>): Node<'vec4'> {
@@ -375,7 +325,7 @@ export class SkyTransfer {
     return chartSample({
       air,
       s: air,
-      origin: uniform(this.volume.origin),
+      origin: vec3(this.volume.origin),
       depth: this.volume.depth,
       chart: texture(this.chart),
       p: this.inverse.mul(vec4(position, 1)).xyz,

@@ -5,6 +5,7 @@ import { chartKey } from '../../src/core/sky-transfer-grid.ts';
  * rare paths which find small windows across all receivers seeing a surface. */
 export interface IncidentCache {
   keys: Uint32Array;
+  pilot: Uint8Array;
   radiusSq: Float32Array;
   inverse: number[];
   sky: Float32Array;
@@ -16,7 +17,7 @@ export function incidentLookup(
 ): (x: number, y: number, z: number, nx: number, ny: number, nz: number) => number {
   const ids = new Map<number, number>();
   cache.keys.forEach((key, i): void => {
-    ids.set(key, i);
+    if (!ids.has(key)) ids.set(key, i);
   });
   const M = cache.inverse,
     p = new Float64Array(3),

@@ -2,9 +2,10 @@ import {
   SCATTER_AZ,
   SCATTER_Y,
   SCATTER_BINS,
-  SCATTER_BYTES,
+  encodeScatter,
+  encodeOct,
 } from '../../src/core/sky-transfer-grid.ts';
-import { HOURS, LOBES } from '../lib/transfer-constants.ts';
+import { HOURS, LOBES } from '../../src/core/sky-transfer-grid.ts';
 import { apertureSky } from './transfer-aperture.ts';
 import { hitPatch, type AtlasLayout } from './transfer-atlas.ts';
 import type { EmitterCurves } from './transfer-curves.ts';
@@ -16,16 +17,18 @@ const TRACE_RANGE = 1000;
 const SMALL_APERTURE = Math.PI / 8;
 const MIN_BOUNCE = 1e-5;
 const SPARSE = 1024;
+const EXACT = 4; // The first pass integrated and stored the aperture cones.
+const MID = 4096;
 const DENSE = 12288;
 /** Equal-solid-angle Fibonacci quadrature, ordered by octant and angular tile
  * for cache locality. Reordering changes neither directions nor their weights. */
-function sphere(rays: number): Float64Array {
+function sphere(rays: number, phase = 0.737): Float64Array {
   const out = new Float64Array(4 * rays),
     order = new Uint32Array(rays),
     keys = new Uint32Array(rays);
   for (let i = 0; i < rays; i++) {
     const y = ((i + 0.5) * 2) / rays - 1,
-      a = i * 2.399963229728653 + 0.737,
+      a = i * 2.399963229728653 + phase,
       r = Math.sqrt(1 - y * y),
       x = r * Math.cos(a),
       z = r * Math.sin(a);
@@ -62,7 +65,7 @@ function coneEncoder(out: DataView): (bins: Float64Array, row: number, rays: num
         const len = Math.hypot(bins[j], bins[j + 1], bins[j + 2]);
         for (let a = 0; a < 3; a++) unit[j + a] = bins[j + a] / len;
       }
-    s.fill(0); // A closed receiver must not inherit the preceding fit's lobes.
+
     if (active.length) {
       for (let k = 0; k < LOBES; k++) {
         let best = 0;
@@ -102,10 +105,8 @@ function coneEncoder(out: DataView): (bins: Float64Array, row: number, rays: num
     }
     for (let k = 0; k < LOBES; k++) {
       const j = 5 * k,
-        len = Math.abs(s[j]) + Math.abs(s[j + 1]) + Math.abs(s[j + 2]) || 1;
-      const off = (row * LOBES + k) * 6;
-      out.setUint8(off, Math.round(127.5 * (1 + s[j] / len)));
-      out.setUint8(off + 1, Math.round(127.5 * (1 + s[j + 2] / len)));
+        off = (row * LOBES + k) * 6;
+      out.setUint16(off, encodeOct(s[j], s[j + 1], s[j + 2]), true);
       out.setUint16(off + 2, Math.round((65535 * s[j + 4]) / (rays / 2)), true);
       out.setFloat16(off + 4, s[j + 3] * ((4 * Math.PI) / rays), true);
     }
@@ -128,8 +129,8 @@ export function receiverTracer(
   const aperture = apertureSky(tree),
     intersect = firstHit(tree, TRACE_RANGE),
     sparse = sphere(SPARSE),
-    mid = sphere(2048),
-    broad = sphere(4096),
+    mid = sphere(MID - SPARSE, 2.19),
+    broad = sphere(MID),
     dense = sphere(DENSE);
   const base = palette.values.length / HOURS,
     lookup = final ? incidentLookup(cache, rows.frames) : null;
@@ -146,20 +147,11 @@ export function receiverTracer(
   // Sample the rendering equation in reverse. Direct sky and the first solar
   // reflection use every primary ray. Continue a stratified subset at hits;
   // cosine sampling cancels the Lambertian cosine and π at subsequent vertices.
-  const randomDirs = new Float32Array(3 * 8192);
-  for (let i = 0; i < 8192; i++) {
-    const y = (i + 0.5) / 4096 - 1,
-      r = Math.sqrt(1 - y * y),
-      a = 2.399963229728653 * i;
-    randomDirs.set([r * Math.cos(a), y, r * Math.sin(a)], 3 * i);
-  }
-  function gather(row: number, rays: number, dirs: Float64Array, stride: number): number {
-    sums.fill(0);
-    bins.fill(0);
-    reflected.fill(0);
+  const randomDirs = sphere(8192);
+  let invDistance = 0;
+  function gather(row: number, dirs: Float64Array, stride: number): number {
     let used = 0,
-      sky = 0,
-      invDistance = 0;
+      sky = 0;
     const i = row * 6,
       f = rows.frames,
       x = f[i],
@@ -167,8 +159,7 @@ export function receiverTracer(
       z = f[i + 2],
       nx = f[i + 3],
       ny = f[i + 4],
-      nz = f[i + 5],
-      area = (4 * Math.PI) / rays;
+      nz = f[i + 5];
     for (let j = 0; j < dirs.length; j += 4) {
       const dx = dirs[j],
         dy = dirs[j + 1],
@@ -183,9 +174,12 @@ export function receiverTracer(
           vx = dx,
           vy = dy,
           vz = dz,
-          throughput = cos * area;
-        // Decorrelate adjacent receivers; reconstruction then averages independent paths.
-        let seed = Math.imul((j >>> 2) + 1, 0x9e3779b1) ^ Math.imul(row + 1, 0x85ebca77);
+          throughput = cos;
+        // Common directions on neighbouring sheets reduce noise in *differences*
+        // without averaging across contacts. Keep the two pass streams distinct.
+        let seed =
+          Math.imul((j >>> 2) + 1, 0x9e3779b1) ^
+          (final ? 0x85ebca77 : Math.imul(row + 1, 0x27d4eb2d));
         for (let bounce = 0; ; bounce++) {
           px += hit.distance * vx;
           py += hit.distance * vy;
@@ -199,10 +193,6 @@ export function receiverTracer(
           if (id >= 0) {
             if (weights[id] === 0) touched[used++] = id;
             weights[id] += throughput;
-          }
-          if (bounce === 0) {
-            if ((j >>> 2) % stride !== 0) break;
-            throughput *= stride;
           }
           throughput *= reflectance[tr];
           const sign = hit.back ? -1 : 1,
@@ -218,6 +208,10 @@ export function receiverTracer(
               break;
             }
           }
+          if (bounce === 0) {
+            if ((j >>> 2) % stride !== 0) break;
+            throughput *= stride;
+          }
           seed = Math.imul(seed ^ (seed >>> 16), 0x21f0aaad);
           seed = Math.imul(seed ^ (seed >>> 15), 0x735a2d97);
           seed ^= seed >>> 15;
@@ -225,7 +219,7 @@ export function receiverTracer(
             if (seed >= 0) break;
             throughput *= 2;
           }
-          const k = 3 * ((seed >>> 12) & 8191);
+          const k = 4 * ((seed >>> 12) & 8191);
           // Normal plus uniform sphere direction, normalized, is cosine distributed.
           vx = hx + randomDirs[k];
           vy = hy + randomDirs[k + 1];
@@ -272,56 +266,77 @@ export function receiverTracer(
         for (let b = 0; b < SCATTER_BINS; b++) reflected[b] += w * cache.sky[r * SCATTER_BINS + b];
       }
     }
-    // Irradiance changes fastest near contacts. Bound cache reuse by the
-    // cosine-weighted harmonic hit distance (Ward's irradiance-cache radius).
-    if (!final) cache.radiusSq[row] = Math.min(0.7, (0.15 * Math.PI) / (area * invDistance)) ** 2;
-    return sky * area;
+    return sky;
   }
   return (row): void => {
-    const sky = gather(row, SPARSE, sparse, final ? 4 : 2);
+    sums.fill(0);
+    bins.fill(0);
+    reflected.fill(0);
+    invDistance = 0;
+    // The first pass already measured primary visibility. Pick the final budget
+    // from that observation rather than dispatching and discarding a pilot.
+    let rays = SPARSE,
+      sky: number,
+      enclosed = false,
+      bounced = false;
+    if (final) {
+      const pilot = cache.pilot[row] & 3;
+      enclosed = pilot === 3;
+      rays = pilot >= 2 ? DENSE : pilot === 1 ? MID : SPARSE;
+      sky = gather(row, rays === DENSE ? dense : rays === MID ? broad : sparse, enclosed ? 2 : 4);
+    } else {
+      sky = gather(row, sparse, 2);
+      const visibility = (sky * 4 * Math.PI) / SPARSE,
+        peak = (Math.max(...sums) * 4 * Math.PI) / SPARSE;
+      enclosed = visibility < 0.05 && peak < 0.015;
+      bounced =
+        peak > MIN_BOUNCE ||
+        reflected.some((v): boolean => (v * 4 * Math.PI) / SPARSE > MIN_BOUNCE);
+      cache.pilot[row] =
+        visibility < SMALL_APERTURE && (sky > 0 || bounced)
+          ? enclosed
+            ? 3
+            : visibility < 0.05
+              ? 2
+              : 1
+          : 0;
+      if (enclosed && (sky > 0 || bounced)) {
+        sky += gather(row, mid, 2);
+        rays = MID;
+      }
+    }
+    const area = (4 * Math.PI) / rays;
+    for (let k = 0; k < HOURS; k++) sums[k] *= area;
+    for (let k = 0; k < SCATTER_BINS; k++) reflected[k] *= area;
+    if (final)
+      bounced =
+        sums.some((v): boolean => v > MIN_BOUNCE) || reflected.some((v): boolean => v > MIN_BOUNCE);
+    const exact =
+      !(cache.pilot[row] & EXACT) &&
+      sky * area < 0.05 &&
+      (sky > 0 || bounced) &&
+      rows.frames[6 * row + 4] > -0.999999 &&
+      aperture(rows.frames, 6 * row, apertureBins);
+    if (exact) {
+      cones(apertureBins, row, 4 * Math.PI);
+      cache.pilot[row] |= EXACT;
+    }
     if (!final) {
-      const budget =
-        sky < 0.05 &&
-        Math.max(...sums) < 0.015 &&
-        (sky > 0 || sums.some((v): boolean => v > MIN_BOUNCE))
-          ? 2048
-          : SPARSE;
-      if (budget > SPARSE) gather(row, budget, mid, 2);
-      // Keep the full incident sky at a hit: not just the reflected part.
+      const direct = exact ? apertureBins : bins,
+        solid = exact ? 1 : area;
+      cache.radiusSq[row] = Math.min(0.7, (0.15 * Math.PI) / (area * invDistance)) ** 2;
       for (let b = 0; b < 512; b++) {
         const y = (Math.floor(b / 32) + 0.5) / 16,
           a = ((b % 32) + 16) % 32;
         reflected[Math.floor(y * SCATTER_Y) * SCATTER_AZ + Math.floor((a * SCATTER_AZ) / 32)] +=
-          bins[5 * b + 3] * ((4 * Math.PI) / budget);
+          direct[5 * b + 3] * solid;
       }
       cache.sky.set(reflected, row * SCATTER_BINS);
       cache.curves.set(sums, row * HOURS);
       return;
     }
-    const refine = sky < SMALL_APERTURE && (sky > 0 || sums.some((v): boolean => v > MIN_BOUNCE));
-    const enclosed = sky < 0.05 && Math.max(...sums) < 0.015;
-    // A closed sky hemisphere may still see a thin sunlit strip on the ground.
-    // A bright noon peak alone does not make its sunset response well-sampled.
-    const rays = refine ? (sky < 0.05 ? DENSE : 4096) : SPARSE;
-    if (refine) gather(row, rays, rays === DENSE ? dense : broad, enclosed ? 2 : 4);
-    const peak = Math.max(...reflected),
-      o = row * SCATTER_BYTES;
-    scatterView.setFloat16(o + SCATTER_BYTES - 2, peak, true);
-    if (peak > 0)
-      for (let k = 0; k < SCATTER_BINS; k++)
-        rows.scatter[o + (k >> 1)] |=
-          Math.round(15 * Math.sqrt(reflected[k] / peak)) << ((k & 1) * 4);
+    encodeScatter(scatterView, row, reflected);
     rows.curves.set(sums, row * HOURS);
-    if (
-      sky < 0.05 &&
-      (sky > 0 ||
-        (enclosed &&
-          (sums.some((v): boolean => v > MIN_BOUNCE) ||
-            reflected.some((v): boolean => v > MIN_BOUNCE)))) &&
-      rows.frames[6 * row + 4] > -0.999999 &&
-      aperture(rows.frames, 6 * row, apertureBins)
-    ) {
-      cones(apertureBins, row, 4 * Math.PI); // aperture moments already include solid angle
-    } else cones(bins, row, rays);
+    if (!(cache.pilot[row] & EXACT)) cones(bins, row, rays);
   };
 }

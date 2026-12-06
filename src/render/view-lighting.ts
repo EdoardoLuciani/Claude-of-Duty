@@ -1,13 +1,11 @@
 import type { EngineContext } from '../core/context.ts';
 import type { RenderSystem } from './index-webgpu.ts';
 
-export const VIEW_LIGHTING = Object.freeze({
-  practicalCount: 2,
-});
+export const VIEW_PRACTICALS = 2;
 
 const NO_PRACTICALS: readonly never[] = [];
 
-type ViewLightingContext = Pick<EngineContext, 'camera' | 'scene' | 'viewScene' | 'get' | 'peek'>;
+type ViewLightingContext = Pick<EngineContext, 'camera' | 'scene' | 'viewScene' | 'peek'>;
 type RenderLightingState = Pick<
   RenderSystem,
   '_key' | 'viewSun' | 'viewPracticals' | '_viewLightPosition' | 'sunDir'

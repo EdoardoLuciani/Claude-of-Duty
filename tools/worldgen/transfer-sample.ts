@@ -1,9 +1,11 @@
 import { Matrix4 } from 'three';
 
-import { SCATTER_BYTES, SCATTER_BINS } from '../../src/core/sky-transfer-grid.ts';
+import { encodeOct, SCATTER_BYTES, SCATTER_BINS } from '../../src/core/sky-transfer-grid.ts';
+import { HOURS, LOBES } from '../../src/core/sky-transfer-grid.ts';
 import type { StaticWorld } from '../../src/physics/bvh.ts';
-import { HOURS, LOBES, type Region } from '../lib/transfer-constants.ts';
-import { type AtlasLayout, emitterFootprints, makeAtlas, REFLECTANCE } from './transfer-atlas.ts';
+import { REFLECTANCE } from '../../src/physics/diffuse-reflectance.ts';
+import { type AtlasLayout, emitterFootprints, makeAtlas } from './transfer-atlas.ts';
+import { type Region } from './transfer-charts.ts';
 import { chartNodes, chartOrigin } from './transfer-charts.ts';
 import { type EmitterCurves, emitterCurves } from './transfer-curves.ts';
 import { runJobs, shareGeometry } from './transfer-jobs.ts';
@@ -14,6 +16,7 @@ import { supportTracer } from './transfer-support.ts';
 
 export interface TraceField {
   keys: Uint32Array;
+  clips: Uint32Array;
   depth: Int16Array;
   normals: Uint8Array;
   surface: Uint8Array;
@@ -34,6 +37,10 @@ export async function sampleTransfer(
     console.log(`[transfer] ${stage}: ${((performance.now() - started) / 1000).toFixed(2)}s`);
     started = performance.now();
   };
+  const o = chartOrigin(bounds),
+    placement = new Matrix4()
+      .fromArray(transform)
+      .multiply(new Matrix4().makeTranslation(o[0], o[1], o[2]));
   let layout: AtlasLayout, palette: EmitterCurves, nodes: ReturnType<typeof chartNodes>;
   {
     const atlas = makeAtlas(w),
@@ -41,10 +48,6 @@ export async function sampleTransfer(
       geometry = await shareGeometry(w);
     layout = { layouts: atlas.layouts, address: atlas.address };
     const prepared = runJobs({ kind: 'footprints', geometry, atlas: layout, samples });
-    const o = chartOrigin(bounds),
-      placement = new Matrix4()
-        .fromArray(transform)
-        .multiply(new Matrix4().makeTranslation(o[0], o[1], o[2]));
     const shift = (r: Region): Region => [
       r[0] - o[0],
       r[1] - o[1],
@@ -63,6 +66,8 @@ export async function sampleTransfer(
   // The dense emitter clocks and quadrature points are no longer live. Reclaim
   // their shared backing stores before constructing the receiver acceleration tree.
   Bun.gc(true);
+  const clipped = nodes.filter((q): boolean => !!q.source);
+  nodes = nodes.filter((q): boolean => !q.source);
   const tree = makeRayTree(w),
     n = nodes.length;
   log(`ray tree and ${palette.values.length / HOURS} distinct emitter curves`);
@@ -83,26 +88,19 @@ export async function sampleTransfer(
   for (const [i, p] of nodes.entries()) {
     frames.set([p.x, p.y, p.z, p.nx, p.ny, p.nz], 6 * i);
     keys[i] = p.key;
-    support[i] = traceSupport(p.key >>> 29, p.x, p.y, p.z, p.nx, p.ny, p.nz);
+
     depth[i] = Math.round(32767 * p.depth);
     surface[i] = p.surface;
-    const l1 = Math.abs(p.nx) + Math.abs(p.ny) + Math.abs(p.nz),
-      x = p.nx / l1,
-      z = p.nz / l1;
-    normals[i] = Math.round(127.5 * (1 + (p.ny < 0 ? (1 - Math.abs(z)) * (x < 0 ? -1 : 1) : x)));
-    normals[n + i] = Math.round(
-      127.5 * (1 + (p.ny < 0 ? (1 - Math.abs(x)) * (z < 0 ? -1 : 1) : z))
-    );
+    const oct = encodeOct(p.nx, p.ny, p.nz);
+    normals[i] = oct & 255;
+    normals[n + i] = oct >> 8;
   }
-  nodes.length = 0;
-  const origin = chartOrigin(bounds);
+
   const cache = {
     keys,
     radiusSq: shared(Float32Array, n),
-    inverse: new Matrix4()
-      .makeTranslation(-origin[0], -origin[1], -origin[2])
-      .multiply(new Matrix4().fromArray(transform).invert())
-      .toArray(),
+    inverse: placement.invert().toArray(),
+    pilot: shared(Uint8Array, n),
     sky: shared(Float32Array, n * SCATTER_BINS),
     curves: shared(Float32Array, n * HOURS),
   };
@@ -116,11 +114,33 @@ export async function sampleTransfer(
     reflectance,
     receivers: { frames, curves, sky, scatter },
   };
-  await runJobs({ ...job, final: false });
+  const first = runJobs({ ...job, final: false });
+  for (const [i, p] of nodes.entries())
+    support[i] = p.support ?? traceSupport(p.key >>> 29, p.x, p.y, p.z, p.nx, p.ny, p.nz);
+  const indices = new Map(nodes.map((q, i): [typeof q, number] => [q, i]));
+  const clips = new Uint32Array(3 * clipped.length);
+  for (const [i, p] of clipped.entries()) {
+    const id = indices.get(p.source!)!;
+    clips.set(
+      [
+        p.key,
+        id,
+        (Math.round(32767 * p.depth) & 65535) |
+          ((p.support ?? traceSupport(p.key >>> 29, p.x, p.y, p.z, p.nx, p.ny, p.nz)) << 16),
+      ],
+      3 * i
+    );
+  }
+  console.log('[transfer] clipped chart bindings', clipped.length, 'transport sites', n);
+  indices.clear();
+  clipped.length = 0;
+  nodes.length = 0;
+  await first;
   log('estimate incident field');
   await runJobs({ ...job, final: true });
   log('direct sky and multiple-scattering gather');
-  const field = { keys, depth, normals, surface, support, sky, curves, scatter };
+  const field = { keys, clips, depth, normals, surface, support, sky, curves, scatter };
+
   poolReflections(field, cache.radiusSq, frames);
   return field;
 }

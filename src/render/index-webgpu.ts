@@ -42,7 +42,7 @@ import { createHdrMeter } from './meter-webgpu.ts';
 import { SkyTransfer } from './sky-transfer.ts';
 import { StaticShadowPass } from './static-shadows-webgpu.ts';
 import type { StaticShadowCaster } from './static-shadows-webgpu.ts';
-import { VIEW_LIGHTING, updateViewLighting } from './view-lighting.ts';
+import { VIEW_PRACTICALS, updateViewLighting } from './view-lighting.ts';
 import { warmFrame } from './warm-frame.ts';
 import { compilePipelinesAsync } from './webgpu-device.ts';
 import { createWebGpuRenderer } from './webgpu-device.ts';
@@ -138,7 +138,7 @@ export class RenderSystem {
     this.viewSun.castShadow = true;
     this.viewSun.shadow.shadowNode = this._cascadeReceiver.visibility(positionWorld, 0);
     this.viewPracticals = Array.from(
-      { length: VIEW_LIGHTING.practicalCount },
+      { length: VIEW_PRACTICALS },
       (): { light: PointLight; source: null; score: number } => {
         const light = new PointLight(0xffffff, 0);
         light.name = 'ow-view-practical';
@@ -290,12 +290,7 @@ export class RenderSystem {
   }
 
   private _resolveIndirect(): void {
-    this.indirect.transfer?.update(
-      this.renderer,
-      this.ctx.get('sky'),
-      this.ctx.peek('physics')?.staticWorld,
-      this.ctx.camera.position
-    );
+    this.indirect.transfer?.update(this.renderer, this.ctx.get('sky'));
   }
 
   render(ctx: EngineContext): void {
@@ -384,12 +379,7 @@ export class RenderSystem {
     this._staticCasters = casters;
   }
   setSkyTransfer(bytes: ArrayBuffer, inverse: Matrix4): void {
-    this.indirect.transfer = new SkyTransfer(
-      bytes,
-      inverse,
-      this.ctx.get('sky'),
-      this.ctx.peek('physics')?.staticWorld
-    );
+    this.indirect.transfer = new SkyTransfer(bytes, inverse, this.ctx.get('sky'));
   }
   setEnvMap(texture: Texture): void {
     this.ctx.scene.environment = texture;

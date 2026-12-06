@@ -57,10 +57,8 @@ export async function captureIndirect(e: Engine, whiteLux: number): Promise<stri
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext('2d')!;
-    const image = ctx.createImageData(w, h),
-      stride = pixels.length === w * h * 4 ? w * 4 : Math.ceil((w * 4) / 256) * 256;
-    for (let y = 0; y < h; y++)
-      image.data.set(pixels.subarray(y * stride, y * stride + 4 * w), 4 * w * y);
+    const image = ctx.createImageData(w, h);
+    image.data.set(pixels);
     ctx.putImageData(image, 0, 0);
     return canvas.toDataURL('image/png').split(',')[1];
   } finally {

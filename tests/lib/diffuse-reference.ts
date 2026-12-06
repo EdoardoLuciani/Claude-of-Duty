@@ -1,4 +1,5 @@
 import { Rng } from '../../src/core/rng.ts';
+import { basis } from '../../src/fx/util.ts';
 import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { REFLECTANCE } from '../../src/physics/diffuse-reflectance.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
@@ -49,7 +50,8 @@ export function reference(
     means = new Float64Array(m),
     m2 = new Float64Array(m),
     ci = new Float64Array(m);
-  const batchSize = 4096;
+  const frame = { tx: 0, ty: 0, tz: 0, bx: 0, by: 0, bz: 0 },
+    batchSize = 4096;
   for (let batch = 1; batch <= 4096; batch++) {
     const rng = new Rng(Math.imul(batch, 2654435761) >>> 0);
     sums.fill(0);
@@ -58,18 +60,16 @@ export function reference(
         [nx, ny, nz] = probe.normal,
         beta = Math.PI;
       for (let depth = 0; ; depth++) {
-        // Rotate a cosine sample into the current shading frame (Frisvad basis).
+        // Rotate a cosine sample into the current shading frame.
         const r = Math.sqrt(rng.float()),
           a = 2 * Math.PI * rng.float(),
           s = r * Math.cos(a),
           t = r * Math.sin(a),
           c = Math.sqrt(1 - r * r);
-        const sign = nz >= 0 ? 1 : -1,
-          inv = -1 / (sign + nz),
-          b = nx * ny * inv;
-        const dx = (1 + sign * nx * nx * inv) * s + b * t + nx * c,
-          dy = sign * b * s + (sign + ny * ny * inv) * t + ny * c,
-          dz = -sign * nx * s - ny * t + nz * c;
+        const { tx, ty, tz, bx, by, bz } = basis(frame, nx, ny, nz);
+        const dx = tx * s + bx * t + nx * c,
+          dy = ty * s + by * t + ny * c,
+          dz = tz * s + bz * t + nz * c;
         x += nx * 0.001;
         y += ny * 0.001;
         z += nz * 0.001;

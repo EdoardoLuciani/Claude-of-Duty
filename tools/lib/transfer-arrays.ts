@@ -4,4 +4,3 @@ export function packArrays(planes: ArrayBufferView[]): Buffer {
     planes.map((p): Buffer => Buffer.from(p.buffer, p.byteOffset, p.byteLength))
   );
 }
-export { arrayReader } from '../../src/core/packed-planes.ts';

@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 
-import { BoxGeometry, Group, Matrix4, Mesh } from 'three';
+import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh } from 'three';
 
+import { HOURS } from '../../src/core/sky-transfer-grid.ts';
+import { chartKey } from '../../src/core/sky-transfer-grid.ts';
+import { REFLECTANCE } from '../../src/physics/diffuse-reflectance.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
-import { HOURS } from '../../tools/lib/transfer-constants.ts';
 import { apertureSky } from '../../tools/worldgen/transfer-aperture.ts';
 import {
   emitterFootprints,
@@ -12,8 +14,8 @@ import {
   POINT_STRIDE,
   footprintPreparer,
   NORMAL_BIAS,
-  REFLECTANCE,
 } from '../../tools/worldgen/transfer-atlas.ts';
+import { chartNodes } from '../../tools/worldgen/transfer-charts.ts';
 import { firstHit, makeRayTree } from '../../tools/worldgen/transfer-ray-tree.ts';
 import { shadowRaster } from '../../tools/worldgen/transfer-shadow.ts';
 import { supportTracer } from '../../tools/worldgen/transfer-support.ts';
@@ -96,6 +98,26 @@ assert(
 );
 assert((inside & 15) === 0, 'back-face exit may not prolong a receiver through the thin wall');
 
+// The incomplete cell belongs to a single triangle, not a two-triangle
+// box. Its two off-mesh addresses must resolve to points on this sheet.
+const triangle = new BufferGeometry().setAttribute(
+  'position',
+  new Float32BufferAttribute([-0.1, 0.2, -0.1, -0.1, 0.2, 1.3, 0.85, 0.2, -0.1], 3)
+);
+const sheet = new Group().add(new Mesh(triangle)),
+  corners = chartNodes(
+    physicsFor(sheet).staticWorld,
+    new Matrix4().elements,
+    [-1, 0, -1, 2, 1, 2],
+    []
+  );
+for (const v of [0, 1]) {
+  const clipped = corners.find((q): boolean => q.key === chartKey(2, 0, 4, v * 4));
+  assert(
+    clipped && clipped.x <= 0.851 && Math.abs(clipped.y - 0.203) < 1e-5,
+    'cut cell must gather on the triangle, not at its exterior lattice address'
+  );
+}
 // A horizontal slit much narrower than one degree. For the front-facing
 // receiver its projected solid angle is integral[z²/r⁴ dx dy]. Translate
 // the slit vertically: a fixed elevation lattice can miss it altogether.

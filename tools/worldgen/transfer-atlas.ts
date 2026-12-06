@@ -1,6 +1,5 @@
+import { HOURS } from '../../src/core/sky-transfer-grid.ts';
 import type { StaticWorld } from '../../src/physics/bvh.ts';
-export { REFLECTANCE } from '../../src/physics/diffuse-reflectance.ts';
-import { HOURS } from '../lib/transfer-constants.ts';
 import { shared } from './transfer-shared.ts';
 
 export const NORMAL_BIAS = 0.025;
