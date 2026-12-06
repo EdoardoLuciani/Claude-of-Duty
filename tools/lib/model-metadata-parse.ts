@@ -216,8 +216,8 @@ export function parseWorldManifest(value: unknown): WorldManifest {
         position: vec3(light.position),
         color: vec3(light.color),
         range: number(light.range),
-        day: number(light.day),
-        night: number(light.night),
+        dayCd: number(light.dayCd),
+        nightCd: number(light.nightCd),
       };
     }),
     buildings: optional(source.buildings, (value): WorldBuilding[] =>

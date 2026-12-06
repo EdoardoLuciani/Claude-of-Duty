@@ -60,8 +60,8 @@ export function worldMetadata(A: Assembler, buildings: BuildingInfo[]): BuildMet
       position: worldPosition(A, entry),
       color: warm,
       range: 13,
-      day: 5,
-      night: 22,
+      dayCd: 41_500,
+      nightCd: 182_600,
     }));
   lights.push(
     ...A.lampAnchors.map((entry, index): (typeof lights)[number] => ({
@@ -70,8 +70,8 @@ export function worldMetadata(A: Assembler, buildings: BuildingInfo[]): BuildMet
       position: worldPosition(A, entry, -0.12),
       color: amber,
       range: 22,
-      day: 0,
-      night: 14,
+      dayCd: 0,
+      nightCd: 107_930,
     }))
   );
 
