@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto';
 
 import { isRecord } from '../../src/core/guards.ts';
+import { SYNTHESIS_WEIGHTS, TILES } from '../../src/core/sky-transfer-bounce.ts';
 import {
-  PATCHES,
-  WORDS,
   readTransfer,
   HEADER,
   VERSION,
@@ -76,6 +75,24 @@ function columns(
   for (let c = 0; c < stride; c++) for (let i = 0; i < n; i++) out[c * n + i] = raw[i * stride + c];
   return out;
 }
+// Group centre-delta nibbles but keep the sparse upper detail byte intact;
+// splitting every bit into its own plane was slower and compressed worse.
+function packBounce(codes: Uint16Array): Uint8Array {
+  const out = new Uint8Array(codes.byteLength),
+    pairs = codes.length / 2;
+  for (let i = 0; i < codes.length; i++) {
+    const word = codes[i],
+      prev = i % TILES ? codes[i - 1] & 63 : 0;
+    const d = (((word & 63) - prev + 32) & 63) - 32,
+      v = (word & ~63) | ((d << 1) ^ (d >> 31));
+    const j = i >> 1,
+      shift = 4 * (i & 1);
+    out[j] |= (v & 15) << shift;
+    out[pairs + j] |= ((v >> 4) & 15) << shift;
+    out[codes.length + i] = v >> 8;
+  }
+  return out;
+}
 export function writeTransfer(t: Transfer): Buffer {
   const metadata = Buffer.from(JSON.stringify(t.inputs)),
     n = t.keys.length;
@@ -133,9 +150,9 @@ export function writeTransfer(t: Transfer): Buffer {
     columns(t.clips, 12),
     t.origin,
     t.hours,
-    t.table,
+    t.weights,
     columns(t.gain, 2),
-    t.codes,
+    packBounce(t.codes),
     t.keys.map((key, i): number => key - (i ? t.keys[i - 1] : 0)),
     columns(t.depth, 2),
     t.normals,
@@ -147,8 +164,8 @@ export function writeTransfer(t: Transfer): Buffer {
 }
 export function validateTransfer(bytes: Uint8Array, expected: TransferInputs): Transfer {
   const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const nodeBytes = 4 + 2 + 2 + 1 + 2 + 6 * LOBES + SCATTER_BYTES + 2 + PATCHES;
-  const sharedBytes = 12 + 4 * HOURS + 2 * HOURS * WORDS;
+  const nodeBytes = 4 + 2 + 2 + 1 + 2 + 6 * LOBES + SCATTER_BYTES + 2 + 2 * TILES;
+  const sharedBytes = 12 + 4 * HOURS + 2 * SYNTHESIS_WEIGHTS;
   check(
     bytes.length >= HEADER && b.toString('ascii', 0, 4) === 'SKYT' && b.readUInt32LE(4) === VERSION,
     'header'
@@ -176,10 +193,7 @@ export function validateTransfer(bytes: Uint8Array, expected: TransferInputs): T
     hours.every((h, i): boolean => h >= 0 && h <= 24 && (!i || h > hours[i - 1])),
     'clock'
   );
-  check(
-    field.table.every((w): boolean => w >= 0 && Number.isFinite(w)),
-    'bounce table'
-  );
+  check(field.weights.every(Number.isFinite), 'bounce decoder weights');
   const areas = new Uint16Array(sky.buffer),
     weights = new Float16Array(sky.buffer);
   for (let i = 0; i < n; i++) {

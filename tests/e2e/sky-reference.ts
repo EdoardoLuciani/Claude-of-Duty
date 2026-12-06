@@ -50,6 +50,7 @@ const browser = await launchChromium(),
     paths: number;
   }[] = [];
 try {
+  const timeDecode = process.argv.includes('--time-decode');
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
   collectBrowserErrors(page, errors);
   for (const [map, rays] of [
@@ -121,6 +122,42 @@ try {
         beam: data.beam * SCENE_LUX,
       });
       measured.push(data.values);
+      if (timeDecode && hour === 12) {
+        // Time only the already-bound four-knot dispatch. Don't count sky cones,
+        // the air volume, JS submission, shader compilation or readback latency.
+        const timings = await page.evaluate(async (): Promise<number[]> => {
+          const render = window.__ENGINE__!.ctx.get('render'),
+            renderer = render.renderer,
+            backend = renderer.backend;
+          if (
+            !('device' in backend) ||
+            !(backend.device instanceof GPUDevice) ||
+            !backend.device.features.has('timestamp-query') ||
+            !('trackTimestamp' in backend)
+          )
+            throw new Error('native timestamp queries unavailable');
+          await backend.device.queue.onSubmittedWorkDone();
+          const prev = backend.trackTimestamp,
+            samples: number[] = [];
+          try {
+            backend.trackTimestamp = true;
+            for (let i = 0; i < 44; i++) {
+              void renderer.compute(render.indirect.transfer!['bounceKernel']);
+              const ms = await renderer.resolveTimestampsAsync('compute');
+              if (!(ms && ms > 0)) throw new Error('missing decode timestamp');
+              if (i >= 12) samples.push(1000 * ms);
+            }
+          } finally {
+            backend.trackTimestamp = prev;
+          }
+          return samples.sort((a, b): number => a - b);
+        });
+        console.log(
+          map,
+          'noon decode GPU µs (p10, p50, p90)',
+          [0.1, 0.5, 0.9].map((q): number => timings[Math.floor(timings.length * q)])
+        );
+      }
     }
     // Isolate interpolation at both sides of three real clock knots. Keep the sky
     // and beam fixed; the normal frame update would otherwise re-light the map.

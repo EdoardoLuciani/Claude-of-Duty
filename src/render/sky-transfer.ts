@@ -10,7 +10,6 @@ import {
   vec3,
   vec4,
   wgslFn,
-  wgsl,
 } from 'three/tsl';
 import {
   DataTexture,
@@ -19,18 +18,12 @@ import {
   Vector3,
   Vector4,
   type ComputeNode,
-  type Matrix4,
+  Matrix4,
   type Node,
   type Renderer,
 } from 'three/webgpu';
 
-import {
-  PATCH,
-  PATCHES,
-  WORDS,
-  readTransfer,
-  type TransferField,
-} from '../core/sky-transfer-format.ts';
+import { readTransfer, type TransferField } from '../core/sky-transfer-format.ts';
 import {
   HOURS,
   LOBES,
@@ -42,6 +35,7 @@ import {
   decodeOct,
 } from '../core/sky-transfer-grid.ts';
 import type { SkySystem } from '../sky/index.ts';
+import { bouncePlane, resolveBounce } from './sky-transfer-bounce.ts';
 import { chartSample, makeChartIndex } from './sky-transfer-charts.ts';
 import { WIDTH, height, plane, halfPlane, address } from './sky-transfer-plane.ts';
 import { TransferVolume, airGrid } from './sky-transfer-volume.ts';
@@ -117,39 +111,6 @@ const resolveSky = wgslFn(
 }`,
   [address]
 );
-const slope = wgsl(`fn clockSlope(x:f32,y:f32,a:f32,b:f32)->f32 {
-  if(x*y<=0.0){return 0.0;}
-  let w1=2*b+a; let w2=b+2*a;
-  return (w1+w2)*x*y/(w1*y+w2*x);
-}`);
-// Four adjacent knots, decoded together. Store Hermite coefficients once per interval;
-// the material evaluates the exact fractional hour and applies the current solar illuminance.
-const resolveBounce = wgslFn(
-  `fn resolveBounce(id:u32, codes:texture_2d<u32>, table:texture_2d<f32>, gains:texture_2d<f32>, right:i32, spans:vec3f)->vec4f {
-  if(spans.y<=0.0){return vec4f(0);}
-  let gain=textureLoad(gains,transferAddress(id/4u),0)[id%4u];
-  if(gain==0.0){return vec4f(0);}
-  var last=${PATCHES}u; var word=vec4f(0); var s=vec4f(0);
-  for(var k=0u;k<4u;k++){
-    let h=u32(clamp(right-2+i32(k),0,${HOURS - 1}));
-    let tile=h/${PATCH}u;
-    if(tile!=last){
-      let i=id*${PATCHES}u+tile;
-      let packed=textureLoad(codes,transferAddress(i/16u),0)[(i/4u)%4u];
-      let z=extractBits(packed,8u*(i%4u),8u);
-      word=textureLoad(table,transferAddress(tile*${WORDS}u+z),0);
-      last=tile;
-    }
-    s[k]=gain*word[h%${PATCH}u];
-  }
-  let v=s*s; let d=v.z-v.y;
-  if(spans.x==0.0 || spans.z==0.0){return vec4f(v.y,v.z,d,d);}
-  return vec4f(v.y,v.z,spans.y*clockSlope((v.y-v.x)/spans.x,d/spans.y,spans.x,spans.y),
-    spans.y*clockSlope(d/spans.y,(v.w-v.z)/spans.z,spans.y,spans.z));
-}`,
-  [address, slope]
-);
-
 export class SkyTransfer {
   readonly view: ViewSkyProbe;
   private readonly dispatch: ComputeNode[] = [];
@@ -158,7 +119,6 @@ export class SkyTransfer {
   private readonly volume;
   private readonly cones;
   private readonly codes;
-  private readonly table;
   private readonly gains;
   private readonly hours;
   private readonly right = uniform(0, 'int');
@@ -183,10 +143,10 @@ export class SkyTransfer {
     for (let j = 0; j < 3; j++) local.elements[12 + j] -= t.origin[j];
     this.inverse = uniform(local).setGroup(renderGroup);
     this.hours = t.hours;
-    this.table = plane(t.table);
-    const codes = new Uint32Array(WIDTH * height(Math.ceil(t.codes.length / 16)) * 4);
-    new Uint8Array(codes.buffer).set(t.codes);
-    this.codes = plane(codes);
+    this.codes = bouncePlane(t.codes, n);
+    const stride = uniform(Math.ceil(n / 4), 'uint'),
+      weights = uniform(new Matrix4().fromArray(t.weights)),
+      odd = uniform(new Vector4().fromArray(t.weights, 16));
     const gains = halfPlane(Math.ceil(n / 4));
     gains.set(t.gain);
     this.gains = plane(gains);
@@ -240,7 +200,9 @@ export class SkyTransfer {
         resolveBounce({
           id,
           codes: texture(this.codes),
-          table: texture(this.table),
+          stride,
+          w: weights,
+          odd,
           gains: texture(this.gains),
           right: this.right,
           spans: this.spans,
@@ -331,14 +293,7 @@ export class SkyTransfer {
     this.sectors.dispose();
     this.scatter.dispose();
     this.bounceKernel.dispose();
-    for (const texture of [
-      this.chart,
-      this.codes,
-      this.gains,
-      this.table,
-      this.cones,
-      this.resolved,
-    ])
+    for (const texture of [this.chart, this.codes, this.gains, this.cones, this.resolved])
       texture.dispose();
   }
 }

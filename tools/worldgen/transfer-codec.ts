@@ -1,133 +1,106 @@
-import { Rng } from '../../src/core/rng.ts';
-import { PATCH, PATCHES, WORDS, type BounceCodec } from '../../src/core/sky-transfer-format.ts';
+import {
+  BAND_SHIFT,
+  centerRoot,
+  DETAIL,
+  MID,
+  TILES,
+  type BounceCodec,
+} from '../../src/core/sky-transfer-bounce.ts';
 import { HOURS } from '../../src/core/sky-transfer-grid.ts';
+import { encodeCenter, haar, learnTransform, predictBands } from './transfer-network.ts';
 
-// A byte selects one four-knot vector. The encoder is the same hard decision
-// during SGD and packing; there is no separate encoder to train or repair.
-function nearest(x: Float32Array, i: number, book: Float32Array, start: number): number {
-  const a = x[i],
-    b = x[i + 1],
-    c = x[i + 2],
-    d = x[i + 3];
-  let best = 0,
-    loss = Infinity;
-  for (let z = 0; z < WORDS; z++) {
-    const o = start + z * PATCH;
-    const error =
-      (book[o] - a) ** 2 + (book[o + 1] - b) ** 2 + (book[o + 2] - c) ** 2 + (book[o + 3] - d) ** 2;
-    if (error < loss) {
-      loss = error;
-      best = z;
-    }
-  }
-  return best;
+function predict(
+  codec: BounceCodec,
+  row: number,
+  tile: number,
+  bands: Float64Array,
+  hidden: Float64Array
+): number {
+  const i = row * TILES + tile,
+    c = centerRoot(codec.codes[i]);
+  const left = centerRoot(codec.codes[tile ? i - 1 : i]) - c,
+    right = centerRoot(codec.codes[tile + 1 < TILES ? i + 1 : i]) - c;
+  predictBands(codec.weights, left, right, bands, hidden);
+  return 0.5 + 1.5 * Math.max(Math.abs(left), Math.abs(right));
 }
 
-/** Concatenate the selected embeddings w into a day, normalize its integral,
- * then scale it to the measured energy. Fit the decoded shape by SGD on one
- * squared root-irradiance loss, giving dim and bright receivers equal weight. */
+/** Decode the packed shape, before the receiver's squared gain. Used both for
+ * final energy calibration and to measure the emitted asset against the trace. */
+export function shapeDecoder(codec: BounceCodec): (row: number, day: Float32Array) => void {
+  const hidden = new Float64Array(4),
+    bands = new Float64Array(3);
+  return (row, day): void => {
+    for (let t = 0; t < TILES; t++) {
+      const scale = predict(codec, row, t, bands, hidden),
+        code = codec.codes[row * TILES + t],
+        c = centerRoot(code);
+      for (let k = 0; k < 3; k++) {
+        const q = code >> BAND_SHIFT[k],
+          levels = k ? DETAIL : MID;
+        bands[k] += (q & 1 ? -scale : scale) * levels[(q >> 1) & (levels.length - 1)];
+      }
+      const [m, p, q] = bands;
+      day[4 * t] = Math.max(0, c - m - p) ** 2;
+      day[4 * t + 1] = Math.max(0, c - m + p) ** 2;
+      day[4 * t + 2] = Math.max(0, c + m - q) ** 2;
+      day[4 * t + 3] = Math.max(0, c + m + q) ** 2;
+    }
+  };
+}
+
 export function fitTransfer(curves: Float32Array, hours: Float32Array): BounceCodec {
   const n = curves.length / HOURS,
-    rng = new Rng(172),
     shape = new Float32Array(curves.length),
-    peak = new Float32Array(n),
-    mass = new Float64Array(n),
-    active: number[] = [],
-    book = new Float32Array(HOURS * WORDS),
-    table = new Float16Array(book.length),
-    gain = new Float16Array(n),
-    codes = new Uint8Array(n * PATCHES);
-  // Trapezoidal clock quadrature; mean-one weights keep the step size in knot units.
-  const dt = hours.map(
-    (_, h): number =>
-      (hours[Math.min(HOURS - 1, h + 1)] - hours[Math.max(0, h - 1)]) *
-      ((0.5 * HOURS) / (hours[HOURS - 1] - hours[0]))
-  );
+    active: number[] = [];
   for (let i = 0; i < n; i++) {
     const start = i * HOURS;
-    let max = 0;
-    for (let h = 0; h < HOURS; h++) max = Math.max(max, curves[start + h]);
-    if (!max) continue;
-    peak[i] = max;
+    let peak = 0;
+    for (let j = start; j < start + HOURS; j++) peak = Math.max(peak, curves[j]);
+    if (!peak) continue;
     active.push(i);
-    for (let h = 0; h < HOURS; h++) {
-      const y = curves[start + h] / max;
-      shape[start + h] = Math.sqrt(y);
-      mass[i] += dt[h] * y;
-    }
+    for (let j = start; j < start + HOURS; j++) shape[j] = Math.sqrt(curves[j] / peak);
   }
-  for (let i = active.length - 1; i > 0; i--) {
-    const j = rng.int(0, i);
-    [active[i], active[j]] = [active[j], active[i]];
-  }
-  for (let p = 0; p < PATCHES; p++) {
-    const start = p * PATCH * WORDS;
-    // Silence, and a DC word closer than silence to *any* patch containing
-    // the unit peak. Thus every lit day has a nonzero normalization denominator.
-    book.fill(1 / PATCH, start + PATCH, start + 2 * PATCH);
-    let z = 2;
-    for (const i of active) {
-      const j = i * HOURS + p * PATCH;
-      if (!(shape[j] || shape[j + 1] || shape[j + 2] || shape[j + 3])) continue;
-      book.set(shape.subarray(j, j + PATCH), start + z * PATCH);
-      if (++z === WORDS) break;
-    }
-  }
-  const visits = new Uint32Array(PATCHES * WORDS),
-    selected = new Int32Array(PATCHES);
-  function encode(i: number, train: boolean): void {
+  const { analysis, weights } = learnTransform(shape, active),
+    codes = new Uint16Array(n * TILES),
+    gain = new Float16Array(n),
+    codec = { weights, codes, gain },
+    decode = shapeDecoder(codec),
+    day = new Float32Array(HOURS),
+    dt = hours.map(
+      (_, h): number => (hours[Math.min(HOURS - 1, h + 1)] - hours[Math.max(0, h - 1)]) / 2
+    ),
+    hidden = new Float64Array(4),
+    pred = new Float64Array(3),
+    target = new Float64Array(3);
+  for (const i of active) {
     const row = i * HOURS;
-    let norm = 0,
-      dot = 0;
-    for (let p = 0; p < PATCHES; p++) {
-      const h = p * PATCH,
-        start = h * WORDS,
-        z = nearest(shape, row + h, book, start);
-      const o = (selected[p] = start + z * PATCH);
-      codes[i * PATCHES + p] = z;
-      for (let k = 0; k < PATCH; k++) {
-        const w = book[o + k] * dt[h + k];
-        norm += w * book[o + k];
-        dot += w * shape[row + h + k];
+    for (let t = 0; t < TILES; t++)
+      codes[i * TILES + t] = encodeCenter(shape, row + 4 * t, analysis);
+    for (let t = 0; t < TILES; t++) {
+      const scale = predict(codec, i, t, pred, hidden),
+        j = i * TILES + t;
+      // Omit detail when its root error barely changes irradiance. Spend the
+      // bits sooner near the bright part of this receiver's day.
+      const dead = 0.012 / (0.35 + centerRoot(codes[j]));
+      haar(shape, row + 4 * t, target);
+      for (let k = 0; k < 3; k++) {
+        const d = target[k] - pred[k],
+          a = Math.abs(d);
+        if (a <= dead) continue;
+        const levels = k ? DETAIL : MID;
+        let q = 0;
+        while (q + 1 < levels.length && 2 * a > scale * (levels[q] + levels[q + 1])) q++;
+        if (q) codes[j] |= ((q << 1) | Number(d < 0)) << BAND_SHIFT[k];
       }
     }
-    const scale = Math.sqrt(mass[i] / norm);
-    if (!train) {
-      // Fold energy normalization into the packed multiplier. Root gain also
-      // preserves much dimmer receivers than storing peak irradiance as FP16.
-      gain[i] = Math.sqrt(peak[i]) * scale;
-      return;
+    decode(i, day);
+    let targetEnergy = 0,
+      mass = 0;
+    for (let h = 0; h < HOURS; h++) {
+      targetEnergy += dt[h] * curves[row + h];
+      mass += dt[h] * day[h];
     }
-    // x = sqrt(trace / peak), decoded = s*w where s=||x||/||w||.
-    // Backpropagating through s projects the gradient tangent to the sphere.
-    const radial = dot / norm;
-    for (let p = 0; p < PATCHES; p++) {
-      const o = selected[p],
-        h = p * PATCH;
-      if (codes[i * PATCHES + p] < 2) continue;
-      const rate = scale / Math.sqrt(++visits[o / PATCH]);
-      for (let k = 0; k < PATCH; k++)
-        book[o + k] = Math.max(
-          0,
-          book[o + k] + rate * dt[h + k] * (shape[row + h + k] - radial * book[o + k])
-        );
-    }
+    gain[i] = Math.sqrt(targetEnergy / mass);
   }
-  for (const i of active) encode(i, true);
-  // Ranking words by brightness keeps each receiver's index sequence predictable
-  // for gzip; it does not affect the decoder. Make the final assignments against the FP16 table we ship.
-  for (let p = 0; p < PATCHES; p++) {
-    const start = p * WORDS * PATCH,
-      words = Array.from({ length: WORDS }, (_, z): number => z),
-      sum = (z: number): number => {
-        const j = start + z * PATCH;
-        return book[j] + book[j + 1] + book[j + 2] + book[j + 3];
-      };
-    words.sort((a, b): number => sum(a) - sum(b));
-    for (const [z, src] of words.entries())
-      table.set(book.subarray(start + src * PATCH, start + (src + 1) * PATCH), start + z * PATCH);
-  }
-  book.set(table);
-  for (const i of active) encode(i, false);
-  return { table, gain, codes };
+  return codec;
 }
