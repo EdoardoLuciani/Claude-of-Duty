@@ -54,9 +54,7 @@ export function fitTransfer(
 ): { network: Network; codes: Codes } {
   const { shape, peak, sky, rows } = normalize(curves, cones),
     trainingRows: number[] = [];
-  // Keep the qualified shared-fit population: including this cohort regressed
-  // Survival's clear tail. Every active receiver still gets its own fitted code.
-  for (let i = 0; i < rows; i++) if (i % 17 !== 7 && peak[i] > 1e-9) trainingRows.push(i);
+  for (let i = 0; i < rows; i++) if (peak[i] > 1e-9) trainingRows.push(i);
   if (trainingRows.length < CONTEXTS) throw new Error('insufficient active transfer training rows');
   const rng = new Rng(SEED);
   // Shuffle the fit population deterministically before choosing initial context centers.
