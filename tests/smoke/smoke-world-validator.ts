@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 import { isRecord } from '../../src/core/guards.ts';
+import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 
 const root = resolve(import.meta.dirname, '../..');
 const world = join(root, 'public/models/world');
@@ -17,7 +18,7 @@ const assets = baseline.assets;
 const stats = baseline.stats;
 const directory = mkdtempSync(join(tmpdir(), 'cod-world-validator-'));
 try {
-  for (const kind of ['visual', 'collision', 'minimap', 'nav']) {
+  for (const kind of ['visual', 'collision', 'minimap', 'nav', 'sky']) {
     const name = assets[kind];
     assert(typeof name === 'string');
     symlinkSync(join(world, name), join(directory, name));
@@ -36,6 +37,19 @@ try {
   const good = run(baseline);
   assert.equal(good.status, 0, good.stdout + good.stderr);
   assert.match(good.stdout, /\[validate-world\] ok/);
+
+  const badTransfer = run({ ...baseline, assets: { ...assets, sky: assets.nav } });
+  assert.equal(badTransfer.status, 1);
+  assert.match(badTransfer.stderr, /sky transfer is invalid/);
+
+  const moved = parseWorldManifest(baseline).transform.slice();
+  moved[12] += 1;
+  const staleBinding = run({ ...baseline, transform: moved });
+  assert.equal(staleBinding.status, 1);
+  assert.match(
+    staleBinding.stderr,
+    /sky transfer is invalid: invalid sky transfer transform mismatch/
+  );
 
   const badMinimap = run({ ...baseline, assets: { ...assets, minimap: assets.visual } });
   assert.equal(badMinimap.status, 1);

@@ -209,6 +209,13 @@ and cover records, binds live Detour ground links, and joins the walking groups 
 ladders. The offline world validator checks provenance, the content-hashed filename, the manifest's
 navigation digest, format, records and imported links. Baked walking components must match the
 imported mesh.
+
+Both bundles publish `assets.sky`, an offline diffuse-transfer field on sided surface charts.
+Each receiver stores upper-sky cones and one whole-day code for a diffuse solar bounce against
+a shared map network. The trace cache binds the cooked collision, level transform, chart
+selection, sampling sources, celestial site and sampled solar path. Changing the codec reuses
+the traced curves and cones, not the encoded asset.
+
 Optional world-space range station and target-face markers come from the loaded manifest via
 `WorldQueries`; runtime range and FX code do not import
 authoring coordinates. Preserve instancing/masks; never author separate collision

@@ -23,14 +23,21 @@ import { PhysicsSystem } from '../src/physics/index.ts';
 import { surfaceIndex } from '../src/physics/surfaces.ts';
 import { exportGlb } from './lib/export-glb.ts';
 import { NAV_VERSION } from './lib/nav-format.ts';
+import { skyConfigHash, transferInputs } from './lib/transfer-format.ts';
 import { writeAtomic } from './lib/write-atomic.ts';
 import { buildCollision } from './worldgen/pack.ts';
 import { PLAYABLE_MAP_BUILDERS } from './worldgen/playable-builds.ts';
 import { worldSourceHash } from './worldgen/source-hash.ts';
+import { bakeTransfer } from './worldgen/transfer-bake.ts';
+import { overheadRegions } from './worldgen/transfer-charts.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { values: args } = parseArgs({
-  options: { out: { type: 'string' }, force: { type: 'boolean' }, check: { type: 'boolean' } },
+  options: {
+    out: { type: 'string' },
+    force: { type: 'boolean' },
+    check: { type: 'boolean' },
+  },
 });
 const OUT = resolve(ROOT, args.out ?? 'public/models/world');
 
@@ -82,14 +89,17 @@ async function compileWorld(
       return materialCache.getOrInsertComputed(
         key,
         (): THREE.MeshStandardMaterial =>
-          new THREE.MeshStandardMaterial({ name, vertexColors: !!options.vertexMasks })
+          new THREE.MeshStandardMaterial({
+            name,
+            vertexColors: !!options.vertexMasks,
+          })
       );
     },
   };
   const A = new Assembler({ materials });
 
   try {
-    const metadata = PLAYABLE_MAP_BUILDERS[map.id](A);
+    const { metadata, sky: authored } = PLAYABLE_MAP_BUILDERS[map.id](A);
     const visualRoot = new THREE.Group();
     visualRoot.name = 'world';
     // Keep collision/nav on the canonical buckets, independent of visual compaction.
@@ -132,6 +142,21 @@ async function compileWorld(
       : undefined;
     const navGzip = nav && gzipSync(Buffer.from(nav.buffer), { level: 9 });
     const navFile = navGzip && assetName('nav', navGzip, 'bin.gz');
+    const sky = {
+      ...authored,
+      regions: authored.regions(overheadRegions(phys.staticWorld, metadata.transform)),
+    };
+    const configHash = skyConfigHash(sky);
+    const inputs = transferInputs(ROOT, collisionFile, metadata.transform, configHash);
+    // --check re-encodes the sky; it only reuses the traced field.
+    const skyGzip = await bakeTransfer(
+      map.id,
+      phys.staticWorld,
+      sky,
+      inputs,
+      !args.force && !args.check
+    );
+    const skyFile = assetName('sky', skyGzip, 'bin.gz');
     const manifestData =
       JSON.stringify(
         {
@@ -140,10 +165,12 @@ async function compileWorld(
           sourceHash,
           ...metadata,
           mapId: map.id,
+          skyConfigHash: configHash,
           assets: {
             visual: visualFile,
             collision: collisionFile,
             minimap: minimapFile,
+            sky: skyFile,
             nav: navFile,
           },
           minimap: minimap.metadata,
@@ -164,6 +191,7 @@ async function compileWorld(
       [visualFile, visualGzip],
       [collisionFile, collisionGzip],
       [minimapFile, minimap.png],
+      [skyFile, skyGzip],
     ]);
     if (navFile && navGzip) products.set(navFile, navGzip);
     // Publish the manifest last, once all its content-addressed assets exist.
@@ -176,7 +204,7 @@ async function compileWorld(
     }
     if (!args.check) {
       for (const file of readdirSync(out)) {
-        if (/^level-(visual|collision|minimap|nav)\./.test(file) && !products.has(file))
+        if (/^level-(visual|collision|minimap|nav|sky)\./.test(file) && !products.has(file))
           rmSync(join(out, file));
       }
     }
