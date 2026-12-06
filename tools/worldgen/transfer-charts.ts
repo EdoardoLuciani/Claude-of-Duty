@@ -90,9 +90,14 @@ export interface Chart {
   z: number;
 }
 // Mesh edges, not triangle diagonals or material bounding boxes, delimit a sheet.
-function sheetEdges(w: StaticWorld): { sheet: Int32Array; internal: Uint8Array } {
+function sheetEdges(w: StaticWorld): {
+  sheet: Int32Array;
+  internal: Uint8Array;
+  adjacent: Int32Array;
+} {
   const sheet = Int32Array.from({ length: w.triCount }, (_, i): number => i),
-    internal = new Uint8Array(3 * w.triCount);
+    internal = new Uint8Array(3 * w.triCount),
+    adjacent = new Int32Array(3 * w.triCount).fill(-1);
   const vertices = new Map<string, number>(),
     edges = new Map<number, number>();
   const root = (i: number): number => {
@@ -119,17 +124,22 @@ function sheetEdges(w: StaticWorld): { sheet: Int32Array; internal: Uint8Array }
       const other = Math.floor(prev / 3),
         l = 3 * tr,
         k = 3 * other;
-      if (
-        w.surface[tr] === w.surface[other] &&
-        w.nrm[l] * w.nrm[k] + w.nrm[l + 1] * w.nrm[k + 1] + w.nrm[l + 2] * w.nrm[k + 2] > 0.99999
-      ) {
+      const dot = w.nrm[l] * w.nrm[k] + w.nrm[l + 1] * w.nrm[k + 1] + w.nrm[l + 2] * w.nrm[k + 2];
+      const same = w.surface[tr] === w.surface[other];
+      if (same && dot > 0.99999) {
         internal[l + j] = internal[prev] = 1;
         sheet[root(tr)] = root(other);
-      } else edges.set(key, 3 * tr + j);
+        continue;
+      }
+      if (same && dot >= 0.9) {
+        adjacent[l + j] = other;
+        adjacent[prev] = tr;
+      }
+      edges.set(key, l + j);
     }
   }
   for (let i = 0; i < sheet.length; i++) sheet[i] = root(i);
-  return { sheet, internal };
+  return { sheet, internal, adjacent };
 }
 export function chartNodes(
   w: StaticWorld,
@@ -141,7 +151,7 @@ export function chartNodes(
   const bounds = extent.map((v, i): number => (i < 3 ? Math.floor(v) : Math.ceil(v))),
     nodes: Chart[] = [],
     hit = makeHitRecord();
-  const { sheet, internal } = sheetEdges(w);
+  const { sheet, internal, adjacent } = sheetEdges(w);
   const real = new Vector3(),
     virtual = new Vector3(),
     direction = new Vector3();
@@ -209,7 +219,7 @@ export function chartNodes(
     for (let j = bounds[axis]; j <= bounds[axis + 3]; j++)
       for (let v = bounds[b]; v <= bounds[b + 3]; v++)
         for (let u = bounds[a]; u <= bounds[a + 3]; u++) sample(j, 2 * u, 2 * v);
-    const seen = new Set<number>();
+    const refined = new Set<number>();
     for (const box of regions) {
       for (
         let j = Math.max(bounds[axis], Math.ceil(box[axis] - DEPTH_RANGE));
@@ -226,12 +236,10 @@ export function chartNodes(
             v <= Math.min(2 * bounds[b + 3], Math.ceil(2 * box[b + 3]));
             v++
           ) {
-            if (u % 2 === 0 && v % 2 === 0) continue;
-            const key = chartKey(face, j, u, v);
-            if (!seen.has(key)) {
-              seen.add(key);
-              sample(j, u, v);
-            }
+            const key = chartKey(face, j, 2 * u, 2 * v);
+            if (refined.has(key)) continue;
+            refined.add(key);
+            if (u % 2 !== 0 || v % 2 !== 0) sample(j, u, v);
           }
     }
     // Rasterize the clipped footprint of each charted triangle. A lattice
@@ -299,8 +307,13 @@ export function chartNodes(
       return lo === 2 ? 2 : Math.min(1, hi);
     }
     for (let tr = 0; tr < w.triCount; tr++) {
-      const sites = sheets.get(sheet[tr]);
-      if (!sites) continue;
+      if (!(w.mask[tr] & MASK.SIGHT)) continue;
+      const own = sheets.get(sheet[tr]);
+      // A lattice ray can hit one side of a shallow fold and miss the other.
+      // A shared edge seeds that facet's stencil, not its irradiance.
+      const sites =
+        own ?? [0, 1, 2].flatMap((j): Chart[] => sheets.get(sheet[adjacent[3 * tr + j]]) ?? []);
+      if (!sites.length) continue;
       normal.fromArray(w.nrm, 3 * tr);
       localNormal.copy(normal).transformDirection(inverse);
       if (localNormal.getComponent(axis) * sg < 0.55) continue;
@@ -321,12 +334,20 @@ export function chartNodes(
         hy = Math.max(corners.a.y, corners.b.y, corners.c.y);
       // Limit donors to the vicinity of this triangle. A disconnected sheet
       // in the same plane does not turn uncharted geometry into a receiver.
+      const margin = own ? 0.01 : 0.5,
+        agree = own ? 0.9 : 0.99999;
       const nearby = sites.filter((q): boolean => {
         const { u, v } = chartCoords(q.key);
-        return u / 4 >= lx - 0.01 && u / 4 <= hx + 0.01 && v / 4 >= ly - 0.01 && v / 4 <= hy + 0.01;
+        return (
+          u / 4 >= lx - margin &&
+          u / 4 <= hx + margin &&
+          v / 4 >= ly - margin &&
+          v / 4 <= hy + margin
+        );
       });
       if (!nearby.length) continue;
-      const fine = nearby.some((q): boolean => (q.key & 3) !== 0 || ((q.key >>> 10) & 3) !== 0),
+      const fine =
+          !own || nearby.some((q): boolean => (q.key & 3) !== 0 || ((q.key >>> 10) & 3) !== 0),
         step = fine ? 0.5 : 1;
       for (
         let v = Math.max(bounds[b], step * Math.floor(ly / step));
@@ -341,15 +362,20 @@ export function chartNodes(
           const dep = plane(u, v),
             layer = Math.round(dep);
           if (layer < bounds[axis] || layer > bounds[axis + 3]) continue;
-          const key = chartKey(face, layer, 4 * u, 4 * v),
-            existing = byKey.get(key);
+          const key = chartKey(face, layer, 4 * u, 4 * v);
+          if (!own && !refined.has(key)) continue;
+          const existing = byKey.get(key);
           const owns = (q: Chart): boolean =>
             Math.abs(q.depth + layer - dep) < (q.surface === w.surface[tr] ? 0.035 : 0.004) &&
-            q.nx * normal.x + q.ny * normal.y + q.nz * normal.z >= 0.9;
-          // Millimetre relief still owns its stencil. Do not preempt a regular
-          // receiver merely because a virtual plane is a little closer.
+            q.nx * normal.x + q.ny * normal.y + q.nz * normal.z >= agree;
+          // Regular receivers own their stencil even with millimetre relief.
+          // A bent facet needs its own plane depth, even at an occupied address.
           if ((existing && owns(existing)) || padding.get(key)?.some(owns)) continue;
-          if ((!Number.isInteger(u) || !Number.isInteger(v)) && coarse(u, v, plane, u, v, 0) === 2)
+          if (
+            own &&
+            (!Number.isInteger(u) || !Number.isInteger(v)) &&
+            coarse(u, v, plane, u, v, 0) === 2
+          )
             continue;
           point.set(u, v, 0);
           corners.closestPointToPoint(point, site);
@@ -428,7 +454,7 @@ export function chartNodes(
             y: point.y,
             z: point.z,
           };
-          if (!source || !clear(point.set(source.x, source.y, source.z), real)) continue;
+          if (!source || (own && !clear(point.set(source.x, source.y, source.z), real))) continue;
           node.support = clearance(
             face,
             virtual.x,
@@ -438,7 +464,7 @@ export function chartNodes(
             normal.y,
             normal.z
           );
-          if (dist <= 2.01 * step * step) node.source = source;
+          if (own && dist <= 2.01 * step * step) node.source = source;
           padding.getOrInsertComputed(key, (): Chart[] => []).push(node);
         }
     }
@@ -450,11 +476,12 @@ export function chartNodes(
     // A centre sample triangulates that cell without prolonging the other
     // surface across it. Smooth and unrefined cells keep their original mesh.
     const tested = new Set<number>();
-    for (const key of seen) {
+    for (const key of refined) {
       const { layer, u, v } = chartCoords(key);
+      if (u % 4 === 0 && v % 4 === 0) continue;
       for (let i = 0; i < 4; i++) {
-        const a = u - (i & 1),
-          b = v - (i >> 1),
+        const a = u / 2 - (i & 1),
+          b = v / 2 - (i >> 1),
           k = chartKey(face, layer, 2 * a + 1, 2 * b + 1);
         if (tested.has(k)) continue;
         tested.add(k);
