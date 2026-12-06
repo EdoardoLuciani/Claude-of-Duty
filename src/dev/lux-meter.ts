@@ -41,19 +41,11 @@ export async function measureField(
   const subject =
     typeof receiver === 'number'
       ? engine.ctx.get('ai').agents.find((a): boolean => a.id === receiver)?.mesh
-      : undefined;
+      : receiver;
   if (typeof receiver === 'number' && !subject) throw Error('character receiver unavailable');
-  const sample =
-    receiver === 'view'
-      ? field.local.sampleView(p, n, (eye): Node<'vec4'> => field.sampleAir(eye, n, ambient))
-      : subject
-        ? field.local.sampleCharacter(
-            p,
-            n,
-            (): Node<'vec4'> => field.sampleAir(p, n, ambient),
-            subject
-          )
-        : field.sample(p, n, ambient);
+  const sample = subject
+    ? field.local.sample(p, n, (at): Node<'vec4'> => field.sampleAir(at, n, ambient), subject)
+    : field.sample(p, n, ambient);
   const pass = new BakePass('Probe sky transfer', sample),
     target = floatTarget(1, 1);
   try {

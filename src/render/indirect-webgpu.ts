@@ -27,15 +27,14 @@ class IndirectEnvironmentNode extends EnvironmentNode {
     if (transfer) {
       const n = negateOnBackSide(normalWorldGeometry);
       const field = (
-        this.view
-          ? transfer.local.sampleView(positionWorld, n, (eye): Node<'vec4'> =>
-              transfer.sampleAir(eye, n, context.iblIrradiance)
+        this.view || builder.object instanceof SkinnedMesh
+          ? transfer.local.sample(
+              positionWorld,
+              n,
+              (p): Node<'vec4'> => transfer.sampleAir(p, n, context.iblIrradiance),
+              this.view ? 'view' : undefined
             )
-          : builder.object instanceof SkinnedMesh
-            ? transfer.local.sampleCharacter(positionWorld, n, (): Node<'vec4'> =>
-                transfer.sampleAir(positionWorld, n, context.iblIrradiance)
-              )
-            : transfer.sample(positionWorld, n, context.iblIrradiance)
+          : transfer.sample(positionWorld, n, context.iblIrradiance)
       ).toVar();
       context.iblIrradiance.assign(field.rgb);
       const access = field.a,

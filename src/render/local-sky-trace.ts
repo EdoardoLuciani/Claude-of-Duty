@@ -1,27 +1,19 @@
 import type { StaticWorld } from '../physics/bvh.ts';
 import { querySnapshot } from '../physics/query-snapshot.ts';
-import { ROW, type TraceBatch, type TraceMessage } from './local-sky-rays.ts';
-export interface TraceResult {
-  batch: TraceBatch;
-  rows: Float32Array<ArrayBuffer>;
-}
+import { ROW, type TraceBatch } from './local-sky-rays.ts';
 
-/** One in-flight batch; never queue stale poses behind work already running. */
+/** One worker per cooked world, with at most one batch in flight. */
 export class LocalSkyTrace {
   private readonly worker = new Worker(new URL('./local-sky-worker.ts', import.meta.url), {
     type: 'module',
   });
   private pending: TraceBatch | null = null;
-  private result: TraceResult | null = null;
-  private requested = -1;
-  private loaded = -1;
+  private result: { batch: TraceBatch; rows: Float32Array } | null = null;
+  private loaded = false;
   private closed = false;
 
-  constructor(
-    world: StaticWorld | undefined,
-    private readonly fail: (error: Error) => void
-  ) {
-    this.worker.onmessage = ({ data }: MessageEvent<Float32Array<ArrayBuffer>>): void => {
+  constructor(world: StaticWorld, fail: (error: Error) => void) {
+    this.worker.onmessage = ({ data }: MessageEvent<Float32Array>): void => {
       if (!this.pending || data.length !== 2 * ROW * this.pending.sites.length) {
         fail(new Error('[local sky] unexpected trace result'));
         return;
@@ -31,40 +23,26 @@ export class LocalSkyTrace {
     };
     this.worker.onerror = (event): void => fail(new Error(`[local sky] ${event.message}`));
     this.worker.onmessageerror = (): void => fail(new Error('[local sky] invalid worker result'));
-    if (world) this.sync(world);
-  }
-
-  sync(world: StaticWorld): void {
-    const version = world.version;
-    if (this.requested === version || world.dirty) return;
-    this.requested = version;
-    const current = (): boolean => !this.closed && this.requested === version;
-    void querySnapshot(world, current)
+    void querySnapshot(world, (): boolean => !this.closed)
       .then((data): void => {
-        if (!current()) return;
-        if (!data) {
-          this.requested = -1;
-          return;
-        }
-        this.worker.postMessage(
-          { type: 'world', snapshot: data.snapshot } satisfies TraceMessage,
-          data.transfer
-        );
-        this.loaded = version;
+        if (this.closed) return;
+        if (!data) throw Error('[local sky] cooked collision changed during load');
+        this.worker.postMessage(data.snapshot, data.transfer);
+        this.loaded = true;
       })
       .catch((error: unknown): void => {
-        if (current()) this.fail(error instanceof Error ? error : new Error(String(error)));
+        if (!this.closed) fail(error instanceof Error ? error : new Error(String(error)));
       });
   }
 
-  take(): TraceResult | null {
+  get ready(): boolean {
+    return this.loaded && !this.pending;
+  }
+
+  take(): typeof this.result {
     const result = this.result;
     this.result = null;
     return result;
-  }
-
-  ready(version: number): boolean {
-    return this.loaded === version && !this.pending;
   }
 
   submit(batch: TraceBatch): void {
@@ -72,7 +50,7 @@ export class LocalSkyTrace {
     this.worker.postMessage(batch);
   }
 
-  /** Diagnostic readbacks can wait for already-submitted work without stepping the pose. */
+  /** Diagnostic readbacks can wait for the submitted poses without stepping. */
   async settle(): Promise<void> {
     if (!this.pending) return;
     await new Promise<void>((resolve, reject): void => {

@@ -1484,11 +1484,11 @@ export class Viewmodel {
     vcam.quaternion.copy(this.anchor.quaternion);
   }
 
-  /** Endpoints of the foreground lighting segment, in the view pass's world space. */
-  skyProbeSegment(near: THREE.Vector3, far: THREE.Vector3): void {
-    this.armR.forePivot.getWorldPosition(near);
-    if (this.active?.group.visible) this.muzzleWorld(far);
-    else this.armL.hand.getWorldPosition(far);
+  /** Foreground light receiver in the view pass's world space. */
+  skyProbePosition(out: THREE.Vector3): THREE.Vector3 {
+    return this.active?.group.visible
+      ? this.muzzleWorld(out)
+      : this.armL.hand.getWorldPosition(out);
   }
 
   /** Active bore exit in world space for projectiles, flash, smoke and tracers. */
