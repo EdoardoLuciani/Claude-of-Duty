@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { transferInputs } from '../../tools/lib/transfer-format.ts';
 import { worldSourceHash } from '../../tools/worldgen/source-hash.ts';
 import { traceKey } from '../../tools/worldgen/transfer-cache.ts';
+import { sunClock } from '../../tools/worldgen/transfer-clock.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const directory = mkdtempSync(join(tmpdir(), 'cod-world-source-hash-'));
@@ -21,13 +22,22 @@ try {
     cpSync(join(root, path), join(directory, path), { recursive: true });
   const skyHash = (): string =>
     transferInputs(directory, 'collision', [], '0'.repeat(64)).bakeSourceHash;
-  const trace = (): string =>
-    traceKey(directory, transferInputs(directory, 'collision', [], '0'.repeat(64)), {
-      bounds: [0, 0, 0, 2, 2, 2],
-      regions: [],
-      rate: 0,
-      gzipBudgetMiB: 1,
-    });
+  const trace = (clock = sunClock()): string =>
+    traceKey(
+      directory,
+      transferInputs(directory, 'collision', [], '0'.repeat(64)),
+      {
+        bounds: [0, 0, 0, 2, 2, 2],
+        regions: [],
+      },
+      clock
+    );
+  for (const plane of ['hours', 'directions'] as const) {
+    const clock = sunClock(),
+      before = trace(clock);
+    clock[plane][0] += 0.01;
+    assert.notEqual(trace(clock), before, `changed clock ${plane} invalidate the trace`);
+  }
   // Direct, `#worldgen` alias, transitive and URL-loaded worker inputs.
   for (const file of [
     'src/core/config.ts',
@@ -36,6 +46,8 @@ try {
     'src/ai/tuning.ts',
     'src/core/math.ts',
     'src/ai/attachment-worker.ts',
+    'src/sky/celestial.ts',
+    'tools/worldgen/transfer-cache.ts',
     'tools/worldgen/transfer-codec.ts',
     'tools/worldgen/transfer-worker.ts',
   ]) {
@@ -50,9 +62,14 @@ try {
       assert.equal(trace(), field, 'codec does not invalidate traced curves');
       assert.notEqual(skyHash(), sky, 'published asset binds codec');
     }
-    if (file === 'tools/worldgen/transfer-worker.ts') {
-      assert.notEqual(skyHash(), sky, 'transfer worker does invalidate transfer');
-      assert.notEqual(trace(), field, 'worker invalidates traced curves');
+    if (file === 'src/sky/celestial.ts')
+      assert.equal(trace(), field, 'identical clock samples reuse the trace');
+    if (
+      file === 'tools/worldgen/transfer-worker.ts' ||
+      file === 'tools/worldgen/transfer-cache.ts'
+    ) {
+      assert.notEqual(skyHash(), sky, `${file} invalidates transfer`);
+      assert.notEqual(trace(), field, `${file} invalidates traced curves`);
     }
   }
   const before = worldSourceHash(directory);

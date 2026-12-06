@@ -1,6 +1,6 @@
 import type { StaticWorld } from '../../src/physics/bvh.ts';
-import { HOURS, LOBES, type Region } from '../lib/transfer-chart.ts';
-import { makeAtlas, sunClock } from './transfer-atlas.ts';
+import { HOURS, LOBES, type Region } from '../lib/transfer-constants.ts';
+import { makeAtlas } from './transfer-atlas.ts';
 import { chartNodes } from './transfer-charts.ts';
 import { runJobs, shareGeometry } from './transfer-jobs.ts';
 
@@ -16,14 +16,14 @@ export async function sampleTransfer(
   w: StaticWorld,
   transform: readonly number[],
   bounds: Region,
-  regions: Region[]
+  regions: Region[],
+  directions: Float32Array
 ): Promise<TraceField> {
   let started = performance.now();
   const log = (stage: string): void => {
     console.log(`[transfer] ${stage}: ${((performance.now() - started) / 1000).toFixed(2)}s`);
     started = performance.now();
   };
-  const { directions } = sunClock();
   const job = { geometry: await shareGeometry(w), atlas: makeAtlas(w), directions };
   const visibility = runJobs(job);
   const nodes = chartNodes(w, transform, bounds, regions),

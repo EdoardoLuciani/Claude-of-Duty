@@ -1,7 +1,7 @@
 import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
-import { HOURS, LOBES } from '../lib/transfer-chart.ts';
+import { HOURS, LOBES } from '../lib/transfer-constants.ts';
 import { hitPatch, type Atlas } from './transfer-atlas.ts';
 import type { Receivers } from './transfer-jobs.ts';
 

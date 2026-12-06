@@ -1,8 +1,9 @@
 /** Symmetric covariance numerator XᵀX on the supplied training rows. */
-function gram(X: Float32Array | Float64Array, d: number, ii: number[]): Float64Array {
+function gram(X: Float32Array | Float64Array, d: number, ii?: readonly number[]): Float64Array {
   let a = new Float64Array(d * d);
-  for (let i of ii) {
-    let off = i * d;
+  const count = ii?.length ?? X.length / d;
+  for (let row = 0; row < count; row++) {
+    const off = (ii ? ii[row] : row) * d;
     for (let k = 0; k < d; k++) {
       let v = X[off + k];
       for (let l = 0; l <= k; l++) a[k * d + l] += v * X[off + l];
@@ -53,7 +54,7 @@ function eig(a: Float64Array, n: number): Float32Array {
   return out;
 }
 /** Solve the positive-definite ridge normal equations for all output columns. */
-function solve(a: Float64Array, y: Float64Array, d: number, n: number): Float64Array {
+function solve(a: Float64Array, y: Float64Array, d: number, n: number): void {
   for (let i = 0; i < d; i++) {
     const inv = 1 / a[i * d + i];
     for (let j = i + 1; j < d; j++) {
@@ -67,7 +68,6 @@ function solve(a: Float64Array, y: Float64Array, d: number, n: number): Float64A
       for (let l = 0; l < n; l++) y[i * n + l] -= a[i * d + j] * y[j * n + l];
     for (let l = 0; l < n; l++) y[i * n + l] /= a[i * d + i];
   }
-  return y;
 }
 function dot(a: Float32Array, i: number, b: Float32Array, j: number, d: number): number {
   let v = 0;

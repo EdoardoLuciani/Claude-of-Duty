@@ -4,7 +4,8 @@ import { isRecord } from '../../src/core/guards.ts';
 import { SURFACE_NAMES } from '../../src/physics/surfaces.ts';
 import { Celestial } from '../../src/sky/celestial.ts';
 import { hashFiles, sourceClosure } from './source-hash.ts';
-import { HOURS, LOBES, DEPTH_RANGE, type Region } from './transfer-chart.ts';
+import { packArrays, arrayReader } from './transfer-arrays.ts';
+import { HOURS, LOBES, DEPTH_RANGE, coneWeight, type Region } from './transfer-constants.ts';
 
 const VERSION = 3;
 const HEADER = 16;
@@ -19,12 +20,11 @@ export interface SkyConfig {
   bounds: Region;
   regions: Region[];
   /** Base power-of-two coordinate exponent; darker rows receive a finer step. */
-  rate: 0 | 1 | 2;
-  gzipBudgetMiB: number;
+  rate: 0 | 1;
 }
-export function skyConfigHash({ bounds, regions, rate, gzipBudgetMiB }: SkyConfig): string {
+export function skyConfigHash({ bounds, regions, rate }: SkyConfig): string {
   return createHash('sha256')
-    .update(JSON.stringify([bounds, regions, rate, gzipBudgetMiB]))
+    .update(JSON.stringify([bounds, regions, rate]))
     .digest('hex');
 }
 export interface TransferInputs {
@@ -81,47 +81,43 @@ export interface Transfer extends Network, Codes {
 function check(ok: boolean, field: string): asserts ok {
   if (!ok) throw new Error(`invalid sky transfer ${field}`);
 }
+export const nodeBytes = 4 + 2 + 2 + 1 + 6 * LOBES + 2 + 1 + 1 + COORDS;
 const sharedBytes =
   4 * HOURS +
   2 * (HOURS + GRID * HOURS + CONTEXTS * (FEATURES + COORDS + GATES) + GATES) +
   CONTEXTS * FEATURES * GRID;
 export function writeTransfer(t: Transfer): Buffer {
-  // JSON trailing whitespace aligns the clock and all FP16 network planes for upload.
-  const json = Buffer.from(JSON.stringify(t.inputs));
-  const metadata = Buffer.alloc((json.length + 3) & ~3, 0x20);
-  metadata.set(json);
-  const n = t.keys.length;
-  const out = Buffer.alloc(HEADER + metadata.length + sharedBytes + n * (9 + 6 * LOBES + 36));
-  out.write('SKYT');
-  out.writeUInt32LE(VERSION, 4);
-  out.writeUInt32LE(n, 8);
-  out.writeUInt32LE(metadata.length, 12);
-  let at = HEADER;
-  for (const a of [
-    metadata,
-    t.hours,
-    t.mean,
-    t.grid,
-    t.projection,
-    t.projectionScale,
-    t.unit,
-    t.gateScale,
-    t.gateBias,
-    t.gain,
-    t.context,
-    t.exponent,
-    t.coordinates,
-    t.keys,
-    t.depth,
-    t.normals,
-    t.surface,
-    t.sky,
-  ]) {
-    out.set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength), at);
-    at += a.byteLength;
-  }
-  check(at === out.length, 'dimensions');
-  return out;
+  const metadata = Buffer.from(JSON.stringify(t.inputs)),
+    n = t.keys.length;
+  const header = Buffer.alloc(HEADER);
+  header.write('SKYT');
+  header.writeUInt32LE(VERSION, 4);
+  header.writeUInt32LE(n, 8);
+  header.writeUInt32LE(metadata.length, 12);
+  return packArrays(
+    [
+      header,
+      metadata,
+      t.hours,
+      t.mean,
+      t.grid,
+      t.projection,
+      t.projectionScale,
+      t.unit,
+      t.gateScale,
+      t.gateBias,
+      t.gain,
+      t.context,
+      t.exponent,
+      t.coordinates,
+      t.keys,
+      t.depth,
+      t.normals,
+      t.surface,
+      t.sky,
+    ],
+    HEADER + metadata.length + sharedBytes + n * nodeBytes
+  );
 }
 export function validateTransfer(bytes: Uint8Array, expected: TransferInputs): Transfer {
   const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -134,53 +130,34 @@ export function validateTransfer(bytes: Uint8Array, expected: TransferInputs): T
   );
   const n = b.readUInt32LE(8),
     meta = b.readUInt32LE(12);
-  let at = HEADER + meta;
-  check(
-    n > 0 &&
-      meta <= 4096 &&
-      meta % 4 === 0 &&
-      at + sharedBytes + n * (9 + LOBES * 6 + 36) === b.length,
-    'dimensions'
-  );
+  const at = HEADER + meta;
+  check(n > 0 && meta <= 4096 && at + sharedBytes + n * nodeBytes === b.length, 'dimensions');
   const stored: unknown = JSON.parse(b.toString('utf8', HEADER, at));
   check(isRecord(stored), 'metadata');
   for (const [field, value] of Object.entries(expected))
     check(JSON.stringify(stored[field]) === JSON.stringify(value), field + ' mismatch');
-  function take(len: number): ArrayBuffer {
-    const s = Uint8Array.from(b.subarray(at, at + len));
-    at += len;
-    return s.buffer;
-  }
-  function half(count: number): Float16Array {
-    const a = new Float16Array(take(2 * count));
-    check(a.every(Number.isFinite), 'nonfinite network');
-    return a;
-  }
-  const hours = new Float32Array(take(4 * HOURS));
+  const read = arrayReader(b, at),
+    hours = read(Float32Array, HOURS);
   check(
     hours.every((h, i): boolean => h >= 0 && h <= 24 && (!i || h > hours[i - 1])),
     'clock'
   );
-  const mean = half(HOURS),
-    grid = half(GRID * HOURS),
-    projection = new Int8Array(take(CONTEXTS * FEATURES * GRID)),
-    projectionScale = half(CONTEXTS * FEATURES),
-    unit = half(CONTEXTS * COORDS),
-    gateScale = half(CONTEXTS * GATES),
-    gateBias = half(GATES),
-    gain = half(n),
-    context = new Uint8Array(take(n)),
-    exponent = new Int8Array(take(n)),
-    coordinates = new Int8Array(take(n * COORDS)),
-    keys = new Uint32Array(take(4 * n)),
-    depth = new Int16Array(take(2 * n)),
-    normals = new Uint8Array(take(2 * n)),
-    surface = new Uint8Array(take(n)),
-    sky = new Uint8Array(take(6 * LOBES * n));
-  check(
-    unit.every((u): boolean => u > 0) && projectionScale.every((u): boolean => u >= 0),
-    'quantization scale'
-  );
+  const mean = read(Float16Array, HOURS),
+    grid = read(Float16Array, GRID * HOURS),
+    projection = read(Int8Array, CONTEXTS * FEATURES * GRID),
+    projectionScale = read(Float16Array, CONTEXTS * FEATURES),
+    unit = read(Float16Array, CONTEXTS * COORDS),
+    gateScale = read(Float16Array, CONTEXTS * GATES),
+    gateBias = read(Float16Array, GATES),
+    gain = read(Float16Array, n),
+    context = read(Uint8Array, n),
+    exponent = read(Int8Array, n),
+    coordinates = read(Int8Array, n * COORDS),
+    keys = read(Uint32Array, n),
+    depth = read(Int16Array, n),
+    normals = read(Uint8Array, 2 * n),
+    surface = read(Uint8Array, n),
+    sky = read(Uint8Array, 6 * LOBES * n);
   const areas = new Uint16Array(sky.buffer),
     weights = new Float16Array(sky.buffer);
   for (let i = 0; i < n; i++) {
@@ -189,16 +166,13 @@ export function validateTransfer(bytes: Uint8Array, expected: TransferInputs): T
       Math.abs(depth[i]) <= Math.round(32767 * DEPTH_RANGE) && surface[i] < SURFACE_NAMES.length,
       'surface'
     );
-    check(
-      gain[i] >= 0 && context[i] < CONTEXTS && exponent[i] >= -2 && exponent[i] <= 32,
-      'node code'
-    );
+    check(context[i] < CONTEXTS, 'context index');
     let solidAngle = 0,
       total = 0;
     for (let j = 0; j < LOBES; j++) {
       const o = (i * LOBES + j) * 3;
       solidAngle += areas[o + 1];
-      const weight = weights[o + 2];
+      const weight = coneWeight(weights, i * LOBES + j);
       check(weight >= 0 && Number.isFinite(weight), 'cone weight');
       total += weight;
     }
@@ -235,6 +209,17 @@ export function projectClock(net: Network): Float32Array {
     }
   return table;
 }
+/** Complete the lifted row in-place; the caller supplies coordinates in x[1..COORDS]. */
+export function liftFeatures(
+  x: Float32Array | Float64Array,
+  c: number,
+  scale: ArrayLike<number>,
+  bias: ArrayLike<number>
+): void {
+  x[0] = 1;
+  for (let k = 0; k < GATES; k++)
+    x[1 + COORDS + k] = x[k + 1] * Math.tanh(scale[c * GATES + k] * x[k + 2] + bias[k]);
+}
 const folded = new WeakMap<Transfer, Float32Array>();
 /** Reference #1034 clock resolve: unit key, no sky radiance or key color. */
 export function decodeBounce(t: Transfer, node: number, hour: number): number {
@@ -249,11 +234,9 @@ export function decodeBounce(t: Transfer, node: number, hour: number): number {
     scale = 2 ** t.exponent[node],
     stride = t.keys.length;
   const x = new Float32Array(FEATURES);
-  x[0] = 1;
   for (let k = 0; k < COORDS; k++)
     x[1 + k] = t.coordinates[k * stride + node] * scale * t.unit[c * COORDS + k];
-  for (let k = 0; k < GATES; k++)
-    x[1 + COORDS + k] = x[1 + k] * Math.tanh(t.gateScale[c * GATES + k] * x[k + 2] + t.gateBias[k]);
+  liftFeatures(x, c, t.gateScale, t.gateBias);
   const knot = (h: number): number => {
     let s = t.mean[h];
     for (let k = 0; k < FEATURES; k++) s += x[k] * table[(c * FEATURES + k) * HOURS + h];

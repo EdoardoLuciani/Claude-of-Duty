@@ -1,5 +1,5 @@
 import type { PLAYABLE_MAPS } from '../../src/core/playable-maps.ts';
-import type { Region } from '../lib/transfer-chart.ts';
+import type { Region } from '../lib/transfer-constants.ts';
 import type { SkyConfig } from '../lib/transfer-format.ts';
 import { buildWorld } from './build.ts';
 import type { Assembler } from './builder.ts';
@@ -10,7 +10,7 @@ import { openingRegions } from './transfer-charts.ts';
 
 interface PlayableBuild {
   metadata: BuildMetadata;
-  sky: Pick<SkyConfig, 'bounds' | 'rate' | 'gzipBudgetMiB'> & {
+  sky: Pick<SkyConfig, 'bounds' | 'rate'> & {
     regions(overheads: Region[]): Region[];
   };
 }
@@ -28,7 +28,6 @@ export const PLAYABLE_MAP_BUILDERS: Record<
       sky: {
         bounds: [min.x, min.y, min.z, max.x, max.y, max.z],
         rate: 0,
-        gzipBudgetMiB: 7.13,
         regions: (overheads): Region[] => openingRegions(buildings, overheads),
       },
     };
@@ -49,7 +48,6 @@ export const PLAYABLE_MAP_BUILDERS: Record<
           Math.ceil(max[2]),
         ],
         rate: 1,
-        gzipBudgetMiB: 2.23,
         regions: (overheads): Region[] => overheads,
       },
     };

@@ -5,84 +5,77 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 
 import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { hashFiles, sourceClosure } from '../lib/source-hash.ts';
-import { HOURS, LOBES } from '../lib/transfer-chart.ts';
+import { packArrays, arrayReader } from '../lib/transfer-arrays.ts';
+import { HOURS, LOBES } from '../lib/transfer-constants.ts';
 import type { TransferInputs, SkyConfig } from '../lib/transfer-format.ts';
 import { writeAtomic } from '../lib/write-atomic.ts';
+import type { sunClock } from './transfer-clock.ts';
 import { sampleTransfer, type TraceField } from './transfer-sample.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
+type Charts = Pick<SkyConfig, 'bounds' | 'regions'>;
+type Clock = ReturnType<typeof sunClock>;
 export function traceKey(
   root: string,
-  inputs: TransferInputs,
-  { bounds, regions }: SkyConfig
+  { bakeSourceHash: _codec, skyConfigHash: _config, ...geometry }: TransferInputs,
+  { bounds, regions }: Charts,
+  { hours, directions }: Clock
 ): string {
-  const { collisionAsset, transform, latitudeDeg, northAngleDeg, dayOfYear } = inputs;
-  const sources = hashFiles(root, sourceClosure(root, ['tools/worldgen/transfer-sample.ts']));
+  const sources = hashFiles(root, sourceClosure(root, ['tools/worldgen/transfer-cache.ts']));
   return createHash('sha256')
-    .update(
-      JSON.stringify([
-        1,
-        sources,
-        collisionAsset,
-        transform,
-        bounds,
-        regions,
-        latitudeDeg,
-        northAngleDeg,
-        dayOfYear,
-      ])
-    )
+    .update(JSON.stringify([sources, geometry, bounds, regions]))
+    .update(hours)
+    .update(directions)
     .digest('hex');
 }
 function unpack(raw: Buffer): TraceField {
-  const n = raw.readUInt32LE(0);
-  if (!n || raw.length !== 4 + n * (9 + 6 * LOBES + 4 * HOURS))
-    throw new Error('invalid trace field dimensions');
-  let at = 4;
-  function take(bytes: number): ArrayBuffer {
-    const data = Uint8Array.from(raw.subarray(at, at + bytes));
-    at += bytes;
-    return data.buffer;
-  }
+  const n = raw.readUInt32LE(),
+    read = arrayReader(raw, 4);
   return {
-    keys: new Uint32Array(take(n * 4)),
-    depth: new Int16Array(take(n * 2)),
-    normals: new Uint8Array(take(n * 2)),
-    surface: new Uint8Array(take(n)),
-    sky: new Uint8Array(take(n * 6 * LOBES)),
-    curves: new Float32Array(take(n * HOURS * 4)),
+    keys: read(Uint32Array, n),
+    depth: read(Int16Array, n),
+    normals: read(Uint8Array, 2 * n),
+    surface: read(Uint8Array, n),
+    sky: read(Uint8Array, n * 6 * LOBES),
+    curves: read(Float32Array, n * HOURS),
   };
 }
 export async function tracedField(
+  map: string,
   w: StaticWorld,
-  config: SkyConfig,
-  inputs: TransferInputs
-): Promise<TraceField> {
-  const key = traceKey(ROOT, inputs, config);
-  const file = join(ROOT, '.cache/sky-transfer', `${key}.gz`);
+  config: Charts,
+  inputs: TransferInputs,
+  clock: Clock
+): Promise<TraceField & { hours: Float32Array }> {
+  const key = Buffer.from(traceKey(ROOT, inputs, config, clock), 'hex');
+  // One atomic slot per map: replacing a stale key also drops its field.
+  const file = join(ROOT, '.cache/sky-transfer', map + '.trace');
   if (existsSync(file)) {
-    try {
-      const field = unpack(gunzipSync(readFileSync(file), { maxOutputLength: 256 * 1024 * 1024 }));
-      console.log(`[transfer] trace cache hit ${key}`);
-      return field;
-    } catch (err) {
-      console.warn(`[transfer] rebuilding unreadable trace cache ${key}`, err);
+    const stored = readFileSync(file);
+    if (stored.subarray(0, key.length).equals(key)) {
+      console.log(`[transfer] trace cache hit ${map}`);
+      return { ...unpack(gunzipSync(stored.subarray(key.length))), hours: clock.hours };
     }
   }
-  const field = await sampleTransfer(w, inputs.transform, config.bounds, config.regions);
+  const field = await sampleTransfer(
+    w,
+    inputs.transform,
+    config.bounds,
+    config.regions,
+    clock.directions
+  );
   const header = Buffer.alloc(4);
   header.writeUInt32LE(field.keys.length);
-  const data = [field.keys, field.depth, field.normals, field.surface, field.sky, field.curves];
-  writeAtomic(
-    file,
-    gzipSync(
-      Buffer.concat([
-        header,
-        ...data.map((v): Buffer => Buffer.from(v.buffer, v.byteOffset, v.byteLength)),
-      ]),
-      { level: 1 }
-    )
-  );
-  console.log(`[transfer] saved trace cache ${key}`);
-  return field;
+  const body = packArrays([
+    header,
+    field.keys,
+    field.depth,
+    field.normals,
+    field.surface,
+    field.sky,
+    field.curves,
+  ]);
+  writeAtomic(file, Buffer.concat([key, gzipSync(body, { level: 1 })]));
+  console.log(`[transfer] saved trace cache ${map}`);
+  return { ...field, hours: clock.hours };
 }

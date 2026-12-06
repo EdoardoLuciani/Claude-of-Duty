@@ -1,6 +1,10 @@
 // Shared by the ray bake and the asset format. Changing codec tables must not invalidate tracing.
 export const HOURS = 128;
 export const LOBES = 8;
+/** Third word of a packed cone: cosine-weighted visible solid angle. */
+export function coneWeight(weights: Float16Array, cone: number): number {
+  return weights[3 * cone + 2];
+}
 export const DEPTH_RANGE = 0.515;
 export type Region = [number, number, number, number, number, number];
 
