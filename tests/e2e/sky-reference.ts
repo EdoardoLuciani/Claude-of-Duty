@@ -23,6 +23,7 @@ import { sourceClosure, hashFiles } from '../../tools/lib/source-hash.ts';
 import { reference, type SurfaceProbe, type IncidentLight } from '../lib/diffuse-reference.ts';
 import { interiorLighting } from '../lib/interior-lighting.ts';
 import { physicsFor } from '../lib/nav240/fixtures.ts';
+import { timeDecode } from '../lib/sky-decode-timing.ts';
 
 type CapturedLight = Omit<IncidentLight, 'pixels'> & { pixels: string; values: number[] };
 type Ray = [string, number, number, number, number, number, number];
@@ -50,7 +51,7 @@ const browser = await launchChromium(),
     paths: number;
   }[] = [];
 try {
-  const timeDecode = process.argv.includes('--time-decode');
+  const timing = process.argv.includes('--time-decode');
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
   collectBrowserErrors(page, errors);
   for (const [map, rays] of [
@@ -122,49 +123,20 @@ try {
         beam: data.beam * SCENE_LUX,
       });
       measured.push(data.values);
-      if (timeDecode && hour === 12) {
-        // Time only the already-bound four-knot dispatch. Don't count sky cones,
-        // the air volume, JS submission, shader compilation or readback latency.
-        const timings = await page.evaluate(async (): Promise<number[]> => {
-          const render = window.__ENGINE__!.ctx.get('render'),
-            renderer = render.renderer,
-            backend = renderer.backend;
-          if (
-            !('device' in backend) ||
-            !(backend.device instanceof GPUDevice) ||
-            !backend.device.features.has('timestamp-query') ||
-            !('trackTimestamp' in backend)
-          )
-            throw new Error('native timestamp queries unavailable');
-          await backend.device.queue.onSubmittedWorkDone();
-          const prev = backend.trackTimestamp,
-            samples: number[] = [];
-          try {
-            backend.trackTimestamp = true;
-            for (let i = 0; i < 44; i++) {
-              void renderer.compute(render.indirect.transfer!['bounceKernel']);
-              const ms = await renderer.resolveTimestampsAsync('compute');
-              if (!(ms && ms > 0)) throw new Error('missing decode timestamp');
-              if (i >= 12) samples.push(1000 * ms);
-            }
-          } finally {
-            backend.trackTimestamp = prev;
-          }
-          return samples.sort((a, b): number => a - b);
-        });
+      if (timing && hour === 12)
         console.log(
           map,
-          'noon decode GPU µs (p10, p50, p90)',
-          [0.1, 0.5, 0.9].map((q): number => timings[Math.floor(timings.length * q)])
+          'noon GPU µs (p10, p50, p90)',
+          JSON.stringify(await timeDecode(page, map))
         );
-      }
     }
-    // Isolate interpolation at both sides of three real clock knots. Keep the sky
+    // Cover both pair parities, their tile seam and the linear ends. Keep the sky
     // and beam fixed; the normal frame update would otherwise re-light the map.
     const { hours } = readTransfer(
       gunzipSync(await Bun.file(new URL(meta.assets.sky, dir)).bytes())
     );
-    const knots = [hours[1], hours[hours.length >> 1], hours.at(-2)!];
+    const mid = hours.length >> 1;
+    const knots = [hours[1], ...hours.subarray(mid - 1, mid + 3), hours.at(-2)!];
     const jump = await page.evaluate(
       async ({ knots, probes }): Promise<number> => {
         const sky = window.__ENGINE__!.ctx.get('sky');
@@ -183,6 +155,26 @@ try {
       { knots, probes }
     );
     assert(jump < 0.001, `solar knot jump: ${jump}`);
+    // Seeking outside the day must drop bounce even with a nonzero beam; it
+    // cannot reuse the last daylight pair. Keep direct sky radiance fixed.
+    const nightLeak = await page.evaluate(async (probe): Promise<number> => {
+      const sky = window.__ENGINE__!.ctx.get('sky'),
+        key = sky.sunLight,
+        beam = key.intensity,
+        hour = sky.hour;
+      try {
+        sky.hour = 0;
+        key.intensity = 1;
+        const a = await window.__MEASURE_FIELD__!(probe);
+        key.intensity = 0;
+        const b = await window.__MEASURE_FIELD__!(probe);
+        return Math.max(...a.slice(0, 3).map((v, k): number => Math.abs(v - b[k])));
+      } finally {
+        key.intensity = beam;
+        sky.hour = hour;
+      }
+    }, probes[0]);
+    assert.equal(nightLeak, 0, 'no unit-beam bounce outside the baked day');
     console.log(map, 'max knot jump', jump);
     const scans = await page.evaluate(
       async (map): Promise<{ min: number; max: number; step: number }[]> => {

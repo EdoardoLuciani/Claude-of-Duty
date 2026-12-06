@@ -7,7 +7,7 @@ import {
 } from './sky-transfer-bounce.ts';
 import { HOURS, LOBES, SCATTER_BYTES } from './sky-transfer-grid.ts';
 
-export const VERSION = 9;
+export const VERSION = 10;
 export const HEADER = 20;
 export interface TransferField extends BounceCodec {
   origin: Int32Array;

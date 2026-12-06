@@ -11,8 +11,9 @@ export function centerRoot(code: number): number {
 }
 // [centre:6 | half-block difference:4 | two pair differences:3 each], LSB first.
 export const BAND_SHIFT = [6, 10, 13] as const;
-export const MID = [0, 0.026, 0.057, 0.098, 0.158, 0.25, 0.39, 0.63] as const;
-export const DETAIL = [0, 0.04, 0.155, 0.54] as const;
+// Shared magnitude levels from irradiance-weighted fits to the two maps' residuals.
+export const MID = [0, 0.012, 0.036, 0.064, 0.1, 0.16, 0.23, 0.35] as const;
+export const DETAIL = [0, 0.02, 0.062, 0.177] as const;
 export const SYNTHESIS_WEIGHTS = 20;
 export interface BounceCodec {
   weights: Float16Array;
