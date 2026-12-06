@@ -13,13 +13,10 @@ import {
   max,
   min,
   mix,
-  normalView,
   normalWorld,
   normalize,
-  positionViewDirection,
   positionWorld,
   renderGroup,
-  roughness,
   sharedUniformGroup,
   smoothstep,
   sqrt,
@@ -57,8 +54,9 @@ class IndirectEnvironmentNode extends EnvironmentNode {
     const context = builder.context;
     if (!isLightingContext(context)) throw new Error('[render] missing native lighting context');
     const ao = context.ambientOcclusion;
-    const eyeRoom = varying(f.roomMask(cameraPosition)).setInterpolation('flat');
-    const room = this.view ? eyeRoom : f.roomMask(positionWorld).toVar();
+    const room = this.view
+      ? varying(f.roomMask(cameraPosition)).setInterpolation('flat')
+      : f.roomMask(positionWorld).toVar();
     const aoGate = mix(1, smoothstep(0.45, 0.98, ao), 0.6);
     const worldGate = mix(INTERIOR_FLOOR, 1, clamp(min(room.oneMinus(), aoGate), 0, 1));
     const indoor = this.view ? mix(f.viewVisibility, worldGate, room) : worldGate;
@@ -78,19 +76,9 @@ class IndirectEnvironmentNode extends EnvironmentNode {
       .mul(fillAO)
       .toVar();
     context.irradiance.addAssign(fill);
-    // E / π is the equivalent uniform incident radiance. Substitute it for the
-    // outdoor PMREM across the room boundary, before either specular BRDF.
-    // An exterior eye sees this indoor fragment through an opening. Retain
-    // that sky path when the specular lobe includes the unobstructed eye ray;
-    // at grazing angles a polished surface reflects away from that opening.
-    const nv = dot(normalView, positionViewDirection).clamp(0, 1);
-    // -R·V = 1 - 2(N·V)². Only a narrow lobe facing away from the
-    // known opening is strong evidence for enclosure on an outbound path.
-    const away = nv.pow2().mul(-2).add(1).max(0);
-    const openLobe = away.mul(roughness.oneMinus()).pow2().oneMinus();
-    const enclosure = room.mul(eyeRoom.oneMinus().mul(openLobe).oneMinus());
-    const roomRadiance = context.iblIrradiance.add(fill).mul(enclosure.mul(1 / Math.PI));
-    const skyWeight = this.view ? enclosure.oneMinus().mul(f.viewVisibility) : enclosure.oneMinus();
+    // Indoors, reflections see the room (E / π), not the open-sky PMREM.
+    const roomRadiance = context.iblIrradiance.add(fill).mul(room.mul(1 / Math.PI));
+    const skyWeight = this.view ? room.oneMinus().mul(f.viewVisibility) : room.oneMinus();
     context.radiance.assign(context.radiance.mul(skyWeight).add(roomRadiance));
     const coat = context.lightingModel.clearcoatRadiance;
     if (coat) coat.assign(coat.mul(skyWeight).add(roomRadiance));
