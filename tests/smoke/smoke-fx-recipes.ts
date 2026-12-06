@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import { DecalSystem } from '../../src/fx/decals.ts';
+import { LightPool } from '../../src/fx/lights.ts';
+import { muzzleFlash } from '../../src/fx/muzzle.ts';
 import { ParticleLayer, resetSpawn, disposeQuadSource } from '../../src/fx/particles.ts';
+import { createTestContext } from '../lib/context.ts';
+import { fixture } from '../lib/fixture.ts';
 
 // Evicting one permanent mark must keep the batch visible until the last one goes.
 const atlas = new THREE.Texture();
@@ -27,6 +31,42 @@ marks.flush(2);
 assert(!marks.mesh.visible);
 marks.dispose();
 atlas.dispose();
+
+// For the same sub-frame shot, doubling the shutter interval halves both the
+// emitted luminance and the spill. In particular, the bright heart is no exception.
+function pulse(dt: number): number[] {
+  const ctx = createTestContext();
+  ctx.time.dt = dt;
+  const lights = new LightPool(ctx.scene, 1);
+  const amplitudes: number[] = [];
+  muzzleFlash(
+    fixture<Parameters<typeof muzzleFlash>[0]>({
+      ctx,
+      rng: ctx.rng,
+      pScale: 1,
+      lights,
+      emitViewAdd: (s): number => amplitudes.push(s.i0),
+      emitViewLit: (): number => 0,
+      viewFlash: (_x, _y, _z, _r, _g, _b, intensity): void => {
+        amplitudes.push(intensity);
+      },
+      _fromView: (p): THREE.Vector3 => new THREE.Vector3().copy(p),
+      haze: (): void => {},
+    }),
+    { position: { x: 0, y: 0, z: 0 }, direction: { x: 0, y: 0, z: -1 }, view: true }
+  );
+  amplitudes.push(lights.lights[0].light.intensity);
+  lights.dispose();
+  return amplitudes;
+}
+const short = pulse(1 / 60),
+  long = pulse(1 / 30);
+assert(short.length > 2);
+assert.equal(short.length, long.length);
+short.forEach((v, i): void => {
+  assert(v > 0);
+  assert.equal(v, 2 * long[i]);
+});
 
 // A real particle layer verifies bounded slot reuse, exact packing and upload/expiry lifecycle.
 const texture = new THREE.Texture();

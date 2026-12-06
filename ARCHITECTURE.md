@@ -322,6 +322,8 @@ specular, incident lux = π × unexposed world-beauty luminance (linear Rec.709 
 position: [x, y, z] })` after applying a shot.
 Leave free space immediately in front of the card for the measuring camera.
 
+The first-person muzzle effect derives equivalent spill candela from published flash illuminance and sprite luminance from the game atlas’s projected luminous area (`src/fx/muzzle.ts`). These are rendering approximations, not measured emitter ratings. The flame and its two spill copies use the same frame-averaged pulse before HDR storage.
+
 World and foreground HDR store linear RGB multiplied by the previous frame's camera gain; alpha, depth, material parameters and SI source ratings are unchanged. Fog and translucent FX use the same storage scale. The lux card and camera meter undo that gain before interpreting radiance.
 
 HDR exposure asynchronously samples world beauty with at most one readback

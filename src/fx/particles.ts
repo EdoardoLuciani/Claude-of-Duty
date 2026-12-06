@@ -49,6 +49,8 @@ import { SCENE_LUX } from '../sky/atmosphere.ts';
  */
 
 const STRIDE = 32;
+/** Additive recipe amplitude in cd/m² per unit of linear RGB. */
+export const ADDITIVE_LUMINANCE_UNIT = 2.5;
 /** Sprites fade in over this fraction of their life. */
 const PARTICLE_FADE_IN = 0.045;
 /** This flag starts a sprite just past its fade-in, so a single-frame flame shows on its
@@ -424,7 +426,7 @@ function buildParticleMaterial(o: ParticleOptions): {
 
     const fogAmt = float(1.0).sub(exp(uniforms.uFog.w.mul(vViewZ).negate()));
     if (additive) {
-      c = c.mul(float(1.0).sub(fogAmt)).mul(2.5 / SCENE_LUX);
+      c = c.mul(float(1.0).sub(fogAmt)).mul(ADDITIVE_LUMINANCE_UNIT / SCENE_LUX);
       return vec4(c.mul(a).mul(preGain), a);
     }
     c = mix(c, uniforms.uFog.xyz, fogAmt);
