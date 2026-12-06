@@ -53,12 +53,9 @@ const reconstruct = Fn<[RTTNode], Node<'vec3'>>(([source]): Node<'vec3'> => {
     .sub(f.mul(f))
     .add(d.mul(3))
     .toVar();
-  const c = float(2 / 3)
-    .sub(g.mul(g))
-    .add(a.mul(3))
-    .toVar();
+  // The four B-spline weights sum to one.
   const loWeight = a.add(b).toVar();
-  const hiWeight = c.add(d).toVar();
+  const hiWeight = loWeight.oneMinus().toVar();
   const base = p.floor();
   const lo = base.sub(0.5).add(b.div(loWeight)).div(size).toVar();
   const hi = base.add(1.5).add(d.div(hiWeight)).div(size).toVar();
@@ -110,14 +107,10 @@ export function createBloom(
   }
   const glow = rtt(vec4(halo.mul(strength), 0), 1, 1, options);
   glow.name = 'bloomGlow';
-  let lastWidth = 0,
-    lastHeight = 0;
   return {
     node: glow,
+    // Manual sizes keep the coarsest octave at least one texel on tiny buffers.
     setSize(width, height): void {
-      if (width === lastWidth && height === lastHeight) return;
-      lastWidth = width;
-      lastHeight = height;
       let w = Math.max(1, Math.floor(width / 4)),
         h = Math.max(1, Math.floor(height / 4));
       glow.setSize(w, h);
