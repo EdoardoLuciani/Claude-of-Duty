@@ -29,7 +29,12 @@ export async function measureField(
   const render = engine.ctx.get('render'),
     field = render.indirect.transfer;
   if (!field) throw Error('world transfer unavailable');
-  field.update(render.renderer, engine.ctx.get('sky'));
+  const sky = engine.ctx.get('sky');
+  field.update(render.renderer, sky);
+  if (receiver !== undefined) {
+    await field.local._settle();
+    field.update(render.renderer, sky);
+  }
   const p = vec3(...position),
     n = vec3(...normal).normalize(),
     ambient = vec3(-1);
@@ -40,7 +45,7 @@ export async function measureField(
   if (typeof receiver === 'number' && !subject) throw Error('character receiver unavailable');
   const sample =
     receiver === 'view'
-      ? field.local.sampleView(p, n)
+      ? field.local.sampleView(p, n, (eye): Node<'vec4'> => field.sampleAir(eye, n, ambient))
       : subject
         ? field.local.sampleCharacter(
             p,

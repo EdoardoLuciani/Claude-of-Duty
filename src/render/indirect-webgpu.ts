@@ -28,7 +28,9 @@ class IndirectEnvironmentNode extends EnvironmentNode {
       const n = negateOnBackSide(normalWorldGeometry);
       const field = (
         this.view
-          ? transfer.local.sampleView(positionWorld, n)
+          ? transfer.local.sampleView(positionWorld, n, (eye): Node<'vec4'> =>
+              transfer.sampleAir(eye, n, context.iblIrradiance)
+            )
           : builder.object instanceof SkinnedMesh
             ? transfer.local.sampleCharacter(positionWorld, n, (): Node<'vec4'> =>
                 transfer.sampleAir(positionWorld, n, context.iblIrradiance)
