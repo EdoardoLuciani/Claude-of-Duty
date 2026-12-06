@@ -1,10 +1,5 @@
-import { FrontSide } from 'three';
-
 import type { MaterialSystemNode } from '../materials/index.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
-
-// Store the sunward depth so receiver bias cannot see through masonry onto trim.
-const SUNWARD_SHADOW = { shadowSide: FrontSide } as const;
 
 /** Canonical world finishes/variants; meshes sharing a key can batch together.
  * surface controls impacts; optional ballisticSurface describes the underlying structure.
@@ -16,90 +11,53 @@ export const PALETTE = {
     name: 'plaster',
     surface: 'plaster',
     ballisticSurface: 'concrete',
-    opts: {
-      three: SUNWARD_SHADOW,
-      vertexMasks: true,
-      tint: 0xcfc0a4,
-      scale: 2.35,
-      weather: [0.4, 0.5, 1.4, 0.55],
-    },
+    opts: { vertexMasks: true, tint: 0xcfc0a4, scale: 2.35, weather: [0.4, 0.5, 1.4, 0.55] },
   },
   plaster_sand: {
     name: 'plaster',
     surface: 'plaster',
     ballisticSurface: 'concrete',
-    opts: {
-      three: SUNWARD_SHADOW,
-      vertexMasks: true,
-      tint: 0xb9a582,
-      scale: 2.1,
-      weather: [0.45, 0.5, 1.5, 0.6],
-    },
+    opts: { vertexMasks: true, tint: 0xb9a582, scale: 2.1, weather: [0.45, 0.5, 1.5, 0.6] },
   },
   plaster_blue: {
     name: 'plaster',
     surface: 'plaster',
     ballisticSurface: 'concrete',
-    opts: {
-      three: SUNWARD_SHADOW,
-      vertexMasks: true,
-      tint: 0x8f9aa0,
-      scale: 2.2,
-      weather: [0.4, 0.55, 1.5, 0.6],
-    },
+    opts: { vertexMasks: true, tint: 0x8f9aa0, scale: 2.2, weather: [0.4, 0.55, 1.5, 0.6] },
   },
   plaster_pink: {
     name: 'plaster',
     surface: 'plaster',
     ballisticSurface: 'concrete',
-    opts: {
-      three: SUNWARD_SHADOW,
-      vertexMasks: true,
-      tint: 0xc09a86,
-      scale: 2.5,
-      weather: [0.45, 0.5, 1.3, 0.55],
-    },
+    opts: { vertexMasks: true, tint: 0xc09a86, scale: 2.5, weather: [0.45, 0.5, 1.3, 0.55] },
   },
   plaster_white: {
     name: 'plaster',
     surface: 'plaster',
     ballisticSurface: 'concrete',
-    opts: {
-      three: SUNWARD_SHADOW,
-      vertexMasks: true,
-      tint: 0xd8d2c4,
-      scale: 1.9,
-      weather: [0.3, 0.35, 0.9, 0.5],
-    },
+    opts: { vertexMasks: true, tint: 0xd8d2c4, scale: 1.9, weather: [0.3, 0.35, 0.9, 0.5] },
   },
   brick: {
     name: 'brick',
     surface: 'concrete',
-    opts: { three: SUNWARD_SHADOW, vertexMasks: true, tint: 0xa8846c, scale: 1.3 },
+    opts: { vertexMasks: true, tint: 0xa8846c, scale: 1.3 },
   },
   /** Hollow clay block exposed where the render has spalled off. */
   brick_fine: {
     name: 'brick',
     surface: 'concrete',
-    opts: {
-      three: SUNWARD_SHADOW,
-      vertexMasks: true,
-      tint: 0x9c8068,
-      scale: 0.62,
-      weather: [0.45, 0.5, 0.8, 0.6],
-    },
+    opts: { vertexMasks: true, tint: 0x9c8068, scale: 0.62, weather: [0.45, 0.5, 0.8, 0.6] },
   },
   concrete: {
     name: 'concrete',
     surface: 'concrete',
-    opts: { three: SUNWARD_SHADOW, vertexMasks: true, tint: 0xa9a49a, scale: 2.5 },
+    opts: { vertexMasks: true, tint: 0xa9a49a, scale: 2.5 },
   },
   /** Tighter tiling preserves visible concrete texture on sub-metre props. */
   concrete_prop: {
     name: 'concrete',
     surface: 'concrete',
     opts: {
-      three: SUNWARD_SHADOW,
       vertexMasks: true,
       tint: 0xa5a096,
       scale: 0.9,
@@ -110,35 +68,23 @@ export const PALETTE = {
   concrete_dark: {
     name: 'concrete',
     surface: 'concrete',
-    opts: {
-      three: SUNWARD_SHADOW,
-      vertexMasks: true,
-      tint: 0x7d7a73,
-      scale: 2.2,
-      weather: [0.4, 0.6, 1.2, 0.6],
-    },
+    opts: { vertexMasks: true, tint: 0x7d7a73, scale: 2.2, weather: [0.4, 0.6, 1.2, 0.6] },
   },
   /** Roof screed: flat, sand-dusted, and the biggest surface in any skyline. */
   roof_screed: {
     name: 'concrete',
     surface: 'concrete',
-    opts: {
-      three: SUNWARD_SHADOW,
-      vertexMasks: true,
-      tint: 0xb5a992,
-      scale: 2.8,
-      weather: [0.6, 0.2, 0.3, 0.45],
-    },
+    opts: { vertexMasks: true, tint: 0xb5a992, scale: 2.8, weather: [0.6, 0.2, 0.3, 0.45] },
   },
   floor_concrete: {
     name: 'concrete_floor',
     surface: 'concrete',
-    opts: { three: SUNWARD_SHADOW, vertexMasks: true, tint: 0x9e9a91, scale: 3.0 },
+    opts: { vertexMasks: true, tint: 0x9e9a91, scale: 3.0 },
   },
   tile_floor: {
     name: 'tile',
     surface: 'concrete',
-    opts: { three: SUNWARD_SHADOW, vertexMasks: true, tint: 0xa9a08d, scale: 1.4 },
+    opts: { vertexMasks: true, tint: 0xa9a08d, scale: 1.4 },
   },
 
   // ground
@@ -162,21 +108,13 @@ export const PALETTE = {
   asphalt: {
     name: 'asphalt',
     surface: 'concrete',
-    opts: {
-      three: SUNWARD_SHADOW,
-      vertexMasks: true,
-      tint: 0x9d968a,
-      scale: 3.2,
-      detile: 0.6,
-      wear: [0, 0.55, 0.45, 0],
-    },
+    opts: { vertexMasks: true, tint: 0x9d968a, scale: 3.2, detile: 0.6, wear: [0, 0.55, 0.45, 0] },
   },
   /** Polished, oil-stained driving line; darker than road_dust so ruts remain visible. */
   road_rut: {
     name: 'asphalt',
     surface: 'concrete',
     opts: {
-      three: SUNWARD_SHADOW,
       vertexMasks: true,
       tint: 0x6f6a62,
       scale: 1.5,
@@ -326,7 +264,6 @@ export const PALETTE = {
     name: 'plaster',
     surface: 'plaster',
     opts: {
-      three: SUNWARD_SHADOW,
       vertexMasks: true,
       tint: 0x474441,
       scale: 1.1,
@@ -340,7 +277,6 @@ export const PALETTE = {
     surface: 'plaster',
     ballisticSurface: 'concrete',
     opts: {
-      three: SUNWARD_SHADOW,
       vertexMasks: true,
       tint: 0x5f5b56,
       scale: 1.6,
@@ -382,29 +318,17 @@ export const PALETTE = {
   training_yard_asphalt: {
     name: 'asphalt',
     surface: 'concrete',
-    opts: {
-      three: SUNWARD_SHADOW,
-      vertexMasks: true,
-      tint: 0x7b8189,
-      detile: 0.85,
-      weather: [0.19, 0.04, 0.1, 0.2],
-    },
+    opts: { vertexMasks: true, tint: 0x7b8189, detile: 0.85, weather: [0.19, 0.04, 0.1, 0.2] },
   },
   training_hardstand: {
     name: 'concrete_floor',
     surface: 'concrete',
-    opts: { three: SUNWARD_SHADOW, vertexMasks: true, tint: 0xb1a295, scale: 2.5, detile: 0.6 },
+    opts: { vertexMasks: true, tint: 0xb1a295, scale: 2.5, detile: 0.6 },
   },
   training_masonry: {
     name: 'concrete',
     surface: 'concrete',
-    opts: {
-      three: SUNWARD_SHADOW,
-      vertexMasks: true,
-      tint: 0xbab09c,
-      scale: 1.5,
-      weather: [0.5, 0.6, 0.85, 0.55],
-    },
+    opts: { vertexMasks: true, tint: 0xbab09c, scale: 1.5, weather: [0.5, 0.6, 0.85, 0.55] },
   },
   training_earth_bank: {
     name: 'dirt',
@@ -458,12 +382,12 @@ export const PALETTE = {
     name: 'plaster',
     surface: 'plaster',
     ballisticSurface: 'wood',
-    opts: { three: SUNWARD_SHADOW, tint: 0xfdf4d8, normalStrength: 0.25 },
+    opts: { tint: 0xfdf4d8, normalStrength: 0.25 },
   },
   training_ink: {
     name: 'plaster',
     surface: 'plaster',
-    opts: { three: SUNWARD_SHADOW, tint: 0x222c2f, normalStrength: 0.25 },
+    opts: { tint: 0x222c2f, normalStrength: 0.25 },
   },
   training_letter: {
     name: 'plaster',
@@ -472,18 +396,18 @@ export const PALETTE = {
       tint: 0xfff6dd,
       normalStrength: 0.1,
       weather: [0.07, 0.08, 0.05, 0.07],
-      three: { ...SUNWARD_SHADOW, emissive: 0xdfebeb, emissiveIntensity: 0.06 },
+      three: { emissive: 0xdfebeb, emissiveIntensity: 0.06 },
     },
   },
   training_yellow: {
     name: 'plaster',
     surface: 'plaster',
-    opts: { three: SUNWARD_SHADOW, tint: 0xefbd58, normalStrength: 0.25 },
+    opts: { tint: 0xefbd58, normalStrength: 0.25 },
   },
   training_red: {
     name: 'plaster',
     surface: 'plaster',
-    opts: { three: SUNWARD_SHADOW, tint: 0xe0624a, normalStrength: 0.25 },
+    opts: { tint: 0xe0624a, normalStrength: 0.25 },
   },
 
   // emissive
@@ -505,12 +429,7 @@ export const PALETTE = {
       vertexMasks: true,
       tint: 0x6a5a45,
       scale: 1.2,
-      three: {
-        ...SUNWARD_SHADOW,
-        emissive: 0xffb066,
-        emissiveIntensity: 1.5 / SCENE_LUX,
-        toneMapped: true,
-      },
+      three: { emissive: 0xffb066, emissiveIntensity: 1.5 / SCENE_LUX, toneMapped: true },
     },
   },
   /** Street-lamp diffuser. Emission is driven by time of day at runtime. */
