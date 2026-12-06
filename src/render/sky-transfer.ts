@@ -43,10 +43,9 @@ import {
   decodeOct,
 } from '../core/sky-transfer-grid.ts';
 import type { SkySystem } from '../sky/index.ts';
-import { airGrid } from './sky-transfer-air-grid.ts';
 import { chartSample, makeChartIndex } from './sky-transfer-charts.ts';
 import { WIDTH, height, plane, halfPlane, address } from './sky-transfer-plane.ts';
-import { TransferVolume } from './sky-transfer-volume.ts';
+import { TransferVolume, airGrid } from './sky-transfer-volume.ts';
 import { ViewSkyProbe } from './view-sky-probe.ts';
 // Each cone carries its own solid angle (filter footprint) and cosine integral (energy).
 // Store coordinates in the lighting equirect's native QuadMesh UVs: latitude runs from -π/2 at row zero to +π/2.
@@ -203,7 +202,7 @@ export class SkyTransfer {
     this.table = projectClock(t);
     const access = skyAccess(t);
     const grid = airGrid(t, access);
-    const { data, mask } = makeChartIndex(t, WIDTH, access, grid.reach);
+    const { data, mask } = makeChartIndex(t, access, grid.reach);
     this.chart = plane(data);
     this.mask = mask;
     this.features = features(t);

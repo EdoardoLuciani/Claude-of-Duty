@@ -135,7 +135,7 @@ export class RenderSystem {
     this.indirect = new IndirectLighting(ctx);
     this.viewSun.name = 'ow-view-world-key';
     this.viewSun.castShadow = true;
-    this.viewSun.shadow.shadowNode = this._cascadeReceiver.visibility(positionWorld, 0);
+    this.viewSun.shadow.shadowNode = this._cascadeReceiver.visibility(positionWorld);
     this.viewPracticals = Array.from(
       { length: VIEW_PRACTICALS },
       (): { light: PointLight; source: null; score: number } => {

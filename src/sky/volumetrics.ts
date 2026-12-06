@@ -35,7 +35,7 @@ import { skVal3 } from './noise.ts';
  * Callers may march inscatter separately (e.g. at reduced resolution) and pass it back in.
  * Scattering gain and extinction are independently tuned. Depth is positive view metres;
  * zero background bypasses fog because the sky already integrates atmospheric scattering.
- * Optional visibility(worldPos,pixelNoise) supplies CSM occlusion; cloud shadow remains without it.
+ * Optional visibility(worldPos) supplies CSM occlusion; cloud shadow remains without it.
  */
 interface VolumetricShared {
   uFog: Node<'vec4'>;
@@ -57,7 +57,7 @@ export interface VolumetricBuildOptions {
   invProj?: Node<'mat4'>;
   camWorld?: Node<'mat4'>;
   camPos?: Node<'vec3'>;
-  visibility?: ((worldPos: Node<'vec3'>, noise?: Node<'float'>) => Node<'float'>) | undefined;
+  visibility?: ((worldPos: Node<'vec3'>) => Node<'float'>) | undefined;
   uv?: Node<'vec2'>;
   /** Precomputed marched inscatter (e.g. upsampled); replaces the per-pixel march. */
   inscatter?: Node<'vec3'>;
@@ -232,8 +232,7 @@ export function createVolumetricNodes(
             const T = float(1).toVar();
             const prev = float(0).toVar();
             Loop(steps, ({ i }): void => {
-              // Integrate complete segments. The previous jittered endpoint left a
-              // different length of unintegrated air in every half-res pixel.
+              // Integrate complete segments at stable midpoints.
               const f = i.toFloat().add(1).div(steps);
               // Same near-dense partition: 0.35 * smoothstep(f) + 0.65 * f³.
               const end = f.mul(f).mul(f.oneMinus().mul(0.05).add(1));
@@ -248,7 +247,7 @@ export function createVolumetricNodes(
                   const sigmaS = uFog.x.mul(dens).mul(skFogNearRamp(t));
                   const sigmaE = max(1e-7, uFog2.x.mul(dens));
                   let vis = mix(cloudNear, cloudFar, mid);
-                  if (visibility) vis = vis.mul(visibility(wp, float(0)));
+                  if (visibility) vis = vis.mul(visibility(wp));
                   // Ambient occlusion proxy: a shadowed sample sees far less sky.
                   const ambOcc = float(0.42).add(vis.mul(0.58));
                   const j = uKeyIrr.mul(vis.mul(phase)).add(ambient.mul(ambOcc));

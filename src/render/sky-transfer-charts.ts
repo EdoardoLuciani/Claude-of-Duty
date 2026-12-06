@@ -1,6 +1,7 @@
 import { wgsl, wgslFn } from 'three/tsl';
 
 import type { TransferField } from '../core/sky-transfer-format.ts';
+import { WIDTH, address, height } from './sky-transfer-plane.ts';
 import { volumeShader } from './sky-transfer-volume.ts';
 
 // Immutable open-addressed index, below 50% occupancy. One texel contains the full
@@ -12,14 +13,13 @@ function hash(k: number): number {
 }
 export function makeChartIndex(
   t: TransferField,
-  width: number,
   access: Uint8Array,
   reach: Uint32Array
 ): { data: Uint32Array; mask: number } {
   const n = t.keys.length;
-  const size = Math.max(width, 2 ** Math.ceil(Math.log2(2 * (n + t.clips.length / 3))));
+  const size = Math.max(WIDTH, 2 ** Math.ceil(Math.log2(2 * (n + t.clips.length / 3))));
   // Append the immutable air supports in the same binding as the chart hash.
-  const out = new Uint32Array(4 * size + 4 * width * Math.ceil(reach.length / (4 * width)));
+  const out = new Uint32Array(4 * size + 4 * WIDTH * height(reach.length / 4));
   out.set(reach, 4 * size);
   function insert(key: number, id: number, z: number, support: number): void {
     let slot = hash(key) & (size - 1);
@@ -97,7 +97,7 @@ const tap = wgsl(
 }`,
   [gather]
 );
-const volume = wgsl(volumeShader);
+const volume = wgsl(volumeShader, [address]);
 
 export const chartSample = wgslFn(
   `fn chartSample(air:texture_3d<f32>,s:sampler,origin:vec3f,depth:u32,chart: texture_2d<u32>,mask:u32,

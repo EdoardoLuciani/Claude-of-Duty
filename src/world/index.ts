@@ -189,17 +189,14 @@ export class WorldSystem {
       // Store the sunward face of slabs and walls in the shadow map. With
       // back-face depth, the receiver bias can pull a joist or trim on the
       // shaded side in front of its blocker. Leave sheet/cutout rules alone.
-      if (
+      const opts: MaterialOptions = def.opts;
+      const masonry =
         def.surface === 'concrete' ||
-        ('ballisticSurface' in def && def.ballisticSurface === 'concrete')
-      ) {
-        const opts: MaterialOptions = def.opts;
-        return this.materials.get(def.name, {
-          ...opts,
-          three: { shadowSide: THREE.FrontSide, ...opts.three },
-        });
-      }
-      return this.materials.get(def.name, def.opts);
+        ('ballisticSurface' in def && def.ballisticSurface === 'concrete');
+      return this.materials.get(
+        def.name,
+        masonry ? { ...opts, three: { shadowSide: THREE.FrontSide, ...opts.three } } : opts
+      );
     });
   }
 
