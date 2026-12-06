@@ -9,22 +9,37 @@ export interface LuxSample {
   position: [number, number, number];
   normal?: [number, number, number];
   reflectance?: number;
+  /** Omit for static world transfer, or select the view pass / an actor ID. */
+  receiver?: 'view' | number;
 }
 
-/** Read the world shader's incident irradiance before material, AO, direct lights or exposure.
+/** Read the receiver shader's incident irradiance before material, AO, direct lights or exposure.
  * A negative ambient sentinel distinguishes locations outside the field from a lit sample. */
 export async function measureField(
   engine: Engine,
-  { position, normal = [0, 1, 0] }: LuxSample
+  { position, normal = [0, 1, 0], receiver }: LuxSample
 ): Promise<number[]> {
   const render = engine.ctx.get('render'),
     field = render.indirect.transfer;
   if (!field) throw Error('world transfer unavailable');
-  field.update(render.renderer, engine.ctx.get('sky'));
-  const pass = new BakePass(
-      'Probe world transfer',
-      field.sample(vec3(...position), vec3(...normal).normalize(), vec3(-1))
-    ),
+  const sky = engine.ctx.get('sky');
+  field.update(render.renderer, sky);
+  const p = vec3(...position),
+    n = vec3(...normal).normalize(),
+    ambient = vec3(-1);
+  let sample;
+  if (receiver === undefined) sample = field.sample(p, n, ambient);
+  else {
+    const subject =
+      receiver === 'view'
+        ? receiver
+        : engine.ctx.get('ai').agents.find((a): boolean => a.id === receiver)?.mesh;
+    if (!subject) throw Error('character receiver unavailable');
+    await field.local._settle();
+    field.update(render.renderer, sky);
+    sample = field.local.sample(p, n, ambient, subject);
+  }
+  const pass = new BakePass('Probe sky transfer', sample),
     target = floatTarget(1, 1);
   try {
     pass.render(render.renderer, target);

@@ -1,5 +1,16 @@
-import { Fn, globalId, ivec2, ivec3, texture, textureLoad, textureStore, vec4 } from 'three/tsl';
 import {
+  Fn,
+  globalId,
+  ivec2,
+  ivec3,
+  texture,
+  textureLoad,
+  textureStore,
+  vec4,
+  wgsl,
+} from 'three/tsl';
+import {
+  FunctionNode,
   HalfFloatType,
   Storage3DTexture,
   Vector3,
@@ -11,7 +22,7 @@ import {
 import type { TransferField } from '../core/sky-transfer-format.ts';
 import { chartCoords, CLIPPED, SCATTER_BINS } from '../core/sky-transfer-grid.ts';
 import { REFLECTANCE } from '../physics/diffuse-reflectance.ts';
-import { WIDTH, height, plane, transferTexel } from './sky-transfer-plane.ts';
+import { WIDTH, address, height, plane, transferTexel } from './sky-transfer-plane.ts';
 
 const columnKey = (x: number, z: number): number => (x + 256) * 1024 + z + 256;
 
@@ -218,10 +229,14 @@ export class TransferVolume {
     this.ids.dispose();
   }
 }
-export const volumeShader = `fn airReach(chart:texture_2d<u32>,offset:u32,i:u32)->u32 {
+const airReach = wgsl(
+  `fn airReach(chart:texture_2d<u32>,offset:u32,i:u32)->u32 {
  return textureLoad(chart,transferAddress(offset+i/4u),0)[i%4u];
-}
-fn chartVolume(air:texture_3d<f32>,s:sampler,chart:texture_2d<u32>,offset:u32,p:vec3f,origin:vec3f,depth:u32,n:vec3f,ambient:vec3f)->vec4f {
+}`,
+  [address]
+);
+export const chartVolume = new FunctionNode(
+  `fn chartVolume(air:texture_3d<f32>,s:sampler,chart:texture_2d<u32>,offset:u32,p:vec3f,origin:vec3f,depth:u32,n:vec3f,ambient:vec3f)->vec4f {
  let dims=textureDimensions(air);let size=vec3u(dims.x,dims.y/2u,depth);
  let q=p-origin;let c=clamp(q,vec3f(0),vec3f(size-1u));let base=vec3u(floor(c));
  let at=(base.z*size.y+base.y)*size.x+base.x;
@@ -249,4 +264,7 @@ fn chartVolume(air:texture_3d<f32>,s:sampler,chart:texture_2d<u32>,offset:u32,p:
    sky=sum/mass;
  }
  return mix(sky,vec4f(ambient,1),smoothstep(0,1,length(c-q)));
-}`;
+}`,
+  [airReach],
+  'wgsl'
+);

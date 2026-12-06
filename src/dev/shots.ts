@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import type { Agent } from '../ai/agent.ts';
 import type { Engine } from '../core/engine.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
 import type { ViewModel } from '../weapons/viewmodel.ts';
@@ -73,6 +74,25 @@ interface ShotDefinition {
   time?: number;
   apply?: (engine: Engine, options?: ShotOptions) => void;
   doc: string;
+}
+
+let skyActor: Agent | null = null;
+
+function stageSkyActor(e: Engine): void {
+  const ai = e.ctx.get('ai'),
+    camera = e.camera;
+  const p = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  p.y = 0;
+  p.normalize().multiplyScalar(2.85).add(camera.position);
+  const floor = ai.phys.raycast(p.x, p.y, p.z, 0, -1, 0, 4, ai.phys.MASK.WORLD);
+  if (!floor.hit) throw Error('No floor for skylight shot');
+  const a = ai.spawn(
+    'vanguard',
+    floor.point,
+    Math.atan2(camera.position.x - p.x, camera.position.z - p.z)
+  );
+  a.staged = { noDamage: true, update: (actor, dt): void => actor._drive(dt) };
+  skyActor = a;
 }
 
 function poseADS(e: Engine): void {
@@ -171,6 +191,36 @@ const SHOTS: Record<string, ShotDefinition> = {
     doc: 'Close-up of interior wall beside the window.',
   },
   roomDay: { ...bulbRoomCamera, time: 16.5, doc: 'Same interior in daylight.' },
+  skylightRoom: {
+    ...bulbRoomCamera,
+    time: 16.5,
+    apply: stageSkyActor,
+    doc: 'Dynamic receivers in an enclosed room.',
+  },
+  skylightStreet: {
+    pos: [12, 1.75, 18],
+    look: [9.5, 1.37, 14.5],
+    fov: 70,
+    time: 16.5,
+    apply: stageSkyActor,
+    doc: 'Dynamic receivers on the open street.',
+  },
+  skylightDoor: {
+    pos: [11.64, 1.65, 28.33],
+    look: [9.14, 1.41, 29.92],
+    fov: 70,
+    time: 16.5,
+    apply: stageSkyActor,
+    doc: 'A rifle across the W5 threshold.',
+  },
+  skylightEntry: {
+    pos: [13.54, 1.65, 27.12],
+    look: [9.14, 1.55, 29.92],
+    fov: 65,
+    time: 16.5,
+    apply: stageSkyActor,
+    doc: 'A soldier standing in the W5 doorway.',
+  },
   streetFacade: {
     pos: [5.05, 1.72, 27.41],
     look: [3.78, 1.64, 25.5],
@@ -432,6 +482,15 @@ export function installShotApi(
     engine.ctx.peek('radio')?.clearStrike();
     const fx = engine.ctx.peek('fx');
     if (fx) stopFxBurst(fx);
+    if (skyActor) {
+      const agents = engine.ctx.peek('ai')?.agents,
+        i = agents?.indexOf(skyActor) ?? -1;
+      if (agents && i >= 0) {
+        skyActor.dispose();
+        agents.splice(i, 1);
+      }
+      skyActor = null;
+    }
 
     if (shot.time !== undefined) engine.ctx.peek('sky')?.setTimeOfDay(shot.time);
     shot.apply?.(engine, readShotOptions(options));

@@ -42,10 +42,10 @@ import {
   decodeOct,
 } from '../core/sky-transfer-grid.ts';
 import type { SkySystem } from '../sky/index.ts';
+import { LocalSkyProbes } from './local-sky-probes.ts';
 import { chartSample, makeChartIndex } from './sky-transfer-charts.ts';
 import { WIDTH, height, plane, halfPlane, address } from './sky-transfer-plane.ts';
-import { TransferVolume, airGrid } from './sky-transfer-volume.ts';
-import { ViewSkyProbe } from './view-sky-probe.ts';
+import { TransferVolume, airGrid, chartVolume } from './sky-transfer-volume.ts';
 // Each cone carries its own solid angle (filter footprint) and cosine integral (energy).
 // Store coordinates in the lighting equirect's native QuadMesh UVs: latitude runs from -π/2 at row zero to +π/2.
 function cones(t: TransferField, width: number, height: number): DataTexture {
@@ -151,7 +151,7 @@ const resolveBounce = wgslFn(
 );
 
 export class SkyTransfer {
-  readonly view: ViewSkyProbe;
+  readonly local: LocalSkyProbes;
   private readonly dispatch: ComputeNode[] = [];
   private readonly chart;
   private readonly mask;
@@ -250,7 +250,7 @@ export class SkyTransfer {
       .compute(n)
       .setName('Decode world solar bounce');
     this.volume = new TransferVolume(t, this.resolved, this.sectors, grid, this.basis, this.sun);
-    this.view = new ViewSkyProbe(this, sky);
+    this.local = new LocalSkyProbes(this, sky);
   }
   update(renderer: Renderer, sky: SkySystem): void {
     const h = this.hours,
@@ -305,7 +305,7 @@ export class SkyTransfer {
       this.fraction = u;
       work.push(this.volume.copy, this.volume.kernel);
     }
-    this.view.prepare(work, sky, dirty);
+    this.local.prepare(work, sky, dirty);
     if (work.length) void renderer.compute(work);
   }
   sample(position: Node<'vec3'>, normal: Node<'vec3'>, ambient: Node<'vec3'>): Node<'vec4'> {
@@ -323,8 +323,24 @@ export class SkyTransfer {
       ambient,
     }).toVec4();
   }
+  sampleAir(position: Node<'vec3'>, normal: Node<'vec3'>, ambient: Node<'vec3'>): Node<'vec4'> {
+    const air = texture3D(this.volume.atlas);
+    return chartVolume
+      .call({
+        air,
+        s: air,
+        chart: texture(this.chart),
+        offset: this.mask + 1,
+        p: this.inverse.mul(vec4(position, 1)).xyz,
+        origin: vec3(this.volume.origin),
+        depth: this.volume.depth,
+        n: this.inverse.mul(vec4(normal, 0)).xyz,
+        ambient,
+      })
+      .toVec4();
+  }
   dispose(): void {
-    this.view.dispose();
+    this.local.dispose();
     this.volume.dispose();
     this.skyKernel.dispose();
     this.sectorKernel.dispose();
