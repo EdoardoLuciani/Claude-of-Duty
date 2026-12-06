@@ -25,10 +25,9 @@ import {
 } from 'three/webgpu';
 
 import {
-  FEATURES,
-  CONTEXTS,
-  projectClock,
-  featureRow,
+  PATCH,
+  PATCHES,
+  WORDS,
   readTransfer,
   type TransferField,
 } from '../core/sky-transfer-format.ts';
@@ -102,20 +101,6 @@ function skyAccess(t: TransferField): Uint8Array {
   }
   return access;
 }
-const ROW = Math.ceil((FEATURES + 1) / 4);
-function features(t: TransferField): DataTexture {
-  const n = t.keys.length,
-    out = halfPlane(n * ROW),
-    x = new Float32Array(FEATURES);
-  for (let i = 0; i < n; i++) {
-    featureRow(t, i, x);
-    const off = i * ROW * 4;
-    out.set(x, off);
-    out[off] = t.context[i]; // implicit constant feature = 1
-    out[off + FEATURES] = t.gain[i];
-  }
-  return plane(out);
-}
 
 const resolveSky = wgslFn(
   `fn resolveSky(id:u32, cones:texture_2d<f32>, sky:texture_2d<f32>, filterSky:sampler, scatter:texture_2d<f32>, sectors:texture_2d<f32>)->vec3f {
@@ -140,22 +125,24 @@ const slope = wgsl(`fn clockSlope(x:f32,y:f32,a:f32,b:f32)->f32 {
 // Four adjacent knots, decoded together. Store Hermite coefficients once per interval;
 // the material evaluates the exact fractional hour and applies the current solar illuminance.
 const resolveBounce = wgslFn(
-  `fn resolveBounce(id:u32, rows:texture_2d<f32>, clock:texture_2d<f32>, mean:vec4f, spans:vec3f)->vec4f {
+  `fn resolveBounce(id:u32, count:u32, codes:texture_2d<u32>, table:texture_2d<f32>, gains:texture_2d<f32>, right:i32, spans:vec3f)->vec4f {
   if(spans.y<=0.0){return vec4f(0);}
-  let base=id*${ROW}u;
-  let context=u32(textureLoad(rows,transferAddress(base),0).x);
-  let gain=textureLoad(rows,transferAddress(base+${ROW - 1}u),0).w;
+  let gain=textureLoad(gains,transferAddress(id/4u),0)[id%4u];
   if(gain==0.0){return vec4f(0);}
-  var s=mean;
-  for(var r=0u;r<${ROW}u;r++) {
-    var x=textureLoad(rows,transferAddress(base+r),0);
-    if(r==0u){x.x=1.0;}
-    for(var k=0u;k<4u;k++) {
-      let f=r*4u+k;
-      if(f<${FEATURES}u){s+=x[k]*textureLoad(clock,transferAddress(context*${FEATURES}u+f),0);}
+  var last=${PATCHES}u; var word=vec4f(0); var s=vec4f(0);
+  for(var k=0u;k<4u;k++){
+    let h=u32(clamp(right-2+i32(k),0,${HOURS - 1}));
+    let tile=h/${PATCH}u;
+    if(tile!=last){
+      let i=tile*count+id;
+      let packed=textureLoad(codes,transferAddress(i/16u),0)[(i/4u)%4u];
+      let z=extractBits(packed,8u*(i%4u),8u);
+      word=textureLoad(table,transferAddress(tile*${WORDS}u+z),0);
+      last=tile;
     }
+    s[k]=gain*word[h%${PATCH}u];
   }
-  s=max(s,vec4f(0)); let v=gain*s*s; let d=v.z-v.y;
+  let v=s*s; let d=v.z-v.y;
   if(spans.x==0.0 || spans.z==0.0){return vec4f(v.y,v.z,d,d);}
   return vec4f(v.y,v.z,spans.y*clockSlope((v.y-v.x)/spans.x,d/spans.y,spans.x,spans.y),
     spans.y*clockSlope(d/spans.y,(v.w-v.z)/spans.z,spans.y,spans.z));
@@ -170,13 +157,11 @@ export class SkyTransfer {
   private readonly mask;
   private readonly volume;
   private readonly cones;
-  private readonly features;
-  private readonly clockData = new Float32Array(WIDTH * height(CONTEXTS * FEATURES) * 4);
-  private readonly clock = plane(this.clockData, false);
+  private readonly codes;
   private readonly table;
+  private readonly gains;
   private readonly hours;
-  private readonly mean;
-  private readonly windowMean = uniform(new Vector4());
+  private readonly right = uniform(0, 'int');
   private readonly spans = uniform(new Vector3());
   private readonly resolved;
   private readonly skyKernel;
@@ -198,14 +183,18 @@ export class SkyTransfer {
     for (let j = 0; j < 3; j++) local.elements[12 + j] -= t.origin[j];
     this.inverse = uniform(local).setGroup(renderGroup);
     this.hours = t.hours;
-    this.mean = t.mean;
-    this.table = projectClock(t);
+    this.table = plane(t.table);
+    const codes = new Uint32Array(WIDTH * height(Math.ceil(t.codes.length / 16)) * 4);
+    new Uint8Array(codes.buffer).set(t.codes);
+    this.codes = plane(codes);
+    const gains = halfPlane(Math.ceil(n / 4));
+    gains.set(t.gain);
+    this.gains = plane(gains);
     const access = skyAccess(t);
     const grid = airGrid(t, access);
     const { data, mask } = makeChartIndex(t, access, grid.reach);
     this.chart = plane(data);
     this.mask = mask;
-    this.features = features(t);
     this.cones = cones(t, sky.envEquirect.width, sky.envEquirect.height);
     this.resolved = new StorageTexture(WIDTH, height(2 * n));
     this.resolved.generateMipmaps = this.sectors.generateMipmaps = false;
@@ -250,9 +239,11 @@ export class SkyTransfer {
         p.add(ivec2(1, 0)),
         resolveBounce({
           id,
-          rows: texture(this.features),
-          clock: texture(this.clock),
-          mean: this.windowMean,
+          count: n,
+          codes: texture(this.codes),
+          table: texture(this.table),
+          gains: texture(this.gains),
+          right: this.right,
           spans: this.spans,
         }).toVec4()
       );
@@ -285,13 +276,7 @@ export class SkyTransfer {
           h[j] - h[j - 1],
           j === HOURS - 1 ? 0 : h[j + 1] - h[j]
         );
-        for (let k = 0; k < 4; k++) {
-          const knot = Math.max(0, Math.min(HOURS - 1, j - 2 + k));
-          this.windowMean.value.setComponent(k, this.mean[knot]);
-          for (let f = 0; f < CONTEXTS * FEATURES; f++)
-            this.clockData[f * 4 + k] = this.table[f * HOURS + knot];
-        }
-        this.clock.needsUpdate = true;
+        this.right.value = j;
       }
     }
     const u = j < 0 ? 0 : (hour - h[j - 1]) / (h[j] - h[j - 1]);
@@ -347,7 +332,14 @@ export class SkyTransfer {
     this.sectors.dispose();
     this.scatter.dispose();
     this.bounceKernel.dispose();
-    for (const texture of [this.chart, this.features, this.cones, this.clock, this.resolved])
+    for (const texture of [
+      this.chart,
+      this.codes,
+      this.gains,
+      this.table,
+      this.cones,
+      this.resolved,
+    ])
       texture.dispose();
   }
 }
