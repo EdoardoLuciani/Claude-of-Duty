@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 import { DataUtils, type PointLight } from 'three';
 
@@ -552,7 +553,35 @@ try {
     },
     SCENE_LUX
   );
+  // Run an isolated native render of the production bloom pass. Comparing
+  // equal-radius samples catches box lobes without using a screenshot golden.
+  const probe = await Bun.build({
+    entrypoints: [fileURLToPath(new URL('../lib/bloom-probe.ts', import.meta.url))],
+    target: 'browser',
+  });
+  const probeURL = `http://127.0.0.1:${port}/bloom-probe.js`;
+  await page.route(probeURL, async (route): Promise<void> => {
+    await route.fulfill({ contentType: 'text/javascript', body: await probe.outputs[0].text() });
+  });
+  type BloomProbe = typeof import('../lib/bloom-probe.ts');
+  const bloom = await page.evaluate(async (url): ReturnType<BloomProbe['measureBloom']> => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- first-party fixture bundled and served above
+    const mod = (await import(url)) as BloomProbe;
+    return mod.measureBloom();
+  }, probeURL);
+  console.log('Bloom point-spread response:', bloom);
+
   const failures = [...errors];
+  if (
+    !(
+      bloom.peak > 1 &&
+      bloom.rings.every(
+        ({ mean, angularVariation }): boolean =>
+          mean > bloom.peak * 0.002 && angularVariation < 0.15
+      )
+    )
+  )
+    failures.push('bloom should keep a smooth halo around a small round highlight');
   // Independent first-hit gather for a unit solar beam (not codec output).
   for (const [i, expected] of [0.08783, 0.04363].entries()) {
     if (!(Math.abs(canopy[i].bounce / expected - 1) < 0.1))

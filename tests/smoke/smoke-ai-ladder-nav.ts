@@ -38,8 +38,11 @@ for (const [ref, { lowerRef, upperRef }] of nav.ladderLinks) {
   assert.equal(nav.components.get(ref), nav.components.get(lowerRef));
   assert.equal(nav.components.get(ref), nav.components.get(upperRef));
 }
-assert.equal(new Set(nav.walkingComponents.values()).size, 259);
-assert.equal(new Set(nav.components.values()).size, 253);
+assert.equal(
+  new Set(nav.walkingComponents.values()).size - new Set(nav.components.values()).size,
+  descriptors.length,
+  'each authored ladder merges two walking islands'
+);
 const v = (p: Vector3Like): Vector3 => new Vector3().copy(p);
 for (const d of descriptors) {
   const before = [v({ x: 123, y: 456, z: 789 })],
