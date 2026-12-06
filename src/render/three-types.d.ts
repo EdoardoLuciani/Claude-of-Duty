@@ -22,6 +22,7 @@ declare module 'three/src/nodes/core/Node.js' {
   interface NodeElements {
     toFloat(): Node<'float'>;
     toVec2(): Node<'vec2'>;
+    toIVec2(): Node<'ivec2'>;
     toVec3(): Node<'vec3'>;
     toVec4(): Node<'vec4'>;
   }

@@ -1,81 +1,21 @@
 import type { EngineContext } from '../core/context.ts';
 import type { RenderSystem } from './index-webgpu.ts';
 
-export const VIEW_LIGHTING = Object.freeze({
-  practicalCount: 2,
-  skySamples: 12,
-  // Unmodelled diffuse bounce when every sky ray is blocked; same floor as the
-  // world's indoor fill, not an absolute light or exposure floor.
-  skyBounceFloor: 0.035,
-  visibilitySeconds: 0.08,
-  rayDistance: 1000,
-  rayBias: 0.02,
-});
+export const VIEW_PRACTICALS = 2;
 
 const NO_PRACTICALS: readonly never[] = [];
 
-type ViewLightingContext = Pick<EngineContext, 'camera' | 'scene' | 'viewScene' | 'time' | 'peek'>;
+type ViewLightingContext = Pick<EngineContext, 'camera' | 'scene' | 'viewScene' | 'peek'>;
 type RenderLightingState = Pick<
   RenderSystem,
-  | '_key'
-  | 'indirect'
-  | '_viewSkyVisibility'
-  | '_viewProbeWorld'
-  | '_viewProbeVersion'
-  | '_viewProbePosition'
-  | '_viewSkyDirections'
-  | '_viewVisibilityFrame'
-  | 'viewSun'
-  | 'viewPracticals'
-  | '_viewLightPosition'
-  | 'sunDir'
+  '_key' | 'viewSun' | 'viewPracticals' | '_viewLightPosition' | 'sunDir'
 >;
 
-/** Sky accessibility is sampled at the camera; the direct key receives world CSM per fragment. */
+/** Indirect radiance is gathered at the camera; the direct key receives world CSM per fragment. */
 export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingContext): void {
   const p = ctx.camera.position,
-    key = r._key,
-    f = r.indirect;
-  const physics = ctx.peek('physics'),
-    tuning = VIEW_LIGHTING;
-  // Fixed world-space hemisphere, so turning alone cannot change visibility.
-  // Cache only identical static-world/position inputs, never navigation queries.
-  if (!physics) r._viewSkyVisibility = 1;
-  else if (
-    r._viewProbeWorld !== physics.staticWorld ||
-    r._viewProbeVersion !== physics.staticWorld.version ||
-    !r._viewProbePosition.equals(p)
-  ) {
-    let open = 0;
-    for (const d of r._viewSkyDirections)
-      if (
-        !physics.raycastAny(
-          p.x + d.x * tuning.rayBias,
-          p.y + d.y * tuning.rayBias,
-          p.z + d.z * tuning.rayBias,
-          d.x,
-          d.y,
-          d.z,
-          tuning.rayDistance,
-          physics.MASK.SIGHT
-        )
-      )
-        open++;
-    r._viewSkyVisibility =
-      tuning.skyBounceFloor + ((1 - tuning.skyBounceFloor) * open) / tuning.skySamples;
-    r._viewProbePosition.copy(p);
-    r._viewProbeWorld = physics.staticWorld;
-    r._viewProbeVersion = physics.staticWorld.version;
-  }
-  const alpha =
-    r._viewVisibilityFrame === null
-      ? 1
-      : r._viewVisibilityFrame !== ctx.time.frame
-        ? 1 - Math.exp(-Math.max(0, ctx.time.dt) / tuning.visibilitySeconds)
-        : 0;
-  f.viewVisibility.value += (r._viewSkyVisibility - f.viewVisibility.value) * alpha;
+    key = r._key;
   ctx.viewScene.environmentIntensity = ctx.scene.environmentIntensity;
-  r._viewVisibilityFrame = ctx.time.frame;
   r.viewSun.color.copy(key.color);
   r.viewSun.intensity = key.intensity;
   r.viewSun.target.position.copy(p);

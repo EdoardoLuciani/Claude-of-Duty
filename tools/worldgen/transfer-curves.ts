@@ -1,4 +1,4 @@
-import { HOURS } from '../lib/transfer-constants.ts';
+import { HOURS } from '../../src/core/sky-transfer-grid.ts';
 import { shared } from './transfer-shared.ts';
 
 export interface EmitterCurves {

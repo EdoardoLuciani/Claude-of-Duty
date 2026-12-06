@@ -95,18 +95,9 @@ interface SkyOccParams {
   time: number;
 }
 
-/**
- * Whole-sky diffuse illuminance as a fraction of the beam. Real clear-sky
- * daylight runs 12-18% of the direct component; this is the CPU stand-in the
- * renderer scales its sky-fill band off (see `ambientColor`).
- */
 // True angular radii (rad) of the sun and moon discs.
 const SUN_RADIUS = 0.004654;
 const MOON_RADIUS = 0.004516;
-const SKY_AMBIENT_FRACTION = 0.15;
-
-/** Cool night hue for the published ambient — moonlight after the Purkinje shift. */
-const NIGHT_AMBIENT_HUE: Readonly<RGB> = [0.35, 0.5, 1.0];
 /** Solar key tint, scaled by atmospheric transmittance. */
 const SUN_TINT: Readonly<RGB> = [1.0, 0.975, 0.94];
 
@@ -172,14 +163,18 @@ export class SkySystem {
   keyLight: SkyLight = this.sunLight;
   // ---- IBL --------------------------------------------------------------
   // PMREM shares the atmosphere, not the visible dome's display treatment.
-  envEquirect: ReturnType<typeof hdrTarget> = hdrTarget(512, 256, { name: 'sky-equirect' });
+  envEquirect: ReturnType<typeof hdrTarget> = hdrTarget(512, 256, {
+    name: 'sky-equirect',
+    generateMipmaps: true,
+    minFilter: THREE.LinearMipmapLinearFilter,
+    wrapS: THREE.RepeatWrapping,
+  });
   declare pmrem: PMREMGenerator;
   _pmremTarget: ReturnType<PMREMGenerator['fromEquirectangular']> | null = null;
   envMap: THREE.Texture | null = null;
   declare volumetrics: ReturnType<typeof createVolumetricNodes>;
   // ---- bookkeeping ------------------------------------------------------
-  ambientColor: THREE.Color = new THREE.Color(0, 0, 0);
-  indirectScale: number = 1;
+  envRevision = 0;
   _beamLuminance: number = 0;
   _sunT: [number, number, number] = [0, 0, 0];
   _moonT: [number, number, number] = [0, 0, 0];
@@ -377,8 +372,6 @@ export class SkySystem {
         `[sky] t=${this.hour.toFixed(2)} sunAlt=${((c.sunAlt * 180) / Math.PI).toFixed(1)} ` +
           `sunI=${this.sunLight.intensity.toFixed(3)} sunCol=${sc.r.toFixed(2)},${sc.g.toFixed(2)},${sc.b.toFixed(2)} ` +
           `moonI=${this.moonLight.intensity.toFixed(4)} beamLum=${this._beamLuminance.toFixed(3)} ` +
-          `amb=${this.ambientColor.r.toFixed(3)},${this.ambientColor.g.toFixed(3)},${this.ambientColor.b.toFixed(3)} ` +
-          `indirect=${this.indirectScale.toFixed(2)} ` +
           `knee=${this.shared.uSkyRolloff.value.x.toFixed(3)}`
       );
     }
@@ -486,8 +479,6 @@ export class SkySystem {
 
     const lumT = 0.2126 * sr + 0.7152 * sg + 0.0722 * sb;
     const altDeg = THREE.MathUtils.radToDeg(c.sunAlt);
-    // 1 while the disc still lights the street, 0 by the time it is 6 deg under.
-    const beamAlive = THREE.MathUtils.smoothstep(altDeg, -6.0, -1.0);
     this._baseSunIntensity = SUN_ILLUMINANCE_TOP * smax * discS;
     this._beamLuminance = SUN_ILLUMINANCE_TOP * Math.max(lumT, 1e-6) * discS;
 
@@ -522,28 +513,6 @@ export class SkySystem {
     const moonDisc = MOON_ILLUMINANCE_NIGHT / (Math.PI * MOON_RADIUS ** 2);
     s.uMoonDiscRadiance.value.set(moonDisc * mr, moonDisc * mg, moonDisc * mb);
 
-    // IndirectFill uses this hue and level for its diffuse sky band.
-    const warm = (1 - THREE.MathUtils.smoothstep(altDeg, 1, 22)) * beamAlive;
-    const night = 1 - beamAlive;
-    const nh = NIGHT_AMBIENT_HUE;
-    const ar = THREE.MathUtils.lerp(
-      THREE.MathUtils.lerp(0.36, nh[0], night),
-      this.sunLight.color.r,
-      warm
-    );
-    const ag = THREE.MathUtils.lerp(
-      THREE.MathUtils.lerp(0.56, nh[1], night),
-      this.sunLight.color.g,
-      warm
-    );
-    const ab = THREE.MathUtils.lerp(
-      THREE.MathUtils.lerp(1.0, nh[2], night),
-      this.sunLight.color.b,
-      warm
-    );
-    const aLevel = SKY_AMBIENT_FRACTION * this._baseSunIntensity + 0.9 * moonI;
-    this.ambientColor.setRGB(ar * aLevel, ag * aLevel, ab * aLevel);
-
     // Sky shoulder. The knee tracks the beam's luminance because autoexposure
     // does: a daylight zenith passes untouched while a sunset horizon glow is
     // rolled off into a gradient instead of a plateau.
@@ -555,12 +524,6 @@ export class SkySystem {
     s.uSkyRolloff.value.set(
       Math.max(kneeFrac * this._beamLuminance, 2 / SCENE_LUX + 6.0 * moonI),
       0.34
-    );
-
-    this.indirectScale = THREE.MathUtils.lerp(
-      2.2,
-      THREE.MathUtils.lerp(0.45, 1.0, THREE.MathUtils.smoothstep(altDeg, 0.0, 14.0)),
-      beamAlive
     );
 
     // ---- stars -------------------------------------------------------------
@@ -627,6 +590,7 @@ export class SkySystem {
     this._pmremTarget.texture.name = 'sky-env';
     this.envMap = this._pmremTarget.texture;
     this.render.setEnvMap(this.envMap);
+    this.envRevision++;
 
     this._envSunDir.copy(this.celestial.sun);
     this._envMoonDir.copy(this.celestial.moon);

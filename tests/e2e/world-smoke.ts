@@ -498,7 +498,68 @@ try {
     )
     .sort((a, b): number => a - b);
   const indoorToWhiteCard = ys[ys.length >> 1] / (indoor.lux / Math.PI);
+  // The two sides of Training's pitched canopy share a depth layer. Isolate the
+  // underside's solar bounce by extinguishing the beam, NOT the lighting sky.
+  await page.goto(`http://127.0.0.1:${port}/?capture=1&lockstep=1&map=training-grounds`);
+  await waitForGame(page);
+  const canopy = await page.evaluate(
+    async (sceneLux): Promise<{ bounce: number; roofSkyRatio: number }[]> => {
+      const engine = window.__ENGINE__,
+        meter = window.__MEASURE_LUX__;
+      if (!engine || !meter || !window.__APPLY_SHOT__) throw Error('canopy capture unavailable');
+      window.__APPLY_SHOT__('hero'); // release the gameplay camera for the card
+      const sky = engine.ctx.get('sky');
+      const read = (): Promise<number> => meter({ position: [1, 3.65, 9], normal: [0, -1, 0.09] });
+      const transfer: { bounce: number; roofSkyRatio: number }[] = [];
+      for (const hour of [12, 16.5]) {
+        sky.setTimeOfDay(hour);
+        const lit = await read(),
+          { color: c, intensity } = sky.sunLight;
+        const beam = sceneLux * intensity * (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b);
+        sky._baseSunIntensity = 0;
+        const bounce = (lit - (await read())) / beam;
+        const roof = await meter({ position: [1, 3.87, 9], normal: [0, 1, -0.09] });
+        // Independent irradiance integral over the unobstructed upper hemisphere.
+        // In the QuadMesh bake latitude increases with native texture row.
+        const rt = sky.envEquirect,
+          { width: w, height: h } = rt;
+        const pixels = await engine.ctx
+          .get('render')
+          .renderer.readRenderTargetPixelsAsync(rt, 0, h / 2, w, h / 2);
+        const rgb = new Float16Array(pixels.buffer, pixels.byteOffset, pixels.byteLength / 2);
+        let sum = 0;
+        for (let y = 0; y < h / 2; y++) {
+          const lat = (Math.PI * (y + 0.5)) / h;
+          for (let x = 0; x < w; x++) {
+            const az = 2 * Math.PI * ((x + 0.5) / w - 0.5),
+              i = 4 * (y * w + x);
+            const cosine = Math.max(
+              0,
+              (Math.sin(lat) - 0.09 * Math.cos(lat) * Math.sin(az)) / Math.hypot(1, 0.09)
+            );
+            sum +=
+              Math.cos(lat) *
+              cosine *
+              (0.2126 * rgb[i] + 0.7152 * rgb[i + 1] + 0.0722 * rgb[i + 2]);
+          }
+        }
+        transfer.push({
+          bounce,
+          roofSkyRatio: roof / (sum * ((2 * Math.PI ** 2) / (w * h)) * sceneLux),
+        });
+      }
+      return transfer;
+    },
+    SCENE_LUX
+  );
   const failures = [...errors];
+  // Independent first-hit gather for a unit solar beam (not codec output).
+  for (const [i, expected] of [0.08783, 0.04363].entries()) {
+    if (!(Math.abs(canopy[i].bounce / expected - 1) < 0.1))
+      failures.push(`canopy solar response ${i}: ${canopy[i].bounce}, expected ${expected}`);
+    if (!(Math.abs(canopy[i].roofSkyRatio - 1) < 0.2))
+      failures.push(`canopy roof / sky integral ${i}: ${canopy[i].roofSkyRatio}`);
+  }
   if (!(indoorToWhiteCard > 0 && indoorToWhiteCard < 1))
     failures.push(`indoor foreground / white room card: ${indoorToWhiteCard}`);
   if (!(Math.abs(photometry.radianceRatio / 5 - 1) <= 0.01))
@@ -548,6 +609,7 @@ try {
         hudText,
         staticShadows,
         photometry,
+        canopy,
         indoorToWhiteCard,
         errors: failures,
       },

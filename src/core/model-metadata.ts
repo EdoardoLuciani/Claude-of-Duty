@@ -120,7 +120,13 @@ export interface WorldManifest {
   version: 2;
   mapId: string;
   sourceHash: string;
-  assets: { visual: string; collision: string; minimap: string; nav?: string | undefined };
+  assets: {
+    visual: string;
+    collision: string;
+    minimap: string;
+    sky: string;
+    nav?: string | undefined;
+  };
   minimap: WorldMinimap;
   navigation?:
     | {
@@ -158,6 +164,7 @@ export interface WorldPrefetch {
   meta: WorldManifest;
   visual: GLTF;
   collision: GLTF;
+  skyBytes?: ArrayBuffer;
   navBytes: ArrayBuffer | undefined;
   minimapPng: Promise<Blob>;
 }

@@ -1,5 +1,5 @@
+import { HOURS } from '../../src/core/sky-transfer-grid.ts';
 import { Celestial } from '../../src/sky/celestial.ts';
-import { HOURS } from '../lib/transfer-constants.ts';
 
 /** Samples of the authored sun path, concentrated near the two horizon crossings. */
 export function sunClock(): { hours: Float32Array; directions: Float32Array } {

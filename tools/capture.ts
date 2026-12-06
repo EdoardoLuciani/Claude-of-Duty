@@ -2,6 +2,8 @@
 /**
  * Deterministic native-WebGPU screenshot harness.
  * Usage: bun tools/capture.ts --shot=hero --out=/tmp/hero.png
+ *        bun tools/capture.ts --map=training-grounds --shot=canopyNoon --out=/tmp/canopy.png
+ *        bun tools/capture.ts --shot=roomDay --indirect=1000 --out=/tmp/incident.png # white in lux
  *        bun tools/capture.ts --reload --out=/tmp/reload
  *        bun tools/capture.ts --weapon=mcx --clip=reloadEmpty --at=2.5 --out=/tmp/mcx-charge.png
  *        bun tools/capture.ts --weapon=pistol --muzzle=suppressor --shot=ads --out=/tmp/p320.png
@@ -100,13 +102,14 @@ try {
     logs.push(`[pageerror] ${e.message}\n${e.stack ?? ''}`);
   });
   try {
+    const mapQuery = args.map ? `&map=${encodeURIComponent(String(args.map))}` : '';
     let attachmentQuery = `&attachmentWeapon=${encodeURIComponent(WEAPON)}`;
     for (const slot of SLOTS) {
       const id = ATTACHMENTS[slot];
       if (id !== null) attachmentQuery += `&${attachmentParam(slot)}=${encodeURIComponent(id)}`;
     }
     await page.goto(
-      `http://127.0.0.1:${PORT}/?capture=1&lockstep=1&shot=${encodeURIComponent(SHOT)}${attachmentQuery}`,
+      `http://127.0.0.1:${PORT}/?capture=1&lockstep=1&shot=${encodeURIComponent(SHOT)}${mapQuery}${attachmentQuery}`,
       {
         waitUntil: 'domcontentloaded',
         timeout: TIMEOUT,
@@ -220,7 +223,13 @@ try {
         await page.evaluate(pump, SETTLE);
         await page.evaluate(present, 2);
         mkdirSync(dirname(OUT), { recursive: true });
-        await captureNative(page, OUT);
+        if (args.indirect !== undefined) {
+          const data = await page.evaluate(async (white): Promise<string> => {
+            if (!window.__CAPTURE_INDIRECT__) throw Error('indirect capture unavailable');
+            return window.__CAPTURE_INDIRECT__(white);
+          }, Number(args.indirect));
+          await Bun.write(OUT, Buffer.from(data, 'base64'));
+        } else await captureNative(page, OUT);
         const info: unknown = await page.evaluate('window.__RENDER_INFO__ ?? null');
         console.log(JSON.stringify({ ok: true, out: OUT, shot: SHOT, w: W, h: H, info }, null, 2));
       }

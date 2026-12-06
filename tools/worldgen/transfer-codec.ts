@@ -1,5 +1,4 @@
 import { Rng } from '../../src/core/rng.ts';
-import { HOURS, LOBES, coneWeight } from '../lib/transfer-constants.ts';
 import {
   COORDS,
   CONTEXTS,
@@ -10,7 +9,8 @@ import {
   liftFeatures,
   type Network,
   type Codes,
-} from '../lib/transfer-format.ts';
+} from '../../src/core/sky-transfer-format.ts';
+import { HOURS, LOBES, coneWeight } from '../../src/core/sky-transfer-grid.ts';
 import { gram, eig, solve, dot } from './transfer-linear.ts';
 
 const f32 = (length: number): Float32Array => new Float32Array(length),
@@ -256,7 +256,7 @@ export function fitTransfer(
       mx = Math.max(mx, Math.abs(projected[k] / unit[c * COORDS + k]));
     let emin = Math.max(-2, Math.ceil(Math.log2(Math.max(0.0001, mx / (INT8_MAX - HEADROOM)))));
     let low = sky[i] / Math.max(0.0000001, peak[i]),
-      extra = low < 0.05 ? -1 : low > 0.8 ? 1 : 0;
+      extra = low < 0.05 ? -1 : low > 0.8 ? 2 : 0;
     for (let j = 0; j < HOURS; j++) {
       let y0 = curves[o + j],
         s = (target[j] = shape[o + j] + mean[j]);

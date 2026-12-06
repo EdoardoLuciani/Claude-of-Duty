@@ -1,5 +1,13 @@
 import { Mesh, InstancedMesh } from 'three';
-import type { BufferGeometry, Camera, LightShadow, Material, Object3D, Texture } from 'three';
+import type {
+  BufferGeometry,
+  Camera,
+  LightShadow,
+  Material,
+  Matrix4,
+  Object3D,
+  Texture,
+} from 'three';
 import type { MaterialEventMap, PerspectiveCamera, Scene } from 'three';
 import {
   positionWorld,
@@ -28,12 +36,13 @@ import { clamp01 } from '../core/math.ts';
 import { isMesh } from '../core/three-guards.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { createCascadeReceiver, StableCSMShadowNode } from './csm-webgpu.ts';
-import { IndirectFill } from './indirect-webgpu.ts';
+import { IndirectLighting } from './indirect-webgpu.ts';
 import { createGradeLut } from './lut.ts';
 import { createHdrMeter } from './meter-webgpu.ts';
+import { SkyTransfer } from './sky-transfer.ts';
 import { StaticShadowPass } from './static-shadows-webgpu.ts';
 import type { StaticShadowCaster } from './static-shadows-webgpu.ts';
-import { VIEW_LIGHTING, updateViewLighting } from './view-lighting.ts';
+import { VIEW_PRACTICALS, updateViewLighting } from './view-lighting.ts';
 import { warmFrame } from './warm-frame.ts';
 import { compilePipelinesAsync } from './webgpu-device.ts';
 import { createWebGpuRenderer } from './webgpu-device.ts';
@@ -86,16 +95,10 @@ export class RenderSystem {
   _size: Vector2 = new Vector2();
   // A single stable light carries the sky key across the sun/moon handoff.
   _key: DirectionalLight = new DirectionalLight(0xffffff, 0);
-  declare indirect: IndirectFill;
+  declare indirect: IndirectLighting;
   declare sunDir: Vector3;
   viewSun: DirectionalLight = new DirectionalLight(0xffffff, 0);
   _viewLightPosition: Vector3 = new Vector3();
-  _viewVisibilityFrame: number | null = null;
-  _viewProbePosition: Vector3 = new Vector3(Infinity, Infinity, Infinity);
-  _viewProbeWorld: unknown = null;
-  _viewProbeVersion: number = -1;
-  _viewSkyVisibility: number = 1;
-  declare _viewSkyDirections: Vector3[];
   declare viewPracticals: Array<{
     light: PointLight;
     source: PointLight | null;
@@ -130,19 +133,12 @@ export class RenderSystem {
     this._key.name = 'ow-world-key';
     ctx.scene.add(this._key, this._key.target);
     this._setupShadows();
-    this.indirect = new IndirectFill(ctx);
-    this.indirect.sunDir.value = this.sunDir;
+    this.indirect = new IndirectLighting(ctx);
     this.viewSun.name = 'ow-view-world-key';
     this.viewSun.castShadow = true;
     this.viewSun.shadow.shadowNode = this._cascadeReceiver.visibility(positionWorld, 0);
-    this._viewSkyDirections = Array.from({ length: VIEW_LIGHTING.skySamples }, (_, i): Vector3 => {
-      const y = (i + 0.5) / VIEW_LIGHTING.skySamples;
-      const radius = Math.sqrt(1 - y * y),
-        angle = i * Math.PI * (3 - Math.sqrt(5));
-      return new Vector3(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
-    });
     this.viewPracticals = Array.from(
-      { length: VIEW_LIGHTING.practicalCount },
+      { length: VIEW_PRACTICALS },
       (): { light: PointLight; source: null; score: number } => {
         const light = new PointLight(0xffffff, 0);
         light.name = 'ow-view-practical';
@@ -193,7 +189,13 @@ export class RenderSystem {
         }),
       fogCompute: this.q.volumetrics,
       warp: haze ? (node: Node<'vec4'>): Node<'vec4'> => haze.warpNode(node) : null,
-      afterDepth: haze ? (): boolean => haze.render(this.renderer, this.ctx.camera) : null,
+      afterDepth: (): void => {
+        // Queue lighting behind depth, before the opaque pass consumes it.
+        // Starting the GPU frame with a tiny probe pass starves the queue
+        // while Three walks the scene and prepares the first depth draws.
+        this._resolveIndirect();
+        haze?.render(this.renderer, this.ctx.camera);
+      },
       postPasses: this.passes,
     };
     this._graph = createWorldViewPipeline(
@@ -287,12 +289,15 @@ export class RenderSystem {
     this._key.updateMatrixWorld();
   }
 
+  private _resolveIndirect(): void {
+    this.indirect.transfer?.update(this.renderer, this.ctx.get('sky'));
+  }
+
   render(ctx: EngineContext): void {
     ctx.scene.traverseVisible(this._tagPrepassMesh);
     this._syncSun(ctx);
     const shadowNode = this._key.shadow.shadowNode;
     if (shadowNode instanceof StableCSMShadowNode) shadowNode.prepareCascades();
-    this.indirect.update(this._key, ctx.get('sky'));
     updateViewLighting(this, ctx);
     ctx.viewScene.traverseVisible(this._tagViewMesh);
     const graph = this._getGraph();
@@ -345,10 +350,9 @@ export class RenderSystem {
       // fall too. This retains the distinction between moonlight and lamplight.
       const lowLight = clamp01(-Math.log2((luminance * SCENE_LUX) / 250) / 12);
       const key = EXPOSURE_KEY * 2 ** (-3.5 * lowLight);
-      // Retain the daylight gain ceiling; open it continuously through civil twilight.
-      const dusk = clamp01(-this.ctx.get('sky').sunAltitude / 0.105);
-      const ceiling = 5 * 25600 ** dusk;
-      const target = Math.max(0.003, Math.min(ceiling, key / (9.6 * luminance)));
+      // The meter measures scene luminance, including shelter. Keep the night
+      // sensor limit and mesopic key, irrespective of the sun outside the room.
+      const target = Math.max(0.003, Math.min(128000, key / (9.6 * luminance)));
       this._exposureTarget = target;
       if (!this._meterReady) this._exposure = target;
       this._meterReady = true;
@@ -374,14 +378,15 @@ export class RenderSystem {
     this._staticShadows = null;
     this._staticCasters = casters;
   }
+  setSkyTransfer(bytes: ArrayBuffer, inverse: Matrix4): void {
+    this.indirect.transfer = new SkyTransfer(bytes, inverse, this.ctx.get('sky'));
+  }
   setEnvMap(texture: Texture): void {
     this.ctx.scene.environment = texture;
     this.ctx.viewScene.environment = texture;
   }
   patchMaterials(root: Object3D | null): void {
     root?.traverseVisible(root === this.ctx.viewScene ? this._tagViewMesh : this._tagPrepassMesh);
-    const sky = this.ctx.get('sky');
-    this.indirect.update(sky.keyLight, sky);
   }
   _releaseGraph(): void {
     const meter = this._meterPass,
@@ -588,11 +593,10 @@ export class RenderSystem {
   prewarmMaterials(): void {
     // Warm the same stable sky proxy and CSM/light variants as gameplay.
     this._syncSun(this.ctx);
-    const key = this._key;
     // Hidden-variant hooks require this graph and its actual pass targets.
     this.ctx.scene.traverseVisible(this._tagPrepassMesh);
     this.ctx.viewScene.traverseVisible(this._tagViewMesh);
-    this.indirect.update(key, this.ctx.get('sky'));
+    this._resolveIndirect();
     updateViewLighting(this, this.ctx);
     this._getGraph();
     const meter = this._meterPass;

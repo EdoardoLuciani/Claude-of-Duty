@@ -1,19 +1,29 @@
 import { createHash } from 'node:crypto';
 
 import { isRecord } from '../../src/core/guards.ts';
+import {
+  COORDS,
+  FEATURES,
+  GATES,
+  GRID,
+  readTransfer,
+  CONTEXTS,
+  HEADER,
+  VERSION,
+  type TransferField,
+} from '../../src/core/sky-transfer-format.ts';
+import {
+  CLIPPED,
+  LOBES,
+  coneWeight,
+  HOURS,
+  SCATTER_BYTES,
+} from '../../src/core/sky-transfer-grid.ts';
 import { SURFACE_NAMES } from '../../src/physics/surfaces.ts';
 import { Celestial } from '../../src/sky/celestial.ts';
+import { DEPTH_RANGE, type Region } from '../worldgen/transfer-charts.ts';
 import { hashFiles, sourceClosure } from './source-hash.ts';
-import { packArrays, arrayReader } from './transfer-arrays.ts';
-import { HOURS, LOBES, DEPTH_RANGE, coneWeight, type Region } from './transfer-constants.ts';
-
-const VERSION = 3;
-const HEADER = 16;
-export const COORDS = 32,
-  CONTEXTS = 24,
-  GRID = 96,
-  GATES = 6,
-  FEATURES = 1 + COORDS + GATES;
+import { packArrays } from './transfer-arrays.ts';
 export const TRANSFER_LIMIT = 24 * 1024 * 1024;
 export const TRANSFER_GZIP_LIMIT = 8 * 1024 * 1024;
 export interface SkyConfig {
@@ -52,38 +62,23 @@ export function transferInputs(
     dayOfYear,
   };
 }
-export interface Network {
-  mean: Float16Array;
-  grid: Float16Array;
-  projection: Int8Array;
-  projectionScale: Float16Array;
-  unit: Float16Array;
-  gateScale: Float16Array;
-  gateBias: Float16Array;
-}
-export interface Codes {
-  gain: Float16Array;
-  context: Uint8Array;
-  exponent: Int8Array;
-  coordinates: Int8Array;
-}
-export interface Transfer extends Network, Codes {
+export interface Transfer extends TransferField {
   inputs: TransferInputs;
-  hours: Float32Array;
-  keys: Uint32Array;
-  depth: Int16Array;
-  normals: Uint8Array;
-  surface: Uint8Array;
-  sky: Uint8Array;
 }
 function check(ok: boolean, field: string): asserts ok {
   if (!ok) throw new Error(`invalid sky transfer ${field}`);
 }
-const nodeBytes = 4 + 2 + 2 + 1 + 6 * LOBES + 2 + 1 + 1 + COORDS;
-const sharedBytes =
-  4 * HOURS +
-  2 * (HOURS + GRID * HOURS + CONTEXTS * (FEATURES + COORDS + GATES) + GATES) +
-  CONTEXTS * FEATURES * GRID;
+// Group equal-significance bytes from successive receivers for gzip.
+function columns(
+  data: Uint32Array | Uint8Array | Float16Array | Int16Array | Uint16Array,
+  stride: number
+): Uint8Array {
+  const raw = new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
+    out = new Uint8Array(raw.length),
+    n = raw.length / stride;
+  for (let c = 0; c < stride; c++) for (let i = 0; i < n; i++) out[c * n + i] = raw[i * stride + c];
+  return out;
+}
 export function writeTransfer(t: Transfer): Buffer {
   const metadata = Buffer.from(JSON.stringify(t.inputs)),
     n = t.keys.length;
@@ -91,10 +86,55 @@ export function writeTransfer(t: Transfer): Buffer {
   header.write('SKYT');
   header.writeUInt32LE(VERSION, 4);
   header.writeUInt32LE(n, 8);
+  header.writeUInt32LE(t.clips.length / 3, 16);
   header.writeUInt32LE(metadata.length, 12);
+  // Store cone byte channels together for gzip. Five mantissa bits suffice for
+  // the positive cosine mass (<1.6% rounding). Relative precision also keeps
+  // narrow aperture solid angles for footprint selection without spending
+  // sixteen significant bits on large, well-resolved cones.
+  const raw = t.sky.slice(),
+    words = new Uint16Array(raw.buffer),
+    packed = new Uint8Array(raw.length);
+  const masses = new Float16Array(raw.buffer);
+  for (let i = 0; i < n; i++) {
+    let total = 0,
+      largest = 3 * LOBES * i + 2;
+    for (let k = 0; k < LOBES; k++) {
+      const j = 3 * (i * LOBES + k) + 2;
+      const area = words[j - 1],
+        step = 2 ** Math.max(0, 26 - Math.clz32(area));
+      words[j - 1] = Math.min(65535, Math.floor(area / step) * step);
+      words[j] = (words[j] + 16) & ~31;
+      total += masses[j];
+      if (words[j] > words[largest]) largest = j;
+    }
+    // Independent rounding of a fully open receiver can exceed the cosine
+    // hemisphere integral. Spend the last quantization step downwards.
+    while (total > Math.PI + 0.005) {
+      const old = masses[largest];
+      words[largest] -= 32;
+      total -= old - masses[largest];
+    }
+  }
+  for (let j = 2; j < words.length; j += 3) words[j] >>= 5;
+  // Keep inactive cone directions together instead of repeating the same
+  // occupancy runs in each gzip byte plane. The mass already encodes the mask.
+  const count = n * LOBES;
+  let live = 0;
+  for (let j = 0; j < count; j++) if (words[3 * j + 2]) live++;
+  for (let c = 0; c < 6; c++) {
+    let used = 0,
+      empty = live;
+    for (let j = 0; j < count; j++) {
+      const slot = c >= 4 ? j : words[3 * j + 2] ? used++ : empty++;
+      packed[c * count + slot] = raw[6 * j + c];
+    }
+  }
   return packArrays([
     header,
     metadata,
+    columns(t.clips, 12),
+    t.origin,
     t.hours,
     t.mean,
     t.grid,
@@ -103,62 +143,61 @@ export function writeTransfer(t: Transfer): Buffer {
     t.unit,
     t.gateScale,
     t.gateBias,
-    t.gain,
+    columns(t.gain, 2),
     t.context,
     t.exponent,
     t.coordinates,
-    t.keys,
-    t.depth,
+    t.keys.map((key, i): number => key - (i ? t.keys[i - 1] : 0)),
+    columns(t.depth, 2),
     t.normals,
     t.surface,
-    t.sky,
+    columns(t.support, 2),
+    packed,
+    columns(t.scatter, t.scatter.length / n),
   ]);
 }
 export function validateTransfer(bytes: Uint8Array, expected: TransferInputs): Transfer {
   const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const nodeBytes = 4 + 2 + 2 + 1 + 2 + 6 * LOBES + SCATTER_BYTES + 2 + 1 + 1 + COORDS;
+  const sharedBytes =
+    12 +
+    4 * HOURS +
+    2 * (HOURS + GRID * HOURS + CONTEXTS * (FEATURES + COORDS + GATES) + GATES) +
+    CONTEXTS * FEATURES * GRID;
   check(
-    b.length >= HEADER &&
-      b.length <= TRANSFER_LIMIT &&
-      b.toString('ascii', 0, 4) === 'SKYT' &&
-      b.readUInt32LE(4) === VERSION,
+    bytes.length >= HEADER && b.toString('ascii', 0, 4) === 'SKYT' && b.readUInt32LE(4) === VERSION,
     'header'
   );
-  const n = b.readUInt32LE(8),
+  const count = b.readUInt32LE(8),
     meta = b.readUInt32LE(12);
-  const at = HEADER + meta;
-  check(n > 0 && meta <= 4096 && at + sharedBytes + n * nodeBytes === b.length, 'dimensions');
+  check(
+    count > 0 &&
+      meta <= 4096 &&
+      bytes.length <= TRANSFER_LIMIT &&
+      HEADER + meta + sharedBytes + count * nodeBytes + 12 * b.readUInt32LE(16) === bytes.length,
+    'dimensions'
+  );
+  const field = readTransfer(bytes),
+    { keys, hours, depth, surface, context, sky } = field,
+    n = keys.length,
+    at = HEADER + b.readUInt32LE(12);
+  for (let i = 0; i < field.clips.length; i += 3)
+    check(field.clips[i] >>> 29 < 6 && field.clips[i + 1] < n, 'clipped receiver');
   const stored: unknown = JSON.parse(b.toString('utf8', HEADER, at));
   check(isRecord(stored), 'metadata');
   for (const [field, value] of Object.entries(expected))
     check(JSON.stringify(stored[field]) === JSON.stringify(value), field + ' mismatch');
-  const read = arrayReader(b, at),
-    hours = read(Float32Array, HOURS);
   check(
     hours.every((h, i): boolean => h >= 0 && h <= 24 && (!i || h > hours[i - 1])),
     'clock'
   );
-  const mean = read(Float16Array, HOURS),
-    grid = read(Float16Array, GRID * HOURS),
-    projection = read(Int8Array, CONTEXTS * FEATURES * GRID),
-    projectionScale = read(Float16Array, CONTEXTS * FEATURES),
-    unit = read(Float16Array, CONTEXTS * COORDS),
-    gateScale = read(Float16Array, CONTEXTS * GATES),
-    gateBias = read(Float16Array, GATES),
-    gain = read(Float16Array, n),
-    context = read(Uint8Array, n),
-    exponent = read(Int8Array, n),
-    coordinates = read(Int8Array, n * COORDS),
-    keys = read(Uint32Array, n),
-    depth = read(Int16Array, n),
-    normals = read(Uint8Array, 2 * n),
-    surface = read(Uint8Array, n),
-    sky = read(Uint8Array, 6 * LOBES * n);
   const areas = new Uint16Array(sky.buffer),
     weights = new Float16Array(sky.buffer);
   for (let i = 0; i < n; i++) {
-    check(keys[i] >>> 29 < 6 && (i === 0 || keys[i] > keys[i - 1]), 'chart order');
+    check(keys[i] >>> 29 < 6 && (i === 0 || keys[i] >= keys[i - 1]), 'chart order');
     check(
-      Math.abs(depth[i]) <= Math.round(32767 * DEPTH_RANGE) && surface[i] < SURFACE_NAMES.length,
+      Math.abs(depth[i]) <= Math.round(32767 * DEPTH_RANGE) &&
+        (surface[i] & ~CLIPPED) < SURFACE_NAMES.length,
       'surface'
     );
     check(context[i] < CONTEXTS, 'context index');
@@ -173,45 +212,5 @@ export function validateTransfer(bytes: Uint8Array, expected: TransferInputs): T
     }
     check(solidAngle <= 65535 + LOBES && total <= Math.PI + 0.005, 'cone integral');
   }
-  return {
-    inputs: expected,
-    hours,
-    keys,
-    depth,
-    normals,
-    surface,
-    sky,
-    mean,
-    grid,
-    projection,
-    projectionScale,
-    unit,
-    gateScale,
-    gateBias,
-    gain,
-    context,
-    exponent,
-    coordinates,
-  };
-}
-/** Fold the shared clock grid, once per immutable network rather than per receiver. */
-export function projectClock(net: Network): Float32Array {
-  const table = new Float32Array(CONTEXTS * FEATURES * HOURS);
-  for (let row = 0; row < CONTEXTS * FEATURES; row++)
-    for (let d = 0; d < GRID; d++) {
-      const w = net.projection[row * GRID + d] * net.projectionScale[row];
-      for (let h = 0; h < HOURS; h++) table[row * HOURS + h] += w * net.grid[d * HOURS + h];
-    }
-  return table;
-}
-/** Complete the lifted row in-place; the caller supplies coordinates in x[1..COORDS]. */
-export function liftFeatures(
-  x: Float32Array | Float64Array,
-  c: number,
-  scale: ArrayLike<number>,
-  bias: ArrayLike<number>
-): void {
-  x[0] = 1;
-  for (let k = 0; k < GATES; k++)
-    x[1 + COORDS + k] = x[k + 1] * Math.tanh(scale[c * GATES + k] * x[k + 2] + bias[k]);
+  return { inputs: expected, ...field };
 }

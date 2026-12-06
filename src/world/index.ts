@@ -74,7 +74,8 @@ export class WorldSystem {
     this.renderSystem = ctx.peek('render');
 
     const started = performance.now();
-    const { meta, visual, collision } = await ctx.get('models').worldPrefetch;
+    const assets = await ctx.get('models').worldPrefetch;
+    const { meta, visual, collision } = assets;
 
     this.root = visual.scene;
     this.root.name = 'world';
@@ -163,6 +164,8 @@ export class WorldSystem {
     });
     for (const material of collisionPlaceholders) material.dispose();
     physics?.rebuildStatic();
+    this.renderSystem?.setSkyTransfer(assets.skyBytes!, this._inv);
+    delete assets.skyBytes;
 
     this._addLights(meta.lights);
     this._outage = { elapsed: -1 };

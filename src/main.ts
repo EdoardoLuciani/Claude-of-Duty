@@ -6,7 +6,7 @@ import type { RuntimeConfig } from './core/config.ts';
 import { Engine } from './core/engine.ts';
 import { hasOwn } from './core/guards.ts';
 import { ModelSystem } from './core/models.ts';
-import { DEFAULT_PLAYABLE_MAP, SESSION_MODE_POLICY } from './core/playable-maps.ts';
+import { DEFAULT_PLAYABLE_MAP, PLAYABLE_MAPS, SESSION_MODE_POLICY } from './core/playable-maps.ts';
 import type { PlayableMap } from './core/playable-maps.ts';
 import { prewarm } from './core/prewarm.ts';
 import { applyDebugAttachments } from './dev/attachments.ts';
@@ -228,7 +228,10 @@ function returnToStartMenu(): void {
 
 if (capture) {
   try {
-    await bootSession(DEFAULT_PLAYABLE_MAP);
+    const mapId = params.get('map') ?? DEFAULT_PLAYABLE_MAP.id;
+    const map = PLAYABLE_MAPS.find((entry): boolean => entry.id === mapId);
+    if (!map) throw new Error(`Unknown capture map: ${mapId}`);
+    await bootSession(map);
   } catch (error) {
     reportBootFailure(error);
     throw error;

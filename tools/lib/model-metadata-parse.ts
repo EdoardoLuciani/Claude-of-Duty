@@ -96,6 +96,7 @@ function parseWorldAssets(value: unknown): WorldManifest['assets'] {
     ...assets,
     visual: string(assets.visual),
     collision: string(assets.collision),
+    sky: string(assets.sky),
     minimap: string(assets.minimap),
     nav: optional(assets.nav, string),
   };

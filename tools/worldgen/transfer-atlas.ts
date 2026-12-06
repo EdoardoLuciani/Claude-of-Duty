@@ -1,29 +1,11 @@
+import { HOURS } from '../../src/core/sky-transfer-grid.ts';
 import type { StaticWorld } from '../../src/physics/bvh.ts';
-import { SURFACE_NAMES, type SurfaceName } from '../../src/physics/surfaces.ts';
-import { HOURS } from '../lib/transfer-constants.ts';
 import { shared } from './transfer-shared.ts';
 
 export const NORMAL_BIAS = 0.025;
 const PATCH = 0.5;
 const SUBDIV = 4;
 const FINE = PATCH / SUBDIV;
-// Diffuse grey reflectances of the collision oracle, independent of the visual palette.
-const ALBEDO: Record<SurfaceName, number> = {
-  concrete: 0.27,
-  metal: 0.1,
-  wood: 0.16,
-  dirt: 0.18,
-  sand: 0.32,
-  glass: 0.06,
-  water: 0.04,
-  foliage: 0.12,
-  fabric: 0.14,
-  flesh: 0.22,
-  rubber: 0.04,
-  plaster: 0.45,
-};
-export const REFLECTANCE = SURFACE_NAMES.map((s): number => ALBEDO[s]);
-
 // Each half-plane adds at most one vertex to a convex polygon. A triangle
 // clipped to a patch and then a sub-patch sees at most eight half-planes.
 const polygon = (): Float64Array => new Float64Array(2 * (3 + 8));

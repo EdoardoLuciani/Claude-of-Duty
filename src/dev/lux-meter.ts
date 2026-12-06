@@ -1,12 +1,39 @@
+import { vec3 } from 'three/tsl';
 import { DataUtils, Mesh, MeshPhysicalNodeMaterial, PlaneGeometry, Vector3 } from 'three/webgpu';
 
 import type { Engine } from '../core/engine.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
+import { BakePass, floatTarget } from '../sky/bake.ts';
 
 export interface LuxSample {
   position: [number, number, number];
   normal?: [number, number, number];
   reflectance?: number;
+}
+
+/** Read the world shader's incident irradiance before material, AO, direct lights or exposure.
+ * A negative ambient sentinel distinguishes locations outside the field from a lit sample. */
+export async function measureField(
+  engine: Engine,
+  { position, normal = [0, 1, 0] }: LuxSample
+): Promise<number[]> {
+  const render = engine.ctx.get('render'),
+    field = render.indirect.transfer;
+  if (!field) throw Error('world transfer unavailable');
+  field.update(render.renderer, engine.ctx.get('sky'));
+  const pass = new BakePass(
+      'Probe world transfer',
+      field.sample(vec3(...position), vec3(...normal).normalize(), vec3(-1))
+    ),
+    target = floatTarget(1, 1);
+  try {
+    pass.render(render.renderer, target);
+    const p = await render.renderer.readRenderTargetPixelsAsync(target, 0, 0, 1, 1);
+    return [p[0], p[1], p[2]].map((c): number => c * SCENE_LUX);
+  } finally {
+    pass.dispose();
+    target.dispose();
+  }
 }
 
 /** Measure one uncluttered patch with the real world lighting, not the display pipeline. */

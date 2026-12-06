@@ -23,6 +23,7 @@ function readShotOptions(value: unknown): ShotOptions {
   return { grabFrame };
 }
 
+const pavilionCamera = { pos: [2.5, 1.65, 11.8], look: [0, 2.8, 6.5], fov: 77 };
 const streetCamera = { pos: [12, 1.75, 18], look: [-4, 2.2, -6], fov: 75 };
 const weaponCamera = { pos: [6, 1.7, 10], look: [-2, 1.8, -2], fov: 80 };
 const openCamera = { pos: [55, 1.8, -50], look: [60, 1.7, -50], fov: 80 };
@@ -84,6 +85,54 @@ function poseADS(e: Engine): void {
 
 const SHOTS: Record<string, ShotDefinition> = {
   // ---- environment / lighting ----
+  stairLane: {
+    pos: [-3.097, 1.7, 13.376],
+    look: [-3.376, 2.3, 16.205],
+    fov: 72,
+    time: 16.5,
+    doc: 'Exterior stair flight and landing.',
+  },
+  balconyLip: {
+    pos: [-0.495, 1.45, 28.464],
+    look: [1.307, 3.3, 29.907],
+    fov: 72,
+    time: 16.5,
+    doc: 'Facing up at the balcony edge.',
+  },
+  rangeHurdle: {
+    pos: [-11, 1.3, 1.4],
+    look: [-13.5, 0.6, -1.6],
+    fov: 72,
+    time: 16.5,
+    doc: 'Training concrete hurdle and apron.',
+  },
+  rangeTrestles: {
+    pos: [-10, 1.7, -5],
+    look: [-14, 1, -10],
+    fov: 72,
+    time: 16.5,
+    doc: 'Training trestle sides, rails and narrow decks.',
+  },
+  rangeReveal: {
+    pos: [-12.65, 7.8, -18],
+    look: [-12.8, 7.9, -21.9],
+    fov: 72,
+    time: 16.5,
+    doc: 'Shuttered practice facade and deep window reveal.',
+  },
+  rangeApron: {
+    pos: [4, 1.35, 5.2],
+    look: [1.2, 2.6, 10.5],
+    fov: 72,
+    time: 16.5,
+    doc: 'Pavilion posts, counter and canopy edge from the apron.',
+  },
+  canopyNoon: {
+    ...pavilionCamera,
+    time: 12,
+    doc: 'Training pavilion: apron bounce on the underside.',
+  },
+  canopyLate: { ...pavilionCamera, time: 16.5, doc: 'Same Training canopy with a lower sun.' },
   sunEdge: {
     pos: [11, 1.686, 18.2],
     look: [6, 1.686, 18.2],
@@ -100,6 +149,27 @@ const SHOTS: Record<string, ShotDefinition> = {
   },
   moon: { ...openCamera, time: 1.5, doc: 'Open-sky moon key on the sleeve.' },
   bulbRoom: { ...bulbRoomCamera, time: 1.5, doc: 'Night interior directly below a bulb.' },
+  roomFloorClose: {
+    pos: [7.16, 1.5, 35.98],
+    look: [5.88, 0.35, 36.95],
+    fov: 70,
+    time: 16.5,
+    doc: 'Deep floor and wall junction, half-metre chart inspection.',
+  },
+  ceilingDay: {
+    pos: [7.16, 1.5, 35.98],
+    look: [6.6, 3.25, 35.15],
+    fov: 80,
+    time: 12,
+    doc: 'Interior ceiling, facing away from the sky.',
+  },
+  windowPier: {
+    pos: [11.32, 1.6, 32.85],
+    look: [13.43, 1.85, 32.41],
+    fov: 70,
+    time: 16.5,
+    doc: 'Close-up of interior wall beside the window.',
+  },
   roomDay: { ...bulbRoomCamera, time: 16.5, doc: 'Same interior in daylight.' },
   streetFacade: {
     pos: [5.05, 1.72, 27.41],
@@ -302,6 +372,8 @@ function shotRenderInfo(engine: Engine): {
 
 declare global {
   interface Window {
+    __CAPTURE_INDIRECT__?: (whiteLux: number) => Promise<string>;
+    __MEASURE_FIELD__?: (sample: LuxSample) => Promise<number[]>;
     __MEASURE_LUX__?: (sample: LuxSample) => Promise<number>;
     __SHOTS__?: typeof SHOTS;
     __APPLY_SHOT__?: (name: string, options?: unknown) => ShotResult;
@@ -474,6 +546,10 @@ export function installShotApi(
 
   const pump = window.__PUMP__;
   if (capture && lockstep) {
+    window.__CAPTURE_INDIRECT__ = async (whiteLux): Promise<string> =>
+      (await import('./indirect-capture.ts')).captureIndirect(engine, whiteLux);
+    window.__MEASURE_FIELD__ = async (sample): Promise<number[]> =>
+      (await import('./lux-meter.ts')).measureField(engine, sample);
     window.__MEASURE_LUX__ = async (sample): Promise<number> =>
       (await import('./lux-meter.ts')).measureLux(engine, pump, sample);
   }

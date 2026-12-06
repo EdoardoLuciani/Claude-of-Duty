@@ -71,7 +71,7 @@ export function makeKit(scene: Group): IntelKit {
     ) {
       throw new Error('[intel] expected a shared PBR finish with color and packed surface maps');
     }
-    // The world renderer patches node materials with room-aware indirect lighting.
+    // The world renderer patches node materials with local indirect lighting.
     body.material = lidMesh.material = new MeshStandardNodeMaterial().copy(finish);
     materials.add(body.material);
     for (const solid of [body, lidMesh]) solid.castShadow = solid.receiveShadow = true;

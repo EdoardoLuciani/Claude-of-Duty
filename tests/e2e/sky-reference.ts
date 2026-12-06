@@ -1,0 +1,244 @@
+// Native WebGPU + independent cooked-collision path-tracing gate. PORT may point
+// at a second revision; the measured lighting texture and beam always come from it.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
+
+import { Matrix4, Vector3 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+import { readTransfer } from '../../src/core/sky-transfer-format.ts';
+import { makeHitRecord } from '../../src/physics/math.ts';
+import { MASK } from '../../src/physics/surfaces.ts';
+import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
+import {
+  collectBrowserErrors,
+  ensureDevServer,
+  launchChromium,
+  stopDevServer,
+} from '../../tools/lib/browser-harness.ts';
+import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
+import { waitForGame } from '../../tools/lib/native-render.ts';
+import { sourceClosure, hashFiles } from '../../tools/lib/source-hash.ts';
+import { reference, type SurfaceProbe, type IncidentLight } from '../lib/diffuse-reference.ts';
+import { physicsFor } from '../lib/nav240/fixtures.ts';
+
+type CapturedLight = Omit<IncidentLight, 'pixels'> & { pixels: string; values: number[] };
+type Ray = [string, number, number, number, number, number, number];
+const HOURS = [12, 16.5, 19.2];
+const courtyard: Ray[] = [
+  ['deep floor', -15.4, 1.6, 32.3, 0, -1, 0],
+  ['ceiling', -14.35, 1.6, 31.35, 0, 1, 0],
+  ['window pier', -8, 1.65, 32.55, 1, 0, 0],
+  ['balcony underside', -16.2, 1.65, 23.55, 0, 1, 0],
+  ['shaded street wall', -5, 1.6, 31.68, -1, 0, 0],
+];
+const training: Ray[] = [['canopy underside', 1, 2, 9, 0, 1, 0]];
+const port = Number(process.env.PORT ?? 5173),
+  server = await ensureDevServer({ port });
+const browser = await launchChromium(),
+  errors: string[] = [],
+  rows: {
+    probe: string;
+    hour: number;
+    reference: number;
+    runtime: number;
+    ci95: number;
+    paths: number;
+  }[] = [];
+try {
+  const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+  collectBrowserErrors(page, errors);
+  for (const [map, rays] of [
+    ['courtyard', courtyard],
+    ['training-grounds', training],
+  ] as const) {
+    const dir = new URL(
+      '../../public/models/world/' + (map === 'courtyard' ? '' : 'training/'),
+      import.meta.url
+    );
+    const meta = parseWorldManifest(await Bun.file(new URL('level.json', dir)).json());
+    const collision = gunzipSync(await Bun.file(new URL(meta.assets.collision, dir)).bytes());
+    const w = physicsFor(
+      (await new GLTFLoader().parseAsync(new Uint8Array(collision).buffer, '')).scene
+    ).staticWorld;
+    const transform = new Matrix4().fromArray(meta.transform);
+    const probes = rays.map(([, x, y, z, dx, dy, dz]): SurfaceProbe => {
+      const p = new Vector3(x, y, z).applyMatrix4(transform),
+        n = new Vector3(dx, dy, dz).transformDirection(transform),
+        h = makeHitRecord();
+      assert(
+        w.raycast(p.x, p.y, p.z, n.x, n.y, n.z, 4, MASK.SIGHT, h),
+        'probe must hit its intended surface'
+      );
+      return { position: [h.px, h.py, h.pz], normal: [h.nx, h.ny, h.nz] };
+    });
+    await page.goto(`http://127.0.0.1:${port}/?capture=1&lockstep=1&map=${map}`);
+    await waitForGame(page);
+    const lights: IncidentLight[] = [],
+      measured: number[][] = [];
+    for (const hour of HOURS) {
+      const data = await page.evaluate(
+        async ({ hour, probes }): Promise<CapturedLight> => {
+          const e = window.__ENGINE__!,
+            sky = e.ctx.get('sky'),
+            rt = sky.envEquirect;
+          sky.setTimeOfDay(hour);
+          await window.__PUMP__!(1);
+          const values: number[] = [];
+          for (const p of probes) {
+            const [r, g, b] = await window.__MEASURE_FIELD__!(p);
+            values.push(0.2126 * r + 0.7152 * g + 0.0722 * b);
+          }
+          const bits = await e.ctx
+            .get('render')
+            .renderer.readRenderTargetPixelsAsync(rt, 0, 0, rt.width, rt.height);
+          const halves = new Float16Array(bits.buffer, bits.byteOffset, bits.byteLength / 2),
+            pixels = new Float32Array(rt.width * rt.height);
+          for (let i = 0; i < pixels.length; i++)
+            pixels[i] =
+              0.2126 * halves[4 * i] + 0.7152 * halves[4 * i + 1] + 0.0722 * halves[4 * i + 2];
+          const { position, color: c, intensity } = sky.sunLight;
+          return {
+            width: rt.width,
+            height: rt.height,
+            pixels: new Uint8Array(pixels.buffer).toBase64(),
+            sun: position.clone().normalize().toArray(),
+            beam: intensity * (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b),
+            values,
+          };
+        },
+        { hour, probes }
+      );
+      lights.push({
+        ...data,
+        pixels: new Float32Array(Uint8Array.fromBase64(data.pixels).buffer).map(
+          (v): number => v * SCENE_LUX
+        ),
+        beam: data.beam * SCENE_LUX,
+      });
+      measured.push(data.values);
+    }
+    // Isolate interpolation at both sides of three real clock knots. Keep the sky
+    // and beam fixed; the normal frame update would otherwise re-light the map.
+    const { hours } = readTransfer(
+      gunzipSync(await Bun.file(new URL(meta.assets.sky, dir)).bytes())
+    );
+    const knots = [hours[1], hours[hours.length >> 1], hours.at(-2)!];
+    const jump = await page.evaluate(
+      async ({ knots, probes }): Promise<number> => {
+        const sky = window.__ENGINE__!.ctx.get('sky');
+        let worst = 0;
+        for (const h of knots)
+          for (const p of probes) {
+            sky.hour = h - 1e-6;
+            const a = await window.__MEASURE_FIELD__!(p);
+            sky.hour = h + 1e-6;
+            const b = await window.__MEASURE_FIELD__!(p);
+            for (let k = 0; k < 3; k++)
+              worst = Math.max(worst, Math.abs(a[k] - b[k]) / Math.max(1, a[k], b[k]));
+          }
+        return worst;
+      },
+      { knots, probes }
+    );
+    assert(jump < 0.001, `solar knot jump: ${jump}`);
+    console.log(map, 'max knot jump', jump);
+    const scans = await page.evaluate(
+      async (map): Promise<{ min: number; max: number; step: number }[]> => {
+        const hero = map === 'courtyard';
+        window.__APPLY_SHOT__!(hero ? 'hero' : 'rangeReveal');
+        await window.__PUMP__!(3);
+        const image = new Image();
+        image.src =
+          'data:image/png;base64,' + (await window.__CAPTURE_INDIRECT__!(hero ? 40000 : 75000));
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(image, 0, 0);
+        const lines = hero
+          ? [[64, 570, 51, 1]]
+          : [
+              [845, 245, 1, 160],
+              [908, 427, 1, 70],
+              [713, 380, 1, 36],
+            ];
+        return lines.map(([x, y, w, h]): { min: number; max: number; step: number } => {
+          const data = ctx.getImageData(
+            Math.round((x * image.width) / 1280),
+            Math.round((y * image.height) / 720),
+            Math.max(1, Math.round((w * image.width) / 1280)),
+            Math.max(1, Math.round((h * image.height) / 720))
+          ).data;
+          let min = 255,
+            max = 0,
+            step = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            min = Math.min(min, data[i]);
+            max = Math.max(max, data[i]);
+            if (i) step = Math.max(step, Math.abs(data[i] - data[i - 4]));
+          }
+          return { min, max, step };
+        });
+      },
+      map
+    );
+    console.log(map, 'indirect scans', scans);
+    for (const { min, max, step } of scans)
+      assert(
+        min > 0 && max < 255 && (map === 'courtyard' ? step <= 4 : max - min < 8),
+        'indirect face scan: ' + JSON.stringify(scans)
+      );
+    // Memoize expensive reference paths, never the renderer under test. Changes to
+    // the transport, collision, albedos, probe, sky pixels or beam spend new paths.
+    const digest = createHash('sha256')
+      .update(collision)
+      .update(hashFiles('.', sourceClosure('.', ['tests/lib/diffuse-reference.ts'])));
+    for (const l of lights)
+      digest
+        .update(new Uint8Array(l.pixels.buffer))
+        .update(JSON.stringify([l.sun, l.beam, l.width, l.height]));
+    for (const [i, p] of probes.entries()) {
+      const file = Bun.file(
+        '.cache/diffuse-reference/' +
+          digest.copy().update(JSON.stringify(p)).digest('hex') +
+          '.json'
+      );
+      let ref: ReturnType<typeof reference>;
+      if (await file.exists()) {
+        // oxlint-disable-next-line typescript/no-unsafe-assignment -- content-addressed first-party numeric result
+        ref = await file.json();
+      } else {
+        ref = reference(w, p, lights);
+        await Bun.write(file, JSON.stringify(ref));
+      }
+      for (const [j, hour] of HOURS.entries()) {
+        const row = {
+          probe: rays[i][0],
+          hour,
+          reference: ref.lux[j],
+          runtime: measured[j][i],
+          ci95: ref.ci95[j],
+          paths: ref.paths,
+        };
+        rows.push(row);
+        console.log(JSON.stringify(row));
+      }
+    }
+  }
+  assert.deepEqual(errors, []);
+  for (const r of rows) {
+    // The pier is the small-aperture holdout: correlated continuation paths
+    // once passed the general tolerance while losing the afternoon bounce.
+    const relative = r.probe === 'window pier' ? 0.08 : 0.15;
+    assert(
+      Math.abs(r.runtime - r.reference) <= Math.max(2, relative * r.reference) + r.ci95,
+      `${r.probe} @ ${r.hour}: ${r.runtime} vs ${r.reference} lux`
+    );
+  }
+} finally {
+  await browser.close();
+  stopDevServer(server);
+}

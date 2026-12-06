@@ -5,14 +5,16 @@ import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
 import { isRecord } from '../../src/core/guards.ts';
-import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
-import { chartKey, HOURS, LOBES } from '../../tools/lib/transfer-constants.ts';
 import {
   CONTEXTS,
-  COORDS,
   FEATURES,
-  liftFeatures,
+  featureRow,
   projectClock,
+} from '../../src/core/sky-transfer-format.ts';
+import { SCATTER_BINS, decodeScatter } from '../../src/core/sky-transfer-grid.ts';
+import { chartKey, HOURS, LOBES } from '../../src/core/sky-transfer-grid.ts';
+import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
+import {
   transferInputs,
   validateTransfer,
   writeTransfer,
@@ -44,12 +46,8 @@ function decodeBounce(node: number, hour: number): number {
   const { hours } = t;
   if (hour < hours[0] || hour > hours[HOURS - 1] || !t.gain[node]) return 0;
   const c = t.context[node],
-    scale = 2 ** t.exponent[node],
-    stride = t.keys.length;
-  const x = new Float32Array(FEATURES);
-  for (let k = 0; k < COORDS; k++)
-    x[1 + k] = t.coordinates[k * stride + node] * scale * t.unit[c * COORDS + k];
-  liftFeatures(x, c, t.gateScale, t.gateBias);
+    x = new Float32Array(FEATURES);
+  featureRow(t, node, x);
   const knot = (h: number): number => {
     let s = t.mean[h];
     for (let k = 0; k < FEATURES; k++) s += x[k] * table[(c * FEATURES + k) * HOURS + h];
@@ -79,9 +77,22 @@ function decodeBounce(node: number, hour: number): number {
 
 // Both faces of the pitched canopy at (1,9) occupy one depth layer. An unsigned
 // centre sample cannot represent both the lit ceiling and the dark roof.
-const top = t.keys.indexOf(chartKey(2, 4, 2, 18));
-const bottom = t.keys.indexOf(chartKey(3, 4, 2, 18));
+const top = t.keys.indexOf(
+  chartKey(2, 4 - t.origin[1], 4 * (1 - t.origin[0]), 4 * (9 - t.origin[2]))
+);
+const bottom = t.keys.indexOf(
+  chartKey(3, 4 - t.origin[1], 4 * (1 - t.origin[0]), 4 * (9 - t.origin[2]))
+);
 assert(top >= 0 && bottom >= 0);
+// A uniform unit sky still illuminates the underside through the apron, even
+// with the solar beam extinguished. Integrate the actual packed coefficients.
+const view = new DataView(t.scatter.buffer);
+let reflected = 0;
+for (let k = 0; k < SCATTER_BINS; k++) reflected += decodeScatter(view, bottom, k);
+assert(
+  reflected > 0.1 && reflected < Math.PI,
+  'down-facing receiver has reflected sky, not a constant floor'
+);
 assert(Math.abs((t.depth[top] - t.depth[bottom]) / 32767 - 0.11045) < 0.001);
 assert(
   Math.abs(4.32419 * decodeBounce(bottom, 12) - 0.381021) < 0.06,

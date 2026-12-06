@@ -4,6 +4,7 @@ import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { querySnapshot, type QuerySnapshot } from '../../src/physics/query-snapshot.ts';
 import type { Atlas, AtlasLayout, Footprints } from './transfer-atlas.ts';
 import type { EmitterCurves } from './transfer-curves.ts';
+import type { IncidentCache } from './transfer-incident.ts';
 import type { RayTree } from './transfer-ray-tree.ts';
 import { shared } from './transfer-shared.ts';
 
@@ -24,6 +25,7 @@ export interface Receivers {
   frames: Float32Array;
   curves: Float32Array;
   sky: Uint8Array;
+  scatter: Uint8Array;
 }
 export type Job =
   | { kind: 'footprints'; geometry: QuerySnapshot; atlas: AtlasLayout; samples: Footprints }
@@ -37,9 +39,13 @@ export type Job =
   | {
       kind: 'gather';
       tree: RayTree;
+      normals: Float32Array;
+      reflectance: Float32Array;
       atlas: AtlasLayout;
       palette: EmitterCurves;
       receivers: Receivers;
+      cache: IncidentCache;
+      final: boolean;
     };
 export async function runJobs(job: Job): Promise<void> {
   const workers: Worker[] = [],
