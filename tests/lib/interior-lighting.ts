@@ -1,3 +1,19 @@
+// At the same W5 solid pier, the mesh can draw through the wall, but the
+// foreground probe must stay inside. Run after the fixed dynamic poses.
+export async function viewWallLighting(): Promise<{ exposed: number; clipped: number }> {
+  const e = window.__ENGINE__!,
+    world = e.ctx.get('world'),
+    cam = e.camera;
+  world.levelToWorld(-18.02, 1.65, 32, cam.position);
+  cam.lookAt(world.levelToWorld(-20, 1.65, 32));
+  e.ctx.get('player').teleport(cam.position, cam.rotation);
+  await window.__PUMP__!(3);
+  const position = e.ctx.get('weapons').viewmodel.muzzleWorld(cam.position.clone()).toArray();
+  const [, exposed] = await window.__MEASURE_FIELD__!({ position });
+  const [, clipped] = await window.__MEASURE_FIELD__!({ position, receiver: 'view' });
+  return { exposed, clipped };
+}
+
 // Executed inside the Survival page. Measure scene-linear beauty for the sun
 // leak and the *moving, composited* frame for the half-res fog regression.
 export async function interiorLighting(sceneLux: number): Promise<{

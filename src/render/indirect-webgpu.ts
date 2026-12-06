@@ -1,4 +1,4 @@
-import type { Material } from 'three';
+import { SkinnedMesh, type Material } from 'three';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
 import { mix, negateOnBackSide, normalWorldGeometry, positionWorld } from 'three/tsl';
 import { EnvironmentNode, MeshStandardNodeMaterial, Node, type Renderer } from 'three/webgpu';
@@ -23,12 +23,19 @@ class IndirectEnvironmentNode extends EnvironmentNode {
     const context = builder.context;
     if (!isLightingContext(context)) throw new Error('[render] missing native lighting context');
     const coat = context.lightingModel.clearcoatRadiance;
-    if (f.transfer) {
+    const transfer = f.transfer;
+    if (transfer) {
       const n = negateOnBackSide(normalWorldGeometry);
+      // Skeletons distinguish shader variants in Three's cache; owStatic does not.
       const field = (
-        this.view
-          ? f.transfer.view.sample(n)
-          : f.transfer.sample(positionWorld, n, context.iblIrradiance)
+        this.view || builder.object instanceof SkinnedMesh
+          ? transfer.local.sample(
+              positionWorld,
+              n,
+              context.iblIrradiance,
+              this.view ? 'view' : undefined
+            )
+          : transfer.sample(positionWorld, n, context.iblIrradiance)
       ).toVar();
       context.iblIrradiance.assign(field.rgb);
       const access = field.a,
