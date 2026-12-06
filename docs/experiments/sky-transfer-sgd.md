@@ -1,56 +1,46 @@
 # A learned codec for diffuse solar bounce
 
-**Decision: keep SKYT v6.** The SGD candidate better reconstructs both cached fields and halves the GPU time to resolve a clock interval. It does not clear the independent scene-linear lux gate. Neither the shipping decoder nor the gate was changed.
+**Decision after the #1053 rebake: do not ship this version.** Both codecs now pass the native lighting gate. The remaining blocker is delivery size: the SGD Survival sky asset is 8,418,576 bytes gzipped, **29,968 bytes over the 8 MiB limit**. Training Grounds is within budget. Neither the limit nor the tests were changed.
 
-The baseline is `8e71df24` (`37c887c4` adds only the scorer). The complete, runnable [candidate is `2fc0b5e0`](https://github.com/EdoardoLuciani/Claude-of-Duty/commit/2fc0b5e083b0ca0f0fb560bf582c31b89829cb46); it was reverted, not put behind a runtime flag.
+[PR #1052](https://github.com/EdoardoLuciani/Claude-of-Duty/pull/1052) is stacked on [#1053](https://github.com/EdoardoLuciani/Claude-of-Duty/pull/1053), which adds chart coverage for the missed cushion facet. Compare the merge with v6 and its scorer (`b561508f`) against the restored SGD implementation and its scorer (`66eaf156`). Both include the same `037b88a2` bake fix. The codec is unchanged from `2fc0b5e0`.
 
-## What was trained
+## Model
 
 Each receiver has one byte per four consecutive clock knots and one FP16 gain. Each byte selects a four-vector from that clock window's learned dictionary. Concatenating the vectors gives a whole-day shape `w`. For a traced curve `y`, the encoder selects the nearest word to each patch of `x = sqrt(y / peak(y))`. A black receiver needs no fit.
 
-There is **one reconstruction loss**, `sum(dt * (x - s*w)²)`, with `s = ||x|| / ||w||` and both norms weighted by the trapezoidal clock widths `dt`. One seeded shuffle visits every lit receiver. SGD updates its selected words, differentiating through `s` so errors at different hours of the same receiver are coupled. The final assignments use the published FP16 dictionary. The encoder folds `sqrt(peak(y))*s` into the gain: squaring `gain*word` recovers unit-beam irradiance and conserves the traced daylight integral up to packing precision.
+There is one reconstruction loss, `sum(dt * (x - s*w)²)`, with `s = ||x|| / ||w||` and both norms weighted by the trapezoidal clock widths `dt`. One seeded shuffle visits every lit receiver. SGD updates the selected words through `s`, so different hours of a receiver contribute to the same gradient. Final assignments use the published FP16 dictionary. The encoder folds `sqrt(peak(y))*s` into the gain; squaring `gain*word` recovers unit-beam irradiance and conserves the traced daylight integral up to packing precision.
 
-No context search, eigensolver, ridge regression, gate features, exponent selection or discrete repair pass. The fitter and its linear algebra went from 412 to 133 lines of TypeScript. The decoder fetches only the one or two words needed for four adjacent knots. It keeps the existing monotone Hermite clock, outside-day behavior, sky cones, scatter and surface/air interpolation.
+The fitter and its linear algebra shrink from 412 to 133 lines of TypeScript. There is no context search, eigensolver, ridge regression, gate lift or discrete code repair. The GPU fetches the one or two words containing four adjacent knots, with no interval clock texture upload. The Hermite clock, sky cones, scatter and surface/air interpolation are unchanged.
 
-## Same-trace comparison
+## Same-trace comparison on #1053
 
-| Metric                                         | Survival v6 | Survival SGD | Training v6 | Training SGD |
-| ---------------------------------------------- | ----------: | -----------: | ----------: | -----------: |
-| Curve RMSE (unit beam)                         |    0.001674 |     0.000953 |    0.001311 |     0.000651 |
-| Receiver RMSE / peak, p95                      |       5.17% |        3.30% |       4.25% |        2.84% |
-| Day-integrated energy error                    |      1.351% |       0.036% |      1.396% |       0.039% |
-| Complete SKYT, raw bytes                       |  16,707,681 |   16,353,287 |   5,662,288 |    5,506,604 |
-| Complete SKYT, shipped gzip bytes              |   7,778,628 |    7,940,434 |   1,550,313 |    1,703,463 |
-| Fit only, seconds                              |       30.75 |         5.10 |       11.27 |         1.26 |
-| Four-knot GPU decode, µs                       |       66.48 |        32.52 |       25.92 |        12.28 |
-| `sky-reference` lux measurements within bounds |       21/21 |    **19/21** |         3/3 |          3/3 |
+| Metric                                         | Survival v6 |  Survival SGD | Training v6 | Training SGD |
+| ---------------------------------------------- | ----------: | ------------: | ----------: | -----------: |
+| Decoded curve RMSE (unit beam)                 |    0.001533 |      0.000883 |    0.001356 |     0.000648 |
+| Receiver RMSE / peak, p95                      |       4.93% |         3.28% |       4.26% |        2.83% |
+| Day-integrated energy error                    |      1.343% |        0.036% |      1.309% |       0.039% |
+| Whole sky asset, raw bytes                     |  17,819,889 |    17,443,551 |   5,687,812 |    5,531,640 |
+| Whole sky asset, gzip bytes                    |   8,245,088 | **8,418,576** |   1,568,843 |    1,721,086 |
+| Fit only, seconds                              |       28.03 |          5.09 |        7.23 |         1.21 |
+| Four-knot GPU resolve, µs                      |       70.60 |         36.12 |       24.28 |        10.44 |
+| `sky-reference` lux measurements within bounds |       21/21 |         21/21 |         3/3 |          3/3 |
 
-- **Distortion:** compare the published, decoded asset with all 128 FP32 trace knots of all 150,767 / 51,412 receivers, including zeros. The percentile uses only receivers with positive peak. Energy error is `sum_i |integral(decoded_i - traced_i)| / sum_i integral(traced_i)`, using the actual nonuniform knot times, not a signed average that lets receivers cancel. These are reconstruction measurements on training data, not independent lighting references.
-- **Rate:** the bounce payload shrank from 36 to 34 bytes per receiver and from 118,396 to 65,536 shared bytes. Its indices compress less well: whole-asset downloads **grew** by 2.1% / 9.9%. Both remain within the existing size budgets.
-- **Fit:** median of three `fitTransfer` calls per codec/map in fresh Bun processes, excluding trace I/O, gzip and world export. Bun 1.4.5 on a Ryzen 9 9950X. As a cross-check, `export-world --check` itself logged 29.17 → 4.99 s on Survival and 8.13 → 1.80 s on Training.
-- **Runtime:** native Chromium/WebGPU, Radeon RX 9070 XT (RADV). At noon in lockstep, time just the production `bounceKernel` with GPU timestamp queries (12 warm-ups; p50 of 32 dispatches per map). This is an interval change, **not** frame time or the sky/volume solve. For lit receivers it replaces 51 texture loads with at most five; the 16 KiB CPU-to-GPU clock upload per daylight interval disappears. GPU receiver inputs go from 80 to 34 bytes per receiver before texture padding.
+- **Distortion:** decoded emitted assets vs all 128 FP32 trace knots on all 161,739 / 51,656 receivers. The percentile uses rows with positive peak. Energy error is `sum_i |integral(decoded_i - traced_i)| / sum_i integral(traced_i)` on the nonuniform clock. These are training-field reconstruction measurements, not the independent lighting reference.
+- **Rate:** the bounce payload falls from 36 to 34 bytes per receiver and from 118,396 to 65,536 shared bytes. The indices compress less well; the complete downloads grow by 2.1% / 9.7%.
+- **Time:** median of three fit-only calls per codec/map in fresh Bun 1.4.5 processes on a Ryzen 9 9950X, excluding trace I/O and gzip. GPU figures time only the native production `bounceKernel` at noon (Radeon RX 9070 XT, 12 warm-ups, p50 of 32 timestamp queries), not whole frames.
 
-## Why not adopt it?
+## Independent lighting and delivery gates
 
-The unchanged `tests/e2e/sky-reference.ts` passes on v6. With SGD it reports the following out-of-bound emitted measurements (the assertion exits at the first). As a control, we also sent the four relevant **uncompressed cached FP32 knots** for every receiver to the interval kernel, bypassing only the code lookup and gain. Same Hermite interpolation, sky, beam, geometry, probe and reference paths:
+| Survival: floor at clutter | v6 lux |    SGD lux | Path reference lux (95% CI) |
+| -------------------------- | -----: | ---------: | --------------------------: |
+| 12:00                      | 136.88 |     134.58 |               134.82 ± 2.22 |
+| 16:30                      | 178.27 | **173.93** |           **173.85 ± 3.93** |
+| 19:12                      |  42.65 |      42.67 |                41.06 ± 1.03 |
 
-| Survival: floor at clutter | v6 lux | SGD lux | No codec lux | Path reference lux | Gate minimum lux |
-| -------------------------- | -----: | ------: | -----------: | -----------------: | ---------------: |
-| 16.5 h                     | 146.01 |  140.93 |       140.81 |      175.79 ± 3.89 |           145.53 |
-| 19.2 h                     |  35.15 |   34.12 |        34.59 |       41.75 ± 1.04 |            34.44 |
+Both codecs pass the unchanged knot, scan, air, sun/shade, strafe and wall-depth checks. SGD also passes native `world-smoke.ts`. For v7 these browser tests used a local server serving the already-emitted v7 bundle, because normal dev startup enforces asset validation before listening. This measures the renderer; it is not a passing build.
 
-Both codecs passed the clock-knot continuity, indirect image scans, cross-wall air, sun/shade and moving-plaster checks. The FP32 control **also fails at 16.5 h**: better compression fidelity alone cannot resolve that gap. At 19.2 h the control passes and the candidate does not. A useful next experiment is to resolve the afternoon discrepancy with uncompressed bounce first, then retest the codec. Do not bias the fit toward this probe or relax the lighting tolerance.
+`export-world --check` matched the rebuilt bytes on both maps for both codecs. On v7 the command then exits nonzero in `validate-world-assets.ts` at `TRANSFER_GZIP_LIMIT` (8,388,608 bytes). `bun run verify` stops at that same check. Running the smoke suite separately gives 113 passes and two failures, both consumers of that validator (`smoke-world-validator` and `smoke-world-build-cache`).
 
-## Reproduce
+**Possible next step, not applied:** in memory only, store each receiver's word index as a byte difference from its index in the preceding clock window. With the same gzip level this gave 8,293,578 bytes on Survival and 1,702,362 on Training. Undoing the differences recovered the entire original uncompressed asset byte for byte. That is a packing experiment, not the size or validation result of the branch.
 
-Use separate worktrees at `37c887c4` and `2fc0b5e0`. Seed them with the same `.cache/sky-transfer/*.trace` and the other [local asset products](../../tools/worldgen/README.md). Run sequentially in each worktree:
-
-```sh
-bun ci
-bun tools/export-world.ts
-bun tools/export-world.ts --check
-bun tools/measure-sky-codec.ts
-PORT=5389 bun tests/e2e/sky-reference.ts  # use a free port, on native WebGPU
-```
-
-The scorer checks the receiver addresses and prints the input trace key. These runs used `9398378718036491309c9955a5cd2d8d2c306d0ef3e05c1ef1164f7e4a7d752d` (Survival) and `d30873280942bbeede77af0fa22229e0dd25aa494903cab9205f66fe43860ec4` (Training). Both revisions passed `bun run verify` and byte-exact `export-world --check` on this machine. **No soft check or CI change.**
+To reproduce the scoring, seed worktrees at `b561508f` and `66eaf156` with the same #1053 `.trace` files and [local asset products](../../tools/worldgen/README.md). Run `bun ci`, `bun tools/export-world.ts`, `bun tools/export-world.ts --check`, and `bun tools/measure-sky-codec.ts` in each. On v7 the two export commands emit or verify both maps before the expected budget failure. The scorer checks receiver order; the trace keys are `0d28f1d8d8edd1bf268e9bd3474fa22736883d2f3b93765edd70f170743fd3a0` and `ababf71474bba123b4e97868f57243a5e831407cfb0b96fe29db82d09caf8207`. For the lighting gate run `PORT=<port> bun tests/e2e/sky-reference.ts` against that checkout's native game and emitted assets.
