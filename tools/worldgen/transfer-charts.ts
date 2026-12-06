@@ -72,10 +72,12 @@ export interface Chart {
 export function chartNodes(
   w: StaticWorld,
   transform: readonly number[],
-  bounds: Region,
+  extent: Region,
   regions: Region[]
 ): Chart[] {
-  const nodes: Chart[] = [],
+  // Chart layers and cells lie on the whole-metre lattice that covers the extent.
+  const bounds = extent.map((v, i): number => (i < 3 ? Math.floor(v) : Math.ceil(v))),
+    nodes: Chart[] = [],
     hit = makeHitRecord();
   for (let face = 0; face < 6; face++) {
     const axis = face >> 1,

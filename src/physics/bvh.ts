@@ -831,11 +831,6 @@ export class StaticWorld {
     return n;
   }
 
-  /** Borrow the padded collision bounds, in min XYZ / max XYZ order. */
-  get rootBounds(): Float32Array {
-    return this.nodeBounds.subarray(0, this.nodeCount ? 6 : 0);
-  }
-
   get candidates(): Int32Array {
     return this._cand;
   }

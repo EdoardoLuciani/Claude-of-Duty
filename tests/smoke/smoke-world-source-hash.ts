@@ -20,12 +20,13 @@ try {
     'tools/export-world.ts',
   ])
     cpSync(join(root, path), join(directory, path), { recursive: true });
-  const skyHash = (): string =>
-    transferInputs(directory, 'collision', [], '0'.repeat(64)).bakeSourceHash;
+  const inputs = (): ReturnType<typeof transferInputs> =>
+    transferInputs(directory, 'collision', [], '0'.repeat(64));
+  const skyHash = (): string => inputs().bakeSourceHash;
   const trace = (clock = sunClock()): string =>
     traceKey(
       directory,
-      transferInputs(directory, 'collision', [], '0'.repeat(64)),
+      inputs(),
       {
         bounds: [0, 0, 0, 2, 2, 2],
         regions: [],
@@ -58,7 +59,7 @@ try {
     assert.notEqual(worldSourceHash(directory), before, `${file} invalidates the world bake`);
     if (file === 'tools/lib/export-glb.ts')
       assert.equal(skyHash(), sky, 'visual exporter does not invalidate transfer');
-    if (file.endsWith('transfer-codec.ts')) {
+    if (file === 'tools/worldgen/transfer-codec.ts') {
       assert.equal(trace(), field, 'codec does not invalidate traced curves');
       assert.notEqual(skyHash(), sky, 'published asset binds codec');
     }

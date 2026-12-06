@@ -40,42 +40,54 @@ function unpack(raw: Buffer): TraceField {
     curves: read(Float32Array, n * HOURS),
   };
 }
+/** One atomic slot per map and product: a stale key is replaced along with its payload. */
+export async function cachedProduct(
+  file: string,
+  key: Buffer,
+  make: () => Promise<Buffer>,
+  reuse = true
+): Promise<Buffer> {
+  const path = join(ROOT, '.cache/sky-transfer', file);
+  if (reuse && existsSync(path)) {
+    const stored = readFileSync(path);
+    if (stored.subarray(0, key.length).equals(key)) {
+      console.log(`[transfer] reused cached ${file}`);
+      return stored.subarray(key.length);
+    }
+  }
+  const payload = await make();
+  writeAtomic(path, Buffer.concat([key, payload]));
+  return payload;
+}
 export async function tracedField(
   map: string,
   w: StaticWorld,
   config: Charts,
   inputs: TransferInputs,
   clock: Clock
-): Promise<TraceField & { hours: Float32Array }> {
+): Promise<TraceField> {
   const key = Buffer.from(traceKey(ROOT, inputs, config, clock), 'hex');
-  // One atomic slot per map: replacing a stale key also drops its field.
-  const file = join(ROOT, '.cache/sky-transfer', map + '.trace');
-  if (existsSync(file)) {
-    const stored = readFileSync(file);
-    if (stored.subarray(0, key.length).equals(key)) {
-      console.log(`[transfer] trace cache hit ${map}`);
-      return { ...unpack(gunzipSync(stored.subarray(key.length))), hours: clock.hours };
-    }
-  }
-  const field = await sampleTransfer(
-    w,
-    inputs.transform,
-    config.bounds,
-    config.regions,
-    clock.directions
-  );
-  const header = Buffer.alloc(4);
-  header.writeUInt32LE(field.keys.length);
-  const body = packArrays([
-    header,
-    field.keys,
-    field.depth,
-    field.normals,
-    field.surface,
-    field.sky,
-    field.curves,
-  ]);
-  writeAtomic(file, Buffer.concat([key, gzipSync(body, { level: 1 })]));
-  console.log(`[transfer] saved trace cache ${map}`);
-  return { ...field, hours: clock.hours };
+  let field: TraceField | undefined;
+  const stored = await cachedProduct(map + '.trace', key, async (): Promise<Buffer> => {
+    field = await sampleTransfer(
+      w,
+      inputs.transform,
+      config.bounds,
+      config.regions,
+      clock.directions
+    );
+    const header = Buffer.alloc(4);
+    header.writeUInt32LE(field.keys.length);
+    const body = packArrays([
+      header,
+      field.keys,
+      field.depth,
+      field.normals,
+      field.surface,
+      field.sky,
+      field.curves,
+    ]);
+    return gzipSync(body, { level: 1 });
+  });
+  return field ?? unpack(gunzipSync(stored));
 }

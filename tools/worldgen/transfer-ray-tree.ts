@@ -156,7 +156,7 @@ export function makeRayTree(w: StaticWorld): RayTree {
     b = new Float64Array(a.length);
   const left: Pieces[] = [],
     other: Pieces[] = [],
-    root = w.rootBounds;
+    root = w.nodeBounds.subarray(0, 6);
   const lo = Float64Array.from(root.subarray(0, 3)),
     hi = Float64Array.from(root.subarray(3)),
     span = new Float64Array(3);

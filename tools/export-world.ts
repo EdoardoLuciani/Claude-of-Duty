@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { gzipSync } from 'node:zlib';
 
 import * as THREE from 'three';
 
@@ -23,14 +23,7 @@ import { PhysicsSystem } from '../src/physics/index.ts';
 import { surfaceIndex } from '../src/physics/surfaces.ts';
 import { exportGlb } from './lib/export-glb.ts';
 import { NAV_VERSION } from './lib/nav-format.ts';
-import {
-  skyConfigHash,
-  transferInputs,
-  validateTransfer,
-  TRANSFER_GZIP_LIMIT,
-  TRANSFER_LIMIT,
-  type TransferInputs,
-} from './lib/transfer-format.ts';
+import { skyConfigHash, transferInputs } from './lib/transfer-format.ts';
 import { writeAtomic } from './lib/write-atomic.ts';
 import { buildCollision } from './worldgen/pack.ts';
 import { PLAYABLE_MAP_BUILDERS } from './worldgen/playable-builds.ts';
@@ -40,7 +33,11 @@ import { overheadRegions } from './worldgen/transfer-charts.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { values: args } = parseArgs({
-  options: { out: { type: 'string' }, force: { type: 'boolean' }, check: { type: 'boolean' } },
+  options: {
+    out: { type: 'string' },
+    force: { type: 'boolean' },
+    check: { type: 'boolean' },
+  },
 });
 const OUT = resolve(ROOT, args.out ?? 'public/models/world');
 
@@ -79,24 +76,6 @@ function cacheReady(out: string, map: PlayableMap, sourceHash: string): boolean 
   }
 }
 
-/** The world may be stale while the bound sky product is still current. Never reuse on --check. */
-function cachedSky(out: string, inputs: TransferInputs): Buffer | undefined {
-  if (args.force || args.check) return;
-  try {
-    const old: unknown = JSON.parse(readFileSync(join(out, 'level.json'), 'utf8'));
-    if (!isRecord(old) || !isRecord(old.assets)) return;
-    const name = old.assets.sky;
-    if (typeof name !== 'string' || !/^level-sky\.[a-f\d]{12}\.bin\.gz$/.test(name)) return;
-    const gz = readFileSync(join(out, name));
-    if (gz.length > TRANSFER_GZIP_LIMIT || assetName('sky', gz, 'bin.gz') !== name) return;
-    validateTransfer(gunzipSync(gz, { maxOutputLength: TRANSFER_LIMIT }), inputs);
-    console.log(`[transfer] reused ${name}`);
-    return gz;
-  } catch {
-    return;
-  }
-}
-
 async function compileWorld(
   out: string,
   map: (typeof PLAYABLE_MAPS)[number],
@@ -110,7 +89,10 @@ async function compileWorld(
       return materialCache.getOrInsertComputed(
         key,
         (): THREE.MeshStandardMaterial =>
-          new THREE.MeshStandardMaterial({ name, vertexColors: !!options.vertexMasks })
+          new THREE.MeshStandardMaterial({
+            name,
+            vertexColors: !!options.vertexMasks,
+          })
       );
     },
   };
@@ -166,11 +148,14 @@ async function compileWorld(
     };
     const configHash = skyConfigHash(sky);
     const inputs = transferInputs(ROOT, collisionFile, metadata.transform, configHash);
-    const reusedSky = cachedSky(out, inputs);
-    const skyGzip =
-      reusedSky ??
-      gzipSync(await bakeTransfer(map.id, phys.staticWorld, sky, inputs), { level: 9 });
-    if (skyGzip.length > TRANSFER_GZIP_LIMIT) throw new Error('sky transfer exceeds gzip budget');
+    // --check re-encodes the sky; it only reuses the traced field.
+    const skyGzip = await bakeTransfer(
+      map.id,
+      phys.staticWorld,
+      sky,
+      inputs,
+      !args.force && !args.check
+    );
     const skyFile = assetName('sky', skyGzip, 'bin.gz');
     const manifestData =
       JSON.stringify(
@@ -212,7 +197,6 @@ async function compileWorld(
     // Publish the manifest last, once all its content-addressed assets exist.
     products.set('level.json', Buffer.from(manifestData));
     for (const [name, bytes] of products) {
-      if (name === skyFile && reusedSky) continue;
       const file = join(out, name);
       if (!args.check) writeAtomic(file, bytes);
       else if (!existsSync(file) || !readFileSync(file).equals(bytes))

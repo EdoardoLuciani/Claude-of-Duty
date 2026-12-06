@@ -269,7 +269,7 @@ export function shadowRaster(
   dirs: Float32Array
 ): (hour: number) => void {
   // Worker-local projection scratch: one set per clock shard, not per knot.
-  const bounds = w.rootBounds;
+  const bounds = w.nodeBounds.subarray(0, 6);
   const views = Array.from({ length: dirs.length / 3 }, (_, h): LightView =>
     lightView(bounds, dirs[3 * h], dirs[3 * h + 1], dirs[3 * h + 2])
   );

@@ -10,7 +10,7 @@ import { openingRegions } from './transfer-charts.ts';
 
 interface PlayableBuild {
   metadata: BuildMetadata;
-  sky: Pick<SkyConfig, 'bounds' | 'rate'> & {
+  sky: Pick<SkyConfig, 'bounds'> & {
     regions(overheads: Region[]): Region[];
   };
 }
@@ -27,7 +27,6 @@ export const PLAYABLE_MAP_BUILDERS: Record<
       metadata: worldMetadata(A, buildings),
       sky: {
         bounds: [min.x, min.y, min.z, max.x, max.y, max.z],
-        rate: 0,
         regions: (overheads): Region[] => openingRegions(buildings, overheads),
       },
     };
@@ -39,15 +38,7 @@ export const PLAYABLE_MAP_BUILDERS: Record<
     return {
       metadata,
       sky: {
-        bounds: [
-          Math.floor(min[0]),
-          Math.floor(min[1]),
-          Math.floor(min[2]),
-          Math.ceil(max[0]),
-          Math.ceil(max[1]),
-          Math.ceil(max[2]),
-        ],
-        rate: 0,
+        bounds: [...min, ...max],
         regions: (overheads): Region[] => overheads,
       },
     };

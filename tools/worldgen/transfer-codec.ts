@@ -10,7 +10,6 @@ import {
   liftFeatures,
   type Network,
   type Codes,
-  type SkyConfig,
 } from '../lib/transfer-format.ts';
 import { gram, eig, solve, dot } from './transfer-linear.ts';
 
@@ -51,8 +50,7 @@ function normalize(curves: Float32Array, cones: Uint8Array): Population {
 export function fitTransfer(
   curves: Float32Array,
   cones: Uint8Array,
-  hours: Float32Array,
-  rate: SkyConfig['rate']
+  hours: Float32Array
 ): { network: Network; codes: Codes } {
   const { shape, peak, sky, rows } = normalize(curves, cones),
     trainingRows: number[] = [];
@@ -102,6 +100,8 @@ export function fitTransfer(
         const z = (delta[j] = embedded[i * GRID + j] - center[c * GRID + j]);
         e += z * z;
       }
+      // The orthonormal directions remove at most e, so sum >= 0.009 e: skip contexts that cannot win.
+      if (sub && (0.009 - 1e-4) * e >= bestError) continue;
       let sum = e;
       if (sub) {
         for (let k = 0; k < COORDS; k++) {
@@ -266,7 +266,7 @@ export function fitTransfer(
       let a = (deriv * peak[i]) / Math.max(0.0001, y0 + sky[i]);
       baseWeight[j] = clockWeight[j] * (0.5 + Math.min(3000, a * a));
     }
-    const e = (exponent[i] = Math.max(emin, rate + extra)),
+    const e = (exponent[i] = Math.max(emin, extra)),
       scl = 2 ** e;
     for (let k = 0; k < COORDS; k++) {
       let u = unit[c * COORDS + k] * scl;
@@ -330,5 +330,8 @@ export function fitTransfer(
     for (let k = 0; k < COORDS; k++) coordinates[k * rows + i] = q[k];
   }
 
-  return { network, codes: { gain: new Float16Array(peak), context, exponent, coordinates } };
+  return {
+    network,
+    codes: { gain: new Float16Array(peak), context, exponent, coordinates },
+  };
 }

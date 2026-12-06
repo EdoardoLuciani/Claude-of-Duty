@@ -19,12 +19,10 @@ export const TRANSFER_GZIP_LIMIT = 8 * 1024 * 1024;
 export interface SkyConfig {
   bounds: Region;
   regions: Region[];
-  /** Base power-of-two coordinate exponent; darker rows receive a finer step. */
-  rate: 0 | 1;
 }
-export function skyConfigHash({ bounds, regions, rate }: SkyConfig): string {
+export function skyConfigHash({ bounds, regions }: SkyConfig): string {
   return createHash('sha256')
-    .update(JSON.stringify([bounds, regions, rate]))
+    .update(JSON.stringify([bounds, regions]))
     .digest('hex');
 }
 export interface TransferInputs {
@@ -81,7 +79,7 @@ export interface Transfer extends Network, Codes {
 function check(ok: boolean, field: string): asserts ok {
   if (!ok) throw new Error(`invalid sky transfer ${field}`);
 }
-export const nodeBytes = 4 + 2 + 2 + 1 + 6 * LOBES + 2 + 1 + 1 + COORDS;
+const nodeBytes = 4 + 2 + 2 + 1 + 6 * LOBES + 2 + 1 + 1 + COORDS;
 const sharedBytes =
   4 * HOURS +
   2 * (HOURS + GRID * HOURS + CONTEXTS * (FEATURES + COORDS + GATES) + GATES) +
@@ -94,30 +92,27 @@ export function writeTransfer(t: Transfer): Buffer {
   header.writeUInt32LE(VERSION, 4);
   header.writeUInt32LE(n, 8);
   header.writeUInt32LE(metadata.length, 12);
-  return packArrays(
-    [
-      header,
-      metadata,
-      t.hours,
-      t.mean,
-      t.grid,
-      t.projection,
-      t.projectionScale,
-      t.unit,
-      t.gateScale,
-      t.gateBias,
-      t.gain,
-      t.context,
-      t.exponent,
-      t.coordinates,
-      t.keys,
-      t.depth,
-      t.normals,
-      t.surface,
-      t.sky,
-    ],
-    HEADER + metadata.length + sharedBytes + n * nodeBytes
-  );
+  return packArrays([
+    header,
+    metadata,
+    t.hours,
+    t.mean,
+    t.grid,
+    t.projection,
+    t.projectionScale,
+    t.unit,
+    t.gateScale,
+    t.gateBias,
+    t.gain,
+    t.context,
+    t.exponent,
+    t.coordinates,
+    t.keys,
+    t.depth,
+    t.normals,
+    t.surface,
+    t.sky,
+  ]);
 }
 export function validateTransfer(bytes: Uint8Array, expected: TransferInputs): Transfer {
   const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -219,47 +214,4 @@ export function liftFeatures(
   x[0] = 1;
   for (let k = 0; k < GATES; k++)
     x[1 + COORDS + k] = x[k + 1] * Math.tanh(scale[c * GATES + k] * x[k + 2] + bias[k]);
-}
-const folded = new WeakMap<Transfer, Float32Array>();
-/** Reference #1034 clock resolve: unit key, no sky radiance or key color. */
-export function decodeBounce(t: Transfer, node: number, hour: number): number {
-  const { hours } = t;
-  if (hour < hours[0] || hour > hours[HOURS - 1] || !t.gain[node]) return 0;
-  let table = folded.get(t);
-  if (!table) {
-    table = projectClock(t);
-    folded.set(t, table);
-  }
-  const c = t.context[node],
-    scale = 2 ** t.exponent[node],
-    stride = t.keys.length;
-  const x = new Float32Array(FEATURES);
-  for (let k = 0; k < COORDS; k++)
-    x[1 + k] = t.coordinates[k * stride + node] * scale * t.unit[c * COORDS + k];
-  liftFeatures(x, c, t.gateScale, t.gateBias);
-  const knot = (h: number): number => {
-    let s = t.mean[h];
-    for (let k = 0; k < FEATURES; k++) s += x[k] * table[(c * FEATURES + k) * HOURS + h];
-    return t.gain[node] * Math.max(0, s) ** 2;
-  };
-  const j = Math.max(
-      1,
-      hours.findIndex((v): boolean => v >= hour)
-    ),
-    L = hours[j] - hours[j - 1],
-    u = (hour - hours[j - 1]) / L,
-    b = knot(j - 1),
-    d = knot(j) - b;
-  if (j === 1 || j === HOURS - 1) return b + u * d;
-  const left = hours[j - 1] - hours[j - 2],
-    right = hours[j + 1] - hours[j];
-  function slope(x: number, y: number, a: number, b: number): number {
-    if (x * y <= 0) return 0;
-    const w1 = 2 * b + a,
-      w2 = b + 2 * a;
-    return ((w1 + w2) * x * y) / (w1 * y + w2 * x);
-  }
-  const m0 = slope((b - knot(j - 2)) / left, d / L, left, L),
-    m1 = slope(d / L, (knot(j + 1) - (b + d)) / right, L, right);
-  return Math.max(0, b + d * u * u * (3 - 2 * u) + L * u * (1 - u) * ((1 - u) * m0 - u * m1));
 }

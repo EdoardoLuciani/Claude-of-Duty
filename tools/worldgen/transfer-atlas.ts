@@ -79,13 +79,13 @@ function centroid(p: Float64Array, count: number, center: Float64Array): number 
 }
 // Gather needs only these two arrays; do not retain or post the sun radiance.
 export interface AtlasLayout {
+  /** Per triangle: dominant axis, projected min U,V, width, height, rectangle offset. */
   layouts: Int32Array;
   address: Int32Array;
 }
 export interface Atlas extends AtlasLayout {
   radiance: Float16Array;
 }
-// Per triangle: dominant axis, projected min U,V, width, height, rectangle offset.
 interface PatchScratch {
   tri: Float64Array;
   row: Float64Array;
