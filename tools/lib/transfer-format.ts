@@ -127,6 +127,10 @@ export function writeTransfer(t: Transfer): Buffer {
       packed[c * count + slot] = raw[6 * j + c];
     }
   }
+  // Window-major indices: leave the first window absolute. Subtract backwards
+  // so the previous word for this receiver is still absolute (modulo 256).
+  const codeDeltas = new Uint8Array(t.codes);
+  for (let i = codeDeltas.length - 1; i >= n; i--) codeDeltas[i] -= codeDeltas[i - n];
   return packArrays([
     header,
     metadata,
@@ -135,7 +139,7 @@ export function writeTransfer(t: Transfer): Buffer {
     t.hours,
     t.table,
     columns(t.gain, 2),
-    t.codes,
+    codeDeltas,
     t.keys.map((key, i): number => key - (i ? t.keys[i - 1] : 0)),
     columns(t.depth, 2),
     t.normals,

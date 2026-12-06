@@ -1,7 +1,7 @@
 import { arrayReader } from './packed-planes.ts';
 import { HOURS, LOBES, SCATTER_BYTES } from './sky-transfer-grid.ts';
 
-export const VERSION = 7;
+export const VERSION = 8;
 export const HEADER = 20;
 export const PATCH = 4,
   PATCHES = HOURS / PATCH,
@@ -63,6 +63,8 @@ export function readTransfer(bytes: Uint8Array): TransferField {
   const words = new Uint16Array(sky.buffer);
   for (let j = 2; j < words.length; j += 3) words[j] <<= 5;
   for (let i = 1; i < n; i++) keys[i] += keys[i - 1];
+  // Restore absolute dictionary indices once, before the GPU upload.
+  for (let i = n; i < codes.length; i++) codes[i] += codes[i - n];
   return {
     hours,
     clips,
