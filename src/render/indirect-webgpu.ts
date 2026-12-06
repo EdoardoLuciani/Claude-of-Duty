@@ -6,6 +6,7 @@ import {
   If,
   Loop,
   abs,
+  cameraPosition,
   clamp,
   dot,
   float,
@@ -28,8 +29,7 @@ import { EnvironmentNode, MeshStandardNodeMaterial, Node, Vector3, Vector4 } fro
 import type { EngineContext, EngineSystems } from '../core/context.ts';
 import { isRecord } from '../core/guards.ts';
 
-// Retained world indirect budget. Diffuse IBL is trimmed; world specular and
-// clearcoat stay intact. The view path additionally applies local visibility.
+// Shared indirect budget. Outside authored rooms the view also uses local visibility.
 const MAX_ROOMS = 10;
 const SKY_FILL = 0.32;
 const GROUND_FILL = 0.013;
@@ -53,7 +53,10 @@ class IndirectEnvironmentNode extends EnvironmentNode {
     const context = builder.context;
     if (!isLightingContext(context)) throw new Error('[render] missing native lighting context');
     const ao = context.ambientOcclusion;
-    const indoor = this.view ? f.viewVisibility : f.roomGate(positionWorld, ao);
+    const room = f.roomMask(this.view ? cameraPosition : positionWorld).toVar();
+    const aoGate = mix(1, smoothstep(0.45, 0.98, ao), 0.6);
+    const worldGate = mix(INTERIOR_FLOOR, 1, clamp(min(room.oneMinus(), aoGate), 0, 1));
+    const indoor = this.view ? mix(f.viewVisibility, worldGate, room) : worldGate;
     const up = clamp(normalWorld.y, -1, 1);
     const skyGate = smoothstep(-0.95, 0.85, up);
     const groundGate = smoothstep(-0.05, 0.7, up.negate());
@@ -63,19 +66,19 @@ class IndirectEnvironmentNode extends EnvironmentNode {
     );
     const bounce = clamp(dot(normalWorld, anti).add(0.12).div(1.12), 0, 1);
     context.iblIrradiance.mulAssign(f.iblScale.mul(indoor));
-    if (this.view) {
-      // A coarse local-visibility proxy, including reflected sky. Unlike the
-      // world-only gate, it must not leave a bright outdoor reflection indoors.
-      context.radiance.mulAssign(indoor);
-      context.lightingModel.clearcoatRadiance?.mulAssign(indoor);
-    }
-    context.irradiance.addAssign(
-      f.sky
-        .mul(skyGate)
-        .add(f.ground.mul(groundGate.add(bounce.mul(BOUNCE_FILL / GROUND_FILL))))
-        .mul(indoor)
-        .mul(fillAO)
-    );
+    const fill = f.sky
+      .mul(skyGate)
+      .add(f.ground.mul(groundGate.add(bounce.mul(BOUNCE_FILL / GROUND_FILL))))
+      .mul(indoor)
+      .mul(fillAO)
+      .toVar();
+    context.irradiance.addAssign(fill);
+    // Indoors, reflections see the room (E / π), not the open-sky PMREM.
+    const roomRadiance = context.iblIrradiance.add(fill).mul(room.mul(1 / Math.PI));
+    const skyWeight = this.view ? room.oneMinus().mul(f.viewVisibility) : room.oneMinus();
+    context.radiance.assign(context.radiance.mul(skyWeight).add(roomRadiance));
+    const coat = context.lightingModel.clearcoatRadiance;
+    if (coat) coat.assign(coat.mul(skyWeight).add(roomRadiance));
     return;
   }
 }
@@ -121,7 +124,7 @@ export class IndirectFill {
   // prevents per-object GPU uploads. Publish once when world data is ready.
   roomGroup: ReturnType<typeof sharedUniformGroup> = sharedUniformGroup('owRooms', 1, 'none');
   declare _roomsReady: boolean;
-  declare roomGate: (worldPos: Node<'vec3'>, ao: Node<'float'>) => Node<'float'>;
+  declare roomMask: (worldPos: Node<'vec3'>) => Node<'float'>;
 
   rooms: Vector4[] = Array.from({ length: MAX_ROOMS }, (): Vector4 => new Vector4());
   roomsY: Vector4[] = Array.from({ length: MAX_ROOMS }, (): Vector4 => new Vector4());
@@ -139,32 +142,29 @@ export class IndirectFill {
     this.roomHeights.setGroup(this.roomGroup);
     this.roomBoxes.updateType = 'none';
     this.roomHeights.updateType = 'none';
-    this.roomGate = Fn<[Node<'vec3'>, Node<'float'>], Node<'float'>>(
-      ([worldPos, ao]): Node<'float'> => {
-        const lx = worldPos.x
-          .mul(this.roomXf.x)
-          .add(worldPos.z.mul(this.roomXf.y))
-          .add(this.roomXf.z);
-        const lz = worldPos.z
-          .mul(this.roomXf.x)
-          .sub(worldPos.x.mul(this.roomXf.y))
-          .add(this.roomXf.w);
-        const indoor = float(0).toVar();
-        Loop(MAX_ROOMS, ({ i }): void => {
-          If(i.greaterThanEqual(this.roomCount), (): void => {
-            Break();
-          });
-          const r = this.roomBoxes.element(i),
-            ry = this.roomHeights.element(i);
-          const dx = r.z.sub(abs(lx.sub(r.x))),
-            dz = r.w.sub(abs(lz.sub(r.y)));
-          const dy = min(worldPos.y.sub(ry.x), ry.y.sub(worldPos.y));
-          indoor.assign(max(indoor, smoothstep(0.06, 0.3, min(min(dx, dz), dy))));
+    this.roomMask = Fn<[Node<'vec3'>], Node<'float'>>(([worldPos]): Node<'float'> => {
+      const lx = worldPos.x
+        .mul(this.roomXf.x)
+        .add(worldPos.z.mul(this.roomXf.y))
+        .add(this.roomXf.z);
+      const lz = worldPos.z
+        .mul(this.roomXf.x)
+        .sub(worldPos.x.mul(this.roomXf.y))
+        .add(this.roomXf.w);
+      const indoor = float(0).toVar();
+      Loop(MAX_ROOMS, ({ i }): void => {
+        If(i.greaterThanEqual(this.roomCount), (): void => {
+          Break();
         });
-        const aoGate = mix(1, smoothstep(0.45, 0.98, ao), 0.6);
-        return mix(INTERIOR_FLOOR, 1, clamp(min(float(1).sub(indoor), aoGate), 0, 1));
-      }
-    );
+        const r = this.roomBoxes.element(i),
+          ry = this.roomHeights.element(i);
+        const dx = r.z.sub(abs(lx.sub(r.x))),
+          dz = r.w.sub(abs(lz.sub(r.y)));
+        const dy = min(worldPos.y.sub(ry.x), ry.y.sub(worldPos.y));
+        indoor.assign(max(indoor, smoothstep(0.06, 0.3, min(min(dx, dz), dy))));
+      });
+      return indoor;
+    });
   }
 
   patch(material: Material | null | undefined): void {
@@ -183,7 +183,7 @@ export class IndirectFill {
     const wrapEnvironment = (node: Node, view: boolean): IndirectEnvironmentNode =>
       new IndirectEnvironmentNode(node, this, view);
     // NodeMaterial's public lighting hook: preserve the actual environment
-    // sampling and add diffuse-only fill in the same PBR lighting context.
+    // sampling and modify the indirect terms in the same PBR lighting context.
     material.setupEnvironment = function (builder: NodeBuilder): EnvironmentNode | null {
       const env = original.call(material, builder);
       // Shared library materials can appear in BOTH passes. Viewmodel prewarm

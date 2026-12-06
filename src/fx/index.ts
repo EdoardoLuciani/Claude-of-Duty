@@ -5,6 +5,7 @@ import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts'
 import type { EngineEventMap, EngineEventName, EventWeapon } from '../core/events.ts';
 import { clamp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
+import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { Ambience } from './ambience.ts';
 import { loadFxAtlases, P, D } from './atlas.ts';
 import { DecalSystem } from './decals.ts';
@@ -751,11 +752,11 @@ export class FxSystem {
     this._sunView.copy(keyDirection).transformDirection(ctx.camera.matrixWorldInverse).normalize();
     const { color, intensity: sunI } = keyLight;
     this._sunCol.set(color.r * sunI, color.g * sunI, color.b * sunI);
-    this._sunFactor = clamp(sunI / 4.3, 0, 1.6);
+    this._sunFactor = clamp(sunI / (107500 / SCENE_LUX), 0, 1.6);
 
     // Clear-sky irradiance is roughly a fifth of direct sun, blue above and
     // bounced-warm below.
-    const a = clamp(sunI * 0.22, 0.02, 3.0);
+    const a = Math.min(sunI * 0.22, 75000 / SCENE_LUX);
     this._ambTop.set(a * 0.78, a * 0.92, a * 1.25);
     this._ambBot.set(a * 0.5, a * 0.44, a * 0.38);
     this._upView.set(0, 1, 0).transformDirection(ctx.camera.matrixWorldInverse).normalize();

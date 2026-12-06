@@ -74,6 +74,22 @@ sky.timeRate = 0;
 sky.update(100, ctx);
 assert.equal(sky.hour, 3, 'capture default zero rate holds explicit time');
 
+// Adaptation runs in stops even when a doorway changes the target by orders of magnitude.
+for (const target of [0.001, 100000]) {
+  const eye = fixture<RenderSystem>({
+    _meterReady: true,
+    _exposure: 1,
+    _exposureTarget: target,
+    _meterElapsed: 0,
+  });
+  RenderSystem.prototype._updateExposure.call(eye, 0);
+  assert.equal(eye._exposure, 1);
+  RenderSystem.prototype._updateExposure.call(eye, 1 / 30);
+  const step = Math.log2(eye._exposure);
+  assert.equal(Math.sign(step), Math.sign(Math.log2(target)));
+  assert.ok(Math.abs(step) < 0.3);
+}
+
 // Zero owned directional light is authoritative: no daytime fallback.
 const skyLights = new SkySystem();
 const { sunLight: sun, moonLight: moon } = skyLights;
@@ -243,7 +259,7 @@ assert.ok(
 );
 world.setStreetlightPower(1);
 assert.equal(lamp.intensity, 250 / SCENE_LUX);
-assert.equal(lens.emissiveIntensity, 9);
+assert.equal(lens.emissiveIntensity, 900 / SCENE_LUX);
 assert.equal(bulb.intensity, 64 / SCENE_LUX);
 world.setStreetlightPower(0);
 assert.equal(lamp.intensity, 0);

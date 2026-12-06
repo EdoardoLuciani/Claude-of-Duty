@@ -8,13 +8,10 @@
 export const SCENE_LUX = 25000;
 
 /** Extraterrestrial solar illuminance, in scene light units. */
-export const SUN_ILLUMINANCE_TOP = 128000 / SCENE_LUX; // 5.12
+export const SUN_ILLUMINANCE_TOP = 128000 / SCENE_LUX;
 
-/** Moonlight in scene light units. The reviewed 0.03 baseline exaggerates physical
- * moonlight for display readability while keeping lamp pools distinct. Disc, sky
- * and ground share the level so their relative photometry stays consistent.
- */
-export const MOON_ILLUMINANCE_NIGHT = 0.03;
+/** Full-moon normal illuminance before phase and atmospheric extinction. */
+export const MOON_ILLUMINANCE_NIGHT = 0.2 / SCENE_LUX;
 
 export type RGB = [number, number, number];
 

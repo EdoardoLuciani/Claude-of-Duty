@@ -38,6 +38,9 @@ import { MeshBasicNodeMaterial } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
 import type { JoinNode, TextureNode, UniformNode } from 'three/webgpu';
 
+import { preGain } from '../render/pre-gain.ts';
+import { SCENE_LUX } from '../sky/atmosphere.ts';
+
 /** Instanced GPU particles: dv/dt=-kv+g, integrated analytically in the vertex stage.
  * x(t)=x0+(v0-g/k)(1-exp(-kt))/k+gt/k, plus per-particle turbulence.
  * Spawns write 32 floats to a bounded ring; only dirty ranges upload, with no CPU simulation/readback.
@@ -46,6 +49,8 @@ import type { JoinNode, TextureNode, UniformNode } from 'three/webgpu';
  */
 
 const STRIDE = 32;
+/** Additive recipe amplitude in cd/m² per unit of linear RGB. */
+export const ADDITIVE_LUMINANCE_UNIT = 2.5;
 /** Sprites fade in over this fraction of their life. */
 const PARTICLE_FADE_IN = 0.045;
 /** This flag starts a sprite just past its fade-in, so a single-frame flame shows on its
@@ -421,11 +426,11 @@ function buildParticleMaterial(o: ParticleOptions): {
 
     const fogAmt = float(1.0).sub(exp(uniforms.uFog.w.mul(vViewZ).negate()));
     if (additive) {
-      c = c.mul(float(1.0).sub(fogAmt));
-      return vec4(c.mul(a), a);
+      c = c.mul(float(1.0).sub(fogAmt)).mul(ADDITIVE_LUMINANCE_UNIT / SCENE_LUX);
+      return vec4(c.mul(a).mul(preGain), a);
     }
     c = mix(c, uniforms.uFog.xyz, fogAmt);
-    return vec4(c, a);
+    return vec4(c.mul(preGain), a);
   })();
 
   const material = new MeshBasicNodeMaterial();

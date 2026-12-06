@@ -4,6 +4,7 @@ import { MeshPhysicalNodeMaterial } from 'three/webgpu';
 import { bindingLabel } from '../core/bindings.ts';
 import { disposeMaterials } from '../core/dispose-materials.ts';
 import { isMesh, isSingleMaterialMesh } from '../core/three-guards.ts';
+import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { loadWeaponGLTF } from './asset-loader.ts';
 import { convertWeaponScene, type WeaponSceneMaterials } from './asset-material.ts';
 
@@ -118,7 +119,7 @@ export async function loadRadio(renderer: Parameters<typeof loadWeaponGLTF>[0]):
     finishes.textures.add(live);
     // Lit opaque cover glass, with the LCD content contributing its own light.
     material.emissive.set(0xffffff);
-    material.emissiveIntensity = 1.15;
+    material.emissiveIntensity = 25 / SCENE_LUX; // 25 cd/m² LCD white.
     material.emissiveMap = live;
     let displayed = -1; // count * RADIO_REQUESTS + cursor
     const setScreen = (count: number, cursor: number): void => {

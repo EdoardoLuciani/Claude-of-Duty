@@ -100,13 +100,15 @@ interface SkyOccParams {
  * daylight runs 12-18% of the direct component; this is the CPU stand-in the
  * renderer scales its sky-fill band off (see `ambientColor`).
  */
+// True angular radii (rad) of the sun and moon discs.
+const SUN_RADIUS = 0.004654;
+const MOON_RADIUS = 0.004516;
 const SKY_AMBIENT_FRACTION = 0.15;
 
 /** Cool night hue for the published ambient — moonlight after the Purkinje shift. */
 const NIGHT_AMBIENT_HUE: Readonly<RGB> = [0.35, 0.5, 1.0];
-/** Sun key tint and Purkinje-shifted moonlight, scaled by transmittance each frame. */
+/** Solar key tint, scaled by atmospheric transmittance. */
 const SUN_TINT: Readonly<RGB> = [1.0, 0.975, 0.94];
-const MOON_COOL: Readonly<RGB> = [0.66, 0.8, 1.0];
 
 /** Atmosphere/LUTs, astronomy, clouds, fog and PMREM ownership.
  * Public and render integration contracts: ARCHITECTURE.md.
@@ -238,7 +240,7 @@ export class SkySystem {
       // x/y true angular radii of sun/moon; z/w draw scale. 3.0 puts the solar
       // disc at 1.6 degrees across. skSunDisc divides by z*z so enlarging adds
       // no energy.
-      uDisc: uniform(new THREE.Vector4(0.004654, 0.004516, 3.0, 4.2)),
+      uDisc: uniform(new THREE.Vector4(SUN_RADIUS, MOON_RADIUS, 3.0, 1)),
       uGroundAlbedo: uniform(new THREE.Vector3(0.33, 0.29, 0.225)),
       uHorizonMurk: uniform(this.weather.horizonMurk),
       uSkyRolloff: uniform(new THREE.Vector2(0.3, 1.5)),
@@ -472,7 +474,7 @@ export class SkySystem {
     const muS = Math.sin(c.sunAlt);
     // Fraction of the solar disc above the horizon: without this the key light
     // snaps off at sunset instead of dimming through the last half degree.
-    const discS = THREE.MathUtils.clamp(0.5 + muS / (2 * 0.004654), 0, 1);
+    const discS = THREE.MathUtils.clamp(0.5 + muS / (2 * SUN_RADIUS), 0, 1);
     transmittanceToSpace(Math.max(muS, 0.0008), mie, this._sunT);
     const tint = SUN_TINT;
     const T = this._sunT;
@@ -495,9 +497,8 @@ export class SkySystem {
       SUN_ILLUMINANCE_TOP * tint[2]
     );
 
-    // Solar disc radiance is E/omega = 75000 units; clamped to 4000 so it does
-    // not overflow a half-float target once bloom touches it.
-    const discRad = 4000;
+    // Display-only solar disc surrogate: true E/solid angle exceeds the half target.
+    const discRad = 1e8 / SCENE_LUX;
     s.uSunDiscRadiance.value.set(discRad * tint[0], discRad * tint[1], discRad * tint[2]);
 
     // ---- night ramps -------------------------------------------------------
@@ -506,24 +507,20 @@ export class SkySystem {
 
     // ---- moon --------------------------------------------------------------
     const muM = Math.sin(c.moonAlt);
-    const discM = THREE.MathUtils.clamp(0.5 + muM / (2 * 0.004516), 0, 1);
+    const discM = THREE.MathUtils.clamp(0.5 + muM / (2 * MOON_RADIUS), 0, 1);
     transmittanceToSpace(Math.max(muM, 0.0008), mie, this._moonT);
-    const MT = this._moonT;
-    // Moonlight reads cool because scotopic vision peaks blue (Purkinje shift).
-    const cool = MOON_COOL;
-    const mr = MT[0] * cool[0];
-    const mg = MT[1] * cool[1];
-    const mb = MT[2] * cool[2];
+    const [mr, mg, mb] = this._moonT;
     const mmax = Math.max(1e-6, mr, mg, mb);
     this.moonLight.color.setRGB(mr / mmax, mg / mmax, mb / mmax);
     const moonI = MOON_ILLUMINANCE_NIGHT * c.moonPhase * mmax * discM * keyRamp;
     this.moonLight.intensity = moonI;
 
     const moonIrr = MOON_ILLUMINANCE_NIGHT * c.moonPhase * keyRamp;
-    s.uMoonIrradiance.value.set(moonIrr * cool[0], moonIrr * cool[1], moonIrr * cool[2]);
+    s.uMoonIrradiance.value.setScalar(moonIrr);
 
-    const moonDisc = THREE.MathUtils.lerp(0.35, 3.5, nightRamp);
-    s.uMoonDiscRadiance.value.set(moonDisc, moonDisc * 0.985, moonDisc * 0.95);
+    // Mean radiance of a full disc; the dome supplies the resolved phase mask.
+    const moonDisc = MOON_ILLUMINANCE_NIGHT / (Math.PI * MOON_RADIUS ** 2);
+    s.uMoonDiscRadiance.value.set(moonDisc * mr, moonDisc * mg, moonDisc * mb);
 
     // IndirectFill uses this hue and level for its diffuse sky band.
     const warm = (1 - THREE.MathUtils.smoothstep(altDeg, 1, 22)) * beamAlive;
@@ -555,7 +552,10 @@ export class SkySystem {
       0.11,
       THREE.MathUtils.smoothstep(altDeg, 2.0, 15.0)
     );
-    s.uSkyRolloff.value.set(Math.max(kneeFrac * this._beamLuminance, 0.02 + 6.0 * moonI), 0.34);
+    s.uSkyRolloff.value.set(
+      Math.max(kneeFrac * this._beamLuminance, 2 / SCENE_LUX + 6.0 * moonI),
+      0.34
+    );
 
     this.indirectScale = THREE.MathUtils.lerp(
       2.2,
@@ -564,7 +564,7 @@ export class SkySystem {
     );
 
     // ---- stars -------------------------------------------------------------
-    s.uStarParams.value.x = 0.07 * nightRamp;
+    s.uStarParams.value.x = (0.5 / SCENE_LUX) * nightRamp;
     s.uStarParams.value.y = 0.55;
     s.uStarParams.value.w = 0.16 * nightRamp;
 

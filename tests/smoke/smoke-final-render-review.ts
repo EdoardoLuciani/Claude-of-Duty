@@ -320,6 +320,8 @@ const meter = createHdrMeter(renderer, new Texture(), new Texture()),
   warn = console.warn;
 try {
   assert.equal(await meter.sample(), 0.5);
+  pixels.fill(0);
+  assert.equal(await meter.sample(), null, 'no usable meter taps holds the previous target');
   console.warn = (): void => {
     warnings++;
   };

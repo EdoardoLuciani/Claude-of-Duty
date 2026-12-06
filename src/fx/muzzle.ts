@@ -1,9 +1,11 @@
 import type { Vector3Like as Vec3Like } from 'three';
 
-import { TAU, clamp } from '../core/math.ts';
+import { TAU } from '../core/math.ts';
+import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
 import {
+  ADDITIVE_LUMINANCE_UNIT,
   PARTICLE_FLAG_BORN_VISIBLE,
   resetSpawn,
   setSpawnColorRamp,
@@ -101,18 +103,25 @@ const PROFILE_ENTRIES: ReadonlyArray<[string, MuzzleProfile]> = Object.entries(M
 export const VIEW_FLASH_TIME = 0.005;
 export const VIEW_FLASH_DECAY = 2 / VIEW_FLASH_TIME;
 
+// Pemčák et al., §2.3: about 200 klx at the detector (large absolute uncertainty).
+// Point-source equivalent at a nominal quarter metre, NOT an isotropic measurement.
+const FLASH_PEAK_CD = 200_000 * 0.25 ** 2;
+// Model the narrow spike inside the visible window, not five milliseconds at peak.
+// The decay time and emitting area are VFX approximations, not measured flame properties.
+const FLASH_EFOLD = 0.00045;
+const HEART_SIZE = 0.036,
+  CROWN_SIZE = 0.085;
+const VIEW_SIZE = 0.64;
+// Mean alpha times linear atlas colour for FLASH_CORE (RGB 0.057, 0.054, 0.050).
+// Most of each square billboard is transparent; use its luminous footprint.
+const CORE_COVERAGE = 0.055;
+
 /** Third-person reference for the multipliers the first-person flash overrides. */
-const WORLD = { size: 1, radiance: 1, spill: 1, reach: 1, lightLife: 0.09, lightDecay: 16 };
+const WORLD = { size: 1, reach: 1, lightLife: 0.09, lightDecay: 16 };
 
 /** First-person flash relative to the third-person recipe. */
 const VIEW = {
-  size: 0.64, // flame sprite size
-  radiance: 0.56, // flame sprite radiance, before exposure
-  // The few-pixel core keeps this power of exposure so it still reads in daylight at low FPS.
-  coreExposure: 0.5,
-  // Frame time cap for exposure, so a hitch on the firing frame doesn't swallow the shot.
-  maxFrame: 1 / 30,
-  spill: 0.5, // world spill peak; local and brief so nearby surfaces don't strobe in a burst
+  size: VIEW_SIZE,
   reach: 0.7, // world spill cutoff distance
   lightLife: VIEW_FLASH_TIME,
   lightDecay: VIEW_FLASH_DECAY,
@@ -158,17 +167,17 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   const look = view ? VIEW : WORLD;
   // Approximate averaging a brief pulse over the frame. At low FPS, the
   // displayed frame persists longer, so show less glare rather than more.
-  const exposure = view
-    ? VIEW_FLASH_TIME / clamp(fx.ctx.time.dt, VIEW_FLASH_TIME, VIEW.maxFrame)
-    : 1;
+  const shutter = fx.ctx.time.dt;
+  const exposure =
+    view && shutter > 0
+      ? (-Math.expm1(-Math.min(shutter, VIEW_FLASH_TIME) / FLASH_EFOLD) * FLASH_EFOLD) / shutter
+      : 1;
   const lightGain = gain * (o.light ?? 1) * exposure;
   // Scale enemy embers with flash gain instead of retaining player-strength streaks.
   const emberGain = 0.22 + 0.78 * Math.min(1, gain);
   // Roll size jitter once, independently of radiance jitter in `gain`.
   const sc = prof.scale * (o.scale ?? o.intensity ?? 1) * (0.88 + rng.float() * 0.24);
   const flameScale = sc * look.size;
-  const radiance = gain * look.radiance;
-  const flameGain = radiance * exposure;
   const emitLit = view ? fx.emitViewLit : fx.emitLit;
   const temp = prof.temp * (0.96 + rng.float() * 0.09);
   // Blackbody ramp: 3800-4400 K at the crown, cooling to 2200 K at the lobe tips.
@@ -178,10 +187,21 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   const cr = C.r;
   const cg = C.g;
   const cb = C.b;
+  const coreY = 0.2126 * cr + 0.7152 * cg + 0.0722 * cb;
   blackbody(C, coreK * 0.62 * temp); // ~2400 K: the choked gas around the core
   const gr = C.r;
   const gg = C.g;
   const gb = C.b;
+  // L = I / projected area. Weight the two core discs by birth amplitude and
+  // photopic tint; this is an equivalent game emitter, not a measured cd/m².
+  const crownY = 0.2126 * gr + 0.7152 * gg + 0.0722 * gb;
+  const area =
+    CORE_COVERAGE *
+    VIEW_SIZE ** 2 *
+    (HEART_SIZE ** 2 + ((17 * crownY) / (38 * coreY)) * CROWN_SIZE ** 2);
+  const peakLuminance = FLASH_PEAK_CD / area;
+  const flameGain =
+    gain * exposure * (view ? peakLuminance / (38 * coreY * ADDITIVE_LUMINANCE_UNIT) : 1);
   blackbody(C2, 2200); // the shredding, burnt-out lobe tips
   const tr = C2.r;
   const tg = C2.g;
@@ -191,7 +211,7 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   let s = resetSpawn();
   setSpawnPosition(s, p.x, p.y, p.z);
   s.tile = P.FLASH_CORE;
-  s.size0 = 0.085 * flameScale;
+  s.size0 = CROWN_SIZE * flameScale;
   s.size1 = 0.135 * flameScale;
   s.sizeCurve = 0.35;
   s.life = 0.062;
@@ -209,14 +229,13 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   s = resetSpawn();
   setSpawnPosition(s, p.x, p.y, p.z);
   s.tile = P.FLASH_CORE;
-  s.size0 = 0.036 * flameScale;
+  s.size0 = HEART_SIZE * flameScale;
   s.size1 = 0.056 * flameScale;
   s.sizeCurve = 0.4;
   s.life = 0.046;
   s.drag = 12;
   setSpawnColorRamp(s, cr, cg, cb, gr, gg, gb);
-  const coreGain = radiance * exposure ** VIEW.coreExposure;
-  s.i0 = 38 * coreGain;
+  s.i0 = 38 * flameGain;
   s.i1 = 6 * flameGain;
   s.alphaCurve = 0.6;
   s.soft = 0.12;
@@ -420,9 +439,12 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   }
 
   // World spill belongs to ctx.scene, separate from the first-person weapon light.
-  // Rifle reference peak is 36 scene units before lightGain, with a 5*sc metre cutoff: Three's window
-  // (1-(d/cutoff)^4)^2 / d^2 confines the warm pool without bleaching distant walls.
-  const peak = prof.light * lightGain * 0.18 * look.spill;
+  // Both copies of the player pulse have the same photopic intensity and duty
+  // factor. Distant third-person effects retain their separate authored recipe.
+  const peakCd = view
+    ? ((prof.light / MUZZLE_PROFILES.rifle.light) * FLASH_PEAK_CD) / coreY
+    : prof.light * 0.375;
+  const peak = (peakCd * lightGain) / SCENE_LUX;
   const lp = o.lightPos ?? p;
   fx.lights.flash(
     lp.x + d.x * 0.1,

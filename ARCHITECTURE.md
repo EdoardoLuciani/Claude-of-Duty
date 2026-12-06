@@ -307,6 +307,7 @@ lighting; materials and FX read key color and intensity directly from `sky.keyLi
 death and with paused time; `sky.setTimeOfDay()` sets it. Sun/moon changes
 invalidate environment bakes. World and view PMREM share the atmosphere with the
 visible dome but exclude its highlight shoulder, painted discs, aureoles and point stars.
+Inside authored rooms, both passes blend specular and clearcoat from this sky to the gated diffuse indirect irradiance divided by π. The enclosure estimate uses room bounds and does not trace openings, so daytime interiors stay dim until sky transfer and bounce replace it.
 The ambient LUT stores mean radiance (cosine-weighted sky and uniform horizon band)
 for clouds, ground/horizon and fog; the surface sky-fill band uses the CPU `ambientColor`. The Survival-only streetlight outage (`src/world/lighting.ts`)
 spares interiors and resets on restart; deterministic captures use
@@ -316,18 +317,21 @@ Lighting is scene-linear: one illuminance unit is `SCENE_LUX` lux and one radian
 unit is `SCENE_LUX` cd/m² (`src/sky/atmosphere.ts`). Directional intensity times
 linear light colour is normal-incidence illuminance. World practicals are authored in photopic candela; at load, divide by `SCENE_LUX`
 and normalize the linear colour to unit Rec.709 Y. Inverse-square falloff uses metres
-and Three's finite range attenuation. Lamp lenses are emissive art. Transient FX and the profiled weapon spot retain authored scene intensities. For a neutral Lambert card with linear reflectance ρ and zero
+and Three's finite range attenuation. Bulbs and streetlights use physical fixture intensities. Their visible lenses remain authored: the shared street diffuser is not a measured emitter, and its apparent area changes with view direction. No lens factor feeds back into illumination. For a neutral Lambert card with linear reflectance ρ and zero
 specular, incident lux = π × unexposed world-beauty luminance (linear Rec.709 Y) ×
 `SCENE_LUX` / ρ. In a dev lockstep capture, call `await window.__MEASURE_LUX__({
 position: [x, y, z] })` after applying a shot.
 Leave free space immediately in front of the card for the measuring camera.
 
-HDR exposure asynchronously samples unexposed world beauty with at most one readback
-pending, excluding fog, TAA, viewmodel and post effects. Smoothing freezes with paused
-time. Keep the approved key and limits.
+The first-person muzzle effect derives equivalent spill candela from published flash illuminance and sprite luminance from the game atlas’s projected luminous area (`src/fx/muzzle.ts`). These are rendering approximations, not measured emitter ratings. The flame and its two spill copies use the same frame-averaged pulse before HDR storage.
+
+World and foreground HDR store linear RGB multiplied by the previous frame's camera gain; alpha, depth, material parameters and SI source ratings are unchanged. Fog and translucent FX use the same storage scale. The lux card and camera meter undo that gain before interpreting radiance.
+
+HDR exposure asynchronously samples world beauty with at most one readback
+pending, excluding fog, TAA, viewmodel and post effects. Meter taps touching saturated beauty texels carry zero weight; an entirely saturated read leaves the target alone. The camera meters log luminance. Its dark midtone sits below its daylight midtone, and its gain ceiling opens through twilight. Adaptation is bounded in stops per second in either direction and freezes with paused time.
 
 Weapons owns the TLR beam (`src/weapons/flashlight.ts`): one retained shadowed
-spotlight with a procedural hotspot/spill profile. F, like L, toggles only with live
+spotlight. Its light node evaluates the continuous beam from the angle to the emitter axis, independently of shadow-map projection. The core and broad spill integrate to the source flux before distance cutoff. The profile uses the published [Partner A2 photometry](https://shop7222.hstatic.dk/upload_dir/docs/Partner_v3_en.pdf) as an optical reference, not a measured scan of the TLR housing. F, like L, toggles only with live
 controls and a held TLR. Weapons samples the mounted emitter after the final
 viewmodel pose and maps it into world space; there is no camera fallback. If the
 lens crosses a world surface or the beam hits inside its shadow near plane, the
