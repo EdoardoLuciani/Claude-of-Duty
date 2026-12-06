@@ -18,6 +18,11 @@ export type BuildMetadata = Omit<
   'version' | 'sourceHash' | 'assets' | 'minimap' | 'navigation' | 'stats' | 'mapId' | 'buildings'
 > & { buildings?: Pick<BuildingInfo, 'spec' | 'floorY' | 'roofY' | 'top' | 'traversable'>[] };
 
+export const COURTYARD_LOCAL_BOUNDS = new THREE.Box3(
+  new THREE.Vector3(-62, -2, -62),
+  new THREE.Vector3(62, 26, 62)
+);
+
 const point = new THREE.Vector3();
 
 function worldPosition(A: Assembler, value: THREE.Vector3Like, yOffset = 0): ModelVec3 {
@@ -29,10 +34,7 @@ function worldPosition(A: Assembler, value: THREE.Vector3Like, yOffset = 0): Mod
 
 export function worldMetadata(A: Assembler, buildings: BuildingInfo[]): BuildMetadata {
   const matrix = A.xform.clone();
-  const bounds = new THREE.Box3(
-    new THREE.Vector3(-62, -2, -62),
-    new THREE.Vector3(62, 26, 62)
-  ).applyMatrix4(matrix);
+  const bounds = COURTYARD_LOCAL_BOUNDS.clone().applyMatrix4(matrix);
 
   const spawns: (WorldManifest['spawns'][number] & { id: string; team: string })[] = SPAWNS.map(
     ([x, z, yaw, tag]): (typeof spawns)[number] => {

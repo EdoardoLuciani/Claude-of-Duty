@@ -1,40 +1,21 @@
-import { availableParallelism } from 'node:os';
 import { Worker } from 'node:worker_threads';
 
 import type { StaticWorld } from '../../src/physics/bvh.ts';
+import { querySnapshot, type QuerySnapshot } from '../../src/physics/query-snapshot.ts';
 import type { Atlas } from './transfer-atlas.ts';
 
-type Geometry = Pick<
-  StaticWorld,
-  | 'triCount'
-  | 'nodeCount'
-  | 'pos'
-  | 'nrm'
-  | 'object'
-  | 'mask'
-  | 'surface'
-  | 'nodeBounds'
-  | 'nodeMeta'
-  | 'triIndex'
->;
-export function shareGeometry(w: StaticWorld): Geometry {
-  function copy(v: ArrayBufferView): SharedArrayBuffer {
-    const out = new SharedArrayBuffer(v.byteLength);
-    new Uint8Array(out).set(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
-    return out;
+export async function shareGeometry(w: StaticWorld): Promise<QuerySnapshot> {
+  const result = await querySnapshot(w);
+  if (!result) throw new Error('collision changed during transfer bake');
+  const { snapshot } = result;
+  for (const [key, value] of Object.entries(snapshot)) {
+    if (!ArrayBuffer.isView(value)) continue;
+    const buffer = new SharedArrayBuffer(value.byteLength);
+    new Uint8Array(buffer).set(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
+    const shared: unknown = Reflect.construct(value.constructor, [buffer]);
+    Object.assign(snapshot, { [key]: shared });
   }
-  return {
-    triCount: w.triCount,
-    nodeCount: w.nodeCount,
-    pos: new Float32Array(copy(w.pos)),
-    nrm: new Float32Array(copy(w.nrm)),
-    object: new Int32Array(copy(w.object)),
-    mask: new Uint16Array(copy(w.mask)),
-    surface: new Uint8Array(copy(w.surface)),
-    triIndex: new Uint32Array(copy(w.triIndex)),
-    nodeBounds: new Float32Array(copy(w.nodeBounds.subarray(0, w.nodeCount * 6))),
-    nodeMeta: new Int32Array(copy(w.nodeMeta.subarray(0, w.nodeCount * 2))),
-  };
+  return snapshot;
 }
 export interface Receivers {
   frames: Float32Array;
@@ -42,7 +23,8 @@ export interface Receivers {
   sky: Uint8Array;
 }
 export interface Job {
-  geometry: Geometry;
+  geometry: QuerySnapshot;
+  directions: Float32Array;
   atlas: Atlas;
   receivers?: Receivers;
 }
@@ -52,7 +34,7 @@ export async function runJobs(job: Job): Promise<void> {
   try {
     await Promise.all(
       Array.from(
-        { length: Math.min(24, availableParallelism()) },
+        { length: navigator.hardwareConcurrency },
         (): Promise<void> =>
           new Promise<void>((ok, fail): void => {
             const worker = new Worker(new URL('./transfer-worker.ts', import.meta.url));

@@ -90,7 +90,9 @@ Use `bun tools/export-world.ts --out=/tmp/world-review` for isolated output.
 Commit no binaries. The exporter reads checked-in text inputs, including the
 [Blender-authored industrial mesh tables](../blender/industrial_props/README.md);
 its generated world bundles stay local. `--force` rebuilds unchanged inputs and
-`--check` verifies a fresh rebuild against the local outputs. A cached run validates
+`--check` verifies a fresh rebuild against the local outputs. A normal rebuild reuses the
+sided sky/solar transfer product if its cooked collision, transform, chart configuration,
+transfer code and solar site/date still match, even when other world inputs change. A cached run validates
 all bundles without rewriting them. `source-hash.ts` hashes the exporter and its
 first-party imports (including workers); changing this shared hash rebuilds all
 bundles. Compare physical payloads separately from expected hash changes. Other

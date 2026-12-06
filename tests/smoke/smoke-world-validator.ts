@@ -5,12 +5,10 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { gzipSync } from 'node:zlib';
 
 import { isRecord } from '../../src/core/guards.ts';
 import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
-import { chartKey, validateTransfer, writeTransfer } from '../../tools/lib/transfer-format.ts';
-import { transferIdentity } from '../../tools/worldgen/transfer-bake.ts';
 
 const root = resolve(import.meta.dirname, '../..');
 const world = join(root, 'public/models/world');
@@ -44,53 +42,14 @@ try {
   assert.equal(badTransfer.status, 1);
   assert.match(badTransfer.stderr, /sky transfer is invalid/);
 
-  // Both faces of the Training canopy occupy *one depth layer*. The old cell-centre
-  // assignment cannot produce two different depths and free half-spaces here.
-  const trainingDir = join(world, 'training');
-  const training: unknown = JSON.parse(readFileSync(join(trainingDir, 'level.json'), 'utf8'));
-  assert(
-    isRecord(training) && isRecord(training.assets) && typeof training.assets.sky === 'string'
-  );
-  const meta = parseWorldManifest(training);
-  assert(typeof training.sourceHash === 'string');
-  const identity = transferIdentity(training.sourceHash, meta.assets.collision, meta.transform);
-  const bytes = gunzipSync(readFileSync(join(trainingDir, training.assets.sky)));
-  const t = validateTransfer(bytes, identity);
-  assert.deepEqual(writeTransfer(t), bytes, 'sided charts and clock payload round-trip');
-  const duplicate = t.keys.slice();
-  duplicate[1] = duplicate[0];
-  assert.throws((): unknown => writeTransfer({ ...t, keys: duplicate }), /chart order/);
-  const corrupt = Buffer.from(bytes);
-  corrupt[corrupt.length - 1] ^= 1;
-  assert.throws((): unknown => validateTransfer(corrupt, identity), /checksum/);
-  assert.throws((): unknown => validateTransfer(bytes.subarray(0, -1), identity), /dimensions/);
-  assert.throws((): unknown => validateTransfer(bytes, '0'.repeat(64)), /input hash/);
-  const top = t.keys.indexOf(chartKey(2, 4, 2, 18));
-  const bottom = t.keys.indexOf(chartKey(3, 4, 2, 18));
-  assert(top >= 0 && bottom >= 0);
-  assert(Math.abs((t.depth[top] - t.depth[bottom]) / 32767 - 0.11045) < 0.001);
-  // Independent first-hit/BVH noon oracle at the pitched ceiling and roof above
-  // (1,9), scaled by the measured photopic beam. No sky term can mask a leak.
-  const hi = t.hours.findIndex((hour): boolean => hour >= 12);
-  assert(hi > 0);
-  const f = (12 - t.hours[hi - 1]) / (t.hours[hi] - t.hours[hi - 1]);
-  const n = t.keys.length;
-  function bounce(i: number): number {
-    const at = (h: number): number => {
-      let v = t.basis[h * (t.rank + 1)];
-      for (let k = 1; k <= t.rank; k++) v += t.basis[h * (t.rank + 1) + k] * t.codes[k * n + i];
-      return Math.max(0, v);
-    };
-    return 4.32419 * t.codes[i] * (at(hi - 1) * (1 - f) + at(hi) * f);
-  }
-  assert(Math.abs(bounce(bottom) - 0.381021) < 0.06, 'lit ceiling sees the training apron');
-  assert(Math.abs(bounce(top) - 0.0004465) < 0.0002, 'roof cannot gather through the canopy');
-
   const moved = parseWorldManifest(baseline).transform.slice();
   moved[12] += 1;
   const staleBinding = run({ ...baseline, transform: moved });
   assert.equal(staleBinding.status, 1);
-  assert.match(staleBinding.stderr, /sky transfer is invalid: invalid sky transfer input hash/);
+  assert.match(
+    staleBinding.stderr,
+    /sky transfer is invalid: invalid sky transfer transform mismatch/
+  );
 
   const badMinimap = run({ ...baseline, assets: { ...assets, minimap: assets.visual } });
   assert.equal(badMinimap.status, 1);

@@ -211,8 +211,11 @@ navigation digest, format, records and imported links. Baked walking components 
 imported mesh.
 
 Both bundles publish `assets.sky`, an offline diffuse-transfer field bound to the cooked
-collision, level transform, baker version and celestial site/date. Its sparse surface charts
+collision, level transform, authored sky configuration, baker sources/version and celestial site/date.
+A world rebuild reuses this product when those inputs still match. Its sparse surface charts
 retain facing, depth layer, normal and material, with finer samples at openings and overhangs.
+The planned #1034 resolver uses the normals, surface IDs and depths to reject incompatible planes
+and layers rather than interpolating through a wall.
 Each receiver stores upper-sky cones and coefficients of a shared daylight clock basis for
 one diffuse solar bounce, independent of sky radiance and key color. It contains neither air
 probes nor moon transfer. The world validator checks the product; the game does not load it.

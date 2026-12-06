@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 
 import * as THREE from 'three';
 
@@ -23,12 +23,20 @@ import { PhysicsSystem } from '../src/physics/index.ts';
 import { surfaceIndex } from '../src/physics/surfaces.ts';
 import { exportGlb } from './lib/export-glb.ts';
 import { NAV_VERSION } from './lib/nav-format.ts';
+import {
+  skyConfigHash,
+  transferInputs,
+  validateTransfer,
+  TRANSFER_GZIP_LIMIT,
+  TRANSFER_LIMIT,
+  type TransferInputs,
+} from './lib/transfer-format.ts';
 import { writeAtomic } from './lib/write-atomic.ts';
 import { buildCollision } from './worldgen/pack.ts';
 import { PLAYABLE_MAP_BUILDERS } from './worldgen/playable-builds.ts';
 import { worldSourceHash } from './worldgen/source-hash.ts';
-import { bakeTransfer, transferIdentity } from './worldgen/transfer-bake.ts';
-import { overheadRegions, type Region } from './worldgen/transfer-charts.ts';
+import { bakeTransfer } from './worldgen/transfer-bake.ts';
+import { overheadRegions } from './worldgen/transfer-charts.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { values: args } = parseArgs({
@@ -71,6 +79,24 @@ function cacheReady(out: string, map: PlayableMap, sourceHash: string): boolean 
   }
 }
 
+/** The world may be stale while the bound sky product is still current. Never reuse on --check. */
+function cachedSky(out: string, inputs: TransferInputs): Buffer | undefined {
+  if (args.force || args.check) return;
+  try {
+    const old: unknown = JSON.parse(readFileSync(join(out, 'level.json'), 'utf8'));
+    if (!isRecord(old) || !isRecord(old.assets)) return;
+    const name = old.assets.sky;
+    if (typeof name !== 'string' || !/^level-sky\.[a-f\d]{12}\.bin\.gz$/.test(name)) return;
+    const gz = readFileSync(join(out, name));
+    if (gz.length > TRANSFER_GZIP_LIMIT || assetName('sky', gz, 'bin.gz') !== name) return;
+    validateTransfer(gunzipSync(gz, { maxOutputLength: TRANSFER_LIMIT }), inputs);
+    console.log(`[transfer] reused ${name}`);
+    return gz;
+  } catch {
+    return;
+  }
+}
+
 async function compileWorld(
   out: string,
   map: (typeof PLAYABLE_MAPS)[number],
@@ -91,8 +117,7 @@ async function compileWorld(
   const A = new Assembler({ materials });
 
   try {
-    const regions: Region[] = [];
-    const metadata = PLAYABLE_MAP_BUILDERS[map.id](A, regions);
+    const { metadata, sky: authored } = PLAYABLE_MAP_BUILDERS[map.id](A);
     const visualRoot = new THREE.Group();
     visualRoot.name = 'world';
     // Keep collision/nav on the canonical buckets, independent of visual compaction.
@@ -135,28 +160,16 @@ async function compileWorld(
       : undefined;
     const navGzip = nav && gzipSync(Buffer.from(nav.buffer), { level: 9 });
     const navFile = navGzip && assetName('nav', navGzip, 'bin.gz');
-    const survival = SESSION_MODE_POLICY[map.mode].survivalSystems;
-    const chartBounds: Region = survival
-      ? [-60, -2, -60, 60, 26, 60]
-      : [
-          Math.floor(bounds.min.x),
-          Math.floor(bounds.min.y),
-          Math.floor(bounds.min.z),
-          Math.ceil(bounds.max.x),
-          Math.ceil(bounds.max.y),
-          Math.ceil(bounds.max.z),
-        ];
-    if (!survival) regions.push(...overheadRegions(phys.staticWorld));
-    const sky = await bakeTransfer(
-      phys.staticWorld,
-      metadata.transform,
-      chartBounds,
-      regions,
-      survival ? 24 : 32,
-      transferIdentity(sourceHash, collisionFile, metadata.transform)
-    );
-    const skyGzip = gzipSync(sky, { level: 9 });
-    if (skyGzip.length > 8 * 1024 * 1024) throw new Error('sky transfer exceeds gzip budget');
+    const sky = {
+      ...authored,
+      regions: authored.regions(overheadRegions(phys.staticWorld, metadata.transform)),
+    };
+    const configHash = skyConfigHash(sky);
+    const inputs = transferInputs(ROOT, collisionFile, metadata.transform, configHash);
+    const reusedSky = cachedSky(out, inputs);
+    const skyGzip =
+      reusedSky ?? gzipSync(await bakeTransfer(phys.staticWorld, sky, inputs), { level: 9 });
+    if (skyGzip.length > TRANSFER_GZIP_LIMIT) throw new Error('sky transfer exceeds gzip budget');
     const skyFile = assetName('sky', skyGzip, 'bin.gz');
     const manifestData =
       JSON.stringify(
@@ -166,6 +179,7 @@ async function compileWorld(
           sourceHash,
           ...metadata,
           mapId: map.id,
+          skyConfigHash: configHash,
           assets: {
             visual: visualFile,
             collision: collisionFile,
@@ -197,6 +211,7 @@ async function compileWorld(
     // Publish the manifest last, once all its content-addressed assets exist.
     products.set('level.json', Buffer.from(manifestData));
     for (const [name, bytes] of products) {
+      if (name === skyFile && reusedSky) continue;
       const file = join(out, name);
       if (!args.check) writeAtomic(file, bytes);
       else if (!existsSync(file) || !readFileSync(file).equals(bytes))

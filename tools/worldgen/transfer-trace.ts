@@ -1,10 +1,10 @@
 import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
-import { HOURS, hitPatch, type Atlas } from './transfer-atlas.ts';
+import { HOURS, LOBES } from '../lib/transfer-format.ts';
+import { hitPatch, type Atlas } from './transfer-atlas.ts';
 import type { Receivers } from './transfer-jobs.ts';
 
-export const LOBES = 8;
 const RAYS = 32768;
 function sphere(): Float64Array {
   const out = new Float64Array(4 * RAYS);

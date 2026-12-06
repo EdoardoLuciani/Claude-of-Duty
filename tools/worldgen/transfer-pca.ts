@@ -1,4 +1,4 @@
-import { HOURS } from './transfer-atlas.ts';
+import { HOURS } from '../lib/transfer-format.ts';
 
 /** Right singular vectors of the centered curve matrix: cyclic symmetric Jacobi on XᵀX. */
 function dominantVectors(gram: Float64Array, rank: number): Float64Array {

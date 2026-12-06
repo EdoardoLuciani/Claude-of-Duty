@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { transferInputs } from '../../tools/lib/transfer-format.ts';
 import { worldSourceHash } from '../../tools/worldgen/source-hash.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -17,6 +18,8 @@ try {
     'tools/export-world.ts',
   ])
     cpSync(join(root, path), join(directory, path), { recursive: true });
+  const skyHash = (): string =>
+    transferInputs(directory, 'collision', [], '0'.repeat(64)).bakeSourceHash;
   // Direct, `#worldgen` alias, transitive and URL-loaded worker inputs.
   for (const file of [
     'src/core/config.ts',
@@ -26,11 +29,15 @@ try {
     'src/core/math.ts',
     'src/ai/attachment-worker.ts',
     'tools/worldgen/transfer-worker.ts',
-    'src/sky/celestial.ts',
   ]) {
-    const before = worldSourceHash(directory);
+    const before = worldSourceHash(directory),
+      sky = skyHash();
     appendFileSync(join(directory, file), '\n');
     assert.notEqual(worldSourceHash(directory), before, `${file} invalidates the world bake`);
+    if (file === 'tools/lib/export-glb.ts')
+      assert.equal(skyHash(), sky, 'visual exporter does not invalidate transfer');
+    if (file === 'tools/worldgen/transfer-worker.ts')
+      assert.notEqual(skyHash(), sky, 'transfer worker does invalidate transfer');
   }
   const before = worldSourceHash(directory);
   appendFileSync(join(directory, 'src/main.ts'), '\n');

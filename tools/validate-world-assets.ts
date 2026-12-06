@@ -25,10 +25,14 @@ import {
   NAV_VERSION,
   type ExpectedNav,
 } from './lib/nav-format.ts';
-import { TRANSFER_LIMIT, validateTransfer } from './lib/transfer-format.ts';
+import {
+  TRANSFER_LIMIT,
+  TRANSFER_GZIP_LIMIT,
+  transferInputs,
+  validateTransfer,
+} from './lib/transfer-format.ts';
 import { minimapSize } from './worldgen/minimap-bake.ts';
 import { worldSourceHash } from './worldgen/source-hash.ts';
-import { transferIdentity } from './worldgen/transfer-bake.ts';
 
 type JsonObject = Record<string, unknown>;
 interface GlbAsset {
@@ -469,12 +473,12 @@ let skyCompressedBytes = 0;
 if (skyFile && meta) {
   try {
     const bytes = readFileSync(skyFile);
-    if (bytes.length > 8 * 1024 * 1024) throw new Error('gzip budget');
+    if (bytes.length > TRANSFER_GZIP_LIMIT) throw new Error('gzip budget');
     checkContentHash(skyFile, bytes, 'sky', 'bin.gz');
     skyCompressedBytes = bytes.length;
     validateTransfer(
       gunzipSync(bytes, { maxOutputLength: TRANSFER_LIMIT }),
-      transferIdentity(expectedSourceHash, meta.assets.collision, meta.transform)
+      transferInputs(ROOT, meta.assets.collision, meta.transform, manifest.skyConfigHash)
     );
   } catch (error) {
     fail(`sky transfer is invalid: ${errorMessage(error)}`);

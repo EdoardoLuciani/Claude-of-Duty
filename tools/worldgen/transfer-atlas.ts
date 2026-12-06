@@ -1,6 +1,7 @@
 import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { MASK, SURFACE_NAMES, type SurfaceName } from '../../src/physics/surfaces.ts';
 import { Celestial } from '../../src/sky/celestial.ts';
+import { HOURS } from '../lib/transfer-format.ts';
 
 type Point = [number, number];
 const PATCH = 0.5;
@@ -21,7 +22,6 @@ const ALBEDO: Record<SurfaceName, number> = {
   plaster: 0.45,
 };
 const REFLECTANCE = SURFACE_NAMES.map((s): number => ALBEDO[s]);
-export const HOURS = 128;
 
 /** Samples of the authored sun path, concentrated near the two horizon crossings. */
 export function sunClock(): { hours: Float32Array; directions: Float32Array } {
@@ -117,10 +117,10 @@ export function makeAtlas(w: StaticWorld): Atlas {
       a = i + ((axis + 1) % 3),
       b = i + ((axis + 2) % 3),
       p = w.pos;
-    const u = Math.floor(2 * Math.min(p[a], p[a + 3], p[a + 6])),
-      v = Math.floor(2 * Math.min(p[b], p[b + 3], p[b + 6]));
-    const nu = Math.floor(2 * Math.max(p[a], p[a + 3], p[a + 6])) - u + 1,
-      nv = Math.floor(2 * Math.max(p[b], p[b + 3], p[b + 6])) - v + 1;
+    const u = Math.floor(Math.min(p[a], p[a + 3], p[a + 6]) / PATCH),
+      v = Math.floor(Math.min(p[b], p[b + 3], p[b + 6]) / PATCH);
+    const nu = Math.floor(Math.max(p[a], p[a + 3], p[a + 6]) / PATCH) - u + 1,
+      nv = Math.floor(Math.max(p[b], p[b + 3], p[b + 6]) / PATCH) - v + 1;
     layouts.set([axis, u, v, nu, nv, slots], 6 * tr);
     slots += nu * nv;
   }
@@ -206,8 +206,8 @@ export function hitPatch(atlas: Atlas, tr: number, xyz: number[], back: boolean)
     i = 6 * tr,
     a = (l[i] + 1) % 3,
     b = (l[i] + 2) % 3;
-  const x = Math.min(l[i + 3] - 1, Math.max(0, Math.floor(2 * xyz[a]) - l[i + 1])),
-    y = Math.min(l[i + 4] - 1, Math.max(0, Math.floor(2 * xyz[b]) - l[i + 2]));
+  const x = Math.min(l[i + 3] - 1, Math.max(0, Math.floor(xyz[a] / PATCH) - l[i + 1])),
+    y = Math.min(l[i + 4] - 1, Math.max(0, Math.floor(xyz[b] / PATCH) - l[i + 2]));
   let patch = atlas.address[l[i + 5] + y * l[i + 3] + x];
   // The BVH accepts a barycentric epsilon at edges. Redirect within this triangle only.
   if (patch < 0) {

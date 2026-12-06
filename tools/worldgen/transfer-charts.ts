@@ -1,11 +1,12 @@
+import { Matrix4, Vector3 } from 'three';
+
 import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
-import { chartKey } from '../lib/transfer-format.ts';
+import { chartKey, DEPTH_RANGE, type Region } from '../lib/transfer-format.ts';
 import type { BuildingInfo } from './buildings.ts';
 
-export type Region = [number, number, number, number, number, number];
-export function openingRegions(buildings: BuildingInfo[]): Region[] {
+export function openingRegions(buildings: BuildingInfo[], overheads: Region[]): Region[] {
   const boxes: Region[] = [];
   for (const { spec, facadeOpenings, balconies, awnings } of buildings) {
     if (!spec.enterable) continue;
@@ -20,26 +21,39 @@ export function openingRegions(buildings: BuildingInfo[]): Region[] {
         x = t[12] + t[0] * q.x,
         z = t[14] + t[2] * q.x,
         y = t[13] + q.y;
-      boxes.push([x - 2, y - 3.5, z - 2, x + 2, y + 0.6, z + 2]);
+      // Crop physical overheads to the playable balcony/awning. Unbounded faces
+      // here include entire upper storeys and roofs, not just the exterior lip.
+      for (const h of overheads) {
+        const r: Region = [
+          Math.max(h[0], x - 2),
+          Math.max(h[1], y - 3.5),
+          Math.max(h[2], z - 2),
+          Math.min(h[3], x + 2),
+          Math.min(h[4], y + 0.6),
+          Math.min(h[5], z + 2),
+        ];
+        if (r[0] < r[3] && r[1] < r[4] && r[2] < r[5]) boxes.push(r);
+      }
     }
   }
   return boxes;
 }
-/** Training is authored directly in world space. Subdivide under its overhead faces. */
-export function overheadRegions(w: StaticWorld): Region[] {
+/** Bound overhead triangles in chart space before padding (not a rotated world AABB). */
+export function overheadRegions(w: StaticWorld, transform: readonly number[]): Region[] {
   const boxes: Region[] = [];
+  const inverse = new Matrix4().fromArray(transform).invert();
+  const vertices = [new Vector3(), new Vector3(), new Vector3()];
+  const normal = new Vector3();
   for (let tr = 0; tr < w.triCount; tr++) {
-    if (w.nrm[3 * tr + 1] >= -0.92) continue;
-    const i = 9 * tr,
-      p = w.pos;
-    const area =
-      Math.abs(
-        (p[i + 3] - p[i]) * (p[i + 8] - p[i + 2]) - (p[i + 6] - p[i]) * (p[i + 5] - p[i + 2])
-      ) /
-      (-2 * w.nrm[3 * tr + 1]);
-    if (area <= 0.8 || Math.min(p[i + 1], p[i + 4], p[i + 7]) <= 1.5) continue;
-    const lo = (a: number): number => Math.min(p[i + a], p[i + 3 + a], p[i + 6 + a]),
-      hi = (a: number): number => Math.max(p[i + a], p[i + 3 + a], p[i + 6 + a]);
+    normal.fromArray(w.nrm, 3 * tr).transformDirection(inverse);
+    if (normal.y >= -0.92) continue;
+    const [a, b, c] = vertices;
+    for (let j = 0; j < 3; j++) vertices[j].fromArray(w.pos, 9 * tr + j * 3).applyMatrix4(inverse);
+    const area = Math.abs((b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z)) / (-2 * normal.y);
+    if (area <= 0.8 || Math.min(a.y, b.y, c.y) <= 1.5) continue;
+    const lo = (k: number): number =>
+        Math.min(a.getComponent(k), b.getComponent(k), c.getComponent(k)),
+      hi = (k: number): number => Math.max(a.getComponent(k), b.getComponent(k), c.getComponent(k));
     boxes.push([lo(0) - 0.55, lo(1) - 3.7, lo(2) - 0.55, hi(0) + 0.55, hi(1) + 0.75, hi(2) + 0.55]);
   }
   return boxes;
@@ -83,13 +97,13 @@ export function chartNodes(
         local[2] * transform[8 + k];
       if (
         !w.raycast(
-          origin(0) + 0.515 * dx,
-          origin(1) + 0.515 * dy,
-          origin(2) + 0.515 * dz,
+          origin(0) + DEPTH_RANGE * dx,
+          origin(1) + DEPTH_RANGE * dy,
+          origin(2) + DEPTH_RANGE * dz,
           -dx,
           -dy,
           -dz,
-          1.03,
+          2 * DEPTH_RANGE,
           MASK.SIGHT,
           hit
         ) ||
@@ -99,7 +113,7 @@ export function chartNodes(
         return;
       nodes.push({
         key: chartKey(face, layer, u, v),
-        depth: sg * (0.515 - hit.t),
+        depth: sg * (DEPTH_RANGE - hit.t),
         surface: hit.surface,
         nx: hit.nx,
         ny: hit.ny,
@@ -115,8 +129,8 @@ export function chartNodes(
     const seen = new Set<number>();
     for (const box of regions) {
       for (
-        let j = Math.max(bounds[axis], Math.ceil(box[axis] - 0.515));
-        j <= Math.min(bounds[axis + 3], Math.floor(box[axis + 3] + 0.515));
+        let j = Math.max(bounds[axis], Math.ceil(box[axis] - DEPTH_RANGE));
+        j <= Math.min(bounds[axis + 3], Math.floor(box[axis + 3] + DEPTH_RANGE));
         j++
       )
         for (
