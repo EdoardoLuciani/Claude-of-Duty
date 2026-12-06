@@ -47,7 +47,7 @@ export const PLAYABLE_MAP_BUILDERS: Record<
           Math.ceil(max[1]),
           Math.ceil(max[2]),
         ],
-        rate: 1,
+        rate: 0,
         regions: (overheads): Region[] => overheads,
       },
     };
