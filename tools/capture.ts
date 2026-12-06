@@ -2,6 +2,7 @@
 /**
  * Deterministic native-WebGPU screenshot harness.
  * Usage: bun tools/capture.ts --shot=hero --out=/tmp/hero.png
+ *        bun tools/capture.ts --map=training-grounds --shot=canopyNoon --out=/tmp/canopy.png
  *        bun tools/capture.ts --reload --out=/tmp/reload
  *        bun tools/capture.ts --weapon=mcx --clip=reloadEmpty --at=2.5 --out=/tmp/mcx-charge.png
  *        bun tools/capture.ts --weapon=pistol --muzzle=suppressor --shot=ads --out=/tmp/p320.png
@@ -100,13 +101,14 @@ try {
     logs.push(`[pageerror] ${e.message}\n${e.stack ?? ''}`);
   });
   try {
+    const mapQuery = args.map ? `&map=${encodeURIComponent(String(args.map))}` : '';
     let attachmentQuery = `&attachmentWeapon=${encodeURIComponent(WEAPON)}`;
     for (const slot of SLOTS) {
       const id = ATTACHMENTS[slot];
       if (id !== null) attachmentQuery += `&${attachmentParam(slot)}=${encodeURIComponent(id)}`;
     }
     await page.goto(
-      `http://127.0.0.1:${PORT}/?capture=1&lockstep=1&shot=${encodeURIComponent(SHOT)}${attachmentQuery}`,
+      `http://127.0.0.1:${PORT}/?capture=1&lockstep=1&shot=${encodeURIComponent(SHOT)}${mapQuery}${attachmentQuery}`,
       {
         waitUntil: 'domcontentloaded',
         timeout: TIMEOUT,

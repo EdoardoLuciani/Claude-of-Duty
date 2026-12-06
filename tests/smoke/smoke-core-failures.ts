@@ -191,11 +191,13 @@ try {
     collision: 'collision',
     minimap: 'minimap.png',
     nav: 'nav.gz',
+    sky: 'sky.gz',
   };
   globalThis.fetch = Object.assign(
     async (input: Parameters<typeof fetch>[0]): Promise<Response> => {
       const url = input instanceof Request ? input.url : String(input);
       if (url.endsWith('level.json')) return Response.json({ assets });
+      if (url.endsWith('/sky.gz')) return new Response(Bun.gzipSync(new Uint8Array()));
       if (url.endsWith('/minimap.png')) return new Response(new Blob());
       return new Response(null, { status: 503 });
     },

@@ -1,5 +1,13 @@
 import { Mesh, InstancedMesh } from 'three';
-import type { BufferGeometry, Camera, LightShadow, Material, Object3D, Texture } from 'three';
+import type {
+  BufferGeometry,
+  Camera,
+  LightShadow,
+  Material,
+  Matrix4,
+  Object3D,
+  Texture,
+} from 'three';
 import type { MaterialEventMap, PerspectiveCamera, Scene } from 'three';
 import {
   positionWorld,
@@ -28,9 +36,10 @@ import { clamp01 } from '../core/math.ts';
 import { isMesh } from '../core/three-guards.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { createCascadeReceiver, StableCSMShadowNode } from './csm-webgpu.ts';
-import { IndirectFill } from './indirect-webgpu.ts';
+import { IndirectLighting } from './indirect-webgpu.ts';
 import { createGradeLut } from './lut.ts';
 import { createHdrMeter } from './meter-webgpu.ts';
+import { SkyTransfer } from './sky-transfer.ts';
 import { StaticShadowPass } from './static-shadows-webgpu.ts';
 import type { StaticShadowCaster } from './static-shadows-webgpu.ts';
 import { VIEW_LIGHTING, updateViewLighting } from './view-lighting.ts';
@@ -86,7 +95,7 @@ export class RenderSystem {
   _size: Vector2 = new Vector2();
   // A single stable light carries the sky key across the sun/moon handoff.
   _key: DirectionalLight = new DirectionalLight(0xffffff, 0);
-  declare indirect: IndirectFill;
+  declare indirect: IndirectLighting;
   declare sunDir: Vector3;
   viewSun: DirectionalLight = new DirectionalLight(0xffffff, 0);
   _viewLightPosition: Vector3 = new Vector3();
@@ -130,8 +139,7 @@ export class RenderSystem {
     this._key.name = 'ow-world-key';
     ctx.scene.add(this._key, this._key.target);
     this._setupShadows();
-    this.indirect = new IndirectFill(ctx);
-    this.indirect.sunDir.value = this.sunDir;
+    this.indirect = new IndirectLighting(ctx);
     this.viewSun.name = 'ow-view-world-key';
     this.viewSun.castShadow = true;
     this.viewSun.shadow.shadowNode = this._cascadeReceiver.visibility(positionWorld, 0);
@@ -292,7 +300,7 @@ export class RenderSystem {
     this._syncSun(ctx);
     const shadowNode = this._key.shadow.shadowNode;
     if (shadowNode instanceof StableCSMShadowNode) shadowNode.prepareCascades();
-    this.indirect.update(this._key, ctx.get('sky'));
+    this.indirect.transfer?.update(this.renderer, ctx.get('sky'));
     updateViewLighting(this, ctx);
     ctx.viewScene.traverseVisible(this._tagViewMesh);
     const graph = this._getGraph();
@@ -374,14 +382,15 @@ export class RenderSystem {
     this._staticShadows = null;
     this._staticCasters = casters;
   }
+  setSkyTransfer(bytes: ArrayBuffer, inverse: Matrix4): void {
+    this.indirect.transfer = new SkyTransfer(bytes, inverse, this.ctx.get('sky'));
+  }
   setEnvMap(texture: Texture): void {
     this.ctx.scene.environment = texture;
     this.ctx.viewScene.environment = texture;
   }
   patchMaterials(root: Object3D | null): void {
     root?.traverseVisible(root === this.ctx.viewScene ? this._tagViewMesh : this._tagPrepassMesh);
-    const sky = this.ctx.get('sky');
-    this.indirect.update(sky.keyLight, sky);
   }
   _releaseGraph(): void {
     const meter = this._meterPass,
@@ -588,11 +597,10 @@ export class RenderSystem {
   prewarmMaterials(): void {
     // Warm the same stable sky proxy and CSM/light variants as gameplay.
     this._syncSun(this.ctx);
-    const key = this._key;
     // Hidden-variant hooks require this graph and its actual pass targets.
     this.ctx.scene.traverseVisible(this._tagPrepassMesh);
     this.ctx.viewScene.traverseVisible(this._tagViewMesh);
-    this.indirect.update(key, this.ctx.get('sky'));
+    this.indirect.transfer?.update(this.renderer, this.ctx.get('sky'));
     updateViewLighting(this, this.ctx);
     this._getGraph();
     const meter = this._meterPass;

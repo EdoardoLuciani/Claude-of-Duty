@@ -4,9 +4,6 @@ import type { RenderSystem } from './index-webgpu.ts';
 export const VIEW_LIGHTING = Object.freeze({
   practicalCount: 2,
   skySamples: 12,
-  // Unmodelled diffuse bounce when every sky ray is blocked; same floor as the
-  // world's indoor fill, not an absolute light or exposure floor.
-  skyBounceFloor: 0.035,
   visibilitySeconds: 0.08,
   rayDistance: 1000,
   rayBias: 0.02,
@@ -61,8 +58,7 @@ export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingCont
         )
       )
         open++;
-    r._viewSkyVisibility =
-      tuning.skyBounceFloor + ((1 - tuning.skyBounceFloor) * open) / tuning.skySamples;
+    r._viewSkyVisibility = open / tuning.skySamples;
     r._viewProbePosition.copy(p);
     r._viewProbeWorld = physics.staticWorld;
     r._viewProbeVersion = physics.staticWorld.version;

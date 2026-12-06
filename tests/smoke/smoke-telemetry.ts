@@ -52,7 +52,13 @@ function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
   const recorder = new TelemetrySystem();
   const meta = fixture<WorldManifest>({
     sourceHash: 'loaded-A',
-    assets: { visual: 'visual-A', collision: 'collision-A', minimap: 'minimap-A', nav: 'nav-A' },
+    assets: {
+      visual: 'visual-A',
+      collision: 'collision-A',
+      minimap: 'minimap-A',
+      sky: 'sky-A',
+      nav: 'nav-A',
+    },
   });
   const models = new ModelSystem();
   models.worldPrefetch = promise;

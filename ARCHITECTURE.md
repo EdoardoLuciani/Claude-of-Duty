@@ -83,7 +83,7 @@ can show a short orientation. Maps with a catalog night hour offer a Day or Nigh
 the briefing sets the sky and refreshes the manifest practicals while gameplay is suspended.
 The clock advances only if the session mode allows it. The handoff waits for a rendered frame and an explicit
 pointer-lock gesture before unfreezing gameplay. Capture bypasses the menu and
-handoff and defaults to Survival.
+handoff and defaults to Survival; `?capture=1&map=training-grounds` selects the range.
 
 `src/core/bindings.ts` owns default bindings, action IDs and labels. Input snapshots
 actions; gameplay consumers own their state machines. `src/ui/controls.ts` builds the
@@ -314,9 +314,8 @@ lighting; materials and FX read key color and intensity directly from `sky.keyLi
 death and with paused time; `sky.setTimeOfDay()` sets it. Sun/moon changes
 invalidate environment bakes. World and view PMREM share the atmosphere with the
 visible dome but exclude its highlight shoulder, painted discs, aureoles and point stars.
-Inside authored rooms, both passes blend specular and clearcoat from this sky to the gated diffuse indirect irradiance divided by π. The enclosure estimate uses room bounds and does not trace openings, so daytime interiors stay dim until sky transfer and bounce replace it.
-The ambient LUT stores mean radiance (cosine-weighted sky and uniform horizon band)
-for clouds, ground/horizon and fog; the surface sky-fill band uses the CPU `ambientColor`. The Survival-only streetlight outage (`src/world/lighting.ts`)
+World diffuse uses the map's sided transfer, not additive PMREM diffuse or authored room bounds. At sky rebakes a compute pass integrates the upper-sky cones against the disc-free lighting equirect; at solar-clock interval changes it decodes the adjacent first-bounce knots. World shading interpolates compatible receivers in level space using geometric normals and depth. It evaluates the monotone clock at the live hour and multiplies only that term by the solar beam colour and intensity. The solar term is zero outside the baked path; the sky term continues at night.
+Specular and clearcoat blend the PMREM with local indirect irradiance divided by π using baked sky accessibility. Where visual surfaces have no compatible chart, native environment lighting uses accessibility from the floor below, or open sky outside coverage. The view pass retains its camera visibility probe. The ambient LUT stores mean radiance (cosine-weighted sky and uniform horizon band) for clouds, ground/horizon and fog. The Survival-only streetlight outage (`src/world/lighting.ts`)
 spares interiors and resets on restart; deterministic captures use
 `world.setStreetlightPower()`.
 

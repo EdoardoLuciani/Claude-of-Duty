@@ -1,20 +1,30 @@
 import { createHash } from 'node:crypto';
 
 import { isRecord } from '../../src/core/guards.ts';
+import {
+  readTransfer,
+  CONTEXTS,
+  HEADER,
+  VERSION,
+  type TransferField,
+} from '../../src/core/sky-transfer-format.ts';
 import { SURFACE_NAMES } from '../../src/physics/surfaces.ts';
 import { Celestial } from '../../src/sky/celestial.ts';
 import { hashFiles, sourceClosure } from './source-hash.ts';
-import { packArrays, arrayReader } from './transfer-arrays.ts';
-import { HOURS, LOBES, DEPTH_RANGE, coneWeight, type Region } from './transfer-constants.ts';
-
-const VERSION = 3;
-const HEADER = 16;
-export const COORDS = 32,
-  CONTEXTS = 24,
-  GRID = 96,
-  GATES = 6,
-  FEATURES = 1 + COORDS + GATES;
-export const TRANSFER_LIMIT = 24 * 1024 * 1024;
+import { packArrays } from './transfer-arrays.ts';
+import { LOBES, DEPTH_RANGE, coneWeight, type Region } from './transfer-constants.ts';
+export {
+  COORDS,
+  CONTEXTS,
+  GRID,
+  GATES,
+  FEATURES,
+  TRANSFER_LIMIT,
+  projectClock,
+  liftFeatures,
+  type Codes,
+  type Network,
+} from '../../src/core/sky-transfer-format.ts';
 export const TRANSFER_GZIP_LIMIT = 8 * 1024 * 1024;
 export interface SkyConfig {
   bounds: Region;
@@ -52,38 +62,12 @@ export function transferInputs(
     dayOfYear,
   };
 }
-export interface Network {
-  mean: Float16Array;
-  grid: Float16Array;
-  projection: Int8Array;
-  projectionScale: Float16Array;
-  unit: Float16Array;
-  gateScale: Float16Array;
-  gateBias: Float16Array;
-}
-export interface Codes {
-  gain: Float16Array;
-  context: Uint8Array;
-  exponent: Int8Array;
-  coordinates: Int8Array;
-}
-export interface Transfer extends Network, Codes {
+export interface Transfer extends TransferField {
   inputs: TransferInputs;
-  hours: Float32Array;
-  keys: Uint32Array;
-  depth: Int16Array;
-  normals: Uint8Array;
-  surface: Uint8Array;
-  sky: Uint8Array;
 }
 function check(ok: boolean, field: string): asserts ok {
   if (!ok) throw new Error(`invalid sky transfer ${field}`);
 }
-const nodeBytes = 4 + 2 + 2 + 1 + 6 * LOBES + 2 + 1 + 1 + COORDS;
-const sharedBytes =
-  4 * HOURS +
-  2 * (HOURS + GRID * HOURS + CONTEXTS * (FEATURES + COORDS + GATES) + GATES) +
-  CONTEXTS * FEATURES * GRID;
 export function writeTransfer(t: Transfer): Buffer {
   const metadata = Buffer.from(JSON.stringify(t.inputs)),
     n = t.keys.length;
@@ -116,43 +100,18 @@ export function writeTransfer(t: Transfer): Buffer {
 }
 export function validateTransfer(bytes: Uint8Array, expected: TransferInputs): Transfer {
   const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  check(
-    b.length >= HEADER &&
-      b.length <= TRANSFER_LIMIT &&
-      b.toString('ascii', 0, 4) === 'SKYT' &&
-      b.readUInt32LE(4) === VERSION,
-    'header'
-  );
-  const n = b.readUInt32LE(8),
-    meta = b.readUInt32LE(12);
-  const at = HEADER + meta;
-  check(n > 0 && meta <= 4096 && at + sharedBytes + n * nodeBytes === b.length, 'dimensions');
+  const field = readTransfer(bytes),
+    { keys, hours, depth, surface, context, sky } = field,
+    n = keys.length,
+    at = HEADER + b.readUInt32LE(12);
   const stored: unknown = JSON.parse(b.toString('utf8', HEADER, at));
   check(isRecord(stored), 'metadata');
   for (const [field, value] of Object.entries(expected))
     check(JSON.stringify(stored[field]) === JSON.stringify(value), field + ' mismatch');
-  const read = arrayReader(b, at),
-    hours = read(Float32Array, HOURS);
   check(
     hours.every((h, i): boolean => h >= 0 && h <= 24 && (!i || h > hours[i - 1])),
     'clock'
   );
-  const mean = read(Float16Array, HOURS),
-    grid = read(Float16Array, GRID * HOURS),
-    projection = read(Int8Array, CONTEXTS * FEATURES * GRID),
-    projectionScale = read(Float16Array, CONTEXTS * FEATURES),
-    unit = read(Float16Array, CONTEXTS * COORDS),
-    gateScale = read(Float16Array, CONTEXTS * GATES),
-    gateBias = read(Float16Array, GATES),
-    gain = read(Float16Array, n),
-    context = read(Uint8Array, n),
-    exponent = read(Int8Array, n),
-    coordinates = read(Int8Array, n * COORDS),
-    keys = read(Uint32Array, n),
-    depth = read(Int16Array, n),
-    normals = read(Uint8Array, 2 * n),
-    surface = read(Uint8Array, n),
-    sky = read(Uint8Array, 6 * LOBES * n);
   const areas = new Uint16Array(sky.buffer),
     weights = new Float16Array(sky.buffer);
   for (let i = 0; i < n; i++) {
@@ -173,45 +132,5 @@ export function validateTransfer(bytes: Uint8Array, expected: TransferInputs): T
     }
     check(solidAngle <= 65535 + LOBES && total <= Math.PI + 0.005, 'cone integral');
   }
-  return {
-    inputs: expected,
-    hours,
-    keys,
-    depth,
-    normals,
-    surface,
-    sky,
-    mean,
-    grid,
-    projection,
-    projectionScale,
-    unit,
-    gateScale,
-    gateBias,
-    gain,
-    context,
-    exponent,
-    coordinates,
-  };
-}
-/** Fold the shared clock grid, once per immutable network rather than per receiver. */
-export function projectClock(net: Network): Float32Array {
-  const table = new Float32Array(CONTEXTS * FEATURES * HOURS);
-  for (let row = 0; row < CONTEXTS * FEATURES; row++)
-    for (let d = 0; d < GRID; d++) {
-      const w = net.projection[row * GRID + d] * net.projectionScale[row];
-      for (let h = 0; h < HOURS; h++) table[row * HOURS + h] += w * net.grid[d * HOURS + h];
-    }
-  return table;
-}
-/** Complete the lifted row in-place; the caller supplies coordinates in x[1..COORDS]. */
-export function liftFeatures(
-  x: Float32Array | Float64Array,
-  c: number,
-  scale: ArrayLike<number>,
-  bias: ArrayLike<number>
-): void {
-  x[0] = 1;
-  for (let k = 0; k < GATES; k++)
-    x[1 + COORDS + k] = x[k + 1] * Math.tanh(scale[c * GATES + k] * x[k + 2] + bias[k]);
+  return { inputs: expected, ...field };
 }

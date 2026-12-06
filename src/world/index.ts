@@ -74,12 +74,13 @@ export class WorldSystem {
     this.renderSystem = ctx.peek('render');
 
     const started = performance.now();
-    const { meta, visual, collision } = await ctx.get('models').worldPrefetch;
+    const { meta, visual, collision, skyBytes } = await ctx.get('models').worldPrefetch;
 
     this.root = visual.scene;
     this.root.name = 'world';
     this._xform = new THREE.Matrix4().fromArray(meta.transform);
     this._inv = this._xform.clone().invert();
+    this.renderSystem?.setSkyTransfer(skyBytes, this._inv);
     this.buildings = meta.buildings;
     this.spawnPoints = meta.spawns.map(
       (spawn): { position: THREE.Vector3; yaw: number; tag: string } => ({

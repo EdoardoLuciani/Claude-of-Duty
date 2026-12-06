@@ -48,16 +48,17 @@ export class ModelSystem {
     const manifest = await this._fetch(`${base}/level.json`, { cache: 'no-cache' });
     // oxlint-disable-next-line typescript/no-unsafe-assignment -- exporter validates the selected map bundle.
     const meta: WorldManifest = await manifest.json();
-    const { visual, collision, minimap, nav } = meta.assets;
+    const { visual, collision, minimap, sky, nav } = meta.assets;
     const minimapPng = watch(
       this._fetch(`${base}/${minimap}`).then((r): Promise<Blob> => r.blob())
     );
-    const [visualGlb, collisionGlb, navBytes] = await Promise.all([
+    const [visualGlb, collisionGlb, skyBytes, navBytes] = await Promise.all([
       this._loadWorldGLB(`${base}/${visual}`),
       this._loadWorldGLB(`${base}/${collision}`),
+      this._loadWorldBytes(`${base}/${sky}`),
       nav ? this._loadWorldBytes(`${base}/${nav}`) : undefined,
     ]);
-    return { meta, visual: visualGlb, collision: collisionGlb, navBytes, minimapPng };
+    return { meta, visual: visualGlb, collision: collisionGlb, skyBytes, navBytes, minimapPng };
   }
 
   async _fetch(url: string, init?: RequestInit): Promise<Response> {

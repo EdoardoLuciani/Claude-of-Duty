@@ -11,7 +11,7 @@ import { MaterialSystemNode } from '../../src/materials/index.ts';
 import { Health } from '../../src/player/health.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
 import { RenderSystem } from '../../src/render/index-webgpu.ts';
-import { IndirectFill } from '../../src/render/indirect-webgpu.ts';
+import { IndirectLighting } from '../../src/render/indirect-webgpu.ts';
 import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
 import { Celestial } from '../../src/sky/celestial.ts';
 import { SkySystem } from '../../src/sky/index.ts';
@@ -106,7 +106,7 @@ const shared = new MeshStandardNodeMaterial();
 /* oxlint-disable typescript/unbound-method -- comparing hook identity, never invoking it. */
 const original = shared.setupEnvironment;
 for (let i = 0; i < 2; i++) {
-  const fill = new IndirectFill(lightingCtx);
+  const fill = new IndirectLighting(lightingCtx);
   fill.patch(shared);
   assert.notEqual(shared.setupEnvironment, original);
   fill.dispose();

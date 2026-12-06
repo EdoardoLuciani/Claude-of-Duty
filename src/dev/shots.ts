@@ -23,6 +23,7 @@ function readShotOptions(value: unknown): ShotOptions {
   return { grabFrame };
 }
 
+const pavilionCamera = { pos: [2.5, 1.65, 11.8], look: [0, 2.8, 6.5], fov: 77 };
 const streetCamera = { pos: [12, 1.75, 18], look: [-4, 2.2, -6], fov: 75 };
 const weaponCamera = { pos: [6, 1.7, 10], look: [-2, 1.8, -2], fov: 80 };
 const openCamera = { pos: [55, 1.8, -50], look: [60, 1.7, -50], fov: 80 };
@@ -84,6 +85,12 @@ function poseADS(e: Engine): void {
 
 const SHOTS: Record<string, ShotDefinition> = {
   // ---- environment / lighting ----
+  canopyNoon: {
+    ...pavilionCamera,
+    time: 12,
+    doc: 'Training pavilion: apron bounce on the underside.',
+  },
+  canopyLate: { ...pavilionCamera, time: 16.5, doc: 'Same Training canopy with a lower sun.' },
   sunEdge: {
     pos: [11, 1.686, 18.2],
     look: [6, 1.686, 18.2],
