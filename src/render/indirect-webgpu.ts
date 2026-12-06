@@ -1,7 +1,7 @@
 import type { Material } from 'three';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
 import { mix, negateOnBackSide, normalWorldGeometry, positionWorld } from 'three/tsl';
-import { EnvironmentNode, MeshStandardNodeMaterial, Node } from 'three/webgpu';
+import { EnvironmentNode, MeshStandardNodeMaterial, Node, type Renderer } from 'three/webgpu';
 
 import type { EngineContext } from '../core/context.ts';
 import { isRecord } from '../core/guards.ts';
@@ -56,7 +56,10 @@ function isLightingContext(value: unknown): value is LightingNodeContext {
 export class IndirectLighting {
   transfer: SkyTransfer | null = null;
   private _patches = new Map<MeshStandardNodeMaterial, () => void>();
-  constructor(private readonly ctx: Pick<EngineContext, 'viewCamera'>) {}
+  constructor(
+    private readonly ctx: Pick<EngineContext, 'viewCamera'>,
+    private readonly renderer: Renderer
+  ) {}
   patch(material: Material | null | undefined): void {
     if (!(material instanceof MeshStandardNodeMaterial) || this._patches.has(material)) return;
     // oxlint-disable-next-line typescript/unbound-method -- preserve hook identity; call with its original receiver below.
@@ -69,13 +72,17 @@ export class IndirectLighting {
     };
     this._patches.set(material, restore);
     material.addEventListener('dispose', restore);
-    const viewCamera = this.ctx.viewCamera;
+    const renderer = this.renderer,
+      viewCamera = this.ctx.viewCamera;
     const wrapEnvironment = (node: Node, view: boolean): IndirectEnvironmentNode =>
       new IndirectEnvironmentNode(node, this, view);
     // NodeMaterial's public lighting hook: preserve the actual environment
     // sampling and modify the indirect terms in the same PBR lighting context.
     material.setupEnvironment = function (builder: NodeBuilder): EnvironmentNode | null {
       const env = original.call(material, builder);
+      // Other renderers (the market preview) share these materials but not
+      // this device's lighting field.
+      if (builder.renderer !== renderer) return env;
       // Shared library materials can appear in BOTH passes. Viewmodel prewarm
       // compiles them in a temporary scene, but always with the view camera.
       return env instanceof EnvironmentNode && env.envNode !== null
