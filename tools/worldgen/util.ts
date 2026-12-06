@@ -581,6 +581,68 @@ function holePath(o: WallOpening, rng: Rng | null): THREE.Path {
   return p;
 }
 
+// Earcut can bridge successive holes with collinear edges of different lengths.
+// The cap still covers the plane, but its T-junctions open when vertices are
+// displaced (and can crack at raster precision even without displacement).
+// Reuse the actual rim/cap vertices when splitting, before the facade is warped.
+function stitchWallCaps(geo: THREE.ExtrudeGeometry): void {
+  const pos = geo.getAttribute('position');
+  const uv = geo.getAttribute('uv');
+  const [caps, sides] = geo.groups;
+  const rings = new Map<number, Map<string, number>>();
+  for (const i of [0, caps.count - 1]) rings.set(pos.getZ(i), new Map());
+  for (let i = 0; i < pos.count; i++) {
+    const ring = rings.get(pos.getZ(i));
+    if (ring) ring.set(`${pos.getX(i)},${pos.getY(i)}`, i);
+  }
+  const vertices: number[] = [];
+  const split = (ring: Map<string, number>, a: number, b: number, c: number): void => {
+    for (let edge = 0; edge < 3; edge++, [a, b, c] = [b, c, a]) {
+      const ax = pos.getX(a),
+        ay = pos.getY(a);
+      const dx = pos.getX(b) - ax,
+        dy = pos.getY(b) - ay;
+      const span = Math.hypot(dx, dy);
+      if (span <= 2e-6) continue;
+      for (const p of ring.values()) {
+        const px = pos.getX(p),
+          py = pos.getY(p);
+        if (px === pos.getX(c) && py === pos.getY(c)) continue;
+        const x = px - ax,
+          y = py - ay;
+        const along = (x * dx + y * dy) / span;
+        if (along <= 1e-6 || along >= span - 1e-6 || Math.abs(x * dy - y * dx) > 1e-6 * span)
+          continue;
+        split(ring, a, p, c);
+        split(ring, p, b, c);
+        return;
+      }
+    }
+    vertices.push(a, b, c);
+  };
+  for (let i = 0; i < caps.count; i += 3) {
+    const ring = rings.get(pos.getZ(i))!;
+    split(ring, i, i + 1, i + 2);
+  }
+  if (vertices.length === caps.count) return;
+  const positions: number[] = [],
+    uvs: number[] = [];
+  for (const i of vertices) {
+    const x = pos.getX(i),
+      y = pos.getY(i);
+    positions.push(x, y, pos.getZ(i));
+    uvs.push(x, y); // ExtrudeGeometry's planar cap UVs, even for reused rim vertices.
+  }
+  for (let i = sides.start; i < pos.count; i++) {
+    positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+    uvs.push(uv.getX(i), uv.getY(i));
+  }
+  sides.start = caps.count = vertices.length;
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.deleteAttribute('normal');
+}
+
 /**
  * A wall panel: a slab of real thickness with real holes, extruded so every
  * opening has depth and a chamfered reveal.
@@ -647,6 +709,7 @@ export function wallPanel(
     steps: 1,
   });
   if (bevel > 0) geo.translate(0, 0, bevel);
+  stitchWallCaps(geo);
   geo.computeVertexNormals();
   geo.computeBoundingBox();
 

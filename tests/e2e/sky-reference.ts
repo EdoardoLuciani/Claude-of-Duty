@@ -196,8 +196,8 @@ try {
       );
     if (map === 'courtyard') {
       const samples = await page.evaluate(interiorLighting, SCENE_LUX);
-      console.log('W5: air (lux), beauty (cd/m²), moving plaster RMS (display levels)', samples);
-      const { inside, outside, trim, joist, floor, rms } = samples;
+      console.log('W5: air (lux), beauty (cd/m²), moving plaster RMS and depth (m)', samples);
+      const { inside, outside, trim, joist, floor, rms, wallDepth } = samples;
       assert(
         inside > 1 && outside > 10000 && inside < 0.02 * outside,
         'air must not interpolate through the wall'
@@ -207,6 +207,7 @@ try {
         'only the window should admit direct sun'
       );
       assert(rms < 1, `shimmer on shaded plaster: ${rms} display levels RMS`);
+      assert(wallDepth < 6, `pier must stay opaque at sill height: saw depth ${wallDepth} m`);
     }
     // Memoize expensive reference paths, never the renderer under test. Changes to
     // the transport, collision, albedos, probe, sky pixels or beam spend new paths.

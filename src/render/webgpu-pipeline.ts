@@ -308,6 +308,7 @@ export function createWorldViewPipeline(
     render(): void {
       // Resize before any draw/binding lookup, not from the lights' late update.
       renderer.getDrawingBufferSize(clusterSize);
+      bloom?.setSize(clusterSize.x, clusterSize.y);
       worldLights.setSize(clusterSize.x, clusterSize.y);
       pipeline.render();
     },
