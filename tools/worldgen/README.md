@@ -98,3 +98,6 @@ first-party imports (including workers); changing this shared hash rebuilds all
 bundles. Compare physical payloads separately from expected hash changes. Other
 model families retain their own pipelines. See [ARCHITECTURE.md](../../ARCHITECTURE.md)
 for runtime contracts.
+
+The sky and solar visibility structures are cold-bake scratch only; they are not
+shipped or loaded by the game.
