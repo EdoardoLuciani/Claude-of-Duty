@@ -27,6 +27,8 @@ import { writeAtomic } from './lib/write-atomic.ts';
 import { buildCollision } from './worldgen/pack.ts';
 import { PLAYABLE_MAP_BUILDERS } from './worldgen/playable-builds.ts';
 import { worldSourceHash } from './worldgen/source-hash.ts';
+import { bakeTransfer, transferIdentity } from './worldgen/transfer-bake.ts';
+import { overheadRegions, type Region } from './worldgen/transfer-charts.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { values: args } = parseArgs({
@@ -89,7 +91,8 @@ async function compileWorld(
   const A = new Assembler({ materials });
 
   try {
-    const metadata = PLAYABLE_MAP_BUILDERS[map.id](A);
+    const regions: Region[] = [];
+    const metadata = PLAYABLE_MAP_BUILDERS[map.id](A, regions);
     const visualRoot = new THREE.Group();
     visualRoot.name = 'world';
     // Keep collision/nav on the canonical buckets, independent of visual compaction.
@@ -132,6 +135,29 @@ async function compileWorld(
       : undefined;
     const navGzip = nav && gzipSync(Buffer.from(nav.buffer), { level: 9 });
     const navFile = navGzip && assetName('nav', navGzip, 'bin.gz');
+    const survival = SESSION_MODE_POLICY[map.mode].survivalSystems;
+    const chartBounds: Region = survival
+      ? [-60, -2, -60, 60, 26, 60]
+      : [
+          Math.floor(bounds.min.x),
+          Math.floor(bounds.min.y),
+          Math.floor(bounds.min.z),
+          Math.ceil(bounds.max.x),
+          Math.ceil(bounds.max.y),
+          Math.ceil(bounds.max.z),
+        ];
+    if (!survival) regions.push(...overheadRegions(phys.staticWorld));
+    const sky = await bakeTransfer(
+      phys.staticWorld,
+      metadata.transform,
+      chartBounds,
+      regions,
+      survival ? 24 : 32,
+      transferIdentity(sourceHash, collisionFile, metadata.transform)
+    );
+    const skyGzip = gzipSync(sky, { level: 9 });
+    if (skyGzip.length > 8 * 1024 * 1024) throw new Error('sky transfer exceeds gzip budget');
+    const skyFile = assetName('sky', skyGzip, 'bin.gz');
     const manifestData =
       JSON.stringify(
         {
@@ -144,6 +170,7 @@ async function compileWorld(
             visual: visualFile,
             collision: collisionFile,
             minimap: minimapFile,
+            sky: skyFile,
             nav: navFile,
           },
           minimap: minimap.metadata,
@@ -164,6 +191,7 @@ async function compileWorld(
       [visualFile, visualGzip],
       [collisionFile, collisionGzip],
       [minimapFile, minimap.png],
+      [skyFile, skyGzip],
     ]);
     if (navFile && navGzip) products.set(navFile, navGzip);
     // Publish the manifest last, once all its content-addressed assets exist.
@@ -176,7 +204,7 @@ async function compileWorld(
     }
     if (!args.check) {
       for (const file of readdirSync(out)) {
-        if (/^level-(visual|collision|minimap|nav)\./.test(file) && !products.has(file))
+        if (/^level-(visual|collision|minimap|nav|sky)\./.test(file) && !products.has(file))
           rmSync(join(out, file));
       }
     }

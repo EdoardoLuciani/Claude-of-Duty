@@ -209,6 +209,14 @@ and cover records, binds live Detour ground links, and joins the walking groups 
 ladders. The offline world validator checks provenance, the content-hashed filename, the manifest's
 navigation digest, format, records and imported links. Baked walking components must match the
 imported mesh.
+
+Both bundles publish `assets.sky`, an offline diffuse-transfer field bound to the cooked
+collision, level transform, baker version and celestial site/date. Its sparse surface charts
+retain facing, depth layer, normal and material, with finer samples at openings and overhangs.
+Each receiver stores upper-sky cones and coefficients of a shared daylight clock basis for
+one diffuse solar bounce, independent of sky radiance and key color. It contains neither air
+probes nor moon transfer. The world validator checks the product; the game does not load it.
+
 Optional world-space range station and target-face markers come from the loaded manifest via
 `WorldQueries`; runtime range and FX code do not import
 authoring coordinates. Preserve instancing/masks; never author separate collision

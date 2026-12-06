@@ -25,6 +25,8 @@ try {
     'src/ai/tuning.ts',
     'src/core/math.ts',
     'src/ai/attachment-worker.ts',
+    'tools/worldgen/transfer-worker.ts',
+    'src/sky/celestial.ts',
   ]) {
     const before = worldSourceHash(directory);
     appendFileSync(join(directory, file), '\n');

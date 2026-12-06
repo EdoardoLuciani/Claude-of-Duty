@@ -25,8 +25,10 @@ import {
   NAV_VERSION,
   type ExpectedNav,
 } from './lib/nav-format.ts';
+import { TRANSFER_LIMIT, validateTransfer } from './lib/transfer-format.ts';
 import { minimapSize } from './worldgen/minimap-bake.ts';
 import { worldSourceHash } from './worldgen/source-hash.ts';
+import { transferIdentity } from './worldgen/transfer-bake.ts';
 
 type JsonObject = Record<string, unknown>;
 interface GlbAsset {
@@ -462,6 +464,22 @@ async function parseNavGzip(
 const visualAsset = parseGlbGzip(resolveAsset('visual'), 'visual');
 const collisionAsset = parseGlbGzip(resolveAsset('collision'), 'collision');
 validateMinimap(resolveAsset('minimap'), meta);
+const skyFile = resolveAsset('sky');
+let skyCompressedBytes = 0;
+if (skyFile && meta) {
+  try {
+    const bytes = readFileSync(skyFile);
+    if (bytes.length > 8 * 1024 * 1024) throw new Error('gzip budget');
+    checkContentHash(skyFile, bytes, 'sky', 'bin.gz');
+    skyCompressedBytes = bytes.length;
+    validateTransfer(
+      gunzipSync(bytes, { maxOutputLength: TRANSFER_LIMIT }),
+      transferIdentity(expectedSourceHash, meta.assets.collision, meta.transform)
+    );
+  } catch (error) {
+    fail(`sky transfer is invalid: ${errorMessage(error)}`);
+  }
+}
 const navAsset = survival ? await parseNavGzip(resolveAsset('nav'), meta) : null;
 const visual = inspectVisual(visualAsset);
 const collision = inspectCollision(collisionAsset);
@@ -481,6 +499,7 @@ if (errors.length) {
 const compressedMiB = (
   (visualAsset!.compressedBytes +
     collisionAsset!.compressedBytes +
+    skyCompressedBytes +
     (navAsset?.compressedBytes ?? 0)) /
   1048576
 ).toFixed(1);
