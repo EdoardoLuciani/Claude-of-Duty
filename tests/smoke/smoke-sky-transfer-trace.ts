@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh } from 'three';
 
 import { HOURS } from '../../src/core/sky-transfer-grid.ts';
-import { chartKey } from '../../src/core/sky-transfer-grid.ts';
+import { chartKey, CLIPPED } from '../../src/core/sky-transfer-grid.ts';
 import { REFLECTANCE } from '../../src/physics/diffuse-reflectance.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
@@ -118,6 +118,32 @@ for (const v of [0, 1]) {
     'cut cell must gather on the triangle, not at its exterior lattice address'
   );
 }
+// A fold narrower than the refined chart pitch. The flat-side lattice ray
+// misses the sloped facet, but its shared edge lets that facet fill the gap
+// with its own irradiance sample (not a binding to the flat-side sample).
+const a = [-0.1, 0.3, -0.2],
+  b = [0.16, 0.3, 0.2],
+  c = [0.25, 0.25, -0.2],
+  d = [-0.25, 0.32, 0.2];
+const fold = new BufferGeometry().setAttribute(
+  'position',
+  new Float32BufferAttribute([...a, ...b, ...c, ...a, ...d, ...b], 3)
+);
+const folded = physicsFor(new Group().add(new Mesh(fold))).staticWorld,
+  region = [-1, 0, -1, 1, 1, 1] as const,
+  hits = chartNodes(folded, new Matrix4().elements, [...region], [[...region]]),
+  atOrigin = hits.filter((q): boolean => q.key === chartKey(2, 0, 0, 0));
+assert(
+  atOrigin.some((q): boolean => !(q.surface & CLIPPED)),
+  'keep the actual lattice hit'
+);
+const slope = atOrigin.find((q): boolean => !!(q.surface & CLIPPED));
+assert(slope && !slope.source, 'the extrapolated plane needs its own trace');
+assert(
+  folded.raycast(slope.x, slope.y, slope.z, -slope.nx, -slope.ny, -slope.nz, 0.01, MASK.SIGHT, hit)
+);
+assert(hit.nx > 0.1 && Math.abs(hit.nx - slope.nx) < 1e-6, 'trace on the sloped facet');
+
 // A horizontal slit much narrower than one degree. For the front-facing
 // receiver its projected solid angle is integral[z²/r⁴ dx dy]. Translate
 // the slit vertically: a fixed elevation lattice can miss it altogether.
