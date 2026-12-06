@@ -3,7 +3,7 @@ import { Matrix4, Vector3 } from 'three';
 import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
-import { chartKey, DEPTH_RANGE, type Region } from '../lib/transfer-format.ts';
+import { chartKey, DEPTH_RANGE, type Region } from '../lib/transfer-constants.ts';
 import type { BuildingInfo } from './buildings.ts';
 
 export function openingRegions(buildings: BuildingInfo[], overheads: Region[]): Region[] {

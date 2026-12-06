@@ -1,7 +1,7 @@
 import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { BARY_EPS } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
-import { HOURS } from '../lib/transfer-format.ts';
+import { HOURS } from '../lib/transfer-constants.ts';
 import {
   type Atlas,
   type Footprints,

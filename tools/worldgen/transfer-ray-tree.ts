@@ -287,7 +287,8 @@ export function firstHit(
           max = t;
         }
       }
-      const start = split[node],
+      // Leaf offsets share the double split array; an integer index keeps refs[j] fast.
+      const start = split[node] | 0,
         end = start + right[node];
       for (let j = start; j < end; j++) {
         const id = refs[j],

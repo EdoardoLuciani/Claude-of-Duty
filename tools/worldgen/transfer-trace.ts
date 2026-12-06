@@ -1,4 +1,4 @@
-import { HOURS, LOBES } from '../lib/transfer-format.ts';
+import { HOURS, LOBES } from '../lib/transfer-constants.ts';
 import { hitPatch, type AtlasLayout } from './transfer-atlas.ts';
 import type { EmitterCurves } from './transfer-curves.ts';
 import type { Receivers } from './transfer-jobs.ts';

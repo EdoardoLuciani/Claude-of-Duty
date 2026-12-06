@@ -4,7 +4,7 @@ import { BoxGeometry, Group, Mesh } from 'three';
 
 import { makeHitRecord } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
-import { HOURS } from '../../tools/lib/transfer-format.ts';
+import { HOURS } from '../../tools/lib/transfer-constants.ts';
 import {
   emitterFootprints,
   makeAtlas,

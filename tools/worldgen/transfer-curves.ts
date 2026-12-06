@@ -1,4 +1,4 @@
-import { HOURS } from '../lib/transfer-format.ts';
+import { HOURS } from '../lib/transfer-constants.ts';
 import { shared } from './transfer-shared.ts';
 
 export interface EmitterCurves {
