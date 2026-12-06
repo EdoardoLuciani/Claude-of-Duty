@@ -190,9 +190,7 @@ export class WorldSystem {
       // back-face depth, the receiver bias can pull a joist or trim on the
       // shaded side in front of its blocker. Leave sheet/cutout rules alone.
       const opts: MaterialOptions = def.opts;
-      const masonry =
-        def.surface === 'concrete' ||
-        ('ballisticSurface' in def && def.ballisticSurface === 'concrete');
+      const masonry = def.surface === 'concrete' || def.surface === 'plaster';
       return this.materials.get(
         def.name,
         masonry ? { ...opts, three: { shadowSide: THREE.FrontSide, ...opts.three } } : opts
