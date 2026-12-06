@@ -26,12 +26,13 @@ class IndirectEnvironmentNode extends EnvironmentNode {
     const transfer = f.transfer;
     if (transfer) {
       const n = negateOnBackSide(normalWorldGeometry);
+      // Skeletons distinguish shader variants in Three's cache; owStatic does not.
       const field = (
         this.view || builder.object instanceof SkinnedMesh
           ? transfer.local.sample(
               positionWorld,
               n,
-              (p): Node<'vec4'> => transfer.sampleAir(p, n, context.iblIrradiance),
+              context.iblIrradiance,
               this.view ? 'view' : undefined
             )
           : transfer.sample(positionWorld, n, context.iblIrradiance)

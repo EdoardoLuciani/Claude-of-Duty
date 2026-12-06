@@ -20,10 +20,13 @@ export interface TraceSite {
   x: number;
   y: number;
   z: number;
+  primary: boolean;
 }
 export interface TraceBatch {
   sunRevision: number;
   sun: [number, number, number];
+  count: number;
   sites: TraceSite[];
+  rows: Float32Array<ArrayBuffer>;
 }
 export type TraceMessage = TraceBatch | QuerySnapshot;

@@ -1,12 +1,5 @@
 import { vec3 } from 'three/tsl';
-import {
-  DataUtils,
-  Mesh,
-  MeshPhysicalNodeMaterial,
-  PlaneGeometry,
-  Vector3,
-  type Node,
-} from 'three/webgpu';
+import { DataUtils, Mesh, MeshPhysicalNodeMaterial, PlaneGeometry, Vector3 } from 'three/webgpu';
 
 import type { Engine } from '../core/engine.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
@@ -31,21 +24,21 @@ export async function measureField(
   if (!field) throw Error('world transfer unavailable');
   const sky = engine.ctx.get('sky');
   field.update(render.renderer, sky);
-  if (receiver !== undefined) {
-    await field.local._settle();
-    field.update(render.renderer, sky);
-  }
   const p = vec3(...position),
     n = vec3(...normal).normalize(),
     ambient = vec3(-1);
-  const subject =
-    typeof receiver === 'number'
-      ? engine.ctx.get('ai').agents.find((a): boolean => a.id === receiver)?.mesh
-      : receiver;
-  if (typeof receiver === 'number' && !subject) throw Error('character receiver unavailable');
-  const sample = subject
-    ? field.local.sample(p, n, (at): Node<'vec4'> => field.sampleAir(at, n, ambient), subject)
-    : field.sample(p, n, ambient);
+  let sample;
+  if (receiver === undefined) sample = field.sample(p, n, ambient);
+  else {
+    const subject =
+      receiver === 'view'
+        ? receiver
+        : engine.ctx.get('ai').agents.find((a): boolean => a.id === receiver)?.mesh;
+    if (!subject) throw Error('character receiver unavailable');
+    await field.local._settle();
+    field.update(render.renderer, sky);
+    sample = field.local.sample(p, n, ambient, subject);
+  }
   const pass = new BakePass('Probe sky transfer', sample),
     target = floatTarget(1, 1);
   try {

@@ -325,17 +325,19 @@ export class SkyTransfer {
   }
   sampleAir(position: Node<'vec3'>, normal: Node<'vec3'>, ambient: Node<'vec3'>): Node<'vec4'> {
     const air = texture3D(this.volume.atlas);
-    return chartVolume({
-      air,
-      s: air,
-      chart: texture(this.chart),
-      offset: this.mask + 1,
-      p: this.inverse.mul(vec4(position, 1)).xyz,
-      origin: vec3(this.volume.origin),
-      depth: this.volume.depth,
-      n: this.inverse.mul(vec4(normal, 0)).xyz,
-      ambient,
-    }).toVec4();
+    return chartVolume
+      .call({
+        air,
+        s: air,
+        chart: texture(this.chart),
+        offset: this.mask + 1,
+        p: this.inverse.mul(vec4(position, 1)).xyz,
+        origin: vec3(this.volume.origin),
+        depth: this.volume.depth,
+        n: this.inverse.mul(vec4(normal, 0)).xyz,
+        ambient,
+      })
+      .toVec4();
   }
   dispose(): void {
     this.local.dispose();

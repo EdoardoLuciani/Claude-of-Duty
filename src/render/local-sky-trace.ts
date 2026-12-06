@@ -1,28 +1,35 @@
 import type { StaticWorld } from '../physics/bvh.ts';
 import { querySnapshot } from '../physics/query-snapshot.ts';
-import { ROW, type TraceBatch } from './local-sky-rays.ts';
+import { ROW, type TraceBatch, type TraceSite } from './local-sky-rays.ts';
+
+function request(): TraceSite {
+  return { site: 0, owner: -1, x: 0, y: 0, z: 0, primary: true };
+}
 
 /** One worker per cooked world, with at most one batch in flight. */
 export class LocalSkyTrace {
   private readonly worker = new Worker(new URL('./local-sky-worker.ts', import.meta.url), {
     type: 'module',
   });
-  private pending: TraceBatch | null = null;
-  private result: { batch: TraceBatch; rows: Float32Array } | null = null;
+  readonly batch: TraceBatch = {
+    sunRevision: 0,
+    sun: [0, 0, 0],
+    count: 0,
+    sites: [request(), request()],
+    rows: new Float32Array(4 * ROW),
+  };
+  private pending = false;
+  private received = false;
   private loaded = false;
   private closed = false;
 
   constructor(world: StaticWorld, fail: (error: Error) => void) {
-    this.worker.onmessage = ({ data }: MessageEvent<Float32Array>): void => {
-      if (!this.pending || data.length !== 2 * ROW * this.pending.sites.length) {
-        fail(new Error('[local sky] unexpected trace result'));
-        return;
-      }
-      this.result = { batch: this.pending, rows: data };
-      this.pending = null;
+    this.worker.onmessage = ({ data }: MessageEvent<Float32Array<ArrayBuffer>>): void => {
+      this.batch.rows = data;
+      this.pending = false;
+      this.received = true;
     };
     this.worker.onerror = (event): void => fail(new Error(`[local sky] ${event.message}`));
-    this.worker.onmessageerror = (): void => fail(new Error('[local sky] invalid worker result'));
     void querySnapshot(world, (): boolean => !this.closed)
       .then((data): void => {
         if (this.closed) return;
@@ -39,36 +46,28 @@ export class LocalSkyTrace {
     return this.loaded && !this.pending;
   }
 
-  take(): typeof this.result {
-    const result = this.result;
-    this.result = null;
-    return result;
+  take(): boolean {
+    const received = this.received;
+    this.received = false;
+    return received;
   }
 
-  submit(batch: TraceBatch): void {
-    this.pending = batch;
-    this.worker.postMessage(batch);
+  submit(): void {
+    this.pending = true;
+    this.worker.postMessage(this.batch, [this.batch.rows.buffer]);
   }
 
   /** Diagnostic readbacks can wait for the submitted poses without stepping. */
   async settle(): Promise<void> {
     if (!this.pending) return;
-    await new Promise<void>((resolve, reject): void => {
-      const done = (): void => {
-        clearTimeout(timer);
-        resolve();
-      };
-      const timer = setTimeout((): void => {
-        this.worker.removeEventListener('message', done);
-        reject(new Error('[local sky] trace readback deadline exceeded'));
-      }, 2000);
-      this.worker.addEventListener('message', done, { once: true });
+    await new Promise<void>((resolve): void => {
+      this.worker.addEventListener('message', (): void => resolve(), { once: true });
     });
   }
 
   dispose(): void {
     this.closed = true;
-    this.worker.onmessage = this.worker.onmessageerror = this.worker.onerror = null;
+    this.worker.onmessage = this.worker.onerror = null;
     this.worker.terminate();
   }
 }

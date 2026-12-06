@@ -10,7 +10,6 @@ import {
   textureLoad,
   textureStore,
   uniform,
-  vec3,
   vec4,
   wgslFn,
 } from 'three/tsl';
@@ -18,7 +17,6 @@ import {
   DataTexture,
   FloatType,
   HalfFloatType,
-  RedFormat,
   RGBAFormat,
   StorageTexture,
   Vector3,
@@ -27,10 +25,12 @@ import {
   type Object3D,
 } from 'three/webgpu';
 
+import type { AiActor } from '../ai/index.ts';
 import type { StaticWorld } from '../physics/bvh.ts';
+import { makeHitRecord } from '../physics/math.ts';
 import { MASK } from '../physics/surfaces.ts';
 import type { SkySystem } from '../sky/index.ts';
-import { RAYS, ROW, directions, type TraceSite } from './local-sky-rays.ts';
+import { RAYS, ROW, directions } from './local-sky-rays.ts';
 import { LocalSkyTrace } from './local-sky-trace.ts';
 import type { SkyTransfer } from './sky-transfer.ts';
 
@@ -62,103 +62,101 @@ const probeLookup = wgslFn(`fn localProbe(cube:texture_2d<f32>,site:i32,n:vec3f)
 export class LocalSkyProbes {
   private readonly data = new Float32Array(ROW * (1 + 2 * SITES));
   private readonly hits = new DataTexture(this.data, RAYS, 1 + 2 * SITES, RGBAFormat, FloatType);
-  private readonly indices = new Float32Array(SITES);
-  private readonly dirtySites = new DataTexture(this.indices, SITES, 1, RedFormat, FloatType);
   private readonly rays = new StorageTexture(RAYS, SITES);
-  private readonly atlas = new StorageTexture(CELLS, SITES);
+  private readonly cube = new StorageTexture(CELLS, SITES);
   private readonly gather;
   private readonly integrate;
   private readonly traced = Array.from(
     { length: SITES },
-    (): { p: Vector3; owner: number; sun: number } => ({
+    (): { p: Vector3; actor: AiActor | null; sun: number; usable: boolean } => ({
       p: new Vector3(Infinity, 0, 0),
-      owner: -1,
+      actor: null,
       sun: -1,
+      usable: false,
     })
   );
-  private readonly updated = new Uint8Array(SITES);
   private readonly slots = new Map<Object3D, number>();
+  private readonly free = Array.from({ length: CHARACTERS }, (_, i): number => CHARACTERS - i);
   private readonly trace;
-  private readonly eye;
   private readonly viewSite = uniform(-1, 'int').setGroup(renderGroup);
   private readonly point = new Vector3();
   private readonly offset = new Vector3();
+  private readonly hit = makeHitRecord();
   private readonly sunDir = new Vector3();
   private readonly lastSun = new Vector3();
   private sunRevision = 0;
   private nextCharacter = 0;
 
-  constructor(field: SkyTransfer, sky: SkySystem) {
+  constructor(
+    private readonly field: SkyTransfer,
+    sky: SkySystem
+  ) {
     this.rays.type = FloatType;
-    this.atlas.type = HalfFloatType;
-    this.rays.generateMipmaps = this.atlas.generateMipmaps = false;
+    this.cube.type = HalfFloatType;
+    this.rays.generateMipmaps = this.cube.generateMipmaps = false;
     this.data.set(directions());
-    this.eye = uniform(sky.ctx.camera.position).setGroup(renderGroup);
     this.trace = new LocalSkyTrace(sky.ctx.get('physics').staticWorld, (error): void =>
       sky.ctx.engine.fail('render', 'local skylight worker', error)
     );
     const env = texture(sky.envEquirect.texture),
       h = texture(this.hits),
-      dirty = texture(this.dirtySites),
       i = globalId.x;
-    const siteAt = (width: number): Node<'int'> =>
-      textureLoad(dirty, ivec2(i.div(width).toInt(), 0)).x.toInt();
     this.gather = Fn((): void => {
-      const site = siteAt(RAYS).toVar(),
+      const site = i.div(RAYS).toInt(),
         x = i.mod(RAYS).toInt(),
         row = site.mul(2).add(1),
         p = textureLoad(h, ivec2(x, row)),
         n = textureLoad(h, ivec2(x, row.add(1))),
         d = textureLoad(h, ivec2(x, 0)).xyz;
-      const ambient = env.sample(equirectUV(d)).level(float(0)).rgb;
+      const ambient = env.sample(equirectUV(d)).level(float(0)).rgb,
+        light = vec4().toVar();
       If(p.w.lessThan(0), (): void => {
-        const open = d.y.greaterThan(0);
-        textureStore(
-          this.rays,
-          ivec2(x, site),
-          vec4(open.select(ambient, vec3(0)), open.toFloat())
-        );
-      }).Else((): void => {
+        If(d.y.greaterThan(0), (): void => {
+          light.assign(vec4(ambient, 1));
+        });
+      }).ElseIf(p.w.greaterThan(0), (): void => {
         const indirect = field.sample(p.xyz, n.xyz, ambient.mul(Math.PI)).rgb;
         const L = indirect.add(field.sun.mul(n.w)).mul(p.w.div(Math.PI));
-        textureStore(this.rays, ivec2(x, site), vec4(L, 0));
+        light.assign(vec4(L, 0));
       });
+      textureStore(this.rays, ivec2(x, site), light);
     })()
-      .compute(RAYS)
+      .compute(SITES * RAYS)
       .setName('Gather local incident radiance');
     this.integrate = Fn((): void => {
-      const site = siteAt(CELLS).toVar(),
+      const site = i.div(CELLS).toInt(),
         cell = i.mod(CELLS);
       textureStore(
-        this.atlas,
+        this.cube,
         ivec2(cell.toInt(), site),
         integrate({ cell, site: site.toUint(), hits: h, rays: texture(this.rays) }).toVec4()
       );
     })()
-      .compute(CELLS)
+      .compute(SITES * CELLS)
       .setName('Integrate local directional irradiance');
   }
 
   sample(
     position: Node<'vec3'>,
     n: Node<'vec3'>,
-    air: (p: Node<'vec3'>) => Node<'vec4'>,
+    ambient: Node<'vec3'>,
     subject?: 'view' | Object3D
   ): Node<'vec4'> {
-    const view = subject === 'view',
-      cube = texture(this.atlas);
-    const site = view
-      ? this.viewSite
-      : uniform(-1, 'int').onObjectUpdate(({ object }): number => {
-          const mesh = subject ?? object;
-          return mesh ? (this.slots.get(mesh) ?? -1) : -1;
-        });
+    const cube = texture(this.cube);
+    const site =
+      subject === 'view'
+        ? this.viewSite
+        : uniform(-1, 'int').onObjectUpdate(({ object }): number => {
+            const mesh = subject ?? object;
+            const slot = mesh && this.slots.get(mesh);
+            return typeof slot === 'number' && this.traced[slot].usable ? slot : -1;
+          });
     return Fn((): Node<'vec4'> => {
       const light = vec4().toVar();
       If(site.greaterThanEqual(0), (): void => {
         light.assign(probeLookup({ cube, site, n }).toVec4());
       }).Else((): void => {
-        light.assign(air(view ? this.eye : position));
+        light.assign(this.field.sampleAir(position, n, ambient));
       });
       return light;
     })();
@@ -170,7 +168,7 @@ export class LocalSkyProbes {
     const camera = ctx.camera.position,
       view = ctx.peek('weapons')?.viewmodel,
       p = this.point.copy(camera);
-    view?.skyProbePosition(p);
+    view?.skyProbePosition(p).lerp(camera, 0.5);
     const dir =
       sky.sunLight.intensity > 0
         ? this.sunDir.copy(sky.sunLight.position).normalize()
@@ -180,91 +178,108 @@ export class LocalSkyProbes {
       this.sunRevision++;
     }
 
-    this.updated.fill(0);
-    const result = this.trace.take();
-    if (result) {
-      const { batch, rows } = result;
-      for (const [k, { site, owner, x, y, z }] of batch.sites.entries()) {
-        this.data.set(rows.subarray(2 * ROW * k, 2 * ROW * (k + 1)), ROW * (1 + 2 * site));
-        const probe = this.traced[site];
+    const trace = this.trace,
+      batch = trace.batch,
+      ready = trace.ready;
+    let changed = trace.take();
+    if (changed) {
+      const { rows, sites } = batch;
+      for (let k = 0; k < batch.count; k++) {
+        const { site, owner, x, y, z } = sites[k],
+          probe = this.traced[site];
+        if (site !== 0 && probe.actor?.id !== owner) continue;
+        const dst = ROW * (1 + 2 * site),
+          src = 2 * ROW * k;
+        for (let j = 0; j < 2 * ROW; j++) this.data[dst + j] = rows[src + j];
         probe.p.set(x, y, z);
-        probe.owner = owner;
         probe.sun = batch.sunRevision;
-        this.updated[site] = 1;
       }
-      this.hits.needsUpdate = true;
     }
 
-    const requests: TraceSite[] = [],
-      canTrace = this.trace.ready;
-    let count = 0;
-    const blocked = this.foregroundBlocked(w, camera, p);
-    this.viewSite.value = !blocked && this.traced[0].p.distanceToSquared(p) < 0.18 ** 2 ? 0 : -1;
-    if (canTrace && !blocked) this.plan(requests, 0, p, -1, 0.045);
-    if (this.updated[0] || (dirty && Number.isFinite(this.traced[0].p.x)))
-      this.indices[count++] = 0;
-
-    const actors = ctx.peek('ai')?.agents ?? [],
-      total = Math.min(actors.length, CHARACTERS),
-      start = this.nextCharacter;
-    this.slots.clear();
-    let characterUpdated = false;
-    // Refresh at most one character per frame, in round-robin order.
-    for (let k = 0; k < total; k++) {
-      const j = (start + k) % total,
-        actor = actors[j],
-        i = 1 + j;
-      if (!actor.lodIrrelevant) {
-        const chest = actor.animator.bonePos('Spine2', this.point),
-          probe = this.traced[i];
-        if (probe.owner === actor.id && probe.p.distanceToSquared(chest) < 0.45 ** 2)
-          this.slots.set(actor.mesh, i);
-        if (canTrace && !characterUpdated && this.plan(requests, i, chest, actor.id, 0.15)) {
-          characterUpdated = true;
-          this.nextCharacter = (j + 1) % total;
-        }
-      }
-      if (this.updated[i] || (dirty && Number.isFinite(this.traced[i].p.x)))
-        this.indices[count++] = i;
+    for (let i = 1; i < SITES; i++) {
+      const probe = this.traced[i],
+        actor = probe.actor;
+      if (!actor || actor.group.parent) continue;
+      this.slots.delete(actor.mesh);
+      probe.actor = null;
+      probe.p.x = Infinity;
+      probe.usable = false;
+      this.free.push(i);
+      this.data.fill(0, ROW * (1 + 2 * i), ROW * (3 + 2 * i));
+      changed = true;
     }
-    if (requests.length)
-      this.trace.submit({
-        sunRevision: this.sunRevision,
-        sun: this.lastSun.toArray(),
-        sites: requests,
-      });
-    if (!count) return;
-    this.dirtySites.needsUpdate = true;
-    this.gather.count = count * RAYS;
-    this.integrate.count = count * CELLS;
-    work.push(this.gather, this.integrate);
+    const actors = ctx.peek('ai')?.agents;
+    if (actors)
+      for (let i = 0; i < actors.length && this.free.length; i++) {
+        const actor = actors[i];
+        if (actor.lodIrrelevant || this.slots.has(actor.mesh)) continue;
+        const slot = this.free.pop()!;
+        this.traced[slot].actor = actor;
+        this.slots.set(actor.mesh, slot);
+      }
+
+    this.clampForeground(w, camera, p);
+    this.viewSite.value = this.traced[0].p.distanceToSquared(p) < 0.18 ** 2 ? 0 : -1;
+    if (ready) {
+      batch.count = 0;
+      this.plan(0, p, 0.045);
+    }
+    let scheduled = false;
+    const start = this.nextCharacter;
+    for (let k = 0; k < CHARACTERS; k++) {
+      const i = 1 + ((start + k) % CHARACTERS),
+        probe = this.traced[i],
+        actor = probe.actor;
+      if (!actor || actor.lodIrrelevant) {
+        probe.usable = false;
+        continue;
+      }
+      const chest = actor.animator.bonePos('Spine2', this.point);
+      probe.usable = probe.p.distanceToSquared(chest) < 0.45 ** 2;
+      if (ready && !scheduled && this.plan(i, chest, 0.15)) {
+        scheduled = true;
+        this.nextCharacter = i % CHARACTERS;
+      }
+    }
+    if (ready && batch.count) {
+      batch.sunRevision = this.sunRevision;
+      this.lastSun.toArray(batch.sun);
+      trace.submit();
+    }
+    if (changed) this.hits.needsUpdate = true;
+    if (changed || dirty) work.push(this.gather, this.integrate);
   }
 
-  private plan(
-    requests: TraceSite[],
-    site: number,
-    p: Vector3,
-    owner: number,
-    threshold: number
-  ): boolean {
-    const probe = this.traced[site];
-    if (
-      probe.owner === owner &&
-      probe.sun === this.sunRevision &&
-      probe.p.distanceToSquared(p) < threshold ** 2
-    )
-      return false;
-    requests.push({ site, owner, x: p.x, y: p.y, z: p.z });
+  private plan(site: number, p: Vector3, threshold: number): boolean {
+    const probe = this.traced[site],
+      primary = probe.p.distanceToSquared(p) >= threshold ** 2;
+    if (!primary && probe.sun === this.sunRevision) return false;
+    const batch = this.trace.batch,
+      k = batch.count++,
+      request = batch.sites[k];
+    request.site = site;
+    request.owner = probe.actor?.id ?? -1;
+    request.primary = primary;
+    if (!primary) {
+      // Relight the accepted intersections in place on the transferred rows.
+      const dst = 2 * ROW * k,
+        src = ROW * (1 + 2 * site);
+      for (let j = 0; j < 2 * ROW; j++) batch.rows[dst + j] = this.data[src + j];
+      p = probe.p;
+    }
+    request.x = p.x;
+    request.y = p.y;
+    request.z = p.z;
     return true;
   }
 
-  private foregroundBlocked(w: StaticWorld, camera: Vector3, p: Vector3): boolean {
+  private clampForeground(w: StaticWorld, camera: Vector3, p: Vector3): void {
     const d = this.offset.subVectors(p, camera),
       length = d.length();
-    if (length <= 0.001) return false;
+    if (length <= 0.001) return;
     d.divideScalar(length);
-    // The view pass can draw through scenery. Use the eye's air light there.
-    return w.raycastAny(camera.x, camera.y, camera.z, d.x, d.y, d.z, length, MASK.SIGHT);
+    if (w.raycast(camera.x, camera.y, camera.z, d.x, d.y, d.z, length, MASK.SIGHT, this.hit))
+      p.copy(camera).addScaledVector(d, Math.max(0, this.hit.t - 0.02));
   }
 
   _settle(): Promise<void> {
@@ -276,8 +291,7 @@ export class LocalSkyProbes {
     this.gather.dispose();
     this.integrate.dispose();
     this.hits.dispose();
-    this.dirtySites.dispose();
     this.rays.dispose();
-    this.atlas.dispose();
+    this.cube.dispose();
   }
 }

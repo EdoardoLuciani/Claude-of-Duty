@@ -76,7 +76,7 @@ interface ShotDefinition {
   doc: string;
 }
 
-const skyActors = new WeakMap<Engine, Agent>();
+let skyActor: Agent | null = null;
 
 function stageSkyActor(e: Engine): void {
   const ai = e.ctx.get('ai'),
@@ -92,7 +92,7 @@ function stageSkyActor(e: Engine): void {
     Math.atan2(camera.position.x - p.x, camera.position.z - p.z)
   );
   a.staged = { noDamage: true, update: (actor, dt): void => actor._drive(dt) };
-  skyActors.set(e, a);
+  skyActor = a;
 }
 
 function poseADS(e: Engine): void {
@@ -482,15 +482,14 @@ export function installShotApi(
     engine.ctx.peek('radio')?.clearStrike();
     const fx = engine.ctx.peek('fx');
     if (fx) stopFxBurst(fx);
-    const skyActor = skyActors.get(engine);
     if (skyActor) {
-      const agents = engine.ctx.get('ai').agents,
-        i = agents.indexOf(skyActor);
-      if (i >= 0) {
+      const agents = engine.ctx.peek('ai')?.agents,
+        i = agents?.indexOf(skyActor) ?? -1;
+      if (agents && i >= 0) {
         skyActor.dispose();
         agents.splice(i, 1);
       }
-      skyActors.delete(engine);
+      skyActor = null;
     }
 
     if (shot.time !== undefined) engine.ctx.peek('sky')?.setTimeOfDay(shot.time);
