@@ -4,7 +4,6 @@ import {
   dot,
   float,
   length,
-  max,
   mix,
   screenUV,
   smoothstep,
@@ -35,12 +34,12 @@ export class LowHealthPass {
   }
 
   /** Compile once; the uniform zero state is an exact healthy-player no-op. */
-  asNode(colorTexture: TextureNode, exposure: TslNode<'float'>): TslNode<'vec4'> {
-    return this.asColorNode(colorTexture.sample(screenUV), exposure);
+  asNode(colorTexture: TextureNode): TslNode<'vec4'> {
+    return this.asColorNode(colorTexture.sample(screenUV));
   }
 
   /** Pointwise input preserves any upstream sample's coordinates. */
-  asColorNode(colorNode: TslNode<'vec4'>, exposure: TslNode<'float'>): TslNode<'vec4'> {
+  asColorNode(colorNode: TslNode<'vec4'>): TslNode<'vec4'> {
     return Fn((): JoinNode<'vec4'> => {
       const color = colorNode.toVar();
       const c = color.rgb.toVar();
@@ -64,12 +63,11 @@ export class LowHealthPass {
       c.mulAssign(float(1).sub(wide.mul(float(0.85).add(beat.mul(0.24))).mul(amount)));
       const k = rim.mul(amount).mul(float(0.85).add(pulse.mul(0.3)));
       c.mulAssign(mix(vec3(1), vec3(1.16, 0.26, 0.22), clamp(k.mul(0.98), 0, 1)));
-      const invExposure = float(1).div(max(exposure, 0.001));
-      c.addAssign(vec3(0.115, 0.008, 0.005).mul(k).mul(invExposure));
+      c.addAssign(vec3(0.115, 0.008, 0.005).mul(k));
       const ring = float(0.3).add(smoothstep(0.05, 0.95, radius).mul(0.7));
       const f = clamp(flash.mul(ring), 0, 1);
       c.mulAssign(mix(vec3(1), vec3(1.3, 0.4, 0.34), f));
-      c.addAssign(vec3(0.16, 0.012, 0.008).mul(f).mul(invExposure));
+      c.addAssign(vec3(0.16, 0.012, 0.008).mul(f));
       return vec4(c, color.a);
     })();
   }

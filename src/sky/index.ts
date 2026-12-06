@@ -100,6 +100,9 @@ interface SkyOccParams {
  * daylight runs 12-18% of the direct component; this is the CPU stand-in the
  * renderer scales its sky-fill band off (see `ambientColor`).
  */
+// True angular radii (rad) of the sun and moon discs.
+const SUN_RADIUS = 0.004654;
+const MOON_RADIUS = 0.004516;
 const SKY_AMBIENT_FRACTION = 0.15;
 
 /** Cool night hue for the published ambient — moonlight after the Purkinje shift. */
@@ -237,7 +240,7 @@ export class SkySystem {
       // x/y true angular radii of sun/moon; z/w draw scale. 3.0 puts the solar
       // disc at 1.6 degrees across. skSunDisc divides by z*z so enlarging adds
       // no energy.
-      uDisc: uniform(new THREE.Vector4(0.004654, 0.004516, 3.0, 1)),
+      uDisc: uniform(new THREE.Vector4(SUN_RADIUS, MOON_RADIUS, 3.0, 1)),
       uGroundAlbedo: uniform(new THREE.Vector3(0.33, 0.29, 0.225)),
       uHorizonMurk: uniform(this.weather.horizonMurk),
       uSkyRolloff: uniform(new THREE.Vector2(0.3, 1.5)),
@@ -471,7 +474,7 @@ export class SkySystem {
     const muS = Math.sin(c.sunAlt);
     // Fraction of the solar disc above the horizon: without this the key light
     // snaps off at sunset instead of dimming through the last half degree.
-    const discS = THREE.MathUtils.clamp(0.5 + muS / (2 * 0.004654), 0, 1);
+    const discS = THREE.MathUtils.clamp(0.5 + muS / (2 * SUN_RADIUS), 0, 1);
     transmittanceToSpace(Math.max(muS, 0.0008), mie, this._sunT);
     const tint = SUN_TINT;
     const T = this._sunT;
@@ -504,7 +507,7 @@ export class SkySystem {
 
     // ---- moon --------------------------------------------------------------
     const muM = Math.sin(c.moonAlt);
-    const discM = THREE.MathUtils.clamp(0.5 + muM / (2 * 0.004516), 0, 1);
+    const discM = THREE.MathUtils.clamp(0.5 + muM / (2 * MOON_RADIUS), 0, 1);
     transmittanceToSpace(Math.max(muM, 0.0008), mie, this._moonT);
     const [mr, mg, mb] = this._moonT;
     const mmax = Math.max(1e-6, mr, mg, mb);
@@ -516,7 +519,7 @@ export class SkySystem {
     s.uMoonIrradiance.value.setScalar(moonIrr);
 
     // Mean radiance of a full disc; the dome supplies the resolved phase mask.
-    const moonDisc = MOON_ILLUMINANCE_NIGHT / (Math.PI * 0.004516 ** 2);
+    const moonDisc = MOON_ILLUMINANCE_NIGHT / (Math.PI * MOON_RADIUS ** 2);
     s.uMoonDiscRadiance.value.set(moonDisc * mr, moonDisc * mg, moonDisc * mb);
 
     // IndirectFill uses this hue and level for its diffuse sky band.

@@ -1,3 +1,4 @@
-import { uniform } from 'three/tsl';
+import { renderGroup, uniform } from 'three/tsl';
 // Linear RGB storage multiplier, not a display shoulder. Shared by foreground, world and fog.
-export const preGain = uniform(1);
+// Render group: one upload per render, not per object (rigid meshes get shared refreshes only).
+export const preGain = uniform(1).setGroup(renderGroup);

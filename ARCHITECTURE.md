@@ -307,7 +307,7 @@ lighting; materials and FX read key color and intensity directly from `sky.keyLi
 death and with paused time; `sky.setTimeOfDay()` sets it. Sun/moon changes
 invalidate environment bakes. World and view PMREM share the atmosphere with the
 visible dome but exclude its highlight shoulder, painted discs, aureoles and point stars.
-Inside authored rooms, both passes blend specular and clearcoat from this sky to the gated diffuse indirect irradiance divided by π. The enclosure estimate uses room bounds; a visible path to an exterior eye preserves sky for reflections facing the opening and for broad rough lobes. It does not trace windows.
+Inside authored rooms, both passes blend specular and clearcoat from this sky to the gated diffuse indirect irradiance divided by π. The enclosure estimate uses room bounds and does not trace openings, so daytime interiors stay dim until sky transfer and bounce replace it.
 The ambient LUT stores mean radiance (cosine-weighted sky and uniform horizon band)
 for clouds, ground/horizon and fog; the surface sky-fill band uses the CPU `ambientColor`. The Survival-only streetlight outage (`src/world/lighting.ts`)
 spares interiors and resets on restart; deterministic captures use

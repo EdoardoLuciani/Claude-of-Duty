@@ -259,7 +259,7 @@ assert.ok(
 );
 world.setStreetlightPower(1);
 assert.equal(lamp.intensity, 250 / SCENE_LUX);
-assert.ok(lens.emissiveIntensity > 0, 'powered street diffuser emits at night');
+assert.equal(lens.emissiveIntensity, 900 / SCENE_LUX);
 assert.equal(bulb.intensity, 64 / SCENE_LUX);
 world.setStreetlightPower(0);
 assert.equal(lamp.intensity, 0);

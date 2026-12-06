@@ -60,8 +60,8 @@ function hasClusterSize(node: object): node is { setSize(width: number, height: 
 
 export interface PostPass {
   order?: number;
-  asNode(color: Node, exposure: Node): Node<'vec4'>;
-  asColorNode?(color: Node, exposure: Node): Node<'vec4'>;
+  asNode(color: Node): Node<'vec4'>;
+  asColorNode?(color: Node): Node<'vec4'>;
   resize?(width: number, height: number): void;
 }
 export type FogInputs = VolumetricBuildOptions;
@@ -109,7 +109,6 @@ export function createWorldViewPipeline(
   aoBlur: { textureNode: RTTNode; dispose(): void } | null;
   taaPass: TRAANode | null;
   preGain: UniformNode<'float', number>;
-  exposure: UniformNode<'float', number>;
   linearDepth: TextureNode;
   detach: () => void;
   render(): void;
@@ -263,16 +262,13 @@ export function createWorldViewPipeline(
   const view = viewPass.getTextureNode();
   // The view pass is premultiplied; retain its partially transparent optic glass.
   let composite = world.mul(view.a.clamp(0, 1).oneMinus()).add(view);
-  composite = vec4(composite.rgb.div(preGain), composite.a);
-  const exposure = uniform(1);
   for (const post of postPasses) {
     // Pointwise effects consume this fragment's colour directly. Resampling
     // effects keep the texture input contract and its materialization boundary.
-    composite = post.asColorNode
-      ? post.asColorNode(composite, exposure)
-      : post.asNode(asTexture(composite), exposure);
+    composite = post.asColorNode ? post.asColorNode(composite) : post.asNode(asTexture(composite));
   }
-  const exposed = vec4(composite.rgb.mul(exposure), 1);
+  // Storage is already pre-exposed (preGain is this frame's exposure).
+  const exposed = vec4(composite.rgb, 1);
   const bloom = bloomStrength > 0 ? createBloom(exposed, bloomStrength, BLOOM_THRESHOLD) : null;
   const lit = bloom ? exposed.add(bloom.node) : exposed;
   // The authored LUT is display-referred; grade AFTER AgX and sRGB encoding.
@@ -307,7 +303,6 @@ export function createWorldViewPipeline(
     aoBlur,
     taaPass,
     preGain,
-    exposure,
     linearDepth,
     detach,
     render(): void {

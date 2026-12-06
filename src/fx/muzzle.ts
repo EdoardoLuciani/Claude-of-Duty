@@ -117,7 +117,7 @@ const VIEW_SIZE = 0.64;
 const CORE_COVERAGE = 0.055;
 
 /** Third-person reference for the multipliers the first-person flash overrides. */
-const WORLD = { size: 1, radiance: 1, spill: 1, reach: 1, lightLife: 0.09, lightDecay: 16 };
+const WORLD = { size: 1, reach: 1, lightLife: 0.09, lightDecay: 16 };
 
 /** First-person flash relative to the third-person recipe. */
 const VIEW = {
@@ -201,9 +201,7 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
     (HEART_SIZE ** 2 + ((17 * crownY) / (38 * coreY)) * CROWN_SIZE ** 2);
   const peakLuminance = FLASH_PEAK_CD / area;
   const flameGain =
-    gain *
-    exposure *
-    (view ? peakLuminance / (38 * coreY * ADDITIVE_LUMINANCE_UNIT) : WORLD.radiance);
+    gain * exposure * (view ? peakLuminance / (38 * coreY * ADDITIVE_LUMINANCE_UNIT) : 1);
   blackbody(C2, 2200); // the shredding, burnt-out lobe tips
   const tr = C2.r;
   const tg = C2.g;
@@ -445,7 +443,7 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   // factor. Distant third-person effects retain their separate authored recipe.
   const peakCd = view
     ? ((prof.light / MUZZLE_PROFILES.rifle.light) * FLASH_PEAK_CD) / coreY
-    : prof.light * 0.375 * WORLD.spill;
+    : prof.light * 0.375;
   const peak = (peakCd * lightGain) / SCENE_LUX;
   const lp = o.lightPos ?? p;
   fx.lights.flash(

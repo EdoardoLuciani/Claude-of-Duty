@@ -22,7 +22,6 @@ import {
   sqrt,
   uniform,
   uniformArray,
-  varying,
   vec3,
 } from 'three/tsl';
 import { EnvironmentNode, MeshStandardNodeMaterial, Node, Vector3, Vector4 } from 'three/webgpu';
@@ -54,9 +53,7 @@ class IndirectEnvironmentNode extends EnvironmentNode {
     const context = builder.context;
     if (!isLightingContext(context)) throw new Error('[render] missing native lighting context');
     const ao = context.ambientOcclusion;
-    const room = this.view
-      ? varying(f.roomMask(cameraPosition)).setInterpolation('flat')
-      : f.roomMask(positionWorld).toVar();
+    const room = f.roomMask(this.view ? cameraPosition : positionWorld).toVar();
     const aoGate = mix(1, smoothstep(0.45, 0.98, ao), 0.6);
     const worldGate = mix(INTERIOR_FLOOR, 1, clamp(min(room.oneMinus(), aoGate), 0, 1));
     const indoor = this.view ? mix(f.viewVisibility, worldGate, room) : worldGate;

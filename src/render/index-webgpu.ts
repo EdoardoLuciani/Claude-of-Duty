@@ -24,6 +24,7 @@ import type { Renderer, Node } from 'three/webgpu';
 import type { PassNode } from 'three/webgpu';
 
 import type { SystemId, EngineContext } from '../core/context.ts';
+import { clamp01 } from '../core/math.ts';
 import { isMesh } from '../core/three-guards.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { createCascadeReceiver, StableCSMShadowNode } from './csm-webgpu.ts';
@@ -298,7 +299,7 @@ export class RenderSystem {
     // Idle native rAF/compile activity must not advance capture fog noise.
     this._fogFrame.value = ctx.time.frame;
     // Gain from the preceding frame's adaptation, fixed for all draws and its meter sample.
-    graph.preGain.value = graph.exposure.value = this._exposure;
+    graph.preGain.value = this._exposure;
     this.renderer.setRenderTarget(null);
     // Transforms are final here; walk each scene once instead of once per pass.
     const { scene, viewScene } = ctx;
@@ -342,15 +343,12 @@ export class RenderSystem {
       if (luminance == null || !Number.isFinite(luminance) || luminance <= 0) return;
       // Mesopic camera: as scene luminance falls, let the adapted midtone
       // fall too. This retains the distinction between moonlight and lamplight.
-      const lowLight = Math.min(1, Math.max(0, -Math.log2((luminance * SCENE_LUX) / 250) / 12));
+      const lowLight = clamp01(-Math.log2((luminance * SCENE_LUX) / 250) / 12);
       const key = EXPOSURE_KEY * 2 ** (-3.5 * lowLight);
       // Retain the daylight gain ceiling; open it continuously through civil twilight.
-      const dusk = Math.min(1, Math.max(0, -this.ctx.get('sky').sunAltitude / 0.105));
-      const ceiling = (5 / 25000) * SCENE_LUX * 25600 ** dusk;
-      const target = Math.max(
-        (0.003 / 25000) * SCENE_LUX,
-        Math.min(ceiling, key / (9.6 * luminance))
-      );
+      const dusk = clamp01(-this.ctx.get('sky').sunAltitude / 0.105);
+      const ceiling = 5 * 25600 ** dusk;
+      const target = Math.max(0.003, Math.min(ceiling, key / (9.6 * luminance)));
       this._exposureTarget = target;
       if (!this._meterReady) this._exposure = target;
       this._meterReady = true;

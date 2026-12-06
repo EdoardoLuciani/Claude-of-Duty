@@ -235,7 +235,9 @@ export function createSkySample(
     if (display) {
       // No painted forward solar halo when the direct beam is below the horizon.
       col.addAssign(
-        skAureole(rayDir, uSunIrradiance, cosS).mul(smoothstep(-0.004654, 0.004654, uSunDir.y))
+        skAureole(rayDir, uSunIrradiance, cosS).mul(
+          smoothstep(uDisc.x.negate(), uDisc.x, uSunDir.y)
+        )
       );
       col.addAssign(skAureole(rayDir, uMoonIrradiance, cosM));
     }
