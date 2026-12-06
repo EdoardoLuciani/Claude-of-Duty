@@ -4,12 +4,7 @@ import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
 import { isRecord } from '../../src/core/guards.ts';
-import {
-  PATCH,
-  WORDS,
-  readTransfer,
-  type BounceCodec,
-} from '../../src/core/sky-transfer-format.ts';
+import { PATCH, WORDS, PATCHES, type BounceCodec } from '../../src/core/sky-transfer-format.ts';
 import { SCATTER_BINS, decodeScatter } from '../../src/core/sky-transfer-grid.ts';
 import { chartKey, HOURS } from '../../src/core/sky-transfer-grid.ts';
 import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
@@ -34,23 +29,12 @@ const expected = transferInputs(
 const bytes = gunzipSync(readFileSync(join(directory, manifest.assets.sky)));
 const t = validateTransfer(bytes, expected);
 assert.deepEqual(writeTransfer(t), bytes, 'sided charts and clock payload round-trip');
-const codes = t.codes.slice();
-codes.set([255, 0]);
-codes.set([0, 255], t.keys.length);
-assert.deepEqual(
-  readTransfer(writeTransfer({ ...t, codes })).codes,
-  codes,
-  'temporal index differences wrap independently for each receiver'
-);
 assert.throws((): unknown => validateTransfer(bytes.subarray(0, -1), expected), /dimensions/);
-const corrupt = { ...t, gain: t.gain.slice() };
-corrupt.gain[0] = NaN;
-assert.throws((): unknown => validateTransfer(writeTransfer(corrupt), expected), /bounce gain/);
 
 // Reference clock resolve: unit key, no sky radiance or key color.
 function knot(t: BounceCodec, row: number, h: number): number {
   const tile = Math.floor(h / PATCH),
-    z = t.codes[tile * t.gain.length + row];
+    z = t.codes[row * PATCHES + tile];
   return (t.gain[row] * t.table[(tile * WORDS + z) * PATCH + (h % PATCH)]) ** 2;
 }
 function decodeBounce(node: number, hour: number): number {

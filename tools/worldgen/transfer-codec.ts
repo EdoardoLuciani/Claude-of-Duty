@@ -84,7 +84,7 @@ export function fitTransfer(curves: Float32Array, hours: Float32Array): BounceCo
         start = h * WORDS,
         z = nearest(shape, row + h, book, start);
       const o = (selected[p] = start + z * PATCH);
-      codes[p * n + i] = z;
+      codes[i * PATCHES + p] = z;
       for (let k = 0; k < PATCH; k++) {
         const w = book[o + k] * dt[h + k];
         norm += w * book[o + k];
@@ -104,7 +104,7 @@ export function fitTransfer(curves: Float32Array, hours: Float32Array): BounceCo
     for (let p = 0; p < PATCHES; p++) {
       const o = selected[p],
         h = p * PATCH;
-      if (codes[p * n + i] < 2) continue;
+      if (codes[i * PATCHES + p] < 2) continue;
       const rate = scale / Math.sqrt(++visits[o / PATCH]);
       for (let k = 0; k < PATCH; k++)
         book[o + k] = Math.max(
@@ -114,8 +114,8 @@ export function fitTransfer(curves: Float32Array, hours: Float32Array): BounceCo
     }
   }
   for (const i of active) encode(i, true);
-  // Brightness order helps gzip adjacent chart addresses; it does not affect
-  // the decoder. Make the final assignments against the FP16 table we ship.
+  // Ranking words by brightness keeps each receiver's index sequence predictable
+  // for gzip; it does not affect the decoder. Make the final assignments against the FP16 table we ship.
   for (let p = 0; p < PATCHES; p++) {
     const start = p * WORDS * PATCH,
       words = Array.from({ length: WORDS }, (_, z): number => z),

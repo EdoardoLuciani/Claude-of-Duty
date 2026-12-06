@@ -125,7 +125,7 @@ const slope = wgsl(`fn clockSlope(x:f32,y:f32,a:f32,b:f32)->f32 {
 // Four adjacent knots, decoded together. Store Hermite coefficients once per interval;
 // the material evaluates the exact fractional hour and applies the current solar illuminance.
 const resolveBounce = wgslFn(
-  `fn resolveBounce(id:u32, count:u32, codes:texture_2d<u32>, table:texture_2d<f32>, gains:texture_2d<f32>, right:i32, spans:vec3f)->vec4f {
+  `fn resolveBounce(id:u32, codes:texture_2d<u32>, table:texture_2d<f32>, gains:texture_2d<f32>, right:i32, spans:vec3f)->vec4f {
   if(spans.y<=0.0){return vec4f(0);}
   let gain=textureLoad(gains,transferAddress(id/4u),0)[id%4u];
   if(gain==0.0){return vec4f(0);}
@@ -134,7 +134,7 @@ const resolveBounce = wgslFn(
     let h=u32(clamp(right-2+i32(k),0,${HOURS - 1}));
     let tile=h/${PATCH}u;
     if(tile!=last){
-      let i=tile*count+id;
+      let i=id*${PATCHES}u+tile;
       let packed=textureLoad(codes,transferAddress(i/16u),0)[(i/4u)%4u];
       let z=extractBits(packed,8u*(i%4u),8u);
       word=textureLoad(table,transferAddress(tile*${WORDS}u+z),0);
@@ -239,7 +239,6 @@ export class SkyTransfer {
         p.add(ivec2(1, 0)),
         resolveBounce({
           id,
-          count: n,
           codes: texture(this.codes),
           table: texture(this.table),
           gains: texture(this.gains),
