@@ -42,7 +42,7 @@ const find =
   var best=vec4u(0);var distance=1e6;
   loop {
     var v = textureLoad(chart, vec2u(slot%dims.x, slot/dims.x), 0);
-    if(v.y==0u){return best;}
+    if(v.y==0u){break;}
     if(v.x==key){
       let last=(v.y&0x80000000u)==0u;
       if(last && best.y==0u){return v;}
@@ -52,6 +52,7 @@ const find =
     }
     slot = (slot+1u) & mask;
   }
+  return best;
 }`);
 
 // Weights reach zero *before* a sample's measured tangent support ends. A
