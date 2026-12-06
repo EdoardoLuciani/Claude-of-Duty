@@ -214,7 +214,7 @@ function shadeFootprints(
       bu = bias * (ux * nx + uz * nz) - u0,
       bv = bias * (vx * nx + vy * ny + vz * nz) - v0,
       bz = bias * dot,
-      inc = Math.abs(Math.fround((REFLECTANCE[w.surface[tr]] * dot) / Math.PI)),
+      inc = Math.abs((REFLECTANCE[w.surface[tr]] * dot) / Math.PI),
       back = Number(dot < 0),
       i = 6 * tr,
       start = L[i + 5],
