@@ -13,15 +13,19 @@ import {
   max,
   min,
   mix,
+  normalView,
   normalWorld,
   normalize,
+  positionViewDirection,
   positionWorld,
   renderGroup,
+  roughness,
   sharedUniformGroup,
   smoothstep,
   sqrt,
   uniform,
   uniformArray,
+  varying,
   vec3,
 } from 'three/tsl';
 import { EnvironmentNode, MeshStandardNodeMaterial, Node, Vector3, Vector4 } from 'three/webgpu';
@@ -29,8 +33,7 @@ import { EnvironmentNode, MeshStandardNodeMaterial, Node, Vector3, Vector4 } fro
 import type { EngineContext, EngineSystems } from '../core/context.ts';
 import { isRecord } from '../core/guards.ts';
 
-// Retained world indirect budget. Diffuse IBL is trimmed; world specular and
-// clearcoat stay intact. The view path additionally applies local visibility.
+// Shared indirect budget. Outside authored rooms the view also uses local visibility.
 const MAX_ROOMS = 10;
 const SKY_FILL = 0.32;
 const GROUND_FILL = 0.013;
@@ -54,7 +57,8 @@ class IndirectEnvironmentNode extends EnvironmentNode {
     const context = builder.context;
     if (!isLightingContext(context)) throw new Error('[render] missing native lighting context');
     const ao = context.ambientOcclusion;
-    const room = f.roomMask(this.view ? cameraPosition : positionWorld).toVar();
+    const eyeRoom = varying(f.roomMask(cameraPosition)).setInterpolation('flat');
+    const room = this.view ? eyeRoom : f.roomMask(positionWorld).toVar();
     const aoGate = mix(1, smoothstep(0.45, 0.98, ao), 0.6);
     const worldGate = mix(INTERIOR_FLOOR, 1, clamp(min(room.oneMinus(), aoGate), 0, 1));
     const indoor = this.view ? mix(f.viewVisibility, worldGate, room) : worldGate;
@@ -67,21 +71,29 @@ class IndirectEnvironmentNode extends EnvironmentNode {
     );
     const bounce = clamp(dot(normalWorld, anti).add(0.12).div(1.12), 0, 1);
     context.iblIrradiance.mulAssign(f.iblScale.mul(indoor));
-    if (this.view) {
-      // In authored rooms the world gate attenuates *diffuse* IBL only. Applying
-      // it again to foreground reflections turned metal and grazing cloth black.
-      // Keep the local visibility estimate for unsheltered/exterior transitions.
-      const reflection = mix(f.viewVisibility, 1, room);
-      context.radiance.mulAssign(reflection);
-      context.lightingModel.clearcoatRadiance?.mulAssign(reflection);
-    }
-    context.irradiance.addAssign(
-      f.sky
-        .mul(skyGate)
-        .add(f.ground.mul(groundGate.add(bounce.mul(BOUNCE_FILL / GROUND_FILL))))
-        .mul(indoor)
-        .mul(fillAO)
-    );
+    const fill = f.sky
+      .mul(skyGate)
+      .add(f.ground.mul(groundGate.add(bounce.mul(BOUNCE_FILL / GROUND_FILL))))
+      .mul(indoor)
+      .mul(fillAO)
+      .toVar();
+    context.irradiance.addAssign(fill);
+    // E / π is the equivalent uniform incident radiance. Substitute it for the
+    // outdoor PMREM across the room boundary, before either specular BRDF.
+    // An exterior eye sees this indoor fragment through an opening. Retain
+    // that sky path when the specular lobe includes the unobstructed eye ray;
+    // at grazing angles a polished surface reflects away from that opening.
+    const nv = dot(normalView, positionViewDirection).clamp(0, 1);
+    // -R·V = 1 - 2(N·V)². Only a narrow lobe facing away from the
+    // known opening is strong evidence for enclosure on an outbound path.
+    const away = nv.pow2().mul(-2).add(1).max(0);
+    const openLobe = away.mul(roughness.oneMinus()).pow2().oneMinus();
+    const enclosure = room.mul(eyeRoom.oneMinus().mul(openLobe).oneMinus());
+    const roomRadiance = context.iblIrradiance.add(fill).mul(enclosure.mul(1 / Math.PI));
+    const skyWeight = this.view ? enclosure.oneMinus().mul(f.viewVisibility) : enclosure.oneMinus();
+    context.radiance.assign(context.radiance.mul(skyWeight).add(roomRadiance));
+    const coat = context.lightingModel.clearcoatRadiance;
+    if (coat) coat.assign(coat.mul(skyWeight).add(roomRadiance));
     return;
   }
 }
@@ -186,7 +198,7 @@ export class IndirectFill {
     const wrapEnvironment = (node: Node, view: boolean): IndirectEnvironmentNode =>
       new IndirectEnvironmentNode(node, this, view);
     // NodeMaterial's public lighting hook: preserve the actual environment
-    // sampling and add diffuse-only fill in the same PBR lighting context.
+    // sampling and modify the indirect terms in the same PBR lighting context.
     material.setupEnvironment = function (builder: NodeBuilder): EnvironmentNode | null {
       const env = original.call(material, builder);
       // Shared library materials can appear in BOTH passes. Viewmodel prewarm

@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import type { PointLight } from 'three';
+import { DataUtils, type PointLight } from 'three';
 
 import type { StableCSMShadowNode } from '../../src/render/csm-webgpu.ts';
+import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
 import type { WorldSystem } from '../../src/world/index.ts';
 import { ensureDevServer, launchChromium, stopDevServer } from '../../tools/lib/browser-harness.ts';
 import { waitForGame } from '../../tools/lib/native-render.ts';
@@ -460,7 +461,46 @@ try {
     }
   );
 
+  // The dark indoor loadout must not reflect a sky brighter than a white card
+  // in the room. Sample only opaque foreground, before grading and bloom.
+  const indoor = await page.evaluate(
+    async (): Promise<{ lux: number; gain: number; rgb: number[][] }> => {
+      const e = window.__ENGINE__,
+        meter = window.__MEASURE_LUX__,
+        pump = window.__PUMP__;
+      if (!e || !meter || !pump || !window.__APPLY_SHOT__)
+        throw Error('indoor capture unavailable');
+      window.__APPLY_SHOT__('roomDay');
+      const lux = await meter({ position: e.camera.position.toArray() });
+      await pump(12);
+      const r = e.ctx.get('render'),
+        rt = r.viewRt;
+      const gain = r._graph?.preGain.value;
+      if (!gain) throw Error('missing storage gain');
+      const pixels = await r.renderer.readRenderTargetPixelsAsync(rt, 0, 0, rt.width, rt.height);
+      const rgb: number[][] = [];
+      for (let y = 8; y < rt.height; y += 16)
+        for (let x = 8; x < rt.width; x += 16) {
+          const i = (y * rt.width + x) * 4;
+          if (pixels[i + 3] === 0x3c00) rgb.push([pixels[i], pixels[i + 1], pixels[i + 2]]);
+        }
+      return { lux, gain, rgb };
+    }
+  );
+  const ys = indoor.rgb
+    .map(
+      ([r, g, b]): number =>
+        ((0.2126 * DataUtils.fromHalfFloat(r) +
+          0.7152 * DataUtils.fromHalfFloat(g) +
+          0.0722 * DataUtils.fromHalfFloat(b)) *
+          SCENE_LUX) /
+        indoor.gain
+    )
+    .sort((a, b): number => a - b);
+  const indoorToWhiteCard = ys[ys.length >> 1] / (indoor.lux / Math.PI);
   const failures = [...errors];
+  if (!(indoorToWhiteCard > 0 && indoorToWhiteCard < 1))
+    failures.push(`indoor foreground / white room card: ${indoorToWhiteCard}`);
   if (!(Math.abs(photometry.radianceRatio / 5 - 1) <= 0.01))
     failures.push('neutral card radiance is not proportional to reflectance');
   if (!(Math.abs(photometry.distanceRatio / 4 - 1) <= 0.03))
@@ -508,6 +548,7 @@ try {
         hudText,
         staticShadows,
         photometry,
+        indoorToWhiteCard,
         errors: failures,
       },
       null,
