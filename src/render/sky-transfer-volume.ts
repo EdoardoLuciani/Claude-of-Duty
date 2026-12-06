@@ -23,6 +23,7 @@ import type { TransferField } from '../core/sky-transfer-format.ts';
 import { chartCoords, CLIPPED, SCATTER_BINS } from '../core/sky-transfer-grid.ts';
 import { REFLECTANCE } from '../physics/diffuse-reflectance.ts';
 import { WIDTH, address, height, plane, transferTexel } from './sky-transfer-plane.ts';
+import type { SolarFieldAtlas } from './solar-field.ts';
 
 const columnKey = (x: number, z: number): number => (x + 256) * 1024 + z + 256;
 
@@ -160,7 +161,8 @@ export class TransferVolume {
     sectors: StorageTexture,
     grid: ReturnType<typeof airGrid>,
     basis: Node<'vec4'>,
-    sun: Node<'vec3'>
+    sun: Node<'vec3'>,
+    solar: SolarFieldAtlas | null
   ) {
     const { ids, w, h, d, origin } = grid;
     this.origin = origin;
@@ -171,18 +173,17 @@ export class TransferVolume {
     const atlas = this.atlas;
     // Surface rows share the same sampled binding as the air slabs: PBR world
     // materials already use the guaranteed per-stage texture budget on WebGPU.
-    const lighting = (a: Node<'ivec2'>): Node<'vec3'> =>
-      textureLoad(texture(field), a).rgb.add(
-        sun.mul(
-          textureLoad(texture(field), a.add(ivec2(1, 0)))
+    const lighting = (id: Node<'uint'>): Node<'vec3'> => {
+      const a = transferTexel({ i: solar ? id : id.mul(2) }).toIVec2();
+      const bounce = solar
+        ? solar.sample(id)
+        : textureLoad(texture(field), a.add(ivec2(1, 0)))
             .dot(basis)
-            .max(0)
-        )
-      );
+            .max(0);
+      return textureLoad(texture(field), a).rgb.add(sun.mul(bounce));
+    };
     this.copy = Fn((): void => {
       const i = globalId.x,
-        k = i.mul(2),
-        a = transferTexel({ i: k }).toIVec2(),
         p = ivec3(
           i.mod(w).toInt(),
           i
@@ -194,7 +195,7 @@ export class TransferVolume {
             .toInt()
             .add(d)
         );
-      textureStore(atlas, p, vec4(lighting(a), 1));
+      textureStore(atlas, p, vec4(lighting(i), 1));
     })()
       .compute(t.keys.length)
       .setName('Combine surface irradiance');
@@ -204,12 +205,10 @@ export class TransferVolume {
         y = i.div(w).mod(h).toInt(),
         z = i.div(w * h).toInt();
       const entry = textureLoad(texture(ids), transferTexel({ i }).toIVec2()).toUVec4();
-      const fk = entry.x.toFloat().max(1).toUint().sub(1).mul(2),
-        ck = entry.y.toFloat().max(1).toUint().sub(1).mul(2);
-      const fa = transferTexel({ i: fk }).toIVec2(),
-        ca = transferTexel({ i: ck }).toIVec2();
-      const fSky = vec4(lighting(fa), entry.z.bitAnd(255).toFloat().div(255)),
-        cSky = vec4(lighting(ca), entry.w.toFloat().div(255));
+      const fk = entry.x.toFloat().max(1).toUint().sub(1),
+        ck = entry.y.toFloat().max(1).toUint().sub(1);
+      const fSky = vec4(lighting(fk), entry.z.bitAnd(255).toFloat().div(255)),
+        cSky = vec4(lighting(ck), entry.w.toFloat().div(255));
       const floor = entry.x.notEqual(0),
         ceil = entry.y.notEqual(0),
         rho = entry.z.shiftRight(8).toFloat().div(255);

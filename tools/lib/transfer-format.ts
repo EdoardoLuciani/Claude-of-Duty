@@ -7,6 +7,7 @@ import {
   readTransfer,
   HEADER,
   VERSION,
+  FIELD_VERSION,
   type TransferField,
 } from '../../src/core/sky-transfer-format.ts';
 import {
@@ -16,10 +17,11 @@ import {
   HOURS,
   SCATTER_BYTES,
 } from '../../src/core/sky-transfer-grid.ts';
+import { GRID, NETWORK } from '../../src/core/solar-field.ts';
 import { SURFACE_NAMES } from '../../src/physics/surfaces.ts';
 import { Celestial } from '../../src/sky/celestial.ts';
+import { FIELD_BAKE, productSourceHash } from '../worldgen/source-hash.ts';
 import { DEPTH_RANGE, type Region } from '../worldgen/transfer-charts.ts';
-import { hashFiles, sourceClosure } from './source-hash.ts';
 import { packArrays } from './transfer-arrays.ts';
 export const TRANSFER_LIMIT = 24 * 1024 * 1024;
 export const TRANSFER_GZIP_LIMIT = 8 * 1024 * 1024;
@@ -53,15 +55,13 @@ export function transferInputs(
     collisionAsset,
     transform,
     skyConfigHash: configHash,
-    bakeSourceHash: hashFiles(root, sourceClosure(root, ['tools/worldgen/transfer-bake.ts'])),
+    bakeSourceHash: productSourceHash(root, 'tools/worldgen/transfer-bake.ts'),
     latitudeDeg,
     northAngleDeg,
     dayOfYear,
   };
 }
-export interface Transfer extends TransferField {
-  inputs: TransferInputs;
-}
+export type Transfer = TransferField & { inputs: TransferInputs };
 function check(ok: boolean, field: string): asserts ok {
   if (!ok) throw new Error(`invalid sky transfer ${field}`);
 }
@@ -81,7 +81,7 @@ export function writeTransfer(t: Transfer): Buffer {
     n = t.keys.length;
   const header = Buffer.alloc(HEADER);
   header.write('SKYT');
-  header.writeUInt32LE(VERSION, 4);
+  header.writeUInt32LE('network' in t ? FIELD_VERSION : VERSION, 4);
   header.writeUInt32LE(n, 8);
   header.writeUInt32LE(t.clips.length / 3, 16);
   header.writeUInt32LE(metadata.length, 12);
@@ -133,9 +133,7 @@ export function writeTransfer(t: Transfer): Buffer {
     columns(t.clips, 12),
     t.origin,
     t.hours,
-    t.table,
-    columns(t.gain, 2),
-    t.codes,
+    ...('network' in t ? [t.grid, t.network] : [t.table, columns(t.gain, 2), t.codes]),
     t.keys.map((key, i): number => key - (i ? t.keys[i - 1] : 0)),
     columns(t.depth, 2),
     t.normals,
@@ -147,10 +145,12 @@ export function writeTransfer(t: Transfer): Buffer {
 }
 export function validateTransfer(bytes: Uint8Array, expected: TransferInputs): Transfer {
   const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const nodeBytes = 4 + 2 + 2 + 1 + 2 + 6 * LOBES + SCATTER_BYTES + 2 + PATCHES;
-  const sharedBytes = 12 + 4 * HOURS + 2 * HOURS * WORDS;
+  const nodeBytes = 4 + 2 + 2 + 1 + 2 + 6 * LOBES + SCATTER_BYTES + (FIELD_BAKE ? 0 : 2 + PATCHES);
+  const sharedBytes = 12 + 4 * HOURS + 2 * (FIELD_BAKE ? GRID + NETWORK : HOURS * WORDS);
   check(
-    bytes.length >= HEADER && b.toString('ascii', 0, 4) === 'SKYT' && b.readUInt32LE(4) === VERSION,
+    bytes.length >= HEADER &&
+      b.toString('ascii', 0, 4) === 'SKYT' &&
+      b.readUInt32LE(4) === (FIELD_BAKE ? FIELD_VERSION : VERSION),
     'header'
   );
   const count = b.readUInt32LE(8),
@@ -163,7 +163,7 @@ export function validateTransfer(bytes: Uint8Array, expected: TransferInputs): T
     'dimensions'
   );
   const field = readTransfer(bytes),
-    { keys, hours, depth, surface, gain, sky } = field,
+    { keys, hours, depth, surface, sky } = field,
     n = keys.length,
     at = HEADER + b.readUInt32LE(12);
   for (let i = 0; i < field.clips.length; i += 3)
@@ -176,10 +176,21 @@ export function validateTransfer(bytes: Uint8Array, expected: TransferInputs): T
     hours.every((h, i): boolean => h >= 0 && h <= 24 && (!i || h > hours[i - 1])),
     'clock'
   );
-  check(
-    field.table.every((w): boolean => w >= 0 && Number.isFinite(w)),
-    'bounce table'
-  );
+  if ('network' in field)
+    check(
+      field.network.every(Number.isFinite) && field.grid.every(Number.isFinite),
+      'solar field weights'
+    );
+  else {
+    check(
+      field.table.every((w): boolean => w >= 0 && Number.isFinite(w)),
+      'bounce table'
+    );
+    check(
+      field.gain.every((g): boolean => g >= 0 && Number.isFinite(g)),
+      'bounce gain'
+    );
+  }
   const areas = new Uint16Array(sky.buffer),
     weights = new Float16Array(sky.buffer);
   for (let i = 0; i < n; i++) {
@@ -189,7 +200,6 @@ export function validateTransfer(bytes: Uint8Array, expected: TransferInputs): T
         (surface[i] & ~CLIPPED) < SURFACE_NAMES.length,
       'surface'
     );
-    check(gain[i] >= 0 && Number.isFinite(gain[i]), 'bounce gain');
     let solidAngle = 0,
       total = 0;
     for (let j = 0; j < LOBES; j++) {

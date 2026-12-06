@@ -46,6 +46,7 @@ import { LocalSkyProbes } from './local-sky-probes.ts';
 import { chartSample, makeChartIndex } from './sky-transfer-charts.ts';
 import { WIDTH, height, plane, halfPlane, address } from './sky-transfer-plane.ts';
 import { TransferVolume, airGrid, chartVolume } from './sky-transfer-volume.ts';
+import { SolarFieldAtlas } from './solar-field.ts';
 // Each cone carries its own solid angle (filter footprint) and cosine integral (energy).
 // Store coordinates in the lighting equirect's native QuadMesh UVs: latitude runs from -π/2 at row zero to +π/2.
 function cones(t: TransferField, width: number, height: number): DataTexture {
@@ -157,9 +158,8 @@ export class SkyTransfer {
   private readonly mask;
   private readonly volume;
   private readonly cones;
-  private readonly codes;
-  private readonly table;
-  private readonly gains;
+  private readonly vq: DataTexture[] = [];
+  private readonly field;
   private readonly hours;
   private readonly right = uniform(0, 'int');
   private readonly spans = uniform(new Vector3());
@@ -176,33 +176,28 @@ export class SkyTransfer {
   private revision = -1;
   private fraction = NaN;
 
-  constructor(bytes: ArrayBuffer, inverse: Matrix4, sky: SkySystem) {
+  constructor(bytes: ArrayBuffer, inverse: Matrix4, sky: SkySystem, renderer: Renderer) {
     const t = readTransfer(new Uint8Array(bytes)),
       n = t.keys.length;
     const local = inverse.clone();
     for (let j = 0; j < 3; j++) local.elements[12 + j] -= t.origin[j];
     this.inverse = uniform(local).setGroup(renderGroup);
     this.hours = t.hours;
-    this.table = plane(t.table);
-    const codes = new Uint32Array(WIDTH * height(Math.ceil(t.codes.length / 16)) * 4);
-    new Uint8Array(codes.buffer).set(t.codes);
-    this.codes = plane(codes);
-    const gains = halfPlane(Math.ceil(n / 4));
-    gains.set(t.gain);
-    this.gains = plane(gains);
+    this.field = 'network' in t ? new SolarFieldAtlas(n) : null;
     const access = skyAccess(t);
     const grid = airGrid(t, access);
     const { data, mask } = makeChartIndex(t, access, grid.reach);
     this.chart = plane(data);
     this.mask = mask;
     this.cones = cones(t, sky.envEquirect.width, sky.envEquirect.height);
-    this.resolved = new StorageTexture(WIDTH, height(2 * n));
+    const stride = this.field ? 1 : 2;
+    this.resolved = new StorageTexture(WIDTH, height(stride * n));
     this.resolved.generateMipmaps = this.sectors.generateMipmaps = false;
     this.resolved.type = FloatType;
     this.resolved.name = 'World sky irradiance and unit solar bounce';
     const env = texture(sky.envEquirect.texture);
     const id = globalId.x;
-    const p = ivec2(id.mul(2).mod(WIDTH).toInt(), id.mul(2).div(WIDTH).toInt());
+    const p = ivec2(id.mul(stride).mod(WIDTH).toInt(), id.mul(stride).div(WIDTH).toInt());
     this.scatter = scatteredSky(t);
     this.sectors.type = FloatType;
     this.sectorKernel = Fn((): void => {
@@ -233,23 +228,51 @@ export class SkyTransfer {
     })()
       .compute(n)
       .setName('Resolve world sky cones');
-    this.bounceKernel = Fn((): void => {
-      textureStore(
-        this.resolved,
-        p.add(ivec2(1, 0)),
-        resolveBounce({
-          id,
-          codes: texture(this.codes),
-          table: texture(this.table),
-          gains: texture(this.gains),
-          right: this.right,
-          spans: this.spans,
-        }).toVec4()
-      );
-    })()
-      .compute(n)
-      .setName('Decode world solar bounce');
-    this.volume = new TransferVolume(t, this.resolved, this.sectors, grid, this.basis, this.sun);
+    if ('network' in t) {
+      // World loading follows renderer initialization. Release upload scratch
+      // after submission; the queue owns the three ordered layer passes.
+      const stage = this.field!.stage(t);
+      try {
+        void renderer.compute(stage.kernels);
+      } finally {
+        stage.dispose();
+      }
+      this.bounceKernel = null;
+    } else {
+      const packed = new Uint32Array(WIDTH * height(Math.ceil(t.codes.length / 16)) * 4);
+      new Uint8Array(packed.buffer).set(t.codes);
+      const gain = halfPlane(Math.ceil(n / 4));
+      gain.set(t.gain);
+      const codes = plane(packed),
+        gains = plane(gain),
+        table = plane(t.table);
+      this.vq.push(codes, gains, table);
+      this.bounceKernel = Fn((): void => {
+        textureStore(
+          this.resolved,
+          p.add(ivec2(1, 0)),
+          resolveBounce({
+            id,
+            codes: texture(codes),
+            table: texture(table),
+            gains: texture(gains),
+            right: this.right,
+            spans: this.spans,
+          }).toVec4()
+        );
+      })()
+        .compute(n)
+        .setName('Decode world solar bounce');
+    }
+    this.volume = new TransferVolume(
+      t,
+      this.resolved,
+      this.sectors,
+      grid,
+      this.basis,
+      this.sun,
+      this.field
+    );
     this.local = new LocalSkyProbes(this, sky);
   }
   update(renderer: Renderer, sky: SkySystem): void {
@@ -291,7 +314,7 @@ export class SkyTransfer {
       (intensity > 0 && Math.abs(u - this.fraction) >= 0.005);
     const work = this.dispatch;
     work.length = 0;
-    if (changed) work.push(this.bounceKernel);
+    if (changed && this.bounceKernel) work.push(this.bounceKernel);
     const skyChanged = this.revision !== sky.envRevision;
     if (skyChanged) {
       this.revision = sky.envRevision;
@@ -299,6 +322,7 @@ export class SkyTransfer {
     }
     const dirty = skyChanged || liveChanged || (changed && intensity > 0);
     if (dirty) {
+      this.field?.select(hour, h);
       const blend = u * u * (3 - 2 * u);
       this.basis.value.set(1 - blend, blend, u * (1 - u) ** 2, -u * u * (1 - u));
       beam.set(r, g, b);
@@ -346,15 +370,8 @@ export class SkyTransfer {
     this.sectorKernel.dispose();
     this.sectors.dispose();
     this.scatter.dispose();
-    this.bounceKernel.dispose();
-    for (const texture of [
-      this.chart,
-      this.codes,
-      this.gains,
-      this.table,
-      this.cones,
-      this.resolved,
-    ])
-      texture.dispose();
+    this.field?.dispose();
+    this.bounceKernel?.dispose();
+    for (const texture of [this.chart, ...this.vq, this.cones, this.resolved]) texture.dispose();
   }
 }

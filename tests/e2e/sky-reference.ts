@@ -8,6 +8,7 @@ import { Matrix4, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 import { readTransfer } from '../../src/core/sky-transfer-format.ts';
+import { CONTROLS } from '../../src/core/solar-field.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
 import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
@@ -23,6 +24,7 @@ import { sourceClosure, hashFiles } from '../../tools/lib/source-hash.ts';
 import { reference, type SurfaceProbe, type IncidentLight } from '../lib/diffuse-reference.ts';
 import { interiorLighting, viewWallLighting } from '../lib/interior-lighting.ts';
 import { physicsFor } from '../lib/nav240/fixtures.ts';
+import { timeSolarField, readSolarControls } from '../lib/solar-field-timing.ts';
 
 type CapturedLight = Omit<IncidentLight, 'pixels'> & { pixels: string; values: number[] };
 type Ray = [string, number, number, number, number, number, number];
@@ -57,6 +59,20 @@ try {
     ['courtyard', courtyard],
     ['training-grounds', training],
   ] as const) {
+    await page.goto(`http://127.0.0.1:${port}/?capture=1&lockstep=1&map=${map}`);
+    await waitForGame(page);
+    // Benchmark separately: rendering extra frames changes the reference sky.
+    if (process.argv.includes('--time-field')) {
+      const report = await page.evaluate(timeSolarField, map === 'courtyard' ? '' : 'training');
+      console.log(map, 'GPU', JSON.stringify(report));
+      const readback = await page.evaluate(readSolarControls);
+      if (readback)
+        await Bun.write(
+          '.cache/solar-field/' + report.asset + '.f16',
+          Uint8Array.fromBase64(readback)
+        );
+      continue;
+    }
     const dir = new URL(
       '../../public/models/world/' + (map === 'courtyard' ? '' : 'training/'),
       import.meta.url
@@ -77,8 +93,6 @@ try {
       );
       return { position: [h.px, h.py, h.pz], normal: [h.nx, h.ny, h.nz] };
     });
-    await page.goto(`http://127.0.0.1:${port}/?capture=1&lockstep=1&map=${map}`);
-    await waitForGame(page);
     const lights: IncidentLight[] = [],
       measured: number[][] = [];
     for (const hour of HOURS) {
@@ -125,10 +139,12 @@ try {
     }
     // Isolate interpolation at both sides of three real clock knots. Keep the sky
     // and beam fixed; the normal frame update would otherwise re-light the map.
-    const { hours } = readTransfer(
-      gunzipSync(await Bun.file(new URL(meta.assets.sky, dir)).bytes())
-    );
-    const knots = [hours[1], hours[hours.length >> 1], hours.at(-2)!];
+    const asset = readTransfer(gunzipSync(await Bun.file(new URL(meta.assets.sky, dir)).bytes()));
+    const { hours } = asset,
+      knots = [hours[1], hours[hours.length >> 1], hours.at(-2)!];
+    if ('network' in asset)
+      for (const j of [1, CONTROLS / 2, CONTROLS - 2])
+        knots.push(hours[0] + ((hours.at(-1)! - hours[0]) * j) / (CONTROLS - 1));
     const jump = await page.evaluate(
       async ({ knots, probes }): Promise<number> => {
         const sky = window.__ENGINE__!.ctx.get('sky');
@@ -148,6 +164,24 @@ try {
     );
     assert(jump < 0.001, `solar knot jump: ${jump}`);
     console.log(map, 'max knot jump', jump);
+    const nightLeak = await page.evaluate(async (probe): Promise<number> => {
+      const sky = window.__ENGINE__!.ctx.get('sky'),
+        key = sky.sunLight,
+        beam = key.intensity,
+        hour = sky.hour;
+      try {
+        sky.hour = 0;
+        key.intensity = 1;
+        const a = await window.__MEASURE_FIELD__!(probe);
+        key.intensity = 0;
+        const b = await window.__MEASURE_FIELD__!(probe);
+        return Math.max(...a.slice(0, 3).map((v, k): number => Math.abs(v - b[k])));
+      } finally {
+        sky.hour = hour;
+        key.intensity = beam;
+      }
+    }, probes[0]);
+    assert.equal(nightLeak, 0, 'no indirect beam outside the daylight domain');
     const scans = await page.evaluate(
       async (map): Promise<{ min: number; max: number; step: number }[]> => {
         const hero = map === 'courtyard';

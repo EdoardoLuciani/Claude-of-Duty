@@ -1,7 +1,9 @@
 import { arrayReader } from './packed-planes.ts';
 import { HOURS, LOBES, SCATTER_BYTES } from './sky-transfer-grid.ts';
+import { GRID, NETWORK, type SolarField } from './solar-field.ts';
 
-export const VERSION = 8;
+export const VERSION = 8,
+  FIELD_VERSION = 11;
 export const HEADER = 20;
 // One RGBA16F table texel holds a word, so a word spans four clock knots.
 export const PATCH = 4,
@@ -12,7 +14,7 @@ export interface BounceCodec {
   gain: Float16Array;
   codes: Uint8Array;
 }
-export interface TransferField extends BounceCodec {
+interface TransferCharts {
   origin: Int32Array;
   hours: Float32Array;
   keys: Uint32Array;
@@ -24,6 +26,7 @@ export interface TransferField extends BounceCodec {
   sky: Uint8Array;
   scatter: Uint8Array;
 }
+export type TransferField = TransferCharts & (BounceCodec | SolarField);
 function interleave(data: Uint8Array, stride: number): ArrayBuffer {
   const out = new Uint8Array(data.length),
     n = data.length / stride;
@@ -39,10 +42,18 @@ export function readTransfer(bytes: Uint8Array): TransferField {
     clips = new Uint32Array(interleave(read(Uint8Array, header.getUint32(16, true) * 12), 12)),
     origin = read(Int32Array, 3),
     hours = read(Float32Array, HOURS);
-  const table = read(Float16Array, HOURS * WORDS),
-    gain = new Float16Array(interleave(read(Uint8Array, 2 * n), 2)),
-    codes = read(Uint8Array, n * PATCHES),
-    keys = read(Uint32Array, n),
+  const version = header.getUint32(4, true);
+  if (version !== VERSION && version !== FIELD_VERSION)
+    throw new Error('unsupported sky transfer version: ' + version);
+  const bounce =
+    version === FIELD_VERSION
+      ? { grid: read(Float16Array, GRID), network: read(Float16Array, NETWORK) }
+      : {
+          table: read(Float16Array, HOURS * WORDS),
+          gain: new Float16Array(interleave(read(Uint8Array, 2 * n), 2)),
+          codes: read(Uint8Array, n * PATCHES),
+        };
+  const keys = read(Uint32Array, n),
     depth = new Int16Array(interleave(read(Uint8Array, 2 * n), 2)),
     normals = read(Uint8Array, 2 * n),
     surface = read(Uint8Array, n),
@@ -75,8 +86,6 @@ export function readTransfer(bytes: Uint8Array): TransferField {
     support,
     sky,
     scatter,
-    table,
-    gain,
-    codes,
+    ...bounce,
   };
 }

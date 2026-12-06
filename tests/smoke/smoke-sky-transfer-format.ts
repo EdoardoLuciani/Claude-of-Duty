@@ -5,14 +5,27 @@ import { gunzipSync } from 'node:zlib';
 
 import { isRecord } from '../../src/core/guards.ts';
 import { PATCH, WORDS, PATCHES, type BounceCodec } from '../../src/core/sky-transfer-format.ts';
-import { SCATTER_BINS, decodeScatter } from '../../src/core/sky-transfer-grid.ts';
+import {
+  SCATTER_BINS,
+  SCATTER_BYTES,
+  LOBES,
+  decodeScatter,
+  encodeOct,
+  encodeScatter,
+} from '../../src/core/sky-transfer-grid.ts';
 import { chartKey, HOURS } from '../../src/core/sky-transfer-grid.ts';
+import { CONTROLS, fieldSites, solarPhase } from '../../src/core/solar-field.ts';
 import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import {
   transferInputs,
   validateTransfer,
   writeTransfer,
 } from '../../tools/lib/transfer-format.ts';
+import {
+  fieldControls,
+  fieldResponse,
+  fitSolarField,
+} from '../../tools/worldgen/solar-field-fit.ts';
 import { fitTransfer } from '../../tools/worldgen/transfer-codec.ts';
 
 const root = resolve(import.meta.dirname, '../..');
@@ -37,8 +50,15 @@ function knot(t: BounceCodec, row: number, h: number): number {
     z = t.codes[row * PATCHES + tile];
   return (t.gain[row] * t.table[(tile * WORDS + z) * PATCH + (h % PATCH)]) ** 2;
 }
+const controls = new Float32Array(CONTROLS),
+  condition = 'network' in t && fieldControls(t, fieldSites(t));
 function decodeBounce(node: number, hour: number): number {
   const { hours } = t;
+  if ('network' in t) {
+    assert(condition);
+    condition(node, controls);
+    return fieldResponse(controls, solarPhase(hour, hours));
+  }
   if (hour < hours[0] || hour > hours[HOURS - 1] || !t.gain[node]) return 0;
   const j = Math.max(
       1,
@@ -96,7 +116,7 @@ for (const j of [1, 60, HOURS - 1]) {
     hi = decodeBounce(bottom, b),
     mid = decodeBounce(bottom, (a + b) / 2);
   assert(mid >= Math.min(lo, hi) - 1e-10 && mid <= Math.max(lo, hi) + 1e-10, 'no overshoot');
-  if (j !== 60) assert(Math.abs(mid - (lo + hi) / 2) < 1e-9, 'linear end interval');
+  if (j !== 60 && !condition) assert(Math.abs(mid - (lo + hi) / 2) < 1e-9, 'linear end interval');
 }
 assert.equal(decodeBounce(bottom, 0), 0);
 // Exercise fitting/packing without tracing or a map-scale training pass.
@@ -129,3 +149,62 @@ for (let row = 0; row < count; row++) {
   );
 }
 assert(Math.sqrt(error / signal) < 0.01, 'reconstruct the shape, not just its integral');
+
+// Learn a small sided field. Omit entire positions AND hours. Neither the
+// preprocessing nor sparse grid updates may consume those solar targets.
+const n = 64,
+  chart = {
+    keys: new Uint32Array(n),
+    clips: new Uint32Array(),
+    depth: new Int16Array(n),
+    normals: new Uint8Array(2 * n),
+    surface: new Uint8Array(n),
+    support: new Uint16Array(n).fill(65535),
+    sky: new Uint8Array(n * 6 * LOBES),
+    scatter: new Uint8Array(n * SCATTER_BYTES),
+    curves: new Float32Array(n * HOURS),
+  };
+const trainRows = Uint32Array.from(chart.keys, (_, i): number => i).filter(
+    (i): boolean => (i >> 1) % 4 !== 1
+  ),
+  trainTimes = Array.from(t.hours, (_, j): number => j).filter((j): boolean => j % 4 !== 2),
+  scatter = new DataView(chart.scatter.buffer);
+for (let i = 0; i < n; i++) {
+  const x = i >> 1,
+    up = i % 2 === 0,
+    oct = encodeOct(0, up ? 1 : -1, 0);
+  chart.keys[i] = chartKey(up ? 2 : 3, 0, 4 * x, 0);
+  chart.normals[i] = oct & 255;
+  chart.normals[n + i] = oct >> 8;
+  encodeScatter(scatter, i, new Float64Array(SCATTER_BINS).fill(up ? 0.001 : 0.02));
+  for (let j = 0; j < HOURS; j++) {
+    const phase = solarPhase(t.hours[j], t.hours) / (CONTROLS - 1);
+    chart.curves[i * HOURS + j] =
+      ((up ? 0.035 : 0.22) + 0.002 * x) ** 2 * (0.1 + Math.sin(Math.PI * phase)) ** 2;
+  }
+}
+const options = { rows: trainRows, times: trainTimes, steps: 1200 };
+const model = fitSolarField(chart, t.hours, options),
+  predict = fieldControls(model, fieldSites(chart));
+let heldSSE = 0,
+  heldPower = 0;
+for (let i = 0; i < n; i++) {
+  predict(i, controls);
+  for (let j = 0; j < HOURS; j++) {
+    const q = i * HOURS + j;
+    if (!trainRows.includes(i) && !trainTimes.includes(j)) {
+      heldSSE += (fieldResponse(controls, solarPhase(t.hours[j], t.hours)) - chart.curves[q]) ** 2;
+      heldPower += chart.curves[q] ** 2;
+    }
+    if (!trainRows.includes(i) || !trainTimes.includes(j)) chart.curves[q] += 0.1;
+  }
+}
+assert(
+  Math.sqrt(heldSSE / heldPower) < 0.12,
+  'infer transport on both sides at unseen positions and times'
+);
+assert.deepEqual(
+  fitSolarField(chart, t.hours, options),
+  model,
+  'withheld labels cannot affect parameters'
+);
