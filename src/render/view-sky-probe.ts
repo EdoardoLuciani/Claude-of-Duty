@@ -18,7 +18,7 @@ import {
   StorageTexture,
   Vector3,
   type Node,
-  type Renderer,
+  type ComputeNode,
 } from 'three/webgpu';
 
 import type { StaticWorld } from '../physics/bvh.ts';
@@ -66,6 +66,7 @@ export class ViewSkyProbe {
   private beam = uniform(new Vector3());
   constructor(field: SkyTransfer, sky: SkySystem) {
     this.rays.type = this.cube.type = FloatType;
+    this.rays.generateMipmaps = this.cube.generateMipmaps = false;
     for (let i = 0; i < RAYS; i++) {
       const y = ((i + 0.5) * 2) / RAYS - 1,
         a = i * 2.399963229728653,
@@ -105,7 +106,7 @@ export class ViewSkyProbe {
   sample(normal: Node<'vec3'>): Node<'vec4'> {
     return lookup({ cube: texture(this.cube), n: normal }).toVec4();
   }
-  update(renderer: Renderer, w: StaticWorld, p: Vector3, sky: SkySystem): void {
+  prepare(work: ComputeNode[], w: StaticWorld, p: Vector3, sky: SkySystem): void {
     const dir = this.dir.copy(sky.sunLight.position).normalize(),
       h = this.hit,
       data = this.data;
@@ -169,8 +170,7 @@ export class ViewSkyProbe {
     this.hour = sky.hour;
     this.revision = sky.envRevision;
     beam.set(c.r, c.g, c.b).multiplyScalar(intensity);
-    void renderer.compute(this.gather);
-    void renderer.compute(this.integrate);
+    work.push(this.gather, this.integrate);
   }
   dispose(): void {
     this.gather.dispose();

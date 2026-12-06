@@ -5,6 +5,7 @@ import { BoxGeometry, Group, Matrix4, Mesh } from 'three';
 import { makeHitRecord } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
 import { HOURS } from '../../tools/lib/transfer-constants.ts';
+import { apertureSky } from '../../tools/worldgen/transfer-aperture.ts';
 import {
   emitterFootprints,
   makeAtlas,
@@ -94,3 +95,41 @@ assert(
   'only the across-slit directions are clipped'
 );
 assert((inside & 15) === 0, 'back-face exit may not prolong a receiver through the thin wall');
+
+// A horizontal slit much narrower than one degree. For the front-facing
+// receiver its projected solid angle is integral[z²/r⁴ dx dy]. Translate
+// the slit vertically: a fixed elevation lattice can miss it altogether.
+const room = new Group();
+function slab(x: number, y: number, z: number, w: number, h: number, d: number): void {
+  const mesh = new Mesh(new BoxGeometry(w, h, d));
+  mesh.position.set(x, y, z);
+  room.add(mesh);
+}
+slab(0, 1.5, 0, 3.01, 0.001, 3.01);
+slab(-1.5, 0, 0, 0.001, 3, 3.01);
+slab(1.5, 0, 0, 0.001, 3, 3.01);
+slab(0, 0, -1.5, 3.01, 3, 0.001);
+const slitY = 0.31,
+  gap = 0.006,
+  zFront = 1.5;
+slab(0, (slitY - 1.5) / 2, zFront, 3, slitY + 1.5, 0.0001);
+slab(0, (slitY + gap + 1.5) / 2, zFront, 3, 1.5 - slitY - gap, 0.0001);
+const aperture = apertureSky(makeRayTree(physicsFor(room).staticWorld)),
+  bins = new Float64Array(5 * 512);
+for (const y of [0, 0.06, 0.1]) {
+  assert(aperture(new Float32Array([0, y, 0, 0, 0, 1]), 0, bins));
+  let exact = 0,
+    mass = 0;
+  for (let i = 0; i < 256; i++) {
+    const x = 3 * ((i + 0.5) / 256 - 0.5);
+    exact +=
+      ((3 / 256) * gap * zFront ** 2) / (x * x + zFront ** 2 + (slitY + gap / 2 - y) ** 2) ** 2;
+  }
+  for (let k = 3; k < bins.length; k += 5) mass += bins[k];
+  assert(Math.abs(mass / exact - 1) < 0.025, `slit: ${mass} vs ${exact}`);
+}
+aperture(new Float32Array([0, 0, 0, 0, 0, -1]), 0, bins);
+assert(
+  bins.every((v): boolean => v === 0),
+  'closed hemisphere must not inherit the preceding sky fit'
+);

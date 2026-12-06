@@ -68,6 +68,17 @@ export interface Transfer extends TransferField {
 function check(ok: boolean, field: string): asserts ok {
   if (!ok) throw new Error(`invalid sky transfer ${field}`);
 }
+// Group equal-significance bytes from successive receivers for gzip.
+function columns(
+  data: Uint8Array | Float16Array | Int16Array | Uint16Array,
+  stride: number
+): Uint8Array {
+  const raw = new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
+    out = new Uint8Array(raw.length),
+    n = raw.length / stride;
+  for (let c = 0; c < stride; c++) for (let i = 0; i < n; i++) out[c * n + i] = raw[i * stride + c];
+  return out;
+}
 export function writeTransfer(t: Transfer): Buffer {
   const metadata = Buffer.from(JSON.stringify(t.inputs)),
     n = t.keys.length;
@@ -77,7 +88,9 @@ export function writeTransfer(t: Transfer): Buffer {
   header.writeUInt32LE(n, 8);
   header.writeUInt32LE(metadata.length, 12);
   // Store cone byte channels together for gzip. Five mantissa bits suffice for
-  // the positive cosine mass (<1.6% rounding); solid angle stays lossless.
+  // the positive cosine mass (<1.6% rounding). Relative precision also keeps
+  // narrow aperture solid angles for footprint selection without spending
+  // sixteen significant bits on large, well-resolved cones.
   const raw = t.sky.slice(),
     words = new Uint16Array(raw.buffer),
     packed = new Uint8Array(raw.length);
@@ -87,6 +100,9 @@ export function writeTransfer(t: Transfer): Buffer {
       largest = 3 * LOBES * i + 2;
     for (let k = 0; k < LOBES; k++) {
       const j = 3 * (i * LOBES + k) + 2;
+      const area = words[j - 1],
+        step = 2 ** Math.max(0, 26 - Math.clz32(area));
+      words[j - 1] = Math.min(65535, Math.floor(area / step) * step);
       words[j] = (words[j] + 16) & ~31;
       total += masses[j];
       if (words[j] > words[largest]) largest = j;
@@ -100,8 +116,19 @@ export function writeTransfer(t: Transfer): Buffer {
     }
   }
   for (let j = 2; j < words.length; j += 3) words[j] >>= 5;
-  for (let c = 0; c < 6; c++)
-    for (let j = 0; j < n * LOBES; j++) packed[c * n * LOBES + j] = raw[6 * j + c];
+  // Keep inactive cone directions together instead of repeating the same
+  // occupancy runs in each gzip byte plane. The mass already encodes the mask.
+  const count = n * LOBES;
+  let live = 0;
+  for (let j = 0; j < count; j++) if (words[3 * j + 2]) live++;
+  for (let c = 0; c < 6; c++) {
+    let used = 0,
+      empty = live;
+    for (let j = 0; j < count; j++) {
+      const slot = c >= 4 ? j : words[3 * j + 2] ? used++ : empty++;
+      packed[c * count + slot] = raw[6 * j + c];
+    }
+  }
   return packArrays([
     header,
     metadata,
@@ -114,17 +141,17 @@ export function writeTransfer(t: Transfer): Buffer {
     t.unit,
     t.gateScale,
     t.gateBias,
-    t.gain,
+    columns(t.gain, 2),
     t.context,
     t.exponent,
     t.coordinates,
     t.keys.map((key, i): number => key - (i ? t.keys[i - 1] : 0)),
-    t.depth,
+    columns(t.depth, 2),
     t.normals,
     t.surface,
-    t.support,
+    columns(t.support, 2),
     packed,
-    t.scatter,
+    columns(t.scatter, t.scatter.length / n),
   ]);
 }
 export function validateTransfer(bytes: Uint8Array, expected: TransferInputs): Transfer {

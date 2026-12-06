@@ -8,6 +8,7 @@ import { chartNodes, chartOrigin } from './transfer-charts.ts';
 import { type EmitterCurves, emitterCurves } from './transfer-curves.ts';
 import { runJobs, shareGeometry } from './transfer-jobs.ts';
 import { makeRayTree } from './transfer-ray-tree.ts';
+import { poolReflections } from './transfer-reconstruct.ts';
 import { shared } from './transfer-shared.ts';
 import { supportTracer } from './transfer-support.ts';
 
@@ -119,5 +120,7 @@ export async function sampleTransfer(
   log('estimate incident field');
   await runJobs({ ...job, final: true });
   log('direct sky and multiple-scattering gather');
-  return { keys, depth, normals, surface, support, sky, curves, scatter };
+  const field = { keys, depth, normals, surface, support, sky, curves, scatter };
+  poolReflections(field, cache.radiusSq, frames);
+  return field;
 }

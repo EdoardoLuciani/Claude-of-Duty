@@ -5,6 +5,7 @@ import {
   SCATTER_BYTES,
 } from '../../src/core/sky-transfer-grid.ts';
 import { HOURS, LOBES } from '../lib/transfer-constants.ts';
+import { apertureSky } from './transfer-aperture.ts';
 import { hitPatch, type AtlasLayout } from './transfer-atlas.ts';
 import type { EmitterCurves } from './transfer-curves.ts';
 import { incidentLookup, type IncidentCache } from './transfer-incident.ts';
@@ -61,6 +62,7 @@ function coneEncoder(out: DataView): (bins: Float64Array, row: number, rays: num
         const len = Math.hypot(bins[j], bins[j + 1], bins[j + 2]);
         for (let a = 0; a < 3; a++) unit[j + a] = bins[j + a] / len;
       }
+    s.fill(0); // A closed receiver must not inherit the preceding fit's lobes.
     if (active.length) {
       for (let k = 0; k < LOBES; k++) {
         let best = 0;
@@ -123,7 +125,8 @@ export function receiverTracer(
   cache: IncidentCache,
   final: boolean
 ): (row: number) => void {
-  const intersect = firstHit(tree, TRACE_RANGE),
+  const aperture = apertureSky(tree),
+    intersect = firstHit(tree, TRACE_RANGE),
     sparse = sphere(SPARSE),
     mid = sphere(2048),
     broad = sphere(4096),
@@ -135,6 +138,7 @@ export function receiverTracer(
     reflected = new Float64Array(SCATTER_BINS),
     scatterView = new DataView(rows.scatter.buffer),
     bins = new Float64Array(512 * 5),
+    apertureBins = new Float64Array(bins.length),
     sums = new Float64Array(HOURS),
     hit = { triangle: 0, distance: 0, back: false },
     xyz = [0, 0, 0],
@@ -308,6 +312,16 @@ export function receiverTracer(
         rows.scatter[o + (k >> 1)] |=
           Math.round(15 * Math.sqrt(reflected[k] / peak)) << ((k & 1) * 4);
     rows.curves.set(sums, row * HOURS);
-    cones(bins, row, rays);
+    if (
+      sky < 0.05 &&
+      (sky > 0 ||
+        (enclosed &&
+          (sums.some((v): boolean => v > MIN_BOUNCE) ||
+            reflected.some((v): boolean => v > MIN_BOUNCE)))) &&
+      rows.frames[6 * row + 4] > -0.999999 &&
+      aperture(rows.frames, 6 * row, apertureBins)
+    ) {
+      cones(apertureBins, row, 4 * Math.PI); // aperture moments already include solid angle
+    } else cones(bins, row, rays);
   };
 }

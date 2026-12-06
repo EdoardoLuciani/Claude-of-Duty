@@ -80,7 +80,6 @@ export class WorldSystem {
     this.root.name = 'world';
     this._xform = new THREE.Matrix4().fromArray(meta.transform);
     this._inv = this._xform.clone().invert();
-    this.renderSystem?.setSkyTransfer(skyBytes, this._inv);
     this.buildings = meta.buildings;
     this.spawnPoints = meta.spawns.map(
       (spawn): { position: THREE.Vector3; yaw: number; tag: string } => ({
@@ -164,6 +163,7 @@ export class WorldSystem {
     });
     for (const material of collisionPlaceholders) material.dispose();
     physics?.rebuildStatic();
+    this.renderSystem?.setSkyTransfer(skyBytes, this._inv);
 
     this._addLights(meta.lights);
     this._outage = { elapsed: -1 };

@@ -10,16 +10,13 @@ const NO_PRACTICALS: readonly never[] = [];
 type ViewLightingContext = Pick<EngineContext, 'camera' | 'scene' | 'viewScene' | 'get' | 'peek'>;
 type RenderLightingState = Pick<
   RenderSystem,
-  '_key' | 'indirect' | 'renderer' | 'viewSun' | 'viewPracticals' | '_viewLightPosition' | 'sunDir'
+  '_key' | 'viewSun' | 'viewPracticals' | '_viewLightPosition' | 'sunDir'
 >;
 
 /** Indirect radiance is gathered at the camera; the direct key receives world CSM per fragment. */
 export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingContext): void {
   const p = ctx.camera.position,
-    key = r._key,
-    f = r.indirect;
-  const physics = ctx.peek('physics');
-  if (physics) f.transfer?.view.update(r.renderer, physics.staticWorld, p, ctx.get('sky'));
+    key = r._key;
   ctx.viewScene.environmentIntensity = ctx.scene.environmentIntensity;
   r.viewSun.color.copy(key.color);
   r.viewSun.intensity = key.intensity;

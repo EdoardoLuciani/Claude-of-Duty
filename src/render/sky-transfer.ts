@@ -21,6 +21,7 @@ import {
   UnsignedIntType,
   Vector3,
   Vector4,
+  type ComputeNode,
   type Matrix4,
   type Node,
   type Renderer,
@@ -43,8 +44,10 @@ import {
   SCATTER_BINS,
   SCATTER_BYTES,
 } from '../core/sky-transfer-grid.ts';
+import type { StaticWorld } from '../physics/bvh.ts';
 import type { SkySystem } from '../sky/index.ts';
 import { chartSample, makeChartIndex } from './sky-transfer-charts.ts';
+import { chartGutters, type GutterCell } from './sky-transfer-gutters.ts';
 import { TransferVolume } from './sky-transfer-volume.ts';
 import { ViewSkyProbe } from './view-sky-probe.ts';
 
@@ -202,6 +205,7 @@ const resolveBounce = wgslFn(
 
 export class SkyTransfer {
   readonly view: ViewSkyProbe;
+  private readonly dispatch: ComputeNode[] = [];
   private readonly chart;
   private readonly volume;
   private readonly cones;
@@ -226,7 +230,7 @@ export class SkyTransfer {
   private revision = -1;
   private hour = NaN;
 
-  constructor(bytes: ArrayBuffer, inverse: Matrix4, sky: SkySystem) {
+  constructor(bytes: ArrayBuffer, inverse: Matrix4, sky: SkySystem, world?: StaticWorld) {
     const t = readTransfer(new Uint8Array(bytes)),
       n = t.keys.length;
     const local = inverse.clone();
@@ -236,10 +240,18 @@ export class SkyTransfer {
     this.mean = t.mean;
     this.table = projectClock(t);
     const access = skyAccess(t);
-    this.chart = plane(makeChartIndex(t, WIDTH, access));
+    this.chart = plane(
+      makeChartIndex(
+        t,
+        WIDTH,
+        access,
+        world ? chartGutters(t, world, local) : new Map<number, GutterCell[]>()
+      )
+    );
     this.features = features(t);
     this.cones = cones(t, sky.envEquirect.width, sky.envEquirect.height);
     this.resolved = new StorageTexture(WIDTH, height(2 * n));
+    this.resolved.generateMipmaps = this.sectors.generateMipmaps = false;
     this.resolved.type = FloatType;
     this.resolved.name = 'World sky irradiance and unit solar bounce';
     const env = texture(sky.envEquirect.texture);
@@ -301,7 +313,7 @@ export class SkyTransfer {
     );
     this.view = new ViewSkyProbe(this, sky);
   }
-  update(renderer: Renderer, sky: SkySystem): void {
+  update(renderer: Renderer, sky: SkySystem, world?: StaticWorld, camera?: Vector3): void {
     const h = this.hours,
       hour = sky.hour;
     let j = this.interval;
@@ -344,17 +356,19 @@ export class SkyTransfer {
     const liveChanged = hour !== this.hour || r !== beam.x || g !== beam.y || b !== beam.z;
     this.hour = hour;
     beam.set(r, g, b);
-    if (changed) void renderer.compute(this.bounceKernel);
+    const work = this.dispatch;
+    work.length = 0;
+    if (changed) work.push(this.bounceKernel);
     const skyChanged = this.revision !== sky.envRevision;
     if (skyChanged) {
       this.revision = sky.envRevision;
-      void renderer.compute(this.sectorKernel);
-      void renderer.compute(this.skyKernel);
+      work.push(this.sectorKernel, this.skyKernel);
     }
     if (skyChanged || changed || liveChanged) {
-      void renderer.compute(this.volume.copy);
-      void renderer.compute(this.volume.kernel);
+      work.push(this.volume.copy, this.volume.kernel);
     }
+    if (world && camera) this.view.prepare(work, world, camera, sky);
+    if (work.length) void renderer.compute(work);
   }
   sample(position: Node<'vec3'>, normal: Node<'vec3'>, ambient: Node<'vec3'>): Node<'vec4'> {
     const air = texture3D(this.volume.atlas);

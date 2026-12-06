@@ -179,6 +179,44 @@ try {
         'indirect barrier scan: ' + JSON.stringify(scan)
       );
       console.log('hero indirect-only barrier scan', scan);
+    } else {
+      const scans = await page.evaluate(async (): Promise<number[]> => {
+        window.__APPLY_SHOT__!('rangeReveal');
+        await window.__PUMP__!(3);
+        const image = new Image();
+        image.src = 'data:image/png;base64,' + (await window.__CAPTURE_INDIRECT__!(75000));
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(image, 0, 0);
+        // Stay on a single face, from the outer band into its measured centre.
+        return [
+          [845, 245, 160],
+          [908, 427, 70],
+          [713, 380, 36],
+        ].map(([x, y, h]): number => {
+          const data = ctx.getImageData(
+            Math.round((x * image.width) / 1280),
+            Math.round((y * image.height) / 720),
+            1,
+            Math.round((h * image.height) / 720)
+          ).data;
+          let lo = 255,
+            hi = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            lo = Math.min(lo, data[i]);
+            hi = Math.max(hi, data[i]);
+          }
+          return lo === 0 || hi === 255 ? 255 : hi - lo;
+        });
+      });
+      assert(
+        scans.every((v): boolean => v < 8),
+        'padded pillar and board faces: ' + scans.join(',')
+      );
+      console.log('reveal indirect-only face ranges', scans);
     }
     // Memoize expensive reference paths, never the renderer under test. Changes to
     // the transport, collision, albedos, probe, sky pixels or beam spend new paths.

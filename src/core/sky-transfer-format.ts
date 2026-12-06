@@ -1,7 +1,7 @@
 import { arrayReader } from './packed-planes.ts';
 import { HOURS, LOBES, SCATTER_BYTES } from './sky-transfer-grid.ts';
 
-export const VERSION = 4;
+export const VERSION = 5;
 export const HEADER = 16;
 export const COORDS = 32,
   CONTEXTS = 24,
@@ -41,6 +41,13 @@ const sharedBytes =
   4 * HOURS +
   2 * (HOURS + GRID * HOURS + CONTEXTS * (FEATURES + COORDS + GATES) + GATES) +
   CONTEXTS * FEATURES * GRID;
+function interleave(data: Uint8Array, stride: number): ArrayBuffer {
+  const out = new Uint8Array(data.length),
+    n = data.length / stride;
+  for (let c = 0; c < stride; c++)
+    for (let i = 0; i < n; i++) out[i * stride + c] = data[c * n + i];
+  return out.buffer;
+}
 export function readTransfer(bytes: Uint8Array): TransferField {
   const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (
@@ -69,20 +76,29 @@ export function readTransfer(bytes: Uint8Array): TransferField {
     unit = read(Float16Array, CONTEXTS * COORDS),
     gateScale = read(Float16Array, CONTEXTS * GATES),
     gateBias = read(Float16Array, GATES),
-    gain = read(Float16Array, n),
+    gain = new Float16Array(interleave(read(Uint8Array, 2 * n), 2)),
     context = read(Uint8Array, n),
     exponent = read(Int8Array, n),
     coordinates = read(Int8Array, n * COORDS),
     keys = read(Uint32Array, n),
-    depth = read(Int16Array, n),
+    depth = new Int16Array(interleave(read(Uint8Array, 2 * n), 2)),
     normals = read(Uint8Array, 2 * n),
     surface = read(Uint8Array, n),
-    support = read(Uint16Array, n),
+    support = new Uint16Array(interleave(read(Uint8Array, 2 * n), 2)),
     packed = read(Uint8Array, 6 * LOBES * n),
     sky = new Uint8Array(packed.length),
-    scatter = read(Uint8Array, n * SCATTER_BYTES);
-  for (let c = 0; c < 6; c++)
-    for (let j = 0; j < n * LOBES; j++) sky[6 * j + c] = packed[c * n * LOBES + j];
+    scatter = new Uint8Array(interleave(read(Uint8Array, n * SCATTER_BYTES), SCATTER_BYTES));
+  const count = n * LOBES;
+  let live = 0;
+  for (let j = 0; j < count; j++) if (packed[4 * count + j] | packed[5 * count + j]) live++;
+  for (let c = 0; c < 6; c++) {
+    let used = 0,
+      empty = live;
+    for (let j = 0; j < count; j++) {
+      const slot = c >= 4 ? j : packed[4 * count + j] | packed[5 * count + j] ? used++ : empty++;
+      sky[6 * j + c] = packed[c * count + slot];
+    }
+  }
   const words = new Uint16Array(sky.buffer);
   for (let j = 2; j < words.length; j += 3) words[j] <<= 5;
   for (let i = 1; i < n; i++) keys[i] += keys[i - 1];

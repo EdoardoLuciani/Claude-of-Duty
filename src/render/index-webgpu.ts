@@ -189,7 +189,13 @@ export class RenderSystem {
         }),
       fogCompute: this.q.volumetrics,
       warp: haze ? (node: Node<'vec4'>): Node<'vec4'> => haze.warpNode(node) : null,
-      afterDepth: haze ? (): boolean => haze.render(this.renderer, this.ctx.camera) : null,
+      afterDepth: (): void => {
+        // Queue lighting behind depth, before the opaque pass consumes it.
+        // Starting the GPU frame with a tiny probe pass starves the queue
+        // while Three walks the scene and prepares the first depth draws.
+        this._resolveIndirect();
+        haze?.render(this.renderer, this.ctx.camera);
+      },
       postPasses: this.passes,
     };
     this._graph = createWorldViewPipeline(
@@ -283,12 +289,20 @@ export class RenderSystem {
     this._key.updateMatrixWorld();
   }
 
+  private _resolveIndirect(): void {
+    this.indirect.transfer?.update(
+      this.renderer,
+      this.ctx.get('sky'),
+      this.ctx.peek('physics')?.staticWorld,
+      this.ctx.camera.position
+    );
+  }
+
   render(ctx: EngineContext): void {
     ctx.scene.traverseVisible(this._tagPrepassMesh);
     this._syncSun(ctx);
     const shadowNode = this._key.shadow.shadowNode;
     if (shadowNode instanceof StableCSMShadowNode) shadowNode.prepareCascades();
-    this.indirect.transfer?.update(this.renderer, ctx.get('sky'));
     updateViewLighting(this, ctx);
     ctx.viewScene.traverseVisible(this._tagViewMesh);
     const graph = this._getGraph();
@@ -370,7 +384,12 @@ export class RenderSystem {
     this._staticCasters = casters;
   }
   setSkyTransfer(bytes: ArrayBuffer, inverse: Matrix4): void {
-    this.indirect.transfer = new SkyTransfer(bytes, inverse, this.ctx.get('sky'));
+    this.indirect.transfer = new SkyTransfer(
+      bytes,
+      inverse,
+      this.ctx.get('sky'),
+      this.ctx.peek('physics')?.staticWorld
+    );
   }
   setEnvMap(texture: Texture): void {
     this.ctx.scene.environment = texture;
@@ -587,7 +606,7 @@ export class RenderSystem {
     // Hidden-variant hooks require this graph and its actual pass targets.
     this.ctx.scene.traverseVisible(this._tagPrepassMesh);
     this.ctx.viewScene.traverseVisible(this._tagViewMesh);
-    this.indirect.transfer?.update(this.renderer, this.ctx.get('sky'));
+    this._resolveIndirect();
     updateViewLighting(this, this.ctx);
     this._getGraph();
     const meter = this._meterPass;
