@@ -229,11 +229,15 @@ try {
     }
   }
   assert.deepEqual(errors, []);
-  for (const r of rows)
+  for (const r of rows) {
+    // The pier is the small-aperture holdout: correlated continuation paths
+    // once passed the general tolerance while losing the afternoon bounce.
+    const relative = r.probe === 'window pier' ? 0.08 : 0.15;
     assert(
-      Math.abs(r.runtime - r.reference) <= Math.max(2, 0.15 * r.reference) + r.ci95,
+      Math.abs(r.runtime - r.reference) <= Math.max(2, relative * r.reference) + r.ci95,
       `${r.probe} @ ${r.hour}: ${r.runtime} vs ${r.reference} lux`
     );
+  }
 } finally {
   await browser.close();
   stopDevServer(server);

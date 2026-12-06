@@ -149,7 +149,12 @@ export function receiverTracer(
   // cosine sampling cancels the Lambertian cosine and π at subsequent vertices.
   const randomDirs = sphere(8192);
   let invDistance = 0;
-  function gather(row: number, dirs: Float64Array, stride: number): number {
+  function gather(
+    row: number,
+    dirs: Float64Array,
+    stride: number,
+    stream = Math.imul(row + 1, 0x27d4eb2d)
+  ): number {
     let used = 0,
       sky = 0;
     const i = row * 6,
@@ -175,11 +180,7 @@ export function receiverTracer(
           vy = dy,
           vz = dz,
           throughput = cos;
-        // Common directions on neighbouring sheets reduce noise in *differences*
-        // without averaging across contacts. Keep the two pass streams distinct.
-        let seed =
-          Math.imul((j >>> 2) + 1, 0x9e3779b1) ^
-          (final ? 0x85ebca77 : Math.imul(row + 1, 0x27d4eb2d));
+        let seed = Math.imul((j >>> 2) + 1, 0x9e3779b1) ^ stream;
         for (let bounce = 0; ; bounce++) {
           px += hit.distance * vx;
           py += hit.distance * vy;
@@ -283,7 +284,16 @@ export function receiverTracer(
       const pilot = cache.pilot[row] & 3;
       enclosed = pilot === 3;
       rays = pilot >= 2 ? DENSE : pilot === 1 ? MID : SPARSE;
-      sky = gather(row, rays === DENSE ? dense : rays === MID ? broad : sparse, enclosed ? 2 : 4);
+      // Neighbours with the same continuation stream can all miss the same
+      // small opening. Pooling or interpolating those estimates won't recover
+      // its light. In enclosed cells, continue every cache miss and scramble
+      // by chart address so the pooled samples have independent directions.
+      sky = gather(
+        row,
+        rays === DENSE ? dense : rays === MID ? broad : sparse,
+        enclosed ? 1 : 4,
+        Math.imul(enclosed ? cache.keys[row] : 1, 0x85ebca77)
+      );
     } else {
       sky = gather(row, sparse, 2);
       const visibility = (sky * 4 * Math.PI) / SPARSE,
