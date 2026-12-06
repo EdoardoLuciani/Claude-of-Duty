@@ -116,10 +116,9 @@ export async function interiorLighting(sceneLux: number): Promise<{
         16
       );
       const metres = new Float16Array(depth.buffer, depth.byteOffset, depth.byteLength / 2);
-      for (let j = 0; j < metres.length; j += 4) {
-        if (!(metres[j] > 0)) throw Error('pier depth should not see sky');
-        wallDepth = Math.max(wallDepth, metres[j]);
-      }
+      // Zero depth is sky, which the caller's bound rejects as see-through.
+      for (let j = 0; j < metres.length; j += 4)
+        wallDepth = Math.max(wallDepth, metres[j] > 0 ? metres[j] : Infinity);
       let sum = 0,
         sumSq = 0;
       for (let j = 0; j < last.length; j++) {

@@ -260,9 +260,9 @@ Graph order: opaque depth/normal/velocity → GTAO/world lighting → world TAA 
 fog/haze → separate transparent-black, non-MSAA first-person pass → low-health
 effects → exposure → bloom → AgX → optional LUT. Bloom thresholds capped highlights
 at full resolution and downsamples them with luminance weighting. It blurs before
-reducing each octave, then combines the Gaussian levels into a halo that is
-bilinearly upsampled before tone mapping. A coarse box mip must not imprint its
-texel shape on the halo.
+reducing each octave and reconstructs the coarse Gaussian levels with a cubic
+filter so their texel grid does not show through. The combined quarter-resolution
+halo is bilinearly upsampled before tone mapping.
 Exposure works without a LUT.
 First-person depth/history never merges with world depth/history or world haze.
 View-pass context identity prevents camera-specialized environment cache sharing.
