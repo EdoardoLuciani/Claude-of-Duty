@@ -210,20 +210,11 @@ ladders. The offline world validator checks provenance, the content-hashed filen
 navigation digest, format, records and imported links. Baked walking components must match the
 imported mesh.
 
-Both bundles publish `assets.sky`, an offline diffuse-transfer field bound to the cooked
-collision, level transform, authored sky configuration, baker sources/version and celestial site/date.
-A world rebuild reuses this product when those inputs still match. Its sparse surface charts
-retain facing, depth layer, normal and material, with finer samples at openings and overhangs.
-The planned #1034 resolver uses the normals, surface IDs and depths to reject incompatible planes
-and layers rather than interpolating through a wall.
-SKYT v3 stores upper-sky cones and one whole-day Hyper32-H code per receiver for one diffuse
-solar bounce, independent of sky radiance and key color. The offline trace cache binds geometry,
-chart selection, sampling sources and solar path, but not the map's codec rate or trainer.
-Retraining reuses the same unit-key curves. The resolver can fold the shared grid and context
-projections for four neighboring knots once when the clock bracket changes. Each receiver then
-unpacks one latent, evaluates six gates and a short readout at those knots, and interpolates
-nonnegative radiance with monotone Hermite slopes (linear in the two end intervals, zero
-outside daylight). There is no per-pixel network, window selection, air probe or moon transfer. The world validator checks the product; the game does not load it.
+Both bundles publish `assets.sky`, an offline diffuse-transfer field on sided surface charts.
+Each receiver stores upper-sky cones and one whole-day code for a diffuse solar bounce against
+a shared map network. The trace cache binds the cooked collision, level transform, chart
+selection, sampling sources, celestial site and sampled solar path. Changing the codec reuses
+the traced curves and cones, not the encoded asset.
 
 Optional world-space range station and target-face markers come from the loaded manifest via
 `WorldQueries`; runtime range and FX code do not import
