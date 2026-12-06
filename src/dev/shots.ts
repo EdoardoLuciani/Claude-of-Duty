@@ -85,6 +85,48 @@ function poseADS(e: Engine): void {
 
 const SHOTS: Record<string, ShotDefinition> = {
   // ---- environment / lighting ----
+  stairLane: {
+    pos: [-3.097, 1.7, 13.376],
+    look: [-3.376, 2.3, 16.205],
+    fov: 72,
+    time: 16.5,
+    doc: 'Exterior stair flight and landing.',
+  },
+  balconyLip: {
+    pos: [-0.495, 1.45, 28.464],
+    look: [1.307, 3.3, 29.907],
+    fov: 72,
+    time: 16.5,
+    doc: 'Facing up at the balcony edge.',
+  },
+  rangeHurdle: {
+    pos: [-11, 1.3, 1.4],
+    look: [-13.5, 0.6, -1.6],
+    fov: 72,
+    time: 16.5,
+    doc: 'Training concrete hurdle and apron.',
+  },
+  rangeTrestles: {
+    pos: [-10, 1.7, -5],
+    look: [-14, 1, -10],
+    fov: 72,
+    time: 16.5,
+    doc: 'Training trestle sides, rails and narrow decks.',
+  },
+  rangeReveal: {
+    pos: [-12.65, 7.8, -18],
+    look: [-12.8, 7.9, -21.9],
+    fov: 72,
+    time: 16.5,
+    doc: 'Shuttered practice facade and deep window reveal.',
+  },
+  rangeApron: {
+    pos: [4, 1.35, 5.2],
+    look: [1.2, 2.6, 10.5],
+    fov: 72,
+    time: 16.5,
+    doc: 'Pavilion posts, counter and canopy edge from the apron.',
+  },
   canopyNoon: {
     ...pavilionCamera,
     time: 12,
@@ -330,6 +372,7 @@ function shotRenderInfo(engine: Engine): {
 
 declare global {
   interface Window {
+    __CAPTURE_INDIRECT__?: (whiteLux: number) => Promise<string>;
     __MEASURE_FIELD__?: (sample: LuxSample) => Promise<number[]>;
     __MEASURE_LUX__?: (sample: LuxSample) => Promise<number>;
     __SHOTS__?: typeof SHOTS;
@@ -503,6 +546,8 @@ export function installShotApi(
 
   const pump = window.__PUMP__;
   if (capture && lockstep) {
+    window.__CAPTURE_INDIRECT__ = async (whiteLux): Promise<string> =>
+      (await import('./indirect-capture.ts')).captureIndirect(engine, whiteLux);
     window.__MEASURE_FIELD__ = async (sample): Promise<number[]> =>
       (await import('./lux-meter.ts')).measureField(engine, sample);
     window.__MEASURE_LUX__ = async (sample): Promise<number> =>

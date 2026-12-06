@@ -1,8 +1,6 @@
 import { wgsl, wgslFn } from 'three/tsl';
 
 import type { TransferField } from '../core/sky-transfer-format.ts';
-import { LOBES } from '../core/sky-transfer-grid.ts';
-import { REFLECTANCE } from '../physics/diffuse-reflectance.ts';
 import { volumeShader } from './sky-transfer-volume.ts';
 
 // Immutable open-addressed index, below 50% occupancy. One texel contains the full
@@ -12,30 +10,18 @@ function hash(k: number): number {
   k = Math.imul(k ^ (k >>> 15), 0x846ca68b);
   return (k ^ (k >>> 16)) >>> 0;
 }
-export function makeChartIndex(t: TransferField, width: number): Uint32Array {
+export function makeChartIndex(t: TransferField, width: number, access: Uint8Array): Uint32Array {
   const n = t.keys.length,
     size = Math.max(width, 2 ** Math.ceil(Math.log2(2 * n))),
-    out = new Uint32Array(size * 4),
-    areas = new Uint16Array(t.sky.buffer);
+    out = new Uint32Array(size * 4);
   for (let i = 0; i < n; i++) {
     const key = t.keys[i];
     let slot = hash(key) & (size - 1);
     while (out[slot * 4 + 1]) slot = (slot + 1) & (size - 1);
-    let area = 0;
-    for (let k = 0; k < LOBES; k++) area += areas[(i * LOBES + k) * 3 + 1];
     out[slot * 4] = key;
     out[slot * 4 + 1] = i + 1;
     out[slot * 4 + 2] = (t.depth[i] & 65535) | (t.normals[i] << 16) | (t.normals[n + i] << 24);
-    // Fraction of the unobstructed upper sky seen by this oriented hemisphere.
-    let x = t.normals[i] / 127.5 - 1,
-      z = t.normals[n + i] / 127.5 - 1;
-    const y = 1 - Math.abs(x) - Math.abs(z);
-    if (y < 0) [x, z] = [(1 - Math.abs(z)) * Math.sign(x), (1 - Math.abs(x)) * Math.sign(z)];
-    const potential = 1 - Math.acos(y / Math.hypot(x, y, z)) / Math.PI;
-    out[slot * 4 + 3] =
-      Math.round(Math.min(255, area / (257 * Math.max(0.001, potential)))) |
-      (Math.round(255 * REFLECTANCE[t.surface[i]]) << 8) |
-      (t.support[i] << 16);
+    out[slot * 4 + 3] = access[i] | (t.support[i] << 16);
   }
   return out;
 }
@@ -54,41 +40,48 @@ const find = wgsl(`fn chartFind(chart: texture_2d<u32>, face: i32, layer: i32, u
   }
 }`);
 
-const support = wgsl(`fn chartSupports(packed:u32,delta:vec2f)->bool {
-  let q=vec2u((packed>>select(16u,20u,delta.x>0.0))&15u,(packed>>select(24u,28u,delta.y>0.0))&15u);
-  return all((q==vec2u(15u)) | (abs(delta)*14.0 <= vec2f(q)+0.05));
-}`);
-// Interpolate compatible receivers, projecting each corner onto the fragment's
-// tangent plane before choosing its layer. Black irradiance is a valid result.
+// Weights reach zero *before* a sample's measured tangent support ends. A
+// boolean depth/support test changes the entire normalized stencil at once.
+const tapType = wgsl(`struct ReceiverTap { light:vec4f, weight:f32 }`);
 const gather = wgsl(
-  `fn chartTap(chart:texture_2d<u32>, field:texture_2d<f32>, face:i32, coord:vec2i,
-      expected:f32,uv:vec2f,n:vec3f,basis:vec4f,sun:vec3f)->vec4f {
-    let layer=i32(floor(expected+0.5));
-    let entry=chartFind(chart,face,layer,coord);
-    let miss=vec4f(0,0,0,-1);
-    if(entry.y==0u){return miss;}
-    if(!chartSupports(entry.w,uv-vec2f(coord)*0.25)){return vec4f(0,0,0,-2);}
-    let z=f32(layer)+f32(i32(entry.z<<16u)>>16u)/32767.0;
-    if(abs(z-expected)>0.06){return miss;}
-    var oct=vec2f(f32((entry.z>>16u)&255u),f32(entry.z>>24u))/127.5-1;
-    let ny=1-abs(oct.x)-abs(oct.y);
-    if(ny<0){oct=(1-abs(oct.yx))*select(vec2f(1),vec2f(-1),oct<vec2f(0));}
-    if(dot(normalize(vec3f(oct.x,ny,oct.y)),n)<0.8){return miss;}
-    let i=(entry.y-1u)*2u;
-    let width=textureDimensions(field).x;
-    let at=vec2u(i%width,i/width);
-    let sky=textureLoad(field,at,0).rgb;
-    let bounce=dot(textureLoad(field,at+vec2u(1,0),0),basis);
-    return vec4f(sky+sun*max(0.0,bounce),f32(entry.w&255u)/255.0);
-  }`,
-  [find, support]
+  `fn layerTap(chart:texture_2d<u32>,field:texture_3d<f32>,depth:u32,face:i32,coord:vec2i,layer:i32,
+ expected:f32,uv:vec2f,n:vec3f)->ReceiverTap {
+ let e=chartFind(chart,face,layer,coord);let miss=ReceiverTap(vec4f(0),0);
+ if(e.y==0u){return miss;}
+ let z=f32(layer)+f32(i32(e.z<<16u)>>16u)/32767.0;
+ let dz=abs(z-expected);if(dz>=.06){return miss;}
+ let delta=uv-vec2f(coord)*.25;
+ let q=vec2u((e.w>>select(16u,20u,delta.x>0))&15u,(e.w>>select(24u,28u,delta.y>0))&15u);
+ let end=vec2f(q)+.05;let support=select(1-smoothstep(max(end-.65,vec2f(0)),end,14*abs(delta)),vec2f(1),q==vec2u(15));
+ var oct=vec2f(f32((e.z>>16u)&255u),f32(e.z>>24u))/127.5-1;
+ let ny=1-abs(oct.x)-abs(oct.y);
+ if(ny<0){oct=(1-abs(oct.yx))*select(vec2f(1),vec2f(-1),oct<vec2f(0));}
+ let w=(1-smoothstep(.035,.06,dz))*support.x*support.y*smoothstep(.80,.90,dot(normalize(vec3f(oct.x,ny,oct.y)),n));
+ if(w<=0){return miss;}
+ let i=e.y-1u;let dims=textureDimensions(field);
+ let at=vec3u(i%dims.x,(i/dims.x)%dims.y,depth+i/(dims.x*dims.y));
+ let E=textureLoad(field,at,0).rgb;
+ return ReceiverTap(vec4f(E,f32(e.w&255u)/255),w);
+}`,
+  [tapType, find]
 );
-
-const volume = wgsl(volumeShader, [find, support]);
+const tap = wgsl(
+  `fn chartTap(chart:texture_2d<u32>,field:texture_3d<f32>,depth:u32,face:i32,coord:vec2i,
+ expected:f32,uv:vec2f,n:vec3f)->ReceiverTap {
+ let layer=i32(floor(expected+.5));let a=layerTap(chart,field,depth,face,coord,layer,expected,uv,n);
+ // The query plane, not the receiver, can cross the integer layer boundary.
+ let dy=expected-f32(layer);if(abs(dy)<.44){return a;}
+ let b=layerTap(chart,field,depth,face,coord,layer+select(-1,1,dy>0),expected,uv,n);
+ let w=a.weight+b.weight;if(w==0){return a;}
+ return ReceiverTap((a.light*a.weight+b.light*b.weight)/w,min(w,1.0));
+}`,
+  [gather]
+);
+const volume = wgsl(volumeShader);
 
 export const chartSample = wgslFn(
-  `fn chartSample(chart: texture_2d<u32>, field: texture_2d<f32>,
-    p: vec3f, n: vec3f, worldNormal: vec3f, basis: vec4f, sun: vec3f, ambient: vec3f) -> vec4f {
+  `fn chartSample(air:texture_3d<f32>,s:sampler,origin:vec3f,depth:u32,chart: texture_2d<u32>,
+    p: vec3f, n: vec3f, worldNormal: vec3f, ambient: vec3f) -> vec4f {
   let a = abs(n);
   var axis = select(0u, 1u, a.y > a.x);
   if (a.z > a[axis]) { axis = 2u; }
@@ -104,36 +97,38 @@ export const chartSample = wgslFn(
   let fine=vec2i(floor(uv*2.0));
   let f=fract(uv*2.0);
   let cc=2*fine+vec2i(1);
-  let centre=chartTap(chart,field,face,cc,p[axis]-dot(vec2f(cc)*0.25-uv,slope),uv,worldNormal,basis,sun);
-  let micro=centre.w>=0.0;
-  let cw=select(0.0,1-2*max(abs(f.x-.5),abs(f.y-.5)),micro);
-  var taps:array<vec4f,4>;var loaded:array<bool,4>;
-  var sum=cw*centre;var w=cw;
+  let centre=chartTap(chart,air,depth,face,cc,p[axis]-dot(vec2f(cc)*0.25-uv,slope),uv,worldNormal);
+  let cw=(1-2*max(abs(f.x-.5),abs(f.y-.5)))*centre.weight;
+  var taps:array<ReceiverTap,4>;var loaded:array<bool,4>;
+  var sum=cw*centre.light;var w=cw;
   for(var j=0;j<4;j++){
     let corner=vec2i(j&1,j>>1);let coord=fine+corner;
-    let b=select(1-f,f,corner!=vec2i(0));let weight=select(b.x*b.y,max(0.0,b.x+b.y-1),micro);
+    let b=select(1-f,f,corner!=vec2i(0));let weight=mix(b.x*b.y,max(0.0,b.x+b.y-1),centre.weight);
     if(weight<=0.0){continue;}
     let expected=p[axis]-dot(vec2f(coord)*0.5-uv,slope);
-    var tap=chartTap(chart,field,face,2*coord,expected,uv,worldNormal,basis,sun);
-    if(!micro && tap.w == -1.0 && any((coord&vec2i(1))!=vec2i(0))){
-      let cf=vec2f(coord)*0.5-vec2f(base);var cs=vec4f(0);var cw=0.0;
+    let t=chartTap(chart,air,depth,face,2*coord,expected,uv,worldNormal);
+    sum+=weight*t.weight*t.light;w+=weight*t.weight;
+    if(t.weight<1.0 && any((coord&vec2i(1))!=vec2i(0))){
+      let cf=vec2f(coord)*0.5-vec2f(base);var cs=vec4f(0);var coverage=0.0;
       for(var k=0;k<4;k++){
         let ck=vec2i(k&1,k>>1);let cb=select(1-cf,cf,ck!=vec2i(0));let c=cb.x*cb.y;
         if(c<=0.0){continue;}
         let cg=base+ck;
         if(!loaded[k]){
-          taps[k]=chartTap(chart,field,face,4*cg,p[axis]-dot(vec2f(cg)-uv,slope),uv,worldNormal,basis,sun);
+          taps[k]=chartTap(chart,air,depth,face,4*cg,p[axis]-dot(vec2f(cg)-uv,slope),uv,worldNormal);
           loaded[k]=true;
         }
-        if(taps[k].w>=0.0){cs+=c*taps[k];cw+=c;}
+        cs+=c*taps[k].weight*taps[k].light;coverage+=c*taps[k].weight;
       }
-      if(cw>0){tap=cs/cw;}
+      let ow=weight*(1-t.weight)*smoothstep(.5,1.0,coverage);
+      sum+=ow*cs;w+=ow*coverage;
     }
-    if(tap.w>=0){sum+=weight*tap;w+=weight;}
   }
-  if(w>0.0001){return sum/w;}
-  // Gather in the free half-space rather than on the trim/wall intersection.
-  return chartVolume(chart,field,p+0.18*n,n,basis,sun,ambient);
+  if(w>=.125){return sum/w;}
+  // The trilinear footprint spans a cell on either side. Keep its centre
+  // a cell into the receiving hemisphere rather than sampling through plaster.
+  let free=chartVolume(air,s,p+n,origin,depth,n,ambient);
+  return mix(free,sum/max(w,.000001),smoothstep(0,.125,w));
 }`,
-  [gather, volume]
+  [tap, volume]
 );

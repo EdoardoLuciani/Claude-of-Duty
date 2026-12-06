@@ -12,7 +12,7 @@ export interface LuxSample {
 }
 
 /** Read the world shader's incident irradiance before material, AO, direct lights or exposure.
- * A negative ambient sentinel distinguishes missing chart coverage from a lit sample. */
+ * A negative ambient sentinel distinguishes locations outside the field from a lit sample. */
 export async function measureField(
   engine: Engine,
   { position, normal = [0, 1, 0] }: LuxSample

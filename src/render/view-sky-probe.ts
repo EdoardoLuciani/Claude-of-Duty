@@ -1,5 +1,6 @@
 import {
   Fn,
+  If,
   globalId,
   ivec2,
   texture,
@@ -80,14 +81,14 @@ export class ViewSkyProbe {
         n = textureLoad(h, ivec2(x, 1)),
         d = textureLoad(h, ivec2(x, 2)).xyz;
       const ambient = skyLookup({ env, s: env, d }).toVec3();
-      const indirect = field.sample(p.xyz, n.xyz, ambient.mul(Math.PI)).rgb;
-      const L = indirect.add(this.beam.mul(n.w)).mul(p.w.div(Math.PI));
-      const open = p.w.lessThan(0).and(d.y.greaterThan(0));
-      textureStore(
-        this.rays,
-        ivec2(x, 0),
-        vec4(open.select(ambient, p.w.lessThan(0).select(vec3(0), L)), open.toFloat())
-      );
+      If(p.w.lessThan(0), (): void => {
+        const open = d.y.greaterThan(0);
+        textureStore(this.rays, ivec2(x, 0), vec4(open.select(ambient, vec3(0)), open.toFloat()));
+      }).Else((): void => {
+        const indirect = field.sample(p.xyz, n.xyz, ambient.mul(Math.PI)).rgb;
+        const L = indirect.add(this.beam.mul(n.w)).mul(p.w.div(Math.PI));
+        textureStore(this.rays, ivec2(x, 0), vec4(L, 0));
+      });
     })()
       .compute(RAYS)
       .setName('Gather camera incident radiance');

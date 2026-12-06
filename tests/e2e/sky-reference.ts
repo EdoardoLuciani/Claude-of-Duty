@@ -142,6 +142,44 @@ try {
     );
     assert(jump < 0.001, `solar knot jump: ${jump}`);
     console.log(map, 'max knot jump', jump);
+    if (map === 'courtyard') {
+      // Stay inside the single planar face of the concrete barrier on the left.
+      // The old column/PMREM switch cut this scan line with a >50-code step.
+      const scan = await page.evaluate(
+        async (): Promise<{ step: number; min: number; max: number }> => {
+          window.__APPLY_SHOT__!('hero');
+          await window.__PUMP__!(3);
+          const image = new Image();
+          image.src = 'data:image/png;base64,' + (await window.__CAPTURE_INDIRECT__!(40000));
+          await image.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const ctx = canvas.getContext('2d')!;
+          ctx.drawImage(image, 0, 0);
+          const line = ctx.getImageData(
+            Math.round(image.width * 0.05),
+            Math.round((image.height * 570) / 720),
+            Math.round(image.width * 0.04),
+            1
+          ).data;
+          let min = 255,
+            max = 0,
+            step = 0;
+          for (let i = 0; i < line.length; i += 4) {
+            min = Math.min(min, line[i]);
+            max = Math.max(max, line[i]);
+            if (i > 0) step = Math.max(step, Math.abs(line[i] - line[i - 4]));
+          }
+          return { min, max, step };
+        }
+      );
+      assert(
+        scan.min > 0 && scan.max < 255 && scan.step <= 4,
+        'indirect barrier scan: ' + JSON.stringify(scan)
+      );
+      console.log('hero indirect-only barrier scan', scan);
+    }
     // Memoize expensive reference paths, never the renderer under test. Changes to
     // the transport, collision, albedos, probe, sky pixels or beam spend new paths.
     const digest = createHash('sha256')
