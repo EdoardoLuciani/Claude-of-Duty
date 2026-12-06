@@ -104,7 +104,6 @@ export class RenderSystem {
     source: PointLight | null;
     score: number;
   }>;
-  _fogFrame: UniformNode<'float', number> = uniform(0);
   declare _cascadeReceiver: ReturnType<typeof createCascadeReceiver>;
   declare depthTexture: Texture | null;
   declare hdrRt: RenderTarget;
@@ -184,7 +183,6 @@ export class RenderSystem {
           invProj: uniform(this.ctx.camera.projectionMatrixInverse),
           camWorld: uniform(this.ctx.camera.matrixWorld),
           camPos: uniform(this.ctx.camera.position),
-          frame: this._fogFrame,
           visibility: this.q.volumetrics ? this._cascadeReceiver.visibility : undefined,
         }),
       fogCompute: this.q.volumetrics,
@@ -301,8 +299,6 @@ export class RenderSystem {
     updateViewLighting(this, ctx);
     ctx.viewScene.traverseVisible(this._tagViewMesh);
     const graph = this._getGraph();
-    // Idle native rAF/compile activity must not advance capture fog noise.
-    this._fogFrame.value = ctx.time.frame;
     // Gain from the preceding frame's adaptation, fixed for all draws and its meter sample.
     graph.preGain.value = this._exposure;
     this.renderer.setRenderTarget(null);

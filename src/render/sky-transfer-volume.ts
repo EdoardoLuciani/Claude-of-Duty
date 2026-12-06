@@ -1,85 +1,10 @@
 import { Fn, globalId, ivec2, ivec3, texture, textureLoad, textureStore, vec4 } from 'three/tsl';
-import {
-  DataTexture,
-  HalfFloatType,
-  Storage3DTexture,
-  Vector3,
-  type Node,
-  type StorageTexture,
-} from 'three/webgpu';
+import { HalfFloatType, Storage3DTexture, type Node, type StorageTexture } from 'three/webgpu';
 
 import type { TransferField } from '../core/sky-transfer-format.ts';
-import { chartCoords, CLIPPED, SCATTER_BINS } from '../core/sky-transfer-grid.ts';
-import { REFLECTANCE } from '../physics/diffuse-reflectance.ts';
-import { WIDTH, height, plane, transferTexel } from './sky-transfer-plane.ts';
-
-const columnKey = (x: number, z: number): number => (x + 256) * 1024 + z + 256;
-
-// Uncharted geometry samples a continuous air field. Bind the two vertical lobes
-// at FIXED lattice sites, not at the moving fragment: renormalizing the last
-// surviving chart column and then switching to PMREM makes rectangles on props.
-function bindings(
-  t: TransferField,
-  access: Uint8Array
-): { ids: DataTexture; w: number; h: number; d: number; origin: Vector3 } {
-  const lo = [Infinity, Infinity, Infinity],
-    hi = [-Infinity, -Infinity, -Infinity];
-  const columns = new Map<number, number[]>();
-  const depths = new Float32Array(t.keys.length);
-  for (let i = 0; i < t.keys.length; i++) {
-    const { face, layer, u: qu, v: qv } = chartCoords(t.keys[i]),
-      axis = face >> 1,
-      u = qu / 4,
-      v = qv / 4;
-    const dep = layer + t.depth[i] / 32767;
-    depths[i] = dep;
-    const p = axis === 1 ? [u, dep, v] : axis === 0 ? [dep, v, u] : [u, v, dep];
-    for (let d = 0; d < 3; d++) {
-      lo[d] = Math.min(lo[d], Math.floor(p[d]));
-      hi[d] = Math.max(hi[d], Math.ceil(p[d]));
-    }
-    if (t.surface[i] & CLIPPED || axis !== 1 || u % 1 || v % 1) continue;
-    const id = columnKey(u, v);
-    let col = columns.get(id);
-    if (!col) {
-      col = [];
-      columns.set(id, col);
-    }
-    col.push(i);
-  }
-  const [nx, h, d] = hi.map((v, j): number => 1 + v - lo[j]),
-    w = nx + (nx % 2);
-  const links = new Uint32Array(WIDTH * height(w * h * d) * 4);
-  for (let z = 0; z < d; z++)
-    for (let x = 0; x < w; x++) {
-      const col = columns.get(columnKey(x + lo[0], z + lo[2]));
-      if (!col) continue;
-      for (let y = 0; y < h; y++) {
-        const height = y + lo[1] + 0.5;
-        let below = -Infinity,
-          above = Infinity,
-          f = -1,
-          c = -1;
-        for (const i of col) {
-          const dep = depths[i];
-          if (dep <= height && dep > below) {
-            below = dep;
-            f = t.keys[i] >>> 29 === 2 ? i : -1;
-          }
-          if (dep > height && dep < above) {
-            above = dep;
-            c = t.keys[i] >>> 29 === 3 ? i : -1;
-          }
-        }
-        const o = 4 * ((z * h + y) * w + x);
-        links[o] = f + 1;
-        links[o + 1] = c + 1;
-        if (f >= 0) links[o + 2] = access[f] | (Math.round(255 * REFLECTANCE[t.surface[f]]) << 8);
-        if (c >= 0) links[o + 3] = access[c];
-      }
-    }
-  return { ids: plane(links), w, h, d, origin: new Vector3(lo[0], lo[1] + 0.5, lo[2]) };
-}
+import { SCATTER_BINS } from '../core/sky-transfer-grid.ts';
+import type { airGrid } from './sky-transfer-air-grid.ts';
+import { transferTexel } from './sky-transfer-plane.ts';
 
 /** Filtered upper/lower air lobes + point-sampled surface irradiance in one binding. */
 export class TransferVolume {
@@ -93,11 +18,11 @@ export class TransferVolume {
     t: TransferField,
     field: StorageTexture,
     sectors: StorageTexture,
-    access: Uint8Array,
+    grid: ReturnType<typeof airGrid>,
     basis: Node<'vec4'>,
     sun: Node<'vec3'>
   ) {
-    const { ids, w, h, d, origin } = bindings(t, access);
+    const { ids, w, h, d, origin } = grid;
     this.origin = origin;
     this.depth = d;
     this.ids = ids;
@@ -164,9 +89,34 @@ export class TransferVolume {
     this.ids.dispose();
   }
 }
-export const volumeShader = `fn chartVolume(air:texture_3d<f32>,s:sampler,p:vec3f,origin:vec3f,depth:u32,n:vec3f,ambient:vec3f)->vec4f {
- let dims=vec3f(textureDimensions(air));let hi=vec3f(dims.x,dims.y*.5,f32(depth))-1;
- let q=p-origin;let c=clamp(q,vec3f(0),hi);let uv=(c+.5)/dims;
- let sky=mix(textureSampleLevel(air,s,uv+vec3f(0,.5,0),0),textureSampleLevel(air,s,uv,0),.5+.5*n.y);
+export const volumeShader = `fn chartVolume(air:texture_3d<f32>,s:sampler,chart:texture_2d<u32>,offset:u32,p:vec3f,origin:vec3f,depth:u32,n:vec3f,ambient:vec3f)->vec4f {
+ let dims=textureDimensions(air);let size=vec3u(dims.x,dims.y/2u,depth);
+ let q=p-origin;let c=clamp(q,vec3f(0),vec3f(size-1u));let base=vec3u(floor(c));
+ let at=(base.z*size.y+base.y)*size.x+base.x;
+ let stride=textureDimensions(chart).x;
+ let word=offset+at/4u;
+ let guard=textureLoad(chart,vec2u(word%stride,word/stride),0)[at%4u];
+ let blend=.5+.5*n.y;var sky:vec4f;
+ if((guard&0x80000000u)==0u){
+   let uv=(c+.5)/vec3f(dims);
+   sky=mix(textureSampleLevel(air,s,uv+vec3f(0,.5,0),0),textureSampleLevel(air,s,uv,0),blend);
+ }else{
+   let f=fract(c);var sum=vec4f(0);var mass=0.0;
+   for(var k=0u;k<8u;k++){
+     let corner=vec3u(k&1u,(k>>1u)&1u,k>>2u);let upper=corner!=vec3u(0);
+     let b=select(1-f,f,upper);let w=b.x*b.y*b.z;if(w==0.0){continue;}
+     let site=base+corner;let i=(site.z*size.y+site.y)*size.x+site.x;
+     let j=offset+i/4u;let g=textureLoad(chart,vec2u(j%stride,j/stride),0)[i%4u];
+     let shifts=vec3u(5,15,25)-5u*corner;
+     let limit=vec3f(vec3u(31)-((vec3u(g)>>shifts)&vec3u(31)))/30.0;
+     // Renormalize on this side of the sheet. A soft distance penalty avoids
+     // switching to outdoor ambient if every corner of a thin gap is clipped.
+     let over=abs(f-vec3f(corner))-limit;
+     let weight=w*exp2(-min(100.0,200.0*max(0.0,max(over.x,max(over.y,over.z)))));
+     let up=textureLoad(air,site,0);let down=textureLoad(air,site+vec3u(0,size.y,0),0);
+     sum+=weight*mix(down,up,blend);mass+=weight;
+   }
+   sky=sum/mass;
+ }
  return mix(sky,vec4f(ambient,1),smoothstep(0,1,length(c-q)));
 }`;

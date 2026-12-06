@@ -16,7 +16,6 @@ import {
   max,
   min,
   mix,
-  screenCoordinate,
   screenUV,
   smoothstep,
   texture,
@@ -29,7 +28,7 @@ import type { ConstNode, JoinNode, VarNode } from 'three/webgpu';
 
 import { preGain } from '../render/pre-gain.ts';
 import { skHG, SK_PI } from './atmosphere-tsl.ts';
-import { skIGN, skVal3 } from './noise.ts';
+import { skVal3 } from './noise.ts';
 
 /** World fog marches shadowed inscatter and composites per-channel analytic transmittance before
  * the first-person pass. TAA resolves upstream; fog owns no temporal history.
@@ -59,9 +58,7 @@ export interface VolumetricBuildOptions {
   camWorld?: Node<'mat4'>;
   camPos?: Node<'vec3'>;
   visibility?: ((worldPos: Node<'vec3'>, noise?: Node<'float'>) => Node<'float'>) | undefined;
-  frame?: Node<'float'>;
   uv?: Node<'vec2'>;
-  coordinate?: Node<'vec2'>;
   /** Precomputed marched inscatter (e.g. upsampled); replaces the per-pixel march. */
   inscatter?: Node<'vec3'>;
   /** Return only the marched inscatter, not the composited colour. */
@@ -79,9 +76,7 @@ export function createVolumetricNodes(
     camWorld,
     camPos,
     visibility,
-    frame,
     uv,
-    coordinate,
     inscatter,
     inscatterOnly,
   }: VolumetricBuildOptions) => Node<'vec3'>;
@@ -192,9 +187,7 @@ export function createVolumetricNodes(
     camWorld = cameraWorldMatrix,
     camPos = cameraPosition,
     visibility,
-    frame = float(0),
     uv = screenUV,
-    coordinate = screenCoordinate,
     inscatter: inscatterInput,
     inscatterOnly = false,
   }: VolumetricBuildOptions): Node<'vec3'> {
@@ -231,10 +224,6 @@ export function createVolumetricNodes(
           const phase = skFogInscatterPhase(cosKey).toVar();
           const ambient = skFogAmbient(cosKey).mul(uFog2.z).toVar();
           if (march) {
-            const dith = skIGN(coordinate.add(frame.mul(5.588238))).toVar();
-            // Static per-pixel shadow-filter rotation is also invariant over the
-            // march. Passing it in prevents a callback from rebuilding it per step.
-            const shadowNoise = visibility ? skIGN(coordinate).toVar('fogShadowNoise') : null;
             // Explicit variables keep both expensive cloud taps outside Loop.
             // Build them only for the marched path, not analytic-only quality.
             const cloudNear = skCloudShadow(camPos.xz, uKeyDir).toVar();
@@ -243,25 +232,23 @@ export function createVolumetricNodes(
             const T = float(1).toVar();
             const prev = float(0).toVar();
             Loop(steps, ({ i }): void => {
-              const f = i.toFloat().add(dith).div(steps);
-              const t = dist
-                .mul(
-                  f
-                    .mul(f)
-                    .mul(float(3).sub(f.mul(2)))
-                    .mul(0.35)
-                )
-                .add(dist.mul(f.mul(f).mul(f)).mul(0.65));
-              const dt = t.sub(prev).toVar();
-              prev.assign(t);
+              // Integrate complete segments. The previous jittered endpoint left a
+              // different length of unintegrated air in every half-res pixel.
+              const f = i.toFloat().add(1).div(steps);
+              // Same near-dense partition: 0.35 * smoothstep(f) + 0.65 * f³.
+              const end = f.mul(f).mul(f.oneMinus().mul(0.05).add(1));
+              const dt = end.sub(prev).mul(dist).toVar();
+              const mid = prev.add(end).mul(0.5).toVar();
+              prev.assign(end);
               If(dt.greaterThan(1e-5), (): void => {
+                const t = dist.mul(mid);
                 const wp = camPos.add(dir.mul(t));
                 const dens = skFogDensity(wp);
                 If(dens.greaterThan(1e-4), (): void => {
                   const sigmaS = uFog.x.mul(dens).mul(skFogNearRamp(t));
                   const sigmaE = max(1e-7, uFog2.x.mul(dens));
-                  let vis = mix(cloudNear, cloudFar, f);
-                  if (visibility) vis = vis.mul(visibility(wp, shadowNoise ?? undefined));
+                  let vis = mix(cloudNear, cloudFar, mid);
+                  if (visibility) vis = vis.mul(visibility(wp, float(0)));
                   // Ambient occlusion proxy: a shadowed sample sees far less sky.
                   const ambOcc = float(0.42).add(vis.mul(0.58));
                   const j = uKeyIrr.mul(vis.mul(phase)).add(ambient.mul(ambOcc));
