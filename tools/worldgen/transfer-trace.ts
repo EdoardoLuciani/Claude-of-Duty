@@ -1,14 +1,21 @@
+import {
+  SCATTER_AZ,
+  SCATTER_Y,
+  SCATTER_BINS,
+  SCATTER_BYTES,
+} from '../../src/core/sky-transfer-grid.ts';
 import { HOURS, LOBES } from '../lib/transfer-constants.ts';
 import { hitPatch, type AtlasLayout } from './transfer-atlas.ts';
 import type { EmitterCurves } from './transfer-curves.ts';
+import { incidentLookup, type IncidentCache } from './transfer-incident.ts';
 import type { Receivers } from './transfer-jobs.ts';
 import { firstHit, type RayTree } from './transfer-ray-tree.ts';
 
 const TRACE_RANGE = 1000;
 const SMALL_APERTURE = Math.PI / 8;
 const MIN_BOUNCE = 1e-5;
-const SPARSE = 2048;
-const DENSE = 32768;
+const SPARSE = 1024;
+const DENSE = 12288;
 /** Equal-solid-angle Fibonacci quadrature, ordered by octant and angular tile
  * for cache locality. Reordering changes neither directions nor their weights. */
 function sphere(rays: number): Float64Array {
@@ -110,23 +117,45 @@ export function receiverTracer(
   tree: RayTree,
   atlas: AtlasLayout,
   palette: EmitterCurves,
-  rows: Receivers
+  rows: Receivers,
+  normals: Float32Array,
+  reflectance: Float32Array,
+  cache: IncidentCache,
+  final: boolean
 ): (row: number) => void {
   const intersect = firstHit(tree, TRACE_RANGE),
     sparse = sphere(SPARSE),
+    mid = sphere(2048),
+    broad = sphere(4096),
     dense = sphere(DENSE);
-  const weights = new Float64Array(palette.values.length / HOURS),
-    touched = new Uint32Array(DENSE),
+  const base = palette.values.length / HOURS,
+    lookup = final ? incidentLookup(cache, rows.frames) : null;
+  const weights = new Float64Array(base + cache.keys.length),
+    touched = new Uint32Array(weights.length),
+    reflected = new Float64Array(SCATTER_BINS),
+    scatterView = new DataView(rows.scatter.buffer),
     bins = new Float64Array(512 * 5),
     sums = new Float64Array(HOURS),
     hit = { triangle: 0, distance: 0, back: false },
     xyz = [0, 0, 0],
     cones = coneEncoder(new DataView(rows.sky.buffer, rows.sky.byteOffset, rows.sky.byteLength));
-  function gather(row: number, rays: number, dirs: Float64Array): number {
+  // Sample the rendering equation in reverse. Direct sky and the first solar
+  // reflection use every primary ray. Continue a stratified subset at hits;
+  // cosine sampling cancels the Lambertian cosine and π at subsequent vertices.
+  const randomDirs = new Float32Array(3 * 8192);
+  for (let i = 0; i < 8192; i++) {
+    const y = (i + 0.5) / 4096 - 1,
+      r = Math.sqrt(1 - y * y),
+      a = 2.399963229728653 * i;
+    randomDirs.set([r * Math.cos(a), y, r * Math.sin(a)], 3 * i);
+  }
+  function gather(row: number, rays: number, dirs: Float64Array, stride: number): number {
     sums.fill(0);
     bins.fill(0);
+    reflected.fill(0);
     let used = 0,
-      sky = 0;
+      sky = 0,
+      invDistance = 0;
     const i = row * 6,
       f = rows.frames,
       x = f[i],
@@ -143,14 +172,77 @@ export function receiverTracer(
         cos = nx * dx + ny * dy + nz * dz;
       if (cos <= 0) continue;
       if (intersect(x, y, z, dx, dy, dz, hit)) {
-        xyz[0] = x + hit.distance * dx;
-        xyz[1] = y + hit.distance * dy;
-        xyz[2] = z + hit.distance * dz;
-        const patch = hitPatch(atlas, hit.triangle, xyz, hit.back),
-          id = patch < 0 ? -1 : palette.index[patch];
-        if (id >= 0) {
-          if (weights[id] === 0) touched[used++] = id;
-          weights[id] += cos * area;
+        if (!final) invDistance += cos / Math.max(0.01, hit.distance);
+        let px = x,
+          py = y,
+          pz = z,
+          vx = dx,
+          vy = dy,
+          vz = dz,
+          throughput = cos * area;
+        // Decorrelate adjacent receivers; reconstruction then averages independent paths.
+        let seed = Math.imul((j >>> 2) + 1, 0x9e3779b1) ^ Math.imul(row + 1, 0x85ebca77);
+        for (let bounce = 0; ; bounce++) {
+          px += hit.distance * vx;
+          py += hit.distance * vy;
+          pz += hit.distance * vz;
+          xyz[0] = px;
+          xyz[1] = py;
+          xyz[2] = pz;
+          const tr = hit.triangle,
+            patch = hitPatch(atlas, tr, xyz, hit.back),
+            id = patch < 0 ? -1 : palette.index[patch];
+          if (id >= 0) {
+            if (weights[id] === 0) touched[used++] = id;
+            weights[id] += throughput;
+          }
+          if (bounce === 0) {
+            if ((j >>> 2) % stride !== 0) break;
+            throughput *= stride;
+          }
+          throughput *= reflectance[tr];
+          const sign = hit.back ? -1 : 1,
+            hx = sign * normals[3 * tr],
+            hy = sign * normals[3 * tr + 1],
+            hz = sign * normals[3 * tr + 2];
+          if (lookup) {
+            const next = lookup(px, py, pz, hx, hy, hz);
+            if (next >= 0) {
+              const id = base + next;
+              if (weights[id] === 0) touched[used++] = id;
+              weights[id] += throughput / Math.PI;
+              break;
+            }
+          }
+          seed = Math.imul(seed ^ (seed >>> 16), 0x21f0aaad);
+          seed = Math.imul(seed ^ (seed >>> 15), 0x735a2d97);
+          seed ^= seed >>> 15;
+          if (bounce >= 2) {
+            if (seed >= 0) break;
+            throughput *= 2;
+          }
+          const k = 3 * ((seed >>> 12) & 8191);
+          // Normal plus uniform sphere direction, normalized, is cosine distributed.
+          vx = hx + randomDirs[k];
+          vy = hy + randomDirs[k + 1];
+          vz = hz + randomDirs[k + 2];
+          const inv = 1 / Math.sqrt(vx * vx + vy * vy + vz * vz);
+          vx *= inv;
+          vy *= inv;
+          vz *= inv;
+          px += hx * 0.001;
+          py += hy * 0.001;
+          pz += hz * 0.001;
+          if (!intersect(px, py, pz, vx, vy, vz, hit)) {
+            if (vy > 0) {
+              const az = Math.atan2(vz, vx) / (2 * Math.PI) + 0.5;
+              const bin =
+                (Math.floor(az * SCATTER_AZ) % SCATTER_AZ) +
+                SCATTER_AZ * Math.min(SCATTER_Y - 1, Math.floor(vy * SCATTER_Y));
+              reflected[bin] += throughput;
+            }
+            break;
+          }
         }
       } else if (dy > 0) {
         const b = dirs[j + 3] * 5;
@@ -166,18 +258,55 @@ export function receiverTracer(
       const id = touched[k],
         w = weights[id];
       weights[id] = 0;
-      const p = id * HOURS;
-      for (let h = 0; h < HOURS; h++) sums[h] += w * palette.values[p + h];
+      if (id < base) {
+        const p = id * HOURS;
+        for (let h = 0; h < HOURS; h++) sums[h] += w * palette.values[p + h];
+      } else {
+        const r = id - base,
+          p = r * HOURS;
+        for (let h = 0; h < HOURS; h++) sums[h] += w * cache.curves[p + h];
+        for (let b = 0; b < SCATTER_BINS; b++) reflected[b] += w * cache.sky[r * SCATTER_BINS + b];
+      }
     }
+    // Irradiance changes fastest near contacts. Bound cache reuse by the
+    // cosine-weighted harmonic hit distance (Ward's irradiance-cache radius).
+    if (!final) cache.radiusSq[row] = Math.min(0.7, (0.15 * Math.PI) / (area * invDistance)) ** 2;
     return sky * area;
   }
   return (row): void => {
-    const sky = gather(row, SPARSE, sparse);
-    const rays =
-      sky < SMALL_APERTURE && (sky > 0 || sums.some((v): boolean => v > MIN_BOUNCE))
-        ? DENSE
-        : SPARSE;
-    if (rays === DENSE) gather(row, rays, dense);
+    const sky = gather(row, SPARSE, sparse, final ? 4 : 2);
+    if (!final) {
+      const budget =
+        sky < 0.05 &&
+        Math.max(...sums) < 0.015 &&
+        (sky > 0 || sums.some((v): boolean => v > MIN_BOUNCE))
+          ? 2048
+          : SPARSE;
+      if (budget > SPARSE) gather(row, budget, mid, 2);
+      // Keep the full incident sky at a hit: not just the reflected part.
+      for (let b = 0; b < 512; b++) {
+        const y = (Math.floor(b / 32) + 0.5) / 16,
+          a = ((b % 32) + 16) % 32;
+        reflected[Math.floor(y * SCATTER_Y) * SCATTER_AZ + Math.floor((a * SCATTER_AZ) / 32)] +=
+          bins[5 * b + 3] * ((4 * Math.PI) / budget);
+      }
+      cache.sky.set(reflected, row * SCATTER_BINS);
+      cache.curves.set(sums, row * HOURS);
+      return;
+    }
+    const refine = sky < SMALL_APERTURE && (sky > 0 || sums.some((v): boolean => v > MIN_BOUNCE));
+    const enclosed = sky < 0.05 && Math.max(...sums) < 0.015;
+    // A closed sky hemisphere may still see a thin sunlit strip on the ground.
+    // A bright noon peak alone does not make its sunset response well-sampled.
+    const rays = refine ? (sky < 0.05 ? DENSE : 4096) : SPARSE;
+    if (refine) gather(row, rays, rays === DENSE ? dense : broad, enclosed ? 2 : 4);
+    const peak = Math.max(...reflected),
+      o = row * SCATTER_BYTES;
+    scatterView.setFloat16(o + SCATTER_BYTES - 2, peak, true);
+    if (peak > 0)
+      for (let k = 0; k < SCATTER_BINS; k++)
+        rows.scatter[o + (k >> 1)] |=
+          Math.round(15 * Math.sqrt(reflected[k] / peak)) << ((k & 1) * 4);
     rows.curves.set(sums, row * HOURS);
     cones(bins, row, rays);
   };

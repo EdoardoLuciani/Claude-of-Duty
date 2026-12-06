@@ -107,6 +107,27 @@ const SHOTS: Record<string, ShotDefinition> = {
   },
   moon: { ...openCamera, time: 1.5, doc: 'Open-sky moon key on the sleeve.' },
   bulbRoom: { ...bulbRoomCamera, time: 1.5, doc: 'Night interior directly below a bulb.' },
+  roomFloorClose: {
+    pos: [7.16, 1.5, 35.98],
+    look: [5.88, 0.35, 36.95],
+    fov: 70,
+    time: 16.5,
+    doc: 'Deep floor and wall junction, half-metre chart inspection.',
+  },
+  ceilingDay: {
+    pos: [7.16, 1.5, 35.98],
+    look: [6.6, 3.25, 35.15],
+    fov: 80,
+    time: 12,
+    doc: 'Interior ceiling, facing away from the sky.',
+  },
+  windowPier: {
+    pos: [11.32, 1.6, 32.85],
+    look: [13.43, 1.85, 32.41],
+    fov: 70,
+    time: 16.5,
+    doc: 'Close-up of interior wall beside the window.',
+  },
   roomDay: { ...bulbRoomCamera, time: 16.5, doc: 'Same interior in daylight.' },
   streetFacade: {
     pos: [5.05, 1.72, 27.41],
@@ -309,6 +330,7 @@ function shotRenderInfo(engine: Engine): {
 
 declare global {
   interface Window {
+    __MEASURE_FIELD__?: (sample: LuxSample) => Promise<number[]>;
     __MEASURE_LUX__?: (sample: LuxSample) => Promise<number>;
     __SHOTS__?: typeof SHOTS;
     __APPLY_SHOT__?: (name: string, options?: unknown) => ShotResult;
@@ -481,6 +503,8 @@ export function installShotApi(
 
   const pump = window.__PUMP__;
   if (capture && lockstep) {
+    window.__MEASURE_FIELD__ = async (sample): Promise<number[]> =>
+      (await import('./lux-meter.ts')).measureField(engine, sample);
     window.__MEASURE_LUX__ = async (sample): Promise<number> =>
       (await import('./lux-meter.ts')).measureLux(engine, pump, sample);
   }

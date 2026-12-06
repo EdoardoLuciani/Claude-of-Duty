@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
 import { isRecord } from '../../src/core/guards.ts';
+import { SCATTER_BINS, SCATTER_BYTES } from '../../src/core/sky-transfer-grid.ts';
 import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import { chartKey, HOURS, LOBES } from '../../tools/lib/transfer-constants.ts';
 import {
@@ -79,9 +80,24 @@ function decodeBounce(node: number, hour: number): number {
 
 // Both faces of the pitched canopy at (1,9) occupy one depth layer. An unsigned
 // centre sample cannot represent both the lit ceiling and the dark roof.
-const top = t.keys.indexOf(chartKey(2, 4, 2, 18));
-const bottom = t.keys.indexOf(chartKey(3, 4, 2, 18));
+const top = t.keys.indexOf(
+  chartKey(2, 4 - t.origin[1], 4 * (1 - t.origin[0]), 4 * (9 - t.origin[2]))
+);
+const bottom = t.keys.indexOf(
+  chartKey(3, 4 - t.origin[1], 4 * (1 - t.origin[0]), 4 * (9 - t.origin[2]))
+);
 assert(top >= 0 && bottom >= 0);
+// A uniform unit sky still illuminates the underside through the apron, even
+// with the solar beam extinguished. Integrate the actual packed coefficients.
+const o = bottom * SCATTER_BYTES,
+  scale = new DataView(t.scatter.buffer).getFloat16(o + SCATTER_BYTES - 2, true);
+let reflected = 0;
+for (let k = 0; k < SCATTER_BINS; k++)
+  reflected += scale * (((t.scatter[o + (k >> 1)] >> ((k & 1) * 4)) & 15) / 15) ** 2;
+assert(
+  reflected > 0.1 && reflected < Math.PI,
+  'down-facing receiver has reflected sky, not a constant floor'
+);
 assert(Math.abs((t.depth[top] - t.depth[bottom]) / 32767 - 0.11045) < 0.001);
 assert(
   Math.abs(4.32419 * decodeBounce(bottom, 12) - 0.381021) < 0.06,

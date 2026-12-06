@@ -90,6 +90,24 @@ for (const target of [0.001, 100000]) {
   assert.ok(Math.abs(step) < 0.3);
 }
 
+// The sensor limit cannot depend on the hour outside. A shaded room can ask
+// for more than the former daylight limit; the darkest scene still saturates
+// at the existing night sensor limit, rather than lifting its mesopic key.
+for (const [luminance, expected] of [
+  [1e-9, 128000],
+  [1e-4, null],
+] as const) {
+  const r = fixture<RenderSystem>({
+    _meterReady: false,
+    _meterPass: fixture<NonNullable<RenderSystem['_meterPass']>>({
+      sample: (): Promise<number> => Promise.resolve(luminance),
+    }),
+  });
+  await RenderSystem.prototype._meter.call(r);
+  if (expected) assert.equal(r._exposureTarget, expected);
+  else assert(r._exposureTarget > 5 && r._exposureTarget < 128000);
+}
+
 // Zero owned directional light is authoritative: no daytime fallback.
 const skyLights = new SkySystem();
 const { sunLight: sun, moonLight: moon } = skyLights;

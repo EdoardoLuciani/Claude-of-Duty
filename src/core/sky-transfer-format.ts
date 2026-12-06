@@ -1,7 +1,7 @@
 import { arrayReader } from './packed-planes.ts';
-import { HOURS, LOBES } from './sky-transfer-grid.ts';
+import { HOURS, LOBES, SCATTER_BYTES } from './sky-transfer-grid.ts';
 
-export const VERSION = 3;
+export const VERSION = 4;
 export const HEADER = 16;
 export const COORDS = 32,
   CONTEXTS = 24,
@@ -25,15 +25,19 @@ export interface Codes {
   coordinates: Int8Array;
 }
 export interface TransferField extends Network, Codes {
+  origin: Int32Array;
   hours: Float32Array;
   keys: Uint32Array;
   depth: Int16Array;
   normals: Uint8Array;
   surface: Uint8Array;
+  support: Uint16Array;
   sky: Uint8Array;
+  scatter: Uint8Array;
 }
-const nodeBytes = 4 + 2 + 2 + 1 + 6 * LOBES + 2 + 1 + 1 + COORDS;
+const nodeBytes = 4 + 2 + 2 + 1 + 2 + 6 * LOBES + SCATTER_BYTES + 2 + 1 + 1 + COORDS;
 const sharedBytes =
+  12 +
   4 * HOURS +
   2 * (HOURS + GRID * HOURS + CONTEXTS * (FEATURES + COORDS + GATES) + GATES) +
   CONTEXTS * FEATURES * GRID;
@@ -56,6 +60,7 @@ export function readTransfer(bytes: Uint8Array): TransferField {
   )
     throw new Error('invalid sky transfer dimensions');
   const read = arrayReader(bytes, at),
+    origin = read(Int32Array, 3),
     hours = read(Float32Array, HOURS);
   const mean = read(Float16Array, HOURS),
     grid = read(Float16Array, GRID * HOURS),
@@ -72,14 +77,25 @@ export function readTransfer(bytes: Uint8Array): TransferField {
     depth = read(Int16Array, n),
     normals = read(Uint8Array, 2 * n),
     surface = read(Uint8Array, n),
-    sky = read(Uint8Array, 6 * LOBES * n);
+    support = read(Uint16Array, n),
+    packed = read(Uint8Array, 6 * LOBES * n),
+    sky = new Uint8Array(packed.length),
+    scatter = read(Uint8Array, n * SCATTER_BYTES);
+  for (let c = 0; c < 6; c++)
+    for (let j = 0; j < n * LOBES; j++) sky[6 * j + c] = packed[c * n * LOBES + j];
+  const words = new Uint16Array(sky.buffer);
+  for (let j = 2; j < words.length; j += 3) words[j] <<= 5;
+  for (let i = 1; i < n; i++) keys[i] += keys[i - 1];
   return {
     hours,
+    origin,
     keys,
     depth,
     normals,
     surface,
+    support,
     sky,
+    scatter,
     mean,
     grid,
     projection,

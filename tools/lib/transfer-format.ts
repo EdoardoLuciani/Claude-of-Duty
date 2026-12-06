@@ -76,9 +76,36 @@ export function writeTransfer(t: Transfer): Buffer {
   header.writeUInt32LE(VERSION, 4);
   header.writeUInt32LE(n, 8);
   header.writeUInt32LE(metadata.length, 12);
+  // Store cone byte channels together for gzip. Five mantissa bits suffice for
+  // the positive cosine mass (<1.6% rounding); solid angle stays lossless.
+  const raw = t.sky.slice(),
+    words = new Uint16Array(raw.buffer),
+    packed = new Uint8Array(raw.length);
+  const masses = new Float16Array(raw.buffer);
+  for (let i = 0; i < n; i++) {
+    let total = 0,
+      largest = 3 * LOBES * i + 2;
+    for (let k = 0; k < LOBES; k++) {
+      const j = 3 * (i * LOBES + k) + 2;
+      words[j] = (words[j] + 16) & ~31;
+      total += masses[j];
+      if (words[j] > words[largest]) largest = j;
+    }
+    // Independent rounding of a fully open receiver can exceed the cosine
+    // hemisphere integral. Spend the last quantization step downwards.
+    while (total > Math.PI + 0.005) {
+      const old = masses[largest];
+      words[largest] -= 32;
+      total -= old - masses[largest];
+    }
+  }
+  for (let j = 2; j < words.length; j += 3) words[j] >>= 5;
+  for (let c = 0; c < 6; c++)
+    for (let j = 0; j < n * LOBES; j++) packed[c * n * LOBES + j] = raw[6 * j + c];
   return packArrays([
     header,
     metadata,
+    t.origin,
     t.hours,
     t.mean,
     t.grid,
@@ -91,11 +118,13 @@ export function writeTransfer(t: Transfer): Buffer {
     t.context,
     t.exponent,
     t.coordinates,
-    t.keys,
+    t.keys.map((key, i): number => key - (i ? t.keys[i - 1] : 0)),
     t.depth,
     t.normals,
     t.surface,
-    t.sky,
+    t.support,
+    packed,
+    t.scatter,
   ]);
 }
 export function validateTransfer(bytes: Uint8Array, expected: TransferInputs): Transfer {

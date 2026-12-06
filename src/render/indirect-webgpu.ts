@@ -1,13 +1,6 @@
 import type { Material } from 'three';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
-import {
-  mix,
-  negateOnBackSide,
-  normalWorldGeometry,
-  positionWorld,
-  renderGroup,
-  uniform,
-} from 'three/tsl';
+import { mix, negateOnBackSide, normalWorldGeometry, positionWorld } from 'three/tsl';
 import { EnvironmentNode, MeshStandardNodeMaterial, Node } from 'three/webgpu';
 
 import type { EngineContext } from '../core/context.ts';
@@ -30,14 +23,13 @@ class IndirectEnvironmentNode extends EnvironmentNode {
     const context = builder.context;
     if (!isLightingContext(context)) throw new Error('[render] missing native lighting context');
     const coat = context.lightingModel.clearcoatRadiance;
-    if (this.view) {
-      context.iblIrradiance.mulAssign(f.viewVisibility);
-      context.radiance.mulAssign(f.viewVisibility);
-      coat?.mulAssign(f.viewVisibility);
-    } else if (f.transfer) {
-      const field = f.transfer
-        .sample(positionWorld, negateOnBackSide(normalWorldGeometry), context.iblIrradiance)
-        .toVar();
+    if (f.transfer) {
+      const n = negateOnBackSide(normalWorldGeometry);
+      const field = (
+        this.view
+          ? f.transfer.view.sample(n)
+          : f.transfer.sample(positionWorld, n, context.iblIrradiance)
+      ).toVar();
       context.iblIrradiance.assign(field.rgb);
       const access = field.a,
         local = field.rgb.mul(1 / Math.PI);
@@ -63,7 +55,6 @@ function isLightingContext(value: unknown): value is LightingNodeContext {
 }
 export class IndirectLighting {
   transfer: SkyTransfer | null = null;
-  viewVisibility = uniform(1).setGroup(renderGroup);
   private _patches = new Map<MeshStandardNodeMaterial, () => void>();
   constructor(private readonly ctx: Pick<EngineContext, 'viewCamera'>) {}
   patch(material: Material | null | undefined): void {

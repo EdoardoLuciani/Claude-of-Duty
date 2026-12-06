@@ -99,12 +99,6 @@ export class RenderSystem {
   declare sunDir: Vector3;
   viewSun: DirectionalLight = new DirectionalLight(0xffffff, 0);
   _viewLightPosition: Vector3 = new Vector3();
-  _viewVisibilityFrame: number | null = null;
-  _viewProbePosition: Vector3 = new Vector3(Infinity, Infinity, Infinity);
-  _viewProbeWorld: unknown = null;
-  _viewProbeVersion: number = -1;
-  _viewSkyVisibility: number = 1;
-  declare _viewSkyDirections: Vector3[];
   declare viewPracticals: Array<{
     light: PointLight;
     source: PointLight | null;
@@ -143,12 +137,6 @@ export class RenderSystem {
     this.viewSun.name = 'ow-view-world-key';
     this.viewSun.castShadow = true;
     this.viewSun.shadow.shadowNode = this._cascadeReceiver.visibility(positionWorld, 0);
-    this._viewSkyDirections = Array.from({ length: VIEW_LIGHTING.skySamples }, (_, i): Vector3 => {
-      const y = (i + 0.5) / VIEW_LIGHTING.skySamples;
-      const radius = Math.sqrt(1 - y * y),
-        angle = i * Math.PI * (3 - Math.sqrt(5));
-      return new Vector3(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
-    });
     this.viewPracticals = Array.from(
       { length: VIEW_LIGHTING.practicalCount },
       (): { light: PointLight; source: null; score: number } => {
@@ -353,10 +341,9 @@ export class RenderSystem {
       // fall too. This retains the distinction between moonlight and lamplight.
       const lowLight = clamp01(-Math.log2((luminance * SCENE_LUX) / 250) / 12);
       const key = EXPOSURE_KEY * 2 ** (-3.5 * lowLight);
-      // Retain the daylight gain ceiling; open it continuously through civil twilight.
-      const dusk = clamp01(-this.ctx.get('sky').sunAltitude / 0.105);
-      const ceiling = 5 * 25600 ** dusk;
-      const target = Math.max(0.003, Math.min(ceiling, key / (9.6 * luminance)));
+      // The meter measures scene luminance, including shelter. Keep the night
+      // sensor limit and mesopic key, irrespective of the sun outside the room.
+      const target = Math.max(0.003, Math.min(128000, key / (9.6 * luminance)));
       this._exposureTarget = target;
       if (!this._meterReady) this._exposure = target;
       this._meterReady = true;

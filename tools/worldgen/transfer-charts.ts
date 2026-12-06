@@ -6,10 +6,24 @@ import { MASK } from '../../src/physics/surfaces.ts';
 import { chartKey, DEPTH_RANGE, type Region } from '../lib/transfer-constants.ts';
 import type { BuildingInfo } from './buildings.ts';
 
+/** Keep the signed quarter-metre tangent lattice centred on each map. */
+export function chartOrigin(bounds: Region): Int32Array {
+  return Int32Array.from([0, 1, 2], (i): number => Math.round((bounds[i] + bounds[i + 3]) * 0.5));
+}
 export function openingRegions(buildings: BuildingInfo[], overheads: Region[]): Region[] {
   const boxes: Region[] = [];
-  for (const { spec, facadeOpenings, balconies, awnings } of buildings) {
+  for (const { spec, facadeOpenings, balconies, awnings, floorY, roofY } of buildings) {
     if (!spec.enterable) continue;
+    // Resolve grazing window light and occlusion gradients on playable floors
+    // and ceilings, not only immediately beside the facade.
+    boxes.push([
+      spec.x - spec.w / 2,
+      0,
+      spec.z - spec.d / 2,
+      spec.x + spec.w / 2,
+      floorY[Math.max(1, spec.interiorFloors ?? 1)] ?? roofY,
+      spec.z + spec.d / 2,
+    ]);
     for (const o of facadeOpenings) {
       if (o.reserved || o.f >= Math.max(1, spec.interiorFloors ?? 1)) continue;
       const dx = o.side % 2 ? 1.55 : o.w / 2 + 0.7,
@@ -88,6 +102,7 @@ export function chartNodes(
       dy = transform[axis * 4 + 1] * sg,
       dz = transform[axis * 4 + 2] * sg;
     const local = [0, 0, 0];
+    const byKey = new Map<number, Chart>();
     function sample(layer: number, u: number, v: number): void {
       local[axis] = layer;
       local[a] = u * 0.5;
@@ -113,17 +128,20 @@ export function chartNodes(
         dx * hit.nx + dy * hit.ny + dz * hit.nz < 0.55
       )
         return;
-      nodes.push({
-        key: chartKey(face, layer, u, v),
+      const key = chartKey(face, layer, 2 * u, 2 * v);
+      const node = {
+        key,
         depth: sg * (DEPTH_RANGE - hit.t),
         surface: hit.surface,
         nx: hit.nx,
         ny: hit.ny,
         nz: hit.nz,
-        x: hit.px + 0.12 * hit.nx,
-        y: hit.py + 0.12 * hit.ny,
-        z: hit.pz + 0.12 * hit.nz,
-      });
+        x: hit.px + 0.003 * hit.nx,
+        y: hit.py + 0.003 * hit.ny,
+        z: hit.pz + 0.003 * hit.nz,
+      };
+      nodes.push(node);
+      byKey.set(key, node);
     }
     for (let j = bounds[axis]; j <= bounds[axis + 3]; j++)
       for (let v = bounds[b]; v <= bounds[b + 3]; v++)
@@ -152,6 +170,37 @@ export function chartNodes(
               sample(j, u, v);
             }
           }
+    }
+    // Near real edges a half-cell can straddle a beam, pier, sill or opening.
+    // A centre sample triangulates that cell without prolonging the other
+    // surface across it. Smooth and unrefined cells keep their original mesh.
+    const tested = new Set<number>();
+    for (const key of seen) {
+      const layer = ((key >>> 20) & 511) - 256,
+        u = ((key >>> 10) & 1023) - 512,
+        v = (key & 1023) - 512;
+      for (let i = 0; i < 4; i++) {
+        const a = u - (i & 1),
+          b = v - (i >> 1),
+          k = chartKey(face, layer, 2 * a + 1, 2 * b + 1);
+        if (tested.has(k)) continue;
+        tested.add(k);
+        const corners = Array.from({ length: 4 }, (_, q): Chart | undefined =>
+          byKey.get(chartKey(face, layer, 2 * (a + (q & 1)), 2 * (b + (q >> 1))))
+        );
+        const found = corners.filter((c): c is Chart => !!c);
+        if (!found.length) continue;
+        const p = found[0];
+        if (
+          found.length < 4 ||
+          found.some(
+            (q): boolean =>
+              Math.abs((q.x - p.x) * p.nx + (q.y - p.y) * p.ny + (q.z - p.z) * p.nz) > 0.002 ||
+              p.nx * q.nx + p.ny * q.ny + p.nz * q.nz < 0.9995
+          )
+        )
+          sample(layer, a + 0.5, b + 0.5);
+      }
     }
   }
   return nodes.sort((a, b): number => a.key - b.key);

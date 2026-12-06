@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
 
+import { SCATTER_BYTES } from '../../src/core/sky-transfer-grid.ts';
 import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { hashFiles, sourceClosure } from '../lib/source-hash.ts';
 import { packArrays, arrayReader } from '../lib/transfer-arrays.ts';
@@ -36,7 +37,9 @@ function unpack(raw: Buffer): TraceField {
     depth: read(Int16Array, n),
     normals: read(Uint8Array, 2 * n),
     surface: read(Uint8Array, n),
+    support: read(Uint16Array, n),
     sky: read(Uint8Array, n * 6 * LOBES),
+    scatter: read(Uint8Array, n * SCATTER_BYTES),
     curves: read(Float32Array, n * HOURS),
   };
 }
@@ -84,7 +87,9 @@ export async function tracedField(
       field.depth,
       field.normals,
       field.surface,
+      field.support,
       field.sky,
+      field.scatter,
       field.curves,
     ]);
     return gzipSync(body, { level: 1 });

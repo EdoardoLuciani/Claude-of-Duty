@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { BoxGeometry, Group, Mesh } from 'three';
+import { BoxGeometry, Group, Matrix4, Mesh } from 'three';
 
 import { makeHitRecord } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
@@ -15,6 +15,7 @@ import {
 } from '../../tools/worldgen/transfer-atlas.ts';
 import { firstHit, makeRayTree } from '../../tools/worldgen/transfer-ray-tree.ts';
 import { shadowRaster } from '../../tools/worldgen/transfer-shadow.ts';
+import { supportTracer } from '../../tools/worldgen/transfer-support.ts';
 import { physicsFor } from '../lib/nav240/fixtures.ts';
 
 // Facing plates with a sub-tile slit. A single depth (or one sample per emitter)
@@ -81,3 +82,15 @@ for (let h = 0; h < 2; h++) {
   }
 }
 assert(partial > 0, 'fixture must resolve partially shadowed footprints');
+
+// A tangent interpolation ray may reach the lip of the slit from free space,
+// but not carry light through the back of its neighbouring plate.
+const support = supportTracer(world, new Matrix4().elements);
+const slit = support(2, 0, 1, 0, 0, 1, 0),
+  inside = support(2, 0.1, 1, 0, 0, 1, 0);
+assert((slit & 15) / 14 >= 0.03 && ((slit >> 4) & 15) / 14 >= 0.09);
+assert(
+  ((slit >> 4) & 15) / 14 < 0.2 && slit >>> 8 === 255,
+  'only the across-slit directions are clipped'
+);
+assert((inside & 15) === 0, 'back-face exit may not prolong a receiver through the thin wall');

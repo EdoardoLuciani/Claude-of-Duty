@@ -21,7 +21,16 @@ parentPort.once('message', (job: Job & { counter: Int32Array }): void => {
     claim(
       job.receivers.frames.length / 6,
       1,
-      receiverTracer(job.tree, job.atlas, job.palette, job.receivers)
+      receiverTracer(
+        job.tree,
+        job.atlas,
+        job.palette,
+        job.receivers,
+        job.normals,
+        job.reflectance,
+        job.cache,
+        job.final
+      )
     );
     return;
   }

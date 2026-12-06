@@ -211,10 +211,12 @@ navigation digest, format, records and imported links. Baked walking components 
 imported mesh.
 
 Both bundles publish `assets.sky`, an offline diffuse-transfer field on sided surface charts.
-Each receiver stores upper-sky cones and one whole-day code for a diffuse solar bounce against
+Each receiver stores direct-sky cones, sector weights for reflected sky, and one whole-day code for diffusely reflected sunlight against
 a shared map network. The trace cache binds the cooked collision, level transform, chart
 selection, sampling sources, celestial site and sampled solar path. Changing the codec reuses
-the traced curves and cones, not the encoded asset.
+the traced fields, not the encoded asset. The bake estimates full diffuse paths first, then gathers that incident light at compatible hits within a harmonic-distance radius; other hits continue tracing. Edge cells get a centre sample; tangent clearance clips interpolation at perpendicular walls instead of leaking the light on the other side. Collision-surface albedos are shared by the offline gather and camera probe.
+
+On native WebGPU, `bun tests/e2e/sky-reference.ts` compares scene-linear indirect lux to independent, converged diffuse paths through the cooked collision. The reference reads the live lighting sky and beam, not the bake's charts, shadow atlas or clock. The same gate checks both sides of live clock knots.
 
 Optional world-space range station and target-face markers come from the loaded manifest via
 `WorldQueries`; runtime range and FX code do not import
@@ -314,8 +316,8 @@ lighting; materials and FX read key color and intensity directly from `sky.keyLi
 death and with paused time; `sky.setTimeOfDay()` sets it. Sun/moon changes
 invalidate environment bakes. World and view PMREM share the atmosphere with the
 visible dome but exclude its highlight shoulder, painted discs, aureoles and point stars.
-World diffuse uses the map's sided transfer, not additive PMREM diffuse or authored room bounds. At sky rebakes a compute pass integrates the upper-sky cones against the disc-free lighting equirect; at solar-clock interval changes it decodes the adjacent first-bounce knots. World shading interpolates compatible receivers in level space using geometric normals and depth. It evaluates the monotone clock at the live hour and multiplies only that term by the solar beam colour and intensity. The solar term is zero outside the baked path; the sky term continues at night.
-Specular and clearcoat blend the PMREM with local indirect irradiance divided by π using baked sky accessibility. Where visual surfaces have no compatible chart, native environment lighting uses accessibility from the floor below, or open sky outside coverage. The view pass retains its camera visibility probe. The ambient LUT stores mean radiance (cosine-weighted sky and uniform horizon band) for clouds, ground/horizon and fog. The Survival-only streetlight outage (`src/world/lighting.ts`)
+World diffuse uses the map's sided transfer, not additive PMREM diffuse or authored room bounds. At sky rebakes compute integrates the upper-sky cones and scattered solid-angle sectors against the disc-free lighting equirect; at solar-clock interval changes it decodes adjacent multi-bounce knots. World shading interpolates compatible receivers in level space using geometric normals and depth. It evaluates the monotone clock at the live hour and multiplies only that term by the solar beam colour and intensity. The solar term is zero outside the baked path; the sky term continues at night.
+Specular and clearcoat blend the PMREM with local indirect irradiance divided by π using baked sky accessibility. Where visual surfaces have no compatible chart, shading reconstructs a vertical irradiance pair from outward-side columns between the floor below and ceiling above, falling back to the environment outside coverage. The camera probe gathers escaped sky and outgoing Lambertian radiance from actual collision hits (sided world transfer plus shadow-tested beam), then integrates a directional irradiance cube for view materials. The ambient LUT stores mean radiance (cosine-weighted sky and uniform horizon band) for clouds, ground/horizon and fog. The Survival-only streetlight outage (`src/world/lighting.ts`)
 spares interiors and resets on restart; deterministic captures use
 `world.setStreetlightPower()`.
 
@@ -334,7 +336,7 @@ The first-person muzzle effect derives equivalent spill candela from published f
 World and foreground HDR store linear RGB multiplied by the previous frame's camera gain; alpha, depth, material parameters and SI source ratings are unchanged. Fog and translucent FX use the same storage scale. The lux card and camera meter undo that gain before interpreting radiance.
 
 HDR exposure asynchronously samples world beauty with at most one readback
-pending, excluding fog, TAA, viewmodel and post effects. Meter taps touching saturated beauty texels carry zero weight; an entirely saturated read leaves the target alone. The camera meters log luminance. Its dark midtone sits below its daylight midtone, and its gain ceiling opens through twilight. Adaptation is bounded in stops per second in either direction and freezes with paused time.
+pending, excluding fog, TAA, viewmodel and post effects. Meter taps touching saturated beauty texels carry zero weight; an entirely saturated read leaves the target alone. The camera meters log luminance. Its dark midtone sits below its daylight midtone, and the sensor gain limit is independent of the sun outside the room. Adaptation is bounded in stops per second in either direction and freezes with paused time.
 
 Weapons owns the TLR beam (`src/weapons/flashlight.ts`): one retained shadowed
 spotlight. Its light node evaluates the continuous beam from the angle to the emitter axis, independently of shadow-map projection. The core and broad spill integrate to the source flux before distance cutoff. The profile uses the published [Partner A2 photometry](https://shop7222.hstatic.dk/upload_dir/docs/Partner_v3_en.pdf) as an optical reference, not a measured scan of the TLR housing. F, like L, toggles only with live
