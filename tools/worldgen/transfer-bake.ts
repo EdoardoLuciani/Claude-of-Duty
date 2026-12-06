@@ -26,14 +26,15 @@ export async function bakeTransfer(
       // Release the incident cache and trace serialization buffers before fitting.
       Bun.gc(true);
       const start = performance.now();
-      const codec = fitTransfer(curves, clock.hours);
+      const { network, codes } = fitTransfer(curves, chart.sky, clock.hours);
       console.log(`[transfer] codec fit: ${((performance.now() - start) / 1000).toFixed(2)}s`);
       const bytes = writeTransfer({
         inputs,
         origin: chartOrigin(config.bounds),
         hours: clock.hours,
         ...chart,
-        ...codec,
+        ...network,
+        ...codes,
       });
       return gzipSync(bytes, { level: 9 });
     },

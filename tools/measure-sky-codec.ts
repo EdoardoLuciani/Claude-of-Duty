@@ -7,16 +7,28 @@ import { gunzipSync } from 'node:zlib';
 
 import { arrayReader } from '../src/core/packed-planes.ts';
 import { PLAYABLE_MAPS } from '../src/core/playable-maps.ts';
-import { PATCH, WORDS, readTransfer, type TransferField } from '../src/core/sky-transfer-format.ts';
+import {
+  FEATURES,
+  featureRow,
+  projectClock,
+  readTransfer,
+  type TransferField,
+} from '../src/core/sky-transfer-format.ts';
 import { HOURS } from '../src/core/sky-transfer-grid.ts';
 import { parseWorldManifest } from './lib/model-metadata-parse.ts';
 
 function decoder(t: TransferField): (i: number, out: Float32Array) => void {
+  const table = projectClock(t),
+    x = new Float32Array(FEATURES);
   return (i, out): void => {
+    // The renderer uploads the lifted row as RGBA16F, not JS doubles.
+    featureRow(t, i, x);
+    for (let k = 0; k < FEATURES; k++) x[k] = Math.f16round(x[k]);
+    const base = t.context[i] * FEATURES;
     for (let h = 0; h < HOURS; h++) {
-      const p = Math.floor(h / PATCH),
-        word = t.codes[p * t.keys.length + i];
-      out[h] = (t.gain[i] * t.table[(p * WORDS + word) * PATCH + (h % PATCH)]) ** 2;
+      let s = t.mean[h];
+      for (let k = 0; k < FEATURES; k++) s = Math.fround(s + x[k] * table[(base + k) * HOURS + h]);
+      out[h] = t.gain[i] * Math.max(0, s) ** 2;
     }
   };
 }

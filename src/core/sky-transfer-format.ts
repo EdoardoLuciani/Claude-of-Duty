@@ -1,17 +1,29 @@
 import { arrayReader } from './packed-planes.ts';
 import { HOURS, LOBES, SCATTER_BYTES } from './sky-transfer-grid.ts';
 
-export const VERSION = 7;
+export const VERSION = 6;
 export const HEADER = 20;
-export const PATCH = 4,
-  PATCHES = HOURS / PATCH,
-  WORDS = 256;
-export interface BounceCodec {
-  table: Float16Array;
-  gain: Float16Array;
-  codes: Uint8Array;
+export const COORDS = 32,
+  CONTEXTS = 24,
+  GRID = 96,
+  GATES = 6,
+  FEATURES = 1 + COORDS + GATES;
+export interface Network {
+  mean: Float16Array;
+  grid: Float16Array;
+  projection: Int8Array;
+  projectionScale: Float16Array;
+  unit: Float16Array;
+  gateScale: Float16Array;
+  gateBias: Float16Array;
 }
-export interface TransferField extends BounceCodec {
+export interface Codes {
+  gain: Float16Array;
+  context: Uint8Array;
+  exponent: Int8Array;
+  coordinates: Int8Array;
+}
+export interface TransferField extends Network, Codes {
   origin: Int32Array;
   hours: Float32Array;
   keys: Uint32Array;
@@ -38,9 +50,17 @@ export function readTransfer(bytes: Uint8Array): TransferField {
     clips = new Uint32Array(interleave(read(Uint8Array, header.getUint32(16, true) * 12), 12)),
     origin = read(Int32Array, 3),
     hours = read(Float32Array, HOURS);
-  const table = read(Float16Array, HOURS * WORDS),
+  const mean = read(Float16Array, HOURS),
+    grid = read(Float16Array, GRID * HOURS),
+    projection = read(Int8Array, CONTEXTS * FEATURES * GRID),
+    projectionScale = read(Float16Array, CONTEXTS * FEATURES),
+    unit = read(Float16Array, CONTEXTS * COORDS),
+    gateScale = read(Float16Array, CONTEXTS * GATES),
+    gateBias = read(Float16Array, GATES),
     gain = new Float16Array(interleave(read(Uint8Array, 2 * n), 2)),
-    codes = read(Uint8Array, n * PATCHES),
+    context = read(Uint8Array, n),
+    exponent = read(Int8Array, n),
+    coordinates = read(Int8Array, n * COORDS),
     keys = read(Uint32Array, n),
     depth = new Int16Array(interleave(read(Uint8Array, 2 * n), 2)),
     normals = read(Uint8Array, 2 * n),
@@ -74,8 +94,44 @@ export function readTransfer(bytes: Uint8Array): TransferField {
     support,
     sky,
     scatter,
-    table,
+    mean,
+    grid,
+    projection,
+    projectionScale,
+    unit,
+    gateScale,
+    gateBias,
     gain,
-    codes,
+    context,
+    exponent,
+    coordinates,
   };
+}
+/** Fold the shared clock grid, once per immutable network rather than per receiver. */
+export function projectClock(net: Network): Float32Array {
+  const table = new Float32Array(CONTEXTS * FEATURES * HOURS);
+  for (let row = 0; row < CONTEXTS * FEATURES; row++)
+    for (let d = 0; d < GRID; d++) {
+      const w = net.projection[row * GRID + d] * net.projectionScale[row];
+      for (let h = 0; h < HOURS; h++) table[row * HOURS + h] += w * net.grid[d * HOURS + h];
+    }
+  return table;
+}
+/** Complete the lifted row in-place; the caller supplies coordinates in x[1..COORDS]. */
+export function featureRow(t: TransferField, i: number, x: Float32Array): void {
+  const c = t.context[i],
+    scale = 2 ** t.exponent[i];
+  for (let k = 0; k < COORDS; k++)
+    x[k + 1] = t.coordinates[k * t.keys.length + i] * scale * t.unit[c * COORDS + k];
+  liftFeatures(x, c, t.gateScale, t.gateBias);
+}
+export function liftFeatures(
+  x: Float32Array | Float64Array,
+  c: number,
+  scale: ArrayLike<number>,
+  bias: ArrayLike<number>
+): void {
+  x[0] = 1;
+  for (let k = 0; k < GATES; k++)
+    x[1 + COORDS + k] = x[k + 1] * Math.tanh(scale[c * GATES + k] * x[k + 2] + bias[k]);
 }
