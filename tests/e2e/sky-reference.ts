@@ -21,6 +21,7 @@ import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import { waitForGame } from '../../tools/lib/native-render.ts';
 import { sourceClosure, hashFiles } from '../../tools/lib/source-hash.ts';
 import { reference, type SurfaceProbe, type IncidentLight } from '../lib/diffuse-reference.ts';
+import { interiorLighting } from '../lib/interior-lighting.ts';
 import { physicsFor } from '../lib/nav240/fixtures.ts';
 
 type CapturedLight = Omit<IncidentLight, 'pixels'> & { pixels: string; values: number[] };
@@ -29,6 +30,8 @@ const HOURS = [12, 16.5, 19.2];
 const courtyard: Ray[] = [
   ['deep floor', -15.4, 1.6, 32.3, 0, -1, 0],
   ['ceiling', -14.35, 1.6, 31.35, 0, 1, 0],
+  ['joist side', -13.03, 3.15, 15.42, 0, 0, 1],
+  ['floor at clutter', -12.965, 0.4, 31.845, 0, -1, 0],
   ['window pier', -8, 1.65, 32.55, 1, 0, 0],
   ['balcony underside', -16.2, 1.65, 23.55, 0, 1, 0],
   ['shaded street wall', -5, 1.6, 31.68, -1, 0, 0],
@@ -191,6 +194,20 @@ try {
         min > 0 && max < 255 && (map === 'courtyard' ? step <= 4 : max - min < 8),
         'indirect face scan: ' + JSON.stringify(scans)
       );
+    if (map === 'courtyard') {
+      const samples = await page.evaluate(interiorLighting, SCENE_LUX);
+      console.log('W5: air (lux), beauty (cd/m²), moving plaster RMS (display levels)', samples);
+      const { inside, outside, trim, joist, floor, rms } = samples;
+      assert(
+        inside > 1 && outside > 10000 && inside < 0.02 * outside,
+        'air must not interpolate through the wall'
+      );
+      assert(
+        trim > 0 && joist > 0 && Math.max(trim, joist) < 20 && floor > 150,
+        'only the window should admit direct sun'
+      );
+      assert(rms < 1, `shimmer on shaded plaster: ${rms} display levels RMS`);
+    }
     // Memoize expensive reference paths, never the renderer under test. Changes to
     // the transport, collision, albedos, probe, sky pixels or beam spend new paths.
     const digest = createHash('sha256')
@@ -230,6 +247,16 @@ try {
   }
   assert.deepEqual(errors, []);
   for (const r of rows) {
+    // Uncharted surfaces interpolate just upper/lower air lobes, not a
+    // directional surface receiver. Require the right energy within one stop,
+    // both ways: blacking out the fallback is not a fix for daylight leakage.
+    if (r.probe === 'joist side') {
+      assert(
+        r.runtime >= 0.5 * r.reference - r.ci95 && r.runtime <= 2 * r.reference + r.ci95,
+        `${r.probe} @ ${r.hour}: air ${r.runtime} vs ${r.reference} lux`
+      );
+      continue;
+    }
     // The pier is the small-aperture holdout: correlated continuation paths
     // once passed the general tolerance while losing the afternoon bounce.
     const relative = r.probe === 'window pier' ? 0.08 : 0.15;

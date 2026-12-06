@@ -32,11 +32,6 @@ export const skHash33 = Fn<[Node<'vec3'>], Node<'vec3'>>(([p]): Node<'vec3'> => 
   return fract(vec3(q.x.add(q.y).mul(q.z), q.x.add(q.z).mul(q.y), q.y.add(q.z).mul(q.x)));
 }).setLayout({ name: 'ow_skHash33', type: 'vec3', inputs: [{ name: 'p', type: 'vec3' }] });
 
-/** Interleaved gradient noise (Jimenez) — the right dither for a raymarch. */
-export const skIGN = Fn<[Node<'vec2'>], Node<'float'>>(([p]): Node<'float'> =>
-  fract(fract(dot(p, vec2(0.06711056, 0.00583715))).mul(52.9829189))
-).setLayout({ name: 'ow_skIGN', type: 'float', inputs: [{ name: 'p', type: 'vec2' }] });
-
 export const skVal2 = Fn<[Node<'vec2'>], Node<'float'>>(([p]): Node<'float'> => {
   const i = p.floor().toVar();
   const f0 = p.fract().toVar();

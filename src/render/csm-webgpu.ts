@@ -258,8 +258,7 @@ interface ShadowLayer {
 
 const sampleShadowLayer = (
   layer: ShadowLayer,
-  point: Node<'vec3'>,
-  phi: Node<'float'>
+  point: Node<'vec3'>
 ): VarNode<'float', ConstNode<'float', number>> =>
   Fn((): VarNode<'float', ConstNode<'float', number>> => {
     const h = layer.matrix.mul(vec4(point, 1)).toVar();
@@ -277,7 +276,7 @@ const sampleShadowLayer = (
         const uv = vec2(uvz.x, uvz.y.oneMinus());
         const receiver = max(0, uvz.z.sub(layer.params.x));
         const tap = (i: number): Node<'float'> => {
-          const tapUV = uv.add(vogelDiskSample(float(i), float(4), phi).mul(layer.params.y));
+          const tapUV = uv.add(vogelDiskSample(float(i), float(4), float(0)).mul(layer.params.y));
           return Fn<[], Node<'float'>>((_, builder): Node<'float'> =>
             builder.shaderStage === 'compute'
               ? compareLevel({
@@ -302,10 +301,7 @@ export function createCascadeReceiver(
   csm: CSMShadowNode,
   camera: PerspectiveCamera
 ): {
-  visibility: FnNode<
-    [Vector3 | Node<'vec3'>, number | Node<'float'> | Node<'uint'> | undefined],
-    Node<'float'>
-  >;
+  visibility: FnNode<[Vector3 | Node<'vec3'>], Node<'float'>>;
   dispose: () => void;
 } {
   const placeholders: DepthTexture[] = [];
@@ -354,20 +350,16 @@ export function createCascadeReceiver(
     }
   );
   const view = uniform(camera.matrixWorldInverse).setGroup(renderGroup);
-  const visibility = Fn<[Node<'vec3'>, Node<'float'> | undefined], Node<'float'>>(
-    ([point, noise = interleavedGradientNoise(screenCoordinate.xy)]): VarNode<
-      'float',
-      ConstNode<'float', number>
-    > => {
+  const visibility = Fn<[Node<'vec3'>], Node<'float'>>(
+    ([point]): VarNode<'float', ConstNode<'float', number>> => {
       const distance = view.mul(vec4(point, 1)).z.negate().toVar();
-      const phi = noise.mul(6.28318530718).toVar();
       const result = float(1).toVar();
       let branch;
       for (const layer of layers) {
         const condition = distance.lessThan(layer.split);
         // A void body: returning the assign node would emit `return` in this inline Fn().
         const body = (): void => {
-          result.assign(sampleShadowLayer(layer, point, phi));
+          result.assign(sampleShadowLayer(layer, point));
         };
         branch = branch ? branch.ElseIf(condition, body) : If(condition, body);
       }

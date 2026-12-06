@@ -5,6 +5,7 @@ import { hasOwn } from '../core/guards.ts';
 import type { WorldManifest } from '../core/model-metadata.ts';
 import type { Rng } from '../core/rng.ts';
 import { isInstancedMesh, isSingleMaterialMesh } from '../core/three-guards.ts';
+import type { MaterialOptions } from '../materials/index.ts';
 import { parseSurfaceName } from '../physics/surfaces.ts';
 import type { StaticShadowCaster } from '../render/static-shadows-webgpu.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
@@ -185,7 +186,17 @@ export class WorldSystem {
   _material(key: keyof typeof PALETTE): WorldMaterial {
     return this._mats.getOrInsertComputed(key, (name): WorldMaterial => {
       const def = PALETTE[name];
-      return this.materials.get(def.name, def.opts);
+      // Store the sunward face of slabs and walls in the shadow map. With
+      // back-face depth, the receiver bias can pull a joist or trim on the
+      // shaded side in front of its blocker. Leave sheet/cutout rules alone.
+      const opts: MaterialOptions = def.opts;
+      const masonry =
+        def.surface === 'concrete' ||
+        ('ballisticSurface' in def && def.ballisticSurface === 'concrete');
+      return this.materials.get(
+        def.name,
+        masonry ? { ...opts, three: { shadowSide: THREE.FrontSide, ...opts.three } } : opts
+      );
     });
   }
 

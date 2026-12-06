@@ -1,0 +1,129 @@
+// Executed inside the Survival page. Measure scene-linear beauty for the sun
+// leak and the *moving, composited* frame for the half-res fog regression.
+export async function interiorLighting(sceneLux: number): Promise<{
+  inside: number;
+  outside: number;
+  trim: number;
+  joist: number;
+  floor: number;
+  rms: number;
+}> {
+  const e = window.__ENGINE__!,
+    pump = window.__PUMP__!,
+    camera = e.camera;
+  const r = e.ctx.get('render'),
+    graph = r._graph!,
+    world = e.ctx.get('world'),
+    player = e.ctx.get('player');
+  window.__APPLY_SHOT__!('roomDay');
+  world.levelToWorld(-10.82, 1.65, 29.18, camera.position);
+  camera.lookAt(world.levelToWorld(-18.5, 2.5, 34.08));
+  camera.fov = 75;
+  camera.updateProjectionMatrix();
+  player.teleport(camera.position, camera.rotation);
+  await pump(150);
+  const Y = (r: number, g: number, b: number): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const normal = world
+    .levelToWorld(-1, 0, 0)
+    .sub(world.levelToWorld(0, 0, 0))
+    .normalize()
+    .toArray();
+  const air = async (x: number): Promise<number> => {
+    const [r, g, b] = await window.__MEASURE_FIELD__!({
+      position: world.levelToWorld(x, 1.7, 32).toArray(),
+      normal,
+    });
+    return Y(r, g, b);
+  };
+  const inside = await air(-18.1),
+    outside = await air(-19.15);
+  // Medians on shaded trim, a shaded joist, and a patch of sun through an
+  // actual window. Comparing beauty (not just indirect lux) exercises the CSM.
+  const nits = async (x: number, y: number, z: number): Promise<number> => {
+    const rt = r.hdrRt,
+      p = world.levelToWorld(x, y, z).project(camera);
+    const pixels = await r.renderer.readRenderTargetPixelsAsync(
+      rt,
+      Math.floor(((1 + p.x) * rt.width) / 2) - 1,
+      Math.floor(((1 - p.y) * rt.height) / 2) - 1,
+      3,
+      3
+    );
+    const data = new Float16Array(pixels.buffer, pixels.byteOffset, pixels.byteLength / 2);
+    return (
+      (Array.from({ length: 9 }, (_, i): number =>
+        Y(data[4 * i], data[4 * i + 1], data[4 * i + 2])
+      ).sort((a, b): number => a - b)[4] *
+        sceneLux) /
+      graph.preGain.value
+    );
+  };
+  const trim = await nits(-18.142, 2.238, 37.675),
+    joist = await nits(-15.125, 3.21, 30.937),
+    floor = await nits(-15.514, 0.158, 36.01);
+
+  const wall = world.levelToWorld(-18.16, 1.9, 31.6);
+  world.levelToWorld(-12.5, 1.9, 31.6, camera.position);
+  camera.lookAt(wall);
+  player.teleport(camera.position, camera.rotation);
+  await pump(150);
+  const target = r.viewRt.clone(),
+    { width, height } = target;
+  const metresPerPixel =
+    (2 * camera.position.distanceTo(wall) * Math.tan((camera.fov * Math.PI) / 360)) / height;
+  const side = 32,
+    last = new Float64Array(side * side),
+    screen = wall.clone();
+  const draw = graph.render.bind(graph);
+  let squared = 0,
+    count = 0;
+  try {
+    // Read the moving frame itself, not a second draw with a stationary camera.
+    graph.render = (): void => {
+      r.renderer.setRenderTarget(target);
+      try {
+        draw();
+      } finally {
+        r.renderer.setRenderTarget(null);
+      }
+    };
+    for (let i = 0; i < 24; i++) {
+      // Strafe parallel to the flat plaster, keeping the same material samples
+      // aligned to pixel centres each frame (no optical flow or image warp).
+      world.levelToWorld(-12.5, 1.9, 31.6 + i * metresPerPixel, camera.position);
+      player.teleport(camera.position, camera.rotation);
+      await pump(1);
+      screen.copy(wall).project(camera);
+      if (Math.abs(0.5 * width * screen.x - i) > 1 || Math.abs(0.5 * height * screen.y) > 1)
+        throw Error('camera did not follow the registered wall patch');
+      const pixels = await r.renderer.readRenderTargetPixelsAsync(
+        target,
+        (width - side) / 2 + i,
+        (height - side) / 2,
+        side,
+        side
+      );
+      const data = new Float16Array(pixels.buffer, pixels.byteOffset, pixels.byteLength / 2);
+      let sum = 0,
+        sumSq = 0;
+      for (let j = 0; j < last.length; j++) {
+        const k = 4 * j,
+          value = 255 * Y(data[k], data[k + 1], data[k + 2]);
+        if (!(value > 1 && value < 254)) throw Error('motion sample missed shaded plaster');
+        const change = value - last[j];
+        sum += change;
+        sumSq += change * change;
+        last[j] = value;
+      }
+      // Ignore a common brightness change (the camera meter remains live).
+      if (i) {
+        squared += sumSq - (sum * sum) / last.length;
+        count += last.length;
+      }
+    }
+  } finally {
+    graph.render = draw;
+    target.dispose();
+  }
+  return { inside, outside, trim, joist, floor, rms: Math.sqrt(squared / count) };
+}

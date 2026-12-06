@@ -69,11 +69,9 @@ export function createFogCompute(
     return depth.sample(uv).r;
   };
 
-  // Each half-resolution texel marches one of its 2x2 pixels: the nearest on one
-  // checkerboard colour, the farthest on the other, so both sides of a depth edge
-  // have a matching sample in every upsampling footprint. Sky bypasses fog, so it
-  // represents a texel only when all four pixels are sky; every geometry pixel's
-  // own texel then holds geometry.
+  // March the centre of a continuous 2x2 footprint. At a depth discontinuity
+  // alternate nearest and farthest geometry so the upsampler has samples on
+  // both sides. Only an all-sky footprint can represent sky.
   const marchKernel = Fn((): void => {
     const texel = globalId.xy;
     If(
@@ -83,10 +81,16 @@ export function createFogCompute(
         const last = size.sub(1);
         const pick = base.toVar();
         const pickDepth = float(0).toVar();
+        const lo = float(SKY_DEPTH).toVar(),
+          hi = float(0).toVar(),
+          sum = float(0).toVar();
         const nearest = texel.x.add(texel.y).bitAnd(1).equal(0);
         for (let i = 0; i < 4; i++) {
           const pixel = min(base.add(vec2(i & 1, i >> 1)), last);
           const d = depthAt(pixel).toVar();
+          lo.assign(min(lo, d));
+          hi.assign(max(hi, d));
+          sum.addAssign(d);
           // Raw sky depth (0) already loses the farthest pick.
           const key = select(nearest.and(d.lessThanEqual(1e-6)), float(SKY_DEPTH), d);
           if (i === 0) {
@@ -98,13 +102,19 @@ export function createFogCompute(
             });
           }
         }
-        const coordinate = pick.add(0.5);
-        const stored = select(pickDepth.greaterThanEqual(SKY_DEPTH), float(0), pickDepth);
+        // On a continuous surface the footprint represents its centre. Alternating
+        // the min/max corner here checkerboards even a single sloping ceiling.
+        const coherent = lo.greaterThan(0).and(hi.sub(lo).lessThan(lo.mul(DEPTH_TOLERANCE)));
+        const coordinate = select(coherent, min(base.add(0.5), last), pick).add(0.5);
+        const stored = select(
+          coherent,
+          sum.mul(0.25),
+          select(pickDepth.greaterThanEqual(SKY_DEPTH), float(0), pickDepth)
+        );
         const inscatter = fog({
           ...inputs,
           depth: stored,
           uv: coordinate.div(size),
-          coordinate,
           inscatterOnly: true,
         });
         textureStore(half, texel, vec4(inscatter, stored));
@@ -114,7 +124,7 @@ export function createFogCompute(
 
   const compositeKernel = Fn((): void => {
     If(globalId.x.lessThan(size.x.toUint()).and(globalId.y.lessThan(size.y.toUint())), (): void => {
-      // Match fragment pixel centres/dither; keep pass inputs in the native graph
+      // Match fragment pixel centres; keep pass inputs in the native graph
       // so TRAA retains its render-pipeline jitter callbacks.
       const coordinate = globalId.xy.toVec2().add(0.5);
       const pixelDepth = depthAt(globalId.xy.toVec2()).toVar();
@@ -148,7 +158,6 @@ export function createFogCompute(
         ...inputs,
         depth: pixelDepth,
         uv: coordinate.div(size),
-        coordinate,
         inscatter: sum.div(weight),
       });
       textureStore(output, globalId.xy, vec4(color, 1));

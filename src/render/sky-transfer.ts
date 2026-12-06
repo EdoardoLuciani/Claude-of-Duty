@@ -45,7 +45,7 @@ import {
 import type { SkySystem } from '../sky/index.ts';
 import { chartSample, makeChartIndex } from './sky-transfer-charts.ts';
 import { WIDTH, height, plane, halfPlane, address } from './sky-transfer-plane.ts';
-import { TransferVolume } from './sky-transfer-volume.ts';
+import { TransferVolume, airGrid } from './sky-transfer-volume.ts';
 import { ViewSkyProbe } from './view-sky-probe.ts';
 // Each cone carries its own solid angle (filter footprint) and cosine integral (energy).
 // Store coordinates in the lighting equirect's native QuadMesh UVs: latitude runs from -π/2 at row zero to +π/2.
@@ -167,6 +167,7 @@ export class SkyTransfer {
   readonly view: ViewSkyProbe;
   private readonly dispatch: ComputeNode[] = [];
   private readonly chart;
+  private readonly mask;
   private readonly volume;
   private readonly cones;
   private readonly features;
@@ -200,7 +201,10 @@ export class SkyTransfer {
     this.mean = t.mean;
     this.table = projectClock(t);
     const access = skyAccess(t);
-    this.chart = plane(makeChartIndex(t, WIDTH, access));
+    const grid = airGrid(t, access);
+    const { data, mask } = makeChartIndex(t, access, grid.reach);
+    this.chart = plane(data);
+    this.mask = mask;
     this.features = features(t);
     this.cones = cones(t, sky.envEquirect.width, sky.envEquirect.height);
     this.resolved = new StorageTexture(WIDTH, height(2 * n));
@@ -255,7 +259,7 @@ export class SkyTransfer {
     })()
       .compute(n)
       .setName('Decode world solar bounce');
-    this.volume = new TransferVolume(t, this.resolved, this.sectors, access, this.basis, this.sun);
+    this.volume = new TransferVolume(t, this.resolved, this.sectors, grid, this.basis, this.sun);
     this.view = new ViewSkyProbe(this, sky);
   }
   update(renderer: Renderer, sky: SkySystem): void {
@@ -328,6 +332,7 @@ export class SkyTransfer {
       origin: vec3(this.volume.origin),
       depth: this.volume.depth,
       chart: texture(this.chart),
+      mask: this.mask,
       p: this.inverse.mul(vec4(position, 1)).xyz,
       n: this.inverse.mul(vec4(normal, 0)).xyz,
       worldNormal: normal,
