@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { DataUtils, type PointLight } from 'three';
+import { DataUtils, FrontSide, type PointLight } from 'three';
 
 import type { StableCSMShadowNode } from '../../src/render/csm-webgpu.ts';
 import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
@@ -25,12 +25,33 @@ page.on('console', (message): void => {
   if (message.type() === 'error') errors.push(message.text());
 });
 
+async function checkPlasterCasters(): Promise<void> {
+  const { count, wrongSide } = await page.evaluate(
+    (frontSide): { count: number; wrongSide: string[] } => {
+      const meshes = window.__ENGINE__?.ctx.get('world').meshes ?? [];
+      const plaster = meshes.filter(
+        (mesh): boolean => mesh.castShadow && mesh.userData.surface === 'plaster'
+      );
+      const wrongSide = plaster
+        .filter(
+          (mesh): boolean => Array.isArray(mesh.material) || mesh.material.shadowSide !== frontSide
+        )
+        .map((mesh): string => mesh.name);
+      return { count: plaster.length, wrongSide };
+    },
+    FrontSide
+  );
+  assert(count > 0, 'fixture must contain plaster casters');
+  assert.deepEqual(wrongSide, [], 'plaster casters must store the sunward face');
+}
+
 try {
   await page.goto(`http://127.0.0.1:${port}/?capture=1&lockstep=1`, {
     waitUntil: 'domcontentloaded',
     timeout: 90000,
   });
   await waitForGame(page, { timeout: 90000 });
+  await checkPlasterCasters();
   const expected: unknown = JSON.parse(
     readFileSync(new URL('../../public/models/world/level.json', import.meta.url), 'utf8')
   );
@@ -502,6 +523,7 @@ try {
   // underside's solar bounce by extinguishing the beam, NOT the lighting sky.
   await page.goto(`http://127.0.0.1:${port}/?capture=1&lockstep=1&map=training-grounds`);
   await waitForGame(page);
+  await checkPlasterCasters();
   const canopy = await page.evaluate(
     async (sceneLux): Promise<{ bounce: number; roofSkyRatio: number }[]> => {
       const engine = window.__ENGINE__,

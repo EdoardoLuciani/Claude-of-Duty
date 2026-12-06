@@ -290,8 +290,9 @@ that produced their depth, and redraw as soon as that matrix no longer covers th
 view slice. Bias depends on slope/cascade texels. The first-person key samples those
 depth/matrix pairs per fragment on every quality, without a second shadow draw. Fog
 shares the receiver when enabled.
-Masonry casters store the sun-facing surface so the receiver bias on shaded trim
-cannot skip the thickness of its blocker.
+Concrete and plaster palette entries opt in to storing the sun-facing surface.
+This keeps the receiver bias on shaded trim from skipping the thickness of its
+blocker. Shadow sidedness is independent of the ballistic surface.
 World meshes cast sun shadows through a raw WebGPU depth pass
 (`src/render/static-shadows-webgpu.ts`), not Three's per-draw path: Three clears each
 cascade and draws the dynamic casters with the static ones hidden, then the raw pass
