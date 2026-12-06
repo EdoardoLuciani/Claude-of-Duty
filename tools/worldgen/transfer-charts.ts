@@ -125,16 +125,15 @@ function sheetEdges(w: StaticWorld): {
         l = 3 * tr,
         k = 3 * other;
       const dot = w.nrm[l] * w.nrm[k] + w.nrm[l + 1] * w.nrm[k + 1] + w.nrm[l + 2] * w.nrm[k + 2];
-      if (w.surface[tr] === w.surface[other]) {
-        if (dot > 0.99999) {
-          internal[l + j] = internal[prev] = 1;
-          sheet[root(tr)] = root(other);
-          continue;
-        }
-        if (dot >= 0.9) {
-          adjacent[l + j] = other;
-          adjacent[prev] = tr;
-        }
+      const same = w.surface[tr] === w.surface[other];
+      if (same && dot > 0.99999) {
+        internal[l + j] = internal[prev] = 1;
+        sheet[root(tr)] = root(other);
+        continue;
+      }
+      if (same && dot >= 0.9) {
+        adjacent[l + j] = other;
+        adjacent[prev] = tr;
       }
       edges.set(key, l + j);
     }
@@ -307,21 +306,14 @@ export function chartNodes(
         }
       return lo === 2 ? 2 : Math.min(1, hi);
     }
-    const adjacentSites: Chart[] = [];
     for (let tr = 0; tr < w.triCount; tr++) {
       if (!(w.mask[tr] & MASK.SIGHT)) continue;
       const own = sheets.get(sheet[tr]);
       // A lattice ray can hit one side of a shallow fold and miss the other.
       // A shared edge seeds that facet's stencil, not its irradiance.
-      if (!own) {
-        adjacentSites.length = 0;
-        for (let j = 0; j < 3; j++) {
-          const q = sheets.get(sheet[adjacent[3 * tr + j]]);
-          if (q) adjacentSites.push(...q);
-        }
-        if (!adjacentSites.length) continue;
-      }
-      const sites = own ?? adjacentSites;
+      const sites =
+        own ?? [0, 1, 2].flatMap((j): Chart[] => sheets.get(sheet[adjacent[3 * tr + j]]) ?? []);
+      if (!sites.length) continue;
       normal.fromArray(w.nrm, 3 * tr);
       localNormal.copy(normal).transformDirection(inverse);
       if (localNormal.getComponent(axis) * sg < 0.55) continue;
@@ -342,7 +334,8 @@ export function chartNodes(
         hy = Math.max(corners.a.y, corners.b.y, corners.c.y);
       // Limit donors to the vicinity of this triangle. A disconnected sheet
       // in the same plane does not turn uncharted geometry into a receiver.
-      const margin = own ? 0.01 : 0.5;
+      const margin = own ? 0.01 : 0.5,
+        agree = own ? 0.9 : 0.99999;
       const nearby = sites.filter((q): boolean => {
         const { u, v } = chartCoords(q.key);
         return (
@@ -369,12 +362,12 @@ export function chartNodes(
           const dep = plane(u, v),
             layer = Math.round(dep);
           if (layer < bounds[axis] || layer > bounds[axis + 3]) continue;
-          const key = chartKey(face, layer, 4 * u, 4 * v),
-            existing = byKey.get(key);
+          const key = chartKey(face, layer, 4 * u, 4 * v);
           if (!own && !refined.has(key)) continue;
+          const existing = byKey.get(key);
           const owns = (q: Chart): boolean =>
             Math.abs(q.depth + layer - dep) < (q.surface === w.surface[tr] ? 0.035 : 0.004) &&
-            q.nx * normal.x + q.ny * normal.y + q.nz * normal.z >= (own ? 0.9 : 0.99999);
+            q.nx * normal.x + q.ny * normal.y + q.nz * normal.z >= agree;
           // Regular receivers own their stencil even with millimetre relief.
           // A bent facet needs its own plane depth, even at an occupied address.
           if ((existing && owns(existing)) || padding.get(key)?.some(owns)) continue;
