@@ -1,5 +1,12 @@
 import { vec3 } from 'three/tsl';
-import { DataUtils, Mesh, MeshPhysicalNodeMaterial, PlaneGeometry, Vector3 } from 'three/webgpu';
+import {
+  DataUtils,
+  Mesh,
+  MeshPhysicalNodeMaterial,
+  PlaneGeometry,
+  Vector3,
+  type Node,
+} from 'three/webgpu';
 
 import type { Engine } from '../core/engine.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
@@ -9,22 +16,40 @@ export interface LuxSample {
   position: [number, number, number];
   normal?: [number, number, number];
   reflectance?: number;
+  /** Omit for static world transfer, or select the view pass / an actor ID. */
+  receiver?: 'view' | number;
 }
 
-/** Read the world shader's incident irradiance before material, AO, direct lights or exposure.
+/** Read the receiver shader's incident irradiance before material, AO, direct lights or exposure.
  * A negative ambient sentinel distinguishes locations outside the field from a lit sample. */
 export async function measureField(
   engine: Engine,
-  { position, normal = [0, 1, 0] }: LuxSample
+  { position, normal = [0, 1, 0], receiver }: LuxSample
 ): Promise<number[]> {
   const render = engine.ctx.get('render'),
     field = render.indirect.transfer;
   if (!field) throw Error('world transfer unavailable');
   field.update(render.renderer, engine.ctx.get('sky'));
-  const pass = new BakePass(
-      'Probe world transfer',
-      field.sample(vec3(...position), vec3(...normal).normalize(), vec3(-1))
-    ),
+  const p = vec3(...position),
+    n = vec3(...normal).normalize(),
+    ambient = vec3(-1);
+  const subject =
+    typeof receiver === 'number'
+      ? engine.ctx.get('ai').agents.find((a): boolean => a.id === receiver)?.mesh
+      : undefined;
+  if (typeof receiver === 'number' && !subject) throw Error('character receiver unavailable');
+  const sample =
+    receiver === 'view'
+      ? field.local.sampleView(p, n)
+      : subject
+        ? field.local.sampleCharacter(
+            p,
+            n,
+            (): Node<'vec4'> => field.sampleAir(p, n, ambient),
+            subject
+          )
+        : field.sample(p, n, ambient);
+  const pass = new BakePass('Probe sky transfer', sample),
     target = floatTarget(1, 1);
   try {
     pass.render(render.renderer, target);

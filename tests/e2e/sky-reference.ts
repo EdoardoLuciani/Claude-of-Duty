@@ -26,6 +26,7 @@ import { physicsFor } from '../lib/nav240/fixtures.ts';
 
 type CapturedLight = Omit<IncidentLight, 'pixels'> & { pixels: string; values: number[] };
 type Ray = [string, number, number, number, number, number, number];
+type DynamicLight = { probe: string; p: SurfaceProbe; lux: number };
 const HOURS = [12, 16.5, 19.2];
 const courtyard: Ray[] = [
   ['deep floor', -15.4, 1.6, 32.3, 0, -1, 0],
@@ -209,6 +210,99 @@ try {
       assert(rms < 1, `shimmer on shaded plaster: ${rms} display levels RMS`);
       assert(wallDepth < 6, `pier must stay opaque at sill height: saw depth ${wallDepth} m`);
     }
+    const dynamic =
+      map === 'courtyard'
+        ? await page.evaluate(async (): Promise<DynamicLight[]> => {
+            const e = window.__ENGINE__!,
+              near = e.camera.position.clone(),
+              far = near.clone();
+            const result: DynamicLight[] = [];
+            for (const [shot, taps] of [
+              [
+                'skylightRoom',
+                [
+                  [0, 'up'],
+                  [1, 'up'],
+                  [2, 'up'],
+                  [3, 'up'],
+                ],
+              ],
+              [
+                'skylightStreet',
+                [
+                  [1, 'up'],
+                  [3, 'up'],
+                ],
+              ],
+              [
+                'skylightDoor',
+                [
+                  [0, 'up'],
+                  [1, 'up'],
+                  [2, 'side'],
+                  [3, 'side'],
+                ],
+              ],
+            ] as const) {
+              window.__APPLY_SHOT__!(shot);
+              await window.__PUMP__!(3);
+              const actor = e.ctx.get('ai').agents[0];
+              const skeleton = actor.mesh.skeleton;
+              e.ctx.get('weapons').viewmodel.skyProbeSegment(near, far);
+              const positions = [
+                near.toArray(),
+                far.toArray(),
+                skeleton
+                  .getBoneByName('LegR')!
+                  .getWorldPosition(near)
+                  .lerp(skeleton.getBoneByName('LegL')!.getWorldPosition(far), 0.5)
+                  .toArray(),
+                skeleton.getBoneByName('Head')!.getWorldPosition(near).toArray(),
+              ];
+              const facing = near.set(0, 0, 1).applyQuaternion(e.camera.quaternion);
+              facing.y = 0;
+              facing.normalize();
+              let armLux = 0;
+              for (const [i, label] of taps) {
+                const p: SurfaceProbe = {
+                  position: positions[i],
+                  normal: label === 'up' ? [0, 1, 0] : facing.toArray(),
+                };
+                const [r, g, b] = await window.__MEASURE_FIELD__!({
+                  ...p,
+                  receiver: i < 2 ? 'view' : actor.id,
+                });
+                const lux = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                result.push({
+                  probe: `${shot}:${['arm', 'muzzle', 'knees', 'head'][i]}:${label}`,
+                  p,
+                  lux,
+                });
+                if (i === 0) armLux = lux;
+                if (shot === 'skylightDoor' && i === 1 && lux >= 0.65 * armLux)
+                  throw Error(
+                    `Muzzle under the lintel still has the exposed arm's skylight: ${lux} vs ${armLux} lx`
+                  );
+              }
+            }
+            // At the solid W5 pier, the foreground can visually cross the wall.
+            // The muzzle's unclipped position is outdoors, but the light must stay inside.
+            const world = e.ctx.get('world'),
+              cam = e.camera;
+            world.levelToWorld(-18.02, 1.65, 32, cam.position);
+            cam.lookAt(world.levelToWorld(-20, 1.65, 32));
+            e.ctx.get('player').teleport(cam.position, cam.rotation);
+            await window.__PUMP__!(3);
+            const position = e.ctx.get('weapons').viewmodel.muzzleWorld(far).toArray();
+            const [, exposed] = await window.__MEASURE_FIELD__!({ position });
+            const [, clipped] = await window.__MEASURE_FIELD__!({ position, receiver: 'view' });
+            if (!(exposed > 10000 && clipped > 1 && clipped < 0.02 * exposed))
+              throw Error(
+                `View probe crossed solid pier: ${clipped} vs ${exposed} lx at unclipped position (green)`
+              );
+            return result;
+          })
+        : [];
     // Memoize expensive reference paths, never the renderer under test. Changes to
     // the transport, collision, albedos, probe, sky pixels or beam spend new paths.
     const digest = createHash('sha256')
@@ -218,20 +312,43 @@ try {
       digest
         .update(new Uint8Array(l.pixels.buffer))
         .update(JSON.stringify([l.sun, l.beam, l.width, l.height]));
-    for (const [i, p] of probes.entries()) {
+    const compare = async (
+      p: SurfaceProbe,
+      dynamic: boolean
+    ): Promise<ReturnType<typeof reference>> => {
+      const key = digest.copy();
+      if (dynamic) key.update('dynamic');
       const file = Bun.file(
-        '.cache/diffuse-reference/' +
-          digest.copy().update(JSON.stringify(p)).digest('hex') +
-          '.json'
+        '.cache/diffuse-reference/' + key.update(JSON.stringify(p)).digest('hex') + '.json'
       );
       let ref: ReturnType<typeof reference>;
       if (await file.exists()) {
         // oxlint-disable-next-line typescript/no-unsafe-assignment -- content-addressed first-party numeric result
         ref = await file.json();
       } else {
-        ref = reference(w, p, lights);
+        ref = reference(w, p, dynamic ? [lights[1]] : lights);
         await Bun.write(file, JSON.stringify(ref));
       }
+      return ref;
+    };
+    for (const { probe, p, lux } of dynamic) {
+      const {
+        lux: [expected],
+        ci95: [ci],
+        paths,
+      } = await compare(p, true);
+      const row = { dynamic: probe, reference: expected, runtime: lux, ci95: ci, paths };
+      console.log(JSON.stringify(row));
+      // Small window apertures are undersampled at runtime; allow one stop
+      // in the closed room, but require angular and spatial contrast at the entry.
+      const error = probe.startsWith('skylightStreet') ? 0.2 : 0.35;
+      const close = probe.startsWith('skylightRoom')
+        ? lux >= 0.5 * expected - ci && lux <= 2 * expected + ci
+        : Math.abs(lux - expected) <= error * expected + ci;
+      assert(close, JSON.stringify(row));
+    }
+    for (const [i, p] of probes.entries()) {
+      const ref = await compare(p, false);
       for (const [j, hour] of HOURS.entries()) {
         const row = {
           probe: rays[i][0],

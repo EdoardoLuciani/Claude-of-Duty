@@ -1,8 +1,8 @@
 import { wgsl, wgslFn } from 'three/tsl';
 
 import type { TransferField } from '../core/sky-transfer-format.ts';
-import { WIDTH, address, height } from './sky-transfer-plane.ts';
-import { volumeShader } from './sky-transfer-volume.ts';
+import { WIDTH, height } from './sky-transfer-plane.ts';
+import { airReach, volumeShader } from './sky-transfer-volume.ts';
 
 // Immutable open-addressed index, below 50% occupancy. One texel contains the full
 // key (including wall side), receiver index, octahedral normal, depth and sky fraction.
@@ -98,7 +98,7 @@ const tap = wgsl(
 }`,
   [gather]
 );
-const volume = wgsl(volumeShader, [address]);
+const volume = wgsl(volumeShader, [airReach]);
 
 export const chartSample = wgslFn(
   `fn chartSample(air:texture_3d<f32>,s:sampler,origin:vec3f,depth:u32,chart: texture_2d<u32>,mask:u32,
