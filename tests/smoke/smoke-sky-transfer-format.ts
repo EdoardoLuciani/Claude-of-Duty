@@ -1,18 +1,12 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
 import { isRecord } from '../../src/core/guards.ts';
-import {
-  CONTEXTS,
-  FEATURES,
-  featureRow,
-  projectClock,
-} from '../../src/core/sky-transfer-format.ts';
+import { PATCH, WORDS, type BounceCodec } from '../../src/core/sky-transfer-format.ts';
 import { SCATTER_BINS, decodeScatter } from '../../src/core/sky-transfer-grid.ts';
-import { chartKey, HOURS, LOBES } from '../../src/core/sky-transfer-grid.ts';
+import { chartKey, HOURS } from '../../src/core/sky-transfer-grid.ts';
 import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import {
   transferInputs,
@@ -36,31 +30,27 @@ const bytes = gunzipSync(readFileSync(join(directory, manifest.assets.sky)));
 const t = validateTransfer(bytes, expected);
 assert.deepEqual(writeTransfer(t), bytes, 'sided charts and clock payload round-trip');
 assert.throws((): unknown => validateTransfer(bytes.subarray(0, -1), expected), /dimensions/);
-const corrupt = { ...t, context: t.context.slice() };
-corrupt.context[0] = CONTEXTS;
-assert.throws((): unknown => validateTransfer(writeTransfer(corrupt), expected), /context index/);
+const corrupt = { ...t, gain: t.gain.slice() };
+corrupt.gain[0] = NaN;
+assert.throws((): unknown => validateTransfer(writeTransfer(corrupt), expected), /bounce gain/);
 
 // Reference clock resolve: unit key, no sky radiance or key color.
-const table = projectClock(t);
+function knot(t: BounceCodec, row: number, h: number): number {
+  const tile = Math.floor(h / PATCH),
+    z = t.codes[tile * t.gain.length + row];
+  return (t.gain[row] * t.table[(tile * WORDS + z) * PATCH + (h % PATCH)]) ** 2;
+}
 function decodeBounce(node: number, hour: number): number {
   const { hours } = t;
   if (hour < hours[0] || hour > hours[HOURS - 1] || !t.gain[node]) return 0;
-  const c = t.context[node],
-    x = new Float32Array(FEATURES);
-  featureRow(t, node, x);
-  const knot = (h: number): number => {
-    let s = t.mean[h];
-    for (let k = 0; k < FEATURES; k++) s += x[k] * table[(c * FEATURES + k) * HOURS + h];
-    return t.gain[node] * Math.max(0, s) ** 2;
-  };
   const j = Math.max(
       1,
       hours.findIndex((v): boolean => v >= hour)
     ),
     L = hours[j] - hours[j - 1],
     u = (hour - hours[j - 1]) / L,
-    b = knot(j - 1),
-    d = knot(j) - b;
+    b = knot(t, node, j - 1),
+    d = knot(t, node, j) - b;
   if (j === 1 || j === HOURS - 1) return b + u * d;
   const left = hours[j - 1] - hours[j - 2],
     right = hours[j + 1] - hours[j];
@@ -70,8 +60,8 @@ function decodeBounce(node: number, hour: number): number {
       w2 = b + 2 * a;
     return ((w1 + w2) * x * y) / (w1 * y + w2 * x);
   }
-  const m0 = slope((b - knot(j - 2)) / left, d / L, left, L),
-    m1 = slope(d / L, (knot(j + 1) - (b + d)) / right, L, right);
+  const m0 = slope((b - knot(t, node, j - 2)) / left, d / L, left, L),
+    m1 = slope(d / L, (knot(t, node, j + 1) - (b + d)) / right, L, right);
   return Math.max(0, b + d * u * u * (3 - 2 * u) + L * u * (1 - u) * ((1 - u) * m0 - u * m1));
 }
 
@@ -113,19 +103,32 @@ for (const j of [1, 60, HOURS - 1]) {
 }
 assert.equal(decodeBounce(bottom, 0), 0);
 // Exercise fitting/packing without tracing or a map-scale training pass.
-const count = CONTEXTS + 2,
-  curves = Float32Array.from(
-    { length: count * HOURS },
-    (_, i): number =>
-      0.0001 + Math.abs(Math.sin((i % HOURS) * 0.03 + Math.floor(i / HOURS) * 0.2)) * 0.3
-  ),
-  cones = new Uint8Array(count * 6 * LOBES);
-const { codes, network } = fitTransfer(curves, cones, t.hours);
-const digest = createHash('sha256');
-for (const plane of Object.values({ ...network, ...codes }))
-  digest.update(new Uint8Array(plane.buffer, plane.byteOffset, plane.byteLength));
-assert.equal(
-  digest.digest('hex'),
-  'cb916cfeabb691a9b65c6e9de5f36a7cd2b78b01fd1bfb2ea6682916da7165de',
-  'deterministic tiny clock fit'
-);
+const count = 2 * WORDS,
+  curves = Float32Array.from({ length: count * HOURS }, (_, i): number => {
+    const row = Math.floor(i / HOURS),
+      h = i % HOURS;
+    if (!row) return 0;
+    if (row === 1) return h === 37 ? 1e-9 : 0;
+    return (row % 2 ? 1e-8 : 0.3) * (0.5 + 0.5 * Math.sin(h * 0.03 + row * 0.2)) ** 2;
+  });
+const fit = fitTransfer(curves, t.hours);
+let error = 0,
+  signal = 0;
+for (let row = 0; row < count; row++) {
+  let target = 0,
+    decoded = 0;
+  for (let h = 0; h < HOURS; h++) {
+    const dt = (t.hours[Math.min(HOURS - 1, h + 1)] - t.hours[Math.max(0, h - 1)]) / 2,
+      x = curves[row * HOURS + h],
+      y = knot(fit, row, h);
+    target += dt * x;
+    decoded += dt * y;
+    error += (x - y) ** 2;
+    signal += x * x;
+  }
+  assert(
+    Math.abs(decoded - target) <= 0.002 * target,
+    'packed clock preserves daily energy, including darkness'
+  );
+}
+assert(Math.sqrt(error / signal) < 0.01, 'reconstruct the shape, not just its integral');

@@ -4,7 +4,6 @@ import {
   RGBAIntegerFormat,
   RGBAFormat,
   UnsignedIntType,
-  FloatType,
   HalfFloatType,
 } from 'three/webgpu';
 export const WIDTH = 512;
@@ -12,23 +11,19 @@ export const height = (texels: number): number => Math.ceil(texels / WIDTH);
 export function halfPlane(texels: number): Float16Array {
   return new Float16Array(WIDTH * height(texels) * 4);
 }
-export function plane(
-  data: Float16Array | Float32Array | Uint32Array,
-  immutable = true
-): DataTexture {
-  const integer = data instanceof Uint32Array;
+export function plane(data: Float16Array | Uint32Array): DataTexture {
+  const half = data instanceof Float16Array;
   const tex = new DataTexture(
-    data instanceof Float16Array ? new Uint16Array(data.buffer) : data,
+    half ? new Uint16Array(data.buffer) : data,
     WIDTH,
     data.length / (4 * WIDTH),
-    integer ? RGBAIntegerFormat : RGBAFormat,
-    integer ? UnsignedIntType : data instanceof Float32Array ? FloatType : HalfFloatType
+    half ? RGBAFormat : RGBAIntegerFormat,
+    half ? HalfFloatType : UnsignedIntType
   );
   // Immutable field planes have no CPU consumer after the initial upload.
-  if (immutable)
-    tex.onUpdate = (): void => {
-      tex.image.data = null;
-    };
+  tex.onUpdate = (): void => {
+    tex.image.data = null;
+  };
   tex.needsUpdate = true;
   return tex;
 }
