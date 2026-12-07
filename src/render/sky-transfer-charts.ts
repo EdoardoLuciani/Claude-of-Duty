@@ -44,18 +44,28 @@ const find = wgsl(
   var h = (key ^ (key >> 16u)) * 0x7feb352du;
   h = (h ^ (h >> 15u)) * 0x846ca68bu;
   var slot = (h ^ (h >> 16u)) & mask;
-  var best=vec4u(0);var distance=1e6;
+  var v = textureLoad(chart, transferAddress(slot), 0);
+  while(v.y!=0u && v.x!=key){
+    slot = (slot+1u) & mask;
+    v = textureLoad(chart, transferAddress(slot), 0);
+  }
+  if((v.y&0x80000000u)==0u){return v;}
+
+  // Only clipped duplicates need a nearest-depth search. Keep the first on ties.
+  v.y&=0x7fffffffu;
+  var best=v;
+  var distance=abs(f32(layer)+f32(i32(v.z<<16u)>>16u)/32767-expected);
   loop {
-    var v = textureLoad(chart, transferAddress(slot), 0);
+    slot = (slot+1u) & mask;
+    v = textureLoad(chart, transferAddress(slot), 0);
     if(v.y==0u){break;}
     if(v.x==key){
       let last=(v.y&0x80000000u)==0u;
-      if(last && best.y==0u){return v;}
       v.y&=0x7fffffffu;
       let dz=abs(f32(layer)+f32(i32(v.z<<16u)>>16u)/32767-expected);
-      if(dz<distance){distance=dz;best=v;}if(last){return best;}
+      if(dz<distance){distance=dz;best=v;}
+      if(last){break;}
     }
-    slot = (slot+1u) & mask;
   }
   return best;
 }`,
