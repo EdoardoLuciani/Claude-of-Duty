@@ -14,10 +14,9 @@ import {
   wgslFn,
 } from 'three/tsl';
 import {
-  DataTexture,
+  DataArrayTexture,
   FloatType,
   HalfFloatType,
-  RGBAFormat,
   StorageTexture,
   Vector3,
   type ComputeNode,
@@ -39,11 +38,11 @@ const CELLS = 6;
 const CHARACTERS = 32;
 const SITES = 1 + CHARACTERS;
 const integrate = wgslFn(
-  `fn integrateProbe(cell:u32,site:u32,hits:texture_2d<f32>,rays:texture_2d<f32>)->vec4f {
+  `fn integrateProbe(cell:u32,site:u32,hits:texture_2d_array<f32>,rays:texture_2d<f32>)->vec4f {
  var n=vec3f(0);n[cell/2u]=select(1.0,-1.0,cell%2u==1u);
  var sum=vec4f(0);var norm=0.0;
  for(var i=0u;i<${RAYS}u;i++){
-  let w=max(0.0,dot(n,textureLoad(hits,vec2u(i,0),0).xyz));
+  let w=max(0.0,dot(n,textureLoad(hits,vec2u(i,0),0,0).xyz));
   sum+=w*textureLoad(rays,vec2u(i,site),0);norm+=w;
  }
  return (sum/norm)*vec4f(3.14159265,3.14159265,3.14159265,1);
@@ -60,8 +59,9 @@ const probeLookup = wgslFn(`fn localProbe(cube:texture_2d<f32>,site:i32,n:vec3f)
 /** Small, world-aligned incident-light gathers at moving receivers. A probe
  * traces only the first segment; the baked static field supplies later bounces. */
 export class LocalSkyProbes {
-  private readonly data = new Float32Array(ROW * (1 + 2 * SITES));
-  private readonly hits = new DataTexture(this.data, RAYS, 1 + 2 * SITES, RGBAFormat, FloatType);
+  // Layer zero holds the shared directions; each subsequent layer holds both rows of a site.
+  private readonly data = new Float32Array(2 * ROW * (1 + SITES));
+  private readonly hits = new DataArrayTexture(this.data, RAYS, 2, 1 + SITES);
   private readonly rays = new StorageTexture(RAYS, SITES);
   private readonly cube = new StorageTexture(CELLS, SITES);
   private readonly gather;
@@ -95,6 +95,9 @@ export class LocalSkyProbes {
     this.cube.type = HalfFloatType;
     this.rays.generateMipmaps = this.cube.generateMipmaps = false;
     this.data.set(directions());
+    this.hits.type = FloatType;
+    this.hits.addLayerUpdate(0);
+    this.hits.needsUpdate = true;
     this.trace = new LocalSkyTrace(sky.ctx.get('physics').staticWorld, (error): void =>
       sky.ctx.engine.fail('render', 'local skylight worker', error)
     );
@@ -104,10 +107,10 @@ export class LocalSkyProbes {
     this.gather = Fn((): void => {
       const site = i.div(RAYS).toInt(),
         x = i.mod(RAYS).toInt(),
-        row = site.mul(2).add(1),
-        p = textureLoad(h, ivec2(x, row)),
-        n = textureLoad(h, ivec2(x, row.add(1))),
-        d = textureLoad(h, ivec2(x, 0)).xyz;
+        layer = site.add(1),
+        p = textureLoad(h, ivec2(x, 0)).depth(layer),
+        n = textureLoad(h, ivec2(x, 1)).depth(layer),
+        d = textureLoad(h, ivec2(x, 0)).depth(float(0)).xyz;
       const ambient = env.sample(equirectUV(d)).level(float(0)).rgb,
         light = vec4().toVar();
       If(p.w.lessThan(0), (): void => {
@@ -188,7 +191,8 @@ export class LocalSkyProbes {
         const { site, owner, x, y, z } = sites[k],
           probe = this.traced[site];
         if (site !== 0 && probe.actor?.id !== owner) continue;
-        const dst = ROW * (1 + 2 * site),
+        this.hits.addLayerUpdate(1 + site);
+        const dst = 2 * ROW * (1 + site),
           src = 2 * ROW * k;
         for (let j = 0; j < 2 * ROW; j++) this.data[dst + j] = rows[src + j];
         probe.p.set(x, y, z);
@@ -205,7 +209,8 @@ export class LocalSkyProbes {
       probe.p.x = Infinity;
       probe.usable = false;
       this.free.push(i);
-      this.data.fill(0, ROW * (1 + 2 * i), ROW * (3 + 2 * i));
+      this.data.fill(0, 2 * ROW * (1 + i), 2 * ROW * (2 + i));
+      this.hits.addLayerUpdate(1 + i);
       changed = true;
     }
     const actors = ctx.peek('ai')?.agents;
@@ -263,7 +268,7 @@ export class LocalSkyProbes {
     if (!primary) {
       // Relight the accepted intersections in place on the transferred rows.
       const dst = 2 * ROW * k,
-        src = ROW * (1 + 2 * site);
+        src = 2 * ROW * (1 + site);
       for (let j = 0; j < 2 * ROW; j++) batch.rows[dst + j] = this.data[src + j];
       p = probe.p;
     }
