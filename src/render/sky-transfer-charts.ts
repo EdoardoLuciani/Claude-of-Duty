@@ -126,7 +126,7 @@ export const chartSample = wgslFn(
   let base=vec2i(floor(uv));
   let fine=vec2i(floor(uv*2.0));
   let f=fract(uv*2.0);
-  var taps:array<ReceiverTap,4>;var loaded:array<bool,4>;
+  var taps:array<ReceiverTap,4>;var loaded=0u;
   var sum=vec4f(0);var w=0.0;var complete=1.0;
   var correction=vec4f(0);var correctionW=0.0;
   // Exactly one fine corner is also a whole-metre corner. Visit it first
@@ -139,18 +139,21 @@ export const chartSample = wgslFn(
     let expected=p[axis]-dot(vec2f(coord)*0.5-uv,slope);
     let t=chartTap(chart,mask,air,shape,face,2*coord,expected,uv,worldNormal);
     var node=t.light*t.weight;var nodeW=t.weight;
-    if(step==0){taps[j]=t;loaded[j]=true;}
+    if(step==0){taps[j]=t;loaded=1u<<u32(j);}
     if(t.weight<1.0 && any((coord&vec2i(1))!=vec2i(0))){
       let cf=vec2f(coord)*0.5-vec2f(base);var cs=vec4f(0);var coverage=0.0;
       for(var k=0;k<4;k++){
         let ck=vec2i(k&1,k>>1);let cb=select(1-cf,cf,ck!=vec2i(0));let c=cb.x*cb.y;
         if(c<=0.0){continue;}
         let cg=base+ck;
-        if(!loaded[k]){
-          taps[k]=chartTap(chart,mask,air,shape,face,4*cg,p[axis]-dot(vec2f(cg)-uv,slope),uv,worldNormal);
-          loaded[k]=true;
-        }
-        cs+=c*taps[k].weight*taps[k].light;coverage+=c*taps[k].weight;
+        let bit=1u<<u32(k);
+        var cached:ReceiverTap;
+        if((loaded&bit)==0u){
+          cached=chartTap(chart,mask,air,shape,face,4*cg,p[axis]-dot(vec2f(cg)-uv,slope),uv,worldNormal);
+          taps[k]=cached;loaded|=bit;
+        }else{cached=taps[k];}
+        let cw=c*cached.weight;
+        cs+=cw*cached.light;coverage+=cw;
       }
       let ow=(1-t.weight)*smoothstep(.5,1.0,coverage);
       node+=ow*cs;nodeW+=ow*coverage;
