@@ -132,7 +132,7 @@ export const asphaltSurface = Fn<[Node<'vec2'>, Node<'float'>], ReturnType<typeo
       .toVar();
     c.assign(mix(c, authoredColor(0.42, 0.39, 0.34), dust.mul(0.35)));
     rough.addAssign(dust.mul(0.1));
-    alb.assign(clamp(c, vec3(float(0.02)), vec3(float(0.75))));
+    alb.assign(clamp(c.mul(2.15), vec3(0.02), vec3(0.75)));
     rough.assign(clamp(rough, 0.44, 0.99));
     ao.assign(clamp(ao, 0.68, 1.0));
     h.assign(clamp(h, 0.0, 1.0));
@@ -209,7 +209,7 @@ export const dirtSurface = Fn<[Node<'vec2'>, Node<'float'>], ReturnType<typeof S
       .sub(smoothstep(0.4, 0.7, h))
       .toVar();
     ao.subAssign(cavity.mul(0.14));
-    alb.assign(clamp(c, vec3(float(0.02)), vec3(float(0.72))));
+    alb.assign(clamp(c.mul(1.25), vec3(0.02), vec3(0.72)));
     rough.assign(clamp(rough, 0.45, 0.99));
     ao.assign(clamp(ao, 0.72, 1.0));
     h.assign(clamp(h, 0.0, 1.0));
@@ -295,7 +295,7 @@ export const gravelSurface = Fn<[Node<'vec2'>, Node<'float'>], ReturnType<typeof
     ).toVar();
     c.mulAssign(float(1.0).sub(smoothstep(0.55, 0.92, scuff).mul(0.1)));
     rough.subAssign(smoothstep(0.6, 0.95, scuff).mul(0.08));
-    alb.assign(clamp(c, vec3(float(0.02)), vec3(float(0.78))));
+    alb.assign(clamp(c.mul(1.6), vec3(0.02), vec3(0.78)));
     rough.assign(clamp(rough, 0.62, 0.99));
     ao.assign(clamp(ao, 0.72, 1.0));
     h.assign(clamp(h, 0.0, 1.0));

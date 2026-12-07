@@ -4,6 +4,7 @@ import type { FoleyKind } from './foley-urls.ts';
 /** Explicit related-material mappings; source/design limits are intentional related-material approximations. */
 export const IMPACT_BANK = {
   concrete: 'impact-concrete',
+  asphalt: 'impact-concrete',
   // Flesh impacts use the recorded body-hit path; direct generic requests keep the hard fallback.
   flesh: null,
   plaster: 'impact-concrete',
@@ -21,6 +22,7 @@ const concrete = { walk: 'step-concrete-walk', run: 'step-concrete-run' } as con
 const fabric = { walk: 'step-fabric-walk', run: 'step-fabric-run' } as const;
 export const STEP_BANK: Record<SurfaceName, { walk: FoleyKind; run: FoleyKind }> = {
   concrete,
+  asphalt: concrete,
   plaster: concrete,
   metal: { walk: 'step-metal-walk', run: 'step-metal-run' },
   wood: { walk: 'step-wood-walk', run: 'step-wood-run' },
@@ -35,6 +37,7 @@ export const STEP_BANK: Record<SurfaceName, { walk: FoleyKind; run: FoleyKind }>
 };
 export const FALL_BANK: Record<SurfaceName, FoleyKind> = {
   concrete: 'fall-hard',
+  asphalt: 'fall-hard',
   plaster: 'fall-hard',
   metal: 'fall-hard',
   glass: 'fall-hard',

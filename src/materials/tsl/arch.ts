@@ -200,7 +200,9 @@ export const concreteSurface = Fn<
     .sub(smoothstep(0.42, 0.66, h))
     .toVar();
   c.assign(mix(c, authoredColor(0.2, 0.19, 0.17), cavity.mul(0.35)));
-  alb.assign(clamp(c, vec3(float(0.02)), vec3(float(0.85))));
+  // The old sRGB palette decoded to dark stone. Calibrate the linear tile
+  // before finish tint, keeping the measured grey-concrete range in the world.
+  alb.assign(clamp(c.mul(2.15), vec3(0.02), vec3(0.85)));
   rough.assign(clamp(rough, 0.48, 0.98));
   ao.assign(clamp(ao, 0.15, 1.0));
   h.assign(clamp(h, 0.0, 1.0));
@@ -385,7 +387,7 @@ export const brickSurface = Fn<[Node<'vec2'>, Node<'float'>], ReturnType<typeof 
       .sub(smoothstep(0.5, 0.74, h))
       .toVar();
     c.assign(mix(c, authoredColor(0.16, 0.15, 0.14), cavity.mul(0.32)));
-    alb.assign(clamp(c, vec3(float(0.02)), vec3(float(0.85))));
+    alb.assign(clamp(c.mul(2.85), vec3(0.02), vec3(0.85)));
     rough.assign(clamp(rough, 0.35, 0.99));
     ao.assign(clamp(ao, 0.12, 1.0));
     h.assign(clamp(h, 0.0, 1.0));
@@ -542,7 +544,7 @@ export const plasterSurface = Fn<[Node<'vec2'>, Node<'float'>], ReturnType<typeo
       .sub(smoothstep(0.48, 0.72, h))
       .toVar();
     c.assign(mix(c, authoredColor(0.22, 0.21, 0.19), cavity.mul(0.3)));
-    alb.assign(clamp(c, vec3(float(0.02)), vec3(float(0.88))));
+    alb.assign(clamp(c.mul(2.1), vec3(0.02), vec3(0.88)));
     rough.assign(clamp(rough, 0.35, 0.99));
     ao.assign(clamp(ao, 0.15, 1.0));
     h.assign(clamp(h, 0.0, 1.0));

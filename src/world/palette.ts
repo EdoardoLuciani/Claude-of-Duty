@@ -11,7 +11,7 @@ export const PALETTE = {
     name: 'plaster',
     surface: 'plaster',
     ballisticSurface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xcfc0a4, scale: 2.35, weather: [0.4, 0.5, 1.4, 0.55] },
+    opts: { vertexMasks: true, tint: 0xe3d6bd, scale: 2.35, weather: [0.4, 0.5, 1.4, 0.55] },
   },
   plaster_sand: {
     name: 'plaster',
@@ -35,23 +35,23 @@ export const PALETTE = {
     name: 'plaster',
     surface: 'plaster',
     ballisticSurface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xd8d2c4, scale: 1.9, weather: [0.3, 0.35, 0.9, 0.5] },
+    opts: { vertexMasks: true, tint: 0xf4eee0, scale: 1.9, weather: [0.3, 0.35, 0.9, 0.5] },
   },
   brick: {
     name: 'brick',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xa8846c, scale: 1.3 },
+    opts: { vertexMasks: true, tint: 0xf1e7de, scale: 1.3 },
   },
   /** Hollow clay block exposed where the render has spalled off. */
   brick_fine: {
     name: 'brick',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0x9c8068, scale: 0.62, weather: [0.45, 0.5, 0.8, 0.6] },
+    opts: { vertexMasks: true, tint: 0xe2d6c8, scale: 0.62, weather: [0.45, 0.5, 0.8, 0.6] },
   },
   concrete: {
     name: 'concrete',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xa9a49a, scale: 2.5 },
+    opts: { vertexMasks: true, tint: 0xebe6dc, scale: 2.5 },
   },
   /** Tighter tiling preserves visible concrete texture on sub-metre props. */
   concrete_prop: {
@@ -59,7 +59,7 @@ export const PALETTE = {
     surface: 'concrete',
     opts: {
       vertexMasks: true,
-      tint: 0xa5a096,
+      tint: 0xe5e0d6,
       scale: 0.9,
       normalStrength: 1.3,
       weather: [0.45, 0.5, 0.35, 0.55],
@@ -68,18 +68,18 @@ export const PALETTE = {
   concrete_dark: {
     name: 'concrete',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0x7d7a73, scale: 2.2, weather: [0.4, 0.6, 1.2, 0.6] },
+    opts: { vertexMasks: true, tint: 0xb8b5ae, scale: 2.2, weather: [0.4, 0.6, 1.2, 0.6] },
   },
   /** Roof screed: flat, sand-dusted, and the biggest surface in any skyline. */
   roof_screed: {
     name: 'concrete',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xb5a992, scale: 2.8, weather: [0.6, 0.2, 0.3, 0.45] },
+    opts: { vertexMasks: true, tint: 0xeee2ce, scale: 2.8, weather: [0.6, 0.2, 0.3, 0.45] },
   },
   floor_concrete: {
     name: 'concrete_floor',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0x9e9a91, scale: 3.0 },
+    opts: { vertexMasks: true, tint: 0xe4e0d7, scale: 3.0 },
   },
   tile_floor: {
     name: 'tile',
@@ -94,7 +94,7 @@ export const PALETTE = {
     surface: 'dirt',
     opts: {
       vertexMasks: true,
-      tint: 0xc9b896,
+      tint: 0xe5d5b4,
       // 2.2 m tiling resolves 25-45 mm aggregate and puts macro relief on ruts.
       scale: 2.2,
       // Suppress visible tiling along long streets.
@@ -107,16 +107,16 @@ export const PALETTE = {
   },
   asphalt: {
     name: 'asphalt',
-    surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0x9d968a, scale: 3.2, detile: 0.6, wear: [0, 0.55, 0.45, 0] },
+    surface: 'asphalt',
+    opts: { vertexMasks: true, tint: 0xe8e1d6, scale: 3.2, detile: 0.6, wear: [0, 0.55, 0.45, 0] },
   },
   /** Polished, oil-stained driving line; darker than road_dust so ruts remain visible. */
   road_rut: {
     name: 'asphalt',
-    surface: 'concrete',
+    surface: 'asphalt',
     opts: {
       vertexMasks: true,
-      tint: 0x6f6a62,
+      tint: 0xb1aaa1,
       scale: 1.5,
       detile: 0.7,
       weather: [0.3, 0.5, 0.15, 0.28],
@@ -218,7 +218,7 @@ export const PALETTE = {
   wood_dark: {
     name: 'wood',
     surface: 'wood',
-    opts: { vertexMasks: true, tint: 0x8a6a4a, scale: 1.5 },
+    opts: { vertexMasks: true, tint: 0xbfa284, scale: 1.5 },
   },
   wood_pale: {
     name: 'wood',
@@ -229,19 +229,19 @@ export const PALETTE = {
     name: 'fabric',
     surface: 'fabric',
     sheetThickness: 0.002,
-    opts: { vertexMasks: true, tint: 0xa2564a, scale: 0.26, three: { side: 2 } },
+    opts: { vertexMasks: true, tint: 0xcb7b70, scale: 0.26, three: { side: 2 } },
   },
   fabric_teal: {
     name: 'fabric',
     surface: 'fabric',
     sheetThickness: 0.002,
-    opts: { vertexMasks: true, tint: 0x5f8a8c, scale: 0.26, three: { side: 2 } },
+    opts: { vertexMasks: true, tint: 0x83b1b3, scale: 0.26, three: { side: 2 } },
   },
   fabric_cream: {
     name: 'fabric',
     surface: 'fabric',
     sheetThickness: 0.002,
-    opts: { vertexMasks: true, tint: 0xbcb298, scale: 0.26, three: { side: 2 } },
+    opts: { vertexMasks: true, tint: 0xe5dcc4, scale: 0.26, three: { side: 2 } },
   },
   /** Fine hessian weave avoids oversized fibres on repeated sandbags.
    * Filled hessian is a 0.18-0.24 linear mid-tone, darker than plaster and road dust.
@@ -317,18 +317,18 @@ export const PALETTE = {
   },
   training_yard_asphalt: {
     name: 'asphalt',
-    surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0x7b8189, detile: 0.85, weather: [0.19, 0.04, 0.1, 0.2] },
+    surface: 'asphalt',
+    opts: { vertexMasks: true, tint: 0xd7dee6, detile: 0.85, weather: [0.19, 0.04, 0.1, 0.2] },
   },
   training_hardstand: {
     name: 'concrete_floor',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xb1a295, scale: 2.5, detile: 0.6 },
+    opts: { vertexMasks: true, tint: 0xe8ddd0, scale: 2.5, detile: 0.6 },
   },
   training_masonry: {
     name: 'concrete',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xbab09c, scale: 1.5, weather: [0.5, 0.6, 0.85, 0.55] },
+    opts: { vertexMasks: true, tint: 0xeae1d0, scale: 1.5, weather: [0.5, 0.6, 0.85, 0.55] },
   },
   training_earth_bank: {
     name: 'dirt',

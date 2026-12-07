@@ -18,6 +18,7 @@ export const SURFACE_NAMES = [
   'flesh',
   'rubber',
   'plaster',
+  'asphalt',
 ] as const;
 export type SurfaceName = (typeof SURFACE_NAMES)[number];
 
@@ -55,6 +56,7 @@ export const SURFACE = {
   flesh: 0,
   rubber: 0,
   plaster: 0,
+  asphalt: 0,
 } satisfies Record<SurfaceName, number>;
 for (const [i, name] of SURFACE_NAMES.entries()) SURFACE[name] = i;
 
@@ -205,6 +207,9 @@ export const SURFACE_PROPS: SurfaceProps[] = [
   },
 ];
 
+// Asphalt keeps the existing hard-pavement response; its optical albedo differs.
+SURFACE_PROPS[SURFACE.asphalt] = SURFACE_PROPS[SURFACE.concrete];
+
 /** Parse an explicit surface name/index. Omitted values and label inference belong to callers. */
 export function surfaceIndex(value: unknown): number {
   if (isSurfaceName(value)) return SURFACE[value];
@@ -219,7 +224,8 @@ export function surfaceIndex(value: unknown): number {
 }
 
 const GUESS: [RegExp, number][] = [
-  [/concrete|cement|stone|brick|rock|asphalt|tarmac|road|kerb|curb|marble|tile/i, SURFACE.concrete],
+  [/asphalt|tarmac/i, SURFACE.asphalt],
+  [/concrete|cement|stone|brick|rock|road|kerb|curb|marble|tile/i, SURFACE.concrete],
   [
     /metal|steel|iron|alu|aluminium|aluminum|tin|pipe|rail|grate|vent|car|vehicle|chassis|barrel|drum|sign/i,
     SURFACE.metal,

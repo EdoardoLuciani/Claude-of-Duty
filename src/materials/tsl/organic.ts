@@ -170,7 +170,7 @@ export const woodSurface = Fn<[Node<'vec2'>, Node<'float'>], ReturnType<typeof S
     ).toVar();
     c.assign(mix(c, authoredColor(0.185, 0.16, 0.128), soil.mul(0.4)));
     rough.addAssign(soil.mul(0.08));
-    alb.assign(clamp(c, vec3(float(0.02)), vec3(float(0.8))));
+    alb.assign(clamp(c.mul(1.75), vec3(0.02), vec3(0.8)));
     rough.assign(clamp(rough, 0.25, 0.99));
     ao.assign(clamp(ao, 0.12, 1.0));
     h.assign(clamp(h, 0.0, 1.0));
@@ -256,7 +256,7 @@ export const fabricSurface = Fn<
   rough.addAssign(stain.mul(0.05));
   const dust = smoothstep(0.4, 0.85, fbm01(fbm4(p.mul(6.0), P.mul(6.0), 0.5))).toVar();
   c.assign(mix(c, authoredColor(0.4, 0.375, 0.335), dust.mul(0.14)));
-  alb.assign(clamp(c, vec3(float(0.02)), vec3(float(0.85))));
+  alb.assign(clamp(c.mul(3.6), vec3(0.02), vec3(0.85)));
   rough.assign(clamp(rough, 0.5, 0.99));
   ao.assign(clamp(ao, 0.25, 1.0));
   h.assign(clamp(h, 0.0, 1.0));

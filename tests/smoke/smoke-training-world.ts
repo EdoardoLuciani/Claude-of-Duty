@@ -79,7 +79,7 @@ assert(player.checkCapsule(1, 0.02, 8, UNITS.playerHeight), 'standing space unde
 
 for (const [px, pz, surface] of [
   [0, 4.5, 'dirt'],
-  [-13.5, 4.5, 'concrete'],
+  [-13.5, 4.5, 'asphalt'],
   [33, 4.5, 'concrete'],
   [33, -7.5, 'dirt'],
 ] as const) {

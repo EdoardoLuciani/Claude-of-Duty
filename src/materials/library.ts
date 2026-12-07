@@ -131,7 +131,7 @@ export const LIBRARY: Record<MaterialName, MaterialDefinition> = {
 
   // ------------------------------------------------------------- ground ----
   asphalt: {
-    surface: 'concrete',
+    surface: 'asphalt',
     bake: { size: 1024, worldSize: 3.0, relief: 0.075, seed: 71 },
     mat: {
       scale: 3.0,
