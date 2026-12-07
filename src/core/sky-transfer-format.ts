@@ -56,9 +56,10 @@ export function readTransfer(bytes: Uint8Array): TransferField {
     low = packed.subarray(4 * count, 5 * count),
     high = packed.subarray(5 * count);
   // Direction and area planes store live lobes first; weights remain in receiver order.
+  let live = 0;
+  for (let j = 0; j < count; j++) if (low[j] | high[j]) live++;
   let used = 0,
-    empty = 0;
-  for (let j = 0; j < count; j++) if (low[j] | high[j]) empty++;
+    empty = live;
   for (let j = 0; j < count; j++) {
     const weight = low[j] | (high[j] << 8),
       slot = weight ? used++ : empty++;
