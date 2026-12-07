@@ -128,37 +128,41 @@ export function createFogCompute(
       // so TRAA retains its render-pipeline jitter callbacks.
       const coordinate = globalId.xy.toVec2().add(0.5);
       const pixelDepth = depthAt(globalId.xy.toVec2()).toVar();
-      // Bilinear footprint over the four nearest half-resolution texels, reweighted
-      // by depth similarity. Sky samples (depth 0) carry no weight; the pixel's own
-      // texel is geometry whenever the pixel is, so a fogged pixel's weight is nonzero.
-      const position = coordinate.mul(0.5).sub(0.5);
-      const origin = position.floor();
-      const f = position.sub(origin);
-      const lastTexel = halfSize.sub(1);
-      const halfTexture = texture(half);
-      const toRelative = float(1).div(max(pixelDepth, 1e-4).mul(DEPTH_TOLERANCE)).toVar();
-      const sum = vec3(0).toVar();
-      const weight = float(0).toVar();
-      for (let i = 0; i < 4; i++) {
-        const ox = i & 1,
-          oy = i >> 1;
-        const at = origin.add(vec2(ox, oy)).clamp(vec2(0), lastTexel);
-        const sample = textureLoad(halfTexture, ivec2(at)).toVar();
-        const bilinear = (ox ? f.x : f.x.oneMinus()).mul(oy ? f.y : f.y.oneMinus());
-        const relative = sample.a.sub(pixelDepth).mul(toRelative);
-        const w = select(
-          sample.a.lessThanEqual(1e-6),
-          float(0),
-          bilinear.add(1e-4).div(relative.mul(relative).add(1))
-        );
-        sum.addAssign(sample.rgb.mul(w));
-        weight.addAssign(w);
-      }
+      // Build the footprint inside the fog node's distance branch. Sky pixels
+      // already include their own atmosphere and never consume these taps.
+      const inscatter = Fn((): Node<'vec3'> => {
+        // Bilinear footprint over the four nearest half-resolution texels,
+        // reweighted by depth similarity. Sky samples carry no weight.
+        const position = coordinate.mul(0.5).sub(0.5);
+        const origin = position.floor();
+        const f = position.sub(origin);
+        const lastTexel = halfSize.sub(1);
+        const halfTexture = texture(half);
+        const toRelative = float(1).div(max(pixelDepth, 1e-4).mul(DEPTH_TOLERANCE)).toVar();
+        const sum = vec3(0).toVar();
+        const weight = float(0).toVar();
+        for (let i = 0; i < 4; i++) {
+          const ox = i & 1,
+            oy = i >> 1;
+          const at = origin.add(vec2(ox, oy)).clamp(vec2(0), lastTexel);
+          const sample = textureLoad(halfTexture, ivec2(at)).toVar();
+          const bilinear = (ox ? f.x : f.x.oneMinus()).mul(oy ? f.y : f.y.oneMinus());
+          const relative = sample.a.sub(pixelDepth).mul(toRelative);
+          const w = select(
+            sample.a.lessThanEqual(1e-6),
+            float(0),
+            bilinear.add(1e-4).div(relative.mul(relative).add(1))
+          );
+          sum.addAssign(sample.rgb.mul(w));
+          weight.addAssign(w);
+        }
+        return sum.div(weight);
+      })();
       const color = fog({
         ...inputs,
         depth: pixelDepth,
         uv: coordinate.div(size),
-        inscatter: sum.div(weight),
+        inscatter,
       });
       textureStore(output, globalId.xy, vec4(color, 1));
     });
