@@ -97,7 +97,6 @@ export class LocalSkyProbes {
     this.data.set(directions());
     this.hits.type = FloatType;
     this.hits.addLayerUpdate(0);
-    this.hits.needsUpdate = true;
     this.trace = new LocalSkyTrace(sky.ctx.get('physics').staticWorld, (error): void =>
       sky.ctx.engine.fail('render', 'local skylight worker', error)
     );
@@ -184,8 +183,7 @@ export class LocalSkyProbes {
     const trace = this.trace,
       batch = trace.batch,
       ready = trace.ready;
-    let changed = trace.take();
-    if (changed) {
+    if (trace.take()) {
       const { rows, sites } = batch;
       for (let k = 0; k < batch.count; k++) {
         const { site, owner, x, y, z } = sites[k],
@@ -211,7 +209,6 @@ export class LocalSkyProbes {
       this.free.push(i);
       this.data.fill(0, 2 * ROW * (1 + i), 2 * ROW * (2 + i));
       this.hits.addLayerUpdate(1 + i);
-      changed = true;
     }
     const actors = ctx.peek('ai')?.agents;
     if (actors)
@@ -251,6 +248,7 @@ export class LocalSkyProbes {
       this.lastSun.toArray(batch.sun);
       trace.submit();
     }
+    const changed = this.hits.layerUpdates.size > 0;
     if (changed) this.hits.needsUpdate = true;
     if (changed || dirty) work.push(this.gather, this.integrate);
   }
