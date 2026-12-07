@@ -570,14 +570,7 @@ export class TelemetrySystem {
       this._off.push(ctx.events.on(type, (e): void => this._recordEvent(type, e)));
     }
 
-    const render = ctx.peek('render');
-    if (render?.render) {
-      const orig = render.render.bind(render);
-      render.render = (c): void => {
-        orig(c);
-        this._afterRender();
-      };
-    }
+    this._wrapRender();
 
     this.badge = document.createElement('div');
     this.badge.textContent = 'TELEMETRY ARMED';
@@ -645,6 +638,20 @@ export class TelemetrySystem {
     };
     this.api = api;
     window.__TELEMETRY__ = api;
+  }
+
+  _wrapRender(): void {
+    const render = this.ctx.peek('render');
+    if (!render) return;
+    const orig = render.render.bind(render);
+    render.render = (ctx): void => {
+      if (this.recording && !ctx.engine.error) {
+        this._probeFrame(performance.now());
+        this._snapInfo();
+      }
+      orig(ctx);
+      this._afterRender();
+    };
   }
 
   start(): { recording: boolean; startedAt: string } {
@@ -962,15 +969,7 @@ export class TelemetrySystem {
   }
 
   lateUpdate(): void {
-    if (!this.recording) {
-      // Clear the clock so stopping and starting again does not book the
-      // pause as one giant hitch.
-      this._lastFrameWall = null;
-      return;
-    }
-    const now = performance.now();
-    this._probeFrame(now);
-    this._snapInfo();
+    if (!this.recording) return;
     const raw = this._rawTime();
     if (raw === null) return;
     if (raw >= this._nextPlayerRaw) {
@@ -991,10 +990,9 @@ export class TelemetrySystem {
   }
 
   /**
-   * Tier 1: time the gap between lateUpdates. lateUpdate runs once per frame
-   * whatever the sampling rates are, so this sees every stall; the frame it is
-   * booked against covers the previous frame's render plus this frame's update,
-   * and carries the resource deltas needed to blame something.
+   * Tier 1: time the gap between render calls, even while gameplay is suspended.
+   * The gap covers the previous frame's render plus this frame's update and
+   * carries the resource deltas across that interval.
    */
   _probeFrame(now: number): void {
     const last = this._lastFrameWall;
