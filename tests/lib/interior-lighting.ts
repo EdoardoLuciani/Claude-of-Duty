@@ -1,17 +1,96 @@
 // At the same W5 solid pier, the mesh can draw through the wall, but the
 // foreground probe must stay inside. Run after the fixed dynamic poses.
-export async function viewWallLighting(): Promise<{ exposed: number; clipped: number }> {
+export async function viewWallLighting(): Promise<{
+  exposed: number;
+  clipped: number;
+  firstInside: number;
+  outdoorView: number;
+}> {
   const e = window.__ENGINE__!,
     world = e.ctx.get('world'),
     cam = e.camera;
+  const player = e.ctx.get('player'),
+    vm = e.ctx.get('weapons').viewmodel,
+    pump = window.__PUMP__!,
+    measure = window.__MEASURE_FIELD__!;
+  world.levelToWorld(-19.2, 1.65, 32, cam.position);
+  cam.lookAt(world.levelToWorld(-20, 1.65, 32));
+  player.teleport(cam.position, cam.rotation);
+  await pump(8);
+  const [, outdoorView] = await measure({ position: cam.position.toArray(), receiver: 'view' });
+
+  // Jump behind the solid pier without giving the outdoor history time to fade.
   world.levelToWorld(-18.02, 1.65, 32, cam.position);
   cam.lookAt(world.levelToWorld(-20, 1.65, 32));
-  e.ctx.get('player').teleport(cam.position, cam.rotation);
-  await window.__PUMP__!(3);
-  const position = e.ctx.get('weapons').viewmodel.muzzleWorld(cam.position.clone()).toArray();
-  const [, exposed] = await window.__MEASURE_FIELD__!({ position });
-  const [, clipped] = await window.__MEASURE_FIELD__!({ position, receiver: 'view' });
-  return { exposed, clipped };
+  player.teleport(cam.position, cam.rotation);
+  vm.syncToCamera();
+  const position = vm.muzzleWorld(cam.position.clone()).toArray();
+  const [, firstInside] = await measure({ position, receiver: 'view' });
+  await pump(8);
+  const [, exposed] = await measure({ position });
+  const [, clipped] = await measure({ position, receiver: 'view' });
+  return { exposed, clipped, firstInside, outdoorView };
+}
+
+// Sample the actual foreground receiver during a nearby, unobstructed strafe
+// past the W2 storefront (play-session mark 005). No scene exposure is involved.
+export async function viewStrafeLighting(): Promise<{
+  start: number;
+  first: number;
+  middle: number;
+  end: number;
+  target: number;
+}> {
+  const e = window.__ENGINE__!,
+    cam = e.camera,
+    player = e.ctx.get('player'),
+    vm = e.ctx.get('weapons').viewmodel,
+    pump = window.__PUMP__!,
+    measure = window.__MEASURE_FIELD__!;
+  window.__APPLY_SHOT__!('weapon');
+  e.ctx.get('sky').setTimeOfDay(17.772195);
+  await pump(8);
+  const eye = cam.position.clone().set(-7.293, 2.092, 7.536),
+    forward = cam.position.clone().set(0.866535, -0.122934, -0.48374),
+    side = cam.position.clone().set(-forward.z, 0, forward.x).normalize(),
+    aim = eye.clone();
+  const place = (offset: number): void => {
+    cam.position.copy(eye).addScaledVector(side, offset);
+    cam.lookAt(aim.copy(cam.position).add(forward));
+    player.teleport(cam.position, cam.rotation);
+    vm.syncToCamera();
+  };
+  const lux = async (): Promise<number> => {
+    const [, g] = await measure({ position: cam.position.toArray(), receiver: 'view' });
+    return g;
+  };
+  const at = async (offset: number): Promise<number> => {
+    place(offset);
+    await lux();
+    await lux();
+    // Advance the blend clock without animating the rifle. Sub-centimetre
+    // movement of the muzzle can change which rays graze this opening.
+    e.time.elapsed += 0.1;
+    return lux();
+  };
+  // Choose a pair with measurable contrast on the reported sweep. Keep the
+  // step within the view receiver's validity radius so this tests a blend,
+  // not the transition to baked air following a large jump.
+  const offsets = Array.from({ length: 13 }, (_, i): number => -1.33 + i * 0.14);
+  const settled: number[] = [];
+  for (const offset of offsets) settled.push(await at(offset));
+  let from = 0;
+  for (let i = 1; i + 1 < offsets.length; i++)
+    if (Math.abs(settled[i + 1] - settled[i]) > Math.abs(settled[from + 1] - settled[from]))
+      from = i;
+  const start = await at(offsets[from]);
+  place(offsets[from + 1]);
+  await lux(); // Drain any character-only batch before accepting the new view trace.
+  const first = await lux();
+  e.time.elapsed += 2 / 60;
+  const middle = await lux();
+  e.time.elapsed += 0.1;
+  return { start, first, middle, end: await lux(), target: settled[from + 1] };
 }
 
 // Executed inside the Survival page. Measure scene-linear beauty for the sun

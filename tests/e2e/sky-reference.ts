@@ -21,7 +21,11 @@ import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import { waitForGame } from '../../tools/lib/native-render.ts';
 import { sourceClosure, hashFiles } from '../../tools/lib/source-hash.ts';
 import { reference, type SurfaceProbe, type IncidentLight } from '../lib/diffuse-reference.ts';
-import { interiorLighting, viewWallLighting } from '../lib/interior-lighting.ts';
+import {
+  interiorLighting,
+  viewStrafeLighting,
+  viewWallLighting,
+} from '../lib/interior-lighting.ts';
 import { physicsFor } from '../lib/nav240/fixtures.ts';
 
 type CapturedLight = Omit<IncidentLight, 'pixels'> & { pixels: string; values: number[] };
@@ -304,11 +308,30 @@ try {
           })
         : [];
     if (map === 'courtyard') {
-      const { exposed, clipped } = await page.evaluate(viewWallLighting);
+      const wall = await page.evaluate(viewWallLighting);
+      const { exposed, clipped, firstInside, outdoorView } = wall;
+      console.log('W5 foreground across solid pier (green lux)', wall);
       assert(
-        exposed > 10000 && clipped > 1 && clipped < 0.02 * exposed,
-        `View probe crossed solid pier: ${clipped} vs ${exposed} lx at unclipped position (green)`
+        exposed > 10000 &&
+          outdoorView > 10000 &&
+          clipped > 1 &&
+          clipped < 0.02 * exposed &&
+          firstInside > 0 &&
+          firstInside < 0.02 * outdoorView,
+        `View probe crossed solid pier: ${JSON.stringify(wall)}`
       );
+      const strafe = await page.evaluate(viewStrafeLighting);
+      const { start, first, middle, end, target } = strafe;
+      console.log('W2 foreground strafe (green lux)', strafe);
+      const delta = end - start;
+      assert(Math.abs(delta) > 0.15 * Math.max(start, end), 'W2 step needs distinct end states');
+      assert(
+        Math.abs(first - start) < 0.1 * Math.abs(delta),
+        'W2 blend starts at the previous light'
+      );
+      const fraction = (middle - start) / delta;
+      assert(fraction > 0.2 && fraction < 0.85, 'W2 blend passes through intermediate light');
+      assert(Math.abs(end - target) < 0.08 * target, 'W2 blend settles at the new traced light');
     }
     // Memoize expensive reference paths, never the renderer under test. Changes to
     // the transport, collision, albedos, probe, sky pixels or beam spend new paths.
