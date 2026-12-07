@@ -119,13 +119,17 @@ export const chartSample = wgslFn(
   var taps:array<ReceiverTap,4>;var loaded:array<bool,4>;
   var sum=vec4f(0);var w=0.0;var complete=1.0;
   var correction=vec4f(0);var correctionW=0.0;
-  for(var j=0;j<4;j++){
-    let corner=vec2i(j&1,j>>1);let coord=fine+corner;
+  // Exactly one fine corner is also a whole-metre corner. Visit it first
+  // so prolongation can reuse that tap rather than probing the hash again.
+  let parity=fine&vec2i(1);let first=parity.x+2*parity.y;
+  for(var step=0;step<4;step++){
+    let j=(first+step)&3;let corner=vec2i(j&1,j>>1);let coord=fine+corner;
     let b=select(1-f,f,corner!=vec2i(0));let weight=b.x*b.y;
     if(weight<=0){continue;}
     let expected=p[axis]-dot(vec2f(coord)*0.5-uv,slope);
     let t=chartTap(chart,mask,air,shape,face,2*coord,expected,uv,worldNormal);
     var node=t.light*t.weight;var nodeW=t.weight;
+    if(step==0){taps[j]=t;loaded[j]=true;}
     if(t.weight<1.0 && any((coord&vec2i(1))!=vec2i(0))){
       let cf=vec2f(coord)*0.5-vec2f(base);var cs=vec4f(0);var coverage=0.0;
       for(var k=0;k<4;k++){
