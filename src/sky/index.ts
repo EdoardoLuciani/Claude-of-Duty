@@ -40,7 +40,6 @@ interface SkyShared {
   uMoonRelAz: SkyUniform<'float', number>;
   uDisc: SkyUniform<'vec4', THREE.Vector4>;
   uGroundAlbedo: SkyUniform<'vec3', THREE.Vector3>;
-  uSkyRolloff: SkyUniform<'vec2', THREE.Vector2>;
   uStarParams: SkyUniform<'vec4', THREE.Vector4>;
   uCelestial: SkyUniform<'mat3', THREE.Matrix3>;
   uCloudParams: SkyUniform<'vec4', THREE.Vector4>;
@@ -152,7 +151,6 @@ export class SkySystem {
   declare volumetrics: ReturnType<typeof createVolumetricNodes>;
   // ---- bookkeeping ------------------------------------------------------
   envRevision = 0;
-  _beamLuminance: number = 0;
   _sunT: [number, number, number] = [0, 0, 0];
   _moonT: [number, number, number] = [0, 0, 0];
   _envSunDir: THREE.Vector3 = new THREE.Vector3(0, -1, 0);
@@ -214,7 +212,6 @@ export class SkySystem {
       // no energy.
       uDisc: uniform(new THREE.Vector4(SUN_RADIUS, MOON_RADIUS, 3.0, 1)),
       uGroundAlbedo: uniform(new THREE.Vector3(0.33, 0.29, 0.225)),
-      uSkyRolloff: uniform(new THREE.Vector2(0.3, 1.5)),
 
       uStarParams: uniform(new THREE.Vector4(0, 0.5, 0, 0)),
       uCelestial: uniform(new THREE.Matrix3()),
@@ -339,8 +336,7 @@ export class SkySystem {
       console.info(
         `[sky] t=${this.hour.toFixed(2)} sunAlt=${((c.sunAlt * 180) / Math.PI).toFixed(1)} ` +
           `sunI=${this.sunLight.intensity.toFixed(3)} sunCol=${sc.r.toFixed(2)},${sc.g.toFixed(2)},${sc.b.toFixed(2)} ` +
-          `moonI=${this.moonLight.intensity.toFixed(4)} beamLum=${this._beamLuminance.toFixed(3)} ` +
-          `knee=${this.shared.uSkyRolloff.value.x.toFixed(3)}`
+          `moonI=${this.moonLight.intensity.toFixed(4)}`
       );
     }
     return this;
@@ -436,10 +432,8 @@ export class SkySystem {
     const smax = Math.max(1e-6, sr, sg, sb);
     this.sunLight.color.setRGB(sr / smax, sg / smax, sb / smax);
 
-    const lumT = 0.2126 * sr + 0.7152 * sg + 0.0722 * sb;
     const altDeg = THREE.MathUtils.radToDeg(c.sunAlt);
     this._baseSunIntensity = SUN_ILLUMINANCE_TOP * smax * discS;
-    this._beamLuminance = SUN_ILLUMINANCE_TOP * Math.max(lumT, 1e-6) * discS;
 
     s.uSunIrradiance.value.set(
       SUN_ILLUMINANCE_TOP * tint[0],
@@ -471,19 +465,6 @@ export class SkySystem {
     // Mean radiance of a full disc; the dome supplies the resolved phase mask.
     const moonDisc = MOON_ILLUMINANCE_NIGHT / (Math.PI * MOON_RADIUS ** 2);
     s.uMoonDiscRadiance.value.set(moonDisc * mr, moonDisc * mg, moonDisc * mb);
-
-    // Sky shoulder. The knee tracks the beam's luminance because autoexposure
-    // does: a daylight zenith passes untouched while a sunset horizon glow is
-    // rolled off into a gradient instead of a plateau.
-    const kneeFrac = THREE.MathUtils.lerp(
-      0.045,
-      0.11,
-      THREE.MathUtils.smoothstep(altDeg, 2.0, 15.0)
-    );
-    s.uSkyRolloff.value.set(
-      Math.max(kneeFrac * this._beamLuminance, 2 / SCENE_LUX + 6.0 * moonI),
-      0.34
-    );
 
     // ---- stars -------------------------------------------------------------
     s.uStarParams.value.x = (0.5 / SCENE_LUX) * nightRamp;
