@@ -7,8 +7,8 @@ import {
 } from './sky-transfer-bounce.ts';
 import { HOURS, LOBES, SCATTER_BYTES } from './sky-transfer-grid.ts';
 
-export const VERSION = 10;
-export const HEADER = 20;
+export const VERSION = 11;
+export const HEADER = 24;
 export interface TransferField extends BounceCodec {
   origin: Int32Array;
   hours: Float32Array;
@@ -38,7 +38,11 @@ export function readTransfer(bytes: Uint8Array): TransferField {
     hours = read(Float32Array, HOURS);
   const weights = read(Float16Array, SYNTHESIS_WEIGHTS),
     gain = new Float16Array(interleave(read(Uint8Array, 2 * n), 2)),
-    codes = readBounceCodes(read(Uint8Array, 2 * n * TILES)),
+    codes = readBounceCodes(
+      read(Uint8Array, (n * TILES) / 2),
+      read(Uint8Array, n * TILES),
+      read(Uint8Array, header.getUint32(20, true))
+    ),
     keys = read(Uint32Array, n),
     depth = new Int16Array(interleave(read(Uint8Array, 2 * n), 2)),
     normals = read(Uint8Array, 2 * n),

@@ -23,7 +23,6 @@ import { sourceClosure, hashFiles } from '../../tools/lib/source-hash.ts';
 import { reference, type SurfaceProbe, type IncidentLight } from '../lib/diffuse-reference.ts';
 import { interiorLighting, viewWallLighting } from '../lib/interior-lighting.ts';
 import { physicsFor } from '../lib/nav240/fixtures.ts';
-import { timeDecode } from '../lib/sky-decode-timing.ts';
 
 type CapturedLight = Omit<IncidentLight, 'pixels'> & { pixels: string; values: number[] };
 type Ray = [string, number, number, number, number, number, number];
@@ -52,7 +51,6 @@ const browser = await launchChromium(),
     paths: number;
   }[] = [];
 try {
-  const timing = process.argv.includes('--time-decode');
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
   collectBrowserErrors(page, errors);
   for (const [map, rays] of [
@@ -124,15 +122,9 @@ try {
         beam: data.beam * SCENE_LUX,
       });
       measured.push(data.values);
-      if (timing && hour === 12)
-        console.log(
-          map,
-          'noon GPU µs (p10, p50, p90)',
-          JSON.stringify(await timeDecode(page, map))
-        );
     }
-    // Cover both pair parities, their tile seam and the linear ends. Keep the sky
-    // and beam fixed; the normal frame update would otherwise re-light the map.
+    // Check every knot lane, the tile seam and the linear ends, without
+    // changing the live sky or beam between the two sides of a knot.
     const { hours } = readTransfer(
       gunzipSync(await Bun.file(new URL(meta.assets.sky, dir)).bytes())
     );
@@ -157,7 +149,7 @@ try {
     );
     assert(jump < 0.001, `solar knot jump: ${jump}`);
     // Seeking outside the day must drop bounce even with a nonzero beam; it
-    // cannot reuse the last daylight pair. Keep direct sky radiance fixed.
+    // cannot reuse the last daylight interval. Keep direct sky radiance fixed.
     const nightLeak = await page.evaluate(async (probe): Promise<number> => {
       const sky = window.__ENGINE__!.ctx.get('sky'),
         key = sky.sunLight,

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { isRecord } from '../../src/core/guards.ts';
-import { SYNTHESIS_WEIGHTS, TILES } from '../../src/core/sky-transfer-bounce.ts';
+import { SYNTHESIS_WEIGHTS, TILES, predictCenter } from '../../src/core/sky-transfer-bounce.ts';
 import {
   readTransfer,
   HEADER,
@@ -75,23 +75,27 @@ function columns(
   for (let c = 0; c < stride; c++) for (let i = 0; i < n; i++) out[c * n + i] = raw[i * stride + c];
   return out;
 }
-// Group centre-delta nibbles but keep the sparse upper detail byte intact;
-// splitting every bit into its own plane was slower and compressed worse.
-function packBounce(codes: Uint16Array): Uint8Array {
-  const out = new Uint8Array(codes.byteLength),
-    pairs = codes.length / 2;
+// Separating the noisy low nibble keeps long zero-mask runs together for gzip.
+function packBounce(codes: Uint32Array): [Uint8Array, Uint8Array, Uint8Array] {
+  const low = new Uint8Array(codes.length / 2),
+    flags = new Uint8Array(codes.length),
+    detail: number[] = [];
   for (let i = 0; i < codes.length; i++) {
     const word = codes[i],
-      prev = i % TILES ? codes[i - 1] & 63 : 0;
-    const d = (((word & 63) - prev + 32) & 63) - 32,
-      v = (word & ~63) | ((d << 1) ^ (d >> 31));
-    const j = i >> 1,
-      shift = 4 * (i & 1);
-    out[j] |= (v & 15) << shift;
-    out[pairs + j] |= ((v >> 4) & 15) << shift;
-    out[codes.length + i] = v >> 8;
+      d = (((word & 63) - predictCenter(codes, i) + 32) & 63) - 32,
+      z = (d << 1) ^ (d >> 31);
+    low[i >> 1] |= (z & 15) << (4 * (i & 1));
+    let tag = z >> 4;
+    for (let k = 0; k < 4; k++) {
+      const q = (word >>> (6 * (k + 1))) & 63;
+      if (q) {
+        tag |= 4 << k;
+        detail.push(q);
+      }
+    }
+    flags[i] = tag;
   }
-  return out;
+  return [low, flags, Uint8Array.from(detail)];
 }
 export function writeTransfer(t: Transfer): Buffer {
   const metadata = Buffer.from(JSON.stringify(t.inputs)),
@@ -102,6 +106,8 @@ export function writeTransfer(t: Transfer): Buffer {
   header.writeUInt32LE(n, 8);
   header.writeUInt32LE(t.clips.length / 3, 16);
   header.writeUInt32LE(metadata.length, 12);
+  const bounce = packBounce(t.codes);
+  header.writeUInt32LE(bounce[2].length, 20);
   // Store cone byte channels together for gzip. Five mantissa bits suffice for
   // the positive cosine mass (<1.6% rounding). Relative precision also keeps
   // narrow aperture solid angles for footprint selection without spending
@@ -152,7 +158,7 @@ export function writeTransfer(t: Transfer): Buffer {
     t.hours,
     t.weights,
     columns(t.gain, 2),
-    packBounce(t.codes),
+    ...bounce,
     t.keys.map((key, i): number => key - (i ? t.keys[i - 1] : 0)),
     columns(t.depth, 2),
     t.normals,
@@ -164,7 +170,7 @@ export function writeTransfer(t: Transfer): Buffer {
 }
 export function validateTransfer(bytes: Uint8Array, expected: TransferInputs): Transfer {
   const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const nodeBytes = 4 + 2 + 2 + 1 + 2 + 6 * LOBES + SCATTER_BYTES + 2 + 2 * TILES;
+  const nodeBytes = 4 + 2 + 2 + 1 + 2 + 6 * LOBES + SCATTER_BYTES + 2 + (3 * TILES) / 2;
   const sharedBytes = 12 + 4 * HOURS + 2 * SYNTHESIS_WEIGHTS;
   check(
     bytes.length >= HEADER && b.toString('ascii', 0, 4) === 'SKYT' && b.readUInt32LE(4) === VERSION,
@@ -176,7 +182,13 @@ export function validateTransfer(bytes: Uint8Array, expected: TransferInputs): T
     count > 0 &&
       meta <= 4096 &&
       bytes.length <= TRANSFER_LIMIT &&
-      HEADER + meta + sharedBytes + count * nodeBytes + 12 * b.readUInt32LE(16) === bytes.length,
+      HEADER +
+        meta +
+        sharedBytes +
+        count * nodeBytes +
+        12 * b.readUInt32LE(16) +
+        b.readUInt32LE(20) ===
+        bytes.length,
     'dimensions'
   );
   const field = readTransfer(bytes),

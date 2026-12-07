@@ -130,6 +130,7 @@ export class SkyTransfer {
   private readonly sectorKernel;
   private readonly inverse;
   private readonly basis = uniform(new Vector4());
+  private readonly slopes = uniform(new Vector4());
   readonly sun = uniform(new Vector3());
   private interval = -2;
   private revision = -1;
@@ -142,15 +143,7 @@ export class SkyTransfer {
     for (let j = 0; j < 3; j++) local.elements[12 + j] -= t.origin[j];
     this.inverse = uniform(local).setGroup(renderGroup);
     this.hours = t.hours;
-    this.bounce = new BounceAtlas(n);
-    // World loading follows renderer initialization: compute submits synchronously.
-    // The queue owns submitted work, so its input texture can be released now.
-    const upload = this.bounce.stage(t);
-    try {
-      void renderer.compute(upload.kernel);
-    } finally {
-      upload.dispose();
-    }
+    this.bounce = new BounceAtlas(t, renderer);
     const gains = halfPlane(Math.ceil(n / 4));
     gains.set(t.gain);
     this.gains = plane(gains);
@@ -199,7 +192,7 @@ export class SkyTransfer {
       this.resolved,
       this.sectors,
       grid,
-      (at): Node<'float'> => this.bounce.sample(at, this.left, this.basis),
+      (at): Node<'float'> => this.bounce.sample(at, this.left, this.basis, this.slopes),
       this.sun
     );
     this.local = new LocalSkyProbes(this, sky);
@@ -219,6 +212,19 @@ export class SkyTransfer {
     }
     const changed = j !== this.interval;
     this.interval = j;
+    // The weighted harmonic mean of adjacent secants, scaled to this
+    // interval's width. Only the numerator differences depend on the receiver.
+    if (changed && j > 1 && j < HOURS - 1) {
+      const a = h[j - 1] - h[j - 2],
+        b = h[j] - h[j - 1],
+        c = h[j + 1] - h[j];
+      this.slopes.value.set(
+        ((2 * b + a) * a) / (3 * (a + b) * b),
+        (b + 2 * a) / (3 * (a + b)),
+        (2 * c + b) / (3 * (b + c)),
+        ((c + 2 * b) * c) / (3 * (b + c) * b)
+      );
+    }
     const u = j < 0 ? 0 : (hour - h[j - 1]) / (h[j] - h[j - 1]);
 
     const { color: c, intensity } = sky.sunLight;
@@ -243,15 +249,7 @@ export class SkyTransfer {
       this.left.value = Math.max(0, j - 1);
       if (j < 0) this.basis.value.set(0, 0, 0, 0);
       else if (j === 1 || j === HOURS - 1) this.basis.value.set(1 - u, u, 0, 0);
-      // A shared tangent is stored in units of its outgoing span. Rescale the
-      // right endpoint for this (generally different) interval.
-      else
-        this.basis.value.set(
-          1 - blend,
-          blend,
-          u * (1 - u) ** 2,
-          (-u * u * (1 - u) * (h[j] - h[j - 1])) / (h[j + 1] - h[j])
-        );
+      else this.basis.value.set(1 - blend, blend, u * (1 - u) ** 2, -u * u * (1 - u));
       beam.set(r, g, b);
       this.fraction = u;
       work.push(this.volume.copy, this.volume.kernel);

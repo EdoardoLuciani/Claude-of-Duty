@@ -212,14 +212,15 @@ imported mesh.
 
 Both bundles publish `assets.sky`, an offline diffuse-transfer field on sided surface charts.
 Each receiver stores direct-sky cones, sector weights for reflected sky, and a compressed solar-bounce day.
-The exporter trains a local autoencoder on the map's peak-normalized root-irradiance curves. The analysis filter encodes
-each clock tile to a quantized centre. A ReLU network predicts the tile's Haar detail from neighbouring centres;
-signed residuals preserve detail the network misses. Only the synthesis weights, tile words and an energy-restoring
-receiver gain ship. The encoder refines nearby quantized words against irradiance error and calibrates the gain
-against the rounded knots. At load the renderer transposes the words, expands the network once on the GPU and
-releases the upload texture. An immutable array texture stores normalized knot pairs and their scaled monotone
-tangents; the FP32 sky plane carries the squared receiver gain. A clock seek selects the pair and updates the
-Hermite basis. There is no interval decode dispatch or material inference. Training and export use Bun without an ML runtime.
+The exporter trains a local autoencoder on peak-normalized root irradiance. Its analysis filter encodes
+each tile to a centre; a ReLU network predicts Haar detail from neighbouring centres. The encoder spends
+a map-wide correction budget on the largest missed irradiance differences, with a floor on the importance
+of dim days. It calibrates each receiver's gain against the rounded output to preserve daily energy.
+The file carries only the synthesis weights, predicted-centre deltas, sparse corrections and gains for the
+solar term. At map load a GPU pass expands the whole day to immutable RGBA8 tiles (one normalized knot
+per channel) and releases its input buffer. A clock seek selects knots and nonuniform monotone Hermite
+weights; it does not run the network. The FP32 sky plane carries the squared receiver gain. Training and
+export use Bun without an ML runtime.
 The trace cache binds the cooked collision, level transform, chart
 selection, sampling sources, celestial site and sampled solar path. Changing the codec reuses
 the traced fields, not the encoded asset. The bake estimates incident light first. Every primary hit consults that field within a harmonic-distance radius. Open receivers subsample continuing paths; enclosed receivers continue every cache miss on the first bounce, with a separate direction stream per address so neighbouring receivers do not all miss the same small opening. The pilot rays contribute to refined estimates and select the second-pass budget. Exact small-aperture moments feed both the incident cache and the published sky cones. Incomplete stencils alone get a centre receiver. In refined regions, a facet missed by the lattice that shares a shallow, same-surface edge with a charted facet seeds its own clipped receivers; these trace on the missed facet instead of copying the neighbour's irradiance. Other missed facets still interpolate from nearby receivers. Tangent clearance clips interpolation at perpendicular walls. Collision-surface albedos are shared by the offline gather and runtime local probes. For small sky apertures the bake clips blocker triangles out of convex sky polygons before integrating the openings; a blocker removes its angular footprint rather than voting an entire sky texel dark. Symmetric same-sheet samples reduce variance in the reflected terms; direct visibility is not pooled, and contacts stop reconstruction.

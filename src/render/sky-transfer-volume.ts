@@ -1,5 +1,7 @@
 import {
   Fn,
+  If,
+  Return,
   globalId,
   ivec2,
   ivec3,
@@ -169,6 +171,7 @@ export class TransferVolume {
     this.ids = ids;
     this.atlas = new Storage3DTexture(w, h * 2, d + Math.ceil(t.keys.length / (w * h * 2)));
     this.atlas.type = HalfFloatType;
+    this.atlas.generateMipmaps = false; // Air and surface charts only sample level zero.
     const atlas = this.atlas;
     this.surface = new StorageTexture(WIDTH, height(t.keys.length));
     this.surface.type = HalfFloatType;
@@ -191,7 +194,7 @@ export class TransferVolume {
         );
       const sky = textureLoad(texture(field), a);
       // Keep the receiver's gain² in FP32; even very dim days use the full
-      // normalized range in the half-float clock atlas. Air can reuse the
+      // normalized range in the byte clock atlas. Air can reuse the
       // finished surface without sampling a 3D texture it is also writing.
       const lit = vec4(sky.rgb.add(sun.mul(sky.a.mul(bounce(a)))), 1).toVar();
       textureStore(atlas, p, lit);
@@ -200,10 +203,14 @@ export class TransferVolume {
       .compute(t.keys.length)
       .setName('Combine surface irradiance');
     this.kernel = Fn((): void => {
-      const i = globalId.x,
-        x = i.mod(w).toInt(),
-        y = i.div(w).mod(h).toInt(),
-        z = i.div(w * h).toInt();
+      // Keep adjacent writes together in all three dimensions of the air texture.
+      const x = globalId.x.toInt(),
+        y = globalId.y.toInt(),
+        z = globalId.z.toInt();
+      If(x.greaterThanEqual(w).or(y.greaterThanEqual(h)).or(z.greaterThanEqual(d)), (): void => {
+        Return();
+      });
+      const i = globalId.z.mul(h).add(globalId.y).mul(w).add(globalId.x);
       const entry = textureLoad(texture(ids), transferTexel({ i }).toIVec2()).toUVec4();
       const fk = entry.x.toFloat().max(1).toUint().sub(1),
         ck = entry.y.toFloat().max(1).toUint().sub(1);
@@ -223,8 +230,9 @@ export class TransferVolume {
       textureStore(atlas, ivec3(x, y, z), up);
       textureStore(atlas, ivec3(x, y.add(h), z), down);
     })()
-      .compute(w * h * d)
+      .computeKernel([8, 4, 2])
       .setName('Resolve air irradiance');
+    this.kernel.dispatchSize = [Math.ceil(w / 8), Math.ceil(h / 4), Math.ceil(d / 2)];
   }
   dispose(): void {
     this.copy.dispose();

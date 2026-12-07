@@ -101,9 +101,8 @@ bundles. Compare physical payloads separately from expected hash changes. Other
 model families retain their own pipelines. See [ARCHITECTURE.md](../../ARCHITECTURE.md)
 for runtime contracts.
 
-After export, `bun tools/measure-sky-codec.ts --fit` scores the emitted solar curves against
-both cached traces and times a fresh fit; `bun tests/e2e/sky-reference.ts --time-decode` also
-records native GPU timestamps for the noon interval work, its lighting consumers and the separate map-load expansion. See the [codec comparison](../../docs/sky-bounce-codec.md).
+Use `bun tests/e2e/sky-reference.ts` to check the exported transfer against independent
+diffuse paths on the native renderer. A codec change needs an asset rebuild, not a new trace.
 
 The sky and solar visibility structures are cold-bake scratch only; they are not
 shipped or loaded by the game.

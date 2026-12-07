@@ -40,7 +40,7 @@ export function predictBands(
   }
 }
 
-export function haar(x: Float32Array, i: number, out: Float64Array): void {
+function haar(x: Float32Array, i: number, out: Float64Array): void {
   const a = x[i],
     b = x[i + 1],
     c = x[i + 2],
