@@ -43,13 +43,9 @@ import { SK_PI, SK_GROUND_R } from './atmosphere-tsl.ts';
 import { fbm3 } from './noise.ts';
 
 /** Sky layers: LUT scattering, sun, moon, night/stars, cirrus/cumulus and ground bounce.
- * PMREM integrates the same atmospheric scattering before the display shoulder,
- * without the resolved sun/moon discs or point stars.
+ * PMREM integrates the same atmospheric scattering without the resolved
+ * sun/moon discs or point stars.
  */
-
-const owSkLum = Fn<[Node<'vec3'>], Node<'float'>>(([c]): Node<'float'> =>
-  dot(c, vec3(0.2126, 0.7152, 0.0722))
-);
 
 interface SkySampleUniforms {
   uViewPos: Node<'vec3'>;
@@ -61,7 +57,6 @@ interface SkySampleUniforms {
   uMoonDiscRadiance: Node<'vec3'>;
   uDisc: Node<'vec4'>;
   uGroundAlbedo: Node<'vec3'>;
-  uSkyRolloff: Node<'vec2'>;
   ambientTex: Texture;
 }
 interface SkySampleDeps {
@@ -100,7 +95,6 @@ export function createSkySample(
     uMoonDiscRadiance,
     uDisc,
     uGroundAlbedo,
-    uSkyRolloff,
     ambientTex,
   } = shared;
   const { skTransmittance, skSkyView, skClouds, skNightSky } = deps;
@@ -136,22 +130,6 @@ export function createSkySample(
       return result;
     }
   );
-
-  /**
-   * Highlight roll-off for the sky, and only for the sky. A POWER compressor on
-   * luminance with the chromaticity carried through unchanged, so a sunset
-   * horizon keeps its peach-to-crimson ramp instead of clipping to a plateau.
-   */
-  const skRolloff = Fn<[Node<'vec3'>], Node<'vec3'>>(([col]): VarNode<'vec3', Node<'vec3'>> => {
-    const out = col.toVar();
-    If(uSkyRolloff.x.greaterThan(0), (): void => {
-      const l = max(owSkLum(col), 1e-6);
-      If(l.greaterThan(uSkyRolloff.x), (): void => {
-        out.assign(col.mul(pow(l.div(uSkyRolloff.x), uSkyRolloff.y).mul(uSkyRolloff.x).div(l)));
-      });
-    });
-    return out;
-  });
 
   const skMoonDisc = Fn<[Node<'vec3'>, Node<'float'>], Node<'vec3'>>(
     ([rayDir, theta]): VarNode<'vec3', ConstNode<'vec3', Vector3>> => {
@@ -236,8 +214,6 @@ export function createSkySample(
     });
 
     if (display) {
-      col.assign(skRolloff(col));
-      // The discs go in AFTER the roll-off: they are supposed to clip and bloom.
       col.addAssign(skSunDisc(acos(clamp(cosS, -1, 1))));
       col.addAssign(skMoonDisc(rayDir, acos(clamp(cosM, -1, 1))));
     }
