@@ -64,7 +64,17 @@ export function shapeDecoder(codec: BounceCodec): (row: number, day: Float32Arra
   };
 }
 
-/** Each receiver starts at zero; mask bits consume correction bytes in knot order. */
+// Predict a centre from the previous tile and the previous receiver's tile, clamped
+// between the two so a sharp edge can't amplify the delta.
+export function predictCenter(words: Uint32Array, i: number): number {
+  const t = i % TILES,
+    left = t ? words[i - 1] & FIELD_MASK : 0,
+    up = i >= TILES ? words[i - TILES] & FIELD_MASK : 0,
+    corner = t && i >= TILES ? words[i - TILES - 1] & FIELD_MASK : 0;
+  return Math.max(Math.min(left, up), Math.min(Math.max(left, up), left + up - corner));
+}
+
+/** Mask bits consume correction bytes in knot order. */
 export function readBounceCodes(
   deltas: Uint8Array,
   masks: Uint8Array,
@@ -72,19 +82,15 @@ export function readBounceCodes(
 ): Uint32Array {
   const words = new Uint32Array(deltas.length);
   let used = 0;
-  for (let row = 0; row < words.length; row += TILES) {
-    let center = 0;
-    for (let i = row; i < row + TILES; i++) {
-      const z = deltas[i],
-        mask = masks[i];
-      center += (z >>> 1) ^ -(z & 1);
-      let word = center;
-      if (mask)
-        for (let k = 0; k < 4; k++) {
-          if (mask & (1 << k)) word |= detail[used++] << CORRECTION_SHIFTS[k];
-        }
-      words[i] = word;
-    }
+  for (let i = 0; i < words.length; i++) {
+    const z = deltas[i],
+      mask = masks[i];
+    let word = predictCenter(words, i) + ((z >>> 1) ^ -(z & 1));
+    if (mask)
+      for (let k = 0; k < 4; k++) {
+        if (mask & (1 << k)) word |= detail[used++] << CORRECTION_SHIFTS[k];
+      }
+    words[i] = word;
   }
   return words;
 }

@@ -4,6 +4,7 @@ import { isRecord } from '../../src/core/guards.ts';
 import {
   CORRECTION_SHIFTS,
   FIELD_MASK,
+  predictCenter,
   SYNTHESIS_WEIGHTS,
   TILES,
 } from '../../src/core/sky-transfer-bounce.ts';
@@ -80,25 +81,20 @@ function columns(
   for (let c = 0; c < stride; c++) for (let i = 0; i < n; i++) out[c * n + i] = raw[i * stride + c];
   return out;
 }
-// One byte per centre delta, one byte per mask, then only the marked corrections.
+// One byte per predicted-centre delta, one byte per mask, then only the marked corrections.
 function packBounce(codes: Uint32Array): [Uint8Array, Uint8Array, Uint8Array] {
   const deltas = new Uint8Array(codes.length),
     masks = new Uint8Array(codes.length),
     detail: number[] = [];
-  for (let row = 0; row < codes.length; row += TILES) {
-    let left = 0;
-    for (let i = row; i < row + TILES; i++) {
-      const word = codes[i],
-        center = word & FIELD_MASK,
-        d = center - left;
-      deltas[i] = (d << 1) ^ (d >> 31);
-      left = center;
-      for (let k = 0; k < 4; k++) {
-        const q = (word >>> CORRECTION_SHIFTS[k]) & FIELD_MASK;
-        if (q) {
-          masks[i] |= 1 << k;
-          detail.push(q);
-        }
+  for (let i = 0; i < codes.length; i++) {
+    const word = codes[i],
+      d = (word & FIELD_MASK) - predictCenter(codes, i);
+    deltas[i] = (d << 1) ^ (d >> 31);
+    for (let k = 0; k < 4; k++) {
+      const q = (word >>> CORRECTION_SHIFTS[k]) & FIELD_MASK;
+      if (q) {
+        masks[i] |= 1 << k;
+        detail.push(q);
       }
     }
   }
