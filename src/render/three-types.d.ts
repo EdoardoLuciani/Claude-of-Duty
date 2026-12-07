@@ -7,6 +7,19 @@ import 'three/examples/jsm/tsl/display/TRAANode.js';
 import 'three/src/renderers/common/Backend.js';
 import 'three/src/nodes/lighting/ShadowNode.js';
 import 'three/examples/jsm/csm/CSMShadowNode.js';
+import 'three/src/renderers/common/extras/PMREMGenerator.js';
+
+// PMREM r187 renders each level through a separate cube draw.
+declare module 'three/src/renderers/common/extras/PMREMGenerator.js' {
+  export default interface PMREMGenerator {
+    _getSourceTarget(): import('three/webgpu').CubeRenderTarget;
+    _renderCube(
+      target: import('three/webgpu').CubeRenderTarget,
+      lod: number,
+      material: import('three/webgpu').NodeMaterial
+    ): void;
+  }
+}
 
 // src/nodes/core/NodeBuilder.js: shaderStage, hasGeometryAttribute.
 declare module 'three/src/nodes/core/NodeBuilder.js' {

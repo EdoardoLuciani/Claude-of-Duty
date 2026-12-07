@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type UniformNode from 'three/src/nodes/core/UniformNode.js';
 import { uniform, uv } from 'three/tsl';
-import { PMREMGenerator } from 'three/webgpu';
+import type { PMREMGenerator } from 'three/webgpu';
 import type { Renderer, Node } from 'three/webgpu';
 
 import type { SystemId, EngineContext } from '../core/context.ts';
@@ -22,6 +22,7 @@ import { createCloudNodes } from './clouds-tsl.ts';
 import { cloudSunOcclusion } from './clouds.ts';
 import { createSkySample, dirFromEquirectUv, createSkyDome } from './dome.ts';
 import { SkyLuts } from './luts.ts';
+import { SkyPMREM } from './pmrem.ts';
 import { createNightSkyNodes } from './stars.ts';
 import { CLOCK, SKY_REBAKE_COS } from './tuning.ts';
 import { createVolumetricNodes } from './volumetrics.ts';
@@ -278,7 +279,7 @@ export class SkySystem {
     this.envPass = new BakePass('sky-env', skyEnv(dirFromEquirectUv(uv())));
 
     this.envEquirect.texture.mapping = THREE.EquirectangularReflectionMapping;
-    this.pmrem = new PMREMGenerator(this.renderer);
+    this.pmrem = new SkyPMREM(this.renderer);
 
     // ---- volumetrics ------------------------------------------------------
     this.volumetrics = createVolumetricNodes(lutShared, {
