@@ -23,6 +23,7 @@ import {
   dot,
   float,
   fract,
+  int,
   frontFacing,
   length,
   max,
@@ -100,8 +101,7 @@ interface SurfaceTextureSet {
   orm: Texture;
 }
 interface SharedSurfaceMaps {
-  detailNormal: Texture;
-  detailAlbedo: Texture;
+  detail: Texture;
   macro: Texture;
 }
 
@@ -427,9 +427,9 @@ export function createSurfaceNodeMaterial(
         : Math.max(1.2, p.scale / p.detailWorld);
     const detUV = (p.uvMode === 'triplanar' ? frame.uv : coords).mul(detailTiles);
     const detFade = smoothstep(p.detail[3] * 0.45, p.detail[3], dist).oneMinus();
-    const micro = sample(shared.detailAlbedo, detUV);
+    const micro = sample(shared.detail, detUV).depth(int(0));
     const tooth = micro.a.sub(0.5).mul(2);
-    const dn = sample(shared.detailNormal, detUV).rgb.mul(2).sub(1);
+    const dn = sample(shared.detail, detUV).depth(int(1)).rgb.mul(2).sub(1);
     color = color
       .mul(
         float(1).add(tooth.mul(0.95).add(micro.r.sub(0.5).mul(1.25)).mul(p.detail[2]).mul(detFade))

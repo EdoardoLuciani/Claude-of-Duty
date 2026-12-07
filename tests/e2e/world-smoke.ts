@@ -28,7 +28,8 @@ page.on('console', (message): void => {
 });
 
 try {
-  await page.goto(`http://127.0.0.1:${port}/?capture=1&lockstep=1`, {
+  // Four Ultra cascades exercise the tightest sampled-texture budget on world materials.
+  await page.goto(`http://127.0.0.1:${port}/?capture=1&lockstep=1&q=ultra`, {
     waitUntil: 'domcontentloaded',
     timeout: 90000,
   });
