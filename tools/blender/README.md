@@ -47,8 +47,8 @@ Base color represents diffuse reflectance on dielectrics and normal-incidence
 Fresnel reflectance (`F0`) on exposed conductors. Keep tints and vertex colors
 linear; encode authored linear RGB before writing to a Blender sRGB byte image.
 Packed data maps (including metalness, roughness and AO) are not sRGB. Shared
-albedo detail maps only add small variations to the finish; they do not supply
-geometry occlusion or multiply all clean metal down to a second color target.
+finish palettes store reflectance directly; roughness and normal maps carry
+the fine grain.
 
 Opaque dyed anodizing, paint, ceramic and dark conversion finishes use dielectric
 proxies. This stands in for the visible top surface, not a layered oxide/substrate
@@ -72,6 +72,8 @@ Reference samples are proxies, not measurements of the exact game assets:
   and [copper (Johnson–Christy)](https://refractiveindex.info/?shelf=main&book=Cu&page=Johnson).
   Compute normal Fresnel spectrally, integrate against D65 and CIE 1931 2°,
   and convert XYZ to linear sRGB.
+- The PCB pad uses a gold-plating proxy (`GOLD`), decoded from the previous
+  atlas swatch so the byte encoding is unchanged.
 - The [camouflage fabric color classes](https://quicksearch.dla.mil/Transient/E7E6AC67201E4E5283510FBB58F4F498.pdf#page=10),
   [visible dyed cotton spectra](https://doi.org/10.1177/00037028241258111),
   [linen measurements](https://doi.org/10.5755/j01.ms.21.1.5348), and

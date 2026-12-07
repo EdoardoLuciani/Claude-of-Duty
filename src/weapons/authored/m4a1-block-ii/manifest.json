@@ -151,8 +151,8 @@
     "primitives": 22,
     "materials": 1,
     "meshes": 20,
-    "bytes": 8932308,
-    "images": 4
+    "bytes": 8526844,
+    "images": 2
   },
   "textureResolution": 1024,
   "source": "tools/blender/m4/build.py + tools/blender/m4/ + tools/blender/m4/hand-reference.ts",

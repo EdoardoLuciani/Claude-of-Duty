@@ -60,7 +60,9 @@ normal-encoding exceptions are bounded in the source map.
 - `build.py`: geometry, seeded maps, belt, atlas, studio and stage order.
 - `actions.py`: eight sparse actions, hand controls and events.
 - `export.py`: 120 Hz lattice, exact endpoints, STEP resets and static joins.
-- `finish_atlas.py`: base/ORM on UV1; original normal detail stays on UV0.
+- `finish_atlas.py`: UV1 addresses both the finish-color palette and ORM tiles,
+  so the consolidated model needs no vertex-color stream. Original normal
+  detail stays on UV0.
 
 Ordinary rebuilds treat hand calibration and shared review arms as inputs. Refit intentionally with
 `bun tools/blender/evolys/hand-reference.ts`, never during ordinary rebuilds.

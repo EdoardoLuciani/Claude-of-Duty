@@ -2,7 +2,7 @@
 import bpy
 
 
-def consolidate_finishes(asset, output):
+def consolidate_finishes(asset):
     sources = {m for obj in asset.objects if obj.type == 'MESH'
                for m in obj.data.materials if m}
     assert len(sources) == 12
@@ -11,24 +11,18 @@ def consolidate_finishes(asset, output):
         nodes = source.node_tree.nodes
         shader = nodes.get('Principled BSDF')
         paint = source.name.startswith('12 |')
-        tint = (shader.inputs['Base Color'].default_value[:] if paint else
-                next(n for n in nodes if n.type == 'MIX').inputs[7].default_value[:])
-        roughness = (.8 if paint else next(n for n in nodes if n.type == 'MATH').inputs[1].default_value)
+        tint = tuple(shader.inputs['Base Color'].default_value)
+        roughness = shader.inputs['Roughness'].default_value
         strength = (0 if paint else next(n for n in nodes if n.type == 'NORMAL_MAP').inputs['Strength'].default_value)
-        # Role: ordinary finish = 0, receiver-only albedo = 1, untextured paint = 2.
-        role = 2 if paint else 1 if source.name.startswith('01 |') else 0
-        factors[source] = (tint, (roughness, shader.inputs['Metallic'].default_value, strength, role))
+        factors[source] = (tint, (roughness, shader.inputs['Metallic'].default_value, strength, int(paint)))
 
     material = bpy.data.materials.new('M4 | unified opaque finishes')
     material.use_nodes = True
-    material['m4FinishData'] = 'UV1 roughness/metalness; UV2 normalStrength/role'
+    material['m4FinishData'] = 'UV1 roughness/metalness; UV2 normalStrength/flatRoughness'
     nodes, links = material.node_tree.nodes, material.node_tree.links
     shader = nodes.get('Principled BSDF')
-    tex = nodes.new('ShaderNodeTexImage'); tex.image = bpy.data.images['m4_surface']
     color = nodes.new('ShaderNodeVertexColor'); color.layer_name = 'FinishColor'
-    mix = nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'; mix.blend_type = 'MULTIPLY'; mix.inputs[0].default_value = 1
-    links.new(tex.outputs['Color'], mix.inputs[6]); links.new(color.outputs['Color'], mix.inputs[7])
-    links.new(mix.outputs[2], shader.inputs['Base Color'])
+    links.new(color.outputs['Color'], shader.inputs['Base Color'])
     tex = nodes.new('ShaderNodeTexImage'); tex.image = bpy.data.images['m4_roughness']
     sep = nodes.new('ShaderNodeSeparateColor'); links.new(tex.outputs['Color'], sep.inputs[0])
     links.new(sep.outputs['Green'], shader.inputs['Roughness'])
@@ -36,12 +30,6 @@ def consolidate_finishes(asset, output):
     tex = nodes.new('ShaderNodeTexImage'); tex.image = bpy.data.images['m4_normal']
     nm = nodes.new('ShaderNodeNormalMap'); links.new(tex.outputs['Color'], nm.inputs['Color'])
     links.new(nm.outputs[0], shader.inputs['Normal'])
-    # Carry the original receiver image through a standard texture slot. The
-    # weapon-local physical node graph reads it as albedo only on role=1;
-    # no extra image/atlas or sampling-resolution loss. It does not emit light.
-    tex = nodes.new('ShaderNodeTexImage'); tex.image = bpy.data.images['m4_receiver_surface']
-    links.new(tex.outputs['Color'], shader.inputs['Emission Color'])
-    shader.inputs['Emission Strength'].default_value = 1
 
     for mesh in {obj.data for obj in asset.objects if obj.type == 'MESH'}:
         old = list(mesh.materials)

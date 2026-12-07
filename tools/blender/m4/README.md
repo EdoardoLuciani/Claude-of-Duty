@@ -8,7 +8,7 @@ FH556RC, SOPMOD stock and USGI magazine. Original art, not a certified replica.
 Python owns geometry, finishes and actions; blend, GLBs, maps and manifest are
 generated. Ordinary static/mechanical meshes retain eight native clips,
 independent magazines/rounds and exact iron surfaces. One physical material reads
-linear vertex tint and UV finish data; keep the four original 1024² maps.
+linear vertex tint and UV finish data, with two 1024² detail maps.
 The 2.2 mm rear bore, 2.60 mm post and green tip are authored geometry.
 `IRON_sights` retains the original front/rear assemblies; `IRON_sights_removed` supplies
 the replacement collar and bored gas-tube seat when irons are independently removed.
@@ -59,7 +59,7 @@ replace the stock pose or register a player attachment.
 - `export.py`: ordinary joins/native Actions; `studio.py`: fixed review setup.
 
 Hand calibration and shared review arms are read-only; refit separately with
-`bun tools/blender/m4/hand-reference.ts`. Save the editable four-map preview
+`bun tools/blender/m4/hand-reference.ts`. Save the editable preview
 before export preparation. Preserve the smart-project/checkering atlas, not MCX UVs.
 Motion uses the 120 Hz lattice with LINEAR motion and CONSTANT/STEP visibility;
 Draw holds frame 75 at its exact 74.4-frame/.620 s endpoint. Keep explicit TRS
@@ -68,8 +68,6 @@ resets, matching NLA names and forced sampling off; never rewrite output.
 Ordinary meshes retain original controls, precision iron surfaces and independent
 magazines/rounds. Cache invertible rest seats before hiding spare geometry.
 The single material reads COLOR_0 tint, UV1 roughness/metalness and UV2 normal
-strength/role; all four 1024² maps stay on UV0. The receiver albedo uses the
-standard emissive slot as a texture carrier; the M4 adapter samples it as
-albedo, never as light. The green sight paint is a passive diffuse pigment.
+strength/flat roughness flag. Roughness and normal maps use UV0.
 The registered cook adds `-noq -vc 16 -kv`; do not simplify precision irons.
 Historical measurements remain in Git; human appearance acceptance is separate.

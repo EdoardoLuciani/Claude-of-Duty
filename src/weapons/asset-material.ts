@@ -4,9 +4,7 @@ import { MeshPhysicalNodeMaterial } from 'three/webgpu';
 
 import { isMesh, isTexture } from '../core/three-guards.ts';
 
-/** Preserve glTF's linear factors and vertex colors and tagged texture color spaces.
- * No display-space tint, metalness remap or imported-emission gain. Textures stay
- * shared with the source; the owning loader retains their disposal policy. */
+/** Adapt a glTF material to native physical PBR, borrowing its textures. */
 export function createWeaponMaterial(source: Material): MeshPhysicalNodeMaterial {
   const material = new MeshPhysicalNodeMaterial().copy(source);
   // NodeMaterial.copy shares plain objects. Keep destination markers local;

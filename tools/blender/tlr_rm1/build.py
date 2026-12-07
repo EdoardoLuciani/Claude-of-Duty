@@ -15,7 +15,7 @@ from mathutils import Matrix, Vector
 
 sys.path[:0] = [str(p) for p in Path(__file__).resolve().parents[:2]]
 from picatinny import cut_channel
-from reflectance import ALUMINUM, STEEL
+from reflectance import ALUMINUM, BLACK_ANODIZED, BLACK_POLYMER, BLACK_RUBBER, STEEL
 from marking_font import apply as marking_font
 from studio import PLUG, render, scene_collection, setup
 
@@ -212,10 +212,10 @@ def model():
     marks = scene_collection('04  Markings')
     cutters = scene_collection('Temporary machining tools')
     anod = finish('Bead-blasted black anodized aluminum', (.055,.052,.050), .405, 0, .51)
-    clamp = finish('Satin black clamp', (.044,.043,.044), .35, 0, .18)
-    cap = finish('Black satin head', (.046,.043,.044), .395, 0, .13)
-    polymer = finish('Molded black engineering polymer', (.044,.043,.043), .48, .0, .53)
-    rubber = finish('Textured switch elastomer', (.037,.037,.037), .56, .0, .53)
+    clamp = finish('Satin black clamp', BLACK_ANODIZED, .35, 0, .18)
+    cap = finish('Black satin head', BLACK_ANODIZED, .395, 0, .13)
+    polymer = finish('Molded black engineering polymer', BLACK_POLYMER, .48, .0, .53)
+    rubber = finish('Textured switch elastomer', BLACK_RUBBER, .56, .0, .53)
     dark = finish('Recesses and seals', (.031,.031,.033), .47)
     steel = finish('Dark brushed fastener steel', STEEL, .38, 1, .10)
     silver = finish('Face-cap silver band', ALUMINUM, .22, 1)
@@ -327,7 +327,7 @@ def model():
           (28.5,13.70),(33.62,13.70),(33.8,13.70),(33.84,13.70),(34.24,13.66),(35.0,13.15),
           (35.0,11.04),(34.85,10.91),(34.6,10.65),(33.0,10.67),(30.55,10.59),(19.61,11.47)],
          cap, sides=72, hollow=True, flutes=head_flutes)['bake_ratio'] = .35
-    seal = finish('Dark optical gasket', (.033,.036,.039), .26)
+    seal = finish('Dark optical gasket', BLACK_RUBBER, .26)
     turn(light, 'Optical gasket', lamp,
          [(34.43,11.20),(34.48,11.19),(34.52,10.54),(34.40,10.45),(34.10,10.63),(34.10,11.22)],
          seal, sides=72, hollow=True)['bake_ratio'] = .32
@@ -417,7 +417,7 @@ def model():
          for y,w in [(-70.2,.94),(-69.15,1.08),(-66.6,1.04),(-64.35,.78)]], polymer,.68)
     turn(plug, 'Continuous neck under strain relief', port,
          [(-6.97,4.19),(-5.59,3.84),(-3.42,3.32),(-2.47,3.37)], rubber, sides=40)
-    rib_finish = finish('Satin molded grip relief', (.044,.043,.043), .37, grain=.22)
+    rib_finish = finish('Satin molded grip relief', BLACK_POLYMER, .37, grain=.22)
     for i in range(5):
         y = -2.77 - i*.92
         r = 3.32 + i*.215

@@ -2,13 +2,15 @@
 import bpy
 import numpy as np
 
+from finish_maps import finish_image
+
 
 def bake_finish_atlas(asset, output):
     """Bake the nine opaque source finishes into two 1024 maps on a second UV set.
 
     Each 256-pixel tile has an eight-pixel gutter and a 240-pixel interior.
-    Base/rough micro-noise is conservatively area-filtered; the original normal
-    image, UV0, geometry and material color-space roles are never resampled.
+    Roughness grain is area-filtered; color tiles store the finish palette.
+    The original normal image and UV0 are never resampled.
     The editable source has already been saved with its original materials.
     """
     resolution=1024
@@ -23,20 +25,15 @@ def bake_finish_atlas(asset, output):
             for index in face.loop_indices:
                 bounds[mat][0]=np.minimum(bounds[mat][0],uv[index].uv)
                 bounds[mat][1]=np.maximum(bounds[mat][1],uv[index].uv)
-    source=[]
-    for name in ('evolys_surface','evolys_roughness'):
-        pixels=np.empty(1024*1024*4,dtype=np.float32)
-        bpy.data.images[name].pixels.foreach_get(pixels)
-        source.append(pixels.reshape(1024,1024,4)[...,:3])
-    # Source image samples are encoded sRGB; factors multiply linear light.
-    albedo=np.where(source[0]<=.04045,source[0]/12.92,((source[0]+.055)/1.055)**2.4)
-    rough=source[1]
+    pixels=np.empty(1024*1024*4,dtype=np.float32)
+    bpy.data.images['evolys_roughness'].pixels.foreach_get(pixels)
+    rough=pixels.reshape(1024,1024,4)[...,1]
     base=np.ones((resolution,resolution,4),dtype=np.float32)
     orm=np.ones_like(base)
     tile=resolution//4;padding=8*resolution//1024;span=tile-2*padding
     def sample(pixels,u,v):
         x=u*1024-.5;y=v*1024-.5
-        ix=np.floor(x).astype(int);iy=np.floor(y).astype(int);fx=(x-ix)[...,None];fy=(y-iy)[...,None]
+        ix=np.floor(x).astype(int);iy=np.floor(y).astype(int);fx=x-ix;fy=y-iy
         return ((pixels[iy%1024,ix%1024]*(1-fx)+pixels[iy%1024,(ix+1)%1024]*fx)*(1-fy)
             +(pixels[(iy+1)%1024,ix%1024]*(1-fx)+pixels[(iy+1)%1024,(ix+1)%1024]*fx)*fy)
     for index,mat in enumerate(materials):
@@ -46,21 +43,17 @@ def bake_finish_atlas(asset, output):
         x=(index%4)*tile;y=(index//4)*tile
         grid=np.arange(tile)-padding+.5
         u,v=np.meshgrid(grid/span,grid/span)
-        rgb=np.zeros((tile,tile,3));roughness=np.zeros((tile,tile))
+        roughness=np.zeros((tile,tile))
         # Bounded area sampling suppresses downsampling aliases, not normals.
         for sy in range(4):
             for sx in range(4):
                 us=lo[0]+(u+(sx/4-.375)/span)*(hi[0]-lo[0]);vs=lo[1]+(v+(sy/4-.375)/span)*(hi[1]-lo[1])
-                rgb+=sample(albedo,us,vs)*color/16
-                roughness+=sample(rough,us,vs)[...,1]*r/16
-        base[y:y+tile,x:x+tile,:3]=np.where(rgb<=.0031308,rgb*12.92,1.055*np.maximum(rgb,0)**(1/2.4)-.055)
+                roughness+=sample(rough,us,vs)*r/16
+        base[y:y+tile,x:x+tile,:3]=color
         orm[y:y+tile,x:x+tile,1]=roughness
         orm[y:y+tile,x:x+tile,2]=metal
-    def image(name,pixels,srgb):
-        im=bpy.data.images.new(name,width=resolution,height=resolution,alpha=True)
-        im.colorspace_settings.name='sRGB' if srgb else 'Non-Color'
-        im.pixels.foreach_set(pixels.ravel());im.filepath_raw=str(output/(name+'.png'));im.file_format='PNG';im.save();im.pack();return im
-    base_image=image('evolys_finish_base',base,True);orm_image=image('evolys_finish_orm',orm,False)
+    base_image=finish_image('evolys_finish_base',base[...,:3],output,color=True)
+    orm_image=finish_image('evolys_finish_orm',orm[...,:3],output)
     def material(name):
         mat=bpy.data.materials.new(name);mat.use_nodes=True;ns=mat.node_tree.nodes;links=mat.node_tree.links;shader=ns.get('Principled BSDF')
         uv=ns.new('ShaderNodeUVMap');uv.uv_map='FinishUV'

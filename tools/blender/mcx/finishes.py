@@ -25,9 +25,8 @@ def consolidate_finishes(asset, output):
     for index, source in enumerate(sources):
         nodes = source.node_tree.nodes
         shader = nodes.get('Principled BSDF')
-        tint = next(node for node in nodes if node.type == 'MIX')
         multiplier = next(node for node in nodes if node.type == 'MATH')
-        factors[source] = (index, tuple(tint.inputs[7].default_value))
+        factors[source] = (index, tuple(shader.inputs['Base Color'].default_value))
         x, y = index % 4 * tile, index // 4 * tile
         # Optical materials keep their factors outside the lookup, so the
         # adapter's established lens roughness override has identical meaning.
@@ -52,11 +51,10 @@ def consolidate_finishes(asset, output):
         nodes, links = result.node_tree.nodes, result.node_tree.links
         shader = nodes.get('Principled BSDF')
         shader.inputs['Metallic'].default_value = 1
-        tint = next(node for node in nodes if node.type == 'MIX')
         if category != 'glass':
             color = nodes.new('ShaderNodeVertexColor')
             color.layer_name = 'FinishColor'
-            links.new(color.outputs['Color'], tint.inputs[7])
+            links.new(color.outputs['Color'], shader.inputs['Base Color'])
         uv0 = nodes.new('ShaderNodeUVMap')
         uv0.uv_map = 'SurfaceUV'
         uv1 = nodes.new('ShaderNodeUVMap')

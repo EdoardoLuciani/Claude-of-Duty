@@ -12,10 +12,9 @@ export function configureMCXFinishes(material: MeshPhysicalNodeMaterial): void {
     .floor()
     .add(float(1).sub(finishUV.y).mul(4).floor().mul(4))
     .toVar('mcxFinish');
-  const fiber = finish.equal(11).toVar('mcxFiber');
   const strength = finish
     .equal(2)
-    .select(0.5, finish.equal(3).select(0.9, fiber.select(0.03, 0.02)));
+    .select(0.5, finish.equal(3).select(0.9, finish.equal(11).select(0.03, 0.02)));
   // GLTFLoader reverses the normal Y sign for derivative tangents. Retain that
   // convention and Three's back-face handling instead of inventing a TBN frame.
   material.normalNode = normalMap(

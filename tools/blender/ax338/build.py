@@ -23,7 +23,7 @@ from ax338.actions import author_actions
 from ax338.export import validate_export
 from sampled_actions import prepare_export_actions
 from ax338.finishes import consolidate_finishes
-from reflectance import BRASS, COPPER, STEEL
+from reflectance import BLACK_PHOSPHATE, BLACK_POLYMER, BLACK_RUBBER, BRASS, COPPER, STEEL
 
 
 def build(output,render=False,quick=False):
@@ -49,10 +49,10 @@ def build(output,render=False,quick=False):
     # Seeded packed finish maps shared with other builds; the PNG bytes stay exact.
     material=finish_materials(338,'ax338',OUT)
     fde=material('01 | Dark Earth stockside',(.245,.165,.075),0,.70)
-    black=material('02 | black furniture',(.040,.044,.048),0,.76)
-    steel=material('03 | coated steel',(.051,.057,.063),0,.52)
+    black=material('02 | black furniture',BLACK_POLYMER,0,.76)
+    steel=material('03 | coated steel',BLACK_PHOSPHATE,0,.52)
     bright=material('04 | exposed steel',STEEL,1,.36)
-    rubber=material('05 | pad and grip texture',(.036,.039,.042),0,.9)
+    rubber=material('05 | pad and grip texture',BLACK_RUBBER,0,.9)
     brass=material('07 | cartridge brass',BRASS,1,.32)
     copper=material('08 | projectile jacket',COPPER,1,.32)
     mark=material('09 | laser markings',(.60,.57,.47),0,.88)
@@ -372,8 +372,8 @@ def build(output,render=False,quick=False):
         points=[C.inverted()@(inverse@(o.matrix_world@v.co)) for v in o.data.vertices]
         contact_boxes.append({'part':o.name,'min':[round(min(p[i] for p in points),8) for i in range(3)],'max':[round(max(p[i] for p in points),8) for i in range(3)]})
     # Consolidation operates after source save and only on runtime geometry.
-    albedo,rough,normal=(bpy.data.images['ax338_'+map] for map in ('surface','roughness','normal'))
-    consolidate_finishes(asset,rough,albedo,normal,OUT)
+    rough,normal=(bpy.data.images['ax338_'+map] for map in ('roughness','normal'))
+    consolidate_finishes(asset,rough,normal,OUT)
     for parent in (body,hg,stock,irons,muzzle_device,muzzle_adapter,bolt,trigger,mag,spare,mag_rounds,spare_rounds):
         objects=[o for o in list(asset.objects) if o.type=='MESH' and o.parent==parent]
         if not objects:continue
@@ -393,9 +393,9 @@ def build(output,render=False,quick=False):
     stats=validate_export(OUT/'ax338.glb',clips)
     manifest={'asset':'Early AX338 / Dark Earth / factory brake / removable rail irons / no optional attachments','units':'metres','clips':clips,'stats':stats,'textureResolution':1024,'contactGeometry':{'magazine':contact_boxes,'pistolGripSections':grip_sections},'dimensions':{'barrel':.6858,'overall':1.250,'barrelFace':breech,'barrelCrown':crown,'muzzle':muzzle,'butt':butt,'ironSightRadius':rear-front,'ironSightHeight':sight_y,'magazineBodyHeight':.105,'magazineDepth':.104,'magazineThickness':.034,'magazineHeight':.1125},'source':'tools/blender/ax338/build.py + tools/blender/ax338/actions.py + tools/blender/ax338/export.py; calibration stage: tools/blender/ax338/hand-reference.ts'}
     (OUT/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
-    assert stats['triangles']<150000 and stats['primitives']==12 and stats['materials']==1 and stats['images']==3 and stats['bytes']<=15*1024*1024,stats
+    assert stats['triangles']<150000 and stats['primitives']==12 and stats['materials']==1 and stats['images']==2 and stats['bytes']<=15*1024*1024,stats
     print('AX338 export:',json.dumps(stats))
-    for name in ('ax338_surface.png','ax338_roughness.png','ax338_normal.png','ax338_finishes.png'):(OUT/name).unlink(missing_ok=True)
+    for name in ('ax338_roughness.png','ax338_normal.png','ax338_finishes.png'):(OUT/name).unlink(missing_ok=True)
 
 
 def main():
