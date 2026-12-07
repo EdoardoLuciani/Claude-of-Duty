@@ -175,6 +175,12 @@ const SHOTS: Record<string, ShotDefinition> = {
     doc: 'ADS at muzzle distance from a wall.',
   },
   moon: { ...openCamera, time: 1.5, doc: 'Open-sky moon key on the sleeve.' },
+  moonAds: {
+    ...openCamera,
+    time: 1.5,
+    apply: poseADS,
+    doc: 'Same open-sky moon key through the optic.',
+  },
   bulbRoom: { ...bulbRoomCamera, time: 1.5, doc: 'Night interior directly below a bulb.' },
   roomFloorClose: {
     pos: [7.16, 1.5, 35.98],
@@ -346,6 +352,28 @@ const SHOTS: Record<string, ShotDefinition> = {
       vm.onClipEvent = null;
     }
   ),
+  bandage: grenadeShot('Bandage mid-wrap — woven linen and roll end.', (vm): void => {
+    vm.holdBandage();
+    vm.setBandageProgress(0.64);
+  }),
+  pickups: {
+    pos: [12, 1.35, 18],
+    look: [11.2, 0.22, 16.85],
+    fov: 58,
+    time: 16.5,
+    apply: (e): void => {
+      const floor = (x: number, z: number): THREE.Vector3 => {
+        const physics = e.ctx.get('physics');
+        const hit = physics.raycast(x, 1.35, z, 0, -1, 0, 4, physics.MASK.WORLD);
+        if (!hit.hit) throw new Error('No floor for pickup shot');
+        return hit.point.clone();
+      };
+      const intel = floor(10.95, 17.05);
+      e.ctx.get('intel')._spawn({ id: 'capture-pickups', x: intel.x, y: intel.y, z: intel.z });
+      e.ctx.get('weapons').pickups.spawn(floor(11.42, 16.75));
+    },
+    doc: 'Intel case and ammo pickup on the street.',
+  },
   radio: {
     ...weaponCamera,
     time: 16.5,
