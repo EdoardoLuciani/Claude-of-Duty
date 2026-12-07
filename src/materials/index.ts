@@ -35,8 +35,7 @@ export interface ShadowCutout {
   threshold: number;
 }
 interface MaterialSharedData {
-  detailNormal: Texture;
-  detailAlbedo: Texture;
+  detail: Texture;
   macro: Texture;
 }
 type MaterialContext = Pick<EngineContext, 'config' | 'get'>;
@@ -80,12 +79,8 @@ export class MaterialSystemNode {
     this._anisotropy = q.anisotropy;
     const detail = bakeDetail(this.renderer, this._size(1024));
     const macro = bakeMacro(this.renderer, 256);
-    this._targets.push(detail.albedo, detail.normal, macro);
-    this._shared = {
-      detailNormal: detail.normal.texture,
-      detailAlbedo: detail.albedo.texture,
-      macro: macro.texture,
-    };
+    this._targets.push(detail, macro);
+    this._shared = { detail: detail.texture, macro: macro.texture };
   }
 
   _size(base: number): number {

@@ -102,18 +102,11 @@ export function bakeMacro(renderer: Renderer, size = 256, seed = 2): RenderTarge
 }
 
 /** Bake linear micro albedo/height and its tangent-space Sobel normal. */
-export function bakeDetail(
-  renderer: Renderer,
-  size = 1024,
-  seed = 1
-): {
-  albedo: RenderTarget;
-  normal: RenderTarget;
-} {
-  const albedo = new RenderTarget(size, size, targetOptions);
-  const normal = new RenderTarget(size, size, targetOptions);
+export function bakeDetail(renderer: Renderer, size = 1024, seed = 1): RenderTarget {
+  // Both tiles have identical dimensions, format, addressing and mip filtering.
+  const detail = new RenderTarget(size, size, { ...targetOptions, depth: 2 });
   const surface = detailSurface(uv(), float(seed));
-  bakeWithHeight(renderer, size, [albedo, normal], (height, material, quad): void => {
+  bakeWithHeight(renderer, size, [detail], (height, material, quad): void => {
     material.colorNode = vec3(surface.a);
     renderer.setRenderTarget(height);
     quad.render(renderer);
@@ -121,7 +114,7 @@ export function bakeDetail(
     material.colorNode = surface.rgb;
     material.opacityNode = surface.a;
     material.needsUpdate = true;
-    renderer.setRenderTarget(albedo);
+    renderer.setRenderTarget(detail, 0);
     quad.render(renderer);
 
     material.colorNode = normalFromHeight(
@@ -131,10 +124,10 @@ export function bakeDetail(
     ); // 0.25 m tile, 3.4 mm relief
     material.opacityNode = float(1);
     material.needsUpdate = true;
-    renderer.setRenderTarget(normal);
+    renderer.setRenderTarget(detail, 1);
     quad.render(renderer);
   });
-  return { albedo, normal }; // Caller owns both targets and their textures.
+  return detail;
 }
 
 /** Bake a TSL surface with the legacy albedo+height / ORM / normal packing. */
