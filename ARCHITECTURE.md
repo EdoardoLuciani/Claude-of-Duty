@@ -299,7 +299,7 @@ Three's uploaded geometry buffers and captures transforms, instances and cutout
 parameters once, so world meshes stay static after load. Without that warm, Three draws
 every caster. Surfaces whose mask needs their node graph stay in Three's pass. `tests/e2e/world-smoke.ts` checks
 cascade depth parity against Three.
-Ground mist uses Beer extinction and normalized Henyey–Greenstein single scattering with a visible water-droplet albedo. The half-resolution march integrates Beer weights over complete segments and samples key visibility at their midpoints. Skylight uses an isotropized upper-hemisphere radiance proxy, not the key's shadow mask. A continuous depth footprint uses its centre; at depth edges neighbouring texels represent near and far geometry for depth-aware upsampling. Transmittance and the composite stay per pixel. Haze keeps a private RG target for transient,
+Ground mist uses Beer extinction and normalized Henyey–Greenstein single scattering, treating visible water droplets as non-absorbing. The fog uses the same camera-smoothed cloud dimming of the key as lit surfaces. The half-resolution march integrates Beer weights over complete segments and samples geometric key visibility at their midpoints. Skylight uses an isotropized upper-hemisphere radiance proxy, not the key's shadow mask. A continuous depth footprint uses its centre; at depth edges neighbouring texels represent near and far geometry for depth-aware upsampling. Transmittance and the composite stay per pixel. Haze keeps a private RG target for transient,
 source-local refraction.
 
 Three hashes visible light **IDs** and shadow state. World owns the unshadowed practicals used for first-person light selection. Keep practicals and

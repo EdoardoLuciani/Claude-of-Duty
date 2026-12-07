@@ -1,11 +1,12 @@
-import { Fn, float, rtt, screenUV, textureSize, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, float, rtt, screenUV, textureSize, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { Node, RTTNode, UniformNode } from 'three/webgpu';
+
+import { DEG } from '../core/math.ts';
 
 // Stiles–Holladay ocular straylight: L_veil/E = 10 / θ_deg² (sr⁻¹).
 // In a tangent plane, integrating unit-area Gaussian kernels over log σ
 // gives 1/(2πθ²). Truncate that mixture at the resolved core and outer field.
 // https://doi.org/10.1111/j.1444-0938.2003.tb03080.x
-const DEG = Math.PI / 180;
 const PER_LOG_SIGMA = 2 * Math.PI * 10 * DEG ** 2;
 const INNER_SIGMA = Math.tan(0.5 * DEG),
   OUTER_SIGMA = Math.tan(32 * DEG);
@@ -68,7 +69,7 @@ export function createGlare(color: Node<'vec4'>): {
   dispose(): void;
 } {
   const options = { depthBuffer: false };
-  const hdr = rtt(color, null, null, options);
+  const hdr = rtt(color, 1, 1, options);
   hdr.name = 'glareSource';
   // Four bilinear taps cover a 4x4 footprint without highlight rejection.
   const texel = textureSize(hdr).toVec2().reciprocal();
@@ -79,26 +80,29 @@ export function createGlare(color: Node<'vec4'>): {
   levels[0].name = 'glarePrefilter';
   const weights = Array.from({ length: OCTAVES }, (): UniformNode<'float', number> => uniform(0));
   const core = uniform(1);
-  let wing = reconstruct(levels[0]).mul(weights[0]);
   for (let i = 1; i < OCTAVES; i++) {
     // Blur before decimating to preserve the shape of small light sources.
     const level = rtt(vec4(gaussian(levels[i - 1]), 1), 1, 1, options);
     level.name = `glareGaussian${i}`;
     levels.push(level);
-    wing = wing.add(reconstruct(level).mul(weights[i]));
   }
-  const glow = rtt(vec4(wing, 0), 1, 1, options);
+  const wing = Fn((): Node<'vec4'> => {
+    const sum = vec3(0).toVar();
+    for (const [i, level] of levels.entries()) {
+      const weight = weights[i];
+      If(weight.greaterThan(0), (): void => {
+        // The prefilter already has the wing target's resolution.
+        sum.addAssign((i === 0 ? level.rgb : reconstruct(level)).mul(weight));
+      });
+    }
+    return vec4(sum, 0);
+  });
+  const glow = rtt(wing(), 1, 1, options);
   glow.name = 'glareWing';
-  let lastWidth = 0,
-    lastHeight = 0,
-    lastProjection = 0;
   return {
     node: vec4(hdr.rgb.mul(core).add(glow.rgb), color.a),
     setSize(width, height, projectionY): void {
-      if (width === lastWidth && height === lastHeight && projectionY === lastProjection) return;
-      lastWidth = width;
-      lastHeight = height;
-      lastProjection = projectionY;
+      hdr.setSize(width, height);
       let w = Math.max(1, Math.floor(width / 4)),
         h = Math.max(1, Math.floor(height / 4));
       glow.setSize(w, h);

@@ -46,10 +46,9 @@ interface SkyShared {
   uCloudParams: SkyUniform<'vec4', THREE.Vector4>;
   uCloudParams2: SkyUniform<'vec4', THREE.Vector4>;
   uFog: SkyUniform<'vec4', THREE.Vector4>;
-  uFogOptics: SkyUniform<'vec2', THREE.Vector2>;
+  uFogAsymmetry: SkyUniform<'float', number>;
   uKeyDir: SkyUniform<'vec3', THREE.Vector3>;
   uKeyIrr: SkyUniform<'vec3', THREE.Vector3>;
-  skCloudShadow?: (worldXZ: Node<'vec2'>, sunDir: Node<'vec3'>) => Node<'float'>;
 }
 interface SkyWeather {
   turbidity: number;
@@ -65,7 +64,6 @@ interface SkyFog {
   heightScale: number;
   baseY: number;
   maxDistance: number;
-  albedo: number;
   asymmetry: number;
 }
 interface SkyLight {
@@ -119,7 +117,6 @@ export class SkySystem {
     heightScale: 18,
     baseY: -2,
     maxDistance: 900,
-    albedo: 1,
     asymmetry: 0.85, // representative visible-light water-droplet phase moment
   };
   declare shared: SkyShared;
@@ -230,7 +227,7 @@ export class SkySystem {
       ),
 
       uFog: uniform(new THREE.Vector4()),
-      uFogOptics: uniform(new THREE.Vector2()),
+      uFogAsymmetry: uniform(0),
       uKeyDir: uniform(this.keyDirection),
       uKeyIrr: uniform(new THREE.Vector3()),
     };
@@ -287,12 +284,7 @@ export class SkySystem {
     this.pmrem = new PMREMGenerator(this.renderer);
 
     // ---- volumetrics ------------------------------------------------------
-    // A node factory, not a registered pass: the WebGPU frame graph has no pass
-    // chain to register into. `skCloudShadow` rides along in `shared`.
-    const volumetricShared = Object.assign(lutShared, {
-      skCloudShadow: cloudsScreen.skCloudShadow,
-    });
-    this.volumetrics = createVolumetricNodes(volumetricShared, {
+    this.volumetrics = createVolumetricNodes(lutShared, {
       steps: Math.max(8, steps),
       march: q.volumetrics,
     });
@@ -408,7 +400,7 @@ export class SkySystem {
   _applyFog(): void {
     const f = this._fog;
     this.shared.uFog.value.set(f.extinction, 1 / f.heightScale, f.baseY, f.maxDistance);
-    this.shared.uFogOptics.value.set(f.albedo, f.asymmetry);
+    this.shared.uFogAsymmetry.value = f.asymmetry;
   }
 
   /** Sun/moon geometry, colours and intensities for the current hour. */
@@ -538,9 +530,8 @@ export class SkySystem {
     // The fog's key must be the light the renderer fitted its cascades to.
     const key = this.keyLight;
     this.keyDirection.copy(key.position).normalize();
-    // Fog already applies spatial cloud transmission. Do not apply the
-    // camera's smoothed cloud attenuation to this irradiance a second time.
-    const i = moonKey ? moonI : this._baseSunIntensity;
+    // Fog uses the same camera-smoothed key brightness as lit surfaces.
+    const i = key.intensity;
     this.shared.uKeyIrr.value.set(key.color.r * i, key.color.g * i, key.color.b * i);
   }
 

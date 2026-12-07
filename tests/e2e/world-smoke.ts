@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { DataUtils, type PointLight } from 'three';
 
+import buildPlugin from '../../build/bun-plugin.ts';
 import type { StableCSMShadowNode } from '../../src/render/csm-webgpu.ts';
 import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
 import type { WorldSystem } from '../../src/world/index.ts';
@@ -499,9 +500,37 @@ try {
     )
     .sort((a, b): number => a - b);
   const indoorToWhiteCard = ys[ys.length >> 1] / (indoor.lux / Math.PI);
-  // The two sides of Training's pitched canopy share a depth layer. Isolate the
-  // underside's solar bounce by extinguishing the beam, NOT the lighting sky.
-  await page.goto(`http://127.0.0.1:${port}/?capture=1&lockstep=1&map=training-grounds`);
+  // The Training session and probes need one Three/TSL instance: node building
+  // uses a shared stack. Serve this split build only to the test page.
+  const prefix = '/__world_smoke__/';
+  const probe = await Bun.build({
+    entrypoints: [
+      fileURLToPath(new URL('../../index.html', import.meta.url)),
+      fileURLToPath(new URL('../lib/glare-probe.ts', import.meta.url)),
+    ],
+    target: 'browser',
+    splitting: true,
+    naming: { entry: '[name].[ext]' },
+    publicPath: prefix,
+    plugins: [buildPlugin],
+  });
+  const files = new Map(
+    probe.outputs.map((file): [string, Bun.BuildArtifact] => [file.path.replace(/^\.\//, ''), file])
+  );
+  const origin = `http://127.0.0.1:${port}`;
+  await page.route(
+    (url): boolean =>
+      url.origin === origin && (url.pathname === '/' || url.pathname.startsWith(prefix)),
+    async (route): Promise<void> => {
+      const { pathname } = new URL(route.request().url());
+      const key = pathname === '/' ? 'index.html' : pathname.slice(prefix.length);
+      const file = files.get(key);
+      if (!file) throw Error(`Missing world smoke bundle asset: ${key}`);
+      await route.fulfill({ contentType: file.type, body: Buffer.from(await file.arrayBuffer()) });
+    }
+  );
+  // Isolate the canopy underside's solar bounce by extinguishing the beam, not the sky.
+  await page.goto(`${origin}/?capture=1&lockstep=1&map=training-grounds`);
   await waitForGame(page);
   const canopy = await page.evaluate(
     async (sceneLux): Promise<{ bounce: number; roofSkyRatio: number }[]> => {
@@ -553,44 +582,18 @@ try {
     },
     SCENE_LUX
   );
-  // Sample the production PSF before tone mapping, including across exposure gains.
-  const probe = await Bun.build({
-    entrypoints: [fileURLToPath(new URL('../lib/bloom-probe.ts', import.meta.url))],
-    target: 'browser',
-  });
-  const probeURL = `http://127.0.0.1:${port}/bloom-probe.js`;
-  await page.route(probeURL, async (route): Promise<void> => {
-    await route.fulfill({ contentType: 'text/javascript', body: await probe.outputs[0].text() });
-  });
-  type BloomProbe = typeof import('../lib/bloom-probe.ts');
-  const glare = await page.evaluate(async (url): ReturnType<BloomProbe['measureGlare']> => {
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- first-party fixture bundled and served above
-    const mod = (await import(url)) as BloomProbe;
-    return mod.measureGlare();
-  }, probeURL);
+  // Sample the production optical responses before tone mapping on the game renderer.
+  const probeURL = `${origin}${prefix}glare-probe.js`;
+  type GlareProbe = typeof import('../lib/glare-probe.ts');
+  const { glare, cloth, fog } = await page.evaluate(
+    async (url): ReturnType<GlareProbe['measureLighting']> => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- first-party fixture bundled and served above
+      const mod = (await import(url)) as GlareProbe;
+      return mod.measureLighting();
+    },
+    probeURL
+  );
   console.log('Glare point-spread response:', JSON.stringify(glare));
-
-  const lightingProbe = await Bun.build({
-    entrypoints: [fileURLToPath(new URL('../lib/lighting-probe.ts', import.meta.url))],
-    target: 'browser',
-  });
-  const lightingURL = `http://127.0.0.1:${port}/lighting-probe.js`;
-  await page.route(lightingURL, async (route): Promise<void> => {
-    await route.fulfill({
-      contentType: 'text/javascript',
-      body: await lightingProbe.outputs[0].text(),
-    });
-  });
-  type LightingProbe = typeof import('../lib/lighting-probe.ts');
-  type LightingMeasurements = {
-    cloth: Awaited<ReturnType<LightingProbe['measureCloth']>>;
-    fog: Awaited<ReturnType<LightingProbe['measureFog']>>;
-  };
-  const { cloth, fog } = await page.evaluate(async (url): Promise<LightingMeasurements> => {
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- first-party fixture bundled and served above
-    const mod = (await import(url)) as LightingProbe;
-    return { cloth: await mod.measureCloth(), fog: await mod.measureFog() };
-  }, lightingURL);
   console.log('Cloth backlight (linear):', cloth);
   console.log('Fog beam response:', fog);
 
@@ -601,7 +604,7 @@ try {
     fog.some(
       ({ transmittance, albedo, asymmetry }): boolean =>
         Math.abs(transmittance - Math.exp(-0.5)) > 0.001 ||
-        Math.abs(albedo - 0.9) > 0.01 ||
+        Math.abs(albedo - 1) > 0.01 ||
         Math.abs(asymmetry - 0.85) > 0.01
     )
   )

@@ -111,7 +111,7 @@ for (const [luminance, expected] of [
 const skyLights = new SkySystem();
 const { sunLight: sun, moonLight: moon } = skyLights;
 const keyProxy = new THREE.DirectionalLight();
-skyLights._cloudOcclusion = 1;
+skyLights._cloudOcclusion = 0.5;
 skyLights.shared = fixture<SkySystem['shared']>({
   uKeyDir: uniform(skyLights.keyDirection),
   uKeyIrr: uniform(new THREE.Vector3()),
@@ -153,6 +153,11 @@ for (const key of [moon, sun, moon]) {
   assert.equal(render._key, keyProxy, 'handoffs retain the shader light identity');
   assert.equal(skyLights.shared.uKeyDir.value, skyLights.keyDirection);
   assert.equal(keyProxy.intensity, key.intensity);
+  assert.equal(
+    skyLights.shared.uKeyIrr.value.x,
+    keyProxy.color.r * keyProxy.intensity,
+    'fog uses the same cloud-dimmed key as surfaces'
+  );
   assert.deepEqual(keyProxy.color, key.color);
   assert.deepEqual(keyProxy.position, key.position);
   assert.equal('sun' in render, false, 'renderer has no fallback daylight');

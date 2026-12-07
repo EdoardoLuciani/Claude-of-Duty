@@ -76,7 +76,7 @@ export interface SurfaceParams {
   macro: [number, number, number, number];
   macroBig: [number, number, number, number];
   patch: [number, number, number, number];
-  cloth: [number, number, number, number];
+  cloth: [number, number];
   macroRelief: number;
   detile: number;
   weather: [number, number, number, number];
@@ -268,14 +268,16 @@ export function createSurfaceNodeMaterial(
   threeProps: SurfaceMaterialOptions = {}
 ): MeshStandardNodeMaterial {
   const { physical, ...props } = threeProps;
-  const Ctor =
-    p.cloth[0] > 0
-      ? ThinSheetMaterial
-      : physical
-        ? MeshPhysicalNodeMaterial
-        : MeshStandardNodeMaterial;
-  const mat = new Ctor({ color: 0xffffff, roughness: 1, metalness: 1, dithering: true, ...props });
-  if (mat instanceof ThinSheetMaterial) mat.diffuseTransmittance.value = p.cloth[0];
+  const sheet = p.cloth[0] > 0;
+  const options = { color: 0xffffff, roughness: 1, metalness: 1, dithering: true, ...props };
+  let mat: MeshStandardNodeMaterial;
+  if (sheet) {
+    const thin = new ThinSheetMaterial(options);
+    thin.diffuseTransmittance.value = p.cloth[0];
+    mat = thin;
+  } else {
+    mat = physical ? new MeshPhysicalNodeMaterial(options) : new MeshStandardNodeMaterial(options);
+  }
   // A JS record of shared expressions, not a TSL function returning a struct:
   // consuming color/opacity must not also build the unrelated normal channels.
   const channels = ((): {
@@ -656,21 +658,17 @@ export function createSurfaceNodeMaterial(
       metalness = metalness.mul(float(1).sub(grime.mul(0.8))).toVar();
       occlusion = occlusion.mul(float(1).sub(v.b.mul(p.wear[2]))).toVar();
     }
-    if (p.cloth[1] < 1) {
-      const underside = smoothstep(-0.7, 0.1, worldN.y).oneMinus();
-      color = color.mul(mix(1, p.cloth[1], underside)).toVar();
-      roughness = clamp(roughness.add(underside.mul(0.05)), 0, 1).toVar();
-      if (p.cloth[2] > 0 && projected && !p.localSpace) {
-        const foldUV = vec2(
-          worldP.x.add(worldP.z.mul(0.63)),
-          worldP.y.mul(0.7).add(worldP.z.mul(0.4))
-        ).mul(3.4);
-        const f0 = sample(shared.macro, foldUV).b;
-        const dx = sample(shared.macro, foldUV.add(vec2(0.05, 0))).b.sub(f0);
-        const dy = sample(shared.macro, foldUV.add(vec2(0, 0.05))).b.sub(f0);
-        nP = normalize(nP!.add(vec3(dx.negate(), dy.negate(), 0).mul(p.cloth[2] * 9))).toVar();
-        color = color.mul(float(1).sub(f0.sub(0.5).mul(p.cloth[2] * 0.9))).toVar();
-      }
+    const fold = p.cloth[1];
+    if (fold > 0 && projected && !p.localSpace) {
+      const foldUV = vec2(
+        worldP.x.add(worldP.z.mul(0.63)),
+        worldP.y.mul(0.7).add(worldP.z.mul(0.4))
+      ).mul(3.4);
+      const f0 = sample(shared.macro, foldUV).b;
+      const dx = sample(shared.macro, foldUV.add(vec2(0.05, 0))).b.sub(f0);
+      const dy = sample(shared.macro, foldUV.add(vec2(0, 0.05))).b.sub(f0);
+      nP = normalize(nP!.add(vec3(dx.negate(), dy.negate(), 0).mul(fold * 9))).toVar();
+      color = color.mul(float(1).sub(f0.sub(0.5).mul(fold * 0.9))).toVar();
     }
     color = color.mul(uniform(new Color(p.tint)).toVec3()).toVar();
     const rough = clamp(

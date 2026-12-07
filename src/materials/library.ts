@@ -294,7 +294,7 @@ export const LIBRARY: Record<MaterialName, MaterialDefinition> = {
       weather: [0.25, 0.2, 0.3, 0.35],
       normalStrength: 0.8,
       // Woven canvas: effective diffuse transmission, not open weave holes.
-      cloth: [0.1, 0.78, 0.08, 0],
+      cloth: [0.1, 0.08],
     },
     three: { physical: true, sheen: 0.36, sheenRoughness: 0.9, sheenColor: 0x8a8272 },
   },
@@ -312,7 +312,7 @@ export const LIBRARY: Record<MaterialName, MaterialDefinition> = {
       dustColor: 0x9c8760,
       normalStrength: 1.15,
       // Filled sacks are opaque even if the hessian alone would transmit.
-      cloth: [0, 0.86, 0.1, 0],
+      cloth: [0, 0.1],
     },
     three: { physical: true, sheen: 0.4, sheenRoughness: 0.95, sheenColor: 0x9c8b68 },
   },
@@ -327,7 +327,7 @@ export const LIBRARY: Record<MaterialName, MaterialDefinition> = {
       macro: [0.16, 0.3, 0.08, 0.6],
       weather: [0.15, 0.0, 0.0, 0.2],
       // Visible diffuse transmission through the leaf, separate from its cutout.
-      cloth: [0.12, 1, 0, 0],
+      cloth: [0.12, 0],
     },
     three: {
       side: THREE.DoubleSide,

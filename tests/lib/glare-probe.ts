@@ -1,8 +1,8 @@
 import { float, screenCoordinate, select, uniform, vec2, vec4 } from 'three/tsl';
-import { FloatType, RenderPipeline, RenderTarget } from 'three/webgpu';
+import { DoubleSide, FloatType, RenderPipeline, RenderTarget, type Renderer } from 'three/webgpu';
 
-import { createGlare } from '../../src/render/bloom-webgpu.ts';
-import { createWebGpuRenderer } from '../../src/render/webgpu-device.ts';
+import { createGlare } from '../../src/render/glare-webgpu.ts';
+import { measureCloth, measureFog } from './lighting-probe.ts';
 
 interface GlareRing {
   angle: number;
@@ -11,19 +11,17 @@ interface GlareRing {
 }
 
 /** Sample the full linear PSF with a small round source off the mip bin centres. */
-export async function measureGlare(): Promise<
+async function measureGlare(renderer: Renderer): Promise<
   {
     gain: number;
     energyRatio: number;
-    core: number;
     rings: GlareRing[];
   }[]
 > {
   const size = 512;
   const x = 253,
     y = size / 2 - 0.5;
-  const renderer = await createWebGpuRenderer(document.createElement('canvas'));
-  renderer.setSize(size, size);
+  const previous = renderer.getRenderTarget();
   const centre = vec2(x + 0.5, size / 2);
   const radius = 6;
   const circle = screenCoordinate.xy.sub(centre).length().lessThan(radius);
@@ -73,15 +71,31 @@ export async function measureGlare(): Promise<
       report.push({
         gain,
         energyRatio: totalOutput / totalInput,
-        core: at(x, y) / intensity.value,
         rings,
       });
     }
     return report;
   } finally {
+    renderer.setRenderTarget(previous);
     pipeline.dispose();
     effect.dispose();
     target.dispose();
-    await renderer.dispose();
   }
+}
+
+export async function measureLighting(): Promise<{
+  glare: Awaited<ReturnType<typeof measureGlare>>;
+  cloth: Awaited<ReturnType<typeof measureCloth>>;
+  fog: Awaited<ReturnType<typeof measureFog>>;
+}> {
+  const engine = window.__ENGINE__!;
+  const { renderer } = engine.ctx.get('render');
+  const fabric = engine.ctx
+    .get('materials')
+    .get('fabric', { three: { side: DoubleSide, physical: true } });
+  return {
+    glare: await measureGlare(renderer),
+    cloth: await measureCloth(renderer, fabric),
+    fog: await measureFog(renderer),
+  };
 }

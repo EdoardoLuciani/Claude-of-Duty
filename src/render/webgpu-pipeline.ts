@@ -43,8 +43,8 @@ import type { PassNode, RTTNode, TextureNode, UniformNode } from 'three/webgpu';
 
 import type { VolumetricBuildOptions } from '../sky/volumetrics.ts';
 import { createAoBilateralBlur } from './ao-blur-webgpu.ts';
-import { createGlare } from './bloom-webgpu.ts';
 import { createFogCompute } from './fog-compute-webgpu.ts';
+import { createGlare } from './glare-webgpu.ts';
 import type { createGradeLut } from './lut.ts';
 import { preGain } from './pre-gain.ts';
 
@@ -88,7 +88,7 @@ export function createWorldViewPipeline(
   {
     gtao = true,
     taa = false,
-    glare = true,
+    glare: useGlare = true,
     grade = null,
     fog = null,
     fogCompute = false,
@@ -265,8 +265,8 @@ export function createWorldViewPipeline(
   }
   // Storage is already pre-exposed (preGain is this frame's exposure).
   const exposed = vec4(composite.rgb, 1);
-  const optics = glare ? createGlare(exposed) : null;
-  const lit = optics?.node ?? exposed;
+  const glare = useGlare ? createGlare(exposed) : null;
+  const lit = glare?.node ?? exposed;
   // The authored LUT is display-referred; grade AFTER AgX and sRGB encoding.
   const final = grade
     ? lut3D(
@@ -304,7 +304,7 @@ export function createWorldViewPipeline(
     render(): void {
       // Resize before any draw/binding lookup, not from the lights' late update.
       renderer.getDrawingBufferSize(clusterSize);
-      optics?.setSize(clusterSize.x, clusterSize.y, camera.projectionMatrix.elements[5]);
+      glare?.setSize(clusterSize.x, clusterSize.y, camera.projectionMatrix.elements[5]);
       worldLights.setSize(clusterSize.x, clusterSize.y);
       pipeline.render();
     },
@@ -329,7 +329,7 @@ export function createWorldViewPipeline(
       prePass.dispose();
       fogPass?.dispose();
       aoBlur?.dispose();
-      optics?.dispose();
+      glare?.dispose();
       aoPass?.dispose();
       taaPass?.dispose();
     },

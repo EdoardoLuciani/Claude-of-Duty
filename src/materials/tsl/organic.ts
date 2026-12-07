@@ -86,10 +86,10 @@ export const woodSurface = Fn<[Node<'vec2'>, Node<'float'>], ReturnType<typeof S
       fbm4(shear(p.mul(6.0), 0.0, 40.0), shearPeriod(P.mul(6.0), 40.0), 0.5)
     ).toVar();
     const micro = fbm01(fbm3(p.mul(22.0), P.mul(22.0), 0.5)).toVar();
-    const wLight = authoredColor(0.505, 0.408, 0.29).toVar();
-    const wMid = authoredColor(0.362, 0.272, 0.18).toVar();
-    const wDark = authoredColor(0.205, 0.142, 0.092).toVar();
-    const wGrey = authoredColor(0.372, 0.355, 0.328).toVar();
+    const wLight = authoredColor(0.6520561, 0.5295839, 0.3805971).toVar();
+    const wMid = authoredColor(0.4715043, 0.3578703, 0.241711).toVar();
+    const wDark = authoredColor(0.2732761, 0.1937322, 0.1306022).toVar();
+    const wGrey = authoredColor(0.4841303, 0.4626661, 0.4285759).toVar();
     const c = mix(wLight, wMid, rnd.w.mul(0.8).add(latewood.mul(0.5))).toVar();
     c.assign(mix(c, wDark, ringDark.mul(0.65)));
     c.mulAssign(float(0.9).add(float(0.18).mul(fibre)));
@@ -148,7 +148,7 @@ export const woodSurface = Fn<[Node<'vec2'>, Node<'float'>], ReturnType<typeof S
     nd.assign(length(vec2(fract(lf.mul(3.0).add(0.5)).sub(0.5), rf.sub(0.22)).mul(vec2(1.4, 1.0))));
     const nail = smoothstep(0.03, 0.055, nd).oneMinus().mul(m).mul(step(0.3, rnd.w)).toVar();
     h.subAssign(nail.mul(0.02));
-    c.assign(mix(c, authoredColor(0.23, 0.2, 0.17), nail.mul(0.85)));
+    c.assign(mix(c, authoredColor(0.3048411, 0.2669631, 0.229085), nail.mul(0.85)));
     rough.assign(mix(rough, 0.55, nail));
     metal.assign(mix(metal, 0.85, nail.mul(0.7)));
     ao.subAssign(nail.mul(0.25));
@@ -158,19 +158,19 @@ export const woodSurface = Fn<[Node<'vec2'>, Node<'float'>], ReturnType<typeof S
       .mul(smoothstep(0.0, 0.6, rf.sub(0.22)))
       .mul(m)
       .toVar();
-    c.assign(mix(c, authoredColor(0.33, 0.185, 0.095), clamp(weep, 0.0, 1.0).mul(0.4)));
+    c.assign(mix(c, authoredColor(0.4311011, 0.248024, 0.13439), clamp(weep, 0.0, 1.0).mul(0.4)));
     const cavity = float(1.0)
       .sub(smoothstep(0.55, 0.78, h))
       .toVar();
-    c.assign(mix(c, authoredColor(0.12, 0.106, 0.088), cavity.mul(0.45)));
+    c.assign(mix(c, authoredColor(0.165955, 0.1482786, 0.1255518), cavity.mul(0.45)));
     const soil = smoothstep(
       0.4,
       0.88,
       fbm01(fbm5(domainWarp(p.mul(2.2).add(5.0), P.mul(2.2), 0.9, 3), P.mul(2.2), 0.6))
     ).toVar();
-    c.assign(mix(c, authoredColor(0.185, 0.16, 0.128), soil.mul(0.4)));
+    c.assign(mix(c, authoredColor(0.248024, 0.216459, 0.1760558), soil.mul(0.4)));
     rough.addAssign(soil.mul(0.08));
-    alb.assign(clamp(c.mul(1.75), vec3(0.02), vec3(0.8)));
+    alb.assign(clamp(c, vec3(0.02), vec3(0.8)));
     rough.assign(clamp(rough, 0.25, 0.99));
     ao.assign(clamp(ao, 0.12, 1.0));
     h.assign(clamp(h, 0.0, 1.0));
@@ -256,6 +256,8 @@ export const fabricSurface = Fn<
   rough.addAssign(stain.mul(0.05));
   const dust = smoothstep(0.4, 0.85, fbm01(fbm4(p.mul(6.0), P.mul(6.0), 0.5))).toVar();
   c.assign(mix(c, authoredColor(0.4, 0.375, 0.335), dust.mul(0.14)));
+  // Calibrate canvas to the measured visible range without requantizing the bake's
+  // 8-bit tint inputs or changing the relative contributions of the weave and wear.
   alb.assign(clamp(c.mul(3.6), vec3(0.02), vec3(0.85)));
   rough.assign(clamp(rough, 0.5, 0.99));
   ao.assign(clamp(ao, 0.25, 1.0));

@@ -4,7 +4,7 @@ import { Fn, dot, float, fract, max, mix, vec2, vec3 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import type { JoinNode } from 'three/webgpu';
 
-/** Shared noise keeps sky clouds and fog cloud shadows consistent.
+/** Shared noise for the sky and cloud shaders.
  * Octave counts are compile-time factory parameters: fbm2(5) returns an unrolled Fn.
  * Environment bakes request cheaper variants; there is no runtime octave argument.
  */

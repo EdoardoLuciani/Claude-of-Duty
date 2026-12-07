@@ -3,11 +3,9 @@ import {
   BoxGeometry,
   DataTexture,
   DirectionalLight,
-  DoubleSide,
   FloatType,
   Mesh,
   MeshBasicNodeMaterial,
-  type Node,
   OrthographicCamera,
   PerspectiveCamera,
   PlaneGeometry,
@@ -15,26 +13,22 @@ import {
   RenderTarget,
   Scene,
 } from 'three/webgpu';
+import type { MeshStandardNodeMaterial, Node, Renderer } from 'three/webgpu';
 
-import { MaterialSystem } from '../../src/materials/index.ts';
-import { createWebGpuRenderer } from '../../src/render/webgpu-device.ts';
 import { createVolumetricNodes } from '../../src/sky/volumetrics.ts';
 
 /** A two-sided woven sheet seen from the back, with and without a caster. */
-export async function measureCloth(): Promise<{ lit: number; shaded: number; dark: number }> {
-  const renderer = await createWebGpuRenderer(document.createElement('canvas'));
-  renderer.setSize(64, 64);
-  renderer.shadowMap.enabled = true;
-  const materials = new MaterialSystem({ renderer });
+export async function measureCloth(
+  renderer: Renderer,
+  fabric: MeshStandardNodeMaterial
+): Promise<{ lit: number; shaded: number; dark: number }> {
+  const previous = renderer.getRenderTarget();
   const target = new RenderTarget(64, 64, { type: FloatType });
   const sheet = new PlaneGeometry(2, 2);
   const slab = new BoxGeometry(1, 1, 0.1);
   const slabMaterial = new MeshBasicNodeMaterial();
   const light = new DirectionalLight(0xffffff, 1);
   try {
-    const engine = window.__ENGINE__!;
-    await materials.init(engine.ctx);
-    const fabric = materials.get('fabric', { three: { side: DoubleSide, physical: true } });
     const cloth = new Mesh(sheet, fabric);
     cloth.receiveShadow = true;
     const blocker = new Mesh(slab, slabMaterial);
@@ -59,23 +53,21 @@ export async function measureCloth(): Promise<{ lit: number; shaded: number; dar
     const dark = await luminance();
     return { lit, shaded, dark };
   } finally {
-    materials.dispose();
+    renderer.setRenderTarget(previous);
     light.dispose();
     sheet.dispose();
     slab.dispose();
     slabMaterial.dispose();
     target.dispose();
-    await renderer.dispose();
   }
 }
 
 /** Recover the phase's zeroth and first moments from a unit beam in a uniform medium. */
-export async function measureFog(): Promise<
-  { transmittance: number; albedo: number; asymmetry: number }[]
-> {
+export async function measureFog(
+  renderer: Renderer
+): Promise<{ transmittance: number; albedo: number; asymmetry: number }[]> {
   const count = 1024;
-  const renderer = await createWebGpuRenderer(document.createElement('canvas'));
-  renderer.setSize(count, 1);
+  const previous = renderer.getRenderTarget();
   const target = new RenderTarget(count, 1, { type: FloatType, depthBuffer: false });
   const ambientTex = new DataTexture(new Uint8Array(4), 1, 1);
   ambientTex.needsUpdate = true;
@@ -83,11 +75,10 @@ export async function measureFog(): Promise<
   const cos = screenCoordinate.x.mul(2 / count).sub(1);
   const medium = {
     uFog: vec4(0.01, 0, 0, 100),
-    uFogOptics: vec2(0.9, 0.85),
+    uFogAsymmetry: float(0.85),
     uKeyDir: vec3(cos.mul(cos).oneMinus().max(0).sqrt(), 0, cos.negate()),
     uKeyIrr: vec3(1, 0, 0),
     ambientTex,
-    skCloudShadow: (): Node<'float'> => float(1),
   };
   const report = [];
   try {
@@ -100,6 +91,7 @@ export async function measureFog(): Promise<
         camWorld: uniform(camera.matrixWorld),
         camPos: vec3(0),
         uv: vec2(0.5),
+        visibility: (): Node<'float'> => float(1),
       });
       const pipeline = new RenderPipeline(renderer, vec4(rgb, 1));
       pipeline.outputColorTransform = false;
@@ -126,8 +118,8 @@ export async function measureFog(): Promise<
     }
     return report;
   } finally {
+    renderer.setRenderTarget(previous);
     ambientTex.dispose();
     target.dispose();
-    await renderer.dispose();
   }
 }

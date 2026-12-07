@@ -12,7 +12,6 @@ import {
   float,
   max,
   min,
-  mix,
   screenUV,
   texture,
   vec2,
@@ -30,11 +29,10 @@ import { skHG } from './atmosphere-tsl.ts';
  */
 interface VolumetricShared {
   uFog: Node<'vec4'>;
-  uFogOptics: Node<'vec2'>;
+  uFogAsymmetry: Node<'float'>;
   uKeyDir: Node<'vec3'>;
   uKeyIrr: Node<'vec3'>;
   ambientTex: Texture;
-  skCloudShadow: (worldXZ: Node<'vec2'>, sunDir: Node<'vec3'>) => Node<'float'>;
 }
 interface SampleNode extends Node<'vec4'> {
   sample(uv: Node<'vec2'>): Node<'vec4'>;
@@ -66,20 +64,8 @@ const skRayFor = Fn<[Node<'vec2'>, Node<'mat4'>, Node<'mat4'>], Node<'vec4'>>(
   }
 );
 
-/** Beer transmittance through the analytic height profile to distance t. */
-const transmittance = Fn<[Node<'float'>, Node<'float'>, Node<'float'>], Node<'float'>>(
-  ([sigma0, slope, t]): Node<'float'> => {
-    const x = slope.mul(t).toVar();
-    const path = t.toVar();
-    If(abs(x).greaterThan(1e-4), (): void => {
-      path.assign(exp(x.negate()).oneMinus().div(slope));
-    });
-    return exp(sigma0.mul(path).negate());
-  }
-);
-
 export function createVolumetricNodes(
-  { uFog, uFogOptics, uKeyDir, uKeyIrr, ambientTex, skCloudShadow }: VolumetricShared,
+  { uFog, uFogAsymmetry, uKeyDir, uKeyIrr, ambientTex }: VolumetricShared,
   { steps = 40, march = true }: { steps?: number; march?: boolean } = {}
 ): { createNode: (options: VolumetricBuildOptions) => Node<'vec3'> } {
   function createNode({
@@ -104,45 +90,51 @@ export function createVolumetricNodes(
       const outCol = (inscatterOnly ? vec3(0) : colorNode.rgb).toVar();
 
       If(dist.greaterThan(1e-6), (): void => {
-        const sigma0 = uFog.x.mul(exp(uFog.z.sub(camPos.y).mul(uFog.y))).toVar();
-        const slope = dir.y.mul(uFog.y).toVar();
-        const trans = transmittance(sigma0, slope, dist).toVar();
+        const od = uFog.x
+          .mul(exp(uFog.z.sub(camPos.y).mul(uFog.y)))
+          .mul(dist)
+          .toVar();
+        const falloff = dir.y.mul(uFog.y).mul(dist).toVar();
+        // Pick the Beer integral once per ray. Near-horizontal rays use its
+        // constant-density limit, avoiding subtraction of nearly equal terms.
+        const flat = abs(falloff).lessThanEqual(1e-4).toVar();
+        const linear = flat.select(od, float(0)).toVar();
+        const stratified = flat.select(float(0), od.div(flat.select(float(1), falloff))).toVar();
+        const transAt = (f: Node<'float'>): Node<'float'> =>
+          exp(stratified.mul(exp(falloff.mul(f).negate()).sub(1)).sub(linear.mul(f)));
+        const trans = transAt(float(1)).toVar();
         const inscatter = vec3(0).toVar();
         if (inscatterInput) {
           inscatter.assign(inscatterInput);
         } else {
-          const phase = skHG(dot(dir, uKeyDir).clamp(-1, 1), uFogOptics.y);
+          const phase = skHG(dot(dir, uKeyDir).clamp(-1, 1), uFogAsymmetry);
           // Isotropized skylight proxy: the upper hemisphere has the LUT's mean
           // radiance; the lower hemisphere is black (no local bounce in the fog).
           const ambient = texture(ambientTex, vec2(0.25, 0.5)).rgb.mul(0.5);
           const beam = uKeyIrr.mul(phase);
-          const beamScatter = float(0).toVar();
-          if (march) {
-            const cloudNear = skCloudShadow(camPos.xz, uKeyDir).toVar();
-            const cloudFar = skCloudShadow(camPos.add(dir.mul(dist)).xz, uKeyDir).toVar();
+          const lost = trans.oneMinus();
+          const beamScatter = lost.toVar();
+          if (march && visibility) {
+            beamScatter.assign(0);
             const prev = float(0).toVar();
             const T = float(1).toVar();
             Loop(steps, ({ i }): void => {
               const f = i.toFloat().add(1).div(steps);
               const end = f.mul(f).toVar();
               const mid = prev.add(end).mul(0.5);
-              const nextT = transmittance(sigma0, slope, end.mul(dist)).toVar();
-              // Exact attenuation difference over the segment, with its direct
-              // visibility sampled at the midpoint. No independent shaft gain.
-              let vis = mix(cloudNear, cloudFar, mid);
-              if (visibility) vis = vis.mul(visibility(camPos.add(dir.mul(dist.mul(mid)))));
+              const nextT = trans.toVar();
+              If(i.lessThan(steps - 1), (): void => {
+                nextT.assign(transAt(end));
+              });
+              // Exact Beer weight per segment, with visibility at its midpoint.
+              const vis = visibility(camPos.add(dir.mul(dist.mul(mid))));
               beamScatter.addAssign(T.sub(nextT).mul(vis));
               T.assign(nextT);
               prev.assign(end);
             });
-          } else {
-            // Low quality assumes a single cloud visibility for the whole ray.
-            const mid = camPos.add(dir.mul(dist.mul(0.5)));
-            beamScatter.assign(trans.oneMinus().mul(skCloudShadow(mid.xz, uKeyDir)));
           }
-          inscatter.assign(
-            beam.mul(beamScatter).add(ambient.mul(trans.oneMinus())).mul(uFogOptics.x).mul(preGain)
-          );
+          // Visible water droplets are treated as non-absorbing (albedo one).
+          inscatter.assign(beam.mul(beamScatter).add(ambient.mul(lost)).mul(preGain));
         }
         outCol.assign(inscatterOnly ? inscatter : outCol.mul(trans).add(inscatter));
       });
