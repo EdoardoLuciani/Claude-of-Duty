@@ -12,6 +12,7 @@ OUT=ROOT/'.cache/blender/attachments/schmidt-bender-pm-ii'
 sys.path.insert(0,str(ROOT/'tools/blender'))
 import picatinny
 from finish_maps import finish_materials
+from reflectance import BLACK_PHOSPHATE, BLACK_POLYMER, STEEL
 from marking_font import apply as marking_font
 
 
@@ -29,9 +30,9 @@ def build():
     optic=empty('SCOPE');body=optic
     # Seeded packed finish maps shared with the AX338; the PNG bytes stay exact.
     material=finish_materials(338,'ax338',OUT)
-    black=material('02 | black furniture',(.010,.012,.014),0,.76)
-    steel=material('03 | coated steel',(.018,.021,.023),0,.52)
-    bright=material('04 | exposed steel',(.17,.18,.18),1,.36)
+    black=material('02 | black furniture',BLACK_POLYMER,0,.76)
+    steel=material('03 | coated steel',BLACK_PHOSPHATE,0,.52)
+    bright=material('04 | exposed steel',STEEL,1,.36)
     mark=material('09 | laser markings',(.60,.57,.47),0,.88)
     glass=material('10 | PM II coated lens',(.03,.10,.12),0,.14)
     glass.surface_render_method='DITHERED';glass.node_tree.nodes.get('Principled BSDF').inputs['Alpha'].default_value=.13
@@ -153,7 +154,7 @@ def build():
     bpy.ops.export_scene.gltf(filepath=str(OUT/'scope.glb'),export_format='GLB',
         export_animations=False,export_extras=True,export_yup=True,
         export_cameras=False,export_lights=False)
-    for name in ('ax338_surface.png','ax338_roughness.png','ax338_normal.png'):
+    for name in ('ax338_roughness.png','ax338_normal.png'):
         (OUT/name).unlink(missing_ok=True)
 
 

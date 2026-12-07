@@ -147,7 +147,9 @@ print('M590_REFERENCE_DETAILS_OK: connected bilateral front skirts; integrated r
 safety_objects=pick('Tang safety');ridges=pick('Safety traction ridge')
 assert len(safety_objects)==1 and len(ridges)==5,'factory safety components required'
 safety=tree(safety_objects);support=tree(pick('590A1 receiver forging')+pick('Rear tang'))
-assert all(o.active_material.node_tree.nodes.get('Principled BSDF').inputs['Metallic'].default_value==1 for o in safety_objects+ridges),'factory metal safety'
+phosphate = bpy.data.materials['01 | parkerized steel']
+assert all(o.active_material == phosphate for o in safety_objects+ridges), 'factory phosphate finish on steel safety'
+assert phosphate.node_tree.nodes.get('Principled BSDF').inputs['Metallic'].default_value == 0, 'intact phosphate is a dielectric finish'
 safety_gaps=[]
 for x in (-.003,0,.003):
     for z in (.016,.020,.024,.028,.030):

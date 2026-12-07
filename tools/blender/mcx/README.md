@@ -148,7 +148,7 @@ exports as part of the receiver, while magazines and the showcase case remain in
 No exporter hooks or GLB repair.
 
 Opaque pigments use per-corner colors; UV1 selects padded scalar tiles.
-Original UV0 albedo/full-normal pixels remain; roughness grain uses its source
+Full normal detail remains on UV0; roughness grain uses its source
 mean. The base weapon has one opaque material and no glass. The MCX adapter
 preserves per-finish normal strengths with canonical tile IDs; do not compensate
 with lighting. Source materials remain editable in the saved blend.

@@ -76,6 +76,13 @@ interface ShotDefinition {
   doc: string;
 }
 
+function shotGround(e: Engine, x: number, y: number, z: number): THREE.Vector3 {
+  const physics = e.ctx.get('physics');
+  const hit = physics.raycast(x, y, z, 0, -1, 0, 4, physics.MASK.WORLD);
+  if (!hit.hit) throw new Error('No floor for shot');
+  return hit.point;
+}
+
 let skyActor: Agent | null = null;
 
 function stageSkyActor(e: Engine): void {
@@ -84,11 +91,10 @@ function stageSkyActor(e: Engine): void {
   const p = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
   p.y = 0;
   p.normalize().multiplyScalar(2.85).add(camera.position);
-  const floor = ai.phys.raycast(p.x, p.y, p.z, 0, -1, 0, 4, ai.phys.MASK.WORLD);
-  if (!floor.hit) throw Error('No floor for skylight shot');
+  const floor = shotGround(e, p.x, p.y, p.z);
   const a = ai.spawn(
     'vanguard',
-    floor.point,
+    floor,
     Math.atan2(camera.position.x - p.x, camera.position.z - p.z)
   );
   a.staged = { noDamage: true, update: (actor, dt): void => actor._drive(dt) };
@@ -346,6 +352,22 @@ const SHOTS: Record<string, ShotDefinition> = {
       vm.onClipEvent = null;
     }
   ),
+  bandage: grenadeShot('Bandage mid-wrap — woven linen and roll end.', (vm): void => {
+    vm.holdBandage();
+    vm.setBandageProgress(0.64);
+  }),
+  pickups: {
+    pos: [12, 1.35, 18],
+    look: [11.2, 0.22, 16.85],
+    fov: 58,
+    time: 16.5,
+    apply: (e): void => {
+      const intel = shotGround(e, 10.95, 1.35, 17.05);
+      e.ctx.get('intel')._spawn({ id: 'capture-pickups', x: intel.x, y: intel.y, z: intel.z });
+      e.ctx.get('weapons').pickups.spawn(shotGround(e, 11.42, 1.35, 16.75));
+    },
+    doc: 'Intel case and ammo pickup on the street.',
+  },
   radio: {
     ...weaponCamera,
     time: 16.5,

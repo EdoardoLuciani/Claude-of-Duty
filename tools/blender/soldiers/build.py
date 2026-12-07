@@ -60,11 +60,11 @@ class Recipe:
         self.parts = []
         self.bp = dict(zip(reference['rig']['names'], map(Vector, reference['rig']['bindPos'])))
         # Preview only. Runtime material maps/variant shader remain authoritative.
-        preview = {'cloth': (.13, .11, .075), 'gear': (.10, .075, .043),
-                   'plate': (.073, .059, .038), 'boot': (.034, .028, .021),
-                   'rubber': (.016, .018, .019), 'polymer': (.025, .03, .032),
-                   'steel': (.055, .061, .067), 'skin': (.48, .28, .18),
-                   'glass': (.027, .07, .078)}
+        preview = {'cloth': (.22, .18, .11), 'gear': (.16, .13, .09),
+                   'plate': (.14, .12, .087), 'boot': (.047, .042, .035),
+                   'rubber': (.035, .037, .038), 'polymer': (.046, .049, .052),
+                   'steel': (.052, .055, .059), 'skin': (.30, .19, .14),
+                   'glass': (.035, .047, .057)}
         self.materials = {}
         for slot in reference['slots']:
             material = bpy.data.materials.new(slot)
@@ -73,7 +73,6 @@ class Recipe:
             shader = material.node_tree.nodes.get('Principled BSDF')
             shader.inputs['Base Color'].default_value = material.diffuse_color
             shader.inputs['Roughness'].default_value = .22 if slot == 'glass' else .72
-            shader.inputs['Metallic'].default_value = 1 if slot == 'steel' else 0
             self.materials[slot] = material
 
     def finish(self, obj, name, slot, bones, tint=1, bevel=0, smooth=False):
@@ -94,7 +93,7 @@ class Recipe:
         bpy.data.meshes.remove(original)
         obj.data.materials.append(self.materials[slot])
         obj['surface'] = slot
-        # Tints are neutral value calibration, not VARIANTS hue multipliers.
+        # Part dye multipliers are independent of the runtime variant multipliers.
         tint = (tint,) * 3 if isinstance(tint, (float, int)) else tint
         variation = self.rng.uniform(.96, 1.0)
         obj['linear_tint'] = [v * variation for v in tint]
@@ -255,8 +254,8 @@ def wardrobe(r, variant):
             r.ellipsoid('Knee pad backing '+suffix, knee+Vector((0, 0, .047)), (.068, .087, .029), 'gear', ['UpLeg'+suffix, 'Leg'+suffix], .55)
             r.box('Knee pad shell '+suffix, knee+Vector((0, 0, .071)), (.095, .105, .023), 'polymer', 'Leg'+suffix, .72, .013)
         r.box('Boot sole '+suffix, (ankle.x, .021, .033), (.122, .042, .244), 'rubber', ['Foot'+suffix, 'Toe'+suffix], .8, .014)
-        r.box('Boot toe '+suffix, (ankle.x, .068, .075), (.114, .079, .148), 'boot', ['Foot'+suffix, 'Toe'+suffix], (.22, .209, .198), .023)
-        r.box('Boot ankle '+suffix, (ankle.x, .136, -.027), (.102, .19, .108), 'boot', ['Leg'+suffix, 'Foot'+suffix], (.22, .209, .198), .019)
+        r.box('Boot toe '+suffix, (ankle.x, .068, .075), (.114, .079, .148), 'boot', ['Foot'+suffix, 'Toe'+suffix], (.27, .25, .23), .023)
+        r.box('Boot ankle '+suffix, (ankle.x, .136, -.027), (.102, .19, .108), 'boot', ['Leg'+suffix, 'Foot'+suffix], (.27, .25, .23), .019)
         for j in range(5):
             y = .085+j*.022
             r.rod('Boot lace '+suffix, (ankle.x-.035, y, .034), (ankle.x+.035, y+.012, .036), .002, 'boot', 'Foot'+suffix, .21)
@@ -333,8 +332,8 @@ def headgear(r, variant):
                 ((0, 1.52, .002), .064, .064), ((0, 1.57, .018), .076, .071)],
                 'gear', ['Neck', 'Head'], (.56, .54, .50))
         if variant.get('maskHard'):
-            box('Hard ballistic half mask', (0, 1.601, .071), (.15, .067, .077), 'polymer', 'Head', (.62, .63, .66), .018)
-            box('Mask nose bridge', (0, 1.637, .091), (.035, .03, .035), 'polymer', 'Head', (.62, .63, .66), .008)
+            box('Hard ballistic half mask', (0, 1.601, .071), (.15, .067, .077), 'polymer', 'Head', (.73, .75, .78), .018)
+            box('Mask nose bridge', (0, 1.637, .091), (.035, .03, .035), 'polymer', 'Head', (.73, .75, .78), .008)
             for side in (-1, 1):
                 for j in range(3):
                     box('Mask vent', (side*(.029+j*.014), 1.599, .111), (.005, .023, .003), 'rubber', 'Head', .7, .001)

@@ -15,6 +15,7 @@ from mathutils import Matrix, Vector
 
 sys.path[:0] = [str(p) for p in Path(__file__).resolve().parents[:2]]
 from picatinny import cut_channel
+from reflectance import ALUMINUM, BLACK_ANODIZED, BLACK_POLYMER, BLACK_RUBBER, STEEL
 from marking_font import apply as marking_font
 from studio import PLUG, render, scene_collection, setup
 
@@ -210,14 +211,14 @@ def model():
     tail = scene_collection('03  Molded switch housing')
     marks = scene_collection('04  Markings')
     cutters = scene_collection('Temporary machining tools')
-    anod = finish('Bead-blasted black anodized aluminum', (.055,.052,.050), .405, .56, .51)
-    clamp = finish('Satin black clamp', (.024,.023,.024), .35, .49, .18)
-    cap = finish('Black satin head', (.035,.032,.033), .395, .52, .13)
-    polymer = finish('Molded black engineering polymer', (.030,.029,.029), .48, .0, .53)
-    rubber = finish('Textured switch elastomer', (.023,.023,.023), .56, .0, .53)
-    dark = finish('Recesses and seals', (.008,.008,.009), .47)
-    steel = finish('Dark brushed fastener steel', (.13,.126,.118), .38, .77, .10)
-    silver = finish('Face-cap silver band', (.70,.70,.69), .22, .96)
+    anod = finish('Bead-blasted black anodized aluminum', (.055,.052,.050), .405, 0, .51)
+    clamp = finish('Satin black clamp', BLACK_ANODIZED, .35, 0, .18)
+    cap = finish('Black satin head', BLACK_ANODIZED, .395, 0, .13)
+    polymer = finish('Molded black engineering polymer', BLACK_POLYMER, .48, .0, .53)
+    rubber = finish('Textured switch elastomer', BLACK_RUBBER, .56, .0, .53)
+    dark = finish('Recesses and seals', (.031,.031,.033), .47)
+    steel = finish('Dark brushed fastener steel', STEEL, .38, 1, .10)
+    silver = finish('Face-cap silver band', ALUMINUM, .22, 1)
     white = finish('Ivory pad print', (.71,.69,.64), .47)
     yellow = finish('Laser safety label, mustard yellow', (.79,.54,.075), .45)
 
@@ -310,7 +311,7 @@ def model():
          [(-1.95,2.91),(-.38,2.91),(.02,2.49),(.02,1.74),(-1.80,1.74)],
          clamp, hollow=True)['bake_ratio'] = .39
     turn(body, 'Laser optic, recessed and unlit', aperture, [(-1.28,1.50),(-1.15,1.51),(-1.05,1.22)],
-         finish('Laser window, dark violet AR coat', (.017,.010,.025), .12, .30, transmission=.15), sides=32)
+         finish('Laser window, dark violet AR coat', (.017,.010,.025), .12, 0, transmission=.15), sides=32)
 
     lamp = (0, 0, -15.6)
     throat = turn(light, 'Fixed throat', lamp, [(14.8,12.65),(16.30,13.30),(19.43,13.70)], anod, sides=80)
@@ -326,11 +327,11 @@ def model():
           (28.5,13.70),(33.62,13.70),(33.8,13.70),(33.84,13.70),(34.24,13.66),(35.0,13.15),
           (35.0,11.04),(34.85,10.91),(34.6,10.65),(33.0,10.67),(30.55,10.59),(19.61,11.47)],
          cap, sides=72, hollow=True, flutes=head_flutes)['bake_ratio'] = .35
-    seal = finish('Dark optical gasket', (.009,.012,.014), .26, .06)
+    seal = finish('Dark optical gasket', BLACK_RUBBER, .26)
     turn(light, 'Optical gasket', lamp,
          [(34.43,11.20),(34.48,11.19),(34.52,10.54),(34.40,10.45),(34.10,10.63),(34.10,11.22)],
          seal, sides=72, hollow=True)['bake_ratio'] = .32
-    reflector = finish('Mirror-silver optic bowl', (.884,.897,.91), .122, .91)
+    reflector = finish('Mirror-silver optic bowl', ALUMINUM, .122, 1)
     turn(light, 'Visible shaped reflector bowl', lamp,
          [(34.37,10.51),(33.74,10.35),(32.6,10.00),(31.50,9.51),(30.40,8.80),
           (29.0,7.68),(27.88,6.48),(26.56,4.71),(25.71,3.13),(25.47,2.23),
@@ -338,10 +339,10 @@ def model():
          reflector, sides=72, hollow=True)['bake_ratio'] = .35
     turn(light, 'Silver optical shoulder just inside the front seal', lamp,
          [(33.48,10.29),(34.1,10.54),(34.35,10.51),(34.08,10.15),(33.48,10.23)],
-         finish('Optical shoulder', (.77,.81,.83), .116, .85), sides=72, hollow=True)['bake_ratio'] = .32
+         finish('Optical shoulder', ALUMINUM, .116, 1), sides=72, hollow=True)['bake_ratio'] = .32
     turn(light, 'Frosted central optic', lamp, [(25.0,2.36),(28.2,2.36),(28.8,2.21),(29.13,1.73),(29.23,1.3)],
          finish('Diffuse milky optic centre', (.75,.75,.72), .39), sides=36)
-    facet_metal = finish('Optic facet flashes', (.76,.82,.86), .17, .80)
+    facet_metal = finish('Optic facet flashes', ALUMINUM, .17, 1)
     for k, a in enumerate((.23,2.24,4.35)):
         bands = []
         for y, r, w in ((29.0,7.61,.09),(30.40,8.72,.14),(32.6,9.90,.10),(34.1,10.39,.045)):
@@ -416,7 +417,7 @@ def model():
          for y,w in [(-70.2,.94),(-69.15,1.08),(-66.6,1.04),(-64.35,.78)]], polymer,.68)
     turn(plug, 'Continuous neck under strain relief', port,
          [(-6.97,4.19),(-5.59,3.84),(-3.42,3.32),(-2.47,3.37)], rubber, sides=40)
-    rib_finish = finish('Satin molded grip relief', (.031,.030,.030), .37, grain=.22)
+    rib_finish = finish('Satin molded grip relief', BLACK_POLYMER, .37, grain=.22)
     for i in range(5):
         y = -2.77 - i*.92
         r = 3.32 + i*.215

@@ -18,12 +18,13 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import picatinny
-from finish_maps import finish_material, value_noise
+from finish_maps import finish_image, finish_material, value_noise
 from marking_font import apply as marking_font
 from review_hands import without_review_hands
 from mpx.actions import author_actions
 from mpx.animations import prepare_export_actions
 from mpx.finishes import consolidate_finishes
+from reflectance import BLACK_ANODIZED, BLACK_PHOSPHATE, BLACK_POLYMER, BLACK_RUBBER, BRASS, COPPER, STEEL
 
 
 def build(output, render=False, quick=False):
@@ -76,7 +77,7 @@ def build(output, render=False, quick=False):
     bpy.context.view_layer.update()
 
     # Stage 1: original maps and finishes.
-    # Three original, deterministic tileable PBR maps shared by material factors.
+    # Deterministic tileable roughness and normal maps shared by the finishes.
     # No photographic texture or third-party mesh input. Tangent-space +Y normals.
     N = 1024
     rng = np.random.default_rng(0x4d5058)
@@ -86,20 +87,8 @@ def build(output, render=False, quick=False):
         return value_noise(rng, grid, N)
 
 
-    def image(name, rgb, colour=False):
-        im = bpy.data.images.new(name, width=N, height=N, alpha=False)
-        im.colorspace_settings.name = 'sRGB' if colour else 'Non-Color'
-        pixels = np.ones((N, N, 4), dtype=np.float32)
-        pixels[:, :, :3] = rgb if rgb.ndim == 3 else rgb[:, :, None]
-        im.pixels.foreach_set(pixels.ravel())
-        texdir = OUT / 'textures'
-        texdir.mkdir(exist_ok=True)
-        im.filepath_raw = str(texdir / (name+'.png'))
-        im.file_format = 'PNG'
-        im.save()
-        im.pack()
-        im.filepath = '//textures/'+name+'.png'
-        return im
+    texdir = OUT / 'textures'
+    texdir.mkdir(exist_ok=True)
 
 
     cloud = field(9)*.4+field(43)*.35+field(137)*.25
@@ -110,35 +99,34 @@ def build(output, render=False, quick=False):
         x, y = rng.integers(0, N, 2)
         for i in range(int(rng.integers(3, 35))):
             scratches[(y+i//9) % N, (x+i) % N] = rng.uniform(.04, .2)
-    base_map = image('mpx-surface',np.clip(.91+cloud*.035+scratches*.055,0,1),True)
     rough = np.clip(.85+cloud*.075+fine*.02-scratches*.10,0,1)
-    orm_map = image('mpx-orm', np.dstack((np.ones_like(rough), rough, np.ones_like(rough))))
+    orm_map = finish_image('mpx-orm', np.dstack((np.ones_like(rough), rough, np.ones_like(rough))), texdir)
     dx = (np.roll(height, -1, 1)-np.roll(height, 1, 1))*.22
     dy = (np.roll(height, -1, 0)-np.roll(height, 1, 0))*.22
     norm = np.dstack((-dx, -dy, np.ones_like(dx)))
     norm /= np.linalg.norm(norm, axis=2, keepdims=True)
-    normal_map = image('mpx-normal', norm*.5+.5)
+    normal_map = finish_image('mpx-normal', norm*.5+.5, texdir)
 
 
     finish_slots = {}
 
     def material(slot, name, color, metal, roughness, detail):
-        m = finish_material(f'{slot + 1:02d} | {name}', color, metal, roughness,
-                            (base_map, orm_map, normal_map), detail)
+        m = finish_material(f'{slot + 1:02d} | {name}', tuple(channel * .981 for channel in color), metal, roughness,
+                            (orm_map, normal_map), detail)
         finish_slots[m] = slot
         return m
 
 
     # Slots are zero-based UV1 tile indices; holes keep surviving UVs fixed.
-    alloy = material(0, 'black anodized receiver', (.060, .065, .071), 1, .66, .13)
-    polymer = material(2, 'black moulded polymer', (.030, .032, .035), 0, .84, .55)
-    rubber = material(3, 'grip and butt rubber', (.022, .024, .026), 0, .94, 1)
-    steel = material(4, 'black oxidized controls and fasteners', (.066, .072, .08), 1, .51, .18)
-    carrier = material(5, 'satin steel carrier', (.18, .19, .21), 1, .48, .1)
+    alloy = material(0, 'black anodized receiver', BLACK_ANODIZED, 0, .66, .13)
+    polymer = material(2, 'black moulded polymer', BLACK_POLYMER, 0, .84, .55)
+    rubber = material(3, 'grip and butt rubber', BLACK_RUBBER, 0, .94, 1)
+    steel = material(4, 'black oxidized controls and fasteners', BLACK_PHOSPHATE, 0, .51, .18)
+    carrier = material(5, 'satin steel carrier', STEEL, 1, .48, .1)
     magmat = material(7, 'smoked magazine polymer', (.052, .058, .062), 0, .54, .25)
     markmat = material(8, 'subdued laser marking', (.28, .29, .30), 0, .67, .03)
-    brass = material(12, 'loaded cartridge brass', (.25, .15, .055), 1, .55, .06)
-    copper = material(13, 'loaded bullet jacket', (.22, .09, .045), 1, .58, .04)
+    brass = material(12, 'loaded cartridge brass', BRASS, 1, .55, .06)
+    copper = material(13, 'loaded bullet jacket', COPPER, 1, .58, .04)
 
 
     def finish(o, name, mat=alloy, parent=body, bevel=.0006, smooth=False):
@@ -751,7 +739,7 @@ def build(output, render=False, quick=False):
     stats={'triangleInstances':triangles,'primitives':sum(len(m['primitives']) for m in j['meshes']),
            'materials':len(j.get('materials',[])),'images':len(j.get('images',[])),'bytes':len(raw)}
     assert triangles<80000,stats
-    assert stats['primitives']==16 and stats['materials']==1 and stats['images']==3 and len(raw)<=10*1024*1024,stats
+    assert stats['primitives']==16 and stats['materials']==1 and stats['images']==2 and len(raw)<=10*1024*1024,stats
     # Stage 7: separate manifest metadata (the GLB remains read-only).
     manifest={'status':'Base conversion candidate — human visual/animation/gameplay review pending',
         'asset':'SIG MPX 8 inch / open 9mm crown and thread protector / 30-round magazine / removable deployed irons',

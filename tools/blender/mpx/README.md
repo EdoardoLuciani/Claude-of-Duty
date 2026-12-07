@@ -12,8 +12,8 @@ approaches move below/outboard of the PM II; holster releases early and returns
 after the objective clears. Ordinary meshes retain independent mechanisms,
 magazines and rounds.
 Preserve lockback, cancellation, chamber accounting, shared hand calibration and
-pooled ejection. One opaque material retains original finish colors and UV0 grain;
-UV1 keeps the original tile indices for the finishes used by the model.
+pooled ejection. One opaque material uses linear corner colors and padded UV1
+roughness/metalness and normal tiles.
 
 Run from the repository root with Blender 5.3.0 and gltfpack 1.3:
 
@@ -86,7 +86,7 @@ camera setback and does not rescale the model.
 Hand calibration and shared arms are read-only. Refit separately with
 `bun tools/blender/mpx/hand-reference.ts`.
 Save editable components/sparse actions before runtime joins.
-Keep the smart-project atlas, original UV0 grain and padded 4×4 UV1 finish tiles.
+Keep the smart-project source UVs and padded 4×4 UV1 finish tiles.
 The base has no optical surfaces. Deployed and folded irons, thread protector
 and suppressor adapter each retain a separate rigid visibility owner. UV1 uses
 explicit sparse slots: unused tiles remain blank without moving any finish.

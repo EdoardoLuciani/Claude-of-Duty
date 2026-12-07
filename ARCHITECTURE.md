@@ -399,8 +399,8 @@ IntelSystem loads and owns one shared GLB kit, moves its named hinge, pulses the
 beacon and emits sparks at the effect socket during the pooled interaction.
 All seven weapons (M4, MCX, P320, EVOLYS, MPX, AX338, M590) use generated GLBs with
 weapon-owned adapters in `src/weapons/`. M4/MCX adapters decode packed finish
-metadata. Rigid assemblies use ordinary meshes (EVOLYS skins only its belt); keep
-moving controls and magazines independent. The M590 is a provisional review
+metadata. Rigid assemblies use ordinary meshes (EVOLYS skins only its belt);
+keep moving controls and magazines independent. The M590 is a provisional review
 prototype; its event-only clips share one mixer and shell insertion uses adapter-owned
 visibility, while damage and ammunition accounting stay in the common weapon system.
 All seven weapons export Blender-authored wrist/finger controls and sample them
@@ -421,8 +421,9 @@ equipped weapon, replacing the least-full spare at capacity. The `ammo:pickup`
 event reports net added rounds, pack type and whether a spare was replaced.
 Market refills restore full reserve capacity, which can exceed starting stock. Preserve
 shared IK, ADS/sway/recoil and pooled casings.
-Weapons force physical materials and borrow source maps; arms use one
-opaque material per skeleton with packed texture arrays.
+Weapons adapt glTF materials to physical node materials. Arms use one opaque
+material per skeleton with packed texture arrays.
+See [Blender finish authoring](tools/blender/README.md#scene-linear-finishes).
 
 `src/weapons/asset-loader.ts` fetches models concurrently, bounds parsing memory and
 shares one Basis transcoder per renderer during boot, released at boot end, failure
@@ -579,7 +580,8 @@ fallback. `tools/blender/spent_hull/` authors and validates one native spent hul
 for the FX casing pool. `models.getSoldier(name)` returns
 `{ name, geometry, slots, weapon, stats, variant }` as one skinned geometry
 with slot groups. The soldier cook uses `RIG.createSkeleton()`; runtime consumes that bone order.
-AI owns the soldier texture arrays and finish lookup textures.
+AI owns the soldier texture arrays and finish lookup textures. See the
+[soldier material contract](tools/blender/soldiers/README.md#inspect-the-intermediate-authoring-payload).
 
 FX atlases (`tools/lib/fx-atlas.ts`) and recorded audio are required: missing
 atlases reject FX init, and failures loading a session's required recordings disable its audio graph.

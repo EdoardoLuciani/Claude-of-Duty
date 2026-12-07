@@ -3,8 +3,8 @@ import bpy
 import numpy as np
 
 
-def consolidate_finishes(asset, rough, albedo, normal, output):
-    """Keep UV0/albedo/normal XYZ; pack only scalar finish detail into UV1.
+def consolidate_finishes(asset, rough, normal, output):
+    """Keep UV0 and normal XYZ; pack only scalar finish detail into UV1.
 
     Seven 512x256 tiles replace seven opaque material submissions. Two-pixel guards isolate metallic boundaries under filtering.
     Vertex colors carry the original linear base-color factors without an atlas.
@@ -12,7 +12,7 @@ def consolidate_finishes(asset, rough, albedo, normal, output):
     materials = sorted({o.data.materials[0] for o in asset.objects if o.type == 'MESH'}, key=lambda m: m.name)
     assert len(materials) == 7
     source = np.array(rough.pixels[:], dtype=np.float32).reshape(1024, 1024, 4)[:, :, 1]
-    # Bilinear scalar downsampling only; normal/albedo maps are never resampled.
+    # Bilinear scalar downsampling only; the normal map is never resampled.
     x = np.linspace(0, 1023, 508); y = np.linspace(0, 1023, 252)
     ix = x.astype(int); iy = y.astype(int); fx = x - ix; fy = y - iy
     tile = ((source[iy[:, None], ix[None, :]] * (1-fx) + source[iy[:, None], np.minimum(ix+1, 1023)[None, :]] * fx) * (1-fy[:, None])
@@ -35,10 +35,8 @@ def consolidate_finishes(asset, rough, albedo, normal, output):
     opaque = bpy.data.materials.new('AX338 | opaque finishes'); opaque.use_nodes = True
     nodes = opaque.node_tree.nodes; links = opaque.node_tree.links
     shader = nodes.get('Principled BSDF')
-    tex = nodes.new('ShaderNodeTexImage'); tex.image = albedo
     color = nodes.new('ShaderNodeVertexColor'); color.layer_name = 'FinishColor'
-    mix = nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'; mix.blend_type = 'MULTIPLY'; mix.inputs[0].default_value = 1
-    links.new(tex.outputs['Color'], mix.inputs[6]); links.new(color.outputs['Color'], mix.inputs[7]); links.new(mix.outputs[2], shader.inputs['Base Color'])
+    links.new(color.outputs['Color'], shader.inputs['Base Color'])
     tex = nodes.new('ShaderNodeTexImage'); tex.image = normal
     n = nodes.new('ShaderNodeNormalMap'); n.inputs['Strength'].default_value = .25
     links.new(tex.outputs['Color'], n.inputs['Color']); links.new(n.outputs[0], shader.inputs['Normal'])

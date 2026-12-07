@@ -14,6 +14,7 @@ from mathutils import Vector
 import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from common import active
+from reflectance import srgb_from_linear
 
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / '.cache/blender/player/arms'
@@ -62,7 +63,7 @@ def material(name, color, rough, textile=False):
         if noncolor:
             im.colorspace_settings.name = 'Non-Color'
         arr = np.ones((n, n, 4), dtype=np.float32)
-        arr[:, :, :3] = rgb
+        arr[:, :, :3] = rgb if noncolor else srgb_from_linear(rgb)
         im.pixels.foreach_set(arr.ravel())
         im.filepath_raw = str(OUT / (name + '_' + suffix + '.png'))
         im.file_format = 'PNG'
@@ -87,7 +88,8 @@ def material(name, color, rough, textile=False):
     mat.use_nodes = True
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
     bsdf = nodes.get('Principled BSDF')
-    bsdf.inputs['Specular IOR Level'].default_value = .08
+    # Representative polymer/fibre IOR ~1.47, or F0 ~.037 at normal incidence.
+    bsdf.inputs['Specular IOR Level'].default_value = .46
     uv = nodes.new('ShaderNodeUVMap')
     uv.uv_map = 'Microdetail'
     for im, socket in [(albedo, 'Base Color'), (roughness, 'Roughness')]:
@@ -105,11 +107,11 @@ def material(name, color, rough, textile=False):
     mat.diffuse_color = (*color, 1)
     return mat
 
-shell = material('Charcoal_woven_glove', (.115, .125, .13), .84, True)
-palm_mat = material('Grained_suede_reinforcement', (.085, .088, .083), .91)
-pad_mat = material('Flexible_knuckle_rubber', (.055, .06, .058), .64)
-cloth = material('Olive_ripstop', (.23, .255, .17), .88, True)
-thread = material('Olive_stitch', (.31, .32, .235), .9, True)
+shell = material('Charcoal_woven_glove', (.042, .046, .049), .84, True)
+palm_mat = material('Grained_suede_reinforcement', (.036, .035, .032), .91)
+pad_mat = material('Flexible_knuckle_rubber', (.034, .036, .035), .64)
+cloth = material('Olive_ripstop', (.105, .121, .063), .88, True)
+thread = material('Olive_stitch', (.134, .142, .090), .9, True)
 
 # Rig pivots match the engine's contact solver. Bone orientation itself is not
 # an engine contract: exported weights are rebound to its named controls.

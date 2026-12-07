@@ -8,6 +8,7 @@ import bpy
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import can
 from common import ease
+from reflectance import STEEL
 
 STEM = 'm4-72'
 # Game-art scale: keep the authored M4A1 shot-effect origin at the nose.
@@ -33,14 +34,12 @@ def make_shell(root):
     radii.append(profile[-1])
     angles = [i*math.tau/SIDES for i in range(SIDES)]
     circle = [(math.cos(a), math.sin(a)) for a in angles]
-    vertices, faces, colors = [], [], []
+    vertices, faces = [], []
 
     def ring(y, points):
         start = len(vertices)
-        for x, z, shadow in points:
+        for x, z in points:
             vertices.append((x*RADIUS, y*LENGTH, z*RADIUS))
-            steel = .34*(1-shadow)+.008*shadow
-            colors.append((steel, steel*.981, steel*.939, 1))
         if start:
             for j in range(SIDES):
                 k = (j+1) % SIDES
@@ -50,7 +49,7 @@ def make_shell(root):
         points = []
         for x, z in circle:
             q = abs((math.atan2(z, abs(x))-.19)/1.21)
-            relief, shade = 0, 0
+            relief = 0
             if q < 1:
                 for center, width, sweep, curve in ((.422, .080, .095, 2),
                                                     (.608, .080, .090, 2),
@@ -61,30 +60,20 @@ def make_shell(root):
                     if abs(local) < extent:
                         margin = (extent-abs(local))/width
                         relief = max(relief, ease(margin/.69)*.43)
-                        shade = max(shade, ease((margin-.17)/.48)*.99)
             bottom = -.86 + .075*ease(y/.025) if y < .13 else -.79
             top = .956 if y >= .297 else 1
             surface = radius-relief
-            points.append((x*surface, max(bottom, min(top, z))*surface, shade))
+            points.append((x*surface, max(bottom, min(top, z))*surface))
         ring(y, points)
 
-    for y, radius, shade in ((1, .34, 0), (1, .304, .06), (.991, .273, .55),
-                             (.977, .245, .98), (.975, .105, 1)):
-        ring(y, [(radius*x, radius*z, shade) for x, z in circle])
+    for y, radius in ((1, .34), (1, .304), (.991, .273), (.977, .245), (.975, .105)):
+        ring(y, [(radius*x, radius*z) for x, z in circle])
     faces.extend((tuple(range(SIDES)), tuple(reversed(range(len(vertices)-SIDES, len(vertices))))))
 
     mesh = bpy.data.meshes.new('M4-72 | solid display skin')
     mesh.from_pydata(vertices, [], faces)
     mesh.update()
-    color = mesh.color_attributes.new(name='Painted occlusion', type='FLOAT_COLOR', domain='POINT')
-    for c, value in zip(color.data, colors):
-        c.color = value
-
-    mat = can.material('M4-72 | matte stainless', (1, 1, 1), .43, .64)
-    nodes = mat.node_tree.nodes
-    shade = nodes.new('ShaderNodeVertexColor')
-    shade.layer_name = color.name
-    mat.node_tree.links.new(shade.outputs['Color'], nodes.get('Principled BSDF').inputs['Base Color'])
+    mat = can.material('M4-72 | matte stainless', STEEL, .43, 1)
     mesh.materials.append(mat)
     obj = bpy.data.objects.new('M4-72 Brake', mesh)
     bpy.context.collection.objects.link(obj)

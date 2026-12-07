@@ -4,7 +4,7 @@ import bmesh
 import bpy
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
-from .materials import build_source_materials
+from .materials import TRITIUM_RGB, build_source_materials
 import picatinny
 from marking_font import apply as marking_font
 
@@ -37,7 +37,7 @@ def build_geometry(asset):
     bpy.context.view_layer.update()
     coords = empty('Surface_coordinates')
 
-    nitron, polymer, steel, barrel_mat, mag_mat, cavity, mark, brass, copper, white = build_source_materials(coords)
+    nitron, polymer, steel, barrel_mat, mag_mat, mark, brass, copper, white = build_source_materials(coords)
     def finish(o, name, mat=polymer, parent=body, bevel=.0005, smooth=False):
         o.name = name; move(o)
         if mat: o.data.materials.append(mat)
@@ -290,7 +290,7 @@ def build_geometry(asset):
     chamber_mark.body='SIG\n9MM PARA'; chamber_mark.align_x='CENTER'
     chamber_mark.size=.00225; chamber_mark.space_line=.86
     marking_font(chamber_mark, 'stamp')
-    chamber_mark.materials.append(cavity)
+    chamber_mark.materials.append(barrel_mat)
     engraving=bpy.data.objects.new('Mark | chamber legend',chamber_mark);asset.objects.link(engraving)
     engraving.parent=barrel; engraving.matrix_parent_inverse=barrel.matrix_world.inverted()
     engraving.location=(.0113,.051,.0448)
@@ -366,7 +366,7 @@ def build_geometry(asset):
     front=profile('Front sight | blade',[(.129,.0487),(.139,.0487),(.138,.054),(.131,.055)],.0037,steel,slide,.0004)
     tritium=bpy.data.materials.new('SIGLITE | tritium');tritium.use_nodes=True
     p=tritium.node_tree.nodes.get('Principled BSDF');p.inputs['Base Color'].default_value=(.3,.65,.27,1)
-    p.inputs['Emission Color'].default_value=(.035,.22,.025,1);p.inputs['Emission Strength'].default_value=.2
+    p.inputs['Emission Color'].default_value=(*TRITIUM_RGB,1);p.inputs['Emission Strength'].default_value=1
     p.inputs['Roughness'].default_value=.6
     for x,y,z,r in [(-.0048,-.0364,.0531,.0010),(.0048,-.0364,.0531,.0010),(0,.1293,.0528,.0011)]:
         cyl('SIGLITE | white annulus',(x,y,z),r,.00016,white,slide,'Y',32,0)
@@ -396,7 +396,7 @@ def build_geometry(asset):
     for sign in (-1,1):
         letters=bpy.data.curves.new('Grip maker mark','FONT');letters.body='SIG SAUER'
         marking_font(letters, 'oblique')
-        letters.align_x='CENTER';letters.size=.0036;letters.resolution_u=4;letters.materials.append(cavity)
+        letters.align_x='CENTER';letters.size=.0036;letters.resolution_u=4;letters.materials.append(nitron)
         mark_obj=bpy.data.objects.new('Mark | molded grip legend',letters);asset.objects.link(mark_obj)
         mark_obj.parent=body;mark_obj.location=(sign*.016,-.016,-.038)
         mark_obj.rotation_euler=Matrix(((0,0,sign),(sign,0,0),(0,1,0))).to_euler()

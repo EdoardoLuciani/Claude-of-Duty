@@ -105,7 +105,7 @@ for (const size of [512, 1024]) {
   writePng(join(OUT, `fx-decals-${size}-orm.png`), decals.orm.image.data, size);
 }
 
-const manifest = { sets, details, camoStats: mats.camoStats };
+const manifest = { sets, details };
 writeFileSync(join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 mkdirSync(dirname(STAMP), { recursive: true });
 writeFileSync(STAMP, hash + '\n');

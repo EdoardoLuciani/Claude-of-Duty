@@ -41,6 +41,45 @@ Standalone FX: [spent shotgun hull](spent_hull/README.md).
 The independently built [ammo pickup case](ammo_pickup/README.md)
 uses the same native export and cook workflow; it has no rig or animation.
 
+## Scene-linear finishes
+
+Base color represents diffuse reflectance on dielectrics and normal-incidence
+Fresnel reflectance (`F0`) on exposed conductors. Keep tints and vertex colors
+linear; encode authored linear RGB before writing to a Blender sRGB byte image.
+Packed data maps (including metalness, roughness and AO) are not sRGB. Shared
+finish palettes store reflectance directly; roughness and normal maps carry
+the fine grain.
+
+Opaque dyed anodizing, paint, ceramic and dark conversion finishes use dielectric
+proxies. This stands in for the visible top surface, not a layered oxide/substrate
+or thin-film solve. Assign metallic `1` to uncoated areas only, including real
+chips and polished-through wear. Mixing between finishes at filtered edges is
+expected. Use roughness, not darker `F0`, to model a matte exposed metal.
+
+Reference samples are proxies, not measurements of the exact game assets:
+
+- [Measured dark dielectrics](https://docs.unity3d.com/2019.3/Documentation/uploads/ExpertGuides/Dark_Dielectric_Materials.pdf),
+  pp. 4–7: rough black polymer, black rubber, dyed cotton and leather. The
+  [Texas A&M black materials catalog](https://instrumentation.tamu.edu/reflectance-black/)
+  includes visible total reflectance of dyed 6061; total return is not diffuse
+  albedo. The oxidized/painted metal spectra from [SLUM](https://zenodo.org/records/4263842)
+  are proxies for dark conversion finishes, not optical constants for nitride.
+- [Measured steel optical constants](https://dcc.ligo.org/public/0028/T890018/000/T890018-00.pdf)
+  and [stainless measurements](https://thermomat.ehu.eus/ekhi/publication/29/)
+  bound the neutral bare-steel proxy. `reflectance.py` uses measured complex IOR
+  for [aluminum (Rakić)](https://refractiveindex.info/?shelf=main&book=Al&page=Rakic),
+  [70/30 brass (Querry)](https://refractiveindex.info/?shelf=other&book=Cu-Zn&page=Querry-Cu70Zn30)
+  and [copper (Johnson–Christy)](https://refractiveindex.info/?shelf=main&book=Cu&page=Johnson).
+  Compute normal Fresnel spectrally, integrate against D65 and CIE 1931 2°,
+  and convert XYZ to linear sRGB.
+- The PCB pad uses a gold-plating proxy (`GOLD`), decoded from the previous
+  atlas swatch so the byte encoding is unchanged.
+- The [camouflage fabric color classes](https://quicksearch.dla.mil/Transient/E7E6AC67201E4E5283510FBB58F4F498.pdf#page=10),
+  [visible dyed cotton spectra](https://doi.org/10.1177/00037028241258111),
+  [linen measurements](https://doi.org/10.5755/j01.ms.21.1.5348), and
+  [NIST skin spectra](https://doi.org/10.6028/jres.122.026) bound the textile
+  and skin palettes. A single-wavelength acceptance range is not a CIE Y value.
+
 ## Build timing and profiling
 
 `tools/build-assets.ts` reports each Blender invocation and runtime cook

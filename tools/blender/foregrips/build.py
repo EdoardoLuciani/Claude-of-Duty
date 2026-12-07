@@ -12,13 +12,14 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from marking_font import apply as marking_font
 from common import active, ease
+from reflectance import BLACK_PHOSPHATE, BLACK_POLYMER, BLACK_RUBBER
 
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def finish(name, value):
+def finish(name, color):
     material = bpy.data.materials.new(name)
-    material.diffuse_color = (value * .99, value, value * 1.02, 1)
+    material.diffuse_color = (*color, 1)
     return material
 
 
@@ -175,9 +176,9 @@ def afg_web_opening():
 
 
 def afg2():
-    polymer = finish('Black molded polymer', .023)
-    grip = finish('Textured black polymer', .020)
-    steel = finish('Blackened hardware', .041)
+    polymer = finish('Black molded polymer', BLACK_POLYMER)
+    grip = finish('Textured black polymer', BLACK_POLYMER)
+    steel = finish('Blackened hardware', BLACK_PHOSPHATE)
     # The rising V has a round heel, a shorter front toe, and a web opening
     # offset toward the heel. The rail-facing skin is deliberately closed.
     outline = [(-.068,-.005), (.058,-.005), (.061,-.008), (.066,-.008),
@@ -291,9 +292,9 @@ def smooth(obj):
 
 
 def dd_vertical():
-    polymer = finish('Black molded polymer', .021)
-    rubber = finish('Black rubber overmold', .014)
-    relief = finish('Black tread and emblem', .018)
+    polymer = finish('Black molded polymer', BLACK_POLYMER)
+    rubber = finish('Black rubber overmold', BLACK_RUBBER)
+    relief = finish('Black tread and emblem', BLACK_POLYMER)
     handle = ((-.028, .0126, .01455, .70), (-.036, .0130, .01475, .70),
               (-.064, .0141, .01615, .72), (-.091, .0155, .01745, .77),
               (-.098, .0160, .01775, .81))

@@ -2,6 +2,8 @@
 import bpy
 import numpy as np
 
+from reflectance import STEEL, srgb_from_linear
+
 SIZE = 256
 # x, y, width, height in Blender's bottom-up image coordinates, including gutters.
 TILES = {
@@ -87,13 +89,14 @@ def finish():
     rng = np.random.default_rng(692)
     base = np.ones((SIZE, SIZE, 4), dtype=np.float32)
     surface = base.copy()
-    # Display-space paint/ink colors; bare metal reflects colored light only as a conductor.
+    # The byte albedo atlas uses sRGB palette entries.
+    steel = srgb_from_linear(STEEL)
     finishes = {
         'deck': ((.17, .32, .165), .57, 0), 'front': ((.15, .285, .145), .62, 0),
         'shell': ((.14, .27, .14), .63, 0), 'paint': ((.135, .26, .135), .51, 0),
-        'seal': ((.081, .092, .078), .82, 0), 'steel': ((.38, .39, .36), .41, .92),
-        'grip': ((.14, .15, .135), .72, 0), 'catch': ((.61, .40, .18), .47, 0),
-        'lever': ((.31, .32, .30), .46, .9),
+        'seal': ((.20, .21, .19), .82, 0), 'steel': (steel, .41, 1),
+        'grip': ((.22, .23, .21), .72, 0), 'catch': ((.61, .40, .18), .47, 0),
+        'lever': (steel, .46, 1),
     }
     for name, (x, y, w, h) in TILES.items():
         color, rough, metal = finishes[name]
@@ -110,8 +113,8 @@ def finish():
             # Pin and shallow pressing are tightly localized finish changes.
             pin = np.hypot((u - 18) * 1.6, (v - 65) * .7)
             pin_ring = (pin < 6) & (pin > 4)
-            color_patch[pin_ring], data_patch[pin_ring] = (.16, .17, .15), (1, .72, .8)
-            color_patch[pin <= 4], data_patch[pin <= 4] = (.52, .54, .52), (1, .32, 1)
+            color_patch[pin_ring], data_patch[pin_ring] = (.21, .22, .20), (1, .72, 0)
+            color_patch[pin <= 4], data_patch[pin <= 4] = steel, (1, .32, 1)
             stamped = (abs(u - 18) < 7) & (v > 16) & (v < 54)
             color_patch[stamped] *= .72
             data_patch[stamped, 1] += .14
@@ -130,8 +133,8 @@ def finish():
             color_patch[primer] = (.29, .32, .23)
             data_patch[primer] = (1, .76, 0)
             bare = wear & ~primer
-            color_patch[bare] = (.39, .41, .39)
-            data_patch[bare] = (1, .42, .86)
+            color_patch[bare] = steel
+            data_patch[bare] = (1, .42, 1)
     mat = bpy.data.materials.new('Field supply · painted steel')
     mat.use_nodes = mat.use_backface_culling = True
     nodes, links = mat.node_tree.nodes, mat.node_tree.links

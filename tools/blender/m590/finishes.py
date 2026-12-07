@@ -1,4 +1,4 @@
-"""Export-only finish packing; retain original UV0 albedo and normal XYZ.
+"""Export-only finish packing; retain original UV0 and normal XYZ.
 
 Vertex colours keep all seven exact linear colour factors. Only scalar roughness
 micro-grain is area-filtered into seven padded UV1 tiles; metallic stays binary.
@@ -52,9 +52,8 @@ def consolidate_finishes(objects, rough, output):
     result = materials[0].copy(); result.name = 'M590 | opaque finishes'
     nodes, links = result.node_tree.nodes, result.node_tree.links
     shader = nodes.get('Principled BSDF'); shader.inputs['Metallic'].default_value = 1
-    mix = next(node for node in nodes if node.type == 'MIX')
     color = nodes.new('ShaderNodeVertexColor'); color.layer_name = 'FinishColor'
-    links.new(color.outputs['Color'], mix.inputs[7])
+    links.new(color.outputs['Color'], shader.inputs['Base Color'])
     uv = nodes.new('ShaderNodeUVMap'); uv.uv_map = 'FinishUV'
     texture = next(node for node in nodes if node.type == 'TEX_IMAGE' and node.image == rough)
     texture.image = atlas; links.new(uv.outputs['UV'], texture.inputs['Vector'])
