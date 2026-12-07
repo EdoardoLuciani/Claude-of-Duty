@@ -1,5 +1,5 @@
 import type { Camera, Object3D, Scene } from 'three';
-import { Layers } from 'three';
+import { Layers, PerspectiveCamera } from 'three';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import type GTAONode from 'three/addons/tsl/display/GTAONode.js';
@@ -37,12 +37,14 @@ import {
   RGBAFormat,
   RGFormat,
   SRGBColorSpace,
+  WebGPUCoordinateSystem,
 } from 'three/webgpu';
 import type { Renderer, Node } from 'three/webgpu';
 import type { PassNode, RTTNode, TextureNode, UniformNode } from 'three/webgpu';
 
 import type { VolumetricBuildOptions } from '../sky/volumetrics.ts';
 import { createAoBilateralBlur } from './ao-blur-webgpu.ts';
+import { PerspectiveGTAO } from './ao-horizons-webgpu.ts';
 import { createFogCompute } from './fog-compute-webgpu.ts';
 import { createGlare } from './glare-webgpu.ts';
 import type { createGradeLut } from './lut.ts';
@@ -205,7 +207,14 @@ export function createWorldViewPipeline(
   prePass.setMRT(targets);
   if (gtao) {
     const normals = sample((uv): Node<'vec3'> => linearDepth.sample(uv).gba);
-    aoPass = ao(prePass.getTextureNode('depth'), normals, camera);
+    const depth = prePass.getTextureNode('depth');
+    aoPass =
+      camera instanceof PerspectiveCamera &&
+      renderer.coordinateSystem === WebGPUCoordinateSystem &&
+      !renderer.logarithmicDepthBuffer &&
+      !renderer.reversedDepthBuffer
+        ? new PerspectiveGTAO(depth, normals, camera)
+        : ao(depth, normals, camera);
     // Keep the existing half-resolution AO budget after the upstream sampling fix.
     aoPass.resolutionScale = 0.5;
     aoBlur = createAoBilateralBlur(

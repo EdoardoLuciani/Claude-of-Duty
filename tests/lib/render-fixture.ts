@@ -1,4 +1,4 @@
-import type { Renderer } from 'three/webgpu';
+import { WebGPUCoordinateSystem, type Renderer } from 'three/webgpu';
 
 import { fixture } from './fixture.ts';
 
@@ -7,6 +7,9 @@ export function renderFixture(members: Partial<Renderer> = {}): Renderer {
   return fixture<Renderer>({
     toneMapping: 0,
     outputColorSpace: 'srgb-linear',
+    coordinateSystem: WebGPUCoordinateSystem,
+    logarithmicDepthBuffer: false,
+    reversedDepthBuffer: false,
     ...members,
   });
 }
