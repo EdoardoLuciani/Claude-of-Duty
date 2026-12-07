@@ -268,7 +268,7 @@ export class AiSystem {
     for (const k in this.materials.camoStats) {
       const s = this.materials.camoStats[k];
       console.info(
-        `[ai] camo ${k}: map mean ${s.mean.toFixed(3)} (was ${s.was.toFixed(3)}) ` +
+        `[ai] camo ${k}: map mean ${s.mean.toFixed(3)} ` +
           `range ${s.min.toFixed(3)}-${s.max.toFixed(3)} sd ${s.sd.toFixed(3)}`
       );
     }

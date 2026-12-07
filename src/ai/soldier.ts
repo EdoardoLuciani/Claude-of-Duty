@@ -44,9 +44,8 @@ const DETAIL_TILE = 0.05;
  * Visual variants. Each is a different silhouette, not a recolour: helmet vs
  * wrapped head, full plate vs chest rig, carbine vs long rifle.
  *
- * The three tints are hue shifts at roughly unit luminance — value is set per
- * part by the table above, so a variant can change colour family without
- * dragging every piece of its kit out of the albedo budget.
+ * Tints are linear RGB material multipliers, not exposure or grading. Keep
+ * texture values and Blender's part tints in mind when choosing these.
  */
 export type VariantName = 'vanguard' | 'irregular' | 'breacher';
 export function resolveVariantName(name: string): VariantName {
@@ -81,7 +80,7 @@ export const VARIANTS: Record<VariantName, VariantDef> = {
     clothTint: [1.03, 1.0, 0.94],
     gearTint: [1.08, 0.98, 0.8], // coyote brown
     plateTint: [1.02, 0.96, 0.84],
-    skinTint: [1.0, 0.94, 0.88],
+    skinTint: [1.0, 0.96, 0.89],
     helmet: true,
     helmetCover: true,
     helmetTint: [0.72, 0.72, 0.68],
@@ -98,9 +97,9 @@ export const VARIANTS: Record<VariantName, VariantDef> = {
   irregular: {
     camo: 'woodland',
     clothTint: [0.98, 1.02, 0.94],
-    gearTint: [0.92, 0.96, 0.74], // olive drab
+    gearTint: [0.74, 0.81, 0.59], // olive drab
     plateTint: [0.9, 0.94, 0.8],
-    skinTint: [0.86, 0.8, 0.74],
+    skinTint: [0.83, 0.77, 0.68],
     helmet: false,
     headWrap: true,
     goggles: false,
@@ -118,7 +117,7 @@ export const VARIANTS: Record<VariantName, VariantDef> = {
   breacher: {
     camo: 'urban',
     clothTint: [0.98, 0.99, 1.02],
-    gearTint: [0.84, 0.86, 0.9], // wolf grey
+    gearTint: [0.81, 0.84, 0.89], // wolf grey
     plateTint: [0.86, 0.88, 0.92],
     skinTint: [1.06, 0.98, 0.92],
     helmet: true,
@@ -223,7 +222,8 @@ export function soldierSurface(
       return materialOptions('rubber', { normalScale: 1.2 });
     case 'glass':
       return materialOptions('glass', {
-        tint: [0.06, 0.07, 0.08],
+        // Opaque tinted-lens proxy: small diffuse return and a smooth lobe.
+        tint: [0.035, 0.047, 0.057],
         rough: 0.11,
         metal: 0,
         ao: 0,

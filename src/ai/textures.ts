@@ -254,14 +254,9 @@ function bakeDetail(
 export const CLOTH_TILE = 0.78;
 
 const CAMO = {
-  // family luminances: pale 0.335 / base 0.275 / mid 0.205 / dark 0.125 /
-  // olive 0.19 — a 2.7:1 macro value ratio inside the 0.18-0.32 window real
-  // printed multicam occupies, with the dark blotches allowed below it. The
-  // families are the *pattern*; `budget` is what the finished map is remapped
-  // onto (see CLOTH_BUDGET), so these five numbers only set hue and ratio.
+  // Linear reflectance of the dyed yarn families, not a target screen value.
+  // Dark brown/green to tan is bounded by the military fabric references.
   arid: {
-    // desert multicam is the pale one: it gets the top of the window
-    budget: 0.104,
     pale: [0.382, 0.318, 0.212],
     base: [0.32, 0.256, 0.163],
     mid: [0.241, 0.186, 0.116],
@@ -271,25 +266,20 @@ const CAMO = {
     warp: 0.15,
   },
   woodland: {
-    // olive drab in the field sits well under desert tan
-    budget: 0.092,
-    pale: [0.354, 0.34, 0.23],
-    base: [0.246, 0.259, 0.17],
-    mid: [0.174, 0.19, 0.126],
-    dark: [0.104, 0.11, 0.083],
-    olive: [0.21, 0.196, 0.132],
+    pale: [0.271, 0.252, 0.155],
+    base: [0.134, 0.148, 0.076],
+    mid: [0.106, 0.116, 0.069],
+    dark: [0.051, 0.055, 0.037],
+    olive: [0.132, 0.115, 0.069],
     macro: 3,
     warp: 0.17,
   },
   urban: {
-    // wolf grey / near-black urban kit: the darkest of the three, and the one
-    // that reads as a plaster mannequin if it is allowed anywhere near 0.2
-    budget: 0.083,
-    pale: [0.33, 0.334, 0.342],
-    base: [0.226, 0.23, 0.239],
-    mid: [0.15, 0.154, 0.163],
-    dark: [0.078, 0.079, 0.088],
-    olive: [0.19, 0.188, 0.182],
+    pale: [0.214, 0.218, 0.226],
+    base: [0.132, 0.136, 0.143],
+    mid: [0.087, 0.091, 0.1],
+    dark: [0.04, 0.043, 0.049],
+    olive: [0.11, 0.108, 0.102],
     macro: 2,
     warp: 0.14,
   },
@@ -344,90 +334,8 @@ function garmentRelief(nz: TileNoise, u: number, v: number): number {
   return h;
 }
 
-/** Cloth calibration uses measured linear luminance: remap to mean, stretch contrast,
- * then clamp to the configured min/max. Macro contrast must survive mip averaging.
- * Values are matched to the authored environment, not raw real-world cloth reflectance.
- * If environment albedo changes, retune CLOTH_BUDGET and KIT_CAL together.
- */
-const CLOTH_BUDGET = { mean: 0.104, min: 0.04, max: 0.152, contrast: 1.5, sat: 1.35 };
-
-/**
- * Per-pattern budget. Only the MEAN moves: the 0.085-0.325 window, the contrast
- * stretch and the saturation are shared, because they are what stops any of the
- * three from reading as a flat mannequin.
- */
-/** KIT_CAL scales nylon/laminate with cloth while preserving vertex-tint hierarchy
- * (cloth > pouches > webbing > boots). The calibrated factor is 0.104/0.205, about 0.51.
- * Retune alongside CLOTH_BUDGET if world albedo changes.
- */
-const KIT_CAL = 0.51;
-
 type CamoConfig = (typeof CAMO)[keyof typeof CAMO];
-type CamoBudget = typeof CLOTH_BUDGET;
-function budgetFor(cfg?: CamoConfig): CamoBudget {
-  const mean = cfg?.budget ?? CLOTH_BUDGET.mean;
-  if (mean === CLOTH_BUDGET.mean) return CLOTH_BUDGET;
-  return { ...CLOTH_BUDGET, mean };
-}
-
 const lum3 = (r: number, g: number, b: number): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
-
-/** Mean/sd of a camo pattern's linear luminance, sampled on a coarse grid. */
-function measureCamo(
-  nz: TileNoise,
-  cfg: CamoConfig,
-  n = 96
-): { mean: number; sd: number; min: number; max: number } {
-  const out = { r: 0, g: 0, b: 0, h: 0, rough: 0, metal: 0, ao: 1 };
-  let s = 0;
-  let s2 = 0;
-  let mn = Infinity;
-  let mx = -Infinity;
-  for (let y = 0; y < n; y++) {
-    for (let x = 0; x < n; x++) {
-      camoTexel(nz, cfg, x / n, y / n, out);
-      const l = lum3(out.r, out.g, out.b);
-      s += l;
-      s2 += l * l;
-      if (l < mn) mn = l;
-      if (l > mx) mx = l;
-    }
-  }
-  const mean = s / (n * n);
-  return { mean, sd: Math.sqrt(Math.max(0, s2 / (n * n) - mean * mean)), min: mn, max: mx };
-}
-
-/** Finished cloth sampling: raw pattern -> recentered/stretched budget -> clamp/hue adjustment. */
-type CamoSampler = ((u: number, v: number, out: Texel) => void) & { srcMean: number };
-function makeCamoSampler(
-  nz: TileNoise,
-  cfg: CamoConfig,
-  B: CamoBudget = budgetFor(cfg)
-): CamoSampler {
-  const pre = measureCamo(nz, cfg);
-  const fn = (u: number, v: number, out: Texel): void => {
-    camoTexel(nz, cfg, u, v, out);
-    applyBudget(out, pre.mean, B);
-  };
-  return Object.assign(fn, { srcMean: pre.mean });
-}
-
-function applyBudget(out: Texel, srcMean: number, B: CamoBudget): void {
-  const l = lum3(out.r, out.g, out.b);
-  if (l < 1e-6) return;
-  let t = B.mean + (l - srcMean) * B.contrast;
-  t = t < B.min ? B.min : t > B.max ? B.max : t;
-  const k = t / l;
-  // saturate around the texel's own luminance, then rescale to the target value
-  const r = l + (out.r - l) * B.sat;
-  const g = l + (out.g - l) * B.sat;
-  const b = l + (out.b - l) * B.sat;
-  const l2 = Math.max(1e-6, lum3(r, g, b));
-  const k2 = (l * k) / l2;
-  out.r = r * k2;
-  out.g = g * k2;
-  out.b = b * k2;
-}
 
 function camoTexel(nz: TileNoise, cfg: CamoConfig, u: number, v: number, out: Texel): void {
   const M = cfg.macro;
@@ -475,7 +383,7 @@ export class SoldierMaterials {
   _disposables: THREE.DataTexture[] = [];
   sets: Record<string, TextureSet> = {};
   details!: Record<string, THREE.DataTexture>;
-  camoStats!: Record<string, { mean: number; sd: number; min: number; max: number; was: number }>;
+  camoStats!: Record<string, { mean: number; sd: number; min: number; max: number }>;
   bakeMs!: number;
   /**
    * @param rng   deterministic Rng
@@ -490,13 +398,8 @@ export class SoldierMaterials {
     const t0 = performance.now();
 
     // ---- camouflage cloth, one bake per pattern ------------------------
-    // Measure first, then bake through the budget remap, then report what the
-    // map actually is. A camo bake that is never measured drifts every time the
-    // noise is touched, and the figure goes chalky without anybody noticing.
-    this.camoStats = {};
     for (const name of opts.camo ?? ['arid', 'woodland']) {
       const cfg = hasOwn(CAMO, name) ? CAMO[name] : CAMO.arid;
-      const sample = makeCamoSampler(nz, cfg);
       let s = 0;
       let s2 = 0;
       let mn = Infinity;
@@ -505,7 +408,7 @@ export class SoldierMaterials {
       this.sets[`camo_${name}`] = bake(
         size,
         (u, v, out): void => {
-          sample(u, v, out);
+          camoTexel(nz, cfg, u, v, out);
           const l = lum3(out.r, out.g, out.b);
           s += l;
           s2 += l * l;
@@ -522,16 +425,12 @@ export class SoldierMaterials {
         sd: Math.sqrt(Math.max(0, s2 / n - mean * mean)),
         min: mn,
         max: mx,
-        was: sample.srcMean,
       };
     }
 
     // ---- cordura nylon: webbing, pouches, boot uppers, gloves ----------
-    // Base albedo sits at the TOP of the plausible range (0.30) so the assembly
-    // can place each piece of kit below it with a vertex tint: pouches 0.19,
-    // webbing 0.13, sling 0.12, gloves 0.07, boots 0.055. One material, five
-    // values — that internal value hierarchy is what breaks the "one extruded
-    // blob" read at 25 m.
+    // Neutral dyed nylon swatch; the authored kit parts multiply it in linear
+    // light to represent their own dyes, including dark boot uppers.
     this.sets.nylon = bake(
       size,
       (u, v, out): void => {
@@ -554,15 +453,15 @@ export class SoldierMaterials {
         h += ridgeLine(st, 0.02) * (0.5 + 0.5 * Math.sin(u * 300)) * 0.3;
         out.h = h;
         const shade = 0.84 + 0.16 * nz.fbm(u, v, 7, 3);
-        const base = 0.3 * KIT_CAL * shade;
+        const base = 0.235 * shade;
         out.r = base * 1.05;
         out.g = base * 1.0;
         out.b = base * 0.9;
         // thread is paler and shinier than the webbing
         const thr = ridgeLine(st, 0.02) * (0.25 + 0.25 * Math.sin(u * 300));
-        out.r = mix(out.r, 0.335 * KIT_CAL, thr);
-        out.g = mix(out.g, 0.32 * KIT_CAL, thr);
-        out.b = mix(out.b, 0.278 * KIT_CAL, thr);
+        out.r = mix(out.r, 0.258, thr);
+        out.g = mix(out.g, 0.247, thr);
+        out.b = mix(out.b, 0.214, thr);
         out.rough = 0.79 - 0.13 * smoothstep(-0.4, 0.9, h) + 0.05 * (nz.fbm(u + 2, v, 11, 2) - 0.5);
         out.metal = 0;
         out.ao = 0.8 + 0.2 * smoothstep(-0.5, 1.0, h);
@@ -598,7 +497,7 @@ export class SoldierMaterials {
         const fade = nz.fbm(u + 3.3, v, 3, 3);
         const soil = nz.fbm(u + 7.7, v + 2.1, 8, 3);
         const shade = 0.74 + 0.4 * fade;
-        const base = 0.212 * KIT_CAL * shade;
+        const base = 0.183 * shade;
         out.r = base * 1.04;
         out.g = base * 1.0;
         out.b = base * 0.93;
@@ -607,9 +506,9 @@ export class SoldierMaterials {
         out.g = mix(out.g, out.g * 0.64, smoothstep(0.44, 0.68, soil));
         out.b = mix(out.b, out.b * 0.6, smoothstep(0.44, 0.68, soil));
         // scuffs abrade to a paler, rougher grey
-        out.r = mix(out.r, 0.283 * KIT_CAL, scuff * 0.7);
-        out.g = mix(out.g, 0.274 * KIT_CAL, scuff * 0.7);
-        out.b = mix(out.b, 0.258 * KIT_CAL, scuff * 0.7);
+        out.r = mix(out.r, 0.224, scuff * 0.7);
+        out.g = mix(out.g, 0.217, scuff * 0.7);
+        out.b = mix(out.b, 0.204, scuff * 0.7);
         // 0.55-0.72: laminate, markedly smoother than the 0.87-0.92 cloth
         // around it, and rougher again where it has been abraded
         out.rough =
@@ -661,7 +560,7 @@ export class SoldierMaterials {
         const peb = smoothstep(0.45, 0.62, nz.fbm(u, v, 64, 2));
         out.h = (stip - 0.5) * 0.6 + peb * 0.35;
         const scr = smoothstep(0.86, 1.0, nz.ridge(u * 0.6, v * 3.0, 26, 2));
-        const v0 = 0.052 * (0.9 + 0.2 * nz.fbm(u, v, 8, 2));
+        const v0 = 0.057 * (0.9 + 0.2 * nz.fbm(u, v, 8, 2));
         out.r = mix(v0 * 1.02, 0.2, scr * 0.5);
         out.g = mix(v0, 0.195, scr * 0.5);
         out.b = mix(v0 * 0.98, 0.19, scr * 0.5);
@@ -681,14 +580,14 @@ export class SoldierMaterials {
         const scratch = smoothstep(0.8, 1.0, nz.ridge(u * 0.3, v * 6.0, 40, 3));
         const pits = smoothstep(0.72, 0.9, nz.fbm(u, v, 190, 2));
         out.h = (grain - 0.5) * 0.35 + scratch * 0.5 - pits * 0.45;
-        const base = 0.055 + 0.02 * grain;
-        // bare steel where the finish has rubbed through
-        const bare = scratch * 0.85;
-        out.r = mix(base, 0.52, bare);
-        out.g = mix(base, 0.53, bare);
-        out.b = mix(base * 1.02, 0.55, bare);
-        out.rough = mix(0.46 + 0.14 * grain + 0.2 * pits, 0.2, bare);
-        out.metal = 1;
+        // Exposed steel is a conductor; intact phosphate is an opaque dielectric.
+        const bare = scratch > 0.18;
+        const base = 0.046 + 0.018 * grain;
+        out.r = bare ? 0.55 : base * 0.95;
+        out.g = bare ? 0.55 : base;
+        out.b = bare ? 0.55 : base * 1.07;
+        out.rough = bare ? 0.34 : 0.46 + 0.14 * grain + 0.2 * pits;
+        out.metal = bare ? 1 : 0;
         out.ao = 0.9 + 0.1 * grain - 0.2 * pits;
       },
       aniso,

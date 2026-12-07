@@ -156,9 +156,12 @@ Python's deterministic local RNG; the editable scene stores the seed as a string
 because Blender's integer custom properties are signed. This is genuine seeded
 authoring, not an attempt to match the old RNG stream.
 
-UV0 is metres divided by the runtime material tile. Colors are linear neutral
-part-value calibration; runtime variant tint/map application remains unchanged.
-Preview materials are intentionally approximate and are not runtime materials.
+UV0 is metres divided by the runtime material tile. Linear vertex colors encode
+part dyes. Runtime multiplies them by the linear variant tint and by albedo
+sampled from the sRGB texture array. `src/ai/textures.ts` owns the material
+palettes; camouflage is not normalized against world brightness. Coated steel
+and exposed chips share a layer with separate metalness. There is no authored
+rim-darkening term. Preview materials are approximate, not runtime materials.
 Positions use 10-micrometre authoring quantization, UVs and source corner normals
 use 1e-4 quantization (normals renormalized), weights use 1e-6, then float32 packing.
 Canonical native topology/corner ordering removes Blender primitive enumeration
