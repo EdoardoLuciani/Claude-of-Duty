@@ -120,7 +120,7 @@ export const chartSample = wgslFn(
   var correction=vec4f(0);var correctionW=0.0;
   // Exactly one fine corner is also a whole-metre corner. Visit it first
   // so prolongation can reuse that tap rather than probing the hash again.
-  let even=fine&vec2i(1);let first=even.x+2*even.y;
+  let parity=fine&vec2i(1);let first=parity.x+2*parity.y;
   for(var step=0;step<4;step++){
     let j=(first+step)&3;let corner=vec2i(j&1,j>>1);let coord=fine+corner;
     let b=select(1-f,f,corner!=vec2i(0));let weight=b.x*b.y;
