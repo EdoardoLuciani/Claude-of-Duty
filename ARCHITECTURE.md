@@ -216,8 +216,8 @@ The exporter trains a local autoencoder on peak-normalized root irradiance. Its 
 each tile to a centre; a ReLU network predicts Haar detail from neighbouring centres. The encoder spends
 a map-wide correction budget on the largest missed irradiance differences, with a floor on the importance
 of dim days. It calibrates each receiver's gain against the rounded output to preserve daily energy.
-The file carries synthesis weights, centre deltas from a prediction clamped between the previous tile and the previous receiver's tile, correction masks and their marked
-values, and receiver gains. The first lighting update expands the whole day to immutable RGBA8 tiles
+The file carries synthesis weights, centre deltas from a prediction clamped between the previous tile
+and the previous receiver's tile, correction masks and their marked values, and receiver gains. The first lighting update expands the whole day to immutable RGBA8 tiles
 (one normalized knot per channel) before any consumer reads it, then releases the expansion input.
 A clock seek selects knots and nonuniform monotone Hermite weights; it does not run the network.
 The day sampler applies the receiver's squared gain independently of the sky. Training and export
