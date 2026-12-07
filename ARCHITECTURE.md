@@ -644,9 +644,7 @@ graph; render warms world/view through the actual graph.
 - Haze stages its private RG context with zero vertices and restores its state.
 
 Diagnostic counters/readback live in `src/dev/render-info.ts`. Opt-in telemetry
-measures wall time between render calls, including during gameplay suspension.
-Player and enemy samples still follow gameplay updates; the hitch `suspended`
-flag labels document visibility gaps, not gameplay suspension.
+times wall-clock gaps between render calls, including while gameplay is suspended.
 
 ## Type contracts
 
