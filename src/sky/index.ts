@@ -40,20 +40,15 @@ interface SkyShared {
   uMoonRelAz: SkyUniform<'float', number>;
   uDisc: SkyUniform<'vec4', THREE.Vector4>;
   uGroundAlbedo: SkyUniform<'vec3', THREE.Vector3>;
-  uHorizonMurk: SkyUniform<'float', number>;
   uSkyRolloff: SkyUniform<'vec2', THREE.Vector2>;
   uStarParams: SkyUniform<'vec4', THREE.Vector4>;
   uCelestial: SkyUniform<'mat3', THREE.Matrix3>;
   uCloudParams: SkyUniform<'vec4', THREE.Vector4>;
   uCloudParams2: SkyUniform<'vec4', THREE.Vector4>;
   uFog: SkyUniform<'vec4', THREE.Vector4>;
-  uFog2: SkyUniform<'vec4', THREE.Vector4>;
-  uFogExt: SkyUniform<'vec3', THREE.Vector3>;
-  uPhase: SkyUniform<'vec4', THREE.Vector4>;
+  uFogAsymmetry: SkyUniform<'float', number>;
   uKeyDir: SkyUniform<'vec3', THREE.Vector3>;
   uKeyIrr: SkyUniform<'vec3', THREE.Vector3>;
-  uFogDrift: SkyUniform<'vec3', THREE.Vector3>;
-  skCloudShadow?: (worldXZ: Node<'vec2'>, sunDir: Node<'vec3'>) => Node<'float'>;
 }
 interface SkyWeather {
   turbidity: number;
@@ -63,22 +58,13 @@ interface SkyWeather {
   cirrusOpacity: number;
   windSpeed: number;
   windAngle: number;
-  horizonMurk: number;
 }
 interface SkyFog {
-  scatter: number;
   extinction: number;
   heightScale: number;
   baseY: number;
   maxDistance: number;
-  shaftGain: number;
-  ambientGain: number;
-  noise: number;
-  noiseScale: number;
-  phaseForward: number;
-  phaseBackward: number;
-  phaseBackWeight: number;
-  extinctionTint: THREE.Vector3;
+  asymmetry: number;
 }
 interface SkyLight {
   position: THREE.Vector3;
@@ -124,23 +110,14 @@ export class SkySystem {
     cirrusOpacity: 0.3,
     windSpeed: 0.0042, // km/s at the cloud deck (~4 m/s)
     windAngle: 0.7,
-    horizonMurk: 0.13,
   };
-  /** Ground fog. `scatter` and `extinction` are intentionally independent. */
+  /** Thin ground mist: visible absorption by water droplets is negligible. */
   _fog: SkyFog = {
-    scatter: 3.6e-3, // 1/m at the fog base
     extinction: 1.45e-3, // 1/m at the fog base
-    heightScale: 18.0,
-    baseY: -2.0,
-    maxDistance: 900.0,
-    shaftGain: 2.6,
-    ambientGain: 0.22,
-    noise: 0.55,
-    noiseScale: 0.045,
-    phaseForward: 0.76,
-    phaseBackward: -0.36,
-    phaseBackWeight: 0.34,
-    extinctionTint: new THREE.Vector3(0.94, 1.02, 1.24),
+    heightScale: 18,
+    baseY: -2,
+    maxDistance: 900,
+    asymmetry: 0.85, // representative visible-light water-droplet phase moment
   };
   declare shared: SkyShared;
   declare luts: SkyLuts;
@@ -237,7 +214,6 @@ export class SkySystem {
       // no energy.
       uDisc: uniform(new THREE.Vector4(SUN_RADIUS, MOON_RADIUS, 3.0, 1)),
       uGroundAlbedo: uniform(new THREE.Vector3(0.33, 0.29, 0.225)),
-      uHorizonMurk: uniform(this.weather.horizonMurk),
       uSkyRolloff: uniform(new THREE.Vector2(0.3, 1.5)),
 
       uStarParams: uniform(new THREE.Vector4(0, 0.5, 0, 0)),
@@ -251,12 +227,9 @@ export class SkySystem {
       ),
 
       uFog: uniform(new THREE.Vector4()),
-      uFog2: uniform(new THREE.Vector4()),
-      uFogExt: uniform(new THREE.Vector3()),
-      uPhase: uniform(new THREE.Vector4()),
+      uFogAsymmetry: uniform(0),
       uKeyDir: uniform(this.keyDirection),
       uKeyIrr: uniform(new THREE.Vector3()),
-      uFogDrift: uniform(new THREE.Vector3()),
     };
 
     // ---- LUTs -------------------------------------------------------------
@@ -311,12 +284,7 @@ export class SkySystem {
     this.pmrem = new PMREMGenerator(this.renderer);
 
     // ---- volumetrics ------------------------------------------------------
-    // A node factory, not a registered pass: the WebGPU frame graph has no pass
-    // chain to register into. `skCloudShadow` rides along in `shared`.
-    const volumetricShared = Object.assign(lutShared, {
-      skCloudShadow: cloudsScreen.skCloudShadow,
-    });
-    this.volumetrics = createVolumetricNodes(volumetricShared, {
+    this.volumetrics = createVolumetricNodes(lutShared, {
       steps: Math.max(8, steps),
       march: q.volumetrics,
     });
@@ -395,12 +363,6 @@ export class SkySystem {
     this._cloudTime = ctx.time.elapsed;
     this.shared.uCloudParams.value.w = this._cloudTime;
     this.shared.uStarParams.value.z = this._cloudTime;
-    // Fog advects slower than the cloud deck and mostly horizontally.
-    this.shared.uFogDrift.value.set(
-      this._cloudTime * 0.09,
-      this._cloudTime * 0.015,
-      this._cloudTime * 0.045
-    );
 
     if (this.timeRate !== 0 && dt > 0 && !ctx.peek('player')?.dead) {
       this.hour = (this.hour + this.timeRate * dt) % 24;
@@ -425,7 +387,6 @@ export class SkySystem {
   _applyWeather(): void {
     const w = this.weather;
     this.shared.uMieScale.value = w.turbidity;
-    this.shared.uHorizonMurk.value = w.horizonMurk;
     const cp = this.shared.uCloudParams.value;
     cp.x = w.cloudCoverage;
     cp.y = w.cloudDensity;
@@ -438,10 +399,8 @@ export class SkySystem {
 
   _applyFog(): void {
     const f = this._fog;
-    this.shared.uFog.value.set(f.scatter, 1 / f.heightScale, f.baseY, f.maxDistance);
-    this.shared.uFog2.value.set(f.extinction, f.shaftGain, f.ambientGain, f.noise);
-    this.shared.uFogExt.value.copy(f.extinctionTint).multiplyScalar(f.extinction);
-    this.shared.uPhase.value.set(f.phaseForward, f.phaseBackward, f.phaseBackWeight, f.noiseScale);
+    this.shared.uFog.value.set(f.extinction, 1 / f.heightScale, f.baseY, f.maxDistance);
+    this.shared.uFogAsymmetry.value = f.asymmetry;
   }
 
   /** Sun/moon geometry, colours and intensities for the current hour. */
@@ -571,6 +530,7 @@ export class SkySystem {
     // The fog's key must be the light the renderer fitted its cascades to.
     const key = this.keyLight;
     this.keyDirection.copy(key.position).normalize();
+    // Fog uses the same camera-smoothed key brightness as lit surfaces.
     const i = key.intensity;
     this.shared.uKeyIrr.value.set(key.color.r * i, key.color.g * i, key.color.b * i);
   }

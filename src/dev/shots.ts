@@ -147,6 +147,13 @@ const SHOTS: Record<string, ShotDefinition> = {
     time: 16.5,
     doc: 'Pavilion posts, counter and canopy edge from the apron.',
   },
+  awningNoon: {
+    pos: [-18.2, 1.58, -2.7],
+    look: [-20.12, 2.25, -5.5],
+    fov: 65,
+    time: 12,
+    doc: 'Training water stop: underside of the backlit canvas.',
+  },
   canopyNoon: {
     ...pavilionCamera,
     time: 12,

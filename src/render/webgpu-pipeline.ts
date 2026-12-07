@@ -43,14 +43,10 @@ import type { PassNode, RTTNode, TextureNode, UniformNode } from 'three/webgpu';
 
 import type { VolumetricBuildOptions } from '../sky/volumetrics.ts';
 import { createAoBilateralBlur } from './ao-blur-webgpu.ts';
-import { createBloom } from './bloom-webgpu.ts';
 import { createFogCompute } from './fog-compute-webgpu.ts';
+import { createGlare } from './glare-webgpu.ts';
 import type { createGradeLut } from './lut.ts';
 import { preGain } from './pre-gain.ts';
-
-// Application art policy, not upstream defaults or a physical reflectance model.
-const BLOOM_STRENGTH = 0.14,
-  BLOOM_THRESHOLD = 1.6;
 
 const pack = (c: Node<'vec4'>): Node<'vec4'> => vec4(c.rgb.mul(preGain), c.a);
 
@@ -69,7 +65,7 @@ type FogBuilder = (inputs: FogInputs) => Node<'vec3'> | Node<'vec4'>;
 export interface PipelineOptions {
   gtao?: boolean;
   taa?: boolean;
-  bloomStrength?: number;
+  glare?: boolean;
   grade?: ReturnType<typeof createGradeLut> | null;
   fog?: FogBuilder | null;
   fogCompute?: boolean;
@@ -92,7 +88,7 @@ export function createWorldViewPipeline(
   {
     gtao = true,
     taa = false,
-    bloomStrength = BLOOM_STRENGTH,
+    glare: useGlare = true,
     grade = null,
     fog = null,
     fogCompute = false,
@@ -269,8 +265,8 @@ export function createWorldViewPipeline(
   }
   // Storage is already pre-exposed (preGain is this frame's exposure).
   const exposed = vec4(composite.rgb, 1);
-  const bloom = bloomStrength > 0 ? createBloom(exposed, bloomStrength, BLOOM_THRESHOLD) : null;
-  const lit = bloom ? exposed.add(bloom.node) : exposed;
+  const glare = useGlare ? createGlare(exposed) : null;
+  const lit = glare?.node ?? exposed;
   // The authored LUT is display-referred; grade AFTER AgX and sRGB encoding.
   const final = grade
     ? lut3D(
@@ -308,7 +304,7 @@ export function createWorldViewPipeline(
     render(): void {
       // Resize before any draw/binding lookup, not from the lights' late update.
       renderer.getDrawingBufferSize(clusterSize);
-      bloom?.setSize(clusterSize.x, clusterSize.y);
+      glare?.setSize(clusterSize.x, clusterSize.y, camera.projectionMatrix.elements[5]);
       worldLights.setSize(clusterSize.x, clusterSize.y);
       pipeline.render();
     },
@@ -333,7 +329,7 @@ export function createWorldViewPipeline(
       prePass.dispose();
       fogPass?.dispose();
       aoBlur?.dispose();
-      bloom?.dispose();
+      glare?.dispose();
       aoPass?.dispose();
       taaPass?.dispose();
     },

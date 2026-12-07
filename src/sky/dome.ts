@@ -10,7 +10,6 @@ import {
   clamp,
   cos,
   dot,
-  exp,
   float,
   fwidth,
   max,
@@ -40,13 +39,12 @@ import {
 import type { Node } from 'three/webgpu';
 import type { ConstNode, JoinNode, VarNode } from 'three/webgpu';
 
-import { SK_PI, SK_GROUND_R, skMiePhase } from './atmosphere-tsl.ts';
-import { ATMO } from './atmosphere.ts';
+import { SK_PI, SK_GROUND_R } from './atmosphere-tsl.ts';
 import { fbm3 } from './noise.ts';
 
-/** Sky layers: LUT scattering, aureoles, sun, moon, night/stars, cirrus/cumulus, then ground bounce.
- * PMREM integrates scene radiance before the display shoulder, without painted discs,
- * aureoles or point stars. Atmospheric forward scattering remains in both skies.
+/** Sky layers: LUT scattering, sun, moon, night/stars, cirrus/cumulus and ground bounce.
+ * PMREM integrates the same atmospheric scattering before the display shoulder,
+ * without the resolved sun/moon discs or point stars.
  */
 
 const owSkLum = Fn<[Node<'vec3'>], Node<'float'>>(([c]): Node<'float'> =>
@@ -55,7 +53,6 @@ const owSkLum = Fn<[Node<'vec3'>], Node<'float'>>(([c]): Node<'float'> =>
 
 interface SkySampleUniforms {
   uViewPos: Node<'vec3'>;
-  uMieScale: Node<'float'>;
   uSunDir: Node<'vec3'>;
   uMoonDir: Node<'vec3'>;
   uSunIrradiance: Node<'vec3'>;
@@ -64,7 +61,6 @@ interface SkySampleUniforms {
   uMoonDiscRadiance: Node<'vec3'>;
   uDisc: Node<'vec4'>;
   uGroundAlbedo: Node<'vec3'>;
-  uHorizonMurk: Node<'float'>;
   uSkyRolloff: Node<'vec2'>;
   ambientTex: Texture;
 }
@@ -96,7 +92,6 @@ export function createSkySample(
 ): FnNode<[Vector3 | Node<'vec3'>], Node<'vec3'>> {
   const {
     uViewPos,
-    uMieScale,
     uSunDir,
     uMoonDir,
     uSunIrradiance,
@@ -105,7 +100,6 @@ export function createSkySample(
     uMoonDiscRadiance,
     uDisc,
     uGroundAlbedo,
-    uHorizonMurk,
     uSkyRolloff,
     ambientTex,
   } = shared;
@@ -137,28 +131,6 @@ export function createSkySample(
             .mul(cover)
             .mul(skTransmittance(uViewPos, uSunDir))
             .div(uDisc.z.mul(uDisc.z))
-        );
-      });
-      return result;
-    }
-  );
-
-  /**
-   * Circumsolar aureole — the bright white halo that surrounds a real sun out to
-   * ten or fifteen degrees, restoring the Mie forward peak the LUT destroys.
-   */
-  const skAureole = Fn<[Node<'vec3'>, Node<'vec3'>, Node<'float'>], Node<'vec3'>>(
-    ([rayDir, irradiance, cosTheta]): VarNode<'vec3', ConstNode<'vec3', Vector3>> => {
-      const result = vec3(0).toVar();
-      const CUT = 0.9135; // cos(24 degrees)
-      If(cosTheta.greaterThan(CUT), (): void => {
-        const mieOd = float(ATMO.mieScattering)
-          .mul(uMieScale)
-          .mul(0.0012)
-          .div(max(0.055, rayDir.y.add(0.055)));
-        const excess = max(0, skMiePhase(cosTheta).sub(skMiePhase(float(CUT))));
-        result.assign(
-          irradiance.mul(skTransmittance(uViewPos, rayDir)).mul(excess.mul(mieOd).mul(4.2))
         );
       });
       return result;
@@ -231,17 +203,6 @@ export function createSkySample(
     const cosS = dot(rayDir, uSunDir);
     const cosM = dot(rayDir, uMoonDir);
 
-    // Aureoles go in before the discs so the discs sit *inside* their own glow.
-    if (display) {
-      // No painted forward solar halo when the direct beam is below the horizon.
-      col.addAssign(
-        skAureole(rayDir, uSunIrradiance, cosS).mul(
-          smoothstep(uDisc.x.negate(), uDisc.x, uSunDir.y)
-        )
-      );
-      col.addAssign(skAureole(rayDir, uMoonIrradiance, cosM));
-    }
-
     // ---- clouds -------------------------------------------------------------
     // Each deck samples the transmittance LUT at its own altitude, which is what
     // makes a sunset read as pink cirrus over orange-grey cumulus.
@@ -273,10 +234,6 @@ export function createSkySample(
       );
       col.assign(mix(col, ground, smoothstep(0, -0.22, rayDir.y)));
     });
-
-    // A real city horizon is never clean: dust and exhaust pile up at eye level.
-    const murk = uHorizonMurk.mul(exp(abs(rayDir.y).mul(-26)));
-    col.assign(mix(col, ambHor.mul(1.15), clamp(murk, 0, 0.85)));
 
     if (display) {
       col.assign(skRolloff(col));

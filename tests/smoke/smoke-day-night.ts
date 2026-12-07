@@ -8,7 +8,6 @@ import { EnvironmentNode, MeshStandardNodeMaterial, type Renderer } from 'three/
 import type { Agent } from '../../src/ai/agent.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import { FxSystem } from '../../src/fx/index.ts';
-import { MaterialSystemNode } from '../../src/materials/index.ts';
 import { Health } from '../../src/player/health.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
 import { RenderSystem } from '../../src/render/index-webgpu.ts';
@@ -53,7 +52,6 @@ const sky = fixture<SkySystem>({
   shared: fixture<SkySystem['shared']>({
     uCloudParams: uniform(new THREE.Vector4()),
     uStarParams: uniform(new THREE.Vector4()),
-    uFogDrift: uniform(new THREE.Vector3()),
   }),
   cloudShadowAt: (): number => 1,
   _cloudOcclusion: 1,
@@ -113,7 +111,7 @@ for (const [luminance, expected] of [
 const skyLights = new SkySystem();
 const { sunLight: sun, moonLight: moon } = skyLights;
 const keyProxy = new THREE.DirectionalLight();
-skyLights._cloudOcclusion = 1;
+skyLights._cloudOcclusion = 0.5;
 skyLights.shared = fixture<SkySystem['shared']>({
   uKeyDir: uniform(skyLights.keyDirection),
   uKeyIrr: uniform(new THREE.Vector3()),
@@ -155,6 +153,11 @@ for (const key of [moon, sun, moon]) {
   assert.equal(render._key, keyProxy, 'handoffs retain the shader light identity');
   assert.equal(skyLights.shared.uKeyDir.value, skyLights.keyDirection);
   assert.equal(keyProxy.intensity, key.intensity);
+  assert.equal(
+    skyLights.shared.uKeyIrr.value.x,
+    keyProxy.color.r * keyProxy.intensity,
+    'fog uses the same cloud-dimmed key as surfaces'
+  );
   assert.deepEqual(keyProxy.color, key.color);
   assert.deepEqual(keyProxy.position, key.position);
   assert.equal('sun' in render, false, 'renderer has no fallback daylight');
@@ -217,12 +220,6 @@ for (const key of [moon, sun, moon]) {
   mesh.material.dispose();
 }
 
-const materials = new MaterialSystemNode();
-materials._shared = fixture<NonNullable<MaterialSystemNode['_shared']>>({
-  keyColor: uniform(new THREE.Vector3()),
-});
-materials.update(0, lightingCtx);
-assert.equal(materials._shared.keyColor.value.x, moon.color.r * moon.intensity);
 // The key uses the placed light (including its near-horizon clamp), not the
 // distinct astronomical sun/moon directions used by sky discs and atmosphere.
 skyLights._placeLight(moon, new THREE.Vector3(1, -0.1, 0).normalize(), 0.026);

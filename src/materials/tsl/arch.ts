@@ -51,9 +51,9 @@ export const concreteSurface = Fn<
   const mid = fbm01(fbm5(domainWarp(p.mul(2.0), P.mul(2.0), 0.7, 3), P.mul(2.0), 0.5)).toVar();
   const fine = fbm01(fbm4(p.mul(18.0), P.mul(18.0), 0.5)).toVar();
   const micro = fbm01(fbm3(p.mul(26.0), P.mul(26.0), 0.5)).toVar();
-  const cLight = authoredColor(0.52, 0.512, 0.492).toVar();
-  const cMid = authoredColor(0.395, 0.392, 0.385).toVar();
-  const cDark = authoredColor(0.255, 0.253, 0.258).toVar();
+  const cLight = authoredColor(0.7360135, 0.725008, 0.6974945).toVar();
+  const cMid = authoredColor(0.564054, 0.559927, 0.5502973).toVar();
+  const cDark = authoredColor(0.3714594, 0.3687081, 0.3755865).toVar();
   const c = mix(cMid, cLight, smoothstep(0.35, 0.85, macro)).toVar();
   c.assign(mix(c, cDark, smoothstep(0.55, 0.95, mid).mul(0.55)));
   c.mulAssign(float(0.93).add(float(0.14).mul(fine)));
@@ -79,7 +79,11 @@ export const concreteSurface = Fn<
   c.assign(
     mix(
       c,
-      mix(authoredColor(0.335, 0.32, 0.3), authoredColor(0.56, 0.545, 0.505), aggRnd),
+      mix(
+        authoredColor(0.4815135, 0.4608783, 0.4333648),
+        authoredColor(0.7910405, 0.7704053, 0.7153783),
+        aggRnd
+      ),
       aggExposed.mul(0.7)
     )
   );
@@ -195,12 +199,12 @@ export const concreteSurface = Fn<
   const rustBleed = smoothstep(0.72, 0.98, streak.mul(float(0.6).add(float(0.5).mul(tieRnd))))
     .mul(step(0.8, tieRnd))
     .toVar();
-  c.assign(mix(c, authoredColor(0.42, 0.24, 0.12), rustBleed.mul(0.45)));
+  c.assign(mix(c, authoredColor(0.5984459, 0.3508243, 0.1857432), rustBleed.mul(0.45)));
   const cavity = float(1.0)
     .sub(smoothstep(0.42, 0.66, h))
     .toVar();
-  c.assign(mix(c, authoredColor(0.2, 0.19, 0.17), cavity.mul(0.35)));
-  alb.assign(clamp(c, vec3(float(0.02)), vec3(float(0.85))));
+  c.assign(mix(c, authoredColor(0.2957973, 0.2820405, 0.254527), cavity.mul(0.35)));
+  alb.assign(clamp(c, vec3(0.02), vec3(0.85)));
   rough.assign(clamp(rough, 0.48, 0.98));
   ao.assign(clamp(ao, 0.15, 1.0));
   h.assign(clamp(h, 0.0, 1.0));
@@ -385,7 +389,9 @@ export const brickSurface = Fn<[Node<'vec2'>, Node<'float'>], ReturnType<typeof 
       .sub(smoothstep(0.5, 0.74, h))
       .toVar();
     c.assign(mix(c, authoredColor(0.16, 0.15, 0.14), cavity.mul(0.32)));
-    alb.assign(clamp(c, vec3(float(0.02)), vec3(float(0.85))));
+    // Calibrate weathered brick to the measured visible range (after finish tint);
+    // folding this into the salt deposit would put its sRGB input above white.
+    alb.assign(clamp(c.mul(2.85), vec3(0.02), vec3(0.85)));
     rough.assign(clamp(rough, 0.35, 0.99));
     ao.assign(clamp(ao, 0.12, 1.0));
     h.assign(clamp(h, 0.0, 1.0));
@@ -408,9 +414,9 @@ export const plasterSurface = Fn<[Node<'vec2'>, Node<'float'>], ReturnType<typeo
     const skim = fbm01(fbm5(p.mul(12.0), P.mul(12.0), 0.5)).toVar();
     const micro = fbm01(fbm3(p.mul(24.0), P.mul(24.0), 0.5)).toVar();
     const macro = fbm01(fbm3(p.mul(0.6), P.mul(0.6), 0.6)).toVar();
-    const cBase = authoredColor(0.598, 0.578, 0.538).toVar();
-    const cWarm = authoredColor(0.512, 0.462, 0.395).toVar();
-    const cGrey = authoredColor(0.382, 0.378, 0.372).toVar();
+    const cBase = authoredColor(0.8345518, 0.8073067, 0.7528165).toVar();
+    const cWarm = authoredColor(0.7173979, 0.6492852, 0.5580142).toVar();
+    const cGrey = authoredColor(0.5403049, 0.5348559, 0.5266824).toVar();
     const c = mix(cBase, cWarm, smoothstep(0.3, 0.8, macro)).toVar();
     c.mulAssign(float(0.94).add(float(0.12).mul(skim)));
     c.assign(mix(c, cGrey, smoothstep(0.45, 0.95, trowel).mul(0.42)));
@@ -479,15 +485,15 @@ export const plasterSurface = Fn<[Node<'vec2'>, Node<'float'>], ReturnType<typeo
     const crack = cracks(p.mul(4.5).add(17.0), P.mul(4.5), 0.8, 0.018, 0.62).toVar();
     h.subAssign(crack.mul(0.16));
     ao.subAssign(crack.mul(0.6));
-    c.assign(mix(c, authoredColor(0.3, 0.278, 0.25), crack.mul(0.8)));
+    c.assign(mix(c, authoredColor(0.4286001, 0.3986305, 0.3604874), crack.mul(0.8)));
     const blowMask = fbm01(
       fbm4(domainWarp(p.mul(1.05).add(9.0), P.mul(1.05), 1.1, 3), P.mul(1.05), 0.55)
     ).toVar();
     const blow = smoothstep(0.775, 0.845, blowMask).toVar();
     const blowEdge = smoothstep(0.745, 0.79, blowMask).sub(blow).toVar();
     const substrate = mix(
-      authoredColor(0.36, 0.245, 0.195),
-      authoredColor(0.43, 0.4, 0.36),
+      authoredColor(0.5103353, 0.3536762, 0.2855635),
+      authoredColor(0.6056931, 0.5648255, 0.5103353),
       fbm01(fbm4(p.mul(9.0), P.mul(9.0), 0.5))
     ).toVar();
     substrate.mulAssign(
@@ -497,7 +503,7 @@ export const plasterSurface = Fn<[Node<'vec2'>, Node<'float'>], ReturnType<typeo
     h.subAssign(blow.mul(0.13));
     ao.subAssign(blow.mul(0.26));
     rough.addAssign(blow.mul(0.1));
-    c.addAssign(blowEdge.mul(0.06));
+    c.addAssign(blowEdge.mul(0.126));
     h.addAssign(blowEdge.mul(0.02));
     const ck = worley(
       domainWarp(p.mul(4.2).add(13.0), P.mul(4.2), 0.6, 3),
@@ -512,7 +518,7 @@ export const plasterSurface = Fn<[Node<'vec2'>, Node<'float'>], ReturnType<typeo
       ck.x.mul(float(0.7).add(float(0.6).mul(fbm01(fbm3(p.mul(16.0), P.mul(16.0), 0.5)))))
     ).toVar();
     const chip = ckSel.mul(ckShape).toVar();
-    const coat = mix(c, authoredColor(0.392, 0.336, 0.284), 0.52).toVar();
+    const coat = mix(c, authoredColor(0.5539275, 0.4776412, 0.4068041), 0.52).toVar();
     coat.mulAssign(float(0.9).add(float(0.2).mul(fbm01(fbm3(p.mul(18.0), P.mul(18.0), 0.5)))));
     c.assign(mix(c, coat, chip.mul(0.58)));
     h.subAssign(chip.mul(0.05));
@@ -530,19 +536,19 @@ export const plasterSurface = Fn<[Node<'vec2'>, Node<'float'>], ReturnType<typeo
     const tide = smoothstep(0.6, 0.78, stain)
       .mul(float(1.0).sub(smoothstep(0.78, 0.94, stain)))
       .toVar();
-    c.assign(mix(c, authoredColor(0.4, 0.33, 0.245), tide.mul(0.45)));
+    c.assign(mix(c, authoredColor(0.5648255, 0.4694677, 0.3536762), tide.mul(0.45)));
     c.mulAssign(float(1.0).sub(smoothstep(0.5, 0.95, stain).mul(0.34)));
     rough.addAssign(tide.mul(0.05));
     const mould = smoothstep(0.72, 0.95, fbm01(fbm5(p.mul(4.0).add(25.0), P.mul(4.0), 0.6)))
       .mul(smoothstep(0.45, 0.8, stain))
       .toVar();
-    c.assign(mix(c, authoredColor(0.085, 0.09, 0.08), mould.mul(0.7)));
+    c.assign(mix(c, authoredColor(0.1357155, 0.1425268, 0.1289043), mould.mul(0.7)));
     rough.addAssign(mould.mul(0.08));
     const cavity = float(1.0)
       .sub(smoothstep(0.48, 0.72, h))
       .toVar();
-    c.assign(mix(c, authoredColor(0.22, 0.21, 0.19), cavity.mul(0.3)));
-    alb.assign(clamp(c, vec3(float(0.02)), vec3(float(0.88))));
+    c.assign(mix(c, authoredColor(0.3196198, 0.3059973, 0.2787522), cavity.mul(0.3)));
+    alb.assign(clamp(c, vec3(0.02), vec3(0.88)));
     rough.assign(clamp(rough, 0.35, 0.99));
     ao.assign(clamp(ao, 0.15, 1.0));
     h.assign(clamp(h, 0.0, 1.0));

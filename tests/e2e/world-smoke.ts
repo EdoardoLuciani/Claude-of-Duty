@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { DataUtils, type PointLight } from 'three';
 
+import buildPlugin from '../../build/bun-plugin.ts';
 import type { StableCSMShadowNode } from '../../src/render/csm-webgpu.ts';
 import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
 import type { WorldSystem } from '../../src/world/index.ts';
@@ -499,9 +500,37 @@ try {
     )
     .sort((a, b): number => a - b);
   const indoorToWhiteCard = ys[ys.length >> 1] / (indoor.lux / Math.PI);
-  // The two sides of Training's pitched canopy share a depth layer. Isolate the
-  // underside's solar bounce by extinguishing the beam, NOT the lighting sky.
-  await page.goto(`http://127.0.0.1:${port}/?capture=1&lockstep=1&map=training-grounds`);
+  // The Training session and probes need one Three/TSL instance: node building
+  // uses a shared stack. Serve this split build only to the test page.
+  const prefix = '/__world_smoke__/';
+  const probe = await Bun.build({
+    entrypoints: [
+      fileURLToPath(new URL('../../index.html', import.meta.url)),
+      fileURLToPath(new URL('../lib/glare-probe.ts', import.meta.url)),
+    ],
+    target: 'browser',
+    splitting: true,
+    naming: { entry: '[name].[ext]' },
+    publicPath: prefix,
+    plugins: [buildPlugin],
+  });
+  const files = new Map(
+    probe.outputs.map((file): [string, Bun.BuildArtifact] => [file.path.replace(/^\.\//, ''), file])
+  );
+  const origin = `http://127.0.0.1:${port}`;
+  await page.route(
+    (url): boolean =>
+      url.origin === origin && (url.pathname === '/' || url.pathname.startsWith(prefix)),
+    async (route): Promise<void> => {
+      const { pathname } = new URL(route.request().url());
+      const key = pathname === '/' ? 'index.html' : pathname.slice(prefix.length);
+      const file = files.get(key);
+      if (!file) throw Error(`Missing world smoke bundle asset: ${key}`);
+      await route.fulfill({ contentType: file.type, body: Buffer.from(await file.arrayBuffer()) });
+    }
+  );
+  // Isolate the canopy underside's solar bounce by extinguishing the beam, not the sky.
+  await page.goto(`${origin}/?capture=1&lockstep=1&map=training-grounds`);
   await waitForGame(page);
   const canopy = await page.evaluate(
     async (sceneLux): Promise<{ bounce: number; roofSkyRatio: number }[]> => {
@@ -553,35 +582,44 @@ try {
     },
     SCENE_LUX
   );
-  // Run an isolated native render of the production bloom pass. Comparing
-  // equal-radius samples catches box lobes without using a screenshot golden.
-  const probe = await Bun.build({
-    entrypoints: [fileURLToPath(new URL('../lib/bloom-probe.ts', import.meta.url))],
-    target: 'browser',
-  });
-  const probeURL = `http://127.0.0.1:${port}/bloom-probe.js`;
-  await page.route(probeURL, async (route): Promise<void> => {
-    await route.fulfill({ contentType: 'text/javascript', body: await probe.outputs[0].text() });
-  });
-  type BloomProbe = typeof import('../lib/bloom-probe.ts');
-  const bloom = await page.evaluate(async (url): ReturnType<BloomProbe['measureBloom']> => {
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- first-party fixture bundled and served above
-    const mod = (await import(url)) as BloomProbe;
-    return mod.measureBloom();
-  }, probeURL);
-  console.log('Bloom point-spread response:', bloom);
+  // Sample the production optical responses before tone mapping on the game renderer.
+  const probeURL = `${origin}${prefix}glare-probe.js`;
+  type GlareProbe = typeof import('../lib/glare-probe.ts');
+  const { glare, cloth, fog } = await page.evaluate(
+    async (url): ReturnType<GlareProbe['measureLighting']> => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- first-party fixture bundled and served above
+      const mod = (await import(url)) as GlareProbe;
+      return mod.measureLighting();
+    },
+    probeURL
+  );
+  console.log('Glare point-spread response:', JSON.stringify(glare));
+  console.log('Cloth backlight (linear):', cloth);
+  console.log('Fog beam response:', fog);
 
   const failures = [...errors];
+  if (!(cloth.lit > 0.01 && cloth.shaded < cloth.lit * 0.01 && cloth.dark < 1e-6))
+    failures.push('thin-sheet transmission should require visible incident light');
   if (
-    !(
-      bloom.peak > 1 &&
-      bloom.rings.every(
-        ({ mean, angularVariation }): boolean =>
-          mean > bloom.peak * 0.002 && angularVariation < 0.15
-      )
+    fog.some(
+      ({ transmittance, albedo, asymmetry }): boolean =>
+        Math.abs(transmittance - Math.exp(-0.5)) > 0.001 ||
+        Math.abs(albedo - 1) > 0.01 ||
+        Math.abs(asymmetry - 0.85) > 0.01
     )
   )
-    failures.push('bloom should keep a smooth halo around a small round highlight');
+    failures.push('analytic and marched fog should conserve the same Beer/phase energy');
+  for (const { gain, energyRatio, rings } of glare) {
+    if (Math.abs(energyRatio - 1) > 0.015)
+      failures.push(`glare at gain ${gain} did not conserve source energy: ${energyRatio}`);
+    for (const [i, { angle, perSteradian, angularVariation }] of rings.entries()) {
+      const sh = 10 / angle ** 2;
+      if (Math.abs(perSteradian / sh - 1) > 0.3 || angularVariation > 0.15)
+        failures.push(`glare at gain ${gain} differs from the angular PSF at ${angle}°`);
+      if (Math.abs(perSteradian / glare[1].rings[i].perSteradian - 1) > 0.02)
+        failures.push(`glare changes relative strength at gain ${gain}`);
+    }
+  }
   // Independent first-hit gather for a unit solar beam (not codec output).
   for (const [i, expected] of [0.08783, 0.04363].entries()) {
     if (!(Math.abs(canopy[i].bounce / expected - 1) < 0.1))

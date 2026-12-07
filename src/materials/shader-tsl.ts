@@ -19,6 +19,7 @@ import {
   cross,
   dFdx,
   dFdy,
+  diffuseColor,
   dot,
   float,
   fract,
@@ -31,6 +32,7 @@ import {
   modelWorldMatrixInverse,
   normalLocal,
   normalMap,
+  normalViewGeometry,
   normalWorldGeometry,
   normalize,
   positionLocal,
@@ -47,7 +49,7 @@ import {
   vertexColor,
 } from 'three/tsl';
 import { Color, Vector4, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
-import type { Node, Texture } from 'three/webgpu';
+import type { Node, PhysicalLightingModel, Texture } from 'three/webgpu';
 import type { ConstNode, JoinNode, NormalMapNode, VarNode, VertexColorNode } from 'three/webgpu';
 
 import { WORLD_BATCH_TINT } from '../core/model-metadata.ts';
@@ -74,7 +76,7 @@ export interface SurfaceParams {
   macro: [number, number, number, number];
   macroBig: [number, number, number, number];
   patch: [number, number, number, number];
-  cloth: [number, number, number, number];
+  cloth: [number, number];
   macroRelief: number;
   detile: number;
   weather: [number, number, number, number];
@@ -101,8 +103,38 @@ interface SharedSurfaceMaps {
   detailNormal: Texture;
   detailAlbedo: Texture;
   macro: Texture;
-  keyDir?: Node<'vec3'>;
-  keyColor?: Node<'vec3'>;
+}
+
+class ThinSheetMaterial extends MeshPhysicalNodeMaterial {
+  static override get type(): string {
+    return 'ThinSheetMaterial';
+  }
+
+  readonly diffuseTransmittance = uniform(0);
+
+  override setupLightingModel(): PhysicalLightingModel {
+    const model = super.setupLightingModel();
+    const reflect = model.direct.bind(model);
+    const tau = this.diffuseTransmittance;
+    model.direct = (light, builder): void => {
+      reflect(light, builder);
+      // Lambertian BTDF: irradiance on the far side times its transmitted
+      // fraction / pi. lightColor already includes this light's visibility.
+      const n = frontFacing.select(normalViewGeometry, normalViewGeometry.negate());
+      const cosBack = dot(n, light.lightDirection.toVec3()).negate().max(0);
+      const rho = diffuseColor.rgb.saturate();
+      // Approximate one pass through the dye from the reflected colour's
+      // two passes. Keep weave variation, and bound R + T per channel.
+      const transmit = rho.sqrt().mul(tau).min(rho.oneMinus());
+      const diffuse = light.reflectedLight.directDiffuse;
+      const transmitted = light.lightColor
+        .toVec3()
+        .mul(transmit)
+        .mul(cosBack.mul(1 / Math.PI));
+      diffuse.assign(diffuse.toVec3().add(transmitted));
+    };
+    return model;
+  }
 }
 const tint = (hex: number | string): ConstNode<'vec3', Vector3> => {
   const c = new Color(hex);
@@ -236,8 +268,16 @@ export function createSurfaceNodeMaterial(
   threeProps: SurfaceMaterialOptions = {}
 ): MeshStandardNodeMaterial {
   const { physical, ...props } = threeProps;
-  const Ctor = physical ? MeshPhysicalNodeMaterial : MeshStandardNodeMaterial;
-  const mat = new Ctor({ color: 0xffffff, roughness: 1, metalness: 1, dithering: true, ...props });
+  const sheet = p.cloth[0] > 0;
+  const options = { color: 0xffffff, roughness: 1, metalness: 1, dithering: true, ...props };
+  let mat: MeshStandardNodeMaterial;
+  if (sheet) {
+    const thin = new ThinSheetMaterial(options);
+    thin.diffuseTransmittance.value = p.cloth[0];
+    mat = thin;
+  } else {
+    mat = physical ? new MeshPhysicalNodeMaterial(options) : new MeshStandardNodeMaterial(options);
+  }
   // A JS record of shared expressions, not a TSL function returning a struct:
   // consuming color/opacity must not also build the unrelated normal channels.
   const channels = ((): {
@@ -618,21 +658,17 @@ export function createSurfaceNodeMaterial(
       metalness = metalness.mul(float(1).sub(grime.mul(0.8))).toVar();
       occlusion = occlusion.mul(float(1).sub(v.b.mul(p.wear[2]))).toVar();
     }
-    if (p.cloth[1] < 1) {
-      const underside = smoothstep(-0.7, 0.1, worldN.y).oneMinus();
-      color = color.mul(mix(1, p.cloth[1], underside)).toVar();
-      roughness = clamp(roughness.add(underside.mul(0.05)), 0, 1).toVar();
-      if (p.cloth[2] > 0 && projected && !p.localSpace) {
-        const foldUV = vec2(
-          worldP.x.add(worldP.z.mul(0.63)),
-          worldP.y.mul(0.7).add(worldP.z.mul(0.4))
-        ).mul(3.4);
-        const f0 = sample(shared.macro, foldUV).b;
-        const dx = sample(shared.macro, foldUV.add(vec2(0.05, 0))).b.sub(f0);
-        const dy = sample(shared.macro, foldUV.add(vec2(0, 0.05))).b.sub(f0);
-        nP = normalize(nP!.add(vec3(dx.negate(), dy.negate(), 0).mul(p.cloth[2] * 9))).toVar();
-        color = color.mul(float(1).sub(f0.sub(0.5).mul(p.cloth[2] * 0.9))).toVar();
-      }
+    const fold = p.cloth[1];
+    if (fold > 0 && projected && !p.localSpace) {
+      const foldUV = vec2(
+        worldP.x.add(worldP.z.mul(0.63)),
+        worldP.y.mul(0.7).add(worldP.z.mul(0.4))
+      ).mul(3.4);
+      const f0 = sample(shared.macro, foldUV).b;
+      const dx = sample(shared.macro, foldUV.add(vec2(0.05, 0))).b.sub(f0);
+      const dy = sample(shared.macro, foldUV.add(vec2(0, 0.05))).b.sub(f0);
+      nP = normalize(nP!.add(vec3(dx.negate(), dy.negate(), 0).mul(fold * 9))).toVar();
+      color = color.mul(float(1).sub(f0.sub(0.5).mul(fold * 0.9))).toVar();
     }
     color = color.mul(uniform(new Color(p.tint)).toVec3()).toVar();
     const rough = clamp(
@@ -670,21 +706,6 @@ export function createSurfaceNodeMaterial(
   mat.roughnessNode = channels.rough.mul(materialRoughness);
   mat.metalnessNode = channels.metal.mul(materialMetalness);
   mat.aoNode = channels.ao;
-  if (p.cloth[0] > 0 && shared.keyDir && shared.keyColor) {
-    // Authored backlight approximation, not physical transmission: this emissive
-    // term uses orientation/cavity AO, but does not sample direct-light shadows.
-    // Keep opaque sleeves separate; shared sun/moon uniforms follow the sky.
-    // Double-sided cards glow on whichever face is shown, not the authored one.
-    const shownN = frontFacing.select(normalWorldGeometry, normalWorldGeometry.negate());
-    const back = max(float(0), dot(shownN, shared.keyDir).negate());
-    const view = normalize(cameraPosition.sub(positionWorld));
-    const forward = max(float(0), dot(view, shared.keyDir).negate());
-    mat.emissiveNode = channels.color
-      .mul(shared.keyColor)
-      .mul(back.mul(float(0.3).add(forward.pow(2).mul(0.9))))
-      .mul(p.cloth[0])
-      .mul(channels.ao);
-  }
   mat.name = `ow_${set.name ?? 'surface'}`;
   return mat;
 }
