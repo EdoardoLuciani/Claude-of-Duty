@@ -1,7 +1,7 @@
 import { wgsl, wgslFn } from 'three/tsl';
 
 import type { TransferField } from '../core/sky-transfer-format.ts';
-import { WIDTH, height } from './sky-transfer-plane.ts';
+import { WIDTH, address, height } from './sky-transfer-plane.ts';
 import { chartVolume } from './sky-transfer-volume.ts';
 
 // Immutable open-addressed index, below 50% occupancy. One texel contains the full
@@ -37,17 +37,16 @@ export function makeChartIndex(
     insert(t.clips[i], t.clips[i + 1], t.clips[i + 2], t.clips[i + 2] >>> 16);
   return { data: out, mask: size - 1 };
 }
-const find =
-  wgsl(`fn chartFind(chart: texture_2d<u32>, mask:u32, face: i32, layer: i32, uv: vec2i,expected:f32) -> vec4u {
+const find = wgsl(
+  `fn chartFind(chart: texture_2d<u32>, mask:u32, face: i32, layer: i32, uv: vec2i,expected:f32) -> vec4u {
   if (layer < -256 || layer > 255 || any(uv < vec2i(-512)) || any(uv > vec2i(511))) { return vec4u(0); }
   let key = (u32(face*512 + layer+256) << 20u) | (u32(uv.x+512) << 10u) | u32(uv.y+512);
   var h = (key ^ (key >> 16u)) * 0x7feb352du;
   h = (h ^ (h >> 15u)) * 0x846ca68bu;
-  let dims = textureDimensions(chart);
   var slot = (h ^ (h >> 16u)) & mask;
   var best=vec4u(0);var distance=1e6;
   loop {
-    var v = textureLoad(chart, vec2u(slot%dims.x, slot/dims.x), 0);
+    var v = textureLoad(chart, transferAddress(slot), 0);
     if(v.y==0u){break;}
     if(v.x==key){
       let last=(v.y&0x80000000u)==0u;
@@ -59,13 +58,15 @@ const find =
     slot = (slot+1u) & mask;
   }
   return best;
-}`);
+}`,
+  [address]
+);
 
 // Weights reach zero *before* a sample's measured tangent support ends. A
 // boolean depth/support test changes the entire normalized stencil at once.
 const tapType = wgsl(`struct ReceiverTap { light:vec4f, weight:f32 }`);
 const gather = wgsl(
-  `fn layerTap(chart:texture_2d<u32>,mask:u32,field:texture_3d<f32>,depth:u32,face:i32,coord:vec2i,layer:i32,
+  `fn layerTap(chart:texture_2d<u32>,mask:u32,field:texture_3d<f32>,shape:vec3u,face:i32,coord:vec2i,layer:i32,
  expected:f32,uv:vec2f,n:vec3f)->ReceiverTap {
  let e=chartFind(chart,mask,face,layer,coord,expected);let miss=ReceiverTap(vec4f(0),0);
  if(e.y==0u){return miss;}
@@ -79,27 +80,27 @@ const gather = wgsl(
  if(ny<0){oct=(1-abs(oct.yx))*select(vec2f(1),vec2f(-1),oct<vec2f(0));}
  let w=(1-smoothstep(.035,.06,dz))*support.x*support.y*smoothstep(.80,.90,dot(normalize(vec3f(oct.x,ny,oct.y)),n));
  if(w<=0){return miss;}
- let i=e.y-1u;let dims=textureDimensions(field);
- let at=vec3u(i%dims.x,(i/dims.x)%dims.y,depth+i/(dims.x*dims.y));
+ let i=e.y-1u;
+ let at=vec3u(i%shape.x,(i/shape.x)%shape.y,shape.z+i/(shape.x*shape.y));
  let E=textureLoad(field,at,0).rgb;
  return ReceiverTap(vec4f(E,f32(e.w&255u)/255),w);
 }`,
   [tapType, find]
 );
 const tap = wgsl(
-  `fn chartTap(chart:texture_2d<u32>,mask:u32,field:texture_3d<f32>,depth:u32,face:i32,coord:vec2i,
+  `fn chartTap(chart:texture_2d<u32>,mask:u32,field:texture_3d<f32>,shape:vec3u,face:i32,coord:vec2i,
  expected:f32,uv:vec2f,n:vec3f)->ReceiverTap {
- let layer=i32(floor(expected+.5));let a=layerTap(chart,mask,field,depth,face,coord,layer,expected,uv,n);
+ let layer=i32(floor(expected+.5));let a=layerTap(chart,mask,field,shape,face,coord,layer,expected,uv,n);
  // The query plane, not the receiver, can cross the integer layer boundary.
  let dy=expected-f32(layer);if(abs(dy)<.44){return a;}
- let b=layerTap(chart,mask,field,depth,face,coord,layer+select(-1,1,dy>0),expected,uv,n);
+ let b=layerTap(chart,mask,field,shape,face,coord,layer+select(-1,1,dy>0),expected,uv,n);
  let w=a.weight+b.weight;if(w==0){return a;}
  return ReceiverTap((a.light*a.weight+b.light*b.weight)/w,min(w,1.0));
 }`,
   [gather]
 );
 export const chartSample = wgslFn(
-  `fn chartSample(air:texture_3d<f32>,s:sampler,origin:vec3f,depth:u32,chart: texture_2d<u32>,mask:u32,
+  `fn chartSample(air:texture_3d<f32>,s:sampler,origin:vec3f,shape:vec3u,chart: texture_2d<u32>,mask:u32,
     p: vec3f, n: vec3f, worldNormal: vec3f, ambient: vec3f) -> vec4f {
   let a = abs(n);
   var axis = select(0u, 1u, a.y > a.x);
@@ -123,7 +124,7 @@ export const chartSample = wgslFn(
     let b=select(1-f,f,corner!=vec2i(0));let weight=b.x*b.y;
     if(weight<=0){continue;}
     let expected=p[axis]-dot(vec2f(coord)*0.5-uv,slope);
-    let t=chartTap(chart,mask,air,depth,face,2*coord,expected,uv,worldNormal);
+    let t=chartTap(chart,mask,air,shape,face,2*coord,expected,uv,worldNormal);
     var node=t.light*t.weight;var nodeW=t.weight;
     if(t.weight<1.0 && any((coord&vec2i(1))!=vec2i(0))){
       let cf=vec2f(coord)*0.5-vec2f(base);var cs=vec4f(0);var coverage=0.0;
@@ -132,7 +133,7 @@ export const chartSample = wgslFn(
         if(c<=0.0){continue;}
         let cg=base+ck;
         if(!loaded[k]){
-          taps[k]=chartTap(chart,mask,air,depth,face,4*cg,p[axis]-dot(vec2f(cg)-uv,slope),uv,worldNormal);
+          taps[k]=chartTap(chart,mask,air,shape,face,4*cg,p[axis]-dot(vec2f(cg)-uv,slope),uv,worldNormal);
           loaded[k]=true;
         }
         cs+=c*taps[k].weight*taps[k].light;coverage+=c*taps[k].weight;
@@ -147,14 +148,14 @@ export const chartSample = wgslFn(
   }
   if(complete<1){
     let cc=2*fine+vec2i(1);
-    let t=chartTap(chart,mask,air,depth,face,cc,p[axis]-dot(vec2f(cc)*.25-uv,slope),uv,worldNormal);
+    let t=chartTap(chart,mask,air,shape,face,cc,p[axis]-dot(vec2f(cc)*.25-uv,slope),uv,worldNormal);
     let cw=1-2*max(abs(f.x-.5),abs(f.y-.5));
     let influence=(1-complete)*t.weight;
     sum+=influence*(correction+cw*t.light);w+=influence*(correctionW+cw);
   }
   if(w>=.125){return sum/w;}
   // Choose the receiving side at contact, without stepping through the next wall.
-  let free=chartVolume(air,s,chart,mask+1u,p+.01*n,origin,depth,n,ambient);
+  let free=chartVolume(air,s,chart,mask+1u,p+.01*n,origin,shape.z,n,ambient);
   return mix(free,sum/max(w,.000001),smoothstep(0,.125,w));
 }`,
   [tap, chartVolume]

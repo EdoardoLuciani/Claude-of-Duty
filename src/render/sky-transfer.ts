@@ -7,6 +7,7 @@ import {
   textureStore,
   texture3D,
   uniform,
+  uvec3,
   vec3,
   vec4,
   wgslFn,
@@ -126,6 +127,7 @@ export class SkyTransfer {
   private readonly chart;
   private readonly mask;
   private readonly volume;
+  private readonly atlasShape;
   private readonly cones;
   private readonly bounce;
   private readonly hours;
@@ -153,6 +155,8 @@ export class SkyTransfer {
     this.bounce = new BounceAtlas(t);
     const access = skyAccess(t);
     const grid = airGrid(t, access);
+    // The map cannot resize. Literal strides let the shader divide chart indices by constants.
+    this.atlasShape = uvec3(grid.w, 2 * grid.h, grid.d);
     const { data, mask } = makeChartIndex(t, access, grid.reach);
     this.chart = plane(data);
     this.mask = mask;
@@ -278,7 +282,7 @@ export class SkyTransfer {
       air,
       s: air,
       origin: vec3(this.volume.origin),
-      depth: this.volume.depth,
+      shape: this.atlasShape,
       chart: texture(this.chart),
       mask: this.mask,
       p: this.inverse.mul(vec4(position, 1)).xyz,
