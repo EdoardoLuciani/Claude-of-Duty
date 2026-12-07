@@ -1,5 +1,7 @@
 import {
   Fn,
+  If,
+  Return,
   globalId,
   ivec2,
   ivec3,
@@ -16,7 +18,7 @@ import {
   Vector3,
   type DataTexture,
   type Node,
-  type StorageTexture,
+  StorageTexture,
 } from 'three/webgpu';
 
 import type { TransferField } from '../core/sky-transfer-format.ts';
@@ -154,12 +156,13 @@ export class TransferVolume {
   readonly kernel;
   readonly copy;
   private ids;
+  private readonly surface;
   constructor(
     t: TransferField,
     field: StorageTexture,
     sectors: StorageTexture,
     grid: ReturnType<typeof airGrid>,
-    basis: Node<'vec4'>,
+    bounce: (id: Node<'uint'>) => Node<'float'>,
     sun: Node<'vec3'>
   ) {
     const { ids, w, h, d, origin } = grid;
@@ -168,21 +171,16 @@ export class TransferVolume {
     this.ids = ids;
     this.atlas = new Storage3DTexture(w, h * 2, d + Math.ceil(t.keys.length / (w * h * 2)));
     this.atlas.type = HalfFloatType;
+    this.atlas.generateMipmaps = false; // Air and surface charts only sample level zero.
     const atlas = this.atlas;
+    this.surface = new StorageTexture(WIDTH, height(t.keys.length));
+    this.surface.type = HalfFloatType;
+    this.surface.generateMipmaps = false;
     // Surface rows share the same sampled binding as the air slabs: PBR world
     // materials already use the guaranteed per-stage texture budget on WebGPU.
-    const lighting = (a: Node<'ivec2'>): Node<'vec3'> =>
-      textureLoad(texture(field), a).rgb.add(
-        sun.mul(
-          textureLoad(texture(field), a.add(ivec2(1, 0)))
-            .dot(basis)
-            .max(0)
-        )
-      );
     this.copy = Fn((): void => {
       const i = globalId.x,
-        k = i.mul(2),
-        a = transferTexel({ i: k }).toIVec2(),
+        a = transferTexel({ i }).toIVec2(),
         p = ivec3(
           i.mod(w).toInt(),
           i
@@ -194,22 +192,33 @@ export class TransferVolume {
             .toInt()
             .add(d)
         );
-      textureStore(atlas, p, vec4(lighting(a), 1));
+      const sky = textureLoad(texture(field), a).rgb;
+      // Air reads the lit surface without sampling the 3D texture it is writing.
+      const lit = vec4(sky.add(sun.mul(bounce(i))), 1).toVar();
+      textureStore(atlas, p, lit);
+      textureStore(this.surface, a, lit);
     })()
       .compute(t.keys.length)
       .setName('Combine surface irradiance');
     this.kernel = Fn((): void => {
-      const i = globalId.x,
-        x = i.mod(w).toInt(),
-        y = i.div(w).mod(h).toInt(),
-        z = i.div(w * h).toInt();
+      // Keep adjacent writes together in all three dimensions of the air texture.
+      const x = globalId.x.toInt(),
+        y = globalId.y.toInt(),
+        z = globalId.z.toInt();
+      If(x.greaterThanEqual(w).or(y.greaterThanEqual(h)).or(z.greaterThanEqual(d)), (): void => {
+        Return();
+      });
+      const i = globalId.z.mul(h).add(globalId.y).mul(w).add(globalId.x);
       const entry = textureLoad(texture(ids), transferTexel({ i }).toIVec2()).toUVec4();
-      const fk = entry.x.toFloat().max(1).toUint().sub(1).mul(2),
-        ck = entry.y.toFloat().max(1).toUint().sub(1).mul(2);
+      const fk = entry.x.toFloat().max(1).toUint().sub(1),
+        ck = entry.y.toFloat().max(1).toUint().sub(1);
       const fa = transferTexel({ i: fk }).toIVec2(),
         ca = transferTexel({ i: ck }).toIVec2();
-      const fSky = vec4(lighting(fa), entry.z.bitAnd(255).toFloat().div(255)),
-        cSky = vec4(lighting(ca), entry.w.toFloat().div(255));
+      const fSky = vec4(
+          textureLoad(texture(this.surface), fa).rgb,
+          entry.z.bitAnd(255).toFloat().div(255)
+        ),
+        cSky = vec4(textureLoad(texture(this.surface), ca).rgb, entry.w.toFloat().div(255));
       const floor = entry.x.notEqual(0),
         ceil = entry.y.notEqual(0),
         rho = entry.z.shiftRight(8).toFloat().div(255);
@@ -219,13 +228,15 @@ export class TransferVolume {
       textureStore(atlas, ivec3(x, y, z), up);
       textureStore(atlas, ivec3(x, y.add(h), z), down);
     })()
-      .compute(w * h * d)
+      .computeKernel([8, 4, 2])
       .setName('Resolve air irradiance');
+    this.kernel.dispatchSize = [Math.ceil(w / 8), Math.ceil(h / 4), Math.ceil(d / 2)];
   }
   dispose(): void {
     this.copy.dispose();
     this.kernel.dispose();
     this.atlas.dispose();
+    this.surface.dispose();
     this.ids.dispose();
   }
 }

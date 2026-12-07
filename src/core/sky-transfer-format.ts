@@ -1,17 +1,14 @@
 import { arrayReader } from './packed-planes.ts';
+import {
+  SYNTHESIS_WEIGHTS,
+  TILES,
+  readBounceCodes,
+  type BounceCodec,
+} from './sky-transfer-bounce.ts';
 import { HOURS, LOBES, SCATTER_BYTES } from './sky-transfer-grid.ts';
 
-export const VERSION = 8;
+export const VERSION = 12;
 export const HEADER = 20;
-// One RGBA16F table texel holds a word, so a word spans four clock knots.
-export const PATCH = 4,
-  PATCHES = HOURS / PATCH,
-  WORDS = 256;
-export interface BounceCodec {
-  table: Float16Array;
-  gain: Float16Array;
-  codes: Uint8Array;
-}
 export interface TransferField extends BounceCodec {
   origin: Int32Array;
   hours: Float32Array;
@@ -39,17 +36,21 @@ export function readTransfer(bytes: Uint8Array): TransferField {
     clips = new Uint32Array(interleave(read(Uint8Array, header.getUint32(16, true) * 12), 12)),
     origin = read(Int32Array, 3),
     hours = read(Float32Array, HOURS);
-  const table = read(Float16Array, HOURS * WORDS),
+  const weights = read(Float16Array, SYNTHESIS_WEIGHTS),
     gain = new Float16Array(interleave(read(Uint8Array, 2 * n), 2)),
-    codes = read(Uint8Array, n * PATCHES),
-    keys = read(Uint32Array, n),
+    keyDeltas = read(Uint32Array, n),
     depth = new Int16Array(interleave(read(Uint8Array, 2 * n), 2)),
     normals = read(Uint8Array, 2 * n),
     surface = read(Uint8Array, n),
     support = new Uint16Array(interleave(read(Uint8Array, 2 * n), 2)),
     packed = read(Uint8Array, 6 * LOBES * n),
     sky = new Uint8Array(packed.length),
-    scatter = new Uint8Array(interleave(read(Uint8Array, n * SCATTER_BYTES), SCATTER_BYTES));
+    scatter = new Uint8Array(interleave(read(Uint8Array, n * SCATTER_BYTES), SCATTER_BYTES)),
+    codes = readBounceCodes(
+      read(Uint8Array, n * TILES),
+      read(Uint8Array, n * TILES),
+      read(Uint8Array)
+    );
   const count = n * LOBES;
   let live = 0;
   for (let j = 0; j < count; j++) if (packed[4 * count + j] | packed[5 * count + j]) live++;
@@ -63,7 +64,8 @@ export function readTransfer(bytes: Uint8Array): TransferField {
   }
   const words = new Uint16Array(sky.buffer);
   for (let j = 2; j < words.length; j += 3) words[j] <<= 5;
-  for (let i = 1; i < n; i++) keys[i] += keys[i - 1];
+  let key = 0;
+  const keys = keyDeltas.map((delta): number => (key += delta));
   return {
     hours,
     clips,
@@ -75,7 +77,7 @@ export function readTransfer(bytes: Uint8Array): TransferField {
     support,
     sky,
     scatter,
-    table,
+    weights,
     gain,
     codes,
   };

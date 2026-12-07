@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
 import { isRecord } from '../../src/core/guards.ts';
-import { PATCH, WORDS, PATCHES, type BounceCodec } from '../../src/core/sky-transfer-format.ts';
+import { shapeDecoder, type BounceCodec } from '../../src/core/sky-transfer-bounce.ts';
 import { SCATTER_BINS, decodeScatter } from '../../src/core/sky-transfer-grid.ts';
 import { chartKey, HOURS } from '../../src/core/sky-transfer-grid.ts';
 import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
@@ -29,14 +29,32 @@ const expected = transferInputs(
 const bytes = gunzipSync(readFileSync(join(directory, manifest.assets.sky)));
 const t = validateTransfer(bytes, expected);
 assert.deepEqual(writeTransfer(t), bytes, 'sided charts and clock payload round-trip');
+const padded = Buffer.alloc(bytes.length + 1);
+padded.set(bytes, 1);
+assert.deepEqual(
+  validateTransfer(padded.subarray(1), expected),
+  t,
+  'planes in an offset byte view'
+);
+assert.deepEqual(padded.subarray(1), bytes, 'reading deltas must not mutate the packed sky');
+assert.throws(
+  (): unknown => validateTransfer(Buffer.concat([bytes, Buffer.alloc(1)]), expected),
+  /dimensions/
+);
 assert.throws((): unknown => validateTransfer(bytes.subarray(0, -1), expected), /dimensions/);
 
 // Reference clock resolve: unit key, no sky radiance or key color.
-function knot(t: BounceCodec, row: number, h: number): number {
-  const tile = Math.floor(h / PATCH),
-    z = t.codes[row * PATCHES + tile];
-  return (t.gain[row] * t.table[(tile * WORDS + z) * PATCH + (h % PATCH)]) ** 2;
+function emittedDay(codec: BounceCodec): (row: number) => Float32Array {
+  const decode = shapeDecoder(codec),
+    day = new Float32Array(HOURS);
+  return (row): Float32Array => {
+    decode(row, day);
+    const scale = codec.gain[row] ** 2;
+    for (let h = 0; h < HOURS; h++) day[h] *= scale;
+    return day;
+  };
 }
+const clockDay = emittedDay(t);
 function decodeBounce(node: number, hour: number): number {
   const { hours } = t;
   if (hour < hours[0] || hour > hours[HOURS - 1] || !t.gain[node]) return 0;
@@ -46,8 +64,9 @@ function decodeBounce(node: number, hour: number): number {
     ),
     L = hours[j] - hours[j - 1],
     u = (hour - hours[j - 1]) / L,
-    b = knot(t, node, j - 1),
-    d = knot(t, node, j) - b;
+    day = clockDay(node),
+    b = day[j - 1],
+    d = day[j] - b;
   if (j === 1 || j === HOURS - 1) return b + u * d;
   const left = hours[j - 1] - hours[j - 2],
     right = hours[j + 1] - hours[j];
@@ -57,8 +76,8 @@ function decodeBounce(node: number, hour: number): number {
       w2 = b + 2 * a;
     return ((w1 + w2) * x * y) / (w1 * y + w2 * x);
   }
-  const m0 = slope((b - knot(t, node, j - 2)) / left, d / L, left, L),
-    m1 = slope(d / L, (knot(t, node, j + 1) - (b + d)) / right, L, right);
+  const m0 = slope((b - day[j - 2]) / left, d / L, left, L),
+    m1 = slope(d / L, (day[j + 1] - (b + d)) / right, L, right);
   return Math.max(0, b + d * u * u * (3 - 2 * u) + L * u * (1 - u) * ((1 - u) * m0 - u * m1));
 }
 
@@ -100,7 +119,7 @@ for (const j of [1, 60, HOURS - 1]) {
 }
 assert.equal(decodeBounce(bottom, 0), 0);
 // Exercise fitting/packing without tracing or a map-scale training pass.
-const count = 2 * WORDS,
+const count = 512,
   curves = Float32Array.from({ length: count * HOURS }, (_, i): number => {
     const row = Math.floor(i / HOURS),
       h = i % HOURS;
@@ -108,16 +127,19 @@ const count = 2 * WORDS,
     if (row === 1) return h === 37 ? 1e-9 : 0;
     return (row % 2 ? 1e-8 : 0.3) * (0.5 + 0.5 * Math.sin(h * 0.03 + row * 0.2)) ** 2;
   });
-const fit = fitTransfer(curves, t.hours);
+const fitDay = emittedDay(fitTransfer(curves, t.hours));
 let error = 0,
   signal = 0;
 for (let row = 0; row < count; row++) {
+  const day = fitDay(row);
   let target = 0,
     decoded = 0;
   for (let h = 0; h < HOURS; h++) {
     const dt = (t.hours[Math.min(HOURS - 1, h + 1)] - t.hours[Math.max(0, h - 1)]) / 2,
       x = curves[row * HOURS + h],
-      y = knot(fit, row, h);
+      y = day[h];
+    if (row === 1 && (h < 32 || h >= 44))
+      assert.equal(y, 0, 'an isolated solar pulse cannot light distant clock tiles');
     target += dt * x;
     decoded += dt * y;
     error += (x - y) ** 2;
