@@ -175,8 +175,8 @@ def afg_web_opening():
 
 
 def afg2():
-    polymer = finish('Black molded polymer', .023)
-    grip = finish('Textured black polymer', .020)
+    polymer = finish('Black molded polymer', .044)
+    grip = finish('Textured black polymer', .039)
     steel = finish('Blackened hardware', .041)
     # The rising V has a round heel, a shorter front toe, and a web opening
     # offset toward the heel. The rail-facing skin is deliberately closed.
@@ -291,9 +291,9 @@ def smooth(obj):
 
 
 def dd_vertical():
-    polymer = finish('Black molded polymer', .021)
-    rubber = finish('Black rubber overmold', .014)
-    relief = finish('Black tread and emblem', .018)
+    polymer = finish('Black molded polymer', .043)
+    rubber = finish('Black rubber overmold', .036)
+    relief = finish('Black tread and emblem', .040)
     handle = ((-.028, .0126, .01455, .70), (-.036, .0130, .01475, .70),
               (-.064, .0141, .01615, .72), (-.091, .0155, .01745, .77),
               (-.098, .0160, .01775, .81))

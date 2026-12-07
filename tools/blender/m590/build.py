@@ -21,6 +21,7 @@ ROOT=Path(__file__).resolve().parents[3]
 from m590.export_actions import prepare_export_actions, validate_export
 from m590.skin import build_mechanical_skin
 from m590.finishes import consolidate_finishes
+from reflectance import BRASS, STEEL, srgb_from_linear
 
 def build(output, render=False, quick=False):
     OUT=output
@@ -55,20 +56,20 @@ def build(output, render=False, quick=False):
         im=bpy.data.images.new(name,width=N,height=N,alpha=False)
         im.colorspace_settings.name='sRGB' if color else 'Non-Color'
         a=np.ones((N,N,4),dtype=np.float32);a[:,:,:3]=rgb;im.pixels.foreach_set(a.ravel());im.pack();return im
-    albedo=image('m590-surface',np.repeat((.87+noise*.10)[:,:,None],3,axis=2),True)
+    albedo=image('m590-surface',srgb_from_linear(.965+noise*.033)[:,:,None],True)
     rough=image('m590-roughness',np.repeat((.85+noise*.12)[:,:,None],3,axis=2))
     h=(noise+np.roll(noise,1,0)+np.roll(noise,1,1))/3
     dx=(np.roll(h,-1,1)-np.roll(h,1,1))*.18;dy=(np.roll(h,-1,0)-np.roll(h,1,0))*.18
     normal=np.dstack((-dx,-dy,np.ones_like(dx)));normal/=np.linalg.norm(normal,axis=2,keepdims=True)
     nmap=image('m590-normal',normal*.5+.5)
     def material(name,color,metal,roughness):return finish_material(name,color,metal,roughness,(albedo,rough,nmap))
-    steel=material('01 | parkerized steel',(.027,.031,.035),1,.72)
-    receiver_finish=material('07 | anodized aluminium',(.022,.024,.027),1,.80)
-    polymer=material('02 | moulded black polymer',(.026,.031,.035),0,.79)
-    rubber=material('03 | textured rubber',(.016,.020,.024),0,.91)
-    wear=material('04 | burnished steel',(.16,.18,.20),1,.48)
-    brass=material('05 | brass shell head',(.48,.29,.09),1,.36)
-    red=material('06 | red hull',(.28,.032,.019),0,.62)
+    steel=material('01 | parkerized steel',(.050,.055,.060),0,.72)
+    receiver_finish=material('07 | anodized aluminium',(.039,.043,.048),0,.80)
+    polymer=material('02 | moulded black polymer',(.040,.045,.049),0,.79)
+    rubber=material('03 | textured rubber',(.036,.040,.044),0,.91)
+    wear=material('04 | burnished steel',STEEL,1,.48)
+    brass=material('05 | brass shell head',BRASS,1,.36)
+    red=material('06 | red hull',(.27,.025,.019),0,.62)
     def smooth_rows(rows,closed=False):
         # Catmull-Rom only for the photographed stock/guard contours; no global subdivision.
         result=[];n=len(rows)

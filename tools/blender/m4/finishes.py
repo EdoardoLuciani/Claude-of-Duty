@@ -15,7 +15,7 @@ def consolidate_finishes(asset, output):
                 next(n for n in nodes if n.type == 'MIX').inputs[7].default_value[:])
         roughness = (.8 if paint else next(n for n in nodes if n.type == 'MATH').inputs[1].default_value)
         strength = (0 if paint else next(n for n in nodes if n.type == 'NORMAL_MAP').inputs['Strength'].default_value)
-        # Role: ordinary finish = 0, receiver-only albedo = 1, emissive paint = 2.
+        # Role: ordinary finish = 0, receiver-only albedo = 1, untextured paint = 2.
         role = 2 if paint else 1 if source.name.startswith('01 |') else 0
         factors[source] = (tint, (roughness, shader.inputs['Metallic'].default_value, strength, role))
 
@@ -37,8 +37,8 @@ def consolidate_finishes(asset, output):
     nm = nodes.new('ShaderNodeNormalMap'); links.new(tex.outputs['Color'], nm.inputs['Color'])
     links.new(nm.outputs[0], shader.inputs['Normal'])
     # Carry the original receiver image through a standard texture slot. The
-    # weapon-local physical node graph selects it only on role=1 and emits only
-    # role=2; no extra image/atlas, sampling-resolution loss or strength baking.
+    # weapon-local physical node graph reads it as albedo only on role=1;
+    # no extra image/atlas or sampling-resolution loss. It does not emit light.
     tex = nodes.new('ShaderNodeTexImage'); tex.image = bpy.data.images['m4_receiver_surface']
     links.new(tex.outputs['Color'], shader.inputs['Emission Color'])
     shader.inputs['Emission Strength'].default_value = 1

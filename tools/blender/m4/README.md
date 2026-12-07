@@ -69,6 +69,7 @@ Ordinary meshes retain original controls, precision iron surfaces and independen
 magazines/rounds. Cache invertible rest seats before hiding spare geometry.
 The single material reads COLOR_0 tint, UV1 roughness/metalness and UV2 normal
 strength/role; all four 1024² maps stay on UV0. The receiver albedo uses the
-standard emissive slot, so the M4 adapter is required. Preserve paint emission.
+standard emissive slot as a texture carrier; the M4 adapter samples it as
+albedo, never as light. The green sight paint is a passive diffuse pigment.
 The registered cook adds `-noq -vc 16 -kv`; do not simplify precision irons.
 Historical measurements remain in Git; human appearance acceptance is separate.

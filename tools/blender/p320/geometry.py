@@ -366,7 +366,8 @@ def build_geometry(asset):
     front=profile('Front sight | blade',[(.129,.0487),(.139,.0487),(.138,.054),(.131,.055)],.0037,steel,slide,.0004)
     tritium=bpy.data.materials.new('SIGLITE | tritium');tritium.use_nodes=True
     p=tritium.node_tree.nodes.get('Principled BSDF');p.inputs['Base Color'].default_value=(.3,.65,.27,1)
-    p.inputs['Emission Color'].default_value=(.035,.22,.025,1);p.inputs['Emission Strength'].default_value=.2
+    # Full-range tint/coverage for the atlas; the runtime assigns radiance.
+    p.inputs['Emission Color'].default_value=(.16,1,.11,1);p.inputs['Emission Strength'].default_value=1
     p.inputs['Roughness'].default_value=.6
     for x,y,z,r in [(-.0048,-.0364,.0531,.0010),(.0048,-.0364,.0531,.0010),(0,.1293,.0528,.0011)]:
         cyl('SIGLITE | white annulus',(x,y,z),r,.00016,white,slide,'Y',32,0)

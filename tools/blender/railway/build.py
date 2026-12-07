@@ -208,14 +208,14 @@ def brightness_dial(root, mat):
 
 
 def build(root):
-    body = material('02 | glass-filled black polymer', (.014,.0148,.0164), 0, .56)
-    base = material('03 | matte anodized saddle', (.012,.013,.015), .36, .54)
-    steel = material('04 | dark hardware steel', (.042,.045,.049), .66, .43)
-    inset = material('05 | control rubber and pocket shade', (.006,.0068,.008), 0, .79)
-    hardware_top = material('08 | blackened countersunk steel', (.022,.024,.027), .52, .52)
-    saddle_recess = material('09 | dark saddle pockets', (.003,.0035,.0042), .68, .46)
-    etch = material('06 | molded markings', (.012,.013,.014), 0, .68)
-    diode = material('07 | red emitter inset', (.16,.012,.009), .1, .24)
+    body = material('02 | glass-filled black polymer', (.041,.044,.048), 0, .56)
+    base = material('03 | matte anodized saddle', (.040,.043,.047), 0, .54)
+    steel = material('04 | dark hardware steel', (.050,.054,.058), 0, .43)
+    inset = material('05 | control rubber', (.034,.037,.041), 0, .79)
+    hardware_top = material('08 | blackened countersunk steel', (.044,.048,.053), 0, .52)
+    saddle_recess = material('09 | dark saddle pockets', (.040,.043,.047), 0, .46)
+    etch = material('06 | molded markings', (.048,.051,.054), 0, .68)
+    diode = material('07 | red emitter inset', (.16,.012,.009), 0, .24)
     pane = material('10 | coated single pane', (.16,.079,.025), 0, .17)
     grain_map([(body,.41),(base,.25)])
     pane.use_backface_culling = False

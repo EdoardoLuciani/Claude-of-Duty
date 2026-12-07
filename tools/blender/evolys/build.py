@@ -15,6 +15,7 @@ ROOT=Path(__file__).resolve().parents[3]
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import picatinny
 from finish_maps import finish_materials
+from reflectance import BRASS, COPPER, STEEL
 from marking_font import apply as marking_font
 from review_hands import without_review_hands
 from evolys.actions import author_actions
@@ -43,14 +44,14 @@ def build(output, render=False, quick=False):
     pouch=empty('pouch',parent=rig);spare=empty('pouch_spare',parent=rig)
     # Seeded packed finish maps shared with other builds; the PNG bytes stay exact.
     material=finish_materials(762,'evolys',OUT)
-    fde=material('01 | tan receiver',(.50,.40,.265),0,.70)
-    black=material('02 | black furniture',(.023,.026,.028),0,.76)
-    steel=material('03 | parkerized steel',(.045,.051,.052),.8,.52)
-    bright=material('04 | exposed steel',(.17,.18,.18),1,.36)
-    rubber=material('05 | pad and grip texture',(.015,.017,.018),0,.9)
-    canvas=material('06 | woven tan pouch',(.22,.17,.10),0,.95)
-    brass=material('07 | cartridge brass',(.53,.35,.12),1,.32)
-    copper=material('08 | projectile jacket',(.34,.17,.075),1,.32)
+    fde=material('01 | tan receiver',(.30,.23,.14),0,.70)
+    black=material('02 | black furniture',(.040,.044,.048),0,.76)
+    steel=material('03 | parkerized steel',(.053,.059,.061),0,.52)
+    bright=material('04 | exposed steel',STEEL,1,.36)
+    rubber=material('05 | pad and grip texture',(.036,.039,.042),0,.9)
+    canvas=material('06 | woven tan pouch',(.23,.18,.11),0,.95)
+    brass=material('07 | cartridge brass',BRASS,1,.32)
+    copper=material('08 | projectile jacket',COPPER,1,.32)
     mark=material('09 | laser markings',(.13,.11,.085),0,.88)
 
     # Geometry is authored in game metres, converted only at the Blender boundary.

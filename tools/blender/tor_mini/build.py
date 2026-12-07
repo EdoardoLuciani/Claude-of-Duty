@@ -24,6 +24,7 @@ HIGH = False
 sys.path.insert(0,str(ROOT/'tools/blender'))
 import picatinny
 from common import active
+from reflectance import STEEL
 from marking_font import apply as marking_font
 
 
@@ -476,16 +477,16 @@ def build(output,render=False,quick=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.unit_settings.system = 'METRIC'
     mats = {
-        'body':material('Hard-anodized machined aluminum',(.025,.029,.033),.8,.53,.3),
-        'mount':material('Type III anodized clamp',(.017,.021,.024),.9,.55,.25),
-        'cap':material('Battery-cap hardcoat',(.025,.029,.033),.65,.65,.3),
-        'rubber':material('Moulded pressure-pad rubber',(.024,.027,.029),0,.72,.5),
-        'rubber_dark':material('Recessed rubber grooves',(.009,.011,.012),0,.79,.3),
-        'steel':material('Blackened adjuster steel',(.067,.072,.074),1,.35),
-        'silver':material('Satin captive-screw steel',(.42,.44,.43),1,.32,.1),
-        'dark':material('Dark seals and bore interiors',(.005,.007,.008),0,.68),
+        'body':material('Hard-anodized machined aluminum',(.043,.047,.052),0,.53,.3),
+        'mount':material('Type III anodized clamp',(.039,.043,.047),0,.55,.25),
+        'cap':material('Battery-cap hardcoat',(.043,.047,.052),0,.65,.3),
+        'rubber':material('Moulded pressure-pad rubber',(.035,.039,.043),0,.72,.5),
+        'rubber_dark':material('Recessed rubber grooves',(.031,.034,.038),0,.79,.3),
+        'steel':material('Blackened adjuster steel',(.050,.055,.057),0,.35),
+        'silver':material('Satin captive-screw steel',STEEL,1,.32,.1),
+        'dark':material('Dark seals and bore interiors',(.031,.034,.037),0,.68),
         'print':material('Off-white pad printing',(.74,.77,.74),0,.57),
-        'lens':material('Recessed coated laser window',(.008,.018,.015),.55,.14),
+        'lens':material('Recessed coated laser window',(.008,.018,.015),0,.14),
     }
     HIGH = True
     source = geometry(mats)

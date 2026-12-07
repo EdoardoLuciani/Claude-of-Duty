@@ -19,6 +19,7 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from marking_font import apply as marking_font
+from reflectance import STEEL
 from common import active
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -49,15 +50,15 @@ def material(name, color, metal=0, rough=0.5):
 
 def finishes(output):
     mats = {
-        'hood': material('01 | bead-blasted black anodized hood', (.035, .040, .048), 1, .43),
-        'body': material('02 | phosphate-black housing', (.025, .030, .037), .8, .49),
-        'mount': material('03 | hard-anodized QD mount', (.018, .021, .026), 1, .47),
-        'rubber': material('04 | moulded rubber controls', (.012, .014, .017), 0, .78),
-        'steel': material('05 | dark fastener steel', (.055, .060, .067), 1, .38),
-        'edge': material('06 | exposed adjustment nut', (.23, .24, .25), 1, .34),
+        'hood': material('01 | bead-blasted black anodized hood', (.041, .046, .053), 0, .43),
+        'body': material('02 | phosphate-black housing', (.047, .053, .062), 0, .49),
+        'mount': material('03 | hard-anodized QD mount', (.039, .043, .049), 0, .47),
+        'rubber': material('04 | moulded rubber controls', (.035, .039, .044), 0, .78),
+        'steel': material('05 | dark fastener steel', (.051, .057, .064), 0, .38),
+        'edge': material('06 | exposed adjustment nut', STEEL, 1, .34),
         'paint': material('07 | off-white pad print', (.72, .75, .72), 0, .55),
         'yellow': material('08 | laser warning yellow', (.84, .62, .025), 0, .62),
-        'ink': material('09 | label ink and recesses', (.004, .005, .006), 0, .66),
+        'ink': material('09 | label ink and recesses', (.027, .031, .036), 0, .66),
         'glass': material('10 | AR-coated optical glass', (.03, .10, .12), 0, .14),
     }
     glass = mats['glass'].node_tree.nodes.get('Principled BSDF')

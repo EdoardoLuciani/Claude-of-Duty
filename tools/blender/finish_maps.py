@@ -3,6 +3,8 @@ attachment builds. A seed and name prefix reproduce an asset's PNG bytes exactly
 import bpy
 import numpy as np
 
+from reflectance import srgb_from_linear
+
 
 def value_noise(rng, grid, n=1024):
     """Smooth n x n value noise over a grid x grid lattice, drawing one rng block."""
@@ -36,7 +38,10 @@ def finish_materials(seed, prefix, out):
         else:a[:,:,:3]=rgb
         im=bpy.data.images.new(name,width=N,height=N,alpha=True);im.colorspace_settings.name='sRGB' if color else 'Non-Color';im.pixels.foreach_set(a.ravel())
         im.filepath_raw=str(out/(name+'.png'));im.file_format='PNG';im.save();im.pack();return im
-    albedo=image(f'{prefix}_surface',np.clip(.86+cloud*.09+fine*.025+scratches*.08,0,1),True)
+    # Reflectance lives in the finish tint. Keep the neutral detail map near
+    # one so it does not dim every conductor, including nominally bare metal.
+    variation=np.clip(.97+cloud*.025+fine*.01+scratches*.01,0,1)
+    albedo=image(f'{prefix}_surface',srgb_from_linear(variation),True)
     rough=image(f'{prefix}_roughness',np.clip(.85+cloud*.09+fine*.06-scratches*.2,0,1))
     grain=np.sin(xx*2.1)*np.sin(yy*1.7)*.08+fine*.07
     normal_pixels=np.stack((.5+grain,.5+np.roll(grain,3,0),np.full_like(grain,1)),axis=2)

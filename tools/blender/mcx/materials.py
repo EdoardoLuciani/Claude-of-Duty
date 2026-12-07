@@ -9,25 +9,26 @@ import bpy
 import numpy as np
 
 from finish_maps import finish_material, value_noise
+from reflectance import BRASS, COPPER, srgb_from_linear
 
 TEXTURE_SIZE = 1024
 TEXTURE_SEED = 300
 
 # Key: (exported name, linear RGB, metalness, roughness multiplier, normal strength)
 FINISHES = {
-    'anodized': ('01 | graphite anodized alloy', (.047, .053, .060), 1, .72, .09),
-    'edge': ('02 | subtly burnished edges', (.081, .087, .095), 1, .59, .08),
-    'polymer': ('03 | injection-moulded polymer', (.027, .031, .035), 0, .84, .50),
-    'rubber': ('04 | stippled rubber', (.016, .019, .022), 0, .91, .9),
-    'steel': ('05 | dark nitrided steel', (.083, .091, .105), 1, .44, .16),
+    'anodized': ('01 | graphite anodized alloy', (.035, .038, .042), 0, .72, .09),
+    'edge': ('02 | subtly burnished edges', (.054, .059, .065), 0, .59, .08),
+    'polymer': ('03 | injection-moulded polymer', (.040, .045, .050), 0, .84, .50),
+    'rubber': ('04 | stippled rubber', (.037, .040, .043), 0, .91, .9),
+    'steel': ('05 | dark nitrided steel', (.045, .050, .059), 0, .44, .16),
     'ceramic': ('06 | suppressor graphite ceramic', (.045, .046, .049), 0, .76, .15),
-    'brass': ('07 | fired brass', (.49, .285, .084), 1, .35, .14),
-    'copper': ('08 | copper projectile', (.43, .16, .066), 1, .39, .1),
+    'brass': ('07 | fired brass', BRASS, 1, .35, .14),
+    'copper': ('08 | copper projectile', COPPER, 1, .39, .1),
     'marking': ('09 | subdued laser markings', (.37, .39, .40), 0, .65, .02),
     'red': ('10 | selector red', (.32, .025, .012), 0, .62, .02),
     'glass': ('11 | coated optic lens', (.48, .56, .59), 0, .08, 0),
     'fiber': ('12 | red fiber-optic collector', (.48, .025, .008), 0, .28, .03),
-    'coating': ('13 | Elite Concrete gray coating', (.135, .130, .123), 0, .44, .025),
+    'coating': ('13 | Elite Concrete gray coating', (.107, .101, .095), 0, .44, .025),
 }
 
 
@@ -61,7 +62,8 @@ def build_materials(output: Path):
         length = int(rng.integers(2, 32))
         for i in range(length):
             scratches[(y + i // 7) % size, (x + i) % size] = rng.uniform(.08, .35)
-    albedo = image('surface_variation', np.clip(.86 + cloud * .05 + scratches * .08, 0, 1), True)
+    variation = np.clip(.973 + cloud * .023 + scratches * .014, 0, 1)
+    albedo = image('surface_variation', srgb_from_linear(variation), True)
     rough = image('roughness_variation', np.clip(.86 + cloud * .08 + fine * .035 - scratches * .10, 0, 1))
     dx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * .33
     dy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * .33
@@ -78,7 +80,6 @@ def build_materials(output: Path):
     glass.inputs['Transmission Weight'].default_value = .97
     glass.inputs['IOR'].default_value = 1.45
     glass.inputs['Coat Weight'].default_value = .25
-    fiber = materials['fiber'].node_tree.nodes.get('Principled BSDF')
-    fiber.inputs['Emission Color'].default_value = (*FINISHES['fiber'][1], 1)
-    fiber.inputs['Emission Strength'].default_value = .7
+    # The visible collector is passive dyed plastic. We do not model light
+    # transported through the fibre to the reticle in this mesh.
     return materials

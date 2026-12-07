@@ -9,7 +9,7 @@ FINISH_LOOKUP_SIZE = 64
 def consolidate_finishes(asset, output):
     """Linear corner pigment + padded scalar ORM lookup on UV1.
 
-    UV1 also identifies exact normal strength and fiber emission in the MCX
+    UV1 also identifies exact normal strength in the MCX
     adapter. Keep full normal XYZ and repeating UV0, not an averaged grain atlas.
     Only glass needs an independent material/pass.
     """

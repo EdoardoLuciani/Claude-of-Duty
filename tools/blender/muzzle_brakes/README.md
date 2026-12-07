@@ -3,8 +3,9 @@
 A matte-stainless game prop based on the exterior photographs in the
 [Precision Armament gallery](https://precisionarmament.com/m4-72-severe-duty-compensator/).
 The stepped collar, swept side impressions and beveled nose are authored in Blender.
-The impressions and nose are closed relief, with painted occlusion; the mesh is
-not a functional replica. No reference photographs are used as textures.
+The impressions and nose are closed relief; the mesh is not a functional
+replica. They use the same stainless finish as the exterior, without baked-in
+shadow colors. No reference photographs are used as textures.
 
 All verified hosts mount the same prop at unit scale. The brake hides removable
 stock muzzle hardware without showing any suppressor adapter. The M-590 keeps

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import { isSkinnedMesh } from '../core/three-guards.ts';
+import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { lockedBack, sampleAuthoredFire } from './authored-actions.ts';
 import { createAuthoredRig } from './authored-rig.ts';
 import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
@@ -20,6 +21,11 @@ export const P320: AuthoredWeaponSpec<'pistol'> = {
   ejectDir: [0.82, 0.52, 0.24],
   shell: { caseLen: 0.0192, rimR: 0.00478 },
   magSize: { len: 0.09 },
+  finishes: (_source, material): void => {
+    // Only the tritium insets emit. The map's phosphor color has Y ≈ .757;
+    // scale to ~.9 cd/m² using measured radioluminescent signage as a proxy.
+    material.emissiveIntensity = 1.19 / SCENE_LUX;
+  },
 };
 
 /** Samples the actual Blender curves, including fingers. Upper/forearm IK is

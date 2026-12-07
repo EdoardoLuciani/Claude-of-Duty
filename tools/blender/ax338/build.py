@@ -23,6 +23,7 @@ from ax338.actions import author_actions
 from ax338.export import validate_export
 from sampled_actions import prepare_export_actions
 from ax338.finishes import consolidate_finishes
+from reflectance import BRASS, COPPER, STEEL
 
 
 def build(output,render=False,quick=False):
@@ -47,13 +48,13 @@ def build(output,render=False,quick=False):
     mag_rounds=empty('magazine_round',parent=mag);spare_rounds=empty('magazine_spare_round',parent=spare)
     # Seeded packed finish maps shared with other builds; the PNG bytes stay exact.
     material=finish_materials(338,'ax338',OUT)
-    fde=material('01 | Dark Earth stockside',(.28,.19,.085),0,.70)
-    black=material('02 | black furniture',(.010,.012,.014),0,.76)
-    steel=material('03 | coated steel',(.018,.021,.023),0,.52)
-    bright=material('04 | exposed steel',(.17,.18,.18),1,.36)
-    rubber=material('05 | pad and grip texture',(.015,.017,.018),0,.9)
-    brass=material('07 | cartridge brass',(.53,.35,.12),1,.32)
-    copper=material('08 | projectile jacket',(.34,.17,.075),1,.32)
+    fde=material('01 | Dark Earth stockside',(.245,.165,.075),0,.70)
+    black=material('02 | black furniture',(.040,.044,.048),0,.76)
+    steel=material('03 | coated steel',(.051,.057,.063),0,.52)
+    bright=material('04 | exposed steel',STEEL,1,.36)
+    rubber=material('05 | pad and grip texture',(.036,.039,.042),0,.9)
+    brass=material('07 | cartridge brass',BRASS,1,.32)
+    copper=material('08 | projectile jacket',COPPER,1,.32)
     mark=material('09 | laser markings',(.60,.57,.47),0,.88)
 
     # Geometry is authored in game metres, converted only at the Blender boundary.

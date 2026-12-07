@@ -1,9 +1,10 @@
 """P320 procedural finishes and unique-UV atlas baking; no cached asset inputs."""
 import bpy
+from reflectance import BRASS, COPPER
 from .surfaces import active, bake_mesh, build_surfaces, stash_sources
 
 ATLAS_RESOLUTIONS = {'base': 1024, 'orm': 1024, 'normal': 1024, 'emission': 1024}
-# Multisample cavity shading and sub-texel bump detail. Scalar finishes and
+# Multisample base-color boundaries and sub-texel bump detail. Scalar finishes and
 # unlit sight emission do not need extra samples.
 ATLAS_SAMPLES = {'base': 4, 'orm': 1, 'normal': 4, 'emission': 1}
 
@@ -35,28 +36,21 @@ def build_source_materials(coords):
         bump = n.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = grain
         bump.inputs['Distance'].default_value = .00014
         l.new(micro.outputs['Fac'],bump.inputs['Height']); l.new(bump.outputs['Normal'],p.inputs['Normal'])
-        # Faint cavity darkening baked explicitly into base. No drawn-on white edges.
-        ao = n.new('ShaderNodeAmbientOcclusion'); ao.inputs['Distance'].default_value = .004
-        mix = n.new('ShaderNodeMixRGB'); mix.blend_type = 'MULTIPLY'; mix.inputs[0].default_value = .32
-        l.new(ramp.outputs[0],mix.inputs[1]); l.new(ao.outputs['Color'],mix.inputs[2])
-        l.new(mix.outputs[0],p.inputs['Base Color'])
         return m
 
-    nitron = material('Nitron | satin coated steel',(.041,.040,.042),.29,.48,.27)
-    polymer = material('Frame | fine injection moulding',(.019,.018,.019),.63,0,.74)
+    nitron = material('Nitron | satin coated steel',(.043,.041,.044),.29,0,.27)
+    polymer = material('Frame | fine injection moulding',(.044,.042,.044),.63,0,.74)
     molding = next(n for n in polymer.node_tree.nodes if n.type=='VALTORGB')
     molding.inputs[0].links[0].from_node.inputs['Scale'].default_value=2150
-    molding.color_ramp.elements[0].color=(.011,.011,.012,1)
-    molding.color_ramp.elements[1].color=(.025,.024,.025,1)
     grip_finish(polymer)
-    steel = material('Controls | blackened steel',(.046,.046,.049),.36,.47,.19)
-    barrel_mat = material('Barrel | polished nitriding',(.061,.065,.070),.29,.72,.12)
-    mag_mat = material('Magazine | blued stamped steel',(.033,.039,.044),.37,.75,.18)
-    cavity = material('Recess | shadowed coating',(.007,.008,.009),.86,0,.12)
+    steel = material('Controls | blackened steel',(.049,.049,.052),.36,0,.19)
+    barrel_mat = material('Barrel | polished nitriding',(.061,.065,.070),.29,0,.12)
+    mag_mat = material('Magazine | blued stamped steel',(.041,.046,.051),.37,0,.18)
+    cavity = material('Recess | matte coating',(.034,.036,.039),.86,0,.12)
     mark = bpy.data.materials.new('Laser etching | subtle warm grey'); mark.use_nodes = True
     mark.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value = (.085,.084,.079,1)
-    brass = material('Visible dummy round | brass',(.38,.22,.07),.33,1,.1)
-    copper = material('Visible dummy round | copper',(.30,.105,.045),.32,1,.1)
+    brass = material('Visible dummy round | brass',BRASS,.33,1,.1)
+    copper = material('Visible dummy round | copper',COPPER,.32,1,.1)
     white = material('SIGLITE | white surround',(.68,.69,.63),.58,0,.05)
 
     return nitron, polymer, steel, barrel_mat, mag_mat, cavity, mark, brass, copper, white
@@ -88,8 +82,8 @@ def grip_finish(polymer):
     pebbles=n.new('ShaderNodeTexNoise');pebbles.inputs['Scale'].default_value=2000
     pebbles.inputs['Detail'].default_value=2.5;l.new(coord,pebbles.inputs['Vector'])
     ramp=n.new('ShaderNodeValToRGB')
-    ramp.color_ramp.elements[0].position=.30;ramp.color_ramp.elements[0].color=(.006,.0065,.007,1)
-    ramp.color_ramp.elements[1].position=.72;ramp.color_ramp.elements[1].color=(.026,.028,.029,1)
+    ramp.color_ramp.elements[0].position=.30;ramp.color_ramp.elements[0].color=(.031,.032,.034,1)
+    ramp.color_ramp.elements[1].position=.72;ramp.color_ramp.elements[1].color=(.046,.048,.050,1)
     l.new(pebbles.outputs['Fac'],ramp.inputs[0])
     color=n.new('ShaderNodeMixRGB');l.new(mask.outputs[0],color.inputs[0])
     l.new(p.inputs['Base Color'].links[0].from_socket,color.inputs[1]);l.new(ramp.outputs[0],color.inputs[2])

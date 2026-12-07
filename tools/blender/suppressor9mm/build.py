@@ -4,11 +4,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import can
+from reflectance import STEEL
 
 root, out = can.begin('SUPPRESSOR9MM', '.cache/blender/attachments/compact-9mm')
-coat = can.material('Compact 9mm | graphite ceramic', (.032, .036, .041), .61, .15)
-steel = can.material('Booster | nitrided piston', (.075, .081, .089), .32, .8)
-edge = can.material('Booster | machined collars', (.12, .13, .14), .4, .75)
+coat = can.material('Compact 9mm | graphite ceramic', (.035, .039, .044), .61)
+steel = can.material('Booster | nitrided piston', (.064, .070, .077), .32)
+edge = can.material('Booster | machined collars', STEEL, .4, 1)
 
 
 def tube(name, rear, front, radius, inner, mat):

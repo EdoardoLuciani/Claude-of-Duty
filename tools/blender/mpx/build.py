@@ -24,6 +24,7 @@ from review_hands import without_review_hands
 from mpx.actions import author_actions
 from mpx.animations import prepare_export_actions
 from mpx.finishes import consolidate_finishes
+from reflectance import BRASS, COPPER, STEEL, srgb_from_linear
 
 
 def build(output, render=False, quick=False):
@@ -110,7 +111,8 @@ def build(output, render=False, quick=False):
         x, y = rng.integers(0, N, 2)
         for i in range(int(rng.integers(3, 35))):
             scratches[(y+i//9) % N, (x+i) % N] = rng.uniform(.04, .2)
-    base_map = image('mpx-surface',np.clip(.91+cloud*.035+scratches*.055,0,1),True)
+    variation = np.clip(.969+cloud*.023+scratches*.019,0,1)
+    base_map = image('mpx-surface',srgb_from_linear(variation),True)
     rough = np.clip(.85+cloud*.075+fine*.02-scratches*.10,0,1)
     orm_map = image('mpx-orm', np.dstack((np.ones_like(rough), rough, np.ones_like(rough))))
     dx = (np.roll(height, -1, 1)-np.roll(height, 1, 1))*.22
@@ -130,15 +132,15 @@ def build(output, render=False, quick=False):
 
 
     # Slots are zero-based UV1 tile indices; holes keep surviving UVs fixed.
-    alloy = material(0, 'black anodized receiver', (.060, .065, .071), 1, .66, .13)
-    polymer = material(2, 'black moulded polymer', (.030, .032, .035), 0, .84, .55)
-    rubber = material(3, 'grip and butt rubber', (.022, .024, .026), 0, .94, 1)
-    steel = material(4, 'black oxidized controls and fasteners', (.066, .072, .08), 1, .51, .18)
-    carrier = material(5, 'satin steel carrier', (.18, .19, .21), 1, .48, .1)
+    alloy = material(0, 'black anodized receiver', (.047, .052, .058), 0, .66, .13)
+    polymer = material(2, 'black moulded polymer', (.040, .044, .048), 0, .84, .55)
+    rubber = material(3, 'grip and butt rubber', (.037, .040, .044), 0, .94, 1)
+    steel = material(4, 'black oxidized controls and fasteners', (.051, .057, .064), 0, .51, .18)
+    carrier = material(5, 'satin steel carrier', STEEL, 1, .48, .1)
     magmat = material(7, 'smoked magazine polymer', (.052, .058, .062), 0, .54, .25)
     markmat = material(8, 'subdued laser marking', (.28, .29, .30), 0, .67, .03)
-    brass = material(12, 'loaded cartridge brass', (.25, .15, .055), 1, .55, .06)
-    copper = material(13, 'loaded bullet jacket', (.22, .09, .045), 1, .58, .04)
+    brass = material(12, 'loaded cartridge brass', BRASS, 1, .55, .06)
+    copper = material(13, 'loaded bullet jacket', COPPER, 1, .58, .04)
 
 
     def finish(o, name, mat=alloy, parent=body, bevel=.0006, smooth=False):
