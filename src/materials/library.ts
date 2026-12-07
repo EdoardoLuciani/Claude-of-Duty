@@ -293,8 +293,8 @@ export const LIBRARY: Record<MaterialName, MaterialDefinition> = {
       macroBig: [1.8, 0.07, 0.09, 0],
       weather: [0.25, 0.2, 0.3, 0.35],
       normalStrength: 0.8,
-      // Let the mesh supply the large folds; the material adds weave and soft backlight.
-      cloth: [0.16, 0.78, 0.08, 0],
+      // Woven canvas: effective diffuse transmission, not open weave holes.
+      cloth: [0.1, 0.78, 0.08, 0],
     },
     three: { physical: true, sheen: 0.36, sheenRoughness: 0.9, sheenColor: 0x8a8272 },
   },
@@ -311,8 +311,8 @@ export const LIBRARY: Record<MaterialName, MaterialDefinition> = {
       weather: [0.4, 0.15, 0.35, 0.4],
       dustColor: 0x9c8760,
       normalStrength: 1.15,
-      // a filled bag transmits far less than a stretched canvas
-      cloth: [0.06, 0.86, 0.1, 0],
+      // Filled sacks are opaque even if the hessian alone would transmit.
+      cloth: [0, 0.86, 0.1, 0],
     },
     three: { physical: true, sheen: 0.4, sheenRoughness: 0.95, sheenColor: 0x9c8b68 },
   },
@@ -326,8 +326,8 @@ export const LIBRARY: Record<MaterialName, MaterialDefinition> = {
       detail: [4, 0.25, 0.15, 8],
       macro: [0.16, 0.3, 0.08, 0.6],
       weather: [0.15, 0.0, 0.0, 0.2],
-      // Thin leaves glow when the sun is behind them, instead of going black.
-      cloth: [0.25, 1, 0, 0],
+      // Visible diffuse transmission through the leaf, separate from its cutout.
+      cloth: [0.12, 1, 0, 0],
     },
     three: {
       side: THREE.DoubleSide,

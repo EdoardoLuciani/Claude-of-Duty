@@ -571,7 +571,28 @@ try {
   }, probeURL);
   console.log('Bloom point-spread response:', bloom);
 
+  const clothProbe = await Bun.build({
+    entrypoints: [fileURLToPath(new URL('../lib/cloth-probe.ts', import.meta.url))],
+    target: 'browser',
+  });
+  const clothURL = `http://127.0.0.1:${port}/cloth-probe.js`;
+  await page.route(clothURL, async (route): Promise<void> => {
+    await route.fulfill({
+      contentType: 'text/javascript',
+      body: await clothProbe.outputs[0].text(),
+    });
+  });
+  type ClothProbe = typeof import('../lib/cloth-probe.ts');
+  const cloth = await page.evaluate(async (url): ReturnType<ClothProbe['measureCloth']> => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- first-party fixture bundled and served above
+    const mod = (await import(url)) as ClothProbe;
+    return mod.measureCloth();
+  }, clothURL);
+  console.log('Cloth backlight (linear):', cloth);
+
   const failures = [...errors];
+  if (!(cloth.lit > 0.01 && cloth.shaded < cloth.lit * 0.01 && cloth.dark < 1e-6))
+    failures.push('thin-sheet backscatter should require visible incident light');
   if (
     !(
       bloom.peak > 1 &&

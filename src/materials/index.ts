@@ -1,7 +1,7 @@
 import type { Material } from 'three';
-import { float, uniform, uv, vec3, vec4 } from 'three/tsl';
-import { Color, MeshStandardNodeMaterial, Vector3 } from 'three/webgpu';
-import type { Renderer, Texture, Node } from 'three/webgpu';
+import { float, uv, vec3, vec4 } from 'three/tsl';
+import { Color, MeshStandardNodeMaterial } from 'three/webgpu';
+import type { Renderer, Texture } from 'three/webgpu';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
 import { hasOwn } from '../core/guards.ts';
@@ -38,8 +38,6 @@ interface MaterialSharedData {
   detailNormal: Texture;
   detailAlbedo: Texture;
   macro: Texture;
-  keyDir: Node<'vec3'> & { value: Vector3 };
-  keyColor: Node<'vec3'> & { value: Vector3 };
 }
 type MaterialContext = Pick<EngineContext, 'config' | 'get'>;
 export interface MaterialOptions extends Partial<SurfaceParams> {
@@ -87,17 +85,7 @@ export class MaterialSystemNode {
       detailNormal: detail.normal.texture,
       detailAlbedo: detail.albedo.texture,
       macro: macro.texture,
-      keyDir: uniform(ctx.get('sky').keyDirection),
-      keyColor: uniform(new Vector3(1, 0.9, 0.8)),
     };
-  }
-
-  update(_dt: number, ctx: MaterialContext): void {
-    if (!this._shared) return;
-    const light = ctx.get('sky').keyLight;
-    this._shared.keyColor.value
-      .set(light.color.r, light.color.g, light.color.b)
-      .multiplyScalar(light.intensity);
   }
 
   _size(base: number): number {

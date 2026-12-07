@@ -316,7 +316,7 @@ Zero intensity is not zero shader work. One stable, render-private directional l
 without changing shader IDs/CSM ownership; the celestial sources are data, not scene lights.
 Sky is required: render borrows its pre-init direction and renders only after sky
 initialization; a zero-intensity sky stays dark. Borrow `sky.keyDirection` for
-lighting; materials and FX read key color and intensity directly from `sky.keyLight`. The clock (`src/sky/tuning.ts`) freezes in Training, in deterministic captures, on
+lighting; FX read key color and intensity directly from `sky.keyLight`. Cloth and cutout leaves scatter light from the incident side through a Lambertian thin-sheet BSDF. Its direct term consumes the same shadow-tested irradiance as reflection; it is not emission or scene-colour refraction. The clock (`src/sky/tuning.ts`) freezes in Training, in deterministic captures, on
 death and with paused time; `sky.setTimeOfDay()` sets it. Sun/moon changes
 invalidate environment bakes. World and view PMREM share the atmosphere with the
 visible dome but exclude its highlight shoulder, painted discs, aureoles and point stars.

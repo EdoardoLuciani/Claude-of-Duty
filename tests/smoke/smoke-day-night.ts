@@ -8,7 +8,6 @@ import { EnvironmentNode, MeshStandardNodeMaterial, type Renderer } from 'three/
 import type { Agent } from '../../src/ai/agent.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import { FxSystem } from '../../src/fx/index.ts';
-import { MaterialSystemNode } from '../../src/materials/index.ts';
 import { Health } from '../../src/player/health.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
 import { RenderSystem } from '../../src/render/index-webgpu.ts';
@@ -217,12 +216,6 @@ for (const key of [moon, sun, moon]) {
   mesh.material.dispose();
 }
 
-const materials = new MaterialSystemNode();
-materials._shared = fixture<NonNullable<MaterialSystemNode['_shared']>>({
-  keyColor: uniform(new THREE.Vector3()),
-});
-materials.update(0, lightingCtx);
-assert.equal(materials._shared.keyColor.value.x, moon.color.r * moon.intensity);
 // The key uses the placed light (including its near-horizon clamp), not the
 // distinct astronomical sun/moon directions used by sky discs and atmosphere.
 skyLights._placeLight(moon, new THREE.Vector3(1, -0.1, 0).normalize(), 0.026);
