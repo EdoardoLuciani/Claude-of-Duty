@@ -49,7 +49,13 @@ import {
   vec4,
   vertexColor,
 } from 'three/tsl';
-import { Color, Vector4, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
+import {
+  Color,
+  Vector4,
+  MeshPhysicalNodeMaterial,
+  MeshStandardNodeMaterial,
+  UniformNode,
+} from 'three/webgpu';
 import type { Node, PhysicalLightingModel, Texture } from 'three/webgpu';
 import type { ConstNode, JoinNode, NormalMapNode, VarNode, VertexColorNode } from 'three/webgpu';
 
@@ -140,8 +146,22 @@ const tint = (hex: number | string): ConstNode<'vec3', Vector3> => {
   const c = new Color(hex);
   return vec3(c.r, c.g, c.b);
 };
-const sample = (map: Texture | TextureNode, coords: Node<'vec2'>): TextureNode =>
-  texture(map, coords);
+// Keep the display texture footprint when temporal reconstruction shades fewer
+// world pixels. No sampler change in the view, stock controls or no-AA path.
+function sample(map: Texture | TextureNode, coords: Node<'vec2'>, layer?: number): Node<'vec4'> {
+  const tap = texture(map, coords);
+  const source = layer === undefined ? tap : tap.depth(int(layer));
+  return Fn(({ context }: NodeBuilder): TextureNode => {
+    if (
+      context &&
+      typeof context === 'object' &&
+      'worldMipBias' in context &&
+      context.worldMipBias instanceof UniformNode
+    )
+      return source.bias(context.worldMipBias.toFloat());
+    return source;
+  })();
+}
 const axisNormal = (n: Node<'vec3'>, axis: 0 | 1 | 2, sign: Node<'float'>): JoinNode<'vec3'> =>
   axis === 0
     ? vec3(sign.mul(n.z), n.y, sign.negate().mul(n.x))
@@ -364,7 +384,7 @@ export function createSurfaceNodeMaterial(
           tex.b.mul(2).sub(1)
         )
       );
-    const mapAt = (f: { uv: Node<'vec2'> }): TextureNode => sample(set.albedo, f.uv);
+    const mapAt = (f: { uv: Node<'vec2'> }): Node<'vec4'> => sample(set.albedo, f.uv);
     const ormAt = (f: { uv: Node<'vec2'> }): Node<'vec3'> => sample(set.orm, f.uv).rgb;
     const normalAt = (f: { uv: Node<'vec2'>; sign: Node<'float'> }): Node<'vec3'> =>
       unpack(sample(set.normal, f.uv));
@@ -427,9 +447,9 @@ export function createSurfaceNodeMaterial(
         : Math.max(1.2, p.scale / p.detailWorld);
     const detUV = (p.uvMode === 'triplanar' ? frame.uv : coords).mul(detailTiles);
     const detFade = smoothstep(p.detail[3] * 0.45, p.detail[3], dist).oneMinus();
-    const micro = sample(shared.detail, detUV).depth(int(0));
+    const micro = sample(shared.detail, detUV, 0);
     const tooth = micro.a.sub(0.5).mul(2);
-    const dn = sample(shared.detail, detUV).depth(int(1)).rgb.mul(2).sub(1);
+    const dn = sample(shared.detail, detUV, 1).rgb.mul(2).sub(1);
     color = color
       .mul(
         float(1).add(tooth.mul(0.95).add(micro.r.sub(0.5).mul(1.25)).mul(p.detail[2]).mul(detFade))

@@ -268,13 +268,13 @@ Post passes normally consume textures through `asNode`; optional
 `asColorNode(color, exposure)` must not sample displaced/neighbouring pixels.
 The graph owns RTTs it creates, not borrowed outputs. Pipeline disposal is not recursive.
 
-Graph order: opaque depth/normal/velocity → GTAO/world lighting → world TAA →
+Graph order: opaque depth/normal/velocity → GTAO/world lighting → temporal world resolve →
 fog/haze → separate transparent-black, non-MSAA first-person pass → low-health
 effects → exposure → veiling glare → AgX → optional LUT. Glare redistributes a fraction of linear HDR radiance from the sharp image into a normalized, angular straylight PSF. A downsampled Gaussian pyramid approximates the Stiles–Holladay wing in screen space; the vertical projection sets its angular scale. No highlight threshold, clamp, exposure-dependent strength or additive energy is applied. The approximation uses the rendered field only, with edge-clamped filtering and no off-screen emitter contribution. Exposure works without a LUT.
 First-person depth/history never merges with world depth/history or world haze.
 View-pass context identity prevents camera-specialized environment cache sharing.
 Only world beauty uses clustered point lighting. The graph sizes its clustered node
-from the drawing buffer **before** rendering and disposes it explicitly. Active point
+from the **world target** before rendering and disposes it explicitly. Active point
 lights must fit the light pool/cluster capacity and have positive cutoff ranges.
 First-person RGB is premultiplied; additive FX/optics preserve destination alpha,
 ordinary translucency uses source-over. Injury effects include the viewmodel.
@@ -286,8 +286,24 @@ Schedule the prepass exactly once before world rendering at every quality, even
 without AO. The prepass packs positive view metres (red, for every depth consumer) and,
 only when AO needs them, signed view normals into one target; temporal velocity is a
 separate attachment. World beauty loads the prepass depth and uses the materials' normal
-depth tests; Temporal AA reads that depth after beauty, paired with prepass velocity.
+depth tests. The first-party resolve reads positive view metres and unjittered NDC velocity
+from the same prepass; sky uses camera rotation, not the geometry motion field.
 `afterDepth` draws haze against current-frame depth; soft particles borrow it.
+
+On temporal presets, World Resolution changes the input lattice, not the preset's
+drawing buffer. Opaque guides, AO/blur, world beauty, clusters and the fog march
+follow world size. First-party surface maps in the TSR world passes select mipmaps
+for the output pixel footprint; shadow/view passes keep their own footprint.
+`TemporalResolve` integrates jittered observations into a pair of
+display-size HDR storage textures in one compute dispatch. RGB is pre-exposed;
+point-sampled alpha is correspondence depth and history confidence, not opacity.
+Reprojected RGB is rescaled to the current gain. Resizing either lattice, a camera cut
+or an explicit reset seeds from current beauty instead of blending stale history.
+Fog composites at display resolution, then haze warps that result. Foreground and
+HUD never enter the history. `?aa=traa` selects the native-only Three control;
+`?aa=taau&worldScale=75` compares stock TAAU on the same scaled graph. Low has
+no velocity/resolve and keeps its preset canvas scale.
+
 Ammo pickups share one Blender-authored opaque instanced case and a separate
 runtime-owned glow ring. Instances keep stable slots; the world camera's layer-1
 prepass callback validates their birth/reuse history.
@@ -366,7 +382,7 @@ a gameplay failure. Init/prewarm must not publish readiness after loss. Detach o
 callbacks/lights and finish failure-isolated teardown. Builder-local WGSL buffer names
 let compatible instanced meshes share shader-builder state and pipelines, never
 object buffers; object-specific builds stay uncached. On a Three upgrade, keep the
-TRAA lifetime and pixel-level buffer isolation/reuse regressions passing.
+temporal lifetime and pixel-level buffer isolation/reuse regressions passing.
 
 Bakes use native top-left texture UVs and shared `QuadMesh` geometry: no extra Y
 flip or disposal of borrowed geometry. Gameplay readback uses its explicit
@@ -625,7 +641,7 @@ spawn camera state before hooks and bind the actual target (tone mapping/output
 color space affect keys). `compileAsync` alone does not warm CSM, MRT or the post
 graph; render warms world/view through the actual graph.
 
-- Warm actual native graph variants with zero draw ranges, through one full TRAA
+- Warm actual native graph variants with zero draw ranges, through one full temporal
   jitter cycle at visible rAF (120 s deadline; hidden/stalled tabs fail visibly).
   Every additional graph warm costs another cycle, so hooks only stage. The warm
   also redraws on-demand shadow maps (e.g. the flashlight), so every staged

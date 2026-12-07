@@ -6,14 +6,14 @@ import type { Camera, Node } from 'three/webgpu';
 import type { RTTNode } from 'three/webgpu';
 
 /** Reuse Three's five-tap Gaussian, retaining depth-relative rejection, neutral
- * sky, full-resolution R8 intermediates and GTAO's unmodified strength.
+ * sky, world-resolution R8 intermediates and GTAO's unmodified strength.
  * A 1.65-pixel step approximates the previous seven-tap spatial variance. */
 export function createAoBilateralBlur(
   source: TextureNode,
   linearDepth: TextureNode,
   rawDepth: TextureNode,
   camera: Camera
-): { textureNode: RTTNode; dispose(): void } {
+): { textureNode: RTTNode; setScale(scale: number): void; dispose(): void } {
   const blur = (input: Node, direction: Node<'vec2'>): Node<'float'> =>
     Fn((): Node<'float'> => {
       const center = linearDepth.sample(screenUV).r;
@@ -29,6 +29,10 @@ export function createAoBilateralBlur(
   vertical.name = 'AO bilateral vertical';
   return {
     textureNode: vertical,
+    setScale(scale): void {
+      horizontal.setResolutionScale(scale);
+      vertical.setResolutionScale(scale);
+    },
     dispose(): void {
       vertical.dispose();
       horizontal.dispose();

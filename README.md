@@ -45,7 +45,7 @@ wound or kill you here just as in Survival; after a lethal hit, choose **New Gam
 firing line.
 
 Use **Esc → Return to Start Menu** to choose another session without reloading. Look sensitivity,
-field of view, invert Y, and firing shake carry over; range builds and charges never carry over to
+field of view, invert Y, firing shake, and world resolution carry over; range builds and charges never carry over to
 Survival.
 
 | Controls                  | Action                                  |
@@ -59,6 +59,8 @@ Survival.
 | G, X                      | Equip grenade, equip field radio        |
 | F, L                      | Toggle mounted flashlight, toggle laser |
 | Esc                       | Pause or close the market               |
+
+For more GPU headroom, lower **Esc → Gameplay → World Resolution**. At 100% the world uses temporal anti-aliasing at the preset’s output resolution. Lower settings reconstruct the world from fewer pixels without reducing the first-person view or HUD. The change is live; Low keeps its existing no-AA path.
 
 Open **Esc → Controls** for the full reference. If you die, choose **New Game** to try again.
 

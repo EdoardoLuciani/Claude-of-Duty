@@ -30,7 +30,7 @@ const DEPTH_TOLERANCE = 0.02;
 const SKY_DEPTH = 1e9;
 
 /** Native compute passes scheduled by the render graph. The shadowed march runs at
- * half resolution; a full-resolution pass keeps the exact analytic transmittance and
+ * half world resolution; a display-resolution pass keeps the exact analytic transmittance and
  * upsamples inscatter with depth-aware weights. Publish the full-resolution storage
  * texture directly so haze does not materialize an extra identity RTT. */
 export function createFogCompute(
@@ -39,6 +39,7 @@ export function createFogCompute(
 ): {
   computeNodes: readonly [ComputeNode, ComputeNode];
   textureNode: TextureNode;
+  setSize(width: number, height: number, worldWidth: number, worldHeight: number): void;
   dispose(): void;
 } {
   const output = new StorageTexture();
@@ -53,19 +54,11 @@ export function createFogCompute(
   const dispatch = [1, 1, 1];
   const halfDispatch = [1, 1, 1];
   const halfSize = uniform(new Vector2(1, 1));
-  const size = uniform(new Vector2(1, 1)).onRenderUpdate(({ renderer }, self): undefined => {
-    renderer!.getDrawingBufferSize(self.value);
-    output.setSize(self.value.x, self.value.y, 1);
-    halfSize.value.set(Math.ceil(self.value.x / 2), Math.ceil(self.value.y / 2));
-    half.setSize(halfSize.value.x, halfSize.value.y, 1);
-    dispatch[0] = Math.ceil(self.value.x / 8);
-    dispatch[1] = Math.ceil(self.value.y / 8);
-    halfDispatch[0] = Math.ceil(halfSize.value.x / 8);
-    halfDispatch[1] = Math.ceil(halfSize.value.y / 8);
-  });
+  const size = uniform(new Vector2(1, 1));
+  const world = uniform(new Vector2(1, 1));
   const depth = inputs.depth;
   const depthAt = (pixel: Node<'vec2'>): Node<'float'> => {
-    const uv = pixel.add(0.5).div(size);
+    const uv = pixel.add(0.5).div(world);
     return depth.sample(uv).r;
   };
 
@@ -78,7 +71,7 @@ export function createFogCompute(
       texel.x.lessThan(halfSize.x.toUint()).and(texel.y.lessThan(halfSize.y.toUint())),
       (): void => {
         const base = texel.toVec2().mul(2);
-        const last = size.sub(1);
+        const last = world.sub(1);
         const pick = base.toVar();
         const pickDepth = float(0).toVar();
         const lo = float(SKY_DEPTH).toVar(),
@@ -114,7 +107,7 @@ export function createFogCompute(
         const inscatter = fog({
           ...inputs,
           depth: stored,
-          uv: coordinate.div(size),
+          uv: coordinate.div(world),
           inscatterOnly: true,
         });
         textureStore(half, texel, vec4(inscatter, stored));
@@ -127,11 +120,11 @@ export function createFogCompute(
       // Match fragment pixel centres; keep pass inputs in the native graph
       // so TRAA retains its render-pipeline jitter callbacks.
       const coordinate = globalId.xy.toVec2().add(0.5);
-      const pixelDepth = depthAt(globalId.xy.toVec2()).toVar();
+      const pixelDepth = depth.sample(coordinate.div(size)).r.toVar();
       // Bilinear footprint over the four nearest half-resolution texels, reweighted
       // by depth similarity. Sky samples (depth 0) carry no weight; the pixel's own
       // texel is geometry whenever the pixel is, so a fogged pixel's weight is nonzero.
-      const position = coordinate.mul(0.5).sub(0.5);
+      const position = coordinate.div(size).mul(world).mul(0.5).sub(0.5);
       const origin = position.floor();
       const f = position.sub(origin);
       const lastTexel = halfSize.sub(1);
@@ -172,6 +165,17 @@ export function createFogCompute(
   return {
     computeNodes: [marchNode, compositeNode],
     textureNode: texture(output),
+    setSize(width, height, worldWidth, worldHeight): void {
+      size.value.set(width, height);
+      world.value.set(worldWidth, worldHeight);
+      halfSize.value.set(Math.ceil(worldWidth / 2), Math.ceil(worldHeight / 2));
+      output.setSize(width, height, 1);
+      half.setSize(halfSize.value.x, halfSize.value.y, 1);
+      dispatch[0] = Math.ceil(width / 8);
+      dispatch[1] = Math.ceil(height / 8);
+      halfDispatch[0] = Math.ceil(halfSize.value.x / 8);
+      halfDispatch[1] = Math.ceil(halfSize.value.y / 8);
+    },
     dispose(): void {
       marchNode.dispose();
       compositeNode.dispose();

@@ -126,6 +126,10 @@ export class RenderSystem {
       ctx.engine.fail('render', 'deviceLost', error);
       ctx.engine.stop();
     });
+    // Establish the native clip space before the graph saves an unjittered
+    // projection (including the first, empty prewarm frame).
+    ctx.camera.coordinateSystem = this.renderer.coordinateSystem;
+    ctx.camera.updateProjectionMatrix();
     this.renderer.setClearColor(0, 0);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
@@ -174,6 +178,7 @@ export class RenderSystem {
     const options: PipelineOptions = {
       gtao: this.q.gtao,
       taa: this.q.taa,
+      aaMode: this.ctx.config.aaMode,
       grade: this.grade,
       // Postprocessing draws with an orthographic fullscreen camera. Its
       // built-in camera accessors are NOT the gameplay camera used by fog.
@@ -204,6 +209,8 @@ export class RenderSystem {
       this.ctx.viewCamera,
       options
     );
+    // Prewarm the requested lattice as well as using it on the first game frame.
+    this._graph.setWorldScale(this.ctx.config.worldScale);
     this.depthTexture = this._graph.linearDepth.value;
     this.hdrRt = this._graph.worldPass.renderTarget;
     this.viewRt = this._graph.viewPass.renderTarget;
@@ -301,6 +308,7 @@ export class RenderSystem {
     const graph = this._getGraph();
     // Gain from the preceding frame's adaptation, fixed for all draws and its meter sample.
     graph.preGain.value = this._exposure;
+    graph.setWorldScale(ctx.config.worldScale);
     this.renderer.setRenderTarget(null);
     // Transforms are final here; walk each scene once instead of once per pass.
     const { scene, viewScene } = ctx;
@@ -509,8 +517,7 @@ export class RenderSystem {
       this.ctx.viewScene.traverseVisible(this._tagViewMesh);
       this.renderer.setRenderTarget(null);
       // Yield native history frames; synchronous draws can skip FRAME nodes.
-      // TRAA uses 32 jitter phases. Complete the cycle so gameplay starts
-      // at the same phase as a cold graph, without resetting private fields.
+      // Complete the jitter cycle so gameplay starts at the cold graph's phase.
       const frames = graph.taaPass ? 32 : 2;
       // Native pipelines compile in parallel while the jitter cycle draws.
       await compilePipelinesAsync(this.renderer, async (): Promise<void> => {
@@ -549,14 +556,13 @@ export class RenderSystem {
         shadow.autoUpdate = autoUpdate;
         shadow.needsUpdate = needsUpdate;
       }
-      // The pinned TRAA node attaches these runtime helpers, though its public
-      // declaration omits them. Keep the rest of the graph type inferred.
+      // Never let the empty warm draws contribute to gameplay history.
       const taaPass = graph.taaPass;
-      // Force native history initialization from the first real beauty frame.
-      taaPass?.setSize(1, 1);
+      if (taaPass && 'reset' in taaPass) taaPass.reset();
+      else taaPass?.setSize(1, 1);
       // TRAA's after-pipeline callback is not run if rendering throws.
-      if (camera.view && typeof camera.view === 'object' && camera.view.enabled)
-        taaPass?.clearViewOffset();
+      if (taaPass && 'clearViewOffset' in taaPass && camera.view?.enabled)
+        taaPass.clearViewOffset();
       camera.view = view;
       camera.projectionMatrix.copy(projection);
       camera.projectionMatrixInverse.copy(inverse);

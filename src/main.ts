@@ -41,8 +41,11 @@ const capture = params.get('capture') === '1';
 // because measuring real frame pacing needs the loop to free-run. See the long comment in src/dev/shots.ts.
 const lockstep = capture && params.get('lockstep') === '1';
 
-const quality = params.get('q');
-let preferences: Pick<RuntimeConfig, 'sensitivity' | 'fov' | 'invertY' | 'firingShake'> | undefined;
+const quality = params.get('q'),
+  aa = params.get('aa');
+let preferences:
+  | Pick<RuntimeConfig, 'sensitivity' | 'fov' | 'invertY' | 'firingShake' | 'worldScale'>
+  | undefined;
 let currentEngine: Engine | null = null;
 let transition: Promise<void> | null = null;
 let readyFrame = 0;
@@ -88,6 +91,8 @@ async function bootSession(map: PlayableMap): Promise<void> {
   const canvas = document.getElementById('game');
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Missing game canvas');
   const config = createConfig({
+    ...(aa === 'tsr' || aa === 'traa' || aa === 'taau' ? { aaMode: aa } : {}),
+    worldScale: Math.min(1, Math.max(0.5, (Number(params.get('worldScale')) || 100) / 100)),
     ...preferences,
     mode: map.mode,
     quality: quality !== null && hasOwn(QUALITY_PRESETS, quality) ? quality : 'high',
@@ -182,8 +187,8 @@ async function bootSession(map: PlayableMap): Promise<void> {
 async function disposeSession(): Promise<void> {
   const engine = currentEngine;
   if (!engine) return;
-  const { sensitivity, fov, invertY, firingShake } = engine.config;
-  preferences = { sensitivity, fov, invertY, firingShake };
+  const { sensitivity, fov, invertY, firingShake, worldScale } = engine.config;
+  preferences = { sensitivity, fov, invertY, firingShake, worldScale };
   currentEngine = null;
   delete window.__ENGINE__;
   delete window.__PREWARM__;
