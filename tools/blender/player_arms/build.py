@@ -60,7 +60,8 @@ def material(name, color, rough, textile=False):
         variation = 1 + .12*yarn + .09*wear - .14*grid
     def image(suffix, rgb, noncolor=False):
         im = bpy.data.images.new(name + '_' + suffix, width=n, height=n)
-        im.colorspace_settings.name = 'Non-Color' if noncolor else 'sRGB'
+        if noncolor:
+            im.colorspace_settings.name = 'Non-Color'
         arr = np.ones((n, n, 4), dtype=np.float32)
         arr[:, :, :3] = rgb if noncolor else srgb_from_linear(rgb)
         im.pixels.foreach_set(arr.ravel())

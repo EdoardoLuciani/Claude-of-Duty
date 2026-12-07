@@ -3,6 +3,8 @@ import bpy
 from reflectance import BRASS, COPPER
 from .surfaces import active, bake_mesh, build_surfaces, stash_sources
 
+TRITIUM_RGB = (.16, 1, .11)
+
 ATLAS_RESOLUTIONS = {'base': 1024, 'orm': 1024, 'normal': 1024, 'emission': 1024}
 # Multisample base-color boundaries and sub-texel bump detail. Scalar finishes and
 # unlit sight emission do not need extra samples.
@@ -46,14 +48,13 @@ def build_source_materials(coords):
     steel = material('Controls | blackened steel',(.049,.049,.052),.36,0,.19)
     barrel_mat = material('Barrel | polished nitriding',(.061,.065,.070),.29,0,.12)
     mag_mat = material('Magazine | blued stamped steel',(.041,.046,.051),.37,0,.18)
-    cavity = material('Recess | matte coating',(.034,.036,.039),.86,0,.12)
     mark = bpy.data.materials.new('Laser etching | subtle warm grey'); mark.use_nodes = True
     mark.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value = (.085,.084,.079,1)
     brass = material('Visible dummy round | brass',BRASS,.33,1,.1)
     copper = material('Visible dummy round | copper',COPPER,.32,1,.1)
     white = material('SIGLITE | white surround',(.68,.69,.63),.58,0,.05)
 
-    return nitron, polymer, steel, barrel_mat, mag_mat, cavity, mark, brass, copper, white
+    return nitron, polymer, steel, barrel_mat, mag_mat, mark, brass, copper, white
 
 
 def grip_finish(polymer):
@@ -206,7 +207,9 @@ def bake_atlas(output, asset, coords, weapon_meshes):
             l.new(t.outputs[0], p.inputs['Base Color'])
         elif name == 'emission':
             l.new(t.outputs[0], p.inputs['Emission Color'])
-            p.inputs['Emission Strength'].default_value = 1
+            # Normalize Rec.709 Y with glTF emissive strength, not clipped atlas pixels.
+            luminance = sum(c * w for c, w in zip(TRITIUM_RGB, (.2126, .7152, .0722)))
+            p.inputs['Emission Strength'].default_value = 1 / luminance
         elif name == 'normal':
             norm = n.new('ShaderNodeNormalMap')
             l.new(t.outputs[0], norm.inputs['Color'])

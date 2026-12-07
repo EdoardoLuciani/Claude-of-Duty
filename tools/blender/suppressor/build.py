@@ -52,7 +52,7 @@ for polygon in mesh.polygons:
 
 # Universal 9mm-clear game-fit endcap; exterior only, not SRD762Ti certification.
 tube('Recessed suppressor endcap', .232, .236, .0208, .0052, ceramic)
-tube('Muzzle interior shadow', .2275, .2285, .0205, .0052, bore_finish)
+tube('Coated muzzle interior', .2275, .2285, .0205, .0052, bore_finish)
 can.text('Mark | SIG SAUER', 'SIG SAUER', (.0222, .028, .003), .0028, mark, root, face='oblique')
 can.text('Mark | SRD762Ti', 'SRD762Ti', (.0222, .028, -.001), .0028, mark, root, face='square')
 

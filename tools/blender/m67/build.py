@@ -9,7 +9,7 @@ import bmesh
 import bpy
 from mathutils import Vector
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = [str(path) for path in Path(__file__).resolve().parents[:2]]
 from finish import SHELL, SHELVES, make_material, uv
 
 ROOT = Path(__file__).resolve().parents[3]

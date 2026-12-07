@@ -57,7 +57,8 @@ edge = np.exp(-((xx - 15) / 7)**2) + np.exp(-((xx - 240) / 7)**2)
 base = (.67 + .065 * weave + .025 * np.sin(yy * math.tau / 64)) * (1 - .12 * edge)
 def packed_image(name, rgb, noncolor=False):
     image = bpy.data.images.new(name, width=n, height=n)
-    image.colorspace_settings.name = 'Non-Color' if noncolor else 'sRGB'
+    if noncolor:
+        image.colorspace_settings.name = 'Non-Color'
     rgba = np.ones((n, n, 4), np.float32)
     rgba[:, :, :3] = rgb if noncolor else srgb_from_linear(rgb)
     image.pixels.foreach_set(rgba.ravel())

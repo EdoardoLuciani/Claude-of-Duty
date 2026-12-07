@@ -58,11 +58,9 @@ The base has no glass, reticle, suppressor or laser. SIGLITE irons are fixed
 | `MOUNT_rail`   | frame; local +Y points into the underside seat |
 
 The muzzle follows the barrel, not the slide. SIGLITE rings and luminous insets
-are baked onto the sight faces in the shared atlas. The adapter converts that
-phosphor tint/coverage to scene radiance, bounded by
-[measured tritium signage](https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=910214#page=15).
-The checker samples the green inset centers, neutral rear housing and front-facing
-upper-ring normals.
+are baked onto the sight faces in the shared atlas. The glTF emissive strength
+normalizes the phosphor tint to unit luminance so the adapter can scale it to
+scene radiance.
 
 The TOR Mini seats on the integral frame rail, with its activation pads immediately
 ahead of the trigger guard.

@@ -4,6 +4,8 @@ from random import Random
 
 import bpy
 
+from reflectance import GOLD, STEEL, srgb_from_linear
+
 WIDTH, HEIGHT = 512, 256
 # sRGB tint, roughness, metalness, RMS-scale grain in code values.
 SWATCHES = {
@@ -11,7 +13,7 @@ SWATCHES = {
     'edge': ((96, 109, 72), .60, 0, 5),
     'rubber': ((52, 55, 53), .88, 0, 5),
     'anodized': ((56, 60, 60), .50, 0, 6),
-    'bare': ((196, 196, 196), .42, 1, 6),
+    'bare': (tuple(round(c * 255) for c in srgb_from_linear(STEEL)), .42, 1, 6),
     'latch': ((181, 108, 48), .49, 0, 6),
     'foam': ((55, 64, 57), .96, 0, 11),
     'battery': ((130, 118, 88), .57, 0, 5),
@@ -54,7 +56,7 @@ def material():
     charcoal = (40, 46, 39)
     amber = (205, 143, 60)
     copper = (111, 124, 77)  # traces under the solder mask
-    gold = (250, 224, 157)   # exposed plated pads
+    gold = tuple(round(c * 255) for c in srgb_from_linear(GOLD))
     tile = 'polymer'
 
     def rect(x, y, w, h, rgb, noise=1, rough=.62, metal=0):
@@ -111,7 +113,7 @@ def material():
         x, y = 162 + i * 4, 29 + 4 * i
         rect(x, y, 1, 112 - y, copper, 2, .48)
         rect(99, y, x-99, 1, copper, 2, .48)
-        rect(x-1, 111, 3, 3, amber, 2, .46, .43)
+        rect(x-1, 111, 3, 3, gold, 2, .46, 1)
     for x in (9, 193):
         for y in (9, 118):
             rect(x, y, 7, 7, copper)

@@ -9,6 +9,9 @@ import tempfile
 import bpy
 import imbuf
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reflectance import STEEL, srgb_from_linear
+
 OUT = Path(__file__).resolve().parents[3] / '.cache/blender/props/field-radio'
 SIZE = 512
 
@@ -28,7 +31,7 @@ SWATCHES = {
     'Rubber': ((53, 55, 53), .89, 0),
     'Recess': ((46, 48, 48), .86, 0),
     'Anodized': ((66, 71, 71), .35, 0),
-    'Fastener': ((196, 196, 196), .47, 1),
+    'Fastener': (tuple(round(c * 255) for c in srgb_from_linear(STEEL)), .47, 1),
     'Orange': ((180, 69, 31), .71, 0),
     'Pointer': ((189, 184, 150), .63, 0),
     'Gasket': ((53, 54, 47), .57, 0),
