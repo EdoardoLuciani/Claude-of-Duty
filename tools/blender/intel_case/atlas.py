@@ -7,16 +7,16 @@ import bpy
 WIDTH, HEIGHT = 512, 256
 # sRGB tint, roughness, metalness, RMS-scale grain in code values.
 SWATCHES = {
-    'polymer': ((68, 87, 54), .68, .02, 5),
-    'edge': ((96, 109, 72), .60, .02, 5),
-    'rubber': ((40, 43, 41), .88, 0, 5),
-    'anodized': ((70, 77, 77), .50, .63, 6),
-    'bare': ((158, 159, 145), .42, .80, 6),
-    'latch': ((181, 108, 48), .49, .16, 6),
+    'polymer': ((68, 87, 54), .68, 0, 5),
+    'edge': ((96, 109, 72), .60, 0, 5),
+    'rubber': ((52, 55, 53), .88, 0, 5),
+    'anodized': ((56, 60, 60), .50, 0, 6),
+    'bare': ((196, 196, 196), .42, 1, 6),
+    'latch': ((181, 108, 48), .49, 0, 6),
     'foam': ((55, 64, 57), .96, 0, 11),
-    'battery': ((130, 118, 88), .57, .11, 5),
-    'board': ((41, 84, 70), .61, .07, 4),
-    'chip': ((38, 45, 47), .67, .04, 6),
+    'battery': ((130, 118, 88), .57, 0, 5),
+    'board': ((41, 84, 70), .61, 0, 4),
+    'chip': ((50, 56, 58), .67, 0, 6),
     'wire': ((177, 124, 57), .63, 0, 5),
     'socket': ((180, 184, 166), .57, 0, 5),
 }
@@ -53,7 +53,8 @@ def material():
     ink = (215, 216, 192)
     charcoal = (40, 46, 39)
     amber = (205, 143, 60)
-    copper = (111, 124, 77)
+    copper = (111, 124, 77)  # traces under the solder mask
+    gold = (250, 224, 157)   # exposed plated pads
     tile = 'polymer'
 
     def rect(x, y, w, h, rgb, noise=1, rough=.62, metal=0):
@@ -103,13 +104,13 @@ def material():
     rect(0, 0, 208, 134, (45, 89, 74), 5, .62)
     for i in range(8):
         x, y = 14 + i * 6, 20 + i * 4
-        rect(x, y, 94, 1, copper, 2, .48, .25)
-        rect(x, y, 1, 92-y, copper, 2, .48, .25)
-        rect(x - 1, 91, 3, 3, amber, 2, .46, .43)
+        rect(x, y, 94, 1, copper, 2, .48)
+        rect(x, y, 1, 92-y, copper, 2, .48)
+        rect(x - 1, 91, 3, 3, gold, 2, .46, 1)
     for i in range(9):
         x, y = 162 + i * 4, 29 + 4 * i
-        rect(x, y, 1, 112 - y, copper, 2, .48, .25)
-        rect(99, y, x-99, 1, copper, 2, .48, .25)
+        rect(x, y, 1, 112 - y, copper, 2, .48)
+        rect(99, y, x-99, 1, copper, 2, .48)
         rect(x-1, 111, 3, 3, amber, 2, .46, .43)
     for x in (9, 193):
         for y in (9, 118):
@@ -119,7 +120,7 @@ def material():
     rect(96, 38, 47, 26, (40, 77, 61))
     for y in (70, 79, 88, 97):
         for x in (101, 118, 135, 149):
-            rect(x, y, 11, 4, copper, 2, .44, .42)
+            rect(x, y, 11, 4, copper, 2, .44)
             rect(x + 2, y - 1, 7, 6, charcoal)
     text(22, 7, 'BUS A / MK-IV')
     text(18, 114, 'SIGNAL CONTROL / R04')

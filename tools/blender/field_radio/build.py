@@ -25,13 +25,13 @@ GLYPHS = dict(zip('ACDEFILNOPRTU0124-/', '''
 # and metalness are linear. Coated metal stays dielectric until paint wears off.
 SWATCHES = {
     'Polymer': ((74, 76, 49), .68, 0),
-    'Rubber': ((39, 42, 39), .89, 0),
-    'Recess': ((21, 26, 25), .86, 0),
-    'Anodized': ((103, 108, 108), .35, .78),
-    'Fastener': ((133, 136, 131), .47, .86),
+    'Rubber': ((53, 55, 53), .89, 0),
+    'Recess': ((46, 48, 48), .86, 0),
+    'Anodized': ((66, 71, 71), .35, 0),
+    'Fastener': ((196, 196, 196), .47, 1),
     'Orange': ((180, 69, 31), .71, 0),
     'Pointer': ((189, 184, 150), .63, 0),
-    'Gasket': ((47, 48, 36), .57, 0),
+    'Gasket': ((53, 54, 47), .57, 0),
 }
 
 
@@ -73,7 +73,7 @@ def atlases(out):
                 rub = rubbed * max(0, math.sin(x * .85 + y * .59) + .18) * rng.uniform(3, 16)
                 grain = rng.uniform(-4, 4) + math.sin(x * 1.4 + y * .8) * .9 + rub
                 if 25 < y < 44 and abs(x) < 17:
-                    rgb, rough = (38, 43, 38), .83
+                    rgb, rough = (52, 55, 52), .83
                     row = int((y - 26) // 3.15)
                     dx = (x + (row % 2) * 1.45 + 1.45) % 2.90 - 1.45
                     dy = (y - 26) % 3.15 - 1.58

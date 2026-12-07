@@ -6,10 +6,14 @@ in the right hand's local space. Gameplay samples the guide and controls time.
 import bpy
 import json
 import math
+import sys
 from pathlib import Path
 from mathutils import Vector, Euler, Matrix
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / 'tools/blender'))
+from reflectance import srgb_from_linear
+
 ASSET = ROOT / '.cache/blender/player/arms/player-arms.blend'
 GLB = ROOT / 'public/models/player/bandage.glb'
 GUIDE = ROOT / 'src/weapons/bandage-path.ts'
@@ -50,13 +54,12 @@ weave = np.sin(xx * math.tau / 15) * np.cos(yy * math.tau / 17)
 # Selvedge threads and slight longitudinal staining make three adjacent laps
 # legible at first-person distance, instead of one smooth plaster cylinder.
 edge = np.exp(-((xx - 15) / 7)**2) + np.exp(-((xx - 240) / 7)**2)
-base = (.70 + .13 * weave + .035 * np.sin(yy * math.tau / 64)) * (1 - .20 * edge)
+base = (.67 + .065 * weave + .025 * np.sin(yy * math.tau / 64)) * (1 - .12 * edge)
 def packed_image(name, rgb, noncolor=False):
     image = bpy.data.images.new(name, width=n, height=n)
-    if noncolor:
-        image.colorspace_settings.name = 'Non-Color'
+    image.colorspace_settings.name = 'Non-Color' if noncolor else 'sRGB'
     rgba = np.ones((n, n, 4), np.float32)
-    rgba[:, :, :3] = rgb
+    rgba[:, :, :3] = rgb if noncolor else srgb_from_linear(rgb)
     image.pixels.foreach_set(rgba.ravel())
     image.filepath_raw = str(ROOT / f'.cache/blender/player/arms/{name}.png')
     image.file_format = 'PNG'
@@ -196,11 +199,11 @@ for i in range(SEGMENTS):
         faces.extend([(v, v+1, v+LANES), (v+1, v+LANES+1, v+LANES)])
 wrap = mesh('Bandage_wrap', verts, faces, uv, mat)
 # Wound roll: cylindrical textile plus separately shaded, hollow end faces.
-# Dark spiral shadows make it read as gauze paid off a core, not a solid can.
+# Slight fibre-density variation across the compressed end grain.
 xx0, yy0 = (xx - n/2) / (n/2), (yy - n/2) / (n/2)
 radius_uv = np.sqrt(xx0*xx0 + yy0*yy0)
 spiral = np.sin(35 * radius_uv + np.arctan2(yy0, xx0) * 2)
-coil = np.clip((.69 + .11 * spiral) * (1 - .20 * np.exp(-((radius_uv-.20)/.06)**2)), .35, .88)
+coil = np.clip((.64 + .065 * spiral) * (1 - .12 * np.exp(-((radius_uv-.20)/.06)**2)), .45, .82)
 coil_image = packed_image('Bandage_coil', coil[:, :, None] * np.array([.86, .82, .73]))
 cap_mat = material('Bandage_spiral_coil', (.58, .49, .37, 1), coil_image, .94)
 verts, faces, uv = [], [], []

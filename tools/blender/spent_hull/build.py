@@ -13,10 +13,11 @@ SIDES = 24
 # In-game visual proportions from the M590 insertion mesh, not physical specifications.
 RADIUS_SCALE = .00495 / 11.05
 LENGTH_SCALE = .045 / 70
-# Scene-linear vertex albedos; wear and burnish modulate these below.
-RED = (.19, .015, .012)
-BRASS = (.38, .205, .060)
-PRIMER = (.39, .32, .21)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reflectance import BRASS, STEEL
+
+# Scene-linear dyed plastic; the interior has actual soot staining.
+RED = (.27, .025, .019)
 
 
 def build_hull():
@@ -122,15 +123,12 @@ def build_hull():
                 strength -= scorch * .6
                 tone, metal, rough = RED, 0, .61 + scorch * .6 - rib * .33
             else:
-                tone = PRIMER if finish in ('strike', 'primer') else BRASS
+                tone = STEEL if finish in ('strike', 'primer') else BRASS
+                strength, metal = 1, 1
                 if finish == 'brass':
-                    strength, rough = (.65, .48) if idx in groove else (.92, .37)
-                    if idx in rim or idx in rim_top:
-                        strength, rough = 1.10, .29
+                    rough = .48 if idx in groove else .29 if idx in rim or idx in rim_top else .37
                 else:
-                    strength, rough = {'strike': (.43, .60), 'primer': (.93, .41),
-                                       'base': (1, .34)}[finish]
-                metal = 1
+                    rough = {'strike': .60, 'primer': .41, 'base': .34}[finish]
             color.data[i].color = (*(v * (strength + fleck) for v in tone), 1)
             pbr.data[i].vector = (metal, rough + fleck)
 
