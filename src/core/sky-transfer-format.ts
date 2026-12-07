@@ -51,19 +51,21 @@ export function readTransfer(bytes: Uint8Array): TransferField {
       read(Uint8Array, n * TILES),
       read(Uint8Array)
     );
-  const count = n * LOBES;
-  let live = 0;
-  for (let j = 0; j < count; j++) if (packed[4 * count + j] | packed[5 * count + j]) live++;
-  for (let c = 0; c < 6; c++) {
-    let used = 0,
-      empty = live;
-    for (let j = 0; j < count; j++) {
-      const slot = c >= 4 ? j : packed[4 * count + j] | packed[5 * count + j] ? used++ : empty++;
-      sky[6 * j + c] = packed[c * count + slot];
-    }
+  const count = n * LOBES,
+    words = new Uint16Array(sky.buffer),
+    low = packed.subarray(4 * count, 5 * count),
+    high = packed.subarray(5 * count);
+  // Direction and area planes store live lobes first; weights remain in receiver order.
+  let used = 0,
+    empty = 0;
+  for (let j = 0; j < count; j++) if (low[j] | high[j]) empty++;
+  for (let j = 0; j < count; j++) {
+    const weight = low[j] | (high[j] << 8),
+      slot = weight ? used++ : empty++;
+    words[3 * j] = packed[slot] | (packed[count + slot] << 8);
+    words[3 * j + 1] = packed[2 * count + slot] | (packed[3 * count + slot] << 8);
+    words[3 * j + 2] = weight << 5;
   }
-  const words = new Uint16Array(sky.buffer);
-  for (let j = 2; j < words.length; j += 3) words[j] <<= 5;
   let key = 0;
   const keys = keyDeltas.map((delta): number => (key += delta));
   return {
