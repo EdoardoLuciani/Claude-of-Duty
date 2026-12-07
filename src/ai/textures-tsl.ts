@@ -29,16 +29,9 @@ import { soldierSurface } from './soldier.ts';
 import type { VariantName } from './soldier.ts';
 import { soldierTextureArray } from './texture-array.ts';
 
-export interface CamoStats {
-  mean: number;
-  min: number;
-  max: number;
-  sd: number;
-}
 interface SoldierManifest {
   sets: string[];
   details: string[];
-  camoStats: Record<string, CamoStats>;
 }
 interface SoldierTextureSet {
   albedo: Texture;
@@ -62,8 +55,6 @@ export interface SoldierMaterialOptions {
 
 /** Committed procedural GLB maps, no WebGL material or shader dependency. */
 export class SoldierMaterialsNode {
-  declare camoStats: Record<string, CamoStats>;
-
   static async fromCache({
     base = 'models/proc',
     anisotropy = 8,
@@ -91,7 +82,7 @@ export class SoldierMaterialsNode {
         details[name] = await load(`ai-detail-${name}`, false);
       })
     );
-    const library = new SoldierMaterialsNode(manifest.camoStats);
+    const library = new SoldierMaterialsNode();
     const names = Object.keys(sets);
     library.layers = new Map([...names, 'glass'].map((name, i): [string, number] => [name, i]));
     const maps = (field: keyof SoldierTextureSet): (Texture | null)[] => [
@@ -125,10 +116,6 @@ export class SoldierMaterialsNode {
   layers: Map<string, number> = new Map();
   surfaceTables: DataTexture[] = [];
   arrays: Record<'albedo' | 'orm' | 'normal' | 'detail', DataArrayTexture> | null = null;
-
-  constructor(camoStats: Record<string, CamoStats> = {}) {
-    this.camoStats = camoStats;
-  }
 
   /** One opaque material per variant; every triangle selects its authored finish. */
   soldier(name: VariantName, slots: readonly string[]): MeshStandardNodeMaterial {

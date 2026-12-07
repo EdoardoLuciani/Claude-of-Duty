@@ -262,16 +262,6 @@ export class AiSystem {
       this._loadedVariants.set(name, rec);
       console.info(`[ai] model "${name}" ${rec.stats.triangles | 0} tris loaded from GLB`);
     }
-    // The albedo budget is only real if it is measured. Print what every camo
-    // bake actually landed on, so a drift out of 0.09-0.32 is visible in the
-    // capture log instead of only in the critic's histogram.
-    for (const k in this.materials.camoStats) {
-      const s = this.materials.camoStats[k];
-      console.info(
-        `[ai] camo ${k}: map mean ${s.mean.toFixed(3)} ` +
-          `range ${s.min.toFixed(3)}-${s.max.toFixed(3)} sd ${s.sd.toFixed(3)}`
-      );
-    }
 
     // Validate/import navigation and warm character shaders before control is
     // handed to the player. Missing or incompatible cooked data fails boot;

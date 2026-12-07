@@ -244,8 +244,7 @@ function bakeDetail(
 /**
  * Two-scale blotch camouflage in the spirit of Multicam / MARPAT.
  *
- * Five tonal families spanning 0.09-0.32 linear. The MACRO field decides which
- * family a texel belongs to at 0.2-0.4 m; the fine 3 cm dot layer only modulates
+ * The macro field selects a family at 0.2-0.4 m; the fine 3 cm dot layer only modulates
  * the chosen family by ±18 %. That ratio is the whole point: at 25 m the dot
  * layer mips away and what is left is still a blotch pattern with real value
  * contrast, instead of the flat tan a single high-frequency dot field averages
@@ -335,7 +334,6 @@ function garmentRelief(nz: TileNoise, u: number, v: number): number {
 }
 
 type CamoConfig = (typeof CAMO)[keyof typeof CAMO];
-const lum3 = (r: number, g: number, b: number): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
 function camoTexel(nz: TileNoise, cfg: CamoConfig, u: number, v: number, out: Texel): void {
   const M = cfg.macro;
@@ -383,7 +381,6 @@ export class SoldierMaterials {
   _disposables: THREE.DataTexture[] = [];
   sets: Record<string, TextureSet> = {};
   details!: Record<string, THREE.DataTexture>;
-  camoStats!: Record<string, { mean: number; sd: number; min: number; max: number }>;
   bakeMs!: number;
   /**
    * @param rng   deterministic Rng
@@ -393,39 +390,18 @@ export class SoldierMaterials {
     const size = opts.size ?? 512;
     const aniso = opts.anisotropy ?? 8;
     this.details = {};
-    this.camoStats = {};
     const nz = new TileNoise(rng.fork());
     const t0 = performance.now();
 
     // ---- camouflage cloth, one bake per pattern ------------------------
     for (const name of opts.camo ?? ['arid', 'woodland']) {
       const cfg = hasOwn(CAMO, name) ? CAMO[name] : CAMO.arid;
-      let s = 0;
-      let s2 = 0;
-      let mn = Infinity;
-      let mx = -Infinity;
-      let n = 0;
       this.sets[`camo_${name}`] = bake(
         size,
-        (u, v, out): void => {
-          camoTexel(nz, cfg, u, v, out);
-          const l = lum3(out.r, out.g, out.b);
-          s += l;
-          s2 += l * l;
-          n++;
-          if (l < mn) mn = l;
-          if (l > mx) mx = l;
-        },
+        (u, v, out): void => camoTexel(nz, cfg, u, v, out),
         aniso,
         0.9
       );
-      const mean = s / n;
-      this.camoStats[name] = {
-        mean,
-        sd: Math.sqrt(Math.max(0, s2 / n - mean * mean)),
-        min: mn,
-        max: mx,
-      };
     }
 
     // ---- cordura nylon: webbing, pouches, boot uppers, gloves ----------
