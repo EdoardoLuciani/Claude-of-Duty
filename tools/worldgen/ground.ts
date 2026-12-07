@@ -118,8 +118,7 @@ export function buildGround(A: Assembler): void {
   }
 
   // Small loose stones at the street and alley material seams.
-  for (const [name, x, z, yaw, scale, grime] of GROUND_STONES)
-    A.put(name, x, seatY(x, z), z, yaw, scale, [1, grime, 1]);
+  for (const [name, x, z, yaw, scale] of GROUND_STONES) A.put(name, x, seatY(x, z), z, yaw, scale);
 
   // ------------------------------------------------------------ covers --
   // manholes and gully gratings

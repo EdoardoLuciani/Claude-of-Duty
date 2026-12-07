@@ -8,7 +8,6 @@ export interface RectXZ {
   z0: number;
   z1: number;
 }
-export type InstanceMasks = [number, number, number];
 /** One vertex handed to a mask painter. Reused across vertices: never retain it. */
 interface MaskSample {
   x: number;
@@ -24,7 +23,7 @@ export type MaskPainter = (vertex: MaskSample) => void;
 export interface AssemblyOptions {
   /** Render-only; defaults to the geometry's `userData.visualOnly` mark. */
   visualOnly?: boolean;
-  masks?: InstanceMasks;
+  masks?: [wear: number, grime: number, ao: number];
   paint?: MaskPainter;
 }
 export interface WallOpening {
