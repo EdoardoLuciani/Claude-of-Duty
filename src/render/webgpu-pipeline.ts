@@ -208,6 +208,10 @@ export function createWorldViewPipeline(
     aoPass = ao(prePass.getTextureNode('depth'), normals, camera);
     // Keep the existing half-resolution AO budget after the upstream sampling fix.
     aoPass.resolutionScale = 0.5;
+    // Half the horizon steps; with world TAA, rotate the sampling phase per
+    // frame so the resolve averages the phases.
+    aoPass.samples.value = 8;
+    aoPass.useTemporalFiltering = taa;
     aoBlur = createAoBilateralBlur(
       aoPass.getTextureNode(),
       linearDepth,
