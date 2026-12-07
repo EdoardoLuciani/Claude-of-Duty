@@ -101,5 +101,8 @@ bundles. Compare physical payloads separately from expected hash changes. Other
 model families retain their own pipelines. See [ARCHITECTURE.md](../../ARCHITECTURE.md)
 for runtime contracts.
 
+Use `bun tests/e2e/sky-reference.ts` to check the exported transfer against independent
+diffuse paths on the native renderer. A codec change needs an asset rebuild, not a new trace.
+
 The sky and solar visibility structures are cold-bake scratch only; they are not
 shipped or loaded by the game.

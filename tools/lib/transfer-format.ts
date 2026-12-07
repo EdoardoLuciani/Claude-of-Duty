@@ -2,8 +2,13 @@ import { createHash } from 'node:crypto';
 
 import { isRecord } from '../../src/core/guards.ts';
 import {
-  PATCHES,
-  WORDS,
+  CORRECTION_SHIFTS,
+  FIELD_MASK,
+  predictCenter,
+  SYNTHESIS_WEIGHTS,
+  TILES,
+} from '../../src/core/sky-transfer-bounce.ts';
+import {
   readTransfer,
   HEADER,
   VERSION,
@@ -76,6 +81,25 @@ function columns(
   for (let c = 0; c < stride; c++) for (let i = 0; i < n; i++) out[c * n + i] = raw[i * stride + c];
   return out;
 }
+// One byte per predicted-centre delta, one byte per mask, then only the marked corrections.
+function packBounce(codes: Uint32Array): [Uint8Array, Uint8Array, Uint8Array] {
+  const deltas = new Uint8Array(codes.length),
+    masks = new Uint8Array(codes.length),
+    detail: number[] = [];
+  for (let i = 0; i < codes.length; i++) {
+    const word = codes[i],
+      d = (word & FIELD_MASK) - predictCenter(codes, i);
+    deltas[i] = (d << 1) ^ (d >> 31);
+    for (let k = 0; k < 4; k++) {
+      const q = (word >>> CORRECTION_SHIFTS[k]) & FIELD_MASK;
+      if (q) {
+        masks[i] |= 1 << k;
+        detail.push(q);
+      }
+    }
+  }
+  return [deltas, masks, Uint8Array.from(detail)];
+}
 export function writeTransfer(t: Transfer): Buffer {
   const metadata = Buffer.from(JSON.stringify(t.inputs)),
     n = t.keys.length;
@@ -133,9 +157,8 @@ export function writeTransfer(t: Transfer): Buffer {
     columns(t.clips, 12),
     t.origin,
     t.hours,
-    t.table,
+    t.weights,
     columns(t.gain, 2),
-    t.codes,
     t.keys.map((key, i): number => key - (i ? t.keys[i - 1] : 0)),
     columns(t.depth, 2),
     t.normals,
@@ -143,25 +166,31 @@ export function writeTransfer(t: Transfer): Buffer {
     columns(t.support, 2),
     packed,
     columns(t.scatter, t.scatter.length / n),
+    ...packBounce(t.codes),
   ]);
 }
 export function validateTransfer(bytes: Uint8Array, expected: TransferInputs): Transfer {
   const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const nodeBytes = 4 + 2 + 2 + 1 + 2 + 6 * LOBES + SCATTER_BYTES + 2 + PATCHES;
-  const sharedBytes = 12 + 4 * HOURS + 2 * HOURS * WORDS;
+  const nodeBytes = 4 + 2 + 2 + 1 + 2 + 6 * LOBES + SCATTER_BYTES + 2 + 2 * TILES;
+  const sharedBytes = 12 + 4 * HOURS + 2 * SYNTHESIS_WEIGHTS;
   check(
     bytes.length >= HEADER && b.toString('ascii', 0, 4) === 'SKYT' && b.readUInt32LE(4) === VERSION,
     'header'
   );
   const count = b.readUInt32LE(8),
-    meta = b.readUInt32LE(12);
+    meta = b.readUInt32LE(12),
+    fixed = HEADER + meta + sharedBytes + count * nodeBytes + 12 * b.readUInt32LE(16);
   check(
-    count > 0 &&
-      meta <= 4096 &&
-      bytes.length <= TRANSFER_LIMIT &&
-      HEADER + meta + sharedBytes + count * nodeBytes + 12 * b.readUInt32LE(16) === bytes.length,
+    count > 0 && meta <= 4096 && bytes.length <= TRANSFER_LIMIT && fixed <= bytes.length,
     'dimensions'
   );
+  const masks = b.subarray(fixed - count * TILES, fixed);
+  let size = fixed;
+  for (const mask of masks) {
+    check(mask < 16, 'correction mask');
+    for (let bits = mask; bits; bits &= bits - 1) size++;
+  }
+  check(size === bytes.length, 'dimensions');
   const field = readTransfer(bytes),
     { keys, hours, depth, surface, gain, sky } = field,
     n = keys.length,
@@ -176,10 +205,7 @@ export function validateTransfer(bytes: Uint8Array, expected: TransferInputs): T
     hours.every((h, i): boolean => h >= 0 && h <= 24 && (!i || h > hours[i - 1])),
     'clock'
   );
-  check(
-    field.table.every((w): boolean => w >= 0 && Number.isFinite(w)),
-    'bounce table'
-  );
+  check(field.weights.every(Number.isFinite), 'bounce decoder weights');
   const areas = new Uint16Array(sky.buffer),
     weights = new Float16Array(sky.buffer);
   for (let i = 0; i < n; i++) {
