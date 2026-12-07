@@ -1,0 +1,68 @@
+diff --git a/examples/jsm/tsl/display/TRAANode.js b/examples/jsm/tsl/display/TRAANode.js
+--- a/examples/jsm/tsl/display/TRAANode.js
++++ b/examples/jsm/tsl/display/TRAANode.js
+@@ -171,6 +171,9 @@
+ 		 * @type {PassTextureNode}
+ 		 */
+ 		this._textureNode = passTexture( this, this._resolveRenderTarget.texture );
++		this._textureNode.mergeable = false;
++		this._historyNode = texture( this._historyRenderTarget.texture );
++		this._historyNode.mergeable = false;
+ 
+ 		/**
+ 		 * Used to save the original/unjittered projection matrix.
+@@ -385,9 +388,14 @@
+ 		_quadMesh.render( renderer );
+ 		renderer.setRenderTarget( null );
+ 
+-		// update history
++		// Publish this resolve to consumers and keep it as next frame's history.
++		// Both colour targets resize together; the previous depth stays on its original owner.
+ 
+-		renderer.copyTextureToTexture( this._resolveRenderTarget.texture, this._historyRenderTarget.texture );
++		const resolved = this._resolveRenderTarget;
++		this._resolveRenderTarget = this._historyRenderTarget;
++		this._historyRenderTarget = resolved;
++		this._historyNode.value = resolved.texture;
++		this._textureNode.value = resolved.texture;
+ 
+ 		// Copy current depth to previous depth buffer
+ 
+@@ -401,7 +409,7 @@
+ 		if ( this._historyRenderTarget.height === size.height && this._historyRenderTarget.width === size.width ) {
+ 
+ 			const currentDepth = this.depthNode.value;
+-			renderer.copyTextureToTexture( currentDepth, this._historyRenderTarget.depthTexture );
++			renderer.copyTextureToTexture( currentDepth, this._previousDepthNode.value );
+ 
+ 		}
+ 
+@@ -442,8 +450,8 @@
+ 
+ 		}
+ 
+-		this._historyRenderTarget.depthTexture.format = this.depthNode.value.format;
+-		this._historyRenderTarget.depthTexture.type = this.depthNode.value.type;
++		this._previousDepthNode.value.format = this.depthNode.value.format;
++		this._previousDepthNode.value.type = this.depthNode.value.type;
+ 
+ 		if ( builder.context.velocity !== undefined ) {
+ 
+@@ -502,8 +510,6 @@
+ 
+ 		}, { velocityUV: 'vec2', textureSize: 'ivec2', return: 'float' } );
+ 
+-		const historyNode = texture( this._historyRenderTarget.texture );
+-
+ 		const resolve = Fn( () => {
+ 
+ 			const uvNode = uv();
+@@ -536,7 +542,7 @@
+ 			// sample the current and previous colors
+ 
+ 			const currentColor = this.beautyNode.sample( uvNode );
+-			const historyColor = historyNode.sample( historyUV );
++			const historyColor = this._historyNode.sample( historyUV );
+ 
+ 			// increase the weight towards the current frame under motion
+ 

@@ -287,6 +287,8 @@ without AO. The prepass packs positive view metres (red, for every depth consume
 only when AO needs them, signed view normals into one target; temporal velocity is a
 separate attachment. World beauty loads the prepass depth and uses the materials' normal
 depth tests; Temporal AA reads that depth after beauty, paired with prepass velocity.
+A Bun patch to the pinned Three TRAA addon alternates its two colour targets: the
+published fog input is also next frame’s history. Previous depth is still copied.
 `afterDepth` draws haze against current-frame depth; soft particles borrow it.
 Ammo pickups share one Blender-authored opaque instanced case and a separate
 runtime-owned glow ring. Instances keep stable slots; the world camera's layer-1
