@@ -47,19 +47,28 @@ function cones(t: TransferField, width: number, height: number): DataTexture {
   const out = halfPlane(t.keys.length * LOBES),
     words = new Uint16Array(t.sky.buffer),
     weights = new Float16Array(t.sky.buffer);
-  for (let i = 0; i < t.keys.length * LOBES; i++) {
-    const [x, y, z] = decodeOct(t.sky[i * 6], t.sky[i * 6 + 1]);
+  // Cones reuse the same two-byte directions. Project that finite domain once,
+  // not once per lobe, and leave zero-energy lobes zero in the upload plane.
+  const directions = new Float64Array(65536 * 3);
+  for (let key = 0; key < 65536; key++) {
+    const [x, y, z] = decodeOct(key & 255, key >>> 8);
     const elevation = Math.atan2(y, Math.hypot(x, z));
+    directions[3 * key] = Math.atan2(z, x) / (2 * Math.PI) + 0.5;
+    directions[3 * key + 1] = 0.5 + elevation / Math.PI;
+    directions[3 * key + 2] = 2 * Math.PI ** 2 * Math.max(0.01, Math.cos(elevation));
+  }
+  for (let i = 0; i < t.keys.length * LOBES; i++) {
+    const weight = coneWeight(weights, i);
+    if (weight === 0) continue;
+    const d = 3 * words[i * 3];
     const area = words[i * 3 + 1] * ((2 * Math.PI) / 65535);
     // Equivalent equirectangular texel area; keep the whole filter above the horizon.
-    const footprint = Math.sqrt(
-      (area * width * height) / (2 * Math.PI ** 2 * Math.max(0.01, Math.cos(elevation)))
-    );
+    const footprint = Math.sqrt((area * width * height) / directions[d + 2]);
     const lod = Math.max(0, Math.min(Math.log2(height / 2), Math.log2(Math.max(1, footprint))));
-    out[i * 4] = Math.atan2(z, x) / (2 * Math.PI) + 0.5;
-    out[i * 4 + 1] = Math.max(0.5 + 2 ** Math.ceil(lod - 1) / height, 0.5 + elevation / Math.PI);
+    out[i * 4] = directions[d];
+    out[i * 4 + 1] = Math.max(0.5 + 2 ** Math.ceil(lod - 1) / height, directions[d + 1]);
     out[i * 4 + 2] = lod;
-    out[i * 4 + 3] = coneWeight(weights, i);
+    out[i * 4 + 3] = weight;
   }
   return plane(out);
 }
