@@ -375,7 +375,7 @@ export class RenderSystem {
     this._staticCasters = casters;
   }
   setSkyTransfer(bytes: ArrayBuffer, inverse: Matrix4): void {
-    this.indirect.transfer = new SkyTransfer(bytes, inverse, this.ctx.get('sky'), this.renderer);
+    this.indirect.transfer = new SkyTransfer(bytes, inverse, this.ctx.get('sky'));
   }
   setEnvMap(texture: Texture): void {
     this.ctx.scene.environment = texture;

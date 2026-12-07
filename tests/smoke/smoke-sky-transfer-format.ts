@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
 import { isRecord } from '../../src/core/guards.ts';
-import type { BounceCodec } from '../../src/core/sky-transfer-bounce.ts';
+import { shapeDecoder, type BounceCodec } from '../../src/core/sky-transfer-bounce.ts';
 import { SCATTER_BINS, decodeScatter } from '../../src/core/sky-transfer-grid.ts';
 import { chartKey, HOURS } from '../../src/core/sky-transfer-grid.ts';
 import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
@@ -13,7 +13,7 @@ import {
   validateTransfer,
   writeTransfer,
 } from '../../tools/lib/transfer-format.ts';
-import { fitTransfer, shapeDecoder } from '../../tools/worldgen/transfer-codec.ts';
+import { fitTransfer } from '../../tools/worldgen/transfer-codec.ts';
 
 const root = resolve(import.meta.dirname, '../..');
 const directory = join(root, 'public/models/world/training');
@@ -29,6 +29,18 @@ const expected = transferInputs(
 const bytes = gunzipSync(readFileSync(join(directory, manifest.assets.sky)));
 const t = validateTransfer(bytes, expected);
 assert.deepEqual(writeTransfer(t), bytes, 'sided charts and clock payload round-trip');
+const padded = Buffer.alloc(bytes.length + 1);
+padded.set(bytes, 1);
+assert.deepEqual(
+  validateTransfer(padded.subarray(1), expected),
+  t,
+  'planes in an offset byte view'
+);
+assert.deepEqual(padded.subarray(1), bytes, 'reading deltas must not mutate the packed sky');
+assert.throws(
+  (): unknown => validateTransfer(Buffer.concat([bytes, Buffer.alloc(1)]), expected),
+  /dimensions/
+);
 assert.throws((): unknown => validateTransfer(bytes.subarray(0, -1), expected), /dimensions/);
 
 // Reference clock resolve: unit key, no sky radiance or key color.

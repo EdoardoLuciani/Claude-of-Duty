@@ -1,8 +1,14 @@
 import { Rng } from '../../src/core/rng.ts';
-import { BEND, centerRoot, SYNTHESIS_WEIGHTS, TILES } from '../../src/core/sky-transfer-bounce.ts';
+import {
+  BEND,
+  FIELD_MASK,
+  RAMP_SPAN,
+  centerRoot,
+  predictBands,
+  SYNTHESIS_WEIGHTS,
+  TILES,
+} from '../../src/core/sky-transfer-bounce.ts';
 import { HOURS } from '../../src/core/sky-transfer-grid.ts';
-
-type Weights = Float64Array | Float16Array;
 
 function mean4(x: Float32Array, i: number): number {
   return (x[i] + x[i + 1] + x[i + 2] + x[i + 3]) * 0.25;
@@ -19,25 +25,7 @@ export function encodeCenter(x: Float32Array, i: number, w: Float64Array): numbe
   }
   // Invert centerRoot with the rationalized quadratic root (stable near zero).
   z = Math.min(1, z);
-  return Math.round((126 * z) / (1 + BEND + Math.sqrt((1 + BEND) ** 2 - 4 * BEND * z)));
-}
-
-// Two neighbouring latent differences → four ReLUs → three detail bands.
-// The skip is the slope of a linear ramp; the network learns the departure from it.
-export function predictBands(
-  weights: Weights,
-  left: number,
-  right: number,
-  bands: Float64Array,
-  hidden: Float64Array
-): void {
-  const slope = (right - left) / 16;
-  bands[0] = 2 * slope;
-  bands[1] = bands[2] = slope;
-  for (let j = 0; j < 4; j++) {
-    const h = (hidden[j] = Math.max(0, weights[j] * left + weights[j + 4] * right));
-    for (let k = 0; k < 3; k++) bands[k] += h * weights[8 + k * 4 + j];
-  }
+  return Math.round((2 * FIELD_MASK * z) / (1 + BEND + Math.sqrt((1 + BEND) ** 2 - 4 * BEND * z)));
 }
 
 function haar(x: Float32Array, i: number, out: Float64Array): void {
@@ -89,7 +77,7 @@ export function learnTransform(
       predictBands(synthesis, left, right, pred, hidden);
       haar(x, i, target);
       for (let k = 0; k < 3; k++) pred[k] = (pred[k] - target[k]) * (k ? 0.5 : 1);
-      const ds = (2 * pred[0] + pred[1] + pred[2]) / 16;
+      const ds = (2 * pred[0] + pred[1] + pred[2]) / RAMP_SPAN;
       let dl = -ds,
         dr = ds;
       for (let j = 0; j < 4; j++) {

@@ -18,7 +18,7 @@ import {
   Vector3,
   Vector4,
   type ComputeNode,
-  Matrix4,
+  type Matrix4,
   type Node,
   type Renderer,
 } from 'three/webgpu';
@@ -97,7 +97,7 @@ function skyAccess(t: TransferField): Uint8Array {
 }
 
 const resolveSky = wgslFn(
-  `fn resolveSky(id:u32, cones:texture_2d<f32>, sky:texture_2d<f32>, filterSky:sampler, scatter:texture_2d<f32>, sectors:texture_2d<f32>, gains:texture_2d<f32>)->vec4f {
+  `fn resolveSky(id:u32, cones:texture_2d<f32>, sky:texture_2d<f32>, filterSky:sampler, scatter:texture_2d<f32>, sectors:texture_2d<f32>)->vec3f {
   var E=vec3f(0);
   for(var k=0u;k<${LOBES}u;k++) {
     let cone=textureLoad(cones, transferAddress(id*${LOBES}u+k),0);
@@ -107,8 +107,7 @@ const resolveSky = wgslFn(
     let weights=textureLoad(scatter,transferAddress(id*${SCATTER_BINS / 4}u+j),0);
     for(var k=0u;k<4u;k++){E+=weights[k]*textureLoad(sectors,vec2u(j*4u+k,0),0).rgb;}
   }
-  let g=textureLoad(gains,transferAddress(id/4u),0)[id%4u];
-  return vec4f(E,g*g);
+  return E;
 }`,
   [address]
 );
@@ -120,7 +119,6 @@ export class SkyTransfer {
   private readonly volume;
   private readonly cones;
   private readonly bounce;
-  private readonly gains;
   private readonly hours;
   private readonly left = uniform(0, 'int');
   private readonly resolved;
@@ -129,24 +127,21 @@ export class SkyTransfer {
   private readonly sectors = new StorageTexture(SCATTER_BINS + 1, 1);
   private readonly sectorKernel;
   private readonly inverse;
-  private readonly basis = uniform(new Vector4());
-  private readonly slopes = uniform(new Vector4());
+  private readonly basis = uniform(new Vector4(0, 0, 0, 0));
+  private readonly slopes = uniform(new Vector4(0, 0, 0, 0));
   readonly sun = uniform(new Vector3());
   private interval = -2;
   private revision = -1;
   private fraction = NaN;
 
-  constructor(bytes: ArrayBuffer, inverse: Matrix4, sky: SkySystem, renderer: Renderer) {
+  constructor(bytes: ArrayBuffer, inverse: Matrix4, sky: SkySystem) {
     const t = readTransfer(new Uint8Array(bytes)),
       n = t.keys.length;
     const local = inverse.clone();
     for (let j = 0; j < 3; j++) local.elements[12 + j] -= t.origin[j];
     this.inverse = uniform(local).setGroup(renderGroup);
-    this.hours = t.hours;
-    this.bounce = new BounceAtlas(t, renderer);
-    const gains = halfPlane(Math.ceil(n / 4));
-    gains.set(t.gain);
-    this.gains = plane(gains);
+    this.hours = t.hours.slice(); // Don't retain the inflated sky for its clock.
+    this.bounce = new BounceAtlas(t);
     const access = skyAccess(t);
     const grid = airGrid(t, access);
     const { data, mask } = makeChartIndex(t, access, grid.reach);
@@ -174,15 +169,17 @@ export class SkyTransfer {
       textureStore(
         this.resolved,
         transferTexel({ i: id }).toIVec2(),
-        resolveSky({
-          id,
-          cones: texture(this.cones),
-          sky: env,
-          filterSky: env,
-          scatter: texture(this.scatter),
-          sectors: texture(this.sectors),
-          gains: texture(this.gains),
-        }).toVec4()
+        vec4(
+          resolveSky({
+            id,
+            cones: texture(this.cones),
+            sky: env,
+            filterSky: env,
+            scatter: texture(this.scatter),
+            sectors: texture(this.sectors),
+          }).toVec3(),
+          1
+        )
       );
     })()
       .compute(n)
@@ -192,7 +189,7 @@ export class SkyTransfer {
       this.resolved,
       this.sectors,
       grid,
-      (at): Node<'float'> => this.bounce.sample(at, this.left, this.basis, this.slopes),
+      (id): Node<'float'> => this.bounce.sample(id, this.left, this.basis, this.slopes),
       this.sun
     );
     this.local = new LocalSkyProbes(this, sky);
@@ -212,19 +209,6 @@ export class SkyTransfer {
     }
     const changed = j !== this.interval;
     this.interval = j;
-    // The weighted harmonic mean of adjacent secants, scaled to this
-    // interval's width. Only the numerator differences depend on the receiver.
-    if (changed && j > 1 && j < HOURS - 1) {
-      const a = h[j - 1] - h[j - 2],
-        b = h[j] - h[j - 1],
-        c = h[j + 1] - h[j];
-      this.slopes.value.set(
-        ((2 * b + a) * a) / (3 * (a + b) * b),
-        (b + 2 * a) / (3 * (a + b)),
-        (2 * c + b) / (3 * (b + c)),
-        ((c + 2 * b) * c) / (3 * (b + c) * b)
-      );
-    }
     const u = j < 0 ? 0 : (hour - h[j - 1]) / (h[j] - h[j - 1]);
 
     const { color: c, intensity } = sky.sunLight;
@@ -238,24 +222,46 @@ export class SkyTransfer {
       (intensity > 0 && Math.abs(u - this.fraction) >= 0.005);
     const work = this.dispatch;
     work.length = 0;
+    const expansion = this.bounce.expansion;
+    if (expansion) work.push(expansion);
     const skyChanged = this.revision !== sky.envRevision;
     if (skyChanged) {
       this.revision = sky.envRevision;
       work.push(this.sectorKernel, this.skyKernel);
     }
     const dirty = skyChanged || liveChanged || (changed && intensity > 0);
-    if (dirty) {
-      const blend = u * u * (3 - 2 * u);
+    if (changed || dirty) {
       this.left.value = Math.max(0, j - 1);
-      if (j < 0) this.basis.value.set(0, 0, 0, 0);
-      else if (j === 1 || j === HOURS - 1) this.basis.value.set(1 - u, u, 0, 0);
-      else this.basis.value.set(1 - blend, blend, u * (1 - u) ** 2, -u * u * (1 - u));
+      if (j > 1 && j < HOURS - 1) {
+        const a = h[j - 1] - h[j - 2],
+          b = h[j] - h[j - 1],
+          c = h[j + 1] - h[j],
+          blend = u * u * (3 - 2 * u);
+        this.basis.value.set(1 - blend, blend, u * (1 - u) ** 2, -u * u * (1 - u));
+        // Weighted harmonic secants, scaled to this interval's width.
+        this.slopes.value.set(
+          ((2 * b + a) * a) / (3 * (a + b) * b),
+          (b + 2 * a) / (3 * (a + b)),
+          (2 * c + b) / (3 * (b + c)),
+          ((c + 2 * b) * c) / (3 * (b + c) * b)
+        );
+      } else {
+        this.basis.value.set(j < 0 ? 0 : 1 - u, u, 0, 0);
+        this.slopes.value.setScalar(0);
+      }
+    }
+    if (dirty) {
       beam.set(r, g, b);
       this.fraction = u;
       work.push(this.volume.copy, this.volume.kernel);
     }
     this.local.prepare(work, sky, dirty);
     if (work.length) void renderer.compute(work);
+    if (expansion) {
+      expansion.dispose(); // Submitted ahead of its first consumer; never run on a seek.
+      this.bounce.expansion = null;
+      work.length = 0;
+    }
   }
   sample(position: Node<'vec3'>, normal: Node<'vec3'>, ambient: Node<'vec3'>): Node<'vec4'> {
     const air = texture3D(this.volume.atlas);
@@ -296,6 +302,6 @@ export class SkyTransfer {
     this.sectors.dispose();
     this.scatter.dispose();
     this.bounce.dispose();
-    for (const texture of [this.chart, this.cones, this.gains, this.resolved]) texture.dispose();
+    for (const texture of [this.chart, this.cones, this.resolved]) texture.dispose();
   }
 }

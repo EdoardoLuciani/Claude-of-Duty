@@ -162,7 +162,7 @@ export class TransferVolume {
     field: StorageTexture,
     sectors: StorageTexture,
     grid: ReturnType<typeof airGrid>,
-    bounce: (at: Node<'ivec2'>) => Node<'float'>,
+    bounce: (id: Node<'uint'>) => Node<'float'>,
     sun: Node<'vec3'>
   ) {
     const { ids, w, h, d, origin } = grid;
@@ -192,11 +192,9 @@ export class TransferVolume {
             .toInt()
             .add(d)
         );
-      const sky = textureLoad(texture(field), a);
-      // Keep the receiver's gain² in FP32; even very dim days use the full
-      // normalized range in the byte clock atlas. Air can reuse the
-      // finished surface without sampling a 3D texture it is also writing.
-      const lit = vec4(sky.rgb.add(sun.mul(sky.a.mul(bounce(a)))), 1).toVar();
+      const sky = textureLoad(texture(field), a).rgb;
+      // Air reads the lit surface without sampling the 3D texture it is writing.
+      const lit = vec4(sky.add(sun.mul(bounce(i))), 1).toVar();
       textureStore(atlas, p, lit);
       textureStore(this.surface, a, lit);
     })()
