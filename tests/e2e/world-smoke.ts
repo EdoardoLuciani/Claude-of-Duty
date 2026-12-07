@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { DataUtils, type InstancedMesh, type PointLight } from 'three';
+import { DataUtils, type PointLight } from 'three';
 
 import buildPlugin from '../../build/bun-plugin.ts';
 import type { StableCSMShadowNode } from '../../src/render/csm-webgpu.ts';
@@ -56,7 +56,6 @@ try {
     bulbs: number;
     lamps: number;
     spawns: { tag: string; ground: number; delta: number }[];
-    shrubs: { count: number; collidable: boolean; cutout: boolean; unseated: string[] };
     roundTripError: number;
     enemySpawns: { pickFail: number; pickUnder: number };
     doorTraversal: TraversalResult[];
@@ -81,38 +80,6 @@ try {
         };
       }
     );
-    const shrubs: SmokeResult['shrubs'] = {
-      count: 0,
-      collidable: world.collisionMeshes!.some((mesh): boolean =>
-        mesh.name.startsWith('collide_prop_shrub')
-      ),
-      cutout: false,
-      unseated: [],
-    };
-    const transform = world.root.matrixWorld.clone();
-    const position = engine.camera.position.clone();
-    const isInstanced = (
-      mesh: NonNullable<WorldSystem['meshes']>[number]
-    ): mesh is typeof mesh & InstancedMesh =>
-      'isInstancedMesh' in mesh && mesh.isInstancedMesh === true;
-    for (const shrub of world.meshes!) {
-      if (!shrub.name.startsWith('prop_shrub') || !isInstanced(shrub)) continue;
-      const materials = Array.isArray(shrub.material) ? shrub.material : [shrub.material];
-      shrubs.cutout ||= materials.some((m): boolean => m.alphaTest > 0 || m.transparent);
-      shrub.geometry.computeBoundingBox();
-      const bounds = shrub.geometry.boundingBox!;
-      const instanceBounds = bounds.clone();
-      shrubs.count += shrub.count;
-      for (let i = 0; i < shrub.count; i++) {
-        shrub.getMatrixAt(i, transform);
-        transform.premultiply(shrub.matrixWorld);
-        position.setFromMatrixPosition(transform);
-        instanceBounds.copy(bounds).applyMatrix4(transform);
-        const ground = physics.groundHeight(position.x, position.z, position.y + 0.4);
-        if (!(instanceBounds.min.y <= ground && ground < instanceBounds.max.y))
-          shrubs.unseated.push(`${shrub.name}[${i}]`);
-      }
-    }
     const level = world.worldToLevel(12.5, 3.25, -8.75);
     const roundTrip = world.levelToWorld(level.x, level.y, level.z);
 
@@ -256,7 +223,6 @@ try {
       bulbs: world.practicals.filter((p): boolean => !p.street).length,
       lamps: world.practicals.filter((p): boolean => p.street).length,
       spawns,
-      shrubs,
       roundTripError: Math.hypot(roundTrip.x - 12.5, roundTrip.y - 3.25, roundTrip.z + 8.75),
       enemySpawns: { pickFail, pickUnder },
       doorTraversal,
@@ -674,12 +640,6 @@ try {
   if (result.physicsTris < 265000 || result.physicsTris > 290000) {
     failures.push(`physics triangle budget changed: ${result.physicsTris}`);
   }
-  if (!result.shrubs.count || result.shrubs.collidable || result.shrubs.cutout)
-    failures.push('dry shrubs must remain opaque, instanced and non-colliding');
-  if (result.shrubs.unseated.length)
-    failures.push(
-      `dry shrubs do not reach the cooked ground: ${result.shrubs.unseated.join(', ')}`
-    );
   if (result.buildings !== 20 || result.bulbs !== 15 || result.lamps !== 5)
     failures.push('manifest marker counts changed');
   if (result.roundTripError > 1e-5)

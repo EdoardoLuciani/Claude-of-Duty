@@ -1119,10 +1119,10 @@ function shrub(r: Rng): THREE.BufferGeometry {
   const tints: number[] = [];
   const indices: number[] = [];
   const up = new THREE.Vector3(0, 1, 0);
-  const bark = new THREE.Color().setRGB(0.48, 0.49, 0.47);
-  const twig = new THREE.Color().setRGB(0.65, 0.66, 0.55);
-  const sage = new THREE.Color().setRGB(0.4, 0.79, 0.78);
-  const straw = new THREE.Color().setRGB(0.88, 0.84, 0.61);
+  const bark = new THREE.Color(0.48, 0.49, 0.47);
+  const twig = new THREE.Color(0.65, 0.66, 0.55);
+  const sage = new THREE.Color(0.4, 0.79, 0.78);
+  const straw = new THREE.Color(0.88, 0.84, 0.61);
   const vertex = (p: THREE.Vector3, tint: THREE.Color): number => {
     const i = positions.length / 3;
     positions.push(p.x, p.y, p.z);
@@ -1187,6 +1187,25 @@ function shrub(r: Rng): THREE.BufferGeometry {
     }
   }
 
+  // Leaves alternate sides along a twig, fanned around its heading.
+  function leaves(
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    ts: number[],
+    angle: number,
+    spread: [number, number],
+    lift: [number, number],
+    maxLength: number
+  ): void {
+    for (const [j, t] of ts.entries())
+      leaf(
+        from.clone().lerp(to, t),
+        angle + (j % 2 ? -1 : 1) * r.range(...spread),
+        r.range(...lift),
+        r.range(0.07, maxLength)
+      );
+  }
+
   const crown = new THREE.Vector3(0.017, 0.145, -0.01);
   // Bury the taproot below the lowest ground at the existing placement datums.
   shoot(
@@ -1209,26 +1228,12 @@ function shrub(r: Rng): THREE.BufferGeometry {
       a
     );
     // Two small bursts of leaves with a bare interval along the twig.
-    for (const [j, t] of [0.27, 0.38, 0.66, 0.76, 0.86].entries()) {
-      const base = knee.clone().lerp(end, t);
-      leaf(
-        base,
-        a + (j % 2 ? -1 : 1) * r.range(0.8, 1.9),
-        r.range(-0.15, 0.9),
-        r.range(0.07, 0.145)
-      );
-    }
+    leaves(knee, end, [0.27, 0.38, 0.66, 0.76, 0.86], a, [0.8, 1.9], [-0.15, 0.9], 0.145);
     if (i % 2 === 0) {
       const b = a - r.range(0.5, 1.1);
       const fork = at(b, r.range(0.21, 0.31), knee.y + r.range(0.03, 0.12));
       shoot([knee, fork], [0.009], b);
-      for (let j = 0; j < 3; j++)
-        leaf(
-          knee.clone().lerp(fork, 0.4 + j * 0.25),
-          b + (j % 2 ? -1 : 1) * r.range(0.5, 1.6),
-          r.range(-0.24, 0.6),
-          r.range(0.07, 0.12)
-        );
+      leaves(knee, fork, [0.4, 0.65, 0.9], b, [0.5, 1.6], [-0.24, 0.6], 0.12);
     }
   }
 
@@ -1237,7 +1242,7 @@ function shrub(r: Rng): THREE.BufferGeometry {
   g.setAttribute(WORLD_BATCH_TINT, new THREE.Float32BufferAttribute(tints, 3));
   g.setIndex(indices);
   g.computeVertexNormals();
-  fillMasks(g, 0.12, 0.08, 0);
+  fillMasks(g, 0.12, 0.08);
   return g;
 }
 
@@ -1456,7 +1461,7 @@ export function registerProps(A: Assembler, batchVisual?: ReadonlySet<string>): 
   const palm = palmTree(R('palm_trunk'));
   P('palm_trunk', 'wood_dark', palm, { skirt: 0.57, chunk: false });
   P('palm_frond', 'foliage', palmFrond(R('palm_frond'), 2.7), { chunk: false });
-  P('shrub', 'dry_shrub', shrub(R('shrub')), { visualOnly: true });
+  P('shrub', 'dry_shrub', shrub(R('shrub')));
   P('weeds', 'foliage', weedTuft(R('weeds')), { maxDist: 40 });
   P('planter', 'concrete_prop', planter(), { skirt: 0.33 });
 
