@@ -1,58 +1,83 @@
-import { float, screenCoordinate, select, vec2, vec4 } from 'three/tsl';
-import {
-  FloatType,
-  RenderPipeline,
-  RenderTarget,
-  WebGPUBackend,
-  WebGPURenderer,
-} from 'three/webgpu';
+import { float, screenCoordinate, select, uniform, vec2, vec4 } from 'three/tsl';
+import { FloatType, RenderPipeline, RenderTarget } from 'three/webgpu';
 
-import { createBloom } from '../../src/render/bloom-webgpu.ts';
+import { createGlare } from '../../src/render/bloom-webgpu.ts';
+import { createWebGpuRenderer } from '../../src/render/webgpu-device.ts';
 
-/** Sample the real bloom pass in linear space with a small round highlight,
- * away from the centre of the mip bins. No scene lighting or tone mapping. */
-export async function measureBloom(): Promise<{
-  peak: number;
-  rings: { mean: number; angularVariation: number }[];
-}> {
+interface GlareRing {
+  angle: number;
+  perSteradian: number;
+  angularVariation: number;
+}
+
+/** Sample the full linear PSF with a small round source off the mip bin centres. */
+export async function measureGlare(): Promise<
+  {
+    gain: number;
+    energyRatio: number;
+    core: number;
+    rings: GlareRing[];
+  }[]
+> {
   const size = 512;
   const x = 253,
     y = size / 2 - 0.5;
-  const renderer = new WebGPURenderer();
+  const renderer = await createWebGpuRenderer(document.createElement('canvas'));
   renderer.setSize(size, size);
-  await renderer.init();
-  if (!(renderer.backend instanceof WebGPUBackend)) throw Error('bloom probe requires WebGPU');
   const centre = vec2(x + 0.5, size / 2);
-  const circle = screenCoordinate.xy.sub(centre).length().lessThan(6);
-  const effect = createBloom(vec4(select(circle, float(16), float(0)).toVec3(), 1), 1, 1.6);
+  const radius = 6;
+  const circle = screenCoordinate.xy.sub(centre).length().lessThan(radius);
+  const intensity = uniform(0);
+  const effect = createGlare(vec4(select(circle, intensity, float(0)).toVec3(), 1));
   const target = new RenderTarget(size, size, { type: FloatType, depthBuffer: false });
-  const pipeline = new RenderPipeline(renderer, vec4(effect.node.rgb, 1));
+  const pipeline = new RenderPipeline(renderer, effect.node);
   pipeline.outputColorTransform = false;
+  let sourcePixels = 0;
+  for (let b = Math.floor(y) - radius; b <= y + radius; b++)
+    for (let a = x - radius; a <= x + radius; a++)
+      if (Math.hypot(a - x, b - y) < radius) sourcePixels++;
+  const report = [];
   try {
-    effect.setSize(size, size);
-    renderer.setRenderTarget(target);
-    pipeline.render();
-    const rgba = await renderer.readRenderTargetPixelsAsync(target, 0, 0, size, size);
-    const at = (a: number, b: number): number => {
-      const row = Math.floor(b);
-      const offset = (a + row * size) * 4;
-      // The source straddles the two centre rows, so probe at half rows too.
-      return (rgba[offset] + rgba[offset + size * 4]) * 0.5;
-    };
-    const rings = [20, 30, 40].map((radius): { mean: number; angularVariation: number } => {
-      const samples = Array.from({ length: 8 }, (_, i): number => {
-        const angle = (i * Math.PI) / 4;
-        return at(
-          x + Math.round(radius * Math.cos(angle)),
-          y + Math.round(radius * Math.sin(angle))
-        );
+    const projectionY = 1.5;
+    const focal = (projectionY * size) / 2;
+    effect.setSize(size, size, projectionY);
+    for (const gain of [2 ** -8, 1, 16]) {
+      intensity.value = 16 * gain;
+      renderer.setRenderTarget(target);
+      pipeline.render();
+      const rgba = await renderer.readRenderTargetPixelsAsync(target, 0, 0, size, size);
+      const totalInput = sourcePixels * intensity.value;
+      let totalOutput = 0;
+      for (let i = 0; i < rgba.length; i += 4) totalOutput += rgba[i];
+      const at = (a: number, b: number): number => {
+        const row = Math.floor(b);
+        const offset = (a + row * size) * 4;
+        return (rgba[offset] + rgba[offset + size * 4]) * 0.5;
+      };
+      const rings = [20, 30, 40].map((r): GlareRing => {
+        const samples = Array.from({ length: 8 }, (_, i): number => {
+          const angle = (i * Math.PI) / 4;
+          return at(x + Math.round(r * Math.cos(angle)), y + Math.round(r * Math.sin(angle)));
+        });
+        const mean = samples.reduce((sum, value): number => sum + value, 0) / samples.length;
+        const variance =
+          samples.reduce((sum, value): number => sum + (value - mean) ** 2, 0) / samples.length;
+        // Source illuminance is radiance times its projected solid angle for
+        // this near-axis disc. Report the same units as Stiles–Holladay.
+        return {
+          angle: (Math.atan(r / focal) * 180) / Math.PI,
+          perSteradian: (mean * focal ** 2) / totalInput,
+          angularVariation: Math.sqrt(variance) / mean,
+        };
       });
-      const mean = samples.reduce((sum, value): number => sum + value, 0) / samples.length;
-      const variance =
-        samples.reduce((sum, value): number => sum + (value - mean) ** 2, 0) / samples.length;
-      return { mean, angularVariation: Math.sqrt(variance) / mean };
-    });
-    return { peak: at(x, y), rings };
+      report.push({
+        gain,
+        energyRatio: totalOutput / totalInput,
+        core: at(x, y) / intensity.value,
+        rings,
+      });
+    }
+    return report;
   } finally {
     pipeline.dispose();
     effect.dispose();

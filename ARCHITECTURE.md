@@ -258,12 +258,7 @@ The graph owns RTTs it creates, not borrowed outputs. Pipeline disposal is not r
 
 Graph order: opaque depth/normal/velocity → GTAO/world lighting → world TAA →
 fog/haze → separate transparent-black, non-MSAA first-person pass → low-health
-effects → exposure → bloom → AgX → optional LUT. Bloom thresholds capped highlights
-at full resolution and downsamples them with luminance weighting. It blurs before
-reducing each octave and reconstructs the coarse Gaussian levels with a cubic
-filter so their texel grid does not show through. The combined quarter-resolution
-halo is bilinearly upsampled before tone mapping.
-Exposure works without a LUT.
+effects → exposure → veiling glare → AgX → optional LUT. Glare redistributes a fraction of linear HDR radiance from the sharp image into a normalized, angular straylight PSF. A downsampled Gaussian pyramid approximates the Stiles–Holladay wing in screen space; the vertical projection sets its angular scale. No highlight threshold, clamp, exposure-dependent strength or additive energy is applied. The approximation uses the rendered field only, with edge-clamped filtering and no off-screen emitter contribution. Exposure works without a LUT.
 First-person depth/history never merges with world depth/history or world haze.
 View-pass context identity prevents camera-specialized environment cache sharing.
 Only world beauty uses clustered point lighting. The graph sizes its clustered node

@@ -1,23 +1,16 @@
-import {
-  Fn,
-  float,
-  luminance,
-  rtt,
-  screenUV,
-  smoothstep,
-  textureSize,
-  vec2,
-  vec3,
-  vec4,
-} from 'three/tsl';
-import { UnsignedByteType } from 'three/webgpu';
-import type { Node, RTTNode } from 'three/webgpu';
+import { Fn, float, rtt, screenUV, textureSize, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import type { Node, RTTNode, UniformNode } from 'three/webgpu';
 
-// Viewmodel glints can hit RGBA16F's ceiling; capping bloom's input keeps two
-// anomalous pixels from lighting up half the screen.
-const INPUT_CEILING = 16;
-// Application art policy: weight of the halo at each successive octave.
-const HALO = [1, 0.8, 0.6, 0.4, 0.2, 0.1];
+// Stiles–Holladay ocular straylight: L_veil/E = 10 / θ_deg² (sr⁻¹).
+// In a tangent plane, integrating unit-area Gaussian kernels over log σ
+// gives 1/(2πθ²). Truncate that mixture at the resolved core and outer field.
+// https://doi.org/10.1111/j.1444-0938.2003.tb03080.x
+const DEG = Math.PI / 180;
+const PER_LOG_SIGMA = 2 * Math.PI * 10 * DEG ** 2;
+const INNER_SIGMA = Math.tan(0.5 * DEG),
+  OUTER_SIGMA = Math.tan(32 * DEG);
+// Quarter-resolution base; nine octaves reach the wide tail even at UHD.
+const OCTAVES = 9;
 const CORNERS = [
   [-1, -1],
   [1, -1],
@@ -67,63 +60,73 @@ const reconstruct = Fn<[RTTNode], Node<'vec3'>>(([source]): Node<'vec3'> => {
     .add(source.sample(hi).rgb.mul(hiWeight.x.mul(hiWeight.y)));
 });
 
-/** Glow to add to `color` before tone mapping. The original HDR colour is untouched. */
-export function createBloom(
-  color: Node<'vec4'>,
-  strength: number,
-  threshold: number
-): { node: Node<'vec4'>; setSize(width: number, height: number): void; dispose(): void } {
-  const rgb = color.rgb.min(INPUT_CEILING);
-  const mask = smoothstep(threshold, threshold + 0.01, luminance(rgb));
-  // Threshold every pixel before filtering so subpixel lamps still contribute.
-  // The cap lets this full-size target use UNORM.
-  const highlights = rtt(vec4(rgb.mul(mask).div(INPUT_CEILING), 1), null, null, {
-    type: UnsignedByteType,
-    depthBuffer: false,
-  });
-  highlights.name = 'bloomHighlights';
-  // At quarter resolution, four bilinear taps ±1 source texel cover each 4x4
-  // footprint once. Luma weighting keeps single fireflies from dominating.
-  const texel = textureSize(highlights).toVec2().reciprocal();
-  let weighted: Node<'vec3'> = vec3(0),
-    weights: Node<'float'> = float(0);
-  for (const [x, y] of CORNERS) {
-    const tap = highlights.sample(screenUV.add(texel.mul(vec2(x, y)))).rgb.mul(INPUT_CEILING);
-    const w = luminance(tap).add(1).reciprocal();
-    weighted = weighted.add(tap.mul(w));
-    weights = weights.add(w);
-  }
+/** In-frame, linear veiling glare. The sharp image gives up exactly the mass
+ * assigned to the wing kernels. Exposure commutes with this convolution. */
+export function createGlare(color: Node<'vec4'>): {
+  node: Node<'vec4'>;
+  setSize(width: number, height: number, projectionY: number): void;
+  dispose(): void;
+} {
   const options = { depthBuffer: false };
-  const levels = [rtt(vec4(weighted.div(weights), 1), 1, 1, options)];
-  levels[0].name = 'bloomPrefilter';
-  // Blur *before* decimating. A box-filtered mip chain bins a small light into
-  // one broad texel; magnifying that texel prints its shape around the light.
-  let halo = gaussian(levels[0]).mul(HALO[0]);
-  for (let i = 1; i < HALO.length; i++) {
+  const hdr = rtt(color, null, null, options);
+  hdr.name = 'glareSource';
+  // Four bilinear taps cover a 4x4 footprint without highlight rejection.
+  const texel = textureSize(hdr).toVec2().reciprocal();
+  let mean: Node<'vec3'> = vec3(0);
+  for (const [x, y] of CORNERS)
+    mean = mean.add(hdr.sample(screenUV.add(texel.mul(vec2(x, y)))).rgb);
+  const levels = [rtt(vec4(mean.mul(0.25), 1), 1, 1, options)];
+  levels[0].name = 'glarePrefilter';
+  const weights = Array.from({ length: OCTAVES }, (): UniformNode<'float', number> => uniform(0));
+  const core = uniform(1);
+  let wing = reconstruct(levels[0]).mul(weights[0]);
+  for (let i = 1; i < OCTAVES; i++) {
+    // Blur before decimating to preserve the shape of small light sources.
     const level = rtt(vec4(gaussian(levels[i - 1]), 1), 1, 1, options);
-    level.name = `bloomGaussian${i}`;
+    level.name = `glareGaussian${i}`;
     levels.push(level);
-    halo = halo.add(reconstruct(level).mul(HALO[i]));
+    wing = wing.add(reconstruct(level).mul(weights[i]));
   }
-  const glow = rtt(vec4(halo.mul(strength), 0), 1, 1, options);
-  glow.name = 'bloomGlow';
+  const glow = rtt(vec4(wing, 0), 1, 1, options);
+  glow.name = 'glareWing';
+  let lastWidth = 0,
+    lastHeight = 0,
+    lastProjection = 0;
   return {
-    node: glow,
-    // Manual sizes keep the coarsest octave at least one texel on tiny buffers.
-    setSize(width, height): void {
+    node: vec4(hdr.rgb.mul(core).add(glow.rgb), color.a),
+    setSize(width, height, projectionY): void {
+      if (width === lastWidth && height === lastHeight && projectionY === lastProjection) return;
+      lastWidth = width;
+      lastHeight = height;
+      lastProjection = projectionY;
       let w = Math.max(1, Math.floor(width / 4)),
         h = Math.max(1, Math.floor(height / 4));
       glow.setSize(w, h);
-      for (const level of levels) {
-        level.setSize(w, h);
+      const focalPx = height * 0.5 * projectionY;
+      const sigmaMin = INNER_SIGMA * focalPx;
+      const sigmaMax = OUTER_SIGMA * focalPx;
+      // Effective scale at octave i is ~sqrt(2/3) of its texel pitch:
+      // previous Gaussian passes contribute 1/3 of the variance and the
+      // cubic reconstruction supplies the other 1/3, in octave texels².
+      const pitch = height / h;
+      const radius = Math.sqrt(2 / 3) * pitch;
+      let scattered = 0;
+      for (let i = 0; i < levels.length; i++) {
+        levels[i].setSize(w, h);
+        const lo = Math.max(sigmaMin, radius * 2 ** (i - 0.5));
+        const hi = Math.min(sigmaMax, radius * 2 ** (i + 0.5));
+        const mass = hi > lo ? PER_LOG_SIGMA * Math.log(hi / lo) : 0;
+        weights[i].value = mass;
+        scattered += mass;
         w = Math.max(1, Math.floor(w / 2));
         h = Math.max(1, Math.floor(h / 2));
       }
+      core.value = 1 - scattered;
     },
     dispose(): void {
       glow.dispose();
       for (const level of levels) level.dispose();
-      highlights.dispose();
+      hdr.dispose();
     },
   };
 }

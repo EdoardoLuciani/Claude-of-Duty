@@ -553,8 +553,7 @@ try {
     },
     SCENE_LUX
   );
-  // Run an isolated native render of the production bloom pass. Comparing
-  // equal-radius samples catches box lobes without using a screenshot golden.
+  // Sample the production PSF before tone mapping, including across exposure gains.
   const probe = await Bun.build({
     entrypoints: [fileURLToPath(new URL('../lib/bloom-probe.ts', import.meta.url))],
     target: 'browser',
@@ -564,12 +563,12 @@ try {
     await route.fulfill({ contentType: 'text/javascript', body: await probe.outputs[0].text() });
   });
   type BloomProbe = typeof import('../lib/bloom-probe.ts');
-  const bloom = await page.evaluate(async (url): ReturnType<BloomProbe['measureBloom']> => {
+  const glare = await page.evaluate(async (url): ReturnType<BloomProbe['measureGlare']> => {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- first-party fixture bundled and served above
     const mod = (await import(url)) as BloomProbe;
-    return mod.measureBloom();
+    return mod.measureGlare();
   }, probeURL);
-  console.log('Bloom point-spread response:', bloom);
+  console.log('Glare point-spread response:', JSON.stringify(glare));
 
   const lightingProbe = await Bun.build({
     entrypoints: [fileURLToPath(new URL('../lib/lighting-probe.ts', import.meta.url))],
@@ -607,16 +606,17 @@ try {
     )
   )
     failures.push('analytic and marched fog should conserve the same Beer/phase energy');
-  if (
-    !(
-      bloom.peak > 1 &&
-      bloom.rings.every(
-        ({ mean, angularVariation }): boolean =>
-          mean > bloom.peak * 0.002 && angularVariation < 0.15
-      )
-    )
-  )
-    failures.push('bloom should keep a smooth halo around a small round highlight');
+  for (const { gain, energyRatio, rings } of glare) {
+    if (Math.abs(energyRatio - 1) > 0.015)
+      failures.push(`glare at gain ${gain} did not conserve source energy: ${energyRatio}`);
+    for (const [i, { angle, perSteradian, angularVariation }] of rings.entries()) {
+      const sh = 10 / angle ** 2;
+      if (Math.abs(perSteradian / sh - 1) > 0.3 || angularVariation > 0.15)
+        failures.push(`glare at gain ${gain} differs from the angular PSF at ${angle}°`);
+      if (Math.abs(perSteradian / glare[1].rings[i].perSteradian - 1) > 0.02)
+        failures.push(`glare changes relative strength at gain ${gain}`);
+    }
+  }
   // Independent first-hit gather for a unit solar beam (not codec output).
   for (const [i, expected] of [0.08783, 0.04363].entries()) {
     if (!(Math.abs(canopy[i].bounce / expected - 1) < 0.1))

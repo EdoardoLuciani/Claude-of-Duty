@@ -49,7 +49,7 @@ for (const [gtao, taa] of [
   };
   const graph = createWorldViewPipeline(renderFixture({}), scene, camera, view, camera, {
     gtao,
-    bloomStrength: 0,
+    glare: false,
     taa,
     fog: ({ color }): Node<'vec4'> => {
       watch(color);
@@ -99,7 +99,7 @@ const original = captureMethod(view, 'onBeforeRender');
 const make = (): ReturnType<typeof createWorldViewPipeline> =>
   createWorldViewPipeline(renderFixture({}), scene, camera, view, camera, {
     gtao: false,
-    bloomStrength: 0,
+    glare: false,
   });
 const { promise: pending, resolve: finish } = Promise.withResolvers<void>();
 const owner = fixture<RenderSystem>({
