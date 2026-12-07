@@ -643,7 +643,10 @@ graph; render warms world/view through the actual graph.
 - Radio stages borrowed bomber/bomb visuals; intel stages a pooled cache.
 - Haze stages its private RG context with zero vertices and restores its state.
 
-Diagnostic counters/readback live in `src/dev/render-info.ts`.
+Diagnostic counters/readback live in `src/dev/render-info.ts`. Opt-in telemetry
+measures wall time between render calls, including during gameplay suspension.
+Player and enemy samples still follow gameplay updates; the hitch `suspended`
+flag labels document visibility gaps, not gameplay suspension.
 
 ## Type contracts
 
