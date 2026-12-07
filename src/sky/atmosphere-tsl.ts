@@ -15,7 +15,6 @@ import {
   length,
   max,
   normalize,
-  pow,
   sign,
   sqrt,
   texture,
@@ -66,7 +65,7 @@ export const skRayleighS = Fn<[Node<'vec3'>], Node<'vec3'>>(([pos]): Node<'vec3'
 export const skMieS = Fn<[Node<'vec3'>, Node<'float'>], Node<'float'>>(
   ([pos, mieScale]): Node<'float'> => {
     const altKM = length(pos).sub(SK_GROUND_R).mul(1000);
-    return float(ATMO.mieScattering)
+    return float(ATMO.mieExtinction * ATMO.mieAlbedo)
       .mul(mieScale)
       .mul(exp(altKM.negate().div(ATMO.mieScaleHeightKM)));
   }
@@ -79,24 +78,13 @@ export const skExtinction = Fn<[Node<'vec3'>, Node<'float'>], Node<'vec3'>>(
     const rDen = exp(altKM.negate().div(ATMO.rayleighScaleHeightKM));
     const mDen = exp(altKM.negate().div(ATMO.mieScaleHeightKM));
     const rayon = SK_RAYLEIGH.mul(rDen);
-    const mie = float(ATMO.mieScattering + ATMO.mieAbsorption)
-      .mul(mieScale)
-      .mul(mDen);
+    const mie = float(ATMO.mieExtinction).mul(mieScale).mul(mDen);
     const oz = SK_OZONE.mul(
       max(0, float(1).sub(abs(altKM.sub(ATMO.ozoneCentreKM)).div(ATMO.ozoneWidthKM)))
     );
     return rayon.add(vec3(mie)).add(oz);
   }
 );
-
-/** Cornette-Shanks, the well-behaved cousin of Henyey-Greenstein. */
-export const skMiePhase = Fn<[Node<'float'>], Node<'float'>>(([cosTheta]): Node<'float'> => {
-  const g = 0.8;
-  const k = ((3 / (8 * PI)) * (1 - g * g)) / (2 + g * g);
-  return float(k)
-    .mul(float(1).add(cosTheta.mul(cosTheta)))
-    .div(pow(float(1 + g * g).sub(cosTheta.mul(2 * g)), 1.5));
-});
 
 const skRayleighPhase = Fn<[Node<'float'>], Node<'float'>>(([cosTheta]): Node<'float'> =>
   float(3 / (16 * PI)).mul(float(1).add(cosTheta.mul(cosTheta)))
@@ -116,6 +104,9 @@ export const skHG = Fn<[Node<'float'>, Node<'float'>], Node<'float'>>(
       );
   }
 );
+
+const skMiePhase = (cosTheta: Node<'float'>): Node<'float'> =>
+  skHG(cosTheta, float(ATMO.mieAsymmetry));
 
 /** Atmosphere lookups borrow live uniforms (uViewPos/uMieScale) and LUT textures
  * from luts.ts. Shared records keep bakes, dome, fog and environment in sync.

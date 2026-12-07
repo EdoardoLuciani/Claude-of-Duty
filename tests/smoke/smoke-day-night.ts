@@ -52,7 +52,6 @@ const sky = fixture<SkySystem>({
   shared: fixture<SkySystem['shared']>({
     uCloudParams: uniform(new THREE.Vector4()),
     uStarParams: uniform(new THREE.Vector4()),
-    uFogDrift: uniform(new THREE.Vector3()),
   }),
   cloudShadowAt: (): number => 1,
   _cloudOcclusion: 1,
