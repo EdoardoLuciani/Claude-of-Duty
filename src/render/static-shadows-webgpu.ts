@@ -1,5 +1,5 @@
 import type { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
-import { BackSide, DoubleSide, FrontSide, Matrix4 } from 'three/webgpu';
+import { BackSide, Box3, DoubleSide, FrontSide, Matrix4 } from 'three/webgpu';
 import type { BufferGeometry, Material, Mesh, Renderer } from 'three/webgpu';
 
 import { isInstancedMesh } from '../core/three-guards.ts';
@@ -14,9 +14,18 @@ export interface StaticShadowCaster {
 type CascadeNode = CSMShadowNode['_shadowNodes'][number];
 type ShadowFrame = Parameters<CascadeNode['renderShadow']>[0];
 
+const INSTANCE_CELL_METRES = 16;
+const MIN_SPLIT_INSTANCES = 64;
+
 interface Cutout {
   group: GPUBindGroup;
   threshold: number;
+}
+
+interface InstanceRange {
+  bounds: Box3;
+  start: number;
+  count: number;
 }
 
 interface Draw {
@@ -32,6 +41,7 @@ interface Draw {
   count: number;
   base: number;
   instances: number;
+  ranges: InstanceRange[] | null;
   frontFace: GPUFrontFace;
   cullMode: GPUCullMode;
   shown: boolean;
@@ -174,6 +184,7 @@ export class StaticShadowPass {
         count,
         base: instanceCount,
         instances,
+        ranges: null,
         frontFace,
         cullMode,
         shown: false,
@@ -190,14 +201,42 @@ export class StaticShadowPass {
     const models = new Float32Array(instanceCount * 16);
     const local = new Matrix4(),
       world = new Matrix4();
-    for (const { mesh, base, instances } of this.draws)
+    for (const draw of this.draws) {
+      const { mesh, base, instances } = draw;
+      type Cell = { instances: Matrix4[]; bounds: Box3 };
+      const cells = new Map<string, Cell>();
+      const split = isInstancedMesh(mesh) && instances >= MIN_SPLIT_INSTANCES;
+      if (split && !mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      const bounds = split ? mesh.geometry.boundingBox : null;
+      const box = new Box3();
       for (let i = 0; i < instances; i++) {
         if (isInstancedMesh(mesh)) {
           mesh.getMatrixAt(i, local);
           world.multiplyMatrices(mesh.matrixWorld, local);
         } else world.copy(mesh.matrixWorld);
-        world.toArray(models, (base + i) * 16);
+        if (!bounds) {
+          world.toArray(models, (base + i) * 16);
+        } else {
+          // Group only the raw shadow instances; world draw order stays untouched.
+          const x = Math.floor(world.elements[12] / INSTANCE_CELL_METRES);
+          const z = Math.floor(world.elements[14] / INSTANCE_CELL_METRES);
+          const key = `${x},${z}`;
+          const cell = cells.getOrInsertComputed(key, (): Cell => ({
+            instances: [],
+            bounds: new Box3(),
+          }));
+          cell.instances.push(world.clone());
+          cell.bounds.union(box.copy(bounds).applyMatrix4(world));
+        }
       }
+      if (!bounds) continue;
+      let start = base;
+      draw.ranges = [];
+      for (const cell of cells.values()) {
+        draw.ranges.push({ bounds: cell.bounds, start, count: cell.instances.length });
+        for (const model of cell.instances) model.toArray(models, start++ * 16);
+      }
+    }
     const modelBuffer = this._upload(models, GPUBufferUsage.STORAGE);
     for (const node of csm._shadowNodes) {
       const camera = device.createBuffer({
@@ -369,7 +408,22 @@ export class StaticShadowPass {
       if (draw.position !== position) pass.setVertexBuffer(0, (position = draw.position));
       if (draw.uv && draw.uv !== uv) pass.setVertexBuffer(1, (uv = draw.uv));
       if (draw.index !== index) pass.setIndexBuffer((index = draw.index), draw.format);
-      pass.drawIndexed(draw.count, draw.instances, draw.start, 0, draw.base);
+      if (draw.ranges && draw.mesh.frustumCulled) {
+        let start = 0,
+          count = 0;
+        for (const range of draw.ranges) {
+          if (frustum.intersectsBox(range.bounds)) {
+            if (!count) start = range.start;
+            count += range.count;
+          } else if (count) {
+            pass.drawIndexed(draw.count, count, draw.start, 0, start);
+            count = 0;
+          }
+        }
+        if (count) pass.drawIndexed(draw.count, count, draw.start, 0, start);
+      } else {
+        pass.drawIndexed(draw.count, draw.instances, draw.start, 0, draw.base);
+      }
     }
     pass.end();
     this.submit[0] = encoder.finish();

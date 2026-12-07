@@ -410,17 +410,34 @@ try {
           camera.updateMatrixWorld();
           sky.setTimeOfDay(hour);
         }
-        const three = await draw(false),
-          raw = await draw(true);
-        return three.map((reference, i): { covered: number; differing: number; pixels: number } => {
-          let covered = 0,
-            differing = 0;
-          for (let j = 0; j < reference.length; j++) {
-            if (reference[j] < 1) covered++;
-            if (!(Math.abs(reference[j] - raw[i][j]) <= 2e-5)) differing++;
-          }
-          return { covered, differing, pixels: reference.length };
-        });
+        const compareAtPose = async (): Promise<
+          Array<{ covered: number; differing: number; pixels: number }>
+        > => {
+          const three = await draw(false),
+            raw = await draw(true);
+          return three.map(
+            (reference, i): { covered: number; differing: number; pixels: number } => {
+              let covered = 0,
+                differing = 0;
+              for (let j = 0; j < reference.length; j++) {
+                if (reference[j] < 1) covered++;
+                if (!(Math.abs(reference[j] - raw[i][j]) <= 2e-5)) differing++;
+              }
+              return { covered, differing, pixels: reference.length };
+            }
+          );
+        };
+        const forward = await compareAtPose();
+        try {
+          // A different light frustum must keep the visible portion of each
+          // instanced batch without dropping casters at its edges.
+          camera.rotation.y = yaw + Math.PI / 3;
+          camera.updateMatrixWorld();
+          return forward.concat(await compareAtPose());
+        } finally {
+          camera.rotation.y = yaw;
+          camera.updateMatrixWorld();
+        }
       } finally {
         hook(true);
       }
