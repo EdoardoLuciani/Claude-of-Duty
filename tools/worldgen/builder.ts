@@ -1,13 +1,12 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-import { WORLD_BATCH_TINT } from '../../src/core/model-metadata.ts';
 import type { MaterialOptions } from '../../src/materials/index.ts';
 import type { SurfaceName } from '../../src/physics/surfaces.ts';
 import { PALETTE as WORLD_PALETTE } from './palette.ts';
 import { Accum, trs } from './util.ts';
-import type { AssemblyOptions, InstanceMasks } from './util.ts';
-export type { AssemblyOptions, InstanceMasks } from './util.ts';
+import type { AssemblyOptions } from './util.ts';
+export type { AssemblyOptions } from './util.ts';
 
 export interface PrototypeSpec {
   geo: THREE.BufferGeometry;
@@ -39,7 +38,6 @@ export interface Prototype {
   maxDist: number;
   batchVisual: boolean;
   matrices: THREE.Matrix4[];
-  masks: Array<InstanceMasks | null>;
 }
 export interface AssemblyMaterials {
   get(name: string, opts: MaterialOptions): THREE.Material;
@@ -48,7 +46,6 @@ export interface AssemblyMaterials {
 interface VisualBatch {
   mesh: THREE.Mesh;
   acc: Accum;
-  tints: { start: number; end: number; rgb: InstanceMasks }[];
 }
 
 const PALETTE: Partial<
@@ -107,7 +104,7 @@ export class Assembler {
     this.materials = materials;
     this._mats = new Map(); // palette key -> THREE.Material
     this._static = new Map(); // palette key -> Accum
-    this._protos = new Map(); // id -> { geo, key, instances[], masks[], opts }
+    this._protos = new Map(); // id -> prototype and instance transforms
     this._geoCache = new Map(); // kit piece key -> BufferGeometry
     this.meshes = [];
     /**
@@ -258,7 +255,6 @@ export class Assembler {
       chunk: spec.chunk !== false,
       maxDist: spec.maxDist ?? 0,
       matrices: [],
-      masks: [],
       batchVisual: spec.batchVisual ?? false,
     });
     return id;
@@ -268,39 +264,28 @@ export class Assembler {
     return this._protos.has(id);
   }
 
-  /** Add an instance. `masks` scales the geometry's [wear, grime, ao]. */
-  place(id: string, matrix: THREE.Matrix4, masks: InstanceMasks | null = null): this {
+  /** Add an instance of a prototype with the given transform. */
+  place(id: string, matrix: THREE.Matrix4): this {
     const p = this._protos.get(id);
     if (!p) {
       console.warn(`[world] no prop prototype "${id}"`);
       return this;
     }
     p.matrices.push(this._x(matrix)!.clone());
-    p.masks.push(masks ? [masks[0], masks[1], masks[2]] : null);
     return this;
   }
 
   /** Place with loose transform arguments — the common case. */
-  put(
-    id: string,
-    x: number,
-    y: number,
-    z: number,
-    ry = 0,
-    s = 1,
-    masks: InstanceMasks | null = null,
-    rx = 0,
-    rz = 0
-  ): this {
+  put(id: string, x: number, y: number, z: number, ry = 0, s = 1, rx = 0, rz = 0): this {
     const p = this._protos.get(id);
     trs(_m, x, y, z, ry, s, s, s, rx, rz);
-    this.place(id, _m, masks);
+    this.place(id, _m);
     // Ground it. The fillet is never tilted and never rotated with the prop:
     // it is a pile of dust, not part of the object.
     if (p && p.skirt > 0 && this._protos.has('dust_skirt')) {
       const rr = p.skirt * s;
       trs(_m, x, y + 0.004, z, (x * 2.7 + z * 1.9) % 6.283, rr, 1, rr);
-      this.place('dust_skirt', _m, null);
+      this.place('dust_skirt', _m);
     }
     return this;
   }
@@ -314,12 +299,11 @@ export class Assembler {
     sx: number,
     sy: number,
     sz: number,
-    masks: InstanceMasks | null = null,
     rx = 0,
     rz = 0
   ): this {
     trs(_m, x, y, z, ry, sx, sy, sz, rx, rz);
-    return this.place(id, _m, masks);
+    return this.place(id, _m);
   }
 
   // ------------------------------------------------------------- finalize --
@@ -464,18 +448,6 @@ export class Assembler {
           im.userData.castShadow = p.castShadow;
           im.userData.receiveShadow = p.receiveShadow;
           im.userData.collision = false;
-          let needColor = false;
-          for (let j = 0; j < list.length; j++) if (p.masks[list[j]]) needColor = true;
-          if (needColor) {
-            const arr = new Float32Array(list.length * 3);
-            for (let j = 0; j < list.length; j++) {
-              const mk = p.masks[list[j]] ?? [1, 1, 1];
-              arr[j * 3] = mk[0];
-              arr[j * 3 + 1] = mk[1];
-              arr[j * 3 + 2] = mk[2];
-            }
-            im.instanceColor = new THREE.InstancedBufferAttribute(arr, 3);
-          }
           for (let j = 0; j < list.length; j++) im.setMatrixAt(j, p.matrices[list[j]]);
           im.instanceMatrix.needsUpdate = true;
           im.computeBoundingSphere();
@@ -493,22 +465,15 @@ export class Assembler {
         }
       }
       p.matrices.length = 0;
-      p.masks.length = 0;
     }
 
-    for (const { mesh, acc, tints } of visualBatches.values()) {
+    for (const { mesh, acc } of visualBatches.values()) {
       const source = mesh.geometry;
       this.stats.staticTris += acc.tris - source.index!.count / 3;
       // The canonical collision mesh may still borrow this geometry or its attributes.
       if (collisionSource) this.collisionGeometries.push(source);
       else source.dispose();
       mesh.geometry = acc.build();
-      if (tints.length) {
-        const colors = new Float32Array(acc.verts * 3).fill(1);
-        for (const { start, end, rgb } of tints)
-          for (let i = start; i < end; i++) colors.set(rgb, i * 3);
-        mesh.geometry.setAttribute(WORLD_BATCH_TINT, new THREE.BufferAttribute(colors, 3));
-      }
     }
 
     return this;
@@ -542,17 +507,13 @@ export class Assembler {
       throw new Error(`[world] ${p.id} is incompatible with the static visual batch for ${p.key}`);
 
     if (!batch) {
-      batch = { mesh, acc: new Accum(mesh.name).add(mesh.geometry), tints: [] };
+      batch = { mesh, acc: new Accum(mesh.name).add(mesh.geometry) };
       batches.set(p.key, batch);
     }
-    for (const [i, transform] of p.matrices.entries()) {
+    for (const transform of p.matrices) {
       if (transform.determinant() <= 0)
         throw new Error(`[world] ${p.id} needs a positive transform for static visual batching`);
-      const start = batch.acc.verts;
       batch.acc.add(geometry, transform);
-      const rgb = p.masks[i];
-      if (rgb && (rgb[0] !== 1 || rgb[1] !== 1 || rgb[2] !== 1))
-        batch.tints.push({ start, end: batch.acc.verts, rgb });
     }
   }
 

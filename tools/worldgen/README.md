@@ -34,7 +34,9 @@ Runtime behavior belongs to `src/world/`.
 - [Runtime palette](../../src/world/palette.ts): surface appearance.
 
 Records use level-space metres, degree rotations and unique instance IDs.
-`placement.ts` owns validation, transforms/masks and clutter clearance.
+`placement.ts` owns validation, transforms and clutter clearance. Placements do not carry
+color or weather multipliers; author finish colors in the palette and wear, grime and AO
+masks in the prototype geometry.
 Preserve record order. Procedural detail draws only from `keyedRng(...)` streams
 named after the element that owns them (building, facade, room, set piece), so an
 edit re-rolls that element alone; `smoke-world-locality.ts` enforces this. Never

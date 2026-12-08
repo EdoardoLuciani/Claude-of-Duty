@@ -10,8 +10,7 @@ import { facadeWall } from '#worldgen/kit';
 import { BUILDINGS } from '#worldgen/level/layout';
 import { fillMasks } from '#worldgen/util';
 
-import { WORLD_BATCH_TINT } from '../../src/core/model-metadata.ts';
-import { isMesh } from '../../src/core/three-guards.ts';
+import { isInstancedMesh, isMesh } from '../../src/core/three-guards.ts';
 import { installPropCulling } from '../../src/world/prop-culling.ts';
 
 const box = new THREE.Box3();
@@ -154,26 +153,30 @@ facadeWall(
   }
 );
 
-// Keep the instance's diffuse multiplier distinct from the PBR mask colors.
+// Folded and instanced props keep the same geometry masks.
 const material = new THREE.MeshStandardMaterial();
 const assembler = new Assembler({ materials: { get: (): THREE.Material => material } });
-const geometry = fillMasks(new THREE.BoxGeometry(), 0.5, 0.5, 0.5);
-assembler.add('metal_blue', geometry);
-assembler.proto('folded', { key: 'metal_blue', geo: geometry, batchVisual: true });
-assembler.put('folded', 2, 0, 0, 0, 1, [1, 1.25, 0.75]);
+const geometry = fillMasks(new THREE.BoxGeometry(), 0.25, 0.5, 0.75);
+assembler.addOnce('metal_blue', fillMasks(new THREE.BoxGeometry(), 0, 0, 0));
+assembler.proto('folded', { key: 'metal_blue', geo: geometry.clone(), batchVisual: true });
+assembler.proto('instanced', { key: 'metal_blue', geo: geometry });
+assembler.put('folded', 2, 0, 0);
+assembler.put('instanced', 4, 0, 0);
 const visual = new THREE.Group();
 const canonical = new THREE.Group();
 assembler.finalize(visual, canonical);
-const mesh = visual.children[0];
-assert(visual.children.length === 1 && isMesh(mesh));
-const masks = mesh.geometry.getAttribute('color');
-const tint = mesh.geometry.getAttribute(WORLD_BATCH_TINT);
-assert.deepEqual(Array.from(new Set(masks.array)), [0.5]);
-assert.deepEqual(Array.from(tint.array.slice(0, 3)), [1, 1, 1]);
-assert.deepEqual(Array.from(tint.array.slice(-3)), [1, 1.25, 0.75]);
+const batch = visual.getObjectByName('world_metal_blue');
+const instance = visual.getObjectByName('prop_instanced');
+assert(visual.children.length === 2 && isMesh(batch));
+assert(isInstancedMesh(instance));
+const foldedMasks = batch.geometry.getAttribute('color');
+const instanceMasks = instance.geometry.getAttribute('color');
+assert.deepEqual(foldedMasks.array.slice(-instanceMasks.array.length), instanceMasks.array);
 const collider = canonical.getObjectByName('prop_folded');
-assert(isMesh(collider) && !collider.geometry.hasAttribute(WORLD_BATCH_TINT));
-assert(collider instanceof THREE.InstancedMesh && collider.count === 1);
+assert(isInstancedMesh(collider) && collider.count === 1);
+const transform = new THREE.Matrix4();
+collider.getMatrixAt(0, transform);
+assert.deepEqual(new THREE.Vector3().setFromMatrixPosition(transform).toArray(), [2, 0, 0]);
 assembler.dispose();
 
 // The street between props is empty; the scaled prop overhanging its cell isn't.
