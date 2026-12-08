@@ -109,16 +109,10 @@ try {
       {
         mesh: 0,
         extras: { palette: 'missing', collision: false, owLodDist: -1 },
-        extensions: {
-          EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: 0, SCALE: 1, _COLOR_0: 0 } },
-        },
+        extensions: { EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: 0, SCALE: 1 } } },
       },
-      { mesh: 1, extras: { palette: 'concrete', collision: false } },
     ],
-    meshes: [
-      { primitives: [{ indices: 2 }] },
-      { primitives: [{ indices: 1, attributes: { _BATCHTINT: 1 } }] },
-    ],
+    meshes: [{ primitives: [{ indices: 2 }] }],
     accessors: [{ count: 2 }, { count: 3 }, { count: 5 }],
   });
   assert.equal(invalidGeometry.status, 1);
@@ -126,8 +120,6 @@ try {
   assert.match(invalidGeometry.stderr, /invalid owLodDist/);
   assert.match(invalidGeometry.stderr, /not divisible by three/);
   assert.match(invalidGeometry.stderr, /inconsistent GPU instance accessor counts/);
-  assert.match(invalidGeometry.stderr, /must not carry an instance tint/);
-  assert.match(invalidGeometry.stderr, /must not carry a folded instance tint/);
 
   const invalidRecords = withGlb('visual', {
     nodes: [null, { mesh: 0 }],

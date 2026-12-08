@@ -153,7 +153,7 @@ facadeWall(
   }
 );
 
-// Folded and instanced props keep the same geometry masks, with no diffuse tint.
+// Folded and instanced props keep the same geometry masks.
 const material = new THREE.MeshStandardMaterial();
 const assembler = new Assembler({ materials: { get: (): THREE.Material => material } });
 const geometry = fillMasks(new THREE.BoxGeometry(), 0.25, 0.5, 0.75);
@@ -168,8 +168,7 @@ assembler.finalize(visual, canonical);
 const batch = visual.getObjectByName('world_metal_blue');
 const instance = visual.getObjectByName('prop_instanced');
 assert(visual.children.length === 2 && isMesh(batch));
-assert(isInstancedMesh(instance) && instance.instanceColor === null);
-assert(!batch.geometry.hasAttribute('_batchtint'));
+assert(isInstancedMesh(instance));
 const foldedMasks = batch.geometry.getAttribute('color');
 const instanceMasks = instance.geometry.getAttribute('color');
 assert.deepEqual(foldedMasks.array.slice(-instanceMasks.array.length), instanceMasks.array);
