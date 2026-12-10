@@ -255,11 +255,11 @@ export const PALETTE = {
   rubber: { name: 'rubber', surface: 'rubber', opts: { vertexMasks: true, scale: 0.45 } },
   glass: { name: 'glass', surface: 'glass', opts: { scale: 2.0 } },
   foliage: { name: 'foliage', surface: 'foliage', opts: { vertexMasks: true } },
-  // Opaque dry foliage: use the wood tile as fine fibre under the mesh's bark and leaf tints.
+  // Opaque dry foliage: the wood tile is fine fibre under a sage-straw tint.
   dry_shrub: {
     name: 'wood',
     surface: 'foliage',
-    opts: { vertexMasks: true, scale: 0.22, parallax: 0, normalStrength: 0.32 },
+    opts: { vertexMasks: true, tint: 0xc5e8dd, scale: 0.22, parallax: 0, normalStrength: 0.32 },
   },
 
   // apertures

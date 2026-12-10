@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 
-import { WORLD_BATCH_TINT } from '../../src/core/model-metadata.ts';
 import type { Rng } from '../../src/core/rng.ts';
 import type { Assembler, PrototypeSpec } from './builder.ts';
 import { mergeSimple, pockGeometry } from './kit.ts';
@@ -1114,18 +1113,11 @@ function palmFrond(rng: Rng, len = 2.6): THREE.BufferGeometry {
 
 function shrub(r: Rng): THREE.BufferGeometry {
   const positions: number[] = [];
-  const tints: number[] = [];
   const indices: number[] = [];
   const up = new THREE.Vector3(0, 1, 0);
-  const bark = new THREE.Color(0.48, 0.49, 0.47);
-  const twig = new THREE.Color(0.65, 0.66, 0.55);
-  const sage = new THREE.Color(0.4, 0.79, 0.78);
-  const straw = new THREE.Color(0.88, 0.84, 0.61);
-  const vertex = (p: THREE.Vector3, tint: THREE.Color): number => {
-    const i = positions.length / 3;
+  const vertex = (p: THREE.Vector3): number => {
     positions.push(p.x, p.y, p.z);
-    tints.push(tint.r, tint.g, tint.b);
-    return i;
+    return positions.length / 3 - 1;
   };
   const at = (a: number, d: number, y: number): THREE.Vector3 =>
     new THREE.Vector3(Math.cos(a) * d, y, Math.sin(a) * d);
@@ -1136,7 +1128,7 @@ function shrub(r: Rng): THREE.BufferGeometry {
     const base = positions.length / 3;
     for (let k = 0; k < radii.length; k++) {
       for (let j = 0; j < 4; j++)
-        vertex(path[k].clone().add(at(angle + (j * Math.PI) / 2, radii[k], 0)), k ? twig : bark);
+        vertex(path[k].clone().add(at(angle + (j * Math.PI) / 2, radii[k], 0)));
       if (k === 0) continue;
       const prev = base + (k - 1) * 4;
       const ring = prev + 4;
@@ -1145,7 +1137,7 @@ function shrub(r: Rng): THREE.BufferGeometry {
         indices.push(prev + j, ring + j, prev + next, prev + next, ring + j, ring + next);
       }
     }
-    const tip = vertex(path[radii.length], twig);
+    const tip = vertex(path[radii.length]);
     for (let j = 0; j < 4; j++) indices.push(tip - 4 + j, tip, tip - 4 + ((j + 1) % 4));
   }
 
@@ -1157,28 +1149,22 @@ function shrub(r: Rng): THREE.BufferGeometry {
     const normal = new THREE.Vector3().crossVectors(side, axis);
     const width = length * r.range(0.1, 0.17);
     const mid = base.clone().addScaledVector(axis, length * 0.44);
-    const tint = sage
-      .clone()
-      .lerp(straw, r.float() ** 2)
-      .multiplyScalar(r.range(0.8, 1));
-    const i = vertex(base, tint);
-    vertex(mid.clone().addScaledVector(side, width), tint);
+    const i = vertex(base);
+    vertex(mid.clone().addScaledVector(side, width));
     vertex(
       base
         .clone()
         .addScaledVector(axis, length)
-        .addScaledVector(up, -length * 0.22),
-      tint.clone().lerp(straw, 0.4)
+        .addScaledVector(up, -length * 0.22)
     );
     vertex(
       mid
         .clone()
         .addScaledVector(axis, length * 0.15)
-        .addScaledVector(side, -width * 0.8),
-      tint
+        .addScaledVector(side, -width * 0.8)
     );
-    const ridge = vertex(mid.clone().addScaledVector(normal, width * 0.21), tint);
-    const back = vertex(mid.clone().addScaledVector(normal, -width * 0.13), tint);
+    const ridge = vertex(mid.clone().addScaledVector(normal, width * 0.21));
+    const back = vertex(mid.clone().addScaledVector(normal, -width * 0.13));
     for (let j = 0; j < 4; j++) {
       const next = (j + 1) % 4;
       indices.push(i + j, i + next, ridge, i + next, i + j, back);
@@ -1237,7 +1223,6 @@ function shrub(r: Rng): THREE.BufferGeometry {
 
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  g.setAttribute(WORLD_BATCH_TINT, new THREE.Float32BufferAttribute(tints, 3));
   g.setIndex(indices);
   g.computeVertexNormals();
   fillMasks(g, 0.12, 0.08);
