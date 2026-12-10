@@ -12,7 +12,6 @@ import {
   If,
   Loop,
   abs,
-  attribute,
   cameraPosition,
   cameraViewMatrix,
   clamp,
@@ -53,7 +52,6 @@ import { Color, Vector4, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } fr
 import type { Node, PhysicalLightingModel, Texture } from 'three/webgpu';
 import type { ConstNode, JoinNode, NormalMapNode, VarNode, VertexColorNode } from 'three/webgpu';
 
-import { WORLD_BATCH_TINT } from '../core/model-metadata.ts';
 import { hash11 } from './noise-tsl.ts';
 
 // Three adds shader-node fields to its base parameters; the surface system owns those inputs.
@@ -692,10 +690,7 @@ export function createSurfaceNodeMaterial(
     const { material } = builder;
     if ('isShadowPassMaterial' in material && material.isShadowPassMaterial === true)
       return vec3(1);
-    // Match Three's instanceColor multiply without altering the authored PBR masks.
-    return builder.hasGeometryAttribute(WORLD_BATCH_TINT)
-      ? channels.color.mul(attribute(WORLD_BATCH_TINT, 'vec3'))
-      : channels.color;
+    return channels.color;
   })();
   if (p.alphaMask) {
     mat.opacityNode = channels.opacity;

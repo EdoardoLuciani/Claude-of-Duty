@@ -189,9 +189,10 @@ shelves, counters, and workbenches use offsets from their support. See the
 and cooks collision with meshoptimizer from canonical instance buckets. Visual-only
 coalescing may join whole non-distance-LOD buckets within a bounded X/Z span
 independent of the canonical grid. Authored prop prototypes can also opt into
-their palette's static visual batch. A folded instance's RGB multiplier becomes a
-vertex attribute separate from the surface masks, so it still affects diffuse color,
-not wear, grime or AO. Both forms of batching leave collision and navigation inputs unchanged.
+their palette's static visual batch. Prop placements carry transforms only. Appearance comes
+from the palette and geometry, including vertex color masks for wear, grime and AO; neither
+instancing nor folding adds an RGB multiplier. Both forms of batching leave collision and
+navigation inputs unchanged.
 Pieces marked visual-only at assembly do not enter the collision or navigation bake,
 including when they share a material batch with solid pieces.
 A prototype's optional `visualGeo` is visual only; support, collision and navigation
@@ -643,7 +644,8 @@ graph; render warms world/view through the actual graph.
 - Radio stages borrowed bomber/bomb visuals; intel stages a pooled cache.
 - Haze stages its private RG context with zero vertices and restores its state.
 
-Diagnostic counters/readback live in `src/dev/render-info.ts`.
+Diagnostic counters/readback live in `src/dev/render-info.ts`. Opt-in telemetry
+times wall-clock gaps between render calls, including while gameplay is suspended.
 
 ## Type contracts
 

@@ -62,14 +62,17 @@ function scatterPebbles(
     const px = x + Math.cos(a) * rr;
     const pz = z + Math.sin(a) * rr;
     if (!isOpen(px, pz, 0.05)) continue;
+    const prop = rng.pick(['rock_b', 'rock_b', 'brick_b', 'cinder', 'rock_a', 'litter']);
+    const yaw = rng.float() * 6.28;
+    const scale = rng.range(0.45, 0.95);
+    rng.float(); // Keep the seeded pebble transforms after removing the grime draw.
     A.put(
-      rng.pick(['rock_b', 'rock_b', 'brick_b', 'cinder', 'rock_a', 'litter']),
+      prop,
       px,
       groundY(px, pz) + 0.012,
       pz,
-      rng.float() * 6.28,
-      rng.range(0.45, 0.95),
-      [1, rng.range(1.1, 1.5), 1],
+      yaw,
+      scale,
       rng.range(-0.3, 0.3),
       rng.range(-0.3, 0.3)
     );
@@ -1202,11 +1205,8 @@ export function buildGate(A: Assembler): void {
         if (px < xL0 + 0.1 || px > xR1 - 0.1 || py < 0.2) continue;
         if (py > (px < xL1 ? hL : hR) - 0.4) continue;
         const s = rng.range(0.55, 1.4);
-        A.putS('pock', px, py, z + t / 2 + 0.0015, 0, s, s, rng.range(0.5, 1.2), [
-          1,
-          rng.range(0.7, 1.3),
-          1,
-        ]);
+        A.putS('pock', px, py, z + t / 2 + 0.0015, 0, s, s, rng.range(0.5, 1.2));
+        rng.float(); // Keep the seeded placement sequence after removing the grime draw.
       }
     }
     // and a burst across the tower's own proud face
@@ -1218,11 +1218,8 @@ export function buildGate(A: Assembler): void {
         const py = cy + rng.gauss() * 0.28;
         if (px < xT0 + 0.1 || px > xT1 - 0.1 || py < 0.3) continue;
         const s = rng.range(0.5, 1.3);
-        A.putS('pock', px, py, z + t / 2 + towerProud + 0.0015, 0, s, s, rng.range(0.5, 1.1), [
-          1,
-          rng.range(0.7, 1.3),
-          1,
-        ]);
+        A.putS('pock', px, py, z + t / 2 + towerProud + 0.0015, 0, s, s, rng.range(0.5, 1.1));
+        rng.float(); // Keep the seeded placement sequence after removing the grime draw.
       }
     }
   }

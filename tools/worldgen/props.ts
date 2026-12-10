@@ -40,11 +40,9 @@ interface PartOptions {
  *
  * Every prop is a small assembly of chamfered boxes, tubes, cloth grids and
  * noise-deformed rocks, merged into ONE geometry and registered as an
- * InstancedMesh prototype. Placement (rotation/scale/tint variation) lives in
- * dressing.ts — this file only decides what things look like.
+ * InstancedMesh prototype. Placement varies its transform, not its finish.
  *
- * Mask convention as everywhere else: r = edge wear, g = grime, b = extra AO,
- * multiplied per instance by instanceColor so no two crates weather alike.
+ * Geometry color stores the surface masks: r = edge wear, g = grime, b = extra AO.
  */
 
 const _e = new THREE.Euler(0, 0, 0, 'YXZ');

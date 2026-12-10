@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { mock } from 'node:test';
 
 import Info from 'three/src/renderers/common/Info.js';
 import WebGPUBackend from 'three/src/renderers/webgpu/WebGPUBackend.js';
@@ -26,6 +27,7 @@ import { Movement } from '../../src/player/movement.ts';
 import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
+import { addLifecycle, createCoreFixture } from '../lib/core-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 
 function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
@@ -147,6 +149,9 @@ function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
   assert.equal(recorder.events[2].amount, 50);
 }
 
+const wallGaps = (recorder: TelemetrySystem): (number | null)[] =>
+  recorder.hitches.map((hitch): number | null => hitch.wallMs);
+
 // The adaptive hitch threshold. A machine slower than the 50 ms floor has to raise
 // the bar instead of logging every frame — an earlier version fed the baseline
 // only from frames under the threshold, so on a 10 fps machine it could never
@@ -161,7 +166,7 @@ const sim = (frames: number[]): (number | null)[] => {
     now += ms;
     recorder._probeFrame(now);
   }
-  return recorder.hitches.map((hitch): number | null => hitch.wallMs);
+  return wallGaps(recorder);
 };
 const steady = (ms: number): number[] => Array<number>(300).fill(ms);
 assert.deepEqual(sim([...steady(16.7), 2000]), [2000]);
@@ -169,6 +174,43 @@ assert.equal(sim(steady(100)).length, 4, 'a 10 fps machine stops logging its own
 assert.equal(sim([...steady(100), 2000]).at(-1), 2000);
 assert.equal(sim(steady(52.6)).length, 1);
 assert.equal(sim(steady(50)).length, 0);
+
+// Gameplay stops at the market and restart handoffs, but the frames still draw.
+{
+  const { engine, registry } = createCoreFixture();
+  const render = { renderer: fixture<Renderer>({ info: new Info() }), render(): void {} };
+  addLifecycle(registry, 'render', render);
+  const recorder = new TelemetrySystem();
+  recorder.ctx = engine.ctx;
+  recorder.badge = fixture<HTMLDivElement>({ textContent: '' });
+  recorder.recording = true;
+  recorder._wrapRender();
+
+  let now = 0;
+  const clock = mock.method(performance, 'now', (): number => now);
+  const step = (ms = 16): void => engine.step((now += ms));
+  try {
+    step();
+    engine.setGameplaySuspended(true);
+    for (let i = 0; i < 128; i++) step();
+    engine.setGameplaySuspended(false);
+    step();
+    assert.deepEqual(wallGaps(recorder), [], 'steady renders across a handoff are not hitches');
+
+    step(89);
+    engine.setGameplaySuspended(true);
+    step(96);
+    engine.setGameplaySuspended(false);
+    step(105);
+    assert.deepEqual(
+      wallGaps(recorder),
+      [89, 96, 105],
+      'real gaps count in play and across the suspension'
+    );
+  } finally {
+    clock.mock.restore();
+  }
+}
 
 // The archive must open with the system tar, which is what users extract it with.
 const archiveDir = mkdtempSync(join(tmpdir(), 'cod-telemetry-'));

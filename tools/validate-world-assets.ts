@@ -203,7 +203,11 @@ function inspectVisual(asset: GlbAsset | null): VisualStats | null {
     }
     let triangles = 0;
     for (let i = 0; i < primitives.length; i++) {
-      triangles += primitiveTriangles(gltf, primitives[i], `${label} primitive ${i}`);
+      const primitive = primitives[i];
+      const attributes = object(object(primitive)?.attributes);
+      if (attributes && '_BATCHTINT' in attributes)
+        fail(`${label} primitive ${i} must not carry a folded instance tint`);
+      triangles += primitiveTriangles(gltf, primitive, `${label} primitive ${i}`);
     }
 
     const attrs = object(object(node.extensions)?.EXT_mesh_gpu_instancing)?.attributes;
@@ -212,6 +216,7 @@ function inspectVisual(asset: GlbAsset | null): VisualStats | null {
         fail(`${label} has invalid GPU instance attributes`);
         continue;
       }
+      if ('_COLOR_0' in attrs) fail(`${label} must not carry an instance tint`);
       const counts = Object.entries(attrs).map(([name, index]): number =>
         accessorCount(gltf, index, `${label} instance ${name}`)
       );

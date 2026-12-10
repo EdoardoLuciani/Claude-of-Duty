@@ -208,13 +208,13 @@ function shopCounter(A: Assembler, r: RoomSpec, counter: CounterFootprint): numb
 
 function setProp(
   A: Assembler,
-  [name, dx, dy, dz, yaw, scale, grime]: RoomProp,
+  [name, dx, dy, dz, yaw, scale]: RoomProp,
   x: number,
   y: number,
   z: number
 ): void {
   if (!A.has(name)) throw new Error(`[world] unknown room prop prototype ${name}`);
-  A.put(name, x + dx, y + dy, z + dz, yaw, scale, [1, grime, 1]);
+  A.put(name, x + dx, y + dy, z + dz, yaw, scale);
 }
 
 const CONDUIT_RADIUS = 0.016;

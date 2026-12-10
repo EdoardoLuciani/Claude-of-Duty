@@ -1019,11 +1019,8 @@ function buildFacade(
         // hid the old cone's base) would sink the whole thing out of sight.
         const wp = worldOf(pm, px, py, 0.0015);
         const s = rng.range(0.55, 1.5);
-        A.putS('pock', wp[0], wp[1], wp[2], SIDE[side].ry + Math.PI, s, s, rng.range(0.5, 1.2), [
-          1,
-          rng.range(0.7, 1.3),
-          1,
-        ]);
+        A.putS('pock', wp[0], wp[1], wp[2], SIDE[side].ry + Math.PI, s, s, rng.range(0.5, 1.2));
+        rng.float(); // Keep the seeded placement sequence after removing the grime draw.
       }
     }
   }
