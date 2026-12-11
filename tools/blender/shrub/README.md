@@ -11,7 +11,8 @@ tip.
 the stems as the `shrub` prototype on the `shrub_bark` palette and the cards as
 `shrub_leaves` on the cutout `shrub_leaf` palette, and paints ambient occlusion
 into the low inner crown. Both palettes use the foliage surface, so neither
-collides. Each shrub placement has a matching leaves row with the same transform.
+collides. `shrub_leaves` is the companion of `shrub`, so every shrub placement
+also places its leaves.
 Dev, CI and clean world builds do not run Blender.
 
 Rebake from the repository root with Blender 5.3.0, then rebuild the world:

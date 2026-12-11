@@ -1122,8 +1122,7 @@ function shrubGeometry(
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   if (uvs) g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   g.setIndex(triangles);
-  g.computeVertexNormals();
-  // Occlude the low, inner part of the crown.
+  // Occlude the low, inner part of the crown (sized to the recipe's ~0.25 m spread, ~0.45 m height).
   return paintMasks(g, ({ x, y, z, out }): void => {
     out[0] = wear;
     out[1] = grime;
@@ -1346,7 +1345,7 @@ export function registerProps(A: Assembler, batchVisual?: ReadonlySet<string>): 
   const palm = palmTree(R('palm_trunk'));
   P('palm_trunk', 'wood_dark', palm, { skirt: 0.57, chunk: false });
   P('palm_frond', 'foliage', palmFrond(R('palm_frond'), 2.7), { chunk: false });
-  P('shrub', 'shrub_bark', shrubGeometry(shrubStemMesh, 0.1, 0.3));
+  P('shrub', 'shrub_bark', shrubGeometry(shrubStemMesh, 0.1, 0.3), { companion: 'shrub_leaves' });
   P('shrub_leaves', 'shrub_leaf', shrubGeometry(shrubLeafMesh, 0.2, 0.35));
   P('weeds', 'foliage', weedTuft(R('weeds')), { maxDist: 40 });
   P('planter', 'concrete_prop', planter(), { skirt: 0.33 });

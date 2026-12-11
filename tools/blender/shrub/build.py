@@ -24,21 +24,27 @@ def across(v):
     return (side if side.length > 1e-4 else v.cross(Vector((1, 0, 0)))).normalized()
 
 
+def radial(tangent, spin):
+    """The direction perpendicular to tangent at angle spin around it."""
+    u = across(tangent)
+    return u * math.cos(spin) + tangent.cross(u) * math.sin(spin)
+
+
 class Shoot:
     """A swept stem: centreline points with a radius at each, tapering to a point."""
 
-    def __init__(self, points, base_radius, sides):
+    def __init__(self, points, sides, base_radius=0, radii=None):
         self.points = points
         self.sides = sides
         n = len(points) - 1
-        self.radii = [base_radius * (1 - k / n) ** 0.75 for k in range(n + 1)]
+        self.radii = radii or [base_radius * (1 - k / n) ** 0.75 for k in range(n + 1)]
+        self.lengths = [(b - a).length for a, b in zip(points, points[1:])]
 
     def sample(self, t):
         """Position, unit tangent and radius at arc-length fraction t."""
-        lengths = [(b - a).length for a, b in zip(self.points, self.points[1:])]
-        remaining = t * sum(lengths)
-        for k, length in enumerate(lengths):
-            if remaining <= length or k == len(lengths) - 1:
+        remaining = t * sum(self.lengths)
+        for k, length in enumerate(self.lengths):
+            if remaining <= length or k == len(self.lengths) - 1:
                 f = min(1, remaining / length)
                 a, b = self.points[k], self.points[k + 1]
                 radius = self.radii[k] + (self.radii[k + 1] - self.radii[k]) * f
@@ -122,9 +128,8 @@ def leaves(name, cards):
 def shrub(seed=1082):
     r = random.Random(seed)
     # A taproot buried below the lowest ground at the placement datums.
-    root = Shoot([Vector((0, 0, -0.25)), Vector((0, 0, -0.1)), Vector((0, 0, 0.01))], 0, 6)
-    root.radii = [0.008, 0.009, 0.012]
-    shoots = [root]
+    shoots = [Shoot([Vector((0, 0, -0.25)), Vector((0, 0, -0.1)), Vector((0, 0, 0.01))], 6,
+                    radii=[0.008, 0.009, 0.012])]
     cards = []
 
     def foliate(shoot, first, count, size):
@@ -135,14 +140,13 @@ def shrub(seed=1082):
             tip = k >= count
             t = 1 if tip else first + (1 - first) * (k / count) ** 0.8
             p, tangent, radius = shoot.sample(t)
-            u = across(tangent)
-            radial = u * math.cos(spin) + tangent.cross(u) * math.sin(spin)
+            out = radial(tangent, spin)
             spin += 2.4
             lean = math.radians(18 if tip else 55 - 25 * t + r.uniform(-8, 8))
-            direction = (tangent * math.cos(lean) + radial * math.sin(lean) + UP * 0.15).normalized()
+            direction = (tangent * math.cos(lean) + out * math.sin(lean) + UP * 0.15).normalized()
             length = size * (0.55 if tip else 1 - 0.35 * t) * r.uniform(0.85, 1.15)
             droop = 0.25 * (1 - abs(direction.z)) + r.uniform(0, 0.08)
-            cards.append((p + radial * radius, direction, length, r.uniform(-0.35, 0.35), droop))
+            cards.append((p + out * radius, direction, length, r.uniform(-0.35, 0.35), droop))
 
     # Slender stems rise from the crown in a vase: an upright centre and an outer
     # ring leaning out. Each carries upward side shoots; leaves gather outside.
@@ -152,20 +156,17 @@ def shrub(seed=1082):
         main = Shoot(
             grow(r, at(a, 0.004, -0.01), at(a, math.sin(tilt), math.cos(tilt)),
                  r.uniform(0.38, 0.48) if i else 0.4, 5, 0.1, rise=0.06),
-            r.uniform(0.006, 0.0075), 5,
+            5, r.uniform(0.006, 0.0075),
         )
         shoots.append(main)
         foliate(main, 0.35, 8, 0.1)
         for t in (0.3, 0.5, 0.7)[: 3 if i else 2]:
             t += r.uniform(-0.05, 0.05)
             p, tangent, radius = main.sample(t)
-            u = across(tangent)
-            spin = r.uniform(0, math.tau)
-            radial = u * math.cos(spin) + tangent.cross(u) * math.sin(spin)
-            out = Vector((p.x, p.y, 0)).normalized()
-            heading = tangent + (radial + out).normalized() * r.uniform(0.7, 1) + UP * 0.4
+            out = radial(tangent, r.uniform(0, math.tau)) + Vector((p.x, p.y, 0)).normalized()
+            heading = tangent + out.normalized() * r.uniform(0.7, 1) + UP * 0.4
             side = Shoot(grow(r, p, heading, r.uniform(0.15, 0.21) * (1.15 - t * 0.5), 3, 0.14),
-                         radius * 0.7, 4)
+                         4, radius * 0.7)
             shoots.append(side)
             foliate(side, 0.15, 5, 0.09)
     return stems('Shrub stems', shoots), leaves('Shrub leaves', cards)
@@ -174,13 +175,15 @@ def shrub(seed=1082):
 def bake(name, mesh, uvs=False):
     mesh.calc_loop_triangles()
     # Metres at 0.1 mm. The (X,Z,-Y) basis preserves winding.
+    fields = []
     if uvs:
-        # Leaf cards keep per-loop UVs, so export loop corners as vertices.
+        # Export loop corners, not shared vertices, so each face of a folded leaf
+        # keeps its own normal and the midrib crease stays sharp.
         layer = mesh.uv_layers.active.data
         loops = sorted({i for tri in mesh.loop_triangles for i in tri.loops})
         index = {loop: n for n, loop in enumerate(loops)}
         corners = [mesh.vertices[mesh.loops[i].vertex_index].co for i in loops]
-        uv = [round(c, 3) for i in loops for c in layer[i].uv]
+        fields.append(('uvs', [round(c, 3) for i in loops for c in layer[i].uv]))
         triangles = [index[i] for tri in mesh.loop_triangles for i in tri.loops]
     else:
         corners = [v.co for v in mesh.vertices]
@@ -190,7 +193,7 @@ def bake(name, mesh, uvs=False):
     def rows(values):
         return ''.join('    ' + ', '.join(map(str, row)) + ',\n' for row in batched(values, 12))
 
-    fields = [('positions', positions), *([('uvs', uv)] if uvs else []), ('triangles', triangles)]
+    fields = [('positions', positions), *fields, ('triangles', triangles)]
     body = ''.join(f'  // oxfmt-ignore\n  {key}: [\n{rows(values)}  ],\n' for key, values in fields)
     return f'export const {name} = {{\n{body}}};\n'
 
