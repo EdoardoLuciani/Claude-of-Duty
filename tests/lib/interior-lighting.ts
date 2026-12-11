@@ -136,6 +136,42 @@ export async function viewStrafeLighting(
   return { strafe, sprint };
 }
 
+// The briefing changes the hour while gameplay time is frozen. The weapon must
+// relight with the world then, not when time resumes.
+export async function viewFrozenHour({
+  day,
+  night,
+}: {
+  day: number;
+  night: number;
+}): Promise<{ day: number; frozen: number; settled: number }> {
+  const e = window.__ENGINE__!,
+    world = e.ctx.get('world'),
+    sky = e.ctx.get('sky'),
+    cam = e.camera,
+    pump = window.__PUMP__!,
+    measure = window.__MEASURE_FIELD__!;
+  world.levelToWorld(-19.2, 1.65, 32, cam.position);
+  cam.lookAt(world.levelToWorld(-20, 1.65, 32));
+  e.ctx.get('player').teleport(cam.position, cam.rotation);
+  sky.setTimeOfDay(day);
+  await pump(30);
+  const position = cam.position.toArray();
+  const [, dayView] = await measure({ position, receiver: 'view' });
+  e.setGameplaySuspended(true);
+  try {
+    sky.setTimeOfDay(night);
+    await pump(30);
+    const [, frozen] = await measure({ position, receiver: 'view' });
+    e.setGameplaySuspended(false);
+    await pump(60);
+    const [, settled] = await measure({ position, receiver: 'view' });
+    return { day: dayView, frozen, settled };
+  } finally {
+    e.setGameplaySuspended(false);
+  }
+}
+
 // Executed inside the Survival page. Measure scene-linear beauty for the sun
 // leak and the *moving, composited* frame for the half-res fog regression.
 export async function interiorLighting(sceneLux: number): Promise<{

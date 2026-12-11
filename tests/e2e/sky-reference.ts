@@ -23,6 +23,7 @@ import { sourceClosure, hashFiles } from '../../tools/lib/source-hash.ts';
 import { reference, type SurfaceProbe, type IncidentLight } from '../lib/diffuse-reference.ts';
 import {
   interiorLighting,
+  viewFrozenHour,
   viewStrafeLighting,
   viewWallLighting,
 } from '../lib/interior-lighting.ts';
@@ -337,6 +338,12 @@ try {
       assert(
         sprint.firstStep < 0.12 && sprint.maxStep < 0.35,
         `W5 doorway sprint popped or fell back to baked air: ${JSON.stringify(sprint)}`
+      );
+      const hour = await page.evaluate(viewFrozenHour, { day: 12, night: 23 });
+      console.log('Foreground hour change while gameplay is suspended (green lux)', hour);
+      assert(
+        hour.day > 10 * hour.settled && Math.abs(Math.log2(hour.frozen / hour.settled)) < 0.1,
+        `View probe kept the old hour while time was frozen: ${JSON.stringify(hour)}`
       );
     }
     // Memoize expensive reference paths, never the renderer under test. Changes to

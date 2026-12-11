@@ -206,7 +206,8 @@ export class LocalSkyProbes {
     const foreground = this.traced[0];
     if (!this.reachable(w, this.viewFrom, p)) foreground.p.x = Infinity;
     this.viewFrom.copy(p);
-    let snap = false;
+    let snap = false,
+      relit = dirty;
     if (dirty) this.viewSettle = VIEW_SETTLE;
     const dir =
       sky.sunLight.intensity > 0
@@ -230,8 +231,11 @@ export class LocalSkyProbes {
           const origin = this.origin.set(x, y, z);
           if (origin.distanceToSquared(p) >= VIEW_JUMP_SQ || this.segmentHits(w, camera, origin))
             continue;
-          if (Number.isFinite(probe.p.x)) this.viewSettle = VIEW_SETTLE;
-          else snap = true;
+          if (!Number.isFinite(probe.p.x)) snap = true;
+          else {
+            this.viewSettle = VIEW_SETTLE;
+            if (!sites[k].primary) relit = true; // Same origin, new sun.
+          }
         } else if (probe.actor?.id !== owner) continue;
         this.hits.addLayerUpdate(1 + site);
         const dst = 2 * ROW * (1 + site),
@@ -291,9 +295,10 @@ export class LocalSkyProbes {
       this.lastSun.toArray(batch.sun);
       trace.submit();
     }
-    // Ease with elapsed time; frozen time leaves the cube as it is.
+    // Ease with elapsed time. Frozen time (briefing, pause, lux meter) freezes
+    // motion but not lighting, so an hour change still lands on the weapon.
     let alpha = 0;
-    if (snap) {
+    if (snap || (relit && dt === 0)) {
       alpha = 1;
       this.viewSettle = 0;
     } else if (this.viewSettle > 0 && dt > 0) {
