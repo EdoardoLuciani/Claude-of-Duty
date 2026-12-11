@@ -289,17 +289,20 @@ without AO. The prepass packs positive view metres (red, for every depth consume
 only when AO needs them, signed view normals into one target; temporal velocity is a
 separate attachment. World beauty loads the prepass depth and uses the materials' normal
 depth tests. The first-party resolve reads positive view metres and unjittered NDC velocity
-from the same prepass; sky uses camera rotation, not the geometry motion field.
+from the same prepass; parallax-occluded surfaces project their displaced virtual hit rather
+than the flat proxy polygon, and sky uses camera rotation, not the geometry motion field.
 `afterDepth` draws haze against current-frame depth; soft particles borrow it.
 
 On temporal presets, World Resolution changes the input lattice, not the preset's
 drawing buffer. Opaque guides, AO/blur, world beauty, clusters and the fog march
 follow world size. First-party surface maps in the TSR world passes select mipmaps
 for the output pixel footprint; shadow/view passes keep their own footprint.
-`TemporalResolve` integrates jittered observations into a pair of
-display-size HDR storage textures in one compute dispatch. RGB is pre-exposed;
-point-sampled alpha is correspondence depth and history confidence, not opacity.
-Reprojected RGB is rescaled to the current gain. Resizing either lattice, a camera cut
+`TemporalResolve` integrates jittered observations into a pair of display-size HDR storage
+textures and a companion packed luma-gradient (1-jet) history in one compute dispatch. RGB
+is pre-exposed; point-sampled alpha is correspondence depth and history confidence, not
+opacity. Reprojected RGB and gradients are rescaled to the current gain, reprojected via
+bicubic Hermite with predictive rectification, and fall back to the 1× cubic path on
+high-intensity HDR emitters to conserve glare flux. Resizing either lattice, a camera cut
 or an explicit reset seeds from current beauty instead of blending stale history.
 Fog composites at display resolution, then haze warps that result. Foreground and
 HUD never enter the history. `?aa=traa` selects the native-only Three control;
