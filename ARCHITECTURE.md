@@ -299,13 +299,13 @@ follow world size. First-party surface maps and parallax-occluded shaders in the
 world passes select mipmaps for the output pixel footprint; shadow/view passes keep their
 own footprint.
 `TemporalResolve` integrates jittered observations into a pair of display-size HDR storage
-textures and a companion packed luma-gradient (1-jet) history in one compute dispatch. RGB
+textures and a companion packed luma-gradient (1-jet) history across two compute dispatches:
+an input-resolution forward-residual pass evaluates the reprojected 1-jet history at each
+sample's exact jittered display-space locus, and the display-resolution resolve applies a
+depth-gated 2×2 ghost-adaptive adjoint back-projection to both RGB and gradients while
+falling back to the 1× cubic path on high-intensity HDR emitters to conserve glare flux. RGB
 is pre-exposed; point-sampled alpha is correspondence depth and history confidence, not
-opacity. Reprojected RGB and gradients are rescaled to the current gain, reprojected via
-bicubic Hermite with predictive rectification, and fall back to the 1× cubic path on
-high-intensity HDR emitters to conserve glare flux. At sub-native scales, unhit display
-pixels avoid coarse overwrites by testing anti-ghosting and syncing low-frequency lighting
-drift at the low-res sample locus. Jitter walks permuted Sobol quadrant blocks offset by
+opacity. Jitter walks permuted Sobol quadrant blocks offset by
 camera rotation, so motion cannot starve a sub-lattice; still frames keep the plain net.
 Resizing either lattice, a camera cut or an explicit reset seeds from current beauty
 instead of blending stale history. Fog composites at display resolution, then haze warps

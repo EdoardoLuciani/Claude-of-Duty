@@ -57,7 +57,7 @@ export async function measureTemporal(renderer: Renderer): Promise<{
     motion.value = flow;
     pass.begin(size, size, w, w, gain);
     try {
-      void renderer.compute(pass.kernel); // The game renderer is already initialized.
+      for (const node of pass.computeNodes) void renderer.compute(node); // The game renderer is already initialized.
     } finally {
       pass.end();
     }
