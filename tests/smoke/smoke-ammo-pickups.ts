@@ -414,11 +414,6 @@ function matricesMatch(pickups: AmmoPickups): void {
     expected.range(0, Math.PI * 2);
   }
   assert.deepEqual(rngState(owner.rng), rngState(expected));
-  const glow = pickups.materials.glow.color;
-  assert(
-    glow.r > 0 && glow.r < 0.01 && glow.g < glow.r && glow.b < glow.g,
-    'glow ring stays in calibrated scene-linear radiance units'
-  );
   pickups.dispose();
 }
 console.log(

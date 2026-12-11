@@ -84,7 +84,7 @@ export function makeKit(scene: Group): IntelKit {
       color: new Color(0xff0802).multiplyScalar(INTEL.beaconDim),
     });
     const status = new MeshBasicNodeMaterial({
-      color: new Color(0x53ffb1).multiplyScalar(30 / SCENE_LUX),
+      color: new Color(0x53ffb1).multiplyScalar(2_000 / SCENE_LUX),
     });
     beacon.name = 'Intel beacon pulse';
     status.name = 'Intel status LEDs';

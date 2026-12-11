@@ -224,7 +224,8 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): boolean {
   });
 
   // ---- light + ground scorch ---------------------------------------------
-  const flashCd = (15_000 * R) / 4;
+  // A soot-veiled fireball: low end of a physical estimate, so night streets light without whiting out.
+  const flashCd = (100_000 * R) / 4;
   fx.lights.flash(px, py + R * 0.15, pz, 1, 0.72, 0.4, flashCd / SCENE_LUX, 0.45, 8, R * 8, 4);
   fx.scorch(px, py, pz, R);
   return true;

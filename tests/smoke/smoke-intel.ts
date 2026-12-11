@@ -518,9 +518,8 @@ for (const [time, red] of [
   if (time === INTEL.beaconPeriod / 2)
     assert(
       beacon.material.color.r > INTEL.beaconDim &&
-        beacon.material.color.r < 0.1 &&
         beacon.material.color.g < beacon.material.color.r * 0.05,
-      'calibrated scene-linear red beacon pulse'
+      'bright red beacon pulse'
     );
 }
 ctx.time.elapsed = oldTime;

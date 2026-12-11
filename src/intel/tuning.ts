@@ -10,8 +10,9 @@ export const INTEL = Object.freeze({
   spawnCacheDistance: 24,
   recentSites: 5,
   beaconPeriod: 1.2,
-  beaconDim: 60 / SCENE_LUX,
-  beaconBright: 600 / SCENE_LUX,
+  // Red LED lens luminance (cd/m²): legible in sunlight, a modest glow at night.
+  beaconDim: 2_500 / SCENE_LUX,
+  beaconBright: 25_000 / SCENE_LUX,
   lidOpenTime: 0.55,
   lidCloseTime: 0.28,
   lidAngle: 1.65,

@@ -61,7 +61,7 @@ const matBomb = new MeshStandardNodeMaterial({
 const matGlow = new MeshStandardNodeMaterial({
   color: 0x300000,
   emissive: 0xff3010,
-  emissiveIntensity: 500 / SCENE_LUX,
+  emissiveIntensity: 20_000 / SCENE_LUX, // tracer-like flare (cd/m²)
 });
 
 const QUARTER = Math.PI / 2;

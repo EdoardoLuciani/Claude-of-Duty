@@ -130,7 +130,8 @@ export class AmmoPickups {
     this.materials = {
       case: material,
       glow: new THREE.MeshBasicMaterial({
-        color: new THREE.Color(0xffb02a).multiplyScalar(30 / SCENE_LUX),
+        // Diffused LED strip (cd/m²): visible on sunlit ground, a modest glow at night.
+        color: new THREE.Color(0xffb02a).multiplyScalar(5_000 / SCENE_LUX),
         transparent: true,
         opacity: 0.52,
         depthWrite: false,
