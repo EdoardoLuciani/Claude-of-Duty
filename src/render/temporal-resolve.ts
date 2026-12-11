@@ -1,6 +1,7 @@
 import {
   Fn,
   If,
+  expression,
   globalId,
   textureSize,
   storageTexture,
@@ -50,9 +51,11 @@ struct JetSample {
 fn luma(c: vec3f) -> f32 {
   return dot(c, vec3f(0.2126, 0.7152, 0.0722));
 }
-fn packGrad(g: vec2f) -> vec4u {
-  let c = clamp(g, vec2f(-65504.0), vec2f(65504.0));
-  return vec4u(pack2x16float(c), 0u, 0u, 0u);
+// Naga (Firefox) only stores to global storage textures, not to one passed as a
+// parameter: the resolve leaves the packed gradient here for the kernel to store.
+var<private> jetOut: u32;
+fn packGrad(g: vec2f) -> u32 {
+  return pack2x16float(clamp(g, vec2f(-65504.0), vec2f(65504.0)));
 }
 fn unpackGrad(v: u32) -> vec2f {
   return unpack2x16float(v);
@@ -154,7 +157,7 @@ fn spatialSeed(beauty: texture_2d<f32>, linear: sampler, p: vec2f, invIn: vec2f,
 const resolve = wgslFn(
   `fn temporalResolve(pixel: vec2u, beauty: texture_2d<f32>, guide: texture_2d<f32>,
     motion: texture_2d<f32>, hist: texture_2d<f32>, linear: sampler,
-    gradHist: texture_2d<u32>, gradDest: texture_storage_2d<r32uint, write>,
+    gradHist: texture_2d<u32>,
     dims: vec4f, phase: vec4f, skyToPrev: mat4x4f, eyeShift: f32) -> vec4f {
   // dims = input size, inverse display size. phase = input jitter, gain ratio, history valid.
   let uv = (vec2f(pixel) + 0.5) * dims.zw;
@@ -195,7 +198,7 @@ const resolve = wgslFn(
   let upscaling = area < 0.999;
   if (phase.w == 0.0) {
     let spatial = spatialSeed(beauty, linear, p, invIn, upscaling, lo, hi);
-    textureStore(gradDest, pixel, packGrad(gSeed));
+    jetOut = packGrad(gSeed);
     return vec4f(spatial, packSurface(z, 1));
   }
 
@@ -207,14 +210,14 @@ const resolve = wgslFn(
   if (z == 0.0) {
     if (ray.w <= 0.0) {
       let spatial = spatialSeed(beauty, linear, p, invIn, upscaling, lo, hi);
-      textureStore(gradDest, pixel, packGrad(gSeed));
+      jetOut = packGrad(gSeed);
       return vec4f(spatial, packSurface(z, 1));
     }
     prev = skyUV;
   }
   if (any(prev < vec2f(0)) || any(prev >= vec2f(1))) {
     let spatial = spatialSeed(beauty, linear, p, invIn, upscaling, lo, hi);
-    textureStore(gradDest, pixel, packGrad(gSeed));
+    jetOut = packGrad(gSeed);
     return vec4f(spatial, packSurface(z, 1));
   }
 
@@ -244,7 +247,7 @@ const resolve = wgslFn(
     }
     if (correspondence <= 0.0) {
       let spatial = spatialSeed(beauty, linear, p, invIn, upscaling, lo, hi);
-      textureStore(gradDest, pixel, packGrad(gSeed));
+      jetOut = packGrad(gSeed);
       return vec4f(spatial, packSurface(z, 1));
     }
   }
@@ -339,7 +342,7 @@ const resolve = wgslFn(
   let nEff = mix(max(retained, 2.0), max(retained * 0.5, 4.0), still);
   let gGain = (6.0 * mass) / (nEff + mass * (1.0 + 6.0 * s2));
   let gOut = clamp(gClamped + gGain * innov * sDisp, vec2f(-gLim), vec2f(gLim)) * (1.0 - hdrGuard);
-  textureStore(gradDest, pixel, packGrad(gOut));
+  jetOut = packGrad(gOut);
 
   let u = fract(f32(((pixel.x * 73u) ^ (pixel.y * 151u)) & 255u) / 256.0 + phase.y + 0.5);
   return vec4f(historyRound(result, u), packSurface(z, confidence + select(0.0, 1.0, u < mass)));
@@ -424,13 +427,13 @@ export class TemporalResolve {
             hist: this.history,
             linear: this.history,
             gradHist: this.gradHistory,
-            gradDest: this.gradDestination,
             dims: this.dims,
             phase: this.phase,
             skyToPrev: this.skyToPrev,
             eyeShift: this.eyeShift,
           })
         );
+        this.gradDestination.store(globalId.xy, expression('jetOut', 'u32'));
       });
     })()
       .computeKernel([8, 8, 1])
