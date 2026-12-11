@@ -65,20 +65,21 @@ def grow(r, start, heading, length, segments, bend, rise=0.08):
 def stems(name, shoots):
     # Sweep each shoot with a polygon profile sized by its point radii. Zero-radius
     # tips collapse to a point; shoots start inside their parent, so bases stay open.
+    # A shoot that ends wide (the taproot) is capped so its top is closed.
     bm = bmesh.new()
-    for sides in sorted({s.sides for s in shoots}):
+    for sides, capped in sorted({(s.sides, s.radii[-1] > 0) for s in shoots}):
         profile_data = bpy.data.curves.new(f'Stem profile {sides}', 'CURVE')
         ring = profile_data.splines.new('POLY')
         ring.points.add(sides - 1)
         for i, point in enumerate(ring.points):
             point.co = (*at(i * 2 * math.pi / sides, 1, 0).xy, 0, 1)
         ring.use_cyclic_u = True
-        data = bpy.data.curves.new(f'{name} {sides}', 'CURVE')
+        data = bpy.data.curves.new(f'{name} {sides}{" capped" * capped}', 'CURVE')
         data.dimensions = '3D'
         data.bevel_mode = 'OBJECT'
         data.bevel_object = bpy.data.objects.new(f'Stem profile {sides}', profile_data)
-        data.use_fill_caps = False
-        for shoot in (s for s in shoots if s.sides == sides):
+        data.use_fill_caps = capped
+        for shoot in (s for s in shoots if (s.sides, s.radii[-1] > 0) == (sides, capped)):
             spline = data.splines.new('POLY')
             spline.points.add(len(shoot.points) - 1)
             for point, co, radius in zip(spline.points, shoot.points, shoot.radii):
