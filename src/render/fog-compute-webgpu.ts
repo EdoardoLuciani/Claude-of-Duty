@@ -15,13 +15,13 @@ import {
   vec2,
   vec3,
   vec4,
-  wgslFn,
 } from 'three/tsl';
 import { HalfFloatType, StorageTexture, Vector2 } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
 import type { TextureNode } from 'three/webgpu';
 
 import type { VolumetricBuildOptions } from '../sky/volumetrics.ts';
+import { surfaceZ } from './temporal-resolve.ts';
 
 type FogBuilder = (inputs: VolumetricBuildOptions) => Node<'vec3'> | Node<'vec4'>;
 /** Relative depth difference at which a half-resolution sample's weight halves;
@@ -29,11 +29,6 @@ type FogBuilder = (inputs: VolumetricBuildOptions) => Node<'vec3'> | Node<'vec4'
 const DEPTH_TOLERANCE = 0.02;
 /** Sky depth sorts behind all geometry when picking the nearest representative pixel. */
 const SKY_DEPTH = 1e9;
-const decodeResolvedDepth = wgslFn(
-  `fn decodeResolvedDepth(a: f32) -> f32 {
-    return unpack2x16float(pack2x16float(vec2f(a, 0.0)) & 65520u).x - 1.0;
-  }`
-);
 
 /** Native compute passes scheduled by the render graph. The shadowed march runs at
  * half world resolution; a display-resolution pass keeps the exact analytic transmittance and
@@ -131,7 +126,7 @@ export function createFogCompute(
       let fogColor: VolumetricBuildOptions['color'] = inputs.color;
       if (resolved) {
         const sampleResolved = textureLoad(resolved, ivec2(globalId.xy)).toVar();
-        pixelDepth = decodeResolvedDepth({ a: sampleResolved.a }).toFloat().toVar();
+        pixelDepth = surfaceZ({ a: sampleResolved.a }).toFloat().toVar();
         fogColor = sampleResolved;
       } else {
         pixelDepth = depth.sample(coordinate.div(size)).r.toVar();
