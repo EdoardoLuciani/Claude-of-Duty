@@ -379,7 +379,7 @@ export function createWorldViewPipeline(
           mipBias = Math.log2(scale);
           prePass.setResolutionScale(scale);
           worldPass.setResolutionScale(scale);
-          if (aoPass) aoPass.resolutionScale = Math.min(scale, 0.5);
+          if (aoPass) aoPass.resolutionScale = 0.5 * scale;
           aoBlur?.setScale(scale);
           stock?.setSize(1, 1); // TAAU only auto-invalidates on output resize.
         }
