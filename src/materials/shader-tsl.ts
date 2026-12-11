@@ -1,4 +1,5 @@
 import type {
+  Material,
   Vector3,
   MeshStandardMaterialParameters,
   MeshPhysicalMaterialParameters,
@@ -188,18 +189,28 @@ function axisFrame(
 }
 
 const cross2 = (a: Node<'vec2'>, b: Node<'vec2'>): Node<'float'> => a.x.mul(b.y).sub(a.y.mul(b.x));
+const parallaxRayOffsets = new WeakMap<Material, Node<'float'>>();
+
+/** Distance in metres along the current view ray from the geometric triangle to
+ * the POM-marched virtual relief surface, or null for non-parallax materials. */
+export function getParallaxRayOffset(material: Material): Node<'float'> | null {
+  return parallaxRayOffsets.get(material) ?? null;
+}
 
 // Explicit gradients remain stable inside the divergent height march; sampling
 // the alpha of the authored albedo tile without grad chooses the wrong mip.
+// Returns (u, v, rayDistMetres) so prePass velocity can reproject the virtual
+// relief point without running a second height march.
 function parallaxUV(
   map: Texture,
   uv0: Node<'vec2'>,
   vt: Node<'vec3'>,
   depth: Node<'float'>,
+  parallaxMetres: Node<'float'>,
   fade: Node<'float'>,
   maxLayers: number
-): VarNode<'vec2', Node<'vec2'>> {
-  const coords = uv0.toVar();
+): VarNode<'vec3', Node<'vec3'>> {
+  const result = vec3(uv0, 0).toVar();
   // Explicit assignments keep derivatives outside the non-uniform march branch.
   const dx = vec2(0).toVar(),
     dy = vec2(0).toVar();
@@ -207,11 +218,11 @@ function parallaxUV(
   dy.assign(dFdy(uv0));
   const height = (at: Node<'vec2'>): Node<'float'> => texture(map, at).grad(dx, dy).a.oneMinus();
   If(depth.greaterThan(0).and(fade.greaterThan(0.001)), (): void => {
-    const travel = vt.xy
+    const coords = uv0.toVar();
+    const invCos = float(1)
       .div(max(abs(vt.z), 0.3))
-      .mul(depth)
-      .mul(fade)
       .toVar();
+    const travel = vt.xy.mul(invCos).mul(depth).mul(fade).toVar();
     // Invert the screen-to-UV gradients to measure the full relief offset in pixels.
     // Keep the authored budget up close; don't march in subpixel increments.
     const pixels = vec2(cross2(travel, dy), cross2(dx, travel))
@@ -240,9 +251,12 @@ function parallaxUV(
     // At a crossing after <= 0 and before >= 0. Negate both terms so the
     // epsilon guard cannot turn the negative denominator positive.
     const mixWeight = clamp(after.negate().div(max(before.sub(after), 0.0001)), 0, 1);
-    coords.assign(mix(coords, prev, mixWeight));
+    const hitFrac = max(cur.sub(layer.mul(mixWeight)), 0);
+    result.assign(
+      vec3(mix(coords, prev, mixWeight), hitFrac.mul(parallaxMetres).mul(fade).mul(invCos))
+    );
   });
-  return coords;
+  return result;
 }
 
 function runoff(
@@ -365,12 +379,15 @@ export function createSurfaceNodeMaterial(
         : normalize(cameraPosition.sub(worldP));
       const vt = normalize(vec3(dot(view, tangent!), dot(view, bitangent!), dot(view, faceN)));
       const fade = smoothstep(p.parallaxFade[0], p.parallaxFade[1], dist).oneMinus();
-      const depth = uniform(p.parallax).mul(scale);
+      const parallaxMetres = uniform(p.parallax);
+      const depth = parallaxMetres.mul(scale);
       const map = set.albedo;
       const layers = p.parallaxLayers ?? 22;
-      coords = Fn((): VarNode<'vec2', Node<'vec2'>> =>
-        parallaxUV(map, baseUV, vt, depth, fade, layers)
+      const pom = Fn((): VarNode<'vec3', Node<'vec3'>> =>
+        parallaxUV(map, baseUV, vt, depth, parallaxMetres, fade, layers)
       )().toVar();
+      coords = pom.xy;
+      parallaxRayOffsets.set(mat, pom.z);
     }
 
     let alb: Node<'vec4'>, orm: Node<'vec3'>, nT: Node<'vec3'> | undefined, nP: Node<'vec3'> | null;
@@ -701,7 +718,14 @@ export function createSurfaceNodeMaterial(
         : p.localSpace
           ? normalize(transformNormalToView(nP!))
           : normalize(cameraViewMatrix.mul(vec4(nP!, 0)).xyz);
-    return { color, opacity: alb.a, normal, rough, metal: clamp(metalness, 0, 1), ao };
+    return {
+      color,
+      opacity: alb.a,
+      normal,
+      rough,
+      metal: clamp(metalness, 0, 1),
+      ao,
+    };
   })();
   // Three samples colorNode.a for shadow overrides. This RGB graph's implicit
   // alpha is one; don't pull its surface textures/uniforms into the caster.

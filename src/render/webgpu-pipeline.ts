@@ -9,24 +9,30 @@ import { taau } from 'three/addons/tsl/display/TAAUNode.js';
 import type TAAUNode from 'three/addons/tsl/display/TAAUNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import type TRAANode from 'three/addons/tsl/display/TRAANode.js';
+import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
 import { float } from 'three/tsl';
 import {
   builtinAOContext,
+  cameraPosition,
   context,
   convertToTexture,
   mrt,
   normalView,
+  normalize,
   pass,
   positionView,
+  positionWorld,
   renderGroup,
   renderOutput,
   screenCoordinate,
   screenUV,
   sample,
+  select,
   texture3D,
   Fn,
   texture,
   uniform,
+  vec2,
   vec4,
   velocity,
 } from 'three/tsl';
@@ -44,6 +50,7 @@ import type { Renderer, Node } from 'three/webgpu';
 import type { PassNode, RTTNode, TextureNode, UniformNode } from 'three/webgpu';
 
 import type { RuntimeConfig } from '../core/config.ts';
+import { getParallaxRayOffset } from '../materials/shader-tsl.ts';
 import type { VolumetricBuildOptions } from '../sky/volumetrics.ts';
 import { createAoBilateralBlur } from './ao-blur-webgpu.ts';
 import { createFogCompute } from './fog-compute-webgpu.ts';
@@ -218,7 +225,22 @@ export function createWorldViewPipeline(
   const channels: Record<string, Node> = { output: gtao ? vec4(metres, normalView) : metres };
   if (taa) {
     prePass.getTexture('velocity').format = RGFormat;
-    channels.velocity = velocity;
+    channels.velocity = Fn((builder: NodeBuilder): Node<'vec2'> => {
+      const offset = getParallaxRayOffset(builder.material);
+      if (!offset) return velocity.toVec2();
+      // Virtual relief point lies on the current view ray (unchanged current NDC),
+      // so the parallax correction is the difference in previous-frame NDC.
+      const rayDir = normalize(positionWorld.sub(cameraPosition));
+      const prevGeom = velocity.previousProjectionMatrix.mul(
+        velocity.previousCameraViewMatrix.mul(vec4(positionWorld, 1))
+      );
+      const prevPom = velocity.previousProjectionMatrix.mul(
+        velocity.previousCameraViewMatrix.mul(vec4(positionWorld.add(rayDir.mul(offset)), 1))
+      );
+      const valid = prevGeom.w.greaterThan(0.0001).and(prevPom.w.greaterThan(0.0001));
+      const delta = prevGeom.xy.div(prevGeom.w).sub(prevPom.xy.div(prevPom.w));
+      return velocity.toVec2().add(select(valid, delta, vec2(0)));
+    })();
   }
   // Sky has zero metres, normal and motion, independent of GTAO's white clear.
   const targets = mrt(channels);
