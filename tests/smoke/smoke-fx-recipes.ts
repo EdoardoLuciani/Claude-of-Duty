@@ -6,6 +6,7 @@ import { DecalSystem } from '../../src/fx/decals.ts';
 import { LightPool } from '../../src/fx/lights.ts';
 import { muzzleFlash } from '../../src/fx/muzzle.ts';
 import { ParticleLayer, resetSpawn, disposeQuadSource } from '../../src/fx/particles.ts';
+import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
@@ -34,18 +35,29 @@ atlas.dispose();
 
 // For the same sub-frame shot, doubling the shutter interval halves both the
 // emitted luminance and the spill. In particular, the bright heart is no exception.
-function pulse(dt: number): number[] {
+// Suppressed rifles emit less luminous intensity and spill than unsuppressed ones.
+// Dark-adapted, the displayed flash is capped: a doubled camera gain halves every layer.
+function pulse(
+  dt: number,
+  weapon?: { suppressed?: boolean },
+  cameraGain = 1
+): { amplitudes: number[]; spriteFlux: number } {
   const ctx = createTestContext();
   ctx.time.dt = dt;
   const lights = new LightPool(ctx.scene, 1);
   const amplitudes: number[] = [];
+  let spriteFlux = 0;
   muzzleFlash(
     fixture<Parameters<typeof muzzleFlash>[0]>({
       ctx,
       rng: ctx.rng,
       pScale: 1,
       lights,
-      emitViewAdd: (s): number => amplitudes.push(s.i0),
+      render: fixture<RenderSystem>({ cameraGain }),
+      emitViewAdd: (s): number => {
+        spriteFlux += s.i0 * s.size0 * s.size0;
+        return amplitudes.push(s.i0);
+      },
       emitViewLit: (): number => 0,
       viewFlash: (_x, _y, _z, _r, _g, _b, intensity): void => {
         amplitudes.push(intensity);
@@ -53,20 +65,39 @@ function pulse(dt: number): number[] {
       _fromView: (p): THREE.Vector3 => new THREE.Vector3().copy(p),
       haze: (): void => {},
     }),
-    { position: { x: 0, y: 0, z: 0 }, direction: { x: 0, y: 0, z: -1 }, view: true }
+    { position: { x: 0, y: 0, z: 0 }, direction: { x: 0, y: 0, z: -1 }, view: true, weapon }
   );
   amplitudes.push(lights.lights[0].light.intensity);
   lights.dispose();
-  return amplitudes;
+  return { amplitudes, spriteFlux };
 }
-const short = pulse(1 / 60),
+const nominal = pulse(1 / 60),
   long = pulse(1 / 30);
-assert(short.length > 2);
-assert.equal(short.length, long.length);
-short.forEach((v, i): void => {
+assert(nominal.amplitudes.length > 2);
+assert.equal(nominal.amplitudes.length, long.amplitudes.length);
+nominal.amplitudes.forEach((v, i): void => {
   assert(v > 0);
-  assert.equal(v, 2 * long[i]);
+  assert.equal(v, 2 * long.amplitudes[i]);
 });
+assert.deepEqual(pulse(1 / 60, undefined, 0.3).amplitudes, nominal.amplitudes, 'daylight uncapped');
+const night = pulse(1 / 60, undefined, 20_000);
+pulse(1 / 60, undefined, 40_000).amplitudes.forEach((v, i): void => {
+  assert(night.amplitudes[i] < nominal.amplitudes[i]);
+  assert.equal(2 * v, night.amplitudes[i]);
+});
+const suppressed = pulse(1 / 60, { suppressed: true });
+assert(
+  suppressed.amplitudes.at(-1)! < nominal.amplitudes.at(-1)!,
+  'suppressed muzzle emits less spill'
+);
+assert(
+  pulse(1 / 60, { suppressed: true }, 20_000).spriteFlux < night.spriteFlux * 0.25,
+  'suppressed muzzle sprites stay much dimmer under the night cap'
+);
+assert(
+  suppressed.spriteFlux < nominal.spriteFlux * 0.25,
+  'suppressed muzzle sprites emit much less total luminous intensity'
+);
 
 // A real particle layer verifies bounded slot reuse, exact packing and upload/expiry lifecycle.
 const texture = new THREE.Texture();

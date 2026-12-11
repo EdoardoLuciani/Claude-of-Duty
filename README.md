@@ -32,7 +32,7 @@ Choose **Survival** or **Training Grounds** from the Start menu. Once the level 
 **Resume** buttons also request fullscreen with keyboard lock where supported; fullscreen is not
 required to play.
 
-In the Training briefing, choose **Day** or **Night** to preview the range before starting. The selected time stays fixed. At night the firing line and ladder have work lights; the distant targets are unlit.
+In the Training briefing, choose **Day**, **Night** (dusk) or **Full night** (moonlit, after midnight) to preview the range before starting. The selected time stays fixed. At night the firing line and ladder have work lights; the distant targets are unlit.
 
 At the Training Grounds firing line, press **T** to open the Supply Market at the
 issue counter. Unlimited training credits buy builds, supplies and strike charges at normal market

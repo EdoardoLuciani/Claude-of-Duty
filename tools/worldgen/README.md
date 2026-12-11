@@ -30,11 +30,14 @@ Runtime behavior belongs to `src/world/`.
 - `props.ts`/`dressing.ts`: props; `buildings.ts`/`kit.ts`: construction. Facade
   caps stay watertight under bowing.
 - `industrial-props.ts`: reusable barrier with a [Blender-authored mesh](../blender/industrial_props/README.md).
+- `shrub-meshes.ts`: [Blender-authored shrub](../blender/shrub/README.md) stems and leaf cards.
 - `interiors.ts`: attached details; `ground.ts`/`dressing.ts`: ground/cables.
 - [Runtime palette](../../src/world/palette.ts): surface appearance.
 
 Records use level-space metres, degree rotations and unique instance IDs.
-`placement.ts` owns validation, transforms/masks and clutter clearance.
+`placement.ts` owns validation, transforms and clutter clearance. Placements do not carry
+color or weather multipliers; author finish colors in the palette and wear, grime and AO
+masks in the prototype geometry.
 Preserve record order. Procedural detail draws only from `keyedRng(...)` streams
 named after the element that owns them (building, facade, room, set piece), so an
 edit re-rolls that element alone; `smoke-world-locality.ts` enforces this. Never
@@ -89,7 +92,8 @@ whether a stack with contact is stable.
 
 Use `bun tools/export-world.ts --out=/tmp/world-review` for isolated output.
 Commit no binaries. The exporter reads checked-in text inputs, including the
-[Blender-authored industrial mesh tables](../blender/industrial_props/README.md);
+Blender-authored [industrial](../blender/industrial_props/README.md) and
+[shrub](../blender/shrub/README.md) mesh tables;
 its generated world bundles stay local. `--force` rebuilds unchanged inputs and
 `--check` verifies a fresh rebuild against the local outputs. A normal rebuild reuses the
 sided sky/solar transfer product from `.cache/sky-transfer` if its cooked collision, transform,

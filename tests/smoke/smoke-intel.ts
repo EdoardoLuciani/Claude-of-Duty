@@ -516,7 +516,11 @@ for (const [time, red] of [
   intel.update(1 / 60, ctx);
   assert(Math.abs(beacon.material.color.r - red) < 1e-6, `pulse at ${time}s`);
   if (time === INTEL.beaconPeriod / 2)
-    assert(beacon.material.color.r > 1 && beacon.material.color.g < 0.05, 'bright red HDR pulse');
+    assert(
+      beacon.material.color.r > INTEL.beaconDim &&
+        beacon.material.color.g < beacon.material.color.r * 0.05,
+      'bright red beacon pulse'
+    );
 }
 ctx.time.elapsed = oldTime;
 aimAt(cache);
