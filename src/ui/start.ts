@@ -92,20 +92,17 @@ export class StartGate {
     this.status.setAttribute('aria-live', 'polite');
     this.status.style.cssText = 'margin:1.25rem 0;color:#aabdc3';
     this.panel.append(this.status);
-    if (map.nightHour !== undefined) this.addTimeChoice(map.nightHour);
+    if (map.timeChoices) this.addTimeChoice(map.timeChoices);
     this.panel.append(this.button);
     this.capture = new MouseCapture(engine, this.queueActivation, this.lockDenied);
     this.offError = engine.events.on('engine:error', (): void => this.end());
     this.suspend();
   }
 
-  private addTimeChoice(nightHour: number): void {
+  private addTimeChoice(choices: NonNullable<PlayableMap['timeChoices']>): void {
     const group = el('fieldset', 'range-time', this.panel);
     el('legend', null, group, 'Time of day');
-    for (const [label, hour] of [
-      ['Day', CLOCK.startHour],
-      ['Night', nightHour],
-    ] as const) {
+    for (const [label, hour] of [['Day', CLOCK.startHour] as const, ...choices]) {
       const choice = el('label', null, group);
       const radio = el('input', null, choice);
       radio.type = 'radio';
