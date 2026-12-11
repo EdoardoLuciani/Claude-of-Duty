@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Rng } from '../../src/core/rng.ts';
 import type { Assembler, PrototypeSpec } from './builder.ts';
 import { mergeSimple, pockGeometry } from './kit.ts';
+import { shrubLeafMesh, shrubStemMesh } from './shrub-meshes.ts';
 import {
   chamferBox,
   rockGeometry,
@@ -1111,122 +1112,19 @@ function palmFrond(rng: Rng, len = 2.6): THREE.BufferGeometry {
   return g;
 }
 
-function shrub(r: Rng): THREE.BufferGeometry {
-  const positions: number[] = [];
-  const indices: number[] = [];
-  const up = new THREE.Vector3(0, 1, 0);
-  const vertex = (p: THREE.Vector3): number => {
-    positions.push(p.x, p.y, p.z);
-    return positions.length / 3 - 1;
-  };
-  const at = (a: number, d: number, y: number): THREE.Vector3 =>
-    new THREE.Vector3(Math.cos(a) * d, y, Math.sin(a) * d);
-
-  // Four-sided crooked shoots. The next shoot starts inside the parent, and
-  // its last ring tapers to a point rather than leaving a visible open end.
-  function shoot(path: THREE.Vector3[], radii: number[], angle: number): void {
-    const base = positions.length / 3;
-    for (let k = 0; k < radii.length; k++) {
-      for (let j = 0; j < 4; j++)
-        vertex(path[k].clone().add(at(angle + (j * Math.PI) / 2, radii[k], 0)));
-      if (k === 0) continue;
-      const prev = base + (k - 1) * 4;
-      const ring = prev + 4;
-      for (let j = 0; j < 4; j++) {
-        const next = (j + 1) % 4;
-        indices.push(prev + j, ring + j, prev + next, prev + next, ring + j, ring + next);
-      }
-    }
-    const tip = vertex(path[radii.length]);
-    for (let j = 0; j < 4; j++) indices.push(tip - 4 + j, tip, tip - 4 + ((j + 1) % 4));
-  }
-
-  // An opaque folded blade: its silhouette is the mesh, not a transparent card.
-  function leaf(base: THREE.Vector3, angle: number, lift: number, length: number): void {
-    const axis = at(angle, 1, lift).normalize();
-    const side = new THREE.Vector3().crossVectors(axis, up).normalize();
-    side.applyAxisAngle(axis, r.range(-0.65, 0.65));
-    const normal = new THREE.Vector3().crossVectors(side, axis);
-    const width = length * r.range(0.1, 0.17);
-    const mid = base.clone().addScaledVector(axis, length * 0.44);
-    const i = vertex(base);
-    vertex(mid.clone().addScaledVector(side, width));
-    vertex(
-      base
-        .clone()
-        .addScaledVector(axis, length)
-        .addScaledVector(up, -length * 0.22)
-    );
-    vertex(
-      mid
-        .clone()
-        .addScaledVector(axis, length * 0.15)
-        .addScaledVector(side, -width * 0.8)
-    );
-    const ridge = vertex(mid.clone().addScaledVector(normal, width * 0.21));
-    const back = vertex(mid.clone().addScaledVector(normal, -width * 0.13));
-    for (let j = 0; j < 4; j++) {
-      const next = (j + 1) % 4;
-      indices.push(i + j, i + next, ridge, i + next, i + j, back);
-    }
-  }
-
-  // Leaves alternate sides along a twig, fanned around its heading.
-  function leaves(
-    from: THREE.Vector3,
-    to: THREE.Vector3,
-    ts: number[],
-    angle: number,
-    spread: [number, number],
-    lift: [number, number],
-    maxLength: number
-  ): void {
-    for (const [j, t] of ts.entries())
-      leaf(
-        from.clone().lerp(to, t),
-        angle + (j % 2 ? -1 : 1) * r.range(...spread),
-        r.range(...lift),
-        r.range(0.07, maxLength)
-      );
-  }
-
-  const crown = new THREE.Vector3(0.017, 0.145, -0.01);
-  // Bury the taproot below the lowest ground at the existing placement datums.
-  shoot(
-    [
-      new THREE.Vector3(0, -0.25, 0),
-      new THREE.Vector3(0, 0.024, 0),
-      crown,
-      new THREE.Vector3(0.04, 0.27, 0.013),
-    ],
-    [0.016, 0.03, 0.021],
-    0.3
-  );
-  for (let i = 0; i < 5; i++) {
-    const a = i * 2.4 + r.range(-0.25, 0.25);
-    const knee = at(a, r.range(0.08, 0.15), r.range(0.24, 0.34));
-    const end = at(a + r.range(-0.4, 0.4), r.range(0.17, 0.3), r.range(0.38, 0.56));
-    shoot(
-      [crown.clone().lerp(new THREE.Vector3(), r.range(0.05, 0.43)), knee, end],
-      [0.019, 0.009],
-      a
-    );
-    // Two small bursts of leaves with a bare interval along the twig.
-    leaves(knee, end, [0.27, 0.38, 0.66, 0.76, 0.86], a, [0.8, 1.9], [-0.15, 0.9], 0.145);
-    if (i % 2 === 0) {
-      const b = a - r.range(0.5, 1.1);
-      const fork = at(b, r.range(0.21, 0.31), knee.y + r.range(0.03, 0.12));
-      shoot([knee, fork], [0.009], b);
-      leaves(knee, fork, [0.4, 0.65, 0.9], b, [0.5, 1.6], [-0.24, 0.6], 0.12);
-    }
-  }
-
+/** Indexed geometry from the Blender shrub bake in shrub-meshes.ts. */
+function shrubGeometry(
+  { positions, uvs, triangles }: { positions: number[]; uvs?: number[]; triangles: number[] },
+  wear: number,
+  grime: number,
+  ao: number
+): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  g.setIndex(indices);
+  if (uvs) g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.setIndex(triangles);
   g.computeVertexNormals();
-  fillMasks(g, 0.12, 0.08);
-  return g;
+  return fillMasks(g, wear, grime, ao);
 }
 
 function weedTuft(r: Rng): THREE.BufferGeometry {
@@ -1444,7 +1342,9 @@ export function registerProps(A: Assembler, batchVisual?: ReadonlySet<string>): 
   const palm = palmTree(R('palm_trunk'));
   P('palm_trunk', 'wood_dark', palm, { skirt: 0.57, chunk: false });
   P('palm_frond', 'foliage', palmFrond(R('palm_frond'), 2.7), { chunk: false });
-  P('shrub', 'dry_shrub', shrub(R('shrub')));
+  // Stems are too thin to stop anything; the leaves are foliage.
+  P('shrub', 'wood_dark', shrubGeometry(shrubStemMesh, 0.1, 0.3, 0.1), { visualOnly: true });
+  P('shrub_leaves', 'foliage', shrubGeometry(shrubLeafMesh, 0.2, 0.35, 0.2));
   P('weeds', 'foliage', weedTuft(R('weeds')), { maxDist: 40 });
   P('planter', 'concrete_prop', planter(), { skirt: 0.33 });
 
