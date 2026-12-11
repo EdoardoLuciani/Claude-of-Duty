@@ -557,15 +557,13 @@ export class TemporalResolve {
         const cy = sy - Math.floor(sy + 0.5);
         const bx = 0.7 * this.jitterEmaX + cx;
         const by = 0.7 * this.jitterEmaY + cy;
-        const ex = Math.max(0, Math.abs(cx) - 0.46);
-        const ey = Math.max(0, Math.abs(cy) - 0.46);
         // Wrapped distance from the previous raw phase; the shared shift cancels.
         let dx = Math.abs(s.x - last.x);
         if (dx > 0.5) dx = 1 - dx;
         let dy = Math.abs(s.y - last.y);
         if (dy > 0.5) dy = 1 - dy;
         const dPrev = dx * dx + dy * dy;
-        const score = 0.5 * dPrev - (bx * bx + by * by) - 2 * (ex * ex + ey * ey);
+        const score = 0.5 * dPrev - (bx * bx + by * by);
         if (score > bestScore) {
           bestScore = score;
           pick = b;
