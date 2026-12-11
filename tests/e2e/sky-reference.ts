@@ -21,7 +21,12 @@ import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import { waitForGame } from '../../tools/lib/native-render.ts';
 import { sourceClosure, hashFiles } from '../../tools/lib/source-hash.ts';
 import { reference, type SurfaceProbe, type IncidentLight } from '../lib/diffuse-reference.ts';
-import { interiorLighting, viewWallLighting } from '../lib/interior-lighting.ts';
+import {
+  interiorLighting,
+  viewFrozenHour,
+  viewStrafeLighting,
+  viewWallLighting,
+} from '../lib/interior-lighting.ts';
 import { physicsFor } from '../lib/nav240/fixtures.ts';
 
 type CapturedLight = Omit<IncidentLight, 'pixels'> & { pixels: string; values: number[] };
@@ -304,10 +309,41 @@ try {
           })
         : [];
     if (map === 'courtyard') {
-      const { exposed, clipped } = await page.evaluate(viewWallLighting);
+      const wall = await page.evaluate(viewWallLighting);
+      const { exposed, clipped, firstInside, outdoorView } = wall;
+      console.log('W5 foreground across solid pier (green lux)', wall);
       assert(
-        exposed > 10000 && clipped > 1 && clipped < 0.02 * exposed,
-        `View probe crossed solid pier: ${clipped} vs ${exposed} lx at unclipped position (green)`
+        exposed > 10000 &&
+          outdoorView > 10000 &&
+          clipped > 1 &&
+          clipped < 0.02 * exposed &&
+          firstInside > 0 &&
+          firstInside < 0.02 * outdoorView,
+        `View probe crossed solid pier: ${JSON.stringify(wall)}`
+      );
+      const { strafe, sprint } = await page.evaluate(viewStrafeLighting, SCENE_LUX);
+      console.log('Foreground continuous strafe/sprint (nits & stops)', { strafe, sprint });
+      assert(
+        strafe.start > 1.5 * strafe.settled && strafe.settled > 1,
+        `W2 strafe must span distinct light levels: ${JSON.stringify(strafe)}`
+      );
+      assert(
+        strafe.maxStep < 0.3,
+        `W2 continuous strafe jumped too abruptly: ${strafe.maxStep} stops`
+      );
+      assert(
+        sprint.start > 8 * sprint.settled && sprint.settled > 5,
+        `W5 doorway sprint must transition from street to interior: ${JSON.stringify(sprint)}`
+      );
+      assert(
+        sprint.firstStep < 0.12 && sprint.maxStep < 0.35,
+        `W5 doorway sprint popped or fell back to baked air: ${JSON.stringify(sprint)}`
+      );
+      const hour = await page.evaluate(viewFrozenHour, { day: 12, night: 23 });
+      console.log('Foreground hour change while gameplay is suspended (green lux)', hour);
+      assert(
+        hour.day > 10 * hour.settled && Math.abs(Math.log2(hour.frozen / hour.settled)) < 0.1,
+        `View probe kept the old hour while time was frozen: ${JSON.stringify(hour)}`
       );
     }
     // Memoize expensive reference paths, never the renderer under test. Changes to
