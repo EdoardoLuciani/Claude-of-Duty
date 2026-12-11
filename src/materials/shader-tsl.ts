@@ -21,6 +21,7 @@ import {
   dFdy,
   diffuseColor,
   dot,
+  exp2,
   float,
   fract,
   int,
@@ -147,18 +148,25 @@ const tint = (hex: number | string): ConstNode<'vec3', Vector3> => {
 };
 // Keep the display texture footprint when temporal reconstruction shades fewer
 // world pixels. No sampler change in the view, stock controls or no-AA path.
+const worldMipBias = (context: NodeBuilder['context']): Node<'float'> | null =>
+  context &&
+  typeof context === 'object' &&
+  'worldMipBias' in context &&
+  context.worldMipBias instanceof UniformNode
+    ? context.worldMipBias.toFloat()
+    : null;
 function sample(map: Texture | TextureNode, coords: Node<'vec2'>, layer?: number): Node<'vec4'> {
   const tap = texture(map, coords);
   const source = layer === undefined ? tap : tap.depth(int(layer));
   return Fn(({ context }: NodeBuilder): TextureNode => {
-    if (
-      context &&
-      typeof context === 'object' &&
-      'worldMipBias' in context &&
-      context.worldMipBias instanceof UniformNode
-    )
-      return source.bias(context.worldMipBias.toFloat());
-    return source;
+    const bias = worldMipBias(context);
+    return bias ? source.bias(bias) : source;
+  })();
+}
+function worldFootprintScale(): Node<'float'> {
+  return Fn(({ context }: NodeBuilder): Node<'float'> => {
+    const bias = worldMipBias(context);
+    return bias ? exp2(bias) : float(1);
   })();
 }
 const axisNormal = (n: Node<'vec3'>, axis: 0 | 1 | 2, sign: Node<'float'>): JoinNode<'vec3'> =>
@@ -212,10 +220,13 @@ function parallaxUV(
 ): VarNode<'vec3', Node<'vec3'>> {
   const result = vec3(uv0, 0).toVar();
   // Explicit assignments keep derivatives outside the non-uniform march branch.
+  // Scale UV derivatives to the display footprint so subnative TSR marches the
+  // same height mip and layer density as native.
+  const footprint = worldFootprintScale();
   const dx = vec2(0).toVar(),
     dy = vec2(0).toVar();
-  dx.assign(dFdx(uv0));
-  dy.assign(dFdy(uv0));
+  dx.assign(dFdx(uv0).mul(footprint));
+  dy.assign(dFdy(uv0).mul(footprint));
   const height = (at: Node<'vec2'>): Node<'float'> => texture(map, at).grad(dx, dy).a.oneMinus();
   If(depth.greaterThan(0).and(fade.greaterThan(0.001)), (): void => {
     const coords = uv0.toVar();
@@ -413,9 +424,33 @@ export function createSurfaceNodeMaterial(
           .add(axisNormal(normalAt(fz), 2, fz.sign).mul(w.z))
       ).toVar();
     } else {
-      alb = sample(set.albedo, coords).toVar();
-      orm = sample(set.orm, coords).rgb.toVar();
-      nT = unpack(sample(set.normal, coords)).toVar();
+      if (p.parallax > 0 && p.uvMode === 'planar') {
+        // At subnative scales, a 2x2 coarse quad straddling a sharp mip-0 POM cliff
+        // spikes dFdx(coords) into coarse mips; keep foreshortened slopes intact
+        // while capping coarse-quad spikes relative to the display-scaled base UV grad.
+        const foot = worldFootprintScale().toVar();
+        const cap = foot.greaterThan(0.999).select(float(1e6), float(2.0)).toVar();
+        const capped = (pom: Node<'vec2'>, base: Node<'vec2'>): Node<'vec2'> => {
+          const g = pom.mul(foot).toVar();
+          return g
+            .mul(
+              cap
+                .mul(length(base.mul(foot)))
+                .div(max(length(g), 1e-10))
+                .min(1)
+            )
+            .toVar();
+        };
+        const gx = capped(dFdx(coords), dFdx(baseUV));
+        const gy = capped(dFdy(coords), dFdy(baseUV));
+        alb = texture(set.albedo, coords).grad(gx, gy).toVar();
+        orm = texture(set.orm, coords).grad(gx, gy).rgb.toVar();
+        nT = unpack(texture(set.normal, coords).grad(gx, gy)).toVar();
+      } else {
+        alb = sample(set.albedo, coords).toVar();
+        orm = sample(set.orm, coords).rgb.toVar();
+        nT = unpack(sample(set.normal, coords)).toVar();
+      }
       if (p.detile > 0) {
         const coords2 = vec2(
           coords.x.mul(0.803).sub(coords.y.mul(0.596)),

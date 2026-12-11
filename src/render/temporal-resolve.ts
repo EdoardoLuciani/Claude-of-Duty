@@ -13,6 +13,7 @@ import {
 } from 'three/tsl';
 import {
   HalfFloatType,
+  MathUtils,
   Matrix4,
   NearestFilter,
   RedIntegerFormat,
@@ -195,10 +196,11 @@ const resolve = wgslFn(
   let obs = clamp(c + limitedSlope(c - l, r - c) * delta.x + limitedSlope(c - t, b - c) * delta.y, lo, hi);
   let distance = abs(delta) * invScale;
   let support = 1.0 - smoothstep(vec2f(0.48), vec2f(0.60), distance);
-  let mass = max(0.025, support.x * support.y);
+  let hit = support.x * support.y;
 
   let area = scale.x * scale.y;
   let upscaling = area < 0.999;
+  let mass = select(max(0.025, hit), hit, upscaling);
   if (phase.w == 0.0) {
     return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
   }
@@ -271,6 +273,7 @@ const resolve = wgslFn(
   let gLim = max(hiY - loY, 0.005) * 2.5;
   let gClamped = clamp(gPrev, vec2f(-gLim), vec2f(gLim));
   let sDisp = -delta * invScale;
+  let sJet = clamp(sDisp, vec2f(-0.55), vec2f(0.55));
   let still = 1.0 - smoothstep(0.02, 1.5, travel);
 
   // Predictive rectification: test the expected jittered observation L + g·δ
@@ -283,49 +286,81 @@ const resolve = wgslFn(
   let agree1x = 1.0 - clamp(max(res1x.r, max(res1x.g, res1x.b)), 0.0, 1.0);
 
   let hY = luma(h);
-  let predOff = dot(gClamped, sDisp) * (1.0 - still);
+  let predOff = dot(gClamped, sJet) * (1.0 - still);
   let yPred = hY + predOff;
   let yPredRect = clamp(yPred, max(0.0, loY - padY), hiY + padY);
   let ySlack = min(abs(predOff), (hiY - loY) * 0.5);
   let yRect = clamp(hY + (yPredRect - yPred), max(0.0, loY - padY - ySlack), hiY + padY + ySlack);
   let hScaled = withLuma(h, hY, yRect);
   let rgbSlack = min(vec3f(abs(predOff)), (hi - lo) * 0.5);
-  let rectJet = clamp(hScaled, max(vec3f(0.0), lo - pad - rgbSlack), hi + pad + rgbSlack);
-  let rectified = mix(rectJet, rect1x, hdrGuard);
+  var rectJet = clamp(hScaled, max(vec3f(0.0), lo - pad - rgbSlack), hi + pad + rgbSlack);
 
   let lumaRes = abs(yPred - yPredRect) / (0.02 + yPredRect);
   let residual = abs(hScaled - rectJet) / (0.02 + rectJet);
-  let agreeJet = 1.0 - clamp(max(lumaRes, max(residual.r, max(residual.g, residual.b))), 0.0, 1.0);
+  var agreeJet = 1.0 - clamp(max(lumaRes, max(residual.r, max(residual.g, residual.b))), 0.0, 1.0);
+
+  // For unhit subnative display pixels, test anti-ghosting at the actual
+  // low-res sample locus instead of chopping converged peaks with coarse taps,
+  // and sync low-frequency view-dependent lighting drift via (c - hIn).
+  if (upscaling && hit < 0.5 && hdrGuard < 1.0 && oldMass >= 2.0) {
+    let hposIn = clamp(hpos + sDisp, vec2f(0.5), dstSize - vec2f(0.5));
+    let hIn = resampleJet(hist, gradHist, hposIn, dstMax).rgb * phase.z;
+    let padIn = vec3f(0.002) + (hi - lo) * 0.08;
+    let inDiff = max(abs(c - hIn) - padIn, vec3f(0.0)) / (0.02 + min(c, hIn));
+    let locusErr = max(inDiff.r, max(inDiff.g, inDiff.b));
+    let trailGuard = 1.0 - (1.0 - still) * smoothstep(2.0, 4.0, hY / max(hiY, 0.01));
+    let unlock = (1.0 - smoothstep(0.15, 0.45, locusErr))
+               * smoothstep(2.0, 5.0, oldMass)
+               * (1.0 - hit)
+               * trailGuard;
+    let dcGain = (1.0 - still) * (1.0 - hit) / (min(oldMass, 5.0) + 1.0);
+    let hSynced = max(vec3f(0.0), h + (c - hIn) * dcGain);
+    rectJet = mix(rectJet, hSynced, unlock);
+    agreeJet = mix(agreeJet, 1.0, unlock);
+  }
+
+  let rectified = mix(rectJet, rect1x, hdrGuard);
   let agreement = mix(agreeJet, agree1x, hdrGuard);
   let confidence = min(oldMass, mix(5.0, 15.0, still)) * agreement * correspondence;
   let retained = confidence * (1.0 + area * still * smoothstep(8.0, 15.0, confidence));
 
-  // Compensate only the *current* minification footprint, not the stored
-  // history. Under motion, transport the current jitter sample to pixel centre
-  // via the learned sub-pixel gradient (survives extrema unlike limitedSlope).
-  let detail = clamp((c - (l + r + t + b) * 0.25) * (1.0 - area) / 3.0, -0.15 * c, 0.15 * c);
+  // Compensate only the *current* minification footprint in motion, not converged
+  // holds or stored history. Under motion, transport the current jitter sample
+  // via the learned sub-pixel gradient (bounded to avoid coarse-lattice overshoot).
+  let detail = clamp((c - (l + r + t + b) * 0.25) * (1.0 - area) / 3.0, -0.15 * c, 0.15 * c) * (1.0 - still);
   let detailY = luma(detail);
   let obsY = max(0.0, cY - predOff);
   let obsJet = clamp(withLuma(c, cY, obsY), max(vec3f(0.0), lo - rgbSlack), hi + rgbSlack);
   let obsMove = mix(obs, obsJet, smoothstep(2.0, 5.0, confidence) * (1.0 - hdrGuard));
   let observation = mix(obsMove, c, still * mass) + detail;
 
-  // Under motion a subnative input misses some output pixels on every phase.
-  let fill = select(0.0, 0.75 * (1.0 - still) * (1.0 - mass), upscaling);
+  // Under motion a subnative input misses some output pixels on every phase;
+  // only blend spatial fill while history confidence is still low.
+  let fill = select(0.0, 0.75 * (1.0 - still) * (1.0 - mass) * (1.0 - smoothstep(1.0, 4.0, confidence)), upscaling);
+  let holdFallback = select(0.0, 0.025 * still * (1.0 - smoothstep(0.0, 1.0, confidence)), upscaling && mass < 0.025);
+  let spatialW = fill + holdFallback;
   var spatial = obs;
-  if (fill > 0.0001) { spatial = upscaled(beauty, linear, p, invIn, lo, hi); }
-  let result = (rectified * retained + observation * mass + (spatial + detail) * fill) / (retained + mass + fill);
+  if (spatialW > 0.0001) { spatial = upscaled(beauty, linear, p, invIn, lo, hi); }
+  let wSum = retained + mass + spatialW;
+  let result = select(
+    spatial,
+    (rectified * retained + observation * mass + (spatial + detail) * spatialW) / wSum,
+    wSum > 0.0001
+  );
 
-  // Online WLS / NLMS gradient update from the known jitter offset sDisp.
-  let innov = (cY + detailY) - (luma(rectified) + dot(gClamped, sDisp));
-  let s2 = dot(sDisp, sDisp);
+  // Online WLS / NLMS gradient update from the bounded jitter offset sJet.
+  let innov = (cY + detailY) - (luma(rectified) + dot(gClamped, sJet));
+  let s2 = dot(sJet, sJet);
   let nEff = mix(max(retained, 2.0), max(retained * 0.5, 4.0), still);
   let gGain = (6.0 * mass) / (nEff + mass * (1.0 + 6.0 * s2));
-  let gOut = clamp(gClamped + gGain * innov * sDisp, vec2f(-gLim), vec2f(gLim)) * (1.0 - hdrGuard);
+  let gOut = clamp(gClamped + gGain * innov * sJet, vec2f(-gLim), vec2f(gLim)) * (1.0 - hdrGuard);
   *jet = pack2x16float(gOut);
 
+  let zPrevExpected = max(0.0, (prevZ - eyeShift) / max(ray.w, 0.0001));
+  // Never change the sky/geometry class of the current sample.
+  let zOut = select(z, zPrevExpected, upscaling && mass < 0.1 && agreement > 0.25 && z > 0.0 && prevZ > 0.0);
   let u = fract(f32(((pixel.x * 73u) ^ (pixel.y * 151u)) & 255u) / 256.0 + phase.y + 0.5);
-  return vec4f(historyRound(result, u), packSurface(z, confidence + select(0.0, 1.0, u < mass)));
+  return vec4f(historyRound(result, u), packSurface(zOut, confidence + select(0.0, 1.0, u < mass)));
 }`,
   [metadata, resample]
 );
@@ -372,7 +407,13 @@ export class TemporalResolve {
   private readonly relative = new Matrix4();
   private index = 0;
   private sample = 0;
+  private blockUsed = 0;
   private lastGain = 0;
+  private phaseBaseX = 0;
+  private phaseBaseY = 0;
+  private jitterEmaX = 0;
+  private jitterEmaY = 0;
+  private lastPick = 0;
   readonly kernel;
 
   constructor(
@@ -426,6 +467,7 @@ export class TemporalResolve {
   reset(): void {
     this.lastGain = 0;
     this.sample = 0;
+    this.blockUsed = 0;
   }
 
   begin(width: number, height: number, inputW: number, inputH: number, gain: number): void {
@@ -463,24 +505,94 @@ export class TemporalResolve {
     this.skyToPrev.value
       .multiplyMatrices(this.lastProjection, this.relative)
       .multiply(this.inverse);
-    const j = jitter[this.sample];
-    this.phase.value.set(
-      j.x,
-      j.y,
-      this.lastGain ? gain / this.lastGain : 1,
-      this.lastGain && !cut ? 1 : 0
-    );
+    const valid = this.lastGain !== 0 && !cut;
+    let jx: number;
+    let jy: number;
+    let vx = 0;
+    let vy = 0;
+    if (!valid) {
+      this.jitterEmaX = 0;
+      this.jitterEmaY = 0;
+    } else {
+      const e = this.skyToPrev.value.elements;
+      const rw = e[11] + e[15];
+      if (rw > 0.0001) {
+        vx = -((e[8] + e[12]) / rw) * 0.5 * inputW;
+        vy = ((e[9] + e[13]) / rw) * 0.5 * inputH;
+      }
+    }
+    const moving = valid && Math.hypot(vx, vy) >= 0.02;
+    const blockBase = this.sample;
+    let pick = 0;
+    if (!moving) {
+      // Static holds snap back to the unshifted Sobol net so sub-pixel
+      // strata stay aligned to the display-pixel lattice.
+      this.phaseBaseX = 0;
+      this.phaseBaseY = 0;
+      for (let b = 0; b < 4; b++) {
+        if ((this.blockUsed & (1 << b)) === 0) {
+          pick = b;
+          break;
+        }
+      }
+      const j = jitter[blockBase + pick];
+      jx = j.x;
+      jy = j.y;
+    } else {
+      // Compensate screen-center rotational shift modulo 1 input pixel, and
+      // permute each 4-phase Sobol quadrant block to keep raw jitter balanced
+      // while guaranteeing all four sub-lattice quadrants are hit every block.
+      this.phaseBaseX = MathUtils.euclideanModulo(this.phaseBaseX + vx, 1);
+      this.phaseBaseY = MathUtils.euclideanModulo(this.phaseBaseY + vy, 1);
+      const last = jitter[this.lastPick];
+      let bestScore = -Infinity;
+      jx = 0;
+      jy = 0;
+      for (let b = 0; b < 4; b++) {
+        if ((this.blockUsed & (1 << b)) !== 0) continue;
+        const s = jitter[blockBase + b];
+        const sx = s.x + this.phaseBaseX;
+        const sy = s.y + this.phaseBaseY;
+        const cx = sx - Math.floor(sx + 0.5);
+        const cy = sy - Math.floor(sy + 0.5);
+        const bx = 0.7 * this.jitterEmaX + cx;
+        const by = 0.7 * this.jitterEmaY + cy;
+        const ex = Math.max(0, Math.abs(cx) - 0.46);
+        const ey = Math.max(0, Math.abs(cy) - 0.46);
+        // Wrapped distance from the previous raw phase; the shared shift cancels.
+        let dx = Math.abs(s.x - last.x);
+        if (dx > 0.5) dx = 1 - dx;
+        let dy = Math.abs(s.y - last.y);
+        if (dy > 0.5) dy = 1 - dy;
+        const dPrev = dx * dx + dy * dy;
+        const score = 0.5 * dPrev - (bx * bx + by * by) - 2 * (ex * ex + ey * ey);
+        if (score > bestScore) {
+          bestScore = score;
+          pick = b;
+          jx = cx;
+          jy = cy;
+        }
+      }
+    }
+    this.blockUsed |= 1 << pick;
+    this.lastPick = blockBase + pick;
+    if (this.blockUsed === 15) {
+      this.blockUsed = 0;
+      this.sample = (blockBase + 4) % PHASES;
+    }
+    this.jitterEmaX = 0.7 * this.jitterEmaX + jx;
+    this.jitterEmaY = 0.7 * this.jitterEmaY + jy;
+    this.phase.value.set(jx, jy, this.lastGain ? gain / this.lastGain : 1, valid ? 1 : 0);
     this.lastView.copy(camera.matrixWorldInverse);
     this.lastProjection.copy(this.projection);
     this.lastGain = gain;
     this.index = 1 - this.index;
-    this.sample = (this.sample + 1) % PHASES;
     // Translate clip XY by jitter * clip W. Unlike setViewOffset this preserves
     // aspect, film shift and authored sub-frusta; velocity stays unjittered.
     this.velocityProjection = velocity.projectionMatrix;
     velocity.setProjectionMatrix(this.projection);
-    camera.projectionMatrix.elements[8] += (2 * j.x) / inputW;
-    camera.projectionMatrix.elements[9] -= (2 * j.y) / inputH;
+    camera.projectionMatrix.elements[8] += (2 * jx) / inputW;
+    camera.projectionMatrix.elements[9] -= (2 * jy) / inputH;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
   }
 
