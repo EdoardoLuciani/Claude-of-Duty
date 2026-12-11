@@ -403,7 +403,7 @@ export const PALETTE = {
       tint: 0xfff6dd,
       normalStrength: 0.1,
       weather: [0.07, 0.08, 0.05, 0.07],
-      three: { emissive: 0xdfebeb, emissiveIntensity: 0.06 },
+      three: { emissive: 0xdfebeb, emissiveIntensity: 1.5 / SCENE_LUX },
     },
   },
   training_yellow: {

@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 
 import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts';
+import { SCENE_LUX } from '../sky/atmosphere.ts';
 
 /**
  * RADIO — carpet-bomb strike: bomber, falling bombs, blast chain.
@@ -60,7 +61,7 @@ const matBomb = new MeshStandardNodeMaterial({
 const matGlow = new MeshStandardNodeMaterial({
   color: 0x300000,
   emissive: 0xff3010,
-  emissiveIntensity: 3,
+  emissiveIntensity: 20_000 / SCENE_LUX, // tracer-like flare (cd/m²)
 });
 
 const QUARTER = Math.PI / 2;

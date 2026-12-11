@@ -46,9 +46,7 @@ import { createAoBilateralBlur } from './ao-blur-webgpu.ts';
 import { createFogCompute } from './fog-compute-webgpu.ts';
 import { createGlare } from './glare-webgpu.ts';
 import type { createGradeLut } from './lut.ts';
-import { preGain } from './pre-gain.ts';
-
-const pack = (c: Node<'vec4'>): Node<'vec4'> => vec4(c.rgb.mul(preGain), c.a);
+import { HALF_FLOAT_MAX, packHdr, preGain } from './pre-gain.ts';
 
 function hasClusterSize(node: object): node is { setSize(width: number, height: number): void } {
   return 'setSize' in node && typeof node.setSize === 'function';
@@ -131,7 +129,7 @@ export function createWorldViewPipeline(
   });
   // Keep clip-space positions invariant across the unlit and lit GPU pipelines.
   prePass.contextNode = context({ invariant: true });
-  worldPass.contextNode = context({ invariant: true, getOutput: pack });
+  worldPass.contextNode = context({ invariant: true, getOutput: packHdr });
   worldPass.lighting = new ClusteredLighting();
   const worldLights = worldPass.lighting.getNode(scene);
   if (!hasClusterSize(worldLights))
@@ -140,7 +138,7 @@ export function createWorldViewPipeline(
   const viewPass = pass(viewScene, viewCamera, { samples: 0 });
   // Environment hooks specialize by camera. Give the view pass an explicit
   // cache identity even when its light/environment topology equals the world.
-  viewPass.contextNode = context({ getOutput: pack });
+  viewPass.contextNode = context({ getOutput: packHdr });
   // PassNode resets Three's clear alpha to one for each pass (including after
   // native CSM renders). Clear the view scene to transparent black, otherwise
   // an empty pixel covers the entire world during alpha composition.
@@ -260,15 +258,18 @@ export function createWorldViewPipeline(
   // World-depth haze must not distort an occluding first-person weapon.
   if (warp) world = warp(asTexture(world));
   const view = viewPass.getTextureNode();
+  // Additive blending into rgba16float can still overflow; keep finite before composite/glare.
+  const worldRgb = world.rgb.clamp(0, HALF_FLOAT_MAX);
+  const viewRgb = view.rgb.clamp(0, HALF_FLOAT_MAX);
   // The view pass is premultiplied; retain its partially transparent optic glass.
-  let composite = world.mul(view.a.clamp(0, 1).oneMinus()).add(view);
+  let composite: Node<'vec4'> = vec4(worldRgb.mul(view.a.clamp(0, 1).oneMinus()).add(viewRgb), 1);
   for (const post of postPasses) {
     // Pointwise effects consume this fragment's colour directly. Resampling
     // effects keep the texture input contract and its materialization boundary.
     composite = post.asColorNode ? post.asColorNode(composite) : post.asNode(asTexture(composite));
   }
   // Storage is already pre-exposed (preGain is this frame's exposure).
-  const exposed = vec4(composite.rgb, 1);
+  const exposed = vec4(composite.rgb.clamp(0, HALF_FLOAT_MAX), 1);
   const glare = useGlare ? createGlare(exposed) : null;
   const lit = glare?.node ?? exposed;
   // The authored LUT is display-referred; grade AFTER AgX and sRGB encoding.
