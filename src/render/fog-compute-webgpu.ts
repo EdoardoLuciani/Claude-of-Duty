@@ -15,6 +15,7 @@ import {
   vec2,
   vec3,
   vec4,
+  wgslFn,
 } from 'three/tsl';
 import { HalfFloatType, StorageTexture, Vector2 } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
@@ -28,6 +29,11 @@ type FogBuilder = (inputs: VolumetricBuildOptions) => Node<'vec3'> | Node<'vec4'
 const DEPTH_TOLERANCE = 0.02;
 /** Sky depth sorts behind all geometry when picking the nearest representative pixel. */
 const SKY_DEPTH = 1e9;
+const decodeResolvedDepth = wgslFn(
+  `fn decodeResolvedDepth(a: f32) -> f32 {
+    return unpack2x16float(pack2x16float(vec2f(a, 0.0)) & 65520u).x - 1.0;
+  }`
+);
 
 /** Native compute passes scheduled by the render graph. The shadowed march runs at
  * half world resolution; a display-resolution pass keeps the exact analytic transmittance and
@@ -35,7 +41,8 @@ const SKY_DEPTH = 1e9;
  * texture directly so haze does not materialize an extra identity RTT. */
 export function createFogCompute(
   fog: FogBuilder,
-  inputs: VolumetricBuildOptions & { depth: TextureNode }
+  inputs: VolumetricBuildOptions & { depth: TextureNode },
+  resolved: TextureNode | null = null
 ): {
   computeNodes: readonly [ComputeNode, ComputeNode];
   textureNode: TextureNode;
@@ -120,7 +127,15 @@ export function createFogCompute(
       // Match fragment pixel centres; keep pass inputs in the native graph
       // so TRAA retains its render-pipeline jitter callbacks.
       const coordinate = globalId.xy.toVec2().add(0.5);
-      const pixelDepth = depth.sample(coordinate.div(size)).r.toVar();
+      let pixelDepth: Node<'float'>;
+      let fogColor: VolumetricBuildOptions['color'] = inputs.color;
+      if (resolved) {
+        const sampleResolved = textureLoad(resolved, ivec2(globalId.xy)).toVar();
+        pixelDepth = decodeResolvedDepth({ a: sampleResolved.a }).toFloat().toVar();
+        fogColor = sampleResolved;
+      } else {
+        pixelDepth = depth.sample(coordinate.div(size)).r.toVar();
+      }
       // Bilinear footprint over the four nearest half-resolution texels, reweighted
       // by depth similarity. Sky samples (depth 0) carry no weight; the pixel's own
       // texel is geometry whenever the pixel is, so a fogged pixel's weight is nonzero.
@@ -149,9 +164,10 @@ export function createFogCompute(
       }
       const color = fog({
         ...inputs,
+        color: fogColor,
         depth: pixelDepth,
         uv: coordinate.div(size),
-        inscatter: sum.div(weight),
+        inscatter: sum.div(max(weight, 1e-6)),
       });
       textureStore(output, globalId.xy, vec4(color, 1));
     });

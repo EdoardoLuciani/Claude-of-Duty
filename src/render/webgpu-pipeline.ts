@@ -302,7 +302,7 @@ export function createWorldViewPipeline(
   let fogPass = null;
   if (fog) {
     const inputs = { color: asTexture(world), depth: linearDepth };
-    if (fogCompute) fogPass = createFogCompute(fog, inputs);
+    if (fogCompute) fogPass = createFogCompute(fog, inputs, temporal?.output ?? null);
     world = fogPass ? fogPass.textureNode : fog(inputs);
   }
   // World-depth haze must not distort an occluding first-person weapon.
@@ -379,7 +379,7 @@ export function createWorldViewPipeline(
           mipBias = Math.log2(scale);
           prePass.setResolutionScale(scale);
           worldPass.setResolutionScale(scale);
-          if (aoPass) aoPass.resolutionScale = 0.5 * scale;
+          if (aoPass) aoPass.resolutionScale = Math.min(scale, 0.5);
           aoBlur?.setScale(scale);
           stock?.setSize(1, 1); // TAAU only auto-invalidates on output resize.
         }

@@ -1,6 +1,6 @@
 import { depthAwareBlur } from 'three/addons/tsl/display/depthAwareBlur.js';
 import type TextureNode from 'three/src/nodes/accessors/TextureNode.js';
-import { Fn, float, max, rtt, screenUV, textureSize, uint, vec2 } from 'three/tsl';
+import { Fn, float, max, rtt, screenUV, textureSize, uint, uniform, vec2 } from 'three/tsl';
 import { RedFormat, UnsignedByteType } from 'three/webgpu';
 import type { Camera, Node } from 'three/webgpu';
 import type { RTTNode } from 'three/webgpu';
@@ -14,10 +14,12 @@ export function createAoBilateralBlur(
   rawDepth: TextureNode,
   camera: Camera
 ): { textureNode: RTTNode; setScale(scale: number): void; dispose(): void } {
+  // Keep the blur step constant in display pixels when world resolution scales down.
+  const blurScale = uniform(1);
   const blur = (input: Node, direction: Node<'vec2'>): Node<'float'> =>
     Fn((): Node<'float'> => {
       const center = linearDepth.sample(screenUV).r;
-      const step = direction.mul(1.65).div(textureSize(rawDepth, uint(0)).toVec2());
+      const step = direction.mul(blurScale.mul(1.65)).div(textureSize(rawDepth, uint(0)).toVec2());
       const radius = max(float(0.1), center).mul(2 / 22);
       const value = depthAwareBlur(input, rawDepth, step, camera, 2, radius);
       return center.lessThanEqual(0).select(1, value);
@@ -30,6 +32,7 @@ export function createAoBilateralBlur(
   return {
     textureNode: vertical,
     setScale(scale): void {
+      blurScale.value = scale;
       horizontal.setResolutionScale(scale);
       vertical.setResolutionScale(scale);
     },
