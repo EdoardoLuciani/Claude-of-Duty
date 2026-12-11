@@ -319,7 +319,6 @@ export function createSurfaceNodeMaterial(
     rough: Node<'float'>;
     metal: Node<'float'>;
     ao: Node<'float'>;
-    parallaxOffset: Node<'float'> | null;
   } => {
     const projected = p.uvMode !== 'mesh';
     // Keep these values uniform so materials share compiled shaders; constants specialize pipelines.
@@ -372,7 +371,6 @@ export function createSurfaceNodeMaterial(
     const baseUV = projected ? frame.uv : uv().mul(scale).add(offset);
     const dist = length(cameraPosition.sub(worldP));
     let coords = baseUV;
-    let parallaxOffset: Node<'float'> | null = null;
     // Occlusion march follows the authored albedo height, with layers scaled to the
     // on-screen relief offset and a distance fade. Triplanar uses the non-marching fallback.
     if (p.parallax > 0 && p.uvMode === 'planar') {
@@ -389,7 +387,7 @@ export function createSurfaceNodeMaterial(
         parallaxUV(map, baseUV, vt, depth, parallaxMetres, fade, layers)
       )().toVar();
       coords = pom.xy;
-      parallaxOffset = pom.z;
+      parallaxRayOffsets.set(mat, pom.z);
     }
 
     let alb: Node<'vec4'>, orm: Node<'vec3'>, nT: Node<'vec3'> | undefined, nP: Node<'vec3'> | null;
@@ -727,7 +725,6 @@ export function createSurfaceNodeMaterial(
       rough,
       metal: clamp(metalness, 0, 1),
       ao,
-      parallaxOffset,
     };
   })();
   // Three samples colorNode.a for shadow overrides. This RGB graph's implicit
@@ -748,7 +745,6 @@ export function createSurfaceNodeMaterial(
   mat.roughnessNode = channels.rough.mul(materialRoughness);
   mat.metalnessNode = channels.metal.mul(materialMetalness);
   mat.aoNode = channels.ao;
-  if (channels.parallaxOffset) parallaxRayOffsets.set(mat, channels.parallaxOffset);
   mat.name = `ow_${set.name ?? 'surface'}`;
   return mat;
 }

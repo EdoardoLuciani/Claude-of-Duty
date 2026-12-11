@@ -1,8 +1,8 @@
 import {
   Fn,
   If,
-  expression,
   globalId,
+  uint,
   textureSize,
   storageTexture,
   uniform,
@@ -51,14 +51,13 @@ struct JetSample {
 fn luma(c: vec3f) -> f32 {
   return dot(c, vec3f(0.2126, 0.7152, 0.0722));
 }
-// Naga (Firefox) only stores to global storage textures, not to one passed as a
-// parameter: the resolve leaves the packed gradient here for the kernel to store.
-var<private> jetOut: u32;
-fn packGrad(g: vec2f) -> u32 {
-  return pack2x16float(clamp(g, vec2f(-65504.0), vec2f(65504.0)));
+// Intense HDR emitters (lamp lenses, discs) keep the 1x path so glare flux is conserved.
+fn hdrWeight(y: f32) -> f32 {
+  return smoothstep(4.0, 12.0, y);
 }
-fn unpackGrad(v: u32) -> vec2f {
-  return unpack2x16float(v);
+// Rescale rgb (luma yRef) to luma y, preserving chromaticity.
+fn withLuma(rgb: vec3f, yRef: f32, y: f32) -> vec3f {
+  return select(vec3f(y), rgb * (y / yRef), yRef > 1e-6);
 }
 fn cubicCross(hist: texture_2d<f32>, linear: sampler, p: vec2f, invSize: vec2f) -> vec3f {
   let base = floor(p) + 0.5;
@@ -105,10 +104,10 @@ fn resampleJet(hist: texture_2d<f32>, gradHist: texture_2d<u32>, hpos: vec2f,
   let f10 = luma(h10);
   let f01 = luma(h01);
   let f11 = luma(h11);
-  let g00 = unpackGrad(textureLoad(gradHist, vec2i(x0, y0), 0).x);
-  let g10 = unpackGrad(textureLoad(gradHist, vec2i(x1, y0), 0).x);
-  let g01 = unpackGrad(textureLoad(gradHist, vec2i(x0, y1), 0).x);
-  let g11 = unpackGrad(textureLoad(gradHist, vec2i(x1, y1), 0).x);
+  let g00 = unpack2x16float(textureLoad(gradHist, vec2i(x0, y0), 0).x);
+  let g10 = unpack2x16float(textureLoad(gradHist, vec2i(x1, y0), 0).x);
+  let g01 = unpack2x16float(textureLoad(gradHist, vec2i(x0, y1), 0).x);
+  let g11 = unpack2x16float(textureLoad(gradHist, vec2i(x1, y1), 0).x);
 
   // Estimate cell mixed partial f_xy from the four already-loaded gradients.
   let fxy = 0.25 * ((g01.x - g00.x + g11.x - g10.x) + (g10.y - g00.y + g11.y - g01.y));
@@ -117,22 +116,19 @@ fn resampleJet(hist: texture_2d<f32>, gradHist: texture_2d<u32>, hpos: vec2f,
   let dhx = hermiteDeriv(f.x);
   let dhy = hermiteDeriv(f.y);
 
-  let fx0 = dot(hx, vec4f(f00, g00.x, f10, g10.x));
-  let fx1 = dot(hx, vec4f(f01, g01.x, f11, g11.x));
-  let gy0 = dot(hx, vec4f(g00.y, fxy, g10.y, fxy));
-  let gy1 = dot(hx, vec4f(g01.y, fxy, g11.y, fxy));
+  // Hermite rows along x: values with x-slopes, y-slopes with the twist.
+  let v0 = vec4f(f00, g00.x, f10, g10.x);
+  let v1 = vec4f(f01, g01.x, f11, g11.x);
+  let s0 = vec4f(g00.y, fxy, g10.y, fxy);
+  let s1 = vec4f(g01.y, fxy, g11.y, fxy);
+  let fx0 = dot(hx, v0);
+  let fx1 = dot(hx, v1);
+  let gy0 = dot(hx, s0);
+  let gy1 = dot(hx, s1);
   let yH = max(0.0, dot(hy, vec4f(fx0, gy0, fx1, gy1)));
-
-  let dfx0 = dot(dhx, vec4f(f00, g00.x, f10, g10.x));
-  let dfx1 = dot(dhx, vec4f(f01, g01.x, f11, g11.x));
-  let dgy0 = dot(dhx, vec4f(g00.y, fxy, g10.y, fxy));
-  let dgy1 = dot(dhx, vec4f(g01.y, fxy, g11.y, fxy));
-  let gxH = dot(hy, vec4f(dfx0, dgy0, dfx1, dgy1));
+  let gxH = dot(hy, vec4f(dot(dhx, v0), dot(dhx, s0), dot(dhx, v1), dot(dhx, s1)));
   let gyH = dot(dhy, vec4f(fx0, gy0, fx1, gy1));
-
-  let yBil = luma(rgbBil);
-  let rgbH = select(vec3f(yH), rgbBil * (yH / yBil), yBil > 1e-6);
-  return JetSample(rgbH, vec2f(gxH, gyH));
+  return JetSample(withLuma(rgbBil, luma(rgbBil), yH), vec2f(gxH, gyH));
 }
 fn limitedSlope(left: vec3f, right: vec3f) -> vec3f {
   return (sign(left) + sign(right)) * 0.5 * min(abs(left), abs(right));
@@ -145,20 +141,25 @@ fn historyRound(value: vec3f, u: f32) -> vec3f {
   let ulp = bitcast<vec3f>(exponent - vec3u(10u << 23u));
   return floor(c / ulp + u) * ulp;
 }
-fn spatialSeed(beauty: texture_2d<f32>, linear: sampler, p: vec2f, invIn: vec2f,
-  upscaling: bool, lo: vec3f, hi: vec3f) -> vec3f {
+fn upscaled(beauty: texture_2d<f32>, linear: sampler, p: vec2f, invIn: vec2f,
+  lo: vec3f, hi: vec3f) -> vec3f {
+  return clamp(cubicCross(beauty, linear, p, invIn), lo, hi);
+}
+// Without usable history, seed from the current frame alone.
+fn seed(beauty: texture_2d<f32>, linear: sampler, p: vec2f, invIn: vec2f,
+  upscaling: bool, lo: vec3f, hi: vec3f, z: f32) -> vec4f {
   if (upscaling) {
-    return clamp(cubicCross(beauty, linear, p, invIn), lo, hi);
+    return vec4f(upscaled(beauty, linear, p, invIn, lo, hi), packSurface(z, 1));
   }
-  return textureSampleLevel(beauty, linear, (p + 0.5) * invIn, 0).rgb;
+  return vec4f(textureSampleLevel(beauty, linear, (p + 0.5) * invIn, 0).rgb, packSurface(z, 1));
 }
 `);
 
 const resolve = wgslFn(
   `fn temporalResolve(pixel: vec2u, beauty: texture_2d<f32>, guide: texture_2d<f32>,
     motion: texture_2d<f32>, hist: texture_2d<f32>, linear: sampler,
-    gradHist: texture_2d<u32>,
-    dims: vec4f, phase: vec4f, skyToPrev: mat4x4f, eyeShift: f32) -> vec4f {
+    gradHist: texture_2d<u32>, dims: vec4f, phase: vec4f, skyToPrev: mat4x4f,
+    eyeShift: f32, jet: ptr<private, u32>) -> vec4f {
   // dims = input size, inverse display size. phase = input jitter, gain ratio, history valid.
   let uv = (vec2f(pixel) + 0.5) * dims.zw;
   let scale = dims.xy * dims.zw;
@@ -185,7 +186,9 @@ const resolve = wgslFn(
   let bY = luma(b);
   let loY = min(cY, min(min(lY, rY), min(tY, bY)));
   let hiY = max(cY, max(max(lY, rY), max(tY, bY)));
-  let gSeed = vec2f(rY - lY, bY - tY) * (0.5 * scale) * (1.0 - smoothstep(4.0, 12.0, hiY));
+  // Seed gradient; replaced below whenever history is usable. Naga (Firefox)
+  // can't store to a storage texture parameter, so the kernel stores it.
+  *jet = pack2x16float(vec2f(rY - lY, bY - tY) * (0.5 * scale) * (1.0 - hdrWeight(hiY)));
 
   // A jitter sample is an observation, not a blurred 3x3 image. Transport a
   // local ramp to the output centre, but don't extrapolate across extrema.
@@ -197,9 +200,7 @@ const resolve = wgslFn(
   let area = scale.x * scale.y;
   let upscaling = area < 0.999;
   if (phase.w == 0.0) {
-    let spatial = spatialSeed(beauty, linear, p, invIn, upscaling, lo, hi);
-    jetOut = packGrad(gSeed);
-    return vec4f(spatial, packSurface(z, 1));
+    return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
   }
 
   // The sky never writes object velocity. Reproject a direction (w=0), not
@@ -209,16 +210,12 @@ const resolve = wgslFn(
   let skyUV = ray.xy / max(0.0001, ray.w) * vec2f(0.5, -0.5) + 0.5;
   if (z == 0.0) {
     if (ray.w <= 0.0) {
-      let spatial = spatialSeed(beauty, linear, p, invIn, upscaling, lo, hi);
-      jetOut = packGrad(gSeed);
-      return vec4f(spatial, packSurface(z, 1));
+      return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
     }
     prev = skyUV;
   }
   if (any(prev < vec2f(0)) || any(prev >= vec2f(1))) {
-    let spatial = spatialSeed(beauty, linear, p, invIn, upscaling, lo, hi);
-    jetOut = packGrad(gSeed);
-    return vec4f(spatial, packSurface(z, 1));
+    return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
   }
 
   let dstDim = vec2i(textureDimensions(hist));
@@ -246,36 +243,24 @@ const resolve = wgslFn(
       }
     }
     if (correspondence <= 0.0) {
-      let spatial = spatialSeed(beauty, linear, p, invIn, upscaling, lo, hi);
-      jetOut = packGrad(gSeed);
-      return vec4f(spatial, packSurface(z, 1));
+      return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
     }
   }
 
-  // Energy-conserving HDR guard: on intense HDR emitters (e.g. streetlamp
-  // lens / moon disc driving veiling glare), fall back to 1x cubicCross
-  // resolve so linear HDR flux is conserved identically to baseline.
-  let hdrPeak = max(hiY, luma(point.rgb) * phase.z);
-  let hdrGuard = smoothstep(4.0, 12.0, hdrPeak);
+  let hdrGuard = hdrWeight(max(hiY, luma(point.rgb) * phase.z));
 
   let travel = length((prev - uv) * dstSize);
   var h = point.rgb;
-  var gPrev = unpackGrad(textureLoad(gradHist, hIdx, 0).x);
-  if (travel > 0.015) {
-    var hJet = point.rgb;
-    var gJet = vec2f(0.0);
+  var gPrev = vec2f(0.0);
+  if (travel <= 0.015) {
+    gPrev = unpack2x16float(textureLoad(gradHist, hIdx, 0).x);
+  } else {
     if (hdrGuard < 1.0) {
-      let jet = resampleJet(hist, gradHist, hpos, dstMax);
-      hJet = jet.rgb;
-      gJet = jet.grad;
+      let moved = resampleJet(hist, gradHist, hpos, dstMax);
+      h = moved.rgb;
+      gPrev = moved.grad;
     }
-    if (hdrGuard > 0.0) {
-      let hCubic = cubicCross(hist, linear, hpos - 0.5, dims.zw);
-      h = mix(hJet, hCubic, hdrGuard);
-    } else {
-      h = hJet;
-    }
-    gPrev = gJet;
+    if (hdrGuard > 0.0) { h = mix(h, cubicCross(hist, linear, hpos - 0.5, dims.zw), hdrGuard); }
   }
   h *= phase.z;
   gPrev *= phase.z * (1.0 - hdrGuard);
@@ -290,8 +275,7 @@ const resolve = wgslFn(
 
   // Predictive rectification: test the expected jittered observation L + g·δ
   // against the neighborhood bounds instead of falsely chopping converged
-  // sub-pixel extrema. In holds (still=1) and on HDR emitters (hdrGuard=1),
-  // matches baseline 1x rectification exactly.
+  // sub-pixel extrema. On HDR emitters (hdrGuard=1) this is the 1x rectification.
   let pad = (0.002 + min(c, hi - lo) * 0.08) * (oldMass / 15.0);
   let padY = (0.002 + min(cY, hiY - loY) * 0.08) * (oldMass / 15.0);
   let rect1x = clamp(h, max(vec3f(0.0), lo - pad), hi + pad);
@@ -304,7 +288,7 @@ const resolve = wgslFn(
   let yPredRect = clamp(yPred, max(0.0, loY - padY), hiY + padY);
   let ySlack = min(abs(predOff), (hiY - loY) * 0.5);
   let yRect = clamp(hY + (yPredRect - yPred), max(0.0, loY - padY - ySlack), hiY + padY + ySlack);
-  let hScaled = select(vec3f(yRect), h * (yRect / hY), hY > 1e-6);
+  let hScaled = withLuma(h, hY, yRect);
   let rgbSlack = min(vec3f(abs(predOff)), (hi - lo) * 0.5);
   let rectJet = clamp(hScaled, max(vec3f(0.0), lo - pad - rgbSlack), hi + pad + rgbSlack);
   let rectified = mix(rectJet, rect1x, hdrGuard);
@@ -322,18 +306,14 @@ const resolve = wgslFn(
   let detail = clamp((c - (l + r + t + b) * 0.25) * (1.0 - area) / 3.0, -0.15 * c, 0.15 * c);
   let detailY = luma(detail);
   let obsY = max(0.0, cY - predOff);
-  let obsJet = clamp(select(vec3f(obsY), c * (obsY / cY), cY > 1e-6), max(vec3f(0.0), lo - rgbSlack), hi + rgbSlack);
+  let obsJet = clamp(withLuma(c, cY, obsY), max(vec3f(0.0), lo - rgbSlack), hi + rgbSlack);
   let obsMove = mix(obs, obsJet, smoothstep(2.0, 5.0, confidence) * (1.0 - hdrGuard));
   let observation = mix(obsMove, c, still * mass) + detail;
 
-  var fill = 0.0;
+  // Under motion a subnative input misses some output pixels on every phase.
+  let fill = select(0.0, 0.75 * (1.0 - still) * (1.0 - mass), upscaling);
   var spatial = obs;
-  if (upscaling) {
-    fill = 0.75 * (1.0 - still) * (1.0 - mass);
-    if (fill > 0.0001) {
-      spatial = clamp(cubicCross(beauty, linear, p, invIn), lo, hi);
-    }
-  }
+  if (fill > 0.0001) { spatial = upscaled(beauty, linear, p, invIn, lo, hi); }
   let result = (rectified * retained + observation * mass + (spatial + detail) * fill) / (retained + mass + fill);
 
   // Online WLS / NLMS gradient update from the known jitter offset sDisp.
@@ -342,7 +322,7 @@ const resolve = wgslFn(
   let nEff = mix(max(retained, 2.0), max(retained * 0.5, 4.0), still);
   let gGain = (6.0 * mass) / (nEff + mass * (1.0 + 6.0 * s2));
   let gOut = clamp(gClamped + gGain * innov * sDisp, vec2f(-gLim), vec2f(gLim)) * (1.0 - hdrGuard);
-  jetOut = packGrad(gOut);
+  *jet = pack2x16float(gOut);
 
   let u = fract(f32(((pixel.x * 73u) ^ (pixel.y * 151u)) & 255u) / 256.0 + phase.y + 0.5);
   return vec4f(historyRound(result, u), packSurface(z, confidence + select(0.0, 1.0, u < mass)));
@@ -417,6 +397,7 @@ export class TemporalResolve {
     this.kernel = Fn((): void => {
       const extent = textureSize(this.history).toIVec2();
       If(globalId.x.lessThan(extent.x).and(globalId.y.lessThan(extent.y)), (): void => {
+        const jet = uint(0).toVar();
         this.destination.store(
           globalId.xy,
           resolve({
@@ -431,9 +412,10 @@ export class TemporalResolve {
             phase: this.phase,
             skyToPrev: this.skyToPrev,
             eyeShift: this.eyeShift,
+            jet,
           })
         );
-        this.gradDestination.store(globalId.xy, expression('jetOut', 'u32'));
+        this.gradDestination.store(globalId.xy, jet);
       });
     })()
       .computeKernel([8, 8, 1])
