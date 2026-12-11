@@ -22,6 +22,8 @@ export interface PrototypeSpec {
   maxDist?: number;
   /** Fold only the visual instances into the existing static batch of the same palette. */
   batchVisual?: boolean;
+  /** Another prototype placed with every instance of this one, e.g. a second material. */
+  companion?: string;
 }
 export interface Prototype {
   id: string;
@@ -37,6 +39,7 @@ export interface Prototype {
   chunk: boolean;
   maxDist: number;
   batchVisual: boolean;
+  companion: string | null;
   matrices: THREE.Matrix4[];
 }
 export interface AssemblyMaterials {
@@ -256,6 +259,7 @@ export class Assembler {
       maxDist: spec.maxDist ?? 0,
       matrices: [],
       batchVisual: spec.batchVisual ?? false,
+      companion: spec.companion ?? null,
     });
     return id;
   }
@@ -272,6 +276,7 @@ export class Assembler {
       return this;
     }
     p.matrices.push(this._x(matrix)!.clone());
+    if (p.companion) this.place(p.companion, matrix);
     return this;
   }
 

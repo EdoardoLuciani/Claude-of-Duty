@@ -255,6 +255,13 @@ export const PALETTE = {
   rubber: { name: 'rubber', surface: 'rubber', opts: { vertexMasks: true, scale: 0.45 } },
   glass: { name: 'glass', surface: 'glass', opts: { scale: 2.0 } },
   foliage: { name: 'foliage', surface: 'foliage', opts: { vertexMasks: true } },
+  // Desert shrub: fine grey bark and a dusty sage leaf. Both are too thin to stop rounds.
+  shrub_bark: {
+    name: 'wood',
+    surface: 'foliage',
+    opts: { vertexMasks: true, tint: 0xb3a596, scale: 0.3, parallax: 0 },
+  },
+  shrub_leaf: { name: 'foliage', surface: 'foliage', opts: { vertexMasks: true, tint: 0xd2dccb } },
 
   // apertures
   /** Dark plaster backing 15-25 cm behind glass provides reveal shadows and parallax.

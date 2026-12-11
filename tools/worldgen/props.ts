@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Rng } from '../../src/core/rng.ts';
 import type { Assembler, PrototypeSpec } from './builder.ts';
 import { mergeSimple, pockGeometry } from './kit.ts';
+import { shrubLeafMesh, shrubStemMesh } from './shrub-meshes.ts';
 import {
   chamferBox,
   rockGeometry,
@@ -1111,28 +1112,22 @@ function palmFrond(rng: Rng, len = 2.6): THREE.BufferGeometry {
   return g;
 }
 
-function shrub(r: Rng, s = 0.8): THREE.BufferGeometry {
-  const list = [];
-  const n = 16;
-  for (let i = 0; i < n; i++) {
-    const len = s * r.range(0.22, 0.4);
-    const q = new THREE.PlaneGeometry(len, s * r.range(0.08, 0.15), 1, 1);
-    q.applyMatrix4(
-      mat(
-        r.range(-s * 0.25, s * 0.25),
-        s * r.range(0.22, 0.65),
-        r.range(-s * 0.25, s * 0.25),
-        r.float() * Math.PI * 2,
-        r.range(-0.55, 0.45),
-        Math.PI / 2 + r.range(-0.45, 0.45)
-      )
-    );
-    fillMasks(q, 0.2, 0.35, 0.2);
-    list.push(q);
-  }
-  const g = mergeSimple(list);
-  for (const q of list) q.dispose();
-  return g;
+/** Indexed geometry from the Blender shrub bake in shrub-meshes.ts. */
+function shrubGeometry(
+  { positions, uvs, triangles }: { positions: number[]; uvs?: number[]; triangles: number[] },
+  wear: number,
+  grime: number
+): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  if (uvs) g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.setIndex(triangles);
+  // Occlude the low, inner part of the crown (sized to the recipe's ~0.25 m spread, ~0.45 m height).
+  return paintMasks(g, ({ x, y, z, out }): void => {
+    out[0] = wear;
+    out[1] = grime;
+    out[2] = 0.6 * Math.max(0, 1 - Math.hypot(x, z) / 0.25) * Math.max(0, 1 - y / 0.45);
+  });
 }
 
 function weedTuft(r: Rng): THREE.BufferGeometry {
@@ -1350,7 +1345,8 @@ export function registerProps(A: Assembler, batchVisual?: ReadonlySet<string>): 
   const palm = palmTree(R('palm_trunk'));
   P('palm_trunk', 'wood_dark', palm, { skirt: 0.57, chunk: false });
   P('palm_frond', 'foliage', palmFrond(R('palm_frond'), 2.7), { chunk: false });
-  P('shrub', 'foliage', shrub(R('shrub'), 0.85));
+  P('shrub', 'shrub_bark', shrubGeometry(shrubStemMesh, 0.1, 0.3), { companion: 'shrub_leaves' });
+  P('shrub_leaves', 'shrub_leaf', shrubGeometry(shrubLeafMesh, 0.2, 0.35));
   P('weeds', 'foliage', weedTuft(R('weeds')), { maxDist: 40 });
   P('planter', 'concrete_prop', planter(), { skirt: 0.33 });
 
