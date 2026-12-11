@@ -13,6 +13,7 @@ import {
 } from 'three/tsl';
 import {
   HalfFloatType,
+  MathUtils,
   Matrix4,
   NearestFilter,
   RedIntegerFormat,
@@ -355,7 +356,7 @@ const resolve = wgslFn(
   let gOut = clamp(gClamped + gGain * innov * sJet, vec2f(-gLim), vec2f(gLim)) * (1.0 - hdrGuard);
   *jet = pack2x16float(gOut);
 
-  let zPrevExpected = select(0.0, max(0.0, (prevZ - eyeShift) / max(ray.w, 0.0001)), prevZ > 0.0);
+  let zPrevExpected = max(0.0, (prevZ - eyeShift) / max(ray.w, 0.0001));
   // Never change the sky/geometry class of the current sample.
   let zOut = select(z, zPrevExpected, upscaling && mass < 0.1 && agreement > 0.25 && z > 0.0 && prevZ > 0.0);
   let u = fract(f32(((pixel.x * 73u) ^ (pixel.y * 151u)) & 255u) / 256.0 + phase.y + 0.5);
@@ -412,9 +413,7 @@ export class TemporalResolve {
   private phaseBaseY = 0;
   private jitterEmaX = 0;
   private jitterEmaY = 0;
-  private lastPhaseX = 0;
-  private lastPhaseY = 0;
-  private hasLastPhase = false;
+  private lastPick = 0;
   readonly kernel;
 
   constructor(
@@ -469,11 +468,6 @@ export class TemporalResolve {
     this.lastGain = 0;
     this.sample = 0;
     this.blockUsed = 0;
-    this.phaseBaseX = 0;
-    this.phaseBaseY = 0;
-    this.jitterEmaX = 0;
-    this.jitterEmaY = 0;
-    this.hasLastPhase = false;
   }
 
   begin(width: number, height: number, inputW: number, inputH: number, gain: number): void {
@@ -517,11 +511,8 @@ export class TemporalResolve {
     let vx = 0;
     let vy = 0;
     if (!valid) {
-      this.phaseBaseX = 0;
-      this.phaseBaseY = 0;
       this.jitterEmaX = 0;
       this.jitterEmaY = 0;
-      this.hasLastPhase = false;
     } else {
       const e = this.skyToPrev.value.elements;
       const rw = e[11] + e[15];
@@ -531,7 +522,7 @@ export class TemporalResolve {
       }
     }
     const moving = valid && Math.hypot(vx, vy) >= 0.02;
-    const blockBase = this.sample & ~3;
+    const blockBase = this.sample;
     let pick = 0;
     if (!moving) {
       // Static holds snap back to the unshifted Sobol net so sub-pixel
@@ -551,8 +542,9 @@ export class TemporalResolve {
       // Compensate screen-center rotational shift modulo 1 input pixel, and
       // permute each 4-phase Sobol quadrant block to keep raw jitter balanced
       // while guaranteeing all four sub-lattice quadrants are hit every block.
-      this.phaseBaseX = (((this.phaseBaseX + vx) % 1) + 1) % 1;
-      this.phaseBaseY = (((this.phaseBaseY + vy) % 1) + 1) % 1;
+      this.phaseBaseX = MathUtils.euclideanModulo(this.phaseBaseX + vx, 1);
+      this.phaseBaseY = MathUtils.euclideanModulo(this.phaseBaseY + vy, 1);
+      const last = jitter[this.lastPick];
       let bestScore = -Infinity;
       jx = 0;
       jy = 0;
@@ -567,16 +559,12 @@ export class TemporalResolve {
         const by = 0.7 * this.jitterEmaY + cy;
         const ex = Math.max(0, Math.abs(cx) - 0.46);
         const ey = Math.max(0, Math.abs(cy) - 0.46);
-        let dPrev = 0;
-        if (this.hasLastPhase) {
-          const px = (((this.phaseBaseX - cx) % 1) + 1) % 1;
-          const py = (((this.phaseBaseY - cy) % 1) + 1) % 1;
-          let dx = Math.abs(px - this.lastPhaseX);
-          if (dx > 0.5) dx = 1 - dx;
-          let dy = Math.abs(py - this.lastPhaseY);
-          if (dy > 0.5) dy = 1 - dy;
-          dPrev = dx * dx + dy * dy;
-        }
+        // Wrapped distance from the previous raw phase; the shared shift cancels.
+        let dx = Math.abs(s.x - last.x);
+        if (dx > 0.5) dx = 1 - dx;
+        let dy = Math.abs(s.y - last.y);
+        if (dy > 0.5) dy = 1 - dy;
+        const dPrev = dx * dx + dy * dy;
         const score = 0.5 * dPrev - (bx * bx + by * by) - 2 * (ex * ex + ey * ey);
         if (score > bestScore) {
           bestScore = score;
@@ -587,15 +575,13 @@ export class TemporalResolve {
       }
     }
     this.blockUsed |= 1 << pick;
+    this.lastPick = blockBase + pick;
     if (this.blockUsed === 15) {
       this.blockUsed = 0;
       this.sample = (blockBase + 4) % PHASES;
     }
     this.jitterEmaX = 0.7 * this.jitterEmaX + jx;
     this.jitterEmaY = 0.7 * this.jitterEmaY + jy;
-    this.lastPhaseX = (((this.phaseBaseX - jx) % 1) + 1) % 1;
-    this.lastPhaseY = (((this.phaseBaseY - jy) % 1) + 1) % 1;
-    this.hasLastPhase = true;
     this.phase.value.set(jx, jy, this.lastGain ? gain / this.lastGain : 1, valid ? 1 : 0);
     this.lastView.copy(camera.matrixWorldInverse);
     this.lastProjection.copy(this.projection);

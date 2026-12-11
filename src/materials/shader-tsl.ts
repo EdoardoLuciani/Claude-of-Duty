@@ -148,30 +148,25 @@ const tint = (hex: number | string): ConstNode<'vec3', Vector3> => {
 };
 // Keep the display texture footprint when temporal reconstruction shades fewer
 // world pixels. No sampler change in the view, stock controls or no-AA path.
+const worldMipBias = (context: NodeBuilder['context']): Node<'float'> | null =>
+  context &&
+  typeof context === 'object' &&
+  'worldMipBias' in context &&
+  context.worldMipBias instanceof UniformNode
+    ? context.worldMipBias.toFloat()
+    : null;
 function sample(map: Texture | TextureNode, coords: Node<'vec2'>, layer?: number): Node<'vec4'> {
   const tap = texture(map, coords);
   const source = layer === undefined ? tap : tap.depth(int(layer));
   return Fn(({ context }: NodeBuilder): TextureNode => {
-    if (
-      context &&
-      typeof context === 'object' &&
-      'worldMipBias' in context &&
-      context.worldMipBias instanceof UniformNode
-    )
-      return source.bias(context.worldMipBias.toFloat());
-    return source;
+    const bias = worldMipBias(context);
+    return bias ? source.bias(bias) : source;
   })();
 }
 function worldFootprintScale(): Node<'float'> {
   return Fn(({ context }: NodeBuilder): Node<'float'> => {
-    if (
-      context &&
-      typeof context === 'object' &&
-      'worldMipBias' in context &&
-      context.worldMipBias instanceof UniformNode
-    )
-      return exp2(context.worldMipBias.toFloat());
-    return float(1);
+    const bias = worldMipBias(context);
+    return bias ? exp2(bias) : float(1);
   })();
 }
 const axisNormal = (n: Node<'vec3'>, axis: 0 | 1 | 2, sign: Node<'float'>): JoinNode<'vec3'> =>
@@ -434,21 +429,20 @@ export function createSurfaceNodeMaterial(
         // spikes dFdx(coords) into coarse mips; keep foreshortened slopes intact
         // while capping coarse-quad spikes relative to the display-scaled base UV grad.
         const foot = worldFootprintScale().toVar();
-        const dxBase = dFdx(baseUV).mul(foot).toVec2().toVar();
-        const dyBase = dFdy(baseUV).mul(foot).toVec2().toVar();
-        const dxPom = dFdx(coords).mul(foot).toVec2().toVar();
-        const dyPom = dFdy(coords).mul(foot).toVec2().toVar();
         const cap = foot.greaterThan(0.999).select(float(1e6), float(2.0)).toVar();
-        const sx = cap
-          .mul(length(dxBase))
-          .div(max(length(dxPom), 1e-10))
-          .min(1);
-        const sy = cap
-          .mul(length(dyBase))
-          .div(max(length(dyPom), 1e-10))
-          .min(1);
-        const gx = dxPom.mul(sx).toVec2().toVar();
-        const gy = dyPom.mul(sy).toVec2().toVar();
+        const capped = (pom: Node<'vec2'>, base: Node<'vec2'>): Node<'vec2'> => {
+          const g = pom.mul(foot).toVar();
+          return g
+            .mul(
+              cap
+                .mul(length(base.mul(foot)))
+                .div(max(length(g), 1e-10))
+                .min(1)
+            )
+            .toVar();
+        };
+        const gx = capped(dFdx(coords), dFdx(baseUV));
+        const gy = capped(dFdy(coords), dFdy(baseUV));
         alb = texture(set.albedo, coords).grad(gx, gy).toVar();
         orm = texture(set.orm, coords).grad(gx, gy).rgb.toVar();
         nT = unpack(texture(set.normal, coords).grad(gx, gy)).toVar();
