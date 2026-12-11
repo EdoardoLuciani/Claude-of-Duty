@@ -512,98 +512,90 @@ export class TemporalResolve {
       .multiplyMatrices(this.lastProjection, this.relative)
       .multiply(this.inverse);
     const valid = this.lastGain !== 0 && !cut;
-    const sparse = inputW * inputH * 2 <= width * height;
     let jx: number;
     let jy: number;
-    if (!sparse) {
-      const j = jitter[this.sample];
+    let vx = 0;
+    let vy = 0;
+    if (!valid) {
+      this.phaseBaseX = 0;
+      this.phaseBaseY = 0;
+      this.jitterEmaX = 0;
+      this.jitterEmaY = 0;
+      this.hasLastPhase = false;
+    } else {
+      const e = this.skyToPrev.value.elements;
+      const rw = e[11] + e[15];
+      if (rw > 0.0001) {
+        vx = -((e[8] + e[12]) / rw) * 0.5 * inputW;
+        vy = ((e[9] + e[13]) / rw) * 0.5 * inputH;
+      }
+    }
+    const moving = valid && Math.hypot(vx, vy) >= 0.02;
+    const blockBase = this.sample & ~3;
+    let pick = 0;
+    if (!moving) {
+      // Static holds snap back to the unshifted Sobol net so sub-pixel
+      // strata stay aligned to the display-pixel lattice.
+      this.phaseBaseX = 0;
+      this.phaseBaseY = 0;
+      for (let b = 0; b < 4; b++) {
+        if ((this.blockUsed & (1 << b)) === 0) {
+          pick = b;
+          break;
+        }
+      }
+      const j = jitter[blockBase + pick];
       jx = j.x;
       jy = j.y;
-      this.sample = (this.sample + 1) % PHASES;
     } else {
-      let vx = 0;
-      let vy = 0;
-      if (!valid) {
-        this.phaseBaseX = 0;
-        this.phaseBaseY = 0;
-        this.jitterEmaX = 0;
-        this.jitterEmaY = 0;
-        this.hasLastPhase = false;
-      } else {
-        const e = this.skyToPrev.value.elements;
-        const rw = e[11] + e[15];
-        if (rw > 0.0001) {
-          vx = -((e[8] + e[12]) / rw) * 0.5 * inputW;
-          vy = ((e[9] + e[13]) / rw) * 0.5 * inputH;
+      // Compensate screen-center rotational shift modulo 1 input pixel, and
+      // permute each 4-phase Sobol quadrant block to keep raw jitter balanced
+      // while guaranteeing all four sub-lattice quadrants are hit every block.
+      this.phaseBaseX = (((this.phaseBaseX + vx) % 1) + 1) % 1;
+      this.phaseBaseY = (((this.phaseBaseY + vy) % 1) + 1) % 1;
+      let bestScore = -Infinity;
+      jx = 0;
+      jy = 0;
+      for (let b = 0; b < 4; b++) {
+        if ((this.blockUsed & (1 << b)) !== 0) continue;
+        const s = jitter[blockBase + b];
+        const sx = s.x + this.phaseBaseX;
+        const sy = s.y + this.phaseBaseY;
+        const cx = sx - Math.floor(sx + 0.5);
+        const cy = sy - Math.floor(sy + 0.5);
+        const bx = 0.7 * this.jitterEmaX + cx;
+        const by = 0.7 * this.jitterEmaY + cy;
+        const ex = Math.max(0, Math.abs(cx) - 0.46);
+        const ey = Math.max(0, Math.abs(cy) - 0.46);
+        let dPrev = 0;
+        if (this.hasLastPhase) {
+          const px = (((this.phaseBaseX - cx) % 1) + 1) % 1;
+          const py = (((this.phaseBaseY - cy) % 1) + 1) % 1;
+          let dx = Math.abs(px - this.lastPhaseX);
+          if (dx > 0.5) dx = 1 - dx;
+          let dy = Math.abs(py - this.lastPhaseY);
+          if (dy > 0.5) dy = 1 - dy;
+          dPrev = dx * dx + dy * dy;
+        }
+        const score = 0.5 * dPrev - (bx * bx + by * by) - 2 * (ex * ex + ey * ey);
+        if (score > bestScore) {
+          bestScore = score;
+          pick = b;
+          jx = cx;
+          jy = cy;
         }
       }
-      const moving = valid && Math.hypot(vx, vy) >= 0.02;
-      const blockBase = this.sample & ~3;
-      let pick = 0;
-      if (!moving) {
-        // Static holds snap back to the unshifted Sobol net so sub-pixel
-        // strata stay aligned to the display-pixel lattice.
-        this.phaseBaseX = 0;
-        this.phaseBaseY = 0;
-        for (let b = 0; b < 4; b++) {
-          if ((this.blockUsed & (1 << b)) === 0) {
-            pick = b;
-            break;
-          }
-        }
-        const j = jitter[blockBase + pick];
-        jx = j.x;
-        jy = j.y;
-      } else {
-        // Compensate screen-center rotational shift modulo 1 input pixel, and
-        // permute each 4-phase Sobol quadrant block to keep raw jitter balanced
-        // while guaranteeing all four sub-lattice quadrants are hit every block.
-        this.phaseBaseX = (((this.phaseBaseX + vx) % 1) + 1) % 1;
-        this.phaseBaseY = (((this.phaseBaseY + vy) % 1) + 1) % 1;
-        let bestScore = -Infinity;
-        jx = 0;
-        jy = 0;
-        for (let b = 0; b < 4; b++) {
-          if ((this.blockUsed & (1 << b)) !== 0) continue;
-          const s = jitter[blockBase + b];
-          const sx = s.x + this.phaseBaseX;
-          const sy = s.y + this.phaseBaseY;
-          const cx = sx - Math.floor(sx + 0.5);
-          const cy = sy - Math.floor(sy + 0.5);
-          const bx = 0.7 * this.jitterEmaX + cx;
-          const by = 0.7 * this.jitterEmaY + cy;
-          const ex = Math.max(0, Math.abs(cx) - 0.46);
-          const ey = Math.max(0, Math.abs(cy) - 0.46);
-          let dPrev = 0;
-          if (this.hasLastPhase) {
-            const px = (((this.phaseBaseX - cx) % 1) + 1) % 1;
-            const py = (((this.phaseBaseY - cy) % 1) + 1) % 1;
-            let dx = Math.abs(px - this.lastPhaseX);
-            if (dx > 0.5) dx = 1 - dx;
-            let dy = Math.abs(py - this.lastPhaseY);
-            if (dy > 0.5) dy = 1 - dy;
-            dPrev = dx * dx + dy * dy;
-          }
-          const score = 0.5 * dPrev - (bx * bx + by * by) - 2 * (ex * ex + ey * ey);
-          if (score > bestScore) {
-            bestScore = score;
-            pick = b;
-            jx = cx;
-            jy = cy;
-          }
-        }
-      }
-      this.blockUsed |= 1 << pick;
-      if (this.blockUsed === 15) {
-        this.blockUsed = 0;
-        this.sample = (blockBase + 4) % PHASES;
-      }
-      this.jitterEmaX = 0.7 * this.jitterEmaX + jx;
-      this.jitterEmaY = 0.7 * this.jitterEmaY + jy;
-      this.lastPhaseX = (((this.phaseBaseX - jx) % 1) + 1) % 1;
-      this.lastPhaseY = (((this.phaseBaseY - jy) % 1) + 1) % 1;
-      this.hasLastPhase = true;
     }
+    this.blockUsed |= 1 << pick;
+    if (this.blockUsed === 15) {
+      this.blockUsed = 0;
+      this.sample = (blockBase + 4) % PHASES;
+    }
+    this.jitterEmaX = 0.7 * this.jitterEmaX + jx;
+    this.jitterEmaY = 0.7 * this.jitterEmaY + jy;
+    this.lastPhaseX = (((this.phaseBaseX - jx) % 1) + 1) % 1;
+    this.lastPhaseY = (((this.phaseBaseY - jy) % 1) + 1) % 1;
+    this.hasLastPhase = true;
     this.phase.value.set(jx, jy, this.lastGain ? gain / this.lastGain : 1, valid ? 1 : 0);
     this.lastView.copy(camera.matrixWorldInverse);
     this.lastProjection.copy(this.projection);

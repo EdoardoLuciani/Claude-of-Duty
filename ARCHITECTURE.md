@@ -305,8 +305,9 @@ opacity. Reprojected RGB and gradients are rescaled to the current gain, reproje
 bicubic Hermite with predictive rectification, and fall back to the 1× cubic path on
 high-intensity HDR emitters to conserve glare flux. At sub-native scales, unhit display
 pixels avoid coarse overwrites by testing anti-ghosting and syncing low-frequency lighting
-drift at the low-res sample locus, and sparse sub-native scales compensate camera rotation
-in their Sobol quadrant blocks to prevent sub-lattice starvation. Resizing either
+drift at the low-res sample locus. Jitter walks permuted Sobol quadrant blocks offset by
+camera rotation, so motion cannot starve a sub-lattice; still frames keep the plain net.
+Resizing either
 lattice, a camera cut or an explicit reset seeds from current beauty instead of blending
 stale history. Fog composites at display resolution, then haze warps that result.
 Foreground and HUD never enter the history. `?aa=traa` selects the native-only Three control;
