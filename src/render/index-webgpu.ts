@@ -312,7 +312,7 @@ export class RenderSystem {
     this._updateExposure(ctx.time.dt);
   }
 
-  /** Metered display gain for self-dimming reticles, not for scene lights. */
+  /** Metered display gain for display-referred limits: self-dimming reticles, photosensitive flash caps. */
   get cameraGain(): number {
     return this._exposure;
   }

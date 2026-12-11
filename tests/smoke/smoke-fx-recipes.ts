@@ -6,6 +6,7 @@ import { DecalSystem } from '../../src/fx/decals.ts';
 import { LightPool } from '../../src/fx/lights.ts';
 import { muzzleFlash } from '../../src/fx/muzzle.ts';
 import { ParticleLayer, resetSpawn, disposeQuadSource } from '../../src/fx/particles.ts';
+import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
@@ -39,7 +40,7 @@ atlas.dispose();
 function pulse(
   dt: number,
   weapon?: { suppressed?: boolean },
-  cameraGain?: number
+  cameraGain = 1
 ): { amplitudes: number[]; spriteFlux: number } {
   const ctx = createTestContext();
   ctx.time.dt = dt;
@@ -52,10 +53,7 @@ function pulse(
       rng: ctx.rng,
       pScale: 1,
       lights,
-      render:
-        cameraGain === undefined
-          ? null
-          : fixture<NonNullable<Parameters<typeof muzzleFlash>[0]['render']>>({ cameraGain }),
+      render: fixture<RenderSystem>({ cameraGain }),
       emitViewAdd: (s): number => {
         spriteFlux += s.i0 * s.size0 * s.size0;
         return amplitudes.push(s.i0);

@@ -215,13 +215,12 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   // displayed frame persists longer, so show less glare rather than more.
   const shutter = fx.ctx.time.dt;
   const classCd = (prof.light / MUZZLE_PROFILES.rifle.light) * FLASH_PEAK_CD * FLASH_HIDER;
+  const pulse =
+    shutter > 0
+      ? (-Math.expm1(-Math.min(shutter, VIEW_FLASH_TIME) / FLASH_EFOLD) * FLASH_EFOLD) / shutter
+      : 1;
   const displayed = (classCd / SCENE_LUX) * (fx.render?.cameraGain ?? 1);
-  const exposure = view
-    ? Math.min(1, FLASH_DISPLAY_LIMIT / displayed) *
-      (shutter > 0
-        ? (-Math.expm1(-Math.min(shutter, VIEW_FLASH_TIME) / FLASH_EFOLD) * FLASH_EFOLD) / shutter
-        : 1)
-    : 1;
+  const exposure = view ? Math.min(1, FLASH_DISPLAY_LIMIT / displayed) * pulse : 1;
   const lightGain = gain * (o.light ?? 1) * exposure;
   // Scale enemy embers with flash gain instead of retaining player-strength streaks.
   const emberGain = 0.22 + 0.78 * Math.min(1, gain);
