@@ -105,11 +105,11 @@ export const VIEW_FLASH_DECAY = 2 / VIEW_FLASH_TIME;
 
 // Pemčák et al., §2.3: about 200 klx at 0.25 m side-on (large absolute uncertainty).
 // Point-source equivalent at a nominal quarter metre, NOT an isotropic measurement.
-// The scene (walls, floor, arms) receives this side-on intensity.
 const FLASH_PEAK_CD = 200_000 * 0.25 ** 2;
-// The shooter sees the flame end-on, behind the bore. A judged factor for the
-// sprites' share of the side-on intensity, not a measurement; it leaves spill alone.
-const REAR_VIEW = 0.28;
+// Judged, not measured: a flash hider trims the whole flame (spill and sprites alike).
+const FLASH_HIDER = 0.96;
+// Judged sprite-only share: the shooter sees the flame end-on, behind the bore.
+const REAR_VIEW = 0.29;
 // Model the narrow spike inside the visible window, not five milliseconds at peak.
 // The decay time and emitting area are VFX approximations, not measured flame properties.
 const FLASH_EFOLD = 0.00045;
@@ -246,7 +246,7 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
       (HEART_AMP * coreY * HEART_AT_BIRTH ** 2 + CROWN_AMP * crownY * CROWN_AT_BIRTH ** 2) +
       ports * LOBE_COVERAGE * VIEW_LOBE_INTENSITY * crownY * LOBE_AT_BIRTH ** 2 +
       STREAK_COVERAGE * VIEW_JET_AMP * JET_Y * jet ** 2 * (1 + JET_STRETCH * prof.jet * JET_SPEED));
-  const classCd = (prof.light / MUZZLE_PROFILES.rifle.light) * FLASH_PEAK_CD;
+  const classCd = (prof.light / MUZZLE_PROFILES.rifle.light) * FLASH_PEAK_CD * FLASH_HIDER;
   const flameGain =
     gain * exposure * (view ? (REAR_VIEW * classCd) / (unitCd * ADDITIVE_LUMINANCE_UNIT) : 1);
   blackbody(C2, 2200); // the shredding, burnt-out lobe tips

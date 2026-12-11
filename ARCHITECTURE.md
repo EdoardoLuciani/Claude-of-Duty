@@ -345,7 +345,7 @@ specular, incident lux = π × unexposed world-beauty luminance (linear Rec.709 
 position: [x, y, z] })` after applying a shot.
 Leave free space immediately in front of the card for the measuring camera.
 
-The first-person muzzle effect derives equivalent spill candela from published flash illuminance scaled by weapon class and normalizes sprite luminance across the emitted flame layers' projected luminous area (`src/fx/muzzle.ts`). Spill uses the side-on intensity; the sprites, seen from behind the bore, take a judged fraction of it. These are rendering approximations, not measured emitter ratings. The flame and its two spill copies use the same frame-averaged pulse before HDR storage.
+The first-person muzzle effect derives equivalent spill candela from published flash illuminance scaled by weapon class and normalizes sprite luminance across the emitted flame layers' projected luminous area (`src/fx/muzzle.ts`). A judged flash-hider factor scales both; the sprites, seen from behind the bore, take a further judged fraction of that intensity. These are rendering approximations, not measured emitter ratings. The flame and its two spill copies use the same frame-averaged pulse before HDR storage.
 
 World and foreground HDR store linear RGB multiplied by the previous frame's camera gain, clamped to finite half-float headroom before storage and glare compositing; alpha, depth, material parameters and SI source ratings are unchanged. Fog and translucent FX use the same storage scale. The lux card and camera meter undo that gain before interpreting radiance.
 
