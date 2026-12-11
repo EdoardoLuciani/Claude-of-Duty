@@ -9,6 +9,7 @@ import { disposeMaterials } from '../core/dispose-materials.ts';
 import type { EngineEventMap } from '../core/events.ts';
 import type { Rng } from '../core/rng.ts';
 import { isMesh, isSingleMaterialMesh, isTexture } from '../core/three-guards.ts';
+import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { loadWeaponGLTF } from './asset-loader.ts';
 import { ammoPack } from './defs.ts';
 import type { WeaponSystem } from './index.ts';
@@ -129,7 +130,7 @@ export class AmmoPickups {
     this.materials = {
       case: material,
       glow: new THREE.MeshBasicMaterial({
-        color: 0xffb02a,
+        color: new THREE.Color(0xffb02a).multiplyScalar(30 / SCENE_LUX),
         transparent: true,
         opacity: 0.52,
         depthWrite: false,

@@ -345,9 +345,9 @@ specular, incident lux = π × unexposed world-beauty luminance (linear Rec.709 
 position: [x, y, z] })` after applying a shot.
 Leave free space immediately in front of the card for the measuring camera.
 
-The first-person muzzle effect derives equivalent spill candela from published flash illuminance and sprite luminance from the game atlas’s projected luminous area (`src/fx/muzzle.ts`). These are rendering approximations, not measured emitter ratings. The flame and its two spill copies use the same frame-averaged pulse before HDR storage.
+The first-person muzzle effect derives equivalent spill candela from published flash illuminance scaled by weapon class and normalizes sprite luminance across the emitted flame layers' projected luminous area (`src/fx/muzzle.ts`). These are rendering approximations, not measured emitter ratings. The flame and its two spill copies share the same pulse, averaged over a visual temporal-integration floor (or slower frame interval) before HDR storage.
 
-World and foreground HDR store linear RGB multiplied by the previous frame's camera gain; alpha, depth, material parameters and SI source ratings are unchanged. Fog and translucent FX use the same storage scale. The lux card and camera meter undo that gain before interpreting radiance.
+World and foreground HDR store linear RGB multiplied by the previous frame's camera gain, clamped to finite half-float headroom before storage and glare compositing; alpha, depth, material parameters and SI source ratings are unchanged. Fog and translucent FX use the same storage scale. The lux card and camera meter undo that gain before interpreting radiance.
 
 HDR exposure asynchronously samples world beauty with at most one readback
 pending, excluding fog, TAA, viewmodel and post effects. Meter taps touching saturated beauty texels carry zero weight; an entirely saturated read leaves the target alone. The camera meters log luminance. Its dark midtone sits below its daylight midtone, and the sensor gain limit is independent of the sun outside the room. Adaptation is bounded in stops per second in either direction and freezes with paused time.

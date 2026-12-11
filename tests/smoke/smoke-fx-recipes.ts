@@ -32,20 +32,28 @@ assert(!marks.mesh.visible);
 marks.dispose();
 atlas.dispose();
 
-// For the same sub-frame shot, doubling the shutter interval halves both the
-// emitted luminance and the spill. In particular, the bright heart is no exception.
-function pulse(dt: number): number[] {
+// Above the visual temporal integration floor, doubling the shutter interval halves
+// emitted luminance and spill; high refresh rates share the same integrated pulse,
+// and suppressed rifles emit less luminous intensity and spill than unsuppressed ones.
+function pulse(
+  dt: number,
+  weapon?: { suppressed?: boolean }
+): { amplitudes: number[]; spriteFlux: number } {
   const ctx = createTestContext();
   ctx.time.dt = dt;
   const lights = new LightPool(ctx.scene, 1);
   const amplitudes: number[] = [];
+  let spriteFlux = 0;
   muzzleFlash(
     fixture<Parameters<typeof muzzleFlash>[0]>({
       ctx,
       rng: ctx.rng,
       pScale: 1,
       lights,
-      emitViewAdd: (s): number => amplitudes.push(s.i0),
+      emitViewAdd: (s): number => {
+        spriteFlux += s.i0 * s.size0 * s.size0;
+        return amplitudes.push(s.i0);
+      },
       emitViewLit: (): number => 0,
       viewFlash: (_x, _y, _z, _r, _g, _b, intensity): void => {
         amplitudes.push(intensity);
@@ -53,20 +61,36 @@ function pulse(dt: number): number[] {
       _fromView: (p): THREE.Vector3 => new THREE.Vector3().copy(p),
       haze: (): void => {},
     }),
-    { position: { x: 0, y: 0, z: 0 }, direction: { x: 0, y: 0, z: -1 }, view: true }
+    { position: { x: 0, y: 0, z: 0 }, direction: { x: 0, y: 0, z: -1 }, view: true, weapon }
   );
   amplitudes.push(lights.lights[0].light.intensity);
   lights.dispose();
-  return amplitudes;
+  return { amplitudes, spriteFlux };
 }
-const short = pulse(1 / 60),
-  long = pulse(1 / 30);
-assert(short.length > 2);
-assert.equal(short.length, long.length);
-short.forEach((v, i): void => {
+const fast = pulse(1 / 180),
+  nominal = pulse(1 / 60),
+  slow = pulse(0.1);
+assert(nominal.amplitudes.length > 2);
+assert.equal(fast.amplitudes.length, nominal.amplitudes.length);
+assert.equal(nominal.amplitudes.length, slow.amplitudes.length);
+nominal.amplitudes.forEach((v, i): void => {
   assert(v > 0);
-  assert.equal(v, 2 * long[i]);
+  assert.equal(fast.amplitudes[i], v, 'high refresh rates must not multiply flash glare');
+  assert.equal(
+    v,
+    2 * slow.amplitudes[i],
+    'slower frames above integration floor scale down inversely'
+  );
 });
+const suppressed = pulse(1 / 60, { suppressed: true });
+assert(
+  suppressed.amplitudes.at(-1)! < nominal.amplitudes.at(-1)!,
+  'suppressed muzzle emits less spill'
+);
+assert(
+  suppressed.spriteFlux < nominal.spriteFlux * 0.25,
+  'suppressed muzzle sprites emit much less total luminous intensity'
+);
 
 // A real particle layer verifies bounded slot reuse, exact packing and upload/expiry lifecycle.
 const texture = new THREE.Texture();

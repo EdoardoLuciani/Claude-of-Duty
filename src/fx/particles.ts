@@ -38,7 +38,7 @@ import { MeshBasicNodeMaterial } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
 import type { JoinNode, TextureNode, UniformNode } from 'three/webgpu';
 
-import { preGain } from '../render/pre-gain.ts';
+import { HALF_FLOAT_MAX, preGain } from '../render/pre-gain.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 
 /** Instanced GPU particles: dv/dt=-kv+g, integrated analytically in the vertex stage.
@@ -427,10 +427,10 @@ function buildParticleMaterial(o: ParticleOptions): {
     const fogAmt = float(1.0).sub(exp(uniforms.uFog.w.mul(vViewZ).negate()));
     if (additive) {
       c = c.mul(float(1.0).sub(fogAmt)).mul(ADDITIVE_LUMINANCE_UNIT / SCENE_LUX);
-      return vec4(c.mul(a).mul(preGain), a);
+      return vec4(min(c.mul(a).mul(preGain), float(HALF_FLOAT_MAX)), a);
     }
     c = mix(c, uniforms.uFog.xyz, fogAmt);
-    return vec4(c.mul(preGain), a);
+    return vec4(min(c.mul(preGain), float(HALF_FLOAT_MAX)), a);
   })();
 
   const material = new MeshBasicNodeMaterial();

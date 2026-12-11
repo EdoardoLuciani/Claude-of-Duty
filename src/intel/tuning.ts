@@ -1,3 +1,5 @@
+import { SCENE_LUX } from '../sky/atmosphere.ts';
+
 /** Al-Maktaba: metres, seconds and shop credits. */
 export const INTEL = Object.freeze({
   budgetMin: 3,
@@ -8,8 +10,8 @@ export const INTEL = Object.freeze({
   spawnCacheDistance: 24,
   recentSites: 5,
   beaconPeriod: 1.2,
-  beaconDim: 0.3,
-  beaconBright: 5,
+  beaconDim: 60 / SCENE_LUX,
+  beaconBright: 600 / SCENE_LUX,
   lidOpenTime: 0.55,
   lidCloseTime: 0.28,
   lidAngle: 1.65,

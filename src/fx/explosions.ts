@@ -1,6 +1,7 @@
 import type { Vector3Like as Vec3Like } from 'three';
 
 import { TAU } from '../core/math.ts';
+import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
 import { resetSpawn, setSpawnColorRamp, setSpawnPosition, setSpawnVelocity } from './particles.ts';
@@ -223,7 +224,19 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): boolean {
   });
 
   // ---- light + ground scorch ---------------------------------------------
-  fx.lights.flash(px, py + R * 0.15, pz, 1, 0.72, 0.4, 420 * (R / 4), 0.45, 8, R * 8, 4);
+  fx.lights.flash(
+    px,
+    py + R * 0.15,
+    pz,
+    1,
+    0.72,
+    0.4,
+    (15000 * (R / 4)) / SCENE_LUX,
+    0.45,
+    8,
+    R * 8,
+    4
+  );
   fx.scorch(px, py, pz, R);
   return true;
 }

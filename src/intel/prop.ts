@@ -1,4 +1,5 @@
 import {
+  Color,
   MeshStandardMaterial,
   type Group,
   type Object3D,
@@ -13,6 +14,8 @@ import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 
 import { disposeMaterials } from '../core/dispose-materials.ts';
 import { isSingleMaterialMesh, isTexture } from '../core/three-guards.ts';
+import { SCENE_LUX } from '../sky/atmosphere.ts';
+import { INTEL } from './tuning.ts';
 
 const INTEL_CASE_URL = 'models/props/intel-case.runtime.glb';
 
@@ -77,8 +80,12 @@ export function makeKit(scene: Group): IntelKit {
     for (const solid of [body, lidMesh]) solid.castShadow = solid.receiveShadow = true;
     const lens = mesh(lid, 'INTEL_BEACON');
     const leds = mesh(root, 'INTEL_LEDS');
-    const beacon = new MeshBasicNodeMaterial({ color: 0xff0802 });
-    const status = new MeshBasicNodeMaterial({ color: 0x53ffb1 });
+    const beacon = new MeshBasicNodeMaterial({
+      color: new Color(0xff0802).multiplyScalar(INTEL.beaconDim),
+    });
+    const status = new MeshBasicNodeMaterial({
+      color: new Color(0x53ffb1).multiplyScalar(30 / SCENE_LUX),
+    });
     beacon.name = 'Intel beacon pulse';
     status.name = 'Intel status LEDs';
     materials.add(beacon).add(status);

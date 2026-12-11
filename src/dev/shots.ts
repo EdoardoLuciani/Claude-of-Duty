@@ -368,6 +368,18 @@ const SHOTS: Record<string, ShotDefinition> = {
     },
     doc: 'Intel case and ammo pickup on the street.',
   },
+  pickupsNight: {
+    pos: [12, 1.35, 18],
+    look: [11.2, 0.22, 16.85],
+    fov: 58,
+    time: 1.5,
+    apply: (e): void => {
+      const intel = shotGround(e, 10.95, 1.35, 17.05);
+      e.ctx.get('intel')._spawn({ id: 'capture-pickups', x: intel.x, y: intel.y, z: intel.z });
+      e.ctx.get('weapons').pickups.spawn(shotGround(e, 11.42, 1.35, 16.75));
+    },
+    doc: 'Intel case and ammo pickup on the street at night.',
+  },
   radio: {
     ...weaponCamera,
     time: 16.5,
