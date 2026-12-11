@@ -32,13 +32,15 @@ export async function viewWallLighting(): Promise<{
   return { exposed, clipped, firstInside, outdoorView };
 }
 
+type Sweep = { start: number; firstStep: number; maxStep: number; settled: number };
+
 // Continuously move the camera at real strafe (W2 storefront, mark 005) and
-// tac-sprint (W5 doorway) speeds, reading the rendered viewmodel luminance each
-// frame without pausing or settling the probe mid-sweep.
-export async function viewStrafeLighting(sceneLux: number): Promise<{
-  strafe: { start: number; firstStep: number; maxStep: number; settled: number };
-  sprint: { start: number; firstStep: number; maxStep: number; settled: number };
-}> {
+// run (W5 doorway) speeds, reading the rendered viewmodel luminance each
+// frame without pausing or settling the probe mid-sweep. Frames step on a fixed
+// 60 fps clock so the blend sees the same dt however long each readback takes.
+export async function viewStrafeLighting(
+  sceneLux: number
+): Promise<{ strafe: Sweep; sprint: Sweep }> {
   const e = window.__ENGINE__!,
     cam = e.camera,
     player = e.ctx.get('player'),
@@ -74,7 +76,7 @@ export async function viewStrafeLighting(sceneLux: number): Promise<{
     hour: number,
     steps: number,
     poseAt: (i: number) => void
-  ): Promise<{ start: number; firstStep: number; maxStep: number; settled: number }> => {
+  ): Promise<Sweep> => {
     const move = (i: number): void => {
       poseAt(i);
       player.teleport(cam.position, cam.rotation);
@@ -84,13 +86,22 @@ export async function viewStrafeLighting(sceneLux: number): Promise<{
     e.ctx.get('sky').setTimeOfDay(hour);
     move(0);
     await pump(12);
+    // Step inside rAF: three.js advances its frame, and the probe update, per animation frame.
+    let clock = performance.now();
+    const frame = (): Promise<void> =>
+      new Promise((resolve): void => {
+        requestAnimationFrame((): void => {
+          e.step((clock += 1000 / 60));
+          resolve();
+        });
+      });
     let start = 0,
       prev = 0,
       firstStep = 0,
       maxStep = 0;
     for (let i = 0; i < steps; i++) {
       move(i);
-      await pump(1);
+      await frame();
       const value = await viewNits();
       if (i === 0) start = value;
       else {
@@ -100,6 +111,7 @@ export async function viewStrafeLighting(sceneLux: number): Promise<{
       }
       prev = value;
     }
+    e.step(performance.now()); // Resync the engine clock before pumping in real time.
     await pump(60);
     return { start, firstStep, maxStep, settled: await viewNits() };
   };
@@ -114,7 +126,7 @@ export async function viewStrafeLighting(sceneLux: number): Promise<{
     cam.lookAt(aim.copy(cam.position).add(forward));
   });
 
-  // W5 doorway: continuous ~8.4 m/s tac-sprint from sunlit street into dim interior.
+  // W5 doorway: continuous 0.2 m/frame (12 m/s at 60 fps) from sunlit street into dim interior.
   const sprint = await sweep(16.5, 25, (i): void => {
     const t = i / 24;
     cam.position.set(13.54 + (9.5 - 13.54) * t, 1.65, 27.12 + (29.7 - 27.12) * t);

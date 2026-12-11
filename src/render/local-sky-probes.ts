@@ -18,6 +18,7 @@ import {
 import {
   DataArrayTexture,
   FloatType,
+  HalfFloatType,
   StorageBufferAttribute,
   StorageTexture,
   Vector3,
@@ -39,11 +40,12 @@ const CELLS = 6;
 // One foreground site and one per soldier. Overflow uses baked air irradiance.
 const CHARACTERS = 32;
 const SITES = 1 + CHARACTERS;
-const PROBE_TAU = 0.1;
-const PROBE_SETTLE_SECONDS = 0.8;
-const PROBE_TELEPORT_SQ = 1 ** 2;
-const VIEW_TRACE_THRESHOLD = 0.03;
-const CHARACTER_TRACE_THRESHOLD = 0.15;
+// The foreground cube eases toward each new trace or lighting change; after 8
+// time constants it lands exactly on the target and stops dispatching.
+const VIEW_TAU = 0.1;
+const VIEW_SETTLE = 8 * VIEW_TAU;
+// A longer step between frames is a teleport, not motion.
+const VIEW_JUMP_SQ = 1 ** 2;
 const integrate = wgslFn(
   `fn integrateProbe(cell:u32,site:u32,hits:texture_2d_array<f32>,rays:texture_2d<f32>)->vec4f {
  var n=vec3f(0);n[cell/2u]=select(1.0,-1.0,cell%2u==1u);
@@ -71,30 +73,17 @@ export class LocalSkyProbes {
   private readonly hits = new DataArrayTexture(this.data, RAYS, 2, 1 + SITES);
   private readonly rays = new StorageTexture(RAYS, SITES);
   private readonly cube = new StorageTexture(CELLS, SITES);
-  private readonly prevCube = new StorageTexture(CELLS, SITES);
-  private readonly alphas = new Float32Array(SITES);
-  private readonly alphaAttr = new StorageBufferAttribute(this.alphas, 1);
+  // Full-precision copy of the cube that the foreground blend reads back.
+  private readonly history = new StorageBufferAttribute(new Float32Array(4 * CELLS * SITES), 4);
   private readonly gather;
   private readonly integrate;
-  private readonly saveCube;
   private readonly traced = Array.from(
     { length: SITES },
-    (): {
-      p: Vector3;
-      lastP: Vector3;
-      actor: AiActor | null;
-      sun: number;
-      usable: boolean;
-      settling: number;
-      justTraced: boolean;
-    } => ({
+    (): { p: Vector3; actor: AiActor | null; sun: number; usable: boolean } => ({
       p: new Vector3(Infinity, 0, 0),
-      lastP: new Vector3(Infinity, 0, 0),
       actor: null,
       sun: -1,
       usable: false,
-      settling: 0,
-      justTraced: false,
     })
   );
   private readonly slots = new Map<Object3D, number>();
@@ -102,8 +91,13 @@ export class LocalSkyProbes {
   private readonly trace;
   private readonly viewSite = uniform(-1, 'int').setGroup(renderGroup);
   private readonly viewFallback = uniform(new Vector3()).setGroup(renderGroup);
-  private lastTime = NaN;
-  private readonly resultPoint = new Vector3();
+  private readonly viewAlpha = uniform(1);
+  private readonly viewFrom = new Vector3(Infinity, 0, 0);
+  private viewSettle = 0;
+  private lastTime = 0;
+  // Character cubes refresh only with new rays, as before.
+  private readonly refresh = uniform(1);
+  private readonly origin = new Vector3();
   private readonly point = new Vector3();
   private readonly offset = new Vector3();
   private readonly hit = makeHitRecord();
@@ -116,8 +110,9 @@ export class LocalSkyProbes {
     private readonly field: SkyTransfer,
     sky: SkySystem
   ) {
-    this.rays.type = this.cube.type = this.prevCube.type = FloatType;
-    this.rays.generateMipmaps = this.cube.generateMipmaps = this.prevCube.generateMipmaps = false;
+    this.rays.type = FloatType;
+    this.cube.type = HalfFloatType;
+    this.rays.generateMipmaps = this.cube.generateMipmaps = false;
     this.data.set(directions());
     this.hits.type = FloatType;
     this.hits.addLayerUpdate(0);
@@ -126,10 +121,7 @@ export class LocalSkyProbes {
     );
     const env = texture(sky.envEquirect.texture),
       h = texture(this.hits),
-      rays = texture(this.rays),
-      cube = texture(this.cube),
-      prevCube = texture(this.prevCube),
-      alphas = storage(this.alphaAttr, 'float', SITES).toReadOnly(),
+      history = storage(this.history, 'vec4', CELLS * SITES),
       i = globalId.x;
     this.gather = Fn((): void => {
       const site = i.div(RAYS).toInt(),
@@ -156,27 +148,16 @@ export class LocalSkyProbes {
     this.integrate = Fn((): void => {
       const site = i.div(CELLS).toInt(),
         cell = i.mod(CELLS),
-        alpha = alphas.element(site);
+        alpha = site.equal(0).select(this.viewAlpha, this.refresh);
       If(alpha.greaterThan(0), (): void => {
-        const texel = ivec2(cell.toInt(), site),
-          prev = textureLoad(prevCube, texel),
-          next = integrate({ cell, site: site.toUint(), hits: h, rays }).toVec4(),
-          out = alpha.greaterThanEqual(1).select(next, mix(prev, next, alpha));
-        textureStore(this.cube, texel, out);
+        const next = integrate({ cell, site: site.toUint(), hits: h, rays: texture(this.rays) }),
+          out = mix(history.element(i), next.toVec4(), alpha);
+        history.element(i).assign(out);
+        textureStore(this.cube, ivec2(cell.toInt(), site), out);
       });
     })()
       .compute(SITES * CELLS)
       .setName('Integrate local directional irradiance');
-    this.saveCube = Fn((): void => {
-      const site = i.div(CELLS).toInt(),
-        cell = i.mod(CELLS);
-      If(alphas.element(site).greaterThan(0), (): void => {
-        const texel = ivec2(cell.toInt(), site);
-        textureStore(this.prevCube, texel, textureLoad(cube, texel));
-      });
-    })()
-      .compute(SITES * CELLS)
-      .setName('Store local directional irradiance');
   }
 
   sample(
@@ -209,13 +190,24 @@ export class LocalSkyProbes {
 
   prepare(work: ComputeNode[], sky: SkySystem, dirty: boolean): void {
     const { ctx } = sky,
-      w = ctx.get('physics').staticWorld,
-      camera = ctx.camera.position;
-
-    const now = ctx.time.elapsed;
-    const dt = Number.isFinite(this.lastTime) ? Math.max(0, now - this.lastTime) : 0;
+      w = ctx.get('physics').staticWorld;
+    const camera = ctx.camera.position,
+      view = ctx.peek('weapons')?.viewmodel,
+      p = this.point.copy(camera);
+    view?.skyProbePosition(p).lerp(camera, 0.5);
+    this.clampForeground(w, camera, p);
+    this.viewFallback.value.copy(p);
+    // Elapsed rather than time.dt, so out-of-frame updates (lux meter) don't advance the blend.
+    const now = ctx.time.elapsed,
+      dt = Math.max(0, now - this.lastTime);
     this.lastTime = now;
-
+    // A teleport or a step through solid geometry breaks continuity: drop the
+    // foreground cube and snap to the next trace.
+    const foreground = this.traced[0];
+    if (!this.reachable(w, this.viewFrom, p)) foreground.p.x = Infinity;
+    this.viewFrom.copy(p);
+    let snap = false;
+    if (dirty) this.viewSettle = VIEW_SETTLE;
     const dir =
       sky.sunLight.intensity > 0
         ? this.sunDir.copy(sky.sunLight.position).normalize()
@@ -225,13 +217,39 @@ export class LocalSkyProbes {
       this.sunRevision++;
     }
 
+    const trace = this.trace,
+      batch = trace.batch,
+      ready = trace.ready;
+    if (trace.take()) {
+      const { rows, sites } = batch;
+      for (let k = 0; k < batch.count; k++) {
+        const { site, owner, x, y, z } = sites[k],
+          probe = this.traced[site];
+        if (site === 0) {
+          // Skip results traced a teleport away or now hidden from the eye.
+          const origin = this.origin.set(x, y, z);
+          if (origin.distanceToSquared(p) >= VIEW_JUMP_SQ || this.segmentHits(w, camera, origin))
+            continue;
+          if (Number.isFinite(probe.p.x)) this.viewSettle = VIEW_SETTLE;
+          else snap = true;
+        } else if (probe.actor?.id !== owner) continue;
+        this.hits.addLayerUpdate(1 + site);
+        const dst = 2 * ROW * (1 + site),
+          src = 2 * ROW * k;
+        for (let j = 0; j < 2 * ROW; j++) this.data[dst + j] = rows[src + j];
+        probe.p.set(x, y, z);
+        probe.sun = batch.sunRevision;
+      }
+    }
+
     for (let i = 1; i < SITES; i++) {
       const probe = this.traced[i],
         actor = probe.actor;
       if (!actor || actor.group.parent) continue;
       this.slots.delete(actor.mesh);
       probe.actor = null;
-      this.resetSite(probe);
+      probe.p.x = Infinity;
+      probe.usable = false;
       this.free.push(i);
       this.data.fill(0, 2 * ROW * (1 + i), 2 * ROW * (2 + i));
       this.hits.addLayerUpdate(1 + i);
@@ -246,59 +264,24 @@ export class LocalSkyProbes {
         this.slots.set(actor.mesh, slot);
       }
 
-    // Advance every active site's current position and reset its EMA only on a
-    // teleport (~1 m) or solid-wall crossing.
-    const view = ctx.peek('weapons')?.viewmodel,
-      p = this.point.copy(camera);
-    view?.skyProbePosition(p).lerp(camera, 0.5);
-    this.clampForeground(w, camera, p);
-    this.viewFallback.value.copy(p);
-    this.advanceSite(w, this.traced[0], p);
-
-    for (let i = 1; i < SITES; i++) {
-      const probe = this.traced[i],
-        actor = probe.actor;
-      if (!actor || actor.lodIrrelevant) {
-        this.resetSite(probe);
-        continue;
-      }
-      this.advanceSite(w, probe, actor.animator.bonePos('Spine2', this.point));
-    }
-
-    const trace = this.trace,
-      batch = trace.batch,
-      ready = trace.ready;
-    if (trace.take()) {
-      const { rows, sites } = batch;
-      for (let k = 0; k < batch.count; k++) {
-        const { site, owner, x, y, z } = sites[k],
-          probe = this.traced[site],
-          sample = this.resultPoint.set(x, y, z);
-        if (site === 0) {
-          if (!this.reachable(w, probe.lastP, sample) || this.segmentHits(w, camera, sample))
-            continue;
-        } else if (probe.actor?.id !== owner || !this.reachable(w, probe.lastP, sample)) continue;
-        this.hits.addLayerUpdate(1 + site);
-        const dst = 2 * ROW * (1 + site),
-          src = 2 * ROW * k;
-        for (let j = 0; j < 2 * ROW; j++) this.data[dst + j] = rows[src + j];
-        probe.p.set(x, y, z);
-        probe.sun = batch.sunRevision;
-        probe.justTraced = true;
-      }
-    }
-
+    this.viewSite.value = Number.isFinite(foreground.p.x) ? 0 : -1;
     if (ready) {
       batch.count = 0;
-      this.plan(0, this.traced[0].lastP, VIEW_TRACE_THRESHOLD);
+      this.plan(0, p, 0.045);
     }
     let scheduled = false;
     const start = this.nextCharacter;
     for (let k = 0; k < CHARACTERS; k++) {
       const i = 1 + ((start + k) % CHARACTERS),
-        probe = this.traced[i];
-      if (!probe.actor || probe.actor.lodIrrelevant) continue;
-      if (ready && !scheduled && this.plan(i, probe.lastP, CHARACTER_TRACE_THRESHOLD)) {
+        probe = this.traced[i],
+        actor = probe.actor;
+      if (!actor || actor.lodIrrelevant) {
+        probe.usable = false;
+        continue;
+      }
+      const chest = actor.animator.bonePos('Spine2', this.point);
+      probe.usable = probe.p.distanceToSquared(chest) < 0.45 ** 2;
+      if (ready && !scheduled && this.plan(i, chest, 0.15)) {
         scheduled = true;
         this.nextCharacter = i % CHARACTERS;
       }
@@ -308,57 +291,33 @@ export class LocalSkyProbes {
       this.lastSun.toArray(batch.sun);
       trace.submit();
     }
-
-    let anyBlend = false;
-    for (let i = 0; i < SITES; i++) {
-      const probe = this.traced[i],
-        hadCube = probe.usable;
-      if (probe.justTraced) probe.usable = true;
-      let alpha = 0;
-      if (probe.usable) {
-        if (probe.justTraced || dirty) probe.settling = PROBE_SETTLE_SECONDS;
-        if (!hadCube || (dirty && dt === 0)) {
-          alpha = 1;
-          probe.settling = 0;
-        } else if (probe.settling > 0 && dt > 0) {
-          probe.settling = Math.max(0, probe.settling - dt);
-          alpha = probe.settling === 0 ? 1 : 1 - Math.exp(-dt / PROBE_TAU);
-        }
-      }
-      this.alphas[i] = alpha;
-      if (alpha > 0) anyBlend = true;
+    // Ease with elapsed time; frozen time leaves the cube as it is.
+    let alpha = 0;
+    if (snap) {
+      alpha = 1;
+      this.viewSettle = 0;
+    } else if (this.viewSettle > 0 && dt > 0) {
+      this.viewSettle = Math.max(0, this.viewSettle - dt);
+      alpha = this.viewSettle === 0 ? 1 : 1 - Math.exp(-dt / VIEW_TAU);
     }
-    this.viewSite.value = this.traced[0].usable ? 0 : -1;
-
+    this.viewAlpha.value = alpha;
     const changed = this.hits.layerUpdates.size > 0;
     if (changed) this.hits.needsUpdate = true;
+    this.refresh.value = changed || dirty ? 1 : 0;
     if (changed || dirty) work.push(this.gather);
-    if (anyBlend) {
-      this.alphaAttr.needsUpdate = true;
-      work.push(this.integrate, this.saveCube);
-    }
-  }
-
-  private resetSite(probe: (typeof this.traced)[number]): void {
-    probe.p.x = Infinity;
-    probe.lastP.x = Infinity;
-    probe.usable = false;
-    probe.settling = 0;
-    probe.justTraced = false;
-  }
-
-  private advanceSite(w: StaticWorld, probe: (typeof this.traced)[number], pos: Vector3): void {
-    probe.justTraced = false;
-    if (!this.reachable(w, probe.lastP, pos)) {
-      probe.p.x = Infinity;
-      probe.usable = false;
-      probe.settling = 0;
-    }
-    probe.lastP.copy(pos);
+    if (changed || dirty || alpha > 0) work.push(this.integrate);
   }
 
   private reachable(w: StaticWorld, from: Vector3, to: Vector3): boolean {
-    return from.distanceToSquared(to) < PROBE_TELEPORT_SQ && !this.segmentHits(w, from, to);
+    return from.distanceToSquared(to) < VIEW_JUMP_SQ && !this.segmentHits(w, from, to);
+  }
+
+  private segmentHits(w: StaticWorld, from: Vector3, to: Vector3): boolean {
+    const d = this.offset.subVectors(to, from),
+      length = d.length();
+    if (length <= 0.000001) return false;
+    d.divideScalar(length);
+    return w.raycastAny(from.x, from.y, from.z, d.x, d.y, d.z, length, MASK.SIGHT);
   }
 
   private plan(site: number, p: Vector3, threshold: number): boolean {
@@ -384,17 +343,13 @@ export class LocalSkyProbes {
     return true;
   }
 
-  private segmentHits(w: StaticWorld, from: Vector3, to: Vector3): boolean {
-    const d = this.offset.subVectors(to, from),
-      length = d.length();
-    if (length <= 0.000001) return false;
-    d.divideScalar(length);
-    return w.raycast(from.x, from.y, from.z, d.x, d.y, d.z, length, MASK.SIGHT, this.hit);
-  }
-
   private clampForeground(w: StaticWorld, camera: Vector3, p: Vector3): void {
-    if (this.segmentHits(w, camera, p))
-      p.copy(camera).addScaledVector(this.offset, Math.max(0, this.hit.t - 0.02));
+    const d = this.offset.subVectors(p, camera),
+      length = d.length();
+    if (length <= 0.001) return;
+    d.divideScalar(length);
+    if (w.raycast(camera.x, camera.y, camera.z, d.x, d.y, d.z, length, MASK.SIGHT, this.hit))
+      p.copy(camera).addScaledVector(d, Math.max(0, this.hit.t - 0.02));
   }
 
   _settle(): Promise<void> {
@@ -405,10 +360,8 @@ export class LocalSkyProbes {
     this.trace.dispose();
     this.gather.dispose();
     this.integrate.dispose();
-    this.saveCube.dispose();
     this.hits.dispose();
     this.rays.dispose();
     this.cube.dispose();
-    this.prevCube.dispose();
   }
 }
