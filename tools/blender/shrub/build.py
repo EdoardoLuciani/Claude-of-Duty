@@ -18,71 +18,101 @@ def at(angle, radius, z):
     return Vector((math.cos(angle) * radius, math.sin(angle) * radius, z))
 
 
-def quadratic(points, t):
-    a, b, c = points
-    s = 1 - t
-    return s * s * a + 2 * s * t * b + t * t * c, (2 * s * (b - a) + 2 * t * (c - b)).normalized()
+def across(v):
+    """A unit vector perpendicular to v, horizontal where possible."""
+    side = v.cross(UP)
+    return (side if side.length > 1e-4 else v.cross(Vector((1, 0, 0)))).normalized()
+
+
+class Shoot:
+    """A swept stem: centreline points with a radius at each, tapering to a point."""
+
+    def __init__(self, points, base_radius, sides):
+        self.points = points
+        self.sides = sides
+        n = len(points) - 1
+        self.radii = [base_radius * (1 - k / n) ** 0.75 for k in range(n + 1)]
+
+    def sample(self, t):
+        """Position, unit tangent and radius at arc-length fraction t."""
+        lengths = [(b - a).length for a, b in zip(self.points, self.points[1:])]
+        remaining = t * sum(lengths)
+        for k, length in enumerate(lengths):
+            if remaining <= length or k == len(lengths) - 1:
+                f = min(1, remaining / length)
+                a, b = self.points[k], self.points[k + 1]
+                radius = self.radii[k] + (self.radii[k + 1] - self.radii[k]) * f
+                return a.lerp(b, f), (b - a).normalized(), radius
+            remaining -= length
+
+
+def grow(r, start, heading, length, segments, bend, rise=0.08):
+    # A gently wandering centreline that keeps turning towards the light.
+    points = [start.copy()]
+    d = heading.normalized()
+    for _ in range(segments):
+        d = (d + Vector((r.gauss(0, 1), r.gauss(0, 1), r.gauss(0, 1))) * bend + UP * rise).normalized()
+        points.append(points[-1] + d * (length / segments))
+    return points
 
 
 def stems(name, shoots):
-    # One tapered sweep per shoot: an order-3 NURBS through three points is the
-    # same quadratic the leaves are placed on. A hexagonal profile keeps it light.
-    profile_data = bpy.data.curves.new('Stem profile', 'CURVE')
-    ring = profile_data.splines.new('POLY')
-    ring.points.add(5)
-    for i, point in enumerate(ring.points):
-        point.co = (*at(i * math.pi / 3, 1, 0).xy, 0, 1)
-    ring.use_cyclic_u = True
-    profile = bpy.data.objects.new('Stem profile', profile_data)
-    data = bpy.data.curves.new(name, 'CURVE')
-    data.dimensions = '3D'
-    data.resolution_u = 2
-    data.bevel_mode = 'OBJECT'
-    data.bevel_object = profile
-    data.use_fill_caps = False
-    for points, radii in shoots:
-        spline = data.splines.new('NURBS')
-        spline.points.add(len(points) - 1)
-        for point, co, radius in zip(spline.points, points, radii):
-            point.co = (*co, 1)
-            point.radius = radius
-        spline.order_u = 3
-        spline.use_endpoint_u = True
-    obj = bpy.data.objects.new(name, data)
-    bpy.context.collection.objects.link(obj)
-    mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    # Sweep each shoot with a polygon profile sized by its point radii. Zero-radius
+    # tips collapse to a point; shoots start inside their parent, so bases stay open.
     bm = bmesh.new()
-    bm.from_mesh(mesh)
-    # Zero-radius tips collapse to a point.
+    for sides in sorted({s.sides for s in shoots}):
+        profile_data = bpy.data.curves.new(f'Stem profile {sides}', 'CURVE')
+        ring = profile_data.splines.new('POLY')
+        ring.points.add(sides - 1)
+        for i, point in enumerate(ring.points):
+            point.co = (*at(i * 2 * math.pi / sides, 1, 0).xy, 0, 1)
+        ring.use_cyclic_u = True
+        data = bpy.data.curves.new(f'{name} {sides}', 'CURVE')
+        data.dimensions = '3D'
+        data.bevel_mode = 'OBJECT'
+        data.bevel_object = bpy.data.objects.new(f'Stem profile {sides}', profile_data)
+        data.use_fill_caps = False
+        for shoot in (s for s in shoots if s.sides == sides):
+            spline = data.splines.new('POLY')
+            spline.points.add(len(shoot.points) - 1)
+            for point, co, radius in zip(spline.points, shoot.points, shoot.radii):
+                point.co = (*co, 1)
+                point.radius = radius
+        obj = bpy.data.objects.new(data.name, data)
+        bpy.context.collection.objects.link(obj)
+        evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        bm.from_mesh(bpy.data.meshes.new_from_object(evaluated))
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
     bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=1e-5)
+    mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
     bm.free()
     return mesh
 
 
 def leaves(name, cards):
-    # Each card maps one leaf of the foliage texture: U runs base to tip, and the
-    # card folds slightly along its midrib.
+    # Each card maps one leaf of the foliage texture, U from base to tip. The blade
+    # folds up along its midrib and its tip droops.
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new('UVMap')
-    for base, direction, length, roll in cards:
-        side = direction.cross(UP).normalized()
+    for base, direction, length, roll, droop in cards:
+        side = across(direction)
         side.rotate(Quaternion(direction, roll))
         normal = side.cross(direction)
         width = length * 0.7
         start = base - direction * length * 0.08
-        rows = []
+        grid = []
         for u in (0, 1):
-            spine = start + direction * length * u
-            rows.append([
-                bm.verts.new(spine + side * width * (v - 0.5) + normal * width * 0.12 * (v == 0.5))
+            spine = start + direction * length * u - UP * length * droop * u
+            grid.append([
+                bm.verts.new(spine + side * width * (v - 0.5) + normal * width * 0.16 * (v == 0.5))
                 for v in (0, 0.5, 1)
             ])
         for j in range(2):
-            face = bm.faces.new((rows[0][j], rows[1][j], rows[1][j + 1], rows[0][j + 1]))
-            for loop, coords in zip(face.loops, ((0, j / 2), (1, j / 2), (1, (j + 1) / 2), (0, (j + 1) / 2))):
-                loop[uv].uv = coords
+            quad = ((0, j), (1, j), (1, j + 1), (0, j + 1))
+            face = bm.faces.new([grid[a][b] for a, b in quad])
+            for loop, (a, b) in zip(face.loops, quad):
+                loop[uv].uv = (a, b / 2)
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
     bm.free()
@@ -91,37 +121,53 @@ def leaves(name, cards):
 
 def shrub(seed=1082):
     r = random.Random(seed)
-    crown = Vector((0.008, -0.006, 0.09))
-    shoots = [([Vector((0, 0, -0.25)), Vector((0, 0, 0.03)), crown], [0.014, 0.012, 0.009])]
+    # A taproot buried below the lowest ground at the placement datums.
+    root = Shoot([Vector((0, 0, -0.25)), Vector((0, 0, -0.1)), Vector((0, 0, 0.01))], 0, 6)
+    root.radii = [0.008, 0.009, 0.012]
+    shoots = [root]
     cards = []
 
-    def foliate(points, count, first, size):
-        for k in range(count):
-            t = first + (1 - first) * k / (count - 1)
-            p, tangent = quadratic(points, t)
-            outward = Vector((p.x, p.y, 0)).normalized()
-            sideways = tangent.cross(UP).normalized() * (1 if k % 2 else -1)
-            direction = (tangent * 0.5 + sideways * r.uniform(0.5, 1) + outward * 0.4
-                         + UP * r.uniform(0, 0.45)).normalized()
-            if k == count - 1:
-                direction = (tangent + UP * 0.2).normalized()
-            cards.append((p, direction, size * r.uniform(0.8, 1.15), r.uniform(-0.6, 0.6)))
+    def foliate(shoot, first, count, size):
+        # Spiral phyllotaxis; leaves shrink and close up towards the tip, which
+        # ends in a small pair.
+        spin = r.uniform(0, math.tau)
+        for k in range(count + 2):
+            tip = k >= count
+            t = 1 if tip else first + (1 - first) * (k / count) ** 0.8
+            p, tangent, radius = shoot.sample(t)
+            u = across(tangent)
+            radial = u * math.cos(spin) + tangent.cross(u) * math.sin(spin)
+            spin += 2.4
+            lean = math.radians(18 if tip else 55 - 25 * t + r.uniform(-8, 8))
+            direction = (tangent * math.cos(lean) + radial * math.sin(lean) + UP * 0.15).normalized()
+            length = size * (0.55 if tip else 1 - 0.35 * t) * r.uniform(0.85, 1.15)
+            droop = 0.25 * (1 - abs(direction.z)) + r.uniform(0, 0.08)
+            cards.append((p + radial * radius, direction, length, r.uniform(-0.35, 0.35), droop))
 
-    # Shoots fan out from the crown, curving up; each forks once halfway along.
-    for i in range(7):
-        a = i * 2.4 + r.uniform(-0.25, 0.25)
-        start = crown.lerp(Vector((0, 0, 0.02)), r.uniform(0, 0.5))
-        knee = at(a, r.uniform(0.06, 0.11), r.uniform(0.18, 0.26))
-        end = at(a + r.uniform(-0.3, 0.3), r.uniform(0.15, 0.25), r.uniform(0.38, 0.54))
-        points = [start, knee, end]
-        shoots.append((points, [0.008, 0.005, 0]))
-        foliate(points, 9, 0.3, 0.1)
-        b = a + r.choice((-1, 1)) * r.uniform(0.45, 0.8)
-        fork_base, _ = quadratic(points, r.uniform(0.4, 0.55))
-        fork = [fork_base, at(b, fork_base.xy.length + 0.06, fork_base.z + 0.08),
-                at(b, r.uniform(0.2, 0.28), fork_base.z + r.uniform(0.1, 0.18))]
-        shoots.append((fork, [0.004, 0.003, 0]))
-        foliate(fork, 5, 0.25, 0.09)
+    # Slender stems rise from the crown in a vase: an upright centre and an outer
+    # ring leaning out. Each carries upward side shoots; leaves gather outside.
+    for i in range(5):
+        a = i * math.tau / 4 + r.uniform(-0.3, 0.3)
+        tilt = r.uniform(0.45, 0.7) if i else 0.12
+        main = Shoot(
+            grow(r, at(a, 0.004, -0.01), at(a, math.sin(tilt), math.cos(tilt)),
+                 r.uniform(0.38, 0.48) if i else 0.4, 5, 0.1, rise=0.06),
+            r.uniform(0.006, 0.0075), 5,
+        )
+        shoots.append(main)
+        foliate(main, 0.35, 8, 0.1)
+        for t in (0.3, 0.5, 0.7)[: 3 if i else 2]:
+            t += r.uniform(-0.05, 0.05)
+            p, tangent, radius = main.sample(t)
+            u = across(tangent)
+            spin = r.uniform(0, math.tau)
+            radial = u * math.cos(spin) + tangent.cross(u) * math.sin(spin)
+            out = Vector((p.x, p.y, 0)).normalized()
+            heading = tangent + (radial + out).normalized() * r.uniform(0.7, 1) + UP * 0.4
+            side = Shoot(grow(r, p, heading, r.uniform(0.15, 0.21) * (1.15 - t * 0.5), 3, 0.14),
+                         radius * 0.7, 4)
+            shoots.append(side)
+            foliate(side, 0.15, 5, 0.09)
     return stems('Shrub stems', shoots), leaves('Shrub leaves', cards)
 
 

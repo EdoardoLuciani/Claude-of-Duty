@@ -1116,15 +1116,19 @@ function palmFrond(rng: Rng, len = 2.6): THREE.BufferGeometry {
 function shrubGeometry(
   { positions, uvs, triangles }: { positions: number[]; uvs?: number[]; triangles: number[] },
   wear: number,
-  grime: number,
-  ao: number
+  grime: number
 ): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   if (uvs) g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   g.setIndex(triangles);
   g.computeVertexNormals();
-  return fillMasks(g, wear, grime, ao);
+  // Occlude the low, inner part of the crown.
+  return paintMasks(g, ({ x, y, z, out }): void => {
+    out[0] = wear;
+    out[1] = grime;
+    out[2] = 0.6 * Math.max(0, 1 - Math.hypot(x, z) / 0.25) * Math.max(0, 1 - y / 0.45);
+  });
 }
 
 function weedTuft(r: Rng): THREE.BufferGeometry {
@@ -1342,9 +1346,8 @@ export function registerProps(A: Assembler, batchVisual?: ReadonlySet<string>): 
   const palm = palmTree(R('palm_trunk'));
   P('palm_trunk', 'wood_dark', palm, { skirt: 0.57, chunk: false });
   P('palm_frond', 'foliage', palmFrond(R('palm_frond'), 2.7), { chunk: false });
-  // Stems are too thin to stop anything; the leaves are foliage.
-  P('shrub', 'wood_dark', shrubGeometry(shrubStemMesh, 0.1, 0.3, 0.1), { visualOnly: true });
-  P('shrub_leaves', 'foliage', shrubGeometry(shrubLeafMesh, 0.2, 0.35, 0.2));
+  P('shrub', 'shrub_bark', shrubGeometry(shrubStemMesh, 0.1, 0.3));
+  P('shrub_leaves', 'shrub_leaf', shrubGeometry(shrubLeafMesh, 0.2, 0.35));
   P('weeds', 'foliage', weedTuft(R('weeds')), { maxDist: 40 });
   P('planter', 'concrete_prop', planter(), { skirt: 0.33 });
 

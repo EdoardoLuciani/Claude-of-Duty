@@ -1,15 +1,18 @@
 # Rooted shrub
 
-`build.py` authors the shared desert shrub in Blender. Tapered stems are swept
-along curves from a buried taproot, and each shoot forks once. Leaf cards follow
-the same curves; each card maps one leaf of the world foliage texture with U
-running from base to tip.
+`build.py` authors the shared desert shrub in Blender. Slender stems rise from a
+buried taproot in a vase and carry upward side shoots; each is a tapered sweep
+along a gently wandering centreline. Leaf cards spiral up the outer part of every
+shoot, smaller towards the tip, and fold along the midrib with a drooping tip.
+Each card maps one leaf of the world foliage texture with U running from base to
+tip.
 
 `tools/worldgen/shrub-meshes.ts` is the checked-in text bake. `props.ts` registers
-the stems as the visual-only `shrub` prototype on the `wood_dark` palette and the
-cards as `shrub_leaves` on the cutout `foliage` palette. Each shrub placement
-has a matching leaves row with the same transform. Dev, CI and clean world builds
-do not run Blender.
+the stems as the `shrub` prototype on the `shrub_bark` palette and the cards as
+`shrub_leaves` on the cutout `shrub_leaf` palette, and paints ambient occlusion
+into the low inner crown. Both palettes use the foliage surface, so neither
+collides. Each shrub placement has a matching leaves row with the same transform.
+Dev, CI and clean world builds do not run Blender.
 
 Rebake from the repository root with Blender 5.3.0, then rebuild the world:
 
