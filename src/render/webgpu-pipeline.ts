@@ -107,7 +107,7 @@ export function createWorldViewPipeline(
   prePass: PassNode;
   aoPass: GTAONode | null;
   aoBlur: { textureNode: RTTNode; dispose(): void } | null;
-  taaPass: TemporalResolve | null;
+  temporal: TemporalResolve | null;
   setWorldScale(scale: number): void;
   preGain: UniformNode<'float', number>;
   linearDepth: TextureNode;
@@ -335,7 +335,7 @@ export function createWorldViewPipeline(
     prePass,
     aoPass,
     aoBlur,
-    taaPass: temporal,
+    temporal,
     setWorldScale(value): void {
       if (taa) requestedScale = value;
     },

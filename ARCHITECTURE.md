@@ -288,7 +288,7 @@ Schedule the prepass exactly once before world rendering at every quality, even
 without AO. The prepass packs positive view metres (red, for every depth consumer) and,
 only when AO needs them, signed view normals into one target; temporal velocity is a
 separate attachment. World beauty loads the prepass depth and uses the materials' normal
-depth tests. The first-party resolve reads positive view metres and unjittered NDC velocity
+depth tests. The resolve reads positive view metres and unjittered NDC velocity
 from the same prepass; parallax-occluded surfaces project their displaced virtual hit rather
 than the flat proxy polygon, and sky uses camera rotation, not the geometry motion field.
 `afterDepth` draws haze against current-frame depth; soft particles borrow it.
@@ -649,16 +649,16 @@ spawn camera state before hooks and bind the actual target (tone mapping/output
 color space affect keys). `compileAsync` alone does not warm CSM, MRT or the post
 graph; render warms world/view through the actual graph.
 
-- Warm actual native graph variants with zero draw ranges, through one full temporal
-  jitter cycle at visible rAF (120 s deadline; hidden/stalled tabs fail visibly).
-  Every additional graph warm costs another cycle, so hooks only stage. The warm
+- Warm actual native graph variants with zero draw ranges over two frames at
+  visible rAF (120 s deadline; hidden/stalled tabs fail visibly). Every additional
+  graph warm costs another pass, so hooks only stage. The warm
   also redraws on-demand shadow maps (e.g. the flashlight), so every staged
   caster, including AI skinned meshes, gets each light's shadow variants.
-- Native pipelines compile asynchronously during the cycle; the warm awaits them
+- Native pipelines compile asynchronously during the warm; the warm awaits them
   all before gameplay. Draws skip pipelines that are not ready, so gameplay frames
   keep Three's synchronous creation.
 - One failure-safe cleanup restores visibility, ranges/counts, shadow schedules,
-  camera layers/jitter/projection, MRT/lighting/context, scene overrides and clear/target state. Failure
+  camera layers/projection, MRT/lighting/context, scene overrides and clear/target state. Failure
   is terminal except with diagnostic `?prewarm=0`.
 - Weapons await deferred models and reveal hidden parts and a temporary ammo
   visual. Calls before viewmodel readiness reject.
