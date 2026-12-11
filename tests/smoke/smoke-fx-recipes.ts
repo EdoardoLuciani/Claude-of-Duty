@@ -80,15 +80,19 @@ nominal.amplitudes.forEach((v, i): void => {
   assert.equal(v, 2 * long.amplitudes[i]);
 });
 assert.deepEqual(pulse(1 / 60, undefined, 0.3).amplitudes, nominal.amplitudes, 'daylight uncapped');
-const night = pulse(1 / 60, undefined, 20_000).amplitudes;
+const night = pulse(1 / 60, undefined, 20_000);
 pulse(1 / 60, undefined, 40_000).amplitudes.forEach((v, i): void => {
-  assert(night[i] < nominal.amplitudes[i]);
-  assert.equal(2 * v, night[i]);
+  assert(night.amplitudes[i] < nominal.amplitudes[i]);
+  assert.equal(2 * v, night.amplitudes[i]);
 });
 const suppressed = pulse(1 / 60, { suppressed: true });
 assert(
   suppressed.amplitudes.at(-1)! < nominal.amplitudes.at(-1)!,
   'suppressed muzzle emits less spill'
+);
+assert(
+  pulse(1 / 60, { suppressed: true }, 20_000).spriteFlux < night.spriteFlux * 0.25,
+  'suppressed muzzle sprites stay much dimmer under the night cap'
 );
 assert(
   suppressed.spriteFlux < nominal.spriteFlux * 0.25,

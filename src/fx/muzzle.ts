@@ -113,7 +113,8 @@ const FLASH_HIDER = 0.96;
 const REAR_VIEW = 0.29;
 // Photosensitive safety, not physics: dark-adapted, a real flash floods the whole frame, and
 // automatic fire repeats it far above 3 Hz. Cap the player's flash intensity times the camera
-// gain (its displayed brightness); daylight sits orders of magnitude below the cap.
+// gain (its displayed brightness); open daylight sits far below it, dim interiors only just reach it. The cap is
+// set on the rifle and scales every class alike, so suppressors and pistols stay dimmer.
 const FLASH_DISPLAY_LIMIT = 30;
 // Model the narrow spike inside the visible window, not five milliseconds at peak.
 // The decay time and emitting area are VFX approximations, not measured flame properties.
@@ -219,7 +220,7 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
     shutter > 0
       ? (-Math.expm1(-Math.min(shutter, VIEW_FLASH_TIME) / FLASH_EFOLD) * FLASH_EFOLD) / shutter
       : 1;
-  const displayed = (classCd / SCENE_LUX) * (fx.render?.cameraGain ?? 1);
+  const displayed = ((FLASH_PEAK_CD * FLASH_HIDER) / SCENE_LUX) * (fx.render?.cameraGain ?? 1);
   const exposure = view ? Math.min(1, FLASH_DISPLAY_LIMIT / displayed) * pulse : 1;
   const lightGain = gain * (o.light ?? 1) * exposure;
   // Scale enemy embers with flash gain instead of retaining player-strength streaks.
