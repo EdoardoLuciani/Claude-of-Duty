@@ -75,7 +75,6 @@ const DEFAULTS = {
   // 'high' balances GPU cost; 'ultra' retains an extra shadow cascade and
   // larger particle/decal budgets, one click away.
   quality: 'high' as const,
-  aaMode: 'tsr' as const,
   worldScale: 1,
   mode: 'survival' as const,
   fov: 80, // horizontal-ish vertical FOV, CoD default feel
@@ -95,8 +94,7 @@ const DEFAULTS = {
 
 type QualityName = keyof typeof QUALITY_PRESETS;
 type QualityPreset = (typeof QUALITY_PRESETS)[QualityName];
-export interface RuntimeConfig extends Omit<typeof DEFAULTS, 'quality' | 'mode' | 'aaMode'> {
-  aaMode: 'tsr' | 'traa' | 'taau';
+export interface RuntimeConfig extends Omit<typeof DEFAULTS, 'quality' | 'mode'> {
   quality: QualityName;
   mode: 'survival' | 'training';
   q: QualityPreset;

@@ -178,7 +178,6 @@ export class RenderSystem {
     const options: PipelineOptions = {
       gtao: this.q.gtao,
       taa: this.q.taa,
-      aaMode: this.ctx.config.aaMode,
       grade: this.grade,
       // Postprocessing draws with an orthographic fullscreen camera. Its
       // built-in camera accessors are NOT the gameplay camera used by fog.
@@ -433,7 +432,6 @@ export class RenderSystem {
     const ranges = new Map<BufferGeometry, [number, number]>();
     const target = this.renderer.getRenderTarget();
     const camera = this.ctx.camera;
-    const view = camera.view && typeof camera.view === 'object' ? { ...camera.view } : null;
     const projection = camera.projectionMatrix.clone(),
       inverse = camera.projectionMatrixInverse.clone();
     const clear = this.renderer.getClearColor(new Color()),
@@ -517,11 +515,10 @@ export class RenderSystem {
       this.ctx.viewScene.traverseVisible(this._tagViewMesh);
       this.renderer.setRenderTarget(null);
       // Yield native history frames; synchronous draws can skip FRAME nodes.
-      // Complete the jitter cycle so gameplay starts at the cold graph's phase.
-      const frames = graph.taaPass ? 32 : 2;
-      // Native pipelines compile in parallel while the jitter cycle draws.
+      // Two frames cover both history ping-pong orders; reset() below restarts
+      // the jitter sequence. Native pipelines compile in parallel meanwhile.
       await compilePipelinesAsync(this.renderer, async (): Promise<void> => {
-        for (let i = 0; i < frames; i++) {
+        for (let i = 0; i < 2; i++) {
           // Prime pipeline/TAA callbacks before any scene shader is built. Its
           // velocity node must already reference the unjittered projection.
           if (i === 0) for (const [pass] of passFlags) pass.opaque = pass.transparent = false;
@@ -557,13 +554,7 @@ export class RenderSystem {
         shadow.needsUpdate = needsUpdate;
       }
       // Never let the empty warm draws contribute to gameplay history.
-      const taaPass = graph.taaPass;
-      if (taaPass && 'reset' in taaPass) taaPass.reset();
-      else taaPass?.setSize(1, 1);
-      // TRAA's after-pipeline callback is not run if rendering throws.
-      if (taaPass && 'clearViewOffset' in taaPass && camera.view?.enabled)
-        taaPass.clearViewOffset();
-      camera.view = view;
+      graph.temporal?.reset();
       camera.projectionMatrix.copy(projection);
       camera.projectionMatrixInverse.copy(inverse);
       this.renderer.setClearColor(clear, alpha);

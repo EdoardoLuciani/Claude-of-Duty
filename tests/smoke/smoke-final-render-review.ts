@@ -137,13 +137,11 @@ try {
     /cancelled/
   );
 
-  // Throw after jitter/state mutation: preserve authored sub-frustum, matrices,
+  // Throw after jitter/state mutation: preserve matrices,
   // pass flags, hidden mesh, geometry range and render state.
   const owner = new RenderSystem(),
     camera = new PerspectiveCamera(60, 2, 0.1, 100);
-  camera.setViewOffset(640, 320, 10, 0, 620, 320);
-  const view = { ...camera.view },
-    projection = camera.projectionMatrix.clone();
+  const projection = camera.projectionMatrix.clone();
   const mesh = new Mesh(new BoxGeometry(), new MeshBasicNodeMaterial());
   mesh.visible = false;
   mesh.geometry.setDrawRange(2, 12);
@@ -231,15 +229,12 @@ try {
     prePass: passes[0],
     worldPass: passes[1],
     viewPass: passes[2],
-    taaPass: fixture<NonNullable<NonNullable<RenderSystem['_graph']>['taaPass']>>({
-      setSize(): void {},
-      clearViewOffset(): void {
-        camera.clearViewOffset();
-      },
+    temporal: fixture<NonNullable<NonNullable<RenderSystem['_graph']>['temporal']>>({
+      reset(): void {},
     }),
     render(): void {
       assert(spot.shadow.autoUpdate && spot.shadow.needsUpdate, 'warm on-demand shadow passes');
-      camera.setViewOffset(640, 320, 0.5, 0.5, 640, 320);
+      camera.projectionMatrix.elements[8] = 0.5;
       owner.renderer.toneMapping = 0;
       owner.renderer.outputColorSpace = 'changed';
       owner.renderer.xr.enabled = false;
@@ -263,7 +258,6 @@ try {
   await assert.rejects(warm, /injected draw failure/);
   assert(failed instanceof Error);
   assert.match(failed.message, /injected draw failure/);
-  assert.deepEqual(camera.view, view, 'restore original camera sub-frustum on failure');
   assert(camera.projectionMatrix.equals(projection));
   assert.equal(mesh.visible, false);
   assert.deepEqual(mesh.geometry.drawRange, { start: 2, count: 12 });

@@ -133,7 +133,7 @@ export class PauseMenu {
       b.addEventListener('click', (): void => this.setQuality(p));
       this.qBtns.push(b);
     }
-    if (this.ctx.config.q.taa && this.ctx.config.aaMode !== 'traa') {
+    if (this.ctx.config.q.taa) {
       this.worldScale = this._slider(
         game,
         'World Resolution',

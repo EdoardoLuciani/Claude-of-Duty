@@ -147,7 +147,7 @@ const tint = (hex: number | string): ConstNode<'vec3', Vector3> => {
   return vec3(c.r, c.g, c.b);
 };
 // Keep the display texture footprint when temporal reconstruction shades fewer
-// world pixels. No sampler change in the view, stock controls or no-AA path.
+// world pixels. No sampler change in the view or no-AA path.
 const worldMipBias = (context: NodeBuilder['context']): Node<'float'> | null =>
   context &&
   typeof context === 'object' &&

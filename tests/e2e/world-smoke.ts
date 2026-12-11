@@ -543,8 +543,8 @@ try {
     for (const scale of [0.75, 0.5, 1]) {
       e.config.worldScale = scale;
       await pump(1);
-      const aa = g.taaPass;
-      if (!aa || !('output' in aa)) throw Error('missing temporal resolve');
+      const aa = g.temporal;
+      if (!aa) throw Error('missing temporal resolve');
       rows.push([
         g.worldPass.renderTarget.width,
         g.prePass.renderTarget.depthTexture!.height,

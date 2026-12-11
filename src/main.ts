@@ -41,8 +41,7 @@ const capture = params.get('capture') === '1';
 // because measuring real frame pacing needs the loop to free-run. See the long comment in src/dev/shots.ts.
 const lockstep = capture && params.get('lockstep') === '1';
 
-const quality = params.get('q'),
-  aa = params.get('aa');
+const quality = params.get('q');
 let preferences:
   | Pick<RuntimeConfig, 'sensitivity' | 'fov' | 'invertY' | 'firingShake' | 'worldScale'>
   | undefined;
@@ -91,7 +90,6 @@ async function bootSession(map: PlayableMap): Promise<void> {
   const canvas = document.getElementById('game');
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Missing game canvas');
   const config = createConfig({
-    ...(aa === 'tsr' || aa === 'traa' || aa === 'taau' ? { aaMode: aa } : {}),
     worldScale: Math.min(1, Math.max(0.5, (Number(params.get('worldScale')) || 100) / 100)),
     ...preferences,
     mode: map.mode,
