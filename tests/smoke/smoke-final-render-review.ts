@@ -232,10 +232,7 @@ try {
     worldPass: passes[1],
     viewPass: passes[2],
     taaPass: fixture<NonNullable<NonNullable<RenderSystem['_graph']>['taaPass']>>({
-      setSize(): void {},
-      clearViewOffset(): void {
-        camera.clearViewOffset();
-      },
+      reset(): void {},
     }),
     render(): void {
       assert(spot.shadow.autoUpdate && spot.shadow.needsUpdate, 'warm on-demand shadow passes');

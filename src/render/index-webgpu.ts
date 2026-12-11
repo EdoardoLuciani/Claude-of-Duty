@@ -178,7 +178,6 @@ export class RenderSystem {
     const options: PipelineOptions = {
       gtao: this.q.gtao,
       taa: this.q.taa,
-      aaMode: this.ctx.config.aaMode,
       grade: this.grade,
       // Postprocessing draws with an orthographic fullscreen camera. Its
       // built-in camera accessors are NOT the gameplay camera used by fog.
@@ -557,12 +556,7 @@ export class RenderSystem {
         shadow.needsUpdate = needsUpdate;
       }
       // Never let the empty warm draws contribute to gameplay history.
-      const taaPass = graph.taaPass;
-      if (taaPass && 'reset' in taaPass) taaPass.reset();
-      else taaPass?.setSize(1, 1);
-      // TRAA's after-pipeline callback is not run if rendering throws.
-      if (taaPass && 'clearViewOffset' in taaPass && camera.view?.enabled)
-        taaPass.clearViewOffset();
+      graph.taaPass?.reset();
       camera.view = view;
       camera.projectionMatrix.copy(projection);
       camera.projectionMatrixInverse.copy(inverse);

@@ -5,10 +5,6 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import type GTAONode from 'three/addons/tsl/display/GTAONode.js';
 import { lut3D } from 'three/addons/tsl/display/Lut3DNode.js';
 import type Lut3DNode from 'three/addons/tsl/display/Lut3DNode.js';
-import { taau } from 'three/addons/tsl/display/TAAUNode.js';
-import type TAAUNode from 'three/addons/tsl/display/TAAUNode.js';
-import { traa } from 'three/addons/tsl/display/TRAANode.js';
-import type TRAANode from 'three/addons/tsl/display/TRAANode.js';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
 import { float } from 'three/tsl';
 import {
@@ -49,7 +45,6 @@ import {
 import type { Renderer, Node } from 'three/webgpu';
 import type { PassNode, RTTNode, TextureNode, UniformNode } from 'three/webgpu';
 
-import type { RuntimeConfig } from '../core/config.ts';
 import { getParallaxRayOffset } from '../materials/shader-tsl.ts';
 import type { VolumetricBuildOptions } from '../sky/volumetrics.ts';
 import { createAoBilateralBlur } from './ao-blur-webgpu.ts';
@@ -74,7 +69,6 @@ type FogBuilder = (inputs: FogInputs) => Node<'vec3'> | Node<'vec4'>;
 export interface PipelineOptions {
   gtao?: boolean;
   taa?: boolean;
-  aaMode?: RuntimeConfig['aaMode'];
   glare?: boolean;
   grade?: ReturnType<typeof createGradeLut> | null;
   fog?: FogBuilder | null;
@@ -98,7 +92,6 @@ export function createWorldViewPipeline(
   {
     gtao = true,
     taa = false,
-    aaMode = 'tsr',
     glare: useGlare = true,
     grade = null,
     fog = null,
@@ -114,7 +107,7 @@ export function createWorldViewPipeline(
   prePass: PassNode;
   aoPass: GTAONode | null;
   aoBlur: { textureNode: RTTNode; dispose(): void } | null;
-  taaPass: TRAANode | TAAUNode | TemporalResolve | null;
+  taaPass: TemporalResolve | null;
   setWorldScale(scale: number): void;
   preGain: UniformNode<'float', number>;
   linearDepth: TextureNode;
@@ -124,7 +117,6 @@ export function createWorldViewPipeline(
 } {
   let aoPass = null,
     aoBlur = null;
-  let stock: TRAANode | TAAUNode | null = null;
   let temporal: TemporalResolve | null = null;
   let requestedScale = 1,
     scale = 1,
@@ -157,7 +149,7 @@ export function createWorldViewPipeline(
       const target = r!.getRenderTarget();
       return target === worldPass.renderTarget || target === prePass.renderTarget ? mipBias : 0;
     });
-  const guides = taa && aaMode === 'tsr' ? { invariant: true, worldMipBias } : { invariant: true };
+  const guides = taa ? { invariant: true, worldMipBias } : { invariant: true };
   prePass.contextNode = context(guides);
   worldPass.contextNode = context({ ...guides, getOutput: packHdr });
   worldPass.lighting = new ClusteredLighting();
@@ -284,18 +276,8 @@ export function createWorldViewPipeline(
   // Resolve only the world. The weapon's ADS motion has no valid world velocity.
   if (taa) {
     const motion = prePass.getTextureNode('velocity');
-    if (aaMode === 'tsr') {
-      temporal = new TemporalResolve(camera, worldPass.getTextureNode(), linearDepth, motion);
-      world = temporal.output;
-    } else {
-      stock = (aaMode === 'traa' ? traa : taau)(
-        worldPass.getTextureNode(),
-        prePass.getTextureNode('depth'),
-        motion,
-        camera
-      );
-      world = stock.getTextureNode();
-    }
+    temporal = new TemporalResolve(camera, worldPass.getTextureNode(), linearDepth, motion);
+    world = temporal.output;
   }
   // Apply aerial perspective to world pixels only; the viewmodel is held in
   // view space and must never inherit world fog or temporal reprojection.
@@ -353,9 +335,9 @@ export function createWorldViewPipeline(
     prePass,
     aoPass,
     aoBlur,
-    taaPass: temporal ?? stock,
+    taaPass: temporal,
     setWorldScale(value): void {
-      if (taa && aaMode !== 'traa') requestedScale = value;
+      if (taa) requestedScale = value;
     },
     preGain,
     linearDepth,
@@ -381,7 +363,6 @@ export function createWorldViewPipeline(
           worldPass.setResolutionScale(scale);
           if (aoPass) aoPass.resolutionScale = 0.5 * scale;
           aoBlur?.setScale(scale);
-          stock?.setSize(1, 1); // TAAU only auto-invalidates on output resize.
         }
         // Size before jitter, cluster binding lookup and the first fog dispatch.
         prePass.setSize(w, h);
@@ -407,9 +388,8 @@ export function createWorldViewPipeline(
     dispose(): void {
       // Three r187 keeps the last effect material on each module's fullscreen quad.
       // Material.dispose frees GPU state, not the node graph that captures our session.
-      for (const effect of [stock, aoPass]) {
-        if (!effect) continue;
-        const inputs: unknown[] = Object.values(effect);
+      if (aoPass) {
+        const inputs: unknown[] = Object.values(aoPass);
         for (const input of inputs) {
           if (input instanceof NodeMaterial) {
             input.contextNode = input.colorNode = input.fragmentNode = null;
@@ -427,7 +407,6 @@ export function createWorldViewPipeline(
       aoBlur?.dispose();
       glare?.dispose();
       aoPass?.dispose();
-      stock?.dispose();
       temporal?.dispose();
     },
   };

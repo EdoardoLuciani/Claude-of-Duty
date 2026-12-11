@@ -117,8 +117,7 @@ export function createFogCompute(
 
   const compositeKernel = Fn((): void => {
     If(globalId.x.lessThan(size.x.toUint()).and(globalId.y.lessThan(size.y.toUint())), (): void => {
-      // Match fragment pixel centres; keep pass inputs in the native graph
-      // so TRAA retains its render-pipeline jitter callbacks.
+      // Match fragment pixel centres.
       const coordinate = globalId.xy.toVec2().add(0.5);
       const pixelDepth = depth.sample(coordinate.div(size)).r.toVar();
       // Bilinear footprint over the four nearest half-resolution texels, reweighted

@@ -307,12 +307,10 @@ high-intensity HDR emitters to conserve glare flux. At sub-native scales, unhit 
 pixels avoid coarse overwrites by testing anti-ghosting and syncing low-frequency lighting
 drift at the low-res sample locus. Jitter walks permuted Sobol quadrant blocks offset by
 camera rotation, so motion cannot starve a sub-lattice; still frames keep the plain net.
-Resizing either
-lattice, a camera cut or an explicit reset seeds from current beauty instead of blending
-stale history. Fog composites at display resolution, then haze warps that result.
-Foreground and HUD never enter the history. `?aa=traa` selects the native-only Three control;
-`?aa=taau&worldScale=75` compares stock TAAU on the same scaled graph. Low has
-no velocity/resolve and keeps its preset canvas scale.
+Resizing either lattice, a camera cut or an explicit reset seeds from current beauty
+instead of blending stale history. Fog composites at display resolution, then haze warps
+that result. Foreground and HUD never enter the history. Low has no velocity/resolve and
+keeps its preset canvas scale.
 
 Ammo pickups share one Blender-authored opaque instanced case and a separate
 runtime-owned glow ring. Instances keep stable slots; the world camera's layer-1
