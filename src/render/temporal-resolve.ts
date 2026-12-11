@@ -27,17 +27,13 @@ import type { PerspectiveCamera, TextureNode } from 'three/webgpu';
 // for sky) and four bits of accumulated sample mass fit in one half: truncating
 // the mantissa costs <1.6% of (1 + z), below the correspondence tolerance. Bias
 // away from zero so a sky lock doesn't depend on half-float denormal support.
-const SURFACE_Z_WGSL = `fn surfaceZ(a: f32) -> f32 {
-  return unpack2x16float(pack2x16float(vec2f(a, 0.0)) & 65520u).x - 1.0;
-}`;
-export const surfaceZ = wgslFn(SURFACE_Z_WGSL);
-const surfaceDepth = wgsl(SURFACE_Z_WGSL);
 const metadata = wgsl(`
 fn packSurface(z: f32, mass: f32) -> f32 {
   let bits = pack2x16float(vec2f(1.0 + z, 0.0));
   return unpack2x16float((bits & 65520u) | u32(clamp(round(mass), 1.0, 15.0))).x;
 }
 fn surfaceMass(a: f32) -> f32 { return f32(pack2x16float(vec2f(a, 0)) & 15u); }
+fn surfaceZ(a: f32) -> f32 { return unpack2x16float(pack2x16float(vec2f(a, 0)) & 65520u).x - 1.0; }
 fn sameSurface(z: f32, prevZ: f32, rayScale: f32, shift: f32) -> bool {
   if (z == 0 || prevZ == 0) { return z == prevZ; }
   return abs(z * rayScale + shift - prevZ) <= 0.06 * max(z, 1.0);
@@ -339,7 +335,7 @@ const resolve = wgslFn(
 
   // Under motion a subnative input misses some output pixels on every phase;
   // only blend spatial fill while history confidence is still low.
-  let fill = select(0.0, 0.75 * (1.0 - still) * (1.0 - mass) * smoothstep(4.0, 1.0, confidence), upscaling);
+  let fill = select(0.0, 0.75 * (1.0 - still) * (1.0 - mass) * (1.0 - smoothstep(1.0, 4.0, confidence)), upscaling);
   let holdFallback = select(0.0, 0.025 * still * (1.0 - smoothstep(0.0, 1.0, confidence)), upscaling && mass < 0.025);
   let spatialW = fill + holdFallback;
   var spatial = obs;
@@ -360,11 +356,12 @@ const resolve = wgslFn(
   *jet = pack2x16float(gOut);
 
   let zPrevExpected = select(0.0, max(0.0, (prevZ - eyeShift) / max(ray.w, 0.0001)), prevZ > 0.0);
-  let zOut = select(z, zPrevExpected, upscaling && mass < 0.1 && agreement > 0.25);
+  // Never change the sky/geometry class of the current sample.
+  let zOut = select(z, zPrevExpected, upscaling && mass < 0.1 && agreement > 0.25 && z > 0.0 && prevZ > 0.0);
   let u = fract(f32(((pixel.x * 73u) ^ (pixel.y * 151u)) & 255u) / 256.0 + phase.y + 0.5);
   return vec4f(historyRound(result, u), packSurface(zOut, confidence + select(0.0, 1.0, u < mass)));
 }`,
-  [surfaceDepth, metadata, resample]
+  [metadata, resample]
 );
 
 // A centred, digitally shifted 2-D Sobol net. Short prefixes cover quadrants;

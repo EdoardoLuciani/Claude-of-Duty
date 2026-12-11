@@ -21,7 +21,6 @@ import type { Node } from 'three/webgpu';
 import type { TextureNode } from 'three/webgpu';
 
 import type { VolumetricBuildOptions } from '../sky/volumetrics.ts';
-import { surfaceZ } from './temporal-resolve.ts';
 
 type FogBuilder = (inputs: VolumetricBuildOptions) => Node<'vec3'> | Node<'vec4'>;
 /** Relative depth difference at which a half-resolution sample's weight halves;
@@ -36,8 +35,7 @@ const SKY_DEPTH = 1e9;
  * texture directly so haze does not materialize an extra identity RTT. */
 export function createFogCompute(
   fog: FogBuilder,
-  inputs: VolumetricBuildOptions & { depth: TextureNode },
-  resolved: TextureNode | null = null
+  inputs: VolumetricBuildOptions & { depth: TextureNode }
 ): {
   computeNodes: readonly [ComputeNode, ComputeNode];
   textureNode: TextureNode;
@@ -122,15 +120,7 @@ export function createFogCompute(
       // Match fragment pixel centres; keep pass inputs in the native graph
       // so TRAA retains its render-pipeline jitter callbacks.
       const coordinate = globalId.xy.toVec2().add(0.5);
-      let pixelDepth: Node<'float'>;
-      let fogColor: VolumetricBuildOptions['color'] = inputs.color;
-      if (resolved) {
-        const sampleResolved = textureLoad(resolved, ivec2(globalId.xy)).toVar();
-        pixelDepth = surfaceZ({ a: sampleResolved.a }).toFloat().toVar();
-        fogColor = sampleResolved;
-      } else {
-        pixelDepth = depth.sample(coordinate.div(size)).r.toVar();
-      }
+      const pixelDepth = depth.sample(coordinate.div(size)).r.toVar();
       // Bilinear footprint over the four nearest half-resolution texels, reweighted
       // by depth similarity. Sky samples (depth 0) carry no weight; the pixel's own
       // texel is geometry whenever the pixel is, so a fogged pixel's weight is nonzero.
@@ -159,10 +149,9 @@ export function createFogCompute(
       }
       const color = fog({
         ...inputs,
-        color: fogColor,
         depth: pixelDepth,
         uv: coordinate.div(size),
-        inscatter: sum.div(max(weight, 1e-6)),
+        inscatter: sum.div(weight),
       });
       textureStore(output, globalId.xy, vec4(color, 1));
     });
