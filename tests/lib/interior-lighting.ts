@@ -32,65 +32,111 @@ export async function viewWallLighting(): Promise<{
   return { exposed, clipped, firstInside, outdoorView };
 }
 
-// Sample the actual foreground receiver during a nearby, unobstructed strafe
-// past the W2 storefront (play-session mark 005). No scene exposure is involved.
-export async function viewStrafeLighting(): Promise<{
-  start: number;
-  first: number;
-  middle: number;
-  end: number;
-  target: number;
+// Continuously move the camera at real strafe (W2 storefront, mark 005) and
+// tac-sprint (W5 doorway) speeds, reading the rendered viewmodel luminance each
+// frame without pausing or settling the probe mid-sweep.
+export async function viewStrafeLighting(sceneLux: number): Promise<{
+  strafeMaxStepStops: number;
+  strafeStart: number;
+  strafeEnd: number;
+  strafeSettled: number;
+  sprintFirstStepStops: number;
+  sprintMaxStepStops: number;
+  sprintStart: number;
+  sprintEnd: number;
+  sprintSettled: number;
 }> {
   const e = window.__ENGINE__!,
     cam = e.camera,
     player = e.ctx.get('player'),
     vm = e.ctx.get('weapons').viewmodel,
-    pump = window.__PUMP__!,
-    measure = window.__MEASURE_FIELD__!;
-  window.__APPLY_SHOT__!('weapon');
-  e.ctx.get('sky').setTimeOfDay(17.772195);
-  await pump(8);
+    render = e.ctx.get('render'),
+    graph = render._graph!,
+    pump = window.__PUMP__!;
+  const Y = (r: number, g: number, b: number): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const viewNits = async (): Promise<number> => {
+    const rt = graph.viewPass.renderTarget,
+      x0 = Math.floor(rt.width * 0.25),
+      y0 = Math.floor(rt.height * 0.35);
+    const pixels = await render.renderer.readRenderTargetPixelsAsync(
+      rt,
+      x0,
+      y0,
+      rt.width - x0,
+      rt.height - y0
+    );
+    const data = new Float16Array(pixels.buffer, pixels.byteOffset, pixels.byteLength / 2);
+    let sum = 0,
+      count = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] < 0.9) continue;
+      const y = Y(data[i], data[i + 1], data[i + 2]);
+      if (!Number.isFinite(y) || y < 0) continue;
+      sum += y;
+      count++;
+    }
+    if (!count) throw Error('viewmodel pass produced no opaque foreground pixels');
+    return ((sum / count) * sceneLux) / graph.preGain.value;
+  };
+  const sweep = async (
+    hour: number,
+    steps: number,
+    poseAt: (i: number) => void
+  ): Promise<{ values: number[]; settled: number }> => {
+    window.__APPLY_SHOT__!('weapon');
+    e.ctx.get('sky').setTimeOfDay(hour);
+    poseAt(0);
+    player.teleport(cam.position, cam.rotation);
+    vm.syncToCamera();
+    await pump(12);
+    const values: number[] = [];
+    for (let i = 0; i < steps; i++) {
+      poseAt(i);
+      player.teleport(cam.position, cam.rotation);
+      vm.syncToCamera();
+      await pump(1);
+      values.push(await viewNits());
+    }
+    await pump(60);
+    return { values, settled: await viewNits() };
+  };
+  const stepStops = (a: number, b: number): number =>
+    Math.abs(Math.log2(Math.max(0.1, b) / Math.max(0.1, a)));
+  const maxStep = (values: number[]): number => {
+    let worst = 0;
+    for (let i = 1; i < values.length; i++)
+      worst = Math.max(worst, stepStops(values[i - 1], values[i]));
+    return worst;
+  };
+
+  // Mark 005: continuous 4.2 m/s strafe across W2 storefront at 60 fps.
   const eye = cam.position.clone().set(-7.293, 2.092, 7.536),
     forward = cam.position.clone().set(0.866535, -0.122934, -0.48374),
     side = cam.position.clone().set(-forward.z, 0, forward.x).normalize(),
     aim = eye.clone();
-  const place = (offset: number): void => {
-    cam.position.copy(eye).addScaledVector(side, offset);
+  const strafe = await sweep(17.772195, 42, (i): void => {
+    cam.position.copy(eye).addScaledVector(side, -1.4 + (i * 4.2) / 60);
     cam.lookAt(aim.copy(cam.position).add(forward));
-    player.teleport(cam.position, cam.rotation);
-    vm.syncToCamera();
+  });
+
+  // W5 doorway: continuous ~8.4 m/s tac-sprint from sunlit street into dim interior.
+  const sprint = await sweep(16.5, 25, (i): void => {
+    const t = i / 24;
+    cam.position.set(13.54 + (9.5 - 13.54) * t, 1.65, 27.12 + (29.7 - 27.12) * t);
+    cam.lookAt(8.0, 1.45, 30.6);
+  });
+
+  return {
+    strafeMaxStepStops: maxStep(strafe.values),
+    strafeStart: strafe.values[0],
+    strafeEnd: strafe.values.at(-1)!,
+    strafeSettled: strafe.settled,
+    sprintFirstStepStops: stepStops(sprint.values[0], sprint.values[1]),
+    sprintMaxStepStops: maxStep(sprint.values),
+    sprintStart: sprint.values[0],
+    sprintEnd: sprint.values.at(-1)!,
+    sprintSettled: sprint.settled,
   };
-  const lux = async (): Promise<number> => {
-    const [, g] = await measure({ position: cam.position.toArray(), receiver: 'view' });
-    return g;
-  };
-  const at = async (offset: number): Promise<number> => {
-    place(offset);
-    await lux();
-    await lux();
-    // Advance the blend clock without animating the rifle. Sub-centimetre
-    // movement of the muzzle can change which rays graze this opening.
-    e.time.elapsed += 0.1;
-    return lux();
-  };
-  // Choose a pair with measurable contrast on the reported sweep. Keep the
-  // step within the view receiver's validity radius so this tests a blend,
-  // not the transition to baked air following a large jump.
-  const offsets = Array.from({ length: 13 }, (_, i): number => -1.33 + i * 0.14);
-  const settled: number[] = [];
-  for (const offset of offsets) settled.push(await at(offset));
-  let from = 0;
-  for (let i = 1; i + 1 < offsets.length; i++)
-    if (Math.abs(settled[i + 1] - settled[i]) > Math.abs(settled[from + 1] - settled[from]))
-      from = i;
-  const start = await at(offsets[from]);
-  place(offsets[from + 1]);
-  await lux(); // Drain any character-only batch before accepting the new view trace.
-  const first = await lux();
-  e.time.elapsed += 2 / 60;
-  const middle = await lux();
-  e.time.elapsed += 0.1;
-  return { start, first, middle, end: await lux(), target: settled[from + 1] };
 }
 
 // Executed inside the Survival page. Measure scene-linear beauty for the sun

@@ -320,18 +320,24 @@ try {
           firstInside < 0.02 * outdoorView,
         `View probe crossed solid pier: ${JSON.stringify(wall)}`
       );
-      const strafe = await page.evaluate(viewStrafeLighting);
-      const { start, first, middle, end, target } = strafe;
-      console.log('W2 foreground strafe (green lux)', strafe);
-      const delta = end - start;
-      assert(Math.abs(delta) > 0.15 * Math.max(start, end), 'W2 step needs distinct end states');
+      const motion = await page.evaluate(viewStrafeLighting, SCENE_LUX);
+      console.log('Foreground continuous strafe/sprint (nits & stops)', motion);
       assert(
-        Math.abs(first - start) < 0.1 * Math.abs(delta),
-        'W2 blend starts at the previous light'
+        motion.strafeStart > 1.5 * motion.strafeSettled && motion.strafeSettled > 1,
+        `W2 strafe must span distinct light levels: ${JSON.stringify(motion)}`
       );
-      const fraction = (middle - start) / delta;
-      assert(fraction > 0.2 && fraction < 0.85, 'W2 blend passes through intermediate light');
-      assert(Math.abs(end - target) < 0.08 * target, 'W2 blend settles at the new traced light');
+      assert(
+        motion.strafeMaxStepStops < 0.3,
+        `W2 continuous strafe jumped too abruptly: ${motion.strafeMaxStepStops} stops`
+      );
+      assert(
+        motion.sprintStart > 8 * motion.sprintSettled && motion.sprintSettled > 5,
+        `W5 doorway sprint must transition from street to interior: ${JSON.stringify(motion)}`
+      );
+      assert(
+        motion.sprintFirstStepStops < 0.12 && motion.sprintMaxStepStops < 0.35,
+        `W5 doorway sprint popped or fell back to baked air: ${JSON.stringify(motion)}`
+      );
     }
     // Memoize expensive reference paths, never the renderer under test. Changes to
     // the transport, collision, albedos, probe, sky pixels or beam spend new paths.

@@ -5,6 +5,7 @@ import {
   float,
   globalId,
   ivec2,
+  mix,
   renderGroup,
   texture,
   textureLoad,
@@ -16,10 +17,8 @@ import {
 import {
   DataArrayTexture,
   FloatType,
-  HalfFloatType,
   StorageTexture,
   Vector3,
-  Vector4,
   type ComputeNode,
   type Node,
   type Object3D,
@@ -38,24 +37,17 @@ const CELLS = 6;
 // One foreground site and one per soldier. Overflow uses baked air irradiance.
 const CHARACTERS = 32;
 const SITES = 1 + CHARACTERS;
-const VIEW_HISTORY = 3;
-const VIEW_BLEND_SECONDS = 0.06;
-const VIEW_REACH_SQ = 0.18 ** 2;
-const GATHERS = SITES + VIEW_HISTORY;
+const VIEW_TAU = 0.1;
+const VIEW_SETTLE_SECONDS = 0.8;
+const VIEW_TELEPORT_SQ = 1 ** 2;
+const VIEW_TRACE_THRESHOLD = 0.03;
 const integrate = wgslFn(
-  `fn integrateProbe(cell:u32,site:u32,hits:texture_2d_array<f32>,rays:texture_2d<f32>,blend:vec4f)->vec4f {
+  `fn integrateProbe(cell:u32,site:u32,hits:texture_2d_array<f32>,rays:texture_2d<f32>)->vec4f {
  var n=vec3f(0);n[cell/2u]=select(1.0,-1.0,cell%2u==1u);
  var sum=vec4f(0);var norm=0.0;
  for(var i=0u;i<${RAYS}u;i++){
   let w=max(0.0,dot(n,textureLoad(hits,vec2u(i,0),0,0).xyz));
-  var L=textureLoad(rays,vec2u(i,site),0);
-  if(site==0u && blend.x<1.0){
-   L*=blend.x;
-   for(var j=0u;j<${VIEW_HISTORY}u;j++){
-    if(blend[j+1u]>0.0){L+=blend[j+1u]*textureLoad(rays,vec2u(i,${SITES}u+j),0);}
-   }
-  }
-  sum+=w*L;norm+=w;
+  sum+=w*textureLoad(rays,vec2u(i,site),0);norm+=w;
  }
  return (sum/norm)*vec4f(3.14159265,3.14159265,3.14159265,1);
 }`
@@ -71,13 +63,17 @@ const probeLookup = wgslFn(`fn localProbe(cube:texture_2d<f32>,site:i32,n:vec3f)
 /** Small, world-aligned incident-light gathers at moving receivers. A probe
  * traces only the first segment; the baked static field supplies later bounces. */
 export class LocalSkyProbes {
-  // Layer zero holds directions, then live sites, then recent foreground hits.
-  private readonly data = new Float32Array(2 * ROW * (1 + GATHERS));
-  private readonly hits = new DataArrayTexture(this.data, RAYS, 2, 1 + GATHERS);
-  private readonly rays = new StorageTexture(RAYS, GATHERS);
+  // Layer zero holds the shared directions; each subsequent layer holds both rows of a site.
+  private readonly data = new Float32Array(2 * ROW * (1 + SITES));
+  private readonly hits = new DataArrayTexture(this.data, RAYS, 2, 1 + SITES);
+  private readonly rays = new StorageTexture(RAYS, SITES);
   private readonly cube = new StorageTexture(CELLS, SITES);
+  private readonly viewTarget = new StorageTexture(CELLS, 1);
+  private readonly viewPrev = new StorageTexture(CELLS, 1);
   private readonly gather;
   private readonly integrate;
+  private readonly blendView;
+  private readonly saveView;
   private readonly traced = Array.from(
     { length: SITES },
     (): { p: Vector3; actor: AiActor | null; sun: number; usable: boolean } => ({
@@ -92,17 +88,10 @@ export class LocalSkyProbes {
   private readonly trace;
   private readonly viewSite = uniform(-1, 'int').setGroup(renderGroup);
   private readonly viewFallback = uniform(new Vector3()).setGroup(renderGroup);
-  private readonly viewBlend = uniform(new Vector4(1, 0, 0, 0));
-  private readonly weights = new Vector4();
-  private readonly history = Array.from(
-    { length: VIEW_HISTORY },
-    (): { p: Vector3; until: number } => ({
-      p: new Vector3(),
-      until: 0,
-    })
-  );
-  private newest = 0;
-  private historyCount = 0;
+  private readonly viewAlpha = uniform(1);
+  private readonly lastP = new Vector3(Infinity, 0, 0);
+  private lastTime = NaN;
+  private viewSettling = 0;
   private readonly resultPoint = new Vector3();
   private readonly point = new Vector3();
   private readonly offset = new Vector3();
@@ -116,9 +105,12 @@ export class LocalSkyProbes {
     private readonly field: SkyTransfer,
     sky: SkySystem
   ) {
-    this.rays.type = FloatType;
-    this.cube.type = HalfFloatType;
-    this.rays.generateMipmaps = this.cube.generateMipmaps = false;
+    this.rays.type = this.cube.type = this.viewTarget.type = this.viewPrev.type = FloatType;
+    this.rays.generateMipmaps =
+      this.cube.generateMipmaps =
+      this.viewTarget.generateMipmaps =
+      this.viewPrev.generateMipmaps =
+        false;
     this.data.set(directions());
     this.hits.type = FloatType;
     this.hits.addLayerUpdate(0);
@@ -148,25 +140,40 @@ export class LocalSkyProbes {
       });
       textureStore(this.rays, ivec2(x, site), light);
     })()
-      .compute(GATHERS * RAYS)
+      .compute(SITES * RAYS)
       .setName('Gather local incident radiance');
     this.integrate = Fn((): void => {
       const site = i.div(CELLS).toInt(),
-        cell = i.mod(CELLS);
-      textureStore(
-        this.cube,
-        ivec2(cell.toInt(), site),
-        integrate({
+        cell = i.mod(CELLS),
+        value = integrate({
           cell,
           site: site.toUint(),
           hits: h,
           rays: texture(this.rays),
-          blend: this.viewBlend,
-        }).toVec4()
-      );
+        }).toVec4();
+      If(site.equal(0), (): void => {
+        textureStore(this.viewTarget, ivec2(cell.toInt(), 0), value);
+      }).Else((): void => {
+        textureStore(this.cube, ivec2(cell.toInt(), site), value);
+      });
     })()
       .compute(SITES * CELLS)
       .setName('Integrate local directional irradiance');
+    this.blendView = Fn((): void => {
+      const cell = ivec2(i.toInt(), 0),
+        prev = textureLoad(texture(this.viewPrev), cell),
+        next = textureLoad(texture(this.viewTarget), cell),
+        out = this.viewAlpha.greaterThanEqual(1).select(next, mix(prev, next, this.viewAlpha));
+      textureStore(this.cube, cell, out);
+    })()
+      .compute(CELLS)
+      .setName('Blend foreground local irradiance');
+    this.saveView = Fn((): void => {
+      const cell = ivec2(i.toInt(), 0);
+      textureStore(this.viewPrev, cell, textureLoad(texture(this.cube), cell));
+    })()
+      .compute(CELLS)
+      .setName('Store foreground local irradiance');
   }
 
   sample(
@@ -206,7 +213,26 @@ export class LocalSkyProbes {
     view?.skyProbePosition(p).lerp(camera, 0.5);
     this.clampForeground(w, camera, p);
     this.viewFallback.value.copy(p);
+
     const now = ctx.time.elapsed;
+    const dt = Number.isFinite(this.lastTime) ? Math.max(0, now - this.lastTime) : 0;
+    this.lastTime = now;
+
+    // Reset the foreground EMA only when a step teleports (~1 m) or crosses a
+    // solid wall. Fast unobstructed movement (sprint/slide) stays on the cube.
+    const stepReset =
+      !Number.isFinite(this.lastP.x) ||
+      this.lastP.distanceToSquared(p) >= VIEW_TELEPORT_SQ ||
+      this.segmentHits(w, this.lastP, p);
+    this.lastP.copy(p);
+
+    const foreground = this.traced[0];
+    if (stepReset) {
+      foreground.p.x = Infinity;
+      foreground.usable = false;
+      this.viewSettling = 0;
+    }
+
     const dir =
       sky.sunLight.intensity > 0
         ? this.sunDir.copy(sky.sunLight.position).normalize()
@@ -219,17 +245,15 @@ export class LocalSkyProbes {
     const trace = this.trace,
       batch = trace.batch,
       ready = trace.ready;
+    let viewTraced = false;
     if (trace.take()) {
       const { rows, sites } = batch;
       for (let k = 0; k < batch.count; k++) {
         const { site, owner, x, y, z } = sites[k],
           probe = this.traced[site];
         if (site === 0) {
-          if (!this.visibleForeground(w, camera, p, this.resultPoint.set(x, y, z))) continue;
-          if (sites[k].primary) {
-            if (this.visibleForeground(w, camera, p, probe.p)) this.rememberForeground(now);
-            else this.historyCount = 0;
-          }
+          if (!this.validForegroundSample(w, camera, p, this.resultPoint.set(x, y, z))) continue;
+          viewTraced = true;
         } else if (probe.actor?.id !== owner) continue;
         this.hits.addLayerUpdate(1 + site);
         const dst = 2 * ROW * (1 + site),
@@ -262,17 +286,13 @@ export class LocalSkyProbes {
         this.slots.set(actor.mesh, slot);
       }
 
-    const foreground = this.traced[0];
-    foreground.usable = this.visibleForeground(w, camera, p, foreground.p);
+    const hadView = foreground.usable;
+    if (viewTraced) foreground.usable = true;
     this.viewSite.value = foreground.usable ? 0 : -1;
-    if (!foreground.usable) {
-      foreground.p.x = Infinity;
-      this.historyCount = 0;
-    }
-    const blendChanged = this.blendForeground(w, camera, p, now);
+
     if (ready) {
       batch.count = 0;
-      this.plan(0, p, 0.045);
+      this.plan(0, p, VIEW_TRACE_THRESHOLD);
     }
     let scheduled = false;
     const start = this.nextCharacter;
@@ -298,52 +318,32 @@ export class LocalSkyProbes {
     }
     const changed = this.hits.layerUpdates.size > 0;
     if (changed) this.hits.needsUpdate = true;
-    if (changed || dirty) work.push(this.gather);
-    if (changed || dirty || blendChanged) work.push(this.integrate);
-  }
+    if (changed || dirty) work.push(this.gather, this.integrate);
 
-  private rememberForeground(now: number): void {
-    this.newest = (this.newest + 1) % VIEW_HISTORY;
-    this.historyCount = Math.min(this.historyCount + 1, VIEW_HISTORY);
-    const entry = this.history[this.newest],
-      layer = 1 + SITES + this.newest;
-    entry.p.copy(this.traced[0].p);
-    entry.until = now;
-    this.data.copyWithin(2 * ROW * layer, 2 * ROW, 4 * ROW);
-    this.hits.addLayerUpdate(layer);
-  }
-
-  private blendForeground(w: StaticWorld, eye: Vector3, p: Vector3, now: number): boolean {
-    // Box filter over the recent stepwise trace results. Each valid result gets
-    // the fraction of the window it occupied. Extend the oldest usable result
-    // to fill the window; never blend baked air or revive discarded history.
-    const start = now - VIEW_BLEND_SECONDS;
-    const weights = this.weights.set(0, 0, 0, 0);
-    let end = now,
-      remaining = 1,
-      weightIndex = 0;
-    for (let i = 0; i < this.historyCount; i++) {
-      const j = (this.newest + VIEW_HISTORY - i) % VIEW_HISTORY,
-        entry = this.history[j];
-      if (entry.until <= start || !this.visibleForeground(w, eye, p, entry.p)) {
-        this.historyCount = i;
-        break;
+    if (foreground.usable) {
+      if (!hadView || (dirty && dt === 0)) {
+        this.viewAlpha.value = 1;
+        this.viewSettling = 0;
+        work.push(this.blendView, this.saveView);
+      } else {
+        if (viewTraced || dirty) this.viewSettling = VIEW_SETTLE_SECONDS;
+        if (this.viewSettling > 0 && dt > 0) {
+          this.viewSettling = Math.max(0, this.viewSettling - dt);
+          this.viewAlpha.value = this.viewSettling === 0 ? 1 : 1 - Math.exp(-dt / VIEW_TAU);
+          work.push(this.blendView, this.saveView);
+        }
       }
-      const weight = Math.min(remaining, (end - entry.until) / VIEW_BLEND_SECONDS);
-      weights.setComponent(weightIndex, weight);
-      remaining -= weight;
-      end = entry.until;
-      weightIndex = j + 1;
     }
-    weights.setComponent(weightIndex, remaining);
-    if (weights.equals(this.viewBlend.value)) return false;
-    this.viewBlend.value.copy(weights);
-    return true;
   }
 
-  private visibleForeground(w: StaticWorld, eye: Vector3, p: Vector3, sample: Vector3): boolean {
+  private validForegroundSample(
+    w: StaticWorld,
+    eye: Vector3,
+    p: Vector3,
+    sample: Vector3
+  ): boolean {
     return (
-      sample.distanceToSquared(p) < VIEW_REACH_SQ &&
+      sample.distanceToSquared(p) < VIEW_TELEPORT_SQ &&
       !this.segmentHits(w, p, sample) &&
       !this.segmentHits(w, eye, sample)
     );
@@ -393,8 +393,12 @@ export class LocalSkyProbes {
     this.trace.dispose();
     this.gather.dispose();
     this.integrate.dispose();
+    this.blendView.dispose();
+    this.saveView.dispose();
     this.hits.dispose();
     this.rays.dispose();
     this.cube.dispose();
+    this.viewTarget.dispose();
+    this.viewPrev.dispose();
   }
 }
