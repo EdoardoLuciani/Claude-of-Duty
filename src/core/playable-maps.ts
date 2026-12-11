@@ -7,8 +7,8 @@ export interface PlayableMap {
   readonly bundleDirectory: string;
   readonly mode: RuntimeConfig['mode'];
   readonly startIntro?: string;
-  /** Opt into a Day/Night choice at Start with this local solar hour for Night. */
-  readonly nightHour?: number;
+  /** Opt into a time-of-day choice at Start: Day plus these labelled local solar hours. */
+  readonly timeChoices?: ReadonlyArray<readonly [label: string, hour: number]>;
 }
 
 export const DEFAULT_PLAYABLE_MAP = {
@@ -25,7 +25,10 @@ export const PLAYABLE_MAPS = [
     label: 'Training Grounds',
     bundleDirectory: 'training',
     mode: 'training',
-    nightHour: 19.75,
+    timeChoices: [
+      ['Night', 19.75],
+      ['Full night', 1.5],
+    ],
     startIntro: `Try a loadout at the counter with ${bindingLabel('use')}. Targets ahead, parkour yard left, grenade bay right.`,
   },
 ] as const satisfies readonly PlayableMap[];

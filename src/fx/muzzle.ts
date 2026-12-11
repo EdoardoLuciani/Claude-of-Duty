@@ -47,6 +47,7 @@ type MuzzleFx = Pick<
   | 'emitLit'
   | 'emitViewLit'
   | 'lights'
+  | 'render'
   | 'viewFlash'
   | '_fromView'
   | 'haze'
@@ -103,9 +104,18 @@ const PROFILE_ENTRIES: ReadonlyArray<[string, MuzzleProfile]> = Object.entries(M
 export const VIEW_FLASH_TIME = 0.005;
 export const VIEW_FLASH_DECAY = 2 / VIEW_FLASH_TIME;
 
-// Pemčák et al., §2.3 measured ~200 klx at 0.25 m side-on from an un-hided 7.62×39 rifle.
-// Scale down for a flash-hided carbine viewed from behind the bore so sprites and spill match.
-const FLASH_PEAK_CD = 3_500;
+// Pemčák et al., §2.3: about 200 klx at 0.25 m side-on (large absolute uncertainty).
+// Point-source equivalent at a nominal quarter metre, NOT an isotropic measurement.
+const FLASH_PEAK_CD = 200_000 * 0.25 ** 2;
+// Judged, not measured: a flash hider trims the whole flame (spill and sprites alike).
+const FLASH_HIDER = 0.96;
+// Judged sprite-only share: the shooter sees the flame end-on, behind the bore.
+const REAR_VIEW = 0.29;
+// Photosensitive safety, not physics: dark-adapted, a real flash floods the whole frame, and
+// automatic fire repeats it far above 3 Hz. Cap the player's flash intensity times the camera
+// gain (its displayed brightness); open daylight sits far below it, dim interiors only just reach it. The cap is
+// set on the rifle and scales every class alike, so suppressors and pistols stay dimmer.
+const FLASH_DISPLAY_LIMIT = 30;
 // Model the narrow spike inside the visible window, not five milliseconds at peak.
 // The decay time and emitting area are VFX approximations, not measured flame properties.
 const FLASH_EFOLD = 0.00045;
@@ -205,10 +215,13 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   // Approximate averaging a brief pulse over the frame. At low FPS, the
   // displayed frame persists longer, so show less glare rather than more.
   const shutter = fx.ctx.time.dt;
-  const exposure =
-    view && shutter > 0
+  const classCd = (prof.light / MUZZLE_PROFILES.rifle.light) * FLASH_PEAK_CD * FLASH_HIDER;
+  const pulse =
+    shutter > 0
       ? (-Math.expm1(-Math.min(shutter, VIEW_FLASH_TIME) / FLASH_EFOLD) * FLASH_EFOLD) / shutter
       : 1;
+  const displayed = ((FLASH_PEAK_CD * FLASH_HIDER) / SCENE_LUX) * (fx.render?.cameraGain ?? 1);
+  const exposure = view ? Math.min(1, FLASH_DISPLAY_LIMIT / displayed) * pulse : 1;
   const lightGain = gain * (o.light ?? 1) * exposure;
   // Scale enemy embers with flash gain instead of retaining player-strength streaks.
   const emberGain = 0.22 + 0.78 * Math.min(1, gain);
@@ -242,8 +255,8 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
       (HEART_AMP * coreY * HEART_AT_BIRTH ** 2 + CROWN_AMP * crownY * CROWN_AT_BIRTH ** 2) +
       ports * LOBE_COVERAGE * VIEW_LOBE_INTENSITY * crownY * LOBE_AT_BIRTH ** 2 +
       STREAK_COVERAGE * VIEW_JET_AMP * JET_Y * jet ** 2 * (1 + JET_STRETCH * prof.jet * JET_SPEED));
-  const classCd = (prof.light / MUZZLE_PROFILES.rifle.light) * FLASH_PEAK_CD;
-  const flameGain = gain * exposure * (view ? classCd / (unitCd * ADDITIVE_LUMINANCE_UNIT) : 1);
+  const flameGain =
+    gain * exposure * (view ? (REAR_VIEW * classCd) / (unitCd * ADDITIVE_LUMINANCE_UNIT) : 1);
   blackbody(C2, 2200); // the shredding, burnt-out lobe tips
   const tr = C2.r;
   const tg = C2.g;

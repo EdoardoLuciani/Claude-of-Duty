@@ -6,6 +6,7 @@ import { DecalSystem } from '../../src/fx/decals.ts';
 import { LightPool } from '../../src/fx/lights.ts';
 import { muzzleFlash } from '../../src/fx/muzzle.ts';
 import { ParticleLayer, resetSpawn, disposeQuadSource } from '../../src/fx/particles.ts';
+import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
@@ -35,9 +36,11 @@ atlas.dispose();
 // For the same sub-frame shot, doubling the shutter interval halves both the
 // emitted luminance and the spill. In particular, the bright heart is no exception.
 // Suppressed rifles emit less luminous intensity and spill than unsuppressed ones.
+// Dark-adapted, the displayed flash is capped: a doubled camera gain halves every layer.
 function pulse(
   dt: number,
-  weapon?: { suppressed?: boolean }
+  weapon?: { suppressed?: boolean },
+  cameraGain = 1
 ): { amplitudes: number[]; spriteFlux: number } {
   const ctx = createTestContext();
   ctx.time.dt = dt;
@@ -50,6 +53,7 @@ function pulse(
       rng: ctx.rng,
       pScale: 1,
       lights,
+      render: fixture<RenderSystem>({ cameraGain }),
       emitViewAdd: (s): number => {
         spriteFlux += s.i0 * s.size0 * s.size0;
         return amplitudes.push(s.i0);
@@ -75,10 +79,20 @@ nominal.amplitudes.forEach((v, i): void => {
   assert(v > 0);
   assert.equal(v, 2 * long.amplitudes[i]);
 });
+assert.deepEqual(pulse(1 / 60, undefined, 0.3).amplitudes, nominal.amplitudes, 'daylight uncapped');
+const night = pulse(1 / 60, undefined, 20_000);
+pulse(1 / 60, undefined, 40_000).amplitudes.forEach((v, i): void => {
+  assert(night.amplitudes[i] < nominal.amplitudes[i]);
+  assert.equal(2 * v, night.amplitudes[i]);
+});
 const suppressed = pulse(1 / 60, { suppressed: true });
 assert(
   suppressed.amplitudes.at(-1)! < nominal.amplitudes.at(-1)!,
   'suppressed muzzle emits less spill'
+);
+assert(
+  pulse(1 / 60, { suppressed: true }, 20_000).spriteFlux < night.spriteFlux * 0.25,
+  'suppressed muzzle sprites stay much dimmer under the night cap'
 );
 assert(
   suppressed.spriteFlux < nominal.spriteFlux * 0.25,
