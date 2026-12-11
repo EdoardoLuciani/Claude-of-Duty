@@ -68,7 +68,6 @@ export class LocalSkyProbes {
   private readonly hits = new DataArrayTexture(this.data, RAYS, 2, 1 + SITES);
   private readonly rays = new StorageTexture(RAYS, SITES);
   private readonly cube = new StorageTexture(CELLS, SITES);
-  private readonly viewTarget = new StorageTexture(CELLS, 1);
   private readonly viewPrev = new StorageTexture(CELLS, 1);
   private readonly gather;
   private readonly integrate;
@@ -87,9 +86,8 @@ export class LocalSkyProbes {
   private readonly free = Array.from({ length: CHARACTERS }, (_, i): number => CHARACTERS - i);
   private readonly trace;
   private readonly viewSite = uniform(-1, 'int').setGroup(renderGroup);
-  private readonly viewFallback = uniform(new Vector3()).setGroup(renderGroup);
+  private readonly viewFallback = uniform(new Vector3(Infinity, 0, 0)).setGroup(renderGroup);
   private readonly viewAlpha = uniform(1);
-  private readonly lastP = new Vector3(Infinity, 0, 0);
   private lastTime = NaN;
   private viewSettling = 0;
   private readonly resultPoint = new Vector3();
@@ -105,12 +103,8 @@ export class LocalSkyProbes {
     private readonly field: SkyTransfer,
     sky: SkySystem
   ) {
-    this.rays.type = this.cube.type = this.viewTarget.type = this.viewPrev.type = FloatType;
-    this.rays.generateMipmaps =
-      this.cube.generateMipmaps =
-      this.viewTarget.generateMipmaps =
-      this.viewPrev.generateMipmaps =
-        false;
+    this.rays.type = this.cube.type = this.viewPrev.type = FloatType;
+    this.rays.generateMipmaps = this.cube.generateMipmaps = this.viewPrev.generateMipmaps = false;
     this.data.set(directions());
     this.hits.type = FloatType;
     this.hits.addLayerUpdate(0);
@@ -119,6 +113,7 @@ export class LocalSkyProbes {
     );
     const env = texture(sky.envEquirect.texture),
       h = texture(this.hits),
+      rays = texture(this.rays),
       i = globalId.x;
     this.gather = Fn((): void => {
       const site = i.div(RAYS).toInt(),
@@ -143,26 +138,20 @@ export class LocalSkyProbes {
       .compute(SITES * RAYS)
       .setName('Gather local incident radiance');
     this.integrate = Fn((): void => {
-      const site = i.div(CELLS).toInt(),
-        cell = i.mod(CELLS),
-        value = integrate({
-          cell,
-          site: site.toUint(),
-          hits: h,
-          rays: texture(this.rays),
-        }).toVec4();
-      If(site.equal(0), (): void => {
-        textureStore(this.viewTarget, ivec2(cell.toInt(), 0), value);
-      }).Else((): void => {
-        textureStore(this.cube, ivec2(cell.toInt(), site), value);
-      });
+      const site = i.div(CELLS).toInt().add(1),
+        cell = i.mod(CELLS);
+      textureStore(
+        this.cube,
+        ivec2(cell.toInt(), site),
+        integrate({ cell, site: site.toUint(), hits: h, rays }).toVec4()
+      );
     })()
-      .compute(SITES * CELLS)
-      .setName('Integrate local directional irradiance');
+      .compute(CHARACTERS * CELLS)
+      .setName('Integrate character local directional irradiance');
     this.blendView = Fn((): void => {
       const cell = ivec2(i.toInt(), 0),
         prev = textureLoad(texture(this.viewPrev), cell),
-        next = textureLoad(texture(this.viewTarget), cell),
+        next = integrate({ cell: i, site: float(0).toUint(), hits: h, rays }).toVec4(),
         out = this.viewAlpha.greaterThanEqual(1).select(next, mix(prev, next, this.viewAlpha));
       textureStore(this.cube, cell, out);
     })()
@@ -212,7 +201,6 @@ export class LocalSkyProbes {
       p = this.point.copy(camera);
     view?.skyProbePosition(p).lerp(camera, 0.5);
     this.clampForeground(w, camera, p);
-    this.viewFallback.value.copy(p);
 
     const now = ctx.time.elapsed;
     const dt = Number.isFinite(this.lastTime) ? Math.max(0, now - this.lastTime) : 0;
@@ -220,18 +208,13 @@ export class LocalSkyProbes {
 
     // Reset the foreground EMA only when a step teleports (~1 m) or crosses a
     // solid wall. Fast unobstructed movement (sprint/slide) stays on the cube.
-    const stepReset =
-      !Number.isFinite(this.lastP.x) ||
-      this.lastP.distanceToSquared(p) >= VIEW_TELEPORT_SQ ||
-      this.segmentHits(w, this.lastP, p);
-    this.lastP.copy(p);
-
     const foreground = this.traced[0];
-    if (stepReset) {
+    if (!this.reachable(w, this.viewFallback.value, p)) {
       foreground.p.x = Infinity;
       foreground.usable = false;
       this.viewSettling = 0;
     }
+    this.viewFallback.value.copy(p);
 
     const dir =
       sky.sunLight.intensity > 0
@@ -252,7 +235,8 @@ export class LocalSkyProbes {
         const { site, owner, x, y, z } = sites[k],
           probe = this.traced[site];
         if (site === 0) {
-          if (!this.validForegroundSample(w, camera, p, this.resultPoint.set(x, y, z))) continue;
+          const sample = this.resultPoint.set(x, y, z);
+          if (!this.reachable(w, p, sample) || this.segmentHits(w, camera, sample)) continue;
           viewTraced = true;
         } else if (probe.actor?.id !== owner) continue;
         this.hits.addLayerUpdate(1 + site);
@@ -321,32 +305,21 @@ export class LocalSkyProbes {
     if (changed || dirty) work.push(this.gather, this.integrate);
 
     if (foreground.usable) {
+      if (viewTraced || dirty) this.viewSettling = VIEW_SETTLE_SECONDS;
       if (!hadView || (dirty && dt === 0)) {
         this.viewAlpha.value = 1;
         this.viewSettling = 0;
         work.push(this.blendView, this.saveView);
-      } else {
-        if (viewTraced || dirty) this.viewSettling = VIEW_SETTLE_SECONDS;
-        if (this.viewSettling > 0 && dt > 0) {
-          this.viewSettling = Math.max(0, this.viewSettling - dt);
-          this.viewAlpha.value = this.viewSettling === 0 ? 1 : 1 - Math.exp(-dt / VIEW_TAU);
-          work.push(this.blendView, this.saveView);
-        }
+      } else if (this.viewSettling > 0 && dt > 0) {
+        this.viewSettling = Math.max(0, this.viewSettling - dt);
+        this.viewAlpha.value = this.viewSettling === 0 ? 1 : 1 - Math.exp(-dt / VIEW_TAU);
+        work.push(this.blendView, this.saveView);
       }
     }
   }
 
-  private validForegroundSample(
-    w: StaticWorld,
-    eye: Vector3,
-    p: Vector3,
-    sample: Vector3
-  ): boolean {
-    return (
-      sample.distanceToSquared(p) < VIEW_TELEPORT_SQ &&
-      !this.segmentHits(w, p, sample) &&
-      !this.segmentHits(w, eye, sample)
-    );
+  private reachable(w: StaticWorld, from: Vector3, to: Vector3): boolean {
+    return from.distanceToSquared(to) < VIEW_TELEPORT_SQ && !this.segmentHits(w, from, to);
   }
 
   private plan(site: number, p: Vector3, threshold: number): boolean {
@@ -398,7 +371,6 @@ export class LocalSkyProbes {
     this.hits.dispose();
     this.rays.dispose();
     this.cube.dispose();
-    this.viewTarget.dispose();
     this.viewPrev.dispose();
   }
 }

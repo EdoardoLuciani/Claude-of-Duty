@@ -36,15 +36,8 @@ export async function viewWallLighting(): Promise<{
 // tac-sprint (W5 doorway) speeds, reading the rendered viewmodel luminance each
 // frame without pausing or settling the probe mid-sweep.
 export async function viewStrafeLighting(sceneLux: number): Promise<{
-  strafeMaxStepStops: number;
-  strafeStart: number;
-  strafeEnd: number;
-  strafeSettled: number;
-  sprintFirstStepStops: number;
-  sprintMaxStepStops: number;
-  sprintStart: number;
-  sprintEnd: number;
-  sprintSettled: number;
+  strafe: { start: number; firstStep: number; maxStep: number; settled: number };
+  sprint: { start: number; firstStep: number; maxStep: number; settled: number };
 }> {
   const e = window.__ENGINE__!,
     cam = e.camera,
@@ -53,7 +46,6 @@ export async function viewStrafeLighting(sceneLux: number): Promise<{
     render = e.ctx.get('render'),
     graph = render._graph!,
     pump = window.__PUMP__!;
-  const Y = (r: number, g: number, b: number): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
   const viewNits = async (): Promise<number> => {
     const rt = graph.viewPass.renderTarget,
       x0 = Math.floor(rt.width * 0.25),
@@ -70,7 +62,7 @@ export async function viewStrafeLighting(sceneLux: number): Promise<{
       count = 0;
     for (let i = 0; i < data.length; i += 4) {
       if (data[i + 3] < 0.9) continue;
-      const y = Y(data[i], data[i + 1], data[i + 2]);
+      const y = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
       if (!Number.isFinite(y) || y < 0) continue;
       sum += y;
       count++;
@@ -82,31 +74,34 @@ export async function viewStrafeLighting(sceneLux: number): Promise<{
     hour: number,
     steps: number,
     poseAt: (i: number) => void
-  ): Promise<{ values: number[]; settled: number }> => {
-    window.__APPLY_SHOT__!('weapon');
-    e.ctx.get('sky').setTimeOfDay(hour);
-    poseAt(0);
-    player.teleport(cam.position, cam.rotation);
-    vm.syncToCamera();
-    await pump(12);
-    const values: number[] = [];
-    for (let i = 0; i < steps; i++) {
+  ): Promise<{ start: number; firstStep: number; maxStep: number; settled: number }> => {
+    const move = (i: number): void => {
       poseAt(i);
       player.teleport(cam.position, cam.rotation);
       vm.syncToCamera();
+    };
+    window.__APPLY_SHOT__!('weapon');
+    e.ctx.get('sky').setTimeOfDay(hour);
+    move(0);
+    await pump(12);
+    let start = 0,
+      prev = 0,
+      firstStep = 0,
+      maxStep = 0;
+    for (let i = 0; i < steps; i++) {
+      move(i);
       await pump(1);
-      values.push(await viewNits());
+      const value = await viewNits();
+      if (i === 0) start = value;
+      else {
+        const step = Math.abs(Math.log2(Math.max(0.1, value) / Math.max(0.1, prev)));
+        if (i === 1) firstStep = step;
+        maxStep = Math.max(maxStep, step);
+      }
+      prev = value;
     }
     await pump(60);
-    return { values, settled: await viewNits() };
-  };
-  const stepStops = (a: number, b: number): number =>
-    Math.abs(Math.log2(Math.max(0.1, b) / Math.max(0.1, a)));
-  const maxStep = (values: number[]): number => {
-    let worst = 0;
-    for (let i = 1; i < values.length; i++)
-      worst = Math.max(worst, stepStops(values[i - 1], values[i]));
-    return worst;
+    return { start, firstStep, maxStep, settled: await viewNits() };
   };
 
   // Mark 005: continuous 4.2 m/s strafe across W2 storefront at 60 fps.
@@ -126,17 +121,7 @@ export async function viewStrafeLighting(sceneLux: number): Promise<{
     cam.lookAt(8.0, 1.45, 30.6);
   });
 
-  return {
-    strafeMaxStepStops: maxStep(strafe.values),
-    strafeStart: strafe.values[0],
-    strafeEnd: strafe.values.at(-1)!,
-    strafeSettled: strafe.settled,
-    sprintFirstStepStops: stepStops(sprint.values[0], sprint.values[1]),
-    sprintMaxStepStops: maxStep(sprint.values),
-    sprintStart: sprint.values[0],
-    sprintEnd: sprint.values.at(-1)!,
-    sprintSettled: sprint.settled,
-  };
+  return { strafe, sprint };
 }
 
 // Executed inside the Survival page. Measure scene-linear beauty for the sun

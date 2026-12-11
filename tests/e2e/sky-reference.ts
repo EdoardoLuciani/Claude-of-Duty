@@ -320,23 +320,23 @@ try {
           firstInside < 0.02 * outdoorView,
         `View probe crossed solid pier: ${JSON.stringify(wall)}`
       );
-      const motion = await page.evaluate(viewStrafeLighting, SCENE_LUX);
-      console.log('Foreground continuous strafe/sprint (nits & stops)', motion);
+      const { strafe, sprint } = await page.evaluate(viewStrafeLighting, SCENE_LUX);
+      console.log('Foreground continuous strafe/sprint (nits & stops)', { strafe, sprint });
       assert(
-        motion.strafeStart > 1.5 * motion.strafeSettled && motion.strafeSettled > 1,
-        `W2 strafe must span distinct light levels: ${JSON.stringify(motion)}`
+        strafe.start > 1.5 * strafe.settled && strafe.settled > 1,
+        `W2 strafe must span distinct light levels: ${JSON.stringify(strafe)}`
       );
       assert(
-        motion.strafeMaxStepStops < 0.3,
-        `W2 continuous strafe jumped too abruptly: ${motion.strafeMaxStepStops} stops`
+        strafe.maxStep < 0.3,
+        `W2 continuous strafe jumped too abruptly: ${strafe.maxStep} stops`
       );
       assert(
-        motion.sprintStart > 8 * motion.sprintSettled && motion.sprintSettled > 5,
-        `W5 doorway sprint must transition from street to interior: ${JSON.stringify(motion)}`
+        sprint.start > 8 * sprint.settled && sprint.settled > 5,
+        `W5 doorway sprint must transition from street to interior: ${JSON.stringify(sprint)}`
       );
       assert(
-        motion.sprintFirstStepStops < 0.12 && motion.sprintMaxStepStops < 0.35,
-        `W5 doorway sprint popped or fell back to baked air: ${JSON.stringify(motion)}`
+        sprint.firstStep < 0.12 && sprint.maxStep < 0.35,
+        `W5 doorway sprint popped or fell back to baked air: ${JSON.stringify(sprint)}`
       );
     }
     // Memoize expensive reference paths, never the renderer under test. Changes to
