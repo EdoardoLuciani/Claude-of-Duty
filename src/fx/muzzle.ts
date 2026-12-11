@@ -47,6 +47,7 @@ type MuzzleFx = Pick<
   | 'emitLit'
   | 'emitViewLit'
   | 'lights'
+  | 'render'
   | 'viewFlash'
   | '_fromView'
   | 'haze'
@@ -110,6 +111,10 @@ const FLASH_PEAK_CD = 200_000 * 0.25 ** 2;
 const FLASH_HIDER = 0.96;
 // Judged sprite-only share: the shooter sees the flame end-on, behind the bore.
 const REAR_VIEW = 0.29;
+// Photosensitive safety, not physics: dark-adapted, a real flash floods the whole frame, and
+// automatic fire repeats it far above 3 Hz. Cap the player's flash intensity times the camera
+// gain (its displayed brightness); daylight sits orders of magnitude below the cap.
+const FLASH_DISPLAY_LIMIT = 30;
 // Model the narrow spike inside the visible window, not five milliseconds at peak.
 // The decay time and emitting area are VFX approximations, not measured flame properties.
 const FLASH_EFOLD = 0.00045;
@@ -209,10 +214,14 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   // Approximate averaging a brief pulse over the frame. At low FPS, the
   // displayed frame persists longer, so show less glare rather than more.
   const shutter = fx.ctx.time.dt;
-  const exposure =
-    view && shutter > 0
-      ? (-Math.expm1(-Math.min(shutter, VIEW_FLASH_TIME) / FLASH_EFOLD) * FLASH_EFOLD) / shutter
-      : 1;
+  const classCd = (prof.light / MUZZLE_PROFILES.rifle.light) * FLASH_PEAK_CD * FLASH_HIDER;
+  const displayed = (classCd / SCENE_LUX) * (fx.render?.cameraGain ?? 1);
+  const exposure = view
+    ? Math.min(1, FLASH_DISPLAY_LIMIT / displayed) *
+      (shutter > 0
+        ? (-Math.expm1(-Math.min(shutter, VIEW_FLASH_TIME) / FLASH_EFOLD) * FLASH_EFOLD) / shutter
+        : 1)
+    : 1;
   const lightGain = gain * (o.light ?? 1) * exposure;
   // Scale enemy embers with flash gain instead of retaining player-strength streaks.
   const emberGain = 0.22 + 0.78 * Math.min(1, gain);
@@ -246,7 +255,6 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
       (HEART_AMP * coreY * HEART_AT_BIRTH ** 2 + CROWN_AMP * crownY * CROWN_AT_BIRTH ** 2) +
       ports * LOBE_COVERAGE * VIEW_LOBE_INTENSITY * crownY * LOBE_AT_BIRTH ** 2 +
       STREAK_COVERAGE * VIEW_JET_AMP * JET_Y * jet ** 2 * (1 + JET_STRETCH * prof.jet * JET_SPEED));
-  const classCd = (prof.light / MUZZLE_PROFILES.rifle.light) * FLASH_PEAK_CD * FLASH_HIDER;
   const flameGain =
     gain * exposure * (view ? (REAR_VIEW * classCd) / (unitCd * ADDITIVE_LUMINANCE_UNIT) : 1);
   blackbody(C2, 2200); // the shredding, burnt-out lobe tips

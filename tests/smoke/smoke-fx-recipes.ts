@@ -35,9 +35,11 @@ atlas.dispose();
 // For the same sub-frame shot, doubling the shutter interval halves both the
 // emitted luminance and the spill. In particular, the bright heart is no exception.
 // Suppressed rifles emit less luminous intensity and spill than unsuppressed ones.
+// Dark-adapted, the displayed flash is capped: a doubled camera gain halves every layer.
 function pulse(
   dt: number,
-  weapon?: { suppressed?: boolean }
+  weapon?: { suppressed?: boolean },
+  cameraGain?: number
 ): { amplitudes: number[]; spriteFlux: number } {
   const ctx = createTestContext();
   ctx.time.dt = dt;
@@ -50,6 +52,10 @@ function pulse(
       rng: ctx.rng,
       pScale: 1,
       lights,
+      render:
+        cameraGain === undefined
+          ? null
+          : fixture<NonNullable<Parameters<typeof muzzleFlash>[0]['render']>>({ cameraGain }),
       emitViewAdd: (s): number => {
         spriteFlux += s.i0 * s.size0 * s.size0;
         return amplitudes.push(s.i0);
@@ -74,6 +80,12 @@ assert.equal(nominal.amplitudes.length, long.amplitudes.length);
 nominal.amplitudes.forEach((v, i): void => {
   assert(v > 0);
   assert.equal(v, 2 * long.amplitudes[i]);
+});
+assert.deepEqual(pulse(1 / 60, undefined, 0.3).amplitudes, nominal.amplitudes, 'daylight uncapped');
+const night = pulse(1 / 60, undefined, 20_000).amplitudes;
+pulse(1 / 60, undefined, 40_000).amplitudes.forEach((v, i): void => {
+  assert(night[i] < nominal.amplitudes[i]);
+  assert.equal(2 * v, night[i]);
 });
 const suppressed = pulse(1 / 60, { suppressed: true });
 assert(
