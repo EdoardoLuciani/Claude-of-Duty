@@ -109,9 +109,6 @@ const FLASH_PEAK_CD = 3_500;
 // Model the narrow spike inside the visible window, not five milliseconds at peak.
 // The decay time and emitting area are VFX approximations, not measured flame properties.
 const FLASH_EFOLD = 0.00045;
-// Visual temporal integration floor (Bloch's law): brief impulses integrate over ~50 ms
-// in human vision, independent of high display refresh rates.
-const MIN_INTEGRATION_TIME = 0.05;
 // Flame layer recipe shared by the spawns and the first-person candela budget below.
 const HEART_SIZE = 0.036,
   HEART_END = 0.056,
@@ -205,13 +202,12 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   const gain = (o.intensity ?? 1) * (0.86 + rng.float() * 0.28); // shot-to-shot
   const view = o.view === true;
   const look = view ? VIEW : WORLD;
-  // Approximate averaging a brief pulse over the eye's integration window (or a slower frame).
-  // Flooring at MIN_INTEGRATION_TIME keeps 60/120/180+ FPS consistent while low FPS stays dimmer.
+  // Approximate averaging a brief pulse over the frame. At low FPS, the
+  // displayed frame persists longer, so show less glare rather than more.
   const shutter = fx.ctx.time.dt;
-  const integration = Math.max(shutter, MIN_INTEGRATION_TIME);
   const exposure =
     view && shutter > 0
-      ? (-Math.expm1(-Math.min(shutter, VIEW_FLASH_TIME) / FLASH_EFOLD) * FLASH_EFOLD) / integration
+      ? (-Math.expm1(-Math.min(shutter, VIEW_FLASH_TIME) / FLASH_EFOLD) * FLASH_EFOLD) / shutter
       : 1;
   const lightGain = gain * (o.light ?? 1) * exposure;
   // Scale enemy embers with flash gain instead of retaining player-strength streaks.
