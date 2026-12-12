@@ -78,6 +78,10 @@ export interface PipelineOptions {
   afterDepth?: (() => void) | null;
 }
 
+/** Previous-frame clip position of a world point, for POM velocity. */
+const prevClip = (p: Node<'vec3'>): Node<'vec4'> =>
+  velocity.previousProjectionMatrix.mul(velocity.previousCameraViewMatrix.mul(vec4(p, 1)));
+
 /**
  * WebGPU frame graph shared by production gameplay and isolated GPU probes.
  * World and first-person
@@ -223,12 +227,8 @@ export function createWorldViewPipeline(
       // Virtual relief point lies on the current view ray (unchanged current NDC),
       // so the parallax correction is the difference in previous-frame NDC.
       const rayDir = normalize(positionWorld.sub(cameraPosition));
-      const prevGeom = velocity.previousProjectionMatrix.mul(
-        velocity.previousCameraViewMatrix.mul(vec4(positionWorld, 1))
-      );
-      const prevPom = velocity.previousProjectionMatrix.mul(
-        velocity.previousCameraViewMatrix.mul(vec4(positionWorld.add(rayDir.mul(offset)), 1))
-      );
+      const prevGeom = prevClip(positionWorld);
+      const prevPom = prevClip(positionWorld.add(rayDir.mul(offset)));
       const valid = prevGeom.w.greaterThan(0.0001).and(prevPom.w.greaterThan(0.0001));
       const delta = prevGeom.xy.div(prevGeom.w).sub(prevPom.xy.div(prevPom.w));
       return velocity.toVec2().add(select(valid, delta, vec2(0)));

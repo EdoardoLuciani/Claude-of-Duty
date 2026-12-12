@@ -60,6 +60,7 @@ import {
 import type { Node, PhysicalLightingModel, Texture } from 'three/webgpu';
 import type { ConstNode, JoinNode, NormalMapNode, VarNode, VertexColorNode } from 'three/webgpu';
 
+import { isRecord } from '../core/guards.ts';
 import { hash11 } from './noise-tsl.ts';
 
 // Three adds shader-node fields to its base parameters; the surface system owns those inputs.
@@ -149,10 +150,7 @@ const tint = (hex: number | string): ConstNode<'vec3', Vector3> => {
 // Keep the display texture footprint when temporal reconstruction shades fewer
 // world pixels. No sampler change in the view or no-AA path.
 const worldMipBias = (context: NodeBuilder['context']): Node<'float'> | null =>
-  context &&
-  typeof context === 'object' &&
-  'worldMipBias' in context &&
-  context.worldMipBias instanceof UniformNode
+  isRecord(context) && context.worldMipBias instanceof UniformNode
     ? context.worldMipBias.toFloat()
     : null;
 function sample(map: Texture | TextureNode, coords: Node<'vec2'>, layer?: number): Node<'vec4'> {
