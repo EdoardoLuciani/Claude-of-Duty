@@ -29,7 +29,6 @@ import {
 import { Light, SpotLight } from 'three/webgpu';
 import { UniformNode } from 'three/webgpu';
 import type { Renderer, Node } from 'three/webgpu';
-import type { PassNode } from 'three/webgpu';
 
 import type { SystemId, EngineContext } from '../core/context.ts';
 import { clamp01 } from '../core/math.ts';
@@ -477,10 +476,6 @@ export class RenderSystem {
           },
         ] as const
     );
-    const passFlags = [graph.prePass, graph.worldPass, graph.viewPass].map(
-      (pass): readonly [PassNode, boolean, boolean] =>
-        [pass, pass.opaque, pass.transparent] as const
-    );
     // compileAsync() uses a different nested render-context key. Exercise the
     // native graph without any world/view geometry, simulation or RNG.
     for (const scene of [this.ctx.scene, this.ctx.viewScene])
@@ -519,14 +514,6 @@ export class RenderSystem {
       // the jitter sequence. Native pipelines compile in parallel meanwhile.
       await compilePipelinesAsync(this.renderer, async (): Promise<void> => {
         for (let i = 0; i < 2; i++) {
-          // Prime pipeline/TAA callbacks before any scene shader is built. Its
-          // velocity node must already reference the unjittered projection.
-          if (i === 0) for (const [pass] of passFlags) pass.opaque = pass.transparent = false;
-          else
-            for (const [pass, opaque, transparent] of passFlags) {
-              pass.opaque = opaque;
-              pass.transparent = transparent;
-            }
           await warmFrame(
             (): void => graph.render(),
             this._warmAbort.signal,
@@ -539,10 +526,6 @@ export class RenderSystem {
       if (!this._disposing) this.ctx.engine.fail('render', 'prewarm', error);
       throw error;
     } finally {
-      for (const [pass, opaque, transparent] of passFlags) {
-        pass.opaque = opaque;
-        pass.transparent = transparent;
-      }
       for (const [object, visible, culled, mask] of saved) {
         object.visible = visible;
         object.frustumCulled = culled;
