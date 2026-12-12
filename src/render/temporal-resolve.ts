@@ -44,7 +44,7 @@ fn sameSurface(z: f32, prevZ: f32, rayScale: f32, shift: f32) -> bool {
 
 export const unpackSurfaceZ = wgslFn(
   `fn unpackSurfaceZ(a: f32) -> f32 {
-  return max(0.0, surfaceZ(a));
+  return surfaceZ(a);
 }`,
   [metadata]
 );
@@ -355,9 +355,7 @@ const resolve = wgslFn(
   let offsets = array<vec2i, 4>(vec2i(-1, 0), vec2i(1, 0), vec2i(0, -1), vec2i(0, 1));
   var correspondence = 1.0;
   var zOut = z;
-  var hMin = point.rgb;
-  var hMax = point.rgb;
-  var hasHBounds = false;
+  var rescued = false;
   if (!resolvedEdge && !sameSurface(z, prevZ, ray.w, eyeShift)) {
     // Coverage can change under jitter without a disocclusion: reuse history if
     // the old surface touches the 4-neighbour guide footprint at matching motion;
@@ -376,25 +374,19 @@ const resolve = wgslFn(
       }
     }
     if (!guideHit && still > 0.0) {
-      hasHBounds = true;
       var hit = 0u;
       for (var k = 0; k < 4; k++) {
-        let t1 = textureLoad(hist, clamp(hIdx + offsets[k], vec2i(0), dstMax), 0);
-        hMin = min(hMin, t1.rgb);
-        hMax = max(hMax, t1.rgb);
-        var m = sameSurface(z, surfaceZ(t1.a), ray.w, eyeShift);
+        let z1 = surfaceZ(textureLoad(hist, clamp(hIdx + offsets[k], vec2i(0), dstMax), 0).a);
+        var m = sameSurface(z, z1, ray.w, eyeShift);
         if (corStep > 1) {
-          let t2 = textureLoad(hist, clamp(hIdx + offsets[k] * corStep, vec2i(0), dstMax), 0);
-          hMin = min(hMin, t2.rgb);
-          hMax = max(hMax, t2.rgb);
-          m = m || sameSurface(z, surfaceZ(t2.a), ray.w, eyeShift);
+          let z2 = surfaceZ(textureLoad(hist, clamp(hIdx + offsets[k] * corStep, vec2i(0), dstMax), 0).a);
+          m = m || sameSurface(z, z2, ray.w, eyeShift);
         }
         if (m) { hit |= 1u << u32(k); }
       }
       let closer = z > 0.0 && (prevZ == 0.0 || z < prevZ);
-      if (select((hit & 3u) == 3u || (hit & 12u) == 12u, hit != 0u, closer)) {
-        correspondence = still;
-      }
+      rescued = select((hit & 3u) == 3u || (hit & 12u) == 12u, hit != 0u, closer);
+      if (rescued) { correspondence = still; }
     }
     if (correspondence <= 0.0) {
       return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
@@ -497,18 +489,19 @@ const resolve = wgslFn(
   // with real local contrast (protects thin jittered edges without trailing area
   // lighting changes like muzzle-flash spill or moving shadows on static geometry).
   var histAgree = 0.0;
-  if (still > 0.0 && hdrGuard < 1.0 && (ghost > 0.01 || agree1x < 0.99)) {
-    if (!hasHBounds) {
-      let hStep = select(max(1, i32(round(0.75 * max(invScale.x, invScale.y)))), corStep, edgeCell);
-      for (var k = 0; k < 4; k++) {
-        let n1 = textureLoad(hist, clamp(hIdx + offsets[k], vec2i(0), dstMax), 0).rgb;
-        hMin = min(hMin, n1);
-        hMax = max(hMax, n1);
-        if (hStep > 1) {
-          let n2 = textureLoad(hist, clamp(hIdx + offsets[k] * hStep, vec2i(0), dstMax), 0).rgb;
-          hMin = min(hMin, n2);
-          hMax = max(hMax, n2);
-        }
+  if (still > 0.0 && hdrGuard < 1.0 && agree1x < 0.99) {
+    // Rescued pixels bound colour over the footprint their depth matched in.
+    let hStep = select(max(1, i32(round(0.75 * max(invScale.x, invScale.y)))), corStep, edgeCell || rescued);
+    var hMin = point.rgb;
+    var hMax = point.rgb;
+    for (var k = 0; k < 4; k++) {
+      let n1 = textureLoad(hist, clamp(hIdx + offsets[k], vec2i(0), dstMax), 0).rgb;
+      hMin = min(hMin, n1);
+      hMax = max(hMax, n1);
+      if (hStep > 1) {
+        let n2 = textureLoad(hist, clamp(hIdx + offsets[k] * hStep, vec2i(0), dstMax), 0).rgb;
+        hMin = min(hMin, n2);
+        hMax = max(hMax, n2);
       }
     }
     let hDiff = (hMax - hMin) * phase.z;
