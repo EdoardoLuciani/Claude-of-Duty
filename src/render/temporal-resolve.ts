@@ -427,11 +427,14 @@ const resolve = wgslFn(
   // 2x2 depth-gated adjoint back-projection of the low-res forward residuals.
   // Compact-support SR kernel (cutoff at 1 display px) avoids cross-pixel bleed
   // at native 100% while seamlessly combining same-surface sub-native samples;
-  // outlier-damped bilinear DC average tracks lighting drift without HDR spikes.
-  var resSrSum = vec3f(0.0);
+  // when unhit, bilinear weight tracks lighting drift without HDR spikes.
+  let wDisp = srWeight(sDisp);
+  let inBox = wDisp.x;
+  let wNearest = wDisp.y;
+  let dcScale = (1.0 - wNearest) * 0.6;
+  var resSum = vec3f(0.0);
+  var wSum = 0.0;
   var wSrSum = 0.0;
-  var resDcSum = vec3f(0.0);
-  var wDcSum = 0.0;
   var errSum = 0.0;
   var wErrSum = 0.0;
   var gNum = vec2f(0.0);
@@ -447,12 +450,11 @@ const resolve = wgslFn(
       let wClean = 1.0 / (1.0 + excessErr * excessErr);
       let wkSr = wk.y * mix(wClean, 1.0, wk.x);
       let bil = select(1.0 - frac.x, frac.x, (k & 1) == 1) * select(1.0 - frac.y, frac.y, k >= 2);
-      let wkBil = bil * wClean;
-      resSrSum += rk.rgb * wkSr;
+      let w = wkSr + dcScale * bil * wClean;
+      let wErr = wk.y + dcScale * bil;
+      resSum += rk.rgb * w;
+      wSum += w;
       wSrSum += wkSr;
-      resDcSum += rk.rgb * wkBil;
-      wDcSum += wkBil;
-      let wErr = wk.y + 0.02 * bil;
       errSum += rk.a * wErr;
       wErrSum += wErr;
       gNum += (wkSr * luma(rk.rgb)) * sk;
@@ -463,19 +465,13 @@ const resolve = wgslFn(
 
   let hasRes = wErrSum > 0.0001;
   let wSrEff = min(wSrSum, 1.0);
-  let resSr = select(vec3f(0.0), resSrSum / wSrSum, wSrSum > 0.0001);
-  let resDc = select(vec3f(0.0), resDcSum / wDcSum, wDcSum > 0.0001);
+  let wMove = min(wSum, 1.0);
+  let resMove = select(vec3f(0.0), resSum / wSum, wSum > 0.0001);
   let locusErr = select(1.0, errSum / wErrSum, hasRes);
   let hY = luma(h);
   let trailExcess = (1.0 - still) * smoothstep(2.0, 4.0, hY / max(hiY, 0.01));
-  // Only unlock history outside [lo, hi] when the 2x2 low-pass DC residual does
-  // not mirror the out-of-bounds offset (protects HF peaks while clamping DC lag).
-  let padIn = vec3f(0.002) + (hi - lo) * 0.08;
-  let errOut = maxc(abs(h - rect1x));
-  let errDc = maxc(max(abs(resDc) - padIn, vec3f(0.0)));
-  let peakSupport = mix(1.0 - smoothstep(0.25, 0.75, errDc / max(errOut, 0.0001)), 1.0, still);
   // No residual: locusErr = 1 zeroes locusAgree.
-  let locusAgree = (1.0 - smoothstep(0.20, 0.50, locusErr)) * (1.0 - trailExcess) * peakSupport;
+  let locusAgree = (1.0 - smoothstep(0.20, 0.50, locusErr)) * (1.0 - trailExcess);
   let agreeJet = max(agree1x, locusAgree);
 
   // Reciprocal 4K history agreement: only relax rejection while still when the
@@ -511,12 +507,6 @@ const resolve = wgslFn(
   let confidence = min(oldMass, mix(5.0, 15.0, still)) * effAgree * correspondence;
   let retained = confidence * (1.0 + area * still * smoothstep(8.0, 15.0, confidence));
 
-  let wDisp = srWeight(sDisp);
-  let inBox = wDisp.x;
-  let wNearest = wDisp.y;
-  let wDcEff = select(0.0, (1.0 - wSrEff) * 0.6 * smoothstep(1.5, 4.0, oldMass), wDcSum > 0.0001);
-  let wMove = wSrEff + wDcEff;
-  let resMove = select(vec3f(0.0), (resSr * wSrEff + resDc * wDcEff) / wMove, wMove > 0.0001);
   let wBp = mix(wMove, inBox, still);
 
   let unlock = max(locusAgree, stillTrust) * (1.0 - hdrGuard);
