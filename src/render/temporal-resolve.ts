@@ -175,11 +175,8 @@ fn historyRound(value: vec3f, u: f32) -> vec3f {
 }
 // Without usable history, seed from the current frame alone.
 fn seed(beauty: texture_2d<f32>, linear: sampler, p: vec2f, invIn: vec2f,
-  upscaling: bool, lo: vec3f, hi: vec3f, z: f32) -> vec4f {
-  if (upscaling) {
-    return vec4f(clamp(cubicCross(beauty, linear, p, invIn), lo, hi), packSurface(z, 1));
-  }
-  return vec4f(textureSampleLevel(beauty, linear, (p + 0.5) * invIn, 0).rgb, packSurface(z, 1));
+  lo: vec3f, hi: vec3f, z: f32) -> vec4f {
+  return vec4f(clamp(textureSampleLevel(beauty, linear, (p + 0.5) * invIn, 0).rgb, lo, hi), packSurface(z, 1));
 }
 `);
 
@@ -262,7 +259,6 @@ const resolve = wgslFn(
   }
 
   let area = scale.x * scale.y;
-  let upscaling = area < 0.999;
   let dstDim = vec2i(textureDimensions(hist));
   let dstSize = vec2f(dstDim);
   let dstMax = dstDim - vec2i(1);
@@ -329,7 +325,7 @@ const resolve = wgslFn(
   *jet = pack2x16float(vec2f(rY - lY, bY - tY) * (0.5 * scale) * (1.0 - hdrWeight(hiY)));
 
   if (phase.w == 0.0) {
-    return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
+    return seed(beauty, linear, p, invIn, lo, hi, z);
   }
 
   // A resolved edge already matched history at prev.
@@ -337,7 +333,7 @@ const resolve = wgslFn(
   if (!resolvedEdge) {
     prev = reproject(motion, at, uv, z, ray);
     if (prev.x < 0.0) {
-      return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
+      return seed(beauty, linear, p, invIn, lo, hi, z);
     }
   }
 
@@ -385,7 +381,7 @@ const resolve = wgslFn(
       if (rescued) { correspondence = still; }
     }
     if (correspondence <= 0.0) {
-      return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
+      return seed(beauty, linear, p, invIn, lo, hi, z);
     }
     // Hold 4K surface depth across off-centre jitter misses while still so
     // downstream fog does not toggle near/far haze on every jitter phase.
