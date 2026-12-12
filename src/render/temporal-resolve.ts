@@ -323,6 +323,7 @@ const resolve = wgslFn(
   let travel = length((prev - uv) * dstSize);
   let still = 1.0 - smoothstep(0.02, 1.5, travel);
   let offsets = array<vec2i, 4>(vec2i(-1, 0), vec2i(1, 0), vec2i(0, -1), vec2i(0, 1));
+  let histStep = i32(round(0.75 * max(invScale.x, invScale.y)));
   var correspondence = 1.0;
   var zOut = z;
   if (!sameSurface(z, prevZ, ray.w, eyeShift)) {
@@ -343,13 +344,12 @@ const resolve = wgslFn(
       }
     }
     if (!guideHit && still > 0.0) {
-      let corStep = i32(ceil(max(invScale.x, invScale.y)));
       var hit = 0u;
       for (var k = 0; k < 4; k++) {
         let z1 = surfaceZ(textureLoad(hist, clamp(hIdx + offsets[k], vec2i(0), dstMax), 0).a);
         var m = sameSurface(z, z1, ray.w, eyeShift);
-        if (corStep > 1) {
-          let z2 = surfaceZ(textureLoad(hist, clamp(hIdx + offsets[k] * corStep, vec2i(0), dstMax), 0).a);
+        if (histStep > 1) {
+          let z2 = surfaceZ(textureLoad(hist, clamp(hIdx + offsets[k] * histStep, vec2i(0), dstMax), 0).a);
           m = m || sameSurface(z, z2, ray.w, eyeShift);
         }
         if (m) { hit |= 1u << u32(k); }
@@ -445,15 +445,14 @@ const resolve = wgslFn(
   // agree1x >= 0.99 already saturates agreement, so skip the history loads there.
   var histAgree = 0.0;
   if (still > 0.0 && hdrGuard < 1.0 && agree1x < 0.99) {
-    let hStep = i32(round(0.75 * max(invScale.x, invScale.y)));
     var hMin = point.rgb;
     var hMax = point.rgb;
     for (var k = 0; k < 4; k++) {
       let n1 = textureLoad(hist, clamp(hIdx + offsets[k], vec2i(0), dstMax), 0).rgb;
       hMin = min(hMin, n1);
       hMax = max(hMax, n1);
-      if (hStep > 1) {
-        let n2 = textureLoad(hist, clamp(hIdx + offsets[k] * hStep, vec2i(0), dstMax), 0).rgb;
+      if (histStep > 1) {
+        let n2 = textureLoad(hist, clamp(hIdx + offsets[k] * histStep, vec2i(0), dstMax), 0).rgb;
         hMin = min(hMin, n2);
         hMax = max(hMax, n2);
       }
