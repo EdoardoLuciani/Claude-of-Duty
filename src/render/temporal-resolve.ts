@@ -342,12 +342,15 @@ const resolve = wgslFn(
   let hIdx = clamp(vec2i(hpos), vec2i(0), dstMax);
   let point = textureLoad(hist, hIdx, 0);
   let prevZ = surfaceZ(point.a);
+  let travel = length((prev - uv) * dstSize);
+  let still = 1.0 - smoothstep(0.02, 1.5, travel);
   var correspondence = 1.0;
+  var depthGated = edgeCell;
   if (!resolvedEdge && !sameSurface(z, prevZ, ray.w, eyeShift)) {
-    // Coverage can change under jitter without a disocclusion. Reuse that
-    // mixed pixel only if the old surface still touches the footprint AND
-    // both surfaces trace back to nearly the same display pixel. Unlike a
-    // static-camera exception this still rejects an independently moving edge.
+    // Coverage can change under jitter without a disocclusion: reuse history if
+    // the old surface touches the 4-neighbour guide footprint at matching motion,
+    // or (while nearly still) if the new depth already bordered this pixel in
+    // 4K history or this sub-native pixel had no direct sample hit.
     let offsets = array<vec2i, 4>(vec2i(-1, 0), vec2i(1, 0), vec2i(0, -1), vec2i(0, 1));
     correspondence = 0.0;
     for (var k = 0; k < 4; k++) {
@@ -358,15 +361,29 @@ const resolve = wgslFn(
         correspondence = 1.0 - smoothstep(0.25, 1.5, length((alt - prev) * dstSize));
         break;
       }
+      if (still > 0.0) {
+        let hn = clamp(hIdx + offsets[k], vec2i(0), dstMax);
+        if (sameSurface(z, surfaceZ(textureLoad(hist, hn, 0).a), ray.w, eyeShift)) {
+          correspondence = max(correspondence, still);
+        }
+      }
+    }
+    if (correspondence <= 0.0 && !directHit && still > 0.0) {
+      correspondence = 0.85 * still;
     }
     if (correspondence <= 0.0) {
       return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
+    }
+    // An unhit sub-native pixel rescued while still keeps its 4K surface depth
+    // so surrounding background samples don't overwrite a thin object.
+    if (!directHit && still > 0.0) {
+      z = select(max(0.001, (prevZ - eyeShift) / max(ray.w, 0.0001)), 0.0, prevZ == 0.0);
+      depthGated = true;
     }
   }
 
   let hdrGuard = hdrWeight(max(hiY, luma(point.rgb) * phase.z));
 
-  let travel = length((prev - uv) * dstSize);
   var h = point.rgb;
   var gPrev = vec2f(0.0);
   if (travel <= 0.015) {
@@ -388,7 +405,6 @@ const resolve = wgslFn(
   let gLim = max(hiY - loY, 0.005) * 2.5;
   let gClamped = clamp(gPrev, vec2f(-gLim), vec2f(gLim));
   let sDisp = -delta * invScale;
-  let still = 1.0 - smoothstep(0.02, 1.5, travel);
 
   // 1x neighborhood rectification for HDR emitters and ghost fallback.
   let pad = (0.002 + min(c, hi - lo) * 0.08) * (oldMass / 15.0);
@@ -412,7 +428,7 @@ const resolve = wgslFn(
   if (hdrGuard < 1.0) {
     for (var k = 0; k < 4; k++) {
       let rk = textureLoad(residual, iCell[k], 0);
-      if (rk.a < 0.0 || (edgeCell && !sameSurface(z, zCell[k], 1.0, 0.0))) { continue; }
+      if (rk.a < 0.0 || (depthGated && !sameSurface(z, zCell[k], 1.0, 0.0))) { continue; }
       let sk = (vec2f(iCell[k]) - p) * invScale;
       let wk = srWeight(sk);
       let excessErr = max(0.0, rk.a - 0.6);
@@ -452,8 +468,10 @@ const resolve = wgslFn(
   let agreeJet = max(agree1x, locusAgree);
   let ghost = 1.0 - agreeJet;
 
+  let stillTrust = still * (1.0 - hdrGuard);
   let agreement = mix(agreeJet, agree1x, hdrGuard);
-  let confidence = min(oldMass, mix(5.0, 15.0, still)) * agreement * correspondence;
+  let effAgree = mix(agreement, mix(0.75, 1.0, agreement), stillTrust);
+  let confidence = min(oldMass, mix(5.0, 15.0, still)) * effAgree * correspondence;
   let retained = confidence * (1.0 + area * still * smoothstep(8.0, 15.0, confidence));
 
   let wDisp = srWeight(sDisp);
@@ -464,15 +482,15 @@ const resolve = wgslFn(
   let resMove = select(vec3f(0.0), (resSr * wSrEff + resDc * wDcEff) / wMove, wMove > 0.0001);
   let wBp = mix(wMove, inBox, still);
 
-  let unlock = locusAgree * (1.0 - hdrGuard);
+  let unlock = max(locusAgree, still) * (1.0 - hdrGuard);
   let hBase = mix(rect1x, h, unlock);
   let shift = hBase - h;
   let resBp = mix(resMove - shift, c - hBase, still * inBox);
   let hBp = max(vec3f(0.0), hBase + resBp * (wBp / max(retained + wBp, 0.0001)));
 
-  let wFall = max(mix(wNearest, inBox, still), max(ghost, 1.0 - agree1x));
+  let wFall = max(mix(wNearest, inBox, still), max(ghost, 1.0 - agree1x) * (1.0 - stillTrust));
   let obsFall = mix(obs, c, still * inBox);
-  let hFallback = (rect1x * retained + obsFall * wFall) / max(retained + wFall, 0.0001);
+  let hFallback = (hBase * retained + obsFall * wFall) / max(retained + wFall, 0.0001);
 
   let trust = select(0.0, (1.0 - ghost) * (1.0 - hdrGuard), hasRes);
   let result = mix(hFallback, hBp, trust);
