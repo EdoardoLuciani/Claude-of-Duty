@@ -42,6 +42,13 @@ fn sameSurface(z: f32, prevZ: f32, rayScale: f32, shift: f32) -> bool {
 }
 `);
 
+export const unpackSurfaceZ = wgslFn(
+  `fn unpackSurfaceZ(a: f32) -> f32 {
+  return max(0.0, surfaceZ(a));
+}`,
+  [metadata]
+);
+
 // Luma 1-jet history: stores (gx, gy) in 32-bit r32uint (pack2x16float, 4 B/px,
 // 64 MiB at 4K) and reprojects both luma and its spatial gradient via 2D bicubic
 // Hermite with cell-estimated twist f_xy over a 2x2 texel block (4 loads each).
@@ -346,6 +353,7 @@ const resolve = wgslFn(
   let still = 1.0 - smoothstep(0.02, 1.5, travel);
   var correspondence = 1.0;
   var depthGated = edgeCell;
+  var zOut = z;
   if (!resolvedEdge && !sameSurface(z, prevZ, ray.w, eyeShift)) {
     // Coverage can change under jitter without a disocclusion: reuse history if
     // the old surface touches the 4-neighbour guide footprint at matching motion,
@@ -374,11 +382,16 @@ const resolve = wgslFn(
     if (correspondence <= 0.0) {
       return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
     }
-    // An unhit sub-native pixel rescued while still keeps its 4K surface depth
-    // so surrounding background samples don't overwrite a thin object.
+    // Keep 4K surface depth stable across off-centre jitter misses while still
+    // (stops downstream fog from toggling near/far haze on every jitter phase);
+    // unhit sub-native pixels also depth-gate surrounding background samples.
+    let prevZCur = select(max(0.001, (prevZ - eyeShift) / max(ray.w, 0.0001)), 0.0, prevZ == 0.0);
     if (!directHit && still > 0.0) {
-      z = select(max(0.001, (prevZ - eyeShift) / max(ray.w, 0.0001)), 0.0, prevZ == 0.0);
+      z = prevZCur;
+      zOut = prevZCur;
       depthGated = true;
+    } else if (still > 0.5 && max(abs(delta.x), abs(delta.y)) > 0.25) {
+      zOut = prevZCur;
     }
   }
 
@@ -503,7 +516,7 @@ const resolve = wgslFn(
 
   let massHit = mix(select(wNearest, mix(wSrEff, wNearest, hdrGuard), hasRes), inBox, still);
   let u = fract(f32(((pixel.x * 73u) ^ (pixel.y * 151u)) & 255u) / 256.0 + phase.y + 0.5);
-  return vec4f(historyRound(result, u), packSurface(z, confidence + select(0.0, 1.0, u < massHit)));
+  return vec4f(historyRound(result, u), packSurface(zOut, confidence + select(0.0, 1.0, u < massHit)));
 }`,
   [metadata, resample]
 );

@@ -21,6 +21,7 @@ import type { Node } from 'three/webgpu';
 import type { TextureNode } from 'three/webgpu';
 
 import type { VolumetricBuildOptions } from '../sky/volumetrics.ts';
+import { unpackSurfaceZ } from './temporal-resolve.ts';
 
 type FogBuilder = (inputs: VolumetricBuildOptions) => Node<'vec3'> | Node<'vec4'>;
 /** Relative depth difference at which a half-resolution sample's weight halves;
@@ -35,7 +36,7 @@ const SKY_DEPTH = 1e9;
  * texture directly so haze does not materialize an extra identity RTT. */
 export function createFogCompute(
   fog: FogBuilder,
-  inputs: VolumetricBuildOptions & { depth: TextureNode }
+  inputs: VolumetricBuildOptions & { depth: TextureNode; resolvedSurface?: TextureNode }
 ): {
   computeNodes: readonly [ComputeNode, ComputeNode];
   textureNode: TextureNode;
@@ -119,7 +120,12 @@ export function createFogCompute(
     If(globalId.x.lessThan(size.x.toUint()).and(globalId.y.lessThan(size.y.toUint())), (): void => {
       // Match fragment pixel centres.
       const coordinate = globalId.xy.toVec2().add(0.5);
-      const pixelDepth = depth.sample(coordinate.div(size)).r.toVar();
+      const texelColor = inputs.resolvedSurface
+        ? textureLoad(inputs.resolvedSurface, ivec2(globalId.xy)).toVar()
+        : null;
+      const pixelDepth = (
+        texelColor ? unpackSurfaceZ(texelColor.a).toFloat() : depth.sample(coordinate.div(size)).r
+      ).toVar();
       // Bilinear footprint over the four nearest half-resolution texels, reweighted
       // by depth similarity. Sky samples (depth 0) carry no weight; the pixel's own
       // texel is geometry whenever the pixel is, so a fogged pixel's weight is nonzero.
@@ -148,6 +154,7 @@ export function createFogCompute(
       }
       const color = fog({
         ...inputs,
+        color: texelColor ?? inputs.color,
         depth: pixelDepth,
         uv: coordinate.div(size),
         inscatter: sum.div(weight),
