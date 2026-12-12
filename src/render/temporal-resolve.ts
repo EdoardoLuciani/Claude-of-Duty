@@ -264,9 +264,9 @@ const resolve = wgslFn(
   let dstMax = dstDim - vec2i(1);
   let ray = skyToPrev * vec4f(uv * vec2f(2, -2) + vec2f(-1, 1), 1, 1);
 
-  // On depth-discontinuity cells, resolve unhit display sub-pixels against the
-  // display-resolution depth history (testing foreground with occlusion priority,
-  // then background) instead of assigning a coarse nearest-texel Voronoi block.
+  // On depth-discontinuity cells, give unhit display sub-pixels the foreground-most
+  // corner surface that the display-resolution depth history confirms (closest corner
+  // breaks same-surface ties) instead of a coarse nearest-texel Voronoi block.
   var prev = vec2f(-1.0);
   if (edgeCell && !directHit && phase.w > 0.0) {
     var bestKey = 1e10;
@@ -280,8 +280,15 @@ const resolve = wgslFn(
       let same = bestZ >= 0.0 && sameSurface(zk, bestZ, 1.0, 0.0);
       if (!select(key < bestKey, d2 < bestD2, same)) { continue; }
       let prevK = reproject(motion, iCell[k], uv, zk, ray);
-      if (prevK.x >= 0.0 && sameSurface(zk, surfaceZ(textureLoad(hist, clamp(vec2i(prevK * dstSize), vec2i(0), dstMax), 0).a), ray.w, eyeShift)) {
-        at = iCell[k]; z = zk; prev = prevK; bestKey = key; bestD2 = d2; bestZ = zk;
+      if (prevK.x < 0.0) { continue; }
+      let histZ = surfaceZ(textureLoad(hist, clamp(vec2i(prevK * dstSize), vec2i(0), dstMax), 0).a);
+      if (sameSurface(zk, histZ, ray.w, eyeShift)) {
+        at = iCell[k];
+        z = zk;
+        prev = prevK;
+        bestKey = key;
+        bestD2 = d2;
+        bestZ = zk;
       }
     }
   }
