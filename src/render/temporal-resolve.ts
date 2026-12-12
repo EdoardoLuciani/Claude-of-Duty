@@ -351,33 +351,45 @@ const resolve = wgslFn(
   let prevZ = surfaceZ(point.a);
   let travel = length((prev - uv) * dstSize);
   let still = 1.0 - smoothstep(0.02, 1.5, travel);
+  let corStep = max(1, i32(ceil(max(invScale.x, invScale.y))));
+  let step = max(1, i32(round(0.75 * max(invScale.x, invScale.y))));
+  let offsets = array<vec2i, 4>(vec2i(-1, 0), vec2i(1, 0), vec2i(0, -1), vec2i(0, 1));
   var correspondence = 1.0;
   var depthGated = edgeCell;
   var zOut = z;
   if (!resolvedEdge && !sameSurface(z, prevZ, ray.w, eyeShift)) {
     // Coverage can change under jitter without a disocclusion: reuse history if
-    // the old surface touches the 4-neighbour guide footprint at matching motion,
-    // or (while nearly still) if the new depth already bordered this pixel in
-    // 4K history or this sub-native pixel had no direct sample hit.
-    let offsets = array<vec2i, 4>(vec2i(-1, 0), vec2i(1, 0), vec2i(0, -1), vec2i(0, 1));
+    // the old surface touches the 4-neighbour guide footprint at matching motion;
+    // if the thin surface missed the low-res footprint entirely while still,
+    // rescue only when the new depth already bordered this pixel in 4K history
+    // (two-sided when prevZ is closer to exclude wide moving disocclusions).
     correspondence = 0.0;
+    var guideHit = false;
     for (var k = 0; k < 4; k++) {
       let n = clamp(at + offsets[k], vec2i(0), last);
       let nz = textureLoad(guide, n, 0).r;
       if (sameSurface(nz, prevZ, ray.w, eyeShift)) {
         let alt = select(uv - textureLoad(motion, n, 0).xy * vec2f(0.5, -0.5), skyUV, nz == 0);
         correspondence = 1.0 - smoothstep(0.25, 1.5, length((alt - prev) * dstSize));
+        guideHit = true;
         break;
       }
-      if (still > 0.0) {
-        let hn = clamp(hIdx + offsets[k], vec2i(0), dstMax);
-        if (sameSurface(z, surfaceZ(textureLoad(hist, hn, 0).a), ray.w, eyeShift)) {
-          correspondence = max(correspondence, still);
+    }
+    if (!guideHit && still > 0.0) {
+      let closer = z > 0.0 && (prevZ == 0.0 || z < prevZ);
+      for (var axis = 0; axis < 2; axis++) {
+        let dir = select(vec2i(1, 0), vec2i(0, 1), axis == 1);
+        var negMatch = sameSurface(z, surfaceZ(textureLoad(hist, clamp(hIdx - dir, vec2i(0), dstMax), 0).a), ray.w, eyeShift);
+        var posMatch = sameSurface(z, surfaceZ(textureLoad(hist, clamp(hIdx + dir, vec2i(0), dstMax), 0).a), ray.w, eyeShift);
+        if (corStep > 1) {
+          negMatch = negMatch || sameSurface(z, surfaceZ(textureLoad(hist, clamp(hIdx - dir * corStep, vec2i(0), dstMax), 0).a), ray.w, eyeShift);
+          posMatch = posMatch || sameSurface(z, surfaceZ(textureLoad(hist, clamp(hIdx + dir * corStep, vec2i(0), dstMax), 0).a), ray.w, eyeShift);
+        }
+        if (select(negMatch && posMatch, negMatch || posMatch, closer)) {
+          correspondence = still;
+          break;
         }
       }
-    }
-    if (correspondence <= 0.0 && !directHit && still > 0.0) {
-      correspondence = 0.85 * still;
     }
     if (correspondence <= 0.0) {
       return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
@@ -481,7 +493,39 @@ const resolve = wgslFn(
   let agreeJet = max(agree1x, locusAgree);
   let ghost = 1.0 - agreeJet;
 
-  let stillTrust = still * (1.0 - hdrGuard);
+  // Reciprocal 4K history agreement: only relax rejection while still when the
+  // new sample c already lies inside the previous frame's local 4K history range
+  // (a sub-pixel edge/thin feature crossed by jitter, not an area lighting change
+  // like muzzle-flash spill or a moving shadow on static geometry).
+  var histAgree = 0.0;
+  if (still > 0.0 && hdrGuard < 1.0 && (ghost > 0.01 || agree1x < 0.99)) {
+    var hMin = point.rgb;
+    var hMax = point.rgb;
+    let hStep = select(step, corStep, depthGated);
+    for (var k = 0; k < 4; k++) {
+      let n1 = textureLoad(hist, clamp(hIdx + offsets[k], vec2i(0), dstMax), 0).rgb;
+      hMin = min(hMin, n1);
+      hMax = max(hMax, n1);
+      if (hStep > 1) {
+        let n2 = textureLoad(hist, clamp(hIdx + offsets[k] * hStep, vec2i(0), dstMax), 0).rgb;
+        hMin = min(hMin, n2);
+        hMax = max(hMax, n2);
+      }
+    }
+    hMin *= phase.z;
+    hMax *= phase.z;
+    let hDiff = hMax - hMin;
+    let hRange = max(hDiff.r, max(hDiff.g, hDiff.b));
+    let chDiff = abs(c - h);
+    let chErr = max(chDiff.r, max(chDiff.g, chDiff.b));
+    let hasEdge = smoothstep(0.35, 0.85, hRange / max(chErr, 0.0001));
+    let hPad = vec3f(0.001) + hDiff * select(0.08, 0.15, depthGated);
+    let cRect = clamp(c, max(vec3f(0.0), hMin - hPad), hMax + hPad);
+    let cRes = abs(c - cRect) / (0.005 + min(c, cRect) + select(vec3f(0.0), hDiff * 0.5, depthGated));
+    let cInHist = 1.0 - clamp(max(cRes.r, max(cRes.g, cRes.b)), 0.0, 1.0);
+    histAgree = select(cInHist * hasEdge, cInHist, depthGated && hasEdge > 0.2);
+  }
+  let stillTrust = still * (1.0 - hdrGuard) * histAgree;
   let agreement = mix(agreeJet, agree1x, hdrGuard);
   let effAgree = mix(agreement, mix(0.75, 1.0, agreement), stillTrust);
   let confidence = min(oldMass, mix(5.0, 15.0, still)) * effAgree * correspondence;
@@ -495,7 +539,7 @@ const resolve = wgslFn(
   let resMove = select(vec3f(0.0), (resSr * wSrEff + resDc * wDcEff) / wMove, wMove > 0.0001);
   let wBp = mix(wMove, inBox, still);
 
-  let unlock = max(locusAgree, still) * (1.0 - hdrGuard);
+  let unlock = max(locusAgree, stillTrust) * (1.0 - hdrGuard);
   let hBase = mix(rect1x, h, unlock);
   let shift = hBase - h;
   let resBp = mix(resMove - shift, c - hBase, still * inBox);

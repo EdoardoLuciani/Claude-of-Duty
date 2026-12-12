@@ -127,8 +127,9 @@ export function createFogCompute(
         texelColor ? unpackSurfaceZ(texelColor.a).toFloat() : depth.sample(coordinate.div(size)).r
       ).toVar();
       // Bilinear footprint over the four nearest half-resolution texels, reweighted
-      // by depth similarity. Sky samples (depth 0) carry no weight; the pixel's own
-      // texel is geometry whenever the pixel is, so a fogged pixel's weight is nonzero.
+      // by depth similarity. Sky samples (depth 0) carry no weight; when 4K history
+      // retains a thin silhouette whose four half-res taps all hit sky, fall back
+      // to zero inscatter instead of dividing by zero.
       const position = coordinate.div(size).mul(world).mul(0.5).sub(0.5);
       const origin = position.floor();
       const f = position.sub(origin);
@@ -152,12 +153,13 @@ export function createFogCompute(
         sum.addAssign(sample.rgb.mul(w));
         weight.addAssign(w);
       }
+      const inscatter = select(weight.greaterThan(0), sum.div(max(weight, 1e-6)), vec3(0));
       const color = fog({
         ...inputs,
         color: texelColor ?? inputs.color,
         depth: pixelDepth,
         uv: coordinate.div(size),
-        inscatter: sum.div(weight),
+        inscatter,
       });
       textureStore(output, globalId.xy, vec4(color, 1));
     });
