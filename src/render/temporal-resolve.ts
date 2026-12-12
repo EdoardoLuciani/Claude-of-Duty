@@ -132,6 +132,21 @@ fn resampleJet(hist: texture_2d<f32>, gradHist: texture_2d<u32>, hpos: vec2f,
   let gyH = dot(dhy, vec4f(fx0, gy0, fx1, gy1));
   return JetSample(withLuma(rgbBil, luma(rgbBil), yH), vec2f(gxH, gyH));
 }
+// Previous-frame UV of a sample at display uv, or -1 when it has no history.
+// The sky never writes object velocity: reproject its view direction instead.
+fn reproject(motion: texture_2d<f32>, idx: vec2i, uv: vec2f, z: f32, ray: vec4f) -> vec2f {
+  let prev = select(uv - textureLoad(motion, idx, 0).xy * vec2f(0.5, -0.5),
+    ray.xy / max(0.0001, ray.w) * vec2f(0.5, -0.5) + 0.5, z == 0.0);
+  let ok = all(prev >= vec2f(0.0)) && all(prev < vec2f(1.0)) && (z != 0.0 || ray.w > 0.0);
+  return select(vec2f(-1.0), prev, ok);
+}
+// Display-pixel offset s -> (box support, compact SR weight vanishing just past 1 px).
+fn srWeight(s: vec2f) -> vec2f {
+  let axis = 1.0 - smoothstep(vec2f(0.48), vec2f(0.60), abs(s));
+  let box = axis.x * axis.y;
+  let s2 = dot(s, s);
+  return vec2f(box, max(box, exp(-s2 / (2.0 * 0.42 * 0.42)) * (1.0 - smoothstep(0.85, 1.05, s2))));
+}
 fn limitedSlope(left: vec3f, right: vec3f) -> vec3f {
   return (sign(left) + sign(right)) * 0.5 * min(abs(left), abs(right));
 }
@@ -159,36 +174,29 @@ fn seed(beauty: texture_2d<f32>, linear: sampler, p: vec2f, invIn: vec2f,
 
 // Pass 1 (input resolution): evaluate the 1-jet history at each low-res sample's
 // exact jittered display-space locus and store (c - H_jet(x_in), locusErr).
-// Alpha < 0 marks an invalid/disoccluded sample so Pass 2 never back-projects
-// across depth silhouettes.
+// Alpha < 0 marks a sample without history (reset, HDR emitter, off-screen);
+// Pass 2 depth-gates the rest.
 const forwardResidual = wgslFn(
   `fn forwardResidual(inPixel: vec2u, beauty: texture_2d<f32>, guide: texture_2d<f32>,
     motion: texture_2d<f32>, hist: texture_2d<f32>, gradHist: texture_2d<u32>,
-    dims: vec4f, phase: vec4f, skyToPrev: mat4x4f, eyeShift: f32) -> vec4f {
+    dims: vec4f, phase: vec4f, skyToPrev: mat4x4f) -> vec4f {
   if (phase.w == 0.0) { return vec4f(0.0, 0.0, 0.0, -1.0); }
   let inIdx = vec2i(inPixel);
-  let last = vec2i(dims.xy) - vec2i(1);
-  let z = textureLoad(guide, inIdx, 0).r;
   let c = textureLoad(beauty, inIdx, 0).rgb;
+  if (hdrWeight(luma(c)) >= 1.0) { return vec4f(0.0, 0.0, 0.0, -1.0); }
+
+  let uvIn = (vec2f(inIdx) + 0.5 + phase.xy) / dims.xy;
+  let ray = skyToPrev * vec4f(uvIn * vec2f(2, -2) + vec2f(-1, 1), 1, 1);
+  let prev = reproject(motion, inIdx, uvIn, textureLoad(guide, inIdx, 0).r, ray);
+  if (prev.x < 0.0) { return vec4f(0.0, 0.0, 0.0, -1.0); }
+
+  let last = vec2i(dims.xy) - vec2i(1);
   let l = textureLoad(beauty, max(inIdx - vec2i(1, 0), vec2i(0)), 0).rgb;
   let r = textureLoad(beauty, min(inIdx + vec2i(1, 0), last), 0).rgb;
   let t = textureLoad(beauty, max(inIdx - vec2i(0, 1), vec2i(0)), 0).rgb;
   let b = textureLoad(beauty, min(inIdx + vec2i(0, 1), last), 0).rgb;
   let lo = min(c, min(min(l, r), min(t, b)));
   let hi = max(c, max(max(l, r), max(t, b)));
-  if (hdrWeight(luma(c)) >= 1.0) { return vec4f(0.0, 0.0, 0.0, -1.0); }
-
-  let uvIn = (vec2f(inIdx) + 0.5 + phase.xy) / dims.xy;
-  let ray = skyToPrev * vec4f(uvIn * vec2f(2, -2) + vec2f(-1, 1), 1, 1);
-  var prev = uvIn - textureLoad(motion, inIdx, 0).xy * vec2f(0.5, -0.5);
-  if (z == 0.0) {
-    if (ray.w <= 0.0) { return vec4f(0.0, 0.0, 0.0, -1.0); }
-    prev = ray.xy / max(0.0001, ray.w) * vec2f(0.5, -0.5) + 0.5;
-  }
-  if (any(prev < vec2f(0.0)) || any(prev >= vec2f(1.0))) {
-    return vec4f(0.0, 0.0, 0.0, -1.0);
-  }
-
   let dstDim = vec2i(textureDimensions(hist));
   let dstSize = vec2f(dstDim);
   let dstMax = dstDim - vec2i(1);
@@ -251,16 +259,13 @@ const resolve = wgslFn(
   let dstDim = vec2i(textureDimensions(hist));
   let dstSize = vec2f(dstDim);
   let dstMax = dstDim - vec2i(1);
-  // The sky never writes object velocity. Reproject a direction (w=0), not
-  // a stationary screen pixel and not a finite point translated with the eye.
   let ray = skyToPrev * vec4f(uv * vec2f(2, -2) + vec2f(-1, 1), 1, 1);
   let skyUV = ray.xy / max(0.0001, ray.w) * vec2f(0.5, -0.5) + 0.5;
 
   // On depth-discontinuity cells, resolve unhit display sub-pixels against the
-  // 4K super-resolved depth history (testing foreground with occlusion priority,
+  // display-resolution depth history (testing foreground with occlusion priority,
   // then background) instead of assigning a coarse nearest-texel Voronoi block.
   var prev = vec2f(-1.0);
-  var point = vec4f(0.0);
   var resolvedEdge = false;
   if (edgeCell && !directHit && phase.w > 0.0) {
     var fgKey = 1e10;
@@ -283,31 +288,18 @@ const resolve = wgslFn(
       if (sameSurface(zCell[k], zFg, 1.0, 0.0) && d2 < fgD2) { fgD2 = d2; fgIdx = iCell[k]; }
       if (sameSurface(zCell[k], zBg, 1.0, 0.0) && d2 < bgD2) { bgD2 = d2; bgIdx = iCell[k]; }
     }
-    let prevFg = select(uv - textureLoad(motion, fgIdx, 0).xy * vec2f(0.5, -0.5), skyUV, zFg == 0.0);
-    let okFg = all(prevFg >= vec2f(0.0)) && all(prevFg < vec2f(1.0)) && (zFg != 0.0 || ray.w > 0.0);
-    var fgHit = false;
-    var ptFg = vec4f(0.0);
-    if (okFg) {
-      ptFg = textureLoad(hist, clamp(vec2i(prevFg * dstSize), vec2i(0), dstMax), 0);
-      fgHit = sameSurface(zFg, surfaceZ(ptFg.a), ray.w, eyeShift);
-    }
-    if (fgHit) {
-      at = fgIdx;
-      z = zFg;
-      prev = prevFg;
-      point = ptFg;
-      resolvedEdge = true;
-    } else {
-      let prevBg = select(uv - textureLoad(motion, bgIdx, 0).xy * vec2f(0.5, -0.5), skyUV, zBg == 0.0);
-      let okBg = all(prevBg >= vec2f(0.0)) && all(prevBg < vec2f(1.0)) && (zBg != 0.0 || ray.w > 0.0);
-      if (okBg) {
-        let ptBg = textureLoad(hist, clamp(vec2i(prevBg * dstSize), vec2i(0), dstMax), 0);
-        if (sameSurface(zBg, surfaceZ(ptBg.a), ray.w, eyeShift)) {
-          at = bgIdx;
-          z = zBg;
-          prev = prevBg;
-          point = ptBg;
+    let zSide = array<f32, 2>(zFg, zBg);
+    let iSide = array<vec2i, 2>(fgIdx, bgIdx);
+    for (var k = 0; k < 2; k++) {
+      let prevK = reproject(motion, iSide[k], uv, zSide[k], ray);
+      if (prevK.x >= 0.0) {
+        let ptK = textureLoad(hist, clamp(vec2i(prevK * dstSize), vec2i(0), dstMax), 0);
+        if (sameSurface(zSide[k], surfaceZ(ptK.a), ray.w, eyeShift)) {
+          at = iSide[k];
+          z = zSide[k];
+          prev = prevK;
           resolvedEdge = true;
+          break;
         }
       }
     }
@@ -340,23 +332,15 @@ const resolve = wgslFn(
   }
 
   if (!resolvedEdge) {
-    prev = uv - textureLoad(motion, at, 0).xy * vec2f(0.5, -0.5);
-    if (z == 0.0) {
-      if (ray.w <= 0.0) {
-        return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
-      }
-      prev = skyUV;
-    }
-    if (any(prev < vec2f(0)) || any(prev >= vec2f(1))) {
+    prev = reproject(motion, at, uv, z, ray);
+    if (prev.x < 0.0) {
       return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
     }
   }
 
   let hpos = prev * dstSize;
   let hIdx = clamp(vec2i(hpos), vec2i(0), dstMax);
-  if (!resolvedEdge) {
-    point = textureLoad(hist, hIdx, 0);
-  }
+  let point = textureLoad(hist, hIdx, 0);
   let prevZ = surfaceZ(point.a);
   var correspondence = 1.0;
   if (!resolvedEdge && !sameSurface(z, prevZ, ray.w, eyeShift)) {
@@ -404,7 +388,6 @@ const resolve = wgslFn(
   let gLim = max(hiY - loY, 0.005) * 2.5;
   let gClamped = clamp(gPrev, vec2f(-gLim), vec2f(gLim));
   let sDisp = -delta * invScale;
-  let s2 = dot(sDisp, sDisp);
   let still = 1.0 - smoothstep(0.02, 1.5, travel);
 
   // 1x neighborhood rectification for HDR emitters and ghost fallback.
@@ -427,39 +410,26 @@ const resolve = wgslFn(
   var sSum = vec2f(0.0);
   var gDen = 0.0;
   if (hdrGuard < 1.0) {
-    for (var ky = 0; ky < 2; ky++) {
-      for (var kx = 0; kx < 2; kx++) {
-        let ci = ky * 2 + kx;
-        let inIdx = iCell[ci];
-        let rk = textureLoad(residual, inIdx, 0);
-        if (rk.a >= 0.0) {
-          if (!edgeCell || sameSurface(z, zCell[ci], 1.0, 0.0)) {
-            let sk = (vec2f(inIdx) - p) * invScale;
-            let sk2 = dot(sk, sk);
-            let bAxis = 1.0 - smoothstep(vec2f(0.48), vec2f(0.60), abs(sk));
-            let inBoxK = bAxis.x * bAxis.y;
-            // Compact Gaussian kernel vanishing just past 1 display px.
-            let kCompact = exp(-sk2 / (2.0 * 0.42 * 0.42)) * (1.0 - smoothstep(0.85, 1.05, sk2));
-            let excessErr = max(0.0, rk.a - 0.6);
-            let wClean = 1.0 / (1.0 + excessErr * excessErr);
-            let wkSrRaw = max(inBoxK, kCompact);
-            let wkSr = wkSrRaw * mix(wClean, 1.0, inBoxK);
-            let wkBil = select(1.0 - frac.x, frac.x, kx == 1)
-                      * select(1.0 - frac.y, frac.y, ky == 1)
-                      * wClean;
-            resSrSum += rk.rgb * wkSr;
-            wSrSum += wkSr;
-            resDcSum += rk.rgb * wkBil;
-            wDcSum += wkBil;
-            let wErr = wkSrRaw + 0.02 * select(1.0 - frac.x, frac.x, kx == 1) * select(1.0 - frac.y, frac.y, ky == 1);
-            errSum += rk.a * wErr;
-            wErrSum += wErr;
-            gNum += (wkSr * luma(rk.rgb)) * sk;
-            sSum += wkSr * sk;
-            gDen += wkSr * (1.0 + 6.0 * sk2);
-          }
-        }
-      }
+    for (var k = 0; k < 4; k++) {
+      let rk = textureLoad(residual, iCell[k], 0);
+      if (rk.a < 0.0 || (edgeCell && !sameSurface(z, zCell[k], 1.0, 0.0))) { continue; }
+      let sk = (vec2f(iCell[k]) - p) * invScale;
+      let wk = srWeight(sk);
+      let excessErr = max(0.0, rk.a - 0.6);
+      let wClean = 1.0 / (1.0 + excessErr * excessErr);
+      let wkSr = wk.y * mix(wClean, 1.0, wk.x);
+      let bil = select(1.0 - frac.x, frac.x, (k & 1) == 1) * select(1.0 - frac.y, frac.y, k >= 2);
+      let wkBil = bil * wClean;
+      resSrSum += rk.rgb * wkSr;
+      wSrSum += wkSr;
+      resDcSum += rk.rgb * wkBil;
+      wDcSum += wkBil;
+      let wErr = wk.y + 0.02 * bil;
+      errSum += rk.a * wErr;
+      wErrSum += wErr;
+      gNum += (wkSr * luma(rk.rgb)) * sk;
+      sSum += wkSr * sk;
+      gDen += wkSr * (1.0 + 6.0 * dot(sk, sk));
     }
   }
 
@@ -486,9 +456,9 @@ const resolve = wgslFn(
   let confidence = min(oldMass, mix(5.0, 15.0, still)) * agreement * correspondence;
   let retained = confidence * (1.0 + area * still * smoothstep(8.0, 15.0, confidence));
 
-  let boxAxis = 1.0 - smoothstep(vec2f(0.48), vec2f(0.60), abs(sDisp));
-  let inBox = boxAxis.x * boxAxis.y;
-  let wNearest = max(inBox, exp(-s2 / (2.0 * 0.42 * 0.42)) * (1.0 - smoothstep(0.85, 1.05, s2)));
+  let wDisp = srWeight(sDisp);
+  let inBox = wDisp.x;
+  let wNearest = wDisp.y;
   let wDcEff = select(0.0, (1.0 - wSrEff) * 0.6 * smoothstep(1.5, 4.0, oldMass), wDcSum > 0.0001);
   let wMove = wSrEff + wDcEff;
   let resMove = select(vec3f(0.0), (resSr * wSrEff + resDc * wDcEff) / wMove, wMove > 0.0001);
@@ -573,8 +543,6 @@ export class TemporalResolve {
   private jitterEmaX = 0;
   private jitterEmaY = 0;
   private lastPick = 0;
-  private readonly residualKernel: ComputeNode;
-  readonly kernel: ComputeNode;
   readonly computeNodes: readonly [ComputeNode, ComputeNode];
 
   constructor(
@@ -598,11 +566,9 @@ export class TemporalResolve {
     }
     this.residualBuf.name = 'World temporal residual';
     this.residualBuf.type = HalfFloatType;
-    this.residualBuf.minFilter = NearestFilter;
-    this.residualBuf.magFilter = NearestFilter;
     this.residualBuf.generateMipmaps = false;
 
-    this.residualKernel = Fn((): void => {
+    const residualKernel = Fn((): void => {
       If(
         globalId.x.lessThan(this.dims.x.toUint()).and(globalId.y.lessThan(this.dims.y.toUint())),
         (): void => {
@@ -618,7 +584,6 @@ export class TemporalResolve {
               dims: this.dims,
               phase: this.phase,
               skyToPrev: this.skyToPrev,
-              eyeShift: this.eyeShift,
             })
           );
         }
@@ -626,9 +591,9 @@ export class TemporalResolve {
     })()
       .computeKernel([8, 8, 1])
       .setName('World temporal residual');
-    this.residualKernel.dispatchSize = this.residualDispatch;
+    residualKernel.dispatchSize = this.residualDispatch;
 
-    this.kernel = Fn((): void => {
+    const kernel = Fn((): void => {
       const extent = textureSize(this.history).toIVec2();
       If(globalId.x.lessThan(extent.x).and(globalId.y.lessThan(extent.y)), (): void => {
         const jet = uint(0).toVar();
@@ -655,8 +620,8 @@ export class TemporalResolve {
     })()
       .computeKernel([8, 8, 1])
       .setName('World temporal resolve');
-    this.kernel.dispatchSize = this.dispatch;
-    this.computeNodes = [this.residualKernel, this.kernel];
+    kernel.dispatchSize = this.dispatch;
+    this.computeNodes = [residualKernel, kernel];
   }
 
   reset(): void {
@@ -798,8 +763,7 @@ export class TemporalResolve {
     this.camera.projectionMatrixInverse.copy(this.inverse);
   }
   dispose(): void {
-    this.residualKernel.dispose();
-    this.kernel.dispose();
+    for (const node of this.computeNodes) node.dispose();
     this.residualBuf.dispose();
     for (const buffer of this.buffers) buffer.dispose();
     for (const buffer of this.gradBuffers) buffer.dispose();

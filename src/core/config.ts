@@ -71,7 +71,7 @@ export const QUALITY_PRESETS = {
   },
 };
 
-/** Lowest World Resolution the temporal resolve is tuned and tested for. */
+/** Lowest World Resolution the menu and URL accept; the temporal resolve breaks up below it. */
 export const MIN_WORLD_SCALE = 0.35;
 
 const DEFAULTS = {
