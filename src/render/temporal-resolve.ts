@@ -432,7 +432,6 @@ const resolve = wgslFn(
   var resSum = vec3f(0.0);
   var wSum = 0.0;
   var errSum = 0.0;
-  var wErrSum = 0.0;
   var gNum = vec2f(0.0);
   var sSum = vec2f(0.0);
   var gDen = 0.0;
@@ -441,27 +440,22 @@ const resolve = wgslFn(
       let rk = textureLoad(residual, iCell[k], 0);
       if (rk.a < 0.0 || (edgeCell && !sameSurface(z, zCell[k], 1.0, 0.0))) { continue; }
       let sk = (vec2f(iCell[k]) - p) * invScale;
-      let wk = srWeight(sk);
-      let excessErr = max(0.0, rk.a - 0.6);
-      let wClean = 1.0 / (1.0 + excessErr * excessErr);
-      let wkSr = wk.y * mix(wClean, 1.0, wk.x);
+      let wkSr = srWeight(sk).y;
       let bil = select(1.0 - frac.x, frac.x, (k & 1) == 1) * select(1.0 - frac.y, frac.y, k >= 2);
-      let w = wkSr + dcScale * bil * wClean;
-      let wErr = wk.y + dcScale * bil;
+      let w = wkSr + dcScale * bil;
       resSum += rk.rgb * w;
       wSum += w;
-      errSum += rk.a * wErr;
-      wErrSum += wErr;
+      errSum += rk.a * w;
       gNum += (wkSr * luma(rk.rgb)) * sk;
       sSum += wkSr * sk;
       gDen += wkSr * (1.0 + 6.0 * dot(sk, sk));
     }
   }
 
-  let hasRes = wErrSum > 0.0001;
+  let hasRes = wSum > 0.0001;
   let wMove = min(wSum, 1.0);
-  let resMove = select(vec3f(0.0), resSum / wSum, wSum > 0.0001);
-  let locusErr = select(1.0, errSum / wErrSum, hasRes);
+  let resMove = select(vec3f(0.0), resSum / wSum, hasRes);
+  let locusErr = select(1.0, errSum / wSum, hasRes);
   let hY = luma(h);
   let trailExcess = (1.0 - still) * smoothstep(2.0, 4.0, hY / max(hiY, 0.01));
   // No residual: locusErr = 1 zeroes locusAgree.
