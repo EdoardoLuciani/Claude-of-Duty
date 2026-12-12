@@ -64,6 +64,9 @@ fn luma(c: vec3f) -> f32 {
 fn maxc(v: vec3f) -> f32 {
   return max(v.r, max(v.g, v.b));
 }
+fn relErr(diff: vec3f, base: vec3f, eps: f32) -> f32 {
+  return maxc(diff / (eps + base));
+}
 // Intense HDR emitters (lamp lenses, discs) keep the 1x path so glare flux is conserved.
 fn hdrWeight(y: f32) -> f32 {
   return smoothstep(4.0, 12.0, y);
@@ -206,14 +209,11 @@ const forwardResidual = wgslFn(
   let lo = min(c, min(min(l, r), min(t, b)));
   let hi = max(c, max(max(l, r), max(t, b)));
   let dstDim = vec2i(textureDimensions(hist));
-  let dstSize = vec2f(dstDim);
   let dstMax = dstDim - vec2i(1);
-  let hposIn = clamp(prev * dstSize, vec2f(0.5), dstSize - vec2f(0.5));
-  let hIn = resampleJet(hist, gradHist, hposIn, dstMax).rgb * phase.z;
+  let hIn = resampleJet(hist, gradHist, prev * vec2f(dstDim), dstMax).rgb * phase.z;
   let res = c - hIn;
   let padIn = vec3f(0.002) + (hi - lo) * 0.08;
-  let inDiff = max(abs(res) - padIn, vec3f(0.0)) / (0.02 + min(c, hIn));
-  let locusErr = maxc(inDiff);
+  let locusErr = relErr(max(abs(res) - padIn, vec3f(0.0)), min(c, hIn), 0.02);
   return vec4f(clamp(res, vec3f(-${HALF_FLOAT_MAX}), vec3f(${HALF_FLOAT_MAX})), min(locusErr, ${HALF_FLOAT_MAX}));
 }`,
   [metadata, resample]
@@ -386,7 +386,7 @@ const resolve = wgslFn(
     // Hold 4K surface depth across off-centre jitter misses while still so
     // downstream fog does not toggle near/far haze on every jitter phase.
     if (still > 0.5 && max(abs(delta.x), abs(delta.y)) > 0.25) {
-      zOut = select(max(0.001, (prevZ - eyeShift) / max(ray.w, 0.0001)), 0.0, prevZ == 0.0);
+      zOut = prevZ;
     }
   }
 
@@ -418,8 +418,7 @@ const resolve = wgslFn(
   // 1x neighborhood rectification for HDR emitters and ghost fallback.
   let pad = (0.002 + min(c, hi - lo) * 0.08) * (oldMass / 15.0);
   let rect1x = clamp(h, max(vec3f(0.0), lo - pad), hi + pad);
-  let res1x = abs(h - rect1x) / (0.02 + rect1x);
-  let agree1x = 1.0 - clamp(maxc(res1x), 0.0, 1.0);
+  let agree1x = 1.0 - clamp(relErr(abs(h - rect1x), rect1x, 0.02), 0.0, 1.0);
 
   // 2x2 depth-gated adjoint back-projection of the low-res forward residuals.
   // Compact-support SR kernel (cutoff at 1 display px) avoids cross-pixel bleed
@@ -486,8 +485,8 @@ const resolve = wgslFn(
     let hasEdge = smoothstep(0.35, 0.85, maxc(hDiff) / max(maxc(abs(c - h)), 0.0001));
     let hPad = vec3f(0.001) + hDiff * 0.08;
     let cRect = clamp(c, max(vec3f(0.0), hMin * phase.z - hPad), hMax * phase.z + hPad);
-    let cRes = abs(c - cRect) / (0.005 + min(c, cRect) + select(vec3f(0.0), hDiff * 0.5, edgeCell));
-    histAgree = (1.0 - clamp(maxc(cRes), 0.0, 1.0)) * hasEdge;
+    let cBase = min(c, cRect) + select(vec3f(0.0), hDiff * 0.5, edgeCell);
+    histAgree = (1.0 - clamp(relErr(abs(c - cRect), cBase, 0.005), 0.0, 1.0)) * hasEdge;
   }
   let stillTrust = still * jetW * histAgree;
   let agreement = mix(agreeJet, agree1x, hdrGuard);
