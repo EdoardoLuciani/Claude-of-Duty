@@ -424,7 +424,7 @@ const resolve = wgslFn(
       wSum += w;
       errSum += rk.a * w;
       gNum += (wkSr * luma(rk.rgb)) * sk;
-      gDen += wkSr * (1.0 + 6.0 * dot(sk, sk));
+      gDen += wkSr * dot(sk, sk);
     }
   }
 
@@ -466,7 +466,7 @@ const resolve = wgslFn(
   }
   let stillTrust = still * jetW * histAgree;
   let agreement = mix(agreeJet, agree1x, hdrGuard);
-  let effAgree = mix(agreement, mix(0.75, 1.0, agreement), stillTrust);
+  let effAgree = mix(agreement, 1.0, 0.75 * stillTrust);
   let confidence = min(oldMass, mix(5.0, 15.0, still)) * effAgree * correspondence;
   let retained = confidence * (1.0 + area * still * smoothstep(8.0, 15.0, confidence));
 
@@ -492,7 +492,7 @@ const resolve = wgslFn(
 
   // 2x2 adjoint gradient update driven by the exact Hermite residuals along sk.
   let nEff = max(retained * mix(1.0, 0.5, still), 2.0);
-  let gOut = clamp((gClamped + (6.0 / (nEff + gDen)) * gNum) * trust, vec2f(-gLim), vec2f(gLim));
+  let gOut = clamp((gClamped + (6.0 / (nEff + 6.0 * gDen)) * gNum) * trust, vec2f(-gLim), vec2f(gLim));
   *jet = pack2x16float(gOut);
 
   let u = fract(f32(((pixel.x * 73u) ^ (pixel.y * 151u)) & 255u) / 256.0 + phase.y + 0.5);
