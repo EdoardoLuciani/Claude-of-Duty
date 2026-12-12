@@ -1,5 +1,6 @@
 import type { VolumeKey } from '../audio/settings.ts';
 import { bindingLabel } from '../core/bindings.ts';
+import { MIN_WORLD_SCALE } from '../core/config.ts';
 import type { EngineContext } from '../core/context.ts';
 import { hasOwn } from '../core/guards.ts';
 import { clamp, damp } from '../core/math.ts';
@@ -137,7 +138,7 @@ export class PauseMenu {
       this.worldScale = this._slider(
         game,
         'World Resolution',
-        50,
+        MIN_WORLD_SCALE * 100,
         100,
         5,
         (v): string => {

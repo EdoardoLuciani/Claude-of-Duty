@@ -320,7 +320,9 @@ export function createWorldViewPipeline(
     if (aoBlur) aoBlur.textureNode.sample(screenUV).toVar();
     // Both the foreground key and the optional fog march read world CSM depth.
     worldPass.getTextureNode().sample(screenUV).toVar();
-    temporal?.kernel.toStack();
+    if (temporal) {
+      for (const node of temporal.computeNodes) node.toStack();
+    }
     if (fogPass) {
       for (const node of fogPass.computeNodes) node.toStack();
     }

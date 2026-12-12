@@ -1,3 +1,4 @@
+import type ComputeNode from 'three/src/nodes/gpgpu/ComputeNode.js';
 import {
   Fn,
   If,
@@ -131,6 +132,21 @@ fn resampleJet(hist: texture_2d<f32>, gradHist: texture_2d<u32>, hpos: vec2f,
   let gyH = dot(dhy, vec4f(fx0, gy0, fx1, gy1));
   return JetSample(withLuma(rgbBil, luma(rgbBil), yH), vec2f(gxH, gyH));
 }
+// Previous-frame UV of a sample at display uv, or -1 when it has no history.
+// The sky never writes object velocity: reproject its view direction instead.
+fn reproject(motion: texture_2d<f32>, idx: vec2i, uv: vec2f, z: f32, ray: vec4f) -> vec2f {
+  let prev = select(uv - textureLoad(motion, idx, 0).xy * vec2f(0.5, -0.5),
+    ray.xy / max(0.0001, ray.w) * vec2f(0.5, -0.5) + 0.5, z == 0.0);
+  let ok = all(prev >= vec2f(0.0)) && all(prev < vec2f(1.0)) && (z != 0.0 || ray.w > 0.0);
+  return select(vec2f(-1.0), prev, ok);
+}
+// Display-pixel offset s -> (box support, compact SR weight vanishing just past 1 px).
+fn srWeight(s: vec2f) -> vec2f {
+  let axis = 1.0 - smoothstep(vec2f(0.48), vec2f(0.60), abs(s));
+  let box = axis.x * axis.y;
+  let s2 = dot(s, s);
+  return vec2f(box, max(box, exp(-s2 / (2.0 * 0.42 * 0.42)) * (1.0 - smoothstep(0.85, 1.05, s2))));
+}
 fn limitedSlope(left: vec3f, right: vec3f) -> vec3f {
   return (sign(left) + sign(right)) * 0.5 * min(abs(left), abs(right));
 }
@@ -156,11 +172,50 @@ fn seed(beauty: texture_2d<f32>, linear: sampler, p: vec2f, invIn: vec2f,
 }
 `);
 
+// Pass 1 (input resolution): evaluate the 1-jet history at each low-res sample's
+// exact jittered display-space locus and store (c - H_jet(x_in), locusErr).
+// Alpha < 0 marks a sample without history (reset, HDR emitter, off-screen);
+// Pass 2 depth-gates the rest.
+const forwardResidual = wgslFn(
+  `fn forwardResidual(inPixel: vec2u, beauty: texture_2d<f32>, guide: texture_2d<f32>,
+    motion: texture_2d<f32>, hist: texture_2d<f32>, gradHist: texture_2d<u32>,
+    dims: vec4f, phase: vec4f, skyToPrev: mat4x4f) -> vec4f {
+  if (phase.w == 0.0) { return vec4f(0.0, 0.0, 0.0, -1.0); }
+  let inIdx = vec2i(inPixel);
+  let c = textureLoad(beauty, inIdx, 0).rgb;
+  if (hdrWeight(luma(c)) >= 1.0) { return vec4f(0.0, 0.0, 0.0, -1.0); }
+
+  let uvIn = (vec2f(inIdx) + 0.5 + phase.xy) / dims.xy;
+  let ray = skyToPrev * vec4f(uvIn * vec2f(2, -2) + vec2f(-1, 1), 1, 1);
+  let prev = reproject(motion, inIdx, uvIn, textureLoad(guide, inIdx, 0).r, ray);
+  if (prev.x < 0.0) { return vec4f(0.0, 0.0, 0.0, -1.0); }
+
+  let last = vec2i(dims.xy) - vec2i(1);
+  let l = textureLoad(beauty, max(inIdx - vec2i(1, 0), vec2i(0)), 0).rgb;
+  let r = textureLoad(beauty, min(inIdx + vec2i(1, 0), last), 0).rgb;
+  let t = textureLoad(beauty, max(inIdx - vec2i(0, 1), vec2i(0)), 0).rgb;
+  let b = textureLoad(beauty, min(inIdx + vec2i(0, 1), last), 0).rgb;
+  let lo = min(c, min(min(l, r), min(t, b)));
+  let hi = max(c, max(max(l, r), max(t, b)));
+  let dstDim = vec2i(textureDimensions(hist));
+  let dstSize = vec2f(dstDim);
+  let dstMax = dstDim - vec2i(1);
+  let hposIn = clamp(prev * dstSize, vec2f(0.5), dstSize - vec2f(0.5));
+  let hIn = resampleJet(hist, gradHist, hposIn, dstMax).rgb * phase.z;
+  let res = c - hIn;
+  let padIn = vec3f(0.002) + (hi - lo) * 0.08;
+  let inDiff = max(abs(res) - padIn, vec3f(0.0)) / (0.02 + min(c, hIn));
+  let locusErr = max(inDiff.r, max(inDiff.g, inDiff.b));
+  return vec4f(clamp(res, vec3f(-65504.0), vec3f(65504.0)), min(locusErr, 65504.0));
+}`,
+  [metadata, resample]
+);
+
 const resolve = wgslFn(
   `fn temporalResolve(pixel: vec2u, beauty: texture_2d<f32>, guide: texture_2d<f32>,
-    motion: texture_2d<f32>, hist: texture_2d<f32>, linear: sampler,
-    gradHist: texture_2d<u32>, dims: vec4f, phase: vec4f, skyToPrev: mat4x4f,
-    eyeShift: f32, jet: ptr<private, u32>) -> vec4f {
+    motion: texture_2d<f32>, residual: texture_2d<f32>, hist: texture_2d<f32>,
+    linear: sampler, gradHist: texture_2d<u32>, dims: vec4f, phase: vec4f,
+    skyToPrev: mat4x4f, eyeShift: f32, jet: ptr<private, u32>) -> vec4f {
   // dims = input size, inverse display size. phase = input jitter, gain ratio, history valid.
   let uv = (vec2f(pixel) + 0.5) * dims.zw;
   let scale = dims.xy * dims.zw;
@@ -169,10 +224,88 @@ const resolve = wgslFn(
   // Location of the output centre on this frame's *jittered input* lattice.
   let p = uv * dims.xy - 0.5 - phase.xy;
   let nearest = floor(p + 0.5);
-  let delta = p - nearest;
   let last = vec2i(dims.xy) - 1;
-  let at = clamp(vec2i(nearest), vec2i(0), last);
-  let z = textureLoad(guide, at, 0).r;
+  let base = vec2i(floor(p));
+  let frac = p - vec2f(base);
+  let i00 = clamp(base, vec2i(0), last);
+  let i10 = clamp(base + vec2i(1, 0), vec2i(0), last);
+  let i01 = clamp(base + vec2i(0, 1), vec2i(0), last);
+  let i11 = clamp(base + vec2i(1, 1), vec2i(0), last);
+  let z00 = textureLoad(guide, i00, 0).r;
+  let z10 = textureLoad(guide, i10, 0).r;
+  let z01 = textureLoad(guide, i01, 0).r;
+  let z11 = textureLoad(guide, i11, 0).r;
+  var zCell = array<f32, 4>(z00, z10, z01, z11);
+  var iCell = array<vec2i, 4>(i00, i10, i01, i11);
+  let edgeCell = !sameSurface(z00, z10, 1.0, 0.0)
+              || !sameSurface(z00, z01, 1.0, 0.0)
+              || !sameSurface(z00, z11, 1.0, 0.0);
+
+  var at = clamp(vec2i(nearest), vec2i(0), last);
+  var delta = p - vec2f(at);
+  let directHit = max(abs(delta.x * invScale.x), abs(delta.y * invScale.y)) <= 0.5;
+  var z = select(
+    select(z00, z10, frac.x >= 0.5),
+    select(z01, z11, frac.x >= 0.5),
+    frac.y >= 0.5
+  );
+  if (!edgeCell && z00 > 0.0) {
+    // Continuous planar depth interpolation across smooth same-surface cells.
+    z = mix(mix(z00, z10, frac.x), mix(z01, z11, frac.x), frac.y);
+  }
+
+  let area = scale.x * scale.y;
+  let upscaling = area < 0.999;
+  let dstDim = vec2i(textureDimensions(hist));
+  let dstSize = vec2f(dstDim);
+  let dstMax = dstDim - vec2i(1);
+  let ray = skyToPrev * vec4f(uv * vec2f(2, -2) + vec2f(-1, 1), 1, 1);
+  let skyUV = ray.xy / max(0.0001, ray.w) * vec2f(0.5, -0.5) + 0.5;
+
+  // On depth-discontinuity cells, resolve unhit display sub-pixels against the
+  // display-resolution depth history (testing foreground with occlusion priority,
+  // then background) instead of assigning a coarse nearest-texel Voronoi block.
+  var prev = vec2f(-1.0);
+  var resolvedEdge = false;
+  if (edgeCell && !directHit && phase.w > 0.0) {
+    var fgKey = 1e10;
+    var bgKey = -1.0;
+    var zFg = 0.0;
+    var zBg = 0.0;
+    for (var k = 0; k < 4; k++) {
+      let zk = zCell[k];
+      let key = select(zk, 1e9, zk == 0.0);
+      if (key < fgKey) { fgKey = key; zFg = zk; }
+      if (key > bgKey) { bgKey = key; zBg = zk; }
+    }
+    var fgIdx = at;
+    var bgIdx = at;
+    var fgD2 = 1e10;
+    var bgD2 = 1e10;
+    for (var k = 0; k < 4; k++) {
+      let d = vec2f(iCell[k]) - p;
+      let d2 = dot(d, d);
+      if (sameSurface(zCell[k], zFg, 1.0, 0.0) && d2 < fgD2) { fgD2 = d2; fgIdx = iCell[k]; }
+      if (sameSurface(zCell[k], zBg, 1.0, 0.0) && d2 < bgD2) { bgD2 = d2; bgIdx = iCell[k]; }
+    }
+    let zSide = array<f32, 2>(zFg, zBg);
+    let iSide = array<vec2i, 2>(fgIdx, bgIdx);
+    for (var k = 0; k < 2; k++) {
+      let prevK = reproject(motion, iSide[k], uv, zSide[k], ray);
+      if (prevK.x >= 0.0) {
+        let ptK = textureLoad(hist, clamp(vec2i(prevK * dstSize), vec2i(0), dstMax), 0);
+        if (sameSurface(zSide[k], surfaceZ(ptK.a), ray.w, eyeShift)) {
+          at = iSide[k];
+          z = zSide[k];
+          prev = prevK;
+          resolvedEdge = true;
+          break;
+        }
+      }
+    }
+    delta = p - vec2f(at);
+  }
+
   let c = textureLoad(beauty, at, 0).rgb;
   let l = textureLoad(beauty, max(at - vec2i(1, 0), vec2i(0)), 0).rgb;
   let r = textureLoad(beauty, min(at + vec2i(1, 0), last), 0).rgb;
@@ -194,41 +327,23 @@ const resolve = wgslFn(
   // A jitter sample is an observation, not a blurred 3x3 image. Transport a
   // local ramp to the output centre, but don't extrapolate across extrema.
   let obs = clamp(c + limitedSlope(c - l, r - c) * delta.x + limitedSlope(c - t, b - c) * delta.y, lo, hi);
-  let distance = abs(delta) * invScale;
-  let support = 1.0 - smoothstep(vec2f(0.48), vec2f(0.60), distance);
-  let hit = support.x * support.y;
-
-  let area = scale.x * scale.y;
-  let upscaling = area < 0.999;
-  let mass = select(max(0.025, hit), hit, upscaling);
   if (phase.w == 0.0) {
     return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
   }
 
-  // The sky never writes object velocity. Reproject a direction (w=0), not
-  // a stationary screen pixel and not a finite point translated with the eye.
-  let ray = skyToPrev * vec4f(uv * vec2f(2, -2) + vec2f(-1, 1), 1, 1);
-  var prev = uv - textureLoad(motion, at, 0).xy * vec2f(0.5, -0.5);
-  let skyUV = ray.xy / max(0.0001, ray.w) * vec2f(0.5, -0.5) + 0.5;
-  if (z == 0.0) {
-    if (ray.w <= 0.0) {
+  if (!resolvedEdge) {
+    prev = reproject(motion, at, uv, z, ray);
+    if (prev.x < 0.0) {
       return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
     }
-    prev = skyUV;
-  }
-  if (any(prev < vec2f(0)) || any(prev >= vec2f(1))) {
-    return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
   }
 
-  let dstDim = vec2i(textureDimensions(hist));
-  let dstSize = vec2f(dstDim);
-  let dstMax = dstDim - vec2i(1);
   let hpos = prev * dstSize;
   let hIdx = clamp(vec2i(hpos), vec2i(0), dstMax);
   let point = textureLoad(hist, hIdx, 0);
   let prevZ = surfaceZ(point.a);
   var correspondence = 1.0;
-  if (!sameSurface(z, prevZ, ray.w, eyeShift)) {
+  if (!resolvedEdge && !sameSurface(z, prevZ, ray.w, eyeShift)) {
     // Coverage can change under jitter without a disocclusion. Reuse that
     // mixed pixel only if the old surface still touches the footprint AND
     // both surfaces trace back to nearly the same display pixel. Unlike a
@@ -273,94 +388,104 @@ const resolve = wgslFn(
   let gLim = max(hiY - loY, 0.005) * 2.5;
   let gClamped = clamp(gPrev, vec2f(-gLim), vec2f(gLim));
   let sDisp = -delta * invScale;
-  let sJet = clamp(sDisp, vec2f(-0.55), vec2f(0.55));
   let still = 1.0 - smoothstep(0.02, 1.5, travel);
 
-  // Predictive rectification: test the expected jittered observation L + g·δ
-  // against the neighborhood bounds instead of falsely chopping converged
-  // sub-pixel extrema. On HDR emitters (hdrGuard=1) this is the 1x rectification.
+  // 1x neighborhood rectification for HDR emitters and ghost fallback.
   let pad = (0.002 + min(c, hi - lo) * 0.08) * (oldMass / 15.0);
-  let padY = (0.002 + min(cY, hiY - loY) * 0.08) * (oldMass / 15.0);
   let rect1x = clamp(h, max(vec3f(0.0), lo - pad), hi + pad);
   let res1x = abs(h - rect1x) / (0.02 + rect1x);
   let agree1x = 1.0 - clamp(max(res1x.r, max(res1x.g, res1x.b)), 0.0, 1.0);
 
-  let hY = luma(h);
-  let predOff = dot(gClamped, sJet) * (1.0 - still);
-  let yPred = hY + predOff;
-  let yPredRect = clamp(yPred, max(0.0, loY - padY), hiY + padY);
-  let ySlack = min(abs(predOff), (hiY - loY) * 0.5);
-  let yRect = clamp(hY + (yPredRect - yPred), max(0.0, loY - padY - ySlack), hiY + padY + ySlack);
-  let hScaled = withLuma(h, hY, yRect);
-  let rgbSlack = min(vec3f(abs(predOff)), (hi - lo) * 0.5);
-  var rectJet = clamp(hScaled, max(vec3f(0.0), lo - pad - rgbSlack), hi + pad + rgbSlack);
-
-  let lumaRes = abs(yPred - yPredRect) / (0.02 + yPredRect);
-  let residual = abs(hScaled - rectJet) / (0.02 + rectJet);
-  var agreeJet = 1.0 - clamp(max(lumaRes, max(residual.r, max(residual.g, residual.b))), 0.0, 1.0);
-
-  // For unhit subnative display pixels, test anti-ghosting at the actual
-  // low-res sample locus instead of chopping converged peaks with coarse taps,
-  // and sync low-frequency view-dependent lighting drift via (c - hIn).
-  if (upscaling && hit < 0.5 && hdrGuard < 1.0 && oldMass >= 2.0) {
-    let hposIn = clamp(hpos + sDisp, vec2f(0.5), dstSize - vec2f(0.5));
-    let hIn = resampleJet(hist, gradHist, hposIn, dstMax).rgb * phase.z;
-    let padIn = vec3f(0.002) + (hi - lo) * 0.08;
-    let inDiff = max(abs(c - hIn) - padIn, vec3f(0.0)) / (0.02 + min(c, hIn));
-    let locusErr = max(inDiff.r, max(inDiff.g, inDiff.b));
-    let trailGuard = 1.0 - (1.0 - still) * smoothstep(2.0, 4.0, hY / max(hiY, 0.01));
-    let unlock = (1.0 - smoothstep(0.15, 0.45, locusErr))
-               * smoothstep(2.0, 5.0, oldMass)
-               * (1.0 - hit)
-               * trailGuard;
-    let dcGain = (1.0 - still) * (1.0 - hit) / (min(oldMass, 5.0) + 1.0);
-    let hSynced = max(vec3f(0.0), h + (c - hIn) * dcGain);
-    rectJet = mix(rectJet, hSynced, unlock);
-    agreeJet = mix(agreeJet, 1.0, unlock);
+  // 2x2 depth-gated adjoint back-projection of the low-res forward residuals.
+  // Compact-support SR kernel (cutoff at 1 display px) avoids cross-pixel bleed
+  // at native 100% while seamlessly combining same-surface sub-native samples;
+  // outlier-damped bilinear DC average tracks lighting drift without HDR spikes.
+  var resSrSum = vec3f(0.0);
+  var wSrSum = 0.0;
+  var resDcSum = vec3f(0.0);
+  var wDcSum = 0.0;
+  var errSum = 0.0;
+  var wErrSum = 0.0;
+  var gNum = vec2f(0.0);
+  var sSum = vec2f(0.0);
+  var gDen = 0.0;
+  if (hdrGuard < 1.0) {
+    for (var k = 0; k < 4; k++) {
+      let rk = textureLoad(residual, iCell[k], 0);
+      if (rk.a < 0.0 || (edgeCell && !sameSurface(z, zCell[k], 1.0, 0.0))) { continue; }
+      let sk = (vec2f(iCell[k]) - p) * invScale;
+      let wk = srWeight(sk);
+      let excessErr = max(0.0, rk.a - 0.6);
+      let wClean = 1.0 / (1.0 + excessErr * excessErr);
+      let wkSr = wk.y * mix(wClean, 1.0, wk.x);
+      let bil = select(1.0 - frac.x, frac.x, (k & 1) == 1) * select(1.0 - frac.y, frac.y, k >= 2);
+      let wkBil = bil * wClean;
+      resSrSum += rk.rgb * wkSr;
+      wSrSum += wkSr;
+      resDcSum += rk.rgb * wkBil;
+      wDcSum += wkBil;
+      let wErr = wk.y + 0.02 * bil;
+      errSum += rk.a * wErr;
+      wErrSum += wErr;
+      gNum += (wkSr * luma(rk.rgb)) * sk;
+      sSum += wkSr * sk;
+      gDen += wkSr * (1.0 + 6.0 * dot(sk, sk));
+    }
   }
 
-  let rectified = mix(rectJet, rect1x, hdrGuard);
+  let hasRes = wErrSum > 0.0001;
+  let wSrEff = min(wSrSum, 1.0);
+  let resSr = select(vec3f(0.0), resSrSum / wSrSum, wSrSum > 0.0001);
+  let resDc = select(vec3f(0.0), resDcSum / wDcSum, wDcSum > 0.0001);
+  let locusErr = select(1.0, errSum / wErrSum, hasRes);
+  let hY = luma(h);
+  let trailExcess = (1.0 - still) * smoothstep(2.0, 4.0, hY / max(hiY, 0.01));
+  // Only unlock history outside [lo, hi] when the 2x2 low-pass DC residual does
+  // not mirror the out-of-bounds offset (protects HF peaks while clamping DC lag).
+  let padIn = vec3f(0.002) + (hi - lo) * 0.08;
+  let outDiff = abs(h - rect1x);
+  let errOut = max(outDiff.r, max(outDiff.g, outDiff.b));
+  let dcExcess = max(abs(resDc) - padIn, vec3f(0.0));
+  let errDc = max(dcExcess.r, max(dcExcess.g, dcExcess.b));
+  let peakSupport = mix(1.0 - smoothstep(0.25, 0.75, errDc / max(errOut, 0.0001)), 1.0, still);
+  let locusAgree = select(0.0, (1.0 - smoothstep(0.20, 0.50, locusErr)) * (1.0 - trailExcess) * peakSupport, hasRes);
+  let agreeJet = max(agree1x, locusAgree);
+  let ghost = 1.0 - agreeJet;
+
   let agreement = mix(agreeJet, agree1x, hdrGuard);
   let confidence = min(oldMass, mix(5.0, 15.0, still)) * agreement * correspondence;
   let retained = confidence * (1.0 + area * still * smoothstep(8.0, 15.0, confidence));
 
-  // Compensate only the *current* minification footprint in motion, not converged
-  // holds or stored history. Under motion, transport the current jitter sample
-  // via the learned sub-pixel gradient (bounded to avoid coarse-lattice overshoot).
-  let detail = clamp((c - (l + r + t + b) * 0.25) * (1.0 - area) / 3.0, -0.15 * c, 0.15 * c) * (1.0 - still);
-  let detailY = luma(detail);
-  let obsY = max(0.0, cY - predOff);
-  let obsJet = clamp(withLuma(c, cY, obsY), max(vec3f(0.0), lo - rgbSlack), hi + rgbSlack);
-  let obsMove = mix(obs, obsJet, smoothstep(2.0, 5.0, confidence) * (1.0 - hdrGuard));
-  let observation = mix(obsMove, c, still * mass) + detail;
+  let wDisp = srWeight(sDisp);
+  let inBox = wDisp.x;
+  let wNearest = wDisp.y;
+  let wDcEff = select(0.0, (1.0 - wSrEff) * 0.6 * smoothstep(1.5, 4.0, oldMass), wDcSum > 0.0001);
+  let wMove = wSrEff + wDcEff;
+  let resMove = select(vec3f(0.0), (resSr * wSrEff + resDc * wDcEff) / wMove, wMove > 0.0001);
+  let wBp = mix(wMove, inBox, still);
 
-  // Under motion a subnative input misses some output pixels on every phase;
-  // only blend spatial fill while history confidence is still low.
-  let fill = select(0.0, 0.75 * (1.0 - still) * (1.0 - mass) * (1.0 - smoothstep(1.0, 4.0, confidence)), upscaling);
-  let holdFallback = select(0.0, 0.025 * still * (1.0 - smoothstep(0.0, 1.0, confidence)), upscaling && mass < 0.025);
-  let spatialW = fill + holdFallback;
-  var spatial = obs;
-  if (spatialW > 0.0001) { spatial = upscaled(beauty, linear, p, invIn, lo, hi); }
-  let wSum = retained + mass + spatialW;
-  let result = select(
-    spatial,
-    (rectified * retained + observation * mass + (spatial + detail) * spatialW) / wSum,
-    wSum > 0.0001
-  );
+  let unlock = locusAgree * (1.0 - hdrGuard);
+  let hBase = mix(rect1x, h, unlock);
+  let shift = hBase - h;
+  let resBp = mix(resMove - shift, c - hBase, still * inBox);
+  let hBp = max(vec3f(0.0), hBase + resBp * (wBp / max(retained + wBp, 0.0001)));
 
-  // Online WLS / NLMS gradient update from the bounded jitter offset sJet.
-  let innov = (cY + detailY) - (luma(rectified) + dot(gClamped, sJet));
-  let s2 = dot(sJet, sJet);
+  let wFall = max(mix(wNearest, inBox, still), max(ghost, 1.0 - agree1x));
+  let obsFall = mix(obs, c, still * inBox);
+  let hFallback = (rect1x * retained + obsFall * wFall) / max(retained + wFall, 0.0001);
+
+  let trust = select(0.0, (1.0 - ghost) * (1.0 - hdrGuard), hasRes);
+  let result = mix(hFallback, hBp, trust);
+
+  // 2x2 adjoint gradient update driven by the exact Hermite residuals along sk.
+  let gNumAdj = gNum - luma(shift) * sSum;
   let nEff = mix(max(retained, 2.0), max(retained * 0.5, 4.0), still);
-  let gGain = (6.0 * mass) / (nEff + mass * (1.0 + 6.0 * s2));
-  let gOut = clamp(gClamped + gGain * innov * sJet, vec2f(-gLim), vec2f(gLim)) * (1.0 - hdrGuard);
+  let gOut = clamp((gClamped + (6.0 / (nEff + gDen)) * gNumAdj) * trust, vec2f(-gLim), vec2f(gLim));
   *jet = pack2x16float(gOut);
 
-  let zPrevExpected = max(0.0, (prevZ - eyeShift) / max(ray.w, 0.0001));
-  // Never change the sky/geometry class of the current sample.
-  let zOut = select(z, zPrevExpected, upscaling && mass < 0.1 && agreement > 0.25 && z > 0.0 && prevZ > 0.0);
+  let massHit = mix(select(wNearest, mix(wSrEff, wNearest, hdrGuard), hasRes), inBox, still);
   let u = fract(f32(((pixel.x * 73u) ^ (pixel.y * 151u)) & 255u) / 256.0 + phase.y + 0.5);
-  return vec4f(historyRound(result, u), packSurface(zOut, confidence + select(0.0, 1.0, u < mass)));
+  return vec4f(historyRound(result, u), packSurface(z, confidence + select(0.0, 1.0, u < massHit)));
 }`,
   [metadata, resample]
 );
@@ -384,16 +509,20 @@ const jitter = Array.from({ length: PHASES }, (_, i): Vector2 => {
   return new Vector2((x + 0.5) / PHASES - 0.5, (y + 0.5) / PHASES - 0.5);
 });
 
-/** One display-resolution dispatch. Both images alternate between sampled and
- * storage roles; no depth copy, seed draw, intermediate sharpen or readback. */
+/** Two compute dispatches: input-res forward residual + display-res 2x2 adjoint
+ * back-projection. History buffers alternate between sampled and storage roles. */
 export class TemporalResolve {
   private readonly buffers = [new StorageTexture(), new StorageTexture()];
   private readonly gradBuffers = [new StorageTexture(), new StorageTexture()];
+  private readonly residualBuf = new StorageTexture();
   private readonly history = uniformTexture(this.buffers[1]);
   private readonly destination = storageTexture(this.buffers[0]);
   private readonly gradHistory = uniformTexture(this.gradBuffers[1]);
   private readonly gradDestination = storageTexture(this.gradBuffers[0]);
+  private readonly residualTex = uniformTexture(this.residualBuf);
+  private readonly residualDest = storageTexture(this.residualBuf);
   readonly output = uniformTexture(this.buffers[0]);
+  private readonly residualDispatch = [1, 1, 1];
   private readonly dispatch = [1, 1, 1];
   private readonly dims = uniform(new Vector4());
   private readonly phase = uniform(new Vector4());
@@ -414,7 +543,7 @@ export class TemporalResolve {
   private jitterEmaX = 0;
   private jitterEmaY = 0;
   private lastPick = 0;
-  readonly kernel;
+  readonly computeNodes: readonly [ComputeNode, ComputeNode];
 
   constructor(
     private readonly camera: PerspectiveCamera,
@@ -435,7 +564,36 @@ export class TemporalResolve {
       buffer.magFilter = NearestFilter;
       buffer.generateMipmaps = false;
     }
-    this.kernel = Fn((): void => {
+    this.residualBuf.name = 'World temporal residual';
+    this.residualBuf.type = HalfFloatType;
+    this.residualBuf.generateMipmaps = false;
+
+    const residualKernel = Fn((): void => {
+      If(
+        globalId.x.lessThan(this.dims.x.toUint()).and(globalId.y.lessThan(this.dims.y.toUint())),
+        (): void => {
+          this.residualDest.store(
+            globalId.xy,
+            forwardResidual({
+              inPixel: globalId.xy,
+              beauty,
+              guide,
+              motion,
+              hist: this.history,
+              gradHist: this.gradHistory,
+              dims: this.dims,
+              phase: this.phase,
+              skyToPrev: this.skyToPrev,
+            })
+          );
+        }
+      );
+    })()
+      .computeKernel([8, 8, 1])
+      .setName('World temporal residual');
+    residualKernel.dispatchSize = this.residualDispatch;
+
+    const kernel = Fn((): void => {
       const extent = textureSize(this.history).toIVec2();
       If(globalId.x.lessThan(extent.x).and(globalId.y.lessThan(extent.y)), (): void => {
         const jet = uint(0).toVar();
@@ -446,6 +604,7 @@ export class TemporalResolve {
             beauty,
             guide,
             motion,
+            residual: this.residualTex,
             hist: this.history,
             linear: this.history,
             gradHist: this.gradHistory,
@@ -461,7 +620,8 @@ export class TemporalResolve {
     })()
       .computeKernel([8, 8, 1])
       .setName('World temporal resolve');
-    this.kernel.dispatchSize = this.dispatch;
+    kernel.dispatchSize = this.dispatch;
+    this.computeNodes = [residualKernel, kernel];
   }
 
   reset(): void {
@@ -481,6 +641,9 @@ export class TemporalResolve {
     ) {
       for (const buffer of this.buffers) buffer.setSize(width, height, 1);
       for (const buffer of this.gradBuffers) buffer.setSize(width, height, 1);
+      this.residualBuf.setSize(inputW, inputH, 1);
+      this.residualDispatch[0] = Math.ceil(inputW / 8);
+      this.residualDispatch[1] = Math.ceil(inputH / 8);
       this.dispatch[0] = Math.ceil(width / 8);
       this.dispatch[1] = Math.ceil(height / 8);
       dims.set(inputW, inputH, 1 / width, 1 / height);
@@ -600,7 +763,8 @@ export class TemporalResolve {
     this.camera.projectionMatrixInverse.copy(this.inverse);
   }
   dispose(): void {
-    this.kernel.dispose();
+    for (const node of this.computeNodes) node.dispose();
+    this.residualBuf.dispose();
     for (const buffer of this.buffers) buffer.dispose();
     for (const buffer of this.gradBuffers) buffer.dispose();
   }
