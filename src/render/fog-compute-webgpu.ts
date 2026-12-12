@@ -21,6 +21,7 @@ import type { Node } from 'three/webgpu';
 import type { TextureNode } from 'three/webgpu';
 
 import type { VolumetricBuildOptions } from '../sky/volumetrics.ts';
+import { unpackSurfaceZ } from './temporal-resolve.ts';
 
 type FogBuilder = (inputs: VolumetricBuildOptions) => Node<'vec3'> | Node<'vec4'>;
 /** Relative depth difference at which a half-resolution sample's weight halves;
@@ -35,7 +36,7 @@ const SKY_DEPTH = 1e9;
  * texture directly so haze does not materialize an extra identity RTT. */
 export function createFogCompute(
   fog: FogBuilder,
-  inputs: VolumetricBuildOptions & { depth: TextureNode }
+  inputs: VolumetricBuildOptions & { depth: TextureNode; resolvedSurface?: TextureNode }
 ): {
   computeNodes: readonly [ComputeNode, ComputeNode];
   textureNode: TextureNode;
@@ -119,10 +120,15 @@ export function createFogCompute(
     If(globalId.x.lessThan(size.x.toUint()).and(globalId.y.lessThan(size.y.toUint())), (): void => {
       // Match fragment pixel centres.
       const coordinate = globalId.xy.toVec2().add(0.5);
-      const pixelDepth = depth.sample(coordinate.div(size)).r.toVar();
+      const texelColor = inputs.resolvedSurface
+        ? textureLoad(inputs.resolvedSurface, ivec2(globalId.xy)).toVar()
+        : null;
+      const pixelDepth = (
+        texelColor ? unpackSurfaceZ(texelColor.a).toFloat() : depth.sample(coordinate.div(size)).r
+      ).toVar();
       // Bilinear footprint over the four nearest half-resolution texels, reweighted
-      // by depth similarity. Sky samples (depth 0) carry no weight; the pixel's own
-      // texel is geometry whenever the pixel is, so a fogged pixel's weight is nonzero.
+      // by depth similarity. Sky samples (depth 0) carry no weight; a thin silhouette
+      // retained by 4K history can see only sky taps, so clamp the divisor (sum is 0).
       const position = coordinate.div(size).mul(world).mul(0.5).sub(0.5);
       const origin = position.floor();
       const f = position.sub(origin);
@@ -146,11 +152,13 @@ export function createFogCompute(
         sum.addAssign(sample.rgb.mul(w));
         weight.addAssign(w);
       }
+      const inscatter = sum.div(max(weight, 1e-6));
       const color = fog({
         ...inputs,
+        color: texelColor ?? inputs.color,
         depth: pixelDepth,
         uv: coordinate.div(size),
-        inscatter: sum.div(weight),
+        inscatter,
       });
       textureStore(output, globalId.xy, vec4(color, 1));
     });
