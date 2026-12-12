@@ -158,12 +158,11 @@ fn reproject(motion: texture_2d<f32>, idx: vec2i, uv: vec2f, z: f32, ray: vec4f)
   let ok = all(prev >= vec2f(0.0)) && all(prev < vec2f(1.0)) && (z != 0.0 || ray.w > 0.0);
   return select(vec2f(-1.0), prev, ok);
 }
-// Display-pixel offset s -> (box support, compact SR weight vanishing just past 1 px).
+// Display-pixel offset s -> (box support, Gaussian SR weight, ~0.05 at 1 px).
 fn srWeight(s: vec2f) -> vec2f {
   let axis = 1.0 - smoothstep(vec2f(0.48), vec2f(0.60), abs(s));
   let box = axis.x * axis.y;
-  let s2 = dot(s, s);
-  return vec2f(box, max(box, exp(-s2 / (2.0 * 0.42 * 0.42)) * (1.0 - smoothstep(0.85, 1.05, s2))));
+  return vec2f(box, max(box, exp(-3.0 * dot(s, s))));
 }
 fn limitedSlope(left: vec3f, right: vec3f) -> vec3f {
   return (sign(left) + sign(right)) * 0.5 * min(abs(left), abs(right));
