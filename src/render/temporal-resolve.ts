@@ -400,7 +400,7 @@ const resolve = wgslFn(
   let wNearest = wDisp.y;
   let a2 = area * area;
   let aMove = a2 * (1.0 - still);
-  let dcScale = (1.0 - wNearest) * 0.6 * (1.0 - aMove);
+  let dcScale = (1.0 - wNearest) * 0.6;
   var resSum = vec3f(0.0);
   var wSum = 0.0;
   var errSum = 0.0;
@@ -490,7 +490,7 @@ const resolve = wgslFn(
 
   // 2x2 adjoint gradient update driven by the exact Hermite residuals along sk.
   let gNumAdj = gNum - luma(shift) * sSum;
-  let nEff = mix(max(retained, 2.0), max(retained * 0.5, 4.0), still);
+  let nEff = max(retained * mix(1.0, 0.5, still), 2.0);
   let gOut = clamp((gClamped + (6.0 / (nEff + gDen)) * gNumAdj) * trust, vec2f(-gLim), vec2f(gLim));
   *jet = pack2x16float(gOut);
 
