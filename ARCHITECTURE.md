@@ -303,7 +303,11 @@ textures and a companion packed luma-gradient (1-jet) history across two compute
 an input-resolution forward-residual pass evaluates the reprojected 1-jet history at each
 sample's exact jittered display-space locus, and the display-resolution resolve applies a
 depth-gated 2×2 ghost-adaptive adjoint back-projection to both RGB and gradients while
-falling back to the 1× cubic path on high-intensity HDR emitters to conserve glare flux. RGB
+falling back to the 1× cubic path on high-intensity HDR emitters to conserve glare flux.
+Across smooth 2×2 guide cells it interpolates planar depth, and on depth-discontinuity cells
+it resolves unhit display sub-pixels against the previous display-res depth history
+(foreground occlusion priority, then background) instead of coarse nearest-texel Voronoi
+assignment. RGB
 is pre-exposed; point-sampled alpha is correspondence depth and history confidence, not
 opacity. Jitter walks permuted Sobol quadrant blocks offset by
 camera rotation, so motion cannot starve a sub-lattice; still frames keep the plain net.

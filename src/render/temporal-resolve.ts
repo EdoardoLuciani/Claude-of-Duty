@@ -216,10 +216,104 @@ const resolve = wgslFn(
   // Location of the output centre on this frame's *jittered input* lattice.
   let p = uv * dims.xy - 0.5 - phase.xy;
   let nearest = floor(p + 0.5);
-  let delta = p - nearest;
   let last = vec2i(dims.xy) - 1;
-  let at = clamp(vec2i(nearest), vec2i(0), last);
-  let z = textureLoad(guide, at, 0).r;
+  let base = vec2i(floor(p));
+  let frac = p - vec2f(base);
+  let i00 = clamp(base, vec2i(0), last);
+  let i10 = clamp(base + vec2i(1, 0), vec2i(0), last);
+  let i01 = clamp(base + vec2i(0, 1), vec2i(0), last);
+  let i11 = clamp(base + vec2i(1, 1), vec2i(0), last);
+  let z00 = textureLoad(guide, i00, 0).r;
+  let z10 = textureLoad(guide, i10, 0).r;
+  let z01 = textureLoad(guide, i01, 0).r;
+  let z11 = textureLoad(guide, i11, 0).r;
+  var zCell = array<f32, 4>(z00, z10, z01, z11);
+  var iCell = array<vec2i, 4>(i00, i10, i01, i11);
+  let edgeCell = !sameSurface(z00, z10, 1.0, 0.0)
+              || !sameSurface(z00, z01, 1.0, 0.0)
+              || !sameSurface(z00, z11, 1.0, 0.0);
+
+  var at = clamp(vec2i(nearest), vec2i(0), last);
+  var delta = p - vec2f(at);
+  let directHit = max(abs(delta.x * invScale.x), abs(delta.y * invScale.y)) <= 0.5;
+  var z = select(
+    select(z00, z10, frac.x >= 0.5),
+    select(z01, z11, frac.x >= 0.5),
+    frac.y >= 0.5
+  );
+  if (!edgeCell && z00 > 0.0) {
+    // Continuous planar depth interpolation across smooth same-surface cells.
+    z = mix(mix(z00, z10, frac.x), mix(z01, z11, frac.x), frac.y);
+  }
+
+  let area = scale.x * scale.y;
+  let upscaling = area < 0.999;
+  let dstDim = vec2i(textureDimensions(hist));
+  let dstSize = vec2f(dstDim);
+  let dstMax = dstDim - vec2i(1);
+  // The sky never writes object velocity. Reproject a direction (w=0), not
+  // a stationary screen pixel and not a finite point translated with the eye.
+  let ray = skyToPrev * vec4f(uv * vec2f(2, -2) + vec2f(-1, 1), 1, 1);
+  let skyUV = ray.xy / max(0.0001, ray.w) * vec2f(0.5, -0.5) + 0.5;
+
+  // On depth-discontinuity cells, resolve unhit display sub-pixels against the
+  // 4K super-resolved depth history (testing foreground with occlusion priority,
+  // then background) instead of assigning a coarse nearest-texel Voronoi block.
+  var prev = vec2f(-1.0);
+  var point = vec4f(0.0);
+  var resolvedEdge = false;
+  if (edgeCell && !directHit && phase.w > 0.0) {
+    var fgKey = 1e10;
+    var bgKey = -1.0;
+    var zFg = 0.0;
+    var zBg = 0.0;
+    for (var k = 0; k < 4; k++) {
+      let zk = zCell[k];
+      let key = select(zk, 1e9, zk == 0.0);
+      if (key < fgKey) { fgKey = key; zFg = zk; }
+      if (key > bgKey) { bgKey = key; zBg = zk; }
+    }
+    var fgIdx = at;
+    var bgIdx = at;
+    var fgD2 = 1e10;
+    var bgD2 = 1e10;
+    for (var k = 0; k < 4; k++) {
+      let d = vec2f(iCell[k]) - p;
+      let d2 = dot(d, d);
+      if (sameSurface(zCell[k], zFg, 1.0, 0.0) && d2 < fgD2) { fgD2 = d2; fgIdx = iCell[k]; }
+      if (sameSurface(zCell[k], zBg, 1.0, 0.0) && d2 < bgD2) { bgD2 = d2; bgIdx = iCell[k]; }
+    }
+    let prevFg = select(uv - textureLoad(motion, fgIdx, 0).xy * vec2f(0.5, -0.5), skyUV, zFg == 0.0);
+    let okFg = all(prevFg >= vec2f(0.0)) && all(prevFg < vec2f(1.0)) && (zFg != 0.0 || ray.w > 0.0);
+    var fgHit = false;
+    var ptFg = vec4f(0.0);
+    if (okFg) {
+      ptFg = textureLoad(hist, clamp(vec2i(prevFg * dstSize), vec2i(0), dstMax), 0);
+      fgHit = sameSurface(zFg, surfaceZ(ptFg.a), ray.w, eyeShift);
+    }
+    if (fgHit) {
+      at = fgIdx;
+      z = zFg;
+      prev = prevFg;
+      point = ptFg;
+      resolvedEdge = true;
+    } else {
+      let prevBg = select(uv - textureLoad(motion, bgIdx, 0).xy * vec2f(0.5, -0.5), skyUV, zBg == 0.0);
+      let okBg = all(prevBg >= vec2f(0.0)) && all(prevBg < vec2f(1.0)) && (zBg != 0.0 || ray.w > 0.0);
+      if (okBg) {
+        let ptBg = textureLoad(hist, clamp(vec2i(prevBg * dstSize), vec2i(0), dstMax), 0);
+        if (sameSurface(zBg, surfaceZ(ptBg.a), ray.w, eyeShift)) {
+          at = bgIdx;
+          z = zBg;
+          prev = prevBg;
+          point = ptBg;
+          resolvedEdge = true;
+        }
+      }
+    }
+    delta = p - vec2f(at);
+  }
+
   let c = textureLoad(beauty, at, 0).rgb;
   let l = textureLoad(beauty, max(at - vec2i(1, 0), vec2i(0)), 0).rgb;
   let r = textureLoad(beauty, min(at + vec2i(1, 0), last), 0).rgb;
@@ -241,36 +335,31 @@ const resolve = wgslFn(
   // A jitter sample is an observation, not a blurred 3x3 image. Transport a
   // local ramp to the output centre, but don't extrapolate across extrema.
   let obs = clamp(c + limitedSlope(c - l, r - c) * delta.x + limitedSlope(c - t, b - c) * delta.y, lo, hi);
-  let area = scale.x * scale.y;
-  let upscaling = area < 0.999;
   if (phase.w == 0.0) {
     return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
   }
 
-  // The sky never writes object velocity. Reproject a direction (w=0), not
-  // a stationary screen pixel and not a finite point translated with the eye.
-  let ray = skyToPrev * vec4f(uv * vec2f(2, -2) + vec2f(-1, 1), 1, 1);
-  var prev = uv - textureLoad(motion, at, 0).xy * vec2f(0.5, -0.5);
-  let skyUV = ray.xy / max(0.0001, ray.w) * vec2f(0.5, -0.5) + 0.5;
-  if (z == 0.0) {
-    if (ray.w <= 0.0) {
+  if (!resolvedEdge) {
+    prev = uv - textureLoad(motion, at, 0).xy * vec2f(0.5, -0.5);
+    if (z == 0.0) {
+      if (ray.w <= 0.0) {
+        return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
+      }
+      prev = skyUV;
+    }
+    if (any(prev < vec2f(0)) || any(prev >= vec2f(1))) {
       return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
     }
-    prev = skyUV;
-  }
-  if (any(prev < vec2f(0)) || any(prev >= vec2f(1))) {
-    return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
   }
 
-  let dstDim = vec2i(textureDimensions(hist));
-  let dstSize = vec2f(dstDim);
-  let dstMax = dstDim - vec2i(1);
   let hpos = prev * dstSize;
   let hIdx = clamp(vec2i(hpos), vec2i(0), dstMax);
-  let point = textureLoad(hist, hIdx, 0);
+  if (!resolvedEdge) {
+    point = textureLoad(hist, hIdx, 0);
+  }
   let prevZ = surfaceZ(point.a);
   var correspondence = 1.0;
-  if (!sameSurface(z, prevZ, ray.w, eyeShift)) {
+  if (!resolvedEdge && !sameSurface(z, prevZ, ray.w, eyeShift)) {
     // Coverage can change under jitter without a disocclusion. Reuse that
     // mixed pixel only if the old surface still touches the footprint AND
     // both surfaces trace back to nearly the same display pixel. Unlike a
@@ -328,8 +417,6 @@ const resolve = wgslFn(
   // Compact-support SR kernel (cutoff at 1 display px) avoids cross-pixel bleed
   // at native 100% while seamlessly combining same-surface sub-native samples;
   // outlier-damped bilinear DC average tracks lighting drift without HDR spikes.
-  let base = vec2i(floor(p));
-  let frac = p - vec2f(base);
   var resSrSum = vec3f(0.0);
   var wSrSum = 0.0;
   var resDcSum = vec3f(0.0);
@@ -342,11 +429,11 @@ const resolve = wgslFn(
   if (hdrGuard < 1.0) {
     for (var ky = 0; ky < 2; ky++) {
       for (var kx = 0; kx < 2; kx++) {
-        let inIdx = clamp(base + vec2i(kx, ky), vec2i(0), last);
+        let ci = ky * 2 + kx;
+        let inIdx = iCell[ci];
         let rk = textureLoad(residual, inIdx, 0);
         if (rk.a >= 0.0) {
-          let zk = textureLoad(guide, inIdx, 0).r;
-          if (sameSurface(z, zk, 1.0, 0.0)) {
+          if (!edgeCell || sameSurface(z, zCell[ci], 1.0, 0.0)) {
             let sk = (vec2f(inIdx) - p) * invScale;
             let sk2 = dot(sk, sk);
             let bAxis = 1.0 - smoothstep(vec2f(0.48), vec2f(0.60), abs(sk));
