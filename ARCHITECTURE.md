@@ -305,8 +305,8 @@ input-resolution pass evaluates that history at each sample's exact jittered loc
 display pixel then back-projects the residuals of its 2×2 nearest samples, depth-gated and
 agreement-weighted, into both RGB and gradients. High-intensity HDR emitters fall back to the
 1× cubic path to conserve glare flux. Smooth guide cells interpolate planar depth; on depth
-discontinuities, display pixels no sample hit take the foreground or background surface
-from the previous display-resolution depth history instead of the nearest low-res texel.
+discontinuities, display pixels no sample hit take the foreground-most corner surface that
+the previous display-resolution depth history confirms instead of the nearest low-res texel.
 RGB is pre-exposed; point-sampled alpha is correspondence depth and history confidence,
 not opacity. Jitter walks a centred, digitally shifted 32-phase 2-D Sobol net,
 offset modulo one input pixel by camera rotation during pans so motion cannot alias

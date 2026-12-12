@@ -224,6 +224,8 @@ const resolve = wgslFn(
     motion: texture_2d<f32>, residual: texture_2d<f32>, hist: texture_2d<f32>,
     linear: sampler, gradHist: texture_2d<u32>, dims: vec4f, phase: vec4f,
     skyToPrev: mat4x4f, eyeShift: f32, jet: ptr<private, u32>) -> vec4f {
+  // Naga (Firefox) can't store to a storage-texture parameter, so the kernel stores
+  // *jet; seed returns keep the zero gradient it was initialised with.
   // dims = input size, inverse display size. phase = input jitter, gain ratio, history valid.
   let uv = (vec2f(pixel) + 0.5) * dims.zw;
   let scale = dims.xy * dims.zw;
@@ -251,8 +253,7 @@ const resolve = wgslFn(
   let kNear = select(0, 1, frac.x >= 0.5) + select(0, 2, frac.y >= 0.5);
   var at = iCell[kNear];
   var z = zCell[kNear];
-  let nearOff = p - vec2f(at);
-  let directHit = max(abs(nearOff.x * invScale.x), abs(nearOff.y * invScale.y)) <= 0.5;
+  let directHit = all(abs((p - vec2f(at)) * invScale) <= vec2f(0.5));
   if (!edgeCell) {
     // Continuous planar depth interpolation across smooth same-surface cells.
     z = mix(mix(z00, z10, frac.x), mix(z01, z11, frac.x), frac.y);
@@ -271,13 +272,13 @@ const resolve = wgslFn(
   if (edgeCell && !directHit && phase.w > 0.0) {
     var bestKey = 1e10;
     var bestD2 = 1e10;
-    var bestZ = -1.0;
     for (var k = 0; k < 4; k++) {
       let zk = zCell[k];
       let key = select(zk, 1e9, zk == 0.0);
       let d = vec2f(iCell[k]) - p;
       let d2 = dot(d, d);
-      let same = bestZ >= 0.0 && sameSurface(zk, bestZ, 1.0, 0.0);
+      // Once a corner is accepted (prev set), z holds its depth.
+      let same = prev.x >= 0.0 && sameSurface(zk, z, 1.0, 0.0);
       if (!select(key < bestKey, d2 < bestD2, same)) { continue; }
       let prevK = reproject(motion, iCell[k], uv, zk, ray);
       if (prevK.x < 0.0) { continue; }
@@ -288,7 +289,6 @@ const resolve = wgslFn(
         prev = prevK;
         bestKey = key;
         bestD2 = d2;
-        bestZ = zk;
       }
     }
   }
@@ -322,7 +322,7 @@ const resolve = wgslFn(
   let prevZ = surfaceZ(point.a);
   let travel = length((prev - uv) * dstSize);
   let still = 1.0 - smoothstep(0.02, 1.5, travel);
-  let corStep = max(1, i32(ceil(max(invScale.x, invScale.y))));
+  let corStep = i32(ceil(max(invScale.x, invScale.y)));
   let offsets = array<vec2i, 4>(vec2i(-1, 0), vec2i(1, 0), vec2i(0, -1), vec2i(0, 1));
   var correspondence = 1.0;
   var zOut = z;
@@ -449,7 +449,7 @@ const resolve = wgslFn(
   var histAgree = 0.0;
   if (still > 0.0 && hdrGuard < 1.0 && agree1x < 0.99) {
     // Rescued pixels bound colour over the footprint their depth matched in.
-    let hStep = select(max(1, i32(round(0.75 * max(invScale.x, invScale.y)))), corStep, edgeCell || rescued);
+    let hStep = select(i32(round(0.75 * max(invScale.x, invScale.y))), corStep, edgeCell || rescued);
     var hMin = point.rgb;
     var hMax = point.rgb;
     for (var k = 0; k < 4; k++) {
@@ -683,14 +683,13 @@ export class TemporalResolve {
     let vdx = 0;
     let vdy = 0;
     if (valid) {
+      // Screen-centre shift; w = relative.elements[10] >= 0.85 since there was no cut.
       const e = this.skyToPrev.value.elements;
       const rw = e[11] + e[15];
-      if (rw > 0.0001) {
-        vdx = -((e[8] + e[12]) / rw) * 0.5 * width;
-        vdy = ((e[9] + e[13]) / rw) * 0.5 * height;
-      }
+      vdx = -((e[8] + e[12]) / rw) * 0.5 * width;
+      vdy = ((e[9] + e[13]) / rw) * 0.5 * height;
     }
-    if (!valid || Math.hypot(vdx, vdy) < 0.25) {
+    if (Math.hypot(vdx, vdy) < 0.25) {
       this.phaseBaseX = 0;
       this.phaseBaseY = 0;
     } else {
