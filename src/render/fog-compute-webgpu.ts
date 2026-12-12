@@ -21,6 +21,7 @@ import type { Node } from 'three/webgpu';
 import type { TextureNode } from 'three/webgpu';
 
 import type { VolumetricBuildOptions } from '../sky/volumetrics.ts';
+import { unpackSurfaceZ } from './temporal-resolve.ts';
 
 type FogBuilder = (inputs: VolumetricBuildOptions) => Node<'vec3'> | Node<'vec4'>;
 /** Relative depth difference at which a half-resolution sample's weight halves;
@@ -30,15 +31,16 @@ const DEPTH_TOLERANCE = 0.02;
 const SKY_DEPTH = 1e9;
 
 /** Native compute passes scheduled by the render graph. The shadowed march runs at
- * half resolution; a full-resolution pass keeps the exact analytic transmittance and
+ * half world resolution; a display-resolution pass keeps the exact analytic transmittance and
  * upsamples inscatter with depth-aware weights. Publish the full-resolution storage
  * texture directly so haze does not materialize an extra identity RTT. */
 export function createFogCompute(
   fog: FogBuilder,
-  inputs: VolumetricBuildOptions & { depth: TextureNode }
+  inputs: VolumetricBuildOptions & { depth: TextureNode; resolvedSurface?: TextureNode }
 ): {
   computeNodes: readonly [ComputeNode, ComputeNode];
   textureNode: TextureNode;
+  setSize(width: number, height: number, worldWidth: number, worldHeight: number): void;
   dispose(): void;
 } {
   const output = new StorageTexture();
@@ -53,19 +55,11 @@ export function createFogCompute(
   const dispatch = [1, 1, 1];
   const halfDispatch = [1, 1, 1];
   const halfSize = uniform(new Vector2(1, 1));
-  const size = uniform(new Vector2(1, 1)).onRenderUpdate(({ renderer }, self): undefined => {
-    renderer!.getDrawingBufferSize(self.value);
-    output.setSize(self.value.x, self.value.y, 1);
-    halfSize.value.set(Math.ceil(self.value.x / 2), Math.ceil(self.value.y / 2));
-    half.setSize(halfSize.value.x, halfSize.value.y, 1);
-    dispatch[0] = Math.ceil(self.value.x / 8);
-    dispatch[1] = Math.ceil(self.value.y / 8);
-    halfDispatch[0] = Math.ceil(halfSize.value.x / 8);
-    halfDispatch[1] = Math.ceil(halfSize.value.y / 8);
-  });
+  const size = uniform(new Vector2(1, 1));
+  const world = uniform(new Vector2(1, 1));
   const depth = inputs.depth;
   const depthAt = (pixel: Node<'vec2'>): Node<'float'> => {
-    const uv = pixel.add(0.5).div(size);
+    const uv = pixel.add(0.5).div(world);
     return depth.sample(uv).r;
   };
 
@@ -78,7 +72,7 @@ export function createFogCompute(
       texel.x.lessThan(halfSize.x.toUint()).and(texel.y.lessThan(halfSize.y.toUint())),
       (): void => {
         const base = texel.toVec2().mul(2);
-        const last = size.sub(1);
+        const last = world.sub(1);
         const pick = base.toVar();
         const pickDepth = float(0).toVar();
         const lo = float(SKY_DEPTH).toVar(),
@@ -114,7 +108,7 @@ export function createFogCompute(
         const inscatter = fog({
           ...inputs,
           depth: stored,
-          uv: coordinate.div(size),
+          uv: coordinate.div(world),
           inscatterOnly: true,
         });
         textureStore(half, texel, vec4(inscatter, stored));
@@ -124,14 +118,18 @@ export function createFogCompute(
 
   const compositeKernel = Fn((): void => {
     If(globalId.x.lessThan(size.x.toUint()).and(globalId.y.lessThan(size.y.toUint())), (): void => {
-      // Match fragment pixel centres; keep pass inputs in the native graph
-      // so TRAA retains its render-pipeline jitter callbacks.
+      // Match fragment pixel centres.
       const coordinate = globalId.xy.toVec2().add(0.5);
-      const pixelDepth = depthAt(globalId.xy.toVec2()).toVar();
+      const texelColor = inputs.resolvedSurface
+        ? textureLoad(inputs.resolvedSurface, ivec2(globalId.xy)).toVar()
+        : null;
+      const pixelDepth = (
+        texelColor ? unpackSurfaceZ(texelColor.a).toFloat() : depth.sample(coordinate.div(size)).r
+      ).toVar();
       // Bilinear footprint over the four nearest half-resolution texels, reweighted
-      // by depth similarity. Sky samples (depth 0) carry no weight; the pixel's own
-      // texel is geometry whenever the pixel is, so a fogged pixel's weight is nonzero.
-      const position = coordinate.mul(0.5).sub(0.5);
+      // by depth similarity. Sky samples (depth 0) carry no weight; a thin silhouette
+      // retained by 4K history can see only sky taps, so clamp the divisor (sum is 0).
+      const position = coordinate.div(size).mul(world).mul(0.5).sub(0.5);
       const origin = position.floor();
       const f = position.sub(origin);
       const lastTexel = halfSize.sub(1);
@@ -154,11 +152,13 @@ export function createFogCompute(
         sum.addAssign(sample.rgb.mul(w));
         weight.addAssign(w);
       }
+      const inscatter = sum.div(max(weight, 1e-6));
       const color = fog({
         ...inputs,
+        color: texelColor ?? inputs.color,
         depth: pixelDepth,
         uv: coordinate.div(size),
-        inscatter: sum.div(weight),
+        inscatter,
       });
       textureStore(output, globalId.xy, vec4(color, 1));
     });
@@ -172,6 +172,17 @@ export function createFogCompute(
   return {
     computeNodes: [marchNode, compositeNode],
     textureNode: texture(output),
+    setSize(width, height, worldWidth, worldHeight): void {
+      size.value.set(width, height);
+      world.value.set(worldWidth, worldHeight);
+      halfSize.value.set(Math.ceil(worldWidth / 2), Math.ceil(worldHeight / 2));
+      output.setSize(width, height, 1);
+      half.setSize(halfSize.value.x, halfSize.value.y, 1);
+      dispatch[0] = Math.ceil(width / 8);
+      dispatch[1] = Math.ceil(height / 8);
+      halfDispatch[0] = Math.ceil(halfSize.value.x / 8);
+      halfDispatch[1] = Math.ceil(halfSize.value.y / 8);
+    },
     dispose(): void {
       marchNode.dispose();
       compositeNode.dispose();

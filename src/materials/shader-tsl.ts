@@ -1,4 +1,5 @@
 import type {
+  Material,
   Vector3,
   MeshStandardMaterialParameters,
   MeshPhysicalMaterialParameters,
@@ -20,6 +21,7 @@ import {
   dFdy,
   diffuseColor,
   dot,
+  exp2,
   float,
   fract,
   int,
@@ -48,7 +50,13 @@ import {
   vec4,
   vertexColor,
 } from 'three/tsl';
-import { Color, Vector4, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
+import {
+  Color,
+  Vector4,
+  MeshPhysicalNodeMaterial,
+  MeshStandardNodeMaterial,
+  UniformNode,
+} from 'three/webgpu';
 import type { Node, PhysicalLightingModel, Texture } from 'three/webgpu';
 import type { ConstNode, JoinNode, NormalMapNode, VarNode, VertexColorNode } from 'three/webgpu';
 
@@ -138,8 +146,29 @@ const tint = (hex: number | string): ConstNode<'vec3', Vector3> => {
   const c = new Color(hex);
   return vec3(c.r, c.g, c.b);
 };
-const sample = (map: Texture | TextureNode, coords: Node<'vec2'>): TextureNode =>
-  texture(map, coords);
+// Keep the display texture footprint when temporal reconstruction shades fewer
+// world pixels. No sampler change in the view or no-AA path.
+const worldMipBias = (context: NodeBuilder['context']): Node<'float'> | null =>
+  context &&
+  typeof context === 'object' &&
+  'worldMipBias' in context &&
+  context.worldMipBias instanceof UniformNode
+    ? context.worldMipBias.toFloat()
+    : null;
+function sample(map: Texture | TextureNode, coords: Node<'vec2'>, layer?: number): Node<'vec4'> {
+  const tap = texture(map, coords);
+  const source = layer === undefined ? tap : tap.depth(int(layer));
+  return Fn(({ context }: NodeBuilder): TextureNode => {
+    const bias = worldMipBias(context);
+    return bias ? source.bias(bias) : source;
+  })();
+}
+function worldFootprintScale(): Node<'float'> {
+  return Fn(({ context }: NodeBuilder): Node<'float'> => {
+    const bias = worldMipBias(context);
+    return bias ? exp2(bias) : float(1);
+  })();
+}
 const axisNormal = (n: Node<'vec3'>, axis: 0 | 1 | 2, sign: Node<'float'>): JoinNode<'vec3'> =>
   axis === 0
     ? vec3(sign.mul(n.z), n.y, sign.negate().mul(n.x))
@@ -168,30 +197,43 @@ function axisFrame(
 }
 
 const cross2 = (a: Node<'vec2'>, b: Node<'vec2'>): Node<'float'> => a.x.mul(b.y).sub(a.y.mul(b.x));
+const parallaxRayOffsets = new WeakMap<Material, Node<'float'>>();
+
+/** Distance in metres along the current view ray from the geometric triangle to
+ * the POM-marched virtual relief surface, or null for non-parallax materials. */
+export function getParallaxRayOffset(material: Material): Node<'float'> | null {
+  return parallaxRayOffsets.get(material) ?? null;
+}
 
 // Explicit gradients remain stable inside the divergent height march; sampling
 // the alpha of the authored albedo tile without grad chooses the wrong mip.
+// Returns (u, v, rayDistMetres) so prePass velocity can reproject the virtual
+// relief point without running a second height march.
 function parallaxUV(
   map: Texture,
   uv0: Node<'vec2'>,
   vt: Node<'vec3'>,
   depth: Node<'float'>,
+  parallaxMetres: Node<'float'>,
   fade: Node<'float'>,
   maxLayers: number
-): VarNode<'vec2', Node<'vec2'>> {
-  const coords = uv0.toVar();
+): VarNode<'vec3', Node<'vec3'>> {
+  const result = vec3(uv0, 0).toVar();
   // Explicit assignments keep derivatives outside the non-uniform march branch.
+  // Scale UV derivatives to the display footprint so subnative TSR marches the
+  // same height mip and layer density as native.
+  const footprint = worldFootprintScale();
   const dx = vec2(0).toVar(),
     dy = vec2(0).toVar();
-  dx.assign(dFdx(uv0));
-  dy.assign(dFdy(uv0));
+  dx.assign(dFdx(uv0).mul(footprint));
+  dy.assign(dFdy(uv0).mul(footprint));
   const height = (at: Node<'vec2'>): Node<'float'> => texture(map, at).grad(dx, dy).a.oneMinus();
   If(depth.greaterThan(0).and(fade.greaterThan(0.001)), (): void => {
-    const travel = vt.xy
+    const coords = uv0.toVar();
+    const invCos = float(1)
       .div(max(abs(vt.z), 0.3))
-      .mul(depth)
-      .mul(fade)
       .toVar();
+    const travel = vt.xy.mul(invCos).mul(depth).mul(fade).toVar();
     // Invert the screen-to-UV gradients to measure the full relief offset in pixels.
     // Keep the authored budget up close; don't march in subpixel increments.
     const pixels = vec2(cross2(travel, dy), cross2(dx, travel))
@@ -220,9 +262,12 @@ function parallaxUV(
     // At a crossing after <= 0 and before >= 0. Negate both terms so the
     // epsilon guard cannot turn the negative denominator positive.
     const mixWeight = clamp(after.negate().div(max(before.sub(after), 0.0001)), 0, 1);
-    coords.assign(mix(coords, prev, mixWeight));
+    const hitFrac = max(cur.sub(layer.mul(mixWeight)), 0);
+    result.assign(
+      vec3(mix(coords, prev, mixWeight), hitFrac.mul(parallaxMetres).mul(fade).mul(invCos))
+    );
   });
-  return coords;
+  return result;
 }
 
 function runoff(
@@ -345,12 +390,15 @@ export function createSurfaceNodeMaterial(
         : normalize(cameraPosition.sub(worldP));
       const vt = normalize(vec3(dot(view, tangent!), dot(view, bitangent!), dot(view, faceN)));
       const fade = smoothstep(p.parallaxFade[0], p.parallaxFade[1], dist).oneMinus();
-      const depth = uniform(p.parallax).mul(scale);
+      const parallaxMetres = uniform(p.parallax);
+      const depth = parallaxMetres.mul(scale);
       const map = set.albedo;
       const layers = p.parallaxLayers ?? 22;
-      coords = Fn((): VarNode<'vec2', Node<'vec2'>> =>
-        parallaxUV(map, baseUV, vt, depth, fade, layers)
+      const pom = Fn((): VarNode<'vec3', Node<'vec3'>> =>
+        parallaxUV(map, baseUV, vt, depth, parallaxMetres, fade, layers)
       )().toVar();
+      coords = pom.xy;
+      parallaxRayOffsets.set(mat, pom.z);
     }
 
     let alb: Node<'vec4'>, orm: Node<'vec3'>, nT: Node<'vec3'> | undefined, nP: Node<'vec3'> | null;
@@ -362,7 +410,7 @@ export function createSurfaceNodeMaterial(
           tex.b.mul(2).sub(1)
         )
       );
-    const mapAt = (f: { uv: Node<'vec2'> }): TextureNode => sample(set.albedo, f.uv);
+    const mapAt = (f: { uv: Node<'vec2'> }): Node<'vec4'> => sample(set.albedo, f.uv);
     const ormAt = (f: { uv: Node<'vec2'> }): Node<'vec3'> => sample(set.orm, f.uv).rgb;
     const normalAt = (f: { uv: Node<'vec2'>; sign: Node<'float'> }): Node<'vec3'> =>
       unpack(sample(set.normal, f.uv));
@@ -376,9 +424,33 @@ export function createSurfaceNodeMaterial(
           .add(axisNormal(normalAt(fz), 2, fz.sign).mul(w.z))
       ).toVar();
     } else {
-      alb = sample(set.albedo, coords).toVar();
-      orm = sample(set.orm, coords).rgb.toVar();
-      nT = unpack(sample(set.normal, coords)).toVar();
+      if (p.parallax > 0 && p.uvMode === 'planar') {
+        // At subnative scales, a 2x2 coarse quad straddling a sharp mip-0 POM cliff
+        // spikes dFdx(coords) into coarse mips; keep foreshortened slopes intact
+        // while capping coarse-quad spikes relative to the display-scaled base UV grad.
+        const foot = worldFootprintScale().toVar();
+        const cap = foot.greaterThan(0.999).select(float(1e6), float(2.0)).toVar();
+        const capped = (pom: Node<'vec2'>, base: Node<'vec2'>): Node<'vec2'> => {
+          const g = pom.mul(foot).toVar();
+          return g
+            .mul(
+              cap
+                .mul(length(base.mul(foot)))
+                .div(max(length(g), 1e-10))
+                .min(1)
+            )
+            .toVar();
+        };
+        const gx = capped(dFdx(coords), dFdx(baseUV));
+        const gy = capped(dFdy(coords), dFdy(baseUV));
+        alb = texture(set.albedo, coords).grad(gx, gy).toVar();
+        orm = texture(set.orm, coords).grad(gx, gy).rgb.toVar();
+        nT = unpack(texture(set.normal, coords).grad(gx, gy)).toVar();
+      } else {
+        alb = sample(set.albedo, coords).toVar();
+        orm = sample(set.orm, coords).rgb.toVar();
+        nT = unpack(sample(set.normal, coords)).toVar();
+      }
       if (p.detile > 0) {
         const coords2 = vec2(
           coords.x.mul(0.803).sub(coords.y.mul(0.596)),
@@ -425,9 +497,9 @@ export function createSurfaceNodeMaterial(
         : Math.max(1.2, p.scale / p.detailWorld);
     const detUV = (p.uvMode === 'triplanar' ? frame.uv : coords).mul(detailTiles);
     const detFade = smoothstep(p.detail[3] * 0.45, p.detail[3], dist).oneMinus();
-    const micro = sample(shared.detail, detUV).depth(int(0));
+    const micro = sample(shared.detail, detUV, 0);
     const tooth = micro.a.sub(0.5).mul(2);
-    const dn = sample(shared.detail, detUV).depth(int(1)).rgb.mul(2).sub(1);
+    const dn = sample(shared.detail, detUV, 1).rgb.mul(2).sub(1);
     color = color
       .mul(
         float(1).add(tooth.mul(0.95).add(micro.r.sub(0.5).mul(1.25)).mul(p.detail[2]).mul(detFade))
@@ -681,7 +753,14 @@ export function createSurfaceNodeMaterial(
         : p.localSpace
           ? normalize(transformNormalToView(nP!))
           : normalize(cameraViewMatrix.mul(vec4(nP!, 0)).xyz);
-    return { color, opacity: alb.a, normal, rough, metal: clamp(metalness, 0, 1), ao };
+    return {
+      color,
+      opacity: alb.a,
+      normal,
+      rough,
+      metal: clamp(metalness, 0, 1),
+      ao,
+    };
   })();
   // Three samples colorNode.a for shadow overrides. This RGB graph's implicit
   // alpha is one; don't pull its surface textures/uniforms into the caster.

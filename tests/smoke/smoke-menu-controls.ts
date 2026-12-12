@@ -52,6 +52,8 @@ ctx.events.on('ui:pause', (payload): void => {
   events.push(['ui:pause', payload]);
 });
 const menu = new PauseMenu(makeEl(), ctx);
+menu.worldScale?.set(75);
+assert.equal(ctx.config.worldScale, 0.75, 'world resolution applies without a preset reload');
 const flatten = (node: Element): Element[] => [node, ...Array.from(node.children).flatMap(flatten)];
 const nodes = flatten(menu.root);
 assert.equal(menu.pages[2].tabIndex, 0, 'reference is keyboard scrollable');

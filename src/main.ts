@@ -1,10 +1,11 @@
 import { AiSystem } from './ai/index.ts';
 import { AudioSystem } from './audio/index.ts';
 import { recordGameEvent } from './core/analytics.ts';
-import { createConfig, QUALITY_PRESETS } from './core/config.ts';
+import { createConfig, MIN_WORLD_SCALE, QUALITY_PRESETS } from './core/config.ts';
 import type { RuntimeConfig } from './core/config.ts';
 import { Engine } from './core/engine.ts';
 import { hasOwn } from './core/guards.ts';
+import { clamp } from './core/math.ts';
 import { ModelSystem } from './core/models.ts';
 import { DEFAULT_PLAYABLE_MAP, PLAYABLE_MAPS, SESSION_MODE_POLICY } from './core/playable-maps.ts';
 import type { PlayableMap } from './core/playable-maps.ts';
@@ -42,7 +43,9 @@ const capture = params.get('capture') === '1';
 const lockstep = capture && params.get('lockstep') === '1';
 
 const quality = params.get('q');
-let preferences: Pick<RuntimeConfig, 'sensitivity' | 'fov' | 'invertY' | 'firingShake'> | undefined;
+let preferences:
+  | Pick<RuntimeConfig, 'sensitivity' | 'fov' | 'invertY' | 'firingShake' | 'worldScale'>
+  | undefined;
 let currentEngine: Engine | null = null;
 let transition: Promise<void> | null = null;
 let readyFrame = 0;
@@ -88,6 +91,7 @@ async function bootSession(map: PlayableMap): Promise<void> {
   const canvas = document.getElementById('game');
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Missing game canvas');
   const config = createConfig({
+    worldScale: clamp((Number(params.get('worldScale')) || 100) / 100, MIN_WORLD_SCALE, 1),
     ...preferences,
     mode: map.mode,
     quality: quality !== null && hasOwn(QUALITY_PRESETS, quality) ? quality : 'high',
@@ -182,8 +186,8 @@ async function bootSession(map: PlayableMap): Promise<void> {
 async function disposeSession(): Promise<void> {
   const engine = currentEngine;
   if (!engine) return;
-  const { sensitivity, fov, invertY, firingShake } = engine.config;
-  preferences = { sensitivity, fov, invertY, firingShake };
+  const { sensitivity, fov, invertY, firingShake, worldScale } = engine.config;
+  preferences = { sensitivity, fov, invertY, firingShake, worldScale };
   currentEngine = null;
   delete window.__ENGINE__;
   delete window.__PREWARM__;
