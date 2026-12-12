@@ -322,11 +322,9 @@ const resolve = wgslFn(
   let prevZ = surfaceZ(point.a);
   let travel = length((prev - uv) * dstSize);
   let still = 1.0 - smoothstep(0.02, 1.5, travel);
-  let corStep = i32(ceil(max(invScale.x, invScale.y)));
   let offsets = array<vec2i, 4>(vec2i(-1, 0), vec2i(1, 0), vec2i(0, -1), vec2i(0, 1));
   var correspondence = 1.0;
   var zOut = z;
-  var rescued = false;
   if (!sameSurface(z, prevZ, ray.w, eyeShift)) {
     // Coverage can change under jitter without a disocclusion: reuse history if
     // the old surface touches the 4-neighbour guide footprint at matching motion;
@@ -345,6 +343,7 @@ const resolve = wgslFn(
       }
     }
     if (!guideHit && still > 0.0) {
+      let corStep = i32(ceil(max(invScale.x, invScale.y)));
       var hit = 0u;
       for (var k = 0; k < 4; k++) {
         let z1 = surfaceZ(textureLoad(hist, clamp(hIdx + offsets[k], vec2i(0), dstMax), 0).a);
@@ -356,8 +355,7 @@ const resolve = wgslFn(
         if (m) { hit |= 1u << u32(k); }
       }
       let closer = z > 0.0 && (prevZ == 0.0 || z < prevZ);
-      rescued = select((hit & 3u) == 3u || (hit & 12u) == 12u, hit != 0u, closer);
-      if (rescued) { correspondence = still; }
+      if (select((hit & 3u) == 3u || (hit & 12u) == 12u, hit != 0u, closer)) { correspondence = still; }
     }
     if (correspondence <= 0.0) {
       return seed(beauty, linear, p, invIn, lo, hi, z);
@@ -446,10 +444,10 @@ const resolve = wgslFn(
   // the new sample c already lies inside the previous frame's local history range
   // with real local contrast (protects thin jittered edges without trailing area
   // lighting changes like muzzle-flash spill or moving shadows on static geometry).
+  // agree1x >= 0.99 already saturates agreement, so skip the history loads there.
   var histAgree = 0.0;
   if (still > 0.0 && hdrGuard < 1.0 && agree1x < 0.99) {
-    // Rescued pixels bound colour over the footprint their depth matched in.
-    let hStep = select(i32(round(0.75 * max(invScale.x, invScale.y))), corStep, edgeCell || rescued);
+    let hStep = i32(round(0.75 * max(invScale.x, invScale.y)));
     var hMin = point.rgb;
     var hMax = point.rgb;
     for (var k = 0; k < 4; k++) {
