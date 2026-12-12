@@ -269,38 +269,19 @@ const resolve = wgslFn(
   // then background) instead of assigning a coarse nearest-texel Voronoi block.
   var prev = vec2f(-1.0);
   if (edgeCell && !directHit && phase.w > 0.0) {
-    var fgKey = 1e10;
-    var bgKey = -1.0;
-    var zFg = 0.0;
-    var zBg = 0.0;
+    var bestKey = 1e10;
+    var bestD2 = 1e10;
+    var bestZ = -1.0;
     for (var k = 0; k < 4; k++) {
       let zk = zCell[k];
       let key = select(zk, 1e9, zk == 0.0);
-      if (key < fgKey) { fgKey = key; zFg = zk; }
-      if (key > bgKey) { bgKey = key; zBg = zk; }
-    }
-    var fgIdx = at;
-    var bgIdx = at;
-    var fgD2 = 1e10;
-    var bgD2 = 1e10;
-    for (var k = 0; k < 4; k++) {
       let d = vec2f(iCell[k]) - p;
       let d2 = dot(d, d);
-      if (sameSurface(zCell[k], zFg, 1.0, 0.0) && d2 < fgD2) { fgD2 = d2; fgIdx = iCell[k]; }
-      if (sameSurface(zCell[k], zBg, 1.0, 0.0) && d2 < bgD2) { bgD2 = d2; bgIdx = iCell[k]; }
-    }
-    let zSide = array<f32, 2>(zFg, zBg);
-    let iSide = array<vec2i, 2>(fgIdx, bgIdx);
-    for (var k = 0; k < 2; k++) {
-      let prevK = reproject(motion, iSide[k], uv, zSide[k], ray);
-      if (prevK.x >= 0.0) {
-        let ptK = textureLoad(hist, clamp(vec2i(prevK * dstSize), vec2i(0), dstMax), 0);
-        if (sameSurface(zSide[k], surfaceZ(ptK.a), ray.w, eyeShift)) {
-          at = iSide[k];
-          z = zSide[k];
-          prev = prevK;
-          break;
-        }
+      let same = bestZ >= 0.0 && sameSurface(zk, bestZ, 1.0, 0.0);
+      if (!select(key < bestKey, d2 < bestD2, same)) { continue; }
+      let prevK = reproject(motion, iCell[k], uv, zk, ray);
+      if (prevK.x >= 0.0 && sameSurface(zk, surfaceZ(textureLoad(hist, clamp(vec2i(prevK * dstSize), vec2i(0), dstMax), 0).a), ray.w, eyeShift)) {
+        at = iCell[k]; z = zk; prev = prevK; bestKey = key; bestD2 = d2; bestZ = zk;
       }
     }
   }
