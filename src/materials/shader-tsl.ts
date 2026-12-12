@@ -423,27 +423,31 @@ export function createSurfaceNodeMaterial(
       ).toVar();
     } else {
       if (p.parallax > 0 && p.uvMode === 'planar') {
-        // At subnative scales, a 2x2 coarse quad straddling a sharp mip-0 POM cliff
-        // spikes dFdx(coords) into coarse mips; keep foreshortened slopes intact
-        // while capping coarse-quad spikes relative to the display-scaled base UV grad.
+        // Keep foreshortened POM slopes intact while capping coarse-quad cliff
+        // dFdx spikes continuously as world scale drops; keep hardware filtering on no-AA paths.
         const foot = worldFootprintScale().toVar();
-        const cap = foot.greaterThan(0.999).select(float(1e6), float(2.0)).toVar();
-        const capped = (pom: Node<'vec2'>, base: Node<'vec2'>): Node<'vec2'> => {
-          const g = pom.mul(foot).toVar();
-          return g
+        const cap = float(1)
+          .div(max(float(1).sub(foot), 1e-4))
+          .toVar();
+        const capped = (pom: Node<'vec2'>, base: Node<'vec2'>): Node<'vec2'> =>
+          pom
+            .mul(foot)
             .mul(
               cap
-                .mul(length(base.mul(foot)))
-                .div(max(length(g), 1e-10))
+                .mul(length(base))
+                .div(max(length(pom), 1e-10))
                 .min(1)
             )
             .toVar();
-        };
         const gx = capped(dFdx(coords), dFdx(baseUV));
         const gy = capped(dFdy(coords), dFdy(baseUV));
-        alb = texture(set.albedo, coords).grad(gx, gy).toVar();
-        orm = texture(set.orm, coords).grad(gx, gy).rgb.toVar();
-        nT = unpack(texture(set.normal, coords).grad(gx, gy)).toVar();
+        const pomSample = (map: Texture): Node<'vec4'> =>
+          Fn(({ context }: NodeBuilder): TextureNode =>
+            worldMipBias(context) ? texture(map, coords).grad(gx, gy) : texture(map, coords)
+          )();
+        alb = pomSample(set.albedo).toVar();
+        orm = pomSample(set.orm).rgb.toVar();
+        nT = unpack(pomSample(set.normal)).toVar();
       } else {
         alb = sample(set.albedo, coords).toVar();
         orm = sample(set.orm, coords).rgb.toVar();
