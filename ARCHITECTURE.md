@@ -299,18 +299,18 @@ follow world size. First-party surface maps and parallax-occluded shaders in the
 world passes select mipmaps for the output pixel footprint; shadow/view passes keep their
 own footprint.
 `TemporalResolve` integrates jittered observations into a pair of display-size HDR storage
-textures and a companion packed luma-gradient (1-jet) history across two compute dispatches:
-an input-resolution forward-residual pass evaluates the reprojected 1-jet history at each
-sample's exact jittered display-space locus, and the display-resolution resolve applies a
-depth-gated 2×2 ghost-adaptive adjoint back-projection to both RGB and gradients while
-falling back to the 1× cubic path on high-intensity HDR emitters to conserve glare flux.
-Across smooth 2×2 guide cells it interpolates planar depth, and on depth-discontinuity cells
-it resolves unhit display sub-pixels against the previous display-res depth history
-(foreground occlusion priority, then background) instead of coarse nearest-texel Voronoi
-assignment. RGB
-is pre-exposed; point-sampled alpha is correspondence depth and history confidence, not
-opacity. Jitter walks permuted Sobol quadrant blocks offset by
-camera rotation, so motion cannot starve a sub-lattice; still frames keep the plain net.
+textures and a companion packed luma-gradient (1-jet) history in two compute dispatches.
+History is rescaled to the current gain and reprojected via bicubic Hermite. An
+input-resolution pass evaluates that history at each sample's exact jittered locus; each
+display pixel then back-projects the residuals of its 2×2 nearest samples, depth-gated and
+ghost-adaptive, into both RGB and gradients. High-intensity HDR
+emitters fall back to the 1× cubic path to conserve glare flux. Smooth guide cells
+interpolate planar depth; on depth discontinuities, display pixels no sample hit take the
+foreground or background surface from the previous display-resolution depth history
+instead of the nearest low-res texel. RGB is pre-exposed; point-sampled alpha is
+correspondence depth and history confidence, not opacity. Jitter walks permuted Sobol
+quadrant blocks offset by camera rotation, so motion cannot starve a sub-lattice; still
+frames keep the plain net.
 Resizing either lattice, a camera cut or an explicit reset seeds from current beauty
 instead of blending stale history. Fog composites at display resolution, then haze warps
 that result. Foreground and HUD never enter the history. Low has no velocity/resolve and
