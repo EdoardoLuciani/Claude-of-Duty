@@ -308,7 +308,9 @@ ghost-adaptive, into both RGB and gradients. High-intensity HDR emitters fall ba
 discontinuities, display pixels no sample hit take the foreground or background surface
 from the previous display-resolution depth history instead of the nearest low-res texel.
 RGB is pre-exposed; point-sampled alpha is correspondence depth and history confidence,
-not opacity. Jitter walks a centred, digitally shifted 32-phase 2-D Sobol net.
+not opacity. Jitter walks a centred, digitally shifted 32-phase 2-D Sobol net,
+offset modulo one input pixel by camera rotation during pans so motion cannot alias
+the sub-lattice while holds and sway keep the plain net.
 Resizing either lattice, a camera cut or an explicit reset seeds from current beauty
 instead of blending stale history. Fog composites at display resolution (decoding TSR's
 packed display-res surface depth when active), then haze warps that result. Foreground

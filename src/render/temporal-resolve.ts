@@ -427,7 +427,9 @@ const resolve = wgslFn(
   let wDisp = srWeight(sDisp);
   let inBox = wDisp.x;
   let wNearest = wDisp.y;
-  let dcScale = (1.0 - wNearest) * 0.6;
+  let a2 = area * area;
+  let aMove = a2 * (1.0 - still);
+  let dcScale = (1.0 - wNearest) * 0.6 * (1.0 - aMove);
   var resSum = vec3f(0.0);
   var wSum = 0.0;
   var errSum = 0.0;
@@ -439,7 +441,8 @@ const resolve = wgslFn(
       let rk = textureLoad(residual, iCell[k], 0);
       if (rk.a < 0.0 || (edgeCell && !sameSurface(z, zCell[k], 1.0, 0.0))) { continue; }
       let sk = (vec2f(iCell[k]) - p) * invScale;
-      let wkSr = srWeight(sk).y;
+      let wk = srWeight(sk);
+      let wkSr = mix(wk.y, wk.x, aMove);
       let bil = select(1.0 - frac.x, frac.x, (k & 1) == 1) * select(1.0 - frac.y, frac.y, k >= 2);
       let w = wkSr + dcScale * bil;
       resSum += rk.rgb * w;
@@ -458,7 +461,7 @@ const resolve = wgslFn(
   let hY = luma(h);
   let trailExcess = (1.0 - still) * smoothstep(2.0, 4.0, hY / max(hiY, 0.01));
   // No residual: locusErr = 1 zeroes locusAgree.
-  let locusAgree = (1.0 - smoothstep(0.20, 0.50, locusErr)) * (1.0 - trailExcess);
+  let locusAgree = (1.0 - smoothstep(0.20, 0.50, locusErr)) * (1.0 - trailExcess) * (1.0 - a2 * aMove);
   let agreeJet = max(agree1x, locusAgree);
 
   // Reciprocal 4K history agreement: only relax rejection while still when the
@@ -570,6 +573,8 @@ export class TemporalResolve {
   private readonly relative = new Matrix4();
   private index = 0;
   private sample = 0;
+  private phaseBaseX = 0;
+  private phaseBaseY = 0;
   private lastGain = 0;
   readonly computeNodes: readonly [ComputeNode, ComputeNode];
 
@@ -696,10 +701,29 @@ export class TemporalResolve {
       .multiplyMatrices(this.lastProjection, this.relative)
       .multiply(this.inverse);
     const valid = this.lastGain !== 0 && !cut;
+    let vdx = 0;
+    let vdy = 0;
+    if (valid) {
+      const e = this.skyToPrev.value.elements;
+      const rw = e[11] + e[15];
+      if (rw > 0.0001) {
+        vdx = -((e[8] + e[12]) / rw) * 0.5 * width;
+        vdy = ((e[9] + e[13]) / rw) * 0.5 * height;
+      }
+    }
+    if (!valid || Math.hypot(vdx, vdy) < 0.25) {
+      this.phaseBaseX = 0;
+      this.phaseBaseY = 0;
+    } else {
+      this.phaseBaseX = (this.phaseBaseX + vdx * (inputW / width)) % 1;
+      this.phaseBaseY = (this.phaseBaseY + vdy * (inputH / height)) % 1;
+    }
     const j = jitter[this.sample];
     this.sample = (this.sample + 1) % PHASES;
-    const jx = j.x;
-    const jy = j.y;
+    const sx = j.x + this.phaseBaseX;
+    const sy = j.y + this.phaseBaseY;
+    const jx = sx - Math.floor(sx + 0.5);
+    const jy = sy - Math.floor(sy + 0.5);
     this.phase.value.set(jx, jy, this.lastGain ? gain / this.lastGain : 1, valid ? 1 : 0);
     this.lastView.copy(camera.matrixWorldInverse);
     this.lastProjection.copy(this.projection);
