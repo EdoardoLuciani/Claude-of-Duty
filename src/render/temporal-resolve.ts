@@ -242,8 +242,8 @@ const resolve = wgslFn(
   let z10 = textureLoad(guide, i10, 0).r;
   let z01 = textureLoad(guide, i01, 0).r;
   let z11 = textureLoad(guide, i11, 0).r;
-  var zCell = array<f32, 4>(z00, z10, z01, z11);
-  var iCell = array<vec2i, 4>(i00, i10, i01, i11);
+  let zCell = array<f32, 4>(z00, z10, z01, z11);
+  let iCell = array<vec2i, 4>(i00, i10, i01, i11);
   let edgeCell = !sameSurface(z00, z10, 1.0, 0.0)
               || !sameSurface(z00, z01, 1.0, 0.0)
               || !sameSurface(z00, z11, 1.0, 0.0);
@@ -321,8 +321,7 @@ const resolve = wgslFn(
   }
 
   // A resolved edge already matched history at prev.
-  let resolvedEdge = prev.x >= 0.0;
-  if (!resolvedEdge) {
+  if (prev.x < 0.0) {
     prev = reproject(motion, at, uv, z, ray);
     if (prev.x < 0.0) {
       return seed(beauty, linear, p, invIn, lo, hi, z);
@@ -343,7 +342,7 @@ const resolve = wgslFn(
   if (!sameSurface(z, prevZ, ray.w, eyeShift)) {
     // Coverage can change under jitter without a disocclusion: reuse history if
     // the old surface touches the 4-neighbour guide footprint at matching motion;
-    // if a thin static surface missed the guide entirely, rescue via 4K history
+    // if a thin static surface missed the guide entirely, rescue via display-res history
     // depth borders (two-sided when prevZ is closer to reject moving disocclusions).
     correspondence = 0.0;
     var guideHit = false;
@@ -375,7 +374,7 @@ const resolve = wgslFn(
     if (correspondence <= 0.0) {
       return seed(beauty, linear, p, invIn, lo, hi, z);
     }
-    // Hold 4K surface depth across off-centre jitter misses while still so
+    // Hold display-res surface depth across off-centre jitter misses while still so
     // downstream fog does not toggle near/far haze on every jitter phase.
     if (still > 0.5 && max(abs(delta.x), abs(delta.y)) > 0.25) {
       zOut = prevZ;
@@ -402,12 +401,11 @@ const resolve = wgslFn(
 
   // Bound stored gradient by local neighborhood contrast so disappeared HDR
   // lamps immediately collapse g -> 0 with zero trailing.
-  let oldMass = surfaceMass(point.a);
   let gLim = max(hiY - loY, 0.005) * 2.5;
   let gClamped = clamp(gPrev, vec2f(-gLim), vec2f(gLim));
-  let sDisp = -delta * invScale;
 
-  // 1x neighborhood rectification for HDR emitters and ghost fallback.
+  // 1x neighborhood rectification for HDR emitters and the fallback blend.
+  let oldMass = surfaceMass(point.a);
   let pad = (0.002 + min(c, hi - lo) * 0.08) * (oldMass / 15.0);
   let rect1x = clamp(h, max(vec3f(0.0), lo - pad), hi + pad);
   let agree1x = 1.0 - clamp(relErr(abs(h - rect1x), rect1x, 0.02), 0.0, 1.0);
@@ -415,8 +413,8 @@ const resolve = wgslFn(
   // 2x2 depth-gated adjoint back-projection of the low-res forward residuals.
   // Compact-support SR kernel (cutoff at 1 display px) avoids cross-pixel bleed
   // at native 100% while seamlessly combining same-surface sub-native samples;
-  // when unhit, bilinear weight tracks lighting drift without HDR spikes.
-  let wDisp = srWeight(sDisp);
+  // off-centre, a bilinear term tracks lighting drift (Pass 1 rejects HDR emitters).
+  let wDisp = srWeight(-delta * invScale);
   let inBox = wDisp.x;
   let wNearest = wDisp.y;
   let a2 = area * area;
@@ -456,8 +454,8 @@ const resolve = wgslFn(
   let locusAgree = (1.0 - smoothstep(0.20, 0.50, locusErr)) * (1.0 - trailExcess) * (1.0 - a2 * aMove);
   let agreeJet = max(agree1x, locusAgree);
 
-  // Reciprocal 4K history agreement: only relax rejection while still when the
-  // new sample c already lies inside the previous frame's local 4K history range
+  // Reciprocal display-res history agreement: only relax rejection while still when
+  // the new sample c already lies inside the previous frame's local history range
   // with real local contrast (protects thin jittered edges without trailing area
   // lighting changes like muzzle-flash spill or moving shadows on static geometry).
   var histAgree = 0.0;
@@ -494,14 +492,16 @@ const resolve = wgslFn(
   let unlock = max(locusAgree * jetW, stillTrust);
   let hBase = mix(rect1x, h, unlock);
   let shift = hBase - h;
-  let resBp = mix(resMove - shift, c - hBase, still * inBox);
+  let stillHit = still * inBox;
+  let resBp = mix(resMove - shift, c - hBase, stillHit);
   let hBp = max(vec3f(0.0), hBase + resBp * (wBp / max(retained + wBp, 0.0001)));
 
-  let wFall = max(mix(wNearest, inBox, still), (1.0 - agree1x) * (1.0 - stillTrust));
+  let massHit = mix(wNearest, inBox, still);
+  let wFall = max(massHit, (1.0 - agree1x) * (1.0 - stillTrust));
   // A jitter sample is an observation, not a blurred 3x3 image. Transport a
   // local ramp to the output centre, but don't extrapolate across extrema.
   let obs = clamp(c + limitedSlope(c - l, r - c) * delta.x + limitedSlope(c - t, b - c) * delta.y, lo, hi);
-  let obsFall = mix(obs, c, still * inBox);
+  let obsFall = mix(obs, c, stillHit);
   let hFallback = (hBase * retained + obsFall * wFall) / max(retained + wFall, 0.0001);
 
   let trust = select(0.0, agreeJet * jetW, hasRes);
@@ -513,7 +513,6 @@ const resolve = wgslFn(
   let gOut = clamp((gClamped + (6.0 / (nEff + gDen)) * gNumAdj) * trust, vec2f(-gLim), vec2f(gLim));
   *jet = pack2x16float(gOut);
 
-  let massHit = mix(wNearest, inBox, still);
   let u = fract(f32(((pixel.x * 73u) ^ (pixel.y * 151u)) & 255u) / 256.0 + phase.y + 0.5);
   return vec4f(historyRound(result, u), packSurface(zOut, confidence + select(0.0, 1.0, u < massHit)));
 }`,

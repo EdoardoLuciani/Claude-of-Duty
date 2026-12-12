@@ -303,7 +303,7 @@ textures and a companion packed luma-gradient (1-jet) history in two compute dis
 History is rescaled to the current gain and reprojected via bicubic Hermite. An
 input-resolution pass evaluates that history at each sample's exact jittered locus; each
 display pixel then back-projects the residuals of its 2×2 nearest samples, depth-gated and
-ghost-adaptive, into both RGB and gradients. High-intensity HDR emitters fall back to the
+agreement-weighted, into both RGB and gradients. High-intensity HDR emitters fall back to the
 1× cubic path to conserve glare flux. Smooth guide cells interpolate planar depth; on depth
 discontinuities, display pixels no sample hit take the foreground or background surface
 from the previous display-resolution depth history instead of the nearest low-res texel.

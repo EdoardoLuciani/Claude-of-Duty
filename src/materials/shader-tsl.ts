@@ -382,7 +382,8 @@ export function createSurfaceNodeMaterial(
     let coords = baseUV;
     // Occlusion march follows the authored albedo height, with layers scaled to the
     // on-screen relief offset and a distance fade. Triplanar uses the non-marching fallback.
-    if (p.parallax > 0 && p.uvMode === 'planar') {
+    const marched = p.parallax > 0 && p.uvMode === 'planar';
+    if (marched) {
       const view = p.localSpace
         ? normalize(modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz.sub(localP))
         : normalize(cameraPosition.sub(worldP));
@@ -422,9 +423,10 @@ export function createSurfaceNodeMaterial(
           .add(axisNormal(normalAt(fz), 2, fz.sign).mul(w.z))
       ).toVar();
     } else {
-      if (p.parallax > 0 && p.uvMode === 'planar') {
-        // Keep foreshortened POM slopes intact while capping coarse-quad cliff
-        // dFdx spikes continuously as world scale drops; keep hardware filtering on no-AA paths.
+      if (marched) {
+        // Keep foreshortened POM slopes but cap coarse-quad cliff dFdx spikes relative
+        // to the base UV gradient: uncapped at native, 2x at 50% (measured), continuous
+        // between. Non-temporal passes keep implicit hardware filtering.
         const foot = worldFootprintScale().toVar();
         const cap = float(1)
           .div(max(float(1).sub(foot), 1e-4))
