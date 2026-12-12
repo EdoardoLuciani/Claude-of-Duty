@@ -313,16 +313,8 @@ const resolve = wgslFn(
   let b = textureLoad(beauty, min(at + vec2i(0, 1), last), 0).rgb;
   let lo = min(c, min(min(l, r), min(t, b)));
   let hi = max(c, max(max(l, r), max(t, b)));
-  let cY = luma(c);
-  let lY = luma(l);
-  let rY = luma(r);
-  let tY = luma(t);
-  let bY = luma(b);
-  let loY = min(cY, min(min(lY, rY), min(tY, bY)));
-  let hiY = max(cY, max(max(lY, rY), max(tY, bY)));
-  // Seed gradient; replaced below whenever history is usable. Naga (Firefox)
-  // can't store to a storage texture parameter, so the kernel stores it.
-  *jet = pack2x16float(vec2f(rY - lY, bY - tY) * (0.5 * scale) * (1.0 - hdrWeight(hiY)));
+  let loY = luma(lo);
+  let hiY = luma(hi);
 
   if (phase.w == 0.0) {
     return seed(beauty, linear, p, invIn, lo, hi, z);
@@ -486,7 +478,7 @@ const resolve = wgslFn(
     }
     let hDiff = (hMax - hMin) * phase.z;
     let hasEdge = smoothstep(0.35, 0.85, maxc(hDiff) / max(maxc(abs(c - h)), 0.0001));
-    let hPad = vec3f(0.001) + hDiff * 0.08;
+    let hPad = vec3f(0.002) + hDiff * 0.08;
     let cRect = clamp(c, max(vec3f(0.0), hMin * phase.z - hPad), hMax * phase.z + hPad);
     let cBase = min(c, cRect) + select(vec3f(0.0), hDiff * 0.5, edgeCell);
     histAgree = (1.0 - clamp(relErr(abs(c - cRect), cBase, 0.005), 0.0, 1.0)) * hasEdge;
