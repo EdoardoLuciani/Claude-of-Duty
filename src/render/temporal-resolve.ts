@@ -395,6 +395,7 @@ const resolve = wgslFn(
   }
 
   let hdrGuard = hdrWeight(max(hiY, luma(point.rgb) * phase.z));
+  let jetW = 1.0 - hdrGuard;
 
   var h = point.rgb;
   var gPrev = vec2f(0.0);
@@ -409,7 +410,7 @@ const resolve = wgslFn(
     if (hdrGuard > 0.0) { h = mix(h, cubicCross(hist, linear, hpos - 0.5, dims.zw), hdrGuard); }
   }
   h *= phase.z;
-  gPrev *= phase.z * (1.0 - hdrGuard);
+  gPrev *= phase.z;
 
   // Bound stored gradient by local neighborhood contrast so disappeared HDR
   // lamps immediately collapse g -> 0 with zero trailing.
@@ -434,7 +435,6 @@ const resolve = wgslFn(
   let dcScale = (1.0 - wNearest) * 0.6;
   var resSum = vec3f(0.0);
   var wSum = 0.0;
-  var wSrSum = 0.0;
   var errSum = 0.0;
   var wErrSum = 0.0;
   var gNum = vec2f(0.0);
@@ -454,7 +454,6 @@ const resolve = wgslFn(
       let wErr = wk.y + dcScale * bil;
       resSum += rk.rgb * w;
       wSum += w;
-      wSrSum += wkSr;
       errSum += rk.a * wErr;
       wErrSum += wErr;
       gNum += (wkSr * luma(rk.rgb)) * sk;
@@ -464,7 +463,6 @@ const resolve = wgslFn(
   }
 
   let hasRes = wErrSum > 0.0001;
-  let wSrEff = min(wSrSum, 1.0);
   let wMove = min(wSum, 1.0);
   let resMove = select(vec3f(0.0), resSum / wSum, wSum > 0.0001);
   let locusErr = select(1.0, errSum / wErrSum, hasRes);
@@ -501,7 +499,7 @@ const resolve = wgslFn(
     let cRes = abs(c - cRect) / (0.005 + min(c, cRect) + select(vec3f(0.0), hDiff * 0.5, edgeCell));
     histAgree = (1.0 - clamp(maxc(cRes), 0.0, 1.0)) * hasEdge;
   }
-  let stillTrust = still * (1.0 - hdrGuard) * histAgree;
+  let stillTrust = still * jetW * histAgree;
   let agreement = mix(agreeJet, agree1x, hdrGuard);
   let effAgree = mix(agreement, mix(0.75, 1.0, agreement), stillTrust);
   let confidence = min(oldMass, mix(5.0, 15.0, still)) * effAgree * correspondence;
@@ -509,7 +507,7 @@ const resolve = wgslFn(
 
   let wBp = mix(wMove, inBox, still);
 
-  let unlock = max(locusAgree, stillTrust) * (1.0 - hdrGuard);
+  let unlock = max(locusAgree * jetW, stillTrust);
   let hBase = mix(rect1x, h, unlock);
   let shift = hBase - h;
   let resBp = mix(resMove - shift, c - hBase, still * inBox);
@@ -522,7 +520,7 @@ const resolve = wgslFn(
   let obsFall = mix(obs, c, still * inBox);
   let hFallback = (hBase * retained + obsFall * wFall) / max(retained + wFall, 0.0001);
 
-  let trust = select(0.0, agreeJet * (1.0 - hdrGuard), hasRes);
+  let trust = select(0.0, agreeJet * jetW, hasRes);
   let result = mix(hFallback, hBp, trust);
 
   // 2x2 adjoint gradient update driven by the exact Hermite residuals along sk.
@@ -531,7 +529,7 @@ const resolve = wgslFn(
   let gOut = clamp((gClamped + (6.0 / (nEff + gDen)) * gNumAdj) * trust, vec2f(-gLim), vec2f(gLim));
   *jet = pack2x16float(gOut);
 
-  let massHit = mix(select(wNearest, mix(wSrEff, wNearest, hdrGuard), hasRes), inBox, still);
+  let massHit = mix(wNearest, inBox, still);
   let u = fract(f32(((pixel.x * 73u) ^ (pixel.y * 151u)) & 255u) / 256.0 + phase.y + 0.5);
   return vec4f(historyRound(result, u), packSurface(zOut, confidence + select(0.0, 1.0, u < massHit)));
 }`,
