@@ -410,7 +410,6 @@ const resolve = wgslFn(
   var wSum = 0.0;
   var errSum = 0.0;
   var gNum = vec2f(0.0);
-  var sSum = vec2f(0.0);
   var gDen = 0.0;
   if (hdrGuard < 1.0) {
     for (var k = 0; k < 4; k++) {
@@ -425,7 +424,6 @@ const resolve = wgslFn(
       wSum += w;
       errSum += rk.a * w;
       gNum += (wkSr * luma(rk.rgb)) * sk;
-      sSum += wkSr * sk;
       gDen += wkSr * (1.0 + 6.0 * dot(sk, sk));
     }
   }
@@ -494,9 +492,8 @@ const resolve = wgslFn(
   let result = mix(hFallback, hBp, trust);
 
   // 2x2 adjoint gradient update driven by the exact Hermite residuals along sk.
-  let gNumAdj = gNum - luma(shift) * sSum;
   let nEff = max(retained * mix(1.0, 0.5, still), 2.0);
-  let gOut = clamp((gClamped + (6.0 / (nEff + gDen)) * gNumAdj) * trust, vec2f(-gLim), vec2f(gLim));
+  let gOut = clamp((gClamped + (6.0 / (nEff + gDen)) * gNum) * trust, vec2f(-gLim), vec2f(gLim));
   *jet = pack2x16float(gOut);
 
   let u = fract(f32(((pixel.x * 73u) ^ (pixel.y * 151u)) & 255u) / 256.0 + phase.y + 0.5);
