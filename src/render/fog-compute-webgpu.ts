@@ -128,7 +128,7 @@ export function createFogCompute(
       ).toVar();
       // Bilinear footprint over the four nearest half-resolution texels, reweighted
       // by depth similarity. Sky samples (depth 0) carry no weight; a thin silhouette
-      // retained by 4K history can see only sky taps, so clamp the divisor (sum is 0).
+      // retained by display-res history can see only sky taps, so clamp the divisor (sum is 0).
       const position = coordinate.div(size).mul(world).mul(0.5).sub(0.5);
       const origin = position.floor();
       const f = position.sub(origin);

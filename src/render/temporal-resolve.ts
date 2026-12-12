@@ -14,7 +14,6 @@ import {
 } from 'three/tsl';
 import {
   HalfFloatType,
-  MathUtils,
   Matrix4,
   NearestFilter,
   RedIntegerFormat,
@@ -24,6 +23,8 @@ import {
   Vector4,
 } from 'three/webgpu';
 import type { PerspectiveCamera, TextureNode } from 'three/webgpu';
+
+import { HALF_FLOAT_MAX } from './pre-gain.ts';
 
 // Alpha travels with the *unfiltered* history texel. Positive view metres (zero
 // for sky) and four bits of accumulated sample mass fit in one half: truncating
@@ -59,6 +60,12 @@ struct JetSample {
 };
 fn luma(c: vec3f) -> f32 {
   return dot(c, vec3f(0.2126, 0.7152, 0.0722));
+}
+fn maxc(v: vec3f) -> f32 {
+  return max(v.r, max(v.g, v.b));
+}
+fn relErr(diff: vec3f, base: vec3f, eps: f32) -> f32 {
+  return maxc(diff / (eps + base));
 }
 // Intense HDR emitters (lamp lenses, discs) keep the 1x path so glare flux is conserved.
 fn hdrWeight(y: f32) -> f32 {
@@ -139,20 +146,23 @@ fn resampleJet(hist: texture_2d<f32>, gradHist: texture_2d<u32>, hpos: vec2f,
   let gyH = dot(dhy, vec4f(fx0, gy0, fx1, gy1));
   return JetSample(withLuma(rgbBil, luma(rgbBil), yH), vec2f(gxH, gyH));
 }
-// Previous-frame UV of a sample at display uv, or -1 when it has no history.
-// The sky never writes object velocity: reproject its view direction instead.
-fn reproject(motion: texture_2d<f32>, idx: vec2i, uv: vec2f, z: f32, ray: vec4f) -> vec2f {
-  let prev = select(uv - textureLoad(motion, idx, 0).xy * vec2f(0.5, -0.5),
+// Previous-frame UV of a sample at display uv. The sky never writes object
+// velocity: reproject its view direction instead.
+fn prevUV(motion: texture_2d<f32>, idx: vec2i, uv: vec2f, z: f32, ray: vec4f) -> vec2f {
+  return select(uv - textureLoad(motion, idx, 0).xy * vec2f(0.5, -0.5),
     ray.xy / max(0.0001, ray.w) * vec2f(0.5, -0.5) + 0.5, z == 0.0);
+}
+// prevUV, or -1 when the sample has no history.
+fn reproject(motion: texture_2d<f32>, idx: vec2i, uv: vec2f, z: f32, ray: vec4f) -> vec2f {
+  let prev = prevUV(motion, idx, uv, z, ray);
   let ok = all(prev >= vec2f(0.0)) && all(prev < vec2f(1.0)) && (z != 0.0 || ray.w > 0.0);
   return select(vec2f(-1.0), prev, ok);
 }
-// Display-pixel offset s -> (box support, compact SR weight vanishing just past 1 px).
+// Display-pixel offset s -> (box support, Gaussian SR weight, ~0.05 at 1 px).
 fn srWeight(s: vec2f) -> vec2f {
   let axis = 1.0 - smoothstep(vec2f(0.48), vec2f(0.60), abs(s));
   let box = axis.x * axis.y;
-  let s2 = dot(s, s);
-  return vec2f(box, max(box, exp(-s2 / (2.0 * 0.42 * 0.42)) * (1.0 - smoothstep(0.85, 1.05, s2))));
+  return vec2f(box, max(box, exp(-3.0 * dot(s, s))));
 }
 fn limitedSlope(left: vec3f, right: vec3f) -> vec3f {
   return (sign(left) + sign(right)) * 0.5 * min(abs(left), abs(right));
@@ -160,22 +170,15 @@ fn limitedSlope(left: vec3f, right: vec3f) -> vec3f {
 // Stochastic rounding *before* the rgba16float store: sub-ULP innovations
 // survive long histories, regardless of the device's storage rounding mode.
 fn historyRound(value: vec3f, u: f32) -> vec3f {
-  let c = clamp(value, vec3f(0), vec3f(65504));
+  let c = clamp(value, vec3f(0), vec3f(${HALF_FLOAT_MAX}));
   let exponent = bitcast<vec3u>(max(c, vec3f(0.00006103515625))) & vec3u(0x7f800000u);
   let ulp = bitcast<vec3f>(exponent - vec3u(10u << 23u));
   return floor(c / ulp + u) * ulp;
 }
-fn upscaled(beauty: texture_2d<f32>, linear: sampler, p: vec2f, invIn: vec2f,
-  lo: vec3f, hi: vec3f) -> vec3f {
-  return clamp(cubicCross(beauty, linear, p, invIn), lo, hi);
-}
 // Without usable history, seed from the current frame alone.
 fn seed(beauty: texture_2d<f32>, linear: sampler, p: vec2f, invIn: vec2f,
-  upscaling: bool, lo: vec3f, hi: vec3f, z: f32) -> vec4f {
-  if (upscaling) {
-    return vec4f(upscaled(beauty, linear, p, invIn, lo, hi), packSurface(z, 1));
-  }
-  return vec4f(textureSampleLevel(beauty, linear, (p + 0.5) * invIn, 0).rgb, packSurface(z, 1));
+  lo: vec3f, hi: vec3f, z: f32) -> vec4f {
+  return vec4f(clamp(textureSampleLevel(beauty, linear, (p + 0.5) * invIn, 0).rgb, lo, hi), packSurface(z, 1));
 }
 `);
 
@@ -205,15 +208,12 @@ const forwardResidual = wgslFn(
   let lo = min(c, min(min(l, r), min(t, b)));
   let hi = max(c, max(max(l, r), max(t, b)));
   let dstDim = vec2i(textureDimensions(hist));
-  let dstSize = vec2f(dstDim);
   let dstMax = dstDim - vec2i(1);
-  let hposIn = clamp(prev * dstSize, vec2f(0.5), dstSize - vec2f(0.5));
-  let hIn = resampleJet(hist, gradHist, hposIn, dstMax).rgb * phase.z;
+  let hIn = resampleJet(hist, gradHist, prev * vec2f(dstDim), dstMax).rgb * phase.z;
   let res = c - hIn;
   let padIn = vec3f(0.002) + (hi - lo) * 0.08;
-  let inDiff = max(abs(res) - padIn, vec3f(0.0)) / (0.02 + min(c, hIn));
-  let locusErr = max(inDiff.r, max(inDiff.g, inDiff.b));
-  return vec4f(clamp(res, vec3f(-65504.0), vec3f(65504.0)), min(locusErr, 65504.0));
+  let locusErr = relErr(max(abs(res) - padIn, vec3f(0.0)), min(c, hIn), 0.02);
+  return vec4f(clamp(res, vec3f(-${HALF_FLOAT_MAX}), vec3f(${HALF_FLOAT_MAX})), min(locusErr, ${HALF_FLOAT_MAX}));
 }`,
   [metadata, resample]
 );
@@ -223,6 +223,8 @@ const resolve = wgslFn(
     motion: texture_2d<f32>, residual: texture_2d<f32>, hist: texture_2d<f32>,
     linear: sampler, gradHist: texture_2d<u32>, dims: vec4f, phase: vec4f,
     skyToPrev: mat4x4f, eyeShift: f32, jet: ptr<private, u32>) -> vec4f {
+  // Naga (Firefox) can't store to a storage-texture parameter, so the kernel stores
+  // *jet; seed returns keep the zero gradient it was initialised with.
   // dims = input size, inverse display size. phase = input jitter, gain ratio, history valid.
   let uv = (vec2f(pixel) + 0.5) * dims.zw;
   let scale = dims.xy * dims.zw;
@@ -230,7 +232,6 @@ const resolve = wgslFn(
   let invIn = 1.0 / dims.xy;
   // Location of the output centre on this frame's *jittered input* lattice.
   let p = uv * dims.xy - 0.5 - phase.xy;
-  let nearest = floor(p + 0.5);
   let last = vec2i(dims.xy) - 1;
   let base = vec2i(floor(p));
   let frac = p - vec2f(base);
@@ -242,76 +243,55 @@ const resolve = wgslFn(
   let z10 = textureLoad(guide, i10, 0).r;
   let z01 = textureLoad(guide, i01, 0).r;
   let z11 = textureLoad(guide, i11, 0).r;
-  var zCell = array<f32, 4>(z00, z10, z01, z11);
-  var iCell = array<vec2i, 4>(i00, i10, i01, i11);
+  let zCell = array<f32, 4>(z00, z10, z01, z11);
+  let iCell = array<vec2i, 4>(i00, i10, i01, i11);
   let edgeCell = !sameSurface(z00, z10, 1.0, 0.0)
               || !sameSurface(z00, z01, 1.0, 0.0)
               || !sameSurface(z00, z11, 1.0, 0.0);
 
-  var at = clamp(vec2i(nearest), vec2i(0), last);
-  var delta = p - vec2f(at);
-  let directHit = max(abs(delta.x * invScale.x), abs(delta.y * invScale.y)) <= 0.5;
-  var z = select(
-    select(z00, z10, frac.x >= 0.5),
-    select(z01, z11, frac.x >= 0.5),
-    frac.y >= 0.5
-  );
-  if (!edgeCell && z00 > 0.0) {
+  let kNear = select(0, 1, frac.x >= 0.5) + select(0, 2, frac.y >= 0.5);
+  var at = iCell[kNear];
+  var z = zCell[kNear];
+  let directHit = all(abs((p - vec2f(at)) * invScale) <= vec2f(0.5));
+  if (!edgeCell) {
     // Continuous planar depth interpolation across smooth same-surface cells.
     z = mix(mix(z00, z10, frac.x), mix(z01, z11, frac.x), frac.y);
   }
 
   let area = scale.x * scale.y;
-  let upscaling = area < 0.999;
   let dstDim = vec2i(textureDimensions(hist));
   let dstSize = vec2f(dstDim);
   let dstMax = dstDim - vec2i(1);
   let ray = skyToPrev * vec4f(uv * vec2f(2, -2) + vec2f(-1, 1), 1, 1);
-  let skyUV = ray.xy / max(0.0001, ray.w) * vec2f(0.5, -0.5) + 0.5;
 
-  // On depth-discontinuity cells, resolve unhit display sub-pixels against the
-  // display-resolution depth history (testing foreground with occlusion priority,
-  // then background) instead of assigning a coarse nearest-texel Voronoi block.
+  // On depth-discontinuity cells, give unhit display sub-pixels the foreground-most
+  // corner surface that the display-resolution depth history confirms (closest corner
+  // breaks same-surface ties) instead of a coarse nearest-texel Voronoi block.
   var prev = vec2f(-1.0);
-  var resolvedEdge = false;
   if (edgeCell && !directHit && phase.w > 0.0) {
-    var fgKey = 1e10;
-    var bgKey = -1.0;
-    var zFg = 0.0;
-    var zBg = 0.0;
+    var bestKey = 1e10;
+    var bestD2 = 1e10;
     for (var k = 0; k < 4; k++) {
       let zk = zCell[k];
       let key = select(zk, 1e9, zk == 0.0);
-      if (key < fgKey) { fgKey = key; zFg = zk; }
-      if (key > bgKey) { bgKey = key; zBg = zk; }
-    }
-    var fgIdx = at;
-    var bgIdx = at;
-    var fgD2 = 1e10;
-    var bgD2 = 1e10;
-    for (var k = 0; k < 4; k++) {
       let d = vec2f(iCell[k]) - p;
       let d2 = dot(d, d);
-      if (sameSurface(zCell[k], zFg, 1.0, 0.0) && d2 < fgD2) { fgD2 = d2; fgIdx = iCell[k]; }
-      if (sameSurface(zCell[k], zBg, 1.0, 0.0) && d2 < bgD2) { bgD2 = d2; bgIdx = iCell[k]; }
-    }
-    let zSide = array<f32, 2>(zFg, zBg);
-    let iSide = array<vec2i, 2>(fgIdx, bgIdx);
-    for (var k = 0; k < 2; k++) {
-      let prevK = reproject(motion, iSide[k], uv, zSide[k], ray);
-      if (prevK.x >= 0.0) {
-        let ptK = textureLoad(hist, clamp(vec2i(prevK * dstSize), vec2i(0), dstMax), 0);
-        if (sameSurface(zSide[k], surfaceZ(ptK.a), ray.w, eyeShift)) {
-          at = iSide[k];
-          z = zSide[k];
-          prev = prevK;
-          resolvedEdge = true;
-          break;
-        }
+      // Once a corner is accepted (prev set), z holds its depth.
+      let same = prev.x >= 0.0 && sameSurface(zk, z, 1.0, 0.0);
+      if (!select(key < bestKey, d2 < bestD2, same)) { continue; }
+      let prevK = reproject(motion, iCell[k], uv, zk, ray);
+      if (prevK.x < 0.0) { continue; }
+      let histZ = surfaceZ(textureLoad(hist, clamp(vec2i(prevK * dstSize), vec2i(0), dstMax), 0).a);
+      if (sameSurface(zk, histZ, ray.w, eyeShift)) {
+        at = iCell[k];
+        z = zk;
+        prev = prevK;
+        bestKey = key;
+        bestD2 = d2;
       }
     }
-    delta = p - vec2f(at);
   }
+  let delta = p - vec2f(at);
 
   let c = textureLoad(beauty, at, 0).rgb;
   let l = textureLoad(beauty, max(at - vec2i(1, 0), vec2i(0)), 0).rgb;
@@ -320,28 +300,18 @@ const resolve = wgslFn(
   let b = textureLoad(beauty, min(at + vec2i(0, 1), last), 0).rgb;
   let lo = min(c, min(min(l, r), min(t, b)));
   let hi = max(c, max(max(l, r), max(t, b)));
-  let cY = luma(c);
-  let lY = luma(l);
-  let rY = luma(r);
-  let tY = luma(t);
-  let bY = luma(b);
-  let loY = min(cY, min(min(lY, rY), min(tY, bY)));
-  let hiY = max(cY, max(max(lY, rY), max(tY, bY)));
-  // Seed gradient; replaced below whenever history is usable. Naga (Firefox)
-  // can't store to a storage texture parameter, so the kernel stores it.
-  *jet = pack2x16float(vec2f(rY - lY, bY - tY) * (0.5 * scale) * (1.0 - hdrWeight(hiY)));
+  let loY = luma(lo);
+  let hiY = luma(hi);
 
-  // A jitter sample is an observation, not a blurred 3x3 image. Transport a
-  // local ramp to the output centre, but don't extrapolate across extrema.
-  let obs = clamp(c + limitedSlope(c - l, r - c) * delta.x + limitedSlope(c - t, b - c) * delta.y, lo, hi);
   if (phase.w == 0.0) {
-    return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
+    return seed(beauty, linear, p, invIn, lo, hi, z);
   }
 
-  if (!resolvedEdge) {
+  // A resolved edge already matched history at prev.
+  if (prev.x < 0.0) {
     prev = reproject(motion, at, uv, z, ray);
     if (prev.x < 0.0) {
-      return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
+      return seed(beauty, linear, p, invIn, lo, hi, z);
     }
   }
 
@@ -351,15 +321,14 @@ const resolve = wgslFn(
   let prevZ = surfaceZ(point.a);
   let travel = length((prev - uv) * dstSize);
   let still = 1.0 - smoothstep(0.02, 1.5, travel);
-  let corStep = max(1, i32(ceil(max(invScale.x, invScale.y))));
   let offsets = array<vec2i, 4>(vec2i(-1, 0), vec2i(1, 0), vec2i(0, -1), vec2i(0, 1));
+  let histStep = i32(round(0.75 * max(invScale.x, invScale.y)));
   var correspondence = 1.0;
   var zOut = z;
-  var rescued = false;
-  if (!resolvedEdge && !sameSurface(z, prevZ, ray.w, eyeShift)) {
+  if (!sameSurface(z, prevZ, ray.w, eyeShift)) {
     // Coverage can change under jitter without a disocclusion: reuse history if
     // the old surface touches the 4-neighbour guide footprint at matching motion;
-    // if a thin static surface missed the guide entirely, rescue via 4K history
+    // if a thin static surface missed the guide entirely, rescue via display-res history
     // depth borders (two-sided when prevZ is closer to reject moving disocclusions).
     correspondence = 0.0;
     var guideHit = false;
@@ -367,7 +336,7 @@ const resolve = wgslFn(
       let n = clamp(at + offsets[k], vec2i(0), last);
       let nz = textureLoad(guide, n, 0).r;
       if (sameSurface(nz, prevZ, ray.w, eyeShift)) {
-        let alt = select(uv - textureLoad(motion, n, 0).xy * vec2f(0.5, -0.5), skyUV, nz == 0);
+        let alt = prevUV(motion, n, uv, nz, ray);
         correspondence = 1.0 - smoothstep(0.25, 1.5, length((alt - prev) * dstSize));
         guideHit = true;
         break;
@@ -378,27 +347,27 @@ const resolve = wgslFn(
       for (var k = 0; k < 4; k++) {
         let z1 = surfaceZ(textureLoad(hist, clamp(hIdx + offsets[k], vec2i(0), dstMax), 0).a);
         var m = sameSurface(z, z1, ray.w, eyeShift);
-        if (corStep > 1) {
-          let z2 = surfaceZ(textureLoad(hist, clamp(hIdx + offsets[k] * corStep, vec2i(0), dstMax), 0).a);
+        if (histStep > 1) {
+          let z2 = surfaceZ(textureLoad(hist, clamp(hIdx + offsets[k] * histStep, vec2i(0), dstMax), 0).a);
           m = m || sameSurface(z, z2, ray.w, eyeShift);
         }
         if (m) { hit |= 1u << u32(k); }
       }
       let closer = z > 0.0 && (prevZ == 0.0 || z < prevZ);
-      rescued = select((hit & 3u) == 3u || (hit & 12u) == 12u, hit != 0u, closer);
-      if (rescued) { correspondence = still; }
+      if (select((hit & 3u) == 3u || (hit & 12u) == 12u, hit != 0u, closer)) { correspondence = still; }
     }
     if (correspondence <= 0.0) {
-      return seed(beauty, linear, p, invIn, upscaling, lo, hi, z);
+      return seed(beauty, linear, p, invIn, lo, hi, z);
     }
-    // Hold 4K surface depth across off-centre jitter misses while still so
+    // Hold display-res surface depth across off-centre jitter misses while still so
     // downstream fog does not toggle near/far haze on every jitter phase.
     if (still > 0.5 && max(abs(delta.x), abs(delta.y)) > 0.25) {
-      zOut = select(max(0.001, (prevZ - eyeShift) / max(ray.w, 0.0001)), 0.0, prevZ == 0.0);
+      zOut = prevZ;
     }
   }
 
   let hdrGuard = hdrWeight(max(hiY, luma(point.rgb) * phase.z));
+  let jetW = 1.0 - hdrGuard;
 
   var h = point.rgb;
   var gPrev = vec2f(0.0);
@@ -413,33 +382,33 @@ const resolve = wgslFn(
     if (hdrGuard > 0.0) { h = mix(h, cubicCross(hist, linear, hpos - 0.5, dims.zw), hdrGuard); }
   }
   h *= phase.z;
-  gPrev *= phase.z * (1.0 - hdrGuard);
+  gPrev *= phase.z;
 
   // Bound stored gradient by local neighborhood contrast so disappeared HDR
   // lamps immediately collapse g -> 0 with zero trailing.
-  let oldMass = surfaceMass(point.a);
   let gLim = max(hiY - loY, 0.005) * 2.5;
   let gClamped = clamp(gPrev, vec2f(-gLim), vec2f(gLim));
-  let sDisp = -delta * invScale;
 
-  // 1x neighborhood rectification for HDR emitters and ghost fallback.
+  // 1x neighborhood rectification for HDR emitters and the fallback blend.
+  let oldMass = surfaceMass(point.a);
   let pad = (0.002 + min(c, hi - lo) * 0.08) * (oldMass / 15.0);
   let rect1x = clamp(h, max(vec3f(0.0), lo - pad), hi + pad);
-  let res1x = abs(h - rect1x) / (0.02 + rect1x);
-  let agree1x = 1.0 - clamp(max(res1x.r, max(res1x.g, res1x.b)), 0.0, 1.0);
+  let agree1x = 1.0 - clamp(relErr(abs(h - rect1x), rect1x, 0.02), 0.0, 1.0);
 
   // 2x2 depth-gated adjoint back-projection of the low-res forward residuals.
   // Compact-support SR kernel (cutoff at 1 display px) avoids cross-pixel bleed
   // at native 100% while seamlessly combining same-surface sub-native samples;
-  // outlier-damped bilinear DC average tracks lighting drift without HDR spikes.
-  var resSrSum = vec3f(0.0);
-  var wSrSum = 0.0;
-  var resDcSum = vec3f(0.0);
-  var wDcSum = 0.0;
+  // off-centre, a bilinear term tracks lighting drift (Pass 1 rejects HDR emitters).
+  let wDisp = srWeight(-delta * invScale);
+  let inBox = wDisp.x;
+  let wNearest = wDisp.y;
+  let a2 = area * area;
+  let aMove = a2 * (1.0 - still);
+  let dcScale = (1.0 - wNearest) * 0.6;
+  var resSum = vec3f(0.0);
+  var wSum = 0.0;
   var errSum = 0.0;
-  var wErrSum = 0.0;
   var gNum = vec2f(0.0);
-  var sSum = vec2f(0.0);
   var gDen = 0.0;
   if (hdrGuard < 1.0) {
     for (var k = 0; k < 4; k++) {
@@ -447,107 +416,84 @@ const resolve = wgslFn(
       if (rk.a < 0.0 || (edgeCell && !sameSurface(z, zCell[k], 1.0, 0.0))) { continue; }
       let sk = (vec2f(iCell[k]) - p) * invScale;
       let wk = srWeight(sk);
-      let excessErr = max(0.0, rk.a - 0.6);
-      let wClean = 1.0 / (1.0 + excessErr * excessErr);
-      let wkSr = wk.y * mix(wClean, 1.0, wk.x);
+      let wkSr = mix(wk.y, wk.x, aMove);
       let bil = select(1.0 - frac.x, frac.x, (k & 1) == 1) * select(1.0 - frac.y, frac.y, k >= 2);
-      let wkBil = bil * wClean;
-      resSrSum += rk.rgb * wkSr;
-      wSrSum += wkSr;
-      resDcSum += rk.rgb * wkBil;
-      wDcSum += wkBil;
-      let wErr = wk.y + 0.02 * bil;
-      errSum += rk.a * wErr;
-      wErrSum += wErr;
+      let w = wkSr + dcScale * bil;
+      resSum += rk.rgb * w;
+      wSum += w;
+      errSum += rk.a * w;
       gNum += (wkSr * luma(rk.rgb)) * sk;
-      sSum += wkSr * sk;
-      gDen += wkSr * (1.0 + 6.0 * dot(sk, sk));
+      gDen += wkSr * dot(sk, sk);
     }
   }
 
-  let hasRes = wErrSum > 0.0001;
-  let wSrEff = min(wSrSum, 1.0);
-  let resSr = select(vec3f(0.0), resSrSum / wSrSum, wSrSum > 0.0001);
-  let resDc = select(vec3f(0.0), resDcSum / wDcSum, wDcSum > 0.0001);
-  let locusErr = select(1.0, errSum / wErrSum, hasRes);
+  let hasRes = wSum > 0.0001;
+  let wMove = min(wSum, 1.0);
+  let resMove = select(vec3f(0.0), resSum / wSum, hasRes);
+  let locusErr = select(1.0, errSum / wSum, hasRes);
   let hY = luma(h);
   let trailExcess = (1.0 - still) * smoothstep(2.0, 4.0, hY / max(hiY, 0.01));
-  // Only unlock history outside [lo, hi] when the 2x2 low-pass DC residual does
-  // not mirror the out-of-bounds offset (protects HF peaks while clamping DC lag).
-  let padIn = vec3f(0.002) + (hi - lo) * 0.08;
-  let outDiff = abs(h - rect1x);
-  let errOut = max(outDiff.r, max(outDiff.g, outDiff.b));
-  let dcExcess = max(abs(resDc) - padIn, vec3f(0.0));
-  let errDc = max(dcExcess.r, max(dcExcess.g, dcExcess.b));
-  let peakSupport = mix(1.0 - smoothstep(0.25, 0.75, errDc / max(errOut, 0.0001)), 1.0, still);
-  let locusAgree = select(0.0, (1.0 - smoothstep(0.20, 0.50, locusErr)) * (1.0 - trailExcess) * peakSupport, hasRes);
+  // No residual: locusErr = 1 zeroes locusAgree.
+  let locusAgree = (1.0 - smoothstep(0.20, 0.50, locusErr)) * (1.0 - trailExcess) * (1.0 - a2 * aMove);
   let agreeJet = max(agree1x, locusAgree);
-  let ghost = 1.0 - agreeJet;
 
-  // Reciprocal 4K history agreement: only relax rejection while still when the
-  // new sample c already lies inside the previous frame's local 4K history range
+  // Reciprocal display-res history agreement: only relax rejection while still when
+  // the new sample c already lies inside the previous frame's local history range
   // with real local contrast (protects thin jittered edges without trailing area
   // lighting changes like muzzle-flash spill or moving shadows on static geometry).
+  // agree1x >= 0.99 already saturates agreement, so skip the history loads there.
   var histAgree = 0.0;
   if (still > 0.0 && hdrGuard < 1.0 && agree1x < 0.99) {
-    // Rescued pixels bound colour over the footprint their depth matched in.
-    let hStep = select(max(1, i32(round(0.75 * max(invScale.x, invScale.y)))), corStep, edgeCell || rescued);
     var hMin = point.rgb;
     var hMax = point.rgb;
     for (var k = 0; k < 4; k++) {
       let n1 = textureLoad(hist, clamp(hIdx + offsets[k], vec2i(0), dstMax), 0).rgb;
       hMin = min(hMin, n1);
       hMax = max(hMax, n1);
-      if (hStep > 1) {
-        let n2 = textureLoad(hist, clamp(hIdx + offsets[k] * hStep, vec2i(0), dstMax), 0).rgb;
+      if (histStep > 1) {
+        let n2 = textureLoad(hist, clamp(hIdx + offsets[k] * histStep, vec2i(0), dstMax), 0).rgb;
         hMin = min(hMin, n2);
         hMax = max(hMax, n2);
       }
     }
     let hDiff = (hMax - hMin) * phase.z;
-    let hRange = max(hDiff.r, max(hDiff.g, hDiff.b));
-    let chDiff = abs(c - h);
-    let chErr = max(chDiff.r, max(chDiff.g, chDiff.b));
-    let hasEdge = smoothstep(0.35, 0.85, hRange / max(chErr, 0.0001));
-    let hPad = vec3f(0.001) + hDiff * 0.08;
+    let hasEdge = smoothstep(0.35, 0.85, maxc(hDiff) / max(maxc(abs(c - h)), 0.0001));
+    let hPad = vec3f(0.002) + hDiff * 0.08;
     let cRect = clamp(c, max(vec3f(0.0), hMin * phase.z - hPad), hMax * phase.z + hPad);
-    let cRes = abs(c - cRect) / (0.005 + min(c, cRect) + select(vec3f(0.0), hDiff * 0.5, edgeCell));
-    histAgree = (1.0 - clamp(max(cRes.r, max(cRes.g, cRes.b)), 0.0, 1.0)) * hasEdge;
+    let cBase = min(c, cRect) + select(vec3f(0.0), hDiff * 0.5, edgeCell);
+    histAgree = (1.0 - clamp(relErr(abs(c - cRect), cBase, 0.005), 0.0, 1.0)) * hasEdge;
   }
-  let stillTrust = still * (1.0 - hdrGuard) * histAgree;
+  let stillTrust = still * jetW * histAgree;
   let agreement = mix(agreeJet, agree1x, hdrGuard);
-  let effAgree = mix(agreement, mix(0.75, 1.0, agreement), stillTrust);
+  let effAgree = mix(agreement, 1.0, 0.75 * stillTrust);
   let confidence = min(oldMass, mix(5.0, 15.0, still)) * effAgree * correspondence;
   let retained = confidence * (1.0 + area * still * smoothstep(8.0, 15.0, confidence));
 
-  let wDisp = srWeight(sDisp);
-  let inBox = wDisp.x;
-  let wNearest = wDisp.y;
-  let wDcEff = select(0.0, (1.0 - wSrEff) * 0.6 * smoothstep(1.5, 4.0, oldMass), wDcSum > 0.0001);
-  let wMove = wSrEff + wDcEff;
-  let resMove = select(vec3f(0.0), (resSr * wSrEff + resDc * wDcEff) / wMove, wMove > 0.0001);
   let wBp = mix(wMove, inBox, still);
 
-  let unlock = max(locusAgree, stillTrust) * (1.0 - hdrGuard);
+  let unlock = max(locusAgree * jetW, stillTrust);
   let hBase = mix(rect1x, h, unlock);
   let shift = hBase - h;
-  let resBp = mix(resMove - shift, c - hBase, still * inBox);
+  let stillHit = still * inBox;
+  let resBp = mix(resMove - shift, c - hBase, stillHit);
   let hBp = max(vec3f(0.0), hBase + resBp * (wBp / max(retained + wBp, 0.0001)));
 
-  let wFall = max(mix(wNearest, inBox, still), max(ghost, 1.0 - agree1x) * (1.0 - stillTrust));
-  let obsFall = mix(obs, c, still * inBox);
+  let massHit = mix(wNearest, inBox, still);
+  let wFall = max(massHit, (1.0 - agree1x) * (1.0 - stillTrust));
+  // A jitter sample is an observation, not a blurred 3x3 image. Transport a
+  // local ramp to the output centre, but don't extrapolate across extrema.
+  let obs = clamp(c + limitedSlope(c - l, r - c) * delta.x + limitedSlope(c - t, b - c) * delta.y, lo, hi);
+  let obsFall = mix(obs, c, stillHit);
   let hFallback = (hBase * retained + obsFall * wFall) / max(retained + wFall, 0.0001);
 
-  let trust = select(0.0, (1.0 - ghost) * (1.0 - hdrGuard), hasRes);
+  let trust = select(0.0, agreeJet * jetW, hasRes);
   let result = mix(hFallback, hBp, trust);
 
   // 2x2 adjoint gradient update driven by the exact Hermite residuals along sk.
-  let gNumAdj = gNum - luma(shift) * sSum;
-  let nEff = mix(max(retained, 2.0), max(retained * 0.5, 4.0), still);
-  let gOut = clamp((gClamped + (6.0 / (nEff + gDen)) * gNumAdj) * trust, vec2f(-gLim), vec2f(gLim));
+  let nEff = max(retained * mix(1.0, 0.5, still), 2.0);
+  let gOut = clamp((gClamped + (6.0 / (nEff + 6.0 * gDen)) * gNum) * trust, vec2f(-gLim), vec2f(gLim));
   *jet = pack2x16float(gOut);
 
-  let massHit = mix(select(wNearest, mix(wSrEff, wNearest, hdrGuard), hasRes), inBox, still);
   let u = fract(f32(((pixel.x * 73u) ^ (pixel.y * 151u)) & 255u) / 256.0 + phase.y + 0.5);
   return vec4f(historyRound(result, u), packSurface(zOut, confidence + select(0.0, 1.0, u < massHit)));
 }`,
@@ -593,20 +539,15 @@ export class TemporalResolve {
   private readonly skyToPrev = uniform(new Matrix4());
   private readonly eyeShift = uniform(0);
   private readonly projection = new Matrix4();
-  private velocityProjection: Matrix4 | null = null;
   private readonly inverse = new Matrix4();
   private readonly lastProjection = new Matrix4();
   private readonly lastView = new Matrix4();
   private readonly relative = new Matrix4();
   private index = 0;
   private sample = 0;
-  private blockUsed = 0;
-  private lastGain = 0;
   private phaseBaseX = 0;
   private phaseBaseY = 0;
-  private jitterEmaX = 0;
-  private jitterEmaY = 0;
-  private lastPick = 0;
+  private lastGain = 0;
   readonly computeNodes: readonly [ComputeNode, ComputeNode];
 
   constructor(
@@ -691,7 +632,6 @@ export class TemporalResolve {
   reset(): void {
     this.lastGain = 0;
     this.sample = 0;
-    this.blockUsed = 0;
   }
 
   begin(width: number, height: number, inputW: number, inputH: number, gain: number): void {
@@ -733,80 +673,28 @@ export class TemporalResolve {
       .multiplyMatrices(this.lastProjection, this.relative)
       .multiply(this.inverse);
     const valid = this.lastGain !== 0 && !cut;
-    let jx: number;
-    let jy: number;
-    let vx = 0;
-    let vy = 0;
-    if (!valid) {
-      this.jitterEmaX = 0;
-      this.jitterEmaY = 0;
-    } else {
+    let vdx = 0;
+    let vdy = 0;
+    if (valid) {
+      // Screen-centre shift; w = relative.elements[10] >= 0.85 since there was no cut.
       const e = this.skyToPrev.value.elements;
       const rw = e[11] + e[15];
-      if (rw > 0.0001) {
-        vx = -((e[8] + e[12]) / rw) * 0.5 * inputW;
-        vy = ((e[9] + e[13]) / rw) * 0.5 * inputH;
-      }
+      vdx = -((e[8] + e[12]) / rw) * 0.5 * width;
+      vdy = ((e[9] + e[13]) / rw) * 0.5 * height;
     }
-    const moving = valid && Math.hypot(vx, vy) >= 0.02;
-    const blockBase = this.sample;
-    let pick = 0;
-    if (!moving) {
-      // Static holds snap back to the unshifted Sobol net so sub-pixel
-      // strata stay aligned to the display-pixel lattice.
+    if (Math.hypot(vdx, vdy) < 0.25) {
       this.phaseBaseX = 0;
       this.phaseBaseY = 0;
-      for (let b = 0; b < 4; b++) {
-        if ((this.blockUsed & (1 << b)) === 0) {
-          pick = b;
-          break;
-        }
-      }
-      const j = jitter[blockBase + pick];
-      jx = j.x;
-      jy = j.y;
     } else {
-      // Compensate screen-center rotational shift modulo 1 input pixel, and
-      // permute each 4-phase Sobol quadrant block to keep raw jitter balanced
-      // while guaranteeing all four sub-lattice quadrants are hit every block.
-      this.phaseBaseX = MathUtils.euclideanModulo(this.phaseBaseX + vx, 1);
-      this.phaseBaseY = MathUtils.euclideanModulo(this.phaseBaseY + vy, 1);
-      const last = jitter[this.lastPick];
-      let bestScore = -Infinity;
-      jx = 0;
-      jy = 0;
-      for (let b = 0; b < 4; b++) {
-        if ((this.blockUsed & (1 << b)) !== 0) continue;
-        const s = jitter[blockBase + b];
-        const sx = s.x + this.phaseBaseX;
-        const sy = s.y + this.phaseBaseY;
-        const cx = sx - Math.floor(sx + 0.5);
-        const cy = sy - Math.floor(sy + 0.5);
-        const bx = 0.7 * this.jitterEmaX + cx;
-        const by = 0.7 * this.jitterEmaY + cy;
-        // Wrapped distance from the previous raw phase; the shared shift cancels.
-        let dx = Math.abs(s.x - last.x);
-        if (dx > 0.5) dx = 1 - dx;
-        let dy = Math.abs(s.y - last.y);
-        if (dy > 0.5) dy = 1 - dy;
-        const dPrev = dx * dx + dy * dy;
-        const score = 0.5 * dPrev - (bx * bx + by * by);
-        if (score > bestScore) {
-          bestScore = score;
-          pick = b;
-          jx = cx;
-          jy = cy;
-        }
-      }
+      this.phaseBaseX = (this.phaseBaseX + vdx * (inputW / width)) % 1;
+      this.phaseBaseY = (this.phaseBaseY + vdy * (inputH / height)) % 1;
     }
-    this.blockUsed |= 1 << pick;
-    this.lastPick = blockBase + pick;
-    if (this.blockUsed === 15) {
-      this.blockUsed = 0;
-      this.sample = (blockBase + 4) % PHASES;
-    }
-    this.jitterEmaX = 0.7 * this.jitterEmaX + jx;
-    this.jitterEmaY = 0.7 * this.jitterEmaY + jy;
+    const j = jitter[this.sample];
+    this.sample = (this.sample + 1) % PHASES;
+    const sx = j.x + this.phaseBaseX;
+    const sy = j.y + this.phaseBaseY;
+    const jx = sx - Math.floor(sx + 0.5);
+    const jy = sy - Math.floor(sy + 0.5);
     this.phase.value.set(jx, jy, this.lastGain ? gain / this.lastGain : 1, valid ? 1 : 0);
     this.lastView.copy(camera.matrixWorldInverse);
     this.lastProjection.copy(this.projection);
@@ -814,7 +702,6 @@ export class TemporalResolve {
     this.index = 1 - this.index;
     // Translate clip XY by jitter * clip W. Unlike setViewOffset this preserves
     // aspect, film shift and authored sub-frusta; velocity stays unjittered.
-    this.velocityProjection = velocity.projectionMatrix;
     velocity.setProjectionMatrix(this.projection);
     camera.projectionMatrix.elements[8] += (2 * jx) / inputW;
     camera.projectionMatrix.elements[9] -= (2 * jy) / inputH;
@@ -822,7 +709,7 @@ export class TemporalResolve {
   }
 
   end(): void {
-    velocity.setProjectionMatrix(this.velocityProjection);
+    velocity.setProjectionMatrix(null);
     this.camera.projectionMatrix.copy(this.projection);
     this.camera.projectionMatrixInverse.copy(this.inverse);
   }

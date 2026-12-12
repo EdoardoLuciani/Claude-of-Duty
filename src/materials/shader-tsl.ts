@@ -21,7 +21,6 @@ import {
   dFdy,
   diffuseColor,
   dot,
-  exp2,
   float,
   fract,
   int,
@@ -60,6 +59,7 @@ import {
 import type { Node, PhysicalLightingModel, Texture } from 'three/webgpu';
 import type { ConstNode, JoinNode, NormalMapNode, VarNode, VertexColorNode } from 'three/webgpu';
 
+import { isRecord } from '../core/guards.ts';
 import { hash11 } from './noise-tsl.ts';
 
 // Three adds shader-node fields to its base parameters; the surface system owns those inputs.
@@ -146,27 +146,18 @@ const tint = (hex: number | string): ConstNode<'vec3', Vector3> => {
   const c = new Color(hex);
   return vec3(c.r, c.g, c.b);
 };
-// Keep the display texture footprint when temporal reconstruction shades fewer
-// world pixels. No sampler change in the view or no-AA path.
-const worldMipBias = (context: NodeBuilder['context']): Node<'float'> | null =>
-  context &&
-  typeof context === 'object' &&
-  'worldMipBias' in context &&
-  context.worldMipBias instanceof UniformNode
-    ? context.worldMipBias.toFloat()
+// Keep the display texture & anisotropic footprint when temporal reconstruction
+// shades fewer world pixels. No sampler change in the view or no-AA path.
+const worldFootprint = (context: NodeBuilder['context']): Node<'float'> | null =>
+  isRecord(context) && context.worldFootprint instanceof UniformNode
+    ? context.worldFootprint.toFloat()
     : null;
 function sample(map: Texture | TextureNode, coords: Node<'vec2'>, layer?: number): Node<'vec4'> {
   const tap = texture(map, coords);
   const source = layer === undefined ? tap : tap.depth(int(layer));
   return Fn(({ context }: NodeBuilder): TextureNode => {
-    const bias = worldMipBias(context);
-    return bias ? source.bias(bias) : source;
-  })();
-}
-function worldFootprintScale(): Node<'float'> {
-  return Fn(({ context }: NodeBuilder): Node<'float'> => {
-    const bias = worldMipBias(context);
-    return bias ? exp2(bias) : float(1);
+    const foot = worldFootprint(context);
+    return foot ? source.grad(dFdx(coords).mul(foot), dFdy(coords).mul(foot)) : source;
   })();
 }
 const axisNormal = (n: Node<'vec3'>, axis: 0 | 1 | 2, sign: Node<'float'>): JoinNode<'vec3'> =>
@@ -222,7 +213,9 @@ function parallaxUV(
   // Explicit assignments keep derivatives outside the non-uniform march branch.
   // Scale UV derivatives to the display footprint so subnative TSR marches the
   // same height mip and layer density as native.
-  const footprint = worldFootprintScale();
+  const footprint = Fn(
+    ({ context }: NodeBuilder): Node<'float'> => worldFootprint(context) ?? float(1)
+  )();
   const dx = vec2(0).toVar(),
     dy = vec2(0).toVar();
   dx.assign(dFdx(uv0).mul(footprint));
@@ -424,33 +417,9 @@ export function createSurfaceNodeMaterial(
           .add(axisNormal(normalAt(fz), 2, fz.sign).mul(w.z))
       ).toVar();
     } else {
-      if (p.parallax > 0 && p.uvMode === 'planar') {
-        // At subnative scales, a 2x2 coarse quad straddling a sharp mip-0 POM cliff
-        // spikes dFdx(coords) into coarse mips; keep foreshortened slopes intact
-        // while capping coarse-quad spikes relative to the display-scaled base UV grad.
-        const foot = worldFootprintScale().toVar();
-        const cap = foot.greaterThan(0.999).select(float(1e6), float(2.0)).toVar();
-        const capped = (pom: Node<'vec2'>, base: Node<'vec2'>): Node<'vec2'> => {
-          const g = pom.mul(foot).toVar();
-          return g
-            .mul(
-              cap
-                .mul(length(base.mul(foot)))
-                .div(max(length(g), 1e-10))
-                .min(1)
-            )
-            .toVar();
-        };
-        const gx = capped(dFdx(coords), dFdx(baseUV));
-        const gy = capped(dFdy(coords), dFdy(baseUV));
-        alb = texture(set.albedo, coords).grad(gx, gy).toVar();
-        orm = texture(set.orm, coords).grad(gx, gy).rgb.toVar();
-        nT = unpack(texture(set.normal, coords).grad(gx, gy)).toVar();
-      } else {
-        alb = sample(set.albedo, coords).toVar();
-        orm = sample(set.orm, coords).rgb.toVar();
-        nT = unpack(sample(set.normal, coords)).toVar();
-      }
+      alb = sample(set.albedo, coords).toVar();
+      orm = sample(set.orm, coords).rgb.toVar();
+      nT = unpack(sample(set.normal, coords)).toVar();
       if (p.detile > 0) {
         const coords2 = vec2(
           coords.x.mul(0.803).sub(coords.y.mul(0.596)),

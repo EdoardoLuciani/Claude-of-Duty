@@ -303,13 +303,14 @@ textures and a companion packed luma-gradient (1-jet) history in two compute dis
 History is rescaled to the current gain and reprojected via bicubic Hermite. An
 input-resolution pass evaluates that history at each sample's exact jittered locus; each
 display pixel then back-projects the residuals of its 2×2 nearest samples, depth-gated and
-ghost-adaptive, into both RGB and gradients. High-intensity HDR emitters fall back to the
+agreement-weighted, into both RGB and gradients. High-intensity HDR emitters fall back to the
 1× cubic path to conserve glare flux. Smooth guide cells interpolate planar depth; on depth
-discontinuities, display pixels no sample hit take the foreground or background surface
-from the previous display-resolution depth history instead of the nearest low-res texel.
+discontinuities, display pixels no sample hit take the foreground-most corner surface that
+the previous display-resolution depth history confirms instead of the nearest low-res texel.
 RGB is pre-exposed; point-sampled alpha is correspondence depth and history confidence,
-not opacity. Jitter walks permuted Sobol quadrant blocks offset by camera rotation, so
-motion cannot starve a sub-lattice; still frames keep the plain net.
+not opacity. Jitter walks a centred, digitally shifted 32-phase 2-D Sobol net,
+offset modulo one input pixel by camera rotation during pans so motion cannot alias
+the sub-lattice while holds and sway keep the plain net.
 Resizing either lattice, a camera cut or an explicit reset seeds from current beauty
 instead of blending stale history. Fog composites at display resolution (decoding TSR's
 packed display-res surface depth when active), then haze warps that result. Foreground
