@@ -1,7 +1,7 @@
 import { AiSystem } from './ai/index.ts';
 import { AudioSystem } from './audio/index.ts';
 import { recordGameEvent } from './core/analytics.ts';
-import { createConfig, QUALITY_PRESETS } from './core/config.ts';
+import { createConfig, MIN_WORLD_SCALE, QUALITY_PRESETS } from './core/config.ts';
 import type { RuntimeConfig } from './core/config.ts';
 import { Engine } from './core/engine.ts';
 import { hasOwn } from './core/guards.ts';
@@ -90,7 +90,10 @@ async function bootSession(map: PlayableMap): Promise<void> {
   const canvas = document.getElementById('game');
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Missing game canvas');
   const config = createConfig({
-    worldScale: Math.min(1, Math.max(0.5, (Number(params.get('worldScale')) || 100) / 100)),
+    worldScale: Math.min(
+      1,
+      Math.max(MIN_WORLD_SCALE, (Number(params.get('worldScale')) || 100) / 100)
+    ),
     ...preferences,
     mode: map.mode,
     quality: quality !== null && hasOwn(QUALITY_PRESETS, quality) ? quality : 'high',

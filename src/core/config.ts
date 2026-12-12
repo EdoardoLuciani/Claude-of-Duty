@@ -71,6 +71,9 @@ export const QUALITY_PRESETS = {
   },
 };
 
+/** Lowest World Resolution the temporal resolve is tuned and tested for. */
+export const MIN_WORLD_SCALE = 0.35;
+
 const DEFAULTS = {
   // 'high' balances GPU cost; 'ultra' retains an extra shadow cascade and
   // larger particle/decal budgets, one click away.
