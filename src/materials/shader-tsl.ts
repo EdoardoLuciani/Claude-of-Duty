@@ -160,9 +160,6 @@ function sample(map: Texture | TextureNode, coords: Node<'vec2'>, layer?: number
     return foot ? source.grad(dFdx(coords).mul(foot), dFdy(coords).mul(foot)) : source;
   })();
 }
-function worldFootprintScale(): Node<'float'> {
-  return Fn(({ context }: NodeBuilder): Node<'float'> => worldFootprint(context) ?? float(1))();
-}
 const axisNormal = (n: Node<'vec3'>, axis: 0 | 1 | 2, sign: Node<'float'>): JoinNode<'vec3'> =>
   axis === 0
     ? vec3(sign.mul(n.z), n.y, sign.negate().mul(n.x))
@@ -216,7 +213,9 @@ function parallaxUV(
   // Explicit assignments keep derivatives outside the non-uniform march branch.
   // Scale UV derivatives to the display footprint so subnative TSR marches the
   // same height mip and layer density as native.
-  const footprint = worldFootprintScale();
+  const footprint = Fn(
+    ({ context }: NodeBuilder): Node<'float'> => worldFootprint(context) ?? float(1)
+  )();
   const dx = vec2(0).toVar(),
     dy = vec2(0).toVar();
   dx.assign(dFdx(uv0).mul(footprint));
