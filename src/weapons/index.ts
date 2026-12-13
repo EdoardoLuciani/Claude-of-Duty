@@ -95,7 +95,6 @@ interface WeaponHudState {
   reloading: boolean;
   magazineOut: boolean;
   reloadProgress: number;
-  firing: boolean;
   lethalCount: number;
   cooking: boolean;
   grenadeEquipped: boolean;
@@ -271,7 +270,6 @@ export class WeaponSystem {
     reloading: false,
     magazineOut: false,
     reloadProgress: 0,
-    firing: false,
     lethalCount: GRENADES_PER_LIFE,
     cooking: false,
     grenadeEquipped: false,
@@ -752,10 +750,6 @@ export class WeaponSystem {
     if (this._laser) this._laser.mesh.visible = false;
   }
 
-  get firing(): boolean {
-    return this._sinceShot < 0.12;
-  }
-
   muzzleWorld(out: THREE.Vector3): THREE.Vector3 {
     return this.viewmodel.muzzleWorld(out);
   }
@@ -784,7 +778,6 @@ export class WeaponSystem {
     // 0..1 through the active reload clip, independent of magazine fill.
     h.reloadProgress =
       h.reloading && vm?.clip?.duration ? Math.min(1, vm.clipT / vm.clip.duration) : 0;
-    h.firing = this.firing;
     h.lethalCount = this.grenades;
     h.cooking = this.cooking;
     h.grenadeEquipped = this.grenadeEquipped;

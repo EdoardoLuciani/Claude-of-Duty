@@ -225,7 +225,7 @@ export class UiSystem {
     });
 
     // Clear the combat chrome while the world camera cranes into the death
-    // shot; leaving ammo, crosshair and minimap over it defeats the cinematic.
+    // shot; leaving ammo and minimap over it defeats the cinematic.
     on('player:death', (): void => {
       this.hudTarget = 0;
       const run = ctx.peek('game')?.getHudState();
