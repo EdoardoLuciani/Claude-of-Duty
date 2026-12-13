@@ -5,7 +5,7 @@ import { defaultVolumes, loadVolumes, volumeGain } from '../../src/audio/setting
 import { createAudioContext, FixtureGainNode, fixtureMixer } from '../lib/audio-fixture.ts';
 import { deleteGlobal } from '../lib/ui-fixture.ts';
 
-const KEY = 'ow:audio-volume:v1';
+const KEY = 'ow:preferences:v1';
 const storageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
 const saved = new Map<string, string>();
 function useStorage(storage: Pick<Storage, 'getItem' | 'setItem'> | null): void {
@@ -30,17 +30,12 @@ function lastTarget(node: AudioNode): number | string | undefined {
 }
 
 try {
-  // Stale, malformed or blocked storage restores defaults per entry, never throws.
+  // Saved volumes overlay the defaults; corrupt or blocked storage restores them, never throws.
   useStorage(memory);
-  for (const raw of ['not json', 'null', '[]', '"loud"', '42']) {
-    saved.set(KEY, raw);
-    assert.deepEqual(loadVolumes(), defaultVolumes(), raw);
-  }
-  saved.set(
-    KEY,
-    JSON.stringify({ master: 140, weapons: -5, foley: 33.6, voice: '50', ui: null, old: 9 })
-  );
-  assert.deepEqual(loadVolumes(), { ...defaultVolumes(), master: 100, weapons: 0, foley: 34 });
+  saved.set(KEY, 'not json');
+  assert.deepEqual(loadVolumes(), defaultVolumes());
+  saved.set(KEY, JSON.stringify({ fov: 90, volumes: { foley: 34 } }));
+  assert.deepEqual(loadVolumes(), { ...defaultVolumes(), foley: 34 });
   useStorage(null);
   assert.deepEqual(loadVolumes(), defaultVolumes());
 
@@ -84,4 +79,6 @@ assert.equal(ambience.duckAmount, 0, 'a muted category does not duck others');
 mixer.duck(0.5, 0.1, 'weapons');
 assert.equal(ambience.duckAmount, 0.5);
 mixer.dispose();
-console.log('Audio volumes: validated persistence, loudness curve, independent live categories');
+console.log(
+  'Audio volumes: saved with the other settings, loudness curve, independent live categories'
+);

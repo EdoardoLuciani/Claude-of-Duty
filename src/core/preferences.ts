@@ -1,7 +1,8 @@
-/** Menu settings kept in local storage, so they survive reloads and new visits.
- * Audio volumes have their own key in `src/audio/settings.ts`.
+/** Menu settings and audio volumes kept in local storage as one JSON object, so they
+ * survive reloads and new visits.
  */
 
+import type { VolumeSettings } from '../audio/settings.ts';
 import { QUALITY_PRESETS } from './config.ts';
 import type { RuntimeConfig } from './config.ts';
 import { hasOwn } from './guards.ts';
@@ -11,14 +12,17 @@ export type Preferences = Pick<
   'quality' | 'worldScale' | 'sensitivity' | 'fov' | 'invertY' | 'firingShake'
 >;
 
+interface SavedSettings extends Partial<Preferences> {
+  volumes?: Partial<VolumeSettings>;
+}
+
 const STORAGE_KEY = 'ow:preferences:v1';
-/** Saved settings; blocked or corrupt storage gives none, so config defaults apply. */
-export function loadPreferences(): Partial<Preferences> {
+
+/** Blocked or corrupt storage gives nothing saved, so defaults apply. */
+function loadSaved(): SavedSettings {
   try {
     // oxlint-disable-next-line typescript/no-unsafe-assignment -- only savePreference writes this key.
-    const saved: Partial<Preferences> = JSON.parse(
-      globalThis.localStorage.getItem(STORAGE_KEY) ?? '{}'
-    );
+    const saved: SavedSettings = JSON.parse(globalThis.localStorage.getItem(STORAGE_KEY) ?? '{}');
     // A preset removed in a later version would otherwise reach createConfig.
     if (saved.quality !== undefined && !hasOwn(QUALITY_PRESETS, saved.quality))
       delete saved.quality;
@@ -28,12 +32,26 @@ export function loadPreferences(): Partial<Preferences> {
   }
 }
 
+/** Saved config fields, ready to spread into createConfig. */
+export function loadPreferences(): Partial<Preferences> {
+  const prefs = loadSaved();
+  delete prefs.volumes;
+  return prefs;
+}
+
+export function loadSavedVolumes(): Partial<VolumeSettings> {
+  return loadSaved().volumes ?? {};
+}
+
 /** Saves the one setting the player changed, so defaults and URL overrides stay unsaved. */
-export function savePreference<K extends keyof Preferences>(key: K, value: Preferences[K]): void {
-  const prefs = loadPreferences();
-  prefs[key] = value;
+export function savePreference<K extends keyof SavedSettings>(
+  key: K,
+  value: SavedSettings[K]
+): void {
+  const saved = loadSaved();
+  saved[key] = value;
   try {
-    globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+    globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
   } catch {
     /* storage blocked: settings last for this page */
   }

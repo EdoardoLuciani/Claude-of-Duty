@@ -129,7 +129,7 @@ try {
 }
 const flatten = (node: Element): Element[] => [node, ...Array.from(node.children).flatMap(flatten)];
 const nodes = flatten(menu.root);
-assert.equal(menu.pages[2].tabIndex, 0, 'reference is keyboard scrollable');
+assert.equal(menu.pages[3].tabIndex, 0, 'reference is keyboard scrollable');
 assert.equal(nodes.filter((node): boolean => node.tagName === 'DD').length, controls.length);
 assert.equal(controls.length, 24, 'only the concise grouped reference is rendered');
 assert.ok(
@@ -183,10 +183,10 @@ for (const label of ['Mouse Sensitivity', 'Field Of View', 'Firing Camera Shake'
   );
 }
 const visiblePages = (): boolean[] => menu.pages.map((page): boolean => !page.hidden);
-assert.deepEqual(visiblePages(), [true, false, false], 'opens on Gameplay');
+assert.deepEqual(visiblePages(), [true, false, false, false], 'opens on Gameplay');
 menu.selectTab('Controls');
-assert.deepEqual(visiblePages(), [false, false, true], 'one page at a time');
-assert.equal(menu.tabs[2].getAttribute('aria-selected'), 'true');
+assert.deepEqual(visiblePages(), [false, false, false, true], 'one page at a time');
+assert.equal(menu.tabs[3].getAttribute('aria-selected'), 'true');
 menu.show();
 assert.equal(ctx.time.scale, 0);
 assert.equal(menu.root.open, true, 'pause menu is a native modal');

@@ -48,7 +48,7 @@ const VOLUME_ROWS: Record<VolumeKey, [label: string, detail: string]> = {
   music: ['Music', 'Supply tent radio'],
 };
 
-const TABS = ['Gameplay', 'Audio', 'Controls'] as const;
+const TABS = ['Gameplay', 'Graphics', 'Audio', 'Controls'] as const;
 type MenuTab = (typeof TABS)[number];
 const TAB_STEP: Partial<Record<string, number>> = {
   ArrowDown: 1,
@@ -122,35 +122,10 @@ export abstract class SettingsMenu {
       this.sens.set(1);
       this.fov.set(80);
       this.shake.set(1);
-      this.worldScale.set(100);
       this.prefs.invertY = false;
-      for (const key of ['sensitivity', 'fov', 'firingShake', 'worldScale', 'invertY'] as const)
-        this.save(key);
-      this.setQuality('high');
+      for (const key of ['sensitivity', 'fov', 'firingShake', 'invertY'] as const) this.save(key);
+      this.syncFromConfig();
     });
-    const qRow = this._row(game, 'Graphics Preset', options.qualityDetail);
-    const seg = el('div', 'ow-seg', qRow);
-    for (const p of PRESETS) {
-      const b = el('button', null, seg, p);
-      b.type = 'button';
-      b.addEventListener('click', (): void => this.setQuality(p));
-      this.qBtns.push(b);
-    }
-    this.worldScale = this._slider(
-      game,
-      'World Resolution',
-      MIN_WORLD_SCALE * 100,
-      100,
-      5,
-      (v): string => {
-        this.prefs.worldScale = v / 100;
-        return `${v}%`;
-      },
-      {
-        detail: 'Temporal input relative to the preset; foreground stays at output resolution',
-        save: 'worldScale',
-      }
-    );
     this.sens = this._slider(
       game,
       'Mouse Sensitivity',
@@ -203,6 +178,36 @@ export abstract class SettingsMenu {
       });
       this.invBtns.push([b, val]);
     }
+
+    // ---- graphics ----------------------------------------------------------
+    const graphics = this._page('Graphics', (): void => {
+      this.worldScale.set(100);
+      this.save('worldScale');
+      this.setQuality('high');
+    });
+    const qRow = this._row(graphics, 'Quality Preset', options.qualityDetail);
+    const seg = el('div', 'ow-seg', qRow);
+    for (const p of PRESETS) {
+      const b = el('button', null, seg, p);
+      b.type = 'button';
+      b.addEventListener('click', (): void => this.setQuality(p));
+      this.qBtns.push(b);
+    }
+    this.worldScale = this._slider(
+      graphics,
+      'World Resolution',
+      MIN_WORLD_SCALE * 100,
+      100,
+      5,
+      (v): string => {
+        this.prefs.worldScale = v / 100;
+        return `${v}%`;
+      },
+      {
+        detail: 'Temporal input relative to the preset; foreground stays at output resolution',
+        save: 'worldScale',
+      }
+    );
 
     // ---- audio -------------------------------------------------------------
     const audio = this._page('Audio', (): void => {

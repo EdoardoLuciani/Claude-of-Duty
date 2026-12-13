@@ -1,5 +1,7 @@
 import { defaultVolumes, loadVolumes, storeVolume, VOLUME_KEYS } from '../audio/settings.ts';
 import { recordGameEvent } from '../core/analytics.ts';
+import { bindingLabel } from '../core/bindings.ts';
+import type { ActionId } from '../core/bindings.ts';
 import { createConfig } from '../core/config.ts';
 import type { Engine } from '../core/engine.ts';
 import { PLAYABLE_MAPS } from '../core/playable-maps.ts';
@@ -16,12 +18,13 @@ import { el, hudScale, setStyle } from './util.ts';
 const REPO_URL = 'https://github.com/EdoardoLuciani/Claude-of-Duty';
 
 /** `index.html` styles both dialogs by id: the landing page and the run briefing. */
-function startDialog(id: string, heading: string): HTMLDialogElement {
+function startDialog(id: string, heading: string | readonly (Node | string)[]): HTMLDialogElement {
   const panel = document.createElement('dialog');
   panel.id = id;
   const title = document.createElement('h1');
   title.id = `${id}-title`;
-  title.textContent = heading;
+  if (typeof heading === 'string') title.textContent = heading;
+  else title.append(...heading);
   panel.setAttribute('aria-labelledby', title.id);
   // Esc must not dismiss the only way into (or back into) a session.
   panel.setAttribute('closedby', 'none');
@@ -42,6 +45,26 @@ function startButton(label: string, action: () => void, variant = ''): HTMLButto
   button.type = 'button';
   button.onclick = action;
   return button;
+}
+
+/** The few keys a first run needs; Settings has the full reference. */
+const BASIC_CONTROLS: readonly [label: string, actions: readonly ActionId[]][] = [
+  ['Move', ['forward', 'left', 'back', 'right']],
+  ['Fire', ['fire']],
+  ['Aim', ['ads']],
+  ['Reload', ['reload']],
+  ['Interact', ['use']],
+  ['Pause', ['pause']],
+];
+
+function basicControls(): HTMLElement {
+  const list = el('p', 'start-controls');
+  for (const [label, actions] of BASIC_CONTROLS) {
+    const item = el('span');
+    item.append(el('kbd', null, null, actions.map(bindingLabel).join('')), label);
+    list.append(item);
+  }
+  return list;
 }
 
 /** Saved volumes, edited without an audio graph; the next session loads them. */
@@ -118,7 +141,14 @@ class StartSettings extends SettingsMenu {
 /** The landing page: map selection lives outside the game session so it needs no world
  * or GPU device. */
 export class StartMenu {
-  private panel = startDialog('start-menu', 'Claude of Duty');
+  // Separate words so the title can be styled per word; the heading still reads as one name.
+  private panel = startDialog('start-menu', [
+    el('span', 'start-title-claude', null, 'Claude'),
+    ' ',
+    el('span', 'start-title-of', null, 'of'),
+    ' ',
+    el('span', 'start-title-duty', null, 'Duty'),
+  ]);
   private firstChoice: HTMLButtonElement;
   private settingsButton = startButton(
     'Settings',
@@ -146,11 +176,7 @@ export class StartMenu {
       if (event.target instanceof Element)
         event.target.closest('button')?.focus({ preventScroll: true });
     };
-    this.panel.append(
-      menu,
-      el('p', 'start-requirements', null, 'Requires WebGPU · Mouse and keyboard'),
-      github
-    );
+    this.panel.append(menu, basicControls(), github);
   }
 
   openSettings(): void {

@@ -68,6 +68,9 @@ function createElement(tag: string): HTMLElement {
     case 'span':
       node = fixture<HTMLSpanElement>(members);
       break;
+    case 'kbd':
+      node = fixture<HTMLElement>(members);
+      break;
     case 'a':
       node = fixture<HTMLAnchorElement>(members);
       break;
