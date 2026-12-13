@@ -32,7 +32,7 @@ const SKY_DEPTH = 1e9;
 
 /** Native compute passes scheduled by the render graph. The shadowed march runs at
  * half world resolution; a display-resolution pass keeps the exact analytic transmittance and
- * upsamples inscatter with depth-aware weights. Publish the full-resolution storage
+ * upsamples inscatter with depth-aware weights. Publish the display-resolution storage
  * texture directly so haze does not materialize an extra identity RTT. */
 export function createFogCompute(
   fog: FogBuilder,
@@ -128,7 +128,7 @@ export function createFogCompute(
       ).toVar();
       // Bilinear footprint over the four nearest half-resolution texels, reweighted
       // by depth similarity. Sky samples (depth 0) carry no weight; a thin silhouette
-      // retained by 4K history can see only sky taps, so clamp the divisor (sum is 0).
+      // retained by display-res history can see only sky taps, so clamp the divisor (sum is 0).
       const position = coordinate.div(size).mul(world).mul(0.5).sub(0.5);
       const origin = position.floor();
       const f = position.sub(origin);
@@ -152,13 +152,12 @@ export function createFogCompute(
         sum.addAssign(sample.rgb.mul(w));
         weight.addAssign(w);
       }
-      const inscatter = sum.div(max(weight, 1e-6));
       const color = fog({
         ...inputs,
         color: texelColor ?? inputs.color,
         depth: pixelDepth,
         uv: coordinate.div(size),
-        inscatter,
+        inscatter: sum.div(max(weight, 1e-6)),
       });
       textureStore(output, globalId.xy, vec4(color, 1));
     });
