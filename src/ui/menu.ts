@@ -23,7 +23,6 @@ export class PauseMenu extends SettingsMenu {
     super(parent, {
       id: 'ow-menu',
       title: 'PAUSED',
-      subtitle: 'Claude of Duty — TACTICAL OPERATIONS',
       label: 'Pause menu',
       qualityDetail: 'Changing the preset restarts the run',
     });

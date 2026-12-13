@@ -111,10 +111,6 @@ const CSS = `
   font-size: max(36px, calc(46px * var(--k))); font-weight:700; letter-spacing:.2em;
   text-shadow: 0 2px 6px rgba(0,0,0,.8);
 }
-.ow-menu .sub {
-  margin-top: calc(var(--u) * 1.2); font-size: max(10px, calc(10px * var(--k)));
-  letter-spacing:.16em; white-space:nowrap; color: var(--ink-3);
-}
 .ow-tabs { display:flex; flex-direction:column; margin: calc(var(--u) * 8) 0; }
 .ow-tab {
   appearance:none; border:0; background:transparent; text-align:left; cursor:pointer;
