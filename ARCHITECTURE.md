@@ -414,7 +414,8 @@ textures and canvas. Gameplay snapshots/events are the authority; controllers ow
 prompts, progress, banners and status priority, and presenters redraw only changed
 visible values. HUD initialization failure goes to the native reload dialog; the
 game never starts without a HUD. Start/error controls, menus, shop and game-over
-are native DOM. Details: [docs/hud.md](docs/hud.md).
+are native DOM; their colours, fonts and shapes come from the `--ui-*` theme tokens
+on `:root` in `index.html`. Details: [docs/hud.md](docs/hud.md).
 
 ## Models
 

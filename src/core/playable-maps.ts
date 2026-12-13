@@ -16,7 +16,7 @@ export interface PlayableMap {
 export const DEFAULT_PLAYABLE_MAP = {
   id: 'courtyard',
   label: 'Survival',
-  summary: 'Hold the market district as enemy waves grow',
+  summary: 'Hold out against growing waves',
   bundleDirectory: '',
   mode: 'survival',
 } as const satisfies PlayableMap;
@@ -26,7 +26,7 @@ export const PLAYABLE_MAPS = [
   {
     id: 'training-grounds',
     label: 'Training Grounds',
-    summary: 'Try any build for free on the range',
+    summary: 'Test any weapon on the range',
     bundleDirectory: 'training',
     mode: 'training',
     timeChoices: [

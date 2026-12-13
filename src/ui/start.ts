@@ -134,33 +134,17 @@ export class StartMenu {
       return button;
     });
     this.firstChoice = firstChoice;
-    const github = el('a', 'start-github', null, 'View on GitHub');
+    const github = el('a', 'start-github', null, 'GitHub');
     github.href = REPO_URL;
     github.target = '_blank';
     github.rel = 'noopener';
-    const modes = el('div', 'start-modes');
-    modes.append(firstChoice, ...otherChoices);
-    const footer = el('div', 'start-footer');
-    footer.append(
-      this.settingsButton,
-      el(
-        'p',
-        'start-requirements',
-        null,
-        'Free in your browser · Desktop with WebGPU, mouse and keyboard'
-      )
-    );
+    github.setAttribute('aria-label', 'View source on GitHub');
+    const menu = el('nav', 'start-modes');
+    menu.append(firstChoice, ...otherChoices, this.settingsButton);
     this.panel.append(
-      el('p', 'start-eyebrow', null, 'First-person survival shooter'),
-      el('p', 'start-tagline', null, 'The streets are quiet. They won’t stay that way.'),
-      el(
-        'p',
-        'start-pitch',
-        null,
-        'Scout the market district, then hold out as enemy waves grow larger. Spend what you earn on supplies, weapons and attachments between waves.'
-      ),
-      modes,
-      footer,
+      el('p', 'start-tagline', null, 'The streets won’t stay quiet.'),
+      menu,
+      el('p', 'start-requirements', null, 'Requires WebGPU · Mouse and keyboard'),
       github
     );
   }
