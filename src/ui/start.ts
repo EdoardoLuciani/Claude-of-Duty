@@ -96,14 +96,12 @@ class StartSettings extends SettingsMenu {
     super(host, {
       id: 'start-settings',
       title: 'SETTINGS',
-      subtitle: 'Saved in this browser',
       label: 'Settings',
     });
     const back = el('button', 'ow-btn primary', this.rail, 'Back');
     back.type = 'button';
     back.autofocus = true;
     back.addEventListener('click', (): void => this.root.close());
-    el('div', 'hint', this.rail, 'ESC BACK');
     setStyle(this.root, 'opacity', '1');
     setStyle(this.root, 'display', 'none');
     this.root.addEventListener('close', (): void => setStyle(this.root, 'display', 'none'));

@@ -29,7 +29,7 @@ export interface SettingsOptions {
   /** Prefixes element ids so the pause and Start menu dialogs can coexist. */
   id: string;
   title: string;
-  subtitle: string;
+  subtitle?: string;
   /** Rail label for assistive technology. */
   label: string;
   qualityDetail?: string;
@@ -88,7 +88,7 @@ export abstract class SettingsMenu {
 
     const h = el('h1', null, this.rail, options.title);
     h.id = `${id}-title`;
-    el('div', 'sub', this.rail, options.subtitle);
+    if (options.subtitle) el('div', 'sub', this.rail, options.subtitle);
 
     // ---- tabs (ARIA tablist: arrows move, one tab stop) --------------------
     const tablist = el('div', 'ow-tabs', this.rail);
