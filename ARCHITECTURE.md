@@ -308,7 +308,7 @@ agreement-weighted, into both RGB and gradients. High-intensity HDR emitters fal
 discontinuities, display pixels no sample hit take the foreground-most corner surface that
 the previous display-resolution depth history confirms instead of the nearest low-res texel.
 RGB is pre-exposed; point-sampled alpha is correspondence depth and history confidence,
-not opacity. Jitter walks a centred, digitally shifted 32-phase 2-D Sobol net,
+not opacity. Jitter walks a centred, digitally shifted fixed-length 2-D Sobol net,
 offset modulo one input pixel by camera rotation during pans so motion cannot alias
 the sub-lattice while holds and sway keep the plain net.
 Resizing either lattice, a camera cut or an explicit reset seeds from current beauty
