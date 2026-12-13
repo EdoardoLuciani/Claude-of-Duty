@@ -15,9 +15,35 @@ jobs:
           bun-version-file: package.json
       - run: bun ci
       # Generated world; export-world.ts rebuilds it when its source hash differs.
-      - uses: actions/cache@v6
+      # Only pushes save: a PR's key rarely repeats and PR caches are invisible to other branches.
+      - name: Restore generated world
+        id: world
+        uses: actions/cache/restore@v6
         with:
           path: public/models/world
           key: world-${{ hashFiles('tools/**/*.ts', 'src/**/*.ts') }}
           restore-keys: world-
+      # The sky-transfer traces dominate a world rebuild and only change with world geometry.
+      # They are saved under a content key, so unchanged traces never add a cache entry.
+      - name: Restore sky-transfer traces
+        id: sky
+        uses: actions/cache/restore@v6
+        with:
+          path: .cache/sky-transfer/*.trace
+          key: sky-transfer-v1-restore
+          restore-keys: sky-transfer-v1-
       - run: bun run verify
+      - name: Save generated world
+        if: github.event_name == 'push' && steps.world.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: public/models/world
+          key: ${{ steps.world.outputs.cache-primary-key }}
+      - name: Save sky-transfer traces
+        if: >-
+          github.event_name == 'push' &&
+          steps.sky.outputs.cache-matched-key != format('sky-transfer-v1-{0}', hashFiles('.cache/sky-transfer/*.trace'))
+        uses: actions/cache/save@v6
+        with:
+          path: .cache/sky-transfer/*.trace
+          key: sky-transfer-v1-${{ hashFiles('.cache/sky-transfer/*.trace') }}

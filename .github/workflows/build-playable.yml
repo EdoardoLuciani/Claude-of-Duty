@@ -81,8 +81,19 @@ jobs:
             node_modules/.cache/claude-of-duty-models.hash
             node_modules/.cache/claude-of-duty-proc.hash
           # On input changes, restore the last bundle and let each generator invalidate stale outputs.
-          key: assets-v1-ubuntu24-${{ runner.arch }}-blender${{ env.BLENDER_VERSION }}-gltfpack${{ env.GLTFPACK_VERSION }}-bun${{ steps.bun.outputs.bun-version }}-${{ hashFiles('tools/**', 'src/**', 'build/models.ts', 'bun.lock') }}
+          # The key hashes only the inputs of the Blender and gltfpack steps, so most pushes reuse one
+          # bundle instead of saving another half gigabyte. Each step still hashes its own inputs.
+          key: assets-v1-ubuntu24-${{ runner.arch }}-blender${{ env.BLENDER_VERSION }}-gltfpack${{ env.GLTFPACK_VERSION }}-bun${{ steps.bun.outputs.bun-version }}-${{ hashFiles('tools/blender/**', 'tools/build-assets.ts', 'tools/lib/asset-inputs.ts', 'tools/lib/export-glb.ts', 'build/models.ts', 'src/weapons/authored/**', 'src/ai/rig.ts', 'src/ai/soldier.ts', 'src/ai/textures.ts', 'src/core/guards.ts', 'src/core/model-metadata.ts', 'src/core/three-guards.ts') }}
           restore-keys: assets-v1-ubuntu24-${{ runner.arch }}-blender${{ env.BLENDER_VERSION }}-gltfpack${{ env.GLTFPACK_VERSION }}-bun${{ steps.bun.outputs.bun-version }}-
+      # The sky-transfer traces dominate a world rebuild and only change with world geometry.
+      # They are saved under a content key, so unchanged traces never add a cache entry.
+      - name: Restore sky-transfer traces
+        id: sky
+        uses: actions/cache/restore@v6
+        with:
+          path: .cache/sky-transfer/*.trace
+          key: sky-transfer-v1-restore
+          restore-keys: sky-transfer-v1-
       - name: Build playable site
         run: |
           blender --version
@@ -100,6 +111,14 @@ jobs:
         with:
           path: *generated-assets
           key: ${{ steps.assets.outputs.cache-primary-key }}
+      - name: Save sky-transfer traces
+        if: >-
+          github.event_name == 'push' &&
+          steps.sky.outputs.cache-matched-key != format('sky-transfer-v1-{0}', hashFiles('.cache/sky-transfer/*.trace'))
+        uses: actions/cache/save@v6
+        with:
+          path: .cache/sky-transfer/*.trace
+          key: sky-transfer-v1-${{ hashFiles('.cache/sky-transfer/*.trace') }}
       - name: Upload playable artifact
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7
