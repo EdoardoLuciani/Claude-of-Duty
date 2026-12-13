@@ -336,7 +336,7 @@ const resolve = wgslFn(
       let nz = textureLoad(guide, n, 0).r;
       if (sameSurface(nz, prevZ, ray.w, eyeShift)) {
         let alt = prevUV(motion, n, uv, nz, ray);
-        correspondence = 1.0 - smoothstep(0.25, 1.5, length((alt - prev) * dstSize));
+        correspondence = 1.0 - smoothstep(0.0, 1.5, length((alt - prev) * dstSize));
         guideHit = true;
         break;
       }
@@ -467,7 +467,7 @@ const resolve = wgslFn(
   let stillTrust = still * jetW * histAgree;
   let agreement = mix(agreeJet, agree1x, hdrGuard);
   let effAgree = mix(agreement, 1.0, 0.75 * stillTrust);
-  let confidence = min(oldMass, mix(5.0, 15.0, still)) * effAgree * correspondence;
+  let confidence = min(oldMass, mix(4.0, 15.0, still)) * effAgree * correspondence;
   let retained = confidence * (1.0 + area * still * smoothstep(8.0, 15.0, confidence));
 
   let wBp = mix(wMove, inBox, still);
