@@ -72,7 +72,7 @@ function createElement(tag: string): HTMLElement {
       node = fixture<HTMLAnchorElement>(members);
       break;
     case 'nav':
-      node = fixture<HTMLElement>(members);
+      node = fixture<HTMLElement>({ ...members, onpointerover: null });
       break;
     default:
       throw new Error(`Unexpected test element: ${tag}`);

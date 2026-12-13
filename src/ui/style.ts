@@ -1,6 +1,6 @@
 /** Injected native-menu/overlay stylesheet; gameplay HUD presentation is Pixi-owned.
  * --k uniformly fits the 1920x1080 reference in both viewport axes; --u is a 4 px grid.
- * Condensed/tabular type, semantic accents and tight+wide shadows preserve scene contrast.
+ * Tabular type, semantic accents and tight+wide shadows preserve scene contrast.
  */
 
 const CSS = `

@@ -141,6 +141,11 @@ export class StartMenu {
     github.setAttribute('aria-label', 'View source on GitHub');
     const menu = el('nav', 'start-modes');
     menu.append(firstChoice, ...otherChoices, this.settingsButton);
+    // Like a game menu, the pointer moves the single selection instead of adding a second highlight.
+    menu.onpointerover = (event): void => {
+      if (event.target instanceof Element)
+        event.target.closest('button')?.focus({ preventScroll: true });
+    };
     this.panel.append(
       menu,
       el('p', 'start-requirements', null, 'Requires WebGPU · Mouse and keyboard'),
