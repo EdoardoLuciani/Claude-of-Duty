@@ -76,10 +76,9 @@ jobs:
         with:
           path: &generated-assets |
             .cache/assets/*.sha256
+            .cache/assets/*.hash
             .cache/blender
             public/models
-            node_modules/.cache/claude-of-duty-models.hash
-            node_modules/.cache/claude-of-duty-proc.hash
           # On input changes, restore the last bundle and let each generator invalidate stale outputs.
           key: assets-v1-ubuntu24-${{ runner.arch }}-blender${{ env.BLENDER_VERSION }}-gltfpack${{ env.GLTFPACK_VERSION }}-bun${{ steps.bun.outputs.bun-version }}-${{ hashFiles('tools/**', 'src/**', 'build/models.ts', 'bun.lock') }}
           restore-keys: assets-v1-ubuntu24-${{ runner.arch }}-blender${{ env.BLENDER_VERSION }}-gltfpack${{ env.GLTFPACK_VERSION }}-bun${{ steps.bun.outputs.bun-version }}-

@@ -18,7 +18,7 @@ import { hashFiles, sourceClosure } from './lib/source-hash.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'public', 'models', 'proc');
-const STAMP = join(ROOT, 'node_modules', '.cache', 'claude-of-duty-proc.hash');
+const STAMP = join(ROOT, '.cache', 'assets', 'proc.hash');
 const SEED = 0x5eed1234;
 const force = process.argv.includes('--force');
 
