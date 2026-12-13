@@ -40,6 +40,9 @@ async function measureGlare(renderer: Renderer): Promise<
     const focal = (projectionY * size) / 2;
     effect.setSize(size, size, projectionY);
     for (const gain of [2 ** -8, 1, 16]) {
+      // The glare RTTs update once per native frame. A fast GPU readback need
+      // not cross a frame boundary; never measure the preceding gain's PSF.
+      await new Promise<number>((next): number => requestAnimationFrame(next));
       intensity.value = 16 * gain;
       renderer.setRenderTarget(target);
       pipeline.render();

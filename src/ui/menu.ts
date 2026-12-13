@@ -1,5 +1,6 @@
 import type { VolumeKey } from '../audio/settings.ts';
 import { bindingLabel } from '../core/bindings.ts';
+import { MIN_WORLD_SCALE } from '../core/config.ts';
 import type { EngineContext } from '../core/context.ts';
 import { hasOwn } from '../core/guards.ts';
 import { clamp, damp } from '../core/math.ts';
@@ -45,6 +46,7 @@ export class PauseMenu {
   sens: SliderApi;
   fov: SliderApi;
   shake: SliderApi;
+  worldScale?: SliderApi;
   resumeBtn: HTMLButtonElement;
   _prevScale?: number;
   // ---- quality preset --------------------------------------------------
@@ -120,6 +122,7 @@ export class PauseMenu {
       this.sens.set(1);
       this.fov.set(80);
       this.shake.set(1);
+      this.worldScale?.set(100);
       this.ctx.config.invertY = false;
       this.setQuality('high');
     });
@@ -130,6 +133,20 @@ export class PauseMenu {
       b.type = 'button';
       b.addEventListener('click', (): void => this.setQuality(p));
       this.qBtns.push(b);
+    }
+    if (this.ctx.config.q.taa) {
+      this.worldScale = this._slider(
+        game,
+        'World Resolution',
+        MIN_WORLD_SCALE * 100,
+        100,
+        5,
+        (v): string => {
+          this.ctx.config.worldScale = v / 100;
+          return `${v}%`;
+        },
+        'Temporal input relative to the preset; foreground stays at output resolution'
+      );
     }
     this.sens = this._slider(game, 'Mouse Sensitivity', 0.2, 3.0, 0.01, (v): string => {
       this.ctx.config.sensitivity = 0.0022 * v;
@@ -301,6 +318,7 @@ export class PauseMenu {
     this.sens.set(cfg.sensitivity / 0.0022);
     this.fov.set(cfg.fov);
     this.shake.set(cfg.firingShake);
+    this.worldScale?.set(cfg.worldScale * 100);
     const audio = this.ctx.peek('audio');
     if (audio) for (const [key, slider] of this.volumes) slider.set(audio.volumes[key]);
   }

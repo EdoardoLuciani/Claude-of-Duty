@@ -29,7 +29,6 @@ import {
 import { Light, SpotLight } from 'three/webgpu';
 import { UniformNode } from 'three/webgpu';
 import type { Renderer, Node } from 'three/webgpu';
-import type { PassNode } from 'three/webgpu';
 
 import type { SystemId, EngineContext } from '../core/context.ts';
 import { clamp01 } from '../core/math.ts';
@@ -126,6 +125,10 @@ export class RenderSystem {
       ctx.engine.fail('render', 'deviceLost', error);
       ctx.engine.stop();
     });
+    // Establish the native clip space before the graph saves an unjittered
+    // projection (including the first, empty prewarm frame).
+    ctx.camera.coordinateSystem = this.renderer.coordinateSystem;
+    ctx.camera.updateProjectionMatrix();
     this.renderer.setClearColor(0, 0);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
@@ -204,6 +207,8 @@ export class RenderSystem {
       this.ctx.viewCamera,
       options
     );
+    // Prewarm the requested lattice as well as using it on the first game frame.
+    this._graph.setWorldScale(this.ctx.config.worldScale);
     this.depthTexture = this._graph.linearDepth.value;
     this.hdrRt = this._graph.worldPass.renderTarget;
     this.viewRt = this._graph.viewPass.renderTarget;
@@ -301,6 +306,7 @@ export class RenderSystem {
     const graph = this._getGraph();
     // Gain from the preceding frame's adaptation, fixed for all draws and its meter sample.
     graph.preGain.value = this._exposure;
+    graph.setWorldScale(ctx.config.worldScale);
     this.renderer.setRenderTarget(null);
     // Transforms are final here; walk each scene once instead of once per pass.
     const { scene, viewScene } = ctx;
@@ -425,7 +431,6 @@ export class RenderSystem {
     const ranges = new Map<BufferGeometry, [number, number]>();
     const target = this.renderer.getRenderTarget();
     const camera = this.ctx.camera;
-    const view = camera.view && typeof camera.view === 'object' ? { ...camera.view } : null;
     const projection = camera.projectionMatrix.clone(),
       inverse = camera.projectionMatrixInverse.clone();
     const clear = this.renderer.getClearColor(new Color()),
@@ -471,10 +476,6 @@ export class RenderSystem {
           },
         ] as const
     );
-    const passFlags = [graph.prePass, graph.worldPass, graph.viewPass].map(
-      (pass): readonly [PassNode, boolean, boolean] =>
-        [pass, pass.opaque, pass.transparent] as const
-    );
     // compileAsync() uses a different nested render-context key. Exercise the
     // native graph without any world/view geometry, simulation or RNG.
     for (const scene of [this.ctx.scene, this.ctx.viewScene])
@@ -509,20 +510,10 @@ export class RenderSystem {
       this.ctx.viewScene.traverseVisible(this._tagViewMesh);
       this.renderer.setRenderTarget(null);
       // Yield native history frames; synchronous draws can skip FRAME nodes.
-      // TRAA uses 32 jitter phases. Complete the cycle so gameplay starts
-      // at the same phase as a cold graph, without resetting private fields.
-      const frames = graph.taaPass ? 32 : 2;
-      // Native pipelines compile in parallel while the jitter cycle draws.
+      // Two frames cover both history ping-pong orders; reset() below restarts
+      // the jitter sequence. Native pipelines compile in parallel meanwhile.
       await compilePipelinesAsync(this.renderer, async (): Promise<void> => {
-        for (let i = 0; i < frames; i++) {
-          // Prime pipeline/TAA callbacks before any scene shader is built. Its
-          // velocity node must already reference the unjittered projection.
-          if (i === 0) for (const [pass] of passFlags) pass.opaque = pass.transparent = false;
-          else
-            for (const [pass, opaque, transparent] of passFlags) {
-              pass.opaque = opaque;
-              pass.transparent = transparent;
-            }
+        for (let i = 0; i < 2; i++) {
           await warmFrame(
             (): void => graph.render(),
             this._warmAbort.signal,
@@ -535,10 +526,6 @@ export class RenderSystem {
       if (!this._disposing) this.ctx.engine.fail('render', 'prewarm', error);
       throw error;
     } finally {
-      for (const [pass, opaque, transparent] of passFlags) {
-        pass.opaque = opaque;
-        pass.transparent = transparent;
-      }
       for (const [object, visible, culled, mask] of saved) {
         object.visible = visible;
         object.frustumCulled = culled;
@@ -549,15 +536,8 @@ export class RenderSystem {
         shadow.autoUpdate = autoUpdate;
         shadow.needsUpdate = needsUpdate;
       }
-      // The pinned TRAA node attaches these runtime helpers, though its public
-      // declaration omits them. Keep the rest of the graph type inferred.
-      const taaPass = graph.taaPass;
-      // Force native history initialization from the first real beauty frame.
-      taaPass?.setSize(1, 1);
-      // TRAA's after-pipeline callback is not run if rendering throws.
-      if (camera.view && typeof camera.view === 'object' && camera.view.enabled)
-        taaPass?.clearViewOffset();
-      camera.view = view;
+      // Never let the empty warm draws contribute to gameplay history.
+      graph.temporal?.reset();
       camera.projectionMatrix.copy(projection);
       camera.projectionMatrixInverse.copy(inverse);
       this.renderer.setClearColor(clear, alpha);

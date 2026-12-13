@@ -30,7 +30,7 @@ export async function prewarm(
     renderer.setRenderTarget(scratch);
     // Each subsystem stages hidden variants without spawning an actor, altering
     // the clock, or rendering a gameplay frame. One graph warm then builds them
-    // all: every warm draws a full TRAA jitter cycle at display rate.
+    // all: every warm draws two frames at display rate.
     for (const system of engine.registry.ordered) {
       if (engine.error) return { ok: false, reason: engine.error.message };
       const cleanup = await system.prewarmMaterials?.(engine.ctx);

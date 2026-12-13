@@ -71,10 +71,14 @@ export const QUALITY_PRESETS = {
   },
 };
 
+/** Lowest World Resolution the menu and URL accept; the temporal resolve breaks up below it. */
+export const MIN_WORLD_SCALE = 0.35;
+
 const DEFAULTS = {
   // 'high' balances GPU cost; 'ultra' retains an extra shadow cascade and
   // larger particle/decal budgets, one click away.
   quality: 'high' as const,
+  worldScale: 1,
   mode: 'survival' as const,
   fov: 80, // horizontal-ish vertical FOV, CoD default feel
   // ADS magnification: hip 80 deg -> 49.6 deg while aiming = 1.61x, in line

@@ -508,6 +508,7 @@ try {
     entrypoints: [
       fileURLToPath(new URL('../../index.html', import.meta.url)),
       fileURLToPath(new URL('../lib/glare-probe.ts', import.meta.url)),
+      fileURLToPath(new URL('../lib/temporal-probe.ts', import.meta.url)),
     ],
     target: 'browser',
     splitting: true,
@@ -530,9 +531,61 @@ try {
       await route.fulfill({ contentType: file.type, body: Buffer.from(await file.arrayBuffer()) });
     }
   );
-  // Isolate the canopy underside's solar bounce by extinguishing the beam, not the sky.
   await page.goto(`${origin}/?capture=1&lockstep=1&map=training-grounds`);
   await waitForGame(page);
+  // Switch the live graph before any fog/view read on that very frame. A
+  // reduced preset canvas is a separate contract; this is a native High view.
+  const sizes = await page.evaluate(async (): Promise<number[][]> => {
+    const e = window.__ENGINE__!,
+      pump = window.__PUMP__!,
+      g = e.ctx.get('render')._graph!;
+    const rows: number[][] = [];
+    for (const scale of [0.75, 0.5, 1]) {
+      e.config.worldScale = scale;
+      await pump(1);
+      const aa = g.temporal;
+      if (!aa) throw Error('missing temporal resolve');
+      rows.push([
+        g.worldPass.renderTarget.width,
+        g.prePass.renderTarget.depthTexture!.height,
+        g.prePass.getTexture('velocity').width,
+        g.aoBlur!.textureNode.value.width,
+        aa.output.value.width,
+        aa.output.value.height,
+        g.viewPass.renderTarget.width,
+        g.viewPass.renderTarget.height,
+      ]);
+    }
+    return rows;
+  });
+  for (const [i, scale] of [0.75, 0.5, 1].entries()) {
+    assert.deepEqual(sizes[i], [
+      960 * scale,
+      540 * scale,
+      960 * scale,
+      960 * scale,
+      960,
+      540,
+      960,
+      540,
+    ]);
+  }
+  type TemporalProbe = typeof import('../lib/temporal-probe.ts');
+  const { accumulated, exposed, switched, cold, occluded, firstOpaque, moving } =
+    await page.evaluate(async (url): ReturnType<TemporalProbe['measureTemporal']> => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- first-party fixture bundled above
+      const probe = (await import(url)) as TemporalProbe;
+      return probe.measureTemporal(window.__ENGINE__!.ctx.get('render').renderer);
+    }, `${origin}${prefix}temporal-probe.js`);
+  assert(accumulated > 0.25 && accumulated < 0.4, `expected a blended centre, got ${accumulated}`);
+  assert(
+    Math.abs(exposed / 4 - accumulated) < 0.01,
+    `gain step left mismatched history: ${exposed}`
+  );
+  assert.equal(switched, cold, 'a new input lattice must not reuse the old history');
+  assert.equal(occluded, firstOpaque, 'a newly occluding surface must reject old sky history');
+  assert(moving < 0.25, `object motion did not fetch the dark surface: ${moving}`);
+  // Isolate the canopy underside's solar bounce by extinguishing the beam, not the sky.
   const canopy = await page.evaluate(
     async (sceneLux): Promise<{ bounce: number; roofSkyRatio: number }[]> => {
       const engine = window.__ENGINE__,
