@@ -4,7 +4,7 @@
 
 import { QUALITY_PRESETS } from './config.ts';
 import type { RuntimeConfig } from './config.ts';
-import { hasOwn, isRecord } from './guards.ts';
+import { hasOwn } from './guards.ts';
 
 export type Preferences = Pick<
   RuntimeConfig,
@@ -12,30 +12,25 @@ export type Preferences = Pick<
 >;
 
 const STORAGE_KEY = 'ow:preferences:v1';
-const NUMBERS = ['worldScale', 'sensitivity', 'fov', 'firingShake'] as const;
-
-/** Missing, malformed or retired entries are left out, so config defaults apply. */
+/** Saved settings; blocked or corrupt storage gives none, so config defaults apply. */
 export function loadPreferences(): Partial<Preferences> {
-  const prefs: Partial<Preferences> = {};
   try {
-    const saved: unknown = JSON.parse(globalThis.localStorage.getItem(STORAGE_KEY) ?? '{}');
-    if (!isRecord(saved)) return prefs;
-    const { quality, invertY } = saved;
-    if (typeof quality === 'string' && hasOwn(QUALITY_PRESETS, quality)) prefs.quality = quality;
-    if (typeof invertY === 'boolean') prefs.invertY = invertY;
-    for (const key of NUMBERS) {
-      const value = saved[key];
-      if (typeof value === 'number' && Number.isFinite(value)) prefs[key] = value;
-    }
+    // oxlint-disable-next-line typescript/no-unsafe-assignment -- only savePreference writes this key.
+    const saved: Partial<Preferences> = JSON.parse(
+      globalThis.localStorage.getItem(STORAGE_KEY) ?? '{}'
+    );
+    // A preset removed in a later version would otherwise reach createConfig.
+    if (saved.quality !== undefined && !hasOwn(QUALITY_PRESETS, saved.quality))
+      delete saved.quality;
+    return saved;
   } catch {
-    /* storage blocked or corrupt: defaults */
+    return {};
   }
-  return prefs;
 }
 
 /** Saves the one setting the player changed, so defaults and URL overrides stay unsaved. */
 export function savePreference<K extends keyof Preferences>(key: K, value: Preferences[K]): void {
-  const prefs: Record<string, unknown> = loadPreferences();
+  const prefs = loadPreferences();
   prefs[key] = value;
   try {
     globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));

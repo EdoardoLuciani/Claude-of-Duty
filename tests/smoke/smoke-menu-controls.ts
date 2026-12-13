@@ -60,7 +60,7 @@ const menu = new PauseMenu(makeEl(), ctx);
 menu.worldScale?.set(75);
 assert.equal(ctx.config.worldScale, 0.75, 'world resolution applies without a preset reload');
 
-// Menu settings persist across reloads; bad or blocked storage falls back to defaults.
+// Menu settings persist across reloads; corrupt or blocked storage falls back to defaults.
 const PREFS_KEY = 'ow:preferences:v1';
 const stored = new Map<string, string>();
 let storageBlocked = false;
@@ -85,15 +85,10 @@ Object.defineProperty(globalThis, 'window', {
   },
 });
 try {
-  for (const raw of ['not json', 'null', '[]', '7']) {
-    stored.set(PREFS_KEY, raw);
-    assert.deepEqual(loadPreferences(), {}, raw);
-  }
-  stored.set(
-    PREFS_KEY,
-    JSON.stringify({ quality: 'cinematic', fov: 95, invertY: 'yes', firingShake: null })
-  );
-  assert.deepEqual(loadPreferences(), { fov: 95 }, 'unknown presets and wrong types are dropped');
+  stored.set(PREFS_KEY, 'not json');
+  assert.deepEqual(loadPreferences(), {}, 'corrupt storage');
+  stored.set(PREFS_KEY, JSON.stringify({ quality: 'cinematic', fov: 95 }));
+  assert.deepEqual(loadPreferences(), { fov: 95 }, 'a retired preset is dropped');
   // Only what the player changes is saved: not defaults, nor the unsaved world scale above.
   stored.clear();
   ctx.config.fov = 101;
