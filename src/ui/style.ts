@@ -127,7 +127,8 @@ const CSS = `
   color: var(--ink); border-left-color: var(--ink);
   background: linear-gradient(to right, color-mix(in srgb, var(--accent) 18%, transparent), transparent);
 }
-.ow-menu-rail .ow-btn.primary { align-self:flex-start; }
+.ow-menu-rail .ow-btn { align-self:flex-start; }
+.ow-menu-rail .ow-btn + .ow-btn { margin-top: calc(var(--u) * 3); }
 .ow-menu-pages {
   min-width:0; height: min(calc(840px * var(--k)), calc(100vh - 48px)); min-height:420px;
   background:var(--panel); border:1px solid var(--hair);
@@ -200,10 +201,6 @@ const CSS = `
 .ow-btn.primary { background: var(--accent); border-color: var(--accent); color:var(--accent-ink); }
 .ow-btn.primary:hover { background:var(--accent-hi); }
 .ow-btn.small { padding: calc(var(--u) * 1.3) calc(var(--u) * 2.8); }
-.ow-menu .hint {
-  margin-top: calc(var(--u) * 3); font-size:max(11px, calc(9.5px * var(--k)));
-  letter-spacing:.08em; color:var(--muted);
-}
 .ow-menu :focus-visible { outline:2px solid var(--accent); outline-offset:4px; }
 .ow-menu .ow-tab:focus-visible { outline-offset:-2px; }
 .ow-menu .ow-page:focus-visible { outline-offset:-4px; }

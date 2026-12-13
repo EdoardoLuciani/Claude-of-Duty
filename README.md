@@ -45,7 +45,7 @@ field radio equipped, press **Enter** to request the selected strike. Grenades a
 wound or kill you here just as in Survival; after a lethal hit, choose **New Game** to return to the
 firing line.
 
-Use **Esc → Return to Start Menu** to choose another session without reloading. Range builds and
+Use **Esc → Quit to Menu** to choose another session without reloading. Range builds and
 charges never carry over to Survival. Settings and volumes are saved in your browser and apply to every
 session. On your first visit the graphics preset starts from your GPU family: Low on
 integrated Intel graphics, Medium on Apple silicon, High otherwise.

@@ -1,4 +1,3 @@
-import { bindingLabel } from '../core/bindings.ts';
 import type { EngineContext } from '../core/context.ts';
 import { damp } from '../core/math.ts';
 import { savePreference } from '../core/preferences.ts';
@@ -8,7 +7,7 @@ import { el, setStyle, ease } from './util.ts';
 
 type MenuContext = Pick<EngineContext, 'config' | 'events' | 'camera' | 'time' | 'input' | 'peek'>;
 
-/** Pause menu: the shared settings dialog plus Resume and Return to Start Menu.
+/** Pause menu: the shared settings dialog plus Resume and Quit to Menu.
  * Settings write the session config directly; quality saves and reloads because
  * passes are chosen at init. FOV also updates the live camera. Emits ui:pause {paused}.
  */
@@ -35,9 +34,8 @@ export class PauseMenu extends SettingsMenu {
     this.resumeBtn.type = 'button';
     this.resumeBtn.autofocus = true;
     this.resumeBtn.addEventListener('click', (): void => this.close());
-    el('div', 'hint', this.rail, `${bindingLabel('pause').toUpperCase()} RESUME`);
     if (returnToStartMenu) {
-      const back = el('button', 'ow-btn', this.rail, 'Return to Start Menu');
+      const back = el('button', 'ow-btn', this.rail, 'Quit to Menu');
       back.type = 'button';
       back.addEventListener('click', (): void => {
         // Leaving a run must not resume its time or reacquire its pointer lock.
