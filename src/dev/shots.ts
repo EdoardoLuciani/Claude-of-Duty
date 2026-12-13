@@ -462,20 +462,13 @@ declare global {
     __SHOTS__?: typeof SHOTS;
     __APPLY_SHOT__?: (name: string, options?: unknown) => ShotResult;
     __RENDER_INFO__?: ReturnType<typeof shotRenderInfo> | null;
-    __LOCKSTEP__?: boolean;
     __PUMP__?: (frames?: number) => Promise<number>;
     __PRESENT__?: (frames?: number) => Promise<number>;
   }
 }
 
-export function installShotApi(
-  engine: Engine,
-  { capture = false, lockstep = false }: { capture?: boolean; lockstep?: boolean } = {}
-): {
-  pump: (frames?: number) => Promise<number>;
-  present: (frames?: number) => Promise<number>;
-  lockstep: boolean;
-} {
+/** Installs the capture API and returns the boot pump. */
+export function installShotApi(engine: Engine): (frames?: number) => Promise<number> {
   window.__SHOTS__ = SHOTS;
 
   /**
@@ -532,23 +525,21 @@ export function installShotApi(
     return { applied: name, pos: shot.pos, fov: cam.fov };
   };
 
-  if (capture) {
-    engine.input.frozen = true;
-    // Fixed timestep in capture mode so temporal effects converge identically.
-    //
-    // `this._last = fake` before each step forces rawDt to be EXACTLY 1000/60 on
-    // every frame including the first, whatever else touched `_last` (Engine.start
-    // and prewarm both assign performance.now() to it). Without that, frame 1's dt
-    // was 0 whenever `_last` had been stamped with a real clock and 1/60 when it
-    // had not — a boot-path-dependent one-frame difference in every accumulator.
-    let fake = 0;
-    engine.step = ((orig): ((this: Engine) => void) =>
-      function (this: Engine): void {
-        this._last = fake;
-        fake += 1000 / 60;
-        return orig.call(this, fake);
-      })(engine.step.bind(engine));
-  }
+  engine.input.frozen = true;
+  // Fixed timestep so temporal effects converge identically.
+  //
+  // `this._last = fake` before each step forces rawDt to be EXACTLY 1000/60 on
+  // every frame including the first, whatever else touched `_last` (Engine.start
+  // and prewarm both assign performance.now() to it). Without that, frame 1's dt
+  // was 0 whenever `_last` had been stamped with a real clock and 1/60 when it
+  // had not — a boot-path-dependent one-frame difference in every accumulator.
+  let fake = 0;
+  engine.step = ((orig): ((this: Engine) => void) =>
+    function (this: Engine): void {
+      this._last = fake;
+      fake += 1000 / 60;
+      return orig.call(this, fake);
+    })(engine.step.bind(engine));
 
   window.__RENDER_INFO__ = null;
   engine.events.on('resize', (): void => {});
@@ -557,7 +548,7 @@ export function installShotApi(
   };
 
   /**
-   * LOCKSTEP CAPTURE (`?capture=1&lockstep=1`) — the determinism fix.
+   * LOCKSTEP CAPTURE (`?capture=1`) — the determinism fix.
    *
    * The problem it solves: the engine's own rAF loop keeps stepping while the
    * driver is doing round trips (waitForFunction on __READY__, the evaluate that
@@ -571,80 +562,52 @@ export function installShotApi(
    * two identical runs differ and what made pre-warm (which burns ~1.4 s of wall
    * clock before the loop starts) look like a visual change.
    *
-   * The fix: in lockstep mode the engine NEVER schedules its own frames. Frames
+   * The fix: in a capture the engine NEVER schedules its own frames. Frames
    * only happen inside __PUMP__(n), which advances exactly n of them. The frame
    * index at the shutter is then a constant, and nothing at all advances while
    * the screenshot is being taken.
    */
-  if (lockstep) {
-    engine.start = function (): void {
-      this._running = true;
-    };
-    window.__LOCKSTEP__ = true;
+  engine.start = function (): void {
+    this._running = true;
+  };
 
-    /** Advance exactly `n` engine frames, one per rAF so each is presented. */
-    window.__PUMP__ = (n = 1): Promise<number> =>
-      new Promise((resolve, reject): void => {
-        let i = 0;
-        const tick = (): void => {
-          try {
-            engine.step();
-          } catch (err) {
-            reject(err);
-            return;
-          }
-          if (engine.error) {
-            reject(new Error(`engine failure: ${JSON.stringify(engine.error)}`));
-            return;
-          }
-          snapInfo();
-          if (++i >= n) resolve(engine.time.frame);
-          else requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      });
+  /** Advance exactly `n` engine frames, one per rAF so each is presented. */
+  const pump = (n = 1): Promise<number> =>
+    new Promise((resolve, reject): void => {
+      let i = 0;
+      const tick = (): void => {
+        try {
+          engine.step();
+        } catch (err) {
+          reject(err);
+          return;
+        }
+        if (engine.error) {
+          reject(new Error(`engine failure: ${JSON.stringify(engine.error)}`));
+          return;
+        }
+        snapInfo();
+        if (++i >= n) resolve(engine.time.frame);
+        else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  window.__PUMP__ = pump;
 
-    /** Yield `n` rAFs WITHOUT stepping, so the compositor picks up the last
-     *  rendered frame before the screenshot. Advances no simulation state. */
-    window.__PRESENT__ = (n = 2): Promise<number> =>
-      new Promise((resolve): void => {
-        let i = 0;
-        const tick = (): number | void =>
-          ++i >= n ? resolve(engine.time.frame) : requestAnimationFrame(tick);
-        requestAnimationFrame(tick);
-      });
-  } else {
-    window.__LOCKSTEP__ = false;
-    // Free-running: the engine drives itself, __PUMP__ just waits out n frames.
-    window.__PUMP__ = (n = 1): Promise<number> =>
-      new Promise((resolve, reject): void => {
-        let i = 0;
-        const tick = (): void => {
-          if (engine.error) {
-            reject(new Error(`engine failure: ${JSON.stringify(engine.error)}`));
-            return;
-          }
-          if (++i >= n) resolve(engine.time.frame);
-          else requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      });
-    window.__PRESENT__ = window.__PUMP__;
-    const info = (): void => {
-      snapInfo();
-      requestAnimationFrame(info);
-    };
-    requestAnimationFrame(info);
-  }
-
-  const pump = window.__PUMP__;
-  if (capture && lockstep) {
-    window.__CAPTURE_INDIRECT__ = async (whiteLux): Promise<string> =>
-      (await import('./indirect-capture.ts')).captureIndirect(engine, whiteLux);
-    window.__MEASURE_FIELD__ = async (sample): Promise<number[]> =>
-      (await import('./lux-meter.ts')).measureField(engine, sample);
-    window.__MEASURE_LUX__ = async (sample): Promise<number> =>
-      (await import('./lux-meter.ts')).measureLux(engine, pump, sample);
-  }
-  return { pump, present: window.__PRESENT__, lockstep };
+  /** Yield `n` rAFs WITHOUT stepping, so the compositor picks up the last
+   *  rendered frame before the screenshot. Advances no simulation state. */
+  window.__PRESENT__ = (n = 2): Promise<number> =>
+    new Promise((resolve): void => {
+      let i = 0;
+      const tick = (): number | void =>
+        ++i >= n ? resolve(engine.time.frame) : requestAnimationFrame(tick);
+      requestAnimationFrame(tick);
+    });
+  window.__CAPTURE_INDIRECT__ = async (whiteLux): Promise<string> =>
+    (await import('./indirect-capture.ts')).captureIndirect(engine, whiteLux);
+  window.__MEASURE_FIELD__ = async (sample): Promise<number[]> =>
+    (await import('./lux-meter.ts')).measureField(engine, sample);
+  window.__MEASURE_LUX__ = async (sample): Promise<number> =>
+    (await import('./lux-meter.ts')).measureLux(engine, pump, sample);
+  return pump;
 }

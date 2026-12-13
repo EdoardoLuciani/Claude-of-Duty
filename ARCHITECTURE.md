@@ -372,7 +372,7 @@ linear light colour is normal-incidence illuminance. World practicals are author
 and normalize the linear colour to unit Rec.709 Y. Inverse-square falloff uses metres
 and Three's finite range attenuation. Bulbs and streetlights use physical fixture intensities. Their visible lenses remain authored: the shared street diffuser is not a measured emitter, and its apparent area changes with view direction. No lens factor feeds back into illumination. For a neutral Lambert card with linear reflectance ρ and zero
 specular, incident lux = π × unexposed world-beauty luminance (linear Rec.709 Y) ×
-`SCENE_LUX` / ρ. In a dev lockstep capture, call `await window.__MEASURE_LUX__({
+`SCENE_LUX` / ρ. In a capture (`?capture=1`), call `await window.__MEASURE_LUX__({
 position: [x, y, z] })` after applying a shot.
 Leave free space immediately in front of the card for the measuring camera.
 

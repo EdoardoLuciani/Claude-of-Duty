@@ -37,11 +37,9 @@ declare global {
 }
 
 const params = new URLSearchParams(location.search);
+// Captures run in lockstep: the driver advances frames through window.__PUMP__
+// (see src/dev/shots.ts).
 const capture = params.get('capture') === '1';
-// Deterministic shutter for the pixel gate: the engine does not schedule its own
-// frames, the driver advances exactly N of them through window.__PUMP__. Opt-in,
-// because measuring real frame pacing needs the loop to free-run. See the long comment in src/dev/shots.ts.
-const lockstep = capture && params.get('lockstep') === '1';
 
 // Saved like a player's choice, so menus show it and later visits skip detection.
 const suggestion = capture ? null : rememberSuggestedQuality(suggestQuality);
@@ -147,10 +145,7 @@ async function bootSession(map: PlayableMap): Promise<void> {
   // Apply debug/capture attachments after assets load and before native material warmup.
   applyDebugAttachments(params, engine.ctx.get('weapons'));
 
-  // Capture tooling is not part of the normal game path; it owns its own telemetry rAF.
-  const shotApi = capture
-    ? (await import('./dev/shots.ts')).installShotApi(engine, { capture: true, lockstep })
-    : null;
+  const pump = capture ? (await import('./dev/shots.ts')).installShotApi(engine) : null;
 
   // Warm native variants before starting gameplay; see src/core/prewarm.ts.
   window.__STARTUP__.stage('Preparing graphics…');
@@ -169,8 +164,8 @@ async function bootSession(map: PlayableMap): Promise<void> {
   // The capture handshake is a frame COUNT: lockstep pumps exactly three
   // frames, independent of how long boot/warmup took in wall-clock time.
   const BOOT_FRAMES = 3;
-  if (lockstep && shotApi) {
-    await shotApi.pump(BOOT_FRAMES);
+  if (pump) {
+    await pump(BOOT_FRAMES);
     window.__READY__ = true;
   } else {
     const readyProbe = (): void => {

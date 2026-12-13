@@ -29,7 +29,7 @@ page.on('console', (message): void => {
 
 try {
   // Four Ultra cascades exercise the tightest sampled-texture budget on world materials.
-  await page.goto(`http://127.0.0.1:${port}/?capture=1&lockstep=1&q=ultra`, {
+  await page.goto(`http://127.0.0.1:${port}/?capture=1&q=ultra`, {
     waitUntil: 'domcontentloaded',
     timeout: 90000,
   });
@@ -531,7 +531,7 @@ try {
       await route.fulfill({ contentType: file.type, body: Buffer.from(await file.arrayBuffer()) });
     }
   );
-  await page.goto(`${origin}/?capture=1&lockstep=1&map=training-grounds`);
+  await page.goto(`${origin}/?capture=1&map=training-grounds`);
   await waitForGame(page);
   // Switch the live graph before any fog/view read on that very frame. A
   // reduced preset canvas is a separate contract; this is a native High view.
