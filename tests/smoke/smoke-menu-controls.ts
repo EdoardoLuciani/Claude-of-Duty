@@ -75,13 +75,12 @@ Object.defineProperty(globalThis, 'localStorage', {
     };
   },
 });
-const navigations: string[] = [];
+let reloads = 0;
 Object.defineProperty(globalThis, 'window', {
   configurable: true,
   value: {
     location: {
-      href: 'https://game.test/?q=low&worldScale=60&map=x',
-      assign: (url: string): number => navigations.push(url),
+      reload: (): number => (reloads += 1),
     },
   },
 });
@@ -119,11 +118,7 @@ try {
 
   menu.setQuality(ctx.config.quality === 'ultra' ? 'low' : 'ultra');
   assert.equal(loadPreferences().quality, ctx.config.quality === 'ultra' ? 'low' : 'ultra');
-  assert.deepEqual(
-    navigations,
-    ['https://game.test/?map=x'],
-    'URL overrides cannot undo saved choices'
-  );
+  assert.equal(reloads, 1, 'a preset change reloads with the saved choice');
   storageBlocked = true;
   assert.deepEqual(loadPreferences(), {});
   savePreference('fov', 80);

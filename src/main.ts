@@ -1,10 +1,9 @@
 import { AiSystem } from './ai/index.ts';
 import { AudioSystem } from './audio/index.ts';
 import { recordGameEvent } from './core/analytics.ts';
-import { createConfig, MIN_WORLD_SCALE, QUALITY_PRESETS } from './core/config.ts';
+import { createConfig, QUALITY_PRESETS } from './core/config.ts';
 import { Engine } from './core/engine.ts';
 import { hasOwn } from './core/guards.ts';
-import { clamp } from './core/math.ts';
 import { ModelSystem } from './core/models.ts';
 import { DEFAULT_PLAYABLE_MAP, PLAYABLE_MAPS, SESSION_MODE_POLICY } from './core/playable-maps.ts';
 import type { PlayableMap } from './core/playable-maps.ts';
@@ -44,12 +43,6 @@ const capture = params.get('capture') === '1';
 // because measuring real frame pacing needs the loop to free-run. See the long comment in src/dev/shots.ts.
 const lockstep = capture && params.get('lockstep') === '1';
 
-// URL parameters (URL_OVERRIDES) override saved menu settings; captures ignore saved settings.
-const urlPreferences: Partial<Preferences> = {};
-const quality = params.get('q');
-if (quality !== null && hasOwn(QUALITY_PRESETS, quality)) urlPreferences.quality = quality;
-const worldScale = params.get('worldScale');
-if (worldScale !== null) urlPreferences.worldScale = Number(worldScale) / 100 || 1;
 // Saved like a player's choice, so menus show it and later visits skip detection.
 const suggestion = capture ? null : rememberSuggestedQuality(suggestQuality);
 let currentEngine: Engine | null = null;
@@ -57,6 +50,12 @@ let transition: Promise<void> | null = null;
 let readyFrame = 0;
 let failed = false;
 const startMenu = capture ? null : new StartMenu(selectMap);
+
+/** Captures ignore saved settings; tools pick their preset with `?q=`. */
+function captureQuality(): Partial<Preferences> {
+  const quality = params.get('q');
+  return quality !== null && hasOwn(QUALITY_PRESETS, quality) ? { quality } : {};
+}
 
 function showFailure(message: string): void {
   if (failed) return;
@@ -98,12 +97,10 @@ async function bootSession(map: PlayableMap): Promise<void> {
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Missing game canvas');
   await suggestion;
   const config = createConfig({
-    ...(capture ? {} : loadPreferences()),
-    ...urlPreferences,
+    ...(capture ? captureQuality() : loadPreferences()),
     mode: map.mode,
-    deterministic: capture || params.has('deterministic'),
+    deterministic: capture,
   });
-  config.worldScale = clamp(config.worldScale, MIN_WORLD_SCALE, 1);
   const engine = new Engine({ canvas, config });
   currentEngine = engine;
   window.__READY__ = false;
@@ -156,15 +153,11 @@ async function bootSession(map: PlayableMap): Promise<void> {
     : null;
 
   // Warm native variants before starting gameplay; see src/core/prewarm.ts.
-  // Diagnostics can opt out explicitly with ?prewarm=0.
   window.__STARTUP__.stage('Preparing graphics…');
-  const warmup =
-    params.get('prewarm') === '0'
-      ? { ok: false as const, reason: 'disabled by ?prewarm=0' }
-      : await prewarm(engine);
+  const warmup = await prewarm(engine);
   // Publish the same report on failure too; readiness remains strictly gated below.
   window.__PREWARM__ = warmup;
-  if (!warmup.ok && params.get('prewarm') !== '0' && !engine.error)
+  if (!warmup.ok && !engine.error)
     engine.fail('boot', 'prewarm', new Error('Native material warmup failed; reload required'));
   if (engine.error) throw new Error(engine.error.message);
   console.info('[boot] prewarm', warmup);

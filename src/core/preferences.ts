@@ -17,8 +17,6 @@ interface SavedSettings extends Partial<Preferences> {
 }
 
 const STORAGE_KEY = 'ow:preferences:v1';
-/** URL parameters that override saved settings for one page load (parsed in main.ts). */
-export const URL_OVERRIDES = ['q', 'worldScale'] as const;
 
 /** Blocked or corrupt storage gives nothing saved, so defaults apply. */
 function loadSaved(): SavedSettings {

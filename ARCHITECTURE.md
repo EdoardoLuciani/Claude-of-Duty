@@ -79,7 +79,7 @@ exporter validates the manifest against the selected map. Each entry creates an
 independent session; returning from Pause tears down its engine, input, renderer
 and HUD, releases its browser input locks and exits session-requested fullscreen before exposing the map choices again. Menu settings persist in local storage
 (`src/core/preferences.ts`, volumes in `src/audio/settings.ts`), independent of gameplay
-state; `?q=` and `?worldScale=` override them, and captures ignore them. With no saved
+state; captures ignore them and take their preset from `?q=`. With no saved
 preset, boot waits for `suggestQuality()` (adapter vendor/architecture) and saves its
 suggestion as if the player had chosen it.
 The selected map's Start handoff
@@ -670,7 +670,7 @@ graph; render warms world/view through the actual graph.
   keep Three's synchronous creation.
 - One failure-safe cleanup restores visibility, ranges/counts, shadow schedules,
   camera layers/projection, MRT/lighting/context, scene overrides and clear/target state. Failure
-  is terminal except with diagnostic `?prewarm=0`.
+  is terminal.
 - Weapons await deferred models and reveal hidden parts and a temporary ammo
   visual. Calls before viewmodel readiness reject.
 - AI temporary meshes borrow real geometry and cast/receive shadows; cleanup
