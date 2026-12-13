@@ -1,6 +1,6 @@
 import type { Vector3Like as Vec3Like } from 'three';
 
-import { TAU } from '../core/math.ts';
+import { luminance, TAU } from '../core/math.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
@@ -161,7 +161,7 @@ const LOBE_AT_BIRTH =
   sizeAt(LOBE_SIZE + LOBE_SIZE_SPAN / 2, LOBE_END + LOBE_END_SPAN / 2.5, LOBE_CURVE, BIRTH_AGE) *
   LOBE_CHOKE_MEAN;
 const VIEW_LOBE_INTENSITY = (VIEW_LOBE_AMP + VIEW_LOBE_AMP_SPAN / 2) * LOBE_CHOKE_MEAN;
-const JET_Y = 0.2126 * JET_R + 0.7152 * JET_G + 0.0722 * JET_B;
+const JET_Y = luminance(JET_R, JET_G, JET_B);
 
 /** Third-person reference for the multipliers the first-person flash overrides. */
 const WORLD = { size: 1, reach: 1, lightLife: 0.09, lightDecay: 16 };
@@ -237,7 +237,7 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   const cr = C.r;
   const cg = C.g;
   const cb = C.b;
-  const coreY = 0.2126 * cr + 0.7152 * cg + 0.0722 * cb;
+  const coreY = luminance(cr, cg, cb);
   blackbody(C, coreK * 0.62 * temp); // ~2400 K: the choked gas around the core
   const gr = C.r;
   const gg = C.g;
@@ -247,7 +247,7 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   const ports = Math.min(4, Math.max(3, prof.lobes + (rng.float() < 0.45 ? 1 : 0)));
   // I = sum of amplitude x photopic tint x luminous projected area over the flame layers
   // (heart, crown, lobes, jet) at birth; flameGain scales the amplitudes to the class candela.
-  const crownY = 0.2126 * gr + 0.7152 * gg + 0.0722 * gb;
+  const crownY = luminance(gr, gg, gb);
   const jet = JET_SIZE * prof.jet;
   const unitCd =
     flameScale ** 2 *

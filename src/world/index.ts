@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts';
 import { hasOwn } from '../core/guards.ts';
+import { luminance } from '../core/math.ts';
 import type { WorldManifest } from '../core/model-metadata.ts';
 import type { Rng } from '../core/rng.ts';
 import { isInstancedMesh, isSingleMaterialMesh } from '../core/three-guards.ts';
@@ -24,9 +25,6 @@ type WorldMesh = THREE.Mesh & {
 };
 function isWorldMesh(object: THREE.Object3D): object is WorldMesh {
   return object instanceof THREE.Mesh;
-}
-function luminance(color: THREE.Color): number {
-  return 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
 }
 
 /** Runtime world loading uses committed visual/collision GLBs and manifest metadata.
@@ -208,7 +206,7 @@ export class WorldSystem {
   _addLights(data: WorldManifest['lights']): void {
     for (const entry of data) {
       const color = new THREE.Color().fromArray(entry.color);
-      color.multiplyScalar(1 / luminance(color));
+      color.multiplyScalar(1 / luminance(color.r, color.g, color.b));
       const day = entry.dayCd / SCENE_LUX;
       const night = entry.nightCd / SCENE_LUX;
       const street = entry.kind !== 'interior';

@@ -3,7 +3,7 @@ import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
 import { SpotLightNode, type Node } from 'three/webgpu';
 
 import type { EngineSystems } from '../core/context.ts';
-import { DEG } from '../core/math.ts';
+import { DEG, luminance } from '../core/math.ts';
 import { MASK } from '../physics/surfaces.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { sampleMountedEmitter } from './viewmodel.ts';
@@ -52,9 +52,8 @@ export class WeaponFlashlight {
 
   constructor(scene: THREE.Scene, shadowMapSize: number) {
     const light = this.light;
-    light.color.multiplyScalar(
-      1 / (0.2126 * light.color.r + 0.7152 * light.color.g + 0.0722 * light.color.b)
-    );
+    const { r, g, b } = light.color;
+    light.color.multiplyScalar(1 / luminance(r, g, b));
     light.name = 'weapon-flashlight';
     // A valid direction for shadow prewarm before any held weapon can emit.
     light.target.position.z = -1;

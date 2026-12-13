@@ -24,16 +24,9 @@ function readShotOptions(value: unknown): ShotOptions {
   return { grabFrame };
 }
 
-const pavilionCamera = { pos: [2.5, 1.65, 11.8], look: [0, 2.8, 6.5], fov: 77 };
 const streetCamera = { pos: [12, 1.75, 18], look: [-4, 2.2, -6], fov: 75 };
 const weaponCamera = { pos: [6, 1.7, 10], look: [-2, 1.8, -2], fov: 80 };
-const openCamera = { pos: [55, 1.8, -50], look: [60, 1.7, -50], fov: 80 };
 const bulbRoomCamera = { pos: [7.61, 1.65, 33.51], look: [10.61, 1.6, 31.51], fov: 80 };
-const doorwayCamera = { pos: [3.14, 1.6, 24.54], look: [6.97, 1.84, 30.28], fov: 80 };
-
-function poseFire(e: Engine, options?: ShotOptions): void {
-  e.ctx.peek('weapons')?.debugPose('fire', options);
-}
 
 /**
  * Named camera setups the screenshot harness can request. Each shot freezes
@@ -83,17 +76,6 @@ function shotGround(e: Engine, x: number, y: number, z: number): THREE.Vector3 {
   return hit.point;
 }
 
-const pickupsShot = {
-  pos: [12, 1.35, 18],
-  look: [11.2, 0.22, 16.85],
-  fov: 58,
-  apply: (e: Engine): void => {
-    const intel = shotGround(e, 10.95, 1.35, 17.05);
-    e.ctx.get('intel')._spawn({ id: 'capture-pickups', x: intel.x, y: intel.y, z: intel.z });
-    e.ctx.get('weapons').pickups.spawn(shotGround(e, 11.42, 1.35, 16.75));
-  },
-};
-
 let skyActor: Agent | null = null;
 
 function stageSkyActor(e: Engine): void {
@@ -112,44 +94,8 @@ function stageSkyActor(e: Engine): void {
   skyActor = a;
 }
 
-function poseADS(e: Engine): void {
-  const weapons = e.ctx.peek('weapons');
-  weapons?.debugPose('ads');
-  // Capture freezes player FOV updates.
-  e.camera.fov = e.config.fov * (weapons?.current?.adsFovScale ?? e.config.adsFovScale);
-  e.camera.updateProjectionMatrix();
-}
-
 const SHOTS: Record<string, ShotDefinition> = {
   // ---- environment / lighting ----
-  stairLane: {
-    pos: [-3.097, 1.7, 13.376],
-    look: [-3.376, 2.3, 16.205],
-    fov: 72,
-    time: 16.5,
-    doc: 'Exterior stair flight and landing.',
-  },
-  balconyLip: {
-    pos: [-0.495, 1.45, 28.464],
-    look: [1.307, 3.3, 29.907],
-    fov: 72,
-    time: 16.5,
-    doc: 'Facing up at the balcony edge.',
-  },
-  rangeHurdle: {
-    pos: [-11, 1.3, 1.4],
-    look: [-13.5, 0.6, -1.6],
-    fov: 72,
-    time: 16.5,
-    doc: 'Training concrete hurdle and apron.',
-  },
-  rangeTrestles: {
-    pos: [-10, 1.7, -5],
-    look: [-14, 1, -10],
-    fov: 72,
-    time: 16.5,
-    doc: 'Training trestle sides, rails and narrow decks.',
-  },
   rangeReveal: {
     pos: [-12.65, 7.8, -18],
     look: [-12.8, 7.9, -21.9],
@@ -157,63 +103,21 @@ const SHOTS: Record<string, ShotDefinition> = {
     time: 16.5,
     doc: 'Shuttered practice facade and deep window reveal.',
   },
-  rangeApron: {
-    pos: [4, 1.35, 5.2],
-    look: [1.2, 2.6, 10.5],
-    fov: 72,
-    time: 16.5,
-    doc: 'Pavilion posts, counter and canopy edge from the apron.',
-  },
-  awningNoon: {
-    pos: [-18.2, 1.58, -2.7],
-    look: [-20.12, 2.25, -5.5],
-    fov: 65,
-    time: 12,
-    doc: 'Training water stop: underside of the backlit canvas.',
-  },
   canopyNoon: {
-    ...pavilionCamera,
+    pos: [2.5, 1.65, 11.8],
+    look: [0, 2.8, 6.5],
+    fov: 77,
     time: 12,
     doc: 'Training pavilion: apron bounce on the underside.',
   },
-  canopyLate: { ...pavilionCamera, time: 16.5, doc: 'Same Training canopy with a lower sun.' },
-  sunEdge: {
-    pos: [11, 1.686, 18.2],
-    look: [6, 1.686, 18.2],
+  moon: {
+    pos: [55, 1.8, -50],
+    look: [60, 1.7, -50],
     fov: 80,
-    time: 16.5,
-    doc: 'Rifle straddles a static caster shadow near the street.',
+    time: 1.5,
+    doc: 'Open-sky moon key on the sleeve.',
   },
-  wallAds: {
-    pos: [16, 1.728, 16.2],
-    look: [17, 1.728, 16.2],
-    time: 16.5,
-    apply: poseADS,
-    doc: 'ADS at muzzle distance from a wall.',
-  },
-  moon: { ...openCamera, time: 1.5, doc: 'Open-sky moon key on the sleeve.' },
   bulbRoom: { ...bulbRoomCamera, time: 1.5, doc: 'Night interior directly below a bulb.' },
-  roomFloorClose: {
-    pos: [7.16, 1.5, 35.98],
-    look: [5.88, 0.35, 36.95],
-    fov: 70,
-    time: 16.5,
-    doc: 'Deep floor and wall junction, half-metre chart inspection.',
-  },
-  ceilingDay: {
-    pos: [7.16, 1.5, 35.98],
-    look: [6.6, 3.25, 35.15],
-    fov: 80,
-    time: 12,
-    doc: 'Interior ceiling, facing away from the sky.',
-  },
-  windowPier: {
-    pos: [11.32, 1.6, 32.85],
-    look: [13.43, 1.85, 32.41],
-    fov: 70,
-    time: 16.5,
-    doc: 'Close-up of interior wall beside the window.',
-  },
   roomDay: { ...bulbRoomCamera, time: 16.5, doc: 'Same interior in daylight.' },
   skylightRoom: {
     ...bulbRoomCamera,
@@ -236,49 +140,6 @@ const SHOTS: Record<string, ShotDefinition> = {
     time: 16.5,
     apply: stageSkyActor,
     doc: 'A rifle across the W5 threshold.',
-  },
-  skylightEntry: {
-    pos: [13.54, 1.65, 27.12],
-    look: [9.14, 1.55, 29.92],
-    fov: 65,
-    time: 16.5,
-    apply: stageSkyActor,
-    doc: 'A soldier standing in the W5 doorway.',
-  },
-  streetFacade: {
-    pos: [5.05, 1.72, 27.41],
-    look: [3.78, 1.64, 25.5],
-    fov: 80,
-    time: 16.5,
-    doc: 'Street-facing facade seen from the opposite doorway.',
-  },
-  backHip: { ...openCamera, time: 16.5, doc: 'Hip pose with afternoon sun behind the player.' },
-  backAds: {
-    ...openCamera,
-    time: 16.5,
-    apply: poseADS,
-    doc: 'Same reverse key through the optic.',
-  },
-  doorDay: { ...doorwayCamera, time: 16.5, doc: 'Start of the street-to-interior walk.' },
-  doorNight: { ...doorwayCamera, time: 1.5, doc: 'Same doorway approach at night.' },
-  muzzleNoon: { ...openCamera, time: 12, apply: poseFire, doc: 'Open-sky muzzle flash at noon.' },
-  muzzleNight: {
-    ...openCamera,
-    time: 1.5,
-    apply: poseFire,
-    doc: 'Open-sky muzzle flash at night.',
-  },
-  muzzleRoomDay: {
-    ...bulbRoomCamera,
-    time: 16.5,
-    apply: poseFire,
-    doc: 'Daytime interior muzzle flash.',
-  },
-  muzzleRoomNight: {
-    ...bulbRoomCamera,
-    time: 1.5,
-    apply: poseFire,
-    doc: 'Muzzle flash beneath a lit bulb.',
   },
   hero: {
     ...streetCamera,
@@ -322,13 +183,20 @@ const SHOTS: Record<string, ShotDefinition> = {
   ads: {
     ...weaponCamera,
     time: 16.5,
-    apply: poseADS,
+    apply: (e): void => {
+      const weapons = e.ctx.peek('weapons');
+      weapons?.debugPose('ads');
+      // Capture freezes player FOV updates; frame the mounted optic's effective
+      // ADS magnification.
+      e.camera.fov = e.config.fov * (weapons?.current?.adsFovScale ?? e.config.adsFovScale);
+      e.camera.updateProjectionMatrix();
+    },
     doc: 'Aiming down sights — optic alignment, depth of field, reticle.',
   },
   muzzle: {
     ...weaponCamera,
     time: 16.5,
-    apply: poseFire,
+    apply: (e, o): void => e.ctx.peek('weapons')?.debugPose('fire', o),
     doc: 'Mid-recoil with muzzle flash — flash shape, light spill, shell eject.',
   },
   grenade: grenadeShot('Grenade idle hold — frag seated in the right palm.', (vm): void => {
@@ -367,11 +235,17 @@ const SHOTS: Record<string, ShotDefinition> = {
     vm.holdBandage();
     vm.setBandageProgress(0.64);
   }),
-  pickups: { ...pickupsShot, time: 16.5, doc: 'Intel case and ammo pickup on the street.' },
-  pickupsNight: {
-    ...pickupsShot,
-    time: 1.5,
-    doc: 'Intel case and ammo pickup on the street at night.',
+  pickups: {
+    pos: [12, 1.35, 18],
+    look: [11.2, 0.22, 16.85],
+    fov: 58,
+    time: 16.5,
+    apply: (e): void => {
+      const intel = shotGround(e, 10.95, 1.35, 17.05);
+      e.ctx.get('intel')._spawn({ id: 'capture-pickups', x: intel.x, y: intel.y, z: intel.z });
+      e.ctx.get('weapons').pickups.spawn(shotGround(e, 11.42, 1.35, 16.75));
+    },
+    doc: 'Intel case and ammo pickup on the street.',
   },
   radio: {
     ...weaponCamera,
