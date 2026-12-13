@@ -13,7 +13,6 @@ export type Preferences = Pick<
 
 const STORAGE_KEY = 'ow:preferences:v1';
 const NUMBERS = ['worldScale', 'sensitivity', 'fov', 'firingShake'] as const;
-const KEYS = ['quality', 'invertY', ...NUMBERS] as const;
 
 /** Missing, malformed or retired entries are left out, so config defaults apply. */
 export function loadPreferences(): Partial<Preferences> {
@@ -34,10 +33,10 @@ export function loadPreferences(): Partial<Preferences> {
   return prefs;
 }
 
-/** Merges the given settings into the saved ones; other fields of `changes` are ignored. */
-export function savePreferences(changes: Partial<Preferences>): void {
+/** Saves the one setting the player changed, so defaults and URL overrides stay unsaved. */
+export function savePreference<K extends keyof Preferences>(key: K, value: Preferences[K]): void {
   const prefs: Record<string, unknown> = loadPreferences();
-  for (const key of KEYS) if (changes[key] !== undefined) prefs[key] = changes[key];
+  prefs[key] = value;
   try {
     globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
   } catch {
@@ -52,5 +51,5 @@ export async function rememberSuggestedQuality(
 ): Promise<void> {
   if (loadPreferences().quality) return;
   const quality = await suggest();
-  if (quality && !loadPreferences().quality) savePreferences({ quality });
+  if (quality && !loadPreferences().quality) savePreference('quality', quality);
 }

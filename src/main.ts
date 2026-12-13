@@ -9,6 +9,7 @@ import { ModelSystem } from './core/models.ts';
 import { DEFAULT_PLAYABLE_MAP, PLAYABLE_MAPS, SESSION_MODE_POLICY } from './core/playable-maps.ts';
 import type { PlayableMap } from './core/playable-maps.ts';
 import { loadPreferences, rememberSuggestedQuality } from './core/preferences.ts';
+import type { Preferences } from './core/preferences.ts';
 import { prewarm } from './core/prewarm.ts';
 import { applyDebugAttachments } from './dev/attachments.ts';
 import { FxSystem } from './fx/index.ts';
@@ -43,10 +44,14 @@ const capture = params.get('capture') === '1';
 // because measuring real frame pacing needs the loop to free-run. See the long comment in src/dev/shots.ts.
 const lockstep = capture && params.get('lockstep') === '1';
 
+// URL parameters override saved menu settings; captures ignore saved settings.
+const urlPreferences: Partial<Preferences> = {};
 const quality = params.get('q');
+if (quality !== null && hasOwn(QUALITY_PRESETS, quality)) urlPreferences.quality = quality;
+const worldScale = params.get('worldScale');
+if (worldScale !== null) urlPreferences.worldScale = Number(worldScale) / 100 || 1;
 // Saved like a player's choice, so menus show it and later visits skip detection.
 const suggestion = capture ? null : rememberSuggestedQuality(suggestQuality);
-const worldScale = params.get('worldScale');
 let currentEngine: Engine | null = null;
 let transition: Promise<void> | null = null;
 let readyFrame = 0;
@@ -92,20 +97,13 @@ async function bootSession(map: PlayableMap): Promise<void> {
   const canvas = document.getElementById('game');
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Missing game canvas');
   await suggestion;
-  // URL parameters override saved menu settings; captures ignore saved settings.
-  const saved = capture ? {} : loadPreferences();
   const config = createConfig({
-    ...saved,
-    worldScale: clamp(
-      worldScale === null ? (saved.worldScale ?? 1) : Number(worldScale) / 100 || 1,
-      MIN_WORLD_SCALE,
-      1
-    ),
+    ...(capture ? {} : loadPreferences()),
+    ...urlPreferences,
     mode: map.mode,
-    quality:
-      quality !== null && hasOwn(QUALITY_PRESETS, quality) ? quality : (saved.quality ?? 'high'),
     deterministic: capture || params.has('deterministic'),
   });
+  config.worldScale = clamp(config.worldScale, MIN_WORLD_SCALE, 1);
   const engine = new Engine({ canvas, config });
   currentEngine = engine;
   window.__READY__ = false;

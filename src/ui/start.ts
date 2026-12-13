@@ -1,4 +1,4 @@
-import { clampVolume, defaultVolumes, loadVolumes, saveVolumes } from '../audio/settings.ts';
+import { defaultVolumes, loadVolumes, storeVolume, VOLUME_KEYS } from '../audio/settings.ts';
 import { recordGameEvent } from '../core/analytics.ts';
 import { createConfig } from '../core/config.ts';
 import type { Engine } from '../core/engine.ts';
@@ -15,18 +15,13 @@ import { el, hudScale, setStyle } from './util.ts';
 
 const REPO_URL = 'https://github.com/EdoardoLuciani/Claude-of-Duty';
 
-/** `index.html` styles the landing panel itself; the run briefing keeps inline styles. */
-function startDialog(id: string, heading: string, inlineStyle = true): HTMLDialogElement {
+/** `index.html` styles both dialogs by id: the landing page and the run briefing. */
+function startDialog(id: string, heading: string): HTMLDialogElement {
   const panel = document.createElement('dialog');
   panel.id = id;
   const title = document.createElement('h1');
   title.id = `${id}-title`;
   title.textContent = heading;
-  if (inlineStyle) {
-    panel.style.cssText =
-      'margin:auto;width:min(28rem,calc(100vw - 3rem));padding:2.5rem;text-align:center;color:#dce4e7;background:#080d10f2;border:1px solid #42645e;font:16px/1.6 Inter,Arial,sans-serif';
-    title.style.cssText = 'font-size:1.5rem;font-weight:600;letter-spacing:.12em';
-  }
   panel.setAttribute('aria-labelledby', title.id);
   // Esc must not dismiss the only way into (or back into) a session.
   panel.setAttribute('closedby', 'none');
@@ -42,12 +37,9 @@ function startDialog(id: string, heading: string, inlineStyle = true): HTMLDialo
   return panel;
 }
 
-function startButton(label: string, action: () => void): HTMLButtonElement {
-  const button = document.createElement('button');
+function startButton(label: string, action: () => void, variant = ''): HTMLButtonElement {
+  const button = el('button', variant ? `start-button ${variant}` : 'start-button', null, label);
   button.type = 'button';
-  button.textContent = label;
-  button.style.cssText =
-    'display:block;width:100%;margin-top:.75rem;padding:.8rem;border:1px solid #65b9ab;background:#13231f;color:#e2eee9;font:inherit;letter-spacing:.12em;cursor:pointer';
   button.onclick = action;
   return button;
 }
@@ -58,12 +50,11 @@ function savedVolumes(): VolumeControl {
   return {
     volumes,
     setVolume(key, percent): void {
-      volumes[key] = clampVolume(percent);
-      saveVolumes(volumes);
+      storeVolume(volumes, key, percent);
     },
     resetVolumes(): void {
-      Object.assign(volumes, defaultVolumes());
-      saveVolumes(volumes);
+      const defaults = defaultVolumes();
+      for (const key of VOLUME_KEYS) storeVolume(volumes, key, defaults[key]);
     },
   };
 }
@@ -79,8 +70,9 @@ function settingsHost(): HTMLElement {
 /** The pause menu's settings pages before a session: they edit saved settings,
  * which the next session loads at boot. */
 class StartSettings extends SettingsMenu {
-  private saved: Preferences = createConfig(loadPreferences());
-  private audio = savedVolumes();
+  // Loaded on each show(): a session may have changed them from its pause menu.
+  private saved!: Preferences;
+  private audio!: VolumeControl;
 
   constructor(private readonly host = settingsHost()) {
     super(host, {
@@ -108,7 +100,6 @@ class StartSettings extends SettingsMenu {
   }
 
   show(): void {
-    // A session may have changed them from its pause menu.
     this.saved = createConfig(loadPreferences());
     this.audio = savedVolumes();
     installStyles(); // A session's UI removes them on teardown.
@@ -124,60 +115,44 @@ class StartSettings extends SettingsMenu {
   }
 }
 
-function landingText<K extends 'p' | 'span' | 'a'>(
-  tag: K,
-  className: string,
-  text: string
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.className = className;
-  node.textContent = text;
-  return node;
-}
-
-function landingButton(className: string, label: string, action: () => void): HTMLButtonElement {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = className;
-  button.textContent = label;
-  button.onclick = action;
-  return button;
-}
-
 /** The landing page: map selection lives outside the game session so it needs no world
  * or GPU device. */
 export class StartMenu {
-  private panel = startDialog('start-menu', 'Claude of Duty', false);
+  private panel = startDialog('start-menu', 'Claude of Duty');
   private firstChoice: HTMLButtonElement;
-  private settingsButton = landingButton('start-secondary', 'Settings', (): void =>
-    this.openSettings()
+  private settingsButton = startButton(
+    'Settings',
+    (): void => this.openSettings(),
+    'start-secondary'
   );
   private settings: StartSettings | null = null;
 
   constructor(select: (map: PlayableMap) => void) {
     const [firstChoice, ...otherChoices] = PLAYABLE_MAPS.map((map): HTMLButtonElement => {
-      const button = landingButton('start-mode', map.label, (): void => select(map));
-      button.append(landingText('span', 'start-summary', map.summary));
+      const button = startButton(map.label, (): void => select(map), 'start-mode');
+      button.append(el('span', 'start-summary', null, map.summary));
       return button;
     });
     this.firstChoice = firstChoice;
-    const github = landingText('a', 'start-github', 'View on GitHub');
+    const github = el('a', 'start-github', null, 'View on GitHub');
     github.href = REPO_URL;
     github.target = '_blank';
     github.rel = 'noopener';
     this.panel.append(
-      landingText('p', 'start-tagline', 'The streets are quiet. They won’t stay that way.'),
-      landingText(
+      el('p', 'start-tagline', null, 'The streets are quiet. They won’t stay that way.'),
+      el(
         'p',
         'start-pitch',
+        null,
         'Scout the market district, then hold out as enemy waves grow larger. Spend what you earn on supplies, weapons and attachments between waves.'
       ),
       firstChoice,
       ...otherChoices,
       this.settingsButton,
-      landingText(
+      el(
         'p',
         'start-requirements',
+        null,
         'Free in your browser · Desktop with WebGPU, mouse and keyboard'
       ),
       github

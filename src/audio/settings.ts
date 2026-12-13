@@ -28,7 +28,7 @@ export function defaultVolumes(): VolumeSettings {
   };
 }
 
-export function clampVolume(percent: number): number {
+function clampVolume(percent: number): number {
   return Math.round(clamp(percent, 0, 100));
 }
 
@@ -53,7 +53,16 @@ export function loadVolumes(): VolumeSettings {
   return volumes;
 }
 
-export function saveVolumes(volumes: VolumeSettings): void {
+/** Store and persist one percentage; false when it was already set. */
+export function storeVolume(volumes: VolumeSettings, key: VolumeKey, percent: number): boolean {
+  const value = clampVolume(percent);
+  if (volumes[key] === value) return false;
+  volumes[key] = value;
+  saveVolumes(volumes);
+  return true;
+}
+
+function saveVolumes(volumes: VolumeSettings): void {
   try {
     globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(volumes));
   } catch {

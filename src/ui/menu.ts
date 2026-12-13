@@ -1,9 +1,9 @@
 import { bindingLabel } from '../core/bindings.ts';
 import type { EngineContext } from '../core/context.ts';
 import { damp } from '../core/math.ts';
-import { savePreferences } from '../core/preferences.ts';
+import { savePreference } from '../core/preferences.ts';
 import { SettingsMenu } from './settings.ts';
-import type { QualityPreset, VolumeControl } from './settings.ts';
+import type { VolumeControl } from './settings.ts';
 import { el, setStyle, ease } from './util.ts';
 
 type MenuContext = Pick<EngineContext, 'config' | 'events' | 'camera' | 'time' | 'input' | 'peek'>;
@@ -65,16 +65,15 @@ export class PauseMenu extends SettingsMenu {
     this.ctx.camera.updateProjectionMatrix();
   }
 
-  override setQuality(name: QualityPreset): void {
+  override setQuality(name: MenuContext['config']['quality']): void {
     if (name === this.ctx.config.quality) {
       this.syncFromConfig();
       return;
     }
-    savePreferences({ ...this.ctx.config, quality: name });
-    // URL overrides would otherwise win over the saved choice after the reload.
+    savePreference('quality', name);
+    // A ?q= override would otherwise win over the saved choice after the reload.
     const url = new URL(window.location.href);
     url.searchParams.delete('q');
-    url.searchParams.delete('worldScale');
     window.location.assign(url.href);
   }
 

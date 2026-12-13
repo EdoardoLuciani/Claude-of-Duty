@@ -5,7 +5,7 @@ import type { ActionId } from '../../src/core/bindings.ts';
 import {
   loadPreferences,
   rememberSuggestedQuality,
-  savePreferences,
+  savePreference,
 } from '../../src/core/preferences.ts';
 import { CONTROL_SECTIONS } from '../../src/ui/controls.ts';
 import { PauseMenu } from '../../src/ui/menu.ts';
@@ -94,20 +94,13 @@ try {
     JSON.stringify({ quality: 'cinematic', fov: 95, invertY: 'yes', firingShake: null })
   );
   assert.deepEqual(loadPreferences(), { fov: 95 }, 'unknown presets and wrong types are dropped');
+  // Only what the player changes is saved: not defaults, nor the unsaved world scale above.
+  stored.clear();
   ctx.config.fov = 101;
-  ctx.config.invertY = true;
-  savePreferences(ctx.config);
-  assert.deepEqual(loadPreferences(), {
-    quality: ctx.config.quality,
-    worldScale: 0.75,
-    sensitivity: ctx.config.sensitivity,
-    fov: 101,
-    invertY: true,
-    firingShake: ctx.config.firingShake,
-  });
-  savePreferences({ fov: 90 });
-  assert.equal(loadPreferences().fov, 90, 'partial saves merge');
-  assert.equal(loadPreferences().sensitivity, ctx.config.sensitivity, 'and keep other fields');
+  menu.save('fov');
+  assert.deepEqual(loadPreferences(), { fov: 101 });
+  savePreference('invertY', true);
+  assert.deepEqual(loadPreferences(), { fov: 101, invertY: true }, 'saves merge');
 
   // A GPU suggestion fills only an unset preset, and never one chosen while it was pending.
   stored.clear();
@@ -117,7 +110,7 @@ try {
   assert.equal(loadPreferences().quality, 'low');
   stored.clear();
   await rememberSuggestedQuality(async (): Promise<'low'> => {
-    savePreferences({ quality: 'ultra' });
+    savePreference('quality', 'ultra');
     return 'low';
   });
   assert.equal(loadPreferences().quality, 'ultra');
@@ -127,10 +120,14 @@ try {
 
   menu.setQuality(ctx.config.quality === 'ultra' ? 'low' : 'ultra');
   assert.equal(loadPreferences().quality, ctx.config.quality === 'ultra' ? 'low' : 'ultra');
-  assert.deepEqual(navigations, ['https://game.test/?map=x'], 'URL overrides cannot undo it');
+  assert.deepEqual(
+    navigations,
+    ['https://game.test/?worldScale=60&map=x'],
+    'a ?q= override cannot undo it'
+  );
   storageBlocked = true;
   assert.deepEqual(loadPreferences(), {});
-  savePreferences(ctx.config);
+  savePreference('fov', 80);
 } finally {
   deleteGlobal('localStorage');
   deleteGlobal('window');
