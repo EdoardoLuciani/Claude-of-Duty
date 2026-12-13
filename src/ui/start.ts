@@ -141,13 +141,11 @@ class StartSettings extends SettingsMenu {
 /** The landing page: map selection lives outside the game session so it needs no world
  * or GPU device. */
 export class StartMenu {
-  // Separate words so the title can be styled per word; the heading still reads as one name.
+  // A two-line lockup; the heading still reads as one name.
   private panel = startDialog('start-menu', [
     el('span', 'start-title-claude', null, 'Claude'),
     ' ',
-    el('span', 'start-title-of', null, 'of'),
-    ' ',
-    el('span', 'start-title-duty', null, 'Duty'),
+    el('span', 'start-title-sub', null, 'of Duty'),
   ]);
   private firstChoice: HTMLButtonElement;
   private settingsButton = startButton(
