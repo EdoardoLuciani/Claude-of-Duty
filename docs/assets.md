@@ -42,14 +42,6 @@ runtime handling and IK stay in `src/weapons/`.
 | AX338  | [`ax338/`](../tools/blender/ax338/)   | [`ax338.ts`](../src/weapons/ax338.ts)   |
 | M590   | [`m590/`](../tools/blender/m590/)     | [`m590.ts`](../src/weapons/m590.ts)     |
 
-```sh
-blender -b -t 2 --python-exit-code 1 --python tools/blender/m4/build.py -- \
-  --output /tmp/m4-review --quick
-blender -b /tmp/m4-review/m4a1-block-ii.blend --python-exit-code 1 \
-  --python tools/blender/m4/check.py
-bun build/models.ts m4 /tmp/m4-review
-```
-
 ## Attachments and props
 
 All in `tools/blender/`, cooked with `bun build/models.ts <id>`:
@@ -64,7 +56,5 @@ All in `tools/blender/`, cooked with `bun build/models.ts <id>`:
 
 ## World
 
-Edit [`tools/worldgen/`](../tools/worldgen/README.md), not a Blender scene. Prop shapes are in
-`props.ts`/`dressing.ts`, buildings in `buildings.ts`/`kit.ts`/`interiors.ts`, and the
-shared appearance palette in `src/world/palette.ts`. Compile and validate with
+Edit [`tools/worldgen/`](../tools/worldgen/README.md), not a Blender scene, and compile with
 `bun tools/export-world.ts`.

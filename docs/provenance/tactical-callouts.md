@@ -2,7 +2,7 @@
 
 36 recordings: four voices (Orus, Algenib, Alnilam, Iapetus) × three takes × contact,
 reload and grenade intents. Final combat-mix approval still needs human listening.
-`src/audio/callouts.ts` owns URLs, casting (actor ID mod 4) and routing.
+`src/audio/callouts.ts` owns URLs, casting and routing.
 
 ## Masters and processing
 
@@ -12,10 +12,8 @@ under `~/Music/Claude-of-Duty/tactical-callouts/raw/`; Opus cannot reconstruct t
 `src/audio/samples/callouts/provenance.json` records lines, voices, generation IDs, hashes,
 crops and the exact filters.
 
-Recook from the archived WAVs: trim around activity, 80 Hz high-pass, compression plus
-parallel band-limited grit, −22 dBFS active RMS under a −3 dBFS ceiling, short fades, then
-mono 48 kHz Opus at 96 kbps VBR with no metadata. Use each take's recorded filters for exact
-settings.
+Recook from the archived WAVs with each take's recorded filters; output mono 48 kHz Opus at
+96 kbps VBR with no metadata.
 
 ## Rights
 

@@ -1,8 +1,8 @@
 # Blender asset authoring
 
-Python is the source of truth; blends, GLBs, maps and manifests are products, never build
-inputs. `tools/build-assets.ts` rebuilds stale assets into ignored
-`.cache/blender/<family>/<asset>/` and copies weapon manifests into `src/weapons/authored/`.
+Python is the source of truth; blends, GLBs, maps and manifests are products in ignored
+`.cache/blender/<family>/<asset>/`, never build inputs. Models are original game art, not
+manufacturer CAD; photos are review references, never textures.
 Imports must not build objects or reset scenes. Start with the
 [asset editing map](../../docs/assets.md); each recipe README owns its contract and
 commands.
@@ -40,7 +40,8 @@ it or add runtime seating offsets. A mount origin is a groove centre. Each attac
 `SOCKET_mount` (an optic's `MOUNT_base`) seats on the weapon's `MOUNT_<slot>`, shifted only
 by whole grooves from
 [`src/weapons/authored/rail-slots.json`](../../src/weapons/authored/rail-slots.json).
-How an attachment sits in its groove belongs in its own `SOCKET_mount`. After building
+How an attachment sits in its groove belongs in its own `SOCKET_mount`. Rail accessories
+hang below their mount: local +Y points into the seat. After building
 assets, check real rails and clamps with:
 
 ```sh
@@ -51,8 +52,14 @@ Fit checks sample finite poses; they don't replace in-engine review.
 
 ## Rebuild discipline
 
-- Build into an empty absolute `--output` scratch directory first. `--quick` only lowers
-  preview quality.
+- Publish canonical products with `bun tools/build-assets.ts`: it rebuilds only stale steps
+  (including missing `.blend` files) and records their hashes. Call `build.py` and
+  `build/models.ts` directly only for `--output` scratch builds; a hand-built canonical
+  product is rebuilt again on the next run. `--quick` only lowers preview quality.
+- Weapon exports sample actions on a 120 Hz lattice (`sampled_actions.py`). Preserve each
+  weapon's clips, events, sockets, STEP visibility, explicit TRS resets and ammo accounting.
+- `industrial_props` and `shrub` bake to checked-in text meshes in `tools/worldgen/`; normal
+  builds never run Blender for them. Check determinism by `cmp`-ing a scratch bake.
 - Review arms (`review_hands.py`) and hand calibration are read-only inputs. Wrap glTF
   export in `without_review_hands()`. Refit calibration only on purpose.
 - `tools/build-assets.ts` follows each build script's `tools/blender` imports into its

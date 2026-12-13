@@ -10,8 +10,7 @@ blender -b -t 8 --python-exit-code 1 --python tools/blender/tlr_rm1/build.py -- 
 ```
 
 `--optimize` adds the runtime source: one opaque primitive with packed base color, normal
-and roughness/metallic maps, with fine marks baked from the full source. `--output` sets a
-scratch directory; `--quick` lowers render quality only.
+and roughness/metallic maps, with fine marks baked from the full source.
 
 Scale follows the
 [fact sheet](https://www.streamlight.com/docs/default-source/fact-sheet/369.pdf?Status=Master)

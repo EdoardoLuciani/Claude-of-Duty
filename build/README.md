@@ -1,8 +1,7 @@
 # Runtime model cooking
 
 `build/models.ts` cooks native Blender exports into `.runtime.glb` files with gltfpack.
-`bun run dev` and `bun run build` cook stale models through `tools/build-assets.ts`;
-`bun run build:ci` skips them. Per-model settings live in `MODEL_COOKS` and
+Per-model settings live in `MODEL_COOKS` and
 `GLTFPACK_FLAGS`.
 
 Install native **gltfpack 1.3 with BasisU support** from the

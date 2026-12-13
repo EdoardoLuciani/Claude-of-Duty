@@ -4,18 +4,16 @@ Gray 9-inch VIRTUS with irons, short M-LOK guard, three-prong muzzle device and 
 [Shared workflow](../README.md).
 
 ```sh
-blender -b --python-exit-code 1 --python tools/blender/mcx/build.py   # -- --output DIR for scratch
-blender -b .cache/blender/weapons/mcx-virtus/mcx-virtus.blend \
-  --python-exit-code 1 --python tools/blender/mcx/check.py
-bun build/models.ts mcx
+bun tools/build-assets.ts   # rebuild and stamp if stale
+blender -b .cache/blender/weapons/mcx-virtus/mcx-virtus.blend --python-exit-code 1 \
+  --python tools/blender/mcx/check.py
 bun tools/blender/mcx/hand-reference.ts   # refit hands, only on purpose
 bun tools/capture.ts --weapon=mcx --rail=laser --shot=weapon --out=/tmp/mcx-laser.png
 ```
 
-Sources: `build.py` (stages), `geometry.py` (irons, muzzle, mounts, sockets), `materials.py`,
-`animations.py` (mechanism clips, events), `hands.py` (wrist, finger and equip actions),
-`export.py`, `finishes.py` (pigment and scalar packing), `primitives.py` (shared with the
-ACOG), `fits.py` (attachment clearance sweep), `studio.py`, `review_hands.py`.
+Scratch review: `build.py -- --output DIR`, then `bun build/models.ts mcx DIR`.
+
+`primitives.py` is shared with the standalone ACOG; `fits.py` sweeps attachment clearance.
 
 - The source is +X forward, +Z up; the adapter rebases scene, skin and origin once on load.
 - One opaque material: per-corner pigments, UV1 scalar tiles, UV0 detail maps.

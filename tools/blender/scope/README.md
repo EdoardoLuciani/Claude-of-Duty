@@ -2,7 +2,7 @@
 
 Standalone scope and AI mount built from an empty scene with seeded surface maps. Parts stay
 separate in the blend and join only at export; material names keep their `ax338_` prefix.
-Datums and glass follow the [attachment contract](../../../ARCHITECTURE.md#models). The
+Datums and glass follow the [attachment contract](../../../ARCHITECTURE.md#attachments). The
 reticle is a gameplay adaptation in `src/weapons/sniper-reticle.ts`, not a manufacturer
 calibration.
 

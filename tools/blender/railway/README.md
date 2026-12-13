@@ -3,7 +3,7 @@
 Original game art based on the polymer RW red dot. No P320 fit. The build checks its
 envelope and lens diameter against the manufacturer's RW spec; part contours follow photos.
 `MOUNT_base` is the rail contact and `SOCKET_sight` the lens centre
-([attachment contract](../../../ARCHITECTURE.md#models)).
+([attachment contract](../../../ARCHITECTURE.md#attachments)).
 
 ```sh
 blender -b --python-exit-code 1 --python tools/blender/railway/build.py   # -- --output DIR --render

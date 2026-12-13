@@ -1,33 +1,26 @@
 # Procedural soldiers
 
-`build.py` builds seeded soldiers from an empty Blender 5.3.0 scene; any uint32 seed works.
+`build.py` builds seeded soldiers from an empty scene; any uint32 seed works.
 
 - **Vanguard:** covered helmet, goggles, fabric wrap, full carrier, carbine.
 - **Irregular:** headwrap, shades, chest rig, wood-furniture AK.
 - **Breacher:** bare helmet, parked goggles, hard half-mask, full carrier.
 
 `src/ai/rig.ts` and `soldier.ts` own the rig, variants and surfaces; `src/ai/textures.ts`
-owns material palettes. `reference.ts` serializes that calibration for the build. Blends are
-review products, never inputs.
+owns material palettes. `reference.ts` serializes that calibration for the build.
 
 ## Regenerate
 
 ```sh
 bun tools/blender/soldiers/export.ts --output /tmp/soldier-review   # optional --seed, --blender
-# After in-engine review, publish the canonical products:
-bun tools/blender/soldiers/export.ts --output "$(pwd)/.cache/blender/soldiers"
-bun tools/export-models.ts
+bun tools/build-assets.ts   # after review: publish, stage and stamp canonical products
 ```
 
 `export.ts` builds every variant, then encodes meshes with Three's GLTFExporter, not Blender's
 exporter, to keep the canonical 25-bone order, float colors and tiny weights. It publishes
 `<name>.blend/.glb/.json` and writes `manifest.json` last. The manifest binds source, tool
 versions and product hashes. Missing, stale or corrupt products fail with a regeneration
-command; there is no fallback. Run one export per worktree at a time.
-
-`export.ts` also exports the reader API used by the asset pipeline: `loadCommittedSoldiers()`,
-`ASSET_ROOT`, `SOURCE_INPUTS`, `soldierInputPaths()` and `soldierProductPaths()`. Reading never
-invokes Blender.
+command; there is no fallback.
 
 ## Inspect the intermediate authoring payload
 

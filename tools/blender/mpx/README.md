@@ -1,22 +1,16 @@
 # SIG MPX
 
-8-inch MPX with deployed removable irons and a thread protector. Original art; human
-acceptance pending. [Shared workflow](../README.md).
+8-inch MPX with deployed removable irons and a thread protector. Human acceptance pending. [Shared workflow](../README.md).
 
 ```sh
-blender -b -t 2 --python-exit-code 1 --python tools/blender/mpx/build.py   # --output DIR for scratch
-blender -b -t 2 .cache/blender/weapons/sig-mpx/mpx.blend \
-  --python-exit-code 1 --python tools/blender/mpx/check.py   # after bun tools/build-assets.ts
-bun build/models.ts mpx
+bun tools/build-assets.ts   # rebuild and stamp if stale
+blender -b .cache/blender/weapons/sig-mpx/mpx.blend --python-exit-code 1 \
+  --python tools/blender/mpx/check.py
 bun tools/blender/mpx/hand-reference.ts   # refit hands, only on purpose
 bun tools/capture.ts --weapon=smg --rail=laser --muzzle=suppressor --shot=weapon --out=/tmp/mpx.png
 ```
 
-Sources: `build.py` (geometry, maps, stages), `actions.py` (clips, hands, events),
-`animations.py` (sampling, resets), `finishes.py`. The source is +X forward, +Z up; the
-adapter converts it once on load. One opaque material uses corner colors and padded UV1
-tiles. Keep original local frames (don't rebase to save draws), lockback, chamber
-accounting and pooled ejection.
+Scratch review: `build.py -- --output DIR`, then `bun build/models.ts mpx DIR`.
 
 | Slot     | Datum                               | Notes                                             |
 | -------- | ----------------------------------- | ------------------------------------------------- |

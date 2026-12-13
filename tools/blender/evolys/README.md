@@ -1,17 +1,16 @@
 # FN EVOLYS 7.62
 
-Belt-fed LMG with removable rail irons. Original art; human sign-off pending.
+Belt-fed LMG with removable rail irons. Human sign-off pending.
 [Shared workflow](../README.md).
 
 ```sh
-blender -b -t 2 --python-exit-code 1 --python tools/blender/evolys/build.py   # --output DIR --quick
-blender -b .cache/blender/weapons/fn-evolys-762/fn-evolys-762.blend \
-  --python-exit-code 1 --python tools/blender/evolys/check.py
-bun build/models.ts evolys
+bun tools/build-assets.ts   # rebuild and stamp if stale
+blender -b .cache/blender/weapons/fn-evolys-762/fn-evolys-762.blend --python-exit-code 1 \
+  --python tools/blender/evolys/check.py
 bun tools/blender/evolys/hand-reference.ts   # refit hands, only on purpose
 ```
 
-`check.py` needs fresh standalone optic blends (`bun tools/build-assets.ts --force`).
+Scratch review: `build.py -- --output DIR`, then `bun build/models.ts evolys DIR`.
 
 Sources: `build.py` (geometry, maps, belt, atlas), `actions.py` (clips, hands, events),
 `export.py` (120 Hz lattice, STEP resets, static joins), `finish_atlas.py` (UV1 finish tiles;

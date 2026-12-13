@@ -35,9 +35,7 @@ numbers live in code (`src/*/tuning.ts`, `src/weapons/defs.ts`), not here.
 - Systems declare `static id`/`static deps` and implement `init`, `fixedUpdate` (120 Hz),
   `update`, `lateUpdate`, `resize`, `dispose` as needed. Init runs in dependency order;
   teardown is reverse-order and failure-isolated.
-- `src/ui/market-stats.ts` must not runtime-import `src/weapons/attachments.ts` or
-  `asset-loader.ts` (lint-enforced). Market uses `ctx.get('weapons')`, never its own
-  `WeaponSystem`.
+- Market uses `ctx.get('weapons')`, never its own `WeaponSystem`.
 - Workers (AI attachment, local skylight) restore their own query worlds from snapshots
   and never touch live physics buffers.
 - Use `ctx.rng` or a retained fork, never `Math.random()`. Interpolate with `time.alpha`.
@@ -114,10 +112,7 @@ Checked TypeScript in `tools/worldgen/` is the world source; see its
 minimap and (Survival) navigation, then validates the content-hashed products. Survival
 uses `public/models/world/`, Training Grounds `public/models/world/training/`.
 
-- Prop placements carry transforms only; appearance comes from the palette and geometry.
-  Batching never changes collision or navigation inputs. Visual-only pieces and
-  `visualGeo` never enter the collision or navigation bake.
-- Never author separate collision geometry.
+- Batching never changes collision or navigation inputs.
 - The game trusts first-party navigation and lighting bakes; the offline validator checks
   them.
 - Range stations and target faces come from manifest markers via `WorldQueries`; runtime
@@ -127,10 +122,8 @@ uses `public/models/world/`, Training Grounds `public/models/world/training/`.
 
 Each bundle publishes `assets.sky`: diffuse sky and solar-bounce transfer on surface
 charts, compressed with a small learned codec trained offline in Bun. The first lighting
-update expands it to immutable tiles; clock changes only select knots. The trace cache is
-keyed on collision, charts and solar path, so codec changes reuse traced fields. The
-transfer does not model specular or transmission. `bun tests/e2e/sky-reference.ts`
-compares live indirect light with independent path-traced references, and
+update expands it to immutable tiles; clock changes only select knots. The
+transfer does not model specular or transmission.
 `tools/capture.ts --indirect=<lux>` visualizes incident light.
 
 ## AI physical planning
@@ -184,9 +177,8 @@ fog/haze → first-person pass → low-health effects → exposure → glare →
 
 ## Gameplay HUD
 
-`ui/pixi-hud.ts` draws the HUD on one passive Pixi canvas that borrows Three's GPUDevice.
-Menus, shop, game-over and error dialogs are native DOM themed by the `--ui-*` tokens in
-`index.html`, with bundled fonts. See [docs/hud.md](docs/hud.md).
+See [docs/hud.md](docs/hud.md). Native DOM UI is themed by the `--ui-*` tokens in
+`index.html`.
 
 ## Models
 
@@ -199,8 +191,7 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
 - `src/weapons/defs.ts` owns the tuning schema, IDs, slots and fire modes. Key state by
   `WeaponId`; narrow external strings with `isWeaponId`.
 - All seven weapons use generated GLBs with adapters in `src/weapons/`, Blender-authored
-  wrist and finger controls, and runtime upper-arm IK. Normal builds never rewrite hand
-  calibration.
+  wrist and finger controls, and runtime upper-arm IK.
 - `weapons.ammo` returns a complete snapshot: `mag` includes the chamber, `inMag` excludes
   it. Reloads commit at `magin` and keep a non-empty old magazine; shotguns load at
   `shellin`.
@@ -209,7 +200,7 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   equipment without launching it.
 - Grenades share one boot asset; AI and weapons tick their own live lists with
   `src/core/grenades.ts`. Restart clears them without detonating.
-- The field radio's LCD is its only interface; radio owns strike execution.
+- Radio owns strike execution.
 - `weapons.createInspectionModel()` returns a clone for the market preview that borrows
   geometry, materials and maps. Model failures affect only that selection; renderer
   failures disable 3D inspection, never purchases.
@@ -223,9 +214,12 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   `src/market/attachments.ts` owns prices only.
 - `isAttachmentConfig()` is the one compatibility rule for gameplay, URLs and
   `tools/capture.ts`. Reject unverified fits; never silently change them.
-- `WeaponDef.fits` enables each verified fit per slot. An asset's `SOCKET_mount` (an
-  optic's `MOUNT_base`) seats on the weapon's `MOUNT_<slot>`, offset by whole Picatinny
-  grooves from `src/weapons/authored/rail-slots.json`, which Blender fit checks share.
+- `WeaponDef.fits` enables each verified fit per slot. Seating follows the
+  [Picatinny interface](tools/blender/README.md#common-picatinny-interface).
+- With `removableIrons`, any optic swaps `IRON_sights` for optional `IRON_sights_removed`;
+  fixed irons must clear the optic. With `removableMuzzleDevice`, any muzzle attachment
+  hides `MUZZLE_device`, and only a suppressor shows `MUZZLE_device_removed`. Missing
+  required nodes fail loading.
 - Market edits one unconfirmed build. Confirmation applies `weapons.applyBuild()` and
   charges only after it succeeds; a rejected build never drops the old gun.
 - Attachment multipliers apply to the authored definition, never a previous build, and
@@ -235,7 +229,7 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
 - The bore exit is the fitted device's socket, else the weapon's; keep the base socket as
   `baseMuzzleSocket`. ADS uses the rest-pose optic datum; the reticle follows the live
   mount.
-- Laser and TLR switches persist per weapon. A new TOR Mini starts on, a new TLR off.
+- Laser and TLR switches persist per weapon.
   Neither emitter affects AI perception. There is no screen-centre crosshair; hip shots
   leave along the swaying bore.
 - Frame-time reticle, ADS, laser and fire consumers allocate nothing.
@@ -243,10 +237,10 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
 ### Characters, FX and audio
 
 - `tools/blender/soldiers/` builds seeded skinned soldiers; `models.getSoldier(name)` returns
-  one geometry with slot groups. Missing or stale products fail instead of falling back.
+  one geometry with slot groups.
 - FX atlases and recorded audio are required. Gameplay sound is recorded; synthesis is only
   for UI, healing, tinnitus and shop music. Requests without a recording stay silent.
-  Provenance lives in `src/audio/samples/*provenance.json`.
+  Provenance: [docs/provenance/](docs/provenance/).
 - Each gain stage has one owner. New sounds join an existing mixer bus. Player firearm
   reports pick suppressed or unsuppressed banks from the effective definition.
 

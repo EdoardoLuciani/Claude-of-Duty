@@ -2,8 +2,7 @@
 
 Blender owns the gloves, sleeves, maps and finger poses; gameplay owns trajectories, IK,
 healing and events. Preserve the per-arm control count and the immutable surface IDs that
-select detail and injury layers. Colors are linear reflectance encoded once into the albedo
-maps; AO, normal and roughness maps are linear data.
+select detail and injury layers.
 
 Build arms before the bandage (arms replace the scene):
 

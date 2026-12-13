@@ -14,7 +14,5 @@ bun tools/capture.ts --shot=radio --out=.cache/radio.png
 
 - `GRIP_radio`: grip datum, metres, +Y up the body, +Z toward the screen.
 - `SCREEN_radio`: LCD mesh whose UV0 spans the aperture. `radio-mesh.ts` binds a canvas
-  texture (`flipY = false`) to its emissive map; it is the radio's whole interface and
-  redraws only on change.
-- The viewmodel owns the model through stow, pause and restart. `check.py` enforces
-  geometry limits; the cook keeps UVs (`-kv`) for the untextured screen.
+  texture (`flipY = false`) to its emissive map; it is the radio's whole interface.
+- The cook keeps UVs (`-kv`) for the untextured screen.

@@ -1,24 +1,20 @@
 # M4A1 Block II
 
-Starting rifle. Original art, not a certified replica. [Shared workflow](../README.md).
+Starting rifle. [Shared workflow](../README.md).
 
 ```sh
-blender -b --threads 2 --python-exit-code 1 --python tools/blender/m4/build.py -- --quick
-blender -b .cache/blender/weapons/m4a1-block-ii/m4a1-block-ii.blend \
-  --python-exit-code 1 --python tools/blender/m4/check.py
-bun build/models.ts m4
+bun tools/build-assets.ts   # rebuild and stamp if stale
+blender -b .cache/blender/weapons/m4a1-block-ii/m4a1-block-ii.blend --python-exit-code 1 \
+  --python tools/blender/m4/check.py
 bun tools/blender/m4/hand-reference.ts   # refit hands, only on purpose
 ```
 
-Sources: `build.py` (stages), `geometry.py` (assemblies, sockets, atlas), `materials.py`,
-`finishes.py`, `actions.py` (clips, hands, events), `animations.py` (sampling, resets),
-`export.py`, `studio.py`.
+Scratch review: `build.py -- --output DIR`, then `bun build/models.ts m4 DIR`.
 
 - One material reads COLOR_0 tint, UV1 roughness/metalness and UV2 normal data. The cook
   uses `-noq -vc 16 -kv`; never simplify the precision irons.
 - `IRON_sights` holds the stock irons; `IRON_sights_removed` the replacement collar shown
   with an optic.
-- Motion uses the 120 Hz lattice with STEP visibility and explicit TRS resets.
 - Foregrip fit review: [foregrips](../foregrips/README.md#weapon-fit-review).
 
 References:

@@ -12,7 +12,6 @@ Three WebGPU renderer.
 - Bitmap text comes from two resident glyph atlases, so changing labels never uploads a
   text texture.
 - The minimap is the map's baked PNG with labels and live markers drawn over it.
-- The held radio's LCD is its only interface; the HUD has no radio panel.
 - HUD init failure goes to the native reload dialog with the original error; the game
   never runs without a HUD. Teardown never destroys Three's device.
 
