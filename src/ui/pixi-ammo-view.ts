@@ -2,14 +2,13 @@ import { Container, Graphics, type BitmapText } from 'pixi.js';
 
 import { clamp, clamp01 } from '../core/math.ts';
 import type { AmmoState } from './ammo.ts';
-import { HUD_TYPE, hudText, writeHudText } from './pixi-type.ts';
+import { HUD_ACCENT, HUD_TYPE, hudText, writeHudText } from './pixi-type.ts';
 
 export const AMMO_WIDTH = 248;
 export const AMMO_HEIGHT = 110;
 const WIDTH = AMMO_WIDTH;
 const INK = 0xe7f2ef,
-  MUTED = 0xa9bac5,
-  AMBER = 0xffb02a;
+  MUTED = 0xa9bac5;
 
 function fillLevel(rounds: number, capacity: number): number {
   if (!rounds) return 0;
@@ -49,7 +48,7 @@ export class PixiAmmoView {
     this.icons.position.set(23, 73);
     this.stage.addChild(this.icons);
     // Warnings/reload feedback live above the readout, not below the bottom bar.
-    this.prompt = this.text('', WIDTH / 2, 4, HUD_TYPE.label, AMBER);
+    this.prompt = this.text('', WIDTH / 2, 4, HUD_TYPE.label, HUD_ACCENT);
     this.prompt.anchor.x = 0.5;
     this.flashlight = this.text('', 16, 101, HUD_TYPE.label, MUTED);
     this.laser = this.text('', WIDTH - 16, 101, HUD_TYPE.label, MUTED);
@@ -100,8 +99,8 @@ export class PixiAmmoView {
     const start = 67;
     for (let i = 0; i < count; i++) {
       const x = start + i * 27;
-      this.drawMagazine(x, levels[i], i === next ? AMBER : MUTED);
-      if (i === next) this.icons.rect(x + 5, 26, 12, 1.5).fill(AMBER);
+      this.drawMagazine(x, levels[i], i === next ? HUD_ACCENT : MUTED);
+      if (i === next) this.icons.rect(x + 5, 26, 12, 1.5).fill(HUD_ACCENT);
     }
     if (!count) {
       this.drawMagazine(start, 0, MUTED);

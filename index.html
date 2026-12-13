@@ -28,10 +28,9 @@
         --ui-muted: #bdcbd3;
         --ui-ink-2: rgb(214 227 234 / .62);
         --ui-ink-3: rgb(196 210 219 / .32);
-        --ui-accent: #ffb02a;
-        --ui-accent-hi: #ffc251;
-        --ui-accent-ink: #100b02;
-        --ui-brand: #d97757; /* Claude's terracotta, used only on the title. */
+        --ui-accent: #d97757; /* Claude's terracotta */
+        --ui-accent-hi: #e8916f;
+        --ui-accent-ink: #1a0c06;
         --ui-font: Inter, "Noto Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
         --ui-font-display: "Noto Sans", Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
         --ui-font-mono: "Noto Sans Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -89,8 +88,8 @@
 
       /* Title lockup: a large CLAUDE over a small terracotta OF DUTY between rules. */
       .start-title-claude { flex-basis: 100%; font-size: 1.25em; line-height: .9; }
-      .start-title-sub { margin-top: .3em; color: var(--ui-brand); font-size: .4em; letter-spacing: .42em; }
-      .start-title-sub::before, .start-title-sub::after { content: ''; display: inline-block; width: 1.6em; height: 2px; vertical-align: middle; background: var(--ui-brand); }
+      .start-title-sub { margin-top: .3em; color: var(--ui-accent); font-size: .4em; letter-spacing: .42em; }
+      .start-title-sub::before, .start-title-sub::after { content: ''; display: inline-block; width: 1.6em; height: 2px; vertical-align: middle; background: var(--ui-accent); }
       .start-title-sub::before { margin-right: .7em; }
       .start-title-sub::after { margin-left: .3em; }
 
