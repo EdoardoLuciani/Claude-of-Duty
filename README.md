@@ -4,15 +4,16 @@
 
 **[▶ Play free in your browser](https://claudeofduty.dev/)**: no download, no account.
 
-![Four enemy soldiers in cover down a sunlit market street, seen over a holo-sighted rifle](docs/screenshots/firefight.webp)
+![Enemy soldiers in cover down a sunlit market street, seen over an MCX with an ACOG and suppressor](docs/screenshots/firefight.webp)
 
 A tactical first-person survival shooter that runs entirely in your browser. Scout a
 sun-baked market district, dig in, and hold out against squads that grow with every wave.
 The sun sets while you fight. Survive into the night and the streets go dark, apart from
 streetlights, muzzle flashes and whatever you light yourself.
 
-| ![A grenade fireball lighting up the market street at night](docs/screenshots/night-grenade.webp) | ![An MCX with ACOG, suppressor, angled grip and light combo held up for inspection at sunset](docs/screenshots/mcx-kitted.webp) |
-| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Night falls, grenades don't care                                                                                                             | Clear rooms by the beam of your weapon light                                                                                          |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| ![A grenade fireball lighting up the market street at night, seen over an MPX with a red dot and laser](docs/screenshots/night-grenade.webp) | ![An M4 with a holographic sight and weapon light throwing a beam across a dark doorway at night](docs/screenshots/weapon-light.webp) |
 
 ## What's in the box
 
