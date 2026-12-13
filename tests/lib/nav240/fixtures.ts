@@ -5,10 +5,11 @@ import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-import { createLadderDescriptors, type LadderDescriptor } from '../../../src/ai/ladder.ts';
+import type { LadderDescriptor } from '../../../src/ai/ladder.ts';
 import type { SurfaceNav } from '../../../src/ai/nav.ts';
 import { PhysicsSystem } from '../../../src/physics/index.ts';
 import { parseSurfaceName } from '../../../src/physics/surfaces.ts';
+import { checkedLadderDescriptors } from '../../../tools/lib/nav-format.ts';
 import { parseNavigationMetadata } from '../nav240-metadata.ts';
 import type { NavigationMetadata } from '../nav240-metadata.ts';
 export interface NavigationCase {
@@ -29,7 +30,7 @@ export interface NavigationFixture {
 export interface MapFixture extends NavigationFixture {
   meta: NavigationMetadata;
   surfaceRaw: Uint8Array;
-  /** Authored ladders the nav bake is bound to; pass them when loading surfaceRaw. */
+  /** Authored ladders the nav bake is bound to. */
   ladders: readonly LadderDescriptor[];
 }
 // Measured physical outcomes for anchors 0–7, not merely query results.
@@ -147,7 +148,7 @@ export async function loadMap(): Promise<MapFixture> {
       cases.push({ name: `${spec.id}/stairs-down`, from: to.clone(), to: from.clone() });
     }
   }
-  const ladders = createLadderDescriptors(meta.volumes ?? []);
+  const ladders = checkedLadderDescriptors(meta.volumes ?? []);
   return { name: 'map', physics, bounds, cases, meta, surfaceRaw, ladders, grid: null };
 }
 // September 26 capture: exact world-space upstairs objectives plus the occupied

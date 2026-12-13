@@ -1,19 +1,29 @@
+import { loadVolumes, saveVolume, storeVolume } from '../audio/settings.ts';
+import { recordGameEvent } from '../core/analytics.ts';
+import { bindingLabel } from '../core/bindings.ts';
+import type { ActionId } from '../core/bindings.ts';
+import { createConfig } from '../core/config.ts';
 import type { Engine } from '../core/engine.ts';
 import { PLAYABLE_MAPS } from '../core/playable-maps.ts';
 import type { PlayableMap } from '../core/playable-maps.ts';
+import { loadPreferences } from '../core/preferences.ts';
+import type { Preferences } from '../core/preferences.ts';
 import { CLOCK } from '../sky/tuning.ts';
 import { MouseCapture } from './mouse-capture.ts';
-import { el } from './util.ts';
+import { SettingsMenu } from './settings.ts';
+import type { VolumeControl } from './settings.ts';
+import { installStyles } from './style.ts';
+import { el, hudScale, setStyle } from './util.ts';
 
-function startDialog(id: string, heading: string): HTMLDialogElement {
+const REPO_URL = 'https://github.com/EdoardoLuciani/Claude-of-Duty';
+
+/** `index.html` styles both dialogs by id: the landing page and the run briefing. */
+function startDialog(id: string, ...heading: (Node | string)[]): HTMLDialogElement {
   const panel = document.createElement('dialog');
   panel.id = id;
-  panel.style.cssText =
-    'margin:auto;width:min(28rem,calc(100vw - 3rem));padding:2.5rem;text-align:center;color:#dce4e7;background:#080d10f2;border:1px solid #42645e;font:16px/1.6 Inter,Arial,sans-serif';
   const title = document.createElement('h1');
   title.id = `${id}-title`;
-  title.textContent = heading;
-  title.style.cssText = 'font-size:1.5rem;font-weight:600;letter-spacing:.12em';
+  title.append(...heading);
   panel.setAttribute('aria-labelledby', title.id);
   // Esc must not dismiss the only way into (or back into) a session.
   panel.setAttribute('closedby', 'none');
@@ -29,27 +39,155 @@ function startDialog(id: string, heading: string): HTMLDialogElement {
   return panel;
 }
 
-function startButton(label: string, action: () => void): HTMLButtonElement {
-  const button = document.createElement('button');
+function startButton(label: string, action: () => void, variant = ''): HTMLButtonElement {
+  const button = el('button', variant ? `start-button ${variant}` : 'start-button', null, label);
   button.type = 'button';
-  button.textContent = label;
-  button.style.cssText =
-    'display:block;width:100%;margin-top:.75rem;padding:.8rem;border:1px solid #65b9ab;background:#13231f;color:#e2eee9;font:inherit;letter-spacing:.12em;cursor:pointer';
   button.onclick = action;
   return button;
 }
 
-/** Map selection lives outside the game session so it needs no world or GPU device. */
+/** The few keys a first run needs; Settings has the full reference. */
+const BASIC_CONTROLS: readonly [label: string, actions: readonly ActionId[]][] = [
+  ['Move', ['forward', 'left', 'back', 'right']],
+  ['Fire', ['fire']],
+  ['Aim', ['ads']],
+  ['Reload', ['reload']],
+  ['Interact', ['use']],
+  ['Pause', ['pause']],
+];
+
+function basicControls(): HTMLElement {
+  const list = el('p', 'start-controls');
+  for (const [label, actions] of BASIC_CONTROLS) {
+    const item = el('span');
+    item.append(el('kbd', null, null, actions.map(bindingLabel).join('')), label);
+    list.append(item);
+  }
+  return list;
+}
+
+/** Saved volumes, edited without an audio graph; the next session loads them. */
+function savedVolumes(): VolumeControl {
+  const volumes = loadVolumes();
+  return {
+    volumes,
+    setVolume(key, percent): void {
+      storeVolume(volumes, key, percent);
+    },
+    saveVolume(key): void {
+      saveVolume(volumes, key);
+    },
+  };
+}
+
+function settingsHost(): HTMLElement {
+  // The shared menu styles and --k scale are scoped to the HUD root.
+  return el('div', 'ow-hud', document.body);
+}
+
+/** The pause menu's settings pages before a session: they edit saved settings,
+ * which the next session loads at boot. */
+class StartSettings extends SettingsMenu {
+  // Loaded on each show(): a session may have changed them from its pause menu.
+  private saved!: Preferences;
+  private audio!: VolumeControl;
+
+  constructor(private readonly host = settingsHost()) {
+    super(host, {
+      id: 'start-settings',
+      title: 'SETTINGS',
+      label: 'Settings',
+    });
+    const back = el('button', 'ow-btn primary', this.rail, 'Back');
+    back.type = 'button';
+    back.autofocus = true;
+    back.addEventListener('click', (): void => this.root.close());
+    setStyle(this.root, 'opacity', '1');
+    setStyle(this.root, 'display', 'none');
+    this.root.addEventListener('close', (): void => {
+      setStyle(this.root, 'display', 'none');
+      removeEventListener('resize', this.rescale);
+    });
+  }
+
+  private rescale = (): void => {
+    this.host.style.setProperty('--k', hudScale(innerWidth, innerHeight).toFixed(4));
+  };
+
+  get prefs(): Preferences {
+    return this.saved;
+  }
+
+  volumeControl(): VolumeControl {
+    return this.audio;
+  }
+
+  show(): void {
+    this.saved = createConfig(loadPreferences());
+    this.audio = savedVolumes();
+    installStyles(); // A session's UI removes them on teardown.
+    this.rescale();
+    addEventListener('resize', this.rescale);
+    this.syncFromConfig();
+    this.selectTab('Gameplay');
+    setStyle(this.root, 'display', '');
+    this.root.showModal();
+  }
+
+  override dispose(): void {
+    this.host.remove();
+  }
+}
+
+/** The landing page: map selection lives outside the game session so it needs no world
+ * or GPU device. */
 export class StartMenu {
-  private panel = startDialog('start-menu', 'Claude of Duty');
+  // A two-line lockup; the heading still reads as one name.
+  private panel = startDialog(
+    'start-menu',
+    el('span', 'start-title-claude', null, 'Claude'),
+    ' ',
+    el('span', 'start-title-sub', null, 'of Duty')
+  );
   private firstChoice: HTMLButtonElement;
+  private settingsButton = startButton(
+    'Settings',
+    (): void => this.openSettings(),
+    'start-secondary'
+  );
+  private settings: StartSettings | null = null;
 
   constructor(select: (map: PlayableMap) => void) {
-    const [firstChoice, ...otherChoices] = PLAYABLE_MAPS.map((map): HTMLButtonElement =>
-      startButton(map.label, (): void => select(map))
-    );
+    const [firstChoice, ...otherChoices] = PLAYABLE_MAPS.map((map): HTMLButtonElement => {
+      const button = startButton(map.label, (): void => select(map), 'start-mode');
+      button.append(el('span', 'start-summary', null, map.summary));
+      return button;
+    });
     this.firstChoice = firstChoice;
-    this.panel.append(firstChoice, ...otherChoices);
+    const github = el('a', 'start-github', null, 'GitHub');
+    github.href = REPO_URL;
+    github.target = '_blank';
+    github.rel = 'noopener';
+    github.setAttribute('aria-label', 'View source on GitHub');
+    const menu = el('nav', 'start-modes');
+    menu.append(firstChoice, ...otherChoices, this.settingsButton);
+    // Like a game menu, the pointer moves the single selection instead of adding a second highlight.
+    menu.onpointerover = (event): void => {
+      if (event.target instanceof Element)
+        event.target.closest('button')?.focus({ preventScroll: true });
+    };
+    // Keys reveal the focused entry; moving the pointer goes back to hover-only highlighting.
+    this.panel.addEventListener('keydown', (): void => this.panel.setAttribute('data-keys', ''));
+    this.panel.onpointermove = (): void => this.panel.removeAttribute('data-keys');
+    this.panel.append(menu, basicControls(), github);
+  }
+
+  openSettings(): void {
+    if (!this.settings) {
+      this.settings = new StartSettings();
+      this.settings.root.addEventListener('close', (): void => this.settingsButton.focus());
+    }
+    this.settings.show();
   }
 
   show(): void {
@@ -62,6 +200,7 @@ export class StartMenu {
   }
 
   dispose(): void {
+    this.settings?.dispose();
     this.panel.remove();
   }
 }
@@ -87,24 +226,22 @@ export class StartGate {
   ) {
     this.engine = engine;
     this.panel = startDialog('run-start', map.label);
+    this.panel.prepend(el('p', 'run-start-kicker', null, 'Briefing'));
     this.status.setAttribute('role', 'status');
     this.status.setAttribute('aria-live', 'polite');
-    this.status.style.cssText = 'margin:1.25rem 0;color:#aabdc3';
+    this.status.className = 'run-start-status';
     this.panel.append(this.status);
-    if (map.nightHour !== undefined) this.addTimeChoice(map.nightHour);
+    if (map.timeChoices) this.addTimeChoice(map.timeChoices);
     this.panel.append(this.button);
     this.capture = new MouseCapture(engine, this.queueActivation, this.lockDenied);
     this.offError = engine.events.on('engine:error', (): void => this.end());
     this.suspend();
   }
 
-  private addTimeChoice(nightHour: number): void {
+  private addTimeChoice(choices: NonNullable<PlayableMap['timeChoices']>): void {
     const group = el('fieldset', 'range-time', this.panel);
     el('legend', null, group, 'Time of day');
-    for (const [label, hour] of [
-      ['Day', CLOCK.startHour],
-      ['Night', nightHour],
-    ] as const) {
+    for (const [label, hour] of [['Day', CLOCK.startHour] as const, ...choices]) {
       const choice = el('label', null, group);
       const radio = el('input', null, choice);
       radio.type = 'radio';
@@ -184,6 +321,7 @@ export class StartGate {
       this.engine.ctx.get('player').setControlEnabled(true);
       this.waiting = false;
       this.panel.close();
+      recordGameEvent('game_started');
     });
   };
 

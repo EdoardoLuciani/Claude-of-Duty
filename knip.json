@@ -1,6 +1,7 @@
 {
   "entry": [
     "src/bootstrap.ts",
+    "functions/**/*.ts",
     "tools/*.ts",
     "tools/blender/*/{hand-reference,cook}.ts",
     "build/*.ts",
@@ -8,5 +9,5 @@
     "tests/e2e/*.ts",
     "tests/**/*.test.ts"
   ],
-  "project": ["src/**/*.ts", "tools/**/*.ts", "build/**/*.ts", "tests/**/*.ts"]
+  "project": ["src/**/*.ts", "functions/**/*.ts", "tools/**/*.ts", "build/**/*.ts", "tests/**/*.ts"]
 }

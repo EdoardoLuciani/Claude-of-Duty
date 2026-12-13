@@ -1,52 +1,54 @@
 # Claude of Duty
 
-**[Play Claude of Duty in your browser](https://claudeofduty.dev/)**
-
 **The streets are quiet. They won't stay that way.**
 
-Claude of Duty is a first-person survival shooter. Scout the market district before the first
-wave, then hold out as enemy waves grow larger. Spend the credits you earn between waves on
-supplies, new weapons, and attachments. Each weapon can carry either the TOR Mini laser
-or the TLR RM 1 flashlight/laser combo. Each combo remembers its flashlight switch;
-putting the weapon away hides the beam without changing the switch. Or choose
-**Training Grounds** to try a build for free.
+**[▶ Play free in your browser](https://claudeofduty.dev/)**: no download, no account.
 
-Every player weapon except the P320 Full-Size can fit the M4-72 Brake. It reduces upward kick at
-the cost of slower aiming and keeps the normal shot sound. Preview the fitted model and compare
-handling in the market before confirming. Long guns can also fit the DD Vertical or AFG-2.
-Both reduce recoil at the cost of slower aiming; the AFG-2 has a smaller effect on both.
-Choose **None** to remove either grip without
-changing the optic, muzzle device, or light/laser module.
+![Enemy soldiers firing from doorways in a narrow alley, seen over an MCX with an ACOG and suppressor](docs/screenshots/firefight-2k.webp)
 
-![First-person view of the player firing a rifle down a sunlit market street](docs/screenshots/market-firefight.webp)
+A tactical first-person survival shooter that runs entirely in your browser. Scout a
+sun-baked market district, dig in, and hold out against squads that grow with every wave.
+The sun sets while you fight. Survive into the night and the streets go dark, apart from
+streetlights, muzzle flashes and whatever you light yourself.
 
-| The streets after dark                                                                                    | Build your loadout                                                                                              |
-| --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| ![The market district at night, with warm streetlights and dark alleys](docs/screenshots/after-dark.webp) | ![A rifle with an optic, suppressor, and laser shown in the market's 3D preview](docs/screenshots/loadout.webp) |
+| Night falls, grenades don't care                                                                                                            | Clear rooms by the beam of your weapon light                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| ![A rooftop view of a grenade fireball lighting up the market at night, over an MPX with a red dot](docs/screenshots/night-grenade-2k.webp) | ![An M4 with a holographic sight and weapon light throwing a beam across a dark doorway at night](docs/screenshots/weapon-light-2k.webp) |
 
-## How to play
+## What's in the box
 
-Use an up-to-date desktop browser and device with **WebGPU** support. No installation is needed.
-Choose **Survival** or **Training Grounds** from the Start menu. Once the level loads, click
-**Start** to capture your mouse. If capture is denied, click **Retry Start**. The **Start** and
-**Resume** buttons also request fullscreen with keyboard lock where supported; fullscreen is not
-required to play.
+- **Enemies that fight as a team.** Squads share contact reports, peek from cover, call out
+  reloads and grenades, and send a flanker around you while the rest keep you pinned.
+- **Gunplay with weight.** Rounds have travel time and punch through thin cover. Recoil, sway
+  and aim speed change with every part you fit. Spent cases fly, impacts kick up dust and
+  sparks, and bodies fall as ragdolls.
+- **Seven weapons, endless builds.** Earn credits from kills and intel caches and spend them
+  between waves. Pick from the P320, M-590 shotgun, M4A1, MCX VIRTUS, SIG MPX, EVOLYS-7.62
+  LMG and AX-338 sniper. Then add optics, suppressors, brakes, foregrips, lasers and weapon
+  lights, and inspect every build in 3D before you pay.
+- **Call in the big one.** Pick up the field radio and order a carpet-bombing run on the
+  street ahead. Then hope you're not standing under it.
+- **Move like a soldier.** Sprint, slide, vault, climb ladders, lean around corners and go
+  prone. Bandage wounds mid-fight and buy armour plates between waves.
+- **Light that behaves.** A physically based sky, volumetric fog and a clock that runs from
+  late afternoon into night. Recorded weapon audio echoes off the walls and is muffled by them.
 
-In the Training briefing, choose **Day** or **Night** to preview the range before starting. The selected time stays fixed. At night the firing line and ladder have work lights; the distant targets are unlit.
+## Two ways to play
 
-At the Training Grounds firing line, press **T** to open the Supply Market at the
-issue counter. Unlimited training credits buy builds, supplies and strike charges at normal market
-prices; you can also clear all impact marks. The marked firing lanes run straight ahead from the
-pavilion. In the yard on the left, vault the start hurdle to begin a parkour circuit; an on-screen
-prompt shows each next move, and vaulting the hurdle again restarts it. The grenade bay is on the
-right: hold and release the left button for a long throw or the right for a short one. With the
-field radio equipped, press **Enter** to request the selected strike. Grenades and bombing runs can
-wound or kill you here just as in Survival; after a lethal hit, choose **New Game** to return to the
-firing line.
+**Survival.** You start with a rifle, a sidearm and no credits. Waves get bigger, the clock
+keeps running, and death ends the run. How long can you hold?
 
-Use **Esc → Return to Start Menu** to choose another session without reloading. Look sensitivity,
-field of view, invert Y, and firing shake carry over; range builds and charges never carry over to
-Survival.
+**Training Grounds.** A firing range with unlimited credits. Try any build on marked lanes,
+run the parkour circuit, practise throws in the grenade bay, and call strikes on the range.
+Choose day, dusk or full night before you start.
+
+## Get in
+
+Open **[claudeofduty.dev](https://claudeofduty.dev/)** in an up-to-date desktop browser with
+**WebGPU** support.
+Pick a mode, click **Start** and the game captures your mouse. Graphics, controls and
+volume live in **Settings**, and on your first visit the game suggests a preset for your GPU.
+If you need more frame rate, lower **World Resolution** in the pause menu.
 
 | Controls                  | Action                                  |
 | ------------------------- | --------------------------------------- |
@@ -56,20 +58,20 @@ Survival.
 | Left / right mouse button | Fire / hold to aim                      |
 | R, 1 / 2                  | Reload, switch weapons                  |
 | Hold T, hold H            | Collect ammo or intel, bandage          |
-| G, X                      | Equip grenade, equip field radio        |
+| G, X, Enter               | Grenade, field radio, call strike       |
 | F, L                      | Toggle mounted flashlight, toggle laser |
 | Esc                       | Pause or close the market               |
 
-Open **Esc → Controls** for the full reference. If you die, choose **New Game** to try again.
+The full reference is under **Esc → Controls**.
 
-The ammo HUD shows approximate fill for
-loaded and spare ammo. Reloading selects the fullest spare magazine or belt even if it holds less
-than the one in use, and keeps the old one if it still has rounds. The tube-fed shotgun loads
-shells individually from spare bundles. A field ammo box gives the equipped weapon one full spare
-and replaces its emptiest spare if no slots are free. The pickup prompt tells you when it will
-replace a spare. The market refills all owned weapons' spare stock to capacity.
+## Built from scratch for the web
 
-## Run locally
+Everything runs locally in the browser on Three.js and WebGPU, with no game engine and no
+plugins. The city, the weapons and the soldiers are generated or modelled in this
+repository and baked offline with Blender. Read [ARCHITECTURE.md](ARCHITECTURE.md) for how
+the engine fits together.
+
+### Run it yourself
 
 Install the Bun version in [`package.json`](package.json), **Blender 5.3.0** and
 [**gltfpack 1.3 with BasisU support**](build/README.md). The first build generates assets
@@ -81,15 +83,13 @@ bun run dev    # http://127.0.0.1:5173/
 bun run verify # contributor checks; no Blender bake required
 ```
 
-Run only one asset-producing command at a time per worktree. Let builds, tests, and manual
-exports finish before starting another. The dev server only generates assets at startup;
-once it is serving, it can stay open. Use separate worktrees for concurrent builds.
+Run only one asset-producing command at a time per worktree. The dev server generates assets
+only at startup, so it can stay open while you work. For a static build, run `bun run build`
+and serve `dist/` over HTTP locally or HTTPS online.
 
-For a static build, run `bun run build` and serve `dist/` over HTTP locally or HTTPS online.
-The **Build playable artifact** workflow deploys `main` to Cloudflare Pages, keeps the latest
-`develop` at [dev.claudeofduty.dev](https://dev.claudeofduty.dev/), and gives each
-same-repository PR a preview deployment, linked from the PR. Run manually, it builds a
-downloadable copy without publishing.
+`main` deploys to [claudeofduty.dev](https://claudeofduty.dev/), `develop` to
+[dev.claudeofduty.dev](https://dev.claudeofduty.dev/), and each same-repository PR gets a
+preview link.
 
 [Contributor guide](AGENTS.md) · [Engine architecture](ARCHITECTURE.md) ·
 [Asset and map editing](docs/assets.md)

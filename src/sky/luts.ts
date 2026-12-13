@@ -1,4 +1,3 @@
-import type { Texture } from 'three';
 import type { Vector2, Vector3 } from 'three';
 import type { FnNode } from 'three/src/nodes/tsl/TSLCore.js';
 import {
@@ -62,10 +61,6 @@ interface SkyLutShared {
   uSunAltitude: Node<'float'>;
   uMoonAltitude: Node<'float'>;
   uMoonRelAz: Node<'float'>;
-  transmittanceTex?: Texture;
-  multiScatterTex?: Texture;
-  skyViewTex?: Texture;
-  ambientTex?: Texture;
 }
 interface NamedLoopSpec {
   start: Node<'int'>;
@@ -94,7 +89,8 @@ const transmittanceNode = (
 ): FnNode<[Vector2 | Node<'vec2'>], Node<'vec3'>> =>
   Fn<[Node<'vec2'>], Node<'vec3'>>(([vUv]): VarNode<'vec3', ConstNode<'vec3', Vector3>> => {
     const mu = vUv.x.mul(2).sub(1);
-    const h = mix(SK_GROUND_R, SK_TOP_R, vUv.y);
+    // Quadratic height resolves the dense lower atmosphere without a larger LUT.
+    const h = mix(SK_GROUND_R, SK_TOP_R, vUv.y.mul(vUv.y));
     const pos = vec3(0, h, 0);
     const dir = vec3(sqrt(max(0, float(1).sub(mu.mul(mu)))), mu, 0);
     const result = vec3(0).toVar();
@@ -228,21 +224,19 @@ const ambientNode = (
     const sunDir = vec3(0, sin(uSunAltitude), cos(uSunAltitude).negate());
     const horizonBand = vUv.x.greaterThan(0.5);
     const sum = vec3(0).toVar();
-    const wsum = float(0).toVar();
 
     Loop(AMBIENT_TAPS, ({ i }): void => {
-      // Fibonacci hemisphere.
+      // Golden-angle azimuth. The upper sample PDF already includes cosθ/π;
+      // the horizon band samples uniformly in solid angle. Both estimate mean radiance.
       const fi = i.toFloat().add(0.5).div(AMBIENT_TAPS);
       const phi = i.toFloat().mul(2.39996323);
       const ct = horizonBand.select(mix(-0.12, 0.35, fi), sqrt(float(1).sub(fi)));
       const st = sqrt(max(0, float(1).sub(ct.mul(ct))));
       const d = vec3(st.mul(cos(phi)), ct, st.mul(sin(phi)));
-      const w = horizonBand.select(float(1), max(0, ct));
-      sum.addAssign(skSkyView(d, sunDir).mul(w));
-      wsum.addAssign(w);
+      sum.addAssign(skSkyView(d, sunDir));
     });
 
-    return sum.div(max(wsum, 1e-4));
+    return sum.div(AMBIENT_TAPS);
   });
 
 export class SkyLuts {
@@ -265,11 +259,6 @@ export class SkyLuts {
     this.shared = shared;
 
     this.skyViewRt.texture.wrapS = RepeatWrapping;
-
-    shared.transmittanceTex = this.transmittanceRt.texture;
-    shared.multiScatterTex = this.multiScatterRt.texture;
-    shared.skyViewTex = this.skyViewRt.texture;
-    shared.ambientTex = this.ambientRt.texture;
   }
 
   /** Create the bake materials once the bound lookups exist. */

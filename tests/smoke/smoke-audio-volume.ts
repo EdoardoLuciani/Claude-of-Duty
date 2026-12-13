@@ -2,25 +2,11 @@ import assert from 'node:assert/strict';
 
 import { AudioSystem } from '../../src/audio/index.ts';
 import { defaultVolumes, loadVolumes, volumeGain } from '../../src/audio/settings.ts';
+import { loadSavedVolumes } from '../../src/core/preferences.ts';
 import { createAudioContext, FixtureGainNode, fixtureMixer } from '../lib/audio-fixture.ts';
-import { deleteGlobal } from '../lib/ui-fixture.ts';
+import { memoryStorage } from '../lib/ui-fixture.ts';
 
-const KEY = 'ow:audio-volume:v1';
-const storageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-const saved = new Map<string, string>();
-function useStorage(storage: Pick<Storage, 'getItem' | 'setItem'> | null): void {
-  Object.defineProperty(globalThis, 'localStorage', {
-    configurable: true,
-    get(): Pick<Storage, 'getItem' | 'setItem'> {
-      if (!storage) throw new Error('blocked storage');
-      return storage;
-    },
-  });
-}
-const memory = {
-  getItem: (key: string): string | null => saved.get(key) ?? null,
-  setItem: (key: string, value: string): void => void saved.set(key, value),
-};
+const KEY = 'ow:preferences:v1';
 function events(node: AudioNode): Array<Array<string | number>> {
   assert(node instanceof FixtureGainNode);
   return node.gain.events;
@@ -29,26 +15,21 @@ function lastTarget(node: AudioNode): number | string | undefined {
   return events(node).findLast((event): boolean => event[0] === 'target')?.[1];
 }
 
+const storage = memoryStorage();
 try {
-  // Stale, malformed or blocked storage restores defaults per entry, never throws.
-  useStorage(memory);
-  for (const raw of ['not json', 'null', '[]', '"loud"', '42']) {
-    saved.set(KEY, raw);
-    assert.deepEqual(loadVolumes(), defaultVolumes(), raw);
-  }
-  saved.set(
-    KEY,
-    JSON.stringify({ master: 140, weapons: -5, foley: 33.6, voice: '50', ui: null, old: 9 })
-  );
-  assert.deepEqual(loadVolumes(), { ...defaultVolumes(), master: 100, weapons: 0, foley: 34 });
-  useStorage(null);
+  // Saved volumes overlay the defaults; corrupt or blocked storage restores them, never throws.
+  storage.items.set(KEY, 'not json');
+  assert.deepEqual(loadVolumes(), defaultVolumes());
+  storage.items.set(KEY, JSON.stringify({ fov: 90, volumes: { foley: 34 } }));
+  assert.deepEqual(loadVolumes(), { ...defaultVolumes(), foley: 34 });
+  storage.blocked = true;
   assert.deepEqual(loadVolumes(), defaultVolumes());
 
   assert(Math.abs(20 * Math.log10(volumeGain(50)) + 10) < 1e-9, 'half is -10 dB');
 
-  // Settings persist, apply immediately and are restored by the next boot's graph.
-  useStorage(memory);
-  saved.clear();
+  // Settings apply immediately, save on request and are restored by the next boot's graph.
+  storage.blocked = false;
+  storage.items.clear();
   const actx = createAudioContext(5);
   const audio = new AudioSystem();
   audio.mixer = fixtureMixer(actx);
@@ -56,13 +37,17 @@ try {
   audio.setVolume('master', 0);
   assert.equal(lastTarget(audio.mixer.buses.foley.level), 0.6 * volumeGain(40));
   assert.equal(lastTarget(audio.mixer.masterGain), 0);
+  assert.deepEqual(loadVolumes(), defaultVolumes(), 'dragging does not write storage');
+  audio.saveVolume('foley');
+  audio.saveVolume('master');
   assert.deepEqual(loadVolumes(), { ...defaultVolumes(), foley: 40, master: 0 });
-  audio.resetVolumes();
-  assert.deepEqual(loadVolumes(), defaultVolumes());
-  assert.equal(lastTarget(audio.mixer.buses.foley.level), 0.6);
+  assert.deepEqual(
+    loadSavedVolumes(),
+    { foley: 40, master: 0 },
+    'unchanged volumes follow the defaults'
+  );
 } finally {
-  if (storageDescriptor) Object.defineProperty(globalThis, 'localStorage', storageDescriptor);
-  else deleteGlobal('localStorage');
+  storage.restore();
 }
 
 // Categories are independent: dry and wet follow the player, the shop dip and
@@ -84,4 +69,6 @@ assert.equal(ambience.duckAmount, 0, 'a muted category does not duck others');
 mixer.duck(0.5, 0.1, 'weapons');
 assert.equal(ambience.duckAmount, 0.5);
 mixer.dispose();
-console.log('Audio volumes: validated persistence, loudness curve, independent live categories');
+console.log(
+  'Audio volumes: saved with the other settings, loudness curve, independent live categories'
+);

@@ -8,6 +8,7 @@ import { PhysicsSystem } from '../../src/physics/index.ts';
 import { LAYER } from '../../src/physics/surfaces.ts';
 import { CameraRig } from '../../src/player/camera.ts';
 import type { RenderSystem } from '../../src/render/index-webgpu.ts';
+import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
 import {
   BASE_ATTACHMENTS,
   isAttachmentConfig,
@@ -601,7 +602,9 @@ assert.throws(
   const materials = new ReticleMaterials();
   const viewmodel = new Viewmodel(
     createTestContext({
-      providers: { render: fixture<RenderSystem>({ screenSize: { width: 1920, height: 1080 } }) },
+      providers: {
+        render: fixture<RenderSystem>({ screenSize: { width: 1920, height: 1080 }, cameraGain: 4 }),
+      },
     }),
     materials
   );
@@ -697,6 +700,7 @@ assert.throws(
     assert.equal(weaponScene.visible, false, 'mounted scope hides the gun at full ADS');
     assert.equal(viewmodel.maskUniforms.uSniper.value, optic === 'scope' ? 1 : 0);
     assert.equal(viewmodel.reticleUniforms.uChevron.value, optic === 'acog' ? 1 : 0);
+    if (optic === 'acog') assert.equal(viewmodel.reticleUniforms.uReticleGain.value, 0.25);
     const mount = entry.slotGroups.optic;
     const liveOptic = entry.mountedOptic;
     assert.throws((): void => configureWeaponAttachments(entry, config, {}), /unavailable/);
@@ -948,6 +952,9 @@ assert.throws(
   assert(light.position.distanceTo(new THREE.Vector3(3.4, 1.8, 0.5)) < 1e-8);
   assert(light.target.position.distanceTo(new THREE.Vector3(2.4, 1.8, 0.5)) < 1e-8);
   assert(light.intensity > 0 && light.shadow.needsUpdate);
+  const { r, g, b } = light.color;
+  const peakCd = (0.2126 * r + 0.7152 * g + 0.0722 * b) * light.intensity * SCENE_LUX;
+  assert.ok(Math.abs(peakCd - 4250) < 1, 'warm tint preserves the rated on-axis intensity');
   const raycastAny = physics.raycastAny.bind(physics);
   physics.raycastAny = (): boolean => true;
   flashlight.update(camera, viewCamera, emitter, physics);

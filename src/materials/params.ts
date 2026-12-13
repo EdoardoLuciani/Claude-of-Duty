@@ -16,11 +16,10 @@ export const DEFAULT_PARAMS: SurfaceParams = {
   macro: [0.045, 0.35, 0.1, 0.35],
   macroBig: [1, 0, 0.03, 0], // contrast, amplitude, world scale, reserved
   patch: [0, 2.6, 0.12, -0.08], // coverage, cell m, tint delta, rough delta
-  cloth: [0, 1, 0, 0], // light transmission, underside, fold, reserved
+  cloth: [0, 0], // peak diffuse transmittance, fold
   macroRelief: 0,
   detile: 0,
   weather: [0.35, 0.3, 0.55, 0.4], // dust, rain, splash, cavity
-  groundY: 0,
   wear: [0.5, 0.7, 0.5, 0], // vertex R/G/B, reserved
   // Non-metal substrates must never acquire a metallic wear layer by default.
   wearMaterial: [0.42, 0.0, 0, 0.5],

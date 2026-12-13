@@ -3,7 +3,6 @@ import type { Renderer } from 'three/webgpu';
 
 import { clamp01 } from '../core/math.ts';
 import type { AmmoState } from './ammo.ts';
-import type { Crosshair } from './crosshair.ts';
 import type { HealthFx, HealthState } from './health.ts';
 import { PixiAmmoView, AMMO_WIDTH, AMMO_HEIGHT } from './pixi-ammo-view.ts';
 import { PixiCombat } from './pixi-combat.ts';
@@ -37,18 +36,12 @@ export class PixiHud {
   readonly ammo = new PixiAmmoView();
   readonly minimap = new PixiMinimap();
   readonly vitals = new Container();
-  readonly reticle = new Container();
   private hp = text('100', 14, 62, HUD_TYPE.value);
   private maxHp = text('/100', 102, 62, HUD_TYPE.secondary, 0xa9bac5);
   private hpFill = new Graphics().rect(0, 0, 168, 4).fill(0xffffff);
   private armour = new Container();
   private armourFill = new Graphics().rect(0, 0, 168, 4).fill(0x79d2ff);
   private armourText = text('ARMOUR', 14, 88, HUD_TYPE.label, 0x79d2ff);
-  private blades: Graphics[] = [];
-  private dot = new Graphics()
-    .circle(0, 0, 1.1)
-    .fill(0xffffff)
-    .stroke({ color: 0x080c10, width: 1 });
   private restoreAdapter: () => void = (): void => {};
   private readonly glyphs: BitmapFont[] = [];
   private disposed = false;
@@ -95,7 +88,7 @@ export class PixiHud {
     this.canvas.setAttribute('role', 'img');
     this.canvas.setAttribute(
       'aria-label',
-      'Gameplay HUD: ammo, health, crosshair, minimap, injury, compass, combat feedback, equipment, FPS and messages'
+      'Gameplay HUD: ammo, health, minimap, injury, compass, combat feedback, equipment, FPS and messages'
     );
     this.canvas.style.cssText = 'position:absolute;inset:0;pointer-events:none;visibility:hidden';
     this.stage.eventMode = 'none';
@@ -105,7 +98,6 @@ export class PixiHud {
     this.chrome.addChild(this.ammo.stage, this.vitals, this.minimap.stage);
     this.chrome.addChild(
       this.combat.arcs,
-      this.reticle,
       this.combat.hits,
       this.compass.stage,
       this.combat.equipment,
@@ -126,15 +118,6 @@ export class PixiHud {
       this.armourFill
     );
     this.armourFill.position.set(14, 104);
-    for (let i = 0; i < 4; i++) {
-      const blade = new Graphics()
-        .rect(-0.8, -4, 1.6, 8)
-        .fill(0xffffff)
-        .stroke({ color: 0x080c10, width: 1 });
-      this.blades.push(blade);
-      this.reticle.addChild(blade);
-    }
-    this.reticle.addChild(this.dot);
   }
 
   resize(w: number, h: number, k: number): void {
@@ -151,9 +134,8 @@ export class PixiHud {
     this.ammo.stage.position.set(w / k - 26 - AMMO_WIDTH, h / k - 26 - AMMO_HEIGHT);
     this.vitals.position.set(26, h / k - 26 - 112);
     this.minimap.stage.position.set(26, 26 * 0.8);
-    this.reticle.position.set(w / k / 2, h / k / 2);
-    this.combat.hits.position.copyFrom(this.reticle.position);
-    this.combat.arcs.position.copyFrom(this.reticle.position);
+    this.combat.hits.position.set(w / k / 2, h / k / 2);
+    this.combat.arcs.position.copyFrom(this.combat.hits.position);
     this.compass.stage.position.set(w / k / 2 - 235, 26 * 0.7);
     this.combat.equipment.position.set(w / k - 40, h / k - 170);
     this.combat.fps.position.set(w / k - 26, 4 / k);
@@ -172,7 +154,6 @@ export class PixiHud {
     dt: number,
     s: AmmoState & HealthState,
     health: HealthFx,
-    crosshair: Crosshair,
     mapState: MinimapState,
     opacity: number,
     models: CombatModels & FeedbackModels
@@ -231,36 +212,6 @@ export class PixiHud {
     this.armour.visible = armourVisible;
     this.armourFill.scale.x = armourFill;
     this.armourFill.tint = plateTint;
-    const reticleVisible = crosshair.visible >= 0.004;
-    if (this.reticle.visible !== reticleVisible) this.dirty = true;
-    this.reticle.visible = reticleVisible;
-    if (reticleVisible) {
-      const gap = Math.round((crosshair.gap / crosshair.k) * 1000) / 1000,
-        length = Math.round(crosshair.bladeLength * 10000) / 10000,
-        bladeAlpha = Math.round(crosshair.bladeAlpha * 1000) / 1000,
-        dotScale = Math.round(crosshair.dotScale * 10000) / 10000,
-        dotAlpha = Math.round(crosshair.dotAlpha * 1000) / 1000;
-      for (let i = 0; i < this.blades.length; i++) {
-        const blade = this.blades[i],
-          angle = (i * Math.PI) / 2,
-          x = Math.sin(angle) * gap,
-          y = -Math.cos(angle) * gap;
-        if (
-          blade.x !== x ||
-          blade.y !== y ||
-          blade.scale.y !== length ||
-          blade.alpha !== bladeAlpha
-        )
-          this.dirty = true;
-        blade.position.set(x, y);
-        blade.rotation = angle;
-        blade.scale.y = length;
-        blade.alpha = bladeAlpha;
-      }
-      if (this.dot.scale.x !== dotScale || this.dot.alpha !== dotAlpha) this.dirty = true;
-      this.dot.scale.set(dotScale);
-      this.dot.alpha = dotAlpha;
-    }
     this.dirty = this.minimap.update(mapState) || this.ammo.dirty || this.dirty;
     // Controllers still advance every frame. Draw only when their presentation
     // changes, including during gameplay; time alone is not a visual change.

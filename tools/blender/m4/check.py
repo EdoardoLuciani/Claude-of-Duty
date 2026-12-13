@@ -216,8 +216,8 @@ lo,hi=bounds(pick('Front sight post'));near(hi[0]-lo[0],.0026,.000002);near(hi[1
 lo,hi=bounds(pick('Front sight tip'));near(hi[0]-lo[0],.00262,.000002);near(hi[1]-lo[1],.001401,.000002);near(hi[1],f.y,.000002)
 assert hi[1]-f.y>.0000005,'paint cap coincides with the original metal cap'
 assert attached(pick('Front sight tip'),pick('Front sight post')),'green paint tip is detached'
-paint=bpy.data.materials['12 | neon-green sight paint']
-assert paint.node_tree.nodes.get('Principled BSDF').inputs['Emission Strength'].default_value==2,'approved tip emission changed'
+paint=bpy.data.materials['12 | green sight paint'].node_tree.nodes.get('Principled BSDF')
+assert paint.inputs['Emission Strength'].default_value==0 and not paint.inputs['Emission Color'].is_linked,'passive paint must not emit'
 face=CI@bpy.data.objects['SOCKET_bolt_face'].matrix_world.translation
 crown=CI@bpy.data.objects['SOCKET_barrel_crown'].matrix_world.translation
 near((face-crown).length,.3683,.00001)

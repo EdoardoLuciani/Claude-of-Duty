@@ -5,6 +5,7 @@ import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts'
 import type { EngineEventMap, EngineEventName, EventWeapon } from '../core/events.ts';
 import { clamp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
+import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { Ambience } from './ambience.ts';
 import { loadFxAtlases, P, D } from './atlas.ts';
 import { DecalSystem } from './decals.ts';
@@ -102,7 +103,6 @@ export class FxSystem {
   _debugTick: ((dt: number) => void) | null = null;
   declare stats: { spawned: number; decals: number; live: number };
   declare _sunFactor: number;
-  _sunW: { x: number; y: number; z: number } = { x: 0, y: 1, z: 0 };
   declare _suppressDecals: boolean;
   _warmScene: THREE.Scene | null = null;
   static readonly id = 'fx';
@@ -184,7 +184,6 @@ export class FxSystem {
     });
 
     this.lights = new LightPool(ctx.scene, 4);
-    if (this.render?.addLight) this.lights.register(this.render);
 
     this.shells = new ShellSystem(this, await loadSpentHullGeometry());
     ctx.scene.add(this.shells.mesh, this.shells.hullMesh);
@@ -288,11 +287,7 @@ export class FxSystem {
     this.ctx.viewScene.add(this.viewLit.mesh);
     // viewScene cannot see world punctual lights. Keep its two pooled lights
     // attached and dark between shots so native lighting identities stay stable.
-    if (!this.viewLights) {
-      this.viewLights = new LightPool(this.ctx.viewScene, 2);
-      // NOT registered with render.addLight: that budgets/culls against world
-      // positions, and these live in view space.
-    }
+    this.viewLights ??= new LightPool(this.ctx.viewScene, 2);
   }
 
   /** Does viewScene already draw something of its own (i.e. is there a weapon)? */
@@ -352,16 +347,11 @@ export class FxSystem {
     return this.hazeSys.stageWarmup();
   }
 
-  /** View-scene spill tracks the viewmodel key for consistent relative brightness.
-   * Inverse-square falloff gives a bright crown and a softer wash toward the magwell.
-   */
-  viewFlash(x: number, y: number, z: number, r: number, g: number, b: number, strength = 1): void {
+  /** The view light uses the world spill's peak with a short, weapon-local cutoff. */
+  viewFlash(x: number, y: number, z: number, r: number, g: number, b: number, peak: number): void {
     this._attachView();
     const pool = this.viewLights;
     if (!pool) return;
-    const key = this.render?.viewLightLevel ?? this.render?.viewSun.intensity ?? 2.5;
-    // Peak candela per key unit, before the muzzle's exposure carried in `strength`.
-    const peak = key * 0.4 * clamp(strength, 0, 2.2);
     // Lift 4 cm off the bore: an on-axis source grazes the receiver (N.L ~0.15).
     pool.flash(x, y + 0.04, z, r, g, b, peak, VIEW_FLASH_TIME, VIEW_FLASH_DECAY, 1.6, 2);
   }
@@ -579,17 +569,10 @@ export class FxSystem {
 
   /** World-space sun direction for recipe-level cluster self-shadowing: sub-puffs
    * thrown away from the light start darker. Per-sprite lighting alone gives every
-   * sub-puff the same treatment. Falls back to up until sky is available.
+   * sub-puff the same treatment.
    */
   sunWorld(): { x: number; y: number; z: number } {
-    const d = this.render?.sunDir;
-    const o = this._sunW;
-    if (d) {
-      o.x = d.x;
-      o.y = d.y;
-      o.z = d.z;
-    }
-    return o;
+    return this.ctx.get('sky').keyDirection;
   }
 
   /** Refraction sprite (hot gas, shimmer). */
@@ -765,30 +748,18 @@ export class FxSystem {
   }
 
   _syncLighting(ctx: FxContext): void {
-    const r = this.render;
-    const cam = ctx.camera;
-    // Sun direction and colour come from whatever light the renderer decided is
-    // the sun, so smoke is lit by the same key as the world.
-    // Render-owned light proxies synchronize at draw time. FX updates earlier:
-    // read the authored key now, not the previous draw's intensity (which would
-    // change emitted mote data during clock changes and capture setup).
-    const sun = ctx.peek('sky')?.keyLight ?? r?.activeSun;
-    if (r?.sunDir) {
-      this._sunView.copy(r.sunDir).transformDirection(cam.matrixWorldInverse).normalize();
-    }
-    let sunI = 4.3;
-    if (sun) {
-      sunI = sun.intensity;
-      this._sunCol.set(sun.color.r * sunI, sun.color.g * sunI, sun.color.b * sunI);
-    }
-    this._sunFactor = clamp(sunI / 4.3, 0, 1.6);
+    const { keyLight, keyDirection } = ctx.get('sky');
+    this._sunView.copy(keyDirection).transformDirection(ctx.camera.matrixWorldInverse).normalize();
+    const { color, intensity: sunI } = keyLight;
+    this._sunCol.set(color.r * sunI, color.g * sunI, color.b * sunI);
+    this._sunFactor = clamp(sunI / (107500 / SCENE_LUX), 0, 1.6);
 
     // Clear-sky irradiance is roughly a fifth of direct sun, blue above and
     // bounced-warm below.
-    const a = clamp(sunI * 0.22, 0.02, 3.0);
+    const a = Math.min(sunI * 0.22, 75000 / SCENE_LUX);
     this._ambTop.set(a * 0.78, a * 0.92, a * 1.25);
     this._ambBot.set(a * 0.5, a * 0.44, a * 0.38);
-    this._upView.set(0, 1, 0).transformDirection(cam.matrixWorldInverse).normalize();
+    this._upView.set(0, 1, 0).transformDirection(ctx.camera.matrixWorldInverse).normalize();
 
     const fog = ctx.scene.fog;
     if (fog) {
@@ -808,13 +779,11 @@ export class FxSystem {
       const vcam = this.ctx.viewCamera;
       this._pushLighting(this.viewAdd);
       this._pushLighting(this.viewLit);
-      if (r?.sunDir) {
-        this.viewLit.uniforms.uSunDir.value
-          .copy(r.sunDir)
-          .transformDirection(vcam.matrixWorldInverse)
-          .normalize();
-        this.viewAdd.uniforms.uSunDir.value.copy(this.viewLit.uniforms.uSunDir.value);
-      }
+      this.viewLit.uniforms.uSunDir.value
+        .copy(keyDirection)
+        .transformDirection(vcam.matrixWorldInverse)
+        .normalize();
+      this.viewAdd.uniforms.uSunDir.value.copy(this.viewLit.uniforms.uSunDir.value);
       this.viewLit.uniforms.uUpView.value
         .set(0, 1, 0)
         .transformDirection(vcam.matrixWorldInverse)

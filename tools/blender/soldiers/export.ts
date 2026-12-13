@@ -30,6 +30,7 @@ export const SOURCE_INPUTS = Object.freeze([
   'src/core/guards.ts',
   'src/core/model-metadata.ts',
   'tools/lib/export-glb.ts',
+  'tools/lib/model-metadata-parse.ts',
 ]);
 interface SoldierManifest {
   version: number;

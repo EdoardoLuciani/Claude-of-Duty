@@ -4,7 +4,7 @@ import numpy as np
 
 
 def consolidate_finishes(meshes, finish_slots, output, orm, normal):
-    """Keep full-resolution UV0 colour grain; UV1 selects padded finish tiles.
+    """Use corner colors and padded UV1 detail tiles.
 
     Reflectance is exact per-corner linear colour, not an averaged black finish.
     Only the subtle procedural roughness/normal grain is reduced to 248px per
@@ -41,7 +41,7 @@ def consolidate_finishes(meshes, finish_slots, output, orm, normal):
     border = ((pad, pad), (pad, pad))
     for source, slot in finish_slots.items():
         nodes = source.node_tree.nodes
-        colors[source] = tuple(next(n for n in nodes if n.type == 'MIX').inputs[7].default_value)
+        colors[source] = tuple(nodes['Principled BSDF'].inputs['Base Color'].default_value)
         roughness = next(n for n in nodes if n.type == 'MATH').inputs[1].default_value
         strength = next(n for n in nodes if n.type == 'NORMAL_MAP').inputs['Strength'].default_value
         norms = normal_grain.copy()
@@ -67,9 +67,8 @@ def consolidate_finishes(meshes, finish_slots, output, orm, normal):
     nodes, links = result.node_tree.nodes, result.node_tree.links
     p = nodes.get('Principled BSDF')
     p.inputs['Metallic'].default_value = 1
-    mix = next(n for n in nodes if n.type == 'MIX')
     color = nodes.new('ShaderNodeVertexColor'); color.layer_name = 'finish_color'
-    links.new(color.outputs['Color'], mix.inputs[7])
+    links.new(color.outputs['Color'], p.inputs['Base Color'])
     uv = nodes.new('ShaderNodeUVMap'); uv.uv_map = 'finish_uv'
     for node in nodes:
         if node.type == 'TEX_IMAGE' and node.image in (orm, normal):

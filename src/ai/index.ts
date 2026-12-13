@@ -20,9 +20,7 @@ import type { AgentOptions } from './agent.ts';
 import { AttachmentQueries } from './attachment-queries.ts';
 import { GroundShadows } from './grounding.ts';
 import { pickSquadAnchors } from './intent.ts';
-import { createLadderDescriptors } from './ladder.ts';
 import type { LadderDescriptor } from './ladder.ts';
-import { NAV_VERSION } from './nav-format.ts';
 import { SurfaceNav, CoverMap, NAV_PENDING, NAV_CANCELLED } from './nav.ts';
 import { PATH_DEFERRED, type PathCompletion, type PathResult } from './path-result.ts';
 import { RIG } from './rig.ts';
@@ -31,9 +29,8 @@ import { Squad } from './squad.ts';
 import { SoldierMaterialsNode } from './textures-tsl.ts';
 import { COMBAT, GRENADE, OPENING_WAVE_DELAY, SURVIVAL_WAVES } from './tuning.ts';
 
-export type AiVariant = Pick<SoldierRecord, 'geometry' | 'weapon' | 'stats' | 'variant'> & {
+export type AiVariant = Pick<SoldierRecord, 'geometry' | 'weapon' | 'variant'> & {
   material: THREE.Material;
-  parts: null;
 };
 export interface AiStats {
   agents: number;
@@ -222,6 +219,10 @@ export class AiSystem {
   static readonly id = 'ai';
   static readonly deps: SystemId[] = ['physics', 'world', 'models', 'weapons'];
 
+  constructor() {
+    void SurfaceNav.prefetch();
+  }
+
   async init(ctx: EngineContext): Promise<void> {
     this.ctx = ctx;
     this.rng = ctx.rng.fork();
@@ -248,9 +249,7 @@ export class AiSystem {
         `(${this.materials.bakeMs.toFixed(0)}ms texture bake)`
     );
 
-    // Load exported soldiers without consuming gameplay RNG. Validate bone order
-    // and material groups before caching: agents bind their own skeletons by index,
-    // so incompatible or stale assets must fail boot rather than break later spawns.
+    // Load cooked soldier records without consuming gameplay RNG.
     this._loadedVariants = new Map();
     const models = ctx.get('models');
     const variantNames = Object.keys(VARIANTS);
@@ -260,19 +259,8 @@ export class AiSystem {
     for (let i = 0; i < variantNames.length; i++) {
       const name = variantNames[i];
       const rec = loaded[i];
-      this._validateSoldierRecord(name, rec);
       this._loadedVariants.set(name, rec);
       console.info(`[ai] model "${name}" ${rec.stats.triangles | 0} tris loaded from GLB`);
-    }
-    // The albedo budget is only real if it is measured. Print what every camo
-    // bake actually landed on, so a drift out of 0.09-0.32 is visible in the
-    // capture log instead of only in the critic's histogram.
-    for (const k in this.materials.camoStats) {
-      const s = this.materials.camoStats[k];
-      console.info(
-        `[ai] camo ${k}: map mean ${s.mean.toFixed(3)} (was ${s.was.toFixed(3)}) ` +
-          `range ${s.min.toFixed(3)}-${s.max.toFixed(3)} sd ${s.sd.toFixed(3)}`
-      );
     }
 
     // Validate/import navigation and warm character shaders before control is
@@ -419,59 +407,6 @@ export class AiSystem {
     return Math.hypot(px - dx * t, py - dy * t, pz - dz * t);
   }
 
-  /** Validate skin indices against RIG order and GLB groups against finish-slot order.
-   * Reject mismatches at boot with expected/actual details, before spawning actors.
-   */
-  _validateSoldierRecord(name: string, rec: SoldierRecord): void {
-    const problems = [];
-    // rec.name is the JSON METADATA's claimed variant (see models.js), so a
-    // file that belongs to another variant is caught here. Missing values are
-    // reported explicitly rather than as a generic comparison failure.
-    if (rec.name !== name) {
-      problems.push(`metadata variant name is "${rec.name}", expected "${name}"`);
-    }
-    const geo = rec.geometry;
-    // three types getAttribute() as present; loaded metadata may still omit it.
-    if (!geo.hasAttribute('position')) {
-      problems.push('geometry has no position attribute');
-    } else {
-      const pos = geo.getAttribute('position');
-      for (const attr of ['skinIndex', 'skinWeight']) {
-        const a = geo.getAttribute(attr);
-        if (!geo.hasAttribute(attr)) problems.push(`geometry is missing ${attr} (not skinned)`);
-        else if (a.count !== pos.count) {
-          problems.push(`${attr} count ${a.count} != position count ${pos.count}`);
-        }
-      }
-    }
-    if (!Array.isArray(rec.slots) || rec.slots.length !== geo.groups.length) {
-      problems.push(
-        `material slots (${rec.slots.length}) != geometry groups (${geo.groups.length})`
-      );
-    }
-    if (rec.boneNames.length !== RIG.names.length) {
-      problems.push(`skeleton has ${rec.boneNames.length} bones, RIG has ${RIG.names.length}`);
-    } else {
-      for (let i = 0; i < RIG.names.length; i++) {
-        if (rec.boneNames[i] !== RIG.names[i]) {
-          problems.push(
-            `skeleton bone order differs at index ${i}: "${rec.boneNames[i]}" vs RIG "${RIG.names[i]}"\n` +
-              `  GLB: ${rec.boneNames.join(', ')}\n` +
-              `  RIG: ${RIG.names.join(', ')}`
-          );
-          break;
-        }
-      }
-    }
-    if (problems.length) {
-      throw new Error(
-        `[ai] soldier model "${name}" is incompatible with this build:\n - ` +
-          problems.join('\n - ') +
-          '\nRegenerate the assets with: bun tools/export-models.ts'
-      );
-    }
-  }
-
   variant(name: string): AiVariant {
     let v = this._variants.get(name);
     if (!v) {
@@ -488,9 +423,7 @@ export class AiSystem {
       v = {
         geometry: rec.geometry,
         material: this.materials.soldier(resolveVariantName(name), rec.slots),
-        parts: null,
         weapon: rec.weapon,
-        stats: rec.stats,
         variant: rec.variant,
       };
       console.info(
@@ -506,19 +439,12 @@ export class AiSystem {
     const phys = this.phys,
       models = this.ctx.peek('models');
     if (!models) throw new Error('[ai] missing cooked collision/navigation');
-    const { meta, navBytes } = await models.worldPrefetch;
+    const { navBytes } = await models.worldPrefetch;
     if (!navBytes) throw new Error('[ai] missing cooked collision/navigation');
     if (phys.staticWorld.dirty) phys.rebuildStatic();
     if (phys.triangleCount <= 0) throw new Error('[ai] no collision for navigation');
-    if (meta.navigation?.version !== NAV_VERSION || !/^[a-f0-9]{64}$/.test(meta.navigation.sha256))
-      throw new Error('[ai] missing navigation binding');
     const t0 = performance.now();
-    const nav = await SurfaceNav.load(navBytes, phys, {
-      ladders: createLadderDescriptors(meta.volumes ?? []),
-      sha256: meta.navigation.sha256,
-      sourceHash: meta.sourceHash,
-      collisionAsset: meta.assets.collision,
-    });
+    const nav = await SurfaceNav.load(navBytes, phys);
     nav.worker = new AttachmentQueries(nav, {
       // Node fixtures have no location.
       profile: new URLSearchParams(

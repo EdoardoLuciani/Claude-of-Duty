@@ -144,7 +144,7 @@ try {
   collectBrowserErrors(page, errors);
   const start = performance.now();
   await page.goto(
-    `http://127.0.0.1:${port}/?capture=1&lockstep=1&q=${quality}&${attachmentParam('rail')}=${rail}${args['worker-profile'] ? '&aiWorkerProfile=1' : ''}`,
+    `http://127.0.0.1:${port}/?capture=1&q=${quality}&${attachmentParam('rail')}=${rail}${args['worker-profile'] ? '&aiWorkerProfile=1' : ''}`,
     { waitUntil: 'domcontentloaded' }
   );
   await waitForGame(page);

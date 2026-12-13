@@ -88,8 +88,7 @@ export async function advanceClipTo({ name, at }: { name: string; at: number }):
 }> {
   const weapons = window.__ENGINE__?.ctx.get('weapons');
   const pump = window.__PUMP__;
-  if (!weapons || !window.__LOCKSTEP__ || !pump)
-    throw new Error('clip capture requires a ready lockstep game and capture pump');
+  if (!weapons || !pump) throw new Error('clip capture requires a ready capture game and pump');
   const vm = weapons.viewmodel;
   const assertWeaponPose = (): void => {
     if (vm._grenadeState || vm._radioState || vm._bandageState)

@@ -4,7 +4,7 @@ import { Fn, dot, float, fract, max, mix, vec2, vec3 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import type { JoinNode } from 'three/webgpu';
 
-/** Shared noise keeps sky clouds and fog cloud shadows consistent.
+/** Shared noise for the sky and cloud shaders.
  * Octave counts are compile-time factory parameters: fbm2(5) returns an unrolled Fn.
  * Environment bakes request cheaper variants; there is no runtime octave argument.
  */
@@ -32,11 +32,6 @@ export const skHash33 = Fn<[Node<'vec3'>], Node<'vec3'>>(([p]): Node<'vec3'> => 
   return fract(vec3(q.x.add(q.y).mul(q.z), q.x.add(q.z).mul(q.y), q.y.add(q.z).mul(q.x)));
 }).setLayout({ name: 'ow_skHash33', type: 'vec3', inputs: [{ name: 'p', type: 'vec3' }] });
 
-/** Interleaved gradient noise (Jimenez) — the right dither for a raymarch. */
-export const skIGN = Fn<[Node<'vec2'>], Node<'float'>>(([p]): Node<'float'> =>
-  fract(fract(dot(p, vec2(0.06711056, 0.00583715))).mul(52.9829189))
-).setLayout({ name: 'ow_skIGN', type: 'float', inputs: [{ name: 'p', type: 'vec2' }] });
-
 export const skVal2 = Fn<[Node<'vec2'>], Node<'float'>>(([p]): Node<'float'> => {
   const i = p.floor().toVar();
   const f0 = p.fract().toVar();
@@ -51,7 +46,7 @@ export const skVal2 = Fn<[Node<'vec2'>], Node<'float'>>(([p]): Node<'float'> => 
   );
 }).setLayout({ name: 'ow_skVal2', type: 'float', inputs: [{ name: 'p', type: 'vec2' }] });
 
-export const skVal3 = Fn<[Node<'vec3'>], Node<'float'>>(([p]): Node<'float'> => {
+const skVal3 = Fn<[Node<'vec3'>], Node<'float'>>(([p]): Node<'float'> => {
   const i = p.floor().toVar();
   const f0 = p.fract().toVar();
   const f = f0
@@ -88,7 +83,7 @@ export const fbm2 = (octaves: number): FnNode<[Vector2 | Node<'vec2'>], Node<'fl
     return s.div(max(n, 1e-4));
   });
 
-/** Ridged variant — fibrous cirrus streaks and wind-torn fog wisps. */
+/** Ridged variant for fibrous cirrus streaks. */
 export const ridge2 = (octaves: number): FnNode<[Vector2 | Node<'vec2'>], Node<'float'>> =>
   Fn<[Node<'vec2'>], Node<'float'>>(([p]): Node<'float'> => {
     const a = float(0.5).toVar();

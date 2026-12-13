@@ -178,17 +178,20 @@ export function facadeWall(A: GeometrySink, pm: THREE.Matrix4, spec: FacadeSpec)
   const warpAmp = spec.warp ?? 0.018;
   if (warpAmp > 0) {
     const pa = geo.getAttribute('position');
-    const na = geo.getAttribute('normal');
+    const front = pa.getZ(0),
+      back = pa.getZ(geo.groups[0].count - 1);
+    // Move the cap rings and the matching rim vertices, regardless of their
+    // normals. The inner bevel edges stay seated on the straight reveals.
     for (let i = 0; i < pa.count; i++) {
+      const z = pa.getZ(i);
+      if (z !== front && z !== back) continue;
       const x = pa.getX(i);
       const y = pa.getY(i);
-      const z = pa.getZ(i);
-      const nz = na.getZ(i);
-      if (Math.abs(nz) < 0.5) continue;
       const d = (fbm3(x * 0.5 + 3.7, y * 0.42 + 1.3, 0.5, 2) - 0.5) * warpAmp * 2;
       pa.setZ(i, z + d);
     }
     geo.computeVertexNormals();
+    geo.computeBoundingBox();
   }
   // Accum.add expects an OPTIONS object, not a bare callback: passing the
   // function straight through silently dropped every facade's base-grime paint.

@@ -297,6 +297,7 @@ export class Viewmodel {
     uAlpha: UniformNode<'float', number>;
     uAspect: UniformNode<'float', number>;
     uChevron: UniformNode<'float', number>;
+    uReticleGain: UniformNode<'float', number>;
     uMradScale: UniformNode<'float', number>;
   };
   declare rng: import('../core/rng.ts').Rng;
@@ -501,7 +502,6 @@ export class Viewmodel {
       .greaterThan(0.5)
       .select(TSL.max(sniperEdge, lensShadow), maskEdge)
       .mul(maskU.uAlpha);
-    maskMat.userData.owUniforms = maskU;
     const mask = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), maskMat);
     mask.frustumCulled = false;
     mask.renderOrder = 30;
@@ -512,6 +512,7 @@ export class Viewmodel {
     const retU = (this.reticleUniforms = {
       uAlpha: TSL.uniform(1),
       uChevron: TSL.uniform(0),
+      uReticleGain: TSL.uniform(1),
       uAspect: TSL.uniform(16 / 9),
       uMradScale: TSL.uniform(sniperMradScale(20)),
     });
@@ -550,9 +551,8 @@ export class Viewmodel {
       toneMapped: false,
     });
     reticleMat.vertexNode = TSL.vec4(TSL.positionLocal.xy.mul(useChevron.select(0.55, 1)), 0, 1);
-    reticleMat.colorNode = useChevron.select(chevronCol, TSL.vec3(0));
+    reticleMat.colorNode = useChevron.select(chevronCol.mul(retU.uReticleGain), TSL.vec3(0));
     reticleMat.opacityNode = useChevron.select(chevronAlpha, milAlpha);
-    reticleMat.userData.owUniforms = retU;
     const milMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), reticleMat);
     milMesh.frustumCulled = false;
     milMesh.renderOrder = 31;
@@ -1438,7 +1438,8 @@ export class Viewmodel {
     this.dotCore.scale.setScalar(
       s * viewTan * Math.max(angularR, (optic.minDotPixels ?? 0) / height)
     );
-    this.dotCore.material.opacity = alpha * (optic.dotOpacity ?? 1);
+    this.dotCore.material.opacity =
+      (alpha * (optic.dotOpacity ?? 1)) / Math.max(1, this.ctx.get('render')?.cameraGain ?? 1);
     this.reticleRing.visible = optic.ringMoa !== undefined;
     this.reticleRing.scale.setScalar(ringRadius);
   }
@@ -1462,6 +1463,8 @@ export class Viewmodel {
     mask.uSniper.value = optic?.reticle === 'p4fl' ? 1 : 0;
     const reticle = this.reticleUniforms;
     reticle.uAlpha.value = smootherstep(0.88, 0.99, ads);
+    if (this.scopeOverlay.visible && optic?.reticle === 'chevron')
+      reticle.uReticleGain.value = 1 / Math.max(1, this.ctx.get('render')?.cameraGain ?? 1);
     reticle.uChevron.value = optic?.reticle === 'chevron' ? 1 : 0;
     reticle.uAspect.value = this.ctx.viewCamera.aspect;
     reticle.uMradScale.value = sniperMradScale(this.ctx.camera.fov, this.ctx.camera.zoom);
@@ -1479,6 +1482,13 @@ export class Viewmodel {
     this.anchor.updateMatrixWorld(true);
     vcam.position.copy(this.anchor.position);
     vcam.quaternion.copy(this.anchor.quaternion);
+  }
+
+  /** Foreground light receiver in the view pass's world space. */
+  skyProbePosition(out: THREE.Vector3): THREE.Vector3 {
+    return this.active?.group.visible
+      ? this.muzzleWorld(out)
+      : this.armL.hand.getWorldPosition(out);
   }
 
   /** Active bore exit in world space for projectiles, flash, smoke and tracers. */

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { Renderer, Backend } from 'three/webgpu';
 
 import { MaterialSystem } from '../../src/materials/index.ts';
+import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
 // Stable flags, not class names or the convenience renderer's fallback API.
@@ -20,7 +21,7 @@ for (const renderer of [
             ['isWebGPUBackend']
           ),
         }),
-      }).init({}),
+      }).init(createTestContext()),
     /WebGPU renderer required/
   );
 }
@@ -40,7 +41,7 @@ await assert.rejects(
           renderer.backend
         ),
       }),
-    }).init({}),
+    }).init(createTestContext()),
   (error: unknown): boolean => error === accepted,
   'minification must not reject a native backend'
 );

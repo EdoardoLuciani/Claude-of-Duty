@@ -5,15 +5,19 @@ from random import Random
 
 import bpy
 
+from reflectance import STEEL, srgb_from_linear
+
+STEEL_SRGB = tuple(round(c * 255) for c in srgb_from_linear(STEEL))
+
 SIZE = 512, 256
 # UV endpoints are inset four pixels; shelf gutters bleed the nearest finish.
 SHELL = (4, 4, 508, 172)
 SHELVES = {
     # pixel rect, sRGB, roughness, metallic
-    'housing': ((4, 180, 128, 218), (108, 110, 98), .66, .62),
-    'spoon': ((136, 180, 308, 252), (68, 71, 39), .54, .03),
-    'wire': ((316, 180, 508, 210), (146, 145, 132), .36, .92),
-    'clip': ((316, 218, 508, 252), (70, 72, 64), .48, .84),
+    'housing': ((4, 180, 128, 218), (81, 84, 75), .66, 0),
+    'spoon': ((136, 180, 308, 252), (68, 71, 39), .54, 0),
+    'wire': ((316, 180, 508, 210), STEEL_SRGB, .36, 1),
+    'clip': ((316, 218, 508, 252), (61, 63, 56), .48, 0),
 }
 # Compact stencil artwork, not dependent on a system font or external texture.
 # Each base-32 digit encodes the five pixels of one row.
@@ -59,14 +63,14 @@ def make_material():
             grain = rng.uniform(-3, 3) + 2*sin(x*.075+y*.043) + 1.5*sin(x*.19-y*.21)
             if y <= 175:
                 ridge = 3 if 81 <= y <= 83 else (-4 if 78 <= y <= 80 else 0)
-                color, rough, metal = (74+ridge, 79+ridge, 38+ridge), .63, .015
+                color, rough, metal = (74+ridge, 79+ridge, 38+ridge), .63, 0
                 border = 154 + (1 if sin(x*.061) > .8 else 0)
                 if border <= y < 163 or ((x, y) in letters and rng.random() > .105):
-                    color, rough, metal = (177, 150, 69), .71, .01
+                    color, rough, metal = (177, 150, 69), .71, 0
                 if (x, y) in scratches:
-                    color, rough, metal = (121, 119, 99), .51, .42
+                    color, rough, metal = (107, 105, 88), .51, 0
                 if (x, y) in chips:
-                    color, rough, metal = (134, 133, 122), .47, .66
+                    color, rough, metal = STEEL_SRGB, .47, 1
             else:
                 def distance(entry):
                     (x0, y0, x1, y1), *_ = entry
@@ -78,7 +82,7 @@ def make_material():
                     # Rails pick up wear where the flat centre remains painted.
                     u = (x-x0)/(x1-x0)
                     if min(u, 1-u) < .10 and sin(y*.17+x*.53) + rng.random() > .91:
-                        color, rough, metal = (136, 135, 121), .42, .72
+                        color, rough, metal = STEEL_SRGB, .42, 1
                 else:
                     grain += 3*sin(y*1.3+x*.08)
             base.extend((*(max(0, min(255, c+grain))/255 for c in color), 1))

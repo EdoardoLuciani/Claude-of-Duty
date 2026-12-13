@@ -35,8 +35,11 @@ function createElement(tag: string): HTMLElement {
     style: fixture<CSSStyleDeclaration>({}),
     textContent: '',
     onclick: null,
+    onpointerover: null,
     setAttribute(): void {},
     append(): void {},
+    prepend(): void {},
+    addEventListener(): void {},
     focus(): void {},
     remove(): void {},
   };
@@ -64,6 +67,12 @@ function createElement(tag: string): HTMLElement {
       break;
     case 'h1':
       node = fixture<HTMLHeadingElement>(members);
+      break;
+    case 'span':
+    case 'kbd':
+    case 'a':
+    case 'nav':
+      node = fixture<HTMLElement>(members);
       break;
     default:
       throw new Error(`Unexpected test element: ${tag}`);
@@ -147,6 +156,12 @@ function createStartFixture(visible = true): {
   };
   return { engine, gate, click, lock, fail, order };
 }
+const events: string[] = [];
+navigator.sendBeacon = (url): boolean => {
+  events.push(new URL(url, 'https://test').searchParams.get('event') ?? '');
+  return true;
+};
+
 const selected: PlayableMap[] = [];
 const menu = new StartMenu((map): void => {
   selected.push(map);
@@ -170,12 +185,14 @@ pointerLockElement = null;
 f.click();
 flush();
 assert.equal(f.engine.gameplaySuspended, true, 'request is not acquisition');
+assert.deepEqual(events, [], 'requesting control does not count as playing');
 dispatch('pointerlockerror');
 f.click();
 f.lock();
 assert.equal(f.engine.gameplaySuspended, true, 'lock event must not resume mid-dispatch');
 flush();
 assert.equal(f.engine.gameplaySuspended, false);
+assert.deepEqual(events, ['game_started']);
 assert.equal(f.engine.viewScene.visible, false, 'keep hidden until normal pose hooks');
 assert.equal(f.gate.afterPose(), true);
 assert.equal(f.engine.viewScene.visible, true);
@@ -193,6 +210,7 @@ assert.equal(f.engine.gameplaySuspended, true, 'lock changes alone still cannot 
 f.click(); // Already-held lock can activate after explicit intent, without another lock event.
 flush();
 assert.equal(f.engine.gameplaySuspended, false);
+assert.deepEqual(events, ['game_started', 'game_started'], 'each restart is a new run');
 f.gate.afterPose();
 // A lock lost between confirmation and the next frame cannot authorize a run.
 f.gate.restart();
@@ -239,5 +257,5 @@ await lateRequest.promise;
 assert.equal(pointerLockElement, null, 'release a lock acquired after Start was disposed');
 assert.equal(f.engine.gameplaySuspended, true);
 console.log(
-  'smoke-start-gate: ok (map chooser, intent, actual lock, retry, reset, pose, terminal, teardown)'
+  'smoke-start-gate: ok (map chooser, intent, actual lock, retry, reset, pose, terminal, teardown, analytics)'
 );

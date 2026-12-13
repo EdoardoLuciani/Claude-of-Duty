@@ -1,47 +1,17 @@
-import type { DirectionalLight, Material } from 'three';
+import { SkinnedMesh, type Material } from 'three';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
-import {
-  Break,
-  Fn,
-  If,
-  Loop,
-  abs,
-  clamp,
-  dot,
-  float,
-  max,
-  min,
-  mix,
-  normalWorld,
-  normalize,
-  positionWorld,
-  renderGroup,
-  sharedUniformGroup,
-  smoothstep,
-  sqrt,
-  uniform,
-  uniformArray,
-  vec3,
-} from 'three/tsl';
-import { EnvironmentNode, MeshStandardNodeMaterial, Node, Vector3, Vector4 } from 'three/webgpu';
+import { mix, negateOnBackSide, normalWorldGeometry, positionWorld } from 'three/tsl';
+import { EnvironmentNode, MeshStandardNodeMaterial, Node, type Renderer } from 'three/webgpu';
 
-import type { EngineContext, EngineSystems } from '../core/context.ts';
+import type { EngineContext } from '../core/context.ts';
 import { isRecord } from '../core/guards.ts';
-
-// Retained world indirect budget. Diffuse IBL is trimmed; world specular and
-// clearcoat stay intact. The view path additionally applies local visibility.
-const MAX_ROOMS = 10;
-const SKY_FILL = 0.32;
-const GROUND_FILL = 0.013;
-const BOUNCE_FILL = 0.008;
-const IBL_DIFFUSE = 0.03;
-const INTERIOR_FLOOR = 0.035;
+import type { SkyTransfer } from './sky-transfer.ts';
 
 class IndirectEnvironmentNode extends EnvironmentNode {
-  declare fill: IndirectFill;
+  declare fill: IndirectLighting;
   declare view: boolean;
 
-  constructor(environment: Node, fill: IndirectFill, view: boolean) {
+  constructor(environment: Node, fill: IndirectLighting, view: boolean) {
     super(environment);
     this.fill = fill;
     this.view = view;
@@ -52,124 +22,53 @@ class IndirectEnvironmentNode extends EnvironmentNode {
     const f = this.fill;
     const context = builder.context;
     if (!isLightingContext(context)) throw new Error('[render] missing native lighting context');
-    const ao = context.ambientOcclusion;
-    const indoor = this.view ? f.viewVisibility : f.roomGate(positionWorld, ao);
-    const up = clamp(normalWorld.y, -1, 1);
-    const skyGate = smoothstep(-0.95, 0.85, up);
-    const groundGate = smoothstep(-0.05, 0.7, up.negate());
-    const fillAO = sqrt(max(ao, 0));
-    const anti = normalize(
-      vec3(f.sunDir.x.negate().add(1e-4), 0.28, f.sunDir.z.negate().add(1e-4))
-    );
-    const bounce = clamp(dot(normalWorld, anti).add(0.12).div(1.12), 0, 1);
-    context.iblIrradiance.mulAssign(f.iblScale.mul(indoor));
-    if (this.view) {
-      // A coarse local-visibility proxy, including reflected sky. Unlike the
-      // world-only gate, it must not leave a bright outdoor reflection indoors.
-      context.radiance.mulAssign(indoor);
-      context.lightingModel.clearcoatRadiance?.mulAssign(indoor);
+    const coat = context.lightingModel.clearcoatRadiance;
+    const transfer = f.transfer;
+    if (transfer) {
+      const n = negateOnBackSide(normalWorldGeometry);
+      // Skeletons distinguish shader variants in Three's cache; owStatic does not.
+      const field = (
+        this.view || builder.object instanceof SkinnedMesh
+          ? transfer.local.sample(
+              positionWorld,
+              n,
+              context.iblIrradiance,
+              this.view ? 'view' : undefined
+            )
+          : transfer.sample(positionWorld, n, context.iblIrradiance)
+      ).toVar();
+      context.iblIrradiance.assign(field.rgb);
+      const access = field.a,
+        local = field.rgb.mul(1 / Math.PI);
+      context.radiance.assign(mix(local, context.radiance, access));
+      if (coat) coat.assign(mix(local, coat, access));
     }
-    context.irradiance.addAssign(
-      f.sky
-        .mul(skyGate)
-        .add(f.ground.mul(groundGate.add(bounce.mul(BOUNCE_FILL / GROUND_FILL))))
-        .mul(indoor)
-        .mul(fillAO)
-    );
     return;
   }
 }
-
-/** Live sky-driven, per-fragment two-band fill and coarse world-space room gate. */
-type IndirectContext = Pick<EngineContext, 'viewCamera' | 'peek'>;
-type IndirectSky = Pick<EngineSystems['sky'], 'ambientColor' | 'indirectScale'>;
-type IndirectLight = Pick<DirectionalLight, 'intensity' | 'color'>;
-type NodeValue<T extends string, V> = Node<T> & { value: V };
-type UniformVec4Array = ReturnType<typeof uniformArray<'vec4'>>;
 interface LightingNodeContext {
-  ambientOcclusion: Node<'float'>;
   iblIrradiance: Node<'vec3'>;
   radiance: Node<'vec3'>;
-  irradiance: Node<'vec3'>;
   lightingModel: { clearcoatRadiance?: Node<'vec3'> | null };
 }
 function isLightingContext(value: unknown): value is LightingNodeContext {
   if (!isRecord(value) || !isRecord(value.lightingModel)) return false;
-  for (const name of ['ambientOcclusion', 'iblIrradiance', 'radiance', 'irradiance']) {
+  for (const name of ['iblIrradiance', 'radiance']) {
     const node = value[name];
     if (!(node instanceof Node)) return false;
   }
   const clearcoat = value.lightingModel.clearcoatRadiance;
   return clearcoat == null || clearcoat instanceof Node;
 }
-export class IndirectFill {
-  declare ctx: IndirectContext;
-  // The custom environment hook is not a material node property, so rigid
-  // unchanged meshes can receive only SHARED refreshes. These genuinely
-  // per-render fields must live in a shared render group, not object uniforms.
-  // Reuse the native group: no extra bind group or identity color-node hack.
-  sky: NodeValue<'vec3', Vector3> = uniform(new Vector3()).setGroup(renderGroup);
-  ground: NodeValue<'vec3', Vector3> = uniform(new Vector3()).setGroup(renderGroup);
-  sunDir: NodeValue<'vec3', Vector3> = uniform(new Vector3(0, 1, 0)).setGroup(renderGroup);
-  iblScale: NodeValue<'float', number> = uniform(IBL_DIFFUSE).setGroup(renderGroup);
-  viewVisibility: NodeValue<'float', number> = uniform(1).setGroup(renderGroup);
-  roomXf: NodeValue<'vec4', Vector4> = uniform(new Vector4(1, 0, 0, 0));
-  roomCount: NodeValue<'int', number> = uniform(0, 'int');
-  declare roomBoxes: UniformVec4Array;
-  declare roomHeights: UniformVec4Array;
-  // Node updateType stops CPU packing; a shared immutable binding group also
-  // prevents per-object GPU uploads. Publish once when world data is ready.
-  roomGroup: ReturnType<typeof sharedUniformGroup> = sharedUniformGroup('owRooms', 1, 'none');
-  declare _roomsReady: boolean;
-  declare roomGate: (worldPos: Node<'vec3'>, ao: Node<'float'>) => Node<'float'>;
-
-  rooms: Vector4[] = Array.from({ length: MAX_ROOMS }, (): Vector4 => new Vector4());
-  roomsY: Vector4[] = Array.from({ length: MAX_ROOMS }, (): Vector4 => new Vector4());
-  _hue: Vector3 = new Vector3();
-  _ground: Vector3 = new Vector3();
-  _tmp: Vector3 = new Vector3();
-  _tmp2: Vector3 = new Vector3();
-  _patches = new Map<MeshStandardNodeMaterial, () => void>();
-
-  constructor(ctx: IndirectContext) {
-    this.ctx = ctx;
-    this.roomBoxes = uniformArray<'vec4'>(this.rooms, 'vec4');
-    this.roomHeights = uniformArray<'vec4'>(this.roomsY, 'vec4');
-    this.roomBoxes.setGroup(this.roomGroup);
-    this.roomHeights.setGroup(this.roomGroup);
-    this.roomBoxes.updateType = 'none';
-    this.roomHeights.updateType = 'none';
-    this.roomGate = Fn<[Node<'vec3'>, Node<'float'>], Node<'float'>>(
-      ([worldPos, ao]): Node<'float'> => {
-        const lx = worldPos.x
-          .mul(this.roomXf.x)
-          .add(worldPos.z.mul(this.roomXf.y))
-          .add(this.roomXf.z);
-        const lz = worldPos.z
-          .mul(this.roomXf.x)
-          .sub(worldPos.x.mul(this.roomXf.y))
-          .add(this.roomXf.w);
-        const indoor = float(0).toVar();
-        Loop(MAX_ROOMS, ({ i }): void => {
-          If(i.greaterThanEqual(this.roomCount), (): void => {
-            Break();
-          });
-          const r = this.roomBoxes.element(i),
-            ry = this.roomHeights.element(i);
-          const dx = r.z.sub(abs(lx.sub(r.x))),
-            dz = r.w.sub(abs(lz.sub(r.y)));
-          const dy = min(worldPos.y.sub(ry.x), ry.y.sub(worldPos.y));
-          indoor.assign(max(indoor, smoothstep(0.06, 0.3, min(min(dx, dz), dy))));
-        });
-        const aoGate = mix(1, smoothstep(0.45, 0.98, ao), 0.6);
-        return mix(INTERIOR_FLOOR, 1, clamp(min(float(1).sub(indoor), aoGate), 0, 1));
-      }
-    );
-  }
-
+export class IndirectLighting {
+  transfer: SkyTransfer | null = null;
+  private _patches = new Map<MeshStandardNodeMaterial, () => void>();
+  constructor(
+    private readonly ctx: Pick<EngineContext, 'viewCamera'>,
+    private readonly renderer: Renderer
+  ) {}
   patch(material: Material | null | undefined): void {
     if (!(material instanceof MeshStandardNodeMaterial) || this._patches.has(material)) return;
-    if (material.userData.owNoPatch) return;
     // oxlint-disable-next-line typescript/unbound-method -- preserve hook identity; call with its original receiver below.
     const original = material.setupEnvironment;
     const restore = (): void => {
@@ -180,13 +79,17 @@ export class IndirectFill {
     };
     this._patches.set(material, restore);
     material.addEventListener('dispose', restore);
-    const viewCamera = this.ctx.viewCamera;
+    const renderer = this.renderer,
+      viewCamera = this.ctx.viewCamera;
     const wrapEnvironment = (node: Node, view: boolean): IndirectEnvironmentNode =>
       new IndirectEnvironmentNode(node, this, view);
     // NodeMaterial's public lighting hook: preserve the actual environment
-    // sampling and add diffuse-only fill in the same PBR lighting context.
+    // sampling and modify the indirect terms in the same PBR lighting context.
     material.setupEnvironment = function (builder: NodeBuilder): EnvironmentNode | null {
       const env = original.call(material, builder);
+      // Other renderers (the market preview) share these materials but not
+      // this device's lighting field.
+      if (builder.renderer !== renderer) return env;
       // Shared library materials can appear in BOTH passes. Viewmodel prewarm
       // compiles them in a temporary scene, but always with the view camera.
       return env instanceof EnvironmentNode && env.envNode !== null
@@ -199,67 +102,6 @@ export class IndirectFill {
   dispose(): void {
     // Shared materials can outlive the renderer that supplied their lighting.
     for (const restore of this._patches.values()) restore();
-  }
-
-  update(light: IndirectLight, sky: IndirectSky): void {
-    const hue = this._hue;
-    const ambient = sky.ambientColor;
-    hue.set(ambient.r, ambient.g, ambient.b);
-    const level = Math.max(hue.x, hue.y, hue.z);
-    hue.divideScalar(Math.max(level, 1e-6));
-    const l = hue.x * 0.2126 + hue.y * 0.7152 + hue.z * 0.0722;
-    hue.set(
-      Math.max(0, l + (hue.x - l) * 1.18),
-      Math.max(0, l + (hue.y - l) * 1.18),
-      Math.max(0, l + (hue.z - l) * 1.18)
-    );
-    hue.divideScalar(Math.max(hue.x, hue.y, hue.z, 1e-6));
-    this.sky.value.copy(hue).multiplyScalar((SKY_FILL * level) / 0.15);
-    const c = light.color;
-    const ground = this._ground.set(c.r * 0.33, c.g * 0.29, c.b * 0.225);
-    ground.divideScalar(Math.max(ground.x, ground.y, ground.z, 1e-6));
-    this.ground.value.copy(ground).multiplyScalar(GROUND_FILL * light.intensity);
-    this.iblScale.value = IBL_DIFFUSE * sky.indirectScale;
-    this._updateRooms();
-  }
-
-  _updateRooms(): void {
-    if (this._roomsReady) return;
-    const world = this.ctx.peek('world');
-    if (!world?.buildings) return;
-    const origin = world.levelToWorld(0, 0, 0, this._tmp);
-    const ox = origin.x,
-      oz = origin.z;
-    const axis = world.levelToWorld(1, 0, 0, this._tmp2);
-    const dx = axis.x - ox,
-      dz = axis.z - oz;
-    const inv = 1 / Math.max(1e-6, Math.hypot(dx, dz));
-    const cs = dx * inv,
-      sn = dz * inv;
-    this.roomXf.value.set(cs, sn, -(ox * cs + oz * sn), ox * sn - oz * cs);
-    let count = 0;
-    for (const building of world.buildings) {
-      const sp = building.spec;
-      if (!sp.enterable || sp.collapse || sp.ruin) continue;
-      // Both uniform pools hold MAX_ROOMS entries; stop when they are full.
-      const room = this.rooms.at(count);
-      const roomY = this.roomsY.at(count);
-      if (!room || !roomY) break;
-      room.set(sp.x, sp.z, sp.w * 0.5, sp.d * 0.5);
-      let top = (building.roofY ?? 12) - 0.06;
-      const sb = sp.setback?.from;
-      if (sb !== undefined && building.floorY?.[sb] !== undefined) top = building.floorY[sb] - 0.06;
-      roomY.set(-0.8, top, 0, 0);
-      count++;
-    }
-    this.roomCount.value = count;
-    // Usually shader setup follows this call. Also handle an already-compiled
-    // early variant: pack its allocated arrays and invalidate the binding once.
-    // Typed as present, but a uniform array has no packed value until it compiles.
-    if ((this.roomBoxes.value as unknown) !== null) this.roomBoxes.updateBuffer();
-    if ((this.roomHeights.value as unknown) !== null) this.roomHeights.updateBuffer();
-    this.roomGroup.needsUpdate = true;
-    this._roomsReady = true;
-    console.info(`[render] indirect gate: ${count} interior volumes`);
+    this.transfer?.dispose();
   }
 }

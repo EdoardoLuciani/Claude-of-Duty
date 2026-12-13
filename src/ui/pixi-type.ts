@@ -1,6 +1,9 @@
 import { BitmapFontManager, BitmapText, Text } from 'pixi.js';
 import type { BitmapFont, Container, WebGPURenderer } from 'pixi.js';
 
+/** Accent shared with the DOM menus (`--ui-accent` in index.html). */
+export const HUD_ACCENT = 0xd97757;
+
 /** Bottom-HUD hierarchy: primary counts, secondary counts, supporting labels. */
 export const HUD_TYPE = { value: 32, secondary: 16, label: 12 } as const;
 

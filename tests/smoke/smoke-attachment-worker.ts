@@ -232,7 +232,6 @@ const points = [0, 2].map((x): BakedCoverPoint => ({
   dist: 1,
   high: false,
   surface: 1,
-  component: 1,
   claimed: -1,
 }));
 const grid = fixture<SurfaceNav>({
@@ -324,7 +323,7 @@ for (const change of ['controller-config', 'world-identity']) {
     _p0: new THREE.Vector3(),
     _p1: new THREE.Vector3(),
     _source: new THREE.Vector3(),
-    meta: {},
+    meta: { ladders: [] },
     components: new Map([[1, 1]]),
     walkingComponents: new Map([[1, 1]]),
     stats: fixture<SurfaceNav['stats'] & AttachmentOracle['stats']>(

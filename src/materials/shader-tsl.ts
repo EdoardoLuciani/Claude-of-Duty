@@ -1,6 +1,6 @@
 import type {
+  Material,
   Vector3,
-  Vector4,
   MeshStandardMaterialParameters,
   MeshPhysicalMaterialParameters,
 } from 'three';
@@ -13,16 +13,17 @@ import {
   If,
   Loop,
   abs,
-  attribute,
   cameraPosition,
   cameraViewMatrix,
   clamp,
   cross,
   dFdx,
   dFdy,
+  diffuseColor,
   dot,
   float,
   fract,
+  int,
   frontFacing,
   length,
   max,
@@ -32,6 +33,7 @@ import {
   modelWorldMatrixInverse,
   normalLocal,
   normalMap,
+  normalViewGeometry,
   normalWorldGeometry,
   normalize,
   positionLocal,
@@ -40,17 +42,24 @@ import {
   step,
   texture,
   transformNormalToView,
+  uniform,
   uv,
   vec2,
   vec3,
   vec4,
   vertexColor,
 } from 'three/tsl';
-import { Color, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
-import type { Node, Texture } from 'three/webgpu';
+import {
+  Color,
+  Vector4,
+  MeshPhysicalNodeMaterial,
+  MeshStandardNodeMaterial,
+  UniformNode,
+} from 'three/webgpu';
+import type { Node, PhysicalLightingModel, Texture } from 'three/webgpu';
 import type { ConstNode, JoinNode, NormalMapNode, VarNode, VertexColorNode } from 'three/webgpu';
 
-import { WORLD_BATCH_TINT } from '../core/model-metadata.ts';
+import { isRecord } from '../core/guards.ts';
 import { hash11 } from './noise-tsl.ts';
 
 // Three adds shader-node fields to its base parameters; the surface system owns those inputs.
@@ -61,22 +70,12 @@ export type SurfaceMaterialOptions =
   | (Omit<MeshStandardMaterialParameters, MaterialGraphInputs> & { physical?: false })
   | (Omit<MeshPhysicalMaterialParameters, MaterialGraphInputs> & { physical: true });
 
-/** Authored values exclude live uniforms installed and owned by MaterialSystem. */
-export type SurfaceAuthoringParams = Omit<
-  SurfaceParams,
-  'tileNode' | 'normalAmpNode' | 'weatherNode' | 'parallaxNode' | 'groundNode' | 'tintNode'
->;
-
 export interface SurfaceParams {
   uvMode: 'planar' | 'triplanar' | 'mesh';
   localSpace: boolean;
   scale: number;
   offset: [number, number];
-  tileNode?: number | Node<'float'>;
-  normalAmpNode?: number | Node<'float'>;
-  weatherNode?: Node<'vec4'>;
   parallax: number;
-  parallaxNode?: number | Node<'float'>;
   parallaxFade: [number, number];
   parallaxLayers?: number;
   detail: [number, number, number, number];
@@ -84,12 +83,10 @@ export interface SurfaceParams {
   macro: [number, number, number, number];
   macroBig: [number, number, number, number];
   patch: [number, number, number, number];
-  cloth: [number, number, number, number];
+  cloth: [number, number];
   macroRelief: number;
   detile: number;
   weather: [number, number, number, number];
-  groundY: number;
-  groundNode?: number | Node<'float'>;
   wear: [number, number, number, number];
   wearMaterial: [number, number, number, number];
   wearColor: number;
@@ -97,7 +94,6 @@ export interface SurfaceParams {
   grimeColor: number;
   rustColor: number;
   tint: number;
-  tintNode?: Node<'vec3'>;
   normalStrength: number;
   roughness: [number, number, number?];
   aoStrength: number;
@@ -111,18 +107,59 @@ interface SurfaceTextureSet {
   orm: Texture;
 }
 interface SharedSurfaceMaps {
-  detailNormal: Texture;
-  detailAlbedo: Texture;
+  detail: Texture;
   macro: Texture;
-  keyDir?: Node<'vec3'>;
-  keyColor?: Node<'vec3'>;
+}
+
+class ThinSheetMaterial extends MeshPhysicalNodeMaterial {
+  static override get type(): string {
+    return 'ThinSheetMaterial';
+  }
+
+  readonly diffuseTransmittance = uniform(0);
+
+  override setupLightingModel(): PhysicalLightingModel {
+    const model = super.setupLightingModel();
+    const reflect = model.direct.bind(model);
+    const tau = this.diffuseTransmittance;
+    model.direct = (light, builder): void => {
+      reflect(light, builder);
+      // Lambertian BTDF: irradiance on the far side times its transmitted
+      // fraction / pi. lightColor already includes this light's visibility.
+      const n = frontFacing.select(normalViewGeometry, normalViewGeometry.negate());
+      const cosBack = dot(n, light.lightDirection.toVec3()).negate().max(0);
+      const rho = diffuseColor.rgb.saturate();
+      // Approximate one pass through the dye from the reflected colour's
+      // two passes. Keep weave variation, and bound R + T per channel.
+      const transmit = rho.sqrt().mul(tau).min(rho.oneMinus());
+      const diffuse = light.reflectedLight.directDiffuse;
+      const transmitted = light.lightColor
+        .toVec3()
+        .mul(transmit)
+        .mul(cosBack.mul(1 / Math.PI));
+      diffuse.assign(diffuse.toVec3().add(transmitted));
+    };
+    return model;
+  }
 }
 const tint = (hex: number | string): ConstNode<'vec3', Vector3> => {
   const c = new Color(hex);
   return vec3(c.r, c.g, c.b);
 };
-const sample = (map: Texture | TextureNode, coords: Node<'vec2'>): TextureNode =>
-  texture(map, coords);
+// Keep the display texture & anisotropic footprint when temporal reconstruction
+// shades fewer world pixels. No sampler change in the view or no-AA path.
+const worldFootprint = (context: NodeBuilder['context']): Node<'float'> | null =>
+  isRecord(context) && context.worldFootprint instanceof UniformNode
+    ? context.worldFootprint.toFloat()
+    : null;
+function sample(map: Texture | TextureNode, coords: Node<'vec2'>, layer?: number): Node<'vec4'> {
+  const tap = texture(map, coords);
+  const source = layer === undefined ? tap : tap.depth(int(layer));
+  return Fn(({ context }: NodeBuilder): TextureNode => {
+    const foot = worldFootprint(context);
+    return foot ? source.grad(dFdx(coords).mul(foot), dFdy(coords).mul(foot)) : source;
+  })();
+}
 const axisNormal = (n: Node<'vec3'>, axis: 0 | 1 | 2, sign: Node<'float'>): JoinNode<'vec3'> =>
   axis === 0
     ? vec3(sign.mul(n.z), n.y, sign.negate().mul(n.x))
@@ -151,31 +188,45 @@ function axisFrame(
 }
 
 const cross2 = (a: Node<'vec2'>, b: Node<'vec2'>): Node<'float'> => a.x.mul(b.y).sub(a.y.mul(b.x));
+const parallaxRayOffsets = new WeakMap<Material, Node<'float'>>();
+
+/** Distance in metres along the current view ray from the geometric triangle to
+ * the POM-marched virtual relief surface, or null for non-parallax materials. */
+export function getParallaxRayOffset(material: Material): Node<'float'> | null {
+  return parallaxRayOffsets.get(material) ?? null;
+}
 
 // Explicit gradients remain stable inside the divergent height march; sampling
 // the alpha of the authored albedo tile without grad chooses the wrong mip.
+// Returns (u, v, rayDistMetres) so prePass velocity can reproject the virtual
+// relief point without running a second height march.
 function parallaxUV(
   map: Texture,
   uv0: Node<'vec2'>,
   vt: Node<'vec3'>,
-  depth: number | Node<'float'>,
+  depth: Node<'float'>,
+  parallaxMetres: Node<'float'>,
   fade: Node<'float'>,
   maxLayers: number
-): VarNode<'vec2', Node<'vec2'>> {
-  const depthNode = typeof depth === 'number' ? float(depth) : depth;
-  const coords = uv0.toVar();
+): VarNode<'vec3', Node<'vec3'>> {
+  const result = vec3(uv0, 0).toVar();
   // Explicit assignments keep derivatives outside the non-uniform march branch.
+  // Scale UV derivatives to the display footprint so subnative TSR marches the
+  // same height mip and layer density as native.
+  const footprint = Fn(
+    ({ context }: NodeBuilder): Node<'float'> => worldFootprint(context) ?? float(1)
+  )();
   const dx = vec2(0).toVar(),
     dy = vec2(0).toVar();
-  dx.assign(dFdx(uv0));
-  dy.assign(dFdy(uv0));
+  dx.assign(dFdx(uv0).mul(footprint));
+  dy.assign(dFdy(uv0).mul(footprint));
   const height = (at: Node<'vec2'>): Node<'float'> => texture(map, at).grad(dx, dy).a.oneMinus();
-  If(depthNode.greaterThan(0).and(fade.greaterThan(0.001)), (): void => {
-    const travel = vt.xy
+  If(depth.greaterThan(0).and(fade.greaterThan(0.001)), (): void => {
+    const coords = uv0.toVar();
+    const invCos = float(1)
       .div(max(abs(vt.z), 0.3))
-      .mul(depthNode)
-      .mul(fade)
       .toVar();
+    const travel = vt.xy.mul(invCos).mul(depth).mul(fade).toVar();
     // Invert the screen-to-UV gradients to measure the full relief offset in pixels.
     // Keep the authored budget up close; don't march in subpixel increments.
     const pixels = vec2(cross2(travel, dy), cross2(dx, travel))
@@ -204,9 +255,12 @@ function parallaxUV(
     // At a crossing after <= 0 and before >= 0. Negate both terms so the
     // epsilon guard cannot turn the negative denominator positive.
     const mixWeight = clamp(after.negate().div(max(before.sub(after), 0.0001)), 0, 1);
-    coords.assign(mix(coords, prev, mixWeight));
+    const hitFrac = max(cur.sub(layer.mul(mixWeight)), 0);
+    result.assign(
+      vec3(mix(coords, prev, mixWeight), hitFrac.mul(parallaxMetres).mul(fade).mul(invCos))
+    );
   });
-  return coords;
+  return result;
 }
 
 function runoff(
@@ -242,8 +296,6 @@ function runoff(
  * `p` is the merged library/variant parameter record; `shared` holds the
  * detail albedo/normal and macro maps. Owns neither the input textures nor the
  * baked geometry. Keeps vertex RGBA as wear/grime/AO/tint masks, not albedo.
- * Authoring options define the graph at construction; live tuning changes the
- * supplied uniform values, not this parameter record or its node references.
  */
 export function createSurfaceNodeMaterial(
   set: SurfaceTextureSet,
@@ -252,8 +304,16 @@ export function createSurfaceNodeMaterial(
   threeProps: SurfaceMaterialOptions = {}
 ): MeshStandardNodeMaterial {
   const { physical, ...props } = threeProps;
-  const Ctor = physical ? MeshPhysicalNodeMaterial : MeshStandardNodeMaterial;
-  const mat = new Ctor({ color: 0xffffff, roughness: 1, metalness: 1, dithering: true, ...props });
+  const sheet = p.cloth[0] > 0;
+  const options = { color: 0xffffff, roughness: 1, metalness: 1, dithering: true, ...props };
+  let mat: MeshStandardNodeMaterial;
+  if (sheet) {
+    const thin = new ThinSheetMaterial(options);
+    thin.diffuseTransmittance.value = p.cloth[0];
+    mat = thin;
+  } else {
+    mat = physical ? new MeshPhysicalNodeMaterial(options) : new MeshStandardNodeMaterial(options);
+  }
   // A JS record of shared expressions, not a TSL function returning a struct:
   // consuming color/opacity must not also build the unrelated normal channels.
   const channels = ((): {
@@ -265,9 +325,10 @@ export function createSurfaceNodeMaterial(
     ao: Node<'float'>;
   } => {
     const projected = p.uvMode !== 'mesh';
-    const scale = p.tileNode ?? (projected ? 1 / p.scale : p.scale);
-    const normalAmp = p.normalAmpNode ?? p.normalStrength;
-    const weather = p.weatherNode ?? vec4(...p.weather);
+    // Keep these values uniform so materials share compiled shaders; constants specialize pipelines.
+    const scale = uniform(projected ? 1 / p.scale : p.scale);
+    const normalAmp = uniform(p.normalStrength);
+    const weather = uniform(new Vector4(...p.weather));
     const offset = vec2(...p.offset);
     const worldP = positionWorld,
       geometricN = normalize(normalWorldGeometry);
@@ -322,16 +383,15 @@ export function createSurfaceNodeMaterial(
         : normalize(cameraPosition.sub(worldP));
       const vt = normalize(vec3(dot(view, tangent!), dot(view, bitangent!), dot(view, faceN)));
       const fade = smoothstep(p.parallaxFade[0], p.parallaxFade[1], dist).oneMinus();
-      const depth = (
-        typeof p.parallaxNode === 'number'
-          ? float(p.parallaxNode)
-          : (p.parallaxNode ?? float(p.parallax))
-      ).mul(scale);
+      const parallaxMetres = uniform(p.parallax);
+      const depth = parallaxMetres.mul(scale);
       const map = set.albedo;
       const layers = p.parallaxLayers ?? 22;
-      coords = Fn((): VarNode<'vec2', Node<'vec2'>> =>
-        parallaxUV(map, baseUV, vt, depth, fade, layers)
+      const pom = Fn((): VarNode<'vec3', Node<'vec3'>> =>
+        parallaxUV(map, baseUV, vt, depth, parallaxMetres, fade, layers)
       )().toVar();
+      coords = pom.xy;
+      parallaxRayOffsets.set(mat, pom.z);
     }
 
     let alb: Node<'vec4'>, orm: Node<'vec3'>, nT: Node<'vec3'> | undefined, nP: Node<'vec3'> | null;
@@ -343,7 +403,7 @@ export function createSurfaceNodeMaterial(
           tex.b.mul(2).sub(1)
         )
       );
-    const mapAt = (f: { uv: Node<'vec2'> }): TextureNode => sample(set.albedo, f.uv);
+    const mapAt = (f: { uv: Node<'vec2'> }): Node<'vec4'> => sample(set.albedo, f.uv);
     const ormAt = (f: { uv: Node<'vec2'> }): Node<'vec3'> => sample(set.orm, f.uv).rgb;
     const normalAt = (f: { uv: Node<'vec2'>; sign: Node<'float'> }): Node<'vec3'> =>
       unpack(sample(set.normal, f.uv));
@@ -406,9 +466,9 @@ export function createSurfaceNodeMaterial(
         : Math.max(1.2, p.scale / p.detailWorld);
     const detUV = (p.uvMode === 'triplanar' ? frame.uv : coords).mul(detailTiles);
     const detFade = smoothstep(p.detail[3] * 0.45, p.detail[3], dist).oneMinus();
-    const micro = sample(shared.detailAlbedo, detUV);
+    const micro = sample(shared.detail, detUV, 0);
     const tooth = micro.a.sub(0.5).mul(2);
-    const dn = sample(shared.detailNormal, detUV).rgb.mul(2).sub(1);
+    const dn = sample(shared.detail, detUV, 1).rgb.mul(2).sub(1);
     color = color
       .mul(
         float(1).add(tooth.mul(0.95).add(micro.r.sub(0.5).mul(1.25)).mul(p.detail[2]).mul(detFade))
@@ -577,7 +637,7 @@ export function createSurfaceNodeMaterial(
       ).toVar();
       roughness = clamp(roughness.add(streak.mul(0.09)), 0, 1).toVar();
       metalness = metalness.mul(float(1).sub(streak.mul(0.35))).toVar();
-      const above = worldP.y.sub(p.groundNode ?? p.groundY);
+      const above = worldP.y;
       const band = smoothstep(0.02, 0.22, above).oneMinus();
       const spray = smoothstep(0.1, max(weather.z, 0.101), above).oneMinus();
       const splash = vertical
@@ -637,23 +697,19 @@ export function createSurfaceNodeMaterial(
       metalness = metalness.mul(float(1).sub(grime.mul(0.8))).toVar();
       occlusion = occlusion.mul(float(1).sub(v.b.mul(p.wear[2]))).toVar();
     }
-    if (p.cloth[1] < 1) {
-      const underside = smoothstep(-0.7, 0.1, worldN.y).oneMinus();
-      color = color.mul(mix(1, p.cloth[1], underside)).toVar();
-      roughness = clamp(roughness.add(underside.mul(0.05)), 0, 1).toVar();
-      if (p.cloth[2] > 0 && projected && !p.localSpace) {
-        const foldUV = vec2(
-          worldP.x.add(worldP.z.mul(0.63)),
-          worldP.y.mul(0.7).add(worldP.z.mul(0.4))
-        ).mul(3.4);
-        const f0 = sample(shared.macro, foldUV).b;
-        const dx = sample(shared.macro, foldUV.add(vec2(0.05, 0))).b.sub(f0);
-        const dy = sample(shared.macro, foldUV.add(vec2(0, 0.05))).b.sub(f0);
-        nP = normalize(nP!.add(vec3(dx.negate(), dy.negate(), 0).mul(p.cloth[2] * 9))).toVar();
-        color = color.mul(float(1).sub(f0.sub(0.5).mul(p.cloth[2] * 0.9))).toVar();
-      }
+    const fold = p.cloth[1];
+    if (fold > 0 && projected && !p.localSpace) {
+      const foldUV = vec2(
+        worldP.x.add(worldP.z.mul(0.63)),
+        worldP.y.mul(0.7).add(worldP.z.mul(0.4))
+      ).mul(3.4);
+      const f0 = sample(shared.macro, foldUV).b;
+      const dx = sample(shared.macro, foldUV.add(vec2(0.05, 0))).b.sub(f0);
+      const dy = sample(shared.macro, foldUV.add(vec2(0, 0.05))).b.sub(f0);
+      nP = normalize(nP!.add(vec3(dx.negate(), dy.negate(), 0).mul(fold * 9))).toVar();
+      color = color.mul(float(1).sub(f0.sub(0.5).mul(fold * 0.9))).toVar();
     }
-    color = color.mul(p.tintNode ?? tint(p.tint)).toVar();
+    color = color.mul(uniform(new Color(p.tint)).toVec3()).toVar();
     const rough = clamp(
       roughness.mul(p.roughness[0]).add(p.roughness[1]),
       Math.max(p.roughness[2] ?? 0.06, 0.015),
@@ -675,10 +731,7 @@ export function createSurfaceNodeMaterial(
     const { material } = builder;
     if ('isShadowPassMaterial' in material && material.isShadowPassMaterial === true)
       return vec3(1);
-    // Match Three's instanceColor multiply without altering the authored PBR masks.
-    return builder.hasGeometryAttribute(WORLD_BATCH_TINT)
-      ? channels.color.mul(attribute(WORLD_BATCH_TINT, 'vec3'))
-      : channels.color;
+    return channels.color;
   })();
   if (p.alphaMask) {
     mat.opacityNode = channels.opacity;
@@ -689,21 +742,6 @@ export function createSurfaceNodeMaterial(
   mat.roughnessNode = channels.rough.mul(materialRoughness);
   mat.metalnessNode = channels.metal.mul(materialMetalness);
   mat.aoNode = channels.ao;
-  if (p.cloth[0] > 0 && shared.keyDir && shared.keyColor) {
-    // Authored backlight approximation, not physical transmission: this emissive
-    // term uses orientation/cavity AO, but does not sample direct-light shadows.
-    // Keep opaque sleeves separate; shared sun/moon uniforms follow the sky.
-    // Double-sided cards glow on whichever face is shown, not the authored one.
-    const shownN = frontFacing.select(normalWorldGeometry, normalWorldGeometry.negate());
-    const back = max(float(0), dot(shownN, shared.keyDir).negate());
-    const view = normalize(cameraPosition.sub(positionWorld));
-    const forward = max(float(0), dot(view, shared.keyDir).negate());
-    mat.emissiveNode = channels.color
-      .mul(shared.keyColor)
-      .mul(back.mul(float(0.3).add(forward.pow(2).mul(0.9))))
-      .mul(p.cloth[0])
-      .mul(channels.ao);
-  }
   mat.name = `ow_${set.name ?? 'surface'}`;
   return mat;
 }

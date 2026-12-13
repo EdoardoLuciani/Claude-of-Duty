@@ -12,7 +12,6 @@ import {
   float,
   floor,
   length,
-  log,
   max,
   mix,
   normalize,
@@ -28,48 +27,13 @@ import type { ConstNode, VarNode } from 'three/webgpu';
 import { fbm3, skHash33 } from './noise.ts';
 
 /** Procedural starfield and Milky Way: three magnitude-law density layers,
- * luminance-normalised blackbody colour, Kasten-Young extinction, airmass-weighted
+ * Kasten-Young extinction, airmass-weighted
  * scintillation and fbm dust lanes. Scene-unit radiance naturally hides stars in daylight.
  */
-
-const SK_STAR_TINT = 0.11;
 
 /** Galactic plane: pole and centre direction, in the equatorial frame. */
 const SK_GAL_POLE = vec3(-0.4288, 0.7146, 0.5522);
 const SK_GAL_CORE = vec3(0.7549, -0.2154, -0.6194);
-
-/** Tanner Helland's blackbody fit, moved to linear light and normalised. */
-const skBlackbody = Fn<[Node<'float'>], Node<'vec3'>>(([kelvin]): Node<'vec3'> => {
-  const t = clamp(kelvin, 1200, 40000).div(100);
-  const r = float(1).toVar();
-  If(t.greaterThan(66), (): void => {
-    r.assign(clamp(float(1.29293619).mul(pow(t.sub(60), -0.13320476)), 0, 1));
-  });
-  const g = float(0).toVar();
-  If(t.lessThanEqual(66), (): void => {
-    g.assign(clamp(float(0.39008158).mul(log(t)).sub(0.63184144), 0, 1));
-  }).Else((): void => {
-    g.assign(clamp(float(1.12989086).mul(pow(t.sub(60), -0.07551485)), 0, 1));
-  });
-  const b = float(1).toVar();
-  If(t.lessThan(66), (): void => {
-    If(t.lessThanEqual(19), (): void => {
-      b.assign(0);
-    }).Else((): void => {
-      b.assign(
-        clamp(
-          float(0.54320679)
-            .mul(log(t.sub(10)))
-            .sub(1.19625409),
-          0,
-          1
-        )
-      );
-    });
-  });
-  const c = vec3(r, g, b).pow(vec3(2.2));
-  return c.div(max(1e-4, dot(c, vec3(0.2126, 0.7152, 0.0722))));
-});
 
 /** Kasten-Young relative airmass. 1 overhead, ~38 at the horizon. */
 const skAirmass = Fn<[Node<'float'>], Node<'float'>>(([cosZenith]): Node<'float'> => {
@@ -110,11 +74,11 @@ const starLayer = (
     number | Node<'float'> | Node<'uint'>,
     number | Node<'float'> | Node<'uint'>,
   ],
-  Node<'vec3'>
+  Node<'float'>
 > =>
-  Fn<[Node<'vec3'>, Node<'float'>, Node<'float'>], Node<'vec3'>>(
-    ([dir, twinkle, band]): VarNode<'vec3', ConstNode<'vec3', Vector3>> => {
-      const result = vec3(0).toVar();
+  Fn<[Node<'vec3'>, Node<'float'>, Node<'float'>], Node<'float'>>(
+    ([dir, twinkle, band]): VarNode<'float', ConstNode<'float', number>> => {
+      const result = float(0).toVar();
       const cell = floor(dir.mul(N)).add(seed);
       const h = skHash33(cell);
       const exist = step(float(1).sub(keep), h.x);
@@ -147,10 +111,7 @@ const starLayer = (
             )
           )
         );
-        const kelvin = mix(2600, 22000, pow(h2.z, 1.9));
-        // Normalised blackbody, pulled back toward white — see SK_STAR_TINT.
-        const tint = mix(vec3(1), skBlackbody(kelvin), SK_STAR_TINT);
-        result.assign(tint.mul(flux.mul(core.add(skirt)).mul(max(0, tw))));
+        result.assign(flux.mul(core.add(skirt)).mul(max(0, tw)));
       });
       return result;
     }

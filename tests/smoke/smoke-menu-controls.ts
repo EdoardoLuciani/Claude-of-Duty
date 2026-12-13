@@ -2,12 +2,18 @@ import assert from 'node:assert/strict';
 
 import { DEFAULT_BINDINGS, bindingLabels, bindingLabel } from '../../src/core/bindings.ts';
 import type { ActionId } from '../../src/core/bindings.ts';
+import { createConfig } from '../../src/core/config.ts';
+import {
+  loadPreferences,
+  rememberSuggestedQuality,
+  savePreference,
+} from '../../src/core/preferences.ts';
 import { CONTROL_SECTIONS } from '../../src/ui/controls.ts';
 import { PauseMenu } from '../../src/ui/menu.ts';
 import { Prompt } from '../../src/ui/prompts.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import type { TestProviders } from '../lib/context.ts';
-import { installUiDocument, UiPlayer } from '../lib/ui-fixture.ts';
+import { deleteGlobal, installUiDocument, memoryStorage, UiPlayer } from '../lib/ui-fixture.ts';
 
 installUiDocument();
 const makeEl = (): HTMLDivElement => document.createElement('div');
@@ -52,9 +58,67 @@ ctx.events.on('ui:pause', (payload): void => {
   events.push(['ui:pause', payload]);
 });
 const menu = new PauseMenu(makeEl(), ctx);
+menu.worldScale.set(75);
+assert.equal(ctx.config.worldScale, 0.75, 'world resolution applies without a preset reload');
+
+// Menu settings persist across reloads; corrupt or blocked storage falls back to defaults.
+const PREFS_KEY = 'ow:preferences:v1';
+const storage = memoryStorage();
+const stored = storage.items;
+let reloads = 0;
+Object.defineProperty(globalThis, 'window', {
+  configurable: true,
+  value: {
+    location: {
+      reload: (): number => (reloads += 1),
+    },
+  },
+});
+try {
+  stored.set(PREFS_KEY, 'not json');
+  assert.deepEqual(loadPreferences(), {}, 'corrupt storage');
+  stored.set(PREFS_KEY, JSON.stringify({ quality: 'cinematic', fov: 95 }));
+  assert.deepEqual(loadPreferences(), { fov: 95 }, 'a retired preset is dropped');
+  // Only what the player changes is saved: not defaults, nor the unsaved world scale above.
+  stored.clear();
+  ctx.config.fov = 101;
+  menu.save('fov');
+  assert.deepEqual(loadPreferences(), { fov: 101 });
+  savePreference('invertY', true);
+  assert.deepEqual(loadPreferences(), { fov: 101, invertY: true }, 'saves merge');
+  menu.resetToDefaults(['fov', 'invertY']);
+  assert.deepEqual(loadPreferences(), {}, 'a reset forgets saved values');
+  assert.equal(ctx.config.fov, createConfig().fov, 'and applies the defaults');
+
+  // A GPU suggestion fills only an unset preset, and never one chosen while it was pending.
+  stored.clear();
+  await rememberSuggestedQuality(async (): Promise<'low'> => 'low');
+  assert.deepEqual(loadPreferences(), { quality: 'low' }, 'no other defaults are frozen');
+  await rememberSuggestedQuality(async (): Promise<'medium'> => 'medium');
+  assert.equal(loadPreferences().quality, 'low');
+  stored.clear();
+  await rememberSuggestedQuality(async (): Promise<'low'> => {
+    savePreference('quality', 'ultra');
+    return 'low';
+  });
+  assert.equal(loadPreferences().quality, 'ultra');
+  stored.clear();
+  await rememberSuggestedQuality(async (): Promise<null> => null);
+  assert.deepEqual(loadPreferences(), {}, 'no adapter, nothing saved');
+
+  menu.setQuality(ctx.config.quality === 'ultra' ? 'low' : 'ultra');
+  assert.equal(loadPreferences().quality, ctx.config.quality === 'ultra' ? 'low' : 'ultra');
+  assert.equal(reloads, 1, 'a preset change reloads with the saved choice');
+  storage.blocked = true;
+  assert.deepEqual(loadPreferences(), {});
+  savePreference('fov', 80);
+} finally {
+  storage.restore();
+  deleteGlobal('window');
+}
 const flatten = (node: Element): Element[] => [node, ...Array.from(node.children).flatMap(flatten)];
 const nodes = flatten(menu.root);
-assert.equal(menu.pages[2].tabIndex, 0, 'reference is keyboard scrollable');
+assert.equal(menu.pages[3].tabIndex, 0, 'reference is keyboard scrollable');
 assert.equal(nodes.filter((node): boolean => node.tagName === 'DD').length, controls.length);
 assert.equal(controls.length, 24, 'only the concise grouped reference is rendered');
 assert.ok(
@@ -108,10 +172,10 @@ for (const label of ['Mouse Sensitivity', 'Field Of View', 'Firing Camera Shake'
   );
 }
 const visiblePages = (): boolean[] => menu.pages.map((page): boolean => !page.hidden);
-assert.deepEqual(visiblePages(), [true, false, false], 'opens on Gameplay');
+assert.deepEqual(visiblePages(), [true, false, false, false], 'opens on Gameplay');
 menu.selectTab('Controls');
-assert.deepEqual(visiblePages(), [false, false, true], 'one page at a time');
-assert.equal(menu.tabs[2].getAttribute('aria-selected'), 'true');
+assert.deepEqual(visiblePages(), [false, false, false, true], 'one page at a time');
+assert.equal(menu.tabs[3].getAttribute('aria-selected'), 'true');
 menu.show();
 assert.equal(ctx.time.scale, 0);
 assert.equal(menu.root.open, true, 'pause menu is a native modal');

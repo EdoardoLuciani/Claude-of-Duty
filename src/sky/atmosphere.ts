@@ -8,13 +8,10 @@
 export const SCENE_LUX = 25000;
 
 /** Extraterrestrial solar illuminance, in scene light units. */
-export const SUN_ILLUMINANCE_TOP = 128000 / SCENE_LUX; // 5.12
+export const SUN_ILLUMINANCE_TOP = 128000 / SCENE_LUX;
 
-/** Moonlight in scene light units. The reviewed 0.03 baseline exaggerates physical
- * moonlight for display readability while keeping lamp pools distinct. Disc, sky
- * and ground share the level so their relative photometry stays consistent.
- */
-export const MOON_ILLUMINANCE_NIGHT = 0.03;
+/** Full-moon normal illuminance before phase and atmospheric extinction. */
+export const MOON_ILLUMINANCE_NIGHT = 0.2 / SCENE_LUX;
 
 export type RGB = [number, number, number];
 
@@ -25,8 +22,11 @@ export const ATMO = {
   viewAltitudeMM: 0.0002,
   rayleigh: [5.802, 13.558, 33.1],
   rayleighScaleHeightKM: 8.0,
-  mieScattering: 3.996,
-  mieAbsorption: 4.4,
+  // Keep the Hillaire density/extinction profile; use a representative
+  // visible urban aerosol albedo and phase moment (Dubovik et al., 2002).
+  mieExtinction: 8.396,
+  mieAlbedo: 0.9,
+  mieAsymmetry: 0.68,
   mieScaleHeightKM: 1.2,
   ozone: [0.65, 1.881, 0.085],
   ozoneCentreKM: 25.0,
@@ -37,7 +37,7 @@ export const ATMO = {
 function mediumJs(altKM: number, mieScale: number, out: RGB): RGB {
   const rDen = Math.exp(-altKM / ATMO.rayleighScaleHeightKM);
   const mDen = Math.exp(-altKM / ATMO.mieScaleHeightKM);
-  const mie = (ATMO.mieScattering + ATMO.mieAbsorption) * mieScale * mDen;
+  const mie = ATMO.mieExtinction * mieScale * mDen;
   const oz = Math.max(0, 1 - Math.abs(altKM - ATMO.ozoneCentreKM) / ATMO.ozoneWidthKM);
   out[0] = ATMO.rayleigh[0] * rDen + mie + ATMO.ozone[0] * oz;
   out[1] = ATMO.rayleigh[1] * rDen + mie + ATMO.ozone[1] * oz;

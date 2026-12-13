@@ -5,7 +5,7 @@ import sys
 
 import bpy
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = [str(path) for path in Path(__file__).resolve().parents[:2]]
 from finish import SIZE, TILES, finish
 
 OUT = Path(__file__).resolve().parents[3] / '.cache/blender/props/ammo-pickup'

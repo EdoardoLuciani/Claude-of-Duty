@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 
+import type { Agent } from '../ai/agent.ts';
 import type { Engine } from '../core/engine.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
 import type { ViewModel } from '../weapons/viewmodel.ts';
 import { stageFirefight } from './ai-stage.ts';
 import { field } from './diagnostic-values.ts';
 import { stageFxBurst, stopFxBurst } from './fx-stage.ts';
+import type { LuxSample } from './lux-meter.ts';
 import { rendererCounters } from './render-info.ts';
 
 type ShotOptions = NonNullable<Parameters<WeaponSystem['debugPose']>[1]>;
@@ -21,6 +23,10 @@ function readShotOptions(value: unknown): ShotOptions {
     throw new TypeError('[shots] grabFrame must be a finite number');
   return { grabFrame };
 }
+
+const streetCamera = { pos: [12, 1.75, 18], look: [-4, 2.2, -6], fov: 75 };
+const weaponCamera = { pos: [6, 1.7, 10], look: [-2, 1.8, -2], fov: 80 };
+const bulbRoomCamera = { pos: [7.61, 1.65, 33.51], look: [10.61, 1.6, 31.51], fov: 80 };
 
 /**
  * Named camera setups the screenshot harness can request. Each shot freezes
@@ -42,9 +48,7 @@ function grenadeShot(
   doc: string;
 } {
   return {
-    pos: [6, 1.7, 10],
-    look: [-2, 1.8, -2],
-    fov: 80,
+    ...weaponCamera,
     time: 16.5,
     apply: (e: Engine): void => {
       const w = e.ctx.peek('weapons');
@@ -65,12 +69,80 @@ interface ShotDefinition {
   doc: string;
 }
 
+function shotGround(e: Engine, x: number, y: number, z: number): THREE.Vector3 {
+  const physics = e.ctx.get('physics');
+  const hit = physics.raycast(x, y, z, 0, -1, 0, 4, physics.MASK.WORLD);
+  if (!hit.hit) throw new Error('No floor for shot');
+  return hit.point;
+}
+
+let skyActor: Agent | null = null;
+
+function stageSkyActor(e: Engine): void {
+  const ai = e.ctx.get('ai'),
+    camera = e.camera;
+  const p = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  p.y = 0;
+  p.normalize().multiplyScalar(2.85).add(camera.position);
+  const floor = shotGround(e, p.x, p.y, p.z);
+  const a = ai.spawn(
+    'vanguard',
+    floor,
+    Math.atan2(camera.position.x - p.x, camera.position.z - p.z)
+  );
+  a.staged = { noDamage: true, update: (actor, dt): void => actor._drive(dt) };
+  skyActor = a;
+}
+
 const SHOTS: Record<string, ShotDefinition> = {
   // ---- environment / lighting ----
-  hero: {
+  rangeReveal: {
+    pos: [-12.65, 7.8, -18],
+    look: [-12.8, 7.9, -21.9],
+    fov: 72,
+    time: 16.5,
+    doc: 'Shuttered practice facade and deep window reveal.',
+  },
+  canopyNoon: {
+    pos: [2.5, 1.65, 11.8],
+    look: [0, 2.8, 6.5],
+    fov: 77,
+    time: 12,
+    doc: 'Training pavilion: apron bounce on the underside.',
+  },
+  moon: {
+    pos: [55, 1.8, -50],
+    look: [60, 1.7, -50],
+    fov: 80,
+    time: 1.5,
+    doc: 'Open-sky moon key on the sleeve.',
+  },
+  bulbRoom: { ...bulbRoomCamera, time: 1.5, doc: 'Night interior directly below a bulb.' },
+  roomDay: { ...bulbRoomCamera, time: 16.5, doc: 'Same interior in daylight.' },
+  skylightRoom: {
+    ...bulbRoomCamera,
+    time: 16.5,
+    apply: stageSkyActor,
+    doc: 'Dynamic receivers in an enclosed room.',
+  },
+  skylightStreet: {
     pos: [12, 1.75, 18],
-    look: [-4, 2.2, -6],
-    fov: 75,
+    look: [9.5, 1.37, 14.5],
+    fov: 70,
+    time: 16.5,
+    apply: stageSkyActor,
+    doc: 'Dynamic receivers on the open street.',
+  },
+  skylightDoor: {
+    pos: [11.64, 1.65, 28.33],
+    look: [9.14, 1.41, 29.92],
+    fov: 70,
+    time: 16.5,
+    apply: stageSkyActor,
+    doc: 'A rifle across the W5 threshold.',
+  },
+  hero: {
+    ...streetCamera,
     time: 16.5,
     doc: 'Wide establishing shot down the main street — reads overall art direction.',
   },
@@ -96,25 +168,20 @@ const SHOTS: Record<string, ShotDefinition> = {
     doc: 'Low sun — atmospheric scattering, long shadows, god rays, bloom.',
   },
   night: {
-    pos: [12, 1.75, 18],
-    look: [-4, 2.2, -6],
-    fov: 75,
+    ...streetCamera,
     time: 1.5,
     doc: 'Night — artificial lights, exposure adaptation, shadow quality in the dark.',
   },
 
   // ---- weapon / viewmodel ----
   weapon: {
-    pos: [6, 1.7, 10],
-    look: [-2, 1.8, -2],
-    fov: 80,
+    ...weaponCamera,
     time: 16.5,
     apply: (e): void => e.ctx.peek('weapons')?.debugPose('idle'),
     doc: 'Hip-fire viewmodel — weapon silhouette, materials, hand rig.',
   },
   ads: {
-    pos: [6, 1.7, 10],
-    look: [-2, 1.8, -2],
+    ...weaponCamera,
     time: 16.5,
     apply: (e): void => {
       const weapons = e.ctx.peek('weapons');
@@ -127,9 +194,7 @@ const SHOTS: Record<string, ShotDefinition> = {
     doc: 'Aiming down sights — optic alignment, depth of field, reticle.',
   },
   muzzle: {
-    pos: [6, 1.7, 10],
-    look: [-2, 1.8, -2],
-    fov: 80,
+    ...weaponCamera,
     time: 16.5,
     apply: (e, o): void => e.ctx.peek('weapons')?.debugPose('fire', o),
     doc: 'Mid-recoil with muzzle flash — flash shape, light spill, shell eject.',
@@ -166,10 +231,24 @@ const SHOTS: Record<string, ShotDefinition> = {
       vm.onClipEvent = null;
     }
   ),
+  bandage: grenadeShot('Bandage mid-wrap — woven linen and roll end.', (vm): void => {
+    vm.holdBandage();
+    vm.setBandageProgress(0.64);
+  }),
+  pickups: {
+    pos: [12, 1.35, 18],
+    look: [11.2, 0.22, 16.85],
+    fov: 58,
+    time: 16.5,
+    apply: (e): void => {
+      const intel = shotGround(e, 10.95, 1.35, 17.05);
+      e.ctx.get('intel')._spawn({ id: 'capture-pickups', x: intel.x, y: intel.y, z: intel.z });
+      e.ctx.get('weapons').pickups.spawn(shotGround(e, 11.42, 1.35, 16.75));
+    },
+    doc: 'Intel case and ammo pickup on the street.',
+  },
   radio: {
-    pos: [6, 1.7, 10],
-    look: [-2, 1.8, -2],
-    fov: 80,
+    ...weaponCamera,
     time: 16.5,
     apply: (e): void => {
       e.ctx.peek('weapons')?.debugPose('idle');
@@ -251,23 +330,19 @@ function shotRenderInfo(engine: Engine): {
 
 declare global {
   interface Window {
+    __CAPTURE_INDIRECT__?: (whiteLux: number) => Promise<string>;
+    __MEASURE_FIELD__?: (sample: LuxSample) => Promise<number[]>;
+    __MEASURE_LUX__?: (sample: LuxSample) => Promise<number>;
     __SHOTS__?: typeof SHOTS;
     __APPLY_SHOT__?: (name: string, options?: unknown) => ShotResult;
     __RENDER_INFO__?: ReturnType<typeof shotRenderInfo> | null;
-    __LOCKSTEP__?: boolean;
     __PUMP__?: (frames?: number) => Promise<number>;
     __PRESENT__?: (frames?: number) => Promise<number>;
   }
 }
 
-export function installShotApi(
-  engine: Engine,
-  { capture = false, lockstep = false }: { capture?: boolean; lockstep?: boolean } = {}
-): {
-  pump: (frames?: number) => Promise<number>;
-  present: (frames?: number) => Promise<number>;
-  lockstep: boolean;
-} {
+/** Installs the capture API and returns the boot pump. */
+export function installShotApi(engine: Engine): (frames?: number) => Promise<number> {
   window.__SHOTS__ = SHOTS;
 
   /**
@@ -308,6 +383,15 @@ export function installShotApi(
     engine.ctx.peek('radio')?.clearStrike();
     const fx = engine.ctx.peek('fx');
     if (fx) stopFxBurst(fx);
+    if (skyActor) {
+      const agents = engine.ctx.peek('ai')?.agents,
+        i = agents?.indexOf(skyActor) ?? -1;
+      if (agents && i >= 0) {
+        skyActor.dispose();
+        agents.splice(i, 1);
+      }
+      skyActor = null;
+    }
 
     if (shot.time !== undefined) engine.ctx.peek('sky')?.setTimeOfDay(shot.time);
     shot.apply?.(engine, readShotOptions(options));
@@ -315,23 +399,21 @@ export function installShotApi(
     return { applied: name, pos: shot.pos, fov: cam.fov };
   };
 
-  if (capture) {
-    engine.input.frozen = true;
-    // Fixed timestep in capture mode so temporal effects converge identically.
-    //
-    // `this._last = fake` before each step forces rawDt to be EXACTLY 1000/60 on
-    // every frame including the first, whatever else touched `_last` (Engine.start
-    // and prewarm both assign performance.now() to it). Without that, frame 1's dt
-    // was 0 whenever `_last` had been stamped with a real clock and 1/60 when it
-    // had not — a boot-path-dependent one-frame difference in every accumulator.
-    let fake = 0;
-    engine.step = ((orig): ((this: Engine) => void) =>
-      function (this: Engine): void {
-        this._last = fake;
-        fake += 1000 / 60;
-        return orig.call(this, fake);
-      })(engine.step.bind(engine));
-  }
+  engine.input.frozen = true;
+  // Fixed timestep so temporal effects converge identically.
+  //
+  // `this._last = fake` before each step forces rawDt to be EXACTLY 1000/60 on
+  // every frame including the first, whatever else touched `_last` (Engine.start
+  // and prewarm both assign performance.now() to it). Without that, frame 1's dt
+  // was 0 whenever `_last` had been stamped with a real clock and 1/60 when it
+  // had not — a boot-path-dependent one-frame difference in every accumulator.
+  let fake = 0;
+  engine.step = ((orig): ((this: Engine) => void) =>
+    function (this: Engine): void {
+      this._last = fake;
+      fake += 1000 / 60;
+      return orig.call(this, fake);
+    })(engine.step.bind(engine));
 
   window.__RENDER_INFO__ = null;
   engine.events.on('resize', (): void => {});
@@ -340,7 +422,7 @@ export function installShotApi(
   };
 
   /**
-   * LOCKSTEP CAPTURE (`?capture=1&lockstep=1`) — the determinism fix.
+   * LOCKSTEP CAPTURE (`?capture=1`) — the determinism fix.
    *
    * The problem it solves: the engine's own rAF loop keeps stepping while the
    * driver is doing round trips (waitForFunction on __READY__, the evaluate that
@@ -354,71 +436,52 @@ export function installShotApi(
    * two identical runs differ and what made pre-warm (which burns ~1.4 s of wall
    * clock before the loop starts) look like a visual change.
    *
-   * The fix: in lockstep mode the engine NEVER schedules its own frames. Frames
+   * The fix: in a capture the engine NEVER schedules its own frames. Frames
    * only happen inside __PUMP__(n), which advances exactly n of them. The frame
    * index at the shutter is then a constant, and nothing at all advances while
    * the screenshot is being taken.
    */
-  if (lockstep) {
-    engine.start = function (): void {
-      this._running = true;
-    };
-    window.__LOCKSTEP__ = true;
+  engine.start = function (): void {
+    this._running = true;
+  };
 
-    /** Advance exactly `n` engine frames, one per rAF so each is presented. */
-    window.__PUMP__ = (n = 1): Promise<number> =>
-      new Promise((resolve, reject): void => {
-        let i = 0;
-        const tick = (): void => {
-          try {
-            engine.step();
-          } catch (err) {
-            reject(err);
-            return;
-          }
-          if (engine.error) {
-            reject(new Error(`engine failure: ${JSON.stringify(engine.error)}`));
-            return;
-          }
-          snapInfo();
-          if (++i >= n) resolve(engine.time.frame);
-          else requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      });
+  /** Advance exactly `n` engine frames, one per rAF so each is presented. */
+  const pump = (n = 1): Promise<number> =>
+    new Promise((resolve, reject): void => {
+      let i = 0;
+      const tick = (): void => {
+        try {
+          engine.step();
+        } catch (err) {
+          reject(err);
+          return;
+        }
+        if (engine.error) {
+          reject(new Error(`engine failure: ${JSON.stringify(engine.error)}`));
+          return;
+        }
+        snapInfo();
+        if (++i >= n) resolve(engine.time.frame);
+        else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  window.__PUMP__ = pump;
 
-    /** Yield `n` rAFs WITHOUT stepping, so the compositor picks up the last
-     *  rendered frame before the screenshot. Advances no simulation state. */
-    window.__PRESENT__ = (n = 2): Promise<number> =>
-      new Promise((resolve): void => {
-        let i = 0;
-        const tick = (): number | void =>
-          ++i >= n ? resolve(engine.time.frame) : requestAnimationFrame(tick);
-        requestAnimationFrame(tick);
-      });
-  } else {
-    window.__LOCKSTEP__ = false;
-    // Free-running: the engine drives itself, __PUMP__ just waits out n frames.
-    window.__PUMP__ = (n = 1): Promise<number> =>
-      new Promise((resolve, reject): void => {
-        let i = 0;
-        const tick = (): void => {
-          if (engine.error) {
-            reject(new Error(`engine failure: ${JSON.stringify(engine.error)}`));
-            return;
-          }
-          if (++i >= n) resolve(engine.time.frame);
-          else requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      });
-    window.__PRESENT__ = window.__PUMP__;
-    const info = (): void => {
-      snapInfo();
-      requestAnimationFrame(info);
-    };
-    requestAnimationFrame(info);
-  }
-
-  return { pump: window.__PUMP__, present: window.__PRESENT__, lockstep };
+  /** Yield `n` rAFs WITHOUT stepping, so the compositor picks up the last
+   *  rendered frame before the screenshot. Advances no simulation state. */
+  window.__PRESENT__ = (n = 2): Promise<number> =>
+    new Promise((resolve): void => {
+      let i = 0;
+      const tick = (): number | void =>
+        ++i >= n ? resolve(engine.time.frame) : requestAnimationFrame(tick);
+      requestAnimationFrame(tick);
+    });
+  window.__CAPTURE_INDIRECT__ = async (whiteLux): Promise<string> =>
+    (await import('./indirect-capture.ts')).captureIndirect(engine, whiteLux);
+  window.__MEASURE_FIELD__ = async (sample): Promise<number[]> =>
+    (await import('./lux-meter.ts')).measureField(engine, sample);
+  window.__MEASURE_LUX__ = async (sample): Promise<number> =>
+    (await import('./lux-meter.ts')).measureLux(engine, pump, sample);
+  return pump;
 }

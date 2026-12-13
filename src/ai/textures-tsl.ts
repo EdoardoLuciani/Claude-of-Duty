@@ -1,24 +1,15 @@
 import {
-  abs,
   attribute,
-  cameraPosition,
   clamp,
-  dot,
   float,
-  mix,
   normalMap,
-  normalWorldGeometry,
   normalize,
-  positionWorld,
-  smoothstep,
   texture,
   textureLoad,
   ivec2,
-  uint,
   uv,
   varying,
   vec3,
-  vec4,
 } from 'three/tsl';
 import {
   FrontSide,
@@ -29,96 +20,19 @@ import {
   RGBAFormat,
 } from 'three/webgpu';
 import type { DataArrayTexture } from 'three/webgpu';
-import type { Node, Texture } from 'three/webgpu';
+import type { Texture } from 'three/webgpu';
 import type { TextureNode, VaryingNode } from 'three/webgpu';
 
-import { isClosable, isRecord } from '../core/guards.ts';
+import { isClosable } from '../core/guards.ts';
 import { loadPngTexture } from '../core/pngtex.ts';
 import { soldierSurface } from './soldier.ts';
 import type { VariantName } from './soldier.ts';
 import { soldierTextureArray } from './texture-array.ts';
-import { isNumber, isStringArray } from './validation.ts';
 
-// Authored silhouette darkening against bright sky: confine it to the grazing
-// sliver, using geometric normals so detail-map noise cannot make the band crawl.
-const RIM = { strength: 0.62, edge: 0.42, power: 1.9 };
-
-// Extend the documented output hook, before native fog/premultiplied alpha.
-// A node property participates in Three's copy and material cache-key paths.
-class SoldierNodeMaterial extends MeshStandardNodeMaterial {
-  declare rimNode: Node<'float'>;
-
-  constructor(
-    parameters: ConstructorParameters<typeof MeshStandardNodeMaterial>[0] = {},
-    rimScale: number | Node<'float'> = 1
-  ) {
-    super(parameters);
-    const view = normalize(cameraPosition.sub(positionWorld));
-    const facing = abs(dot(view, normalize(normalWorldGeometry)));
-    this.rimNode = smoothstep(RIM.edge, 1, float(1).sub(facing))
-      .pow(RIM.power)
-      .mul(RIM.strength)
-      .mul(rimScale);
-  }
-
-  override setupOutput(
-    builder: Parameters<MeshStandardNodeMaterial['setupOutput']>[0],
-    output: Parameters<MeshStandardNodeMaterial['setupOutput']>[1] & {
-      rgb: ReturnType<typeof vec3>;
-      a: ReturnType<typeof float>;
-    }
-  ): ReturnType<MeshStandardNodeMaterial['setupOutput']> {
-    return super.setupOutput(builder, vec4(mix(output.rgb, vec3(0), this.rimNode), output.a));
-  }
-}
-
-export interface CamoStats {
-  mean: number;
-  was: number;
-  min: number;
-  max: number;
-  sd: number;
-}
 interface SoldierManifest {
-  sets?: string[] | undefined;
-  details?: string[] | undefined;
-  camoStats?: Record<string, CamoStats>;
+  sets: string[];
+  details: string[];
 }
-function parseManifest(value: unknown): SoldierManifest {
-  if (!isRecord(value)) throw new Error('[ai] invalid proc manifest');
-  for (const key of ['sets', 'details']) {
-    if (value[key] !== undefined && !isStringArray(value[key]))
-      throw new Error(`[ai] invalid proc ${key}`);
-  }
-  const camoStats: Record<string, CamoStats> = {};
-  if (value.camoStats !== undefined) {
-    if (!isRecord(value.camoStats)) throw new Error('[ai] invalid camouflage statistics');
-    for (const [key, stat] of Object.entries(value.camoStats)) {
-      if (
-        !isRecord(stat) ||
-        !isNumber(stat.mean) ||
-        !isNumber(stat.was) ||
-        !isNumber(stat.min) ||
-        !isNumber(stat.max) ||
-        !isNumber(stat.sd)
-      )
-        throw new Error(`[ai] invalid camouflage statistics: ${key}`);
-      camoStats[key] = {
-        mean: stat.mean,
-        was: stat.was,
-        min: stat.min,
-        max: stat.max,
-        sd: stat.sd,
-      };
-    }
-  }
-  return {
-    sets: isStringArray(value.sets) ? value.sets : undefined,
-    details: isStringArray(value.details) ? value.details : undefined,
-    camoStats,
-  };
-}
-
 interface SoldierTextureSet {
   albedo: Texture;
   orm: Texture;
@@ -141,21 +55,19 @@ export interface SoldierMaterialOptions {
 
 /** Committed procedural GLB maps, no WebGL material or shader dependency. */
 export class SoldierMaterialsNode {
-  declare camoStats: Record<string, CamoStats>;
-
   static async fromCache({
     base = 'models/proc',
     anisotropy = 8,
   }: { base?: string; anisotropy?: number } = {}): Promise<SoldierMaterialsNode> {
     const response = await fetch(`${base}/manifest.json`);
     if (!response.ok) throw new Error(`[ai] proc manifest HTTP ${response.status}`);
-    const data: unknown = await response.json();
-    const manifest = parseManifest(data);
+    // oxlint-disable-next-line typescript/no-unsafe-assignment -- written by tools/export-proc-textures.ts.
+    const manifest: SoldierManifest = await response.json();
     const load = (name: string, srgb: boolean): Promise<Texture> =>
       loadPngTexture(`${base}/${name}.png`, { srgb, aniso: anisotropy });
     const sets: Record<string, SoldierTextureSet> = {};
     await Promise.all(
-      (manifest.sets ?? []).map(async (name): Promise<void> => {
+      manifest.sets.map(async (name): Promise<void> => {
         const [albedo, orm, normal] = await Promise.all([
           load(`ai-${name}-albedo`, true),
           load(`ai-${name}-orm`, false),
@@ -166,11 +78,11 @@ export class SoldierMaterialsNode {
     );
     const details: Record<string, Texture> = {};
     await Promise.all(
-      (manifest.details ?? []).map(async (name): Promise<void> => {
+      manifest.details.map(async (name): Promise<void> => {
         details[name] = await load(`ai-detail-${name}`, false);
       })
     );
-    const library = new SoldierMaterialsNode(manifest.camoStats ?? {});
+    const library = new SoldierMaterialsNode();
     const names = Object.keys(sets);
     library.layers = new Map([...names, 'glass'].map((name, i): [string, number] => [name, i]));
     const maps = (field: keyof SoldierTextureSet): (Texture | null)[] => [
@@ -200,23 +112,19 @@ export class SoldierMaterialsNode {
   }
 
   bakeMs: number = 0;
-  combined: Map<VariantName, SoldierNodeMaterial> = new Map();
+  combined: Map<VariantName, MeshStandardNodeMaterial> = new Map();
   layers: Map<string, number> = new Map();
   surfaceTables: DataTexture[] = [];
   arrays: Record<'albedo' | 'orm' | 'normal' | 'detail', DataArrayTexture> | null = null;
 
-  constructor(camoStats: Record<string, CamoStats> = {}) {
-    this.camoStats = camoStats;
-  }
-
   /** One opaque material per variant; every triangle selects its authored finish. */
-  soldier(name: VariantName, slots: readonly string[]): SoldierNodeMaterial {
-    return this.combined.getOrInsertComputed(name, (variant): SoldierNodeMaterial =>
+  soldier(name: VariantName, slots: readonly string[]): MeshStandardNodeMaterial {
+    return this.combined.getOrInsertComputed(name, (variant): MeshStandardNodeMaterial =>
       this.#createSoldierMaterial(variant, slots)
     );
   }
 
-  #createSoldierMaterial(name: VariantName, slots: readonly string[]): SoldierNodeMaterial {
+  #createSoldierMaterial(name: VariantName, slots: readonly string[]): MeshStandardNodeMaterial {
     if (!this.arrays) throw new Error('[ai] soldier texture arrays are not loaded');
     const colors: Vector4[] = [],
       base: Vector4[] = [],
@@ -254,11 +162,11 @@ export class SoldierMaterialsNode {
     const c = read(0),
       b = read(1),
       d = read(2);
-    const rim = surface.equal(uint(slots.indexOf('glass'))).select(0.5, 1);
-    const mat = new SoldierNodeMaterial(
-      { vertexColors: true, side: FrontSide, dithering: true },
-      rim
-    );
+    const mat = new MeshStandardNodeMaterial({
+      vertexColors: true,
+      side: FrontSide,
+      dithering: true,
+    });
     const coords = uv();
     const sample = (map: DataArrayTexture): TextureNode => texture(map, coords).depth(c.w);
     const orm = sample(this.arrays.orm);

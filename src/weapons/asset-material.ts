@@ -4,8 +4,7 @@ import { MeshPhysicalNodeMaterial } from 'three/webgpu';
 
 import { isMesh, isTexture } from '../core/three-guards.ts';
 
-/** Native PBR without changing the authored factors/maps. Textures stay shared
- * with the source; the owning loader retains their existing disposal policy. */
+/** Adapt a glTF material to native physical PBR, borrowing its textures. */
 export function createWeaponMaterial(source: Material): MeshPhysicalNodeMaterial {
   const material = new MeshPhysicalNodeMaterial().copy(source);
   // NodeMaterial.copy shares plain objects. Keep destination markers local;

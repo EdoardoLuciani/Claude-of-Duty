@@ -38,8 +38,6 @@ for (const [name, variant] of Object.entries(VARIANTS)) {
       ejection: [0, 0, 0],
       stockTop: [0, 0, 0],
     },
-    stats: { vertices: 0, triangles: 0 },
-    parts: null,
   });
   const a = new Agent(ai, { variant: name, position: new THREE.Vector3(-6, 0, -2) });
   const c = a.controller;
@@ -85,7 +83,10 @@ assert.equal(NAV_PROFILE.step, INFANTRY.stepHeight);
 // silently credited for the other. The real controller traverses authored stairs.
 const source = await loadMap();
 addAccessCases(source);
-const map = { ...source, grid: await SurfaceNav.load(source.surfaceRaw, source.physics, source) };
+const map = {
+  ...source,
+  grid: await SurfaceNav.load(source.surfaceRaw, source.physics),
+};
 const direct = {
   query: (
     _from: THREE.Vector3,

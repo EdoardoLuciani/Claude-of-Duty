@@ -10,7 +10,7 @@ import can
 
 root, out = can.begin('SUPPRESSOR', '.cache/blender/attachments/sig-srd762ti')
 ceramic = can.material('06 | suppressor graphite ceramic', (.045, .046, .049), .76)
-rubber = can.material('05 | bore shadow', (.008, .009, .010), .95)
+bore_finish = can.material('05 | matte bore coating', (.033, .037, .042), .91)
 mark = can.material('09 | laser markings', (.60, .57, .47), .88)
 SIDES = 64
 
@@ -52,7 +52,7 @@ for polygon in mesh.polygons:
 
 # Universal 9mm-clear game-fit endcap; exterior only, not SRD762Ti certification.
 tube('Recessed suppressor endcap', .232, .236, .0208, .0052, ceramic)
-tube('Muzzle interior shadow', .2275, .2285, .0205, .0052, rubber)
+tube('Coated muzzle interior', .2275, .2285, .0205, .0052, bore_finish)
 can.text('Mark | SIG SAUER', 'SIG SAUER', (.0222, .028, .003), .0028, mark, root, face='oblique')
 can.text('Mark | SRD762Ti', 'SRD762Ti', (.0222, .028, -.001), .0028, mark, root, face='square')
 

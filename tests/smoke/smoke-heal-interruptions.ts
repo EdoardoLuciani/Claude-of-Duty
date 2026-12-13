@@ -12,7 +12,6 @@ import { HEALING } from '../../src/player/tuning.ts';
 import { AmmoPanel } from '../../src/ui/ammo.ts';
 import { Compass, ScoreBar } from '../../src/ui/compass.ts';
 import { CONTROL_SECTIONS } from '../../src/ui/controls.ts';
-import { Crosshair } from '../../src/ui/crosshair.ts';
 import { DamageArcs } from '../../src/ui/damage.ts';
 import { HealthFx } from '../../src/ui/health.ts';
 import { Hitmarkers } from '../../src/ui/hitmarkers.ts';
@@ -135,18 +134,12 @@ for (const ending of ['release', 'complete', 'grenade'])
       healProgress: player.healCtrl.active ? 0.3 : 0,
       hurt: 0,
       pulse: 0,
-      move: 0,
-      sprint: false,
-      crouch: false,
-      ads: false,
-      airborne: false,
     });
     ui._playerPos = (): Vector3 => new Vector3();
     ui._collectBlips = noop;
     ui.menu = partialFixture<UiSystem['menu']>({ open: false, update: noop });
     ui.gameOver = partialFixture<UiSystem['gameOver']>({ update: noop });
     ui.shop = partialFixture<UiSystem['shop']>({ update: noop });
-    ui.crosshair = new Crosshair();
     ui.hit = new Hitmarkers();
     ui.arcs = new DamageArcs();
     ui.health = new HealthFx();
@@ -156,8 +149,7 @@ for (const ending of ['release', 'complete', 'grenade'])
     ui.banner = new Banner();
     ui.marketCountdown = new MarketCountdown(0);
     ui.compass = new Compass();
-    ui.crosshair.update =
-      ui.hit.update =
+    ui.hit.update =
       ui.arcs.update =
       ui.health.update =
       ui.ammo.update =

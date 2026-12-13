@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Assembler } from './builder.ts';
 import type { TraversableOpening } from './buildings.ts';
 import { PLACEMENT_ROWS } from './level/placements/index.ts';
-import type { InstanceMasks, RectXZ } from './util.ts';
+import type { RectXZ } from './util.ts';
 
 type Vec3 = [number, number, number];
 interface Placement {
@@ -12,25 +12,23 @@ interface Placement {
   position: Vec3;
   rotationDeg: Vec3;
   scale: Vec3;
-  masks?: InstanceMasks;
 }
 export interface ClearanceBox extends RectXZ {
   y0?: number;
   y1?: number;
 }
 
-/** Authored row: [prototype, id, position, rotationDeg, scale, masks?]. An id without
+/** Authored row: [prototype, id, position, rotationDeg, scale]. An id without
  * a `/` is shorthand for `prototype/id`; a scalar scale is uniform. */
-export type PlacementRow = [string, string, Vec3, Vec3, number | Vec3, InstanceMasks?];
+export type PlacementRow = [string, string, Vec3, Vec3, number | Vec3];
 
 export const PLACEMENTS = PLACEMENT_ROWS.map(
-  ([prototype, id, position, rotationDeg, scale, masks]): Placement => ({
+  ([prototype, id, position, rotationDeg, scale]): Placement => ({
     id: id.includes('/') ? id : `${prototype}/${id}`,
     prototype,
     position,
     rotationDeg,
     scale: typeof scale === 'number' ? [scale, scale, scale] : scale,
-    ...(masks ? { masks } : {}),
   })
 );
 // Row shapes are type-checked; identity is the one invariant types cannot express.
@@ -85,7 +83,7 @@ export function placeBaked(A: Assembler): void {
     quaternion.setFromEuler(rotation);
     scale.fromArray(placement.scale);
     matrix.compose(position, quaternion, scale);
-    A.place(placement.prototype, matrix, placement.masks ?? null);
+    A.place(placement.prototype, matrix);
   }
 }
 
@@ -122,6 +120,7 @@ const DOORWAY_CLUTTER = new Set([
   'sandbag_b',
   'sandbag_c',
   'shrub',
+  'shrub_leaves',
   'slab_shard',
   'stool',
   'tray',
@@ -137,9 +136,8 @@ export function clearDoorwayClutter(A: Assembler, clearances: TraversableOpening
   for (const [id, prototype] of A._protos) {
     if (!DOORWAY_CLUTTER.has(id)) continue;
     const matrices = [];
-    const masks = [];
-    for (let i = 0; i < prototype.matrices.length; i++) {
-      levelPosition.setFromMatrixPosition(prototype.matrices[i]).applyMatrix4(inverse);
+    for (const matrix of prototype.matrices) {
+      levelPosition.setFromMatrixPosition(matrix).applyMatrix4(inverse);
       if (
         levelPosition.y < 2.3 &&
         clearances.some((clearance): boolean => inClearance(levelPosition, clearance))
@@ -147,11 +145,9 @@ export function clearDoorwayClutter(A: Assembler, clearances: TraversableOpening
         removed++;
         continue;
       }
-      matrices.push(prototype.matrices[i]);
-      masks.push(prototype.masks[i]);
+      matrices.push(matrix);
     }
     prototype.matrices = matrices;
-    prototype.masks = masks;
   }
   A.culledDoorwayClutter = removed;
 }
@@ -174,9 +170,8 @@ export function clearVolumeClutter(A: Assembler, boxes: ClearanceBox[]): void {
   for (const [id, prototype] of A._protos) {
     if (!VOLUME_CLUTTER.has(id)) continue;
     const matrices = [];
-    const masks = [];
-    for (let i = 0; i < prototype.matrices.length; i++) {
-      levelPosition.setFromMatrixPosition(prototype.matrices[i]).applyMatrix4(inverse);
+    for (const matrix of prototype.matrices) {
+      levelPosition.setFromMatrixPosition(matrix).applyMatrix4(inverse);
       const inside = boxes.some(
         (box): boolean =>
           levelPosition.x >= box.x0 &&
@@ -190,11 +185,9 @@ export function clearVolumeClutter(A: Assembler, boxes: ClearanceBox[]): void {
         removed++;
         continue;
       }
-      matrices.push(prototype.matrices[i]);
-      masks.push(prototype.masks[i]);
+      matrices.push(matrix);
     }
     prototype.matrices = matrices;
-    prototype.masks = masks;
   }
   A.culledVolumeClutter = removed;
 }

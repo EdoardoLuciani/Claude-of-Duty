@@ -214,7 +214,6 @@ export function createCloudNodes(
     ],
     Node<'vec4'>
   >;
-  skCloudShadow: FnNode<[Vector2 | Node<'vec2'>, Vector3 | Node<'vec3'>], Node<'float'>>;
 } {
   const { uViewPos, uCloudParams, uCloudParams2 } = shared;
   const density = skCumulusDensity({ uCloudParams, detail });
@@ -328,20 +327,5 @@ export function createCloudNodes(
     }
   );
 
-  /**
-   * Sunlight reaching the ground through the cumulus deck, for a world XZ point.
-   * The volumetric fog uses this so shafts carry the cloud pattern.
-   */
-  const skCloudShadow = Fn<[Node<'vec2'>, Node<'vec3'>], Node<'float'>>(
-    ([worldXZ, sunDir]): Node<'float'> => {
-      const p = worldXZ
-        .mul(0.001)
-        .add(sunDir.xz.mul(float(SK_CUMULUS_KM).div(max(0.1, sunDir.y))))
-        .add(vec2(uCloudParams2.z, uCloudParams2.w).mul(uCloudParams.w));
-      const d = density(p);
-      return exp(d.negate().mul(uCloudParams.y).mul(2.4));
-    }
-  );
-
-  return { skClouds, skCloudShadow };
+  return { skClouds };
 }

@@ -5,7 +5,14 @@ import type { ScoreBar } from './compass.ts';
 import { KILLFEED_CAPACITY } from './killfeed.ts';
 import type { Killfeed } from './killfeed.ts';
 import type { MarketCountdown } from './market.ts';
-import { HUD_TYPE, hudText, fitHudText, writeHudText, poseHudNode } from './pixi-type.ts';
+import {
+  HUD_ACCENT,
+  HUD_TYPE,
+  hudText,
+  fitHudText,
+  writeHudText,
+  poseHudNode,
+} from './pixi-type.ts';
 import type { Prompt, Banner } from './prompts.ts';
 
 export interface FeedbackModels {
@@ -27,8 +34,7 @@ interface FeedView {
   width: number;
 }
 const INK = 0xe7f2ef,
-  MUTED = 0xa9bac5,
-  AMBER = 0xffb02a;
+  MUTED = 0xa9bac5;
 function label(value = '', size: number = HUD_TYPE.label, color = INK, x = 0, y = 0): BitmapText {
   return hudText(value, x, y, size, color);
 }
@@ -48,7 +54,7 @@ function skull(): Graphics {
   return new Graphics()
     .roundRect(1, 0, 10, 9, 4)
     .rect(3, 7, 6, 5)
-    .fill(AMBER)
+    .fill(HUD_ACCENT)
     .circle(3.8, 4.5, 1.2)
     .circle(8.2, 4.5, 1.2)
     .rect(5.5, 6, 1, 1.5)
@@ -67,15 +73,15 @@ export class PixiFeedback {
   private verb = label('', HUD_TYPE.label, INK, -72, 0);
   private sub = label('', HUD_TYPE.label, MUTED);
   private progressTrack = rect(0xffffff, 0.16);
-  private progressFill = rect(AMBER);
+  private progressFill = rect(HUD_ACCENT);
   private title = label('', HUD_TYPE.value);
-  private subtitle = label('', HUD_TYPE.label, AMBER);
+  private subtitle = label('', HUD_TYPE.label, HUD_ACCENT);
   private bannerBack = rect(0x04070a, 0.6);
-  private seconds = label('', HUD_TYPE.label, AMBER, 132, 0);
+  private seconds = label('', HUD_TYPE.label, HUD_ACCENT, 132, 0);
   private countLabel = label('SUPPLY MARKET IN');
   private countTrack = rect(0xffffff, 0.16);
-  private countFill = rect(AMBER);
-  private scoreValue = label('', HUD_TYPE.secondary, AMBER, 50, 0);
+  private countFill = rect(HUD_ACCENT);
+  private scoreValue = label('', HUD_TYPE.secondary, HUD_ACCENT, 50, 0);
   private waveValue = label('', HUD_TYPE.secondary, INK, 174, 0);
   private creditValue = label('', HUD_TYPE.secondary, INK, 276, 0);
   private status = label('', HUD_TYPE.label, MUTED, 368, 4);
@@ -239,7 +245,7 @@ export class PixiFeedback {
         slot.back.alpha = entry.mine ? 0.66 : 0.58;
         slot.edge.position.set(slot.width - 2, 0);
         slot.edge.scale.set(2, 22);
-        slot.edge.tint = entry.mine ? AMBER : 0xffffff;
+        slot.edge.tint = entry.mine ? HUD_ACCENT : 0xffffff;
         slot.edge.alpha = entry.mine ? 1 : 0.18;
         slot.sequence = entry.sequence;
         dirty = true;

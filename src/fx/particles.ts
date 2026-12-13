@@ -36,7 +36,10 @@ import {
 } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
-import type { JoinNode, TextureNode, UniformNode } from 'three/webgpu';
+import type { TextureNode, UniformNode } from 'three/webgpu';
+
+import { packHdr } from '../render/pre-gain.ts';
+import { SCENE_LUX } from '../sky/atmosphere.ts';
 
 /** Instanced GPU particles: dv/dt=-kv+g, integrated analytically in the vertex stage.
  * x(t)=x0+(v0-g/k)(1-exp(-kt))/k+gt/k, plus per-particle turbulence.
@@ -46,6 +49,8 @@ import type { JoinNode, TextureNode, UniformNode } from 'three/webgpu';
  */
 
 const STRIDE = 32;
+/** Additive recipe amplitude in cd/m² per unit of linear RGB. */
+export const ADDITIVE_LUMINANCE_UNIT = 2.5;
 /** Sprites fade in over this fraction of their life. */
 const PARTICLE_FADE_IN = 0.045;
 /** This flag starts a sprite just past its fade-in, so a single-frame flame shows on its
@@ -366,7 +371,7 @@ function buildParticleMaterial(o: ParticleOptions): {
     return select(alive, clip, vec4(0.0, 0.0, 2.0, 1.0));
   })();
 
-  const fragment = Fn((): JoinNode<'vec4'> => {
+  const fragment = Fn((): Node<'vec4'> => {
     Discard(vCol.a.lessThanEqual(0.0));
     const tex = uniforms.uSprite.sample(vUv);
     let a = tex.a.mul(vCol.a);
@@ -421,11 +426,11 @@ function buildParticleMaterial(o: ParticleOptions): {
 
     const fogAmt = float(1.0).sub(exp(uniforms.uFog.w.mul(vViewZ).negate()));
     if (additive) {
-      c = c.mul(float(1.0).sub(fogAmt));
-      return vec4(c.mul(a), a);
+      c = c.mul(float(1.0).sub(fogAmt)).mul(ADDITIVE_LUMINANCE_UNIT / SCENE_LUX);
+      return packHdr(vec4(c.mul(a), a));
     }
     c = mix(c, uniforms.uFog.xyz, fogAmt);
-    return vec4(c, a);
+    return packHdr(vec4(c, a));
   })();
 
   const material = new MeshBasicNodeMaterial();
@@ -514,7 +519,6 @@ export class ParticleLayer {
     this.mesh.name = `fx-particles-${o.mode}`;
     // FX are not level content: keep development scene scanners' "is the world empty?"
     // heuristic from counting our sprites as geometry.
-    this.mesh.userData.owProbe = true;
     this.mesh.castShadow = false;
   }
 

@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import type { WorldLadder } from '../../src/core/model-metadata.ts';
-import { parseWorldManifest } from '../../src/core/model-metadata.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
 import { CharacterController } from '../../src/physics/character.ts';
 import { Movement } from '../../src/player/movement.ts';
 import { MOVE } from '../../src/player/tuning.ts';
 import { WorldQueries } from '../../src/world/queries.ts';
+import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 
 const manifest = parseWorldManifest(

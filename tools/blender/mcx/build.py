@@ -89,7 +89,7 @@ def build(output, render=False, quick=False):
             'Named sockets, mechanisms and wrist/finger controls are Blender-authored; shared arm IK, audio and casing physics are runtime-owned.',
             'Shared review-only arm skins are excluded from the weapon GLB.',
             'Visibility is authored CONSTANT; mechanism and wrist/finger motion use native LINEAR Actions. No GLB rewriting.',
-            'Export-only corner pigment and scalar finish lookup; UV0 albedo/normal detail retained. Roughness grain reduced to its mean.',
+            'Export-only corner pigment and scalar finish lookup; UV0 normal detail retained. Roughness grain reduced to its mean.',
             'One opaque material; MCX adapter selects exact fine/polymer/rubber normal strengths from stable UV1 finish identity. No integrated glass or suppressor.',
         ],
     }

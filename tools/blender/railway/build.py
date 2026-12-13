@@ -15,6 +15,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from exps3.build import active, box, cylinder, finish, material, mesh, prism, rounded_rect, text
 import picatinny
+from reflectance import BLACK_ANODIZED, BLACK_PHOSPHATE, BLACK_POLYMER, BLACK_RUBBER
 
 # Black polymer RW, C-MORE's spec table (not the taller Tactical variant).
 LENGTH, WIDTH, HEIGHT = 121.9, 31.75, 58.41
@@ -208,14 +209,13 @@ def brightness_dial(root, mat):
 
 
 def build(root):
-    body = material('02 | glass-filled black polymer', (.014,.0148,.0164), 0, .56)
-    base = material('03 | matte anodized saddle', (.012,.013,.015), .36, .54)
-    steel = material('04 | dark hardware steel', (.042,.045,.049), .66, .43)
-    inset = material('05 | control rubber and pocket shade', (.006,.0068,.008), 0, .79)
-    hardware_top = material('08 | blackened countersunk steel', (.022,.024,.027), .52, .52)
-    saddle_recess = material('09 | dark saddle pockets', (.003,.0035,.0042), .68, .46)
-    etch = material('06 | molded markings', (.012,.013,.014), 0, .68)
-    diode = material('07 | red emitter inset', (.16,.012,.009), .1, .24)
+    body = material('02 | glass-filled black polymer', BLACK_POLYMER, 0, .56)
+    base = material('03 | matte anodized saddle', BLACK_ANODIZED, 0, .54)
+    steel = material('04 | dark hardware steel', BLACK_PHOSPHATE, 0, .43)
+    inset = material('05 | control rubber', BLACK_RUBBER, 0, .79)
+    hardware_top = material('08 | blackened countersunk steel', BLACK_PHOSPHATE, 0, .52)
+    etch = material('06 | molded markings', (.048,.051,.054), 0, .68)
+    diode = material('07 | red emitter inset', (.16,.012,.009), 0, .24)
     pane = material('10 | coated single pane', (.16,.079,.025), 0, .17)
     grain_map([(body,.41),(base,.25)])
     pane.use_backface_culling = False
@@ -238,7 +238,7 @@ def build(root):
     # floor must be visible, not hidden behind overlapping saddle geometry.
     for y,w in CLAMP_POCKETS:
         side_slot('Clamp plate window',bar,1,y,.28,w,2.88,2.48,base,root)
-        side_slot('Saddle pocket floor',saddle,1,y,.28,w,2.88,2.04,saddle_recess,root)
+        side_slot('Saddle pocket floor',saddle,1,y,.28,w,2.88,2.04,base,root)
     pocket_edges(bar)
     pocket_edges(saddle)
     for y in (-49.9,45.7):
@@ -366,10 +366,9 @@ def check_pockets(root):
     for center,width in CLAMP_POCKETS:
         for offset in (-width*.31,0,width*.31):
             origin = Vector((.02,(center+offset)*.001,.00028))
-            hit,_,_,face,obj,_ = bpy.context.scene.ray_cast(deps,origin,Vector((-1,0,0)))
+            hit,point,_,_,_,_ = bpy.context.scene.ray_cast(deps,origin,Vector((-1,0,0)))
             assert hit, ('saddle pocket is open',center,offset)
-            mat = obj.data.materials[obj.data.polygons[face].material_index]
-            assert mat.name.startswith('09 |'), ('saddle pocket is occluded',center,offset)
+            assert math.isclose(point.x, .01156, abs_tol=.00007), ('saddle pocket floor depth',center,offset,point.x)
     print('RAILWAY_POCKETS_OK: six visible floor rays',flush=True)
 
 
@@ -380,7 +379,7 @@ def batch_finishes(obj):
     # Polymer, metal and glass primitives, keyed by material prefix.
     polymer,anodized,glass = [next(mat for mat in source if mat.name[:2] == prefix)
                               for prefix in ('02','03','10')]
-    targets = np.array([{'03':1,'04':1,'08':1,'09':1,'10':2}.get(mat.name[:2],0) for mat in source])
+    targets = np.array([{'03':1,'04':1,'08':1,'10':2}.get(mat.name[:2],0) for mat in source])
     tints = np.array([(1,1,1,1) if mat == glass else
                       mat.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value
                       for mat in source],dtype=np.float32)

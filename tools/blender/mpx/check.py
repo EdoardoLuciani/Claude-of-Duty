@@ -14,8 +14,7 @@ assert scene.unit_settings.system == 'METRIC'
 assert scene.render.engine == 'BLENDER_EEVEE'
 assert not scene.eevee.use_raytracing
 assert bpy.data.objects.get('MPX_RIG')
-assert len(bpy.data.images) >= 3
-for name in ['mpx-surface', 'mpx-orm', 'mpx-normal']:
+for name in ['mpx-orm', 'mpx-normal']:
     image = bpy.data.images[name]
     assert tuple(image.size) == (1024, 1024), name
     assert image.packed_file, name

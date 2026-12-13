@@ -6,11 +6,8 @@ import * as THREE from 'three';
 import { RIG } from '../../../src/ai/rig.ts';
 import { MATERIAL_SLOTS, VARIANTS } from '../../../src/ai/soldier.ts';
 import { hasOwn, isRecord } from '../../../src/core/guards.ts';
-import {
-  parseSoldierMetadata,
-  type SoldierMetadata,
-  type SoldierWeapon,
-} from '../../../src/core/model-metadata.ts';
+import type { SoldierMetadata, SoldierWeapon } from '../../../src/core/model-metadata.ts';
+import { parseSoldierMetadata } from '../../lib/model-metadata-parse.ts';
 
 const ATTRIBUTES = { position: 3, normal: 3, uv: 2, color: 3, skinIndex: 4, skinWeight: 4 };
 const SOCKETS: Array<keyof SoldierWeapon> = [

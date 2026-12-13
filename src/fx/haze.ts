@@ -38,7 +38,6 @@ export class HazeSystem {
   declare _live: boolean;
   distortTexNode: ReturnType<typeof uniformTexture> = uniformTexture(_placeholder());
 
-  enabled: boolean = true;
   rt: THREE.RenderTarget | null = null;
   size: THREE.Vector2 = new THREE.Vector2(1, 1);
   _warp: Node<'vec4'> | null = null;
@@ -146,7 +145,7 @@ export class HazeSystem {
     this.layer.flush(now);
     const live = this.layer.mesh.visible;
     this.layer.mesh.visible = true; // culling is by instanceCount, not visibility
-    this._live = this.enabled && live && !!this.rt;
+    this._live = live && !!this.rt;
     // render() skips idle frames, leaving the last offsets in the target.
     // Gate them here so a finished shockwave cannot warp later frames.
     this.uActive.value = this._live ? 1 : 0;

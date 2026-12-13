@@ -1,5 +1,4 @@
 // Shared by offline/worker proofs and live execution; never a walking shortcut.
-import type { WorldLadder } from '../core/model-metadata.ts';
 import type { CharacterController } from '../physics/character.ts';
 import { makeHitRecord } from '../physics/math.ts';
 import { MASK } from '../physics/surfaces.ts';
@@ -42,48 +41,6 @@ export type LadderFailure =
   | 'budget'
   | 'time'
   | 'controller';
-
-/** IDs bind to the exact ordered authored volume list, never proximity. */
-export function createLadderDescriptors(
-  volumes: readonly WorldLadder[]
-): readonly LadderDescriptor[] {
-  if (volumes.length > 1024) throw new Error('Too many ladders');
-  return Object.freeze(
-    volumes.map((v, volumeIndex): LadderDescriptor => {
-      const { x, z, y0, y1, radius, nx, nz } = v;
-      if (
-        ![x, z, y0, y1, radius, nx, nz].every(Number.isFinite) ||
-        nx === undefined ||
-        nz === undefined ||
-        Math.abs(Math.hypot(nx, nz) - 1) > EPS ||
-        y1 <= y0 ||
-        y1 - y0 > 12 ||
-        radius <= 0 ||
-        radius > 2
-      )
-        throw new Error('Invalid ladder volume');
-      const p = (offset: number, y: number): Point =>
-        Object.freeze({
-          x: x + nx * offset,
-          y: y + LADDER.footClearance,
-          z: z + nz * offset,
-        });
-      const points: LadderDescriptor['points'] = Object.freeze([
-        p(LADDER.lowerOffset, y0),
-        p(0, y0),
-        p(0, y1),
-        p(LADDER.upperOffset, y1),
-      ] as const);
-      return Object.freeze({
-        id: volumeIndex + 1,
-        volumeIndex,
-        normal: Object.freeze({ x: nx, y: 0, z: nz }),
-        radius,
-        points,
-      });
-    })
-  );
-}
 
 function length(a: Point, b: Point): number {
   return Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);

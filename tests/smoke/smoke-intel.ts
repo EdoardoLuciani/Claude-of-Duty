@@ -33,7 +33,7 @@ import { ammoPickupFixture } from '../lib/ammo-pickup-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import type { TestProviders } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
-import { UiInput, UiPlayer, deleteGlobal } from '../lib/ui-fixture.ts';
+import { UiInput, UiPlayer, memoryStorage } from '../lib/ui-fixture.ts';
 
 // All non-empty selections below deliberately have an eligible candidate.
 function randomMarker(...args: Parameters<typeof selectRandomMarker>): IntelMarker {
@@ -516,7 +516,11 @@ for (const [time, red] of [
   intel.update(1 / 60, ctx);
   assert(Math.abs(beacon.material.color.r - red) < 1e-6, `pulse at ${time}s`);
   if (time === INTEL.beaconPeriod / 2)
-    assert(beacon.material.color.r > 1 && beacon.material.color.g < 0.05, 'bright red HDR pulse');
+    assert(
+      beacon.material.color.r > INTEL.beaconDim &&
+        beacon.material.color.g < beacon.material.color.r * 0.05,
+      'bright red beacon pulse'
+    );
 }
 ctx.time.elapsed = oldTime;
 aimAt(cache);
@@ -852,14 +856,7 @@ ctx.events.emit('wave:complete', { wave: 20, nextWave: 0, delay: 20 });
 assert.equal(intel._alive.length, 0, 'dispose unsubscribes');
 // Boot prewarm staging is simulation-transparent and restores scene state.
 const warm = await harness();
-const lights = [
-  { light: new THREE.PointLight(), range: 2 },
-  { light: new THREE.PointLight(), range: 2 },
-];
-lights[0].light.visible = false;
-lights[1].light.position.set(100, 0, 0);
 const warmRender = new RenderSystem();
-warmRender.lights = lights;
 warmRender.patchMaterials = (): void => {};
 warm.ctx.render = warmRender;
 const clock = { ...warm.ctx.time };
@@ -873,8 +870,6 @@ assert(warm.ctx.scene.children.includes(warm.intel._pool[0].group));
 assert(warm.intel._pool[0].group.visible);
 cleanup();
 assert.equal(warm.ctx.scene.overrideMaterial, null);
-assert.equal(lights[0].light.visible, false);
-assert.equal(lights[1].light.visible, true);
 assert.deepEqual(warm.ctx.time, clock);
 assert.equal(warm.intel._used.size, 0);
 assert.equal(warm.intel._alive.length, 0);
@@ -884,19 +879,8 @@ warm.intel.dispose();
 assert.equal(randomMarker(candidates, new Set(), zero, [], firstRng, ['a']).id, 'b');
 assert.equal(randomMarker(candidates, new Set(), zero, [], firstRng, ['a', 'b', 'c']).id, 'a');
 assert.equal(randomMarker(candidates, new Set(['a']), zero, [], firstRng, ['a', 'b', 'c']).id, 'b');
-const storageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-const saved = new Map<string, string>();
-Object.defineProperty(globalThis, 'localStorage', {
-  configurable: true,
-  value: {
-    getItem(key: string): string | null {
-      return saved.get(key) ?? null;
-    },
-    setItem(key: string, value: string): void {
-      saved.set(key, value);
-    },
-  },
-});
+const storage = memoryStorage();
+const saved = storage.items;
 try {
   const worldMarkers = exported.map((m): { id: string; x: number; y: number; z: number } => ({
     id: m.id,
@@ -916,12 +900,7 @@ try {
   const savedSites: unknown = JSON.parse(saved.get('ow:intel-sites:v1') ?? 'null');
   assert(Array.isArray(savedSites));
   assert.equal(savedSites.length, INTEL.recentSites);
-  Object.defineProperty(globalThis, 'localStorage', {
-    configurable: true,
-    get(): never {
-      throw new Error('blocked storage');
-    },
-  });
+  storage.blocked = true;
   const blocked = await harness();
   blocked.intel.rng.float = (): number => 0.99;
   blocked.ctx.events.emit('wave:complete', { wave: 1, nextWave: 0, delay: 20 });
@@ -938,8 +917,7 @@ try {
   assert.equal(capture.intel._recent.length, 0, 'capture does not read player history');
   capture.intel.dispose();
 } finally {
-  if (storageDescriptor) Object.defineProperty(globalThis, 'localStorage', storageDescriptor);
-  else deleteGlobal('localStorage');
+  storage.restore();
 }
 // Real audio event wiring stops a voice synchronously on every interruption path.
 const audioSystem = new AudioSystem();

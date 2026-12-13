@@ -18,7 +18,7 @@ import { hashFiles, sourceClosure } from './lib/source-hash.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'public', 'models', 'proc');
-const STAMP = join(ROOT, 'node_modules', '.cache', 'claude-of-duty-proc.hash');
+const STAMP = join(ROOT, '.cache', 'assets', 'proc.hash');
 const SEED = 0x5eed1234;
 const force = process.argv.includes('--force');
 
@@ -105,7 +105,7 @@ for (const size of [512, 1024]) {
   writePng(join(OUT, `fx-decals-${size}-orm.png`), decals.orm.image.data, size);
 }
 
-const manifest = { sets, details, camoStats: mats.camoStats };
+const manifest = { sets, details };
 writeFileSync(join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 mkdirSync(dirname(STAMP), { recursive: true });
 writeFileSync(STAMP, hash + '\n');

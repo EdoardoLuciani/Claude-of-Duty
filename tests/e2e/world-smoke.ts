@@ -1,8 +1,13 @@
 #!/usr/bin/env bun
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
+import { DataUtils, type PointLight } from 'three';
+
+import buildPlugin from '../../build/bun-plugin.ts';
 import type { StableCSMShadowNode } from '../../src/render/csm-webgpu.ts';
+import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
 import type { WorldSystem } from '../../src/world/index.ts';
 import { ensureDevServer, launchChromium, stopDevServer } from '../../tools/lib/browser-harness.ts';
 import { waitForGame } from '../../tools/lib/native-render.ts';
@@ -23,7 +28,8 @@ page.on('console', (message): void => {
 });
 
 try {
-  await page.goto(`http://127.0.0.1:${port}/?capture=1&lockstep=1`, {
+  // Four Ultra cascades exercise the tightest sampled-texture budget on world materials.
+  await page.goto(`http://127.0.0.1:${port}/?capture=1&q=ultra`, {
     waitUntil: 'domcontentloaded',
     timeout: 90000,
   });
@@ -175,8 +181,7 @@ try {
       });
       return { spec: { id: value.spec.id }, traversable };
     }
-    if (!world.buildings || !world.bulbs || !world.lamps || !ai.grid)
-      throw Error('world not ready');
+    if (!world.buildings || !ai.grid) throw Error('world not ready');
     const doorTraversal: TraversalResult[] = [];
     const aiOpenings: SmokeResult['aiOpenings'] = [];
     for (const candidate of world.buildings) {
@@ -215,8 +220,8 @@ try {
       stats: world.stats,
       physicsTris: physics.triangleCount,
       buildings: world.buildings.length,
-      bulbs: world.bulbs.length,
-      lamps: world.lamps.length,
+      bulbs: world.practicals.filter((p): boolean => !p.street).length,
+      lamps: world.practicals.filter((p): boolean => p.street).length,
       spawns,
       roundTripError: Math.hypot(roundTrip.x - 12.5, roundTrip.y - 3.25, roundTrip.z + 8.75),
       enemySpawns: { pickFail, pickUnder },
@@ -373,7 +378,7 @@ try {
         // Turning keeps staggering, but never samples a distant map outside the
         // area it was drawn for. A high sun turns the cascades fastest. Allow
         // the texel Three's own snapping can miss.
-        const csm: unknown = render.activeSun.shadow.shadowNode;
+        const csm: unknown = render._key.shadow.shadowNode;
         const isCsm = (node: unknown): node is StableCSMShadowNode =>
           typeof node === 'object' && node !== null && 'frustums' in node;
         if (!isCsm(csm)) throw Error('sun has no cascaded shadow node');
@@ -423,9 +428,267 @@ try {
     }
   );
 
+  const photometry = await page.evaluate(
+    async (): Promise<{ radianceRatio: number; distanceRatio: number }> => {
+      const meter = window.__MEASURE_LUX__,
+        engine = window.__ENGINE__;
+      if (!engine || !meter || !window.__APPLY_SHOT__) throw Error('lux capture unavailable');
+      window.__APPLY_SHOT__('bulbRoom');
+      const lamps = engine.ctx.get('world').practicals.map((p): PointLight => p.light);
+      const eye = engine.camera.position;
+      const bulb = lamps.reduce((a, b): PointLight =>
+        b.position.distanceTo(eye) < a.position.distanceTo(eye) ? b : a
+      );
+      const saved = lamps.map((l): number => l.intensity);
+      const below = (r: number, reflectance = 0.18): Promise<number> =>
+        meter({ position: [bulb.position.x, bulb.position.y - r, bulb.position.z], reflectance });
+      try {
+        for (const light of lamps) light.intensity = 0;
+        const nearBg = await below(1),
+          farBg = await below(2);
+        bulb.intensity = 1;
+        const near = await below(1),
+          far = await below(2);
+        const white = await below(1, 0.9);
+        const range = (r: number): number => (1 - (r / bulb.distance) ** 4) ** 2;
+        return {
+          // Undo the meter's division by reflectance to compare the HDR signals.
+          radianceRatio: (white * 0.9) / (near * 0.18),
+          distanceRatio: (((near - nearBg) / (far - farBg)) * range(2)) / range(1),
+        };
+      } finally {
+        lamps.forEach((light, i): void => {
+          light.intensity = saved[i];
+        });
+      }
+    }
+  );
+
+  // The dark indoor loadout must not reflect a sky brighter than a white card
+  // in the room. Sample only opaque foreground, before grading and bloom.
+  const indoor = await page.evaluate(
+    async (): Promise<{ lux: number; gain: number; rgb: number[][] }> => {
+      const e = window.__ENGINE__,
+        meter = window.__MEASURE_LUX__,
+        pump = window.__PUMP__;
+      if (!e || !meter || !pump || !window.__APPLY_SHOT__)
+        throw Error('indoor capture unavailable');
+      window.__APPLY_SHOT__('roomDay');
+      const lux = await meter({ position: e.camera.position.toArray() });
+      await pump(12);
+      const r = e.ctx.get('render'),
+        rt = r.viewRt;
+      const gain = r._graph?.preGain.value;
+      if (!gain) throw Error('missing storage gain');
+      const pixels = await r.renderer.readRenderTargetPixelsAsync(rt, 0, 0, rt.width, rt.height);
+      const rgb: number[][] = [];
+      for (let y = 8; y < rt.height; y += 16)
+        for (let x = 8; x < rt.width; x += 16) {
+          const i = (y * rt.width + x) * 4;
+          if (pixels[i + 3] === 0x3c00) rgb.push([pixels[i], pixels[i + 1], pixels[i + 2]]);
+        }
+      return { lux, gain, rgb };
+    }
+  );
+  const ys = indoor.rgb
+    .map(
+      ([r, g, b]): number =>
+        ((0.2126 * DataUtils.fromHalfFloat(r) +
+          0.7152 * DataUtils.fromHalfFloat(g) +
+          0.0722 * DataUtils.fromHalfFloat(b)) *
+          SCENE_LUX) /
+        indoor.gain
+    )
+    .sort((a, b): number => a - b);
+  const indoorToWhiteCard = ys[ys.length >> 1] / (indoor.lux / Math.PI);
+  // The Training session and probes need one Three/TSL instance: node building
+  // uses a shared stack. Serve this split build only to the test page.
+  const prefix = '/__world_smoke__/';
+  const probe = await Bun.build({
+    entrypoints: [
+      fileURLToPath(new URL('../../index.html', import.meta.url)),
+      fileURLToPath(new URL('../lib/glare-probe.ts', import.meta.url)),
+      fileURLToPath(new URL('../lib/temporal-probe.ts', import.meta.url)),
+    ],
+    target: 'browser',
+    splitting: true,
+    naming: { entry: '[name].[ext]' },
+    publicPath: prefix,
+    plugins: [buildPlugin],
+  });
+  const files = new Map(
+    probe.outputs.map((file): [string, Bun.BuildArtifact] => [file.path.replace(/^\.\//, ''), file])
+  );
+  const origin = `http://127.0.0.1:${port}`;
+  await page.route(
+    (url): boolean =>
+      url.origin === origin && (url.pathname === '/' || url.pathname.startsWith(prefix)),
+    async (route): Promise<void> => {
+      const { pathname } = new URL(route.request().url());
+      const key = pathname === '/' ? 'index.html' : pathname.slice(prefix.length);
+      const file = files.get(key);
+      if (!file) throw Error(`Missing world smoke bundle asset: ${key}`);
+      await route.fulfill({ contentType: file.type, body: Buffer.from(await file.arrayBuffer()) });
+    }
+  );
+  await page.goto(`${origin}/?capture=1&map=training-grounds`);
+  await waitForGame(page);
+  // Switch the live graph before any fog/view read on that very frame. A
+  // reduced preset canvas is a separate contract; this is a native High view.
+  const sizes = await page.evaluate(async (): Promise<number[][]> => {
+    const e = window.__ENGINE__!,
+      pump = window.__PUMP__!,
+      g = e.ctx.get('render')._graph!;
+    const rows: number[][] = [];
+    for (const scale of [0.75, 0.5, 1]) {
+      e.config.worldScale = scale;
+      await pump(1);
+      const aa = g.temporal;
+      if (!aa) throw Error('missing temporal resolve');
+      rows.push([
+        g.worldPass.renderTarget.width,
+        g.prePass.renderTarget.depthTexture!.height,
+        g.prePass.getTexture('velocity').width,
+        g.aoBlur!.textureNode.value.width,
+        aa.output.value.width,
+        aa.output.value.height,
+        g.viewPass.renderTarget.width,
+        g.viewPass.renderTarget.height,
+      ]);
+    }
+    return rows;
+  });
+  for (const [i, scale] of [0.75, 0.5, 1].entries()) {
+    assert.deepEqual(sizes[i], [
+      960 * scale,
+      540 * scale,
+      960 * scale,
+      960 * scale,
+      960,
+      540,
+      960,
+      540,
+    ]);
+  }
+  type TemporalProbe = typeof import('../lib/temporal-probe.ts');
+  const { accumulated, exposed, switched, cold, occluded, firstOpaque, moving } =
+    await page.evaluate(async (url): ReturnType<TemporalProbe['measureTemporal']> => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- first-party fixture bundled above
+      const probe = (await import(url)) as TemporalProbe;
+      return probe.measureTemporal(window.__ENGINE__!.ctx.get('render').renderer);
+    }, `${origin}${prefix}temporal-probe.js`);
+  assert(accumulated > 0.25 && accumulated < 0.4, `expected a blended centre, got ${accumulated}`);
+  assert(
+    Math.abs(exposed / 4 - accumulated) < 0.01,
+    `gain step left mismatched history: ${exposed}`
+  );
+  assert.equal(switched, cold, 'a new input lattice must not reuse the old history');
+  assert.equal(occluded, firstOpaque, 'a newly occluding surface must reject old sky history');
+  assert(moving < 0.25, `object motion did not fetch the dark surface: ${moving}`);
+  // Isolate the canopy underside's solar bounce by extinguishing the beam, not the sky.
+  const canopy = await page.evaluate(
+    async (sceneLux): Promise<{ bounce: number; roofSkyRatio: number }[]> => {
+      const engine = window.__ENGINE__,
+        meter = window.__MEASURE_LUX__;
+      if (!engine || !meter || !window.__APPLY_SHOT__) throw Error('canopy capture unavailable');
+      window.__APPLY_SHOT__('hero'); // release the gameplay camera for the card
+      const sky = engine.ctx.get('sky');
+      const read = (): Promise<number> => meter({ position: [1, 3.65, 9], normal: [0, -1, 0.09] });
+      const transfer: { bounce: number; roofSkyRatio: number }[] = [];
+      for (const hour of [12, 16.5]) {
+        sky.setTimeOfDay(hour);
+        const lit = await read(),
+          { color: c, intensity } = sky.sunLight;
+        const beam = sceneLux * intensity * (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b);
+        sky._baseSunIntensity = 0;
+        const bounce = (lit - (await read())) / beam;
+        const roof = await meter({ position: [1, 3.87, 9], normal: [0, 1, -0.09] });
+        // Independent irradiance integral over the unobstructed upper hemisphere.
+        // In the QuadMesh bake latitude increases with native texture row.
+        const rt = sky.envEquirect,
+          { width: w, height: h } = rt;
+        const pixels = await engine.ctx
+          .get('render')
+          .renderer.readRenderTargetPixelsAsync(rt, 0, h / 2, w, h / 2);
+        const rgb = new Float16Array(pixels.buffer, pixels.byteOffset, pixels.byteLength / 2);
+        let sum = 0;
+        for (let y = 0; y < h / 2; y++) {
+          const lat = (Math.PI * (y + 0.5)) / h;
+          for (let x = 0; x < w; x++) {
+            const az = 2 * Math.PI * ((x + 0.5) / w - 0.5),
+              i = 4 * (y * w + x);
+            const cosine = Math.max(
+              0,
+              (Math.sin(lat) - 0.09 * Math.cos(lat) * Math.sin(az)) / Math.hypot(1, 0.09)
+            );
+            sum +=
+              Math.cos(lat) *
+              cosine *
+              (0.2126 * rgb[i] + 0.7152 * rgb[i + 1] + 0.0722 * rgb[i + 2]);
+          }
+        }
+        transfer.push({
+          bounce,
+          roofSkyRatio: roof / (sum * ((2 * Math.PI ** 2) / (w * h)) * sceneLux),
+        });
+      }
+      return transfer;
+    },
+    SCENE_LUX
+  );
+  // Sample the production optical responses before tone mapping on the game renderer.
+  const probeURL = `${origin}${prefix}glare-probe.js`;
+  type GlareProbe = typeof import('../lib/glare-probe.ts');
+  const { glare, cloth, fog } = await page.evaluate(
+    async (url): ReturnType<GlareProbe['measureLighting']> => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- first-party fixture bundled and served above
+      const mod = (await import(url)) as GlareProbe;
+      return mod.measureLighting();
+    },
+    probeURL
+  );
+  console.log('Glare point-spread response:', JSON.stringify(glare));
+  console.log('Cloth backlight (linear):', cloth);
+  console.log('Fog beam response:', fog);
+
   const failures = [...errors];
+  if (!(cloth.lit > 0.01 && cloth.shaded < cloth.lit * 0.01 && cloth.dark < 1e-6))
+    failures.push('thin-sheet transmission should require visible incident light');
+  if (
+    fog.some(
+      ({ transmittance, albedo, asymmetry }): boolean =>
+        Math.abs(transmittance - Math.exp(-0.5)) > 0.001 ||
+        Math.abs(albedo - 1) > 0.01 ||
+        Math.abs(asymmetry - 0.85) > 0.01
+    )
+  )
+    failures.push('analytic and marched fog should conserve the same Beer/phase energy');
+  for (const { gain, energyRatio, rings } of glare) {
+    if (Math.abs(energyRatio - 1) > 0.015)
+      failures.push(`glare at gain ${gain} did not conserve source energy: ${energyRatio}`);
+    for (const [i, { angle, perSteradian, angularVariation }] of rings.entries()) {
+      const sh = 10 / angle ** 2;
+      if (Math.abs(perSteradian / sh - 1) > 0.3 || angularVariation > 0.15)
+        failures.push(`glare at gain ${gain} differs from the angular PSF at ${angle}°`);
+      if (Math.abs(perSteradian / glare[1].rings[i].perSteradian - 1) > 0.02)
+        failures.push(`glare changes relative strength at gain ${gain}`);
+    }
+  }
+  // Independent first-hit gather for a unit solar beam (not codec output).
+  for (const [i, expected] of [0.08783, 0.04363].entries()) {
+    if (!(Math.abs(canopy[i].bounce / expected - 1) < 0.1))
+      failures.push(`canopy solar response ${i}: ${canopy[i].bounce}, expected ${expected}`);
+    if (!(Math.abs(canopy[i].roofSkyRatio - 1) < 0.2))
+      failures.push(`canopy roof / sky integral ${i}: ${canopy[i].roofSkyRatio}`);
+  }
+  if (!(indoorToWhiteCard > 0 && indoorToWhiteCard < 1))
+    failures.push(`indoor foreground / white room card: ${indoorToWhiteCard}`);
+  if (!(Math.abs(photometry.radianceRatio / 5 - 1) <= 0.01))
+    failures.push('neutral card radiance is not proportional to reflectance');
+  if (!(Math.abs(photometry.distanceRatio / 4 - 1) <= 0.03))
+    failures.push('isolated practical does not follow inverse-square attenuation');
   // Keep an exact budget so unrelated placement/batching changes still fail.
-  if (result.stats.drawCalls !== 130 || result.stats.instances !== 7803)
+  if (result.stats.drawCalls !== 131 || result.stats.instances !== 7863)
     failures.push('world draw/instance budget changed');
   if (result.physicsTris < 265000 || result.physicsTris > 290000) {
     failures.push(`physics triangle budget changed: ${result.physicsTris}`);
@@ -461,7 +724,16 @@ try {
   if (hudText.uploads) failures.push(`changed HUD text uploaded ${hudText.uploads} canvases`);
   console.log(
     JSON.stringify(
-      { ok: failures.length === 0, ...result, hudText, staticShadows, errors: failures },
+      {
+        ok: failures.length === 0,
+        ...result,
+        hudText,
+        staticShadows,
+        photometry,
+        canopy,
+        indoorToWhiteCard,
+        errors: failures,
+      },
       null,
       2
     )

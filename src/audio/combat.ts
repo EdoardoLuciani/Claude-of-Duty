@@ -31,6 +31,7 @@ export const COMBAT_MIX = {
 
 export const CASING_BANK: Record<SurfaceName, CombatKind> = {
   concrete: 'casing-concrete',
+  asphalt: 'casing-concrete',
   plaster: 'casing-concrete',
   glass: 'casing-concrete',
   metal: 'casing-metal',

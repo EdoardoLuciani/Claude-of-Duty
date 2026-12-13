@@ -5,7 +5,6 @@ import { BitmapText, Container } from 'pixi.js';
 import { AmmoPanel } from '../../src/ui/ammo.ts';
 import type { AmmoState } from '../../src/ui/ammo.ts';
 import { Compass, ScoreBar } from '../../src/ui/compass.ts';
-import { Crosshair } from '../../src/ui/crosshair.ts';
 import { DamageArcs } from '../../src/ui/damage.ts';
 import { HealthFx } from '../../src/ui/health.ts';
 import type { HealthState } from '../../src/ui/health.ts';
@@ -38,8 +37,7 @@ try {
   for (const slot of hud.combat.slots)
     Object.defineProperty(slot.node, 'width', { get: (): number => 40 });
   hud.setVisible(true);
-  const health = new HealthFx(),
-    crosshair = new Crosshair();
+  const health = new HealthFx();
   const state: AmmoState & HealthState & { time: number } = {
     health: 100,
     maxHealth: 100,
@@ -64,7 +62,7 @@ try {
   };
   const frame = (dt = 1 / 60, opacity = 1): void => {
     state.time += dt;
-    activeHud.update(dt, state, health, crosshair, mapState, opacity, models);
+    activeHud.update(dt, state, health, mapState, opacity, models);
   };
   frame();
   const initial = hud.draws;
@@ -114,27 +112,6 @@ try {
     },
     (): void => {
       health.armourShown = 0;
-    },
-    (): void => {
-      crosshair.gap += 2;
-    },
-    (): void => {
-      crosshair.bladeLength = 1.4;
-    },
-    (): void => {
-      crosshair.bladeAlpha = 0.5;
-    },
-    (): void => {
-      crosshair.dotScale = 1.2;
-    },
-    (): void => {
-      crosshair.dotAlpha = 0.5;
-    },
-    (): void => {
-      crosshair.visible = 0;
-    },
-    (): void => {
-      crosshair.visible = 1;
     },
     (): void => {
       health.flashAlpha = 0.5;
@@ -243,13 +220,11 @@ try {
   state.health = state.maxHealth = 100;
   for (let i = 0; i < 600; i++) {
     health.update(1 / 60, state);
-    crosshair.update(1 / 60, {});
     frame();
   }
   const settled = hud.draws;
   for (let i = 0; i < 60; i++) {
     health.update(1 / 60, state);
-    crosshair.update(1 / 60, {});
     frame();
   }
   assert.equal(hud.draws, settled);
@@ -263,5 +238,5 @@ try {
   else deleteGlobal('devicePixelRatio');
 }
 console.log(
-  'ok HUD redraw: active/paused idle suppression, health, armour, reticle, injury, reload, feedback and reveal'
+  'ok HUD redraw: active/paused idle suppression, health, armour, injury, reload, feedback and reveal'
 );

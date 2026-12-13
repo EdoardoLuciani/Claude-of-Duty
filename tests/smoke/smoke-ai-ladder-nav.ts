@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 
+import { init } from '@recast-navigation/core';
 import type { Vector3Like } from 'three';
 import { Vector3 } from 'three';
 
 import type { Agent } from '../../src/ai/agent.ts';
 import { AttachmentQueries } from '../../src/ai/attachment-queries.ts';
 import { LADDER } from '../../src/ai/ladder.ts';
-import { unpackNav, packNav } from '../../src/ai/nav-format.ts';
 import type { NavRoute, NavCache } from '../../src/ai/nav.ts';
 import { SurfaceNav, NAV_PENDING, NAV_CANCELLED } from '../../src/ai/nav.ts';
+import { validateNav, validateNativeNav, packNav } from '../../tools/lib/nav-format.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import { mutableLadder } from '../lib/ai-movement-fixture.ts';
 import { NativeWorker } from '../lib/attachment-worker-fixture.ts';
@@ -21,18 +22,27 @@ assert(f.meta.volumes);
 const descriptors = f.ladders;
 assert(f.meta.navigation);
 const expected = { sha256: f.meta.navigation.sha256, ladders: descriptors };
-const bake = await unpackNav(f.surfaceRaw, expected);
-assert.equal(bake.meta.version, 2);
+await init();
+const bake = validateNav(f.surfaceRaw, expected);
 assert.equal(descriptors.length, 6);
 assert.deepEqual(
   bake.meta.ladders,
   descriptors,
   'full precision authored coordinates survive encoding'
 );
-const nav = await SurfaceNav.load(f.surfaceRaw, f.physics, expected);
+const nav = await SurfaceNav.load(f.surfaceRaw, f.physics);
 assert.equal(nav.ladderLinks.size, 6);
-assert.equal(new Set(nav.walkingComponents.values()).size, 259);
-assert.equal(new Set(nav.components.values()).size, 253);
+for (const [ref, { lowerRef, upperRef }] of nav.ladderLinks) {
+  assert.equal(nav.walkingComponents.has(ref), false);
+  assert(nav.components.has(ref));
+  assert.equal(nav.components.get(ref), nav.components.get(lowerRef));
+  assert.equal(nav.components.get(ref), nav.components.get(upperRef));
+}
+assert.equal(
+  new Set(nav.walkingComponents.values()).size - new Set(nav.components.values()).size,
+  descriptors.length,
+  'each authored ladder merges two walking islands'
+);
 const v = (p: Vector3Like): Vector3 => new Vector3().copy(p);
 for (const d of descriptors) {
   const before = [v({ x: 123, y: 456, z: 789 })],
@@ -345,22 +355,22 @@ try {
 
 // A sub-float32 descriptor change still fails exact authored binding, even
 // though Detour cannot distinguish the new endpoint from the original.
-assert(bake.meta.ladders);
 const shifted = { ...structuredClone(bake.meta), ladders: bake.meta.ladders.map(mutableLadder) };
 const ladder = shifted.ladders[0];
 ladder.points[1].x += 1e-10;
 ladder.points[2].x = ladder.points[1].x;
 ladder.points[0].x = ladder.points[1].x + ladder.normal.x * LADDER.lowerOffset;
 ladder.points[3].x = ladder.points[2].x + ladder.normal.x * LADDER.upperOffset;
-await assert.rejects(
-  unpackNav(await packNav(shifted, bake.nav, bake.components, bake.points), {
-    ladders: descriptors,
-  }),
+assert.throws(
+  (): unknown =>
+    validateNav(packNav(shifted, bake.nav, bake.componentRecords, bake.points), {
+      ladders: descriptors,
+    }),
   /authored ladder binding/
 );
 // Simulate missing/wrong-floor imported attachment, including reverse links.
 // Only the native link under test is corrupted; normal load above used real import.
-const broken = await SurfaceNav.load(f.surfaceRaw, f.physics, expected);
+const broken = await SurfaceNav.load(f.surfaceRaw, f.physics);
 const entry = broken.ladderLinks.entries().next().value;
 assert(entry);
 const [first, binding] = entry;
@@ -370,7 +380,7 @@ const original = firstLink.ref();
 for (const ref of [0, firstLink.edge() === 0 ? binding.upperRef : binding.lowerRef]) {
   firstLink.raw.set_ref(ref);
   assert.throws(
-    (): SurfaceNav => new SurfaceNav(f.physics, broken.mesh, bake.components, bake.meta),
+    (): unknown => validateNativeNav(broken.mesh, bake.walkingComponents, descriptors),
     /ladder/
   );
 }
@@ -381,7 +391,7 @@ for (let l = ground.poly.firstLink(); l !== 0xffffffff; l = ground.tile.links(l)
   if (link.ref() === first) {
     link.raw.set_ref(0);
     assert.throws(
-      (): SurfaceNav => new SurfaceNav(f.physics, broken.mesh, bake.components, bake.meta),
+      (): unknown => validateNativeNav(broken.mesh, bake.walkingComponents, descriptors),
       /reverse ladder/
     );
     link.raw.set_ref(first);

@@ -105,7 +105,7 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
 }
 // A walkable peek with no firing lane is a failure, not a fallback exposure.
 {
-  const p = coverPoint({ x: 0, y: 0, z: 0, dx: 0, dz: 1, high: true, component: 1, claimed: -1 });
+  const p = coverPoint({ x: 0, y: 0, z: 0, dx: 0, dz: 1, high: true, claimed: -1 });
   const grid = fixture<SurfaceNav>({
     coverPoints: [p],
     walkingComponents: new Map([[1, 1]]),

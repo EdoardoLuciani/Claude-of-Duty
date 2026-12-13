@@ -2,7 +2,7 @@ import type { BuildingSpec, TraversableOpening } from '#worldgen/buildings';
 
 import { isRecord } from '../../src/core/guards.ts';
 import type { ModelVec3, WorldManifest } from '../../src/core/model-metadata.ts';
-import { parseWorldManifest } from '../../src/core/model-metadata.ts';
+import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 
 interface NavigationBuilding {
   spec: BuildingSpec;

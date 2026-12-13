@@ -13,7 +13,7 @@ import numpy as np
 from mathutils import Vector, Matrix
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import picatinny
-from finish_maps import finish_material
+from finish_maps import finish_image, finish_material
 from marking_font import apply as marking_font
 from review_hands import without_review_hands
 from m590.actions import author_actions
@@ -21,6 +21,7 @@ ROOT=Path(__file__).resolve().parents[3]
 from m590.export_actions import prepare_export_actions, validate_export
 from m590.skin import build_mechanical_skin
 from m590.finishes import consolidate_finishes
+from reflectance import BLACK_ANODIZED, BLACK_PHOSPHATE, BLACK_POLYMER, BLACK_RUBBER, BRASS, STEEL
 
 def build(output, render=False, quick=False):
     OUT=output
@@ -48,27 +49,23 @@ def build(output, render=False, quick=False):
     empty('DATUM_trigger_face',trigger_patch,rig)
     empty('DATUM_butt_center',(0,butt_y,butt_z),rig)
     bpy.context.view_layer.update()
-    # Three original packed 1K maps. Materials share maps; metalness stays binary.
+    # Two packed 1K detail maps; metalness stays binary.
     rng=np.random.default_rng(590);N=1024
     noise=rng.random((N,N)).astype(np.float32)
-    def image(name,rgb,color=False):
-        im=bpy.data.images.new(name,width=N,height=N,alpha=False)
-        im.colorspace_settings.name='sRGB' if color else 'Non-Color'
-        a=np.ones((N,N,4),dtype=np.float32);a[:,:,:3]=rgb;im.pixels.foreach_set(a.ravel());im.pack();return im
-    albedo=image('m590-surface',np.repeat((.87+noise*.10)[:,:,None],3,axis=2),True)
-    rough=image('m590-roughness',np.repeat((.85+noise*.12)[:,:,None],3,axis=2))
+    rough=finish_image('m590-roughness',.85+noise*.12)
     h=(noise+np.roll(noise,1,0)+np.roll(noise,1,1))/3
     dx=(np.roll(h,-1,1)-np.roll(h,1,1))*.18;dy=(np.roll(h,-1,0)-np.roll(h,1,0))*.18
     normal=np.dstack((-dx,-dy,np.ones_like(dx)));normal/=np.linalg.norm(normal,axis=2,keepdims=True)
-    nmap=image('m590-normal',normal*.5+.5)
-    def material(name,color,metal,roughness):return finish_material(name,color,metal,roughness,(albedo,rough,nmap))
-    steel=material('01 | parkerized steel',(.027,.031,.035),1,.72)
-    receiver_finish=material('07 | anodized aluminium',(.022,.024,.027),1,.80)
-    polymer=material('02 | moulded black polymer',(.026,.031,.035),0,.79)
-    rubber=material('03 | textured rubber',(.016,.020,.024),0,.91)
-    wear=material('04 | burnished steel',(.16,.18,.20),1,.48)
-    brass=material('05 | brass shell head',(.48,.29,.09),1,.36)
-    red=material('06 | red hull',(.28,.032,.019),0,.62)
+    nmap=finish_image('m590-normal',normal*.5+.5)
+    def material(name,color,metal,roughness):
+        return finish_material(name,tuple(channel*.981 for channel in color),metal,roughness,(rough,nmap))
+    steel=material('01 | parkerized steel',BLACK_PHOSPHATE,0,.72)
+    receiver_finish=material('07 | anodized aluminium',BLACK_ANODIZED,0,.80)
+    polymer=material('02 | moulded black polymer',BLACK_POLYMER,0,.79)
+    rubber=material('03 | textured rubber',BLACK_RUBBER,0,.91)
+    wear=material('04 | burnished steel',STEEL,1,.48)
+    brass=material('05 | brass shell head',BRASS,1,.36)
+    red=material('06 | red hull',(.27,.025,.019),0,.62)
     def smooth_rows(rows,closed=False):
         # Catmull-Rom only for the photographed stock/guard contours; no global subdivision.
         result=[];n=len(rows)
@@ -480,7 +477,7 @@ def build(output, render=False, quick=False):
     triangles=sum(j['accessors'][p['indices']]['count']//3 for n in j['nodes'] if 'mesh' in n for p in j['meshes'][n['mesh']]['primitives'])
     stats={'triangleInstances':triangles,'primitives':sum(len(m['primitives']) for m in j['meshes']),
            'materials':len(j['materials']),'images':len(j['images']),'bytes':len(raw)}
-    assert triangles<80000 and stats['primitives']==2 and stats['materials']==1 and stats['images']==3 and len(raw)<=12*1024*1024,stats
+    assert triangles<80000 and stats['primitives']==2 and stats['materials']==1 and stats['images']==2 and len(raw)<=12*1024*1024,stats
     pose('Idle')
     vertices=[C.inverted().to_4x4()@rig.matrix_world.inverted()@o.matrix_world@v.co for o in asset.objects if o.type=='MESH' and o.parent!=shell for v in o.data.vertices]
     bounds=[[min(v[i] for v in vertices) for i in range(3)],[max(v[i] for v in vertices) for i in range(3)]]
@@ -490,7 +487,7 @@ def build(output, render=False, quick=False):
         'units':'metres','blenderForward':'+Y','blenderUp':'+Z','runtimeBasis':'-Z forward / +Y up / +X right; no adapter basis transform',
         'source':'tools/blender/m590/build.py + tools/blender/m590/ + tools/blender/m590/actions.py + tools/blender/m590/hand-reference.ts','stats':stats,'clips':clips,
         'aliases':{'pump':'Pump','reloadTac':'Reload_Tactical','reloadEmpty':'Reload_Empty','inspect':'Inspect','draw':'Draw','holster':'Holster'},
-        'textures':{'resolution':1024,'packed':True,'embedded':True,'method':'UV0 original albedo/normal; UV1 padded scalar finish atlas; exact linear vertex colours; no photographic inputs'},
+        'textures':{'resolution':1024,'packed':True,'embedded':True,'method':'UV0 original normal; UV1 padded scalar finish atlas; exact linear vertex colours; no photographic inputs'},
         'dimensions':{'sourceBounds':bounds,'caseLength':.07,'rimRadius':.01105,'barrelLength':BARREL,'exposedBarrelLength':-.194-muzzle_z,'overallLength':OAL,'lengthOfPull':LOP,'nominalBarrelInches':18.5,
                       'triggerFace':list(trigger_patch),'buttCenter':[0,butt_y,butt_z],'closedBreech':[0,.068,breech_z],'barrelCrown':[0,.068,muzzle_z]},
         'reference':{'manufacturer':'O.F. Mossberg & Sons','model':'590A1 Tactical','sku':'50774','year':2016,'stock':'fixed black synthetic, no positions',

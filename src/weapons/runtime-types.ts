@@ -118,5 +118,5 @@ export type ViewmodelContext = Pick<
   'scene' | 'camera' | 'viewScene' | 'viewCamera' | 'rng'
 > & {
   canvas: Pick<HTMLCanvasElement, 'height'>;
-  get(id: 'render'): Pick<EngineSystems['render'], 'screenSize'> | null;
+  get(id: 'render'): Pick<EngineSystems['render'], 'screenSize' | 'cameraGain'> | null;
 };

@@ -6,14 +6,11 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 
+import { init } from '@recast-navigation/core';
 import { PNG } from 'pngjs';
 
-import { createLadderDescriptors } from '../src/ai/ladder.ts';
-import type { ExpectedNav } from '../src/ai/nav-format.ts';
-import { unpackNav, NAV_VERSION } from '../src/ai/nav-format.ts';
 import { isRecord } from '../src/core/guards.ts';
-import { parseWorldManifest } from '../src/core/model-metadata.ts';
-import type { WorldLadder, WorldManifest } from '../src/core/model-metadata.ts';
+import type { WorldManifest } from '../src/core/model-metadata.ts';
 import {
   DEFAULT_PLAYABLE_MAP,
   PLAYABLE_MAPS,
@@ -21,6 +18,19 @@ import {
 } from '../src/core/playable-maps.ts';
 import { SURFACE_NAMES } from '../src/physics/surfaces.ts';
 import { PALETTE } from '../src/world/palette.ts';
+import { parseWorldManifest } from './lib/model-metadata-parse.ts';
+import {
+  checkedLadderDescriptors,
+  validateNav,
+  NAV_VERSION,
+  type ExpectedNav,
+} from './lib/nav-format.ts';
+import {
+  TRANSFER_LIMIT,
+  TRANSFER_GZIP_LIMIT,
+  transferInputs,
+  validateTransfer,
+} from './lib/transfer-format.ts';
 import { minimapSize } from './worldgen/minimap-bake.ts';
 import { worldSourceHash } from './worldgen/source-hash.ts';
 
@@ -193,7 +203,11 @@ function inspectVisual(asset: GlbAsset | null): VisualStats | null {
     }
     let triangles = 0;
     for (let i = 0; i < primitives.length; i++) {
-      triangles += primitiveTriangles(gltf, primitives[i], `${label} primitive ${i}`);
+      const primitive = primitives[i];
+      const attributes = object(object(primitive)?.attributes);
+      if (attributes && '_BATCHTINT' in attributes)
+        fail(`${label} primitive ${i} must not carry a folded instance tint`);
+      triangles += primitiveTriangles(gltf, primitive, `${label} primitive ${i}`);
     }
 
     const attrs = object(object(node.extensions)?.EXT_mesh_gpu_instancing)?.attributes;
@@ -202,6 +216,7 @@ function inspectVisual(asset: GlbAsset | null): VisualStats | null {
         fail(`${label} has invalid GPU instance attributes`);
         continue;
       }
+      if ('_COLOR_0' in attrs) fail(`${label} must not carry an instance tint`);
       const counts = Object.entries(attrs).map(([name, index]): number =>
         accessorCount(gltf, index, `${label} instance ${name}`)
       );
@@ -315,12 +330,12 @@ try {
   process.exit(1);
 }
 
-// The runtime parser owns the schema; this tool adds cross-record and product checks.
+// Check the schema before the cross-record and product checks.
 let meta: WorldManifest | null = null;
 try {
   meta = parseWorldManifest(manifest);
 } catch (error) {
-  fail(`manifest does not match the runtime schema: ${errorMessage(error)}`);
+  fail(`manifest does not match the manifest schema: ${errorMessage(error)}`);
 }
 const expectedSourceHash = worldSourceHash(ROOT);
 if (manifest.sourceHash !== expectedSourceHash) {
@@ -402,9 +417,10 @@ function validateMinimap(file: string | null, meta: WorldManifest | null): void 
 }
 
 async function parseNavGzip(
-  file: string | null
-): Promise<{ compressedBytes: number; bake: Awaited<ReturnType<typeof unpackNav>> } | null> {
-  if (!file) return null;
+  file: string | null,
+  meta: WorldManifest | null
+): Promise<{ compressedBytes: number; bake: ReturnType<typeof validateNav> } | null> {
+  if (!file || !meta) return null;
   if (!existsSync(file)) {
     fail(`nav asset does not exist: ${file}`);
     return null;
@@ -437,32 +453,16 @@ async function parseNavGzip(
       if (typeof collisionAsset !== 'string') throw new Error('invalid collision asset');
       expected.collisionAsset = collisionAsset;
     }
-    const volumes = manifest.volumes;
+    expected.ladders = checkedLadderDescriptors(meta.volumes ?? []);
+    await init();
+    const bake = validateNav(raw, expected);
     if (
-      !Array.isArray(volumes) ||
-      !volumes.every(
-        (v: unknown): v is WorldLadder =>
-          isRecord(v) &&
-          v.kind === 'ladder' &&
-          finite(v.x) &&
-          finite(v.z) &&
-          finite(v.y0) &&
-          finite(v.y1) &&
-          finite(v.radius) &&
-          finite(v.nx) &&
-          finite(v.nz)
-      )
-    )
-      throw new Error('Invalid ladder volume');
-    expected.ladders = createLadderDescriptors(volumes);
-    const bake = await unpackNav(raw, expected);
-    if (
-      bake.components.size !== navigation.polygons ||
+      bake.polygons !== navigation.polygons ||
       bake.points.length !== navigation.coverPoints ||
-      new Set(bake.components.values()).size !== navigation.components
+      bake.componentCount !== navigation.components
     )
       fail('nav statistics disagree');
-    if (!bake.components.size || !bake.points.length) fail('nav bake is empty');
+    if (!bake.polygons || !bake.points.length) fail('nav bake is empty');
     return { compressedBytes: compressed.length, bake };
   } catch (error) {
     fail(`nav bake is invalid: ${errorMessage(error)}`);
@@ -473,7 +473,23 @@ async function parseNavGzip(
 const visualAsset = parseGlbGzip(resolveAsset('visual'), 'visual');
 const collisionAsset = parseGlbGzip(resolveAsset('collision'), 'collision');
 validateMinimap(resolveAsset('minimap'), meta);
-const navAsset = survival ? await parseNavGzip(resolveAsset('nav')) : null;
+const skyFile = resolveAsset('sky');
+let skyCompressedBytes = 0;
+if (skyFile && meta) {
+  try {
+    const bytes = readFileSync(skyFile);
+    if (bytes.length > TRANSFER_GZIP_LIMIT) throw new Error('gzip budget');
+    checkContentHash(skyFile, bytes, 'sky', 'bin.gz');
+    skyCompressedBytes = bytes.length;
+    validateTransfer(
+      gunzipSync(bytes, { maxOutputLength: TRANSFER_LIMIT }),
+      transferInputs(ROOT, meta.assets.collision, meta.transform, manifest.skyConfigHash)
+    );
+  } catch (error) {
+    fail(`sky transfer is invalid: ${errorMessage(error)}`);
+  }
+}
+const navAsset = survival ? await parseNavGzip(resolveAsset('nav'), meta) : null;
 const visual = inspectVisual(visualAsset);
 const collision = inspectCollision(collisionAsset);
 const actual = visual && collision ? { ...visual, collideTris: collision.collideTris } : null;
@@ -492,11 +508,12 @@ if (errors.length) {
 const compressedMiB = (
   (visualAsset!.compressedBytes +
     collisionAsset!.compressedBytes +
+    skyCompressedBytes +
     (navAsset?.compressedBytes ?? 0)) /
   1048576
 ).toFixed(1);
 console.log(
   `[validate-world] ok — ${visual!.drawCalls} draws, ${visual!.instances} instances, ` +
     `${collision!.collideTris} collision tris, ${compressedMiB} MiB compressed` +
-    (navAsset ? `, nav ${navAsset.bake.components.size} polygons` : '')
+    (navAsset ? `, nav ${navAsset.bake.polygons} polygons` : '')
 );

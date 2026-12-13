@@ -23,6 +23,11 @@ export function damp(current: number, target: number, rate: number, dt: number):
 
 export const TAU = Math.PI * 2;
 
+/** Rec.709 relative luminance of linear RGB. */
+export function luminance(r: number, g: number, b: number): number {
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
 /** Cubic Hermite ease of x across [a, b], clamped. */
 export function smoothstep(a: number, b: number, x: number): number {
   const t = clamp01((x - a) / (b - a || 1e-6));

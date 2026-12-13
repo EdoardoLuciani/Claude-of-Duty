@@ -1,9 +1,11 @@
 import type { Vector3Like as Vec3Like } from 'three';
 
-import { TAU, clamp } from '../core/math.ts';
+import { luminance, TAU } from '../core/math.ts';
+import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
 import {
+  ADDITIVE_LUMINANCE_UNIT,
   PARTICLE_FLAG_BORN_VISIBLE,
   resetSpawn,
   setSpawnColorRamp,
@@ -45,6 +47,7 @@ type MuzzleFx = Pick<
   | 'emitLit'
   | 'emitViewLit'
   | 'lights'
+  | 'render'
   | 'viewFlash'
   | '_fromView'
   | 'haze'
@@ -82,9 +85,7 @@ export function screenAngle(
   return Math.atan2(vy, vx);
 }
 
-/** Per-class signature; unknown weapons use rifle. `light` is reference peak candela.
- * World spill applies a separate gain and cutoff; the view flash scales against REF_LIGHT.
- */
+/** Per-class signature; unknown weapons use rifle. Both spill lights use the same peak scene intensity. */
 const MUZZLE_PROFILES = {
   rifle: { scale: 1.0, lobes: 3, jet: 1.0, light: 200, smoke: 1.0, temp: 1.0, sparks: 8 },
   carbine: { scale: 0.92, lobes: 3, jet: 0.9, light: 175, smoke: 0.9, temp: 1.02, sparks: 7 },
@@ -98,26 +99,76 @@ const MUZZLE_PROFILES = {
 /** Substring-match order (declaration order), hoisted so per-shot lookup allocates nothing. */
 const PROFILE_ENTRIES: ReadonlyArray<[string, MuzzleProfile]> = Object.entries(MUZZLE_PROFILES);
 
-/** The `light` a rifle carries, i.e. the reference the view flash is scaled on. */
-const REF_LIGHT = MUZZLE_PROFILES.rifle.light;
-
 // The measured rifle pulse in Pemčák et al. (2024), Fig. 6, is nearly gone by 6 ms.
 // https://doi.org/10.3849/aimt.01843
 export const VIEW_FLASH_TIME = 0.005;
 export const VIEW_FLASH_DECAY = 2 / VIEW_FLASH_TIME;
 
+// Pemčák et al., §2.3: about 200 klx at 0.25 m side-on (large absolute uncertainty).
+// Point-source equivalent at a nominal quarter metre, NOT an isotropic measurement.
+const FLASH_PEAK_CD = 200_000 * 0.25 ** 2;
+// Judged, not measured: a flash hider trims the whole flame (spill and sprites alike).
+const FLASH_HIDER = 0.96;
+// Judged sprite-only share: the shooter sees the flame end-on, behind the bore.
+const REAR_VIEW = 0.29;
+// Photosensitive safety, not physics: dark-adapted, a real flash floods the whole frame, and
+// automatic fire repeats it far above 3 Hz. Cap the player's flash intensity times the camera
+// gain (its displayed brightness); open daylight sits far below it, dim interiors only just reach it. The cap is
+// set on the rifle and scales every class alike, so suppressors and pistols stay dimmer.
+const FLASH_DISPLAY_LIMIT = 30;
+// Model the narrow spike inside the visible window, not five milliseconds at peak.
+// The decay time and emitting area are VFX approximations, not measured flame properties.
+const FLASH_EFOLD = 0.00045;
+// Flame layer recipe shared by the spawns and the first-person candela budget below.
+const HEART_SIZE = 0.036,
+  HEART_END = 0.056,
+  HEART_CURVE = 0.4,
+  HEART_AMP = 38;
+const CROWN_SIZE = 0.085,
+  CROWN_END = 0.135,
+  CROWN_CURVE = 0.35,
+  CROWN_AMP = 17;
+// Lobe sizes are MIN + SPAN * r (start) and MIN + SPAN * r^1.5 (end), times choke.
+const LOBE_SIZE = 0.06,
+  LOBE_SIZE_SPAN = 0.05,
+  LOBE_END = 0.18,
+  LOBE_END_SPAN = 0.14,
+  LOBE_CURVE = 0.35,
+  LOBE_CHOKE_MEAN = 0.9,
+  VIEW_LOBE_AMP = 3,
+  VIEW_LOBE_AMP_SPAN = 2.5;
+const JET_SIZE = 0.045,
+  JET_STRETCH = 0.28,
+  JET_SPEED = 7,
+  JET_R = 1,
+  JET_G = 0.8,
+  JET_B = 0.5,
+  VIEW_JET_AMP = 3.5;
+// Mean alpha times linear atlas luminance for FLASH_CORE (~0.055), FLASH_LOBE (~0.19),
+// and STREAK (~0.068) so all flame layers conserve the total candela budget.
+const CORE_COVERAGE = 0.055;
+const LOBE_COVERAGE = 0.19;
+const STREAK_COVERAGE = 0.068;
+// Particle size at normalized age: mix(size0, size1, age^sizeCurve), as in the vertex stage.
+const sizeAt = (s0: number, s1: number, curve: number, age: number): number =>
+  s0 + (s1 - s0) * age ** curve;
+// The single displayed view frame samples each layer near this normalized age.
+const BIRTH_AGE = 0.06;
+const HEART_AT_BIRTH = sizeAt(HEART_SIZE, HEART_END, HEART_CURVE, BIRTH_AGE);
+const CROWN_AT_BIRTH = sizeAt(CROWN_SIZE, CROWN_END, CROWN_CURVE, BIRTH_AGE);
+// E[r^1.5] = 1 / 2.5 for uniform r.
+const LOBE_AT_BIRTH =
+  sizeAt(LOBE_SIZE + LOBE_SIZE_SPAN / 2, LOBE_END + LOBE_END_SPAN / 2.5, LOBE_CURVE, BIRTH_AGE) *
+  LOBE_CHOKE_MEAN;
+const VIEW_LOBE_INTENSITY = (VIEW_LOBE_AMP + VIEW_LOBE_AMP_SPAN / 2) * LOBE_CHOKE_MEAN;
+const JET_Y = luminance(JET_R, JET_G, JET_B);
+
 /** Third-person reference for the multipliers the first-person flash overrides. */
-const WORLD = { size: 1, radiance: 1, spill: 1, reach: 1, lightLife: 0.09, lightDecay: 16 };
+const WORLD = { size: 1, reach: 1, lightLife: 0.09, lightDecay: 16 };
 
 /** First-person flash relative to the third-person recipe. */
 const VIEW = {
-  size: 0.64, // flame sprite size
-  radiance: 0.56, // flame sprite radiance, before exposure
-  // The few-pixel core keeps this power of exposure so it still reads in daylight at low FPS.
-  coreExposure: 0.5,
-  // Frame time cap for exposure, so a hitch on the firing frame doesn't swallow the shot.
-  maxFrame: 1 / 30,
-  spill: 0.5, // world spill peak; local and brief so nearby surfaces don't strobe in a burst
+  size: 0.64,
   reach: 0.7, // world spill cutoff distance
   lightLife: VIEW_FLASH_TIME,
   lightDecay: VIEW_FLASH_DECAY,
@@ -163,17 +214,20 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   const look = view ? VIEW : WORLD;
   // Approximate averaging a brief pulse over the frame. At low FPS, the
   // displayed frame persists longer, so show less glare rather than more.
-  const exposure = view
-    ? VIEW_FLASH_TIME / clamp(fx.ctx.time.dt, VIEW_FLASH_TIME, VIEW.maxFrame)
-    : 1;
+  const shutter = fx.ctx.time.dt;
+  const classCd = (prof.light / MUZZLE_PROFILES.rifle.light) * FLASH_PEAK_CD * FLASH_HIDER;
+  const pulse =
+    shutter > 0
+      ? (-Math.expm1(-Math.min(shutter, VIEW_FLASH_TIME) / FLASH_EFOLD) * FLASH_EFOLD) / shutter
+      : 1;
+  const displayed = ((FLASH_PEAK_CD * FLASH_HIDER) / SCENE_LUX) * (fx.render?.cameraGain ?? 1);
+  const exposure = view ? Math.min(1, FLASH_DISPLAY_LIMIT / displayed) * pulse : 1;
   const lightGain = gain * (o.light ?? 1) * exposure;
   // Scale enemy embers with flash gain instead of retaining player-strength streaks.
   const emberGain = 0.22 + 0.78 * Math.min(1, gain);
   // Roll size jitter once, independently of radiance jitter in `gain`.
   const sc = prof.scale * (o.scale ?? o.intensity ?? 1) * (0.88 + rng.float() * 0.24);
   const flameScale = sc * look.size;
-  const radiance = gain * look.radiance;
-  const flameGain = radiance * exposure;
   const emitLit = view ? fx.emitViewLit : fx.emitLit;
   const temp = prof.temp * (0.96 + rng.float() * 0.09);
   // Blackbody ramp: 3800-4400 K at the crown, cooling to 2200 K at the lobe tips.
@@ -183,10 +237,26 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   const cr = C.r;
   const cg = C.g;
   const cb = C.b;
+  const coreY = luminance(cr, cg, cb);
   blackbody(C, coreK * 0.62 * temp); // ~2400 K: the choked gas around the core
   const gr = C.r;
   const gg = C.g;
   const gb = C.b;
+  // Keep 3-4 unevenly spaced tongues. Rolled before area normalization so
+  // the actual emitted layer count enters the candela budget.
+  const ports = Math.min(4, Math.max(3, prof.lobes + (rng.float() < 0.45 ? 1 : 0)));
+  // I = sum of amplitude x photopic tint x luminous projected area over the flame layers
+  // (heart, crown, lobes, jet) at birth; flameGain scales the amplitudes to the class candela.
+  const crownY = luminance(gr, gg, gb);
+  const jet = JET_SIZE * prof.jet;
+  const unitCd =
+    flameScale ** 2 *
+    (CORE_COVERAGE *
+      (HEART_AMP * coreY * HEART_AT_BIRTH ** 2 + CROWN_AMP * crownY * CROWN_AT_BIRTH ** 2) +
+      ports * LOBE_COVERAGE * VIEW_LOBE_INTENSITY * crownY * LOBE_AT_BIRTH ** 2 +
+      STREAK_COVERAGE * VIEW_JET_AMP * JET_Y * jet ** 2 * (1 + JET_STRETCH * prof.jet * JET_SPEED));
+  const flameGain =
+    gain * exposure * (view ? (REAR_VIEW * classCd) / (unitCd * ADDITIVE_LUMINANCE_UNIT) : 1);
   blackbody(C2, 2200); // the shredding, burnt-out lobe tips
   const tr = C2.r;
   const tg = C2.g;
@@ -196,13 +266,13 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   let s = resetSpawn();
   setSpawnPosition(s, p.x, p.y, p.z);
   s.tile = P.FLASH_CORE;
-  s.size0 = 0.085 * flameScale;
-  s.size1 = 0.135 * flameScale;
-  s.sizeCurve = 0.35;
+  s.size0 = CROWN_SIZE * flameScale;
+  s.size1 = CROWN_END * flameScale;
+  s.sizeCurve = CROWN_CURVE;
   s.life = 0.062;
   s.drag = 10;
   setSpawnColorRamp(s, gr, gg, gb, tr, tg, tb);
-  s.i0 = 17 * flameGain;
+  s.i0 = CROWN_AMP * flameGain;
   s.i1 = 4.5 * flameGain;
   s.alphaCurve = 0.7;
   s.soft = 0.15;
@@ -214,14 +284,13 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   s = resetSpawn();
   setSpawnPosition(s, p.x, p.y, p.z);
   s.tile = P.FLASH_CORE;
-  s.size0 = 0.036 * flameScale;
-  s.size1 = 0.056 * flameScale;
-  s.sizeCurve = 0.4;
+  s.size0 = HEART_SIZE * flameScale;
+  s.size1 = HEART_END * flameScale;
+  s.sizeCurve = HEART_CURVE;
   s.life = 0.046;
   s.drag = 12;
   setSpawnColorRamp(s, cr, cg, cb, gr, gg, gb);
-  const coreGain = radiance * exposure ** VIEW.coreExposure;
-  s.i0 = 38 * coreGain;
+  s.i0 = HEART_AMP * flameGain;
   s.i1 = 6 * flameGain;
   s.alphaCurve = 0.6;
   s.soft = 0.12;
@@ -232,8 +301,6 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
 
   // Petal count, roll and choke vary per shot to avoid a symmetric starburst.
   basis(BORE, d.x, d.y, d.z);
-  // Keep 3-4 unevenly spaced tongues.
-  const ports = Math.min(4, Math.max(3, prof.lobes + (rng.float() < 0.45 ? 1 : 0)));
   const rollBase = rng.float() * TAU;
   const weak = rng.int(0, ports - 1); // one port always gets less gas
   const big = rng.int(0, ports - 1); // and one always gets the long tongue
@@ -252,14 +319,14 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
     const push = rng.range(0.6, 2.2) * choke;
     s = resetSpawn();
     s.tile = P.FLASH_LOBE;
-    s.size0 = (0.06 + 0.05 * rng.float()) * flameScale * choke;
-    s.size1 = (0.18 + 0.14 * Math.pow(rng.float(), 1.5)) * flameScale * choke;
+    s.size0 = (LOBE_SIZE + LOBE_SIZE_SPAN * rng.float()) * flameScale * choke;
+    s.size1 = (LOBE_END + LOBE_END_SPAN * Math.pow(rng.float(), 1.5)) * flameScale * choke;
     // The sprite's root is at its -X edge, so slide the centre out along the
     // petal direction to sit that root exactly on the crown.
     const off = 0.34 * s.size1;
     setSpawnPosition(s, p.x + LOBE.x * off, p.y + LOBE.y * off, p.z + LOBE.z * off);
     setSpawnVelocity(s, LOBE.x * push, LOBE.y * push, LOBE.z * push);
-    s.sizeCurve = 0.35;
+    s.sizeCurve = LOBE_CURVE;
     s.life = 0.04 + rng.float() * 0.02;
     s.drag = 12;
     s.rot = screenAngle(fx, view, LOBE.x, LOBE.y, LOBE.z) + rng.signed() * 0.1;
@@ -268,8 +335,9 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
     // white, the gas around it stays fire-coloured. Only a strong channel
     // *ratio* survives the tone curve as amber rather than as more white.
     setSpawnColorRamp(s, gr, gg, gb, tr, tg, tb);
-    s.i0 = (8 + rng.float() * 6) * flameGain * choke;
-    s.i1 = 1.6 * flameGain * choke;
+    const lobeAmp = view ? VIEW_LOBE_AMP + rng.float() * VIEW_LOBE_AMP_SPAN : 8 + rng.float() * 6;
+    s.i0 = lobeAmp * flameGain * choke;
+    s.i1 = (view ? 0.6 : 1.6) * flameGain * choke;
     s.alphaCurve = 0.75;
     s.soft = 0.15;
     s.seed = rng.float();
@@ -279,16 +347,16 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   // forward gas jet: velocity-aligned, so it stretches down the bore
   s = resetSpawn();
   setSpawnPosition(s, p.x + d.x * 0.04, p.y + d.y * 0.04, p.z + d.z * 0.04);
-  setSpawnVelocity(s, d.x * 7, d.y * 7, d.z * 7);
+  setSpawnVelocity(s, d.x * JET_SPEED, d.y * JET_SPEED, d.z * JET_SPEED);
   s.tile = P.STREAK;
-  s.size0 = 0.045 * flameScale * prof.jet;
+  s.size0 = jet * flameScale;
   s.size1 = 0.018 * flameScale * prof.jet;
   // Short: a long velocity-aligned streak off the crown reads as a hard spike.
-  s.stretch = 0.28 * prof.jet;
+  s.stretch = JET_STRETCH * prof.jet;
   s.life = 0.044;
   s.drag = 14;
-  setSpawnColorRamp(s, 1, 0.8, 0.5, 1, 0.4, 0.1);
-  s.i0 = 9 * flameGain;
+  setSpawnColorRamp(s, JET_R, JET_G, JET_B, 1, 0.4, 0.1);
+  s.i0 = (view ? VIEW_JET_AMP : 9) * flameGain;
   s.i1 = 0;
   s.alphaCurve = 0.6;
   s.soft = 0.12;
@@ -425,8 +493,10 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   }
 
   // World spill belongs to ctx.scene, separate from the first-person weapon light.
-  // Rifle reference peak is 36 cd before lightGain, with a 5*sc metre cutoff: Three's window
-  // (1-(d/cutoff)^4)^2 / d^2 confines the warm pool without bleaching distant walls.
+  // Both copies of the player pulse have the same photopic intensity and duty
+  // factor. Distant third-person effects retain their separate authored recipe.
+  const peakCd = view ? classCd / coreY : prof.light * 0.375;
+  const peak = (peakCd * lightGain) / SCENE_LUX;
   const lp = o.lightPos ?? p;
   fx.lights.flash(
     lp.x + d.x * 0.1,
@@ -435,7 +505,7 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
     cr,
     cg,
     cb,
-    prof.light * lightGain * 0.18 * look.spill,
+    peak,
     look.lightLife,
     look.lightDecay,
     5 * sc * look.reach,
@@ -444,15 +514,7 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
 
   // The weapon lives in viewScene and needs its own light; world spill cannot reach it.
   if (view) {
-    fx.viewFlash(
-      p.x + d.x * 0.03,
-      p.y + d.y * 0.03,
-      p.z + d.z * 0.03,
-      cr,
-      cg,
-      cb,
-      lightGain * (prof.light / REF_LIGHT)
-    );
+    fx.viewFlash(p.x + d.x * 0.03, p.y + d.y * 0.03, p.z + d.z * 0.03, cr, cg, cb, peak);
   }
 
   // hot gas refraction

@@ -2,11 +2,14 @@ import * as THREE from 'three';
 
 import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts';
 import { hasOwn } from '../core/guards.ts';
+import { luminance } from '../core/math.ts';
 import type { WorldManifest } from '../core/model-metadata.ts';
 import type { Rng } from '../core/rng.ts';
 import { isInstancedMesh, isSingleMaterialMesh } from '../core/three-guards.ts';
+import type { MaterialOptions } from '../materials/index.ts';
 import { parseSurfaceName } from '../physics/surfaces.ts';
 import type { StaticShadowCaster } from '../render/static-shadows-webgpu.ts';
+import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { tickStreetlightOutage } from './lighting.ts';
 import { PALETTE } from './palette.ts';
 import { installPropCulling } from './prop-culling.ts';
@@ -18,17 +21,11 @@ type WorldMesh = THREE.Mesh & {
   boundingSphere?: THREE.Sphere | null;
   userData: THREE.Mesh['userData'] & {
     owLodDist?: number;
-    owDayIntensity?: number;
-    owNightIntensity?: number;
   };
 };
 function isWorldMesh(object: THREE.Object3D): object is WorldMesh {
   return object instanceof THREE.Mesh;
 }
-// The WebGL renderer applied this to room bulbs and street lamps after the
-// world's day/night mix. Preserve that authored practical-to-sun ratio here;
-// the WebGPU owner intentionally no longer culls or rewrites light identities.
-const PRACTICAL_GAIN = 0.55;
 
 /** Runtime world loading uses committed visual/collision GLBs and manifest metadata.
  * Author map content in tools/worldgen; tools/export-world.ts owns export/collision cooking.
@@ -59,8 +56,8 @@ export class WorldSystem {
   declare _outage: { elapsed: number };
   declare _streetlightPower: number;
   declare _offRestart: (() => void) | null;
-  declare bulbs: THREE.PointLight[] | null;
-  declare lamps: THREE.PointLight[] | null;
+  readonly practicals: { light: THREE.PointLight; day: number; night: number; street: boolean }[] =
+    [];
   declare lampLens: WorldMaterial | null;
   declare _lampMix: number;
   declare _lampPower: number;
@@ -74,10 +71,10 @@ export class WorldSystem {
     this.rng = ctx.rng.fork(); // preserve the subsystem RNG fork order
     this.materials = ctx.get('materials');
     this.renderSystem = ctx.peek('render');
-    this.materials.setGroundLevel(0);
 
     const started = performance.now();
-    const { meta, visual, collision } = await ctx.get('models').worldPrefetch;
+    const assets = await ctx.get('models').worldPrefetch;
+    const { meta, visual, collision } = assets;
 
     this.root = visual.scene;
     this.root.name = 'world';
@@ -166,6 +163,8 @@ export class WorldSystem {
     });
     for (const material of collisionPlaceholders) material.dispose();
     physics?.rebuildStatic();
+    this.renderSystem?.setSkyTransfer(assets.skyBytes!, this._inv);
+    delete assets.skyBytes;
 
     this._addLights(meta.lights);
     this._outage = { elapsed: -1 };
@@ -185,7 +184,16 @@ export class WorldSystem {
   _material(key: keyof typeof PALETTE): WorldMaterial {
     return this._mats.getOrInsertComputed(key, (name): WorldMaterial => {
       const def = PALETTE[name];
-      return this.materials.get(def.name, def.opts);
+      // Store the sunward face of slabs and walls in the shadow map. With
+      // back-face depth, the receiver bias can pull a joist or trim on the
+      // shaded side in front of its blocker. Leave sheet/cutout rules alone.
+      const opts: MaterialOptions = def.opts;
+      const masonry =
+        def.surface === 'concrete' || def.surface === 'plaster' || def.surface === 'asphalt';
+      return this.materials.get(
+        def.name,
+        masonry ? { ...opts, three: { shadowSide: THREE.FrontSide, ...opts.three } } : opts
+      );
     });
   }
 
@@ -196,23 +204,17 @@ export class WorldSystem {
    * and the street lamps, which only draw power after dusk.
    */
   _addLights(data: WorldManifest['lights']): void {
-    this.bulbs = [];
-    this.lamps = [];
-    const add = (light: THREE.PointLight, options: { range: number; priority: number }): void => {
-      this.root.add(light);
-      this.renderSystem?.addLight(light, options);
-    };
-
     for (const entry of data) {
-      const interior = entry.kind === 'interior';
       const color = new THREE.Color().fromArray(entry.color);
-      const light = new THREE.PointLight(color, entry.day, entry.range, 2);
+      color.multiplyScalar(1 / luminance(color.r, color.g, color.b));
+      const day = entry.dayCd / SCENE_LUX;
+      const night = entry.nightCd / SCENE_LUX;
+      const street = entry.kind !== 'interior';
+      const light = new THREE.PointLight(color, day, entry.range, 2);
       light.position.fromArray(entry.position);
       light.castShadow = false;
-      light.userData.owDayIntensity = entry.day;
-      light.userData.owNightIntensity = entry.night;
-      add(light, { range: entry.range, priority: entry.priority });
-      (interior ? this.bulbs : this.lamps).push(light);
+      this.root.add(light);
+      this.practicals.push({ light, day, night, street });
     }
     this.lampLens = this._material('lamp_lens');
     this._lampMix = -1;
@@ -248,32 +250,14 @@ export class WorldSystem {
   updatePracticalLights(alt: number): void {
     // Solar altitude turns lamps on at dusk; power only affects streetlights.
     const mix = 1 - Math.min(1, Math.max(0, (alt + 0.05) / 0.16));
-    const mixChanged = Math.abs(mix - this._lampMix) > 0.01;
-    if (mixChanged || this._lampPower !== this._streetlightPower) {
-      this._lampPower = this._streetlightPower;
-      for (const light of this.lamps!) {
-        light.intensity =
-          (light.userData.owDayIntensity +
-            (light.userData.owNightIntensity - light.userData.owDayIntensity) * mix) *
-          this._streetlightPower *
-          PRACTICAL_GAIN;
-      }
-      if (this.lampLens) this.lampLens.emissiveIntensity = 9 * mix * this._streetlightPower;
+    if (Math.abs(mix - this._lampMix) <= 0.01 && this._lampPower === this._streetlightPower) return;
+    for (const { light, day, night, street } of this.practicals) {
+      light.intensity = (day + (night - day) * mix) * (street ? this._streetlightPower : 1);
     }
-    if (mixChanged) {
-      this._lampMix = mix;
-      // Bulbs stay on around the clock — but a 60 W bulb is NOT competitive with
-      // daylight, and running it at night strength at noon is what made every
-      // interior read as pure tungsten (B-R -93) and sit level with the sunlit
-      // street instead of 1.5-2.5 stops under it. Gate the bulb on solar
-      // altitude: a weak practical by day, the room's only light after dark.
-      for (const light of this.bulbs!) {
-        light.intensity =
-          (light.userData.owDayIntensity +
-            (light.userData.owNightIntensity - light.userData.owDayIntensity) * mix) *
-          PRACTICAL_GAIN;
-      }
-    }
+    if (this.lampLens)
+      this.lampLens.emissiveIntensity = (900 / SCENE_LUX) * mix * this._streetlightPower;
+    this._lampMix = mix;
+    this._lampPower = this._streetlightPower;
   }
 
   // ---------------------------------------------------------------- queries --
@@ -319,8 +303,7 @@ export class WorldSystem {
     for (const geometry of geometries) geometry?.dispose();
     this.root?.parent?.remove(this.root);
     this._collisionMaterial?.dispose();
-    this.bulbs = null;
-    this.lamps = null;
+    this.practicals.length = 0;
     this.meshes = null;
     this.collisionMeshes = null;
     this.lodGroups = null;

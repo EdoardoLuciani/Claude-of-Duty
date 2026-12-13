@@ -1113,6 +1113,7 @@ type ImpactRecipe = (
 /** One recipe per canonical surface; the checker enforces full coverage. */
 const IMPACTS = {
   concrete,
+  asphalt: concrete,
   plaster,
   metal,
   wood,

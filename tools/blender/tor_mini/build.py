@@ -24,6 +24,7 @@ HIGH = False
 sys.path.insert(0,str(ROOT/'tools/blender'))
 import picatinny
 from common import active
+from reflectance import BLACK_ANODIZED, BLACK_PHOSPHATE, BLACK_RUBBER, STEEL
 from marking_font import apply as marking_font
 
 
@@ -322,7 +323,7 @@ def geometry(mats):
             side*15.0, side*16.0, mats['rubber'],root,bevel=.35)
         pad_contour = rounded(-25.4,-13.7,-21.5,-5.6,1.8,6)
         pad = prism('Pressure pad '+str(side), pad_contour,
-            side*15.8, side*16.18,mats['rubber_dark'],root,bevel=.12)
+            side*15.8, side*16.18,mats['rubber'],root,bevel=.12)
         # Keep the pressure-pad relief in the target too: it is a close-up
         # silhouette feature. Bake each corresponding tile in isolation to avoid
         # projection across the intersecting base and diamond sidewalls.
@@ -339,10 +340,10 @@ def geometry(mats):
         # A narrow tooling seam around the boot's forward face.
         seam = rounded(-11.4,-10.9,-22.9,-2.2,.24,2)
         prism('Boot parting seam '+str(side),seam,side*12.7,side*13.0,
-            mats['rubber_dark'],root,bevel=.08)
+            mats['rubber'],root,bevel=.08)
     # Recessed rear connector-free cover: there is no remote pressure-switch cable.
     rear = prism('Rear bridge inset',rounded(-7.1,7.1,-18.5,-7.8,1.7),
-        -17.8,-17.5,mats['rubber_dark'],root,'Y',.1)
+        -17.8,-17.5,mats['rubber'],root,'Y',.1)
     for x in (-5.6,5.6):
         cyl('Rear cover screw '+str(x),(x,-17.95,-15.5),.75,.18,mats['steel'],root,'Y',.04,24)
     # Bottom 1/3N battery cap: scalloped rim, collar and sealing line.
@@ -476,16 +477,15 @@ def build(output,render=False,quick=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.unit_settings.system = 'METRIC'
     mats = {
-        'body':material('Hard-anodized machined aluminum',(.025,.029,.033),.8,.53,.3),
-        'mount':material('Type III anodized clamp',(.017,.021,.024),.9,.55,.25),
-        'cap':material('Battery-cap hardcoat',(.025,.029,.033),.65,.65,.3),
-        'rubber':material('Moulded pressure-pad rubber',(.024,.027,.029),0,.72,.5),
-        'rubber_dark':material('Recessed rubber grooves',(.009,.011,.012),0,.79,.3),
-        'steel':material('Blackened adjuster steel',(.067,.072,.074),1,.35),
-        'silver':material('Satin captive-screw steel',(.42,.44,.43),1,.32,.1),
-        'dark':material('Dark seals and bore interiors',(.005,.007,.008),0,.68),
+        'body':material('Hard-anodized machined aluminum',BLACK_ANODIZED,0,.53,.3),
+        'mount':material('Type III anodized clamp',BLACK_ANODIZED,0,.55,.25),
+        'cap':material('Battery-cap hardcoat',BLACK_ANODIZED,0,.65,.3),
+        'rubber':material('Moulded pressure-pad rubber',BLACK_RUBBER,0,.72,.5),
+        'steel':material('Blackened adjuster steel',BLACK_PHOSPHATE,0,.35),
+        'silver':material('Satin captive-screw steel',STEEL,1,.32,.1),
+        'dark':material('Dark seals and bore interiors',(.031,.034,.037),0,.68),
         'print':material('Off-white pad printing',(.74,.77,.74),0,.57),
-        'lens':material('Recessed coated laser window',(.008,.018,.015),.55,.14),
+        'lens':material('Recessed coated laser window',(.008,.018,.015),0,.14),
     }
     HIGH = True
     source = geometry(mats)

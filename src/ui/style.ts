@@ -1,8 +1,6 @@
-import { FONT_STACK, FONT_DISPLAY, FONT_MONO } from './util.ts';
-
 /** Injected native-menu/overlay stylesheet; gameplay HUD presentation is Pixi-owned.
  * --k uniformly fits the 1920x1080 reference in both viewport axes; --u is a 4 px grid.
- * Condensed/tabular type, semantic accents and tight+wide shadows preserve scene contrast.
+ * Tabular type, semantic accents and tight+wide shadows preserve scene contrast.
  */
 
 const CSS = `
@@ -11,19 +9,22 @@ const CSS = `
 .ow-hud {
   --k: 1;
   --u: calc(4px * var(--k));
-  --pad: calc(var(--u) * 6.5);
 
-  --ink:   rgba(238,244,247,.95);
-  --ink-2: rgba(214,227,234,.60);
-  --ink-3: rgba(196,210,219,.30);
-  --hair:  rgba(255,255,255,.15);
-  --hair-2:rgba(255,255,255,.07);
+  /* Theme tokens (--ui-*) are declared on :root in index.html. */
+  --bg:    var(--ui-bg);
+  --panel: var(--ui-panel);
+  --panel-2: var(--ui-panel-2);
+  --ink:   var(--ui-ink);
+  --ink-2: var(--ui-ink-2);
+  --ink-3: var(--ui-ink-3);
+  --muted: var(--ui-muted);
+  --hair:  var(--ui-line);
+  --hair-2:var(--ui-line-2);
 
-  --amber: #ffb02a;
+  --accent: var(--ui-accent);
+  --accent-hi: var(--ui-accent-hi);
+  --accent-ink: var(--ui-accent-ink);
   --red:   #ff3f31;
-  --blood: #8d0f0a;
-  --cyan:  #79d2ff;
-  --friend:#8fc8ff;
   --enemy: #ff7a63;
   --ok:    #a8e86a;
 
@@ -52,9 +53,9 @@ const CSS = `
   --sh-o1: var(--o1), 0 0 calc(4px * var(--k)) rgba(3,6,9,.8);
   --sh-o2: var(--o2), 0 0 calc(5px * var(--k)) rgba(3,6,9,.85);
 
-  --ff: ${FONT_STACK};
-  --fd: ${FONT_DISPLAY};
-  --fm: ${FONT_MONO};
+  --ff: var(--ui-font);
+  --fd: var(--ui-font-display);
+  --fm: var(--ui-font-mono);
 
   position: fixed; inset: 0;
   pointer-events: none;
@@ -62,7 +63,7 @@ const CSS = `
   font-family: var(--ff);
   font-weight: 600;
   color: var(--ink);
-  letter-spacing: .06em;
+  letter-spacing:.06em;
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1, "lnum" 1;
   -webkit-font-smoothing: antialiased;
@@ -84,7 +85,7 @@ const CSS = `
 .ow-menu {
   position:absolute; inset:0; pointer-events:auto;
   display:flex; flex-direction:column; overflow:auto;
-  background: linear-gradient(105deg, rgba(4,6,8,.92) 0%, rgba(4,6,8,.78) 46%, rgba(4,6,8,.55) 100%);
+  background: linear-gradient(105deg, color-mix(in srgb, var(--bg) 92%, transparent) 0%, color-mix(in srgb, var(--bg) 78%, transparent) 46%, color-mix(in srgb, var(--bg) 55%, transparent) 100%);
   backdrop-filter: blur(calc(9px * var(--k))) saturate(.7) brightness(.8);
   opacity:0; will-change: opacity;
 }
@@ -99,16 +100,12 @@ const CSS = `
   display:flex; flex-direction:column; align-self:center;
   --rail-pad: calc(var(--u) * 4.5); --rail-line: calc(2px * var(--k));
   padding-left: var(--rail-pad);
-  border-left: var(--rail-line) solid var(--amber);
+  border-left: var(--rail-line) solid var(--accent);
 }
 .ow-menu h1 {
   font-family: var(--fd);
-  font-size: max(36px, calc(46px * var(--k))); font-weight:700; letter-spacing:.3em;
+  font-size: max(36px, calc(46px * var(--k))); font-weight:700; letter-spacing:.2em;
   text-shadow: 0 2px 6px rgba(0,0,0,.8);
-}
-.ow-menu .sub {
-  margin-top: calc(var(--u) * 1.2); font-size: max(10px, calc(10px * var(--k)));
-  letter-spacing:.16em; white-space:nowrap; color: var(--ink-3);
 }
 .ow-tabs { display:flex; flex-direction:column; margin: calc(var(--u) * 8) 0; }
 .ow-tab {
@@ -121,15 +118,16 @@ const CSS = `
   border-left: var(--rail-line) solid transparent;
   transition: color .12s, background .12s, border-color .12s;
 }
-.ow-tab:hover { color: var(--ink); background: rgba(255,255,255,.05); }
+.ow-tab:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 5%, transparent); }
 .ow-tab.on {
   color: var(--ink); border-left-color: var(--ink);
-  background: linear-gradient(to right, rgba(255,176,42,.18), rgba(255,176,42,0));
+  background: linear-gradient(to right, color-mix(in srgb, var(--accent) 18%, transparent), transparent);
 }
-.ow-menu-rail .ow-btn.primary { align-self:flex-start; }
+.ow-menu-rail .ow-btn { align-self:flex-start; }
+.ow-menu-rail .ow-btn + .ow-btn { margin-top: calc(var(--u) * 3); }
 .ow-menu-pages {
   min-width:0; height: min(calc(840px * var(--k)), calc(100vh - 48px)); min-height:420px;
-  background:rgba(7,11,15,.94); border:1px solid var(--hair);
+  background:var(--panel); border:1px solid var(--hair);
 }
 .ow-page { height:100%; overflow:auto; padding: max(20px, calc(28px * var(--k))) max(22px, calc(32px * var(--k))); }
 .ow-page-head {
@@ -139,7 +137,7 @@ const CSS = `
 }
 .ow-page-head h2 { font-family:var(--fd); font-size:max(24px, calc(28px * var(--k))); letter-spacing:.16em; }
 .ow-page-note {
-  font-size:max(14px, calc(14px * var(--k))); line-height:1.5; color:#bdcbd3;
+  font-size:max(14px, calc(14px * var(--k))); line-height:1.5; color:var(--muted);
   text-transform:none; letter-spacing:.02em; margin: calc(var(--u) * 3) 0 calc(var(--u) * 1);
 }
 .ow-row {
@@ -153,72 +151,68 @@ const CSS = `
 }
 .ow-row > .name .detail {
   margin-top:4px; font-size:max(13px, calc(13px * var(--k)));
-  letter-spacing:.02em; text-transform:none; color:#bdcbd3;
+  letter-spacing:.02em; text-transform:none; color:var(--muted);
 }
 .ow-row > .val {
-  font-family: var(--fm); font-size:max(13px, calc(12px * var(--k))); color: var(--amber);
+  font-family: var(--fm); font-size:max(13px, calc(12px * var(--k))); color: var(--accent);
   letter-spacing:.04em; min-width: max(56px, calc(56px * var(--k))); text-align:right;
 }
 .ow-seg { display:flex; gap:0; flex:none; }
 .ow-seg button {
-  appearance:none; border:1px solid var(--hair); border-right:0; background:rgba(255,255,255,.03);
+  appearance:none; border:1px solid var(--hair); border-right:0; background:color-mix(in srgb, var(--ink) 3%, transparent);
   color: var(--ink-2); font-family:var(--ff); font-weight:600; text-transform:uppercase;
   font-size:max(11px, calc(11px * var(--k))); letter-spacing:.16em;
   padding: calc(var(--u) * 1.5) calc(var(--u) * 2.6);
   cursor:pointer; position:relative; transition: color .12s, background .12s;
 }
 .ow-seg button:last-child { border-right:1px solid var(--hair); }
-.ow-seg button:hover { color: var(--ink); background: rgba(255,255,255,.07); }
-.ow-seg button.on { color:#0b0d0f; background: var(--ink); }
+.ow-seg button:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.ow-seg button.on { color:var(--bg); background: var(--ink); }
 .ow-slider { position:relative; flex:none; width: max(160px, calc(260px * var(--k))); height: max(16px, calc(18px * var(--k))); }
 .ow-slider .track {
   position:absolute; left:0; right:0; top:50%; height: calc(2px * var(--k));
-  transform: translateY(-50%); background: rgba(255,255,255,.16);
+  transform: translateY(-50%); background: color-mix(in srgb, var(--ink) 16%, transparent);
 }
 .ow-slider .fill {
   position:absolute; left:0; top:50%; height: calc(2px * var(--k));
-  transform: translateY(-50%); background: var(--amber);
+  transform: translateY(-50%); background: var(--accent);
 }
 .ow-slider .knob {
   position:absolute; top:50%; width: calc(10px * var(--k)); height: calc(10px * var(--k));
-  background: var(--amber); transform: translate(-50%,-50%) rotate(45deg);
-  box-shadow: 0 0 calc(6px * var(--k)) rgba(255,176,42,.5);
+  background: var(--accent); transform: translate(-50%,-50%) rotate(45deg);
+  box-shadow: 0 0 calc(6px * var(--k)) color-mix(in srgb, var(--accent) 50%, transparent);
 }
 .ow-slider input {
   position:absolute; inset:0; width:100%; height:100%; margin:0;
   appearance:none; background:transparent; cursor:pointer; opacity:0;
 }
 .ow-btn {
-  appearance:none; border:1px solid var(--hair); background: rgba(255,255,255,.04);
+  appearance:none; border:1px solid var(--hair); background: color-mix(in srgb, var(--ink) 4%, transparent);
   color: var(--ink); font-family: var(--ff); font-weight:600; text-transform:uppercase;
   font-size:max(12px, calc(11px * var(--k))); letter-spacing:.2em;
   padding: calc(var(--u) * 2.2) calc(var(--u) * 6);
   cursor:pointer; transition: background .12s, border-color .12s;
 }
-.ow-btn:hover { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.4); }
-.ow-btn.primary { background: var(--amber); border-color: var(--amber); color:#100b02; }
-.ow-btn.primary:hover { background:#ffc251; }
+.ow-btn:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); border-color: color-mix(in srgb, var(--ink) 40%, transparent); }
+.ow-btn.primary { background: var(--accent); border-color: var(--accent); color:var(--accent-ink); }
+.ow-btn.primary:hover { background:var(--accent-hi); }
 .ow-btn.small { padding: calc(var(--u) * 1.3) calc(var(--u) * 2.8); }
-.ow-menu .hint {
-  margin-top: calc(var(--u) * 3); font-size:max(11px, calc(9.5px * var(--k)));
-  letter-spacing:.08em; color:#bdcbd3;
-}
-.ow-menu :focus-visible { outline:2px solid var(--amber); outline-offset:4px; }
+.ow-menu :focus-visible { outline:2px solid var(--accent); outline-offset:4px; }
 .ow-menu .ow-tab:focus-visible { outline-offset:-2px; }
 .ow-menu .ow-page:focus-visible { outline-offset:-4px; }
-.ow-menu .ow-slider:has(input:focus-visible) { outline:2px solid var(--amber); outline-offset:6px; }
+.ow-menu .ow-slider:has(input:focus-visible) { outline:2px solid var(--accent); outline-offset:6px; }
 .ow-controls-groups {
   display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:20px 28px; margin:16px 0;
   text-transform:none; letter-spacing:.02em;
 }
-.ow-controls-groups h3 { font-size:max(14px, calc(14px * var(--k))); color:var(--amber); margin-bottom:8px; }
+.ow-controls-groups h3 { font-size:max(14px, calc(14px * var(--k))); color:var(--accent); margin-bottom:8px; }
 .ow-control {
   display:grid; grid-template-columns:minmax(0, .65fr) minmax(0, 1fr); gap:12px;
   padding:6px 0; border-top:1px solid var(--hair-2);
   font-size:max(14px, calc(14px * var(--k))); line-height:1.4;
 }
-.ow-control dt { color:#f0f5f7; font-weight:800; }
-.ow-control dd { color:#bdcbd3; }
+.ow-control dt { color:var(--ink); font-weight:800; }
+.ow-control dd { color:var(--muted); }
 .ow-control dt, .ow-control dd { overflow-wrap:anywhere; }
 
 @media (max-width:1100px) {
@@ -262,21 +256,6 @@ const CSS = `
   font-size:calc(10px * var(--k)); letter-spacing:.3em; color:var(--ink-2);
   margin-bottom:calc(var(--u) * 7); text-shadow:var(--sh);
 }
-.ow-gameover-button {
-  appearance:none; min-width:calc(220px * var(--k));
-  border:1px solid var(--amber); background:var(--amber); color:#100b02;
-  font-family:var(--ff); font-weight:800; text-transform:uppercase;
-  font-size:calc(12px * var(--k)); letter-spacing:.28em;
-  padding:calc(var(--u) * 3.2) calc(var(--u) * 8);
-  cursor:pointer; box-shadow:0 0 calc(24px * var(--k)) rgba(255,176,42,.12);
-}
-.ow-gameover-button:hover, .ow-gameover-button:focus-visible {
-  background:#ffc251; outline:1px solid rgba(255,255,255,.65); outline-offset:calc(3px * var(--k));
-}
-.ow-gameover-hint {
-  margin-top:calc(var(--u) * 3); font-size:calc(9px * var(--k));
-  letter-spacing:.24em; color:var(--ink-3); text-shadow:var(--sh);
-}
 
 /* ============================================================== market */
 .ow-market {
@@ -289,19 +268,19 @@ const CSS = `
 .ow-market-panel {
   width:calc(1240px * var(--k)); max-width:94%; max-height:94%; overflow:hidden;
   display:flex; flex-direction:column;
-  background: linear-gradient(160deg, rgba(10,13,16,.96) 0%, rgba(6,8,11,.94) 100%);
+  background: var(--panel);
   border:1px solid var(--hair-2);
   box-shadow: 0 0 0 calc(1px * var(--k)) rgba(0,0,0,.55), 0 calc(18px * var(--k)) calc(50px * var(--k)) rgba(0,0,0,.6);
   padding: calc(var(--u) * 5) calc(var(--u) * 5.5) calc(var(--u) * 4.5);
 }
 .ow-market-body { min-height:0; overflow:auto; display:grid; grid-template-columns:minmax(0, 1.6fr) minmax(280px, 1fr); gap:calc(var(--u) * 4); align-items:start; }
 .ow-market-catalog { min-width:0; }
-.ow-market-inspection { position:sticky; top:0; padding:calc(var(--u) * 3); border:1px solid var(--hair-2); background:rgba(255,255,255,.025); }
+.ow-market-inspection { position:sticky; top:0; padding:calc(var(--u) * 3); border:1px solid var(--hair-2); background:color-mix(in srgb, var(--ink) 2.5%, transparent); }
 .ow-market-inspect-title { font:700 calc(18px * var(--k)) var(--fd); color:var(--ink); margin:calc(var(--u) * 2) 0; letter-spacing:.08em; }
-.ow-market-inspect-view { height:calc(320px * var(--k)); background:#10151b; }
+.ow-market-inspect-view { height:calc(320px * var(--k)); background:var(--panel-2); }
 .ow-market-inspect-canvas { display:block; width:100%; height:100%; touch-action:none; cursor:grab; }
 .ow-market-inspect-canvas:active { cursor:grabbing; }
-.ow-market-inspect-art { display:block; width:100%; height:100%; object-fit:contain; background:#171a19; }
+.ow-market-inspect-art { display:block; width:100%; height:100%; object-fit:contain; background:var(--panel-2); }
 .ow-market-inspect-canvas[hidden], .ow-market-inspect-art[hidden], .ow-market-inspect-3d[hidden] { display:none; }
 .ow-market-inspect-status, .ow-market-inspect-help { font-size:calc(10px * var(--k)); color:var(--ink-2); line-height:1.6; }
 .ow-market-inspect-status { min-height:1.6em; padding-top:calc(var(--u) * 2); }
@@ -310,7 +289,7 @@ const CSS = `
 .ow-market-build[hidden] { display:none; }
 .ow-market-build h3 { margin:0 0 calc(var(--u) * 2); }
 .ow-market-build-slot { display:grid; grid-template-columns:4em minmax(0, 1fr) 3em; align-items:center; gap:calc(var(--u) * 1.5); margin:calc(var(--u) * 1.5) 0; font-size:calc(10px * var(--k)); color:var(--ink-2); }
-.ow-market-build select { min-width:0; width:100%; color:var(--ink); background:#171c21; border:1px solid var(--hair-2); padding:calc(var(--u) * 1.5); font:inherit; color-scheme:dark; }
+.ow-market-build select { min-width:0; width:100%; color:var(--ink); background:var(--panel-2); border:1px solid var(--hair-2); padding:calc(var(--u) * 1.5); font:inherit; color-scheme:dark; }
 .ow-market-build-cost { text-align:right; font-family:var(--fm); }
 .ow-market-build-base { font-size:calc(10px * var(--k)); color:var(--ink-2); }
 .ow-market-stats { width:100%; border-collapse:collapse; margin:calc(var(--u) * 2) 0; font-size:max(13px, calc(10px * var(--k))); color:var(--ink); }
@@ -320,27 +299,27 @@ const CSS = `
 .ow-market-stats th:first-child { text-align:left; color:var(--ink-2); }
 .ow-market-stats tbody th { cursor:help; }
 .ow-market-stats td { font-family:var(--fm); }
-.ow-market-stats td:last-child { color:var(--amber); }
+.ow-market-stats td:last-child { color:var(--accent); }
 .ow-market-stat-delta { display:block; font-size:max(12px, calc(9px * var(--k))); }
 .ow-market-stat-delta.better { color:var(--ok); }
 .ow-market-stat-delta.worse { color:var(--enemy); }
-.ow-market-build-warning { color:var(--amber); font-size:calc(10px * var(--k)); line-height:1.5; }
-.ow-market-build-total { display:flex; justify-content:space-between; gap:calc(var(--u) * 2); margin-top:calc(var(--u) * 2); padding-top:calc(var(--u) * 2); border-top:1px solid var(--hair-2); font-size:calc(12px * var(--k)); color:var(--amber); }
+.ow-market-build-warning { color:var(--accent); font-size:calc(10px * var(--k)); line-height:1.5; }
+.ow-market-build-total { display:flex; justify-content:space-between; gap:calc(var(--u) * 2); margin-top:calc(var(--u) * 2); padding-top:calc(var(--u) * 2); border-top:1px solid var(--hair-2); font-size:calc(12px * var(--k)); color:var(--accent); }
 .ow-market-build-actions { display:flex; gap:calc(var(--u) * 2); }
 .ow-market-build-actions button { flex:1; margin:0; }
 .ow-market-build-cancel { color:var(--ink-2); background:transparent; border:1px solid var(--hair-2); font:inherit; font-size:calc(10px * var(--k)); cursor:pointer; }
-.ow-market-build select:focus-visible, .ow-market-build-actions button:focus-visible { outline:2px solid var(--amber); outline-offset:3px; }
+.ow-market-build select:focus-visible, .ow-market-build-actions button:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 .ow-market-inspect-tools { display:flex; flex-wrap:wrap; gap:calc(var(--u) * 1); }
-.ow-market-inspect-tools button { border:1px solid var(--hair-2); padding:calc(var(--u) * 1.5); color:var(--ink); background:rgba(255,255,255,.04); cursor:pointer; font:inherit; font-size:calc(9px * var(--k)); }
-.ow-market-card.inspecting { box-shadow:inset 0 0 0 1px var(--amber); }
-.ow-market-card:focus-visible, .ow-market-inspect-canvas:focus-visible, .ow-market-inspect-tools button:focus-visible { outline:2px solid var(--amber); outline-offset:3px; }
+.ow-market-inspect-tools button { border:1px solid var(--hair-2); padding:calc(var(--u) * 1.5); color:var(--ink); background:color-mix(in srgb, var(--ink) 4%, transparent); cursor:pointer; font:inherit; font-size:calc(9px * var(--k)); }
+.ow-market-card.inspecting { box-shadow:inset 0 0 0 1px var(--accent); }
+.ow-market-card:focus-visible, .ow-market-inspect-canvas:focus-visible, .ow-market-inspect-tools button:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 @media (max-width:700px) {
   .ow-market-body { grid-template-columns:1fr; }
   .ow-market-inspection { position:static; }
 }
 .ow-market-head { flex-shrink:0; text-align:center; margin-bottom: calc(var(--u) * 3.5); }
 .ow-market-wave {
-  font-size:calc(9px * var(--k)); letter-spacing:.4em; color:var(--amber);
+  font-size:calc(9px * var(--k)); letter-spacing:.4em; color:var(--accent);
   text-shadow:var(--sh); margin-bottom:calc(var(--u) * 1.6);
 }
 .ow-market-title {
@@ -353,8 +332,8 @@ const CSS = `
 }
 .ow-market-cred b {
   font-family:var(--fd); font-size:calc(28px * var(--k)); font-weight:700; font-style:normal;
-  letter-spacing:.08em; color:var(--amber); line-height:1;
-  text-shadow: var(--o2), 0 0 calc(16px * var(--k)) rgba(255,176,42,.18);
+  letter-spacing:.08em; color:var(--accent); line-height:1;
+  text-shadow: var(--o2), 0 0 calc(16px * var(--k)) color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .ow-market-cred i {
   font-style:normal; font-size:calc(9px * var(--k)); letter-spacing:.38em; color:var(--ink-2);
@@ -379,15 +358,15 @@ const CSS = `
   position:relative; display:flex; flex-direction:column; align-items:stretch;
   gap: calc(var(--u) * 0.7);
   padding: calc(var(--u) * 2) calc(var(--u) * 2) calc(var(--u) * 1.8);
-  border:1px solid var(--hair-2); background: rgba(255,255,255,.025);
+  border:1px solid var(--hair-2); background: color-mix(in srgb, var(--ink) 2.5%, transparent);
   cursor:pointer;
 }
 .ow-market-card:hover {
-  border-color: rgba(255,176,42,.55); background: rgba(255,176,42,.06);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 6%, transparent);
 }
 .ow-market-card.on {
-  border-color: rgba(255,176,42,.7); color: var(--amber);
-  background: rgba(255,176,42,.08);
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent); color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 .ow-market-card.capped { opacity:.72; }
 .ow-market-card.broke { opacity:.55; }
@@ -397,7 +376,7 @@ const CSS = `
   color: var(--ink);
 }
 .ow-market-icon svg { width: calc(56px * var(--k)); height: calc(24px * var(--k)); display:block; }
-.ow-market-card.on .ow-market-icon { color: var(--amber); }
+.ow-market-card.on .ow-market-icon { color: var(--accent); }
 .ow-market-name {
   font-size:calc(11px * var(--k)); letter-spacing:.06em; color:var(--ink);
   text-shadow:var(--sh); text-align:center; line-height:1.15;
@@ -415,15 +394,15 @@ const CSS = `
 .ow-market-pips { display:flex; gap:calc(3px * var(--k)); }
 .ow-market-pips i {
   width:calc(8px * var(--k)); height:calc(8px * var(--k));
-  background: rgba(255,255,255,.16); box-shadow: inset 0 0 0 1px rgba(0,0,0,.4);
+  background: color-mix(in srgb, var(--ink) 16%, transparent); box-shadow: inset 0 0 0 1px rgba(0,0,0,.4);
 }
-.ow-market-pips i.on { background: var(--amber); }
+.ow-market-pips i.on { background: var(--accent); }
 .ow-market-bar {
   width:calc(44px * var(--k)); height:calc(3px * var(--k));
-  background: rgba(255,255,255,.14); overflow:hidden;
+  background: color-mix(in srgb, var(--ink) 14%, transparent); overflow:hidden;
 }
 .ow-market-bar i {
-  display:block; height:100%; width:100%; background:var(--amber); transform-origin:left; transform:scaleX(0);
+  display:block; height:100%; width:100%; background:var(--accent); transform-origin:left; transform:scaleX(0);
 }
 .ow-market-count {
   font-family:var(--fm); font-size:calc(9px * var(--k)); color:var(--ink-2); letter-spacing:.06em;
@@ -432,26 +411,26 @@ const CSS = `
   font-family:var(--fm); font-size:calc(11px * var(--k)); color:var(--ink-2);
   letter-spacing:.06em;
 }
-.ow-market-card.on .ow-market-cost { color: var(--amber); }
+.ow-market-card.on .ow-market-cost { color: var(--accent); }
 .ow-market-buy {
   appearance:none; margin-top: calc(var(--u) * .8);
-  border:1px solid var(--amber); background:rgba(255,176,42,.08);
-  color:var(--amber); font-family:var(--ff); font-weight:800; text-transform:uppercase;
+  border:1px solid var(--accent); background:color-mix(in srgb, var(--accent) 8%, transparent);
+  color:var(--accent); font-family:var(--ff); font-weight:800; text-transform:uppercase;
   font-size:calc(9.5px * var(--k)); letter-spacing:.2em;
   padding:calc(var(--u) * 1.4) calc(var(--u) * 2); cursor:pointer;
   pointer-events:auto;
 }
-.ow-market-card:hover .ow-market-buy:not(:disabled) { background:var(--amber); color:#100b02; }
+.ow-market-card:hover .ow-market-buy:not(:disabled) { background:var(--accent); color:var(--accent-ink); }
 .ow-market-buy:disabled { opacity:.35; filter:grayscale(.7); }
 .ow-market-foot { flex-shrink:0; display:flex; flex-direction:column; align-items:center; }
 .ow-market-skip {
   appearance:none; margin-top:calc(var(--u) * 4); min-width:calc(180px * var(--k));
-  border:1px solid var(--hair); background:rgba(255,255,255,.04);
+  border:1px solid var(--hair); background:color-mix(in srgb, var(--ink) 4%, transparent);
   color:var(--ink); font-family:var(--ff); font-weight:700; text-transform:uppercase;
   font-size:calc(11px * var(--k)); letter-spacing:.28em;
   padding:calc(var(--u) * 2.2) calc(var(--u) * 5); cursor:pointer;
 }
-.ow-market-skip:hover { background:rgba(255,255,255,.1); border-color:rgba(255,255,255,.4); }
+.ow-market-skip:hover { background:color-mix(in srgb, var(--ink) 10%, transparent); border-color:color-mix(in srgb, var(--ink) 40%, transparent); }
 .ow-market-hint {
   margin-top:calc(var(--u) * 2.4); font-size:calc(9px * var(--k));
   letter-spacing:.22em; color:var(--ink-3); text-shadow:var(--sh);

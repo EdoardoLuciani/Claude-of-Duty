@@ -67,6 +67,11 @@ try {
   assert.equal(closes, 5, 'release decoded PNGs before returning the library');
   assert(library.arrays);
   for (const [name, array] of Object.entries(library.arrays)) {
+    assert.equal(
+      array.colorSpace,
+      name === 'albedo' ? THREE.SRGBColorSpace : THREE.NoColorSpace,
+      'decode only albedo from sRGB; ORM and normal channels are linear data'
+    );
     const fallback =
       name === 'albedo'
         ? [255, 255, 255, 255]

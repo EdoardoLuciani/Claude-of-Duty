@@ -10,7 +10,6 @@ import {
   clamp,
   cos,
   dot,
-  exp,
   float,
   fwidth,
   max,
@@ -40,22 +39,16 @@ import {
 import type { Node } from 'three/webgpu';
 import type { ConstNode, JoinNode, VarNode } from 'three/webgpu';
 
-import { SK_PI, SK_GROUND_R, skMiePhase } from './atmosphere-tsl.ts';
-import { ATMO } from './atmosphere.ts';
+import { SK_PI, SK_GROUND_R } from './atmosphere-tsl.ts';
 import { fbm3 } from './noise.ts';
 
-/** Sky layers: LUT scattering, aureoles, sun, moon, night/stars, cirrus/cumulus, then ground bounce.
- * Screen sampling keeps stars and the solar disc. Environment sampling omits both so PMREM
- * integrates the same sky without extreme point/disc radiance.
+/** Sky layers: LUT scattering, sun, moon, night/stars, cirrus/cumulus and ground bounce.
+ * PMREM integrates the same atmospheric scattering without the resolved
+ * sun/moon discs or point stars.
  */
-
-const owSkLum = Fn<[Node<'vec3'>], Node<'float'>>(([c]): Node<'float'> =>
-  dot(c, vec3(0.2126, 0.7152, 0.0722))
-);
 
 interface SkySampleUniforms {
   uViewPos: Node<'vec3'>;
-  uMieScale: Node<'float'>;
   uSunDir: Node<'vec3'>;
   uMoonDir: Node<'vec3'>;
   uSunIrradiance: Node<'vec3'>;
@@ -64,8 +57,6 @@ interface SkySampleUniforms {
   uMoonDiscRadiance: Node<'vec3'>;
   uDisc: Node<'vec4'>;
   uGroundAlbedo: Node<'vec3'>;
-  uHorizonMurk: Node<'float'>;
-  uSkyRolloff: Node<'vec2'>;
   ambientTex: Texture;
 }
 interface SkySampleDeps {
@@ -92,11 +83,10 @@ type SkyNodeFn = (ray: Node<'vec3'>) => Node<'vec3'>;
 export function createSkySample(
   shared: SkySampleUniforms,
   deps: SkySampleDeps,
-  { points, moonOct }: { points: boolean; moonOct: number }
+  display: boolean
 ): FnNode<[Vector3 | Node<'vec3'>], Node<'vec3'>> {
   const {
     uViewPos,
-    uMieScale,
     uSunDir,
     uMoonDir,
     uSunIrradiance,
@@ -105,8 +95,6 @@ export function createSkySample(
     uMoonDiscRadiance,
     uDisc,
     uGroundAlbedo,
-    uHorizonMurk,
-    uSkyRolloff,
     ambientTex,
   } = shared;
   const { skTransmittance, skSkyView, skClouds, skNightSky } = deps;
@@ -143,44 +131,6 @@ export function createSkySample(
     }
   );
 
-  /**
-   * Circumsolar aureole — the bright white halo that surrounds a real sun out to
-   * ten or fifteen degrees, restoring the Mie forward peak the LUT destroys.
-   */
-  const skAureole = Fn<[Node<'vec3'>, Node<'vec3'>, Node<'float'>], Node<'vec3'>>(
-    ([rayDir, irradiance, cosTheta]): VarNode<'vec3', ConstNode<'vec3', Vector3>> => {
-      const result = vec3(0).toVar();
-      const CUT = 0.9135; // cos(24 degrees)
-      If(cosTheta.greaterThan(CUT), (): void => {
-        const mieOd = float(ATMO.mieScattering)
-          .mul(uMieScale)
-          .mul(0.0012)
-          .div(max(0.055, rayDir.y.add(0.055)));
-        const excess = max(0, skMiePhase(cosTheta).sub(skMiePhase(float(CUT))));
-        result.assign(
-          irradiance.mul(skTransmittance(uViewPos, rayDir)).mul(excess.mul(mieOd).mul(4.2))
-        );
-      });
-      return result;
-    }
-  );
-
-  /**
-   * Highlight roll-off for the sky, and only for the sky. A POWER compressor on
-   * luminance with the chromaticity carried through unchanged, so a sunset
-   * horizon keeps its peach-to-crimson ramp instead of clipping to a plateau.
-   */
-  const skRolloff = Fn<[Node<'vec3'>], Node<'vec3'>>(([col]): VarNode<'vec3', Node<'vec3'>> => {
-    const out = col.toVar();
-    If(uSkyRolloff.x.greaterThan(0), (): void => {
-      const l = max(owSkLum(col), 1e-6);
-      If(l.greaterThan(uSkyRolloff.x), (): void => {
-        out.assign(col.mul(pow(l.div(uSkyRolloff.x), uSkyRolloff.y).mul(uSkyRolloff.x).div(l)));
-      });
-    });
-    return out;
-  });
-
   const skMoonDisc = Fn<[Node<'vec3'>, Node<'float'>], Node<'vec3'>>(
     ([rayDir, theta]): VarNode<'vec3', ConstNode<'vec3', Vector3>> => {
       const result = vec3(0).toVar();
@@ -205,8 +155,8 @@ export function createSkySample(
           );
 
           // Maria are basalt floods over anorthositic highlands: 0.06 vs 0.14.
-          const highlands = fbm3(moonOct)(n.mul(6.5));
-          const maria = smoothstep(0.44, 0.63, fbm3(Math.max(2, moonOct - 1))(n.mul(2.1).add(5.0)));
+          const highlands = fbm3(4)(n.mul(6.5));
+          const maria = smoothstep(0.44, 0.63, fbm3(3)(n.mul(2.1).add(5.0)));
           const albedo = mix(0.105, 0.155, highlands).mul(mix(1.0, 0.52, maria));
 
           const NdL = max(0, dot(n, uSunDir));
@@ -230,12 +180,6 @@ export function createSkySample(
 
     const cosS = dot(rayDir, uSunDir);
     const cosM = dot(rayDir, uMoonDir);
-    const thetaS = acos(clamp(cosS, -1, 1));
-    const thetaM = acos(clamp(cosM, -1, 1));
-
-    // Aureoles go in before the discs so the discs sit *inside* their own glow.
-    col.addAssign(skAureole(rayDir, uSunIrradiance, cosS));
-    col.addAssign(skAureole(rayDir, uMoonIrradiance, cosM));
 
     // ---- clouds -------------------------------------------------------------
     // Each deck samples the transmittance LUT at its own altitude, which is what
@@ -269,15 +213,10 @@ export function createSkySample(
       col.assign(mix(col, ground, smoothstep(0, -0.22, rayDir.y)));
     });
 
-    // A real city horizon is never clean: dust and exhaust pile up at eye level.
-    const murk = uHorizonMurk.mul(exp(abs(rayDir.y).mul(-26)));
-    col.assign(mix(col, ambHor.mul(1.15), clamp(murk, 0, 0.85)));
-
-    col.assign(skRolloff(col));
-
-    // The discs go in AFTER the roll-off: they are supposed to clip and bloom.
-    if (points) col.addAssign(skSunDisc(thetaS));
-    col.addAssign(skMoonDisc(rayDir, thetaM));
+    if (display) {
+      col.addAssign(skSunDisc(acos(clamp(cosS, -1, 1))));
+      col.addAssign(skMoonDisc(rayDir, acos(clamp(cosM, -1, 1))));
+    }
 
     return max(col, vec3(0));
   });

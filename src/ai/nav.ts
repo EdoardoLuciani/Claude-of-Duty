@@ -13,10 +13,9 @@ import { INFANTRY, vaultPoint } from './capabilities.ts';
 import type { LadderDescriptor, LadderDirection } from './ladder.ts';
 import {
   unpackNav,
+  mergeLadderComponents,
   NAV_PROFILE,
   NAV_LADDER_FLAG,
-  NAV_LINK_RADIUS,
-  type ExpectedNav,
   type BakedCoverPoint,
 } from './nav-format.ts';
 import type { PathSolveOutcome } from './path-result.ts';
@@ -43,7 +42,7 @@ type NavPhysics = Pick<
 >;
 type NavCoverPoint = BakedCoverPoint;
 interface NavMeta {
-  ladders?: readonly LadderDescriptor[];
+  ladders: readonly LadderDescriptor[];
   bounds?: { min: number[]; max: number[] };
 }
 interface NavStats {
@@ -52,7 +51,7 @@ interface NavStats {
   queryMs: number;
   endpointChecks: number;
   cacheHits: number;
-  validateMs?: number;
+  decodeMs?: number;
   initMs?: number;
   importMs?: number;
   wasmBytes?: number;
@@ -116,45 +115,6 @@ interface LadderLink {
   upperRef: number;
 }
 
-export function navigationComponents(
-  mesh: SurfaceNav['mesh'],
-  walkingOnly = false
-): Map<number, number> {
-  const refs: number[] = [],
-    index = new Map<number, number>();
-  for (let i = 0; i < mesh.getMaxTiles(); i++) {
-    const tile = mesh.getTile(i),
-      header = tile.header();
-    if (!header) continue;
-    const base = mesh.getPolyRefBase(tile);
-    for (let j = 0; j < header.polyCount(); j++) {
-      if (walkingOnly && tile.polys(j).getType() !== 0) continue;
-      index.set(base + j, refs.length);
-      refs.push(base + j);
-    }
-  }
-  const parent = Int32Array.from({ length: refs.length }, (_, i): number => i);
-  const root = (i: number): number => {
-    while (parent[i] !== i) {
-      parent[i] = parent[parent[i]];
-      i = parent[i];
-    }
-    return i;
-  };
-  for (let i = 0; i < refs.length; i++) {
-    const { tile, poly } = mesh.getTileAndPolyByRef(refs[i]);
-    for (let k = poly.firstLink(); k !== Detour.DT_NULL_LINK; k = tile.links(k).next()) {
-      const ref = tile.links(k).ref(),
-        j = index.get(ref);
-      if (j === undefined) continue;
-      const a = root(i),
-        b = root(j);
-      if (a !== b) parent[Math.max(a, b)] = Math.min(a, b);
-    }
-  }
-  return new Map(refs.map((ref, i): [number, number] => [ref, root(i) + 1]));
-}
-
 /** One offline-baked surface authority. No grid, online bake or fallback solver. */
 export class SurfaceNav {
   physics!: NavPhysics;
@@ -171,25 +131,42 @@ export class SurfaceNav {
   private readonly staged: NavRoute = { points: [], ladderSteps: [] };
   worker: AttachmentQueries | null = null;
   repeatState = true;
+  private static initPromise: Promise<void> | undefined;
+
+  private static ready(): Promise<void> {
+    // Recast's guard only covers completed init, not concurrent calls.
+    return (this.initPromise ??= init());
+  }
+
+  static prefetch(): Promise<void> {
+    const ready = this.ready();
+    // Observe early rejection without swallowing it for load().
+    void ready.catch((): void => {});
+    return ready;
+  }
+
   static async load(
     buffer: ArrayBuffer | ArrayBufferView,
-    physics: NavPhysics,
-    expected: ExpectedNav = {}
+    physics: NavPhysics
   ): Promise<SurfaceNav> {
     const start = performance.now();
-    const bake = await unpackNav(buffer, expected),
-      validated = performance.now();
-    await init();
+    const bake = unpackNav(buffer),
+      decoded = performance.now();
+    await this.ready();
     const ready = performance.now(),
       { navMesh } = importNavMesh(bake.nav);
     try {
-      for (const ref of bake.components.keys())
-        if (!navMesh.isValidPolyRef(ref)) throw new Error('[nav] unknown baked surface');
-      const nav = new SurfaceNav(physics, navMesh, bake.components, bake.meta);
+      const nav = new SurfaceNav(
+        physics,
+        navMesh,
+        bake.componentRecords,
+        bake.walkingComponents,
+        bake.meta
+      );
       nav.coverPoints = bake.points;
       Object.assign(nav.stats, {
-        validateMs: validated - start,
-        initMs: ready - validated,
+        decodeMs: decoded - start,
+        initMs: ready - decoded,
         importMs: performance.now() - ready,
         wasmBytes: Raw.Module.HEAPU8.byteLength,
         payloadBytes: bake.nav.byteLength,
@@ -218,20 +195,22 @@ export class SurfaceNav {
   constructor(
     physics: NavPhysics,
     mesh: ReturnType<typeof importNavMesh>['navMesh'],
-    components: Map<number, number>,
-    meta: NavMeta = {}
+    componentRecords: DataView,
+    walkingComponents: Map<number, number>,
+    meta: NavMeta
   ) {
     this.physics = physics;
     this.mesh = mesh;
-    this.components = components;
     this.meta = meta;
     this.query = new NavMeshQuery(mesh, { maxNodes: MAX_NODES });
     this.query.defaultFilter.excludeFlags = NAV_LADDER_FLAG;
     this.routeFilter = new QueryFilter();
-    this.walkingComponents = navigationComponents(mesh, true);
-    this.ladders = meta.ladders ?? [];
+    this.walkingComponents = walkingComponents;
+    this.ladders = meta.ladders;
+    this.bindLadders();
+    this.components = mergeLadderComponents(componentRecords, walkingComponents, this.ladderLinks);
     this.stats = {
-      polygons: components.size,
+      polygons: this.components.size,
       queries: 0,
       queryMs: 0,
       endpointChecks: 0,
@@ -247,18 +226,9 @@ export class SurfaceNav {
       id: 'nav-attachment',
     });
     physics.removeCharacter(this._probe);
-    try {
-      this.bindLadders();
-    } catch (error) {
-      Raw.destroy(this.query.defaultFilter.raw);
-      Raw.destroy(this.routeFilter.raw);
-      this.query.destroy();
-      throw error;
-    }
   }
 
-  // Native import reconnects tiles. Verify the resulting directed ground links,
-  // not just the serialized connection record or a nearest-poly guess.
+  // Native import reconnects tiles. Resolve the live ground refs for route execution.
   private bindLadders(): void {
     for (let i = 0; i < this.mesh.getMaxTiles(); i++) {
       const tile = this.mesh.getTile(i),
@@ -266,9 +236,7 @@ export class SurfaceNav {
       if (!h) continue;
       for (let k = 0; k < h.offMeshConCount(); k++) {
         const connection = tile.offMeshCons(k),
-          descriptor = this.ladders[connection.userId() - 1] as LadderDescriptor | undefined;
-        if (!descriptor || this.ladderLinks.has(this.mesh.getPolyRefBase(tile) + connection.poly()))
-          throw new Error('[nav] unbound ladder');
+          descriptor = this.ladders[connection.userId() - 1];
         const ref = this.mesh.getPolyRefBase(tile) + connection.poly(),
           poly = tile.polys(connection.poly());
         const ends = [0, 0];
@@ -278,43 +246,11 @@ export class SurfaceNav {
           link = tile.links(link).next()
         ) {
           const l = tile.links(link);
-          if (l.edge() > 1 || !this.walkingComponents.has(l.ref()) || ends[l.edge()])
-            throw new Error('[nav] invalid ladder ground link');
           ends[l.edge()] = l.ref();
-        }
-        for (let end = 0; end < 2; end++) {
-          const p = descriptor.points[end ? 3 : 0],
-            ground = ends[end];
-          const nearest = this.query.findNearestPoly(p, {
-            halfExtents: { x: NAV_LINK_RADIUS, y: NAV_PROFILE.step, z: NAV_LINK_RADIUS },
-          });
-          const actual = ground && this.mesh.getOffMeshConnectionPolyEndPoints(ends[0], ref);
-          const foot = actual && actual.success ? (end ? actual.end : actual.start) : null;
-          if (
-            !foot ||
-            !nearest.success ||
-            !nearest.nearestRef ||
-            this.walkingComponents.get(ground) !== this.walkingComponents.get(nearest.nearestRef) ||
-            Math.abs(foot.y - p.y) > NAV_PROFILE.step ||
-            Math.hypot(foot.x - p.x, foot.z - p.z) > NAV_LINK_RADIUS ||
-            this.mesh.getTileAndPolyByRef(ground).poly.getType() !== 0
-          )
-            throw new Error('[nav] unattached/wrong-floor ladder');
-          const reverse = this.mesh.getTileAndPolyByRef(ground);
-          let incoming = false;
-          for (
-            let l = reverse.poly.firstLink();
-            l !== Detour.DT_NULL_LINK;
-            l = reverse.tile.links(l).next()
-          )
-            if (reverse.tile.links(l).ref() === ref) incoming = true;
-          if (!incoming) throw new Error('[nav] missing reverse ladder link');
         }
         this.ladderLinks.set(ref, { descriptor, lowerRef: ends[0], upperRef: ends[1] });
       }
     }
-    if (this.ladderLinks.size !== this.ladders.length)
-      throw new Error('[nav] missing ladder binding');
   }
 
   // Read-only diagnostics: nearest baked surface, not a physical attachment.
@@ -783,10 +719,11 @@ export class CoverMap {
     this.grid = nav;
     this.physics = physics;
     this.points = nav?.coverPoints ?? [];
+    if (!nav) return;
     for (const p of this.points) {
-      p.component = nav?.walkingComponents.get(p.surface) ?? p.component;
-      let list = this.byComponent.get(p.component);
-      if (!list) this.byComponent.set(p.component, (list = []));
+      const component = nav.walkingComponents.get(p.surface)!;
+      let list = this.byComponent.get(component);
+      if (!list) this.byComponent.set(component, (list = []));
       list.push(p);
     }
   }

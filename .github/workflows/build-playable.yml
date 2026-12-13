@@ -13,6 +13,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: write # delete the asset bundle a develop build superseded
 
 jobs:
   build:
@@ -69,20 +70,38 @@ jobs:
         run: |
           printf '%s\n' "$RUNNER_TEMP/asset-tools/blender-${BLENDER_VERSION}-linux-x64" \
             "$RUNNER_TEMP/asset-tools" >> "$GITHUB_PATH"
-      # PR pushes restore but never save: their keys rarely repeat and would evict main's bundle.
+      # Only develop saves this ~370 MB bundle (see Validate for the cache rules). The key is a
+      # hash of the step stamps, so it changes exactly when a step rebuilt. `public/models/*`
+      # lists each folder, so the world exclusion applies (a bare `public/models` would pack it).
       - name: Restore generated assets
         id: assets
         uses: actions/cache/restore@v6
         with:
           path: &generated-assets |
             .cache/assets/*.sha256
+            .cache/assets/*.hash
             .cache/blender
-            public/models
-            node_modules/.cache/claude-of-duty-models.hash
-            node_modules/.cache/claude-of-duty-proc.hash
-          # On input changes, restore the last bundle and let each generator invalidate stale outputs.
-          key: assets-v1-ubuntu24-${{ runner.arch }}-blender${{ env.BLENDER_VERSION }}-gltfpack${{ env.GLTFPACK_VERSION }}-bun${{ steps.bun.outputs.bun-version }}-${{ hashFiles('tools/**', 'src/**', 'build/models.ts', 'bun.lock') }}
+            public/models/*
+            !public/models/world
+          key: assets-v1-ubuntu24-${{ runner.arch }}-blender${{ env.BLENDER_VERSION }}-gltfpack${{ env.GLTFPACK_VERSION }}-bun${{ steps.bun.outputs.bun-version }}-restore
           restore-keys: assets-v1-ubuntu24-${{ runner.arch }}-blender${{ env.BLENDER_VERSION }}-gltfpack${{ env.GLTFPACK_VERSION }}-bun${{ steps.bun.outputs.bun-version }}-
+      # Validate saves the sky-transfer traces; both jobs save the world, whichever finishes first.
+      - name: Hash world sources
+        id: world-source
+        run: echo "hash=$(bun tools/worldgen/source-hash.ts)" >> "$GITHUB_OUTPUT"
+      - name: Restore generated world
+        id: world
+        uses: actions/cache/restore@v6
+        with:
+          path: public/models/world
+          key: world-${{ steps.world-source.outputs.hash }}
+      - name: Restore sky-transfer traces
+        if: steps.world.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: .cache/sky-transfer/*.trace
+          key: sky-transfer-v1-restore
+          restore-keys: sky-transfer-v1-
       - name: Build playable site
         run: |
           blender --version
@@ -94,12 +113,29 @@ jobs:
           test -s dist/models/player/arms.glb
           test -s dist/basis/basis_transcoder.wasm
           du -sh dist
+      - name: Save generated world
+        if: github.ref != 'refs/heads/main' && steps.world.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: public/models/world
+          key: ${{ steps.world.outputs.cache-primary-key }}
       - name: Save generated assets
-        if: github.event_name != 'pull_request' && steps.assets.outputs.cache-hit != 'true'
+        id: save-assets
+        if: >-
+          github.ref == 'refs/heads/develop' &&
+          !endsWith(steps.assets.outputs.cache-matched-key, hashFiles('.cache/assets/*.sha256', '.cache/assets/*.hash'))
         uses: actions/cache/save@v6
         with:
           path: *generated-assets
-          key: ${{ steps.assets.outputs.cache-primary-key }}
+          key: assets-v1-ubuntu24-${{ runner.arch }}-blender${{ env.BLENDER_VERSION }}-gltfpack${{ env.GLTFPACK_VERSION }}-bun${{ steps.bun.outputs.bun-version }}-${{ hashFiles('.cache/assets/*.sha256', '.cache/assets/*.hash') }}
+      # Each bundle is ~370 MB and the new one replaces it, so drop the old one now
+      # instead of letting it evict smaller caches.
+      - name: Delete superseded asset bundle
+        if: steps.save-assets.outcome == 'success' && steps.assets.outputs.cache-matched-key != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD_KEY: ${{ steps.assets.outputs.cache-matched-key }}
+        run: gh cache delete "$OLD_KEY" --repo "$GITHUB_REPOSITORY"
       - name: Upload playable artifact
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7

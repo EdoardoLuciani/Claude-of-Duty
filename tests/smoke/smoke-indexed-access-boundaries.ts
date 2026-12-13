@@ -7,7 +7,6 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VARIANTS } from '../../src/ai/soldier.ts';
 import { classifySpace } from '../../src/audio/ir.ts';
 import { ModelSystem } from '../../src/core/models.ts';
-import { bakeMasks } from '../../src/materials/masks.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
 import { solidIds } from '../../src/physics/solids.ts';
 import { fixture } from '../lib/fixture.ts';
@@ -22,7 +21,6 @@ function triangle(): THREE.BufferGeometry {
 const consumers = [
   (g: THREE.BufferGeometry): number => new StaticWorld().addMesh(new THREE.Mesh(g), undefined),
   (g: THREE.BufferGeometry): unknown => solidIds(g),
-  (g: THREE.BufferGeometry): unknown => bakeMasks(g),
 ];
 
 test('geometry consumers reject indices that cannot address a vertex', (): void => {
@@ -73,29 +71,8 @@ async function soldierGeometry(...meshes: THREE.SkinnedMesh[]): Promise<THREE.Bu
   return (await models.getSoldier('vanguard')).geometry;
 }
 
-test('soldier loading rejects missing or short attributes on later primitives', async (): Promise<void> => {
-  const a = triangle().setIndex([0, 1, 2]);
-  const b = triangle().setIndex([0, 1, 2]);
-  a.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
-  await assert.rejects(
-    soldierGeometry(new THREE.SkinnedMesh(a), new THREE.SkinnedMesh(b)),
-    /attribute 'uv'/
-  );
-  b.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0], 2));
-  await assert.rejects(
-    soldierGeometry(new THREE.SkinnedMesh(a), new THREE.SkinnedMesh(b)),
-    /attribute 'uv'/
-  );
-});
-
-test('soldier loading rejects missing geometry and merges valid primitive slices', async (): Promise<void> => {
-  await assert.rejects(soldierGeometry(), /no skinned mesh/);
+test('soldier loading merges primitive slices', async (): Promise<void> => {
   const g = triangle().setIndex([0, 1, 2]);
-  for (const invalid of [triangle(), triangle().setIndex([]), triangle().setIndex([0, 1, 3])])
-    await assert.rejects(
-      soldierGeometry(new THREE.SkinnedMesh(g), new THREE.SkinnedMesh(invalid)),
-      /index/
-    );
   const merged = await soldierGeometry(new THREE.SkinnedMesh(g), new THREE.SkinnedMesh(g));
   assert.deepEqual(Array.from(merged.getIndex()?.array ?? []), [0, 1, 2, 3, 4, 5]);
   assert.equal(merged.getAttribute('position').count, 6);

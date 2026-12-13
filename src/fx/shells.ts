@@ -135,7 +135,6 @@ export class ShellSystem {
     this.mesh.receiveShadow = false;
     this.mesh.count = 0;
     this.mesh.name = 'fx-shells';
-    this.mesh.userData.owProbe = true;
 
     this.hullMaterial = new MeshStandardNodeMaterial({ vertexColors: true, dithering: true });
     this.hullMaterial.name = 'fx-spent12g-plastic-brass';
@@ -149,7 +148,6 @@ export class ShellSystem {
     this.hullMesh.receiveShadow = false;
     this.hullMesh.count = 0;
     this.hullMesh.name = 'fx-spent12g';
-    this.hullMesh.userData.owProbe = true;
 
     for (let i = 0; i < CAPACITY; i++) {
       const proxy = new THREE.Object3D();
