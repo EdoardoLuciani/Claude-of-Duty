@@ -142,7 +142,6 @@ export class StartMenu {
     const menu = el('nav', 'start-modes');
     menu.append(firstChoice, ...otherChoices, this.settingsButton);
     this.panel.append(
-      el('p', 'start-tagline', null, 'The streets won’t stay quiet.'),
       menu,
       el('p', 'start-requirements', null, 'Requires WebGPU · Mouse and keyboard'),
       github
