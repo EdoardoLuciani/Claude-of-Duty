@@ -168,6 +168,9 @@ export class StartMenu {
       if (event.target instanceof Element)
         event.target.closest('button')?.focus({ preventScroll: true });
     };
+    // Keys reveal the focused entry; moving the pointer goes back to hover-only highlighting.
+    menu.onkeydown = (): void => menu.setAttribute('data-keys', '');
+    this.panel.onpointermove = (): void => menu.removeAttribute('data-keys');
     this.panel.append(menu, basicControls(), github);
   }
 

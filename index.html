@@ -71,9 +71,11 @@
       .start-button:focus-visible, .start-github:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 3px; }
       /* A classic text menu: one selected entry (focus follows the pointer), with its summary beside it. */
       .start-modes .start-button { padding: .4rem 1rem .4rem 1.1rem; border: 0; border-left: 3px solid transparent; background: transparent; font: 700 1.75rem/1.15 var(--ui-font-display); letter-spacing: .06em; text-align: left; }
-      .start-modes .start-button:focus { outline: none; color: var(--ui-accent); border-left-color: var(--ui-accent); background: linear-gradient(to right, color-mix(in srgb, var(--ui-accent) 16%, transparent), transparent); }
+      /* The selection shows under the pointer, or on focus once a key is pressed (data-keys). */
+      .start-modes .start-button:focus { outline: none; }
+      .start-modes .start-button:hover, .start-modes[data-keys] .start-button:focus { color: var(--ui-accent); border-left-color: var(--ui-accent); background: linear-gradient(to right, color-mix(in srgb, var(--ui-accent) 16%, transparent), transparent); }
       .start-summary { display: inline-block; margin-left: 1rem; color: var(--ui-muted); font: 400 .85rem/1.4 var(--ui-font); letter-spacing: normal; text-transform: none; vertical-align: middle; opacity: 0; transition: opacity .15s; }
-      .start-mode:focus .start-summary { opacity: 1; }
+      .start-mode:hover .start-summary, .start-modes[data-keys] .start-mode:focus .start-summary { opacity: 1; }
       .start-modes .start-secondary { margin-top: .5rem; color: var(--ui-ink-2); font-size: 1.15rem; }
       .start-controls { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin-top: 1.8rem; color: var(--ui-ink-2); font-size: .75rem; letter-spacing: .1em; text-transform: uppercase; }
       .start-controls kbd { display: inline-block; min-width: 1.8em; margin-right: .45rem; padding: .2rem .4rem; border: 1px solid var(--ui-line); border-bottom-width: 2px; border-radius: 3px; background: var(--ui-panel); color: var(--ui-ink); font: 600 .7rem/1.2 var(--ui-font-mono); letter-spacing: .04em; text-align: center; }
