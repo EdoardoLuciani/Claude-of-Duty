@@ -201,7 +201,7 @@ export class StartMenu {
 export class StartGate {
   private panel: HTMLDialogElement;
   private status = document.createElement('p');
-  private button = startButton('Start', (): void => this.requestControl(), 'start-primary');
+  private button = startButton('Start', (): void => this.requestControl());
   private waiting = true;
   private ended = false;
   private capture: MouseCapture;
@@ -218,6 +218,7 @@ export class StartGate {
   ) {
     this.engine = engine;
     this.panel = startDialog('run-start', map.label);
+    this.panel.prepend(el('p', 'run-start-kicker', null, 'Briefing'));
     this.status.setAttribute('role', 'status');
     this.status.setAttribute('aria-live', 'polite');
     this.status.className = 'run-start-status';

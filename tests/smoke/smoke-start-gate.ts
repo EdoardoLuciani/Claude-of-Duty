@@ -38,6 +38,7 @@ function createElement(tag: string): HTMLElement {
     onpointerover: null,
     setAttribute(): void {},
     append(): void {},
+    prepend(): void {},
     focus(): void {},
     remove(): void {},
   };
