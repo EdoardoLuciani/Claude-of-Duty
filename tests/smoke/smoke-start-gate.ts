@@ -36,8 +36,6 @@ function createElement(tag: string): HTMLElement {
     textContent: '',
     onclick: null,
     onpointerover: null,
-    onpointermove: null,
-    onkeydown: null,
     setAttribute(): void {},
     append(): void {},
     focus(): void {},

@@ -13,7 +13,7 @@ import { PauseMenu } from '../../src/ui/menu.ts';
 import { Prompt } from '../../src/ui/prompts.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import type { TestProviders } from '../lib/context.ts';
-import { deleteGlobal, installUiDocument, UiPlayer } from '../lib/ui-fixture.ts';
+import { deleteGlobal, installUiDocument, memoryStorage, UiPlayer } from '../lib/ui-fixture.ts';
 
 installUiDocument();
 const makeEl = (): HTMLDivElement => document.createElement('div');
@@ -63,18 +63,8 @@ assert.equal(ctx.config.worldScale, 0.75, 'world resolution applies without a pr
 
 // Menu settings persist across reloads; corrupt or blocked storage falls back to defaults.
 const PREFS_KEY = 'ow:preferences:v1';
-const stored = new Map<string, string>();
-let storageBlocked = false;
-Object.defineProperty(globalThis, 'localStorage', {
-  configurable: true,
-  get(): Pick<Storage, 'getItem' | 'setItem'> {
-    if (storageBlocked) throw new Error('blocked storage');
-    return {
-      getItem: (key: string): string | null => stored.get(key) ?? null,
-      setItem: (key: string, value: string): void => void stored.set(key, value),
-    };
-  },
-});
+const storage = memoryStorage();
+const stored = storage.items;
 let reloads = 0;
 Object.defineProperty(globalThis, 'window', {
   configurable: true,
@@ -119,11 +109,11 @@ try {
   menu.setQuality(ctx.config.quality === 'ultra' ? 'low' : 'ultra');
   assert.equal(loadPreferences().quality, ctx.config.quality === 'ultra' ? 'low' : 'ultra');
   assert.equal(reloads, 1, 'a preset change reloads with the saved choice');
-  storageBlocked = true;
+  storage.blocked = true;
   assert.deepEqual(loadPreferences(), {});
   savePreference('fov', 80);
 } finally {
-  deleteGlobal('localStorage');
+  storage.restore();
   deleteGlobal('window');
 }
 const flatten = (node: Element): Element[] => [node, ...Array.from(node.children).flatMap(flatten)];

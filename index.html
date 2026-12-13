@@ -39,23 +39,22 @@
       html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
       body { font-family: var(--ui-font); -webkit-font-smoothing: antialiased; }
       /* Landing page and loading screen share one layout: the title lockup over the key art,
-         left-aligned and vertically centred, so the title stays put between them. */
+         left-aligned with its top a fixed distance above centre, so it stays put between
+         them whatever follows it. The menu below it then sits about centred. */
       #start-menu, #startup {
-        flex-direction: column; justify-content: safe center; align-items: flex-start;
+        flex-direction: column; align-items: flex-start;
         width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; overflow: auto;
-        padding: clamp(4.5rem, 9vh, 6rem) clamp(1.5rem, 6vw, 6.5rem) clamp(1.5rem, 6vh, 4rem);
+        padding: max(clamp(4.5rem, 9vh, 6rem), 50vh - 10rem) clamp(1.5rem, 6vw, 6.5rem) clamp(1.5rem, 6vh, 4rem);
         color: var(--ui-ink); font: 16px/1.5 var(--ui-font);
-        --scrim:
+        background:
           linear-gradient(90deg, color-mix(in srgb, var(--ui-bg) 85%, transparent) 0%, color-mix(in srgb, var(--ui-bg) 45%, transparent) 38%, transparent 65%),
-          linear-gradient(0deg, color-mix(in srgb, var(--ui-bg) 80%, transparent) 0%, transparent 45%);
-        background: var(--scrim);
+          linear-gradient(0deg, color-mix(in srgb, var(--ui-bg) 80%, transparent) 0%, transparent 45%),
+          var(--ui-bg) url('images/last-light.webp') center / cover;
       }
-      #start-menu::backdrop { background: var(--ui-bg) url('images/last-light.webp') center / cover; }
       #start-menu[open] { display: flex; }
-      #startup { position: fixed; inset: 0; z-index: 10000; display: flex; background: var(--scrim), var(--ui-bg) url('images/last-light.webp') center / cover; }
+      #startup { position: fixed; inset: 0; z-index: 10000; display: flex; }
       #startup[hidden] { display: none; }
-      /* As tall as the Start menu's entries and controls, so both titles sit at the same height. */
-      .startup-body { width: min(22rem, 100%); min-height: 13.7rem; padding-top: 2rem; }
+      .startup-body { width: min(22rem, 100%); margin-top: 2rem; }
       #startup-status { color: var(--ui-ink-2); font: 600 .8rem/1.4 var(--ui-font); letter-spacing: .14em; text-transform: uppercase; }
       .startup-bar { position: relative; overflow: hidden; height: 2px; margin-top: .7rem; background: color-mix(in srgb, var(--ui-ink) 15%, transparent); }
       .startup-bar::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 40%; background: var(--ui-accent); animation: startup-sweep 1.4s ease-in-out infinite; }
@@ -63,15 +62,14 @@
       @media (prefers-reduced-motion: reduce) { .startup-bar::after { animation: none; width: 100%; opacity: .5; } }
       #startup[data-failed] .startup-bar { display: none; }
       #startup-detail { max-width: 40rem; margin-top: 1rem; color: var(--ui-muted); overflow-wrap: anywhere; white-space: pre-wrap; font-size: .85rem; line-height: 1.5; }
-      #startup-reload { margin-top: 1.5rem; padding: .7rem 1.2rem; border: 1px solid var(--ui-accent); background: var(--ui-accent); color: var(--ui-accent-ink); font: inherit; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; cursor: pointer; }
-      #startup-reload:focus-visible { outline: 2px solid var(--ui-ink); outline-offset: 4px; }
+      #startup-reload { width: auto; margin-top: 1.5rem; }
       #start-menu-title, #startup-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .3em; font: 700 clamp(2.6rem, 5.4vw, 4.8rem)/.92 var(--ui-font-display); letter-spacing: .03em; text-transform: uppercase; text-shadow: 0 .15em .6em rgb(0 0 0 / .45); }
       .start-modes { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; margin-top: 2rem; }
       .start-button { color: var(--ui-ink); text-transform: uppercase; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
       .start-button:focus-visible, .start-github:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 3px; }
-      /* A classic text menu: one selected entry (focus follows the pointer), with its summary beside it. */
       .start-modes .start-button { padding: .4rem 1rem .4rem 1.1rem; border: 0; border-left: 3px solid transparent; background: transparent; font: 700 1.75rem/1.15 var(--ui-font-display); letter-spacing: .06em; text-align: left; }
-      /* The selection shows under the pointer, or on focus once a key is pressed (data-keys). */
+      /* A classic text menu: the pointer moves focus, and one entry shows as selected (with its summary)
+         under the pointer, or on focus once a key is pressed (data-keys). */
       .start-modes .start-button:focus { outline: none; }
       .start-modes .start-button:hover, .start-modes[data-keys] .start-button:focus { color: var(--ui-accent); border-left-color: var(--ui-accent); background: linear-gradient(to right, color-mix(in srgb, var(--ui-accent) 16%, transparent), transparent); }
       .start-summary { display: inline-block; margin-left: 1rem; color: var(--ui-muted); font: 400 .85rem/1.4 var(--ui-font); letter-spacing: normal; text-transform: none; vertical-align: middle; opacity: 0; transition: opacity .15s; }
@@ -118,7 +116,9 @@
         <p id="startup-status" role="status" aria-live="polite" aria-atomic="true">Initializing…</p>
         <div class="startup-bar" aria-hidden="true"></div>
         <p id="startup-detail" hidden></p>
-        <button id="startup-reload" type="button" hidden>Reload game</button>
+        <button id="startup-reload" class="start-button start-primary" type="button" hidden
+          >Reload game</button
+        >
       </div>
     </div>
     <script>

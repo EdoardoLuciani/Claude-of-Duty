@@ -3,24 +3,9 @@ import assert from 'node:assert/strict';
 import { AudioSystem } from '../../src/audio/index.ts';
 import { defaultVolumes, loadVolumes, volumeGain } from '../../src/audio/settings.ts';
 import { createAudioContext, FixtureGainNode, fixtureMixer } from '../lib/audio-fixture.ts';
-import { deleteGlobal } from '../lib/ui-fixture.ts';
+import { memoryStorage } from '../lib/ui-fixture.ts';
 
 const KEY = 'ow:preferences:v1';
-const storageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-const saved = new Map<string, string>();
-function useStorage(storage: Pick<Storage, 'getItem' | 'setItem'> | null): void {
-  Object.defineProperty(globalThis, 'localStorage', {
-    configurable: true,
-    get(): Pick<Storage, 'getItem' | 'setItem'> {
-      if (!storage) throw new Error('blocked storage');
-      return storage;
-    },
-  });
-}
-const memory = {
-  getItem: (key: string): string | null => saved.get(key) ?? null,
-  setItem: (key: string, value: string): void => void saved.set(key, value),
-};
 function events(node: AudioNode): Array<Array<string | number>> {
   assert(node instanceof FixtureGainNode);
   return node.gain.events;
@@ -29,21 +14,21 @@ function lastTarget(node: AudioNode): number | string | undefined {
   return events(node).findLast((event): boolean => event[0] === 'target')?.[1];
 }
 
+const storage = memoryStorage();
 try {
   // Saved volumes overlay the defaults; corrupt or blocked storage restores them, never throws.
-  useStorage(memory);
-  saved.set(KEY, 'not json');
+  storage.items.set(KEY, 'not json');
   assert.deepEqual(loadVolumes(), defaultVolumes());
-  saved.set(KEY, JSON.stringify({ fov: 90, volumes: { foley: 34 } }));
+  storage.items.set(KEY, JSON.stringify({ fov: 90, volumes: { foley: 34 } }));
   assert.deepEqual(loadVolumes(), { ...defaultVolumes(), foley: 34 });
-  useStorage(null);
+  storage.blocked = true;
   assert.deepEqual(loadVolumes(), defaultVolumes());
 
   assert(Math.abs(20 * Math.log10(volumeGain(50)) + 10) < 1e-9, 'half is -10 dB');
 
   // Settings apply immediately, save on request and are restored by the next boot's graph.
-  useStorage(memory);
-  saved.clear();
+  storage.blocked = false;
+  storage.items.clear();
   const actx = createAudioContext(5);
   const audio = new AudioSystem();
   audio.mixer = fixtureMixer(actx);
@@ -55,8 +40,7 @@ try {
   audio.saveVolumes();
   assert.deepEqual(loadVolumes(), { ...defaultVolumes(), foley: 40, master: 0 });
 } finally {
-  if (storageDescriptor) Object.defineProperty(globalThis, 'localStorage', storageDescriptor);
-  else deleteGlobal('localStorage');
+  storage.restore();
 }
 
 // Categories are independent: dry and wet follow the player, the shop dip and
