@@ -14,15 +14,21 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun ci
-      # Generated world; export-world.ts rebuilds it when its source hash differs.
-      # Only pushes save: a PR's key rarely repeats and PR caches are invisible to other branches.
+      # The exporter's own freshness hash: a hit is exactly a world that needs no rebuild.
+      - name: Hash world sources
+        id: world-source
+        run: |
+          hash=$(bun -e 'import { worldSourceHash } from "./tools/worldgen/source-hash.ts"; console.log(worldSourceHash("."))')
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+      # PRs save too, so later pushes to the same PR skip the rebuild. Main never saves:
+      # releases are far apart and cannot read develop's caches, so its entries only evict others.
       - name: Restore generated world
         id: world
         uses: actions/cache/restore@v6
         with:
           path: public/models/world
-          key: world-${{ hashFiles('tools/**/*.ts', 'src/**/*.ts') }}
-          restore-keys: world-
+          key: world-v2-${{ steps.world-source.outputs.hash }}
+          restore-keys: world-v2-
       # The sky-transfer traces dominate a world rebuild and only change with world geometry.
       # They are saved under a content key, so unchanged traces never add a cache entry.
       # An exact world hit skips the rebuild, so the traces are not needed.
@@ -36,14 +42,14 @@ jobs:
           restore-keys: sky-transfer-v1-
       - run: bun run verify
       - name: Save generated world
-        if: github.event_name == 'push' && steps.world.outputs.cache-hit != 'true'
+        if: github.ref != 'refs/heads/main' && steps.world.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: public/models/world
           key: ${{ steps.world.outputs.cache-primary-key }}
       - name: Save sky-transfer traces
         if: >-
-          github.event_name == 'push' &&
+          github.ref != 'refs/heads/main' &&
           !endsWith(steps.sky.outputs.cache-matched-key, hashFiles('.cache/sky-transfer/*.trace'))
         uses: actions/cache/save@v6
         with:
