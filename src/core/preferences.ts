@@ -17,6 +17,8 @@ interface SavedSettings extends Partial<Preferences> {
 }
 
 const STORAGE_KEY = 'ow:preferences:v1';
+/** URL parameters that override saved settings for one page load (parsed in main.ts). */
+export const URL_OVERRIDES = ['q', 'worldScale'] as const;
 
 /** Blocked or corrupt storage gives nothing saved, so defaults apply. */
 function loadSaved(): SavedSettings {
@@ -50,6 +52,17 @@ export function savePreference<K extends keyof SavedSettings>(
 ): void {
   const saved = loadSaved();
   saved[key] = value;
+  write(saved);
+}
+
+/** Resets: forgotten settings follow the defaults, including later default changes. */
+export function forgetPreferences(keys: readonly (keyof SavedSettings)[]): void {
+  const saved = loadSaved();
+  for (const key of keys) delete saved[key];
+  write(saved);
+}
+
+function write(saved: SavedSettings): void {
   try {
     globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
   } catch {

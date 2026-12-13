@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 import { DEFAULT_BINDINGS, bindingLabels, bindingLabel } from '../../src/core/bindings.ts';
 import type { ActionId } from '../../src/core/bindings.ts';
+import { createConfig } from '../../src/core/config.ts';
 import {
   loadPreferences,
   rememberSuggestedQuality,
@@ -57,7 +58,7 @@ ctx.events.on('ui:pause', (payload): void => {
   events.push(['ui:pause', payload]);
 });
 const menu = new PauseMenu(makeEl(), ctx);
-menu.worldScale?.set(75);
+menu.worldScale.set(75);
 assert.equal(ctx.config.worldScale, 0.75, 'world resolution applies without a preset reload');
 
 // Menu settings persist across reloads; corrupt or blocked storage falls back to defaults.
@@ -96,6 +97,9 @@ try {
   assert.deepEqual(loadPreferences(), { fov: 101 });
   savePreference('invertY', true);
   assert.deepEqual(loadPreferences(), { fov: 101, invertY: true }, 'saves merge');
+  menu.resetToDefaults(['fov', 'invertY']);
+  assert.deepEqual(loadPreferences(), {}, 'a reset forgets saved values');
+  assert.equal(ctx.config.fov, createConfig().fov, 'and applies the defaults');
 
   // A GPU suggestion fills only an unset preset, and never one chosen while it was pending.
   stored.clear();
@@ -117,8 +121,8 @@ try {
   assert.equal(loadPreferences().quality, ctx.config.quality === 'ultra' ? 'low' : 'ultra');
   assert.deepEqual(
     navigations,
-    ['https://game.test/?worldScale=60&map=x'],
-    'a ?q= override cannot undo it'
+    ['https://game.test/?map=x'],
+    'URL overrides cannot undo saved choices'
   );
   storageBlocked = true;
   assert.deepEqual(loadPreferences(), {});

@@ -44,7 +44,7 @@ const capture = params.get('capture') === '1';
 // because measuring real frame pacing needs the loop to free-run. See the long comment in src/dev/shots.ts.
 const lockstep = capture && params.get('lockstep') === '1';
 
-// URL parameters override saved menu settings; captures ignore saved settings.
+// URL parameters (URL_OVERRIDES) override saved menu settings; captures ignore saved settings.
 const urlPreferences: Partial<Preferences> = {};
 const quality = params.get('q');
 if (quality !== null && hasOwn(QUALITY_PRESETS, quality)) urlPreferences.quality = quality;

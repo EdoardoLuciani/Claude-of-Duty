@@ -1,8 +1,9 @@
 import type { VolumeKey, VolumeSettings } from '../audio/settings.ts';
-import { MIN_WORLD_SCALE, QUALITY_PRESETS } from '../core/config.ts';
+import { defaultVolumes, VOLUME_KEYS } from '../audio/settings.ts';
+import { createConfig, MIN_WORLD_SCALE, QUALITY_PRESETS } from '../core/config.ts';
 import { hasOwn } from '../core/guards.ts';
 import { clamp } from '../core/math.ts';
-import { savePreference } from '../core/preferences.ts';
+import { forgetPreferences, savePreference } from '../core/preferences.ts';
 import type { Preferences } from '../core/preferences.ts';
 import { CONTROL_SECTIONS } from './controls.ts';
 import { el, setText, setStyle } from './util.ts';
@@ -11,8 +12,6 @@ type QualityPreset = Preferences['quality'];
 const PRESETS = Object.keys(QUALITY_PRESETS).filter((name): name is QualityPreset =>
   hasOwn(QUALITY_PRESETS, name)
 );
-/** Sliders that write a saved setting; audio sliders save through their volume control. */
-type SliderPreference = 'worldScale' | 'sensitivity' | 'fov' | 'firingShake';
 interface SliderApi {
   row: HTMLElement;
   set(value: number): void;
@@ -23,7 +22,7 @@ type InvertButton = [HTMLButtonElement, boolean];
 export interface VolumeControl {
   readonly volumes: VolumeSettings;
   setVolume(key: VolumeKey, percent: number): void;
-  resetVolumes(): void;
+  saveVolumes(): void;
 }
 
 export interface SettingsOptions {
@@ -118,14 +117,9 @@ export abstract class SettingsMenu {
     });
 
     // ---- gameplay ----------------------------------------------------------
-    const game = this._page('Gameplay', (): void => {
-      this.sens.set(1);
-      this.fov.set(80);
-      this.shake.set(1);
-      this.prefs.invertY = false;
-      for (const key of ['sensitivity', 'fov', 'firingShake', 'invertY'] as const) this.save(key);
-      this.syncFromConfig();
-    });
+    const game = this._page('Gameplay', (): void =>
+      this.resetToDefaults(['sensitivity', 'fov', 'firingShake', 'invertY'])
+    );
     this.sens = this._slider(
       game,
       'Mouse Sensitivity',
@@ -136,7 +130,7 @@ export abstract class SettingsMenu {
         this.prefs.sensitivity = 0.0022 * v;
         return v.toFixed(2);
       },
-      { save: 'sensitivity' }
+      { save: (): void => this.save('sensitivity') }
     );
     this.fov = this._slider(
       game,
@@ -149,7 +143,7 @@ export abstract class SettingsMenu {
         this.applyFov(v);
         return String(v | 0);
       },
-      { save: 'fov' }
+      { save: (): void => this.save('fov') }
     );
     this.shake = this._slider(
       game,
@@ -161,7 +155,7 @@ export abstract class SettingsMenu {
         this.prefs.firingShake = v;
         return v <= 1e-6 ? 'OFF' : `${Math.round(v * 100)}%`;
       },
-      { save: 'firingShake' }
+      { save: (): void => this.save('firingShake') }
     );
     const invSeg = el('div', 'ow-seg', this._row(game, 'Invert Look'));
     const invertOptions: [string, boolean][] = [
@@ -181,9 +175,8 @@ export abstract class SettingsMenu {
 
     // ---- graphics ----------------------------------------------------------
     const graphics = this._page('Graphics', (): void => {
-      this.worldScale.set(100);
-      this.save('worldScale');
-      this.setQuality('high');
+      this.resetToDefaults(['worldScale']);
+      this.setQuality(createConfig().quality);
     });
     const qRow = this._row(graphics, 'Quality Preset', options.qualityDetail);
     const seg = el('div', 'ow-seg', qRow);
@@ -205,13 +198,17 @@ export abstract class SettingsMenu {
       },
       {
         detail: 'Temporal input relative to the preset; foreground stays at output resolution',
-        save: 'worldScale',
+        save: (): void => this.save('worldScale'),
       }
     );
 
     // ---- audio -------------------------------------------------------------
     const audio = this._page('Audio', (): void => {
-      this.volumeControl()?.resetVolumes();
+      const control = this.volumeControl();
+      if (!control) return;
+      const defaults = defaultVolumes();
+      for (const key of VOLUME_KEYS) control.setVolume(key, defaults[key]);
+      forgetPreferences(['volumes']);
       this.syncFromConfig();
     });
     el(
@@ -233,7 +230,7 @@ export abstract class SettingsMenu {
           this.volumeControl()?.setVolume(key, v);
           return v <= 0 ? 'MUTED' : `${v}%`;
         },
-        { detail }
+        { detail, save: (): void => this.volumeControl()?.saveVolumes() }
       );
       this.volumes.set(key, slider);
     }
@@ -269,6 +266,17 @@ export abstract class SettingsMenu {
 
   save(key: keyof Preferences): void {
     savePreference(key, this.prefs[key]);
+  }
+
+  /** Applies the config defaults and forgets the saved values, so later default changes apply. */
+  resetToDefaults(keys: readonly (keyof Preferences)[]): void {
+    const defaults = createConfig();
+    Object.assign(
+      this.prefs,
+      Object.fromEntries(keys.map((key): [string, unknown] => [key, defaults[key]]))
+    );
+    forgetPreferences(keys);
+    this.syncFromConfig();
   }
 
   /** Page header with an optional page-scoped reset. */
@@ -309,7 +317,7 @@ export abstract class SettingsMenu {
     max: number,
     step: number,
     apply: (value: number) => string,
-    { detail, save }: { detail?: string; save?: SliderPreference } = {}
+    { detail, save }: { detail?: string; save?: () => void } = {}
   ): SliderApi {
     const row = this._row(parent, name, detail);
     const wrap = el('div', 'ow-slider', row);
@@ -334,7 +342,7 @@ export abstract class SettingsMenu {
     };
     input.addEventListener('input', (): void => paint(parseFloat(input.value)));
     // Save once the player lets go, not on every drag step.
-    if (save) input.addEventListener('change', (): void => this.save(save));
+    if (save) input.addEventListener('change', save);
     const api = {
       row,
       set: (v: number): void => {

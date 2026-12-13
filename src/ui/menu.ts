@@ -1,7 +1,7 @@
 import { bindingLabel } from '../core/bindings.ts';
 import type { EngineContext } from '../core/context.ts';
 import { damp } from '../core/math.ts';
-import { savePreference } from '../core/preferences.ts';
+import { savePreference, URL_OVERRIDES } from '../core/preferences.ts';
 import { SettingsMenu } from './settings.ts';
 import type { VolumeControl } from './settings.ts';
 import { el, setStyle, ease } from './util.ts';
@@ -71,9 +71,9 @@ export class PauseMenu extends SettingsMenu {
       return;
     }
     savePreference('quality', name);
-    // A ?q= override would otherwise win over the saved choice after the reload.
+    // URL overrides would otherwise win over the saved choices after the reload.
     const url = new URL(window.location.href);
-    url.searchParams.delete('q');
+    for (const param of URL_OVERRIDES) url.searchParams.delete(param);
     window.location.assign(url.href);
   }
 

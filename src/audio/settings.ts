@@ -40,11 +40,14 @@ export function loadVolumes(): VolumeSettings {
   return { ...defaultVolumes(), ...loadSavedVolumes() };
 }
 
-/** Store and persist one percentage; false when it was already set. */
+/** Store one percentage; false when it was already set. */
 export function storeVolume(volumes: VolumeSettings, key: VolumeKey, percent: number): boolean {
   const value = clampVolume(percent);
   if (volumes[key] === value) return false;
   volumes[key] = value;
-  savePreference('volumes', volumes);
   return true;
+}
+
+export function saveVolumes(volumes: VolumeSettings): void {
+  savePreference('volumes', volumes);
 }

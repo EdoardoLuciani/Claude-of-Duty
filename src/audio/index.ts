@@ -27,9 +27,9 @@ import { WeaponSampleBank } from './samples.ts';
 import {
   defaultVolumes,
   loadVolumes,
+  saveVolumes,
   storeVolume,
   volumeGain,
-  VOLUME_KEYS,
   type VolumeKey,
   type VolumeSettings,
 } from './settings.ts';
@@ -883,7 +883,7 @@ export class AudioSystem {
     } else this._calloutBlocks &= ~reason;
   }
 
-  /** Store, persist and apply one player percentage; live voices follow immediately. */
+  /** Store and apply one player percentage; live voices follow immediately. */
   setVolume(key: VolumeKey, percent: number): void {
     if (!storeVolume(this.volumes, key, percent)) return;
     const value = this.volumes[key];
@@ -891,9 +891,8 @@ export class AudioSystem {
     else this.mixer?.setBusVolume(key, volumeGain(value));
   }
 
-  resetVolumes(): void {
-    const defaults = defaultVolumes();
-    for (const key of VOLUME_KEYS) this.setVolume(key, defaults[key]);
+  saveVolumes(): void {
+    saveVolumes(this.volumes);
   }
 
   _onIntelOperation(e: { active?: boolean }): void {

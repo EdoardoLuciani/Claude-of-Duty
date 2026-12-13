@@ -1,4 +1,4 @@
-import { defaultVolumes, loadVolumes, storeVolume, VOLUME_KEYS } from '../audio/settings.ts';
+import { loadVolumes, saveVolumes, storeVolume } from '../audio/settings.ts';
 import { recordGameEvent } from '../core/analytics.ts';
 import { bindingLabel } from '../core/bindings.ts';
 import type { ActionId } from '../core/bindings.ts';
@@ -18,13 +18,12 @@ import { el, hudScale, setStyle } from './util.ts';
 const REPO_URL = 'https://github.com/EdoardoLuciani/Claude-of-Duty';
 
 /** `index.html` styles both dialogs by id: the landing page and the run briefing. */
-function startDialog(id: string, heading: string | readonly (Node | string)[]): HTMLDialogElement {
+function startDialog(id: string, ...heading: (Node | string)[]): HTMLDialogElement {
   const panel = document.createElement('dialog');
   panel.id = id;
   const title = document.createElement('h1');
   title.id = `${id}-title`;
-  if (typeof heading === 'string') title.textContent = heading;
-  else title.append(...heading);
+  title.append(...heading);
   panel.setAttribute('aria-labelledby', title.id);
   // Esc must not dismiss the only way into (or back into) a session.
   panel.setAttribute('closedby', 'none');
@@ -75,19 +74,15 @@ function savedVolumes(): VolumeControl {
     setVolume(key, percent): void {
       storeVolume(volumes, key, percent);
     },
-    resetVolumes(): void {
-      const defaults = defaultVolumes();
-      for (const key of VOLUME_KEYS) storeVolume(volumes, key, defaults[key]);
+    saveVolumes(): void {
+      saveVolumes(volumes);
     },
   };
 }
 
 function settingsHost(): HTMLElement {
   // The shared menu styles and --k scale are scoped to the HUD root.
-  const host = document.createElement('div');
-  host.className = 'ow-hud';
-  document.body.append(host);
-  return host;
+  return el('div', 'ow-hud', document.body);
 }
 
 /** The pause menu's settings pages before a session: they edit saved settings,
@@ -142,11 +137,12 @@ class StartSettings extends SettingsMenu {
  * or GPU device. */
 export class StartMenu {
   // A two-line lockup; the heading still reads as one name.
-  private panel = startDialog('start-menu', [
+  private panel = startDialog(
+    'start-menu',
     el('span', 'start-title-claude', null, 'Claude'),
     ' ',
-    el('span', 'start-title-sub', null, 'of Duty'),
-  ]);
+    el('span', 'start-title-sub', null, 'of Duty')
+  );
   private firstChoice: HTMLButtonElement;
   private settingsButton = startButton(
     'Settings',

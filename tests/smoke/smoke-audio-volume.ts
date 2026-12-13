@@ -41,7 +41,7 @@ try {
 
   assert(Math.abs(20 * Math.log10(volumeGain(50)) + 10) < 1e-9, 'half is -10 dB');
 
-  // Settings persist, apply immediately and are restored by the next boot's graph.
+  // Settings apply immediately, save on request and are restored by the next boot's graph.
   useStorage(memory);
   saved.clear();
   const actx = createAudioContext(5);
@@ -51,10 +51,9 @@ try {
   audio.setVolume('master', 0);
   assert.equal(lastTarget(audio.mixer.buses.foley.level), 0.6 * volumeGain(40));
   assert.equal(lastTarget(audio.mixer.masterGain), 0);
+  assert.deepEqual(loadVolumes(), defaultVolumes(), 'dragging does not write storage');
+  audio.saveVolumes();
   assert.deepEqual(loadVolumes(), { ...defaultVolumes(), foley: 40, master: 0 });
-  audio.resetVolumes();
-  assert.deepEqual(loadVolumes(), defaultVolumes());
-  assert.equal(lastTarget(audio.mixer.buses.foley.level), 0.6);
 } finally {
   if (storageDescriptor) Object.defineProperty(globalThis, 'localStorage', storageDescriptor);
   else deleteGlobal('localStorage');
