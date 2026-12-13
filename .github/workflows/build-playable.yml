@@ -76,10 +76,9 @@ jobs:
         with:
           path: &generated-assets |
             .cache/assets/*.sha256
+            .cache/assets/*.hash
             .cache/blender
             public/models
-            node_modules/.cache/claude-of-duty-models.hash
-            node_modules/.cache/claude-of-duty-proc.hash
           # On input changes, restore the last bundle and let each generator invalidate stale outputs.
           # The key hashes only the inputs of the Blender and gltfpack steps, so most pushes reuse one
           # bundle instead of saving another half gigabyte. Each step still hashes its own inputs.
