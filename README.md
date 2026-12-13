@@ -27,7 +27,8 @@ changing the optic, muzzle device, or light/laser module.
 ## How to play
 
 Use an up-to-date desktop browser and device with **WebGPU** support. No installation is needed.
-Choose **Survival** or **Training Grounds** from the Start menu. Once the level loads, click
+Choose **Survival** or **Training Grounds** from the Start menu, or open **Settings** there to set
+graphics, controls and volume before you play. Once the level loads, click
 **Start** to capture your mouse. If capture is denied, click **Retry Start**. The **Start** and
 **Resume** buttons also request fullscreen with keyboard lock where supported; fullscreen is not
 required to play.

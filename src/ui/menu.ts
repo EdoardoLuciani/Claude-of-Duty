@@ -1,115 +1,44 @@
-import type { VolumeKey } from '../audio/settings.ts';
 import { bindingLabel } from '../core/bindings.ts';
-import { MIN_WORLD_SCALE } from '../core/config.ts';
 import type { EngineContext } from '../core/context.ts';
-import { hasOwn } from '../core/guards.ts';
-import { clamp, damp } from '../core/math.ts';
+import { damp } from '../core/math.ts';
 import { savePreferences } from '../core/preferences.ts';
-import { CONTROL_SECTIONS } from './controls.ts';
-import { el, setText, setStyle, ease } from './util.ts';
+import { SettingsMenu } from './settings.ts';
+import type { QualityPreset, VolumeControl } from './settings.ts';
+import { el, setStyle, ease } from './util.ts';
 
-const PRESETS = ['low', 'medium', 'high', 'ultra'] as const;
-type QualityPreset = (typeof PRESETS)[number];
 type MenuContext = Pick<EngineContext, 'config' | 'events' | 'camera' | 'time' | 'input' | 'peek'>;
-interface SliderApi {
-  set(value: number): void;
-}
-type InvertButton = [HTMLButtonElement, boolean];
 
-/** Every audio category with the sounds it actually controls, in menu order. */
-const VOLUME_ROWS: Record<VolumeKey, [label: string, detail: string]> = {
-  master: ['Master Volume', 'All sound, after the safety limiter'],
-  weapons: ['Gunfire', 'Shots, dry fire, distant firefights'],
-  explosions: ['Explosions', 'Grenades, air strikes, ear ringing'],
-  foley: ['Footsteps & Impacts', 'Movement, reloads, casings, impacts, near misses'],
-  voice: ['Voices', 'Enemy callouts and reactions'],
-  ambience: ['Ambience', 'Environment and strike aircraft'],
-  ui: ['Interface & Alerts', 'Hits, damage, heartbeat, radio, intel'],
-  music: ['Music', 'Supply tent radio'],
-};
-
-const TABS = ['Gameplay', 'Audio', 'Controls'] as const;
-type MenuTab = (typeof TABS)[number];
-const TAB_STEP: Partial<Record<string, number>> = {
-  ArrowDown: 1,
-  ArrowRight: 1,
-  ArrowUp: -1,
-  ArrowLeft: -1,
-};
-
-/** Tabbed pause menu: a rail (title, tabs, Resume) and one page at a time.
- * Settings write shared config directly and are saved as the player changes them;
- * quality saves and reloads because passes are chosen at init. FOV also updates
- * the live camera. Emits ui:pause {paused}.
+/** Pause menu: the shared settings dialog plus Resume and Return to Start Menu.
+ * Settings write the session config directly; quality saves and reloads because
+ * passes are chosen at init. FOV also updates the live camera. Emits ui:pause {paused}.
  */
-export class PauseMenu {
+export class PauseMenu extends SettingsMenu {
   ctx: MenuContext;
-  root: HTMLDialogElement;
-  sens: SliderApi;
-  fov: SliderApi;
-  shake: SliderApi;
-  worldScale?: SliderApi;
   resumeBtn: HTMLButtonElement;
   _prevScale?: number;
-  // ---- quality preset --------------------------------------------------
-  qBtns: HTMLButtonElement[] = [];
-  invBtns: InvertButton[] = [];
-  volumes = new Map<VolumeKey, SliderApi>();
-  /** Tab buttons and their pages, in TABS order. */
-  tabs: HTMLButtonElement[] = [];
-  pages: HTMLElement[] = [];
   open: boolean = false;
   shown: number = 0;
 
   constructor(parent: HTMLElement, ctx: MenuContext, returnToStartMenu?: () => void) {
+    super(parent, {
+      id: 'ow-menu',
+      title: 'PAUSED',
+      subtitle: 'Claude of Duty — TACTICAL OPERATIONS',
+      label: 'Pause menu',
+      qualityDetail: 'Changing the preset restarts the run',
+    });
     this.ctx = ctx;
-    this.root = el('dialog', 'ow-menu ow-dialog', parent);
-    this.root.setAttribute('aria-labelledby', 'ow-menu-title');
     // Esc stays owned by the pause binding, which toggles this menu itself.
     this.root.setAttribute('closedby', 'none');
     this.root.oncancel = (event): void => event.preventDefault();
-    const layout = el('div', 'ow-menu-layout', this.root);
-    const rail = el('nav', 'ow-menu-rail', layout);
-    rail.setAttribute('aria-label', 'Pause menu');
-    const pages = el('div', 'ow-menu-pages', layout);
 
-    const h = el('h1', null, rail, 'PAUSED');
-    h.id = 'ow-menu-title';
-    el('div', 'sub', rail, 'Claude of Duty — TACTICAL OPERATIONS');
-
-    // ---- tabs (ARIA tablist: arrows move, one tab stop) --------------------
-    const tablist = el('div', 'ow-tabs', rail);
-    tablist.setAttribute('role', 'tablist');
-    tablist.setAttribute('aria-orientation', 'vertical');
-    for (const name of TABS) {
-      const tab = el('button', 'ow-tab', tablist, name);
-      tab.type = 'button';
-      tab.id = `ow-tab-${name.toLowerCase()}`;
-      tab.setAttribute('role', 'tab');
-      tab.addEventListener('click', (): void => this.selectTab(name));
-      const page = el('section', 'ow-page', pages);
-      page.setAttribute('role', 'tabpanel');
-      page.setAttribute('aria-labelledby', tab.id);
-      this.tabs.push(tab);
-      this.pages.push(page);
-    }
-    tablist.addEventListener('keydown', (event): void => {
-      const step = TAB_STEP[event.key];
-      if (!step) return;
-      event.preventDefault();
-      const index = this.tabs.findIndex((tab): boolean => tab === event.target);
-      const next = TABS[(index + step + TABS.length) % TABS.length];
-      this.selectTab(next);
-      this.tabs[TABS.indexOf(next)].focus();
-    });
-
-    this.resumeBtn = el('button', 'ow-btn primary', rail, 'Resume');
+    this.resumeBtn = el('button', 'ow-btn primary', this.rail, 'Resume');
     this.resumeBtn.type = 'button';
     this.resumeBtn.autofocus = true;
     this.resumeBtn.addEventListener('click', (): void => this.close());
-    el('div', 'hint', rail, `${bindingLabel('pause').toUpperCase()} RESUME`);
+    el('div', 'hint', this.rail, `${bindingLabel('pause').toUpperCase()} RESUME`);
     if (returnToStartMenu) {
-      const back = el('button', 'ow-btn', rail, 'Return to Start Menu');
+      const back = el('button', 'ow-btn', this.rail, 'Return to Start Menu');
       back.type = 'button';
       back.addEventListener('click', (): void => {
         // Leaving a run must not resume its time or reacquire its pointer lock.
@@ -119,194 +48,24 @@ export class PauseMenu {
       });
     }
 
-    // ---- gameplay ----------------------------------------------------------
-    const game = this._page('Gameplay', (): void => {
-      this.sens.set(1);
-      this.fov.set(80);
-      this.shake.set(1);
-      this.worldScale?.set(100);
-      this.ctx.config.invertY = false;
-      savePreferences(this.ctx.config);
-      this.setQuality('high');
-    });
-    // Range inputs bubble here after their own listener has written config.
-    game.addEventListener('input', (): void => savePreferences(this.ctx.config));
-    const qRow = this._row(game, 'Graphics Preset', 'Changing the preset restarts the run');
-    const seg = el('div', 'ow-seg', qRow);
-    for (const p of PRESETS) {
-      const b = el('button', null, seg, p);
-      b.type = 'button';
-      b.addEventListener('click', (): void => this.setQuality(p));
-      this.qBtns.push(b);
-    }
-    if (this.ctx.config.q.taa) {
-      this.worldScale = this._slider(
-        game,
-        'World Resolution',
-        MIN_WORLD_SCALE * 100,
-        100,
-        5,
-        (v): string => {
-          this.ctx.config.worldScale = v / 100;
-          return `${v}%`;
-        },
-        'Temporal input relative to the preset; foreground stays at output resolution'
-      );
-    }
-    this.sens = this._slider(game, 'Mouse Sensitivity', 0.2, 3.0, 0.01, (v): string => {
-      this.ctx.config.sensitivity = 0.0022 * v;
-      return v.toFixed(2);
-    });
-    this.fov = this._slider(game, 'Field Of View', 65, 120, 1, (v): string => {
-      this.ctx.config.fov = v;
-      this.ctx.camera.fov = v;
-      this.ctx.camera.updateProjectionMatrix();
-      return String(v | 0);
-    });
-    this.shake = this._slider(game, 'Firing Camera Shake', 0, 1, 0.05, (v): string => {
-      this.ctx.config.firingShake = v;
-      return v <= 1e-6 ? 'OFF' : `${Math.round(v * 100)}%`;
-    });
-    const invSeg = el('div', 'ow-seg', this._row(game, 'Invert Look'));
-    const invertOptions: [string, boolean][] = [
-      ['off', false],
-      ['on', true],
-    ];
-    for (const [label, val] of invertOptions) {
-      const b = el('button', null, invSeg, label);
-      b.type = 'button';
-      b.addEventListener('click', (): void => {
-        this.ctx.config.invertY = val;
-        savePreferences(this.ctx.config);
-        this.syncFromConfig();
-      });
-      this.invBtns.push([b, val]);
-    }
-
-    // ---- audio -------------------------------------------------------------
-    const audio = this._page('Audio', (): void => {
-      this.ctx.peek('audio')?.resetVolumes();
-      this.syncFromConfig();
-    });
-    el(
-      'p',
-      'ow-page-note',
-      audio,
-      '100% is the designed mix. 50% sounds about half as loud. 0% is muted.'
-    );
-    for (const key of Object.keys(VOLUME_ROWS)) {
-      if (!hasOwn(VOLUME_ROWS, key)) continue;
-      const [label, detail] = VOLUME_ROWS[key];
-      const slider = this._slider(
-        audio,
-        label,
-        0,
-        100,
-        1,
-        (v): string => {
-          this.ctx.peek('audio')?.setVolume(key, v);
-          return v <= 0 ? 'MUTED' : `${v}%`;
-        },
-        detail
-      );
-      this.volumes.set(key, slider);
-    }
-
-    // ---- controls reference -------------------------------------------------
-    const reference = this._page('Controls');
-    reference.tabIndex = 0; // Keyboard users can scroll the reference without leaving the game.
-    el('p', 'ow-page-note', reference, 'Keyboard & mouse · Quick reference.');
-    const groups = el('div', 'ow-controls-groups', reference);
-    for (const section of CONTROL_SECTIONS) {
-      const group = el('section', 'ow-controls-group', groups);
-      el('h3', null, group, section.title);
-      const list = el('dl', null, group);
-      for (const control of section.controls) {
-        const row = el('div', 'ow-control', list);
-        el('dt', null, row, control.keys.join(' / '));
-        el('dd', null, row, control.description);
-      }
-    }
-
     setStyle(this.root, 'display', 'none');
-    setStyle(this.root, 'cursor', 'default');
-    this.selectTab('Gameplay');
     this.syncFromConfig();
   }
 
-  /** Page header with an optional page-scoped reset. */
-  _page(name: MenuTab, reset?: () => void): HTMLElement {
-    const page = this.pages[TABS.indexOf(name)];
-    const head = el('div', 'ow-page-head', page);
-    el('h2', null, head, name.toUpperCase());
-    if (reset) {
-      const b = el('button', 'ow-btn small', head, `Reset ${name}`);
-      b.type = 'button';
-      b.addEventListener('click', reset);
-    }
-    return page;
+  get prefs(): MenuContext['config'] {
+    return this.ctx.config;
   }
 
-  selectTab(name: MenuTab): void {
-    TABS.forEach((tabName, i): void => {
-      const on = tabName === name;
-      const tab = this.tabs[i];
-      tab.classList.toggle('on', on);
-      tab.setAttribute('aria-selected', String(on));
-      tab.tabIndex = on ? 0 : -1;
-      this.pages[i].hidden = !on;
-    });
+  volumeControl(): VolumeControl | null {
+    return this.ctx.peek('audio');
   }
 
-  _row(parent: HTMLElement, name: string, detail?: string): HTMLElement {
-    const r = el('div', 'ow-row', parent);
-    const label = el('div', 'name', r, name.toUpperCase());
-    if (detail) el('div', 'detail', label, detail);
-    return r;
+  override applyFov(fov: number): void {
+    this.ctx.camera.fov = fov;
+    this.ctx.camera.updateProjectionMatrix();
   }
 
-  _slider(
-    parent: HTMLElement,
-    name: string,
-    min: number,
-    max: number,
-    step: number,
-    apply: (value: number) => string,
-    detail?: string
-  ): SliderApi {
-    const row = this._row(parent, name, detail);
-    const wrap = el('div', 'ow-slider', row);
-    el('div', 'track', wrap);
-    const fill = el('div', 'fill', wrap);
-    const knob = el('div', 'knob', wrap);
-    const input = el('input', null, wrap);
-    input.type = 'range';
-    input.setAttribute('aria-label', detail ? `${name}: ${detail}` : name);
-    input.min = String(min);
-    input.max = String(max);
-    input.step = String(step);
-    const val = el('div', 'val', row, '');
-
-    const paint = (v: number): void => {
-      const t = (v - min) / (max - min);
-      setStyle(fill, 'width', (t * 100).toFixed(2) + '%');
-      setStyle(knob, 'left', (t * 100).toFixed(2) + '%');
-      const text = apply(v);
-      setText(val, text);
-      input.setAttribute('aria-valuetext', text);
-    };
-    input.addEventListener('input', (): void => paint(parseFloat(input.value)));
-    const api = {
-      set: (v: number): void => {
-        const c = clamp(v, min, max);
-        input.value = String(c);
-        paint(c);
-      },
-    };
-    return api;
-  }
-
-  setQuality(name: QualityPreset): void {
+  override setQuality(name: QualityPreset): void {
     if (name === this.ctx.config.quality) {
       this.syncFromConfig();
       return;
@@ -317,19 +76,6 @@ export class PauseMenu {
     url.searchParams.delete('q');
     url.searchParams.delete('worldScale');
     window.location.assign(url.href);
-  }
-
-  syncFromConfig(): void {
-    const cfg = this.ctx.config;
-    for (let i = 0; i < this.qBtns.length; i++)
-      this.qBtns[i].classList.toggle('on', PRESETS[i] === cfg.quality);
-    for (const [b, v] of this.invBtns) b.classList.toggle('on', cfg.invertY === v);
-    this.sens.set(cfg.sensitivity / 0.0022);
-    this.fov.set(cfg.fov);
-    this.shake.set(cfg.firingShake);
-    this.worldScale?.set(cfg.worldScale * 100);
-    const audio = this.ctx.peek('audio');
-    if (audio) for (const [key, slider] of this.volumes) slider.set(audio.volumes[key]);
   }
 
   toggle(): void {
@@ -375,9 +121,5 @@ export class PauseMenu {
     setStyle(this.root, 'display', '');
     setStyle(this.root, 'pointer-events', this.open ? 'auto' : 'none');
     setStyle(this.root, 'opacity', ease.outQuad(this.shown).toFixed(3));
-  }
-
-  dispose(): void {
-    this.root.remove();
   }
 }

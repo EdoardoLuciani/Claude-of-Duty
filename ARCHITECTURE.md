@@ -71,7 +71,8 @@ from their implementations, not handwritten consumer APIs. `Engine.add()` and
 `registry.add(id, instance)` check the ID/instance pairing against that map.
 
 The Start menu selects a map from `src/core/playable-maps.ts` before the engine
-initializes. The entry's session mode sets `config.mode`; read mode differences from
+initializes. Its Settings dialog and the pause menu share `src/ui/settings.ts`; before a
+session it edits saved preferences and volumes, which the next boot loads. The entry's session mode sets `config.mode`; read mode differences from
 `SESSION_MODE_POLICY` (Survival systems, starting credits, fixed clock), never from
 the mode name. Map-specific behavior follows the loaded manifest's markers. The
 exporter validates the manifest against the selected map. Each entry creates an

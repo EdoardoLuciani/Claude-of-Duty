@@ -23,7 +23,7 @@ import type { MapBlip, MinimapState } from './pixi-minimap.ts';
 import { Prompt, Banner } from './prompts.ts';
 import { StartGate } from './start.ts';
 import { installStyles, removeStyles } from './style.ts';
-import { el, setStyle } from './util.ts';
+import { el, hudScale, setStyle } from './util.ts';
 
 const MAX_BLIPS = 48;
 const HEAL_KEY = bindingLabel('heal');
@@ -576,9 +576,7 @@ export class UiSystem {
   resize(w: number, h: number): void {
     this.vw = w;
     this.vh = h;
-    // Fit the 16:9 reference in both axes; never stretch or retain a tall
-    // window's oversized chrome after narrowing it.
-    this.k = clamp(Math.min(w / 1920, h / 1080), 0.25, 2.4);
+    this.k = hudScale(w, h);
     this.root.style.setProperty('--k', this.k.toFixed(4));
     this.crosshair.setScale(this.k);
     this.pixiHud?.resize(w, h, this.k);

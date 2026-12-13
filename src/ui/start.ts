@@ -1,10 +1,17 @@
+import { clampVolume, defaultVolumes, loadVolumes, saveVolumes } from '../audio/settings.ts';
 import { recordGameEvent } from '../core/analytics.ts';
+import { createConfig } from '../core/config.ts';
 import type { Engine } from '../core/engine.ts';
 import { PLAYABLE_MAPS } from '../core/playable-maps.ts';
 import type { PlayableMap } from '../core/playable-maps.ts';
+import { loadPreferences } from '../core/preferences.ts';
+import type { Preferences } from '../core/preferences.ts';
 import { CLOCK } from '../sky/tuning.ts';
 import { MouseCapture } from './mouse-capture.ts';
-import { el } from './util.ts';
+import { SettingsMenu } from './settings.ts';
+import type { VolumeControl } from './settings.ts';
+import { installStyles } from './style.ts';
+import { el, hudScale, setStyle } from './util.ts';
 
 function startDialog(id: string, heading: string): HTMLDialogElement {
   const panel = document.createElement('dialog');
@@ -40,17 +47,99 @@ function startButton(label: string, action: () => void): HTMLButtonElement {
   return button;
 }
 
+/** Saved volumes, edited without an audio graph; the next session loads them. */
+function savedVolumes(): VolumeControl {
+  const volumes = loadVolumes();
+  return {
+    volumes,
+    setVolume(key, percent): void {
+      volumes[key] = clampVolume(percent);
+      saveVolumes(volumes);
+    },
+    resetVolumes(): void {
+      Object.assign(volumes, defaultVolumes());
+      saveVolumes(volumes);
+    },
+  };
+}
+
+function settingsHost(): HTMLElement {
+  // The shared menu styles and --k scale are scoped to the HUD root.
+  const host = document.createElement('div');
+  host.className = 'ow-hud';
+  document.body.append(host);
+  return host;
+}
+
+/** The pause menu's settings pages before a session: they edit saved settings,
+ * which the next session loads at boot. */
+class StartSettings extends SettingsMenu {
+  private saved: Preferences = createConfig(loadPreferences());
+  private audio = savedVolumes();
+
+  constructor(private readonly host = settingsHost()) {
+    super(host, {
+      id: 'start-settings',
+      title: 'SETTINGS',
+      subtitle: 'Saved in this browser',
+      label: 'Settings',
+    });
+    const back = el('button', 'ow-btn primary', this.rail, 'Back');
+    back.type = 'button';
+    back.autofocus = true;
+    back.addEventListener('click', (): void => this.root.close());
+    el('div', 'hint', this.rail, 'ESC BACK');
+    setStyle(this.root, 'opacity', '1');
+    setStyle(this.root, 'display', 'none');
+    this.root.addEventListener('close', (): void => setStyle(this.root, 'display', 'none'));
+  }
+
+  get prefs(): Preferences {
+    return this.saved;
+  }
+
+  volumeControl(): VolumeControl {
+    return this.audio;
+  }
+
+  show(): void {
+    // A session may have changed them from its pause menu.
+    this.saved = createConfig(loadPreferences());
+    this.audio = savedVolumes();
+    installStyles(); // A session's UI removes them on teardown.
+    this.host.style.setProperty('--k', hudScale(innerWidth, innerHeight).toFixed(4));
+    this.syncFromConfig();
+    this.selectTab('Gameplay');
+    setStyle(this.root, 'display', '');
+    this.root.showModal();
+  }
+
+  override dispose(): void {
+    this.host.remove();
+  }
+}
+
 /** Map selection lives outside the game session so it needs no world or GPU device. */
 export class StartMenu {
   private panel = startDialog('start-menu', 'Claude of Duty');
   private firstChoice: HTMLButtonElement;
+  private settingsButton = startButton('Settings', (): void => this.openSettings());
+  private settings: StartSettings | null = null;
 
   constructor(select: (map: PlayableMap) => void) {
     const [firstChoice, ...otherChoices] = PLAYABLE_MAPS.map((map): HTMLButtonElement =>
       startButton(map.label, (): void => select(map))
     );
     this.firstChoice = firstChoice;
-    this.panel.append(firstChoice, ...otherChoices);
+    this.panel.append(firstChoice, ...otherChoices, this.settingsButton);
+  }
+
+  openSettings(): void {
+    if (!this.settings) {
+      this.settings = new StartSettings();
+      this.settings.root.addEventListener('close', (): void => this.settingsButton.focus());
+    }
+    this.settings.show();
   }
 
   show(): void {
@@ -63,6 +152,7 @@ export class StartMenu {
   }
 
   dispose(): void {
+    this.settings?.dispose();
     this.panel.remove();
   }
 }

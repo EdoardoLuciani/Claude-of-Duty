@@ -8,6 +8,15 @@
  *    driven from update() so capture frames are deterministic.
  */
 
+import { clamp } from '../core/math.ts';
+
+/** Fit the 16:9 reference in both axes; never stretch or retain a tall
+ * window's oversized chrome after narrowing it.
+ */
+export function hudScale(w: number, h: number): number {
+  return clamp(Math.min(w / 1920, h / 1080), 0.25, 2.4);
+}
+
 /** Local condensed font stacks: Avenir Next Condensed for body, DIN Condensed for
  * display numerals, with Arial Narrow / Helvetica Neue fallbacks. No webfonts.
  */
