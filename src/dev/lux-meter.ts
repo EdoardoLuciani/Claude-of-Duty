@@ -2,6 +2,7 @@ import { vec3 } from 'three/tsl';
 import { DataUtils, Mesh, MeshPhysicalNodeMaterial, PlaneGeometry, Vector3 } from 'three/webgpu';
 
 import type { Engine } from '../core/engine.ts';
+import { luminance } from '../core/math.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { BakePass, floatTarget } from '../sky/bake.ts';
 
@@ -106,9 +107,11 @@ export async function measureLux(
     const ys: number[] = [];
     for (let i = 0; i < pixels.length; i += 4) {
       ys.push(
-        0.2126 * DataUtils.fromHalfFloat(pixels[i]) +
-          0.7152 * DataUtils.fromHalfFloat(pixels[i + 1]) +
-          0.0722 * DataUtils.fromHalfFloat(pixels[i + 2])
+        luminance(
+          DataUtils.fromHalfFloat(pixels[i]),
+          DataUtils.fromHalfFloat(pixels[i + 1]),
+          DataUtils.fromHalfFloat(pixels[i + 2])
+        )
       );
     }
     ys.sort((a, b): number => a - b);

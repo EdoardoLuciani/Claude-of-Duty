@@ -420,7 +420,7 @@ async function parseNavGzip(
   file: string | null,
   meta: WorldManifest | null
 ): Promise<{ compressedBytes: number; bake: ReturnType<typeof validateNav> } | null> {
-  if (!file || !meta?.volumes) return null;
+  if (!file || !meta) return null;
   if (!existsSync(file)) {
     fail(`nav asset does not exist: ${file}`);
     return null;
@@ -453,7 +453,7 @@ async function parseNavGzip(
       if (typeof collisionAsset !== 'string') throw new Error('invalid collision asset');
       expected.collisionAsset = collisionAsset;
     }
-    expected.ladders = checkedLadderDescriptors(meta.volumes);
+    expected.ladders = checkedLadderDescriptors(meta.volumes ?? []);
     await init();
     const bake = validateNav(raw, expected);
     if (

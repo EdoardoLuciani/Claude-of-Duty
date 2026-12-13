@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+import { luminance } from '../core/math.ts';
+
 /** Procedural 33^3 RGBA8 grading LUT in display-referred space.
  * Chain: ASC-CDL, split tone, luminance-preserving saturation, highlight
  * desaturation, then a filmic S-curve about mid-grey.
@@ -21,8 +23,6 @@ interface GradePreset {
   shoulder: number;
   shoulderSoft?: number;
 }
-
-const LUM: readonly [number, number, number] = [0.2126, 0.7152, 0.0722];
 
 const GRADE_PRESETS = {
   // Neutral-but-cinematic default: slightly cool shadows, warm highlights,
@@ -79,7 +79,7 @@ function applyGrade(
   b = Math.pow(Math.max(0, b * g.slope[2] + g.offset[2]), g.power[2]);
 
   // split toning by luminance
-  const l = r * LUM[0] + gg * LUM[1] + b * LUM[2];
+  const l = luminance(r, gg, b);
   const shadowW = Math.pow(1 - Math.min(1, l), 2.2);
   const highW = Math.pow(Math.min(1, l), 2.0);
   r += g.shadowTint[0] * shadowW + g.highlightTint[0] * highW;
@@ -87,7 +87,7 @@ function applyGrade(
   b += g.shadowTint[2] * shadowW + g.highlightTint[2] * highW;
 
   // saturation about luminance
-  const l2 = r * LUM[0] + gg * LUM[1] + b * LUM[2];
+  const l2 = luminance(r, gg, b);
   r = l2 + (r - l2) * g.saturation;
   gg = l2 + (gg - l2) * g.saturation;
   b = l2 + (b - l2) * g.saturation;
