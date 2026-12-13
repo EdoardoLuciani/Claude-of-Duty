@@ -6,9 +6,17 @@
     <link rel="icon" href="data:," />
     <title>Claude of Duty — Tactical Shooter</title>
     <style>
+      /* Bundled Latin subsets (SIL OFL 1.1, licenses in public/fonts/) so every OS and browser
+         renders the same type; the HUD's Pixi glyph atlases use Arial. */
+      @font-face { font-family: Inter; font-weight: 400; font-display: block; src: url('fonts/inter-400.woff2') format('woff2'); }
+      @font-face { font-family: Inter; font-weight: 600; font-display: block; src: url('fonts/inter-600.woff2') format('woff2'); }
+      @font-face { font-family: Inter; font-weight: 700; font-display: block; src: url('fonts/inter-700.woff2') format('woff2'); }
+      @font-face { font-family: Inter; font-weight: 800; font-display: block; src: url('fonts/inter-800.woff2') format('woff2'); }
+      @font-face { font-family: "Noto Sans"; font-weight: 700; font-display: block; src: url('fonts/noto-sans-700.woff2') format('woff2'); }
+      @font-face { font-family: "Noto Sans Mono"; font-weight: 400 600; font-display: block; src: url('fonts/noto-sans-mono.woff2') format('woff2'); }
       /* UI theme: landing page, startup, briefing, and the injected menu/market styles.
-         Regular-width faces only: condensed fallbacks (e.g. Liberation Sans Narrow for
-         "Arial Narrow") differ by browser and squeeze the uppercase type. */
+         The system fallbacks are regular-width; condensed ones (e.g. Liberation Sans Narrow
+         for "Arial Narrow") differ by browser and squeeze the uppercase type. */
       :root {
         color-scheme: dark;
         --ui-bg: #07090c;
@@ -25,7 +33,7 @@
         --ui-accent-ink: #100b02;
         --ui-font: Inter, "Noto Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
         --ui-font-display: "Noto Sans", Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-        --ui-font-mono: "SF Mono", ui-monospace, Menlo, Consolas, "Noto Sans Mono", monospace;
+        --ui-font-mono: "Noto Sans Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
         --ui-display-weight: 700;
         --ui-case: uppercase;
         --ui-track: 1;

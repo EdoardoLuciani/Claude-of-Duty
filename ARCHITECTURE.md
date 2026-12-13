@@ -415,7 +415,8 @@ prompts, progress, banners and status priority, and presenters redraw only chang
 visible values. HUD initialization failure goes to the native reload dialog; the
 game never starts without a HUD. Start/error controls, menus, shop and game-over
 are native DOM; their colours, fonts and shapes come from the `--ui-*` theme tokens
-on `:root` in `index.html`. Details: [docs/hud.md](docs/hud.md).
+on `:root` in `index.html`. Their fonts are Latin subsets bundled in `public/fonts/`
+(SIL OFL, licenses alongside), so every OS and browser renders the same type. Details: [docs/hud.md](docs/hud.md).
 
 ## Models
 
