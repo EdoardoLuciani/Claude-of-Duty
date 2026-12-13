@@ -10,8 +10,7 @@ checks and in-engine review.
   source, a README and authored reference JSON.
 - **`src/`**: runtime. `src/weapons/authored/<weapon>/` holds committed hand calibration and
   the Blender manifest that weapon code imports.
-- **`.cache/blender/`** (ignored): native Blender products (`.blend`, GLBs, bakes). Never
-  build inputs.
+- **`.cache/blender/`** (ignored): native Blender products (`.blend`, GLBs, bakes). Regenerated, never a fallback input.
 - **`public/models/`** (ignored): cooked runtime products. Never hand-edit them.
 
 Commit recipes, not products; attach review screenshots to PRs instead of committing them.

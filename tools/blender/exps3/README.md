@@ -12,5 +12,6 @@ bun tools/capture.ts --weapon=rifle --optic=exps3 --shot=ads --out=/tmp/m4-exps3
 
 `MOUNT_base`/`SOCKET_mount` mark the saddle contact and `SOCKET_sight` the optical centre.
 The clamp channel is cut from the shared [Picatinny profile](../README.md#common-picatinny-interface).
-Glass is thin alpha. The ring/dot reticle is drawn at runtime from catalog data in
+Fits are sampled source-pose checks for game use; they don't certify real-world
+installation. Glass is thin alpha. The ring/dot reticle is drawn at runtime from catalog data in
 `src/weapons/attachment-rules.ts`, not baked into the mesh.

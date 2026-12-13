@@ -11,8 +11,8 @@ bun tools/blender/m4/hand-reference.ts   # refit hands, only on purpose
 
 Scratch review: `build.py -- --output DIR`, then `bun build/models.ts m4 DIR`.
 
-- One material reads COLOR_0 tint, UV1 roughness/metalness and UV2 normal data. The cook
-  uses `-noq -vc 16 -kv`; never simplify the precision irons.
+- One material reads COLOR_0 tint, UV1 roughness/metalness and UV2 normal data. The cook skips geometry quantization and keeps the finish UVs; never simplify the
+  precision irons.
 - `IRON_sights` holds the stock irons; `IRON_sights_removed` the replacement collar shown
   with an optic.
 - Foregrip fit review: [foregrips](../foregrips/README.md#weapon-fit-review).

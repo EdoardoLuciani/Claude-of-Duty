@@ -14,7 +14,7 @@ verbatim for recovery.
 Extract the source from the private Tactical Guns Designed WAVs or
 `Silencers - Construction Kits.iso` (`7z x -so "$ISO" "$MEMBER" > "$SOURCE"`) and check its
 SHA256. Each bank uses the first three close and first two distant shots; exact crops are
-recorded per output.:
+recorded per output:
 
 ```sh
 ffmpeg -ss "$START" -i "$SOURCE" -t "$DURATION" \
@@ -25,6 +25,6 @@ ffmpeg -i "$MASTER" -map_metadata -1 -c:a libopus -b:a 192k \
 ```
 
 Apply nothing else. After an edit, update
-`samples/reference.json` and `REPORT_DISTANT_MATCH` in `src/audio/weapons.ts` (the RMS ratio
-of close to distant mono energy), and check that every take decodes unclipped with its full
+`samples/reference.json` and `REPORT_DISTANT_MATCH` in `src/audio/weapons.ts` (`sqrt(mean close energy / mean distant energy)`, where a take's energy is
+`sum(mean(channels)^2) / sampleRate` over the whole edited master), and check that every take decodes unclipped with its full
 tail.

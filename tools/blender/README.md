@@ -1,7 +1,7 @@
 # Blender asset authoring
 
 Python is the source of truth; blends, GLBs, maps and manifests are products in ignored
-`.cache/blender/<family>/<asset>/`, never build inputs. Models are original game art, not
+`.cache/blender/<family>/<asset>/`, never fallback inputs or hand-edited. Models are original game art, not
 manufacturer CAD; photos are review references, never textures.
 Imports must not build objects or reset scenes. Start with the
 [asset editing map](../../docs/assets.md); each recipe README owns its contract and

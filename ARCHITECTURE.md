@@ -150,13 +150,17 @@ fog/haze → first-person pass → low-health effects → exposure → glare →
 - Layer 1 holds lights and fully opaque depth-writing meshes; it is both the prepass set
   and the sun shadow-caster set. Opt out of shadows with `castShadow = false`. Run the
   prepass exactly once per frame at every quality.
-- World Resolution scales the world input lattice, not the drawing buffer. Low has no
+- On temporal presets, World Resolution scales the world input lattice, not the drawing
+  buffer. Low has no
   temporal resolve.
 - Static world shadow casters draw through a raw WebGPU pass
   (`src/render/static-shadows-webgpu.ts`) installed by the boot graph warm; world meshes
-  stay static after load. `tests/e2e/world-smoke.ts` checks parity with Three.
+  stay static after load. `tests/e2e/world-smoke.ts` checks parity with Three. Materials report caster
+  coverage via `shadowCutout()`; surfaces whose mask needs their node graph stay in Three's
+  pass.
 - Three hashes light IDs and shadow state into shaders. Keep practicals and FX pools
-  visible with stable identities and dim with `intensity = 0`. One render-private
+  visible with stable identities and dim with `intensity = 0`. Active point lights must fit the light pool/cluster capacity
+  and have positive cutoff ranges. One render-private
   directional light carries the brighter of sun and moon.
 - Sky is required. Borrow `sky.keyDirection` for lighting; FX read `sky.keyLight`. The
   clock (`src/sky/tuning.ts`) freezes in Training, captures, on death and while paused.
@@ -169,9 +173,8 @@ fog/haze → first-person pass → low-health effects → exposure → glare →
 - HDR targets store radiance pre-multiplied by the previous frame's camera gain; meters
   undo it. Exposure meters world beauty only, with at most one readback pending.
 - Weapons owns the TLR beam (`src/weapons/flashlight.ts`), one retained shadowed
-  spotlight sampled from the mounted emitter after the final pose. Holstering, busy hands,
-  vaulting and death suppress emission without changing the switch.
-- GPU loss is terminal. Init and prewarm must not publish readiness after loss. Compatible
+  spotlight sampled from the mounted emitter after the final pose. Holstering, busy hands, vaulting and death suppress emission without changing the flashlight switch.
+- Unexpected GPU loss is terminal; intentional destruction (teardown) is not a failure. Init and prewarm must not publish readiness after loss. Compatible
   instanced meshes may share shader-builder state, never object buffers.
 - Bakes use native top-left UVs and shared `QuadMesh` geometry.
 
@@ -229,7 +232,9 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
 - The bore exit is the fitted device's socket, else the weapon's; keep the base socket as
   `baseMuzzleSocket`. ADS uses the rest-pose optic datum; the reticle follows the live
   mount.
-- Laser and TLR switches persist per weapon.
+- Laser and flashlight switches belong to the weapon and persist across swaps, pause and
+  shop. Changing the rail module resets them (laser on only for the TOR Mini, flashlight
+  off); dropping the gun or restarting clears both, and death turns the laser off.
   Neither emitter affects AI perception. There is no screen-centre crosshair; hip shots
   leave along the swaying bore.
 - Frame-time reticle, ADS, laser and fire consumers allocate nothing.

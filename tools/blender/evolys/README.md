@@ -1,6 +1,7 @@
 # FN EVOLYS 7.62
 
-Belt-fed LMG with removable rail irons. Human sign-off pending.
+Belt-fed LMG with removable rail irons. Human sign-off pending. Datums are photo-inferred, not manufacturer CAD;
+regeneration overwrites manual blend edits.
 [Shared workflow](../README.md).
 
 ```sh
