@@ -595,7 +595,7 @@ camera-crosshair convergence. Hip shots leave the muzzle along the same mapped b
 the zeroed sight line with the viewmodel's ADS weight. Hip poses rest on that zero.
 Hip aim error is therefore sway: `HIP_SWAY` times the stance/movement `steadiness`
 (`SPREAD_MODS`, also applied to the cone) that `ViewState` carries to the viewmodel.
-The HUD hides the screen-centre crosshair while a gun is out.
+The HUD has no screen-centre crosshair; grenades are thrown along the view direction.
 L toggles a per-weapon switch across swaps and pause/shop. A new TOR Mini starts on;
 a new TLR starts off. Removal/drop/restart/death switch it off. Holstering, drawing
 and busy hands hide the beam and block L. If the lens has clipped through world

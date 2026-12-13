@@ -10,7 +10,6 @@ import type { PlayableMap } from '../core/playable-maps.ts';
 import type { WeaponMode } from '../weapons/defs.ts';
 import { AmmoPanel, type AmmoState } from './ammo.ts';
 import { Compass, ScoreBar } from './compass.ts';
-import { Crosshair } from './crosshair.ts';
 import { DamageArcs } from './damage.ts';
 import { GameOverScreen } from './gameover.ts';
 import { HealthFx } from './health.ts';
@@ -50,13 +49,6 @@ const HUD_DEFAULTS = {
   weaponName: 'M4A1',
   fireMode: 'auto' as const,
   lethalCount: 2,
-  move: 0,
-  sprint: false,
-  crouch: false,
-  ads: false,
-  airborne: false,
-  baseSpread: 5.5,
-  hidden: false,
   score: 0,
   wave: 0,
   enemiesRemaining: 0,
@@ -86,7 +78,6 @@ export class UiSystem {
   centreLayer!: HTMLElement;
   health: HealthFx = new HealthFx();
   arcs: DamageArcs = new DamageArcs();
-  crosshair: Crosshair = new Crosshair();
   hit: Hitmarkers = new Hitmarkers();
   compass: Compass = new Compass();
   scoreBar: ScoreBar = new ScoreBar();
@@ -155,12 +146,6 @@ export class UiSystem {
       fn: (event: EngineEventMap[K]) => void
     ): number => this._unsubs.push(ctx.events.on(type, fn));
 
-    on('weapon:fire', (e): void => {
-      if (!isPlayerActor(e.actor)) return;
-      const recoil = 'recoil' in e && typeof e.recoil === 'number' ? e.recoil : 1;
-      this.crosshair.onFire(recoil);
-    });
-
     on('damage:dealt', (e): void => {
       // Only player-sourced damage to other actors earns hit/kill feedback.
       // AI-on-AI damage and damage to the player must not draw a "YOU killed" row.
@@ -220,12 +205,6 @@ export class UiSystem {
     });
     on('market:close', (): void => this.sfx('market_close', 0.7));
 
-    on('explosion', (e): void => {
-      this._tmp.copy(e.position).sub(this._playerPos());
-      const d = this._tmp.length();
-      if (d < e.radius * 2.5) this.crosshair.onFlinch(0.6);
-    });
-
     on('radio:strike', (): void => {
       this.banner.show('CARPET BOMB INBOUND', 'TAKE COVER', 4);
       this.sfx('radio_strike', 0.7);
@@ -246,7 +225,7 @@ export class UiSystem {
     });
 
     // Clear the combat chrome while the world camera cranes into the death
-    // shot; leaving ammo, crosshair and minimap over it defeats the cinematic.
+    // shot; leaving ammo and minimap over it defeats the cinematic.
     on('player:death', (): void => {
       this.hudTarget = 0;
       const run = ctx.peek('game')?.getHudState();
@@ -324,15 +303,13 @@ export class UiSystem {
   hitmarker(kind: 'hit' | 'armour' | 'head' | 'kill' = 'hit'): void {
     // Audio consumes damage:dealt once; this adapter owns only HUD feedback.
     this.hit.spawn(kind);
-    this.crosshair.onHit();
   }
 
-  /** Incoming damage: arc toward the source, screen flash, reticle flinch. */
+  /** Incoming damage: arc toward the source and screen flash. */
   hurt(amount = 10, dirX = 0, dirZ = 1): void {
     const i = clamp01(amount / 40);
     this.arcs.spawn(dirX, dirZ, 0.45 + i * 0.55);
     this.health.onDamage(i);
-    this.crosshair.onFlinch(0.5 + i);
   }
 
   setPrompt(
@@ -447,9 +424,6 @@ export class UiSystem {
       s.reloading = ws.reloading;
       s.magazineOut = ws.magazineOut;
       s.reloadProgress = ws.reloadProgress;
-      s.ads = ws.ads;
-      s.baseSpread = 4 + ws.spread * 40;
-      s.hidden = !ws.crosshair;
       s.lethalCount = ws.lethalCount;
       s.cooking = ws.cooking;
       s.grenadeEquipped = ws.grenadeEquipped;
@@ -483,11 +457,6 @@ export class UiSystem {
       s.healProgress = ps.healProgress;
       s.hurt = ps.hurt;
       s.pulse = ps.pulse;
-      s.move = ps.move;
-      s.sprint = ps.sprint;
-      s.crouch = ps.crouch;
-      s.ads = ps.ads;
-      s.airborne = ps.airborne;
     }
 
     // ---- camera basis ----------------------------------------------------
@@ -510,7 +479,6 @@ export class UiSystem {
     const hudOp = this.hudVisible.toFixed(3);
     setStyle(this.centreLayer, 'opacity', hudOp);
 
-    this.crosshair.update(dt, s);
     this.hit.update(dt);
     this.arcs.update(dt, rx, rz, fx, fz);
     this.health.update(dt, s);
@@ -551,7 +519,7 @@ export class UiSystem {
       this._mmState.pulseTime = intelHud?.pulseTime ?? 0;
       this._mmState.playerY = ctx.peek('player')?.feetPosition.y ?? 0;
       this.pixiHud.setVisible(!ctx.engine.error);
-      this.pixiHud.update(dt, s, this.health, this.crosshair, this._mmState, this.hudVisible, this);
+      this.pixiHud.update(dt, s, this.health, this._mmState, this.hudVisible, this);
     }
   }
 
@@ -580,7 +548,6 @@ export class UiSystem {
     // window's oversized chrome after narrowing it.
     this.k = clamp(Math.min(w / 1920, h / 1080), 0.25, 2.4);
     this.root.style.setProperty('--k', this.k.toFixed(4));
-    this.crosshair.setScale(this.k);
     this.pixiHud?.resize(w, h, this.k);
   }
 
