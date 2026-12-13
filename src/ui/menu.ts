@@ -4,6 +4,7 @@ import { MIN_WORLD_SCALE } from '../core/config.ts';
 import type { EngineContext } from '../core/context.ts';
 import { hasOwn } from '../core/guards.ts';
 import { clamp, damp } from '../core/math.ts';
+import { savePreferences } from '../core/preferences.ts';
 import { CONTROL_SECTIONS } from './controls.ts';
 import { el, setText, setStyle, ease } from './util.ts';
 
@@ -37,8 +38,9 @@ const TAB_STEP: Partial<Record<string, number>> = {
 };
 
 /** Tabbed pause menu: a rail (title, tabs, Resume) and one page at a time.
- * Settings write shared config directly; quality reloads with ?q= because passes
- * are chosen at init. FOV also updates the live camera. Emits ui:pause {paused}.
+ * Settings write shared config directly and are saved as the player changes them;
+ * quality saves and reloads because passes are chosen at init. FOV also updates
+ * the live camera. Emits ui:pause {paused}.
  */
 export class PauseMenu {
   ctx: MenuContext;
@@ -124,8 +126,11 @@ export class PauseMenu {
       this.shake.set(1);
       this.worldScale?.set(100);
       this.ctx.config.invertY = false;
+      savePreferences(this.ctx.config);
       this.setQuality('high');
     });
+    // Range inputs bubble here after their own listener has written config.
+    game.addEventListener('input', (): void => savePreferences(this.ctx.config));
     const qRow = this._row(game, 'Graphics Preset', 'Changing the preset restarts the run');
     const seg = el('div', 'ow-seg', qRow);
     for (const p of PRESETS) {
@@ -172,6 +177,7 @@ export class PauseMenu {
       b.type = 'button';
       b.addEventListener('click', (): void => {
         this.ctx.config.invertY = val;
+        savePreferences(this.ctx.config);
         this.syncFromConfig();
       });
       this.invBtns.push([b, val]);
@@ -305,8 +311,11 @@ export class PauseMenu {
       this.syncFromConfig();
       return;
     }
+    savePreferences({ ...this.ctx.config, quality: name });
+    // URL overrides would otherwise win over the saved choice after the reload.
     const url = new URL(window.location.href);
-    url.searchParams.set('q', name);
+    url.searchParams.delete('q');
+    url.searchParams.delete('worldScale');
     window.location.assign(url.href);
   }
 

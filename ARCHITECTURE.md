@@ -76,8 +76,9 @@ initializes. The entry's session mode sets `config.mode`; read mode differences 
 the mode name. Map-specific behavior follows the loaded manifest's markers. The
 exporter validates the manifest against the selected map. Each entry creates an
 independent session; returning from Pause tears down its engine, input, renderer
-and HUD, releases its browser input locks and exits session-requested fullscreen before exposing the map choices again. Look sensitivity, field of view, invert Y,
-and firing shake carry across map changes in the same document, independent of gameplay state.
+and HUD, releases its browser input locks and exits session-requested fullscreen before exposing the map choices again. Menu settings persist in local storage
+(`src/core/preferences.ts`, volumes in `src/audio/settings.ts`), independent of gameplay
+state; `?q=` and `?worldScale=` override them, and captures ignore them.
 The selected map's Start handoff
 can show a short orientation. Maps with a catalog night hour offer a Day or Night preview:
 the briefing sets the sky and refreshes the manifest practicals while gameplay is suspended.
