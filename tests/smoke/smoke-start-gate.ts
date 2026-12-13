@@ -39,6 +39,7 @@ function createElement(tag: string): HTMLElement {
     setAttribute(): void {},
     append(): void {},
     prepend(): void {},
+    addEventListener(): void {},
     focus(): void {},
     remove(): void {},
   };

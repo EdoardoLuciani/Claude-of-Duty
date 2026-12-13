@@ -48,6 +48,7 @@ export function storeVolume(volumes: VolumeSettings, key: VolumeKey, percent: nu
   return true;
 }
 
-export function saveVolumes(volumes: VolumeSettings): void {
-  savePreference('volumes', volumes);
+/** Saves only this volume, so the others keep following the default mix. */
+export function saveVolume(volumes: VolumeSettings, key: VolumeKey): void {
+  savePreference('volumes', { ...loadSavedVolumes(), [key]: volumes[key] });
 }

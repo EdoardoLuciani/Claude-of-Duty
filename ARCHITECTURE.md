@@ -81,7 +81,8 @@ and HUD, releases its browser input locks and exits session-requested fullscreen
 (`src/core/preferences.ts`, volumes in `src/audio/settings.ts`), independent of gameplay
 state; captures ignore them and take their preset from `?q=`. With no saved
 preset, boot waits for `suggestQuality()` (adapter vendor/architecture) and saves its
-suggestion as if the player had chosen it.
+suggestion as if the player had chosen it; Reset Graphics returns to that suggestion.
+Only settings the player changes are saved, one volume at a time, so the rest follow later defaults.
 The selected map's Start handoff
 can show a short orientation. Maps with a catalog night hour offer a Day or Night preview:
 the briefing sets the sky and refreshes the manifest practicals while gameplay is suspended.

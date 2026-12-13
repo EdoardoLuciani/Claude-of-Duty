@@ -47,8 +47,7 @@ firing line.
 
 Use **Esc → Quit to Menu** to choose another session without reloading. Range builds and
 charges never carry over to Survival. Settings and volumes are saved in your browser and apply to every
-session. On your first visit the graphics preset starts from your GPU family: Low on
-integrated Intel graphics, Medium on Apple silicon, High otherwise.
+session. On your first visit the graphics preset is suggested from your GPU family.
 
 | Controls                  | Action                                  |
 | ------------------------- | --------------------------------------- |

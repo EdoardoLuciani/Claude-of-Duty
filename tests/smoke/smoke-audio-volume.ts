@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 import { AudioSystem } from '../../src/audio/index.ts';
 import { defaultVolumes, loadVolumes, volumeGain } from '../../src/audio/settings.ts';
+import { loadSavedVolumes } from '../../src/core/preferences.ts';
 import { createAudioContext, FixtureGainNode, fixtureMixer } from '../lib/audio-fixture.ts';
 import { memoryStorage } from '../lib/ui-fixture.ts';
 
@@ -37,8 +38,14 @@ try {
   assert.equal(lastTarget(audio.mixer.buses.foley.level), 0.6 * volumeGain(40));
   assert.equal(lastTarget(audio.mixer.masterGain), 0);
   assert.deepEqual(loadVolumes(), defaultVolumes(), 'dragging does not write storage');
-  audio.saveVolumes();
+  audio.saveVolume('foley');
+  audio.saveVolume('master');
   assert.deepEqual(loadVolumes(), { ...defaultVolumes(), foley: 40, master: 0 });
+  assert.deepEqual(
+    loadSavedVolumes(),
+    { foley: 40, master: 0 },
+    'unchanged volumes follow the defaults'
+  );
 } finally {
   storage.restore();
 }

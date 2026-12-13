@@ -51,15 +51,19 @@ export async function createWebGpuRenderer(
  * cards, keeps High. Null when there is no adapter to judge.
  */
 export async function suggestQuality(): Promise<RuntimeConfig['quality'] | null> {
-  const adapter = await (globalThis.navigator as Partial<Navigator>).gpu
-    ?.requestAdapter({ powerPreference: 'high-performance' })
-    .catch((): null => null);
-  if (!adapter) return null;
-  const { vendor, architecture, isFallbackAdapter } = adapter.info;
-  if (isFallbackAdapter || ['qualcomm', 'arm', 'imagination'].includes(vendor)) return 'low';
-  // Arc discrete cards report xe-hpg / xe2-hpg; every other Intel GPU is integrated.
-  if (vendor === 'intel') return architecture.includes('hpg') ? 'high' : 'low';
-  return vendor === 'apple' ? 'medium' : 'high';
+  try {
+    const adapter = await (globalThis.navigator as Partial<Navigator>).gpu?.requestAdapter({
+      powerPreference: 'high-performance',
+    });
+    if (!adapter) return null;
+    const { vendor, architecture, isFallbackAdapter } = adapter.info;
+    if (isFallbackAdapter || ['qualcomm', 'arm', 'imagination'].includes(vendor)) return 'low';
+    // Discrete Arc reports gen-12hp (Alchemist) or xe-2hpg; every other Intel GPU is integrated.
+    if (vendor === 'intel') return /12hp|hpg/.test(architecture) ? 'high' : 'low';
+    return vendor === 'apple' ? 'medium' : 'high';
+  } catch {
+    return null; // A suggestion is optional; e.g. older WebGPU builds lack adapter.info.
+  }
 }
 
 /** Create native render pipelines asynchronously while `draw` runs, then await

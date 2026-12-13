@@ -27,7 +27,7 @@ import { WeaponSampleBank } from './samples.ts';
 import {
   defaultVolumes,
   loadVolumes,
-  saveVolumes,
+  saveVolume,
   storeVolume,
   volumeGain,
   type VolumeKey,
@@ -891,8 +891,8 @@ export class AudioSystem {
     else this.mixer?.setBusVolume(key, volumeGain(value));
   }
 
-  saveVolumes(): void {
-    saveVolumes(this.volumes);
+  saveVolume(key: VolumeKey): void {
+    saveVolume(this.volumes, key);
   }
 
   _onIntelOperation(e: { active?: boolean }): void {

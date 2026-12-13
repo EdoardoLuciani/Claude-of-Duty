@@ -1,4 +1,4 @@
-import { loadVolumes, saveVolumes, storeVolume } from '../audio/settings.ts';
+import { loadVolumes, saveVolume, storeVolume } from '../audio/settings.ts';
 import { recordGameEvent } from '../core/analytics.ts';
 import { bindingLabel } from '../core/bindings.ts';
 import type { ActionId } from '../core/bindings.ts';
@@ -74,8 +74,8 @@ function savedVolumes(): VolumeControl {
     setVolume(key, percent): void {
       storeVolume(volumes, key, percent);
     },
-    saveVolumes(): void {
-      saveVolumes(volumes);
+    saveVolume(key): void {
+      saveVolume(volumes, key);
     },
   };
 }
@@ -104,8 +104,15 @@ class StartSettings extends SettingsMenu {
     back.addEventListener('click', (): void => this.root.close());
     setStyle(this.root, 'opacity', '1');
     setStyle(this.root, 'display', 'none');
-    this.root.addEventListener('close', (): void => setStyle(this.root, 'display', 'none'));
+    this.root.addEventListener('close', (): void => {
+      setStyle(this.root, 'display', 'none');
+      removeEventListener('resize', this.rescale);
+    });
   }
+
+  private rescale = (): void => {
+    this.host.style.setProperty('--k', hudScale(innerWidth, innerHeight).toFixed(4));
+  };
 
   get prefs(): Preferences {
     return this.saved;
@@ -119,7 +126,8 @@ class StartSettings extends SettingsMenu {
     this.saved = createConfig(loadPreferences());
     this.audio = savedVolumes();
     installStyles(); // A session's UI removes them on teardown.
-    this.host.style.setProperty('--k', hudScale(innerWidth, innerHeight).toFixed(4));
+    this.rescale();
+    addEventListener('resize', this.rescale);
     this.syncFromConfig();
     this.selectTab('Gameplay');
     setStyle(this.root, 'display', '');
@@ -169,8 +177,8 @@ export class StartMenu {
         event.target.closest('button')?.focus({ preventScroll: true });
     };
     // Keys reveal the focused entry; moving the pointer goes back to hover-only highlighting.
-    menu.onkeydown = (): void => menu.setAttribute('data-keys', '');
-    this.panel.onpointermove = (): void => menu.removeAttribute('data-keys');
+    this.panel.addEventListener('keydown', (): void => this.panel.setAttribute('data-keys', ''));
+    this.panel.onpointermove = (): void => this.panel.removeAttribute('data-keys');
     this.panel.append(menu, basicControls(), github);
   }
 

@@ -5,6 +5,7 @@ import { hasOwn } from '../core/guards.ts';
 import { clamp } from '../core/math.ts';
 import { forgetPreferences, savePreference } from '../core/preferences.ts';
 import type { Preferences } from '../core/preferences.ts';
+import { suggestQuality } from '../render/webgpu-device.ts';
 import { CONTROL_SECTIONS } from './controls.ts';
 import { el, setText, setStyle } from './util.ts';
 
@@ -22,7 +23,7 @@ type InvertButton = [HTMLButtonElement, boolean];
 export interface VolumeControl {
   readonly volumes: VolumeSettings;
   setVolume(key: VolumeKey, percent: number): void;
-  saveVolumes(): void;
+  saveVolume(key: VolumeKey): void;
 }
 
 export interface SettingsOptions {
@@ -174,7 +175,10 @@ export abstract class SettingsMenu {
     // ---- graphics ----------------------------------------------------------
     const graphics = this._page('Graphics', (): void => {
       this.resetToDefaults(['worldScale']);
-      this.setQuality(createConfig().quality);
+      // The preset a first visit on this GPU starts on.
+      void suggestQuality().then((quality): void =>
+        this.setQuality(quality ?? createConfig().quality)
+      );
     });
     const qRow = this._row(graphics, 'Quality Preset', options.qualityDetail);
     const seg = el('div', 'ow-seg', qRow);
@@ -228,7 +232,7 @@ export abstract class SettingsMenu {
           this.volumeControl()?.setVolume(key, v);
           return v <= 0 ? 'MUTED' : `${v}%`;
         },
-        { detail, save: (): void => this.volumeControl()?.saveVolumes() }
+        { detail, save: (): void => this.volumeControl()?.saveVolume(key) }
       );
       this.volumes.set(key, slider);
     }
