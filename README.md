@@ -4,16 +4,16 @@
 
 **[▶ Play free in your browser](https://claudeofduty.dev/)**: no download, no account.
 
-![Enemy soldiers in cover down a sunlit market street, seen over an MCX with an ACOG and suppressor](docs/screenshots/firefight.webp)
+![Enemy soldiers firing from doorways in a narrow alley, seen over an MCX with an ACOG and suppressor](docs/screenshots/firefight.webp)
 
 A tactical first-person survival shooter that runs entirely in your browser. Scout a
 sun-baked market district, dig in, and hold out against squads that grow with every wave.
 The sun sets while you fight. Survive into the night and the streets go dark, apart from
 streetlights, muzzle flashes and whatever you light yourself.
 
-| Night falls, grenades don't care                                                                                                             | Clear rooms by the beam of your weapon light                                                                                          |
-| -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| ![A grenade fireball lighting up the market street at night, seen over an MPX with a red dot and laser](docs/screenshots/night-grenade.webp) | ![An M4 with a holographic sight and weapon light throwing a beam across a dark doorway at night](docs/screenshots/weapon-light.webp) |
+| Night falls, grenades don't care                                                                                                         | Clear rooms by the beam of your weapon light                                                                                          |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| ![A rooftop view of a grenade fireball lighting up the market at night, over an MPX with a red dot](docs/screenshots/night-grenade.webp) | ![An M4 with a holographic sight and weapon light throwing a beam across a dark doorway at night](docs/screenshots/weapon-light.webp) |
 
 ## What's in the box
 
