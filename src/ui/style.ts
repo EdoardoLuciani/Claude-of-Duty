@@ -9,7 +9,6 @@ const CSS = `
 .ow-hud {
   --k: 1;
   --u: calc(4px * var(--k));
-  --pad: calc(var(--u) * 6.5);
 
   /* Theme tokens (--ui-*) are declared on :root in index.html. */
   --bg:    var(--ui-bg);
@@ -26,9 +25,6 @@ const CSS = `
   --accent-hi: var(--ui-accent-hi);
   --accent-ink: var(--ui-accent-ink);
   --red:   #ff3f31;
-  --blood: #8d0f0a;
-  --cyan:  #79d2ff;
-  --friend:#8fc8ff;
   --enemy: #ff7a63;
   --ok:    #a8e86a;
 
@@ -259,21 +255,6 @@ const CSS = `
 .ow-gameover-sub {
   font-size:calc(10px * var(--k)); letter-spacing:.3em; color:var(--ink-2);
   margin-bottom:calc(var(--u) * 7); text-shadow:var(--sh);
-}
-.ow-gameover-button {
-  appearance:none; min-width:calc(220px * var(--k));
-  border:1px solid var(--accent); background:var(--accent); color:var(--accent-ink);
-  font-family:var(--ff); font-weight:800; text-transform:uppercase;
-  font-size:calc(12px * var(--k)); letter-spacing:.28em;
-  padding:calc(var(--u) * 3.2) calc(var(--u) * 8);
-  cursor:pointer; box-shadow:0 0 calc(24px * var(--k)) color-mix(in srgb, var(--accent) 12%, transparent);
-}
-.ow-gameover-button:hover, .ow-gameover-button:focus-visible {
-  background:var(--accent-hi); outline:1px solid color-mix(in srgb, var(--ink) 65%, transparent); outline-offset:calc(3px * var(--k));
-}
-.ow-gameover-hint {
-  margin-top:calc(var(--u) * 3); font-size:calc(9px * var(--k));
-  letter-spacing:.24em; color:var(--ink-3); text-shadow:var(--sh);
 }
 
 /* ============================================================== market */

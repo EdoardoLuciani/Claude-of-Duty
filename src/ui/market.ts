@@ -208,12 +208,7 @@ export class MarketOverlay {
     this.leave.onclick = (): void => this.skip();
     this.status = el('div', 'ow-market-hint', foot);
     this.status.setAttribute('role', 'status');
-    el(
-      'div',
-      'ow-market-hint',
-      foot,
-      'ESC RESUME · SELECT A WEAPON TO CUSTOMIZE · CONFIRM TO APPLY'
-    );
+    el('div', 'ow-market-hint', foot, 'SELECT A WEAPON TO CUSTOMIZE · CONFIRM TO APPLY');
 
     this._onClick = (e: MouseEvent): void =>
       this.edit('selectItem', (): void => {

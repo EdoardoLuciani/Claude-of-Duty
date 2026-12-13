@@ -17,12 +17,6 @@ export class GameOverScreen {
   declare summary: HTMLElement;
   declare button: HTMLButtonElement;
   _click: () => void = (): void => this.restart();
-  _key: (event: KeyboardEvent) => void = (e): void => {
-    if (!this.active || this.elapsed < this.delay) return;
-    if (e.code !== 'Enter' && e.code !== 'Space') return;
-    e.preventDefault();
-    this.restart();
-  };
   active: boolean = false;
   elapsed: number = 0;
   shown: number = 0;
@@ -40,12 +34,11 @@ export class GameOverScreen {
     this.title.id = 'ow-gameover-title';
     el('div', 'ow-gameover-rule', panel);
     this.summary = el('div', 'ow-gameover-sub', panel, '');
-    this.button = el('button', 'ow-gameover-button', panel, 'NEW GAME');
+    this.button = el('button', 'ow-btn primary', panel, 'NEW GAME');
+    this.button.type = 'button';
     this.button.autofocus = true;
-    el('div', 'ow-gameover-hint', panel, 'ENTER / SPACE');
 
     this.button.addEventListener('click', this._click);
-    addEventListener('keydown', this._key);
     setStyle(this.root, 'display', 'none');
   }
 
@@ -98,7 +91,6 @@ export class GameOverScreen {
 
   dispose(): void {
     this.button.removeEventListener('click', this._click);
-    removeEventListener('keydown', this._key);
     this.root.remove();
   }
 }
