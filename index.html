@@ -27,10 +27,22 @@
       #startup-reload:focus-visible { outline: 2px solid #e2eee9; outline-offset: 4px; }
       /* The mode chooser has no live world or GPU session behind it. */
       #start-menu::backdrop, #startup { background: #080d10 url('images/last-light.webp') center / cover; }
-      #start-menu { box-shadow: 0 14px 80px #02080799; }
-      #start-menu::before { content: 'OPERATIONS'; color: #b7ac7e; font: 600 .65rem/1.5 monospace; letter-spacing: .22em; }
-      #start-menu button { text-align: left; }
-      #start-menu button::after { content: ''; float: right; width: .45em; height: .45em; margin: .5em .3em; border: solid #8bb4a7; border-width: 1px 1px 0 0; transform: rotate(45deg); }
+      #start-menu { margin: auto auto auto clamp(1.5rem, 9vw, 10rem); width: min(31rem, calc(100vw - 3rem)); padding: 2.4rem 2.5rem 2rem; color: #dce4e7; background: linear-gradient(165deg, #0b1316f5, #080d10e8); border: 1px solid #42645e; border-top: 3px solid #b7ac7e; font: 16px/1.6 Inter, Arial, sans-serif; box-shadow: 0 14px 80px #02080799; }
+      #start-menu::before { content: 'FIRST-PERSON SURVIVAL SHOOTER'; color: #b7ac7e; font: 600 .68rem/1.5 monospace; letter-spacing: .22em; }
+      #start-menu-title { margin-top: .35rem; font-size: clamp(1.8rem, 3.4vw, 2.45rem); font-weight: 700; line-height: 1.1; letter-spacing: .05em; text-transform: uppercase; }
+      .start-tagline { margin-top: .7rem; color: #e6d6a3; font-style: italic; }
+      .start-pitch { margin: .8rem 0 1.4rem; color: #a9bcc2; font-size: .95rem; }
+      .start-mode, .start-secondary { display: block; width: 100%; margin-top: .75rem; padding: .85rem 1rem; border: 1px solid #65b9ab; background: #13231f; color: #e2eee9; font: inherit; text-align: left; letter-spacing: .1em; cursor: pointer; transition: background .15s, border-color .15s; }
+      .start-mode { position: relative; padding-right: 2.75rem; font-size: 1.05rem; font-weight: 600; }
+      .start-mode::after { content: ''; position: absolute; top: 50%; right: 1.25rem; width: .5em; height: .5em; margin-top: -.25em; border: solid #8bb4a7; border-width: 2px 2px 0 0; transform: rotate(45deg); }
+      .start-summary { display: block; margin-top: .1rem; color: #9db5ae; font-size: .8rem; font-weight: 400; letter-spacing: .02em; }
+      .start-secondary { padding: .6rem 1rem; border-color: #36504b; background: transparent; color: #b9cbc6; font-size: .9rem; }
+      .start-mode:hover, .start-secondary:hover { border-color: #9be3d3; background: #1d3a32; color: #f2faf7; }
+      .start-mode:focus-visible, .start-secondary:focus-visible, .start-github:focus-visible { outline: 2px solid #e6d6a3; outline-offset: 3px; }
+      .start-requirements { margin-top: 1.3rem; color: #7d9097; font-size: .75rem; letter-spacing: .03em; }
+      .start-github { position: fixed; top: 1.1rem; right: 1.1rem; display: inline-flex; align-items: center; gap: .5rem; padding: .5rem .9rem; border: 1px solid #42645e; border-radius: 999px; background: #0a1114e0; color: #e2eee9; font: 600 .8rem/1 Inter, Arial, sans-serif; letter-spacing: .04em; text-decoration: none; }
+      .start-github::before { content: ''; width: 1.1rem; height: 1.1rem; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z'/%3E%3C/svg%3E") center / contain no-repeat; }
+      .start-github:hover { border-color: #9be3d3; background: #13231f; }
       .range-time { margin: 1.2rem auto; padding: 0; border: 0; }
       .range-time legend { margin: 0 auto .45rem; color: #aabdc3; font-size: .8rem; letter-spacing: .09em; }
       .range-time label { display: inline-flex; align-items: center; gap: .4rem; padding: .35rem .9rem; border: 1px solid #42645e; cursor: pointer; }

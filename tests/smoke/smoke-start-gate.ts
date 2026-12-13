@@ -65,6 +65,12 @@ function createElement(tag: string): HTMLElement {
     case 'h1':
       node = fixture<HTMLHeadingElement>(members);
       break;
+    case 'span':
+      node = fixture<HTMLSpanElement>(members);
+      break;
+    case 'a':
+      node = fixture<HTMLAnchorElement>(members);
+      break;
     default:
       throw new Error(`Unexpected test element: ${tag}`);
   }

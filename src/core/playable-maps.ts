@@ -4,6 +4,8 @@ import type { RuntimeConfig } from './config.ts';
 export interface PlayableMap {
   readonly id: string;
   readonly label: string;
+  /** One line under the label on the Start menu. */
+  readonly summary: string;
   readonly bundleDirectory: string;
   readonly mode: RuntimeConfig['mode'];
   readonly startIntro?: string;
@@ -14,6 +16,7 @@ export interface PlayableMap {
 export const DEFAULT_PLAYABLE_MAP = {
   id: 'courtyard',
   label: 'Survival',
+  summary: 'Hold the market district as enemy waves grow',
   bundleDirectory: '',
   mode: 'survival',
 } as const satisfies PlayableMap;
@@ -23,6 +26,7 @@ export const PLAYABLE_MAPS = [
   {
     id: 'training-grounds',
     label: 'Training Grounds',
+    summary: 'Try any build for free on the range',
     bundleDirectory: 'training',
     mode: 'training',
     timeChoices: [

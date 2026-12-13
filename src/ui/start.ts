@@ -13,15 +13,20 @@ import type { VolumeControl } from './settings.ts';
 import { installStyles } from './style.ts';
 import { el, hudScale, setStyle } from './util.ts';
 
-function startDialog(id: string, heading: string): HTMLDialogElement {
+const REPO_URL = 'https://github.com/EdoardoLuciani/Claude-of-Duty';
+
+/** `index.html` styles the landing panel itself; the run briefing keeps inline styles. */
+function startDialog(id: string, heading: string, inlineStyle = true): HTMLDialogElement {
   const panel = document.createElement('dialog');
   panel.id = id;
-  panel.style.cssText =
-    'margin:auto;width:min(28rem,calc(100vw - 3rem));padding:2.5rem;text-align:center;color:#dce4e7;background:#080d10f2;border:1px solid #42645e;font:16px/1.6 Inter,Arial,sans-serif';
   const title = document.createElement('h1');
   title.id = `${id}-title`;
   title.textContent = heading;
-  title.style.cssText = 'font-size:1.5rem;font-weight:600;letter-spacing:.12em';
+  if (inlineStyle) {
+    panel.style.cssText =
+      'margin:auto;width:min(28rem,calc(100vw - 3rem));padding:2.5rem;text-align:center;color:#dce4e7;background:#080d10f2;border:1px solid #42645e;font:16px/1.6 Inter,Arial,sans-serif';
+    title.style.cssText = 'font-size:1.5rem;font-weight:600;letter-spacing:.12em';
+  }
   panel.setAttribute('aria-labelledby', title.id);
   // Esc must not dismiss the only way into (or back into) a session.
   panel.setAttribute('closedby', 'none');
@@ -119,19 +124,64 @@ class StartSettings extends SettingsMenu {
   }
 }
 
-/** Map selection lives outside the game session so it needs no world or GPU device. */
+function landingText<K extends 'p' | 'span' | 'a'>(
+  tag: K,
+  className: string,
+  text: string
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+function landingButton(className: string, label: string, action: () => void): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = className;
+  button.textContent = label;
+  button.onclick = action;
+  return button;
+}
+
+/** The landing page: map selection lives outside the game session so it needs no world
+ * or GPU device. */
 export class StartMenu {
-  private panel = startDialog('start-menu', 'Claude of Duty');
+  private panel = startDialog('start-menu', 'Claude of Duty', false);
   private firstChoice: HTMLButtonElement;
-  private settingsButton = startButton('Settings', (): void => this.openSettings());
+  private settingsButton = landingButton('start-secondary', 'Settings', (): void =>
+    this.openSettings()
+  );
   private settings: StartSettings | null = null;
 
   constructor(select: (map: PlayableMap) => void) {
-    const [firstChoice, ...otherChoices] = PLAYABLE_MAPS.map((map): HTMLButtonElement =>
-      startButton(map.label, (): void => select(map))
-    );
+    const [firstChoice, ...otherChoices] = PLAYABLE_MAPS.map((map): HTMLButtonElement => {
+      const button = landingButton('start-mode', map.label, (): void => select(map));
+      button.append(landingText('span', 'start-summary', map.summary));
+      return button;
+    });
     this.firstChoice = firstChoice;
-    this.panel.append(firstChoice, ...otherChoices, this.settingsButton);
+    const github = landingText('a', 'start-github', 'View on GitHub');
+    github.href = REPO_URL;
+    github.target = '_blank';
+    github.rel = 'noopener';
+    this.panel.append(
+      landingText('p', 'start-tagline', 'The streets are quiet. They won’t stay that way.'),
+      landingText(
+        'p',
+        'start-pitch',
+        'Scout the market district, then hold out as enemy waves grow larger. Spend what you earn on supplies, weapons and attachments between waves.'
+      ),
+      firstChoice,
+      ...otherChoices,
+      this.settingsButton,
+      landingText(
+        'p',
+        'start-requirements',
+        'Free in your browser · Desktop with WebGPU, mouse and keyboard'
+      ),
+      github
+    );
   }
 
   openSettings(): void {
