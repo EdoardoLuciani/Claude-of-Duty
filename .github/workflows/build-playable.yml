@@ -69,8 +69,10 @@ jobs:
         run: |
           printf '%s\n' "$RUNNER_TEMP/asset-tools/blender-${BLENDER_VERSION}-linux-x64" \
             "$RUNNER_TEMP/asset-tools" >> "$GITHUB_PATH"
-      # PR pushes restore but never save: their keys rarely repeat and would evict main's bundle.
-      # Pushes save under a hash of the step stamps, so the key changes exactly when a step rebuilt.
+      # Only develop saves this ~370 MB bundle (see Validate for the cache rules). The key is a
+      # hash of the step stamps, so it changes exactly when a step rebuilt. The world exclusion
+      # does not reach inside `public/models`, so the bundle carries a possibly stale world;
+      # the exporter's hash check and the exact world cache below decide whether it is reused.
       - name: Restore generated assets
         id: assets
         uses: actions/cache/restore@v6
@@ -83,14 +85,18 @@ jobs:
             !public/models/world
           key: assets-v1-ubuntu24-${{ runner.arch }}-blender${{ env.BLENDER_VERSION }}-gltfpack${{ env.GLTFPACK_VERSION }}-bun${{ steps.bun.outputs.bun-version }}-restore
           restore-keys: assets-v1-ubuntu24-${{ runner.arch }}-blender${{ env.BLENDER_VERSION }}-gltfpack${{ env.GLTFPACK_VERSION }}-bun${{ steps.bun.outputs.bun-version }}-
-      # Validate saves the world and sky-transfer caches on the same pushes; this job only restores them.
+      # Validate saves the sky-transfer traces; both jobs save the world, whichever finishes first.
+      - name: Hash world sources
+        id: world-source
+        run: |
+          hash=$(bun -e 'import { worldSourceHash } from "./tools/worldgen/source-hash.ts"; console.log(worldSourceHash("."))')
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
       - name: Restore generated world
         id: world
         uses: actions/cache/restore@v6
         with:
           path: public/models/world
-          key: world-${{ hashFiles('tools/**/*.ts', 'src/**/*.ts') }}
-          restore-keys: world-
+          key: world-v2-${{ steps.world-source.outputs.hash }}
       - name: Restore sky-transfer traces
         if: steps.world.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v6
@@ -109,9 +115,15 @@ jobs:
           test -s dist/models/player/arms.glb
           test -s dist/basis/basis_transcoder.wasm
           du -sh dist
+      - name: Save generated world
+        if: github.ref != 'refs/heads/main' && steps.world.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: public/models/world
+          key: ${{ steps.world.outputs.cache-primary-key }}
       - name: Save generated assets
         if: >-
-          github.event_name != 'pull_request' &&
+          github.ref == 'refs/heads/develop' &&
           !endsWith(steps.assets.outputs.cache-matched-key, hashFiles('.cache/assets/*.sha256', '.cache/assets/*.hash'))
         uses: actions/cache/save@v6
         with:
