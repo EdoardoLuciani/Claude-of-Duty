@@ -11,13 +11,8 @@ sun-baked market district, dig in, and hold out against squads that grow with ev
 The sun sets while you fight. Survive into the night and the streets go dark, apart from
 streetlights, muzzle flashes and whatever you light yourself.
 
-| Night falls, grenades don't care                                                                                                | Clear rooms by the beam of your weapon light                                                                |
-| ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| ![A grenade fireball lighting up the market street at night](docs/screenshots/night-grenade.webp)                               | ![A rifle-mounted light throwing a beam across a dark doorway at night](docs/screenshots/weapon-light.webp) |
-| **Kit out every gun**                                                                                                           | **Reach out at long range**                                                                                 |
-| ![An MCX with ACOG, suppressor, angled grip and light combo held up for inspection at sunset](docs/screenshots/mcx-kitted.webp) | ![The view through a sniper scope down the market at dusk](docs/screenshots/scope.webp)                     |
-| **Golden hour on the market**                                                                                                   | **Nothing in the dark is friendly**                                                                         |
-| ![The market street at sunset with long shadows](docs/screenshots/sunset.webp)                                                  | ![A dark interior lit only by a weapon light](docs/screenshots/night-interior.webp)                         |
+| ![A grenade fireball lighting up the market street at night](docs/screenshots/night-grenade.webp) | ![An MCX with ACOG, suppressor, angled grip and light combo held up for inspection at sunset](docs/screenshots/mcx-kitted.webp) |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 
 ## What's in the box
 
