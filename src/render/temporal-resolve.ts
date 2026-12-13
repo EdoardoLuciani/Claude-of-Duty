@@ -422,8 +422,8 @@ const resolve = wgslFn(
   let resMove = select(vec3f(0.0), resSum / wSum, hasRes);
   let locusErr = select(1.0, errSum / wSum, hasRes);
   let trailExcess = (1.0 - still) * smoothstep(2.0, 4.0, luma(h) / max(hiY, 0.01));
-  // No residual: locusErr = 1 zeroes locusAgree.
-  let locusAgree = (1.0 - smoothstep(0.20, 0.50, locusErr)) * (1.0 - trailExcess) * (1.0 - a2 * aMove);
+  // No residual (locusErr = 1) or an HDR emitter (jetW = 0) zeroes locusAgree.
+  let locusAgree = (1.0 - smoothstep(0.20, 0.50, locusErr)) * (1.0 - trailExcess) * (1.0 - a2 * aMove) * jetW;
   let agreeJet = max(agree1x, locusAgree);
 
   // Reciprocal display-res history agreement: only relax rejection while still when
@@ -456,14 +456,13 @@ const resolve = wgslFn(
     histAgree = (1.0 - saturate(relErr(abs(c - cRect), cBase, 0.005))) * hasEdge;
   }
   let stillTrust = still * jetW * histAgree;
-  let agreement = mix(agreeJet, agree1x, hdrGuard);
-  let effAgree = mix(agreement, 1.0, 0.75 * stillTrust);
+  let effAgree = mix(agreeJet, 1.0, 0.75 * stillTrust);
   let confidence = min(oldMass, mix(4.0, 15.0, still)) * effAgree * correspondence;
   let retained = confidence * (1.0 + area * still * smoothstep(8.0, 15.0, confidence));
 
   let wBp = mix(wMove, inBox, still);
 
-  let unlock = max(locusAgree * jetW, stillTrust);
+  let unlock = max(locusAgree, stillTrust);
   let hBase = mix(rect1x, h, unlock);
   let shift = hBase - h;
   let stillHit = still * inBox;
