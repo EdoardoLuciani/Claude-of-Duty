@@ -39,11 +39,6 @@ interface PlayerHudState {
   healProgress: number;
   hurt: number;
   pulse: number;
-  move: number;
-  sprint: boolean;
-  crouch: boolean;
-  ads: boolean;
-  airborne: boolean;
   suppression: number;
   position: THREE.Vector3 | null;
 }
@@ -151,11 +146,6 @@ export class PlayerSystem {
     healProgress: 0,
     hurt: 0,
     pulse: 0,
-    move: 0,
-    sprint: false,
-    crouch: false,
-    ads: false,
-    airborne: false,
     suppression: 0,
     position: null,
   };
@@ -633,7 +623,6 @@ export class PlayerSystem {
    */
   getHudState(): PlayerHudState {
     const h = this._hudState;
-    const m = this.movement;
     const hp = this.health;
     h.health = hp.value;
     h.maxHealth = hp.max;
@@ -644,13 +633,6 @@ export class PlayerSystem {
     h.pulse = hp.pulse;
     this.healCtrl.fillHud(h);
     h.suppression = hp.suppression;
-    // 0..1 against tactical sprint, which is the fastest the player can move —
-    // `ui` uses this directly as the reticle-bloom weight.
-    h.move = Math.min(1, m.horizontalSpeed / MOVE.tacSprintSpeed);
-    h.sprint = m.sprinting || m.tacticalSprint;
-    h.crouch = m.stance === 'crouch' || m.stance === 'prone';
-    h.ads = this.adsAmount > 0.5;
-    h.airborne = !m.grounded;
     h.position = this.position;
     return h;
   }

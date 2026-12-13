@@ -4,7 +4,6 @@ import { Container, DOMAdapter, Text, ViewSystem, WebGPURenderer } from 'pixi.js
 import * as THREE from 'three/webgpu';
 
 import { ScoreBar } from '../../src/ui/compass.ts';
-import { Crosshair } from '../../src/ui/crosshair.ts';
 import type { GameOverScreen } from '../../src/ui/gameover.ts';
 import { HealthFx } from '../../src/ui/health.ts';
 import { UiSystem } from '../../src/ui/index.ts';
@@ -178,10 +177,9 @@ for (const failure of [null, 'injury', 'stage', 'renderer']) {
     0,
     { magSize: 0, loadedRounds: 0, spares: [] },
     new HealthFx(),
-    new Crosshair(),
     {},
     0,
-    fixture<Parameters<PixiHud['update']>[6]>({})
+    fixture<Parameters<PixiHud['update']>[5]>({})
   );
   assert.equal(renderers, 1, 'disposed HUD cannot draw or destroy twice');
 }
@@ -259,10 +257,9 @@ const hiddenFrame = (): void =>
     0,
     { magSize: 0, loadedRounds: 0, spares: [] },
     new HealthFx(),
-    new Crosshair(),
     {},
     0,
-    fixture<Parameters<PixiHud['update']>[6]>({})
+    fixture<Parameters<PixiHud['update']>[5]>({})
   );
 try {
   Object.defineProperty(globalThis, 'devicePixelRatio', { value: 1, configurable: true });
@@ -272,7 +269,7 @@ try {
     hiddenFrame();
     hiddenFrame();
     assert.deepEqual(
-      [dprHud.reticle.x, dprHud.reticle.y],
+      [dprHud.combat.hits.x, dprHud.combat.hits.y],
       [959, 539],
       'rounded pixels do not feed back into logical layout'
     );
@@ -286,7 +283,6 @@ try {
   else deleteGlobal('devicePixelRatio');
   dprView.destroy();
   dprHud.stage.destroy();
-  dprHud.reticle.destroy();
 }
 const textStage = new Container(),
   textProbe = new Text({ text: '100', style: { fontSize: 32 } }),

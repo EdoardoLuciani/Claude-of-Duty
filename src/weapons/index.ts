@@ -95,8 +95,6 @@ interface WeaponHudState {
   reloading: boolean;
   magazineOut: boolean;
   reloadProgress: number;
-  ads: boolean;
-  spread: number;
   firing: boolean;
   lethalCount: number;
   cooking: boolean;
@@ -104,8 +102,6 @@ interface WeaponHudState {
   /** Switch state; null when the held weapon doesn't have that emitter. */
   flashlight: boolean | null;
   laser: boolean | null;
-  /** Whether the screen-centre crosshair applies: hip shots follow the bore, a throw does not. */
-  crosshair: boolean;
 }
 interface WeaponStats {
   tris: number;
@@ -275,15 +271,12 @@ export class WeaponSystem {
     reloading: false,
     magazineOut: false,
     reloadProgress: 0,
-    ads: false,
-    spread: 0,
     firing: false,
     lethalCount: GRENADES_PER_LIFE,
     cooking: false,
     grenadeEquipped: false,
     flashlight: null,
     laser: null,
-    crosshair: false,
   };
 
   constructor() {
@@ -791,10 +784,6 @@ export class WeaponSystem {
     // 0..1 through the active reload clip, independent of magazine fill.
     h.reloadProgress =
       h.reloading && vm?.clip?.duration ? Math.min(1, vm.clipT / vm.clip.duration) : 0;
-    h.ads = (vm?.adsT ?? 0) > 0.5;
-    // `ui` maps this to reticle bloom as 4 + spread * 40 px, so hand it a
-    // normalised 0..1 rather than raw degrees.
-    h.spread = Math.min(1, Math.max(0, this._spread / 6));
     h.firing = this.firing;
     h.lethalCount = this.grenades;
     h.cooking = this.cooking;
@@ -802,7 +791,6 @@ export class WeaponSystem {
     const held = this.heldRailEntry;
     h.flashlight = held?.flashlightEmitter ? s.flashlightEnabled : null;
     h.laser = held?.laserEmitter ? s.laserEnabled : null;
-    h.crosshair = this.grenadeEquipped;
     return h;
   }
 

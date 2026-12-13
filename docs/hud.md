@@ -2,7 +2,7 @@
 
 The gameplay HUD is drawn with PixiJS on WebGPU.
 
-Pixi renders ammo/reload, health/armour, crosshair, minimap, injury,
+Pixi renders ammo/reload, health/armour, minimap, injury,
 compass/heard pings, hitmarkers/damage arcs, bandage/grenade inventory, FPS,
 score/status, killfeed, prompts/progress and banners/countdown.
 Native HTML retains startup/error controls and menus/shop/game-over.
@@ -18,7 +18,7 @@ with range targets add a target reset.
 - Gameplay snapshots/events are authoritative. HUD models own derived animation and
   bounded pool state.
 - The engine drives updates. Settled active/paused and hidden content does not redraw;
-  changed wall-clock FPS samples can invalidate once during pause. Health/reticle
+  changed wall-clock FPS samples can invalidate once during pause. Health
   easing is quantized below visible precision, and health labels are formatted only
   when their displayed integer changes.
 - Injury fades independently of readouts. Inventory pulses use unscaled UI time;
@@ -51,7 +51,7 @@ with range targets add a target reset.
 `bun run test` includes `smoke-pixi-ui.ts` for shared-device guards, initialization
 error preservation, adapter restoration, failure-isolated/idempotent teardown and
 passive-message state/timing contracts. `smoke-hud-redraw.ts` checks active/paused
-redraw suppression and invalidation for vitals, reticle, injury, reload and feedback.
+redraw suppression and invalidation for vitals, injury, reload and feedback.
 `bun tests/e2e/world-smoke.ts` (WebGPU-capable Chromium) also verifies that changing
 ammo, reload, FPS and banner text does not upload new canvas textures.
 Run typecheck, lint and build as usual.
