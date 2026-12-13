@@ -1,14 +1,14 @@
 import { AiSystem } from './ai/index.ts';
 import { AudioSystem } from './audio/index.ts';
 import { recordGameEvent } from './core/analytics.ts';
-import { createConfig, MIN_WORLD_SCALE, QUALITY_PRESETS } from './core/config.ts';
-import type { RuntimeConfig } from './core/config.ts';
+import { createConfig, QUALITY_PRESETS } from './core/config.ts';
 import { Engine } from './core/engine.ts';
 import { hasOwn } from './core/guards.ts';
-import { clamp } from './core/math.ts';
 import { ModelSystem } from './core/models.ts';
 import { DEFAULT_PLAYABLE_MAP, PLAYABLE_MAPS, SESSION_MODE_POLICY } from './core/playable-maps.ts';
 import type { PlayableMap } from './core/playable-maps.ts';
+import { loadPreferences, rememberSuggestedQuality } from './core/preferences.ts';
+import type { Preferences } from './core/preferences.ts';
 import { prewarm } from './core/prewarm.ts';
 import { applyDebugAttachments } from './dev/attachments.ts';
 import { FxSystem } from './fx/index.ts';
@@ -21,6 +21,7 @@ import { PlayerSystem } from './player/index.ts';
 import { RadioSystem } from './radio/index.ts';
 import { RangeSystem } from './range/index.ts';
 import { RenderSystem } from './render/index-webgpu.ts';
+import { suggestQuality } from './render/webgpu-device.ts';
 import { SkySystem } from './sky/index.ts';
 import { UiSystem } from './ui/index.ts';
 import { StartMenu } from './ui/start.ts';
@@ -36,21 +37,23 @@ declare global {
 }
 
 const params = new URLSearchParams(location.search);
+// Captures run in lockstep: the driver advances frames through window.__PUMP__
+// (see src/dev/shots.ts).
 const capture = params.get('capture') === '1';
-// Deterministic shutter for the pixel gate: the engine does not schedule its own
-// frames, the driver advances exactly N of them through window.__PUMP__. Opt-in,
-// because measuring real frame pacing needs the loop to free-run. See the long comment in src/dev/shots.ts.
-const lockstep = capture && params.get('lockstep') === '1';
 
-const quality = params.get('q');
-let preferences:
-  | Pick<RuntimeConfig, 'sensitivity' | 'fov' | 'invertY' | 'firingShake' | 'worldScale'>
-  | undefined;
+// Saved like a player's choice, so menus show it and later visits skip detection.
+const suggestion = capture ? null : rememberSuggestedQuality(suggestQuality);
 let currentEngine: Engine | null = null;
 let transition: Promise<void> | null = null;
 let readyFrame = 0;
 let failed = false;
 const startMenu = capture ? null : new StartMenu(selectMap);
+
+/** Captures ignore saved settings; tools pick their preset with `?q=`. */
+function captureQuality(): Partial<Preferences> {
+  const quality = params.get('q');
+  return quality !== null && hasOwn(QUALITY_PRESETS, quality) ? { quality } : {};
+}
 
 function showFailure(message: string): void {
   if (failed) return;
@@ -90,12 +93,11 @@ async function bootSession(map: PlayableMap): Promise<void> {
   window.__STARTUP__.stage('Loading world…');
   const canvas = document.getElementById('game');
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Missing game canvas');
+  await suggestion;
   const config = createConfig({
-    worldScale: clamp((Number(params.get('worldScale')) || 100) / 100, MIN_WORLD_SCALE, 1),
-    ...preferences,
+    ...(capture ? captureQuality() : loadPreferences()),
     mode: map.mode,
-    quality: quality !== null && hasOwn(QUALITY_PRESETS, quality) ? quality : 'high',
-    deterministic: capture || params.has('deterministic'),
+    deterministic: capture,
   });
   const engine = new Engine({ canvas, config });
   currentEngine = engine;
@@ -143,21 +145,14 @@ async function bootSession(map: PlayableMap): Promise<void> {
   // Apply debug/capture attachments after assets load and before native material warmup.
   applyDebugAttachments(params, engine.ctx.get('weapons'));
 
-  // Capture tooling is not part of the normal game path; it owns its own telemetry rAF.
-  const shotApi = capture
-    ? (await import('./dev/shots.ts')).installShotApi(engine, { capture: true, lockstep })
-    : null;
+  const pump = capture ? (await import('./dev/shots.ts')).installShotApi(engine) : null;
 
   // Warm native variants before starting gameplay; see src/core/prewarm.ts.
-  // Diagnostics can opt out explicitly with ?prewarm=0.
   window.__STARTUP__.stage('Preparing graphics…');
-  const warmup =
-    params.get('prewarm') === '0'
-      ? { ok: false as const, reason: 'disabled by ?prewarm=0' }
-      : await prewarm(engine);
+  const warmup = await prewarm(engine);
   // Publish the same report on failure too; readiness remains strictly gated below.
   window.__PREWARM__ = warmup;
-  if (!warmup.ok && params.get('prewarm') !== '0' && !engine.error)
+  if (!warmup.ok && !engine.error)
     engine.fail('boot', 'prewarm', new Error('Native material warmup failed; reload required'));
   if (engine.error) throw new Error(engine.error.message);
   console.info('[boot] prewarm', warmup);
@@ -169,8 +164,8 @@ async function bootSession(map: PlayableMap): Promise<void> {
   // The capture handshake is a frame COUNT: lockstep pumps exactly three
   // frames, independent of how long boot/warmup took in wall-clock time.
   const BOOT_FRAMES = 3;
-  if (lockstep && shotApi) {
-    await shotApi.pump(BOOT_FRAMES);
+  if (pump) {
+    await pump(BOOT_FRAMES);
     window.__READY__ = true;
   } else {
     const readyProbe = (): void => {
@@ -186,8 +181,6 @@ async function bootSession(map: PlayableMap): Promise<void> {
 async function disposeSession(): Promise<void> {
   const engine = currentEngine;
   if (!engine) return;
-  const { sensitivity, fov, invertY, firingShake, worldScale } = engine.config;
-  preferences = { sensitivity, fov, invertY, firingShake, worldScale };
   currentEngine = null;
   delete window.__ENGINE__;
   delete window.__PREWARM__;

@@ -3,6 +3,7 @@ import { Container, Graphics, Text } from 'pixi.js';
 import { clamp01 } from '../core/math.ts';
 import { CARD, PPD, STRIP_W } from './compass.ts';
 import type { Compass } from './compass.ts';
+import { HUD_ACCENT } from './pixi-type.ts';
 
 const TICK_STEP = 15;
 const fade = (x: number): number => clamp01(Math.min(x, STRIP_W - x) / (STRIP_W * 0.16));
@@ -62,7 +63,7 @@ export class PixiCompass {
       this.pings.push(ping);
       this.stage.addChild(ping);
     }
-    this.stage.addChild(new Graphics().poly([230.5, 12.5, 239.5, 12.5, 235, 18]).fill(0xffb02a));
+    this.stage.addChild(new Graphics().poly([230.5, 12.5, 239.5, 12.5, 235, 18]).fill(HUD_ACCENT));
   }
 
   update(model: Compass): boolean {

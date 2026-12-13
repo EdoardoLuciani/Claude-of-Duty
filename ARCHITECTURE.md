@@ -71,13 +71,18 @@ from their implementations, not handwritten consumer APIs. `Engine.add()` and
 `registry.add(id, instance)` check the ID/instance pairing against that map.
 
 The Start menu selects a map from `src/core/playable-maps.ts` before the engine
-initializes. The entry's session mode sets `config.mode`; read mode differences from
+initializes. Its Settings dialog and the pause menu share `src/ui/settings.ts`; before a
+session it edits saved preferences and volumes, which the next boot loads. The entry's session mode sets `config.mode`; read mode differences from
 `SESSION_MODE_POLICY` (Survival systems, starting credits, fixed clock), never from
 the mode name. Map-specific behavior follows the loaded manifest's markers. The
 exporter validates the manifest against the selected map. Each entry creates an
 independent session; returning from Pause tears down its engine, input, renderer
-and HUD, releases its browser input locks and exits session-requested fullscreen before exposing the map choices again. Look sensitivity, field of view, invert Y,
-and firing shake carry across map changes in the same document, independent of gameplay state.
+and HUD, releases its browser input locks and exits session-requested fullscreen before exposing the map choices again. Menu settings persist in local storage
+(`src/core/preferences.ts`, volumes in `src/audio/settings.ts`), independent of gameplay
+state; captures ignore them and take their preset from `?q=`. With no saved
+preset, boot waits for `suggestQuality()` (adapter vendor/architecture) and saves its
+suggestion as if the player had chosen it; Reset Graphics returns to that suggestion.
+Only settings the player changes are saved, one volume at a time, so the rest follow later defaults.
 The selected map's Start handoff
 can show a short orientation. Maps with a catalog night hour offer a Day or Night preview:
 the briefing sets the sky and refreshes the manifest practicals while gameplay is suspended.
@@ -368,7 +373,7 @@ linear light colour is normal-incidence illuminance. World practicals are author
 and normalize the linear colour to unit Rec.709 Y. Inverse-square falloff uses metres
 and Three's finite range attenuation. Bulbs and streetlights use physical fixture intensities. Their visible lenses remain authored: the shared street diffuser is not a measured emitter, and its apparent area changes with view direction. No lens factor feeds back into illumination. For a neutral Lambert card with linear reflectance ρ and zero
 specular, incident lux = π × unexposed world-beauty luminance (linear Rec.709 Y) ×
-`SCENE_LUX` / ρ. In a dev lockstep capture, call `await window.__MEASURE_LUX__({
+`SCENE_LUX` / ρ. In a capture (`?capture=1`), call `await window.__MEASURE_LUX__({
 position: [x, y, z] })` after applying a shot.
 Leave free space immediately in front of the card for the measuring camera.
 
@@ -410,7 +415,9 @@ textures and canvas. Gameplay snapshots/events are the authority; controllers ow
 prompts, progress, banners and status priority, and presenters redraw only changed
 visible values. HUD initialization failure goes to the native reload dialog; the
 game never starts without a HUD. Start/error controls, menus, shop and game-over
-are native DOM. Details: [docs/hud.md](docs/hud.md).
+are native DOM; their colours, fonts and shapes come from the `--ui-*` theme tokens
+on `:root` in `index.html`. Their fonts are Latin subsets bundled in `public/fonts/`
+(SIL OFL, licenses alongside), so every OS and browser renders the same type. Details: [docs/hud.md](docs/hud.md).
 
 ## Models
 
@@ -664,7 +671,7 @@ graph; render warms world/view through the actual graph.
   keep Three's synchronous creation.
 - One failure-safe cleanup restores visibility, ranges/counts, shadow schedules,
   camera layers/projection, MRT/lighting/context, scene overrides and clear/target state. Failure
-  is terminal except with diagnostic `?prewarm=0`.
+  is terminal.
 - Weapons await deferred models and reveal hidden parts and a temporary ammo
   visual. Calls before viewmodel readiness reject.
 - AI temporary meshes borrow real geometry and cast/receive shadows; cleanup

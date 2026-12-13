@@ -16,7 +16,6 @@ const documentStub = {
 };
 const nativeWindow: {
   __READY__: boolean;
-  __LOCKSTEP__?: boolean;
   __PUMP__?: (frames?: number) => Promise<number>;
   __ENGINE__?: { ctx: { get(): object } };
   __NATIVE_BUILD_OBSERVER__?: ReturnType<typeof trackNodeBuilders>;
@@ -193,7 +192,6 @@ try {
       return this.clip.duration;
     },
   };
-  nativeWindow.__LOCKSTEP__ = true;
   nativeWindow.__ENGINE__!.ctx.get = (): object => ({ activeId: 'mcx', viewmodel: vm });
   const deltas = [1 / 30, 1 / 90, 1 / 45];
   nativeWindow.__PUMP__ = async (count = 1): Promise<number> => {

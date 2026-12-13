@@ -82,7 +82,7 @@ try {
       );
       return { position: [h.px, h.py, h.pz], normal: [h.nx, h.ny, h.nz] };
     });
-    await page.goto(`http://127.0.0.1:${port}/?capture=1&lockstep=1&map=${map}`);
+    await page.goto(`http://127.0.0.1:${port}/?capture=1&map=${map}`);
     await waitForGame(page);
     const lights: IncidentLight[] = [],
       measured: number[][] = [];

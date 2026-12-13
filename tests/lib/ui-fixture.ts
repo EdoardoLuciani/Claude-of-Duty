@@ -203,6 +203,30 @@ export function deleteGlobal(key: string): void {
   assert(Reflect.deleteProperty(globalThis, key));
 }
 
+/** In-memory localStorage until `restore()`; `blocked` makes access throw like a sandboxed page. */
+export function memoryStorage(): { items: Map<string, string>; blocked: boolean; restore(): void } {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const storage = {
+    items: new Map<string, string>(),
+    blocked: false,
+    restore(): void {
+      if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
+      else deleteGlobal('localStorage');
+    },
+  };
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    get(): Pick<Storage, 'getItem' | 'setItem'> {
+      if (storage.blocked) throw new Error('blocked storage');
+      return {
+        getItem: (key: string): string | null => storage.items.get(key) ?? null,
+        setItem: (key: string, value: string): void => void storage.items.set(key, value),
+      };
+    },
+  });
+  return storage;
+}
+
 /** Exercise retained presenters without initializing a GPU or bypassing class state. */
 export function createRetainedHud(): PixiHud {
   // The production factory requires a device; construct the actual private class for CPU tests.

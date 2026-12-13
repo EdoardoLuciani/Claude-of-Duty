@@ -108,13 +108,10 @@ try {
       const id = ATTACHMENTS[slot];
       if (id !== null) attachmentQuery += `&${attachmentParam(slot)}=${encodeURIComponent(id)}`;
     }
-    await page.goto(
-      `http://127.0.0.1:${PORT}/?capture=1&lockstep=1&shot=${encodeURIComponent(SHOT)}${mapQuery}${attachmentQuery}`,
-      {
-        waitUntil: 'domcontentloaded',
-        timeout: TIMEOUT,
-      }
-    );
+    await page.goto(`http://127.0.0.1:${PORT}/?capture=1${mapQuery}${attachmentQuery}`, {
+      waitUntil: 'domcontentloaded',
+      timeout: TIMEOUT,
+    });
     await page.waitForFunction('window.__READY__ === true', null, { timeout: TIMEOUT });
     if (args.weapon || SLOTS.some((slot): boolean => ATTACHMENTS[slot] !== null))
       await page.evaluate(

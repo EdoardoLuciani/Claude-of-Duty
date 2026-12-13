@@ -35,8 +35,11 @@ function createElement(tag: string): HTMLElement {
     style: fixture<CSSStyleDeclaration>({}),
     textContent: '',
     onclick: null,
+    onpointerover: null,
     setAttribute(): void {},
     append(): void {},
+    prepend(): void {},
+    addEventListener(): void {},
     focus(): void {},
     remove(): void {},
   };
@@ -64,6 +67,12 @@ function createElement(tag: string): HTMLElement {
       break;
     case 'h1':
       node = fixture<HTMLHeadingElement>(members);
+      break;
+    case 'span':
+    case 'kbd':
+    case 'a':
+    case 'nav':
+      node = fixture<HTMLElement>(members);
       break;
     default:
       throw new Error(`Unexpected test element: ${tag}`);

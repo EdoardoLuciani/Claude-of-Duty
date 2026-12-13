@@ -27,7 +27,8 @@ changing the optic, muzzle device, or light/laser module.
 ## How to play
 
 Use an up-to-date desktop browser and device with **WebGPU** support. No installation is needed.
-Choose **Survival** or **Training Grounds** from the Start menu. Once the level loads, click
+Choose **Survival** or **Training Grounds** from the Start menu, or open **Settings** there to set
+graphics, controls and volume before you play. Once the level loads, click
 **Start** to capture your mouse. If capture is denied, click **Retry Start**. The **Start** and
 **Resume** buttons also request fullscreen with keyboard lock where supported; fullscreen is not
 required to play.
@@ -44,9 +45,9 @@ field radio equipped, press **Enter** to request the selected strike. Grenades a
 wound or kill you here just as in Survival; after a lethal hit, choose **New Game** to return to the
 firing line.
 
-Use **Esc → Return to Start Menu** to choose another session without reloading. Look sensitivity,
-field of view, invert Y, firing shake, and world resolution carry over; range builds and charges never carry over to
-Survival.
+Use **Esc → Quit to Menu** to choose another session without reloading. Range builds and
+charges never carry over to Survival. Settings and volumes are saved in your browser and apply to every
+session. On your first visit the graphics preset is suggested from your GPU family.
 
 | Controls                  | Action                                  |
 | ------------------------- | --------------------------------------- |

@@ -5,8 +5,7 @@ and commands. Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing a subsyste
 
 ## Workflow
 
-- Keep one change per branch. Use conventional commits, push, and open a PR
-  against **develop**.
+- Use conventional commits, push, and open a PR against **develop**.
 - For visual changes, attach before/after screenshots with `gh pr create --attach`
   (also supported by `gh pr edit` and `gh pr comment`).
 - Prefer the smallest direct implementation; avoid speculative abstractions and
@@ -25,8 +24,7 @@ and commands. Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing a subsyste
 ## Code and assets
 
 - Use checked `.ts` for first-party runtime, test, tool, and world-authoring modules.
-- No new runtime dependencies without approval. Approved: `three`, pinned `pixi.js`
-  for the HUD, and pinned `@recast-navigation/core` for offline-baked navigation.
+- No new dependencies. If one would fit, suggest it to the user instead of adding it.
   Keep runtime assets and WASM local; do not add runtime network dependencies.
 - Avoid hot-path allocations and keep draw calls and state changes low. For weapon
   changes, consider both definitions and animation/handling in `src/weapons/`.
