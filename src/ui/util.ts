@@ -17,20 +17,6 @@ export function hudScale(w: number, h: number): number {
   return clamp(Math.min(w / 1920, h / 1080), 0.25, 2.4);
 }
 
-/** Local condensed font stacks: Avenir Next Condensed for body, DIN Condensed for
- * display numerals, with Arial Narrow / Helvetica Neue fallbacks. No webfonts.
- */
-export const FONT_STACK =
-  '"Avenir Next Condensed","DIN Alternate","Roboto Condensed","Arial Narrow",' +
-  '"Helvetica Neue",Inter,system-ui,-apple-system,sans-serif';
-
-/** Display face: the ammo count, banners, the menu title. */
-export const FONT_DISPLAY =
-  '"DIN Condensed","Avenir Next Condensed","Oswald","Arial Narrow",' +
-  '"Helvetica Neue",Impact,system-ui,sans-serif';
-
-export const FONT_MONO = '"SF Mono",ui-monospace,"Roboto Mono",Menlo,monospace';
-
 type CachedElement = Element & {
   style: CSSStyleDeclaration;
   _owText?: string;

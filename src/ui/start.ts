@@ -138,7 +138,20 @@ export class StartMenu {
     github.href = REPO_URL;
     github.target = '_blank';
     github.rel = 'noopener';
+    const modes = el('div', 'start-modes');
+    modes.append(firstChoice, ...otherChoices);
+    const footer = el('div', 'start-footer');
+    footer.append(
+      this.settingsButton,
+      el(
+        'p',
+        'start-requirements',
+        null,
+        'Free in your browser · Desktop with WebGPU, mouse and keyboard'
+      )
+    );
     this.panel.append(
+      el('p', 'start-eyebrow', null, 'First-person survival shooter'),
       el('p', 'start-tagline', null, 'The streets are quiet. They won’t stay that way.'),
       el(
         'p',
@@ -146,15 +159,8 @@ export class StartMenu {
         null,
         'Scout the market district, then hold out as enemy waves grow larger. Spend what you earn on supplies, weapons and attachments between waves.'
       ),
-      firstChoice,
-      ...otherChoices,
-      this.settingsButton,
-      el(
-        'p',
-        'start-requirements',
-        null,
-        'Free in your browser · Desktop with WebGPU, mouse and keyboard'
-      ),
+      modes,
+      footer,
       github
     );
   }
@@ -186,7 +192,7 @@ export class StartMenu {
 export class StartGate {
   private panel: HTMLDialogElement;
   private status = document.createElement('p');
-  private button = startButton('Start', (): void => this.requestControl());
+  private button = startButton('Start', (): void => this.requestControl(), 'start-primary');
   private waiting = true;
   private ended = false;
   private capture: MouseCapture;
@@ -205,7 +211,7 @@ export class StartGate {
     this.panel = startDialog('run-start', map.label);
     this.status.setAttribute('role', 'status');
     this.status.setAttribute('aria-live', 'polite');
-    this.status.style.cssText = 'margin:1.25rem 0;color:#aabdc3';
+    this.status.className = 'run-start-status';
     this.panel.append(this.status);
     if (map.timeChoices) this.addTimeChoice(map.timeChoices);
     this.panel.append(this.button);

@@ -71,6 +71,9 @@ function createElement(tag: string): HTMLElement {
     case 'a':
       node = fixture<HTMLAnchorElement>(members);
       break;
+    case 'div':
+      node = fixture<HTMLDivElement>(members);
+      break;
     default:
       throw new Error(`Unexpected test element: ${tag}`);
   }
