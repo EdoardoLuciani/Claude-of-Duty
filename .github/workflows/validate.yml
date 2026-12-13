@@ -22,9 +22,7 @@ jobs:
       # The exporter's own freshness hash: a hit is exactly a world that needs no rebuild.
       - name: Hash world sources
         id: world-source
-        run: |
-          hash=$(bun -e 'import { worldSourceHash } from "./tools/worldgen/source-hash.ts"; console.log(worldSourceHash("."))')
-          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+        run: echo "hash=$(bun tools/worldgen/source-hash.ts)" >> "$GITHUB_OUTPUT"
       # Main never saves: releases are far apart and cannot read develop's caches, so their
       # entries only evict others. PRs save the world (~25 MB) and any changed traces, so later
       # pushes to the same PR skip the rebuild; the large asset bundle stays develop-only.
@@ -33,7 +31,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: public/models/world
-          key: world-v2-${{ steps.world-source.outputs.hash }}
+          key: world-${{ steps.world-source.outputs.hash }}
       # The sky-transfer traces dominate a world rebuild and only change with world geometry.
       # They are saved under a content key, so unchanged traces never add a cache entry.
       # An exact world hit skips the rebuild, so the traces are not needed.

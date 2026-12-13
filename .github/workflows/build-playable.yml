@@ -13,6 +13,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: write # delete the asset bundle a develop build superseded
 
 jobs:
   build:
@@ -70,9 +71,8 @@ jobs:
           printf '%s\n' "$RUNNER_TEMP/asset-tools/blender-${BLENDER_VERSION}-linux-x64" \
             "$RUNNER_TEMP/asset-tools" >> "$GITHUB_PATH"
       # Only develop saves this ~370 MB bundle (see Validate for the cache rules). The key is a
-      # hash of the step stamps, so it changes exactly when a step rebuilt. The world exclusion
-      # does not reach inside `public/models`, so the bundle carries a possibly stale world;
-      # the exporter's hash check and the exact world cache below decide whether it is reused.
+      # hash of the step stamps, so it changes exactly when a step rebuilt. `public/models/*`
+      # lists each folder, so the world exclusion applies (a bare `public/models` would pack it).
       - name: Restore generated assets
         id: assets
         uses: actions/cache/restore@v6
@@ -81,22 +81,20 @@ jobs:
             .cache/assets/*.sha256
             .cache/assets/*.hash
             .cache/blender
-            public/models
+            public/models/*
             !public/models/world
           key: assets-v1-ubuntu24-${{ runner.arch }}-blender${{ env.BLENDER_VERSION }}-gltfpack${{ env.GLTFPACK_VERSION }}-bun${{ steps.bun.outputs.bun-version }}-restore
           restore-keys: assets-v1-ubuntu24-${{ runner.arch }}-blender${{ env.BLENDER_VERSION }}-gltfpack${{ env.GLTFPACK_VERSION }}-bun${{ steps.bun.outputs.bun-version }}-
       # Validate saves the sky-transfer traces; both jobs save the world, whichever finishes first.
       - name: Hash world sources
         id: world-source
-        run: |
-          hash=$(bun -e 'import { worldSourceHash } from "./tools/worldgen/source-hash.ts"; console.log(worldSourceHash("."))')
-          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+        run: echo "hash=$(bun tools/worldgen/source-hash.ts)" >> "$GITHUB_OUTPUT"
       - name: Restore generated world
         id: world
         uses: actions/cache/restore@v6
         with:
           path: public/models/world
-          key: world-v2-${{ steps.world-source.outputs.hash }}
+          key: world-${{ steps.world-source.outputs.hash }}
       - name: Restore sky-transfer traces
         if: steps.world.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v6
@@ -122,6 +120,7 @@ jobs:
           path: public/models/world
           key: ${{ steps.world.outputs.cache-primary-key }}
       - name: Save generated assets
+        id: save-assets
         if: >-
           github.ref == 'refs/heads/develop' &&
           !endsWith(steps.assets.outputs.cache-matched-key, hashFiles('.cache/assets/*.sha256', '.cache/assets/*.hash'))
@@ -129,6 +128,14 @@ jobs:
         with:
           path: *generated-assets
           key: assets-v1-ubuntu24-${{ runner.arch }}-blender${{ env.BLENDER_VERSION }}-gltfpack${{ env.GLTFPACK_VERSION }}-bun${{ steps.bun.outputs.bun-version }}-${{ hashFiles('.cache/assets/*.sha256', '.cache/assets/*.hash') }}
+      # Each bundle is ~370 MB and the new one replaces it, so drop the old one now
+      # instead of letting it evict smaller caches.
+      - name: Delete superseded asset bundle
+        if: steps.save-assets.outcome == 'success' && steps.assets.outputs.cache-matched-key != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD_KEY: ${{ steps.assets.outputs.cache-matched-key }}
+        run: gh cache delete "$OLD_KEY" --repo "$GITHUB_REPOSITORY"
       - name: Upload playable artifact
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7
