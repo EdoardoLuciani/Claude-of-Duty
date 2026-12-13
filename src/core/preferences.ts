@@ -13,6 +13,7 @@ export type Preferences = Pick<
 
 const STORAGE_KEY = 'ow:preferences:v1';
 const NUMBERS = ['worldScale', 'sensitivity', 'fov', 'firingShake'] as const;
+const KEYS = ['quality', 'invertY', ...NUMBERS] as const;
 
 /** Missing, malformed or retired entries are left out, so config defaults apply. */
 export function loadPreferences(): Partial<Preferences> {
@@ -33,12 +34,23 @@ export function loadPreferences(): Partial<Preferences> {
   return prefs;
 }
 
-export function savePreferences(source: Preferences): void {
-  const { quality, worldScale, sensitivity, fov, invertY, firingShake } = source;
-  const prefs: Preferences = { quality, worldScale, sensitivity, fov, invertY, firingShake };
+/** Merges the given settings into the saved ones; other fields of `changes` are ignored. */
+export function savePreferences(changes: Partial<Preferences>): void {
+  const prefs: Record<string, unknown> = loadPreferences();
+  for (const key of KEYS) if (changes[key] !== undefined) prefs[key] = changes[key];
   try {
     globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
   } catch {
     /* storage blocked: settings last for this page */
   }
+}
+
+/** First visit: save a preset suggested for this GPU unless the player has chosen one,
+ * including while the suggestion was pending. */
+export async function rememberSuggestedQuality(
+  suggest: () => Promise<Preferences['quality'] | null>
+): Promise<void> {
+  if (loadPreferences().quality) return;
+  const quality = await suggest();
+  if (quality && !loadPreferences().quality) savePreferences({ quality });
 }
