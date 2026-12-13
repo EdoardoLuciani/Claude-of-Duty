@@ -1,42 +1,41 @@
 # Claude of Duty
 
-![Claude of Duty start menu over a painted night view of the market street](docs/screenshots/start-menu.webp)
+**The streets are quiet. They won't stay that way.**
 
-<p align="center"><b>The streets are quiet. They won't stay that way.</b></p>
+**[▶ Play free in your browser](https://claudeofduty.dev/)**: no download, no account.
 
-<p align="center"><a href="https://claudeofduty.dev/"><b>▶ Play free in your browser</b></a> · no download, no account</p>
+![Four enemy soldiers in cover down a sunlit market street, seen over a holo-sighted rifle](docs/screenshots/firefight.webp)
 
-Claude of Duty is a tactical first-person survival shooter that runs entirely in your browser.
-Scout a sun-baked market district, dig in, and hold out against enemy squads that grow larger
-with each wave. The sun sets as you fight. Survive into the night and the streets go dark
-except for streetlights and your weapon light.
+A tactical first-person survival shooter that runs entirely in your browser. Scout a
+sun-baked market district, dig in, and hold out against squads that grow with every wave.
+The sun sets while you fight. Survive into the night and the streets go dark, apart from
+streetlights, muzzle flashes and whatever you light yourself.
 
-![First-person view down a sunlit market street as an enemy soldier takes cover behind sandbags](docs/screenshots/firefight.webp)
+| Night falls, grenades don't care                                                                                                | Clear rooms by the beam of your weapon light                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| ![A grenade fireball lighting up the market street at night](docs/screenshots/night-grenade.webp)                               | ![A rifle-mounted light throwing a beam across a dark doorway at night](docs/screenshots/weapon-light.webp) |
+| **Kit out every gun**                                                                                                           | **Reach out at long range**                                                                                 |
+| ![An MCX with ACOG, suppressor, angled grip and light combo held up for inspection at sunset](docs/screenshots/mcx-kitted.webp) | ![The view through a sniper scope down the market at dusk](docs/screenshots/scope.webp)                     |
+| **Golden hour on the market**                                                                                                   | **Nothing in the dark is friendly**                                                                         |
+| ![The market street at sunset with long shadows](docs/screenshots/sunset.webp)                                                  | ![A dark interior lit only by a weapon light](docs/screenshots/night-interior.webp)                         |
 
-## Why you'll keep playing
+## What's in the box
 
 - **Enemies that fight as a team.** Squads share contact reports, peek from cover, call out
   reloads and grenades, and send a flanker around you while the rest keep you pinned.
 - **Gunplay with weight.** Rounds have travel time and punch through thin cover. Recoil, sway
   and aim speed change with every part you fit. Spent cases fly, impacts kick up dust and
   sparks, and bodies fall as ragdolls.
-- **Build your loadout between waves.** Earn credits from kills and intel caches, then spend
-  them in the Supply Market. Pick from seven weapons, from the P320 sidearm and M-590 shotgun
-  to the EVOLYS-7.62 light machine gun and the AX-338 sniper rifle. Fit optics, suppressors,
-  muzzle brakes, foregrips and light/laser modules, and preview every build in 3D with stats
-  side by side before you pay.
+- **Seven weapons, endless builds.** Earn credits from kills and intel caches and spend them
+  between waves. Pick from the P320, M-590 shotgun, M4A1, MCX VIRTUS, SIG MPX, EVOLYS-7.62
+  LMG and AX-338 sniper. Then add optics, suppressors, brakes, foregrips, lasers and weapon
+  lights, and inspect every build in 3D before you pay.
 - **Call in the big one.** Pick up the field radio and order a carpet-bombing run on the
   street ahead. Then hope you're not standing under it.
 - **Move like a soldier.** Sprint, slide, vault, climb ladders, lean around corners and go
   prone. Bandage wounds mid-fight and buy armour plates between waves.
-- **A living battlefield.** A physically based sky, volumetric light and fog, and a clock
-  that runs from late afternoon into night. Recorded weapon audio echoes off the walls and is muffled by them.
-
-| Last light                                                                                      | After dark                                                                                            |
-| ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| ![The market street at sunset with long shadows and warm light](docs/screenshots/sunset.webp)   | ![The market street at night lit by sodium streetlights](docs/screenshots/night.webp)                 |
-| **Danger close**                                                                                | **Every shot leaves a mark**                                                                          |
-| ![Dust and smoke rising over the market after a bombing run](docs/screenshots/bombing-run.webp) | ![Fresh bullet holes and dust on a plaster wall beside a market stall](docs/screenshots/impacts.webp) |
+- **Light that behaves.** A physically based sky, volumetric fog and a clock that runs from
+  late afternoon into night. Recorded weapon audio echoes off the walls and is muffled by them.
 
 ## Two ways to play
 
