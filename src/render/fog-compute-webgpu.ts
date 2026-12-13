@@ -32,7 +32,7 @@ const SKY_DEPTH = 1e9;
 
 /** Native compute passes scheduled by the render graph. The shadowed march runs at
  * half world resolution; a display-resolution pass keeps the exact analytic transmittance and
- * upsamples inscatter with depth-aware weights. Publish the full-resolution storage
+ * upsamples inscatter with depth-aware weights. Publish the display-resolution storage
  * texture directly so haze does not materialize an extra identity RTT. */
 export function createFogCompute(
   fog: FogBuilder,
@@ -152,13 +152,12 @@ export function createFogCompute(
         sum.addAssign(sample.rgb.mul(w));
         weight.addAssign(w);
       }
-      const inscatter = sum.div(max(weight, 1e-6));
       const color = fog({
         ...inputs,
         color: texelColor ?? inputs.color,
         depth: pixelDepth,
         uv: coordinate.div(size),
-        inscatter,
+        inscatter: sum.div(max(weight, 1e-6)),
       });
       textureStore(output, globalId.xy, vec4(color, 1));
     });

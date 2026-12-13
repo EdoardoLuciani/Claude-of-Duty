@@ -99,9 +99,10 @@ fn hermiteDeriv(t: f32) -> vec4f {
   let t2 = t * t;
   return vec4f(6.0 * t2 - 6.0 * t, 3.0 * t2 - 4.0 * t + 1.0, -6.0 * t2 + 6.0 * t, 3.0 * t2 - 2.0 * t);
 }
-fn resampleJet(hist: texture_2d<f32>, gradHist: texture_2d<u32>, hpos: vec2f,
-  dstMax: vec2i) -> JetSample {
-  let p = hpos - vec2f(0.5);
+fn resampleJet(hist: texture_2d<f32>, gradHist: texture_2d<u32>, prev: vec2f) -> JetSample {
+  let dim = vec2i(textureDimensions(hist));
+  let dstMax = dim - vec2i(1);
+  let p = prev * vec2f(dim) - vec2f(0.5);
   let b = vec2i(floor(p));
   let f = fract(p);
 
@@ -190,10 +191,9 @@ const forwardResidual = wgslFn(
   `fn forwardResidual(inPixel: vec2u, beauty: texture_2d<f32>, guide: texture_2d<f32>,
     motion: texture_2d<f32>, hist: texture_2d<f32>, gradHist: texture_2d<u32>,
     dims: vec4f, phase: vec4f, skyToPrev: mat4x4f) -> vec4f {
-  if (phase.w == 0.0) { return vec4f(0.0, 0.0, 0.0, -1.0); }
   let inIdx = vec2i(inPixel);
   let c = textureLoad(beauty, inIdx, 0).rgb;
-  if (hdrWeight(luma(c)) >= 1.0) { return vec4f(0.0, 0.0, 0.0, -1.0); }
+  if (phase.w == 0.0 || hdrWeight(luma(c)) >= 1.0) { return vec4f(0.0, 0.0, 0.0, -1.0); }
 
   let uvIn = (vec2f(inIdx) + 0.5 + phase.xy) / dims.xy;
   let ray = skyToPrev * vec4f(uvIn * vec2f(2, -2) + vec2f(-1, 1), 1, 1);
@@ -207,9 +207,7 @@ const forwardResidual = wgslFn(
   let b = textureLoad(beauty, min(inIdx + vec2i(0, 1), last), 0).rgb;
   let lo = min(c, min(min(l, r), min(t, b)));
   let hi = max(c, max(max(l, r), max(t, b)));
-  let dstDim = vec2i(textureDimensions(hist));
-  let dstMax = dstDim - vec2i(1);
-  let hIn = resampleJet(hist, gradHist, prev * vec2f(dstDim), dstMax).rgb * phase.z;
+  let hIn = resampleJet(hist, gradHist, prev).rgb * phase.z;
   let res = c - hIn;
   let padIn = vec3f(0.002) + (hi - lo) * 0.08;
   let locusErr = relErr(max(abs(res) - padIn, vec3f(0.0)), min(c, hIn), 0.02);
@@ -303,17 +301,9 @@ const resolve = wgslFn(
   let loY = luma(lo);
   let hiY = luma(hi);
 
-  if (phase.w == 0.0) {
-    return seed(beauty, linear, p, invIn, lo, hi, z);
-  }
-
   // A resolved edge already matched history at prev.
-  if (prev.x < 0.0) {
-    prev = reproject(motion, at, uv, z, ray);
-    if (prev.x < 0.0) {
-      return seed(beauty, linear, p, invIn, lo, hi, z);
-    }
-  }
+  if (prev.x < 0.0 && phase.w > 0.0) { prev = reproject(motion, at, uv, z, ray); }
+  if (prev.x < 0.0) { return seed(beauty, linear, p, invIn, lo, hi, z); }
 
   let hpos = prev * dstSize;
   let hIdx = clamp(vec2i(hpos), vec2i(0), dstMax);
@@ -375,7 +365,7 @@ const resolve = wgslFn(
     gPrev = unpack2x16float(textureLoad(gradHist, hIdx, 0).x);
   } else {
     if (hdrGuard < 1.0) {
-      let moved = resampleJet(hist, gradHist, hpos, dstMax);
+      let moved = resampleJet(hist, gradHist, prev);
       h = moved.rgb;
       gPrev = moved.grad;
     }
@@ -393,10 +383,10 @@ const resolve = wgslFn(
   let oldMass = surfaceMass(point.a);
   let pad = (0.002 + min(c, hi - lo) * 0.08) * (oldMass / 15.0);
   let rect1x = clamp(h, max(vec3f(0.0), lo - pad), hi + pad);
-  let agree1x = 1.0 - clamp(relErr(abs(h - rect1x), rect1x, 0.02), 0.0, 1.0);
+  let agree1x = 1.0 - saturate(relErr(abs(h - rect1x), rect1x, 0.02));
 
   // 2x2 depth-gated adjoint back-projection of the low-res forward residuals.
-  // Compact-support SR kernel (cutoff at 1 display px) avoids cross-pixel bleed
+  // Gaussian SR kernel (~0.05 at 1 display px) limits cross-pixel bleed
   // at native 100% while seamlessly combining same-surface sub-native samples;
   // off-centre, a bilinear term tracks lighting drift (Pass 1 rejects HDR emitters).
   let wDisp = srWeight(-delta * invScale);
@@ -431,8 +421,7 @@ const resolve = wgslFn(
   let wMove = min(wSum, 1.0);
   let resMove = select(vec3f(0.0), resSum / wSum, hasRes);
   let locusErr = select(1.0, errSum / wSum, hasRes);
-  let hY = luma(h);
-  let trailExcess = (1.0 - still) * smoothstep(2.0, 4.0, hY / max(hiY, 0.01));
+  let trailExcess = (1.0 - still) * smoothstep(2.0, 4.0, luma(h) / max(hiY, 0.01));
   // No residual: locusErr = 1 zeroes locusAgree.
   let locusAgree = (1.0 - smoothstep(0.20, 0.50, locusErr)) * (1.0 - trailExcess) * (1.0 - a2 * aMove);
   let agreeJet = max(agree1x, locusAgree);
@@ -457,12 +446,14 @@ const resolve = wgslFn(
         hMax = max(hMax, n2);
       }
     }
-    let hDiff = (hMax - hMin) * phase.z;
+    hMin *= phase.z;
+    hMax *= phase.z;
+    let hDiff = hMax - hMin;
     let hasEdge = smoothstep(0.35, 0.85, maxc(hDiff) / max(maxc(abs(c - h)), 0.0001));
     let hPad = vec3f(0.002) + hDiff * 0.08;
-    let cRect = clamp(c, max(vec3f(0.0), hMin * phase.z - hPad), hMax * phase.z + hPad);
+    let cRect = clamp(c, max(vec3f(0.0), hMin - hPad), hMax + hPad);
     let cBase = min(c, cRect) + select(vec3f(0.0), hDiff * 0.5, edgeCell);
-    histAgree = (1.0 - clamp(relErr(abs(c - cRect), cBase, 0.005), 0.0, 1.0)) * hasEdge;
+    histAgree = (1.0 - saturate(relErr(abs(c - cRect), cBase, 0.005))) * hasEdge;
   }
   let stillTrust = still * jetW * histAgree;
   let agreement = mix(agreeJet, agree1x, hdrGuard);
@@ -496,7 +487,7 @@ const resolve = wgslFn(
   *jet = pack2x16float(gOut);
 
   let u = fract(f32(((pixel.x * 73u) ^ (pixel.y * 151u)) & 255u) / 256.0 + phase.y + 0.5);
-  return vec4f(historyRound(result, u), packSurface(zOut, confidence + select(0.0, 1.0, u < massHit)));
+  return vec4f(historyRound(result, u), packSurface(zOut, confidence + f32(u < massHit)));
 }`,
   [metadata, resample]
 );

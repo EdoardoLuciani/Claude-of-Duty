@@ -125,8 +125,6 @@ export function createWorldViewPipeline(
   let requestedScale = 1,
     scale = 1,
     resolveFrame = -1;
-  let lastWidth = 0,
-    lastHeight = 0;
   const intermediates: Array<{ dispose(): void }> = [];
   const asTexture = (node: Node<'vec3'> | Node<'vec4'>): Node<'vec4'> => {
     const result = convertToTexture(node);
@@ -143,7 +141,6 @@ export function createWorldViewPipeline(
     depthTexture: prePass.renderTarget.depthTexture,
     autoClearDepth: false,
   });
-  // Keep clip-space positions invariant across the unlit and lit GPU pipelines.
   const worldFootprint = uniform(1)
     .setGroup(renderGroup)
     .onRenderUpdate(({ renderer: r }): number => {
@@ -152,6 +149,7 @@ export function createWorldViewPipeline(
       const target = r!.getRenderTarget();
       return target === worldPass.renderTarget || target === prePass.renderTarget ? scale : 1;
     });
+  // Keep clip-space positions invariant across the unlit and lit GPU pipelines.
   const guides = taa ? { invariant: true, worldFootprint } : { invariant: true };
   prePass.contextNode = context(guides);
   worldPass.contextNode = context({ ...guides, getOutput: packHdr });
@@ -357,28 +355,24 @@ export function createWorldViewPipeline(
       }
       if (temporal) resolveFrame = renderer.info.frame;
       renderer.getDrawingBufferSize(clusterSize);
-      glare?.setSize(clusterSize.x, clusterSize.y, camera.projectionMatrix.elements[5]);
       const w = clusterSize.x,
         h = clusterSize.y;
+      glare?.setSize(w, h, camera.projectionMatrix.elements[5]);
       const nextScale = Math.max(requestedScale, 1 / Math.max(1, w), 1 / Math.max(1, h));
-      if (nextScale !== scale || w !== lastWidth || h !== lastHeight) {
-        if (nextScale !== scale) {
-          scale = nextScale;
-          prePass.setResolutionScale(scale);
-          worldPass.setResolutionScale(scale);
-          if (aoPass) aoPass.resolutionScale = 0.5 * scale;
-          aoBlur?.setScale(scale);
-        }
-        // Size before jitter, cluster binding lookup and the first fog dispatch.
-        prePass.setSize(w, h);
-        worldPass.setSize(w, h);
-        const { width, height } = worldPass.renderTarget;
-        worldLights.setSize(width, height);
-        fogPass?.setSize(w, h, width, height);
-        lastWidth = w;
-        lastHeight = h;
+      if (nextScale !== scale) {
+        scale = nextScale;
+        prePass.setResolutionScale(scale);
+        worldPass.setResolutionScale(scale);
+        if (aoPass) aoPass.resolutionScale = 0.5 * scale;
+        aoBlur?.setScale(scale);
       }
+      // Size before jitter, cluster binding lookup and the first fog dispatch;
+      // every setSize below is a no-op when nothing changed.
+      prePass.setSize(w, h);
+      worldPass.setSize(w, h);
       const { width, height } = worldPass.renderTarget;
+      worldLights.setSize(width, height);
+      fogPass?.setSize(w, h, width, height);
       if (!temporal) {
         pipeline.render();
         return;

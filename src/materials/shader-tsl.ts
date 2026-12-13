@@ -722,14 +722,7 @@ export function createSurfaceNodeMaterial(
         : p.localSpace
           ? normalize(transformNormalToView(nP!))
           : normalize(cameraViewMatrix.mul(vec4(nP!, 0)).xyz);
-    return {
-      color,
-      opacity: alb.a,
-      normal,
-      rough,
-      metal: clamp(metalness, 0, 1),
-      ao,
-    };
+    return { color, opacity: alb.a, normal, rough, metal: clamp(metalness, 0, 1), ao };
   })();
   // Three samples colorNode.a for shadow overrides. This RGB graph's implicit
   // alpha is one; don't pull its surface textures/uniforms into the caster.
