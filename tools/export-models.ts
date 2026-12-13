@@ -23,7 +23,7 @@ import { writeAtomic } from './lib/write-atomic.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'public', 'models');
-const HASH_STAMP = join(ROOT, 'node_modules', '.cache', 'claude-of-duty-models.hash');
+const HASH_STAMP = join(ROOT, '.cache', 'assets', 'models.hash');
 
 /* ====================================================================== */
 /*  soldiers                                                              */
