@@ -25,8 +25,10 @@ jobs:
           restore-keys: world-
       # The sky-transfer traces dominate a world rebuild and only change with world geometry.
       # They are saved under a content key, so unchanged traces never add a cache entry.
+      # An exact world hit skips the rebuild, so the traces are not needed.
       - name: Restore sky-transfer traces
         id: sky
+        if: steps.world.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v6
         with:
           path: .cache/sky-transfer/*.trace
@@ -42,7 +44,7 @@ jobs:
       - name: Save sky-transfer traces
         if: >-
           github.event_name == 'push' &&
-          steps.sky.outputs.cache-matched-key != format('sky-transfer-v1-{0}', hashFiles('.cache/sky-transfer/*.trace'))
+          !endsWith(steps.sky.outputs.cache-matched-key, hashFiles('.cache/sky-transfer/*.trace'))
         uses: actions/cache/save@v6
         with:
           path: .cache/sky-transfer/*.trace
