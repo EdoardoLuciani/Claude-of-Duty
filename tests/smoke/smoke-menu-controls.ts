@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 
 import { DEFAULT_BINDINGS, bindingLabels, bindingLabel } from '../../src/core/bindings.ts';
 import type { ActionId } from '../../src/core/bindings.ts';
-import { loadPreferences, savePreferences } from '../../src/core/preferences.ts';
+import {
+  loadPreferences,
+  rememberSuggestedQuality,
+  savePreferences,
+} from '../../src/core/preferences.ts';
 import { CONTROL_SECTIONS } from '../../src/ui/controls.ts';
 import { PauseMenu } from '../../src/ui/menu.ts';
 import { Prompt } from '../../src/ui/prompts.ts';
@@ -101,6 +105,26 @@ try {
     invertY: true,
     firingShake: ctx.config.firingShake,
   });
+  savePreferences({ fov: 90 });
+  assert.equal(loadPreferences().fov, 90, 'partial saves merge');
+  assert.equal(loadPreferences().sensitivity, ctx.config.sensitivity, 'and keep other fields');
+
+  // A GPU suggestion fills only an unset preset, and never one chosen while it was pending.
+  stored.clear();
+  await rememberSuggestedQuality(async (): Promise<'low'> => 'low');
+  assert.deepEqual(loadPreferences(), { quality: 'low' }, 'no other defaults are frozen');
+  await rememberSuggestedQuality(async (): Promise<'medium'> => 'medium');
+  assert.equal(loadPreferences().quality, 'low');
+  stored.clear();
+  await rememberSuggestedQuality(async (): Promise<'low'> => {
+    savePreferences({ quality: 'ultra' });
+    return 'low';
+  });
+  assert.equal(loadPreferences().quality, 'ultra');
+  stored.clear();
+  await rememberSuggestedQuality(async (): Promise<null> => null);
+  assert.deepEqual(loadPreferences(), {}, 'no adapter, nothing saved');
+
   menu.setQuality(ctx.config.quality === 'ultra' ? 'low' : 'ultra');
   assert.equal(loadPreferences().quality, ctx.config.quality === 'ultra' ? 'low' : 'ultra');
   assert.deepEqual(navigations, ['https://game.test/?map=x'], 'URL overrides cannot undo it');

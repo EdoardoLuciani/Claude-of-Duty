@@ -1,5 +1,6 @@
 import { Renderer, WebGPUBackend, StandardNodeLibrary } from 'three/webgpu';
 
+import type { RuntimeConfig } from '../core/config.ts';
 import { errorMessage } from '../core/guards.ts';
 
 /**
@@ -42,6 +43,23 @@ export async function createWebGpuRenderer(
     throw new Error(`WebGPU initialization failed: ${errorMessage(error)}`, { cause: error });
   }
   return renderer;
+}
+
+/** A starting preset from what WebGPU reveals, which is the GPU family, not its speed.
+ * Integrated Intel, phone-class and software adapters start on Low and Apple on Medium;
+ * everything else, including AMD APUs that report the same architectures as discrete
+ * cards, keeps High. Null when there is no adapter to judge.
+ */
+export async function suggestQuality(): Promise<RuntimeConfig['quality'] | null> {
+  const adapter = await (globalThis.navigator as Partial<Navigator>).gpu
+    ?.requestAdapter({ powerPreference: 'high-performance' })
+    .catch((): null => null);
+  if (!adapter) return null;
+  const { vendor, architecture, isFallbackAdapter } = adapter.info;
+  if (isFallbackAdapter || ['qualcomm', 'arm', 'imagination'].includes(vendor)) return 'low';
+  // Arc discrete cards report xe-hpg / xe2-hpg; every other Intel GPU is integrated.
+  if (vendor === 'intel') return architecture.includes('hpg') ? 'high' : 'low';
+  return vendor === 'apple' ? 'medium' : 'high';
 }
 
 /** Create native render pipelines asynchronously while `draw` runs, then await

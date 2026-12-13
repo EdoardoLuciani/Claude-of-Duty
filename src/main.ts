@@ -8,7 +8,7 @@ import { clamp } from './core/math.ts';
 import { ModelSystem } from './core/models.ts';
 import { DEFAULT_PLAYABLE_MAP, PLAYABLE_MAPS, SESSION_MODE_POLICY } from './core/playable-maps.ts';
 import type { PlayableMap } from './core/playable-maps.ts';
-import { loadPreferences } from './core/preferences.ts';
+import { loadPreferences, rememberSuggestedQuality } from './core/preferences.ts';
 import { prewarm } from './core/prewarm.ts';
 import { applyDebugAttachments } from './dev/attachments.ts';
 import { FxSystem } from './fx/index.ts';
@@ -21,6 +21,7 @@ import { PlayerSystem } from './player/index.ts';
 import { RadioSystem } from './radio/index.ts';
 import { RangeSystem } from './range/index.ts';
 import { RenderSystem } from './render/index-webgpu.ts';
+import { suggestQuality } from './render/webgpu-device.ts';
 import { SkySystem } from './sky/index.ts';
 import { UiSystem } from './ui/index.ts';
 import { StartMenu } from './ui/start.ts';
@@ -43,6 +44,8 @@ const capture = params.get('capture') === '1';
 const lockstep = capture && params.get('lockstep') === '1';
 
 const quality = params.get('q');
+// Saved like a player's choice, so menus show it and later visits skip detection.
+const suggestion = capture ? null : rememberSuggestedQuality(suggestQuality);
 const worldScale = params.get('worldScale');
 let currentEngine: Engine | null = null;
 let transition: Promise<void> | null = null;
@@ -88,6 +91,7 @@ async function bootSession(map: PlayableMap): Promise<void> {
   window.__STARTUP__.stage('Loading world…');
   const canvas = document.getElementById('game');
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Missing game canvas');
+  await suggestion;
   // URL parameters override saved menu settings; captures ignore saved settings.
   const saved = capture ? {} : loadPreferences();
   const config = createConfig({
