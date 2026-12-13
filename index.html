@@ -38,37 +38,34 @@
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
       body { font-family: var(--ui-font); -webkit-font-smoothing: antialiased; }
-      #startup { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; color: var(--ui-ink); text-align: center; padding: 2rem; }
-      #startup[hidden] { display: none; }
-      #startup > div, #run-start { background: var(--ui-panel); border: 1px solid var(--ui-line); }
-      #startup > div { padding: 2.5rem 3rem; }
-      .startup-title { font: 700 clamp(1.4rem, 6vw, 3.2rem)/1.1 var(--ui-font-display); text-transform: uppercase; letter-spacing: .18em; }
-      .startup-subtitle { margin-top: .6rem; color: var(--ui-accent); font: 600 .7rem var(--ui-font-mono); letter-spacing: .32em; }
-      #startup-status { margin-top: 2.5rem; font-size: .95rem; line-height: 1.6; }
-      .startup-dots { display: flex; justify-content: center; gap: .6rem; margin-top: 1rem; color: var(--ui-accent); }
-      .startup-dots span { animation: startup-pulse 1.8s ease-in-out infinite; }
-      .startup-dots span:nth-child(2) { animation-delay: .2s; }
-      .startup-dots span:nth-child(3) { animation-delay: .4s; }
-      @keyframes startup-pulse { 0%, 100% { opacity: .3; } 50% { opacity: .9; } }
-      @media (prefers-reduced-motion: reduce) { .startup-dots span { animation: none; } }
-      #startup[data-failed] .startup-dots { display: none; }
-      #startup-detail { max-width: 40rem; margin-top: 1rem; color: var(--ui-muted); overflow-wrap: anywhere; white-space: pre-wrap; font-size: .85rem; line-height: 1.5; }
-      #startup-reload { margin-top: 1.5rem; padding: .7rem 1.2rem; border: 1px solid var(--ui-accent); background: var(--ui-accent); color: var(--ui-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
-      #startup-reload:focus-visible { outline: 2px solid var(--ui-ink); outline-offset: 4px; }
-
-      /* Landing page: a full-screen title over the key art; no world or GPU session behind it. */
-      #start-menu::backdrop, #startup { background: var(--ui-bg) url('images/last-light.webp') center / cover; }
-      #start-menu[open] { display: flex; }
-      #start-menu {
+      /* Landing page and loading screen share one layout: the title lockup over the key art,
+         left-aligned and vertically centred, so the title stays put between them. */
+      #start-menu, #startup {
         flex-direction: column; justify-content: safe center; align-items: flex-start;
         width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; overflow: auto;
         padding: clamp(4.5rem, 9vh, 6rem) clamp(1.5rem, 6vw, 6.5rem) clamp(1.5rem, 6vh, 4rem);
         color: var(--ui-ink); font: 16px/1.5 var(--ui-font);
-        background:
+        --scrim:
           linear-gradient(90deg, color-mix(in srgb, var(--ui-bg) 85%, transparent) 0%, color-mix(in srgb, var(--ui-bg) 45%, transparent) 38%, transparent 65%),
           linear-gradient(0deg, color-mix(in srgb, var(--ui-bg) 80%, transparent) 0%, transparent 45%);
+        background: var(--scrim);
       }
-      #start-menu-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .3em; font: 700 clamp(2.6rem, 5.4vw, 4.8rem)/.92 var(--ui-font-display); letter-spacing: .03em; text-transform: uppercase; text-shadow: 0 .15em .6em rgb(0 0 0 / .45); }
+      #start-menu::backdrop { background: var(--ui-bg) url('images/last-light.webp') center / cover; }
+      #start-menu[open] { display: flex; }
+      #startup { position: fixed; inset: 0; z-index: 10000; display: flex; background: var(--scrim), var(--ui-bg) url('images/last-light.webp') center / cover; }
+      #startup[hidden] { display: none; }
+      /* As tall as the Start menu's entries and controls, so both titles sit at the same height. */
+      .startup-body { width: min(22rem, 100%); min-height: 13.7rem; padding-top: 2rem; }
+      #startup-status { color: var(--ui-ink-2); font: 600 .8rem/1.4 var(--ui-font); letter-spacing: .14em; text-transform: uppercase; }
+      .startup-bar { position: relative; overflow: hidden; height: 2px; margin-top: .7rem; background: color-mix(in srgb, var(--ui-ink) 15%, transparent); }
+      .startup-bar::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 40%; background: var(--ui-accent); animation: startup-sweep 1.4s ease-in-out infinite; }
+      @keyframes startup-sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+      @media (prefers-reduced-motion: reduce) { .startup-bar::after { animation: none; width: 100%; opacity: .5; } }
+      #startup[data-failed] .startup-bar { display: none; }
+      #startup-detail { max-width: 40rem; margin-top: 1rem; color: var(--ui-muted); overflow-wrap: anywhere; white-space: pre-wrap; font-size: .85rem; line-height: 1.5; }
+      #startup-reload { margin-top: 1.5rem; padding: .7rem 1.2rem; border: 1px solid var(--ui-accent); background: var(--ui-accent); color: var(--ui-accent-ink); font: inherit; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; cursor: pointer; }
+      #startup-reload:focus-visible { outline: 2px solid var(--ui-ink); outline-offset: 4px; }
+      #start-menu-title, #startup-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .3em; font: 700 clamp(2.6rem, 5.4vw, 4.8rem)/.92 var(--ui-font-display); letter-spacing: .03em; text-transform: uppercase; text-shadow: 0 .15em .6em rgb(0 0 0 / .45); }
       .start-modes { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; margin-top: 2rem; }
       .start-button { color: var(--ui-ink); text-transform: uppercase; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
       .start-button:focus-visible, .start-github:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 3px; }
@@ -94,7 +91,7 @@
       .start-title-sub::after { margin-left: .3em; }
 
       /* Run briefing: rendered over the live world while it is suspended. */
-      #run-start { margin: auto; width: min(28rem, calc(100vw - 3rem)); padding: 2.5rem; text-align: center; color: var(--ui-ink); box-shadow: inset 0 3px 0 var(--ui-accent); font: 16px/1.6 var(--ui-font); }
+      #run-start { background: var(--ui-panel); border: 1px solid var(--ui-line); margin: auto; width: min(28rem, calc(100vw - 3rem)); padding: 2.5rem; text-align: center; color: var(--ui-ink); box-shadow: inset 0 3px 0 var(--ui-accent); font: 16px/1.6 var(--ui-font); }
       #run-start-title { font: 700 1.9rem/1.1 var(--ui-font-display); letter-spacing: .1em; text-transform: uppercase; }
       .run-start-status { margin: 1.25rem 0; color: var(--ui-muted); }
       .start-primary { width: 100%; padding: .85rem 1rem; border: 1px solid var(--ui-accent); background: var(--ui-accent); color: var(--ui-accent-ink); font: 700 .9rem/1.2 var(--ui-font); letter-spacing: .12em; }
@@ -111,13 +108,13 @@
     <canvas id="game"></canvas>
     <div id="ui"></div>
     <div id="startup" aria-labelledby="startup-title">
-      <div>
-        <h1 id="startup-title" class="startup-title">Claude of Duty</h1>
-        <p class="startup-subtitle">TACTICAL SHOOTER</p>
+      <h1 id="startup-title"
+        ><span class="start-title-claude">Claude</span>
+        <span class="start-title-sub">of Duty</span></h1
+      >
+      <div class="startup-body">
         <p id="startup-status" role="status" aria-live="polite" aria-atomic="true">Initializing…</p>
-        <div class="startup-dots" aria-hidden="true"
-          ><span>•</span><span>•</span><span>•</span></div
-        >
+        <div class="startup-bar" aria-hidden="true"></div>
         <p id="startup-detail" hidden></p>
         <button id="startup-reload" type="button" hidden>Reload game</button>
       </div>
