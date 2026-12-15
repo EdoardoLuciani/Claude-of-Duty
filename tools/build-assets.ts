@@ -4,7 +4,7 @@
  * Blender and gltfpack are needed only when a Blender step is stale.
  * OW_SKIP_ASSETS=1 (`bun run build:ci`) skips Blender/model assets, but builds the world.
  *
- * Player arms run first, then the bandage, which re-saves player-arms.blend.
+ * Player arms run first, then the bandage, which re-saves player-arms.blend, then the arms cook.
  * Every weapon loads that blend, so arm changes rebuild all weapons. Then weapons,
  * independent attachments, interaction props, the spent hull and soldiers share one bounded pool.
  * The Bun stages (procedural textures, soldier staging, world generation) keep their own caches.
@@ -79,14 +79,17 @@ const bun = (...args: string[]): [string, ...string[]] => [process.execPath, ...
 const ARMS: AssetStep = {
   id: 'arms',
   inputs: ['tools/blender/player_arms'],
+  salt: [JSON.stringify(MODEL_COOKS.arms), ...modelCookBaseFlags('arms'), GLTFPACK_VERSION],
   outputs: [
     '.cache/blender/player/arms/player-arms.blend',
+    '.cache/blender/player/arms/arms.glb',
     'public/models/player/arms.glb',
     'public/models/player/bandage.glb',
   ],
   commands: [
     blender('tools/blender/player_arms/build.py'),
     blender('tools/blender/player_arms/bandage.py'),
+    bun('build/models.ts', 'arms'),
   ],
 };
 
@@ -288,7 +291,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       await pool([
         ...Object.keys(MODEL_COOKS)
           .filter(isModelId)
-          .filter((id): boolean => !Object.hasOwn(STANDALONE_BUILDS, id))
+          .filter((id): boolean => id !== 'arms' && !Object.hasOwn(STANDALONE_BUILDS, id))
           .map((id): AssetStep => cookStep(id, [armsHash])),
         ...Object.keys(STANDALONE_BUILDS)
           .filter(isModelId)

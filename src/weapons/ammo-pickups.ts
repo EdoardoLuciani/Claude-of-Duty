@@ -15,6 +15,7 @@ import { loadWeaponGLTF } from './asset-loader.ts';
 import { ammoPack } from './defs.ts';
 import type { WeaponSystem } from './index.ts';
 
+export const AMMO_PICKUP_URL = 'models/props/ammo-pickup.runtime.glb';
 const PICKUP_RADIUS = 2.05;
 const HOLD_TIME = 0.45;
 const MAX_PICKUPS = 32;
@@ -84,7 +85,7 @@ export class AmmoPickups {
     owner: AmmoOwner,
     renderer: Pick<Renderer, 'hasFeature'>
   ): Promise<AmmoPickups> {
-    const { scene } = await loadWeaponGLTF(renderer, 'models/props/ammo-pickup.runtime.glb');
+    const { scene } = await loadWeaponGLTF(renderer, AMMO_PICKUP_URL);
     const mesh = scene.children.at(0);
     mesh?.updateMatrix();
     if (

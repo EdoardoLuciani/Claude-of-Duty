@@ -1075,8 +1075,8 @@ export class Viewmodel {
   }
 
   /** Load shared skins before adding weapons and their calibrated hand poses. */
-  async loadArms(): Promise<void> {
-    this.armAsset = await loadArmAsset();
+  async loadArms(renderer: Parameters<typeof loadArmAsset>[0]): Promise<void> {
+    this.armAsset = await loadArmAsset(renderer);
     this.armR.attachAsset(this.armAsset);
     this.armL.attachAsset(this.armAsset);
     Object.assign(this.armR.poses, BANDAGE_POSES);

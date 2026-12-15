@@ -12,6 +12,7 @@ import { convertWeaponScene, type WeaponSceneMaterials } from './asset-material.
 
 /** Handheld radio. Origin at the grip; +Y up the body, screen on +Z. */
 
+export const RADIO_URL = 'models/player/field-radio.runtime.glb';
 const SCREEN_W = 256;
 const SCREEN_H = 128;
 /** Sunlight-readable handheld backlight, 1000 cd/m² in scene units, as on current rugged radios and phones. */
@@ -77,7 +78,7 @@ export async function loadRadio(renderer: Parameters<typeof loadWeaponGLTF>[0]):
   setScreen(count: number, cursor: number): void;
   dispose(): void;
 }> {
-  const { scene } = await loadWeaponGLTF(renderer, 'models/player/field-radio.runtime.glb');
+  const { scene } = await loadWeaponGLTF(renderer, RADIO_URL);
   const geometries = new Set<THREE.BufferGeometry>();
   scene.traverse((object): void => {
     if (isMesh(object)) geometries.add(object.geometry);

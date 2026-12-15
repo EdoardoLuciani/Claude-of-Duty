@@ -51,6 +51,13 @@ const attachment = (
   flags,
 });
 export const MODEL_COOKS = {
+  // tools/build-assets.ts cooks this in its arms step, before the weapons that load the blend.
+  arms: {
+    directory: '.cache/blender/player/arms',
+    source: 'arms.glb',
+    output: 'public/models/player/arms.glb',
+    flags: [],
+  },
   intel_case: {
     directory: '.cache/blender/props/intel-case',
     source: 'intel-case.glb',

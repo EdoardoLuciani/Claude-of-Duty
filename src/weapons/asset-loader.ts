@@ -12,6 +12,18 @@ interface LoaderSession {
   disposal: Promise<void> | null;
 }
 const sessions = new WeakMap<FeatureRenderer, LoaderSession>();
+const prefetched = new Map<string, Promise<Response>>();
+
+/** Start downloads before the weapon system's turn in boot; each URL's next load claims its
+ * response. Low priority leaves the bandwidth to the world files the earlier systems await. */
+export function prefetchWeaponGLTFs(urls: readonly string[]): void {
+  for (const url of urls) {
+    if (prefetched.has(url)) continue;
+    const response = fetch(url, { priority: 'low' });
+    response.catch((): void => {});
+    prefetched.set(url, response);
+  }
+}
 
 function sessionFor(renderer: FeatureRenderer): LoaderSession {
   return sessions.getOrInsertComputed(renderer, createSession);
@@ -62,7 +74,9 @@ function createSession(renderer: FeatureRenderer): LoaderSession {
  */
 export function loadWeaponGLTF(renderer: FeatureRenderer, url: string): Promise<GLTF> {
   const session = sessionFor(renderer);
-  const download = fetch(url, { signal: session.abort.signal }).then(
+  const early = prefetched.get(url);
+  prefetched.delete(url);
+  const download = (early ?? fetch(url, { signal: session.abort.signal })).then(
     async (response): Promise<ArrayBuffer> => {
       if (!response.ok) throw new Error(`[weapons] failed to load ${url}: HTTP ${response.status}`);
       return response.arrayBuffer();

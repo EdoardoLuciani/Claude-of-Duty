@@ -99,6 +99,11 @@ export type AttachmentAssets = Partial<
   Record<OpticId, OpticModel> & Record<RailId | MuzzleModel | ForegripId, RigidAttachmentModel>
 >;
 
+const attachmentUrl = (id: string): string => `models/attachments/${id}.runtime.glb`;
+export const ATTACHMENT_URLS = [...OPTIC_IDS, ...RAIL_IDS, ...FOREGRIP_IDS, ...MUZZLE_MODELS].map(
+  attachmentUrl
+);
+
 /** Load every attachment in parallel; a failure only makes that attachment unavailable. */
 export async function loadAttachments(
   renderer: Pick<Renderer, 'hasFeature'>
@@ -109,7 +114,7 @@ export async function loadAttachments(
     make: (gltf: GLTF) => Required<AttachmentAssets>[K]
   ): Promise<void> => {
     try {
-      assets[id] = make(await loadWeaponGLTF(renderer, `models/attachments/${id}.runtime.glb`));
+      assets[id] = make(await loadWeaponGLTF(renderer, attachmentUrl(id)));
     } catch (err: unknown) {
       console.error(`[weapons] ${id} attachment load failed`, err);
     }

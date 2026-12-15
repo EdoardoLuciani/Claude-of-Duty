@@ -24,6 +24,8 @@ const SPECS: { [K in WeaponId]: AuthoredWeaponSpec<K> } = {
   shotgun: M590,
 };
 
+export const WEAPON_URLS = Object.values(SPECS).map((spec): string => spec.url);
+
 /** Gameplay and preview mount the same required authored assets. */
 export async function loadWeapon(
   id: string,
