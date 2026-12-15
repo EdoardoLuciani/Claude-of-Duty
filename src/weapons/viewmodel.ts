@@ -1451,8 +1451,7 @@ export class Viewmodel {
     this.dotCore.scale.setScalar(
       s * viewTan * Math.max(angularR, (optic.minDotPixels ?? 0) / height)
     );
-    this.dotCore.material.opacity =
-      (alpha * (optic.dotOpacity ?? 1)) / Math.max(1, this.ctx.get('render')?.cameraGain ?? 1);
+    this.dotCore.material.opacity = alpha * (optic.dotOpacity ?? 1);
     this.reticleRing.visible = optic.ringMoa !== undefined;
     this.reticleRing.scale.setScalar(ringRadius);
   }
