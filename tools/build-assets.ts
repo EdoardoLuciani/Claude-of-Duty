@@ -4,8 +4,8 @@
  * Blender and gltfpack are needed only when a Blender step is stale.
  * OW_SKIP_ASSETS=1 (`bun run build:ci`) skips Blender/model assets, but builds the world.
  *
- * Player arms run first, then the bandage, which re-saves player-arms.blend.
- * Every weapon loads that blend, so arm changes rebuild all weapons. Then the arms cook, weapons,
+ * Player arms run first, then the bandage, which re-saves player-arms.blend, then the arms cook.
+ * Every weapon loads that blend, so arm changes rebuild all weapons. Then weapons,
  * independent attachments, interaction props, the spent hull and soldiers share one bounded pool.
  * The Bun stages (procedural textures, soldier staging, world generation) keep their own caches.
  *
@@ -76,20 +76,6 @@ const blender = (script: string, ...args: string[]): [string, ...string[]] => [
 ];
 const bun = (...args: string[]): [string, ...string[]] => [process.execPath, ...args];
 
-const ARMS: AssetStep = {
-  id: 'arms',
-  inputs: ['tools/blender/player_arms'],
-  outputs: [
-    '.cache/blender/player/arms/player-arms.blend',
-    '.cache/blender/player/arms/arms.glb',
-    'public/models/player/bandage.glb',
-  ],
-  commands: [
-    blender('tools/blender/player_arms/build.py'),
-    blender('tools/blender/player_arms/bandage.py'),
-  ],
-};
-
 /** Output-affecting settings of one MODEL_COOKS entry, so one profile edit rebuilds one model. */
 const cookSalt = (id: ModelId): string[] => [
   JSON.stringify(MODEL_COOKS[id]),
@@ -97,14 +83,25 @@ const cookSalt = (id: ModelId): string[] => [
   GLTFPACK_VERSION,
 ];
 
-/** The arms' own cook; weapons hash the arms Blender step only, not these settings. */
-const armsCookStep = (armsHash: string): AssetStep => ({
-  id: 'arms-cook',
-  inputs: [],
-  salt: [armsHash, ...cookSalt('arms')],
-  outputs: [MODEL_COOKS.arms.output],
-  commands: [bun('build/models.ts', 'arms')],
-});
+const ARMS: AssetStep = {
+  id: 'arms',
+  inputs: ['tools/blender/player_arms'],
+  salt: cookSalt('arms'),
+  outputs: [
+    '.cache/blender/player/arms/player-arms.blend',
+    '.cache/blender/player/arms/arms.glb',
+    MODEL_COOKS.arms.output,
+    'public/models/player/bandage.glb',
+  ],
+  commands: [
+    blender('tools/blender/player_arms/build.py'),
+    blender('tools/blender/player_arms/bandage.py'),
+    bun('build/models.ts', 'arms'),
+  ],
+};
+
+/** MODEL_COOKS entries cooked by their own step before the pool, not by cookStep. */
+const OWN_STEPS: Partial<Record<ModelId, AssetStep>> = { arms: ARMS };
 
 const SOLDIER_STEP: AssetStep = {
   id: 'soldiers',
@@ -297,9 +294,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       await pool([
         ...Object.keys(MODEL_COOKS)
           .filter(isModelId)
-          .filter((id): boolean => id !== 'arms' && !Object.hasOwn(STANDALONE_BUILDS, id))
+          .filter(
+            (id): boolean => !Object.hasOwn(OWN_STEPS, id) && !Object.hasOwn(STANDALONE_BUILDS, id)
+          )
           .map((id): AssetStep => cookStep(id, [armsHash])),
-        armsCookStep(armsHash),
         ...Object.keys(STANDALONE_BUILDS)
           .filter(isModelId)
           .map((id): AssetStep => cookStep(id, [])),
