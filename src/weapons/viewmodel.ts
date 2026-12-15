@@ -7,6 +7,7 @@ import type { EngineSystems } from '../core/context.ts';
 import { Spring, TAU, clamp, clamp01, damp, lerp, smootherstep } from '../core/math.ts';
 import { isMesh } from '../core/three-guards.ts';
 import { MASK } from '../physics/surfaces.ts';
+import { displayReferred } from '../render/pre-gain.ts';
 import { loadArmAsset } from './arm-asset.ts';
 import { FOREGRIP_IDS, perSlot, type AttachmentConfig } from './attachment-rules.ts';
 import {
@@ -93,6 +94,16 @@ export function viewRayToWorld(
   direction.transformDirection(camera.matrixWorld);
 }
 
+/** Whether `object` is drawn in the view pass. A scope hides the gun; its sockets then keep
+ * their true eye-relative geometry, outside the magnified view, instead of the FOV remap.
+ * The start gate hides the whole view scene until after this frame's pose; that is not a
+ * hidden gun, so the walk stops below the scene. */
+function drawnInView(object: THREE.Object3D): boolean {
+  for (let o: THREE.Object3D | null = object; o && !(o instanceof THREE.Scene); o = o.parent)
+    if (!o.visible) return false;
+  return true;
+}
+
 const _toLens = new THREE.Vector3();
 
 /** Sample a mounted emitter's lens and -Z axis in world framing, after the final viewmodel
@@ -108,7 +119,7 @@ export function sampleMountedEmitter(
   emitter.updateWorldMatrix(true, false);
   origin.setFromMatrixPosition(emitter.matrixWorld);
   direction.set(0, 0, -1).transformDirection(emitter.matrixWorld);
-  viewRayToWorld(camera, viewCamera, direction, origin);
+  if (drawnInView(emitter)) viewRayToWorld(camera, viewCamera, direction, origin);
   _toLens.subVectors(origin, camera.position);
   return !physics.raycastAny(camera.position, _toLens, _toLens.length(), MASK.WORLD);
 }
@@ -297,7 +308,6 @@ export class Viewmodel {
     uAlpha: UniformNode<'float', number>;
     uAspect: UniformNode<'float', number>;
     uChevron: UniformNode<'float', number>;
-    uReticleGain: UniformNode<'float', number>;
     uMradScale: UniformNode<'float', number>;
   };
   declare rng: import('../core/rng.ts').Rng;
@@ -487,7 +497,10 @@ export class Viewmodel {
       toneMapped: false,
     });
     maskMat.vertexNode = TSL.vec4(TSL.positionLocal.xy, 0, 1);
-    maskMat.colorNode = TSL.mix(TSL.vec3(0), TSL.vec3(0.02, 0.02, 0.018), maskRim.mul(0.35));
+    // Display-referred like the chevron: night camera gain would otherwise light the rim white.
+    maskMat.colorNode = TSL.mix(TSL.vec3(0), TSL.vec3(0.1, 0.1, 0.09), maskRim.mul(0.35)).mul(
+      displayReferred
+    );
     // Sniper only: a defined aperture with restrained inner lens shadow. Keep
     // the existing MCX mask, color and transition completely unchanged.
     const sniperRadius = SNIPER_RETICLE.apertureRadius;
@@ -512,7 +525,6 @@ export class Viewmodel {
     const retU = (this.reticleUniforms = {
       uAlpha: TSL.uniform(1),
       uChevron: TSL.uniform(0),
-      uReticleGain: TSL.uniform(1),
       uAspect: TSL.uniform(16 / 9),
       uMradScale: TSL.uniform(sniperMradScale(20)),
     });
@@ -551,7 +563,7 @@ export class Viewmodel {
       toneMapped: false,
     });
     reticleMat.vertexNode = TSL.vec4(TSL.positionLocal.xy.mul(useChevron.select(0.55, 1)), 0, 1);
-    reticleMat.colorNode = useChevron.select(chevronCol.mul(retU.uReticleGain), TSL.vec3(0));
+    reticleMat.colorNode = useChevron.select(chevronCol.mul(displayReferred), TSL.vec3(0));
     reticleMat.opacityNode = useChevron.select(chevronAlpha, milAlpha);
     const milMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), reticleMat);
     milMesh.frustumCulled = false;
@@ -1063,13 +1075,14 @@ export class Viewmodel {
   }
 
   /** Load shared skins before adding weapons and their calibrated hand poses. */
-  async loadArms(): Promise<void> {
-    this.armAsset = await loadArmAsset();
+  async loadArms(renderer: Parameters<typeof loadArmAsset>[0]): Promise<void> {
+    const [arms, bandage] = await Promise.all([loadArmAsset(renderer), loadBandage()]);
+    this.armAsset = arms;
     this.armR.attachAsset(this.armAsset);
     this.armL.attachAsset(this.armAsset);
     Object.assign(this.armR.poses, BANDAGE_POSES);
     Object.assign(this.armL.poses, BANDAGE_POSES);
-    this.bandageAsset = await loadBandage();
+    this.bandageAsset = bandage;
     this.armR.hand.add(this.bandageAsset.roll);
     this.armL.forePivot.add(this.bandageAsset.wrap, this.bandageAsset.tail);
   }
@@ -1438,8 +1451,7 @@ export class Viewmodel {
     this.dotCore.scale.setScalar(
       s * viewTan * Math.max(angularR, (optic.minDotPixels ?? 0) / height)
     );
-    this.dotCore.material.opacity =
-      (alpha * (optic.dotOpacity ?? 1)) / Math.max(1, this.ctx.get('render')?.cameraGain ?? 1);
+    this.dotCore.material.opacity = alpha * (optic.dotOpacity ?? 1);
     this.reticleRing.visible = optic.ringMoa !== undefined;
     this.reticleRing.scale.setScalar(ringRadius);
   }
@@ -1463,8 +1475,6 @@ export class Viewmodel {
     mask.uSniper.value = optic?.reticle === 'p4fl' ? 1 : 0;
     const reticle = this.reticleUniforms;
     reticle.uAlpha.value = smootherstep(0.88, 0.99, ads);
-    if (this.scopeOverlay.visible && optic?.reticle === 'chevron')
-      reticle.uReticleGain.value = 1 / Math.max(1, this.ctx.get('render')?.cameraGain ?? 1);
     reticle.uChevron.value = optic?.reticle === 'chevron' ? 1 : 0;
     reticle.uAspect.value = this.ctx.viewCamera.aspect;
     reticle.uMradScale.value = sniperMradScale(this.ctx.camera.fov, this.ctx.camera.zoom);
@@ -1505,7 +1515,8 @@ export class Viewmodel {
     if (!w) return;
     w.ejectionSocket.getWorldPosition(position);
     direction.copy(w.ejectDir).transformDirection(w.model.root.matrixWorld);
-    viewRayToWorld(this.ctx.camera, this.ctx.viewCamera, direction, position);
+    if (drawnInView(w.ejectionSocket))
+      viewRayToWorld(this.ctx.camera, this.ctx.viewCamera, direction, position);
   }
 
   /** Bore direction in world space. */

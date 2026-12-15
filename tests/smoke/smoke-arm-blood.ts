@@ -10,6 +10,7 @@ import { EventBus } from '../../src/core/registry.ts';
 import { Health } from '../../src/player/health.ts';
 import { loadArmAsset } from '../../src/weapons/arm-asset.ts';
 import { createArmBlood, addArmBloodCoordinates } from '../../src/weapons/arm-blood.ts';
+import { disposeWeaponLoader } from '../../src/weapons/asset-loader.ts';
 import { fixture } from '../lib/fixture.ts';
 import { captureMethod } from '../lib/render-fixture.ts';
 
@@ -23,13 +24,21 @@ invalid.geometry.addGroup(0, 3, 1);
 invalid.skeleton = new THREE.Skeleton([]);
 const scene = new THREE.Group();
 scene.add(invalid);
-const loadAsync = captureMethod(GLTFLoader.prototype, 'loadAsync');
-GLTFLoader.prototype.loadAsync = async (): Promise<GLTF> =>
+const parseAsync = captureMethod(GLTFLoader.prototype, 'parseAsync');
+const fetchArms = globalThis.fetch;
+const renderer = { hasFeature: (): boolean => true };
+globalThis.fetch = Object.assign(
+  (): Promise<Response> => Promise.resolve(new Response(new Uint8Array(1))),
+  { preconnect: fetchArms.preconnect }
+);
+GLTFLoader.prototype.parseAsync = async (): Promise<GLTF> =>
   fixture<GLTF & { then?: undefined }>({ scene }, ['then']);
 try {
-  await assert.rejects(loadArmAsset(), /Player arms: missing group material/);
+  await assert.rejects(loadArmAsset(renderer), /Player arms: missing group material/);
 } finally {
-  GLTFLoader.prototype.loadAsync = loadAsync;
+  await disposeWeaponLoader(renderer);
+  globalThis.fetch = fetchArms;
+  GLTFLoader.prototype.parseAsync = parseAsync;
   invalid.geometry.dispose();
   invalid.skeleton.dispose();
 }

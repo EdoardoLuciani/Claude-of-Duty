@@ -1315,6 +1315,13 @@ for (const blocked of ['disabled', 'frozen', 'dead', 'controls', 'input']) {
   );
   const actual = pixel(position.add(direction), camera);
   assert(expected.sub(viewPixel).normalize().distanceTo(actual.sub(worldPixel).normalize()) < 1e-6);
+
+  // A scope hides the gun, so brass keeps its true eye-relative port instead of
+  // the hidden weapon's screen position inside the magnified view.
+  root.visible = false;
+  Viewmodel.prototype.ejectCase.call(fixture<Viewmodel>({ active, ctx }), position, direction);
+  assert(position.distanceTo(port.getWorldPosition(new THREE.Vector3())) < 1e-9);
+  assert(direction.distanceTo(ejectDir.clone().transformDirection(root.matrixWorld)) < 1e-9);
 }
 
 // Real update() + lateUpdate(): record accepted rounds, fire events and seeds.

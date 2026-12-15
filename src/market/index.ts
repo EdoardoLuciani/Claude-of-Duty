@@ -36,11 +36,6 @@ interface HudItem {
   affordable: boolean;
   action: MarketAction;
 }
-interface HudBuildSlot {
-  slot: keyof AttachmentConfig;
-  cost: number;
-  discarded: string | null;
-}
 interface HudBuild {
   id: WeaponId;
   /** The unconfirmed draft; `current` is the gun's stored build (base when unowned). */
@@ -53,7 +48,6 @@ interface HudBuild {
   available: boolean;
   changed: boolean;
   canConfirm: boolean;
-  slots: HudBuildSlot[];
 }
 interface HudState {
   credits: number;
@@ -199,11 +193,6 @@ export class MarketSystem {
     available: false,
     changed: false,
     canConfirm: false,
-    slots: SLOTS.map((slot): HudBuildSlot => ({
-      slot,
-      cost: 0,
-      discarded: null,
-    })),
   };
   // Preallocated HUD snapshot, pooled like every other subsystem's.
   _hud: HudState = {
@@ -356,15 +345,12 @@ export class MarketSystem {
     if (!h.owned) for (const item of CATALOG) if (item.id === id) h.baseCost = item.cost;
     h.total = h.baseCost;
     h.changed = !h.owned;
-    for (const line of h.slots) {
-      const selected = config[line.slot];
-      const previous = current[line.slot];
-      const changed = selected !== previous;
+    for (const slot of SLOTS) {
+      const selected = config[slot];
+      const changed = selected !== current[slot];
       // New attachments are charged; replaced or removed ones are discarded without refund.
-      line.cost = changed && selected ? ATTACHMENT_OFFERS[selected].cost : 0;
-      line.discarded = changed && previous ? ATTACHMENT_OFFERS[previous].label : null;
       h.changed ||= changed;
-      h.total += line.cost;
+      if (changed && selected) h.total += ATTACHMENT_OFFERS[selected].cost;
     }
     h.available = this.weapons.canConfigure(id, config);
     h.affordable = this.credits >= h.total;

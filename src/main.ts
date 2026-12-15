@@ -25,7 +25,7 @@ import { suggestQuality } from './render/webgpu-device.ts';
 import { SkySystem } from './sky/index.ts';
 import { UiSystem } from './ui/index.ts';
 import { StartMenu } from './ui/start.ts';
-import { WeaponSystem } from './weapons/index.ts';
+import { prefetchWeaponAssets, WeaponSystem } from './weapons/index.ts';
 import { WorldSystem } from './world/index.ts';
 
 declare global {
@@ -140,7 +140,10 @@ async function bootSession(map: PlayableMap): Promise<void> {
   engine.onSystemInit = (id): void => {
     if (id === 'weapons') window.__STARTUP__.stage('Loading weapons and equipment…');
   };
-  await engine.init();
+  const init = engine.init();
+  // Weapons init after the world; download their assets meanwhile, behind the world files.
+  prefetchWeaponAssets();
+  await init;
 
   // Apply debug/capture attachments after assets load and before native material warmup.
   applyDebugAttachments(params, engine.ctx.get('weapons'));
