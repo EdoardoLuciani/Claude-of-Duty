@@ -313,11 +313,7 @@ const CSS = `
 .ow-market-stat-delta.better { color:var(--ok); }
 .ow-market-stat-delta.worse { color:var(--enemy); }
 .ow-market-build-warning { color:var(--accent); font-size:calc(10px * var(--k)); line-height:1.5; }
-.ow-market-build-total, .ow-market-build-after { display:flex; justify-content:space-between; gap:calc(var(--u) * 2); }
-.ow-market-build-total { margin-top:calc(var(--u) * 2); padding-top:calc(var(--u) * 2); border-top:1px solid var(--hair-2); font-size:calc(12px * var(--k)); color:var(--accent); }
-.ow-market-build-after { margin:calc(var(--u) * 1) 0 calc(var(--u) * 1.5); font-size:calc(10px * var(--k)); color:var(--ink-2); }
-.ow-market-build-after b { font-weight:400; color:var(--ink); }
-.ow-market-build-after b.short { color:var(--enemy); }
+.ow-market-build-total { display:flex; justify-content:space-between; gap:calc(var(--u) * 2); margin-top:calc(var(--u) * 2); padding-top:calc(var(--u) * 2); border-top:1px solid var(--hair-2); margin-bottom:calc(var(--u) * 1); font-size:calc(12px * var(--k)); color:var(--accent); }
 .ow-market-build-actions { display:flex; gap:calc(var(--u) * 2); }
 .ow-market-build-actions button { flex:1; margin:0; }
 .ow-market-build-cancel { color:var(--ink-2); background:transparent; border:1px solid var(--hair-2); font:inherit; font-size:calc(10px * var(--k)); cursor:pointer; }
@@ -349,6 +345,7 @@ const CSS = `
   position:absolute; left:100%; top:50%; transform:translateY(-50%); margin-left:calc(var(--u) * 3);
   font-family:var(--fm); font-size:calc(14px * var(--k)); letter-spacing:.06em; color:var(--ink-2); white-space:nowrap;
 }
+.ow-market-cred-after.short { color:var(--enemy); }
 .ow-market-cred b {
   font-family:var(--fd); font-size:calc(28px * var(--k)); font-weight:700; font-style:normal;
   letter-spacing:.08em; color:var(--accent); line-height:1;

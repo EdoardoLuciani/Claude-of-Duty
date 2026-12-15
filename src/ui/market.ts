@@ -69,8 +69,6 @@ export class MarketOverlay {
   quote: {
     baseCost: HTMLElement;
     total: HTMLElement;
-    afterLabel: HTMLElement;
-    after: HTMLElement;
     discardWarning: HTMLElement;
   };
   buildStatus: HTMLElement;
@@ -166,13 +164,10 @@ export class MarketOverlay {
     const discardWarning = el('p', 'ow-market-build-warning', this.buildPanel);
     const total = el('div', 'ow-market-build-total', this.buildPanel);
     el('span', null, total, 'TOTAL');
-    const after = el('div', 'ow-market-build-after', this.buildPanel);
     this.quote = {
       baseCost,
       discardWarning,
       total: el('b', null, total, '0'),
-      afterLabel: el('span', null, after),
-      after: el('b', null, after),
     };
     this.buildStatus = el('p', 'ow-market-inspect-help', this.buildPanel);
     this.buildStatus.setAttribute('role', 'status');
@@ -402,7 +397,7 @@ export class MarketOverlay {
       if (control.row.hidden !== !compatible) control.row.hidden = !compatible;
       if (line.discarded) discarded += `${discarded ? ' · ' : ''}${line.discarded}`;
     }
-    const { baseCost, discardWarning, total, afterLabel, after } = this.quote;
+    const { baseCost, discardWarning, total } = this.quote;
     setText(
       baseCost,
       build.owned ? 'Base weapon · owned' : `Base weapon · ${build.baseCost} credits`
@@ -410,10 +405,6 @@ export class MarketOverlay {
     setText(discardWarning, discarded ? `On confirm, discard ${discarded}. No refund.` : '');
     discardWarning.hidden = !discarded;
     setText(total, `${build.total} CREDITS`);
-    const left = state.credits - build.total;
-    setText(afterLabel, build.affordable ? 'Balance after' : 'Short by');
-    setText(after, Number.isFinite(left) ? `${Math.abs(Math.round(left))} CREDITS` : '∞');
-    setClass(after, 'short', !build.affordable);
     setText(this.confirm, build.owned ? 'APPLY CHANGES' : 'BUY BUILD');
     this.confirm.disabled = this.body.inert || !build.canConfirm;
     setText(
@@ -495,7 +486,9 @@ export class MarketOverlay {
     setStyle(this.creditsLabel, 'filter', this._pulse > 0 ? 'brightness(1.55)' : '');
     setText(this.waveLabel, this.wave > 0 ? `WAVE ${this.wave} CLEARED` : '');
 
-    let hoverCost = 0;
+    // The pending spend: a hovered or focused supply, else the open build.
+    let cost = s.build?.total ?? 0;
+    let affordable = s.build?.affordable ?? true;
     for (let i = 0; i < this.cards.length; i++) {
       const it = s.items.at(i);
       const row = this.cards[i];
@@ -511,11 +504,22 @@ export class MarketOverlay {
       setClass(row.card, 'on', it.action === 'equipped');
       setClass(row.card, 'capped', it.action === 'max');
       setClass(row.card, 'broke', !gun && !it.affordable && it.action !== 'max');
-      if (it.id === this._hoverId && !gun && it.affordable) hoverCost = it.cost;
+      if (it.id === this._hoverId && !gun && it.action === 'buy') {
+        cost = it.cost;
+        affordable = it.affordable;
+      }
     }
-    // Hovering or focusing an affordable supply previews the balance it would leave.
-    const after = hoverCost && Number.isFinite(s.credits) ? creditsText(s.credits - hoverCost) : '';
-    setText(this.creditsAfter, after && `→ ${after}`);
+    // The header previews the balance the pending spend leaves, or the shortfall.
+    const left = s.credits - cost;
+    setText(
+      this.creditsAfter,
+      !cost || !Number.isFinite(left)
+        ? ''
+        : affordable
+          ? `→ ${creditsText(left)}`
+          : `SHORT ${creditsText(-left)}`
+    );
+    setClass(this.creditsAfter, 'short', !affordable);
   }
 
   dispose(): void {
