@@ -19,6 +19,7 @@ interface BuildChoice {
   cost: string;
 }
 interface BuildControl {
+  slot: (typeof SLOTS)[number];
   row: HTMLElement;
   none: HTMLInputElement;
   // Pooled HUD offers: read in place every frame, never looked up.
@@ -69,7 +70,6 @@ export class MarketOverlay {
   quote: {
     baseCost: HTMLElement;
     total: HTMLElement;
-    discardWarning: HTMLElement;
   };
   buildStatus: HTMLElement;
   confirm: HTMLButtonElement;
@@ -147,7 +147,7 @@ export class MarketOverlay {
       for (const offer of this.market.getHudState().attachments)
         if (offer.slot === slot)
           options.push({ offer, ...choice(offer.id, offer.label, String(offer.cost)) });
-      this.buildControls.push({ row, none, options });
+      this.buildControls.push({ slot, row, none, options });
     }
     this.buildPanel.onchange = (e): void =>
       this.edit('selectAttachment', (): void => {
@@ -161,12 +161,10 @@ export class MarketOverlay {
       });
     this.stats = new MarketStats(this.buildPanel);
     const baseCost = el('div', 'ow-market-build-base', this.buildPanel);
-    const discardWarning = el('p', 'ow-market-build-warning', this.buildPanel);
     const total = el('div', 'ow-market-build-total', this.buildPanel);
     el('span', null, total, 'TOTAL');
     this.quote = {
       baseCost,
-      discardWarning,
       total: el('b', null, total, '0'),
     };
     this.buildStatus = el('p', 'ow-market-inspect-help', this.buildPanel);
@@ -376,14 +374,9 @@ export class MarketOverlay {
     this.buildPanel.hidden = !build;
     if (!build) return;
     this.stats.update(build.id, build.current, build.config, build.owned);
-    let discarded = '';
-    for (let i = 0; i < this.buildControls.length; i++) {
-      // Controls and quote lines share SLOTS order.
-      const control = this.buildControls[i];
-      const line = build.slots.at(i);
-      if (!line) continue;
-      const value = build.config[line.slot] ?? '';
-      const fitted = build.current[line.slot];
+    for (const control of this.buildControls) {
+      const value = build.config[control.slot] ?? '';
+      const fitted = build.current[control.slot];
       if (control.none.checked !== !value) control.none.checked = !value;
       let compatible = false;
       for (const { offer, input, chip, price, cost } of control.options) {
@@ -395,15 +388,12 @@ export class MarketOverlay {
       }
       // Slots this weapon cannot mount stay out of the way.
       if (control.row.hidden !== !compatible) control.row.hidden = !compatible;
-      if (line.discarded) discarded += `${discarded ? ' · ' : ''}${line.discarded}`;
     }
-    const { baseCost, discardWarning, total } = this.quote;
+    const { baseCost, total } = this.quote;
     setText(
       baseCost,
       build.owned ? 'Base weapon · owned' : `Base weapon · ${build.baseCost} credits`
     );
-    setText(discardWarning, discarded ? `On confirm, discard ${discarded}. No refund.` : '');
-    discardWarning.hidden = !discarded;
     setText(total, `${build.total} CREDITS`);
     setText(this.confirm, build.owned ? 'APPLY CHANGES' : 'BUY BUILD');
     this.confirm.disabled = this.body.inert || !build.canConfirm;
