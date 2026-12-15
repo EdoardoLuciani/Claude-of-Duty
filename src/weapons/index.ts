@@ -13,8 +13,9 @@ import {
 } from '../core/grenades.ts';
 import { DEG, clamp, lerp, smootherstep } from '../core/math.ts';
 import { Rng } from '../core/rng.ts';
-import { AmmoPickups } from './ammo-pickups.ts';
-import { disposeWeaponLoader } from './asset-loader.ts';
+import { AMMO_PICKUP_URL, AmmoPickups } from './ammo-pickups.ts';
+import { ARMS_URL } from './arm-asset.ts';
+import { disposeWeaponLoader, prefetchWeaponGLTFs } from './asset-loader.ts';
 import {
   BASE_ATTACHMENTS,
   buildDef,
@@ -24,6 +25,7 @@ import {
   type AttachmentConfig,
 } from './attachment-rules.ts';
 import {
+  ATTACHMENT_URLS,
   configureWeaponAttachments,
   hasAttachmentAssets,
   loadAttachments,
@@ -43,13 +45,13 @@ import {
 } from './defs.ts';
 import type { WeaponDef, WeaponId, WeaponMode } from './defs.ts';
 import { WeaponFlashlight } from './flashlight.ts';
-import { loadGrenade, type GrenadeAsset } from './grenade-mesh.ts';
+import { GRENADE_URL, loadGrenade, type GrenadeAsset } from './grenade-mesh.ts';
 import { HandEquipment } from './hand-equipment.ts';
 import { createWeaponInspection } from './inspection.ts';
 import { WeaponLaser } from './laser.ts';
-import { loadWeapon } from './loaders.ts';
+import { loadWeapon, WEAPON_URLS } from './loaders.ts';
 import { ReticleMaterials } from './materials-tsl.ts';
-import { RADIO_REQUESTS } from './radio-mesh.ts';
+import { RADIO_REQUESTS, RADIO_URL } from './radio-mesh.ts';
 import type { ViewState, WeaponEntry, WeaponModelRecord, WeaponState } from './runtime-types.ts';
 import { Viewmodel, viewRayToWorld } from './viewmodel.ts';
 import type { ViewModel } from './viewmodel.ts';
@@ -114,6 +116,18 @@ interface DroppedMagazine {
   group: THREE.Object3D;
   body: ReturnType<EngineSystems['physics']['spawnDebris']> | null;
   until: number;
+}
+
+/** Boot-only: start every asset weapon init and its deferred mounts load (claimed in init). */
+export function prefetchWeaponAssets(): void {
+  prefetchWeaponGLTFs([
+    ARMS_URL,
+    ...WEAPON_URLS,
+    ...ATTACHMENT_URLS,
+    GRENADE_URL,
+    RADIO_URL,
+    AMMO_PICKUP_URL,
+  ]);
 }
 
 /** Weapons, loadout, handling, authored animation and timed projectile flight.
@@ -289,7 +303,9 @@ export class WeaponSystem {
     this.physics = ctx.get('physics');
     this._sim = new ProjectileSim(ctx);
     this._viewmodel = new Viewmodel(ctx, this.mats);
-    await this.viewmodel.loadArms();
+    const renderer = ctx.get('render').renderer;
+    // Arms parse first in the shared queue; weapons mount once their skins are bound.
+    const arms = this.viewmodel.loadArms(renderer);
     // The renderer owns world/local illumination, including the view IBL budget.
     this.viewmodel.onClipEvent = (name, clip): void => this._onClipEvent(name, clip);
 
@@ -298,7 +314,6 @@ export class WeaponSystem {
     const spawn = [...this.owned];
     const rest = WEAPON_IDS.filter((id): boolean => !this.owned.has(id));
     let tris = 0;
-    const renderer = ctx.get('render').renderer;
     const load = (id: WeaponId): Promise<WeaponModelRecord> => loadWeapon(id, renderer);
     // Attachments load alongside the spawn weapons. A failed asset only makes that
     // attachment unavailable; the base weapons and their irons remain usable.
@@ -315,7 +330,7 @@ export class WeaponSystem {
       this.viewmodel.grenade.add(held);
     });
     const radio = this.viewmodel.loadRadio(renderer);
-    const mounts = Promise.all([Promise.all(spawn.map(load)), attachments]).then(
+    const mounts = Promise.all([Promise.all(spawn.map(load)), attachments, arms]).then(
       ([records]): void => {
         for (let i = 0; i < spawn.length; i++) {
           tris += this.viewmodel.addWeapon(

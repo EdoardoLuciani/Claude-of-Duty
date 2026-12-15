@@ -1,38 +1,45 @@
 import * as THREE from 'three';
+import type { CompressedTextureMipmap } from 'three';
 import { attribute, float, normalMap, texture, uv, varying, vec2, vec3 } from 'three/tsl';
 import { MeshPhysicalNodeMaterial } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
 import type { ConstNode, TextureNode } from 'three/webgpu';
 
-import { isImageBitmap } from '../core/guards.ts';
 import type { createArmBlood } from './arm-blood.ts';
 
-/** Equal-sized authored tiles stay separate layers: no atlas seams or UV remapping. */
-function armTextureArray(maps: THREE.Texture[], srgb: boolean): THREE.DataArrayTexture {
-  const first = maps[0]?.image;
-  if (!isImageBitmap(first) || !first.width || !first.height)
-    throw new Error('Player arms: missing texture image');
-  const { width, height } = first;
-  const canvas = new OffscreenCanvas(width, height);
-  const context = canvas.getContext('2d', { willReadFrequently: true });
-  if (!context) throw new Error('Player arms: texture packing needs a 2D canvas');
-  const stride = width * height * 4;
-  const pixels = new Uint8Array(stride * maps.length);
-  for (const [layer, map] of maps.entries()) {
-    const image = map.image;
-    if (!isImageBitmap(image) || image.width !== width || image.height !== height || map.flipY)
-      throw new Error('Player arms: incompatible texture layer');
-    context.clearRect(0, 0, width, height);
-    context.drawImage(image, 0, 0);
-    pixels.set(context.getImageData(0, 0, width, height).data, layer * stride);
-  }
-  const array = new THREE.DataArrayTexture(pixels, width, height, maps.length);
+/** Equal-sized authored tiles stay separate layers: no atlas seams or UV remapping.
+ * Transcoded KTX2 layers share one format, so each mip level is their bytes back to back. */
+function armTextureArray(maps: THREE.Texture[], srgb: boolean): THREE.CompressedArrayTexture {
+  const format = maps.at(0)?.format;
+  const isLayer = (map: THREE.Texture): map is THREE.CompressedTexture =>
+    map instanceof THREE.CompressedTexture && map.format === format;
+  if (!maps.length || !maps.every(isLayer))
+    throw new Error('Player arms: incompatible KTX2 texture layer');
+  const mipmaps = maps[0].mipmaps.map(({ data, width, height }, level): CompressedTextureMipmap => {
+    const bytes = new Uint8Array(data.byteLength * maps.length);
+    for (const [i, layer] of maps.entries()) {
+      const mip = layer.mipmaps.at(level);
+      if (mip?.data.byteLength !== data.byteLength)
+        throw new Error('Player arms: incompatible texture layer');
+      bytes.set(
+        new Uint8Array(mip.data.buffer, mip.data.byteOffset, mip.data.byteLength),
+        i * data.byteLength
+      );
+    }
+    return { data: bytes, width, height };
+  });
+  const array = new THREE.CompressedArrayTexture(
+    mipmaps,
+    mipmaps[0].width,
+    mipmaps[0].height,
+    maps.length,
+    maps[0].format,
+    maps[0].type
+  );
   array.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  array.flipY = false;
   array.wrapS = array.wrapT = THREE.RepeatWrapping;
   array.magFilter = THREE.LinearFilter;
   array.minFilter = THREE.LinearMipmapLinearFilter;
-  array.generateMipmaps = true;
   array.anisotropy = 8;
   array.needsUpdate = true;
   return array;

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { isClosable } from '../core/guards.ts';
 import { isTexture } from '../core/three-guards.ts';
 import { createArmBlood, addArmBloodCoordinates } from './arm-blood.ts';
 import { createArmSurfaceMaterial } from './arm-surfaces.ts';
+import { loadWeaponGLTF } from './asset-loader.ts';
 import type { Arm } from './hands.ts';
 
 type ArmSkinnedMesh = THREE.SkinnedMesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>;
@@ -15,9 +15,13 @@ export interface ArmAsset {
   dispose(): void;
 }
 
+export const ARMS_URL = 'models/player/arms.glb';
+
 /** Owned by a Viewmodel, never a global cache: disposal/restart stays local. */
-export async function loadArmAsset(): Promise<ArmAsset> {
-  const gltf = await new GLTFLoader().loadAsync('models/player/arms.glb');
+export async function loadArmAsset(
+  renderer: Parameters<typeof loadWeaponGLTF>[0]
+): Promise<ArmAsset> {
+  const gltf = await loadWeaponGLTF(renderer, ARMS_URL);
   gltf.scene.updateMatrixWorld(true);
   const meshes: ArmSkinnedMesh[] = [];
   const blood = createArmBlood();

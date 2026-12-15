@@ -4,7 +4,7 @@
  * Blender and gltfpack are needed only when a Blender step is stale.
  * OW_SKIP_ASSETS=1 (`bun run build:ci`) skips Blender/model assets, but builds the world.
  *
- * Player arms run first, then the bandage, which re-saves player-arms.blend.
+ * Player arms run first, then the bandage, which re-saves player-arms.blend, then the arms cook.
  * Every weapon loads that blend, so arm changes rebuild all weapons. Then weapons,
  * independent attachments, interaction props, the spent hull and soldiers share one bounded pool.
  * The Bun stages (procedural textures, soldier staging, world generation) keep their own caches.
@@ -76,19 +76,32 @@ const blender = (script: string, ...args: string[]): [string, ...string[]] => [
 ];
 const bun = (...args: string[]): [string, ...string[]] => [process.execPath, ...args];
 
+/** Output-affecting settings of one MODEL_COOKS entry, so one profile edit rebuilds one model. */
+const cookSalt = (id: ModelId): string[] => [
+  JSON.stringify(MODEL_COOKS[id]),
+  ...modelCookBaseFlags(id),
+  GLTFPACK_VERSION,
+];
+
 const ARMS: AssetStep = {
   id: 'arms',
   inputs: ['tools/blender/player_arms'],
+  salt: cookSalt('arms'),
   outputs: [
     '.cache/blender/player/arms/player-arms.blend',
-    'public/models/player/arms.glb',
+    '.cache/blender/player/arms/arms.glb',
+    MODEL_COOKS.arms.output,
     'public/models/player/bandage.glb',
   ],
   commands: [
     blender('tools/blender/player_arms/build.py'),
     blender('tools/blender/player_arms/bandage.py'),
+    bun('build/models.ts', 'arms'),
   ],
 };
+
+/** MODEL_COOKS entries cooked by their own step before the pool, not by cookStep. */
+const OWN_STEPS: Partial<Record<ModelId, AssetStep>> = { arms: ARMS };
 
 const SOLDIER_STEP: AssetStep = {
   id: 'soldiers',
@@ -152,14 +165,7 @@ function cookStep(id: ModelId, salt: string[]): AssetStep {
   return {
     id,
     inputs: tools,
-    // Only this model's cook settings, so one profile edit rebuilds one model.
-    salt: [
-      ...salt,
-      JSON.stringify(MODEL_COOKS[id]),
-      ...modelCookBaseFlags(id),
-      GLTFPACK_VERSION,
-      ...args,
-    ],
+    salt: [...salt, ...cookSalt(id), ...args],
     // The editable .blend is used by authoring and attachment-fit checks.
     outputs: [
       `${directory}/${source}`,
@@ -288,7 +294,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       await pool([
         ...Object.keys(MODEL_COOKS)
           .filter(isModelId)
-          .filter((id): boolean => !Object.hasOwn(STANDALONE_BUILDS, id))
+          .filter(
+            (id): boolean => !Object.hasOwn(OWN_STEPS, id) && !Object.hasOwn(STANDALONE_BUILDS, id)
+          )
           .map((id): AssetStep => cookStep(id, [armsHash])),
         ...Object.keys(STANDALONE_BUILDS)
           .filter(isModelId)
