@@ -10,21 +10,13 @@ import type { createArmBlood } from './arm-blood.ts';
 /** Equal-sized authored tiles stay separate layers: no atlas seams or UV remapping.
  * Transcoded KTX2 layers share one format, so each mip level is their bytes back to back. */
 function armTextureArray(maps: THREE.Texture[], srgb: boolean): THREE.CompressedArrayTexture {
-  const format = maps.at(0)?.format;
-  const isLayer = (map: THREE.Texture): map is THREE.CompressedTexture =>
-    map instanceof THREE.CompressedTexture && map.format === format;
-  if (!maps.length || !maps.every(isLayer))
-    throw new Error('Player arms: incompatible KTX2 texture layer');
+  if (!maps.every((map): map is THREE.CompressedTexture => map instanceof THREE.CompressedTexture))
+    throw new Error('Player arms: expected KTX2 texture layers');
   const mipmaps = maps[0].mipmaps.map(({ data, width, height }, level): CompressedTextureMipmap => {
     const bytes = new Uint8Array(data.byteLength * maps.length);
     for (const [i, layer] of maps.entries()) {
-      const mip = layer.mipmaps.at(level);
-      if (mip?.data.byteLength !== data.byteLength)
-        throw new Error('Player arms: incompatible texture layer');
-      bytes.set(
-        new Uint8Array(mip.data.buffer, mip.data.byteOffset, mip.data.byteLength),
-        i * data.byteLength
-      );
+      const mip = layer.mipmaps[level].data;
+      bytes.set(new Uint8Array(mip.buffer, mip.byteOffset, mip.byteLength), i * data.byteLength);
     }
     return { data: bytes, width, height };
   });

@@ -67,10 +67,7 @@ export class MarketOverlay {
   buildPanel: HTMLElement;
   buildControls: BuildControl[] = [];
   stats: MarketStats;
-  quote: {
-    baseCost: HTMLElement;
-    total: HTMLElement;
-  };
+  quote: { baseCost: HTMLElement; total: HTMLElement };
   buildStatus: HTMLElement;
   confirm: HTMLButtonElement;
   _selectedId: string | null = null;
@@ -164,10 +161,7 @@ export class MarketOverlay {
     const baseCost = el('div', 'ow-market-build-base', this.buildPanel);
     const total = el('div', 'ow-market-build-total', this.buildPanel);
     el('span', null, total, 'TOTAL');
-    this.quote = {
-      baseCost,
-      total: el('b', null, total, '0'),
-    };
+    this.quote = { baseCost, total: el('b', null, total, '0') };
     this.buildStatus = el('p', 'ow-market-inspect-help', this.buildPanel);
     this.buildStatus.setAttribute('role', 'status');
     const actions = el('div', 'ow-market-build-actions', this.buildPanel);
