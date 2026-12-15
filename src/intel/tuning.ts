@@ -10,7 +10,7 @@ export const INTEL = Object.freeze({
   spawnCacheDistance: 24,
   recentSites: 5,
   beaconPeriod: 1.2,
-  // Red LED lens luminance (cd/m²): legible in sunlight, a modest glow at night.
+  // Red LED lens luminance (cd/m²): legible in sunlight; the prop auto-dims it at night.
   beaconDim: 2_500 / SCENE_LUX,
   beaconBright: 25_000 / SCENE_LUX,
   lidOpenTime: 0.55,

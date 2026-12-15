@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Fn, attribute, mix, positionLocal, positionPrevious } from 'three/tsl';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { Fn, attribute, materialColor, mix, positionLocal, positionPrevious } from 'three/tsl';
+import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import type { AttributeNode, Renderer } from 'three/webgpu';
 
 import { bindingLabel } from '../core/bindings.ts';
@@ -9,6 +9,7 @@ import { disposeMaterials } from '../core/dispose-materials.ts';
 import type { EngineEventMap } from '../core/events.ts';
 import type { Rng } from '../core/rng.ts';
 import { isMesh, isSingleMaterialMesh, isTexture } from '../core/three-guards.ts';
+import { autoDimmer } from '../render/pre-gain.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { loadWeaponGLTF } from './asset-loader.ts';
 import { ammoPack } from './defs.ts';
@@ -17,6 +18,8 @@ import type { WeaponSystem } from './index.ts';
 const PICKUP_RADIUS = 2.05;
 const HOLD_TIME = 0.45;
 const MAX_PICKUPS = 32;
+/** Diffused LED strip, 5000 cd/m² in scene units: visible on sunlit ground, dimmed at night. */
+const RING_PEAK = 5_000 / SCENE_LUX;
 interface AmmoPickup {
   id: number;
   slot: number;
@@ -64,7 +67,7 @@ export class AmmoPickups {
   ctx!: AmmoContext;
   rng!: Rng;
   readonly geometries: Record<'case' | 'ring', THREE.BufferGeometry>;
-  readonly materials: { case: MeshStandardNodeMaterial; glow: THREE.MeshBasicMaterial };
+  readonly materials: { case: MeshStandardNodeMaterial; glow: MeshBasicNodeMaterial };
   _visual: THREE.Group | null = null;
   _batches: THREE.InstancedMesh[] = [];
   _slots: (AmmoPickup | null)[] = Array<AmmoPickup | null>(MAX_PICKUPS).fill(null);
@@ -129,15 +132,15 @@ export class AmmoPickups {
     };
     this.materials = {
       case: material,
-      glow: new THREE.MeshBasicMaterial({
-        // Diffused LED strip (cd/m²): visible on sunlit ground, a modest glow at night.
-        color: new THREE.Color(0xffb02a).multiplyScalar(5_000 / SCENE_LUX),
+      glow: new MeshBasicNodeMaterial({
+        color: new THREE.Color(0xffb02a).multiplyScalar(RING_PEAK),
         transparent: true,
         opacity: 0.52,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       }),
     };
+    this.materials.glow.colorNode = materialColor.mul(autoDimmer(RING_PEAK));
     geometry.setAttribute(
       'ammoHistoryValid',
       new THREE.InstancedBufferAttribute(new Float32Array(MAX_PICKUPS), 1).setUsage(

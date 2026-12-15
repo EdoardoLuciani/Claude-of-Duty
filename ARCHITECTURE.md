@@ -170,6 +170,8 @@ fog/haze → first-person pass → low-health effects → exposure → glare →
   authored in candela. In a capture, `window.__MEASURE_LUX__({ position })` measures lux
   after applying a shot.
 - The muzzle flash pulse is capped against camera gain for photosensitive safety.
+- Indicator LEDs and handheld displays self-dim against camera gain (`autoDimmer` in
+  `src/render/pre-gain.ts`); light sources keep their authored luminance.
 - HDR targets store radiance pre-multiplied by the previous frame's camera gain; meters
   undo it. Exposure meters world beauty only, with at most one readback pending.
 - Weapons owns the TLR beam (`src/weapons/flashlight.ts`), one retained shadowed
