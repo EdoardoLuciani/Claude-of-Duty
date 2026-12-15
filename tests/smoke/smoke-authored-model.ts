@@ -934,7 +934,7 @@ assert.throws(
   laser.dispose();
   assert.equal(scene.children.length, 0);
 }
-// The TLR beam maps its view-space emitter into the world camera and never lights past a wall.
+// The TLR beam maps its drawn view-space emitter into the world camera and never lights past a wall.
 {
   const physics = new PhysicsSystem();
   const scene = new THREE.Scene();
@@ -951,6 +951,13 @@ assert.throws(
   assert(light.position.distanceTo(new THREE.Vector3(3.4, 1.8, 0.5)) < 1e-8);
   assert(light.target.position.distanceTo(new THREE.Vector3(2.4, 1.8, 0.5)) < 1e-8);
   assert(light.intensity > 0 && light.shadow.needsUpdate);
+  // A scope hides the gun, so the lens keeps its true position instead of the FOV remap.
+  const gun = new THREE.Group();
+  gun.visible = false;
+  gun.add(emitter);
+  flashlight.update(camera, viewCamera, emitter, physics);
+  assert(light.position.distanceTo(emitter.getWorldPosition(new THREE.Vector3())) < 1e-8);
+  gun.remove(emitter);
   const { r, g, b } = light.color;
   const peakCd = (0.2126 * r + 0.7152 * g + 0.0722 * b) * light.intensity * SCENE_LUX;
   assert.ok(Math.abs(peakCd - 4250) < 1, 'warm tint preserves the rated on-axis intensity');

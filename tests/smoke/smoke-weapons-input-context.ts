@@ -1297,7 +1297,6 @@ for (const blocked of ['disabled', 'frozen', 'dead', 'controls', 'input']) {
     ejectionSocket: port,
     model: fixture<WeaponEntry['model']>({ root }),
     ejectDir,
-    group: new THREE.Group(),
   });
   const position = new THREE.Vector3(),
     direction = new THREE.Vector3();
@@ -1319,7 +1318,7 @@ for (const blocked of ['disabled', 'frozen', 'dead', 'controls', 'input']) {
 
   // A scope hides the gun, so brass keeps its true eye-relative port instead of
   // the hidden weapon's screen position inside the magnified view.
-  active.group.visible = false;
+  root.visible = false;
   Viewmodel.prototype.ejectCase.call(fixture<Viewmodel>({ active, ctx }), position, direction);
   assert(position.distanceTo(port.getWorldPosition(new THREE.Vector3())) < 1e-9);
   assert(direction.distanceTo(ejectDir.clone().transformDirection(root.matrixWorld)) < 1e-9);

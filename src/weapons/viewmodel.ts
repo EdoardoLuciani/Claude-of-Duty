@@ -94,6 +94,13 @@ export function viewRayToWorld(
   direction.transformDirection(camera.matrixWorld);
 }
 
+/** Whether `object` is drawn in the view pass. A scope hides the gun; its sockets then keep
+ * their true eye-relative geometry, outside the magnified view, instead of the FOV remap. */
+function drawnInView(object: THREE.Object3D): boolean {
+  for (let o: THREE.Object3D | null = object; o; o = o.parent) if (!o.visible) return false;
+  return true;
+}
+
 const _toLens = new THREE.Vector3();
 
 /** Sample a mounted emitter's lens and -Z axis in world framing, after the final viewmodel
@@ -109,7 +116,7 @@ export function sampleMountedEmitter(
   emitter.updateWorldMatrix(true, false);
   origin.setFromMatrixPosition(emitter.matrixWorld);
   direction.set(0, 0, -1).transformDirection(emitter.matrixWorld);
-  viewRayToWorld(camera, viewCamera, direction, origin);
+  if (drawnInView(emitter)) viewRayToWorld(camera, viewCamera, direction, origin);
   _toLens.subVectors(origin, camera.position);
   return !physics.raycastAny(camera.position, _toLens, _toLens.length(), MASK.WORLD);
 }
@@ -1505,9 +1512,8 @@ export class Viewmodel {
     if (!w) return;
     w.ejectionSocket.getWorldPosition(position);
     direction.copy(w.ejectDir).transformDirection(w.model.root.matrixWorld);
-    // A scope hides the gun: keep the true port, below and beside the magnified view,
-    // instead of the hidden gun's screen position inside it.
-    if (w.group.visible) viewRayToWorld(this.ctx.camera, this.ctx.viewCamera, direction, position);
+    if (drawnInView(w.ejectionSocket))
+      viewRayToWorld(this.ctx.camera, this.ctx.viewCamera, direction, position);
   }
 
   /** Bore direction in world space. */
