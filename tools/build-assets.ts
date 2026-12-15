@@ -89,7 +89,7 @@ const ARMS: AssetStep = {
   salt: cookSalt('arms'),
   outputs: [
     '.cache/blender/player/arms/player-arms.blend',
-    '.cache/blender/player/arms/arms.glb',
+    `${MODEL_COOKS.arms.directory}/${MODEL_COOKS.arms.source}`,
     MODEL_COOKS.arms.output,
     'public/models/player/bandage.glb',
   ],
