@@ -14,8 +14,8 @@ import { convertWeaponScene, type WeaponSceneMaterials } from './asset-material.
 
 const SCREEN_W = 256;
 const SCREEN_H = 128;
-/** Sunlight-readable handheld backlight (cd/m²), as on current rugged radios and phones. */
-const LCD_WHITE_CD = 1_000;
+/** Sunlight-readable handheld backlight, 1000 cd/m² in scene units, as on current rugged radios and phones. */
+const LCD_WHITE = 1_000 / SCENE_LUX;
 /** LCD request rows: the carpet bomb, then locked requests. */
 export const RADIO_REQUESTS = 3;
 
@@ -123,9 +123,9 @@ export async function loadRadio(renderer: Parameters<typeof loadWeaponGLTF>[0]):
     finishes.textures.add(live);
     // Lit opaque cover glass over a sunlight-readable backlit LCD that auto-dims in the dark.
     material.emissive.set(0xffffff);
-    material.emissiveIntensity = LCD_WHITE_CD / SCENE_LUX;
+    material.emissiveIntensity = LCD_WHITE;
     material.emissiveMap = live;
-    material.emissiveNode = materialEmissive.mul(autoDimmer(LCD_WHITE_CD / SCENE_LUX));
+    material.emissiveNode = materialEmissive.mul(autoDimmer(LCD_WHITE));
     let displayed = -1; // count * RADIO_REQUESTS + cursor
     const setScreen = (count: number, cursor: number): void => {
       const next = Math.min(99, Math.max(0, count));

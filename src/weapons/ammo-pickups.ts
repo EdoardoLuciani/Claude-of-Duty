@@ -18,7 +18,8 @@ import type { WeaponSystem } from './index.ts';
 const PICKUP_RADIUS = 2.05;
 const HOLD_TIME = 0.45;
 const MAX_PICKUPS = 32;
-const RING_CD = 5_000;
+/** Diffused LED strip, 5000 cd/m² in scene units: visible on sunlit ground, dimmed at night. */
+const RING_PEAK = 5_000 / SCENE_LUX;
 interface AmmoPickup {
   id: number;
   slot: number;
@@ -132,15 +133,14 @@ export class AmmoPickups {
     this.materials = {
       case: material,
       glow: new MeshBasicNodeMaterial({
-        // Diffused LED strip (cd/m²): visible on sunlit ground, dimmed at night.
-        color: new THREE.Color(0xffb02a).multiplyScalar(RING_CD / SCENE_LUX),
+        color: new THREE.Color(0xffb02a).multiplyScalar(RING_PEAK),
         transparent: true,
         opacity: 0.52,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       }),
     };
-    this.materials.glow.colorNode = materialColor.mul(autoDimmer(RING_CD / SCENE_LUX));
+    this.materials.glow.colorNode = materialColor.mul(autoDimmer(RING_PEAK));
     geometry.setAttribute(
       'ammoHistoryValid',
       new THREE.InstancedBufferAttribute(new Float32Array(MAX_PICKUPS), 1).setUsage(
