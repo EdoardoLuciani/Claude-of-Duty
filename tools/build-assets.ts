@@ -4,8 +4,8 @@
  * Blender and gltfpack are needed only when a Blender step is stale.
  * OW_SKIP_ASSETS=1 (`bun run build:ci`) skips Blender/model assets, but builds the world.
  *
- * Player arms run first, then the bandage, which re-saves player-arms.blend, then the arms cook.
- * Every weapon loads that blend, so arm changes rebuild all weapons. Then weapons,
+ * Player arms run first, then the bandage, which re-saves player-arms.blend.
+ * Every weapon loads that blend, so arm changes rebuild all weapons. Then the arms cook, weapons,
  * independent attachments, interaction props, the spent hull and soldiers share one bounded pool.
  * The Bun stages (procedural textures, soldier staging, world generation) keep their own caches.
  *
@@ -79,19 +79,32 @@ const bun = (...args: string[]): [string, ...string[]] => [process.execPath, ...
 const ARMS: AssetStep = {
   id: 'arms',
   inputs: ['tools/blender/player_arms'],
-  salt: [JSON.stringify(MODEL_COOKS.arms), ...modelCookBaseFlags('arms'), GLTFPACK_VERSION],
   outputs: [
     '.cache/blender/player/arms/player-arms.blend',
     '.cache/blender/player/arms/arms.glb',
-    'public/models/player/arms.glb',
     'public/models/player/bandage.glb',
   ],
   commands: [
     blender('tools/blender/player_arms/build.py'),
     blender('tools/blender/player_arms/bandage.py'),
-    bun('build/models.ts', 'arms'),
   ],
 };
+
+/** Output-affecting settings of one MODEL_COOKS entry, so one profile edit rebuilds one model. */
+const cookSalt = (id: ModelId): string[] => [
+  JSON.stringify(MODEL_COOKS[id]),
+  ...modelCookBaseFlags(id),
+  GLTFPACK_VERSION,
+];
+
+/** The arms' own cook; weapons hash the arms Blender step only, not these settings. */
+const armsCookStep = (armsHash: string): AssetStep => ({
+  id: 'arms-cook',
+  inputs: [],
+  salt: [armsHash, ...cookSalt('arms')],
+  outputs: [MODEL_COOKS.arms.output],
+  commands: [bun('build/models.ts', 'arms')],
+});
 
 const SOLDIER_STEP: AssetStep = {
   id: 'soldiers',
@@ -155,14 +168,7 @@ function cookStep(id: ModelId, salt: string[]): AssetStep {
   return {
     id,
     inputs: tools,
-    // Only this model's cook settings, so one profile edit rebuilds one model.
-    salt: [
-      ...salt,
-      JSON.stringify(MODEL_COOKS[id]),
-      ...modelCookBaseFlags(id),
-      GLTFPACK_VERSION,
-      ...args,
-    ],
+    salt: [...salt, ...cookSalt(id), ...args],
     // The editable .blend is used by authoring and attachment-fit checks.
     outputs: [
       `${directory}/${source}`,
@@ -293,6 +299,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
           .filter(isModelId)
           .filter((id): boolean => id !== 'arms' && !Object.hasOwn(STANDALONE_BUILDS, id))
           .map((id): AssetStep => cookStep(id, [armsHash])),
+        armsCookStep(armsHash),
         ...Object.keys(STANDALONE_BUILDS)
           .filter(isModelId)
           .map((id): AssetStep => cookStep(id, [])),

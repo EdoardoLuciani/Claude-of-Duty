@@ -1076,12 +1076,13 @@ export class Viewmodel {
 
   /** Load shared skins before adding weapons and their calibrated hand poses. */
   async loadArms(renderer: Parameters<typeof loadArmAsset>[0]): Promise<void> {
-    this.armAsset = await loadArmAsset(renderer);
+    const [arms, bandage] = await Promise.all([loadArmAsset(renderer), loadBandage()]);
+    this.armAsset = arms;
     this.armR.attachAsset(this.armAsset);
     this.armL.attachAsset(this.armAsset);
     Object.assign(this.armR.poses, BANDAGE_POSES);
     Object.assign(this.armL.poses, BANDAGE_POSES);
-    this.bandageAsset = await loadBandage();
+    this.bandageAsset = bandage;
     this.armR.hand.add(this.bandageAsset.roll);
     this.armL.forePivot.add(this.bandageAsset.wrap, this.bandageAsset.tail);
   }

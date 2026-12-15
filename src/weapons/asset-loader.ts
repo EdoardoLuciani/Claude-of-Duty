@@ -12,17 +12,22 @@ interface LoaderSession {
   disposal: Promise<void> | null;
 }
 const sessions = new WeakMap<FeatureRenderer, LoaderSession>();
-const prefetched = new Map<string, Promise<Response>>();
+const prefetched = new Map<string, Promise<ArrayBuffer>>();
+
+function download(url: string, init: RequestInit): Promise<ArrayBuffer> {
+  const bytes = fetch(url, init).then(async (response): Promise<ArrayBuffer> => {
+    if (!response.ok) throw new Error(`[weapons] failed to load ${url}: HTTP ${response.status}`);
+    return response.arrayBuffer();
+  });
+  // Observed until a load awaits it in the parse queue.
+  bytes.catch((): void => {});
+  return bytes;
+}
 
 /** Start downloads before the weapon system's turn in boot; each URL's next load claims its
- * response. Low priority leaves the bandwidth to the world files the earlier systems await. */
+ * bytes. Low priority leaves the bandwidth to the world files the earlier systems await. */
 export function prefetchWeaponGLTFs(urls: readonly string[]): void {
-  for (const url of urls) {
-    if (prefetched.has(url)) continue;
-    const response = fetch(url, { priority: 'low' });
-    response.catch((): void => {});
-    prefetched.set(url, response);
-  }
+  for (const url of urls) prefetched.set(url, download(url, { priority: 'low' }));
 }
 
 function sessionFor(renderer: FeatureRenderer): LoaderSession {
@@ -74,18 +79,10 @@ function createSession(renderer: FeatureRenderer): LoaderSession {
  */
 export function loadWeaponGLTF(renderer: FeatureRenderer, url: string): Promise<GLTF> {
   const session = sessionFor(renderer);
-  const early = prefetched.get(url);
+  const bytes = prefetched.get(url) ?? download(url, { signal: session.abort.signal });
   prefetched.delete(url);
-  const download = (early ?? fetch(url, { signal: session.abort.signal })).then(
-    async (response): Promise<ArrayBuffer> => {
-      if (!response.ok) throw new Error(`[weapons] failed to load ${url}: HTTP ${response.status}`);
-      return response.arrayBuffer();
-    }
-  );
-  // A later download can fail before its turn in the parse queue.
-  void download.catch((): void => {});
   const loaded = session.tail.then(async (): Promise<GLTF> => {
-    const data = await download;
+    const data = await bytes;
     if (session.abort.signal.aborted) throw new Error('Weapon loader closed');
     return parseGLTF(session.decoder, data, LoaderUtils.extractUrlBase(url));
   });
@@ -98,6 +95,8 @@ export function loadWeaponGLTF(renderer: FeatureRenderer, url: string): Promise<
 
 /** Called after boot loading, or on initialization failure/teardown. */
 export function disposeWeaponLoader(renderer: FeatureRenderer): Promise<void> {
+  // Boot claims every prefetch; drop any a failed boot left behind.
+  prefetched.clear();
   const session = sessions.get(renderer);
   if (!session) return Promise.resolve();
   if (session.disposal) return session.disposal;

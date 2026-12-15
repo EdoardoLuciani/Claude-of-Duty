@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTFLoaderPlugin } from 'three/addons/loaders/GLTFLoader.js';
 
+import { MODEL_COOKS } from '../../../build/models.ts';
 import { isRecord } from '../../../src/core/guards.ts';
 import { isSkinnedMesh } from '../../../src/core/three-guards.ts';
 import { Arm } from '../../../src/weapons/hands.ts';
@@ -131,9 +132,8 @@ const loader = new GLTFLoader().register((): GLTFLoaderPlugin => ({
   name: 'OFFLINE_TEXTURE',
   loadTexture: (): Promise<THREE.Texture> => Promise.resolve(new THREE.Texture()),
 }));
-const bytes = readFileSync(
-  new URL('../../../.cache/blender/player/arms/arms.glb', import.meta.url)
-);
+const { directory, source } = MODEL_COOKS.arms;
+const bytes = readFileSync(new URL(`../../../${directory}/${source}`, import.meta.url));
 const skin = await loader.parseAsync(
   bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
   ''

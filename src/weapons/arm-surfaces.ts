@@ -10,29 +10,31 @@ import type { createArmBlood } from './arm-blood.ts';
 /** Equal-sized authored tiles stay separate layers: no atlas seams or UV remapping.
  * Transcoded KTX2 layers share one format, so each mip level is their bytes back to back. */
 function armTextureArray(maps: THREE.Texture[], srgb: boolean): THREE.CompressedArrayTexture {
-  const first = maps.at(0);
-  if (!(first instanceof THREE.CompressedTexture))
-    throw new Error('Player arms: missing KTX2 texture');
-  const mipmaps = first.mipmaps.map(({ data, width, height }, level): CompressedTextureMipmap => {
-    const layers = new Uint8Array(data.byteLength * maps.length);
-    for (const [layer, map] of maps.entries()) {
-      const mip = map instanceof THREE.CompressedTexture ? map.mipmaps.at(level) : undefined;
-      if (map.format !== first.format || mip?.data.byteLength !== data.byteLength)
+  const format = maps.at(0)?.format;
+  const isLayer = (map: THREE.Texture): map is THREE.CompressedTexture =>
+    map instanceof THREE.CompressedTexture && map.format === format;
+  if (!maps.length || !maps.every(isLayer))
+    throw new Error('Player arms: incompatible KTX2 texture layer');
+  const mipmaps = maps[0].mipmaps.map(({ data, width, height }, level): CompressedTextureMipmap => {
+    const bytes = new Uint8Array(data.byteLength * maps.length);
+    for (const [i, layer] of maps.entries()) {
+      const mip = layer.mipmaps.at(level);
+      if (mip?.data.byteLength !== data.byteLength)
         throw new Error('Player arms: incompatible texture layer');
-      layers.set(
+      bytes.set(
         new Uint8Array(mip.data.buffer, mip.data.byteOffset, mip.data.byteLength),
-        layer * data.byteLength
+        i * data.byteLength
       );
     }
-    return { data: layers, width, height };
+    return { data: bytes, width, height };
   });
   const array = new THREE.CompressedArrayTexture(
     mipmaps,
-    first.mipmaps[0].width,
-    first.mipmaps[0].height,
+    mipmaps[0].width,
+    mipmaps[0].height,
     maps.length,
-    first.format,
-    first.type
+    maps[0].format,
+    maps[0].type
   );
   array.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   array.wrapS = array.wrapT = THREE.RepeatWrapping;
