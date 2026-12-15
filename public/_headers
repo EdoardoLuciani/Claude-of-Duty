@@ -1,0 +1,14 @@
+# Cloudflare Pages response headers; build/bun.ts copies public/ into dist/.
+# Bundles and world products are content-hashed. level.json is each map's mutable entry
+# point; src/core/models.ts fetches it with `cache: 'no-cache'`, so it always revalidates.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/models/world/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/models/world/level.json
+  ! Cache-Control
+
+/models/world/:map/level.json
+  ! Cache-Control
