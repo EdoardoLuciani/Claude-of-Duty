@@ -10,10 +10,12 @@ import {
 } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { materialColor } from 'three/tsl';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 
 import { disposeMaterials } from '../core/dispose-materials.ts';
 import { isSingleMaterialMesh, isTexture } from '../core/three-guards.ts';
+import { autoDimmer } from '../render/pre-gain.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { INTEL } from './tuning.ts';
 
@@ -83,9 +85,11 @@ export function makeKit(scene: Group): IntelKit {
     const beacon = new MeshBasicNodeMaterial({
       color: new Color(0xff0802).multiplyScalar(INTEL.beaconDim),
     });
+    beacon.colorNode = materialColor.mul(autoDimmer(INTEL.beaconBright));
     const status = new MeshBasicNodeMaterial({
       color: new Color(0x53ffb1).multiplyScalar(2_000 / SCENE_LUX),
     });
+    status.colorNode = materialColor.mul(autoDimmer(2_000 / SCENE_LUX));
     beacon.name = 'Intel beacon pulse';
     status.name = 'Intel status LEDs';
     materials.add(beacon).add(status);

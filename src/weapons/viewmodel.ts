@@ -7,6 +7,7 @@ import type { EngineSystems } from '../core/context.ts';
 import { Spring, TAU, clamp, clamp01, damp, lerp, smootherstep } from '../core/math.ts';
 import { isMesh } from '../core/three-guards.ts';
 import { MASK } from '../physics/surfaces.ts';
+import { preGain } from '../render/pre-gain.ts';
 import { loadArmAsset } from './arm-asset.ts';
 import { FOREGRIP_IDS, perSlot, type AttachmentConfig } from './attachment-rules.ts';
 import {
@@ -487,7 +488,10 @@ export class Viewmodel {
       toneMapped: false,
     });
     maskMat.vertexNode = TSL.vec4(TSL.positionLocal.xy, 0, 1);
-    maskMat.colorNode = TSL.mix(TSL.vec3(0), TSL.vec3(0.02, 0.02, 0.018), maskRim.mul(0.35));
+    // Display-referred like the chevron: night camera gain would otherwise light the rim white.
+    maskMat.colorNode = TSL.mix(TSL.vec3(0), TSL.vec3(0.1, 0.1, 0.09), maskRim.mul(0.35)).div(
+      TSL.max(preGain, 1)
+    );
     // Sniper only: a defined aperture with restrained inner lens shadow. Keep
     // the existing MCX mask, color and transition completely unchanged.
     const sniperRadius = SNIPER_RETICLE.apertureRadius;

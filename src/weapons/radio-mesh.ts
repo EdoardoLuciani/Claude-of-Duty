@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { materialEmissive } from 'three/tsl';
 import { MeshPhysicalNodeMaterial } from 'three/webgpu';
 
 import { bindingLabel } from '../core/bindings.ts';
 import { disposeMaterials } from '../core/dispose-materials.ts';
 import { isMesh, isSingleMaterialMesh } from '../core/three-guards.ts';
+import { autoDimmer } from '../render/pre-gain.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { loadWeaponGLTF } from './asset-loader.ts';
 import { convertWeaponScene, type WeaponSceneMaterials } from './asset-material.ts';
@@ -12,6 +14,8 @@ import { convertWeaponScene, type WeaponSceneMaterials } from './asset-material.
 
 const SCREEN_W = 256;
 const SCREEN_H = 128;
+/** Sunlight-readable handheld backlight (cd/m²), as on current rugged radios and phones. */
+const LCD_WHITE_CD = 1_000;
 /** LCD request rows: the carpet bomb, then locked requests. */
 export const RADIO_REQUESTS = 3;
 
@@ -117,10 +121,11 @@ export async function loadRadio(renderer: Parameters<typeof loadWeaponGLTF>[0]):
     live.flipY = false; // glTF UVs run from the top, as does the canvas upload.
     live.anisotropy = 4;
     finishes.textures.add(live);
-    // Lit opaque cover glass, with the LCD content contributing its own light.
+    // Lit opaque cover glass over a sunlight-readable backlit LCD that auto-dims in the dark.
     material.emissive.set(0xffffff);
-    material.emissiveIntensity = 25 / SCENE_LUX; // 25 cd/m² LCD white.
+    material.emissiveIntensity = LCD_WHITE_CD / SCENE_LUX;
     material.emissiveMap = live;
+    material.emissiveNode = materialEmissive.mul(autoDimmer(LCD_WHITE_CD / SCENE_LUX));
     let displayed = -1; // count * RADIO_REQUESTS + cursor
     const setScreen = (count: number, cursor: number): void => {
       const next = Math.min(99, Math.max(0, count));
