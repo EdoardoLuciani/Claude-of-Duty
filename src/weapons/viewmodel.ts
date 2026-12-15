@@ -1505,7 +1505,9 @@ export class Viewmodel {
     if (!w) return;
     w.ejectionSocket.getWorldPosition(position);
     direction.copy(w.ejectDir).transformDirection(w.model.root.matrixWorld);
-    viewRayToWorld(this.ctx.camera, this.ctx.viewCamera, direction, position);
+    // A scope hides the gun: keep the true port, below and beside the magnified view,
+    // instead of the hidden gun's screen position inside it.
+    if (w.group.visible) viewRayToWorld(this.ctx.camera, this.ctx.viewCamera, direction, position);
   }
 
   /** Bore direction in world space. */
