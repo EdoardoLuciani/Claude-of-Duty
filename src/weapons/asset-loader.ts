@@ -13,6 +13,7 @@ interface LoaderSession {
 }
 const sessions = new WeakMap<FeatureRenderer, LoaderSession>();
 const prefetched = new Map<string, Promise<ArrayBuffer>>();
+let prefetchAbort = new AbortController();
 
 function download(url: string, init: RequestInit): Promise<ArrayBuffer> {
   const bytes = fetch(url, init).then(async (response): Promise<ArrayBuffer> => {
@@ -27,7 +28,9 @@ function download(url: string, init: RequestInit): Promise<ArrayBuffer> {
 /** Start downloads before the weapon system's turn in boot; each URL's next load claims its
  * bytes. Low priority leaves the bandwidth to the world files the earlier systems await. */
 export function prefetchWeaponGLTFs(urls: readonly string[]): void {
-  for (const url of urls) prefetched.set(url, download(url, { priority: 'low' }));
+  prefetchAbort = new AbortController();
+  const init: RequestInit = { priority: 'low', signal: prefetchAbort.signal };
+  for (const url of urls) prefetched.set(url, download(url, init));
 }
 
 function sessionFor(renderer: FeatureRenderer): LoaderSession {
@@ -95,8 +98,9 @@ export function loadWeaponGLTF(renderer: FeatureRenderer, url: string): Promise<
 
 /** Called after boot loading, or on initialization failure/teardown. */
 export function disposeWeaponLoader(renderer: FeatureRenderer): Promise<void> {
-  // Boot claims every prefetch; drop any a failed boot left behind.
+  // Boot claims every prefetch; drop and cancel any a failed or closed boot left behind.
   prefetched.clear();
+  prefetchAbort.abort();
   const session = sessions.get(renderer);
   if (!session) return Promise.resolve();
   if (session.disposal) return session.disposal;
