@@ -958,6 +958,13 @@ assert.throws(
   flashlight.update(camera, viewCamera, emitter, physics);
   assert(light.position.distanceTo(emitter.getWorldPosition(new THREE.Vector3())) < 1e-8);
   gun.remove(emitter);
+  // The start gate hides the whole view scene for a frame; the gun is still drawn after it.
+  const viewScene = new THREE.Scene();
+  viewScene.visible = false;
+  viewScene.add(emitter);
+  flashlight.update(camera, viewCamera, emitter, physics);
+  assert(light.position.distanceTo(new THREE.Vector3(3.4, 1.8, 0.5)) < 1e-8);
+  viewScene.remove(emitter);
   const { r, g, b } = light.color;
   const peakCd = (0.2126 * r + 0.7152 * g + 0.0722 * b) * light.intensity * SCENE_LUX;
   assert.ok(Math.abs(peakCd - 4250) < 1, 'warm tint preserves the rated on-axis intensity');

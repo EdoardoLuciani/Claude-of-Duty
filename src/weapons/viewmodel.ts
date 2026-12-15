@@ -95,9 +95,12 @@ export function viewRayToWorld(
 }
 
 /** Whether `object` is drawn in the view pass. A scope hides the gun; its sockets then keep
- * their true eye-relative geometry, outside the magnified view, instead of the FOV remap. */
+ * their true eye-relative geometry, outside the magnified view, instead of the FOV remap.
+ * The start gate hides the whole view scene until after this frame's pose; that is not a
+ * hidden gun, so the walk stops below the scene. */
 function drawnInView(object: THREE.Object3D): boolean {
-  for (let o: THREE.Object3D | null = object; o; o = o.parent) if (!o.visible) return false;
+  for (let o: THREE.Object3D | null = object; o && !(o instanceof THREE.Scene); o = o.parent)
+    if (!o.visible) return false;
   return true;
 }
 
