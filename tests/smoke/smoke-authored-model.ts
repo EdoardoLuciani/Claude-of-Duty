@@ -603,7 +603,7 @@ assert.throws(
   const viewmodel = new Viewmodel(
     createTestContext({
       providers: {
-        render: fixture<RenderSystem>({ screenSize: { width: 1920, height: 1080 }, cameraGain: 4 }),
+        render: fixture<RenderSystem>({ screenSize: { width: 1920, height: 1080 } }),
       },
     }),
     materials
