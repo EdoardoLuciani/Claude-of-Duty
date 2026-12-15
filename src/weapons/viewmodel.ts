@@ -7,7 +7,7 @@ import type { EngineSystems } from '../core/context.ts';
 import { Spring, TAU, clamp, clamp01, damp, lerp, smootherstep } from '../core/math.ts';
 import { isMesh } from '../core/three-guards.ts';
 import { MASK } from '../physics/surfaces.ts';
-import { preGain } from '../render/pre-gain.ts';
+import { displayReferred } from '../render/pre-gain.ts';
 import { loadArmAsset } from './arm-asset.ts';
 import { FOREGRIP_IDS, perSlot, type AttachmentConfig } from './attachment-rules.ts';
 import {
@@ -298,7 +298,6 @@ export class Viewmodel {
     uAlpha: UniformNode<'float', number>;
     uAspect: UniformNode<'float', number>;
     uChevron: UniformNode<'float', number>;
-    uReticleGain: UniformNode<'float', number>;
     uMradScale: UniformNode<'float', number>;
   };
   declare rng: import('../core/rng.ts').Rng;
@@ -489,8 +488,8 @@ export class Viewmodel {
     });
     maskMat.vertexNode = TSL.vec4(TSL.positionLocal.xy, 0, 1);
     // Display-referred like the chevron: night camera gain would otherwise light the rim white.
-    maskMat.colorNode = TSL.mix(TSL.vec3(0), TSL.vec3(0.1, 0.1, 0.09), maskRim.mul(0.35)).div(
-      TSL.max(preGain, 1)
+    maskMat.colorNode = TSL.mix(TSL.vec3(0), TSL.vec3(0.1, 0.1, 0.09), maskRim.mul(0.35)).mul(
+      displayReferred
     );
     // Sniper only: a defined aperture with restrained inner lens shadow. Keep
     // the existing MCX mask, color and transition completely unchanged.
@@ -516,7 +515,6 @@ export class Viewmodel {
     const retU = (this.reticleUniforms = {
       uAlpha: TSL.uniform(1),
       uChevron: TSL.uniform(0),
-      uReticleGain: TSL.uniform(1),
       uAspect: TSL.uniform(16 / 9),
       uMradScale: TSL.uniform(sniperMradScale(20)),
     });
@@ -555,7 +553,7 @@ export class Viewmodel {
       toneMapped: false,
     });
     reticleMat.vertexNode = TSL.vec4(TSL.positionLocal.xy.mul(useChevron.select(0.55, 1)), 0, 1);
-    reticleMat.colorNode = useChevron.select(chevronCol.mul(retU.uReticleGain), TSL.vec3(0));
+    reticleMat.colorNode = useChevron.select(chevronCol.mul(displayReferred), TSL.vec3(0));
     reticleMat.opacityNode = useChevron.select(chevronAlpha, milAlpha);
     const milMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), reticleMat);
     milMesh.frustumCulled = false;
@@ -1467,8 +1465,6 @@ export class Viewmodel {
     mask.uSniper.value = optic?.reticle === 'p4fl' ? 1 : 0;
     const reticle = this.reticleUniforms;
     reticle.uAlpha.value = smootherstep(0.88, 0.99, ads);
-    if (this.scopeOverlay.visible && optic?.reticle === 'chevron')
-      reticle.uReticleGain.value = 1 / Math.max(1, this.ctx.get('render')?.cameraGain ?? 1);
     reticle.uChevron.value = optic?.reticle === 'chevron' ? 1 : 0;
     reticle.uAspect.value = this.ctx.viewCamera.aspect;
     reticle.uMradScale.value = sniperMradScale(this.ctx.camera.fov, this.ctx.camera.zoom);
