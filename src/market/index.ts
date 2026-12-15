@@ -38,7 +38,6 @@ interface HudItem {
 }
 interface HudBuildSlot {
   slot: keyof AttachmentConfig;
-  cost: number;
   discarded: string | null;
 }
 interface HudBuild {
@@ -201,7 +200,6 @@ export class MarketSystem {
     canConfirm: false,
     slots: SLOTS.map((slot): HudBuildSlot => ({
       slot,
-      cost: 0,
       discarded: null,
     })),
   };
@@ -361,10 +359,10 @@ export class MarketSystem {
       const previous = current[line.slot];
       const changed = selected !== previous;
       // New attachments are charged; replaced or removed ones are discarded without refund.
-      line.cost = changed && selected ? ATTACHMENT_OFFERS[selected].cost : 0;
+
       line.discarded = changed && previous ? ATTACHMENT_OFFERS[previous].label : null;
       h.changed ||= changed;
-      h.total += line.cost;
+      if (changed && selected) h.total += ATTACHMENT_OFFERS[selected].cost;
     }
     h.available = this.weapons.canConfigure(id, config);
     h.affordable = this.credits >= h.total;
