@@ -80,6 +80,7 @@ export class MarketOverlay {
   wave: number = 0;
   _pulse: number = 0;
   _hoverId: string | null = null;
+  _focusId: string | null = null;
 
   constructor(
     parent: HTMLElement,
@@ -265,7 +266,7 @@ export class MarketOverlay {
     this._onFocus = (e): void => {
       const id = targetCard(e.target)?.dataset.item ?? null;
       if (!this.active) return;
-      this._hoverId = id;
+      this._focusId = id;
       if (id && !this._selectedId) this._preview(id);
     };
     this._onKey = (e: KeyboardEvent): void => {
@@ -330,7 +331,7 @@ export class MarketOverlay {
     this.active = true;
     this.shown = 0;
     this.wave = wave;
-    this._hoverId = null;
+    this._hoverId = this._focusId = null;
     this._selectedId = null;
     this._updateBuild();
     for (const row of this.cards) setClass(row.card, 'inspecting', false);
@@ -354,7 +355,7 @@ export class MarketOverlay {
     this.body.inert = false;
     setText(this.leave, 'RESUME');
     this.setStatus('');
-    this._hoverId = null;
+    this._hoverId = this._focusId = null;
     this._selectedId = null;
     this.buildPanel.hidden = true;
     this.inspection.hide();
@@ -494,7 +495,7 @@ export class MarketOverlay {
       setClass(row.card, 'on', it.action === 'equipped');
       setClass(row.card, 'capped', it.action === 'max');
       setClass(row.card, 'broke', !gun && !it.affordable && it.action !== 'max');
-      if (it.id === this._hoverId && !gun && it.action === 'buy') {
+      if (it.id === (this._hoverId ?? this._focusId) && !gun && it.action === 'buy') {
         cost = it.cost;
         affordable = it.affordable;
       }
