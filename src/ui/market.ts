@@ -12,11 +12,16 @@ import { el, setText, setStyle, setClass } from './util.ts';
 type MarketItem = ReturnType<MarketSystem['getHudState']>['items'][number];
 type MarketOffer = ReturnType<MarketSystem['getHudState']>['attachments'][number];
 type MarketSlot = MarketItem['slot'];
+interface BuildChoice {
+  input: HTMLInputElement;
+  chip: HTMLElement;
+  price: HTMLElement;
+}
 interface BuildControl {
-  select: HTMLSelectElement;
+  row: HTMLElement;
+  none: HTMLInputElement;
   // Pooled HUD offers: read in place every frame, never looked up.
-  options: Array<{ offer: MarketOffer; option: HTMLOptionElement }>;
-  cost: HTMLElement;
+  options: Array<BuildChoice & { offer: MarketOffer }>;
 }
 interface MarketCard {
   card: HTMLElement;
@@ -47,6 +52,7 @@ export class MarketOverlay {
   private disposed = false;
   private readonly waveLabel: HTMLElement;
   private readonly creditsLabel: HTMLElement;
+  private readonly creditsAfter: HTMLElement;
   _onClick: (event: MouseEvent) => void;
   _onOver: (event: MouseEvent) => void;
   _onKey: (event: KeyboardEvent) => void;
@@ -55,7 +61,13 @@ export class MarketOverlay {
   buildPanel: HTMLElement;
   buildControls: BuildControl[] = [];
   stats: MarketStats;
-  quote: { baseCost: HTMLElement; total: HTMLElement; discardWarning: HTMLElement };
+  quote: {
+    baseCost: HTMLElement;
+    total: HTMLElement;
+    afterLabel: HTMLElement;
+    after: HTMLElement;
+    discardWarning: HTMLElement;
+  };
   buildStatus: HTMLElement;
   confirm: HTMLButtonElement;
   _selectedId: string | null = null;
@@ -97,7 +109,9 @@ export class MarketOverlay {
     title.tabIndex = -1;
     title.autofocus = true;
     const cred = el('div', 'ow-market-cred', head);
-    this.creditsLabel = el('b', null, cred, '');
+    const balance = el('div', 'ow-market-cred-n', cred);
+    this.creditsLabel = el('b', null, balance, '');
+    this.creditsAfter = el('span', 'ow-market-cred-after', balance);
     el('i', null, cred, 'CREDITS');
 
     this.body = el('div', 'ow-market-body', panel);
@@ -108,36 +122,50 @@ export class MarketOverlay {
     this.buildPanel.setAttribute('aria-label', 'Weapon customization');
     el('h3', 'ow-market-sec-l', this.buildPanel, 'CUSTOMIZE BUILD');
     for (const slot of SLOTS) {
-      const row = el('label', 'ow-market-build-slot', this.buildPanel);
-      el('span', null, row, slot === 'foregrip' ? 'GRIP' : slot.toUpperCase());
-      const select = el('select', null, row);
-      select.setAttribute('aria-label', `${slot} attachment`);
-      const none = el('option', null, select, slot === 'optic' ? 'Iron sights · free' : 'None');
-      none.value = '';
+      const name = slot === 'foregrip' ? 'GRIP' : slot.toUpperCase();
+      const row = el('div', 'ow-market-build-slot', this.buildPanel);
+      row.setAttribute('role', 'radiogroup');
+      row.setAttribute('aria-label', `${name} attachment`);
+      el('span', null, row, name);
+      const chips = el('div', 'ow-market-chips', row);
+      // Native radios keep arrow-key selection and form semantics; CSS styles the chips.
+      const choice = (value: string, label: string, price: string): BuildChoice => {
+        const chip = el('label', 'ow-market-chip', chips);
+        const input = el('input', null, chip);
+        input.type = 'radio';
+        input.name = `ow-market-${slot}`;
+        input.value = value;
+        el('span', null, chip, label);
+        input.onchange = (): void =>
+          this.edit('selectAttachment', (): void => {
+            const build = this.market.getHudState().build;
+            if (!build) return;
+            if (this.market.setBuild({ ...build.config, [slot]: input.value || null }))
+              this._preview(build.id);
+            this._updateBuild();
+          });
+        return { input, chip, price: el('b', null, chip, price) };
+      };
+      const none = choice('', slot === 'optic' ? 'Iron' : 'None', 'free').input;
       const options: BuildControl['options'] = [];
-      for (const offer of this.market.getHudState().attachments) {
-        if (offer.slot !== slot) continue;
-        const option = el('option', null, select, `${offer.label} · ${offer.cost}`);
-        option.value = offer.id;
-        options.push({ offer, option });
-      }
-      const cost = el('span', 'ow-market-build-cost', row);
-      this.buildControls.push({ select, options, cost });
-      select.onchange = (): void =>
-        this.edit('selectAttachment', (): void => {
-          const build = this.market.getHudState().build;
-          if (!build) return;
-          if (this.market.setBuild({ ...build.config, [slot]: select.value || null }))
-            this._preview(build.id);
-          this._updateBuild();
-        });
+      for (const offer of this.market.getHudState().attachments)
+        if (offer.slot === slot)
+          options.push({ offer, ...choice(offer.id, offer.label, String(offer.cost)) });
+      this.buildControls.push({ row, none, options });
     }
     this.stats = new MarketStats(this.buildPanel);
     const baseCost = el('div', 'ow-market-build-base', this.buildPanel);
     const discardWarning = el('p', 'ow-market-build-warning', this.buildPanel);
     const total = el('div', 'ow-market-build-total', this.buildPanel);
     el('span', null, total, 'TOTAL');
-    this.quote = { baseCost, discardWarning, total: el('b', null, total, '0') };
+    const after = el('div', 'ow-market-build-after', this.buildPanel);
+    this.quote = {
+      baseCost,
+      discardWarning,
+      total: el('b', null, total, '0'),
+      afterLabel: el('span', null, after),
+      after: el('b', null, after),
+    };
     this.buildStatus = el('p', 'ow-market-inspect-help', this.buildPanel);
     this.buildStatus.setAttribute('role', 'status');
     const actions = el('div', 'ow-market-build-actions', this.buildPanel);
@@ -200,7 +228,6 @@ export class MarketOverlay {
     this.leave.onclick = (): void => this.skip();
     this.status = el('div', 'ow-market-hint', foot);
     this.status.setAttribute('role', 'status');
-    el('div', 'ow-market-hint', foot, 'SELECT A WEAPON TO CUSTOMIZE · CONFIRM TO APPLY');
 
     this._onClick = (e: MouseEvent): void =>
       this.edit('selectItem', (): void => {
@@ -351,18 +378,21 @@ export class MarketOverlay {
       const line = build.slots.at(i);
       if (!line) continue;
       const value = build.config[line.slot] ?? '';
-      if (control.select.value !== value) control.select.value = value;
+      const fitted = build.current[line.slot];
+      if (control.none.checked !== !value) control.none.checked = !value;
       let compatible = false;
-      for (const { offer, option } of control.options) {
+      for (const { offer, input, chip, price } of control.options) {
         compatible ||= offer.compatible;
-        if (option.hidden !== !offer.compatible) option.hidden = !offer.compatible;
-        if (option.disabled !== !offer.available) option.disabled = !offer.available;
+        if (chip.hidden !== !offer.compatible) chip.hidden = !offer.compatible;
+        if (input.disabled !== !offer.available) input.disabled = !offer.available;
+        if (input.checked !== (offer.id === value)) input.checked = offer.id === value;
+        setText(price, offer.id === fitted ? 'fitted' : String(offer.cost));
       }
-      control.select.disabled = !compatible;
-      setText(control.cost, line.cost ? `+${line.cost}` : '0');
+      // Slots this weapon cannot mount stay out of the way.
+      if (control.row.hidden !== !compatible) control.row.hidden = !compatible;
       if (line.discarded) discarded += `${discarded ? ' · ' : ''}${line.discarded}`;
     }
-    const { baseCost, discardWarning, total } = this.quote;
+    const { baseCost, discardWarning, total, afterLabel, after } = this.quote;
     setText(
       baseCost,
       build.owned ? 'Base weapon · owned' : `Base weapon · ${build.baseCost} credits`
@@ -370,6 +400,10 @@ export class MarketOverlay {
     setText(discardWarning, discarded ? `On confirm, discard ${discarded}. No refund.` : '');
     discardWarning.hidden = !discarded;
     setText(total, `${build.total} CREDITS`);
+    const left = Math.round(state.credits) - build.total;
+    setText(afterLabel, left < 0 ? 'Short by' : 'Balance after');
+    setText(after, Number.isFinite(left) ? `${Math.abs(left)} CREDITS` : '∞');
+    setClass(after, 'short', left < 0);
     setText(this.confirm, build.owned ? 'APPLY CHANGES' : 'BUY BUILD');
     this.confirm.disabled = this.body.inert || !build.canConfirm;
     setText(
@@ -454,6 +488,7 @@ export class MarketOverlay {
     setStyle(this.creditsLabel, 'filter', this._pulse > 0 ? 'brightness(1.55)' : '');
     setText(this.waveLabel, this.wave > 0 ? `WAVE ${this.wave} CLEARED` : '');
 
+    let hoverCost = 0;
     for (let i = 0; i < this.cards.length; i++) {
       const it = s.items.at(i);
       const row = this.cards[i];
@@ -469,7 +504,15 @@ export class MarketOverlay {
       setClass(row.card, 'on', it.action === 'equipped');
       setClass(row.card, 'capped', it.action === 'max');
       setClass(row.card, 'broke', !gun && !it.affordable && it.action !== 'max');
+      if (it.id === this._hoverId && !gun && it.affordable) hoverCost = it.cost;
     }
+    // Hovering an affordable supply previews the balance it would leave.
+    setText(
+      this.creditsAfter,
+      hoverCost && Number.isFinite(s.credits)
+        ? `→ ${String(Math.max(0, Math.round(s.credits - hoverCost))).padStart(6, '0')}`
+        : ''
+    );
   }
 
   dispose(): void {

@@ -45,7 +45,6 @@ export class MarketInspection {
     this.weapons = weapons;
     this.root = el('section', 'ow-market-inspection', parent);
     this.root.setAttribute('aria-label', 'Item inspection');
-    el('div', 'ow-market-sec-l', this.root, 'ITEM INSPECTION');
     this.title = el('h2', 'ow-market-inspect-title', this.root, 'HOVER OR FOCUS AN ITEM');
     const view = el('div', 'ow-market-inspect-view', this.root);
     this.canvas = el('canvas', 'ow-market-inspect-canvas', view);
@@ -55,14 +54,10 @@ export class MarketInspection {
       'aria-label',
       '3D weapon view. Arrow keys rotate, plus and minus zoom, Home resets.'
     );
-    this.status = el(
-      'div',
-      'ow-market-inspect-status',
-      this.root,
-      'Inspect without spending credits'
-    );
+    // Status and 3D controls overlay the view so the build panel keeps its height.
+    this.status = el('div', 'ow-market-inspect-status', view, 'Inspect without spending credits');
     this.status.setAttribute('role', 'status');
-    this.threeControls = el('div', 'ow-market-inspect-3d', this.root);
+    this.threeControls = el('div', 'ow-market-inspect-3d', view);
     this.threeControls.hidden = true;
     const toolbar = el('div', 'ow-market-inspect-tools', this.threeControls);
     const button = (label: string, action: () => void): HTMLButtonElement => {
@@ -247,7 +242,7 @@ export class MarketInspection {
         this.dirty = true;
       }
       this.update();
-      if (!this.failed) setText(this.status, 'Preview only · no credits spent until confirmation');
+      if (!this.failed) setText(this.status, 'Preview only');
     } catch (error) {
       if (this.disposed || revision !== this.revision) return;
       console.warn(`[market] inspection unavailable for ${id}`, error);
