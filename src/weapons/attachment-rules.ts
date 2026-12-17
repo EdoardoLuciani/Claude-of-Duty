@@ -216,9 +216,9 @@ const EFFECTS: Partial<Record<AttachmentId, PartEffect>> = {
   // The gas trap softens every component of the kick a little.
   suppressor: { push: 0.9, rise: 0.9, sideways: 0.9, roll: 0.9 },
   // Upward-angled side ports push the muzzle down and cut the rearward blast.
-  m4_72: { push: 0.75, rise: 0.7 },
+  m4_72: { push: 0.68, rise: 0.7 },
   // A vertical grip gives the support hand leverage against twist and side wander.
-  dd_vertical: { sideways: 0.75, roll: 0.7, rise: 0.95 },
+  dd_vertical: { sideways: 0.85, roll: 0.8, rise: 0.95 },
   // An angled grip lets the support hand pull the gun into the shoulder.
   afg2: { push: 0.85, settle: 1.2 },
 };
@@ -226,7 +226,8 @@ const EFFECTS: Partial<Record<AttachmentId, PartEffect>> = {
 /** Private runtime definition. Undefined ADS scales defer to the player's iron-sight settings.
  * `mass` includes the attachments; `balance` is its centre ahead of the shoulder (m).
  * `swingInertia` is the build's moment of inertia over the bare gun's (with the arms), and
- * `swayRate` scales how fast hip sway wanders. */
+ * `swayRate` scales how fast hip sway wanders: more inertia steadies the gun, so it wanders
+ * slower over the same reach. */
 export interface BuiltWeaponDef extends WeaponDef {
   muzzleGas: MuzzleGas;
   adsFovScale: number | undefined;
@@ -239,18 +240,19 @@ export interface BuiltWeaponDef extends WeaponDef {
 /** Resolve gameplay and preview from authored tuning, never from a previously fitted build.
  * Each part's mass sits at its slot along a uniform-rod gun, which gives the build's mass,
  * balance and inertia; handling follows from those ratios to the bare gun, so a base build
- * keeps its authored tuning. A sprung hold peaks at impulse / sqrt(stiffness x inertia), so
- * rotational kick and return rate fall with the square root of inertia, rearward push with
- * the square root of mass, and turning the gun takes longer by the same root. */
+ * keeps its authored tuning. A shot spins the gun at impulse / inertia and the shooter's
+ * muscles stop it, so the sightline climb and wander the player pulls back fall with
+ * inertia. The sprung hold that returns the gun peaks at impulse / sqrt(stiffness x inertia),
+ * so roll and the return rate fall with the square root of inertia, rearward push with the
+ * square root of mass, and turning the gun takes longer by the same root. */
 export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef {
   const base = WEAPON_DEFS[id];
   const optic = config.optic === null ? undefined : OPTICS[config.optic];
   const reach = base.reach ?? base.length;
   const centre = reach - base.length / 2;
-  const bareMoment = base.mass * centre;
   const bareInertia = base.mass * (centre ** 2 + base.length ** 2 / 12) + HOLD_INERTIA;
   let mass = base.mass;
-  let moment = bareMoment;
+  let moment = base.mass * centre;
   let inertia = bareInertia;
   const add = (kg: number, at: number): void => {
     mass += kg;
@@ -283,9 +285,9 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   const recoil = { ...base.recoil };
   recoil.kickBack *= shape.push * shove;
   recoil.punch *= shape.push * shove;
-  recoil.pitch *= shape.rise * turn;
-  recoil.kickUp *= shape.rise * turn;
-  recoil.yaw *= shape.sideways * turn;
+  recoil.pitch *= shape.rise / swingInertia;
+  recoil.kickUp *= shape.rise / swingInertia;
+  recoil.yaw *= shape.sideways / swingInertia;
   recoil.roll *= shape.roll * turn;
   recoil.freq *= shape.settle * turn;
   return {
@@ -297,8 +299,6 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     recoil,
     mass,
     balance: moment / mass,
-    // Holding more weight further out tires the arms: the gun wanders further, but slower.
-    swayScale: base.swayScale * Math.sqrt(moment / bareMoment),
     swayRate: turn,
     swingInertia,
   };
