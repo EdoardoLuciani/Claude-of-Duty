@@ -439,6 +439,13 @@ assert(gripOffer?.compatible && gripOffer.available);
 const rifleEntryForGrip = entries.get('rifle');
 assert(rifleEntryForGrip);
 const b = buildDef('rifle', BASE_ATTACHMENTS);
+// The mass model leaves a bare gun on its authored tuning; a can trades swing for less climb.
+assert.equal(b.adsTime, WEAPON_DEFS.rifle.adsTime);
+assert.deepEqual(b.recoil, WEAPON_DEFS.rifle.recoil);
+assert.equal(b.swingInertia, 1);
+const can = buildDef('rifle', { ...BASE_ATTACHMENTS, muzzle: 'suppressor' });
+assert(can.swingInertia > 1.15 && can.swayScale === b.swayScale);
+assert(can.recoil.pitch < b.recoil.pitch && can.adsTime > b.adsTime && can.balance > b.balance);
 const g = buildDef('rifle', gripBuild);
 assert(g.recoil.pitch < b.recoil.pitch && g.recoil.yaw < b.recoil.yaw && g.adsTime > b.adsTime);
 assert.equal(g.damage, b.damage);
@@ -449,7 +456,12 @@ const mountedGrip = rifleEntryForGrip.slotGroups.foregrip;
 assert.equal(mountedGrip.parent?.name, 'MOUNT_foregrip');
 assert.equal(gripAsset.scene.parent, null, 'the mount owns a clone, not the shared asset');
 assert.equal(market.credits, 1350 - gripOffer.cost - 200);
-assert.deepEqual(weaponState('rifle').def, g, 'laser does not change the grip handling');
+const gripLaser = buildDef('rifle', { ...gripBuild, rail: 'laser' });
+assert.deepEqual(weaponState('rifle').def, gripLaser);
+assert(
+  gripLaser.mass > g.mass && gripLaser.recoil.yaw / g.recoil.yaw > 0.97,
+  'a laser adds only mass'
+);
 const angledBuild = { ...BASE_ATTACHMENTS, rail: 'laser', foregrip: 'afg2' } as const;
 assert(market.beginBuild('pistol') && !market.setBuild(angledBuild));
 for (const id of ['lmg', 'mcx', 'smg', 'sniper'] as const) {
@@ -473,7 +485,10 @@ assert.notEqual(angledMount.position.z, mountedGrip.position.z, 'the new grip us
 const angledStats = buildDef('rifle', angledBuild);
 assert.deepEqual(weaponState('rifle').def, angledStats);
 assert(g.recoil.pitch < angledStats.recoil.pitch && angledStats.recoil.pitch < b.recoil.pitch);
-assert(b.adsTime < angledStats.adsTime && angledStats.adsTime < g.adsTime);
+// The grips reshape recoil differently: vertical cuts side wander, angled cuts the push and
+// speeds the return.
+assert(g.recoil.yaw < angledStats.recoil.yaw && angledStats.recoil.kickBack < g.recoil.kickBack);
+assert(angledStats.recoil.freq > b.recoil.freq && g.recoil.freq < b.recoil.freq);
 // The pricier 1× sight must earn its price: the EXPS3 ring picks up faster than the Railway.
 assert(
   ATTACHMENT_OFFERS.exps3.cost > ATTACHMENT_OFFERS.railway.cost &&
@@ -487,7 +502,10 @@ assert(market.setBuild({ ...BASE_ATTACHMENTS, rail: 'laser' }));
 assert(market.confirmBuild() && angledMount.parent === null);
 assert.equal(weapons.getAttachments('rifle').rail, 'laser');
 assert.equal(market.credits, 1350 - gripOffer.cost - 200 - angledPrice, 'removal gives no refund');
-assert.deepEqual(weaponState('rifle').def, b);
+assert.deepEqual(
+  weaponState('rifle').def,
+  buildDef('rifle', { ...BASE_ATTACHMENTS, rail: 'laser' })
+);
 assert(market.setBuild(BASE_ATTACHMENTS) && market.confirmBuild());
 market.credits = 1350;
 
@@ -509,7 +527,8 @@ assert(market.beginBuild('rifle') && market.setBuild(brake));
 assert.equal(rifle.attachments.muzzle, null, 'draft never equips');
 const preview = buildDef('rifle', brake);
 assert(preview.recoil.pitch < pitch);
-assert.equal(preview.recoil.yaw, yaw);
+assert(preview.recoil.yaw / yaw > 0.95, 'a brake barely changes side wander');
+assert(preview.recoil.kickBack < rifleBase.recoil.kickBack * 0.8, 'a brake cuts the push');
 assert(preview.adsTime > rifleBase.adsTime);
 assert.equal(preview.damage, rifleBase.damage);
 assert.equal(preview.muzzleVelocity, rifleBase.muzzleVelocity);
@@ -520,7 +539,7 @@ assert.deepEqual(rifle.def, preview, 'market draft and gameplay share tuning');
 assert.equal(rifleMount.children.length, 1);
 assert(!rifleStock.visible && !adapter.visible, 'the brake does not use the can adapter');
 assert(Math.abs(rifle.pattern[0] / riflePattern[0] - preview.recoil.pitch / pitch) < 1e-6);
-assert.equal(rifle.pattern[1], riflePattern[1]);
+assert(Math.abs(rifle.pattern[1] / riflePattern[1] - preview.recoil.yaw / yaw) < 1e-6);
 
 assert(market.setBuild({ ...BASE_ATTACHMENTS, muzzle: 'suppressor' }) && market.confirmBuild());
 assert.equal(rifleMount.children.length, 1, 'switching replaces rather than stacking a muzzle');
