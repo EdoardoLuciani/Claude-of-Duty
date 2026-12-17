@@ -1228,7 +1228,9 @@ export class Viewmodel {
     // Sprint keeps its own sway.
     const hipSway = lerp(HIP_SWAY * this.steadiness, 1, this.sprintT);
     const swayScale = def.swayScale * lerp(hipSway, 0.22, ads) * lerp(1, 1.5, this.sprintT);
-    this.noiseT += dt * def.swayRate;
+    // More inertia steadies the gun: it wanders slower over the same reach.
+    const swingRate = 1 / Math.sqrt(def.swingInertia);
+    this.noiseT += dt * swingRate;
     const n = this.noise;
     const nr = this.noiseRates;
     const t = this.noiseT;
@@ -1265,8 +1267,8 @@ export class Viewmodel {
     // A heavier swing lags further behind a turn and settles slower: steady-state lag is
     // inertia x acceleration / stiffness, and the spring's rate falls with its square root.
     const lagScale = lerp(1, 0.42, ads) * def.swingInertia;
-    this.lag.freq = LAG_FREQ * def.swayRate;
-    this.lagRot.freq = LAG_ROT_FREQ * def.swayRate;
+    this.lag.freq = LAG_FREQ * swingRate;
+    this.lagRot.freq = LAG_ROT_FREQ * swingRate;
     const av = this._angVel;
     this.lag.step(
       dt,

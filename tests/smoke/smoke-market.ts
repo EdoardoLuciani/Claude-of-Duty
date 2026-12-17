@@ -442,9 +442,9 @@ const b = buildDef('rifle', BASE_ATTACHMENTS);
 // The mass model leaves a bare gun on its authored tuning; a can trades swing for less climb.
 assert.equal(b.adsTime, WEAPON_DEFS.rifle.adsTime);
 assert.deepEqual(b.recoil, WEAPON_DEFS.rifle.recoil);
-assert(b.swingInertia === 1 && b.swayRate === 1 && b.swayScale === WEAPON_DEFS.rifle.swayScale);
+assert.equal(b.swingInertia, 1);
 const can = buildDef('rifle', { ...BASE_ATTACHMENTS, muzzle: 'suppressor' });
-assert(can.swingInertia > 1.15 && can.swayRate < 1 && can.swayScale === b.swayScale);
+assert(can.swingInertia > 1.15 && can.swayScale === b.swayScale);
 assert(can.recoil.pitch < b.recoil.pitch && can.adsTime > b.adsTime && can.balance > b.balance);
 const g = buildDef('rifle', gripBuild);
 assert(g.recoil.pitch < b.recoil.pitch && g.recoil.yaw < b.recoil.yaw && g.adsTime > b.adsTime);

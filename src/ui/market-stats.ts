@@ -195,9 +195,11 @@ export class MarketStats {
     setText(this.caption, owned ? 'Draft change vs owned build' : 'Draft change vs base weapon');
     this.ownedHead.hidden = !owned;
     this.sight.owned.hidden = !owned;
-    setText(this.sight.owned, sight(current));
-    setText(this.sight.draft, sight(config));
-    setClass(this.sight.tr, 'changed', sight(config) !== sight(current));
+    const ownedSight = sight(current);
+    const draftSight = sight(config);
+    setText(this.sight.owned, ownedSight);
+    setText(this.sight.draft, draftSight);
+    setClass(this.sight.tr, 'changed', draftSight !== ownedSight);
     for (let i = 0; i < ROWS.length; i++) {
       const row = ROWS[i];
       const cells = this.rows[i];

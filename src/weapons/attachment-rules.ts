@@ -164,7 +164,7 @@ export function fittedMuzzleModel(
   return muzzle && WEAPON_DEFS[id].fits?.muzzle?.[muzzle]?.model;
 }
 
-type AttachmentId = NonNullable<AttachmentConfig[keyof AttachmentConfig]>;
+export type AttachmentId = NonNullable<AttachmentConfig[keyof AttachmentConfig]>;
 
 /** Published or estimated mass (kg) of each part. A muzzle id mounts its weapon's fitted
  * model, so cans are weighed per model, with their length (m) to place their centre. */
@@ -198,14 +198,8 @@ const ADS_MOTION = 0.6;
 /** What a part does beyond its mass, as multipliers on the authored weapon (omitted = 1):
  * how fast its sight picture comes up, and how it reshapes recoil. `push` is the rearward
  * kick, `rise` the muzzle climb, `sideways` the horizontal wander, `settle` the return rate. */
-interface PartEffect {
-  sightPickup?: number;
-  push?: number;
-  rise?: number;
-  sideways?: number;
-  roll?: number;
-  settle?: number;
-}
+const EFFECT_KEYS = ['sightPickup', 'push', 'rise', 'sideways', 'roll', 'settle'] as const;
+type PartEffect = Partial<Record<(typeof EFFECT_KEYS)[number], number>>;
 const EFFECTS: Partial<Record<AttachmentId, PartEffect>> = {
   // The 68 MOA ring, visible across the whole window, gives a usable sight picture before
   // full cheek weld.
@@ -225,16 +219,13 @@ const EFFECTS: Partial<Record<AttachmentId, PartEffect>> = {
 
 /** Private runtime definition. Undefined ADS scales defer to the player's iron-sight settings.
  * `mass` includes the attachments; `balance` is its centre ahead of the shoulder (m).
- * `swingInertia` is the build's moment of inertia over the bare gun's (with the arms), and
- * `swayRate` scales how fast hip sway wanders: more inertia steadies the gun, so it wanders
- * slower over the same reach. */
+ * `swingInertia` is the build's moment of inertia over the bare gun's (with the arms). */
 export interface BuiltWeaponDef extends WeaponDef {
   muzzleGas: MuzzleGas;
   adsFovScale: number | undefined;
   adsSensScale: number | undefined;
   balance: number;
   swingInertia: number;
-  swayRate: number;
 }
 
 /** Resolve gameplay and preview from authored tuning, never from a previously fitted build.
@@ -265,22 +256,21 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     const part = config[slot];
     if (part !== null) add(PART_MASS[part], reach - SLOT_BACK[slot] * base.length);
   }
-  let sightPickup = 1;
-  const shape = { push: 1, rise: 1, sideways: 1, roll: 1, settle: 1 };
+  const shape = {
+    sightPickup: 1,
+    push: 1,
+    rise: 1,
+    sideways: 1,
+    roll: 1,
+    settle: 1,
+  } satisfies Required<PartEffect>;
   for (const slot of SLOTS) {
     const part = config[slot];
-    if (part === null) continue;
-    const effect = EFFECTS[part];
-    if (!effect) continue;
-    sightPickup *= effect.sightPickup ?? 1;
-    shape.push *= effect.push ?? 1;
-    shape.rise *= effect.rise ?? 1;
-    shape.sideways *= effect.sideways ?? 1;
-    shape.roll *= effect.roll ?? 1;
-    shape.settle *= effect.settle ?? 1;
+    const effect = part === null ? undefined : EFFECTS[part];
+    if (effect) for (const key of EFFECT_KEYS) shape[key] *= effect[key] ?? 1;
   }
   const swingInertia = inertia / bareInertia;
-  const turn = 1 / Math.sqrt(swingInertia);
+  const root = Math.sqrt(swingInertia);
   const shove = Math.sqrt((base.mass + HOLD_MASS) / (mass + HOLD_MASS));
   const recoil = { ...base.recoil };
   recoil.kickBack *= shape.push * shove;
@@ -288,18 +278,17 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   recoil.pitch *= shape.rise / swingInertia;
   recoil.kickUp *= shape.rise / swingInertia;
   recoil.yaw *= shape.sideways / swingInertia;
-  recoil.roll *= shape.roll * turn;
-  recoil.freq *= shape.settle * turn;
+  recoil.roll *= shape.roll / root;
+  recoil.freq *= shape.settle / root;
   return {
     ...base,
     muzzleGas: muzzleGas(config.muzzle),
     adsFovScale: optic?.adsFovScale,
     adsSensScale: optic?.adsSensScale,
-    adsTime: base.adsTime * sightPickup * (1 + ADS_MOTION * (Math.sqrt(swingInertia) - 1)),
+    adsTime: base.adsTime * shape.sightPickup * (1 + ADS_MOTION * (root - 1)),
     recoil,
     mass,
     balance: moment / mass,
-    swayRate: turn,
     swingInertia,
   };
 }
