@@ -113,10 +113,9 @@ const FLASH_HIDER = 0.96;
 // Judged sprite-only share: the shooter sees the flame end-on, behind the bore.
 const REAR_VIEW = 0.29;
 // Judged: a brake replaces the flash hider and vents the flame through its side ports, so it
-// is brighter, the shooter sees the jets side-on rather than end-on (`view`), and the forward
-// jet keeps only what the ports do not take. The M4-72's ports sit ~11 degrees above
-// horizontal on each side (`elevation`, radians) with a closed bottom.
-const PORTED = { flash: 1.5, view: 0.6, jet: 0.55, elevation: 0.19 };
+// is brighter and the forward jet keeps only what the ports do not take. The M4-72's ports
+// sit ~11 degrees above horizontal on each side (`elevation`, radians) with a closed bottom.
+const PORTED = { flash: 1.5, jet: 0.55, elevation: 0.19 };
 // Photosensitive safety, not physics: dark-adapted, a real flash floods the whole frame, and
 // automatic fire repeats it far above 3 Hz. Cap the player's flash intensity times the camera
 // gain (its displayed brightness); open daylight sits far below it, dim interiors only just reach it. The cap is
@@ -223,15 +222,14 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   // displayed frame persists longer, so show less glare rather than more.
   const shutter = fx.ctx.time.dt;
   const ported = typeof o.weapon === 'object' && o.weapon.muzzleGas === 'ported';
-  const classCd =
-    (prof.light / MUZZLE_PROFILES.rifle.light) *
-    FLASH_PEAK_CD *
-    (ported ? PORTED.flash : FLASH_HIDER);
+  const device = ported ? PORTED.flash : FLASH_HIDER;
+  const classCd = (prof.light / MUZZLE_PROFILES.rifle.light) * FLASH_PEAK_CD * device;
   const pulse =
     shutter > 0
       ? (-Math.expm1(-Math.min(shutter, VIEW_FLASH_TIME) / FLASH_EFOLD) * FLASH_EFOLD) / shutter
       : 1;
-  const displayed = ((FLASH_PEAK_CD * FLASH_HIDER) / SCENE_LUX) * (fx.render?.cameraGain ?? 1);
+  // The cap holds a brighter muzzle device to the same displayed level as the flash hider.
+  const displayed = ((FLASH_PEAK_CD * device) / SCENE_LUX) * (fx.render?.cameraGain ?? 1);
   const exposure = view ? Math.min(1, FLASH_DISPLAY_LIMIT / displayed) * pulse : 1;
   const lightGain = gain * (o.light ?? 1) * exposure;
   // Scale enemy embers with flash gain instead of retaining player-strength streaks.
@@ -267,9 +265,8 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
       (HEART_AMP * coreY * HEART_AT_BIRTH ** 2 + CROWN_AMP * crownY * CROWN_AT_BIRTH ** 2) +
       ports * LOBE_COVERAGE * VIEW_LOBE_INTENSITY * crownY * LOBE_AT_BIRTH ** 2 +
       STREAK_COVERAGE * VIEW_JET_AMP * JET_Y * jet ** 2 * (1 + JET_STRETCH * prof.jet * JET_SPEED));
-  const viewShare = ported ? PORTED.view : REAR_VIEW;
   const flameGain =
-    gain * exposure * (view ? (viewShare * classCd) / (unitCd * ADDITIVE_LUMINANCE_UNIT) : 1);
+    gain * exposure * (view ? (REAR_VIEW * classCd) / (unitCd * ADDITIVE_LUMINANCE_UNIT) : 1);
   blackbody(C2, 2200); // the shredding, burnt-out lobe tips
   const tr = C2.r;
   const tg = C2.g;

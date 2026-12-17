@@ -101,10 +101,10 @@ assert(
 );
 const ported = pulse(1 / 60, { muzzleGas: 'ported' });
 assert(ported.amplitudes.at(-1)! > nominal.amplitudes.at(-1)!, 'a brake spills more light');
-assert(
-  pulse(1 / 60, { muzzleGas: 'ported' }, 20_000).spriteFlux > night.spriteFlux,
-  'a brake still flashes brighter than the flash hider under the night cap'
-);
+const portedNight = pulse(1 / 60, { muzzleGas: 'ported' }, 20_000);
+// Sprite sizes are random per lobe, so only the candela budget is exact.
+assert.equal(portedNight.amplitudes.at(-1), night.amplitudes.at(-1), 'night cap holds a brake');
+assert(Math.abs(portedNight.spriteFlux / night.spriteFlux - 1) < 0.05);
 
 // A real particle layer verifies bounded slot reuse, exact packing and upload/expiry lifecycle.
 const texture = new THREE.Texture();
