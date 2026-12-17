@@ -26,6 +26,9 @@ const SPECS: { [K in WeaponId]: AuthoredWeaponSpec<K> } = {
 
 export const WEAPON_URLS = Object.values(SPECS).map((spec): string => spec.url);
 
+/** Whether the viewmodel springs the gun on each shot; baked kicks ignore push and settle. */
+export const reactiveFire = (id: WeaponId): boolean => SPECS[id].reactiveFire ?? false;
+
 /** Gameplay and preview mount the same required authored assets. */
 export async function loadWeapon(
   id: string,
