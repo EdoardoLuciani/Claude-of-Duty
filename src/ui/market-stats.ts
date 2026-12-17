@@ -1,6 +1,5 @@
 import { DEG } from '../core/math.ts';
 import {
-  BASE_ATTACHMENTS,
   buildDef,
   type AttachmentConfig,
   type BuiltWeaponDef,
@@ -133,13 +132,12 @@ const sight = (config: AttachmentConfig): string =>
   config.optic === null ? 'Irons' : SIGHTS[config.optic];
 
 interface StatRow {
-  base: HTMLElement;
   owned: HTMLElement;
   draft: HTMLElement;
   delta: HTMLElement;
 }
 
-/** Base, owned and draft stats of the selected build; resolved only when a build changes. */
+/** Owned and draft stats of the selected build; resolved only when a build changes. */
 export class MarketStats {
   root: HTMLTableElement;
   caption: HTMLElement;
@@ -158,7 +156,6 @@ export class MarketStats {
     const column = (label: string): HTMLTableCellElement =>
       Object.assign(el('th', null, head, label), { scope: 'col' });
     column('Stat');
-    column('Base');
     this.ownedHead = column('Owned');
     column('Draft');
     const body = el('tbody', null, this.root);
@@ -167,12 +164,11 @@ export class MarketStats {
       const th = el('th', null, tr, label);
       th.scope = 'row';
       th.title = title;
-      const base = el('td', null, tr);
       const owned = el('td', null, tr);
       const draft = el('td', null, tr);
       const value = el('span', null, draft);
       const delta = el('span', 'ow-market-stat-delta', draft);
-      return { base, owned, draft: value, delta };
+      return { owned, draft: value, delta };
     };
     for (const { label, title } of ROWS) this.rows.push(row(label, title));
     this.sight = row('Sight', 'Reticle seen through the optic, or the iron sights.');
@@ -191,19 +187,16 @@ export class MarketStats {
     this._current = current;
     this._config = config;
     this._owned = owned;
-    const base = buildDef(id, BASE_ATTACHMENTS);
     const stored = buildDef(id, current);
     const draft = buildDef(id, config);
     setText(this.caption, owned ? 'Draft change vs owned build' : 'Draft change vs base weapon');
     this.ownedHead.hidden = !owned;
-    setText(this.sight.base, sight(BASE_ATTACHMENTS));
     this.sight.owned.hidden = !owned;
     setText(this.sight.owned, sight(current));
     setText(this.sight.draft, sight(config));
     for (let i = 0; i < ROWS.length; i++) {
       const row = ROWS[i];
       const cells = this.rows[i];
-      setText(cells.base, row.format(row.value(base), base));
       cells.owned.hidden = !owned;
       setText(cells.owned, row.format(row.value(stored), stored));
       const value = row.value(draft);
