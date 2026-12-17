@@ -24,11 +24,21 @@ export const RAIL_MODULES: Record<RailId, { flashlight: boolean; laserOnMount: b
   tlr_rm1: { flashlight: true, laserOnMount: false },
 };
 
-const SUPPRESSED: Record<MuzzleId, boolean> = { suppressor: true, m4_72: false };
+/** Where each muzzle device sends the propellant gas: a suppressor traps it, a brake vents
+ * it sideways through its ports. */
+const MUZZLE_GAS: Record<MuzzleId, 'trapped' | 'ported'> = {
+  suppressor: 'trapped',
+  m4_72: 'ported',
+};
 
 /** Whether a muzzle device suppresses; only a suppressor reveals `MUZZLE_device_removed`. */
 export function suppresses(muzzle: MuzzleId | null): boolean {
-  return muzzle !== null && SUPPRESSED[muzzle];
+  return muzzle !== null && MUZZLE_GAS[muzzle] === 'trapped';
+}
+
+/** Whether a muzzle device blasts its gas sideways: a louder report and a side flash. */
+function ports(muzzle: MuzzleId | null): boolean {
+  return muzzle !== null && MUZZLE_GAS[muzzle] === 'ported';
 }
 
 /** Null means the authored base weapon (`optic: null` aims through its irons). */
@@ -165,6 +175,7 @@ const RECOIL_MAGNITUDES = ['pitch', 'yaw', 'kickBack', 'kickUp', 'roll', 'punch'
 /** Private runtime definition. Undefined ADS scales defer to the player's iron-sight settings. */
 export interface BuiltWeaponDef extends WeaponDef {
   suppressed: boolean;
+  ported: boolean;
   adsFovScale: number | undefined;
   adsSensScale: number | undefined;
 }
@@ -191,6 +202,7 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   return {
     ...base,
     suppressed: suppresses(config.muzzle),
+    ported: ports(config.muzzle),
     adsFovScale: optic?.adsFovScale,
     adsSensScale: optic?.adsSensScale,
     adsTime,

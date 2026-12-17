@@ -39,7 +39,7 @@ atlas.dispose();
 // Dark-adapted, the displayed flash is capped: a doubled camera gain halves every layer.
 function pulse(
   dt: number,
-  weapon?: { suppressed?: boolean },
+  weapon?: { suppressed?: boolean; ported?: boolean },
   cameraGain = 1
 ): { amplitudes: number[]; spriteFlux: number } {
   const ctx = createTestContext();
@@ -97,6 +97,12 @@ assert(
 assert(
   suppressed.spriteFlux < nominal.spriteFlux * 0.25,
   'suppressed muzzle sprites emit much less total luminous intensity'
+);
+const ported = pulse(1 / 60, { ported: true });
+assert(ported.amplitudes.at(-1)! > nominal.amplitudes.at(-1)!, 'a brake spills more light');
+assert(
+  pulse(1 / 60, { ported: true }, 20_000).spriteFlux > night.spriteFlux,
+  'a brake still flashes brighter than the flash hider under the night cap'
 );
 
 // A real particle layer verifies bounded slot reuse, exact packing and upload/expiry lifecycle.

@@ -33,6 +33,7 @@ interface MuzzleProfile {
 interface MuzzleWeapon {
   id?: string;
   suppressed?: boolean;
+  ported?: boolean;
   class?: string;
   kind?: string;
   name?: string;
@@ -111,6 +112,14 @@ const FLASH_PEAK_CD = 200_000 * 0.25 ** 2;
 const FLASH_HIDER = 0.96;
 // Judged sprite-only share: the shooter sees the flame end-on, behind the bore.
 const REAR_VIEW = 0.29;
+// Judged: a brake replaces the flash hider and blasts the flame out of side ports, so it is
+// brighter overall and the shooter sees its jets side-on rather than end-on.
+const PORTED_FLASH = 1.5;
+const PORTED_VIEW = 0.6;
+// The M4-72 vents through three swept ports per side, centred ~11 degrees above horizontal,
+// with a closed bottom; the forward jet keeps only what the ports do not take.
+const PORT_ELEVATION = 0.19;
+const PORTED_JET = 0.55;
 // Photosensitive safety, not physics: dark-adapted, a real flash floods the whole frame, and
 // automatic fire repeats it far above 3 Hz. Cap the player's flash intensity times the camera
 // gain (its displayed brightness); open daylight sits far below it, dim interiors only just reach it. The cap is
@@ -215,7 +224,11 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   // Approximate averaging a brief pulse over the frame. At low FPS, the
   // displayed frame persists longer, so show less glare rather than more.
   const shutter = fx.ctx.time.dt;
-  const classCd = (prof.light / MUZZLE_PROFILES.rifle.light) * FLASH_PEAK_CD * FLASH_HIDER;
+  const ported = typeof o.weapon === 'object' && o.weapon.ported === true;
+  const classCd =
+    (prof.light / MUZZLE_PROFILES.rifle.light) *
+    FLASH_PEAK_CD *
+    (ported ? PORTED_FLASH : FLASH_HIDER);
   const pulse =
     shutter > 0
       ? (-Math.expm1(-Math.min(shutter, VIEW_FLASH_TIME) / FLASH_EFOLD) * FLASH_EFOLD) / shutter
@@ -244,19 +257,21 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   const gb = C.b;
   // Keep 3-4 unevenly spaced tongues. Rolled before area normalization so
   // the actual emitted layer count enters the candela budget.
-  const ports = Math.min(4, Math.max(3, prof.lobes + (rng.float() < 0.45 ? 1 : 0)));
+  // A brake always vents two jets per side, one per port group.
+  const ports = ported ? 4 : Math.min(4, Math.max(3, prof.lobes + (rng.float() < 0.45 ? 1 : 0)));
   // I = sum of amplitude x photopic tint x luminous projected area over the flame layers
   // (heart, crown, lobes, jet) at birth; flameGain scales the amplitudes to the class candela.
   const crownY = luminance(gr, gg, gb);
-  const jet = JET_SIZE * prof.jet;
+  const jet = JET_SIZE * prof.jet * (ported ? PORTED_JET : 1);
   const unitCd =
     flameScale ** 2 *
     (CORE_COVERAGE *
       (HEART_AMP * coreY * HEART_AT_BIRTH ** 2 + CROWN_AMP * crownY * CROWN_AT_BIRTH ** 2) +
       ports * LOBE_COVERAGE * VIEW_LOBE_INTENSITY * crownY * LOBE_AT_BIRTH ** 2 +
       STREAK_COVERAGE * VIEW_JET_AMP * JET_Y * jet ** 2 * (1 + JET_STRETCH * prof.jet * JET_SPEED));
+  const viewShare = ported ? PORTED_VIEW : REAR_VIEW;
   const flameGain =
-    gain * exposure * (view ? (REAR_VIEW * classCd) / (unitCd * ADDITIVE_LUMINANCE_UNIT) : 1);
+    gain * exposure * (view ? (viewShare * classCd) / (unitCd * ADDITIVE_LUMINANCE_UNIT) : 1);
   blackbody(C2, 2200); // the shredding, burnt-out lobe tips
   const tr = C2.r;
   const tg = C2.g;
@@ -299,14 +314,19 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   s.seed = rng.float();
   emitFlame(fx, s, view);
 
-  // Petal count, roll and choke vary per shot to avoid a symmetric starburst.
+  // Petal count, roll and choke vary per shot to avoid a symmetric starburst. The bore frame's
+  // tangent is horizontal and its bitangent points up, so a brake's ports have fixed rolls.
   basis(BORE, d.x, d.y, d.z);
   const rollBase = rng.float() * TAU;
   const weak = rng.int(0, ports - 1); // one port always gets less gas
   const big = rng.int(0, ports - 1); // and one always gets the long tongue
   for (let i = 0; i < ports; i++) {
-    const roll = rollBase + (i / ports) * TAU + rng.signed() * 0.55;
-    const pitch = rng.range(0.4, 0.85); // 23-49 degrees off the bore
+    const side = i % 2 ? Math.PI - PORT_ELEVATION : PORT_ELEVATION;
+    const roll = ported
+      ? side + rng.signed() * 0.12
+      : rollBase + (i / ports) * TAU + rng.signed() * 0.55;
+    // Free gas flares 23-49 degrees off the bore; ported gas leaves nearly square to it.
+    const pitch = ported ? rng.range(1.25, 1.55) : rng.range(0.4, 0.85);
     const cp = Math.cos(pitch);
     const sp = Math.sin(pitch);
     const rc = Math.cos(roll) * sp;

@@ -87,6 +87,15 @@ export const GRENADE = Object.freeze({
   landingTolerance: 0.2,
 });
 
+/** How far soldiers hear a player's shot (m) and how vaguely they place it (sound-error scale),
+ * by muzzle device. A suppressor takes roughly 30 dB off the report, and its downrange crack
+ * points away from the shooter. A brake's side blast is louder than a bare muzzle. */
+export const REPORT = Object.freeze({
+  open: { range: 90, vagueness: 1 },
+  suppressed: { range: 35, vagueness: 3 },
+  ported: { range: 120, vagueness: 1 },
+});
+
 // Tactical policy, separate from the locked weapon/acquisition baseline.
 export const TACTICS = {
   visualMemory: 3,
