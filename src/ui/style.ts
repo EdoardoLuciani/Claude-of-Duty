@@ -306,12 +306,13 @@ const CSS = `
 .ow-market-stats thead th { color:var(--ink-2); }
 .ow-market-stats th:first-child { text-align:left; color:var(--ink-2); }
 .ow-market-stats tbody th { cursor:help; }
-.ow-market-stats td { font-family:var(--fm); letter-spacing:0; }
-.ow-market-stats td:not(:last-child), .ow-market-stats td > span:first-child { white-space:nowrap; } /* Only the delta may wrap. */
-.ow-market-stats td:last-child { color:var(--accent); }
-.ow-market-stat-delta { display:inline-block; margin-left:.6em; white-space:nowrap; font-size:max(12px, calc(9px * var(--k))); }
-.ow-market-stat-delta.better { color:var(--ok); }
-.ow-market-stat-delta.worse { color:var(--enemy); }
+.ow-market-stats td { font-family:var(--fm); letter-spacing:0; white-space:nowrap; }
+.ow-market-stats tr.changed .ow-market-stat-draft { color:var(--accent); }
+.ow-market-stats thead th:last-child { text-align:left; }
+.ow-market-stats td.ow-market-stat-delta { padding-left:0; }
+.ow-market-stats td.ow-market-stat-delta:last-child { text-align:left; padding-left:.6em; }
+.ow-market-stats tr.better .ow-market-stat-delta { color:var(--ok); }
+.ow-market-stats tr.worse .ow-market-stat-delta { color:var(--enemy); }
 .ow-market-build-total { display:flex; justify-content:space-between; gap:calc(var(--u) * 2); margin-top:calc(var(--u) * 2); padding-top:calc(var(--u) * 2); border-top:1px solid var(--hair-2); margin-bottom:calc(var(--u) * 1); font-size:calc(12px * var(--k)); color:var(--accent); }
 .ow-market-build-actions { display:flex; gap:calc(var(--u) * 2); }
 .ow-market-build-actions button { flex:1; margin:0; }

@@ -132,9 +132,11 @@ const sight = (config: AttachmentConfig): string =>
   config.optic === null ? 'Irons' : SIGHTS[config.optic];
 
 interface StatRow {
+  tr: HTMLElement;
   owned: HTMLElement;
   draft: HTMLElement;
-  delta: HTMLElement;
+  pct: HTMLElement;
+  word: HTMLElement;
 }
 
 /** Owned and draft stats of the selected build; resolved only when a build changes. */
@@ -158,6 +160,7 @@ export class MarketStats {
     column('Stat');
     this.ownedHead = column('Owned');
     column('Draft');
+    column('Change').colSpan = 2;
     const body = el('tbody', null, this.root);
     const row = (label: string, title: string): StatRow => {
       const tr = el('tr', null, body);
@@ -165,10 +168,10 @@ export class MarketStats {
       th.scope = 'row';
       th.title = title;
       const owned = el('td', null, tr);
-      const draft = el('td', null, tr);
-      const value = el('span', null, draft);
-      const delta = el('span', 'ow-market-stat-delta', draft);
-      return { owned, draft: value, delta };
+      const draft = el('td', 'ow-market-stat-draft', tr);
+      const pct = el('td', 'ow-market-stat-delta', tr);
+      const word = el('td', 'ow-market-stat-delta', tr);
+      return { tr, owned, draft, pct, word };
     };
     for (const { label, title } of ROWS) this.rows.push(row(label, title));
     this.sight = row('Sight', 'Reticle seen through the optic, or the iron sights.');
@@ -194,6 +197,7 @@ export class MarketStats {
     this.sight.owned.hidden = !owned;
     setText(this.sight.owned, sight(current));
     setText(this.sight.draft, sight(config));
+    setClass(this.sight.tr, 'changed', sight(config) !== sight(current));
     for (let i = 0; i < ROWS.length; i++) {
       const row = ROWS[i];
       const cells = this.rows[i];
@@ -205,10 +209,11 @@ export class MarketStats {
       const change = value / row.value(stored) - 1;
       const pct = Math.round(change * 100);
       const quality = pct === 0 ? 0 : Math.sign(change) * row.better;
-      const word = quality > 0 ? ' better' : quality < 0 ? ' worse' : '';
-      setText(cells.delta, pct === 0 ? '' : `${pct > 0 ? '+' : '−'}${Math.abs(pct)}%${word}`);
-      setClass(cells.delta, 'better', quality > 0);
-      setClass(cells.delta, 'worse', quality < 0);
+      setText(cells.pct, pct === 0 ? '' : `${pct > 0 ? '+' : '−'}${Math.abs(pct)}%`);
+      setText(cells.word, quality > 0 ? 'better' : quality < 0 ? 'worse' : '');
+      setClass(cells.tr, 'changed', pct !== 0);
+      setClass(cells.tr, 'better', quality > 0);
+      setClass(cells.tr, 'worse', quality < 0);
     }
   }
 }
