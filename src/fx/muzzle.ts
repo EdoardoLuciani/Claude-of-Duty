@@ -2,6 +2,7 @@ import type { Vector3Like as Vec3Like } from 'three';
 
 import { luminance, TAU } from '../core/math.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
+import type { MuzzleGas } from '../weapons/attachment-rules.ts';
 import { P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
 import {
@@ -32,7 +33,7 @@ interface MuzzleProfile {
 }
 interface MuzzleWeapon {
   id?: string;
-  suppressed?: boolean;
+  muzzleGas?: MuzzleGas;
   class?: string;
   kind?: string;
   name?: string;
@@ -111,6 +112,10 @@ const FLASH_PEAK_CD = 200_000 * 0.25 ** 2;
 const FLASH_HIDER = 0.96;
 // Judged sprite-only share: the shooter sees the flame end-on, behind the bore.
 const REAR_VIEW = 0.29;
+// Judged: a brake replaces the flash hider and vents the flame through its side ports, so it
+// is brighter and the forward jet keeps only what the ports do not take. The M4-72's ports
+// sit ~11 degrees above horizontal on each side (`elevation`, radians) with a closed bottom.
+const PORTED = { flash: 1.5, jet: 0.55, elevation: 0.19 };
 // Photosensitive safety, not physics: dark-adapted, a real flash floods the whole frame, and
 // automatic fire repeats it far above 3 Hz. Cap the player's flash intensity times the camera
 // gain (its displayed brightness); open daylight sits far below it, dim interiors only just reach it. The cap is
@@ -177,7 +182,8 @@ const VIEW = {
 
 function profileFor(weapon?: string | MuzzleWeapon): MuzzleProfile {
   if (!weapon) return MUZZLE_PROFILES.rifle;
-  if (typeof weapon !== 'string' && weapon.suppressed) return MUZZLE_PROFILES.suppressed;
+  if (typeof weapon !== 'string' && weapon.muzzleGas === 'trapped')
+    return MUZZLE_PROFILES.suppressed;
   const key =
     typeof weapon === 'string' ? weapon : (weapon.class ?? weapon.id ?? weapon.kind ?? weapon.name);
   if (!key) return MUZZLE_PROFILES.rifle;
@@ -215,12 +221,15 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   // Approximate averaging a brief pulse over the frame. At low FPS, the
   // displayed frame persists longer, so show less glare rather than more.
   const shutter = fx.ctx.time.dt;
-  const classCd = (prof.light / MUZZLE_PROFILES.rifle.light) * FLASH_PEAK_CD * FLASH_HIDER;
+  const ported = typeof o.weapon === 'object' && o.weapon.muzzleGas === 'ported';
+  const device = ported ? PORTED.flash : FLASH_HIDER;
+  const classCd = (prof.light / MUZZLE_PROFILES.rifle.light) * FLASH_PEAK_CD * device;
   const pulse =
     shutter > 0
       ? (-Math.expm1(-Math.min(shutter, VIEW_FLASH_TIME) / FLASH_EFOLD) * FLASH_EFOLD) / shutter
       : 1;
-  const displayed = ((FLASH_PEAK_CD * FLASH_HIDER) / SCENE_LUX) * (fx.render?.cameraGain ?? 1);
+  // The cap holds a brighter muzzle device to the same displayed level as the flash hider.
+  const displayed = ((FLASH_PEAK_CD * device) / SCENE_LUX) * (fx.render?.cameraGain ?? 1);
   const exposure = view ? Math.min(1, FLASH_DISPLAY_LIMIT / displayed) * pulse : 1;
   const lightGain = gain * (o.light ?? 1) * exposure;
   // Scale enemy embers with flash gain instead of retaining player-strength streaks.
@@ -244,11 +253,12 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   const gb = C.b;
   // Keep 3-4 unevenly spaced tongues. Rolled before area normalization so
   // the actual emitted layer count enters the candela budget.
-  const ports = Math.min(4, Math.max(3, prof.lobes + (rng.float() < 0.45 ? 1 : 0)));
+  // A brake vents two jets per side.
+  const ports = ported ? 4 : Math.min(4, Math.max(3, prof.lobes + (rng.float() < 0.45 ? 1 : 0)));
   // I = sum of amplitude x photopic tint x luminous projected area over the flame layers
   // (heart, crown, lobes, jet) at birth; flameGain scales the amplitudes to the class candela.
   const crownY = luminance(gr, gg, gb);
-  const jet = JET_SIZE * prof.jet;
+  const jet = JET_SIZE * prof.jet * (ported ? PORTED.jet : 1);
   const unitCd =
     flameScale ** 2 *
     (CORE_COVERAGE *
@@ -299,14 +309,18 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   s.seed = rng.float();
   emitFlame(fx, s, view);
 
-  // Petal count, roll and choke vary per shot to avoid a symmetric starburst.
+  // Petal count, roll and choke vary per shot to avoid a symmetric starburst. The bore frame's
+  // tangent is horizontal and its bitangent points up, so a brake's ports have fixed rolls.
   basis(BORE, d.x, d.y, d.z);
   const rollBase = rng.float() * TAU;
   const weak = rng.int(0, ports - 1); // one port always gets less gas
   const big = rng.int(0, ports - 1); // and one always gets the long tongue
   for (let i = 0; i < ports; i++) {
-    const roll = rollBase + (i / ports) * TAU + rng.signed() * 0.55;
-    const pitch = rng.range(0.4, 0.85); // 23-49 degrees off the bore
+    const roll = ported
+      ? (i % 2 ? Math.PI - PORTED.elevation : PORTED.elevation) + rng.signed() * 0.12
+      : rollBase + (i / ports) * TAU + rng.signed() * 0.55;
+    // Free gas flares 23-49 degrees off the bore; ported gas leaves nearly square to it.
+    const pitch = ported ? rng.range(1.25, 1.55) : rng.range(0.4, 0.85);
     const cp = Math.cos(pitch);
     const sp = Math.sin(pitch);
     const rc = Math.cos(roll) * sp;

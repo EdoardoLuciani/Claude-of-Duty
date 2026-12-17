@@ -230,7 +230,9 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
 - Market edits one unconfirmed build. Confirmation applies `weapons.applyBuild()` and
   charges only after it succeeds; a rejected build never drops the old gun.
 - Attachment multipliers apply to the authored definition, never a previous build, and
-  never change ballistics. Only the suppressor changes report and FX.
+  never change ballistics. Only muzzle devices change the report and FX: a suppressor
+  shortens how far soldiers hear it and swaps the recorded report and flash; a brake
+  carries farther and vents its flash through side ports.
 - Read `RAIL_MODULES` and `suppresses()`, never attachment IDs. Stock, suppressor and
   brake are mutually exclusive. A failed asset disables only its own key.
 - The bore exit is the fitted device's socket, else the weapon's; keep the base socket as

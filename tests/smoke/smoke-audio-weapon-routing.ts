@@ -8,6 +8,7 @@ import type { SpatialField } from '../../src/audio/spatial.ts';
 import type { WeaponProfile } from '../../src/audio/types.ts';
 import { WEAPON_PROFILES, resolveProfile } from '../../src/audio/weapons.ts';
 import { Rng } from '../../src/core/rng.ts';
+import type { MuzzleGas } from '../../src/weapons/attachment-rules.ts';
 import { WEAPON_DEFS } from '../../src/weapons/defs.ts';
 import {
   audioFixture,
@@ -106,10 +107,10 @@ function expectedBanks(profile: WeaponProfile, distance: number): string[] {
 for (const [id, key] of fixtureEntries(expected)) {
   const def = WEAPON_DEFS[id],
     original = JSON.stringify(def);
-  const weapon = { ...def, suppressed: false };
+  const weapon: typeof def & { muzzleGas: MuzzleGas } = { ...def, muzzleGas: 'open' };
   for (const distance of [0, 20, 45, 70, 140, 300]) {
     for (const suppressed of [false, true, false]) {
-      weapon.suppressed = suppressed;
+      weapon.muzzleGas = suppressed ? 'trapped' : 'open';
       const expectedProfile = resolveProfile(key, suppressed);
       assert(
         expectedProfile && expectedProfile.sample === `${key}${suppressed ? '-suppressed' : ''}`
@@ -162,8 +163,8 @@ for (const [weapon, expectedProfile] of [
   }
 }
 for (const weapon of [
-  { id: 'mp5', suppressed: true },
-  { id: 'ak', suppressed: true },
+  { id: 'mp5', muzzleGas: 'trapped' },
+  { id: 'ak', muzzleGas: 'trapped' },
 ]) {
   captureState.seen = null;
   Reflect.apply(audio._onFire.bind(audio), audio, [{ weapon, origin: new Vector3(0, 0, 0) }]);
@@ -175,7 +176,7 @@ for (const weapon of [
 }
 // Empty triggers remain mechanical clicks, even for an unsupported suppressed report.
 audio._onFire({
-  weapon: { id: 'ai_rifle', audio: 'ak', suppressed: true },
+  weapon: { id: 'ai_rifle', audio: 'ak', muzzleGas: 'trapped' },
   origin: new Vector3(),
   actor: null,
   dir: new Vector3(),

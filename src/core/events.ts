@@ -3,6 +3,7 @@ import type { Vector3 } from 'three';
 import type { SurfaceName } from '../physics/surfaces.ts';
 import type { PlayerState } from '../player/index.ts';
 import type { PlayerStance } from '../player/tuning.ts';
+import type { MuzzleGas } from '../weapons/attachment-rules.ts';
 import type { AmmoPack, WeaponClass, WeaponId } from '../weapons/defs.ts';
 
 /** Gameplay and AI identities are closed; compact descriptors must identify a weapon. */
@@ -11,7 +12,7 @@ interface EventWeaponDescriptor {
   id: EventWeaponId;
   class?: WeaponClass;
   audio?: string;
-  suppressed?: boolean;
+  muzzleGas?: MuzzleGas;
 }
 export type EventWeapon = EventWeaponId | EventWeaponDescriptor | null;
 /** Mechanical beats also cover post-shot manual actions; end is hand settle only. */

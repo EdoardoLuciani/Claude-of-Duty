@@ -999,7 +999,7 @@ export class AudioSystem {
       return;
     }
 
-    const profile = resolveProfile(name, typeof w === 'object' && w !== null && !!w.suppressed);
+    const profile = resolveProfile(name, typeof w === 'object' && w?.muzzleGas === 'trapped');
     if (!profile) return;
 
     const o = p.origin;

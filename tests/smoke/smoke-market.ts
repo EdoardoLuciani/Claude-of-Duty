@@ -506,7 +506,7 @@ assert.equal(preview.recoil.yaw, yaw);
 assert(preview.adsTime > rifleBase.adsTime);
 assert.equal(preview.damage, rifleBase.damage);
 assert.equal(preview.muzzleVelocity, rifleBase.muzzleVelocity);
-assert.equal(preview.suppressed, false);
+assert.equal(preview.muzzleGas, 'ported');
 assert(market.confirmBuild());
 assert.equal(market.credits, 1050);
 assert.deepEqual(rifle.def, preview, 'market draft and gameplay share tuning');
@@ -559,9 +559,9 @@ assert(market.setBuild({ ...BASE_ATTACHMENTS, muzzle: 'suppressor' }));
 assert.equal(market.getHudState().build?.total, 350);
 assert(market.confirmBuild(), 'suppressor purchase resolves the weapon-specific can asset');
 assert.equal(market.credits, 0);
-assert(weaponState('lmg').def.suppressed, 'a mounted can suppresses fire audio/FX');
+assert.equal(weaponState('lmg').def.muzzleGas, 'trapped', 'a mounted can suppresses fire audio/FX');
 assert(market.setBuild(BASE_ATTACHMENTS) && market.confirmBuild());
-assert.equal(weaponState('lmg').def.suppressed, false, 'removal restores the unsuppressed gun');
+assert.equal(weaponState('lmg').def.muzzleGas, 'open', 'removal restores the unsuppressed gun');
 
 // Both modules use one shared side seat on the EVOLYS.
 const lmgEntry = entries.get('lmg');

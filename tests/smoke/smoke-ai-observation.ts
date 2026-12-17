@@ -11,10 +11,11 @@ import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
 import { CoverMap, SurfaceNav } from '../../src/ai/nav.ts';
 import type { NavRoute } from '../../src/ai/nav.ts';
 import { Squad } from '../../src/ai/squad.ts';
-import { TACTICS, acquireSeconds } from '../../src/ai/tuning.ts';
+import { REPORT_RANGE, TACTICS, acquireSeconds } from '../../src/ai/tuning.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import type { PhysicsSystem } from '../../src/physics/index.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
+import type { MuzzleGas } from '../../src/weapons/attachment-rules.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import {
   BrainPlayer,
@@ -213,6 +214,28 @@ for (const height of [1.78, 1.12, 0.7]) {
   assert.equal(a.lastKnownKind, 'gunfire');
   assert.ok(a.lastKnown.equals(known));
   assert.equal(a.hasTarget, false);
+  for (const off of ai._off) off();
+}
+
+// The player's muzzle device sets how far the report carries.
+{
+  const ai = makeAi(),
+    events = new EventBus();
+  ai._wireEvents(createTestContext({ events }));
+  const heard = (weapon: { id: 'rifle'; muzzleGas?: MuzzleGas }, distance: number): boolean => {
+    const a = makeAgent({ ai });
+    ai.agents.length = 0;
+    ai.agents.push(a);
+    const origin = a.position.clone().add(v(0, 0, distance));
+    events.emit('weapon:fire', { actor: null, weapon, seed: 0, origin, dir: v(0, 0, -1) });
+    return a.lastKnownKind === 'gunfire';
+  };
+  const mid = (REPORT_RANGE.trapped + REPORT_RANGE.open) / 2;
+  const far = (REPORT_RANGE.open + REPORT_RANGE.ported) / 2;
+  assert.ok(heard({ id: 'rifle' }, mid), 'a bare muzzle carries past the suppressed range');
+  assert.ok(!heard({ id: 'rifle', muzzleGas: 'trapped' }, mid), 'a suppressor shortens the report');
+  assert.ok(!heard({ id: 'rifle' }, far));
+  assert.ok(heard({ id: 'rifle', muzzleGas: 'ported' }, far), 'a brake carries farther');
   for (const off of ai._off) off();
 }
 
