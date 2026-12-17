@@ -583,14 +583,13 @@ export class Agent {
   }
 
   /** A gunshot or footstep heard from `pos` with a given loudness (metres). */
-  /** `vagueness` scales how far off the heard position lands (a suppressed report). */
-  hear(pos: THREE.Vector3, loudness: number, kind = EVIDENCE.SOUND, vagueness = 1): void {
+  hear(pos: THREE.Vector3, loudness: number, kind = EVIDENCE.SOUND): void {
     if (!this.alive) return;
     const d = this.position.distanceTo(pos);
     if (d > loudness) return;
     const strength = 1 - d / loudness;
     this.alertness = Math.max(this.alertness, Math.min(1, 0.35 + strength));
-    const err = (1 - strength) * SOUND_ERROR * vagueness;
+    const err = (1 - strength) * SOUND_ERROR;
     const ang = this.rng.float() * Math.PI * 2;
     this._v.set(pos.x + Math.cos(ang) * err, pos.y, pos.z + Math.sin(ang) * err);
     this._noteEvidence(this._v, kind, 0);
