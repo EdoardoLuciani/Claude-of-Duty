@@ -64,6 +64,8 @@ const _m = new THREE.Matrix4();
 /** Turn-lag spring rates (Hz) for the bare gun; heavier builds scale them down. */
 const LAG_FREQ = 5.1;
 const LAG_ROT_FREQ = 5.85;
+/** Half an arcminute in radians: a MOA diameter's angular radius per unit. */
+const MOA_HALF = Math.PI / (180 * 120);
 
 /** Weapon root under the rig. A hidden inactive weapon skips the forced per-frame
  * matrix walks; the active one stays current while hidden (scoped ADS). */
@@ -385,6 +387,14 @@ export class Viewmodel {
   reticle: THREE.Object3D = new THREE.Object3D();
   declare reticleRing: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
   declare dotCore: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+  /** The optic's clear window on the lens plane, in view (= anchor) space. */
+  declare reticleWindow: {
+    center: UniformNode<'vec3', THREE.Vector3>;
+    right: UniformNode<'vec3', THREE.Vector3>;
+    up: UniformNode<'vec3', THREE.Vector3>;
+    half: UniformNode<'vec2', THREE.Vector2>;
+    corner: UniformNode<'float', number>;
+  };
   scopeOverlay: THREE.Object3D = new THREE.Object3D();
   declare scopeMask: THREE.Mesh<THREE.BufferGeometry, MeshBasicNodeMaterial>;
   declare scopeReticle: THREE.Mesh<THREE.BufferGeometry, MeshBasicNodeMaterial>;
@@ -467,8 +477,26 @@ export class Viewmodel {
 
     this.reticle.name = 'ow-reticle';
     this.anchor.add(this.reticle);
+    // The view camera copies the anchor, so view space is the anchor space the window is
+    // solved in. A rounded-rectangle distance cuts every reticle fragment at the opening.
+    const win = (this.reticleWindow = {
+      center: TSL.uniform(new THREE.Vector3()),
+      right: TSL.uniform(new THREE.Vector3(1, 0, 0)),
+      up: TSL.uniform(new THREE.Vector3(0, 1, 0)),
+      half: TSL.uniform(new THREE.Vector2(0.01, 0.01)),
+      corner: TSL.uniform(0.01),
+    });
+    const toLens = TSL.positionView.sub(win.center);
+    const q = TSL.abs(TSL.vec2(toLens.dot(win.right), toLens.dot(win.up)))
+      .sub(win.half)
+      .add(win.corner)
+      .toVar();
+    const edge = TSL.length(TSL.max(q, 0))
+      .add(TSL.min(TSL.max(q.x, q.y), 0))
+      .sub(win.corner);
+    const inWindow = TSL.smoothstep(0, -0.0003, edge);
     // Unit-radius dot, scaled by its published angular size in _updateReticle.
-    const dot = mats.reticle(0xff1206, 0.95);
+    const dot = mats.reticle(0xff1206, 0.95, inWindow);
     this.dotCore = new THREE.Mesh(new THREE.CircleGeometry(1, 32), dot);
     // Optional circle (EXPS3); shares the dot's material, so one opacity fades both.
     this.reticleRing = new THREE.Mesh(new THREE.RingGeometry(0.84, 1, 96), dot);
@@ -1430,40 +1458,37 @@ export class Viewmodel {
       return;
     }
     _v2.copy(_v3).multiplyScalar(s); // dot position in camera space
-    // Vignette: how far off the lens centre the apparent dot lands.
-    const offX = _v2.x - _v.x;
-    const offY = _v2.y - _v.y;
-    const off = Math.hypot(offX, offY);
-    // Keep the entire projected ring inside the clear bore during sway/draw.
+    // MOA belongs to the target/world view, not the independently framed weapon camera:
+    // narrowing weapon FOV must not magnify the reticle.
     const worldTan = Math.tan((this.ctx.camera.fov * Math.PI) / 360);
     const viewTan = Math.tan((this.ctx.viewCamera.fov * Math.PI) / 360);
-    const ringAngularR = Math.tan(((optic.ringMoa ?? 0) * Math.PI) / (180 * 120));
-    const ringRadius = (s * viewTan * ringAngularR) / worldTan;
-    const apertureR = (optic.apertureR ?? 0.01) - ringRadius;
-    if (apertureR <= 0) {
+    const ringRadius = (s * viewTan * Math.tan((optic.ringMoa ?? 0) * MOA_HALF)) / worldTan;
+    // Below pixel resolution, use the optic's explicit small readability floor.
+    const height = this.ctx.get('render')?.screenSize.height ?? this.ctx.canvas.height;
+    const dotRadius =
+      s *
+      viewTan *
+      Math.max(Math.tan(optic.dotMoa * MOA_HALF) / worldTan, optic.minDotPixels / height);
+    // The window clips per pixel; skip drawing once no mark can reach the opening.
+    const { window: opening } = optic;
+    const reach =
+      Math.hypot(opening.halfWidth, opening.halfHeight) + Math.max(ringRadius, dotRadius);
+    if (Math.hypot(_v2.x - _v.x, _v2.y - _v.y) > reach) {
       this.reticle.visible = false;
       return;
     }
-    let alpha = 1 - smootherstep(apertureR * 0.5, apertureR * 1.05, off);
-    alpha *= lerp(0.55, 1, ads); // brighter once the eye is behind the glass
-
-    if (alpha <= 0.01) {
-      this.reticle.visible = false;
-      return;
-    }
+    const win = this.reticleWindow;
+    win.center.value.copy(_v);
+    win.right.value.set(1, 0, 0).transformDirection(_m).applyQuaternion(this.rig.quaternion);
+    win.up.value.set(0, 1, 0).transformDirection(_m).applyQuaternion(this.rig.quaternion);
+    win.half.value.set(opening.halfWidth, opening.halfHeight);
+    win.corner.value = opening.corner;
     this.reticle.visible = true;
     this.reticle.position.copy(_v2);
     this.reticle.lookAt(this.anchor.getWorldPosition(_v));
-    // Published angular diameter, independent of eye distance/stance. Below
-    // pixel resolution, use the optic's explicit small readability floor.
-    // MOA belongs to the target/world view, not the independently framed
-    // weapon camera. Narrowing weapon FOV must not magnify the dot.
-    const angularR = Math.tan(((optic.dotMoa ?? 0) * Math.PI) / (180 * 120)) / worldTan;
-    const height = this.ctx.get('render')?.screenSize.height ?? this.ctx.canvas.height;
-    this.dotCore.scale.setScalar(
-      s * viewTan * Math.max(angularR, (optic.minDotPixels ?? 0) / height)
-    );
-    this.dotCore.material.opacity = alpha * (optic.dotOpacity ?? 1);
+    this.dotCore.scale.setScalar(dotRadius);
+    // Brighter once the eye is behind the glass.
+    this.dotCore.material.opacity = lerp(0.55, 1, ads) * optic.dotOpacity;
     this.reticleRing.visible = optic.ringMoa !== undefined;
     this.reticleRing.scale.setScalar(ringRadius);
   }

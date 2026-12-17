@@ -66,15 +66,20 @@ export function isAttachmentConfig(value: unknown, id: WeaponId): value is Attac
   return SLOTS.every((slot): boolean => hasOwn(value, slot) && hasFit(fits?.[slot], value[slot]));
 }
 
-export interface OpticData {
-  kind?: 'scope';
-  reticle?: 'chevron' | 'p4fl';
-  apertureR?: number;
-  dotMoa?: number;
-  ringMoa?: number;
-  minDotPixels?: number;
-  dotOpacity?: number;
-}
+/** A magnified scope draws its own overlay; a collimated sight projects a reticle that
+ * shows wherever it lands inside its clear window and is cut at the window's edge. */
+export type OpticData =
+  | { kind: 'scope'; reticle: 'chevron' | 'p4fl' }
+  | {
+      kind?: undefined;
+      reticle?: undefined;
+      /** Clear opening as a rounded rectangle on the lens plane (metres). */
+      window: { halfWidth: number; halfHeight: number; corner: number };
+      dotMoa: number;
+      ringMoa?: number;
+      minDotPixels: number;
+      dotOpacity: number;
+    };
 
 export const OPTICS: Record<
   OpticId,
@@ -94,19 +99,30 @@ export const OPTICS: Record<
   exps3: {
     adsFovScale: 0.62,
     adsSensScale: 0.62,
-    optic: { apertureR: 0.011, dotMoa: 1, ringMoa: 68, minDotPixels: 2, dotOpacity: 0.9 },
+    optic: {
+      window: { halfWidth: 0.015, halfHeight: 0.011, corner: 0.0054 },
+      dotMoa: 1,
+      ringMoa: 68,
+      minDotPixels: 2,
+      dotOpacity: 0.9,
+    },
     glass: { prefix: '10 |', opacity: 0.13 },
   },
   railway: {
     adsFovScale: 0.62,
     adsSensScale: 0.62,
-    optic: { apertureR: 0.0145, dotMoa: 4, minDotPixels: 4, dotOpacity: 0.9 },
+    optic: {
+      window: { halfWidth: 0.0145, halfHeight: 0.0145, corner: 0.0145 },
+      dotMoa: 4,
+      minDotPixels: 4,
+      dotOpacity: 0.9,
+    },
     glass: { prefix: '10 |', opacity: 0.13 },
   },
   acog: {
     adsFovScale: 0.28,
     adsSensScale: 0.28,
-    optic: { kind: 'scope', reticle: 'chevron', apertureR: 0.0137 },
+    optic: { kind: 'scope', reticle: 'chevron' },
     glass: {
       prefix: '11 |',
       opacity: 0.1,
@@ -191,6 +207,9 @@ interface PartEffect {
   settle?: number;
 }
 const EFFECTS: Partial<Record<AttachmentId, PartEffect>> = {
+  // The 68 MOA ring, visible across the whole window, gives a usable sight picture before
+  // full cheek weld.
+  exps3: { sightPickup: 0.94 },
   // Magnified optics have a tight eye box: the eye has to find the exit pupil.
   acog: { sightPickup: 1.06 },
   scope: { sightPickup: 1.12 },

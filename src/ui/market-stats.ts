@@ -4,6 +4,7 @@ import {
   buildDef,
   type AttachmentConfig,
   type BuiltWeaponDef,
+  type OpticId,
 } from '../weapons/attachment-rules.ts';
 import { shotInterval, type WeaponId } from '../weapons/defs.ts';
 import { el, setClass, setText } from './util.ts';
@@ -121,6 +122,16 @@ const ROWS: ReadonlyArray<{
   },
 ];
 
+/** What each sight shows the eye; a trade-off with no better direction. */
+const SIGHTS: Record<OpticId, string> = {
+  railway: '4 MOA dot',
+  exps3: 'Ring + 1 MOA dot',
+  acog: 'Chevron',
+  scope: 'Mil crosshair',
+};
+const sight = (config: AttachmentConfig): string =>
+  config.optic === null ? 'Irons' : SIGHTS[config.optic];
+
 interface StatRow {
   base: HTMLElement;
   owned: HTMLElement;
@@ -134,6 +145,7 @@ export class MarketStats {
   caption: HTMLElement;
   ownedHead: HTMLElement;
   rows: StatRow[] = [];
+  sight: StatRow;
   _id: WeaponId | null = null;
   _current: AttachmentConfig | null = null;
   _config: AttachmentConfig | null = null;
@@ -150,18 +162,20 @@ export class MarketStats {
     this.ownedHead = column('Owned');
     column('Draft');
     const body = el('tbody', null, this.root);
-    for (const row of ROWS) {
+    const row = (label: string, title: string): StatRow => {
       const tr = el('tr', null, body);
-      const th = el('th', null, tr, row.label);
+      const th = el('th', null, tr, label);
       th.scope = 'row';
-      th.title = row.title;
+      th.title = title;
       const base = el('td', null, tr);
       const owned = el('td', null, tr);
       const draft = el('td', null, tr);
       const value = el('span', null, draft);
       const delta = el('span', 'ow-market-stat-delta', draft);
-      this.rows.push({ base, owned, draft: value, delta });
-    }
+      return { base, owned, draft: value, delta };
+    };
+    for (const { label, title } of ROWS) this.rows.push(row(label, title));
+    this.sight = row('Sight', 'Reticle seen through the optic, or the iron sights.');
   }
 
   /** Builds are frozen snapshots, so identity tells whether anything changed. */
@@ -182,6 +196,10 @@ export class MarketStats {
     const draft = buildDef(id, config);
     setText(this.caption, owned ? 'Draft change vs owned build' : 'Draft change vs base weapon');
     this.ownedHead.hidden = !owned;
+    setText(this.sight.base, sight(BASE_ATTACHMENTS));
+    this.sight.owned.hidden = !owned;
+    setText(this.sight.owned, sight(current));
+    setText(this.sight.draft, sight(config));
     for (let i = 0; i < ROWS.length; i++) {
       const row = ROWS[i];
       const cells = this.rows[i];
