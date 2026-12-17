@@ -10,7 +10,7 @@ import type {
 } from './attachment-rules.ts';
 import type { AuthoredWeapon } from './authored-weapon.ts';
 import type { Clip } from './clips.ts';
-import type { WeaponDef, WeaponId, WeaponMode } from './defs.ts';
+import type { WeaponId, WeaponMode } from './defs.ts';
 import type { ForegripMotion } from './foregrip-motion.ts';
 import type { Arm } from './hands.ts';
 
@@ -50,7 +50,7 @@ export interface WeaponEntry {
   flashlightEmitter: THREE.Object3D | null;
   /** Mounted optic: live parent, mount-local sight datum and catalog presentation. */
   mountedOptic: { mount: THREE.Object3D; sight: THREE.Vector3; optic: OpticData } | null;
-  def: WeaponDef;
+  def: BuiltWeaponDef;
   model: WeaponModelRecord;
   group: THREE.Object3D;
   parts: Record<string, THREE.Object3D | undefined>;

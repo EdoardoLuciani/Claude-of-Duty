@@ -9,7 +9,12 @@ import { isMesh } from '../core/three-guards.ts';
 import { MASK } from '../physics/surfaces.ts';
 import { displayReferred } from '../render/pre-gain.ts';
 import { loadArmAsset } from './arm-asset.ts';
-import { FOREGRIP_IDS, perSlot, type AttachmentConfig } from './attachment-rules.ts';
+import {
+  FOREGRIP_IDS,
+  perSlot,
+  type AttachmentConfig,
+  type BuiltWeaponDef,
+} from './attachment-rules.ts';
 import {
   configureWeaponAttachments,
   releaseAttachmentMounts,
@@ -27,7 +32,7 @@ import {
   BANDAGE_ELBOW_R,
 } from './bandage-path.ts';
 import type { Clip } from './clips.ts';
-import { HIP_SWAY, type WeaponDef } from './defs.ts';
+import { HIP_SWAY } from './defs.ts';
 import { createForegripMotion } from './foregrip-motion.ts';
 import { HAND_POSES } from './hand-poses.ts';
 import { Arm } from './hands.ts';
@@ -56,6 +61,9 @@ const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 const _e = new THREE.Euler(0, 0, 0, 'XYZ');
 const _m = new THREE.Matrix4();
+/** Turn-lag spring rates (Hz) for the bare gun; heavier builds scale them down. */
+const LAG_FREQ = 5.1;
+const LAG_ROT_FREQ = 5.85;
 
 /** Weapon root under the rig. A hidden inactive weapon skips the forced per-frame
  * matrix walks; the active one stays current while hidden (scoped ADS). */
@@ -408,8 +416,8 @@ export class Viewmodel {
   // Frequencies/damping are fitted to the previous one-step-per-frame response at 60 Hz.
   jumpSpring: Spring = new Spring(4.9, 0.75);
   landSpring: Spring = new Spring(6.35, 0.87);
-  lag: Spring3 = new Spring3(5.1, 0.62);
-  lagRot: Spring3 = new Spring3(5.85, 0.61);
+  lag: Spring3 = new Spring3(LAG_FREQ, 0.62);
+  lagRot: Spring3 = new Spring3(LAG_ROT_FREQ, 0.61);
   lowReadyT: number = 0;
   noise: Noise1[] = [];
   noiseRates: number[] = [0.13, 0.19, 0.271, 0.083, 0.117, 0.163];
@@ -578,7 +586,7 @@ export class Viewmodel {
   /** Mount a required authored GLB and its weapon-local animation adapter. */
   addWeapon(
     model: WeaponModelRecord,
-    def: WeaponDef,
+    def: BuiltWeaponDef,
     config: AttachmentConfig,
     assets: AttachmentAssets
   ): WeaponEntry {
@@ -1192,7 +1200,7 @@ export class Viewmodel {
     // Sprint keeps its own sway.
     const hipSway = lerp(HIP_SWAY * this.steadiness, 1, this.sprintT);
     const swayScale = def.swayScale * lerp(hipSway, 0.22, ads) * lerp(1, 1.5, this.sprintT);
-    this.noiseT += dt;
+    this.noiseT += dt * def.swayRate;
     const n = this.noise;
     const nr = this.noiseRates;
     const t = this.noiseT;
@@ -1226,7 +1234,11 @@ export class Viewmodel {
     rx += Math.cos(bp * 2) * 0.014 * bobAmt;
     ry += Math.sin(bp + 0.6) * 0.019 * bobAmt;
 
-    const lagScale = lerp(1, 0.42, ads);
+    // A heavier swing lags further behind a turn and settles slower: steady-state lag is
+    // inertia x acceleration / stiffness, and the spring's rate falls with its square root.
+    const lagScale = lerp(1, 0.42, ads) * def.swingInertia;
+    this.lag.freq = LAG_FREQ * def.swayRate;
+    this.lagRot.freq = LAG_ROT_FREQ * def.swayRate;
     const av = this._angVel;
     this.lag.step(
       dt,

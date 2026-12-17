@@ -97,6 +97,12 @@ export interface WeaponDef {
   sprintRot: TuningVector;
   lowReadyPos: TuningVector;
   lowReadyRot: TuningVector;
+  /** Loaded mass (kg) and overall length (m). Handling treats the gun as a uniform rod
+   * ending `reach` metres ahead of the shoulder pivot; long guns are shouldered, so `reach`
+   * defaults to `length`. Attachments add mass along it (`buildDef`). */
+  mass: number;
+  length: number;
+  reach?: number;
   swayScale: number;
   bobScale: number;
   firingShoulderZ?: number;
@@ -180,6 +186,8 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     sprintRot: [-0.4, 0.6, 0.2],
     lowReadyPos: [0.112, -0.29, -0.289],
     lowReadyRot: [-0.46, 0.125, -0.09],
+    mass: 3.2,
+    length: 0.74,
     swayScale: 0.85,
     bobScale: 0.95,
   },
@@ -264,6 +272,8 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     sprintRot: [-0.4, 0.6, 0.2],
     lowReadyPos: [0.112, -0.28, -0.289],
     lowReadyRot: [-0.46, 0.125, -0.09],
+    mass: 3.4,
+    length: 0.8,
     swayScale: 1,
     bobScale: 1,
   },
@@ -334,6 +344,8 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     sprintRot: [-0.38, 0.58, 0.19],
     lowReadyPos: [0.108, -0.252, -0.276],
     lowReadyRot: [-0.44, 0.125, -0.085],
+    mass: 3.0,
+    length: 0.67,
     swayScale: 0.92,
     bobScale: 0.95,
   },
@@ -409,6 +421,8 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     sprintRot: [-0.42, 0.62, 0.22],
     lowReadyPos: [0.108, -0.305, -0.295],
     lowReadyRot: [-0.48, 0.12, -0.09],
+    mass: 6.8,
+    length: 1.0,
     swayScale: 0.9,
     bobScale: 0.95,
   },
@@ -477,6 +491,9 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     sprintRot: [-0.42, 0.5, 0.14],
     lowReadyPos: [0.1, -0.26, -0.32],
     lowReadyRot: [-0.44, 0.105, -0.07],
+    mass: 1.1,
+    length: 0.2,
+    reach: 0.72, // arms extended: shoulder to muzzle
     swayScale: 1.15,
     bobScale: 1.1,
   },
@@ -546,6 +563,8 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     sprintRot: [-0.42, 0.58, 0.2],
     lowReadyPos: [0.11, -0.29, -0.29],
     lowReadyRot: [-0.48, 0.12, -0.09],
+    mass: 3.7,
+    length: 1.0,
     swayScale: 1.05,
     bobScale: 1.05,
   },
@@ -608,6 +627,8 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     sprintRot: [-0.46, 0.66, 0.22],
     lowReadyPos: [0.11, -0.32, -0.31],
     lowReadyRot: [-0.52, 0.12, -0.09],
+    mass: 6.9,
+    length: 1.25,
     swayScale: 1.22,
     bobScale: 1.1,
   },

@@ -1,6 +1,11 @@
 import { DEG } from '../core/math.ts';
-import { buildDef, type AttachmentConfig } from '../weapons/attachment-rules.ts';
-import { shotInterval, WEAPON_DEFS, type WeaponDef, type WeaponId } from '../weapons/defs.ts';
+import {
+  BASE_ATTACHMENTS,
+  buildDef,
+  type AttachmentConfig,
+  type BuiltWeaponDef,
+} from '../weapons/attachment-rules.ts';
+import { shotInterval, type WeaponId } from '../weapons/defs.ts';
 import { el, setClass, setText } from './util.ts';
 
 const degrees = (v: number): string => `${v.toFixed(2)}°`;
@@ -11,8 +16,8 @@ const ROWS: ReadonlyArray<{
   label: string;
   title: string;
   better: -1 | 0 | 1;
-  value(def: WeaponDef): number;
-  format(value: number, def: WeaponDef): string;
+  value(def: BuiltWeaponDef): number;
+  format(value: number, def: BuiltWeaponDef): string;
 }> = [
   {
     label: 'Damage',
@@ -43,11 +48,33 @@ const ROWS: ReadonlyArray<{
     format: (v): string => `${v} m/s`,
   },
   {
+    label: 'Weight',
+    title: 'Loaded weight with attachments: more mass softens recoil but swings slower.',
+    better: 0,
+    value: (def): number => def.mass,
+    format: (v): string => `${v.toFixed(2)} kg`,
+  },
+  {
+    label: 'Balance',
+    title: 'Centre of mass ahead of the shoulder: a front-heavy gun sways and swings more.',
+    better: 0,
+    value: (def): number => def.balance * 100,
+    format: (v): string => `${Math.round(v)} cm`,
+  },
+  {
     label: 'Hip sway',
     title:
       'Hip-fire sway relative to the M4: hip shots follow the barrel, so this scales hip aim error before stance and movement.',
     better: -1,
     value: (def): number => def.swayScale,
+    format: (v): string => `${v.toFixed(2)}×`,
+  },
+  {
+    label: 'Swing inertia',
+    title:
+      'Resistance to turning, relative to the bare gun: a heavier swing lags further behind fast turns and settles slower.',
+    better: -1,
+    value: (def): number => def.swingInertia,
     format: (v): string => `${v.toFixed(2)}×`,
   },
   {
@@ -58,11 +85,32 @@ const ROWS: ReadonlyArray<{
     format: degrees,
   },
   {
-    label: 'Base recoil',
+    label: 'Vertical recoil',
     title: 'Vertical sightline kick before the shot pattern and stance modifiers.',
     better: -1,
     value: (def): number => def.recoil.pitch / DEG,
     format: degrees,
+  },
+  {
+    label: 'Horizontal recoil',
+    title: 'Sideways wander of the shot pattern before stance modifiers.',
+    better: -1,
+    value: (def): number => def.recoil.yaw / DEG,
+    format: degrees,
+  },
+  {
+    label: 'Recoil push',
+    title: 'Rearward kick of the gun into the shoulder.',
+    better: -1,
+    value: (def): number => def.recoil.kickBack * 1000,
+    format: (v): string => `${v.toFixed(1)} mm`,
+  },
+  {
+    label: 'Recoil recovery',
+    title: 'How fast the gun settles back after each shot.',
+    better: 1,
+    value: (def): number => def.recoil.freq,
+    format: (v): string => `${v.toFixed(1)} Hz`,
   },
   {
     label: 'ADS time',
@@ -129,7 +177,7 @@ export class MarketStats {
     this._current = current;
     this._config = config;
     this._owned = owned;
-    const base = WEAPON_DEFS[id];
+    const base = buildDef(id, BASE_ATTACHMENTS);
     const stored = buildDef(id, current);
     const draft = buildDef(id, config);
     setText(this.caption, owned ? 'Draft change vs owned build' : 'Draft change vs base weapon');

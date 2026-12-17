@@ -113,9 +113,10 @@ export const OPTICS: Record<
       tint: { rgb: [0.035, 0.075, 0.085], roughness: 0.12, specularIntensity: 0.25 },
     },
   },
+  // PM II 5-25x at its 5x low end, with the iron-sight 0.62 as the game's 1x.
   scope: {
-    adsFovScale: 0.25,
-    adsSensScale: 0.25,
+    adsFovScale: 0.124,
+    adsSensScale: 0.124,
     optic: { kind: 'scope', reticle: 'p4fl' },
     glass: { prefix: '10 |', opacity: 0.13 },
   },
@@ -147,60 +148,139 @@ export function fittedMuzzleModel(
   return muzzle && WEAPON_DEFS[id].fits?.muzzle?.[muzzle]?.model;
 }
 
-/** Handling trade-offs each attachment multiplies into the authored weapon; an omitted
- * field leaves that value unchanged. Optic magnification and laser/suppressor
- * presentation live with their own data, not here. */
-const HANDLING: Record<
-  NonNullable<AttachmentConfig[keyof AttachmentConfig]>,
-  { adsTime?: number; recoil?: number; verticalRecoil?: number }
-> = {
-  railway: {},
-  exps3: { adsTime: 1.04 },
-  acog: { adsTime: 1.1 },
-  scope: { adsTime: 1.18 },
-  // Can mass at the muzzle slows aiming; its gas trap softens every shot.
-  suppressor: { adsTime: 1.08, recoil: 0.88 },
-  m4_72: { adsTime: 1.16, verticalRecoil: 0.68 },
-  laser: {},
-  tlr_rm1: {},
-  dd_vertical: { adsTime: 1.06, recoil: 0.91 },
-  afg2: { adsTime: 1.02, recoil: 0.96 },
-};
-/** Kick magnitudes a recoil effect scales; spring, bracing and pattern shape stay authored. */
-const RECOIL_MAGNITUDES = ['pitch', 'yaw', 'kickBack', 'kickUp', 'roll', 'punch'] as const;
+type AttachmentId = NonNullable<AttachmentConfig[keyof AttachmentConfig]>;
 
-/** Private runtime definition. Undefined ADS scales defer to the player's iron-sight settings. */
+/** Published or estimated mass (kg) of each part. A muzzle id mounts its weapon's fitted
+ * model, so cans are weighed per model, with their length (m) to place their centre. */
+const PART_MASS: Record<Exclude<AttachmentId, MuzzleId>, number> = {
+  railway: 0.115,
+  exps3: 0.318,
+  acog: 0.41,
+  scope: 1.34, // PM II 5-25x56 with its AI mount
+  laser: 0.045,
+  tlr_rm1: 0.125,
+  dd_vertical: 0.076,
+  afg2: 0.054,
+};
+const MUZZLE_PARTS: Record<MuzzleModel, { mass: number; length: number }> = {
+  srd762ti: { mass: 0.397, length: 0.19 },
+  suppressor9mm: { mass: 0.28, length: 0.16 },
+  suppressor338: { mass: 0.65, length: 0.24 },
+  suppressor12g: { mass: 0.85, length: 0.25 },
+  m4_72: { mass: 0.068, length: 0.066 },
+};
+/** Where each rail slot sits, as a fraction of the gun's length back from the muzzle. */
+const SLOT_BACK = { optic: 0.6, rail: 0.25, foregrip: 0.3 } as const;
+const RAIL_SLOTS = ['optic', 'rail', 'foregrip'] as const satisfies readonly Slot[];
+/** Judged: the arms and shoulders swing with the gun (kg m^2 about the shoulder), and the
+ * upper body behind the shoulder pocket takes the rearward push (kg). */
+const HOLD_INERTIA = 0.35;
+const HOLD_MASS = 8;
+/** Judged share of ADS time spent moving the gun; the rest is finding the sight picture. */
+const ADS_MOTION = 0.6;
+
+/** What a part does beyond its mass, as multipliers on the authored weapon (omitted = 1):
+ * how fast its sight picture comes up, and how it reshapes recoil. `push` is the rearward
+ * kick, `rise` the muzzle climb, `sideways` the horizontal wander, `settle` the return rate. */
+interface PartEffect {
+  sightPickup?: number;
+  push?: number;
+  rise?: number;
+  sideways?: number;
+  roll?: number;
+  settle?: number;
+}
+const EFFECTS: Partial<Record<AttachmentId, PartEffect>> = {
+  // Magnified optics have a tight eye box: the eye has to find the exit pupil.
+  acog: { sightPickup: 1.06 },
+  scope: { sightPickup: 1.12 },
+  // The gas trap softens every component of the kick a little.
+  suppressor: { push: 0.9, rise: 0.9, sideways: 0.9, roll: 0.9 },
+  // Upward-angled side ports push the muzzle down and cut the rearward blast.
+  m4_72: { push: 0.75, rise: 0.7 },
+  // A vertical grip gives the support hand leverage against twist and side wander.
+  dd_vertical: { sideways: 0.75, roll: 0.7, rise: 0.95 },
+  // An angled grip lets the support hand pull the gun into the shoulder.
+  afg2: { push: 0.85, settle: 1.2 },
+};
+
+/** Private runtime definition. Undefined ADS scales defer to the player's iron-sight settings.
+ * `mass` includes the attachments; `balance` is its centre ahead of the shoulder (m).
+ * `swingInertia` is the build's moment of inertia over the bare gun's (with the arms), and
+ * `swayRate` scales how fast hip sway wanders. */
 export interface BuiltWeaponDef extends WeaponDef {
   muzzleGas: MuzzleGas;
   adsFovScale: number | undefined;
   adsSensScale: number | undefined;
+  balance: number;
+  swingInertia: number;
+  swayRate: number;
 }
 
-/** Resolve gameplay and preview from authored tuning, never from a previously fitted build. */
+/** Resolve gameplay and preview from authored tuning, never from a previously fitted build.
+ * Each part's mass sits at its slot along a uniform-rod gun, which gives the build's mass,
+ * balance and inertia; handling follows from those ratios to the bare gun, so a base build
+ * keeps its authored tuning. A sprung hold peaks at impulse / sqrt(stiffness x inertia), so
+ * rotational kick and return rate fall with the square root of inertia, rearward push with
+ * the square root of mass, and turning the gun takes longer by the same root. */
 export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef {
   const base = WEAPON_DEFS[id];
   const optic = config.optic === null ? undefined : OPTICS[config.optic];
-  let adsTime = base.adsTime;
-  let recoilScale = 1;
-  let verticalScale = 1;
-  for (const slot of SLOTS) {
-    const attachment = config[slot];
-    if (attachment === null) continue;
-    const effect = HANDLING[attachment];
-    adsTime *= effect.adsTime ?? 1;
-    recoilScale *= effect.recoil ?? 1;
-    verticalScale *= effect.verticalRecoil ?? 1;
+  const reach = base.reach ?? base.length;
+  const centre = reach - base.length / 2;
+  const bareMoment = base.mass * centre;
+  const bareInertia = base.mass * (centre ** 2 + base.length ** 2 / 12) + HOLD_INERTIA;
+  let mass = base.mass;
+  let moment = bareMoment;
+  let inertia = bareInertia;
+  const add = (kg: number, at: number): void => {
+    mass += kg;
+    moment += kg * at;
+    inertia += kg * at * at;
+  };
+  const model = fittedMuzzleModel(id, config.muzzle);
+  if (model) add(MUZZLE_PARTS[model].mass, reach + MUZZLE_PARTS[model].length / 2);
+  for (const slot of RAIL_SLOTS) {
+    const part = config[slot];
+    if (part !== null) add(PART_MASS[part], reach - SLOT_BACK[slot] * base.length);
   }
+  let sightPickup = 1;
+  const shape = { push: 1, rise: 1, sideways: 1, roll: 1, settle: 1 };
+  for (const slot of SLOTS) {
+    const part = config[slot];
+    if (part === null) continue;
+    const effect = EFFECTS[part];
+    if (!effect) continue;
+    sightPickup *= effect.sightPickup ?? 1;
+    shape.push *= effect.push ?? 1;
+    shape.rise *= effect.rise ?? 1;
+    shape.sideways *= effect.sideways ?? 1;
+    shape.roll *= effect.roll ?? 1;
+    shape.settle *= effect.settle ?? 1;
+  }
+  const swingInertia = inertia / bareInertia;
+  const turn = 1 / Math.sqrt(swingInertia);
+  const shove = Math.sqrt((base.mass + HOLD_MASS) / (mass + HOLD_MASS));
   const recoil = { ...base.recoil };
-  for (const key of RECOIL_MAGNITUDES) recoil[key] *= recoilScale;
-  recoil.pitch *= verticalScale;
-  recoil.kickUp *= verticalScale;
+  recoil.kickBack *= shape.push * shove;
+  recoil.punch *= shape.push * shove;
+  recoil.pitch *= shape.rise * turn;
+  recoil.kickUp *= shape.rise * turn;
+  recoil.yaw *= shape.sideways * turn;
+  recoil.roll *= shape.roll * turn;
+  recoil.freq *= shape.settle * turn;
   return {
     ...base,
     muzzleGas: muzzleGas(config.muzzle),
     adsFovScale: optic?.adsFovScale,
     adsSensScale: optic?.adsSensScale,
-    adsTime,
+    adsTime: base.adsTime * sightPickup * (1 + ADS_MOTION * (Math.sqrt(swingInertia) - 1)),
     recoil,
+    mass,
+    balance: moment / mass,
+    // Holding more weight further out tires the arms: the gun wanders further, but slower.
+    swayScale: base.swayScale * Math.sqrt(moment / bareMoment),
+    swayRate: turn,
+    swingInertia,
   };
 }

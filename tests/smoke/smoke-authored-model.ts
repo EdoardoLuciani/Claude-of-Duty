@@ -11,6 +11,7 @@ import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
 import {
   BASE_ATTACHMENTS,
+  buildDef,
   isAttachmentConfig,
   type AttachmentConfig,
 } from '../../src/weapons/attachment-rules.ts';
@@ -186,7 +187,7 @@ assert.throws(
     group: weaponScene,
     baseMuzzleSocket: baseSocket,
     muzzleSocket: baseSocket,
-    def: { ...WEAPON_DEFS.rifle },
+    def: buildDef('rifle', BASE_ATTACHMENTS),
   });
   const config: AttachmentConfig = { ...BASE_ATTACHMENTS, optic: 'railway' };
   for (let i = 0; i < 9; i++) {
@@ -666,7 +667,7 @@ assert.throws(
       ...entry,
       id,
       model: muzzleModel,
-      def: { ...WEAPON_DEFS[id] },
+      def: buildDef(id, BASE_ATTACHMENTS),
     });
     viewmodel.active = weapon;
     // Only the fitted model is loaded, so mounting must resolve that can.
@@ -778,7 +779,7 @@ assert.throws(
     applyHands(): void {},
   });
   viewmodel.active = fixture<WeaponEntry>({
-    def: WEAPON_DEFS.shotgun,
+    def: buildDef('shotgun', BASE_ATTACHMENTS),
     group: pumpRoot,
     model: fixture<WeaponModelRecord>({ root: pumpRoot }),
     animation: shotgunAnimation,
