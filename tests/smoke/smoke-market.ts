@@ -21,6 +21,7 @@ import {
  *   bun test ./tests/smoke/smoke-market.ts
  */
 import { AiSystem } from '../../src/ai/index.ts';
+import { ATTACHMENT_OFFERS } from '../../src/market/attachments.ts';
 import { MarketSystem } from '../../src/market/index.ts';
 import { Health } from '../../src/player/health.ts';
 import { WEAPON_DEFS, WEAPON_IDS, PRIMARY_IDS } from '../../src/weapons/defs.ts';
@@ -473,6 +474,12 @@ const angledStats = buildDef('rifle', angledBuild);
 assert.deepEqual(weaponState('rifle').def, angledStats);
 assert(g.recoil.pitch < angledStats.recoil.pitch && angledStats.recoil.pitch < b.recoil.pitch);
 assert(b.adsTime < angledStats.adsTime && angledStats.adsTime < g.adsTime);
+// The pricier 1× sight must earn its price: the EXPS3 ring picks up faster than the Railway.
+assert(
+  ATTACHMENT_OFFERS.exps3.cost > ATTACHMENT_OFFERS.railway.cost &&
+    buildDef('rifle', { ...BASE_ATTACHMENTS, optic: 'exps3' }).adsTime <
+      buildDef('rifle', { ...BASE_ATTACHMENTS, optic: 'railway' }).adsTime
+);
 assert.equal(angledStats.damage, b.damage);
 assert.equal(angledStats.muzzleVelocity, b.muzzleVelocity);
 assert.equal(weapons.getAttachments('rifle').rail, 'laser');
