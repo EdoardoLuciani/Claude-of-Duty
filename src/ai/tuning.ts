@@ -6,6 +6,8 @@
  * through walls. Accuracy windows are locked by tests/smoke/smoke-ai-accuracy.ts.
  */
 
+import type { MuzzleGas } from '../weapons/attachment-rules.ts';
+
 export interface Direction3 {
   x: number;
   y: number;
@@ -87,9 +89,13 @@ export const GRENADE = Object.freeze({
   landingTolerance: 0.2,
 });
 
-/** How far soldiers hear a player's shot (m), by muzzle device: a suppressor takes roughly
+/** How far soldiers hear a player's shot (m), by muzzle gas: a suppressor takes roughly
  * 30 dB off the report, and a brake's side blast is louder than a bare muzzle. */
-export const REPORT_RANGE = Object.freeze({ open: 90, suppressed: 35, ported: 120 });
+export const REPORT_RANGE: Readonly<Record<MuzzleGas, number>> = Object.freeze({
+  open: 90,
+  trapped: 35,
+  ported: 120,
+});
 
 // Tactical policy, separate from the locked weapon/acquisition baseline.
 export const TACTICS = {

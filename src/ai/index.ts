@@ -307,14 +307,7 @@ export class AiSystem {
     on('weapon:fire', (e): void => {
       const w = e.weapon;
       if (w === 'ai_rifle') return; // ignore our own
-      const range =
-        typeof w !== 'object' || w === null
-          ? REPORT_RANGE.open
-          : w.suppressed
-            ? REPORT_RANGE.suppressed
-            : w.ported
-              ? REPORT_RANGE.ported
-              : REPORT_RANGE.open;
+      const range = REPORT_RANGE[(typeof w === 'object' && w?.muzzleGas) || 'open'];
       // The report is audible even when geometry stops the round.
       for (const a of this.agents) {
         if (!a.alive) continue;

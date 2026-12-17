@@ -7,6 +7,7 @@ import { LightPool } from '../../src/fx/lights.ts';
 import { muzzleFlash } from '../../src/fx/muzzle.ts';
 import { ParticleLayer, resetSpawn, disposeQuadSource } from '../../src/fx/particles.ts';
 import type { RenderSystem } from '../../src/render/index-webgpu.ts';
+import type { MuzzleGas } from '../../src/weapons/attachment-rules.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
@@ -39,7 +40,7 @@ atlas.dispose();
 // Dark-adapted, the displayed flash is capped: a doubled camera gain halves every layer.
 function pulse(
   dt: number,
-  weapon?: { suppressed?: boolean; ported?: boolean },
+  weapon?: { muzzleGas?: MuzzleGas },
   cameraGain = 1
 ): { amplitudes: number[]; spriteFlux: number } {
   const ctx = createTestContext();
@@ -85,23 +86,23 @@ pulse(1 / 60, undefined, 40_000).amplitudes.forEach((v, i): void => {
   assert(night.amplitudes[i] < nominal.amplitudes[i]);
   assert.equal(2 * v, night.amplitudes[i]);
 });
-const suppressed = pulse(1 / 60, { suppressed: true });
+const suppressed = pulse(1 / 60, { muzzleGas: 'trapped' });
 assert(
   suppressed.amplitudes.at(-1)! < nominal.amplitudes.at(-1)!,
   'suppressed muzzle emits less spill'
 );
 assert(
-  pulse(1 / 60, { suppressed: true }, 20_000).spriteFlux < night.spriteFlux * 0.25,
+  pulse(1 / 60, { muzzleGas: 'trapped' }, 20_000).spriteFlux < night.spriteFlux * 0.25,
   'suppressed muzzle sprites stay much dimmer under the night cap'
 );
 assert(
   suppressed.spriteFlux < nominal.spriteFlux * 0.25,
   'suppressed muzzle sprites emit much less total luminous intensity'
 );
-const ported = pulse(1 / 60, { ported: true });
+const ported = pulse(1 / 60, { muzzleGas: 'ported' });
 assert(ported.amplitudes.at(-1)! > nominal.amplitudes.at(-1)!, 'a brake spills more light');
 assert(
-  pulse(1 / 60, { ported: true }, 20_000).spriteFlux > night.spriteFlux,
+  pulse(1 / 60, { muzzleGas: 'ported' }, 20_000).spriteFlux > night.spriteFlux,
   'a brake still flashes brighter than the flash hider under the night cap'
 );
 
