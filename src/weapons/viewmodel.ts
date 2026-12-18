@@ -1135,8 +1135,10 @@ export class Viewmodel {
     dt = dt > 0 ? (dt < 0.1 ? dt : 0.1) : 0;
     // Resolve clip callbacks before resolving pose/FOV; holster can activate another gun.
     if (this.clip) {
-      this.clipT += dt;
       const c = this.clip;
+      // The arms swing the gun out of and into the holster: a heavier build moves slower.
+      const swing = c.name === 'draw' || c.name === 'holster';
+      this.clipT += swing ? dt * this.active.def.swingRate : dt;
       const tt = clamp(this.clipT, 0, c.duration);
       // Callbacks may restart this same Clip; keep their reset cursor intact.
       const prevT = this.clipPrevT;
@@ -1184,7 +1186,8 @@ export class Viewmodel {
     const ads = smootherstep(0, 1, this.adsT);
 
     const sprintTarget = s.sprint && !this.clip ? 1 : 0;
-    this.sprintT = damp(this.sprintT, sprintTarget, 9, dt);
+    // Coming down out of the sprint carry and back up into it is the same swing.
+    this.sprintT = damp(this.sprintT, sprintTarget, 9 * def.swingRate, dt);
     this.lowReadyT = damp(this.lowReadyT, s.lowReady ? 1 : 0, 8, dt);
     this.steadiness = damp(this.steadiness, s.steadiness, 6, dt);
 
@@ -1229,7 +1232,7 @@ export class Viewmodel {
     const hipSway = lerp(HIP_SWAY * this.steadiness, 1, this.sprintT);
     const swayScale = def.swayScale * lerp(hipSway, 0.22, ads) * lerp(1, 1.5, this.sprintT);
     // More inertia steadies the gun: it wanders slower over the same reach.
-    const swingRate = 1 / Math.sqrt(def.swingInertia);
+    const swingRate = def.swingRate;
     this.noiseT += dt * swingRate;
     const n = this.noise;
     const nr = this.noiseRates;
