@@ -119,9 +119,10 @@ export const OPTICS: Record<
     },
     glass: { prefix: '10 |', opacity: 0.13 },
   },
+  // Fixed 4x, on the iron-sight 0.62 as the game's 1x.
   acog: {
-    adsFovScale: 0.28,
-    adsSensScale: 0.28,
+    adsFovScale: 0.155,
+    adsSensScale: 0.155,
     optic: { kind: 'scope', reticle: 'chevron' },
     glass: {
       prefix: '11 |',
@@ -129,10 +130,10 @@ export const OPTICS: Record<
       tint: { rgb: [0.035, 0.075, 0.085], roughness: 0.12, specularIntensity: 0.25 },
     },
   },
-  // PM II 5-25x at its 5x low end, with the iron-sight 0.62 as the game's 1x.
+  // PM II 5-25x dialled to 8x, twice the ACOG, on the same 1x.
   scope: {
-    adsFovScale: 0.124,
-    adsSensScale: 0.124,
+    adsFovScale: 0.0775,
+    adsSensScale: 0.0775,
     optic: { kind: 'scope', reticle: 'p4fl' },
     glass: { prefix: '10 |', opacity: 0.13 },
   },
