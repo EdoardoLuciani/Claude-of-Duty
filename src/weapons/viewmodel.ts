@@ -1522,10 +1522,15 @@ export class Viewmodel {
     mask.uAlpha.value = smootherstep(0.82, 0.97, ads);
     mask.uAspect.value = this.ctx.viewCamera.aspect;
     mask.uSniper.value = optic?.reticle === 'p4fl' ? 1 : 0;
-    // The crosshair marks the bore: project its true direction through the world camera.
-    if (this.scopeOverlay.visible) {
+    // The reticle marks the scope's own axis, at its true angle: the gun is hidden, so
+    // project the mount's -Z through the world camera rather than the weapon framing.
+    if (this.scopeOverlay.visible && w.mountedOptic) {
       const cam = this.ctx.camera;
-      this.aimDir(_v).transformDirection(cam.matrixWorldInverse);
+      const { mount } = w.mountedOptic;
+      mount.updateWorldMatrix(true, false);
+      _v.set(0, 0, -1)
+        .transformDirection(mount.matrixWorld)
+        .transformDirection(cam.matrixWorldInverse);
       const p = cam.projectionMatrix.elements;
       mask.uOffset.value.set((_v.x / -_v.z) * p[0], (_v.y / -_v.z) * p[5]);
     }
@@ -1585,8 +1590,8 @@ export class Viewmodel {
     return out;
   }
 
-  /** Where a shot leaves, in world framing: through the bore's screen point while the gun
-   * is drawn, so it lands where the sights show; at its true angle behind a scope. */
+  /** Where a shot leaves, in world framing: along the bore through its screen point while
+   * the gun is drawn, at its true angle behind a scope. Sights never steer it. */
   aimDir(out: THREE.Vector3): THREE.Vector3 {
     this.boreDir(out);
     const w = this.active;

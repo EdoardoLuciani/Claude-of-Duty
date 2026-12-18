@@ -242,7 +242,7 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
 - The bore exit is the fitted device's socket, else the weapon's; keep the base socket as
   `baseMuzzleSocket`. ADS uses the rest-pose optic datum; the reticle follows the live
   mount and is clipped per pixel to the optic's clear window. A scope's overlay is offset
-  to where the bore points.
+  to where its own mount points; shots follow only the bore.
 - Laser and flashlight switches belong to the weapon and persist across swaps, pause and
   shop. Changing the rail module resets them (laser on only for the TOR Mini, flashlight
   off); dropping the gun or restarting clears both, and death turns the laser off.
