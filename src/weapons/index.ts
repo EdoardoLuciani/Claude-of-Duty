@@ -11,7 +11,7 @@ import {
   updateGrenades,
   type LiveGrenade,
 } from '../core/grenades.ts';
-import { DEG, clamp, lerp, smootherstep } from '../core/math.ts';
+import { DEG, clamp, lerp } from '../core/math.ts';
 import { Rng } from '../core/rng.ts';
 import { AMMO_PICKUP_URL, AmmoPickups } from './ammo-pickups.ts';
 import { ARMS_URL } from './arm-asset.ts';
@@ -32,7 +32,7 @@ import {
   slotVisuals,
   type AttachmentAssets,
 } from './attachments.ts';
-import { ProjectileSim, dropAt } from './ballistics.ts';
+import { ProjectileSim } from './ballistics.ts';
 import {
   WEAPON_DEFS,
   WEAPON_IDS,
@@ -53,7 +53,7 @@ import { loadWeapon, WEAPON_URLS } from './loaders.ts';
 import { ReticleMaterials } from './materials-tsl.ts';
 import { RADIO_REQUESTS, RADIO_URL } from './radio-mesh.ts';
 import type { ViewState, WeaponEntry, WeaponModelRecord, WeaponState } from './runtime-types.ts';
-import { Viewmodel, viewRayToWorld } from './viewmodel.ts';
+import { Viewmodel } from './viewmodel.ts';
 import type { ViewModel } from './viewmodel.ts';
 
 const GRENADES_PER_LIFE = 2;
@@ -205,9 +205,7 @@ export class WeaponSystem {
   _right: THREE.Vector3 = new THREE.Vector3();
   _up: THREE.Vector3 = new THREE.Vector3();
   _tmp: THREE.Vector3 = new THREE.Vector3();
-  _camDir: THREE.Vector3 = new THREE.Vector3();
   _baseDir: THREE.Vector3 = new THREE.Vector3();
-  _boreDir: THREE.Vector3 = new THREE.Vector3();
   _disc: { x: number; y: number } = { x: 0, y: 0 };
   _firePayload: {
     actor: EngineSystems['player'] | null;
@@ -1021,34 +1019,16 @@ export class WeaponSystem {
     const yaw = s.pattern[idx * 2 + 1];
     this._shotIndex++;
 
-    // ---- aim: bore at hip, zeroed sight line at ADS, plus a spread cone ----
+    // ---- aim: along the bore as held, plus a spread cone ----
     const cam = this.ctx.camera;
     this.viewmodel.syncToCamera(); // gameplay pose; overlay is applied after lateUpdate
     cam.updateMatrixWorld();
-    this._camDir.set(0, 0, -1).applyQuaternion(cam.quaternion).normalize();
     this._right.set(1, 0, 0).applyQuaternion(cam.quaternion);
     this._up.set(0, 1, 0).applyQuaternion(cam.quaternion);
     this.viewmodel.muzzleWorld(this._muzzle);
-    /**
-     * Zeroed, not parallel: ADS puts the optic on the camera axis
-     * (viewmodel.js), so departing along `_camDir` would leave the bore a
-     * sight-height low at any range (the subsonic MCX was 68 cm low at 100 m).
-     * Depart at the sight line's `zeroRange` point, raised by the round's own
-     * drop there, and the trajectory crosses the crosshair. `.position` is
-     * world space: the engine never parents the camera.
-     */
-    this._baseDir
-      .copy(cam.position)
-      .addScaledVector(this._camDir, def.zeroRange)
-      .addScaledVector(this._up, dropAt(def, def.zeroRange))
-      .sub(this._muzzle)
-      .normalize();
-    // Hip fire leaves along the bore as drawn, which the laser traces, so sway,
-    // bob, lag and the gun's own kick move the shot. Hip poses rest on the zero
-    // above; the weight follows the viewmodel's ADS blend onto the sight line.
-    this.viewmodel.boreDir(this._boreDir);
-    viewRayToWorld(cam, this.ctx.viewCamera, this._boreDir);
-    this._baseDir.lerp(this._boreDir, 1 - smootherstep(0, 1, this.adsProgress)).normalize();
+    // Hip and ADS alike: sway, bob, lag and the gun's own kick move the shot, and the
+    // sights show it. The bore runs parallel to the sight line, unzeroed.
+    this.viewmodel.aimDir(this._baseDir);
     const seed = this.rng.u32();
     const pellets = Math.max(1, def.pellets ?? 1);
     const spreadRad = this._spread * DEG;
