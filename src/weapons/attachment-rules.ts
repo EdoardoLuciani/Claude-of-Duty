@@ -219,13 +219,15 @@ const EFFECTS: Partial<Record<AttachmentId, PartEffect>> = {
 
 /** Private runtime definition. Undefined ADS scales defer to the player's iron-sight settings.
  * `mass` includes the attachments; `balance` is its centre ahead of the shoulder (m).
- * `swingInertia` is the build's moment of inertia over the bare gun's (with the arms). */
+ * `swingInertia` is the build's moment of inertia over the bare gun's (with the arms), and
+ * `swingRate` how fast the build swings through a move relative to the bare gun. */
 export interface BuiltWeaponDef extends WeaponDef {
   muzzleGas: MuzzleGas;
   adsFovScale: number | undefined;
   adsSensScale: number | undefined;
   balance: number;
   swingInertia: number;
+  swingRate: number;
 }
 
 /** Resolve gameplay and preview from authored tuning, never from a previously fitted build.
@@ -235,7 +237,9 @@ export interface BuiltWeaponDef extends WeaponDef {
  * muscles stop it, so the sightline climb and wander the player pulls back fall with
  * inertia. The sprung hold that returns the gun peaks at impulse / sqrt(stiffness x inertia),
  * so roll and the return rate fall with the square root of inertia, rearward push with the
- * square root of mass, and turning the gun takes longer by the same root. */
+ * square root of mass. The same muscles swing the gun through a move in time that grows
+ * with the square root of inertia: sway, lag, sprint and draw slow by that root, as does the
+ * moving share of ADS time. */
 export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef {
   const base = WEAPON_DEFS[id];
   const optic = config.optic === null ? undefined : OPTICS[config.optic];
@@ -290,5 +294,6 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     mass,
     balance: moment / mass,
     swingInertia,
+    swingRate: 1 / root,
   };
 }

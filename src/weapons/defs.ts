@@ -73,8 +73,6 @@ export interface WeaponDef {
   fireVibe: { amp: number; duration: number; adsScale: number };
   adsTime: number;
   viewFov: number;
-  drawTime: number;
-  holsterTime: number;
   hipPos: TuningVector;
   hipRot: TuningVector;
   adsCant: TuningVector;
@@ -168,8 +166,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     fireVibe: { amp: 0.82, duration: 0.055, adsScale: 0.38 },
     adsTime: 0.26,
     viewFov: 0.86,
-    drawTime: 0.62,
-    holsterTime: 0.4,
     hipPos: [0.118, -0.192, -0.3],
     hipRot: [0.004, 0.003, -0.135],
     adsCant: [0, 0, 0],
@@ -242,8 +238,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     /* --- handling (seconds) --- */
     adsTime: 0.22,
     viewFov: 0.7, // 42° weapon FOV; keep the front post readable without extra world zoom.
-    drawTime: 0.62,
-    holsterTime: 0.4,
     /* --- pose ---
      * Shared handling offsets for the authored M4; attachment datums and
      * wrist/finger trajectories belong to the Blender asset. */
@@ -322,8 +316,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     fireVibe: { amp: 0.72, duration: 0.048, adsScale: 0.4 },
     adsTime: 0.185,
     viewFov: 0.7, // Open irons, matching the rifle iron-sight weapon FOV.
-    drawTime: 0.52,
-    holsterTime: 0.34,
     // Reactive hip pose; the base muzzle ends at its thread protector.
     firingShoulderZ: 0.12, // MPX inspection must not stretch a behind-eye arm.
     adsFiringShoulderZ: 0.28, // ADS shoulder anchor stays behind the wrist.
@@ -393,8 +385,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     fireVibe: { amp: 0.88, duration: 0.058, adsScale: 0.4 },
     adsTime: 0.32,
     viewFov: 0.7, // Open rear aperture and readable front post, without optic zoom.
-    drawTime: 0.75,
-    holsterTime: 0.5,
     // Forward support grip clears the pouch; a less-bladed shoulder keeps
     // that authored wrist within the shared arm's reach, without sleeve stretch.
     supportShoulderZ: -0.07,
@@ -470,8 +460,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     adsTime: 0.16,
     viewFov: 0.7, // Larger irons without pulling a two-handed pistol back to the face.
     // Blender clips: magazine/contact beats live in the asset manifest.
-    drawTime: 0.5,
-    holsterTime: 0.4,
     /* A pistol is held out on the arms rather than braced on the shoulder, so
      * the hip pose is FURTHER from the eye than a carbine's and the ADS eye
      * relief is most of an arm's length. 0.34 m keeps both elbows visibly bent;
@@ -538,8 +526,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     fireVibe: { amp: 1.4, duration: 0.078, adsScale: 0.55 },
     adsTime: 0.2,
     viewFov: 0.72, // Modest ghost-ring enlargement; a closer eye worsens the prototype wrist.
-    drawTime: 0.7,
-    holsterTime: 0.45,
     action: 'pump',
     reloadStyle: 'tube',
     // Provisional native M590 presentation: 25 mm forward of the old shotgun
@@ -609,8 +595,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     fireVibe: { amp: 0.82, duration: 0.07, adsScale: 0.2 },
     adsTime: 0.42,
     viewFov: 0.72,
-    drawTime: 0.88,
-    holsterTime: 0.56,
     hipPos: [0.124, -0.2, -0.34],
     hipRot: [0.002, 0, -0.13],
     adsCant: [0, 0, 0],
