@@ -439,7 +439,7 @@ export class Viewmodel {
   recRot: Spring3 = new Spring3();
   settle: Spring3 = new Spring3(2.05, 0.77);
   sprintT: number = 0;
-  /** Smoothed `ViewState.steadiness`: stance/movement steps would otherwise snap the sway. */
+  /** Smoothed `ViewState.hold`: stance/movement steps would otherwise snap the sway. */
   steadiness: number = 1;
 
   constructor(ctx: ViewmodelContext, mats: ReticleMaterials) {
@@ -1071,7 +1071,7 @@ export class Viewmodel {
    * shot (from the deterministic pattern) so the visual climb matches where the
    * bullets are actually going.
    */
-  addRecoil(pitch: number, yaw: number, first = false): void {
+  addRecoil(pitch: number, yaw: number, first = false, brace = 1): void {
     const w = this.active;
     if (!w) return;
     w.animation.fire();
@@ -1095,10 +1095,12 @@ export class Viewmodel {
       r.kickUp * scale * jitter * wp,
       r.kickBack * scale * jitter * wp
     );
+    // A braced stance stops the muzzle's rise; the rearward shove above is unchanged.
+    const rise = scale * brace;
     this.recRot.impulse(
-      (pitch * 5.5 + r.pitch * 1.4) * scale * jitter * wr,
-      (-yaw * 4.5 - this.rng.signed() * r.yaw * 0.8) * scale * wr,
-      (this.rng.signed() * 0.4 + 0.6) * r.roll * scale * wr
+      (pitch * 5.5 + r.pitch * 1.4) * rise * jitter * wr,
+      (-yaw * 4.5 - this.rng.signed() * r.yaw * 0.8) * rise * wr,
+      (this.rng.signed() * 0.4 + 0.6) * r.roll * rise * wr
     );
     // Slow settling drift after a burst — the muzzle keeps wandering a little.
     const ws = TAU * this.settle.freq;
@@ -1196,7 +1198,7 @@ export class Viewmodel {
     // Coming down out of the sprint carry and back up into it is the same swing.
     this.sprintT = damp(this.sprintT, sprintTarget, 9 * def.swingRate, dt);
     this.lowReadyT = damp(this.lowReadyT, s.lowReady ? 1 : 0, 8, dt);
-    this.steadiness = damp(this.steadiness, s.steadiness, 6, dt);
+    this.steadiness = damp(this.steadiness, s.hold, 6, dt);
 
     const hipP = def.hipPos;
     const hipR = def.hipRot;
@@ -1235,9 +1237,9 @@ export class Viewmodel {
       this._baseQuat.slerp(this._adsQuat, ads);
     }
 
-    // Sprint keeps its own sway.
-    const hipSway = lerp(HIP_SWAY * this.steadiness, 1, this.sprintT);
-    const swayScale = def.swayScale * lerp(hipSway, 0.22, ads) * lerp(1, 1.5, this.sprintT);
+    // Stance and movement steady the hold at hip and ADS alike; sprint keeps its own sway.
+    const hold = lerp(HIP_SWAY, 0.22, ads) * this.steadiness;
+    const swayScale = def.swayScale * lerp(hold, 1, this.sprintT) * lerp(1, 1.5, this.sprintT);
     // More inertia steadies the gun: it wanders slower over the same reach.
     const swingRate = def.swingRate;
     this.noiseT += dt * swingRate;

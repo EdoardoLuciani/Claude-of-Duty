@@ -39,6 +39,7 @@ import {
   PRIMARY_IDS,
   SECONDARY_IDS,
   buildRecoilPattern,
+  PRONE_BRACE,
   SPREAD_MODS,
   isWeaponId,
   shotInterval,
@@ -270,6 +271,7 @@ export class WeaponSystem {
     magazineLoaded: true,
     remainingRounds: 0,
     steadiness: 1,
+    hold: 1,
   };
   // Preallocated HUD snapshot handed to `ui` (see getHudState).
   _hudState: WeaponHudState = {
@@ -1061,13 +1063,18 @@ export class WeaponSystem {
     }
 
     // ---- feedback ----
-    this.viewmodel.addRecoil(pitch, yaw, first);
+    // Support scales the muzzle's rise, both the gun's own kick and the sightline climb,
+    // not random spread.
+    const recoil = def.recoil;
     const p = this.player;
+    const stanceBrace = this._state.crouch
+      ? recoil.crouchScale
+      : p?.stance === 'prone'
+        ? PRONE_BRACE
+        : 1;
+    this.viewmodel.addRecoil(pitch, yaw, first, stanceBrace);
     if (p?.addRecoil) {
-      // Support scales learnable sightline movement, not random spread.
-      const recoil = def.recoil;
-      let brace = lerp(1, recoil.adsScale, this.adsProgress);
-      if (this._state.crouch) brace *= recoil.crouchScale;
+      let brace = lerp(1, recoil.adsScale, this.adsProgress) * stanceBrace;
       if (this._state.airborne) brace *= 1.25;
       // Roll follows the horizontal impulse instead of always tipping the same
       // way. Near the centreline, alternate it so a straight pattern still has
@@ -1639,7 +1646,9 @@ export class WeaponSystem {
     st.crouch = player?.stance === 'crouch';
     st.airborne = player?.airborne === true;
     st.lowReady = player?.state === 'mantle' || player?.mantling === true;
-    st.steadiness = this._steadiness(player, st);
+    const stance = this._stanceSupport(player, st);
+    st.steadiness = stance * this._motionSteadiness(st);
+    st.hold = st.steadiness * stance;
     this._syncAmmoState(s);
 
     // ---- spread recovery -------------------------------------------------
@@ -1742,11 +1751,15 @@ export class WeaponSystem {
     }
   }
 
-  /** Stance/movement factor on the cone and on the hip sway that hip shots follow. */
-  _steadiness(player: EngineSystems['player'] | null, st: WeaponPoseState): number {
+  /** How much the stance supports the gun. */
+  _stanceSupport(player: EngineSystems['player'] | null, st: WeaponPoseState): number {
+    if (st.crouch) return SPREAD_MODS.crouch;
+    return player?.stance === 'prone' ? SPREAD_MODS.prone : 1;
+  }
+
+  /** How much moving, standing still or being airborne unsettles the gun. */
+  _motionSteadiness(st: WeaponPoseState): number {
     let k = 1;
-    if (st.crouch) k *= SPREAD_MODS.crouch;
-    if (player?.stance === 'prone') k *= SPREAD_MODS.prone;
     if (st.speed < 0.4) k *= SPREAD_MODS.still;
     else if (st.speed > 3.2) k *= SPREAD_MODS.walking;
     if (st.airborne) k *= SPREAD_MODS.airborne;
@@ -1865,7 +1878,7 @@ export class WeaponSystem {
     // A fixed, non-zero noise phase: a settled but not artificially symmetric pose.
     vm.noiseT = 12.37;
     vm.debugFrozen = true;
-    vm.steadiness = this._state.steadiness;
+    vm.steadiness = this._state.hold;
     this._sinceShot = 10;
     this._debugFrame = 0;
 

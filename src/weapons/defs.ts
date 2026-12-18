@@ -665,6 +665,10 @@ export function shotInterval(def: Pick<WeaponDef, 'boltAction' | 'boltTime' | 'r
 /** Hip sway gain over each weapon's `swayScale`, scaled by stance/movement steadiness. */
 export const HIP_SWAY = 3;
 
+/** Camera recoil left when prone: the chest and elbows on the ground take the climb that a
+ * standing shooter's shoulder and arms must stop. Crouch uses each weapon's `crouchScale`. */
+export const PRONE_BRACE = 0.7;
+
 export const SPREAD_MODS = {
   crouch: 0.78,
   prone: 0.6,

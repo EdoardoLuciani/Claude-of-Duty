@@ -100,8 +100,11 @@ export interface ViewState {
   empty: boolean;
   magazineLoaded?: boolean;
   remainingRounds?: number;
-  /** Stance/movement factor on hip sway. */
+  /** Stance/movement factor on the spread cone. */
   steadiness: number;
+  /** Sway gain: steadiness with stance counted twice, since support steadies the hold more
+   * than it narrows the cone. */
+  hold: number;
 }
 export interface ViewPoseKey {
   t?: number;
