@@ -114,7 +114,6 @@ function round(opts: Partial<RoundOptions> = {}): RoundOptions {
     maxRange: 20,
     damage: 40,
     penetration: 0.9,
-    dropoff: 1,
     ...opts,
   };
 }
@@ -128,7 +127,6 @@ function fire(
     damage: 40,
     penetration: 0.9,
     maxDist: 20,
-    dropoff: 1,
     ...opts,
   });
 }
@@ -418,7 +416,7 @@ for (const dynamic of [false, true]) {
     throw new Error('damage must not depend on player position');
   };
   ai._wireEvents(ai.ctx);
-  const shot = fire(f, { maxRange: 10, dropoff: 0.5 });
+  const shot = fire(f, { speed: 100, dragK: 1.5 });
   assert.equal(f.damage.length, 1);
   assert.equal(f.damage[0].part, 'head');
   assert.equal(applied, shot.impacts[0].damage * 3);
@@ -706,7 +704,7 @@ for (const cleanup of ['clear', 'recycle', 'expiry']) {
   const shooter = new PlayerSystem();
   actor(f, 0, { layer: f.phys.LAYER.PLAYER, radius: 0.3, owner: shooter });
   const sim = new ProjectileSim(projectileContext(f, true));
-  sim.spawn(round({ dropoff: 0.5, shooter }));
+  sim.spawn(round({ shooter }));
   for (let i = 0; i < 120 && sim.live.length; i++) sim.fixedUpdate(1 / 120);
   assert.equal(f.damage.length, 1);
   assert.equal(f.damage[0].target, target.owner);
@@ -727,7 +725,7 @@ function timedFlight(
   if (covered) wall(f, 'wood', 0.02);
   actor(f, 100, { radius: 0.3 });
   const sim = new ProjectileSim(projectileContext(f, false));
-  const p = sim.spawn(round({ speed: 800, dragK, maxRange: 200, dropoff: 0.5 }));
+  const p = sim.spawn(round({ speed: 800, dragK, maxRange: 200 }));
   assert(p);
   let step = 0;
   while (!f.damage.length && step < 120) {
@@ -757,6 +755,7 @@ function timedFlight(
   assert.ok(covered.hit.amount < clear.hit.amount, 'penetration energy loss survives continuation');
   assert.ok(dragged.step > covered.step, 'drag continues after the sheet');
   assert.ok(dragged.hit.point.y < covered.hit.point.y, 'longer flight drops farther');
+  assert.ok(dragged.hit.amount < covered.hit.amount, 'drag velocity loss reduces impact damage');
 }
 
 // Continuation preserves scatter, per-round actor deduplication and provenance.

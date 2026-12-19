@@ -1032,7 +1032,6 @@ export class WeaponSystem {
       damage: def.damage,
       penetration: def.penetration,
       dragK: def.dragK,
-      dropoff: def.dropoff,
       maxRange: def.maxRange,
       weapon: def,
       tracer: false,

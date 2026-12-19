@@ -43,7 +43,6 @@ export interface WeaponDef {
   pellets?: number;
   fireAnimationSpeed?: number;
   muzzleVelocity: number;
-  dropoff: number;
   maxRange: number;
   /** Hip cone (degrees) when it differs from `spreadAds`: a pellet gun's pattern. */
   spreadHip?: number;
@@ -125,7 +124,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     fireAnimationSpeed: 2.5, // finish carrier return before the next 75 ms shot
     // Subsonic game load: more drop than the M4, not a reskinned 5.56.
     muzzleVelocity: 305,
-    dropoff: 0.58,
     maxRange: 260,
     spreadAds: 0.2,
     cartridge: { projectile: 0.01426, charge: 0.00062, diameter: 0.00762, gasSpeed: 460 }, // .300 BLK 220 gr subsonic (kg, m, m/s)
@@ -168,7 +166,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     magSize: 30,
     /* --- terminal ballistics --- */
     muzzleVelocity: 880,
-    dropoff: 0.62,
     maxRange: 420,
     /* --- accuracy (degrees) --- */
     spreadAds: 0.24,
@@ -224,7 +221,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     burstDelay: 0.14,
     magSize: 30,
     muzzleVelocity: 400,
-    dropoff: 0.48,
     maxRange: 240,
     spreadAds: 0.4,
     cartridge: { projectile: 0.008, charge: 0.00042, diameter: 0.009, gasSpeed: 600 }, // 9 mm +P 124 gr (kg, m, m/s)
@@ -270,7 +266,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     magSize: 100,
     // 7.62x51 from the 406 mm barrel: heavier, slower and more penetrative.
     muzzleVelocity: 780,
-    dropoff: 0.68,
     maxRange: 520,
     spreadAds: 0.34,
     cartridge: { projectile: 0.0095, charge: 0.003, diameter: 0.00762, gasSpeed: 1250 }, // 7.62 M80 (kg, m, m/s)
@@ -319,7 +314,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     modes: ['semi'],
     magSize: 15,
     muzzleVelocity: 360,
-    dropoff: 0.42,
     maxRange: 180,
     spreadAds: 0.5,
     cartridge: { projectile: 0.008, charge: 0.00036, diameter: 0.009, gasSpeed: 540 }, // 9 mm 124 gr (kg, m, m/s)
@@ -362,7 +356,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     magSize: 6,
     pellets: 8,
     muzzleVelocity: 400,
-    dropoff: 0.55,
     maxRange: 90,
     spreadHip: 1.2,
     spreadAds: 0.32,
@@ -410,7 +403,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     boltTime: 1.1,
     magSize: 10,
     muzzleVelocity: 880,
-    dropoff: 0.88,
     maxRange: 900,
     spreadAds: 0.06,
     cartridge: { projectile: 0.0162, charge: 0.00583, diameter: 0.0086, gasSpeed: 1320 }, // .338 LM 250 gr (kg, m, m/s)

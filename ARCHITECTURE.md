@@ -95,7 +95,9 @@ audio. Explicit collision/ballistic metadata is validated, never guessed; only u
 meshes use `guessSurface`.
 
 `physics.fireBullet()` returns a pooled result valid until the next call. Player and AI
-rounds share this resolver. Player rounds are timed: they resume from the pooled
+rounds share this resolver and reduce damage directly from velocity lost to air drag
+(matching `buildDef`'s `v^1.5` damage scaling) with no separate range dropoff curve.
+Player rounds are timed: they resume from the pooled
 `continuation` across fixed ticks and publish each actor contact once the round passes it.
 AI damage publishes immediately. Include PLAYER in bullet masks and exclude the shooter by
 owner, not layer. `emit: false` defers effects; `physics.publishBullet(result)` publishes

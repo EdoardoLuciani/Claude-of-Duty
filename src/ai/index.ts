@@ -845,7 +845,7 @@ export class AiSystem {
       damage: agent.weaponDamage,
       penetration: COMBAT.penetration,
       maxDist: COMBAT.maxRange,
-      dropoff: COMBAT.dropoff,
+      dragK: COMBAT.dragK,
       speed: COMBAT.muzzleVelocity,
       mask: agent.staged?.noDamage ? phys.MASK.BULLET & ~phys.LAYER.PLAYER : phys.MASK.BULLET,
       emit: false,

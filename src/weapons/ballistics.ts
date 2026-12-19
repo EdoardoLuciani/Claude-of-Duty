@@ -31,7 +31,6 @@ interface SpawnOptions {
   penetration?: number;
   dragK?: number;
   maxRange?: number;
-  dropoff?: number;
   weapon?: EventWeapon;
   pellet?: number;
   mask?: number;
@@ -61,7 +60,7 @@ class PendingActorHit {
 class Projectile {
   hitActors: unknown[] = [];
   pending = Array.from({ length: MAX_BULLET_LAYERS }, (): PendingActorHit => new PendingActorHit());
-  path: NonNullable<Parameters<PhysicsSystem['selectBulletRegion']>[3]>;
+  path: NonNullable<Parameters<PhysicsSystem['selectBulletRegion']>[1]>;
   layers = 0;
   materialTime = 0;
   hasImpact = false;
@@ -78,7 +77,6 @@ class Projectile {
   travelled: number = 0;
   maxRange: number = 400;
   age: number = 0;
-  dropoff: number = 0.5;
   weapon: EventWeapon = null;
   pellet: number = 0;
   mask: number | undefined = undefined;
@@ -109,7 +107,7 @@ export class ProjectileSim {
 
   /**
    * @param {object} o origin, dir (unit), speed, damage, penetration, dragK,
-   *                   maxRange, dropoff, weapon, tracer
+   *                   maxRange, weapon, tracer
    */
   spawn(o: SpawnOptions): Projectile | null {
     let p = null;
@@ -138,7 +136,6 @@ export class ProjectileSim {
     p.damage = o.damage ?? 30;
     p.penetration = o.penetration ?? 1;
     p.dragK = o.dragK ?? 0.3;
-    p.dropoff = o.dropoff ?? 0.5;
     p.maxRange = o.maxRange ?? 400;
     p.travelled = 0;
     p.age = 0;
@@ -169,6 +166,8 @@ export class ProjectileSim {
       p.vel.y += GRAVITY * h;
       const decay = Math.max(0, 1 - p.dragK * h);
       p.vel.multiplyScalar(decay);
+      // Match buildDef's sqrt(energy * TKO) damage scaling: v^1.5.
+      p.damage *= decay * Math.sqrt(decay);
       p.age += h;
       let timeLeft = Math.max(0, h - p.materialTime);
       p.materialTime = Math.max(0, p.materialTime - h);
@@ -194,11 +193,9 @@ export class ProjectileSim {
             dir: this._hitDir,
             from: p.origin,
             maxDist: p.maxRange - p.travelled,
-            maxRange: p.maxRange,
             travelled: p.travelled,
             damage: p.damage,
             penetration: p.penetration,
-            dropoff: p.dropoff,
             mask: p.mask ?? phys.MASK.BULLET,
             shooter: p.shooter,
             weapon: p.weapon,
@@ -226,7 +223,7 @@ export class ProjectileSim {
             p.hitActors.push(impact.actor);
           }
           for (const pending of p.pending) {
-            if (pending.active) phys.selectBulletRegion(pending.hit, p.maxRange, p.dropoff);
+            if (pending.active) phys.selectBulletRegion(pending.hit);
           }
           phys.publishBullet(shot);
           p.layers++;
@@ -254,7 +251,7 @@ export class ProjectileSim {
         p.path.distance = p.travelled;
         p.path.damage = p.path.endDamage = p.damage;
         for (const pending of p.pending) {
-          if (pending.active) phys.selectBulletRegion(pending.hit, p.maxRange, p.dropoff, p.path);
+          if (pending.active) phys.selectBulletRegion(pending.hit, p.path);
         }
         p.travelled += segLen;
         phys.emitBulletSegment(p.prev, p.pos, p);

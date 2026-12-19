@@ -84,7 +84,6 @@ sim.spawn({
   damage: 33,
   penetration: 1.0,
   dragK: 0.28,
-  dropoff: 0.62,
   maxRange: 420,
   weapon: { id: 'rifle' },
   tracer: false,

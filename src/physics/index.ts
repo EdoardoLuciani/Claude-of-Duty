@@ -1090,11 +1090,9 @@ export class PhysicsSystem {
   /** Timed rounds retain actor contacts, never the resolver's pooled payload. */
   selectBulletRegion(
     hit: ActorRegionImpact,
-    maxRange: number,
-    dropoff: number,
-    path?: Parameters<Ballistics['selectActorRegion']>[3]
+    path?: Parameters<Ballistics['selectActorRegion']>[1]
   ): void {
-    this.ballistics.selectActorRegion(hit, maxRange, dropoff, path);
+    this.ballistics.selectActorRegion(hit, path);
   }
 
   emitBulletDamage(
