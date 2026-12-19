@@ -72,7 +72,7 @@ const ROWS: ReadonlyArray<{
   {
     label: 'Swing inertia',
     title:
-      'Resistance to turning, relative to the bare gun: a heavier swing lags further behind fast turns and settles slower.',
+      'Resistance to turning, relative to the M4: a heavier swing lags further behind fast turns and settles slower.',
     better: -1,
     value: (def): number => def.swingInertia,
     format: (v): string => `${v.toFixed(2)}×`,
@@ -96,7 +96,8 @@ const ROWS: ReadonlyArray<{
     label: 'Side wander',
     title: 'How far each aimed shot can swing the muzzle sideways.',
     better: -1,
-    value: (def): number => (def.recoil.rise * def.recoil.sideways * RECOIL.side) / DEG,
+    value: (def): number =>
+      (def.recoil.rise * def.recoil.sideways * (RECOIL.side + RECOIL.bias)) / DEG,
     format: degrees,
   },
   {

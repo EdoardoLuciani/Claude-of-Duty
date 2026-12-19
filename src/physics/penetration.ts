@@ -258,8 +258,8 @@ export class Ballistics {
         // Quadratic drag (dv/ds = -dragK * v) gives exact exponential decay over distance.
         const decay = Math.exp(-dragK * segDist);
         speed *= decay;
-        // Match buildDef: damage scales as v^1.5, penetration as v.
-        damage *= decay * Math.sqrt(decay);
+        // Match buildDef: damage scales as v^1.2, penetration as v.
+        damage *= Math.pow(decay, 1.2);
         power *= decay;
       }
       this._recordPath(segment.from, segment.to, travelled, segStartDamage, damage);
@@ -315,11 +315,11 @@ export class Ballistics {
       const entryDamage = damage,
         entryDistance = travelled;
       // Penetration scales with speed, so using `fraction` of the depth budget costs that share
-      // of the speed, and layers add up to one wall of their total depth; damage (v^1.5) and
+      // of the speed, and layers add up to one wall of their total depth; damage (v^1.2) and
       // penetration (v) follow.
       const speedRatio = 1 - fraction;
       speed *= speedRatio;
-      damage *= speedRatio * Math.sqrt(speedRatio);
+      damage *= Math.pow(speedRatio, 1.2);
       power *= speedRatio;
       travelled += thick.distance;
       remaining -= thick.distance;

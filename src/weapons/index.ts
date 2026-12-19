@@ -11,7 +11,7 @@ import {
   updateGrenades,
   type LiveGrenade,
 } from '../core/grenades.ts';
-import { DEG, clamp, lerp } from '../core/math.ts';
+import { DEG, clamp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { AMMO_PICKUP_URL, AmmoPickups } from './ammo-pickups.ts';
 import { ARMS_URL } from './arm-asset.ts';
@@ -1626,16 +1626,15 @@ export class WeaponSystem {
     st.speed = player?.horizontalSpeed ?? player?.speed ?? 0;
     st.airborne = player?.airborne === true;
     st.lowReady = player?.state === 'mantle' || player?.mantling === true;
-    // Support narrows the cone and steadies the hold, the hold doubly so.
+    // Posture and footing steady or unsettle the hold (sway); mechanical dispersion is fixed.
     const stance = player?.stance;
     const support =
       stance === 'crouch' ? SPREAD_MODS.crouch : stance === 'prone' ? SPREAD_MODS.prone : 1;
-    const cone = support * this._motionSteadiness(st);
-    st.steadiness = cone * support;
+    st.steadiness = support * support * this._motionSteadiness(st);
     this._syncAmmoState(s);
 
     // ---- spread ----------------------------------------------------------
-    this._spread = this._restSpread(def, st.sprint, cone);
+    this._spread = def.spreadAds;
 
     // ---- input -----------------------------------------------------------
     if (live) {
@@ -1738,12 +1737,6 @@ export class WeaponSystem {
     else if (st.speed > 3.2) k *= SPREAD_MODS.walking;
     if (st.airborne) k *= SPREAD_MODS.airborne;
     return k;
-  }
-
-  /** `cone` is the stance and movement factor on the cone. */
-  _restSpread(def: WeaponState['def'], sprint: boolean, cone: number): number {
-    const base = lerp(def.spreadHip ?? def.spreadAds, def.spreadAds, this.adsProgress) * cone;
-    return sprint ? base * SPREAD_MODS.sprinting : base;
   }
 
   private _emitPendingShots(vm: ViewModel): void {
@@ -1855,11 +1848,7 @@ export class WeaponSystem {
     this._debugFrame = 0;
 
     const s = this.state;
-    this._spread = s
-      ? kind === 'ads'
-        ? s.def.spreadAds
-        : (s.def.spreadHip ?? s.def.spreadAds)
-      : 0;
+    this._spread = s ? s.def.spreadAds : 0;
     if (s) {
       this.resetWeaponAmmo(s);
       if (kind === 'fire') s.mag = 22;

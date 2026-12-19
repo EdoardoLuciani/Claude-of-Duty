@@ -96,7 +96,7 @@ meshes use `guessSurface`.
 
 `physics.fireBullet()` returns a pooled result valid until the next call. Player and AI
 rounds share this resolver with no separate range dropoff curve: quadratic air drag slows
-them, and damage (`v^1.5`) and penetration (`v`) follow that speed as in `buildDef`. A wall
+them, and damage (`v^1.2`) and penetration (`v`) follow that speed as in `buildDef`. A wall
 uses a share of the depth its surface lets the round defeat and costs that share of its
 speed, so layers add up like one wall of their total depth. Player rounds are timed: they
 resume from the pooled
@@ -236,25 +236,27 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
 - `buildDef` resolves a build from the authored definition, never a previous build, and
   never changes ballistics. Each part's mass sits along the weapon (`mass`, `length`,
   `reach`). Handling and base ballistics are derived from physics anchored to the bare M4:
-  ADS time's moving share scales with the build's `√inertia`, sway with `inertia^0.25`, bob
-  with `mass^0.25`, damage with the geometric mean of projectile kinetic energy and Taylor
-  KO, penetration with velocity × `√sectional density`, and quadratic drag from air
-  density, bullet `cd`, area and mass; shot pellets are lead spheres of the bore diameter.
-  Attachments sit at each model's measured `MOUNT_*` offsets. On top of mass, optics set
-  how fast the sight picture comes up and devices and grips reshape recoil.
+  ADS time's moving share and swing follow `√inertia`, sway follows `inertia^0.25` and
+  hand-spacing leverage, bob follows `mass^0.25`, damage scales sublinearly with projectile
+  kinetic energy × Taylor KO (`v^1.2`), penetration with velocity × sectional density, and
+  quadratic drag from air density, bullet `cd`, area and mass; shot pellets are lead spheres
+  of the bore diameter. Attachments sit at each model's measured `MOUNT_*` offsets. On top
+  of mass, optics set how fast the sight picture comes up and devices and grips reshape
+  recoil and hold leverage.
 - Recoil has no authored pattern. Each shot's conserved momentum (projectile plus vented
   powder gas at its exit speed) splits between linear shove and pitch torque by the hold's
   control (shaped by ADS, stance brace and airborne looseness), and any rearward travel
-  past the braced limit spills into torque; muzzle brakes counter pitch using intercepted
-  gas at the brake's lever arm. Support-hand spacing reduces torque, speeds return on both
-  axes and floors recoil control. Attachment effects separate absorption from
-  restabilization on both translation and rotation. A rate-limited viewmodel pool adds each
-  shot onto the current offset and decays both axes exponentially (no overshoot or velocity
-  cancellation, so rapid fire stacks climb) while the camera stays steady and ADS shots
-  follow the bore with no per-shot spread bloom; side swing is random around a
-  right-handed bias, and roll follows it. The gun turns about the pivot its `boreHeight`
-  and `reach` measure (the butt plate's centre, or a pistol's shoulder line), not the rig
-  origin.
+  past the braced limit spills into torque while preserving shoulder shove; muzzle brakes
+  counter pitch using intercepted gas at the brake's lever arm. Support-hand spacing reduces
+  torque, speeds return on both axes and floors recoil control. Attachment effects separate
+  absorption from restabilization on both translation and rotation. A rate-limited viewmodel
+  pool adds each shot onto the current offset and decays both axes exponentially (no
+  overshoot or velocity cancellation, so rapid fire stacks climb) while the camera stays
+  steady and shots follow the bore with fixed mechanical dispersion (no ADS tightening or
+  per-shot spread bloom; stance and movement move the barrel through sway and recoil). Side
+  swing is random around a right-handed bias, and roll follows it. The gun turns about the
+  pivot its `boreHeight` and `reach` measure (the butt plate's centre, or a pistol's
+  shoulder line), not the rig origin.
 - Only muzzle devices change the report, blast shake and FX: base firing shake and AI
   hearing distance scale with the cube root of leftover powder energy (blast scaling),
   while a suppressor softens it, shortens how far soldiers hear it and swaps the recorded

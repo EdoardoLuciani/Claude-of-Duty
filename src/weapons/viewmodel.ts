@@ -1131,7 +1131,7 @@ export class Viewmodel {
       const c = this.clip;
       // The arms swing the gun out of and into the holster: a heavier build moves slower.
       const swing = c.name === 'draw' || c.name === 'holster';
-      this.clipT += swing ? dt * this.active.def.swingRate : dt;
+      this.clipT += swing ? dt * this.active.def.clipRate : dt;
       const tt = clamp(this.clipT, 0, c.duration);
       // Callbacks may restart this same Clip; keep their reset cursor intact.
       const prevT = this.clipPrevT;
@@ -1260,9 +1260,9 @@ export class Viewmodel {
     rx += Math.cos(bp * 2) * 0.014 * bobAmt;
     ry += Math.sin(bp + 0.6) * 0.019 * bobAmt;
 
-    // A heavier swing lags further behind a turn and settles slower: steady-state lag is
-    // inertia x acceleration / stiffness, and the spring's rate falls with its square root.
-    const lagScale = lerp(1, 0.42, ads) * def.swingInertia;
+    // A heavier swing lags further behind a turn and settles slower: lag grows and the spring's
+    // rate falls with the square root of inertia against the M4.
+    const lagScale = lerp(1, 0.42, ads) * Math.sqrt(def.swingInertia);
     this.lag.freq = LAG_FREQ * swingRate;
     this.lagRot.freq = LAG_ROT_FREQ * swingRate;
     const av = this._angVel;

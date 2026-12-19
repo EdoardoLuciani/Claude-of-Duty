@@ -44,8 +44,7 @@ export interface WeaponDef {
   fireAnimationSpeed?: number;
   muzzleVelocity: number;
   maxRange: number;
-  /** Hip cone (degrees) when it differs from `spreadAds`: a pellet gun's pattern. */
-  spreadHip?: number;
+  /** Mechanical barrel/choke dispersion half-angle (degrees), the same at hip and ADS. */
   spreadAds: number;
   /** Projectile (a shotgun's whole payload) and powder charge masses (kg), bore/pellet
    * diameter (m; each pellet is a lead sphere of it), aerodynamic drag coefficient (`cd`), and powder gas exit speed (m/s). */
@@ -360,8 +359,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     pellets: 8,
     muzzleVelocity: 400,
     maxRange: 90,
-    spreadHip: 1.2,
-    spreadAds: 0.32,
+    spreadAds: 1.2,
     cartridge: { projectile: 0.031, charge: 0.0018, diameter: 0.00838, cd: 0.65, gasSpeed: 800 }, // 12 ga: eight 00 pellets and the wad (kg, m, Cd, m/s)
     boreHeight: 0.114, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.455, // measured: axial hand_R to hand_L (m)
@@ -460,8 +458,8 @@ export const STANCE_BRACE = { stand: 1, crouch: 0.88, prone: 0.7 } as const;
 export const RECOIL = {
   controlShouldered: 0.62,
   controlUnshouldered: 0.42,
-  maxTravelShouldered: 0.011,
-  maxTravelUnshouldered: 0.018,
+  maxTravelShouldered: 0.016,
+  maxTravelUnshouldered: 0.012,
   airborne: 1.25,
   jitter: 0.03,
   bias: 0.12,
@@ -473,11 +471,12 @@ export const RECOIL = {
   restabilize: 0.6,
 } as const;
 
+/** Stance and movement sway modifiers: posture and footing move the barrel through the hold,
+ * never by resizing a weapon's mechanical dispersion cone. */
 export const SPREAD_MODS = {
   crouch: 0.78,
   prone: 0.6,
   still: 0.82,
   walking: 1.15,
-  sprinting: 2.2,
   airborne: 2.0,
 };

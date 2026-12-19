@@ -29,7 +29,7 @@ import { AiSystem } from '../../src/ai/index.ts';
 import { ATTACHMENT_OFFERS } from '../../src/market/attachments.ts';
 import { MarketSystem } from '../../src/market/index.ts';
 import { Health } from '../../src/player/health.ts';
-import { WEAPON_DEFS, WEAPON_IDS, PRIMARY_IDS } from '../../src/weapons/defs.ts';
+import { RECOIL, WEAPON_DEFS, WEAPON_IDS, PRIMARY_IDS } from '../../src/weapons/defs.ts';
 import type { WeaponId } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { createTestContext } from '../lib/context.ts';
@@ -451,16 +451,31 @@ assert(
   'faster 9 mm MPX barrel deals more damage than P320'
 );
 assert(
-  buildDef('sniper', BASE_ATTACHMENTS).penetration > b.penetration &&
+  buildDef('sniper', BASE_ATTACHMENTS).penetration >
+    buildDef('lmg', BASE_ATTACHMENTS).penetration &&
+    buildDef('lmg', BASE_ATTACHMENTS).penetration > b.penetration &&
     b.penetration > buildDef('pistol', BASE_ATTACHMENTS).penetration &&
     buildDef('smg', BASE_ATTACHMENTS).dragK === buildDef('pistol', BASE_ATTACHMENTS).dragK,
   'penetration and drag derive from sectional density and velocity'
 );
+assert(
+  buildDef('shotgun', BASE_ATTACHMENTS).damage * (WEAPON_DEFS.shotgun.pellets ?? 1) > 100,
+  'point-blank 12 ga 00 buckshot can one-shot a 100 HP target'
+);
 assert.equal(WEAPON_DEFS.smg.fits?.muzzle?.suppressor?.model, 'suppressor9mm');
 assert.equal(b.swingInertia, 1);
 assert.equal(b.swingRate, 1);
+assert.equal(b.clipRate, 1);
+assert(
+  buildDef('pistol', BASE_ATTACHMENTS).swayScale > b.swayScale &&
+    buildDef('pistol', BASE_ATTACHMENTS).swingInertia < b.swingInertia &&
+    buildDef('sniper', BASE_ATTACHMENTS).swingInertia > b.swingInertia,
+  'unstocked pistol sways more and swings lighter than rifles; heavy sniper swings slower'
+);
 const can = buildDef('rifle', { ...BASE_ATTACHMENTS, muzzle: 'suppressor' });
-assert(can.swingInertia > 1.15 && can.swingRate < 1 && can.swayScale === b.swayScale);
+assert(
+  can.swingInertia > 1.15 && can.swingRate < 1 && can.clipRate < 1 && can.swayScale > b.swayScale
+);
 assert(can.recoil.rise < b.recoil.rise && can.adsTime > b.adsTime && can.balance > b.balance);
 const g = buildDef('rifle', gripBuild);
 assert(g.recoil.rise < b.recoil.rise && g.recoil.sideways < 1 && g.adsTime > b.adsTime);
@@ -557,15 +572,19 @@ assert(
   preview.fireVibeAmp > rifleBase.fireVibeAmp &&
     buildDef('rifle', { ...BASE_ATTACHMENTS, muzzle: 'suppressor' }).fireVibeAmp <
       rifleBase.fireVibeAmp &&
-    buildDef('sniper', BASE_ATTACHMENTS).fireVibeAmp > rifleBase.fireVibeAmp,
+    buildDef('sniper', BASE_ATTACHMENTS).fireVibeAmp > rifleBase.fireVibeAmp &&
+    buildDef('mcx', brake).fireVibeAmp / buildDef('mcx', BASE_ATTACHMENTS).fireVibeAmp < 1.15,
   'blast shake scales with muzzle gas energy and muzzle device'
 );
-// Overflowing linear travel converts straight into extra muzzle rise.
+// Overflowing linear travel converts straight into extra muzzle rise while keeping shoulder push.
 const coldShot = { push: 0, travel: 0, rise: 0 };
 const hotShot = { push: 0, travel: 0, rise: 0 };
 resolveShotRecoil(rifleBase.recoil, 1, 0, coldShot);
-resolveShotRecoil(rifleBase.recoil, 1, 0.011, hotShot);
-assert(hotShot.push < coldShot.push && hotShot.rise > coldShot.rise, 'travel cap spills to rise');
+resolveShotRecoil(rifleBase.recoil, 1, RECOIL.maxTravelShouldered, hotShot);
+assert(
+  hotShot.travel === 0 && hotShot.push === coldShot.push && hotShot.rise > coldShot.rise,
+  'travel cap spills to rise while preserving linear shove'
+);
 const proneShot = { push: 0, travel: 0, rise: 0 };
 resolveShotRecoil(rifleBase.recoil, 1, 0, proneShot, 0.7);
 assert(

@@ -65,7 +65,6 @@ function fixture(activeId: WeaponId = 'rifle'): HealFixture {
   initializeWeaponStates(weapons, {
     magSize: 30,
     modes: ['semi'],
-    spreadHip: 1,
     spreadAds: 0.1,
   });
   weapons.activeId = activeId;

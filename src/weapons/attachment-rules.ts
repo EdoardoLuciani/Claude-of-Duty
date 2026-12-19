@@ -240,6 +240,7 @@ const handTorqueKeep = (span: number, gripStrength: number): number =>
 const handRotSettle = (span: number): number => 1 + 0.35 * mapRange(span, 0.02, 0.7, 0, 1);
 const handPushSettle = (span: number): number => 1 + 0.25 * mapRange(span, 0.02, 0.4, 0, 1);
 const handControlFloor = (span: number): number => mapRange(span, 0.02, 0.5, 0.05, 0.3);
+const REF_HAND_TORQUE = handTorqueKeep(REF.handSpan, 1);
 
 /** What a part does beyond its mass and hand spacing. `gas` scales the vented powder gas
  * share of recoil momentum and `portUp` is the share of intercepted gas vented upward to
@@ -326,7 +327,7 @@ export function resolveShotRecoil(
   const room = Math.max(0, maxTravel - currentTravel);
   const appliedDist = Math.min(wantDist, room);
   const overflow = wantDist > 0 ? (wantDist - appliedDist) / wantDist : 0;
-  out.push = wantPush * (1 - overflow);
+  out.push = wantPush;
   out.travel = appliedDist;
   out.rise =
     Math.max(0, (pRotate + pLinear * overflow) * r.boreHeight - r.portTorque) * r.riseScale;
@@ -334,8 +335,9 @@ export function resolveShotRecoil(
 
 /** Private runtime definition. Undefined ADS scales defer to the player's iron-sight settings.
  * `mass` includes the attachments; `balance` is its centre ahead of the shoulder (m).
- * `swingInertia` is the build's moment of inertia over the bare gun's (with the arms), and
- * `swingRate` how fast the build swings through a move relative to the bare gun. */
+ * `swingInertia` is the build's moment of inertia over the bare M4's (with the arms),
+ * `swingRate` how fast it swings through a move against the M4, and `clipRate` how fast it
+ * plays its own authored draw/holster clips against the bare gun they were authored on. */
 export interface BuiltWeaponDef extends WeaponDef {
   damage: number;
   penetration: number;
@@ -353,6 +355,7 @@ export interface BuiltWeaponDef extends WeaponDef {
   balance: number;
   swingInertia: number;
   swingRate: number;
+  clipRate: number;
   recoil: Recoil;
 }
 
@@ -413,8 +416,9 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   }
   const span =
     config.foregrip !== null && base.foregripSpan !== undefined ? base.foregripSpan : base.handSpan;
-  const swingInertia = inertia / bareInertia;
-  const root = Math.sqrt(swingInertia);
+  const swingInertia = inertia / REF_INERTIA;
+  const swingRate = 1 / Math.sqrt(swingInertia);
+  const clipRate = Math.sqrt(bareInertia / inertia);
   const { cartridge } = base;
   const pProj = base.muzzleVelocity * cartridge.projectile;
   const pGas = cartridge.charge * cartridge.gasSpeed;
@@ -422,9 +426,10 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   // The ports vent at the brake's middle, ahead of the muzzle.
   const portTorque = pGas * (1 - shape.gas) * shape.portUp * (reach + device / 2);
   const gasKind = muzzleGas(config.muzzle);
-  // Side-ported brakes vent intercepted gas toward the shooter, raising blast shake with the
-  // gas share; trapped gas in a suppressor cuts it directly via `shape.blast`.
+  // Side-ported brakes vent intercepted muzzle-jet gas toward the shooter; trapped gas in a
+  // suppressor cuts blast shake directly via `shape.blast`.
   const gasEnergy = blastEnergy(base);
+  const gasJetEnergy = 0.5 * cartridge.charge * cartridge.gasSpeed ** 2;
   const projEnergy = 0.5 * cartridge.projectile * base.muzzleVelocity ** 2;
   // The payload (pellets and wad) carries the recoil; each pellet flies on its own mass.
   const unitMass = base.pellets
@@ -433,21 +438,20 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   const unitEnergy = 0.5 * unitMass * base.muzzleVelocity ** 2;
   const unitTko = unitMass * base.muzzleVelocity * cartridge.diameter;
   const unitSd = unitMass / cartridge.diameter ** 2;
-  const penetration = (base.muzzleVelocity / REF_VELOCITY) * Math.sqrt(unitSd / REF_SD);
+  const penetration = (base.muzzleVelocity / REF_VELOCITY) * (unitSd / REF_SD);
   const area = Math.PI * (cartridge.diameter / 2) ** 2;
   const dragK = (AIR_DENSITY * cartridge.cd * area) / (2 * unitMass);
   const damage = Math.round(
-    REF_DAMAGE * Math.sqrt((unitEnergy / REF_ENERGY) * (unitTko / REF_TKO))
+    REF_DAMAGE * Math.pow((unitEnergy / REF_ENERGY) * (unitTko / REF_TKO), 0.4)
   );
-  const inertiaRatio = bareInertia / REF_INERTIA;
   // Only the moving share of ADS time follows the build's swing; finding the sight does not.
-  const adsTime =
-    REF_ADS * shape.sightPickup * (1 + ADS_MOTION * (Math.sqrt(inertia / REF_INERTIA) - 1));
-  const swayScale = Math.pow(inertiaRatio, 0.25);
+  const adsTime = REF_ADS * shape.sightPickup * (1 + ADS_MOTION * (Math.sqrt(swingInertia) - 1));
+  const torqueKeep = handTorqueKeep(span, shape.gripStrength);
+  const swayScale = Math.pow(swingInertia, 0.25) * (torqueKeep / REF_HAND_TORQUE);
   const bobScale = Math.pow(mass / REF_MASS, 0.25);
   const sideBlast =
     gasKind === 'ported'
-      ? 1 + (PORT_BLAST * gasEnergy * (1 - shape.gas)) / (projEnergy + gasEnergy)
+      ? 1 + (PORT_BLAST * gasJetEnergy * (1 - shape.gas)) / (projEnergy + gasJetEnergy)
       : 1;
   const reportScale = Math.cbrt(gasEnergy / BLAST_REF_ENERGY);
   const fireVibeAmp = reportScale * shape.blast * sideBlast;
@@ -466,8 +470,7 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     portTorque,
     boreHeight: base.boreHeight,
     pushScale: shape.push / (mass + HOLD_MASS),
-    riseScale:
-      (RISE_GAIN * handTorqueKeep(span, shape.gripStrength)) / Math.sqrt(HOLD_STIFFNESS * inertia),
+    riseScale: (RISE_GAIN * torqueKeep) / Math.sqrt(HOLD_STIFFNESS * inertia),
     controlFloor: handControlFloor(span),
   };
   const cold: ShotRecoil = { push: 0, travel: 0, rise: 0 };
@@ -491,6 +494,7 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     mass,
     balance: moment / mass,
     swingInertia,
-    swingRate: 1 / root,
+    swingRate,
+    clipRate,
   };
 }
