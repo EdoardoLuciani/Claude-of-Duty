@@ -651,7 +651,7 @@ function shotgunViewmodel(
     return false;
   };
   frame({
-    down: ['KeyX', 'KeyG', 'Mouse0', 'Tab', 'Digit2', 'Digit1', 'KeyI', 'KeyB', 'KeyR'],
+    down: ['KeyX', 'KeyG', 'Mouse0', 'Digit2', 'Digit1', 'KeyI', 'KeyB', 'KeyR'],
     wheel: -1,
   });
   assert.deepEqual(order, [
@@ -661,32 +661,10 @@ function shotgunViewmodel(
     'slot:rifle',
     'slot:pistol',
     'nextWeapon',
-    'nextWeapon',
     '_runTrigger',
     '_updateGrenade',
     '_updateRadio',
   ] as const);
-}
-
-// Tab and wheel remain two requests (a pending holster can refuse the second).
-for (const wheel of [-1, 1]) {
-  const { wp, frame } = makeHarness();
-  const next = wp.nextWeapon.bind(wp);
-  const results: boolean[] = [];
-  wp.nextWeapon = (): boolean => {
-    const result = next();
-    results.push(result);
-    return result;
-  };
-  frame({ down: ['Tab'], wheel });
-  assert.deepEqual(
-    results,
-    [true, false],
-    'both cycle requests run, with existing switching guard'
-  );
-  assert.equal(wp._switchTo, 'pistol');
-  frame();
-  assert.equal(results.length, 2, 'held Tab and expired wheel do not repeat');
 }
 
 // Same-slot selection stows a grenade and redraws.
@@ -859,12 +837,12 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, 1);
   assert.equal(wp._burstLeft, 2);
-  frame({ down: ['Tab'], up: ['Tab'] });
+  frame({ wheel: -1 });
   assert.equal(wp._switchTo, 'pistol');
   assert.equal(wp._burstLeft, 0, 'switching drops the queued burst');
   wp._onClipEvent('end', 'holster');
   assert.equal(wp.activeId, 'pistol');
-  frame({ down: ['Tab'], up: ['Tab'] });
+  frame({ wheel: -1 });
   wp._onClipEvent('end', 'holster');
   assert.equal(wp.activeId, 'rifle');
   assert.equal(wp.getHudState().mode, 'burst', 'the selection stays with the weapon');
@@ -1162,7 +1140,7 @@ for (const [code, other, type] of [
   assert(wp.cooking, 'non-initiating release does not commit');
   frame({ up: [code] });
   assert.equal(clips.at(-1), `throw:${type}`);
-  tap('Mouse0', 'Mouse2', 'Digit2', 'Tab', 'KeyG', 'KeyX');
+  tap('Mouse0', 'Mouse2', 'Digit2', 'KeyG', 'KeyX');
   assert(!wp.cooking && wp.grenadeEquipped && !wp.radioEquipped);
   assert.equal(wp._switchTo, null, 'committed throw blocks switching');
   assert.equal(wp.grenades, 1, 'follow-through actions do not spend another grenade');
@@ -1216,7 +1194,6 @@ for (const [code, reason] of [
   ['KeyI', 'inspect'],
   ['KeyR', 'reload'],
   ['Digit2', 'switch'],
-  ['Tab', 'switch'],
   ['KeyG', 'grenade'],
   ['KeyX', 'radio'],
   ['Mouse0', 'fire'],
@@ -1248,7 +1225,7 @@ for (const blocked of ['disabled', 'frozen', 'dead', 'controls', 'input']) {
   if (blocked === 'controls') player.controlEnabled = false;
   if (blocked === 'input') input.enabled = false;
   const mode = wp.getHudState().mode;
-  tap('KeyB', 'KeyI', 'Digit2', 'Tab', 'KeyG', 'KeyX');
+  tap('KeyB', 'KeyI', 'Digit2', 'KeyG', 'KeyX');
   assert.equal(wp.getHudState().mode, mode);
   assert(!wp.inspecting && !wp.switching && !wp.grenadeEquipped && !wp.radioEquipped);
 }

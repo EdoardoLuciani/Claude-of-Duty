@@ -221,7 +221,7 @@ for (const [code, stance] of [
     'held H after completion does not restart'
   );
 }
-for (const request of ['KeyI', 'Digit1', 'Digit2', 'Tab', 'wheel-up', 'wheel-down']) {
+for (const request of ['KeyI', 'Digit1', 'Digit2', 'wheel-up', 'wheel-down']) {
   const { player, input, events, frame } = fixture();
   player.health.value = 40;
   frame({ down: ['KeyH'] });

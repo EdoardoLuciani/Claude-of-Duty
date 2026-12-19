@@ -212,7 +212,6 @@ for (const request of [
   'pause',
   'slot1',
   'slot2',
-  'cycleWeapon',
   'wheel-up',
   'wheel-down',
 ]) {
@@ -480,15 +479,12 @@ for (const motion of [
   input.pointerLocked = false;
   input._gameplayFocus = false;
   n = 0;
-  input._preventBrowserShortcut(ev('Tab'));
-  check('unlocked Tab is not swallowed', n === 0);
-  n = 0;
   input._preventBrowserShortcut(ev('Space'));
   check('unlocked Space is not swallowed', n === 0);
   input._gameplayFocus = true;
   n = 0;
-  input._preventBrowserShortcut(ev('Tab'));
-  check('gameplay Tab is swallowed', n === 1);
+  input._preventBrowserShortcut(ev('Space'));
+  check('gameplay Space is swallowed', n === 1);
 }
 
 check(

@@ -60,7 +60,7 @@ The Start handoff waits for a rendered frame and a pointer-lock gesture before u
 The market overlay also suspends gameplay until pointer lock resumes it.
 
 `src/core/bindings.ts` owns bindings and labels; input snapshots actions and consumers own
-their state machines. Tab and wheel are cycle requests, not guaranteed swaps.
+their state machines. Mouse wheel is a cycle request, not a guaranteed swap.
 
 ## Cross-subsystem events
 

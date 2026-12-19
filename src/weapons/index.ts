@@ -1668,7 +1668,6 @@ export class WeaponSystem {
         const secondary = SECONDARY_IDS.find((id): boolean => this.owned.has(id));
         if (secondary) this.setWeapon(secondary);
       }
-      if (input.actionPressed('cycleWeapon')) this.nextWeapon();
       if (input.wheel) this.nextWeapon();
       this._runTrigger(input.fire, input.firePressed, def, s);
       // Auto-reload on a dry trigger pull, like every modern shooter.
