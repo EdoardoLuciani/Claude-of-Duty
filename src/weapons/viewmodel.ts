@@ -437,9 +437,11 @@ export class Viewmodel {
   noiseRates: number[] = [0.13, 0.19, 0.271, 0.083, 0.117, 0.163];
   noiseT: number = 0;
   onClipEvent: ((name: string, clipName: string) => void) | null = null;
-  // Frequency and damping come from the weapon's recoil definition on every shot.
-  recPos: Spring3 = new Spring3();
-  recRot: Spring3 = new Spring3();
+  // Return rates come from the weapon's recoil definition on every shot.
+  recPushFreq: number = 6.6;
+  recRotFreq: number = 6.6;
+  recoilPosZ: number = 0;
+  recoilRot: THREE.Vector3 = new THREE.Vector3();
   recoilPoolPush: number = 0;
   recoilPoolRot: THREE.Vector3 = new THREE.Vector3();
   settle: Spring3 = new Spring3(2.05, 0.77);
@@ -1070,8 +1072,8 @@ export class Viewmodel {
   }
 
   resetRecoil(): void {
-    this.recPos.reset();
-    this.recRot.reset();
+    this.recoilPosZ = 0;
+    this.recoilRot.set(0, 0, 0);
     this.recoilPoolPush = 0;
     this.recoilPoolRot.set(0, 0, 0);
     this.settle.reset();
@@ -1079,26 +1081,25 @@ export class Viewmodel {
 
   /** Current rearward travel (m), including push still queued in the pool. */
   get recoilTravel(): number {
-    const pushFreq = this.active?.def.recoil.pushFreq ?? 1;
+    const pushFreq = this.active?.def.recoil.pushFreq ?? this.recPushFreq;
     const queued = (this.recoilPoolPush * RECOIL_PEAK) / (TAU * pushFreq);
-    return Math.max(0, this.recPos.z + queued);
+    return Math.max(0, this.recoilPosZ + queued);
   }
 
   /**
    * Per-shot viewmodel kick: the share of the shot's `rise`, `yaw` and `roll` (radians) the
    * hold takes back, and the rearward `push` (m/s). Both queue into rate-limited pools that
-   * feed the recoil springs so heavy shots build over a couple of frames instead of snapping
-   * instantaneously. The burst's slow wander grows with the kick.
+   * add straight onto the current recoil offset while exponential restabilization pulls both
+   * axes back to zero — so rapid shots stack without overshoot or velocity cancellation.
+   * The burst's slow wander grows with the kick.
    */
   addRecoil(rise: number, yaw: number, roll: number, push: number): void {
     const w = this.active;
     if (!w) return;
     w.animation.fire();
     const { freq, pushFreq } = w.def.recoil;
-    this.recPos.freq = pushFreq;
-    this.recPos.damping = RECOIL.damping;
-    this.recRot.freq = freq;
-    this.recRot.damping = RECOIL.damping;
+    this.recPushFreq = pushFreq;
+    this.recRotFreq = freq;
     this.recoilPoolPush += push;
     this.recoilPoolRot.x += rise;
     this.recoilPoolRot.y -= yaw;
@@ -1305,28 +1306,24 @@ export class Viewmodel {
     if (this.recoilPoolPush > 0) {
       const dp = Math.min(this.recoilPoolPush, RECOIL.maxPushRate * dt);
       this.recoilPoolPush -= dp;
-      this.recPos.impulse(0, 0, dp);
+      this.recoilPosZ += (dp * RECOIL_PEAK) / (TAU * this.recPushFreq);
     }
     const rotLen = this.recoilPoolRot.length();
     if (rotLen > 0) {
       const f = Math.min(1, (RECOIL.maxRotRate * dt) / rotLen);
-      const turn = (TAU * this.recRot.freq) / RECOIL_PEAK;
-      this.recRot.impulse(
-        this.recoilPoolRot.x * f * turn,
-        this.recoilPoolRot.y * f * turn,
-        this.recoilPoolRot.z * f * turn
-      );
+      this.recoilRot.x += this.recoilPoolRot.x * f;
+      this.recoilRot.y += this.recoilPoolRot.y * f;
+      this.recoilRot.z += this.recoilPoolRot.z * f;
       this.recoilPoolRot.multiplyScalar(1 - f);
     }
-    this.recPos.step(dt, 0, 0, 0);
-    this.recRot.step(dt, 0, 0, 0);
+    // Exponential restabilization has no overshoot or negative velocity to cancel follow-ups.
+    this.recoilPosZ *= Math.exp(-this.recPushFreq * RECOIL.restabilize * dt);
+    this.recoilRot.multiplyScalar(Math.exp(-this.recRotFreq * RECOIL.restabilize * dt));
     this.settle.step(dt, 0, 0, 0);
-    px += this.recPos.x;
-    py += this.recPos.y;
-    pz += this.recPos.z;
-    rx += this.recRot.x + this.settle.y;
-    ry += this.recRot.y + this.settle.x;
-    rz += this.recRot.z + this.settle.z;
+    pz += this.recoilPosZ;
+    rx += this.recoilRot.x + this.settle.y;
+    ry += this.recoilRot.y + this.settle.x;
+    rz += this.recoilRot.z + this.settle.z;
 
     this.jumpSpring.step(dt, 0);
     this.landSpring.step(dt, 0);

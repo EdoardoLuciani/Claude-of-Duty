@@ -531,8 +531,9 @@ export const STANCE_BRACE = { stand: 1, crouch: 0.88, prone: 0.7 } as const;
  * left in the camera sightline (0 keeps the camera steady so all recoil lives on the weapon
  * rig). Rise varies by `jitter` shot to shot, and swings sideways by `side` of itself around
  * a right-handed `bias`; the gun rolls toward that side by `rollShare` of the rise. `damping`
- * sets how the hold settles, `punch` is the camera's shove per m/s of push, and `maxPushRate`
- * / `maxRotRate` cap how fast the viewmodel pool drains each shot into the springs. */
+ * sets the spring peak factor for push travel, `punch` is the camera's shove per m/s of push,
+ * `maxPushRate` / `maxRotRate` cap how fast the viewmodel pool drains each shot, and
+ * `restabilize` scales each axis's exponential return rate (1/s per Hz). */
 export const RECOIL = {
   residual: 0,
   controlShouldered: 0.62,
@@ -548,6 +549,7 @@ export const RECOIL = {
   punch: 0.75,
   maxPushRate: 25,
   maxRotRate: 3.2,
+  restabilize: 0.5,
 } as const;
 
 const RECOIL_DAMPING_ROOT = Math.sqrt(1 - RECOIL.damping ** 2);
