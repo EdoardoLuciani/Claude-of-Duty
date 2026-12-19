@@ -234,6 +234,11 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   `reach`), and handling follows from the build's mass, balance and inertia relative to the
   bare gun, so a bare gun keeps its authored tuning. On top of mass, optics set how fast
   the sight picture comes up and devices and grips reshape recoil.
+- Recoil has no authored pattern. Each shot's rise, push and settle rate follow from the
+  cartridge's momentum (projectile plus vented gas), bore height and the build's mass and
+  inertia; `RECOIL` sets how the hold shares it out. The gun springs back from most of the
+  rise and the rest stays in the sightline for the player to pull down; side swing is random
+  around a right-handed bias.
 - Only muzzle devices change the report and FX: a suppressor shortens how far soldiers
   hear it and swaps the recorded report and flash; a brake carries farther and vents its
   flash through side ports.

@@ -5,7 +5,7 @@ import {
   type BuiltWeaponDef,
   type OpticId,
 } from '../weapons/attachment-rules.ts';
-import { shotInterval, type WeaponId } from '../weapons/defs.ts';
+import { RECOIL, shotInterval, type WeaponId } from '../weapons/defs.ts';
 import { el, setClass, setText } from './util.ts';
 
 const degrees = (v: number): string => `${v.toFixed(2)}°`;
@@ -85,25 +85,26 @@ const ROWS: ReadonlyArray<{
     format: degrees,
   },
   {
-    label: 'Vertical recoil',
-    title: 'Vertical sightline kick before the shot pattern and stance modifiers.',
+    label: 'Muzzle rise',
+    title:
+      'How far each aimed shot turns the gun up, from its cartridge, mass and bore height; the hold takes most of it back and the rest stays for you to pull down.',
     better: -1,
-    value: (def): number => def.recoil.pitch / DEG,
+    value: (def): number => def.recoil.rise / DEG,
     format: degrees,
   },
   {
-    label: 'Horizontal recoil',
-    title: 'Sideways wander of the shot pattern before stance modifiers.',
+    label: 'Side wander',
+    title: 'How far each aimed shot can swing the muzzle sideways.',
     better: -1,
-    value: (def): number => def.recoil.yaw / DEG,
+    value: (def): number => (def.recoil.rise * def.recoil.sideways * RECOIL.side) / DEG,
     format: degrees,
   },
   {
-    label: 'Recoil push',
-    title: 'Rearward kick of the gun into the shoulder.',
+    label: 'Recoil energy',
+    title: 'Free recoil energy of each shot: the shove of the gun into the shoulder.',
     better: -1,
-    value: (def): number => def.recoil.kickBack * 1000,
-    format: (v): string => `${v.toFixed(1)} mm`,
+    value: (def): number => def.recoil.energy,
+    format: (v): string => `${v.toFixed(1)} J`,
   },
   {
     label: 'Recoil recovery',

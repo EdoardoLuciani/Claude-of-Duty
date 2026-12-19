@@ -32,7 +32,7 @@ import {
   BANDAGE_ELBOW_R,
 } from './bandage-path.ts';
 import type { Clip } from './clips.ts';
-import { HIP_SWAY } from './defs.ts';
+import { HIP_SWAY, RECOIL } from './defs.ts';
 import { createForegripMotion } from './foregrip-motion.ts';
 import { HAND_POSES } from './hand-poses.ts';
 import { Arm } from './hands.ts';
@@ -1067,40 +1067,24 @@ export class Viewmodel {
   }
 
   /**
-   * Per-shot viewmodel kick. `pitch`/`yaw` are the aim-space recoil for this
-   * shot (from the deterministic pattern) so the visual climb matches where the
-   * bullets are actually going.
+   * Per-shot viewmodel kick: the share of the shot's `rise`, `yaw` and `roll` (radians) the
+   * hold takes back, and the rearward `push` (m/s). Velocity impulses on the hold's spring,
+   * so the gun turns and shoves by about those amounts and settles at the gun's own rate.
    */
-  addRecoil(pitch: number, yaw: number, first = false, brace = 1): void {
+  addRecoil(rise: number, yaw: number, roll: number, push: number): void {
     const w = this.active;
     if (!w) return;
     w.animation.fire();
-    const r = w.def.recoil;
-    const ads = this.adsT;
-    // Aiming braces the weapon: less travel, faster return.
-    const scale = lerp(1, 0.54, ads) * (first ? 1.18 : 1);
-    const jitter = 0.86 + this.rng.float() * 0.3;
-    this.recPos.freq = r.freq;
-    this.recPos.damping = r.damping;
-    this.recRot.freq = r.freq * 0.92;
-    this.recRot.damping = r.damping;
-    // A velocity impulse of v0 on a spring of angular frequency w peaks at
-    // roughly v0/w, so the kick amplitudes below are in real metres/radians.
-    const wp = TAU * this.recPos.freq;
+    const { freq } = w.def.recoil;
+    this.recPos.freq = freq;
+    this.recPos.damping = RECOIL.damping;
+    this.recRot.freq = freq * 0.92;
+    this.recRot.damping = RECOIL.damping;
     const wr = TAU * this.recRot.freq;
-    this.recPos.impulse(
-      this.rng.signed() * r.kickBack * 0.2 * scale * wp,
-      r.kickUp * scale * jitter * wp,
-      r.kickBack * scale * jitter * wp
-    );
-    // A braced stance stops the muzzle's rise; the rearward shove above is unchanged.
-    const rise = scale * brace;
-    this.recRot.impulse(
-      (pitch * 5.5 + r.pitch * 1.4) * rise * jitter * wr,
-      (-yaw * 4.5 - this.rng.signed() * r.yaw * 0.8) * rise * wr,
-      (this.rng.signed() * 0.4 + 0.6) * r.roll * rise * wr
-    );
+    this.recPos.impulse(0, 0, push);
+    this.recRot.impulse(rise * RECOIL.kick * wr, -yaw * RECOIL.kick * wr, roll * wr);
     // Slow settling drift after a burst — the muzzle keeps wandering a little.
+    const scale = lerp(1, 0.54, this.adsT);
     const ws = TAU * this.settle.freq;
     this.settle.impulse(
       this.rng.signed() * 0.0012 * scale * ws,
