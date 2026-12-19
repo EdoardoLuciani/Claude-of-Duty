@@ -439,18 +439,12 @@ export function shotInterval(def: Pick<WeaponDef, 'boltAction' | 'boltTime' | 'r
 }
 
 /** Hip sway gain over each weapon's `swayScale`, scaled by stance/movement steadiness. */
-export const SWAY_TUNING = {
-  hip: 3,
-};
+export const HIP_SWAY = 3;
 
 /** Muzzle rise left by stance, the same for every gun: a lowered crouch braces the support
  * arm, and prone the chest and elbows on the ground take most of the climb that a standing
  * shooter's shoulder and arms must stop. The gun's own kick comes from its cartridge and mass. */
-export const STANCE_BRACE: Record<'stand' | 'crouch' | 'prone', number> = {
-  stand: 1,
-  crouch: 0.88,
-  prone: 0.7,
-};
+export const STANCE_BRACE = { stand: 1, crouch: 0.88, prone: 0.7 } as const;
 
 /** How each shot's recoil reaches the aim, the same for every gun. A hold's control splits
  * each shot's momentum between linear shove (`controlShouldered` at ADS, `controlUnshouldered`
@@ -458,9 +452,9 @@ export const STANCE_BRACE: Record<'stand' | 'crouch' | 'prone', number> = {
  * All recoil stays on the weapon rig (keeping the camera steady while shots follow the bore).
  * Rise varies by `jitter` shot to shot, and swings sideways by `side` of itself around a
  * right-handed `bias`; the gun rolls with that swing, `rollShare` times as far. `punch` is
- * the camera's shove per m/s of push, `maxTravelRate` (m/s) and `maxRotRate` (rad/s) cap how
- * fast the viewmodel pool drains each shot, and `restabilize` scales each axis's exponential
- * return rate (1/s per Hz). */
+ * the camera's shove per m/s of push, `maxRotRate` (rad/s) caps how fast the rotational
+ * viewmodel pool drains each shot, and `restabilize` scales each axis's exponential return
+ * rate (1/s per Hz). */
 export const RECOIL = {
   controlShouldered: 0.62,
   controlUnshouldered: 0.42,
@@ -470,10 +464,9 @@ export const RECOIL = {
   side: 0.35,
   rollShare: 2,
   punch: 0.75,
-  maxTravelRate: 0.22,
   maxRotRate: 3.2,
   restabilize: 0.6,
-};
+} as const;
 
 /** Stance and movement sway modifiers: posture and footing move the barrel through the hold,
  * never by resizing a weapon's mechanical dispersion cone. */

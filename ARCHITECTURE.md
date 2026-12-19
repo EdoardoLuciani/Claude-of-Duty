@@ -235,8 +235,8 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   charges only after it succeeds; a rejected build never drops the old gun.
 - `buildDef` resolves a build from the authored definition, never a previous build, and
   never changes ballistics. Each part's mass sits along the weapon (`mass`, `length`,
-  `reach`). Handling and base ballistics are derived from physics: ADS time's moving share
-  and swing follow `√inertia`, sway follows `inertia^0.25` and hand-spacing leverage, bob
+  `reach`). Handling and base ballistics are derived from physics: ADS time and swing
+  follow `√inertia`, sway follows `inertia^0.25` and hand-spacing leverage, bob
   follows `mass^0.25`, damage scales linearly with kinetic energy deposited across a torso
   using the shared flesh penetration depth, penetration with velocity × sectional density,
   and quadratic drag from air density, bullet `cd`, area and mass; shot pellets are lead

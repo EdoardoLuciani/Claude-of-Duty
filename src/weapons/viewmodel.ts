@@ -32,7 +32,7 @@ import {
   BANDAGE_ELBOW_R,
 } from './bandage-path.ts';
 import type { Clip } from './clips.ts';
-import { SWAY_TUNING, RECOIL } from './defs.ts';
+import { HIP_SWAY, RECOIL } from './defs.ts';
 import { createForegripMotion } from './foregrip-motion.ts';
 import { HAND_POSES } from './hand-poses.ts';
 import { Arm } from './hands.ts';
@@ -436,7 +436,6 @@ export class Viewmodel {
   onClipEvent: ((name: string, clipName: string) => void) | null = null;
   recoilPosZ: number = 0;
   recoilRot: THREE.Vector3 = new THREE.Vector3();
-  recoilPoolZ: number = 0;
   recoilPoolRot: THREE.Vector3 = new THREE.Vector3();
   sprintT: number = 0;
   /** Smoothed `ViewState.steadiness`: stance/movement steps would otherwise snap the sway. */
@@ -1067,21 +1066,20 @@ export class Viewmodel {
   resetRecoil(): void {
     this.recoilPosZ = 0;
     this.recoilRot.set(0, 0, 0);
-    this.recoilPoolZ = 0;
     this.recoilPoolRot.set(0, 0, 0);
   }
 
   /**
    * Per-shot viewmodel kick: `rise`, `yaw` and `roll` (radians) and rearward `travel` (m).
-   * Both queue into rate-limited pools that add straight onto the current recoil offset while
-   * exponential restabilization pulls both axes back to zero — so rapid shots stack without
-   * overshoot or velocity cancellation.
+   * Rotation queues into a rate-limited pool while linear travel applies straight onto the
+   * current offset, and exponential restabilization pulls both axes back to zero — so rapid
+   * shots stack without overshoot or velocity cancellation.
    */
   addRecoil(rise: number, yaw: number, roll: number, travel: number): void {
     const w = this.active;
     if (!w) return;
     w.animation.fire();
-    this.recoilPoolZ += travel;
+    this.recoilPosZ += travel;
     this.recoilPoolRot.x += rise;
     this.recoilPoolRot.y += yaw;
     this.recoilPoolRot.z += roll;
@@ -1214,7 +1212,7 @@ export class Viewmodel {
     }
 
     // Stance and movement steady the hold at hip and ADS alike; sprint keeps its own sway.
-    const hold = lerp(SWAY_TUNING.hip, 0.22, ads) * this.steadiness;
+    const hold = lerp(HIP_SWAY, 0.22, ads) * this.steadiness;
     const swayScale = def.swayScale * lerp(hold, 1, this.sprintT) * lerp(1, 1.5, this.sprintT);
     // More inertia steadies the gun: it wanders slower over the same reach.
     const swingRate = def.swingRate;
@@ -1279,11 +1277,6 @@ export class Viewmodel {
     rz += this.lagRot.z;
 
     const recoil = this.active.def.recoil;
-    if (this.recoilPoolZ > 0) {
-      const dz = Math.min(this.recoilPoolZ, RECOIL.maxTravelRate * dt);
-      this.recoilPoolZ -= dz;
-      this.recoilPosZ += dz;
-    }
     const rotLen = this.recoilPoolRot.length();
     if (rotLen > 0) {
       const f = Math.min(1, (RECOIL.maxRotRate * dt) / rotLen);
