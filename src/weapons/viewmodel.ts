@@ -569,7 +569,7 @@ export class Viewmodel {
     });
     const rp = TSL.uv().mul(2).sub(1).toVar();
     const rc = TSL.vec2(rp.x.mul(retU.uAspect), rp.y);
-    let chevron = segmentEdge(rc, -0.07, -0.07, 0, 0, 0.012).add(
+    const chevron = segmentEdge(rc, -0.07, -0.07, 0, 0, 0.012).add(
       segmentEdge(rc, 0, 0, 0.07, -0.07, 0.012)
     );
     let stadia = segmentEdge(rc, 0, -0.13, 0, -0.63, 0.006);

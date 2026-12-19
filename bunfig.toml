@@ -37,11 +37,6 @@ reportUnusedDisableDirectives = "warn"
 "oxc/approx-constant" = "error"
 "no-useless-call" = "error"
 "preserve-caught-error" = "error"
-# Bun default rules not previously enabled in .oxlintrc.json; opt in separately.
-"prefer-const" = "off"
-"@typescript-eslint/no-empty-object-type" = "off"
-"no-useless-assignment" = "off"
-"@typescript-eslint/no-unsafe-function-type" = "off"
 
 [[lint.overrides]]
 files = ["src/ui/market-stats.ts"]

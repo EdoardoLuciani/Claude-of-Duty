@@ -48,8 +48,8 @@ type MarkProbe = {
   aim: {
     visual: {
       mesh: string;
-      palette: {} | null;
-      instanceGroup: {} | null;
+      palette: unknown;
+      instanceGroup: unknown;
       instanceIndex: number | null | undefined;
       distance: number | null;
       point: RecordedVector | null;
@@ -76,9 +76,9 @@ type MarkProbe = {
     groundFeet: number | null;
     groundHit: number | null;
     instances: {
-      group: {};
+      group: unknown;
       index: number;
-      palette: {} | null;
+      palette: unknown;
       distance: number | null;
       position: (number | null)[];
       bbox: { min: (number | null)[]; max: (number | null)[] };
@@ -818,8 +818,8 @@ export class TelemetrySystem {
     dir: THREE.Vector3
   ): {
     mesh: string;
-    palette: {} | null;
-    instanceGroup: {} | null;
+    palette: unknown;
+    instanceGroup: unknown;
     instanceIndex: number | null | undefined;
     distance: number | null;
     point: RecordedVector | null;
@@ -929,9 +929,9 @@ export class TelemetrySystem {
     world: EngineSystems['world'] | null,
     ref: RecordedVector
   ): {
-    group: {};
+    group: unknown;
     index: number;
-    palette: {} | null;
+    palette: unknown;
     distance: number | null;
     position: (number | null)[];
     bbox: { min: (number | null)[]; max: (number | null)[] };

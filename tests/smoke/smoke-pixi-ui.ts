@@ -99,7 +99,7 @@ try {
     },
     document: {
       createElement: (): {
-        style: {};
+        style: Record<string, unknown>;
         getContext(): null;
         setAttribute(): void;
         remove(): void;

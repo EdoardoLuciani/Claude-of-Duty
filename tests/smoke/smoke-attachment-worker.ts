@@ -45,7 +45,7 @@ const result = (id: number, value: boolean): void =>
 assert.equal(run(), NAV_PENDING, 'unknown is pending, never an unreachable path');
 assert.equal(run(), NAV_PENDING);
 assert.equal(service.jobs.size, 1, 'one in-flight proof per exact key');
-let id = [...service.jobs.keys()][0];
+const id = [...service.jobs.keys()][0];
 result(id, false);
 assert.equal(run(), false, 'only a completed native false may publish failure');
 assert.equal(service.jobs.size, 0);
@@ -459,8 +459,8 @@ const probe = fixture<SurfaceNav>({
 });
 let moves = 0,
   unknown = 0,
-  fast = 0,
-  delegated = false;
+  fast = 0;
+let delegated: boolean;
 assert(probe._probe);
 const move = probe._probe.move.bind(probe._probe);
 probe._probe.move = function (...args): number {
