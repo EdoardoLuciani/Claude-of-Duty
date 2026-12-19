@@ -243,7 +243,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadPerShot: 0.26,
     spreadMax: 3.9,
     spreadDecay: 4.4,
-    cartridge: { projectile: 0.008, charge: 0.00036, diameter: 0.009, gasSpeed: 600 }, // 9 mm 124 gr (kg, m, m/s)
+    cartridge: { projectile: 0.008, charge: 0.00042, diameter: 0.009, gasSpeed: 600 }, // 9 mm +P 124 gr (kg, m, m/s)
     boreHeight: 0.035, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.275, // measured: axial hand_R to hand_L (m)
     foregripSpan: 0.417, // measured: axial hand_R to MOUNT_foregrip (m)
