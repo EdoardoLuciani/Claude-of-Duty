@@ -39,7 +39,7 @@ function fixture(
   ai: AiSystem;
   phys: PhysicsSystem;
   player: BrainPlayer;
-  scene: THREE.Scene<THREE.Object3DEventMap>;
+  scene: THREE.Scene;
   dispose(): void;
 } {
   const scene = new THREE.Scene();

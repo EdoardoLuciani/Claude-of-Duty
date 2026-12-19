@@ -37,11 +37,7 @@ const GAME_KEYS: ReadonlySet<string> = new Set(
 );
 
 declare global {
-  // Fullscreen keyboard lock (WHATWG Fullscreen) and Chromium's Keyboard Lock
-  // API are not in the bundled DOM typings yet.
-  interface FullscreenOptions {
-    keyboardLock?: 'browser';
-  }
+  // Chromium's Keyboard Lock API is not in the bundled DOM typings yet.
   interface Navigator {
     keyboard?: { lock(codes: string[]): Promise<void>; unlock(): void };
   }

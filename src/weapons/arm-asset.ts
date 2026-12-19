@@ -89,7 +89,7 @@ export async function loadArmAsset(
   for (const skeleton of skeletons) skeleton.dispose();
   const textures = new Set<THREE.Texture>();
   const sourceMaterials = new Set(
-    meshes.flatMap((mesh): THREE.Material<THREE.MaterialEventMap>[] =>
+    meshes.flatMap((mesh): THREE.Material[] =>
       Array.isArray(mesh.material) ? mesh.material : [mesh.material]
     )
   );

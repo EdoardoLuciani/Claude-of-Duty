@@ -8,7 +8,7 @@ import type {
   Object3D,
   Texture,
 } from 'three';
-import type { MaterialEventMap, PerspectiveCamera, Scene } from 'three';
+import type { PerspectiveCamera, Scene } from 'three';
 import {
   positionWorld,
   lightPosition,
@@ -461,7 +461,7 @@ export class RenderSystem {
         Scene,
         {
           readonly name: string;
-          readonly overrideMaterial: Material<MaterialEventMap> | null;
+          readonly overrideMaterial: Material | null;
           readonly background: Texture | Color | null;
           readonly backgroundNode: Node | null | undefined;
         },

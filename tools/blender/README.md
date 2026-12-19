@@ -7,7 +7,7 @@ Imports must not build objects or reset scenes. Start with the
 [asset editing map](../../docs/assets.md); each recipe README owns its contract and
 commands.
 
-Use **Blender 5.3.0** and its bundled glTF exporter; keep recipes compatible with its
+Use **Blender 5.3.1** and its bundled glTF exporter; keep recipes compatible with its
 Python 3.13.
 
 ## Scene-linear finishes

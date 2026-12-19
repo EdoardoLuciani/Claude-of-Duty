@@ -24,7 +24,7 @@ function checkAuthoredDuration(
   authored: AuthoredClips,
   rigName: string
 ): void {
-  const expected = hasOwn(authored, clip.name) ? authored[clip.name]?.duration : undefined;
+  const expected = hasOwn(authored, clip.name) ? authored[clip.name].duration : undefined;
   // Only the Idle pose may be 0 s; a 0 s gesture would load as a clip that never plays.
   if (expected === undefined || !(expected > 0 || (expected === 0 && clip.name === 'Idle')))
     throw new Error(`[${rigName}] no authored duration for ${clip.name}`);
