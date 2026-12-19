@@ -198,18 +198,18 @@ const ADS_MOTION = 0.6;
  * shove (N/m), fitted so the bare M4 returns at its authored frequency on both axes. */
 const HOLD_STIFFNESS = 1397.6;
 const PUSH_STIFFNESS = 13795;
-/** Reference bare M4 (5.56 M855, 3.4 kg, 0.80 m) anchoring derived handling and damage. */
-const REF_MASS = 3.4;
-const REF_INERTIA = REF_MASS * (0.4 ** 2 + 0.8 ** 2 / 12) + HOLD_INERTIA;
+/** Reference bare M4 anchoring derived handling, ballistics and blast shake. */
+const REF = WEAPON_DEFS.rifle;
+const REF_MASS = REF.mass;
+const REF_INERTIA = REF.mass * ((REF.length / 2) ** 2 + REF.length ** 2 / 12) + HOLD_INERTIA;
 const REF_ADS = 0.22;
 const REF_DAMAGE = 33;
-const REF_ENERGY = 0.5 * 0.004 * 880 ** 2;
-const REF_TKO = 0.004 * 880 * 0.00556;
-const REF_VELOCITY = 880;
-const REF_SD = 0.004 / 0.00556 ** 2;
+const REF_VELOCITY = REF.muzzleVelocity;
+const REF_ENERGY = 0.5 * REF.cartridge.projectile * REF_VELOCITY ** 2;
+const REF_TKO = REF.cartridge.projectile * REF_VELOCITY * REF.cartridge.diameter;
+const REF_SD = REF.cartridge.projectile / REF.cartridge.diameter ** 2;
 const REF_DRAG = 0.28;
-/** Reference muzzle gas energy (J, bare M4 5.56) where `fireVibeAmp` equals 1. */
-const BLAST_REF_ENERGY = 1464;
+const BLAST_REF_ENERGY = 0.5 * REF.cartridge.charge * REF.cartridge.gasSpeed ** 2;
 /** Peak displacement factor converting rearward push speed over angular frequency to metres
  * (matches a 0.7-damped spring). */
 const PUSH_TRAVEL = 0.3658;
