@@ -64,7 +64,6 @@ export interface WeaponDef {
     freq: number;
     damping: number;
     adsScale: number;
-    crouchScale: number;
     patternLength: number;
     patternSeed: number;
     climbShape: [number, ...number[]];
@@ -156,7 +155,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
       freq: 6.8,
       damping: 0.73,
       adsScale: 0.72,
-      crouchScale: 0.86,
       patternLength: 30,
       patternSeed: 0x300bc,
       climbShape: [1.3, 1.18, 1.08, 1],
@@ -226,7 +224,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
       damping: 0.68,
       // ADS/crouch brace the shoulder and scale sightline movement.
       adsScale: 0.78,
-      crouchScale: 0.88,
       patternLength: 30,
       patternSeed: 0x4d34a1,
       climbShape: [1.45, 1.3, 1.15, 1.05, 1.0], // first-shots multiplier
@@ -304,7 +301,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
       freq: 7.75,
       damping: 0.69,
       adsScale: 0.74,
-      crouchScale: 0.86,
       patternLength: 32,
       patternSeed: 0x9ac31f,
       climbShape: [1.3, 1.18, 1.08, 1.0],
@@ -372,7 +368,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
       freq: 6.05,
       damping: 0.64,
       adsScale: 0.8,
-      crouchScale: 0.88,
       patternLength: 40,
       patternSeed: 0x3a9e17,
       climbShape: [1],
@@ -445,7 +440,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
       freq: 6.45,
       damping: 0.68,
       adsScale: 0.72,
-      crouchScale: 0.9,
       patternLength: 17,
       patternSeed: 0x1f77bc,
       climbShape: [1.0],
@@ -511,7 +505,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
       freq: 5.35,
       damping: 0.6,
       adsScale: 0.82,
-      crouchScale: 0.9,
       patternLength: 7,
       patternSeed: 0x590b00,
       climbShape: [1],
@@ -579,7 +572,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
       freq: 4.95,
       damping: 0.56,
       adsScale: 0.86,
-      crouchScale: 0.9,
       patternLength: 10,
       patternSeed: 0x3381a9,
       climbShape: [1],
@@ -665,9 +657,10 @@ export function shotInterval(def: Pick<WeaponDef, 'boltAction' | 'boltTime' | 'r
 /** Hip sway gain over each weapon's `swayScale`, scaled by stance/movement steadiness. */
 export const HIP_SWAY = 3;
 
-/** Camera recoil left when prone: the chest and elbows on the ground take the climb that a
- * standing shooter's shoulder and arms must stop. Crouch uses each weapon's `crouchScale`. */
-export const PRONE_BRACE = 0.7;
+/** Muzzle rise left by stance, the same for every gun: a lowered crouch braces the support
+ * arm, and prone the chest and elbows on the ground take most of the climb that a standing
+ * shooter's shoulder and arms must stop. The gun's own kick and mass live in its tuning. */
+export const STANCE_BRACE = { stand: 1, crouch: 0.88, prone: 0.7 } as const;
 
 export const SPREAD_MODS = {
   crouch: 0.78,

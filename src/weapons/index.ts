@@ -39,8 +39,8 @@ import {
   PRIMARY_IDS,
   SECONDARY_IDS,
   buildRecoilPattern,
-  PRONE_BRACE,
   SPREAD_MODS,
+  STANCE_BRACE,
   isWeaponId,
   shotInterval,
 } from './defs.ts';
@@ -1065,9 +1065,7 @@ export class WeaponSystem {
     // not random spread.
     const recoil = def.recoil;
     const p = this.player;
-    const stance = p?.stance;
-    const stanceBrace =
-      stance === 'crouch' ? recoil.crouchScale : stance === 'prone' ? PRONE_BRACE : 1;
+    const stanceBrace = STANCE_BRACE[p?.stance ?? 'stand'];
     this.viewmodel.addRecoil(pitch, yaw, first, stanceBrace);
     if (p?.addRecoil) {
       let brace = lerp(1, recoil.adsScale, this.adsProgress) * stanceBrace;
