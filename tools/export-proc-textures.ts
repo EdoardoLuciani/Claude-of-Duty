@@ -8,12 +8,11 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { PNG } from 'pngjs';
-
 import { SoldierMaterials } from '../src/ai/textures.ts';
 import { isRecord } from '../src/core/guards.ts';
 import { Rng } from '../src/core/rng.ts';
 import { buildDecalAtlas, buildParticleAtlas } from './lib/fx-atlas.ts';
+import { encodePng } from './lib/png.ts';
 import { hashFiles, sourceClosure } from './lib/source-hash.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -29,9 +28,7 @@ function sourceHash(): string {
 function writePng(file: string, data: unknown, size: number): void {
   if (!(data instanceof Uint8Array) || data.length !== size * size * 4)
     throw new Error(`[proc] invalid RGBA bytes for ${file}`);
-  const png = new PNG({ width: size, height: size });
-  png.data.set(data);
-  writeFileSync(file, PNG.sync.write(png));
+  writeFileSync(file, encodePng(data, size, size));
 }
 
 function cacheReady(hash: string): boolean {

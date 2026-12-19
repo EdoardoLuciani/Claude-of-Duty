@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 
 import { init } from '@recast-navigation/core';
-import { PNG } from 'pngjs';
 
 import { isRecord } from '../src/core/guards.ts';
 import type { WorldManifest } from '../src/core/model-metadata.ts';
@@ -402,14 +401,14 @@ if (meta) {
   if (!query?.alleys) fail('manifest.query.alleys must be an array');
 }
 
-function validateMinimap(file: string | null, meta: WorldManifest | null): void {
+async function validateMinimap(file: string | null, meta: WorldManifest | null): Promise<void> {
   if (!file || !meta) return;
   try {
     const bytes = readFileSync(file);
     checkContentHash(file, bytes, 'minimap', 'png');
-    const image = PNG.sync.read(bytes);
+    const image = await new Bun.Image(bytes).metadata();
     const { width, height } = minimapSize(meta.bounds);
-    if (image.width !== width || image.height !== height)
+    if (image.format !== 'png' || image.width !== width || image.height !== height)
       fail(`minimap PNG dimensions must be ${width}×${height}`);
   } catch (error) {
     fail(`minimap PNG is invalid: ${errorMessage(error)}`);
@@ -472,7 +471,7 @@ async function parseNavGzip(
 
 const visualAsset = parseGlbGzip(resolveAsset('visual'), 'visual');
 const collisionAsset = parseGlbGzip(resolveAsset('collision'), 'collision');
-validateMinimap(resolveAsset('minimap'), meta);
+await validateMinimap(resolveAsset('minimap'), meta);
 const skyFile = resolveAsset('sky');
 let skyCompressedBytes = 0;
 if (skyFile && meta) {
