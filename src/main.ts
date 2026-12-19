@@ -11,6 +11,7 @@ import { loadPreferences, rememberSuggestedQuality } from './core/preferences.ts
 import type { Preferences } from './core/preferences.ts';
 import { prewarm } from './core/prewarm.ts';
 import { applyDebugAttachments } from './dev/attachments.ts';
+import { installShooterSkillPanel } from './dev/shooter-skill-panel.ts';
 import { FxSystem } from './fx/index.ts';
 import { GameSystem } from './game/index.ts';
 import { IntelSystem } from './intel/index.ts';
@@ -44,6 +45,7 @@ const capture = params.get('capture') === '1';
 // Saved like a player's choice, so menus show it and later visits skip detection.
 const suggestion = capture ? null : rememberSuggestedQuality(suggestQuality);
 let currentEngine: Engine | null = null;
+let disposeSkillPanel: (() => void) | null = null;
 let transition: Promise<void> | null = null;
 let readyFrame = 0;
 let failed = false;
@@ -161,7 +163,10 @@ async function bootSession(map: PlayableMap): Promise<void> {
   console.info('[boot] prewarm', warmup);
   engine.ctx.peek('telemetry')?.start();
 
-  if (!capture) engine.ctx.get('ui').installStartGate(map);
+  if (!capture) {
+    engine.ctx.get('ui').installStartGate(map);
+    disposeSkillPanel = installShooterSkillPanel(engine);
+  }
   engine.start();
 
   // The capture handshake is a frame COUNT: lockstep pumps exactly three
@@ -185,6 +190,8 @@ async function disposeSession(): Promise<void> {
   const engine = currentEngine;
   if (!engine) return;
   currentEngine = null;
+  disposeSkillPanel?.();
+  disposeSkillPanel = null;
   delete window.__ENGINE__;
   delete window.__PREWARM__;
   window.__READY__ = false;

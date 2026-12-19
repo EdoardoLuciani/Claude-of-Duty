@@ -514,6 +514,13 @@ export class WeaponSystem {
     Object.assign(state.def, buildDef(state.def.id, attachments));
   }
 
+  /** Re-derive every weapon's runtime stats after live shooter-skill tuning edits. */
+  refreshAllBuilds(): void {
+    this.states.forEach((state): void => {
+      Object.assign(state.def, buildDef(state.def.id, state.attachments));
+    });
+  }
+
   /** Attachments belong to the gun: dropping it or restarting returns the base build. */
   _resetAttachments(id: WeaponId): void {
     const state = this._requireState(id);

@@ -193,19 +193,22 @@ const RAIL_SLOTS = ['optic', 'rail', 'foregrip'] as const satisfies readonly Slo
  * upper body behind the shoulder pocket takes the rearward push (kg). */
 const HOLD_INERTIA = 0.35;
 const HOLD_MASS = 8;
-/** Judged share of ADS time spent moving the gun; the rest is finding the sight picture. */
-const ADS_MOTION = 0.6;
-/** Representative human hold parameters (the same for every gun): shoulder-pocket linear
- * stiffness against rearward shove (N/m), active rotational recovery rate (Hz at 1 kg m^2),
- * and grip yield converting angular impulse to muzzle rise (rad / (N m s) at 1 kg m^2). */
-const PUSH_STIFFNESS = 14000;
-const ROT_RECOVERY = 6;
-const RISE_SCALE = 0.67;
+/** Representative shooter-skill hold parameters (the same for every gun): shoulder-pocket
+ * linear stiffness against rearward shove (N/m), active rotational recovery rate (Hz at
+ * 1 kg m^2), grip yield converting angular impulse to muzzle rise (rad / (N m s) at
+ * 1 kg m^2), support-hand torque resistance, bare M4 ADS time (s) and its moving share. */
+export const HOLD_TUNING = {
+  pushStiffness: 14000,
+  rotRecovery: 6,
+  riseScale: 0.67,
+  handTorqueBase: 0.65,
+  refAds: 0.22,
+  adsMotion: 0.6,
+};
 /** Reference bare M4 anchoring derived handling, penetration and blast shake. */
 const REF = WEAPON_DEFS.rifle;
 const REF_MASS = REF.mass;
 const REF_INERTIA = REF.mass * ((REF.length / 2) ** 2 + REF.length ** 2 / 12) + HOLD_INERTIA;
-const REF_ADS = 0.22;
 const REF_VELOCITY = REF.muzzleVelocity;
 const REF_SD = REF.cartridge.projectile / REF.cartridge.diameter ** 2;
 /** Damage scales directly with kinetic energy deposited in a 25 cm torso (50 dmg / kJ), using
@@ -230,13 +233,11 @@ const BLAST_REF_ENERGY = blastEnergy(REF);
 const PORT_BLAST = 1.5;
 /** Support-hand leverage scales with axial distance between the hands (m): wider spacing
  * absorbs more pitch torque and adds rotational return speed. */
-const HAND_TORQUE_BASE = 0.65;
 const mapRange = (v: number, a: number, b: number, lo: number, hi: number): number =>
   lo + clamp01((v - a) / (b - a)) * (hi - lo);
 const handTorqueKeep = (span: number, gripStrength: number): number =>
-  1 - mapRange(span, 0.05, 0.5, 0.35, 0.75) * HAND_TORQUE_BASE * gripStrength;
+  1 - mapRange(span, 0.05, 0.5, 0.35, 0.75) * HOLD_TUNING.handTorqueBase * gripStrength;
 const handRotSettle = (span: number): number => 1 + 0.35 * mapRange(span, 0.02, 0.7, 0, 1);
-const REF_HAND_TORQUE = handTorqueKeep(REF.handSpan, 1);
 
 /** What a part does beyond its mass and hand spacing. `gas` scales the vented powder gas
  * share of recoil momentum and `portUp` is the share of intercepted gas vented upward to
@@ -433,10 +434,14 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   const depositedFraction = 1 - (1 - torsoFraction) ** 2;
   const damage = Math.round(unitEnergy * depositedFraction * DAMAGE_PER_J);
   // Only the moving share of ADS time follows the build's swing; finding the sight does not.
-  const adsTime = REF_ADS * shape.sightPickup * (1 + ADS_MOTION * (Math.sqrt(swingInertia) - 1));
+  const adsTime =
+    HOLD_TUNING.refAds *
+    shape.sightPickup *
+    (1 + HOLD_TUNING.adsMotion * (Math.sqrt(swingInertia) - 1));
   const torqueKeep = handTorqueKeep(span, shape.gripStrength);
+  const refHandTorque = handTorqueKeep(REF.handSpan, 1);
   const swayScale =
-    Math.pow(swingInertia, 0.25) * Math.sqrt(handTorqueKeep(span, 1) / REF_HAND_TORQUE);
+    Math.pow(swingInertia, 0.25) * Math.sqrt(handTorqueKeep(span, 1) / refHandTorque);
   const bobScale = Math.pow(mass / REF_MASS, 0.25);
   const sideBlast =
     gasKind === 'ported'
@@ -450,13 +455,13 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     roll: shape.roll,
     push: 0,
     energy: (impulse * impulse) / (2 * mass),
-    freq: (ROT_RECOVERY / Math.sqrt(inertia)) * handRotSettle(span) * shape.rotSettle,
-    pushFreq: (Math.sqrt(PUSH_STIFFNESS / (mass + HOLD_MASS)) / TAU) * shape.pushSettle,
+    freq: (HOLD_TUNING.rotRecovery / Math.sqrt(inertia)) * handRotSettle(span) * shape.rotSettle,
+    pushFreq: (Math.sqrt(HOLD_TUNING.pushStiffness / (mass + HOLD_MASS)) / TAU) * shape.pushSettle,
     impulse,
     portTorque,
     boreHeight: base.boreHeight,
     pushScale: shape.push / (mass + HOLD_MASS),
-    riseScale: (RISE_SCALE * torqueKeep) / Math.sqrt(inertia),
+    riseScale: (HOLD_TUNING.riseScale * torqueKeep) / Math.sqrt(inertia),
   };
   const cold: ShotRecoil = { push: 0, travel: 0, rise: 0 };
   resolveShotRecoil(recoil, 1, cold);

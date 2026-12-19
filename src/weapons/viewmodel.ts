@@ -32,7 +32,7 @@ import {
   BANDAGE_ELBOW_R,
 } from './bandage-path.ts';
 import type { Clip } from './clips.ts';
-import { HIP_SWAY, RECOIL } from './defs.ts';
+import { SWAY_TUNING, RECOIL } from './defs.ts';
 import { createForegripMotion } from './foregrip-motion.ts';
 import { HAND_POSES } from './hand-poses.ts';
 import { Arm } from './hands.ts';
@@ -1214,7 +1214,7 @@ export class Viewmodel {
     }
 
     // Stance and movement steady the hold at hip and ADS alike; sprint keeps its own sway.
-    const hold = lerp(HIP_SWAY, 0.22, ads) * this.steadiness;
+    const hold = lerp(SWAY_TUNING.hip, 0.22, ads) * this.steadiness;
     const swayScale = def.swayScale * lerp(hold, 1, this.sprintT) * lerp(1, 1.5, this.sprintT);
     // More inertia steadies the gun: it wanders slower over the same reach.
     const swingRate = def.swingRate;
