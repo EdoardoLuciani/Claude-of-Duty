@@ -40,7 +40,7 @@ export class Hitmarkers {
       ringScale: number;
       ringAlpha: number;
     } => ({
-      kind: 'hit' as HitmarkerKind,
+      kind: 'hit',
       scale: 1,
       alpha: 0,
       rotation: 0,
