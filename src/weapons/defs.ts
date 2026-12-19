@@ -524,15 +524,21 @@ export const HIP_SWAY = 3;
  * shooter's shoulder and arms must stop. The gun's own kick comes from its cartridge and mass. */
 export const STANCE_BRACE = { stand: 1, crouch: 0.88, prone: 0.7 } as const;
 
-/** How each shot's recoil reaches the aim, the same for every gun. The muzzle flips up by the
- * rise and the hold takes back all but `residual` of it, which stays in the sightline for the
- * player to pull down. A hip hold braces less than a cheek weld; a jump less still. Rise
- * varies by `jitter` shot to shot, and swings sideways by `side` of itself around a
- * right-handed `bias`; the gun rolls toward that side by `rollShare` of the rise. `damping`
- * sets how the hold settles, and `punch` is the camera's shove per m/s of push. */
+/** How each shot's recoil reaches the aim, the same for every gun. A hold's control splits
+ * each shot's momentum between linear shove (`controlShouldered` at ADS, `controlUnshouldered`
+ * at hip) and uncontrolled pitch torque; shove past `maxTravel*` (m) spills into torque.
+ * The muzzle flips up by the rise and the hold takes back all but `residual` of it, which
+ * stays in the sightline for the player to pull down. A jump loosens the hold. Rise varies by
+ * `jitter` shot to shot, and swings sideways by `side` of itself around a right-handed `bias`;
+ * the gun rolls toward that side by `rollShare` of the rise. `damping` sets how the hold
+ * settles, `punch` is the camera's shove per m/s of push, and `maxPushRate` / `maxRotRate`
+ * cap how fast the viewmodel pool drains each shot into the springs. */
 export const RECOIL = {
   residual: 0.25,
-  hip: 1.5,
+  controlShouldered: 0.62,
+  controlUnshouldered: 0.42,
+  maxTravelShouldered: 0.011,
+  maxTravelUnshouldered: 0.018,
   airborne: 1.25,
   jitter: 0.12,
   bias: 0.12,
@@ -540,7 +546,15 @@ export const RECOIL = {
   rollShare: 0.4,
   damping: 0.7,
   punch: 0.75,
+  maxPushRate: 25,
+  maxRotRate: 3.2,
 } as const;
+
+const RECOIL_DAMPING_ROOT = Math.sqrt(1 - RECOIL.damping ** 2);
+/** Peak displacement of a unit-frequency velocity impulse on the recoil spring. */
+export const RECOIL_PEAK = Math.exp(
+  (-RECOIL.damping / RECOIL_DAMPING_ROOT) * Math.atan(RECOIL_DAMPING_ROOT / RECOIL.damping)
+);
 
 export const SPREAD_MODS = {
   crouch: 0.78,

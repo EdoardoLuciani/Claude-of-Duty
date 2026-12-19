@@ -32,7 +32,7 @@ import {
   BANDAGE_ELBOW_R,
 } from './bandage-path.ts';
 import type { Clip } from './clips.ts';
-import { HIP_SWAY, RECOIL } from './defs.ts';
+import { HIP_SWAY, RECOIL, RECOIL_PEAK } from './defs.ts';
 import { createForegripMotion } from './foregrip-motion.ts';
 import { HAND_POSES } from './hand-poses.ts';
 import { Arm } from './hands.ts';
@@ -307,12 +307,6 @@ const segmentEdge = (
   return TSL.smoothstep(0, w, TSL.length(pa.sub(ba.mul(h)))).oneMinus();
 };
 
-/** A velocity impulse on a spring peaks at its speed over the angular frequency times this
- * factor, set by the damping; dividing it out makes a kick reach the angle asked for. */
-const RECOIL_DAMPING_ROOT = Math.sqrt(1 - RECOIL.damping ** 2);
-const RECOIL_PEAK = Math.exp(
-  (-RECOIL.damping / RECOIL_DAMPING_ROOT) * Math.atan(RECOIL_DAMPING_ROOT / RECOIL.damping)
-);
 /** The slow wander after each shot, as shares of its kick. */
 const DRIFT = { yaw: 0.025, pitch: 0.035, roll: 0.06 } as const;
 
@@ -446,6 +440,8 @@ export class Viewmodel {
   // Frequency and damping come from the weapon's recoil definition on every shot.
   recPos: Spring3 = new Spring3();
   recRot: Spring3 = new Spring3();
+  recoilPoolPush: number = 0;
+  recoilPoolRot: THREE.Vector3 = new THREE.Vector3();
   settle: Spring3 = new Spring3(2.05, 0.77);
   sprintT: number = 0;
   /** Smoothed `ViewState.steadiness`: stance/movement steps would otherwise snap the sway. */
@@ -704,9 +700,7 @@ export class Viewmodel {
     this.active = w;
     w.animation.reset();
     w.group.visible = !this._grenadeState && !this._radioState && !this._bandageState;
-    this.recPos.reset();
-    this.recRot.reset();
-    this.settle.reset();
+    this.resetRecoil();
     if (w.parts.magazine) w.parts.magazine.visible = true;
     this.armR.setPose(w.rhandPose);
     this.armL.setPose(w.lhandPose);
@@ -1075,11 +1069,26 @@ export class Viewmodel {
     asset.tail.geometry.computeVertexNormals();
   }
 
+  resetRecoil(): void {
+    this.recPos.reset();
+    this.recRot.reset();
+    this.recoilPoolPush = 0;
+    this.recoilPoolRot.set(0, 0, 0);
+    this.settle.reset();
+  }
+
+  /** Current rearward travel (m), including push still queued in the pool. */
+  get recoilTravel(): number {
+    const pushFreq = this.active?.def.recoil.pushFreq ?? 1;
+    const queued = (this.recoilPoolPush * RECOIL_PEAK) / (TAU * pushFreq);
+    return Math.max(0, this.recPos.z + queued);
+  }
+
   /**
    * Per-shot viewmodel kick: the share of the shot's `rise`, `yaw` and `roll` (radians) the
-   * hold takes back, and the rearward `push` (m/s). The gun turns by those angles and returns
-   * at the hold's rate; the shove springs back at the body's. The burst's slow wander grows
-   * with the kick.
+   * hold takes back, and the rearward `push` (m/s). Both queue into rate-limited pools that
+   * feed the recoil springs so heavy shots build over a couple of frames instead of snapping
+   * instantaneously. The burst's slow wander grows with the kick.
    */
   addRecoil(rise: number, yaw: number, roll: number, push: number): void {
     const w = this.active;
@@ -1090,9 +1099,10 @@ export class Viewmodel {
     this.recPos.damping = RECOIL.damping;
     this.recRot.freq = freq;
     this.recRot.damping = RECOIL.damping;
-    const turn = (TAU * freq) / RECOIL_PEAK;
-    this.recPos.impulse(0, 0, push);
-    this.recRot.impulse(rise * turn, -yaw * turn, roll * turn);
+    this.recoilPoolPush += push;
+    this.recoilPoolRot.x += rise;
+    this.recoilPoolRot.y -= yaw;
+    this.recoilPoolRot.z += roll;
     const ws = TAU * this.settle.freq * rise;
     this.settle.impulse(
       this.rng.signed() * DRIFT.yaw * ws,
@@ -1292,6 +1302,22 @@ export class Viewmodel {
     ry += this.lagRot.y;
     rz += this.lagRot.z;
 
+    if (this.recoilPoolPush > 0) {
+      const dp = Math.min(this.recoilPoolPush, RECOIL.maxPushRate * dt);
+      this.recoilPoolPush -= dp;
+      this.recPos.impulse(0, 0, dp);
+    }
+    const rotLen = this.recoilPoolRot.length();
+    if (rotLen > 0) {
+      const f = Math.min(1, (RECOIL.maxRotRate * dt) / rotLen);
+      const turn = (TAU * this.recRot.freq) / RECOIL_PEAK;
+      this.recRot.impulse(
+        this.recoilPoolRot.x * f * turn,
+        this.recoilPoolRot.y * f * turn,
+        this.recoilPoolRot.z * f * turn
+      );
+      this.recoilPoolRot.multiplyScalar(1 - f);
+    }
     this.recPos.step(dt, 0, 0, 0);
     this.recRot.step(dt, 0, 0, 0);
     this.settle.step(dt, 0, 0, 0);

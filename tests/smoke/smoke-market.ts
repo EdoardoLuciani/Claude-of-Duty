@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
 
-import { BASE_ATTACHMENTS, buildDef, OPTIC_IDS } from '../../src/weapons/attachment-rules.ts';
+import {
+  BASE_ATTACHMENTS,
+  buildDef,
+  OPTIC_IDS,
+  resolveShotRecoil,
+} from '../../src/weapons/attachment-rules.ts';
 import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import type { Viewmodel } from '../../src/weapons/viewmodel.ts';
 import { fixture } from '../lib/fixture.ts';
@@ -537,6 +542,12 @@ assert(
   mcxRise('m4_72') / mcxRise(null) > 0.9 && preview.recoil.rise / rifleBase.recoil.rise < 0.7,
   'upward brake ports scale with intercepted gas'
 );
+// Overflowing linear travel converts straight into extra muzzle rise.
+const coldShot = { push: 0, rise: 0 };
+const hotShot = { push: 0, rise: 0 };
+resolveShotRecoil(rifleBase.recoil, 1, 0, coldShot);
+resolveShotRecoil(rifleBase.recoil, 1, 0.011, hotShot);
+assert(hotShot.push < coldShot.push && hotShot.rise > coldShot.rise, 'travel cap spills to rise');
 assert(preview.adsTime > rifleBase.adsTime);
 assert.equal(preview.damage, rifleBase.damage);
 assert.equal(preview.muzzleVelocity, rifleBase.muzzleVelocity);

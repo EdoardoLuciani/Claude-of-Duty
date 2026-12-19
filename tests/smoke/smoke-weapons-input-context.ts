@@ -158,6 +158,7 @@ function makeHarness(): WeaponHarness {
     setRadioScreen(): void {},
     holdBandage(): void {},
     endBandage(): void {},
+    recoilTravel: 0,
     addRecoil(): void {},
     muzzleWorld(out): THREE.Vector3 {
       return out.set(0, 0, 0);

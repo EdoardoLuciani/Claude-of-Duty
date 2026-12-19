@@ -1,6 +1,6 @@
 import { hasOwn, isRecord } from '../core/guards.ts';
-import { TAU, clamp01 } from '../core/math.ts';
-import { WEAPON_DEFS, type WeaponDef, type WeaponId } from './defs.ts';
+import { TAU, clamp01, lerp } from '../core/math.ts';
+import { RECOIL, RECOIL_PEAK, WEAPON_DEFS, type WeaponDef, type WeaponId } from './defs.ts';
 
 export const OPTIC_IDS = ['railway', 'acog', 'scope', 'exps3'] as const;
 export type OpticId = (typeof OPTIC_IDS)[number];
@@ -202,10 +202,11 @@ const HOLD_STIFFNESS = 1397.6;
 const PUSH_STIFFNESS = 13795;
 /** A sprung hold peaks at torque / sqrt(stiffness x inertia); the body behind it gives far
  * more than one joint, so the muzzle climbs this many times that. One calibration for every
- * gun, fitted so the bare M4 keeps its aimed climb. */
-const RISE_GAIN = 9.53;
+ * gun, fitted so the bare M4 keeps its aimed climb under the conserved control split. */
+const RISE_GAIN = 25.09;
 /** Support-hand leverage scales with axial distance between the hands (m): wider spacing
- * absorbs more pitch torque and adds rotational and translational return speed. */
+ * absorbs more pitch torque, adds rotational and translational return speed, and raises the
+ * minimum share of recoil controlled linearly. */
 const HAND_TORQUE_BASE = 0.65;
 const mapRange = (v: number, a: number, b: number, lo: number, hi: number): number =>
   lo + clamp01((v - a) / (b - a)) * (hi - lo);
@@ -213,6 +214,7 @@ const handTorqueKeep = (span: number, gripStrength: number): number =>
   1 - mapRange(span, 0.05, 0.5, 0.35, 0.75) * HAND_TORQUE_BASE * gripStrength;
 const handRotSettle = (span: number): number => 1 + 0.35 * mapRange(span, 0.02, 0.7, 0, 1);
 const handPushSettle = (span: number): number => 1 + 0.25 * mapRange(span, 0.02, 0.4, 0, 1);
+const handControlFloor = (span: number): number => mapRange(span, 0.02, 0.5, 0.05, 0.3);
 
 /** What a part does beyond its mass and hand spacing. `gas` scales the vented powder gas
  * share of recoil momentum and `portUp` is the share of intercepted gas vented upward to
@@ -242,7 +244,7 @@ const EFFECTS: Partial<Record<AttachmentId, PartEffect>> = {
   suppressor: { gas: 0.75 },
   // Side ports turn most of the gas aside; a small upward bias pulls the muzzle down using
   // the same intercepted gas.
-  m4_72: { gas: 0.4, portUp: 0.04 },
+  m4_72: { gas: 0.4, portUp: 0.015 },
   // A vertical grip strengthens the support hand's leverage against twist, climb and wander.
   dd_vertical: { gripStrength: 1.25, sideways: 0.85, roll: 0.8 },
   // An angled grip lets the support hand pull the gun into the shoulder, cutting shove and
@@ -250,11 +252,11 @@ const EFFECTS: Partial<Record<AttachmentId, PartEffect>> = {
   afg2: { push: 0.85, rotSettle: 1.15, pushSettle: 1.15 },
 };
 
-/** A build's recoil, from its cartridge, mass and hold. `rise` is the aimed muzzle rise per
- * shot before stance (rad); `sideways` and `roll` scale the wander and twist that come with
- * it; `push` is the rearward speed the shot gives the gun and the body behind it (m/s);
- * `energy` the gun's free recoil energy (J); `freq` and `pushFreq` how fast the hold turns
- * it back and stops the shove (Hz). */
+/** A build's recoil, from its cartridge, mass and hold. `rise` and `push` are the cold
+ * (0 prior travel) aimed per-shot values before stance; `impulse`, `portTorque`, `boreHeight`,
+ * `pushScale`, `riseScale` and `controlFloor` drive the per-shot control split and shoulder
+ * travel overflow at fire time. `energy` is free recoil energy (J); `freq` and `pushFreq`
+ * are the hold's rotational and translational return rates (Hz). */
 interface Recoil {
   rise: number;
   sideways: number;
@@ -263,6 +265,38 @@ interface Recoil {
   energy: number;
   freq: number;
   pushFreq: number;
+  impulse: number;
+  portTorque: number;
+  boreHeight: number;
+  pushScale: number;
+  riseScale: number;
+  controlFloor: number;
+}
+
+/** Split one shot's conserved momentum budget into linear push (m/s) and pitch rise (rad),
+ * spilling any rearward travel past the hold's limit into rotational torque. Writes into
+ * `out` to avoid per-shot allocations. */
+export function resolveShotRecoil(
+  r: Recoil,
+  ads: number,
+  currentTravel: number,
+  out: { push: number; rise: number }
+): void {
+  const control = Math.max(
+    r.controlFloor,
+    lerp(RECOIL.controlUnshouldered, RECOIL.controlShouldered, ads)
+  );
+  const maxTravel = lerp(RECOIL.maxTravelUnshouldered, RECOIL.maxTravelShouldered, ads);
+  const pLinear = r.impulse * control;
+  const pRotate = r.impulse * (1 - control);
+  const wantPush = pLinear * r.pushScale;
+  const wantDist = (wantPush * RECOIL_PEAK) / (TAU * r.pushFreq);
+  const room = Math.max(0, maxTravel - currentTravel);
+  const appliedDist = Math.min(wantDist, room);
+  const overflow = wantDist > 0 ? (wantDist - appliedDist) / wantDist : 0;
+  out.push = wantPush * (1 - overflow);
+  out.rise =
+    Math.max(0, (pRotate + pLinear * overflow) * r.boreHeight - r.portTorque) * r.riseScale;
 }
 
 /** Private runtime definition. Undefined ADS scales defer to the player's iron-sight settings.
@@ -339,24 +373,30 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   const pProj = base.muzzleVelocity * cartridge.projectile;
   const pGas = cartridge.charge * cartridge.gasSpeed;
   const impulse = pProj + pGas * shape.gas;
-  const torque = Math.max(
-    0,
-    impulse * base.boreHeight - pGas * (1 - shape.gas) * shape.portUp * reach
-  );
-  const recoil = {
-    rise:
-      (RISE_GAIN * torque * handTorqueKeep(span, shape.gripStrength)) /
-      Math.sqrt(HOLD_STIFFNESS * inertia),
+  const portTorque = pGas * (1 - shape.gas) * shape.portUp * reach;
+  const recoil: Recoil = {
+    rise: 0,
     sideways: shape.sideways,
     roll: shape.roll,
-    push: (impulse / (mass + HOLD_MASS)) * shape.push,
+    push: 0,
     energy: (impulse * impulse) / (2 * mass),
     freq: (Math.sqrt(HOLD_STIFFNESS / inertia) / TAU) * handRotSettle(span) * shape.rotSettle,
     pushFreq:
       (Math.sqrt(PUSH_STIFFNESS / (mass + HOLD_MASS)) / TAU) *
       handPushSettle(span) *
       shape.pushSettle,
+    impulse,
+    portTorque,
+    boreHeight: base.boreHeight,
+    pushScale: shape.push / (mass + HOLD_MASS),
+    riseScale:
+      (RISE_GAIN * handTorqueKeep(span, shape.gripStrength)) / Math.sqrt(HOLD_STIFFNESS * inertia),
+    controlFloor: handControlFloor(span),
   };
+  const cold = { push: 0, rise: 0 };
+  resolveShotRecoil(recoil, 1, 0, cold);
+  recoil.push = cold.push;
+  recoil.rise = cold.rise;
   return {
     ...base,
     muzzleGas: muzzleGas(config.muzzle),

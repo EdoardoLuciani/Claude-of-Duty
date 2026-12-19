@@ -21,6 +21,7 @@ import {
   buildDef,
   isAttachmentConfig,
   RAIL_MODULES,
+  resolveShotRecoil,
   SLOTS,
   type AttachmentConfig,
 } from './attachment-rules.ts';
@@ -207,6 +208,7 @@ export class WeaponSystem {
   _tmp: THREE.Vector3 = new THREE.Vector3();
   _baseDir: THREE.Vector3 = new THREE.Vector3();
   _disc: { x: number; y: number } = { x: 0, y: 0 };
+  _shotRecoil: { push: number; rise: number } = { push: 0, rise: 0 };
   _firePayload: {
     actor: EngineSystems['player'] | null;
     weapon: WeaponDef;
@@ -1049,19 +1051,20 @@ export class WeaponSystem {
     }
 
     // ---- feedback ----
-    // The shot turns the gun up and shoves it back. A cheek weld braces more than the hip,
-    // and stance and a jump set how much rise the hold lets through; it takes back all but
-    // the residual, which stays in the sightline for the player to pull down.
+    // The shot's conserved momentum splits between rearward shove and pitch torque based
+    // on the hold's control (shouldered vs hip, floored by hand spacing); shove past the
+    // hold's travel limit spills into torque. Stance and a jump scale how much rise gets
+    // through; the hold takes back all but the residual, which stays in the sightline.
     const recoil = def.recoil;
     const p = this.player;
-    const weld = lerp(RECOIL.hip, 1, this.adsProgress);
-    let hold = weld * STANCE_BRACE[p?.stance ?? 'stand'];
+    resolveShotRecoil(recoil, this.adsProgress, this.viewmodel.recoilTravel, this._shotRecoil);
+    let hold = STANCE_BRACE[p?.stance ?? 'stand'];
     if (this._state.airborne) hold *= RECOIL.airborne;
-    const rise = recoil.rise * hold * (1 + RECOIL.jitter * this.rng.signed());
+    const rise = this._shotRecoil.rise * hold * (1 + RECOIL.jitter * this.rng.signed());
     // Negative yaw drifts right; the twist follows the side the muzzle went.
     const yaw = rise * recoil.sideways * (RECOIL.side * this.rng.signed() - RECOIL.bias);
     const roll = Math.sign(yaw) * rise * recoil.roll * RECOIL.rollShare;
-    const push = recoil.push * weld;
+    const push = this._shotRecoil.push;
     const held = 1 - RECOIL.residual;
     this.viewmodel.addRecoil(rise * held, yaw * held, roll * held, push);
     p?.addRecoil(
@@ -1839,9 +1842,7 @@ export class WeaponSystem {
     this.setWeaponImmediate('rifle');
     this._resetHandEquipment();
     vm.stopClip();
-    vm.recPos.reset();
-    vm.recRot.reset();
-    vm.settle.reset();
+    vm.resetRecoil();
     vm.lag.reset();
     vm.lagRot.reset();
     vm.sprintT = 0;

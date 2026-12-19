@@ -53,6 +53,7 @@ const vm = fixture<Viewmodel>({
   aimDir(out): THREE.Vector3 {
     return out.set(0, 0, -1);
   },
+  recoilTravel: 0,
   addRecoil(): void {},
 });
 

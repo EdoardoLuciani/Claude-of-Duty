@@ -234,13 +234,15 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   `reach`), and handling follows from the build's mass, balance and inertia relative to the
   bare gun, so a bare gun keeps its authored tuning. On top of mass, optics set how fast
   the sight picture comes up and devices and grips reshape recoil.
-- Recoil has no authored pattern. Each shot's rise, push and settle rates follow from the
-  cartridge's momentum (projectile plus vented powder gas at its exit speed), bore height,
-  support-hand spacing and the build's mass and inertia; muzzle brakes counter pitch using
-  intercepted gas at the muzzle lever arm. Attachment effects separate absorption from
-  restabilization on both translation and rotation. `RECOIL` sets how the hold shares it
-  out: the gun springs back from most of the rise and the rest stays in the sightline for
-  the player to pull down; side swing is random around a right-handed bias.
+- Recoil has no authored pattern. Each shot's conserved momentum (projectile plus vented
+  powder gas at its exit speed) splits between linear shove and pitch torque by the hold's
+  control, and any rearward travel past the hold's limit spills into torque; muzzle brakes
+  counter pitch using intercepted gas at the muzzle lever arm. Support-hand spacing reduces
+  torque, speeds return on both axes and floors recoil control. Attachment effects separate
+  absorption from restabilization on both translation and rotation. `RECOIL` sets how the
+  hold shares it out: a rate-limited viewmodel pool feeds the recoil springs for most of
+  the rise and the rest stays in the sightline for the player to pull down; side swing is
+  random around a right-handed bias.
 - Only muzzle devices change the report and FX: a suppressor shortens how far soldiers
   hear it and swaps the recorded report and flash; a brake carries farther and vents its
   flash through side ports.
