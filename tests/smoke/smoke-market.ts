@@ -516,15 +516,20 @@ assert.notEqual(angledMount.position.z, mountedGrip.position.z, 'the new grip us
 const angledStats = buildDef('rifle', angledBuild);
 assert.deepEqual(weaponState('rifle').def, angledStats);
 assert(g.recoil.rise < angledStats.recoil.rise && angledStats.recoil.rise < b.recoil.rise);
-// The grips reshape recoil differently: vertical cuts side wander and twist, angled cuts
-// the push and speeds return on both axes; both move the support hand forward, beating bare
-// recovery despite the added mass.
-const shotPush = (def: ReturnType<typeof buildDef>): number => {
+// The grips reshape recoil differently: vertical cuts side wander and twist, angled stiffens
+// the shoulder hold (shorter rearward travel and faster return on both axes); both move the
+// support hand forward (including per-weapon rail groove offsets), beating bare recovery
+// despite the added mass.
+const shotRecoil = (def: ReturnType<typeof buildDef>): { push: number; travel: number } => {
   const out = { push: 0, travel: 0, rise: 0 };
   resolveShotRecoil(def.recoil, 1, out);
-  return out.push;
+  return out;
 };
-assert(g.recoil.sideways < angledStats.recoil.sideways && shotPush(angledStats) < shotPush(g));
+const shotPush = (def: ReturnType<typeof buildDef>): number => shotRecoil(def).push;
+assert(
+  g.recoil.sideways < angledStats.recoil.sideways &&
+    shotRecoil(angledStats).travel < shotRecoil(g).travel
+);
 assert(angledStats.recoil.freq > g.recoil.freq && g.recoil.freq > b.recoil.freq);
 assert(angledStats.recoil.pushFreq > b.recoil.pushFreq);
 // The pricier 1× sight must earn its price: the EXPS3 ring picks up faster than the Railway.

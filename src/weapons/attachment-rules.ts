@@ -2,6 +2,7 @@ import { hasOwn, isRecord } from '../core/guards.ts';
 import { TAU, clamp01, lerp } from '../core/math.ts';
 import { SURFACE, SURFACE_PROPS } from '../physics/surfaces.ts';
 import { RECOIL, WEAPON_DEFS, type WeaponDef, type WeaponId } from './defs.ts';
+import { railOffset } from './rail-slots.ts';
 
 export const OPTIC_IDS = ['railway', 'acog', 'scope', 'exps3'] as const;
 export type OpticId = (typeof OPTIC_IDS)[number];
@@ -238,15 +239,14 @@ const handRotSettle = (span: number): number => 1 + 0.35 * mapRange(span, 0.02, 
 
 /** What a part does beyond its mass and hand spacing. `gas` scales the vented powder gas
  * share of recoil momentum and `portUp` is the share of intercepted gas vented upward to
- * counter muzzle rise at the muzzle lever arm. The remaining fields separate absorption
- * (`push`, `gripStrength`, `sideways`, `roll`) from restabilization (`pushSettle`,
+ * counter muzzle rise at the muzzle lever arm. The remaining fields separate angular
+ * absorption (`gripStrength`, `sideways`, `roll`) from restabilization (`pushSettle`,
  * `rotSettle`). */
 const EFFECT_KEYS = [
   'sightPickup',
   'gas',
   'portUp',
   'blast',
-  'push',
   'gripStrength',
   'sideways',
   'roll',
@@ -268,9 +268,9 @@ const EFFECTS: Partial<Record<AttachmentId, PartEffect>> = {
   m4_72: { gas: 0.4, portUp: 0.015 },
   // A vertical grip strengthens the support hand's leverage against twist, climb and wander.
   dd_vertical: { gripStrength: 1.25, sideways: 0.85, roll: 0.8 },
-  // An angled grip lets the support hand pull the gun into the shoulder, cutting shove and
-  // speeding return on both axes.
-  afg2: { push: 0.85, rotSettle: 1.15, pushSettle: 1.15 },
+  // An angled grip lets the support hand pull the gun into the shoulder pocket, stiffening
+  // rearward hold (shorter travel and faster return) and speeding rotational recovery.
+  afg2: { rotSettle: 1.15, pushSettle: 1.2 },
 };
 
 /** A build's recoil, from its cartridge, mass and hold. `rise` and `push` are the aimed
@@ -372,14 +372,15 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   for (const slot of RAIL_SLOTS) {
     const part = config[slot];
     const back = base.slotBack[slot];
-    if (part !== null && back !== undefined) add(PART_MASS[part], reach - back);
+    if (part !== null && back !== undefined) {
+      add(PART_MASS[part], reach - back + railOffset(id, part));
+    }
   }
   const shape = {
     sightPickup: 1,
     gas: 1,
     portUp: 0,
     blast: 1,
-    push: 1,
     gripStrength: 1,
     sideways: 1,
     roll: 1,
@@ -398,7 +399,9 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     }
   }
   const span =
-    config.foregrip !== null && base.foregripSpan !== undefined ? base.foregripSpan : base.handSpan;
+    config.foregrip !== null && base.foregripSpan !== undefined
+      ? base.foregripSpan + railOffset(id, config.foregrip)
+      : base.handSpan;
   const swingInertia = inertia / REF_INERTIA;
   const swingRate = 1 / Math.sqrt(swingInertia);
   const clipRate = Math.sqrt(bareInertia / inertia);
@@ -449,7 +452,7 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     impulse,
     portTorque,
     boreHeight: base.boreHeight,
-    pushScale: shape.push / (mass + HOLD_MASS),
+    pushScale: 1 / (mass + HOLD_MASS),
     riseScale: (RISE_SCALE * torqueKeep) / Math.sqrt(inertia),
   };
   const cold: ShotRecoil = { push: 0, travel: 0, rise: 0 };
