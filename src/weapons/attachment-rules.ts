@@ -1,4 +1,5 @@
 import { hasOwn, isRecord } from '../core/guards.ts';
+import { TAU } from '../core/math.ts';
 import { WEAPON_DEFS, type WeaponDef, type WeaponId } from './defs.ts';
 
 export const OPTIC_IDS = ['railway', 'acog', 'scope', 'exps3'] as const;
@@ -195,11 +196,20 @@ const HOLD_INERTIA = 0.35;
 const HOLD_MASS = 8;
 /** Judged share of ADS time spent moving the gun; the rest is finding the sight picture. */
 const ADS_MOTION = 0.6;
+/** Powder gas leaves the muzzle at about this multiple of the projectile's speed. */
+const GAS_SPEED = 1.5;
+/** Muzzle rise per unit of angular impulse over the root of the hold's inertia: one
+ * calibration, fitted so the bare M4 keeps its aimed climb (the P320 fits the same value). */
+const RISE_GAIN = 0.177;
+/** How hard the hold turns the gun back (N m/rad): the shoulder pocket and body behind a
+ * stock, or the wrists behind a pistol. Fitted to the M4's and P320's return. */
+const HOLD_STIFFNESS = { shoulder: 1850, wrist: 3700 } as const;
 
 /** What a part does beyond its mass, as multipliers on the authored weapon (omitted = 1):
- * how fast its sight picture comes up, and how it reshapes recoil. `push` is the rearward
- * kick, `rise` the muzzle climb, `sideways` the horizontal wander, `settle` the return rate. */
-const EFFECT_KEYS = ['sightPickup', 'push', 'rise', 'sideways', 'roll', 'settle'] as const;
+ * how fast its sight picture comes up, and how it reshapes recoil. `gas` is the powder gas's
+ * share of the recoil momentum, `push` the rearward kick, `rise` the muzzle climb,
+ * `sideways` the horizontal wander, `settle` the return rate. */
+const EFFECT_KEYS = ['sightPickup', 'gas', 'push', 'rise', 'sideways', 'roll', 'settle'] as const;
 type PartEffect = Partial<Record<(typeof EFFECT_KEYS)[number], number>>;
 const EFFECTS: Partial<Record<AttachmentId, PartEffect>> = {
   // The 68 MOA ring, visible across the whole window, gives a usable sight picture before
@@ -208,15 +218,28 @@ const EFFECTS: Partial<Record<AttachmentId, PartEffect>> = {
   // Magnified optics have a tight eye box: the eye has to find the exit pupil.
   acog: { sightPickup: 1.06 },
   scope: { sightPickup: 1.12 },
-  // The gas trap softens every component of the kick a little.
-  suppressor: { push: 0.9, rise: 0.9, sideways: 0.9, roll: 0.9 },
-  // Upward-angled side ports push the muzzle down and cut the rearward blast.
-  m4_72: { push: 0.68, rise: 0.7 },
+  // The baffles slow the gas before it leaves, so it pushes less.
+  suppressor: { gas: 0.75 },
+  // Side ports turn most of the gas aside, and their upward angle holds the muzzle down.
+  m4_72: { gas: 0.4, rise: 0.85 },
   // A vertical grip gives the support hand leverage against twist and side wander.
   dd_vertical: { sideways: 0.85, roll: 0.8, rise: 0.95 },
   // An angled grip lets the support hand pull the gun into the shoulder.
   afg2: { push: 0.85, settle: 1.2 },
 };
+
+/** A build's recoil, from its cartridge, mass and hold. `rise` is the aimed muzzle rise per
+ * shot before stance (rad); `sideways` and `roll` scale the wander and twist that come with
+ * it; `push` is the rearward speed the shot gives the gun and the body behind it (m/s);
+ * `energy` the gun's free recoil energy (J); `freq` how fast the hold turns it back (Hz). */
+interface Recoil {
+  rise: number;
+  sideways: number;
+  roll: number;
+  push: number;
+  energy: number;
+  freq: number;
+}
 
 /** Private runtime definition. Undefined ADS scales defer to the player's iron-sight settings.
  * `mass` includes the attachments; `balance` is its centre ahead of the shoulder (m).
@@ -229,18 +252,18 @@ export interface BuiltWeaponDef extends WeaponDef {
   balance: number;
   swingInertia: number;
   swingRate: number;
+  recoil: Recoil;
 }
 
 /** Resolve gameplay and preview from authored tuning, never from a previously fitted build.
  * Each part's mass sits at its slot along a uniform-rod gun, which gives the build's mass,
- * balance and inertia; handling follows from those ratios to the bare gun, so a base build
- * keeps its authored tuning. A shot spins the gun at impulse / inertia and the shooter's
- * muscles stop it, so the sightline climb and wander the player pulls back fall with
- * inertia. The sprung hold that returns the gun peaks at impulse / sqrt(stiffness x inertia),
- * so roll and the return rate fall with the square root of inertia, rearward push with the
- * square root of mass. The same muscles swing the gun through a move in time that grows
- * with the square root of inertia: sway, lag, sprint and draw slow by that root, as does the
- * moving share of ADS time. */
+ * balance and inertia. A shot's momentum is the projectile's plus the powder gas's; acting
+ * along the bore above the hold's pivot, it pushes the gun and body back and turns the
+ * muzzle up. The sprung hold peaks that turn at impulse / sqrt(stiffness x inertia) and
+ * returns it at sqrt(stiffness / inertia), so a heavier build rises less and recovers
+ * slower. The same muscles swing the gun through a move in time that grows with the square
+ * root of inertia: sway, lag, sprint and draw slow by that root against the bare gun, as does
+ * the moving share of ADS time. */
 export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef {
   const base = WEAPON_DEFS[id];
   const optic = config.optic === null ? undefined : OPTICS[config.optic];
@@ -263,6 +286,7 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   }
   const shape = {
     sightPickup: 1,
+    gas: 1,
     push: 1,
     rise: 1,
     sideways: 1,
@@ -276,15 +300,18 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   }
   const swingInertia = inertia / bareInertia;
   const root = Math.sqrt(swingInertia);
-  const shove = Math.sqrt((base.mass + HOLD_MASS) / (mass + HOLD_MASS));
-  const recoil = { ...base.recoil };
-  recoil.kickBack *= shape.push * shove;
-  recoil.punch *= shape.push * shove;
-  recoil.pitch *= shape.rise / swingInertia;
-  recoil.kickUp *= shape.rise / swingInertia;
-  recoil.yaw *= shape.sideways / swingInertia;
-  recoil.roll *= shape.roll / root;
-  recoil.freq *= shape.settle / root;
+  const { cartridge } = base;
+  const impulse =
+    base.muzzleVelocity * (cartridge.projectile + cartridge.charge * GAS_SPEED * shape.gas);
+  const stiffness = HOLD_STIFFNESS[base.hold ?? 'shoulder'];
+  const recoil = {
+    rise: ((RISE_GAIN * impulse * base.boreHeight) / Math.sqrt(inertia)) * shape.rise,
+    sideways: shape.sideways,
+    roll: shape.roll,
+    push: (impulse / (mass + HOLD_MASS)) * shape.push,
+    energy: (impulse * impulse) / (2 * mass),
+    freq: (Math.sqrt(stiffness / inertia) / TAU) * shape.settle,
+  };
   return {
     ...base,
     muzzleGas: muzzleGas(config.muzzle),
