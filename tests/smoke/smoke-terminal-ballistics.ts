@@ -416,7 +416,7 @@ for (const dynamic of [false, true]) {
     throw new Error('damage must not depend on player position');
   };
   ai._wireEvents(ai.ctx);
-  const shot = fire(f, { speed: 100, dragK: 1.5 });
+  const shot = fire(f, { speed: 100, dragK: 0.015 });
   assert.equal(f.damage.length, 1);
   assert.equal(f.damage[0].part, 'head');
   assert.equal(applied, shot.impacts[0].damage * 3);
@@ -745,7 +745,7 @@ function timedFlight(
 {
   const clear = timedFlight(false),
     covered = timedFlight(true),
-    dragged = timedFlight(true, 2);
+    dragged = timedFlight(true, 0.005);
   assert.equal(clear.step, 15);
   assert.ok(covered.step >= clear.step, 'wood must not advance damage from tick 15 to tick 1');
   assert.ok(

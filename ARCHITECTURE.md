@@ -95,9 +95,9 @@ audio. Explicit collision/ballistic metadata is validated, never guessed; only u
 meshes use `guessSurface`.
 
 `physics.fireBullet()` returns a pooled result valid until the next call. Player and AI
-rounds share this resolver and reduce damage directly from velocity lost to air drag
-(matching `buildDef`'s `v^1.5` damage scaling) with no separate range dropoff curve.
-Player rounds are timed: they resume from the pooled
+rounds share this resolver and reduce damage directly from velocity lost to quadratic air
+drag and wall penetration (matching `buildDef`'s `v^1.5` damage scaling) with no separate
+range dropoff curve. Player rounds are timed: they resume from the pooled
 `continuation` across fixed ticks and publish each actor contact once the round passes it.
 AI damage publishes immediately. Include PLAYER in bullet masks and exclude the shooter by
 owner, not layer. `emit: false` defers effects; `physics.publishBullet(result)` publishes
@@ -236,7 +236,8 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   `reach`). Handling and base ballistics are derived from physics anchored to the bare M4:
   ADS time scales with `√inertia`, sway with `inertia^0.25`, bob with `mass^0.25`, damage
   with the geometric mean of projectile kinetic energy and Taylor KO, penetration with
-  velocity × `√sectional density`, and drag inversely with sectional density. Attachments
+  velocity × `√sectional density`, and quadratic drag from air density, bullet `cd`, area
+  and mass. Attachments
   sit at each model's measured `MOUNT_*` offsets. On top of mass, optics set how fast the
   sight picture comes up and devices and grips reshape recoil.
 - Recoil has no authored pattern. Each shot's conserved momentum (projectile plus vented

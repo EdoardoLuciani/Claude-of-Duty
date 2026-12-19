@@ -208,10 +208,10 @@ const REF_VELOCITY = REF.muzzleVelocity;
 const REF_ENERGY = 0.5 * REF.cartridge.projectile * REF_VELOCITY ** 2;
 const REF_TKO = REF.cartridge.projectile * REF_VELOCITY * REF.cartridge.diameter;
 const REF_SD = REF.cartridge.projectile / REF.cartridge.diameter ** 2;
-const REF_DRAG = 0.28;
+/** Sea-level air density (kg/m^3) for quadratic drag `k_q = (rho * Cd * A) / (2 * m)` (1/m). */
+const AIR_DENSITY = 1.225;
 const BLAST_REF_ENERGY = 0.5 * REF.cartridge.charge * REF.cartridge.gasSpeed ** 2;
-/** Peak displacement factor converting rearward push speed over angular frequency to metres
- * (matches a 0.7-damped spring). */
+/** Travel-cap calibration converting rearward push speed over angular frequency to metres. */
 const PUSH_TRAVEL = 0.3658;
 /** A sprung hold peaks at torque / sqrt(stiffness x inertia); the body behind it gives far
  * more than one joint, so the muzzle climbs this many times that. One calibration for every
@@ -414,7 +414,8 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   const unitTko = unitMass * base.muzzleVelocity * cartridge.diameter;
   const unitSd = unitMass / cartridge.diameter ** 2;
   const penetration = (base.muzzleVelocity / REF_VELOCITY) * Math.sqrt(unitSd / REF_SD);
-  const dragK = REF_DRAG * (REF_SD / unitSd);
+  const area = Math.PI * (cartridge.diameter / 2) ** 2;
+  const dragK = (AIR_DENSITY * cartridge.cd * area) / (2 * unitMass);
   const damage = Math.round(
     REF_DAMAGE * Math.sqrt((unitEnergy / REF_ENERGY) * (unitTko / REF_TKO))
   );

@@ -73,7 +73,7 @@ class Projectile {
   vel: THREE.Vector3 = new THREE.Vector3();
   damage: number = 30;
   penetration: number = 1;
-  dragK: number = 0.3;
+  dragK: number = 0.0012;
   travelled: number = 0;
   maxRange: number = 400;
   age: number = 0;
@@ -135,7 +135,7 @@ export class ProjectileSim {
       .multiplyScalar(o.speed ?? 800);
     p.damage = o.damage ?? 30;
     p.penetration = o.penetration ?? 1;
-    p.dragK = o.dragK ?? 0.3;
+    p.dragK = o.dragK ?? 0.0012;
     p.maxRange = o.maxRange ?? 400;
     p.travelled = 0;
     p.age = 0;
@@ -162,12 +162,12 @@ export class ProjectileSim {
     for (let i = this.live.length - 1; i >= 0; i--) {
       const p = this.live[i];
       p.prev.copy(p.pos);
-      // gravity + a linear drag term (good enough over game distances)
+      // gravity + quadratic drag: dv/ds = -k * v => exact exp(-k * ds) over the step
       p.vel.y += GRAVITY * h;
-      const decay = Math.max(0, 1 - p.dragK * h);
-      p.vel.multiplyScalar(decay);
+      const dragDecay = Math.exp(-p.dragK * p.vel.length() * h);
+      p.vel.multiplyScalar(dragDecay);
       // Match buildDef's sqrt(energy * TKO) damage scaling: v^1.5.
-      p.damage *= decay * Math.sqrt(decay);
+      p.damage *= dragDecay * Math.sqrt(dragDecay);
       p.age += h;
       let timeLeft = Math.max(0, h - p.materialTime);
       p.materialTime = Math.max(0, p.materialTime - h);
@@ -236,7 +236,7 @@ export class ProjectileSim {
             p.materialTime = Math.max(0, -timeLeft);
             p.pos.copy(next.position);
             p.travelled = next.travelled;
-            p.vel.copy(next.dir).multiplyScalar(speed * Math.sqrt(next.damage / p.damage));
+            p.vel.copy(next.dir).multiplyScalar(next.speed);
             p.damage = next.damage;
             p.penetration = next.penetration;
             this._flushPending(p);

@@ -48,8 +48,14 @@ export interface WeaponDef {
   spreadHip?: number;
   spreadAds: number;
   /** Projectile (a shotgun's whole payload) and powder charge masses (kg), bore/pellet
-   * diameter (m), and powder gas exit speed (m/s) when vented at the muzzle. */
-  cartridge: { projectile: number; charge: number; diameter: number; gasSpeed: number };
+   * diameter (m), aerodynamic drag coefficient (`cd`), and powder gas exit speed (m/s). */
+  cartridge: {
+    projectile: number;
+    charge: number;
+    diameter: number;
+    cd: number;
+    gasSpeed: number;
+  };
   /** Bore axis above the pivot the recoil turns the gun about (m), measured on the model:
    * to the butt plate's centre on a shouldered gun; on a pistol, aimed at eye level, to the
    * arm rig's shoulder joints. */
@@ -126,7 +132,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     muzzleVelocity: 305,
     maxRange: 260,
     spreadAds: 0.2,
-    cartridge: { projectile: 0.01426, charge: 0.00062, diameter: 0.00762, gasSpeed: 460 }, // .300 BLK 220 gr subsonic (kg, m, m/s)
+    cartridge: { projectile: 0.01426, charge: 0.00062, diameter: 0.00762, cd: 0.22, gasSpeed: 460 }, // .300 BLK 220 gr subsonic (kg, m, Cd, m/s)
     boreHeight: 0.033, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.326, // measured: axial hand_R to hand_L (m)
     foregripSpan: 0.435, // measured: axial hand_R to MOUNT_foregrip (m)
@@ -169,7 +175,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     maxRange: 420,
     /* --- accuracy (degrees) --- */
     spreadAds: 0.24,
-    cartridge: { projectile: 0.004, charge: 0.00168, diameter: 0.00556, gasSpeed: 1320 }, // 5.56 M855 (kg, m, m/s)
+    cartridge: { projectile: 0.004, charge: 0.00168, diameter: 0.00556, cd: 0.32, gasSpeed: 1320 }, // 5.56 M855 (kg, m, Cd, m/s)
     boreHeight: 0.047, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.312, // measured: axial hand_R to hand_L (m)
     foregripSpan: 0.369, // measured: axial hand_R to MOUNT_foregrip (m)
@@ -216,14 +222,11 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     caliber: '9x19',
     rpm: 950,
     modes: ['auto', 'semi'],
-    burstCount: 2,
-    burstRpm: 1100,
-    burstDelay: 0.14,
     magSize: 30,
     muzzleVelocity: 400,
     maxRange: 240,
     spreadAds: 0.4,
-    cartridge: { projectile: 0.008, charge: 0.00042, diameter: 0.009, gasSpeed: 600 }, // 9 mm +P 124 gr (kg, m, m/s)
+    cartridge: { projectile: 0.008, charge: 0.00042, diameter: 0.009, cd: 0.36, gasSpeed: 600 }, // 9 mm +P 124 gr (kg, m, Cd, m/s)
     boreHeight: 0.035, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.275, // measured: axial hand_R to hand_L (m)
     foregripSpan: 0.417, // measured: axial hand_R to MOUNT_foregrip (m)
@@ -268,7 +271,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     muzzleVelocity: 780,
     maxRange: 520,
     spreadAds: 0.34,
-    cartridge: { projectile: 0.0095, charge: 0.003, diameter: 0.00762, gasSpeed: 1250 }, // 7.62 M80 (kg, m, m/s)
+    cartridge: { projectile: 0.0095, charge: 0.003, diameter: 0.00762, cd: 0.3, gasSpeed: 1250 }, // 7.62 M80 (kg, m, Cd, m/s)
     boreHeight: 0.044, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.401, // measured: axial hand_R to hand_L (m)
     foregripSpan: 0.496, // measured: axial hand_R to MOUNT_foregrip (m)
@@ -316,7 +319,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     muzzleVelocity: 360,
     maxRange: 180,
     spreadAds: 0.5,
-    cartridge: { projectile: 0.008, charge: 0.00036, diameter: 0.009, gasSpeed: 540 }, // 9 mm 124 gr (kg, m, m/s)
+    cartridge: { projectile: 0.008, charge: 0.00036, diameter: 0.009, cd: 0.36, gasSpeed: 540 }, // 9 mm 124 gr (kg, m, Cd, m/s)
     boreHeight: 0.19, // measured: bore axis 1.7 cm under the sights, the shoulders 21 cm below the eye (m)
     handSpan: 0.015, // measured: axial hand_R to hand_L (m)
     slotBack: { rail: 0.05 }, // measured: back from SOCKET_muzzle (m)
@@ -359,7 +362,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     maxRange: 90,
     spreadHip: 1.2,
     spreadAds: 0.32,
-    cartridge: { projectile: 0.031, charge: 0.0018, diameter: 0.00838, gasSpeed: 1220 }, // 12 ga: eight 00 pellets and the wad (kg, m, m/s)
+    cartridge: { projectile: 0.031, charge: 0.0018, diameter: 0.00838, cd: 0.65, gasSpeed: 800 }, // 12 ga: eight 00 pellets and the wad (kg, m, Cd, m/s)
     boreHeight: 0.114, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.455, // measured: axial hand_R to hand_L (m)
     foregripSpan: 0.463, // measured: axial hand_R to MOUNT_foregrip (m)
@@ -405,7 +408,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     muzzleVelocity: 880,
     maxRange: 900,
     spreadAds: 0.06,
-    cartridge: { projectile: 0.0162, charge: 0.00583, diameter: 0.0086, gasSpeed: 1320 }, // .338 LM 250 gr (kg, m, m/s)
+    cartridge: { projectile: 0.0162, charge: 0.00583, diameter: 0.0086, cd: 0.27, gasSpeed: 1320 }, // .338 LM 250 gr (kg, m, Cd, m/s)
     boreHeight: 0.08, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.311, // measured: axial hand_R to hand_L (m)
     foregripSpan: 0.5, // measured: axial hand_R to MOUNT_foregrip (m)
@@ -477,5 +480,4 @@ export const SPREAD_MODS = {
   walking: 1.15,
   sprinting: 2.2,
   airborne: 2.0,
-  hipfire: 1,
 };

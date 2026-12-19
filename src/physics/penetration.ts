@@ -44,6 +44,7 @@ interface TraceSegment {
 interface FlightContinuation {
   position: THREE.Vector3;
   dir: THREE.Vector3;
+  speed: number;
   travelled: number;
   damage: number;
   penetration: number;
@@ -121,6 +122,7 @@ export class Ballistics {
   _continuation: FlightContinuation = {
     position: new THREE.Vector3(),
     dir: new THREE.Vector3(),
+    speed: 0,
     travelled: 0,
     damage: 0,
     penetration: 0,
@@ -253,11 +255,11 @@ export class Ballistics {
       const segStartDamage = damage;
       const segDist = hit.hit ? hit.distance : remaining;
       if (dragK > 0 && speed > 0) {
-        const nextSpeed = Math.max(0, speed - dragK * segDist);
-        const ratio = nextSpeed / speed;
+        // Quadratic drag (dv/ds = -dragK * v) gives exact exponential decay over distance.
+        const decay = Math.exp(-dragK * segDist);
+        speed *= decay;
         // Match buildDef's sqrt(energy * TKO) damage scaling: v^1.5.
-        damage *= ratio * Math.sqrt(ratio);
-        speed = nextSpeed;
+        damage *= decay * Math.sqrt(decay);
       }
       this._recordPath(segment.from, segment.to, travelled, segStartDamage, damage);
       result.end.copy(hit.point);
@@ -312,8 +314,9 @@ export class Ballistics {
       const entryDamage = damage,
         entryDistance = travelled;
       const energyFactor = Math.max(0.05, 1 - props.energyLoss * fraction);
-      damage *= energyFactor;
-      speed *= Math.sqrt(energyFactor);
+      const speedRatio = Math.sqrt(energyFactor);
+      speed *= speedRatio;
+      damage *= speedRatio * Math.sqrt(speedRatio);
       power *= Math.max(0, 1 - fraction);
       travelled += thick.distance;
       remaining -= thick.distance;
@@ -366,6 +369,7 @@ export class Ballistics {
         const next = this._continuation;
         next.position.set(ox, oy, oz);
         next.dir.set(dx, dy, dz);
+        next.speed = speed;
         next.travelled = travelled;
         next.damage = damage;
         next.penetration = power;

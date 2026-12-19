@@ -45,7 +45,7 @@ export const COMBAT = {
   damage: 17,
   penetration: 0.9,
   maxRange: 200,
-  dragK: 0.28,
+  dragK: 0.00119,
   muzzleVelocity: 800,
   /** 1-sigma radians: ~0.32 m at 10 m, ~0.80 m at 25 m, ~1.6 m at 50 m. */
   spread: 0.032,

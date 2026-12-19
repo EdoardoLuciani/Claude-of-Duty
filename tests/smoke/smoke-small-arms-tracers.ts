@@ -125,7 +125,7 @@ function take<K extends EngineEventName>(type: K): { got: EngineEventMap[K][]; o
     speed: 880,
     damage: 33,
     penetration: 1.0,
-    dragK: 0.28,
+    dragK: 0.00119,
     maxRange: 420,
     weapon: WEAPON_DEFS.rifle,
     tracer: false,

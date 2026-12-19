@@ -27,8 +27,6 @@ export class CameraRig {
   dip: Spring;
   step: Spring;
   punch: Spring;
-  fireVibeDuration: number;
-  fireVibeAdsScale: number;
   baseFov: number;
   fov: number;
   // ---- smoothed stance -------------------------------------------------
@@ -82,9 +80,6 @@ export class CameraRig {
     // Sightline recoil lives in movement.pitch/yaw; only transients live here.
     this.punch = new Spring(C.recoil.punchFreq, C.recoil.punchDamping, 0);
 
-    this.fireVibeDuration = C.fireVibe.duration;
-    this.fireVibeAdsScale = C.fireVibe.adsScale;
-
     // ---- fov -------------------------------------------------------------
     this.baseFov = ctx.config.fov;
     this.fov = this.baseFov;
@@ -124,12 +119,9 @@ export class CameraRig {
   }
 
   /** Refresh envelope to 1. Overlapping shots do not stack; phase keeps running. */
-  addFireVibe(amplitude = 1, duration?: number, adsScale?: number): void {
+  addFireVibe(amplitude = 1): void {
     if (!(amplitude > 0)) return;
-    const F = CAMERA.fireVibe;
     this.fireVibeAmp = amplitude;
-    this.fireVibeDuration = duration !== undefined && duration > 0 ? duration : F.duration;
-    this.fireVibeAdsScale = adsScale ?? F.adsScale;
     this.fireVibe = 1;
   }
 
@@ -223,7 +215,7 @@ export class CameraRig {
     this.shakeTime += dt * S.freq;
     // Decay here so pause (dt = 0) freezes; not composed into this.rotation.
     if (this.fireVibe > 0 && dt > 0) {
-      this.fireVibe = Math.max(0, this.fireVibe - dt / Math.max(1e-4, this.fireVibeDuration));
+      this.fireVibe = Math.max(0, this.fireVibe - dt / Math.max(1e-4, C.fireVibe.duration));
     }
     this.fireVibeTime += dt * C.fireVibe.freq;
     let shakePitch = 0,
@@ -372,7 +364,7 @@ export class CameraRig {
     const intensity = clamp01(this.ctx.config.firingShake);
     const e = this.fireVibe;
     if (e <= 1e-4 || intensity <= 1e-4) return;
-    let atten = lerp(1, this.fireVibeAdsScale, ads);
+    let atten = lerp(1, F.adsScale, ads);
     const fovScale = adsFovScale ?? this.ctx.config.adsFovScale;
     if (ads > 0 && fovScale < 0.5) {
       atten *= lerp(1, F.opticScale, ads * clamp01((0.62 - fovScale) / 0.37));
