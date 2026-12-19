@@ -155,10 +155,22 @@ class SnapshotWorld extends StaticWorld {
 }
 
 /** Rebuild a query-only world from a snapshot; its traversal scratch is the caller's own. */
-export function restoreSnapshot({ stackSize, ...data }: QuerySnapshot): StaticWorld {
+export function restoreSnapshot(snapshot: QuerySnapshot): StaticWorld {
   const world = new SnapshotWorld();
-  Object.assign(world, data);
-  world._stackNode = new Int32Array(stackSize);
-  world._stackT = new Float32Array(stackSize);
+  world.version = snapshot.version;
+  world.dirty = snapshot.dirty;
+  world.nodeCount = snapshot.nodeCount;
+  world.triCount = snapshot.triCount;
+  world.pos = snapshot.pos;
+  world.nrm = snapshot.nrm;
+  world.surface = snapshot.surface;
+  world.mask = snapshot.mask;
+  world.object = snapshot.object;
+  world.triIndex = snapshot.triIndex;
+  world.nodeBounds = snapshot.nodeBounds;
+  world.nodeMeta = snapshot.nodeMeta;
+  world.triBounds = snapshot.triBounds;
+  world._stackNode = new Int32Array(snapshot.stackSize);
+  world._stackT = new Float32Array(snapshot.stackSize);
   return world;
 }

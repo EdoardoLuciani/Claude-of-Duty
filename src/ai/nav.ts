@@ -164,13 +164,11 @@ export class SurfaceNav {
         bake.meta
       );
       nav.coverPoints = bake.points;
-      Object.assign(nav.stats, {
-        decodeMs: decoded - start,
-        initMs: ready - decoded,
-        importMs: performance.now() - ready,
-        wasmBytes: Raw.Module.HEAPU8.byteLength,
-        payloadBytes: bake.nav.byteLength,
-      });
+      nav.stats.decodeMs = decoded - start;
+      nav.stats.initMs = ready - decoded;
+      nav.stats.importMs = performance.now() - ready;
+      nav.stats.wasmBytes = Raw.Module.HEAPU8.byteLength;
+      nav.stats.payloadBytes = bake.nav.byteLength;
       return nav;
     } catch (error) {
       navMesh.destroy();

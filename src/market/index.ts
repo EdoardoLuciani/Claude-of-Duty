@@ -314,7 +314,12 @@ export class MarketSystem {
 
   setBuild(config: unknown): boolean {
     if (!this.open || !this._pending || !isAttachmentConfig(config, this._pending.id)) return false;
-    this._pending.config = Object.freeze({ ...config });
+    this._pending.config = Object.freeze({
+      optic: config.optic,
+      muzzle: config.muzzle,
+      rail: config.rail,
+      foregrip: config.foregrip,
+    });
     return true;
   }
 
