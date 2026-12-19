@@ -56,7 +56,8 @@ export interface WeaponDef {
   spreadDecay: number;
   /** Projectile (a shotgun's whole payload) and powder charge masses (kg). */
   cartridge: { projectile: number; charge: number };
-  /** Bore axis above the pivot the recoil turns the gun about (m). */
+  /** Bore axis above the pivot the recoil turns the gun about (m), measured on the model:
+   * to the butt plate's centre on a shouldered gun, to the hand's wrist joint on a pistol. */
   boreHeight: number;
   /** Unshouldered guns turn about the wrist; the rest about the shoulder pocket. */
   hold?: 'wrist';
@@ -137,7 +138,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadMax: 3.2,
     spreadDecay: 3.8,
     cartridge: { projectile: 0.01426, charge: 0.00062 }, // .300 BLK 220 gr subsonic (kg)
-    boreHeight: 0.03, // bore axis above the shoulder pocket (m)
+    boreHeight: 0.033, // measured: bore axis above the butt plate's centre (m)
     fireVibe: { amp: 0.82, duration: 0.055, adsScale: 0.38 },
     adsTime: 0.26,
     viewFov: 0.86,
@@ -188,7 +189,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadMax: 3.4,
     spreadDecay: 3.6,
     cartridge: { projectile: 0.004, charge: 0.00168 }, // 5.56 M855 (kg)
-    boreHeight: 0.03, // bore axis above the shoulder pocket (m)
+    boreHeight: 0.047, // measured: bore axis above the butt plate's centre (m)
     fireVibe: { amp: 1, duration: 0.062, adsScale: 0.42 },
     /* --- handling (seconds) --- */
     adsTime: 0.22,
@@ -250,7 +251,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadMax: 3.9,
     spreadDecay: 4.4,
     cartridge: { projectile: 0.008, charge: 0.00036 }, // 9 mm 124 gr (kg)
-    boreHeight: 0.03, // bore axis above the shoulder pocket (m)
+    boreHeight: 0.035, // measured: bore axis above the butt plate's centre (m)
     fireVibe: { amp: 0.72, duration: 0.048, adsScale: 0.4 },
     adsTime: 0.185,
     viewFov: 0.7, // Open irons, matching the rifle iron-sight weapon FOV.
@@ -304,7 +305,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadDecay: 3.2,
     // Uniform pitch produces a deterministic ~6 deg/s climb with no taper.
     cartridge: { projectile: 0.0095, charge: 0.003 }, // 7.62 M80 (kg)
-    boreHeight: 0.035, // bore axis above the shoulder pocket (m)
+    boreHeight: 0.044, // measured: bore axis above the butt plate's centre (m)
     fireVibe: { amp: 0.88, duration: 0.058, adsScale: 0.4 },
     adsTime: 0.32,
     viewFov: 0.7, // Open rear aperture and readable front post, without optic zoom.
@@ -360,7 +361,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadMax: 4.6,
     spreadDecay: 5.2,
     cartridge: { projectile: 0.008, charge: 0.00036 }, // 9 mm 124 gr (kg)
-    boreHeight: 0.07, // bore axis above the wrist (m)
+    boreHeight: 0.074, // measured: bore axis above the wrist (m)
     hold: 'wrist',
     fireVibe: { amp: 1.12, duration: 0.07, adsScale: 0.5 },
     adsTime: 0.16,
@@ -413,7 +414,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadMax: 2.1,
     spreadDecay: 6.5,
     cartridge: { projectile: 0.031, charge: 0.0018 }, // 12 ga: eight 00 pellets and the wad (kg)
-    boreHeight: 0.05, // bore axis above the shoulder pocket (m)
+    boreHeight: 0.114, // measured: bore axis above the butt plate's centre (m)
     fireVibe: { amp: 1.4, duration: 0.078, adsScale: 0.55 },
     adsTime: 0.2,
     viewFov: 0.72, // Modest ghost-ring enlargement; a closer eye worsens the prototype wrist.
@@ -467,7 +468,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadMax: 4.6,
     spreadDecay: 2.1,
     cartridge: { projectile: 0.0162, charge: 0.00583 }, // .338 LM 250 gr (kg)
-    boreHeight: 0.03, // bore axis above the shoulder pocket (m)
+    boreHeight: 0.08, // measured: bore axis above the butt plate's centre (m)
     fireVibe: { amp: 0.82, duration: 0.07, adsScale: 0.2 },
     adsTime: 0.42,
     viewFov: 0.72,

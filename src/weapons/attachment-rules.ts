@@ -199,8 +199,8 @@ const ADS_MOTION = 0.6;
 /** Powder gas leaves the muzzle at about this multiple of the projectile's speed. */
 const GAS_SPEED = 1.5;
 /** Muzzle rise per unit of angular impulse over the root of the hold's inertia: one
- * calibration, fitted so the bare M4 keeps its aimed climb (the P320 fits the same value). */
-const RISE_GAIN = 0.177;
+ * calibration, fitted so the bare M4 keeps its aimed climb. */
+const RISE_GAIN = 0.113;
 /** How hard the hold turns the gun back (N m/rad): the shoulder pocket and body behind a
  * stock, or the wrists behind a pistol. Fitted to the M4's and P320's return. */
 const HOLD_STIFFNESS = { shoulder: 1850, wrist: 3700 } as const;
