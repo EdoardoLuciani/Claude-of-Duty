@@ -448,18 +448,16 @@ export const STANCE_BRACE = { stand: 1, crouch: 0.88, prone: 0.7 } as const;
 
 /** How each shot's recoil reaches the aim, the same for every gun. A hold's control splits
  * each shot's momentum between linear shove (`controlShouldered` at ADS, `controlUnshouldered`
- * at hip) and uncontrolled pitch torque, modulated by stance brace and airborne looseness;
- * shove past `maxTravel* / brace` (m) spills into torque. All recoil stays on the weapon rig
- * (keeping the camera steady while ADS shots follow the bore). Rise varies by `jitter` shot
- * to shot, and swings sideways by `side` of itself around a right-handed `bias`; the gun
- * rolls with that swing, `rollShare` times as far. `punch` is the camera's shove per m/s
- * of push, `maxTravelRate` (m/s) and `maxRotRate` (rad/s) cap how fast the viewmodel pool
- * drains each shot, and `restabilize` scales each axis's exponential return rate (1/s per Hz). */
+ * at hip) and uncontrolled pitch torque, modulated by stance brace and airborne looseness.
+ * All recoil stays on the weapon rig (keeping the camera steady while shots follow the bore).
+ * Rise varies by `jitter` shot to shot, and swings sideways by `side` of itself around a
+ * right-handed `bias`; the gun rolls with that swing, `rollShare` times as far. `punch` is
+ * the camera's shove per m/s of push, `maxTravelRate` (m/s) and `maxRotRate` (rad/s) cap how
+ * fast the viewmodel pool drains each shot, and `restabilize` scales each axis's exponential
+ * return rate (1/s per Hz). */
 export const RECOIL = {
   controlShouldered: 0.62,
   controlUnshouldered: 0.42,
-  maxTravelShouldered: 0.016,
-  maxTravelUnshouldered: 0.012,
   airborne: 1.25,
   jitter: 0.03,
   bias: 0.12,

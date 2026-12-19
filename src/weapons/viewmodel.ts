@@ -1071,11 +1071,6 @@ export class Viewmodel {
     this.recoilPoolRot.set(0, 0, 0);
   }
 
-  /** Current rearward travel (m), including travel still queued in the pool. */
-  get recoilTravel(): number {
-    return this.recoilPosZ + this.recoilPoolZ;
-  }
-
   /**
    * Per-shot viewmodel kick: `rise`, `yaw` and `roll` (radians) and rearward `travel` (m).
    * Both queue into rate-limited pools that add straight onto the current recoil offset while

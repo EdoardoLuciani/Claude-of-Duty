@@ -29,7 +29,7 @@ import { AiSystem } from '../../src/ai/index.ts';
 import { ATTACHMENT_OFFERS } from '../../src/market/attachments.ts';
 import { MarketSystem } from '../../src/market/index.ts';
 import { Health } from '../../src/player/health.ts';
-import { RECOIL, WEAPON_DEFS, WEAPON_IDS, PRIMARY_IDS } from '../../src/weapons/defs.ts';
+import { WEAPON_DEFS, WEAPON_IDS, PRIMARY_IDS } from '../../src/weapons/defs.ts';
 import type { WeaponId } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { createTestContext } from '../lib/context.ts';
@@ -576,17 +576,10 @@ assert(
     buildDef('mcx', brake).fireVibeAmp / buildDef('mcx', BASE_ATTACHMENTS).fireVibeAmp < 1.15,
   'blast shake scales with muzzle gas energy and muzzle device'
 );
-// Overflowing linear travel converts straight into extra muzzle rise while keeping shoulder push.
 const coldShot = { push: 0, travel: 0, rise: 0 };
-const hotShot = { push: 0, travel: 0, rise: 0 };
-resolveShotRecoil(rifleBase.recoil, 1, 0, coldShot);
-resolveShotRecoil(rifleBase.recoil, 1, RECOIL.maxTravelShouldered, hotShot);
-assert(
-  hotShot.travel === 0 && hotShot.push === coldShot.push && hotShot.rise > coldShot.rise,
-  'travel cap spills to rise while preserving linear shove'
-);
+resolveShotRecoil(rifleBase.recoil, 1, coldShot);
 const proneShot = { push: 0, travel: 0, rise: 0 };
-resolveShotRecoil(rifleBase.recoil, 1, 0, proneShot, 0.7);
+resolveShotRecoil(rifleBase.recoil, 1, proneShot, 0.7);
 assert(
   proneShot.push > coldShot.push && proneShot.rise < coldShot.rise,
   'bracing shifts momentum from pitch into linear hold'

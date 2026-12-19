@@ -1053,19 +1053,12 @@ export class WeaponSystem {
     // ---- feedback ----
     // The shot's conserved momentum splits between rearward shove and pitch torque based
     // on the hold's control (shouldered vs hip, shaped by stance brace and airborne
-    // looseness, floored by hand spacing); shove past the braced travel limit spills into
-    // torque. All recoil stays on the weapon rig while the camera takes only the brief punch.
+    // looseness). All recoil stays on the weapon rig while the camera takes only the brief punch.
     const recoil = def.recoil;
     const p = this.player;
     let brace = STANCE_BRACE[p?.stance ?? 'stand'];
     if (this._state.airborne) brace *= RECOIL.airborne;
-    resolveShotRecoil(
-      recoil,
-      this.adsProgress,
-      this.viewmodel.recoilTravel,
-      this._shotRecoil,
-      brace
-    );
+    resolveShotRecoil(recoil, this.adsProgress, this._shotRecoil, brace);
     const rise = this._shotRecoil.rise * (1 + RECOIL.jitter * this.rng.signed());
     // Negative swing drifts right; the twist follows the swing, so a straight shot barely rolls.
     const swing = rise * (RECOIL.side * this.rng.signed() - RECOIL.bias);

@@ -229,16 +229,13 @@ const BLAST_REF_ENERGY = blastEnergy(REF);
 /** Judged: blast a brake vents sideways reaches the eye this much harder than the forward jet. */
 const PORT_BLAST = 1.5;
 /** Support-hand leverage scales with axial distance between the hands (m): wider spacing
- * absorbs more pitch torque, adds rotational and translational return speed, and raises the
- * minimum share of recoil controlled linearly. */
+ * absorbs more pitch torque and adds rotational return speed. */
 const HAND_TORQUE_BASE = 0.65;
 const mapRange = (v: number, a: number, b: number, lo: number, hi: number): number =>
   lo + clamp01((v - a) / (b - a)) * (hi - lo);
 const handTorqueKeep = (span: number, gripStrength: number): number =>
   1 - mapRange(span, 0.05, 0.5, 0.35, 0.75) * HAND_TORQUE_BASE * gripStrength;
 const handRotSettle = (span: number): number => 1 + 0.35 * mapRange(span, 0.02, 0.7, 0, 1);
-const handPushSettle = (span: number): number => 1 + 0.25 * mapRange(span, 0.02, 0.4, 0, 1);
-const handControlFloor = (span: number): number => mapRange(span, 0.02, 0.5, 0.05, 0.3);
 const REF_HAND_TORQUE = handTorqueKeep(REF.handSpan, 1);
 
 /** What a part does beyond its mass and hand spacing. `gas` scales the vented powder gas
@@ -278,11 +275,11 @@ const EFFECTS: Partial<Record<AttachmentId, PartEffect>> = {
   afg2: { push: 0.85, rotSettle: 1.15, pushSettle: 1.15 },
 };
 
-/** A build's recoil, from its cartridge, mass and hold. `rise` and `push` are the cold
- * (0 prior travel) aimed per-shot values before stance; `impulse`, `portTorque`, `boreHeight`,
- * `pushScale`, `riseScale` and `controlFloor` drive the per-shot control split and shoulder
- * travel overflow at fire time. `energy` is free recoil energy (J); `freq` and `pushFreq`
- * are the hold's rotational and translational return rates (Hz). */
+/** A build's recoil, from its cartridge, mass and hold. `rise` and `push` are the aimed
+ * per-shot values before stance; `impulse`, `portTorque`, `boreHeight`, `pushScale` and
+ * `riseScale` drive the per-shot control split at fire time. `energy` is free recoil
+ * energy (J); `freq` and `pushFreq` are the hold's rotational and translational return
+ * rates (Hz). */
 interface Recoil {
   rise: number;
   sideways: number;
@@ -296,7 +293,6 @@ interface Recoil {
   boreHeight: number;
   pushScale: number;
   riseScale: number;
-  controlFloor: number;
 }
 
 export interface ShotRecoil {
@@ -306,31 +302,22 @@ export interface ShotRecoil {
 }
 
 /** Split one shot's conserved momentum budget into linear push (m/s), rearward travel (m)
- * and pitch rise (rad), routing stance/airborne `brace` through control and travel capacity
- * so braced holds absorb more linearly and excess rearward travel spills into rotational
- * torque. Writes into `out` to avoid per-shot allocations. */
+ * and pitch rise (rad), routing stance/airborne `brace` through control so braced holds
+ * absorb more linearly. Writes into `out` to avoid per-shot allocations. */
 export function resolveShotRecoil(
   r: Recoil,
   ads: number,
-  currentTravel: number,
   out: ShotRecoil,
   brace: number = 1
 ): void {
   const baseControl = lerp(RECOIL.controlUnshouldered, RECOIL.controlShouldered, ads);
-  const control = Math.max(r.controlFloor, 1 - clamp01((1 - baseControl) * brace));
-  const maxTravel = lerp(RECOIL.maxTravelUnshouldered, RECOIL.maxTravelShouldered, ads) / brace;
+  const control = 1 - clamp01((1 - baseControl) * brace);
   const pLinear = r.impulse * control;
   const pRotate = r.impulse * (1 - control);
-  const wantPush = pLinear * r.pushScale;
+  out.push = pLinear * r.pushScale;
   // Critically damped linear shove peaks at v / (e * omega).
-  const wantDist = wantPush / (Math.E * TAU * r.pushFreq);
-  const room = Math.max(0, maxTravel - currentTravel);
-  const appliedDist = Math.min(wantDist, room);
-  const overflow = wantDist > 0 ? (wantDist - appliedDist) / wantDist : 0;
-  out.push = wantPush;
-  out.travel = appliedDist;
-  out.rise =
-    Math.max(0, (pRotate + pLinear * overflow) * r.boreHeight - r.portTorque) * r.riseScale;
+  out.travel = out.push / (Math.E * TAU * r.pushFreq);
+  out.rise = Math.max(0, pRotate * r.boreHeight - r.portTorque) * r.riseScale;
 }
 
 /** Private runtime definition. Undefined ADS scales defer to the player's iron-sight settings.
@@ -464,19 +451,15 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     push: 0,
     energy: (impulse * impulse) / (2 * mass),
     freq: (ROT_RECOVERY / Math.sqrt(inertia)) * handRotSettle(span) * shape.rotSettle,
-    pushFreq:
-      (Math.sqrt(PUSH_STIFFNESS / (mass + HOLD_MASS)) / TAU) *
-      handPushSettle(span) *
-      shape.pushSettle,
+    pushFreq: (Math.sqrt(PUSH_STIFFNESS / (mass + HOLD_MASS)) / TAU) * shape.pushSettle,
     impulse,
     portTorque,
     boreHeight: base.boreHeight,
     pushScale: shape.push / (mass + HOLD_MASS),
     riseScale: (RISE_SCALE * torqueKeep) / Math.sqrt(inertia),
-    controlFloor: handControlFloor(span),
   };
   const cold: ShotRecoil = { push: 0, travel: 0, rise: 0 };
-  resolveShotRecoil(recoil, 1, 0, cold);
+  resolveShotRecoil(recoil, 1, cold);
   recoil.push = cold.push;
   recoil.rise = cold.rise;
   return {
