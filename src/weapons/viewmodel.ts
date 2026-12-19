@@ -439,7 +439,7 @@ export class Viewmodel {
   recRot: Spring3 = new Spring3();
   settle: Spring3 = new Spring3(2.05, 0.77);
   sprintT: number = 0;
-  /** Smoothed `ViewState.hold`: stance/movement steps would otherwise snap the sway. */
+  /** Smoothed `ViewState.steadiness`: stance/movement steps would otherwise snap the sway. */
   steadiness: number = 1;
 
   constructor(ctx: ViewmodelContext, mats: ReticleMaterials) {
@@ -1198,7 +1198,7 @@ export class Viewmodel {
     // Coming down out of the sprint carry and back up into it is the same swing.
     this.sprintT = damp(this.sprintT, sprintTarget, 9 * def.swingRate, dt);
     this.lowReadyT = damp(this.lowReadyT, s.lowReady ? 1 : 0, 8, dt);
-    this.steadiness = damp(this.steadiness, s.hold, 6, dt);
+    this.steadiness = damp(this.steadiness, s.steadiness, 6, dt);
 
     const hipP = def.hipPos;
     const hipR = def.hipRot;

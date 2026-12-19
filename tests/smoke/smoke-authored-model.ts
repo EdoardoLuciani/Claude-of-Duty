@@ -793,11 +793,9 @@ assert.throws(
     speed: 0,
     sprint: false,
     lowReady: false,
-    crouch: false,
     airborne: false,
     empty: false,
     steadiness: 1,
-    hold: 1,
   };
   viewmodel.update(0, hip);
   assert(viewmodel.armL.forePivot.scale.z < 1.2, 'M590 AFG-2 inspect stays within reach');

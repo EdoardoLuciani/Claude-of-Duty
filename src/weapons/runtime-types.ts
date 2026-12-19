@@ -95,16 +95,12 @@ export interface ViewState {
   sprint: boolean;
   lowReady: boolean;
   speed: number;
-  crouch: boolean;
   airborne: boolean;
   empty: boolean;
   magazineLoaded?: boolean;
   remainingRounds?: number;
-  /** Stance/movement factor on the spread cone. */
+  /** Stance/movement factor on sway. */
   steadiness: number;
-  /** Sway gain: steadiness with stance counted twice, since support steadies the hold more
-   * than it narrows the cone. */
-  hold: number;
 }
 export interface ViewPoseKey {
   t?: number;

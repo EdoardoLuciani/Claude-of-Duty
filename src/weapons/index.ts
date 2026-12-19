@@ -265,13 +265,11 @@ export class WeaponSystem {
     sprint: false,
     lowReady: false,
     speed: 0,
-    crouch: false,
     airborne: false,
     empty: false,
     magazineLoaded: true,
     remainingRounds: 0,
     steadiness: 1,
-    hold: 1,
   };
   // Preallocated HUD snapshot handed to `ui` (see getHudState).
   _hudState: WeaponHudState = {
@@ -1067,11 +1065,9 @@ export class WeaponSystem {
     // not random spread.
     const recoil = def.recoil;
     const p = this.player;
-    const stanceBrace = this._state.crouch
-      ? recoil.crouchScale
-      : p?.stance === 'prone'
-        ? PRONE_BRACE
-        : 1;
+    const stance = p?.stance;
+    const stanceBrace =
+      stance === 'crouch' ? recoil.crouchScale : stance === 'prone' ? PRONE_BRACE : 1;
     this.viewmodel.addRecoil(pitch, yaw, first, stanceBrace);
     if (p?.addRecoil) {
       let brace = lerp(1, recoil.adsScale, this.adsProgress) * stanceBrace;
@@ -1643,16 +1639,18 @@ export class WeaponSystem {
       : this.debugMode === 'ads';
     st.sprint = live ? player?.sprinting === true && this._sinceShot > 0.3 : false;
     st.speed = player?.horizontalSpeed ?? player?.speed ?? 0;
-    st.crouch = player?.stance === 'crouch';
     st.airborne = player?.airborne === true;
     st.lowReady = player?.state === 'mantle' || player?.mantling === true;
-    const stance = this._stanceSupport(player, st);
-    st.steadiness = stance * this._motionSteadiness(st);
-    st.hold = st.steadiness * stance;
+    // Support narrows the cone and steadies the hold, the hold doubly so.
+    const stance = player?.stance;
+    const support =
+      stance === 'crouch' ? SPREAD_MODS.crouch : stance === 'prone' ? SPREAD_MODS.prone : 1;
+    const cone = support * this._motionSteadiness(st);
+    st.steadiness = cone * support;
     this._syncAmmoState(s);
 
     // ---- spread recovery -------------------------------------------------
-    const rest = this._restSpread(def, st);
+    const rest = this._restSpread(def, st.sprint, cone);
     this._spread = Math.max(rest, this._spread - def.spreadDecay * dt * (1 + this.adsProgress));
     if (this._sinceShot > 0.6) this._shotIndex = 0;
 
@@ -1751,12 +1749,6 @@ export class WeaponSystem {
     }
   }
 
-  /** How much the stance supports the gun. */
-  _stanceSupport(player: EngineSystems['player'] | null, st: WeaponPoseState): number {
-    if (st.crouch) return SPREAD_MODS.crouch;
-    return player?.stance === 'prone' ? SPREAD_MODS.prone : 1;
-  }
-
   /** How much moving, standing still or being airborne unsettles the gun. */
   _motionSteadiness(st: WeaponPoseState): number {
     let k = 1;
@@ -1766,10 +1758,10 @@ export class WeaponSystem {
     return k;
   }
 
-  _restSpread(def: WeaponState['def'], st: WeaponPoseState): number {
-    const base =
-      lerp(def.spreadHip ?? def.spreadAds, def.spreadAds, this.adsProgress) * st.steadiness;
-    return st.sprint ? base * SPREAD_MODS.sprinting : base;
+  /** `cone` is the stance and movement factor on the cone. */
+  _restSpread(def: WeaponState['def'], sprint: boolean, cone: number): number {
+    const base = lerp(def.spreadHip ?? def.spreadAds, def.spreadAds, this.adsProgress) * cone;
+    return sprint ? base * SPREAD_MODS.sprinting : base;
   }
 
   private _emitPendingShots(vm: ViewModel): void {
@@ -1878,7 +1870,7 @@ export class WeaponSystem {
     // A fixed, non-zero noise phase: a settled but not artificially symmetric pose.
     vm.noiseT = 12.37;
     vm.debugFrozen = true;
-    vm.steadiness = this._state.hold;
+    vm.steadiness = this._state.steadiness;
     this._sinceShot = 10;
     this._debugFrame = 0;
 
