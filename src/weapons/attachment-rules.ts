@@ -195,10 +195,12 @@ const HOLD_INERTIA = 0.35;
 const HOLD_MASS = 8;
 /** Judged share of ADS time spent moving the gun; the rest is finding the sight picture. */
 const ADS_MOTION = 0.6;
-/** How hard the hold turns the gun back about the pivot (N m/rad), and stops its rearward
- * shove (N/m), fitted so the bare M4 returns at its authored frequency on both axes. */
-const HOLD_STIFFNESS = 1397.6;
-const PUSH_STIFFNESS = 13795;
+/** Representative human hold parameters (the same for every gun): shoulder-pocket linear
+ * stiffness against rearward shove (N/m), active rotational recovery rate (Hz at 1 kg m^2),
+ * and grip yield converting angular impulse to muzzle rise (rad / (N m s) at 1 kg m^2). */
+const PUSH_STIFFNESS = 14000;
+const ROT_RECOVERY = 6;
+const RISE_SCALE = 0.67;
 /** Reference bare M4 anchoring derived handling, penetration and blast shake. */
 const REF = WEAPON_DEFS.rifle;
 const REF_MASS = REF.mass;
@@ -226,12 +228,6 @@ function blastEnergy(def: WeaponDef): number {
 const BLAST_REF_ENERGY = blastEnergy(REF);
 /** Judged: blast a brake vents sideways reaches the eye this much harder than the forward jet. */
 const PORT_BLAST = 1.5;
-/** Travel-cap calibration converting rearward push speed over angular frequency to metres. */
-const PUSH_TRAVEL = 0.3658;
-/** A sprung hold peaks at torque / sqrt(stiffness x inertia); the body behind it gives far
- * more than one joint, so the muzzle climbs this many times that. One calibration for every
- * gun, fitted so the bare M4 keeps its aimed climb under the conserved control split. */
-const RISE_GAIN = 25.09;
 /** Support-hand leverage scales with axial distance between the hands (m): wider spacing
  * absorbs more pitch torque, adds rotational and translational return speed, and raises the
  * minimum share of recoil controlled linearly. */
@@ -326,7 +322,8 @@ export function resolveShotRecoil(
   const pLinear = r.impulse * control;
   const pRotate = r.impulse * (1 - control);
   const wantPush = pLinear * r.pushScale;
-  const wantDist = (wantPush * PUSH_TRAVEL) / (TAU * r.pushFreq);
+  // Critically damped linear shove peaks at v / (e * omega).
+  const wantDist = wantPush / (Math.E * TAU * r.pushFreq);
   const room = Math.max(0, maxTravel - currentTravel);
   const appliedDist = Math.min(wantDist, room);
   const overflow = wantDist > 0 ? (wantDist - appliedDist) / wantDist : 0;
@@ -466,7 +463,7 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     roll: shape.roll,
     push: 0,
     energy: (impulse * impulse) / (2 * mass),
-    freq: (Math.sqrt(HOLD_STIFFNESS / inertia) / TAU) * handRotSettle(span) * shape.rotSettle,
+    freq: (ROT_RECOVERY / Math.sqrt(inertia)) * handRotSettle(span) * shape.rotSettle,
     pushFreq:
       (Math.sqrt(PUSH_STIFFNESS / (mass + HOLD_MASS)) / TAU) *
       handPushSettle(span) *
@@ -475,7 +472,7 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     portTorque,
     boreHeight: base.boreHeight,
     pushScale: shape.push / (mass + HOLD_MASS),
-    riseScale: (RISE_GAIN * torqueKeep) / Math.sqrt(HOLD_STIFFNESS * inertia),
+    riseScale: (RISE_SCALE * torqueKeep) / Math.sqrt(inertia),
     controlFloor: handControlFloor(span),
   };
   const cold: ShotRecoil = { push: 0, travel: 0, rise: 0 };
