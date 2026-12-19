@@ -66,7 +66,6 @@ export interface WeaponDef {
   handSpan: number;
   /** Axial distance from `hand_R` to `MOUNT_foregrip` (m) when a foregrip can mount. */
   foregripSpan?: number;
-  fireVibe: { amp: number; duration: number; adsScale: number };
   adsTime: number;
   viewFov: number;
   hipPos: TuningVector;
@@ -146,7 +145,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     boreHeight: 0.033, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.326, // measured: axial hand_R to hand_L (m)
     foregripSpan: 0.435, // measured: axial hand_R to MOUNT_foregrip (m)
-    fireVibe: { amp: 0.82, duration: 0.055, adsScale: 0.38 },
     adsTime: 0.26,
     viewFov: 0.86,
     hipPos: [0.118, -0.192, -0.3],
@@ -199,7 +197,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     boreHeight: 0.047, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.312, // measured: axial hand_R to hand_L (m)
     foregripSpan: 0.369, // measured: axial hand_R to MOUNT_foregrip (m)
-    fireVibe: { amp: 1, duration: 0.062, adsScale: 0.42 },
     /* --- handling (seconds) --- */
     adsTime: 0.22,
     viewFov: 0.7, // 42° weapon FOV; keep the front post readable without extra world zoom.
@@ -263,7 +260,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     boreHeight: 0.035, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.275, // measured: axial hand_R to hand_L (m)
     foregripSpan: 0.417, // measured: axial hand_R to MOUNT_foregrip (m)
-    fireVibe: { amp: 0.72, duration: 0.048, adsScale: 0.4 },
     adsTime: 0.185,
     viewFov: 0.7, // Open irons, matching the rifle iron-sight weapon FOV.
     // Reactive hip pose; the base muzzle ends at its thread protector.
@@ -318,7 +314,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     boreHeight: 0.044, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.401, // measured: axial hand_R to hand_L (m)
     foregripSpan: 0.496, // measured: axial hand_R to MOUNT_foregrip (m)
-    fireVibe: { amp: 0.88, duration: 0.058, adsScale: 0.4 },
     adsTime: 0.32,
     viewFov: 0.7, // Open rear aperture and readable front post, without optic zoom.
     // Forward support grip clears the pouch; a less-bladed shoulder keeps
@@ -375,7 +370,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     cartridge: { projectile: 0.008, charge: 0.00036, gasSpeed: 540 }, // 9 mm 124 gr (kg, m/s)
     boreHeight: 0.19, // measured: bore axis 1.7 cm under the sights, the shoulders 21 cm below the eye (m)
     handSpan: 0.015, // measured: axial hand_R to hand_L (m)
-    fireVibe: { amp: 1.12, duration: 0.07, adsScale: 0.5 },
     adsTime: 0.16,
     viewFov: 0.7, // Larger irons without pulling a two-handed pistol back to the face.
     // Blender clips: magazine/contact beats live in the asset manifest.
@@ -429,7 +423,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     boreHeight: 0.114, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.455, // measured: axial hand_R to hand_L (m)
     foregripSpan: 0.463, // measured: axial hand_R to MOUNT_foregrip (m)
-    fireVibe: { amp: 1.4, duration: 0.078, adsScale: 0.55 },
     adsTime: 0.2,
     viewFov: 0.72, // Modest ghost-ring enlargement; a closer eye worsens the prototype wrist.
     action: 'pump',
@@ -485,7 +478,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     boreHeight: 0.08, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.311, // measured: axial hand_R to hand_L (m)
     foregripSpan: 0.5, // measured: axial hand_R to MOUNT_foregrip (m)
-    fireVibe: { amp: 0.82, duration: 0.07, adsScale: 0.2 },
     adsTime: 0.42,
     viewFov: 0.72,
     hipPos: [0.124, -0.2, -0.34],

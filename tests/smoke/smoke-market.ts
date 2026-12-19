@@ -543,10 +543,11 @@ assert(
   'upward brake ports scale with intercepted gas'
 );
 assert(
-  preview.fireVibe.amp > rifleBase.fireVibe.amp &&
-    buildDef('rifle', { ...BASE_ATTACHMENTS, muzzle: 'suppressor' }).fireVibe.amp <
-      rifleBase.fireVibe.amp,
-  'brake sharpens blast shake while suppressor softens it'
+  preview.fireVibeAmp > rifleBase.fireVibeAmp &&
+    buildDef('rifle', { ...BASE_ATTACHMENTS, muzzle: 'suppressor' }).fireVibeAmp <
+      rifleBase.fireVibeAmp &&
+    buildDef('sniper', BASE_ATTACHMENTS).fireVibeAmp > rifleBase.fireVibeAmp,
+  'blast shake scales with muzzle gas energy and muzzle device'
 );
 // Overflowing linear travel converts straight into extra muzzle rise.
 const coldShot = { push: 0, travel: 0, rise: 0 };

@@ -722,8 +722,8 @@ export class PlayerSystem {
   addTrauma(a: number): void {
     this.rig.addTrauma(a);
   }
-  addFireVibe(amplitude: number, duration: number, adsScale: number): void {
-    this.rig.addFireVibe(amplitude, duration, adsScale);
+  addFireVibe(amplitude: number): void {
+    this.rig.addFireVibe(amplitude);
   }
   applyFireVibe(anchor: THREE.Object3D): void {
     if (!this.controlEnabled) return;

@@ -1073,8 +1073,7 @@ export class WeaponSystem {
     const roll = Math.sign(yaw) * rise * recoil.roll * RECOIL.rollShare;
     this.viewmodel.addRecoil(rise, yaw, roll, this._shotRecoil.travel);
     p?.addPunch(this._shotRecoil.push * RECOIL.punch);
-    const vibe = def.fireVibe;
-    p?.addFireVibe(vibe.amp, vibe.duration, vibe.adsScale);
+    p?.addFireVibe(def.fireVibeAmp);
     this._spread = Math.min(def.spreadMax, this._spread + def.spreadPerShot);
     this._sinceShot = 0;
     this.stats.fired++;

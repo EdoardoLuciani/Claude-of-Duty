@@ -200,6 +200,8 @@ const ADS_MOTION = 0.6;
  * shove (N/m), fitted so the bare M4 returns at its authored frequency on both axes. */
 const HOLD_STIFFNESS = 1397.6;
 const PUSH_STIFFNESS = 13795;
+/** Reference muzzle gas energy (J, bare M4 5.56) where `fireVibeAmp` equals 1. */
+const BLAST_REF_ENERGY = 1464;
 /** Peak displacement factor converting rearward push speed over angular frequency to metres
  * (matches a 0.7-damped spring). */
 const PUSH_TRAVEL = 0.3658;
@@ -315,6 +317,7 @@ export function resolveShotRecoil(
  * `swingInertia` is the build's moment of inertia over the bare gun's (with the arms), and
  * `swingRate` how fast the build swings through a move relative to the bare gun. */
 export interface BuiltWeaponDef extends WeaponDef {
+  fireVibeAmp: number;
   muzzleGas: MuzzleGas;
   adsFovScale: number | undefined;
   adsSensScale: number | undefined;
@@ -390,7 +393,8 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   // Side-ported brakes vent intercepted gas toward the shooter, raising blast shake with the
   // gas share; trapped gas in a suppressor cuts it directly via `shape.blast`.
   const sideBlast = gasKind === 'ported' ? 1 + (1.5 * pGas * (1 - shape.gas)) / (pProj + pGas) : 1;
-  const blast = shape.blast * sideBlast;
+  const gasEnergy = 0.5 * cartridge.charge * cartridge.gasSpeed ** 2;
+  const fireVibeAmp = Math.sqrt(gasEnergy / BLAST_REF_ENERGY) * shape.blast * sideBlast;
   const recoil: Recoil = {
     rise: 0,
     sideways: shape.sideways,
@@ -416,7 +420,7 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   recoil.rise = cold.rise;
   return {
     ...base,
-    fireVibe: { ...base.fireVibe, amp: base.fireVibe.amp * blast },
+    fireVibeAmp,
     muzzleGas: gasKind,
     adsFovScale: optic?.adsFovScale,
     adsSensScale: optic?.adsSensScale,
