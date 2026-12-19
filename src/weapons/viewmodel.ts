@@ -1593,11 +1593,13 @@ export class Viewmodel {
   }
 
   /** Where a shot leaves, in world framing: along the bore through its screen point while
-   * the gun is drawn, at its true angle behind a scope. Sights never steer it. */
+   * the gun is drawn, at its true angle once the scope overlay shows (as its reticle does,
+   * even while the gun is still fading out). Sights never steer it. */
   aimDir(out: THREE.Vector3): THREE.Vector3 {
     this.boreDir(out);
     const w = this.active;
-    if (w && drawnInView(w.muzzleSocket)) viewRayToWorld(this.ctx.camera, this.ctx.viewCamera, out);
+    if (w && !this.scopeOverlay.visible && drawnInView(w.muzzleSocket))
+      viewRayToWorld(this.ctx.camera, this.ctx.viewCamera, out);
     return out;
   }
 
