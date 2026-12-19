@@ -1,5 +1,6 @@
 import { hasOwn, isRecord } from '../core/guards.ts';
 import { TAU, clamp01, lerp } from '../core/math.ts';
+import { SURFACE, SURFACE_PROPS } from '../physics/surfaces.ts';
 import { RECOIL, WEAPON_DEFS, type WeaponDef, type WeaponId } from './defs.ts';
 
 export const OPTIC_IDS = ['railway', 'acog', 'scope', 'exps3'] as const;
@@ -198,16 +199,18 @@ const ADS_MOTION = 0.6;
  * shove (N/m), fitted so the bare M4 returns at its authored frequency on both axes. */
 const HOLD_STIFFNESS = 1397.6;
 const PUSH_STIFFNESS = 13795;
-/** Reference bare M4 anchoring derived handling, ballistics and blast shake. */
+/** Reference bare M4 anchoring derived handling, penetration and blast shake. */
 const REF = WEAPON_DEFS.rifle;
 const REF_MASS = REF.mass;
 const REF_INERTIA = REF.mass * ((REF.length / 2) ** 2 + REF.length ** 2 / 12) + HOLD_INERTIA;
 const REF_ADS = 0.22;
-const REF_DAMAGE = 33;
 const REF_VELOCITY = REF.muzzleVelocity;
-const REF_ENERGY = 0.5 * REF.cartridge.projectile * REF_VELOCITY ** 2;
-const REF_TKO = REF.cartridge.projectile * REF_VELOCITY * REF.cartridge.diameter;
 const REF_SD = REF.cartridge.projectile / REF.cartridge.diameter ** 2;
+/** Damage scales directly with kinetic energy deposited in a 25 cm torso (50 dmg / kJ), using
+ * the shared flesh penetration depth. */
+const TORSO_DEPTH = 0.25;
+const FLESH_DEPTH = SURFACE_PROPS[SURFACE.flesh].penDepth;
+const DAMAGE_PER_J = 0.05;
 /** Sea-level air density (kg/m^3) for quadratic drag `k_q = (rho * Cd * A) / (2 * m)` (1/m). */
 const AIR_DENSITY = 1.225;
 /** Lead (kg/m^3): a shot pellet is a sphere of the cartridge's diameter. */
@@ -436,18 +439,20 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     ? (LEAD_DENSITY * Math.PI * cartridge.diameter ** 3) / 6
     : cartridge.projectile;
   const unitEnergy = 0.5 * unitMass * base.muzzleVelocity ** 2;
-  const unitTko = unitMass * base.muzzleVelocity * cartridge.diameter;
   const unitSd = unitMass / cartridge.diameter ** 2;
   const penetration = (base.muzzleVelocity / REF_VELOCITY) * (unitSd / REF_SD);
   const area = Math.PI * (cartridge.diameter / 2) ** 2;
   const dragK = (AIR_DENSITY * cartridge.cd * area) / (2 * unitMass);
-  const damage = Math.round(
-    REF_DAMAGE * Math.pow((unitEnergy / REF_ENERGY) * (unitTko / REF_TKO), 0.4)
-  );
+  // Kinetic energy dumped across a 25 cm torso (stopping rounds deposit 100%, over-penetrating
+  // rounds carry the exit velocity's kinetic energy out the back).
+  const torsoFraction = Math.min(1, TORSO_DEPTH / Math.max(1e-6, FLESH_DEPTH * penetration));
+  const depositedFraction = 1 - (1 - torsoFraction) ** 2;
+  const damage = Math.round(unitEnergy * depositedFraction * DAMAGE_PER_J);
   // Only the moving share of ADS time follows the build's swing; finding the sight does not.
   const adsTime = REF_ADS * shape.sightPickup * (1 + ADS_MOTION * (Math.sqrt(swingInertia) - 1));
   const torqueKeep = handTorqueKeep(span, shape.gripStrength);
-  const swayScale = Math.pow(swingInertia, 0.25) * (torqueKeep / REF_HAND_TORQUE);
+  const swayScale =
+    Math.pow(swingInertia, 0.25) * Math.sqrt(handTorqueKeep(span, 1) / REF_HAND_TORQUE);
   const bobScale = Math.pow(mass / REF_MASS, 0.25);
   const sideBlast =
     gasKind === 'ported'

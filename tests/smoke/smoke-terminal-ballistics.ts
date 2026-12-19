@@ -453,7 +453,7 @@ for (const obstruction of ['concrete', 'wood', 'range', 'axial-range', 'body', '
       'damage names the actual selected contact'
     );
     assert.ok(
-      f.damage[0].amount < 160 && f.damage[0].amount > 90,
+      f.damage[0].amount < 160 && f.damage[0].amount > 75,
       'energy spent before the head is retained'
     );
   } else {

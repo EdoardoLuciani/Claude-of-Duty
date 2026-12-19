@@ -130,7 +130,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     // Subsonic game load: more drop than the M4, not a reskinned 5.56.
     muzzleVelocity: 305,
     maxRange: 260,
-    spreadAds: 0.2,
+    spreadAds: 0.02,
     cartridge: { projectile: 0.01426, charge: 0.00062, diameter: 0.00762, cd: 0.22, gasSpeed: 460 }, // .300 BLK 220 gr subsonic (kg, m, Cd, m/s)
     boreHeight: 0.033, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.326, // measured: axial hand_R to hand_L (m)
@@ -173,7 +173,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     muzzleVelocity: 880,
     maxRange: 420,
     /* --- accuracy (degrees) --- */
-    spreadAds: 0.24,
+    spreadAds: 0.025,
     cartridge: { projectile: 0.004, charge: 0.00168, diameter: 0.00556, cd: 0.32, gasSpeed: 1320 }, // 5.56 M855 (kg, m, Cd, m/s)
     boreHeight: 0.047, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.312, // measured: axial hand_R to hand_L (m)
@@ -224,7 +224,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     magSize: 30,
     muzzleVelocity: 400,
     maxRange: 240,
-    spreadAds: 0.4,
+    spreadAds: 0.05,
     cartridge: { projectile: 0.008, charge: 0.00042, diameter: 0.009, cd: 0.36, gasSpeed: 600 }, // 9 mm +P 124 gr (kg, m, Cd, m/s)
     boreHeight: 0.035, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.275, // measured: axial hand_R to hand_L (m)
@@ -269,7 +269,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     // 7.62x51 from the 406 mm barrel: heavier, slower and more penetrative.
     muzzleVelocity: 780,
     maxRange: 520,
-    spreadAds: 0.34,
+    spreadAds: 0.04,
     cartridge: { projectile: 0.0095, charge: 0.003, diameter: 0.00762, cd: 0.3, gasSpeed: 1250 }, // 7.62 M80 (kg, m, Cd, m/s)
     boreHeight: 0.044, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.401, // measured: axial hand_R to hand_L (m)
@@ -317,7 +317,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     magSize: 15,
     muzzleVelocity: 360,
     maxRange: 180,
-    spreadAds: 0.5,
+    spreadAds: 0.06,
     cartridge: { projectile: 0.008, charge: 0.00036, diameter: 0.009, cd: 0.36, gasSpeed: 540 }, // 9 mm 124 gr (kg, m, Cd, m/s)
     boreHeight: 0.19, // measured: bore axis 1.7 cm under the sights, the shoulders 21 cm below the eye (m)
     handSpan: 0.015, // measured: axial hand_R to hand_L (m)
@@ -405,7 +405,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     magSize: 10,
     muzzleVelocity: 880,
     maxRange: 900,
-    spreadAds: 0.06,
+    spreadAds: 0.01,
     cartridge: { projectile: 0.0162, charge: 0.00583, diameter: 0.0086, cd: 0.27, gasSpeed: 1320 }, // .338 LM 250 gr (kg, m, Cd, m/s)
     boreHeight: 0.08, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.311, // measured: axial hand_R to hand_L (m)

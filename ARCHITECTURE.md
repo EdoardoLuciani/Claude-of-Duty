@@ -96,7 +96,7 @@ meshes use `guessSurface`.
 
 `physics.fireBullet()` returns a pooled result valid until the next call. Player and AI
 rounds share this resolver with no separate range dropoff curve: quadratic air drag slows
-them, and damage (`v^1.2`) and penetration (`v`) follow that speed as in `buildDef`. A wall
+them, and kinetic energy damage (`v^2`) and penetration (`v`) follow that speed. A wall
 uses a share of the depth its surface lets the round defeat and costs that share of its
 speed, so layers add up like one wall of their total depth. Player rounds are timed: they
 resume from the pooled
@@ -235,14 +235,14 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   charges only after it succeeds; a rejected build never drops the old gun.
 - `buildDef` resolves a build from the authored definition, never a previous build, and
   never changes ballistics. Each part's mass sits along the weapon (`mass`, `length`,
-  `reach`). Handling and base ballistics are derived from physics anchored to the bare M4:
-  ADS time's moving share and swing follow `√inertia`, sway follows `inertia^0.25` and
-  hand-spacing leverage, bob follows `mass^0.25`, damage scales sublinearly with projectile
-  kinetic energy × Taylor KO (`v^1.2`), penetration with velocity × sectional density, and
-  quadratic drag from air density, bullet `cd`, area and mass; shot pellets are lead spheres
-  of the bore diameter. Attachments sit at each model's measured `MOUNT_*` offsets. On top
-  of mass, optics set how fast the sight picture comes up and devices and grips reshape
-  recoil and hold leverage.
+  `reach`). Handling and base ballistics are derived from physics: ADS time's moving share
+  and swing follow `√inertia`, sway follows `inertia^0.25` and hand-spacing leverage, bob
+  follows `mass^0.25`, damage scales linearly with kinetic energy deposited across a torso
+  using the shared flesh penetration depth, penetration with velocity × sectional density,
+  and quadratic drag from air density, bullet `cd`, area and mass; shot pellets are lead
+  spheres of the bore diameter. Attachments sit at each model's measured `MOUNT_*` offsets.
+  On top of mass, optics set how fast the sight picture comes up and devices and grips
+  reshape recoil and hold leverage.
 - Recoil has no authored pattern. Each shot's conserved momentum (projectile plus vented
   powder gas at its exit speed) splits between linear shove and pitch torque by the hold's
   control (shaped by ADS, stance brace and airborne looseness), and any rearward travel

@@ -246,11 +246,11 @@ export class ProjectileSim {
         p.pos.addScaledVector(this._hitDir, segLen);
         p.path.distance = p.travelled;
         p.path.damage = p.damage;
-        // Quadratic drag over the distance flown (dv/ds = -dragK * v); damage scales as v^1.2
-        // and penetration as v, as in buildDef. A hit applies its own up to the contact.
+        // Quadratic drag over the distance flown (dv/ds = -dragK * v); kinetic energy scales as
+        // v^2 and penetration as v. A hit applies its own up to the contact.
         const decay = Math.exp(-p.dragK * segLen);
         p.vel.multiplyScalar(decay);
-        p.damage *= Math.pow(decay, 1.2);
+        p.damage *= decay * decay;
         p.penetration *= decay;
         p.path.endDamage = p.damage;
         for (const pending of p.pending) {
