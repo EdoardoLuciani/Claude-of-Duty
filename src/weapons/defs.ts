@@ -57,10 +57,11 @@ export interface WeaponDef {
   /** Projectile (a shotgun's whole payload) and powder charge masses (kg). */
   cartridge: { projectile: number; charge: number };
   /** Bore axis above the pivot the recoil turns the gun about (m), measured on the model:
-   * to the butt plate's centre on a shouldered gun, to the hand's wrist joint on a pistol. */
+   * to the butt plate's centre on a shouldered gun; on a pistol, aimed at eye level, to the
+   * arm rig's shoulder joints. */
   boreHeight: number;
-  /** Unshouldered guns turn about the wrist; the rest about the shoulder pocket. */
-  hold?: 'wrist';
+  /** Unshouldered guns are held out on the arms; the rest sit in the shoulder pocket. */
+  hold?: 'arms';
   fireVibe: { amp: number; duration: number; adsScale: number };
   adsTime: number;
   viewFov: number;
@@ -361,8 +362,8 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadMax: 4.6,
     spreadDecay: 5.2,
     cartridge: { projectile: 0.008, charge: 0.00036 }, // 9 mm 124 gr (kg)
-    boreHeight: 0.074, // measured: bore axis above the wrist (m)
-    hold: 'wrist',
+    boreHeight: 0.19, // measured: bore axis 1.7 cm under the sights, the shoulders 21 cm below the eye (m)
+    hold: 'arms',
     fireVibe: { amp: 1.12, duration: 0.07, adsScale: 0.5 },
     adsTime: 0.16,
     viewFov: 0.7, // Larger irons without pulling a two-handed pistol back to the face.
@@ -508,22 +509,20 @@ export const HIP_SWAY = 3;
  * shooter's shoulder and arms must stop. The gun's own kick comes from its cartridge and mass. */
 export const STANCE_BRACE = { stand: 1, crouch: 0.88, prone: 0.7 } as const;
 
-/** How each shot's recoil reaches the aim, the same for every gun. The hold takes back all but
- * `residual` of the rise, which stays in the sightline for the player to pull down. A hip hold
- * braces less than a cheek weld; a jump less still. Rise varies by `jitter` shot to shot, and
- * swings sideways by `side` of itself around a right-handed `bias`; the gun rolls toward that
- * side, the camera by `roll` of it. The gun's own flip is drawn `kick` times its share so it
- * reads at arm's length; `damping` sets how the hold settles it, and `punch` is the camera's
- * shove per m/s of push. */
+/** How each shot's recoil reaches the aim, the same for every gun. The muzzle flips up by the
+ * rise and the hold takes back all but `residual` of it, which stays in the sightline for the
+ * player to pull down. A hip hold braces less than a cheek weld; a jump less still. Rise
+ * varies by `jitter` shot to shot, and swings sideways by `side` of itself around a
+ * right-handed `bias`; the gun rolls toward that side by `roll` of the rise. `damping` sets
+ * how the hold settles, and `punch` is the camera's shove per m/s of push. */
 export const RECOIL = {
-  residual: 0.35,
+  residual: 0.25,
   hip: 1.5,
   airborne: 1.25,
   jitter: 0.12,
   bias: 0.12,
   side: 0.35,
-  roll: 0.25,
-  kick: 4,
+  roll: 0.4,
   damping: 0.7,
   punch: 0.75,
 } as const;

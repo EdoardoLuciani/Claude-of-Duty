@@ -307,6 +307,15 @@ const segmentEdge = (
   return TSL.smoothstep(0, w, TSL.length(pa.sub(ba.mul(h)))).oneMinus();
 };
 
+/** A velocity impulse on a spring peaks at its speed over the angular frequency times this
+ * factor, set by the damping; dividing it out makes a kick reach the angle asked for. */
+const RECOIL_DAMPING_ROOT = Math.sqrt(1 - RECOIL.damping ** 2);
+const RECOIL_PEAK = Math.exp(
+  (-RECOIL.damping / RECOIL_DAMPING_ROOT) * Math.atan(RECOIL_DAMPING_ROOT / RECOIL.damping)
+);
+/** The slow wander after each shot, as shares of its kick. */
+const DRIFT = { yaw: 0.025, pitch: 0.035, roll: 0.06 } as const;
+
 export class Viewmodel {
   declare ctx: ViewmodelContext;
   declare maskUniforms: {
@@ -1068,28 +1077,27 @@ export class Viewmodel {
 
   /**
    * Per-shot viewmodel kick: the share of the shot's `rise`, `yaw` and `roll` (radians) the
-   * hold takes back, and the rearward `push` (m/s). Velocity impulses on the hold's spring,
-   * so the gun turns and shoves by about those amounts and settles at the gun's own rate.
+   * hold takes back, and the rearward `push` (m/s). The gun turns by those angles and returns
+   * at the hold's rate; the shove springs back at the body's. The burst's slow wander grows
+   * with the kick.
    */
   addRecoil(rise: number, yaw: number, roll: number, push: number): void {
     const w = this.active;
     if (!w) return;
     w.animation.fire();
-    const { freq } = w.def.recoil;
-    this.recPos.freq = freq;
+    const { freq, pushFreq } = w.def.recoil;
+    this.recPos.freq = pushFreq;
     this.recPos.damping = RECOIL.damping;
-    this.recRot.freq = freq * 0.92;
+    this.recRot.freq = freq;
     this.recRot.damping = RECOIL.damping;
-    const wr = TAU * this.recRot.freq;
+    const turn = (TAU * freq) / RECOIL_PEAK;
     this.recPos.impulse(0, 0, push);
-    this.recRot.impulse(rise * RECOIL.kick * wr, -yaw * RECOIL.kick * wr, roll * wr);
-    // Slow settling drift after a burst — the muzzle keeps wandering a little.
-    const scale = lerp(1, 0.54, this.adsT);
-    const ws = TAU * this.settle.freq;
+    this.recRot.impulse(rise * turn, -yaw * turn, roll * turn);
+    const ws = TAU * this.settle.freq * rise;
     this.settle.impulse(
-      this.rng.signed() * 0.0012 * scale * ws,
-      0.0018 * scale * ws,
-      this.rng.signed() * 0.003 * scale * ws
+      this.rng.signed() * DRIFT.yaw * ws,
+      DRIFT.pitch * ws,
+      this.rng.signed() * DRIFT.roll * ws
     );
   }
 

@@ -198,12 +198,15 @@ const HOLD_MASS = 8;
 const ADS_MOTION = 0.6;
 /** Powder gas leaves the muzzle at about this multiple of the projectile's speed. */
 const GAS_SPEED = 1.5;
-/** Muzzle rise per unit of angular impulse over the root of the hold's inertia: one
- * calibration, fitted so the bare M4 keeps its aimed climb. */
-const RISE_GAIN = 0.113;
-/** How hard the hold turns the gun back (N m/rad): the shoulder pocket and body behind a
- * stock, or the wrists behind a pistol. Fitted to the M4's and P320's return. */
-const HOLD_STIFFNESS = { shoulder: 1850, wrist: 3700 } as const;
+/** How hard the hold turns the gun back about the shoulder (N m/rad): a stock in the shoulder
+ * pocket, or arms held out behind a pistol. Fitted to the M4's and P320's return. */
+const HOLD_STIFFNESS = { shoulder: 1850, arms: 3700 } as const;
+/** How hard the body stops the gun's rearward shove (N/m), fitted to the M4's return. */
+const PUSH_STIFFNESS = 19600;
+/** A sprung hold peaks at impulse / sqrt(stiffness x inertia); the body behind it gives far
+ * more than one joint, so the muzzle climbs this many times that. One calibration for every
+ * gun, fitted so the bare M4 keeps its aimed climb. */
+const RISE_GAIN = 6.8;
 
 /** What a part does beyond its mass, as multipliers on the authored weapon (omitted = 1):
  * how fast its sight picture comes up, and how it reshapes recoil. `gas` is the powder gas's
@@ -231,7 +234,8 @@ const EFFECTS: Partial<Record<AttachmentId, PartEffect>> = {
 /** A build's recoil, from its cartridge, mass and hold. `rise` is the aimed muzzle rise per
  * shot before stance (rad); `sideways` and `roll` scale the wander and twist that come with
  * it; `push` is the rearward speed the shot gives the gun and the body behind it (m/s);
- * `energy` the gun's free recoil energy (J); `freq` how fast the hold turns it back (Hz). */
+ * `energy` the gun's free recoil energy (J); `freq` and `pushFreq` how fast the hold turns
+ * it back and stops the shove (Hz). */
 interface Recoil {
   rise: number;
   sideways: number;
@@ -239,6 +243,7 @@ interface Recoil {
   push: number;
   energy: number;
   freq: number;
+  pushFreq: number;
 }
 
 /** Private runtime definition. Undefined ADS scales defer to the player's iron-sight settings.
@@ -305,12 +310,13 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     base.muzzleVelocity * (cartridge.projectile + cartridge.charge * GAS_SPEED * shape.gas);
   const stiffness = HOLD_STIFFNESS[base.hold ?? 'shoulder'];
   const recoil = {
-    rise: ((RISE_GAIN * impulse * base.boreHeight) / Math.sqrt(inertia)) * shape.rise,
+    rise: ((RISE_GAIN * impulse * base.boreHeight) / Math.sqrt(stiffness * inertia)) * shape.rise,
     sideways: shape.sideways,
     roll: shape.roll,
     push: (impulse / (mass + HOLD_MASS)) * shape.push,
     energy: (impulse * impulse) / (2 * mass),
     freq: (Math.sqrt(stiffness / inertia) / TAU) * shape.settle,
+    pushFreq: Math.sqrt(PUSH_STIFFNESS / (mass + HOLD_MASS)) / TAU,
   };
   return {
     ...base,

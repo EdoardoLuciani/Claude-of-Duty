@@ -1060,14 +1060,14 @@ export class WeaponSystem {
     const rise = recoil.rise * hold * (1 + RECOIL.jitter * this.rng.signed());
     // Negative yaw drifts right; the twist follows the side the muzzle went.
     const yaw = rise * recoil.sideways * (RECOIL.side * this.rng.signed() - RECOIL.bias);
-    const roll = Math.sign(yaw) * rise * recoil.roll;
+    const roll = Math.sign(yaw) * rise * recoil.roll * RECOIL.roll;
     const push = recoil.push * weld;
     const held = 1 - RECOIL.residual;
-    this.viewmodel.addRecoil(rise * held, yaw * held, roll, push);
+    this.viewmodel.addRecoil(rise * held, yaw * held, roll * held, push);
     p?.addRecoil(
       rise * RECOIL.residual,
       yaw * RECOIL.residual,
-      roll * RECOIL.roll,
+      roll * RECOIL.residual,
       push * RECOIL.punch
     );
     const vibe = def.fireVibe;
