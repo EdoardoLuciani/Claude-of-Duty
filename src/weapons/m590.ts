@@ -16,7 +16,6 @@ export const M590: AuthoredWeaponSpec<'shotgun'> = {
   ejectDir: manifest.ejectionDirection,
   shell: manifest.shell,
   magSize: { len: manifest.shell.caseLen },
-  reactiveFire: true,
   fxClass: manifest.fxClass,
 };
 

@@ -73,7 +73,7 @@ def build_animations(parts):
     start_clip('Idle',0)  # single rest pose; procedural sway owns idle motion
     end_clip('Idle',0)
     start_clip('Fire',48)
-    for f,loc,rot in [(2,(-.014,0,.001),(0,-2.3,-.45)),(5,(-.009,0,.002),(0,-1.4,.2)),(12,(.001,0,0),(0,.15,0)),(20,(0,0,0),(0,0,0))]:key(rig,f,loc,rot)
+    # Mechanism and trigger only: the game's recoil springs kick the whole gun.
     for f,x in [(1,0),(4,-.068),(7,-.066),(11,0)]:key(bolt,f,(x,0,0))
     # +Y rotates the hanging blade rearwards (-X), towards the grip.
     for f,a in [(1,0),(2,10),(10,0)]:key(trigger,f,rot=(0,a,0))
