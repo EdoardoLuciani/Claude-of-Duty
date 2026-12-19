@@ -87,7 +87,7 @@ const ROWS: ReadonlyArray<{
   {
     label: 'Muzzle rise',
     title:
-      'How far each aimed shot turns the gun up, from its cartridge, mass and bore height; the hold takes most of it back and the rest stays for you to pull down.',
+      'How far each aimed shot turns the gun up, from its cartridge, mass, bore height and hand spacing.',
     better: -1,
     value: (def): number => def.recoil.rise / DEG,
     format: degrees,

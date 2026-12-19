@@ -526,15 +526,15 @@ export const STANCE_BRACE = { stand: 1, crouch: 0.88, prone: 0.7 } as const;
 
 /** How each shot's recoil reaches the aim, the same for every gun. A hold's control splits
  * each shot's momentum between linear shove (`controlShouldered` at ADS, `controlUnshouldered`
- * at hip) and uncontrolled pitch torque; shove past `maxTravel*` (m) spills into torque.
- * The muzzle flips up by the rise and the hold takes back all but `residual` of it, which
- * stays in the sightline for the player to pull down. A jump loosens the hold. Rise varies by
- * `jitter` shot to shot, and swings sideways by `side` of itself around a right-handed `bias`;
- * the gun rolls toward that side by `rollShare` of the rise. `damping` sets how the hold
- * settles, `punch` is the camera's shove per m/s of push, and `maxPushRate` / `maxRotRate`
- * cap how fast the viewmodel pool drains each shot into the springs. */
+ * at hip) and uncontrolled pitch torque, modulated by stance brace and airborne looseness;
+ * shove past `maxTravel* / brace` (m) spills into torque. `residual` is the share of rise
+ * left in the camera sightline (0 keeps the camera steady so all recoil lives on the weapon
+ * rig). Rise varies by `jitter` shot to shot, and swings sideways by `side` of itself around
+ * a right-handed `bias`; the gun rolls toward that side by `rollShare` of the rise. `damping`
+ * sets how the hold settles, `punch` is the camera's shove per m/s of push, and `maxPushRate`
+ * / `maxRotRate` cap how fast the viewmodel pool drains each shot into the springs. */
 export const RECOIL = {
-  residual: 0.25,
+  residual: 0,
   controlShouldered: 0.62,
   controlUnshouldered: 0.42,
   maxTravelShouldered: 0.011,

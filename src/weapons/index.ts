@@ -1052,15 +1052,21 @@ export class WeaponSystem {
 
     // ---- feedback ----
     // The shot's conserved momentum splits between rearward shove and pitch torque based
-    // on the hold's control (shouldered vs hip, floored by hand spacing); shove past the
-    // hold's travel limit spills into torque. Stance and a jump scale how much rise gets
-    // through; the hold takes back all but the residual, which stays in the sightline.
+    // on the hold's control (shouldered vs hip, shaped by stance brace and airborne
+    // looseness, floored by hand spacing); shove past the braced travel limit spills into
+    // torque. `RECOIL.residual` splits the rise between the camera and the weapon rig.
     const recoil = def.recoil;
     const p = this.player;
-    resolveShotRecoil(recoil, this.adsProgress, this.viewmodel.recoilTravel, this._shotRecoil);
-    let hold = STANCE_BRACE[p?.stance ?? 'stand'];
-    if (this._state.airborne) hold *= RECOIL.airborne;
-    const rise = this._shotRecoil.rise * hold * (1 + RECOIL.jitter * this.rng.signed());
+    let brace = STANCE_BRACE[p?.stance ?? 'stand'];
+    if (this._state.airborne) brace *= RECOIL.airborne;
+    resolveShotRecoil(
+      recoil,
+      this.adsProgress,
+      this.viewmodel.recoilTravel,
+      this._shotRecoil,
+      brace
+    );
+    const rise = this._shotRecoil.rise * (1 + RECOIL.jitter * this.rng.signed());
     // Negative yaw drifts right; the twist follows the side the muzzle went.
     const yaw = rise * recoil.sideways * (RECOIL.side * this.rng.signed() - RECOIL.bias);
     const roll = Math.sign(yaw) * rise * recoil.roll * RECOIL.rollShare;

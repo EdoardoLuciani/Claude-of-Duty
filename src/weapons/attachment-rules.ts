@@ -274,19 +274,19 @@ interface Recoil {
 }
 
 /** Split one shot's conserved momentum budget into linear push (m/s) and pitch rise (rad),
- * spilling any rearward travel past the hold's limit into rotational torque. Writes into
- * `out` to avoid per-shot allocations. */
+ * routing stance/airborne `brace` through control and travel capacity so braced holds absorb
+ * more linearly and excess rearward travel spills into rotational torque. Writes into `out`
+ * to avoid per-shot allocations. */
 export function resolveShotRecoil(
   r: Recoil,
   ads: number,
   currentTravel: number,
-  out: { push: number; rise: number }
+  out: { push: number; rise: number },
+  brace: number = 1
 ): void {
-  const control = Math.max(
-    r.controlFloor,
-    lerp(RECOIL.controlUnshouldered, RECOIL.controlShouldered, ads)
-  );
-  const maxTravel = lerp(RECOIL.maxTravelUnshouldered, RECOIL.maxTravelShouldered, ads);
+  const baseControl = lerp(RECOIL.controlUnshouldered, RECOIL.controlShouldered, ads);
+  const control = Math.max(r.controlFloor, 1 - clamp01((1 - baseControl) * brace));
+  const maxTravel = lerp(RECOIL.maxTravelUnshouldered, RECOIL.maxTravelShouldered, ads) / brace;
   const pLinear = r.impulse * control;
   const pRotate = r.impulse * (1 - control);
   const wantPush = pLinear * r.pushScale;

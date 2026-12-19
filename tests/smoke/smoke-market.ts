@@ -548,6 +548,12 @@ const hotShot = { push: 0, rise: 0 };
 resolveShotRecoil(rifleBase.recoil, 1, 0, coldShot);
 resolveShotRecoil(rifleBase.recoil, 1, 0.011, hotShot);
 assert(hotShot.push < coldShot.push && hotShot.rise > coldShot.rise, 'travel cap spills to rise');
+const proneShot = { push: 0, rise: 0 };
+resolveShotRecoil(rifleBase.recoil, 1, 0, proneShot, 0.7);
+assert(
+  proneShot.push > coldShot.push && proneShot.rise < coldShot.rise,
+  'bracing shifts momentum from pitch into linear hold'
+);
 assert(preview.adsTime > rifleBase.adsTime);
 assert.equal(preview.damage, rifleBase.damage);
 assert.equal(preview.muzzleVelocity, rifleBase.muzzleVelocity);
