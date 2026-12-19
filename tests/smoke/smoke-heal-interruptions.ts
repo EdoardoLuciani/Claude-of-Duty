@@ -67,7 +67,6 @@ function fixture(activeId: WeaponId = 'rifle'): HealFixture {
     modes: ['semi'],
     spreadHip: 1,
     spreadAds: 0.1,
-    spreadDecay: 1,
   });
   weapons.activeId = activeId;
   weapons.owned = new Set(['rifle', 'pistol']);

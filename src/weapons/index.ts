@@ -1074,7 +1074,6 @@ export class WeaponSystem {
     this.viewmodel.addRecoil(rise, yaw, roll, this._shotRecoil.travel);
     p?.addPunch(this._shotRecoil.push * RECOIL.punch);
     p?.addFireVibe(def.fireVibeAmp);
-    this._spread = Math.min(def.spreadMax, this._spread + def.spreadPerShot);
     this._sinceShot = 0;
     this.stats.fired++;
     this._shotSeeds[this._pendingShots++] = seed;
@@ -1635,9 +1634,8 @@ export class WeaponSystem {
     st.steadiness = cone * support;
     this._syncAmmoState(s);
 
-    // ---- spread recovery -------------------------------------------------
-    const rest = this._restSpread(def, st.sprint, cone);
-    this._spread = Math.max(rest, this._spread - def.spreadDecay * dt * (1 + this.adsProgress));
+    // ---- spread ----------------------------------------------------------
+    this._spread = this._restSpread(def, st.sprint, cone);
 
     // ---- input -----------------------------------------------------------
     if (live) {

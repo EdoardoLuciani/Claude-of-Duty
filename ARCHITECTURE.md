@@ -246,7 +246,8 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   restabilization on both translation and rotation. A rate-limited viewmodel pool adds each
   shot onto the current offset and decays both axes exponentially (no overshoot or velocity
   cancellation, so rapid fire stacks climb) while the camera stays steady and ADS shots
-  follow the bore; side swing is random around a right-handed bias.
+  follow the bore with no per-shot spread bloom; side swing is random around a
+  right-handed bias.
 - Only muzzle devices change the report, blast shake and FX: base firing shake scales
   with the square root of muzzle gas energy, while a suppressor softens it, shortens how
   far soldiers hear it and swaps the recorded report and flash; a brake carries farther,

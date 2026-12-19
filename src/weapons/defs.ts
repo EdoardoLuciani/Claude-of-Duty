@@ -48,9 +48,6 @@ export interface WeaponDef {
   /** Hip cone (degrees) when it differs from `spreadAds`: a pellet gun's pattern. */
   spreadHip?: number;
   spreadAds: number;
-  spreadPerShot: number;
-  spreadMax: number;
-  spreadDecay: number;
   /** Projectile (a shotgun's whole payload) and powder charge masses (kg), bore/pellet
    * diameter (m), and powder gas exit speed (m/s) when vented at the muzzle. */
   cartridge: { projectile: number; charge: number; diameter: number; gasSpeed: number };
@@ -131,9 +128,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     dropoff: 0.58,
     maxRange: 260,
     spreadAds: 0.2,
-    spreadPerShot: 0.25,
-    spreadMax: 3.2,
-    spreadDecay: 3.8,
     cartridge: { projectile: 0.01426, charge: 0.00062, diameter: 0.00762, gasSpeed: 460 }, // .300 BLK 220 gr subsonic (kg, m, m/s)
     boreHeight: 0.033, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.326, // measured: axial hand_R to hand_L (m)
@@ -178,9 +172,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     maxRange: 420,
     /* --- accuracy (degrees) --- */
     spreadAds: 0.24,
-    spreadPerShot: 0.3,
-    spreadMax: 3.4,
-    spreadDecay: 3.6,
     cartridge: { projectile: 0.004, charge: 0.00168, diameter: 0.00556, gasSpeed: 1320 }, // 5.56 M855 (kg, m, m/s)
     boreHeight: 0.047, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.312, // measured: axial hand_R to hand_L (m)
@@ -236,9 +227,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     dropoff: 0.48,
     maxRange: 240,
     spreadAds: 0.4,
-    spreadPerShot: 0.26,
-    spreadMax: 3.9,
-    spreadDecay: 4.4,
     cartridge: { projectile: 0.008, charge: 0.00042, diameter: 0.009, gasSpeed: 600 }, // 9 mm +P 124 gr (kg, m, m/s)
     boreHeight: 0.035, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.275, // measured: axial hand_R to hand_L (m)
@@ -285,9 +273,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     dropoff: 0.68,
     maxRange: 520,
     spreadAds: 0.34,
-    spreadPerShot: 0.32,
-    spreadMax: 3.8,
-    spreadDecay: 3.2,
     cartridge: { projectile: 0.0095, charge: 0.003, diameter: 0.00762, gasSpeed: 1250 }, // 7.62 M80 (kg, m, m/s)
     boreHeight: 0.044, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.401, // measured: axial hand_R to hand_L (m)
@@ -337,9 +322,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     dropoff: 0.42,
     maxRange: 180,
     spreadAds: 0.5,
-    spreadPerShot: 0.42,
-    spreadMax: 4.6,
-    spreadDecay: 5.2,
     cartridge: { projectile: 0.008, charge: 0.00036, diameter: 0.009, gasSpeed: 540 }, // 9 mm 124 gr (kg, m, m/s)
     boreHeight: 0.19, // measured: bore axis 1.7 cm under the sights, the shoulders 21 cm below the eye (m)
     handSpan: 0.015, // measured: axial hand_R to hand_L (m)
@@ -384,9 +366,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     maxRange: 90,
     spreadHip: 1.2,
     spreadAds: 0.32,
-    spreadPerShot: 0.06,
-    spreadMax: 2.1,
-    spreadDecay: 6.5,
     cartridge: { projectile: 0.031, charge: 0.0018, diameter: 0.00838, gasSpeed: 1220 }, // 12 ga: eight 00 pellets and the wad (kg, m, m/s)
     boreHeight: 0.114, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.455, // measured: axial hand_R to hand_L (m)
@@ -434,9 +413,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     dropoff: 0.88,
     maxRange: 900,
     spreadAds: 0.06,
-    spreadPerShot: 0.7,
-    spreadMax: 4.6,
-    spreadDecay: 2.1,
     cartridge: { projectile: 0.0162, charge: 0.00583, diameter: 0.0086, gasSpeed: 1320 }, // .338 LM 250 gr (kg, m, m/s)
     boreHeight: 0.08, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.311, // measured: axial hand_R to hand_L (m)
