@@ -73,7 +73,7 @@ the engine fits together.
 
 ### Run it yourself
 
-Install the Bun version in [`package.json`](package.json), **Blender 5.3.0** and
+Install the Bun version in [`package.json`](package.json), **Blender 5.3.1** and
 [**gltfpack 1.3 with BasisU support**](build/README.md). The first build generates assets
 and can take several minutes.
 

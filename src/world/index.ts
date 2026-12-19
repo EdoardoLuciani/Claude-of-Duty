@@ -113,9 +113,7 @@ export class WorldSystem {
       if (typeof palette !== 'string' || !hasOwn(PALETTE, palette))
         throw new Error(`[world] unknown palette on ${object.name}`);
       if (Array.isArray(object.material))
-        object.material.forEach((m): Set<THREE.Material<THREE.MaterialEventMap>> =>
-          placeholders.add(m)
-        );
+        object.material.forEach((m): Set<THREE.Material> => placeholders.add(m));
       else placeholders.add(object.material);
       object.material = this._material(palette);
       object.castShadow = object.userData.castShadow !== false;
@@ -151,9 +149,7 @@ export class WorldSystem {
       if (!isWorldMesh(object)) return;
       const surface = parseSurfaceName(object.userData.surface);
       if (Array.isArray(object.material))
-        object.material.forEach((m): Set<THREE.Material<THREE.MaterialEventMap>> =>
-          collisionPlaceholders.add(m)
-        );
+        object.material.forEach((m): Set<THREE.Material> => collisionPlaceholders.add(m));
       else collisionPlaceholders.add(object.material);
       object.material = this._collisionMaterial;
       object.visible = false;

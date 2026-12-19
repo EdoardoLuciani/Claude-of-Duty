@@ -1,4 +1,5 @@
 import type { ReloadPhase } from '../core/events.ts';
+import { hasOwn } from '../core/guards.ts';
 import { recordingUrls } from './recordings.ts';
 
 /** Recorded donors and crop/layer provenance live in samples/reloads/provenance.json. */
@@ -48,7 +49,7 @@ const RELOAD_CUES: Record<string, Partial<Record<ReloadPhase, ReloadKind>>> = {
 export function reloadKind(weapon: string, phase: ReloadPhase | undefined): ReloadKind | null {
   // Hand/gear movement is recorded too, including the coarse AI reload start.
   if (phase === 'start' || phase === 'end') return 'gear';
-  return phase ? (RELOAD_CUES[weapon]?.[phase] ?? null) : null;
+  return phase && hasOwn(RELOAD_CUES, weapon) ? (RELOAD_CUES[weapon][phase] ?? null) : null;
 }
 
 // Existing foley bus/ducking/peak controller; no oscillator/noise reinforcement.
