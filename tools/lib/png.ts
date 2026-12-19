@@ -16,8 +16,6 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
 /** Encode an 8-bit RGBA buffer to PNG using Paeth filtering and level-9 zlib. */
 export function encodePng(rgba: Uint8Array, width: number, height: number): Buffer {
   const stride = width * 4;
-  if (rgba.length !== stride * height)
-    throw new Error(`[png] expected ${stride * height} RGBA bytes, got ${rgba.length}`);
   const raw = new Uint8Array((stride + 1) * height);
   for (let y = 0; y < height; y++) {
     const srcOff = y * stride;
@@ -42,18 +40,10 @@ export function encodePng(rgba: Uint8Array, width: number, height: number): Buff
   iv.setUint32(4, height, false);
   ihdr[8] = 8; // bit depth
   ihdr[9] = 6; // RGBA
-  const parts = [
+  return Buffer.concat([
     SIGNATURE,
     chunk('IHDR', ihdr),
     chunk('IDAT', deflateSync(raw, { level: 9 })),
     chunk('IEND', IEND),
-  ];
-  const total = parts.reduce((sum, part): number => sum + part.length, 0);
-  const out = Buffer.allocUnsafe(total);
-  let offset = 0;
-  for (const part of parts) {
-    out.set(part, offset);
-    offset += part.length;
-  }
-  return out;
+  ]);
 }

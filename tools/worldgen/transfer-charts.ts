@@ -4,7 +4,7 @@ import { chartKey, chartCoords, CLIPPED } from '../../src/core/sky-transfer-grid
 import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
 import type { BuildingInfo } from './buildings.ts';
-import { firstHit, makeRayTree, type RayTree } from './transfer-ray-tree.ts';
+import { firstHit, type RayTree } from './transfer-ray-tree.ts';
 import { supportTracer } from './transfer-support.ts';
 
 export const DEPTH_RANGE = 0.515;
@@ -146,14 +146,13 @@ export function chartNodes(
   transform: readonly number[],
   extent: Region,
   regions: Region[],
-  tree: RayTree = makeRayTree(w)
+  tree: RayTree
 ): Chart[] {
   // Chart layers and cells lie on the whole-metre lattice that covers the extent.
   const bounds = extent.map((v, i): number => (i < 3 ? Math.floor(v) : Math.ceil(v))),
     nodes: Chart[] = [],
     sampleHit = { triangle: 0, distance: 0, back: false },
-    intersectSample = firstHit(tree, 2 * DEPTH_RANGE),
-    intersectClear = firstHit(tree, 1000);
+    intersect = firstHit(tree, 2 * DEPTH_RANGE);
   const { sheet, internal, adjacent } = sheetEdges(w);
   const real = new Vector3(),
     virtual = new Vector3(),
@@ -189,7 +188,7 @@ export function chartNodes(
       const ox = origin(0) + DEPTH_RANGE * dx,
         oy = origin(1) + DEPTH_RANGE * dy,
         oz = origin(2) + DEPTH_RANGE * dz;
-      if (!intersectSample(ox, oy, oz, -dx, -dy, -dz, sampleHit) || sampleHit.back) return;
+      if (!intersect(ox, oy, oz, -dx, -dy, -dz, sampleHit) || sampleHit.back) return;
       const tr = sampleHit.triangle,
         hnx = w.nrm[3 * tr],
         hny = w.nrm[3 * tr + 1],
@@ -411,16 +410,16 @@ export function chartNodes(
             const length = direction.length();
             return (
               length < 0.002 ||
-              !intersectClear(
+              !intersect(
                 from.x,
                 from.y,
                 from.z,
                 direction.x / length,
                 direction.y / length,
                 direction.z / length,
-                sampleHit
-              ) ||
-              sampleHit.distance >= length
+                sampleHit,
+                length
+              )
             );
           };
           if (!clear(real, virtual)) continue;

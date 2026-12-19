@@ -1,5 +1,5 @@
 import type { StaticWorld } from '../../src/physics/bvh.ts';
-import { firstHit, makeRayTree, type RayTree } from './transfer-ray-tree.ts';
+import { firstHit, type RayTree } from './transfer-ray-tree.ts';
 
 /** Support of this sample in its tangent plane. Four short rays stop a lookup
  * from crossing a perpendicular wall, including the BACK of a thin panel.
@@ -7,9 +7,9 @@ import { firstHit, makeRayTree, type RayTree } from './transfer-ray-tree.ts';
 export function supportTracer(
   w: StaticWorld,
   m: readonly number[],
-  tree: RayTree = makeRayTree(w)
+  tree: RayTree
 ): (face: number, x: number, y: number, z: number, nx: number, ny: number, nz: number) => number {
-  const intersect = firstHit(tree, 2),
+  const intersect = firstHit(tree, 1),
     hit = { triangle: 0, distance: 0, back: false };
   return (face, x, y, z, nx, ny, nz): number => {
     let mask = 0;
@@ -26,25 +26,33 @@ export function supportTracer(
         dz = sg * (m[4 * a + 2] + g * m[4 * axis + 2]);
       const len = Math.hypot(dx, dy, dz),
         bias = 0.008;
-      const blocked =
-        intersect(x + bias * nx, y + bias * ny, z + bias * nz, dx / len, dy / len, dz / len, hit) &&
-        hit.distance <= 1.05 * len;
-      const tr = hit.triangle,
-        sign = hit.back ? -1 : 1;
+      const blocked = intersect(
+        x + bias * nx,
+        y + bias * ny,
+        z + bias * nz,
+        dx / len,
+        dy / len,
+        dz / len,
+        hit,
+        1.05 * len
+      );
       // Ignore grazing self-intersection on rough render/plaster collision.
       const edge =
         blocked &&
-        Math.abs(sign * (w.nrm[3 * tr] * nx + w.nrm[3 * tr + 1] * ny + w.nrm[3 * tr + 2] * nz)) <
-          0.85;
+        Math.abs(
+          w.nrm[3 * hit.triangle] * nx +
+            w.nrm[3 * hit.triangle + 1] * ny +
+            w.nrm[3 * hit.triangle + 2] * nz
+        ) < 0.85;
       mask |=
         (edge
           ? Math.min(
               14,
               Math.max(
                 0,
-                !hit.back
-                  ? Math.ceil((hit.distance / len) * 14)
-                  : Math.floor((hit.distance / len) * 14)
+                hit.back
+                  ? Math.floor((hit.distance / len) * 14)
+                  : Math.ceil((hit.distance / len) * 14)
               )
             )
           : 15) <<

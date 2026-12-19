@@ -259,15 +259,24 @@ interface RayHit {
 export function firstHit(
   tree: RayTree,
   range: number
-): (x: number, y: number, z: number, dx: number, dy: number, dz: number, hit: RayHit) => boolean {
+): (
+  x: number,
+  y: number,
+  z: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  hit: RayHit,
+  limit?: number
+) => boolean {
   const { dimension, right, split, refs, axes, planes } = tree,
     stack = new Int32Array(MAX_DEPTH + 1),
     lo = new Float64Array(stack.length),
     hi = new Float64Array(stack.length);
-  return (x, y, z, dx, dy, dz, hit): boolean => {
+  return (x, y, z, dx, dy, dz, hit, limit = range): boolean => {
     let node = 0,
       min = 0,
-      max = range,
+      max = limit,
       sp = 0,
       best = max,
       triangle = -1,

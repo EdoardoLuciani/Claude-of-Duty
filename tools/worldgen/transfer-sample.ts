@@ -9,7 +9,7 @@ import { type Region } from './transfer-charts.ts';
 import { chartNodes, chartOrigin } from './transfer-charts.ts';
 import { type EmitterCurves, emitterCurves } from './transfer-curves.ts';
 import { runJobs, shareGeometry } from './transfer-jobs.ts';
-import { makeRayTree } from './transfer-ray-tree.ts';
+import { makeRayTree, type RayTree } from './transfer-ray-tree.ts';
 import { poolReflections } from './transfer-reconstruct.ts';
 import { sharedFloat32, sharedUint8 } from './transfer-shared.ts';
 import { supportTracer } from './transfer-support.ts';
@@ -41,7 +41,7 @@ export async function sampleTransfer(
     placement = new Matrix4()
       .fromArray(transform)
       .multiply(new Matrix4().makeTranslation(o[0], o[1], o[2]));
-  let tree: ReturnType<typeof makeRayTree>,
+  let tree: RayTree,
     layout: AtlasLayout,
     palette: EmitterCurves,
     nodes: ReturnType<typeof chartNodes>;
@@ -68,7 +68,8 @@ export async function sampleTransfer(
     palette = emitterCurves(atlas.radiance);
   }
   // The dense emitter clocks and quadrature points are no longer live. Reclaim
-  // their shared backing stores before tracing receivers.
+  // their shared backing stores before tracing receivers (the compact ray tree
+  // stays live across chartNodes and supportTracer to avoid rebuilding/BVH cost).
   Bun.gc(true);
   const clipped = nodes.filter((q): boolean => !!q.source);
   nodes = nodes.filter((q): boolean => !q.source);

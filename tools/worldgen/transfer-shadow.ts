@@ -6,7 +6,7 @@ import { MASK } from '../../src/physics/surfaces.ts';
 import { type Atlas, type Footprints, NORMAL_BIAS, POINT_STRIDE } from './transfer-atlas.ts';
 
 // Tile size affects list length and build cost, not the quadrature resolution.
-const CELL = 0.125;
+const CELL = 0.25;
 // One guard tile covers biased edge samples. Keep the second tile in the
 // projection origin: shifting it changes rounding at coplanar depth ties.
 const TILE_PADDING = 2;
@@ -280,9 +280,7 @@ export function shadowRaster(
     high: new Float64Array(size),
   };
   return (h): void => {
-    const view = views[h];
-    if (!view) return;
-    rasterize(w, view, grid);
-    shadeFootprints(w, atlas, samples, h, view, grid);
+    rasterize(w, views[h], grid);
+    shadeFootprints(w, atlas, samples, h, views[h], grid);
   };
 }

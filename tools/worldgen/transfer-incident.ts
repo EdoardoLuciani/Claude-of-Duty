@@ -1,3 +1,5 @@
+import { chartKey } from '../../src/core/sky-transfer-grid.ts';
+
 /** First pass: low-sample full paths, kept in linear irradiance, not fitted codes.
  * Second pass: gather that incident field at diffuse hits. This amortizes the
  * rare paths which find small windows across all receivers seeing a surface. */
@@ -50,12 +52,11 @@ export function incidentLookup(
       v = axis === 1 ? pz : py,
       layer = Math.round(axis === 0 ? px : axis === 1 ? py : pz);
     if (layer < -256 || layer > 255) return -1;
-    const base = (face << 29) | ((layer + 256) << 20);
     for (let step = 1; step <= 2; step++) {
       const a = Math.round((u * 2) / step) * step * 2,
         b = Math.round((v * 2) / step) * step * 2;
       if (a < -512 || a > 511 || b < -512 || b > 511) continue;
-      const id = ids.get((base | ((a + 512) << 10) | (b + 512)) >>> 0);
+      const id = ids.get(chartKey(face, layer, a, b));
       if (id === undefined) continue;
       const o = 6 * id,
         dx = frames[o] - x,
