@@ -670,9 +670,6 @@ export class Viewmodel {
       clips: model.clips(),
       // the sight point and its axis, in weapon space
       sight: new THREE.Vector3().fromArray(model.nodes.sight),
-      recoilPivot: new THREE.Vector3()
-        .fromArray(model.nodes.muzzle)
-        .add(new THREE.Vector3(0, -def.boreHeight, def.reach ?? def.length)),
       eyeRelief: def.eyeRelief,
       ejectDir: new THREE.Vector3().fromArray(model.nodes.ejectDir).normalize(),
       magLen: model.magSize.len,
@@ -1303,14 +1300,7 @@ export class Viewmodel {
     // Exponential restabilization has no overshoot or negative velocity to cancel follow-ups.
     this.recoilPosZ *= Math.exp(-recoil.pushFreq * RECOIL.restabilize * dt);
     this.recoilRot.multiplyScalar(Math.exp(-recoil.freq * RECOIL.restabilize * dt));
-    // The hold turns the gun about its pivot, not the rig origin: P - R P moves the origin.
-    const pivot = this.active.recoilPivot;
-    _e.set(this.recoilRot.x, this.recoilRot.y, this.recoilRot.z, 'XYZ');
-    _v.copy(pivot).applyQuaternion(_q2.setFromEuler(_e));
-    _v.subVectors(pivot, _v).applyQuaternion(this._baseQuat);
-    px += _v.x;
-    py += _v.y;
-    pz += _v.z + this.recoilPosZ;
+    pz += this.recoilPosZ;
     rx += this.recoilRot.x;
     ry += this.recoilRot.y;
     rz += this.recoilRot.z;

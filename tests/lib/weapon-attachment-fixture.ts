@@ -45,7 +45,7 @@ export function laserLightAsset(): Assets['tlr_rm1'] {
   return rigidAsset('SOCKET_laser', datums('SOCKET_mount', 'SOCKET_laser', 'SOCKET_flashlight'));
 }
 
-/** Attachment and pose fields of a weapon entry whose scene has every mount and removable part. */
+/** Attachment fields of a weapon entry whose scene has every mount and removable part. */
 export function mountableWeapon(
   id: WeaponId
 ): Pick<
@@ -61,7 +61,6 @@ export function mountableWeapon(
   | 'flashlightEmitter'
   | 'mountedOptic'
   | 'sight'
-  | 'recoilPivot'
 > {
   const scene = datums(
     'IRON_sights',
@@ -93,6 +92,5 @@ export function mountableWeapon(
     flashlightEmitter: null,
     mountedOptic: null,
     sight: new THREE.Vector3(),
-    recoilPivot: new THREE.Vector3(),
   };
 }

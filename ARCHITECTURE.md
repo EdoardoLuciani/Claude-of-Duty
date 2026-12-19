@@ -254,9 +254,7 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   overshoot or velocity cancellation, so rapid fire stacks climb) while the camera stays
   steady and shots follow the bore with fixed mechanical dispersion (no ADS tightening or
   per-shot spread bloom; stance and movement move the barrel through sway and recoil). Side
-  swing is random around a right-handed bias, and roll follows it. The gun turns about the
-  pivot its `boreHeight` and `reach` measure (the butt plate's centre, or a pistol's
-  shoulder line), not the rig origin.
+  swing is random around a right-handed bias, and roll follows it.
 - Only muzzle devices change the report, blast shake and FX: base firing shake and AI
   hearing distance scale with the cube root of leftover powder energy (blast scaling),
   while a suppressor softens it, shortens how far soldiers hear it and swaps the recorded
