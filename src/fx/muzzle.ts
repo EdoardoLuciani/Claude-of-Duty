@@ -98,7 +98,16 @@ const MUZZLE_PROFILES = {
   suppressed: { scale: 0.34, lobes: 2, jet: 0.4, light: 36, smoke: 1.6, temp: 1.1, sparks: 2 },
 } satisfies Record<string, MuzzleProfile>;
 /** Substring-match order (declaration order), hoisted so per-shot lookup allocates nothing. */
-const PROFILE_ENTRIES: ReadonlyArray<[string, MuzzleProfile]> = Object.entries(MUZZLE_PROFILES);
+const PROFILE_ENTRIES: ReadonlyArray<readonly [string, MuzzleProfile]> = [
+  ['rifle', MUZZLE_PROFILES.rifle],
+  ['carbine', MUZZLE_PROFILES.carbine],
+  ['smg', MUZZLE_PROFILES.smg],
+  ['pistol', MUZZLE_PROFILES.pistol],
+  ['shotgun', MUZZLE_PROFILES.shotgun],
+  ['sniper', MUZZLE_PROFILES.sniper],
+  ['lmg', MUZZLE_PROFILES.lmg],
+  ['suppressed', MUZZLE_PROFILES.suppressed],
+];
 
 // The measured rifle pulse in Pemčák et al. (2024), Fig. 6, is nearly gone by 6 ms.
 // https://doi.org/10.3849/aimt.01843

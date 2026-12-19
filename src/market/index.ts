@@ -356,7 +356,10 @@ export class MarketSystem {
     h.affordable = this.credits >= h.total;
     h.canConfirm = this.open && h.changed && h.available && h.affordable;
     for (const offer of this._hud.attachments) {
-      Object.assign(this._candidate, config);
+      this._candidate.optic = config.optic;
+      this._candidate.muzzle = config.muzzle;
+      this._candidate.rail = config.rail;
+      this._candidate.foregrip = config.foregrip;
       // Keep slot/id correlation explicit without allocating candidate objects per frame.
       if (offer.slot === 'optic') this._candidate.optic = offer.id;
       else if (offer.slot === 'muzzle') this._candidate.muzzle = offer.id;
