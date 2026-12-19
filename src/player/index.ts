@@ -713,14 +713,8 @@ export class PlayerSystem {
     this.movement.adsAmount = this.adsAmount;
   }
 
-  addRecoil(pitch: number, yaw: number, roll: number, punch: number): void {
-    // Sharing the clamped look state lets mouse input counter recoil 1:1.
-    const m = this.movement;
-    const beforePitch = m.pitch;
-    m.pitch = clamp(m.pitch + pitch, -CAMERA.pitchLimit, CAMERA.pitchLimit);
-    m.yaw += yaw;
-    this.rig.addKick(0, 0, roll, punch);
-    this.rig.applyRotationDelta(m.pitch - beforePitch, yaw, roll);
+  addPunch(punch: number): void {
+    this.rig.addKick(0, 0, 0, punch);
   }
   addKick(pitch: number, yaw: number, roll: number): void {
     this.rig.addKick(pitch, yaw, roll);

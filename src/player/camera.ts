@@ -119,15 +119,6 @@ export class CameraRig {
     if (punch) this.punch.impulse(-punch * 14);
   }
 
-  /** Recoil can arrive after camera composition; publish its first sample now. */
-  applyRotationDelta(pitch: number, yaw: number, roll: number): void {
-    this.rotation.x = clamp(this.rotation.x + pitch, -CAMERA.pitchLimit, CAMERA.pitchLimit);
-    this.rotation.y += yaw;
-    this.rotation.z += roll;
-    this.ctx.camera.rotation.copy(this.rotation);
-    this.ctx.camera.updateMatrixWorld();
-  }
-
   addTrauma(a: number): void {
     this.trauma = clamp01(this.trauma + a);
   }

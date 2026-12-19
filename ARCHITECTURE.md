@@ -242,9 +242,8 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   axes and floors recoil control. Attachment effects separate absorption from
   restabilization on both translation and rotation. A rate-limited viewmodel pool adds each
   shot onto the current offset and decays both axes exponentially (no overshoot or velocity
-  cancellation, so rapid fire stacks climb) while `RECOIL.residual` sets any permanent
-  sightline climb (currently zero, keeping the camera steady while ADS shots follow the
-  bore); side swing is random around a right-handed bias.
+  cancellation, so rapid fire stacks climb) while the camera stays steady and ADS shots
+  follow the bore; side swing is random around a right-handed bias.
 - Only muzzle devices change the report and FX: a suppressor shortens how far soldiers
   hear it and swaps the recorded report and flash; a brake carries farther and vents its
   flash through side ports.

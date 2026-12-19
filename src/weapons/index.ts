@@ -24,6 +24,7 @@ import {
   resolveShotRecoil,
   SLOTS,
   type AttachmentConfig,
+  type ShotRecoil,
 } from './attachment-rules.ts';
 import {
   ATTACHMENT_URLS,
@@ -208,7 +209,7 @@ export class WeaponSystem {
   _tmp: THREE.Vector3 = new THREE.Vector3();
   _baseDir: THREE.Vector3 = new THREE.Vector3();
   _disc: { x: number; y: number } = { x: 0, y: 0 };
-  _shotRecoil: { push: number; rise: number } = { push: 0, rise: 0 };
+  _shotRecoil: ShotRecoil = { push: 0, travel: 0, rise: 0 };
   _firePayload: {
     actor: EngineSystems['player'] | null;
     weapon: WeaponDef;
@@ -1054,7 +1055,7 @@ export class WeaponSystem {
     // The shot's conserved momentum splits between rearward shove and pitch torque based
     // on the hold's control (shouldered vs hip, shaped by stance brace and airborne
     // looseness, floored by hand spacing); shove past the braced travel limit spills into
-    // torque. `RECOIL.residual` splits the rise between the camera and the weapon rig.
+    // torque. All recoil stays on the weapon rig while the camera takes only the brief punch.
     const recoil = def.recoil;
     const p = this.player;
     let brace = STANCE_BRACE[p?.stance ?? 'stand'];
@@ -1070,15 +1071,8 @@ export class WeaponSystem {
     // Negative yaw drifts right; the twist follows the side the muzzle went.
     const yaw = rise * recoil.sideways * (RECOIL.side * this.rng.signed() - RECOIL.bias);
     const roll = Math.sign(yaw) * rise * recoil.roll * RECOIL.rollShare;
-    const push = this._shotRecoil.push;
-    const held = 1 - RECOIL.residual;
-    this.viewmodel.addRecoil(rise * held, yaw * held, roll * held, push);
-    p?.addRecoil(
-      rise * RECOIL.residual,
-      yaw * RECOIL.residual,
-      roll * RECOIL.residual,
-      push * RECOIL.punch
-    );
+    this.viewmodel.addRecoil(rise, yaw, roll, this._shotRecoil.travel);
+    p?.addPunch(this._shotRecoil.push * RECOIL.punch);
     const vibe = def.fireVibe;
     p?.addFireVibe(vibe.amp, vibe.duration, vibe.adsScale);
     this._spread = Math.min(def.spreadMax, this._spread + def.spreadPerShot);

@@ -527,15 +527,13 @@ export const STANCE_BRACE = { stand: 1, crouch: 0.88, prone: 0.7 } as const;
 /** How each shot's recoil reaches the aim, the same for every gun. A hold's control splits
  * each shot's momentum between linear shove (`controlShouldered` at ADS, `controlUnshouldered`
  * at hip) and uncontrolled pitch torque, modulated by stance brace and airborne looseness;
- * shove past `maxTravel* / brace` (m) spills into torque. `residual` is the share of rise
- * left in the camera sightline (0 keeps the camera steady so all recoil lives on the weapon
- * rig). Rise varies by `jitter` shot to shot, and swings sideways by `side` of itself around
- * a right-handed `bias`; the gun rolls toward that side by `rollShare` of the rise. `damping`
- * sets the spring peak factor for push travel, `punch` is the camera's shove per m/s of push,
- * `maxPushRate` / `maxRotRate` cap how fast the viewmodel pool drains each shot, and
- * `restabilize` scales each axis's exponential return rate (1/s per Hz). */
+ * shove past `maxTravel* / brace` (m) spills into torque. All recoil stays on the weapon rig
+ * (keeping the camera steady while ADS shots follow the bore). Rise varies by `jitter` shot
+ * to shot, and swings sideways by `side` of itself around a right-handed `bias`; the gun
+ * rolls toward that side by `rollShare` of the rise. `punch` is the camera's shove per m/s
+ * of push, `maxTravelRate` (m/s) and `maxRotRate` (rad/s) cap how fast the viewmodel pool
+ * drains each shot, and `restabilize` scales each axis's exponential return rate (1/s per Hz). */
 export const RECOIL = {
-  residual: 0,
   controlShouldered: 0.62,
   controlUnshouldered: 0.42,
   maxTravelShouldered: 0.011,
@@ -545,18 +543,11 @@ export const RECOIL = {
   bias: 0.12,
   side: 0.35,
   rollShare: 0.4,
-  damping: 0.7,
   punch: 0.75,
-  maxPushRate: 25,
+  maxTravelRate: 0.22,
   maxRotRate: 3.2,
   restabilize: 0.6,
 } as const;
-
-const RECOIL_DAMPING_ROOT = Math.sqrt(1 - RECOIL.damping ** 2);
-/** Peak displacement of a unit-frequency velocity impulse on the recoil spring. */
-export const RECOIL_PEAK = Math.exp(
-  (-RECOIL.damping / RECOIL_DAMPING_ROOT) * Math.atan(RECOIL_DAMPING_ROOT / RECOIL.damping)
-);
 
 export const SPREAD_MODS = {
   crouch: 0.78,

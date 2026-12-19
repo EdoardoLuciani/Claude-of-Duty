@@ -1,6 +1,6 @@
 import { hasOwn, isRecord } from '../core/guards.ts';
 import { TAU, clamp01, lerp } from '../core/math.ts';
-import { RECOIL, RECOIL_PEAK, WEAPON_DEFS, type WeaponDef, type WeaponId } from './defs.ts';
+import { RECOIL, WEAPON_DEFS, type WeaponDef, type WeaponId } from './defs.ts';
 
 export const OPTIC_IDS = ['railway', 'acog', 'scope', 'exps3'] as const;
 export type OpticId = (typeof OPTIC_IDS)[number];
@@ -200,6 +200,9 @@ const ADS_MOTION = 0.6;
  * shove (N/m), fitted so the bare M4 returns at its authored frequency on both axes. */
 const HOLD_STIFFNESS = 1397.6;
 const PUSH_STIFFNESS = 13795;
+/** Peak displacement factor converting rearward push speed over angular frequency to metres
+ * (matches a 0.7-damped spring). */
+const PUSH_TRAVEL = 0.3658;
 /** A sprung hold peaks at torque / sqrt(stiffness x inertia); the body behind it gives far
  * more than one joint, so the muzzle climbs this many times that. One calibration for every
  * gun, fitted so the bare M4 keeps its aimed climb under the conserved control split. */
@@ -273,15 +276,21 @@ interface Recoil {
   controlFloor: number;
 }
 
-/** Split one shot's conserved momentum budget into linear push (m/s) and pitch rise (rad),
- * routing stance/airborne `brace` through control and travel capacity so braced holds absorb
- * more linearly and excess rearward travel spills into rotational torque. Writes into `out`
- * to avoid per-shot allocations. */
+export interface ShotRecoil {
+  push: number;
+  travel: number;
+  rise: number;
+}
+
+/** Split one shot's conserved momentum budget into linear push (m/s), rearward travel (m)
+ * and pitch rise (rad), routing stance/airborne `brace` through control and travel capacity
+ * so braced holds absorb more linearly and excess rearward travel spills into rotational
+ * torque. Writes into `out` to avoid per-shot allocations. */
 export function resolveShotRecoil(
   r: Recoil,
   ads: number,
   currentTravel: number,
-  out: { push: number; rise: number },
+  out: ShotRecoil,
   brace: number = 1
 ): void {
   const baseControl = lerp(RECOIL.controlUnshouldered, RECOIL.controlShouldered, ads);
@@ -290,11 +299,12 @@ export function resolveShotRecoil(
   const pLinear = r.impulse * control;
   const pRotate = r.impulse * (1 - control);
   const wantPush = pLinear * r.pushScale;
-  const wantDist = (wantPush * RECOIL_PEAK) / (TAU * r.pushFreq);
+  const wantDist = (wantPush * PUSH_TRAVEL) / (TAU * r.pushFreq);
   const room = Math.max(0, maxTravel - currentTravel);
   const appliedDist = Math.min(wantDist, room);
   const overflow = wantDist > 0 ? (wantDist - appliedDist) / wantDist : 0;
   out.push = wantPush * (1 - overflow);
+  out.travel = appliedDist;
   out.rise =
     Math.max(0, (pRotate + pLinear * overflow) * r.boreHeight - r.portTorque) * r.riseScale;
 }
@@ -393,7 +403,7 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
       (RISE_GAIN * handTorqueKeep(span, shape.gripStrength)) / Math.sqrt(HOLD_STIFFNESS * inertia),
     controlFloor: handControlFloor(span),
   };
-  const cold = { push: 0, rise: 0 };
+  const cold: ShotRecoil = { push: 0, travel: 0, rise: 0 };
   resolveShotRecoil(recoil, 1, 0, cold);
   recoil.push = cold.push;
   recoil.rise = cold.rise;

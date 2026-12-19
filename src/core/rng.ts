@@ -1,5 +1,5 @@
 /**
- * Deterministic PRNG (xoshiro128**). Gameplay randomness — recoil patterns,
+ * Deterministic PRNG (xoshiro128**). Gameplay randomness — recoil variance,
  * spread, particle jitter, AI timing — must run through this so capture mode
  * produces byte-identical frames.
  */

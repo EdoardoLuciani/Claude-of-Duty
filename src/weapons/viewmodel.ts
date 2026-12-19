@@ -32,7 +32,7 @@ import {
   BANDAGE_ELBOW_R,
 } from './bandage-path.ts';
 import type { Clip } from './clips.ts';
-import { HIP_SWAY, RECOIL, RECOIL_PEAK } from './defs.ts';
+import { HIP_SWAY, RECOIL } from './defs.ts';
 import { createForegripMotion } from './foregrip-motion.ts';
 import { HAND_POSES } from './hand-poses.ts';
 import { Arm } from './hands.ts';
@@ -307,9 +307,6 @@ const segmentEdge = (
   return TSL.smoothstep(0, w, TSL.length(pa.sub(ba.mul(h)))).oneMinus();
 };
 
-/** The slow wander after each shot, as shares of its kick. */
-const DRIFT = { yaw: 0.025, pitch: 0.035, roll: 0.06 } as const;
-
 export class Viewmodel {
   declare ctx: ViewmodelContext;
   declare maskUniforms: {
@@ -437,14 +434,10 @@ export class Viewmodel {
   noiseRates: number[] = [0.13, 0.19, 0.271, 0.083, 0.117, 0.163];
   noiseT: number = 0;
   onClipEvent: ((name: string, clipName: string) => void) | null = null;
-  // Return rates come from the weapon's recoil definition on every shot.
-  recPushFreq: number = 6.6;
-  recRotFreq: number = 6.6;
   recoilPosZ: number = 0;
   recoilRot: THREE.Vector3 = new THREE.Vector3();
-  recoilPoolPush: number = 0;
+  recoilPoolZ: number = 0;
   recoilPoolRot: THREE.Vector3 = new THREE.Vector3();
-  settle: Spring3 = new Spring3(2.05, 0.77);
   sprintT: number = 0;
   /** Smoothed `ViewState.steadiness`: stance/movement steps would otherwise snap the sway. */
   steadiness: number = 1;
@@ -1074,42 +1067,29 @@ export class Viewmodel {
   resetRecoil(): void {
     this.recoilPosZ = 0;
     this.recoilRot.set(0, 0, 0);
-    this.recoilPoolPush = 0;
+    this.recoilPoolZ = 0;
     this.recoilPoolRot.set(0, 0, 0);
-    this.settle.reset();
   }
 
-  /** Current rearward travel (m), including push still queued in the pool. */
+  /** Current rearward travel (m), including travel still queued in the pool. */
   get recoilTravel(): number {
-    const pushFreq = this.active?.def.recoil.pushFreq ?? this.recPushFreq;
-    const queued = (this.recoilPoolPush * RECOIL_PEAK) / (TAU * pushFreq);
-    return Math.max(0, this.recoilPosZ + queued);
+    return this.recoilPosZ + this.recoilPoolZ;
   }
 
   /**
-   * Per-shot viewmodel kick: the share of the shot's `rise`, `yaw` and `roll` (radians) the
-   * hold takes back, and the rearward `push` (m/s). Both queue into rate-limited pools that
-   * add straight onto the current recoil offset while exponential restabilization pulls both
-   * axes back to zero — so rapid shots stack without overshoot or velocity cancellation.
-   * The burst's slow wander grows with the kick.
+   * Per-shot viewmodel kick: `rise`, `yaw` and `roll` (radians) and rearward `travel` (m).
+   * Both queue into rate-limited pools that add straight onto the current recoil offset while
+   * exponential restabilization pulls both axes back to zero — so rapid shots stack without
+   * overshoot or velocity cancellation.
    */
-  addRecoil(rise: number, yaw: number, roll: number, push: number): void {
+  addRecoil(rise: number, yaw: number, roll: number, travel: number): void {
     const w = this.active;
     if (!w) return;
     w.animation.fire();
-    const { freq, pushFreq } = w.def.recoil;
-    this.recPushFreq = pushFreq;
-    this.recRotFreq = freq;
-    this.recoilPoolPush += push;
+    this.recoilPoolZ += travel;
     this.recoilPoolRot.x += rise;
     this.recoilPoolRot.y -= yaw;
     this.recoilPoolRot.z += roll;
-    const ws = TAU * this.settle.freq * rise;
-    this.settle.impulse(
-      this.rng.signed() * DRIFT.yaw * ws,
-      DRIFT.pitch * ws,
-      this.rng.signed() * DRIFT.roll * ws
-    );
   }
 
   jump(): void {
@@ -1303,10 +1283,11 @@ export class Viewmodel {
     ry += this.lagRot.y;
     rz += this.lagRot.z;
 
-    if (this.recoilPoolPush > 0) {
-      const dp = Math.min(this.recoilPoolPush, RECOIL.maxPushRate * dt);
-      this.recoilPoolPush -= dp;
-      this.recoilPosZ += (dp * RECOIL_PEAK) / (TAU * this.recPushFreq);
+    const recoil = this.active.def.recoil;
+    if (this.recoilPoolZ > 0) {
+      const dz = Math.min(this.recoilPoolZ, RECOIL.maxTravelRate * dt);
+      this.recoilPoolZ -= dz;
+      this.recoilPosZ += dz;
     }
     const rotLen = this.recoilPoolRot.length();
     if (rotLen > 0) {
@@ -1317,13 +1298,12 @@ export class Viewmodel {
       this.recoilPoolRot.multiplyScalar(1 - f);
     }
     // Exponential restabilization has no overshoot or negative velocity to cancel follow-ups.
-    this.recoilPosZ *= Math.exp(-this.recPushFreq * RECOIL.restabilize * dt);
-    this.recoilRot.multiplyScalar(Math.exp(-this.recRotFreq * RECOIL.restabilize * dt));
-    this.settle.step(dt, 0, 0, 0);
+    this.recoilPosZ *= Math.exp(-recoil.pushFreq * RECOIL.restabilize * dt);
+    this.recoilRot.multiplyScalar(Math.exp(-recoil.freq * RECOIL.restabilize * dt));
     pz += this.recoilPosZ;
-    rx += this.recoilRot.x + this.settle.y;
-    ry += this.recoilRot.y + this.settle.x;
-    rz += this.recoilRot.z + this.settle.z;
+    rx += this.recoilRot.x;
+    ry += this.recoilRot.y;
+    rz += this.recoilRot.z;
 
     this.jumpSpring.step(dt, 0);
     this.landSpring.step(dt, 0);
