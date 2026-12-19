@@ -54,14 +54,18 @@ export interface WeaponDef {
   spreadPerShot: number;
   spreadMax: number;
   spreadDecay: number;
-  /** Projectile (a shotgun's whole payload) and powder charge masses (kg). */
-  cartridge: { projectile: number; charge: number };
+  /** Projectile (a shotgun's whole payload) and powder charge masses (kg), plus the powder
+   * gas's exit speed (m/s) when vented at the muzzle. */
+  cartridge: { projectile: number; charge: number; gasSpeed: number };
   /** Bore axis above the pivot the recoil turns the gun about (m), measured on the model:
    * to the butt plate's centre on a shouldered gun; on a pistol, aimed at eye level, to the
    * arm rig's shoulder joints. */
   boreHeight: number;
-  /** Unshouldered guns are held out on the arms; the rest sit in the shoulder pocket. */
-  hold?: 'arms';
+  /** Axial distance between the firing and support hands on the bare gun (m), measured from
+   * `hand_R` and `hand_L` in the model. */
+  handSpan: number;
+  /** Axial distance from `hand_R` to `MOUNT_foregrip` (m) when a foregrip can mount. */
+  foregripSpan?: number;
   fireVibe: { amp: number; duration: number; adsScale: number };
   adsTime: number;
   viewFov: number;
@@ -138,8 +142,10 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadPerShot: 0.25,
     spreadMax: 3.2,
     spreadDecay: 3.8,
-    cartridge: { projectile: 0.01426, charge: 0.00062 }, // .300 BLK 220 gr subsonic (kg)
+    cartridge: { projectile: 0.01426, charge: 0.00062, gasSpeed: 460 }, // .300 BLK 220 gr subsonic (kg, m/s)
     boreHeight: 0.033, // measured: bore axis above the butt plate's centre (m)
+    handSpan: 0.326, // measured: axial hand_R to hand_L (m)
+    foregripSpan: 0.435, // measured: axial hand_R to MOUNT_foregrip (m)
     fireVibe: { amp: 0.82, duration: 0.055, adsScale: 0.38 },
     adsTime: 0.26,
     viewFov: 0.86,
@@ -189,8 +195,10 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadPerShot: 0.3,
     spreadMax: 3.4,
     spreadDecay: 3.6,
-    cartridge: { projectile: 0.004, charge: 0.00168 }, // 5.56 M855 (kg)
+    cartridge: { projectile: 0.004, charge: 0.00168, gasSpeed: 1320 }, // 5.56 M855 (kg, m/s)
     boreHeight: 0.047, // measured: bore axis above the butt plate's centre (m)
+    handSpan: 0.312, // measured: axial hand_R to hand_L (m)
+    foregripSpan: 0.369, // measured: axial hand_R to MOUNT_foregrip (m)
     fireVibe: { amp: 1, duration: 0.062, adsScale: 0.42 },
     /* --- handling (seconds) --- */
     adsTime: 0.22,
@@ -251,8 +259,10 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadPerShot: 0.26,
     spreadMax: 3.9,
     spreadDecay: 4.4,
-    cartridge: { projectile: 0.008, charge: 0.00036 }, // 9 mm 124 gr (kg)
+    cartridge: { projectile: 0.008, charge: 0.00036, gasSpeed: 600 }, // 9 mm 124 gr (kg, m/s)
     boreHeight: 0.035, // measured: bore axis above the butt plate's centre (m)
+    handSpan: 0.275, // measured: axial hand_R to hand_L (m)
+    foregripSpan: 0.417, // measured: axial hand_R to MOUNT_foregrip (m)
     fireVibe: { amp: 0.72, duration: 0.048, adsScale: 0.4 },
     adsTime: 0.185,
     viewFov: 0.7, // Open irons, matching the rifle iron-sight weapon FOV.
@@ -304,9 +314,10 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadPerShot: 0.32,
     spreadMax: 3.8,
     spreadDecay: 3.2,
-    // Uniform pitch produces a deterministic ~6 deg/s climb with no taper.
-    cartridge: { projectile: 0.0095, charge: 0.003 }, // 7.62 M80 (kg)
+    cartridge: { projectile: 0.0095, charge: 0.003, gasSpeed: 1250 }, // 7.62 M80 (kg, m/s)
     boreHeight: 0.044, // measured: bore axis above the butt plate's centre (m)
+    handSpan: 0.401, // measured: axial hand_R to hand_L (m)
+    foregripSpan: 0.496, // measured: axial hand_R to MOUNT_foregrip (m)
     fireVibe: { amp: 0.88, duration: 0.058, adsScale: 0.4 },
     adsTime: 0.32,
     viewFov: 0.7, // Open rear aperture and readable front post, without optic zoom.
@@ -361,9 +372,9 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadPerShot: 0.42,
     spreadMax: 4.6,
     spreadDecay: 5.2,
-    cartridge: { projectile: 0.008, charge: 0.00036 }, // 9 mm 124 gr (kg)
+    cartridge: { projectile: 0.008, charge: 0.00036, gasSpeed: 540 }, // 9 mm 124 gr (kg, m/s)
     boreHeight: 0.19, // measured: bore axis 1.7 cm under the sights, the shoulders 21 cm below the eye (m)
-    hold: 'arms',
+    handSpan: 0.015, // measured: axial hand_R to hand_L (m)
     fireVibe: { amp: 1.12, duration: 0.07, adsScale: 0.5 },
     adsTime: 0.16,
     viewFov: 0.7, // Larger irons without pulling a two-handed pistol back to the face.
@@ -414,8 +425,10 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadPerShot: 0.06,
     spreadMax: 2.1,
     spreadDecay: 6.5,
-    cartridge: { projectile: 0.031, charge: 0.0018 }, // 12 ga: eight 00 pellets and the wad (kg)
+    cartridge: { projectile: 0.031, charge: 0.0018, gasSpeed: 1220 }, // 12 ga: eight 00 pellets and the wad (kg, m/s)
     boreHeight: 0.114, // measured: bore axis above the butt plate's centre (m)
+    handSpan: 0.455, // measured: axial hand_R to hand_L (m)
+    foregripSpan: 0.463, // measured: axial hand_R to MOUNT_foregrip (m)
     fireVibe: { amp: 1.4, duration: 0.078, adsScale: 0.55 },
     adsTime: 0.2,
     viewFov: 0.72, // Modest ghost-ring enlargement; a closer eye worsens the prototype wrist.
@@ -468,8 +481,10 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadPerShot: 0.7,
     spreadMax: 4.6,
     spreadDecay: 2.1,
-    cartridge: { projectile: 0.0162, charge: 0.00583 }, // .338 LM 250 gr (kg)
+    cartridge: { projectile: 0.0162, charge: 0.00583, gasSpeed: 1320 }, // .338 LM 250 gr (kg, m/s)
     boreHeight: 0.08, // measured: bore axis above the butt plate's centre (m)
+    handSpan: 0.311, // measured: axial hand_R to hand_L (m)
+    foregripSpan: 0.5, // measured: axial hand_R to MOUNT_foregrip (m)
     fireVibe: { amp: 0.82, duration: 0.07, adsScale: 0.2 },
     adsTime: 0.42,
     viewFov: 0.72,
@@ -513,8 +528,8 @@ export const STANCE_BRACE = { stand: 1, crouch: 0.88, prone: 0.7 } as const;
  * rise and the hold takes back all but `residual` of it, which stays in the sightline for the
  * player to pull down. A hip hold braces less than a cheek weld; a jump less still. Rise
  * varies by `jitter` shot to shot, and swings sideways by `side` of itself around a
- * right-handed `bias`; the gun rolls toward that side by `roll` of the rise. `damping` sets
- * how the hold settles, and `punch` is the camera's shove per m/s of push. */
+ * right-handed `bias`; the gun rolls toward that side by `rollShare` of the rise. `damping`
+ * sets how the hold settles, and `punch` is the camera's shove per m/s of push. */
 export const RECOIL = {
   residual: 0.25,
   hip: 1.5,
@@ -522,7 +537,7 @@ export const RECOIL = {
   jitter: 0.12,
   bias: 0.12,
   side: 0.35,
-  roll: 0.4,
+  rollShare: 0.4,
   damping: 0.7,
   punch: 0.75,
 } as const;

@@ -485,10 +485,12 @@ assert.notEqual(angledMount.position.z, mountedGrip.position.z, 'the new grip us
 const angledStats = buildDef('rifle', angledBuild);
 assert.deepEqual(weaponState('rifle').def, angledStats);
 assert(g.recoil.rise < angledStats.recoil.rise && angledStats.recoil.rise < b.recoil.rise);
-// The grips reshape recoil differently: vertical cuts side wander, angled cuts the push and
-// speeds the return.
+// The grips reshape recoil differently: vertical cuts side wander and twist, angled cuts
+// the push and speeds return on both axes; both move the support hand forward, beating bare
+// recovery despite the added mass.
 assert(g.recoil.sideways < angledStats.recoil.sideways && angledStats.recoil.push < g.recoil.push);
-assert(angledStats.recoil.freq > b.recoil.freq && g.recoil.freq < b.recoil.freq);
+assert(angledStats.recoil.freq > g.recoil.freq && g.recoil.freq > b.recoil.freq);
+assert(angledStats.recoil.pushFreq > b.recoil.pushFreq);
 // The pricier 1× sight must earn its price: the EXPS3 ring picks up faster than the Railway.
 assert(
   ATTACHMENT_OFFERS.exps3.cost > ATTACHMENT_OFFERS.railway.cost &&
@@ -528,7 +530,13 @@ assert(preview.recoil.rise < rifleBase.recoil.rise);
 assert(preview.recoil.push < rifleBase.recoil.push * 0.8, 'a brake cuts the push');
 const mcxPush = (muzzle: 'm4_72' | null): number =>
   buildDef('mcx', { ...BASE_ATTACHMENTS, muzzle }).recoil.push;
+const mcxRise = (muzzle: 'm4_72' | null): number =>
+  buildDef('mcx', { ...BASE_ATTACHMENTS, muzzle }).recoil.rise;
 assert(mcxPush('m4_72') / mcxPush(null) > 0.95, 'a subsonic round leaves a brake little gas');
+assert(
+  mcxRise('m4_72') / mcxRise(null) > 0.9 && preview.recoil.rise / rifleBase.recoil.rise < 0.7,
+  'upward brake ports scale with intercepted gas'
+);
 assert(preview.adsTime > rifleBase.adsTime);
 assert.equal(preview.damage, rifleBase.damage);
 assert.equal(preview.muzzleVelocity, rifleBase.muzzleVelocity);

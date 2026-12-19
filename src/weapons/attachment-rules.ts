@@ -1,5 +1,5 @@
 import { hasOwn, isRecord } from '../core/guards.ts';
-import { TAU } from '../core/math.ts';
+import { TAU, clamp01 } from '../core/math.ts';
 import { WEAPON_DEFS, type WeaponDef, type WeaponId } from './defs.ts';
 
 export const OPTIC_IDS = ['railway', 'acog', 'scope', 'exps3'] as const;
@@ -196,23 +196,40 @@ const HOLD_INERTIA = 0.35;
 const HOLD_MASS = 8;
 /** Judged share of ADS time spent moving the gun; the rest is finding the sight picture. */
 const ADS_MOTION = 0.6;
-/** Powder gas leaves the muzzle at about this multiple of the projectile's speed. */
-const GAS_SPEED = 1.5;
-/** How hard the hold turns the gun back about the shoulder (N m/rad): a stock in the shoulder
- * pocket, or arms held out behind a pistol. Fitted to the M4's and P320's return. */
-const HOLD_STIFFNESS = { shoulder: 1850, arms: 3700 } as const;
-/** How hard the body stops the gun's rearward shove (N/m), fitted to the M4's return. */
-const PUSH_STIFFNESS = 19600;
-/** A sprung hold peaks at impulse / sqrt(stiffness x inertia); the body behind it gives far
+/** How hard the hold turns the gun back about the pivot (N m/rad), and stops its rearward
+ * shove (N/m), fitted so the bare M4 returns at its authored frequency on both axes. */
+const HOLD_STIFFNESS = 1397.6;
+const PUSH_STIFFNESS = 13795;
+/** A sprung hold peaks at torque / sqrt(stiffness x inertia); the body behind it gives far
  * more than one joint, so the muzzle climbs this many times that. One calibration for every
  * gun, fitted so the bare M4 keeps its aimed climb. */
-const RISE_GAIN = 6.8;
+const RISE_GAIN = 9.53;
+/** Support-hand leverage scales with axial distance between the hands (m): wider spacing
+ * absorbs more pitch torque and adds rotational and translational return speed. */
+const HAND_TORQUE_BASE = 0.65;
+const mapRange = (v: number, a: number, b: number, lo: number, hi: number): number =>
+  lo + clamp01((v - a) / (b - a)) * (hi - lo);
+const handTorqueKeep = (span: number, gripStrength: number): number =>
+  1 - mapRange(span, 0.05, 0.5, 0.35, 0.75) * HAND_TORQUE_BASE * gripStrength;
+const handRotSettle = (span: number): number => 1 + 0.35 * mapRange(span, 0.02, 0.7, 0, 1);
+const handPushSettle = (span: number): number => 1 + 0.25 * mapRange(span, 0.02, 0.4, 0, 1);
 
-/** What a part does beyond its mass, as multipliers on the authored weapon (omitted = 1):
- * how fast its sight picture comes up, and how it reshapes recoil. `gas` is the powder gas's
- * share of the recoil momentum, `push` the rearward kick, `rise` the muzzle climb,
- * `sideways` the horizontal wander, `settle` the return rate. */
-const EFFECT_KEYS = ['sightPickup', 'gas', 'push', 'rise', 'sideways', 'roll', 'settle'] as const;
+/** What a part does beyond its mass and hand spacing. `gas` scales the vented powder gas
+ * share of recoil momentum and `portUp` is the share of intercepted gas vented upward to
+ * counter muzzle rise at the muzzle lever arm. The remaining fields separate absorption
+ * (`push`, `gripStrength`, `sideways`, `roll`) from restabilization (`pushSettle`,
+ * `rotSettle`). */
+const EFFECT_KEYS = [
+  'sightPickup',
+  'gas',
+  'portUp',
+  'push',
+  'gripStrength',
+  'sideways',
+  'roll',
+  'rotSettle',
+  'pushSettle',
+] as const;
 type PartEffect = Partial<Record<(typeof EFFECT_KEYS)[number], number>>;
 const EFFECTS: Partial<Record<AttachmentId, PartEffect>> = {
   // The 68 MOA ring, visible across the whole window, gives a usable sight picture before
@@ -223,12 +240,14 @@ const EFFECTS: Partial<Record<AttachmentId, PartEffect>> = {
   scope: { sightPickup: 1.12 },
   // The baffles slow the gas before it leaves, so it pushes less.
   suppressor: { gas: 0.75 },
-  // Side ports turn most of the gas aside, and their upward angle holds the muzzle down.
-  m4_72: { gas: 0.4, rise: 0.85 },
-  // A vertical grip gives the support hand leverage against twist and side wander.
-  dd_vertical: { sideways: 0.85, roll: 0.8, rise: 0.95 },
-  // An angled grip lets the support hand pull the gun into the shoulder.
-  afg2: { push: 0.85, settle: 1.2 },
+  // Side ports turn most of the gas aside; a small upward bias pulls the muzzle down using
+  // the same intercepted gas.
+  m4_72: { gas: 0.4, portUp: 0.04 },
+  // A vertical grip strengthens the support hand's leverage against twist, climb and wander.
+  dd_vertical: { gripStrength: 1.25, sideways: 0.85, roll: 0.8 },
+  // An angled grip lets the support hand pull the gun into the shoulder, cutting shove and
+  // speeding return on both axes.
+  afg2: { push: 0.85, rotSettle: 1.15, pushSettle: 1.15 },
 };
 
 /** A build's recoil, from its cartridge, mass and hold. `rise` is the aimed muzzle rise per
@@ -262,13 +281,14 @@ export interface BuiltWeaponDef extends WeaponDef {
 
 /** Resolve gameplay and preview from authored tuning, never from a previously fitted build.
  * Each part's mass sits at its slot along a uniform-rod gun, which gives the build's mass,
- * balance and inertia. A shot's momentum is the projectile's plus the powder gas's; acting
- * along the bore above the hold's pivot, it pushes the gun and body back and turns the
- * muzzle up. The sprung hold peaks that turn at impulse / sqrt(stiffness x inertia) and
- * returns it at sqrt(stiffness / inertia), so a heavier build rises less and recovers
- * slower. The same muscles swing the gun through a move in time that grows with the square
- * root of inertia: sway, lag, sprint and draw slow by that root against the bare gun, as does
- * the moving share of ADS time. */
+ * balance and inertia. A shot's momentum is the projectile's plus the powder gas's at its
+ * exit speed; muzzle devices act on the gas share, and upward brake ports counter pitch
+ * torque using the intercepted gas at the muzzle lever arm. The support hand's axial spacing
+ * reduces torque and speeds both rotational and translational return. The sprung hold peaks
+ * pitch at torque / sqrt(stiffness x inertia) and returns at sqrt(stiffness / inertia). The
+ * same muscles swing the gun through a move in time that grows with the square root of
+ * inertia: sway, lag, sprint and draw slow by that root against the bare gun, as does the
+ * moving share of ADS time. */
 export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef {
   const base = WEAPON_DEFS[id];
   const optic = config.optic === null ? undefined : OPTICS[config.optic];
@@ -292,31 +312,50 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   const shape = {
     sightPickup: 1,
     gas: 1,
+    portUp: 0,
     push: 1,
-    rise: 1,
+    gripStrength: 1,
     sideways: 1,
     roll: 1,
-    settle: 1,
+    rotSettle: 1,
+    pushSettle: 1,
   } satisfies Required<PartEffect>;
   for (const slot of SLOTS) {
     const part = config[slot];
     const effect = part === null ? undefined : EFFECTS[part];
-    if (effect) for (const key of EFFECT_KEYS) shape[key] *= effect[key] ?? 1;
+    if (!effect) continue;
+    for (const key of EFFECT_KEYS) {
+      const value = effect[key];
+      if (value === undefined) continue;
+      if (key === 'portUp') shape.portUp += value;
+      else shape[key] *= value;
+    }
   }
+  const span =
+    config.foregrip !== null && base.foregripSpan !== undefined ? base.foregripSpan : base.handSpan;
   const swingInertia = inertia / bareInertia;
   const root = Math.sqrt(swingInertia);
   const { cartridge } = base;
-  const impulse =
-    base.muzzleVelocity * (cartridge.projectile + cartridge.charge * GAS_SPEED * shape.gas);
-  const stiffness = HOLD_STIFFNESS[base.hold ?? 'shoulder'];
+  const pProj = base.muzzleVelocity * cartridge.projectile;
+  const pGas = cartridge.charge * cartridge.gasSpeed;
+  const impulse = pProj + pGas * shape.gas;
+  const torque = Math.max(
+    0,
+    impulse * base.boreHeight - pGas * (1 - shape.gas) * shape.portUp * reach
+  );
   const recoil = {
-    rise: ((RISE_GAIN * impulse * base.boreHeight) / Math.sqrt(stiffness * inertia)) * shape.rise,
+    rise:
+      (RISE_GAIN * torque * handTorqueKeep(span, shape.gripStrength)) /
+      Math.sqrt(HOLD_STIFFNESS * inertia),
     sideways: shape.sideways,
     roll: shape.roll,
     push: (impulse / (mass + HOLD_MASS)) * shape.push,
     energy: (impulse * impulse) / (2 * mass),
-    freq: (Math.sqrt(stiffness / inertia) / TAU) * shape.settle,
-    pushFreq: Math.sqrt(PUSH_STIFFNESS / (mass + HOLD_MASS)) / TAU,
+    freq: (Math.sqrt(HOLD_STIFFNESS / inertia) / TAU) * handRotSettle(span) * shape.rotSettle,
+    pushFreq:
+      (Math.sqrt(PUSH_STIFFNESS / (mass + HOLD_MASS)) / TAU) *
+      handPushSettle(span) *
+      shape.pushSettle,
   };
   return {
     ...base,
