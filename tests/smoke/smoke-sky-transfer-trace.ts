@@ -88,7 +88,7 @@ assert(partial > 0, 'fixture must resolve partially shadowed footprints');
 
 // A tangent interpolation ray may reach the lip of the slit from free space,
 // but not carry light through the back of its neighbouring plate.
-const support = supportTracer(world, new Matrix4().elements);
+const support = supportTracer(world, new Matrix4().elements, makeRayTree(world));
 const slit = support(2, 0, 1, 0, 0, 1, 0),
   inside = support(2, 0.1, 1, 0, 0, 1, 0);
 assert((slit & 15) / 14 >= 0.03 && ((slit >> 4) & 15) / 14 >= 0.09);
@@ -105,11 +105,13 @@ const triangle = new BufferGeometry().setAttribute(
   new Float32BufferAttribute([-0.1, 0.2, -0.1, -0.1, 0.2, 1.3, 0.85, 0.2, -0.1], 3)
 );
 const sheet = new Group().add(new Mesh(triangle)),
+  sheetWorld = physicsFor(sheet).staticWorld,
   corners = chartNodes(
-    physicsFor(sheet).staticWorld,
+    sheetWorld,
     new Matrix4().elements,
     [-1, 0, -1, 2, 1, 2],
-    []
+    [],
+    makeRayTree(sheetWorld)
   );
 for (const v of [0, 1]) {
   const clipped = corners.find((q): boolean => q.key === chartKey(2, 0, 4, v * 4));
@@ -131,7 +133,13 @@ const fold = new BufferGeometry().setAttribute(
 );
 const folded = physicsFor(new Group().add(new Mesh(fold))).staticWorld,
   region = [-1, 0, -1, 1, 1, 1] as const,
-  hits = chartNodes(folded, new Matrix4().elements, [...region], [[...region]]),
+  hits = chartNodes(
+    folded,
+    new Matrix4().elements,
+    [...region],
+    [[...region]],
+    makeRayTree(folded)
+  ),
   atOrigin = hits.filter((q): boolean => q.key === chartKey(2, 0, 0, 0));
 assert(
   atOrigin.some((q): boolean => !(q.surface & CLIPPED)),

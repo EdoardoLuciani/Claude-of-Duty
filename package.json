@@ -9,16 +9,14 @@
     "#query-snapshot": "./src/physics/query-snapshot.ts"
   },
   "scripts": {
-    "verify": "bun run format:check && knip && bun run build:ci && bun run test",
-    "test": "bun tools/export-world.ts && bun tools/test.ts",
+    "verify": "bun run format --check && knip && bun run typecheck && bun run lint && bun run build:ci && bun test",
+    "test": "bun tools/export-world.ts && bun test",
     "typecheck": "bun check && bun check -p tools && bun check -p build && bun check -p tests",
-    "format": "bun fmt src functions build tools tests docs README.md ARCHITECTURE.md prompt.md index.html tsconfig.json bunfig.toml .oxfmtrc.json knip.json package.json",
-    "format:check": "bun run format --check",
-    "lint": "bun lint --no-script src functions build tools tests",
+    "format": "bun fmt",
+    "lint": "bun lint --no-script",
     "dev": "bun build/bun.ts dev",
-    "prebuild": "bun run typecheck && bun run lint",
     "build": "bun build/bun.ts build",
-    "build:ci": "OW_SKIP_ASSETS=1 bun run build"
+    "build:ci": "OW_SKIP_ASSETS=1 bun build/bun.ts build"
   },
   "dependencies": {
     "@recast-navigation/core": "0.44.0",
@@ -29,12 +27,10 @@
     "@recast-navigation/generators": "0.44.0",
     "@types/bun": "^1.5.0",
     "@types/node": "^26.6.12",
-    "@types/pngjs": "^6.0.5",
     "@types/three": "0.187.0",
     "knip": "^6.56.2",
     "meshoptimizer": "^1.3.0",
-    "playwright": "^1.66.1",
-    "pngjs": "^7.0.0"
+    "playwright": "^1.66.1"
   },
   "packageManager": "bun@1.5.0"
 }

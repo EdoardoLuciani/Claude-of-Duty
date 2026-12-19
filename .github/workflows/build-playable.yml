@@ -106,7 +106,6 @@ jobs:
         run: |
           blender --version
           gltfpack -v
-          # Validate already typechecks and lints these commits; skip the prebuild hook.
           time bun build/bun.ts build
           test -s dist/index.html
           test -s dist/models/world/level.json

@@ -2,9 +2,9 @@ import { Matrix4, Triangle, Vector3 } from 'three';
 
 import { chartKey, chartCoords, CLIPPED } from '../../src/core/sky-transfer-grid.ts';
 import type { StaticWorld } from '../../src/physics/bvh.ts';
-import { makeHitRecord } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
 import type { BuildingInfo } from './buildings.ts';
+import { firstHit, type RayTree } from './transfer-ray-tree.ts';
 import { supportTracer } from './transfer-support.ts';
 
 export const DEPTH_RANGE = 0.515;
@@ -145,17 +145,19 @@ export function chartNodes(
   w: StaticWorld,
   transform: readonly number[],
   extent: Region,
-  regions: Region[]
+  regions: Region[],
+  tree: RayTree
 ): Chart[] {
   // Chart layers and cells lie on the whole-metre lattice that covers the extent.
   const bounds = extent.map((v, i): number => (i < 3 ? Math.floor(v) : Math.ceil(v))),
     nodes: Chart[] = [],
-    hit = makeHitRecord();
+    sampleHit = { triangle: 0, distance: 0, back: false },
+    intersect = firstHit(tree, 2 * DEPTH_RANGE);
   const { sheet, internal, adjacent } = sheetEdges(w);
   const real = new Vector3(),
     virtual = new Vector3(),
     direction = new Vector3();
-  const clearance = supportTracer(w, transform);
+  const clearance = supportTracer(w, transform, tree);
   const placement = new Matrix4().fromArray(transform),
     inverse = placement.clone().invert();
   const corners = new Triangle(),
@@ -183,36 +185,30 @@ export function chartNodes(
         local[0] * transform[k] +
         local[1] * transform[4 + k] +
         local[2] * transform[8 + k];
-      if (
-        !w.raycast(
-          origin(0) + DEPTH_RANGE * dx,
-          origin(1) + DEPTH_RANGE * dy,
-          origin(2) + DEPTH_RANGE * dz,
-          -dx,
-          -dy,
-          -dz,
-          2 * DEPTH_RANGE,
-          MASK.SIGHT,
-          hit
-        ) ||
-        !hit.frontFace ||
-        dx * hit.nx + dy * hit.ny + dz * hit.nz < 0.55
-      )
-        return;
+      const ox = origin(0) + DEPTH_RANGE * dx,
+        oy = origin(1) + DEPTH_RANGE * dy,
+        oz = origin(2) + DEPTH_RANGE * dz;
+      if (!intersect(ox, oy, oz, -dx, -dy, -dz, sampleHit) || sampleHit.back) return;
+      const tr = sampleHit.triangle,
+        hnx = w.nrm[3 * tr],
+        hny = w.nrm[3 * tr + 1],
+        hnz = w.nrm[3 * tr + 2];
+      if (dx * hnx + dy * hny + dz * hnz < 0.55) return;
       const key = chartKey(face, layer, 2 * u, 2 * v);
+      const t = sampleHit.distance;
       const node = {
         key,
-        depth: sg * (DEPTH_RANGE - hit.t),
-        surface: hit.surface,
-        nx: hit.nx,
-        ny: hit.ny,
-        nz: hit.nz,
-        x: hit.px + 0.003 * hit.nx,
-        y: hit.py + 0.003 * hit.ny,
-        z: hit.pz + 0.003 * hit.nz,
+        depth: sg * (DEPTH_RANGE - t),
+        surface: w.surface[tr],
+        nx: hnx,
+        ny: hny,
+        nz: hnz,
+        x: ox - t * dx + 0.003 * hnx,
+        y: oy - t * dy + 0.003 * hny,
+        z: oz - t * dz + 0.003 * hnz,
       };
       if (incomplete && !incomplete(node)) return;
-      sampled.getOrInsertComputed(hit.tri, (): Chart[] => []).push(node);
+      sampled.getOrInsertComputed(tr, (): Chart[] => []).push(node);
       nodes.push(node);
       byKey.set(key, node);
     }
@@ -414,15 +410,15 @@ export function chartNodes(
             const length = direction.length();
             return (
               length < 0.002 ||
-              !w.raycastAny(
+              !intersect(
                 from.x,
                 from.y,
                 from.z,
                 direction.x / length,
                 direction.y / length,
                 direction.z / length,
-                length,
-                MASK.SIGHT
+                sampleHit,
+                length
               )
             );
           };
