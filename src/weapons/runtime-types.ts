@@ -21,7 +21,6 @@ export interface WeaponState {
   attachments: AttachmentConfig;
   laserEnabled: boolean;
   flashlightEnabled: boolean;
-  pattern: Float32Array;
   mag: number;
   chambered: boolean;
   /** Sum of the spare packs; never stored separately. */
