@@ -793,7 +793,6 @@ assert.throws(
     speed: 0,
     sprint: false,
     lowReady: false,
-    crouch: false,
     airborne: false,
     empty: false,
     steadiness: 1,

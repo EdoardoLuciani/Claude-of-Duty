@@ -1,5 +1,6 @@
 /** Canonical weapon tuning: ballistics, handling, fire modes and deterministic recoil patterns.
- * zeroRange is the sight-line crossing; learned sightline recoil is separate from random spread.
+ * Shots leave along the bore, parallel to the sights and unzeroed; learned sightline recoil is
+ * separate from random spread.
  */
 
 import type { ForegripId, MuzzleId, MuzzleModel, OpticId, RailId } from './attachment-rules.ts';
@@ -47,7 +48,6 @@ export interface WeaponDef {
   dropoff: number;
   maxRange: number;
   dragK: number;
-  zeroRange: number;
   /** Hip cone (degrees) when it differs from `spreadAds`: a pellet gun's pattern. */
   spreadHip?: number;
   spreadAds: number;
@@ -64,7 +64,6 @@ export interface WeaponDef {
     freq: number;
     damping: number;
     adsScale: number;
-    crouchScale: number;
     patternLength: number;
     patternSeed: number;
     climbShape: [number, ...number[]];
@@ -142,7 +141,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     dropoff: 0.58,
     maxRange: 260,
     dragK: 0.36,
-    zeroRange: 50, // subsonic: 20 cm low at 100 m, 74 cm at 150 m
     spreadAds: 0.2,
     spreadPerShot: 0.25,
     spreadMax: 3.2,
@@ -157,7 +155,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
       freq: 6.8,
       damping: 0.73,
       adsScale: 0.72,
-      crouchScale: 0.86,
       patternLength: 30,
       patternSeed: 0x300bc,
       climbShape: [1.3, 1.18, 1.08, 1],
@@ -207,7 +204,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     dropoff: 0.62,
     maxRange: 420,
     dragK: 0.28,
-    zeroRange: 200, // flat to ~250 m; 18 cm low at 300 m
     /* --- accuracy (degrees) --- */
     spreadAds: 0.24,
     spreadPerShot: 0.3,
@@ -228,7 +224,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
       damping: 0.68,
       // ADS/crouch brace the shoulder and scale sightline movement.
       adsScale: 0.78,
-      crouchScale: 0.88,
       patternLength: 30,
       patternSeed: 0x4d34a1,
       climbShape: [1.45, 1.3, 1.15, 1.05, 1.0], // first-shots multiplier
@@ -290,7 +285,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     dropoff: 0.48,
     maxRange: 240,
     dragK: 0.42,
-    zeroRange: 50, // 11 cm low at 100 m, 42 cm at 150 m
     spreadAds: 0.4,
     spreadPerShot: 0.26,
     spreadMax: 3.9,
@@ -307,7 +301,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
       freq: 7.75,
       damping: 0.69,
       adsScale: 0.74,
-      crouchScale: 0.86,
       patternLength: 32,
       patternSeed: 0x9ac31f,
       climbShape: [1.3, 1.18, 1.08, 1.0],
@@ -360,7 +353,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     dropoff: 0.68,
     maxRange: 520,
     dragK: 0.22,
-    zeroRange: 200, // flat to 250 m; 24 cm low at 300 m
     spreadAds: 0.34,
     spreadPerShot: 0.32,
     spreadMax: 3.8,
@@ -376,7 +368,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
       freq: 6.05,
       damping: 0.64,
       adsScale: 0.8,
-      crouchScale: 0.88,
       patternLength: 40,
       patternSeed: 0x3a9e17,
       climbShape: [1],
@@ -432,7 +423,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     dropoff: 0.42,
     maxRange: 180,
     dragK: 0.46,
-    zeroRange: 25, // the 5-50 m band: 2 cm low at 50 m
     spreadAds: 0.5,
     spreadPerShot: 0.42,
     spreadMax: 4.6,
@@ -450,7 +440,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
       freq: 6.45,
       damping: 0.68,
       adsScale: 0.72,
-      crouchScale: 0.9,
       patternLength: 17,
       patternSeed: 0x1f77bc,
       climbShape: [1.0],
@@ -501,7 +490,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     dropoff: 0.55,
     maxRange: 90,
     dragK: 0.38,
-    zeroRange: 50, // the pattern, not the drop, decides past it
     spreadHip: 1.2,
     spreadAds: 0.32,
     spreadPerShot: 0.06,
@@ -517,7 +505,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
       freq: 5.35,
       damping: 0.6,
       adsScale: 0.82,
-      crouchScale: 0.9,
       patternLength: 7,
       patternSeed: 0x590b00,
       climbShape: [1],
@@ -571,7 +558,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     dropoff: 0.88,
     maxRange: 900,
     dragK: 0.14,
-    zeroRange: 300, // 12 cm high at 150 m, 25 cm low at 400 m
     spreadAds: 0.06,
     spreadPerShot: 0.7,
     spreadMax: 4.6,
@@ -586,7 +572,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
       freq: 4.95,
       damping: 0.56,
       adsScale: 0.86,
-      crouchScale: 0.9,
       patternLength: 10,
       patternSeed: 0x3381a9,
       climbShape: [1],
@@ -671,6 +656,11 @@ export function shotInterval(def: Pick<WeaponDef, 'boltAction' | 'boltTime' | 'r
 
 /** Hip sway gain over each weapon's `swayScale`, scaled by stance/movement steadiness. */
 export const HIP_SWAY = 3;
+
+/** Muzzle rise left by stance, the same for every gun: a lowered crouch braces the support
+ * arm, and prone the chest and elbows on the ground take most of the climb that a standing
+ * shooter's shoulder and arms must stop. The gun's own kick and mass live in its tuning. */
+export const STANCE_BRACE = { stand: 1, crouch: 0.88, prone: 0.7 } as const;
 
 export const SPREAD_MODS = {
   crouch: 0.78,

@@ -95,12 +95,11 @@ export interface ViewState {
   sprint: boolean;
   lowReady: boolean;
   speed: number;
-  crouch: boolean;
   airborne: boolean;
   empty: boolean;
   magazineLoaded?: boolean;
   remainingRounds?: number;
-  /** Stance/movement factor on hip sway. */
+  /** Stance/movement factor on sway. */
   steadiness: number;
 }
 export interface ViewPoseKey {

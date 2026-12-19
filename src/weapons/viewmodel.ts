@@ -81,7 +81,7 @@ class WeaponGroup extends THREE.Object3D {
 
 /** Map a rigid first-person ray (direction, and origin if given) through the separate
  * view FOV into world framing in place, so it lands where the player sees it. */
-export function viewRayToWorld(
+function viewRayToWorld(
   camera: THREE.PerspectiveCamera,
   viewCamera: THREE.PerspectiveCamera,
   direction: THREE.Vector3,
@@ -313,6 +313,7 @@ export class Viewmodel {
     uAlpha: UniformNode<'float', number>;
     uAspect: UniformNode<'float', number>;
     uSniper: UniformNode<'float', number>;
+    uOffset: UniformNode<'vec2', THREE.Vector2>;
   };
   declare reticleUniforms: {
     uAlpha: UniformNode<'float', number>;
@@ -518,8 +519,10 @@ export class Viewmodel {
       uAlpha: TSL.uniform(1),
       uAspect: TSL.uniform(16 / 9),
       uSniper: TSL.uniform(0),
+      uOffset: TSL.uniform(new THREE.Vector2()),
     });
-    const mp = TSL.uv().mul(2).sub(1).toVar();
+    // The eyepiece rides the gun: the picture slides inside the ring as the bore moves.
+    const mp = TSL.uv().mul(2).sub(1).sub(maskU.uOffset).toVar();
     const mr = TSL.length(TSL.vec2(mp.x.mul(maskU.uAspect), mp.y));
     const maskHole = TSL.float(0.72);
     const maskEdge = TSL.smoothstep(maskHole, maskHole.add(0.08), mr);
@@ -598,7 +601,11 @@ export class Viewmodel {
       depthWrite: false,
       toneMapped: false,
     });
-    reticleMat.vertexNode = TSL.vec4(TSL.positionLocal.xy.mul(useChevron.select(0.55, 1)), 0, 1);
+    reticleMat.vertexNode = TSL.vec4(
+      TSL.positionLocal.xy.mul(useChevron.select(0.55, 1)).add(maskU.uOffset),
+      0,
+      1
+    );
     reticleMat.colorNode = useChevron.select(chevronCol.mul(displayReferred), TSL.vec3(0));
     reticleMat.opacityNode = useChevron.select(chevronAlpha, milAlpha);
     const milMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), reticleMat);
@@ -1064,7 +1071,7 @@ export class Viewmodel {
    * shot (from the deterministic pattern) so the visual climb matches where the
    * bullets are actually going.
    */
-  addRecoil(pitch: number, yaw: number, first = false): void {
+  addRecoil(pitch: number, yaw: number, first = false, brace = 1): void {
     const w = this.active;
     if (!w) return;
     w.animation.fire();
@@ -1088,10 +1095,12 @@ export class Viewmodel {
       r.kickUp * scale * jitter * wp,
       r.kickBack * scale * jitter * wp
     );
+    // A braced stance stops the muzzle's rise; the rearward shove above is unchanged.
+    const rise = scale * brace;
     this.recRot.impulse(
-      (pitch * 5.5 + r.pitch * 1.4) * scale * jitter * wr,
-      (-yaw * 4.5 - this.rng.signed() * r.yaw * 0.8) * scale * wr,
-      (this.rng.signed() * 0.4 + 0.6) * r.roll * scale * wr
+      (pitch * 5.5 + r.pitch * 1.4) * rise * jitter * wr,
+      (-yaw * 4.5 - this.rng.signed() * r.yaw * 0.8) * rise * wr,
+      (this.rng.signed() * 0.4 + 0.6) * r.roll * rise * wr
     );
     // Slow settling drift after a burst — the muzzle keeps wandering a little.
     const ws = TAU * this.settle.freq;
@@ -1228,9 +1237,9 @@ export class Viewmodel {
       this._baseQuat.slerp(this._adsQuat, ads);
     }
 
-    // Sprint keeps its own sway.
-    const hipSway = lerp(HIP_SWAY * this.steadiness, 1, this.sprintT);
-    const swayScale = def.swayScale * lerp(hipSway, 0.22, ads) * lerp(1, 1.5, this.sprintT);
+    // Stance and movement steady the hold at hip and ADS alike; sprint keeps its own sway.
+    const hold = lerp(HIP_SWAY, 0.22, ads) * this.steadiness;
+    const swayScale = def.swayScale * lerp(hold, 1, this.sprintT) * lerp(1, 1.5, this.sprintT);
     // More inertia steadies the gun: it wanders slower over the same reach.
     const swingRate = def.swingRate;
     this.noiseT += dt * swingRate;
@@ -1515,6 +1524,18 @@ export class Viewmodel {
     mask.uAlpha.value = smootherstep(0.82, 0.97, ads);
     mask.uAspect.value = this.ctx.viewCamera.aspect;
     mask.uSniper.value = optic?.reticle === 'p4fl' ? 1 : 0;
+    // The reticle marks the scope's own axis, at its true angle: the gun is hidden, so
+    // project the mount's -Z through the world camera rather than the weapon framing.
+    if (this.scopeOverlay.visible && w.mountedOptic) {
+      const cam = this.ctx.camera;
+      const { mount } = w.mountedOptic;
+      mount.updateWorldMatrix(true, false);
+      _v.set(0, 0, -1)
+        .transformDirection(mount.matrixWorld)
+        .transformDirection(cam.matrixWorldInverse);
+      const p = cam.projectionMatrix.elements;
+      mask.uOffset.value.set((_v.x / -_v.z) * p[0], (_v.y / -_v.z) * p[5]);
+    }
     const reticle = this.reticleUniforms;
     reticle.uAlpha.value = smootherstep(0.88, 0.99, ads);
     reticle.uChevron.value = optic?.reticle === 'chevron' ? 1 : 0;
@@ -1568,6 +1589,17 @@ export class Viewmodel {
     out.set(0, 0, -1);
     out.applyQuaternion(w.animation.poseQ);
     out.transformDirection(w.group.matrixWorld).normalize();
+    return out;
+  }
+
+  /** Where a shot leaves, in world framing: along the bore through its screen point while
+   * the gun is drawn, at its true angle once the scope overlay shows (as its reticle does,
+   * even while the gun is still fading out). Sights never steer it. */
+  aimDir(out: THREE.Vector3): THREE.Vector3 {
+    this.boreDir(out);
+    const w = this.active;
+    if (w && !this.scopeOverlay.visible && drawnInView(w.muzzleSocket))
+      viewRayToWorld(this.ctx.camera, this.ctx.viewCamera, out);
     return out;
   }
 
