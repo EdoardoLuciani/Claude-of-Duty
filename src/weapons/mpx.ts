@@ -19,7 +19,6 @@ export const MPX: AuthoredWeaponSpec<'smg'> = {
   magSize: { len: 0.192 },
   // Source remains +X-forward for reproducible photo/DCC review.
   origin: [0, 0, 0],
-  reactiveFire: true,
 };
 
 export function createMPXAnimation(model: AuthoredWeapon<'smg'>): WeaponAnimation {

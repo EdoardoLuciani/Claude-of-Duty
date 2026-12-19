@@ -16,7 +16,6 @@ export const AX338: AuthoredWeaponSpec<'sniper'> = {
   ejectDir: [0.88, 0.4, 0.22],
   shell: { caseLen: 0.0697, rimR: 0.0074 },
   magSize: { len: manifest.dimensions.magazineHeight },
-  reactiveFire: true,
 };
 
 export function createAX338Animation(model: AuthoredWeapon<'sniper'>): WeaponAnimation {

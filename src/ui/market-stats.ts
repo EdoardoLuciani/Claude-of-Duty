@@ -6,19 +6,16 @@ import {
   type OpticId,
 } from '../weapons/attachment-rules.ts';
 import { shotInterval, type WeaponId } from '../weapons/defs.ts';
-import { reactiveFire } from '../weapons/loaders.ts';
 import { el, setClass, setText } from './util.ts';
 
 const degrees = (v: number): string => `${v.toFixed(2)}°`;
 
 /** Rows read the same effective definition gameplay fires. `better` is the direction
- * that helps the player; 0 marks a trade-off with no universal direction. `reactive` rows
- * only apply to guns the viewmodel springs on each shot. */
+ * that helps the player; 0 marks a trade-off with no universal direction. */
 const ROWS: ReadonlyArray<{
   label: string;
   title: string;
   better: -1 | 0 | 1;
-  reactive?: true;
   value(def: BuiltWeaponDef): number;
   format(value: number, def: BuiltWeaponDef): string;
 }> = [
@@ -105,7 +102,6 @@ const ROWS: ReadonlyArray<{
     label: 'Recoil push',
     title: 'Rearward kick of the gun into the shoulder.',
     better: -1,
-    reactive: true,
     value: (def): number => def.recoil.kickBack * 1000,
     format: (v): string => `${v.toFixed(1)} mm`,
   },
@@ -113,7 +109,6 @@ const ROWS: ReadonlyArray<{
     label: 'Recoil recovery',
     title: 'How fast the gun settles back after each shot.',
     better: 1,
-    reactive: true,
     value: (def): number => def.recoil.freq,
     format: (v): string => `${v.toFixed(1)} Hz`,
   },
@@ -208,11 +203,9 @@ export class MarketStats {
     setText(this.sight.owned, ownedSight);
     setText(this.sight.draft, draftSight);
     setClass(this.sight.tr, 'changed', draftSight !== ownedSight);
-    const reactive = reactiveFire(id);
     for (let i = 0; i < ROWS.length; i++) {
       const row = ROWS[i];
       const cells = this.rows[i];
-      cells.tr.hidden = row.reactive === true && !reactive;
       cells.owned.hidden = !owned;
       setText(cells.owned, row.format(row.value(stored), stored));
       const value = row.value(draft);
