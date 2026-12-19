@@ -9,16 +9,14 @@
     "#query-snapshot": "./src/physics/query-snapshot.ts"
   },
   "scripts": {
-    "verify": "bun run format:check && knip && bun run build:ci && bun run test",
+    "verify": "bun fmt --check && knip && bun run typecheck && bun lint --no-script && bun run build:ci && bun tools/test.ts",
     "test": "bun tools/export-world.ts && bun tools/test.ts",
     "typecheck": "bun check && bun check -p tools && bun check -p build && bun check -p tests",
-    "format": "bun fmt src functions build tools tests docs README.md ARCHITECTURE.md prompt.md index.html tsconfig.json bunfig.toml .oxfmtrc.json knip.json package.json",
-    "format:check": "bun run format --check",
-    "lint": "bun lint --no-script src functions build tools tests",
+    "format": "bun fmt",
+    "lint": "bun lint --no-script",
     "dev": "bun build/bun.ts dev",
-    "prebuild": "bun run typecheck && bun run lint",
     "build": "bun build/bun.ts build",
-    "build:ci": "OW_SKIP_ASSETS=1 bun run build"
+    "build:ci": "OW_SKIP_ASSETS=1 bun build/bun.ts build"
   },
   "dependencies": {
     "@recast-navigation/core": "0.44.0",
