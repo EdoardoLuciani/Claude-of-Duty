@@ -65,9 +65,7 @@ function fixture(activeId: WeaponId = 'rifle'): HealFixture {
   initializeWeaponStates(weapons, {
     magSize: 30,
     modes: ['semi'],
-    spreadHip: 1,
     spreadAds: 0.1,
-    spreadDecay: 1,
   });
   weapons.activeId = activeId;
   weapons.owned = new Set(['rifle', 'pistol']);
@@ -88,7 +86,7 @@ class RecordingPrompt extends Prompt {
   override update(): void {}
 }
 
-for (const request of ['Digit1', 'Digit2', 'Tab', 'wheel-up', 'wheel-down']) {
+for (const request of ['Digit1', 'Digit2', 'wheel-up', 'wheel-down']) {
   for (const elapsed of [1, HEALING.duration - 0.01])
     test(`${request} cancels at ${elapsed}s`, (): void => {
       const { weapons, player, input, ctx, events } = fixture(

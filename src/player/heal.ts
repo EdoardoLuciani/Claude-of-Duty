@@ -215,7 +215,6 @@ export class HealController {
       input.actionPressed?.('inspect') ||
       input.actionPressed?.('slot1') ||
       input.actionPressed?.('slot2') ||
-      input.actionPressed?.('cycleWeapon') ||
       input.wheel
     );
   }

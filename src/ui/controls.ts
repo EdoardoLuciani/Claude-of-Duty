@@ -41,7 +41,7 @@ export const CONTROL_SECTIONS: ControlSection[] = [
       quick(['inspect'], 'Inspect (press; weapon out)'),
       quick(['slot1', 'slot2'], 'Primary / secondary · stows grenade / radio'),
       {
-        keys: [...bindingLabels('cycleWeapon'), 'Mouse wheel'],
+        keys: ['Mouse wheel'],
         description: 'Request weapon cycle',
       },
     ],

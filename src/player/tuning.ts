@@ -219,14 +219,15 @@ export const CAMERA = {
     freq: 22,
   },
 
-  /** Per-shot cosmetic vibration. Overlapping shots refresh a 0..1 envelope. */
+  /** Per-shot concussion shake. Overlapping shots refresh a 0..1 envelope; amplitude comes
+   * from each build's muzzle gas energy and muzzle device. */
   fireVibe: {
-    duration: 0.06,
-    freq: 22,
-    pitch: 0.16 * DEG,
-    roll: 0.24 * DEG,
-    yaw: 0.04 * DEG,
-    adsScale: 0.42,
+    duration: 0.16,
+    freq: 14,
+    pitch: 0.32 * DEG,
+    roll: 0.65 * DEG,
+    yaw: 0.4 * DEG,
+    adsScale: 0.45,
     opticScale: 0.55, // extra ADS multiply when adsFovScale < 0.5
   },
 

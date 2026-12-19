@@ -60,7 +60,7 @@ The Start handoff waits for a rendered frame and a pointer-lock gesture before u
 The market overlay also suspends gameplay until pointer lock resumes it.
 
 `src/core/bindings.ts` owns bindings and labels; input snapshots actions and consumers own
-their state machines. Tab and wheel are cycle requests, not guaranteed swaps.
+their state machines. Mouse wheel is a cycle request, not a guaranteed swap.
 
 ## Cross-subsystem events
 
@@ -95,7 +95,11 @@ audio. Explicit collision/ballistic metadata is validated, never guessed; only u
 meshes use `guessSurface`.
 
 `physics.fireBullet()` returns a pooled result valid until the next call. Player and AI
-rounds share this resolver. Player rounds are timed: they resume from the pooled
+rounds share this resolver with no separate range dropoff curve: quadratic air drag slows
+them, and kinetic energy damage (`v^2`) and penetration (`v`) follow that speed. A wall
+uses a share of the depth its surface lets the round defeat and costs that share of its
+speed, so layers add up like one wall of their total depth. Player rounds are timed: they
+resume from the pooled
 `continuation` across fixed ticks and publish each actor contact once the round passes it.
 AI damage publishes immediately. Include PLAYER in bullet masks and exclude the shooter by
 owner, not layer. `emit: false` defers effects; `physics.publishBullet(result)` publishes
@@ -231,12 +235,32 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   charges only after it succeeds; a rejected build never drops the old gun.
 - `buildDef` resolves a build from the authored definition, never a previous build, and
   never changes ballistics. Each part's mass sits along the weapon (`mass`, `length`,
-  `reach`), and handling follows from the build's mass, balance and inertia relative to the
-  bare gun, so a bare gun keeps its authored tuning. On top of mass, optics set how fast
-  the sight picture comes up and devices and grips reshape recoil.
-- Only muzzle devices change the report and FX: a suppressor shortens how far soldiers
-  hear it and swaps the recorded report and flash; a brake carries farther and vents its
-  flash through side ports.
+  `reach`). Handling and base ballistics are derived from physics: ADS time and swing
+  follow `√inertia`, sway follows `inertia^0.25` and hand-spacing leverage, bob
+  follows `mass^0.25`, damage scales linearly with kinetic energy deposited across a torso
+  using the shared flesh penetration depth, penetration with velocity × sectional density,
+  and quadratic drag from air density, bullet `cd`, area and mass; shot pellets are lead
+  spheres of the bore diameter. Attachments sit at each model's measured `MOUNT_*` offsets
+  plus their `rail-slots.json` groove offsets. On top of mass, optics set how fast the sight
+  reshape recoil and hold leverage.
+- Recoil has no authored pattern. Each shot's conserved momentum (projectile plus vented
+  powder gas at its exit speed) splits between linear shove and pitch torque by the hold's
+  control (shaped by ADS, stance brace and airborne looseness); muzzle brakes counter pitch
+  using intercepted gas at the brake's lever arm. Support-hand spacing reduces torque and
+  speeds rotational return. Attachment effects separate absorption from restabilization on
+  both translation and rotation. Rotation drains through a rate-limited viewmodel pool while
+  linear travel applies directly (clamped ahead of the view camera's near plane), and both
+  axes decay exponentially in closed form without overshoot so rapid fire stacks climb
+  consistently across frame rates. The camera stays steady except during magnified scope ADS
+  (where the zoomed view rotates with scope recoil so the bore stays inside the aperture),
+  and shots follow the bore with fixed mechanical dispersion (no ADS tightening or per-shot
+  spread bloom; stance and movement move the barrel through sway and recoil). Side swing is
+  random around a right-handed bias, and roll follows it.
+- Only muzzle devices change the report, blast shake and FX: base firing shake and AI
+  hearing distance scale with the cube root of leftover powder energy (blast scaling),
+  while a suppressor softens it, shortens how far soldiers hear it and swaps the recorded
+  report and flash; a brake carries farther, sharpens blast shake with intercepted gas and
+  vents its flash through side ports.
 - Read `RAIL_MODULES` and `suppresses()`, never attachment IDs. Stock, suppressor and
   brake are mutually exclusive. A failed asset disables only its own key.
 - The bore exit is the fitted device's socket, else the weapon's; keep the base socket as

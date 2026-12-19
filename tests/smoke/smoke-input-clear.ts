@@ -173,14 +173,13 @@ assert(!input.action('flashlight'), 'DOM events wait for the next snapshot');
 input.beginFrame();
 for (let fixedRead = 0; fixedRead < 4; fixedRead++) assert(input.actionPressed('flashlight'));
 input._onKeyDown(keyEvent('KeyF', true));
-input._onKeyDown(keyEvent('Tab'));
 input._onWheel(fixture<WheelEvent>({ target: input.canvas, deltaY: -1 }));
 input.beginFrame();
 assert(
   input.action('flashlight') && !input.actionPressed('flashlight'),
   'repeat is not a new edge'
 );
-assert(input.actionPressed('cycleWeapon') && input.wheel === -1, 'Tab and wheel stay independent');
+assert.equal(input.wheel, -1);
 // Lock loss is a one-frame edge on a held lock; a denied recapture never reports it.
 let lockElement: Element | null = input.canvas;
 globalThis.document = fixture<Document>({

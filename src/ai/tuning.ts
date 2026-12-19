@@ -6,7 +6,7 @@
  * through walls. Accuracy windows are locked by tests/smoke/smoke-ai-accuracy.ts.
  */
 
-import type { MuzzleGas } from '../weapons/attachment-rules.ts';
+import { BASE_ATTACHMENTS, buildDef, type MuzzleGas } from '../weapons/attachment-rules.ts';
 
 export interface Direction3 {
   x: number;
@@ -45,7 +45,8 @@ export const COMBAT = {
   damage: 17,
   penetration: 0.9,
   maxRange: 200,
-  dropoff: 0.55,
+  /** The soldiers' M4 round's quadratic air drag (1/m). */
+  dragK: buildDef('rifle', BASE_ATTACHMENTS).dragK,
   muzzleVelocity: 800,
   /** 1-sigma radians: ~0.32 m at 10 m, ~0.80 m at 25 m, ~1.6 m at 50 m. */
   spread: 0.032,
@@ -89,8 +90,9 @@ export const GRENADE = Object.freeze({
   landingTolerance: 0.2,
 });
 
-/** How far soldiers hear a player's shot (m), by muzzle gas: a suppressor takes roughly
- * 30 dB off the report, and a brake's side blast is louder than a bare muzzle. */
+/** How far soldiers hear the M4's shot (m), by muzzle gas: a suppressor takes roughly
+ * 30 dB off the report, and a brake's side blast is louder than a bare muzzle. Other guns
+ * scale it by their `reportScale`. */
 export const REPORT_RANGE: Readonly<Record<MuzzleGas, number>> = Object.freeze({
   open: 90,
   trapped: 35,

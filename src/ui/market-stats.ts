@@ -5,20 +5,17 @@ import {
   type BuiltWeaponDef,
   type OpticId,
 } from '../weapons/attachment-rules.ts';
-import { shotInterval, type WeaponId } from '../weapons/defs.ts';
-import { reactiveFire } from '../weapons/loaders.ts';
+import { RECOIL, shotInterval, type WeaponId } from '../weapons/defs.ts';
 import { el, setClass, setText } from './util.ts';
 
 const degrees = (v: number): string => `${v.toFixed(2)}°`;
 
 /** Rows read the same effective definition gameplay fires. `better` is the direction
- * that helps the player; 0 marks a trade-off with no universal direction. `reactive` rows
- * only apply to guns the viewmodel springs on each shot. */
+ * that helps the player; 0 marks a trade-off with no universal direction. */
 const ROWS: ReadonlyArray<{
   label: string;
   title: string;
   better: -1 | 0 | 1;
-  reactive?: true;
   value(def: BuiltWeaponDef): number;
   format(value: number, def: BuiltWeaponDef): string;
 }> = [
@@ -75,45 +72,45 @@ const ROWS: ReadonlyArray<{
   {
     label: 'Swing inertia',
     title:
-      'Resistance to turning, relative to the bare gun: a heavier swing lags further behind fast turns and settles slower.',
+      'Resistance to turning, relative to the M4: a heavier swing lags further behind fast turns and settles slower.',
     better: -1,
     value: (def): number => def.swingInertia,
     format: (v): string => `${v.toFixed(2)}×`,
   },
   {
-    label: 'Base ADS spread',
-    title: 'Random aimed cone radius before stance, movement and firing modifiers.',
+    label: 'Spread',
+    title: 'Fixed mechanical barrel or choke dispersion cone radius.',
     better: -1,
     value: (def): number => def.spreadAds,
     format: degrees,
   },
   {
-    label: 'Vertical recoil',
-    title: 'Vertical sightline kick before the shot pattern and stance modifiers.',
+    label: 'Muzzle rise',
+    title:
+      'How far each aimed shot turns the gun up, from its cartridge, mass, bore height and hand spacing.',
     better: -1,
-    value: (def): number => def.recoil.pitch / DEG,
+    value: (def): number => def.recoil.rise / DEG,
     format: degrees,
   },
   {
-    label: 'Horizontal recoil',
-    title: 'Sideways wander of the shot pattern before stance modifiers.',
+    label: 'Side wander',
+    title: 'How far each aimed shot can swing the muzzle sideways.',
     better: -1,
-    value: (def): number => def.recoil.yaw / DEG,
+    value: (def): number =>
+      (def.recoil.rise * def.recoil.sideways * (RECOIL.side + RECOIL.bias)) / DEG,
     format: degrees,
   },
   {
-    label: 'Recoil push',
-    title: 'Rearward kick of the gun into the shoulder.',
+    label: 'Recoil energy',
+    title: 'Free recoil energy of each shot: the shove of the gun into the shoulder.',
     better: -1,
-    reactive: true,
-    value: (def): number => def.recoil.kickBack * 1000,
-    format: (v): string => `${v.toFixed(1)} mm`,
+    value: (def): number => def.recoil.energy,
+    format: (v): string => `${v.toFixed(1)} J`,
   },
   {
     label: 'Recoil recovery',
     title: 'How fast the gun settles back after each shot.',
     better: 1,
-    reactive: true,
     value: (def): number => def.recoil.freq,
     format: (v): string => `${v.toFixed(1)} Hz`,
   },
@@ -208,17 +205,16 @@ export class MarketStats {
     setText(this.sight.owned, ownedSight);
     setText(this.sight.draft, draftSight);
     setClass(this.sight.tr, 'changed', draftSight !== ownedSight);
-    const reactive = reactiveFire(id);
     for (let i = 0; i < ROWS.length; i++) {
       const row = ROWS[i];
       const cells = this.rows[i];
-      cells.tr.hidden = row.reactive === true && !reactive;
       cells.owned.hidden = !owned;
       setText(cells.owned, row.format(row.value(stored), stored));
       const value = row.value(draft);
       setText(cells.draft, row.format(value, draft));
       // An unowned gun stores the base build, so the stored build is always the reference.
-      const change = value / row.value(stored) - 1;
+      const baseValue = row.value(stored);
+      const change = baseValue > 0 ? value / baseValue - 1 : 0;
       const pct = Math.round(change * 100);
       const quality = pct === 0 ? 0 : Math.sign(change) * row.better;
       setText(cells.pct, pct === 0 ? '' : `${pct > 0 ? '+' : '−'}${Math.abs(pct)}%`);

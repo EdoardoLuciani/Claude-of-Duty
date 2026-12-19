@@ -1,6 +1,6 @@
-/** Canonical weapon tuning: ballistics, handling, fire modes and deterministic recoil patterns.
- * Shots leave along the bore, parallel to the sights and unzeroed; learned sightline recoil is
- * separate from random spread.
+/** Canonical weapon tuning: ballistics, handling, fire modes and the cartridge recoil comes from.
+ * Shots leave along the bore, parallel to the sights and unzeroed; the recoil that stays in the
+ * sightline is separate from random spread.
  */
 
 import type { ForegripId, MuzzleId, MuzzleModel, OpticId, RailId } from './attachment-rules.ts';
@@ -43,34 +43,29 @@ export interface WeaponDef {
   pellets?: number;
   fireAnimationSpeed?: number;
   muzzleVelocity: number;
-  damage: number;
-  penetration: number;
-  dropoff: number;
   maxRange: number;
-  dragK: number;
-  /** Hip cone (degrees) when it differs from `spreadAds`: a pellet gun's pattern. */
-  spreadHip?: number;
+  /** Mechanical barrel/choke dispersion half-angle (degrees), the same at hip and ADS. */
   spreadAds: number;
-  spreadPerShot: number;
-  spreadMax: number;
-  spreadDecay: number;
-  recoil: {
-    pitch: number;
-    yaw: number;
-    kickBack: number;
-    kickUp: number;
-    roll: number;
-    punch: number;
-    freq: number;
-    damping: number;
-    adsScale: number;
-    patternLength: number;
-    patternSeed: number;
-    climbShape: [number, ...number[]];
-    drift: number;
+  /** Projectile (a shotgun's whole payload) and powder charge masses (kg), bore/pellet
+   * diameter (m; each pellet is a lead sphere of it), aerodynamic drag coefficient (`cd`), and powder gas exit speed (m/s). */
+  cartridge: {
+    projectile: number;
+    charge: number;
+    diameter: number;
+    cd: number;
+    gasSpeed: number;
   };
-  fireVibe: { amp: number; duration: number; adsScale: number };
-  adsTime: number;
+  /** Bore axis above the pivot the recoil turns the gun about (m), measured on the model:
+   * to the butt plate's centre on a shouldered gun; on a pistol, aimed at eye level, to the
+   * arm rig's shoulder joints. */
+  boreHeight: number;
+  /** Axial distance between the firing and support hands on the bare gun (m), measured from
+   * `hand_R` and `hand_L` in the model. */
+  handSpan: number;
+  /** Axial distance from `hand_R` to `MOUNT_foregrip` (m) when a foregrip can mount. */
+  foregripSpan?: number;
+  /** Real `MOUNT_*` distances back from `SOCKET_muzzle` (m), measured from each model. */
+  slotBack: { optic?: number; rail?: number; foregrip?: number };
   viewFov: number;
   hipPos: TuningVector;
   hipRot: TuningVector;
@@ -100,8 +95,6 @@ export interface WeaponDef {
   mass: number;
   length: number;
   reach?: number;
-  swayScale: number;
-  bobScale: number;
   firingShoulderZ?: number;
   adsFiringShoulderZ?: number;
   supportShoulderZ?: number;
@@ -136,32 +129,13 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     fireAnimationSpeed: 2.5, // finish carrier return before the next 75 ms shot
     // Subsonic game load: more drop than the M4, not a reskinned 5.56.
     muzzleVelocity: 305,
-    damage: 39,
-    penetration: 0.82,
-    dropoff: 0.58,
     maxRange: 260,
-    dragK: 0.36,
-    spreadAds: 0.2,
-    spreadPerShot: 0.25,
-    spreadMax: 3.2,
-    spreadDecay: 3.8,
-    recoil: {
-      pitch: 0.0105,
-      yaw: 0.0025,
-      kickBack: 0.014,
-      kickUp: 0.004,
-      roll: 0.026,
-      punch: 0.32,
-      freq: 6.8,
-      damping: 0.73,
-      adsScale: 0.72,
-      patternLength: 30,
-      patternSeed: 0x300bc,
-      climbShape: [1.3, 1.18, 1.08, 1],
-      drift: 0.45,
-    },
-    fireVibe: { amp: 0.82, duration: 0.055, adsScale: 0.38 },
-    adsTime: 0.26,
+    spreadAds: 0.02,
+    cartridge: { projectile: 0.01426, charge: 0.00062, diameter: 0.00762, cd: 0.22, gasSpeed: 460 }, // .300 BLK 220 gr subsonic (kg, m, Cd, m/s)
+    boreHeight: 0.033, // measured: bore axis above the butt plate's centre (m)
+    handSpan: 0.326, // measured: axial hand_R to hand_L (m)
+    foregripSpan: 0.435, // measured: axial hand_R to MOUNT_foregrip (m)
+    slotBack: { optic: 0.35, rail: 0.1, foregrip: 0.11 }, // measured: back from SOCKET_muzzle (m)
     viewFov: 0.86,
     hipPos: [0.118, -0.192, -0.3],
     hipRot: [0.004, 0.003, -0.135],
@@ -181,8 +155,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     lowReadyRot: [-0.46, 0.125, -0.09],
     mass: 3.2,
     length: 0.74,
-    swayScale: 0.85,
-    bobScale: 0.95,
   },
   rifle: {
     id: 'rifle',
@@ -199,39 +171,15 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     magSize: 30,
     /* --- terminal ballistics --- */
     muzzleVelocity: 880,
-    damage: 33,
-    penetration: 1.0,
-    dropoff: 0.62,
     maxRange: 420,
-    dragK: 0.28,
     /* --- accuracy (degrees) --- */
-    spreadAds: 0.24,
-    spreadPerShot: 0.3,
-    spreadMax: 3.4,
-    spreadDecay: 3.6,
-    /* --- recoil --- */
-    recoil: {
-      // 5.56 has a sharp carrier/buffer impulse followed by a controlled climb.
-      // The camera values are deliberately separate from spread: recoil moves
-      // the player's actual sightline and can be countered with the mouse.
-      pitch: 0.0132, // radians of sightline movement per shot (0.76 deg)
-      yaw: 0.0027,
-      kickBack: 0.021, // metres the viewmodel travels rearward
-      kickUp: 0.0082,
-      roll: 0.032,
-      punch: 0.38,
-      freq: 6.6,
-      damping: 0.68,
-      // ADS/crouch brace the shoulder and scale sightline movement.
-      adsScale: 0.78,
-      patternLength: 30,
-      patternSeed: 0x4d34a1,
-      climbShape: [1.45, 1.3, 1.15, 1.05, 1.0], // first-shots multiplier
-      drift: 0.55, // how much the pattern wanders horizontally
-    },
-    fireVibe: { amp: 1, duration: 0.062, adsScale: 0.42 },
+    spreadAds: 0.025,
+    cartridge: { projectile: 0.004, charge: 0.00168, diameter: 0.00556, cd: 0.32, gasSpeed: 1320 }, // 5.56 M855 (kg, m, Cd, m/s)
+    boreHeight: 0.047, // measured: bore axis above the butt plate's centre (m)
+    handSpan: 0.312, // measured: axial hand_R to hand_L (m)
+    foregripSpan: 0.369, // measured: axial hand_R to MOUNT_foregrip (m)
+    slotBack: { optic: 0.46, rail: 0.12, foregrip: 0.28 }, // measured: back from SOCKET_muzzle (m)
     /* --- handling (seconds) --- */
-    adsTime: 0.22,
     viewFov: 0.7, // 42° weapon FOV; keep the front post readable without extra world zoom.
     /* --- pose ---
      * Shared handling offsets for the authored M4; attachment datums and
@@ -263,8 +211,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     lowReadyRot: [-0.46, 0.125, -0.09],
     mass: 3.4,
     length: 0.8,
-    swayScale: 1,
-    bobScale: 1,
   },
 
   smg: {
@@ -275,39 +221,15 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     caliber: '9x19',
     rpm: 950,
     modes: ['auto', 'semi'],
-    burstCount: 2,
-    burstRpm: 1100,
-    burstDelay: 0.14,
     magSize: 30,
     muzzleVelocity: 400,
-    damage: 24,
-    penetration: 0.45,
-    dropoff: 0.48,
     maxRange: 240,
-    dragK: 0.42,
-    spreadAds: 0.4,
-    spreadPerShot: 0.26,
-    spreadMax: 3.9,
-    spreadDecay: 4.4,
-    recoil: {
-      // The short 9 mm action cycles quickly: less vertical impulse than the
-      // carbine, more side-to-side movement, and a quicker return to target.
-      pitch: 0.0085,
-      yaw: 0.0031,
-      kickBack: 0.015,
-      kickUp: 0.006,
-      roll: 0.026,
-      punch: 0.27,
-      freq: 7.75,
-      damping: 0.69,
-      adsScale: 0.74,
-      patternLength: 32,
-      patternSeed: 0x9ac31f,
-      climbShape: [1.3, 1.18, 1.08, 1.0],
-      drift: 0.8,
-    },
-    fireVibe: { amp: 0.72, duration: 0.048, adsScale: 0.4 },
-    adsTime: 0.185,
+    spreadAds: 0.05,
+    cartridge: { projectile: 0.008, charge: 0.00042, diameter: 0.009, cd: 0.36, gasSpeed: 600 }, // 9 mm +P 124 gr (kg, m, Cd, m/s)
+    boreHeight: 0.035, // measured: bore axis above the butt plate's centre (m)
+    handSpan: 0.275, // measured: axial hand_R to hand_L (m)
+    foregripSpan: 0.417, // measured: axial hand_R to MOUNT_foregrip (m)
+    slotBack: { optic: 0.29, rail: 0.05, foregrip: 0.06 }, // measured: back from SOCKET_muzzle (m)
     viewFov: 0.7, // Open irons, matching the rifle iron-sight weapon FOV.
     // Reactive hip pose; the base muzzle ends at its thread protector.
     firingShoulderZ: 0.12, // MPX inspection must not stretch a behind-eye arm.
@@ -320,7 +242,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     fits: {
       foregrip: foregripFits(FIT_MODELS.smg),
       optic: OPTIC_FITS,
-      muzzle: { suppressor: { model: 'srd762ti' }, m4_72: M4_72_FIT },
+      muzzle: { suppressor: { model: 'suppressor9mm' }, m4_72: M4_72_FIT },
       rail: RAIL_FITS,
     },
     removableIrons: true,
@@ -331,8 +253,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     lowReadyRot: [-0.44, 0.125, -0.085],
     mass: 3.0,
     length: 0.67,
-    swayScale: 0.92,
-    bobScale: 0.95,
   },
 
   lmg: {
@@ -348,33 +268,13 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     magSize: 100,
     // 7.62x51 from the 406 mm barrel: heavier, slower and more penetrative.
     muzzleVelocity: 780,
-    damage: 48,
-    penetration: 1.35,
-    dropoff: 0.68,
     maxRange: 520,
-    dragK: 0.22,
-    spreadAds: 0.34,
-    spreadPerShot: 0.32,
-    spreadMax: 3.8,
-    spreadDecay: 3.2,
-    // Uniform pitch produces a deterministic ~6 deg/s climb with no taper.
-    recoil: {
-      pitch: 0.0095,
-      yaw: 0.0032,
-      kickBack: 0.026,
-      kickUp: 0.009,
-      roll: 0.036,
-      punch: 0.46,
-      freq: 6.05,
-      damping: 0.64,
-      adsScale: 0.8,
-      patternLength: 40,
-      patternSeed: 0x3a9e17,
-      climbShape: [1],
-      drift: 0.5,
-    },
-    fireVibe: { amp: 0.88, duration: 0.058, adsScale: 0.4 },
-    adsTime: 0.32,
+    spreadAds: 0.04,
+    cartridge: { projectile: 0.0095, charge: 0.003, diameter: 0.00762, cd: 0.3, gasSpeed: 1250 }, // 7.62 M80 (kg, m, Cd, m/s)
+    boreHeight: 0.044, // measured: bore axis above the butt plate's centre (m)
+    handSpan: 0.401, // measured: axial hand_R to hand_L (m)
+    foregripSpan: 0.496, // measured: axial hand_R to MOUNT_foregrip (m)
+    slotBack: { optic: 0.44, rail: 0.2, foregrip: 0.21 }, // measured: back from SOCKET_muzzle (m)
     viewFov: 0.7, // Open rear aperture and readable front post, without optic zoom.
     // Forward support grip clears the pouch; a less-bladed shoulder keeps
     // that authored wrist within the shared arm's reach, without sleeve stretch.
@@ -404,8 +304,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     lowReadyRot: [-0.48, 0.12, -0.09],
     mass: 6.8,
     length: 1.0,
-    swayScale: 0.9,
-    bobScale: 0.95,
   },
 
   pistol: {
@@ -418,35 +316,12 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     modes: ['semi'],
     magSize: 15,
     muzzleVelocity: 360,
-    damage: 28,
-    penetration: 0.35,
-    dropoff: 0.42,
     maxRange: 180,
-    dragK: 0.46,
-    spreadAds: 0.5,
-    spreadPerShot: 0.42,
-    spreadMax: 4.6,
-    spreadDecay: 5.2,
-    recoil: {
-      // With no stock, the pistol rotates around the wrists. It has the largest
-      // single-shot muzzle flip, but its low cyclic rate prevents rifle-like
-      // sustained climb unless the trigger is tapped very quickly.
-      pitch: 0.021,
-      yaw: 0.0042,
-      kickBack: 0.014,
-      kickUp: 0.014,
-      roll: 0.022,
-      punch: 0.34,
-      freq: 6.45,
-      damping: 0.68,
-      adsScale: 0.72,
-      patternLength: 17,
-      patternSeed: 0x1f77bc,
-      climbShape: [1.0],
-      drift: 1.2,
-    },
-    fireVibe: { amp: 1.12, duration: 0.07, adsScale: 0.5 },
-    adsTime: 0.16,
+    spreadAds: 0.06,
+    cartridge: { projectile: 0.008, charge: 0.00036, diameter: 0.009, cd: 0.36, gasSpeed: 540 }, // 9 mm 124 gr (kg, m, Cd, m/s)
+    boreHeight: 0.19, // measured: bore axis 1.7 cm under the sights, the shoulders 21 cm below the eye (m)
+    handSpan: 0.015, // measured: axial hand_R to hand_L (m)
+    slotBack: { rail: 0.05 }, // measured: back from SOCKET_muzzle (m)
     viewFov: 0.7, // Larger irons without pulling a two-handed pistol back to the face.
     // Blender clips: magazine/contact beats live in the asset manifest.
     /* A pistol is held out on the arms rather than braced on the shoulder, so
@@ -471,8 +346,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     mass: 1.1,
     length: 0.2,
     reach: 0.72, // arms extended: shoulder to muzzle
-    swayScale: 1.15,
-    bobScale: 1.1,
   },
 
   shotgun: {
@@ -485,33 +358,13 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     magSize: 6,
     pellets: 8,
     muzzleVelocity: 400,
-    damage: 22,
-    penetration: 0.32,
-    dropoff: 0.55,
     maxRange: 90,
-    dragK: 0.38,
-    spreadHip: 1.2,
-    spreadAds: 0.32,
-    spreadPerShot: 0.06,
-    spreadMax: 2.1,
-    spreadDecay: 6.5,
-    recoil: {
-      pitch: 0.028,
-      yaw: 0.0055,
-      kickBack: 0.038,
-      kickUp: 0.016,
-      roll: 0.04,
-      punch: 0.55,
-      freq: 5.35,
-      damping: 0.6,
-      adsScale: 0.82,
-      patternLength: 7,
-      patternSeed: 0x590b00,
-      climbShape: [1],
-      drift: 1.1,
-    },
-    fireVibe: { amp: 1.4, duration: 0.078, adsScale: 0.55 },
-    adsTime: 0.2,
+    spreadAds: 1.2,
+    cartridge: { projectile: 0.031, charge: 0.0018, diameter: 0.00838, cd: 0.65, gasSpeed: 800 }, // 12 ga: eight 00 pellets and the wad (kg, m, Cd, m/s)
+    boreHeight: 0.114, // measured: bore axis above the butt plate's centre (m)
+    handSpan: 0.455, // measured: axial hand_R to hand_L (m)
+    foregripSpan: 0.463, // measured: axial hand_R to MOUNT_foregrip (m)
+    slotBack: { optic: 0.5, rail: 0.09, foregrip: 0.37 }, // measured: back from SOCKET_muzzle (m)
     viewFov: 0.72, // Modest ghost-ring enlargement; a closer eye worsens the prototype wrist.
     action: 'pump',
     reloadStyle: 'tube',
@@ -538,8 +391,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     lowReadyRot: [-0.48, 0.12, -0.09],
     mass: 3.7,
     length: 1.0,
-    swayScale: 1.05,
-    bobScale: 1.05,
   },
 
   sniper: {
@@ -553,32 +404,13 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     boltTime: 1.1,
     magSize: 10,
     muzzleVelocity: 880,
-    damage: 145,
-    penetration: 2.1,
-    dropoff: 0.88,
     maxRange: 900,
-    dragK: 0.14,
-    spreadAds: 0.06,
-    spreadPerShot: 0.7,
-    spreadMax: 4.6,
-    spreadDecay: 2.1,
-    recoil: {
-      pitch: 0.038,
-      yaw: 0.0062,
-      kickBack: 0.048,
-      kickUp: 0.022,
-      roll: 0.052,
-      punch: 0.82,
-      freq: 4.95,
-      damping: 0.56,
-      adsScale: 0.86,
-      patternLength: 10,
-      patternSeed: 0x3381a9,
-      climbShape: [1],
-      drift: 0.28,
-    },
-    fireVibe: { amp: 0.82, duration: 0.07, adsScale: 0.2 },
-    adsTime: 0.42,
+    spreadAds: 0.01,
+    cartridge: { projectile: 0.0162, charge: 0.00583, diameter: 0.0086, cd: 0.27, gasSpeed: 1320 }, // .338 LM 250 gr (kg, m, Cd, m/s)
+    boreHeight: 0.08, // measured: bore axis above the butt plate's centre (m)
+    handSpan: 0.311, // measured: axial hand_R to hand_L (m)
+    foregripSpan: 0.5, // measured: axial hand_R to MOUNT_foregrip (m)
+    slotBack: { optic: 0.78, rail: 0.41, foregrip: 0.48 }, // measured: back from SOCKET_muzzle (m)
     viewFov: 0.72,
     hipPos: [0.124, -0.2, -0.34],
     hipRot: [0.002, 0, -0.13],
@@ -598,56 +430,8 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     lowReadyRot: [-0.52, 0.12, -0.09],
     mass: 6.9,
     length: 1.25,
-    swayScale: 1.22,
-    bobScale: 1.1,
   },
 };
-
-/** Seeded recoil: early vertical climb settles into a repeatable sideways S.
- * Returns n [pitch, yaw] pairs (n*2 floats) in radians, identical in gameplay and capture mode.
- */
-interface RecoilDefinition {
-  recoil: {
-    patternLength: number;
-    patternSeed: number;
-    climbShape: WeaponDef['recoil']['climbShape'];
-    pitch: number;
-    yaw: number;
-    drift: number;
-  };
-}
-interface PatternRng {
-  float(): number;
-  signed(): number;
-}
-type PatternRngConstructor = new (seed: number) => PatternRng;
-export function buildRecoilPattern(
-  def: RecoilDefinition,
-  Rng: PatternRngConstructor
-): Float32Array {
-  const r = def.recoil;
-  const n = r.patternLength;
-  const rng = new Rng(r.patternSeed);
-  const out = new Float32Array(n * 2);
-  // Two out-of-phase wanders make the horizontal read as a learnable snake
-  // rather than as noise.
-  const phase = rng.float() * Math.PI * 2;
-  const phase2 = rng.float() * Math.PI * 2;
-  const bias = rng.signed() * 0.35;
-  for (let i = 0; i < n; i++) {
-    const shot = i;
-    const climb = r.climbShape[Math.min(shot, r.climbShape.length - 1)];
-    // Vertical: strong early, tapering, with a per-shot signature bump.
-    const sig = 0.88 + rng.float() * 0.24;
-    out[i * 2] = r.pitch * climb * sig;
-    // Horizontal: a smooth snake plus a fixed per-shot signature.
-    const t = i / Math.max(1, n - 1);
-    const snake =
-      Math.sin(phase + t * Math.PI * 2.6) * 0.75 + Math.sin(phase2 + t * Math.PI * 5.1) * 0.35;
-    out[i * 2 + 1] = r.yaw * (snake * r.drift * 3.2 + bias + rng.signed() * 0.25);
-  }
-  return out;
-}
 
 /** Seconds between shots: the cyclic rate, or a bolt gun's manual cycle. */
 export function shotInterval(def: Pick<WeaponDef, 'boltAction' | 'boltTime' | 'rpm'>): number {
@@ -659,15 +443,37 @@ export const HIP_SWAY = 3;
 
 /** Muzzle rise left by stance, the same for every gun: a lowered crouch braces the support
  * arm, and prone the chest and elbows on the ground take most of the climb that a standing
- * shooter's shoulder and arms must stop. The gun's own kick and mass live in its tuning. */
+ * shooter's shoulder and arms must stop. The gun's own kick comes from its cartridge and mass. */
 export const STANCE_BRACE = { stand: 1, crouch: 0.88, prone: 0.7 } as const;
 
-export const SPREAD_MODS = {
-  crouch: 0.78,
-  prone: 0.6,
+/** How each shot's recoil reaches the aim, the same for every gun. A hold's control splits
+ * each shot's momentum between linear shove (`controlShouldered` at ADS, `controlUnshouldered`
+ * at hip) and uncontrolled pitch torque, modulated by stance brace and airborne looseness.
+ * All recoil stays on the weapon rig (keeping the camera steady while shots follow the bore).
+ * Rise varies by `jitter` shot to shot, and swings sideways by `side` of itself around a
+ * right-handed `bias`; the gun rolls with that swing, `rollShare` times as far. `punch` is
+ * the camera's shove per m/s of push, `maxRotRate` (rad/s) caps how fast the rotational
+ * viewmodel pool drains each shot, and `restabilize` scales each axis's exponential return
+ * rate (1/s per Hz). */
+export const RECOIL = {
+  controlShouldered: 0.62,
+  controlUnshouldered: 0.42,
+  airborne: 1.25,
+  jitter: 0.03,
+  bias: 0.12,
+  side: 0.35,
+  rollShare: 2,
+  punch: 0.75,
+  maxRotRate: 3.2,
+  restabilize: 0.6,
+} as const;
+
+/** Stance and movement sway modifiers: posture and footing move the barrel through the hold,
+ * never by resizing a weapon's mechanical dispersion cone. */
+export const SWAY_MODS = {
+  crouch: 0.61,
+  prone: 0.36,
   still: 0.82,
   walking: 1.15,
-  sprinting: 2.2,
   airborne: 2.0,
-  hipfire: 1,
-};
+} as const;

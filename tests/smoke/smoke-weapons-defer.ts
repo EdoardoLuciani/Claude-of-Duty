@@ -31,6 +31,7 @@ function makeWp(): WeaponSystem {
       return 1;
     },
     stopClip(): void {},
+    resetRecoil(): void {},
     endGrenade(): void {},
     endRadio(): void {},
   });

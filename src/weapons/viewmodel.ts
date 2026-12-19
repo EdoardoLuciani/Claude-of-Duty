@@ -32,7 +32,7 @@ import {
   BANDAGE_ELBOW_R,
 } from './bandage-path.ts';
 import type { Clip } from './clips.ts';
-import { HIP_SWAY } from './defs.ts';
+import { HIP_SWAY, RECOIL } from './defs.ts';
 import { createForegripMotion } from './foregrip-motion.ts';
 import { HAND_POSES } from './hand-poses.ts';
 import { Arm } from './hands.ts';
@@ -434,10 +434,11 @@ export class Viewmodel {
   noiseRates: number[] = [0.13, 0.19, 0.271, 0.083, 0.117, 0.163];
   noiseT: number = 0;
   onClipEvent: ((name: string, clipName: string) => void) | null = null;
-  // Frequency and damping come from the weapon's recoil definition on every shot.
-  recPos: Spring3 = new Spring3();
-  recRot: Spring3 = new Spring3();
-  settle: Spring3 = new Spring3(2.05, 0.77);
+  recoilPosZ: number = 0;
+  recoilRot: THREE.Vector3 = new THREE.Vector3();
+  recoilPoolRot: THREE.Vector3 = new THREE.Vector3();
+  private _pendingPosZ: number = 0;
+  private _lastAds: number = 0;
   sprintT: number = 0;
   /** Smoothed `ViewState.steadiness`: stance/movement steps would otherwise snap the sway. */
   steadiness: number = 1;
@@ -695,9 +696,7 @@ export class Viewmodel {
     this.active = w;
     w.animation.reset();
     w.group.visible = !this._grenadeState && !this._radioState && !this._bandageState;
-    this.recPos.reset();
-    this.recRot.reset();
-    this.settle.reset();
+    this.resetRecoil();
     if (w.parts.magazine) w.parts.magazine.visible = true;
     this.armR.setPose(w.rhandPose);
     this.armL.setPose(w.lhandPose);
@@ -1066,49 +1065,27 @@ export class Viewmodel {
     asset.tail.geometry.computeVertexNormals();
   }
 
+  resetRecoil(): void {
+    this.recoilPosZ = 0;
+    this._pendingPosZ = 0;
+    this.recoilRot.set(0, 0, 0);
+    this.recoilPoolRot.set(0, 0, 0);
+  }
+
   /**
-   * Per-shot viewmodel kick. `pitch`/`yaw` are the aim-space recoil for this
-   * shot (from the deterministic pattern) so the visual climb matches where the
-   * bullets are actually going.
+   * Per-shot viewmodel kick: `rise`, `yaw` and `roll` (radians) and rearward `travel` (m).
+   * Rotation queues into a rate-limited pool while linear travel applies on the next step
+   * after existing travel decays, and exponential restabilization pulls both axes back to
+   * zero — so rapid shots stack without overshoot or frame-rate drift.
    */
-  addRecoil(pitch: number, yaw: number, first = false, brace = 1): void {
+  addRecoil(rise: number, yaw: number, roll: number, travel: number): void {
     const w = this.active;
     if (!w) return;
     w.animation.fire();
-    // MCX/P320 bake the kick; mechanism-only assets retain reactive recoil.
-    if (!w.model.reactiveFire) return;
-    const r = w.def.recoil;
-    const ads = this.adsT;
-    // Aiming braces the weapon: less travel, faster return.
-    const scale = lerp(1, 0.54, ads) * (first ? 1.18 : 1);
-    const jitter = 0.86 + this.rng.float() * 0.3;
-    this.recPos.freq = r.freq;
-    this.recPos.damping = r.damping;
-    this.recRot.freq = r.freq * 0.92;
-    this.recRot.damping = r.damping;
-    // A velocity impulse of v0 on a spring of angular frequency w peaks at
-    // roughly v0/w, so the kick amplitudes below are in real metres/radians.
-    const wp = TAU * this.recPos.freq;
-    const wr = TAU * this.recRot.freq;
-    this.recPos.impulse(
-      this.rng.signed() * r.kickBack * 0.2 * scale * wp,
-      r.kickUp * scale * jitter * wp,
-      r.kickBack * scale * jitter * wp
-    );
-    // A braced stance stops the muzzle's rise; the rearward shove above is unchanged.
-    const rise = scale * brace;
-    this.recRot.impulse(
-      (pitch * 5.5 + r.pitch * 1.4) * rise * jitter * wr,
-      (-yaw * 4.5 - this.rng.signed() * r.yaw * 0.8) * rise * wr,
-      (this.rng.signed() * 0.4 + 0.6) * r.roll * rise * wr
-    );
-    // Slow settling drift after a burst — the muzzle keeps wandering a little.
-    const ws = TAU * this.settle.freq;
-    this.settle.impulse(
-      this.rng.signed() * 0.0012 * scale * ws,
-      0.0018 * scale * ws,
-      this.rng.signed() * 0.003 * scale * ws
-    );
+    this._pendingPosZ += travel;
+    this.recoilPoolRot.x += rise;
+    this.recoilPoolRot.y += yaw;
+    this.recoilPoolRot.z += roll;
   }
 
   jump(): void {
@@ -1147,7 +1124,7 @@ export class Viewmodel {
       const c = this.clip;
       // The arms swing the gun out of and into the holster: a heavier build moves slower.
       const swing = c.name === 'draw' || c.name === 'holster';
-      this.clipT += swing ? dt * this.active.def.swingRate : dt;
+      this.clipT += swing ? dt * this.active.def.clipRate : dt;
       const tt = clamp(this.clipT, 0, c.duration);
       // Callbacks may restart this same Clip; keep their reset cursor intact.
       const prevT = this.clipPrevT;
@@ -1276,9 +1253,9 @@ export class Viewmodel {
     rx += Math.cos(bp * 2) * 0.014 * bobAmt;
     ry += Math.sin(bp + 0.6) * 0.019 * bobAmt;
 
-    // A heavier swing lags further behind a turn and settles slower: steady-state lag is
-    // inertia x acceleration / stiffness, and the spring's rate falls with its square root.
-    const lagScale = lerp(1, 0.42, ads) * def.swingInertia;
+    // A heavier swing lags further behind a turn and settles slower: lag grows and the spring's
+    // rate falls with the square root of inertia against the M4.
+    const lagScale = lerp(1, 0.42, ads) * Math.sqrt(def.swingInertia);
     this.lag.freq = LAG_FREQ * swingRate;
     this.lagRot.freq = LAG_ROT_FREQ * swingRate;
     const av = this._angVel;
@@ -1302,15 +1279,34 @@ export class Viewmodel {
     ry += this.lagRot.y;
     rz += this.lagRot.z;
 
-    this.recPos.step(dt, 0, 0, 0);
-    this.recRot.step(dt, 0, 0, 0);
-    this.settle.step(dt, 0, 0, 0);
-    px += this.recPos.x;
-    py += this.recPos.y;
-    pz += this.recPos.z;
-    rx += this.recRot.x + this.settle.y;
-    ry += this.recRot.y + this.settle.x;
-    rz += this.recRot.z + this.settle.z;
+    this._lastAds = ads;
+    const recoil = this.active.def.recoil;
+    // Exact continuous-time integration so 30..240 FPS match on peak and sustained climb:
+    // linear travel decays existing offset before adding the new shot; rotational drain solves
+    // r' = -kr * r + u over td = min(dt, rotLen / maxRotRate) in closed form.
+    const kz = recoil.pushFreq * RECOIL.restabilize;
+    this.recoilPosZ = this.recoilPosZ * Math.exp(-kz * dt) + this._pendingPosZ;
+    this._pendingPosZ = 0;
+    // Keep sustained rearward recoil from pushing low-eye-relief sights into viewCamera.near.
+    const maxPosZ = ads > 1e-4 ? lerp(0.04, Math.max(0.012, w.eyeRelief - 0.014), ads) : 0.04;
+    if (this.recoilPosZ > maxPosZ) this.recoilPosZ = maxPosZ;
+
+    const kr = recoil.freq * RECOIL.restabilize;
+    this.recoilRot.multiplyScalar(Math.exp(-kr * dt));
+    const rotLen = this.recoilPoolRot.length();
+    if (rotLen > 0) {
+      const td = Math.min(dt, rotLen / RECOIL.maxRotRate);
+      const f = Math.min(1, (RECOIL.maxRotRate * dt) / rotLen);
+      const x = kr * td;
+      const avgDecay = x > 1e-5 ? (1 - Math.exp(-x)) / x : 1 - 0.5 * x;
+      const gain = avgDecay * Math.exp(-kr * (dt - td));
+      this.recoilRot.addScaledVector(this.recoilPoolRot, f * gain);
+      this.recoilPoolRot.multiplyScalar(1 - f);
+    }
+    pz += this.recoilPosZ;
+    rx += this.recoilRot.x;
+    ry += this.recoilRot.y;
+    rz += this.recoilRot.z;
 
     this.jumpSpring.step(dt, 0);
     this.landSpring.step(dt, 0);
@@ -1338,6 +1334,22 @@ export class Viewmodel {
     }
 
     this.rig.position.set(this._basePos.x + px, this._basePos.y + py, this._basePos.z + pz);
+    // On collimated 1x optics at ADS, pivot recoil near the cheek plane (-40 mm) when the
+    // authored rig origin sits further forward so the window tracks the bore arc and the dot
+    // stays inside the glass during bursts without altering rig.quaternion or iron-sight feel.
+    if (
+      ads > 1e-4 &&
+      w.mountedOptic &&
+      w.mountedOptic.optic.kind !== 'scope' &&
+      this.rig.position.z < -0.04 &&
+      this.recoilRot.lengthSq() > 1e-10
+    ) {
+      _v.set(this.rig.position.x, this.rig.position.y, this.rig.position.z + 0.04);
+      _e.set(this.recoilRot.x, this.recoilRot.y, this.recoilRot.z, 'XYZ');
+      _q.setFromEuler(_e);
+      _v2.copy(_v).applyQuaternion(_q).sub(_v).multiplyScalar(ads);
+      this.rig.position.add(_v2);
+    }
     _e.set(rx, ry, rz, 'XYZ');
     _q.setFromEuler(_e);
     this.rig.quaternion.copy(this._baseQuat).multiply(_q);
@@ -1526,21 +1538,47 @@ export class Viewmodel {
     mask.uSniper.value = optic?.reticle === 'p4fl' ? 1 : 0;
     // The reticle marks the scope's own axis, at its true angle: the gun is hidden, so
     // project the mount's -Z through the world camera rather than the weapon framing.
-    if (this.scopeOverlay.visible && w.mountedOptic) {
-      const cam = this.ctx.camera;
-      const { mount } = w.mountedOptic;
-      mount.updateWorldMatrix(true, false);
-      _v.set(0, 0, -1)
-        .transformDirection(mount.matrixWorld)
-        .transformDirection(cam.matrixWorldInverse);
-      const p = cam.projectionMatrix.elements;
-      mask.uOffset.value.set((_v.x / -_v.z) * p[0], (_v.y / -_v.z) * p[5]);
-    }
+    this._projectScopeOffset(w);
     const reticle = this.reticleUniforms;
     reticle.uAlpha.value = smootherstep(0.88, 0.99, ads);
     reticle.uChevron.value = optic?.reticle === 'chevron' ? 1 : 0;
     reticle.uAspect.value = this.ctx.viewCamera.aspect;
     reticle.uMradScale.value = sniperMradScale(this.ctx.camera.fov, this.ctx.camera.zoom);
+  }
+
+  private _projectScopeOffset(w: WeaponEntry): void {
+    if (!this.scopeOverlay.visible || !w.mountedOptic) return;
+    const cam = this.ctx.camera;
+    const { mount } = w.mountedOptic;
+    mount.updateWorldMatrix(true, false);
+    _v.set(0, 0, -1)
+      .transformDirection(mount.matrixWorld)
+      .transformDirection(cam.matrixWorldInverse);
+    const z = Math.max(1e-3, -_v.z);
+    const p = cam.projectionMatrix.elements;
+    this.maskUniforms.uOffset.value.set((_v.x / z) * p[0], (_v.y / z) * p[5]);
+  }
+
+  /** Rotate the zoomed world camera with scope recoil after `applyFireVibe`, so the
+   * magnified view jumps with the bore and the scope aperture never slides off-screen.
+   * Gameplay pose resets on the next frame; `anchor` and `boreDir` stay untouched. */
+  applyScopeRecoil(): void {
+    const w = this.active;
+    if (!this.scopeOverlay.visible || !w?.mountedOptic) return;
+    const follow = smootherstep(0.82, 0.96, this._lastAds);
+    if (follow > 1e-4 && this.recoilRot.lengthSq() > 1e-10) {
+      const cam = this.ctx.camera;
+      _e.set(
+        this.recoilRot.x * follow,
+        this.recoilRot.y * follow,
+        this.recoilRot.z * follow,
+        'XYZ'
+      );
+      _q.setFromEuler(_e);
+      cam.quaternion.multiply(_q);
+      cam.updateMatrixWorld();
+    }
+    this._projectScopeOffset(w);
   }
 
   /** Copy the gameplay camera onto the viewmodel anchor and view camera. */
