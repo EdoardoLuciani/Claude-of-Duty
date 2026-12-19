@@ -440,6 +440,7 @@ const CSS = `
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(8px);
   pointer-events: auto;
+  cursor: default;
 }
 .ow-skill-head {
   padding: 10px 12px 8px;
@@ -747,15 +748,39 @@ export function installShooterSkillPanel(engine: Engine): () => void {
     root.style.display = open ? 'flex' : 'none';
     if (open) {
       applyAndSync();
-      document.exitPointerLock();
+      // Disable game input before releasing pointer lock so lockLost does not open PauseMenu.
+      engine.input.enabled = false;
+      engine.input.clear();
+      engine.input.lockLost = false;
+      engine.canvas.style.cursor = 'default';
+      if (document.pointerLockElement === engine.canvas) document.exitPointerLock();
     } else {
+      engine.canvas.style.cursor = '';
+      engine.input.clear();
+      engine.input.lockLost = false;
+      engine.input.enabled = true;
       engine.input.requestPointerLock();
     }
   };
   closeBtn.addEventListener('click', (): void => setOpen(false));
 
+  // Clicking the game canvas outside the panel resumes shooting right away.
+  const onCanvasDown = (): void => {
+    if (open) setOpen(false);
+  };
+  engine.canvas.addEventListener('mousedown', onCanvasDown);
+
   const onKeyDown = (e: KeyboardEvent): void => {
-    if (e.code !== 'F9' || e.repeat) return;
+    if (e.repeat) return;
+    if (open && e.code === 'Escape') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setOpen(false);
+      return;
+    }
+    if (e.code !== 'F9') return;
+    // Do not open behind a modal start/pause/market dialog.
+    if (!open && document.querySelector('dialog[open]')) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     setOpen(!open);
@@ -764,6 +789,11 @@ export function installShooterSkillPanel(engine: Engine): () => void {
   document.body.appendChild(root);
 
   return (): void => {
+    if (open) {
+      engine.canvas.style.cursor = '';
+      engine.input.enabled = true;
+    }
+    engine.canvas.removeEventListener('mousedown', onCanvasDown);
     removeEventListener('keydown', onKeyDown, true);
     root.remove();
   };
