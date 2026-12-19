@@ -142,7 +142,7 @@ export function receiverTracer(
     apertureBins = new Float64Array(bins.length),
     sums = new Float64Array(HOURS),
     hit = { triangle: 0, distance: 0, back: false },
-    xyz = [0, 0, 0],
+    xyz = new Float64Array(3),
     cones = coneEncoder(new DataView(rows.sky.buffer, rows.sky.byteOffset, rows.sky.byteLength));
   // Sample the rendering equation in reverse. Direct sky and the first solar
   // reflection use every primary ray. Continue a stratified subset at hits;
@@ -195,7 +195,9 @@ export function receiverTracer(
             if (weights[id] === 0) touched[used++] = id;
             weights[id] += throughput;
           }
-          throughput *= reflectance[tr];
+          const refl = reflectance[tr];
+          if (refl === 0) break;
+          throughput *= refl;
           const sign = hit.back ? -1 : 1,
             hx = sign * normals[3 * tr],
             hy = sign * normals[3 * tr + 1],
@@ -216,9 +218,9 @@ export function receiverTracer(
           seed = Math.imul(seed ^ (seed >>> 16), 0x21f0aaad);
           seed = Math.imul(seed ^ (seed >>> 15), 0x735a2d97);
           seed ^= seed >>> 15;
-          if (bounce >= 2) {
-            if (seed >= 0) break;
-            throughput *= 2;
+          if (bounce >= 1) {
+            if (seed >>> 0 >= refl * 4294967296) break;
+            throughput /= refl;
           }
           const k = 4 * ((seed >>> 12) & 8191);
           // Normal plus uniform sphere direction, normalized, is cosine distributed.
@@ -296,8 +298,10 @@ export function receiverTracer(
       );
     } else {
       sky = gather(row, sparse, 2);
+      let maxSum = 0;
+      for (let h = 0; h < HOURS; h++) if (sums[h] > maxSum) maxSum = sums[h];
       const visibility = (sky * 4 * Math.PI) / SPARSE,
-        peak = (Math.max(...sums) * 4 * Math.PI) / SPARSE;
+        peak = (maxSum * 4 * Math.PI) / SPARSE;
       enclosed = visibility < 0.05 && peak < 0.015;
       bounced =
         peak > MIN_BOUNCE ||

@@ -1,7 +1,7 @@
 import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { BARY_EPS } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
-import { shared } from './transfer-shared.ts';
+import { sharedFloat64, sharedInt32, sharedUint8 } from './transfer-shared.ts';
 
 /** A spatial kd tree for many rays from each chart point. Bounds are implicit in
  * the traversal interval: an interior node costs one split, not two box tests. */
@@ -13,10 +13,12 @@ export interface RayTree {
   planes: Float64Array;
   axes: Uint8Array;
 }
-const MAX_DEPTH = 40,
+const MAX_DEPTH = 32,
   PLANE = 10,
   BINS = 16,
-  LEAF_SIZE = 5,
+  LEAF_SIZE = 4,
+  TRAVERSAL_COST = 2,
+  EMPTY_BONUS = 0.8,
   MIN_EXTENT = 0.001;
 // Append-only clipped polygons, pooled by tree depth. End offsets index packed
 // coordinates; leaves always refer to the original triangle/side.
@@ -114,8 +116,8 @@ export function makeRayTree(w: StaticWorld): RayTree {
     split: number[] = [],
     right: number[] = [],
     refs: number[] = [];
-  const planes = shared(Float64Array, w.triCount * PLANE),
-    axes = shared(Uint8Array, w.triCount);
+  const planes = sharedFloat64(w.triCount * PLANE),
+    axes = sharedUint8(w.triCount);
   const p = w.pos,
     e = new Float64Array(3),
     f = new Float64Array(3),
@@ -170,7 +172,8 @@ export function makeRayTree(w: StaticWorld): RayTree {
     right.push(n);
     for (let i = 0; i < 3; i++) span[i] = hi[i] - lo[i];
     // Binned surface-area heuristic including the cost of duplicated primitives.
-    let best = (n - 1) * (span[0] * (span[1] + span[2]) + span[1] * span[2]),
+    const totalSA = span[0] * (span[1] + span[2]) + span[1] * span[2];
+    let best = n * totalSA,
       dim = -1,
       cut = 0;
     if (n > LEAF_SIZE && depth < MAX_DEPTH)
@@ -199,8 +202,12 @@ export function makeRayTree(w: StaticWorld): RayTree {
         for (let b = 1; b < BINS; b++) {
           l += starts[b - 1];
           r -= ends[b - 1];
-          const width = (len * b) / BINS,
-            cost = (cap + width * (u + v)) * l + (cap + (len - width) * (u + v)) * r;
+          const width = (len * b) / BINS;
+          let cost =
+            TRAVERSAL_COST * totalSA +
+            (cap + width * (u + v)) * l +
+            (cap + (len - width) * (u + v)) * r;
+          if (l === 0 || r === 0) cost *= EMPTY_BONUS;
           if (cost < best) {
             best = cost;
             dim = d;
@@ -229,11 +236,11 @@ export function makeRayTree(w: StaticWorld): RayTree {
   }
   build(parts, 0);
   const integers = (values: number[]): Int32Array => {
-    const a = shared(Int32Array, values.length);
+    const a = sharedInt32(values.length);
     a.set(values);
     return a;
   };
-  const s = shared(Float64Array, split.length);
+  const s = sharedFloat64(split.length);
   s.set(split);
   return {
     dimension: integers(dimension),
