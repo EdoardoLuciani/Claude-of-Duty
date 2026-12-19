@@ -460,7 +460,7 @@ export const RECOIL = {
   maxTravelShouldered: 0.011,
   maxTravelUnshouldered: 0.018,
   airborne: 1.25,
-  jitter: 0.12,
+  jitter: 0.03,
   bias: 0.12,
   side: 0.35,
   rollShare: 0.4,
