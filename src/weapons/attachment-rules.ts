@@ -332,9 +332,9 @@ export interface BuiltWeaponDef extends WeaponDef {
  * balance and inertia. A shot's momentum is the projectile's plus the powder gas's at its
  * exit speed; muzzle devices act on the gas share, and upward brake ports counter pitch
  * torque using the intercepted gas at the muzzle lever arm. The support hand's axial spacing
- * reduces torque and speeds both rotational and translational return. The sprung hold peaks
- * pitch at torque / sqrt(stiffness x inertia) and returns at sqrt(stiffness / inertia). The
- * same muscles swing the gun through a move in time that grows with the square root of
+ * reduces torque and speeds both rotational and translational return. Pitch scales with
+ * torque / sqrt(stiffness x inertia), while both axes decay exponentially at rates
+ * proportional to sqrt(stiffness / inertia). The same muscles swing the gun through a move in time that grows with the square root of
  * inertia: sway, lag, sprint and draw slow by that root against the bare gun, as does the
  * moving share of ADS time. */
 export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef {
@@ -392,8 +392,10 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   const gasKind = muzzleGas(config.muzzle);
   // Side-ported brakes vent intercepted gas toward the shooter, raising blast shake with the
   // gas share; trapped gas in a suppressor cuts it directly via `shape.blast`.
-  const sideBlast = gasKind === 'ported' ? 1 + (1.5 * pGas * (1 - shape.gas)) / (pProj + pGas) : 1;
   const gasEnergy = 0.5 * cartridge.charge * cartridge.gasSpeed ** 2;
+  const projEnergy = 0.5 * cartridge.projectile * base.muzzleVelocity ** 2;
+  const sideBlast =
+    gasKind === 'ported' ? 1 + (1.5 * gasEnergy * (1 - shape.gas)) / (projEnergy + gasEnergy) : 1;
   const fireVibeAmp = Math.sqrt(gasEnergy / BLAST_REF_ENERGY) * shape.blast * sideBlast;
   const recoil: Recoil = {
     rise: 0,

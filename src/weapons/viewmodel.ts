@@ -1088,7 +1088,7 @@ export class Viewmodel {
     w.animation.fire();
     this.recoilPoolZ += travel;
     this.recoilPoolRot.x += rise;
-    this.recoilPoolRot.y -= yaw;
+    this.recoilPoolRot.y += yaw;
     this.recoilPoolRot.z += roll;
   }
 
