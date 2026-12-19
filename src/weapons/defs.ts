@@ -549,7 +549,7 @@ export const RECOIL = {
   punch: 0.75,
   maxPushRate: 25,
   maxRotRate: 3.2,
-  restabilize: 0.5,
+  restabilize: 0.67,
 } as const;
 
 const RECOIL_DAMPING_ROOT = Math.sqrt(1 - RECOIL.damping ** 2);
