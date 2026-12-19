@@ -310,7 +310,6 @@ export class CharacterController {
           const el = Math.hypot(ex, ey, ez);
           if (el < 1e-6) {
             cx = cy = cz = 0;
-            resolved = true;
             break;
           }
           ex /= el;

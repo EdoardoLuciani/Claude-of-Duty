@@ -232,7 +232,7 @@ try {
       const weapons = engine.ctx.get('weapons');
       const render = r.render.bind(r),
         originalRender = Object.getOwnPropertyDescriptor(r, 'render');
-      let renderMs = 0;
+      let renderMs: number;
       let last: FrameSample | null = null;
       let failure: string | null = null;
       const observedRender = (...args: Parameters<typeof render>): void => {

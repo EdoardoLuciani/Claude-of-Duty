@@ -8,7 +8,7 @@ import { fixture } from '../lib/fixture.ts';
 
 // Stable flags, not class names or the convenience renderer's fallback API.
 for (const renderer of [
-  { backend: { constructor: fixture<Function>({ name: 'WebGPUBackend' }) } },
+  { backend: { constructor: fixture<(...args: unknown[]) => unknown>({ name: 'WebGPUBackend' }) } },
   { isWebGPURenderer: true, backend: { isWebGLBackend: true } },
 ]) {
   await assert.rejects(
@@ -27,7 +27,10 @@ for (const renderer of [
 }
 const accepted = new Error('native backend accepted; stop before GPU baking');
 const renderer = {
-  backend: { isWebGPUBackend: true, constructor: fixture<Function>({ name: 'minified' }) },
+  backend: {
+    isWebGPUBackend: true,
+    constructor: fixture<(...args: unknown[]) => unknown>({ name: 'minified' }),
+  },
   getRenderTarget(): never {
     throw accepted;
   },

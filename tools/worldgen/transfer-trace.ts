@@ -278,7 +278,7 @@ export function receiverTracer(
     // from that observation rather than dispatching and discarding a pilot.
     let rays = SPARSE,
       sky: number,
-      enclosed = false,
+      enclosed: boolean,
       bounced = false;
     if (final) {
       const pilot = cache.pilot[row] & 3;

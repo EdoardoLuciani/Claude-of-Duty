@@ -115,7 +115,7 @@ export interface RankedAnchor {
   s: { position: { x: number; z: number } };
 }
 const angleBetween = (a: number, b: number): number => {
-  let d = Math.abs(a - b) % (Math.PI * 2);
+  const d = Math.abs(a - b) % (Math.PI * 2);
   return d > Math.PI ? Math.PI * 2 - d : d;
 };
 
