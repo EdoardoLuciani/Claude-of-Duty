@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { isClosable } from '../core/guards.ts';
-import { isTexture } from '../core/three-guards.ts';
+import { isSkinnedMesh, isTexture } from '../core/three-guards.ts';
 import { createArmBlood, addArmBloodCoordinates } from './arm-blood.ts';
 import { createArmSurfaceMaterial } from './arm-surfaces.ts';
 import { loadWeaponGLTF } from './asset-loader.ts';
@@ -26,7 +26,7 @@ export async function loadArmAsset(
   const meshes: ArmSkinnedMesh[] = [];
   const blood = createArmBlood();
   gltf.scene.traverse((object): void => {
-    if (object instanceof THREE.SkinnedMesh) meshes.push(object as ArmSkinnedMesh);
+    if (isSkinnedMesh(object)) meshes.push(object);
   });
   const first = meshes.at(0);
   if (!first) throw new Error('Player arms: no deformation meshes in arms.glb');
