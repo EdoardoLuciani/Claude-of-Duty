@@ -37,6 +37,13 @@ import {
   modelCookBaseFlags,
   type ModelId,
 } from '../build/models.ts';
+import {
+  ASSET_ROOT as SOLDIERS,
+  BLENDER_VERSION,
+  SOURCE_INPUTS as SOLDIER_INPUTS,
+  soldierProductPaths,
+} from './blender/soldiers/export.ts';
+import { blenderInputFiles, hashAssetInputs } from './lib/asset-inputs.ts';
 
 interface AssetStep {
   id: string;
@@ -45,13 +52,6 @@ interface AssetStep {
   salt?: string[];
   commands: Array<[string, ...string[]]>;
 }
-import {
-  ASSET_ROOT as SOLDIERS,
-  BLENDER_VERSION,
-  SOURCE_INPUTS as SOLDIER_INPUTS,
-  soldierProductPaths,
-} from './blender/soldiers/export.ts';
-import { blenderInputFiles, hashAssetInputs } from './lib/asset-inputs.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CACHE = join(ROOT, '.cache', 'assets');

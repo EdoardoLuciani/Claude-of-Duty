@@ -28,26 +28,15 @@ const REVISION = ((): string => {
   }
 })();
 
-/** A subprocess, because Bun 1.4.4 deadlocks on Bun.build() inside a plugin callback. */
 async function bundle(entry: string, minify: boolean): Promise<string> {
-  const child = Bun.spawn(
-    [
-      process.execPath,
-      'build',
-      entry,
-      '--target=browser',
-      '--format=esm',
-      ...(minify ? ['--minify'] : []),
-    ],
-    { stdout: 'pipe', stderr: 'pipe' }
-  );
-  const [code, stdout, stderr] = await Promise.all([
-    child.exited,
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-  ]);
-  if (code !== 0) throw new Error(`[bundle] ${entry} failed:\n${stderr}`);
-  return stdout;
+  const result = await Bun.build({
+    entrypoints: [entry],
+    target: 'browser',
+    format: 'esm',
+    minify,
+  });
+  if (!result.success) throw new Error(`[bundle] ${entry} failed:\n${result.logs.join('\n')}`);
+  return result.outputs[0].text();
 }
 
 const plugin: BunPlugin = {
