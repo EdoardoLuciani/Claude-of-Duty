@@ -20,7 +20,6 @@
   "ignorePatterns": [
     "AGENTS.md",
     ".github/**",
-    ".agents/**",
     "**/*.lock",
     "**/*.lock.*",
     "src/weapons/authored/**",
