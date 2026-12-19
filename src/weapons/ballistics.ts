@@ -162,12 +162,7 @@ export class ProjectileSim {
     for (let i = this.live.length - 1; i >= 0; i--) {
       const p = this.live[i];
       p.prev.copy(p.pos);
-      // gravity + quadratic drag: dv/ds = -k * v => exact exp(-k * ds) over the step
       p.vel.y += GRAVITY * h;
-      const dragDecay = Math.exp(-p.dragK * p.vel.length() * h);
-      p.vel.multiplyScalar(dragDecay);
-      // Match buildDef's sqrt(energy * TKO) damage scaling: v^1.5.
-      p.damage *= dragDecay * Math.sqrt(dragDecay);
       p.age += h;
       let timeLeft = Math.max(0, h - p.materialTime);
       p.materialTime = Math.max(0, p.materialTime - h);
@@ -196,6 +191,7 @@ export class ProjectileSim {
             travelled: p.travelled,
             damage: p.damage,
             penetration: p.penetration,
+            dragK: p.dragK,
             mask: p.mask ?? phys.MASK.BULLET,
             shooter: p.shooter,
             weapon: p.weapon,
@@ -249,7 +245,14 @@ export class ProjectileSim {
         }
         p.pos.addScaledVector(this._hitDir, segLen);
         p.path.distance = p.travelled;
-        p.path.damage = p.path.endDamage = p.damage;
+        p.path.damage = p.damage;
+        // Quadratic drag over the distance flown (dv/ds = -dragK * v); damage scales as v^1.5
+        // and penetration as v, as in buildDef. A hit applies its own up to the contact.
+        const decay = Math.exp(-p.dragK * segLen);
+        p.vel.multiplyScalar(decay);
+        p.damage *= decay * Math.sqrt(decay);
+        p.penetration *= decay;
+        p.path.endDamage = p.damage;
         for (const pending of p.pending) {
           if (pending.active) phys.selectBulletRegion(pending.hit, p.path);
         }

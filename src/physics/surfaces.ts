@@ -33,7 +33,6 @@ export function parseSurfaceName(value: unknown): SurfaceName {
 }
 interface SurfaceProps {
   penDepth: number;
-  energyLoss: number;
   deflect: number;
   friction: number;
   restitution: number;
@@ -64,7 +63,6 @@ for (const [i, name] of SURFACE_NAMES.entries()) SURFACE[name] = i;
  * Per-surface physical response.
  *
  * penDepth      metres of material a reference round (power 1.0) fully defeats.
- * energyLoss    fraction of remaining damage lost per penDepth traversed.
  * deflect       radians of random yaw/pitch scatter per penDepth traversed.
  * friction      dry kinetic coefficient (rigid bodies, ragdolls, footing).
  * restitution   bounce factor for debris.
@@ -76,7 +74,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
   // concrete
   {
     penDepth: 0.055,
-    energyLoss: 0.62,
     deflect: 0.055,
     friction: 0.92,
     restitution: 0.26,
@@ -87,7 +84,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
   // metal (structural steel / vehicle panel)
   {
     penDepth: 0.022,
-    energyLoss: 0.7,
     deflect: 0.075,
     friction: 0.52,
     restitution: 0.44,
@@ -98,7 +94,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
   // wood
   {
     penDepth: 0.32,
-    energyLoss: 0.3,
     deflect: 0.03,
     friction: 0.72,
     restitution: 0.3,
@@ -109,7 +104,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
   // dirt
   {
     penDepth: 0.26,
-    energyLoss: 0.45,
     deflect: 0.05,
     friction: 0.96,
     restitution: 0.09,
@@ -120,7 +114,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
   // sand
   {
     penDepth: 0.19,
-    energyLoss: 0.55,
     deflect: 0.06,
     friction: 1.05,
     restitution: 0.04,
@@ -131,7 +124,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
   // glass
   {
     penDepth: 0.45,
-    energyLoss: 0.12,
     deflect: 0.012,
     friction: 0.32,
     restitution: 0.2,
@@ -142,7 +134,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
   // water
   {
     penDepth: 1.1,
-    energyLoss: 0.5,
     deflect: 0.09,
     friction: 0.3,
     restitution: 0.0,
@@ -153,7 +144,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
   // foliage
   {
     penDepth: 3.0,
-    energyLoss: 0.05,
     deflect: 0.008,
     friction: 0.62,
     restitution: 0.06,
@@ -164,7 +154,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
   // fabric
   {
     penDepth: 2.2,
-    energyLoss: 0.06,
     deflect: 0.01,
     friction: 0.8,
     restitution: 0.05,
@@ -175,7 +164,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
   // flesh
   {
     penDepth: 0.55,
-    energyLoss: 0.35,
     deflect: 0.02,
     friction: 0.9,
     restitution: 0.05,
@@ -186,7 +174,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
   // rubber
   {
     penDepth: 0.28,
-    energyLoss: 0.4,
     deflect: 0.04,
     friction: 1.25,
     restitution: 0.72,
@@ -197,7 +184,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
   // plaster / drywall
   {
     penDepth: 0.7,
-    energyLoss: 0.12,
     deflect: 0.02,
     friction: 0.86,
     restitution: 0.14,

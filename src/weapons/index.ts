@@ -1067,9 +1067,10 @@ export class WeaponSystem {
       brace
     );
     const rise = this._shotRecoil.rise * (1 + RECOIL.jitter * this.rng.signed());
-    // Negative yaw drifts right; the twist follows the side the muzzle went.
-    const yaw = rise * recoil.sideways * (RECOIL.side * this.rng.signed() - RECOIL.bias);
-    const roll = Math.sign(yaw) * rise * recoil.roll * RECOIL.rollShare;
+    // Negative swing drifts right; the twist follows the swing, so a straight shot barely rolls.
+    const swing = rise * (RECOIL.side * this.rng.signed() - RECOIL.bias);
+    const yaw = swing * recoil.sideways;
+    const roll = swing * recoil.roll * RECOIL.rollShare;
     this.viewmodel.addRecoil(rise, yaw, roll, this._shotRecoil.travel);
     p?.addPunch(this._shotRecoil.push * RECOIL.punch);
     p?.addFireVibe(def.fireVibeAmp);

@@ -46,7 +46,7 @@ export interface AuthoredWeapon<Id extends WeaponId> extends WeaponSceneMaterial
   aliases: Readonly<Record<string, string>>;
   /** Gameplay clips with their authored durations and event beats. */
   clips(): Record<string, Clip>;
-  nodes: { sight: [number, number, number]; ejectDir: number[] };
+  nodes: { sight: [number, number, number]; muzzle: [number, number, number]; ejectDir: number[] };
   shell: { caseLen: number; rimR: number };
   magSize: { len: number };
   handPoses: { left: HandPoseData; right: HandPoseData };
@@ -75,7 +75,11 @@ export function makeAuthoredWeapon<Id extends WeaponId>(
     animations,
     aliases,
     clips: (): Record<string, Clip> => build(aliases, spec.clips),
-    nodes: { sight: point('SOCKET_sight'), ejectDir: spec.ejectDir },
+    nodes: {
+      sight: point('SOCKET_sight'),
+      muzzle: point('SOCKET_muzzle'),
+      ejectDir: spec.ejectDir,
+    },
     shell: spec.shell,
     magSize: spec.magSize,
     handPoses: { left: spec.hands.sides.left.grip, right: spec.hands.sides.right.grip },

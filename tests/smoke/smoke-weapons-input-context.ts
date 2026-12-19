@@ -512,6 +512,7 @@ function shotgunViewmodel(
     foregripMotion: null,
     clips: buildManifestClips(clips, m590Manifest.clips),
     sight: new THREE.Vector3(),
+    recoilPivot: new THREE.Vector3(),
     mountedOptic: null,
     animation: fixture<WeaponEntry['animation']>({ reset(): void {}, update(): void {} }),
     model: fixture<WeaponEntry['model']>({ root: new THREE.Group() }),
@@ -593,6 +594,7 @@ function shotgunViewmodel(
       lhandPose: 'wrap',
       rhandPose: 'wrap',
       sight: new THREE.Vector3(),
+      recoilPivot: new THREE.Vector3(),
       mountedOptic: null,
       animation: fixture<WeaponEntry['animation']>({
         reset(): void {},

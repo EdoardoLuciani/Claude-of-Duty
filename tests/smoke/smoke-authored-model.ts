@@ -787,6 +787,7 @@ assert.throws(
     rhandPose: viewmodel.armR.pose,
     lhandPose: viewmodel.armL.pose,
     mountedOptic: null,
+    recoilPivot: new THREE.Vector3(),
   });
   const hip = {
     ads: false,

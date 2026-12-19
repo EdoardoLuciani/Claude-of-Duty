@@ -48,7 +48,7 @@ export interface WeaponDef {
   spreadHip?: number;
   spreadAds: number;
   /** Projectile (a shotgun's whole payload) and powder charge masses (kg), bore/pellet
-   * diameter (m), aerodynamic drag coefficient (`cd`), and powder gas exit speed (m/s). */
+   * diameter (m; each pellet is a lead sphere of it), aerodynamic drag coefficient (`cd`), and powder gas exit speed (m/s). */
   cartridge: {
     projectile: number;
     charge: number;
@@ -454,7 +454,7 @@ export const STANCE_BRACE = { stand: 1, crouch: 0.88, prone: 0.7 } as const;
  * shove past `maxTravel* / brace` (m) spills into torque. All recoil stays on the weapon rig
  * (keeping the camera steady while ADS shots follow the bore). Rise varies by `jitter` shot
  * to shot, and swings sideways by `side` of itself around a right-handed `bias`; the gun
- * rolls toward that side by `rollShare` of the rise. `punch` is the camera's shove per m/s
+ * rolls with that swing, `rollShare` times as far. `punch` is the camera's shove per m/s
  * of push, `maxTravelRate` (m/s) and `maxRotRate` (rad/s) cap how fast the viewmodel pool
  * drains each shot, and `restabilize` scales each axis's exponential return rate (1/s per Hz). */
 export const RECOIL = {
@@ -466,7 +466,7 @@ export const RECOIL = {
   jitter: 0.03,
   bias: 0.12,
   side: 0.35,
-  rollShare: 0.4,
+  rollShare: 2,
   punch: 0.75,
   maxTravelRate: 0.22,
   maxRotRate: 3.2,

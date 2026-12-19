@@ -420,7 +420,8 @@ for (const dynamic of [false, true]) {
   assert.equal(f.damage.length, 1);
   assert.equal(f.damage[0].part, 'head');
   assert.equal(applied, shot.impacts[0].damage * 3);
-  assert.ok(applied < 120 && applied > 100);
+  // Drag and the torso the round crosses first leave about 84; a repeat would take ~8 more.
+  assert.ok(applied < 90 && applied > 80);
   for (const off of ai._off) off();
 }
 
@@ -452,7 +453,7 @@ for (const obstruction of ['concrete', 'wood', 'range', 'axial-range', 'body', '
       'damage names the actual selected contact'
     );
     assert.ok(
-      f.damage[0].amount < 160 && f.damage[0].amount > 100,
+      f.damage[0].amount < 160 && f.damage[0].amount > 90,
       'energy spent before the head is retained'
     );
   } else {

@@ -58,6 +58,9 @@ export interface WeaponEntry {
   animation: WeaponAnimation;
   clips: Record<string, Clip>;
   sight: THREE.Vector3;
+  /** Weapon-frame point recoil turns the gun about: `boreHeight` under the bore and `reach`
+   * behind the muzzle (the butt plate's centre, or a pistol's shoulder line). */
+  recoilPivot: THREE.Vector3;
   /** ADS eye distance for the mounted optic, else the authored iron-sight value. */
   eyeRelief: number;
   ejectDir: THREE.Vector3;

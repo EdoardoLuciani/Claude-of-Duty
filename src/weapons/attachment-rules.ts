@@ -210,7 +210,19 @@ const REF_TKO = REF.cartridge.projectile * REF_VELOCITY * REF.cartridge.diameter
 const REF_SD = REF.cartridge.projectile / REF.cartridge.diameter ** 2;
 /** Sea-level air density (kg/m^3) for quadratic drag `k_q = (rho * Cd * A) / (2 * m)` (1/m). */
 const AIR_DENSITY = 1.225;
-const BLAST_REF_ENERGY = 0.5 * REF.cartridge.charge * REF.cartridge.gasSpeed ** 2;
+/** Lead (kg/m^3): a shot pellet is a sphere of the cartridge's diameter. */
+const LEAD_DENSITY = 11340;
+/** Smokeless powder releases about this much energy (J/kg); what the projectile does not carry
+ * leaves the muzzle as blast. Blast pressure and report distance scale with its cube root
+ * (Hopkinson-Cranz). */
+const PROPELLANT_ENERGY = 3.8e6;
+function blastEnergy(def: WeaponDef): number {
+  const { charge, projectile } = def.cartridge;
+  return charge * PROPELLANT_ENERGY - 0.5 * projectile * def.muzzleVelocity ** 2;
+}
+const BLAST_REF_ENERGY = blastEnergy(REF);
+/** Judged: blast a brake vents sideways reaches the eye this much harder than the forward jet. */
+const PORT_BLAST = 1.5;
 /** Travel-cap calibration converting rearward push speed over angular frequency to metres. */
 const PUSH_TRAVEL = 0.3658;
 /** A sprung hold peaks at torque / sqrt(stiffness x inertia); the body behind it gives far
@@ -332,6 +344,9 @@ export interface BuiltWeaponDef extends WeaponDef {
   swayScale: number;
   bobScale: number;
   fireVibeAmp: number;
+  /** How far the report carries against the M4's: its blast distance scales with the gas
+   * energy's cube root. */
+  reportScale: number;
   muzzleGas: MuzzleGas;
   adsFovScale: number | undefined;
   adsSensScale: number | undefined;
@@ -366,7 +381,8 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     inertia += kg * at * at;
   };
   const model = fittedMuzzleModel(id, config.muzzle);
-  if (model) add(MUZZLE_PARTS[model].mass, reach + MUZZLE_PARTS[model].length / 2);
+  const device = model ? MUZZLE_PARTS[model].length : 0;
+  if (model) add(MUZZLE_PARTS[model].mass, reach + device / 2);
   for (const slot of RAIL_SLOTS) {
     const part = config[slot];
     const back = base.slotBack[slot];
@@ -403,13 +419,17 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   const pProj = base.muzzleVelocity * cartridge.projectile;
   const pGas = cartridge.charge * cartridge.gasSpeed;
   const impulse = pProj + pGas * shape.gas;
-  const portTorque = pGas * (1 - shape.gas) * shape.portUp * reach;
+  // The ports vent at the brake's middle, ahead of the muzzle.
+  const portTorque = pGas * (1 - shape.gas) * shape.portUp * (reach + device / 2);
   const gasKind = muzzleGas(config.muzzle);
   // Side-ported brakes vent intercepted gas toward the shooter, raising blast shake with the
   // gas share; trapped gas in a suppressor cuts it directly via `shape.blast`.
-  const gasEnergy = 0.5 * cartridge.charge * cartridge.gasSpeed ** 2;
+  const gasEnergy = blastEnergy(base);
   const projEnergy = 0.5 * cartridge.projectile * base.muzzleVelocity ** 2;
-  const unitMass = base.pellets ? cartridge.projectile / base.pellets : cartridge.projectile;
+  // The payload (pellets and wad) carries the recoil; each pellet flies on its own mass.
+  const unitMass = base.pellets
+    ? (LEAD_DENSITY * Math.PI * cartridge.diameter ** 3) / 6
+    : cartridge.projectile;
   const unitEnergy = 0.5 * unitMass * base.muzzleVelocity ** 2;
   const unitTko = unitMass * base.muzzleVelocity * cartridge.diameter;
   const unitSd = unitMass / cartridge.diameter ** 2;
@@ -420,13 +440,17 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     REF_DAMAGE * Math.sqrt((unitEnergy / REF_ENERGY) * (unitTko / REF_TKO))
   );
   const inertiaRatio = bareInertia / REF_INERTIA;
+  // Only the moving share of ADS time follows the build's swing; finding the sight does not.
   const adsTime =
-    REF_ADS * Math.sqrt(inertiaRatio) * shape.sightPickup * (1 + ADS_MOTION * (root - 1));
+    REF_ADS * shape.sightPickup * (1 + ADS_MOTION * (Math.sqrt(inertia / REF_INERTIA) - 1));
   const swayScale = Math.pow(inertiaRatio, 0.25);
   const bobScale = Math.pow(mass / REF_MASS, 0.25);
   const sideBlast =
-    gasKind === 'ported' ? 1 + (1.5 * gasEnergy * (1 - shape.gas)) / (projEnergy + gasEnergy) : 1;
-  const fireVibeAmp = Math.sqrt(gasEnergy / BLAST_REF_ENERGY) * shape.blast * sideBlast;
+    gasKind === 'ported'
+      ? 1 + (PORT_BLAST * gasEnergy * (1 - shape.gas)) / (projEnergy + gasEnergy)
+      : 1;
+  const reportScale = Math.cbrt(gasEnergy / BLAST_REF_ENERGY);
+  const fireVibeAmp = reportScale * shape.blast * sideBlast;
   const recoil: Recoil = {
     rise: 0,
     sideways: shape.sideways,
@@ -458,6 +482,7 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     swayScale,
     bobScale,
     fireVibeAmp,
+    reportScale,
     muzzleGas: gasKind,
     adsFovScale: optic?.adsFovScale,
     adsSensScale: optic?.adsSensScale,

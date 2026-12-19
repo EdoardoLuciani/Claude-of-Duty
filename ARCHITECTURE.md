@@ -95,9 +95,11 @@ audio. Explicit collision/ballistic metadata is validated, never guessed; only u
 meshes use `guessSurface`.
 
 `physics.fireBullet()` returns a pooled result valid until the next call. Player and AI
-rounds share this resolver and reduce damage directly from velocity lost to quadratic air
-drag and wall penetration (matching `buildDef`'s `v^1.5` damage scaling) with no separate
-range dropoff curve. Player rounds are timed: they resume from the pooled
+rounds share this resolver with no separate range dropoff curve: quadratic air drag slows
+them, and damage (`v^1.5`) and penetration (`v`) follow that speed as in `buildDef`. A wall
+uses a share of the depth its surface lets the round defeat and costs that share of its
+speed, so layers add up like one wall of their total depth. Player rounds are timed: they
+resume from the pooled
 `continuation` across fixed ticks and publish each actor contact once the round passes it.
 AI damage publishes immediately. Include PLAYER in bullet masks and exclude the shooter by
 owner, not layer. `emit: false` defers effects; `physics.publishBullet(result)` publishes
@@ -234,27 +236,30 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
 - `buildDef` resolves a build from the authored definition, never a previous build, and
   never changes ballistics. Each part's mass sits along the weapon (`mass`, `length`,
   `reach`). Handling and base ballistics are derived from physics anchored to the bare M4:
-  ADS time scales with `√inertia`, sway with `inertia^0.25`, bob with `mass^0.25`, damage
-  with the geometric mean of projectile kinetic energy and Taylor KO, penetration with
-  velocity × `√sectional density`, and quadratic drag from air density, bullet `cd`, area
-  and mass. Attachments
-  sit at each model's measured `MOUNT_*` offsets. On top of mass, optics set how fast the
-  sight picture comes up and devices and grips reshape recoil.
+  ADS time's moving share scales with the build's `√inertia`, sway with `inertia^0.25`, bob
+  with `mass^0.25`, damage with the geometric mean of projectile kinetic energy and Taylor
+  KO, penetration with velocity × `√sectional density`, and quadratic drag from air
+  density, bullet `cd`, area and mass; shot pellets are lead spheres of the bore diameter.
+  Attachments sit at each model's measured `MOUNT_*` offsets. On top of mass, optics set
+  how fast the sight picture comes up and devices and grips reshape recoil.
 - Recoil has no authored pattern. Each shot's conserved momentum (projectile plus vented
   powder gas at its exit speed) splits between linear shove and pitch torque by the hold's
   control (shaped by ADS, stance brace and airborne looseness), and any rearward travel
   past the braced limit spills into torque; muzzle brakes counter pitch using intercepted
-  gas at the muzzle lever arm. Support-hand spacing reduces torque, speeds return on both
+  gas at the brake's lever arm. Support-hand spacing reduces torque, speeds return on both
   axes and floors recoil control. Attachment effects separate absorption from
   restabilization on both translation and rotation. A rate-limited viewmodel pool adds each
   shot onto the current offset and decays both axes exponentially (no overshoot or velocity
   cancellation, so rapid fire stacks climb) while the camera stays steady and ADS shots
   follow the bore with no per-shot spread bloom; side swing is random around a
-  right-handed bias.
-- Only muzzle devices change the report, blast shake and FX: base firing shake scales
-  with the square root of muzzle gas energy, while a suppressor softens it, shortens how
-  far soldiers hear it and swaps the recorded report and flash; a brake carries farther,
-  sharpens blast shake with intercepted gas and vents its flash through side ports.
+  right-handed bias, and roll follows it. The gun turns about the pivot its `boreHeight`
+  and `reach` measure (the butt plate's centre, or a pistol's shoulder line), not the rig
+  origin.
+- Only muzzle devices change the report, blast shake and FX: base firing shake and AI
+  hearing distance scale with the cube root of leftover powder energy (blast scaling),
+  while a suppressor softens it, shortens how far soldiers hear it and swaps the recorded
+  report and flash; a brake carries farther, sharpens blast shake with intercepted gas and
+  vents its flash through side ports.
 - Read `RAIL_MODULES` and `suppresses()`, never attachment IDs. Stock, suppressor and
   brake are mutually exclusive. A failed asset disables only its own key.
 - The bore exit is the fitted device's socket, else the weapon's; keep the base socket as
