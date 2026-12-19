@@ -542,9 +542,23 @@ export class RenderSystem {
       camera.projectionMatrixInverse.copy(inverse);
       this.renderer.setClearColor(clear, alpha);
       // Native PassNode/shadow draws also lack exception-safe restoration.
-      for (const [scene, state] of sceneStates) Object.assign(scene, state);
+      for (const [scene, state] of sceneStates) {
+        scene.name = state.name;
+        scene.overrideMaterial = state.overrideMaterial;
+        scene.background = state.background;
+        scene.backgroundNode = state.backgroundNode;
+      }
       for (const [c, mask] of cameraMasks) c.layers.mask = mask;
-      Object.assign(this.renderer, rendererState);
+      this.renderer.toneMapping = rendererState.toneMapping;
+      this.renderer.outputColorSpace = rendererState.outputColorSpace;
+      this.renderer.autoClear = rendererState.autoClear;
+      this.renderer.autoClearColor = rendererState.autoClearColor;
+      this.renderer.autoClearDepth = rendererState.autoClearDepth;
+      this.renderer.autoClearStencil = rendererState.autoClearStencil;
+      this.renderer.opaque = rendererState.opaque;
+      this.renderer.transparent = rendererState.transparent;
+      this.renderer.lighting = rendererState.lighting;
+      this.renderer.contextNode = rendererState.contextNode;
       this.renderer.setMRT(mrt);
       this.renderer.setRenderObjectFunction(renderObject);
       this.renderer.xr.enabled = xr;

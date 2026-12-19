@@ -160,8 +160,11 @@ export class MarketStats {
     this.root = el('table', 'ow-market-stats', parent);
     this.caption = el('caption', null, this.root);
     const head = el('tr', null, el('thead', null, this.root));
-    const column = (label: string): HTMLTableCellElement =>
-      Object.assign(el('th', null, head, label), { scope: 'col' });
+    const column = (label: string): HTMLTableCellElement => {
+      const cell = el('th', null, head, label);
+      cell.scope = 'col';
+      return cell;
+    };
     column('Stat');
     this.ownedHead = column('Owned');
     column('Draft');
