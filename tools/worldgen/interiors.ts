@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Assembler, AssemblyOptions } from './builder.ts';
 import type { BuildingInfo } from './buildings.ts';
 import { BOX, BOX_FINE, BOX_THIN, IDENT, LL, mergeSimple, rubbleMound } from './kit.ts';
-import type { CounterFootprint, RoomProp } from './level/room-fixtures.ts';
+import type { CounterFootprint, RoomFixture, RoomProp } from './level/room-fixtures.ts';
 import { ROOM_FIXTURES } from './level/room-fixtures.ts';
 import type { RectXZ } from './util.ts';
 import { clothGeometry, chamferBox, fillMasks, keyedRng } from './util.ts';
@@ -248,10 +248,16 @@ function miteredConduit(run: number, drop: number): THREE.BufferGeometry {
   return geometry;
 }
 
+const ROOM_FIXTURE_MAP = new Map<string, RoomFixture[]>(
+  Object.entries(ROOM_FIXTURES).filter(
+    (entry): entry is [string, RoomFixture[]] => entry[1] !== undefined
+  )
+);
+
 /** Build kit geometry from a room's authored fixtures. Goods follow the
  * surface they sit on; the furniture does not depend on any cosmetic draws. */
 export function furnishRoom(A: Assembler, id: string, r: RoomSpec): void {
-  const fixtures = ROOM_FIXTURES[id];
+  const fixtures = ROOM_FIXTURE_MAP.get(id);
   if (!fixtures) throw new Error(`[world] missing authored fixtures for room ${id}`);
   const { x0, x1, z0, z1, y, h } = r;
   const cx = (x0 + x1) / 2;
