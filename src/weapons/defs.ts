@@ -43,7 +43,6 @@ export interface WeaponDef {
   pellets?: number;
   fireAnimationSpeed?: number;
   muzzleVelocity: number;
-  damage: number;
   penetration: number;
   dropoff: number;
   maxRange: number;
@@ -54,9 +53,9 @@ export interface WeaponDef {
   spreadPerShot: number;
   spreadMax: number;
   spreadDecay: number;
-  /** Projectile (a shotgun's whole payload) and powder charge masses (kg), plus the powder
-   * gas's exit speed (m/s) when vented at the muzzle. */
-  cartridge: { projectile: number; charge: number; gasSpeed: number };
+  /** Projectile (a shotgun's whole payload) and powder charge masses (kg), bore/pellet
+   * diameter (m), and powder gas exit speed (m/s) when vented at the muzzle. */
+  cartridge: { projectile: number; charge: number; diameter: number; gasSpeed: number };
   /** Bore axis above the pivot the recoil turns the gun about (m), measured on the model:
    * to the butt plate's centre on a shouldered gun; on a pistol, aimed at eye level, to the
    * arm rig's shoulder joints. */
@@ -66,7 +65,6 @@ export interface WeaponDef {
   handSpan: number;
   /** Axial distance from `hand_R` to `MOUNT_foregrip` (m) when a foregrip can mount. */
   foregripSpan?: number;
-  adsTime: number;
   viewFov: number;
   hipPos: TuningVector;
   hipRot: TuningVector;
@@ -96,8 +94,6 @@ export interface WeaponDef {
   mass: number;
   length: number;
   reach?: number;
-  swayScale: number;
-  bobScale: number;
   firingShoulderZ?: number;
   adsFiringShoulderZ?: number;
   supportShoulderZ?: number;
@@ -132,7 +128,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     fireAnimationSpeed: 2.5, // finish carrier return before the next 75 ms shot
     // Subsonic game load: more drop than the M4, not a reskinned 5.56.
     muzzleVelocity: 305,
-    damage: 39,
     penetration: 0.82,
     dropoff: 0.58,
     maxRange: 260,
@@ -141,11 +136,10 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadPerShot: 0.25,
     spreadMax: 3.2,
     spreadDecay: 3.8,
-    cartridge: { projectile: 0.01426, charge: 0.00062, gasSpeed: 460 }, // .300 BLK 220 gr subsonic (kg, m/s)
+    cartridge: { projectile: 0.01426, charge: 0.00062, diameter: 0.00762, gasSpeed: 460 }, // .300 BLK 220 gr subsonic (kg, m, m/s)
     boreHeight: 0.033, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.326, // measured: axial hand_R to hand_L (m)
     foregripSpan: 0.435, // measured: axial hand_R to MOUNT_foregrip (m)
-    adsTime: 0.26,
     viewFov: 0.86,
     hipPos: [0.118, -0.192, -0.3],
     hipRot: [0.004, 0.003, -0.135],
@@ -165,8 +159,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     lowReadyRot: [-0.46, 0.125, -0.09],
     mass: 3.2,
     length: 0.74,
-    swayScale: 0.85,
-    bobScale: 0.95,
   },
   rifle: {
     id: 'rifle',
@@ -183,7 +175,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     magSize: 30,
     /* --- terminal ballistics --- */
     muzzleVelocity: 880,
-    damage: 33,
     penetration: 1.0,
     dropoff: 0.62,
     maxRange: 420,
@@ -193,12 +184,11 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadPerShot: 0.3,
     spreadMax: 3.4,
     spreadDecay: 3.6,
-    cartridge: { projectile: 0.004, charge: 0.00168, gasSpeed: 1320 }, // 5.56 M855 (kg, m/s)
+    cartridge: { projectile: 0.004, charge: 0.00168, diameter: 0.00556, gasSpeed: 1320 }, // 5.56 M855 (kg, m, m/s)
     boreHeight: 0.047, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.312, // measured: axial hand_R to hand_L (m)
     foregripSpan: 0.369, // measured: axial hand_R to MOUNT_foregrip (m)
     /* --- handling (seconds) --- */
-    adsTime: 0.22,
     viewFov: 0.7, // 42° weapon FOV; keep the front post readable without extra world zoom.
     /* --- pose ---
      * Shared handling offsets for the authored M4; attachment datums and
@@ -230,8 +220,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     lowReadyRot: [-0.46, 0.125, -0.09],
     mass: 3.4,
     length: 0.8,
-    swayScale: 1,
-    bobScale: 1,
   },
 
   smg: {
@@ -247,7 +235,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     burstDelay: 0.14,
     magSize: 30,
     muzzleVelocity: 400,
-    damage: 24,
     penetration: 0.45,
     dropoff: 0.48,
     maxRange: 240,
@@ -256,11 +243,10 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadPerShot: 0.26,
     spreadMax: 3.9,
     spreadDecay: 4.4,
-    cartridge: { projectile: 0.008, charge: 0.00036, gasSpeed: 600 }, // 9 mm 124 gr (kg, m/s)
+    cartridge: { projectile: 0.008, charge: 0.00036, diameter: 0.009, gasSpeed: 600 }, // 9 mm 124 gr (kg, m, m/s)
     boreHeight: 0.035, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.275, // measured: axial hand_R to hand_L (m)
     foregripSpan: 0.417, // measured: axial hand_R to MOUNT_foregrip (m)
-    adsTime: 0.185,
     viewFov: 0.7, // Open irons, matching the rifle iron-sight weapon FOV.
     // Reactive hip pose; the base muzzle ends at its thread protector.
     firingShoulderZ: 0.12, // MPX inspection must not stretch a behind-eye arm.
@@ -284,8 +270,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     lowReadyRot: [-0.44, 0.125, -0.085],
     mass: 3.0,
     length: 0.67,
-    swayScale: 0.92,
-    bobScale: 0.95,
   },
 
   lmg: {
@@ -301,7 +285,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     magSize: 100,
     // 7.62x51 from the 406 mm barrel: heavier, slower and more penetrative.
     muzzleVelocity: 780,
-    damage: 48,
     penetration: 1.35,
     dropoff: 0.68,
     maxRange: 520,
@@ -310,11 +293,10 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadPerShot: 0.32,
     spreadMax: 3.8,
     spreadDecay: 3.2,
-    cartridge: { projectile: 0.0095, charge: 0.003, gasSpeed: 1250 }, // 7.62 M80 (kg, m/s)
+    cartridge: { projectile: 0.0095, charge: 0.003, diameter: 0.00762, gasSpeed: 1250 }, // 7.62 M80 (kg, m, m/s)
     boreHeight: 0.044, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.401, // measured: axial hand_R to hand_L (m)
     foregripSpan: 0.496, // measured: axial hand_R to MOUNT_foregrip (m)
-    adsTime: 0.32,
     viewFov: 0.7, // Open rear aperture and readable front post, without optic zoom.
     // Forward support grip clears the pouch; a less-bladed shoulder keeps
     // that authored wrist within the shared arm's reach, without sleeve stretch.
@@ -344,8 +326,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     lowReadyRot: [-0.48, 0.12, -0.09],
     mass: 6.8,
     length: 1.0,
-    swayScale: 0.9,
-    bobScale: 0.95,
   },
 
   pistol: {
@@ -358,7 +338,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     modes: ['semi'],
     magSize: 15,
     muzzleVelocity: 360,
-    damage: 28,
     penetration: 0.35,
     dropoff: 0.42,
     maxRange: 180,
@@ -367,10 +346,9 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadPerShot: 0.42,
     spreadMax: 4.6,
     spreadDecay: 5.2,
-    cartridge: { projectile: 0.008, charge: 0.00036, gasSpeed: 540 }, // 9 mm 124 gr (kg, m/s)
+    cartridge: { projectile: 0.008, charge: 0.00036, diameter: 0.009, gasSpeed: 540 }, // 9 mm 124 gr (kg, m, m/s)
     boreHeight: 0.19, // measured: bore axis 1.7 cm under the sights, the shoulders 21 cm below the eye (m)
     handSpan: 0.015, // measured: axial hand_R to hand_L (m)
-    adsTime: 0.16,
     viewFov: 0.7, // Larger irons without pulling a two-handed pistol back to the face.
     // Blender clips: magazine/contact beats live in the asset manifest.
     /* A pistol is held out on the arms rather than braced on the shoulder, so
@@ -395,8 +373,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     mass: 1.1,
     length: 0.2,
     reach: 0.72, // arms extended: shoulder to muzzle
-    swayScale: 1.15,
-    bobScale: 1.1,
   },
 
   shotgun: {
@@ -409,7 +385,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     magSize: 6,
     pellets: 8,
     muzzleVelocity: 400,
-    damage: 22,
     penetration: 0.32,
     dropoff: 0.55,
     maxRange: 90,
@@ -419,11 +394,10 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadPerShot: 0.06,
     spreadMax: 2.1,
     spreadDecay: 6.5,
-    cartridge: { projectile: 0.031, charge: 0.0018, gasSpeed: 1220 }, // 12 ga: eight 00 pellets and the wad (kg, m/s)
+    cartridge: { projectile: 0.031, charge: 0.0018, diameter: 0.00838, gasSpeed: 1220 }, // 12 ga: eight 00 pellets and the wad (kg, m, m/s)
     boreHeight: 0.114, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.455, // measured: axial hand_R to hand_L (m)
     foregripSpan: 0.463, // measured: axial hand_R to MOUNT_foregrip (m)
-    adsTime: 0.2,
     viewFov: 0.72, // Modest ghost-ring enlargement; a closer eye worsens the prototype wrist.
     action: 'pump',
     reloadStyle: 'tube',
@@ -450,8 +424,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     lowReadyRot: [-0.48, 0.12, -0.09],
     mass: 3.7,
     length: 1.0,
-    swayScale: 1.05,
-    bobScale: 1.05,
   },
 
   sniper: {
@@ -465,7 +437,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     boltTime: 1.1,
     magSize: 10,
     muzzleVelocity: 880,
-    damage: 145,
     penetration: 2.1,
     dropoff: 0.88,
     maxRange: 900,
@@ -474,11 +445,10 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     spreadPerShot: 0.7,
     spreadMax: 4.6,
     spreadDecay: 2.1,
-    cartridge: { projectile: 0.0162, charge: 0.00583, gasSpeed: 1320 }, // .338 LM 250 gr (kg, m/s)
+    cartridge: { projectile: 0.0162, charge: 0.00583, diameter: 0.0086, gasSpeed: 1320 }, // .338 LM 250 gr (kg, m, m/s)
     boreHeight: 0.08, // measured: bore axis above the butt plate's centre (m)
     handSpan: 0.311, // measured: axial hand_R to hand_L (m)
     foregripSpan: 0.5, // measured: axial hand_R to MOUNT_foregrip (m)
-    adsTime: 0.42,
     viewFov: 0.72,
     hipPos: [0.124, -0.2, -0.34],
     hipRot: [0.002, 0, -0.13],
@@ -498,8 +468,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     lowReadyRot: [-0.52, 0.12, -0.09],
     mass: 6.9,
     length: 1.25,
-    swayScale: 1.22,
-    bobScale: 1.1,
   },
 };
 

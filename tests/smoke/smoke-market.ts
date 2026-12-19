@@ -444,8 +444,12 @@ assert(gripOffer?.compatible && gripOffer.available);
 const rifleEntryForGrip = entries.get('rifle');
 assert(rifleEntryForGrip);
 const b = buildDef('rifle', BASE_ATTACHMENTS);
-// The mass model leaves a bare gun on its authored handling; a can trades swing for less climb.
-assert.equal(b.adsTime, WEAPON_DEFS.rifle.adsTime);
+// The mass model anchors a bare M4 on its reference handling; a can trades swing for less climb.
+assert(Math.abs(b.adsTime - 0.22) < 1e-6);
+assert(
+  buildDef('smg', BASE_ATTACHMENTS).damage > buildDef('pistol', BASE_ATTACHMENTS).damage,
+  'faster 9 mm MPX barrel deals more damage than P320'
+);
 assert.equal(b.swingInertia, 1);
 assert.equal(b.swingRate, 1);
 const can = buildDef('rifle', { ...BASE_ATTACHMENTS, muzzle: 'suppressor' });
