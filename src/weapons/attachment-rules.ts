@@ -181,14 +181,12 @@ const PART_MASS: Record<Exclude<AttachmentId, MuzzleId>, number> = {
   afg2: 0.054,
 };
 const MUZZLE_PARTS: Record<MuzzleModel, { mass: number; length: number }> = {
-  srd762ti: { mass: 0.397, length: 0.19 },
-  suppressor9mm: { mass: 0.28, length: 0.16 },
-  suppressor338: { mass: 0.65, length: 0.24 },
-  suppressor12g: { mass: 0.85, length: 0.25 },
+  srd762ti: { mass: 0.397, length: 0.236 },
+  suppressor9mm: { mass: 0.28, length: 0.135 },
+  suppressor338: { mass: 0.65, length: 0.28 },
+  suppressor12g: { mass: 0.85, length: 0.22 },
   m4_72: { mass: 0.068, length: 0.066 },
 };
-/** Where each rail slot sits, as a fraction of the gun's length back from the muzzle. */
-const SLOT_BACK = { optic: 0.6, rail: 0.25, foregrip: 0.3 } as const;
 const RAIL_SLOTS = ['optic', 'rail', 'foregrip'] as const satisfies readonly Slot[];
 /** Judged: the arms and shoulders swing with the gun (kg m^2 about the shoulder), and the
  * upper body behind the shoulder pocket takes the rearward push (kg). */
@@ -207,6 +205,9 @@ const REF_ADS = 0.22;
 const REF_DAMAGE = 33;
 const REF_ENERGY = 0.5 * 0.004 * 880 ** 2;
 const REF_TKO = 0.004 * 880 * 0.00556;
+const REF_VELOCITY = 880;
+const REF_SD = 0.004 / 0.00556 ** 2;
+const REF_DRAG = 0.28;
 /** Reference muzzle gas energy (J, bare M4 5.56) where `fireVibeAmp` equals 1. */
 const BLAST_REF_ENERGY = 1464;
 /** Peak displacement factor converting rearward push speed over angular frequency to metres
@@ -325,6 +326,8 @@ export function resolveShotRecoil(
  * `swingRate` how fast the build swings through a move relative to the bare gun. */
 export interface BuiltWeaponDef extends WeaponDef {
   damage: number;
+  penetration: number;
+  dragK: number;
   adsTime: number;
   swayScale: number;
   bobScale: number;
@@ -366,7 +369,8 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   if (model) add(MUZZLE_PARTS[model].mass, reach + MUZZLE_PARTS[model].length / 2);
   for (const slot of RAIL_SLOTS) {
     const part = config[slot];
-    if (part !== null) add(PART_MASS[part], reach - SLOT_BACK[slot] * base.length);
+    const back = base.slotBack[slot];
+    if (part !== null && back !== undefined) add(PART_MASS[part], reach - back);
   }
   const shape = {
     sightPickup: 1,
@@ -408,6 +412,9 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   const unitMass = base.pellets ? cartridge.projectile / base.pellets : cartridge.projectile;
   const unitEnergy = 0.5 * unitMass * base.muzzleVelocity ** 2;
   const unitTko = unitMass * base.muzzleVelocity * cartridge.diameter;
+  const unitSd = unitMass / cartridge.diameter ** 2;
+  const penetration = (base.muzzleVelocity / REF_VELOCITY) * Math.sqrt(unitSd / REF_SD);
+  const dragK = REF_DRAG * (REF_SD / unitSd);
   const damage = Math.round(
     REF_DAMAGE * Math.sqrt((unitEnergy / REF_ENERGY) * (unitTko / REF_TKO))
   );
@@ -445,6 +452,8 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   return {
     ...base,
     damage,
+    penetration,
+    dragK,
     swayScale,
     bobScale,
     fireVibeAmp,

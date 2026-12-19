@@ -231,10 +231,12 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   charges only after it succeeds; a rejected build never drops the old gun.
 - `buildDef` resolves a build from the authored definition, never a previous build, and
   never changes ballistics. Each part's mass sits along the weapon (`mass`, `length`,
-  `reach`). Handling and base lethality are derived from physics anchored to the bare M4:
-  ADS time scales with `√inertia`, sway with `inertia^0.25`, bob with `mass^0.25`, and
-  damage with the geometric mean of projectile kinetic energy and Taylor KO. On top of
-  mass, optics set how fast the sight picture comes up and devices and grips reshape recoil.
+  `reach`). Handling and base ballistics are derived from physics anchored to the bare M4:
+  ADS time scales with `√inertia`, sway with `inertia^0.25`, bob with `mass^0.25`, damage
+  with the geometric mean of projectile kinetic energy and Taylor KO, penetration with
+  velocity × `√sectional density`, and drag inversely with sectional density. Attachments
+  sit at each model's measured `MOUNT_*` offsets. On top of mass, optics set how fast the
+  sight picture comes up and devices and grips reshape recoil.
 - Recoil has no authored pattern. Each shot's conserved momentum (projectile plus vented
   powder gas at its exit speed) splits between linear shove and pitch torque by the hold's
   control (shaped by ADS, stance brace and airborne looseness), and any rearward travel

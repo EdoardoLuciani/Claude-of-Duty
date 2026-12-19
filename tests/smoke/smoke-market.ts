@@ -450,6 +450,13 @@ assert(
   buildDef('smg', BASE_ATTACHMENTS).damage > buildDef('pistol', BASE_ATTACHMENTS).damage,
   'faster 9 mm MPX barrel deals more damage than P320'
 );
+assert(
+  buildDef('sniper', BASE_ATTACHMENTS).penetration > b.penetration &&
+    b.penetration > buildDef('pistol', BASE_ATTACHMENTS).penetration &&
+    buildDef('smg', BASE_ATTACHMENTS).dragK === buildDef('pistol', BASE_ATTACHMENTS).dragK,
+  'penetration and drag derive from sectional density and velocity'
+);
+assert.equal(WEAPON_DEFS.smg.fits?.muzzle?.suppressor?.model, 'suppressor9mm');
 assert.equal(b.swingInertia, 1);
 assert.equal(b.swingRate, 1);
 const can = buildDef('rifle', { ...BASE_ATTACHMENTS, muzzle: 'suppressor' });

@@ -8,8 +8,8 @@ import type { Agent } from '../../src/ai/agent.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
+import { BASE_ATTACHMENTS, buildDef } from '../../src/weapons/attachment-rules.ts';
 import { ProjectileSim } from '../../src/weapons/ballistics.ts';
-import { WEAPON_DEFS } from '../../src/weapons/defs.ts';
 import { makeAgent } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 
@@ -26,7 +26,7 @@ for (const pellets of [1, 8, 96]) {
   ai._wireEvents(ai.ctx);
   const shooter = {},
     sim = new ProjectileSim(createTestContext({ events, providers: { physics: phys } }));
-  const def = WEAPON_DEFS.shotgun;
+  const def = buildDef('shotgun', BASE_ATTACHMENTS);
   for (let i = 0; i < pellets; i++)
     sim.spawn({
       origin: v(),
