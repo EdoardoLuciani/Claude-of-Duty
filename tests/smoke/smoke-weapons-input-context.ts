@@ -158,6 +158,8 @@ function makeHarness(): WeaponHarness {
     setRadioScreen(): void {},
     holdBandage(): void {},
     endBandage(): void {},
+    resetRecoil(): void {},
+    applyScopeRecoil(): void {},
     addRecoil(): void {},
     muzzleWorld(out): THREE.Vector3 {
       return out.set(0, 0, 0);
@@ -1508,6 +1510,42 @@ for (const [name, gate] of INTERRUPTIONS) {
   assert.equal(new Set(events.seeds).size, events.seeds.length, 'each round reports its own seed');
   for (let i = 0; i < 10; i++) step();
   assert.equal(events.shell, times.length, 'one ejected case per round');
+}
+
+// Lifecycle resets must clear viewmodel recoil even when already holding the default rifle,
+// and immediate swaps must keep each weapon's mechanical dispersion before update() runs.
+{
+  const h = makeHarness();
+  let recoilResets = 0;
+  h.wp.viewmodel.resetRecoil = (): void => {
+    recoilResets++;
+  };
+  h.wp.resetForNewGame();
+  assert.equal(recoilResets, 1, 'resetForNewGame clears recoil even when rifle is active');
+  h.wp.setWeaponImmediate('rifle');
+  assert.equal(recoilResets, 2, 'same-weapon setWeaponImmediate clears recoil');
+  h.wp._onPlayerDeath();
+  assert.equal(recoilResets, 3, 'player death clears recoil');
+
+  // Shotgun swapped immediately must disperse pellets using def.spreadAds without update().
+  const dirs: THREE.Vector3[] = [];
+  h.wp.sim = fixture<ProjectileSim>({
+    clear(): void {},
+    spawn(o): null {
+      dirs.push(o.dir.clone());
+      return null;
+    },
+  });
+  h.wp.viewmodel.syncToCamera = (): void => {};
+  h.wp._onPlayerDeath();
+  h.wp.resetForNewGame();
+  assert.equal(h.wp.setWeaponImmediate('shotgun'), true);
+  assert.equal(h.wp.tryFire(), true);
+  assert.equal(dirs.length, h.wp.state.def.pellets);
+  assert(
+    dirs.some((d): boolean => d.angleTo(dirs[0]) > 1e-3),
+    'immediate shotgun shot uses def.spreadAds before update() runs'
+  );
 }
 
 console.log(

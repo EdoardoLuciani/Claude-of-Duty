@@ -467,6 +467,28 @@ for (const obstruction of ['concrete', 'wood', 'range', 'axial-range', 'body', '
   assert.equal(shot.impacts.filter((i): boolean => !i.exit && !!i.actor).length, 1);
 }
 
+// Splitting a wall into two back-to-back layers of the same total thickness must match a
+// single wall (composable 1 - fraction velocity loss).
+{
+  const single = fixture();
+  wall(single, 'wood', 0.08, 3);
+  actor(single, 6);
+  fire(single, { damage: 54, penetration: 1, dragK: 0 });
+  const split = fixture();
+  wall(split, 'wood', 0.02, 2.5);
+  wall(split, 'wood', 0.06, 3.5);
+  actor(split, 6);
+  fire(split, { damage: 54, penetration: 1, dragK: 0 });
+  assert.equal(single.damage.length, 1);
+  assert.equal(split.damage.length, 1);
+  assert.ok(
+    Math.abs(single.damage[0].amount - split.damage[0].amount) < 1e-9,
+    `split walls must match single wall (${single.damage[0].amount} vs ${split.damage[0].amount})`
+  );
+  single.phys.dispose();
+  split.phys.dispose();
+}
+
 // Timed actor contact must retain the highest region on the reached trajectory.
 {
   const f = fixture(),

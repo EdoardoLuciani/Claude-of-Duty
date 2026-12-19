@@ -248,12 +248,14 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   control (shaped by ADS, stance brace and airborne looseness); muzzle brakes counter pitch
   using intercepted gas at the brake's lever arm. Support-hand spacing reduces torque and
   speeds rotational return. Attachment effects separate absorption from restabilization on
-  both translation and rotation. A rate-limited viewmodel pool adds each shot onto the
-  current offset and decays both axes exponentially (no overshoot or velocity cancellation,
-  so rapid fire stacks climb) while the camera stays steady and shots follow the bore with
-  fixed mechanical dispersion (no ADS tightening or per-shot spread bloom; stance and
-  movement move the barrel through sway and recoil). Side swing is random around a
-  right-handed bias, and roll follows it.
+  both translation and rotation. Rotation drains through a rate-limited viewmodel pool while
+  linear travel applies directly (clamped ahead of the view camera's near plane), and both
+  axes decay exponentially in closed form without overshoot so rapid fire stacks climb
+  consistently across frame rates. The camera stays steady except during magnified scope ADS
+  (where the zoomed view rotates with scope recoil so the bore stays inside the aperture),
+  and shots follow the bore with fixed mechanical dispersion (no ADS tightening or per-shot
+  spread bloom; stance and movement move the barrel through sway and recoil). Side swing is
+  random around a right-handed bias, and roll follows it.
 - Only muzzle devices change the report, blast shake and FX: base firing shake and AI
   hearing distance scale with the cube root of leftover powder energy (blast scaling),
   while a suppressor softens it, shortens how far soldiers hear it and swaps the recorded

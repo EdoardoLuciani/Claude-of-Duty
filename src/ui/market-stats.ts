@@ -78,8 +78,8 @@ const ROWS: ReadonlyArray<{
     format: (v): string => `${v.toFixed(2)}×`,
   },
   {
-    label: 'Base ADS spread',
-    title: 'Random aimed cone radius before stance, movement and firing modifiers.',
+    label: 'Spread',
+    title: 'Fixed mechanical barrel or choke dispersion cone radius.',
     better: -1,
     value: (def): number => def.spreadAds,
     format: degrees,
@@ -213,7 +213,8 @@ export class MarketStats {
       const value = row.value(draft);
       setText(cells.draft, row.format(value, draft));
       // An unowned gun stores the base build, so the stored build is always the reference.
-      const change = value / row.value(stored) - 1;
+      const baseValue = row.value(stored);
+      const change = baseValue > 0 ? value / baseValue - 1 : 0;
       const pct = Math.round(change * 100);
       const quality = pct === 0 ? 0 : Math.sign(change) * row.better;
       setText(cells.pct, pct === 0 ? '' : `${pct > 0 ? '+' : '−'}${Math.abs(pct)}%`);

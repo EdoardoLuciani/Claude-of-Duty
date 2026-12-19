@@ -74,7 +74,6 @@ function fireRifle(wp: ArmedWeaponSystem): Array<boolean | undefined> {
       return null;
     },
   });
-  wp._spread = 1.2;
   for (let i = 0; i < 9; i++) {
     wp.state.chambered = true;
     wp._fireTimer = 0;

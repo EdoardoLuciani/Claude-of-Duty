@@ -282,7 +282,6 @@ interface Recoil {
   rise: number;
   sideways: number;
   roll: number;
-  push: number;
   energy: number;
   freq: number;
   pushFreq: number;
@@ -349,10 +348,10 @@ export interface BuiltWeaponDef extends WeaponDef {
  * balance and inertia. A shot's momentum is the projectile's plus the powder gas's at its
  * exit speed; muzzle devices act on the gas share, and upward brake ports counter pitch
  * torque using the intercepted gas at the muzzle lever arm. The support hand's axial spacing
- * reduces torque and speeds both rotational and translational return. Pitch scales with
- * torque / sqrt(stiffness x inertia), while both axes decay exponentially at rates
- * proportional to sqrt(stiffness / inertia). The same muscles swing the gun through a move in time that grows with the square root of
- * inertia: sway, lag, sprint, ADS and draw slow by that root against the bare M4. */
+ * reduces torque and speeds rotational return. Pitch scales with torque / sqrt(stiffness
+ * x inertia), while both axes decay exponentially at rates proportional to sqrt(stiffness /
+ * inertia). The same muscles swing the gun through a move in time that grows with the square
+ * root of inertia: sway, lag, sprint, ADS and draw slow by that root against the bare M4. */
 export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef {
   const base = WEAPON_DEFS[id];
   const optic = config.optic === null ? undefined : OPTICS[config.optic];
@@ -444,7 +443,6 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     rise: 0,
     sideways: shape.sideways,
     roll: shape.roll,
-    push: 0,
     energy: (impulse * impulse) / (2 * mass),
     freq: (ROT_RECOVERY / Math.sqrt(inertia)) * handRotSettle(span) * shape.rotSettle,
     pushFreq: (Math.sqrt(PUSH_STIFFNESS / (mass + HOLD_MASS)) / TAU) * shape.pushSettle,
@@ -456,7 +454,6 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   };
   const cold: ShotRecoil = { push: 0, travel: 0, rise: 0 };
   resolveShotRecoil(recoil, 1, cold);
-  recoil.push = cold.push;
   recoil.rise = cold.rise;
   return {
     ...base,

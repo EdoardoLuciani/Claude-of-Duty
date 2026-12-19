@@ -519,7 +519,12 @@ assert(g.recoil.rise < angledStats.recoil.rise && angledStats.recoil.rise < b.re
 // The grips reshape recoil differently: vertical cuts side wander and twist, angled cuts
 // the push and speeds return on both axes; both move the support hand forward, beating bare
 // recovery despite the added mass.
-assert(g.recoil.sideways < angledStats.recoil.sideways && angledStats.recoil.push < g.recoil.push);
+const shotPush = (def: ReturnType<typeof buildDef>): number => {
+  const out = { push: 0, travel: 0, rise: 0 };
+  resolveShotRecoil(def.recoil, 1, out);
+  return out.push;
+};
+assert(g.recoil.sideways < angledStats.recoil.sideways && shotPush(angledStats) < shotPush(g));
 assert(angledStats.recoil.freq > g.recoil.freq && g.recoil.freq > b.recoil.freq);
 assert(angledStats.recoil.pushFreq > b.recoil.pushFreq);
 // The pricier 1× sight must earn its price: the EXPS3 ring picks up faster than the Railway.
@@ -558,9 +563,9 @@ assert(market.beginBuild('rifle') && market.setBuild(brake));
 assert.equal(rifle.attachments.muzzle, null, 'draft never equips');
 const preview = buildDef('rifle', brake);
 assert(preview.recoil.rise < rifleBase.recoil.rise);
-assert(preview.recoil.push < rifleBase.recoil.push * 0.8, 'a brake cuts the push');
+assert(shotPush(preview) < shotPush(rifleBase) * 0.8, 'a brake cuts the push');
 const mcxPush = (muzzle: 'm4_72' | null): number =>
-  buildDef('mcx', { ...BASE_ATTACHMENTS, muzzle }).recoil.push;
+  shotPush(buildDef('mcx', { ...BASE_ATTACHMENTS, muzzle }));
 const mcxRise = (muzzle: 'm4_72' | null): number =>
   buildDef('mcx', { ...BASE_ATTACHMENTS, muzzle }).recoil.rise;
 assert(mcxPush('m4_72') / mcxPush(null) > 0.95, 'a subsonic round leaves a brake little gas');

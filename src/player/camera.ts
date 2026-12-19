@@ -1,5 +1,5 @@
 /** Camera presentation layers stance, cadence-locked bob, land/slide/mantle, sway and transients.
- * Sightline recoil stays in clamped player look; returning kick and fire vibration are cosmetic.
+ * Weapon recoil stays on the weapon rig; returning kick and fire vibration here are cosmetic.
  * Build position offsets in yaw space so looking up cannot turn vertical bob into forward motion.
  */
 
@@ -15,12 +15,6 @@ import { CAMERA, MOVE } from './tuning.ts';
 type CameraContext = EngineContext;
 type MovementState = Movement;
 type HealthState = Pick<Health, 'fraction' | 'suppression'>;
-interface ViewKick {
-  pitch: number;
-  yaw: number;
-  roll: number;
-  punch: number;
-}
 
 export class CameraRig {
   ctx: CameraContext;
@@ -59,8 +53,7 @@ export class CameraRig {
   // ---- slide -----------------------------------------------------------
   slideBlend: number = 0;
   slideSide: number = 1;
-  // ---- outputs (read by weapons for counter-motion) --------------------
-  viewKick: ViewKick = { pitch: 0, yaw: 0, roll: 0, punch: 0 };
+  // ---- outputs ---------------------------------------------------------
   bobOffset: THREE.Vector3 = new THREE.Vector3();
   offset: THREE.Vector3 = new THREE.Vector3();
   eyePosition: THREE.Vector3 = new THREE.Vector3();
@@ -77,7 +70,7 @@ export class CameraRig {
     // ---- springs ---------------------------------------------------------
     this.dip = new Spring(C.land.freq, C.land.damping, 0); // landing
     this.step = new Spring(C.step.freq, C.step.damping, 0); // footfall
-    // Sightline recoil lives in movement.pitch/yaw; only transients live here.
+    // Weapon recoil lives on the viewmodel rig; only transient punch lives here.
     this.punch = new Spring(C.recoil.punchFreq, C.recoil.punchDamping, 0);
 
     // ---- fov -------------------------------------------------------------
@@ -315,12 +308,6 @@ export class CameraRig {
     this.fovAds = approach(this.fovAds, lerp(1, adsFov, ads), F.adsTau, dt);
     this.baseFov = cfg.fov;
     this.fov = this.baseFov * this.fovMove * this.fovAds;
-
-    // ---- publish the kick channel for the viewmodel ----------------------
-    this.viewKick.pitch = this.kickPitch.value;
-    this.viewKick.yaw = this.kickYaw.value;
-    this.viewKick.roll = this.kickRoll.value;
-    this.viewKick.punch = this.punch.value;
   }
 
   _updateBob(dt: number, m: MovementState, ads: number): void {

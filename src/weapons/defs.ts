@@ -470,10 +470,10 @@ export const RECOIL = {
 
 /** Stance and movement sway modifiers: posture and footing move the barrel through the hold,
  * never by resizing a weapon's mechanical dispersion cone. */
-export const SPREAD_MODS = {
-  crouch: 0.78,
-  prone: 0.6,
+export const SWAY_MODS = {
+  crouch: 0.61,
+  prone: 0.36,
   still: 0.82,
   walking: 1.15,
   airborne: 2.0,
-};
+} as const;
