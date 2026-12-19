@@ -244,9 +244,10 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   shot onto the current offset and decays both axes exponentially (no overshoot or velocity
   cancellation, so rapid fire stacks climb) while the camera stays steady and ADS shots
   follow the bore; side swing is random around a right-handed bias.
-- Only muzzle devices change the report and FX: a suppressor shortens how far soldiers
-  hear it and swaps the recorded report and flash; a brake carries farther and vents its
-  flash through side ports.
+- Only muzzle devices change the report, blast shake and FX: a suppressor softens firing
+  vibration, shortens how far soldiers hear it and swaps the recorded report and flash; a
+  brake carries farther, sharpens blast shake with intercepted gas and vents its flash
+  through side ports.
 - Read `RAIL_MODULES` and `suppresses()`, never attachment IDs. Stock, suppressor and
   brake are mutually exclusive. A failed asset disables only its own key.
 - The bore exit is the fitted device's socket, else the weapon's; keep the base socket as

@@ -542,6 +542,12 @@ assert(
   mcxRise('m4_72') / mcxRise(null) > 0.9 && preview.recoil.rise / rifleBase.recoil.rise < 0.7,
   'upward brake ports scale with intercepted gas'
 );
+assert(
+  preview.fireVibe.amp > rifleBase.fireVibe.amp &&
+    buildDef('rifle', { ...BASE_ATTACHMENTS, muzzle: 'suppressor' }).fireVibe.amp <
+      rifleBase.fireVibe.amp,
+  'brake sharpens blast shake while suppressor softens it'
+);
 // Overflowing linear travel converts straight into extra muzzle rise.
 const coldShot = { push: 0, travel: 0, rise: 0 };
 const hotShot = { push: 0, travel: 0, rise: 0 };

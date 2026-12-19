@@ -228,6 +228,7 @@ const EFFECT_KEYS = [
   'sightPickup',
   'gas',
   'portUp',
+  'blast',
   'push',
   'gripStrength',
   'sideways',
@@ -243,8 +244,8 @@ const EFFECTS: Partial<Record<AttachmentId, PartEffect>> = {
   // Magnified optics have a tight eye box: the eye has to find the exit pupil.
   acog: { sightPickup: 1.06 },
   scope: { sightPickup: 1.12 },
-  // The baffles slow the gas before it leaves, so it pushes less.
-  suppressor: { gas: 0.75 },
+  // The baffles slow and cool the gas before it leaves, softening both push and concussion.
+  suppressor: { gas: 0.75, blast: 0.55 },
   // Side ports turn most of the gas aside; a small upward bias pulls the muzzle down using
   // the same intercepted gas.
   m4_72: { gas: 0.4, portUp: 0.015 },
@@ -357,6 +358,7 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     sightPickup: 1,
     gas: 1,
     portUp: 0,
+    blast: 1,
     push: 1,
     gripStrength: 1,
     sideways: 1,
@@ -384,6 +386,11 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   const pGas = cartridge.charge * cartridge.gasSpeed;
   const impulse = pProj + pGas * shape.gas;
   const portTorque = pGas * (1 - shape.gas) * shape.portUp * reach;
+  const gasKind = muzzleGas(config.muzzle);
+  // Side-ported brakes vent intercepted gas toward the shooter, raising blast shake with the
+  // gas share; trapped gas in a suppressor cuts it directly via `shape.blast`.
+  const sideBlast = gasKind === 'ported' ? 1 + (1.5 * pGas * (1 - shape.gas)) / (pProj + pGas) : 1;
+  const blast = shape.blast * sideBlast;
   const recoil: Recoil = {
     rise: 0,
     sideways: shape.sideways,
@@ -409,7 +416,8 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   recoil.rise = cold.rise;
   return {
     ...base,
-    muzzleGas: muzzleGas(config.muzzle),
+    fireVibe: { ...base.fireVibe, amp: base.fireVibe.amp * blast },
+    muzzleGas: gasKind,
     adsFovScale: optic?.adsFovScale,
     adsSensScale: optic?.adsSensScale,
     adsTime: base.adsTime * shape.sightPickup * (1 + ADS_MOTION * (root - 1)),
