@@ -303,7 +303,8 @@ const CSS = `
 .ow-market-specs { display:flex; flex-wrap:wrap; column-gap:.4em; margin-top:calc(var(--u) * 2); font-family:var(--fm); font-size:max(13px, calc(10px * var(--k))); letter-spacing:0; font-weight:400; color:var(--ink); }
 .ow-market-specs span { white-space:nowrap; cursor:help; }
 .ow-market-specs span + span::before { content:'·'; margin-right:.4em; color:var(--ink-3); }
-.ow-market-stats { width:100%; border-collapse:collapse; margin-top:calc(var(--u) * 1); font-size:max(13px, calc(10px * var(--k))); color:var(--ink); }
+.ow-market-specs + .ow-market-stats { margin:calc(var(--u) * 1) 0 0; }
+.ow-market-stats { width:100%; border-collapse:collapse; margin:calc(var(--u) * 2) 0; font-size:max(13px, calc(10px * var(--k))); color:var(--ink); }
 .ow-market-stats caption { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; } /* Column heads say it; kept for screen readers. */
 .ow-market-stats th, .ow-market-stats td { padding:calc(var(--u) * .5) calc(var(--u) * 1); text-align:right; font-weight:400; border-bottom:1px solid var(--hair-2); }
 .ow-market-stats thead th { color:var(--ink-2); }
