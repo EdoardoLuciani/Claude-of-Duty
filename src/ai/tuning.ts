@@ -6,7 +6,14 @@
  * through walls. Accuracy windows are locked by tests/smoke/smoke-ai-accuracy.ts.
  */
 
-import { BASE_ATTACHMENTS, buildDef, type MuzzleGas } from '../weapons/attachment-rules.ts';
+import {
+  BASE_ATTACHMENTS,
+  buildDef,
+  fittedMuzzleModel,
+  type MuzzleGas,
+  type MuzzleId,
+} from '../weapons/attachment-rules.ts';
+import { isWeaponId, type WeaponId } from '../weapons/defs.ts';
 
 export interface Direction3 {
   x: number;
@@ -90,14 +97,25 @@ export const GRENADE = Object.freeze({
   landingTolerance: 0.2,
 });
 
-/** How far soldiers hear the M4's shot (m), by muzzle gas: a suppressor takes roughly
- * 30 dB off the report, and a brake's side blast is louder than a bare muzzle. Other guns
- * scale it by their `reportScale`. */
-export const REPORT_RANGE: Readonly<Record<MuzzleGas, number>> = Object.freeze({
-  open: 90,
-  trapped: 35,
-  ported: 120,
-});
+/** How far soldiers hear a `weapon:fire` (m). Built definitions carry their computed
+ * `hearingRange`; compact descriptors without one are resolved from their id and muzzle
+ * gas through the same build, so hearing never falls back to a per-device table. */
+export function hearingRangeFor(
+  weapon: { id?: unknown; muzzleGas?: MuzzleGas; hearingRange?: number } | string | null
+): number {
+  if (typeof weapon === 'object' && weapon !== null && weapon.hearingRange !== undefined)
+    return weapon.hearingRange;
+  const rawId = typeof weapon === 'string' ? weapon : weapon?.id;
+  const id: WeaponId = isWeaponId(rawId) ? rawId : 'rifle';
+  const muzzleGas: MuzzleGas =
+    typeof weapon === 'object' && weapon !== null ? (weapon.muzzleGas ?? 'open') : 'open';
+  const muzzle: MuzzleId | null =
+    muzzleGas === 'trapped' ? 'suppressor' : muzzleGas === 'ported' ? 'm4_72' : null;
+  return buildDef(id, {
+    ...BASE_ATTACHMENTS,
+    muzzle: fittedMuzzleModel(id, muzzle) ? muzzle : null,
+  }).hearingRange;
+}
 
 // Tactical policy, separate from the locked weapon/acquisition baseline.
 export const TACTICS = {

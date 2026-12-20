@@ -225,6 +225,17 @@ function blastEnergy(def: WeaponDef): number {
   return charge * PROPELLANT_ENERGY - 0.5 * projectile * def.muzzleVelocity ** 2;
 }
 const BLAST_REF_ENERGY = blastEnergy(REF);
+/** Speed of sound in air (m/s). A round at or below it makes no ballistic crack. */
+const SPEED_OF_SOUND = 343;
+/** Hearing range (m) per cube root of leftover blast energy (J^(1/3)). Blast pressure
+ * at a fixed distance scales with the cube root of energy (Hopkinson-Cranz), and under
+ * spherical spreading the detection range scales with source pressure, so this one
+ * threshold calibration covers every cartridge; no weapon anchors it. */
+const HEARING_BLAST_PER_CBR_J = 5.4;
+/** Hearing range (m) per square root of Mach excess (`Mach - 1`). The ballistic crack
+ * grows with Mach but sublinearly; it is an independent source along the bullet's path,
+ * so a suppressor cannot attenuate it. */
+const CRACK_RANGE_PER_ROOT_MACH = 45;
 /** Judged: blast a brake vents sideways reaches the eye this much harder than the forward jet. */
 const PORT_BLAST = 1.5;
 /** Support-hand leverage scales with axial distance between the hands (m): wider spacing
@@ -330,9 +341,10 @@ export interface BuiltWeaponDef extends WeaponDef {
   swayScale: number;
   bobScale: number;
   fireVibeAmp: number;
-  /** How far the report carries against the M4's: its blast distance scales with the gas
-   * energy's cube root. */
-  reportScale: number;
+  /** How far soldiers hear the shot (m): blast range from the leftover propellant
+   * energy's cube root, modified by the muzzle device, combined in quadrature with
+   * the supersonic crack range. */
+  hearingRange: number;
   muzzleGas: MuzzleGas;
   adsFovScale: number | undefined;
   adsSensScale: number | undefined;
@@ -440,8 +452,14 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     gasKind === 'ported'
       ? 1 + (PORT_BLAST * gasJetEnergy * (1 - shape.gas)) / (projEnergy + gasJetEnergy)
       : 1;
-  const reportScale = Math.cbrt(gasEnergy / BLAST_REF_ENERGY);
-  const fireVibeAmp = reportScale * shape.blast * sideBlast;
+  const fireVibeAmp = Math.cbrt(gasEnergy / BLAST_REF_ENERGY) * shape.blast * sideBlast;
+  // Blast and crack are independent sources, so their detection ranges combine in
+  // quadrature: a suppressor cuts only the blast term, and a brake raises it only
+  // through the gas-jet share it actually intercepts (via `sideBlast`).
+  const blastRange = HEARING_BLAST_PER_CBR_J * Math.cbrt(gasEnergy) * shape.blast * sideBlast;
+  const crackRange =
+    CRACK_RANGE_PER_ROOT_MACH * Math.sqrt(Math.max(0, base.muzzleVelocity / SPEED_OF_SOUND - 1));
+  const hearingRange = Math.hypot(blastRange, crackRange);
   const recoil: Recoil = {
     rise: 0,
     sideways: shape.sideways,
@@ -466,7 +484,7 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     swayScale,
     bobScale,
     fireVibeAmp,
-    reportScale,
+    hearingRange,
     muzzleGas: gasKind,
     adsFovScale: optic?.adsFovScale,
     adsSensScale: optic?.adsSensScale,

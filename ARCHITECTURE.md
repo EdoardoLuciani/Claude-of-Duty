@@ -256,11 +256,14 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   and shots follow the bore with fixed mechanical dispersion (no ADS tightening or per-shot
   spread bloom; stance and movement move the barrel through sway and recoil). Side swing is
   random around a right-handed bias, and roll follows it.
-- Only muzzle devices change the report, blast shake and FX: base firing shake and AI
-  hearing distance scale with the cube root of leftover powder energy (blast scaling),
-  while a suppressor softens it, shortens how far soldiers hear it and swaps the recorded
-  report and flash; a brake carries farther, sharpens blast shake with intercepted gas and
-  vents its flash through side ports.
+- Only muzzle devices change the report, blast shake and FX: base firing shake scales
+  with the cube root of leftover powder energy (blast scaling), while a suppressor
+  softens it and swaps the recorded report and flash; a brake sharpens blast shake with
+  intercepted gas and vents its flash through side ports. AI hearing combines the blast
+  range (the same cube-root energy scaling, cut by a suppressor and raised by a brake
+  only through the gas-jet share it intercepts) in quadrature with the supersonic
+  crack range, so a suppressor cannot silence a supersonic round and a suppressed
+  subsonic load hears shortest.
 - Read `RAIL_MODULES` and `suppresses()`, never attachment IDs. Stock, suppressor and
   brake are mutually exclusive. A failed asset disables only its own key.
 - The bore exit is the fitted device's socket, else the weapon's; keep the base socket as

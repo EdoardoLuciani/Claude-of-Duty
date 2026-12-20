@@ -11,11 +11,11 @@ import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
 import { CoverMap, SurfaceNav } from '../../src/ai/nav.ts';
 import type { NavRoute } from '../../src/ai/nav.ts';
 import { Squad } from '../../src/ai/squad.ts';
-import { REPORT_RANGE, TACTICS, acquireSeconds } from '../../src/ai/tuning.ts';
+import { TACTICS, acquireSeconds } from '../../src/ai/tuning.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import type { PhysicsSystem } from '../../src/physics/index.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
-import type { MuzzleGas } from '../../src/weapons/attachment-rules.ts';
+import { BASE_ATTACHMENTS, buildDef } from '../../src/weapons/attachment-rules.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import {
   BrainPlayer,
@@ -217,12 +217,41 @@ for (const height of [1.78, 1.12, 0.7]) {
   for (const off of ai._off) off();
 }
 
+// Acoustic invariants: hearing derives from blast energy, the device's gas
+// share and the supersonic crack, not a per-device range table.
+{
+  const range = (
+    id: Parameters<typeof buildDef>[0],
+    muzzle: 'suppressor' | 'm4_72' | null
+  ): number => buildDef(id, { ...BASE_ATTACHMENTS, muzzle }).hearingRange;
+  const uplift = (id: Parameters<typeof buildDef>[0]): number =>
+    range(id, 'm4_72') / range(id, null) - 1;
+  for (const id of ['mcx', 'rifle', 'smg', 'lmg', 'pistol', 'shotgun', 'sniper'] as const)
+    assert.ok(Number.isFinite(range(id, null)) && range(id, null) > 0, `${id} hearing range`);
+  // A suppressed subsonic MCX keeps only its cut blast; suppressed supersonic
+  // rifles still carry their ballistic crack.
+  assert.ok(range('mcx', 'suppressor') < range('rifle', 'suppressor'));
+  assert.ok(range('mcx', 'suppressor') < range('lmg', 'suppressor'));
+  assert.ok(range('mcx', 'suppressor') < range('sniper', 'suppressor'));
+  assert.ok(range('rifle', 'suppressor') > 1.5 * range('mcx', 'suppressor'));
+  assert.ok(range('mcx', 'suppressor') < 0.6 * range('mcx', null), 'subsonic has no crack floor');
+  assert.ok(
+    range('rifle', 'suppressor') > 0.6 * range('rifle', null),
+    'crack survives suppression'
+  );
+  // A brake's gain follows the gas-jet share it intercepts: little on the
+  // low-gas MCX, large on high-gas rifles.
+  assert.ok(uplift('mcx') < 0.15, 'MCX brake barely redirects its small jet');
+  assert.ok(uplift('rifle') > 0.25 && uplift('sniper') > 0.25);
+  assert.ok(uplift('mcx') < uplift('rifle') && uplift('mcx') < uplift('sniper'));
+}
+
 // The player's muzzle device sets how far the report carries.
 {
   const ai = makeAi(),
     events = new EventBus();
   ai._wireEvents(createTestContext({ events }));
-  const heard = (weapon: { id: 'rifle'; muzzleGas?: MuzzleGas }, distance: number): boolean => {
+  const heard = (weapon: ReturnType<typeof buildDef>, distance: number): boolean => {
     const a = makeAgent({ ai });
     ai.agents.length = 0;
     ai.agents.push(a);
@@ -230,12 +259,15 @@ for (const height of [1.78, 1.12, 0.7]) {
     events.emit('weapon:fire', { actor: null, weapon, seed: 0, origin, dir: v(0, 0, -1) });
     return a.lastKnownKind === 'gunfire';
   };
-  const mid = (REPORT_RANGE.trapped + REPORT_RANGE.open) / 2;
-  const far = (REPORT_RANGE.open + REPORT_RANGE.ported) / 2;
-  assert.ok(heard({ id: 'rifle' }, mid), 'a bare muzzle carries past the suppressed range');
-  assert.ok(!heard({ id: 'rifle', muzzleGas: 'trapped' }, mid), 'a suppressor shortens the report');
-  assert.ok(!heard({ id: 'rifle' }, far));
-  assert.ok(heard({ id: 'rifle', muzzleGas: 'ported' }, far), 'a brake carries farther');
+  const bare = buildDef('rifle', BASE_ATTACHMENTS);
+  const suppressed = buildDef('rifle', { ...BASE_ATTACHMENTS, muzzle: 'suppressor' });
+  const brake = buildDef('rifle', { ...BASE_ATTACHMENTS, muzzle: 'm4_72' });
+  const mid = (suppressed.hearingRange + bare.hearingRange) / 2;
+  const far = (bare.hearingRange + brake.hearingRange) / 2;
+  assert.ok(heard(bare, mid), 'a bare muzzle carries past the suppressed range');
+  assert.ok(!heard(suppressed, mid), 'a suppressor shortens the report');
+  assert.ok(!heard(bare, far));
+  assert.ok(heard(brake, far), 'a brake carries farther');
   for (const off of ai._off) off();
 }
 

@@ -27,7 +27,7 @@ import { RIG } from './rig.ts';
 import { prepareSoldierSurfaces, resolveVariantName, VARIANTS } from './soldier.ts';
 import { Squad } from './squad.ts';
 import { SoldierMaterialsNode } from './textures-tsl.ts';
-import { COMBAT, GRENADE, OPENING_WAVE_DELAY, REPORT_RANGE, SURVIVAL_WAVES } from './tuning.ts';
+import { COMBAT, GRENADE, hearingRangeFor, OPENING_WAVE_DELAY, SURVIVAL_WAVES } from './tuning.ts';
 
 export type AiVariant = Pick<SoldierRecord, 'geometry' | 'weapon' | 'variant'> & {
   material: THREE.Material;
@@ -307,8 +307,7 @@ export class AiSystem {
     on('weapon:fire', (e): void => {
       const w = e.weapon;
       if (w === 'ai_rifle') return; // ignore our own
-      const report = typeof w === 'object' ? w : null;
-      const range = REPORT_RANGE[report?.muzzleGas ?? 'open'] * (report?.reportScale ?? 1);
+      const range = hearingRangeFor(w);
       // The report is audible even when geometry stops the round.
       for (const a of this.agents) {
         if (!a.alive) continue;
