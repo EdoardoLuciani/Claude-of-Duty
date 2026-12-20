@@ -191,7 +191,7 @@ export class MarketOverlay {
           this.cards.find((row): boolean => row.card.dataset.item === id)?.card.focus();
         }
       });
-    this.buildPanel.append(this.stats.specs, this.stats.root); // Keep status and actions visible above the stats.
+    this.buildPanel.append(this.stats.root); // Keep status and actions visible above the stats.
     if (ctx.get('world').queries.rangeTargets.length) {
       const clear = el('button', 'ow-market-skip', catalog, 'Clear Impact Marks');
       clear.type = 'button';

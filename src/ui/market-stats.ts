@@ -9,32 +9,6 @@ import { RECOIL, shotInterval, type WeaponId } from '../weapons/defs.ts';
 import { el, setClass, setText } from './util.ts';
 
 const degrees = (v: number): string => `${v.toFixed(2)}°`;
-const times = (v: number): string => `${v.toFixed(2)}×`;
-
-/** Fixed specs of the gun that no attachment changes, so they share one line. */
-const SPECS: ReadonlyArray<{ title: string; format(def: BuiltWeaponDef): string }> = [
-  {
-    title: 'Damage per hit before range falloff and armour; shotguns list damage × pellets.',
-    format: (def): string =>
-      def.pellets ? `${def.damage} × ${def.pellets} dmg` : `${def.damage} dmg`,
-  },
-  {
-    title: 'Rounds per minute; bolt guns use their cycle time.',
-    format: (def): string => `${Math.round(60 / shotInterval(def))} rpm`,
-  },
-  {
-    title: 'Rounds per magazine, belt or tube, excluding the chambered round.',
-    format: (def): string => `${def.magSize} rds`,
-  },
-  {
-    title: 'Muzzle velocity: faster rounds drop less and arrive sooner.',
-    format: (def): string => `${def.muzzleVelocity} m/s`,
-  },
-  {
-    title: 'Fixed mechanical barrel or choke dispersion cone radius.',
-    format: (def): string => `${degrees(def.spreadAds)} spread`,
-  },
-];
 
 /** Rows read the same effective definition gameplay fires. `better` is the direction
  * that helps the player; 0 marks a trade-off with no universal direction. */
@@ -45,6 +19,34 @@ const ROWS: ReadonlyArray<{
   value(def: BuiltWeaponDef): number;
   format(value: number, def: BuiltWeaponDef): string;
 }> = [
+  {
+    label: 'Damage',
+    title: 'Per hit before range falloff and armour; shotguns list damage × pellets.',
+    better: 1,
+    value: (def): number => def.damage,
+    format: (v, def): string => (def.pellets ? `${v} × ${def.pellets}` : `${v}`),
+  },
+  {
+    label: 'Fire rate',
+    title: 'Rounds per minute; bolt guns use their cycle time.',
+    better: 0,
+    value: (def): number => 60 / shotInterval(def),
+    format: (v): string => `${Math.round(v)} rpm`,
+  },
+  {
+    label: 'Magazine',
+    title: 'Rounds per magazine, belt or tube, excluding the chambered round.',
+    better: 1,
+    value: (def): number => def.magSize,
+    format: (v): string => `${v} rds`,
+  },
+  {
+    label: 'Velocity',
+    title: 'Muzzle velocity: faster rounds drop less and arrive sooner.',
+    better: 1,
+    value: (def): number => def.muzzleVelocity,
+    format: (v): string => `${v} m/s`,
+  },
   {
     label: 'Weight',
     title: 'Loaded weight with attachments: more mass softens recoil but swings slower.',
@@ -65,7 +67,7 @@ const ROWS: ReadonlyArray<{
       'Hip-fire sway relative to the M4: hip shots follow the barrel, so this scales hip aim error before stance and movement.',
     better: -1,
     value: (def): number => def.swayScale,
-    format: times,
+    format: (v): string => `${v.toFixed(2)}×`,
   },
   {
     label: 'Swing inertia',
@@ -73,7 +75,14 @@ const ROWS: ReadonlyArray<{
       'Resistance to turning, relative to the M4: a heavier swing lags further behind fast turns and settles slower.',
     better: -1,
     value: (def): number => def.swingInertia,
-    format: times,
+    format: (v): string => `${v.toFixed(2)}×`,
+  },
+  {
+    label: 'Spread',
+    title: 'Fixed mechanical barrel or choke dispersion cone radius.',
+    better: -1,
+    value: (def): number => def.spreadAds,
+    format: degrees,
   },
   {
     label: 'Muzzle rise',
@@ -134,8 +143,6 @@ interface StatRow {
 
 /** Owned and draft stats of the selected build; resolved only when a build changes. */
 export class MarketStats {
-  specs: HTMLElement;
-  specCells: HTMLElement[];
   root: HTMLTableElement;
   caption: HTMLElement;
   ownedHead: HTMLElement;
@@ -147,12 +154,6 @@ export class MarketStats {
   _owned = false;
 
   constructor(parent: HTMLElement) {
-    this.specs = el('p', 'ow-market-specs', parent);
-    this.specCells = SPECS.map(({ title }): HTMLElement => {
-      const cell = el('span', null, this.specs);
-      cell.title = title;
-      return cell;
-    });
     this.root = el('table', 'ow-market-stats', parent);
     this.caption = el('caption', null, this.root);
     const head = el('tr', null, el('thead', null, this.root));
@@ -196,7 +197,6 @@ export class MarketStats {
     this._owned = owned;
     const stored = buildDef(id, current);
     const draft = buildDef(id, config);
-    for (let i = 0; i < SPECS.length; i++) setText(this.specCells[i], SPECS[i].format(draft));
     setText(this.caption, owned ? 'Draft change vs owned build' : 'Draft change vs base weapon');
     this.ownedHead.hidden = !owned;
     this.sight.owned.hidden = !owned;
