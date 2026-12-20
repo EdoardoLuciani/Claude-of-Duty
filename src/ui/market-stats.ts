@@ -9,6 +9,7 @@ import { RECOIL, shotInterval, type WeaponId } from '../weapons/defs.ts';
 import { el, setClass, setText } from './util.ts';
 
 const degrees = (v: number): string => `${v.toFixed(2)}°`;
+const times = (v: number): string => `${v.toFixed(2)}×`;
 
 /** Rows read the same effective definition gameplay fires. `better` is the direction
  * that helps the player; 0 marks a trade-off with no universal direction. */
@@ -67,7 +68,7 @@ const ROWS: ReadonlyArray<{
       'Hip-fire sway relative to the M4: hip shots follow the barrel, so this scales hip aim error before stance and movement.',
     better: -1,
     value: (def): number => def.swayScale,
-    format: (v): string => `${v.toFixed(2)}×`,
+    format: times,
   },
   {
     label: 'Swing inertia',
@@ -75,7 +76,7 @@ const ROWS: ReadonlyArray<{
       'Resistance to turning, relative to the M4: a heavier swing lags further behind fast turns and settles slower.',
     better: -1,
     value: (def): number => def.swingInertia,
-    format: (v): string => `${v.toFixed(2)}×`,
+    format: times,
   },
   {
     label: 'Spread',
