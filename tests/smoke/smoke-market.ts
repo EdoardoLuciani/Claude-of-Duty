@@ -586,6 +586,25 @@ assert(
     buildDef('mcx', brake).fireVibeAmp / buildDef('mcx', BASE_ATTACHMENTS).fireVibeAmp < 1.15,
   'blast shake scales with muzzle gas energy and muzzle device'
 );
+const heardAt = (id: WeaponId, muzzle: 'suppressor' | 'm4_72' | null): number =>
+  buildDef(id, { ...BASE_ATTACHMENTS, muzzle }).reportRange;
+assert(
+  heardAt('sniper', null) > heardAt('rifle', null) && heardAt('rifle', null) > heardAt('mcx', null),
+  'the report carries with muzzle blast energy'
+);
+assert(
+  heardAt('mcx', 'm4_72') / heardAt('mcx', null) < 1.15 &&
+    heardAt('rifle', 'm4_72') / heardAt('rifle', null) > 1.3 &&
+    heardAt('sniper', 'm4_72') / heardAt('sniper', null) > 1.3,
+  'brake side blast carries with intercepted muzzle gas'
+);
+for (const id of ['rifle', 'lmg', 'sniper'] as const) {
+  assert(
+    heardAt(id, 'suppressor') < heardAt(id, null) &&
+      heardAt('mcx', 'suppressor') < heardAt(id, 'suppressor') * 0.2,
+    `a suppressor cannot hide the ${id}'s supersonic crack`
+  );
+}
 const coldShot = { push: 0, travel: 0, rise: 0 };
 resolveShotRecoil(rifleBase.recoil, 1, coldShot);
 const proneShot = { push: 0, travel: 0, rise: 0 };

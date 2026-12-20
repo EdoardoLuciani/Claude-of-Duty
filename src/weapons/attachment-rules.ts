@@ -225,8 +225,22 @@ function blastEnergy(def: WeaponDef): number {
   return charge * PROPELLANT_ENERGY - 0.5 * projectile * def.muzzleVelocity ** 2;
 }
 const BLAST_REF_ENERGY = blastEnergy(REF);
-/** Judged: blast a brake vents sideways reaches the eye this much harder than the forward jet. */
+/** Judged: blast a brake vents sideways reaches the eye and nearby listeners this much harder
+ * than the forward jet. */
 const PORT_BLAST = 1.5;
+/** Far from a burst of TNT-equivalent mass W (kg), Hopkinson-Cranz peak overpressure falls
+ * off with distance as `0.83 p0 W^(1/3) / r` (Kinney-Graham far field), here per cube root
+ * of blast energy (Pa m / J^(1/3)). */
+const SEA_LEVEL_PRESSURE = 101325;
+const BLAST_PRESSURE = (0.83 * SEA_LEVEL_PRESSURE) / Math.cbrt(4.184e6);
+/** A supersonic projectile's bow N-wave (Whitham) peaks at
+ * `0.53 p0 (M^2 - 1)^(1/8) d / (b^(3/4) l^(1/4))` at miss distance `b`; subsonic flight is
+ * silent. `l` is taken as the length of an equal-mass lead cylinder of the bore. */
+const CRACK_PRESSURE = 0.53 * SEA_LEVEL_PRESSURE;
+const SPEED_OF_SOUND = 343;
+/** Judged: soldiers notice and turn toward a report whose peak reaches this (Pa, about
+ * 134 dB). */
+const HEARD_PRESSURE = 100;
 /** Support-hand leverage scales with axial distance between the hands (m): wider spacing
  * absorbs more pitch torque and adds rotational return speed. */
 const HAND_TORQUE_BASE = 0.65;
@@ -247,6 +261,7 @@ const EFFECT_KEYS = [
   'gas',
   'portUp',
   'blast',
+  'report',
   'gripStrength',
   'sideways',
   'roll',
@@ -261,8 +276,9 @@ const EFFECTS: Partial<Record<AttachmentId, PartEffect>> = {
   // Magnified optics have a tight eye box: the eye has to find the exit pupil.
   acog: { sightPickup: 1.06 },
   scope: { sightPickup: 1.12 },
-  // The baffles slow and cool the gas before it leaves, softening both push and concussion.
-  suppressor: { gas: 0.75, blast: 0.55 },
+  // The baffles slow and cool the gas before it leaves, softening both push and concussion,
+  // and take about 30 dB off the muzzle blast's peak; they cannot quiet the projectile.
+  suppressor: { gas: 0.75, blast: 0.55, report: 0.03 },
   // Side ports turn most of the gas aside; a small upward bias pulls the muzzle down using
   // the same intercepted gas.
   m4_72: { gas: 0.4, portUp: 0.015 },
@@ -330,9 +346,9 @@ export interface BuiltWeaponDef extends WeaponDef {
   swayScale: number;
   bobScale: number;
   fireVibeAmp: number;
-  /** How far the report carries against the M4's: its blast distance scales with the gas
-   * energy's cube root. */
-  reportScale: number;
+  /** How far soldiers hear the shot (m): the farther of where the muzzle blast and the
+   * projectile's crack fall to the heard pressure. */
+  reportRange: number;
   muzzleGas: MuzzleGas;
   adsFovScale: number | undefined;
   adsSensScale: number | undefined;
@@ -381,6 +397,7 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     gas: 1,
     portUp: 0,
     blast: 1,
+    report: 1,
     gripStrength: 1,
     sideways: 1,
     roll: 1,
@@ -440,8 +457,18 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     gasKind === 'ported'
       ? 1 + (PORT_BLAST * gasJetEnergy * (1 - shape.gas)) / (projEnergy + gasJetEnergy)
       : 1;
-  const reportScale = Math.cbrt(gasEnergy / BLAST_REF_ENERGY);
-  const fireVibeAmp = reportScale * shape.blast * sideBlast;
+  const fireVibeAmp = Math.cbrt(gasEnergy / BLAST_REF_ENERGY) * shape.blast * sideBlast;
+  // Blast pressure falls with distance; the crack falls with miss distance to the flight
+  // path, approximated by distance to the shooter.
+  const blastRange =
+    (BLAST_PRESSURE * Math.cbrt(gasEnergy) * shape.report * sideBlast) / HEARD_PRESSURE;
+  const mach = base.muzzleVelocity / SPEED_OF_SOUND;
+  const crack =
+    mach > 1
+      ? (CRACK_PRESSURE * (mach * mach - 1) ** 0.125 * cartridge.diameter) /
+        (unitMass / (LEAD_DENSITY * area)) ** 0.25
+      : 0;
+  const reportRange = Math.max(blastRange, (crack / HEARD_PRESSURE) ** (4 / 3));
   const recoil: Recoil = {
     rise: 0,
     sideways: shape.sideways,
@@ -466,7 +493,7 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     swayScale,
     bobScale,
     fireVibeAmp,
-    reportScale,
+    reportRange,
     muzzleGas: gasKind,
     adsFovScale: optic?.adsFovScale,
     adsSensScale: optic?.adsSensScale,

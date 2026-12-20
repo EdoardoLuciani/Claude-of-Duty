@@ -15,7 +15,8 @@ import { REPORT_RANGE, TACTICS, acquireSeconds } from '../../src/ai/tuning.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import type { PhysicsSystem } from '../../src/physics/index.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
-import type { MuzzleGas } from '../../src/weapons/attachment-rules.ts';
+import { BASE_ATTACHMENTS, buildDef } from '../../src/weapons/attachment-rules.ts';
+import type { MuzzleId } from '../../src/weapons/attachment-rules.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import {
   BrainPlayer,
@@ -217,12 +218,12 @@ for (const height of [1.78, 1.12, 0.7]) {
   for (const off of ai._off) off();
 }
 
-// The player's muzzle device sets how far the report carries.
+// The player's build sets how far the report carries.
 {
   const ai = makeAi(),
     events = new EventBus();
   ai._wireEvents(createTestContext({ events }));
-  const heard = (weapon: { id: 'rifle'; muzzleGas?: MuzzleGas }, distance: number): boolean => {
+  const heard = (weapon: { id: 'rifle'; reportRange?: number }, distance: number): boolean => {
     const a = makeAgent({ ai });
     ai.agents.length = 0;
     ai.agents.push(a);
@@ -230,12 +231,17 @@ for (const height of [1.78, 1.12, 0.7]) {
     events.emit('weapon:fire', { actor: null, weapon, seed: 0, origin, dir: v(0, 0, -1) });
     return a.lastKnownKind === 'gunfire';
   };
-  const mid = (REPORT_RANGE.trapped + REPORT_RANGE.open) / 2;
-  const far = (REPORT_RANGE.open + REPORT_RANGE.ported) / 2;
+  const rifle = (muzzle: MuzzleId | null): { id: 'rifle'; reportRange: number } => ({
+    id: 'rifle',
+    reportRange: buildDef('rifle', { ...BASE_ATTACHMENTS, muzzle }).reportRange,
+  });
+  const mid = (rifle('suppressor').reportRange + REPORT_RANGE) / 2;
+  const far = (REPORT_RANGE + rifle('m4_72').reportRange) / 2;
   assert.ok(heard({ id: 'rifle' }, mid), 'a bare muzzle carries past the suppressed range');
-  assert.ok(!heard({ id: 'rifle', muzzleGas: 'trapped' }, mid), 'a suppressor shortens the report');
+  assert.ok(heard(rifle(null), mid), 'a bare build carries as far as the default');
+  assert.ok(!heard(rifle('suppressor'), mid), 'a suppressor shortens the report');
   assert.ok(!heard({ id: 'rifle' }, far));
-  assert.ok(heard({ id: 'rifle', muzzleGas: 'ported' }, far), 'a brake carries farther');
+  assert.ok(heard(rifle('m4_72'), far), 'a brake carries farther');
   for (const off of ai._off) off();
 }
 

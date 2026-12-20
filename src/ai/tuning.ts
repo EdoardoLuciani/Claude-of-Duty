@@ -6,7 +6,7 @@
  * through walls. Accuracy windows are locked by tests/smoke/smoke-ai-accuracy.ts.
  */
 
-import { BASE_ATTACHMENTS, buildDef, type MuzzleGas } from '../weapons/attachment-rules.ts';
+import { BASE_ATTACHMENTS, buildDef } from '../weapons/attachment-rules.ts';
 
 export interface Direction3 {
   x: number;
@@ -90,14 +90,8 @@ export const GRENADE = Object.freeze({
   landingTolerance: 0.2,
 });
 
-/** How far soldiers hear the M4's shot (m), by muzzle gas: a suppressor takes roughly
- * 30 dB off the report, and a brake's side blast is louder than a bare muzzle. Other guns
- * scale it by their `reportScale`. */
-export const REPORT_RANGE: Readonly<Record<MuzzleGas, number>> = Object.freeze({
-  open: 90,
-  trapped: 35,
-  ported: 120,
-});
+/** How far soldiers hear a shot whose weapon carries no `reportRange` (m): the bare M4's. */
+export const REPORT_RANGE = buildDef('rifle', BASE_ATTACHMENTS).reportRange;
 
 // Tactical policy, separate from the locked weapon/acquisition baseline.
 export const TACTICS = {
