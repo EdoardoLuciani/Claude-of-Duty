@@ -701,6 +701,24 @@ assert.throws(
     assert.equal(weaponScene.visible, false, 'mounted scope hides the gun at full ADS');
     assert.equal(viewmodel.maskUniforms.uSniper.value, optic === 'scope' ? 1 : 0);
     assert.equal(viewmodel.reticleUniforms.uChevron.value, optic === 'acog' ? 1 : 0);
+    // Scope recoil turns the view once per live frame; paused frames hold that view.
+    const { camera } = viewmodel.ctx;
+    const aim = camera.quaternion.clone();
+    viewmodel.active = entry;
+    viewmodel['_lastAds'] = 1;
+    viewmodel.recoilRot.set(0.02, 0, 0);
+    viewmodel.applyScopeRecoil(1 / 60);
+    assert(Math.abs(camera.quaternion.angleTo(aim) - 0.02) < 1e-6, 'the view follows the recoil');
+    const held = camera.quaternion.clone();
+    const offset = viewmodel.maskUniforms.uOffset.value.clone();
+    viewmodel._updateScope(entry, 1);
+    viewmodel.applyScopeRecoil(0);
+    assert(camera.quaternion.equals(held), 'a paused view never accumulates recoil');
+    assert(viewmodel.maskUniforms.uOffset.value.equals(offset), 'a paused reticle stays put');
+    viewmodel.resetRecoil();
+    viewmodel.active = null;
+    camera.quaternion.copy(aim);
+    camera.updateMatrixWorld();
     const mount = entry.slotGroups.optic;
     const liveOptic = entry.mountedOptic;
     assert.throws((): void => configureWeaponAttachments(entry, config, {}), /unavailable/);
