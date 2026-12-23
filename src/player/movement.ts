@@ -352,7 +352,7 @@ export class Movement {
     // ---- discrete decisions, in priority order --------------------------
     this._updateStance(cmd, rawInput);
     this._updateSprint(cmd, rawInput, forwardIntent);
-    this._updateSlide(cmd, h, wish, wishLen);
+    this._updateSlide(cmd, h);
     const jumped = this._updateJump();
 
     // ---- integrate velocity ---------------------------------------------
@@ -466,7 +466,7 @@ export class Movement {
     }
   }
 
-  _updateSlide(cmd: MovementInput, h: number, wish: THREE.Vector3, wishLen: number): void {
+  _updateSlide(cmd: MovementInput, h: number): void {
     const c = this._character;
     const v = this.velocity;
 
@@ -474,12 +474,11 @@ export class Movement {
       const fast = Math.hypot(v.x, v.z);
       const canStart =
         cmd.crouchPressed &&
-        this.sprinting &&
         c.grounded &&
         fast >= MOVE.slide.minSpeedToStart &&
         this._slideCooldown <= 0 &&
         this._mantleCooldown <= 0;
-      if (canStart) this._beginSlide(cmd, wish, wishLen, fast);
+      if (canStart) this._beginSlide(cmd);
       return;
     }
 
@@ -502,31 +501,8 @@ export class Movement {
     }
   }
 
-  _beginSlide(
-    cmd: MovementInput,
-    wish: THREE.Vector3,
-    wishLen: number,
-    currentSpeed: number
-  ): void {
-    const v = this.velocity;
-    let dx = v.x,
-      dz = v.z;
-    let l = Math.hypot(dx, dz);
-    if (l < 0.4 && wishLen > 0.1) {
-      dx = wish.x;
-      dz = wish.z;
-      l = 1;
-    }
-    if (l < 1e-4) return;
-    dx /= l;
-    dz /= l;
-
-    const target = Math.max(
-      MOVE.slide.minEntry,
-      Math.min(MOVE.slide.entrySpeed, currentSpeed * 1.3)
-    );
-    v.x = dx * target;
-    v.z = dz * target;
+  /** Carries the current velocity into the slide; friction alone slows it. */
+  _beginSlide(cmd: MovementInput): void {
     this._slideSide = cmd.moveX >= 0 ? 1 : -1;
     this._slideTime = 0;
     this.sliding = true;
@@ -545,7 +521,7 @@ export class Movement {
     this._slideCooldown = MOVE.slide.cooldown;
     this._slideTime = 0;
     if (intoJump) {
-      // Preserve the burst but never let it compound into a speed exploit.
+      // Preserve the momentum but never let it compound into a speed exploit.
       const v = this.velocity;
       const sp = Math.hypot(v.x, v.z);
       const cap = MOVE.sprintSpeed * 1.06;
@@ -591,8 +567,7 @@ export class Movement {
     const slope = -(gn.x * dx + gn.z * dz);
     sp += slope * s.slopeAssist * h;
 
-    // Exponential drag plus a linear brake — the tail must actually terminate.
-    sp = sp * Math.exp(-s.drag * h) - s.brake * h;
+    sp -= s.brake * h;
     if (sp < 0) sp = 0;
 
     // Surface friction as a *rate*, not a per-step multiplier: sand eats a
@@ -681,6 +656,16 @@ export class Movement {
     const cur = Math.hypot(v.x, v.z);
     let rate;
     if (rawInput < 0.02) rate = MOVE.stopDecel;
+    else if (
+      // Dropping from a sprint to a walk in the same direction keeps some momentum.
+      this.stance === 'stand' &&
+      !this.cmd.ads &&
+      this.adsAmount < 0.3 &&
+      cur > STANCE.stand.speed &&
+      speed < cur &&
+      wish.x * v.x + wish.z * v.z > 0.9 * cur
+    )
+      rate = MOVE.sprintCoastDecel;
     else if (speed < cur * 0.92) rate = MOVE.groundDecel;
     else rate = MOVE.groundAccel;
     // Rough ground (sand, dirt) responds a little more sluggishly.

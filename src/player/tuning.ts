@@ -55,6 +55,8 @@ export const MOVE = {
    */
   groundAccel: 92,
   groundDecel: 52,
+  /** Easing from a sprint to a walk; the carried speed can still become a slide. */
+  sprintCoastDecel: 12,
   /** Extra braking when the stick is released entirely. */
   stopDecel: 30,
   /** Air control: a quarter of ground authority, and it cannot add speed. */
@@ -72,20 +74,16 @@ export const MOVE = {
   sprintStartDelay: 0.05,
 
   slide: {
-    entrySpeed: 8.84,
-    /** Never slower than this on entry, so a slide always feels like a burst. */
-    minEntry: 6.2,
     /** Speed at which the slide gives up and becomes a crouch walk. */
     exitSpeed: 2.95,
-    duration: 0.9,
+    duration: 1.1,
     /**
-     * Exponential drag (1/s) plus a linear brake, tuned together so an 8.8 m/s
-     * entry bleeds to the exit speed at ~0.8 s on concrete — inside the 0.9 s
-     * hard cap, later on smooth surfaces, sooner in sand.
+     * Sliding friction (m/s^2). With the surface term, a sprint-speed entry bleeds to
+     * the exit speed in about 1 s on concrete, inside the hard cap above.
      */
-    drag: 0.75,
-    brake: 0.85,
+    brake: 2.9,
     cooldown: 0.55,
+    /** Above walking speed: only carried momentum can start a slide. */
     minSpeedToStart: 5.2,
     /** Steering authority while sliding — enough to curve, not to turn around. */
     steer: 2.6,

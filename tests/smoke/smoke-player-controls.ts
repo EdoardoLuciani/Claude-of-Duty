@@ -14,7 +14,7 @@ import { PlayerSystem } from '../../src/player/index.ts';
 import { LedgeProbe } from '../../src/player/mantle.ts';
 import { LEDGE_NONE } from '../../src/player/mantle.ts';
 import { Movement } from '../../src/player/movement.ts';
-import { HEALING, MOVE } from '../../src/player/tuning.ts';
+import { HEALING, MOVE, STANCE } from '../../src/player/tuning.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import type { Viewmodel } from '../../src/weapons/viewmodel.ts';
@@ -187,6 +187,38 @@ for (const [code, stance] of [
   assert.equal(player.sprinting, false, 'release ends sprint');
 }
 
+// Momentum, not the sprint key, decides whether crouch slides.
+{
+  const { player, frame } = fixture();
+  frame({ down: ['KeyW'] });
+  for (let i = 0; i < 30; i++) frame();
+  frame({ down: ['KeyC'] });
+  assert.equal(player.sliding, false, 'crouching from a walk never slides');
+  assert.equal(player.stance, 'crouch');
+}
+{
+  const { player, frame } = fixture();
+  frame({ down: ['KeyW', 'ShiftLeft'] });
+  for (let i = 0; i < 30; i++) frame();
+  frame({ up: ['ShiftLeft'] });
+  for (let i = 0; i < 6; i++) frame();
+  const carried = player.horizontalSpeed;
+  frame({ down: ['KeyC'] });
+  assert.equal(player.sprinting, false);
+  assert.equal(player.sliding, true, 'crouch just after releasing sprint still slides');
+  assert(player.horizontalSpeed < carried, 'a slide adds no speed');
+}
+{
+  const { player, frame } = fixture();
+  frame({ down: ['KeyW', 'ShiftLeft'] });
+  for (let i = 0; i < 30; i++) frame();
+  frame({ up: ['ShiftLeft'] });
+  for (let i = 0; i < 30; i++) frame();
+  assert.equal(player.horizontalSpeed, STANCE.stand.speed, 'coasting settles at walking speed');
+  frame({ down: ['KeyC'] });
+  assert.equal(player.sliding, false, 'spent momentum only crouches');
+}
+
 {
   const { player, input, events, frame } = fixture();
   player.health.value = 40;
@@ -255,5 +287,5 @@ for (const motion of ['sprint', 'jump']) {
   }
 }
 console.log(
-  'ALL PASS: player F/T isolation and guards, input phases, stance union latch, tactical sprint and walking/sprint/jump healing'
+  'ALL PASS: player F/T isolation and guards, input phases, stance union latch, sprint and slide momentum, and walking/sprint/jump healing'
 );
