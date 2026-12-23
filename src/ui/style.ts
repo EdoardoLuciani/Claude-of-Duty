@@ -298,7 +298,6 @@ const CSS = `
 .ow-market-catalog { overflow:auto; padding:calc(var(--u) * 3); border-right:1px solid var(--hair); }
 .ow-market-catalog .ow-market-sec-l { margin:calc(var(--u) * 3) 0 calc(var(--u) * 1.5) calc(var(--u) * 2); }
 .ow-market-catalog .ow-market-sec-l:first-child { margin-top:0; }
-.ow-market-catalog > .ow-market-skip { width:100%; margin-bottom:calc(var(--u) * 3); }
 .ow-market-card { display:grid; grid-template-columns:calc(44px * var(--k)) minmax(0, 1fr) auto; align-items:center; gap:calc(var(--u) * 2.5); min-height:calc(54px * var(--k)); padding:calc(var(--u) * 1) calc(var(--u) * 2); border-left:calc(3px * var(--k)) solid transparent; cursor:pointer; }
 .ow-market-card:hover { background:color-mix(in srgb, var(--ink) 4%, transparent); }
 .ow-market-card.inspecting { border-left-color:var(--accent); background:color-mix(in srgb, var(--accent) 14%, transparent); }

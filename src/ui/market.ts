@@ -134,6 +134,15 @@ export class MarketOverlay {
     this.creditsLabel = el('b', null, cred, '');
     this.creditsAfter = el('span', 'ow-market-cred-after', cred);
     el('i', null, cred, 'credits');
+    if (ctx.get('world').queries.rangeTargets.length) {
+      const clear = el('button', 'ow-market-skip', head, 'Clear impact marks');
+      clear.type = 'button';
+      clear.onclick = (): void =>
+        this.edit('clearImpactMarks', (): void => {
+          this.ctx.get('fx').clearDecals();
+          this.setStatus('Impact marks cleared.');
+        });
+    }
     const leave = el('button', 'ow-market-skip', head);
     leave.type = 'button';
     leave.onclick = (): void => this.skip();
@@ -221,15 +230,6 @@ export class MarketOverlay {
         const id = this.market.getHudState().build?.id;
         if (id) this._select(id);
       });
-    if (ctx.get('world').queries.rangeTargets.length) {
-      const clear = el('button', 'ow-market-skip', catalog, 'Clear impact marks');
-      clear.type = 'button';
-      clear.onclick = (): void =>
-        this.edit('clearImpactMarks', (): void => {
-          this.ctx.get('fx').clearDecals();
-          this.setStatus('Impact marks cleared.');
-        });
-    }
     const items = this.market.getHudState().items;
     let lastSlot: MarketSlot | '' = '';
     for (const item of items) {
