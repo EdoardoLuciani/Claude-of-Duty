@@ -41,8 +41,9 @@ export async function loadArmAsset(
       throw new Error('Player arms: inconsistent exported bone order');
     const index = mesh.geometry.index;
     if (!index) throw new Error('Player arms: expected indexed Blender geometry');
-    if (!mesh.geometry.hasAttribute('skinWeight') || !mesh.geometry.hasAttribute('skinIndex'))
-      throw new Error(`Player arms: missing skin data on ${mesh.name}`);
+    for (const name of ['skinWeight', 'skinIndex', 'tangent'])
+      if (!mesh.geometry.hasAttribute(name))
+        throw new Error(`Player arms: missing ${name} on ${mesh.name}`);
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     // Match native submissions: arrays select indexed groups; a single material
     // ignores groups. Both are clipped by the geometry's authored draw range.
@@ -65,11 +66,10 @@ export async function loadArmAsset(
       geometry.clearGroups();
       geometry.setDrawRange(0, Infinity);
       geometry.applyMatrix4(mesh.matrixWorld);
-      const count = geometry.getAttribute('position').count;
-      geometry.setAttribute(
-        'armSurface',
-        new THREE.Float32BufferAttribute(new Float32Array(count).fill(surface), 1)
-      );
+      // Atlas UVs are UDIM tiles: whole U steps name the texture layer. A separate
+      // attribute would exceed WebGPU's eight vertex buffers.
+      const atlas = geometry.getAttribute('uv');
+      for (let i = 0; i < atlas.count; i++) atlas.setX(i, atlas.getX(i) + surface);
       pieces.push(geometry);
     }
   }
@@ -152,6 +152,10 @@ export function bindArmAsset(arm: Arm, asset: Pick<ArmAsset, 'meshes'>): void {
   arm.forePivot.quaternion.identity();
   arm.hand.position.set(0, 0, 0);
   arm.hand.quaternion.identity();
+  arm.elbowFlex.position.copy(arm.forePivot.position);
+  arm.elbowFlex.quaternion.identity();
+  arm.wristFlex.position.set(0, 0, 0);
+  arm.wristFlex.quaternion.identity();
   for (const f of arm.fingers) for (const j of f.joints) j.rotation.set(0, 0, 0);
   arm.thumb.root.rotation.set(0, -0.95, 0);
   for (const j of arm.thumb.joints) j.rotation.set(0, 0, 0);
@@ -195,8 +199,9 @@ export function bindArmAsset(arm: Arm, asset: Pick<ArmAsset, 'meshes'>): void {
         index.setX(i, index.getX(i + 2));
         index.setX(i + 2, a);
       }
-      // Recompute tangents after reflection rather than retain wrong handedness.
-      if (geometry.hasAttribute('tangent')) geometry.deleteAttribute('tangent');
+      // The reflected frame keeps the baked normals only with its handedness reversed.
+      const tangent = geometry.getAttribute('tangent');
+      for (let i = 0; i < tangent.count; i++) tangent.setW(i, -tangent.getW(i));
     }
     const mesh = new THREE.SkinnedMesh(geometry, source.material);
     mesh.name = `${arm.root.name}-${source.name}`;

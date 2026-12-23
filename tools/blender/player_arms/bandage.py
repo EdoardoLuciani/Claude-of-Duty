@@ -8,10 +8,11 @@ import json
 import math
 import sys
 from pathlib import Path
-from mathutils import Vector, Euler, Matrix
+from mathutils import Vector, Matrix
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / 'tools/blender'))
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / 'tools/blender')]
+from poses import key_pose, timing_curves
 from reflectance import srgb_from_linear
 
 ASSET = ROOT / '.cache/blender/player/arms/player-arms.blend'
@@ -103,7 +104,7 @@ mat.use_backface_culling = False
 SEGMENTS = 120
 TURNS = 3
 WIDTH = .044
-Z_CUFF, Z_FORE = -.267, -.207  # 20 mm advance per turn; 24 mm overlap
+Z_CUFF, Z_FORE = -.232, -.172  # over the sleeve cuff; 20 mm advance per turn; 24 mm overlap
 ELBOW_R = (0.0, 0.0, -.515)  # fixed right elbow in left-forearm space
 FORE_LENGTH = .30
 CLEARANCE = .0018       # gauze stands this far off the woven sleeve
@@ -112,35 +113,34 @@ CROWN = .0005           # lower than the layer lift so overlapping laps don't cr
 
 # The sleeve is an oval that tapers hard into the cuff, so a single radius
 # function either sank the gauze into the arm at the elbow end or floated it
-# off the wrist end. Measure the real envelope of the committed skin once, in
+# off the wrist end. Measure the real envelope of the exported skins once, in
 # the fore bone's own frame, and ride the table instead.
 rig = bpy.data.objects['Player_arm_rig']
 PROFILE_BINS, PROFILE_MIN, PROFILE_MAX = 24, .110, .310
 PROFILE_STEP = .01
 
 def build_profile():
-    skin = bpy.data.objects['Olive_ripstop_skin']
-    group = skin.vertex_groups['fore'].index
     bone = rig.data.bones['fore']
     head, axis = bone.head_local, (bone.tail_local - bone.head_local).normalized()
-    matrix = skin.matrix_world
     rows = round((PROFILE_MAX - PROFILE_MIN) / PROFILE_STEP) + 1
     table = [[0.0] * PROFILE_BINS for _ in range(rows)]
-    for vertex in skin.data.vertices:
-        weight = next((g.weight for g in vertex.groups if g.group == group), 0.0)
-        if weight < .5:
-            continue
-        rel = (matrix @ vertex.co) - head
-        d = rel.dot(axis)
-        if not PROFILE_MIN <= d <= PROFILE_MAX:
-            continue
-        radial = rel - axis * d
-        radius = math.hypot(radial.x, radial.z)   # ring plane is Blender X/Z
-        if radius < .02:
-            continue
-        i = min(rows - 1, round((d - PROFILE_MIN) / PROFILE_STEP))
-        j = int((math.atan2(radial.z, radial.x) % math.tau) / math.tau * PROFILE_BINS) % PROFILE_BINS
-        table[i][j] = max(table[i][j], radius)
+    for skin in (bpy.data.objects['Sleeve'], bpy.data.objects['Glove']):
+        group, matrix = skin.vertex_groups['fore'].index, skin.matrix_world
+        for vertex in skin.data.vertices:
+            weight = next((g.weight for g in vertex.groups if g.group == group), 0.0)
+            if weight < .5:
+                continue
+            rel = (matrix @ vertex.co) - head
+            d = rel.dot(axis)
+            if not PROFILE_MIN <= d <= PROFILE_MAX:
+                continue
+            radial = rel - axis * d
+            radius = math.hypot(radial.x, radial.z)   # ring plane is Blender X/Z
+            if radius < .02:
+                continue
+            i = min(rows - 1, round((d - PROFILE_MIN) / PROFILE_STEP))
+            j = int((math.atan2(radial.z, radial.x) % math.tau) / math.tau * PROFILE_BINS) % PROFILE_BINS
+            table[i][j] = max(table[i][j], radius)
     # Fill gaps from the neighbouring cells so the ribbon never falls back to
     # a guessed radius: an unsampled sector must not leave a hole under cloth.
     for i in range(rows):
@@ -343,32 +343,9 @@ POSES = {
         'thumb': [.90, .75], 'thumbBase': [.2, -1.15, -.65],
     },
 }
-rig.animation_data_create()
-basis = Matrix(((1,0,0),(0,0,-1),(0,1,0)))
-rest = Euler((0,-.95,0), 'XYZ').to_matrix()
+timing = timing_curves(rig)
 for name, pose in POSES.items():
-    action = bpy.data.actions.new('Bandage_' + name)
-    action.use_fake_user = True
-    rig.animation_data.action = action
-    for frame, amount in [(1,0),(10,1),(40,1),(52,0)]:
-        for pb in rig.pose.bones:
-            pb.rotation_mode = 'XYZ'
-            pb.rotation_euler = (0,0,0)
-        for i in range(4):
-            for j in range(3):
-                rig.pose.bones[f'finger_{i}_{j}'].rotation_euler.x = -pose['fingers'][i][j] * amount
-                if j:
-                    rig.pose.bones[f'finger_{i}_{j}_flex'].rotation_euler.x = -pose['fingers'][i][j] * amount * .5
-        target = Euler(tuple(pose['thumbBase']), 'XYZ').to_matrix()
-        delta = rest.inverted() @ target
-        rig.pose.bones['thumb_base'].rotation_euler = tuple(v*amount for v in (basis @ delta @ basis.inverted()).to_euler())
-        for j in range(2):
-            rig.pose.bones[f'thumb_{j}'].rotation_euler.x = -pose['thumb'][j] * amount
-        for pb in rig.pose.bones:
-            pb.keyframe_insert('rotation_euler', frame=frame, group=pb.name)
-rig.animation_data.action = None
-for pb in rig.pose.bones:
-    pb.rotation_euler = (0,0,0)
+    key_pose(rig, 'Bandage_' + name, pose, timing, fake_user=True)
 GUIDE.write_text('// Generated by tools/blender/player_arms/bandage.py; forearm-pivot local.\n'
                  'export const BANDAGE_PATH = ' + json.dumps(samples, separators=(',', ':')) + ';\n'
                  f'export const BANDAGE_SEGMENTS = {SEGMENTS};\n'

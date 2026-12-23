@@ -49,19 +49,21 @@ def author_review_hands(root,rig,hand_controls,all_parts,clips,*,basis,label,fra
             q=eq((0,-xs[i]*2.2,0)) if bind else rotation(cs[f'finger_{i}_root']);parent=inner@mat((xs[i],-.006,-.096),q)
             for j in range(3):
                 q=Quaternion() if bind else rotation(cs[f'finger_{i}_{j}']);tr=(0,0,-lengths[i][j-1]) if j else (0,0,0)
-                if j:out[f'finger_{i}_{j}_flex']=parent@mat(tr,Quaternion().slerp(q,.5))
+                out[f'finger_{i}_{j}_flex']=parent@mat(tr,Quaternion().slerp(q,.5))
                 parent=parent@mat(tr,q);out[f'finger_{i}_{j}']=parent
         tq=eq((0,-.95,0)) if bind else rotation(cs['thumb_base']);out['thumb_base']=inner@mat((.037,-.009,-.040),tq);out['thumb_web']=inner@mat((.037,-.009,-.040),eq((0,-.95,0)).slerp(tq,.5));parent=out['thumb_base']
         for j in range(2):
             q=Quaternion() if bind else rotation(cs[f'thumb_{j}']);tr=(0,0,-.05) if j else (0,0,0)
             if j:out['thumb_1_flex']=parent@mat(tr,Quaternion().slerp(q,.5))
             parent=parent@mat(tr,q);out[f'thumb_{j}']=parent
-        if bind:out['upper']=mat((0,0,.63*scale));out['fore']=mat((0,0,.3*scale))
+        if bind:out['upper']=mat((0,0,.63*scale));out['fore']=out['elbow_flex']=mat((0,0,.3*scale));out['wrist_flex']=mat()
         else:
             shoulder=Vector((-.29,-.04,.50) if side=='left' else (.075,-.04,.50));hand=wrist.translation;delta=hand-shoulder;d=max(.04,min(.627,delta.length));direction=delta.normalized()
             pole=Vector((-.4 if side=='left' else .4,-.7,.7));pole=(pole-direction*pole.dot(direction)).normalized();a=(.33**2+d*d-.30**2)/(2*d);h=math.sqrt(max(0,.33**2-a*a));elbow=shoulder+direction*a+pole*h
             for name,start,end in [('upper',shoulder,elbow),('fore',elbow,hand)]:
                 z=(start-end).normalized();y=Vector((0,1,0));y=(y-z*y.dot(z)).normalized();x=y.cross(z);out[name]=mat(start,Matrix((x,y,z)).transposed().to_quaternion())
+            fore,upper=out['fore'].to_quaternion(),out['upper'].to_quaternion()
+            out['elbow_flex']=mat(elbow,upper.slerp(fore,.5));out['wrist_flex']=mat(hand,fore.slerp(wrist.to_quaternion(),.5))
         return out
     inverse_bind={side:{name:m.inverted() for name,m in game_matrices(side,True).items()} for side in arms}
     scale={side:Matrix.Diagonal((-1,1,1,1) if side=='right' else (.97,.97,.97,1)) for side in arms}
