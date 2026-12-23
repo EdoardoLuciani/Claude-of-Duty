@@ -60,13 +60,12 @@ function targetCard(target: EventTarget | null): HTMLElement | null {
 }
 
 /** The market overlay for wave breaks and range counters. Opening it suspends gameplay;
- * gameplay resumes only after mouse capture returns. It animates on raw wall time. */
+ * gameplay resumes once the browser answers the mouse-capture request. It animates on raw wall time. */
 export class MarketOverlay {
   readonly market: MarketSystem;
   readonly root: HTMLDialogElement;
   private readonly body: HTMLElement;
-  private readonly leave: HTMLElement;
-  private readonly leaveButton: HTMLButtonElement;
+  private readonly leave: HTMLButtonElement;
   private readonly status: HTMLElement;
   private readonly capture: MouseCapture;
   private disposed = false;
@@ -105,7 +104,7 @@ export class MarketOverlay {
     this.root = el('dialog', 'ow-market ow-dialog', parent);
     this.root.setAttribute('aria-labelledby', 'ow-market-title');
     this.root.oncancel = (event): void => {
-      event.preventDefault(); // Keep the modal until mouse capture succeeds.
+      event.preventDefault(); // Keep the modal until the mouse-capture request settles.
       this.skip();
     };
     // Without fresh user activation, browsers ignore preventDefault and close anyway.
@@ -114,9 +113,7 @@ export class MarketOverlay {
       this.root.showModal();
       if (!this.body.inert) this.skip();
     };
-    this.capture = new MouseCapture(ctx.engine, this.resumeGameplay, (): void =>
-      this.setStatus('Mouse capture unavailable. Select Retry Resume to try again.')
-    );
+    this.capture = new MouseCapture(ctx.engine, this.resumeGameplay);
     const panel = el('div', 'ow-market-panel', this.root);
 
     const head = el('div', 'ow-market-head', panel);
@@ -142,12 +139,11 @@ export class MarketOverlay {
           this.setStatus('Impact marks cleared.');
         });
     }
-    const leave = el('button', 'ow-market-skip', head);
-    leave.type = 'button';
-    leave.onclick = (): void => this.skip();
-    this.leave = el('span', null, leave, 'Resume');
-    el('kbd', null, leave, 'Esc');
-    this.leaveButton = leave;
+    this.leave = el('button', 'ow-market-skip', head);
+    this.leave.type = 'button';
+    this.leave.onclick = (): void => this.skip();
+    el('span', null, this.leave, 'Resume');
+    el('kbd', null, this.leave, 'Esc');
 
     this.body = el('div', 'ow-market-body', panel);
     const catalog = el('div', 'ow-market-catalog', this.body);
@@ -334,7 +330,6 @@ export class MarketOverlay {
     this.shown = 0;
     setStyle(this.root, 'display', 'none'); // Terminal errors stop the UI update hook too.
     this.body.inert = false;
-    setText(this.leave, 'Resume');
     this.setStatus('');
     this._hoverId = this._focusId = null;
     this.inspection.hide();
@@ -443,9 +438,7 @@ export class MarketOverlay {
 
   private requestResume(): void {
     this.body.inert = this.confirm.disabled = true;
-    setText(this.leave, 'Retry resume');
-    this.leaveButton.focus();
-    this.setStatus('Waiting for mouse capture. Retry if needed.');
+    this.leave.focus();
     this.capture.request();
   }
 

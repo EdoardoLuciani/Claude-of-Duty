@@ -27,7 +27,7 @@ export const CONTROL_SECTIONS: ControlSection[] = [
       quick(['jump'], 'Jump (press) · mantle / vault (hold + move forward)'),
       quick(['crouch'], 'Crouch / slide (toggle)'),
       quick(['prone'], 'Prone (toggle)'),
-      quick(['sprint'], 'Sprint (hold) · tactical sprint (double-tap + hold)'),
+      quick(['sprint'], 'Sprint (hold)'),
       quick(['leanLeft', 'leanRight'], 'Lean left / right (hold)'),
     ],
   },

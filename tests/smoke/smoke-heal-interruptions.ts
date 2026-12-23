@@ -197,7 +197,7 @@ test('bandaging continues and completes while walking', (): void => {
   const { weapons, player, input, ctx, events } = fixture();
   input.down.add('KeyW');
   player.movement.horizontalSpeed = 3;
-  for (const motion of ['sprinting', 'tacticalSprint', 'sliding', 'mantling', 'airborne'] as const)
+  for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne'] as const)
     setPlayerMotion(player, motion, false);
   for (let second = 1; second <= HEALING.duration; second++) {
     player.healCtrl.update(1);
@@ -216,14 +216,7 @@ test('bandaging continues and completes while walking', (): void => {
   );
 });
 
-for (const motion of [
-  'sprinting',
-  'tacticalSprint',
-  'sliding',
-  'mantling',
-  'airborne',
-  'jumped',
-] as const) {
+for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] as const) {
   test(`bandage reference movement cancellation: ${motion}`, (): void => {
     const { player, events } = fixture();
     if (motion === 'jumped') player.movement.jumped = true;

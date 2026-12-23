@@ -186,7 +186,6 @@ f.click();
 flush();
 assert.equal(f.engine.gameplaySuspended, true, 'request is not acquisition');
 assert.deepEqual(events, [], 'requesting control does not count as playing');
-dispatch('pointerlockerror');
 f.click();
 f.lock();
 assert.equal(f.engine.gameplaySuspended, true, 'lock event must not resume mid-dispatch');
@@ -212,12 +211,22 @@ flush();
 assert.equal(f.engine.gameplaySuspended, false);
 assert.deepEqual(events, ['game_started', 'game_started'], 'each restart is a new run');
 f.gate.afterPose();
-// A lock lost between confirmation and the next frame cannot authorize a run.
+// A lock granted and lost before the next frame means the player left: keep waiting.
 f.gate.restart();
 f.click();
 pointerLockElement = null;
 flush();
 assert.equal(f.engine.gameplaySuspended, true);
+// A denied lock never blocks play.
+f.click();
+f.engine.input._onBlur(); // A browser prompt can take window focus before the answer.
+dispatch('pointerlockerror');
+assert.equal(f.engine.gameplaySuspended, true, 'a denial also waits for the next frame');
+flush();
+assert.equal(f.engine.gameplaySuspended, false);
+assert.equal(f.engine.input.enabled, true);
+assert.equal(f.engine.input._gameplayFocus, true, 'an unlocked run takes game input');
+f.gate.restart();
 f.click();
 f.lock();
 f.fail();
@@ -257,5 +266,5 @@ await lateRequest.promise;
 assert.equal(pointerLockElement, null, 'release a lock acquired after Start was disposed');
 assert.equal(f.engine.gameplaySuspended, true);
 console.log(
-  'smoke-start-gate: ok (map chooser, intent, actual lock, retry, reset, pose, terminal, teardown, analytics)'
+  'smoke-start-gate: ok (map chooser, intent, actual lock, denied lock, reset, pose, terminal, teardown, analytics)'
 );

@@ -1,3 +1,4 @@
+import type { Input } from '../core/input.ts';
 import { damp } from '../core/math.ts';
 import { ease, el, setStyle } from './util.ts';
 
@@ -22,7 +23,11 @@ export class GameOverScreen {
   shown: number = 0;
   delay: number = 2.85;
 
-  constructor(parent: HTMLElement, onRestart: (() => void) | null) {
+  constructor(
+    parent: HTMLElement,
+    private readonly input: Input,
+    onRestart: (() => void) | null
+  ) {
     this.onRestart = onRestart;
     this.root = el('dialog', 'ow-gameover ow-dialog', parent);
     this.root.setAttribute('aria-labelledby', 'ow-gameover-title');
@@ -82,7 +87,10 @@ export class GameOverScreen {
       return;
     }
     setStyle(this.root, 'display', '');
-    if (ready && !this.root.open) this.root.showModal(); // Initial focus needs a rendered dialog.
+    if (ready && !this.root.open) {
+      this.input._onBlur(); // An unlocked game would keep swallowing Enter and Space.
+      this.root.showModal(); // Initial focus needs a rendered dialog.
+    }
     setStyle(this.root, 'pointer-events', ready ? 'auto' : 'none');
     setStyle(this.root, 'opacity', ease.outQuad(this.shown).toFixed(3));
     const y = (1 - ease.outCubic(this.shown)) * 18;

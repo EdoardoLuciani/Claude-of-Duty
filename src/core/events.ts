@@ -159,7 +159,6 @@ export interface EngineEventMap {
     adsProgress?: number;
     state?: PlayerState;
     crouched?: boolean;
-    tacticalSprint?: boolean;
     grounded?: boolean;
     airborne?: boolean;
     mantling?: boolean;

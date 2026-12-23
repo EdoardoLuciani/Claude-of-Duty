@@ -109,7 +109,6 @@ type PlayerSample = {
   stance: 'stand' | 'crouch' | 'prone';
   grounded: boolean;
   sprinting: boolean;
-  tacticalSprint: boolean;
   sliding: boolean;
   mantling: boolean;
   health: number | null;
@@ -1271,7 +1270,6 @@ export class TelemetrySystem {
       stance: p.stance,
       grounded: p.grounded,
       sprinting: p.sprinting,
-      tacticalSprint: p.tacticalSprint,
       sliding: p.sliding,
       mantling: p.mantling,
       health: n3(hp.value),

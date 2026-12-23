@@ -147,7 +147,7 @@ for (const distinction of [
   'Jump (press) · mantle / vault (hold + move forward)',
   'Crouch / slide (toggle)',
   'Prone (toggle)',
-  'Sprint (hold) · tactical sprint (double-tap + hold)',
+  'Sprint (hold)',
   'Lean left / right (hold)',
   'Fire: auto (hold) · semi (press) · burst (press starts burst); weapon out',
   'Aim down sights (hold; weapon out)',

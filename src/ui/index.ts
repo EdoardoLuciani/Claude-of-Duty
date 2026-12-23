@@ -127,7 +127,7 @@ export class UiSystem {
     const { survivalSystems } = SESSION_MODE_POLICY[ctx.config.mode];
     for (let i = 0; i < MAX_BLIPS; i++) this._blips.push({ x: 0, z: 0, kind: 'enemy', heading: 0 });
     this.menu = new PauseMenu(this.root, ctx, this.returnToStartMenu);
-    this.gameOver = new GameOverScreen(this.root, (): void => {
+    this.gameOver = new GameOverScreen(this.root, ctx.input, (): void => {
       if (this.startGate) this.startGate.restart();
       else {
         ctx.events.emit('game:restart', { source: 'game-over' });
