@@ -267,8 +267,9 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   gives away roughly where the shooter is; a suppressor attenuates only this, and a brake's side
   blast grows it with intercepted gas. A supersonic round's crack (Whitham N-wave) carries
   `crackRange` from the flown `bullet:segment` path at the Mach angle, so it alerts soldiers
-  downrange to a point on the path, never the shooter, and a fresh blast outranks it. Subsonic
-  rounds have no crack.
+  downrange to a point on the path, never the shooter. It is the weakest evidence: any fresh
+  contact outranks it, and a blast, hit or squad report replaces it. Subsonic rounds have no
+  crack.
 - Read `RAIL_MODULES` and `suppresses()`, never attachment IDs. Stock, suppressor and
   brake are mutually exclusive. A failed asset disables only its own key.
 - The bore exit is the fitted device's socket, else the weapon's; keep the base socket as

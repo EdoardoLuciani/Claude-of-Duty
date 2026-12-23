@@ -118,7 +118,7 @@ for (const pellets of [1, 8, 96]) {
   // All of these stand beyond the suppressed M4's blast.
   const downrange = listen('rifle', v(80, 0, 20));
   assert.equal(downrange.heard, 1, 'one crack per round, however many segments it flies');
-  assert.equal(downrange.agent.lastKnownKind, 'sound');
+  assert.equal(downrange.agent.lastKnownKind, 'crack');
   assert.ok(downrange.agent.lastKnown.x > 60, 'the crack points at the path, not the shooter');
   assert.equal(downrange.agent.hasTarget, false);
   assert.equal(listen('rifle', v(-40, 0, 5)).heard, 0, 'no crack behind the shooter');
@@ -134,5 +134,18 @@ for (const pellets of [1, 8, 96]) {
   const near = listen('rifle', v(15, 0, 3), { blast: true });
   assert.equal(near.heard, 2);
   assert.equal(near.agent.lastKnownKind, 'gunfire', 'the located blast outranks the crack');
+  // The round that hits a soldier cracks beside him first; the hit still shows its direction.
+  const hit = listen('rifle', v(80, 0, 0)).agent;
+  assert.equal(hit.lastKnownKind, 'crack');
+  hit.applyDamage(1, 'torso', v(80), v(1, 0));
+  assert.equal(hit.lastKnownKind, 'fire', 'the hit direction replaces the crack');
+  assert.ok(hit.lastKnown.x < 70, 'the hit points back toward the shooter');
+  hit.hear(v(80), 80, 'crack');
+  assert.equal(hit.lastKnownKind, 'fire', 'the next crack does not erase the hit direction');
+  assert.equal(
+    downrange.agent._noteEvidence(v(), 'report', 0),
+    true,
+    'a squad report replaces a crack'
+  );
 }
 console.log('smoke-ai-suppression: ok');

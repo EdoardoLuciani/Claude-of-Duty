@@ -414,7 +414,7 @@ export class AiSystem {
       const miss = Math.sqrt(Math.max(0, this._crackPoint.lengthSq() - along * along));
       const source = along - miss * w.crackLead;
       if (source < 0 || source >= length) continue;
-      a.hear(this._crackPoint.copy(e.from).addScaledVector(dir, source), w.crackRange);
+      a.hear(this._crackPoint.copy(e.from).addScaledVector(dir, source), w.crackRange, 'crack');
     }
   }
 
