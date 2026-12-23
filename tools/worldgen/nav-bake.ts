@@ -166,7 +166,8 @@ export async function bakePhysicsNav(
           position: p,
           stepHeight: INFANTRY.stepHeight,
         });
-        c.probeGround();
+        // The native surface floats up to a voxel above the real floor.
+        c.move(0, -NAV_CONFIG.ch, 0);
         if (!c.grounded || !nav.canStand(a) || !nav.canAttach(a, b) || !nav.canAttach(b, a))
           throw new Error(`[nav bake] ladder ${d.id} final attachment ${i}`);
       }

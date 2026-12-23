@@ -1206,91 +1206,6 @@ export function catenaryTube(
   return g;
 }
 
-/**
- * A sack / sandbag.
- *
- * The failure mode this exists to avoid: a squashed sphere with pinched ends is
- * a lozenge, and a wall of lozenges reads as bread rolls or ravioli, not cover.
- * A filled sandbag is a rounded BOX — flat where it is compressed against its
- * neighbours, square-ish shoulders, ears bulging at the four corners, a sewn
- * seam ridge over the top and a tied, folded neck at one end.
- *
- * So the base shape is an Lp-ball (`box` 2 = sphere, 4 = nearly a brick) rather
- * than an ellipsoid, and each of the three variants has a different silhouette:
- *   0  plump, evenly filled, seam across the crown
- *   1  slumped: one end fat, the middle sagging, top dished
- *   2  half-empty: a flat folded end and a deep crease across the waist
- *
- * w/h/d are the FULL dimensions of the finished bag, in metres — a filled
- * sandbag is about 0.5 x 0.17 x 0.3, and getting that wrong makes every piece
- * of cover in the level read at the wrong scale.
- */
-export function sackGeometry(
-  rng: Rng,
-  w = 0.5,
-  h = 0.17,
-  d = 0.3,
-  opts: { variant?: number; box?: number; lump?: number } = {}
-): THREE.SphereGeometry {
-  const { variant = 0, box = 3.1, lump = 1 } = opts;
-  const g = new THREE.SphereGeometry(0.5, 20, 12);
-  const pa = g.getAttribute('position');
-  const seed = rng.float() * 50;
-  for (let i = 0; i < pa.count; i++) {
-    _v0.fromBufferAttribute(pa, i);
-    // unit direction -> Lp ball: the boxy silhouette of a filled bag
-    let ux = _v0.x * 2;
-    let uy = _v0.y * 2;
-    let uz = _v0.z * 2;
-    const p = box;
-    const q = Math.abs(ux) ** p + Math.abs(uy) ** p + Math.abs(uz) ** p;
-    const f = q > 1e-6 ? 1 / q ** (1 / p) : 1;
-    ux *= f;
-    uy *= f;
-    uz *= f;
-    // the top of a bag under load is flatter than the bottom
-    const flat = uy > 0 ? 1 - uy * uy * 0.2 : 1;
-    const n = fbm3(ux * 3.4 + seed, uy * 3.4 + seed, uz * 3.4 + seed, 3) - 0.5;
-    const n2 = fbm3(ux * 9 + seed * 2, uy * 8 + seed, uz * 9 + seed * 3, 2) - 0.5;
-    let x = ux * w * 0.5 * (1 + n * 0.09 * lump);
-    let z = uz * d * 0.5 * flat * (1 + n * 0.26 * lump + n2 * 0.11 * lump);
-    let y = uy * h * 0.5 * (1 + n * 0.24 * lump + n2 * 0.1 * lump);
-    const t = x / (w * 0.5); // -1..1 along the bag
-    // Tied, folded ends. A bag is gathered and FLATTENED at the seams, not
-    // pinched to a point: pinched ends are what make a stack read as ravioli.
-    const neck = Math.max(0, Math.abs(t) - 0.7) / 0.3;
-    z *= 1 - neck * neck * 0.3;
-    y *= 1 - neck * neck * 0.55;
-    // the sewn end seam stands out as a small flat lip
-    if (neck > 0.55) y += Math.sign(uy) * h * 0.02 * (neck - 0.55) * 2;
-    // the sewn seam runs the length of the crown on every bag
-    if (uy > 0.15) y += h * 0.05 * Math.exp(-((z / (d * 0.42)) ** 2) * 6) * (1 - neck * 0.8);
-    if (variant === 0) {
-      z *= 1 + 0.06 * Math.cos(t * 2.6);
-    } else if (variant === 1) {
-      // slumped: fat at -x, sagging waist, dished top
-      x += w * 0.04 * t;
-      const fatter = 1 + 0.13 * (0.5 - t);
-      z *= fatter;
-      y *= fatter * (1 - 0.16 * Math.exp(-((t / 0.32) ** 2)));
-      if (uy > 0.3) y -= h * 0.05 * Math.exp(-((t / 0.45) ** 2));
-    } else {
-      // half-empty: crease across the waist, flat folded end at +x
-      const crease = Math.exp(-(((t - 0.1) / 0.16) ** 2));
-      z *= 1 - crease * 0.2;
-      y *= 1 - crease * 0.26;
-      if (t > 0.5) {
-        y *= 1 - (t - 0.5) * 0.5;
-        z *= 1 + (t - 0.5) * 0.22;
-      }
-    }
-    pa.setXYZ(i, x, y, z);
-  }
-  g.computeVertexNormals();
-  g.computeBoundingBox();
-  return g;
-}
-
 /** Straight tube along +Y, capped. Pipes, poles, rebar, palm trunks. */
 export function tubeY(
   radius: number,
@@ -1302,24 +1217,4 @@ export function tubeY(
   g.translate(0, height / 2, 0);
   g.computeBoundingBox();
   return g;
-}
-
-/** Bend a geometry's vertices around Y so long thin objects aren't perfect. */
-export function warpGeometry(
-  geo: THREE.BufferGeometry,
-  amp = 0.02,
-  freq = 1.1,
-  seed = 0
-): THREE.BufferGeometry {
-  const pa = geo.getAttribute('position');
-  for (let i = 0; i < pa.count; i++) {
-    _v0.fromBufferAttribute(pa, i);
-    const t =
-      fbm3(_v0.x * freq + seed, _v0.y * freq + seed * 1.7, _v0.z * freq + seed * 2.3, 2) - 0.5;
-    const t2 = fbm3(_v0.z * freq + seed * 3.1, _v0.y * freq, _v0.x * freq, 2) - 0.5;
-    pa.setXYZ(i, _v0.x + t * amp, _v0.y + t2 * amp * 0.5, _v0.z + t2 * amp);
-  }
-  geo.computeVertexNormals();
-  geo.computeBoundingBox();
-  return geo;
 }

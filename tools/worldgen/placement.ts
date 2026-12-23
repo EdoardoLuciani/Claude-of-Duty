@@ -120,7 +120,6 @@ const DOORWAY_CLUTTER = new Set([
   'sandbag_b',
   'sandbag_c',
   'shrub',
-  'shrub_leaves',
   'slab_shard',
   'stool',
   'tray',

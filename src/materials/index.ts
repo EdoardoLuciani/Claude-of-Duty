@@ -20,9 +20,6 @@ import { isGeneratedSurface, SURFACES_TSL } from './surfaces-index-tsl.ts';
  * ORM and normal render targets on first request.
  */
 interface MaterialTextureSet {
-  name: string;
-  size: number;
-  worldSize: number;
   albedo: Texture;
   normal: Texture;
   orm: Texture;
@@ -59,6 +56,8 @@ export class MaterialSystemNode {
   static readonly deps: SystemId[] = ['render'];
 
   _sets: Map<string, MaterialTextureSet> = new Map();
+  /** Loaded texture sets that `get` serves by name ahead of the procedural library. */
+  private readonly _loaded: Map<string, MaterialTextureSet> = new Map();
   _materials: Map<string, MeshStandardNodeMaterial> = new Map();
   _targets: Array<{ dispose(): void }> = [];
   _shared: MaterialSharedData | null = null;
@@ -139,17 +138,21 @@ export class MaterialSystemNode {
       this._targets.push(target);
     }
     return {
-      name: key,
-      size: bake.size,
-      worldSize: bake.worldSize,
       albedo: targets.albedo.texture,
       normal: targets.normal.texture,
       orm: targets.orm.texture,
     };
   }
 
+  /** Serve a loaded texture set under `name`. The material system owns its textures from here on. */
+  addTextureSet(name: string, set: MaterialTextureSet): void {
+    for (const map of [set.albedo, set.normal, set.orm]) map.anisotropy = this._anisotropy;
+    this._loaded.set(name, set);
+  }
+
   get(name: string, opts: MaterialOptions = {}): MeshStandardNodeMaterial {
-    const key = this._resolve(name);
+    const loaded = this._loaded.get(name);
+    const key = loaded ? name : this._resolve(name);
     const matKey =
       key +
       '|' +
@@ -158,22 +161,28 @@ export class MaterialSystemNode {
         .map(([k, value]): string => `${k}=${JSON.stringify(value)}`)
         .join(',');
     return this._materials.getOrInsertComputed(matKey, (name): MeshStandardNodeMaterial =>
-      this.#createMaterial(key, name, opts)
+      loaded
+        ? this.#createMaterial(loaded, undefined, name, opts)
+        : this.#createMaterial(
+            this.getTextureSet(key, opts),
+            LIBRARY[this._resolve(key)],
+            name,
+            opts
+          )
     );
   }
 
   #createMaterial(
-    key: keyof typeof LIBRARY,
+    set: MaterialTextureSet,
+    def: (typeof LIBRARY)[keyof typeof LIBRARY] | undefined,
     matKey: string,
     opts: MaterialOptions
   ): MeshStandardNodeMaterial {
-    const def = LIBRARY[key];
-    if (def.three?.physical && opts.three?.physical === false)
-      throw new Error(`[materials] "${key}" requires its authored physical material`);
-    const set = this.getTextureSet(key, opts);
+    if (def?.three?.physical && opts.three?.physical === false)
+      throw new Error(`[materials] "${matKey}" requires its authored physical material`);
     const { bake, three, ...surface } = opts;
     const p: SurfaceParams = { ...DEFAULT_PARAMS };
-    applyDefinedPatch(p, def.mat);
+    applyDefinedPatch(p, def?.mat ?? {});
     applyDefinedPatch(p, surface);
     const layerCap =
       this.ctx.config.quality === 'low'
@@ -186,7 +195,7 @@ export class MaterialSystemNode {
     p.parallaxLayers = Math.min(p.parallaxLayers ?? 22, layerCap);
     const shared = this._shared;
     if (!shared) throw new Error('[materials] init before requesting materials');
-    const mat = createSurfaceNodeMaterial(set, p, shared, { ...def.three, ...three });
+    const mat = createSurfaceNodeMaterial(set, p, shared, { ...def?.three, ...three });
     mat.name = matKey;
     this._surfaces.set(mat, { params: p, set });
     return mat;
@@ -212,7 +221,10 @@ export class MaterialSystemNode {
   dispose(): void {
     for (const material of this._materials.values()) material.dispose();
     for (const target of this._targets) target.dispose();
+    for (const { albedo, normal, orm } of this._loaded.values())
+      for (const map of [albedo, normal, orm]) map.dispose();
     this._materials.clear();
+    this._loaded.clear();
     this._sets.clear();
     this._targets.length = 0;
     this._shared = null;

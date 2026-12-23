@@ -43,6 +43,15 @@ jobs:
           path: .cache/sky-transfer/*.trace
           key: sky-transfer-v1-restore
           restore-keys: sky-transfer-v1-
+      # The world and its tests build prop geometry from the Blender recipe.
+      - name: Restore prop geometry
+        id: props
+        uses: actions/cache@v6
+        with:
+          path: .cache/blender/world_props
+          key: world-props-v1-${{ hashFiles('tools/blender/world_props/*.py', '.github/actions/asset-tools/action.yml') }}
+      - uses: ./.github/actions/asset-tools
+        if: steps.props.outputs.cache-hit != 'true'
       - run: bun run verify
       - name: Save generated world
         if: github.ref != 'refs/heads/main' && steps.world.outputs.cache-hit != 'true'

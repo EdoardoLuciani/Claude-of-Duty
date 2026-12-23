@@ -16,6 +16,7 @@ try {
     'package.json',
     'src',
     'tools/worldgen',
+    'tools/blender/world_props',
     'tools/lib',
     'tools/export-world.ts',
   ])
@@ -39,7 +40,7 @@ try {
     clock[plane][0] += 0.01;
     assert.notEqual(trace(clock), before, `changed clock ${plane} invalidate the trace`);
   }
-  // Direct, `#worldgen` alias, transitive and URL-loaded worker inputs.
+  // Direct, `#worldgen` alias, transitive, URL-loaded worker and Blender recipe inputs.
   for (const file of [
     'src/core/config.ts',
     'tools/lib/export-glb.ts',
@@ -51,6 +52,7 @@ try {
     'tools/worldgen/transfer-cache.ts',
     'tools/worldgen/transfer-codec.ts',
     'tools/worldgen/transfer-worker.ts',
+    'tools/blender/world_props/mats.py',
   ]) {
     const before = worldSourceHash(directory),
       sky = skyHash(),

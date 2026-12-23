@@ -133,6 +133,7 @@ interface StandaloneBuild {
 const STANDALONE_BUILDS: Partial<Record<ModelId, StandaloneBuild>> = {
   intel_case: { tools: ['tools/blender/intel_case'] },
   ammo_pickup: { tools: ['tools/blender/ammo_pickup'] },
+  world_props: { tools: ['tools/blender/world_props'] },
   m67: { tools: ['tools/blender/m67'] },
   srd762ti: { tools: ['tools/blender/suppressor'] },
   suppressor9mm: { tools: ['tools/blender/suppressor9mm'] },

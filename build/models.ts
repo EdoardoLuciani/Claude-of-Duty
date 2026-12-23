@@ -70,6 +70,13 @@ export const MODEL_COOKS = {
     output: 'public/models/props/ammo-pickup.runtime.glb',
     flags: [],
   },
+  world_props: {
+    directory: '.cache/blender/props/world-props',
+    source: 'world-props.glb',
+    output: 'public/models/props/world-props.runtime.glb',
+    // ETC1S tints the grey concrete and metal; the relief and packed maps survive it.
+    flags: ['-tc', 'normal,attrib', '-tq', 'color', '1'],
+  },
   field_radio: {
     directory: '.cache/blender/props/field-radio',
     source: 'field-radio.glb',

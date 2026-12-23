@@ -5,14 +5,15 @@ import * as THREE from 'three';
 import { LEDGE_VAULT, LedgeProbe } from '../../src/player/mantle.ts';
 import { STANCE } from '../../src/player/tuning.ts';
 import { Assembler } from '../../tools/worldgen/builder.ts';
-import { placeBarrier } from '../../tools/worldgen/industrial-props.ts';
 import { buildCollision } from '../../tools/worldgen/pack.ts';
+import { registerProps } from '../../tools/worldgen/props.ts';
 import { physicsFor } from '../lib/nav240/fixtures.ts';
 
 const material = new THREE.MeshBasicMaterial();
 const assembly = new Assembler({ materials: { get: (): THREE.Material => material } });
-placeBarrier(assembly, 0, 0, 0);
-placeBarrier(assembly, 5, 0, 0, Math.PI / 2);
+registerProps(assembly);
+assembly.put('industrial_barrier', 0, 0, 0);
+assembly.put('industrial_barrier', 5, 0, 0, Math.PI / 2);
 const visual = new THREE.Group();
 const source = new THREE.Group();
 assembly.finalize(visual, source);

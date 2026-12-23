@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { Box3, InstancedMesh, Vector3 } from 'three';
+import { Box3, Vector3 } from 'three';
 
 import { DEFAULT_BINDINGS } from '../../src/core/bindings.ts';
 import { UNITS } from '../../src/core/config.ts';
@@ -36,7 +36,7 @@ assert(map);
 const models = new ModelSystem(map);
 await models.init();
 // Geometry must finish independently of the HUD image.
-const { meta, visual, collision, navBytes, minimapPng } = await models.worldPrefetch;
+const { meta, collision, navBytes, minimapPng } = await models.worldPrefetch;
 releaseMinimap.resolve();
 assert((await minimapPng).size > 0);
 assert.equal(navBytes, undefined);
@@ -49,16 +49,6 @@ assert.deepEqual(
     `models/world/training/${meta.assets.collision}`,
     `models/world/training/${meta.assets.minimap}`,
   ].sort()
-);
-
-assert(!visual.scene.getObjectByName('prop_training_tote_body'), 'dressing is visually batched');
-assert(
-  collision.scene.getObjectByName('collide_prop_training_tote_body') instanceof InstancedMesh,
-  'visual batching leaves the canonical prop collider instanced'
-);
-assert(
-  visual.scene.getObjectByName('prop_training_target_face') instanceof InstancedMesh,
-  'targets stay separately culled from the dressing batches'
 );
 
 const physics: PhysicsSystem = physicsFor(collision.scene);

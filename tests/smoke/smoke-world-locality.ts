@@ -10,8 +10,7 @@ import { facadeWall } from '#worldgen/kit';
 import { BUILDINGS } from '#worldgen/level/layout';
 import { fillMasks } from '#worldgen/util';
 
-import { isInstancedMesh, isMesh } from '../../src/core/three-guards.ts';
-import { installPropCulling } from '../../src/world/prop-culling.ts';
+import { mergeProps } from '../../src/world/prop-merge.ts';
 
 const box = new THREE.Box3();
 const identity = new THREE.Matrix4();
@@ -67,7 +66,7 @@ function emitted(): { pieces: Map<string, Piece>; w2Openings: BuildingInfo['faca
   assert(w2);
   assert.equal(unsupported.size, 0, 'baked balcony props keep a physical seat');
   for (const id of ['tyre', 'tyre_small']) {
-    const visual = A._protos.get(id)?.visualGeo;
+    const visual = A._protos.get(id)?.geo;
     assert(visual);
     visual.computeBoundingBox();
     assert(visual.boundingBox);
@@ -153,50 +152,28 @@ facadeWall(
   }
 );
 
-// Folded and instanced props keep the same geometry masks.
+// Runtime merging draws every kind of prop in a map cell once, transformed as it was placed.
 const material = new THREE.MeshStandardMaterial();
-const assembler = new Assembler({ materials: { get: (): THREE.Material => material } });
-const geometry = fillMasks(new THREE.BoxGeometry(), 0.25, 0.5, 0.75);
-assembler.addOnce('metal_blue', fillMasks(new THREE.BoxGeometry(), 0, 0, 0));
-assembler.proto('folded', { key: 'metal_blue', geo: geometry.clone(), batchVisual: true });
-assembler.proto('instanced', { key: 'metal_blue', geo: geometry });
-assembler.put('folded', 2, 0, 0);
-assembler.put('instanced', 4, 0, 0);
-const visual = new THREE.Group();
-const canonical = new THREE.Group();
-assembler.finalize(visual, canonical);
-const batch = visual.getObjectByName('world_metal_blue');
-const instance = visual.getObjectByName('prop_instanced');
-assert(visual.children.length === 2 && isMesh(batch));
-assert(isInstancedMesh(instance));
-const foldedMasks = batch.geometry.getAttribute('color');
-const instanceMasks = instance.geometry.getAttribute('color');
-assert.deepEqual(foldedMasks.array.slice(-instanceMasks.array.length), instanceMasks.array);
-const collider = canonical.getObjectByName('prop_folded');
-assert(isInstancedMesh(collider) && collider.count === 1);
-const transform = new THREE.Matrix4();
-collider.getMatrixAt(0, transform);
-assert.deepEqual(new THREE.Vector3().setFromMatrixPosition(transform).toArray(), [2, 0, 0]);
-assembler.dispose();
-
-// The street between props is empty; the scaled prop overhanging its cell isn't.
-const parent = new THREE.Group();
-parent.position.set(40, 0, -20);
-parent.rotation.y = Math.PI / 2;
-const props = new THREE.InstancedMesh(new THREE.BoxGeometry(2, 2, 2), material, 2);
-props.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, 0, -15));
-props.setMatrixAt(1, new THREE.Matrix4().makeScale(1, 1, 3).setPosition(0, 0, 15));
-parent.add(props);
-parent.updateMatrixWorld();
-const streetSlice = (x: number): THREE.Frustum =>
-  new THREE.Frustum().setFromProjectionMatrix(
-    new THREE.Matrix4().makeOrthographic(x - 0.1, x + 0.1, 2, -2, 1, 30)
-  );
-assert(props.intersectsFrustum(streetSlice(40)), 'batch sphere spans the street');
-installPropCulling(props);
-assert(!props.intersectsFrustum(streetSlice(40)), 'empty street does not submit a draw');
-assert(props.intersectsFrustum(streetSlice(25)), 'first prop remains visible');
-assert(props.intersectsFrustum(streetSlice(57.5)), 'rotated, scaled overhang remains visible');
-props.geometry.dispose();
-props.dispose();
+const geometry = fillMasks(new THREE.BoxGeometry(2, 2, 2), 0.25, 0.5, 0.75);
+const placed = (castShadow: boolean, ...matrices: THREE.Matrix4[]): THREE.InstancedMesh => {
+  const prop = new THREE.InstancedMesh(geometry, material, matrices.length);
+  for (const [i, matrix] of matrices.entries()) prop.setMatrixAt(i, matrix);
+  Object.assign(prop.userData, { palette: 'prop', castShadow });
+  return prop;
+};
+const turned = new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(5, 1, 5);
+const merged = mergeProps([
+  placed(true, turned, new THREE.Matrix4().makeTranslation(500, 1, 5)),
+  placed(true, new THREE.Matrix4().makeScale(1, 1, 3).setPosition(9, 1, 9)),
+  placed(false, turned),
+]);
+assert.equal(merged.length, 3, 'a draw per map cell, with shadowless clutter apart');
+const [cell, far] = merged;
+assert.deepEqual(cell.geometry.boundingBox!.min.toArray(), [4, 0, 4]);
+assert.deepEqual(cell.geometry.boundingBox!.max.toArray(), [10, 2, 12]);
+assert.equal(far.geometry.getIndex()!.count, geometry.getIndex()!.count);
+const masks = geometry.getAttribute('color').array;
+assert.deepEqual(cell.geometry.getAttribute('color').array.slice(masks.length), masks);
+const facing = new THREE.Vector3().fromBufferAttribute(cell.geometry.getAttribute('normal'), 0);
+assert(facing.distanceTo(new THREE.Vector3(0, 0, -1)) < 1e-3, 'normals turn with the prop');
 material.dispose();

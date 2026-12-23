@@ -1,0 +1,52 @@
+name: Asset toolchain
+description: Put the pinned Blender and gltfpack on PATH, cached between runs
+outputs:
+  versions:
+    description: Tool versions, for the keys of caches holding what they built
+    value: ${{ steps.versions.outputs.key }}
+runs:
+  using: composite
+  steps:
+    - name: Pin versions
+      id: versions
+      shell: bash
+      run: |
+        BLENDER_VERSION=5.3.1
+        GLTFPACK_VERSION=1.3
+        {
+          echo "BLENDER_VERSION=$BLENDER_VERSION"
+          echo "GLTFPACK_VERSION=$GLTFPACK_VERSION"
+        } >> "$GITHUB_ENV"
+        echo "key=blender$BLENDER_VERSION-gltfpack$GLTFPACK_VERSION" >> "$GITHUB_OUTPUT"
+    - name: Cache asset toolchain
+      uses: actions/cache@v6
+      id: toolchain
+      with:
+        path: ${{ runner.temp }}/asset-tools
+        key: asset-tools-v1-ubuntu24-${{ runner.arch }}-${{ steps.versions.outputs.key }}
+    - name: Install Blender and gltfpack
+      if: steps.toolchain.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        cd "$RUNNER_TEMP"
+        blender_archive="blender-${BLENDER_VERSION}-linux-x64.tar.xz"
+        blender_path="release/Blender${BLENDER_VERSION%.*}/$blender_archive"
+        echo "Downloading Blender from download.blender.org"
+        if ! curl -fsSL --retry 3 -o "$blender_archive" "https://download.blender.org/$blender_path"; then
+          echo "Retrying Blender from the Clarkson University mirror"
+          curl -fsSL --retry 3 -o "$blender_archive" "https://mirror.clarkson.edu/blender/$blender_path"
+        fi
+        echo "Downloading gltfpack from GitHub Releases"
+        curl -fsSL --retry 3 -o gltfpack-ubuntu.zip "https://github.com/zeux/meshoptimizer/releases/download/v${GLTFPACK_VERSION}/gltfpack-ubuntu.zip"
+        printf '%s  %s\n' \
+          32949925325bb85ee4273ea4c05841aa7abad81c5549c1543409f6824bc182fe "$blender_archive" \
+          0666d9dc40d60fe5b9a45f3fc24f8e6ca87112974bd5de9ca57152aa13d06017 gltfpack-ubuntu.zip \
+          | sha256sum --check
+        mkdir -p asset-tools
+        tar -xJf "$blender_archive" -C asset-tools
+        unzip -q gltfpack-ubuntu.zip -d asset-tools
+    - name: Set asset tool paths
+      shell: bash
+      run: |
+        printf '%s\n' "$RUNNER_TEMP/asset-tools/blender-${BLENDER_VERSION}-linux-x64" \
+          "$RUNNER_TEMP/asset-tools" >> "$GITHUB_PATH"

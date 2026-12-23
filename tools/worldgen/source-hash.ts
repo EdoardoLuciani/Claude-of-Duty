@@ -1,10 +1,14 @@
 import { resolve } from 'node:path';
 
 import { hashFiles, sourceClosure } from '../lib/source-hash.ts';
+import { propRecipeFiles } from './prop-meshes.ts';
 
-/** Every first-party module the world exporter executes, including workers. */
+/** Every first-party module the world exporter executes, including workers and prop recipes. */
 export function worldSourceHash(root: string): string {
-  return hashFiles(root, sourceClosure(root, ['tools/export-world.ts']));
+  return hashFiles(root, [
+    ...sourceClosure(root, ['tools/export-world.ts']),
+    ...propRecipeFiles(root),
+  ]);
 }
 
 // CI keys the world cache on this: `bun tools/worldgen/source-hash.ts`.
