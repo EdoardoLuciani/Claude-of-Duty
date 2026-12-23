@@ -172,6 +172,8 @@ function makeHarness(): WeaponHarness {
     },
   });
   for (const id of WEAPON_IDS) wp.states.set(id, wp._makeState(id));
+  wp.owned = new Set(['rifle', 'pistol']);
+  wp.activeId = 'rifle';
   const frame = ({ down = [], up = [], wheel = 0, dt = 1 / 60 }: FrameOptions = {}): void => {
     for (const code of down) {
       if (code.startsWith('Mouse'))
@@ -219,8 +221,8 @@ for (const [primary, first, second] of [
   assert.equal(weaponState(wp, first).reserve, 0, 'refill ignores unowned weapons');
   assert.equal(wp.ammoFraction(), 1);
   wp.resetForNewGame();
-  assert.deepEqual(wp.weaponIds, ['rifle', 'pistol']);
-  assert.equal(wp.activeId, 'rifle');
+  assert.deepEqual(wp.weaponIds, ['pistol']);
+  assert.equal(wp.activeId, 'pistol');
 }
 // Persistent magazines transfer once at the seating beat and stay with their weapon.
 {
@@ -334,6 +336,8 @@ for (const [primary, first, second] of [
     (): void => wp.resetForNewGame(),
   ]) {
     wp.resetForNewGame();
+    wp.owned = new Set(['rifle', 'pistol']);
+    wp.activeId = 'rifle';
     assert(wp.setAttachments('rifle', { ...config, optic: 'railway' }));
     assert(wp.state.laserEnabled);
     assert(!irons.visible, 'a mounted optic replaces the removable irons');
@@ -345,6 +349,8 @@ for (const [primary, first, second] of [
     assert(irons.visible, 'the mounted build is reset, not only the stored config');
   }
 
+  wp.owned = new Set(['rifle', 'pistol']);
+  wp.activeId = 'rifle';
   wp.viewmodel.stopClip();
   wp.viewmodel.active = rifle;
   wp._flashlight = new WeaponFlashlight(new THREE.Scene(), 512);
@@ -865,8 +871,8 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   assert.equal(weaponState(wp, 'lmg').mode, 'semi');
   assert.equal(weaponState(wp, 'lmg').modeIndex, 1);
   wp.resetForNewGame();
-  assert.equal(wp.activeId, 'rifle');
-  assert.equal(wp.getHudState().mode, 'auto', 'a new run starts on the authored first mode');
+  assert.equal(wp.activeId, 'pistol');
+  assert.equal(wp.getHudState().mode, 'semi', 'a new run starts on the authored first mode');
   assert.equal(wp._triggerLatched, false, 'restart clears the dirty latch');
   assert.equal(wp._burstLeft, 0);
   assert.equal(weaponState(wp, 'lmg').mode, 'auto', 'restart resets the inactive selector');
@@ -886,6 +892,8 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   assert(wp._burstLeft > 0, 'restart precondition: a partial burst is queued');
   wp.resetForNewGame();
   assert.equal(wp._burstLeft, 0, 'restart clears the dirty burst queue');
+  wp.owned = new Set(['rifle', 'pistol']);
+  wp.activeId = 'rifle';
   frame({ up: ['Mouse0'] });
   tap('KeyB');
   const before = shots.fired;
@@ -1052,6 +1060,7 @@ for (const gate of ['frozen', 'disabled']) {
       return true;
     },
   });
+  wp.addCarpetBombs(1);
   tap('KeyX', 'Enter');
   assert(wp.radioEquipped && strikes === 0, 'opening frame does not immediately send a request');
   tap('KeyX');
@@ -1464,6 +1473,8 @@ const INTERRUPTIONS: Array<
       on: (h): void => h.wp._setDeathDisabled(true),
       off: (h): void => {
         h.wp.resetForNewGame();
+        h.wp.owned = new Set(['rifle', 'pistol']);
+        h.wp.activeId = 'rifle';
         h.wp._setDeathDisabled(false);
         h.wp.state.mag = 1e6;
       },

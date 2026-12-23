@@ -16,7 +16,7 @@ import {
   SLOTS,
   type AttachmentConfig,
 } from '../weapons/attachment-rules.ts';
-import type { WeaponId } from '../weapons/defs.ts';
+import { WEAPON_DEFS, type WeaponId } from '../weapons/defs.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
 import { ATTACHMENT_CATALOG, ATTACHMENT_OFFERS } from './attachments.ts';
 
@@ -105,56 +105,50 @@ const CATALOG = [
   {
     id: 'pistol',
     label: 'P320 Full-Size',
-    cost: 400,
+    cost: 350,
     step: 1,
     max: 1,
-    slot: 'secondary',
     blurb: 'Semi-auto · 9×19',
   },
-  { id: 'smg', label: 'MPX-9', cost: 800, step: 1, max: 1, slot: 'secondary', blurb: 'SMG · 9×19' },
+  { id: 'smg', label: 'MPX-9', cost: 850, step: 1, max: 1, blurb: 'SMG · 9×19' },
   {
     id: 'shotgun',
     label: 'M-590',
-    cost: 1000,
+    cost: 550,
     step: 1,
     max: 1,
-    slot: 'secondary',
     blurb: 'Pump · 12g',
   },
   {
     id: 'rifle',
     label: 'M4A1',
-    cost: 900,
+    cost: 1150,
     step: 1,
     max: 1,
-    slot: 'primary',
     blurb: 'Carbine · 5.56',
   },
   {
     id: 'mcx',
     label: 'MCX VIRTUS',
-    cost: 1100,
+    cost: 650,
     step: 1,
     max: 1,
-    slot: 'primary',
     blurb: 'Carbine · .300 BLK',
   },
   {
     id: 'lmg',
     label: 'EVOLYS-7.62',
-    cost: 1200,
+    cost: 2400,
     step: 1,
     max: 1,
-    slot: 'primary',
     blurb: 'LMG · 7.62',
   },
   {
     id: 'sniper',
     label: 'AX-338',
-    cost: 1500,
+    cost: 1550,
     step: 1,
     max: 1,
-    slot: 'primary',
     blurb: 'Bolt · 8.6',
   },
   {
@@ -212,7 +206,7 @@ export class MarketSystem {
       step: c.step,
       unit: 'unit' in c ? c.unit : '',
       blurb: c.blurb,
-      slot: c.slot,
+      slot: 'slot' in c ? c.slot : WEAPON_DEFS[c.id].slot,
       level: 0,
       affordable: false,
       action: 'buy',

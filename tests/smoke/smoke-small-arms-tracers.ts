@@ -62,7 +62,7 @@ function makeRifle(seed: number): ArmedWeaponSystem {
   wp.rng = new Rng(seed);
   wp.stats = { tris: 0, drawCalls: 0, live: 0, fired: 0 };
   wp.viewmodel = vm;
-  wp.states.set('rifle', wp._makeState('rifle'));
+  wp.states.set('pistol', wp._makeState('pistol'));
   return wp;
 }
 

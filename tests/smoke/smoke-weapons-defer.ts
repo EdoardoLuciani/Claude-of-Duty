@@ -10,6 +10,8 @@ import { fixture } from '../lib/fixture.ts';
 
 function makeWp(): WeaponSystem {
   const wp = new WeaponSystem();
+  wp.owned = new Set(['rifle', 'pistol']);
+  wp.activeId = 'rifle';
   const weapons = new Map<import('../../src/weapons/defs.ts').WeaponId, WeaponEntry>([
     ['rifle', fixture<WeaponEntry>({ id: 'rifle' })],
     ['pistol', fixture<WeaponEntry>({ id: 'pistol' })],

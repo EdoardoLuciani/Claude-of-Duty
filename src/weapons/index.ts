@@ -38,8 +38,6 @@ import { ProjectileSim } from './ballistics.ts';
 import {
   WEAPON_DEFS,
   WEAPON_IDS,
-  PRIMARY_IDS,
-  SECONDARY_IDS,
   SWAY_MODS,
   RECOIL,
   STANCE_BRACE,
@@ -61,7 +59,10 @@ import type { ViewModel } from './viewmodel.ts';
 
 const GRENADES_PER_LIFE = 2;
 const GRENADES_MAX = 6; // bought at the market, +1 per pack
-const SLOT_IDS = [...PRIMARY_IDS, ...SECONDARY_IDS];
+const SLOT_IDS = [
+  ...WEAPON_IDS.filter((id): boolean => WEAPON_DEFS[id].slot === 'primary'),
+  ...WEAPON_IDS.filter((id): boolean => WEAPON_DEFS[id].slot === 'secondary'),
+];
 const STARTING_SPARES = 2;
 const MAX_SPARES = 4;
 const byFullest = (a: number, b: number): number => b - a;
@@ -69,8 +70,8 @@ const byFullest = (a: number, b: number): number => b - a;
  *  dt to 0.1 s, which needs at most two 1100 rpm rounds; due rounds beyond the
  *  bound are dropped rather than banked into later frames. */
 const MAX_SHOTS_PER_FRAME = 3;
-/** Carpet-bomb strikes: one per life, up to 3 with market purchases. */
-const CARPET_STRIKES_PER_LIFE = 1;
+/** Carpet-bomb strikes: bought at the market, up to 3 charges. */
+const CARPET_STRIKES_PER_LIFE = 0;
 const CARPET_STRIKES_MAX = 3;
 const GRENADE_SPEED = 15; // m/s — SHORT throw keeps roughly today's reach
 const GRENADE_LONG_SPEED = 30; // m/s — LONG throw, over double the reach
@@ -187,9 +188,9 @@ export class WeaponSystem {
   static readonly deps: SystemId[] = ['materials', 'physics', 'models'];
 
   states: Map<WeaponId, WeaponState> = new Map();
-  /** One primary plus one secondary; the pistol is the starting secondary. */
-  owned: Set<WeaponId> = new Set(['rifle', 'pistol']);
-  activeId: WeaponId = 'rifle';
+  /** One primary plus one secondary; the player starts with the pistol only. */
+  owned: Set<WeaponId> = new Set(['pistol']);
+  activeId: WeaponId = 'pistol';
   debugMode: string | null = null;
   disabled: boolean = false;
   _fireTimer: number = 0;
@@ -496,9 +497,10 @@ export class WeaponSystem {
     if (this.owns(id)) return this.setAttachments(id, config);
     if (!this._configureAttachments(id, config)) return false;
     const state = this._requireState(id);
-    const primary: readonly WeaponId[] = PRIMARY_IDS;
-    for (const weapon of primary.includes(id) ? PRIMARY_IDS : SECONDARY_IDS)
-      if (weapon !== id && this.owned.delete(weapon)) this._resetAttachments(weapon);
+    const slot = WEAPON_DEFS[id].slot;
+    for (const weapon of WEAPON_IDS)
+      if (weapon !== id && WEAPON_DEFS[weapon].slot === slot && this.owned.delete(weapon))
+        this._resetAttachments(weapon);
     this.owned.add(id);
     this.resetWeaponAmmo(state);
     this.setWeaponImmediate(id);
@@ -875,8 +877,8 @@ export class WeaponSystem {
       this._releaseMagBody(p);
       p.until = 0;
     }
-    this.owned = new Set(['rifle', 'pistol']);
-    this.activeId = 'rifle';
+    this.owned = new Set(['pistol']);
+    this.activeId = 'pistol';
     this.player?.clearFireVibe();
     const vm = this._viewmodel;
     if (vm) {
@@ -1662,11 +1664,15 @@ export class WeaponSystem {
       if (input.actionPressed('fireMode')) this.cycleFireMode();
       if (input.actionPressed('inspect')) this.inspect();
       if (input.actionPressed('slot1')) {
-        const primary = PRIMARY_IDS.find((id): boolean => this.owned.has(id));
+        const primary = WEAPON_IDS.find(
+          (id): boolean => WEAPON_DEFS[id].slot === 'primary' && this.owned.has(id)
+        );
         if (primary) this.setWeapon(primary);
       }
       if (input.actionPressed('slot2')) {
-        const secondary = SECONDARY_IDS.find((id): boolean => this.owned.has(id));
+        const secondary = WEAPON_IDS.find(
+          (id): boolean => WEAPON_DEFS[id].slot === 'secondary' && this.owned.has(id)
+        );
         if (secondary) this.setWeapon(secondary);
       }
       if (input.wheel) this.nextWeapon();

@@ -9,8 +9,7 @@ import { FIT_MODELS } from './rail-slots.ts';
 
 export const WEAPON_IDS = ['rifle', 'smg', 'pistol', 'lmg', 'shotgun', 'sniper', 'mcx'] as const;
 export type WeaponId = (typeof WEAPON_IDS)[number];
-export const PRIMARY_IDS = ['rifle', 'lmg', 'sniper', 'mcx'] as const satisfies readonly WeaponId[];
-export const SECONDARY_IDS = ['pistol', 'smg', 'shotgun'] as const satisfies readonly WeaponId[];
+type WeaponSlot = 'primary' | 'secondary';
 export type WeaponMode = 'auto' | 'burst' | 'semi';
 export type WeaponClass = 'carbine' | 'smg' | 'pistol' | 'lmg' | 'shotgun' | 'sniper';
 type TuningVector = [number, number, number];
@@ -27,6 +26,7 @@ export function ammoPack(def: Pick<WeaponDef, 'class' | 'reloadStyle'>): AmmoPac
 export interface WeaponDef {
   id: WeaponId;
   label: string;
+  slot: WeaponSlot;
   class: WeaponClass;
   caliber: string;
   audio?: string;
@@ -120,6 +120,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
   mcx: {
     id: 'mcx',
     label: 'MCX VIRTUS',
+    slot: 'primary',
     class: 'carbine',
     caliber: '.300 BLK',
     audio: 'mcx',
@@ -159,6 +160,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
   rifle: {
     id: 'rifle',
     label: 'M4A1',
+    slot: 'primary',
     class: 'carbine',
     caliber: '5.56x45',
     /* --- fire control --- */
@@ -216,6 +218,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
   smg: {
     id: 'smg',
     label: 'SIG MPX',
+    slot: 'secondary',
     class: 'smg',
     audio: 'mpx',
     caliber: '9x19',
@@ -258,6 +261,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
   lmg: {
     id: 'lmg',
     label: 'EVOLYS-7.62',
+    slot: 'primary',
     class: 'lmg',
     caliber: '7.62x51',
     // Official EVOLYS 7.62 cyclic rate; selectable semi-auto for deliberate
@@ -309,6 +313,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
   pistol: {
     id: 'pistol',
     label: 'P320 Full-Size',
+    slot: 'secondary',
     class: 'pistol',
     audio: 'pistol',
     caliber: '9x19',
@@ -351,6 +356,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
   shotgun: {
     id: 'shotgun',
     label: 'M-590',
+    slot: 'secondary',
     class: 'shotgun',
     caliber: '12g',
     rpm: 120,
@@ -396,6 +402,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
   sniper: {
     id: 'sniper',
     label: 'AX-338',
+    slot: 'primary',
     class: 'sniper',
     caliber: '8.6x70',
     rpm: 48,
