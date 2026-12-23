@@ -13,9 +13,8 @@ const empty = {
   empty: true,
 };
 assert.deepEqual(weapons.ammo, empty, 'uninitialized inventory has a complete empty snapshot');
-const state = weapons._makeState('rifle');
-weapons.states.set('rifle', state);
-weapons.activeId = 'rifle';
+const state = weapons._makeState('pistol');
+weapons.states.set('pistol', state);
 for (const chambered of [false, true]) {
   for (const mag of [0, 3]) {
     state.mag = mag;
