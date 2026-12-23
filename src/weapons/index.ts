@@ -1802,7 +1802,7 @@ export class WeaponSystem {
     this._emitPendingShots(vm);
 
     this.player?.applyFireVibe(vm.anchor);
-    vm.applyScopeRecoil();
+    vm.applyScopeRecoil(dt);
     this._updateFlashlight(dt);
 
     // ---- deferred shell ejection ---------------------------------------

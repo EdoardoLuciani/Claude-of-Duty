@@ -7,8 +7,9 @@ on:
   pull_request:
 
 concurrency:
-  # One deploy per Pages branch alias at a time; manual runs never deploy.
-  group: pages-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.head_ref || github.ref_name }}
+  # One deploy per Pages branch alias at a time; manual runs never deploy. The event keeps a
+  # release PR's skipped run from cancelling the develop push build it relies on.
+  group: pages-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
@@ -17,10 +18,11 @@ permissions:
 
 jobs:
   build:
-    # Fork PRs get no secrets, so they cannot deploy a preview.
+    # Fork PRs get no secrets, so they cannot deploy a preview. The push to develop already
+    # builds, deploys and caches a release PR's head.
     if: >-
       github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+      (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref != 'develop')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment:

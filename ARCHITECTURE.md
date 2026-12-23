@@ -245,7 +245,7 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   and quadratic drag from air density, bullet `cd`, area and mass; shot pellets are lead
   spheres of the bore diameter. Attachments sit at each model's measured `MOUNT_*` offsets
   plus their `rail-slots.json` groove offsets. On top of mass, optics set how fast the sight
-  reshape recoil and hold leverage.
+  picture comes up, and devices and grips reshape recoil and hold leverage.
 - Recoil has no authored pattern. Each shot's conserved momentum (projectile plus vented
   powder gas at its exit speed) splits between linear shove and pitch torque by the hold's
   control (shaped by ADS, stance brace and airborne looseness); muzzle brakes counter pitch

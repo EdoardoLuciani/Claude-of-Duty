@@ -35,8 +35,8 @@ streetlights, muzzle flashes and whatever you light yourself.
 
 ## Two ways to play
 
-**Survival.** You start with a rifle, a sidearm and no credits. Waves get bigger, the clock
-keeps running, and death ends the run. How long can you hold?
+**Survival.** You start with a P320 pistol, two grenades and no credits. Waves get bigger, the
+clock keeps running, and death ends the run. How long can you hold?
 
 **Training Grounds.** A firing range with unlimited credits. Try any build on marked lanes,
 run the parkour circuit, practise throws in the grenade bay, and call strikes on the range.

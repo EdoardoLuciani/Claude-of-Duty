@@ -1536,9 +1536,6 @@ export class Viewmodel {
     mask.uAlpha.value = smootherstep(0.82, 0.97, ads);
     mask.uAspect.value = this.ctx.viewCamera.aspect;
     mask.uSniper.value = optic?.reticle === 'p4fl' ? 1 : 0;
-    // The reticle marks the scope's own axis, at its true angle: the gun is hidden, so
-    // project the mount's -Z through the world camera rather than the weapon framing.
-    this._projectScopeOffset(w);
     const reticle = this.reticleUniforms;
     reticle.uAlpha.value = smootherstep(0.88, 0.99, ads);
     reticle.uChevron.value = optic?.reticle === 'chevron' ? 1 : 0;
@@ -1546,28 +1543,16 @@ export class Viewmodel {
     reticle.uMradScale.value = sniperMradScale(this.ctx.camera.fov, this.ctx.camera.zoom);
   }
 
-  private _projectScopeOffset(w: WeaponEntry): void {
-    if (!this.scopeOverlay.visible || !w.mountedOptic) return;
-    const cam = this.ctx.camera;
-    const { mount } = w.mountedOptic;
-    mount.updateWorldMatrix(true, false);
-    _v.set(0, 0, -1)
-      .transformDirection(mount.matrixWorld)
-      .transformDirection(cam.matrixWorldInverse);
-    const z = Math.max(1e-3, -_v.z);
-    const p = cam.projectionMatrix.elements;
-    this.maskUniforms.uOffset.value.set((_v.x / z) * p[0], (_v.y / z) * p[5]);
-  }
-
   /** Rotate the zoomed world camera with scope recoil after `applyFireVibe`, so the
    * magnified view jumps with the bore and the scope aperture never slides off-screen.
-   * Gameplay pose resets on the next frame; `anchor` and `boreDir` stay untouched. */
-  applyScopeRecoil(): void {
+   * Gameplay pose resets on the next frame; `anchor` and `boreDir` stay untouched. Pausing
+   * (dt = 0) stops that reset, so the last live view is held rather than rotated again. */
+  applyScopeRecoil(dt: number): void {
     const w = this.active;
-    if (!this.scopeOverlay.visible || !w?.mountedOptic) return;
+    if (dt <= 0 || !this.scopeOverlay.visible || !w?.mountedOptic) return;
+    const cam = this.ctx.camera;
     const follow = smootherstep(0.82, 0.96, this._lastAds);
     if (follow > 1e-4 && this.recoilRot.lengthSq() > 1e-10) {
-      const cam = this.ctx.camera;
       _e.set(
         this.recoilRot.x * follow,
         this.recoilRot.y * follow,
@@ -1578,7 +1563,16 @@ export class Viewmodel {
       cam.quaternion.multiply(_q);
       cam.updateMatrixWorld();
     }
-    this._projectScopeOffset(w);
+    // The reticle marks the scope's own axis, at its true angle: the gun is hidden, so
+    // project the mount's -Z through the world camera rather than the weapon framing.
+    const { mount } = w.mountedOptic;
+    mount.updateWorldMatrix(true, false);
+    _v.set(0, 0, -1)
+      .transformDirection(mount.matrixWorld)
+      .transformDirection(cam.matrixWorldInverse);
+    const z = Math.max(1e-3, -_v.z);
+    const p = cam.projectionMatrix.elements;
+    this.maskUniforms.uOffset.value.set((_v.x / z) * p[0], (_v.y / z) * p[5]);
   }
 
   /** Copy the gameplay camera onto the viewmodel anchor and view camera. */
