@@ -80,7 +80,6 @@ export class MarketOverlay {
   inspection: MarketInspection;
   /** Attachment choices under the gun; shown while a build is open. */
   parts: HTMLElement;
-  buildPanel: HTMLElement;
   buildControls: BuildControl[] = [];
   stats: MarketStats;
   /** Stands in for the stats while a supply is selected. */
@@ -138,7 +137,7 @@ export class MarketOverlay {
       const clear = el('button', 'ow-market-skip', head, 'Clear impact marks');
       clear.type = 'button';
       clear.onclick = (): void =>
-        this.edit('clearImpactMarks', (): void => {
+        this.run('clearImpactMarks', (): void => {
           this.ctx.get('fx').clearDecals();
           this.setStatus('Impact marks cleared.');
         });
@@ -154,8 +153,8 @@ export class MarketOverlay {
     const catalog = el('div', 'ow-market-catalog', this.body);
     this.inspection = new MarketInspection(this.body, ctx.get('weapons'));
     this.parts = el('div', 'ow-market-parts', this.inspection.root);
-    this.buildPanel = el('section', 'ow-market-build', this.body);
-    this.buildPanel.setAttribute('aria-label', 'Details and price');
+    const buildPanel = el('section', 'ow-market-build', this.body);
+    buildPanel.setAttribute('aria-label', 'Details and price');
     for (const slot of SLOTS) {
       const name = slot === 'foregrip' ? 'Grip' : slot[0].toUpperCase() + slot.slice(1);
       const row = el('div', 'ow-market-build-slot', this.parts);
@@ -191,14 +190,14 @@ export class MarketOverlay {
         this._updateBuild();
       });
     // Only the stats scroll; the price and actions below them stay visible.
-    const details = el('div', 'ow-market-build-stats', this.buildPanel);
+    const details = el('div', 'ow-market-build-stats', buildPanel);
     this.stats = new MarketStats(details);
     const stock = el('dl', 'ow-market-details', details);
     el('dt', null, stock, 'Carried');
     const carried = el('dd', null, stock);
     el('dt', null, stock, 'After buying');
     this.stock = { root: stock, carried, after: el('dd', null, stock) };
-    const pay = el('div', 'ow-market-build-pay', this.buildPanel);
+    const pay = el('div', 'ow-market-build-pay', buildPanel);
     const total = el('div', 'ow-market-build-total', pay);
     el('span', null, total, 'Total');
     this.total = el('b', null, total, '0');
@@ -210,18 +209,7 @@ export class MarketOverlay {
     this.confirm.onclick = (): void =>
       this.edit('confirmBuild', (): void => {
         const id = this.inspection.activeId;
-        if (id && !isWeaponId(id)) {
-          this._buy(id);
-          return;
-        }
-        if (!this.market.confirmBuild()) {
-          this.setStatus('This build could not be equipped.');
-          this.ctx.peek('ui')?.sfx('market_deny', 0.75);
-          return;
-        }
-        this._pulse = 1;
-        this.ctx.peek('ui')?.sfx('market_buy', 0.9);
-        this._updateBuild();
+        if (id) this._buy(id);
       });
     this.reset = el('button', 'ow-market-build-reset', actions, 'Reset');
     this.reset.type = 'button';
@@ -471,8 +459,11 @@ export class MarketOverlay {
     });
   };
 
-  _buy(itemId: Parameters<MarketSystem['buy']>[0]): void {
-    if (!this.market.buy(itemId)) {
+  /** Buy one unit of a supply, or confirm the open build of a weapon. */
+  _buy(id: MarketItem['id']): void {
+    const weapon = isWeaponId(id);
+    if (!(weapon ? this.market.confirmBuild() : this.market.buy(id))) {
+      if (weapon) this.setStatus('This build could not be equipped.');
       this.ctx.peek('ui')?.sfx('market_deny', 0.75);
       return;
     }
@@ -497,9 +488,12 @@ export class MarketOverlay {
     setText(this.waveLabel, this.wave > 0 ? `Wave ${this.wave} cleared` : '');
 
     // The pending spend: a hovered or focused supply, else the selection.
-    const pending = this._hoverId ?? this._focusId ?? this.inspection.activeId;
-    let cost = s.build?.total ?? 0;
-    let affordable = s.build?.affordable ?? true;
+    const supplyToBuy = (id: string | null): MarketItem | undefined =>
+      s.items.find((it): boolean => it.id === id && !isWeaponId(it.id) && it.action === 'buy');
+    const pending =
+      supplyToBuy(this._hoverId ?? this._focusId) ?? supplyToBuy(this.inspection.activeId);
+    const cost = pending?.cost ?? s.build?.total ?? 0;
+    const affordable = pending?.affordable ?? s.build?.affordable ?? true;
     for (let i = 0; i < this.cards.length; i++) {
       const it = s.items.at(i);
       const { price, count, supply } = this.cards[i];
@@ -517,10 +511,6 @@ export class MarketOverlay {
         setClass(pips[p], 'on', p < Math.floor(it.level / it.step));
       setText(verb, it.action === 'max' ? 'Full' : 'Buy');
       btn.disabled = !it.affordable;
-      if (it.id === pending && it.action === 'buy') {
-        cost = it.cost;
-        affordable = it.affordable;
-      }
     }
     // The header previews the balance the pending spend leaves, or the shortfall.
     const left = s.credits - cost;

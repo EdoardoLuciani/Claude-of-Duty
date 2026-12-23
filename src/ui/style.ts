@@ -316,10 +316,10 @@ const CSS = `
 .ow-market-buy:hover:enabled { background:var(--accent); color:var(--accent-ink); }
 
 .ow-market-inspection { display:flex; flex-direction:column; }
-.ow-market-inspect-view { position:relative; flex:1; min-height:0; }
+/* The backdrop shows through the transparent 3D canvas, so models and artwork share it. */
+.ow-market-inspect-view { position:relative; flex:1; min-height:0; background:#10151b; }
 .ow-market-inspect-canvas, .ow-market-inspect-art { position:absolute; inset:0; display:block; }
-.ow-market-inspect-canvas { width:100%; height:100%; }
-.ow-market-inspect-canvas { touch-action:none; cursor:grab; }
+.ow-market-inspect-canvas { width:100%; height:100%; touch-action:none; cursor:grab; }
 .ow-market-inspect-canvas:active { cursor:grabbing; }
 .ow-market-inspect-art { width:min(70%, calc(480px * var(--k))); height:auto; margin:auto; }
 .ow-market-inspect-head { position:absolute; z-index:1; top:calc(var(--u) * 3); left:calc(var(--u) * 4); max-width:60%; color:var(--muted); pointer-events:none; }

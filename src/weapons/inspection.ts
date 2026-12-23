@@ -7,6 +7,7 @@ import {
   mountAttachments,
   releaseAttachmentMounts,
   releaseClonedMounts,
+  releaseInstance,
   type AttachmentAssets,
 } from './attachments.ts';
 import { createWeaponAnimation } from './authored-animation.ts';
@@ -42,14 +43,10 @@ export function createWeaponInspection(
   return {
     scene,
     dispose(): void {
-      scene.removeFromParent();
       releaseAttachmentMounts(mounted);
       // The authored animation owns its cloned skeletons (as it does in gameplay).
       animation.dispose();
-      scene.traverse((node): void => {
-        // Release renderer-side records, not the borrowed geometry/materials/maps.
-        node.dispose();
-      });
+      releaseInstance(scene);
     },
   };
 }

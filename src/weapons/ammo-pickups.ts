@@ -158,10 +158,6 @@ export class AmmoPickups {
     })();
   }
 
-  createCase(): THREE.Mesh {
-    return new THREE.Mesh(this.geometries.case, this.materials.case);
-  }
-
   // The boot hook borrows these same batches, warming the actual instanced
   // variants without creating a pickup, consuming RNG or allocating a second pool.
   _makeVisual(): THREE.Group {

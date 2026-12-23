@@ -2,15 +2,13 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import * as THREE from 'three/webgpu';
 
+import { hasOwn } from '../core/guards.ts';
 import { isMesh } from '../core/three-guards.ts';
 import { SLOTS, type AttachmentConfig } from '../weapons/attachment-rules.ts';
 import { isWeaponId } from '../weapons/defs.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
-import { hasArt, MARKET_ART, type MarketItemId } from './market-art.ts';
-import { el, setStyle, setText } from './util.ts';
-
-/** Shows through the transparent 3D canvas, so models and artwork share it. */
-const BACKDROP = '#10151b';
+import { MARKET_ART, type MarketItemId } from './market-art.ts';
+import { el, setText } from './util.ts';
 
 type InspectionModel = Awaited<ReturnType<WeaponSystem['createInspectionModel']>>;
 
@@ -50,7 +48,6 @@ export class MarketInspection {
     this.root = el('section', 'ow-market-inspection', parent);
     this.root.setAttribute('aria-label', 'Item inspection');
     const view = el('div', 'ow-market-inspect-view', this.root);
-    setStyle(view, 'background', BACKDROP);
     // Titles, status and 3D controls overlay the view so the item gets the whole space.
     const head = el('div', 'ow-market-inspect-head', view);
     this.title = el('h2', 'ow-market-inspect-title', head);
@@ -147,7 +144,7 @@ export class MarketInspection {
     this.failed = true;
     this.controls.enabled = false;
     // A late device-loss notification must not replace a working supply illustration.
-    if (this.activeId && hasArt(this.activeId)) return;
+    if (this.activeId && hasOwn(MARKET_ART, this.activeId)) return;
     ++this.revision;
     this.canvas.hidden = true;
     this.threeControls.hidden = true;
@@ -172,9 +169,10 @@ export class MarketInspection {
     this.clearImage();
     setText(this.title, label);
     this.canvas.hidden = true;
-    this.threeControls.hidden = hasArt(id);
-    this.controls.enabled = !hasArt(id) && !this.failed;
-    if (hasArt(id)) {
+    const illustrated = hasOwn(MARKET_ART, id);
+    this.threeControls.hidden = illustrated;
+    this.controls.enabled = !illustrated && !this.failed;
+    if (illustrated) {
       const art = MARKET_ART[id];
       const image = el('img', 'ow-market-inspect-art');
       this.image = image;
@@ -323,16 +321,8 @@ export class MarketInspection {
   }
 
   update(): void {
-    if (
-      !this.active ||
-      !this.activeId ||
-      hasArt(this.activeId) ||
-      !this.renderer ||
-      !this.model ||
-      this.disposed ||
-      this.failed
-    )
-      return;
+    // Artwork, hiding, failure and disposal all clear the model.
+    if (!this.renderer || !this.model) return;
     const width = Math.max(1, Math.round(this.canvas.clientWidth));
     const height = Math.max(1, Math.round(this.canvas.clientHeight));
     if (width !== this.width || height !== this.height) {

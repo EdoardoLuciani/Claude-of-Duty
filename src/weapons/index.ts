@@ -31,6 +31,7 @@ import {
   configureWeaponAttachments,
   hasAttachmentAssets,
   loadAttachments,
+  releaseInstance,
   slotVisuals,
   type AttachmentAssets,
 } from './attachments.ts';
@@ -483,23 +484,17 @@ export class WeaponSystem {
   createSupplyInspection(id: SupplyModelId): ReturnType<typeof createWeaponInspection> {
     const scene = new THREE.Group();
     if (id === 'grenade') scene.add(this.createGrenade());
-    else if (id === 'ammo') scene.add(this.pickups.createCase());
-    else {
+    else if (id === 'ammo') {
+      const { geometries, materials } = this.pickups;
+      scene.add(new THREE.Mesh(geometries.case, materials.case));
+    } else {
       const roll = this.viewmodel.bandageAsset;
       if (!roll) throw new Error('[weapons] bandage asset not ready');
       // New meshes: bandaging leaves the held roll shrunk and turned.
       for (const { geometry, material } of [roll.body, roll.cap])
         scene.add(new THREE.Mesh(geometry, material));
     }
-    return {
-      scene,
-      dispose(): void {
-        scene.removeFromParent();
-        scene.traverse((node): void => {
-          node.dispose();
-        });
-      },
-    };
+    return { scene, dispose: (): void => releaseInstance(scene) };
   }
 
   getAttachments(id: WeaponId): AttachmentConfig {

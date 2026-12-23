@@ -169,7 +169,8 @@ interface AttachmentMounts {
   slotGroups: Record<Slot, THREE.Group>;
 }
 
-function releaseAttachmentMount(group: THREE.Group): void {
+/** Release renderer-side records of an instance, not its borrowed geometry, materials or maps. */
+export function releaseInstance(group: THREE.Group): void {
   group.removeFromParent();
   group.traverse((node): void => node.dispose());
   group.clear();
@@ -177,14 +178,14 @@ function releaseAttachmentMount(group: THREE.Group): void {
 
 /** Release instance transforms only; geometry/finishes stay with the owned assets. */
 export function releaseAttachmentMounts(mounts: AttachmentMounts): void {
-  for (const slot of SLOTS) releaseAttachmentMount(mounts.slotGroups[slot]);
+  for (const slot of SLOTS) releaseInstance(mounts.slotGroups[slot]);
 }
 
 /** Release the mounts copied along with a configured weapon scene clone. */
 export function releaseClonedMounts(root: THREE.Object3D): void {
   for (const slot of SLOTS) {
     const group = root.getObjectByName(`${slot}_attachment`);
-    if (isGroup(group)) releaseAttachmentMount(group);
+    if (isGroup(group)) releaseInstance(group);
   }
 }
 
