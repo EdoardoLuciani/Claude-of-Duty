@@ -85,11 +85,12 @@ check(
 );
 check('bandage card advertises H hold-to-heal', item('bandage').blurb.includes('hold H'));
 check(
-  'spawn guns: M4 + pistol, other guns available to swap',
-  weapons.owns('rifle') &&
+  'spawn guns: pistol only, other guns available to buy',
+  !weapons.owns('rifle') &&
     weapons.owns('pistol') &&
     !weapons.owns('smg') &&
-    item('rifle').action === 'equipped' &&
+    item('rifle').action === 'buy' &&
+    item('pistol').action === 'equipped' &&
     item('smg').action === 'buy' &&
     item('lmg').action === 'buy' &&
     item('shotgun').action === 'buy' &&
@@ -153,8 +154,7 @@ market.credits = 99999;
 check('ammo is buyable below full', item('ammo').affordable && market.buy('ammo'));
 check(
   'refill tops reserves and disables itself',
-  weaponState('rifle').spares.length === 4 &&
-    weaponState('pistol').spares.length === 4 &&
+  weaponState('pistol').spares.length === 4 &&
     !item('ammo').affordable &&
     !market.buy('ammo') &&
     item('ammo').action === 'max'
@@ -197,17 +197,25 @@ check(
   market.buy('bandage') === false && market.credits === bandageCredits - 100
 );
 
-// ---- primary weapon purchases (LMG replaces the M4, and back) ------------
+// ---- primary weapon purchases (buy M4, swap to LMG, and back) ------------
 market.credits = 99999;
-check('spawn loadout: M4 owned, LMG not', weapons.owns('rifle') && !weapons.owns('lmg'));
+check('spawn loadout: no primary owned', !weapons.owns('rifle') && !weapons.owns('lmg'));
+check('M4 buyable at spawn', item('rifle').affordable && item('rifle').action === 'buy');
+check(
+  'buy M4 equips it and deducts 1150',
+  buyGun('rifle') && weapons.owns('rifle') && market.credits === 99999 - 1150
+);
 check('LMG buyable while M4 equipped', item('lmg').affordable && item('lmg').action === 'buy');
 check(
   'M4 not buyable while equipped',
   item('rifle').affordable === false && item('rifle').action === 'equipped'
 );
 check(
-  'buy LMG replaces M4 and deducts 1200',
-  buyGun('lmg') && weapons.owns('lmg') && !weapons.owns('rifle') && market.credits === 99999 - 1200
+  'buy LMG replaces M4 and deducts 2400',
+  buyGun('lmg') &&
+    weapons.owns('lmg') &&
+    !weapons.owns('rifle') &&
+    market.credits === 99999 - 1150 - 2400
 );
 check('cannot buy a weapon already equipped', !buyGun('lmg') && !item('lmg').affordable);
 check(
@@ -218,22 +226,19 @@ check('buy M4 replaces LMG', buyGun('rifle') && weapons.owns('rifle') && !weapon
 check('M4 purchase rejected when equipped again', !buyGun('rifle'));
 check('carpet is the last catalog row', market.getHudState().items.at(-1)?.id === 'carpet');
 check(
-  'buy AX-338 replaces M4 and deducts 1500',
+  'buy AX-338 replaces M4 and deducts 1550',
   buyGun('sniper') &&
     weapons.owns('sniper') &&
     !weapons.owns('rifle') &&
     !weapons.owns('lmg') &&
-    market.credits === 99999 - 1200 - 900 - 1500
+    market.credits === 99999 - 1150 - 2400 - 1150 - 1550
 );
 check('buy LMG replaces AX-338', buyGun('lmg') && weapons.owns('lmg') && !weapons.owns('sniper'));
 
 const beforeMCX = market.credits;
 check(
-  'buy MCX replaces LMG and deducts 1100',
-  buyGun('mcx') &&
-    weapons.owns('mcx') &&
-    !weapons.owns('lmg') &&
-    market.credits === beforeMCX - 1100
+  'buy MCX replaces LMG and deducts 650',
+  buyGun('mcx') && weapons.owns('mcx') && !weapons.owns('lmg') && market.credits === beforeMCX - 650
 );
 check(
   'MCX remains a separate primary, M4 still offered',
@@ -256,9 +261,9 @@ check(
   weapons.owns('pistol') && !weapons.owns('smg') && !weapons.owns('shotgun')
 );
 check(
-  'P320 offered as a 400-credit secondary',
+  'P320 offered as a 350-credit secondary',
   item('pistol').label === 'P320 Full-Size' &&
-    item('pistol').cost === 400 &&
+    item('pistol').cost === 350 &&
     item('pistol').slot === 'secondary'
 );
 const beforeOwnedPistol = market.credits;
@@ -272,22 +277,22 @@ check(
 check('MPX buyable while pistol equipped', item('smg').affordable && item('smg').action === 'buy');
 const beforeSmg = market.credits;
 check(
-  'buy MPX replaces pistol and deducts 800',
+  'buy MPX replaces pistol and deducts 850',
   buyGun('smg') &&
     weapons.owns('smg') &&
     !weapons.owns('pistol') &&
-    market.credits === beforeSmg - 800
+    market.credits === beforeSmg - 850
 );
 check('cannot rebuy the equipped MPX', !buyGun('smg'));
 check('shotgun buyable while MPX equipped', item('shotgun').affordable);
 const beforeShotgun = market.credits;
 check(
-  'buy shotgun replaces MPX and deducts 1000',
+  'buy shotgun replaces MPX and deducts 550',
   buyGun('shotgun') &&
     weapons.owns('shotgun') &&
     !weapons.owns('smg') &&
     !weapons.owns('pistol') &&
-    market.credits === beforeShotgun - 1000
+    market.credits === beforeShotgun - 550
 );
 check('cannot rebuy the shotgun', !buyGun('shotgun'));
 check('MPX becomes buyable with shotgun equipped', item('smg').affordable);
@@ -302,20 +307,20 @@ for (const previous of ['smg', 'shotgun'] as const) {
   pistol.mag = 0;
   pistol.chambered = false;
   pistol.spares.length = 0;
-  market.credits = 399;
+  market.credits = 349;
   check(
-    'P320 unaffordable below 400 without charging or swapping',
+    'P320 unaffordable below 350 without charging or swapping',
     item('pistol').action === 'buy' &&
       !item('pistol').affordable &&
       !buyGun('pistol') &&
-      market.credits === 399 &&
+      market.credits === 349 &&
       weapons.owns(previous) &&
       !weapons.owns('pistol')
   );
-  market.credits = 400;
-  check('P320 buyable at exactly 400', item('pistol').affordable);
+  market.credits = 350;
+  check('P320 buyable at exactly 350', item('pistol').affordable);
   check(
-    `buy P320 replaces ${previous}, preserves primary, and deducts 400`,
+    `buy P320 replaces ${previous}, preserves primary, and deducts 350`,
     buyGun('pistol') &&
       weapons.owns('pistol') &&
       !weapons.owns('smg') &&
@@ -334,23 +339,24 @@ for (const previous of ['smg', 'shotgun'] as const) {
   );
 }
 weapons.applyBuild('smg', BASE_ATTACHMENTS);
-market.credits = 400;
+market.credits = 350;
 market.closeShop();
 check(
   'pistol cannot be bought with the market closed',
-  !buyGun('pistol') && market.credits === 400
+  !buyGun('pistol') && market.credits === 350
 );
 market.openShop(2);
 
 // ---- carpet-bomb strike charges (radio request 1) ------------------------
 check('carpet sits in ordnance, last in the catalog', item('carpet').slot === 'strike');
-check('spawns with 1 strike, caps at 3', item('carpet').level === 1 && item('carpet').max === 3);
+check('spawns with 0 strikes, caps at 3', item('carpet').level === 0 && item('carpet').max === 3);
 market.credits = 99999;
 check('carpet strike buyable for 1500', item('carpet').affordable);
 check(
   'buy adds a charge and deducts 1500',
-  market.buy('carpet') && weapons.carpetBombs === 2 && market.credits === 99999 - 1500
+  market.buy('carpet') && weapons.carpetBombs === 1 && market.credits === 99999 - 1500
 );
+market.buy('carpet');
 market.buy('carpet');
 check('charges cap at 3', weapons.carpetBombs === 3);
 check('buy at cap rejected', market.buy('carpet') === false);
@@ -616,11 +622,11 @@ market.credits = 1350;
 assert(market.beginBuild('lmg') && market.setBuild(redDotLaser));
 const hudBuild = market.getHudState().build;
 assert(hudBuild);
-assert.equal(hudBuild.total, 1650, 'new gun includes its base price');
+assert.equal(hudBuild.total, 2850, 'new gun includes its base price');
 assert(!hudBuild.canConfirm && !market.confirmBuild());
 assert(weapons.owns('rifle') && !weapons.owns('lmg'));
 assert.equal(market.credits, 1350);
-market.credits = 1650;
+market.credits = 2850;
 assert.equal(market.getHudState().build, hudBuild, 'quote reuses its snapshot');
 assert(market.confirmBuild());
 assert.equal(market.credits, 0);
@@ -721,7 +727,7 @@ assert(market.confirmBuild());
 assert.equal(weapons.getAttachments('lmg'), BASE_ATTACHMENTS, 'swap discards the old build');
 assert(market.beginBuild('lmg'));
 assert.deepEqual(market.getHudState().build?.config, BASE_ATTACHMENTS, 'rebuy starts at base');
-assert.equal(market.getHudState().build?.total, 1200);
+assert.equal(market.getHudState().build?.total, 2400);
 assert(market.confirmBuild());
 assert.equal(weapons.getAttachments('rifle'), BASE_ATTACHMENTS);
 assert(market.beginBuild('rifle') && market.setBuild(redDotLaser));

@@ -209,6 +209,7 @@ const state = weapon._makeState('rifle');
 state.chambered = false;
 state.mag = 0;
 weapon.states.set('rifle', state);
+weapon.activeId = 'rifle';
 weapon.audio = new AudioSystem();
 weapon.audio.play = (...args): boolean => {
   dryCalls.push(args);

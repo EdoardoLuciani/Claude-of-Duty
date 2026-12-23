@@ -105,17 +105,17 @@ const CATALOG = [
   {
     id: 'pistol',
     label: 'P320 Full-Size',
-    cost: 400,
+    cost: 350,
     step: 1,
     max: 1,
     slot: 'secondary',
     blurb: 'Semi-auto · 9×19',
   },
-  { id: 'smg', label: 'MPX-9', cost: 800, step: 1, max: 1, slot: 'secondary', blurb: 'SMG · 9×19' },
+  { id: 'smg', label: 'MPX-9', cost: 850, step: 1, max: 1, slot: 'secondary', blurb: 'SMG · 9×19' },
   {
     id: 'shotgun',
     label: 'M-590',
-    cost: 1000,
+    cost: 550,
     step: 1,
     max: 1,
     slot: 'secondary',
@@ -124,7 +124,7 @@ const CATALOG = [
   {
     id: 'rifle',
     label: 'M4A1',
-    cost: 900,
+    cost: 1150,
     step: 1,
     max: 1,
     slot: 'primary',
@@ -133,7 +133,7 @@ const CATALOG = [
   {
     id: 'mcx',
     label: 'MCX VIRTUS',
-    cost: 1100,
+    cost: 650,
     step: 1,
     max: 1,
     slot: 'primary',
@@ -142,7 +142,7 @@ const CATALOG = [
   {
     id: 'lmg',
     label: 'EVOLYS-7.62',
-    cost: 1200,
+    cost: 2400,
     step: 1,
     max: 1,
     slot: 'primary',
@@ -151,7 +151,7 @@ const CATALOG = [
   {
     id: 'sniper',
     label: 'AX-338',
-    cost: 1500,
+    cost: 1550,
     step: 1,
     max: 1,
     slot: 'primary',

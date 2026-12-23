@@ -103,6 +103,8 @@ const vm = presentationViewmodel(wp.ctx, calls);
 wp.viewmodel = vm;
 wp.physics = physics;
 initializeWeaponStates(wp);
+wp.owned = new Set(['rifle', 'pistol']);
+wp.activeId = 'rifle';
 
 const step = (dt = 1 / 60): void => wp.update(dt, wp.ctx);
 const pressG = (): void => {
@@ -148,6 +150,8 @@ wp.setWeaponImmediate('rifle');
 pressDigit(2);
 assert.equal(wp._switchTo, 'shotgun', '2 follows the shotgun secondary');
 wp.resetForNewGame();
+wp.owned = new Set(['rifle', 'pistol']);
+wp.activeId = 'rifle';
 
 // ---- G equips, never throws or stows; the weapon key stows for free --------
 pressG();
@@ -487,7 +491,8 @@ wp.radioSys.callStrike = (): boolean => {
 // ---- X equips the radio; the weapon key stows it for free -----------------
 pressX();
 assert.equal(wp.radioEquipped, true, 'X equips the radio');
-assert.equal(wp.carpetBombs, 1, 'player spawns with 1 carpet-bomb charge');
+assert.equal(wp.carpetBombs, 0, 'player spawns with 0 carpet-bomb charges');
+wp.addCarpetBombs(1);
 assert(calls.includes('holdRadio'), 'viewmodel holds the radio');
 assert.equal(wp.tryFire(), false, 'tryFire is blocked while the radio is out');
 assert.equal(wp.reload(), false, 'reload is blocked while the radio is out');
@@ -576,8 +581,10 @@ assert.equal(strikeCalls, 2, 'no strike was attempted twice');
 
 // ---- restart stows either accessory and never launches a pending throw -----
 wp.resetForNewGame();
+wp.owned = new Set(['rifle', 'pistol']);
+wp.activeId = 'rifle';
 assert(!wp.radioEquipped, 'reset stows the radio');
-assert.equal(wp.carpetBombs, 1, 'reset restores the spawn charge');
+assert.equal(wp.carpetBombs, 0, 'reset restores 0 carpet-bomb charges');
 
 pressG();
 input.firePressed = true;
@@ -588,6 +595,8 @@ assert.equal(calls.at(-1), 'throw:long');
 wp._spawnGrenade(releaseOrigin, still, 0.05);
 const nBodies = bodies.length;
 wp.resetForNewGame();
+wp.owned = new Set(['rifle', 'pistol']);
+wp.activeId = 'rifle';
 wp._onClipEvent('grenade:release', 'grenadeThrow');
 assert(!wp.grenadeEquipped && wp.tryFire(), 'restart restores the weapon hand');
 assert.equal(bodies.length, nBodies, 'restart discards the throw without spawning it');

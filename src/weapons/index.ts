@@ -69,8 +69,8 @@ const byFullest = (a: number, b: number): number => b - a;
  *  dt to 0.1 s, which needs at most two 1100 rpm rounds; due rounds beyond the
  *  bound are dropped rather than banked into later frames. */
 const MAX_SHOTS_PER_FRAME = 3;
-/** Carpet-bomb strikes: one per life, up to 3 with market purchases. */
-const CARPET_STRIKES_PER_LIFE = 1;
+/** Carpet-bomb strikes: bought at the market, up to 3 charges. */
+const CARPET_STRIKES_PER_LIFE = 0;
 const CARPET_STRIKES_MAX = 3;
 const GRENADE_SPEED = 15; // m/s — SHORT throw keeps roughly today's reach
 const GRENADE_LONG_SPEED = 30; // m/s — LONG throw, over double the reach
@@ -187,9 +187,9 @@ export class WeaponSystem {
   static readonly deps: SystemId[] = ['materials', 'physics', 'models'];
 
   states: Map<WeaponId, WeaponState> = new Map();
-  /** One primary plus one secondary; the pistol is the starting secondary. */
-  owned: Set<WeaponId> = new Set(['rifle', 'pistol']);
-  activeId: WeaponId = 'rifle';
+  /** One primary plus one secondary; the player starts with the pistol only. */
+  owned: Set<WeaponId> = new Set(['pistol']);
+  activeId: WeaponId = 'pistol';
   debugMode: string | null = null;
   disabled: boolean = false;
   _fireTimer: number = 0;
@@ -875,8 +875,8 @@ export class WeaponSystem {
       this._releaseMagBody(p);
       p.until = 0;
     }
-    this.owned = new Set(['rifle', 'pistol']);
-    this.activeId = 'rifle';
+    this.owned = new Set(['pistol']);
+    this.activeId = 'pistol';
     this.player?.clearFireVibe();
     const vm = this._viewmodel;
     if (vm) {

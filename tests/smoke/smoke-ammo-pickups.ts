@@ -75,6 +75,7 @@ function harness(): AmmoHarness {
   const state = weapons._makeState('rifle');
   state.spares.length = 0;
   weapons.states.set('rifle', state);
+  weapons.activeId = 'rifle';
   const owner = {
     ctx,
     rng: new Rng(123),
