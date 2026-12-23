@@ -60,10 +60,7 @@ function basicControls(): HTMLElement {
   const list = el('p', 'start-controls');
   for (const [label, actions] of BASIC_CONTROLS) {
     const item = el('span');
-    item.append(
-      el('kbd', null, null, actions.map((action): string => bindingLabel(action)).join('')),
-      label
-    );
+    item.append(el('kbd', null, null, actions.map(bindingLabel).join('')), label);
     list.append(item);
   }
   return list;

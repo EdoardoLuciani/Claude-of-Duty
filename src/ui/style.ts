@@ -239,7 +239,7 @@ const CSS = `
   backdrop-filter: blur(calc(2px * var(--k))) saturate(.62);
   opacity:0; will-change:opacity,transform;
 }
-.ow-gameover-panel { width:min(calc(560px * var(--k)), calc(100% - 32px)); text-align:center; }
+.ow-gameover-panel { width:min(max(440px, calc(560px * var(--k))), calc(100% - 32px)); text-align:center; }
 .ow-gameover-eyebrow {
   font-size:max(11px, calc(10px * var(--k))); letter-spacing:.52em; color:var(--red);
   text-shadow:var(--sh-o1); margin-bottom:calc(var(--u) * 3);
@@ -291,7 +291,7 @@ const CSS = `
 .ow-market-build-slot { display:grid; grid-template-columns:5.5em minmax(0, 1fr); align-items:center; gap:max(6px, calc(var(--u) * 1.5)); margin:max(6px, calc(var(--u) * 1)) 0; font-size:max(11px, calc(9.5px * var(--k))); letter-spacing:.2em; color:var(--ink-2); }
 .ow-market-build-slot[hidden], .ow-market-chip[hidden] { display:none; }
 .ow-market-chips { display:flex; flex-wrap:wrap; gap:max(4px, calc(var(--u) * 1)); }
-.ow-market-chip { position:relative; flex:1 1 0; min-width:56px; min-height:32px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:calc(var(--u) * .1); padding:max(4px, calc(var(--u) * .6)) max(6px, calc(var(--u) * .5)); border:1px solid var(--hair-2); background:color-mix(in srgb, var(--ink) 3%, transparent); color:var(--ink); font-size:max(11px, calc(9px * var(--k))); letter-spacing:.08em; text-transform:uppercase; white-space:nowrap; cursor:pointer; }
+.ow-market-chip { position:relative; flex:1 1 0; min-width:max-content; min-height:32px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:calc(var(--u) * .1); padding:max(4px, calc(var(--u) * .6)) max(6px, calc(var(--u) * .5)); border:1px solid var(--hair-2); background:color-mix(in srgb, var(--ink) 3%, transparent); color:var(--ink); font-size:max(11px, calc(9px * var(--k))); letter-spacing:.08em; text-transform:uppercase; white-space:nowrap; cursor:pointer; }
 .ow-market-chip span { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
 .ow-market-chip b { font-family:var(--fm); font-weight:400; color:var(--ink-2); letter-spacing:.04em; }
 .ow-market-chip input { position:absolute; opacity:0; pointer-events:none; }
@@ -373,6 +373,7 @@ const CSS = `
 .ow-market-grid { display:grid; gap:calc(var(--u) * 1.6); grid-template-columns: repeat(4, 1fr); }
 @media (max-width:960px) {
   .ow-market-grid { grid-template-columns:repeat(2, 1fr); }
+  .ow-market-inspect-status { top:calc(var(--u) * 1.5 + 34px); } /* Clear the zoom buttons. */
 }
 .ow-market-card {
   position:relative; display:flex; flex-direction:column; align-items:stretch;

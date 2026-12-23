@@ -39,7 +39,7 @@ export class MouseCapture {
     engine.input.requestFullscreen();
   }
 
-  /** Explicitly proceed without pointer lock (e.g. iframe restrictions, cooldowns, touch). */
+  /** Explicitly proceed without pointer lock (e.g. iframe restrictions, cooldowns). */
   enterFallback(): void {
     if (this.disposed || this.engine.error || !this.engine.running) return;
     this.cancel();

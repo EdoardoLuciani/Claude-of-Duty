@@ -28,7 +28,6 @@ for (const action of Object.keys(DEFAULT_BINDINGS)) {
   if (!isActionId(action)) continue;
   for (const label of bindingLabels(action))
     assert.ok(labels.has(label), `${action}: missing ${label}`);
-  assert.ok(bindingLabel(action, 'gamepad').length > 0, `${action}: missing gamepad label`);
 }
 assert.ok(
   !labels.has('V') && !controls.some((control): boolean => /melee/i.test(control.description)),
@@ -199,8 +198,9 @@ input.pointerLockFallback = true;
 input._gameplayFocus = false;
 menu.show();
 menu.close();
-assert.deepEqual(lockRequests, [], 'fallback resume does not re-request pointer lock');
-assert.equal(input._gameplayFocus, true, 'fallback resume restores gameplay focus');
+assert.deepEqual(lockRequests, ['pointer', 'fullscreen'], 'fallback resume retries pointer lock');
+assert.equal(input._gameplayFocus, true, 'fallback resume keeps gameplay focus if denied');
+assert.equal(input.pointerLockFallback, true, 'only a granted lock ends fallback');
 input.pointerLockFallback = false;
 menu.dispose();
 assert('removed' in menu.root);

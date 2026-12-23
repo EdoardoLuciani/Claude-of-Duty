@@ -30,38 +30,7 @@ export const DEFAULT_BINDINGS = {
 } as const;
 
 export type ActionId = keyof typeof DEFAULT_BINDINGS;
-export type InputDevice = 'kbm' | 'gamepad';
 type PhysicalBinding = (typeof DEFAULT_BINDINGS)[ActionId][number];
-
-const GAMEPAD_LABELS: Readonly<Record<ActionId, readonly string[]>> = {
-  forward: ['LS ↑'],
-  back: ['LS ↓'],
-  left: ['LS ←'],
-  right: ['LS →'],
-  jump: ['A'],
-  crouch: ['B'],
-  prone: ['Hold B'],
-  sprint: ['LS'],
-  leanLeft: ['LB'],
-  leanRight: ['RB'],
-  fire: ['RT'],
-  ads: ['LT'],
-  reload: ['X'],
-  fireMode: ['D-Left'],
-  inspect: ['D-Right'],
-  slot1: ['Y'],
-  slot2: ['Y'],
-  use: ['X'],
-  flashlight: ['D-Up'],
-  laser: ['D-Down'],
-  heal: ['D-Up'],
-  grenade: ['RB'],
-  radio: ['View'],
-  radioUp: ['D-Up'],
-  radioDown: ['D-Down'],
-  radioSend: ['A'],
-  pause: ['Menu'],
-};
 
 const BINDING_LABELS: Readonly<Record<PhysicalBinding, string>> = {
   KeyW: 'W',
@@ -95,12 +64,11 @@ const BINDING_LABELS: Readonly<Record<PhysicalBinding, string>> = {
   Escape: 'Esc',
 };
 
-export function bindingLabels(action: ActionId, device: InputDevice = 'kbm'): readonly string[] {
-  if (device === 'gamepad') return GAMEPAD_LABELS[action];
+export function bindingLabels(action: ActionId): readonly string[] {
   return DEFAULT_BINDINGS[action].map((binding): string => BINDING_LABELS[binding]);
 }
 
 /** Includes every alias; single-binding actions also serve as prompt keycaps. */
-export function bindingLabel(action: ActionId, device: InputDevice = 'kbm'): string {
-  return bindingLabels(action, device).join(' / ');
+export function bindingLabel(action: ActionId): string {
+  return bindingLabels(action).join(' / ');
 }

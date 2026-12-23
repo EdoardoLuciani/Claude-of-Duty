@@ -6,7 +6,7 @@
  * the transition happened — read them in update(), not fixedUpdate().
  */
 
-import { DEFAULT_BINDINGS, type ActionId, type InputDevice } from './bindings.ts';
+import { DEFAULT_BINDINGS, type ActionId } from './bindings.ts';
 import { hasOwn } from './guards.ts';
 
 /** Gamepad stick dead zone, rescaled so output still spans 0..1. */
@@ -14,16 +14,11 @@ const stickDeadZone = (v: number): number =>
   Math.abs(v) < 0.16 ? 0 : (v - Math.sign(v) * 0.16) / 0.84;
 /** Look-stick response curve: fine aim near centre, fast flicks at the edge. */
 const lookCurve = (v: number): number => Math.sign(v) * Math.abs(v) ** 2.4;
-const clampAxis = (v: number): number => Math.max(-1, Math.min(1, v));
 
 const ACTION_BY_BINDING = new Map<string, ActionId>();
-const VIRTUAL_CODE = new Map<ActionId, string>();
 for (const name of Object.keys(DEFAULT_BINDINGS)) {
   if (!hasOwn(DEFAULT_BINDINGS, name)) continue;
   for (const code of DEFAULT_BINDINGS[name]) ACTION_BY_BINDING.set(code, name);
-  const virtual = `Virtual:${name}`;
-  VIRTUAL_CODE.set(name, virtual);
-  ACTION_BY_BINDING.set(virtual, name);
 }
 
 /**
@@ -84,12 +79,10 @@ export class Input {
   _ownsFullscreen = false;
   _detached = false;
   pointerLocked: boolean = false;
-  /** True when the player explicitly continued without pointer lock (e.g. iframe, cooldown, touch). */
+  /** True when the player explicitly continued without pointer lock (e.g. iframe, cooldown). */
   pointerLockFallback: boolean = false;
   /** True for the frame after a held pointer lock was lost; a denied request never sets it. */
   lockLost: boolean = false;
-  /** Most recently used input source; drives prompt glyphs without changing bindings. */
-  activeDevice: InputDevice = 'kbm';
   // Keyboard events can still drive movement when pointer lock is denied or
   // while the pointer-lock transition is in flight. Remember that the canvas
   // was clicked so browser shortcuts are suppressed for that active game
@@ -100,12 +93,6 @@ export class Input {
   frozen: boolean = false;
   gamepadIndex: number | null = null;
   stick: { moveX: number; moveY: number; lookX: number; lookY: number } = {
-    moveX: 0,
-    moveY: 0,
-    lookX: 0,
-    lookY: 0,
-  };
-  _virtualStick: { moveX: number; moveY: number; lookX: number; lookY: number } = {
     moveX: 0,
     moveY: 0,
     lookX: 0,
@@ -237,7 +224,6 @@ export class Input {
     } else if (!this._gameplayInputActive()) {
       return;
     }
-    this.activeDevice = 'kbm';
     if (e.repeat) return;
     this._queueTransition(e.code, true);
   }
@@ -258,7 +244,6 @@ export class Input {
       if (!this.pointerLocked) this._onBlur();
       return;
     }
-    this.activeDevice = 'kbm';
     this._gameplayFocus = true;
     // Only the game canvas re-locks the pointer: clicking DOM UI (menus, the
     // supply market) must not grab the cursor mid-interaction.
@@ -277,8 +262,7 @@ export class Input {
     const fallbackLook =
       this.pointerLockFallback && this._gameplayFocus && e.target === this.canvas;
     if (!this.pointerLocked && !fallbackLook) return;
-    if (e.movementX || e.movementY) this.activeDevice = 'kbm';
-    // movementX/Y is already relative and unaffected by cursor clamping.
+    // movementX/Y is already relative; without lock it stops where the cursor hits the screen edge.
     this._rawLook.x += e.movementX;
     this._rawLook.y += e.movementY;
   }
@@ -287,7 +271,6 @@ export class Input {
     // Native DOM scrolling never queues a weapon switch, even during resume.
     if (!this.enabled || this.frozen || !this._gameplayInputActive() || e.target !== this.canvas)
       return;
-    this.activeDevice = 'kbm';
     this._pendingWheel += Math.sign(e.deltaY);
   }
 
@@ -311,7 +294,6 @@ export class Input {
     this._pendingCodes.length = this._pendingStates.length = 0;
     if (pausePending) this._queueTransition(pause, true);
     for (const code of this.down) this._queueTransition(code, false);
-    this._zeroVirtualStick();
     this._pendingWheel = 0;
     this._rawLook.x = 0;
     this._rawLook.y = 0;
@@ -328,15 +310,6 @@ export class Input {
     this.wheel = this._pendingWheel = 0;
     this.lockLost = false;
     this.stick.moveX = this.stick.moveY = this.stick.lookX = this.stick.lookY = 0;
-    this._zeroVirtualStick();
-  }
-
-  _zeroVirtualStick(): void {
-    this._virtualStick.moveX =
-      this._virtualStick.moveY =
-      this._virtualStick.lookX =
-      this._virtualStick.lookY =
-        0;
   }
 
   _queueTransition(code: string, held: boolean): void {
@@ -344,49 +317,11 @@ export class Input {
     this._pendingStates.push(held);
   }
 
-  /** Inject an action transition from non-DOM sources (gamepad buttons, future touch UI, tests). */
-  setVirtualAction(action: ActionId, held: boolean, device: InputDevice = 'gamepad'): void {
-    if (!this.enabled || this.frozen) return;
-    if (held) this.activeDevice = device;
-    const code = VIRTUAL_CODE.get(action);
-    if (code) this._queueTransition(code, held);
-  }
-
-  /** Set virtual movement/look stick axes in -1..1. Merged after gamepad polling in beginFrame(). */
-  setVirtualStick(
-    moveX: number,
-    moveY: number,
-    lookX = 0,
-    lookY = 0,
-    device: InputDevice = 'gamepad'
-  ): void {
-    if (!this.enabled || this.frozen) return;
-    this._virtualStick.moveX = clampAxis(moveX);
-    this._virtualStick.moveY = clampAxis(moveY);
-    this._virtualStick.lookX = clampAxis(lookX);
-    this._virtualStick.lookY = clampAxis(lookY);
-    if (
-      this._virtualStick.moveX ||
-      this._virtualStick.moveY ||
-      this._virtualStick.lookX ||
-      this._virtualStick.lookY
-    )
-      this.activeDevice = device;
-  }
-
-  /** Accumulate relative look delta (same unscaled units as MouseEvent movementX/Y). */
-  addLookDelta(dx: number, dy: number, device: InputDevice = 'gamepad'): void {
-    if (!this.enabled || this.frozen) return;
-    if (dx || dy) this.activeDevice = device;
-    this._rawLook.x += dx;
-    this._rawLook.y += dy;
-  }
-
   beginFrame(): void {
     this._pressed.clear();
     this._released.clear();
-    this._started.clear();
 
+    this._started.clear();
     for (let i = 0; i < this._pendingCodes.length; i++) {
       const code = this._pendingCodes[i];
       if (this._pendingStates[i]) {
@@ -412,19 +347,6 @@ export class Input {
     this._pendingWheel = 0;
 
     this._pollGamepad();
-    if (!this.enabled) {
-      this._zeroVirtualStick();
-    } else if (
-      this._virtualStick.moveX ||
-      this._virtualStick.moveY ||
-      this._virtualStick.lookX ||
-      this._virtualStick.lookY
-    ) {
-      this.stick.moveX = clampAxis(this.stick.moveX + this._virtualStick.moveX);
-      this.stick.moveY = clampAxis(this.stick.moveY + this._virtualStick.moveY);
-      this.stick.lookX = clampAxis(this.stick.lookX + this._virtualStick.lookX);
-      this.stick.lookY = clampAxis(this.stick.lookY + this._virtualStick.lookY);
-    }
   }
 
   endFrame(): void {
@@ -449,13 +371,9 @@ export class Input {
     this.stick.moveY = stickDeadZone(pad.axes[1] ?? 0);
     this.stick.lookX = lookCurve(stickDeadZone(pad.axes[2] ?? 0));
     this.stick.lookY = lookCurve(stickDeadZone(pad.axes[3] ?? 0));
-    if (this.stick.moveX || this.stick.moveY || this.stick.lookX || this.stick.lookY)
-      this.activeDevice = 'gamepad';
   }
 
   _actionIn(name: ActionId, snapshot: ReadonlySet<string>): boolean {
-    const virtual = VIRTUAL_CODE.get(name);
-    if (virtual && snapshot.has(virtual)) return true;
     for (const code of DEFAULT_BINDINGS[name]) if (snapshot.has(code)) return true;
     return false;
   }

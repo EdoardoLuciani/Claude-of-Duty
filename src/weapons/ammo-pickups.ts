@@ -324,7 +324,7 @@ export class AmmoPickups {
     const replacedSpare = gain < state.def.magSize;
     this.ctx.peek('ui')?.setPrompt(
       {
-        key: bindingLabel('use', this.ctx.input.activeDevice),
+        key: bindingLabel('use'),
         text: 'Resupply ammunition',
         sub: replacedSpare ? 'Replace lowest spare · hold' : `+1 full ${pack} · hold`,
         progress: this._hold / HOLD_TIME,
