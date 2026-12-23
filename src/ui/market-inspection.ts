@@ -93,7 +93,7 @@ export class MarketInspection {
     this.canvas.addEventListener('pointerdown', (): void => this.canvas.focus(), {
       signal: this.abort.signal,
     });
-    this.scene.add(new THREE.HemisphereLight(0xb9d3ff, 0x3b3025, 2));
+    this.scene.add(new THREE.HemisphereLight(0xb9d3ff, 0x3b3025, 1.3));
     const key = new THREE.DirectionalLight(0xffe5c8, 4);
     key.position.set(2, 3, 4);
     const rim = new THREE.DirectionalLight(0x91b9ff, 3);
