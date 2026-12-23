@@ -102,7 +102,7 @@ export function initializePlayer(ctx: EngineContext): PlayerSystem {
   return player;
 }
 
-export type TestMotion = 'sprinting' | 'tacticalSprint' | 'sliding' | 'mantling' | 'airborne';
+export type TestMotion = 'sprinting' | 'sliding' | 'mantling' | 'airborne';
 export function setPlayerMotion(player: PlayerSystem, motion: TestMotion, active: boolean): void {
   if (motion === 'mantling') player.movement.mantleMotion.active = active;
   else if (motion === 'airborne') player.movement.grounded = !active;

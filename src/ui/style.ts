@@ -239,21 +239,21 @@ const CSS = `
   backdrop-filter: blur(calc(2px * var(--k))) saturate(.62);
   opacity:0; will-change:opacity,transform;
 }
-.ow-gameover-panel { width:calc(560px * var(--k)); text-align:center; }
+.ow-gameover-panel { width:min(max(440px, calc(560px * var(--k))), calc(100% - 32px)); text-align:center; }
 .ow-gameover-eyebrow {
-  font-size:calc(10px * var(--k)); letter-spacing:.52em; color:var(--red);
+  font-size:max(11px, calc(10px * var(--k))); letter-spacing:.52em; color:var(--red);
   text-shadow:var(--sh-o1); margin-bottom:calc(var(--u) * 3);
 }
 .ow-gameover-title {
-  font-family:var(--fd); font-size:calc(54px * var(--k)); font-weight:700;
+  font-family:var(--fd); font-size:max(32px, calc(54px * var(--k))); font-weight:700;
   letter-spacing:.16em; line-height:1; text-shadow:var(--sh-o2);
 }
 .ow-gameover-rule {
-  width:calc(260px * var(--k)); height:1px; margin:calc(var(--u) * 5) auto calc(var(--u) * 3);
+  width:min(calc(260px * var(--k)), 100%); height:1px; margin:calc(var(--u) * 5) auto calc(var(--u) * 3);
   background:linear-gradient(to right, transparent, rgba(255,63,49,.8), transparent);
 }
 .ow-gameover-sub {
-  font-size:calc(10px * var(--k)); letter-spacing:.3em; color:var(--ink-2);
+  font-size:max(11px, calc(10px * var(--k))); letter-spacing:.3em; color:var(--ink-2);
   margin-bottom:calc(var(--u) * 7); text-shadow:var(--sh);
 }
 

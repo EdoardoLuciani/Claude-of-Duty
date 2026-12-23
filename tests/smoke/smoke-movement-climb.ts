@@ -55,7 +55,6 @@ function snapshot(f: ClimbFixture): object {
     stance: m.stance,
     stanceWant: m.stanceWant,
     sprinting: m.sprinting,
-    tacticalSprint: m.tacticalSprint,
     sliding: m.sliding,
     jumpBuffer: m._jumpBuffer,
     height: f.character.height,

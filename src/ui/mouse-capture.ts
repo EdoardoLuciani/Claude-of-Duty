@@ -1,6 +1,7 @@
 import type { Engine } from '../core/engine.ts';
 
-/** Both modal handoffs wait for real capture, not just request settlement. */
+/** Both modal handoffs wait for the browser to grant or deny capture, then resume either way:
+ * after a denial, the next click on the game canvas asks again. */
 export class MouseCapture {
   private attempt = 0;
   private pending = false;
@@ -8,11 +9,10 @@ export class MouseCapture {
 
   constructor(
     private readonly engine: Engine,
-    private readonly captured: () => void,
-    private readonly denied: () => void
+    private readonly resume: () => void
   ) {
     document.addEventListener('pointerlockchange', this.onChange);
-    document.addEventListener('pointerlockerror', this.onError);
+    document.addEventListener('pointerlockerror', this.settle);
   }
 
   get locked(): boolean {
@@ -26,7 +26,7 @@ export class MouseCapture {
     if (this.locked) this.onChange();
     else
       engine.input.requestPointerLock((requested): void => {
-        if (!requested && attempt === this.attempt) this.onError();
+        if (!requested && attempt === this.attempt) this.settle();
         // A browser request can finish after the session has failed or torn down.
         if (requested && (this.disposed || engine.error || !engine.running) && this.locked)
           document.exitPointerLock();
@@ -39,14 +39,15 @@ export class MouseCapture {
     this.attempt++;
   }
 
-  private onError = (): void => {
-    if (this.pending && !this.engine.error) this.denied();
+  private onChange = (): void => {
+    if (this.locked) this.settle();
   };
 
-  private onChange = (): void => {
-    if (!this.pending || !this.locked || !this.engine.running || this.engine.error) return;
+  private settle = (): void => {
+    if (!this.pending || !this.engine.running || this.engine.error) return;
     this.cancel();
-    this.captured();
+    this.engine.input._gameplayFocus = true; // A blur while waiting (browser prompt) cleared it.
+    this.resume();
   };
 
   dispose(): void {
@@ -54,6 +55,6 @@ export class MouseCapture {
     if (this.pending && this.locked) document.exitPointerLock();
     this.cancel();
     document.removeEventListener('pointerlockchange', this.onChange);
-    document.removeEventListener('pointerlockerror', this.onError);
+    document.removeEventListener('pointerlockerror', this.settle);
   }
 }

@@ -208,7 +208,6 @@ export class StartMenu {
 /** Normal-play handoff only; capture pumps deliberately do not install this gate. */
 export class StartGate {
   private panel: HTMLDialogElement;
-  private status = document.createElement('p');
   private button = startButton('Start', (): void => this.requestControl());
   private waiting = true;
   private ended = false;
@@ -220,20 +219,14 @@ export class StartGate {
 
   private engine: Engine;
 
-  constructor(
-    engine: Engine,
-    private readonly map: PlayableMap
-  ) {
+  constructor(engine: Engine, map: PlayableMap) {
     this.engine = engine;
     this.panel = startDialog('run-start', map.label);
     this.panel.prepend(el('p', 'run-start-kicker', null, 'Briefing'));
-    this.status.setAttribute('role', 'status');
-    this.status.setAttribute('aria-live', 'polite');
-    this.status.className = 'run-start-status';
-    this.panel.append(this.status);
+    this.panel.append(el('p', 'run-start-status', null, map.startIntro ?? 'Ready when you are.'));
     if (map.timeChoices) this.addTimeChoice(map.timeChoices);
     this.panel.append(this.button);
-    this.capture = new MouseCapture(engine, this.queueActivation, this.lockDenied);
+    this.capture = new MouseCapture(engine, this.queueActivation);
     this.offError = engine.events.on('engine:error', (): void => this.end());
     this.suspend();
   }
@@ -273,8 +266,6 @@ export class StartGate {
 
   ready(): void {
     if (this.ended || this.engine.error) return;
-    this.status.textContent = this.map.startIntro ?? 'Ready when you are.';
-    this.button.textContent = 'Start';
     if (!this.panel.open) this.panel.showModal();
     this.button.focus();
   }
@@ -295,27 +286,16 @@ export class StartGate {
   private requestControl(): void {
     if (this.ended || this.engine.error || !this.waiting) return;
     cancelAnimationFrame(this.frame);
-    this.status.textContent = 'Waiting for mouse capture. Retry if needed.';
-    this.button.textContent = 'Retry Start';
     this.capture.request();
   }
-
-  private lockDenied = (): void => {
-    this.status.textContent = 'Mouse capture unavailable. Select Retry Start to try again.';
-  };
 
   private queueActivation = (): void => {
     // Never resume inside retained UI dispatch: earlier pose hooks must run on
     // the first active frame, before revealing the separate first-person scene.
+    const { locked } = this.capture;
     this.frame = requestAnimationFrame((): void => {
-      if (
-        this.ended ||
-        this.engine.error ||
-        !this.engine.running ||
-        !this.waiting ||
-        !this.capture.locked
-      )
-        return;
+      if (locked && !this.capture.locked) return; // Granted, then lost: the player left, so wait.
+      if (this.ended || this.engine.error || !this.engine.running || !this.waiting) return;
       this.engine.setGameplaySuspended(false); // Flush all queued/held input.
       this.engine.input.enabled = true;
       this.engine.ctx.get('player').setControlEnabled(true);

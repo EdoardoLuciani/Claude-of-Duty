@@ -18,7 +18,6 @@ import type { PlayerStance } from './tuning.ts';
 export type PlayerMoveState =
   | PlayerStance
   | 'sprint'
-  | 'tacsprint'
   | 'slide'
   | 'jump'
   | 'fall'
@@ -44,7 +43,6 @@ interface HeldInput {
   jump: boolean;
   crouch: boolean;
   prone: boolean;
-  sprint: boolean;
 }
 interface ClimbMotion {
   active: boolean;
@@ -84,7 +82,6 @@ export class Movement {
   stance: PlayerStance = 'stand'; // physical stance: stand | crouch | prone
   stanceWant: PlayerStance = 'stand';
   sprinting: boolean = false;
-  tacticalSprint: boolean = false;
   sliding: boolean = false;
   grounded: boolean = true;
   wasGrounded: boolean = true;
@@ -111,9 +108,6 @@ export class Movement {
   _jumpBuffer: number = 0;
   _jumpCooldown: number = 0;
   _sprintHoldTime: number = 0;
-  _lastSprintPress: number = -10;
-  _tacSprintTime: number = 0;
-  _tacSprintLock: number = 0;
   _slideTime: number = 0;
   _slideCooldown: number = 0;
   _slideSide: number = 1;
@@ -124,7 +118,6 @@ export class Movement {
   _bobPhase: number = 0;
   _footLeft: boolean = false;
   _footHold: number = 0;
-  _tacSprintRequested: boolean = false;
   /** One-shot flags consumed (and cleared) by PlayerSystem each frame. */
   jumped: boolean = false;
   slideStarted: boolean = false;
@@ -149,7 +142,6 @@ export class Movement {
     jump: false,
     crouch: false,
     prone: false,
-    sprint: false,
   };
   // ---- interpolation for the camera ----------------------------------
   prevPosition: THREE.Vector3 = new THREE.Vector3();
@@ -264,9 +256,8 @@ export class Movement {
       cmd.leanL = false;
       cmd.leanR = false;
       cmd.ads = false;
-      prev.jump = prev.crouch = prev.prone = prev.sprint = false;
+      prev.jump = prev.crouch = prev.prone = false;
       this._jumpBuffer = 0;
-      this._tacSprintRequested = false;
       return;
     }
 
@@ -280,7 +271,6 @@ export class Movement {
     const sprint = input.action('sprint') || Math.abs(this.ctx.input.stick.moveY) > 0.92;
 
     const jumpPressed = input.actionStarted('jump') || (jump && !prev.jump);
-    const sprintPressed = sprint && !prev.sprint;
     // Keep discrete requests through zero-step frames until physics consumes them.
     cmd.jump ||= jumpPressed;
     cmd.jumpHeld = jump;
@@ -294,16 +284,8 @@ export class Movement {
     prev.jump = jump;
     prev.crouch = crouch;
     prev.prone = prone;
-    prev.sprint = sprint;
 
     if (jumpPressed) this._jumpBuffer = MOVE.jumpBuffer;
-    if (sprintPressed) {
-      const now = this.ctx.time.elapsed;
-      if (now - this._lastSprintPress < MOVE.tacSprintTapWindow && this._tacSprintLock <= 0) {
-        this._tacSprintRequested = true;
-      }
-      this._lastSprintPress = now;
-    }
   }
 
   step(h: number): void {
@@ -370,7 +352,7 @@ export class Movement {
     // ---- discrete decisions, in priority order --------------------------
     this._updateStance(cmd, rawInput);
     this._updateSprint(cmd, rawInput, forwardIntent);
-    this._updateSlide(cmd, h, wish, wishLen);
+    this._updateSlide(cmd, h);
     const jumped = this._updateJump();
 
     // ---- integrate velocity ---------------------------------------------
@@ -423,7 +405,6 @@ export class Movement {
     this._slideCooldown = Math.max(0, this._slideCooldown - h);
     this._mantleCooldown = Math.max(0, this._mantleCooldown - h);
     this._climbCooldown = Math.max(0, this._climbCooldown - h);
-    this._tacSprintLock = Math.max(0, this._tacSprintLock - h);
     this._footHold = Math.max(0, this._footHold - h);
     this._ledgeProbeTimer = Math.max(0, this._ledgeProbeTimer - h);
     this._leanProbeTimer = Math.max(0, this._leanProbeTimer - h);
@@ -482,28 +463,10 @@ export class Movement {
     } else {
       this._sprintHoldTime = 0;
       this.sprinting = false;
-      this.tacticalSprint = false;
-      this._tacSprintTime = 0;
-      this._tacSprintRequested = false;
-    }
-
-    if (this.sprinting) {
-      if (this._tacSprintRequested && !this.tacticalSprint) {
-        this.tacticalSprint = true;
-        this._tacSprintTime = 0;
-      }
-      this._tacSprintRequested = false;
-      if (this.tacticalSprint) {
-        this._tacSprintTime += this.ctx.time.fixed;
-        if (this._tacSprintTime > MOVE.tacSprintMaxTime) {
-          this.tacticalSprint = false;
-          this._tacSprintLock = MOVE.tacSprintRecovery;
-        }
-      }
     }
   }
 
-  _updateSlide(cmd: MovementInput, h: number, wish: THREE.Vector3, wishLen: number): void {
+  _updateSlide(cmd: MovementInput, h: number): void {
     const c = this._character;
     const v = this.velocity;
 
@@ -511,12 +474,11 @@ export class Movement {
       const fast = Math.hypot(v.x, v.z);
       const canStart =
         cmd.crouchPressed &&
-        this.sprinting &&
         c.grounded &&
         fast >= MOVE.slide.minSpeedToStart &&
         this._slideCooldown <= 0 &&
         this._mantleCooldown <= 0;
-      if (canStart) this._beginSlide(cmd, wish, wishLen, fast);
+      if (canStart) this._beginSlide();
       return;
     }
 
@@ -539,36 +501,12 @@ export class Movement {
     }
   }
 
-  _beginSlide(
-    cmd: MovementInput,
-    wish: THREE.Vector3,
-    wishLen: number,
-    currentSpeed: number
-  ): void {
-    const v = this.velocity;
-    let dx = v.x,
-      dz = v.z;
-    let l = Math.hypot(dx, dz);
-    if (l < 0.4 && wishLen > 0.1) {
-      dx = wish.x;
-      dz = wish.z;
-      l = 1;
-    }
-    if (l < 1e-4) return;
-    dx /= l;
-    dz /= l;
-
-    const target = Math.max(
-      MOVE.slide.minEntry,
-      Math.min(MOVE.slide.entrySpeed, currentSpeed * 1.3)
-    );
-    v.x = dx * target;
-    v.z = dz * target;
-    this._slideSide = cmd.moveX >= 0 ? 1 : -1;
+  /** Carries the current velocity into the slide; friction alone slows it. */
+  _beginSlide(): void {
+    this._slideSide = this.cmd.moveX >= 0 ? 1 : -1;
     this._slideTime = 0;
     this.sliding = true;
     this.sprinting = false;
-    this.tacticalSprint = false;
     this.stanceWant = 'crouch';
     // Force the capsule down immediately; a slide is a commitment.
     this._character.height = STANCE.crouch.height;
@@ -583,7 +521,7 @@ export class Movement {
     this._slideCooldown = MOVE.slide.cooldown;
     this._slideTime = 0;
     if (intoJump) {
-      // Preserve the burst but never let it compound into a speed exploit.
+      // Preserve the momentum but never let it compound into a speed exploit.
       const v = this.velocity;
       const sp = Math.hypot(v.x, v.z);
       const cap = MOVE.sprintSpeed * 1.06;
@@ -627,11 +565,7 @@ export class Movement {
     // Downhill keeps a slide alive; uphill kills it fast.
     const gn = this._character.groundNormal;
     const slope = -(gn.x * dx + gn.z * dz);
-    sp += slope * s.slopeAssist * h;
-
-    // Exponential drag plus a linear brake — the tail must actually terminate.
-    sp = sp * Math.exp(-s.drag * h) - s.brake * h;
-    if (sp < 0) sp = 0;
+    sp += (slope * s.slopeAssist - s.brake) * h;
 
     // Surface friction as a *rate*, not a per-step multiplier: sand eats a
     // slide, sheet metal barely touches it.
@@ -680,7 +614,7 @@ export class Movement {
   targetSpeed(): number {
     let base;
     if (this.sprinting) {
-      base = this.tacticalSprint ? MOVE.tacSprintSpeed : MOVE.sprintSpeed;
+      base = MOVE.sprintSpeed;
     } else {
       base = STANCE[this.stance].speed;
       base *= lerp(1, MOVE.adsScale, clamp01(this.adsAmount));
@@ -719,6 +653,15 @@ export class Movement {
     const cur = Math.hypot(v.x, v.z);
     let rate;
     if (rawInput < 0.02) rate = MOVE.stopDecel;
+    else if (
+      // Dropping from a sprint to a walk in the same direction keeps some momentum.
+      !this.sprinting &&
+      this.stance === 'stand' &&
+      !this.cmd.ads &&
+      cur > STANCE.stand.speed &&
+      wish.x * v.x + wish.z * v.z > 0.9 * cur
+    )
+      rate = MOVE.sprintCoastDecel;
     else if (speed < cur * 0.92) rate = MOVE.groundDecel;
     else rate = MOVE.groundAccel;
     // Rough ground (sand, dirt) responds a little more sluggishly.
@@ -772,7 +715,6 @@ export class Movement {
     m.y = p.y < ladder.y0 ? ladder.y0 : p.y > ladder.y1 ? ladder.y1 : p.y;
     this.velocity.set(0, 0, 0);
     this.sprinting = false;
-    this.tacticalSprint = false;
     this.sliding = false;
     this._jumpBuffer = 0;
     this.stanceWant = 'stand';
@@ -912,7 +854,6 @@ export class Movement {
     c.velocity.x = c.velocity.y = c.velocity.z = 0;
     this._jumpBuffer = 0;
     this.sprinting = false;
-    this.tacticalSprint = false;
     this.mantleEvent.pending = true;
     this.mantleEvent.kind = kind === LEDGE_VAULT ? 'vault' : 'mantle';
     this.mantleEvent.height = r.obstacleHeight;
@@ -1081,7 +1022,7 @@ export class Movement {
     else if (!this.grounded) next = this.velocity.y > 0.35 ? 'jump' : 'fall';
     else if (this.stance === 'prone') next = 'prone';
     else if (this.stance === 'crouch') next = 'crouch';
-    else if (this.sprinting) next = this.tacticalSprint ? 'tacsprint' : 'sprint';
+    else if (this.sprinting) next = 'sprint';
     else next = 'stand';
     this._setState(next);
   }
@@ -1112,7 +1053,6 @@ export class Movement {
     this.climbMotion.active = false;
     this.sliding = false;
     this.sprinting = false;
-    this.tacticalSprint = false;
     this.stance = 'stand';
     this.stanceWant = 'stand';
     this.character.height = STANCE.stand.height;

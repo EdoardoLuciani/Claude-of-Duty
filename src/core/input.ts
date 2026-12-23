@@ -79,12 +79,11 @@ export class Input {
   _ownsFullscreen = false;
   _detached = false;
   pointerLocked: boolean = false;
-  /** True for the frame after a held pointer lock was lost; a denied request never sets it. */
+  /** True for the frame after a held pointer lock was lost, or an unlocked game lost window focus
+   * or fullscreen; a denied request never sets it. */
   lockLost: boolean = false;
-  // Keyboard events can still drive movement when pointer lock is denied or
-  // while the pointer-lock transition is in flight. Remember that the canvas
-  // was clicked so browser shortcuts are suppressed for that active game
-  // session too.
+  // The player asked to play (canvas click or lock request), so game input stays
+  // live and browser shortcuts stay suppressed while the lock is pending or denied.
   _gameplayFocus: boolean = false;
   enabled: boolean = true;
   /** Set true by capture mode so scripted shots aren't fought by real input. */
@@ -110,9 +109,12 @@ export class Input {
       wheel: this._onWheel.bind(this),
       lockchange: this._onLockChange.bind(this),
       fullscreenchange: (): void => {
-        if (document.fullscreenElement !== document.documentElement) this._ownsFullscreen = false;
+        if (document.fullscreenElement === document.documentElement) return;
+        this._ownsFullscreen = false;
+        // Without keyboard lock, the browser takes this Escape and sends no keydown.
+        if (!this.pointerLocked) this._onUnlockedExit();
       },
-      blur: this._onBlur.bind(this),
+      blur: this._onUnlockedExit.bind(this),
       contextmenu: (e): void => e.preventDefault(),
     };
   }
@@ -158,8 +160,9 @@ export class Input {
     }
   }
 
-  /** Request settlement is not capture: dialogs resume only on pointerlockchange. */
+  /** A resolved request is not capture yet: that arrives with pointerlockchange. */
   requestPointerLock(onRequest?: (requested: boolean) => void): void {
+    this._gameplayFocus = true; // Asking to play is enough: a denial leaves the game playable.
     try {
       void Promise.resolve(this.canvas.requestPointerLock()).then(
         (): void => onRequest?.(true),
@@ -216,13 +219,13 @@ export class Input {
   _onKeyDown(e: KeyboardEvent): void {
     if (!this.enabled) return;
     this._preventBrowserShortcut(e);
-    if (this.frozen) return;
+    // A held Escape that resumed play must not drop focus again when it repeats.
+    if (this.frozen || e.repeat) return;
     if (e.code === DEFAULT_BINDINGS.pause[0]) {
       this._onBlur();
     } else if (!this._gameplayInputActive()) {
       return;
     }
-    if (e.repeat) return;
     this._queueTransition(e.code, true);
   }
 
@@ -255,8 +258,10 @@ export class Input {
   }
 
   _onMouseMove(e: MouseEvent): void {
-    if (!this.enabled || !this.pointerLocked || this.frozen) return;
-    // movementX/Y is already relative and unaffected by cursor clamping.
+    // A denied lock still looks around while the cursor is over the game.
+    if (!this.enabled || this.frozen || !this._gameplayInputActive() || e.target !== this.canvas)
+      return;
+    // movementX/Y is already relative; without lock it stops where the cursor hits the screen edge.
     this._rawLook.x += e.movementX;
     this._rawLook.y += e.movementY;
   }
@@ -273,6 +278,12 @@ export class Input {
     if (this.pointerLocked && !locked) this.lockLost = true;
     this.pointerLocked = locked;
     if (!this.pointerLocked) this._onBlur();
+  }
+
+  /** With no lock to lose, leaving the window or fullscreen is the only sign the player left. */
+  _onUnlockedExit(): void {
+    if (this._gameplayFocus && !this.pointerLocked) this.lockLost = true;
+    this._onBlur();
   }
 
   /** Losing focus must release every held key, or the player runs forever. */

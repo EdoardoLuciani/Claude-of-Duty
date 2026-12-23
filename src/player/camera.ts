@@ -300,7 +300,6 @@ export class CameraRig {
     const F = C.fov;
     let moveTarget = 1;
     if (m.sliding) moveTarget = F.slide;
-    else if (m.tacticalSprint) moveTarget = F.tacSprint;
     else if (m.sprinting) moveTarget = F.sprint;
     else if (!m.grounded && m.velocity.y < -6) moveTarget = F.air;
     this.fovMove = approach(this.fovMove, moveTarget, F.moveTau, dt);

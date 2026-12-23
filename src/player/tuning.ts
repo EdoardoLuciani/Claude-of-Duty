@@ -41,7 +41,6 @@ export type PlayerStance = keyof typeof STANCE;
 
 export const MOVE = {
   sprintSpeed: 7.01,
-  tacSprintSpeed: 8.38,
 
   /** Directional scaling — you are slower sideways and slower still backwards. */
   strafeScale: 0.92,
@@ -56,6 +55,8 @@ export const MOVE = {
    */
   groundAccel: 92,
   groundDecel: 52,
+  /** Easing from a sprint to a walk; the carried speed can still become a slide. */
+  sprintCoastDecel: 12,
   /** Extra braking when the stick is released entirely. */
   stopDecel: 30,
   /** Air control: a quarter of ground authority, and it cannot add speed. */
@@ -68,29 +69,21 @@ export const MOVE = {
   jumpBuffer: 0.13,
   jumpCooldown: 0.28,
 
-  /** Tactical sprint is a double-tap of sprint, MWII style. */
-  tacSprintTapWindow: 0.32,
-  tacSprintMaxTime: 6.0,
-  tacSprintRecovery: 1.6,
   /** How far off dead-ahead the stick may be before sprint drops. */
   sprintForwardDot: 0.55,
   sprintStartDelay: 0.05,
 
   slide: {
-    entrySpeed: 8.84,
-    /** Never slower than this on entry, so a slide always feels like a burst. */
-    minEntry: 6.2,
     /** Speed at which the slide gives up and becomes a crouch walk. */
     exitSpeed: 2.95,
-    duration: 0.9,
+    duration: 1.1,
     /**
-     * Exponential drag (1/s) plus a linear brake, tuned together so an 8.8 m/s
-     * entry bleeds to the exit speed at ~0.8 s on concrete — inside the 0.9 s
-     * hard cap, later on smooth surfaces, sooner in sand.
+     * Sliding friction (m/s^2). With the surface term, a sprint-speed entry bleeds to
+     * the exit speed in about 1 s on concrete, inside the hard cap above.
      */
-    drag: 0.75,
-    brake: 0.85,
+    brake: 2.9,
     cooldown: 0.55,
+    /** Above walking speed: only carried momentum can start a slide. */
     minSpeedToStart: 5.2,
     /** Steering authority while sliding — enough to curve, not to turn around. */
     steer: 2.6,
@@ -248,7 +241,6 @@ export const CAMERA = {
   fov: {
     /** Multipliers on config.fov. */
     sprint: 1.055,
-    tacSprint: 1.1,
     slide: 1.085,
     air: 1.015,
     /** Time constants — ADS must be crisp, sprint can breathe. */

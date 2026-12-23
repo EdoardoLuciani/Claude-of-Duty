@@ -207,7 +207,6 @@ export class IntelSystem {
     const moving =
       this.player.horizontalSpeed > INTEL.moveCancel ||
       this.player.sprinting ||
-      this.player.tacticalSprint ||
       this.player.sliding ||
       this.player.airborne ||
       (this._holding && this._anchor.distanceToSquared(feet) > INTEL.driftCancel ** 2);
