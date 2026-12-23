@@ -22,14 +22,12 @@ import {
   createCombatProfile,
   validateCombatProfile,
 } from './lib/profile-combat.ts';
-import type { Distribution, FrameSample, GpuSample, ProfileStage } from './lib/profile-types.ts';
+import type { Distribution, FrameSample, ProfileStage } from './lib/profile-types.ts';
 
 interface ProfileResult {
   samples: FrameSample[];
   combat: CombatReport | null;
   failure: string | null;
-  gpuFailure: string | null;
-  gpuSamples: GpuSample[] | null;
   worker: unknown;
   stages: Array<
     Omit<ProfileStage, 'ms' | 'calls'> & { ms: number[] | null; calls: number[] }
@@ -71,7 +69,7 @@ assert(
   `Supported options: ${options.join(', ')}`
 );
 const rail = args.rail ?? 'none';
-const attachments = requestedAttachments((slot): unknown => (slot === 'rail' ? rail : null));
+const attachments = requestedAttachments((slot): unknown => args[slot]);
 assert(isAttachmentConfig(attachments, 'rifle'), `the rifle does not accept rail ${rail}`);
 const port = Number(args.port ?? 8080),
   width = Number(args.w ?? 1280),
@@ -226,9 +224,7 @@ try {
           }
         });
       };
-      const gpuSamples: GpuSample[] = [];
       const gpuPending: Array<Promise<void>> = [];
-      let gpuFailure: string | null = null;
       const weapons = engine.ctx.get('weapons');
       const render = r.render.bind(r),
         originalRender = Object.getOwnPropertyDescriptor(r, 'render');
@@ -321,15 +317,8 @@ try {
           engine.step(now);
           const cpuMs = performance.now() - start;
           const stepActivity = detail ? fixture.activity() : null;
-          // Separate diagnostic mode. Never await GPU readback inside the pacing loop.
-          if (timer)
-            gpuPending.push(
-              backend.endTimer(timer).then((time): void => {
-                if (time) gpuSamples.push({ i, ms: time.delta });
-              })
-            );
           if (i >= 0) {
-            last = {
+            const sample: FrameSample = {
               i,
               at: now,
               dt: null,
@@ -355,7 +344,15 @@ try {
               geometries: renderer.info.memory.geometries,
               textures: renderer.info.memory.textures,
             };
-            samples.push(last);
+            samples.push(sample);
+            last = sample;
+            // Never await GPU readback inside the pacing loop.
+            if (timer)
+              gpuPending.push(
+                backend.endTimer(timer).then((time): void => {
+                  if (time) sample.gpuMs = time.delta;
+                })
+              );
           }
           fixture.after();
         }
@@ -379,7 +376,7 @@ try {
               }),
             ]);
         } catch (error) {
-          gpuFailure ??= String(
+          failure ??= String(
             error && typeof error === 'object' && 'message' in error
               ? (error.message ?? error)
               : error
@@ -404,9 +401,7 @@ try {
       return {
         samples,
         combat: fixture?.report ?? null,
-        failure: failure ?? gpuFailure,
-        gpuFailure,
-        gpuSamples: gpu ? gpuSamples : null,
+        failure,
         worker: ((): unknown => {
           const ai = engine.ctx.get('ai'),
             w = ai.grid?.worker;
@@ -517,16 +512,14 @@ try {
         (s): boolean =>
           s.callbackIntervalMs > Math.max(2 * callbackIntervalMs.p50, callbackIntervalMs.p50 + 8)
       );
-      if (args.gpu)
-        assert.equal(result.gpuSamples?.length, samples.length, 'missing GPU timer samples');
       summary = {
         frameTimeMs,
         callbackIntervalMs,
         cpuStepMs: distribution(samples.map((s): number => s.cpuMs)),
         cpuRenderSubmitMs: distribution(samples.map((s): number => s.renderMs)),
         cpuGameMs: distribution(samples.map((s): number => s.gameMs)),
-        gpuTimeMs: result.gpuSamples
-          ? distribution(result.gpuSamples.map((s): number => s.ms))
+        gpuTimeMs: args.gpu
+          ? distribution(samples.map((s): number | null => s.gpuMs ?? null))
           : null,
         gpuTimeSource: args.gpu
           ? 'first native pass start to last pass end; excludes queue wait and presentation'

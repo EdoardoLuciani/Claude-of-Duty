@@ -167,14 +167,11 @@ export function createCombatProfile(
       setKey('KeyW', t >= 0 && t % 60 < 30);
       setKey('KeyS', t >= 0 && t % 60 >= 30);
       setKey('Mouse0', t >= 0 && (t < 90 || (t >= 450 && t < 540 && t % 12 < 6)));
-      setKey(
-        'KeyR',
-        realtime
-          ? frame >= 0 && (crossed(actionFrame, 120) || crossed(actionFrame, 600))
-          : t === 120 || t === 600
-      );
-      setKey('Digit2', realtime ? frame >= 0 && crossed(actionFrame, 360) : t === 360);
-      setKey('Digit1', realtime ? frame >= 0 && crossed(actionFrame, 800) : t === 800);
+      const at = (mark: number): boolean =>
+        realtime ? frame >= 0 && crossed(actionFrame, mark) : t === mark;
+      setKey('KeyR', at(120) || at(600));
+      setKey('Digit2', at(360));
+      setKey('Digit1', at(800));
       previousActionFrame = frame < 0 ? -1 : actionFrame;
       if (frame >= 0) {
         const target = yaw + 0.12 * Math.sin((actionFrame * Math.PI) / 180);

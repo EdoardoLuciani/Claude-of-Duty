@@ -36,7 +36,7 @@ interface VolumetricShared {
   ambientTex: Texture;
 }
 export interface VolumetricBuildOptions {
-  color: Node<'vec3'> | Node<'vec4'> | TextureNode;
+  color: Node<'vec3'> | Node<'vec4'>;
   depth: Node<'float'> | TextureNode;
   invProj?: Node<'mat4'>;
   camWorld?: Node<'mat4'>;

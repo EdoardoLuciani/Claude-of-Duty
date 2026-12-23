@@ -30,7 +30,7 @@ import {
   Vector2,
   Vector3,
 } from 'three/webgpu';
-import type { Node, Renderer } from 'three/webgpu';
+import type { Node, Renderer, TextureNode } from 'three/webgpu';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
 import { clamp01 } from '../core/math.ts';
@@ -190,7 +190,7 @@ export class RenderSystem {
           visibility: this.q.volumetrics ? this._cascadeReceiver.visibility : undefined,
         }),
       fogCompute: this.q.volumetrics,
-      warp: haze ? (node: Node<'vec4'>): Node<'vec4'> => haze.warpNode(node) : null,
+      warp: haze ? (node: TextureNode): Node<'vec4'> => haze.warpNode(node) : null,
       afterDepth: (): void => {
         // Queue lighting behind depth, before the opaque pass consumes it.
         // Starting the GPU frame with a tiny probe pass starves the queue

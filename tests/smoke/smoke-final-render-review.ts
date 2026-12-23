@@ -24,7 +24,7 @@ import { createHdrMeter } from '../../src/render/meter-webgpu.ts';
 import { warmFrame } from '../../src/render/warm-frame.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
-import { captureMethod } from '../lib/render-fixture.ts';
+import { captureMethod, renderFixture } from '../lib/render-fixture.ts';
 
 // Teardown must report both sync and async failures, after all owners and events.
 const order: string[] = [],
@@ -297,11 +297,8 @@ for (let i = 0; i < pixels.length; i += 4) {
   pixels[i] = DataUtils.toHalfFloat(-1);
   pixels[i + 1] = DataUtils.toHalfFloat(1);
 }
-const renderer = fixture<Renderer>({
+const renderer = renderFixture({
   xr: fixture<Renderer['xr']>({ enabled: false }),
-  toneMapping: 0,
-  dithering: false,
-  outputColorSpace: 'srgb-linear',
   getRenderTarget: (): RenderTarget | null => target,
   setRenderTarget: (t): void => {
     target = t;

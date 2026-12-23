@@ -22,7 +22,6 @@ import {
   renderGroup,
   renderOutput,
   sample,
-  screenCoordinate,
   screenUV,
   select,
   texture,
@@ -82,7 +81,7 @@ export interface PipelineOptions {
   grade?: ReturnType<typeof createGradeLut> | null;
   fog?: FogBuilder | null;
   fogCompute?: boolean;
-  warp?: ((node: Node<'vec4'>) => Node<'vec4'>) | null;
+  warp?: ((node: TextureNode) => Node<'vec4'>) | null;
   postPasses?: PostPass[];
   afterDepth?: (() => void) | null;
 }
@@ -135,7 +134,7 @@ export function createWorldViewPipeline(
     scale = 1,
     resolveFrame = -1;
   const intermediates: Array<{ dispose(): void }> = [];
-  const asTexture = (node: Node<'vec3'> | Node<'vec4'>): Node<'vec4'> => {
+  const asTexture = (node: Node<'vec3'> | Node<'vec4'>): TextureNode => {
     const result = convertToTexture(node);
     if (result !== node) intermediates.push(result);
     return result; // Existing texture/pass outputs remain borrowed.
@@ -261,18 +260,8 @@ export function createWorldViewPipeline(
     );
     // World shaders only sample the published texture. Traversing the RTT/AO
     // graph in each new mesh builder resets its fullscreen materials' contexts.
-    // ScreenNode creates a fresh size uniform in each builder. Its differing
-    // ID fragments otherwise-identical shared camera groups, including CSM's
-    // inherited AO context. One pass-aware uniform keeps the same native UVs.
-    const aoSize = uniform(new Vector2())
-      .setGroup(renderGroup)
-      .onRenderUpdate(({ renderer }, self): undefined => {
-        const target = renderer!.getRenderTarget();
-        if (target) self.value.set(target.width, target.height);
-        else renderer!.getDrawingBufferSize(self.value);
-      });
     worldPass.contextNode = builtinAOContext(
-      texture(aoBlur.textureNode.value).sample(screenCoordinate.div(aoSize)).r,
+      texture(aoBlur.textureNode.value).sample(screenUV).r,
       worldPass.contextNode
     );
   }
