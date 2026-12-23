@@ -213,7 +213,8 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   `src/core/grenades.ts`. Restart clears them without detonating.
 - Radio owns strike execution.
 - `weapons.createInspectionModel()` returns a clone for the market preview that borrows
-  geometry, materials and maps. Model failures affect only that selection; renderer
+  geometry, materials and maps; `createSupplyInspection()` does the same for ammo, grenades
+  and bandages. Model failures affect only that selection; renderer
   failures disable 3D inspection, never purchases.
 
 ### Attachments

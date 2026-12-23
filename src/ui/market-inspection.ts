@@ -6,15 +6,15 @@ import { isMesh } from '../core/three-guards.ts';
 import { SLOTS, type AttachmentConfig } from '../weapons/attachment-rules.ts';
 import { isWeaponId } from '../weapons/defs.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
-import { MARKET_ART, type MarketItemId } from './market-art.ts';
+import { hasArt, MARKET_ART, type MarketItemId } from './market-art.ts';
 import { el, setStyle, setText } from './util.ts';
 
-/** Shared by the 3D scene and the space around supply artwork. */
+/** Shows through the transparent 3D canvas, so models and artwork share it. */
 const BACKDROP = '#10151b';
 
 type InspectionModel = Awaited<ReturnType<WeaponSystem['createInspectionModel']>>;
 
-/** Local supply artwork and one lazy weapon studio, independent of sim time. */
+/** Local supply artwork and one lazy 3D studio, independent of sim time. */
 export class MarketInspection {
   root: HTMLElement;
   canvas: HTMLCanvasElement;
@@ -60,7 +60,7 @@ export class MarketInspection {
     this.canvas.tabIndex = 0;
     this.canvas.setAttribute(
       'aria-label',
-      '3D weapon view. Arrow keys rotate, plus and minus zoom, Home resets.'
+      '3D item view. Arrow keys rotate, plus and minus zoom, Home resets.'
     );
     this.status = el('p', null, head);
     this.status.setAttribute('role', 'status');
@@ -96,7 +96,6 @@ export class MarketInspection {
     this.canvas.addEventListener('pointerdown', (): void => this.canvas.focus(), {
       signal: this.abort.signal,
     });
-    this.scene.background = new THREE.Color(BACKDROP);
     this.scene.add(new THREE.HemisphereLight(0xb9d3ff, 0x3b3025, 2));
     const key = new THREE.DirectionalLight(0xffe5c8, 4);
     key.position.set(2, 3, 4);
@@ -148,7 +147,7 @@ export class MarketInspection {
     this.failed = true;
     this.controls.enabled = false;
     // A late device-loss notification must not replace a working supply illustration.
-    if (this.activeId && !isWeaponId(this.activeId)) return;
+    if (this.activeId && hasArt(this.activeId)) return;
     ++this.revision;
     this.canvas.hidden = true;
     this.threeControls.hidden = true;
@@ -159,8 +158,7 @@ export class MarketInspection {
   /* oxlint-disable typescript/no-unnecessary-condition */
   async select(id: MarketItemId, label: string, config?: AttachmentConfig): Promise<void> {
     if (!this.active || this.disposed) return;
-    const weapon = isWeaponId(id);
-    if (weapon) config ??= this.weapons.getAttachments(id);
+    if (isWeaponId(id)) config ??= this.weapons.getAttachments(id);
     if (
       id === this.activeId &&
       SLOTS.every((slot): boolean => config?.[slot] === this.activeConfig?.[slot])
@@ -174,9 +172,9 @@ export class MarketInspection {
     this.clearImage();
     setText(this.title, label);
     this.canvas.hidden = true;
-    this.threeControls.hidden = !weapon;
-    this.controls.enabled = weapon && !this.failed;
-    if (!weapon) {
+    this.threeControls.hidden = hasArt(id);
+    this.controls.enabled = !hasArt(id) && !this.failed;
+    if (hasArt(id)) {
       const art = MARKET_ART[id];
       const image = el('img', 'ow-market-inspect-art');
       this.image = image;
@@ -217,7 +215,9 @@ export class MarketInspection {
     if (this.disposed || revision !== this.revision || this.failed) return;
     try {
       // Resolved to the stored build above for every weapon.
-      const model = await this.weapons.createInspectionModel(id, config!);
+      const model = isWeaponId(id)
+        ? await this.weapons.createInspectionModel(id, config!)
+        : this.weapons.createSupplyInspection(id);
       if (this.disposed || revision !== this.revision || !this.active) {
         model.dispose();
         return;
@@ -257,15 +257,17 @@ export class MarketInspection {
       this.controls.enabled = false;
       this.canvas.hidden = true;
       this.threeControls.hidden = true;
-      setText(this.status, 'Weapon preview unavailable. Select another item to inspect.');
+      setText(this.status, 'Preview unavailable. Select another item to inspect.');
     }
   }
   /* oxlint-enable typescript/no-unnecessary-condition */
 
   reset(): void {
     this.controls.target.set(0, 0, 0);
-    // Authored weapons point down -Z; start nearly broadside, slightly above.
-    this.camera.position.set(1, 0.3, 0.35).normalize();
+    // Authored weapons point down -Z: start nearly broadside, slightly above. Supplies are
+    // compact, so they get a three-quarter view and more room.
+    const supply = this.activeId !== null && !isWeaponId(this.activeId);
+    this.camera.position.set(1, supply ? 0.55 : 0.3, supply ? 0.8 : 0.35).normalize();
     this.camera.lookAt(0, 0, 0);
     this.camera.aspect =
       Math.max(1, this.canvas.clientWidth) / Math.max(1, this.canvas.clientHeight);
@@ -276,7 +278,8 @@ export class MarketInspection {
       const box = this.framing.clone().applyMatrix4(rotation);
       const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
       this.distance =
-        (Math.max(box.max.x / (tan * this.camera.aspect), box.max.y / tan) + box.max.z) * 1.3;
+        (Math.max(box.max.x / (tan * this.camera.aspect), box.max.y / tan) + box.max.z) *
+        (supply ? 1.75 : 1.3);
       this.controls.maxDistance = this.distance * 2.5;
       this.camera.far = this.distance * 10;
     }
@@ -323,7 +326,7 @@ export class MarketInspection {
     if (
       !this.active ||
       !this.activeId ||
-      !isWeaponId(this.activeId) ||
+      hasArt(this.activeId) ||
       !this.renderer ||
       !this.model ||
       this.disposed ||

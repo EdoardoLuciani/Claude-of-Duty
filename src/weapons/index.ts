@@ -57,6 +57,8 @@ import type { ViewState, WeaponEntry, WeaponModelRecord, WeaponState } from './r
 import { Viewmodel } from './viewmodel.ts';
 import type { ViewModel } from './viewmodel.ts';
 
+/** Supplies the player holds or picks up as a model. */
+export type SupplyModelId = 'ammo' | 'grenade' | 'bandage';
 const GRENADES_PER_LIFE = 2;
 const GRENADES_MAX = 6; // bought at the market, +1 per pack
 const SLOT_IDS = [
@@ -475,6 +477,29 @@ export class WeaponSystem {
     const entry = this.viewmodel.weapons.get(id);
     if (!entry) throw new Error(`[weapons] inspection unavailable: ${id}`);
     return createWeaponInspection(entry, config, this._attachments);
+  }
+
+  /** Like `createInspectionModel`, for a supply; the models are ready since boot. */
+  createSupplyInspection(id: SupplyModelId): ReturnType<typeof createWeaponInspection> {
+    const scene = new THREE.Group();
+    if (id === 'grenade') scene.add(this.createGrenade());
+    else if (id === 'ammo') scene.add(this.pickups.createCase());
+    else {
+      const roll = this.viewmodel.bandageAsset;
+      if (!roll) throw new Error('[weapons] bandage asset not ready');
+      // New meshes: bandaging leaves the held roll shrunk and turned.
+      for (const { geometry, material } of [roll.body, roll.cap])
+        scene.add(new THREE.Mesh(geometry, material));
+    }
+    return {
+      scene,
+      dispose(): void {
+        scene.removeFromParent();
+        scene.traverse((node): void => {
+          node.dispose();
+        });
+      },
+    };
   }
 
   getAttachments(id: WeaponId): AttachmentConfig {
