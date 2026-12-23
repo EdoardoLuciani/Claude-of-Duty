@@ -217,8 +217,7 @@ const AIR_DENSITY = 1.225;
 /** Lead (kg/m^3): a shot pellet is a sphere of the cartridge's diameter. */
 const LEAD_DENSITY = 11340;
 /** Smokeless powder releases about this much energy (J/kg); what the projectile does not carry
- * leaves the muzzle as blast. Blast pressure and report distance scale with its cube root
- * (Hopkinson-Cranz). */
+ * leaves the muzzle as blast. Blast pressure scales with its cube root (Hopkinson-Cranz). */
 const PROPELLANT_ENERGY = 3.8e6;
 function blastEnergy(def: WeaponDef): number {
   const { charge, projectile } = def.cartridge;
@@ -363,6 +362,8 @@ export interface BuiltWeaponDef extends WeaponDef {
   /** How far the projectile's crack carries from the point on its path that a listener hears
    * it from (m); 0 for a subsonic round. */
   crackRange: number;
+  /** Path travelled per metre of miss before that point's sound arrives: the Mach cone's slope. */
+  crackLead: number;
   muzzleGas: MuzzleGas;
   adsFovScale: number | undefined;
   adsSensScale: number | undefined;
@@ -478,8 +479,10 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   );
   const mach = base.muzzleVelocity / SPEED_OF_SOUND;
   let crackRange = 0;
+  let crackLead = 0;
   if (mach > 1) {
     const beta = Math.sqrt(mach * mach - 1);
+    crackLead = 1 / beta;
     const length = unitMass / (LEAD_DENSITY * area);
     // The crack leaves the path at the Mach angle, so it travels `mach / beta` per metre of miss.
     crackRange = heardRange(
@@ -513,6 +516,7 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     fireVibeAmp,
     reportRange,
     crackRange,
+    crackLead,
     muzzleGas: gasKind,
     adsFovScale: optic?.adsFovScale,
     adsSensScale: optic?.adsSensScale,

@@ -608,7 +608,7 @@ assert(
   ),
   'brake side blast carries with intercepted muzzle gas'
 );
-for (const id of ['mcx', 'pistol', 'smg', 'rifle', 'shotgun', 'lmg', 'sniper'] as const) {
+for (const id of WEAPON_IDS) {
   const bare = buildDef(id, BASE_ATTACHMENTS);
   const quiet = buildDef(id, { ...BASE_ATTACHMENTS, muzzle: 'suppressor' });
   assert(

@@ -28,7 +28,7 @@ import { RIG } from './rig.ts';
 import { prepareSoldierSurfaces, resolveVariantName, VARIANTS } from './soldier.ts';
 import { Squad } from './squad.ts';
 import { SoldierMaterialsNode } from './textures-tsl.ts';
-import { COMBAT, GRENADE, OPENING_WAVE_DELAY, REPORT_RANGE, SURVIVAL_WAVES } from './tuning.ts';
+import { COMBAT, GRENADE, OPENING_WAVE_DELAY, SURVIVAL_WAVES } from './tuning.ts';
 
 export type AiVariant = Pick<SoldierRecord, 'geometry' | 'weapon' | 'variant'> & {
   material: THREE.Material;
@@ -309,12 +309,12 @@ export class AiSystem {
 
     on('weapon:fire', (e): void => {
       const w = e.weapon;
-      if (w === 'ai_rifle') return; // ignore our own
-      const range = (typeof w === 'object' ? w?.reportRange : undefined) ?? REPORT_RANGE;
+      // Player shots carry their build; our own carry only an id and are ignored.
+      if (w === null || typeof w !== 'object' || !w.reportRange) return;
       // The report is audible even when geometry stops the round.
       for (const a of this.agents) {
         if (!a.alive) continue;
-        a.hear(e.origin, range, 'gunfire');
+        a.hear(e.origin, w.reportRange, 'gunfire');
       }
     });
 
@@ -400,20 +400,19 @@ export class AiSystem {
    * hear it from the path, not from the shooter, and those behind it hear nothing. */
   _hearCrack(e: EngineEventMap['bullet:segment']): void {
     const w = e.weapon;
-    if (w === null || typeof w !== 'object' || !w.crackRange || !w.muzzleVelocity) return;
+    if (w === null || typeof w !== 'object' || !w.crackRange || !w.crackLead) return;
     if (e.speed <= SPEED_OF_SOUND) return;
     const dir = this._crackDir.subVectors(e.to, e.from);
     const length = dir.length();
     if (length === 0) return;
     dir.divideScalar(length);
-    // The muzzle's Mach number for the whole flight keeps the fronts of successive segments
-    // contiguous, so each soldier hears a round once.
-    const lead = 1 / Math.sqrt((w.muzzleVelocity / SPEED_OF_SOUND) ** 2 - 1);
+    // One cone slope for the whole flight keeps the fronts of successive segments contiguous,
+    // so each soldier hears a round once.
     for (const a of this.agents) {
       if (!a.alive || a === e.shooter) continue;
       const along = this._crackPoint.subVectors(a.position, e.from).dot(dir);
       const miss = Math.sqrt(Math.max(0, this._crackPoint.lengthSq() - along * along));
-      const source = along - miss * lead;
+      const source = along - miss * w.crackLead;
       if (source < 0 || source >= length) continue;
       a.hear(this._crackPoint.copy(e.from).addScaledVector(dir, source), w.crackRange);
     }

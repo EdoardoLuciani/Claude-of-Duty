@@ -27,13 +27,16 @@ interface BuildControl {
 }
 interface MarketCard {
   card: HTMLElement;
-  /** Supplies only; a weapon is bought as a build. */
-  btn: HTMLButtonElement | null;
-  verb: HTMLElement | null;
+  price: string;
   /** Units carried, or a weapon's price. */
   count: HTMLElement;
-  pips: HTMLElement[];
-  fill: HTMLElement | null;
+  /** Null for a weapon, which is bought as a build. */
+  supply: {
+    btn: HTMLButtonElement;
+    verb: HTMLElement;
+    pips: HTMLElement[];
+    fill: HTMLElement | null;
+  } | null;
 }
 const SECTION: Record<MarketSlot, string> = {
   kit: 'Resupply',
@@ -42,9 +45,9 @@ const SECTION: Record<MarketSlot, string> = {
   strike: 'Ordnance',
 };
 const NUMBER = new Intl.NumberFormat('en-US');
-/** Training's unlimited credits read as ∞. */
+/** Training's unlimited credits format as ∞. */
 function creditsText(credits: number): string {
-  return Number.isFinite(credits) ? NUMBER.format(Math.max(0, Math.round(credits))) : '∞';
+  return NUMBER.format(Math.max(0, Math.round(credits)));
 }
 function targetCard(target: EventTarget | null): HTMLElement | null {
   return target instanceof Element ? target.closest('[data-item]') : null;
@@ -77,7 +80,6 @@ export class MarketOverlay {
   total: HTMLElement;
   buildStatus: HTMLElement;
   confirm: HTMLButtonElement;
-  _selectedId: string | null = null;
   cards: MarketCard[] = [];
   active: boolean = false;
   shown: number = 0;
@@ -113,7 +115,7 @@ export class MarketOverlay {
     const heading = el('div', null, head);
     const title = el('div', 'ow-market-title', heading, 'Supply market');
     title.id = 'ow-market-title';
-    // Start focus on the title: focusing the first card would preview it.
+    // Start focus on the title, not the first card: focusing a supply shows its pending spend.
     title.tabIndex = -1;
     title.autofocus = true;
     this.waveLabel = el('div', 'ow-market-wave', heading);
@@ -231,7 +233,7 @@ export class MarketOverlay {
           e.target.closest('.ow-market-buy')
         )
           this._buy(item.id);
-        else if (item.id !== this._selectedId) this._select(item.id);
+        else if (item.id !== this.inspection.activeId) this._select(item.id);
       });
     this._onOver = (e: MouseEvent): void => {
       if (!this.active) return;
@@ -272,16 +274,17 @@ export class MarketOverlay {
     card.setAttribute('role', 'group');
     card.setAttribute('aria-label', `${item.label}, select to inspect`);
     marketIcon(item.id, el('div', 'ow-market-icon', card));
-    const text = el('div', 'ow-market-text', card);
+    const text = el('div', null, card);
     el('div', 'ow-market-name', text, item.label);
-    const pips: HTMLElement[] = [];
+    const price = NUMBER.format(item.cost);
     if (isWeaponId(item.id)) {
       el('div', 'ow-market-stock', text, item.blurb);
       const count = el('div', 'ow-market-cost', card);
-      this.cards.push({ card, btn: null, verb: null, count, pips, fill: null });
+      this.cards.push({ card, price, count, supply: null });
       return card;
     }
     const stock = el('div', 'ow-market-stock', text);
+    const pips: HTMLElement[] = [];
     let fill: HTMLElement | null = null;
     if (item.unit === 'pct') fill = el('i', null, el('div', 'ow-market-bar', stock));
     else {
@@ -292,9 +295,9 @@ export class MarketOverlay {
     const btn = el('button', 'ow-market-buy', card);
     btn.type = 'button';
     btn.setAttribute('aria-label', `Purchase ${item.label} for ${item.cost} credits`);
-    el('b', null, btn, NUMBER.format(item.cost));
+    el('b', null, btn, price);
     const verb = el('span', null, btn, 'Buy');
-    this.cards.push({ card, btn, verb, count, pips, fill });
+    this.cards.push({ card, price, count, supply: { btn, verb, pips, fill } });
     return card;
   }
 
@@ -327,7 +330,6 @@ export class MarketOverlay {
     setText(this.leave, 'Resume');
     this.setStatus('');
     this._hoverId = this._focusId = null;
-    this._selectedId = null;
     this.inspection.hide();
   }
 
@@ -335,7 +337,6 @@ export class MarketOverlay {
   _select(id: MarketItem['id']): void {
     if (isWeaponId(id)) this.market.beginBuild(id);
     else this.market.cancelBuild();
-    this._selectedId = id;
     this._preview(id);
     this._updateBuild();
   }
@@ -459,21 +460,22 @@ export class MarketOverlay {
     let affordable = s.build?.affordable ?? true;
     for (let i = 0; i < this.cards.length; i++) {
       const it = s.items.at(i);
-      const row = this.cards[i];
+      const { price, count, supply } = this.cards[i];
       if (!it) continue;
-      if (isWeaponId(it.id)) {
+      if (!supply) {
         const owned = it.action === 'equipped';
-        setText(row.count, owned ? 'Owned' : NUMBER.format(it.cost));
-        setClass(row.count, 'owned', owned);
+        setText(count, owned ? 'Owned' : price);
+        setClass(count, 'owned', owned);
         continue;
       }
       const units = Math.floor(it.level / it.step);
       const cap = Math.floor(it.max / it.step);
-      setText(row.count, it.unit === 'pct' ? `${it.level}%` : `${units}/${cap}`);
-      if (row.fill) setStyle(row.fill, 'transform', `scaleX(${(it.level / 100).toFixed(3)})`);
-      for (let p = 0; p < row.pips.length; p++) setClass(row.pips[p], 'on', p < units);
-      if (row.verb) setText(row.verb, it.action === 'max' ? 'Full' : 'Buy');
-      if (row.btn) row.btn.disabled = !it.affordable;
+      setText(count, it.unit === 'pct' ? `${it.level}%` : `${units}/${cap}`);
+      const { btn, verb, pips, fill } = supply;
+      if (fill) setStyle(fill, 'transform', `scaleX(${(it.level / 100).toFixed(3)})`);
+      for (let p = 0; p < pips.length; p++) setClass(pips[p], 'on', p < units);
+      setText(verb, it.action === 'max' ? 'Full' : 'Buy');
+      btn.disabled = !it.affordable;
       if (it.id === (this._hoverId ?? this._focusId) && it.action === 'buy') {
         cost = it.cost;
         affordable = it.affordable;

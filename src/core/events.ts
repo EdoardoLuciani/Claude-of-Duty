@@ -15,7 +15,7 @@ interface EventWeaponDescriptor {
   muzzleGas?: MuzzleGas;
   reportRange?: number;
   crackRange?: number;
-  muzzleVelocity?: number;
+  crackLead?: number;
 }
 export type EventWeapon = EventWeaponId | EventWeaponDescriptor | null;
 /** Mechanical beats also cover post-shot manual actions; end is hand settle only. */

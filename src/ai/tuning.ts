@@ -90,9 +90,6 @@ export const GRENADE = Object.freeze({
   landingTolerance: 0.2,
 });
 
-/** How far soldiers hear a shot whose weapon carries no `reportRange` (m): the bare M4's. */
-export const REPORT_RANGE = buildDef('rifle', BASE_ATTACHMENTS).reportRange;
-
 // Tactical policy, separate from the locked weapon/acquisition baseline.
 export const TACTICS = {
   visualMemory: 3,

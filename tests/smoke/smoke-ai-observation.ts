@@ -11,12 +11,12 @@ import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
 import { CoverMap, SurfaceNav } from '../../src/ai/nav.ts';
 import type { NavRoute } from '../../src/ai/nav.ts';
 import { Squad } from '../../src/ai/squad.ts';
-import { REPORT_RANGE, TACTICS, acquireSeconds } from '../../src/ai/tuning.ts';
+import { TACTICS, acquireSeconds } from '../../src/ai/tuning.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import type { PhysicsSystem } from '../../src/physics/index.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
 import { BASE_ATTACHMENTS, buildDef } from '../../src/weapons/attachment-rules.ts';
-import type { MuzzleId } from '../../src/weapons/attachment-rules.ts';
+import type { BuiltWeaponDef, MuzzleId } from '../../src/weapons/attachment-rules.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import {
   BrainPlayer,
@@ -198,7 +198,7 @@ for (const height of [1.78, 1.12, 0.7]) {
   ai.agents.push(a);
   events.emit('weapon:fire', {
     actor: null,
-    weapon: 'sniper',
+    weapon: buildDef('sniper', BASE_ATTACHMENTS),
     seed: 0,
     origin: v(0, 2, 20),
     dir: v(0, 0, -1),
@@ -223,7 +223,7 @@ for (const height of [1.78, 1.12, 0.7]) {
   const ai = makeAi(),
     events = new EventBus();
   ai._wireEvents(createTestContext({ events }));
-  const heard = (weapon: { id: 'rifle'; reportRange?: number }, distance: number): boolean => {
+  const heard = (weapon: BuiltWeaponDef, distance: number): boolean => {
     const a = makeAgent({ ai });
     ai.agents.length = 0;
     ai.agents.push(a);
@@ -231,17 +231,17 @@ for (const height of [1.78, 1.12, 0.7]) {
     events.emit('weapon:fire', { actor: null, weapon, seed: 0, origin, dir: v(0, 0, -1) });
     return a.lastKnownKind === 'gunfire';
   };
-  const rifle = (muzzle: MuzzleId | null): { id: 'rifle'; reportRange: number } => ({
-    id: 'rifle',
-    reportRange: buildDef('rifle', { ...BASE_ATTACHMENTS, muzzle }).reportRange,
-  });
-  const mid = (rifle('suppressor').reportRange + REPORT_RANGE) / 2;
-  const far = (REPORT_RANGE + rifle('m4_72').reportRange) / 2;
-  assert.ok(heard({ id: 'rifle' }, mid), 'a bare muzzle carries past the suppressed range');
-  assert.ok(heard(rifle(null), mid), 'a bare build carries as far as the default');
-  assert.ok(!heard(rifle('suppressor'), mid), 'a suppressor shortens the report');
-  assert.ok(!heard({ id: 'rifle' }, far));
-  assert.ok(heard(rifle('m4_72'), far), 'a brake carries farther');
+  const rifle = (muzzle: MuzzleId | null): BuiltWeaponDef =>
+    buildDef('rifle', { ...BASE_ATTACHMENTS, muzzle });
+  const bare = rifle(null),
+    suppressed = rifle('suppressor'),
+    brake = rifle('m4_72');
+  const mid = (suppressed.reportRange + bare.reportRange) / 2;
+  const far = (bare.reportRange + brake.reportRange) / 2;
+  assert.ok(heard(bare, mid), 'a bare muzzle carries past the suppressed range');
+  assert.ok(!heard(suppressed, mid), 'a suppressor shortens the report');
+  assert.ok(!heard(bare, far));
+  assert.ok(heard(brake, far), 'a brake carries farther');
   for (const off of ai._off) off();
 }
 

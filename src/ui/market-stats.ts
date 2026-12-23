@@ -17,9 +17,17 @@ interface StatDef {
   label: string;
   title: string;
   better: -1 | 0 | 1;
-  value(def: BuiltWeaponDef): number;
-  format(value: number, def: BuiltWeaponDef): string;
+  /** Compared as a percentage; null for a stat that is only text. */
+  value: ((def: BuiltWeaponDef) => number) | null;
+  format(value: number, def: BuiltWeaponDef, config: AttachmentConfig): string;
 }
+/** What each sight shows the eye. */
+const SIGHTS: Record<OpticId, string> = {
+  railway: '4 MOA dot',
+  exps3: 'Ring + dot',
+  acog: 'Chevron',
+  scope: 'Mil cross',
+};
 const GROUPS: ReadonlyArray<{ label: string; rows: readonly StatDef[] }> = [
   {
     label: 'Firepower',
@@ -101,6 +109,13 @@ const GROUPS: ReadonlyArray<{ label: string; rows: readonly StatDef[] }> = [
         value: (def): number => def.balance * 100,
         format: (v): string => `${Math.round(v)} cm`,
       },
+      {
+        label: 'Sight',
+        title: 'Reticle seen through the optic, or the iron sights.',
+        better: 0,
+        value: null,
+        format: (_v, _def, { optic }): string => (optic === null ? 'Irons' : SIGHTS[optic]),
+      },
     ],
   },
   {
@@ -153,25 +168,15 @@ const GROUPS: ReadonlyArray<{ label: string; rows: readonly StatDef[] }> = [
         title:
           'A supersonic bullet cracks along its path: soldiers downrange are alerted, but not to where you are. A suppressor cannot quiet it.',
         better: 0,
-        value: (def): number => def.crackRange,
-        format: (v): string => (v > 0 ? 'Yes' : 'None'),
+        value: null,
+        format: (_, def): string => (def.crackRange > 0 ? 'Yes' : 'None'),
       },
     ],
   },
 ];
-const ROWS = GROUPS.flatMap((group): readonly StatDef[] => group.rows);
-
-/** What each sight shows the eye; a trade-off with no better direction. */
-const SIGHTS: Record<OpticId, string> = {
-  railway: '4 MOA dot',
-  exps3: 'Ring + dot',
-  acog: 'Chevron',
-  scope: 'Mil cross',
-};
-const sight = (config: AttachmentConfig): string =>
-  config.optic === null ? 'Irons' : SIGHTS[config.optic];
 
 interface StatRow {
+  stat: StatDef;
   tr: HTMLElement;
   owned: HTMLElement;
   draft: HTMLElement;
@@ -179,16 +184,16 @@ interface StatRow {
   word: HTMLElement;
 }
 
-function statRow(body: HTMLElement, label: string, title: string): StatRow {
-  const tr = el('tr', null, body);
-  const th = el('th', null, tr, label);
+function statRow(body: HTMLElement, stat: StatDef): StatRow {
+  const tr = el('tr', stat.value ? null : 'ow-market-stat-text', body);
+  const th = el('th', null, tr, stat.label);
   th.scope = 'row';
-  th.title = title;
+  th.title = stat.title;
   const owned = el('td', 'ow-market-stat-owned', tr);
   const draft = el('td', 'ow-market-stat-draft', tr);
   const pct = el('td', 'ow-market-stat-delta', tr);
   const word = el('td', 'ow-market-stat-delta', tr);
-  return { tr, owned, draft, pct, word };
+  return { stat, tr, owned, draft, pct, word };
 }
 
 /** Owned and draft stats of the selected build; resolved only when a build changes. */
@@ -197,7 +202,6 @@ export class MarketStats {
   caption: HTMLElement;
   ownedHead: HTMLElement;
   rows: StatRow[] = [];
-  sight: StatRow;
   _id: WeaponId | null = null;
   _current: AttachmentConfig | null = null;
   _config: AttachmentConfig | null = null;
@@ -216,16 +220,13 @@ export class MarketStats {
     this.ownedHead = column('Owned');
     column('Draft');
     column('Change').colSpan = 2;
-    const bodies = GROUPS.map(({ label, rows }): HTMLElement => {
+    for (const { label, rows } of GROUPS) {
       const body = el('tbody', null, this.root);
       const group = el('th', null, el('tr', 'ow-market-stat-group', body), label);
       group.scope = 'rowgroup';
       group.colSpan = 5;
-      for (const stat of rows) this.rows.push(statRow(body, stat.label, stat.title));
-      return body;
-    });
-    this.sight = statRow(bodies[1], 'Sight', 'Reticle seen through the optic, or the iron sights.');
-    setClass(this.sight.tr, 'ow-market-stat-sight', true);
+      for (const stat of rows) this.rows.push(statRow(body, stat));
+    }
   }
 
   /** Builds are frozen snapshots, so identity tells whether anything changed. */
@@ -245,25 +246,20 @@ export class MarketStats {
     const draft = buildDef(id, config);
     setText(this.caption, owned ? 'Draft change vs owned build' : 'Draft change vs base weapon');
     setText(this.ownedHead, owned ? 'Owned' : 'Base');
-    const ownedSight = sight(current);
-    const draftSight = sight(config);
-    setText(this.sight.owned, ownedSight);
-    setText(this.sight.draft, draftSight);
-    setClass(this.sight.tr, 'changed', draftSight !== ownedSight);
-    for (let i = 0; i < ROWS.length; i++) {
-      const row = ROWS[i];
-      const cells = this.rows[i];
-      setText(cells.owned, row.format(row.value(stored), stored));
-      const value = row.value(draft);
-      setText(cells.draft, row.format(value, draft));
+    for (const { stat, ...cells } of this.rows) {
       // An unowned gun stores the base build, so the stored build is always the reference.
-      const baseValue = row.value(stored);
+      const baseValue = stat.value?.(stored) ?? 0;
+      const value = stat.value?.(draft) ?? 0;
+      const baseText = stat.format(baseValue, stored, current);
+      const text = stat.format(value, draft, config);
+      setText(cells.owned, baseText);
+      setText(cells.draft, text);
       const change = baseValue > 0 ? value / baseValue - 1 : 0;
       const pct = Math.round(change * 100);
-      const quality = pct === 0 ? 0 : Math.sign(change) * row.better;
+      const quality = pct === 0 ? 0 : Math.sign(change) * stat.better;
       setText(cells.pct, pct === 0 ? '' : `${pct > 0 ? '+' : '−'}${Math.abs(pct)}%`);
       setText(cells.word, quality > 0 ? 'better' : quality < 0 ? 'worse' : '');
-      setClass(cells.tr, 'changed', pct !== 0);
+      setClass(cells.tr, 'changed', stat.value ? pct !== 0 : text !== baseText);
       setClass(cells.tr, 'better', quality > 0);
       setClass(cells.tr, 'worse', quality < 0);
     }

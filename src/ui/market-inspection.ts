@@ -7,7 +7,10 @@ import { SLOTS, type AttachmentConfig } from '../weapons/attachment-rules.ts';
 import { isWeaponId } from '../weapons/defs.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
 import { MARKET_ART, type MarketItemId } from './market-art.ts';
-import { el, setText } from './util.ts';
+import { el, setStyle, setText } from './util.ts';
+
+/** Shared by the 3D scene and the space around supply artwork. */
+const BACKDROP = '#10151b';
 
 type InspectionModel = Awaited<ReturnType<WeaponSystem['createInspectionModel']>>;
 
@@ -47,6 +50,7 @@ export class MarketInspection {
     this.root = el('section', 'ow-market-inspection', parent);
     this.root.setAttribute('aria-label', 'Item inspection');
     const view = el('div', 'ow-market-inspect-view', this.root);
+    setStyle(view, 'background', BACKDROP);
     // Titles, status and 3D controls overlay the view so the item gets the whole space.
     const head = el('div', 'ow-market-inspect-head', view);
     this.title = el('h2', 'ow-market-inspect-title', head);
@@ -58,7 +62,7 @@ export class MarketInspection {
       'aria-label',
       '3D weapon view. Arrow keys rotate, plus and minus zoom, Home resets.'
     );
-    this.status = el('p', 'ow-market-inspect-status', head);
+    this.status = el('p', null, head);
     this.status.setAttribute('role', 'status');
     this.threeControls = el('div', 'ow-market-inspect-3d', view);
     this.threeControls.hidden = true;
@@ -92,7 +96,7 @@ export class MarketInspection {
     this.canvas.addEventListener('pointerdown', (): void => this.canvas.focus(), {
       signal: this.abort.signal,
     });
-    this.scene.background = new THREE.Color(0x10151b);
+    this.scene.background = new THREE.Color(BACKDROP);
     this.scene.add(new THREE.HemisphereLight(0xb9d3ff, 0x3b3025, 2));
     const key = new THREE.DirectionalLight(0xffe5c8, 4);
     key.position.set(2, 3, 4);

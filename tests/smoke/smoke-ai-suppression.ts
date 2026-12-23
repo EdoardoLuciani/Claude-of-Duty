@@ -15,18 +15,28 @@ import { makeAgent } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 
 const v = (x = 0, y = 1, z = 0): THREE.Vector3 => new THREE.Vector3(x, y, z);
-for (const pellets of [1, 8, 96]) {
+/** Agents wired to the bus that real simulated rounds publish on. */
+function range(agents: Agent[]): { events: EventBus; sim: ProjectileSim; off(): void } {
   const events = new EventBus(),
-    phys = new PhysicsSystem();
+    phys = new PhysicsSystem(),
+    ai = new AiSystem();
   phys.ctx = createTestContext({ events });
-  let calls = 0;
-  const a = makeAgent({ position: v(5, 1, 1), eyeHeight: 0, suppress: (): number => calls++ });
-  const ai = new AiSystem();
-  ai.agents = [a];
+  ai.agents = agents;
   ai.ctx = createTestContext({ events });
   ai._wireEvents(ai.ctx);
+  return {
+    events,
+    sim: new ProjectileSim(createTestContext({ events, providers: { physics: phys } })),
+    off: (): void => {
+      for (const off of ai._off) off();
+    },
+  };
+}
+for (const pellets of [1, 8, 96]) {
+  let calls = 0;
+  const a = makeAgent({ position: v(5, 1, 1), eyeHeight: 0, suppress: (): number => calls++ });
   const shooter = {},
-    sim = new ProjectileSim(createTestContext({ events, providers: { physics: phys } }));
+    { sim, off } = range([a]);
   const def = buildDef('shotgun', BASE_ATTACHMENTS);
   for (let i = 0; i < pellets; i++)
     sim.spawn({
@@ -39,20 +49,16 @@ for (const pellets of [1, 8, 96]) {
     });
   for (let i = 0; i < 5; i++) sim.fixedUpdate(1 / 120);
   assert.equal(calls, pellets, `${pellets} interleaved rounds each suppress exactly once`);
-  for (const off of ai._off) off();
+  off();
   sim.clear();
 }
 
 {
-  const events = new EventBus(),
-    counts = [0, 0];
+  const counts = [0, 0];
   const agents = counts.map((_, i): Agent =>
     makeAgent({ position: v(5, 1, 1), eyeHeight: 0, suppress: (): number => counts[i]++ })
   );
-  const ai = new AiSystem();
-  ai.agents = agents;
-  ai.ctx = createTestContext({ events });
-  ai._wireEvents(ai.ctx);
+  const { events, off } = range(agents);
   const emit = (shot: number, from = v(), to = v(8), shooter = {}): void =>
     events.emit('bullet:segment', {
       shot,
@@ -76,7 +82,7 @@ for (const pellets of [1, 8, 96]) {
   agents[1].alive = true;
   emit(104);
   assert.deepEqual(counts, [4, 4]);
-  for (const off of ai._off) off();
+  off();
 }
 // A supersonic round cracks from its flight path; it never gives the shooter away.
 {
@@ -85,9 +91,6 @@ for (const pellets of [1, 8, 96]) {
     position: THREE.Vector3,
     opts: { maxRange?: number; blast?: boolean } = {}
   ): { agent: Agent; heard: number } => {
-    const events = new EventBus(),
-      phys = new PhysicsSystem();
-    phys.ctx = createTestContext({ events });
     const agent = makeAgent({ position });
     const hear = agent.hear.bind(agent);
     let heard = 0;
@@ -95,12 +98,8 @@ for (const pellets of [1, 8, 96]) {
       if (agent.position.distanceTo(pos) <= loudness) heard++;
       hear(pos, loudness, kind);
     };
-    const ai = new AiSystem();
-    ai.agents = [agent];
-    ai.ctx = createTestContext({ events });
-    ai._wireEvents(ai.ctx);
+    const { events, sim, off } = range([agent]);
     const weapon = buildDef(id, { ...BASE_ATTACHMENTS, muzzle: 'suppressor' });
-    const sim = new ProjectileSim(createTestContext({ events, providers: { physics: phys } }));
     if (opts.blast)
       events.emit('weapon:fire', { actor: null, weapon, seed: 0, origin: v(), dir: v(1, 0) });
     sim.spawn({
@@ -113,7 +112,7 @@ for (const pellets of [1, 8, 96]) {
       maxRange: opts.maxRange ?? 150,
     });
     for (let i = 0; i < 60; i++) sim.fixedUpdate(1 / 120);
-    for (const off of ai._off) off();
+    off();
     return { agent, heard };
   };
   // All of these stand beyond the suppressed M4's blast.

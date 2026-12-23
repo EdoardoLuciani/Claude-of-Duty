@@ -42,7 +42,6 @@ interface HudBuild {
   config: AttachmentConfig;
   current: AttachmentConfig;
   owned: boolean;
-  baseCost: number;
   total: number;
   affordable: boolean;
   available: boolean;
@@ -181,7 +180,6 @@ export class MarketSystem {
     config: BASE_ATTACHMENTS,
     current: BASE_ATTACHMENTS,
     owned: false,
-    baseCost: 0,
     total: 0,
     affordable: false,
     available: false,
@@ -340,9 +338,8 @@ export class MarketSystem {
     h.config = config;
     h.owned = this.weapons.owns(id);
     const current = (h.current = this.weapons.getAttachments(id));
-    h.baseCost = 0;
-    if (!h.owned) for (const item of CATALOG) if (item.id === id) h.baseCost = item.cost;
-    h.total = h.baseCost;
+    h.total = 0;
+    if (!h.owned) for (const item of CATALOG) if (item.id === id) h.total = item.cost;
     h.changed = !h.owned;
     for (const slot of SLOTS) {
       const selected = config[slot];
