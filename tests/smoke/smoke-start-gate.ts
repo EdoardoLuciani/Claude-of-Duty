@@ -34,6 +34,7 @@ function createElement(tag: string): HTMLElement {
   const members = {
     style: fixture<CSSStyleDeclaration>({}),
     textContent: '',
+    hidden: false,
     onclick: null,
     onpointerover: null,
     setAttribute(): void {},
@@ -109,6 +110,8 @@ function createStartFixture(visible = true): {
   engine: ReturnType<typeof createCoreFixture>['engine'];
   gate: StartGate;
   click: () => void;
+  clickFallback: () => void;
+  fallbackButton: HTMLElement;
   lock: () => void;
   fail: () => void;
   order: string[];
@@ -138,13 +141,26 @@ function createStartFixture(visible = true): {
   });
   const gate = new StartGate(engine, DEFAULT_PLAYABLE_MAP);
   gate.ready();
+  const fallbackButton = [...elements]
+    .reverse()
+    .find(
+      (node): boolean =>
+        typeof node.onclick === 'function' && node.textContent === 'Continue without lock'
+    );
   const button = [...elements]
     .reverse()
-    .find((node): boolean => typeof node.onclick === 'function');
-  assert(button);
+    .find(
+      (node): boolean =>
+        typeof node.onclick === 'function' && node.textContent !== 'Continue without lock'
+    );
+  assert(button && fallbackButton);
   const click = (): void => {
     assert(button.onclick);
     button.onclick(fixture<PointerEvent>({}));
+  };
+  const clickFallback = (): void => {
+    assert(fallbackButton.onclick);
+    fallbackButton.onclick(fixture<PointerEvent>({}));
   };
   const lock = (): void => {
     pointerLockElement = engine.canvas;
@@ -154,7 +170,7 @@ function createStartFixture(visible = true): {
     engine.error = { system: 'fixture', method: 'test', message: 'terminal failure' };
     engine.events.emit('engine:error', engine.error);
   };
-  return { engine, gate, click, lock, fail, order };
+  return { engine, gate, click, clickFallback, fallbackButton, lock, fail, order };
 }
 const events: string[] = [];
 navigator.sendBeacon = (url): boolean => {
@@ -256,6 +272,23 @@ lateRequest.resolve();
 await lateRequest.promise;
 assert.equal(pointerLockElement, null, 'release a lock acquired after Start was disposed');
 assert.equal(f.engine.gameplaySuspended, true);
+
+// Explicit fallback after pointer-lock denial unblocks Start without requiring lock.
+f = createStartFixture();
+pointerLockElement = null;
+assert.equal(f.fallbackButton.hidden, true, 'fallback starts hidden');
+f.click();
+dispatch('pointerlockerror');
+assert.equal(f.fallbackButton.hidden, false, 'fallback appears once lock is denied');
+f.clickFallback();
+assert.equal(f.engine.gameplaySuspended, true, 'fallback also waits for next frame');
+flush();
+assert.equal(f.engine.gameplaySuspended, false);
+assert.equal(f.engine.input.enabled, true);
+assert.equal(f.engine.input.pointerLockFallback, true);
+assert.equal(f.engine.input._gameplayFocus, true);
+assert.equal(f.gate.afterPose(), true);
+f.gate.dispose();
 console.log(
-  'smoke-start-gate: ok (map chooser, intent, actual lock, retry, reset, pose, terminal, teardown, analytics)'
+  'smoke-start-gate: ok (map chooser, intent, actual lock, fallback, retry, reset, pose, terminal, teardown, analytics)'
 );

@@ -230,6 +230,7 @@ export class IntelSystem {
       this._hold = Math.min(INTEL.hold, this._hold + dt);
       this._pulseNoise(target);
     }
+    this._prompt.key = bindingLabel('use', ctx.input.activeDevice);
     this._prompt.text = this._holding ? 'Alarm active — securing intel' : 'Secure intel';
     this._prompt.sub = moving
       ? 'Stand still to secure'

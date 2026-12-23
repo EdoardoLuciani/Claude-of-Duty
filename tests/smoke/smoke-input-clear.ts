@@ -201,6 +201,73 @@ input.clear();
 assert.equal(input.enabled, false);
 assert.equal(input.frozen, true);
 assert.equal(input.fire, false);
+
+// Virtual action/stick/look layer merges cleanly with snapshots, activeDevice, blur and clear.
+input.enabled = true;
+input.frozen = false;
+input.clear();
+input.activeDevice = 'kbm';
+input.setVirtualAction('jump', true, 'touch');
+assert(!input.action('jump'), 'virtual actions wait for the next snapshot');
+input.beginFrame();
+assert(input.action('jump') && input.actionPressed('jump') && input.actionStarted('jump'));
+assert.equal(input.activeDevice, 'touch');
+// Physical alias press while virtual action is held must not fire actionStarted again.
+input._gameplayFocus = true;
+input._onKeyDown(keyEvent('Space'));
+input.beginFrame();
+assert(input.action('jump') && input.actionPressed('jump'));
+assert(!input.actionStarted('jump'), 'physical alias does not restart held virtual action');
+assert.equal(input.activeDevice, 'kbm');
+input.setVirtualAction('jump', false, 'touch');
+input.beginFrame();
+assert(
+  input.action('jump') && input.actionReleased('jump'),
+  'virtual release leaves physical held'
+);
+input._onKeyUp(keyEvent('Space'));
+input.beginFrame();
+assert(!input.action('jump'));
+
+// Virtual stick and look delta feed moveVector/stick/look without spoofing pointer lock.
+input.pointerLocked = false;
+input.pointerLockFallback = false;
+input.setVirtualStick(0.5, -0.5, 0.25, -0.25, 'touch');
+input.addLookDelta(10, -4, 'touch');
+input.beginFrame();
+assert.equal(input.activeDevice, 'touch');
+assert.deepEqual(input.stick, { moveX: 0.5, moveY: -0.5, lookX: 0.25, lookY: -0.25 });
+assert.deepEqual(input.moveVector(), { x: 0.5, y: 0.5 });
+assert.deepEqual(input.look, { x: 0.01, y: -0.004 });
+input.setVirtualAction('fire', true, 'gamepad');
+input.beginFrame();
+assert(input.fire && input.activeDevice === 'gamepad');
+input._onBlur();
+input.beginFrame();
+assert(!input.fire && input.actionReleased('fire'), 'blur releases held virtual action');
+assert.deepEqual(input.stick, { moveX: 0, moveY: 0, lookX: 0, lookY: 0 });
+assert.deepEqual(input.look, { x: 0, y: 0 });
+
+// Unlocked fallback accepts relative mouse deltas only with gameplay focus on the canvas.
+input.pointerLocked = false;
+input.pointerLockFallback = true;
+input._gameplayFocus = true;
+input._onMouseMove(fixture<MouseEvent>({ target: input.canvas, movementX: 6, movementY: -3 }));
+input.beginFrame();
+assert.deepEqual(input.look, { x: 0.006, y: -0.003 });
+assert.equal(input.activeDevice, 'kbm');
+input._onBlur();
+input._onMouseMove(fixture<MouseEvent>({ target: input.canvas, movementX: 6, movementY: -3 }));
+input.beginFrame();
+assert.deepEqual(input.look, { x: 0, y: 0 }, 'fallback ignores mouse moves without focus');
+
+// Acquiring real pointer lock clears pointerLockFallback.
+input.pointerLockFallback = true;
+lockElement = input.canvas;
+input._onLockChange();
+assert.equal(input.pointerLockFallback, false);
+assert.equal(input.pointerLocked, true);
+
 console.log(
-  'ok  input clear discards held, edge, pending, look, wheel and stick state; lock loss is an edge'
+  'ok  input clear discards held, edge, pending, look, wheel and stick state; virtual input and fallback behave'
 );

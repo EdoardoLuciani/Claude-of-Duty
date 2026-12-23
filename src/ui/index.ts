@@ -25,7 +25,6 @@ import { installStyles, removeStyles } from './style.ts';
 import { el, hudScale, setStyle } from './util.ts';
 
 const MAX_BLIPS = 48;
-const HEAL_KEY = bindingLabel('heal');
 
 const HUD_DEFAULTS = {
   health: 100,
@@ -487,7 +486,7 @@ export class UiSystem {
     if (this.scoreBar.visible) this.scoreBar.update(s);
     if (s.healing) {
       this.setPrompt({
-        key: HEAL_KEY,
+        key: bindingLabel('heal', ctx.input.activeDevice),
         text: 'BANDAGING',
         sub: `${Math.max(0, s.bandages | 0)} LEFT`,
         progress: s.healProgress,

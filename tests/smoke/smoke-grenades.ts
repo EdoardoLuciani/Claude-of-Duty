@@ -53,6 +53,7 @@ const input = {
   _digit: 0,
   _action: '',
   ads: false,
+  activeDevice: 'kbm' as const,
   actionPressed(name: string): boolean {
     if (name === this._action) return true;
     if (name === 'grenade') return this._gPressed;

@@ -53,6 +53,7 @@ export class MarketOverlay {
   readonly root: HTMLDialogElement;
   private readonly body: HTMLElement;
   private readonly leave: HTMLButtonElement;
+  private readonly fallbackLeave: HTMLButtonElement;
   private readonly status: HTMLElement;
   private readonly capture: MouseCapture;
   private disposed = false;
@@ -97,9 +98,10 @@ export class MarketOverlay {
       this.root.showModal();
       if (!this.body.inert) this.skip();
     };
-    this.capture = new MouseCapture(ctx.engine, this.resumeGameplay, (): void =>
-      this.setStatus('Mouse capture unavailable. Select Retry Resume to try again.')
-    );
+    this.capture = new MouseCapture(ctx.engine, this.resumeGameplay, (): void => {
+      this.setStatus('Mouse capture unavailable. Retry or continue without pointer lock.');
+      this.fallbackLeave.hidden = false;
+    });
     const panel = el('div', 'ow-market-panel', this.root);
 
     const head = el('div', 'ow-market-head', panel);
@@ -219,9 +221,15 @@ export class MarketOverlay {
     }
 
     const foot = el('div', 'ow-market-foot', panel);
-    this.leave = el('button', 'ow-market-skip', foot, 'RESUME');
+    const footActions = el('div', 'ow-market-foot-actions', foot);
+    this.leave = el('button', 'ow-market-skip', footActions, 'RESUME');
     this.leave.type = 'button';
     this.leave.onclick = (): void => this.skip();
+    this.fallbackLeave = el('button', 'ow-market-skip', footActions, 'CONTINUE WITHOUT LOCK');
+    this.fallbackLeave.type = 'button';
+    this.fallbackLeave.hidden = true;
+    this.fallbackLeave.onclick = (): void =>
+      this.run('resumeFallback', (): void => this.capture.enterFallback());
     this.status = el('div', 'ow-market-hint', foot);
     this.status.setAttribute('role', 'status');
 
@@ -348,6 +356,7 @@ export class MarketOverlay {
     setStyle(this.root, 'display', 'none'); // Terminal errors stop the UI update hook too.
     this.body.inert = false;
     setText(this.leave, 'RESUME');
+    this.fallbackLeave.hidden = true;
     this.setStatus('');
     this._hoverId = this._focusId = null;
     this._selectedId = null;
@@ -438,11 +447,13 @@ export class MarketOverlay {
 
   private resumeGameplay = (): void => {
     const { engine, input } = this.ctx;
+    const usingFallback = this.capture.usingFallback;
     this.run('resume', (): void => {
       this.hide();
       this.market.closeShop();
       engine.setGameplaySuspended(false); // Clears pending inputs and pointer-lock loss.
       input.enabled = true;
+      if (usingFallback) input._gameplayFocus = true;
     });
   };
 

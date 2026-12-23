@@ -1374,10 +1374,11 @@ export class WeaponSystem {
         // Arming interrupts a reload in progress, like a weapon switch does.
         if (this.reloading) this._viewmodel?.stopClip();
         this._viewmodel?.holdGrenade();
+        const device = input.activeDevice;
         this.ui?.setPrompt({
-          key: bindingLabel('fire'),
+          key: bindingLabel('fire', device),
           text: 'LONG THROW',
-          sub: `${bindingLabel('ads')} SHORT THROW · ${bindingLabel('slot1')}/${bindingLabel('slot2')} STOWS`,
+          sub: `${bindingLabel('ads', device)} SHORT THROW · ${bindingLabel('slot1', device)}/${bindingLabel('slot2', device)} STOWS`,
         });
       }
       return;
@@ -1588,7 +1589,7 @@ export class WeaponSystem {
     }
     this.audio?.playUi('radio_denied', 0.9);
     this.ui?.setPrompt({
-      key: bindingLabel('radioSend'),
+      key: bindingLabel('radioSend', this.ctx.input.activeDevice),
       text: carpet ? 'NO CHARGES' : 'TOP-SECRET',
       sub: carpet ? 'BUY CARPET BOMB STRIKES AT THE MARKET' : 'REQUEST LOCKED BY HIGHER AUTHORITY',
     });

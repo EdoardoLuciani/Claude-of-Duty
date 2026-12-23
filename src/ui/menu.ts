@@ -98,8 +98,12 @@ export class PauseMenu extends SettingsMenu {
     this.root.close(); // Leave the top layer before re-locking; update() still fades it out.
     this.ctx.time.scale = this._prevScale ?? 1;
     this.ctx.peek('player')?.setControlEnabled(true);
-    this.ctx.input.requestPointerLock();
-    this.ctx.input.requestFullscreen();
+    if (this.ctx.input.pointerLockFallback) {
+      this.ctx.input._gameplayFocus = true;
+    } else {
+      this.ctx.input.requestPointerLock();
+      this.ctx.input.requestFullscreen();
+    }
     this.ctx.events.emit('ui:pause', { paused: false });
   }
 

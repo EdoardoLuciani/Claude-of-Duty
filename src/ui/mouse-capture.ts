@@ -1,10 +1,11 @@
 import type { Engine } from '../core/engine.ts';
 
-/** Both modal handoffs wait for real capture, not just request settlement. */
+/** Both modal handoffs wait for real capture (or explicit unlocked fallback) before resuming. */
 export class MouseCapture {
   private attempt = 0;
   private pending = false;
   private disposed = false;
+  private fallback = false;
 
   constructor(
     private readonly engine: Engine,
@@ -19,8 +20,17 @@ export class MouseCapture {
     return document.pointerLockElement === this.engine.canvas;
   }
 
+  get usingFallback(): boolean {
+    return this.fallback && !this.locked;
+  }
+
+  get active(): boolean {
+    return this.locked || this.fallback;
+  }
+
   request(): void {
     const { engine } = this;
+    this.fallback = false;
     this.pending = true;
     const attempt = ++this.attempt;
     if (this.locked) this.onChange();
@@ -34,6 +44,15 @@ export class MouseCapture {
     engine.input.requestFullscreen();
   }
 
+  /** Explicitly proceed without pointer lock (e.g. iframe restrictions, cooldowns, touch). */
+  enterFallback(): void {
+    if (this.disposed || this.engine.error || !this.engine.running) return;
+    this.cancel();
+    this.fallback = true;
+    this.engine.input.pointerLockFallback = true;
+    this.captured();
+  }
+
   cancel(): void {
     this.pending = false;
     this.attempt++;
@@ -44,6 +63,10 @@ export class MouseCapture {
   };
 
   private onChange = (): void => {
+    if (this.locked) {
+      this.fallback = false;
+      this.engine.input.pointerLockFallback = false;
+    }
     if (!this.pending || !this.locked || !this.engine.running || this.engine.error) return;
     this.cancel();
     this.captured();
@@ -53,6 +76,7 @@ export class MouseCapture {
     this.disposed = true;
     if (this.pending && this.locked) document.exitPointerLock();
     this.cancel();
+    this.fallback = false;
     document.removeEventListener('pointerlockchange', this.onChange);
     document.removeEventListener('pointerlockerror', this.onError);
   }

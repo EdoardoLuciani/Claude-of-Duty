@@ -60,7 +60,10 @@ function basicControls(): HTMLElement {
   const list = el('p', 'start-controls');
   for (const [label, actions] of BASIC_CONTROLS) {
     const item = el('span');
-    item.append(el('kbd', null, null, actions.map(bindingLabel).join('')), label);
+    item.append(
+      el('kbd', null, null, actions.map((action): string => bindingLabel(action)).join('')),
+      label
+    );
     list.append(item);
   }
   return list;
@@ -209,6 +212,11 @@ export class StartMenu {
 export class StartGate {
   private panel: HTMLDialogElement;
   private status = document.createElement('p');
+  private fallbackButton = startButton(
+    'Continue without lock',
+    (): void => this.continueWithoutLock(),
+    'start-secondary'
+  );
   private button = startButton('Start', (): void => this.requestControl());
   private waiting = true;
   private ended = false;
@@ -232,7 +240,8 @@ export class StartGate {
     this.status.className = 'run-start-status';
     this.panel.append(this.status);
     if (map.timeChoices) this.addTimeChoice(map.timeChoices);
-    this.panel.append(this.button);
+    this.fallbackButton.hidden = true;
+    this.panel.append(this.fallbackButton, this.button);
     this.capture = new MouseCapture(engine, this.queueActivation, this.lockDenied);
     this.offError = engine.events.on('engine:error', (): void => this.end());
     this.suspend();
@@ -275,6 +284,7 @@ export class StartGate {
     if (this.ended || this.engine.error) return;
     this.status.textContent = this.map.startIntro ?? 'Ready when you are.';
     this.button.textContent = 'Start';
+    this.fallbackButton.hidden = true;
     if (!this.panel.open) this.panel.showModal();
     this.button.focus();
   }
@@ -300,8 +310,15 @@ export class StartGate {
     this.capture.request();
   }
 
+  private continueWithoutLock(): void {
+    if (this.ended || this.engine.error || !this.waiting) return;
+    cancelAnimationFrame(this.frame);
+    this.capture.enterFallback();
+  }
+
   private lockDenied = (): void => {
-    this.status.textContent = 'Mouse capture unavailable. Select Retry Start to try again.';
+    this.status.textContent = 'Mouse capture unavailable. Retry or continue without pointer lock.';
+    this.fallbackButton.hidden = false;
   };
 
   private queueActivation = (): void => {
@@ -313,11 +330,12 @@ export class StartGate {
         this.engine.error ||
         !this.engine.running ||
         !this.waiting ||
-        !this.capture.locked
+        !this.capture.active
       )
         return;
       this.engine.setGameplaySuspended(false); // Flush all queued/held input.
       this.engine.input.enabled = true;
+      if (this.capture.usingFallback) this.engine.input._gameplayFocus = true;
       this.engine.ctx.get('player').setControlEnabled(true);
       this.waiting = false;
       this.panel.close();
