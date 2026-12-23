@@ -211,10 +211,15 @@ flush();
 assert.equal(f.engine.gameplaySuspended, false);
 assert.deepEqual(events, ['game_started', 'game_started'], 'each restart is a new run');
 f.gate.afterPose();
-// A denied lock never blocks play.
+// A lock granted and lost before the next frame means the player left: keep waiting.
 f.gate.restart();
-pointerLockElement = null;
 f.click();
+pointerLockElement = null;
+flush();
+assert.equal(f.engine.gameplaySuspended, true);
+// A denied lock never blocks play.
+f.click();
+f.engine.input._onBlur(); // A browser prompt can take window focus before the answer.
 dispatch('pointerlockerror');
 assert.equal(f.engine.gameplaySuspended, true, 'a denial also waits for the next frame');
 flush();

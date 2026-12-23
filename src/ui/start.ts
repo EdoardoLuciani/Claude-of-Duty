@@ -292,7 +292,9 @@ export class StartGate {
   private queueActivation = (): void => {
     // Never resume inside retained UI dispatch: earlier pose hooks must run on
     // the first active frame, before revealing the separate first-person scene.
+    const { locked } = this.capture;
     this.frame = requestAnimationFrame((): void => {
+      if (locked && !this.capture.locked) return; // Granted, then lost: the player left, so wait.
       if (this.ended || this.engine.error || !this.engine.running || !this.waiting) return;
       this.engine.setGameplaySuspended(false); // Flush all queued/held input.
       this.engine.input.enabled = true;

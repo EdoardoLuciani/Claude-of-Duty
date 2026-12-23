@@ -182,9 +182,15 @@ assert(
 assert.equal(input.wheel, -1);
 // Lock loss is a one-frame edge on a held lock; a denied recapture never reports it.
 let lockElement: Element | null = input.canvas;
+const documentElement = fixture<HTMLElement>({});
+let fullscreenElement: Element | null = documentElement;
 globalThis.document = fixture<Document>({
   get pointerLockElement(): Element | null {
     return lockElement;
+  },
+  documentElement,
+  get fullscreenElement(): Element | null {
+    return fullscreenElement;
   },
 });
 input._onLockChange();
@@ -215,6 +221,21 @@ input._onBlur();
 input._onMouseMove(fixture<MouseEvent>({ target: input.canvas, movementX: 6, movementY: -3 }));
 input.beginFrame();
 assert.deepEqual(input.look, { x: 0, y: 0 }, 'unlocked mouse moves need gameplay focus');
+input._gameplayFocus = true;
+input._onKeyDown(keyEvent('Escape', true));
+assert.equal(input._gameplayFocus, true, 'a held Escape does not drop focus again');
+input.lockLost = false;
+input._bound.blur();
+assert.equal(input.lockLost, true, 'leaving the window pauses an unlocked game');
+input.lockLost = false;
+input._bound.blur();
+assert.equal(input.lockLost, false, 'only an active unlocked game reports the loss');
+input._gameplayFocus = true;
+input._bound.fullscreenchange();
+assert.equal(input.lockLost, false, 'entering fullscreen is not leaving');
+fullscreenElement = null;
+input._bound.fullscreenchange();
+assert.equal(input.lockLost, true, 'Escape out of fullscreen pauses an unlocked game');
 
 console.log(
   'ok  input clear discards held, edge, pending, look, wheel and stick state; lock loss is an edge'

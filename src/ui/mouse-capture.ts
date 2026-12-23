@@ -46,6 +46,7 @@ export class MouseCapture {
   private settle = (): void => {
     if (!this.pending || !this.engine.running || this.engine.error) return;
     this.cancel();
+    this.engine.input._gameplayFocus = true; // A blur while waiting (browser prompt) cleared it.
     this.resume();
   };
 
