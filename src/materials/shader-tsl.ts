@@ -53,6 +53,7 @@ import {
   MeshPhysicalNodeMaterial,
   MeshStandardNodeMaterial,
   UniformNode,
+  Vector2,
   Vector3,
   Vector4,
 } from 'three/webgpu';
@@ -212,7 +213,7 @@ function parallaxUV(
   depth: Node<'float'>,
   parallaxMetres: Node<'float'>,
   fade: Node<'float'>,
-  maxLayers: number
+  maxLayers: Node<'float'>
 ): VarNode<'vec3', Node<'vec3'>> {
   const result = vec3(uv0, 0).toVar();
   // Explicit assignments keep derivatives outside the non-uniform march branch.
@@ -237,7 +238,7 @@ function parallaxUV(
     const pixels = vec2(cross2(travel, dy), cross2(dx, travel))
       .length()
       .div(max(cross2(dx, dy).abs(), 1e-20));
-    const budget = max(mix(float(maxLayers), 8, clamp(abs(vt.z), 0, 1)).mul(fade), 4);
+    const budget = max(mix(maxLayers, 8, clamp(abs(vt.z), 0, 1)).mul(fade), 4);
     const nl = pixels.clamp(1, budget).toVar();
     const layer = float(1).div(nl).toVar();
     const stepUv = travel.mul(layer).toVar();
@@ -342,15 +343,12 @@ export function createSurfaceNodeMaterial(
     const detail = uniform(new Vector4(detailTiles, p.detail[1], p.detail[2], p.detail[3]));
     const macroParams = uniform(new Vector4(...p.macro));
     const macroBig = uniform(new Vector4(...p.macroBig));
-    const patch = uniform(new Vector4(...p.patch));
-    const wearMasks = uniform(new Vector4(...p.wear));
-    const wearMaterial = uniform(new Vector4(...p.wearMaterial));
     const roughRemap = uniform(
       new Vector3(p.roughness[0], p.roughness[1], Math.max(p.roughness[2] ?? 0.06, 0.015))
     );
     const dustColor = tint(p.dustColor),
       grimeColor = tint(p.grimeColor);
-    const offset = vec2(...p.offset);
+    const offset = uniform(new Vector2(...p.offset));
     const worldP = positionWorld,
       geometricN = normalize(normalWorldGeometry);
     const worldN = frontFacing.select(geometricN, geometricN.negate());
@@ -403,11 +401,12 @@ export function createSurfaceNodeMaterial(
         ? normalize(modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz.sub(localP))
         : normalize(cameraPosition.sub(worldP));
       const vt = normalize(vec3(dot(view, tangent!), dot(view, bitangent!), dot(view, faceN)));
-      const fade = smoothstep(p.parallaxFade[0], p.parallaxFade[1], dist).oneMinus();
+      const parallaxFade = uniform(new Vector2(...p.parallaxFade));
+      const fade = smoothstep(parallaxFade.x, parallaxFade.y, dist).oneMinus();
       const parallaxMetres = uniform(p.parallax);
       const depth = parallaxMetres.mul(scale);
       const map = set.albedo;
-      const layers = p.parallaxLayers ?? 22;
+      const layers = uniform(p.parallaxLayers ?? 22);
       const pom = Fn((): VarNode<'vec3', Node<'vec3'>> =>
         parallaxUV(map, baseUV, vt, depth, parallaxMetres, fade, layers)
       )().toVar();
@@ -554,7 +553,11 @@ export function createSurfaceNodeMaterial(
     const vertical = smoothstep(0.34, 0.72, abs(worldN.y)).oneMinus();
     const sAxis = worldP.z.mul(worldN.x).sub(worldP.x.mul(worldN.z));
     if (p.patch[0] > 0) {
-      const cell = vec2(sAxis, worldP.y).div(max(patch.y, 0.4)).add(mac2.rg.sub(0.5).mul(0.35));
+      // Coverage threshold, cell metres, tint delta, roughness delta.
+      const patch = uniform(
+        new Vector4(1 - p.patch[0], Math.max(p.patch[1], 0.4), p.patch[2], p.patch[3])
+      );
+      const cell = vec2(sAxis, worldP.y).div(patch.y).add(mac2.rg.sub(0.5).mul(0.35));
       const id = cell.floor(),
         cf = cell.sub(id);
       const r0 = hash11(id.x.mul(7.31).add(id.y.mul(13.77)).add(5.1));
@@ -566,12 +569,7 @@ export function createSurfaceNodeMaterial(
       const feather = r1.mul(0.03).add(0.028);
       const a0 = smoothstep(lo, lo.add(feather), cf);
       const a1 = smoothstep(hi.sub(feather), hi, cf).oneMinus();
-      const mask = a0.x
-        .mul(a0.y)
-        .mul(a1.x)
-        .mul(a1.y)
-        .mul(step(patch.x.oneMinus(), r0))
-        .mul(vertical);
+      const mask = a0.x.mul(a0.y).mul(a1.x).mul(a1.y).mul(step(patch.x, r0)).mul(vertical);
       const warm = r3.greaterThan(0.48);
       const sign = warm.select(float(1), float(-1));
       color = color.mul(float(1).add(sign.mul(patch.z).mul(mask))).toVar();
@@ -682,6 +680,8 @@ export function createSurfaceNodeMaterial(
     occlusion = occlusion.mul(float(1).sub(cav.mul(weather.w).mul(0.5))).toVar();
     if (p.vertexMasks) {
       const v = maskColor!;
+      const wearMasks = uniform(new Vector4(...p.wear));
+      const wearMaterial = uniform(new Vector4(...p.wearMaterial));
       const wearN = smoothstep(0.25, 0.85, mac1.b.mul(0.65).add(mac2.a.mul(0.55)));
       const wear = clamp(
         v.r
@@ -703,8 +703,8 @@ export function createSurfaceNodeMaterial(
       metalness = metalness.mul(float(1).sub(grime.mul(0.8))).toVar();
       occlusion = occlusion.mul(float(1).sub(v.b.mul(wearMasks.z))).toVar();
     }
-    const fold = p.cloth[1];
-    if (fold > 0 && projected && !p.localSpace) {
+    if (p.cloth[1] > 0 && projected && !p.localSpace) {
+      const fold = uniform(p.cloth[1]);
       const foldUV = vec2(
         worldP.x.add(worldP.z.mul(0.63)),
         worldP.y.mul(0.7).add(worldP.z.mul(0.4))
@@ -712,12 +712,12 @@ export function createSurfaceNodeMaterial(
       const f0 = sample(shared.macro, foldUV).b;
       const dx = sample(shared.macro, foldUV.add(vec2(0.05, 0))).b.sub(f0);
       const dy = sample(shared.macro, foldUV.add(vec2(0, 0.05))).b.sub(f0);
-      nP = normalize(nP!.add(vec3(dx.negate(), dy.negate(), 0).mul(fold * 9))).toVar();
-      color = color.mul(float(1).sub(f0.sub(0.5).mul(fold * 0.9))).toVar();
+      nP = normalize(nP!.add(vec3(dx.negate(), dy.negate(), 0).mul(fold.mul(9)))).toVar();
+      color = color.mul(float(1).sub(f0.sub(0.5).mul(fold.mul(0.9)))).toVar();
     }
     color = color.mul(tint(p.tint)).toVar();
     const rough = clamp(roughness.mul(roughRemap.x).add(roughRemap.y), roughRemap.z, 1);
-    const ao = float(1).add(occlusion.sub(1).mul(p.aoStrength));
+    const ao = float(1).add(occlusion.sub(1).mul(uniform(p.aoStrength)));
     const normal =
       p.uvMode === 'mesh'
         ? normalMap(nT!.mul(0.5).add(0.5))
