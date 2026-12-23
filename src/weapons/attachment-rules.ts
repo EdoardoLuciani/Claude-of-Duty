@@ -1,5 +1,5 @@
 import { hasOwn, isRecord } from '../core/guards.ts';
-import { TAU, clamp01, lerp } from '../core/math.ts';
+import { SPEED_OF_SOUND, TAU, clamp01, lerp } from '../core/math.ts';
 import { SURFACE, SURFACE_PROPS } from '../physics/surfaces.ts';
 import { RECOIL, WEAPON_DEFS, type WeaponDef, type WeaponId } from './defs.ts';
 import { railOffset } from './rail-slots.ts';
@@ -217,16 +217,41 @@ const AIR_DENSITY = 1.225;
 /** Lead (kg/m^3): a shot pellet is a sphere of the cartridge's diameter. */
 const LEAD_DENSITY = 11340;
 /** Smokeless powder releases about this much energy (J/kg); what the projectile does not carry
- * leaves the muzzle as blast. Blast pressure and report distance scale with its cube root
- * (Hopkinson-Cranz). */
+ * leaves the muzzle as blast. Blast pressure scales with its cube root (Hopkinson-Cranz). */
 const PROPELLANT_ENERGY = 3.8e6;
 function blastEnergy(def: WeaponDef): number {
   const { charge, projectile } = def.cartridge;
   return charge * PROPELLANT_ENERGY - 0.5 * projectile * def.muzzleVelocity ** 2;
 }
 const BLAST_REF_ENERGY = blastEnergy(REF);
-/** Judged: blast a brake vents sideways reaches the eye this much harder than the forward jet. */
+/** Judged: blast a brake vents sideways reaches the eye and nearby listeners this much harder
+ * than the forward jet. */
 const PORT_BLAST = 1.5;
+/** Far from a burst of TNT-equivalent mass W (kg), Hopkinson-Cranz peak overpressure falls
+ * off with distance as `0.83 p0 W^(1/3) / r` (Kinney-Graham far field), here per cube root
+ * of blast energy (Pa m / J^(1/3)). */
+const SEA_LEVEL_PRESSURE = 101325;
+const BLAST_PRESSURE = (0.83 * SEA_LEVEL_PRESSURE) / Math.cbrt(4.184e6);
+/** A supersonic projectile's bow N-wave (Whitham) peaks at
+ * `0.53 p0 (M^2 - 1)^(1/8) d / (b^(3/4) l^(1/4))` at miss distance `b`. `l` is taken as the
+ * length of an equal-mass lead cylinder of the bore. */
+const CRACK_PRESSURE = 0.53 * SEA_LEVEL_PRESSURE;
+/** Judged, for every gun alike: soldiers react to a report that still peaks at this level (dB)
+ * after air, ground and clutter have taken their share of it (dB/m). */
+const HEARD_LEVEL = 110;
+const SOUND_LOSS = 0.2;
+/** Distance (m) at which a peak of `pressure` (Pa at 1 m) fades to the heard level, losing
+ * `spreading` dB per tenfold distance on top of `SOUND_LOSS`. */
+function heardRange(pressure: number, spreading: number): number {
+  const excess = 20 * Math.log10(pressure / 20e-6) - HEARD_LEVEL;
+  // The loss is concave in distance, so Newton climbs to the root from below.
+  let r = 1;
+  for (let i = 0; i < 12; i++)
+    r +=
+      (excess - spreading * Math.log10(r) - SOUND_LOSS * r) /
+      (spreading / (Math.LN10 * r) + SOUND_LOSS);
+  return r;
+}
 /** Support-hand leverage scales with axial distance between the hands (m): wider spacing
  * absorbs more pitch torque and adds rotational return speed. */
 const HAND_TORQUE_BASE = 0.65;
@@ -247,6 +272,7 @@ const EFFECT_KEYS = [
   'gas',
   'portUp',
   'blast',
+  'report',
   'gripStrength',
   'sideways',
   'roll',
@@ -261,8 +287,9 @@ const EFFECTS: Partial<Record<AttachmentId, PartEffect>> = {
   // Magnified optics have a tight eye box: the eye has to find the exit pupil.
   acog: { sightPickup: 1.06 },
   scope: { sightPickup: 1.12 },
-  // The baffles slow and cool the gas before it leaves, softening both push and concussion.
-  suppressor: { gas: 0.75, blast: 0.55 },
+  // The baffles slow and cool the gas before it leaves, softening both push and concussion,
+  // and take about 30 dB off the muzzle blast's peak; they cannot quiet the projectile.
+  suppressor: { gas: 0.75, blast: 0.55, report: 0.03 },
   // Side ports turn most of the gas aside; a small upward bias pulls the muzzle down using
   // the same intercepted gas.
   m4_72: { gas: 0.4, portUp: 0.015 },
@@ -330,9 +357,13 @@ export interface BuiltWeaponDef extends WeaponDef {
   swayScale: number;
   bobScale: number;
   fireVibeAmp: number;
-  /** How far the report carries against the M4's: its blast distance scales with the gas
-   * energy's cube root. */
-  reportScale: number;
+  /** How far soldiers hear the muzzle blast (m), which gives the shooter's position away. */
+  reportRange: number;
+  /** How far the projectile's crack carries from the point on its path that a listener hears
+   * it from (m); 0 for a subsonic round. */
+  crackRange: number;
+  /** Path travelled per metre of miss before that point's sound arrives: the Mach cone's slope. */
+  crackLead: number;
   muzzleGas: MuzzleGas;
   adsFovScale: number | undefined;
   adsSensScale: number | undefined;
@@ -381,6 +412,7 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     gas: 1,
     portUp: 0,
     blast: 1,
+    report: 1,
     gripStrength: 1,
     sideways: 1,
     roll: 1,
@@ -440,8 +472,24 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     gasKind === 'ported'
       ? 1 + (PORT_BLAST * gasJetEnergy * (1 - shape.gas)) / (projEnergy + gasJetEnergy)
       : 1;
-  const reportScale = Math.cbrt(gasEnergy / BLAST_REF_ENERGY);
-  const fireVibeAmp = reportScale * shape.blast * sideBlast;
+  const fireVibeAmp = Math.cbrt(gasEnergy / BLAST_REF_ENERGY) * shape.blast * sideBlast;
+  const reportRange = heardRange(
+    BLAST_PRESSURE * Math.cbrt(gasEnergy) * shape.report * sideBlast,
+    20
+  );
+  const mach = base.muzzleVelocity / SPEED_OF_SOUND;
+  let crackRange = 0;
+  let crackLead = 0;
+  if (mach > 1) {
+    const beta = Math.sqrt(mach * mach - 1);
+    crackLead = 1 / beta;
+    const length = unitMass / (LEAD_DENSITY * area);
+    // The crack leaves the path at the Mach angle, so it travels `mach / beta` per metre of miss.
+    crackRange = heardRange(
+      (CRACK_PRESSURE * beta ** 0.25 * cartridge.diameter * (mach / beta) ** 0.75) / length ** 0.25,
+      15
+    );
+  }
   const recoil: Recoil = {
     rise: 0,
     sideways: shape.sideways,
@@ -466,7 +514,9 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     swayScale,
     bobScale,
     fireVibeAmp,
-    reportScale,
+    reportRange,
+    crackRange,
+    crackLead,
     muzzleGas: gasKind,
     adsFovScale: optic?.adsFovScale,
     adsSensScale: optic?.adsSensScale,

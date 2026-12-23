@@ -65,6 +65,7 @@ const EVIDENCE = {
   GUNFIRE: 'gunfire',
   FIRE: 'fire',
   REPORT: 'report',
+  CRACK: 'crack', // a point on a round's path, not a contact: the weakest evidence
 };
 
 const EVIDENCE_TTL = 10;
@@ -613,16 +614,20 @@ export class Agent {
   /** Record a contact. Reports never rejuvenate an unexpired clock. */
   _noteEvidence(pos: THREE.Vector3, kind: string, age: number): boolean {
     const had = this.lastKnownAge < 1e6;
+    // A crack never blocks better evidence, such as the direction of the hit that follows it.
+    const located = had && this.lastKnownKind !== EVIDENCE.CRACK;
     if (kind === EVIDENCE.REPORT) {
-      if (had && this.lastKnownAge < EVIDENCE_TTL) return false;
+      if (located && this.lastKnownAge < EVIDENCE_TTL) return false;
     } else {
+      if (kind === EVIDENCE.CRACK && located && this.lastKnownAge < TACTICS.gunfireLock)
+        return false;
       if (
         this.lastKnownKind === EVIDENCE.GUNFIRE &&
         kind === EVIDENCE.SOUND &&
         this.lastKnownAge < TACTICS.gunfireLock
       )
         return false;
-      if (had && age > this.lastKnownAge) return false;
+      if (located && age > this.lastKnownAge) return false;
       if (
         this.lastKnownKind === EVIDENCE.VISUAL &&
         this.lastKnownAge < VISUAL_LOCK &&

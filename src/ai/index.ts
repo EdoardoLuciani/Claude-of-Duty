@@ -10,6 +10,7 @@ import type { SystemId, EngineContext } from '../core/context.ts';
 import type { EngineEventMap } from '../core/events.ts';
 import { GRENADE_FUSE, clearGrenades, updateGrenades, type LiveGrenade } from '../core/grenades.ts';
 import { isPlayerActor } from '../core/guards.ts';
+import { SPEED_OF_SOUND } from '../core/math.ts';
 import type { SoldierRecord } from '../core/model-metadata.ts';
 import type { Rng } from '../core/rng.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
@@ -27,7 +28,7 @@ import { RIG } from './rig.ts';
 import { prepareSoldierSurfaces, resolveVariantName, VARIANTS } from './soldier.ts';
 import { Squad } from './squad.ts';
 import { SoldierMaterialsNode } from './textures-tsl.ts';
-import { COMBAT, GRENADE, OPENING_WAVE_DELAY, REPORT_RANGE, SURVIVAL_WAVES } from './tuning.ts';
+import { COMBAT, GRENADE, OPENING_WAVE_DELAY, SURVIVAL_WAVES } from './tuning.ts';
 
 export type AiVariant = Pick<SoldierRecord, 'geometry' | 'weapon' | 'variant'> & {
   material: THREE.Material;
@@ -170,6 +171,8 @@ export class AiSystem {
   _v: THREE.Vector3 = new THREE.Vector3();
   _v2: THREE.Vector3 = new THREE.Vector3();
   _v3: THREE.Vector3 = new THREE.Vector3();
+  _crackDir: THREE.Vector3 = new THREE.Vector3();
+  _crackPoint: THREE.Vector3 = new THREE.Vector3();
   _probe: GroundProbe = { y: 0, nx: 0, ny: 1, nz: 0, hit: false };
   _fireEvent: EngineEventMap['weapon:fire'] & {
     intensity: number;
@@ -306,17 +309,17 @@ export class AiSystem {
 
     on('weapon:fire', (e): void => {
       const w = e.weapon;
-      if (w === 'ai_rifle') return; // ignore our own
-      const report = typeof w === 'object' ? w : null;
-      const range = REPORT_RANGE[report?.muzzleGas ?? 'open'] * (report?.reportScale ?? 1);
+      // Player shots carry their build; our own carry only an id and are ignored.
+      if (w === null || typeof w !== 'object' || !w.reportRange) return;
       // The report is audible even when geometry stops the round.
       for (const a of this.agents) {
         if (!a.alive) continue;
-        a.hear(e.origin, range, 'gunfire');
+        a.hear(e.origin, w.reportRange, 'gunfire');
       }
     });
 
     on('bullet:segment', (e): void => {
+      this._hearCrack(e);
       for (const a of this.agents) {
         if (!a.alive || a === e.shooter || (e.shot && a._suppressedShots.includes(e.shot)))
           continue;
@@ -391,6 +394,28 @@ export class AiSystem {
     });
 
     on('game:restart', (): void => this.resetForNewGame());
+  }
+
+  /** A supersonic round's crack leaves its path at the Mach angle: soldiers ahead of that front
+   * hear it from the path, not from the shooter, and those behind it hear nothing. */
+  _hearCrack(e: EngineEventMap['bullet:segment']): void {
+    const w = e.weapon;
+    if (w === null || typeof w !== 'object' || !w.crackRange || !w.crackLead) return;
+    if (e.speed <= SPEED_OF_SOUND) return;
+    const dir = this._crackDir.subVectors(e.to, e.from);
+    const length = dir.length();
+    if (length === 0) return;
+    dir.divideScalar(length);
+    // One cone slope for the whole flight keeps the fronts of successive segments contiguous,
+    // so each soldier hears a round once.
+    for (const a of this.agents) {
+      if (!a.alive || a === e.shooter) continue;
+      const along = this._crackPoint.subVectors(a.position, e.from).dot(dir);
+      const miss = Math.sqrt(Math.max(0, this._crackPoint.lengthSq() - along * along));
+      const source = along - miss * w.crackLead;
+      if (source < 0 || source >= length) continue;
+      a.hear(this._crackPoint.copy(e.from).addScaledVector(dir, source), w.crackRange, 'crack');
+    }
   }
 
   _distanceToSegment(

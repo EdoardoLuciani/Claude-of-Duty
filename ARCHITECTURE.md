@@ -213,7 +213,8 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   `src/core/grenades.ts`. Restart clears them without detonating.
 - Radio owns strike execution.
 - `weapons.createInspectionModel()` returns a clone for the market preview that borrows
-  geometry, materials and maps. Model failures affect only that selection; renderer
+  geometry, materials and maps; `createSupplyInspection()` does the same for ammo, grenades
+  and bandages. Model failures affect only that selection; renderer
   failures disable 3D inspection, never purchases.
 
 ### Attachments
@@ -231,7 +232,8 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   fixed irons must clear the optic. With `removableMuzzleDevice`, any muzzle attachment
   hides `MUZZLE_device`, and only a suppressor shows `MUZZLE_device_removed`. Missing
   required nodes fail loading.
-- Market edits one unconfirmed build. Confirmation applies `weapons.applyBuild()` and
+- Market edits one unconfirmed build, opening on the held gun; buying a supply keeps it and
+  selecting another item drops it. Confirmation applies `weapons.applyBuild()` and
   charges only after it succeeds; a rejected build never drops the old gun.
 - `buildDef` resolves a build from the authored definition, never a previous build, and
   never changes ballistics. Each part's mass sits along the weapon (`mass`, `length`,
@@ -256,11 +258,18 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   and shots follow the bore with fixed mechanical dispersion (no ADS tightening or per-shot
   spread bloom; stance and movement move the barrel through sway and recoil). Side swing is
   random around a right-handed bias, and roll follows it.
-- Only muzzle devices change the report, blast shake and FX: base firing shake and AI
-  hearing distance scale with the cube root of leftover powder energy (blast scaling),
-  while a suppressor softens it, shortens how far soldiers hear it and swaps the recorded
-  report and flash; a brake carries farther, sharpens blast shake with intercepted gas and
-  vents its flash through side ports.
+- Only muzzle devices change the report, blast shake and FX: base firing shake scales with
+  the cube root of leftover powder energy (blast scaling), a suppressor softens it and swaps
+  the recorded report and flash, and a brake sharpens it with intercepted gas and vents its
+  flash through side ports.
+- AI soldiers hear a shot two ways, both fading with spreading plus a fixed loss per metre to
+  one heard level. The muzzle blast (Hopkinson-Cranz) carries to the build's `reportRange` and
+  gives away roughly where the shooter is; a suppressor attenuates only this, and a brake's side
+  blast grows it with intercepted gas. A supersonic round's crack (Whitham N-wave) carries
+  `crackRange` from the flown `bullet:segment` path at the Mach angle, so it alerts soldiers
+  downrange to a point on the path, never the shooter. It is the weakest evidence: any fresh
+  contact outranks it, and a blast, hit or squad report replaces it. Subsonic rounds have no
+  crack.
 - Read `RAIL_MODULES` and `suppresses()`, never attachment IDs. Stock, suppressor and
   brake are mutually exclusive. A failed asset disables only its own key.
 - The bore exit is the fitted device's socket, else the weapon's; keep the base socket as

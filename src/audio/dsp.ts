@@ -4,7 +4,6 @@
 
 import { clamp } from '../core/math.ts';
 
-export const SPEED_OF_SOUND = 343; // m/s, 20 C dry air
 type NoiseKind = 'white' | 'pink';
 type Curve = Float32Array<ArrayBuffer>;
 interface AudioRandom {
