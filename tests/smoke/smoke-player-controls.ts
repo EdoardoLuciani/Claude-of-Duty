@@ -179,13 +179,12 @@ for (const [code, stance] of [
   frame({ down: ['ShiftLeft'], up: ['ShiftRight'] });
   for (let i = 0; i < Math.ceil(MOVE.sprintStartDelay * 60); i++) frame();
   assert.equal(player.sprinting, true, 'Left Shift plus forward retains sprint delay');
-  assert.equal(player.tacticalSprint, false, 'first Shift hold is not a tactical double tap');
   frame({ up: ['ShiftLeft'] });
   frame({ down: ['ShiftLeft'] });
-  for (let i = 0; i < Math.ceil(MOVE.sprintStartDelay * 60); i++) frame();
-  assert.equal(player.tacticalSprint, true, 'second tap within the window retains tactical sprint');
+  for (let i = 0; i < 30; i++) frame();
+  assert.equal(player.horizontalSpeed, MOVE.sprintSpeed, 'a double tap sprints no faster');
   frame({ up: ['ShiftLeft'] });
-  assert.equal(player.tacticalSprint, false, 'release ends tactical sprint');
+  assert.equal(player.sprinting, false, 'release ends sprint');
 }
 
 {

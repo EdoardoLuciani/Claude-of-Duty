@@ -274,14 +274,7 @@ for (const request of ['flashlight', 'use', 'radioSend']) {
   );
 }
 
-for (const motion of [
-  'sprinting',
-  'tacticalSprint',
-  'sliding',
-  'mantling',
-  'airborne',
-  'jumped',
-] as const) {
+for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] as const) {
   const { player, input, events } = makePlayer();
   player.health.value = 40;
   input._healPressed = true;

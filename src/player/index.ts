@@ -152,15 +152,11 @@ export class PlayerSystem {
   _tmp: THREE.Vector3 = new THREE.Vector3();
   /** Last emitted discrete state, compared field-wise so no string is built. */
   _prev: { state: PlayerState | null; stance: Movement['stance'] | null } & Required<
-    Pick<
-      PlayerEventsMap['player:state'],
-      'sprinting' | 'tacticalSprint' | 'sliding' | 'grounded' | 'ads' | 'mantling'
-    >
+    Pick<PlayerEventsMap['player:state'], 'sprinting' | 'sliding' | 'grounded' | 'ads' | 'mantling'>
   > = {
     state: null,
     stance: null,
     sprinting: false,
-    tacticalSprint: false,
     sliding: false,
     grounded: true,
     ads: false,
@@ -224,8 +220,8 @@ export class PlayerSystem {
 
     console.info(
       `[player] spawn ${spawn.feet.x.toFixed(1)}, ${spawn.feet.y.toFixed(2)}, ` +
-        `${spawn.feet.z.toFixed(1)} · walk ${STANCE.stand.speed} sprint ${MOVE.sprintSpeed} ` +
-        `tac ${MOVE.tacSprintSpeed} m/s · jump ${JUMP_SPEED.toFixed(2)} m/s (apex 0.60 m)`
+        `${spawn.feet.z.toFixed(1)} · walk ${STANCE.stand.speed} sprint ${MOVE.sprintSpeed} m/s · ` +
+        `jump ${JUMP_SPEED.toFixed(2)} m/s (apex 0.60 m)`
     );
   }
 
@@ -523,7 +519,6 @@ export class PlayerSystem {
     s.stance = m.stance;
     s.crouched = m.stance !== 'stand';
     s.sprinting = m.sprinting;
-    s.tacticalSprint = m.tacticalSprint;
     s.sliding = m.sliding;
     s.ads = this.adsAmount > 0.5;
     s.adsProgress = this.adsAmount;
@@ -541,7 +536,6 @@ export class PlayerSystem {
       q.state !== s.state ||
       q.stance !== s.stance ||
       q.sprinting !== s.sprinting ||
-      q.tacticalSprint !== s.tacticalSprint ||
       q.sliding !== s.sliding ||
       q.grounded !== s.grounded ||
       q.ads !== s.ads ||
@@ -550,7 +544,6 @@ export class PlayerSystem {
       q.state = state;
       q.stance = s.stance;
       q.sprinting = s.sprinting;
-      q.tacticalSprint = s.tacticalSprint;
       q.sliding = s.sliding;
       q.grounded = s.grounded;
       q.ads = s.ads;
@@ -676,9 +669,6 @@ export class PlayerSystem {
   get sprinting(): boolean {
     return this.movement.sprinting;
   }
-  get tacticalSprint(): boolean {
-    return this.movement.tacticalSprint;
-  }
   get sliding(): boolean {
     return this.movement.sliding;
   }
@@ -772,7 +762,6 @@ export class PlayerSystem {
       this.movement.latchInput(-2); // flush held keys
       this.movement.velocity.set(0, 0, 0);
       this.movement.sprinting = false;
-      this.movement.tacticalSprint = false;
       this.movement.sliding = false;
       this.movement.cancelMantle();
       this.movement.cancelClimb();
@@ -843,10 +832,6 @@ export class PlayerSystem {
         m.stanceWant = 'stand';
         m.sprinting = true;
         m.velocity.set(-Math.sin(m.yaw), 0, -Math.cos(m.yaw)).multiplyScalar(MOVE.sprintSpeed);
-        break;
-      case 'tacsprint':
-        m.sprinting = true;
-        m.tacticalSprint = true;
         break;
       case 'crouch':
         m.stanceWant = 'crouch';

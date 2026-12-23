@@ -41,7 +41,6 @@ export type PlayerStance = keyof typeof STANCE;
 
 export const MOVE = {
   sprintSpeed: 7.01,
-  tacSprintSpeed: 8.38,
 
   /** Directional scaling — you are slower sideways and slower still backwards. */
   strafeScale: 0.92,
@@ -68,10 +67,6 @@ export const MOVE = {
   jumpBuffer: 0.13,
   jumpCooldown: 0.28,
 
-  /** Tactical sprint is a double-tap of sprint, MWII style. */
-  tacSprintTapWindow: 0.32,
-  tacSprintMaxTime: 6.0,
-  tacSprintRecovery: 1.6,
   /** How far off dead-ahead the stick may be before sprint drops. */
   sprintForwardDot: 0.55,
   sprintStartDelay: 0.05,
@@ -248,7 +243,6 @@ export const CAMERA = {
   fov: {
     /** Multipliers on config.fov. */
     sprint: 1.055,
-    tacSprint: 1.1,
     slide: 1.085,
     air: 1.015,
     /** Time constants — ADS must be crisp, sprint can breathe. */

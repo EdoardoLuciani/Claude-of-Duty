@@ -18,7 +18,6 @@ import type { PlayerStance } from './tuning.ts';
 export type PlayerMoveState =
   | PlayerStance
   | 'sprint'
-  | 'tacsprint'
   | 'slide'
   | 'jump'
   | 'fall'
@@ -44,7 +43,6 @@ interface HeldInput {
   jump: boolean;
   crouch: boolean;
   prone: boolean;
-  sprint: boolean;
 }
 interface ClimbMotion {
   active: boolean;
@@ -84,7 +82,6 @@ export class Movement {
   stance: PlayerStance = 'stand'; // physical stance: stand | crouch | prone
   stanceWant: PlayerStance = 'stand';
   sprinting: boolean = false;
-  tacticalSprint: boolean = false;
   sliding: boolean = false;
   grounded: boolean = true;
   wasGrounded: boolean = true;
@@ -111,9 +108,6 @@ export class Movement {
   _jumpBuffer: number = 0;
   _jumpCooldown: number = 0;
   _sprintHoldTime: number = 0;
-  _lastSprintPress: number = -10;
-  _tacSprintTime: number = 0;
-  _tacSprintLock: number = 0;
   _slideTime: number = 0;
   _slideCooldown: number = 0;
   _slideSide: number = 1;
@@ -124,7 +118,6 @@ export class Movement {
   _bobPhase: number = 0;
   _footLeft: boolean = false;
   _footHold: number = 0;
-  _tacSprintRequested: boolean = false;
   /** One-shot flags consumed (and cleared) by PlayerSystem each frame. */
   jumped: boolean = false;
   slideStarted: boolean = false;
@@ -149,7 +142,6 @@ export class Movement {
     jump: false,
     crouch: false,
     prone: false,
-    sprint: false,
   };
   // ---- interpolation for the camera ----------------------------------
   prevPosition: THREE.Vector3 = new THREE.Vector3();
@@ -264,9 +256,8 @@ export class Movement {
       cmd.leanL = false;
       cmd.leanR = false;
       cmd.ads = false;
-      prev.jump = prev.crouch = prev.prone = prev.sprint = false;
+      prev.jump = prev.crouch = prev.prone = false;
       this._jumpBuffer = 0;
-      this._tacSprintRequested = false;
       return;
     }
 
@@ -280,7 +271,6 @@ export class Movement {
     const sprint = input.action('sprint') || Math.abs(this.ctx.input.stick.moveY) > 0.92;
 
     const jumpPressed = input.actionStarted('jump') || (jump && !prev.jump);
-    const sprintPressed = sprint && !prev.sprint;
     // Keep discrete requests through zero-step frames until physics consumes them.
     cmd.jump ||= jumpPressed;
     cmd.jumpHeld = jump;
@@ -294,16 +284,8 @@ export class Movement {
     prev.jump = jump;
     prev.crouch = crouch;
     prev.prone = prone;
-    prev.sprint = sprint;
 
     if (jumpPressed) this._jumpBuffer = MOVE.jumpBuffer;
-    if (sprintPressed) {
-      const now = this.ctx.time.elapsed;
-      if (now - this._lastSprintPress < MOVE.tacSprintTapWindow && this._tacSprintLock <= 0) {
-        this._tacSprintRequested = true;
-      }
-      this._lastSprintPress = now;
-    }
   }
 
   step(h: number): void {
@@ -423,7 +405,6 @@ export class Movement {
     this._slideCooldown = Math.max(0, this._slideCooldown - h);
     this._mantleCooldown = Math.max(0, this._mantleCooldown - h);
     this._climbCooldown = Math.max(0, this._climbCooldown - h);
-    this._tacSprintLock = Math.max(0, this._tacSprintLock - h);
     this._footHold = Math.max(0, this._footHold - h);
     this._ledgeProbeTimer = Math.max(0, this._ledgeProbeTimer - h);
     this._leanProbeTimer = Math.max(0, this._leanProbeTimer - h);
@@ -482,24 +463,6 @@ export class Movement {
     } else {
       this._sprintHoldTime = 0;
       this.sprinting = false;
-      this.tacticalSprint = false;
-      this._tacSprintTime = 0;
-      this._tacSprintRequested = false;
-    }
-
-    if (this.sprinting) {
-      if (this._tacSprintRequested && !this.tacticalSprint) {
-        this.tacticalSprint = true;
-        this._tacSprintTime = 0;
-      }
-      this._tacSprintRequested = false;
-      if (this.tacticalSprint) {
-        this._tacSprintTime += this.ctx.time.fixed;
-        if (this._tacSprintTime > MOVE.tacSprintMaxTime) {
-          this.tacticalSprint = false;
-          this._tacSprintLock = MOVE.tacSprintRecovery;
-        }
-      }
     }
   }
 
@@ -568,7 +531,6 @@ export class Movement {
     this._slideTime = 0;
     this.sliding = true;
     this.sprinting = false;
-    this.tacticalSprint = false;
     this.stanceWant = 'crouch';
     // Force the capsule down immediately; a slide is a commitment.
     this._character.height = STANCE.crouch.height;
@@ -680,7 +642,7 @@ export class Movement {
   targetSpeed(): number {
     let base;
     if (this.sprinting) {
-      base = this.tacticalSprint ? MOVE.tacSprintSpeed : MOVE.sprintSpeed;
+      base = MOVE.sprintSpeed;
     } else {
       base = STANCE[this.stance].speed;
       base *= lerp(1, MOVE.adsScale, clamp01(this.adsAmount));
@@ -772,7 +734,6 @@ export class Movement {
     m.y = p.y < ladder.y0 ? ladder.y0 : p.y > ladder.y1 ? ladder.y1 : p.y;
     this.velocity.set(0, 0, 0);
     this.sprinting = false;
-    this.tacticalSprint = false;
     this.sliding = false;
     this._jumpBuffer = 0;
     this.stanceWant = 'stand';
@@ -912,7 +873,6 @@ export class Movement {
     c.velocity.x = c.velocity.y = c.velocity.z = 0;
     this._jumpBuffer = 0;
     this.sprinting = false;
-    this.tacticalSprint = false;
     this.mantleEvent.pending = true;
     this.mantleEvent.kind = kind === LEDGE_VAULT ? 'vault' : 'mantle';
     this.mantleEvent.height = r.obstacleHeight;
@@ -1081,7 +1041,7 @@ export class Movement {
     else if (!this.grounded) next = this.velocity.y > 0.35 ? 'jump' : 'fall';
     else if (this.stance === 'prone') next = 'prone';
     else if (this.stance === 'crouch') next = 'crouch';
-    else if (this.sprinting) next = this.tacticalSprint ? 'tacsprint' : 'sprint';
+    else if (this.sprinting) next = 'sprint';
     else next = 'stand';
     this._setState(next);
   }
@@ -1112,7 +1072,6 @@ export class Movement {
     this.climbMotion.active = false;
     this.sliding = false;
     this.sprinting = false;
-    this.tacticalSprint = false;
     this.stance = 'stand';
     this.stanceWant = 'stand';
     this.character.height = STANCE.stand.height;
