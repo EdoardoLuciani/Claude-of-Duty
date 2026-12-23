@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
 import * as THREE from 'three';
-import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshStandardNodeMaterial, TextureNode, AttributeNode, type Node } from 'three/webgpu';
+import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { AttributeNode, MeshStandardNodeMaterial, type Node, TextureNode } from 'three/webgpu';
 import type { NodeBuilder } from 'three/webgpu';
 
 import { EventBus } from '../../src/core/registry.ts';
 import { Health } from '../../src/player/health.ts';
 import { loadArmAsset } from '../../src/weapons/arm-asset.ts';
-import { createArmBlood, addArmBloodCoordinates } from '../../src/weapons/arm-blood.ts';
+import { addArmBloodCoordinates, createArmBlood } from '../../src/weapons/arm-blood.ts';
 import { disposeWeaponLoader } from '../../src/weapons/asset-loader.ts';
 import { fixture } from '../lib/fixture.ts';
 import { captureMethod } from '../lib/render-fixture.ts';

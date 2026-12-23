@@ -7,7 +7,7 @@ import { marketIcon } from './market-icons.ts';
 import { MarketInspection } from './market-inspection.ts';
 import { MarketStats } from './market-stats.ts';
 import { MouseCapture } from './mouse-capture.ts';
-import { el, setText, setStyle, setClass } from './util.ts';
+import { el, setClass, setStyle, setText } from './util.ts';
 
 type MarketItem = ReturnType<MarketSystem['getHudState']>['items'][number];
 type MarketOffer = ReturnType<MarketSystem['getHudState']>['attachments'][number];

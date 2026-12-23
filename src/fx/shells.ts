@@ -6,7 +6,7 @@ import { MeshStandardNodeMaterial } from 'three/webgpu';
 import type { EventWeapon } from '../core/events.ts';
 import { isMesh } from '../core/three-guards.ts';
 import type { RigidBody } from '../physics/rigidbody.ts';
-import { P, buildBrassTextures } from './atlas.ts';
+import { buildBrassTextures, P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
 import { resetSpawn, setSpawnPosition, setSpawnVelocity } from './particles.ts';
 

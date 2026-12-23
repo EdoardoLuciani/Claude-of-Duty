@@ -10,9 +10,9 @@ import {
 } from './authored-actions.ts';
 import {
   applyAuthoredHands,
+  type AuthoredHand,
   authoredHandTarget,
   discoverAuthoredHands,
-  type AuthoredHand,
   type HandRig,
   type HandSide,
 } from './authored-hands.ts';

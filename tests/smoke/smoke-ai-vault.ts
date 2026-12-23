@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { Vector3, Mesh, BoxGeometry, MeshBasicMaterial } from 'three';
+import { BoxGeometry, Mesh, MeshBasicMaterial, Vector3 } from 'three';
 
 import { INFANTRY } from '../../src/ai/capabilities.ts';
 import { CoverMap, type SurfaceNav } from '../../src/ai/nav.ts';

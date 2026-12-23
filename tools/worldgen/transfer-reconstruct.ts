@@ -1,11 +1,11 @@
 import {
-  SCATTER_BINS,
+  CLIPPED,
+  coneWeight,
   decodeScatter,
   encodeScatter,
-  coneWeight,
-  CLIPPED,
-  LOBES,
   HOURS,
+  LOBES,
+  SCATTER_BINS,
 } from '../../src/core/sky-transfer-grid.ts';
 import type { TraceField } from './transfer-sample.ts';
 

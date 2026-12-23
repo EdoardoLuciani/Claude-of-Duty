@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { DecalSystem } from '../../src/fx/decals.ts';
 import { LightPool } from '../../src/fx/lights.ts';
 import { muzzleFlash } from '../../src/fx/muzzle.ts';
-import { ParticleLayer, resetSpawn, disposeQuadSource } from '../../src/fx/particles.ts';
+import { disposeQuadSource, ParticleLayer, resetSpawn } from '../../src/fx/particles.ts';
 import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import type { MuzzleGas } from '../../src/weapons/attachment-rules.ts';
 import { createTestContext } from '../lib/context.ts';

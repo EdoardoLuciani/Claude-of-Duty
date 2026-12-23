@@ -1,12 +1,16 @@
 import { Matrix4 } from 'three';
 
-import { encodeOct, SCATTER_BYTES, SCATTER_BINS } from '../../src/core/sky-transfer-grid.ts';
-import { HOURS, LOBES } from '../../src/core/sky-transfer-grid.ts';
+import {
+  encodeOct,
+  HOURS,
+  LOBES,
+  SCATTER_BINS,
+  SCATTER_BYTES,
+} from '../../src/core/sky-transfer-grid.ts';
 import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { REFLECTANCE } from '../../src/physics/diffuse-reflectance.ts';
 import { type AtlasLayout, emitterFootprints, makeAtlas } from './transfer-atlas.ts';
-import { type Region } from './transfer-charts.ts';
-import { chartNodes, chartOrigin } from './transfer-charts.ts';
+import { chartNodes, chartOrigin, type Region } from './transfer-charts.ts';
 import { type EmitterCurves, emitterCurves } from './transfer-curves.ts';
 import { runJobs, shareGeometry } from './transfer-jobs.ts';
 import { makeRayTree, type RayTree } from './transfer-ray-tree.ts';

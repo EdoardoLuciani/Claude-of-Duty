@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 import { Vector3 } from 'three';
 
-import { CALLOUT_MIX, CALLOUT_URLS, CalloutPlayer, calloutBank } from '../../src/audio/callouts.ts';
+import { CALLOUT_MIX, CALLOUT_URLS, calloutBank, CalloutPlayer } from '../../src/audio/callouts.ts';
 import { AudioSystem } from '../../src/audio/index.ts';
 import { WeaponSampleBank } from '../../src/audio/samples.ts';
 import provenance from '../../src/audio/samples/callouts/provenance.json' with { type: 'json' };
@@ -12,10 +12,10 @@ import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { audioFixture } from '../lib/audio-banks.ts';
 import {
-  fixtureEntries,
   at,
-  fixtureBuffer,
   FixtureAudioBuffer,
+  fixtureBuffer,
+  fixtureEntries,
   fixtureMixer,
 } from '../lib/audio-fixture.ts';
 import { createTestContext } from '../lib/context.ts';

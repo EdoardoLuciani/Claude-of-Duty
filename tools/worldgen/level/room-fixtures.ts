@@ -62,7 +62,7 @@ export type RoomFixture =
 /** Building / zero-based floor / room ID from layout.ts. Positions are in metres
  * relative to the room centre and floor, or to the surface holding the goods.
  * Wall fixtures use the along-wall offset and height above the floor. */
-// oxfmt-ignore
+// prettier-ignore
 export const ROOM_FIXTURES: Partial<Record<string, RoomFixture[]>> = {
   'W5/0/living': [
     ['prop', 'litter', -1.058, 0.015, -2.313, 3.543, 1.043],

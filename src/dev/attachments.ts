@@ -1,4 +1,4 @@
-import { isAttachmentConfig, SLOTS, type AttachmentConfig } from '../weapons/attachment-rules.ts';
+import { type AttachmentConfig, isAttachmentConfig, SLOTS } from '../weapons/attachment-rules.ts';
 import { isWeaponId } from '../weapons/defs.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
 

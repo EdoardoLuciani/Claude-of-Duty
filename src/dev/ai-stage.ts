@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { STATE, type Agent } from '../ai/agent.ts';
+import { type Agent, STATE } from '../ai/agent.ts';
 import type { AiSystem } from '../ai/index.ts';
 import type { SurfaceNav } from '../ai/nav.ts';
 

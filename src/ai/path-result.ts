@@ -11,8 +11,7 @@ export interface PathCompletion {
 }
 
 export type PathResult =
-  | Readonly<PathCompletion>
-  | { readonly outcome: 'deferred'; readonly reason: PathDeferral };
+  Readonly<PathCompletion> | { readonly outcome: 'deferred'; readonly reason: PathDeferral };
 
 type PathDeferral = 'frame-budget' | 'attachment-pending' | 'attachment-superseded';
 

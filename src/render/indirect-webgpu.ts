@@ -1,4 +1,4 @@
-import { SkinnedMesh, type Material } from 'three';
+import { type Material, SkinnedMesh } from 'three';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
 import { mix, negateOnBackSide, normalWorldGeometry, positionWorld } from 'three/tsl';
 import { EnvironmentNode, MeshStandardNodeMaterial, Node, type Renderer } from 'three/webgpu';

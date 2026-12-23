@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { isClosable } from '../core/guards.ts';
 import { isSkinnedMesh, isTexture } from '../core/three-guards.ts';
-import { createArmBlood, addArmBloodCoordinates } from './arm-blood.ts';
+import { addArmBloodCoordinates, createArmBlood } from './arm-blood.ts';
 import { createArmSurfaceMaterial } from './arm-surfaces.ts';
 import { loadWeaponGLTF } from './asset-loader.ts';
 import type { Arm } from './hands.ts';

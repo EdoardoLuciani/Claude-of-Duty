@@ -1,8 +1,5 @@
 import type { Texture } from 'three';
 import {
-  Fn,
-  If,
-  Loop,
   abs,
   cameraPosition,
   cameraProjectionMatrixInverse,
@@ -10,6 +7,9 @@ import {
   dot,
   exp,
   float,
+  Fn,
+  If,
+  Loop,
   max,
   min,
   screenUV,

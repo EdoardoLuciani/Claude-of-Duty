@@ -10,23 +10,23 @@ import {
   BOX_THIN,
   IDENT,
   LL,
-  worldOf,
-  ryOf,
-  rubbleMound,
   mergeSimple,
-  stripedCloth,
+  rubbleMound,
+  ryOf,
   spallPatch,
+  stripedCloth,
+  worldOf,
 } from './kit.ts';
-import { STREET, BUILDINGS, SET_PIECES, GATE } from './level/layout.ts';
+import { BUILDINGS, GATE, SET_PIECES, STREET } from './level/layout.ts';
 import { ROOF_FIXTURES } from './level/roof-fixtures.ts';
 import { burntCar } from './props.ts';
-import { isOpen, groundY } from './queries.ts';
+import { groundY, isOpen } from './queries.ts';
 import type { ClothOptions } from './util.ts';
 import {
-  clothGeometry,
   catenaryTube,
-  driftBerm,
   chamferBox,
+  clothGeometry,
+  driftBerm,
   fillMasks,
   keyedRng,
   overlapsRect,

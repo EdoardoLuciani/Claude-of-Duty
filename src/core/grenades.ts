@@ -1,4 +1,4 @@
-import { Vector3, type Object3D } from 'three';
+import { type Object3D, Vector3 } from 'three';
 
 import type { RigidBody } from '../physics/rigidbody.ts';
 import type { EngineContext, EngineSystems } from './context.ts';

@@ -21,10 +21,10 @@ import { COMBAT } from '../../src/ai/tuning.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import {
-  midpointRng,
   brainAnimator,
-  makeCombatAgent,
   coverPoint,
+  makeCombatAgent,
+  midpointRng,
 } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { FRAME_SOURCES } from '../lib/frame-sources.ts';

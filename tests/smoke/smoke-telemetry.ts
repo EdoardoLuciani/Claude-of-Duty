@@ -15,7 +15,7 @@ import WebGPUBackend from 'three/src/renderers/webgpu/WebGPUBackend.js';
 import type { Renderer } from 'three/webgpu';
 
 import { AiSystem } from '../../src/ai/index.ts';
-import type { WorldPrefetch, WorldManifest } from '../../src/core/model-metadata.ts';
+import type { WorldManifest, WorldPrefetch } from '../../src/core/model-metadata.ts';
 import { ModelSystem } from '../../src/core/models.ts';
 import { TelemetrySystem } from '../../src/dev/telemetry.ts';
 import { GameSystem } from '../../src/game/index.ts';

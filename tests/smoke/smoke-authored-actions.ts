@@ -11,9 +11,9 @@ import {
 } from '../../src/weapons/authored-actions.ts';
 import {
   applyAuthoredHands,
+  type AuthoredHand,
   authoredHandTarget,
   discoverAuthoredHands,
-  type AuthoredHand,
   type HandSide,
 } from '../../src/weapons/authored-hands.ts';
 import { createAuthoredRig } from '../../src/weapons/authored-rig.ts';

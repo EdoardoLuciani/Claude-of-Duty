@@ -1,6 +1,5 @@
-import { Fn, abs, clamp, float, fract, max, mix, smoothstep, step, vec2, vec3 } from 'three/tsl';
-import type { Node } from 'three/webgpu';
-import type { StructNode } from 'three/webgpu';
+import { abs, clamp, float, Fn, fract, max, mix, smoothstep, step, vec2, vec3 } from 'three/tsl';
+import type { Node, StructNode } from 'three/webgpu';
 
 import { authoredColor } from '../color-tsl.ts';
 import {

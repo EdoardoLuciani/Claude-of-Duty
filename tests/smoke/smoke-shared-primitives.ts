@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 import { NoiseBank } from '../../src/audio/dsp.ts';
 import { Rng } from '../../src/core/rng.ts';
-import { SP, resetSpawn, setSpawnPosition, setSpawnVelocity } from '../../src/fx/particles.ts';
+import { resetSpawn, setSpawnPosition, setSpawnVelocity, SP } from '../../src/fx/particles.ts';
 import { FixtureAudioParam } from '../lib/audio-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 

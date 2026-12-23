@@ -4,8 +4,8 @@ import { Vector3 } from 'three';
 
 import {
   CASING_BANK,
-  COMBAT_URLS,
   COMBAT_MIX,
+  COMBAT_URLS,
   dryBank,
   nearMissGain,
 } from '../../src/audio/combat.ts';
@@ -22,12 +22,12 @@ import { SURFACE_NAMES, type SurfaceName } from '../../src/physics/surfaces.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { audioFixture } from '../lib/audio-banks.ts';
 import {
-  fixtureEntries,
-  fixtureMixer,
-  fixtureKeys,
   at,
-  fixtureBuffer,
   FixtureAudioBuffer,
+  fixtureBuffer,
+  fixtureEntries,
+  fixtureKeys,
+  fixtureMixer,
 } from '../lib/audio-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';

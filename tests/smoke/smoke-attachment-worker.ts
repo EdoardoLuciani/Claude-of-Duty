@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
 
-import { AttachmentQueries, NAV_PENDING, NAV_CANCELLED } from '../../src/ai/attachment-queries.ts';
+import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from '../../src/ai/attachment-queries.ts';
 import type { AttachmentOracle } from '../../src/ai/attachment-types.ts';
 import { canStand, checkAttachment } from '../../src/ai/attachment.ts';
 import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
@@ -14,7 +14,7 @@ import type { PhysicsSystem } from '../../src/physics/index.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
 import { MovementWorker } from '../lib/ai-movement-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
-import { FLOOR, addTriangles } from '../lib/static-world.ts';
+import { addTriangles, FLOOR } from '../lib/static-world.ts';
 
 const world = new StaticWorld(),
   controller = new CharacterController(world);

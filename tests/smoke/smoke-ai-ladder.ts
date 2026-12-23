@@ -1,21 +1,21 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 
-import { Scene, Mesh, BoxGeometry, MeshBasicMaterial } from 'three';
+import { BoxGeometry, Mesh, MeshBasicMaterial, Scene } from 'three';
 
 import { INFANTRY } from '../../src/ai/capabilities.ts';
-import type { LadderDescriptor, LadderDirection, LadderCursor } from '../../src/ai/ladder.ts';
-import { LadderMotor, LADDER } from '../../src/ai/ladder.ts';
+import type { LadderCursor, LadderDescriptor, LadderDirection } from '../../src/ai/ladder.ts';
+import { LADDER, LadderMotor } from '../../src/ai/ladder.ts';
 import type { WorldLadder } from '../../src/core/model-metadata.ts';
 import { CharacterController } from '../../src/physics/character.ts';
 import { checkedLadderDescriptors } from '../../tools/lib/nav-format.ts';
 import {
-  ladderProfiles,
-  ladderController as controller,
   assertLadderRestored as restored,
   directedPoints,
-  segmentSpan,
+  ladderController as controller,
+  ladderProfiles,
   reverseCursor,
+  segmentSpan,
 } from '../lib/ladder-fixture.ts';
 import { loadMap, physicsFor } from '../lib/nav240/fixtures.ts';
 

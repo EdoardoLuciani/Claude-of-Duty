@@ -1,4 +1,4 @@
-import { sampleAuthoredFire, MAGAZINE_ALIASES } from './authored-actions.ts';
+import { MAGAZINE_ALIASES, sampleAuthoredFire } from './authored-actions.ts';
 import { createAuthoredRig } from './authored-rig.ts';
 import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
 import handReference from './authored/ax338/hand-reference.json' with { type: 'json' };

@@ -11,7 +11,7 @@ import type { SurfaceNode } from './forge-tsl.ts';
 import { LIBRARY, resolveName } from './library.ts';
 import type { BakeDefinition } from './library.ts';
 import { DEFAULT_PARAMS } from './params.ts';
-import type { SurfaceParams, SurfaceMaterialOptions } from './shader-tsl.ts';
+import type { SurfaceMaterialOptions, SurfaceParams } from './shader-tsl.ts';
 import { createSurfaceNodeMaterial } from './shader-tsl.ts';
 import { isGeneratedSurface, SURFACES_TSL } from './surfaces-index-tsl.ts';
 

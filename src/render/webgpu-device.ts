@@ -1,4 +1,4 @@
-import { Renderer, WebGPUBackend, StandardNodeLibrary } from 'three/webgpu';
+import { Renderer, StandardNodeLibrary, WebGPUBackend } from 'three/webgpu';
 
 import type { RuntimeConfig } from '../core/config.ts';
 import { errorMessage } from '../core/guards.ts';

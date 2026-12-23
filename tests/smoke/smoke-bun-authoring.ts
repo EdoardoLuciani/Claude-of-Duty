@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { VARIANTS, MATERIAL_SLOTS } from '../../src/ai/soldier.ts';
+import { MATERIAL_SLOTS, VARIANTS } from '../../src/ai/soldier.ts';
 import { isRecord } from '../../src/core/guards.ts';
 import * as cook from '../../tools/blender/soldiers/cook.ts';
 import {

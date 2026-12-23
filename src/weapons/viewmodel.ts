@@ -4,32 +4,32 @@ import { MeshBasicNodeMaterial } from 'three/webgpu';
 import type { Node, UniformNode } from 'three/webgpu';
 
 import type { EngineSystems } from '../core/context.ts';
-import { Spring, TAU, clamp, clamp01, damp, lerp, smootherstep } from '../core/math.ts';
+import { clamp, clamp01, damp, lerp, smootherstep, Spring, TAU } from '../core/math.ts';
 import { isMesh } from '../core/three-guards.ts';
 import { MASK } from '../physics/surfaces.ts';
 import { displayReferred } from '../render/pre-gain.ts';
 import { loadArmAsset } from './arm-asset.ts';
 import {
-  FOREGRIP_IDS,
-  perSlot,
   type AttachmentConfig,
   type BuiltWeaponDef,
+  FOREGRIP_IDS,
+  perSlot,
 } from './attachment-rules.ts';
 import {
+  type AttachmentAssets,
   configureWeaponAttachments,
   releaseAttachmentMounts,
-  type AttachmentAssets,
 } from './attachments.ts';
 import { createWeaponAnimation } from './authored-animation.ts';
 import { requiredNode } from './authored-model.ts';
 import { loadBandage } from './bandage-mesh.ts';
 import {
-  BANDAGE_PATH,
   BANDAGE_CONTACT,
+  BANDAGE_ELBOW_R,
+  BANDAGE_PATH,
   BANDAGE_POSES,
   BANDAGE_SEGMENTS,
   BANDAGE_WIDTH,
-  BANDAGE_ELBOW_R,
 } from './bandage-path.ts';
 import type { Clip } from './clips.ts';
 import { HIP_SWAY, RECOIL } from './defs.ts';
@@ -37,14 +37,14 @@ import { createForegripMotion } from './foregrip-motion.ts';
 import { HAND_POSES } from './hand-poses.ts';
 import { Arm } from './hands.ts';
 import type { ReticleMaterials } from './materials-tsl.ts';
-import { Spring3, Noise1, wrapPi } from './mathx.ts';
+import { Noise1, Spring3, wrapPi } from './mathx.ts';
 import { loadRadio } from './radio-mesh.ts';
 import type {
+  ViewmodelContext,
   ViewPoseKey,
   ViewState,
   WeaponEntry,
   WeaponModelRecord,
-  ViewmodelContext,
 } from './runtime-types.ts';
 import { SNIPER_RETICLE, sniperMradScale, sniperReticleCoverage } from './sniper-reticle.ts';
 

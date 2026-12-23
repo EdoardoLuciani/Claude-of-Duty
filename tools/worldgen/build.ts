@@ -2,11 +2,11 @@ import type { Assembler } from './builder.ts';
 import type { BuildingInfo } from './buildings.ts';
 import { buildBuilding, dressCollapse, exteriorStairBoxes } from './buildings.ts';
 import {
-  registerDressingProps,
-  dressStreet,
-  dressBuildings,
   buildGate,
   buildPerimeter,
+  dressBuildings,
+  dressStreet,
+  registerDressingProps,
 } from './dressing.ts';
 import { buildGround } from './ground.ts';
 import { BUILDINGS } from './level/layout.ts';

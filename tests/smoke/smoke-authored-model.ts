@@ -10,10 +10,10 @@ import { CameraRig } from '../../src/player/camera.ts';
 import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
 import {
+  type AttachmentConfig,
   BASE_ATTACHMENTS,
   buildDef,
   isAttachmentConfig,
-  type AttachmentConfig,
 } from '../../src/weapons/attachment-rules.ts';
 import {
   configureWeaponAttachments,

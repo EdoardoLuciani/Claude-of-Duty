@@ -5,9 +5,9 @@ import * as THREE from 'three';
 import type { Agent } from '../../src/ai/agent.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import {
-  INTENT,
   clusterPeekDeaths,
   decideIntent,
+  INTENT,
   isBannedCover,
   pickSquadAnchors,
 } from '../../src/ai/intent.ts';

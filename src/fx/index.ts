@@ -1,31 +1,31 @@
 import * as THREE from 'three';
 
 import { UNITS } from '../core/config.ts';
-import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts';
+import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
 import type { EngineEventMap, EngineEventName, EventWeapon } from '../core/events.ts';
 import { clamp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { Ambience } from './ambience.ts';
-import { loadFxAtlases, P, D } from './atlas.ts';
+import { D, loadFxAtlases, P } from './atlas.ts';
 import { DecalSystem } from './decals.ts';
 import { explode } from './explosions.ts';
 import { HazeSystem } from './haze.ts';
-import { spawnImpact, spawnExit, spawnIntelSparks } from './impacts.ts';
+import { spawnExit, spawnImpact, spawnIntelSparks } from './impacts.ts';
 import { LightPool } from './lights.ts';
 import { muzzleFlash, VIEW_FLASH_DECAY, VIEW_FLASH_TIME } from './muzzle.ts';
 import {
+  disposeQuadSource,
   ParticleLayer,
   resetSpawn,
-  disposeQuadSource,
-  SP,
   setSpawnColorRamp,
   setSpawnPosition,
   setSpawnVelocity,
+  SP,
 } from './particles.ts';
-import { ShellSystem, loadSpentHullGeometry, type ShellOptions } from './shells.ts';
+import { loadSpentHullGeometry, type ShellOptions, ShellSystem } from './shells.ts';
 import { spawnTracer } from './tracers.ts';
-import { V, cone } from './util.ts';
+import { cone, V } from './util.ts';
 
 /** Bounded GPU particle/decal rings, instanced casings and haze; quality settings set hard caps.
  * Forward transparent FX stay out of the opaque prepass. Soft FX borrow positive view-depth

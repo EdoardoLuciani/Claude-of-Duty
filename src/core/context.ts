@@ -1,4 +1,4 @@
-import type { Scene, PerspectiveCamera } from 'three';
+import type { PerspectiveCamera, Scene } from 'three';
 
 import type { AiSystem } from '../ai/index.ts';
 import type { AudioSystem } from '../audio/index.ts';

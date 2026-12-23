@@ -4,7 +4,7 @@ import type { Assembler } from './builder.ts';
 import { BOX, BOX_SOFT, IDENT, LL } from './kit.ts';
 import { GULLIES, MANHOLES } from './level/ground-covers.ts';
 import { GROUND_STONES } from './level/ground-stones.ts';
-import { STREET, ALLEYS } from './level/layout.ts';
+import { ALLEYS, STREET } from './level/layout.ts';
 import { PAVEMENT } from './level/pavement.ts';
 import { ALLEY_MOUTHS, seatY } from './queries.ts';
 import { fbm3, paintMasks } from './util.ts';

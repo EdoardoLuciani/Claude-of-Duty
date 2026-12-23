@@ -20,15 +20,7 @@ interface EventWeaponDescriptor {
 export type EventWeapon = EventWeaponId | EventWeaponDescriptor | null;
 /** Mechanical beats also cover post-shot manual actions; end is hand settle only. */
 export type ReloadPhase =
-  | 'start'
-  | 'magout'
-  | 'magin'
-  | 'end'
-  | 'shellin'
-  | 'pump'
-  | 'charge'
-  | 'boltopen'
-  | 'boltclose';
+  'start' | 'magout' | 'magin' | 'end' | 'shellin' | 'pump' | 'charge' | 'boltopen' | 'boltclose';
 
 /** Spoken tactical intents currently backed by local recordings; grenade means our throw. */
 export type AiCalloutKind = 'spot' | 'reload' | 'grenade';

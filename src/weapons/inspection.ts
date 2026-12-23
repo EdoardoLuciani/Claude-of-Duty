@@ -4,11 +4,11 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { isGroup } from '../core/three-guards.ts';
 import type { AttachmentConfig } from './attachment-rules.ts';
 import {
+  type AttachmentAssets,
   mountAttachments,
   releaseAttachmentMounts,
   releaseClonedMounts,
   releaseInstance,
-  type AttachmentAssets,
 } from './attachments.ts';
 import { createWeaponAnimation } from './authored-animation.ts';
 import type { WeaponEntry } from './runtime-types.ts';

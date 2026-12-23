@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import type { EngineContext } from '../core/context.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
-import { MAX_BULLET_LAYERS, type ActorRegionImpact } from '../physics/penetration.ts';
+import { type ActorRegionImpact, MAX_BULLET_LAYERS } from '../physics/penetration.ts';
 
 /**
  * Projectile ballistics.

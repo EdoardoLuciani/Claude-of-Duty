@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 
 import { screenUV, texture } from 'three/tsl';
 import {
-  Scene,
+  type Node,
   PerspectiveCamera,
   RedFormat,
-  RGFormat,
-  RGBAFormat,
   RenderTarget,
+  RGBAFormat,
+  RGFormat,
   RTTNode,
+  Scene,
   TextureNode,
-  type Node,
 } from 'three/webgpu';
 
 import { RenderSystem } from '../../src/render/index-webgpu.ts';

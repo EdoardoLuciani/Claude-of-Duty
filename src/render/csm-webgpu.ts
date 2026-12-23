@@ -3,15 +3,15 @@ import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
 import type { FnNode } from 'three/src/nodes/tsl/TSLCore.js';
 import {
-  Fn,
-  If,
   abs,
   add,
   dot,
+  float,
+  Fn,
+  If,
   interleavedGradientNoise,
   lightPosition,
   lightTargetPosition,
-  float,
   max,
   normalWorldGeometry,
   reference,
@@ -23,8 +23,8 @@ import {
   uniformTexture,
   vec2,
   vec4,
-  wgslFn,
   vogelDiskSample,
+  wgslFn,
 } from 'three/tsl';
 /*!
  * PCF sampling adapted from Three.js (MIT).
@@ -49,23 +49,23 @@ import {
  * THE SOFTWARE.
  */
 import {
-  Matrix4,
-  PCFShadowMap,
-  DirectionalLight,
-  Vector3,
-  Vector2,
   DepthTexture,
+  DirectionalLight,
   LessEqualCompare,
   LinearFilter,
+  Matrix4,
+  PCFShadowMap,
+  Vector2,
+  Vector3,
 } from 'three/webgpu';
 import type {
+  ConstNode,
   DirectionalLightShadow,
   Node,
   PerspectiveCamera,
-  ConstNode,
-  VarNode,
   TextureNode,
   UniformNode,
+  VarNode,
 } from 'three/webgpu';
 
 // PCF spans neighboring depth texels on a sloping receiver. Express the

@@ -9,15 +9,15 @@ import * as THREE from 'three';
 import { validateTriangleGeometry } from '../core/geometry-validation.ts';
 import { isRecord } from '../core/guards.ts';
 import {
+  EPS,
+  makeClosest,
+  makeHitRecord,
   rayAabb,
   rayTriangle,
   segTriangleClosest,
-  makeClosest,
-  makeHitRecord,
-  EPS,
 } from './math.ts';
 import { solidIds } from './solids.ts';
-import { surfaceIndex, guessSurface, LAYER } from './surfaces.ts';
+import { guessSurface, LAYER, surfaceIndex } from './surfaces.ts';
 import type { SurfaceName } from './surfaces.ts';
 
 const BINS = 12;

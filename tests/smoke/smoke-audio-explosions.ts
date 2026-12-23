@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 
 import {
-  EXPLOSION_URLS,
   EXPLOSION_MIX,
+  EXPLOSION_URLS,
   explosionBlend,
   explosionDistanceGain,
 } from '../../src/audio/explosions.ts';
@@ -15,11 +15,11 @@ import type { AudioVoice } from '../../src/audio/types.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { audioFixture } from '../lib/audio-banks.ts';
 import {
-  fixtureEntries,
-  fixtureMixer,
-  fixtureKeys,
-  fixtureBuffer,
   FixtureAudioBuffer,
+  fixtureBuffer,
+  fixtureEntries,
+  fixtureKeys,
+  fixtureMixer,
 } from '../lib/audio-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 

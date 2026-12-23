@@ -9,12 +9,12 @@ import { Arm } from '../../../src/weapons/hands.ts';
 import {
   basis,
   fitFinger,
-  handPose,
-  snapshotFingers,
   type GripFrame,
-  type Side,
   type HandPose,
+  handPose,
   type HandSideReference,
+  type Side,
+  snapshotFingers,
 } from '../hand-reference.ts';
 
 const snapshot = (arm: Arm): HandPose => ({

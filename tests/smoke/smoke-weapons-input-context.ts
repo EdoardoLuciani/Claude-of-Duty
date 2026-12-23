@@ -9,7 +9,7 @@ import { GRENADE_FUSE } from '../../src/core/grenades.ts';
 import { Input } from '../../src/core/input.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
-import { PhysicsSystem, type PhysicsRigidBodyOptions } from '../../src/physics/index.ts';
+import { type PhysicsRigidBodyOptions, PhysicsSystem } from '../../src/physics/index.ts';
 import { CameraRig } from '../../src/player/camera.ts';
 import { HealController } from '../../src/player/heal.ts';
 import { Health } from '../../src/player/health.ts';

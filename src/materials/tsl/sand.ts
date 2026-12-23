@@ -1,6 +1,5 @@
-import { Fn, clamp, float, mix, pow, sin, smoothstep, step, vec2 } from 'three/tsl';
-import type { Node } from 'three/webgpu';
-import type { StructNode } from 'three/webgpu';
+import { clamp, float, Fn, mix, pow, sin, smoothstep, step, vec2 } from 'three/tsl';
+import type { Node, StructNode } from 'three/webgpu';
 
 import { authoredColor } from '../color-tsl.ts';
 import { fbm01, fbm3, fbm4, fbm5, shear, shearPeriod, worley } from '../noise-tsl.ts';

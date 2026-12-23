@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 
-import { DEG, clamp01, lerp } from '../core/math.ts';
+import { clamp01, DEG, lerp } from '../core/math.ts';
 import { approach } from './springs.ts';
 import { HEALTH } from './tuning.ts';
 

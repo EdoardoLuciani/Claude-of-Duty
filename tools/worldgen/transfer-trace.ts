@@ -1,15 +1,16 @@
 import {
-  SCATTER_AZ,
-  SCATTER_Y,
-  SCATTER_BINS,
-  encodeScatter,
   encodeOct,
+  encodeScatter,
+  HOURS,
+  LOBES,
+  SCATTER_AZ,
+  SCATTER_BINS,
+  SCATTER_Y,
 } from '../../src/core/sky-transfer-grid.ts';
-import { HOURS, LOBES } from '../../src/core/sky-transfer-grid.ts';
 import { apertureSky } from './transfer-aperture.ts';
-import { hitPatch, type AtlasLayout } from './transfer-atlas.ts';
+import { type AtlasLayout, hitPatch } from './transfer-atlas.ts';
 import type { EmitterCurves } from './transfer-curves.ts';
-import { incidentLookup, type IncidentCache } from './transfer-incident.ts';
+import { type IncidentCache, incidentLookup } from './transfer-incident.ts';
 import type { Receivers } from './transfer-jobs.ts';
 import { firstHit, type RayTree } from './transfer-ray-tree.ts';
 

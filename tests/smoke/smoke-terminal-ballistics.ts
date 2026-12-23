@@ -9,7 +9,7 @@ import type { Animator } from '../../src/ai/animator.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import { AudioSystem } from '../../src/audio/index.ts';
 import type { EngineContext } from '../../src/core/context.ts';
-import type { EngineEventMap, BulletSegmentEvent } from '../../src/core/events.ts';
+import type { BulletSegmentEvent, EngineEventMap } from '../../src/core/events.ts';
 import { applyDefinedPatch } from '../../src/core/patch.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';

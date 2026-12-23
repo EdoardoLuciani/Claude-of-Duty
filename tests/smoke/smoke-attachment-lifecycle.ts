@@ -5,7 +5,7 @@ import { Mesh, PlaneGeometry, Vector3 } from 'three';
 
 import { querySnapshot, restoreSnapshot } from '#query-snapshot';
 
-import { AttachmentQueries, NAV_PENDING, NAV_CANCELLED } from '../../src/ai/attachment-queries.ts';
+import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from '../../src/ai/attachment-queries.ts';
 import type { SurfaceNav } from '../../src/ai/nav.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
 import { CharacterController } from '../../src/physics/character.ts';
@@ -13,7 +13,7 @@ import type { PhysicsSystem } from '../../src/physics/index.ts';
 import { LAYER, MASK } from '../../src/physics/surfaces.ts';
 import { MovementWorker } from '../lib/ai-movement-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
-import { FLOOR, addTriangles } from '../lib/static-world.ts';
+import { addTriangles, FLOOR } from '../lib/static-world.ts';
 
 const turn = (): Promise<void> => new Promise((resolve): NodeJS.Timeout => setTimeout(resolve, 0));
 function makeWorld(): StaticWorld {

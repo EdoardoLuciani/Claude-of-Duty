@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts';
+import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
 import { hasOwn } from '../core/guards.ts';
 import { luminance } from '../core/math.ts';
 import type { WorldManifest } from '../core/model-metadata.ts';

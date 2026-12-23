@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 
 import {
-  Vector3,
-  Matrix4,
-  Frustum,
-  Sphere,
-  PerspectiveCamera,
-  Mesh,
   BoxGeometry,
+  Frustum,
+  Matrix4,
+  Mesh,
   MeshBasicMaterial,
+  PerspectiveCamera,
+  Sphere,
+  Vector3,
 } from 'three';
 
 import { AiSystem } from '../../src/ai/index.ts';

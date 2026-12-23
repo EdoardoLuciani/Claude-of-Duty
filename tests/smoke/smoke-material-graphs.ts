@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 
-import { Fn, context, storage, vec2, vec3, vec4, float } from 'three/tsl';
+import { context, float, Fn, storage, vec2, vec3, vec4 } from 'three/tsl';
 import {
+  type Backend,
+  Node,
+  Object3D,
+  type Renderer,
+  StorageBufferAttribute,
   WebGPUCoordinateSystem,
   WGSLNodeBuilder,
-  StorageBufferAttribute,
-  Object3D,
-  Node,
-  type Renderer,
-  type Backend,
 } from 'three/webgpu';
 
 import { SURFACES_TSL } from '../../src/materials/surfaces-index-tsl.ts';

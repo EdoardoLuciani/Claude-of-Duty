@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-import { DEFAULT_BINDINGS, type ActionId } from '../core/bindings.ts';
-import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts';
+import { type ActionId, DEFAULT_BINDINGS } from '../core/bindings.ts';
+import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
 import type { EngineEventMap, EngineEventName } from '../core/events.ts';
 import { hasOwn, isPlayerActor } from '../core/guards.ts';
 import { isInstancedMesh } from '../core/three-guards.ts';
@@ -487,8 +487,7 @@ type TelemetryMeta = {
 };
 type HitchRecord = ReturnType<TelemetrySystem['_hitchRecord']>;
 type LongTaskRecord =
-  | ReturnType<TelemetrySystem['_loafRecord']>
-  | ReturnType<TelemetrySystem['_taskRecord']>;
+  ReturnType<TelemetrySystem['_loafRecord']> | ReturnType<TelemetrySystem['_taskRecord']>;
 interface RenderSnapshot {
   programs: number | null;
   nodeBuilders: number | null;

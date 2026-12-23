@@ -3,7 +3,7 @@
  */
 
 import type { AiSystem } from '../ai/index.ts';
-import type { SystemId, EngineContext } from '../core/context.ts';
+import type { EngineContext, SystemId } from '../core/context.ts';
 import type { EngineEventMap } from '../core/events.ts';
 import { isPlayerActor } from '../core/guards.ts';
 import type { SearchState } from './search-assist.ts';

@@ -8,21 +8,21 @@ import { join } from 'node:path';
 import { attachmentParam } from '../src/dev/attachments.ts';
 import { RAIL_IDS } from '../src/weapons/attachment-rules.ts';
 import {
-  REPO_ROOT,
   collectBrowserErrors,
   ensureDevServer,
   launchChromium,
   parseArgs,
+  REPO_ROOT,
   stopDevServer,
 } from './lib/browser-harness.ts';
 import { combatLane } from './lib/combat-fixture.ts';
 import { waitForGame } from './lib/native-render.ts';
 import {
+  type CombatReport,
   createCombatProfile,
   validateCombatProfile,
-  type CombatReport,
 } from './lib/profile-combat.ts';
-import type { FrameSample, GpuSample, ProfileStage, Distribution } from './lib/profile-types.ts';
+import type { Distribution, FrameSample, GpuSample, ProfileStage } from './lib/profile-types.ts';
 
 interface ProfileResult {
   samples: FrameSample[];
@@ -121,8 +121,7 @@ const full = existsSync(cache)
 let server: Awaited<ReturnType<typeof ensureDevServer>> | undefined;
 let browser: Awaited<ReturnType<typeof launchChromium>> | undefined;
 let report:
-  | { revision: string; dirty: boolean; summary: unknown; failure?: string | null }
-  | undefined;
+  { revision: string; dirty: boolean; summary: unknown; failure?: string | null } | undefined;
 try {
   server = await ensureDevServer({ port, preview: !!args.production });
   assert(

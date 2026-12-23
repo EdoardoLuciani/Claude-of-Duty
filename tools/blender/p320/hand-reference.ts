@@ -6,11 +6,11 @@ import { writeFileSync } from 'node:fs';
 import { Arm } from '../../../src/weapons/hands.ts';
 import {
   basis,
-  handPose,
   type GripFrame,
-  type Side,
   type HandPose,
+  handPose,
   type HandSideReference,
+  type Side,
 } from '../hand-reference.ts';
 
 const grips: Record<Side, GripFrame> = {

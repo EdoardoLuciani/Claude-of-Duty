@@ -9,7 +9,7 @@ import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import { INTEL_POINTS } from '#worldgen/level/intel';
 
 import { AudioSystem } from '../../src/audio/index.ts';
-import { DEFAULT_BINDINGS, bindingLabel } from '../../src/core/bindings.ts';
+import { bindingLabel, DEFAULT_BINDINGS } from '../../src/core/bindings.ts';
 import type { EngineContext } from '../../src/core/context.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { Rng } from '../../src/core/rng.ts';
@@ -33,7 +33,7 @@ import { ammoPickupFixture } from '../lib/ammo-pickup-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import type { TestProviders } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
-import { UiInput, UiPlayer, memoryStorage } from '../lib/ui-fixture.ts';
+import { memoryStorage, UiInput, UiPlayer } from '../lib/ui-fixture.ts';
 
 // All non-empty selections below deliberately have an eligible candidate.
 function randomMarker(...args: Parameters<typeof selectRandomMarker>): IntelMarker {

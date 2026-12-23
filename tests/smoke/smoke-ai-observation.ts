@@ -5,13 +5,13 @@ import * as THREE from 'three';
 import { bakePhysicsNav } from '#worldgen/nav-bake';
 
 import type { Agent } from '../../src/ai/agent.ts';
-import { AttachmentQueries, NAV_PENDING, NAV_CANCELLED } from '../../src/ai/attachment-queries.ts';
+import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from '../../src/ai/attachment-queries.ts';
 import type { AiSystem } from '../../src/ai/index.ts';
 import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
 import { CoverMap, SurfaceNav } from '../../src/ai/nav.ts';
 import type { NavRoute } from '../../src/ai/nav.ts';
 import { Squad } from '../../src/ai/squad.ts';
-import { TACTICS, acquireSeconds } from '../../src/ai/tuning.ts';
+import { acquireSeconds, TACTICS } from '../../src/ai/tuning.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import type { PhysicsSystem } from '../../src/physics/index.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
@@ -19,10 +19,10 @@ import { BASE_ATTACHMENTS, buildDef } from '../../src/weapons/attachment-rules.t
 import type { BuiltWeaponDef, MuzzleId } from '../../src/weapons/attachment-rules.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import {
+  brainAnimator,
+  brainPhysics,
   BrainPlayer,
   coverPoint,
-  brainPhysics,
-  brainAnimator,
   disposeMesh,
 } from '../lib/ai-brain-fixture.ts';
 import { NativeWorker } from '../lib/attachment-worker-fixture.ts';

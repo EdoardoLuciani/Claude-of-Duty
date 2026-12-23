@@ -14,7 +14,7 @@ import {
   setSpawnVelocity,
   type SP,
 } from './particles.ts';
-import { V, C, C2, basis, blackbody, clampCone, cone, towardHemi, COS55 } from './util.ts';
+import { basis, blackbody, C, C2, clampCone, cone, COS55, towardHemi, V } from './util.ts';
 
 /** Muzzle flash layers a small incandescent core, asymmetric tongues, gas jet, grains and smoke.
  * FLASH_LOBE is a one-sided tongue rooted at -X, never a radial star. Independently roll

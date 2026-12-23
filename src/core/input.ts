@@ -6,7 +6,7 @@
  * the transition happened — read them in update(), not fixedUpdate().
  */
 
-import { DEFAULT_BINDINGS, type ActionId } from './bindings.ts';
+import { type ActionId, DEFAULT_BINDINGS } from './bindings.ts';
 import { hasOwn } from './guards.ts';
 
 /** Gamepad stick dead zone, rescaled so output still spans 0..1. */

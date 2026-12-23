@@ -2,20 +2,20 @@ import assert from 'node:assert/strict';
 
 import { context, mrt as createMrt } from 'three/tsl';
 import {
-  Color,
-  Scene,
-  PerspectiveCamera,
-  Mesh,
   BoxGeometry,
-  MeshBasicNodeMaterial,
+  Color,
   DataUtils,
-  RenderTarget,
-  Texture,
   Lighting,
-  SpotLight,
-  WebGPUBackend,
-  type Renderer,
+  Mesh,
+  MeshBasicNodeMaterial,
   type MRTNode,
+  PerspectiveCamera,
+  type Renderer,
+  RenderTarget,
+  Scene,
+  SpotLight,
+  Texture,
+  WebGPUBackend,
 } from 'three/webgpu';
 
 import { Engine } from '../../src/core/engine.ts';

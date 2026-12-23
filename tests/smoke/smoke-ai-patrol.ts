@@ -16,7 +16,7 @@ import { Squad } from '../../src/ai/squad.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { WorldSystem } from '../../src/world/index.ts';
 import { makeAgent as initializedAgent, makeAi, makeRng } from '../lib/agent-fixture.ts';
-import { brainPhysics, brainAnimator } from '../lib/ai-brain-fixture.ts';
+import { brainAnimator, brainPhysics } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { loadMap } from '../lib/nav240/fixtures.ts';
 import { makeWalker } from '../lib/nav240/harness.ts';

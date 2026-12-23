@@ -4,7 +4,7 @@
  */
 
 import type { ForegripId, MuzzleId, MuzzleModel, OpticId, RailId } from './attachment-rules.ts';
-import { foregripFits, type ForegripFit } from './foregrip-fit.ts';
+import { type ForegripFit, foregripFits } from './foregrip-fit.ts';
 import { FIT_MODELS } from './rail-slots.ts';
 
 export const WEAPON_IDS = ['rifle', 'smg', 'pistol', 'lmg', 'shotgun', 'sniper', 'mcx'] as const;

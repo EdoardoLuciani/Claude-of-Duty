@@ -5,11 +5,10 @@ import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
 import { resetSpawn, setSpawnColorRamp, setSpawnPosition, setSpawnVelocity } from './particles.ts';
-import { V, V2, cone, discOn } from './util.ts';
+import { cone, discOn, V, V2 } from './util.ts';
 
 type ExplosionOptions = { radius?: number; up?: Vec3Like; position?: Vec3Like } & (
-  | { x: number; y: number; z: number }
-  | { position: Vec3Like }
+  { x: number; y: number; z: number } | { position: Vec3Like }
 );
 type ExplosionFx = Pick<
   FxSystem,

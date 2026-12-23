@@ -17,7 +17,7 @@ type FrontageBay =
  * terrace door owned by layout.ts. A number sets shutter drop on a shop with
  * a counter. Both access modes clear the opening; only 'entry' emits a route hint.
  * An omitted awning tuple means no awning. */
-// oxfmt-ignore
+// prettier-ignore
 export const FRONTAGES: Partial<Record<string, readonly FrontageBay[]>> = {
   'BN1/0/0': ['blank', 'blank', ['window', 1.098, 'open', 'grille'], ['window', 1.146, 'open', 'broken', 'grille'], ['window', 1.297, 'curtain', 'grille'], ['window', 1.238, 'boarded'], 'blank'],
   'BN2/0/0': [['window', 1.267, 'open', 'broken'], 'blank', ['window', 1.266, 'glazed', 'grille'], 'blank', ['window', 1.082, 'open', 'broken', 'grille'], ['window', 1.222, 'curtain', 'grille'], ['window', 1.217, 'open', 'broken', 'grille']],

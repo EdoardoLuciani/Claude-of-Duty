@@ -8,9 +8,9 @@ import * as THREE from 'three';
 
 import type { EventWeapon } from '../core/events.ts';
 import type { PhysicsSystem } from './index.ts';
-import { rayCapsule, rayCapsuleFar, rayObbFar, makeHitRecord } from './math.ts';
+import { makeHitRecord, rayCapsule, rayCapsuleFar, rayObbFar } from './math.ts';
 import type { SurfaceName } from './surfaces.ts';
-import { SURFACE_PROPS, surfaceName, MASK } from './surfaces.ts';
+import { MASK, SURFACE_PROPS, surfaceName } from './surfaces.ts';
 
 export const MAX_BULLET_LAYERS = 6;
 const EPS = 0.0001;

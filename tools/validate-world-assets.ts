@@ -20,13 +20,13 @@ import { PALETTE } from '../src/world/palette.ts';
 import { parseWorldManifest } from './lib/model-metadata-parse.ts';
 import {
   checkedLadderDescriptors,
-  validateNav,
-  NAV_VERSION,
   type ExpectedNav,
+  NAV_VERSION,
+  validateNav,
 } from './lib/nav-format.ts';
 import {
-  TRANSFER_LIMIT,
   TRANSFER_GZIP_LIMIT,
+  TRANSFER_LIMIT,
   transferInputs,
   validateTransfer,
 } from './lib/transfer-format.ts';

@@ -12,7 +12,7 @@ import {
 import { applyDefinedPatch } from '../../../src/core/patch.ts';
 import type { CharacterController } from '../../../src/physics/character.ts';
 import type { PhysicsSystem } from '../../../src/physics/index.ts';
-import { makeAi, detachFixtureAgent } from '../agent-fixture.ts';
+import { detachFixtureAgent, makeAi } from '../agent-fixture.ts';
 import type { FixtureAi } from '../agent-fixture.ts';
 import type { NavigationCase } from './fixtures.ts';
 

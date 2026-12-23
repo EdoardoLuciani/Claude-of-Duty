@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import type { Renderer, Backend } from 'three/webgpu';
+import type { Backend, Renderer } from 'three/webgpu';
 
 import { MaterialSystem } from '../../src/materials/index.ts';
 import { createTestContext } from '../lib/context.ts';

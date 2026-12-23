@@ -1,10 +1,6 @@
-import type { Texture } from 'three';
-import type { Vector3 } from 'three';
+import type { Texture, Vector3 } from 'three';
 import type { FnNode } from 'three/src/nodes/tsl/TSLCore.js';
 import {
-  Fn,
-  If,
-  Loop,
   abs,
   acos,
   clamp,
@@ -12,7 +8,10 @@ import {
   dot,
   exp,
   float,
+  Fn,
+  If,
   length,
+  Loop,
   max,
   normalize,
   sign,
@@ -21,8 +20,7 @@ import {
   vec2,
   vec3,
 } from 'three/tsl';
-import type { Node } from 'three/webgpu';
-import type { ConstNode, JoinNode, VarNode } from 'three/webgpu';
+import type { ConstNode, JoinNode, Node, VarNode } from 'three/webgpu';
 
 import { ATMO } from './atmosphere.ts';
 

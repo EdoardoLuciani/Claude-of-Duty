@@ -1,14 +1,14 @@
 import type { Vector2, Vector3, Vector4 } from 'three';
 import type { FnNode } from 'three/src/nodes/tsl/TSLCore.js';
 import {
-  Fn,
-  If,
   abs,
   clamp,
   cos,
   dot,
   exp,
   float,
+  Fn,
+  If,
   max,
   mix,
   normalize,
@@ -19,10 +19,9 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import type { Node } from 'three/webgpu';
-import type { ConstNode, VarNode } from 'three/webgpu';
+import type { ConstNode, Node, VarNode } from 'three/webgpu';
 
-import { skHG, skRaySphere, SK_GROUND_R, SK_PI } from './atmosphere-tsl.ts';
+import { SK_GROUND_R, SK_PI, skHG, skRaySphere } from './atmosphere-tsl.ts';
 import { fbm2, ridge2, skVal2 } from './noise.ts';
 
 /** Two cloud decks with compile-time octave counts for screen/environment quality.

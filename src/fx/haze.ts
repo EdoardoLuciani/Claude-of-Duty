@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { Fn, clamp, screenUV, uniform, uniformTexture, vec2, vec4 } from 'three/tsl';
-import type { Node, Renderer } from 'three/webgpu';
-import type { JoinNode } from 'three/webgpu';
+import { clamp, Fn, screenUV, uniform, uniformTexture, vec2, vec4 } from 'three/tsl';
+import type { JoinNode, Node, Renderer } from 'three/webgpu';
 
 import { P } from './atlas.ts';
 import { ParticleLayer, resetSpawn, setSpawnPosition } from './particles.ts';

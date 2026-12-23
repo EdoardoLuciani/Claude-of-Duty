@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { RIG, GRIP_R, GRIP_L, BORE_DIR, BORE_ORIGIN } from '../../../src/ai/rig.ts';
-import { VARIANTS, MATERIAL_SLOTS, SOLDIER_MATERIALS } from '../../../src/ai/soldier.ts';
+import { BORE_DIR, BORE_ORIGIN, GRIP_L, GRIP_R, RIG } from '../../../src/ai/rig.ts';
+import { MATERIAL_SLOTS, SOLDIER_MATERIALS, VARIANTS } from '../../../src/ai/soldier.ts';
 
 export function soldierReference(): {
   version: number;

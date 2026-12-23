@@ -1,39 +1,38 @@
 import type { Vector2, Vector3 } from 'three';
 import type { FnNode } from 'three/src/nodes/tsl/TSLCore.js';
 import {
-  Fn,
-  If,
-  Loop,
   acos,
   cos,
   exp,
   float,
+  Fn,
+  If,
   int,
+  Loop,
   max,
   mix,
+  nodeArray,
   normalize,
   sin,
   sqrt,
   uv,
   vec3,
 } from 'three/tsl';
-import { nodeArray } from 'three/tsl';
-import { RepeatWrapping, LoopNode } from 'three/webgpu';
-import type { Node, Renderer } from 'three/webgpu';
-import type { ConstNode, VarNode } from 'three/webgpu';
+import { LoopNode, RepeatWrapping } from 'three/webgpu';
+import type { ConstNode, Node, Renderer, VarNode } from 'three/webgpu';
 
 import {
-  skRaySphere,
-  skExtinction,
-  skRayleighS,
-  skMieS,
-  SK_GROUND_R,
-  SK_TOP_R,
-  SK_GROUND_ALBEDO,
-  SK_PI,
   ISO_PHASE,
+  SK_GROUND_ALBEDO,
+  SK_GROUND_R,
+  SK_PI,
+  SK_TOP_R,
+  skExtinction,
+  skMieS,
+  skRayleighS,
+  skRaySphere,
 } from './atmosphere-tsl.ts';
-import { hdrTarget, floatTarget, BakePass } from './bake.ts';
+import { BakePass, floatTarget, hdrTarget } from './bake.ts';
 
 /** Three atmosphere LUTs and a 2x1 ambient probe. Transmittance and multiscatter
  * bake at boot or on turbidity changes; sky-view and ambient follow lighting changes.

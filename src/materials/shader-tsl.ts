@@ -1,18 +1,15 @@
 import type {
   Material,
-  Vector3,
-  MeshStandardMaterialParameters,
   MeshPhysicalMaterialParameters,
+  MeshStandardMaterialParameters,
+  Vector3,
 } from 'three';
 import type { MeshPhysicalNodeMaterialNodeProperties } from 'three/src/materials/nodes/MeshPhysicalNodeMaterial.js';
 import type TextureNode from 'three/src/nodes/accessors/TextureNode.js';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
 import {
-  Break,
-  Fn,
-  If,
-  Loop,
   abs,
+  Break,
   cameraPosition,
   cameraViewMatrix,
   clamp,
@@ -22,20 +19,23 @@ import {
   diffuseColor,
   dot,
   float,
+  Fn,
   fract,
-  int,
   frontFacing,
+  If,
+  int,
   length,
-  max,
-  mix,
+  Loop,
   materialMetalness,
   materialRoughness,
+  max,
+  mix,
   modelWorldMatrixInverse,
+  normalize,
   normalLocal,
   normalMap,
   normalViewGeometry,
   normalWorldGeometry,
-  normalize,
   positionLocal,
   positionWorld,
   smoothstep,
@@ -51,13 +51,21 @@ import {
 } from 'three/tsl';
 import {
   Color,
-  Vector4,
   MeshPhysicalNodeMaterial,
   MeshStandardNodeMaterial,
   UniformNode,
+  Vector4,
 } from 'three/webgpu';
-import type { Node, PhysicalLightingModel, Texture } from 'three/webgpu';
-import type { ConstNode, JoinNode, NormalMapNode, VarNode, VertexColorNode } from 'three/webgpu';
+import type {
+  ConstNode,
+  JoinNode,
+  Node,
+  NormalMapNode,
+  PhysicalLightingModel,
+  Texture,
+  VarNode,
+  VertexColorNode,
+} from 'three/webgpu';
 
 import { isRecord } from '../core/guards.ts';
 import { hash11 } from './noise-tsl.ts';

@@ -1,16 +1,18 @@
 import * as THREE from 'three';
 import {
-  Discard,
-  Fn,
   attribute,
   cameraProjectionMatrix,
   cameraViewMatrix,
   clamp,
+  cos,
   dFdx,
   dFdy,
+  Discard,
+  dot,
   exp,
   float,
   floor,
+  Fn,
   length,
   max,
   min,
@@ -22,7 +24,6 @@ import {
   screenUV,
   select,
   sin,
-  cos,
   smoothstep,
   sqrt,
   uniform,
@@ -32,11 +33,9 @@ import {
   vec2,
   vec3,
   vec4,
-  dot,
 } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-import type { Node } from 'three/webgpu';
-import type { TextureNode, UniformNode } from 'three/webgpu';
+import type { Node, TextureNode, UniformNode } from 'three/webgpu';
 
 import { packHdr } from '../render/pre-gain.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';

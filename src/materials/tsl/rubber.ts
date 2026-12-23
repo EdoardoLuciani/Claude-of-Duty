@@ -1,6 +1,5 @@
-import { Fn, abs, clamp, float, fract, mix, smoothstep, vec2 } from 'three/tsl';
-import type { Node } from 'three/webgpu';
-import type { StructNode } from 'three/webgpu';
+import { abs, clamp, float, Fn, fract, mix, smoothstep, vec2 } from 'three/tsl';
+import type { Node, StructNode } from 'three/webgpu';
 
 import { authoredColor } from '../color-tsl.ts';
 import { cracks, fbm01, fbm3, fbm4, warp, worley } from '../noise-tsl.ts';

@@ -3,7 +3,7 @@ import { REFLECTANCE } from '../physics/diffuse-reflectance.ts';
 import { makeHitRecord } from '../physics/math.ts';
 import { restoreSnapshot } from '../physics/query-snapshot.ts';
 import { MASK } from '../physics/surfaces.ts';
-import { RAYS, ROW, directions, type TraceMessage } from './local-sky-rays.ts';
+import { directions, RAYS, ROW, type TraceMessage } from './local-sky-rays.ts';
 
 const dirs = directions(),
   hit = makeHitRecord();

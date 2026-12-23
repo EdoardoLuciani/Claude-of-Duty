@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { DEFAULT_BINDINGS, bindingLabels, bindingLabel } from '../../src/core/bindings.ts';
+import { bindingLabel, bindingLabels, DEFAULT_BINDINGS } from '../../src/core/bindings.ts';
 import type { ActionId } from '../../src/core/bindings.ts';
 import { createConfig } from '../../src/core/config.ts';
 import {

@@ -2,8 +2,7 @@ import * as THREE from 'three';
 import type { CompressedTextureMipmap } from 'three';
 import { attribute, float, normalMap, texture, uv, varying, vec2, vec3 } from 'three/tsl';
 import { MeshPhysicalNodeMaterial } from 'three/webgpu';
-import type { Node } from 'three/webgpu';
-import type { ConstNode, TextureNode } from 'three/webgpu';
+import type { ConstNode, Node, TextureNode } from 'three/webgpu';
 
 import type { createArmBlood } from './arm-blood.ts';
 

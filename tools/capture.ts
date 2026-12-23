@@ -18,9 +18,9 @@ import {
   requestedAttachments,
 } from '../src/dev/attachments.ts';
 import {
+  type AttachmentConfig,
   isAttachmentConfig,
   SLOTS,
-  type AttachmentConfig,
 } from '../src/weapons/attachment-rules.ts';
 import { isWeaponId } from '../src/weapons/defs.ts';
 import {

@@ -1,6 +1,6 @@
 import { Matrix4, Triangle, Vector3 } from 'three';
 
-import { chartKey, chartCoords, CLIPPED } from '../../src/core/sky-transfer-grid.ts';
+import { chartCoords, chartKey, CLIPPED } from '../../src/core/sky-transfer-grid.ts';
 import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
 import type { BuildingInfo } from './buildings.ts';
