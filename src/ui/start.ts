@@ -335,7 +335,6 @@ export class StartGate {
         return;
       this.engine.setGameplaySuspended(false); // Flush all queued/held input.
       this.engine.input.enabled = true;
-      if (this.capture.usingFallback) this.engine.input._gameplayFocus = true;
       this.engine.ctx.get('player').setControlEnabled(true);
       this.waiting = false;
       this.panel.close();

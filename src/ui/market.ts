@@ -447,13 +447,11 @@ export class MarketOverlay {
 
   private resumeGameplay = (): void => {
     const { engine, input } = this.ctx;
-    const usingFallback = this.capture.usingFallback;
     this.run('resume', (): void => {
       this.hide();
       this.market.closeShop();
       engine.setGameplaySuspended(false); // Clears pending inputs and pointer-lock loss.
       input.enabled = true;
-      if (usingFallback) input._gameplayFocus = true;
     });
   };
 

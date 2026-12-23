@@ -60,9 +60,9 @@ The Start handoff waits for a rendered frame and a pointer-lock gesture (or expl
 unlocked fallback after lock denial) before unfreezing. The market overlay also suspends
 gameplay until pointer lock or explicit fallback resumes it.
 
-`src/core/bindings.ts` owns bindings and per-device labels (`kbm`, `gamepad`, `touch`);
-input snapshots physical and virtual actions and tracks the active device, while consumers
-own their state machines. Mouse wheel is a cycle request, not a guaranteed swap.
+`src/core/bindings.ts` owns bindings and per-device labels (`kbm`, `gamepad`); input
+snapshots physical and virtual actions and tracks the active device, while consumers own
+their state machines. Mouse wheel is a cycle request, not a guaranteed swap.
 
 ## Cross-subsystem events
 

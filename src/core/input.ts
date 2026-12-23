@@ -17,9 +17,13 @@ const lookCurve = (v: number): number => Math.sign(v) * Math.abs(v) ** 2.4;
 const clampAxis = (v: number): number => Math.max(-1, Math.min(1, v));
 
 const ACTION_BY_BINDING = new Map<string, ActionId>();
+const VIRTUAL_CODE = new Map<ActionId, string>();
 for (const name of Object.keys(DEFAULT_BINDINGS)) {
   if (!hasOwn(DEFAULT_BINDINGS, name)) continue;
   for (const code of DEFAULT_BINDINGS[name]) ACTION_BY_BINDING.set(code, name);
+  const virtual = `Virtual:${name}`;
+  VIRTUAL_CODE.set(name, virtual);
+  ACTION_BY_BINDING.set(virtual, name);
 }
 
 /**
@@ -70,16 +74,10 @@ export class Input {
   _released: Set<string> = new Set(); // went up this frame
   _pendingCodes: string[] = [];
   _pendingStates: boolean[] = [];
-  _virtualDown: Set<ActionId> = new Set();
-  _virtualPressed: Set<ActionId> = new Set();
-  _virtualReleased: Set<ActionId> = new Set();
-  _pendingVirtualActions: ActionId[] = [];
-  _pendingVirtualStates: boolean[] = [];
   _started: Set<ActionId> = new Set(); // union-held action rising edges
   /** Accumulated pointer delta for this frame, in radians after sensitivity. */
   look: Point2 = { x: 0, y: 0 };
   _rawLook: Point2 = { x: 0, y: 0 };
-  _virtualLook: Point2 = { x: 0, y: 0 };
   wheel: number = 0;
   _pendingWheel: number = 0;
   _fullscreenRequest: Promise<void> | null = null;
@@ -313,14 +311,7 @@ export class Input {
     this._pendingCodes.length = this._pendingStates.length = 0;
     if (pausePending) this._queueTransition(pause, true);
     for (const code of this.down) this._queueTransition(code, false);
-    this._pendingVirtualActions.length = this._pendingVirtualStates.length = 0;
-    for (const action of this._virtualDown) this._queueVirtualAction(action, false);
-    this._virtualStick.moveX =
-      this._virtualStick.moveY =
-      this._virtualStick.lookX =
-      this._virtualStick.lookY =
-        0;
-    this._virtualLook.x = this._virtualLook.y = 0;
+    this._zeroVirtualStick();
     this._pendingWheel = 0;
     this._rawLook.x = 0;
     this._rawLook.y = 0;
@@ -332,16 +323,15 @@ export class Input {
     this._pressed.clear();
     this._released.clear();
     this._pendingCodes.length = this._pendingStates.length = 0;
-    this._virtualDown.clear();
-    this._virtualPressed.clear();
-    this._virtualReleased.clear();
-    this._pendingVirtualActions.length = this._pendingVirtualStates.length = 0;
     this._started.clear();
     this.look.x = this.look.y = this._rawLook.x = this._rawLook.y = 0;
-    this._virtualLook.x = this._virtualLook.y = 0;
     this.wheel = this._pendingWheel = 0;
     this.lockLost = false;
     this.stick.moveX = this.stick.moveY = this.stick.lookX = this.stick.lookY = 0;
+    this._zeroVirtualStick();
+  }
+
+  _zeroVirtualStick(): void {
     this._virtualStick.moveX =
       this._virtualStick.moveY =
       this._virtualStick.lookX =
@@ -354,16 +344,12 @@ export class Input {
     this._pendingStates.push(held);
   }
 
-  _queueVirtualAction(action: ActionId, held: boolean): void {
-    this._pendingVirtualActions.push(action);
-    this._pendingVirtualStates.push(held);
-  }
-
-  /** Inject an action transition from non-DOM sources (touch controls, gamepad buttons, tests). */
-  setVirtualAction(action: ActionId, held: boolean, device: InputDevice = 'touch'): void {
+  /** Inject an action transition from non-DOM sources (gamepad buttons, future touch UI, tests). */
+  setVirtualAction(action: ActionId, held: boolean, device: InputDevice = 'gamepad'): void {
     if (!this.enabled || this.frozen) return;
     if (held) this.activeDevice = device;
-    this._queueVirtualAction(action, held);
+    const code = VIRTUAL_CODE.get(action);
+    if (code) this._queueTransition(code, held);
   }
 
   /** Set virtual movement/look stick axes in -1..1. Merged after gamepad polling in beginFrame(). */
@@ -372,7 +358,7 @@ export class Input {
     moveY: number,
     lookX = 0,
     lookY = 0,
-    device: InputDevice = 'touch'
+    device: InputDevice = 'gamepad'
   ): void {
     if (!this.enabled || this.frozen) return;
     this._virtualStick.moveX = clampAxis(moveX);
@@ -389,18 +375,16 @@ export class Input {
   }
 
   /** Accumulate relative look delta (same unscaled units as MouseEvent movementX/Y). */
-  addLookDelta(dx: number, dy: number, device: InputDevice = 'touch'): void {
+  addLookDelta(dx: number, dy: number, device: InputDevice = 'gamepad'): void {
     if (!this.enabled || this.frozen) return;
     if (dx || dy) this.activeDevice = device;
-    this._virtualLook.x += dx;
-    this._virtualLook.y += dy;
+    this._rawLook.x += dx;
+    this._rawLook.y += dy;
   }
 
   beginFrame(): void {
     this._pressed.clear();
     this._released.clear();
-    this._virtualPressed.clear();
-    this._virtualReleased.clear();
     this._started.clear();
 
     for (let i = 0; i < this._pendingCodes.length; i++) {
@@ -418,40 +402,18 @@ export class Input {
     }
     this._pendingCodes.length = this._pendingStates.length = 0;
 
-    for (let i = 0; i < this._pendingVirtualActions.length; i++) {
-      const action = this._pendingVirtualActions[i];
-      if (this._pendingVirtualStates[i]) {
-        if (!this._virtualDown.has(action)) {
-          if (!this.action(action)) this._started.add(action);
-          this._virtualDown.add(action);
-          this._virtualPressed.add(action);
-        }
-      } else if (this._virtualDown.delete(action)) {
-        this._virtualReleased.add(action);
-      }
-    }
-    this._pendingVirtualActions.length = this._pendingVirtualStates.length = 0;
-
     const s = this.config.sensitivity;
-    const rawX = this._rawLook.x + this._virtualLook.x;
-    const rawY = this._rawLook.y + this._virtualLook.y;
-    this.look.x = this.frozen ? 0 : rawX * s;
-    this.look.y = this.frozen ? 0 : rawY * s * (this.config.invertY ? -1 : 1);
+    this.look.x = this.frozen ? 0 : this._rawLook.x * s;
+    this.look.y = this.frozen ? 0 : this._rawLook.y * s * (this.config.invertY ? -1 : 1);
     this._rawLook.x = 0;
     this._rawLook.y = 0;
-    this._virtualLook.x = 0;
-    this._virtualLook.y = 0;
 
     this.wheel = this._pendingWheel;
     this._pendingWheel = 0;
 
     this._pollGamepad();
     if (!this.enabled) {
-      this._virtualStick.moveX =
-        this._virtualStick.moveY =
-        this._virtualStick.lookX =
-        this._virtualStick.lookY =
-          0;
+      this._zeroVirtualStick();
     } else if (
       this._virtualStick.moveX ||
       this._virtualStick.moveY ||
@@ -492,18 +454,20 @@ export class Input {
   }
 
   _actionIn(name: ActionId, snapshot: ReadonlySet<string>): boolean {
+    const virtual = VIRTUAL_CODE.get(name);
+    if (virtual && snapshot.has(virtual)) return true;
     for (const code of DEFAULT_BINDINGS[name]) if (snapshot.has(code)) return true;
     return false;
   }
 
   /** True while any key/button bound to the action is held. Wheel remains Input.wheel. */
   action(name: ActionId): boolean {
-    return this._actionIn(name, this.down) || this._virtualDown.has(name);
+    return this._actionIn(name, this.down);
   }
 
   /** Per-physical-binding edges, preserving alias behavior; movement owns union-held stance edges. */
   actionPressed(name: ActionId): boolean {
-    return this._actionIn(name, this._pressed) || this._virtualPressed.has(name);
+    return this._actionIn(name, this._pressed);
   }
 
   /** Union-held rising edge: alias presses while the action is held do not restart it. */
@@ -513,7 +477,7 @@ export class Input {
 
   /** Any bound key/button released this frame. */
   actionReleased(name: ActionId): boolean {
-    return this._actionIn(name, this._released) || this._virtualReleased.has(name);
+    return this._actionIn(name, this._released);
   }
 
   get fire(): boolean {

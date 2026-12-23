@@ -5,7 +5,6 @@ export class MouseCapture {
   private attempt = 0;
   private pending = false;
   private disposed = false;
-  private fallback = false;
 
   constructor(
     private readonly engine: Engine,
@@ -20,17 +19,13 @@ export class MouseCapture {
     return document.pointerLockElement === this.engine.canvas;
   }
 
-  get usingFallback(): boolean {
-    return this.fallback && !this.locked;
-  }
-
   get active(): boolean {
-    return this.locked || this.fallback;
+    return this.locked || this.engine.input.pointerLockFallback;
   }
 
   request(): void {
     const { engine } = this;
-    this.fallback = false;
+    engine.input.pointerLockFallback = false;
     this.pending = true;
     const attempt = ++this.attempt;
     if (this.locked) this.onChange();
@@ -48,8 +43,8 @@ export class MouseCapture {
   enterFallback(): void {
     if (this.disposed || this.engine.error || !this.engine.running) return;
     this.cancel();
-    this.fallback = true;
     this.engine.input.pointerLockFallback = true;
+    this.engine.input._gameplayFocus = true;
     this.captured();
   }
 
@@ -63,10 +58,7 @@ export class MouseCapture {
   };
 
   private onChange = (): void => {
-    if (this.locked) {
-      this.fallback = false;
-      this.engine.input.pointerLockFallback = false;
-    }
+    if (this.locked) this.engine.input.pointerLockFallback = false;
     if (!this.pending || !this.locked || !this.engine.running || this.engine.error) return;
     this.cancel();
     this.captured();
@@ -76,7 +68,6 @@ export class MouseCapture {
     this.disposed = true;
     if (this.pending && this.locked) document.exitPointerLock();
     this.cancel();
-    this.fallback = false;
     document.removeEventListener('pointerlockchange', this.onChange);
     document.removeEventListener('pointerlockerror', this.onError);
   }

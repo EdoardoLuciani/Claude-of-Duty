@@ -29,7 +29,6 @@ for (const action of Object.keys(DEFAULT_BINDINGS)) {
   for (const label of bindingLabels(action))
     assert.ok(labels.has(label), `${action}: missing ${label}`);
   assert.ok(bindingLabel(action, 'gamepad').length > 0, `${action}: missing gamepad label`);
-  assert.ok(bindingLabel(action, 'touch').length > 0, `${action}: missing touch label`);
 }
 assert.ok(
   !labels.has('V') && !controls.some((control): boolean => /melee/i.test(control.description)),

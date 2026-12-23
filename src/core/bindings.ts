@@ -30,7 +30,7 @@ export const DEFAULT_BINDINGS = {
 } as const;
 
 export type ActionId = keyof typeof DEFAULT_BINDINGS;
-export type InputDevice = 'kbm' | 'gamepad' | 'touch';
+export type InputDevice = 'kbm' | 'gamepad';
 type PhysicalBinding = (typeof DEFAULT_BINDINGS)[ActionId][number];
 
 const GAMEPAD_LABELS: Readonly<Record<ActionId, readonly string[]>> = {
@@ -61,36 +61,6 @@ const GAMEPAD_LABELS: Readonly<Record<ActionId, readonly string[]>> = {
   radioDown: ['D-Down'],
   radioSend: ['A'],
   pause: ['Menu'],
-};
-
-const TOUCH_LABELS: Readonly<Record<ActionId, readonly string[]>> = {
-  forward: ['Stick'],
-  back: ['Stick'],
-  left: ['Stick'],
-  right: ['Stick'],
-  jump: ['JUMP'],
-  crouch: ['CROUCH'],
-  prone: ['PRONE'],
-  sprint: ['SPRINT'],
-  leanLeft: ['LEAN L'],
-  leanRight: ['LEAN R'],
-  fire: ['FIRE'],
-  ads: ['ADS'],
-  reload: ['RELOAD'],
-  fireMode: ['MODE'],
-  inspect: ['INSPECT'],
-  slot1: ['PRIMARY'],
-  slot2: ['SIDEARM'],
-  use: ['USE'],
-  flashlight: ['LIGHT'],
-  laser: ['LASER'],
-  heal: ['HEAL'],
-  grenade: ['GRENADE'],
-  radio: ['RADIO'],
-  radioUp: ['PREV'],
-  radioDown: ['NEXT'],
-  radioSend: ['SEND'],
-  pause: ['PAUSE'],
 };
 
 const BINDING_LABELS: Readonly<Record<PhysicalBinding, string>> = {
@@ -127,7 +97,6 @@ const BINDING_LABELS: Readonly<Record<PhysicalBinding, string>> = {
 
 export function bindingLabels(action: ActionId, device: InputDevice = 'kbm'): readonly string[] {
   if (device === 'gamepad') return GAMEPAD_LABELS[action];
-  if (device === 'touch') return TOUCH_LABELS[action];
   return DEFAULT_BINDINGS[action].map((binding): string => BINDING_LABELS[binding]);
 }
 

@@ -207,11 +207,11 @@ input.enabled = true;
 input.frozen = false;
 input.clear();
 input.activeDevice = 'kbm';
-input.setVirtualAction('jump', true, 'touch');
+input.setVirtualAction('jump', true, 'gamepad');
 assert(!input.action('jump'), 'virtual actions wait for the next snapshot');
 input.beginFrame();
 assert(input.action('jump') && input.actionPressed('jump') && input.actionStarted('jump'));
-assert.equal(input.activeDevice, 'touch');
+assert.equal(input.activeDevice, 'gamepad');
 // Physical alias press while virtual action is held must not fire actionStarted again.
 input._gameplayFocus = true;
 input._onKeyDown(keyEvent('Space'));
@@ -219,7 +219,7 @@ input.beginFrame();
 assert(input.action('jump') && input.actionPressed('jump'));
 assert(!input.actionStarted('jump'), 'physical alias does not restart held virtual action');
 assert.equal(input.activeDevice, 'kbm');
-input.setVirtualAction('jump', false, 'touch');
+input.setVirtualAction('jump', false, 'gamepad');
 input.beginFrame();
 assert(
   input.action('jump') && input.actionReleased('jump'),
@@ -232,10 +232,10 @@ assert(!input.action('jump'));
 // Virtual stick and look delta feed moveVector/stick/look without spoofing pointer lock.
 input.pointerLocked = false;
 input.pointerLockFallback = false;
-input.setVirtualStick(0.5, -0.5, 0.25, -0.25, 'touch');
-input.addLookDelta(10, -4, 'touch');
+input.setVirtualStick(0.5, -0.5, 0.25, -0.25, 'gamepad');
+input.addLookDelta(10, -4, 'gamepad');
 input.beginFrame();
-assert.equal(input.activeDevice, 'touch');
+assert.equal(input.activeDevice, 'gamepad');
 assert.deepEqual(input.stick, { moveX: 0.5, moveY: -0.5, lookX: 0.25, lookY: -0.25 });
 assert.deepEqual(input.moveVector(), { x: 0.5, y: 0.5 });
 assert.deepEqual(input.look, { x: 0.01, y: -0.004 });
