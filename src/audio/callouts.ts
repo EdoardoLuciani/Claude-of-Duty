@@ -1,8 +1,8 @@
 import { recordingUrls } from './recordings.ts';
 /** Offline-authored speech. Actor IDs select a stable cast member, never a pitch shift. */
 import type { AiCalloutKind } from '../core/events.ts';
+import { SPEED_OF_SOUND } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
-import { SPEED_OF_SOUND } from './dsp.ts';
 import type { WeaponSampleBank } from './samples.ts';
 import type { SpatialField } from './spatial.ts';
 

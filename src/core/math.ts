@@ -1,5 +1,6 @@
 /** Scalar helpers shared by every subsystem. */
 export const DEG = Math.PI / 180;
+export const SPEED_OF_SOUND = 343; // m/s, 20 C dry air
 
 export function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
