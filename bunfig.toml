@@ -6,21 +6,12 @@ plugins = ["./build/bun-plugin.ts"]
 printWidth = 100
 singleQuote = true
 trailingComma = "es5"
-embeddedLanguageFormatting = "off"
-htmlWhitespaceSensitivity = "strict"
-sortPackageJson = true
 ignorePatterns = [
-  "AGENTS.md",
-  ".github/**",
   "src/weapons/authored/**",
   "tools/blender/**/*.json",
   "src/weapons/hand-poses.ts",
   "src/weapons/bandage-path.ts",
   "tools/worldgen/level/placements/**",
-  "public/**",
-  "**/reports/**",
-  "**/*-report.json",
-  "**/*-report.md",
 ]
 
 [fmt.sortImports]
