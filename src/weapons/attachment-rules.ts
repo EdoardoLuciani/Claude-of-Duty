@@ -1,5 +1,5 @@
 import { hasOwn, isRecord } from '../core/guards.ts';
-import { TAU, clamp01, lerp } from '../core/math.ts';
+import { SPEED_OF_SOUND, TAU, clamp01, lerp } from '../core/math.ts';
 import { SURFACE, SURFACE_PROPS } from '../physics/surfaces.ts';
 import { RECOIL, WEAPON_DEFS, type WeaponDef, type WeaponId } from './defs.ts';
 import { railOffset } from './rail-slots.ts';
@@ -234,13 +234,25 @@ const PORT_BLAST = 1.5;
 const SEA_LEVEL_PRESSURE = 101325;
 const BLAST_PRESSURE = (0.83 * SEA_LEVEL_PRESSURE) / Math.cbrt(4.184e6);
 /** A supersonic projectile's bow N-wave (Whitham) peaks at
- * `0.53 p0 (M^2 - 1)^(1/8) d / (b^(3/4) l^(1/4))` at miss distance `b`; subsonic flight is
- * silent. `l` is taken as the length of an equal-mass lead cylinder of the bore. */
+ * `0.53 p0 (M^2 - 1)^(1/8) d / (b^(3/4) l^(1/4))` at miss distance `b`. `l` is taken as the
+ * length of an equal-mass lead cylinder of the bore. */
 const CRACK_PRESSURE = 0.53 * SEA_LEVEL_PRESSURE;
-const SPEED_OF_SOUND = 343;
-/** Judged: soldiers notice and turn toward a report whose peak reaches this (Pa, about
- * 134 dB). */
-const HEARD_PRESSURE = 100;
+/** Judged, for every gun alike: soldiers react to a report that still peaks at this level (dB)
+ * after air, ground and clutter have taken their share of it (dB/m). */
+const HEARD_LEVEL = 110;
+const SOUND_LOSS = 0.2;
+/** Distance (m) at which a peak of `pressure` (Pa at 1 m) fades to the heard level, losing
+ * `spreading` dB per tenfold distance on top of `SOUND_LOSS`. */
+function heardRange(pressure: number, spreading: number): number {
+  const excess = 20 * Math.log10(pressure / 20e-6) - HEARD_LEVEL;
+  // The loss is concave in distance, so Newton climbs to the root from below.
+  let r = 1;
+  for (let i = 0; i < 12; i++)
+    r +=
+      (excess - spreading * Math.log10(r) - SOUND_LOSS * r) /
+      (spreading / (Math.LN10 * r) + SOUND_LOSS);
+  return r;
+}
 /** Support-hand leverage scales with axial distance between the hands (m): wider spacing
  * absorbs more pitch torque and adds rotational return speed. */
 const HAND_TORQUE_BASE = 0.65;
@@ -346,9 +358,11 @@ export interface BuiltWeaponDef extends WeaponDef {
   swayScale: number;
   bobScale: number;
   fireVibeAmp: number;
-  /** How far soldiers hear the shot (m): the farther of where the muzzle blast and the
-   * projectile's crack fall to the heard pressure. */
+  /** How far soldiers hear the muzzle blast (m), which gives the shooter's position away. */
   reportRange: number;
+  /** How far the projectile's crack carries from the point on its path that a listener hears
+   * it from (m); 0 for a subsonic round. */
+  crackRange: number;
   muzzleGas: MuzzleGas;
   adsFovScale: number | undefined;
   adsSensScale: number | undefined;
@@ -458,17 +472,21 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
       ? 1 + (PORT_BLAST * gasJetEnergy * (1 - shape.gas)) / (projEnergy + gasJetEnergy)
       : 1;
   const fireVibeAmp = Math.cbrt(gasEnergy / BLAST_REF_ENERGY) * shape.blast * sideBlast;
-  // Blast pressure falls with distance; the crack falls with miss distance to the flight
-  // path, approximated by distance to the shooter.
-  const blastRange =
-    (BLAST_PRESSURE * Math.cbrt(gasEnergy) * shape.report * sideBlast) / HEARD_PRESSURE;
+  const reportRange = heardRange(
+    BLAST_PRESSURE * Math.cbrt(gasEnergy) * shape.report * sideBlast,
+    20
+  );
   const mach = base.muzzleVelocity / SPEED_OF_SOUND;
-  const crack =
-    mach > 1
-      ? (CRACK_PRESSURE * (mach * mach - 1) ** 0.125 * cartridge.diameter) /
-        (unitMass / (LEAD_DENSITY * area)) ** 0.25
-      : 0;
-  const reportRange = Math.max(blastRange, (crack / HEARD_PRESSURE) ** (4 / 3));
+  let crackRange = 0;
+  if (mach > 1) {
+    const beta = Math.sqrt(mach * mach - 1);
+    const length = unitMass / (LEAD_DENSITY * area);
+    // The crack leaves the path at the Mach angle, so it travels `mach / beta` per metre of miss.
+    crackRange = heardRange(
+      (CRACK_PRESSURE * beta ** 0.25 * cartridge.diameter * (mach / beta) ** 0.75) / length ** 0.25,
+      15
+    );
+  }
   const recoil: Recoil = {
     rise: 0,
     sideways: shape.sideways,
@@ -494,6 +512,7 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     bobScale,
     fireVibeAmp,
     reportRange,
+    crackRange,
     muzzleGas: gasKind,
     adsFovScale: optic?.adsFovScale,
     adsSensScale: optic?.adsSensScale,

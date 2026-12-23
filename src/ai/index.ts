@@ -10,6 +10,7 @@ import type { SystemId, EngineContext } from '../core/context.ts';
 import type { EngineEventMap } from '../core/events.ts';
 import { GRENADE_FUSE, clearGrenades, updateGrenades, type LiveGrenade } from '../core/grenades.ts';
 import { isPlayerActor } from '../core/guards.ts';
+import { SPEED_OF_SOUND } from '../core/math.ts';
 import type { SoldierRecord } from '../core/model-metadata.ts';
 import type { Rng } from '../core/rng.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
@@ -170,6 +171,8 @@ export class AiSystem {
   _v: THREE.Vector3 = new THREE.Vector3();
   _v2: THREE.Vector3 = new THREE.Vector3();
   _v3: THREE.Vector3 = new THREE.Vector3();
+  _crackDir: THREE.Vector3 = new THREE.Vector3();
+  _crackPoint: THREE.Vector3 = new THREE.Vector3();
   _probe: GroundProbe = { y: 0, nx: 0, ny: 1, nz: 0, hit: false };
   _fireEvent: EngineEventMap['weapon:fire'] & {
     intensity: number;
@@ -316,6 +319,7 @@ export class AiSystem {
     });
 
     on('bullet:segment', (e): void => {
+      this._hearCrack(e);
       for (const a of this.agents) {
         if (!a.alive || a === e.shooter || (e.shot && a._suppressedShots.includes(e.shot)))
           continue;
@@ -390,6 +394,29 @@ export class AiSystem {
     });
 
     on('game:restart', (): void => this.resetForNewGame());
+  }
+
+  /** A supersonic round's crack leaves its path at the Mach angle: soldiers ahead of that front
+   * hear it from the path, not from the shooter, and those behind it hear nothing. */
+  _hearCrack(e: EngineEventMap['bullet:segment']): void {
+    const w = e.weapon;
+    if (w === null || typeof w !== 'object' || !w.crackRange || !w.muzzleVelocity) return;
+    if (e.speed <= SPEED_OF_SOUND) return;
+    const dir = this._crackDir.subVectors(e.to, e.from);
+    const length = dir.length();
+    if (length === 0) return;
+    dir.divideScalar(length);
+    // The muzzle's Mach number for the whole flight keeps the fronts of successive segments
+    // contiguous, so each soldier hears a round once.
+    const lead = 1 / Math.sqrt((w.muzzleVelocity / SPEED_OF_SOUND) ** 2 - 1);
+    for (const a of this.agents) {
+      if (!a.alive || a === e.shooter) continue;
+      const along = this._crackPoint.subVectors(a.position, e.from).dot(dir);
+      const miss = Math.sqrt(Math.max(0, this._crackPoint.lengthSq() - along * along));
+      const source = along - miss * lead;
+      if (source < 0 || source >= length) continue;
+      a.hear(this._crackPoint.copy(e.from).addScaledVector(dir, source), w.crackRange);
+    }
   }
 
   _distanceToSegment(

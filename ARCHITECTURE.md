@@ -260,11 +260,13 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   the cube root of leftover powder energy (blast scaling), a suppressor softens it and swaps
   the recorded report and flash, and a brake sharpens it with intercepted gas and vents its
   flash through side ports.
-- AI soldiers hear a shot out to the build's `reportRange`: the farther of where the muzzle
-  blast's far-field peak (Hopkinson-Cranz, falling inversely with distance) and a supersonic
-  projectile's crack (Whitham N-wave, falling with miss distance, approximated from the
-  shooter) drop to one heard pressure. A suppressor attenuates only the blast, a brake's
-  side blast grows it with intercepted gas, and subsonic rounds have no crack.
+- AI soldiers hear a shot two ways, both fading with spreading plus a fixed loss per metre to
+  one heard level. The muzzle blast (Hopkinson-Cranz) carries to the build's `reportRange` and
+  gives away roughly where the shooter is; a suppressor attenuates only this, and a brake's side
+  blast grows it with intercepted gas. A supersonic round's crack (Whitham N-wave) carries
+  `crackRange` from the flown `bullet:segment` path at the Mach angle, so it alerts soldiers
+  downrange to a point on the path, never the shooter, and a fresh blast outranks it. Subsonic
+  rounds have no crack.
 - Read `RAIL_MODULES` and `suppresses()`, never attachment IDs. Stock, suppressor and
   brake are mutually exclusive. A failed asset disables only its own key.
 - The bore exit is the fitted device's socket, else the weapon's; keep the base socket as
