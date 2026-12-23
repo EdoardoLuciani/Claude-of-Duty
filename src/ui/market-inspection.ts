@@ -16,6 +16,7 @@ export class MarketInspection {
   root: HTMLElement;
   canvas: HTMLCanvasElement;
   title: HTMLElement;
+  blurb: HTMLElement;
   status: HTMLElement;
   threeControls: HTMLElement;
   image: HTMLImageElement | null = null;
@@ -45,8 +46,11 @@ export class MarketInspection {
     this.weapons = weapons;
     this.root = el('section', 'ow-market-inspection', parent);
     this.root.setAttribute('aria-label', 'Item inspection');
-    this.title = el('h2', 'ow-market-inspect-title', this.root, 'HOVER OR FOCUS AN ITEM');
     const view = el('div', 'ow-market-inspect-view', this.root);
+    // Titles, status and 3D controls overlay the view so the item gets the whole space.
+    const head = el('div', 'ow-market-inspect-head', view);
+    this.title = el('h2', 'ow-market-inspect-title', head);
+    this.blurb = el('p', null, head);
     this.canvas = el('canvas', 'ow-market-inspect-canvas', view);
     this.canvas.hidden = true;
     this.canvas.tabIndex = 0;
@@ -54,8 +58,7 @@ export class MarketInspection {
       'aria-label',
       '3D weapon view. Arrow keys rotate, plus and minus zoom, Home resets.'
     );
-    // Status and 3D controls overlay the view so the build panel keeps its height.
-    this.status = el('div', 'ow-market-inspect-status', view, 'Inspect without spending credits');
+    this.status = el('p', 'ow-market-inspect-status', head);
     this.status.setAttribute('role', 'status');
     this.threeControls = el('div', 'ow-market-inspect-3d', view);
     this.threeControls.hidden = true;
@@ -66,9 +69,9 @@ export class MarketInspection {
       btn.addEventListener('click', action, { signal: this.abort.signal });
       return btn;
     };
-    button('ZOOM IN', (): void => this.zoom(0.8));
-    button('ZOOM OUT', (): void => this.zoom(1.25));
-    button('RESET', (): void => this.reset());
+    button('Zoom in', (): void => this.zoom(0.8));
+    button('Zoom out', (): void => this.zoom(1.25));
+    button('Reset view', (): void => this.reset());
     el(
       'p',
       'ow-market-inspect-help',
@@ -180,7 +183,7 @@ export class MarketInspection {
       image.onload = (): void => {
         if (revision !== this.revision || this.disposed) return;
         image.hidden = false;
-        setText(this.status, 'Preview only · field supply illustration');
+        setText(this.status, '');
       };
       image.onerror = (): void => {
         if (revision !== this.revision || this.disposed) return;
@@ -242,7 +245,7 @@ export class MarketInspection {
         this.dirty = true;
       }
       this.update();
-      if (!this.failed) setText(this.status, 'Preview only');
+      if (!this.failed) setText(this.status, '');
     } catch (error) {
       if (this.disposed || revision !== this.revision) return;
       console.warn(`[market] inspection unavailable for ${id}`, error);
@@ -269,7 +272,7 @@ export class MarketInspection {
       const box = this.framing.clone().applyMatrix4(rotation);
       const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
       this.distance =
-        (Math.max(box.max.x / (tan * this.camera.aspect), box.max.y / tan) + box.max.z) * 1.15;
+        (Math.max(box.max.x / (tan * this.camera.aspect), box.max.y / tan) + box.max.z) * 1.3;
       this.controls.maxDistance = this.distance * 2.5;
       this.camera.far = this.distance * 10;
     }
@@ -353,8 +356,7 @@ export class MarketInspection {
     this.clearImage();
     this.canvas.hidden = true;
     this.threeControls.hidden = true;
-    setText(this.title, 'HOVER OR FOCUS AN ITEM');
-    setText(this.status, 'Inspect without spending credits');
+    setText(this.status, '');
   }
 
   private clearImage(): void {

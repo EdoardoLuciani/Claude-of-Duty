@@ -231,7 +231,8 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   fixed irons must clear the optic. With `removableMuzzleDevice`, any muzzle attachment
   hides `MUZZLE_device`, and only a suppressor shows `MUZZLE_device_removed`. Missing
   required nodes fail loading.
-- Market edits one unconfirmed build. Confirmation applies `weapons.applyBuild()` and
+- Market edits one unconfirmed build, opening on the held gun; buying a supply keeps it and
+  selecting another item drops it. Confirmation applies `weapons.applyBuild()` and
   charges only after it succeeds; a rejected build never drops the old gun.
 - `buildDef` resolves a build from the authored definition, never a previous build, and
   never changes ballistics. Each part's mass sits along the weapon (`mass`, `length`,
