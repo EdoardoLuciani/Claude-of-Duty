@@ -4,8 +4,8 @@ import { Vector3 } from 'three';
 
 import {
   CASING_BANK,
-  COMBAT_URLS,
   COMBAT_MIX,
+  COMBAT_URLS,
   dryBank,
   nearMissGain,
 } from '../../src/audio/combat.ts';
@@ -22,12 +22,12 @@ import { SURFACE_NAMES, type SurfaceName } from '../../src/physics/surfaces.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { audioFixture } from '../lib/audio-banks.ts';
 import {
-  fixtureEntries,
-  fixtureMixer,
-  fixtureKeys,
   at,
-  fixtureBuffer,
   FixtureAudioBuffer,
+  fixtureBuffer,
+  fixtureEntries,
+  fixtureKeys,
+  fixtureMixer,
 } from '../lib/audio-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
@@ -205,10 +205,10 @@ assert.equal(nearCalls.length, 1, 'out-of-range rounds are culled');
 // Real empty-trigger producer: click only, cooldown respected, no shot side effects.
 const weapon = new WeaponSystem(),
   dryCalls: Parameters<AudioSystem['play']>[] = [];
-const state = weapon._makeState('rifle');
+const state = weapon._makeState('pistol');
 state.chambered = false;
 state.mag = 0;
-weapon.states.set('rifle', state);
+weapon.states.set('pistol', state);
 weapon.audio = new AudioSystem();
 weapon.audio.play = (...args): boolean => {
   dryCalls.push(args);
@@ -220,7 +220,7 @@ events.emit = (): never => {
 };
 weapon.ctx = createTestContext({ events, rng });
 assert.equal(weapon.tryFire(), false);
-assert.deepEqual(dryCalls, [['dryfire', null, { dryWeapon: 'rifle' }]]);
+assert.deepEqual(dryCalls, [['dryfire', null, { dryWeapon: 'pistol' }]]);
 assert.equal(weapon._pendingShots, 0);
 assert.equal(weapon._fireTimer, 0.25);
 assert.equal(weapon.tryFire(), false);

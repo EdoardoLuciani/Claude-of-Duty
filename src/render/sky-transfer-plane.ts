@@ -1,10 +1,10 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import {
   DataTexture,
-  RGBAIntegerFormat,
-  RGBAFormat,
-  UnsignedIntType,
   HalfFloatType,
+  RGBAFormat,
+  RGBAIntegerFormat,
+  UnsignedIntType,
 } from 'three/webgpu';
 export const WIDTH = 512;
 export const height = (texels: number): number => Math.ceil(texels / WIDTH);

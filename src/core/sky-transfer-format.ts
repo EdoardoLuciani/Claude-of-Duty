@@ -1,9 +1,9 @@
 import { arrayReader } from './packed-planes.ts';
 import {
+  type BounceCodec,
+  readBounceCodes,
   SYNTHESIS_WEIGHTS,
   TILES,
-  readBounceCodes,
-  type BounceCodec,
 } from './sky-transfer-bounce.ts';
 import { HOURS, LOBES, SCATTER_BYTES } from './sky-transfer-grid.ts';
 

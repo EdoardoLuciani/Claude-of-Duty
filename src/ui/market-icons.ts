@@ -1,9 +1,9 @@
 import { svg } from './util.ts';
 
 /**
- * Stencil silhouettes for the supply-market cards. Same language as the
+ * Stencil silhouettes for the supply-market list. Same language as the
  * killfeed rifle and the ammo-panel grenade: one fill, geometric, reads at
- * ~40 px. `currentColor` so the card's ink / equipped amber tints them.
+ * ~40 px. `currentColor` so the text colour tints them.
  */
 
 function icon(parent: HTMLElement, viewBox: string, draw: (node: SVGSVGElement) => void): void {

@@ -4,7 +4,7 @@ import { TAU } from '../core/math.ts';
 import { P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
 import { resetSpawn, setSpawnColorRamp, setSpawnPosition, setSpawnVelocity } from './particles.ts';
-import { V, cone } from './util.ts';
+import { cone, V } from './util.ts';
 
 /** Dust motes follow the camera; explosions and wrecks share a bounded smoke column pool. */
 

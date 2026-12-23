@@ -1,51 +1,53 @@
 import * as THREE from 'three';
 
 import { bindingLabel } from '../core/bindings.ts';
-import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts';
+import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
 import type { ReloadPhase } from '../core/events.ts';
 import {
+  clearGrenades,
   GRENADE_DAMAGE,
   GRENADE_FUSE,
   GRENADE_RADIUS,
-  clearGrenades,
-  updateGrenades,
   type LiveGrenade,
+  updateGrenades,
 } from '../core/grenades.ts';
-import { DEG, clamp, lerp, smootherstep } from '../core/math.ts';
-import { Rng } from '../core/rng.ts';
+import { clamp, DEG } from '../core/math.ts';
+import type { Rng } from '../core/rng.ts';
 import { AMMO_PICKUP_URL, AmmoPickups } from './ammo-pickups.ts';
 import { ARMS_URL } from './arm-asset.ts';
 import { disposeWeaponLoader, prefetchWeaponGLTFs } from './asset-loader.ts';
 import {
+  type AttachmentConfig,
   BASE_ATTACHMENTS,
   buildDef,
   isAttachmentConfig,
   RAIL_MODULES,
+  resolveShotRecoil,
+  type ShotRecoil,
   SLOTS,
-  type AttachmentConfig,
 } from './attachment-rules.ts';
 import {
   ATTACHMENT_URLS,
+  type AttachmentAssets,
   configureWeaponAttachments,
   hasAttachmentAssets,
   loadAttachments,
+  releaseInstance,
   slotVisuals,
-  type AttachmentAssets,
 } from './attachments.ts';
-import { ProjectileSim, dropAt } from './ballistics.ts';
+import { ProjectileSim } from './ballistics.ts';
 import {
+  isWeaponId,
+  RECOIL,
+  shotInterval,
+  STANCE_BRACE,
+  SWAY_MODS,
   WEAPON_DEFS,
   WEAPON_IDS,
-  PRIMARY_IDS,
-  SECONDARY_IDS,
-  buildRecoilPattern,
-  SPREAD_MODS,
-  isWeaponId,
-  shotInterval,
 } from './defs.ts';
 import type { WeaponDef, WeaponId, WeaponMode } from './defs.ts';
 import { WeaponFlashlight } from './flashlight.ts';
-import { GRENADE_URL, loadGrenade, type GrenadeAsset } from './grenade-mesh.ts';
+import { GRENADE_URL, type GrenadeAsset, loadGrenade } from './grenade-mesh.ts';
 import { HandEquipment } from './hand-equipment.ts';
 import { createWeaponInspection } from './inspection.ts';
 import { WeaponLaser } from './laser.ts';
@@ -53,12 +55,17 @@ import { loadWeapon, WEAPON_URLS } from './loaders.ts';
 import { ReticleMaterials } from './materials-tsl.ts';
 import { RADIO_REQUESTS, RADIO_URL } from './radio-mesh.ts';
 import type { ViewState, WeaponEntry, WeaponModelRecord, WeaponState } from './runtime-types.ts';
-import { Viewmodel, viewRayToWorld } from './viewmodel.ts';
+import { Viewmodel } from './viewmodel.ts';
 import type { ViewModel } from './viewmodel.ts';
 
+/** Supplies the player holds or picks up as a model. */
+export type SupplyModelId = 'ammo' | 'grenade' | 'bandage';
 const GRENADES_PER_LIFE = 2;
 const GRENADES_MAX = 6; // bought at the market, +1 per pack
-const SLOT_IDS = [...PRIMARY_IDS, ...SECONDARY_IDS];
+const SLOT_IDS = [
+  ...WEAPON_IDS.filter((id): boolean => WEAPON_DEFS[id].slot === 'primary'),
+  ...WEAPON_IDS.filter((id): boolean => WEAPON_DEFS[id].slot === 'secondary'),
+];
 const STARTING_SPARES = 2;
 const MAX_SPARES = 4;
 const byFullest = (a: number, b: number): number => b - a;
@@ -66,8 +73,8 @@ const byFullest = (a: number, b: number): number => b - a;
  *  dt to 0.1 s, which needs at most two 1100 rpm rounds; due rounds beyond the
  *  bound are dropped rather than banked into later frames. */
 const MAX_SHOTS_PER_FRAME = 3;
-/** Carpet-bomb strikes: one per life, up to 3 with market purchases. */
-const CARPET_STRIKES_PER_LIFE = 1;
+/** Carpet-bomb strikes: bought at the market, up to 3 charges. */
+const CARPET_STRIKES_PER_LIFE = 0;
 const CARPET_STRIKES_MAX = 3;
 const GRENADE_SPEED = 15; // m/s — SHORT throw keeps roughly today's reach
 const GRENADE_LONG_SPEED = 30; // m/s — LONG throw, over double the reach
@@ -184,9 +191,9 @@ export class WeaponSystem {
   static readonly deps: SystemId[] = ['materials', 'physics', 'models'];
 
   states: Map<WeaponId, WeaponState> = new Map();
-  /** One primary plus one secondary; the pistol is the starting secondary. */
-  owned: Set<WeaponId> = new Set(['rifle', 'pistol']);
-  activeId: WeaponId = 'rifle';
+  /** One primary plus one secondary; the player starts with the pistol only. */
+  owned: Set<WeaponId> = new Set(['pistol']);
+  activeId: WeaponId = 'pistol';
   debugMode: string | null = null;
   disabled: boolean = false;
   _fireTimer: number = 0;
@@ -194,10 +201,8 @@ export class WeaponSystem {
   _burstCooldown: number = 0;
   /** Mode-change latch: the new mode needs a fresh trigger press. */
   _triggerLatched: boolean = false;
-  _spread: number = 0;
   /** Between the active reload clip's `magout` and `magin` beats. */
   _magazineOut = false;
-  _shotIndex: number = 0;
   _sinceShot: number = 10;
   _switchTo: WeaponId | null = null;
   _muzzle: THREE.Vector3 = new THREE.Vector3();
@@ -205,10 +210,32 @@ export class WeaponSystem {
   _right: THREE.Vector3 = new THREE.Vector3();
   _up: THREE.Vector3 = new THREE.Vector3();
   _tmp: THREE.Vector3 = new THREE.Vector3();
-  _camDir: THREE.Vector3 = new THREE.Vector3();
   _baseDir: THREE.Vector3 = new THREE.Vector3();
-  _boreDir: THREE.Vector3 = new THREE.Vector3();
   _disc: { x: number; y: number } = { x: 0, y: 0 };
+  _shotRecoil: ShotRecoil = { push: 0, travel: 0, rise: 0 };
+  private _shotSpec: {
+    origin: THREE.Vector3;
+    dir: THREE.Vector3;
+    speed: number;
+    damage: number;
+    penetration: number;
+    dragK: number;
+    maxRange: number;
+    weapon: WeaponDef;
+    tracer: boolean;
+    pellet: number;
+  } = {
+    origin: new THREE.Vector3(),
+    dir: new THREE.Vector3(),
+    speed: 0,
+    damage: 0,
+    penetration: 0,
+    dragK: 0,
+    maxRange: 0,
+    weapon: WEAPON_DEFS.rifle,
+    tracer: false,
+    pellet: 0,
+  };
   _firePayload: {
     actor: EngineSystems['player'] | null;
     weapon: WeaponDef;
@@ -266,7 +293,6 @@ export class WeaponSystem {
     sprint: false,
     lowReady: false,
     speed: 0,
-    crouch: false,
     airborne: false,
     empty: false,
     magazineLoaded: true,
@@ -385,6 +411,7 @@ export class WeaponSystem {
     this._off.push(
       ctx.events.on('player:respawn', (): void => {
         this._resetHandEquipment();
+        this._viewmodel?.resetRecoil();
         this.carpetBombs = CARPET_STRIKES_PER_LIFE;
         this.grenades = GRENADES_PER_LIFE;
         this.ui?.clearPrompt();
@@ -418,7 +445,6 @@ export class WeaponSystem {
       attachments: BASE_ATTACHMENTS,
       laserEnabled: false,
       flashlightEnabled: false,
-      pattern: buildRecoilPattern(def, Rng),
       mag: def.magSize,
       chambered: true,
       spares: Array<number>(STARTING_SPARES).fill(def.magSize),
@@ -454,6 +480,23 @@ export class WeaponSystem {
     return createWeaponInspection(entry, config, this._attachments);
   }
 
+  /** Like `createInspectionModel`, for a supply; the models are ready since boot. */
+  createSupplyInspection(id: SupplyModelId): ReturnType<typeof createWeaponInspection> {
+    const scene = new THREE.Group();
+    if (id === 'grenade') scene.add(this.createGrenade());
+    else if (id === 'ammo') {
+      const { geometries, materials } = this.pickups;
+      scene.add(new THREE.Mesh(geometries.case, materials.case));
+    } else {
+      const roll = this.viewmodel.bandageAsset;
+      if (!roll) throw new Error('[weapons] bandage asset not ready');
+      // New meshes: bandaging leaves the held roll shrunk and turned.
+      for (const { geometry, material } of [roll.body, roll.cap])
+        scene.add(new THREE.Mesh(geometry, material));
+    }
+    return { scene, dispose: (): void => releaseInstance(scene) };
+  }
+
   getAttachments(id: WeaponId): AttachmentConfig {
     return this._requireState(id).attachments;
   }
@@ -474,9 +517,10 @@ export class WeaponSystem {
     if (this.owns(id)) return this.setAttachments(id, config);
     if (!this._configureAttachments(id, config)) return false;
     const state = this._requireState(id);
-    const primary: readonly WeaponId[] = PRIMARY_IDS;
-    for (const weapon of primary.includes(id) ? PRIMARY_IDS : SECONDARY_IDS)
-      if (weapon !== id && this.owned.delete(weapon)) this._resetAttachments(weapon);
+    const slot = WEAPON_DEFS[id].slot;
+    for (const weapon of WEAPON_IDS)
+      if (weapon !== id && WEAPON_DEFS[weapon].slot === slot && this.owned.delete(weapon))
+        this._resetAttachments(weapon);
     this.owned.add(id);
     this.resetWeaponAmmo(state);
     this.setWeaponImmediate(id);
@@ -509,12 +553,10 @@ export class WeaponSystem {
     return true;
   }
 
-  /** The stored build, the stats it gives the gun's private definition and the recoil
-   * pattern scaled from them change together. */
+  /** The stored build and the stats it gives the gun's private definition change together. */
   _storeBuild(state: WeaponState, attachments: AttachmentConfig): void {
     state.attachments = attachments;
     Object.assign(state.def, buildDef(state.def.id, attachments));
-    state.pattern = buildRecoilPattern(state.def, Rng);
   }
 
   /** Attachments belong to the gun: dropping it or restarting returns the base build. */
@@ -839,8 +881,6 @@ export class WeaponSystem {
     this._burstLeft = 0;
     this._burstCooldown = 0;
     this._triggerLatched = false;
-    this._spread = 0;
-    this._shotIndex = 0;
     this._sinceShot = 10;
     this._pendingShots = 0;
     this._switchTo = null;
@@ -857,13 +897,14 @@ export class WeaponSystem {
       this._releaseMagBody(p);
       p.until = 0;
     }
-    this.owned = new Set(['rifle', 'pistol']);
-    this.activeId = 'rifle';
+    this.owned = new Set(['pistol']);
+    this.activeId = 'pistol';
     this.player?.clearFireVibe();
     const vm = this._viewmodel;
     if (vm) {
       vm.anchor.visible = true;
       vm.stopClip();
+      vm.resetRecoil();
       vm.setActive(this.activeId);
       vm.adsT = 0;
       vm.play('draw');
@@ -1006,7 +1047,6 @@ export class WeaponSystem {
     this._tubeLoop = false;
 
     const def = s.def;
-    const first = this._sinceShot > 0.35;
     // ---- feed the next round ----
     s.chambered = false;
     const boltAction = def.boltAction === true;
@@ -1015,58 +1055,31 @@ export class WeaponSystem {
       s.chambered = true;
     }
 
-    // ---- deterministic recoil pattern ----
-    const idx = Math.min(this._shotIndex, def.recoil.patternLength - 1);
-    const pitch = s.pattern[idx * 2];
-    const yaw = s.pattern[idx * 2 + 1];
-    this._shotIndex++;
-
-    // ---- aim: bore at hip, zeroed sight line at ADS, plus a spread cone ----
+    // ---- aim: along the bore as held, plus a spread cone ----
     const cam = this.ctx.camera;
     this.viewmodel.syncToCamera(); // gameplay pose; overlay is applied after lateUpdate
     cam.updateMatrixWorld();
-    this._camDir.set(0, 0, -1).applyQuaternion(cam.quaternion).normalize();
     this._right.set(1, 0, 0).applyQuaternion(cam.quaternion);
     this._up.set(0, 1, 0).applyQuaternion(cam.quaternion);
     this.viewmodel.muzzleWorld(this._muzzle);
-    /**
-     * Zeroed, not parallel: ADS puts the optic on the camera axis
-     * (viewmodel.js), so departing along `_camDir` would leave the bore a
-     * sight-height low at any range (the subsonic MCX was 68 cm low at 100 m).
-     * Depart at the sight line's `zeroRange` point, raised by the round's own
-     * drop there, and the trajectory crosses the crosshair. `.position` is
-     * world space: the engine never parents the camera.
-     */
-    this._baseDir
-      .copy(cam.position)
-      .addScaledVector(this._camDir, def.zeroRange)
-      .addScaledVector(this._up, dropAt(def, def.zeroRange))
-      .sub(this._muzzle)
-      .normalize();
-    // Hip fire leaves along the bore as drawn, which the laser traces, so sway,
-    // bob, lag and the gun's own kick move the shot. Hip poses rest on the zero
-    // above; the weight follows the viewmodel's ADS blend onto the sight line.
-    this.viewmodel.boreDir(this._boreDir);
-    viewRayToWorld(cam, this.ctx.viewCamera, this._boreDir);
-    this._baseDir.lerp(this._boreDir, 1 - smootherstep(0, 1, this.adsProgress)).normalize();
+    // Hip and ADS alike: sway, bob, lag and the gun's own kick move the shot, and the
+    // sights show it. The bore runs parallel to the sight line, unzeroed.
+    this.viewmodel.aimDir(this._baseDir);
     const seed = this.rng.u32();
     const pellets = Math.max(1, def.pellets ?? 1);
-    const spreadRad = this._spread * DEG;
-    // One bag per shot: `spawn` copies the fields out, and only the aim
+    const spreadRad = def.spreadAds * DEG;
+    // Reuse one bag per shot: `spawn` copies the fields out, and only the aim
     // direction and the pellet index change per pellet.
-    const shot = {
-      origin: this._muzzle,
-      dir: this._dir,
-      speed: def.muzzleVelocity,
-      damage: def.damage,
-      penetration: def.penetration,
-      dragK: def.dragK,
-      dropoff: def.dropoff,
-      maxRange: def.maxRange,
-      weapon: def,
-      tracer: false,
-      pellet: 0,
-    };
+    const shot = this._shotSpec;
+    shot.origin = this._muzzle;
+    shot.dir = this._dir;
+    shot.speed = def.muzzleVelocity;
+    shot.damage = def.damage;
+    shot.penetration = def.penetration;
+    shot.dragK = def.dragK;
+    shot.maxRange = def.maxRange;
+    shot.weapon = def;
+    shot.tracer = false;
     for (let i = 0; i < pellets; i++) {
       this._dir.copy(this._baseDir);
       if (spreadRad > 1e-5) {
@@ -1081,28 +1094,22 @@ export class WeaponSystem {
     }
 
     // ---- feedback ----
-    this.viewmodel.addRecoil(pitch, yaw, first);
+    // The shot's conserved momentum splits between rearward shove and pitch torque based
+    // on the hold's control (shouldered vs hip, shaped by stance brace and airborne
+    // looseness). All recoil stays on the weapon rig while the camera takes only the brief punch.
+    const recoil = def.recoil;
     const p = this.player;
-    if (p?.addRecoil) {
-      // Support scales learnable sightline movement, not random spread.
-      const recoil = def.recoil;
-      let brace = lerp(1, recoil.adsScale, this.adsProgress);
-      if (this._state.crouch) brace *= recoil.crouchScale;
-      if (this._state.airborne) brace *= 1.25;
-      // Roll follows the horizontal impulse instead of always tipping the same
-      // way. Near the centreline, alternate it so a straight pattern still has
-      // a small mechanical reaction without turning into random camera shake.
-      const rollSide = Math.abs(yaw) > 1e-5 ? Math.sign(yaw) : idx & 1 ? -1 : 1;
-      p.addRecoil(
-        pitch * brace,
-        yaw * brace,
-        rollSide * recoil.roll * 0.24 * brace,
-        recoil.punch * brace
-      );
-    }
-    const vibe = def.fireVibe;
-    p?.addFireVibe(vibe.amp, vibe.duration, vibe.adsScale);
-    this._spread = Math.min(def.spreadMax, this._spread + def.spreadPerShot);
+    let brace = STANCE_BRACE[p?.stance ?? 'stand'];
+    if (this._state.airborne) brace *= RECOIL.airborne;
+    resolveShotRecoil(recoil, this.adsProgress, this._shotRecoil, brace);
+    const rise = this._shotRecoil.rise * (1 + RECOIL.jitter * this.rng.signed());
+    // Negative swing drifts right; the twist follows the swing, so a straight shot barely rolls.
+    const swing = rise * (RECOIL.side * this.rng.signed() - RECOIL.bias);
+    const yaw = swing * recoil.sideways;
+    const roll = swing * recoil.roll * RECOIL.rollShare;
+    this.viewmodel.addRecoil(rise, yaw, roll, this._shotRecoil.travel);
+    p?.addPunch(this._shotRecoil.push * RECOIL.punch);
+    p?.addFireVibe(def.fireVibeAmp);
     this._sinceShot = 0;
     this.stats.fired++;
     this._shotSeeds[this._pendingShots++] = seed;
@@ -1205,8 +1212,6 @@ export class WeaponSystem {
           this._syncAmmoState(this._requireState(this.activeId));
           this.viewmodel.setActive(this.activeId);
           this.viewmodel.play('draw');
-          this._shotIndex = 0;
-          this._spread = 0;
           this._fireTimer = 0;
         }
         break;
@@ -1234,7 +1239,6 @@ export class WeaponSystem {
       s.chambered = true;
     }
     if (s.def.id === 'lmg') this._syncAmmoState(s);
-    this._shotIndex = 0;
   }
 
   _syncAmmoState(s: WeaponState): void {
@@ -1254,7 +1258,6 @@ export class WeaponSystem {
     else spares[last]--;
     if (s.chambered) s.mag++;
     else s.chambered = true;
-    this._shotIndex = 0;
     return true;
   }
 
@@ -1549,6 +1552,7 @@ export class WeaponSystem {
   _onPlayerDeath(): void {
     for (const state of this.states.values()) state.laserEnabled = false;
     this._hideModuleEffects();
+    this._viewmodel?.resetRecoil();
     this._dropCookedGrenade();
     this._stowGrenade(true);
     this._stowRadio();
@@ -1656,16 +1660,14 @@ export class WeaponSystem {
       : this.debugMode === 'ads';
     st.sprint = live ? player?.sprinting === true && this._sinceShot > 0.3 : false;
     st.speed = player?.horizontalSpeed ?? player?.speed ?? 0;
-    st.crouch = player?.stance === 'crouch';
     st.airborne = player?.airborne === true;
     st.lowReady = player?.state === 'mantle' || player?.mantling === true;
-    st.steadiness = this._steadiness(player, st);
+    // Posture and footing steady or unsettle the hold (sway); mechanical dispersion is fixed.
+    const stance = player?.stance;
+    const support =
+      stance === 'crouch' ? SWAY_MODS.crouch : stance === 'prone' ? SWAY_MODS.prone : 1;
+    st.steadiness = support * this._motionSteadiness(st);
     this._syncAmmoState(s);
-
-    // ---- spread recovery -------------------------------------------------
-    const rest = this._restSpread(def, st);
-    this._spread = Math.max(rest, this._spread - def.spreadDecay * dt * (1 + this.adsProgress));
-    if (this._sinceShot > 0.6) this._shotIndex = 0;
 
     // ---- input -----------------------------------------------------------
     if (live) {
@@ -1682,14 +1684,17 @@ export class WeaponSystem {
       if (input.actionPressed('fireMode')) this.cycleFireMode();
       if (input.actionPressed('inspect')) this.inspect();
       if (input.actionPressed('slot1')) {
-        const primary = PRIMARY_IDS.find((id): boolean => this.owned.has(id));
+        const primary = WEAPON_IDS.find(
+          (id): boolean => WEAPON_DEFS[id].slot === 'primary' && this.owned.has(id)
+        );
         if (primary) this.setWeapon(primary);
       }
       if (input.actionPressed('slot2')) {
-        const secondary = SECONDARY_IDS.find((id): boolean => this.owned.has(id));
+        const secondary = WEAPON_IDS.find(
+          (id): boolean => WEAPON_DEFS[id].slot === 'secondary' && this.owned.has(id)
+        );
         if (secondary) this.setWeapon(secondary);
       }
-      if (input.actionPressed('cycleWeapon')) this.nextWeapon();
       if (input.wheel) this.nextWeapon();
       this._runTrigger(input.fire, input.firePressed, def, s);
       // Auto-reload on a dry trigger pull, like every modern shooter.
@@ -1762,21 +1767,13 @@ export class WeaponSystem {
     }
   }
 
-  /** Stance/movement factor on the cone and on the hip sway that hip shots follow. */
-  _steadiness(player: EngineSystems['player'] | null, st: WeaponPoseState): number {
+  /** How much moving, standing still or being airborne unsettles the gun. */
+  _motionSteadiness(st: WeaponPoseState): number {
     let k = 1;
-    if (st.crouch) k *= SPREAD_MODS.crouch;
-    if (player?.stance === 'prone') k *= SPREAD_MODS.prone;
-    if (st.speed < 0.4) k *= SPREAD_MODS.still;
-    else if (st.speed > 3.2) k *= SPREAD_MODS.walking;
-    if (st.airborne) k *= SPREAD_MODS.airborne;
+    if (st.speed < 0.4) k *= SWAY_MODS.still;
+    else if (st.speed > 3.2) k *= SWAY_MODS.walking;
+    if (st.airborne) k *= SWAY_MODS.airborne;
     return k;
-  }
-
-  _restSpread(def: WeaponState['def'], st: WeaponPoseState): number {
-    const base =
-      lerp(def.spreadHip ?? def.spreadAds, def.spreadAds, this.adsProgress) * st.steadiness;
-    return st.sprint ? base * SPREAD_MODS.sprinting : base;
   }
 
   private _emitPendingShots(vm: ViewModel): void {
@@ -1805,6 +1802,7 @@ export class WeaponSystem {
     this._emitPendingShots(vm);
 
     this.player?.applyFireVibe(vm.anchor);
+    vm.applyScopeRecoil(dt);
     this._updateFlashlight(dt);
 
     // ---- deferred shell ejection ---------------------------------------
@@ -1871,9 +1869,7 @@ export class WeaponSystem {
     this.setWeaponImmediate('rifle');
     this._resetHandEquipment();
     vm.stopClip();
-    vm.recPos.reset();
-    vm.recRot.reset();
-    vm.settle.reset();
+    vm.resetRecoil();
     vm.lag.reset();
     vm.lagRot.reset();
     vm.sprintT = 0;
@@ -1890,11 +1886,6 @@ export class WeaponSystem {
     this._debugFrame = 0;
 
     const s = this.state;
-    this._spread = s
-      ? kind === 'ads'
-        ? s.def.spreadAds
-        : (s.def.spreadHip ?? s.def.spreadAds)
-      : 0;
     if (s) {
       this.resetWeaponAmmo(s);
       if (kind === 'fire') s.mag = 22;
@@ -1938,10 +1929,9 @@ export class WeaponSystem {
     // Same pattern as resetForNewGame() — the bought gun must be idle and
     // shootable the moment the shop closes.
     this.viewmodel.stopClip();
+    this.viewmodel.resetRecoil();
     this.viewmodel.setActive(id);
     this.player?.clearFireVibe();
-    this._shotIndex = 0;
-    this._spread = 0;
     this._fireTimer = 0;
     this._burstLeft = 0;
     this._tubeLoop = false;

@@ -1,6 +1,6 @@
 import { clamp01 } from '../core/math.ts';
 import type { PoolRecord } from './util.ts';
-import { Pool, ease } from './util.ts';
+import { ease, Pool } from './util.ts';
 
 export const R_IN = 13; // inner radius of the hit marker ticks, around screen centre
 export const R_OUT = 28.5;
@@ -40,7 +40,7 @@ export class Hitmarkers {
       ringScale: number;
       ringAlpha: number;
     } => ({
-      kind: 'hit' as HitmarkerKind,
+      kind: 'hit',
       scale: 1,
       alpha: 0,
       rotation: 0,

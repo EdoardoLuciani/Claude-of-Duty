@@ -195,7 +195,7 @@ def bake(name, mesh, uvs=False):
         return ''.join('    ' + ', '.join(map(str, row)) + ',\n' for row in batched(values, 12))
 
     fields = [('positions', positions), *fields, ('triangles', triangles)]
-    body = ''.join(f'  // oxfmt-ignore\n  {key}: [\n{rows(values)}  ],\n' for key, values in fields)
+    body = ''.join(f'  // prettier-ignore\n  {key}: [\n{rows(values)}  ],\n' for key, values in fields)
     return f'export const {name} = {{\n{body}}};\n'
 
 

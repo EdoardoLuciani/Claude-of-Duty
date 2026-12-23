@@ -1,5 +1,5 @@
 import { clamp01 } from '../core/math.ts';
-import { Pool, ease } from './util.ts';
+import { ease, Pool } from './util.ts';
 
 export const KILLFEED_CAPACITY = 6;
 

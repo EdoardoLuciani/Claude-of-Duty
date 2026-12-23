@@ -5,18 +5,18 @@
  * HUD snapshots are pooled; copy rather than retain them.
  */
 
-import type { SystemId, EngineContext } from '../core/context.ts';
+import type { EngineContext, SystemId } from '../core/context.ts';
 import type { EngineEventMap } from '../core/events.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { Health } from '../player/health.ts';
 import type { PlayerSystem } from '../player/index.ts';
 import {
+  type AttachmentConfig,
   BASE_ATTACHMENTS,
   isAttachmentConfig,
   SLOTS,
-  type AttachmentConfig,
 } from '../weapons/attachment-rules.ts';
-import type { WeaponId } from '../weapons/defs.ts';
+import { WEAPON_DEFS, type WeaponId } from '../weapons/defs.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
 import { ATTACHMENT_CATALOG, ATTACHMENT_OFFERS } from './attachments.ts';
 
@@ -42,7 +42,6 @@ interface HudBuild {
   config: AttachmentConfig;
   current: AttachmentConfig;
   owned: boolean;
-  baseCost: number;
   total: number;
   affordable: boolean;
   available: boolean;
@@ -105,56 +104,50 @@ const CATALOG = [
   {
     id: 'pistol',
     label: 'P320 Full-Size',
-    cost: 400,
+    cost: 350,
     step: 1,
     max: 1,
-    slot: 'secondary',
     blurb: 'Semi-auto · 9×19',
   },
-  { id: 'smg', label: 'MPX-9', cost: 800, step: 1, max: 1, slot: 'secondary', blurb: 'SMG · 9×19' },
+  { id: 'smg', label: 'MPX-9', cost: 850, step: 1, max: 1, blurb: 'SMG · 9×19' },
   {
     id: 'shotgun',
     label: 'M-590',
-    cost: 1000,
+    cost: 550,
     step: 1,
     max: 1,
-    slot: 'secondary',
     blurb: 'Pump · 12g',
   },
   {
     id: 'rifle',
     label: 'M4A1',
-    cost: 900,
+    cost: 1150,
     step: 1,
     max: 1,
-    slot: 'primary',
     blurb: 'Carbine · 5.56',
   },
   {
     id: 'mcx',
     label: 'MCX VIRTUS',
-    cost: 1100,
+    cost: 650,
     step: 1,
     max: 1,
-    slot: 'primary',
     blurb: 'Carbine · .300 BLK',
   },
   {
     id: 'lmg',
     label: 'EVOLYS-7.62',
-    cost: 1200,
+    cost: 2400,
     step: 1,
     max: 1,
-    slot: 'primary',
     blurb: 'LMG · 7.62',
   },
   {
     id: 'sniper',
     label: 'AX-338',
-    cost: 1500,
+    cost: 1550,
     step: 1,
     max: 1,
-    slot: 'primary',
     blurb: 'Bolt · 8.6',
   },
   {
@@ -187,7 +180,6 @@ export class MarketSystem {
     config: BASE_ATTACHMENTS,
     current: BASE_ATTACHMENTS,
     owned: false,
-    baseCost: 0,
     total: 0,
     affordable: false,
     available: false,
@@ -212,7 +204,7 @@ export class MarketSystem {
       step: c.step,
       unit: 'unit' in c ? c.unit : '',
       blurb: c.blurb,
-      slot: c.slot,
+      slot: 'slot' in c ? c.slot : WEAPON_DEFS[c.id].slot,
       level: 0,
       affordable: false,
       action: 'buy',
@@ -314,7 +306,12 @@ export class MarketSystem {
 
   setBuild(config: unknown): boolean {
     if (!this.open || !this._pending || !isAttachmentConfig(config, this._pending.id)) return false;
-    this._pending.config = Object.freeze({ ...config });
+    this._pending.config = Object.freeze({
+      optic: config.optic,
+      muzzle: config.muzzle,
+      rail: config.rail,
+      foregrip: config.foregrip,
+    });
     return true;
   }
 
@@ -341,9 +338,8 @@ export class MarketSystem {
     h.config = config;
     h.owned = this.weapons.owns(id);
     const current = (h.current = this.weapons.getAttachments(id));
-    h.baseCost = 0;
-    if (!h.owned) for (const item of CATALOG) if (item.id === id) h.baseCost = item.cost;
-    h.total = h.baseCost;
+    h.total = 0;
+    if (!h.owned) for (const item of CATALOG) if (item.id === id) h.total = item.cost;
     h.changed = !h.owned;
     for (const slot of SLOTS) {
       const selected = config[slot];
@@ -356,7 +352,10 @@ export class MarketSystem {
     h.affordable = this.credits >= h.total;
     h.canConfirm = this.open && h.changed && h.available && h.affordable;
     for (const offer of this._hud.attachments) {
-      Object.assign(this._candidate, config);
+      this._candidate.optic = config.optic;
+      this._candidate.muzzle = config.muzzle;
+      this._candidate.rail = config.rail;
+      this._candidate.foregrip = config.foregrip;
       // Keep slot/id correlation explicit without allocating candidate objects per frame.
       if (offer.slot === 'optic') this._candidate.optic = offer.id;
       else if (offer.slot === 'muzzle') this._candidate.muzzle = offer.id;

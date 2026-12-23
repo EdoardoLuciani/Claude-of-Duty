@@ -1,7 +1,6 @@
 import { Vector3 } from 'three';
 
 import type { EngineContext } from '../../src/core/context.ts';
-import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { CameraRig } from '../../src/player/camera.ts';
 import { HealController } from '../../src/player/heal.ts';
@@ -11,7 +10,7 @@ import { Movement } from '../../src/player/movement.ts';
 import type { ArmAsset } from '../../src/weapons/arm-asset.ts';
 import { ProjectileSim } from '../../src/weapons/ballistics.ts';
 import { Clip } from '../../src/weapons/clips.ts';
-import { buildRecoilPattern, WEAPON_IDS } from '../../src/weapons/defs.ts';
+import { WEAPON_IDS } from '../../src/weapons/defs.ts';
 import type { WeaponDef } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { ReticleMaterials } from '../../src/weapons/materials-tsl.ts';
@@ -79,7 +78,6 @@ export function initializeWeaponStates(
   for (const id of WEAPON_IDS) {
     const state = weapons._makeState(id);
     Object.assign(state.def, patch);
-    state.pattern = buildRecoilPattern(state.def, Rng);
     weapons['resetWeaponAmmo'](state);
     state.mode = state.def.modes[0];
     weapons.states.set(id, state);
@@ -104,7 +102,7 @@ export function initializePlayer(ctx: EngineContext): PlayerSystem {
   return player;
 }
 
-export type TestMotion = 'sprinting' | 'tacticalSprint' | 'sliding' | 'mantling' | 'airborne';
+export type TestMotion = 'sprinting' | 'sliding' | 'mantling' | 'airborne';
 export function setPlayerMotion(player: PlayerSystem, motion: TestMotion, active: boolean): void {
   if (motion === 'mantling') player.movement.mantleMotion.active = active;
   else if (motion === 'airborne') player.movement.grounded = !active;

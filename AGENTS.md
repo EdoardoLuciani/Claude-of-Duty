@@ -30,7 +30,6 @@ Browser FPS: **Three.js + Bun + WebGPU**. Setup: [README.md](README.md). Read [A
 - Edit world source in `tools/worldgen/`, not generated assets. To avoid a full
   rebake in a fresh worktree, copy `public/models/` and `.cache/` from a sibling
   worktree; stale assets still rebuild.
-- Never edit `dist/`, `shots/`, `node_modules/`,
-  `public/models/world/**`, and `.agents/skills/`.
+- Never edit `dist/`, `shots/`, `node_modules/`, and `public/models/world/**`.
 - Change `AGENTS.md`, `.github/workflows/*`, and package manifests only when the
   task requires it. Keep changes minimal; they need human review.

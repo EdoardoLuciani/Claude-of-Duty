@@ -1,4 +1,3 @@
-import { PNG } from 'pngjs';
 import { Matrix4, Vector3 } from 'three';
 import type { Box3 } from 'three';
 
@@ -7,6 +6,7 @@ import type { WorldManifest, WorldMinimap } from '../../src/core/model-metadata.
 import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
 import { MASK, surfaceIndex } from '../../src/physics/surfaces.ts';
+import { encodePng } from '../lib/png.ts';
 import type { BuildMetadata } from './metadata.ts';
 
 const LONG_EDGE = 1024;
@@ -47,7 +47,7 @@ export function bakeMinimap(
     min: bounds.min.toArray(),
     max: bounds.max.toArray(),
   });
-  const image = new PNG({ width, height });
+  const pixels = new Uint8Array(width * height * 4);
   const heights = new Float32Array(width * height).fill(-Infinity);
   const stepX = (maxX - minX) / width,
     stepZ = (maxZ - minZ) / height;
@@ -72,9 +72,9 @@ export function bakeMinimap(
       }
       const t = clamp01(raised / 14);
       for (let ch = 0; ch < 3; ch++)
-        image.data[i * 4 + ch] =
+        pixels[i * 4 + ch] =
           color === MASS_LO ? Math.round(lerp(color[ch], MASS_HI[ch], t)) : color[ch];
-      image.data[i * 4 + 3] = 255;
+      pixels[i * 4 + 3] = 255;
     }
   }
   // Vertical faces rarely intersect a vertical ray. Ink the high side of height steps.
@@ -91,7 +91,7 @@ export function bakeMinimap(
         ) +
           RISE
       )
-        image.data.set(WALL, i * 4);
+        pixels.set(WALL, i * 4);
     }
   }
 
@@ -107,5 +107,5 @@ export function bakeMinimap(
       text: spec.enterable && kind ? kind.toUpperCase() : null,
     });
   }
-  return { png: PNG.sync.write(image), metadata };
+  return { png: encodePng(pixels, width, height), metadata };
 }

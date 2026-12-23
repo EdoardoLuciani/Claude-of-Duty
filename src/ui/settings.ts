@@ -7,7 +7,7 @@ import { forgetPreferences, savePreference } from '../core/preferences.ts';
 import type { Preferences } from '../core/preferences.ts';
 import { suggestQuality } from '../render/webgpu-device.ts';
 import { CONTROL_SECTIONS } from './controls.ts';
-import { el, setText, setStyle } from './util.ts';
+import { el, setStyle, setText } from './util.ts';
 
 type QualityPreset = Preferences['quality'];
 const PRESETS = Object.keys(QUALITY_PRESETS).filter((name): name is QualityPreset =>

@@ -1,18 +1,15 @@
 import type {
   Material,
-  Vector3,
-  MeshStandardMaterialParameters,
   MeshPhysicalMaterialParameters,
+  MeshStandardMaterialParameters,
+  Vector3,
 } from 'three';
 import type { MeshPhysicalNodeMaterialNodeProperties } from 'three/src/materials/nodes/MeshPhysicalNodeMaterial.js';
 import type TextureNode from 'three/src/nodes/accessors/TextureNode.js';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
 import {
-  Break,
-  Fn,
-  If,
-  Loop,
   abs,
+  Break,
   cameraPosition,
   cameraViewMatrix,
   clamp,
@@ -22,20 +19,23 @@ import {
   diffuseColor,
   dot,
   float,
+  Fn,
   fract,
-  int,
   frontFacing,
+  If,
+  int,
   length,
-  max,
-  mix,
+  Loop,
   materialMetalness,
   materialRoughness,
+  max,
+  mix,
   modelWorldMatrixInverse,
+  normalize,
   normalLocal,
   normalMap,
   normalViewGeometry,
   normalWorldGeometry,
-  normalize,
   positionLocal,
   positionWorld,
   smoothstep,
@@ -51,13 +51,21 @@ import {
 } from 'three/tsl';
 import {
   Color,
-  Vector4,
   MeshPhysicalNodeMaterial,
   MeshStandardNodeMaterial,
   UniformNode,
+  Vector4,
 } from 'three/webgpu';
-import type { Node, PhysicalLightingModel, Texture } from 'three/webgpu';
-import type { ConstNode, JoinNode, NormalMapNode, VarNode, VertexColorNode } from 'three/webgpu';
+import type {
+  ConstNode,
+  JoinNode,
+  Node,
+  NormalMapNode,
+  PhysicalLightingModel,
+  Texture,
+  VarNode,
+  VertexColorNode,
+} from 'three/webgpu';
 
 import { isRecord } from '../core/guards.ts';
 import { hash11 } from './noise-tsl.ts';
@@ -305,7 +313,7 @@ export function createSurfaceNodeMaterial(
 ): MeshStandardNodeMaterial {
   const { physical, ...props } = threeProps;
   const sheet = p.cloth[0] > 0;
-  const options = { color: 0xffffff, roughness: 1, metalness: 1, dithering: true, ...props };
+  const options = { color: 0xffffff, roughness: 1, metalness: 1, ...props };
   let mat: MeshStandardNodeMaterial;
   if (sheet) {
     const thin = new ThinSheetMaterial(options);
@@ -724,12 +732,12 @@ export function createSurfaceNodeMaterial(
           : normalize(cameraViewMatrix.mul(vec4(nP!, 0)).xyz);
     return { color, opacity: alb.a, normal, rough, metal: clamp(metalness, 0, 1), ao };
   })();
-  // Three samples colorNode.a for shadow overrides. This RGB graph's implicit
+  // Three samples colorNode.a for the shadow overrides of materials that use alpha. This RGB graph's implicit
   // alpha is one; don't pull its surface textures/uniforms into the caster.
   // Cutout coverage still comes from the independent maskShadowNode below.
   mat.colorNode = Fn((builder: NodeBuilder): Node<'vec3'> => {
     const { material } = builder;
-    if ('isShadowPassMaterial' in material && material.isShadowPassMaterial === true)
+    if (material && 'isShadowPassMaterial' in material && material.isShadowPassMaterial === true)
       return vec3(1);
     return channels.color;
   })();

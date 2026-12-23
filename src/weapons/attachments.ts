@@ -7,23 +7,23 @@ import { isGroup, isMesh } from '../core/three-guards.ts';
 import { loadWeaponGLTF } from './asset-loader.ts';
 import { convertWeaponScene, type WeaponSceneMaterials } from './asset-material.ts';
 import {
+  type AttachmentConfig,
   fittedMuzzleModel,
   FOREGRIP_IDS,
+  type ForegripId,
   isAttachmentConfig,
   MUZZLE_MODELS,
+  type MuzzleModel,
   OPTIC_IDS,
+  type OpticId,
   OPTICS,
   perSlot,
   RAIL_IDS,
   RAIL_MODULES,
+  type RailId,
+  type Slot,
   SLOTS,
   suppresses,
-  type Slot,
-  type AttachmentConfig,
-  type ForegripId,
-  type MuzzleModel,
-  type OpticId,
-  type RailId,
 } from './attachment-rules.ts';
 import { requiredNode } from './authored-model.ts';
 import { WEAPON_DEFS, type WeaponId } from './defs.ts';
@@ -169,7 +169,8 @@ interface AttachmentMounts {
   slotGroups: Record<Slot, THREE.Group>;
 }
 
-function releaseAttachmentMount(group: THREE.Group): void {
+/** Release renderer-side records of an instance, not its borrowed geometry, materials or maps. */
+export function releaseInstance(group: THREE.Group): void {
   group.removeFromParent();
   group.traverse((node): void => node.dispose());
   group.clear();
@@ -177,14 +178,14 @@ function releaseAttachmentMount(group: THREE.Group): void {
 
 /** Release instance transforms only; geometry/finishes stay with the owned assets. */
 export function releaseAttachmentMounts(mounts: AttachmentMounts): void {
-  for (const slot of SLOTS) releaseAttachmentMount(mounts.slotGroups[slot]);
+  for (const slot of SLOTS) releaseInstance(mounts.slotGroups[slot]);
 }
 
 /** Release the mounts copied along with a configured weapon scene clone. */
 export function releaseClonedMounts(root: THREE.Object3D): void {
   for (const slot of SLOTS) {
     const group = root.getObjectByName(`${slot}_attachment`);
-    if (isGroup(group)) releaseAttachmentMount(group);
+    if (isGroup(group)) releaseInstance(group);
   }
 }
 

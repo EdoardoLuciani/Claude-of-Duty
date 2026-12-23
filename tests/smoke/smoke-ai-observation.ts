@@ -5,22 +5,24 @@ import * as THREE from 'three';
 import { bakePhysicsNav } from '#worldgen/nav-bake';
 
 import type { Agent } from '../../src/ai/agent.ts';
-import { AttachmentQueries, NAV_PENDING, NAV_CANCELLED } from '../../src/ai/attachment-queries.ts';
+import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from '../../src/ai/attachment-queries.ts';
 import type { AiSystem } from '../../src/ai/index.ts';
 import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
 import { CoverMap, SurfaceNav } from '../../src/ai/nav.ts';
 import type { NavRoute } from '../../src/ai/nav.ts';
 import { Squad } from '../../src/ai/squad.ts';
-import { TACTICS, acquireSeconds } from '../../src/ai/tuning.ts';
+import { acquireSeconds, TACTICS } from '../../src/ai/tuning.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import type { PhysicsSystem } from '../../src/physics/index.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
+import { BASE_ATTACHMENTS, buildDef } from '../../src/weapons/attachment-rules.ts';
+import type { BuiltWeaponDef, MuzzleId } from '../../src/weapons/attachment-rules.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import {
+  brainAnimator,
+  brainPhysics,
   BrainPlayer,
   coverPoint,
-  brainPhysics,
-  brainAnimator,
   disposeMesh,
 } from '../lib/ai-brain-fixture.ts';
 import { NativeWorker } from '../lib/attachment-worker-fixture.ts';
@@ -38,7 +40,7 @@ function fixture(
   ai: AiSystem;
   phys: PhysicsSystem;
   player: BrainPlayer;
-  scene: THREE.Scene<THREE.Object3DEventMap>;
+  scene: THREE.Scene;
   dispose(): void;
 } {
   const scene = new THREE.Scene();
@@ -196,7 +198,7 @@ for (const height of [1.78, 1.12, 0.7]) {
   ai.agents.push(a);
   events.emit('weapon:fire', {
     actor: null,
-    weapon: 'sniper',
+    weapon: buildDef('sniper', BASE_ATTACHMENTS),
     seed: 0,
     origin: v(0, 2, 20),
     dir: v(0, 0, -1),
@@ -213,6 +215,33 @@ for (const height of [1.78, 1.12, 0.7]) {
   assert.equal(a.lastKnownKind, 'gunfire');
   assert.ok(a.lastKnown.equals(known));
   assert.equal(a.hasTarget, false);
+  for (const off of ai._off) off();
+}
+
+// The player's build sets how far the report carries.
+{
+  const ai = makeAi(),
+    events = new EventBus();
+  ai._wireEvents(createTestContext({ events }));
+  const heard = (weapon: BuiltWeaponDef, distance: number): boolean => {
+    const a = makeAgent({ ai });
+    ai.agents.length = 0;
+    ai.agents.push(a);
+    const origin = a.position.clone().add(v(0, 0, distance));
+    events.emit('weapon:fire', { actor: null, weapon, seed: 0, origin, dir: v(0, 0, -1) });
+    return a.lastKnownKind === 'gunfire';
+  };
+  const rifle = (muzzle: MuzzleId | null): BuiltWeaponDef =>
+    buildDef('rifle', { ...BASE_ATTACHMENTS, muzzle });
+  const bare = rifle(null),
+    suppressed = rifle('suppressor'),
+    brake = rifle('m4_72');
+  const mid = (suppressed.reportRange + bare.reportRange) / 2;
+  const far = (bare.reportRange + brake.reportRange) / 2;
+  assert.ok(heard(bare, mid), 'a bare muzzle carries past the suppressed range');
+  assert.ok(!heard(suppressed, mid), 'a suppressor shortens the report');
+  assert.ok(!heard(bare, far));
+  assert.ok(heard(brake, far), 'a brake carries farther');
   for (const off of ai._off) off();
 }
 

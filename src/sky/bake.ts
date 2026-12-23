@@ -6,8 +6,8 @@ import {
   MeshBasicNodeMaterial,
   NoColorSpace,
   QuadMesh,
-  RGBAFormat,
   RenderTarget,
+  RGBAFormat,
 } from 'three/webgpu';
 
 // QuadMesh supplies native texture UVs and owns the shared fullscreen geometry.

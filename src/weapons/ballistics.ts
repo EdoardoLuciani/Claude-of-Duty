@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 
-import { FIXED_DT } from '../core/config.ts';
 import type { EngineContext } from '../core/context.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
-import { MAX_BULLET_LAYERS, type ActorRegionImpact } from '../physics/penetration.ts';
+import { type ActorRegionImpact, MAX_BULLET_LAYERS } from '../physics/penetration.ts';
 
 /**
  * Projectile ballistics.
@@ -19,41 +18,6 @@ import { MAX_BULLET_LAYERS, type ActorRegionImpact } from '../physics/penetratio
 const GRAVITY = -9.81;
 const MAX_LIVE = 96;
 
-/**
- * Vertical drop (m) of a round over `range` metres of travel.
- *
- * Same integrator as ProjectileSim.fixedUpdate — gravity, then a linear drag
- * term, at the fixed physics rate — so a weapon zeroed with this rise crosses
- * the sight line exactly at `range`. A few dozen float ops, no allocation.
- */
-export interface BallisticDefinition {
-  muzzleVelocity: number;
-  dragK: number;
-}
-export function dropAt(def: BallisticDefinition, range: number): number {
-  const h = FIXED_DT;
-  let y = 0,
-    z = 0,
-    vy = 0,
-    vz = def.muzzleVelocity;
-  let py = 0,
-    pz = 0;
-  for (let t = 0; z < range && t < 10; t += h) {
-    py = y;
-    pz = z;
-    vy += GRAVITY * h;
-    const decay = Math.max(0, 1 - def.dragK * h);
-    vy *= decay;
-    vz *= decay;
-    y += vy * h;
-    z += vz * h;
-  }
-  // Interpolate across the last step: the round crosses the plane mid-segment,
-  // exactly as the impact raycast sees it.
-  const f = z > pz ? (range - pz) / (z - pz) : 0;
-  return -(py + (y - py) * f);
-}
-
 type EventWeapon = import('../core/events.ts').EventWeapon;
 type BulletImpact = ReturnType<PhysicsSystem['fireBullet']>['impacts'][number];
 type ResolvedImpact = Pick<BulletImpact, 'point' | 'actor' | 'part' | 'amount'>;
@@ -67,7 +31,6 @@ interface SpawnOptions {
   penetration?: number;
   dragK?: number;
   maxRange?: number;
-  dropoff?: number;
   weapon?: EventWeapon;
   pellet?: number;
   mask?: number;
@@ -97,7 +60,7 @@ class PendingActorHit {
 class Projectile {
   hitActors: unknown[] = [];
   pending = Array.from({ length: MAX_BULLET_LAYERS }, (): PendingActorHit => new PendingActorHit());
-  path: NonNullable<Parameters<PhysicsSystem['selectBulletRegion']>[3]>;
+  path: NonNullable<Parameters<PhysicsSystem['selectBulletRegion']>[1]>;
   layers = 0;
   materialTime = 0;
   hasImpact = false;
@@ -110,11 +73,10 @@ class Projectile {
   vel: THREE.Vector3 = new THREE.Vector3();
   damage: number = 30;
   penetration: number = 1;
-  dragK: number = 0.3;
+  dragK: number = 0.0012;
   travelled: number = 0;
   maxRange: number = 400;
   age: number = 0;
-  dropoff: number = 0.5;
   weapon: EventWeapon = null;
   pellet: number = 0;
   mask: number | undefined = undefined;
@@ -145,7 +107,7 @@ export class ProjectileSim {
 
   /**
    * @param {object} o origin, dir (unit), speed, damage, penetration, dragK,
-   *                   maxRange, dropoff, weapon, tracer
+   *                   maxRange, weapon, tracer
    */
   spawn(o: SpawnOptions): Projectile | null {
     let p = null;
@@ -173,8 +135,7 @@ export class ProjectileSim {
       .multiplyScalar(o.speed ?? 800);
     p.damage = o.damage ?? 30;
     p.penetration = o.penetration ?? 1;
-    p.dragK = o.dragK ?? 0.3;
-    p.dropoff = o.dropoff ?? 0.5;
+    p.dragK = o.dragK ?? 0.0012;
     p.maxRange = o.maxRange ?? 400;
     p.travelled = 0;
     p.age = 0;
@@ -201,10 +162,7 @@ export class ProjectileSim {
     for (let i = this.live.length - 1; i >= 0; i--) {
       const p = this.live[i];
       p.prev.copy(p.pos);
-      // gravity + a linear drag term (good enough over game distances)
       p.vel.y += GRAVITY * h;
-      const decay = Math.max(0, 1 - p.dragK * h);
-      p.vel.multiplyScalar(decay);
       p.age += h;
       let timeLeft = Math.max(0, h - p.materialTime);
       p.materialTime = Math.max(0, p.materialTime - h);
@@ -230,11 +188,10 @@ export class ProjectileSim {
             dir: this._hitDir,
             from: p.origin,
             maxDist: p.maxRange - p.travelled,
-            maxRange: p.maxRange,
             travelled: p.travelled,
             damage: p.damage,
             penetration: p.penetration,
-            dropoff: p.dropoff,
+            dragK: p.dragK,
             mask: p.mask ?? phys.MASK.BULLET,
             shooter: p.shooter,
             weapon: p.weapon,
@@ -262,7 +219,7 @@ export class ProjectileSim {
             p.hitActors.push(impact.actor);
           }
           for (const pending of p.pending) {
-            if (pending.active) phys.selectBulletRegion(pending.hit, p.maxRange, p.dropoff);
+            if (pending.active) phys.selectBulletRegion(pending.hit);
           }
           phys.publishBullet(shot);
           p.layers++;
@@ -275,7 +232,7 @@ export class ProjectileSim {
             p.materialTime = Math.max(0, -timeLeft);
             p.pos.copy(next.position);
             p.travelled = next.travelled;
-            p.vel.copy(next.dir).multiplyScalar(speed * Math.sqrt(next.damage / p.damage));
+            p.vel.copy(next.dir).multiplyScalar(next.speed);
             p.damage = next.damage;
             p.penetration = next.penetration;
             this._flushPending(p);
@@ -288,9 +245,16 @@ export class ProjectileSim {
         }
         p.pos.addScaledVector(this._hitDir, segLen);
         p.path.distance = p.travelled;
-        p.path.damage = p.path.endDamage = p.damage;
+        p.path.damage = p.damage;
+        // Quadratic drag over the distance flown (dv/ds = -dragK * v); kinetic energy scales as
+        // v^2 and penetration as v. A hit applies its own up to the contact.
+        const decay = Math.exp(-p.dragK * segLen);
+        p.vel.multiplyScalar(decay);
+        p.damage *= decay * decay;
+        p.penetration *= decay;
+        p.path.endDamage = p.damage;
         for (const pending of p.pending) {
-          if (pending.active) phys.selectBulletRegion(pending.hit, p.maxRange, p.dropoff, p.path);
+          if (pending.active) phys.selectBulletRegion(pending.hit, p.path);
         }
         p.travelled += segLen;
         phys.emitBulletSegment(p.prev, p.pos, p);

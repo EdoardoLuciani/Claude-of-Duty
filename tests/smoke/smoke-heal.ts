@@ -20,11 +20,11 @@ import { WeaponSystem } from '../../src/weapons/index.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import {
-  initializePlayer,
-  setPlayerMotion,
-  presentationViewmodel,
-  initializeWeaponStates,
   inertProjectileSim,
+  initializePlayer,
+  initializeWeaponStates,
+  presentationViewmodel,
+  setPlayerMotion,
 } from '../lib/player-fixture.ts';
 
 let failures = 0;
@@ -212,7 +212,6 @@ for (const request of [
   'pause',
   'slot1',
   'slot2',
-  'cycleWeapon',
   'wheel-up',
   'wheel-down',
 ]) {
@@ -275,14 +274,7 @@ for (const request of ['flashlight', 'use', 'radioSend']) {
   );
 }
 
-for (const motion of [
-  'sprinting',
-  'tacticalSprint',
-  'sliding',
-  'mantling',
-  'airborne',
-  'jumped',
-] as const) {
+for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] as const) {
   const { player, input, events } = makePlayer();
   player.health.value = 40;
   input._healPressed = true;
@@ -480,15 +472,12 @@ for (const motion of [
   input.pointerLocked = false;
   input._gameplayFocus = false;
   n = 0;
-  input._preventBrowserShortcut(ev('Tab'));
-  check('unlocked Tab is not swallowed', n === 0);
-  n = 0;
   input._preventBrowserShortcut(ev('Space'));
   check('unlocked Space is not swallowed', n === 0);
   input._gameplayFocus = true;
   n = 0;
-  input._preventBrowserShortcut(ev('Tab'));
-  check('gameplay Tab is swallowed', n === 1);
+  input._preventBrowserShortcut(ev('Space'));
+  check('gameplay Space is swallowed', n === 1);
 }
 
 check(

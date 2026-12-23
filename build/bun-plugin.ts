@@ -28,7 +28,7 @@ const REVISION = ((): string => {
   }
 })();
 
-/** A subprocess, because Bun 1.4.4 deadlocks on Bun.build() inside a plugin callback. */
+/** A subprocess, because Bun ≤1.5.0 deadlocks on Bun.build() inside a dev-server plugin callback. */
 async function bundle(entry: string, minify: boolean): Promise<string> {
   const child = Bun.spawn(
     [

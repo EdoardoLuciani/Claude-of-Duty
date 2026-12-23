@@ -1,4 +1,4 @@
-import { Mesh, InstancedMesh } from 'three';
+import { InstancedMesh, Mesh } from 'three';
 import type {
   BufferGeometry,
   Camera,
@@ -6,31 +6,33 @@ import type {
   Material,
   Matrix4,
   Object3D,
+  PerspectiveCamera,
+  Scene,
   Texture,
 } from 'three';
-import type { MaterialEventMap, PerspectiveCamera, Scene } from 'three';
 import {
-  positionWorld,
   lightPosition,
   lightTargetPosition,
+  positionWorld,
   sharedUniformGroup,
   uniform,
 } from 'three/tsl';
 import {
   Color,
   DirectionalLight,
-  PointLight,
+  Light,
   PCFShadowMap,
+  PointLight,
   RenderTarget,
+  SpotLight,
   StorageInstancedBufferAttribute,
+  UniformNode,
   Vector2,
   Vector3,
 } from 'three/webgpu';
-import { Light, SpotLight } from 'three/webgpu';
-import { UniformNode } from 'three/webgpu';
-import type { Renderer, Node } from 'three/webgpu';
+import type { Node, Renderer, TextureNode } from 'three/webgpu';
 
-import type { SystemId, EngineContext } from '../core/context.ts';
+import type { EngineContext, SystemId } from '../core/context.ts';
 import { clamp01 } from '../core/math.ts';
 import { isMesh } from '../core/three-guards.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
@@ -41,10 +43,9 @@ import { createHdrMeter } from './meter-webgpu.ts';
 import { SkyTransfer } from './sky-transfer.ts';
 import { StaticShadowPass } from './static-shadows-webgpu.ts';
 import type { StaticShadowCaster } from './static-shadows-webgpu.ts';
-import { VIEW_PRACTICALS, updateViewLighting } from './view-lighting.ts';
+import { updateViewLighting, VIEW_PRACTICALS } from './view-lighting.ts';
 import { warmFrame } from './warm-frame.ts';
-import { compilePipelinesAsync } from './webgpu-device.ts';
-import { createWebGpuRenderer } from './webgpu-device.ts';
+import { compilePipelinesAsync, createWebGpuRenderer } from './webgpu-device.ts';
 import { createWorldViewPipeline } from './webgpu-pipeline.ts';
 import type { FogInputs, PipelineOptions, PostPass } from './webgpu-pipeline.ts';
 
@@ -189,7 +190,7 @@ export class RenderSystem {
           visibility: this.q.volumetrics ? this._cascadeReceiver.visibility : undefined,
         }),
       fogCompute: this.q.volumetrics,
-      warp: haze ? (node: Node<'vec4'>): Node<'vec4'> => haze.warpNode(node) : null,
+      warp: haze ? (node: TextureNode): Node<'vec4'> => haze.warpNode(node) : null,
       afterDepth: (): void => {
         // Queue lighting behind depth, before the opaque pass consumes it.
         // Starting the GPU frame with a tiny probe pass starves the queue
@@ -461,7 +462,7 @@ export class RenderSystem {
         Scene,
         {
           readonly name: string;
-          readonly overrideMaterial: Material<MaterialEventMap> | null;
+          readonly overrideMaterial: Material | null;
           readonly background: Texture | Color | null;
           readonly backgroundNode: Node | null | undefined;
         },
@@ -542,9 +543,23 @@ export class RenderSystem {
       camera.projectionMatrixInverse.copy(inverse);
       this.renderer.setClearColor(clear, alpha);
       // Native PassNode/shadow draws also lack exception-safe restoration.
-      for (const [scene, state] of sceneStates) Object.assign(scene, state);
+      for (const [scene, state] of sceneStates) {
+        scene.name = state.name;
+        scene.overrideMaterial = state.overrideMaterial;
+        scene.background = state.background;
+        scene.backgroundNode = state.backgroundNode;
+      }
       for (const [c, mask] of cameraMasks) c.layers.mask = mask;
-      Object.assign(this.renderer, rendererState);
+      this.renderer.toneMapping = rendererState.toneMapping;
+      this.renderer.outputColorSpace = rendererState.outputColorSpace;
+      this.renderer.autoClear = rendererState.autoClear;
+      this.renderer.autoClearColor = rendererState.autoClearColor;
+      this.renderer.autoClearDepth = rendererState.autoClearDepth;
+      this.renderer.autoClearStencil = rendererState.autoClearStencil;
+      this.renderer.opaque = rendererState.opaque;
+      this.renderer.transparent = rendererState.transparent;
+      this.renderer.lighting = rendererState.lighting;
+      this.renderer.contextNode = rendererState.contextNode;
       this.renderer.setMRT(mrt);
       this.renderer.setRenderObjectFunction(renderObject);
       this.renderer.xr.enabled = xr;

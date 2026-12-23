@@ -2,7 +2,7 @@ import * as TSL from 'three/tsl';
 import type { Node } from 'three/webgpu';
 
 /** P4FL-inspired game adaptation, not the manufacturer's 1-mrad reticle.
- * The game's ~20° ADS view is much wider than the real PM II's sight picture.
+ * The game's ADS view is wider than the real PM II's sight picture at the same power.
  * Use true 5-mrad major / 2.5-mrad minor intervals rather than mislabelling an
  * enlarged 1-mrad pattern. Omit the reference's auxiliary rangefinder.
  * Reference: Schmidt-Bender-Datasheet-P4FL-FFP-5-25x56-PMII, rev. 00.

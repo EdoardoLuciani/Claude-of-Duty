@@ -1,4 +1,4 @@
-import { Container, Graphics, type BitmapText } from 'pixi.js';
+import { type BitmapText, Container, Graphics } from 'pixi.js';
 
 import { clamp, clamp01 } from '../core/math.ts';
 import type { AmmoState } from './ammo.ts';

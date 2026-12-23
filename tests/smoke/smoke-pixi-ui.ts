@@ -16,14 +16,14 @@ import { initPixiRenderer } from '../../src/ui/pixi-device.ts';
 import { PixiHud } from '../../src/ui/pixi-hud.ts';
 import { PixiMinimap } from '../../src/ui/pixi-minimap.ts';
 import { setHudTextResolution } from '../../src/ui/pixi-type.ts';
-import { Prompt, Banner } from '../../src/ui/prompts.ts';
+import { Banner, Prompt } from '../../src/ui/prompts.ts';
 import type { StartGate } from '../../src/ui/start.ts';
 import { fixture } from '../lib/fixture.ts';
 import {
-  createRetainedHud,
-  installUiDocument,
-  deleteGlobal,
   captureMethod,
+  createRetainedHud,
+  deleteGlobal,
+  installUiDocument,
 } from '../lib/ui-fixture.ts';
 
 const restoreDocument = installUiDocument();
@@ -99,7 +99,7 @@ try {
     },
     document: {
       createElement: (): {
-        style: {};
+        style: Record<string, unknown>;
         getContext(): null;
         setAttribute(): void;
         remove(): void;

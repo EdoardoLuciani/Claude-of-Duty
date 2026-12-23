@@ -1,11 +1,11 @@
 import {
-  Color,
-  MeshStandardMaterial,
-  type Group,
-  type Object3D,
   type BufferGeometry,
+  Color,
+  type Group,
   type Material,
   type Mesh,
+  MeshStandardMaterial,
+  type Object3D,
   type Texture,
 } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';

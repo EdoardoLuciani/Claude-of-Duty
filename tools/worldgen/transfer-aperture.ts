@@ -40,9 +40,9 @@ export function apertureSky(
 ): (frame: Float32Array, offset: number, bins: Float64Array) => boolean {
   const trace = firstHit(tree, 1000),
     hit = { triangle: 0, distance: 0, back: false },
-    o = [0, 0, 0],
-    n = [0, 0, 0],
-    d = [0, 0, 0],
+    o = new Float64Array(3),
+    n = new Float64Array(3),
+    d = new Float64Array(3),
     lines = new Float64Array(9);
   const pool: number[][] = [],
     todo: number[][] = [];

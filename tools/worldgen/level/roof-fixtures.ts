@@ -16,7 +16,7 @@ interface RoofFixtures {
 }
 
 /** Coordinates are relative to the roof footprint, not the ground floor. */
-// oxfmt-ignore
+// prettier-ignore
 export const ROOF_FIXTURES: Partial<Record<string, RoofFixtures>> = {
   W5: {
     aerials: [[0.945, 2.828, 3.186, [[1.855, 0.321], [0.22, 0.384], [2.306, 0.284], [2.207, 0.458]]]],

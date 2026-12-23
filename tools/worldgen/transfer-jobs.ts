@@ -1,12 +1,12 @@
 import { Worker } from 'node:worker_threads';
 
 import type { StaticWorld } from '../../src/physics/bvh.ts';
-import { querySnapshot, type QuerySnapshot } from '../../src/physics/query-snapshot.ts';
+import { type QuerySnapshot, querySnapshot } from '../../src/physics/query-snapshot.ts';
 import type { Atlas, AtlasLayout, Footprints } from './transfer-atlas.ts';
 import type { EmitterCurves } from './transfer-curves.ts';
 import type { IncidentCache } from './transfer-incident.ts';
 import type { RayTree } from './transfer-ray-tree.ts';
-import { shared } from './transfer-shared.ts';
+import { sharedInt32 } from './transfer-shared.ts';
 
 export async function shareGeometry(w: StaticWorld): Promise<QuerySnapshot> {
   const result = await querySnapshot(w);
@@ -49,7 +49,7 @@ export type Job =
     };
 export async function runJobs(job: Job): Promise<void> {
   const workers: Worker[] = [],
-    counter = shared(Int32Array, 1);
+    counter = sharedInt32(1);
   try {
     await Promise.all(
       Array.from(

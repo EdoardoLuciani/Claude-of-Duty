@@ -76,7 +76,7 @@ assert.equal(input.wheel, 0);
 // new input mode or pointer-lock policy.
 input._onKeyDown(keyEvent('Space'));
 input._onMouseDown(fixture<MouseEvent>({ target: input.canvas, button: 0 }));
-input._onMouseMove(fixture<MouseEvent>({ movementX: 5, movementY: -2 }));
+input._onMouseMove(fixture<MouseEvent>({ target: input.canvas, movementX: 5, movementY: -2 }));
 input._onWheel(fixture<WheelEvent>({ target: input.canvas, deltaY: -1 }));
 input.beginFrame();
 assert.equal(input.actionPressed('jump'), true);
@@ -173,19 +173,24 @@ assert(!input.action('flashlight'), 'DOM events wait for the next snapshot');
 input.beginFrame();
 for (let fixedRead = 0; fixedRead < 4; fixedRead++) assert(input.actionPressed('flashlight'));
 input._onKeyDown(keyEvent('KeyF', true));
-input._onKeyDown(keyEvent('Tab'));
 input._onWheel(fixture<WheelEvent>({ target: input.canvas, deltaY: -1 }));
 input.beginFrame();
 assert(
   input.action('flashlight') && !input.actionPressed('flashlight'),
   'repeat is not a new edge'
 );
-assert(input.actionPressed('cycleWeapon') && input.wheel === -1, 'Tab and wheel stay independent');
+assert.equal(input.wheel, -1);
 // Lock loss is a one-frame edge on a held lock; a denied recapture never reports it.
 let lockElement: Element | null = input.canvas;
+const documentElement = fixture<HTMLElement>({});
+let fullscreenElement: Element | null = documentElement;
 globalThis.document = fixture<Document>({
   get pointerLockElement(): Element | null {
     return lockElement;
+  },
+  documentElement,
+  get fullscreenElement(): Element | null {
+    return fullscreenElement;
   },
 });
 input._onLockChange();
@@ -202,6 +207,36 @@ input.clear();
 assert.equal(input.enabled, false);
 assert.equal(input.frozen, true);
 assert.equal(input.fire, false);
+
+input.enabled = true;
+input.frozen = false;
+input.clear();
+// After a denied lock, mouse deltas still look around, only with gameplay focus on the canvas.
+input.pointerLocked = false;
+input._gameplayFocus = true;
+input._onMouseMove(fixture<MouseEvent>({ target: input.canvas, movementX: 6, movementY: -3 }));
+input.beginFrame();
+assert.deepEqual(input.look, { x: 0.006, y: -0.003 });
+input._onBlur();
+input._onMouseMove(fixture<MouseEvent>({ target: input.canvas, movementX: 6, movementY: -3 }));
+input.beginFrame();
+assert.deepEqual(input.look, { x: 0, y: 0 }, 'unlocked mouse moves need gameplay focus');
+input._gameplayFocus = true;
+input._onKeyDown(keyEvent('Escape', true));
+assert.equal(input._gameplayFocus, true, 'a held Escape does not drop focus again');
+input.lockLost = false;
+input._bound.blur();
+assert.equal(input.lockLost, true, 'leaving the window pauses an unlocked game');
+input.lockLost = false;
+input._bound.blur();
+assert.equal(input.lockLost, false, 'only an active unlocked game reports the loss');
+input._gameplayFocus = true;
+input._bound.fullscreenchange();
+assert.equal(input.lockLost, false, 'entering fullscreen is not leaving');
+fullscreenElement = null;
+input._bound.fullscreenchange();
+assert.equal(input.lockLost, true, 'Escape out of fullscreen pauses an unlocked game');
+
 console.log(
   'ok  input clear discards held, edge, pending, look, wheel and stick state; lock loss is an edge'
 );

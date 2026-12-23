@@ -6,9 +6,9 @@
 
 import * as THREE from 'three';
 
-import type { SystemId, EngineContext } from '../core/context.ts';
+import type { EngineContext, SystemId } from '../core/context.ts';
 import type { EngineEventMap } from '../core/events.ts';
-import { DEG, clamp, clamp01, lerp } from '../core/math.ts';
+import { clamp, clamp01, DEG, lerp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 import { CameraRig } from './camera.ts';
@@ -18,7 +18,7 @@ import { LowHealthPass } from './lowhealth.ts';
 import { Movement } from './movement.ts';
 import type { PlayerMoveState } from './movement.ts';
 import { approach } from './springs.ts';
-import { STANCE, MOVE, CAMERA, HEALTH, HEALING, FOOTSTEP, JUMP_SPEED } from './tuning.ts';
+import { CAMERA, FOOTSTEP, HEALING, HEALTH, JUMP_SPEED, MOVE, STANCE } from './tuning.ts';
 
 /** Presentation adds leaning without inventing a locomotion transition. */
 export type PlayerState = PlayerMoveState | 'lean';
@@ -152,15 +152,11 @@ export class PlayerSystem {
   _tmp: THREE.Vector3 = new THREE.Vector3();
   /** Last emitted discrete state, compared field-wise so no string is built. */
   _prev: { state: PlayerState | null; stance: Movement['stance'] | null } & Required<
-    Pick<
-      PlayerEventsMap['player:state'],
-      'sprinting' | 'tacticalSprint' | 'sliding' | 'grounded' | 'ads' | 'mantling'
-    >
+    Pick<PlayerEventsMap['player:state'], 'sprinting' | 'sliding' | 'grounded' | 'ads' | 'mantling'>
   > = {
     state: null,
     stance: null,
     sprinting: false,
-    tacticalSprint: false,
     sliding: false,
     grounded: true,
     ads: false,
@@ -224,8 +220,8 @@ export class PlayerSystem {
 
     console.info(
       `[player] spawn ${spawn.feet.x.toFixed(1)}, ${spawn.feet.y.toFixed(2)}, ` +
-        `${spawn.feet.z.toFixed(1)} · walk ${STANCE.stand.speed} sprint ${MOVE.sprintSpeed} ` +
-        `tac ${MOVE.tacSprintSpeed} m/s · jump ${JUMP_SPEED.toFixed(2)} m/s (apex 0.60 m)`
+        `${spawn.feet.z.toFixed(1)} · walk ${STANCE.stand.speed} sprint ${MOVE.sprintSpeed} m/s · ` +
+        `jump ${JUMP_SPEED.toFixed(2)} m/s (apex 0.60 m)`
     );
   }
 
@@ -523,7 +519,6 @@ export class PlayerSystem {
     s.stance = m.stance;
     s.crouched = m.stance !== 'stand';
     s.sprinting = m.sprinting;
-    s.tacticalSprint = m.tacticalSprint;
     s.sliding = m.sliding;
     s.ads = this.adsAmount > 0.5;
     s.adsProgress = this.adsAmount;
@@ -541,7 +536,6 @@ export class PlayerSystem {
       q.state !== s.state ||
       q.stance !== s.stance ||
       q.sprinting !== s.sprinting ||
-      q.tacticalSprint !== s.tacticalSprint ||
       q.sliding !== s.sliding ||
       q.grounded !== s.grounded ||
       q.ads !== s.ads ||
@@ -550,7 +544,6 @@ export class PlayerSystem {
       q.state = state;
       q.stance = s.stance;
       q.sprinting = s.sprinting;
-      q.tacticalSprint = s.tacticalSprint;
       q.sliding = s.sliding;
       q.grounded = s.grounded;
       q.ads = s.ads;
@@ -676,9 +669,6 @@ export class PlayerSystem {
   get sprinting(): boolean {
     return this.movement.sprinting;
   }
-  get tacticalSprint(): boolean {
-    return this.movement.tacticalSprint;
-  }
   get sliding(): boolean {
     return this.movement.sliding;
   }
@@ -713,14 +703,8 @@ export class PlayerSystem {
     this.movement.adsAmount = this.adsAmount;
   }
 
-  addRecoil(pitch: number, yaw: number, roll: number, punch: number): void {
-    // Sharing the clamped look state lets mouse input counter recoil 1:1.
-    const m = this.movement;
-    const beforePitch = m.pitch;
-    m.pitch = clamp(m.pitch + pitch, -CAMERA.pitchLimit, CAMERA.pitchLimit);
-    m.yaw += yaw;
-    this.rig.addKick(0, 0, roll, punch);
-    this.rig.applyRotationDelta(m.pitch - beforePitch, yaw, roll);
+  addPunch(punch: number): void {
+    this.rig.addKick(0, 0, 0, punch);
   }
   addKick(pitch: number, yaw: number, roll: number): void {
     this.rig.addKick(pitch, yaw, roll);
@@ -728,8 +712,8 @@ export class PlayerSystem {
   addTrauma(a: number): void {
     this.rig.addTrauma(a);
   }
-  addFireVibe(amplitude: number, duration: number, adsScale: number): void {
-    this.rig.addFireVibe(amplitude, duration, adsScale);
+  addFireVibe(amplitude: number): void {
+    this.rig.addFireVibe(amplitude);
   }
   applyFireVibe(anchor: THREE.Object3D): void {
     if (!this.controlEnabled) return;
@@ -778,7 +762,6 @@ export class PlayerSystem {
       this.movement.latchInput(-2); // flush held keys
       this.movement.velocity.set(0, 0, 0);
       this.movement.sprinting = false;
-      this.movement.tacticalSprint = false;
       this.movement.sliding = false;
       this.movement.cancelMantle();
       this.movement.cancelClimb();
@@ -850,10 +833,6 @@ export class PlayerSystem {
         m.sprinting = true;
         m.velocity.set(-Math.sin(m.yaw), 0, -Math.cos(m.yaw)).multiplyScalar(MOVE.sprintSpeed);
         break;
-      case 'tacsprint':
-        m.sprinting = true;
-        m.tacticalSprint = true;
-        break;
       case 'crouch':
         m.stanceWant = 'crouch';
         break;
@@ -861,14 +840,8 @@ export class PlayerSystem {
         m.stanceWant = 'prone';
         break;
       case 'slide':
-        m.sprinting = true;
         m.velocity.set(-Math.sin(m.yaw), 0, -Math.cos(m.yaw)).multiplyScalar(MOVE.sprintSpeed);
-        m._beginSlide(
-          m.cmd,
-          m._wish.set(-Math.sin(m.yaw), 0, -Math.cos(m.yaw)),
-          1,
-          MOVE.sprintSpeed
-        );
+        m._beginSlide();
         m.slideStarted = false;
         this.rig.onSlideStart(1);
         break;

@@ -13,19 +13,18 @@ import type { Rng } from '../core/rng.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 import { makeHitRecord } from '../physics/math.ts';
 import { Animator } from './animator.ts';
-import { NAV_PENDING, NAV_CANCELLED } from './attachment-queries.ts';
+import { NAV_CANCELLED, NAV_PENDING } from './attachment-queries.ts';
 import { INFANTRY, vaultPoint } from './capabilities.ts';
-import type { AiSystem } from './index.ts';
-import type { AiVariant } from './index.ts';
-import { isBannedCover, FRIENDLY_HOLD, GRENADE_CLOSE_SPEED, LONG_RANGE } from './intent.ts';
+import type { AiSystem, AiVariant } from './index.ts';
+import { FRIENDLY_HOLD, GRENADE_CLOSE_SPEED, isBannedCover, LONG_RANGE } from './intent.ts';
 import { LADDER, LadderMotor, ladderPhase, ladderTraversalPoint } from './ladder.ts';
-import type { LadderDescriptor, LadderCursor } from './ladder.ts';
+import type { LadderCursor, LadderDescriptor } from './ladder.ts';
 import type { BakedCoverPoint } from './nav-format.ts';
-import type { CoverMap, NavCache, SurfaceNav, NavRoute, NavLadderStep } from './nav.ts';
+import type { CoverMap, NavCache, NavLadderStep, NavRoute, SurfaceNav } from './nav.ts';
 import { createPathCompletion } from './path-result.ts';
 import { RIG } from './rig.ts';
 import type { Squad } from './squad.ts';
-import { COMBAT, TACTICS, acquireSeconds, applySpread } from './tuning.ts';
+import { acquireSeconds, applySpread, COMBAT, TACTICS } from './tuning.ts';
 
 const STATE = {
   IDLE: 'idle',
@@ -65,6 +64,7 @@ const EVIDENCE = {
   GUNFIRE: 'gunfire',
   FIRE: 'fire',
   REPORT: 'report',
+  CRACK: 'crack', // a point on a round's path, not a contact: the weakest evidence
 };
 
 const EVIDENCE_TTL = 10;
@@ -613,16 +613,20 @@ export class Agent {
   /** Record a contact. Reports never rejuvenate an unexpired clock. */
   _noteEvidence(pos: THREE.Vector3, kind: string, age: number): boolean {
     const had = this.lastKnownAge < 1e6;
+    // A crack never blocks better evidence, such as the direction of the hit that follows it.
+    const located = had && this.lastKnownKind !== EVIDENCE.CRACK;
     if (kind === EVIDENCE.REPORT) {
-      if (had && this.lastKnownAge < EVIDENCE_TTL) return false;
+      if (located && this.lastKnownAge < EVIDENCE_TTL) return false;
     } else {
+      if (kind === EVIDENCE.CRACK && located && this.lastKnownAge < TACTICS.gunfireLock)
+        return false;
       if (
         this.lastKnownKind === EVIDENCE.GUNFIRE &&
         kind === EVIDENCE.SOUND &&
         this.lastKnownAge < TACTICS.gunfireLock
       )
         return false;
-      if (had && age > this.lastKnownAge) return false;
+      if (located && age > this.lastKnownAge) return false;
       if (
         this.lastKnownKind === EVIDENCE.VISUAL &&
         this.lastKnownAge < VISUAL_LOCK &&
@@ -1101,14 +1105,12 @@ export class Agent {
         this._engageHold = TACTICS.engageHold;
       }
       this._engaging = true;
-    } else if (
-      !(
-        this._engaging &&
-        eligible &&
-        this._engageHold > 0 &&
-        this.visualAge < TACTICS.engageLostGrace
-      )
-    ) {
+    } else if (!(
+      this._engaging &&
+      eligible &&
+      this._engageHold > 0 &&
+      this.visualAge < TACTICS.engageLostGrace
+    )) {
       if (this._engaging) this._engageCooldown = TACTICS.engageCooldown;
       this._engaging = false;
       return false;

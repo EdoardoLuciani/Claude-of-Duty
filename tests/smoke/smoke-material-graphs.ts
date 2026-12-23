@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 
-import { Fn, context, storage, vec2, vec3, vec4, float } from 'three/tsl';
+import { context, float, Fn, storage, vec2, vec3, vec4 } from 'three/tsl';
 import {
+  type Backend,
+  Node,
+  Object3D,
+  type Renderer,
+  StorageBufferAttribute,
   WebGPUCoordinateSystem,
   WGSLNodeBuilder,
-  StorageBufferAttribute,
-  Object3D,
-  Node,
-  type Renderer,
-  type Backend,
 } from 'three/webgpu';
 
 import { SURFACES_TSL } from '../../src/materials/surfaces-index-tsl.ts';
@@ -19,7 +19,7 @@ function hasBuild(value: object): value is { build(): void } {
   return 'build' in value && typeof value.build === 'function';
 }
 for (const surface of Object.values(SURFACES_TSL)) {
-  const output = storage(new StorageBufferAttribute(7, 1), 'float', 7);
+  const output = storage(new StorageBufferAttribute(7, 1), 'float');
   const compute = Fn((): void => {
     const s = surface(vec2(0.3, 0.6), float(2), vec3(1), vec3(0), vec4(1));
     const a = s.get('albedo');

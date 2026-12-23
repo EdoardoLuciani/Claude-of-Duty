@@ -51,7 +51,7 @@ export function reflect<T extends VectorTriple>(
 export function basis<T extends BasisVectors>(out: T, nx: number, ny: number, nz: number): T {
   let ax = 0;
   let ay = 1;
-  let az = 0;
+  const az = 0;
   if (Math.abs(ny) > 0.9) {
     ax = 1;
     ay = 0;
@@ -138,9 +138,9 @@ export function clampCone<T extends VectorTriple>(
 ): T {
   const d = out.x * ax + out.y * ay + out.z * az;
   if (d >= cosMax) return out;
-  let tx = out.x - ax * d;
-  let ty = out.y - ay * d;
-  let tz = out.z - az * d;
+  const tx = out.x - ax * d;
+  const ty = out.y - ay * d;
+  const tz = out.z - az * d;
   const tl = Math.hypot(tx, ty, tz);
   if (tl < 1e-5) {
     out.x = ax;

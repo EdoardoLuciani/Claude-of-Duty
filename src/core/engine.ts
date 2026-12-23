@@ -2,12 +2,12 @@ import * as THREE from 'three';
 
 import { FIXED_DT, MAX_SUBSTEPS } from './config.ts';
 import type { RuntimeConfig } from './config.ts';
-import type { EngineContext, EngineSystems, SystemId, EngineTime } from './context.ts';
+import type { EngineContext, EngineSystems, EngineTime, SystemId } from './context.ts';
 import type { EngineError } from './events.ts';
 import { errorMessage } from './guards.ts';
 import { Input } from './input.ts';
-import { Registry, EventBus, describeSystem } from './registry.ts';
-import type { Subsystem, FrameHook, SystemConstructor } from './registry.ts';
+import { describeSystem, EventBus, Registry } from './registry.ts';
+import type { FrameHook, Subsystem, SystemConstructor } from './registry.ts';
 import { Rng } from './rng.ts';
 
 /**

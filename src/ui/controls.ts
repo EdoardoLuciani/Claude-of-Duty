@@ -27,7 +27,7 @@ export const CONTROL_SECTIONS: ControlSection[] = [
       quick(['jump'], 'Jump (press) · mantle / vault (hold + move forward)'),
       quick(['crouch'], 'Crouch / slide (toggle)'),
       quick(['prone'], 'Prone (toggle)'),
-      quick(['sprint'], 'Sprint (hold) · tactical sprint (double-tap + hold)'),
+      quick(['sprint'], 'Sprint (hold)'),
       quick(['leanLeft', 'leanRight'], 'Lean left / right (hold)'),
     ],
   },
@@ -41,7 +41,7 @@ export const CONTROL_SECTIONS: ControlSection[] = [
       quick(['inspect'], 'Inspect (press; weapon out)'),
       quick(['slot1', 'slot2'], 'Primary / secondary · stows grenade / radio'),
       {
-        keys: [...bindingLabels('cycleWeapon'), 'Mouse wheel'],
+        keys: ['Mouse wheel'],
         description: 'Request weapon cycle',
       },
     ],

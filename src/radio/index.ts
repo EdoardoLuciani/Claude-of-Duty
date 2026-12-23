@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 
-import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts';
+import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 
 /**

@@ -6,10 +6,11 @@
 
 import * as THREE from 'three';
 
-import type { SystemId, EngineContext } from '../core/context.ts';
+import type { EngineContext, SystemId } from '../core/context.ts';
 import type { EngineEventMap } from '../core/events.ts';
-import { GRENADE_FUSE, clearGrenades, updateGrenades, type LiveGrenade } from '../core/grenades.ts';
+import { clearGrenades, GRENADE_FUSE, type LiveGrenade, updateGrenades } from '../core/grenades.ts';
 import { isPlayerActor } from '../core/guards.ts';
+import { SPEED_OF_SOUND } from '../core/math.ts';
 import type { SoldierRecord } from '../core/model-metadata.ts';
 import type { Rng } from '../core/rng.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
@@ -21,7 +22,7 @@ import { AttachmentQueries } from './attachment-queries.ts';
 import { GroundShadows } from './grounding.ts';
 import { pickSquadAnchors } from './intent.ts';
 import type { LadderDescriptor } from './ladder.ts';
-import { SurfaceNav, CoverMap, NAV_PENDING, NAV_CANCELLED } from './nav.ts';
+import { CoverMap, NAV_CANCELLED, NAV_PENDING, SurfaceNav } from './nav.ts';
 import { PATH_DEFERRED, type PathCompletion, type PathResult } from './path-result.ts';
 import { RIG } from './rig.ts';
 import { prepareSoldierSurfaces, resolveVariantName, VARIANTS } from './soldier.ts';
@@ -69,13 +70,13 @@ interface SpawnAnchor {
   yaw: number;
 }
 import {
-  fireJitter,
-  hudContact,
   FIRE_RANGE,
   FIRE_TTL,
+  fireJitter,
   HEAR_CADENCE,
   HEAR_RANGE,
   HEAR_SPEED,
+  hudContact,
   LOS_GRACE,
   LOS_RANGE,
 } from './contact.ts';
@@ -170,6 +171,8 @@ export class AiSystem {
   _v: THREE.Vector3 = new THREE.Vector3();
   _v2: THREE.Vector3 = new THREE.Vector3();
   _v3: THREE.Vector3 = new THREE.Vector3();
+  _crackDir: THREE.Vector3 = new THREE.Vector3();
+  _crackPoint: THREE.Vector3 = new THREE.Vector3();
   _probe: GroundProbe = { y: 0, nx: 0, ny: 1, nz: 0, hit: false };
   _fireEvent: EngineEventMap['weapon:fire'] & {
     intensity: number;
@@ -305,15 +308,18 @@ export class AiSystem {
     ): number => this._off.push(ctx.events.on(t, fn));
 
     on('weapon:fire', (e): void => {
-      if (e.weapon === 'ai_rifle') return; // ignore our own
+      const w = e.weapon;
+      // Player shots carry their build; our own carry only an id and are ignored.
+      if (w === null || typeof w !== 'object' || !w.reportRange) return;
       // The report is audible even when geometry stops the round.
       for (const a of this.agents) {
         if (!a.alive) continue;
-        a.hear(e.origin, 90, 'gunfire');
+        a.hear(e.origin, w.reportRange, 'gunfire');
       }
     });
 
     on('bullet:segment', (e): void => {
+      this._hearCrack(e);
       for (const a of this.agents) {
         if (!a.alive || a === e.shooter || (e.shot && a._suppressedShots.includes(e.shot)))
           continue;
@@ -388,6 +394,28 @@ export class AiSystem {
     });
 
     on('game:restart', (): void => this.resetForNewGame());
+  }
+
+  /** A supersonic round's crack leaves its path at the Mach angle: soldiers ahead of that front
+   * hear it from the path, not from the shooter, and those behind it hear nothing. */
+  _hearCrack(e: EngineEventMap['bullet:segment']): void {
+    const w = e.weapon;
+    if (w === null || typeof w !== 'object' || !w.crackRange || !w.crackLead) return;
+    if (e.speed <= SPEED_OF_SOUND) return;
+    const dir = this._crackDir.subVectors(e.to, e.from);
+    const length = dir.length();
+    if (length === 0) return;
+    dir.divideScalar(length);
+    // One cone slope for the whole flight keeps the fronts of successive segments contiguous,
+    // so each soldier hears a round once.
+    for (const a of this.agents) {
+      if (!a.alive || a === e.shooter) continue;
+      const along = this._crackPoint.subVectors(a.position, e.from).dot(dir);
+      const miss = Math.sqrt(Math.max(0, this._crackPoint.lengthSq() - along * along));
+      const source = along - miss * w.crackLead;
+      if (source < 0 || source >= length) continue;
+      a.hear(this._crackPoint.copy(e.from).addScaledVector(dir, source), w.crackRange, 'crack');
+    }
   }
 
   _distanceToSegment(
@@ -843,7 +871,7 @@ export class AiSystem {
       damage: agent.weaponDamage,
       penetration: COMBAT.penetration,
       maxDist: COMBAT.maxRange,
-      dropoff: COMBAT.dropoff,
+      dragK: COMBAT.dragK,
       speed: COMBAT.muzzleVelocity,
       mask: agent.staged?.noDamage ? phys.MASK.BULLET & ~phys.LAYER.PLAYER : phys.MASK.BULLET,
       emit: false,

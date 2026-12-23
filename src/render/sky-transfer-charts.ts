@@ -1,7 +1,7 @@
 import { wgsl, wgslFn } from 'three/tsl';
 
 import type { TransferField } from '../core/sky-transfer-format.ts';
-import { WIDTH, address, height } from './sky-transfer-plane.ts';
+import { address, height, WIDTH } from './sky-transfer-plane.ts';
 import { chartVolume } from './sky-transfer-volume.ts';
 
 // Immutable open-addressed index, below 50% occupancy. One texel contains the full

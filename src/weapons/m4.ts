@@ -17,7 +17,6 @@ export const M4: AuthoredWeaponSpec<'rifle'> = {
   ejectDir: [0.86, 0.44, 0.26],
   shell: { caseLen: 0.0447, rimR: 0.00478 },
   magSize: { len: 0.16 },
-  reactiveFire: true,
   finishes: (_source, material): void => configureM4Finishes(material),
 };
 

@@ -2,7 +2,7 @@
  *  graph just starts/stops a BufferSource. */
 
 import type { Rng } from '../core/rng.ts';
-import { NoiseBank, adsr, biquad, gain, osc, series, shaper, saturationCurve } from './dsp.ts';
+import { adsr, biquad, gain, NoiseBank, osc, saturationCurve, series, shaper } from './dsp.ts';
 import type { Mixer } from './mixer.ts';
 
 const BPM = 72;

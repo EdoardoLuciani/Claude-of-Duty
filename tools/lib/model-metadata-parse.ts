@@ -1,17 +1,17 @@
 import { isRecord } from '../../src/core/guards.ts';
 import type {
+  CourseGate,
   ModelVec3,
   SoldierMetadata,
   WorldBuilding,
-  WorldLadder,
   WorldIntelMarker,
-  WorldRangeStation,
-  CourseGate,
-  WorldRangeTarget,
-  WorldMarkers,
-  WorldMarkerData,
-  WorldMinimap,
+  WorldLadder,
   WorldManifest,
+  WorldMarkerData,
+  WorldMarkers,
+  WorldMinimap,
+  WorldRangeStation,
+  WorldRangeTarget,
 } from '../../src/core/model-metadata.ts';
 
 /** Exporters check the metadata fields consumed by the game before shipping assets. */

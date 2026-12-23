@@ -1,9 +1,9 @@
 import {
-  Fn,
   abs,
   clamp,
   float,
   floor,
+  Fn,
   fract,
   length,
   max,
@@ -16,8 +16,7 @@ import {
   vec2,
   vec3,
 } from 'three/tsl';
-import type { Node } from 'three/webgpu';
-import type { StructNode } from 'three/webgpu';
+import type { Node, StructNode } from 'three/webgpu';
 
 import { authoredColor } from '../color-tsl.ts';
 import {

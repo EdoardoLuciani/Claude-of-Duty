@@ -8,7 +8,7 @@
  * Runtime retains canonical RIG joints, FLOAT attributes and nine surface groups.
  */
 
-import { readFileSync, rmSync, existsSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 

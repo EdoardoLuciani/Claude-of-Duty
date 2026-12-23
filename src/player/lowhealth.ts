@@ -1,8 +1,8 @@
 import {
-  Fn,
   clamp,
   dot,
   float,
+  Fn,
   length,
   mix,
   screenUV,
@@ -13,8 +13,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { Vector2, Vector3 } from 'three/webgpu';
-import type { Node as TslNode, TextureNode, UniformNode } from 'three/webgpu';
-import type { JoinNode } from 'three/webgpu';
+import type { JoinNode, Node as TslNode, TextureNode, UniformNode } from 'three/webgpu';
 
 interface HealthEffect {
   effect: number;

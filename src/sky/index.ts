@@ -2,25 +2,25 @@ import * as THREE from 'three';
 import type UniformNode from 'three/src/nodes/core/UniformNode.js';
 import { uniform, uv } from 'three/tsl';
 import { PMREMGenerator } from 'three/webgpu';
-import type { Renderer, Node } from 'three/webgpu';
+import type { Node, Renderer } from 'three/webgpu';
 
-import type { SystemId, EngineContext } from '../core/context.ts';
+import type { EngineContext, SystemId } from '../core/context.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { RenderSystem } from '../render/index-webgpu.ts';
 import { createAtmosphereNodes, createRaymarchSky, createSkyViewLookup } from './atmosphere-tsl.ts';
 import {
   ATMO,
+  MOON_ILLUMINANCE_NIGHT,
+  type RGB,
   SCENE_LUX,
   SUN_ILLUMINANCE_TOP,
-  MOON_ILLUMINANCE_NIGHT,
   transmittanceToSpace,
-  type RGB,
 } from './atmosphere.ts';
 import { BakePass, hdrTarget } from './bake.ts';
 import { Celestial } from './celestial.ts';
 import { createCloudNodes } from './clouds-tsl.ts';
 import { cloudSunOcclusion } from './clouds.ts';
-import { createSkySample, dirFromEquirectUv, createSkyDome } from './dome.ts';
+import { createSkyDome, createSkySample, dirFromEquirectUv } from './dome.ts';
 import { SkyLuts } from './luts.ts';
 import { createNightSkyNodes } from './stars.ts';
 import { CLOCK, SKY_REBAKE_COS } from './tuning.ts';

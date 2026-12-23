@@ -50,6 +50,9 @@ const vm = fixture<Viewmodel>({
   boreDir(out): THREE.Vector3 {
     return out.set(0, 0, -1);
   },
+  aimDir(out): THREE.Vector3 {
+    return out.set(0, 0, -1);
+  },
   addRecoil(): void {},
 });
 
@@ -59,7 +62,7 @@ function makeRifle(seed: number): ArmedWeaponSystem {
   wp.rng = new Rng(seed);
   wp.stats = { tris: 0, drawCalls: 0, live: 0, fired: 0 };
   wp.viewmodel = vm;
-  wp.states.set('rifle', wp._makeState('rifle'));
+  wp.states.set('pistol', wp._makeState('pistol'));
   return wp;
 }
 
@@ -71,7 +74,6 @@ function fireRifle(wp: ArmedWeaponSystem): Array<boolean | undefined> {
       return null;
     },
   });
-  wp._spread = 1.2;
   for (let i = 0; i < 9; i++) {
     wp.state.chambered = true;
     wp._fireTimer = 0;
@@ -121,8 +123,7 @@ function take<K extends EngineEventName>(type: K): { got: EngineEventMap[K][]; o
     speed: 880,
     damage: 33,
     penetration: 1.0,
-    dragK: 0.28,
-    dropoff: 0.62,
+    dragK: 0.00119,
     maxRange: 420,
     weapon: WEAPON_DEFS.rifle,
     tracer: false,

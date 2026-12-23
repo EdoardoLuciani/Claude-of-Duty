@@ -1,8 +1,5 @@
 import type { Texture } from 'three';
 import {
-  Fn,
-  If,
-  Loop,
   abs,
   cameraPosition,
   cameraProjectionMatrixInverse,
@@ -10,6 +7,9 @@ import {
   dot,
   exp,
   float,
+  Fn,
+  If,
+  Loop,
   max,
   min,
   screenUV,
@@ -18,6 +18,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
+import { TextureNode } from 'three/webgpu';
 import type { JoinNode, Node } from 'three/webgpu';
 
 import { preGain } from '../render/pre-gain.ts';
@@ -34,12 +35,9 @@ interface VolumetricShared {
   uKeyIrr: Node<'vec3'>;
   ambientTex: Texture;
 }
-interface SampleNode extends Node<'vec4'> {
-  sample(uv: Node<'vec2'>): Node<'vec4'>;
-}
 export interface VolumetricBuildOptions {
-  color: Node<'vec3'> | Node<'vec4'> | SampleNode;
-  depth: Node<'float'> | SampleNode;
+  color: Node<'vec3'> | Node<'vec4'>;
+  depth: Node<'float'> | TextureNode;
   invProj?: Node<'mat4'>;
   camWorld?: Node<'mat4'>;
   camPos?: Node<'vec3'>;
@@ -82,11 +80,9 @@ export function createVolumetricNodes(
     return Fn((): Node<'vec3'> => {
       const ray = skRayFor(uv, invProj, camWorld).toVar('fogRay');
       const dir = ray.xyz;
-      const depthValue =
-        'sample' in depth && typeof depth.sample === 'function' ? depth.sample(uv).r : depth;
+      const depthValue = depth instanceof TextureNode ? depth.sample(uv).r : depth;
       const dist = min(depthValue.toFloat().mul(ray.w), uFog.w).toVar();
-      const colorNode =
-        'sample' in color && typeof color.sample === 'function' ? color.sample(uv) : color;
+      const colorNode = color instanceof TextureNode ? color.sample(uv) : color;
       const outCol = (inscatterOnly ? vec3(0) : colorNode.rgb).toVar();
 
       If(dist.greaterThan(1e-6), (): void => {

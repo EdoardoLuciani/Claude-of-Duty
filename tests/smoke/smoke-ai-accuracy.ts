@@ -12,12 +12,12 @@ import { STATE } from '../../src/ai/agent.ts';
 import { Animator } from '../../src/ai/animator.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import { RIG } from '../../src/ai/rig.ts';
-import { COMBAT, acquireSeconds } from '../../src/ai/tuning.ts';
+import { acquireSeconds, COMBAT } from '../../src/ai/tuning.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { makeAgent } from '../lib/agent-fixture.ts';
-import { BrainPlayer, brainAi, brainAnimator } from '../lib/ai-brain-fixture.ts';
+import { brainAi, brainAnimator, BrainPlayer } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { addTriangles } from '../lib/static-world.ts';
 

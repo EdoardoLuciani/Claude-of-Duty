@@ -97,9 +97,7 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
         begin(name,12)
         if locked:
             key(round_live,1,scale=0);key(round_live,12,scale=0)
-        # Authored visual cycle and recoil; the game keeps its ballistic/camera
-        # recoil but does not add a second weapon-space spring impulse.
-        for f,loc,rot in [(1,(0,-.009,.0015),(3.8,0,.35)),(3,(0,-.006,.003),(2.7,0,-.2)),(8,(0,.0006,0),(-.15,0,0))]:key(rig,f,loc,rot)
+        # Mechanism, trigger and finger only: the game's recoil springs kick the whole gun.
         for f,y in [(0,0),(2,-.027),(4,-.026),(7,-.027 if locked else 0),(12,-.027 if locked else 0)]:key(slide,f,(0,y,0))
         for f,y,a in [(0,0,0),(2,-.004,3.5),(4,-.004,3.5),(7,-.004 if locked else 0,3.5 if locked else 0),(12,-.004 if locked else 0,3.5 if locked else 0)]:key(barrel,f,(0,y,0),(a,0,0))
         for f,a in [(0,0),(1,-12),(4,-12),(8,0)]:key(trigger,f,rot=(a,0,0))

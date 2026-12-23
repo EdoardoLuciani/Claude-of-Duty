@@ -1,6 +1,6 @@
 import { HOURS } from '../../src/core/sky-transfer-grid.ts';
 import type { StaticWorld } from '../../src/physics/bvh.ts';
-import { shared } from './transfer-shared.ts';
+import { sharedFloat16, sharedFloat32, sharedInt32, sharedUint8 } from './transfer-shared.ts';
 
 export const NORMAL_BIAS = 0.025;
 const PATCH = 0.5;
@@ -113,7 +113,7 @@ function patches(
   }
 }
 export function makeAtlas(w: StaticWorld): Atlas {
-  const layouts = shared(Int32Array, w.triCount * 6);
+  const layouts = sharedInt32(w.triCount * 6);
   let slots = 0,
     count = 0;
   for (let tr = 0; tr < w.triCount; tr++) {
@@ -131,7 +131,7 @@ export function makeAtlas(w: StaticWorld): Atlas {
     layouts.set([axis, u, v, nu, nv, slots], 6 * tr);
     slots += nu * nv;
   }
-  const address = shared(Int32Array, slots).fill(-1),
+  const address = sharedInt32(slots).fill(-1),
     scratch = patchScratch();
   const assign = (slot: number): void => {
     address[slot] = count++;
@@ -140,7 +140,7 @@ export function makeAtlas(w: StaticWorld): Atlas {
   return {
     layouts,
     address,
-    radiance: shared(Float16Array, count * 2 * HOURS),
+    radiance: sharedFloat16(count * 2 * HOURS),
   };
 }
 export interface Footprints {
@@ -151,8 +151,8 @@ export const POINT_STRIDE = 4 * SUBDIV * SUBDIV;
 export function emitterFootprints(atlas: Atlas): Footprints {
   const count = atlas.radiance.length / (2 * HOURS);
   return {
-    points: shared(Float32Array, count * POINT_STRIDE),
-    counts: shared(Uint8Array, count),
+    points: sharedFloat32(count * POINT_STRIDE),
+    counts: sharedUint8(count),
   };
 }
 /** Keep the clipped sub-point centroids and normalized areas once, in atlas order.
@@ -208,7 +208,7 @@ export function footprintPreparer(
     });
   };
 }
-export function hitPatch(atlas: AtlasLayout, tr: number, xyz: number[], back: boolean): number {
+export function hitPatch(atlas: AtlasLayout, tr: number, xyz: Float64Array, back: boolean): number {
   const l = atlas.layouts,
     i = 6 * tr,
     a = (l[i] + 1) % 3,

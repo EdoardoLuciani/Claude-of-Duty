@@ -9,7 +9,7 @@ import { GRENADE_FUSE } from '../../src/core/grenades.ts';
 import { Input } from '../../src/core/input.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
-import { PhysicsSystem, type PhysicsRigidBodyOptions } from '../../src/physics/index.ts';
+import { type PhysicsRigidBodyOptions, PhysicsSystem } from '../../src/physics/index.ts';
 import { CameraRig } from '../../src/player/camera.ts';
 import { HealController } from '../../src/player/heal.ts';
 import { Health } from '../../src/player/health.ts';
@@ -158,6 +158,8 @@ function makeHarness(): WeaponHarness {
     setRadioScreen(): void {},
     holdBandage(): void {},
     endBandage(): void {},
+    resetRecoil(): void {},
+    applyScopeRecoil(): void {},
     addRecoil(): void {},
     muzzleWorld(out): THREE.Vector3 {
       return out.set(0, 0, 0);
@@ -165,8 +167,13 @@ function makeHarness(): WeaponHarness {
     boreDir(out): THREE.Vector3 {
       return out.set(0, 0, -1);
     },
+    aimDir(out): THREE.Vector3 {
+      return out.set(0, 0, -1);
+    },
   });
   for (const id of WEAPON_IDS) wp.states.set(id, wp._makeState(id));
+  wp.owned = new Set(['rifle', 'pistol']);
+  wp.activeId = 'rifle';
   const frame = ({ down = [], up = [], wheel = 0, dt = 1 / 60 }: FrameOptions = {}): void => {
     for (const code of down) {
       if (code.startsWith('Mouse'))
@@ -214,8 +221,8 @@ for (const [primary, first, second] of [
   assert.equal(weaponState(wp, first).reserve, 0, 'refill ignores unowned weapons');
   assert.equal(wp.ammoFraction(), 1);
   wp.resetForNewGame();
-  assert.deepEqual(wp.weaponIds, ['rifle', 'pistol']);
-  assert.equal(wp.activeId, 'rifle');
+  assert.deepEqual(wp.weaponIds, ['pistol']);
+  assert.equal(wp.activeId, 'pistol');
 }
 // Persistent magazines transfer once at the seating beat and stay with their weapon.
 {
@@ -329,6 +336,8 @@ for (const [primary, first, second] of [
     (): void => wp.resetForNewGame(),
   ]) {
     wp.resetForNewGame();
+    wp.owned = new Set(['rifle', 'pistol']);
+    wp.activeId = 'rifle';
     assert(wp.setAttachments('rifle', { ...config, optic: 'railway' }));
     assert(wp.state.laserEnabled);
     assert(!irons.visible, 'a mounted optic replaces the removable irons');
@@ -340,6 +349,8 @@ for (const [primary, first, second] of [
     assert(irons.visible, 'the mounted build is reset, not only the stored config');
   }
 
+  wp.owned = new Set(['rifle', 'pistol']);
+  wp.activeId = 'rifle';
   wp.viewmodel.stopClip();
   wp.viewmodel.active = rifle;
   wp._flashlight = new WeaponFlashlight(new THREE.Scene(), 512);
@@ -647,7 +658,7 @@ function shotgunViewmodel(
     return false;
   };
   frame({
-    down: ['KeyX', 'KeyG', 'Mouse0', 'Tab', 'Digit2', 'Digit1', 'KeyI', 'KeyB', 'KeyR'],
+    down: ['KeyX', 'KeyG', 'Mouse0', 'Digit2', 'Digit1', 'KeyI', 'KeyB', 'KeyR'],
     wheel: -1,
   });
   assert.deepEqual(order, [
@@ -657,32 +668,10 @@ function shotgunViewmodel(
     'slot:rifle',
     'slot:pistol',
     'nextWeapon',
-    'nextWeapon',
     '_runTrigger',
     '_updateGrenade',
     '_updateRadio',
   ] as const);
-}
-
-// Tab and wheel remain two requests (a pending holster can refuse the second).
-for (const wheel of [-1, 1]) {
-  const { wp, frame } = makeHarness();
-  const next = wp.nextWeapon.bind(wp);
-  const results: boolean[] = [];
-  wp.nextWeapon = (): boolean => {
-    const result = next();
-    results.push(result);
-    return result;
-  };
-  frame({ down: ['Tab'], wheel });
-  assert.deepEqual(
-    results,
-    [true, false],
-    'both cycle requests run, with existing switching guard'
-  );
-  assert.equal(wp._switchTo, 'pistol');
-  frame();
-  assert.equal(results.length, 2, 'held Tab and expired wheel do not repeat');
 }
 
 // Same-slot selection stows a grenade and redraws.
@@ -855,12 +844,12 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, 1);
   assert.equal(wp._burstLeft, 2);
-  frame({ down: ['Tab'], up: ['Tab'] });
+  frame({ wheel: -1 });
   assert.equal(wp._switchTo, 'pistol');
   assert.equal(wp._burstLeft, 0, 'switching drops the queued burst');
   wp._onClipEvent('end', 'holster');
   assert.equal(wp.activeId, 'pistol');
-  frame({ down: ['Tab'], up: ['Tab'] });
+  frame({ wheel: -1 });
   wp._onClipEvent('end', 'holster');
   assert.equal(wp.activeId, 'rifle');
   assert.equal(wp.getHudState().mode, 'burst', 'the selection stays with the weapon');
@@ -882,8 +871,8 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   assert.equal(weaponState(wp, 'lmg').mode, 'semi');
   assert.equal(weaponState(wp, 'lmg').modeIndex, 1);
   wp.resetForNewGame();
-  assert.equal(wp.activeId, 'rifle');
-  assert.equal(wp.getHudState().mode, 'auto', 'a new run starts on the authored first mode');
+  assert.equal(wp.activeId, 'pistol');
+  assert.equal(wp.getHudState().mode, 'semi', 'a new run starts on the authored first mode');
   assert.equal(wp._triggerLatched, false, 'restart clears the dirty latch');
   assert.equal(wp._burstLeft, 0);
   assert.equal(weaponState(wp, 'lmg').mode, 'auto', 'restart resets the inactive selector');
@@ -903,6 +892,8 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   assert(wp._burstLeft > 0, 'restart precondition: a partial burst is queued');
   wp.resetForNewGame();
   assert.equal(wp._burstLeft, 0, 'restart clears the dirty burst queue');
+  wp.owned = new Set(['rifle', 'pistol']);
+  wp.activeId = 'rifle';
   frame({ up: ['Mouse0'] });
   tap('KeyB');
   const before = shots.fired;
@@ -1069,6 +1060,7 @@ for (const gate of ['frozen', 'disabled']) {
       return true;
     },
   });
+  wp.addCarpetBombs(1);
   tap('KeyX', 'Enter');
   assert(wp.radioEquipped && strikes === 0, 'opening frame does not immediately send a request');
   tap('KeyX');
@@ -1158,7 +1150,7 @@ for (const [code, other, type] of [
   assert(wp.cooking, 'non-initiating release does not commit');
   frame({ up: [code] });
   assert.equal(clips.at(-1), `throw:${type}`);
-  tap('Mouse0', 'Mouse2', 'Digit2', 'Tab', 'KeyG', 'KeyX');
+  tap('Mouse0', 'Mouse2', 'Digit2', 'KeyG', 'KeyX');
   assert(!wp.cooking && wp.grenadeEquipped && !wp.radioEquipped);
   assert.equal(wp._switchTo, null, 'committed throw blocks switching');
   assert.equal(wp.grenades, 1, 'follow-through actions do not spend another grenade');
@@ -1212,7 +1204,6 @@ for (const [code, reason] of [
   ['KeyI', 'inspect'],
   ['KeyR', 'reload'],
   ['Digit2', 'switch'],
-  ['Tab', 'switch'],
   ['KeyG', 'grenade'],
   ['KeyX', 'radio'],
   ['Mouse0', 'fire'],
@@ -1244,7 +1235,7 @@ for (const blocked of ['disabled', 'frozen', 'dead', 'controls', 'input']) {
   if (blocked === 'controls') player.controlEnabled = false;
   if (blocked === 'input') input.enabled = false;
   const mode = wp.getHudState().mode;
-  tap('KeyB', 'KeyI', 'Digit2', 'Tab', 'KeyG', 'KeyX');
+  tap('KeyB', 'KeyI', 'Digit2', 'KeyG', 'KeyX');
   assert.equal(wp.getHudState().mode, mode);
   assert(!wp.inspecting && !wp.switching && !wp.grenadeEquipped && !wp.radioEquipped);
 }
@@ -1482,6 +1473,8 @@ const INTERRUPTIONS: Array<
       on: (h): void => h.wp._setDeathDisabled(true),
       off: (h): void => {
         h.wp.resetForNewGame();
+        h.wp.owned = new Set(['rifle', 'pistol']);
+        h.wp.activeId = 'rifle';
         h.wp._setDeathDisabled(false);
         h.wp.state.mag = 1e6;
       },
@@ -1528,6 +1521,42 @@ for (const [name, gate] of INTERRUPTIONS) {
   assert.equal(new Set(events.seeds).size, events.seeds.length, 'each round reports its own seed');
   for (let i = 0; i < 10; i++) step();
   assert.equal(events.shell, times.length, 'one ejected case per round');
+}
+
+// Lifecycle resets must clear viewmodel recoil even when already holding the default rifle,
+// and immediate swaps must keep each weapon's mechanical dispersion before update() runs.
+{
+  const h = makeHarness();
+  let recoilResets = 0;
+  h.wp.viewmodel.resetRecoil = (): void => {
+    recoilResets++;
+  };
+  h.wp.resetForNewGame();
+  assert.equal(recoilResets, 1, 'resetForNewGame clears recoil even when rifle is active');
+  h.wp.setWeaponImmediate('rifle');
+  assert.equal(recoilResets, 2, 'same-weapon setWeaponImmediate clears recoil');
+  h.wp._onPlayerDeath();
+  assert.equal(recoilResets, 3, 'player death clears recoil');
+
+  // Shotgun swapped immediately must disperse pellets using def.spreadAds without update().
+  const dirs: THREE.Vector3[] = [];
+  h.wp.sim = fixture<ProjectileSim>({
+    clear(): void {},
+    spawn(o): null {
+      dirs.push(o.dir.clone());
+      return null;
+    },
+  });
+  h.wp.viewmodel.syncToCamera = (): void => {};
+  h.wp._onPlayerDeath();
+  h.wp.resetForNewGame();
+  assert.equal(h.wp.setWeaponImmediate('shotgun'), true);
+  assert.equal(h.wp.tryFire(), true);
+  assert.equal(dirs.length, h.wp.state.def.pellets);
+  assert(
+    dirs.some((d): boolean => d.angleTo(dirs[0]) > 1e-3),
+    'immediate shotgun shot uses def.spreadAds before update() runs'
+  );
 }
 
 console.log(

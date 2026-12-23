@@ -1,6 +1,6 @@
 # Engine contract
 
-Browser FPS on Three.js r187 and WebGPU only. Assets and WASM are local; runtime asset URLs
+Browser FPS on Three.js r188 and WebGPU only. Assets and WASM are local; runtime asset URLs
 are relative to the page, so a build works at an origin root or a subdirectory. Gameplay
 numbers live in code (`src/*/tuning.ts`, `src/weapons/defs.ts`), not here.
 
@@ -56,11 +56,12 @@ local storage; only changed values are saved. With no saved preset, boot saves t
 `?q=`. `?capture=1` bypasses the menu and handoff (Survival by default;
 `&map=training-grounds` for the range).
 
-The Start handoff waits for a rendered frame and a pointer-lock gesture before unfreezing.
-The market overlay also suspends gameplay until pointer lock resumes it.
+The Start handoff waits for a rendered frame and an answered pointer-lock request before
+unfreezing. The market overlay also suspends gameplay until that answer. A denied lock never
+blocks play: the mouse still looks around, and each click on the canvas asks again.
 
 `src/core/bindings.ts` owns bindings and labels; input snapshots actions and consumers own
-their state machines. Tab and wheel are cycle requests, not guaranteed swaps.
+their state machines. Mouse wheel is a cycle request, not a guaranteed swap.
 
 ## Cross-subsystem events
 
@@ -95,7 +96,11 @@ audio. Explicit collision/ballistic metadata is validated, never guessed; only u
 meshes use `guessSurface`.
 
 `physics.fireBullet()` returns a pooled result valid until the next call. Player and AI
-rounds share this resolver. Player rounds are timed: they resume from the pooled
+rounds share this resolver with no separate range dropoff curve: quadratic air drag slows
+them, and kinetic energy damage (`v^2`) and penetration (`v`) follow that speed. A wall
+uses a share of the depth its surface lets the round defeat and costs that share of its
+speed, so layers add up like one wall of their total depth. Player rounds are timed: they
+resume from the pooled
 `continuation` across fixed ticks and publish each actor contact once the round passes it.
 AI damage publishes immediately. Include PLAYER in bullet masks and exclude the shooter by
 owner, not layer. `emit: false` defers effects; `physics.publishBullet(result)` publishes
@@ -145,7 +150,7 @@ textures through `asNode`; `asColorNode` must not sample neighbouring pixels. Th
 owns only the render targets it creates.
 
 Graph order: depth/normal/velocity prepass → GTAO and world lighting → temporal resolve →
-fog/haze → first-person pass → low-health effects → exposure → glare → AgX → optional LUT.
+fog/haze → first-person pass → low-health effects → exposure → glare → AgX → optional dithered LUT.
 
 - First-person depth and history never merge with world depth, history or haze; foreground
   and HUD never enter temporal history. First-person RGB is premultiplied.
@@ -209,7 +214,8 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   `src/core/grenades.ts`. Restart clears them without detonating.
 - Radio owns strike execution.
 - `weapons.createInspectionModel()` returns a clone for the market preview that borrows
-  geometry, materials and maps. Model failures affect only that selection; renderer
+  geometry, materials and maps; `createSupplyInspection()` does the same for ammo, grenades
+  and bandages. Model failures affect only that selection; renderer
   failures disable 3D inspection, never purchases.
 
 ### Attachments
@@ -227,20 +233,55 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   fixed irons must clear the optic. With `removableMuzzleDevice`, any muzzle attachment
   hides `MUZZLE_device`, and only a suppressor shows `MUZZLE_device_removed`. Missing
   required nodes fail loading.
-- Market edits one unconfirmed build. Confirmation applies `weapons.applyBuild()` and
+- Market edits one unconfirmed build, opening on the held gun; buying a supply keeps it and
+  selecting another item drops it. Confirmation applies `weapons.applyBuild()` and
   charges only after it succeeds; a rejected build never drops the old gun.
-- Attachment multipliers apply to the authored definition, never a previous build, and
-  never change ballistics. Only the suppressor changes report and FX.
+- `buildDef` resolves a build from the authored definition, never a previous build, and
+  never changes ballistics. Each part's mass sits along the weapon (`mass`, `length`,
+  `reach`). Handling and base ballistics are derived from physics: ADS time and swing
+  follow `√inertia`, sway follows `inertia^0.25` and hand-spacing leverage, bob
+  follows `mass^0.25`, damage scales linearly with kinetic energy deposited across a torso
+  using the shared flesh penetration depth, penetration with velocity × sectional density,
+  and quadratic drag from air density, bullet `cd`, area and mass; shot pellets are lead
+  spheres of the bore diameter. Attachments sit at each model's measured `MOUNT_*` offsets
+  plus their `rail-slots.json` groove offsets. On top of mass, optics set how fast the sight
+  picture comes up, and devices and grips reshape recoil and hold leverage.
+- Recoil has no authored pattern. Each shot's conserved momentum (projectile plus vented
+  powder gas at its exit speed) splits between linear shove and pitch torque by the hold's
+  control (shaped by ADS, stance brace and airborne looseness); muzzle brakes counter pitch
+  using intercepted gas at the brake's lever arm. Support-hand spacing reduces torque and
+  speeds rotational return. Attachment effects separate absorption from restabilization on
+  both translation and rotation. Rotation drains through a rate-limited viewmodel pool while
+  linear travel applies directly (clamped ahead of the view camera's near plane), and both
+  axes decay exponentially in closed form without overshoot so rapid fire stacks climb
+  consistently across frame rates. The camera stays steady except during magnified scope ADS
+  (where the zoomed view rotates with scope recoil so the bore stays inside the aperture),
+  and shots follow the bore with fixed mechanical dispersion (no ADS tightening or per-shot
+  spread bloom; stance and movement move the barrel through sway and recoil). Side swing is
+  random around a right-handed bias, and roll follows it.
+- Only muzzle devices change the report, blast shake and FX: base firing shake scales with
+  the cube root of leftover powder energy (blast scaling), a suppressor softens it and swaps
+  the recorded report and flash, and a brake sharpens it with intercepted gas and vents its
+  flash through side ports.
+- AI soldiers hear a shot two ways, both fading with spreading plus a fixed loss per metre to
+  one heard level. The muzzle blast (Hopkinson-Cranz) carries to the build's `reportRange` and
+  gives away roughly where the shooter is; a suppressor attenuates only this, and a brake's side
+  blast grows it with intercepted gas. A supersonic round's crack (Whitham N-wave) carries
+  `crackRange` from the flown `bullet:segment` path at the Mach angle, so it alerts soldiers
+  downrange to a point on the path, never the shooter. It is the weakest evidence: any fresh
+  contact outranks it, and a blast, hit or squad report replaces it. Subsonic rounds have no
+  crack.
 - Read `RAIL_MODULES` and `suppresses()`, never attachment IDs. Stock, suppressor and
   brake are mutually exclusive. A failed asset disables only its own key.
 - The bore exit is the fitted device's socket, else the weapon's; keep the base socket as
   `baseMuzzleSocket`. ADS uses the rest-pose optic datum; the reticle follows the live
-  mount.
+  mount and is clipped per pixel to the optic's clear window. A scope's overlay is offset
+  to where its own mount points; shots follow only the bore.
 - Laser and flashlight switches belong to the weapon and persist across swaps, pause and
   shop. Changing the rail module resets them (laser on only for the TOR Mini, flashlight
   off); dropping the gun or restarting clears both, and death turns the laser off.
-  Neither emitter affects AI perception. There is no screen-centre crosshair; hip shots
-  leave along the swaying bore.
+  Neither emitter affects AI perception. There is no screen-centre crosshair; hip and
+  ADS shots leave along the swaying bore.
 - Frame-time reticle, ADS, laser and fire consumers allocate nothing.
 
 ### Characters, FX and audio

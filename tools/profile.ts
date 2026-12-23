@@ -5,31 +5,29 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { attachmentParam } from '../src/dev/attachments.ts';
-import { RAIL_IDS } from '../src/weapons/attachment-rules.ts';
+import { isAttachmentConfig } from '../src/weapons/attachment-rules.ts';
+import { requestedAttachments } from './lib/attachment-args.ts';
 import {
-  REPO_ROOT,
   collectBrowserErrors,
   ensureDevServer,
   launchChromium,
   parseArgs,
+  REPO_ROOT,
   stopDevServer,
 } from './lib/browser-harness.ts';
 import { combatLane } from './lib/combat-fixture.ts';
 import { waitForGame } from './lib/native-render.ts';
 import {
+  type CombatReport,
   createCombatProfile,
   validateCombatProfile,
-  type CombatReport,
 } from './lib/profile-combat.ts';
-import type { FrameSample, GpuSample, ProfileStage, Distribution } from './lib/profile-types.ts';
+import type { Distribution, FrameSample, ProfileStage } from './lib/profile-types.ts';
 
 interface ProfileResult {
   samples: FrameSample[];
   combat: CombatReport | null;
   failure: string | null;
-  gpuFailure: string | null;
-  gpuSamples: GpuSample[] | null;
   worker: unknown;
   stages: Array<
     Omit<ProfileStage, 'ms' | 'calls'> & { ms: number[] | null; calls: number[] }
@@ -71,10 +69,8 @@ assert(
   `Supported options: ${options.join(', ')}`
 );
 const rail = args.rail ?? 'none';
-assert(
-  rail === 'none' || RAIL_IDS.some((id): boolean => id === rail),
-  `rail must be one of: none, ${RAIL_IDS.join(', ')}`
-);
+const attachments = requestedAttachments(args);
+assert(isAttachmentConfig(attachments, 'rifle'), `the rifle does not accept rail ${rail}`);
 const port = Number(args.port ?? 8080),
   width = Number(args.w ?? 1280),
   height = Number(args.h ?? 720);
@@ -121,8 +117,7 @@ const full = existsSync(cache)
 let server: Awaited<ReturnType<typeof ensureDevServer>> | undefined;
 let browser: Awaited<ReturnType<typeof launchChromium>> | undefined;
 let report:
-  | { revision: string; dirty: boolean; summary: unknown; failure?: string | null }
-  | undefined;
+  { revision: string; dirty: boolean; summary: unknown; failure?: string | null } | undefined;
 try {
   server = await ensureDevServer({ port, preview: !!args.production });
   assert(
@@ -144,10 +139,15 @@ try {
   collectBrowserErrors(page, errors);
   const start = performance.now();
   await page.goto(
-    `http://127.0.0.1:${port}/?capture=1&q=${quality}&${attachmentParam('rail')}=${rail}${args['worker-profile'] ? '&aiWorkerProfile=1' : ''}`,
+    `http://127.0.0.1:${port}/?capture=1&q=${quality}${args['worker-profile'] ? '&aiWorkerProfile=1' : ''}`,
     { waitUntil: 'domcontentloaded' }
   );
   await waitForGame(page);
+  // Players start with only the P320; the combat cycle holds the trigger and swaps weapons.
+  await page.evaluate((config): void => {
+    if (!window.__ENGINE__?.ctx.get('weapons').applyBuild('rifle', config))
+      throw new Error('Cannot acquire the profile rifle');
+  }, attachments);
   if (args['query-trial'])
     await page.evaluate(async (mode): Promise<void> => {
       const nav = window.__ENGINE__?.ctx.get('ai').grid;
@@ -224,15 +224,11 @@ try {
           }
         });
       };
-      const gpuSamples: GpuSample[] = [];
-      const tracked = backend.trackTimestamp;
-      let gpuPending: Promise<void> | null = null;
-      let gpuFailure: string | null = null;
-      let gpuClosed = false;
+      const gpuPending: Array<Promise<void>> = [];
       const weapons = engine.ctx.get('weapons');
       const render = r.render.bind(r),
         originalRender = Object.getOwnPropertyDescriptor(r, 'render');
-      let renderMs = 0;
+      let renderMs: number;
       let last: FrameSample | null = null;
       let failure: string | null = null;
       const observedRender = (...args: Parameters<typeof render>): void => {
@@ -291,7 +287,6 @@ try {
           for (const actor of ai.agents)
             observe(actor, `actor-${actor.id}`, '_pickObservationPoints');
         }
-        if (gpu) renderer.backend.trackTimestamp = true;
         r.render = observedRender;
         // Bound both the active loop and a tab that stops delivering rAF entirely.
         for (let i = -warmup; i <= frames; i++) {
@@ -317,45 +312,13 @@ try {
             draws = renderer.info.render.drawCalls;
           renderMs = 0;
           const activity = detail ? fixture.activity() : null;
+          const timer = gpu && i >= 0 ? backend.beginTimer() : null;
           const start = performance.now();
           engine.step(now);
           const cpuMs = performance.now() - start;
           const stepActivity = detail ? fixture.activity() : null;
-          // Separate diagnostic mode. Never await GPU readback inside the pacing loop.
-          // Pinned Three returns pass-duration totals for the last queried native frame.
-          if (gpu && !gpuPending) {
-            const frame = renderer.info.frame,
-              measured = i;
-            gpuPending = Promise.all(
-              (['render', 'compute'] as const).map((type): Promise<number | undefined> =>
-                renderer.resolveTimestampsAsync(type)
-              )
-            )
-              .then(([renderMs, computeMs]): void => {
-                if (measured >= 0 && !gpuClosed)
-                  gpuSamples.push({
-                    i: measured,
-                    frame,
-                    renderFrame: renderer.backend.getTimestampFrames('render').at(-1) ?? null,
-                    computeFrame: renderer.backend.getTimestampFrames('compute').at(-1) ?? null,
-                    renderMs: renderMs ?? null,
-                    computeMs: computeMs ?? null,
-                  });
-              })
-              .catch((error: unknown): void => {
-                if (!gpuClosed)
-                  gpuFailure = String(
-                    error && typeof error === 'object' && 'message' in error
-                      ? (error.message ?? error)
-                      : error
-                  );
-              })
-              .finally((): void => {
-                gpuPending = null;
-              });
-          }
           if (i >= 0) {
-            last = {
+            const sample: FrameSample = {
               i,
               at: now,
               dt: null,
@@ -381,7 +344,15 @@ try {
               geometries: renderer.info.memory.geometries,
               textures: renderer.info.memory.textures,
             };
-            samples.push(last);
+            samples.push(sample);
+            last = sample;
+            // Never await GPU readback inside the pacing loop.
+            if (timer)
+              gpuPending.push(
+                backend.endTimer(timer).then((time): void => {
+                  if (time) sample.gpuMs = time.delta;
+                })
+              );
           }
           fixture.after();
         }
@@ -394,9 +365,9 @@ try {
       } finally {
         let drainTimer: ReturnType<typeof setTimeout> | undefined;
         try {
-          if (gpuPending)
+          if (gpuPending.length)
             await Promise.race([
-              gpuPending,
+              Promise.all(gpuPending),
               new Promise<never>((_resolve, reject): void => {
                 drainTimer = setTimeout(
                   (): void => reject(new Error('GPU timestamp drain exceeded deadline')),
@@ -405,15 +376,13 @@ try {
               }),
             ]);
         } catch (error) {
-          gpuFailure ??= String(
+          failure ??= String(
             error && typeof error === 'object' && 'message' in error
               ? (error.message ?? error)
               : error
           );
         } finally {
           clearTimeout(drainTimer);
-          gpuClosed = true;
-          renderer.backend.trackTimestamp = tracked;
           sampleIndex = -1;
           if (r.render === observedRender) {
             if (originalRender) Object.defineProperty(r, 'render', originalRender);
@@ -432,9 +401,7 @@ try {
       return {
         samples,
         combat: fixture?.report ?? null,
-        failure: failure ?? gpuFailure,
-        gpuFailure,
-        gpuSamples: gpu ? gpuSamples : null,
+        failure,
         worker: ((): unknown => {
           const ai = engine.ctx.get('ai'),
             w = ai.grid?.worker;
@@ -545,35 +512,17 @@ try {
         (s): boolean =>
           s.callbackIntervalMs > Math.max(2 * callbackIntervalMs.p50, callbackIntervalMs.p50 + 8)
       );
-      if (args.gpu) {
-        assert(result.gpuSamples?.length, 'missing GPU timestamp samples');
-        for (const s of result.gpuSamples) {
-          assert(
-            s.renderFrame === s.frame && Number.isFinite(s.renderMs),
-            'GPU render timestamp frame mismatch'
-          );
-          if (s.computeMs !== null)
-            assert(s.computeFrame === s.frame, 'GPU compute timestamp frame mismatch');
-        }
-      }
-      const passSums = result.gpuSamples
-        ?.filter((s): boolean => s.computeMs !== null && Number.isFinite(s.computeMs))
-        .map((s): number => {
-          assert(typeof s.renderMs === 'number' && typeof s.computeMs === 'number');
-          return s.renderMs + s.computeMs;
-        });
       summary = {
         frameTimeMs,
         callbackIntervalMs,
         cpuStepMs: distribution(samples.map((s): number => s.cpuMs)),
         cpuRenderSubmitMs: distribution(samples.map((s): number => s.renderMs)),
         cpuGameMs: distribution(samples.map((s): number => s.gameMs)),
-        gpuTimeMs: null,
-        gpuTimeSource: 'unavailable: complete GPU frame/presentation timing not measured',
-        gpuSampleCount: result.gpuSamples?.length ?? null,
-        gpuPassTimeMs: passSums?.length ? distribution(passSums) : null,
-        gpuPassTimeSource: args.gpu
-          ? 'native timestamp render + compute pass sums; excludes copies, queue wait and presentation'
+        gpuTimeMs: args.gpu
+          ? distribution(samples.map((s): number | null => s.gpuMs ?? null))
+          : null,
+        gpuTimeSource: args.gpu
+          ? 'first native pass start to last pass end; excludes queue wait and presentation'
           : null,
         cpuBudgetMs: 1000 / 60,
         cpuBudgetMissCount: samples.filter((s): boolean => s.cpuMs > 1000 / 60).length,

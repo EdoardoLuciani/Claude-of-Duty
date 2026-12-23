@@ -11,10 +11,9 @@ import { CameraRig } from '../../src/player/camera.ts';
 import { HealController } from '../../src/player/heal.ts';
 import { Health } from '../../src/player/health.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
-import { LedgeProbe } from '../../src/player/mantle.ts';
-import { LEDGE_NONE } from '../../src/player/mantle.ts';
+import { LEDGE_NONE, LedgeProbe } from '../../src/player/mantle.ts';
 import { Movement } from '../../src/player/movement.ts';
-import { HEALING, MOVE } from '../../src/player/tuning.ts';
+import { HEALING, MOVE, STANCE } from '../../src/player/tuning.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import type { Viewmodel } from '../../src/weapons/viewmodel.ts';
@@ -179,13 +178,40 @@ for (const [code, stance] of [
   frame({ down: ['ShiftLeft'], up: ['ShiftRight'] });
   for (let i = 0; i < Math.ceil(MOVE.sprintStartDelay * 60); i++) frame();
   assert.equal(player.sprinting, true, 'Left Shift plus forward retains sprint delay');
-  assert.equal(player.tacticalSprint, false, 'first Shift hold is not a tactical double tap');
   frame({ up: ['ShiftLeft'] });
-  frame({ down: ['ShiftLeft'] });
-  for (let i = 0; i < Math.ceil(MOVE.sprintStartDelay * 60); i++) frame();
-  assert.equal(player.tacticalSprint, true, 'second tap within the window retains tactical sprint');
-  frame({ up: ['ShiftLeft'] });
-  assert.equal(player.tacticalSprint, false, 'release ends tactical sprint');
+  assert.equal(player.sprinting, false, 'release ends sprint');
+}
+
+// Momentum, not the sprint key, decides whether crouch slides.
+{
+  const { player, frame } = fixture();
+  frame({ down: ['KeyW'] });
+  for (let i = 0; i < 30; i++) frame();
+  frame({ down: ['KeyC'] });
+  assert.equal(player.sliding, false, 'crouching from a walk never slides');
+  assert.equal(player.stance, 'crouch');
+}
+function sprintThenCoast(frames: number): PlayerFixture {
+  const f = fixture();
+  f.frame({ down: ['KeyW', 'ShiftLeft'] });
+  for (let i = 0; i < 30; i++) f.frame();
+  f.frame({ up: ['ShiftLeft'] });
+  for (let i = 0; i < frames; i++) f.frame();
+  return f;
+}
+{
+  const { player, frame } = sprintThenCoast(6);
+  const carried = player.horizontalSpeed;
+  frame({ down: ['KeyC'] });
+  assert.equal(player.sprinting, false);
+  assert.equal(player.sliding, true, 'crouch just after releasing sprint still slides');
+  assert(player.horizontalSpeed < carried, 'a slide adds no speed');
+}
+{
+  const { player, frame } = sprintThenCoast(30);
+  assert.equal(player.horizontalSpeed, STANCE.stand.speed, 'coasting settles at walking speed');
+  frame({ down: ['KeyC'] });
+  assert.equal(player.sliding, false, 'spent momentum only crouches');
 }
 
 {
@@ -221,7 +247,7 @@ for (const [code, stance] of [
     'held H after completion does not restart'
   );
 }
-for (const request of ['KeyI', 'Digit1', 'Digit2', 'Tab', 'wheel-up', 'wheel-down']) {
+for (const request of ['KeyI', 'Digit1', 'Digit2', 'wheel-up', 'wheel-down']) {
   const { player, input, events, frame } = fixture();
   player.health.value = 40;
   frame({ down: ['KeyH'] });
@@ -256,5 +282,5 @@ for (const motion of ['sprint', 'jump']) {
   }
 }
 console.log(
-  'ALL PASS: player F/T isolation and guards, input phases, stance union latch, tactical sprint and walking/sprint/jump healing'
+  'ALL PASS: player F/T isolation and guards, input phases, stance union latch, sprint and slide momentum, and walking/sprint/jump healing'
 );

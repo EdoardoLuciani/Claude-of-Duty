@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import { bindingLabel } from '../core/bindings.ts';
-import type { SystemId, EngineContext } from '../core/context.ts';
+import type { EngineContext, SystemId } from '../core/context.ts';
 import type { EngineEventMap, EngineEventName } from '../core/events.ts';
 import { isPlayerActor } from '../core/guards.ts';
 import { clamp, clamp01, damp } from '../core/math.ts';
@@ -15,11 +15,11 @@ import { GameOverScreen } from './gameover.ts';
 import { HealthFx } from './health.ts';
 import { Hitmarkers } from './hitmarkers.ts';
 import { Killfeed } from './killfeed.ts';
-import { MarketOverlay, MarketCountdown } from './market.ts';
+import { MarketCountdown, MarketOverlay } from './market.ts';
 import { PauseMenu } from './menu.ts';
 import type { PixiHud } from './pixi-hud.ts';
 import type { MapBlip, MinimapState } from './pixi-minimap.ts';
-import { Prompt, Banner } from './prompts.ts';
+import { Banner, Prompt } from './prompts.ts';
 import { StartGate } from './start.ts';
 import { installStyles, removeStyles } from './style.ts';
 import { el, hudScale, setStyle } from './util.ts';
@@ -127,7 +127,7 @@ export class UiSystem {
     const { survivalSystems } = SESSION_MODE_POLICY[ctx.config.mode];
     for (let i = 0; i < MAX_BLIPS; i++) this._blips.push({ x: 0, z: 0, kind: 'enemy', heading: 0 });
     this.menu = new PauseMenu(this.root, ctx, this.returnToStartMenu);
-    this.gameOver = new GameOverScreen(this.root, (): void => {
+    this.gameOver = new GameOverScreen(this.root, ctx.input, (): void => {
       if (this.startGate) this.startGate.restart();
       else {
         ctx.events.emit('game:restart', { source: 'game-over' });

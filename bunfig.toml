@@ -1,3 +1,80 @@
 # Bun's HTML dev server (`bun run dev`) reads its bundler plugins only from here.
 [serve.static]
 plugins = ["./build/bun-plugin.ts"]
+
+[fmt]
+printWidth = 100
+singleQuote = true
+trailingComma = "es5"
+ignorePatterns = [
+  "src/weapons/authored/**",
+  "tools/blender/**/*.json",
+  "src/weapons/hand-poses.ts",
+  "src/weapons/bandage-path.ts",
+  "tools/worldgen/level/placements/**",
+]
+
+[fmt.sortImports]
+partitionByComment = true
+
+[lint]
+denyWarnings = true
+reportUnusedDisableDirectives = "warn"
+
+[lint.rules]
+"typescript/explicit-function-return-type" = [
+  "error",
+  { allowTypedFunctionExpressions = false, allowHigherOrderFunctions = false, allowDirectConstAssertionInArrowFunctions = false },
+]
+"typescript/no-floating-promises" = "error"
+"typescript/no-misused-promises" = "error"
+"typescript/no-unsafe-type-assertion" = "error"
+"typescript/no-explicit-any" = "error"
+"typescript/no-unsafe-assignment" = "error"
+"typescript/no-unsafe-enum-assignment" = "error"
+"typescript/no-unsafe-argument" = "error"
+"typescript/no-unsafe-call" = "error"
+"typescript/no-unsafe-member-access" = "error"
+"typescript/no-unsafe-return" = "error"
+"unicorn/no-new-array" = "off"
+"oxc/erasing-op" = "off"
+"no-control-regex" = "off"
+"no-unused-vars" = ["error", { args = "all", argsIgnorePattern = "^_", ignoreRestSiblings = true }]
+"typescript/no-unnecessary-condition" = "error"
+"typescript/no-unnecessary-type-assertion" = "error"
+"typescript/no-unnecessary-boolean-literal-compare" = "error"
+"typescript/no-unnecessary-type-arguments" = "error"
+"typescript/no-unnecessary-type-conversion" = "error"
+"typescript/no-unnecessary-type-parameters" = "error"
+"unicorn/consistent-function-scoping" = "error"
+"unicorn/prefer-array-find" = "error"
+"unicorn/prefer-set-has" = "error"
+"oxc/approx-constant" = "error"
+"no-useless-call" = "error"
+"preserve-caught-error" = "error"
+
+[[lint.overrides]]
+files = ["src/ui/market-stats.ts"]
+rules = { "no-restricted-imports" = [
+  "error",
+  { patterns = [
+    { regex = "(^|/)weapons/(attachments|asset-loader)(\\.ts)?$", allowTypeImports = true, message = "Market stats use weapon definitions and attachment-rules.ts, not mounting or loading." },
+  ] },
+] }
+
+[[lint.overrides]]
+files = [
+  "tools/worldgen/level/placements/**",
+  "tools/worldgen/level/room-fixtures.ts",
+  "tools/worldgen/level/ground-stones.ts",
+  "tools/worldgen/level/roof-fixtures.ts",
+]
+rules = { "oxc/approx-constant" = "off" }
+
+[[lint.overrides]]
+files = ["tests/lib/fixture.ts"]
+rules = { "typescript/no-unsafe-type-assertion" = "off" }
+
+[[lint.overrides]]
+files = ["tests/**", "tools/**", "build/**"]
+rules = { "typescript/no-unnecessary-condition" = "off", "typescript/no-unnecessary-type-assertion" = "off", "typescript/no-unnecessary-boolean-literal-compare" = "off", "unicorn/consistent-function-scoping" = "off" }

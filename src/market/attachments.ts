@@ -1,6 +1,4 @@
-import type { AttachmentConfig } from '../weapons/attachment-rules.ts';
-
-type AttachmentId = NonNullable<AttachmentConfig[keyof AttachmentConfig]>;
+import type { AttachmentConfig, AttachmentId } from '../weapons/attachment-rules.ts';
 
 /** Prices belong to the market; verified fits and assets belong to weapons.
  * Keyed by id so every attachment must have a price; declaration order is the shop order. */

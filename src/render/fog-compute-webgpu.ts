@@ -1,9 +1,9 @@
 import type ComputeNode from 'three/src/nodes/gpgpu/ComputeNode.js';
 import {
-  Fn,
-  If,
   float,
+  Fn,
   globalId,
+  If,
   ivec2,
   max,
   min,
@@ -17,8 +17,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { HalfFloatType, StorageTexture, Vector2 } from 'three/webgpu';
-import type { Node } from 'three/webgpu';
-import type { TextureNode } from 'three/webgpu';
+import type { Node, TextureNode } from 'three/webgpu';
 
 import type { VolumetricBuildOptions } from '../sky/volumetrics.ts';
 import { unpackSurfaceZ } from './temporal-resolve.ts';

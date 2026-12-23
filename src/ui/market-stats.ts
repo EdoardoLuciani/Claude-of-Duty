@@ -1,86 +1,202 @@
 import { DEG } from '../core/math.ts';
-import { buildDef, type AttachmentConfig } from '../weapons/attachment-rules.ts';
-import { shotInterval, WEAPON_DEFS, type WeaponDef, type WeaponId } from '../weapons/defs.ts';
+import {
+  type AttachmentConfig,
+  buildDef,
+  type BuiltWeaponDef,
+  type OpticId,
+} from '../weapons/attachment-rules.ts';
+import { RECOIL, shotInterval, type WeaponId } from '../weapons/defs.ts';
 import { el, setClass, setText } from './util.ts';
 
 const degrees = (v: number): string => `${v.toFixed(2)}°`;
+const times = (v: number): string => `${v.toFixed(2)}×`;
 
 /** Rows read the same effective definition gameplay fires. `better` is the direction
  * that helps the player; 0 marks a trade-off with no universal direction. */
-const ROWS: ReadonlyArray<{
+interface StatDef {
   label: string;
   title: string;
   better: -1 | 0 | 1;
-  value(def: WeaponDef): number;
-  format(value: number, def: WeaponDef): string;
-}> = [
+  /** Compared as a percentage; null for a stat that is only text. */
+  value: ((def: BuiltWeaponDef) => number) | null;
+  format(value: number, def: BuiltWeaponDef, config: AttachmentConfig): string;
+}
+/** What each sight shows the eye. */
+const SIGHTS: Record<OpticId, string> = {
+  railway: '4 MOA dot',
+  exps3: 'Ring + dot',
+  acog: 'Chevron',
+  scope: 'Mil cross',
+};
+const GROUPS: ReadonlyArray<{ label: string; rows: readonly StatDef[] }> = [
   {
-    label: 'Damage',
-    title: 'Per hit before range falloff and armour; shotguns list damage × pellets.',
-    better: 1,
-    value: (def): number => def.damage,
-    format: (v, def): string => (def.pellets ? `${v} × ${def.pellets}` : `${v}`),
+    label: 'Firepower',
+    rows: [
+      {
+        label: 'Damage',
+        title: 'Per hit before range falloff and armour; shotguns list damage × pellets.',
+        better: 1,
+        value: (def): number => def.damage,
+        format: (v, def): string => (def.pellets ? `${v} × ${def.pellets}` : `${v}`),
+      },
+      {
+        label: 'Fire rate',
+        title: 'Rounds per minute; bolt guns use their cycle time.',
+        better: 0,
+        value: (def): number => 60 / shotInterval(def),
+        format: (v): string => `${Math.round(v)} rpm`,
+      },
+      {
+        label: 'Magazine',
+        title: 'Rounds per magazine, belt or tube, excluding the chambered round.',
+        better: 1,
+        value: (def): number => def.magSize,
+        format: (v): string => `${v} rds`,
+      },
+      {
+        label: 'Velocity',
+        title: 'Muzzle velocity: faster rounds drop less and arrive sooner.',
+        better: 1,
+        value: (def): number => def.muzzleVelocity,
+        format: (v): string => `${v} m/s`,
+      },
+      {
+        label: 'Spread',
+        title: 'Fixed mechanical barrel or choke dispersion cone radius.',
+        better: -1,
+        value: (def): number => def.spreadAds,
+        format: degrees,
+      },
+    ],
   },
   {
-    label: 'Fire rate',
-    title: 'Rounds per minute; bolt guns use their cycle time.',
-    better: 0,
-    value: (def): number => 60 / shotInterval(def),
-    format: (v): string => `${Math.round(v)} rpm`,
+    label: 'Handling',
+    rows: [
+      {
+        label: 'ADS time',
+        title: 'Time to raise the sights from the hip.',
+        better: -1,
+        value: (def): number => def.adsTime * 1000,
+        format: (v): string => `${Math.round(v)} ms`,
+      },
+      {
+        label: 'Hip sway',
+        title:
+          'Hip-fire sway relative to the M4: hip shots follow the barrel, so this scales hip aim error before stance and movement.',
+        better: -1,
+        value: (def): number => def.swayScale,
+        format: times,
+      },
+      {
+        label: 'Swing inertia',
+        title:
+          'Resistance to turning, relative to the M4: a heavier swing lags further behind fast turns and settles slower.',
+        better: -1,
+        value: (def): number => def.swingInertia,
+        format: times,
+      },
+      {
+        label: 'Weight',
+        title: 'Loaded weight with attachments: more mass softens recoil but swings slower.',
+        better: 0,
+        value: (def): number => def.mass,
+        format: (v): string => `${v.toFixed(2)} kg`,
+      },
+      {
+        label: 'Balance',
+        title: 'Centre of mass ahead of the shoulder: a front-heavy gun sways and swings more.',
+        better: 0,
+        value: (def): number => def.balance * 100,
+        format: (v): string => `${Math.round(v)} cm`,
+      },
+      {
+        label: 'Sight',
+        title: 'Reticle seen through the optic, or the iron sights.',
+        better: 0,
+        value: null,
+        format: (_v, _def, { optic }): string => (optic === null ? 'Irons' : SIGHTS[optic]),
+      },
+    ],
   },
   {
-    label: 'Magazine',
-    title: 'Rounds per magazine, belt or tube, excluding the chambered round.',
-    better: 1,
-    value: (def): number => def.magSize,
-    format: (v): string => `${v} rds`,
+    label: 'Recoil',
+    rows: [
+      {
+        label: 'Muzzle rise',
+        title:
+          'How far each aimed shot turns the gun up, from its cartridge, mass, bore height and hand spacing.',
+        better: -1,
+        value: (def): number => def.recoil.rise / DEG,
+        format: degrees,
+      },
+      {
+        label: 'Side wander',
+        title: 'How far each aimed shot can swing the muzzle sideways.',
+        better: -1,
+        value: (def): number =>
+          (def.recoil.rise * def.recoil.sideways * (RECOIL.side + RECOIL.bias)) / DEG,
+        format: degrees,
+      },
+      {
+        label: 'Recoil energy',
+        title: 'Free recoil energy of each shot: the shove of the gun into the shoulder.',
+        better: -1,
+        value: (def): number => def.recoil.energy,
+        format: (v): string => `${v.toFixed(1)} J`,
+      },
+      {
+        label: 'Recovery',
+        title: 'How fast the gun settles back after each shot.',
+        better: 1,
+        value: (def): number => def.recoil.freq,
+        format: (v): string => `${v.toFixed(1)} Hz`,
+      },
+    ],
   },
   {
-    label: 'Velocity',
-    title: 'Muzzle velocity: faster rounds drop less and arrive sooner.',
-    better: 1,
-    value: (def): number => def.muzzleVelocity,
-    format: (v): string => `${v} m/s`,
-  },
-  {
-    label: 'Hip sway',
-    title:
-      'Hip-fire sway relative to the M4: hip shots follow the barrel, so this scales hip aim error before stance and movement.',
-    better: -1,
-    value: (def): number => def.swayScale,
-    format: (v): string => `${v.toFixed(2)}×`,
-  },
-  {
-    label: 'Base ADS spread',
-    title: 'Random aimed cone radius before stance, movement and firing modifiers.',
-    better: -1,
-    value: (def): number => def.spreadAds,
-    format: degrees,
-  },
-  {
-    label: 'Base recoil',
-    title: 'Vertical sightline kick before the shot pattern and stance modifiers.',
-    better: -1,
-    value: (def): number => def.recoil.pitch / DEG,
-    format: degrees,
-  },
-  {
-    label: 'ADS time',
-    title: 'Time to raise the sights from the hip.',
-    better: -1,
-    value: (def): number => def.adsTime * 1000,
-    format: (v): string => `${Math.round(v)} ms`,
+    label: 'Signature',
+    rows: [
+      {
+        label: 'Heard from',
+        title: 'How far soldiers hear the muzzle blast, which gives your position away.',
+        better: -1,
+        value: (def): number => def.reportRange,
+        format: (v): string => `${Math.round(v)} m`,
+      },
+      {
+        label: 'Bullet crack',
+        title:
+          'A supersonic bullet cracks along its path: soldiers downrange are alerted, but not to where you are. A suppressor cannot quiet it.',
+        better: 0,
+        value: null,
+        format: (_, def): string => (def.crackRange > 0 ? 'Yes' : 'None'),
+      },
+    ],
   },
 ];
 
 interface StatRow {
-  base: HTMLElement;
+  stat: StatDef;
+  tr: HTMLElement;
   owned: HTMLElement;
   draft: HTMLElement;
-  delta: HTMLElement;
+  pct: HTMLElement;
+  word: HTMLElement;
 }
 
-/** Base, owned and draft stats of the selected build; resolved only when a build changes. */
+function statRow(body: HTMLElement, stat: StatDef): StatRow {
+  const tr = el('tr', stat.value ? null : 'ow-market-stat-text', body);
+  const th = el('th', null, tr, stat.label);
+  th.scope = 'row';
+  th.title = stat.title;
+  const owned = el('td', 'ow-market-stat-owned', tr);
+  const draft = el('td', 'ow-market-stat-draft', tr);
+  const pct = el('td', 'ow-market-stat-delta', tr);
+  const word = el('td', 'ow-market-stat-delta', tr);
+  return { stat, tr, owned, draft, pct, word };
+}
+
+/** Owned and draft stats of the selected build; resolved only when a build changes. */
 export class MarketStats {
   root: HTMLTableElement;
   caption: HTMLElement;
@@ -95,24 +211,21 @@ export class MarketStats {
     this.root = el('table', 'ow-market-stats', parent);
     this.caption = el('caption', null, this.root);
     const head = el('tr', null, el('thead', null, this.root));
-    const column = (label: string): HTMLTableCellElement =>
-      Object.assign(el('th', null, head, label), { scope: 'col' });
+    const column = (label: string): HTMLTableCellElement => {
+      const cell = el('th', null, head, label);
+      cell.scope = 'col';
+      return cell;
+    };
     column('Stat');
-    column('Base');
     this.ownedHead = column('Owned');
     column('Draft');
-    const body = el('tbody', null, this.root);
-    for (const row of ROWS) {
-      const tr = el('tr', null, body);
-      const th = el('th', null, tr, row.label);
-      th.scope = 'row';
-      th.title = row.title;
-      const base = el('td', null, tr);
-      const owned = el('td', null, tr);
-      const draft = el('td', null, tr);
-      const value = el('span', null, draft);
-      const delta = el('span', 'ow-market-stat-delta', draft);
-      this.rows.push({ base, owned, draft: value, delta });
+    column('Change').colSpan = 2;
+    for (const { label, rows } of GROUPS) {
+      const body = el('tbody', null, this.root);
+      const group = el('th', null, el('tr', 'ow-market-stat-group', body), label);
+      group.scope = 'rowgroup';
+      group.colSpan = 5;
+      for (const stat of rows) this.rows.push(statRow(body, stat));
     }
   }
 
@@ -129,27 +242,26 @@ export class MarketStats {
     this._current = current;
     this._config = config;
     this._owned = owned;
-    const base = WEAPON_DEFS[id];
     const stored = buildDef(id, current);
     const draft = buildDef(id, config);
     setText(this.caption, owned ? 'Draft change vs owned build' : 'Draft change vs base weapon');
-    this.ownedHead.hidden = !owned;
-    for (let i = 0; i < ROWS.length; i++) {
-      const row = ROWS[i];
-      const cells = this.rows[i];
-      setText(cells.base, row.format(row.value(base), base));
-      cells.owned.hidden = !owned;
-      setText(cells.owned, row.format(row.value(stored), stored));
-      const value = row.value(draft);
-      setText(cells.draft, row.format(value, draft));
+    setText(this.ownedHead, owned ? 'Owned' : 'Base');
+    for (const { stat, ...cells } of this.rows) {
       // An unowned gun stores the base build, so the stored build is always the reference.
-      const change = value / row.value(stored) - 1;
+      const baseValue = stat.value?.(stored) ?? 0;
+      const value = stat.value?.(draft) ?? 0;
+      const baseText = stat.format(baseValue, stored, current);
+      const text = stat.format(value, draft, config);
+      setText(cells.owned, baseText);
+      setText(cells.draft, text);
+      const change = baseValue > 0 ? value / baseValue - 1 : 0;
       const pct = Math.round(change * 100);
-      const quality = pct === 0 ? 0 : Math.sign(change) * row.better;
-      const word = quality > 0 ? ' better' : quality < 0 ? ' worse' : '';
-      setText(cells.delta, pct === 0 ? '' : `${pct > 0 ? '+' : '−'}${Math.abs(pct)}%${word}`);
-      setClass(cells.delta, 'better', quality > 0);
-      setClass(cells.delta, 'worse', quality < 0);
+      const quality = pct === 0 ? 0 : Math.sign(change) * stat.better;
+      setText(cells.pct, pct === 0 ? '' : `${pct > 0 ? '+' : '−'}${Math.abs(pct)}%`);
+      setText(cells.word, quality > 0 ? 'better' : quality < 0 ? 'worse' : '');
+      setClass(cells.tr, 'changed', stat.value ? pct !== 0 : text !== baseText);
+      setClass(cells.tr, 'better', quality > 0);
+      setClass(cells.tr, 'worse', quality < 0);
     }
   }
 }

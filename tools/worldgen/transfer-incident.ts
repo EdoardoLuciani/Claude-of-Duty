@@ -16,34 +16,54 @@ export function incidentLookup(
   frames: Float32Array
 ): (x: number, y: number, z: number, nx: number, ny: number, nz: number) => number {
   const ids = new Map<number, number>();
-  cache.keys.forEach((key, i): void => {
+  const keys = cache.keys;
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
     if (!ids.has(key)) ids.set(key, i);
-  });
+  }
   const M = cache.inverse,
-    p = new Float64Array(3),
-    n = new Float64Array(3);
+    m0 = M[0],
+    m1 = M[1],
+    m2 = M[2],
+    m4 = M[4],
+    m5 = M[5],
+    m6 = M[6],
+    m8 = M[8],
+    m9 = M[9],
+    m10 = M[10],
+    m12 = M[12],
+    m13 = M[13],
+    m14 = M[14];
+  const radiusSq = cache.radiusSq;
   return (x, y, z, nx, ny, nz): number => {
-    for (let j = 0; j < 3; j++) {
-      p[j] = M[j + 12] + x * M[j] + y * M[j + 4] + z * M[j + 8];
-      n[j] = nx * M[j] + ny * M[j + 4] + nz * M[j + 8];
-    }
-    let axis = Math.abs(n[0]) > Math.abs(n[1]) ? 0 : 1;
-    if (Math.abs(n[2]) > Math.abs(n[axis])) axis = 2;
-    const face = axis * 2 + Number(n[axis] < 0),
-      u = p[axis === 0 ? 2 : 0],
-      v = p[axis === 1 ? 2 : 1],
-      layer = Math.round(p[axis]);
+    const px = m12 + x * m0 + y * m4 + z * m8,
+      py = m13 + x * m1 + y * m5 + z * m9,
+      pz = m14 + x * m2 + y * m6 + z * m10;
+    const rx = nx * m0 + ny * m4 + nz * m8,
+      ry = nx * m1 + ny * m5 + nz * m9,
+      rz = nx * m2 + ny * m6 + nz * m10;
+    const ax = rx < 0 ? -rx : rx,
+      ay = ry < 0 ? -ry : ry,
+      az = rz < 0 ? -rz : rz;
+    let axis = ax > ay ? 0 : 1;
+    if (az > (axis === 0 ? ax : ay)) axis = 2;
+    const face = axis * 2 + Number((axis === 0 ? rx : axis === 1 ? ry : rz) < 0),
+      u = axis === 0 ? pz : px,
+      v = axis === 1 ? pz : py,
+      layer = Math.round(axis === 0 ? px : axis === 1 ? py : pz);
+    if (layer < -256 || layer > 255) return -1;
     for (let step = 1; step <= 2; step++) {
-      const a = Math.round((u * 2) / step) * step,
-        b = Math.round((v * 2) / step) * step;
-      const id = ids.get(chartKey(face, layer, 2 * a, 2 * b));
+      const a = Math.round((u * 2) / step) * step * 2,
+        b = Math.round((v * 2) / step) * step * 2;
+      if (a < -512 || a > 511 || b < -512 || b > 511) continue;
+      const id = ids.get(chartKey(face, layer, a, b));
       if (id === undefined) continue;
       const o = 6 * id,
         dx = frames[o] - x,
         dy = frames[o + 1] - y,
         dz = frames[o + 2] - z;
       if (
-        dx * dx + dy * dy + dz * dz > cache.radiusSq[id] ||
+        dx * dx + dy * dy + dz * dz > radiusSq[id] ||
         nx * frames[o + 3] + ny * frames[o + 4] + nz * frames[o + 5] < 0.95 ||
         Math.abs(dx * nx + dy * ny + dz * nz) > 0.05
       )

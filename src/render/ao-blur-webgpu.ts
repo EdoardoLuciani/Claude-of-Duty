@@ -1,9 +1,8 @@
 import { depthAwareBlur } from 'three/addons/tsl/display/depthAwareBlur.js';
 import type TextureNode from 'three/src/nodes/accessors/TextureNode.js';
-import { Fn, float, max, rtt, screenUV, textureSize, uint, vec2 } from 'three/tsl';
+import { float, Fn, max, rtt, screenUV, textureSize, uint, vec2 } from 'three/tsl';
 import { RedFormat, UnsignedByteType } from 'three/webgpu';
-import type { Camera, Node } from 'three/webgpu';
-import type { RTTNode } from 'three/webgpu';
+import type { Camera, Node, RTTNode } from 'three/webgpu';
 
 /** Reuse Three's five-tap Gaussian, retaining depth-relative rejection, neutral
  * sky, world-resolution R8 intermediates and GTAO's unmodified strength.

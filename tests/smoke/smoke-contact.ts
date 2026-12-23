@@ -8,12 +8,12 @@ import * as THREE from 'three';
  *   bun test ./tests/smoke/smoke-contact.ts
  */
 import type { Agent } from '../../src/ai/agent.ts';
-import { hudContact, fireJitter } from '../../src/ai/contact.ts';
+import { fireJitter, hudContact } from '../../src/ai/contact.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { UiSystem } from '../../src/ui/index.ts';
 import { makeAgent } from '../lib/agent-fixture.ts';
-import { BrainPlayer, brainPhysics } from '../lib/ai-brain-fixture.ts';
+import { brainPhysics, BrainPlayer } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 
 function agent(partial = {}): {

@@ -2,26 +2,24 @@ import {
   attribute,
   clamp,
   float,
-  normalMap,
+  ivec2,
   normalize,
+  normalMap,
   texture,
   textureLoad,
-  ivec2,
   uv,
   varying,
   vec3,
 } from 'three/tsl';
 import {
-  FrontSide,
-  MeshStandardNodeMaterial,
-  Vector4,
   DataTexture,
   FloatType,
+  FrontSide,
+  MeshStandardNodeMaterial,
   RGBAFormat,
+  Vector4,
 } from 'three/webgpu';
-import type { DataArrayTexture } from 'three/webgpu';
-import type { Texture } from 'three/webgpu';
-import type { TextureNode, VaryingNode } from 'three/webgpu';
+import type { DataArrayTexture, Texture, TextureNode, VaryingNode } from 'three/webgpu';
 
 import { isClosable } from '../core/guards.ts';
 import { loadPngTexture } from '../core/pngtex.ts';
@@ -165,7 +163,6 @@ export class SoldierMaterialsNode {
     const mat = new MeshStandardNodeMaterial({
       vertexColors: true,
       side: FrontSide,
-      dithering: true,
     });
     const coords = uv();
     const sample = (map: DataArrayTexture): TextureNode => texture(map, coords).depth(c.w);

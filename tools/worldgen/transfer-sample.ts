@@ -1,17 +1,21 @@
 import { Matrix4 } from 'three';
 
-import { encodeOct, SCATTER_BYTES, SCATTER_BINS } from '../../src/core/sky-transfer-grid.ts';
-import { HOURS, LOBES } from '../../src/core/sky-transfer-grid.ts';
+import {
+  encodeOct,
+  HOURS,
+  LOBES,
+  SCATTER_BINS,
+  SCATTER_BYTES,
+} from '../../src/core/sky-transfer-grid.ts';
 import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { REFLECTANCE } from '../../src/physics/diffuse-reflectance.ts';
 import { type AtlasLayout, emitterFootprints, makeAtlas } from './transfer-atlas.ts';
-import { type Region } from './transfer-charts.ts';
-import { chartNodes, chartOrigin } from './transfer-charts.ts';
+import { chartNodes, chartOrigin, type Region } from './transfer-charts.ts';
 import { type EmitterCurves, emitterCurves } from './transfer-curves.ts';
 import { runJobs, shareGeometry } from './transfer-jobs.ts';
-import { makeRayTree } from './transfer-ray-tree.ts';
+import { makeRayTree, type RayTree } from './transfer-ray-tree.ts';
 import { poolReflections } from './transfer-reconstruct.ts';
-import { shared } from './transfer-shared.ts';
+import { sharedFloat32, sharedUint8 } from './transfer-shared.ts';
 import { supportTracer } from './transfer-support.ts';
 
 export interface TraceField {
@@ -41,13 +45,17 @@ export async function sampleTransfer(
     placement = new Matrix4()
       .fromArray(transform)
       .multiply(new Matrix4().makeTranslation(o[0], o[1], o[2]));
-  let layout: AtlasLayout, palette: EmitterCurves, nodes: ReturnType<typeof chartNodes>;
+  let tree: RayTree,
+    layout: AtlasLayout,
+    palette: EmitterCurves,
+    nodes: ReturnType<typeof chartNodes>;
   {
     const atlas = makeAtlas(w),
       samples = emitterFootprints(atlas),
       geometry = await shareGeometry(w);
     layout = { layouts: atlas.layouts, address: atlas.address };
     const prepared = runJobs({ kind: 'footprints', geometry, atlas: layout, samples });
+    tree = makeRayTree(w);
     const shift = (r: Region): Region => [
       r[0] - o[0],
       r[1] - o[1],
@@ -56,7 +64,7 @@ export async function sampleTransfer(
       r[4] - o[1],
       r[5] - o[2],
     ];
-    nodes = chartNodes(w, placement.toArray(), shift(bounds), regions.map(shift));
+    nodes = chartNodes(w, placement.toArray(), shift(bounds), regions.map(shift), tree);
     log(`${nodes.length} sided receivers, ${samples.counts.length} emitter footprints`);
     await prepared;
     await runJobs({ kind: 'sun', geometry, atlas, samples, directions });
@@ -64,19 +72,19 @@ export async function sampleTransfer(
     palette = emitterCurves(atlas.radiance);
   }
   // The dense emitter clocks and quadrature points are no longer live. Reclaim
-  // their shared backing stores before constructing the receiver acceleration tree.
+  // their shared backing stores before tracing receivers (the compact ray tree
+  // stays live across chartNodes and supportTracer to avoid rebuilding/BVH cost).
   Bun.gc(true);
   const clipped = nodes.filter((q): boolean => !!q.source);
   nodes = nodes.filter((q): boolean => !q.source);
-  const tree = makeRayTree(w),
-    n = nodes.length;
-  log(`ray tree and ${palette.values.length / HOURS} distinct emitter curves`);
-  const frames = shared(Float32Array, n * 6),
-    curves = shared(Float32Array, n * HOURS),
-    sky = shared(Uint8Array, n * LOBES * 6),
-    scatter = shared(Uint8Array, n * SCATTER_BYTES);
-  const hitNormals = shared(Float32Array, w.nrm.length),
-    reflectance = shared(Float32Array, w.triCount);
+  const n = nodes.length;
+  log(`${palette.values.length / HOURS} distinct emitter curves`);
+  const frames = sharedFloat32(n * 6),
+    curves = sharedFloat32(n * HOURS),
+    sky = sharedUint8(n * LOBES * 6),
+    scatter = sharedUint8(n * SCATTER_BYTES);
+  const hitNormals = sharedFloat32(w.nrm.length),
+    reflectance = sharedFloat32(w.triCount);
   hitNormals.set(w.nrm);
   for (let i = 0; i < w.triCount; i++) reflectance[i] = REFLECTANCE[w.surface[i]];
   const keys = new Uint32Array(n),
@@ -84,7 +92,7 @@ export async function sampleTransfer(
     normals = new Uint8Array(2 * n),
     surface = new Uint8Array(n),
     support = new Uint16Array(n),
-    traceSupport = supportTracer(w, transform);
+    traceSupport = supportTracer(w, transform, tree);
   for (const [i, p] of nodes.entries()) {
     frames.set([p.x, p.y, p.z, p.nx, p.ny, p.nz], 6 * i);
     keys[i] = p.key;
@@ -98,11 +106,11 @@ export async function sampleTransfer(
 
   const cache = {
     keys,
-    radiusSq: shared(Float32Array, n),
+    radiusSq: sharedFloat32(n),
     inverse: placement.invert().toArray(),
-    pilot: shared(Uint8Array, n),
-    sky: shared(Float32Array, n * SCATTER_BINS),
-    curves: shared(Float32Array, n * HOURS),
+    pilot: sharedUint8(n),
+    sky: sharedFloat32(n * SCATTER_BINS),
+    curves: sharedFloat32(n * HOURS),
   };
   const job = {
     kind: 'gather' as const,

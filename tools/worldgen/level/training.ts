@@ -12,9 +12,9 @@ import {
   COURSE,
   FIRING_LINE,
   LADDER,
-  START_HURDLE,
   RANGE_TARGETS,
   RETURN_FLIGHT,
+  START_HURDLE,
   TRAINING_STATION,
   TRAINING_TARGETS,
 } from './training-layout.ts';

@@ -1,4 +1,4 @@
-import { SkinnedMesh, type Material } from 'three';
+import { type Material, SkinnedMesh } from 'three';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
 import { mix, negateOnBackSide, normalWorldGeometry, positionWorld } from 'three/tsl';
 import { EnvironmentNode, MeshStandardNodeMaterial, Node, type Renderer } from 'three/webgpu';
@@ -32,12 +32,12 @@ class IndirectEnvironmentNode extends EnvironmentNode {
           ? transfer.local.sample(
               positionWorld,
               n,
-              context.iblIrradiance,
+              context.irradiance,
               this.view ? 'view' : undefined
             )
-          : transfer.sample(positionWorld, n, context.iblIrradiance)
+          : transfer.sample(positionWorld, n, context.irradiance)
       ).toVar();
-      context.iblIrradiance.assign(field.rgb);
+      context.irradiance.assign(field.rgb);
       const access = field.a,
         local = field.rgb.mul(1 / Math.PI);
       context.radiance.assign(mix(local, context.radiance, access));
@@ -47,13 +47,13 @@ class IndirectEnvironmentNode extends EnvironmentNode {
   }
 }
 interface LightingNodeContext {
-  iblIrradiance: Node<'vec3'>;
+  irradiance: Node<'vec3'>;
   radiance: Node<'vec3'>;
   lightingModel: { clearcoatRadiance?: Node<'vec3'> | null };
 }
 function isLightingContext(value: unknown): value is LightingNodeContext {
   if (!isRecord(value) || !isRecord(value.lightingModel)) return false;
-  for (const name of ['iblIrradiance', 'radiance']) {
+  for (const name of ['irradiance', 'radiance']) {
     const node = value[name];
     if (!(node instanceof Node)) return false;
   }

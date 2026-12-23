@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-import { DEFAULT_BINDINGS, type ActionId } from '../core/bindings.ts';
-import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts';
+import { type ActionId, DEFAULT_BINDINGS } from '../core/bindings.ts';
+import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
 import type { EngineEventMap, EngineEventName } from '../core/events.ts';
 import { hasOwn, isPlayerActor } from '../core/guards.ts';
 import { isInstancedMesh } from '../core/three-guards.ts';
@@ -48,8 +48,8 @@ type MarkProbe = {
   aim: {
     visual: {
       mesh: string;
-      palette: {} | null;
-      instanceGroup: {} | null;
+      palette: unknown;
+      instanceGroup: unknown;
       instanceIndex: number | null | undefined;
       distance: number | null;
       point: RecordedVector | null;
@@ -76,9 +76,9 @@ type MarkProbe = {
     groundFeet: number | null;
     groundHit: number | null;
     instances: {
-      group: {};
+      group: unknown;
       index: number;
-      palette: {} | null;
+      palette: unknown;
       distance: number | null;
       position: (number | null)[];
       bbox: { min: (number | null)[]; max: (number | null)[] };
@@ -109,7 +109,6 @@ type PlayerSample = {
   stance: 'stand' | 'crouch' | 'prone';
   grounded: boolean;
   sprinting: boolean;
-  tacticalSprint: boolean;
   sliding: boolean;
   mantling: boolean;
   health: number | null;
@@ -487,8 +486,7 @@ type TelemetryMeta = {
 };
 type HitchRecord = ReturnType<TelemetrySystem['_hitchRecord']>;
 type LongTaskRecord =
-  | ReturnType<TelemetrySystem['_loafRecord']>
-  | ReturnType<TelemetrySystem['_taskRecord']>;
+  ReturnType<TelemetrySystem['_loafRecord']> | ReturnType<TelemetrySystem['_taskRecord']>;
 interface RenderSnapshot {
   programs: number | null;
   nodeBuilders: number | null;
@@ -818,8 +816,8 @@ export class TelemetrySystem {
     dir: THREE.Vector3
   ): {
     mesh: string;
-    palette: {} | null;
-    instanceGroup: {} | null;
+    palette: unknown;
+    instanceGroup: unknown;
     instanceIndex: number | null | undefined;
     distance: number | null;
     point: RecordedVector | null;
@@ -929,9 +927,9 @@ export class TelemetrySystem {
     world: EngineSystems['world'] | null,
     ref: RecordedVector
   ): {
-    group: {};
+    group: unknown;
     index: number;
-    palette: {} | null;
+    palette: unknown;
     distance: number | null;
     position: (number | null)[];
     bbox: { min: (number | null)[]; max: (number | null)[] };
@@ -1272,7 +1270,6 @@ export class TelemetrySystem {
       stance: p.stance,
       grounded: p.grounded,
       sprinting: p.sprinting,
-      tacticalSprint: p.tacticalSprint,
       sliding: p.sliding,
       mantling: p.mantling,
       health: n3(hp.value),

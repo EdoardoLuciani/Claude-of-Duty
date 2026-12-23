@@ -1,34 +1,26 @@
 /** Camera presentation layers stance, cadence-locked bob, land/slide/mantle, sway and transients.
- * Sightline recoil stays in clamped player look; returning kick and fire vibration are cosmetic.
+ * Weapon recoil stays on the weapon rig; returning kick and fire vibration here are cosmetic.
  * Build position offsets in yaw space so looking up cannot turn vertical bob into forward motion.
  */
 
 import * as THREE from 'three';
 
 import type { EngineContext } from '../core/context.ts';
-import { DEG, Spring, clamp, clamp01, lerp } from '../core/math.ts';
+import { clamp, clamp01, DEG, lerp, Spring } from '../core/math.ts';
 import type { Health } from './health.ts';
 import type { Movement } from './movement.ts';
-import { RecoilAxis, approach, hashNoise } from './springs.ts';
+import { approach, hashNoise, RecoilAxis } from './springs.ts';
 import { CAMERA, MOVE } from './tuning.ts';
 
 type CameraContext = EngineContext;
 type MovementState = Movement;
 type HealthState = Pick<Health, 'fraction' | 'suppression'>;
-interface ViewKick {
-  pitch: number;
-  yaw: number;
-  roll: number;
-  punch: number;
-}
 
 export class CameraRig {
   ctx: CameraContext;
   dip: Spring;
   step: Spring;
   punch: Spring;
-  fireVibeDuration: number;
-  fireVibeAdsScale: number;
   baseFov: number;
   fov: number;
   // ---- smoothed stance -------------------------------------------------
@@ -61,8 +53,7 @@ export class CameraRig {
   // ---- slide -----------------------------------------------------------
   slideBlend: number = 0;
   slideSide: number = 1;
-  // ---- outputs (read by weapons for counter-motion) --------------------
-  viewKick: ViewKick = { pitch: 0, yaw: 0, roll: 0, punch: 0 };
+  // ---- outputs ---------------------------------------------------------
   bobOffset: THREE.Vector3 = new THREE.Vector3();
   offset: THREE.Vector3 = new THREE.Vector3();
   eyePosition: THREE.Vector3 = new THREE.Vector3();
@@ -79,11 +70,8 @@ export class CameraRig {
     // ---- springs ---------------------------------------------------------
     this.dip = new Spring(C.land.freq, C.land.damping, 0); // landing
     this.step = new Spring(C.step.freq, C.step.damping, 0); // footfall
-    // Sightline recoil lives in movement.pitch/yaw; only transients live here.
+    // Weapon recoil lives on the viewmodel rig; only transient punch lives here.
     this.punch = new Spring(C.recoil.punchFreq, C.recoil.punchDamping, 0);
-
-    this.fireVibeDuration = C.fireVibe.duration;
-    this.fireVibeAdsScale = C.fireVibe.adsScale;
 
     // ---- fov -------------------------------------------------------------
     this.baseFov = ctx.config.fov;
@@ -119,26 +107,14 @@ export class CameraRig {
     if (punch) this.punch.impulse(-punch * 14);
   }
 
-  /** Recoil can arrive after camera composition; publish its first sample now. */
-  applyRotationDelta(pitch: number, yaw: number, roll: number): void {
-    this.rotation.x = clamp(this.rotation.x + pitch, -CAMERA.pitchLimit, CAMERA.pitchLimit);
-    this.rotation.y += yaw;
-    this.rotation.z += roll;
-    this.ctx.camera.rotation.copy(this.rotation);
-    this.ctx.camera.updateMatrixWorld();
-  }
-
   addTrauma(a: number): void {
     this.trauma = clamp01(this.trauma + a);
   }
 
   /** Refresh envelope to 1. Overlapping shots do not stack; phase keeps running. */
-  addFireVibe(amplitude = 1, duration?: number, adsScale?: number): void {
+  addFireVibe(amplitude = 1): void {
     if (!(amplitude > 0)) return;
-    const F = CAMERA.fireVibe;
     this.fireVibeAmp = amplitude;
-    this.fireVibeDuration = duration !== undefined && duration > 0 ? duration : F.duration;
-    this.fireVibeAdsScale = adsScale ?? F.adsScale;
     this.fireVibe = 1;
   }
 
@@ -232,7 +208,7 @@ export class CameraRig {
     this.shakeTime += dt * S.freq;
     // Decay here so pause (dt = 0) freezes; not composed into this.rotation.
     if (this.fireVibe > 0 && dt > 0) {
-      this.fireVibe = Math.max(0, this.fireVibe - dt / Math.max(1e-4, this.fireVibeDuration));
+      this.fireVibe = Math.max(0, this.fireVibe - dt / Math.max(1e-4, C.fireVibe.duration));
     }
     this.fireVibeTime += dt * C.fireVibe.freq;
     let shakePitch = 0,
@@ -324,7 +300,6 @@ export class CameraRig {
     const F = C.fov;
     let moveTarget = 1;
     if (m.sliding) moveTarget = F.slide;
-    else if (m.tacticalSprint) moveTarget = F.tacSprint;
     else if (m.sprinting) moveTarget = F.sprint;
     else if (!m.grounded && m.velocity.y < -6) moveTarget = F.air;
     this.fovMove = approach(this.fovMove, moveTarget, F.moveTau, dt);
@@ -332,12 +307,6 @@ export class CameraRig {
     this.fovAds = approach(this.fovAds, lerp(1, adsFov, ads), F.adsTau, dt);
     this.baseFov = cfg.fov;
     this.fov = this.baseFov * this.fovMove * this.fovAds;
-
-    // ---- publish the kick channel for the viewmodel ----------------------
-    this.viewKick.pitch = this.kickPitch.value;
-    this.viewKick.yaw = this.kickYaw.value;
-    this.viewKick.roll = this.kickRoll.value;
-    this.viewKick.punch = this.punch.value;
   }
 
   _updateBob(dt: number, m: MovementState, ads: number): void {
@@ -381,7 +350,7 @@ export class CameraRig {
     const intensity = clamp01(this.ctx.config.firingShake);
     const e = this.fireVibe;
     if (e <= 1e-4 || intensity <= 1e-4) return;
-    let atten = lerp(1, this.fireVibeAdsScale, ads);
+    let atten = lerp(1, F.adsScale, ads);
     const fovScale = adsFovScale ?? this.ctx.config.adsFovScale;
     if (ads > 0 && fovScale < 0.5) {
       atten *= lerp(1, F.opticScale, ads * clamp01((0.62 - fovScale) / 0.37));

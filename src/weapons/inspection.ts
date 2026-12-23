@@ -4,10 +4,11 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { isGroup } from '../core/three-guards.ts';
 import type { AttachmentConfig } from './attachment-rules.ts';
 import {
+  type AttachmentAssets,
   mountAttachments,
   releaseAttachmentMounts,
   releaseClonedMounts,
-  type AttachmentAssets,
+  releaseInstance,
 } from './attachments.ts';
 import { createWeaponAnimation } from './authored-animation.ts';
 import type { WeaponEntry } from './runtime-types.ts';
@@ -42,14 +43,10 @@ export function createWeaponInspection(
   return {
     scene,
     dispose(): void {
-      scene.removeFromParent();
       releaseAttachmentMounts(mounted);
       // The authored animation owns its cloned skeletons (as it does in gameplay).
       animation.dispose();
-      scene.traverse((node): void => {
-        // Release renderer-side records, not the borrowed geometry/materials/maps.
-        node.dispose();
-      });
+      releaseInstance(scene);
     },
   };
 }

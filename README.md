@@ -35,8 +35,8 @@ streetlights, muzzle flashes and whatever you light yourself.
 
 ## Two ways to play
 
-**Survival.** You start with a rifle, a sidearm and no credits. Waves get bigger, the clock
-keeps running, and death ends the run. How long can you hold?
+**Survival.** You start with a P320 pistol, two grenades and no credits. Waves get bigger, the
+clock keeps running, and death ends the run. How long can you hold?
 
 **Training Grounds.** A firing range with unlimited credits. Try any build on marked lanes,
 run the parkour circuit, practise throws in the grenade bay, and call strikes on the range.
@@ -73,7 +73,7 @@ the engine fits together.
 
 ### Run it yourself
 
-Install the Bun version in [`package.json`](package.json), **Blender 5.3.0** and
+Install the Bun version in [`package.json`](package.json), **Blender 5.3.1** and
 [**gltfpack 1.3 with BasisU support**](build/README.md). The first build generates assets
 and can take several minutes.
 

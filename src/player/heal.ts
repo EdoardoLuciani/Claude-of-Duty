@@ -47,7 +47,6 @@ interface HealPlayer {
   controlEnabled: boolean;
   ctx: HealContext;
   sprinting?: boolean;
-  tacticalSprint?: boolean;
   sliding?: boolean;
   mantling?: boolean;
   airborne?: boolean;
@@ -192,14 +191,7 @@ export class HealController {
 
   _motionCancel(): boolean {
     const p = this.player;
-    return !!(
-      p.sprinting ||
-      p.tacticalSprint ||
-      p.sliding ||
-      p.mantling ||
-      p.airborne ||
-      p.movement?.jumped
-    );
+    return !!(p.sprinting || p.sliding || p.mantling || p.airborne || p.movement?.jumped);
   }
 
   /** Combat/pause requests on this frame — player.update runs before weapons/ui. */
@@ -215,7 +207,6 @@ export class HealController {
       input.actionPressed?.('inspect') ||
       input.actionPressed?.('slot1') ||
       input.actionPressed?.('slot2') ||
-      input.actionPressed?.('cycleWeapon') ||
       input.wheel
     );
   }

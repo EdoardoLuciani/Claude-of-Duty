@@ -1,4 +1,4 @@
-import { Fn, If, float, rtt, screenUV, textureSize, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { float, Fn, If, rtt, screenUV, textureSize, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { Node, RTTNode, UniformNode } from 'three/webgpu';
 
 import { DEG } from '../core/math.ts';

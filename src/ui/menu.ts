@@ -3,7 +3,7 @@ import { damp } from '../core/math.ts';
 import { savePreference } from '../core/preferences.ts';
 import { SettingsMenu } from './settings.ts';
 import type { VolumeControl } from './settings.ts';
-import { el, setStyle, ease } from './util.ts';
+import { ease, el, setStyle } from './util.ts';
 
 type MenuContext = Pick<EngineContext, 'config' | 'events' | 'camera' | 'time' | 'input' | 'peek'>;
 

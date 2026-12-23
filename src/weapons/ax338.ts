@@ -1,4 +1,4 @@
-import { sampleAuthoredFire, MAGAZINE_ALIASES } from './authored-actions.ts';
+import { MAGAZINE_ALIASES, sampleAuthoredFire } from './authored-actions.ts';
 import { createAuthoredRig } from './authored-rig.ts';
 import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
 import handReference from './authored/ax338/hand-reference.json' with { type: 'json' };
@@ -16,7 +16,6 @@ export const AX338: AuthoredWeaponSpec<'sniper'> = {
   ejectDir: [0.88, 0.4, 0.22],
   shell: { caseLen: 0.0697, rimR: 0.0074 },
   magSize: { len: manifest.dimensions.magazineHeight },
-  reactiveFire: true,
 };
 
 export function createAX338Animation(model: AuthoredWeapon<'sniper'>): WeaponAnimation {

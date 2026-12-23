@@ -9,13 +9,13 @@ import * as THREE from 'three';
  */
 import type { Agent } from '../../src/ai/agent.ts';
 import { STATE } from '../../src/ai/agent.ts';
-import { AttachmentQueries, NAV_PENDING, NAV_CANCELLED } from '../../src/ai/attachment-queries.ts';
+import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from '../../src/ai/attachment-queries.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import type { SurfaceNav } from '../../src/ai/nav.ts';
 import type { PathResult } from '../../src/ai/path-result.ts';
 import { Squad } from '../../src/ai/squad.ts';
 import { makeAgent, makeAi, makeRng } from '../lib/agent-fixture.ts';
-import { brainPhysics, brainAnimator } from '../lib/ai-brain-fixture.ts';
+import { brainAnimator, brainPhysics } from '../lib/ai-brain-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 import { testNav } from '../lib/test-nav.ts';
 

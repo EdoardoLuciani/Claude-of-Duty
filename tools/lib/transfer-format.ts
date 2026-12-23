@@ -9,16 +9,16 @@ import {
   TILES,
 } from '../../src/core/sky-transfer-bounce.ts';
 import {
-  readTransfer,
   HEADER,
-  VERSION,
+  readTransfer,
   type TransferField,
+  VERSION,
 } from '../../src/core/sky-transfer-format.ts';
 import {
   CLIPPED,
-  LOBES,
   coneWeight,
   HOURS,
+  LOBES,
   SCATTER_BYTES,
 } from '../../src/core/sky-transfer-grid.ts';
 import { SURFACE_NAMES } from '../../src/physics/surfaces.ts';

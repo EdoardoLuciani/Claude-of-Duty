@@ -1,5 +1,5 @@
 import { HOURS } from '../../src/core/sky-transfer-grid.ts';
-import { shared } from './transfer-shared.ts';
+import { sharedFloat16, sharedInt32 } from './transfer-shared.ts';
 
 export interface EmitterCurves {
   index: Int32Array;
@@ -11,7 +11,7 @@ export interface EmitterCurves {
 export function emitterCurves(radiance: Float16Array): EmitterCurves {
   const words = new Uint32Array(radiance.buffer, radiance.byteOffset, radiance.byteLength / 4),
     stride = HOURS / 2;
-  const index = shared(Int32Array, radiance.length / HOURS).fill(-1);
+  const index = sharedInt32(radiance.length / HOURS).fill(-1);
   const originals: number[] = [],
     links: number[] = [],
     buckets = new Map<number, number>();
@@ -42,7 +42,7 @@ export function emitterCurves(radiance: Float16Array): EmitterCurves {
     }
     index[i] = id;
   }
-  const values = shared(Float16Array, originals.length * HOURS);
+  const values = sharedFloat16(originals.length * HOURS);
   for (const [i, source] of originals.entries())
     values.set(radiance.subarray(source * HOURS, (source + 1) * HOURS), i * HOURS);
   return { index, values };

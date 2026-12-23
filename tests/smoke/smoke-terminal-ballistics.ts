@@ -9,7 +9,7 @@ import type { Animator } from '../../src/ai/animator.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import { AudioSystem } from '../../src/audio/index.ts';
 import type { EngineContext } from '../../src/core/context.ts';
-import type { EngineEventMap, BulletSegmentEvent } from '../../src/core/events.ts';
+import type { BulletSegmentEvent, EngineEventMap } from '../../src/core/events.ts';
 import { applyDefinedPatch } from '../../src/core/patch.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
@@ -114,7 +114,6 @@ function round(opts: Partial<RoundOptions> = {}): RoundOptions {
     maxRange: 20,
     damage: 40,
     penetration: 0.9,
-    dropoff: 1,
     ...opts,
   };
 }
@@ -128,7 +127,6 @@ function fire(
     damage: 40,
     penetration: 0.9,
     maxDist: 20,
-    dropoff: 1,
     ...opts,
   });
 }
@@ -418,11 +416,12 @@ for (const dynamic of [false, true]) {
     throw new Error('damage must not depend on player position');
   };
   ai._wireEvents(ai.ctx);
-  const shot = fire(f, { maxRange: 10, dropoff: 0.5 });
+  const shot = fire(f, { speed: 100, dragK: 0.015 });
   assert.equal(f.damage.length, 1);
   assert.equal(f.damage[0].part, 'head');
   assert.equal(applied, shot.impacts[0].damage * 3);
-  assert.ok(applied < 120 && applied > 100);
+  // Drag and the torso the round crosses first leave about 84; a repeat would take ~8 more.
+  assert.ok(applied < 90 && applied > 80);
   for (const off of ai._off) off();
 }
 
@@ -454,7 +453,7 @@ for (const obstruction of ['concrete', 'wood', 'range', 'axial-range', 'body', '
       'damage names the actual selected contact'
     );
     assert.ok(
-      f.damage[0].amount < 160 && f.damage[0].amount > 100,
+      f.damage[0].amount < 160 && f.damage[0].amount > 75,
       'energy spent before the head is retained'
     );
   } else {
@@ -466,6 +465,28 @@ for (const obstruction of ['concrete', 'wood', 'range', 'axial-range', 'body', '
     assert.ok(f.damage[0].point.x < 2);
   }
   assert.equal(shot.impacts.filter((i): boolean => !i.exit && !!i.actor).length, 1);
+}
+
+// Splitting a wall into two back-to-back layers of the same total thickness must match a
+// single wall (composable 1 - fraction velocity loss).
+{
+  const single = fixture();
+  wall(single, 'wood', 0.08, 3);
+  actor(single, 6);
+  fire(single, { damage: 54, penetration: 1, dragK: 0 });
+  const split = fixture();
+  wall(split, 'wood', 0.02, 2.5);
+  wall(split, 'wood', 0.06, 3.5);
+  actor(split, 6);
+  fire(split, { damage: 54, penetration: 1, dragK: 0 });
+  assert.equal(single.damage.length, 1);
+  assert.equal(split.damage.length, 1);
+  assert.ok(
+    Math.abs(single.damage[0].amount - split.damage[0].amount) < 1e-9,
+    `split walls must match single wall (${single.damage[0].amount} vs ${split.damage[0].amount})`
+  );
+  single.phys.dispose();
+  split.phys.dispose();
 }
 
 // Timed actor contact must retain the highest region on the reached trajectory.
@@ -706,7 +727,7 @@ for (const cleanup of ['clear', 'recycle', 'expiry']) {
   const shooter = new PlayerSystem();
   actor(f, 0, { layer: f.phys.LAYER.PLAYER, radius: 0.3, owner: shooter });
   const sim = new ProjectileSim(projectileContext(f, true));
-  sim.spawn(round({ dropoff: 0.5, shooter }));
+  sim.spawn(round({ shooter }));
   for (let i = 0; i < 120 && sim.live.length; i++) sim.fixedUpdate(1 / 120);
   assert.equal(f.damage.length, 1);
   assert.equal(f.damage[0].target, target.owner);
@@ -727,7 +748,7 @@ function timedFlight(
   if (covered) wall(f, 'wood', 0.02);
   actor(f, 100, { radius: 0.3 });
   const sim = new ProjectileSim(projectileContext(f, false));
-  const p = sim.spawn(round({ speed: 800, dragK, maxRange: 200, dropoff: 0.5 }));
+  const p = sim.spawn(round({ speed: 800, dragK, maxRange: 200 }));
   assert(p);
   let step = 0;
   while (!f.damage.length && step < 120) {
@@ -747,7 +768,7 @@ function timedFlight(
 {
   const clear = timedFlight(false),
     covered = timedFlight(true),
-    dragged = timedFlight(true, 2);
+    dragged = timedFlight(true, 0.005);
   assert.equal(clear.step, 15);
   assert.ok(covered.step >= clear.step, 'wood must not advance damage from tick 15 to tick 1');
   assert.ok(
@@ -757,6 +778,7 @@ function timedFlight(
   assert.ok(covered.hit.amount < clear.hit.amount, 'penetration energy loss survives continuation');
   assert.ok(dragged.step > covered.step, 'drag continues after the sheet');
   assert.ok(dragged.hit.point.y < covered.hit.point.y, 'longer flight drops farther');
+  assert.ok(dragged.hit.amount < covered.hit.amount, 'drag velocity loss reduces impact damage');
 }
 
 // Continuation preserves scatter, per-round actor deduplication and provenance.

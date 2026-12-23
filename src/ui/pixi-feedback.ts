@@ -1,4 +1,4 @@
-import { Container, Graphics, type BitmapText } from 'pixi.js';
+import { type BitmapText, Container, Graphics } from 'pixi.js';
 
 import { clamp01 } from '../core/math.ts';
 import type { ScoreBar } from './compass.ts';
@@ -6,14 +6,14 @@ import { KILLFEED_CAPACITY } from './killfeed.ts';
 import type { Killfeed } from './killfeed.ts';
 import type { MarketCountdown } from './market.ts';
 import {
+  fitHudText,
   HUD_ACCENT,
   HUD_TYPE,
   hudText,
-  fitHudText,
-  writeHudText,
   poseHudNode,
+  writeHudText,
 } from './pixi-type.ts';
-import type { Prompt, Banner } from './prompts.ts';
+import type { Banner, Prompt } from './prompts.ts';
 
 export interface FeedbackModels {
   prompt: Prompt;

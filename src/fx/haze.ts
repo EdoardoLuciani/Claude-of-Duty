@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { Fn, clamp, screenUV, uniform, uniformTexture, vec2, vec4 } from 'three/tsl';
-import type { Node, Renderer } from 'three/webgpu';
-import type { JoinNode } from 'three/webgpu';
+import { clamp, Fn, screenUV, uniform, uniformTexture, vec2, vec4 } from 'three/tsl';
+import type { JoinNode, Node, Renderer, TextureNode } from 'three/webgpu';
 
 import { P } from './atlas.ts';
 import { ParticleLayer, resetSpawn, setSpawnPosition } from './particles.ts';
@@ -17,19 +16,6 @@ interface HazeOptions {
   atlas: THREE.Texture;
   cols: number;
 }
-interface ColorTextureNode extends Node<'vec4'> {
-  isTextureNode: true;
-  sample(uv: Node<'vec2'>): Node<'vec4'>;
-}
-
-function isColorTextureNode(node: Node<'vec4'>): node is ColorTextureNode {
-  return (
-    'isTextureNode' in node &&
-    node.isTextureNode === true &&
-    'sample' in node &&
-    typeof node.sample === 'function'
-  );
-}
 export class HazeSystem {
   scene: THREE.Scene = new THREE.Scene();
   declare layer: InstanceType<typeof ParticleLayer>;
@@ -40,8 +26,6 @@ export class HazeSystem {
 
   rt: THREE.RenderTarget | null = null;
   size: THREE.Vector2 = new THREE.Vector2(1, 1);
-  _warp: Node<'vec4'> | null = null;
-  _warpColor: ColorTextureNode | null = null;
 
   constructor(o: HazeOptions) {
     this.scene.matrixAutoUpdate = false;
@@ -172,16 +156,12 @@ export class HazeSystem {
     }
   }
 
-  /** Warp a resolved colour texture; cache at pipeline assembly, not per frame. */
-  warpNode(colorSource: Node<'vec4'> | THREE.Texture): Node<'vec4'> {
-    const colorNode =
-      colorSource instanceof THREE.Texture ? uniformTexture(colorSource) : colorSource;
-    if (!isColorTextureNode(colorNode)) throw new Error('[fx] haze warp requires a texture node');
-    if (this._warp && this._warpColor === colorNode) return this._warp;
+  /** Warp a resolved colour texture; build once at pipeline assembly, not per frame. */
+  warpNode(colorNode: TextureNode): Node<'vec4'> {
     const distort = this.distortTexNode;
     const strength = this.uStrength;
     const active = this.uActive;
-    this._warp = Fn((): JoinNode<'vec4'> => {
+    return Fn((): JoinNode<'vec4'> => {
       // Particle offsets are camera-space (Y up); native texture UVs point down.
       const raw = distort.sample(screenUV).xy.mul(vec2(1, -1)).mul(strength.x).mul(active);
       const d = clamp(raw, vec2(-0.03), vec2(0.03));
@@ -191,8 +171,6 @@ export class HazeSystem {
       const b = colorNode.sample(screenUV.add(d.mul(0.92))).b;
       return vec4(r, c.g, b, c.a);
     })();
-    this._warpColor = colorNode;
-    return this._warp;
   }
 
   dispose(): void {

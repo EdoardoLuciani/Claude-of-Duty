@@ -14,7 +14,7 @@ import { RadioSystem } from '../../src/radio/index.ts';
 import type { UiSystem } from '../../src/ui/index.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { audioFixture } from '../lib/audio-banks.ts';
-import { fixtureEntries, fixtureBuffer, FixtureAudioBuffer } from '../lib/audio-fixture.ts';
+import { FixtureAudioBuffer, fixtureBuffer, fixtureEntries } from '../lib/audio-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 const { actx, sources } = audioFixture();

@@ -8,8 +8,8 @@ import type {
   AttachmentOracle,
   ClientMessage,
   LadderQuery,
-  QueuedQuery,
   QueryCosts,
+  QueuedQuery,
   WorkerMessage,
 } from './attachment-types.ts';
 

@@ -6,9 +6,9 @@ import { WeaponSampleBank } from '../../src/audio/samples.ts';
 import reports from '../../src/audio/samples/weapon-reports-provenance.json' with { type: 'json' };
 import { AUDIO_BANKS } from '../lib/audio-banks.ts';
 import {
-  fixtureBuffer,
-  FixtureAudioBuffer,
   createAudioContext,
+  FixtureAudioBuffer,
+  fixtureBuffer,
   fixtureEntries,
 } from '../lib/audio-fixture.ts';
 

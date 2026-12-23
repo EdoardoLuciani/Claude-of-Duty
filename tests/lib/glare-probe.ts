@@ -1,5 +1,5 @@
 import { float, screenCoordinate, select, uniform, vec2, vec4 } from 'three/tsl';
-import { DoubleSide, FloatType, RenderPipeline, RenderTarget, type Renderer } from 'three/webgpu';
+import { DoubleSide, FloatType, type Renderer, RenderPipeline, RenderTarget } from 'three/webgpu';
 
 import { createGlare } from '../../src/render/glare-webgpu.ts';
 import { measureCloth, measureFog } from './lighting-probe.ts';

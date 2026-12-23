@@ -2,9 +2,9 @@ import * as THREE from 'three';
 
 import type {
   ModelVec3,
-  WorldManifest,
-  WorldLadder,
   WorldIntelMarker,
+  WorldLadder,
+  WorldManifest,
 } from '../../src/core/model-metadata.ts';
 import type { Assembler } from './builder.ts';
 import type { BuildingInfo } from './buildings.ts';

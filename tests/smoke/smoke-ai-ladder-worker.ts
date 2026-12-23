@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 
 import { Vector3 } from 'three';
 
-import { AttachmentQueries, NAV_PENDING, NAV_CANCELLED } from '../../src/ai/attachment-queries.ts';
+import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from '../../src/ai/attachment-queries.ts';
 import type { LadderQuery } from '../../src/ai/attachment-types.ts';
 import { queryIdentity } from '../../src/ai/attachment-types.ts';
 import { canStand, checkAttachment } from '../../src/ai/attachment.ts';
@@ -20,7 +20,7 @@ import {
 } from '../lib/ai-movement-fixture.ts';
 import { NativeWorker } from '../lib/attachment-worker-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
-import { ladderProfiles, ladderCursor as zero, reverseCursor } from '../lib/ladder-fixture.ts';
+import { ladderCursor as zero, ladderProfiles, reverseCursor } from '../lib/ladder-fixture.ts';
 import { loadMap } from '../lib/nav240/fixtures.ts';
 
 type LadderQueryInput = Omit<LadderQuery, 'descriptor' | 'foot'> & {

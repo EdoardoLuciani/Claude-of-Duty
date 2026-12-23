@@ -8,9 +8,9 @@ import * as THREE from 'three';
 
 import type { EventWeapon } from '../core/events.ts';
 import type { PhysicsSystem } from './index.ts';
-import { rayCapsule, rayCapsuleFar, rayObbFar, makeHitRecord } from './math.ts';
+import { makeHitRecord, rayCapsule, rayCapsuleFar, rayObbFar } from './math.ts';
 import type { SurfaceName } from './surfaces.ts';
-import { SURFACE_PROPS, surfaceName, MASK } from './surfaces.ts';
+import { MASK, SURFACE_PROPS, surfaceName } from './surfaces.ts';
 
 export const MAX_BULLET_LAYERS = 6;
 const EPS = 0.0001;
@@ -44,6 +44,7 @@ interface TraceSegment {
 interface FlightContinuation {
   position: THREE.Vector3;
   dir: THREE.Vector3;
+  speed: number;
   travelled: number;
   damage: number;
   penetration: number;
@@ -77,8 +78,7 @@ interface ShotOptions {
   tracer?: boolean;
   maxDist?: number;
   travelled?: number;
-  maxRange?: number;
-  dropoff?: number;
+  dragK?: number;
   damage?: number;
   penetration?: number;
   rng?: { gauss(): number } | null;
@@ -122,6 +122,7 @@ export class Ballistics {
   _continuation: FlightContinuation = {
     position: new THREE.Vector3(),
     dir: new THREE.Vector3(),
+    speed: 0,
     travelled: 0,
     damage: 0,
     penetration: 0,
@@ -224,8 +225,8 @@ export class Ballistics {
     dz /= length;
     let remaining = o.maxDist ?? 400;
     let travelled = o.travelled ?? 0;
-    const maxRange = o.maxRange ?? o.maxDist ?? 400;
-    const dropoff = o.dropoff ?? 0.55;
+    const dragK = o.dragK ?? 0;
+    let speed = result.speed;
     let damage = o.damage ?? 34;
     let power = o.penetration ?? 1;
     const rng = o.rng ?? this.rng;
@@ -251,7 +252,17 @@ export class Ballistics {
       segment.to.copy(hit.point);
       segment.impact = hit.hit ? impacts.length : -1;
       segments.push(segment);
-      this._recordPath(segment.from, segment.to, travelled, damage, damage);
+      const segStartDamage = damage;
+      const segDist = hit.hit ? hit.distance : remaining;
+      if (dragK > 0 && speed > 0) {
+        // Quadratic drag (dv/ds = -dragK * v) gives exact exponential decay over distance.
+        const decay = Math.exp(-dragK * segDist);
+        speed *= decay;
+        // Kinetic energy scales as v^2, penetration as v.
+        damage *= decay * decay;
+        power *= decay;
+      }
+      this._recordPath(segment.from, segment.to, travelled, segStartDamage, damage);
       result.end.copy(hit.point);
       if (!hit.hit) {
         result.stopReason = 'range';
@@ -260,10 +271,8 @@ export class Ballistics {
 
       travelled += hit.distance;
       remaining -= hit.distance;
-      const range = Math.min(1, travelled / maxRange);
-      const rangeMul = 1 - (1 - dropoff) * range * range;
       const props = SURFACE_PROPS[hit.ballisticSurfaceIndex] ?? SURFACE_PROPS[0];
-      this._push(hit.point, hit.normal, dx, dy, dz, false, damage * rangeMul, travelled, hit);
+      this._push(hit.point, hit.normal, dx, dy, dz, false, damage, travelled, hit);
       if (hit.actor) this._hitActors.push(hit.actor);
 
       const budget = props.penDepth * power;
@@ -305,14 +314,17 @@ export class Ballistics {
       const fraction = thick.distance / budget;
       const entryDamage = damage,
         entryDistance = travelled;
-      damage *= Math.max(0.05, 1 - props.energyLoss * fraction);
-      power *= Math.max(0, 1 - fraction);
+      // Penetration scales with speed, so using `fraction` of the depth budget costs that share
+      // of the speed, and layers add up to one wall of their total depth; kinetic energy (v^2)
+      // and penetration (v) follow.
+      const speedRatio = 1 - fraction;
+      speed *= speedRatio;
+      damage *= speedRatio * speedRatio;
+      power *= speedRatio;
       travelled += thick.distance;
       remaining -= thick.distance;
-      const exitRange = Math.min(1, travelled / maxRange);
-      const exitDamage = damage * (1 - (1 - dropoff) * exitRange * exitRange);
       this._recordPath(hit.point, thick.point, entryDistance, entryDamage, damage);
-      this._push(thick.point, thick.normal, dx, dy, dz, true, exitDamage, travelled, hit);
+      this._push(thick.point, thick.normal, dx, dy, dz, true, damage, travelled, hit);
       result.end.copy(thick.point);
       if (power < 0.02 || damage < 1) {
         result.stopReason = 'exhausted';
@@ -360,6 +372,7 @@ export class Ballistics {
         const next = this._continuation;
         next.position.set(ox, oy, oz);
         next.dir.set(dx, dy, dz);
+        next.speed = speed;
         next.travelled = travelled;
         next.damage = damage;
         next.penetration = power;
@@ -369,7 +382,7 @@ export class Ballistics {
       }
     }
 
-    this._selectActorRegions(maxRange, dropoff);
+    this._selectActorRegions();
     if (o.emit !== false) this.publish(result, o);
     return result;
   }
@@ -431,19 +444,14 @@ export class Ballistics {
 
   /** Actor deduplication must not look through a stop or past a deflection.
    * Include only free flight and interiors with an authorized, reached exit. */
-  _selectActorRegions(maxRange: number, dropoff: number): void {
+  _selectActorRegions(): void {
     for (const hit of this.result.impacts) {
-      if (hit.actor && !hit.exit) this.selectActorRegion(hit, maxRange, dropoff);
+      if (hit.actor && !hit.exit) this.selectActorRegion(hit);
     }
   }
 
   /** Promote a retained actor contact only along actual reached paths. */
-  selectActorRegion(
-    hit: ActorRegionImpact,
-    maxRange: number,
-    dropoff: number,
-    path?: ResolvedPath
-  ): void {
+  selectActorRegion(hit: ActorRegionImpact, path?: ResolvedPath): void {
     let scale = hit.collider?.damageScale ?? 1;
     for (const c of this.phys.colliders) {
       if (!c.enabled || c.owner !== hit.actor || c.shape === 'box' || c.damageScale <= scale)
@@ -494,10 +502,7 @@ export class Ballistics {
           .normalize();
         if (hit.normal.lengthSq() < EPS) hit.normal.copy(hit.incident).negate();
         hit.distance = p.distance + t;
-        const range = Math.min(1, hit.distance / maxRange);
-        hit.damage =
-          (p.damage + ((p.endDamage - p.damage) * t) / length) *
-          (1 - (1 - dropoff) * range * range);
+        hit.damage = p.damage + ((p.endDamage - p.damage) * t) / length;
         hit.amount = hit.damage * scale;
         hit.part = c.part;
         hit.collider = c;

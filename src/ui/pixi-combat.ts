@@ -1,11 +1,11 @@
-import { Container, Graphics, type BitmapText } from 'pixi.js';
+import { type BitmapText, Container, Graphics } from 'pixi.js';
 
 import type { AmmoPanel } from './ammo.ts';
 import type { Compass } from './compass.ts';
-import { SEG, SEG_ARC, SEG_STEP, R_MAIN } from './damage.ts';
+import { R_MAIN, SEG, SEG_ARC, SEG_STEP } from './damage.ts';
 import type { DamageArcs } from './damage.ts';
 import { KINDS, R_IN, R_OUT } from './hitmarkers.ts';
-import type { Hitmarkers, HitmarkerKind } from './hitmarkers.ts';
+import type { HitmarkerKind, Hitmarkers } from './hitmarkers.ts';
 import { accessoryIcon } from './pixi-accessory-icons.ts';
 import { HUD_ACCENT, HUD_TYPE, hudText, poseHudNode, writeHudText } from './pixi-type.ts';
 

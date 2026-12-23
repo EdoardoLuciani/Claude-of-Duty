@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {
   BufferGeometry,
   Frustum,
-  MeshBasicMaterial,
-  SkinnedMesh,
   Matrix4,
+  MeshBasicMaterial,
   PerspectiveCamera,
+  SkinnedMesh,
   Sphere,
   Vector3,
 } from 'three';

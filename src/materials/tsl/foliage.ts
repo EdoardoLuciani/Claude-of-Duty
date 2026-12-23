@@ -1,9 +1,9 @@
 import {
-  Fn,
   abs,
   atan,
   clamp,
   float,
+  Fn,
   fract,
   length,
   max,
@@ -13,8 +13,7 @@ import {
   smoothstep,
   vec2,
 } from 'three/tsl';
-import type { Node } from 'three/webgpu';
-import type { StructNode } from 'three/webgpu';
+import type { Node, StructNode } from 'three/webgpu';
 
 import { authoredColor } from '../color-tsl.ts';
 import { fbm01, fbm3 } from '../noise-tsl.ts';

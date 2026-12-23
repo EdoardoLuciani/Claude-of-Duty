@@ -28,8 +28,6 @@ export interface AuthoredWeaponSpec<Id extends WeaponId> {
   magSize: { len: number };
   /** Rebase a +X-forward source onto this runtime origin. */
   origin?: readonly number[];
-  /** Recoil, not an authored clip, moves the weapon on each shot. */
-  reactiveFire?: true;
   /** Shell FX class when it differs from the weapon class. */
   fxClass?: string;
   finishes?: (source: THREE.Material, material: MeshPhysicalNodeMaterial) => void;
@@ -52,7 +50,6 @@ export interface AuthoredWeapon<Id extends WeaponId> extends WeaponSceneMaterial
   shell: { caseLen: number; rimR: number };
   magSize: { len: number };
   handPoses: { left: HandPoseData; right: HandPoseData };
-  reactiveFire: boolean;
   fxClass: string | null;
 }
 
@@ -82,7 +79,6 @@ export function makeAuthoredWeapon<Id extends WeaponId>(
     shell: spec.shell,
     magSize: spec.magSize,
     handPoses: { left: spec.hands.sides.left.grip, right: spec.hands.sides.right.grip },
-    reactiveFire: spec.reactiveFire ?? false,
     fxClass: spec.fxClass ?? null,
     ...converted,
   };

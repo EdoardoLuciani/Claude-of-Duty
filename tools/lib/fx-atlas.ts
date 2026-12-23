@@ -1,9 +1,9 @@
 import type { DataTexture } from 'three';
 
-import { TAU, clamp01, smoothstep } from '../../src/core/math.ts';
+import { clamp01, smoothstep, TAU } from '../../src/core/math.ts';
 import type { Rng } from '../../src/core/rng.ts';
 import { makeTexture } from '../../src/fx/atlas.ts';
-import { Noise, encodeSrgb } from '../../src/fx/noise.ts';
+import { encodeSrgb, Noise } from '../../src/fx/noise.ts';
 
 /** Offline particle/decal atlas authoring; never imported by runtime systems. */
 const ATLAS_COLS = 4;

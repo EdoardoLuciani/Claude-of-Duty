@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { STATE, type Agent } from '../../src/ai/agent.ts';
+import { type Agent, STATE } from '../../src/ai/agent.ts';
 import { Animator } from '../../src/ai/animator.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';

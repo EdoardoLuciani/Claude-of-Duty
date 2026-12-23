@@ -8,8 +8,8 @@ import { ModelSystem } from '../../src/core/models.ts';
 import { PLAYABLE_MAPS } from '../../src/core/playable-maps.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
-import { LedgeProbe, LEDGE_VAULT, LEDGE_NONE } from '../../src/player/mantle.ts';
-import { WEAPON_DEFS } from '../../src/weapons/defs.ts';
+import { LEDGE_NONE, LEDGE_VAULT, LedgeProbe } from '../../src/player/mantle.ts';
+import { BASE_ATTACHMENTS, buildDef } from '../../src/weapons/attachment-rules.ts';
 import { WorldSystem } from '../../src/world/index.ts';
 import { WorldQueries } from '../../src/world/queries.ts';
 import { RETURN_FLIGHT } from '../../tools/worldgen/level/training-layout.ts';
@@ -151,7 +151,7 @@ for (const target of targets.filter((t): boolean => !!t.label)) {
 }
 const near = targets[0];
 assert(!queries.rangeTargetAt(near, { x: 0, y: 0, z: -1 }), 'back faces do not retain marks');
-const rifle = WEAPON_DEFS.rifle;
+const rifle = buildDef('rifle', BASE_ATTACHMENTS);
 for (const [offset, impacts] of [
   [0, ['plaster:entry', 'plaster:exit', 'metal:entry']],
   [near.width / 2 + 0.04, ['metal:entry']],

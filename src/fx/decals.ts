@@ -121,7 +121,6 @@ export class DecalSystem {
       envMapIntensity: 0.85,
       normalScale: new THREE.Vector2(1.35, 1.35),
       alphaTest: 0.004,
-      dithering: true,
     });
     mat.name = 'fx-decals';
     mat.opacityNode = fade;
@@ -208,7 +207,7 @@ export class DecalSystem {
       uz = 0;
     }
     // tangent = normalize(up - n * dot(n,up)) then rolled about n
-    let d = ux * nx + uy * ny + uz * nzz;
+    const d = ux * nx + uy * ny + uz * nzz;
     let tx = ux - nx * d;
     let ty = uy - ny * d;
     let tz = uz - nzz * d;

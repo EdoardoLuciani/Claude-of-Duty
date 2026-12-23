@@ -47,7 +47,7 @@ interface SoldierProduct {
   meta: SoldierMetadata;
 }
 const NAMES = Object.keys(VARIANTS);
-export const BLENDER_VERSION = '5.3.0';
+export const BLENDER_VERSION = '5.3.1';
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 // Git may check text out with CRLF; unchanged source/JSON must not require Blender.
 export const canonicalText = (bytes: Buffer): Buffer =>

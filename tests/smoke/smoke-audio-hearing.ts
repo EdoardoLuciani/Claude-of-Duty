@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {
   createAudioContext,
   FixtureAudioParam,
-  FixtureGainNode,
   FixtureBiquad,
+  FixtureGainNode,
   fixtureMixer,
 } from '../lib/audio-fixture.ts';
 

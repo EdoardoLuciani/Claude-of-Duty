@@ -1,13 +1,14 @@
 import type { Material } from 'three';
-import { materialColor } from 'three/tsl';
+import { materialColor, materialOpacity } from 'three/tsl';
 import {
-  CustomBlending,
-  SrcAlphaFactor,
-  OneFactor,
-  ZeroFactor,
   Color,
+  CustomBlending,
   DoubleSide,
   MeshBasicNodeMaterial,
+  type Node,
+  OneFactor,
+  SrcAlphaFactor,
+  ZeroFactor,
 } from 'three/webgpu';
 
 import { displayReferred } from '../render/pre-gain.ts';
@@ -22,9 +23,10 @@ export class ReticleMaterials {
     return material;
   }
 
-  /** Additive illuminated reticle at a fixed on-screen level, whatever the camera gain. */
-  reticle(color = 0xff2a12, intensity = 6.5): Material {
-    const key = `reticle:${color}:${intensity}`;
+  /** Additive illuminated reticle at a fixed on-screen level, whatever the camera gain;
+   * `coverage` (0..1 per fragment) masks it, e.g. to the optic's clear window. */
+  reticle(color: number, intensity: number, coverage: Node<'float'>): Material {
+    const key = `reticle:${color}:${intensity}:${coverage.id}`;
     const cached = this.cache.get(key);
     if (cached) return cached;
     const material = new MeshBasicNodeMaterial({
@@ -42,6 +44,7 @@ export class ReticleMaterials {
       toneMapped: true,
     });
     material.colorNode = materialColor.mul(displayReferred);
+    material.opacityNode = materialOpacity.mul(coverage);
     return this.own(key, material);
   }
 

@@ -1,7 +1,7 @@
 type Stone = [prototype: 'rock_a' | 'rock_b', x: number, z: number, yaw: number, scale: number];
 
 /** Stones along road, pavement and alley seams, in level space. */
-// oxfmt-ignore
+// prettier-ignore
 export const GROUND_STONES: Stone[] = [
   ['rock_b', -4.756, -55.372, 1.91, 0.663],
   ['rock_b', -4.043, -55.437, 4.745, 0.966],

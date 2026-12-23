@@ -1,6 +1,6 @@
 /** Input closure and hash for Blender asset steps; `tools/build-assets.ts` keys its cache on these. */
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 
 import { canonicalText } from '../blender/soldiers/export.ts';

@@ -4,12 +4,14 @@ import assert from 'node:assert/strict';
 import { BASE_ATTACHMENTS } from '../../src/weapons/attachment-rules.ts';
 import { WEAPON_IDS } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
-import type { WeaponModelRecord, WeaponEntry } from '../../src/weapons/runtime-types.ts';
+import type { WeaponEntry, WeaponModelRecord } from '../../src/weapons/runtime-types.ts';
 import type { Viewmodel } from '../../src/weapons/viewmodel.ts';
 import { fixture } from '../lib/fixture.ts';
 
 function makeWp(): WeaponSystem {
   const wp = new WeaponSystem();
+  wp.owned = new Set(['rifle', 'pistol']);
+  wp.activeId = 'rifle';
   const weapons = new Map<import('../../src/weapons/defs.ts').WeaponId, WeaponEntry>([
     ['rifle', fixture<WeaponEntry>({ id: 'rifle' })],
     ['pistol', fixture<WeaponEntry>({ id: 'pistol' })],
@@ -31,6 +33,7 @@ function makeWp(): WeaponSystem {
       return 1;
     },
     stopClip(): void {},
+    resetRecoil(): void {},
     endGrenade(): void {},
     endRadio(): void {},
   });

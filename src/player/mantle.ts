@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 
-import { DEG, clamp01, smootherstep, smoothstep } from '../core/math.ts';
+import { clamp01, DEG, smootherstep, smoothstep } from '../core/math.ts';
 import type { SurfaceName } from '../physics/surfaces.ts';
 import { MOVE } from './tuning.ts';
 

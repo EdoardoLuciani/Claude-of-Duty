@@ -4,42 +4,47 @@ import { MeshBasicNodeMaterial } from 'three/webgpu';
 import type { Node, UniformNode } from 'three/webgpu';
 
 import type { EngineSystems } from '../core/context.ts';
-import { Spring, TAU, clamp, clamp01, damp, lerp, smootherstep } from '../core/math.ts';
+import { clamp, clamp01, damp, lerp, smootherstep, Spring, TAU } from '../core/math.ts';
 import { isMesh } from '../core/three-guards.ts';
 import { MASK } from '../physics/surfaces.ts';
 import { displayReferred } from '../render/pre-gain.ts';
 import { loadArmAsset } from './arm-asset.ts';
-import { FOREGRIP_IDS, perSlot, type AttachmentConfig } from './attachment-rules.ts';
 import {
+  type AttachmentConfig,
+  type BuiltWeaponDef,
+  FOREGRIP_IDS,
+  perSlot,
+} from './attachment-rules.ts';
+import {
+  type AttachmentAssets,
   configureWeaponAttachments,
   releaseAttachmentMounts,
-  type AttachmentAssets,
 } from './attachments.ts';
 import { createWeaponAnimation } from './authored-animation.ts';
 import { requiredNode } from './authored-model.ts';
 import { loadBandage } from './bandage-mesh.ts';
 import {
-  BANDAGE_PATH,
   BANDAGE_CONTACT,
+  BANDAGE_ELBOW_R,
+  BANDAGE_PATH,
   BANDAGE_POSES,
   BANDAGE_SEGMENTS,
   BANDAGE_WIDTH,
-  BANDAGE_ELBOW_R,
 } from './bandage-path.ts';
 import type { Clip } from './clips.ts';
-import { HIP_SWAY, type WeaponDef } from './defs.ts';
+import { HIP_SWAY, RECOIL } from './defs.ts';
 import { createForegripMotion } from './foregrip-motion.ts';
 import { HAND_POSES } from './hand-poses.ts';
 import { Arm } from './hands.ts';
 import type { ReticleMaterials } from './materials-tsl.ts';
-import { Spring3, Noise1, wrapPi } from './mathx.ts';
+import { Noise1, Spring3, wrapPi } from './mathx.ts';
 import { loadRadio } from './radio-mesh.ts';
 import type {
+  ViewmodelContext,
   ViewPoseKey,
   ViewState,
   WeaponEntry,
   WeaponModelRecord,
-  ViewmodelContext,
 } from './runtime-types.ts';
 import { SNIPER_RETICLE, sniperMradScale, sniperReticleCoverage } from './sniper-reticle.ts';
 
@@ -56,6 +61,11 @@ const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 const _e = new THREE.Euler(0, 0, 0, 'XYZ');
 const _m = new THREE.Matrix4();
+/** Turn-lag spring rates (Hz) for the bare gun; heavier builds scale them down. */
+const LAG_FREQ = 5.1;
+const LAG_ROT_FREQ = 5.85;
+/** Half an arcminute in radians: a MOA diameter's angular radius per unit. */
+const MOA_HALF = Math.PI / (180 * 120);
 
 /** Weapon root under the rig. A hidden inactive weapon skips the forced per-frame
  * matrix walks; the active one stays current while hidden (scoped ADS). */
@@ -71,7 +81,7 @@ class WeaponGroup extends THREE.Object3D {
 
 /** Map a rigid first-person ray (direction, and origin if given) through the separate
  * view FOV into world framing in place, so it lands where the player sees it. */
-export function viewRayToWorld(
+function viewRayToWorld(
   camera: THREE.PerspectiveCamera,
   viewCamera: THREE.PerspectiveCamera,
   direction: THREE.Vector3,
@@ -303,6 +313,7 @@ export class Viewmodel {
     uAlpha: UniformNode<'float', number>;
     uAspect: UniformNode<'float', number>;
     uSniper: UniformNode<'float', number>;
+    uOffset: UniformNode<'vec2', THREE.Vector2>;
   };
   declare reticleUniforms: {
     uAlpha: UniformNode<'float', number>;
@@ -377,6 +388,14 @@ export class Viewmodel {
   reticle: THREE.Object3D = new THREE.Object3D();
   declare reticleRing: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
   declare dotCore: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+  /** The optic's clear window on the lens plane, in view (= anchor) space. */
+  declare reticleWindow: {
+    center: UniformNode<'vec3', THREE.Vector3>;
+    right: UniformNode<'vec3', THREE.Vector3>;
+    up: UniformNode<'vec3', THREE.Vector3>;
+    half: UniformNode<'vec2', THREE.Vector2>;
+    corner: UniformNode<'float', number>;
+  };
   scopeOverlay: THREE.Object3D = new THREE.Object3D();
   declare scopeMask: THREE.Mesh<THREE.BufferGeometry, MeshBasicNodeMaterial>;
   declare scopeReticle: THREE.Mesh<THREE.BufferGeometry, MeshBasicNodeMaterial>;
@@ -408,17 +427,18 @@ export class Viewmodel {
   // Frequencies/damping are fitted to the previous one-step-per-frame response at 60 Hz.
   jumpSpring: Spring = new Spring(4.9, 0.75);
   landSpring: Spring = new Spring(6.35, 0.87);
-  lag: Spring3 = new Spring3(5.1, 0.62);
-  lagRot: Spring3 = new Spring3(5.85, 0.61);
+  lag: Spring3 = new Spring3(LAG_FREQ, 0.62);
+  lagRot: Spring3 = new Spring3(LAG_ROT_FREQ, 0.61);
   lowReadyT: number = 0;
   noise: Noise1[] = [];
   noiseRates: number[] = [0.13, 0.19, 0.271, 0.083, 0.117, 0.163];
   noiseT: number = 0;
   onClipEvent: ((name: string, clipName: string) => void) | null = null;
-  // Frequency and damping come from the weapon's recoil definition on every shot.
-  recPos: Spring3 = new Spring3();
-  recRot: Spring3 = new Spring3();
-  settle: Spring3 = new Spring3(2.05, 0.77);
+  recoilPosZ: number = 0;
+  recoilRot: THREE.Vector3 = new THREE.Vector3();
+  recoilPoolRot: THREE.Vector3 = new THREE.Vector3();
+  private _pendingPosZ: number = 0;
+  private _lastAds: number = 0;
   sprintT: number = 0;
   /** Smoothed `ViewState.steadiness`: stance/movement steps would otherwise snap the sway. */
   steadiness: number = 1;
@@ -459,8 +479,26 @@ export class Viewmodel {
 
     this.reticle.name = 'ow-reticle';
     this.anchor.add(this.reticle);
+    // The view camera copies the anchor, so view space is the anchor space the window is
+    // solved in. A rounded-rectangle distance cuts every reticle fragment at the opening.
+    const win = (this.reticleWindow = {
+      center: TSL.uniform(new THREE.Vector3()),
+      right: TSL.uniform(new THREE.Vector3(1, 0, 0)),
+      up: TSL.uniform(new THREE.Vector3(0, 1, 0)),
+      half: TSL.uniform(new THREE.Vector2(0.01, 0.01)),
+      corner: TSL.uniform(0.01),
+    });
+    const toLens = TSL.positionView.sub(win.center);
+    const q = TSL.abs(TSL.vec2(toLens.dot(win.right), toLens.dot(win.up)))
+      .sub(win.half)
+      .add(win.corner)
+      .toVar();
+    const edge = TSL.length(TSL.max(q, 0))
+      .add(TSL.min(TSL.max(q.x, q.y), 0))
+      .sub(win.corner);
+    const inWindow = TSL.smoothstep(0, -0.0003, edge);
     // Unit-radius dot, scaled by its published angular size in _updateReticle.
-    const dot = mats.reticle(0xff1206, 0.95);
+    const dot = mats.reticle(0xff1206, 0.95, inWindow);
     this.dotCore = new THREE.Mesh(new THREE.CircleGeometry(1, 32), dot);
     // Optional circle (EXPS3); shares the dot's material, so one opacity fades both.
     this.reticleRing = new THREE.Mesh(new THREE.RingGeometry(0.84, 1, 96), dot);
@@ -482,8 +520,10 @@ export class Viewmodel {
       uAlpha: TSL.uniform(1),
       uAspect: TSL.uniform(16 / 9),
       uSniper: TSL.uniform(0),
+      uOffset: TSL.uniform(new THREE.Vector2()),
     });
-    const mp = TSL.uv().mul(2).sub(1).toVar();
+    // The eyepiece rides the gun: the picture slides inside the ring as the bore moves.
+    const mp = TSL.uv().mul(2).sub(1).sub(maskU.uOffset).toVar();
     const mr = TSL.length(TSL.vec2(mp.x.mul(maskU.uAspect), mp.y));
     const maskHole = TSL.float(0.72);
     const maskEdge = TSL.smoothstep(maskHole, maskHole.add(0.08), mr);
@@ -530,7 +570,7 @@ export class Viewmodel {
     });
     const rp = TSL.uv().mul(2).sub(1).toVar();
     const rc = TSL.vec2(rp.x.mul(retU.uAspect), rp.y);
-    let chevron = segmentEdge(rc, -0.07, -0.07, 0, 0, 0.012).add(
+    const chevron = segmentEdge(rc, -0.07, -0.07, 0, 0, 0.012).add(
       segmentEdge(rc, 0, 0, 0.07, -0.07, 0.012)
     );
     let stadia = segmentEdge(rc, 0, -0.13, 0, -0.63, 0.006);
@@ -562,7 +602,11 @@ export class Viewmodel {
       depthWrite: false,
       toneMapped: false,
     });
-    reticleMat.vertexNode = TSL.vec4(TSL.positionLocal.xy.mul(useChevron.select(0.55, 1)), 0, 1);
+    reticleMat.vertexNode = TSL.vec4(
+      TSL.positionLocal.xy.mul(useChevron.select(0.55, 1)).add(maskU.uOffset),
+      0,
+      1
+    );
     reticleMat.colorNode = useChevron.select(chevronCol.mul(displayReferred), TSL.vec3(0));
     reticleMat.opacityNode = useChevron.select(chevronAlpha, milAlpha);
     const milMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), reticleMat);
@@ -578,7 +622,7 @@ export class Viewmodel {
   /** Mount a required authored GLB and its weapon-local animation adapter. */
   addWeapon(
     model: WeaponModelRecord,
-    def: WeaponDef,
+    def: BuiltWeaponDef,
     config: AttachmentConfig,
     assets: AttachmentAssets
   ): WeaponEntry {
@@ -652,9 +696,7 @@ export class Viewmodel {
     this.active = w;
     w.animation.reset();
     w.group.visible = !this._grenadeState && !this._radioState && !this._bandageState;
-    this.recPos.reset();
-    this.recRot.reset();
-    this.settle.reset();
+    this.resetRecoil();
     if (w.parts.magazine) w.parts.magazine.visible = true;
     this.armR.setPose(w.rhandPose);
     this.armL.setPose(w.lhandPose);
@@ -1023,47 +1065,27 @@ export class Viewmodel {
     asset.tail.geometry.computeVertexNormals();
   }
 
+  resetRecoil(): void {
+    this.recoilPosZ = 0;
+    this._pendingPosZ = 0;
+    this.recoilRot.set(0, 0, 0);
+    this.recoilPoolRot.set(0, 0, 0);
+  }
+
   /**
-   * Per-shot viewmodel kick. `pitch`/`yaw` are the aim-space recoil for this
-   * shot (from the deterministic pattern) so the visual climb matches where the
-   * bullets are actually going.
+   * Per-shot viewmodel kick: `rise`, `yaw` and `roll` (radians) and rearward `travel` (m).
+   * Rotation queues into a rate-limited pool while linear travel applies on the next step
+   * after existing travel decays, and exponential restabilization pulls both axes back to
+   * zero — so rapid shots stack without overshoot or frame-rate drift.
    */
-  addRecoil(pitch: number, yaw: number, first = false): void {
+  addRecoil(rise: number, yaw: number, roll: number, travel: number): void {
     const w = this.active;
     if (!w) return;
     w.animation.fire();
-    // MCX/P320 bake the kick; mechanism-only assets retain reactive recoil.
-    if (!w.model.reactiveFire) return;
-    const r = w.def.recoil;
-    const ads = this.adsT;
-    // Aiming braces the weapon: less travel, faster return.
-    const scale = lerp(1, 0.54, ads) * (first ? 1.18 : 1);
-    const jitter = 0.86 + this.rng.float() * 0.3;
-    this.recPos.freq = r.freq;
-    this.recPos.damping = r.damping;
-    this.recRot.freq = r.freq * 0.92;
-    this.recRot.damping = r.damping;
-    // A velocity impulse of v0 on a spring of angular frequency w peaks at
-    // roughly v0/w, so the kick amplitudes below are in real metres/radians.
-    const wp = TAU * this.recPos.freq;
-    const wr = TAU * this.recRot.freq;
-    this.recPos.impulse(
-      this.rng.signed() * r.kickBack * 0.2 * scale * wp,
-      r.kickUp * scale * jitter * wp,
-      r.kickBack * scale * jitter * wp
-    );
-    this.recRot.impulse(
-      (pitch * 5.5 + r.pitch * 1.4) * scale * jitter * wr,
-      (-yaw * 4.5 - this.rng.signed() * r.yaw * 0.8) * scale * wr,
-      (this.rng.signed() * 0.4 + 0.6) * r.roll * scale * wr
-    );
-    // Slow settling drift after a burst — the muzzle keeps wandering a little.
-    const ws = TAU * this.settle.freq;
-    this.settle.impulse(
-      this.rng.signed() * 0.0012 * scale * ws,
-      0.0018 * scale * ws,
-      this.rng.signed() * 0.003 * scale * ws
-    );
+    this._pendingPosZ += travel;
+    this.recoilPoolRot.x += rise;
+    this.recoilPoolRot.y += yaw;
+    this.recoilPoolRot.z += roll;
   }
 
   jump(): void {
@@ -1099,8 +1121,10 @@ export class Viewmodel {
     dt = dt > 0 ? (dt < 0.1 ? dt : 0.1) : 0;
     // Resolve clip callbacks before resolving pose/FOV; holster can activate another gun.
     if (this.clip) {
-      this.clipT += dt;
       const c = this.clip;
+      // The arms swing the gun out of and into the holster: a heavier build moves slower.
+      const swing = c.name === 'draw' || c.name === 'holster';
+      this.clipT += swing ? dt * this.active.def.clipRate : dt;
       const tt = clamp(this.clipT, 0, c.duration);
       // Callbacks may restart this same Clip; keep their reset cursor intact.
       const prevT = this.clipPrevT;
@@ -1148,7 +1172,8 @@ export class Viewmodel {
     const ads = smootherstep(0, 1, this.adsT);
 
     const sprintTarget = s.sprint && !this.clip ? 1 : 0;
-    this.sprintT = damp(this.sprintT, sprintTarget, 9, dt);
+    // Coming down out of the sprint carry and back up into it is the same swing.
+    this.sprintT = damp(this.sprintT, sprintTarget, 9 * def.swingRate, dt);
     this.lowReadyT = damp(this.lowReadyT, s.lowReady ? 1 : 0, 8, dt);
     this.steadiness = damp(this.steadiness, s.steadiness, 6, dt);
 
@@ -1189,10 +1214,12 @@ export class Viewmodel {
       this._baseQuat.slerp(this._adsQuat, ads);
     }
 
-    // Sprint keeps its own sway.
-    const hipSway = lerp(HIP_SWAY * this.steadiness, 1, this.sprintT);
-    const swayScale = def.swayScale * lerp(hipSway, 0.22, ads) * lerp(1, 1.5, this.sprintT);
-    this.noiseT += dt;
+    // Stance and movement steady the hold at hip and ADS alike; sprint keeps its own sway.
+    const hold = lerp(HIP_SWAY, 0.22, ads) * this.steadiness;
+    const swayScale = def.swayScale * lerp(hold, 1, this.sprintT) * lerp(1, 1.5, this.sprintT);
+    // More inertia steadies the gun: it wanders slower over the same reach.
+    const swingRate = def.swingRate;
+    this.noiseT += dt * swingRate;
     const n = this.noise;
     const nr = this.noiseRates;
     const t = this.noiseT;
@@ -1226,7 +1253,11 @@ export class Viewmodel {
     rx += Math.cos(bp * 2) * 0.014 * bobAmt;
     ry += Math.sin(bp + 0.6) * 0.019 * bobAmt;
 
-    const lagScale = lerp(1, 0.42, ads);
+    // A heavier swing lags further behind a turn and settles slower: lag grows and the spring's
+    // rate falls with the square root of inertia against the M4.
+    const lagScale = lerp(1, 0.42, ads) * Math.sqrt(def.swingInertia);
+    this.lag.freq = LAG_FREQ * swingRate;
+    this.lagRot.freq = LAG_ROT_FREQ * swingRate;
     const av = this._angVel;
     this.lag.step(
       dt,
@@ -1248,15 +1279,34 @@ export class Viewmodel {
     ry += this.lagRot.y;
     rz += this.lagRot.z;
 
-    this.recPos.step(dt, 0, 0, 0);
-    this.recRot.step(dt, 0, 0, 0);
-    this.settle.step(dt, 0, 0, 0);
-    px += this.recPos.x;
-    py += this.recPos.y;
-    pz += this.recPos.z;
-    rx += this.recRot.x + this.settle.y;
-    ry += this.recRot.y + this.settle.x;
-    rz += this.recRot.z + this.settle.z;
+    this._lastAds = ads;
+    const recoil = this.active.def.recoil;
+    // Exact continuous-time integration so 30..240 FPS match on peak and sustained climb:
+    // linear travel decays existing offset before adding the new shot; rotational drain solves
+    // r' = -kr * r + u over td = min(dt, rotLen / maxRotRate) in closed form.
+    const kz = recoil.pushFreq * RECOIL.restabilize;
+    this.recoilPosZ = this.recoilPosZ * Math.exp(-kz * dt) + this._pendingPosZ;
+    this._pendingPosZ = 0;
+    // Keep sustained rearward recoil from pushing low-eye-relief sights into viewCamera.near.
+    const maxPosZ = ads > 1e-4 ? lerp(0.04, Math.max(0.012, w.eyeRelief - 0.014), ads) : 0.04;
+    if (this.recoilPosZ > maxPosZ) this.recoilPosZ = maxPosZ;
+
+    const kr = recoil.freq * RECOIL.restabilize;
+    this.recoilRot.multiplyScalar(Math.exp(-kr * dt));
+    const rotLen = this.recoilPoolRot.length();
+    if (rotLen > 0) {
+      const td = Math.min(dt, rotLen / RECOIL.maxRotRate);
+      const f = Math.min(1, (RECOIL.maxRotRate * dt) / rotLen);
+      const x = kr * td;
+      const avgDecay = x > 1e-5 ? (1 - Math.exp(-x)) / x : 1 - 0.5 * x;
+      const gain = avgDecay * Math.exp(-kr * (dt - td));
+      this.recoilRot.addScaledVector(this.recoilPoolRot, f * gain);
+      this.recoilPoolRot.multiplyScalar(1 - f);
+    }
+    pz += this.recoilPosZ;
+    rx += this.recoilRot.x;
+    ry += this.recoilRot.y;
+    rz += this.recoilRot.z;
 
     this.jumpSpring.step(dt, 0);
     this.landSpring.step(dt, 0);
@@ -1284,6 +1334,22 @@ export class Viewmodel {
     }
 
     this.rig.position.set(this._basePos.x + px, this._basePos.y + py, this._basePos.z + pz);
+    // On collimated 1x optics at ADS, pivot recoil near the cheek plane (-40 mm) when the
+    // authored rig origin sits further forward so the window tracks the bore arc and the dot
+    // stays inside the glass during bursts without altering rig.quaternion or iron-sight feel.
+    if (
+      ads > 1e-4 &&
+      w.mountedOptic &&
+      w.mountedOptic.optic.kind !== 'scope' &&
+      this.rig.position.z < -0.04 &&
+      this.recoilRot.lengthSq() > 1e-10
+    ) {
+      _v.set(this.rig.position.x, this.rig.position.y, this.rig.position.z + 0.04);
+      _e.set(this.recoilRot.x, this.recoilRot.y, this.recoilRot.z, 'XYZ');
+      _q.setFromEuler(_e);
+      _v2.copy(_v).applyQuaternion(_q).sub(_v).multiplyScalar(ads);
+      this.rig.position.add(_v2);
+    }
     _e.set(rx, ry, rz, 'XYZ');
     _q.setFromEuler(_e);
     this.rig.quaternion.copy(this._baseQuat).multiply(_q);
@@ -1418,40 +1484,37 @@ export class Viewmodel {
       return;
     }
     _v2.copy(_v3).multiplyScalar(s); // dot position in camera space
-    // Vignette: how far off the lens centre the apparent dot lands.
-    const offX = _v2.x - _v.x;
-    const offY = _v2.y - _v.y;
-    const off = Math.hypot(offX, offY);
-    // Keep the entire projected ring inside the clear bore during sway/draw.
+    // MOA belongs to the target/world view, not the independently framed weapon camera:
+    // narrowing weapon FOV must not magnify the reticle.
     const worldTan = Math.tan((this.ctx.camera.fov * Math.PI) / 360);
     const viewTan = Math.tan((this.ctx.viewCamera.fov * Math.PI) / 360);
-    const ringAngularR = Math.tan(((optic.ringMoa ?? 0) * Math.PI) / (180 * 120));
-    const ringRadius = (s * viewTan * ringAngularR) / worldTan;
-    const apertureR = (optic.apertureR ?? 0.01) - ringRadius;
-    if (apertureR <= 0) {
+    const ringRadius = (s * viewTan * Math.tan((optic.ringMoa ?? 0) * MOA_HALF)) / worldTan;
+    // Below pixel resolution, use the optic's explicit small readability floor.
+    const height = this.ctx.get('render')?.screenSize.height ?? this.ctx.canvas.height;
+    const dotRadius =
+      s *
+      viewTan *
+      Math.max(Math.tan(optic.dotMoa * MOA_HALF) / worldTan, optic.minDotPixels / height);
+    // The window clips per pixel; skip drawing once no mark can reach the opening.
+    const { window: opening } = optic;
+    const reach =
+      Math.hypot(opening.halfWidth, opening.halfHeight) + Math.max(ringRadius, dotRadius);
+    if (Math.hypot(_v2.x - _v.x, _v2.y - _v.y) > reach) {
       this.reticle.visible = false;
       return;
     }
-    let alpha = 1 - smootherstep(apertureR * 0.5, apertureR * 1.05, off);
-    alpha *= lerp(0.55, 1, ads); // brighter once the eye is behind the glass
-
-    if (alpha <= 0.01) {
-      this.reticle.visible = false;
-      return;
-    }
+    const win = this.reticleWindow;
+    win.center.value.copy(_v);
+    win.right.value.set(1, 0, 0).transformDirection(_m).applyQuaternion(this.rig.quaternion);
+    win.up.value.set(0, 1, 0).transformDirection(_m).applyQuaternion(this.rig.quaternion);
+    win.half.value.set(opening.halfWidth, opening.halfHeight);
+    win.corner.value = opening.corner;
     this.reticle.visible = true;
     this.reticle.position.copy(_v2);
     this.reticle.lookAt(this.anchor.getWorldPosition(_v));
-    // Published angular diameter, independent of eye distance/stance. Below
-    // pixel resolution, use the optic's explicit small readability floor.
-    // MOA belongs to the target/world view, not the independently framed
-    // weapon camera. Narrowing weapon FOV must not magnify the dot.
-    const angularR = Math.tan(((optic.dotMoa ?? 0) * Math.PI) / (180 * 120)) / worldTan;
-    const height = this.ctx.get('render')?.screenSize.height ?? this.ctx.canvas.height;
-    this.dotCore.scale.setScalar(
-      s * viewTan * Math.max(angularR, (optic.minDotPixels ?? 0) / height)
-    );
-    this.dotCore.material.opacity = alpha * (optic.dotOpacity ?? 1);
+    this.dotCore.scale.setScalar(dotRadius);
+    // Brighter once the eye is behind the glass.
+    this.dotCore.material.opacity = lerp(0.55, 1, ads) * optic.dotOpacity;
     this.reticleRing.visible = optic.ringMoa !== undefined;
     this.reticleRing.scale.setScalar(ringRadius);
   }
@@ -1478,6 +1541,38 @@ export class Viewmodel {
     reticle.uChevron.value = optic?.reticle === 'chevron' ? 1 : 0;
     reticle.uAspect.value = this.ctx.viewCamera.aspect;
     reticle.uMradScale.value = sniperMradScale(this.ctx.camera.fov, this.ctx.camera.zoom);
+  }
+
+  /** Rotate the zoomed world camera with scope recoil after `applyFireVibe`, so the
+   * magnified view jumps with the bore and the scope aperture never slides off-screen.
+   * Gameplay pose resets on the next frame; `anchor` and `boreDir` stay untouched. Pausing
+   * (dt = 0) stops that reset, so the last live view is held rather than rotated again. */
+  applyScopeRecoil(dt: number): void {
+    const w = this.active;
+    if (dt <= 0 || !this.scopeOverlay.visible || !w?.mountedOptic) return;
+    const cam = this.ctx.camera;
+    const follow = smootherstep(0.82, 0.96, this._lastAds);
+    if (follow > 1e-4 && this.recoilRot.lengthSq() > 1e-10) {
+      _e.set(
+        this.recoilRot.x * follow,
+        this.recoilRot.y * follow,
+        this.recoilRot.z * follow,
+        'XYZ'
+      );
+      _q.setFromEuler(_e);
+      cam.quaternion.multiply(_q);
+      cam.updateMatrixWorld();
+    }
+    // The reticle marks the scope's own axis, at its true angle: the gun is hidden, so
+    // project the mount's -Z through the world camera rather than the weapon framing.
+    const { mount } = w.mountedOptic;
+    mount.updateWorldMatrix(true, false);
+    _v.set(0, 0, -1)
+      .transformDirection(mount.matrixWorld)
+      .transformDirection(cam.matrixWorldInverse);
+    const z = Math.max(1e-3, -_v.z);
+    const p = cam.projectionMatrix.elements;
+    this.maskUniforms.uOffset.value.set((_v.x / z) * p[0], (_v.y / z) * p[5]);
   }
 
   /** Copy the gameplay camera onto the viewmodel anchor and view camera. */
@@ -1526,6 +1621,17 @@ export class Viewmodel {
     out.set(0, 0, -1);
     out.applyQuaternion(w.animation.poseQ);
     out.transformDirection(w.group.matrixWorld).normalize();
+    return out;
+  }
+
+  /** Where a shot leaves, in world framing: along the bore through its screen point while
+   * the gun is drawn, at its true angle once the scope overlay shows (as its reticle does,
+   * even while the gun is still fading out). Sights never steer it. */
+  aimDir(out: THREE.Vector3): THREE.Vector3 {
+    this.boreDir(out);
+    const w = this.active;
+    if (w && !this.scopeOverlay.visible && drawnInView(w.muzzleSocket))
+      viewRayToWorld(this.ctx.camera, this.ctx.viewCamera, out);
     return out;
   }
 

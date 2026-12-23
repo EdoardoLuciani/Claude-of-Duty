@@ -4,7 +4,7 @@ import { WeaponSampleBank } from '../../src/audio/samples.ts';
 import type { AudioVoice } from '../../src/audio/types.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { audioFixture } from '../lib/audio-banks.ts';
-import { FixtureAudioBuffer, at } from '../lib/audio-fixture.ts';
+import { at, FixtureAudioBuffer } from '../lib/audio-fixture.ts';
 
 const { actx, sources } = audioFixture(10);
 const bank = new WeaponSampleBank(actx);

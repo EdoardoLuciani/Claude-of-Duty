@@ -22,13 +22,13 @@ import { EventBus } from '../../src/core/registry.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { makeAgent, makeAi as fixtureAi } from '../lib/agent-fixture.ts';
 import {
-  midpointRng,
-  BrainPlayer,
   brainAi,
-  brainPhysics,
   brainAnimator,
-  makeCombatAgent,
+  brainPhysics,
+  BrainPlayer,
   coverPoint,
+  makeCombatAgent,
+  midpointRng,
 } from '../lib/ai-brain-fixture.ts';
 import { NativeWorker } from '../lib/attachment-worker-fixture.ts';
 import { createTestContext } from '../lib/context.ts';

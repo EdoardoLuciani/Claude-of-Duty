@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Fn, attribute, materialColor, mix, positionLocal, positionPrevious } from 'three/tsl';
+import { attribute, Fn, materialColor, mix, positionLocal, positionPrevious } from 'three/tsl';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import type { AttributeNode, Renderer } from 'three/webgpu';
 

@@ -1,4 +1,4 @@
-import { BUILDINGS, STREET, ALLEYS } from './level/layout.ts';
+import { ALLEYS, BUILDINGS, STREET } from './level/layout.ts';
 import { fbm3 } from './util.ts';
 
 export const ALLEY_MOUTHS: { side: number; z0: number; z1: number }[] = [];

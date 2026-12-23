@@ -1,8 +1,6 @@
 import type { Texture } from 'three';
 import type { FnNode } from 'three/src/nodes/tsl/TSLCore.js';
 import {
-  Fn,
-  If,
   abs,
   acos,
   cameraProjectionMatrixInverse,
@@ -11,7 +9,9 @@ import {
   cos,
   dot,
   float,
+  Fn,
   fwidth,
+  If,
   max,
   min,
   mix,
@@ -36,10 +36,9 @@ import {
   Sphere,
   Vector3,
 } from 'three/webgpu';
-import type { Node } from 'three/webgpu';
-import type { ConstNode, JoinNode, VarNode } from 'three/webgpu';
+import type { ConstNode, JoinNode, Node, VarNode } from 'three/webgpu';
 
-import { SK_PI, SK_GROUND_R } from './atmosphere-tsl.ts';
+import { SK_GROUND_R, SK_PI } from './atmosphere-tsl.ts';
 import { fbm3 } from './noise.ts';
 
 /** Sky layers: LUT scattering, sun, moon, night/stars, cirrus/cumulus and ground bounce.
