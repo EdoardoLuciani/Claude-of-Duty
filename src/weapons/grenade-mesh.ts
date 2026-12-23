@@ -9,6 +9,9 @@ import { convertWeaponScene } from './asset-material.ts';
 export const GRENADE_URL = 'models/weapons/m67.runtime.glb';
 
 export interface GrenadeAsset {
+  /** Safety pin and pull ring, seated in the same space as the body. */
+  pin: THREE.Mesh;
+  /** A grenade body with the pin already pulled. */
   instantiate(): THREE.Mesh;
   dispose(): void;
 }
@@ -17,23 +20,19 @@ export interface GrenadeAsset {
 export async function loadGrenade(renderer: Renderer): Promise<GrenadeAsset> {
   const { scene } = await loadWeaponGLTF(renderer, GRENADE_URL);
   const finishes = convertWeaponScene(scene);
-  const mesh = scene.children.at(0);
-  mesh?.updateMatrix();
-  if (
-    scene.children.length !== 1 ||
-    !isMesh(mesh) ||
-    mesh.name !== 'MESH_grenade' ||
-    mesh.children.length !== 0 ||
-    !mesh.matrix.equals(new THREE.Matrix4())
-  ) {
+  const mesh = scene.getObjectByName('MESH_grenade');
+  const pin = scene.getObjectByName('MESH_pin');
+  if (scene.children.length !== 2 || !isMesh(mesh) || !isMesh(pin)) {
     scene.traverse((node): void => {
       if (isMesh(node)) node.geometry.dispose();
     });
     disposeMaterials(finishes);
-    throw new Error('[weapons] M67: expected one untransformed MESH_grenade with no children');
+    throw new Error('[weapons] M67: expected only MESH_grenade and MESH_pin');
   }
   const { geometry, material, name } = mesh;
+  pin.receiveShadow = true;
   return {
+    pin,
     instantiate(): THREE.Mesh {
       const prop = new THREE.Mesh(geometry, material);
       prop.name = name;
@@ -42,6 +41,7 @@ export async function loadGrenade(renderer: Renderer): Promise<GrenadeAsset> {
     },
     dispose(): void {
       geometry.dispose();
+      pin.geometry.dispose();
       disposeMaterials(finishes);
     },
   };

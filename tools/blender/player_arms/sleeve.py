@@ -161,5 +161,5 @@ def dress(rows=2200, columns=1024):
     twill = np.clip(reinforced + on_tab + felled * .0 + cuff * out, 0, 1)
     color = np.where(out[:, None], color, np.array([.045, .043, .028]) * (1 + .1 * tiny)[:, None])
     return surface, shape, n_hem, {
-        'color': np.clip(color, 0, 1).astype(np.float32),
+        'color': np.clip(color * .84, 0, 1).astype(np.float32),
         'surface': np.stack([np.clip(rough, .3, 1), twill, np.ones_like(twill)], 1).astype(np.float32)}

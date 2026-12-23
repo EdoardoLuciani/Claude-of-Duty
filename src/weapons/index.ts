@@ -353,7 +353,9 @@ export class WeaponSystem {
       this._grenadeAsset = asset;
       const held = asset.instantiate();
       held.frustumCulled = false; // like the other first-person meshes
+      asset.pin.frustumCulled = false;
       this.viewmodel.grenade.add(held);
+      this.viewmodel.seatGrenadePin(asset.pin);
     });
     const radio = this.viewmodel.loadRadio(renderer);
     const mounts = Promise.all([Promise.all(spawn.map(load)), attachments, arms]).then(

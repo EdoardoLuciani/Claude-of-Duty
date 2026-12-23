@@ -104,8 +104,9 @@ def skin_weights(p, names, relax=None):
                           'thumb_0', 'thumb_1_flex', 'thumb_1', digit)
     out[:, column['thumb_1']] += digit
     # Arm chain.
-    share = arm.astype(np.float32)
-    share, _ = joint(smoothstep(-.019, .030, z), 'hand', 'wrist_flex', 'fore', share)
+    share = out[:, column['hand']] + arm
+    out[:, column['hand']] = 0
+    share, _ = joint(smoothstep(-.036, .032, z), 'hand', 'wrist_flex', 'fore', share)
     share, _ = joint(smoothstep(ELBOW_Z - .062, ELBOW_Z + .062, z), 'fore', 'elbow_flex', 'upper', share)
     out[:, column['upper']] += share
     out /= out.sum(1)[:, None]
