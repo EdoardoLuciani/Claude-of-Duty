@@ -72,14 +72,14 @@ function harness(): AmmoHarness {
     events.push({ name: 'ammo:pickup', payload });
   });
   const weapons = new WeaponSystem();
-  const state = weapons._makeState('rifle');
+  const state = weapons._makeState('pistol');
   state.spares.length = 0;
-  weapons.states.set('rifle', state);
+  weapons.states.set('pistol', state);
   const owner = {
     ctx,
     rng: new Rng(123),
     player,
-    ammo: { mag: 0, inMag: 0, chambered: false, reserve: 0, total: 0, magSize: 30, empty: true },
+    ammo: { mag: 0, inMag: 0, chambered: false, reserve: 0, total: 0, magSize: 15, empty: true },
     state,
     current: state.def,
     disabled: false,
@@ -295,7 +295,7 @@ function matricesMatch(pickups: AmmoPickups): void {
   assert.equal(events[0].payload.pack, 'magazine');
   assert.equal(events[0].payload.replacedSpare, false);
   assert.equal(events[0].payload.weapon, owner.current);
-  assert.equal(owner.current.id, 'rifle');
+  assert.equal(owner.current.id, 'pistol');
   assert(events[0].payload.position.equals(first.group.position));
   matricesMatch(pickups);
   pickups.spawn({ x: 0, y: 0, z: 0 });

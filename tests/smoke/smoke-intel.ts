@@ -373,9 +373,9 @@ function pickupOwner(ctx: EngineContext, player: UiPlayer): WeaponSystem {
   owner.ctx = ctx;
   owner.rng = new Rng(1);
   owner.player = player;
-  const state = owner._makeState('rifle');
+  const state = owner._makeState('pistol');
   state.spares.length = 0;
-  owner.states.set('rifle', state);
+  owner.states.set('pistol', state);
   return owner;
 }
 
