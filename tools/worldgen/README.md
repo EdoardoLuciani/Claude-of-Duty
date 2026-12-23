@@ -14,15 +14,15 @@ This directory is the world source. Dev, build and tests regenerate stale
 - `level/config.ts`: transform and spawns. `level/intel.ts`: intel sites.
 - `level/training*.ts`: Training Grounds geometry, targets, station and markings.
 - `level/placements/`: data-only prop transforms, one `PlacementRow` per line.
-- `props.ts`, `dressing.ts`, `buildings.ts`, `kit.ts`, `interiors.ts`, `ground.ts`.
-- `industrial-props.ts` and `shrub-meshes.ts` read Blender-authored mesh tables from
-  [industrial_props](../blender/industrial_props/README.md) and
-  [shrub](../blender/shrub/README.md).
+- `dressing.ts`, `buildings.ts`, `kit.ts`, `interiors.ts`, `ground.ts`.
+- `props.ts`: how each prop behaves. Its shape and finish come from the Blender recipe in
+  [world_props](../blender/world_props/README.md); don't model props here. A changed recipe
+  needs Blender for the next export.
 - Surface appearance: [`src/world/palette.ts`](../../src/world/palette.ts).
 
 Records use level-space metres, degrees and unique instance IDs. `placement.ts` owns
 validation, transforms and clutter clearance. Placements carry no color; author finishes in
-the palette and wear/grime/AO masks in prototype geometry.
+the palette or the prop recipe.
 
 **Determinism.** Procedural detail draws only from `keyedRng(...)` streams named after the
 owning element (building, facade, room, set piece), so an edit re-rolls only that element.

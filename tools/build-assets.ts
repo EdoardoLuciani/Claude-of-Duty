@@ -2,7 +2,8 @@
 /**
  * Build every generated runtime asset, skipping steps whose inputs are unchanged.
  * Blender and gltfpack are needed only when a Blender step is stale.
- * OW_SKIP_ASSETS=1 (`bun run build:ci`) skips Blender/model assets, but builds the world.
+ * OW_SKIP_ASSETS=1 (`bun run build:ci`) skips Blender/model assets, but builds the world, which
+ * runs Blender only for a changed prop recipe.
  *
  * Player arms run first, then the bandage, which re-saves player-arms.blend, then the arms cook.
  * Every weapon loads that blend, so arm changes rebuild all weapons. Then weapons,

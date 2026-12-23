@@ -58,8 +58,8 @@ Fit checks sample finite poses; they don't replace in-engine review.
   product is rebuilt again on the next run. `--quick` only lowers preview quality.
 - Weapon exports sample actions on a 120 Hz lattice (`sampled_actions.py`). Preserve each
   weapon's clips, events, sockets, STEP visibility, explicit TRS resets and ammo accounting.
-- `industrial_props` and `shrub` bake to checked-in text meshes in `tools/worldgen/`; normal
-  builds never run Blender for them. Check determinism by `cmp`-ing a scratch bake.
+- `world_props` also feeds the world export, which runs Blender itself when the recipe
+  changes.
 - Review arms (`review_hands.py`) and hand calibration are read-only inputs. Wrap glTF
   export in `without_review_hands()`. Refit calibration only on purpose.
 - `tools/build-assets.ts` follows each build script's `tools/blender` imports into its
