@@ -1,6 +1,6 @@
 import type { Input } from '../core/input.ts';
 import { damp } from '../core/math.ts';
-import { el, ease, setStyle } from './util.ts';
+import { ease, el, setStyle } from './util.ts';
 
 /**
  * End-of-run overlay. It deliberately waits for the death camera to finish its

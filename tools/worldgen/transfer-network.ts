@@ -1,10 +1,10 @@
 import { Rng } from '../../src/core/rng.ts';
 import {
   BEND,
-  FIELD_MASK,
-  RAMP_SPAN,
   centerRoot,
+  FIELD_MASK,
   predictBands,
+  RAMP_SPAN,
   SYNTHESIS_WEIGHTS,
   TILES,
 } from '../../src/core/sky-transfer-bounce.ts';

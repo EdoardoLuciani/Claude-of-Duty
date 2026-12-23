@@ -6,15 +6,15 @@ import { STREET } from './level/layout.ts';
 import type { ClothOptions, MaskPainter, WallOpening, WallPanelOptions } from './util.ts';
 import {
   chamferBox,
-  plainBox,
-  quad,
-  wallPanel,
   clothGeometry,
-  tubeY,
-  polyPrism,
-  rockGeometry,
   fbm3,
   paintMasks,
+  plainBox,
+  polyPrism,
+  quad,
+  rockGeometry,
+  tubeY,
+  wallPanel,
 } from './util.ts';
 
 export interface GeometrySink {

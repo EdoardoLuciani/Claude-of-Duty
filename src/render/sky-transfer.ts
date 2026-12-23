@@ -4,8 +4,8 @@ import {
   ivec2,
   renderGroup,
   texture,
-  textureStore,
   texture3D,
+  textureStore,
   uniform,
   uvec3,
   vec3,
@@ -13,34 +13,34 @@ import {
   wgslFn,
 } from 'three/tsl';
 import {
+  type ComputeNode,
   DataTexture,
   FloatType,
-  StorageTexture,
-  Vector3,
-  Vector4,
-  type ComputeNode,
   type Matrix4,
   type Node,
   type Renderer,
+  StorageTexture,
+  Vector3,
+  Vector4,
 } from 'three/webgpu';
 
 import { readTransfer, type TransferField } from '../core/sky-transfer-format.ts';
 import {
+  coneWeight,
+  decodeOct,
+  decodeScatter,
   HOURS,
   LOBES,
   SCATTER_AZ,
-  SCATTER_Y,
   SCATTER_BINS,
-  coneWeight,
-  decodeScatter,
-  decodeOct,
+  SCATTER_Y,
 } from '../core/sky-transfer-grid.ts';
 import type { SkySystem } from '../sky/index.ts';
 import { LocalSkyProbes } from './local-sky-probes.ts';
 import { BounceAtlas } from './sky-transfer-bounce.ts';
 import { chartSample, makeChartIndex } from './sky-transfer-charts.ts';
-import { WIDTH, height, plane, halfPlane, address, transferTexel } from './sky-transfer-plane.ts';
-import { TransferVolume, airGrid, chartVolume } from './sky-transfer-volume.ts';
+import { address, halfPlane, height, plane, transferTexel, WIDTH } from './sky-transfer-plane.ts';
+import { airGrid, chartVolume, TransferVolume } from './sky-transfer-volume.ts';
 // Each cone carries its own solid angle (filter footprint) and cosine integral (energy).
 // Store coordinates in the lighting equirect's native QuadMesh UVs: latitude runs from -π/2 at row zero to +π/2.
 function cones(t: TransferField, width: number, height: number): DataTexture {

@@ -1,21 +1,21 @@
 import type { Vector2 } from 'three';
 import type { FnNode } from 'three/src/nodes/tsl/TSLCore.js';
-import { nodeArray } from 'three/tsl';
 import {
-  Fn,
-  If,
   abs,
   clamp,
   cos,
   dot,
   float,
   floor,
+  Fn,
   fract,
+  If,
   int,
   max,
   min,
   mix,
   mod,
+  nodeArray,
   normalize,
   sin,
   smoothstep,
@@ -25,8 +25,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { LoopNode } from 'three/webgpu';
-import type { Node } from 'three/webgpu';
-import type { ConstNode, JoinNode, VarNode } from 'three/webgpu';
+import type { ConstNode, JoinNode, Node, VarNode } from 'three/webgpu';
 
 type NamedLoopSpec = { start: Node<'int'>; end: Node<'int'>; name: 'x' | 'y'; condition: '<=' };
 type NamedLoopVariables = { x: Node<'int'>; y: Node<'int'> };

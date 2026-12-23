@@ -5,19 +5,19 @@
 import * as THREE from 'three';
 
 import type { Agent } from './agent.ts';
-import { NAV_PENDING, NAV_CANCELLED } from './attachment-queries.ts';
+import { NAV_CANCELLED, NAV_PENDING } from './attachment-queries.ts';
 import type { AiSystem } from './index.ts';
 import {
-  INTENT,
-  PLANT_HOLD,
-  PLANT_RADIUS,
-  clusterPeekDeaths,
   CLUSTER_MAX_AGE,
+  clusterPeekDeaths,
+  type CoverCluster,
   decideIntent,
+  INTENT,
+  type IntentName,
   isBannedCover,
   LONG_RANGE,
-  type IntentName,
-  type CoverCluster,
+  PLANT_HOLD,
+  PLANT_RADIUS,
 } from './intent.ts';
 import { TACTICS } from './tuning.ts';
 let _nextSquad = 1;

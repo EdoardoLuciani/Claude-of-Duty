@@ -1,7 +1,7 @@
 // Baked by tools/blender/industrial_props/build.py. Do not edit by hand.
 
 export const barrierMesh = {
-  // oxfmt-ignore
+  // prettier-ignore
   positions: [
     -1170, 0, 267, 1170, 0, 267, 1192, 0, 245, 1192, 0, -245,
     1170, 0, -267, -1170, 0, -267, -1192, 0, -245, -1192, 0, 245,
@@ -20,7 +20,7 @@ export const barrierMesh = {
     540, 12, 275, 760, 12, 275, 540, 12, -275, 760, 12, -275,
     540, 75, 275, 760, 75, 275, 540, 75, -275, 760, 75, -275,
   ],
-  // oxfmt-ignore
+  // prettier-ignore
   triangles: [
     55, 53, 4, 4, 3, 2, 2, 1, 55, 4, 2, 55,
     54, 43, 40, 54, 40, 52, 41, 42, 0, 0, 7, 6,

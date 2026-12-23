@@ -1,10 +1,10 @@
-import { Container, Graphics, WebGPURenderer, type BitmapFont } from 'pixi.js';
+import { type BitmapFont, Container, Graphics, WebGPURenderer } from 'pixi.js';
 import type { Renderer } from 'three/webgpu';
 
 import { clamp01 } from '../core/math.ts';
 import type { AmmoState } from './ammo.ts';
 import type { HealthFx, HealthState } from './health.ts';
-import { PixiAmmoView, AMMO_WIDTH, AMMO_HEIGHT } from './pixi-ammo-view.ts';
+import { AMMO_HEIGHT, AMMO_WIDTH, PixiAmmoView } from './pixi-ammo-view.ts';
 import { PixiCombat } from './pixi-combat.ts';
 import type { CombatModels } from './pixi-combat.ts';
 import { PixiCompass } from './pixi-compass.ts';

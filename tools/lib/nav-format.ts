@@ -1,21 +1,21 @@
 import { createHash } from 'node:crypto';
 
-import { importNavMesh, Detour, NavMeshQuery, Raw, type NavMesh } from '@recast-navigation/core';
+import { Detour, importNavMesh, type NavMesh, NavMeshQuery, Raw } from '@recast-navigation/core';
 
 import { LADDER, LADDER_MOTOR_VERSION, type LadderDescriptor } from '../../src/ai/ladder.ts';
 import {
-  NAV_LADDER_FLAG,
-  NAV_PROFILE,
-  NAV_HEADER_BYTES,
+  type BakedCoverPoint,
   COMPONENT_BYTES,
-  NO_WALKING_COMPONENT,
   COVER_BYTES,
   COVER_FLAGS_OFFSET,
-  readNavHeader,
-  mergeLadderComponents,
   type DecodedNav,
+  mergeLadderComponents,
+  NAV_HEADER_BYTES,
+  NAV_LADDER_FLAG,
+  NAV_PROFILE,
+  NO_WALKING_COMPONENT,
+  readNavHeader,
   unpackNav,
-  type BakedCoverPoint,
 } from '../../src/ai/nav-format.ts';
 import { isRecord } from '../../src/core/guards.ts';
 import type { WorldLadder } from '../../src/core/model-metadata.ts';

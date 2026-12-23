@@ -1,8 +1,7 @@
 import type { Vector2, Vector3 } from 'three';
 import type { FnNode } from 'three/src/nodes/tsl/TSLCore.js';
-import { Fn, dot, float, fract, max, mix, vec2, vec3 } from 'three/tsl';
-import type { Node } from 'three/webgpu';
-import type { JoinNode } from 'three/webgpu';
+import { dot, float, Fn, fract, max, mix, vec2, vec3 } from 'three/tsl';
+import type { JoinNode, Node } from 'three/webgpu';
 
 /** Shared noise for the sky and cloud shaders.
  * Octave counts are compile-time factory parameters: fbm2(5) returns an unrolled Fn.

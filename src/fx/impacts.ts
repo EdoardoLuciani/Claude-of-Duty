@@ -2,22 +2,22 @@ import type { Vector3Like as Vec3Like } from 'three';
 
 import { TAU } from '../core/math.ts';
 import type { SurfaceName } from '../physics/surfaces.ts';
-import { P, D } from './atlas.ts';
+import { D, P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
 import { screenAngle } from './muzzle.ts';
 import { resetSpawn, setSpawnColorRamp, setSpawnPosition, setSpawnVelocity } from './particles.ts';
 import {
-  V,
-  V2,
+  blackbody,
   C,
   C2,
-  reflect,
-  cone,
-  discOn,
-  blackbody,
-  towardHemi,
   clampCone,
+  cone,
   COS55,
+  discOn,
+  reflect,
+  towardHemi,
+  V,
+  V2,
 } from './util.ts';
 
 /** Material-specific flash/ejecta, aerosols, lingering particles and decal recipes.

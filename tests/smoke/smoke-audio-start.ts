@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { AudioSystem } from '../../src/audio/index.ts';
 import { TentRadio, type TentRadioMixer } from '../../src/audio/music.ts';
 import { Rng } from '../../src/core/rng.ts';
-import { FixtureAudioBuffer, FixtureAudioNode, createAudioContext } from '../lib/audio-fixture.ts';
+import { createAudioContext, FixtureAudioBuffer, FixtureAudioNode } from '../lib/audio-fixture.ts';
 
 // No standard Web Audio API means optional audio stays disabled, even if an
 // obsolete prefixed constructor is present. Never build a second graph.

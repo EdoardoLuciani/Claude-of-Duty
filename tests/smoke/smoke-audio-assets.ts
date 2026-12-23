@@ -7,7 +7,7 @@ import type { AudioVoice } from '../../src/audio/types.ts';
 import { WEAPON_PROFILES } from '../../src/audio/weapons.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { AUDIO_BANKS } from '../lib/audio-banks.ts';
-import { FixtureAudioBuffer, createAudioContext } from '../lib/audio-fixture.ts';
+import { createAudioContext, FixtureAudioBuffer } from '../lib/audio-fixture.ts';
 
 const total = 79 + AUDIO_BANKS.reduce((n, [, count]): number => n + count, 0);
 const failedUrls = [

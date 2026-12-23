@@ -1,8 +1,6 @@
 import type { Vector3 } from 'three';
 import type { FnNode } from 'three/src/nodes/tsl/TSLCore.js';
 import {
-  Fn,
-  If,
   abs,
   acos,
   clamp,
@@ -11,6 +9,8 @@ import {
   exp,
   float,
   floor,
+  Fn,
+  If,
   length,
   max,
   mix,
@@ -21,8 +21,7 @@ import {
   step,
   vec3,
 } from 'three/tsl';
-import type { Node } from 'three/webgpu';
-import type { ConstNode, VarNode } from 'three/webgpu';
+import type { ConstNode, Node, VarNode } from 'three/webgpu';
 
 import { fbm3, skHash33 } from './noise.ts';
 

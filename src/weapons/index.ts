@@ -1,53 +1,53 @@
 import * as THREE from 'three';
 
 import { bindingLabel } from '../core/bindings.ts';
-import type { SystemId, EngineContext, EngineSystems } from '../core/context.ts';
+import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
 import type { ReloadPhase } from '../core/events.ts';
 import {
+  clearGrenades,
   GRENADE_DAMAGE,
   GRENADE_FUSE,
   GRENADE_RADIUS,
-  clearGrenades,
-  updateGrenades,
   type LiveGrenade,
+  updateGrenades,
 } from '../core/grenades.ts';
-import { DEG, clamp } from '../core/math.ts';
+import { clamp, DEG } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { AMMO_PICKUP_URL, AmmoPickups } from './ammo-pickups.ts';
 import { ARMS_URL } from './arm-asset.ts';
 import { disposeWeaponLoader, prefetchWeaponGLTFs } from './asset-loader.ts';
 import {
+  type AttachmentConfig,
   BASE_ATTACHMENTS,
   buildDef,
   isAttachmentConfig,
   RAIL_MODULES,
   resolveShotRecoil,
-  SLOTS,
-  type AttachmentConfig,
   type ShotRecoil,
+  SLOTS,
 } from './attachment-rules.ts';
 import {
   ATTACHMENT_URLS,
+  type AttachmentAssets,
   configureWeaponAttachments,
   hasAttachmentAssets,
   loadAttachments,
   releaseInstance,
   slotVisuals,
-  type AttachmentAssets,
 } from './attachments.ts';
 import { ProjectileSim } from './ballistics.ts';
 import {
+  isWeaponId,
+  RECOIL,
+  shotInterval,
+  STANCE_BRACE,
+  SWAY_MODS,
   WEAPON_DEFS,
   WEAPON_IDS,
-  SWAY_MODS,
-  RECOIL,
-  STANCE_BRACE,
-  isWeaponId,
-  shotInterval,
 } from './defs.ts';
 import type { WeaponDef, WeaponId, WeaponMode } from './defs.ts';
 import { WeaponFlashlight } from './flashlight.ts';
-import { GRENADE_URL, loadGrenade, type GrenadeAsset } from './grenade-mesh.ts';
+import { GRENADE_URL, type GrenadeAsset, loadGrenade } from './grenade-mesh.ts';
 import { HandEquipment } from './hand-equipment.ts';
 import { createWeaponInspection } from './inspection.ts';
 import { WeaponLaser } from './laser.ts';

@@ -8,7 +8,7 @@ import { ModelSystem } from '../../src/core/models.ts';
 import { PLAYABLE_MAPS } from '../../src/core/playable-maps.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
-import { LedgeProbe, LEDGE_VAULT, LEDGE_NONE } from '../../src/player/mantle.ts';
+import { LEDGE_NONE, LEDGE_VAULT, LedgeProbe } from '../../src/player/mantle.ts';
 import { BASE_ATTACHMENTS, buildDef } from '../../src/weapons/attachment-rules.ts';
 import { WorldSystem } from '../../src/world/index.ts';
 import { WorldQueries } from '../../src/world/queries.ts';

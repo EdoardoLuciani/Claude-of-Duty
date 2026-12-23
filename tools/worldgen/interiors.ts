@@ -6,7 +6,7 @@ import { BOX, BOX_FINE, BOX_THIN, IDENT, LL, mergeSimple, rubbleMound } from './
 import type { CounterFootprint, RoomFixture, RoomProp } from './level/room-fixtures.ts';
 import { ROOM_FIXTURES } from './level/room-fixtures.ts';
 import type { RectXZ } from './util.ts';
-import { clothGeometry, chamferBox, fillMasks, keyedRng } from './util.ts';
+import { chamferBox, clothGeometry, fillMasks, keyedRng } from './util.ts';
 
 interface RoomSpec extends RectXZ {
   y: number;

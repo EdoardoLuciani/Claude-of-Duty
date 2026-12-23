@@ -4,9 +4,8 @@ import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
 import { isRecord } from '../../src/core/guards.ts';
-import { shapeDecoder, type BounceCodec } from '../../src/core/sky-transfer-bounce.ts';
-import { SCATTER_BINS, decodeScatter } from '../../src/core/sky-transfer-grid.ts';
-import { chartKey, HOURS } from '../../src/core/sky-transfer-grid.ts';
+import { type BounceCodec, shapeDecoder } from '../../src/core/sky-transfer-bounce.ts';
+import { chartKey, decodeScatter, HOURS, SCATTER_BINS } from '../../src/core/sky-transfer-grid.ts';
 import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import {
   transferInputs,

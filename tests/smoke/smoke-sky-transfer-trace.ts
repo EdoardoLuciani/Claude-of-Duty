@@ -2,18 +2,17 @@ import assert from 'node:assert/strict';
 
 import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh } from 'three';
 
-import { HOURS } from '../../src/core/sky-transfer-grid.ts';
-import { chartKey, CLIPPED } from '../../src/core/sky-transfer-grid.ts';
+import { chartKey, CLIPPED, HOURS } from '../../src/core/sky-transfer-grid.ts';
 import { REFLECTANCE } from '../../src/physics/diffuse-reflectance.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
 import { apertureSky } from '../../tools/worldgen/transfer-aperture.ts';
 import {
   emitterFootprints,
-  makeAtlas,
-  POINT_STRIDE,
   footprintPreparer,
+  makeAtlas,
   NORMAL_BIAS,
+  POINT_STRIDE,
 } from '../../tools/worldgen/transfer-atlas.ts';
 import { chartNodes } from '../../tools/worldgen/transfer-charts.ts';
 import { firstHit, makeRayTree } from '../../tools/worldgen/transfer-ray-tree.ts';

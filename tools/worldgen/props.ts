@@ -6,14 +6,14 @@ import { mergeSimple, pockGeometry } from './kit.ts';
 import { shrubLeafMesh, shrubStemMesh } from './shrub-meshes.ts';
 import {
   chamferBox,
+  fbm3,
+  fillMasks,
+  keyedRng,
+  paintMasks,
+  polyPrism,
   rockGeometry,
   sackGeometry,
-  polyPrism,
-  paintMasks,
-  fillMasks,
-  fbm3,
   warpGeometry,
-  keyedRng,
 } from './util.ts';
 
 interface PartOptions {

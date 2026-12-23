@@ -1,7 +1,7 @@
 import { Worker } from 'node:worker_threads';
 
 import type { StaticWorld } from '../../src/physics/bvh.ts';
-import { querySnapshot, type QuerySnapshot } from '../../src/physics/query-snapshot.ts';
+import { type QuerySnapshot, querySnapshot } from '../../src/physics/query-snapshot.ts';
 import type { Atlas, AtlasLayout, Footprints } from './transfer-atlas.ts';
 import type { EmitterCurves } from './transfer-curves.ts';
 import type { IncidentCache } from './transfer-incident.ts';

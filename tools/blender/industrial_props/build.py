@@ -74,8 +74,8 @@ def bake(name, obj):
         return ''.join('    ' + ', '.join(map(str, row)) + ',\n' for row in batched(values, 12))
 
     return (f'export const {name} = {{\n'
-            f'  // oxfmt-ignore\n  positions: [\n{rows(positions)}  ],\n'
-            f'  // oxfmt-ignore\n  triangles: [\n{rows(triangles)}  ],\n'
+            f'  // prettier-ignore\n  positions: [\n{rows(positions)}  ],\n'
+            f'  // prettier-ignore\n  triangles: [\n{rows(triangles)}  ],\n'
             '};\n')
 
 

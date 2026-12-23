@@ -1,5 +1,5 @@
 import { hasOwn, isRecord } from '../core/guards.ts';
-import { SPEED_OF_SOUND, TAU, clamp01, lerp } from '../core/math.ts';
+import { clamp01, lerp, SPEED_OF_SOUND, TAU } from '../core/math.ts';
 import { SURFACE, SURFACE_PROPS } from '../physics/surfaces.ts';
 import { RECOIL, WEAPON_DEFS, type WeaponDef, type WeaponId } from './defs.ts';
 import { railOffset } from './rail-slots.ts';

@@ -12,12 +12,12 @@ import { isSkinnedMesh } from '../../../src/core/three-guards.ts';
 import { Arm } from '../../../src/weapons/hands.ts';
 import {
   basis,
-  handPose,
   type GripFrame,
-  type Side,
-  type HandPose,
-  type HandSideReference,
   type GripOptions,
+  type HandPose,
+  handPose,
+  type HandSideReference,
+  type Side,
 } from '../hand-reference.ts';
 type Pose = HandPose & {
   fingerSpread: number[];

@@ -1,10 +1,10 @@
-import { concreteSurface, brickSurface, plasterSurface, tileSurface } from './tsl/arch.ts';
+import { brickSurface, concreteSurface, plasterSurface, tileSurface } from './tsl/arch.ts';
 import { foliageSurface } from './tsl/foliage.ts';
 import { glassSurface } from './tsl/glass.ts';
 import { asphaltSurface, dirtSurface, gravelSurface } from './tsl/ground.ts';
 import { brushedMetalSurface } from './tsl/metal-brushed.ts';
-import { metalRustSurface, metalPaintedSurface, corrugatedSurface } from './tsl/metal.ts';
-import { woodSurface, fabricSurface, burlapSurface } from './tsl/organic.ts';
+import { corrugatedSurface, metalPaintedSurface, metalRustSurface } from './tsl/metal.ts';
+import { burlapSurface, fabricSurface, woodSurface } from './tsl/organic.ts';
 import { rubberSurface } from './tsl/rubber.ts';
 import { sandSurface } from './tsl/sand.ts';
 

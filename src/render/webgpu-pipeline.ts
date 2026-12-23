@@ -4,46 +4,54 @@ import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import type GTAONode from 'three/addons/tsl/display/GTAONode.js';
 import { lut3D } from 'three/addons/tsl/display/Lut3DNode.js';
-import type Lut3DNode from 'three/addons/tsl/display/Lut3DNode.js';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
-import { float } from 'three/tsl';
 import {
   builtinAOContext,
   cameraPosition,
   context,
   convertToTexture,
+  dither,
+  float,
+  Fn,
   mrt,
-  normalView,
   normalize,
+  normalView,
   pass,
   positionView,
   positionWorld,
   renderGroup,
   renderOutput,
-  screenCoordinate,
-  screenUV,
   sample,
+  screenUV,
   select,
-  texture3D,
-  Fn,
   texture,
+  texture3D,
   uniform,
   vec2,
   vec4,
   velocity,
 } from 'three/tsl';
-import type { NodeFrame } from 'three/webgpu';
-import { Lighting, NodeMaterial, RenderPipeline, Vector2 } from 'three/webgpu';
+import type {
+  Node,
+  NodeFrame,
+  PassNode,
+  Renderer,
+  RTTNode,
+  TextureNode,
+  UniformNode,
+} from 'three/webgpu';
 import {
   AgXToneMapping,
   Color,
+  Lighting,
+  NodeMaterial,
   RedFormat,
+  RenderPipeline,
   RGBAFormat,
   RGFormat,
   SRGBColorSpace,
+  Vector2,
 } from 'three/webgpu';
-import type { Renderer, Node } from 'three/webgpu';
-import type { PassNode, RTTNode, TextureNode, UniformNode } from 'three/webgpu';
 
 import { getParallaxRayOffset } from '../materials/shader-tsl.ts';
 import type { VolumetricBuildOptions } from '../sky/volumetrics.ts';
@@ -73,7 +81,7 @@ export interface PipelineOptions {
   grade?: ReturnType<typeof createGradeLut> | null;
   fog?: FogBuilder | null;
   fogCompute?: boolean;
-  warp?: ((node: Node<'vec4'>) => Node<'vec4'>) | null;
+  warp?: ((node: TextureNode) => Node<'vec4'>) | null;
   postPasses?: PostPass[];
   afterDepth?: (() => void) | null;
 }
@@ -126,7 +134,7 @@ export function createWorldViewPipeline(
     scale = 1,
     resolveFrame = -1;
   const intermediates: Array<{ dispose(): void }> = [];
-  const asTexture = (node: Node<'vec3'> | Node<'vec4'>): Node<'vec4'> => {
+  const asTexture = (node: Node<'vec3'> | Node<'vec4'>): TextureNode => {
     const result = convertToTexture(node);
     if (result !== node) intermediates.push(result);
     return result; // Existing texture/pass outputs remain borrowed.
@@ -219,7 +227,7 @@ export function createWorldViewPipeline(
   if (taa) {
     prePass.getTexture('velocity').format = RGFormat;
     channels.velocity = Fn((builder: NodeBuilder): Node<'vec2'> => {
-      const offset = getParallaxRayOffset(builder.material);
+      const offset = builder.material && getParallaxRayOffset(builder.material);
       if (!offset) return velocity.toVec2();
       // Virtual relief point lies on the current view ray (unchanged current NDC),
       // so the parallax correction is the difference in previous-frame NDC.
@@ -252,18 +260,8 @@ export function createWorldViewPipeline(
     );
     // World shaders only sample the published texture. Traversing the RTT/AO
     // graph in each new mesh builder resets its fullscreen materials' contexts.
-    // ScreenNode creates a fresh size uniform in each builder. Its differing
-    // ID fragments otherwise-identical shared camera groups, including CSM's
-    // inherited AO context. One pass-aware uniform keeps the same native UVs.
-    const aoSize = uniform(new Vector2())
-      .setGroup(renderGroup)
-      .onRenderUpdate(({ renderer }, self): undefined => {
-        const target = renderer!.getRenderTarget();
-        if (target) self.value.set(target.width, target.height);
-        else renderer!.getDrawingBufferSize(self.value);
-      });
     worldPass.contextNode = builtinAOContext(
-      texture(aoBlur.textureNode.value).sample(screenCoordinate.div(aoSize)).r,
+      texture(aoBlur.textureNode.value).sample(screenUV).r,
       worldPass.contextNode
     );
   }
@@ -307,17 +305,20 @@ export function createWorldViewPipeline(
   const glare = useGlare ? createGlare(exposed) : null;
   const lit = glare?.node ?? exposed;
   // The authored LUT is display-referred; grade AFTER AgX and sRGB encoding.
+  // Dither the graded value last: the canvas keeps only 8 bits of a smooth night sky.
   const final = grade
-    ? lut3D(
-        renderOutput(lit, AgXToneMapping, SRGBColorSpace),
-        texture3D(grade.texture),
-        grade.size,
-        float(1)
+    ? dither(
+        lut3D(
+          renderOutput(lit, AgXToneMapping, SRGBColorSpace),
+          texture3D(grade.texture),
+          grade.size,
+          float(1)
+        ).toVec4()
       )
     : lit;
   // Publish current depth before any world soft particles or haze, even without
   // AO. PassNode deduplicates this dependency: exactly one prepass per frame.
-  const output = Fn((): Node<'vec4'> | Lut3DNode => {
+  const output = Fn((): Node<'vec4'> => {
     linearDepth.sample(screenUV).toVar();
     if (aoBlur) aoBlur.textureNode.sample(screenUV).toVar();
     // Both the foreground key and the optional fog march read world CSM depth.
@@ -385,7 +386,7 @@ export function createWorldViewPipeline(
       }
     },
     dispose(): void {
-      // Three r187 keeps the last effect material on each module's fullscreen quad.
+      // Three r188 keeps the last effect material on each module's fullscreen quad.
       // Material.dispose frees GPU state, not the node graph that captures our session.
       if (aoPass) {
         const inputs: unknown[] = Object.values(aoPass);

@@ -6,6 +6,7 @@ import { fixture } from './fixture.ts';
 export function renderFixture(members: Partial<Renderer> = {}): Renderer {
   return fixture<Renderer>({
     toneMapping: 0,
+    dithering: false,
     outputColorSpace: 'srgb-linear',
     ...members,
   });

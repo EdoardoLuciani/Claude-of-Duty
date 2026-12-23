@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 
 import * as ambienceModule from '../../src/audio/ambience.ts';
 import {
-  ENVIRONMENT_URLS,
   ENVIRONMENT_KINDS,
+  ENVIRONMENT_URLS,
   environmentBank,
 } from '../../src/audio/environment.ts';
 import { AudioSystem } from '../../src/audio/index.ts';
@@ -12,7 +12,7 @@ import type { SpatialField } from '../../src/audio/spatial.ts';
 import type { AudioVoice } from '../../src/audio/types.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { audioFixture } from '../lib/audio-banks.ts';
-import { fixtureEntries, at, fixtureBuffer, FixtureAudioBuffer } from '../lib/audio-fixture.ts';
+import { at, FixtureAudioBuffer, fixtureBuffer, fixtureEntries } from '../lib/audio-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 
 assert.deepEqual(

@@ -1,10 +1,10 @@
 import {
   Fn,
-  If,
-  Return,
   globalId,
+  If,
   ivec2,
   ivec3,
+  Return,
   texture,
   textureLoad,
   textureStore,
@@ -12,19 +12,19 @@ import {
   wgsl,
 } from 'three/tsl';
 import {
+  type DataTexture,
   FunctionNode,
   HalfFloatType,
-  Storage3DTexture,
-  Vector3,
-  type DataTexture,
   type Node,
+  Storage3DTexture,
   StorageTexture,
+  Vector3,
 } from 'three/webgpu';
 
 import type { TransferField } from '../core/sky-transfer-format.ts';
 import { chartCoords, CLIPPED, SCATTER_BINS } from '../core/sky-transfer-grid.ts';
 import { REFLECTANCE } from '../physics/diffuse-reflectance.ts';
-import { WIDTH, address, height, plane, transferTexel } from './sky-transfer-plane.ts';
+import { address, height, plane, transferTexel, WIDTH } from './sky-transfer-plane.ts';
 
 const columnKey = (x: number, z: number): number => (x + 256) * 1024 + z + 256;
 

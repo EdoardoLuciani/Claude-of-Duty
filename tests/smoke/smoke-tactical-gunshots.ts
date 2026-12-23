@@ -6,19 +6,19 @@ import reference from '../../src/audio/samples/reference.json' with { type: 'jso
 import type { SampleKind, WeaponProfile } from '../../src/audio/types.ts';
 import {
   REPORT_DISTANT_MATCH,
-  WEAPON_PROFILES,
-  resolveProfile,
   reportDistanceGain,
   reportDistantMix,
+  resolveProfile,
+  WEAPON_PROFILES,
 } from '../../src/audio/weapons.ts';
 import { hasOwn } from '../../src/core/guards.ts';
 import { Rng } from '../../src/core/rng.ts';
 import {
   audioFixture,
   FixtureAudioBuffer,
+  fixtureBuffer,
   type FixtureBufferSource,
   FixtureGainNode,
-  fixtureBuffer,
 } from '../lib/audio-fixture.ts';
 
 const profiles: WeaponProfile[] = [

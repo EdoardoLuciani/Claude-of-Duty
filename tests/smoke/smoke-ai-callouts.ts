@@ -7,7 +7,7 @@ import { TACTICS } from '../../src/ai/tuning.ts';
 import { calloutBank } from '../../src/audio/callouts.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { makeAgent } from '../lib/agent-fixture.ts';
-import { BrainPlayer, brainPhysics } from '../lib/ai-brain-fixture.ts';
+import { brainPhysics, BrainPlayer } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 
 const a = makeAgent({ yaw: 0, state: 'combat' });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { Vector3 } from 'three';
 
-import { bindingLabels, bindingLabel } from '../../src/core/bindings.ts';
+import { bindingLabel, bindingLabels } from '../../src/core/bindings.ts';
 import type { EngineContext } from '../../src/core/context.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { Input } from '../../src/core/input.ts';
@@ -18,18 +18,18 @@ import { Hitmarkers } from '../../src/ui/hitmarkers.ts';
 import { UiSystem } from '../../src/ui/index.ts';
 import { Killfeed } from '../../src/ui/killfeed.ts';
 import { MarketCountdown } from '../../src/ui/market.ts';
-import { Prompt, Banner } from '../../src/ui/prompts.ts';
+import { Banner, Prompt } from '../../src/ui/prompts.ts';
 import type { WeaponId } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import type { TestProviders } from '../lib/context.ts';
 import { fixture as partialFixture } from '../lib/fixture.ts';
 import {
-  initializePlayer,
-  setPlayerMotion,
-  presentationViewmodel,
-  initializeWeaponStates,
   inertProjectileSim,
+  initializePlayer,
+  initializeWeaponStates,
+  presentationViewmodel,
+  setPlayerMotion,
 } from '../lib/player-fixture.ts';
 
 const noop = (): void => {};

@@ -5,14 +5,14 @@ import * as THREE from 'three';
 
 import type { AudioSystem } from '../audio/index.ts';
 import { bindingLabel } from '../core/bindings.ts';
-import type { SystemId, EngineContext } from '../core/context.ts';
+import type { EngineContext, SystemId } from '../core/context.ts';
 import type { EngineEventMap } from '../core/events.ts';
 import type { Rng } from '../core/rng.ts';
 import type { MarketSystem } from '../market/index.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 import type { PlayerSystem } from '../player/index.ts';
 import type { WorldSystem } from '../world/index.ts';
-import { loadIntelScene, makeKit, makeCrate } from './prop.ts';
+import { loadIntelScene, makeCrate, makeKit } from './prop.ts';
 import { randomMarker, rollBudget } from './spawn.ts';
 import { INTEL, lureInterval } from './tuning.ts';
 

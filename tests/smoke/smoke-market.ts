@@ -34,7 +34,7 @@ import type { WeaponId } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { createTestContext } from '../lib/context.ts';
 import type { TestProviders } from '../lib/context.ts';
-import { UiPlayer, captureMethod } from '../lib/ui-fixture.ts';
+import { captureMethod, UiPlayer } from '../lib/ui-fixture.ts';
 
 let failures = 0;
 const check = (name: string, cond: unknown): void => {

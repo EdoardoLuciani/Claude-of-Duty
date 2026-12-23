@@ -6,9 +6,9 @@
 
 import * as THREE from 'three';
 
-import type { SystemId, EngineContext } from '../core/context.ts';
+import type { EngineContext, SystemId } from '../core/context.ts';
 import type { EngineEventMap } from '../core/events.ts';
-import { GRENADE_FUSE, clearGrenades, updateGrenades, type LiveGrenade } from '../core/grenades.ts';
+import { clearGrenades, GRENADE_FUSE, type LiveGrenade, updateGrenades } from '../core/grenades.ts';
 import { isPlayerActor } from '../core/guards.ts';
 import { SPEED_OF_SOUND } from '../core/math.ts';
 import type { SoldierRecord } from '../core/model-metadata.ts';
@@ -22,7 +22,7 @@ import { AttachmentQueries } from './attachment-queries.ts';
 import { GroundShadows } from './grounding.ts';
 import { pickSquadAnchors } from './intent.ts';
 import type { LadderDescriptor } from './ladder.ts';
-import { SurfaceNav, CoverMap, NAV_PENDING, NAV_CANCELLED } from './nav.ts';
+import { CoverMap, NAV_CANCELLED, NAV_PENDING, SurfaceNav } from './nav.ts';
 import { PATH_DEFERRED, type PathCompletion, type PathResult } from './path-result.ts';
 import { RIG } from './rig.ts';
 import { prepareSoldierSurfaces, resolveVariantName, VARIANTS } from './soldier.ts';
@@ -70,13 +70,13 @@ interface SpawnAnchor {
   yaw: number;
 }
 import {
-  fireJitter,
-  hudContact,
   FIRE_RANGE,
   FIRE_TTL,
+  fireJitter,
   HEAR_CADENCE,
   HEAR_RANGE,
   HEAR_SPEED,
+  hudContact,
   LOS_GRACE,
   LOS_RANGE,
 } from './contact.ts';

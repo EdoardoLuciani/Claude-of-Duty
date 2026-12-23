@@ -2,7 +2,7 @@ import type { Renderer } from 'three/webgpu';
 
 import { loadWeaponGLTF } from './asset-loader.ts';
 import { requiredNode } from './authored-model.ts';
-import { makeAuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
+import { type AuthoredWeaponSpec, makeAuthoredWeapon } from './authored-weapon.ts';
 import { AX338 } from './ax338.ts';
 import { isWeaponId, WEAPON_DEFS } from './defs.ts';
 import type { WeaponId } from './defs.ts';

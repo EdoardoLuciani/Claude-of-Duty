@@ -3,8 +3,8 @@ import type { Vector3Like } from 'three';
 
 import type {
   CourseGate,
-  WorldManifest,
   WorldLadder,
+  WorldManifest,
   WorldRangeStation,
   WorldRangeTarget,
 } from '../core/model-metadata.ts';

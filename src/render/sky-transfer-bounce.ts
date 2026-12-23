@@ -1,8 +1,8 @@
 import {
   Fn,
+  globalId,
   If,
   Return,
-  globalId,
   storage,
   storageTexture,
   texture,
@@ -11,13 +11,13 @@ import {
   wgslFn,
 } from 'three/tsl';
 import {
+  type ComputeNode,
   Matrix4,
+  type Node,
   StorageArrayTexture,
   StorageBufferAttribute,
   UnsignedByteType,
   Vector4,
-  type ComputeNode,
-  type Node,
 } from 'three/webgpu';
 
 import {
@@ -30,7 +30,7 @@ import {
   TILES,
 } from '../core/sky-transfer-bounce.ts';
 import type { TransferField } from '../core/sky-transfer-format.ts';
-import { WIDTH, address, halfPlane, height, plane, transferTexel } from './sky-transfer-plane.ts';
+import { address, halfPlane, height, plane, transferTexel, WIDTH } from './sky-transfer-plane.ts';
 
 const powers = wgslFn(`fn powers(prev:u32,word:u32,next:u32,w:mat4x4f,odd:vec4f)->vec4f {
   let centres=vec3u(prev,word,next);
@@ -82,7 +82,7 @@ export class BounceAtlas {
     this.day.type = UnsignedByteType;
     this.day.generateMipmaps = false;
     const data = new StorageBufferAttribute(t.codes, 1),
-      words = storage(data, 'uint', t.codes.length).toReadOnly();
+      words = storage(data, 'uint').toReadOnly();
     const w = uniform(new Matrix4().fromArray(t.weights)),
       odd = uniform(new Vector4().fromArray(t.weights, 16));
     const kernel = Fn((): void => {

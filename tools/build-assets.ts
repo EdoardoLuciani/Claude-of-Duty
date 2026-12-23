@@ -30,18 +30,18 @@ import { fileURLToPath } from 'node:url';
 import { REVISION } from 'three';
 
 import {
-  GLTFPACK_VERSION,
-  MODEL_COOKS,
   authoredDirectory,
+  GLTFPACK_VERSION,
   isModelId,
+  MODEL_COOKS,
   modelCookBaseFlags,
   type ModelId,
 } from '../build/models.ts';
 import {
   ASSET_ROOT as SOLDIERS,
   BLENDER_VERSION,
-  SOURCE_INPUTS as SOLDIER_INPUTS,
   soldierProductPaths,
+  SOURCE_INPUTS as SOLDIER_INPUTS,
 } from './blender/soldiers/export.ts';
 import { blenderInputFiles, hashAssetInputs } from './lib/asset-inputs.ts';
 

@@ -12,8 +12,7 @@ import { rendererCounters } from './render-info.ts';
 
 type ShotOptions = NonNullable<Parameters<WeaponSystem['debugPose']>[1]>;
 type ShotResult =
-  | { error: string; available: string[] }
-  | { applied: string; pos: number[]; fov: number };
+  { error: string; available: string[] } | { applied: string; pos: number[]; fov: number };
 
 // Browser automation supplies JSON, not a trusted WeaponSystem options object.
 function readShotOptions(value: unknown): ShotOptions {

@@ -10,7 +10,7 @@ import type { SpatialField } from '../../src/audio/spatial.ts';
 import type { AudioVoice } from '../../src/audio/types.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { audioFixture } from '../lib/audio-banks.ts';
-import { fixtureEntries, at, fixtureBuffer, FixtureAudioBuffer } from '../lib/audio-fixture.ts';
+import { at, FixtureAudioBuffer, fixtureBuffer, fixtureEntries } from '../lib/audio-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 

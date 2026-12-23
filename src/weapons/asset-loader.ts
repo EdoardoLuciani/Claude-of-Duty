@@ -1,6 +1,6 @@
-import { LoaderUtils, type CompressedTexture } from 'three';
+import { type CompressedTexture, LoaderUtils } from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { type GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import type { Renderer } from 'three/webgpu';
 

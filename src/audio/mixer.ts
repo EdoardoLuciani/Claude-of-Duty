@@ -8,7 +8,7 @@ import { hasOwn } from '../core/guards.ts';
 import { clamp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { biquad, gain, osc } from './dsp.ts';
-import { IR_SPECS, generateIR, type SpaceName } from './ir.ts';
+import { generateIR, IR_SPECS, type SpaceName } from './ir.ts';
 export type BusName = keyof typeof BUS_DEFS;
 interface MixerBus {
   input: AudioNode;

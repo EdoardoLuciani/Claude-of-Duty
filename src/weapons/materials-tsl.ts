@@ -1,14 +1,14 @@
 import type { Material } from 'three';
 import { materialColor, materialOpacity } from 'three/tsl';
 import {
-  CustomBlending,
-  SrcAlphaFactor,
-  OneFactor,
-  ZeroFactor,
   Color,
+  CustomBlending,
   DoubleSide,
   MeshBasicNodeMaterial,
   type Node,
+  OneFactor,
+  SrcAlphaFactor,
+  ZeroFactor,
 } from 'three/webgpu';
 
 import { displayReferred } from '../render/pre-gain.ts';

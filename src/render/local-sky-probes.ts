@@ -1,9 +1,9 @@
 import {
-  Fn,
-  If,
   equirectUV,
   float,
+  Fn,
   globalId,
+  If,
   ivec2,
   mix,
   renderGroup,
@@ -16,15 +16,15 @@ import {
   wgslFn,
 } from 'three/tsl';
 import {
+  type ComputeNode,
   DataArrayTexture,
   FloatType,
   HalfFloatType,
+  type Node,
+  type Object3D,
   StorageBufferAttribute,
   StorageTexture,
   Vector3,
-  type ComputeNode,
-  type Node,
-  type Object3D,
 } from 'three/webgpu';
 
 import type { AiActor } from '../ai/index.ts';
@@ -32,7 +32,7 @@ import type { StaticWorld } from '../physics/bvh.ts';
 import { makeHitRecord } from '../physics/math.ts';
 import { MASK } from '../physics/surfaces.ts';
 import type { SkySystem } from '../sky/index.ts';
-import { RAYS, ROW, directions } from './local-sky-rays.ts';
+import { directions, RAYS, ROW } from './local-sky-rays.ts';
 import { LocalSkyTrace } from './local-sky-trace.ts';
 import type { SkyTransfer } from './sky-transfer.ts';
 
@@ -121,7 +121,7 @@ export class LocalSkyProbes {
     );
     const env = texture(sky.envEquirect.texture),
       h = texture(this.hits),
-      history = storage(this.history, 'vec4', CELLS * SITES),
+      history = storage(this.history, 'vec4'),
       i = globalId.x;
     this.gather = Fn((): void => {
       const site = i.div(RAYS).toInt(),

@@ -12,8 +12,8 @@ import { Rng } from '../../src/core/rng.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
-import { synthetic, loadMap, addAccessCases } from '../lib/nav240/fixtures.ts';
-import { execute, canConnect } from '../lib/nav240/harness.ts';
+import { addAccessCases, loadMap, synthetic } from '../lib/nav240/fixtures.ts';
+import { canConnect, execute } from '../lib/nav240/harness.ts';
 
 const f = synthetic(),
   geometry = new THREE.BoxGeometry(),

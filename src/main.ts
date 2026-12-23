@@ -10,7 +10,6 @@ import type { PlayableMap } from './core/playable-maps.ts';
 import { loadPreferences, rememberSuggestedQuality } from './core/preferences.ts';
 import type { Preferences } from './core/preferences.ts';
 import { prewarm } from './core/prewarm.ts';
-import { applyDebugAttachments } from './dev/attachments.ts';
 import { FxSystem } from './fx/index.ts';
 import { GameSystem } from './game/index.ts';
 import { IntelSystem } from './intel/index.ts';
@@ -144,9 +143,6 @@ async function bootSession(map: PlayableMap): Promise<void> {
   // Weapons init after the world; download their assets meanwhile, behind the world files.
   prefetchWeaponAssets();
   await init;
-
-  // Apply debug/capture attachments after assets load and before native material warmup.
-  applyDebugAttachments(params, engine.ctx.get('weapons'));
 
   const pump = capture ? (await import('./dev/shots.ts')).installShotApi(engine) : null;
 

@@ -3,98 +3,56 @@ import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
 import type { FnNode } from 'three/src/nodes/tsl/TSLCore.js';
 import {
+  abs,
+  dot,
+  float,
   Fn,
   If,
-  abs,
-  add,
-  dot,
-  interleavedGradientNoise,
   lightPosition,
   lightTargetPosition,
-  float,
   max,
   normalWorldGeometry,
   reference,
   renderGroup,
-  screenCoordinate,
   sqrt,
-  texture,
   uniform,
   uniformTexture,
   vec2,
   vec4,
-  wgslFn,
   vogelDiskSample,
+  wgslFn,
 } from 'three/tsl';
-/*!
- * PCF sampling adapted from Three.js (MIT).
- * Copyright © 2010-2026 three.js authors
- *
- * Permission is hereby granted, free of charge, to any person obtaining a copy
- * of this software and associated documentation files (the "Software"), to deal
- * in the Software without restriction, including without limitation the rights
- * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- * copies of the Software, and to permit persons to whom the Software is
- * furnished to do so, subject to the following conditions:
- *
- * The above copyright notice and this permission notice shall be included in
- * all copies or substantial portions of the Software.
- *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- * THE SOFTWARE.
- */
 import {
-  Matrix4,
-  PCFShadowMap,
-  DirectionalLight,
-  Vector3,
-  Vector2,
   DepthTexture,
+  DirectionalLight,
   LessEqualCompare,
   LinearFilter,
+  Matrix4,
+  Vector2,
+  Vector3,
 } from 'three/webgpu';
 import type {
+  ConstNode,
   DirectionalLightShadow,
   Node,
   PerspectiveCamera,
-  ConstNode,
-  VarNode,
   TextureNode,
   UniformNode,
+  VarNode,
 } from 'three/webgpu';
 
 // PCF spans neighboring depth texels on a sloping receiver. Express the
 // conservative receiver bias in cascade texels, not a resolution-independent
 // normalized-depth constant. Keep the authored normal offset and base bias.
 const CSM_BIAS = Object.freeze({ texels: 0.5, slopeTexels: 1.5, maxSlope: 5 });
-type GroupedReference<T extends string> = Node<T> & {
-  setGroup(group: typeof renderGroup): GroupedReference<T>;
-};
-function hasReferenceGroup<T extends string>(node: Node<T>): node is GroupedReference<T> {
-  return 'setGroup' in node && typeof node.setGroup === 'function';
-}
-function groupedReference<T extends 'float' | 'vec2'>(
-  name: string,
-  type: T,
-  object: object
-): GroupedReference<T> {
-  const ref = reference(name, type, object);
-  if (!hasReferenceGroup(ref)) throw new Error('[render] reference node lacks uniform grouping');
-  return ref.setGroup(renderGroup);
-}
 type CascadeShadow = DirectionalLightShadow & { bias: number };
+const field = (name: string, object: object): Node<'float'> =>
+  reference(name, 'float', object).setGroup(renderGroup);
 function cascadeBias(shadow: CascadeShadow, key: DirectionalLight): Node<'float'> {
-  const field = (name: string, object: object): GroupedReference<'float'> =>
-    groupedReference(name, 'float', object);
   const camera = shadow.camera;
   const width = field('right', camera).sub(field('left', camera));
   const range = field('far', camera).sub(field('near', camera));
-  const mapSize = groupedReference('mapSize', 'vec2', shadow);
+  const mapSize = reference('mapSize', 'vec2', shadow).setGroup(renderGroup);
   const base = field('bias', shadow);
   const direction = lightPosition(key).sub(lightTargetPosition(key)).normalize();
   return Fn((): Node<'float'> => {
@@ -110,40 +68,6 @@ function cascadeBias(shadow: CascadeShadow, key: DirectionalLight): Node<'float'
     );
   })();
 }
-
-// Same five-sample Vogel/IGN PCF as Three 0.186.1's PCFShadowFilter. Only the
-// parameter-node lifetime differs: one pair per shadow, not per shader build.
-// Otherwise fresh reference IDs fragment the render bind group by material,
-// making every draw compare/upload the same camera and light coefficients.
-type PCFArguments = {
-  depthTexture: DepthTexture;
-  shadowCoord: Node<'vec3'>;
-  shadow: CascadeShadow;
-  depthLayer: Node;
-};
-
-interface PCFNodes {
-  mapSize: GroupedReference<'vec2'>;
-  radius: GroupedReference<'float'>;
-}
-const shadowFields = new WeakMap<CascadeShadow, PCFNodes>();
-const stablePCFShadowFilter = Fn<PCFArguments, Node<'float'>>(
-  ({ depthTexture, shadowCoord, shadow, depthLayer }): Node<'float'> => {
-    const fields = shadowFields.getOrInsertComputed(shadow, (value): PCFNodes => ({
-      mapSize: groupedReference('mapSize', 'vec2', value),
-      radius: groupedReference('radius', 'float', value),
-    }));
-    const radiusScaled = fields.radius.mul(vec2(1).div(fields.mapSize).x);
-    const phi = interleavedGradientNoise(screenCoordinate.xy).mul(6.28318530718);
-    const compare = (i: number): Node<'float'> => {
-      const uv = shadowCoord.xy.add(vogelDiskSample(float(i), float(5), phi).mul(radiusScaled));
-      let depth = texture(depthTexture, uv);
-      if (depthTexture.isArrayTexture) depth = depth.depth(depthLayer);
-      return depth.compare(shadowCoord.z).toFloat();
-    };
-    return add(compare(0), compare(1), compare(2), compare(3), compare(4)).mul(1 / 5);
-  }
-);
 
 // An abrupt key-light change redraws every cascade so they never disagree.
 const LIGHT_CUT_ANGLE_COS = Math.cos((2 * Math.PI) / 180);
@@ -230,12 +154,6 @@ export class StableCSMShadowNode extends CSMShadowNode {
       if (!(this.light instanceof DirectionalLight))
         throw new Error('[render] CSM requires a directional light');
       shadow.biasNode ??= cascadeBias(shadow, this.light);
-      if (builder.renderer.shadowMap.type === PCFShadowMap) {
-        if (!('filterNode' in shadow) || !shadow.filterNode)
-          Object.assign(shadow, { filterNode: stablePCFShadowFilter });
-      } else if ('filterNode' in shadow && shadow.filterNode === stablePCFShadowFilter) {
-        shadow.filterNode = null;
-      }
     }
     return this._stableOutput;
   }

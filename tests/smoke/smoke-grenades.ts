@@ -15,7 +15,7 @@ import * as THREE from 'three';
  */
 import { AudioSystem } from '../../src/audio/index.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
-import { GRENADE_RADIUS, GRENADE_DAMAGE, GRENADE_FUSE } from '../../src/core/grenades.ts';
+import { GRENADE_DAMAGE, GRENADE_FUSE, GRENADE_RADIUS } from '../../src/core/grenades.ts';
 import { Input } from '../../src/core/input.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
@@ -27,10 +27,10 @@ import { WorldSystem } from '../../src/world/index.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import {
-  initializePlayer,
-  presentationViewmodel,
-  initializeWeaponStates,
   inertProjectileSim,
+  initializePlayer,
+  initializeWeaponStates,
+  presentationViewmodel,
 } from '../lib/player-fixture.ts';
 
 // ---- fakes ---------------------------------------------------------------
@@ -609,8 +609,7 @@ assert.equal(events.length, 0, 'restart does not detonate the removed grenade');
 //  THE STRIKE (RadioSystem) — the bomber carpets the whole map
 // ==========================================================================
 type StrikeEvent =
-  | ExplosionEvent
-  | { type: 'radio:strike'; payload: EngineEventMap['radio:strike'] };
+  ExplosionEvent | { type: 'radio:strike'; payload: EngineEventMap['radio:strike'] };
 const strikeEvents: StrikeEvent[] = [];
 const world = new WorldSystem();
 world.bounds = new THREE.Box3(new THREE.Vector3(-85, -2, -85), new THREE.Vector3(87, 26, 87));

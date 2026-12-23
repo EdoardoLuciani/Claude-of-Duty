@@ -2,7 +2,7 @@ import type { Vector3, Vector3Like } from 'three';
 
 import type { CharacterController } from '../physics/character.ts';
 import type { QuerySnapshot } from '../physics/query-snapshot.ts';
-import type { LadderDescriptor, LadderDirection, LadderCursor } from './ladder.ts';
+import type { LadderCursor, LadderDescriptor, LadderDirection } from './ladder.ts';
 
 export interface AttachmentOracle {
   physics: {
@@ -139,9 +139,7 @@ export interface InitMessage {
   repeatState: boolean;
 }
 export type ClientMessage =
-  | InitMessage
-  | { type: 'queries'; jobs: QueryRequest[] }
-  | { type: 'cancel'; ids: number[] };
+  InitMessage | { type: 'queries'; jobs: QueryRequest[] } | { type: 'cancel'; ids: number[] };
 export type WorkerMessage =
   | { type: 'ready' }
   | { type: 'error'; message: string }

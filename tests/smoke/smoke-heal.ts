@@ -20,11 +20,11 @@ import { WeaponSystem } from '../../src/weapons/index.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import {
-  initializePlayer,
-  setPlayerMotion,
-  presentationViewmodel,
-  initializeWeaponStates,
   inertProjectileSim,
+  initializePlayer,
+  initializeWeaponStates,
+  presentationViewmodel,
+  setPlayerMotion,
 } from '../lib/player-fixture.ts';
 
 let failures = 0;

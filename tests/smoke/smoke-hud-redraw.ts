@@ -13,7 +13,7 @@ import { Killfeed } from '../../src/ui/killfeed.ts';
 import { MarketCountdown } from '../../src/ui/market.ts';
 import type { PixiHud } from '../../src/ui/pixi-hud.ts';
 import { Banner, Prompt } from '../../src/ui/prompts.ts';
-import { createRetainedHud, installUiDocument, deleteGlobal } from '../lib/ui-fixture.ts';
+import { createRetainedHud, deleteGlobal, installUiDocument } from '../lib/ui-fixture.ts';
 
 const documentDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'document');
 const dprDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'devicePixelRatio');

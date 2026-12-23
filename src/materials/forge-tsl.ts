@@ -1,6 +1,8 @@
 import { float, uv, vec2, vec3 } from 'three/tsl';
 import {
   HalfFloatType,
+  LinearFilter,
+  LinearMipmapLinearFilter,
   MeshBasicNodeMaterial,
   NoBlending,
   NoColorSpace,
@@ -8,8 +10,6 @@ import {
   RenderTarget,
   RepeatWrapping,
   SRGBColorSpace,
-  LinearFilter,
-  LinearMipmapLinearFilter,
 } from 'three/webgpu';
 import type { Node, Renderer } from 'three/webgpu';
 

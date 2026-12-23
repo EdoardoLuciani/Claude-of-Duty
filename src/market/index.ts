@@ -5,16 +5,16 @@
  * HUD snapshots are pooled; copy rather than retain them.
  */
 
-import type { SystemId, EngineContext } from '../core/context.ts';
+import type { EngineContext, SystemId } from '../core/context.ts';
 import type { EngineEventMap } from '../core/events.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { Health } from '../player/health.ts';
 import type { PlayerSystem } from '../player/index.ts';
 import {
+  type AttachmentConfig,
   BASE_ATTACHMENTS,
   isAttachmentConfig,
   SLOTS,
-  type AttachmentConfig,
 } from '../weapons/attachment-rules.ts';
 import { WEAPON_DEFS, type WeaponId } from '../weapons/defs.ts';
 import type { WeaponSystem } from '../weapons/index.ts';

@@ -7,23 +7,23 @@ import { isGroup, isMesh } from '../core/three-guards.ts';
 import { loadWeaponGLTF } from './asset-loader.ts';
 import { convertWeaponScene, type WeaponSceneMaterials } from './asset-material.ts';
 import {
+  type AttachmentConfig,
   fittedMuzzleModel,
   FOREGRIP_IDS,
+  type ForegripId,
   isAttachmentConfig,
   MUZZLE_MODELS,
+  type MuzzleModel,
   OPTIC_IDS,
+  type OpticId,
   OPTICS,
   perSlot,
   RAIL_IDS,
   RAIL_MODULES,
+  type RailId,
+  type Slot,
   SLOTS,
   suppresses,
-  type Slot,
-  type AttachmentConfig,
-  type ForegripId,
-  type MuzzleModel,
-  type OpticId,
-  type RailId,
 } from './attachment-rules.ts';
 import { requiredNode } from './authored-model.ts';
 import { WEAPON_DEFS, type WeaponId } from './defs.ts';

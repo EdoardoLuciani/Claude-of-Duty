@@ -1,10 +1,10 @@
 import {
+  type BounceCodec,
   CORRECTION_SHIFTS,
   KNOT_MAX,
   MAGNITUDE_MAX,
   shapeDecoder,
   TILES,
-  type BounceCodec,
 } from '../../src/core/sky-transfer-bounce.ts';
 import { HOURS } from '../../src/core/sky-transfer-grid.ts';
 import { encodeCenter, learnTransform } from './transfer-network.ts';

@@ -6,11 +6,11 @@ import { HAND_POSES } from '../../../src/weapons/hand-poses.ts';
 import { Arm } from '../../../src/weapons/hands.ts';
 import {
   basis,
-  handPose,
   type GripFrame,
-  type Side,
-  type HandSideReference,
   type GripOptions,
+  handPose,
+  type HandSideReference,
+  type Side,
 } from '../hand-reference.ts';
 
 const grips: Record<Side, GripFrame> = {

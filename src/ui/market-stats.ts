@@ -1,7 +1,7 @@
 import { DEG } from '../core/math.ts';
 import {
-  buildDef,
   type AttachmentConfig,
+  buildDef,
   type BuiltWeaponDef,
   type OpticId,
 } from '../weapons/attachment-rules.ts';

@@ -9,21 +9,14 @@ import type { EngineContext, EngineSystems } from '../core/context.ts';
 import { clamp, clamp01, lerp } from '../core/math.ts';
 import type { CharacterController } from '../physics/character.ts';
 import type { SurfaceName } from '../physics/surfaces.ts';
-import { LedgeProbe, MantleMotion, LEDGE_NONE, LEDGE_VAULT } from './mantle.ts';
+import { LEDGE_NONE, LEDGE_VAULT, LedgeProbe, MantleMotion } from './mantle.ts';
 import { approach } from './springs.ts';
-import { STANCE, MOVE, GRAVITY, JUMP_SPEED, FOOTSTEP } from './tuning.ts';
+import { FOOTSTEP, GRAVITY, JUMP_SPEED, MOVE, STANCE } from './tuning.ts';
 import type { PlayerStance } from './tuning.ts';
 
 /** Locomotion state is distinct from physical stance. */
 export type PlayerMoveState =
-  | PlayerStance
-  | 'sprint'
-  | 'slide'
-  | 'jump'
-  | 'fall'
-  | 'mantle'
-  | 'vault'
-  | 'climb';
+  PlayerStance | 'sprint' | 'slide' | 'jump' | 'fall' | 'mantle' | 'vault' | 'climb';
 
 interface MovementInput {
   x: number;

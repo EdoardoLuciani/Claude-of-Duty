@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 import type { Agent, AiState } from '../../src/ai/agent.ts';
 import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
-import { SurfaceNav, CoverMap } from '../../src/ai/nav.ts';
+import { CoverMap, SurfaceNav } from '../../src/ai/nav.ts';
 import { PATH_DEFERRED, type PathResult } from '../../src/ai/path-result.ts';
 import { Squad } from '../../src/ai/squad.ts';
 import { TACTICS } from '../../src/ai/tuning.ts';
@@ -12,7 +12,7 @@ import type { EngineEventMap } from '../../src/core/events.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
-import { brainPhysics, brainAnimator, coverPoint } from '../lib/ai-brain-fixture.ts';
+import { brainAnimator, brainPhysics, coverPoint } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 

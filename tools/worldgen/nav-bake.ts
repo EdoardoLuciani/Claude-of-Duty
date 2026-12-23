@@ -1,10 +1,10 @@
-import { exportNavMesh, Detour, type OffMeshConnectionParams } from '@recast-navigation/core';
+import { Detour, exportNavMesh, type OffMeshConnectionParams } from '@recast-navigation/core';
 import { generateTiledNavMesh } from '@recast-navigation/generators';
 import * as THREE from 'three';
 
 import { INFANTRY } from '../../src/ai/capabilities.ts';
-import { LadderMotor, LADDER } from '../../src/ai/ladder.ts';
-import { NAV_PROFILE, NAV_LADDER_FLAG, type BakedCoverPoint } from '../../src/ai/nav-format.ts';
+import { LADDER, LadderMotor } from '../../src/ai/ladder.ts';
+import { type BakedCoverPoint, NAV_LADDER_FLAG, NAV_PROFILE } from '../../src/ai/nav-format.ts';
 import { SurfaceNav } from '../../src/ai/nav.ts';
 import type { WorldLadder } from '../../src/core/model-metadata.ts';
 import { CharacterController } from '../../src/physics/character.ts';

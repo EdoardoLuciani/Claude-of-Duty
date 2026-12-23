@@ -3,20 +3,20 @@ import type { Vector3, Vector3Like } from 'three';
 import type { StaticWorld } from '../physics/bvh.ts';
 import type { CharacterController } from '../physics/character.ts';
 import { querySnapshot } from '../physics/query-snapshot.ts';
-import { AttachmentConnection, ATTACHMENT_DEADLINE_MS } from './attachment-connection.ts';
+import { ATTACHMENT_DEADLINE_MS, AttachmentConnection } from './attachment-connection.ts';
 import { queryIdentity } from './attachment-types.ts';
 import type {
-  PlanningScope,
-  PlanningJob,
-  QuerySample,
-  QueryCosts,
-  QueryKey,
-  WorkerMessage,
+  ClientMessage,
   LadderQuery,
   LadderQueryOptions,
-  ClientMessage,
+  PlanningJob,
+  PlanningScope,
+  QueryCosts,
+  QueryKey,
+  QuerySample,
+  WorkerMessage,
 } from './attachment-types.ts';
-import type { LadderDescriptor, LadderDirection, LadderCursor } from './ladder.ts';
+import type { LadderCursor, LadderDescriptor, LadderDirection } from './ladder.ts';
 import type { SurfaceNav } from './nav.ts';
 
 export const NAV_PENDING = Symbol('navigation pending');

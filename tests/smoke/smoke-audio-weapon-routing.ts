@@ -6,17 +6,17 @@ import { AudioSystem } from '../../src/audio/index.ts';
 import { WeaponSampleBank } from '../../src/audio/samples.ts';
 import type { SpatialField } from '../../src/audio/spatial.ts';
 import type { WeaponProfile } from '../../src/audio/types.ts';
-import { WEAPON_PROFILES, resolveProfile } from '../../src/audio/weapons.ts';
+import { resolveProfile, WEAPON_PROFILES } from '../../src/audio/weapons.ts';
 import { Rng } from '../../src/core/rng.ts';
 import type { MuzzleGas } from '../../src/weapons/attachment-rules.ts';
 import { WEAPON_DEFS } from '../../src/weapons/defs.ts';
 import {
   audioFixture,
   FixtureAudioBuffer,
+  fixtureBuffer,
   type FixtureBufferSource,
   fixtureEntries,
   fixtureMixer,
-  fixtureBuffer,
 } from '../lib/audio-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 

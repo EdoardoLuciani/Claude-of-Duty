@@ -4,8 +4,8 @@ import {
   MathUtils,
   Matrix4,
   Quaternion,
-  Vector3,
   type QuaternionTuple,
+  Vector3,
   type Vector3Tuple,
 } from 'three';
 

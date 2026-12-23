@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 
 import { hasOwn } from '../core/guards.ts';
 import { isMesh } from '../core/three-guards.ts';
-import { SLOTS, type AttachmentConfig } from '../weapons/attachment-rules.ts';
+import { type AttachmentConfig, SLOTS } from '../weapons/attachment-rules.ts';
 import { isWeaponId } from '../weapons/defs.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
 import { MARKET_ART, type MarketItemId } from './market-art.ts';
@@ -93,7 +93,7 @@ export class MarketInspection {
     this.canvas.addEventListener('pointerdown', (): void => this.canvas.focus(), {
       signal: this.abort.signal,
     });
-    this.scene.add(new THREE.HemisphereLight(0xb9d3ff, 0x3b3025, 2));
+    this.scene.add(new THREE.HemisphereLight(0xb9d3ff, 0x3b3025, 1.3));
     const key = new THREE.DirectionalLight(0xffe5c8, 4);
     key.position.set(2, 3, 4);
     const rim = new THREE.DirectionalLight(0x91b9ff, 3);

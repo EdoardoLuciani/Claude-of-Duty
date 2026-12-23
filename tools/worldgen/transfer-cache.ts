@@ -1,15 +1,14 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { gzipSync, gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 
 import { arrayReader } from '../../src/core/packed-planes.ts';
-import { SCATTER_BYTES } from '../../src/core/sky-transfer-grid.ts';
-import { HOURS, LOBES } from '../../src/core/sky-transfer-grid.ts';
+import { HOURS, LOBES, SCATTER_BYTES } from '../../src/core/sky-transfer-grid.ts';
 import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { hashFiles, sourceClosure } from '../lib/source-hash.ts';
 import { packArrays } from '../lib/transfer-arrays.ts';
-import type { TransferInputs, SkyConfig } from '../lib/transfer-format.ts';
+import type { SkyConfig, TransferInputs } from '../lib/transfer-format.ts';
 import { writeAtomic } from '../lib/write-atomic.ts';
 import type { sunClock } from './transfer-clock.ts';
 import { sampleTransfer, type TraceField } from './transfer-sample.ts';

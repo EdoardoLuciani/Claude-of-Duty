@@ -3,23 +3,23 @@
  * Public playback is a no-op before graph startup; event contracts live in ARCHITECTURE.md.
  */
 
-import type { SystemId, EngineContext } from '../core/context.ts';
+import type { EngineContext, SystemId } from '../core/context.ts';
 import type { EngineEventMap, EngineEventName, ReloadPhase } from '../core/events.ts';
 import { isPlayerActor } from '../core/guards.ts';
-import { SPEED_OF_SOUND, clamp } from '../core/math.ts';
+import { clamp, SPEED_OF_SOUND } from '../core/math.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { Rng } from '../core/rng.ts';
 import type { SurfaceName } from '../physics/surfaces.ts';
-import { AircraftVoice, AIRCRAFT_MIX, type AircraftPosition } from './aircraft.ts';
-import { Ambience, ONE_SHOTS, AMBIENT_EVENT_GAIN } from './ambience.ts';
+import { AIRCRAFT_MIX, type AircraftPosition, AircraftVoice } from './aircraft.ts';
+import { Ambience, AMBIENT_EVENT_GAIN, ONE_SHOTS } from './ambience.ts';
 import { CalloutPlayer, isCalloutKind } from './callouts.ts';
 import { CASING_BANK, COMBAT_MIX, dryBank, nearMissGain } from './combat.ts';
-import { NoiseBank, gain as mkGain } from './dsp.ts';
+import { gain as mkGain, NoiseBank } from './dsp.ts';
 import { isEnvironmentKind } from './environment.ts';
 import { EXPLOSION_MIX, explosionDistanceGain, type ExplosionKind } from './explosions.ts';
-import { uiSound, heartbeat, intelSiren } from './foley.ts';
+import { heartbeat, intelSiren, uiSound } from './foley.ts';
 import { classifySpace, SPACE_KEYS, type SpaceWeights } from './ir.ts';
-import { BUS_NAMES, Mixer, type BusName } from './mixer.ts';
+import { BUS_NAMES, type BusName, Mixer } from './mixer.ts';
 import { TentRadio } from './music.ts';
 import { radioCue } from './radio.ts';
 import { reactionKind } from './reactions.ts';
@@ -35,7 +35,7 @@ import {
 } from './settings.ts';
 import { SpatialField } from './spatial.ts';
 import type { WeaponProfile } from './types.ts';
-import { WEAPON_PROFILES, reportDistanceGain, resolveProfile } from './weapons.ts';
+import { reportDistanceGain, resolveProfile, WEAPON_PROFILES } from './weapons.ts';
 
 const PROBE_RAYS = 9;
 const PROBE_DIST = 40;

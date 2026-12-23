@@ -6,7 +6,7 @@ import { MeshStandardNodeMaterial } from 'three/webgpu';
 import type { EventWeapon } from '../core/events.ts';
 import { isMesh } from '../core/three-guards.ts';
 import type { RigidBody } from '../physics/rigidbody.ts';
-import { P, buildBrassTextures } from './atlas.ts';
+import { buildBrassTextures, P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
 import { resetSpawn, setSpawnPosition, setSpawnVelocity } from './particles.ts';
 
@@ -123,7 +123,6 @@ export class ShellSystem {
       normalMap: tex.normal,
       normalScale: new THREE.Vector2(0.7, 0.7),
       envMapIntensity: 1,
-      dithering: true,
     });
     mat.name = 'fx-brass';
     this.material = mat;
@@ -136,7 +135,7 @@ export class ShellSystem {
     this.mesh.count = 0;
     this.mesh.name = 'fx-shells';
 
-    this.hullMaterial = new MeshStandardNodeMaterial({ vertexColors: true, dithering: true });
+    this.hullMaterial = new MeshStandardNodeMaterial({ vertexColors: true });
     this.hullMaterial.name = 'fx-spent12g-plastic-brass';
     const pbr = attribute('_shellpbr', 'vec2');
     this.hullMaterial.metalnessNode = pbr.x;

@@ -1,11 +1,11 @@
 import type ComputeNode from 'three/src/nodes/gpgpu/ComputeNode.js';
 import {
   Fn,
-  If,
   globalId,
-  uint,
-  textureSize,
+  If,
   storageTexture,
+  textureSize,
+  uint,
   uniform,
   uniformTexture,
   velocity,

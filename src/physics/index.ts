@@ -7,20 +7,20 @@
 import * as THREE from 'three';
 
 import { UNITS } from '../core/config.ts';
-import type { SystemId, EngineContext, EngineTime } from '../core/context.ts';
+import type { EngineContext, EngineTime, SystemId } from '../core/context.ts';
 import type { BulletSegmentEvent } from '../core/events.ts';
 import type { Rng } from '../core/rng.ts';
 import { StaticWorld } from './bvh.ts';
 import { CharacterController } from './character.ts';
 import {
-  makeHitRecord,
-  raySphere,
-  rayCapsule,
-  rayObb,
   closestPtSegSeg,
   makeClosest,
+  makeHitRecord,
+  rayCapsule,
+  rayObb,
+  raySphere,
 } from './math.ts';
-import { Ballistics, type ActorRegionImpact } from './penetration.ts';
+import { type ActorRegionImpact, Ballistics } from './penetration.ts';
 import { Ragdoll, specFromSkeleton } from './ragdoll.ts';
 import { RigidBody, RigidBodyWorld } from './rigidbody.ts';
 import type { RigidBodyOptions } from './rigidbody.ts';
@@ -147,8 +147,7 @@ export class Collider {
   declare damageScale: number;
   declare enabled: boolean;
   declare onHit:
-    | ((hit: unknown, damage: number, ix: number, iy: number, iz: number) => void)
-    | null;
+    ((hit: unknown, damage: number, ix: number, iy: number, iz: number) => void) | null;
 
   ax: number = 0;
   ay: number = 0;

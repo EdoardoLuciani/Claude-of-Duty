@@ -1,5 +1,4 @@
-import type { Renderer } from 'three/webgpu';
-import type { NodeBuilder } from 'three/webgpu';
+import type { NodeBuilder, Renderer } from 'three/webgpu';
 
 // Diagnostic node-builder activity, NOT GPU pipeline compilation or GPU time.
 // Preserve existing observers; a disposed observer is inert even if another

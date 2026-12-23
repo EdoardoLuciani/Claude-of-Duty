@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import type { Agent } from '../../src/ai/agent.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { GameSystem } from '../../src/game/index.ts';
-import type { SearchCue, SearchState, SearchAgent } from '../../src/game/search-assist.ts';
+import type { SearchAgent, SearchCue, SearchState } from '../../src/game/search-assist.ts';
 import { resetSearchState, tickSearchAssist } from '../../src/game/search-assist.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import { BrainPlayer } from '../lib/ai-brain-fixture.ts';

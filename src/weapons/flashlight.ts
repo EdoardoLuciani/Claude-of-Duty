@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
-import { SpotLightNode, type Node } from 'three/webgpu';
+import { type Node, SpotLightNode } from 'three/webgpu';
 
 import type { EngineSystems } from '../core/context.ts';
 import { DEG, luminance } from '../core/math.ts';

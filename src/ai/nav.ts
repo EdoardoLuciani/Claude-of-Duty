@@ -1,22 +1,22 @@
 import {
-  init,
+  Detour,
   importNavMesh,
+  init,
   NavMeshQuery,
   QueryFilter,
-  Detour,
   Raw,
 } from '@recast-navigation/core';
 import * as THREE from 'three';
 
-import { NAV_PENDING, NAV_CANCELLED, AttachmentQueries } from './attachment-queries.ts';
+import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from './attachment-queries.ts';
 import { INFANTRY, vaultPoint } from './capabilities.ts';
 import type { LadderDescriptor, LadderDirection } from './ladder.ts';
 import {
-  unpackNav,
-  mergeLadderComponents,
-  NAV_PROFILE,
-  NAV_LADDER_FLAG,
   type BakedCoverPoint,
+  mergeLadderComponents,
+  NAV_LADDER_FLAG,
+  NAV_PROFILE,
+  unpackNav,
 } from './nav-format.ts';
 import type { PathSolveOutcome } from './path-result.ts';
 import { TACTICS } from './tuning.ts';

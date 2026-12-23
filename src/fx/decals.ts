@@ -121,7 +121,6 @@ export class DecalSystem {
       envMapIntensity: 0.85,
       normalScale: new THREE.Vector2(1.35, 1.35),
       alphaTest: 0.004,
-      dithering: true,
     });
     mat.name = 'fx-decals';
     mat.opacityNode = fade;

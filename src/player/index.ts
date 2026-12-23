@@ -6,9 +6,9 @@
 
 import * as THREE from 'three';
 
-import type { SystemId, EngineContext } from '../core/context.ts';
+import type { EngineContext, SystemId } from '../core/context.ts';
 import type { EngineEventMap } from '../core/events.ts';
-import { DEG, clamp, clamp01, lerp } from '../core/math.ts';
+import { clamp, clamp01, DEG, lerp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 import { CameraRig } from './camera.ts';
@@ -18,7 +18,7 @@ import { LowHealthPass } from './lowhealth.ts';
 import { Movement } from './movement.ts';
 import type { PlayerMoveState } from './movement.ts';
 import { approach } from './springs.ts';
-import { STANCE, MOVE, CAMERA, HEALTH, HEALING, FOOTSTEP, JUMP_SPEED } from './tuning.ts';
+import { CAMERA, FOOTSTEP, HEALING, HEALTH, JUMP_SPEED, MOVE, STANCE } from './tuning.ts';
 
 /** Presentation adds leaning without inventing a locomotion transition. */
 export type PlayerState = PlayerMoveState | 'lean';

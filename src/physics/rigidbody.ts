@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 
 import { overlapsBounds } from './bvh.ts';
-import { makeHitRecord, closestPtPointTriangle, makeClosest } from './math.ts';
+import { closestPtPointTriangle, makeClosest, makeHitRecord } from './math.ts';
 import { MASK, SURFACE_PROPS } from './surfaces.ts';
 
 const _m3 = new THREE.Matrix3();

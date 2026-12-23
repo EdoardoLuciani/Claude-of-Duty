@@ -1,6 +1,5 @@
-import { Fn, clamp, float, smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
-import type { Node } from 'three/webgpu';
-import type { JoinNode } from 'three/webgpu';
+import { clamp, float, Fn, smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
+import type { JoinNode, Node } from 'three/webgpu';
 
 import { fbm01, fbm3, fbm4, scratches, worley } from './noise-tsl.ts';
 

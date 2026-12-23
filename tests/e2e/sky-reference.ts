@@ -19,8 +19,8 @@ import {
 } from '../../tools/lib/browser-harness.ts';
 import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import { waitForGame } from '../../tools/lib/native-render.ts';
-import { sourceClosure, hashFiles } from '../../tools/lib/source-hash.ts';
-import { reference, type SurfaceProbe, type IncidentLight } from '../lib/diffuse-reference.ts';
+import { hashFiles, sourceClosure } from '../../tools/lib/source-hash.ts';
+import { type IncidentLight, reference, type SurfaceProbe } from '../lib/diffuse-reference.ts';
 import {
   interiorLighting,
   viewFrozenHour,

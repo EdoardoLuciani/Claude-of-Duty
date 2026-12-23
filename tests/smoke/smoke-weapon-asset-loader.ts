@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { CompressedTexture, Group } from 'three';
-import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { type GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { WorkerPool } from 'three/examples/jsm/utils/WorkerPool.js';
 
