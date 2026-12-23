@@ -56,10 +56,9 @@ local storage; only changed values are saved. With no saved preset, boot saves t
 `?q=`. `?capture=1` bypasses the menu and handoff (Survival by default;
 `&map=training-grounds` for the range).
 
-The Start handoff waits for a rendered frame and a pointer-lock gesture (or explicit
-unlocked fallback after lock denial) before unfreezing. The market overlay also suspends
-gameplay until pointer lock or explicit fallback resumes it. Resuming from pause retries the
-lock; fallback ends once a lock is granted.
+The Start handoff waits for a rendered frame and an answered pointer-lock request before
+unfreezing. The market overlay also suspends gameplay until that answer. A denied lock never
+blocks play: the mouse still looks around, and each click on the canvas asks again.
 
 `src/core/bindings.ts` owns bindings and labels; input snapshots actions and consumers own
 their state machines. Mouse wheel is a cycle request, not a guaranteed swap.

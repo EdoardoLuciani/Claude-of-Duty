@@ -205,9 +205,8 @@ assert.equal(input.fire, false);
 input.enabled = true;
 input.frozen = false;
 input.clear();
-// Unlocked fallback accepts relative mouse deltas only with gameplay focus on the canvas.
+// After a denied lock, mouse deltas still look around, only with gameplay focus on the canvas.
 input.pointerLocked = false;
-input.pointerLockFallback = true;
 input._gameplayFocus = true;
 input._onMouseMove(fixture<MouseEvent>({ target: input.canvas, movementX: 6, movementY: -3 }));
 input.beginFrame();
@@ -215,14 +214,7 @@ assert.deepEqual(input.look, { x: 0.006, y: -0.003 });
 input._onBlur();
 input._onMouseMove(fixture<MouseEvent>({ target: input.canvas, movementX: 6, movementY: -3 }));
 input.beginFrame();
-assert.deepEqual(input.look, { x: 0, y: 0 }, 'fallback ignores mouse moves without focus');
-
-// Acquiring real pointer lock clears pointerLockFallback.
-input.pointerLockFallback = true;
-lockElement = input.canvas;
-input._onLockChange();
-assert.equal(input.pointerLockFallback, false);
-assert.equal(input.pointerLocked, true);
+assert.deepEqual(input.look, { x: 0, y: 0 }, 'unlocked mouse moves need gameplay focus');
 
 console.log(
   'ok  input clear discards held, edge, pending, look, wheel and stick state; lock loss is an edge'

@@ -193,15 +193,6 @@ assert.deepEqual(
     ['ui:pause', { paused: false }],
   ]
 );
-lockRequests.length = 0;
-input.pointerLockFallback = true;
-input._gameplayFocus = false;
-menu.show();
-menu.close();
-assert.deepEqual(lockRequests, ['pointer', 'fullscreen'], 'fallback resume retries pointer lock');
-assert.equal(input._gameplayFocus, true, 'fallback resume keeps gameplay focus if denied');
-assert.equal(input.pointerLockFallback, true, 'only a granted lock ends fallback');
-input.pointerLockFallback = false;
 menu.dispose();
 assert('removed' in menu.root);
 assert.equal(menu.root.removed, true);

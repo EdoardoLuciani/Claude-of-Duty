@@ -1,6 +1,7 @@
 import type { Engine } from '../core/engine.ts';
 
-/** Both modal handoffs wait for real capture (or explicit unlocked fallback) before resuming. */
+/** Both modal handoffs wait for the browser to grant or deny capture, then resume either way:
+ * after a denial, the next click on the game canvas asks again. */
 export class MouseCapture {
   private attempt = 0;
   private pending = false;
@@ -8,8 +9,7 @@ export class MouseCapture {
 
   constructor(
     private readonly engine: Engine,
-    private readonly captured: () => void,
-    private readonly denied: () => void
+    private readonly resume: () => void
   ) {
     document.addEventListener('pointerlockchange', this.onChange);
     document.addEventListener('pointerlockerror', this.onError);
@@ -19,13 +19,8 @@ export class MouseCapture {
     return document.pointerLockElement === this.engine.canvas;
   }
 
-  get active(): boolean {
-    return this.locked || this.engine.input.pointerLockFallback;
-  }
-
   request(): void {
     const { engine } = this;
-    engine.input.pointerLockFallback = false;
     this.pending = true;
     const attempt = ++this.attempt;
     if (this.locked) this.onChange();
@@ -39,30 +34,24 @@ export class MouseCapture {
     engine.input.requestFullscreen();
   }
 
-  /** Explicitly proceed without pointer lock (e.g. iframe restrictions, cooldowns). */
-  enterFallback(): void {
-    if (this.disposed || this.engine.error || !this.engine.running) return;
-    this.cancel();
-    this.engine.input.pointerLockFallback = true;
-    this.engine.input._gameplayFocus = true;
-    this.captured();
-  }
-
   cancel(): void {
     this.pending = false;
     this.attempt++;
   }
 
   private onError = (): void => {
-    if (this.pending && !this.engine.error) this.denied();
+    if (this.pending) this.settle();
   };
 
   private onChange = (): void => {
-    if (this.locked) this.engine.input.pointerLockFallback = false;
-    if (!this.pending || !this.locked || !this.engine.running || this.engine.error) return;
-    this.cancel();
-    this.captured();
+    if (this.pending && this.locked) this.settle();
   };
+
+  private settle(): void {
+    if (!this.engine.running || this.engine.error) return;
+    this.cancel();
+    this.resume();
+  }
 
   dispose(): void {
     this.disposed = true;

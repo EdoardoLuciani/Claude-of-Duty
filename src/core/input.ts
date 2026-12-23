@@ -79,8 +79,6 @@ export class Input {
   _ownsFullscreen = false;
   _detached = false;
   pointerLocked: boolean = false;
-  /** True when the player explicitly continued without pointer lock (e.g. iframe, cooldown). */
-  pointerLockFallback: boolean = false;
   /** True for the frame after a held pointer lock was lost; a denied request never sets it. */
   lockLost: boolean = false;
   // Keyboard events can still drive movement when pointer lock is denied or
@@ -160,8 +158,9 @@ export class Input {
     }
   }
 
-  /** Request settlement is not capture: dialogs resume only on pointerlockchange. */
+  /** A resolved request is not capture yet: that arrives with pointerlockchange. */
   requestPointerLock(onRequest?: (requested: boolean) => void): void {
+    this._gameplayFocus = true; // Asking to play is enough: a denial leaves the game playable.
     try {
       void Promise.resolve(this.canvas.requestPointerLock()).then(
         (): void => onRequest?.(true),
@@ -247,8 +246,7 @@ export class Input {
     this._gameplayFocus = true;
     // Only the game canvas re-locks the pointer: clicking DOM UI (menus, the
     // supply market) must not grab the cursor mid-interaction.
-    if (!this.pointerLocked && !this.pointerLockFallback && e.button === 0)
-      this.requestPointerLock();
+    if (!this.pointerLocked && e.button === 0) this.requestPointerLock();
     this._queueTransition(`Mouse${e.button}`, true);
   }
 
@@ -259,9 +257,8 @@ export class Input {
 
   _onMouseMove(e: MouseEvent): void {
     if (!this.enabled || this.frozen) return;
-    const fallbackLook =
-      this.pointerLockFallback && this._gameplayFocus && e.target === this.canvas;
-    if (!this.pointerLocked && !fallbackLook) return;
+    // A denied lock still looks around while the cursor is over the game.
+    if (!this.pointerLocked && !(this._gameplayFocus && e.target === this.canvas)) return;
     // movementX/Y is already relative; without lock it stops where the cursor hits the screen edge.
     this._rawLook.x += e.movementX;
     this._rawLook.y += e.movementY;
@@ -278,8 +275,7 @@ export class Input {
     const locked = document.pointerLockElement === this.canvas;
     if (this.pointerLocked && !locked) this.lockLost = true;
     this.pointerLocked = locked;
-    if (locked) this.pointerLockFallback = false;
-    else this._onBlur();
+    if (!this.pointerLocked) this._onBlur();
   }
 
   /** Losing focus must release every held key, or the player runs forever. */
