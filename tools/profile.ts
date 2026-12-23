@@ -5,8 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { requestedAttachments } from '../src/dev/attachments.ts';
 import { isAttachmentConfig } from '../src/weapons/attachment-rules.ts';
+import { requestedAttachments } from './lib/attachment-args.ts';
 import {
   collectBrowserErrors,
   ensureDevServer,
@@ -69,7 +69,7 @@ assert(
   `Supported options: ${options.join(', ')}`
 );
 const rail = args.rail ?? 'none';
-const attachments = requestedAttachments((slot): unknown => args[slot]);
+const attachments = requestedAttachments(args);
 assert(isAttachmentConfig(attachments, 'rifle'), `the rifle does not accept rail ${rail}`);
 const port = Number(args.port ?? 8080),
   width = Number(args.w ?? 1280),

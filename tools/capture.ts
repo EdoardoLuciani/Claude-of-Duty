@@ -13,16 +13,12 @@ import { dirname, resolve } from 'node:path';
 
 import type { Engine } from '../src/core/engine.ts';
 import {
-  attachmentParam,
-  describeAttachments,
-  requestedAttachments,
-} from '../src/dev/attachments.ts';
-import {
   type AttachmentConfig,
   isAttachmentConfig,
   SLOTS,
 } from '../src/weapons/attachment-rules.ts';
 import { isWeaponId } from '../src/weapons/defs.ts';
+import { requestedAttachments } from './lib/attachment-args.ts';
 import {
   ensureDevServer,
   launchChromium,
@@ -51,10 +47,10 @@ const TIMEOUT = Number(args.timeout ?? 90000);
 const SETTLE = Number(args.settle ?? 90);
 const WEAPON = String(args.weapon ?? 'rifle');
 if (!isWeaponId(WEAPON)) throw new Error(`Unknown weapon: ${WEAPON}`);
-const requested = requestedAttachments((slot): unknown => args[slot]);
+const requested = requestedAttachments(args);
 // The game's own rule: unknown ids and unverified fits are rejected.
 if (!isAttachmentConfig(requested, WEAPON))
-  throw new Error(`${WEAPON} does not accept ${describeAttachments(requested)}.`);
+  throw new Error(`${WEAPON} does not accept ${JSON.stringify(requested)}.`);
 const ATTACHMENTS: AttachmentConfig = requested;
 
 // Self-contained functions serialized by Playwright into the browser.
@@ -103,12 +99,7 @@ try {
   });
   try {
     const mapQuery = args.map ? `&map=${encodeURIComponent(String(args.map))}` : '';
-    let attachmentQuery = `&attachmentWeapon=${encodeURIComponent(WEAPON)}`;
-    for (const slot of SLOTS) {
-      const id = ATTACHMENTS[slot];
-      if (id !== null) attachmentQuery += `&${attachmentParam(slot)}=${encodeURIComponent(id)}`;
-    }
-    await page.goto(`http://127.0.0.1:${PORT}/?capture=1${mapQuery}${attachmentQuery}`, {
+    await page.goto(`http://127.0.0.1:${PORT}/?capture=1${mapQuery}`, {
       waitUntil: 'domcontentloaded',
       timeout: TIMEOUT,
     });
@@ -118,7 +109,7 @@ try {
         ({ id, config }): void => {
           const weapons = window.__ENGINE__?.ctx.get('weapons');
           if (!weapons) throw new Error('weapons not ready');
-          // Acquires a non-starting weapon (URL config before warmup rejects unowned ones).
+          // Acquires a non-starting weapon.
           if (!weapons.applyBuild(id, config)) throw new Error(`Cannot acquire/configure ${id}`);
         },
         {
