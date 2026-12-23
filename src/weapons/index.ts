@@ -38,8 +38,6 @@ import { ProjectileSim } from './ballistics.ts';
 import {
   WEAPON_DEFS,
   WEAPON_IDS,
-  PRIMARY_IDS,
-  SECONDARY_IDS,
   SWAY_MODS,
   RECOIL,
   STANCE_BRACE,
@@ -61,7 +59,10 @@ import type { ViewModel } from './viewmodel.ts';
 
 const GRENADES_PER_LIFE = 2;
 const GRENADES_MAX = 6; // bought at the market, +1 per pack
-const SLOT_IDS = [...PRIMARY_IDS, ...SECONDARY_IDS];
+const SLOT_IDS = [
+  ...WEAPON_IDS.filter((id): boolean => WEAPON_DEFS[id].slot === 'primary'),
+  ...WEAPON_IDS.filter((id): boolean => WEAPON_DEFS[id].slot === 'secondary'),
+];
 const STARTING_SPARES = 2;
 const MAX_SPARES = 4;
 const byFullest = (a: number, b: number): number => b - a;
@@ -496,9 +497,10 @@ export class WeaponSystem {
     if (this.owns(id)) return this.setAttachments(id, config);
     if (!this._configureAttachments(id, config)) return false;
     const state = this._requireState(id);
-    const primary: readonly WeaponId[] = PRIMARY_IDS;
-    for (const weapon of primary.includes(id) ? PRIMARY_IDS : SECONDARY_IDS)
-      if (weapon !== id && this.owned.delete(weapon)) this._resetAttachments(weapon);
+    const slot = WEAPON_DEFS[id].slot;
+    for (const weapon of WEAPON_IDS)
+      if (weapon !== id && WEAPON_DEFS[weapon].slot === slot && this.owned.delete(weapon))
+        this._resetAttachments(weapon);
     this.owned.add(id);
     this.resetWeaponAmmo(state);
     this.setWeaponImmediate(id);
@@ -1662,11 +1664,15 @@ export class WeaponSystem {
       if (input.actionPressed('fireMode')) this.cycleFireMode();
       if (input.actionPressed('inspect')) this.inspect();
       if (input.actionPressed('slot1')) {
-        const primary = PRIMARY_IDS.find((id): boolean => this.owned.has(id));
+        const primary = WEAPON_IDS.find(
+          (id): boolean => WEAPON_DEFS[id].slot === 'primary' && this.owned.has(id)
+        );
         if (primary) this.setWeapon(primary);
       }
       if (input.actionPressed('slot2')) {
-        const secondary = SECONDARY_IDS.find((id): boolean => this.owned.has(id));
+        const secondary = WEAPON_IDS.find(
+          (id): boolean => WEAPON_DEFS[id].slot === 'secondary' && this.owned.has(id)
+        );
         if (secondary) this.setWeapon(secondary);
       }
       if (input.wheel) this.nextWeapon();

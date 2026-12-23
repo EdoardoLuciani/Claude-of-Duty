@@ -29,7 +29,7 @@ import { AiSystem } from '../../src/ai/index.ts';
 import { ATTACHMENT_OFFERS } from '../../src/market/attachments.ts';
 import { MarketSystem } from '../../src/market/index.ts';
 import { Health } from '../../src/player/health.ts';
-import { WEAPON_DEFS, WEAPON_IDS, PRIMARY_IDS } from '../../src/weapons/defs.ts';
+import { WEAPON_DEFS, WEAPON_IDS } from '../../src/weapons/defs.ts';
 import type { WeaponId } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { createTestContext } from '../lib/context.ts';
@@ -301,7 +301,9 @@ check('buy MPX replaces shotgun', buyGun('smg') && weapons.owns('smg') && !weapo
 // ---- pistol can be bought back after either secondary upgrade ------------
 for (const previous of ['smg', 'shotgun'] as const) {
   if (!weapons.owns(previous)) weapons.applyBuild(previous, BASE_ATTACHMENTS);
-  const primary = PRIMARY_IDS.find((id): boolean => weapons.owns(id));
+  const primary = WEAPON_IDS.find(
+    (id): boolean => WEAPON_DEFS[id].slot === 'primary' && weapons.owns(id)
+  );
   assert(primary);
   const pistol = weaponState('pistol');
   pistol.mag = 0;

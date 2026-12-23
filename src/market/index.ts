@@ -16,7 +16,7 @@ import {
   SLOTS,
   type AttachmentConfig,
 } from '../weapons/attachment-rules.ts';
-import type { WeaponId } from '../weapons/defs.ts';
+import { WEAPON_DEFS, type WeaponId } from '../weapons/defs.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
 import { ATTACHMENT_CATALOG, ATTACHMENT_OFFERS } from './attachments.ts';
 
@@ -108,17 +108,15 @@ const CATALOG = [
     cost: 350,
     step: 1,
     max: 1,
-    slot: 'secondary',
     blurb: 'Semi-auto · 9×19',
   },
-  { id: 'smg', label: 'MPX-9', cost: 850, step: 1, max: 1, slot: 'secondary', blurb: 'SMG · 9×19' },
+  { id: 'smg', label: 'MPX-9', cost: 850, step: 1, max: 1, blurb: 'SMG · 9×19' },
   {
     id: 'shotgun',
     label: 'M-590',
     cost: 550,
     step: 1,
     max: 1,
-    slot: 'secondary',
     blurb: 'Pump · 12g',
   },
   {
@@ -127,7 +125,6 @@ const CATALOG = [
     cost: 1150,
     step: 1,
     max: 1,
-    slot: 'primary',
     blurb: 'Carbine · 5.56',
   },
   {
@@ -136,7 +133,6 @@ const CATALOG = [
     cost: 650,
     step: 1,
     max: 1,
-    slot: 'primary',
     blurb: 'Carbine · .300 BLK',
   },
   {
@@ -145,7 +141,6 @@ const CATALOG = [
     cost: 2400,
     step: 1,
     max: 1,
-    slot: 'primary',
     blurb: 'LMG · 7.62',
   },
   {
@@ -154,7 +149,6 @@ const CATALOG = [
     cost: 1550,
     step: 1,
     max: 1,
-    slot: 'primary',
     blurb: 'Bolt · 8.6',
   },
   {
@@ -212,7 +206,7 @@ export class MarketSystem {
       step: c.step,
       unit: 'unit' in c ? c.unit : '',
       blurb: c.blurb,
-      slot: c.slot,
+      slot: 'slot' in c ? c.slot : WEAPON_DEFS[c.id].slot,
       level: 0,
       affordable: false,
       action: 'buy',
