@@ -139,12 +139,11 @@ export class MarketOverlay {
           this.setStatus('Impact marks cleared.');
         });
     }
-    const leave = el('button', 'ow-market-skip', head);
-    leave.type = 'button';
-    leave.onclick = (): void => this.skip();
-    el('span', null, leave, 'Resume');
-    el('kbd', null, leave, 'Esc');
-    this.leave = leave;
+    this.leave = el('button', 'ow-market-skip', head);
+    this.leave.type = 'button';
+    this.leave.onclick = (): void => this.skip();
+    el('span', null, this.leave, 'Resume');
+    el('kbd', null, this.leave, 'Esc');
 
     this.body = el('div', 'ow-market-body', panel);
     const catalog = el('div', 'ow-market-catalog', this.body);

@@ -840,9 +840,8 @@ export class PlayerSystem {
         m.stanceWant = 'prone';
         break;
       case 'slide':
-        m.sprinting = true;
         m.velocity.set(-Math.sin(m.yaw), 0, -Math.cos(m.yaw)).multiplyScalar(MOVE.sprintSpeed);
-        m._beginSlide(m.cmd);
+        m._beginSlide();
         m.slideStarted = false;
         this.rig.onSlideStart(1);
         break;

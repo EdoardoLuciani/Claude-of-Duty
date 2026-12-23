@@ -76,7 +76,7 @@ assert.equal(input.wheel, 0);
 // new input mode or pointer-lock policy.
 input._onKeyDown(keyEvent('Space'));
 input._onMouseDown(fixture<MouseEvent>({ target: input.canvas, button: 0 }));
-input._onMouseMove(fixture<MouseEvent>({ movementX: 5, movementY: -2 }));
+input._onMouseMove(fixture<MouseEvent>({ target: input.canvas, movementX: 5, movementY: -2 }));
 input._onWheel(fixture<WheelEvent>({ target: input.canvas, deltaY: -1 }));
 input.beginFrame();
 assert.equal(input.actionPressed('jump'), true);

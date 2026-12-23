@@ -81,10 +81,8 @@ export class Input {
   pointerLocked: boolean = false;
   /** True for the frame after a held pointer lock was lost; a denied request never sets it. */
   lockLost: boolean = false;
-  // Keyboard events can still drive movement when pointer lock is denied or
-  // while the pointer-lock transition is in flight. Remember that the canvas
-  // was clicked so browser shortcuts are suppressed for that active game
-  // session too.
+  // The player asked to play (canvas click or lock request), so game input stays
+  // live and browser shortcuts stay suppressed while the lock is pending or denied.
   _gameplayFocus: boolean = false;
   enabled: boolean = true;
   /** Set true by capture mode so scripted shots aren't fought by real input. */
@@ -256,9 +254,9 @@ export class Input {
   }
 
   _onMouseMove(e: MouseEvent): void {
-    if (!this.enabled || this.frozen) return;
     // A denied lock still looks around while the cursor is over the game.
-    if (!this.pointerLocked && !(this._gameplayFocus && e.target === this.canvas)) return;
+    if (!this.enabled || this.frozen || !this._gameplayInputActive() || e.target !== this.canvas)
+      return;
     // movementX/Y is already relative; without lock it stops where the cursor hits the screen edge.
     this._rawLook.x += e.movementX;
     this._rawLook.y += e.movementY;

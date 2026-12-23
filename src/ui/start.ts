@@ -208,7 +208,6 @@ export class StartMenu {
 /** Normal-play handoff only; capture pumps deliberately do not install this gate. */
 export class StartGate {
   private panel: HTMLDialogElement;
-  private status = document.createElement('p');
   private button = startButton('Start', (): void => this.requestControl());
   private waiting = true;
   private ended = false;
@@ -220,17 +219,11 @@ export class StartGate {
 
   private engine: Engine;
 
-  constructor(
-    engine: Engine,
-    private readonly map: PlayableMap
-  ) {
+  constructor(engine: Engine, map: PlayableMap) {
     this.engine = engine;
     this.panel = startDialog('run-start', map.label);
     this.panel.prepend(el('p', 'run-start-kicker', null, 'Briefing'));
-    this.status.setAttribute('role', 'status');
-    this.status.setAttribute('aria-live', 'polite');
-    this.status.className = 'run-start-status';
-    this.panel.append(this.status);
+    this.panel.append(el('p', 'run-start-status', null, map.startIntro ?? 'Ready when you are.'));
     if (map.timeChoices) this.addTimeChoice(map.timeChoices);
     this.panel.append(this.button);
     this.capture = new MouseCapture(engine, this.queueActivation);
@@ -273,7 +266,6 @@ export class StartGate {
 
   ready(): void {
     if (this.ended || this.engine.error) return;
-    this.status.textContent = this.map.startIntro ?? 'Ready when you are.';
     if (!this.panel.open) this.panel.showModal();
     this.button.focus();
   }

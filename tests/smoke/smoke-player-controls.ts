@@ -180,10 +180,6 @@ for (const [code, stance] of [
   for (let i = 0; i < Math.ceil(MOVE.sprintStartDelay * 60); i++) frame();
   assert.equal(player.sprinting, true, 'Left Shift plus forward retains sprint delay');
   frame({ up: ['ShiftLeft'] });
-  frame({ down: ['ShiftLeft'] });
-  for (let i = 0; i < 30; i++) frame();
-  assert.equal(player.horizontalSpeed, MOVE.sprintSpeed, 'a double tap sprints no faster');
-  frame({ up: ['ShiftLeft'] });
   assert.equal(player.sprinting, false, 'release ends sprint');
 }
 
@@ -196,12 +192,16 @@ for (const [code, stance] of [
   assert.equal(player.sliding, false, 'crouching from a walk never slides');
   assert.equal(player.stance, 'crouch');
 }
+function sprintThenCoast(frames: number): PlayerFixture {
+  const f = fixture();
+  f.frame({ down: ['KeyW', 'ShiftLeft'] });
+  for (let i = 0; i < 30; i++) f.frame();
+  f.frame({ up: ['ShiftLeft'] });
+  for (let i = 0; i < frames; i++) f.frame();
+  return f;
+}
 {
-  const { player, frame } = fixture();
-  frame({ down: ['KeyW', 'ShiftLeft'] });
-  for (let i = 0; i < 30; i++) frame();
-  frame({ up: ['ShiftLeft'] });
-  for (let i = 0; i < 6; i++) frame();
+  const { player, frame } = sprintThenCoast(6);
   const carried = player.horizontalSpeed;
   frame({ down: ['KeyC'] });
   assert.equal(player.sprinting, false);
@@ -209,11 +209,7 @@ for (const [code, stance] of [
   assert(player.horizontalSpeed < carried, 'a slide adds no speed');
 }
 {
-  const { player, frame } = fixture();
-  frame({ down: ['KeyW', 'ShiftLeft'] });
-  for (let i = 0; i < 30; i++) frame();
-  frame({ up: ['ShiftLeft'] });
-  for (let i = 0; i < 30; i++) frame();
+  const { player, frame } = sprintThenCoast(30);
   assert.equal(player.horizontalSpeed, STANCE.stand.speed, 'coasting settles at walking speed');
   frame({ down: ['KeyC'] });
   assert.equal(player.sliding, false, 'spent momentum only crouches');

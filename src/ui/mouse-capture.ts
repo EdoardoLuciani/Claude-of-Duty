@@ -12,7 +12,7 @@ export class MouseCapture {
     private readonly resume: () => void
   ) {
     document.addEventListener('pointerlockchange', this.onChange);
-    document.addEventListener('pointerlockerror', this.onError);
+    document.addEventListener('pointerlockerror', this.settle);
   }
 
   get locked(): boolean {
@@ -26,7 +26,7 @@ export class MouseCapture {
     if (this.locked) this.onChange();
     else
       engine.input.requestPointerLock((requested): void => {
-        if (!requested && attempt === this.attempt) this.onError();
+        if (!requested && attempt === this.attempt) this.settle();
         // A browser request can finish after the session has failed or torn down.
         if (requested && (this.disposed || engine.error || !engine.running) && this.locked)
           document.exitPointerLock();
@@ -39,25 +39,21 @@ export class MouseCapture {
     this.attempt++;
   }
 
-  private onError = (): void => {
-    if (this.pending) this.settle();
-  };
-
   private onChange = (): void => {
-    if (this.pending && this.locked) this.settle();
+    if (this.locked) this.settle();
   };
 
-  private settle(): void {
-    if (!this.engine.running || this.engine.error) return;
+  private settle = (): void => {
+    if (!this.pending || !this.engine.running || this.engine.error) return;
     this.cancel();
     this.resume();
-  }
+  };
 
   dispose(): void {
     this.disposed = true;
     if (this.pending && this.locked) document.exitPointerLock();
     this.cancel();
     document.removeEventListener('pointerlockchange', this.onChange);
-    document.removeEventListener('pointerlockerror', this.onError);
+    document.removeEventListener('pointerlockerror', this.settle);
   }
 }

@@ -478,7 +478,7 @@ export class Movement {
         fast >= MOVE.slide.minSpeedToStart &&
         this._slideCooldown <= 0 &&
         this._mantleCooldown <= 0;
-      if (canStart) this._beginSlide(cmd);
+      if (canStart) this._beginSlide();
       return;
     }
 
@@ -502,8 +502,8 @@ export class Movement {
   }
 
   /** Carries the current velocity into the slide; friction alone slows it. */
-  _beginSlide(cmd: MovementInput): void {
-    this._slideSide = cmd.moveX >= 0 ? 1 : -1;
+  _beginSlide(): void {
+    this._slideSide = this.cmd.moveX >= 0 ? 1 : -1;
     this._slideTime = 0;
     this.sliding = true;
     this.sprinting = false;
@@ -565,10 +565,7 @@ export class Movement {
     // Downhill keeps a slide alive; uphill kills it fast.
     const gn = this._character.groundNormal;
     const slope = -(gn.x * dx + gn.z * dz);
-    sp += slope * s.slopeAssist * h;
-
-    sp -= s.brake * h;
-    if (sp < 0) sp = 0;
+    sp += (slope * s.slopeAssist - s.brake) * h;
 
     // Surface friction as a *rate*, not a per-step multiplier: sand eats a
     // slide, sheet metal barely touches it.
@@ -658,11 +655,10 @@ export class Movement {
     if (rawInput < 0.02) rate = MOVE.stopDecel;
     else if (
       // Dropping from a sprint to a walk in the same direction keeps some momentum.
+      !this.sprinting &&
       this.stance === 'stand' &&
       !this.cmd.ads &&
-      this.adsAmount < 0.3 &&
       cur > STANCE.stand.speed &&
-      speed < cur &&
       wish.x * v.x + wish.z * v.z > 0.9 * cur
     )
       rate = MOVE.sprintCoastDecel;
