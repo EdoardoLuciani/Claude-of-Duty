@@ -45,6 +45,12 @@ const SECTION: Record<MarketSlot, string> = {
   strike: 'Ordnance',
 };
 const NUMBER = new Intl.NumberFormat('en-US');
+/** A supply's stock out of its cap. */
+function stockText(item: MarketItem, level = item.level): string {
+  return item.unit === 'pct'
+    ? `${level}%`
+    : `${Math.floor(level / item.step)}/${Math.floor(item.max / item.step)}`;
+}
 /** Training's unlimited credits format as ∞. */
 function creditsText(credits: number): string {
   return NUMBER.format(Math.max(0, Math.round(credits)));
@@ -72,12 +78,15 @@ export class MarketOverlay {
   _onKey: (event: KeyboardEvent) => void;
   _onFocus: (event: FocusEvent) => void;
   inspection: MarketInspection;
-  /** Attachment choices under the gun; shown with `buildPanel` while a build is open. */
+  /** Attachment choices under the gun; shown while a build is open. */
   parts: HTMLElement;
   buildPanel: HTMLElement;
   buildControls: BuildControl[] = [];
   stats: MarketStats;
+  /** Stands in for the stats while a supply is selected. */
+  stock: { root: HTMLElement; carried: HTMLElement; after: HTMLElement };
   total: HTMLElement;
+  reset: HTMLButtonElement;
   buildStatus: HTMLElement;
   confirm: HTMLButtonElement;
   cards: MarketCard[] = [];
@@ -137,8 +146,7 @@ export class MarketOverlay {
     this.inspection = new MarketInspection(this.body, ctx.get('weapons'));
     this.parts = el('div', 'ow-market-parts', this.inspection.root);
     this.buildPanel = el('section', 'ow-market-build', this.body);
-    this.parts.hidden = this.buildPanel.hidden = true;
-    this.buildPanel.setAttribute('aria-label', 'Build stats and price');
+    this.buildPanel.setAttribute('aria-label', 'Details and price');
     for (const slot of SLOTS) {
       const name = slot === 'foregrip' ? 'Grip' : slot[0].toUpperCase() + slot.slice(1);
       const row = el('div', 'ow-market-build-slot', this.parts);
@@ -174,7 +182,13 @@ export class MarketOverlay {
         this._updateBuild();
       });
     // Only the stats scroll; the price and actions below them stay visible.
-    this.stats = new MarketStats(el('div', 'ow-market-build-stats', this.buildPanel));
+    const details = el('div', 'ow-market-build-stats', this.buildPanel);
+    this.stats = new MarketStats(details);
+    const stock = el('dl', 'ow-market-details', details);
+    el('dt', null, stock, 'Carried');
+    const carried = el('dd', null, stock);
+    el('dt', null, stock, 'After buying');
+    this.stock = { root: stock, carried, after: el('dd', null, stock) };
     const pay = el('div', 'ow-market-build-pay', this.buildPanel);
     const total = el('div', 'ow-market-build-total', pay);
     el('span', null, total, 'Total');
@@ -186,6 +200,11 @@ export class MarketOverlay {
     this.confirm.type = 'button';
     this.confirm.onclick = (): void =>
       this.edit('confirmBuild', (): void => {
+        const id = this.inspection.activeId;
+        if (id && !isWeaponId(id)) {
+          this._buy(id);
+          return;
+        }
         if (!this.market.confirmBuild()) {
           this.setStatus('This build could not be equipped.');
           this.ctx.peek('ui')?.sfx('market_deny', 0.75);
@@ -195,9 +214,9 @@ export class MarketOverlay {
         this.ctx.peek('ui')?.sfx('market_buy', 0.9);
         this._updateBuild();
       });
-    const reset = el('button', 'ow-market-build-reset', actions, 'Reset');
-    reset.type = 'button';
-    reset.onclick = (): void =>
+    this.reset = el('button', 'ow-market-build-reset', actions, 'Reset');
+    this.reset.type = 'button';
+    this.reset.onclick = (): void =>
       this.edit('resetBuild', (): void => {
         const id = this.market.getHudState().build?.id;
         if (id) this._select(id);
@@ -353,8 +372,13 @@ export class MarketOverlay {
 
   _updateBuild(state = this.market.getHudState()): void {
     const build = state.build;
-    this.parts.hidden = this.buildPanel.hidden = !build;
-    if (!build) return;
+    this.parts.hidden = this.stats.root.hidden = this.reset.hidden = !build;
+    this.stock.root.hidden = !!build;
+    if (!build) {
+      const supply = state.items.find((it): boolean => it.id === this.inspection.activeId);
+      if (supply) this._updateSupply(supply);
+      return;
+    }
     this.stats.update(build.id, build.current, build.config, build.owned);
     for (const control of this.buildControls) {
       const value = build.config[control.slot] ?? '';
@@ -385,6 +409,23 @@ export class MarketOverlay {
           : !build.changed
             ? 'No changes to apply.'
             : 'Nothing is spent until you confirm.'
+    );
+  }
+
+  _updateSupply(item: MarketItem): void {
+    const full = item.action === 'max';
+    setText(this.stock.carried, stockText(item));
+    setText(this.stock.after, stockText(item, Math.min(item.max, item.level + item.step)));
+    setText(this.total, NUMBER.format(item.cost));
+    setText(this.confirm, full ? 'Full' : 'Buy');
+    this.confirm.disabled = this.body.inert || !item.affordable;
+    setText(
+      this.buildStatus,
+      full
+        ? 'You cannot carry more.'
+        : item.affordable
+          ? 'Bought immediately.'
+          : 'Not enough credits.'
     );
   }
 
@@ -455,7 +496,8 @@ export class MarketOverlay {
     setStyle(this.creditsLabel, 'filter', this._pulse > 0 ? 'brightness(1.55)' : '');
     setText(this.waveLabel, this.wave > 0 ? `Wave ${this.wave} cleared` : '');
 
-    // The pending spend: a hovered or focused supply, else the open build.
+    // The pending spend: a hovered or focused supply, else the selection.
+    const pending = this._hoverId ?? this._focusId ?? this.inspection.activeId;
     let cost = s.build?.total ?? 0;
     let affordable = s.build?.affordable ?? true;
     for (let i = 0; i < this.cards.length; i++) {
@@ -468,15 +510,14 @@ export class MarketOverlay {
         setClass(count, 'owned', owned);
         continue;
       }
-      const units = Math.floor(it.level / it.step);
-      const cap = Math.floor(it.max / it.step);
-      setText(count, it.unit === 'pct' ? `${it.level}%` : `${units}/${cap}`);
+      setText(count, stockText(it));
       const { btn, verb, pips, fill } = supply;
       if (fill) setStyle(fill, 'transform', `scaleX(${(it.level / 100).toFixed(3)})`);
-      for (let p = 0; p < pips.length; p++) setClass(pips[p], 'on', p < units);
+      for (let p = 0; p < pips.length; p++)
+        setClass(pips[p], 'on', p < Math.floor(it.level / it.step));
       setText(verb, it.action === 'max' ? 'Full' : 'Buy');
       btn.disabled = !it.affordable;
-      if (it.id === (this._hoverId ?? this._focusId) && it.action === 'buy') {
+      if (it.id === pending && it.action === 'buy') {
         cost = it.cost;
         affordable = it.affordable;
       }
