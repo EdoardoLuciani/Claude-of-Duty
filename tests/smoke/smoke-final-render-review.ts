@@ -300,6 +300,7 @@ for (let i = 0; i < pixels.length; i += 4) {
 const renderer = fixture<Renderer>({
   xr: fixture<Renderer['xr']>({ enabled: false }),
   toneMapping: 0,
+  dithering: false,
   outputColorSpace: 'srgb-linear',
   getRenderTarget: (): RenderTarget | null => target,
   setRenderTarget: (t): void => {

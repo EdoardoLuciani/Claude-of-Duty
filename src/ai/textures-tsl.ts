@@ -163,7 +163,6 @@ export class SoldierMaterialsNode {
     const mat = new MeshStandardNodeMaterial({
       vertexColors: true,
       side: FrontSide,
-      dithering: true,
     });
     const coords = uv();
     const sample = (map: DataArrayTexture): TextureNode => texture(map, coords).depth(c.w);

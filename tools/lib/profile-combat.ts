@@ -173,12 +173,8 @@ export function createCombatProfile(
           ? frame >= 0 && (crossed(actionFrame, 120) || crossed(actionFrame, 600))
           : t === 120 || t === 600
       );
-      setKey(
-        'Tab',
-        realtime
-          ? frame >= 0 && (crossed(actionFrame, 360) || crossed(actionFrame, 800))
-          : t === 360 || t === 800
-      );
+      setKey('Digit2', realtime ? frame >= 0 && crossed(actionFrame, 360) : t === 360);
+      setKey('Digit1', realtime ? frame >= 0 && crossed(actionFrame, 800) : t === 800);
       previousActionFrame = frame < 0 ? -1 : actionFrame;
       if (frame >= 0) {
         const target = yaw + 0.12 * Math.sin((actionFrame * Math.PI) / 180);
@@ -210,7 +206,7 @@ export function createCombatProfile(
     },
     dispose(): void {
       for (const unsubscribe of off) unsubscribe();
-      for (const key of ['KeyW', 'KeyS', 'Mouse0', 'KeyR', 'Tab']) {
+      for (const key of ['KeyW', 'KeyS', 'Mouse0', 'KeyR', 'Digit1', 'Digit2']) {
         input.down.delete(key);
         for (let i = input._pendingCodes.length - 1; i >= 0; i--) {
           if (input._pendingCodes[i] !== key) continue;

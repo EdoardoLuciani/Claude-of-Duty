@@ -1,6 +1,6 @@
 # Engine contract
 
-Browser FPS on Three.js r187 and WebGPU only. Assets and WASM are local; runtime asset URLs
+Browser FPS on Three.js r188 and WebGPU only. Assets and WASM are local; runtime asset URLs
 are relative to the page, so a build works at an origin root or a subdirectory. Gameplay
 numbers live in code (`src/*/tuning.ts`, `src/weapons/defs.ts`), not here.
 
@@ -149,7 +149,7 @@ textures through `asNode`; `asColorNode` must not sample neighbouring pixels. Th
 owns only the render targets it creates.
 
 Graph order: depth/normal/velocity prepass → GTAO and world lighting → temporal resolve →
-fog/haze → first-person pass → low-health effects → exposure → glare → AgX → optional LUT.
+fog/haze → first-person pass → low-health effects → exposure → glare → AgX → optional dithered LUT.
 
 - First-person depth and history never merge with world depth, history or haze; foreground
   and HUD never enter temporal history. First-person RGB is premultiplied.

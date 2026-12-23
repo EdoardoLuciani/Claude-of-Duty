@@ -4,13 +4,13 @@ import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import type GTAONode from 'three/addons/tsl/display/GTAONode.js';
 import { lut3D } from 'three/addons/tsl/display/Lut3DNode.js';
-import type Lut3DNode from 'three/addons/tsl/display/Lut3DNode.js';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
 import {
   builtinAOContext,
   cameraPosition,
   context,
   convertToTexture,
+  dither,
   float,
   Fn,
   mrt,
@@ -228,7 +228,7 @@ export function createWorldViewPipeline(
   if (taa) {
     prePass.getTexture('velocity').format = RGFormat;
     channels.velocity = Fn((builder: NodeBuilder): Node<'vec2'> => {
-      const offset = getParallaxRayOffset(builder.material);
+      const offset = builder.material && getParallaxRayOffset(builder.material);
       if (!offset) return velocity.toVec2();
       // Virtual relief point lies on the current view ray (unchanged current NDC),
       // so the parallax correction is the difference in previous-frame NDC.
@@ -316,17 +316,20 @@ export function createWorldViewPipeline(
   const glare = useGlare ? createGlare(exposed) : null;
   const lit = glare?.node ?? exposed;
   // The authored LUT is display-referred; grade AFTER AgX and sRGB encoding.
+  // Dither the graded value last: the canvas keeps only 8 bits of a smooth night sky.
   const final = grade
-    ? lut3D(
-        renderOutput(lit, AgXToneMapping, SRGBColorSpace),
-        texture3D(grade.texture),
-        grade.size,
-        float(1)
+    ? dither(
+        lut3D(
+          renderOutput(lit, AgXToneMapping, SRGBColorSpace),
+          texture3D(grade.texture),
+          grade.size,
+          float(1)
+        ).toVec4()
       )
     : lit;
   // Publish current depth before any world soft particles or haze, even without
   // AO. PassNode deduplicates this dependency: exactly one prepass per frame.
-  const output = Fn((): Node<'vec4'> | Lut3DNode => {
+  const output = Fn((): Node<'vec4'> => {
     linearDepth.sample(screenUV).toVar();
     if (aoBlur) aoBlur.textureNode.sample(screenUV).toVar();
     // Both the foreground key and the optional fog march read world CSM depth.
@@ -394,7 +397,7 @@ export function createWorldViewPipeline(
       }
     },
     dispose(): void {
-      // Three r187 keeps the last effect material on each module's fullscreen quad.
+      // Three r188 keeps the last effect material on each module's fullscreen quad.
       // Material.dispose frees GPU state, not the node graph that captures our session.
       if (aoPass) {
         const inputs: unknown[] = Object.values(aoPass);

@@ -1,4 +1,4 @@
-// Declaration gaps verified against Three.js r187 (0.187.0).
+// Declaration gaps verified against Three.js r188 (0.188.0).
 // Keep these signatures narrow and review them when upgrading Three/@types.
 import type { Node } from 'three/webgpu';
 import 'three/src/nodes/core/NodeBuilder.js';
@@ -20,7 +20,6 @@ declare module 'three/src/nodes/core/NodeBuilder.js' {
 declare module 'three/src/nodes/core/Node.js' {
   interface NodeElements {
     toFloat(): Node<'float'>;
-    toVec2(): Node<'vec2'>;
     toIVec2(): Node<'ivec2'>;
     toVec3(): Node<'vec3'>;
     toVec4(): Node<'vec4'>;
@@ -40,11 +39,10 @@ declare module 'three/src/renderers/common/Backend.js' {
   }
 }
 
-// src/nodes/lighting/ShadowNode.js: the cascade's light shadow, its target and
+// src/nodes/lighting/ShadowNode.js: the cascade's shadow target and
 // the overridable draw that updateShadow() calls with renderer state applied.
 declare module 'three/src/nodes/lighting/ShadowNode.js' {
   export default interface ShadowNode {
-    shadow: import('three').LightShadow;
     shadowMap: import('three').RenderTarget;
     renderShadow(frame: import('three/webgpu').NodeFrame): void;
   }

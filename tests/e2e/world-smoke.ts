@@ -274,10 +274,6 @@ try {
       const pass = render._staticShadows;
       if (!pass) throw Error('static shadow pass not installed');
       // Shadows update once per node frame; a second render reuses the maps.
-      const internals: unknown = renderer;
-      const hasNodeFrame = (r: unknown): r is { _nodes: { nodeFrame: { update(): void } } } =>
-        typeof r === 'object' && r !== null && '_nodes' in r;
-      if (!hasNodeFrame(internals)) throw Error('missing node frame');
       const device = pass.device;
       const read = device.createComputePipeline({
         layout: 'auto',
@@ -345,7 +341,7 @@ try {
             : cascade.original;
       };
       const frame = (): void => {
-        internals._nodes.nodeFrame.update();
+        renderer.updateFrame();
         render.render(engine.ctx);
       };
       const draw = async (raw: boolean): Promise<Float32Array[]> => {

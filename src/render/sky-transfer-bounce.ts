@@ -82,7 +82,7 @@ export class BounceAtlas {
     this.day.type = UnsignedByteType;
     this.day.generateMipmaps = false;
     const data = new StorageBufferAttribute(t.codes, 1),
-      words = storage(data, 'uint', t.codes.length).toReadOnly();
+      words = storage(data, 'uint').toReadOnly();
     const w = uniform(new Matrix4().fromArray(t.weights)),
       odd = uniform(new Vector4().fromArray(t.weights, 16));
     const kernel = Fn((): void => {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp, Fn, screenUV, uniform, uniformTexture, vec2, vec4 } from 'three/tsl';
+import { TextureNode } from 'three/webgpu';
 import type { JoinNode, Node, Renderer } from 'three/webgpu';
 
 import { P } from './atlas.ts';
@@ -16,19 +17,6 @@ interface HazeOptions {
   atlas: THREE.Texture;
   cols: number;
 }
-interface ColorTextureNode extends Node<'vec4'> {
-  isTextureNode: true;
-  sample(uv: Node<'vec2'>): Node<'vec4'>;
-}
-
-function isColorTextureNode(node: Node<'vec4'>): node is ColorTextureNode {
-  return (
-    'isTextureNode' in node &&
-    node.isTextureNode === true &&
-    'sample' in node &&
-    typeof node.sample === 'function'
-  );
-}
 export class HazeSystem {
   scene: THREE.Scene = new THREE.Scene();
   declare layer: InstanceType<typeof ParticleLayer>;
@@ -40,7 +28,7 @@ export class HazeSystem {
   rt: THREE.RenderTarget | null = null;
   size: THREE.Vector2 = new THREE.Vector2(1, 1);
   _warp: Node<'vec4'> | null = null;
-  _warpColor: ColorTextureNode | null = null;
+  _warpColor: TextureNode | null = null;
 
   constructor(o: HazeOptions) {
     this.scene.matrixAutoUpdate = false;
@@ -175,7 +163,8 @@ export class HazeSystem {
   warpNode(colorSource: Node<'vec4'> | THREE.Texture): Node<'vec4'> {
     const colorNode =
       colorSource instanceof THREE.Texture ? uniformTexture(colorSource) : colorSource;
-    if (!isColorTextureNode(colorNode)) throw new Error('[fx] haze warp requires a texture node');
+    if (!(colorNode instanceof TextureNode))
+      throw new Error('[fx] haze warp requires a texture node');
     if (this._warp && this._warpColor === colorNode) return this._warp;
     const distort = this.distortTexNode;
     const strength = this.uStrength;

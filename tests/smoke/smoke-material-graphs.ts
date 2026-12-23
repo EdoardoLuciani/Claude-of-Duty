@@ -19,7 +19,7 @@ function hasBuild(value: object): value is { build(): void } {
   return 'build' in value && typeof value.build === 'function';
 }
 for (const surface of Object.values(SURFACES_TSL)) {
-  const output = storage(new StorageBufferAttribute(7, 1), 'float', 7);
+  const output = storage(new StorageBufferAttribute(7, 1), 'float');
   const compute = Fn((): void => {
     const s = surface(vec2(0.3, 0.6), float(2), vec3(1), vec3(0), vec4(1));
     const a = s.get('albedo');

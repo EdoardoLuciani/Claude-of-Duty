@@ -61,6 +61,7 @@ import {
 import type {
   ConstNode,
   DirectionalLightShadow,
+  LightShadow,
   Node,
   PerspectiveCamera,
   TextureNode,
@@ -111,39 +112,34 @@ function cascadeBias(shadow: CascadeShadow, key: DirectionalLight): Node<'float'
   })();
 }
 
-// Same five-sample Vogel/IGN PCF as Three 0.186.1's PCFShadowFilter. Only the
+// Same five-sample Vogel/IGN PCF as Three's PCFShadowFilter. Only the
 // parameter-node lifetime differs: one pair per shadow, not per shader build.
 // Otherwise fresh reference IDs fragment the render bind group by material,
 // making every draw compare/upload the same camera and light coefficients.
-type PCFArguments = {
-  depthTexture: DepthTexture;
-  shadowCoord: Node<'vec3'>;
-  shadow: CascadeShadow;
-  depthLayer: Node;
-};
+type ShadowFilter = NonNullable<LightShadow['filterNode']>;
 
 interface PCFNodes {
   mapSize: GroupedReference<'vec2'>;
   radius: GroupedReference<'float'>;
 }
-const shadowFields = new WeakMap<CascadeShadow, PCFNodes>();
-const stablePCFShadowFilter = Fn<PCFArguments, Node<'float'>>(
-  ({ depthTexture, shadowCoord, shadow, depthLayer }): Node<'float'> => {
-    const fields = shadowFields.getOrInsertComputed(shadow, (value): PCFNodes => ({
-      mapSize: groupedReference('mapSize', 'vec2', value),
-      radius: groupedReference('radius', 'float', value),
-    }));
-    const radiusScaled = fields.radius.mul(vec2(1).div(fields.mapSize).x);
-    const phi = interleavedGradientNoise(screenCoordinate.xy).mul(6.28318530718);
-    const compare = (i: number): Node<'float'> => {
-      const uv = shadowCoord.xy.add(vogelDiskSample(float(i), float(5), phi).mul(radiusScaled));
-      let depth = texture(depthTexture, uv);
-      if (depthTexture.isArrayTexture) depth = depth.depth(depthLayer);
-      return depth.compare(shadowCoord.z).toFloat();
-    };
-    return add(compare(0), compare(1), compare(2), compare(3), compare(4)).mul(1 / 5);
-  }
-);
+const shadowFields = new WeakMap<LightShadow, PCFNodes>();
+const stablePCFShadowFilter: ShadowFilter = ({
+  depthTexture,
+  shadowCoord,
+  shadow,
+}): Node<'float'> => {
+  const fields = shadowFields.getOrInsertComputed(shadow, (value): PCFNodes => ({
+    mapSize: groupedReference('mapSize', 'vec2', value),
+    radius: groupedReference('radius', 'float', value),
+  }));
+  const radiusScaled = fields.radius.mul(vec2(1).div(fields.mapSize).x);
+  const phi = interleavedGradientNoise(screenCoordinate.xy).mul(6.28318530718);
+  const compare = (i: number): Node<'float'> => {
+    const uv = shadowCoord.xy.add(vogelDiskSample(float(i), float(5), phi).mul(radiusScaled));
+    return texture(depthTexture, uv).compare(shadowCoord.z).toFloat();
+  };
+  return add(compare(0), compare(1), compare(2), compare(3), compare(4)).mul(1 / 5);
+};
 
 // An abrupt key-light change redraws every cascade so they never disagree.
 const LIGHT_CUT_ANGLE_COS = Math.cos((2 * Math.PI) / 180);
@@ -231,9 +227,8 @@ export class StableCSMShadowNode extends CSMShadowNode {
         throw new Error('[render] CSM requires a directional light');
       shadow.biasNode ??= cascadeBias(shadow, this.light);
       if (builder.renderer.shadowMap.type === PCFShadowMap) {
-        if (!('filterNode' in shadow) || !shadow.filterNode)
-          Object.assign(shadow, { filterNode: stablePCFShadowFilter });
-      } else if ('filterNode' in shadow && shadow.filterNode === stablePCFShadowFilter) {
+        shadow.filterNode ??= stablePCFShadowFilter;
+      } else if (shadow.filterNode === stablePCFShadowFilter) {
         shadow.filterNode = null;
       }
     }

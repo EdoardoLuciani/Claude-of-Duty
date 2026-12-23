@@ -10,7 +10,6 @@ export function createWeaponMaterial(source: Material): MeshPhysicalNodeMaterial
   // NodeMaterial.copy shares plain objects. Keep destination markers local;
   // standard GLB sources must not acquire PHYSICAL through this adapter.
   material.defines = { ...material.defines, PHYSICAL: '' };
-  material.iridescenceThicknessRange = [...material.iridescenceThicknessRange];
   return material;
 }
 

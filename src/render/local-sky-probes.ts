@@ -121,7 +121,7 @@ export class LocalSkyProbes {
     );
     const env = texture(sky.envEquirect.texture),
       h = texture(this.hits),
-      history = storage(this.history, 'vec4', CELLS * SITES),
+      history = storage(this.history, 'vec4'),
       i = globalId.x;
     this.gather = Fn((): void => {
       const site = i.div(RAYS).toInt(),

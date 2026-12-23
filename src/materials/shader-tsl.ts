@@ -313,7 +313,7 @@ export function createSurfaceNodeMaterial(
 ): MeshStandardNodeMaterial {
   const { physical, ...props } = threeProps;
   const sheet = p.cloth[0] > 0;
-  const options = { color: 0xffffff, roughness: 1, metalness: 1, dithering: true, ...props };
+  const options = { color: 0xffffff, roughness: 1, metalness: 1, ...props };
   let mat: MeshStandardNodeMaterial;
   if (sheet) {
     const thin = new ThinSheetMaterial(options);
@@ -737,7 +737,7 @@ export function createSurfaceNodeMaterial(
   // Cutout coverage still comes from the independent maskShadowNode below.
   mat.colorNode = Fn((builder: NodeBuilder): Node<'vec3'> => {
     const { material } = builder;
-    if ('isShadowPassMaterial' in material && material.isShadowPassMaterial === true)
+    if (material && 'isShadowPassMaterial' in material && material.isShadowPassMaterial === true)
       return vec3(1);
     return channels.color;
   })();
