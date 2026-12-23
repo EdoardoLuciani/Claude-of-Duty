@@ -165,6 +165,8 @@ fog/haze → first-person pass → low-health effects → exposure → glare →
   stay static after load. `tests/e2e/world-smoke.ts` checks parity with Three. Materials report caster
   coverage via `shadowCutout()`; surfaces whose mask needs their node graph stay in Three's
   pass.
+- Surface materials (`src/materials/shader-tsl.ts`) pass authored numbers and colours as
+  uniforms so palettes share pipelines; only feature switches may change shader code.
 - Three hashes light IDs and shadow state into shaders. Keep practicals and FX pools
   visible with stable identities and dim with `intensity = 0`. Active point lights must fit the light pool/cluster capacity
   and have positive cutoff ranges. One render-private
