@@ -1,7 +1,7 @@
 # Al-Maktaba MK-IV field terminal
 
-Original two-shell instrument case for intel drops. `build.py` owns shape and pivot;
-`atlas.py` owns the albedo and roughness/metalness atlases, including all labels and inks.
+Original two-shell instrument case for intel drops, with a data recorder inside. `build.py`
+owns shape, pivots, finishes and artwork, baked with [`prop_kit`](../prop_kit/README.md).
 
 ```sh
 OUT="$(mktemp -d)"
@@ -12,7 +12,7 @@ blender -b "$OUT/intel-case.blend" -t 2 --python-exit-code 1 \
 ```
 
 The check samples the lid sweep for intersections and verifies nodes, material budget and
-triangle limits. The cook uses meshopt and WebP atlases (no Basis worker).
+triangle limits.
 
 | Node                      | Contract                                                               |
 | ------------------------- | ---------------------------------------------------------------------- |

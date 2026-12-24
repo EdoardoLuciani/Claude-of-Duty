@@ -24,17 +24,17 @@ def check_export(path, cooked):
     assert not data.keys() & {'animations', 'skins', 'cameras'}
     primitive, = data['meshes'][0]['primitives']
     assert primitive['material'] == 0 and primitive.get('mode', 4) == 4
-    assert set(primitive['attributes']) == {'POSITION', 'NORMAL', 'TEXCOORD_0'}
+    assert set(primitive['attributes']) == {'POSITION', 'NORMAL', 'TANGENT', 'TEXCOORD_0'}
     pos = data['accessors'][primitive['attributes']['POSITION']]
     triangles = data['accessors'][primitive['indices']]['count'] // 3
-    assert pos['count'] <= 900 and triangles <= 450, (pos['count'], triangles)
-    for actual, expected in zip(pos['min'] + pos['max'], [-.201, .025, -.144, .201, .260, .151], strict=True):
-        assert abs(actual - expected) < .0001, (actual, expected)
+    assert triangles <= 7500, triangles
+    assert abs(pos['min'][1] - .025) < .0005, 'stands on the pickup datum'
+    assert all(low > -.23 and high < .23 for low, high in zip(pos['min'][::2], pos['max'][::2])), 'inside the recognition ring'
     material, = data['materials']
     assert material.get('alphaMode', 'OPAQUE') == 'OPAQUE' and not material.get('doubleSided')
     pbr = material['pbrMetallicRoughness']
     assert pbr['baseColorTexture']['index'] != pbr['metallicRoughnessTexture']['index']
-    assert len(data['images']) == len(data['textures']) == 2
+    assert len(data['images']) == len(data['textures']) == 3
     for image in data['images']:
         assert 'bufferView' in image and image['mimeType'] == ('image/ktx2' if cooked else 'image/png')
     if cooked:
@@ -45,16 +45,15 @@ def check_export(path, cooked):
 scene = bpy.context.scene
 assert all(obj.type == 'MESH' and obj.matrix_world == Matrix.Identity(4) for obj in scene.objects)
 materials = set()
+assert len(scene.objects) == 1
 for obj in scene.objects:
     assert len(obj.data.materials) == len(obj.data.uv_layers) == 1
     assert all(face.area > 1e-8 for face in obj.data.polygons), obj.name
     assert all(0 < coord < 1 for loop in obj.data.uv_layers.active.uv for coord in loop.vector), obj.name
     materials.update(obj.data.materials)
 assert len(materials) == 1
-for name, size in [('Ammo_Case_BaseColor', 256), ('Ammo_Case_MetalRough', 128)]:
-    image = bpy.data.images[name]
-    assert image.packed_file and tuple(image.size) == (size, size), name
+assert all(bpy.data.images[f'AmmoCan_{name}'].packed_file for name in ('color', 'surface', 'normal'))
 blend = Path(bpy.data.filepath)
 check_export(blend.with_suffix('.glb'), cooked=False)
 check_export(blend.with_suffix('.runtime.glb'), cooked=True)
-print('Ammo Case: editable components, packed atlases, identity origin and one opaque runtime primitive verified')
+print('Ammo Case: packed atlases, identity origin and one opaque runtime primitive verified')

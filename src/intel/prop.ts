@@ -8,12 +8,13 @@ import {
   type Object3D,
   type Texture,
 } from 'three';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { materialColor } from 'three/tsl';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 
+import type { EngineContext, SystemId } from '../core/context.ts';
 import { disposeMaterials } from '../core/dispose-materials.ts';
+import { loadGLTF } from '../core/gltf-loader.ts';
+import { samplePackedSurface } from '../core/packed-surface.ts';
 import { isSingleMaterialMesh, isTexture } from '../core/three-guards.ts';
 import { autoDimmer } from '../render/pre-gain.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
@@ -21,9 +22,20 @@ import { INTEL } from './tuning.ts';
 
 const INTEL_CASE_URL = 'models/props/intel-case.runtime.glb';
 
-export async function loadIntelScene(): Promise<Group> {
-  const model = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(INTEL_CASE_URL);
-  return model.scene;
+/** Queues the case ahead of the weapons, which close the shared loader. The intel system
+ * takes over what it loads. */
+export class IntelModel {
+  scene!: Promise<Group>;
+
+  static readonly id = 'intelModel';
+  static readonly deps: SystemId[] = ['render', 'world'];
+
+  init(ctx: EngineContext): void {
+    this.scene = loadGLTF(ctx.get('render').renderer, INTEL_CASE_URL).then(
+      ({ scene }): Group => scene
+    );
+    this.scene.catch((): void => {}); // The intel system awaits it later and reports the failure.
+  }
 }
 
 function node(parent: Object3D, name: string): Object3D {
@@ -77,8 +89,10 @@ export function makeKit(scene: Group): IntelKit {
       throw new Error('[intel] expected a shared PBR finish with color and packed surface maps');
     }
     // The world renderer patches node materials with local indirect lighting.
-    body.material = lidMesh.material = new MeshStandardNodeMaterial().copy(finish);
-    materials.add(body.material);
+    const material = new MeshStandardNodeMaterial().copy(finish);
+    samplePackedSurface(material);
+    body.material = lidMesh.material = material;
+    materials.add(material);
     for (const solid of [body, lidMesh]) solid.castShadow = solid.receiveShadow = true;
     const lens = mesh(lid, 'INTEL_BEACON');
     const leds = mesh(root, 'INTEL_LEDS');

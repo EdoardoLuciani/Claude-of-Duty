@@ -1,7 +1,9 @@
 # M67 grenade
 
 Original rigid game art, not a functional model: no animations, sockets or arm inputs.
-`build.py` owns shape and UVs; `finish.py` owns the seeded atlas (markings are artwork).
+`build.py` owns the shape, finishes and markings, authored in real millimetres and baked with
+[`prop_kit`](../prop_kit/README.md). `SCALE` enlarges the export to read on the ground; the
+viewmodel scales the held one back.
 
 ```sh
 review=$(mktemp -d)

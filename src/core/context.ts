@@ -7,6 +7,7 @@ import type { TelemetrySystem } from '../dev/telemetry.ts';
 import type { FxSystem } from '../fx/index.ts';
 import type { GameSystem } from '../game/index.ts';
 import type { IntelSystem } from '../intel/index.ts';
+import type { IntelModel } from '../intel/prop.ts';
 import type { MarketSystem } from '../market/index.ts';
 import type { MaterialSystemNode } from '../materials/index.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
@@ -30,6 +31,7 @@ export interface EngineSystems {
   models: ModelSystem;
   render: RenderSystem;
   soldiers: SoldierSystem;
+  intelModel: IntelModel;
   materials: MaterialSystemNode;
   sky: SkySystem;
   world: WorldSystem;
@@ -49,7 +51,7 @@ export interface EngineSystems {
 }
 export type SystemId = keyof EngineSystems;
 /** Systems a session may leave out; every other system is always registered (see main.ts). */
-type OptionalSystemId = 'soldiers' | 'ai' | 'game' | 'intel' | 'telemetry';
+type OptionalSystemId = 'soldiers' | 'intelModel' | 'ai' | 'game' | 'intel' | 'telemetry';
 export interface EngineTime {
   elapsed: number;
   raw: number;

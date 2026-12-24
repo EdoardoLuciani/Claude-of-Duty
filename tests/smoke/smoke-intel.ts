@@ -1,4 +1,3 @@
-import { spyOn } from 'bun:test';
 /** Authored sites, distance-gated random selection, run limits and interaction. */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -16,7 +15,7 @@ import { Rng } from '../../src/core/rng.ts';
 import { isSingleMaterialMesh } from '../../src/core/three-guards.ts';
 import { spawnIntelSparks } from '../../src/fx/impacts.ts';
 import { IntelSystem } from '../../src/intel/index.ts';
-import * as intelProp from '../../src/intel/prop.ts';
+import type { IntelModel } from '../../src/intel/prop.ts';
 import { randomMarker as selectRandomMarker, rollBudget } from '../../src/intel/spawn.ts';
 import type { IntelMarker } from '../../src/intel/spawn.ts';
 import { INTEL, lureInterval } from '../../src/intel/tuning.ts';
@@ -324,40 +323,32 @@ async function harness(
   });
   // The native asset check and WebGPU review use the generated binary. Smoke
   // tests exercise the adapter and gameplay without requiring Blender products.
-  const loadScene = spyOn(intelProp, 'loadIntelScene').mockImplementation(
-    async (): Promise<THREE.Group> => {
-      const scene = new THREE.Group();
-      const part = (name: string, object: THREE.Object3D, parent: THREE.Object3D): void => {
-        object.name = name;
-        parent.add(object);
-      };
-      const root = new THREE.Group(),
-        lid = new THREE.Group(),
-        spark = new THREE.Object3D();
-      part('INTEL_CASE', root, scene);
-      part('INTEL_HINGE', lid, root);
-      spark.position.set(0.13, 0.288, 0.06);
-      part('INTEL_SPARK', spark, root);
-      const surface = new THREE.Texture();
-      const finish = new THREE.MeshStandardMaterial({
-        map: new THREE.Texture(),
-        roughnessMap: surface,
-        metalnessMap: surface,
-      });
-      part('INTEL_BODY', new THREE.Mesh(new THREE.BoxGeometry(), finish), root);
-      part('INTEL_LID', new THREE.Mesh(new THREE.BoxGeometry(), finish), lid);
-      part('INTEL_BEACON', new THREE.Mesh(new THREE.BoxGeometry()), lid);
-      part('INTEL_LEDS', new THREE.Mesh(new THREE.BoxGeometry()), root);
-      return scene;
-    }
-  );
+  const scene = new THREE.Group();
+  const part = (name: string, object: THREE.Object3D, parent: THREE.Object3D): void => {
+    object.name = name;
+    parent.add(object);
+  };
+  const root = new THREE.Group(),
+    lid = new THREE.Group(),
+    spark = new THREE.Object3D();
+  part('INTEL_CASE', root, scene);
+  part('INTEL_HINGE', lid, root);
+  spark.position.set(0.13, 0.288, 0.06);
+  part('INTEL_SPARK', spark, root);
+  const surface = new THREE.Texture();
+  const finish = new THREE.MeshStandardMaterial({
+    map: new THREE.Texture(),
+    roughnessMap: surface,
+    metalnessMap: surface,
+  });
+  part('INTEL_BODY', new THREE.Mesh(new THREE.BoxGeometry(), finish), root);
+  part('INTEL_LID', new THREE.Mesh(new THREE.BoxGeometry(), finish), lid);
+  part('INTEL_BEACON', new THREE.Mesh(new THREE.BoxGeometry()), lid);
+  part('INTEL_LEDS', new THREE.Mesh(new THREE.BoxGeometry()), root);
+  providers.intelModel = fixture<IntelModel>({ scene: Promise.resolve(scene) });
   const intel = new IntelSystem();
   providers.intel = intel;
-  try {
-    await intel.init(ctx);
-  } finally {
-    loadScene.mockRestore();
-  }
+  await intel.init(ctx);
   const aimAt = (cache: IntelSystem['_alive'][number]): void => {
     player.feetPosition.set(cache.x, cache.y, cache.z + 1.2);
     player.eyePosition.copy(player.feetPosition).add(new THREE.Vector3(0, 1.65, 0));

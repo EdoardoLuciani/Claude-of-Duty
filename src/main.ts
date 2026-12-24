@@ -14,6 +14,7 @@ import { prewarm } from './core/prewarm.ts';
 import { FxSystem } from './fx/index.ts';
 import { GameSystem } from './game/index.ts';
 import { IntelSystem } from './intel/index.ts';
+import { IntelModel } from './intel/prop.ts';
 import { MarketSystem } from './market/index.ts';
 import { MaterialSystem } from './materials/index.ts';
 import { PhysicsSystem } from './physics/index.ts';
@@ -121,7 +122,7 @@ async function bootSession(map: PlayableMap): Promise<void> {
     .add(MaterialSystem)
     .add(SkySystem)
     .add(WorldSystem);
-  if (survivalSystems) engine.add(SoldierSystem);
+  if (survivalSystems) engine.add(SoldierSystem).add(IntelModel);
   engine
     .add(PhysicsSystem)
     .add(PlayerSystem)

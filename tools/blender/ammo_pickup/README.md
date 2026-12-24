@@ -1,7 +1,7 @@
 # Field supply ammo case
 
-Original pressed-steel ammo case. `build.py` owns shape and UVs, `finish.py` the
-deterministic atlas. The amber recognition ring is runtime-owned, not part of the asset.
+Original pressed-steel ammo can, open on its load of belts, magazines and cartons, built by
+`build.py` with [`prop_kit`](../prop_kit/README.md). The amber recognition ring is runtime-owned, not part of the asset.
 
 ```sh
 out=$(mktemp -d)

@@ -21,7 +21,7 @@ const GRENADE_HOLD = {
   hand: [0.07, 0.04, -0.13],
   finger: [0.06, 0.6, -0.8],
   back: [0.58, 0.38, -0.72],
-  lhand: [-0.1613, -0.0199, -0.1693],
+  lhand: [-0.125, -0.013, -0.164],
   lfinger: [0.3626, 0.9288, -0.0766],
   lback: [-0.6345, 0.3062, 0.7097],
 };
@@ -135,8 +135,8 @@ const _handQuatL = new THREE.Quaternion();
 /** The grenade in hand: its idle hold, cook and throw animation. */
 export class HeldGrenade {
   // ---- grenade (held in the right hand while cooking / throwing) --------
-  // The shared world mesh, slightly enlarged so it reads at arm's length;
-  // parented to the hand so it rides the arm through the throw.
+  // The shared world mesh, which is enlarged to read on the ground; in hand it is scaled
+  // back to nearly life size. Parented to the hand so it rides the arm through the throw.
   group: THREE.Group = new THREE.Group();
   /** Seated in `group` until the cook, then carried off by the left hand. */
   private pin: THREE.Object3D | null = null;
@@ -160,9 +160,9 @@ export class HeldGrenade {
 
   constructor(private readonly vm: Viewmodel) {
     this.group.name = 'ow-grenade';
-    this.group.scale.setScalar(1.35);
+    this.group.scale.setScalar(0.74);
     // Palm-local: fingers -Z, palm -Y. Fuze on camera, spoon on the 3/4.
-    this.group.position.set(0.0, -0.032, -0.068);
+    this.group.position.set(0, -0.047, -0.072);
     this.group.rotation.set(Math.PI + 0.28, 0.78, 0.1);
     this.group.visible = false;
     vm.armR.hand.add(this.group);

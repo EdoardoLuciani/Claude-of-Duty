@@ -1,6 +1,7 @@
 # FR-12 field radio
 
-Held first-person prop, original game art, built by `build.py` alone with seeded atlases.
+Held first-person prop, original game art, built by `build.py` with
+[`prop_kit`](../prop_kit/README.md).
 The housing exports as one draw and the LCD as a separate opaque mesh.
 
 ```sh

@@ -12,7 +12,7 @@ export const GLTFPACK_VERSION = 'gltfpack 1.3';
 const ENCODING_THREADS = Math.max(1, Math.floor(availableParallelism() / 4));
 // Preserve named mechanics and authored timing. Float positions/UVs avoid
 // dequantization wrapper nodes and texture-transform clones in the runtime.
-const GEOMETRY_FLAGS = [
+export const GLTFPACK_FLAGS = [
   '-kn',
   '-ke',
   '-ac',
@@ -33,8 +33,10 @@ const GEOMETRY_FLAGS = [
   '-as',
   '24',
   '-cc',
+  '-tu',
+  '-tq',
+  '8',
 ];
-const GLTFPACK_FLAGS = [...GEOMETRY_FLAGS, '-tu', '-tq', '8'];
 // Opt assets in here after validating their adapters and visual/animation fidelity.
 // Simplification is model-specific, never a blanket default for all models.
 // `directory` holds native Blender products; `output` is repo-relative under public/.
@@ -50,14 +52,17 @@ const attachment = (
   output: `public/models/attachments/${runtime}.runtime.glb`,
   flags,
 });
+// ETC1S leaves visible blocks in the normals; the lowest UASTC quality does not.
+const BAKED = ['-tc', 'color,attrib', '-tq', 'color,attrib', '10', '-tq', 'normal', '1'];
+// These props' relief survives half the resolution of their print and wear.
+const BAKED_PROP = [...BAKED, '-ts', 'normal', '0.5'];
 const soldier = (
   name: string
 ): { directory: string; source: string; output: string; flags: string[] } => ({
   directory: `.cache/blender/soldiers/${name}`,
   source: `${name}.glb`,
   output: `public/models/soldiers/${name}.glb`,
-  // ETC1S leaves visible blocks in the normals; the lowest UASTC quality does not.
-  flags: ['-tc', 'color,attrib', '-tq', 'color,attrib', '10', '-tq', 'normal', '1'],
+  flags: BAKED,
 });
 export const MODEL_COOKS = {
   // tools/build-assets.ts cooks this in its arms step, before the pooled weapon builds.
@@ -75,13 +80,13 @@ export const MODEL_COOKS = {
     directory: '.cache/blender/props/intel-case',
     source: 'intel-case.glb',
     output: 'public/models/props/intel-case.runtime.glb',
-    flags: [],
+    flags: BAKED_PROP,
   },
   ammo_pickup: {
     directory: '.cache/blender/props/ammo-pickup',
     source: 'ammo-pickup.glb',
     output: 'public/models/props/ammo-pickup.runtime.glb',
-    flags: [],
+    flags: BAKED_PROP,
   },
   world_props: {
     directory: '.cache/blender/props/world-props',
@@ -95,7 +100,7 @@ export const MODEL_COOKS = {
     source: 'field-radio.glb',
     output: 'public/models/player/field-radio.runtime.glb',
     // Keep the LCD's UVs even though its image is only bound at runtime.
-    flags: ['-kv', '-tc', 'color,attrib'],
+    flags: ['-kv', ...BAKED_PROP],
   },
   suppressor12g: attachment('12g-suppressor', 'suppressor12g.glb', 'suppressor12g'),
   suppressor9mm: attachment('compact-9mm', 'suppressor9mm.glb', 'suppressor9mm'),
@@ -118,7 +123,7 @@ export const MODEL_COOKS = {
     directory: '.cache/blender/weapons/m67',
     source: 'm67.glb',
     output: 'public/models/weapons/m67.runtime.glb',
-    flags: [],
+    flags: BAKED_PROP,
   },
   agm114r: {
     directory: '.cache/blender/weapons/agm114r',
@@ -201,13 +206,6 @@ export function authoredDirectory(id: ModelId): string | undefined {
   return 'authored' in model ? model.authored : undefined;
 }
 
-export function modelCookBaseFlags(id: ModelId): string[] {
-  // Two small opaque atlases: use the browser's WebP decoder, not a Basis worker.
-  return id === 'intel_case'
-    ? [...GEOMETRY_FLAGS, '-tw', '-tq', '9', '-ts', 'attrib', '0.5']
-    : GLTFPACK_FLAGS;
-}
-
 function cookModel(id: ModelId, input: string, output: string): void {
   const encoder = process.env.GLTFPACK ?? 'gltfpack';
   assert.notEqual(input, output, 'never overwrite the native authoring export');
@@ -229,7 +227,7 @@ function cookModel(id: ModelId, input: string, output: string): void {
         input,
         '-o',
         cooked,
-        ...modelCookBaseFlags(id),
+        ...GLTFPACK_FLAGS,
         '-tj',
         String(ENCODING_THREADS),
         ...MODEL_COOKS[id].flags,
