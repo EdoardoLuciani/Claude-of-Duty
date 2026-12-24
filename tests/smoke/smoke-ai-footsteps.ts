@@ -47,7 +47,7 @@ function meanGap(list: Footstep[]): number {
 }
 
 /**
- * A soldier that exists only as far as `Animator` and `Agent._drive` care.
+ * A soldier that exists only as far as `Animator` and `Agent.drive` care.
  * `lod` puts the actor off-screen, where animation is evaluated one frame in three.
  */
 function soldier(lod = false): {
@@ -90,7 +90,7 @@ function soldier(lod = false): {
       agent.speed = speed;
       elapsed += dt;
       ctx.time.elapsed = elapsed;
-      agent._drive(dt);
+      agent.drive(dt);
     }
     return heard;
   }
@@ -199,7 +199,7 @@ function soldier(lod = false): {
 }
 
 {
-  // Off-screen actors animate one frame in three (Agent._drive), so a single
+  // Off-screen actors animate one frame in three (Agent.drive), so a single
   // evaluation can hold a whole foot plant and more. At 10 FPS it holds 0.673 of
   // a stride cycle, so every evaluation past the first contains one. Comparing
   // half-cycle buckets instead dropped those to 27 of the 40.

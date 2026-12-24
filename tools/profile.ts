@@ -284,8 +284,7 @@ try {
             observe(ai.grid, 'nav', phase);
           for (const phase of ['pick', 'peekOffset'] as const) observe(ai.cover, 'cover', phase);
           observe(ai.grid._probe, 'attachment-controller', 'move', true);
-          for (const actor of ai.agents)
-            observe(actor, `actor-${actor.id}`, '_pickObservationPoints');
+          for (const actor of ai.agents) observe(actor.positions, `actor-${actor.id}`, 'pick');
         }
         r.render = observedRender;
         // Bound both the active loop and a tab that stops delivering rAF entirely.
@@ -425,9 +424,9 @@ try {
                       state: a?.state ?? null,
                       combatAction: a?.combatAction ?? null,
                       wantFire: a?.wantFire ?? null,
-                      pathPending: a?.pathPending ?? null,
-                      repositionPlanning: a ? !!a._positionPlan : null,
-                      searchPending: a?._searchPending ?? null,
+                      pathPending: a?.travel.pathPending ?? null,
+                      repositionPlanning: a ? !!a.reposition.plan : null,
+                      searchPending: a?.search.pending ?? null,
                     };
                   }),
                 pendingJobs: Array.from(w.jobs.values(), (j): unknown => ({

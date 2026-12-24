@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
-import { type Agent, STATE } from '../../src/ai/agent.ts';
+import { STATE } from '../../src/ai/agent-state.ts';
+import type { Agent } from '../../src/ai/agent.ts';
 import { Animator } from '../../src/ai/animator.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
@@ -13,7 +14,7 @@ import { PhysicsSystem } from '../../src/physics/index.ts';
 import { Health } from '../../src/player/health.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
 import { Movement } from '../../src/player/movement.ts';
-import { makeAgent, makeAi } from './agent-fixture.ts';
+import { type AgentPatch, makeAgent, makeAi } from './agent-fixture.ts';
 import { createTestContext } from './context.ts';
 
 /** Presentation is inert in brain tests, but retains the actual animator state contract. */
@@ -37,39 +38,40 @@ export function brainPhysics(sight = true): PhysicsSystem {
 }
 
 export function makeCombatAgent(
-  defaults: Partial<Agent>,
-  overrides: Partial<Agent>
+  defaults: AgentPatch,
+  ...overrides: AgentPatch[]
 ): { agent: Agent; cover: CoverMap } {
   const ai = makeAi();
   const phys = brainPhysics();
   const cover = new CoverMap(null, phys);
   ai.cover = cover;
-  const agent = makeAgent({
-    id: 1,
-    alive: true,
-    state: STATE.COMBAT,
-    stateTime: 2,
-    hasTarget: true,
-    lastKnownKind: 'visual',
-    wantFire: false,
-    desiredSpeed: 0,
-    health: 100,
-    hasGrenade: false,
-    grenadeCooldown: 99,
-    role: 'pin',
-    wrapWait: 0,
-    _wrapDone: true,
-    repathTimer: 5,
-    suppression: 0,
-    squad: null,
-    ai,
-    phys,
-    ...defaults,
-    ...overrides,
-  });
+  const agent = makeAgent(
+    {
+      id: 1,
+      alive: true,
+      state: STATE.COMBAT,
+      stateTime: 2,
+      hasTarget: true,
+      lastKnownKind: 'visual',
+      wantFire: false,
+      desiredSpeed: 0,
+      health: 100,
+      role: 'pin',
+      suppression: 0,
+      squad: null,
+      ai,
+      phys,
+      grenade: { held: false, cooldown: 99 },
+      combat: { wrapWait: 0, wrapDone: true },
+      travel: { repathTimer: 5 },
+    },
+    defaults,
+    ...overrides
+  );
   cover.protects = (): boolean => true;
   cover.release = (): void => {};
-  if (overrides.cover) agent.coverPos.set(overrides.cover.x, overrides.cover.y, overrides.cover.z);
+  const claimed = overrides.findLast((o): boolean => !!o.cover)?.cover;
+  if (claimed) agent.coverPos.set(claimed.x, claimed.y, claimed.z);
   return { agent, cover };
 }
 

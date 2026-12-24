@@ -81,7 +81,7 @@ export function createCombatProfile(
       Math.atan2(base.x - p.x, base.z - p.z)
     );
     actor.health = 10000;
-    actor.hasGrenade = false; // This bounded baseline isolates gun combat.
+    actor.grenade.held = false; // This bounded baseline isolates gun combat.
     squad.add(actor);
   }
   input.enabled = true;

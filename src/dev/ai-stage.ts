@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
-import { type Agent, STATE } from '../ai/agent.ts';
+import { STATE } from '../ai/agent-state.ts';
+import type { Agent } from '../ai/agent.ts';
 import type { AiSystem } from '../ai/index.ts';
 import type { SurfaceNav } from '../ai/nav.ts';
 
@@ -26,8 +27,8 @@ interface StagePose {
 function updateStagedAgent(ai: AiSystem, a: Agent, s: StagePose, dt: number): void {
   const p = ai.playerPosition(_player);
   a.stateTime += dt;
-  a.fireCooldown -= dt;
-  a.burstCooldown -= dt;
+  a.rifle.fireCooldown -= dt;
+  a.rifle.burstCooldown -= dt;
   a.state = STATE.COMBAT;
   a.hasTarget = true;
   a.targetVisible = true;
@@ -40,21 +41,21 @@ function updateStagedAgent(ai: AiSystem, a: Agent, s: StagePose, dt: number): vo
   a.desiredSpeed = s.speed;
   a.wantFire = s.fire;
   if (s.speed) {
-    a.hasMoveTarget = true;
-    if (!a.path[0]) a.path[0] = new THREE.Vector3();
-    a.path[0].copy(a.position).addScaledVector(s.heading, 6);
-    a.pathLen = 1;
-    a.pathIndex = 0;
+    a.travel.hasMoveTarget = true;
+    if (!a.travel.path[0]) a.travel.path[0] = new THREE.Vector3();
+    a.travel.path[0].copy(a.position).addScaledVector(s.heading, 6);
+    a.travel.pathLen = 1;
+    a.travel.pathIndex = 0;
   } else {
-    a.hasMoveTarget = false;
+    a.travel.hasMoveTarget = false;
   }
   if (s.reloadEvery && a.stateTime > s.reloadEvery && !a.animator.reloading) {
     a.stateTime = 0;
     a.animator.reload(2.4);
   }
-  a._move(dt);
-  a._shoot(dt);
-  a._drive(dt);
+  a.locomotion.update(dt);
+  a.rifle.update(dt);
+  a.drive(dt);
 }
 
 /**
@@ -204,9 +205,9 @@ export function stageFirefight(ai: AiSystem): void {
       update: (agent, dt): void => updateStagedAgent(ai, agent, pose, dt),
     };
     // stagger the burst timers so the frame catches muzzle flashes
-    a.burstCooldown = ai.rng.range(0, 0.3);
-    a.burstLeft = ai.rng.int(2, 6);
-    a.peeking = true;
+    a.rifle.burstCooldown = ai.rng.range(0, 0.3);
+    a.rifle.burstLeft = ai.rng.int(2, 6);
+    a.peek.active = true;
     a.aimTarget.copy(ai.playerPosition(_player));
     a.animator.update(0.016, 0);
     placedPositions.push(pos.clone());

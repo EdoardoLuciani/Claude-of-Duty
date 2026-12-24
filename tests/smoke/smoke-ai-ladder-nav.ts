@@ -252,9 +252,9 @@ try {
       ai._pathBudget = 2;
       for (const a of ai.agents) {
         if (!a.alive) continue;
-        if (a.pathPending) a._goTo(a._pendingDest);
+        if (a.travel.pathPending) a.travel.goTo(a.travel.pendingDest);
         a.desiredSpeed = 2;
-        a._move(1 / 60);
+        a.locomotion.update(1 / 60);
       }
       each?.();
       if (service.stats.pending)
@@ -262,12 +262,15 @@ try {
     }
   };
   const arrived = (a: Agent, goal: Vector3): boolean =>
-    !a.ladder && !a.pathPending && !a.hasMoveTarget && a.position.distanceTo(goal) < 0.5;
+    !a.climb.live &&
+    !a.travel.pathPending &&
+    !a.travel.hasMoveTarget &&
+    a.position.distanceTo(goal) < 0.5;
 
   // One climb holds the shaft for its whole length, lands and releases.
   const goal = at(d.points[3], 3),
     first = climber(at(d.points[0], 2));
-  first._goTo(goal);
+  first.travel.goTo(goal);
   let climbed = false;
   await drive(
     (): boolean => arrived(first, goal),
@@ -286,24 +289,24 @@ try {
   // A route change while climbing waits for the landing, then replaces the goal.
   const descend = climber(at(d.points[3], 2, -1.5)),
     below = at(d.points[0], 2, -1);
-  descend._goTo(below);
+  descend.travel.goTo(below);
   await drive((): boolean => onShaft(descend));
   const solved = nav.stats.queries,
     retarget = at(d.points[0], 3, 1);
-  assert.equal(descend._goTo(retarget), false, 'no route request from the shaft');
-  assert.equal(descend.pathPending, false);
+  assert.equal(descend.travel.goTo(retarget), false, 'no route request from the shaft');
+  assert.equal(descend.travel.pathPending, false);
   assert.equal(nav.stats.queries, solved);
   await drive((): boolean => arrived(descend, retarget));
   assert.equal(ai.ladderClaims.size, 0);
 
   // A replaced navigator freezes the climb; the original one resumes it from the shaft.
   const resumed = climber(at(d.points[0], 2, -1));
-  resumed._goTo(goal);
+  resumed.travel.goTo(goal);
   await drive((): boolean => onShaft(resumed));
   const frozen = resumed.position.clone(),
     travel = resumed.animator.climbTravel;
   ai.grid = null;
-  for (let i = 0; i < 30; i++) resumed._move(1 / 60);
+  for (let i = 0; i < 30; i++) resumed.locomotion.update(1 / 60);
   assert.ok(resumed.position.equals(frozen), 'no shaft motion without its navigator');
   assert.equal(resumed.animator.climbTravel, travel);
   assert.equal(ai.ladderClaims.get(d.id), resumed, 'a frozen climber keeps the shaft');
@@ -315,10 +318,10 @@ try {
   const ownerGoal = at(d.points[3], 2),
     queuedGoal = at(d.points[3], 3, -1),
     owner = climber(at(d.points[0], 2));
-  owner._goTo(ownerGoal);
+  owner.travel.goTo(ownerGoal);
   await drive((): boolean => onShaft(owner));
   const queued = climber(at(d.points[0], 2, 1.5));
-  queued._goTo(queuedGoal);
+  queued.travel.goTo(queuedGoal);
   let waited = false,
     handedOver = false;
   await drive(
@@ -340,10 +343,10 @@ try {
 
   // Death mid-climb frees the shaft.
   const fallen = climber(at(d.points[3], 2, -1.5));
-  fallen._goTo(below);
+  fallen.travel.goTo(below);
   await drive((): boolean => onShaft(fallen));
   fallen.die(fallen.position.clone(), null);
-  assert.equal(fallen.ladder, null);
+  assert.equal(fallen.climb.live, null);
   assert.equal(ai.ladderClaims.size, 0, 'death releases the shaft');
   assert.equal(fallen.animator.climbing, false);
   for (const a of ai.agents) a.dispose();

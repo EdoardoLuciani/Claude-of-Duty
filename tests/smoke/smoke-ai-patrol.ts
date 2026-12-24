@@ -7,15 +7,20 @@ import * as THREE from 'three';
  *
  *   bun test ./tests/smoke/smoke-ai-patrol.ts
  */
+import { STATE } from '../../src/ai/agent-state.ts';
 import type { Agent } from '../../src/ai/agent.ts';
-import { STATE } from '../../src/ai/agent.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import { SurfaceNav } from '../../src/ai/nav.ts';
 import type { PathResult } from '../../src/ai/path-result.ts';
 import { Squad } from '../../src/ai/squad.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { WorldSystem } from '../../src/world/index.ts';
-import { makeAgent as initializedAgent, makeAi, makeRng } from '../lib/agent-fixture.ts';
+import {
+  type AgentPatch,
+  makeAgent as initializedAgent,
+  makeAi,
+  makeRng,
+} from '../lib/agent-fixture.ts';
 import { brainAnimator, brainPhysics } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { loadMap } from '../lib/nav240/fixtures.ts';
@@ -29,21 +34,23 @@ const disconnected = await testNav([
   [10, 0, 10, 1.2, 1.2],
 ]);
 
-function makeAgent(over: Partial<Agent> = {}): Agent {
+function makeAgent(over: AgentPatch = {}): Agent {
   const rng = over.rng ?? makeRng();
   const ai = over.ai ?? makeAi(null);
-  const a = initializedAgent({
-    weaponRange: 80,
-    viewRange: 80,
-    eyeHeight: 1.5,
-    viewCos: Math.cos((100 * Math.PI) / 180 / 2),
-    rng,
-    ai,
-    repathTimer: 5,
-    phys: brainPhysics(),
-    animator: brainAnimator({}),
-    ...over,
-  });
+  const a = initializedAgent(
+    {
+      viewRange: 80,
+      eyeHeight: 1.5,
+      viewCos: Math.cos((100 * Math.PI) / 180 / 2),
+      rng,
+      ai,
+      phys: brainPhysics(),
+      animator: brainAnimator({}),
+      rifle: { range: 80 },
+      travel: { repathTimer: 5 },
+    },
+    over
+  );
   if (!ai.agents.includes(a)) ai.agents.push(a);
   return a;
 }
@@ -51,15 +58,8 @@ function makeAgent(over: Partial<Agent> = {}): Agent {
 function pump(agents: Agent | Agent[], dt = 1 / 20): void {
   const list = Array.isArray(agents) ? agents : [agents];
   const ai = list[0].ai;
-  if (ai) ai._pathBudget = ai.pathsPerFrame ?? 2;
-  for (const a of list) {
-    if (a.lastKnownAge < 1e6) a.lastKnownAge += dt;
-    a.stateTime += dt;
-    if (a.pathPending) a._goTo(a._pendingDest);
-    a._think(dt);
-    a._move(dt);
-    a._tickNoProgress(dt);
-  }
+  ai._pathBudget = ai.pathsPerFrame;
+  for (const a of list) a.update(dt);
 }
 
 function countPaths(
@@ -86,15 +86,15 @@ function countPaths(
 
 /* ---- proximity cannot bypass physical/floor-aware path arrival -------- */
 for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)]) {
-  const a = makeAgent({ state: STATE.PATROL, hasMoveTarget: true, moveTarget: goal });
+  const a = makeAgent({ state: STATE.PATROL, travel: { hasMoveTarget: true, moveTarget: goal } });
   let advances = 0;
-  a._pickNextPatrol = (): boolean => {
+  a.patrol.next = (): boolean => {
     advances++;
     return false;
   };
-  a._think(1 / 60);
+  a.think(1 / 60);
   assert.equal(advances, 0, 'a nearby waypoint or adjacent tread is not patrol arrival');
-  assert.equal(a.hasMoveTarget, true);
+  assert.equal(a.travel.hasMoveTarget, true);
 }
 
 /* ---- executable queries are not proof of physical patrol progress ------ */
@@ -115,83 +115,83 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
     goal = new THREE.Vector3(8, 0.008, 8);
   const a = makeWalker({ grid: connected, physics }, candidate, start, 1);
   a.state = STATE.PATROL;
-  a.patrolPoints = [goal];
-  a.patrolIndex = 0;
+  a.patrol.points = [goal];
+  a.patrol.index = 0;
   a.rng = makeRng();
-  a._failStreak = 0;
-  a._failWait = 0;
-  a._holdMove = false;
-  a._goTo(goal);
-  a._recoveryCount = 3;
-  a._recoveryOrigin.copy(a.position);
-  a._recoverMove();
-  assert.equal(a.pathReason, 'execution-blocked');
-  assert.equal(a.pathObjective, 'patrol', 'exhaustion must retain the patrol handoff');
-  assert.equal(a._failStreak, 1);
-  assert.equal(a._failWait, 0.35);
+  a.patrol.failStreak = 0;
+  a.patrol.wait = 0;
+  a.patrol.holding = false;
+  a.travel.goTo(goal);
+  a.recovery.count = 3;
+  a.recovery.origin.copy(a.position);
+  a.recovery.start();
+  assert.equal(a.travel.pathReason, 'execution-blocked');
+  assert.equal(a.travel.pathObjective, 'patrol', 'exhaustion must retain the patrol handoff');
+  assert.equal(a.patrol.failStreak, 1);
+  assert.equal(a.patrol.wait, 0.35);
   let before = connected.stats.queries;
   a.ai._pathBudget = 2;
-  a._think(1 / 60);
+  a.think(1 / 60);
   assert.equal(connected.stats.queries, before, 'the next brain tick must respect backoff');
-  assert.equal(a.hasMoveTarget, false);
+  assert.equal(a.travel.hasMoveTarget, false);
 
   a.ai._pathBudget = 0;
-  a._goTo(goal);
-  assert.equal(a.pathPending, true);
-  assert.equal(a._failStreak, 1, 'deferral must not erase execution failure');
+  a.travel.goTo(goal);
+  assert.equal(a.travel.pathPending, true);
+  assert.equal(a.patrol.failStreak, 1, 'deferral must not erase execution failure');
   a.ai._pathBudget = 2;
-  a._goTo(a._pendingDest);
-  assert.equal(a.pathOutcome, 'success');
-  assert.equal(a._failStreak, 1, 'a successful solve alone must not erase execution failure');
+  a.travel.goTo(a.travel.pendingDest);
+  assert.equal(a.travel.pathOutcome, 'success');
+  assert.equal(a.patrol.failStreak, 1, 'a successful solve alone must not erase execution failure');
   a.desiredSpeed = 1.5;
-  for (let i = 0; i < 240 && a._recoveryCount; i++) {
-    a._move(1 / 60);
-    a._tickNoProgress(1 / 60);
+  for (let i = 0; i < 240 && a.recovery.count; i++) {
+    a.locomotion.update(1 / 60);
+    a.recovery.update(1 / 60);
   }
   assert.ok(a.position.distanceTo(start) >= 3.6, 'reset requires real sustained progress');
-  assert.equal(a._recoveryCount, 0);
-  assert.equal(a._failStreak, 0);
+  assert.equal(a.recovery.count, 0);
+  assert.equal(a.patrol.failStreak, 0);
   assert.ok(a.controller);
   connected.physics.removeCharacter(a.controller);
 
   const blocked = makeWalker({ grid: connected, physics }, candidate, start, 2);
   blocked.state = STATE.PATROL;
-  blocked.patrolPoints = [goal];
-  blocked.patrolIndex = 0;
+  blocked.patrol.points = [goal];
+  blocked.patrol.index = 0;
   blocked.rng = makeRng();
-  blocked._failStreak = 0;
-  blocked._failWait = 0;
-  blocked._holdMove = false;
+  blocked.patrol.failStreak = 0;
+  blocked.patrol.wait = 0;
+  blocked.patrol.holding = false;
   const controller = blocked.controller;
   assert.ok(controller);
   controller.move = (): number => {
     controller.lastMoveBlocked = true;
     return 0;
   };
-  const unstick = blocked._unstickDest.bind(blocked);
+  const unstick = blocked.recovery.sidestep.bind(blocked.recovery);
   let probes = 0,
     holdFrames = 0,
     alternatives = 0;
-  blocked._unstickDest = (out): THREE.Vector3 | null => {
+  blocked.recovery.sidestep = (out): THREE.Vector3 | null => {
     probes++;
     return unstick(out);
   };
-  const pickAlt = blocked._pickLocalAlt.bind(blocked);
-  blocked._pickLocalAlt = (out): THREE.Vector3 | null => {
+  const pickAlt = blocked.patrol.localPoint.bind(blocked.patrol);
+  blocked.patrol.localPoint = (out): THREE.Vector3 | null => {
     alternatives++;
     return pickAlt(out);
   };
   for (let i = 0; i < 3600; i++) {
     before = connected.stats.queries;
     blocked.ai._pathBudget = 2;
-    if (blocked.pathPending) blocked._goTo(blocked._pendingDest);
-    if (blocked._recovering) blocked.desiredSpeed = 1.5;
-    else blocked._think(1 / 60);
-    blocked._move(1 / 60);
-    blocked._tickNoProgress(1 / 60);
-    if (blocked._recovering)
-      assert.equal(blocked.pathObjective, 'patrol', 'a sidestep retains its original objective');
-    if (blocked._holdMove) holdFrames++;
+    blocked.update(1 / 60);
+    if (blocked.recovery.active)
+      assert.equal(
+        blocked.travel.pathObjective,
+        'patrol',
+        'a sidestep retains its original objective'
+      );
+    if (blocked.patrol.holding) holdFrames++;
     assert.ok(connected.stats.queries - before <= 2, 'recovery cannot bypass the solve budget');
   }
   assert.equal(probes, 3, 'only three local recovery probes without physical progress');
@@ -211,23 +211,23 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
     id: 1,
     position: new THREE.Vector3(0, 0, 0),
     state: STATE.PATROL,
-    patrolPoints: [new THREE.Vector3(10, 0, 10), new THREE.Vector3(10, 0, 9)],
+    patrol: { points: [new THREE.Vector3(10, 0, 10), new THREE.Vector3(10, 0, 9)] },
   });
   let held = false;
   const { total, maxFrame } = countPaths(ai, (step): void => {
     for (let i = 0; i < 80; i++) {
       step();
-      if (a._holdMove) held = true;
+      if (a.patrol.holding) held = true;
     }
   });
   assert.ok(maxFrame <= 2, `disconnected flooded a frame (${maxFrame})`);
   assert.ok(total < 24, `disconnected hammered paths (${total})`);
   assert.equal(held, true, 'disconnected patrol must enter a hold');
   assert.ok(
-    a.pathOutcome === 'unreachable' || a.pathOutcome === 'invalid',
-    `expected bounded failure, got ${a.pathOutcome}`
+    a.travel.pathOutcome === 'unreachable' || a.travel.pathOutcome === 'invalid',
+    `expected bounded failure, got ${a.travel.pathOutcome}`
   );
-  assert.equal(a.hasMoveTarget, false);
+  assert.equal(a.travel.hasMoveTarget, false);
   assert.ok(a.desiredSpeed < 0.2, 'hold must not keep a move request');
   assert.ok(a.position.length() < 0.5, 'hold must not teleport');
   assert.equal(a.alive, true);
@@ -242,7 +242,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
     id: 2,
     position: new THREE.Vector3(1, 0, 1),
     state: STATE.PATROL,
-    patrolPoints: [new THREE.Vector3(8, 0, 8)],
+    patrol: { points: [new THREE.Vector3(8, 0, 8)] },
   });
   const start = a.position.clone();
   for (let i = 0; i < 80; i++) pump(a);
@@ -250,8 +250,8 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
     a.position.distanceTo(start) > 2,
     `valid patrol did not move (${a.position.distanceTo(start).toFixed(2)})`
   );
-  assert.equal(a.pathOutcome, 'success');
-  assert.ok(a.hasMoveTarget || a.position.distanceTo(new THREE.Vector3(8, 0, 8)) < 2);
+  assert.equal(a.travel.pathOutcome, 'success');
+  assert.ok(a.travel.hasMoveTarget || a.position.distanceTo(new THREE.Vector3(8, 0, 8)) < 2);
 
   // arrived at the only endpoint: stop spending the budget so others can move
   const late = makeAgent({
@@ -259,7 +259,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
     id: 12,
     position: new THREE.Vector3(2, 0, 2),
     state: STATE.PATROL,
-    patrolPoints: [new THREE.Vector3(9, 0, 3)],
+    patrol: { points: [new THREE.Vector3(9, 0, 3)] },
   });
   const lateStart = late.position.clone();
   const after = countPaths(ai, (step): void => {
@@ -283,7 +283,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
       id: id + 1,
       position: new THREE.Vector3(1 + id, 0, 1),
       state: STATE.PATROL,
-      patrolPoints: [new THREE.Vector3(8, 0, 8)],
+      patrol: { points: [new THREE.Vector3(8, 0, 8)] },
     })
   );
   let pendingSeen = 0;
@@ -291,15 +291,18 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   const { maxFrame, deferred } = countPaths(ai, (step): void => {
     for (let i = 0; i < 40; i++) {
       step();
-      if (agents.some((a): boolean => a.pathPending)) pendingSeen++;
+      if (agents.some((a): boolean => a.travel.pathPending)) pendingSeen++;
     }
   });
   assert.ok(maxFrame <= 2, `shared budget spilled (${maxFrame})`);
   assert.ok(deferred >= 1 || pendingSeen >= 1, 'three agents must defer under pathsPerFrame=2');
   for (const a of agents) {
-    assert.ok(a.pathOutcome !== 'unreachable', `deferred treated as unreachable for ${a.id}`);
     assert.ok(
-      a.position.distanceTo(starts[a.id - 1]) > 1 || a.hasMoveTarget || a.pathPending,
+      a.travel.pathOutcome !== 'unreachable',
+      `deferred treated as unreachable for ${a.id}`
+    );
+    assert.ok(
+      a.position.distanceTo(starts[a.id - 1]) > 1 || a.travel.hasMoveTarget || a.travel.pathPending,
       `agent ${a.id} neither moved nor kept a live path`
     );
   }
@@ -312,19 +315,19 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
     ai,
     id: 4,
     position: new THREE.Vector3(0, 0, 0),
-    patrolPoints: [new THREE.Vector3(10, 0, 10)],
+    patrol: { points: [new THREE.Vector3(10, 0, 10)] },
   });
-  a._noteEvidence(new THREE.Vector3(10, 0, 10), 'visual', 0);
-  a._setState(STATE.ALERT);
+  a.noteEvidence(new THREE.Vector3(10, 0, 10), 'visual', 0);
+  a.setState(STATE.ALERT);
   let held = false;
   const { total, maxFrame } = countPaths(ai, (step): void => {
     for (let i = 0; i < 200; i++) {
       step();
-      if (a._holdMove) held = true;
+      if (a.patrol.holding) held = true;
     }
   });
   assert.ok(a.state === STATE.PATROL || a.state === STATE.IDLE, `ended in ${a.state}`);
-  assert.equal(a._searchUntil, 0);
+  assert.equal(a.search.until, 0);
   assert.ok(maxFrame <= 2, `search+patrol spilled budget (${maxFrame})`);
   assert.ok(total < 40, `search then patrol flooded (${total})`);
   if (a.state === STATE.PATROL) assert.equal(held, true);
@@ -353,9 +356,9 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   ai.spawn = (variant, p, yaw, opts): Agent => {
     const a = initializedAgent({
       position: p.clone(),
-      patrolPoints: opts?.patrol ?? null,
       variantName: variant,
       yaw: yaw ?? 0,
+      patrol: { points: opts?.patrol ?? null },
     });
     ai.agents.push(a);
     return a;
@@ -370,7 +373,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   assert.ok(madeOk > 0, 'connected spawn+route must still populate');
   for (const a of ai.agents) {
     assert.ok(
-      a.patrolPoints && a.patrolPoints.length >= 1,
+      a.patrol.points && a.patrol.points.length >= 1,
       'usable route must keep at least one end'
     );
   }
@@ -388,7 +391,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
     id: 11,
     position: new THREE.Vector3(1, 0, 1),
     state: STATE.PATROL,
-    patrolPoints: [new THREE.Vector3(19, 0, 19)],
+    patrol: { points: [new THREE.Vector3(19, 0, 19)] },
   });
   let req = 0,
     solverPops = 0;
@@ -402,13 +405,13 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
     req++;
     return orig(...args);
   };
-  assert.ok(a.patrolPoints);
-  const ok = a._goTo(a.patrolPoints[0]);
+  assert.ok(a.patrol.points);
+  const ok = a.travel.goTo(a.patrol.points[0]);
   assert.equal(ok, false);
-  assert.equal(a.pathOutcome, 'invalid');
+  assert.equal(a.travel.pathOutcome, 'invalid');
   assert.equal(req, 1, 'endpoint validation must go through the shared request boundary');
   assert.equal(solverPops, 0, 'an invalid start must never enter the path search');
-  assert.equal(a.hasMoveTarget, false);
+  assert.equal(a.travel.hasMoveTarget, false);
   grid.dispose();
 }
 
@@ -433,7 +436,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
       id: r.id,
       position: r.position.clone(),
       state: STATE.PATROL,
-      patrolPoints: patrol,
+      patrol: { points: patrol },
     })
   );
   const starts = agents.map((a): THREE.Vector3 => a.position.clone());
@@ -445,11 +448,14 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   for (let i = 0; i < agents.length; i++) {
     const a = agents[i];
     const moved = a.position.distanceTo(starts[i]);
-    const failed = a._holdMove || a.pathOutcome === 'unreachable' || a.pathOutcome === 'invalid';
+    const failed =
+      a.patrol.holding ||
+      a.travel.pathOutcome === 'unreachable' ||
+      a.travel.pathOutcome === 'invalid';
     assert.ok(
-      moved > 0.8 || (failed && !a.hasMoveTarget && a.desiredSpeed < 0.2),
+      moved > 0.8 || (failed && !a.travel.hasMoveTarget && a.desiredSpeed < 0.2),
       `survivor ${a.id} neither moved (${moved.toFixed(2)} m) nor held a bounded failure ` +
-        `(hold=${a._holdMove} outcome=${a.pathOutcome})`
+        `(hold=${a.patrol.holding} outcome=${a.travel.pathOutcome})`
     );
     assert.equal(a.alive, true, `survivor ${a.id} must not be killed to recover`);
   }

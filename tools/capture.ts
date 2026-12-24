@@ -167,7 +167,7 @@ try {
           const w = e.ctx.get('weapons');
           if (!w.state) throw new Error('weapon state unavailable');
           w.state.mag = 5;
-          if (!w.reload() || !w.viewmodel.clip)
+          if (!w.reloader.start() || !w.viewmodel.clip)
             throw new Error('Cannot start scripted rifle reload');
           // Rotate before each step so the frozen player does not overwrite the camera.
           const step = e.step.bind(e);

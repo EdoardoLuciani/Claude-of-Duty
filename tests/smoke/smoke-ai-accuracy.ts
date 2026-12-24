@@ -7,8 +7,8 @@ import * as THREE from 'three';
  *
  *   bun test ./tests/smoke/smoke-ai-accuracy.ts
  */
+import { STATE } from '../../src/ai/agent-state.ts';
 import type { Agent } from '../../src/ai/agent.ts';
-import { STATE } from '../../src/ai/agent.ts';
 import { Animator } from '../../src/ai/animator.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import { RIG } from '../../src/ai/rig.ts';
@@ -16,7 +16,7 @@ import { acquireSeconds, COMBAT } from '../../src/ai/tuning.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
-import { makeAgent } from '../lib/agent-fixture.ts';
+import { type AgentPatch, makeAgent } from '../lib/agent-fixture.ts';
 import { brainAi, brainAnimator, BrainPlayer } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { addTriangles } from '../lib/static-world.ts';
@@ -72,50 +72,52 @@ function makeAi(player: BrainPlayer, world = phys): AiSystem {
   return ai;
 }
 
-function makeShooter(ai: AiSystem, dist: number, rng: Rng, over: Partial<Agent> = {}): Agent {
-  const a = makeAgent({
-    id: 7,
-    position: new THREE.Vector3(0, 0, dist),
-    yaw: Math.PI,
-    targetYaw: Math.PI,
-    eyeHeight: 1.62,
-    viewRange: COMBAT.viewRange,
-    viewCos: Math.cos((COMBAT.viewConeDeg * Math.PI) / 180 / 2),
-    suppression: 0,
-    health: 100,
-    weaponRange: COMBAT.viewRange,
-    fireRate: COMBAT.fireRate,
-    spread: COMBAT.spread,
-    weaponDamage: COMBAT.damage,
-    magSize: COMBAT.magSize,
-    ammo: 200,
-    burstLeft: 0,
-    fireCooldown: 0,
-    burstCooldown: 0,
-    aimTarget: new THREE.Vector3(0, 1.1, dist - 12),
-    aimWeight: 1,
-    wantFire: false,
-    crouch: false,
-    hasGrenade: false,
-    grenadeCooldown: 99,
-    role: 'pin',
-    wrapWait: 0,
-    _wrapDone: true,
-    cover: null,
-    repathTimer: 5,
-    peekTimer: 9,
-    squad: null,
-    rng,
-    ai,
-    ctx: ai.ctx,
-    phys: ai.phys,
-    variantName: 'vanguard',
-    animator: brainAnimator({
-      muzzleWorld: new THREE.Vector3(0.15, 1.42, dist),
-      muzzleDir: new THREE.Vector3(0, 0, -1),
-    }),
-    ...over,
-  });
+function makeShooter(ai: AiSystem, dist: number, rng: Rng, ...over: AgentPatch[]): Agent {
+  const a = makeAgent(
+    {
+      id: 7,
+      position: new THREE.Vector3(0, 0, dist),
+      yaw: Math.PI,
+      targetYaw: Math.PI,
+      eyeHeight: 1.62,
+      viewRange: COMBAT.viewRange,
+      viewCos: Math.cos((COMBAT.viewConeDeg * Math.PI) / 180 / 2),
+      suppression: 0,
+      health: 100,
+      aimTarget: new THREE.Vector3(0, 1.1, dist - 12),
+      aimWeight: 1,
+      wantFire: false,
+      crouch: false,
+      role: 'pin',
+      cover: null,
+      squad: null,
+      rng,
+      ai,
+      ctx: ai.ctx,
+      phys: ai.phys,
+      variantName: 'vanguard',
+      animator: brainAnimator({
+        muzzleWorld: new THREE.Vector3(0.15, 1.42, dist),
+        muzzleDir: new THREE.Vector3(0, 0, -1),
+      }),
+      rifle: {
+        range: COMBAT.viewRange,
+        fireRate: COMBAT.fireRate,
+        spread: COMBAT.spread,
+        damage: COMBAT.damage,
+        magSize: COMBAT.magSize,
+        ammo: 200,
+        burstLeft: 0,
+        fireCooldown: 0,
+        burstCooldown: 0,
+      },
+      grenade: { held: false, cooldown: 99 },
+      combat: { wrapWait: 0, wrapDone: true },
+      travel: { repathTimer: 5 },
+      peek: { timer: 9 },
+    },
+    ...over
+  );
   ai.agents.push(a);
   return a;
 }
@@ -129,7 +131,7 @@ function alignMuzzle(a: Agent): void {
 }
 
 function aimAt(a: Agent): void {
-  const p = a.ai.playerPosition(a._v3);
+  const p = a.ai.playerPosition(new THREE.Vector3());
   a.aimTarget.set(p.x, p.y + COMBAT.aimChest, p.z);
   alignMuzzle(a);
 }
@@ -167,25 +169,25 @@ function recordShots(ai: AiSystem, world = phys): boolean[] {
 function dumpShots(a: Agent, n: number): void {
   aimAt(a);
   for (let i = 0; i < n; i++) {
-    a.fireCooldown = 0;
-    a._shoot(0);
+    a.rifle.fireCooldown = 0;
+    a.rifle.update(0);
   }
 }
 
 function tickSenseThink(a: Agent, dt: number): void {
   a.ctx.time.elapsed += dt;
   a.ctx.time.frame++;
-  a.fireCooldown -= dt;
-  a.burstCooldown -= dt;
+  a.rifle.fireCooldown -= dt;
+  a.rifle.burstCooldown -= dt;
   if (a.lastKnownAge < 1e6) a.lastKnownAge += dt;
-  a._sense(dt);
-  a._think(dt);
-  a._move(dt);
+  a.sense(dt);
+  a.think(dt);
+  a.locomotion.update(dt);
 }
 
-/** One aim lerp per frame, then the barrel follows — same order as update/_drive. */
+/** One aim lerp per frame, then the barrel follows — same order as update/drive. */
 function tickFire(a: Agent, dt: number): void {
-  a._shoot(dt);
+  a.rifle.update(dt);
   alignMuzzle(a);
 }
 
@@ -221,7 +223,7 @@ for (const dist of [10, 25, 50] as const) {
   assert.equal(a.awareness, 0.85, 'hearing alone is capped below acquisition');
   assert.equal(a.hasTarget, false);
   for (let t = 0; t < 0.5; t += DT) {
-    a._sense(DT);
+    a.sense(DT);
     const before: number = a.awareness;
     a.hear(origin, 180, 'gunfire');
     assert.ok(a.awareness >= before, 'gunfire cannot lower awareness');
@@ -235,18 +237,22 @@ function spreadRate(
   dist: number,
   stance: BrainPlayer['testStance'],
   seed: number,
-  { n = 220, ...over }: Partial<Agent> & { n?: number } = {}
+  { n = 220, ...over }: AgentPatch & { n?: number } = {}
 ): number {
   const player = makePlayer(stance);
   const ai = makeAi(player);
-  const a = makeShooter(ai, dist, new Rng(seed), {
-    state: STATE.COMBAT,
-    hasTarget: true,
-    wantFire: true,
-    burstLeft: n + 2,
-    ammo: n + 10,
-    ...over,
-  });
+  const a = makeShooter(
+    ai,
+    dist,
+    new Rng(seed),
+    {
+      state: STATE.COMBAT,
+      hasTarget: true,
+      wantFire: true,
+      rifle: { burstLeft: n + 2, ammo: n + 10 },
+    },
+    over
+  );
   const shots = recordShots(ai);
   dumpShots(a, n);
   phys.removeCollider(player.hitbox);
@@ -282,12 +288,12 @@ function runEncounter(
   stance: BrainPlayer['testStance'],
   move: boolean,
   seed: number,
-  over: Partial<Agent> = {}
+  over: AgentPatch = {}
 ): { ttfs: number | null; shots: number; hits: number; rate: number } {
   const player = makePlayer(stance);
   const ai = makeAi(player);
   const rng = new Rng(seed);
-  const a = makeShooter(ai, dist, rng, { burstCooldown: 0, ...over });
+  const a = makeShooter(ai, dist, rng, { rifle: { burstCooldown: 0 } }, over);
   const shots = recordShots(ai);
   alignMuzzle(a);
   let t = 0,
@@ -350,7 +356,7 @@ assert.ok(ttfs10 - acquire10 <= 0.12, 'ready-weapon decision-to-fire is a beat, 
 const spawnTtfs = mean(
   SEEDS.map((s): number => {
     const gap = new Rng(s).range(COMBAT.firstBurstMin, COMBAT.firstBurstMax);
-    const r = runEncounter(10, 'stand', false, s, { burstCooldown: gap });
+    const r = runEncounter(10, 'stand', false, s, { rifle: { burstCooldown: gap } });
     assert.ok(r.ttfs != null, 'spawn burst never fired');
     return r.ttfs;
   })
@@ -400,7 +406,7 @@ inRange('ttfs 10m with firstBurst', spawnTtfs, BASELINE.ttfsSpawn[10]);
   a.hasTarget = true;
   a.state = STATE.COMBAT;
   a.wantFire = true;
-  a.burstLeft = 40;
+  a.rifle.burstLeft = 40;
   const shots = recordShots(ai, world);
   dumpShots(a, 30);
   assert.equal(shots.filter(Boolean).length, 0, 'rounds must not pass the wall');

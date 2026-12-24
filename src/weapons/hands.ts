@@ -591,3 +591,15 @@ export class Arm {
     this.skeleton = null;
   }
 }
+
+const _finger = new THREE.Vector3();
+const _back = new THREE.Vector3();
+
+/** Right-handed hand basis from a finger direction and a back-of-hand direction. */
+export function handBasis(
+  out: THREE.Quaternion,
+  finger: ArrayLike<number>,
+  back: ArrayLike<number>
+): THREE.Quaternion {
+  return aimBone(out, _finger.fromArray(finger), _back.fromArray(back));
+}

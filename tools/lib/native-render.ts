@@ -91,7 +91,7 @@ export async function advanceClipTo({ name, at }: { name: string; at: number }):
   if (!weapons || !pump) throw new Error('clip capture requires a ready capture game and pump');
   const vm = weapons.viewmodel;
   const assertWeaponPose = (): void => {
-    if (vm._grenadeState || vm._radioState || vm._bandageState)
+    if (vm.holdingAccessory)
       throw new Error(
         'Cannot capture a weapon clip during an accessory pose; use --shot=weapon or --shot=ads'
       );

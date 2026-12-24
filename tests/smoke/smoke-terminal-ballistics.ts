@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 import type { Animator } from '../../src/ai/animator.ts';
 import { AiSystem } from '../../src/ai/index.ts';
+import type { Rifle } from '../../src/ai/rifle.ts';
 import { AudioSystem } from '../../src/audio/index.ts';
 import type { EngineContext } from '../../src/core/context.ts';
 import type { BulletSegmentEvent, EngineEventMap } from '../../src/core/events.ts';
@@ -926,7 +927,6 @@ for (const noDamage of [false, true]) {
     {
       id: 1,
       team: 1,
-      weaponDamage: 17,
       ...(noDamage
         ? {
             staged: checkedFixture<NonNullable<Parameters<AiSystem['onAgentFire']>[0]['staged']>>({
@@ -935,6 +935,7 @@ for (const noDamage of [false, true]) {
           }
         : {}),
       animator: checkedFixture<Animator>({ ejectWorld: v() }),
+      rifle: checkedFixture<Rifle>({ damage: 17 }),
     },
     ['staged']
   );
@@ -1009,13 +1010,7 @@ for (const friendly of [true, false]) {
     targetVisible: true,
     lastKnownAge: 0,
     lastKnown: v(10),
-    spread: 0,
-    ammo: 10,
-    burstLeft: 3,
-    burstCooldown: 0,
-    fireCooldown: 0,
     rng: checkedFixture<Rng>({ gauss: (): number => 0 }),
-    weaponDamage: 40,
     animator: checkedFixture<Animator>({
       reloading: false,
       vaulting: false,
@@ -1026,8 +1021,9 @@ for (const friendly of [true, false]) {
         recoil++;
       },
     }),
+    rifle: { spread: 0, ammo: 10, burstLeft: 3, burstCooldown: 0, fireCooldown: 0, damage: 40 },
   });
-  a._muzzleOk = (): boolean => true;
+  a.rifle.muzzleAligned = (): boolean => true;
   const target = makeAgent({ alive: true, team: friendly ? 1 : 0, position: v(8, 0, -1.6) });
   const c = actor(f, 8, { radius: 0.12, owner: target });
   // Scatter at the wood exit is dz/dx = -.03 * (.05 / (.32 * .9)) * 50.
@@ -1037,12 +1033,12 @@ for (const friendly of [true, false]) {
   ai.agents.push(a, target);
   f.events.on('weapon:fire', (): number => fires++);
   assert.equal(
-    a._shotBlockedByFriend(v(), v(1, 0)),
+    a.rifle.blockedByFriend(v(), v(1, 0)),
     false,
     'straight guard cannot see the deflected contact'
   );
   traces = 0;
-  a._shoot(1 / 60);
+  a.rifle.update(1 / 60);
   const resolved = f.phys.ballistics.result;
   assert.ok(
     resolved.impacts.some((i): boolean => i.actor === target),
@@ -1059,9 +1055,9 @@ for (const friendly of [true, false]) {
   assert.equal(f.segments.length, friendly ? 0 : resolved.segments.length);
   assert.equal(fires, friendly ? 0 : 1);
   assert.equal(recoil, friendly ? 0 : 1);
-  assert.equal(a.ammo, friendly ? 10 : 9);
-  assert.equal(a.burstLeft, friendly ? 3 : 2);
-  assert.equal(a.fireCooldown > 0, !friendly);
+  assert.equal(a.rifle.ammo, friendly ? 10 : 9);
+  assert.equal(a.rifle.burstLeft, friendly ? 3 : 2);
+  assert.equal(a.rifle.fireCooldown > 0, !friendly);
   assert.equal(ai.stats.friendlyHolds, friendly ? 1 : 0);
 }
 

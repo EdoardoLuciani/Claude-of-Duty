@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
 
-import { Agent } from '../../src/ai/agent.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import { GRENADE } from '../../src/ai/tuning.ts';
 import { WorldSystem } from '../../src/world/index.ts';
@@ -113,10 +112,9 @@ for (const obstruction of ['ceiling', 'wall']) {
   const agent = makeAgent({
     ai: blocked.ai,
     animator: brainAnimator({ muzzleWorld: from }),
-    _v3: land,
     position: from,
   });
-  assert(Agent.prototype._grenadeUnsafe.call(agent, target), 'unsafe arc holds the grenade');
+  assert(agent.grenade.unsafe(target), 'unsafe arc holds the grenade');
 }
 const lowWall = fixture();
 lowWall.addBox(6, 0.4, 0, 0.1, 0.8, 8);
@@ -156,10 +154,9 @@ for (const gap of [0.06, 0.04]) {
   const agent = makeAgent({
     ai: side.ai,
     animator: brainAnimator({ muzzleWorld: from }),
-    _v3: land,
     position: new THREE.Vector3(),
   });
-  assert.equal(Agent.prototype._grenadeUnsafe.call(agent, target), blocked);
+  assert.equal(agent.grenade.unsafe(target), blocked);
   side.ai.throwGrenade(makeAgent(), from, target);
   const grenade = side.ai._grenades[0].body;
   assert.equal(
@@ -184,15 +181,11 @@ const height = from.y + topArc.vy * midpoint + 0.5 * top.phys.gravity * midpoint
 top.addBox(6, height / 2, 0, 0.02, height, 8);
 assert.equal(top.ai.predictGrenadeLand(from, target, land), -1, 'near-clearance wall top');
 assert(
-  Agent.prototype._grenadeUnsafe.call(
-    makeAgent({
-      ai: top.ai,
-      animator: brainAnimator({ muzzleWorld: from }),
-      _v3: land,
-      position: new THREE.Vector3(),
-    }),
-    target
-  )
+  makeAgent({
+    ai: top.ai,
+    animator: brainAnimator({ muzzleWorld: from }),
+    position: new THREE.Vector3(),
+  }).grenade.unsafe(target)
 );
 top.ai.throwGrenade(makeAgent(), from, target);
 const result = measureFlight(top.phys, top.ai._grenades[0].body, land);

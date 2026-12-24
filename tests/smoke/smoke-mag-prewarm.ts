@@ -56,14 +56,12 @@ const weapon = fixture<WeaponEntry>({
 const system = new WeaponSystem();
 system.createGrenade = (): THREE.Mesh => new THREE.Mesh(heldGrenade.geometry, heldGrenade.material);
 system.createMissile = (): THREE.Mesh => new THREE.Mesh(geometry, material);
-system._droppedMags = [];
+system.droppedMags.all = [];
 system.viewmodel = fixture<WeaponSystem['viewmodel']>({
-  radio,
-  scopeOverlay,
-  reticle,
-  reticleRing,
-  grenade,
   weapons: new Map([['rifle', weapon]]),
+  heldRadio: fixture<WeaponSystem['viewmodel']['heldRadio']>({ group: radio }),
+  sights: fixture<WeaponSystem['viewmodel']['sights']>({ scopeOverlay, reticle, reticleRing }),
+  heldGrenade: fixture<WeaponSystem['viewmodel']['heldGrenade']>({ group: grenade }),
 });
 system.rng = new Rng(1);
 system.rng.signed = (): never => assert.fail('warmup consumed gameplay RNG');
@@ -73,7 +71,7 @@ const assertStaged = (): void => {
   assert.equal(scene.children.length, 5);
   const worldGrenade = scene.children.at(-2);
   assert(worldGrenade instanceof THREE.Mesh && worldGrenade !== heldGrenade);
-  assert.equal(system._grenades.length, 0, 'warmup must not spawn live grenades');
+  assert.equal(system.grenade.live.length, 0, 'warmup must not spawn live grenades');
   assert.equal(system.pickups.items.length, 0);
   assert.equal(system.pickups._nextId, 1);
   assert(scene.children.every((o): boolean => o.visible));
@@ -93,7 +91,7 @@ const assertRestored = (): void => {
   assert.equal(grenade.visible, false);
   assert.equal(reticleRing.visible, false);
   assert.equal(scene.children.length, 2, 'temporary ammo visual was removed');
-  assert(system._droppedMags.every((p): boolean => !p.group.visible));
+  assert(system.droppedMags.all.every((p): boolean => !p.group.visible));
   assert.equal(system.pickups.items.length, 0);
   assert.equal(system.pickups._nextId, 1);
 };
@@ -125,7 +123,7 @@ const cleanup = await pending;
 assertStaged();
 cleanup();
 assertRestored();
-for (const p of system._droppedMags) {
+for (const p of system.droppedMags.all) {
   assert.equal(p.group.parent, scene);
   assert.equal(p.body, null);
   assert.equal(p.until, 0);
@@ -136,8 +134,8 @@ for (const p of system._droppedMags) {
 }
 // The coordinator owns the graph warm and status; failure still restores
 // visibility and leaves an existing pool/body untouched.
-const body = fixture<NonNullable<(typeof system._droppedMags)[number]['body']>>({});
-system._droppedMags[0].body = body;
+const body = fixture<NonNullable<(typeof system.droppedMags.all)[number]['body']>>({});
+system.droppedMags.all[0].body = body;
 system.physics = fixture<PhysicsSystem>({
   removeRigidBody: (): never => assert.fail('warmup removed live debris'),
 });
@@ -162,7 +160,31 @@ for (const fail of [false, true]) {
   assertRestored();
 }
 assert.equal(graphs, 2, 'one graph warm per boot');
-assert.equal(system._droppedMags[0].body, body);
+assert.equal(system.droppedMags.all[0].body, body);
+// A dropped magazine lies there for its lifetime, then the frame loop clears it away.
+const removed: unknown[] = [];
+system.physics = fixture<PhysicsSystem>({ removeRigidBody: (b): unknown => removed.push(b) });
+Object.assign(system.viewmodel, {
+  update(): void {},
+  active: null,
+  clipName: null,
+  anchor: new THREE.Group(),
+  sights: { applyScopeRecoil(): void {} },
+});
+system.player = fixture<WeaponSystem['player']>({ dead: true, applyFireVibe(): void {} });
+const [dropped] = system.droppedMags.all;
+dropped.group.visible = true;
+dropped.until = 22;
+for (const [elapsed, visible] of [
+  [22, true],
+  [22.1, false],
+] as const) {
+  system.ctx.time.elapsed = elapsed;
+  system.lateUpdate(1 / 60, system.ctx);
+  assert.equal(dropped.group.visible, visible, `magazine at ${elapsed} s`);
+}
+assert.deepEqual(removed, [body]);
+assert.equal(dropped.body, null);
 system.pickups.dispose();
 geometry.dispose();
 material.dispose();

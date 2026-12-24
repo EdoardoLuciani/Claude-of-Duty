@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
-import { Agent, STATE } from '../../../src/ai/agent.ts';
+import { STATE } from '../../../src/ai/agent-state.ts';
+import { Agent } from '../../../src/ai/agent.ts';
 import { INFANTRY } from '../../../src/ai/capabilities.ts';
 import { NAV_PROFILE } from '../../../src/ai/nav-format.ts';
 import type { SurfaceNav } from '../../../src/ai/nav.ts';
@@ -106,6 +107,7 @@ export function makeWalker(
   const radius = INFANTRY.radius * scale,
     height = INFANTRY.height * scale;
   const ai = makeAi(fixture.grid);
+  ai.phys = physics;
   ai.groundAt = (x: number, z: number, y: number): number => physics.groundHeight(x, z, y);
   ai.requestPath = (start, to, out, completion): PathResult => {
     if (ai._pathBudget <= 0) {
@@ -165,9 +167,11 @@ export function execute(
   const a = makeWalker(fixture, candidate, sample.from, sample.recorded ?? 1, options);
   a.desiredSpeed = options.speed ?? 1.5;
   const dt = options.dt ?? 1 / 60;
-  a._goTo(sample.to);
-  const initialOutcome = a.pathOutcome;
-  const initialPath = a.path.slice(0, a.pathLen).map((p): [number, number, number] => p.toArray());
+  a.travel.goTo(sample.to);
+  const initialOutcome = a.travel.pathOutcome;
+  const initialPath = a.travel.path
+    .slice(0, a.travel.pathLen)
+    .map((p): [number, number, number] => p.toArray());
   let elapsed = 0,
     maxStall = 0,
     stall = 0,
@@ -177,17 +181,17 @@ export function execute(
   const trace = [a.position.toArray()];
   let pathDistance = 0,
     anchor = sample.from;
-  for (const p of a.path.slice(0, a.pathLen)) {
+  for (const p of a.travel.path.slice(0, a.travel.pathLen)) {
     pathDistance += anchor.distanceTo(p);
     anchor = p;
   }
   const seconds = Math.min(240, Math.max(15, (pathDistance / 1.5) * 1.6 + 8));
-  for (; elapsed < seconds && a.hasMoveTarget; elapsed += dt) {
+  for (; elapsed < seconds && a.travel.hasMoveTarget; elapsed += dt) {
     a.ai._pathBudget = 2;
-    if (a.pathPending) a._goTo(a._pendingDest);
+    if (a.travel.pathPending) a.travel.goTo(a.travel.pendingDest);
     prev.copy(a.position);
-    a._move(dt);
-    a._tickNoProgress(dt);
+    a.locomotion.update(dt);
+    a.recovery.update(dt);
     maxJump = Math.max(maxJump, prev.distanceTo(a.position));
     if (a.position.distanceTo(progressPos) >= 0.5) {
       stall = 0;
@@ -212,7 +216,7 @@ export function execute(
   const result = {
     name: sample.name,
     initialOutcome,
-    finalOutcome: a.pathOutcome,
+    finalOutcome: a.travel.pathOutcome,
     arrived,
     status: alreadyAtGoal
       ? 'already-at-goal'
@@ -224,9 +228,9 @@ export function execute(
             ? initialOutcome
             : maxStall >= 3
               ? 'stalled'
-              : a.hasMoveTarget
+              : a.travel.hasMoveTarget
                 ? 'timeout-progress'
-                : a.pathOutcome !== 'success'
+                : a.travel.pathOutcome !== 'success'
                   ? 'execution-failure'
                   : 'wrong-arrival',
     elapsed,
@@ -237,8 +241,8 @@ export function execute(
     maxJump,
     end: a.position.toArray(),
     recovery: a.recoveries,
-    recoveryAttempts: a.recoveryAttempts ?? 0,
-    recoveryOutcome: a.recoveryOutcome ?? null,
+    recoveryAttempts: a.recovery.attempts ?? 0,
+    recoveryOutcome: a.recovery.outcome ?? null,
     initialPath,
     trace,
   };

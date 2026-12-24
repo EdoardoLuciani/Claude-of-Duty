@@ -134,9 +134,9 @@ export class Squad {
       for (const m of this.members) {
         if (!m.alive || m.hasTarget) continue;
         // a call-out only gives a direction to check, never a free kill
-        if (m._noteEvidence(this.contact, 'report', this.contactAge)) {
+        if (m.noteEvidence(this.contact, 'report', this.contactAge)) {
           m.alertness = 1;
-          if (m.state === 'idle' || m.state === 'patrol') m._setState('alert');
+          if (m.state === 'idle' || m.state === 'patrol') m.setState('alert');
         }
       }
     }
@@ -157,8 +157,8 @@ export class Squad {
       m.wantFire &&
       !m.animator.reloading &&
       m.suppression < TACTICS.strongSuppression &&
-      !m._muzzleBlocked &&
-      !(m._friendlyBlock > 0)
+      !m.rifle.muzzleBlocked &&
+      !(m.rifle.friendlyBlock > 0)
     );
   }
 
@@ -179,8 +179,8 @@ export class Squad {
         m.health < 34 ||
         m.animator.reloading ||
         m.suppression >= TACTICS.strongSuppression ||
-        m._friendlyBlock > 0 ||
-        !m._firingLaneClear(m.lastKnown)
+        m.rifle.friendlyBlock > 0 ||
+        !m.rifle.laneClear(m.lastKnown)
       )
         continue;
       const value = (this.supports(m) ? 3 : 0) + (m === this.holder ? 1 : 0);
@@ -204,7 +204,7 @@ export class Squad {
         }
       this._unsupported = supported ? 0 : this._unsupported + dt;
       const arrived =
-        a.cover && (a.peeking || a._returning || a.position.distanceTo(a.coverPos) < 0.5);
+        a.cover && (a.peek.active || a.peek.returning || a.position.distanceTo(a.coverPos) < 0.5);
       const cancel =
         !a.alive ||
         !a.cover ||
@@ -215,7 +215,7 @@ export class Squad {
           (this._unsupported > TACTICS.elevatedSupportGrace ||
             this.time - this.elevatedSince > TACTICS.elevatedTimeMax));
       if (cancel) {
-        if (a.alive && a.cover) a._rejectCover('elevated-reassess');
+        if (a.alive && a.cover) a.combat.rejectCover('elevated-reassess');
         this.elevated = null;
         this.elevationStatus = 'reassess';
         this._elevatedWait = TACTICS.elevatedCheck;
@@ -243,9 +243,9 @@ export class Squad {
         m === this.holder ||
         m.state === 'retreat' ||
         m.state === 'suppressed' ||
-        m._recovering ||
-        m.vaultT >= 0 ||
-        m._engaging ||
+        m.recovery.active ||
+        m.vault.active ||
+        m.combat.engaging ||
         m.health < 34 ||
         m.role === 'wrap'
       )
@@ -256,8 +256,8 @@ export class Squad {
         elevated: true,
         maxTravel: TACTICS.elevatedTravel,
         eyeHeight: m.eyeHeight,
-        failed: m._failedCovers,
-        now: m._combatClock,
+        failed: m.positions.failed,
+        now: m.combat.clock,
       });
       if (pick === NAV_PENDING) {
         this._elevatedCursor--;
@@ -274,14 +274,7 @@ export class Squad {
       this.elevated = m;
       this.elevatedSince = this.time;
       this._unsupported = 0;
-      m._endPeek();
-      m._setState('combat');
-      m.cover = pick;
-      m.coverPos.set(pick.x, pick.y, pick.z);
-      m.firePos.copy(m.coverPos);
-      m._elevatedRouteChecked = false;
-      m._peekFail = 0;
-      m._goTo(m.coverPos);
+      m.combat.takeElevation(pick);
       return;
     }
   }
@@ -318,7 +311,7 @@ export class Squad {
       if (!m.alive) continue;
       alive.push(m);
       if (m.lastKnownAge < known) known = m.lastKnownAge;
-      if (m.hasGrenade) hasGrenade = true;
+      if (m.grenade.held) hasGrenade = true;
       if (m.targetVisible && m.hasTarget) anyVisual = true;
     }
     const cluster = clusterPeekDeaths(this.peekDeaths, this.time);
@@ -352,7 +345,7 @@ export class Squad {
     this.why = next.why;
     this.flushUsed = false;
     if (next.intent === INTENT.WRAP && prev !== INTENT.WRAP) {
-      for (const m of this.members) m._wrapDone = false;
+      for (const m of this.members) m.combat.wrapDone = false;
       this.wrapSide = this.rng.float() < 0.5 ? 1 : -1;
     }
     this._assignRoles(alive);
@@ -372,28 +365,27 @@ export class Squad {
         // The street is a killzone: nobody holds it. Everyone leaves the barrel.
         for (const m of alive) {
           m.role = 'wrap';
-          m.wrapWait = this.rng.range(0.08, 0.55);
-          m._wrapDone = false;
+          m.combat.wrapWait = this.rng.range(0.08, 0.55);
+          m.combat.wrapDone = false;
         }
         this.wrapper = alive[0];
         this.peekTokens = 1;
         return;
       }
       const candidates = alive.filter(
-        (m): boolean => !m._wrapDone && m !== this.elevated && m !== this.holder
+        (m): boolean => !m.combat.wrapDone && m !== this.elevated && m !== this.holder
       );
       const pool = candidates.length ? candidates : alive;
       this.wrapper = this._pickWrapper(pool);
       this.pickWrapDest(this.wrapper.position, threat);
       this.wrapper.role = 'wrap';
-      this.wrapper.wrapWait = this.rng.range(0.35, 1.05);
+      this.wrapper.combat.wrapWait = this.rng.range(0.35, 1.05);
       for (const m of alive) {
         if (m === this.wrapper) continue;
         m.role = 'hold';
         if (isBannedCover(m.cover, this.banned)) {
-          this.ai?.cover?.release(m.id);
-          m.cover = null;
-          m.repathTimer = 0;
+          m.releaseCover();
+          m.travel.repathTimer = 0;
         }
       }
       this.peekTokens = Math.min(2, Math.max(1, alive.length - 1));
@@ -414,7 +406,7 @@ export class Squad {
       tz = this.contact.z;
     for (const m of pool) {
       let score = Math.hypot(m.position.x - tx, m.position.z - tz);
-      if (m.peeking) score -= 4;
+      if (m.peek.active) score -= 4;
       if (m.state === 'flank') score -= 2;
       if (score > bestScore) {
         bestScore = score;
@@ -428,20 +420,20 @@ export class Squad {
     let g = null;
     for (const m of alive) {
       if (m === except) continue;
-      if (m.hasGrenade) {
+      if (m.grenade.held) {
         g = m;
         break;
       }
     }
     if (!g) {
       for (const m of alive)
-        if (m.hasGrenade) {
+        if (m.grenade.held) {
           g = m;
           break;
         }
     }
     if (!g) return;
-    g.grenadeCooldown = Math.min(g.grenadeCooldown, this.rng.range(0.45, 1.15));
+    g.grenade.cooldown = Math.min(g.grenade.cooldown, this.rng.range(0.45, 1.15));
   }
 
   /**
@@ -544,7 +536,7 @@ export class Squad {
     for (const m of this.members) {
       if (m === agent || !m.alive || this.peekHolders.has(m.id)) continue;
       if (m.state !== 'combat' || !m.cover) continue;
-      if (m.peeking || m._returning || m.peekTimer > 0) continue;
+      if (m.peek.active || m.peek.returning || m.peek.timer > 0) continue;
       if (m.lastKnownAge > 2.8) continue;
       if (m.position.distanceTo(m.coverPos) > 0.85) continue;
       if ((this._peekAt.get(m.id) ?? -1) < last) return false;

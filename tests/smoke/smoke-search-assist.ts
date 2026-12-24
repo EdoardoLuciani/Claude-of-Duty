@@ -39,7 +39,7 @@ function gameAgent(partial: Partial<SearchTestAgent> = {}): Agent {
     position: new THREE.Vector3(data.position.x, data.position.y, data.position.z),
     lastKnown: new THREE.Vector3(data.lastKnown.x, data.lastKnown.y, data.lastKnown.z),
     lastKnownAge: data.lastKnownAge,
-    pathOutcome: data.pathOutcome,
+    travel: { pathOutcome: data.pathOutcome },
   });
 }
 

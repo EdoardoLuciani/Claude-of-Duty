@@ -726,7 +726,7 @@ for (const [reason, discovery, setBlock] of [
     true,
     (): void => {
       ctx.weapons = idleWeapons(player);
-      assert(ctx.weapons._equipRadio());
+      assert(ctx.weapons.radio.equip());
     },
   ],
   [

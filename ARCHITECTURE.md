@@ -35,6 +35,10 @@ rules that span subsystems; how one module works is documented beside its code.
   Subsystem types come from implementations, not handwritten APIs.
 - A leading `_` marks a member internal to its subsystem; only the same directory,
   `src/dev/`, `tools/` and `tests/` may use it.
+- `Agent`, `WeaponSystem` and `Viewmodel` keep the state their behaviours share. Each
+  behaviour is a component in its own file that owns the rest (`agent.travel`,
+  `weapons.trigger`, `viewmodel.sway`). Put new state in the component that decides it, and
+  drive components through their public members, in tests too.
 - Systems declare `static id`/`static deps` and implement `init`, `fixedUpdate` (120 Hz),
   `update`, `lateUpdate`, `resize`, `dispose` as needed. Init runs in dependency order;
   teardown is reverse-order and failure-isolated.

@@ -696,26 +696,28 @@ assert.throws(
   root.rotation.set(0, 0, 0);
   for (const optic of ['acog', 'scope'] as const) {
     configureWeaponAttachments(entry, { ...BASE_ATTACHMENTS, optic }, optics);
-    viewmodel._updateScope(entry, 1);
-    assert(viewmodel.scopeOverlay.visible, 'mounted scope shows the overlay on a carbine');
+    viewmodel.sights.updateScope(entry, 1);
+    assert(viewmodel.sights.scopeOverlay.visible, 'mounted scope shows the overlay on a carbine');
     assert.equal(weaponScene.visible, false, 'mounted scope hides the gun at full ADS');
-    assert.equal(viewmodel.maskUniforms.uSniper.value, optic === 'scope' ? 1 : 0);
-    assert.equal(viewmodel.reticleUniforms.uChevron.value, optic === 'acog' ? 1 : 0);
+    assert.equal(viewmodel.sights.maskUniforms.uSniper.value, optic === 'scope' ? 1 : 0);
+    assert.equal(viewmodel.sights.reticleUniforms.uChevron.value, optic === 'acog' ? 1 : 0);
     // Scope recoil turns the view once per live frame; paused frames hold that view.
     const { camera } = viewmodel.ctx;
     const aim = camera.quaternion.clone();
     viewmodel.active = entry;
-    viewmodel['_lastAds'] = 1;
-    viewmodel.recoilRot.set(0.02, 0, 0);
-    viewmodel.applyScopeRecoil(1 / 60);
+    viewmodel.recoil.rot.set(0.02, 0, 0);
+    viewmodel.sights.applyScopeRecoil(1 / 60);
     assert(Math.abs(camera.quaternion.angleTo(aim) - 0.02) < 1e-6, 'the view follows the recoil');
     const held = camera.quaternion.clone();
-    const offset = viewmodel.maskUniforms.uOffset.value.clone();
-    viewmodel._updateScope(entry, 1);
-    viewmodel.applyScopeRecoil(0);
+    const offset = viewmodel.sights.maskUniforms.uOffset.value.clone();
+    viewmodel.sights.updateScope(entry, 1);
+    viewmodel.sights.applyScopeRecoil(0);
     assert(camera.quaternion.equals(held), 'a paused view never accumulates recoil');
-    assert(viewmodel.maskUniforms.uOffset.value.equals(offset), 'a paused reticle stays put');
-    viewmodel.resetRecoil();
+    assert(
+      viewmodel.sights.maskUniforms.uOffset.value.equals(offset),
+      'a paused reticle stays put'
+    );
+    viewmodel.recoil.reset();
     viewmodel.active = null;
     camera.quaternion.copy(aim);
     camera.updateMatrixWorld();
@@ -725,26 +727,26 @@ assert.throws(
     assert.equal(entry.slotGroups.optic, mount, 'failed staging preserves the current optic');
     assert.equal(entry.mountedOptic, liveOptic, 'failed staging preserves the live reticle datum');
     configureWeaponAttachments(entry, BASE_ATTACHMENTS, optics);
-    viewmodel._updateScope(entry, 1);
-    assert.equal(viewmodel.scopeOverlay.visible, false);
+    viewmodel.sights.updateScope(entry, 1);
+    assert.equal(viewmodel.sights.scopeOverlay.visible, false);
     assert(weaponScene.visible, 'removing the scope restores visible irons even while aiming');
   }
   // The EXPS3 ring is drawn only while it fits inside the lens.
   configureWeaponAttachments(entry, { ...BASE_ATTACHMENTS, optic: 'exps3' }, optics);
   viewmodel.rig.position.set(0, 0, -entry.eyeRelief).sub(entry.sight);
-  viewmodel._updateReticle(entry, 1);
-  assert(viewmodel.reticle.visible && viewmodel.reticleRing.visible);
+  viewmodel.sights.updateReticle(entry, 1);
+  assert(viewmodel.sights.reticle.visible && viewmodel.sights.reticleRing.visible);
   root.position.x = 0.1;
   root.updateMatrix();
-  viewmodel._updateReticle(entry, 1);
-  assert.equal(viewmodel.reticle.visible, false, 'no floating EXPS3 ring outside the lens');
+  viewmodel.sights.updateReticle(entry, 1);
+  assert.equal(viewmodel.sights.reticle.visible, false, 'no floating EXPS3 ring outside the lens');
   root.position.x = 0;
   root.updateMatrix();
   configureWeaponAttachments(entry, config, optics);
   viewmodel.rig.position.set(0, 0, -entry.eyeRelief).sub(entry.sight);
-  viewmodel._updateReticle(entry, 1);
-  assert(viewmodel.reticle.visible, 'settled mounted optic shows its dot');
-  assert.equal(viewmodel.reticleRing.visible, false, 'a dot-only optic hides the ring');
+  viewmodel.sights.updateReticle(entry, 1);
+  assert(viewmodel.sights.reticle.visible, 'settled mounted optic shows its dot');
+  assert.equal(viewmodel.sights.reticleRing.visible, false, 'a dot-only optic hides the ring');
   const slide = new THREE.Object3D();
   root.add(slide);
   slide.add(socket);
@@ -758,9 +760,9 @@ assert.throws(
   const liveAxis = new THREE.Vector3(0, 0, -1).transformDirection(socket.matrixWorld);
   const liveDot = liveAxis.clone().multiplyScalar(entry.eyeRelief);
   viewmodel.rig.position.copy(liveDot).sub(liveSight);
-  viewmodel._updateReticle(entry, 1);
-  assert(viewmodel.reticle.visible, 'dot follows the animated slide and rotated rig');
-  assert(viewmodel.reticle.position.distanceTo(liveDot) < 1e-10);
+  viewmodel.sights.updateReticle(entry, 1);
+  assert(viewmodel.sights.reticle.visible, 'dot follows the animated slide and rotated rig');
+  assert(viewmodel.sights.reticle.position.distanceTo(liveDot) < 1e-10);
   assert(entry.sight.equals(restSight), 'live reticle must not move the rest ADS datum');
   configureWeaponAttachments(entry, BASE_ATTACHMENTS, optics);
   slide.position.z = 0.027;

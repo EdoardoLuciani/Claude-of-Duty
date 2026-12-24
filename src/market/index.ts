@@ -246,11 +246,11 @@ export class MarketSystem {
   }
 
   _level(itemId: MarketItemId): number {
-    if (itemId === 'grenade') return this.weapons.grenades;
+    if (itemId === 'grenade') return this.weapons.grenade.count;
     if (itemId === 'armour') return this.health.armour;
     if (itemId === 'bandage') return this.player.bandages;
     if (itemId === 'ammo') return Math.floor(this.weapons.ammoFraction() * 100);
-    if (itemId === 'strike') return this.weapons.strikes;
+    if (itemId === 'strike') return this.weapons.radio.strikes;
     return this.weapons.owns(itemId) ? 1 : 0;
   }
 
@@ -286,12 +286,12 @@ export class MarketSystem {
     if (!this.open) return false;
     const item = CATALOG.find((c): boolean => c.id === itemId);
     if (!item || this._level(itemId) >= item.max || this.credits < item.cost) return false;
-    if (itemId === 'grenade') this.weapons.addGrenades(item.step);
+    if (itemId === 'grenade') this.weapons.grenade.add(item.step);
     else if (itemId === 'armour') this.health.addArmour(item.step);
     else if (itemId === 'bandage') {
       if (!this.player.addBandages(item.step)) return false;
     } else if (itemId === 'ammo') this.weapons.refillAmmo();
-    else this.weapons.addStrikes(item.step);
+    else this.weapons.radio.addStrikes(item.step);
     this.credits -= item.cost;
     return true;
   }

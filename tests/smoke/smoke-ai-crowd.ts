@@ -33,7 +33,7 @@ for (let i = 0; i < 4; i++) {
   a.ai = ai;
   ai.agents.push(a);
   goals.push(vec([i % 2 ? 4.8 : 3.2, 3.04, i < 2 ? 2.7 : 1.8]));
-  a._goTo(goals[i]);
+  a.travel.goTo(goals[i]);
 }
 for (; frame < 5400 && !reached.every(Boolean); frame++) {
   ai._pathBudget = 2;
@@ -41,9 +41,9 @@ for (; frame < 5400 && !reached.every(Boolean); frame++) {
   ai._servePendingPaths();
   for (const a of ai.agents) {
     assert(a instanceof WalkerAgent);
-    a._move(1 / 60);
-    a._tickNoProgress(1 / 60);
-    if (!a.hasMoveTarget && !a.pathPending) a.desiredSpeed = 0;
+    a.locomotion.update(1 / 60);
+    a.recovery.update(1 / 60);
+    if (!a.travel.hasMoveTarget && !a.travel.pathPending) a.desiredSpeed = 0;
     if (a.position.distanceTo(goals[a.id]) < 0.5 && Math.abs(a.position.y - goals[a.id].y) <= 0.18)
       reached[a.id] = true;
     assert.equal(a.recoveries.length, 0, 'crowded stairs must not require teleporting');
@@ -64,8 +64,12 @@ for (const a of ai.agents) {
 const lower = makeWalker(f, null, vec([-4, 0, -2]), 10);
 const upper = makeWalker(f, null, vec([-3.8, 3.15, -2]), 11);
 lower.ai.agents.push(upper);
-lower._move(1 / 60);
-assert.equal(lower._steer.lengthSq(), 0, 'upper-storey actor cannot steer the ground actor');
+lower.locomotion.update(1 / 60);
+assert.equal(
+  lower.locomotion.steer.lengthSq(),
+  0,
+  'upper-storey actor cannot steer the ground actor'
+);
 f.physics.removeCharacter(lower.controller);
 f.physics.removeCharacter(upper.controller);
 f.grid.dispose();

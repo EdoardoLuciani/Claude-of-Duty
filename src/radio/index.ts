@@ -7,7 +7,7 @@ import { MASK } from '../physics/surfaces.ts';
 /**
  * RADIO — laser-marked missile strike.
  *
- * The radio item (equip, laser, charges) lives in WeaponSystem._updateRadio.
+ * The radio item (equip, laser, charges) lives in StrikeRadio.
  * Damage uses the canonical `explosion` event, same as a grenade.
  *
  *   radio.callStrike(target, caller)   launch at a fixed mark; false if refused
