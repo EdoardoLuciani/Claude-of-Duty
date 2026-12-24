@@ -3,7 +3,7 @@ from contextlib import contextmanager
 import math
 import bpy
 from mathutils import Vector, Quaternion, Matrix
-from player_arms.skeleton import (ELBOW_Z, LENGTHS, SHOULDER_Z, THUMB_LENGTHS, THUMB_REST, THUMB_ROOT,
+from player_arms.skeleton import (ELBOW_Z, LENGTHS, SHOULDER_Z, THUMB_LENGTHS, THUMB_REST, THUMB_ROOT, eq,
                                   finger_root, finger_splay)
 
 SUFFIX=' | authored hands (shared appearance)'
@@ -17,9 +17,6 @@ def without_review_hands():
     try:yield
     finally:
         for layer in layers:layer.exclude=False
-
-# Three's intrinsic XYZ composes Rx*Ry*Rz; mathutils Euler XYZ uses the opposite order.
-def eq(e):return Quaternion((1,0,0),e[0])@Quaternion((0,1,0),e[1])@Quaternion((0,0,1),e[2])
 
 def author_review_hands(root,rig,hand_controls,all_parts,clips,*,basis,label,frame_step=2):
     """Bake review-only player arms in the caller's weapon coordinate basis."""

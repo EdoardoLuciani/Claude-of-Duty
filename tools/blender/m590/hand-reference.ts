@@ -171,11 +171,7 @@ arm.hand.position.set(-0.0013, -0.147, -0.024);
 arm.hand.quaternion.copy(basis([-0.03, 1, 0], g.back));
 arm.poses.insertion = {
   ...structuredClone(shell.pose),
-  fingers: Array.from({ length: 4 }, (_, i): number[] => [
-    i === 3 ? 1.8 : i === 1 ? 1.5 : 1.58,
-    1.45,
-    1.15,
-  ]),
+  fingers: [1.58, 1.5, 1.58, 1.8].map((mcp): number[] => [mcp, 1.45, 1.15]),
   fingerSpread: [0, 0, 0, 0],
 };
 arm.setPose('insertion');

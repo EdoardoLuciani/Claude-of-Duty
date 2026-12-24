@@ -34,9 +34,8 @@ export function createForegripMotion(fit: ForegripFit, root: THREE.Object3D): Fo
     .multiply(new THREE.Quaternion().fromArray(fit.quaternion));
   const { transition, pose } = fit;
   const peelOffset = new THREE.Vector3().fromArray(transition.peelOffset);
-  const roll = transition.peelRotation;
-  const peelRotation =
-    roll && new THREE.Quaternion().setFromEuler(new THREE.Euler(roll[0], roll[1], roll[2]));
+  const [pitch, yaw, roll] = transition.peelRotation;
+  const peelRotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll));
   const turn = new THREE.Quaternion();
   const rootInverse = new THREE.Quaternion();
   const bow = new THREE.Vector3().fromArray(transition.bow);
@@ -155,16 +154,13 @@ export function createForegripMotion(fit: ForegripFit, root: THREE.Object3D): Fo
             offset.copy(bow).applyQuaternion(root.quaternion),
             arc + (cap * boost) / (cap + boost)
           );
-        if (peelRotation) {
-          // Unhook the angled grip in weapon space before rotating into the stock path.
-          turn
-            .identity()
-            .slerp(peelRotation, open)
-            .premultiply(root.quaternion)
-            .multiply(rootInverse.copy(root.quaternion).invert());
-          fittedRotation.premultiply(turn);
-        }
-        fittedRotation.slerp(quat, away);
+        // Unhook the grip in weapon space before rotating into the stock path.
+        turn
+          .identity()
+          .slerp(peelRotation, open)
+          .premultiply(root.quaternion)
+          .multiply(rootInverse.copy(root.quaternion).invert());
+        fittedRotation.premultiply(turn).slerp(quat, away);
       }
       pos.copy(fittedPos);
       quat.copy(fittedRotation);

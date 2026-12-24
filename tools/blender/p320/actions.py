@@ -50,10 +50,6 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
             for j in range(3):
                 o=cs[f'finger_{i}_{j}'];o.rotation_quaternion=quat(eq((-p['fingers'][i][j],0,0)));o.keyframe_insert('rotation_quaternion',frame=f)
         o=cs['thumb_base'];o.rotation_quaternion=quat(eq(p['thumbBase']))
-        # Blender interpolates quaternion components, not shortest-arc slerp.
-        # The right release pose crosses the +/-pi Euler seam; keep its sign
-        # compatible with the grip so the baked frames cannot spin backwards.
-        if side=='right':o.rotation_quaternion.make_compatible(quat(eq(data['grip']['thumbBase'])))
         o.keyframe_insert('rotation_quaternion',frame=f)
         for j in range(2):
             o=cs[f'thumb_{j}'];o.rotation_quaternion=quat(eq((-p['thumb'][j],0,0)));o.keyframe_insert('rotation_quaternion',frame=f)
@@ -86,10 +82,7 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
         p['thumb']=[.12,.20]
         return p
     # Trigger finger is visibly indexed during handling rather than welded to blade.
-    def indexed(curled=False):
-        p=copy.deepcopy(ref['sides']['right']['grip' if curled else 'indexed'])
-        if curled:p['fingers'][0][0]=-.6
-        return p
+    indexed,curled=ref['sides']['right']['indexed'],ref['sides']['right']['curled']
     def near_grip(*offset):return Vector(ref['grips']['left']['pos'])+Vector(offset)
     begin('Idle',0)  # single rest pose; procedural sway owns idle motion
     finish('Idle',0)
@@ -122,8 +115,8 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
         # Keep the right thumb in its normal grip for the entire reload.
         # Only the trigger finger changes pose; no magazine-release gesture.
         # Lift the still-curled index before extending it above the rearward pad.
-        for f in [4,end-10]:pose('right',f,p=indexed(curled=True))
-        for f in [10,20,27,38,65,100,end-20]:pose('right',f,p=indexed())
+        for f in [4,end-10]:pose('right',f,p=curled)
+        for f in [10,20,27,38,65,100,end-20]:pose('right',f,p=indexed)
         # Support wrist wraps the magazine below its base, with fingers curling
         # around its body instead of an open hand following a floating magazine.
         magpose=copy.deepcopy(ref['magazine']['pose'])
@@ -213,8 +206,8 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
             key(rig,f,(.045*k,-.08*k,-.22*k),(38*k,-12*k,12*k))
             pos=near_grip(-.065*k,-.075*k,.02*k)
             pose('left',f,pos,p=relaxed('left') if k>.2 else None)
-            pose('right',f,p=indexed() if k>.2 else None)
-        pose('right',15 if drawing else 12,p=indexed(curled=True))
+            pose('right',f,p=indexed if k>.2 else None)
+        pose('right',15 if drawing else 12,p=curled)
         finish(name,end)
 
     # Shared review skins are baked from these controls, never exported.

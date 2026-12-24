@@ -125,8 +125,7 @@ def draft_transition(candidate, controls, rig, basis, name, clip, carrier, carri
     held = [obj.rotation_quaternion.copy() for obj in joints]
     rest = wrist.location.copy()
     peel = basis @ Vector(motion['peelOffset'])
-    roll = motion.get('peelRotation')
-    peel_rotation = (basis @ eq(roll).to_matrix() @ basis.inverted()).to_quaternion() if roll else None
+    peel_rotation = (basis @ eq(motion['peelRotation']).to_matrix() @ basis.inverted()).to_quaternion()
     bow = basis @ Vector(motion['bow'])
     phase = motion['peelPhase']
     timing = profile['clips'][name]
@@ -148,7 +147,7 @@ def draft_transition(candidate, controls, rig, basis, name, clip, carrier, carri
         wrist.keyframe_insert('location', frame=frame)
         for obj, close, loose, stock_q in zip(joints, held, opened, rotations):
             released_q = (Quaternion().slerp(peel_rotation, opened_t) @ close
-                          if obj == wrist and peel_rotation else close.slerp(loose, opened_t))
+                          if obj == wrist else close.slerp(loose, opened_t))
             obj.rotation_quaternion = released_q.slerp(stock_q, away)
             obj.keyframe_insert('rotation_quaternion', frame=frame)
     review = author_review_hands(attachment_source.ROOT, rig, {'left': controls}, [],

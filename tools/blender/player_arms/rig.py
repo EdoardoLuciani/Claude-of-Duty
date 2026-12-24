@@ -4,13 +4,13 @@ import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 
 from common import active
-from skeleton import (ELBOW_Z, LENGTHS, SHOULDER_Z, THUMB_AXIS, THUMB_LENGTHS, THUMB_NAIL, THUMB_REST_MATRIX, THUMB_ROOT,
-                      euler_matrix, finger_axis, finger_root, finger_splay)
+from skeleton import (ELBOW_Z, LENGTHS, SHOULDER_Z, THUMB_AXIS, THUMB_LENGTHS, THUMB_NAIL, THUMB_REST, THUMB_ROOT, eq,
+                      finger_axis, finger_root, finger_splay)
 from sculpt import smoothstep
 
 # Game axes to Blender axes, for rotations.
 TO_BLENDER = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))
-REST = Matrix(THUMB_REST_MATRIX.tolist())
+REST = eq(THUMB_REST).to_matrix()
 
 
 def xyz(p):
@@ -135,7 +135,7 @@ def pose_rig(rig, pose, amounts):
             b = bones[name]
             local = b.bone.matrix_local.to_3x3()
             b.rotation_euler = (local.inverted() @ fan @ local @ b.rotation_euler.to_matrix()).to_euler('XYZ')
-    target = Matrix(euler_matrix(pose['thumbBase']).tolist())
+    target = eq(pose['thumbBase']).to_matrix()
     local = (TO_BLENDER @ REST.inverted() @ target @ TO_BLENDER.inverted()).to_quaternion()
     k = amounts[4]
     # Axis-angle, because timing overshoots past 1 and slerp clamps.

@@ -4,14 +4,7 @@
 import { writeFileSync } from 'node:fs';
 
 import { Arm } from '../../../src/weapons/hands.ts';
-import {
-  basis,
-  type GripFrame,
-  type HandPose,
-  handPose,
-  type HandSideReference,
-  type Side,
-} from '../hand-reference.ts';
+import { basis, type GripFrame, type HandPose, handPose, type Side } from '../hand-reference.ts';
 
 const grips: Record<Side, GripFrame> = {
   right: {
@@ -25,14 +18,9 @@ const grips: Record<Side, GripFrame> = {
     back: [-0.9549, -0.0197, -0.2963],
   },
 };
-type SideReference = HandSideReference & { indexed?: HandPose; release?: HandPose };
-const sideReference = (side: Side, grip: HandPose): SideReference => ({
-  quaternion: basis(grips[side].finger, grips[side].back).toArray(),
-  grip,
-});
 // Thumbs-forward hold solved on the skinned glove: the web sits under the tang, the support
 // fingers stack on the firing hand below the guard, and both thumbs clear the slide's travel.
-const right = sideReference('right', {
+const rightGrip = {
   fingers: [
     [-0.119, 1.3912, 0.2345],
     [0.3076, 1.5982, 0.7927],
@@ -42,8 +30,8 @@ const right = sideReference('right', {
   thumb: [0.3036, 0.6165],
   thumbBase: [-0.893, -0.1942, -1.7335],
   fingerSpread: [0.3391, 0.5114, 0.453, 0.3963],
-});
-const left = sideReference('left', {
+} satisfies HandPose;
+const leftGrip = {
   fingers: [
     [0.3101, 1.0415, 0.5118],
     [0.2945, 1.2704, 0.5906],
@@ -53,16 +41,27 @@ const left = sideReference('left', {
   thumb: [0.0912, 0.1479],
   thumbBase: [-0.0242, -0.4757, -1.525],
   fingerSpread: [0.1596, 0.0935, 0.0651, 0.016],
-});
-// Trigger finger laid along the frame above the guard.
-right.indexed = {
-  ...right.grip,
-  fingers: [[-0.341, 0.832, 0.585], ...right.grip.fingers.slice(1)],
-  fingerSpread: [0.099, ...(right.grip.fingerSpread ?? []).slice(1)],
+} satisfies HandPose;
+const sides = {
+  right: {
+    quaternion: basis(grips.right.finger, grips.right.back).toArray(),
+    grip: rightGrip,
+    // Trigger finger laid along the frame above the guard.
+    indexed: {
+      ...rightGrip,
+      fingers: [[-0.341, 0.832, 0.585], ...rightGrip.fingers.slice(1)],
+      fingerSpread: [0.099, ...rightGrip.fingerSpread.slice(1)],
+    },
+    // Trigger finger lifted off the blade, still curled, on its way to and from `indexed`.
+    curled: { ...rightGrip, fingers: [[-0.6, 1.3912, 0.2345], ...rightGrip.fingers.slice(1)] },
+  },
+  left: {
+    quaternion: basis(grips.left.finger, grips.left.back).toArray(),
+    grip: leftGrip,
+    // Support thumb lifted onto the slide catch.
+    release: { ...leftGrip, thumb: [-0.082, 1.2], thumbBase: [-0.2423, -0.6131, -1.9751] },
+  },
 };
-// Support thumb lifted onto the slide catch.
-left.release = { ...left.grip, thumb: [-0.082, 1.2], thumbBase: [-0.2423, -0.6131, -1.9751] };
-const sides = { right, left };
 // Retained/fresh magazine contact in the magazine's local frame. Blender
 // keys this contact against the magazine trajectory, not a free-floating path.
 const support = new Arm(-1, { scale: 0.97 });
