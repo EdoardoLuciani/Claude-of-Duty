@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Material, Texture } from 'three';
 import { MeshPhysicalNodeMaterial } from 'three/webgpu';
 
+import { samplePackedSurface } from '../core/packed-surface.ts';
 import { isMesh, isTexture } from '../core/three-guards.ts';
 
 /** Adapt a glTF material to native physical PBR, borrowing its textures. */
@@ -75,6 +76,8 @@ export function convertWeaponScene(
       for (const value of Object.values(replacement as object)) {
         if (isTexture(value)) result.textures.add(value);
       }
+      // Only recipes that bake occlusion into the packed map declare it.
+      if (replacement.aoMap) samplePackedSurface(replacement);
       result.materials.add(replacement);
       replacements.set(source, replacement);
       source.dispose();

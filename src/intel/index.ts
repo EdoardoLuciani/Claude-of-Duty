@@ -134,7 +134,7 @@ export class IntelSystem {
     const origin = world.levelToWorld(0, 0, 0);
     const forward = world.levelToWorld(0, 0, -1);
     this._yaw = Math.atan2(origin.x - forward.x, origin.z - forward.z);
-    const kit = makeKit(await loadIntelScene());
+    const kit = makeKit(await loadIntelScene(ctx));
     this._kit = kit;
     this._pool = Array.from({ length: INTEL.aliveMax }, (): IntelCache => ({
       id: '',

@@ -8,6 +8,7 @@ import type { EngineContext } from '../core/context.ts';
 import { disposeMaterials } from '../core/dispose-materials.ts';
 import type { EngineEventMap } from '../core/events.ts';
 import { loadGLTF } from '../core/gltf-loader.ts';
+import { samplePackedSurface } from '../core/packed-surface.ts';
 import type { Rng } from '../core/rng.ts';
 import { isMesh, isSingleMaterialMesh, isTexture } from '../core/three-guards.ts';
 import { autoDimmer } from '../render/pre-gain.ts';
@@ -101,6 +102,7 @@ export class AmmoPickups {
     ) {
       const source = mesh.material;
       const material = new MeshStandardNodeMaterial().copy(source);
+      samplePackedSurface(material);
       source.dispose();
       return new AmmoPickups(owner, mesh.geometry, material);
     }

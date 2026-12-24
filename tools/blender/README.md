@@ -62,6 +62,7 @@ Fit checks sample finite poses; they don't replace in-engine review.
   changes.
 - Review arms (`review_hands.py`) and hand calibration are read-only inputs. Wrap glTF
   export in `without_review_hands()`. Refit calibration only on purpose.
+- Build detailed small props with [`prop_kit/`](prop_kit/README.md).
 - Wire a color/ORM/normal set on one UV layer with `texture_maps.map_textures`.
 - `tools/build-assets.ts` follows each build script's `tools/blender` imports into its
   cache inputs; shared helpers need no registration.

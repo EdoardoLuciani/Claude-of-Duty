@@ -7,6 +7,7 @@ import {
   BANDAGE_ELBOW_R,
   BANDAGE_PATH,
   BANDAGE_POSES,
+  BANDAGE_SEGMENT_INDICES,
   BANDAGE_SEGMENTS,
   BANDAGE_WIDTH,
 } from './bandage-path.ts';
@@ -185,13 +186,11 @@ export class HeldBandage {
     const asset = this.asset;
     if (!asset) return;
     const section = Math.floor(feed * BANDAGE_SEGMENTS);
-    asset.wrap.geometry.setDrawRange(0, section * 24);
+    asset.wrap.geometry.setDrawRange(0, section * BANDAGE_SEGMENT_INDICES);
     // A roll actually pays out cloth: its diameter and face angle change.
     const radius = 1 - feed * 0.38;
     asset.body.scale.set(1, radius, radius);
-    asset.cap.scale.copy(asset.body.scale);
     asset.body.rotation.x = feed * Math.PI * 4.8;
-    asset.cap.rotation.x = asset.body.rotation.x;
     asset.tail.visible = this.state === 1 && feed > 0 && this.progress < 0.9;
     if (!asset.tail.visible) return;
     const contact = BANDAGE_CONTACT[section];

@@ -262,13 +262,7 @@ export class WeaponSystem {
     const startup = [mounts, attachments, grenade, missile, radio, pickups];
     try {
       await Promise.all(startup);
-      this._restTask = (async (): Promise<void> => {
-        try {
-          await this._mountRest(rest, load);
-        } finally {
-          await disposeGLTFLoader(renderer);
-        }
-      })();
+      this._restTask = this._mountRest(rest, load);
     } catch (error) {
       // Finish mounting/claiming successful loads before teardown.
       await Promise.allSettled(startup);
@@ -381,9 +375,8 @@ export class WeaponSystem {
     } else {
       const roll = this.viewmodel.heldBandage.asset;
       if (!roll) throw new Error('[weapons] bandage asset not ready');
-      // New meshes: bandaging leaves the held roll shrunk and turned.
-      for (const { geometry, material } of [roll.body, roll.cap])
-        scene.add(new THREE.Mesh(geometry, material));
+      // A new mesh: bandaging leaves the held roll shrunk and turned.
+      scene.add(new THREE.Mesh(roll.body.geometry, roll.body.material));
     }
     return { scene, dispose: (): void => releaseInstance(scene) };
   }

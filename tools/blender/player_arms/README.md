@@ -9,7 +9,9 @@ blender -b --python-exit-code 1 --python tools/blender/player_arms/bandage.py
 bun build/models.ts arms
 ```
 
-Build arms before the bandage: it measures the finished `Glove` and `Sleeve`. The native
+Build arms before the bandage: it measures the finished `Glove` and `Sleeve`. `textile.py`
+weaves the bandage's crepe. Its GLB skips the cook, which would reorder the strip's triangles;
+the runtime reveals them in winding order. The native
 export stays in `.cache/blender/player/arms/arms.glb`; the gltfpack cook writes the KTX2
 runtime `public/models/player/arms.glb`. Weapon builds load the arms scene for their grips.
 
@@ -45,6 +47,7 @@ runtime `public/models/player/arms.glb`. Weapon builds load the arms scene for t
   keeps volume under linear skinning. Finger spread turns a knuckle and its twin alike. The
   runtime drives the same bones.
 - `pinHook` threads the M67 pull ring; the left wrist in `GRENADE_HOLD` is solved from it.
+  `grenade` closes the right hand on the ball at the held scale.
 
 Only `pose-reference.json` and the generated `src/weapons/` pose and bandage-path files are
 committed. Keep the bandage's support joints, helix timing, clearance and cancellation.

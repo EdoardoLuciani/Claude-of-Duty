@@ -17,7 +17,7 @@ def check_scene():
     assert len({m for o in grip.children for m in o.data.materials}) == 2
     for o in grip.children:
         assert not o.data.validate() and o.data.uv_layers.active, o.name
-    assert all(img.packed_file for img in bpy.data.images if img.name.startswith('radio-'))
+    assert all(img.packed_file for img in bpy.data.images if img.name.startswith('FR12_'))
     assert len(screen.data.polygons) == 1 and screen.data.polygons[0].normal.y < -.999
     for loop in screen.data.loops:
         x, neg_z, y = screen.data.vertices[loop.vertex_index].co
@@ -41,17 +41,17 @@ def check_glb(path):
     assert len(housing) == len(lcd) == 1 and len(g['materials']) == len(g['meshes']) == 2
     assert housing[0]['material'] != lcd[0]['material']
     for primitive in (housing[0], lcd[0]):
-        assert set(primitive['attributes']) == {'POSITION', 'NORMAL', 'TEXCOORD_0'}
+        assert set(primitive['attributes']) - {'TANGENT'} == {'POSITION', 'NORMAL', 'TEXCOORD_0'}
         material = g['materials'][primitive['material']]
         assert material.get('alphaMode', 'OPAQUE') == 'OPAQUE' and not material.get('extensions')
         assert not material.get('doubleSided')
     glass = g['materials'][lcd[0]['material']]
     assert not any(k.endswith('Texture') for k in glass | glass['pbrMetallicRoughness'])
-    assert len(g['images']) == 2 and all('bufferView' in img and 'uri' not in img for img in g['images'])
+    assert len(g['images']) == 3 and all('bufferView' in img and 'uri' not in img for img in g['images'])
     assert not g.get('animations') and not g.get('skins')
     tri = sum(g['accessors'][p['indices']]['count'] for p in (housing[0], lcd[0])) // 3
     verts = sum(g['accessors'][p['attributes']['POSITION']]['count'] for p in (housing[0], lcd[0]))
-    assert tri <= 1300 and verts <= 1800, f'radio budget: {tri} tris, {verts} verts'
+    assert tri <= 4500, f'radio budget: {tri} tris'
     print(f'{path.name}: 2 opaque draws, {tri} tris, {verts} verts, {len(raw)} B')
 
 

@@ -30,10 +30,10 @@ import { fileURLToPath } from 'node:url';
 
 import {
   authoredDirectory,
+  GLTFPACK_FLAGS,
   GLTFPACK_VERSION,
   isModelId,
   MODEL_COOKS,
-  modelCookBaseFlags,
   type ModelId,
 } from '../build/models.ts';
 import { blenderInputFiles, hashAssetInputs } from './lib/asset-inputs.ts';
@@ -72,7 +72,7 @@ const bun = (...args: string[]): [string, ...string[]] => [process.execPath, ...
 /** Output-affecting settings of one MODEL_COOKS entry, so one profile edit rebuilds one model. */
 const cookSalt = (id: ModelId): string[] => [
   JSON.stringify(MODEL_COOKS[id]),
-  ...modelCookBaseFlags(id),
+  ...GLTFPACK_FLAGS,
   GLTFPACK_VERSION,
 ];
 

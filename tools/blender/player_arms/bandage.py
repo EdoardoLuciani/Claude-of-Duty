@@ -15,9 +15,10 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / 'tools/blender'
 from poses import key_pose, timing_curves
 from common import active, ease
 from detail import normal_map
+from textile import crepe
 from rig import TO_BLENDER, xyz
 from sculpt import lerp
-from texture_maps import finish_image
+from texture_maps import finish_image, map_textures
 
 ASSET = ROOT / '.cache/blender/player/arms/player-arms.blend'
 GLB = ROOT / 'public/models/player/bandage.glb'
@@ -47,54 +48,29 @@ def mesh(name, vertices, faces, uvs, mat):
     data.materials.append(mat)
     return obj
 
-# A small packed textile swatch, distinct from the olive uniform. UVs run
-# across the width and along the yarn; no runtime image/texture generation.
-import numpy as np
-n = 256
-xx, yy = np.meshgrid(np.arange(n), np.arange(n))
-weave = np.sin(xx * math.tau / 15) * np.cos(yy * math.tau / 17)
-# Selvedge threads and slight longitudinal staining make three adjacent laps
-# legible at first-person distance, instead of one smooth plaster cylinder.
-edge = np.exp(-((xx - 15) / 7)**2) + np.exp(-((xx - 240) / 7)**2)
-base = (.67 + .065 * weave + .025 * np.sin(yy * math.tau / 64)) * (1 - .12 * edge)
-image = finish_image('Bandage_linen', base[:, :, None] * np.array([.86, .82, .73]), ASSET.parent, color=True)
-rough = finish_image('Bandage_rough', .87 + .08 * weave, ASSET.parent)
-normal = finish_image('Bandage_normal', normal_map(weave, .20), ASSET.parent)
-
-def material(name, color, albedo, roughness):
-    mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
-    mat.diffuse_color = color
-    bsdf = mat.node_tree.nodes.get('Principled BSDF')
-    bsdf.inputs['Roughness'].default_value = roughness
-    bsdf.inputs['Metallic'].default_value = 0
-    for img, socket in [(albedo, 'Base Color'), (rough, 'Roughness'), (normal, 'Normal')]:
-        node = mat.node_tree.nodes.new('ShaderNodeTexImage')
-        node.image = img
-        if socket == 'Normal':
-            normal_map = mat.node_tree.nodes.new('ShaderNodeNormalMap')
-            mat.node_tree.links.new(node.outputs['Color'], normal_map.inputs['Color'])
-            mat.node_tree.links.new(normal_map.outputs['Normal'], bsdf.inputs['Normal'])
-        else:
-            mat.node_tree.links.new(node.outputs['Color'], bsdf.inputs[socket])
-    return mat
-
-mat = material('Bandage_woven_linen', (.68, .59, .45, 1), image, .92)
+# One atlas dresses the strip, its loose tail and the roll: crepe across the first STRIP_U of
+# the width, the edges of the rolled-up layers across the rest. Both repeat along V.
+TILE = .112
+color, surface, height, STRIP_U, COIL_U = crepe(TILE)
+mat = bpy.data.materials.new('Bandage_crepe')
+mat.use_nodes = True
+map_textures(mat, finish_image('Bandage_color', color, ASSET.parent, color=True), finish_image('Bandage_surface', surface, ASSET.parent),
+             finish_image('Bandage_normal', normal_map(height, 1), ASSET.parent))
 # Exported ribbon has a deliberately exposed underside during the wind.
 mat.use_backface_culling = False
 
 # Three overlapping helical turns advance from the cuff along the forearm.
 # Wrist radius changes on the fixed elbow's reach sphere as the roll advances.
 # Each quad is two triangles in progression order, revealed continuously.
-SEGMENTS = 120
+SEGMENTS = 180
 TURNS = 3
 WIDTH = .044
 Z_CUFF, Z_FORE = -.232, -.172  # over the sleeve cuff; 20 mm advance per turn; 24 mm overlap
 ELBOW_R = (0.0, 0.0, -.515)  # fixed right elbow in left-forearm space
 FORE_LENGTH = .30
 CLEARANCE = .0018       # gauze stands this far off the woven sleeve
-LAYER_LIFT = .0008
-CROWN = .0005           # lower than the layer lift so overlapping laps don't cross
+THICKNESS = .0012       # each lap steps over the edge of the one beneath by this much
+PUCKER = .0004          # lower than the thickness so overlapping laps don't cross
 
 # The sleeve is an oval that tapers hard into the cuff, so a single radius
 # function either sank the gauze into the arm at the elbow end or floated it
@@ -154,71 +130,85 @@ def helix(t):
     """Shared parameterisation: azimuth and axial station along the strip."""
     return math.pi - t * TURNS * math.tau, Z_CUFF + (Z_FORE - Z_CUFF) * t
 
+def cloth_radius(t, side):
+    """Radius of the strip `t` along its length and `side` (-1..1) across it: it hugs the sleeve
+    and climbs over every earlier lap that lies under this station."""
+    angle, z = helix(t)
+    offset = side * WIDTH / 2
+    step = (Z_FORE - Z_CUFF) / TURNS
+    under = sum(ease((WIDTH / 2 - k * step + .0008 - offset) / .0022) * min(1, max(0, (t * TURNS - k) * 24))
+                for k in range(1, TURNS + 1))
+    # Tension draws slanting puckers from the pulled edge; the edges themselves are pressed down.
+    pucker = PUCKER * (.5 + .5 * math.sin(t * 171 + side * 2.6 + 1.7 * math.sin(t * 23))) * (.45 + .55 * math.sin(t * 61 + side) ** 2)
+    pressed = .0006 * max(0, (abs(side) - .9) / .1)
+    return sleeve_radius(z + offset, angle) + CLEARANCE + THICKNESS * under + pucker - pressed
+
 def point(t):
-    """Sleeve surface pushed out by a constant gap, so the gauze reads as
-    wound cloth on this arm instead of a cylinder around it."""
-    a, z = helix(t)
-    r = sleeve_radius(z, a) + CLEARANCE + LAYER_LIFT * t * TURNS + CROWN
-    return (r * math.cos(a), r * math.sin(a), z)
+    """Middle of the strip where it meets the arm."""
+    angle, z = helix(t)
+    r = cloth_radius(t, 0)
+    return (r * math.cos(angle), r * math.sin(angle), z)
 
 verts, uv = [], []
-LANES = 5
+# Denser where the cloth steps over an edge and where its own edges turn down.
+LANES = [-1, -.9, -.78, -.42, 0, .2, .56, .9, 1]
+COLUMNS = len(LANES)
+strip_length = TURNS * math.tau * .046
 for i in range(SEGMENTS + 1):
     t = i / SEGMENTS
     angle, z = helix(t)
-    for j in range(LANES):
-        side = 2 * j / (LANES - 1) - 1
-        # A gentle centre crown, compressed edges and irregular torn yarn.
-        crown = CROWN * (1 - side * side) - .0001 * abs(side)
+    for side in LANES:
+        # Uneven hand tension wanders the edges by a third of a millimetre.
         station = z + side * WIDTH * .5 + .00035 * math.sin(t * 97 + side * 2)
-        radius = sleeve_radius(station, angle) + CLEARANCE + LAYER_LIFT * t * TURNS + crown
+        radius = cloth_radius(t, side)
         verts.append((radius * math.cos(angle), radius * math.sin(angle), station))
-        uv.append((side * .45 + .5, t * 4))
+        uv.append(((side * .5 + .5) * STRIP_U, t * strip_length / TILE))
 faces = []
 for i in range(SEGMENTS):
-    k = i * LANES
-    for j in range(LANES - 1):
+    k = i * COLUMNS
+    for j in range(COLUMNS - 1):
         v = k + j
-        faces.extend([(v, v+1, v+LANES), (v+1, v+LANES+1, v+LANES)])
+        faces.extend([(v, v+1, v+COLUMNS), (v+1, v+COLUMNS+1, v+COLUMNS)])
 wrap = mesh('Bandage_wrap', verts, faces, uv, mat)
-# Wound roll: cylindrical textile plus separately shaded, hollow end faces.
-# Slight fibre-density variation across the compressed end grain.
-xx0, yy0 = (xx - n/2) / (n/2), (yy - n/2) / (n/2)
-radius_uv = np.sqrt(xx0*xx0 + yy0*yy0)
-spiral = np.sin(35 * radius_uv + np.arctan2(yy0, xx0) * 2)
-coil = np.clip((.64 + .065 * spiral) * (1 - .12 * np.exp(-((radius_uv-.20)/.06)**2)), .45, .82)
-coil_image = finish_image('Bandage_coil', coil[:, :, None] * np.array([.86, .82, .73]), ASSET.parent, color=True)
-cap_mat = material('Bandage_spiral_coil', (.58, .49, .37, 1), coil_image, .94)
+# The roll winds outwards, so its loose end stands one thickness proud, and its layers have
+# telescoped a little around the open core.
+SIDES, ROLL = 48, .019
+PROFILE = [(-1, .93), (-.94, 1), (-.4, .985), (.35, .99), (.93, 1), (1, .93)]
+RINGS = [(.93, 0), (.80, .0007), (.62, .0002), (.44, .0011), (.27, .0006), (.17, .0012), (.15, -.006)]
 verts, faces, uv = [], [], []
-SIDES = 32
-for i in range(SIDES + 1):
-    a = i * math.tau / SIDES
-    for x in [-WIDTH/2, WIDTH/2]:
-        verts.append((x, .019 * math.cos(a), .019 * math.sin(a)))
-        uv.append((i / SIDES, (x + WIDTH/2) / WIDTH))
-    if i:
-        k = 2 * i
-        faces.extend([(k-2, k-1, k), (k-1, k+1, k)])
-roll = mesh('Bandage_roll', verts, faces, uv, mat)
-cap_verts, cap_faces, cap_uv = [], [], []
-for side in [-1, 1]:
-    first = len(cap_verts)
-    for radius in [.019, .014, .009, .004]:
-        for j in range(SIDES + 1):
-            a = math.tau * j / SIDES
-            cap_verts.append((side * WIDTH/2, radius * math.cos(a), radius * math.sin(a)))
-            cap_uv.append((.5 + (radius / .019) * math.cos(a) * .42,
-                           .5 + (radius / .019) * math.sin(a) * .42))
-    for k in range(3):
+def grid(rows, flip):
+    """Join `rows` of SIDES + 1 (vertex, uv) pairs into quads."""
+    first = len(verts)
+    for row in rows:
+        for vertex, coord in row:
+            verts.append(vertex)
+            uv.append(coord)
+    for r in range(len(rows) - 1):
         for j in range(SIDES):
-            v = first + k * (SIDES + 1) + j
-            cap_faces.extend([(v, v+1, v+SIDES+1), (v+1, v+SIDES+2, v+SIDES+1)])
-cap = mesh('Bandage_cap', cap_verts, cap_faces, cap_uv, cap_mat)
+            a = first + r * (SIDES + 1) + j
+            quad = (a, a + 1, a + SIDES + 2, a + SIDES + 1)
+            faces.append(quad[::-1] if flip else quad)
+turns = [(j / SIDES, j * math.tau / SIDES) for j in range(SIDES + 1)]
+wound = lambda u: ROLL - THICKNESS * (1 - u)
+grid([[((x * WIDTH / 2, r * wound(u) * math.cos(a), r * wound(u) * math.sin(a)), ((x * .5 + .5) * STRIP_U, u * math.tau * ROLL / TILE)) for u, a in turns]
+      for x, r in PROFILE], True)
+# The cut end itself: a sliver of cloth edge closing the step.
+first = len(verts)
+for x, r in PROFILE:
+    for u in (0, 1):
+        verts.append((x * WIDTH / 2, r * wound(u), 0))
+        uv.append(((x * .5 + .5) * STRIP_U, u * THICKNESS / TILE))
+faces += [(first + 2 * k, first + 2 * k + 1, first + 2 * k + 3, first + 2 * k + 2) for k in range(len(PROFILE) - 1)]
+for side in (-1, 1):
+    # Only the rim follows the loose end; the inner rings are closed.
+    grid([[((side * (WIDTH / 2 + rise), r * at * math.cos(a), r * at * math.sin(a)), (COIL_U + (1 - COIL_U) * r / .93 * .98, u))
+           for u, a in turns for at in [wound(u if r > .9 else 1)]] for r, rise in RINGS], side < 0)
+roll = mesh('Bandage_roll', verts, faces, uv, mat)
 # The roll sits in the palm; the same offset determines the straight wrist's
 # reach from the fixed elbow to the advancing roll station.
 PALM_DEPTH = .032
 PALM_LENGTH = .066
-roll.location = cap.location = xyz((0, -PALM_DEPTH, -PALM_LENGTH))
+roll.location = xyz((0, -PALM_DEPTH, -PALM_LENGTH))
 REACH = FORE_LENGTH + PALM_LENGTH
 
 # Unequal lap durations and short tension slowdowns, not three identical
@@ -325,17 +315,20 @@ for name, pose in POSES.items():
 GUIDE.write_text('// Generated by tools/blender/player_arms/bandage.py; forearm-pivot local.\n'
                  'export const BANDAGE_PATH = ' + json.dumps(samples, separators=(',', ':')) + ';\n'
                  f'export const BANDAGE_SEGMENTS = {SEGMENTS};\n'
+                 f'export const BANDAGE_SEGMENT_INDICES = {(COLUMNS - 1) * 6};\n'
                  f'export const BANDAGE_WIDTH = {WIDTH};\n'
+                 '/** Atlas share of the strip, and the length of cloth one repeat covers. */\n'
+                 f'export const BANDAGE_STRIP_U = {STRIP_U};\n'
+                 f'export const BANDAGE_TILE = {TILE};\n'
                  'export const BANDAGE_ELBOW_R = ' + json.dumps(ELBOW_R) + ';\n'
                  'export const BANDAGE_CONTACT = ' + json.dumps([[round(v, 6) for v in point(i/SEGMENTS)] for i in range(SEGMENTS+1)], separators=(',', ':')) + ';\n'
                  'export const BANDAGE_POSES = ' + json.dumps(POSES, separators=(',', ':')) + ';\n')
 # Don't touch the existing arms GLB: this prop is loaded beside it. The blend
 # remains the single editable scene for the arm skin, cloth and guide action.
 active(wrap)
-for obj in [roll, cap]:
-    obj.select_set(True)
+roll.select_set(True)
 bpy.ops.export_scene.gltf(filepath=str(GLB), export_format='GLB', use_selection=True,
-                          export_animations=False, export_yup=True)
+                          export_animations=False, export_yup=True, export_image_format='WEBP', export_image_quality=88)
 # The export uses pivot-local coordinates. Move the editable review objects
 # onto the arm's neutral fore bone in the saved .blend (after exporting), so
 # opening the scene actually shows the dressing around the sleeve.
