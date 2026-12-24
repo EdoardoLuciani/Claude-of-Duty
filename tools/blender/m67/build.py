@@ -112,7 +112,7 @@ def make_body():
 def make_pin():
     """A cotter pin through the fuze, opposite the lever, with its pull ring.
 
-    The ring lies in the plane the left index hooks: `PIN_HOOK` in the viewmodel
+    The ring lies in the plane the left index hooks: `GRENADE_HOLD` in the viewmodel
     is solved against this plane and the ring's centre."""
     wire = SHELVES['wire'][0]
     y, eye, radius = PIN_Y, .0195, .0150

@@ -209,6 +209,18 @@ const GRENADE_COOK_SHORT = {
   lback: [-0.58, 0.36, 0.73],
 };
 
+/** Both throws end with the empty hand falling out of frame, clear of the draw. */
+const GRENADE_FOLLOW_THROUGH = {
+  t: 1,
+  hand: [0.0, -0.08, -0.12],
+  finger: [-0.12, -0.3, -0.95],
+  back: [0.3, 0.86, -0.42],
+  lhand: [-0.26, -0.3, -0.05],
+  lfinger: [0.42, 0.76, -0.5],
+  lback: [-0.52, 0.56, 0.65],
+  rpose: 'relaxed',
+};
+
 /** Long throw: wind up above the cook, then heave forward. */
 const GRENADE_THROW_KEYS = [
   GRENADE_COOK_LONG,
@@ -241,7 +253,7 @@ const GRENADE_THROW_KEYS = [
     lback: [-0.52, 0.56, 0.65],
     rpose: 'release',
   },
-  { ...GRENADE_HOLD, lhand: [-0.26, -0.3, -0.05], t: 1, rpose: 'relaxed' },
+  GRENADE_FOLLOW_THROUGH,
 ];
 
 /** Short throw: snap from the chest cock, no overhead. */
@@ -276,7 +288,7 @@ const GRENADE_THROW_SHORT_KEYS = [
     lback: [-0.52, 0.56, 0.65],
     rpose: 'release',
   },
-  { ...GRENADE_HOLD, lhand: [-0.26, -0.3, -0.05], t: 1, rpose: 'relaxed' },
+  GRENADE_FOLLOW_THROUGH,
 ];
 
 /** Right-handed hand basis from a finger direction and a back-of-hand direction. */

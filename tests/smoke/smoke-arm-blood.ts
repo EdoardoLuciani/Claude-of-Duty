@@ -20,6 +20,7 @@ const invalid = new THREE.SkinnedMesh(new THREE.BufferGeometry(), []);
 invalid.geometry.setIndex([0, 0, 0]);
 invalid.geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute([1, 0, 0, 0], 4));
 invalid.geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute([0, 0, 0, 0], 4));
+invalid.geometry.setAttribute('tangent', new THREE.Float32BufferAttribute([1, 0, 0, 1], 4));
 invalid.geometry.addGroup(0, 3, 1);
 invalid.skeleton = new THREE.Skeleton([]);
 const scene = new THREE.Group();
