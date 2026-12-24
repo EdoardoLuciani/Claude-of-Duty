@@ -127,6 +127,7 @@ jobs:
           path: *assets
           key: assets-v1-${{ hashFiles('.cache/assets/*.sha256', '.cache/assets/*.hash') }}
       - name: Delete superseded models and textures
+        continue-on-error: true
         if: steps.save-assets.outcome == 'success' && steps.assets.outputs.cache-matched-key != ''
         env:
           GH_TOKEN: ${{ github.token }}
@@ -135,7 +136,8 @@ jobs:
 
       - run: bun test
       - name: Deploy to Cloudflare Pages
-        if: env.CAN_DEPLOY == 'true'
+        # A PR from develop or main must not overwrite that branch's own site.
+        if: env.CAN_DEPLOY == 'true' && github.head_ref != 'develop' && github.head_ref != 'main'
         id: deploy
         uses: cloudflare/wrangler-action@v4
         with:

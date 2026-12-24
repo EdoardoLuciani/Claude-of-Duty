@@ -12,7 +12,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      # Fails when the version already has a release: bump package.json before releasing.
+      # Creating the tag fails when the version already has one: bump package.json before releasing.
       - name: Publish version tag and release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -20,4 +20,5 @@ jobs:
           SHA: ${{ github.event.pull_request.merge_commit_sha }}
         run: |
           version=$(gh api "repos/$GH_REPO/contents/package.json?ref=$SHA" -H 'Accept: application/vnd.github.raw+json' | jq -er .version)
-          gh release create "v$version" --target "$SHA" --title "v$version" --generate-notes
+          gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/v$version" -f sha="$SHA"
+          gh release create "v$version" --verify-tag --title "v$version" --generate-notes
