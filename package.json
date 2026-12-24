@@ -9,7 +9,8 @@
     "#query-snapshot": "./src/physics/query-snapshot.ts"
   },
   "scripts": {
-    "verify": "bun run format --check && knip && bun run typecheck && bun run lint && bun run build:ci && bun test",
+    "verify": "bun run static && bun run build:ci && bun test",
+    "static": "bun run format --check && knip && bun run typecheck && bun run lint",
     "test": "bun tools/export-world.ts && bun test",
     "typecheck": "bun check && bun check -p tools && bun check -p build && bun check -p tests",
     "format": "bun fmt",
