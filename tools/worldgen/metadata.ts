@@ -11,6 +11,7 @@ import type { BuildingInfo } from './buildings.ts';
 import { SPAWNS } from './level/config.ts';
 import { INTEL_POINTS } from './level/intel.ts';
 import { ALLEYS, STREET } from './level/layout.ts';
+import { placed } from './placement.ts';
 
 /** Manifest fields a map builder authors; the exporter adds the bundle header and products. */
 export type BuildMetadata = Omit<
@@ -24,6 +25,7 @@ export const COURTYARD_LOCAL_BOUNDS = new THREE.Box3(
 );
 
 const point = new THREE.Vector3();
+const lensPosition = new THREE.Vector3();
 
 function worldPosition(A: Assembler, value: THREE.Vector3Like, yOffset = 0): ModelVec3 {
   return point
@@ -64,10 +66,10 @@ export function worldMetadata(A: Assembler, buildings: BuildingInfo[]): BuildMet
       nightCd: 64,
     }));
   lights.push(
-    ...A.lampAnchors.map((entry, index): (typeof lights)[number] => ({
+    ...placed('lamp_glass').map((lens, index): (typeof lights)[number] => ({
       id: `street_${String(index + 1).padStart(2, '0')}`,
       kind: 'street',
-      position: worldPosition(A, entry, -0.12),
+      position: worldPosition(A, lensPosition.setFromMatrixPosition(lens), -0.12),
       color: amber,
       range: 22,
       dayCd: 0,

@@ -94,11 +94,6 @@ export const PALETTE = {
     surface: 'concrete',
     opts: { vertexMasks: true, tint: 0xe4e0d7, scale: 3.0 },
   },
-  tile_floor: {
-    name: 'tile',
-    surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xa9a08d, scale: 1.4 },
-  },
 
   // ground
   /** Sand-buried tarmac: warm compacted earth, with asphalt exposed in tyre ruts. */
@@ -116,24 +111,6 @@ export const PALETTE = {
       weather: [0.4, 0.04, 0.08, 0.14],
       // Disable prop-edge wear: it would brighten every road stone crown.
       wear: [0, 0.5, 0.45, 0],
-    },
-  },
-  asphalt: {
-    name: 'asphalt',
-    surface: 'asphalt',
-    opts: { vertexMasks: true, tint: 0xe8e1d6, scale: 3.2, detile: 0.6, wear: [0, 0.55, 0.45, 0] },
-  },
-  /** Polished, oil-stained driving line; darker than road_dust so ruts remain visible. */
-  road_rut: {
-    name: 'asphalt',
-    surface: 'asphalt',
-    opts: {
-      vertexMasks: true,
-      tint: 0xb1aaa1,
-      scale: 1.5,
-      detile: 0.7,
-      weather: [0.3, 0.5, 0.15, 0.28],
-      wear: [0, 0.55, 0.45, 0],
     },
   },
   sand: {

@@ -111,23 +111,6 @@ export const LIBRARY: Record<MaterialName, MaterialDefinition> = {
       roughness: [0.97, -0.02, 0.26],
     },
   },
-  tile: {
-    surface: 'concrete',
-    bake: { size: 1024, worldSize: 1.5, relief: 0.03, seed: 31 },
-    mat: {
-      scale: 1.5,
-      // 0.06 of height range x 0.03 m = ~1.8 mm of grout recess
-      parallax: 0.03,
-      parallaxLayers: 20,
-      detail: [8, 0.6, 0.36, 18],
-      macro: [0.09, 0.4, 0.16, 0.3],
-      // tiled walls are laid in batches: whole areas came from a different kiln
-      macroBig: [1.7, 0.075, 0.032, 0],
-      patch: [0.14, 1.7, 0.1, -0.05],
-      weather: [0.3, 0.2, 0.3, 0.5],
-      roughness: [0.9, -0.04, 0.16],
-    },
-  },
 
   // ------------------------------------------------------------- ground ----
   asphalt: {

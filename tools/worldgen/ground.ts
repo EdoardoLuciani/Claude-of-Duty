@@ -2,11 +2,9 @@ import * as THREE from 'three';
 
 import type { Assembler } from './builder.ts';
 import { BOX, BOX_SOFT, IDENT, LL } from './kit.ts';
-import { GULLIES, MANHOLES } from './level/ground-covers.ts';
-import { GROUND_STONES } from './level/ground-stones.ts';
 import { ALLEYS, STREET } from './level/layout.ts';
 import { PAVEMENT } from './level/pavement.ts';
-import { ALLEY_MOUTHS, seatY } from './queries.ts';
+import { ALLEY_MOUTHS } from './queries.ts';
 import { fbm3, paintMasks } from './util.ts';
 
 /**
@@ -115,15 +113,5 @@ export function buildGround(A: Assembler): void {
         masks: [0.2, 0.6, 0.35],
       }
     );
-  }
-
-  // Small loose stones at the street and alley material seams.
-  for (const [name, x, z, yaw, scale] of GROUND_STONES) A.put(name, x, seatY(x, z), z, yaw, scale);
-
-  // ------------------------------------------------------------ covers --
-  for (const [x, z, yaw] of MANHOLES) A.put('manhole_cover', x, seatY(x, z) - 0.02, z, yaw);
-  for (const [side, z] of GULLIES) {
-    const x = side * (HW - 0.22);
-    A.put('gully_grate', x, seatY(x, z) - 0.03, z, side < 0 ? Math.PI : 0);
   }
 }

@@ -1,10 +1,9 @@
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import * as THREE from 'three';
 
-import { BLENDER, BLENDER_VERSION, checkBlender } from '../lib/blender.ts';
+import { BLENDER_VERSION, runBlender } from '../lib/blender.ts';
 import { hashFiles } from '../lib/source-hash.ts';
 
 const ROOT = resolve(import.meta.dirname, '../..');
@@ -28,22 +27,14 @@ export function propRecipeFiles(root: string): string[] {
     .map((file): string => `${RECIPE}/${file}`);
 }
 
-/** Blender writes one JSON per recipe and Blender version, so a stale library can never load. */
+/** Blender writes one JSON per recipe and pinned Blender version; earlier bakes stay reusable. */
 export function propMeshFile(): string {
   const recipe = hashFiles(ROOT, propRecipeFiles(ROOT));
   const file = join(CACHE, `meshes.${recipe}.${BLENDER_VERSION}.json`);
   if (existsSync(file)) return file;
-  checkBlender();
-  rmSync(CACHE, { recursive: true, force: true });
   mkdirSync(CACHE, { recursive: true });
   const partial = `${file}.${process.pid}`;
-  const script = join(ROOT, RECIPE, 'build.py');
-  const { status, stdout, stderr } = spawnSync(
-    BLENDER,
-    ['-b', '--python-exit-code', '1', '--python', script, '--', partial],
-    { encoding: 'utf8' }
-  );
-  if (status !== 0) throw new Error(`[props] ${RECIPE} failed\n${stdout}\n${stderr}`);
+  runBlender(join(ROOT, RECIPE, 'build.py'), [partial]);
   renameSync(partial, file);
   return file;
 }

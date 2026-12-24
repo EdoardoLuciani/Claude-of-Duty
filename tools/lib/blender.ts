@@ -1,20 +1,21 @@
 import { spawnSync } from 'node:child_process';
 
+/** The version CI installs; asset caches key on it. */
 export const BLENDER_VERSION = '5.3.1';
 export const BLENDER = process.env.BLENDER ?? 'blender';
 
-let checked = false;
-/** Caches key on the pinned version, so another Blender must not write products. */
-export function checkBlender(): void {
-  if (checked) return;
-  const { error, stdout } = spawnSync(BLENDER, ['--version'], { encoding: 'utf8' });
-  if (error)
+/** Run one recipe script to completion; a failure throws with Blender's output. */
+export function runBlender(script: string, args: string[], blender = BLENDER): void {
+  const { error, status, stdout, stderr } = spawnSync(
+    blender,
+    [
+      ...['-b', '--factory-startup', '-t', '2', '--python-exit-code', '1'],
+      ...['--python', script, '--', ...args],
+    ],
+    { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }
+  );
+  if (error || status !== 0)
     throw new Error(
-      `Blender not found (${BLENDER}). Install Blender ${BLENDER_VERSION} or set BLENDER.`,
-      { cause: error }
+      `Blender failed on ${script}: ${error?.message ?? `exit ${status}`}\n${stderr ?? ''}\n${stdout ?? ''}`
     );
-  const version = stdout.split('\n')[0].trim();
-  if (!version.startsWith(`Blender ${BLENDER_VERSION}`))
-    throw new Error(`expected Blender ${BLENDER_VERSION}, found ${version}`);
-  checked = true;
 }

@@ -1,11 +1,10 @@
 import type { Assembler } from './builder.ts';
 import type { BuildingInfo } from './buildings.ts';
-import { buildBuilding, dressCollapse, exteriorStairBoxes } from './buildings.ts';
+import { buildBuilding, dressCollapse } from './buildings.ts';
 import { buildGate, buildPerimeter, dressBuildings, dressStreet } from './dressing.ts';
 import { buildGround } from './ground.ts';
 import { BUILDINGS } from './level/layout.ts';
-import type { ClearanceBox } from './placement.ts';
-import { clearDoorwayClutter, clearVolumeClutter, placeBaked } from './placement.ts';
+import { placeBaked } from './placement.ts';
 import { registerProps } from './props.ts';
 
 /**
@@ -29,21 +28,5 @@ export function buildWorld(A: Assembler): BuildingInfo[] {
   dressStreet(A);
   dressBuildings(A, buildings);
   placeBaked(A);
-  clearDoorwayClutter(
-    A,
-    buildings.flatMap((building): BuildingInfo['traversable'] => building.traversable)
-  );
-  const wells = BUILDINGS.flatMap((building): ClearanceBox[] =>
-    Object.values(building.stairHoles ?? {}).map((hole): ClearanceBox => ({
-      x0: hole!.x0 - 0.1,
-      x1: hole!.x1 + 0.1,
-      z0: hole!.z0 - 0.1,
-      z1: hole!.z1 + 0.1,
-    }))
-  );
-  const runs = buildings.flatMap((building): ReturnType<typeof exteriorStairBoxes> =>
-    exteriorStairBoxes(building.spec, building)
-  );
-  clearVolumeClutter(A, wells.concat(runs));
   return buildings;
 }
