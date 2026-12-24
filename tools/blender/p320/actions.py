@@ -87,10 +87,10 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
         return p
     # Trigger finger is visibly indexed during handling rather than welded to blade.
     def indexed(curled=False):
-        p=copy.deepcopy(ref['sides']['right']['grip'])
+        p=copy.deepcopy(ref['sides']['right']['grip' if curled else 'indexed'])
         if curled:p['fingers'][0][0]=-.6
-        else:p['fingers'][0]=[-.25,.05,.08];p['fingerSpread'][0]=.32
         return p
+    def near_grip(*offset):return Vector(ref['grips']['left']['pos'])+Vector(offset)
     begin('Idle',0)  # single rest pose; procedural sway owns idle motion
     finish('Idle',0)
     for name,locked in [('Fire',False),('Last_Shot',True)]:
@@ -130,8 +130,9 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
         # Wrist rotations are genuine keyframed quaternions, not runtime offsets.
         mq=Quaternion((ref['magazine']['quaternion'][3],*ref['magazine']['quaternion'][:3]))
         # Peel away outboard before opening the fingers beside the compact laser seat.
-        sequence=[(4,[-.067,-.065,.072],None,ref['sides']['left']['grip']),
-                  (10,[-.075,-.095,.072],None,relaxed('left')),
+        sequence=[(4,near_grip(-.030,-.015,0),None,ref['sides']['left']['grip']),
+                  (10,near_grip(-.044,-.056,0),None,relaxed('left')),
+                  (14,[-.085,-.130,.055],mq,relaxed('left')),
                   (19,[-.046,-.104,.042],mq,magpose),
                   (28,[-.046,-.126,.047],mq,magpose),
                   (43,[-.058,-.254,.072],mq,magpose),
@@ -141,7 +142,7 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
                   (94,[-.051,-.139,.053],mq,magpose),
                   (103,[-.046,-.091,.042],mq,magpose),
                   (109,[-.048,-.102,.048],mq,magpose),
-                  (114 if empty_reload else end-18,[-.075,-.095,.072],None,ref['sides']['left']['grip']),
+                  (114 if empty_reload else end-18,near_grip(-.038,-.045,0),None,ref['sides']['left']['grip']),
                   (end-12,ref['grips']['left']['pos'],None,ref['sides']['left']['grip'])]
         if empty_reload:
             key(round_live,0,scale=0);key(round_live,end-1,scale=0);key(round_live,end)
@@ -186,32 +187,15 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
         (366,(0,0,0),(0,0,0)),
     ]:key(rig,f,loc,rot)
 
-    # The single-hand presentation needs a grip fitted on the actual P320
-    # mesh: the index enters from the side and curls onto the blade, while
-    # the other fingers wrap the frontstrap. Keep that contact through the roll.
-    wrist=(.04138,-.04880,.10400)
-    wrist_rotation=Quaternion((.737402,.051369,.128339,-.661157))
-    grip={
-        'fingerSpread':[.361,.570,.459,.341],
-        'fingers':[[-.326,1.262,.275],[.068,1.830,.738],[.316,1.765,.677],[.547,1.602,.726]],
-        'thumbBase':[-.971,-.098,-2.955],
-        'thumb':[.047,.921],
-    }
-    # Peel the thumb back around the tang before lifting it. The fingers stay seated.
-    peel={**grip,'thumbBase':[-1.953,-.891,2.463],'thumb':[.07,.52]}
-    offered={**grip,'thumbBase':[1.775,-1.412,-.362],'thumb':[.10,.15]}
-    for f,p in [(9,grip),(20,peel),(37,offered),(182,offered),(208,peel),(220,grip),(364,grip)]:
-        pose('right',f,wrist,wrist_rotation,p)
-
     # Leave the grip outboard before the turn. While detached, key the wrist in
     # ready space so it drops below view instead of orbiting with the slide.
     left=ref['sides']['left']
     lq=Quaternion((left['quaternion'][3],*left['quaternion'][:3]))
     C4,CI4=C.to_4x4(),CI.to_4x4()
     loose=relaxed('left')
-    pose('left',5,(-.060,-.059,.079))
+    pose('left',5,near_grip(-.023,-.009,.007))
     for f,pos,p in [
-        (12,(-.105,-.092,.097),left['grip']),
+        (12,near_grip(-.068,-.042,.025),left['grip']),
         (23,(-.148,-.197,.117),loose),
         *((f,(-.142,-.246,.101),loose) for f in (38,179,222,235,248,278,301)),
         (321,(-.127,-.229,.104),loose),
@@ -220,14 +204,14 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
         scene.frame_set(f)
         unrotate=CI4@rig.matrix_basis.inverted()@C4
         pose('left',f,unrotate@Vector(pos),unrotate.to_quaternion()@lq,p)
-    pose('left',351,(-.065,-.065,.083))
+    pose('left',351,near_grip(-.028,-.015,.011))
     pose('left',365)
     finish('Inspect',372)
     for name,end,drawing in [('Draw',30,True),('Holster',24,False)]:
         begin(name,end)
         for f,k in ([(0,1),(8,.76),(21,.04),(30,0)] if drawing else [(0,0),(7,.08),(18,.80),(24,1)]):
             key(rig,f,(.045*k,-.08*k,-.22*k),(38*k,-12*k,12*k))
-            pos=Vector(ref['grips']['left']['pos'])+Vector((-.065*k,-.075*k,.02*k))
+            pos=near_grip(-.065*k,-.075*k,.02*k)
             pose('left',f,pos,p=relaxed('left') if k>.2 else None)
             pose('right',f,p=indexed() if k>.2 else None)
         pose('right',15 if drawing else 12,p=indexed(curled=True))

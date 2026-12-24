@@ -126,7 +126,7 @@ glove_low = retopologise(form)
 def unwrap_glove(obj):
     """Two pattern pieces, cut like a real glove along the sides of the hand and fingers."""
     p = positions(obj)
-    above = p[:, 1] - glove.palm_line(p[:, 0], p[:, 2]) + .0005
+    above = glove.seam_height(p) + .0005
     active(obj)
     faces = np.array([np.mean([above[i] for i in poly.vertices]) > 0 for poly in obj.data.polygons])
     cuff = np.array([np.mean([p[i, 2] for i in poly.vertices]) > -.002 for poly in obj.data.polygons])

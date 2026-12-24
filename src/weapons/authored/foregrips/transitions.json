@@ -1,10 +1,11 @@
 {
   "dd_vertical": {
     "peelPhase": 0.35,
-    "openFingers": 0.55,
+    "openFingers": 0.49,
     "openThumbTip": 0.45,
     "returnLeadCap": 0.65,
-    "peelOffset": [-0.016, -0.016, 0.027713],
+    "peelOffset": [-0.018, -0.0175, 0.022],
+    "peelRotation": [-0.09, 0.155, -0.035],
     "bow": [-0.086, -0.059, 0.017],
     "weapons": {
       "m4": {
@@ -23,6 +24,8 @@
       },
       "evolys": {
         "peelOffset": [-0.027713, -0.016, -0.016],
+        "peelRotation": [0, 0, 0],
+        "openFingers": 0.55,
         "bow": [-0.11, -0.031, -0.09],
         "clips": {
           "Reload_Tactical": [0.01, 0.3, 3.16, 3.36],
@@ -57,8 +60,8 @@
     "openFingers": 0.5,
     "openThumbTip": 0.8,
     "returnLeadCap": 0.65,
-    "peelOffset": [-0.0192, -0.048, 0.0259],
-    "peelRotation": [-0.42, -0.5, 0],
+    "peelOffset": [-0.0195, -0.048, 0.0255],
+    "peelRotation": [-0.473, -0.443, 0.006],
     "bow": [-0.115, -0.165, -0.018],
     "weapons": {
       "m4": {
@@ -70,8 +73,8 @@
       },
       "m590": {
         "peelPhase": 0.28,
-        "peelOffset": [-0.014, -0.053, 0.03],
-        "peelRotation": [-0.38, -0.55, 0],
+        "peelOffset": [-0.0145, -0.053, 0.03],
+        "peelRotation": [-0.4, -0.515, 0.068],
         "bow": [-0.087, -0.094, -0.012],
         "clips": {
           "Reload_Tactical": [0.0085, 0.118, 0.463, 0.546],
@@ -79,8 +82,9 @@
         }
       },
       "evolys": {
-        "peelOffset": [-0.02105, -0.05751, -0.02802],
-        "peelRotation": [-0.30292, -0.53, -0.04997],
+        "peelOffset": [-0.0196, -0.0574, -0.0278],
+        "peelRotation": [-0.285, -0.498, -0.08],
+        "openFingers": 0.46,
         "peelPhase": 0.42,
         "bow": [-0.148, -0.103, -0.08],
         "clips": {
@@ -97,8 +101,8 @@
         }
       },
       "mpx": {
-        "peelOffset": [-0.0245, -0.0432, 0.00889],
-        "peelRotation": [-0.48023, -0.4143, -0.19302],
+        "peelOffset": [-0.0247, -0.0432, 0.0089],
+        "peelRotation": [-0.481, -0.411, -0.171],
         "bow": [-0.13, -0.118, -0.013],
         "returnLead": { "Reload_Tactical": 12, "Reload_Empty": 34 },
         "clips": {
@@ -107,6 +111,9 @@
         }
       },
       "ax338": {
+        "peelOffset": [-0.0194, -0.0458, 0.0262],
+        "peelRotation": [-0.443, -0.277, 0.161],
+        "openFingers": 0.42,
         "bow": [-0.09, -0.09, 0.01],
         "clips": {
           "Reload_Tactical": [0.01, 0.18, 2.57, 2.775],

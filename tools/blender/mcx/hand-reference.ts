@@ -35,7 +35,7 @@ for (const side of ['right', 'left'] as const) {
   const options: GripOptions =
     side === 'right'
       ? { thumb: [-0.024, 0.04, 0.022], index: [0, 0.019, -0.066], spread: [0, 0.6, 0.62, 0.64] }
-      : { thumb: [-0.022, 0.104, -0.302], thumbPole: [0, 0, -1] };
+      : { thumb: [-0.022, 0.104, -0.302], thumbPole: [-0.5, 0.42, -0.76] };
   arm.fitGrip('mcx', options);
   sides[side] = {
     quaternion: arm.hand.quaternion.toArray(),

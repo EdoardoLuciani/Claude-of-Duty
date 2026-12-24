@@ -131,8 +131,8 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,head,handle,trigger,cover
                 scene.frame_set(f);pose('left',f/FPS,wrist+CI@handle.location,cq,cp)
             pose('left',.90*d,wrist+Vector((0,0,.082)),cq,cp)
             pose('left',.917*d,[-.18,.15,wrist.z+.082],cq,cp)
-            pose('left',.935*d,[-.18,.13,.04],cq,cp)
-            pose('left',.96*d,[-.18,.06,-.12],cq,relaxed('left'))
+            pose('left',.935*d,[-.188,.13,.04],cq,cp)
+            pose('left',.96*d,[-.188,.06,-.12],cq,relaxed('left'))
         pose('left',.98*d)
         for k in (0,1):key(cover,k*d,rot=(0,0,-115))
         clips[name]['events']=[{'time':.02*d,'event':'start'},{'time':out*d,'event':'magout'},{'time':drop*d,'event':'magdrop'},{'time':insert*d,'event':'magin'}]
@@ -159,13 +159,13 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,head,handle,trigger,cover
     ]:key(rig,t,loc,rot)
 
     # Seat the index on the trigger face and wrap the other fingers around the grip.
-    wrist=(.03540,-.01545,.14810)
-    wrist_rotation=Quaternion((.724537,-.036740,-.017803,-.688025))
+    wrist=(.03254,-.01812,.14922)
+    wrist_rotation=Quaternion((.745028,-.031072,-.033245,-.665479))
     grip={
-        'fingerSpread':[-.135,-.030,.022,-.168],
-        'fingers':[[-.242,1.322,.357],[.131,1.687,.946],[.388,1.660,.833],[.498,1.571,.804]],
-        'thumbBase':[-1.181,-.614,-2.643],
-        'thumb':[.015,1.087],
+        'fingerSpread':[-.135,-.135,.042,-.167],
+        'fingers':[[-.428,1.468,.393],[.131,1.625,1.151],[.321,1.778,.861],[.484,1.562,.824]],
+        'thumbBase':[-1.103,-.709,-2.370],
+        'thumb':[.042,1.406],
     }
     for t in (.18,5.52):pose('right',t,wrist,wrist_rotation,grip)
     # Give the fingers room to change shape outside the guard before seating them.

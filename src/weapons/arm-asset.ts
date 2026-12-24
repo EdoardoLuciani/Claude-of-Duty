@@ -151,7 +151,7 @@ export function bindArmAsset(arm: Arm, asset: Pick<ArmAsset, 'meshes'>): void {
   arm.hand.quaternion.identity();
   arm.updateLimbFlex();
   for (const f of arm.fingers) for (const j of f.joints) j.rotation.set(0, 0, 0);
-  arm.thumb.root.rotation.set(0, -0.95, 0);
+  arm.thumb.root.quaternion.copy(arm.thumbRest);
   for (const j of arm.thumb.joints) j.rotation.set(0, 0, 0);
   arm.updateFlex();
   arm.root.updateWorldMatrix(true, true);

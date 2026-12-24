@@ -69,7 +69,7 @@ for (const side of ['right', 'left'] as const) {
       poseName: 'mpx',
     });
     const thumb: THREE.Vector3Tuple = [-0.024, 0.038, -0.166];
-    arm.fitGrip('mpx', { thumb, thumbPole: [0, 0, -1] });
+    arm.fitGrip('mpx', { thumb, thumbPole: [-0.55, 0.55, -0.63] });
     result.sides.left = {
       quaternion: arm.hand.quaternion.toArray(),
       grip: structuredClone(handPose(arm, 'mpx')),

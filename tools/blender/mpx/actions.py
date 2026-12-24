@@ -132,7 +132,7 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
         if empty: key(rounds,0,scale=0)
         clips[name]['magazineReleaseWindow'] = [(out-.025)*d,out*d]
         # Drop below the longer adapter before turning toward the magazine.
-        pose('left', .055, support + Vector((0,-.028,0)))
+        pose('left', .055, support + Vector((0,-.034,0)))
         pose('left', .09*d, [-.143, -.132, -.105], p=relaxed('left'))
         contact('magazine', (out-.05)*d)
         removed = Vector(ref['magazine']['pos']) + Vector((-.01, -.29, .06))
@@ -211,12 +211,12 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
         # Approach below/outboard of the PM II objective. Change the curl
         # below the rail, not while the glove is already against it.
         approach = support + Vector((-.13,-.095,.05) if drawing else (-.27,-.18,.05))
-        low = support + Vector((0, -.025 if drawing else -.04, 0))
+        low = support + Vector((0, -.025 if drawing else -.052, 0))
         if drawing:
             keys = [(0,r['pos'],rq,r['pose']),(.30*d,r['pos'],rq,r['pose']),(.70*d,approach,gq,r['pose']),
                     (.89*d,low,gq,r['pose']),(.95*d,low,gq,gp),(d,support,gq,gp)]
         else:
-            keys = [(0,support,gq,gp),(.03*d,support,gq,gp),(.13*d,low,gq,gp),
+            keys = [(0,support,gq,gp),(.03*d,support,gq,gp),(.12*d,low,gq,gp),
                     (.20*d,low.lerp(approach,.4),gq,gp),(.28*d,approach,gq,r['pose']),
                     (.60*d,approach,gq,r['pose']),(.95*d,r['pos'],rq,r['pose']),(d,r['pos'],rq,r['pose'])]
         free_left_path(keys)

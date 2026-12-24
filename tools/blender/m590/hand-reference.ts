@@ -19,9 +19,9 @@ import {
 const grips: Record<Side, GripFrame> = {
   // Conventional-stock wrist: palm alongside the neck, not folded over it.
   right: {
-    pos: [0.064237, 0.009638, 0.165085],
-    finger: [-0.243755, -0.267814, -0.932126],
-    back: [0.967198, -0.137983, -0.213282],
+    pos: [0.06483, 0.00979, 0.16468],
+    finger: [-0.23306, -0.29031, -0.92812],
+    back: [0.96951, -0.14363, -0.19853],
   },
   left: {
     pos: [-0.0504, 0.0279, -0.29],
@@ -68,14 +68,14 @@ for (const side of ['right', 'left'] as const) {
   if (side === 'right') {
     arm.poses.m590 = {
       fingers: [
-        [0.079118, 0.074675, 0.382091],
-        [0.252091, 1.478472, 1.027438],
-        [0.498948, 1.473239, 1.02409],
-        [1.499124, 0.935328, 0.245621],
+        [0.1043, 0.0645, 0.3523],
+        [0.338, 1.3744, 1.1108],
+        [0.2689, 1.4882, 0.9795],
+        [1.56, 0.7053, 0.5905],
       ],
-      fingerSpread: [-0.2, 0.199483, 0.199316, 0.197615],
-      thumbBase: [-1.34945, -0.374667, 3.139841],
-      thumb: [0.511171, 0.305111],
+      fingerSpread: [-0.2452, 0.1948, 0.2719, 0.1261],
+      thumbBase: [-1.7552, -0.3453, 2.9701],
+      thumb: [0.8344, 0.2961],
     };
     arm.setPose('m590');
     result.sides[side] = {
@@ -167,11 +167,15 @@ for (const p of [...shell.pads, shell.thumbPad]) {
 }
 // Release the wrap before insertion; the thumb pushes the rim from below while
 // the curled finger chain remains outside the receiver, not inside the hull.
-arm.hand.position.set(-0.0113, -0.146, -0.024);
-arm.hand.quaternion.copy(basis(g.finger, g.back));
+arm.hand.position.set(-0.0013, -0.147, -0.024);
+arm.hand.quaternion.copy(basis([-0.03, 1, 0], g.back));
 arm.poses.insertion = {
   ...structuredClone(shell.pose),
-  fingers: Array.from({ length: 4 }, (_, i): number[] => [i === 3 ? 1.7 : 1.48, 1.45, 1.15]),
+  fingers: Array.from({ length: 4 }, (_, i): number[] => [
+    i === 3 ? 1.8 : i === 1 ? 1.5 : 1.58,
+    1.45,
+    1.15,
+  ]),
   fingerSpread: [0, 0, 0, 0],
 };
 arm.setPose('insertion');

@@ -1,16 +1,16 @@
 """Armature, skin weights and hand poses. Joint positions are the runtime contact solver's."""
 import bpy
 import numpy as np
-from mathutils import Euler, Matrix, Quaternion
+from mathutils import Matrix, Quaternion, Vector
 
 from common import active
-from skeleton import (ELBOW_Z, LENGTHS, SHOULDER_Z, THUMB_AXIS, THUMB_LENGTHS, THUMB_REST, THUMB_ROOT,
-                      finger_axis, finger_root, finger_splay)
+from skeleton import (ELBOW_Z, LENGTHS, SHOULDER_Z, THUMB_AXIS, THUMB_LENGTHS, THUMB_NAIL, THUMB_REST_MATRIX, THUMB_ROOT,
+                      euler_matrix, finger_axis, finger_root, finger_splay)
 from sculpt import smoothstep
 
 # Game axes to Blender axes, for rotations.
 TO_BLENDER = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))
-REST = Euler((0, THUMB_REST, 0), 'XYZ').to_matrix()
+REST = Matrix(THUMB_REST_MATRIX.tolist())
 
 
 def xyz(p):
@@ -53,6 +53,9 @@ def build_rig():
     bone('thumb_0', THUMB_ROOT, middle, 'thumb_base')
     bone('thumb_1', middle, end, 'thumb_0')
     bone('thumb_1_flex', middle, end, 'thumb_0')
+    for name, b in bones.items():
+        if name.startswith('thumb'):
+            b.align_roll(Vector(xyz(THUMB_NAIL)))
     names = list(bones)
     bpy.ops.object.mode_set(mode='OBJECT')
     return rig, names
@@ -132,7 +135,7 @@ def pose_rig(rig, pose, amounts):
             b = bones[name]
             local = b.bone.matrix_local.to_3x3()
             b.rotation_euler = (local.inverted() @ fan @ local @ b.rotation_euler.to_matrix()).to_euler('XYZ')
-    target = Euler(tuple(pose['thumbBase']), 'XYZ').to_matrix()
+    target = Matrix(euler_matrix(pose['thumbBase']).tolist())
     local = (TO_BLENDER @ REST.inverted() @ target @ TO_BLENDER.inverted()).to_quaternion()
     k = amounts[4]
     # Axis-angle, because timing overshoots past 1 and slerp clamps.

@@ -60,7 +60,7 @@ export function createArmControls(arm: Arm): void {
   });
   const root = bone('thumb_base', arm.handInner, 0.037, -0.009, -0.04);
   arm.thumbWeb = bone('thumb_web', arm.handInner, 0.037, -0.009, -0.04);
-  arm.thumbRest = new THREE.Quaternion(0, Math.sin(-0.95 / 2), 0, Math.cos(-0.95 / 2));
+  arm.thumbRest = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.6202, -0.5265, -1.5664));
   const j0 = bone('thumb_0', root);
   const j1 = bone('thumb_1', j0, 0, 0, -0.05);
   const thumbFlex = bone('thumb_1_flex', j0, 0, 0, -0.05);
