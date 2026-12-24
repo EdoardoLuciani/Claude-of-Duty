@@ -216,6 +216,43 @@ assert.equal(sim(steady(50)).length, 0);
   }
 }
 
+// A crash stops recording samples, not drawing: a pending mark still gets its picture.
+{
+  const { engine, registry } = createCoreFixture();
+  addLifecycle(registry, 'render', { render(): void {} });
+  const recorder = new TelemetrySystem();
+  recorder.ctx = engine.ctx;
+  recorder.recording = true;
+  recorder._wrapRender();
+  const grab = mock.method(recorder, '_grab', (): void => {});
+  recorder._grabQueue.push({ label: 'manual', note: '', screenshot: null });
+  engine.error = { system: 'ai', method: 'update', message: 'crash' };
+  engine.step(16);
+  assert.equal(grab.mock.callCount(), 1);
+}
+
+// Leaving the shop with a note open hands input back; closing the note must not take it away.
+{
+  const input = createTestInput();
+  const player = new PlayerSystem();
+  player.setControlEnabled = (on): void => {
+    player.controlEnabled = on;
+  };
+  const recorder = new TelemetrySystem();
+  recorder.ctx = createTestContext({ input, providers: { player } });
+  recorder.badge = fixture<HTMLDivElement>({ textContent: '' });
+  recorder._note = fixture<HTMLDivElement>({
+    style: fixture<CSSStyleDeclaration>({ display: '' }),
+  });
+  recorder._noteInput = fixture<HTMLInputElement>({ value: '', focus(): void {} });
+  input.enabled = false; // The shop is open.
+  player.controlEnabled = true;
+  recorder._openNote({ label: 'manual', note: '', screenshot: null });
+  input.enabled = true; // The shop closes.
+  recorder._closeNote();
+  assert.deepEqual([input.enabled, input.frozen, player.controlEnabled], [true, false, true]);
+}
+
 // Browsers freeze a long frame's script list; a stall with several scripts must survive.
 {
   const recorder = new TelemetrySystem();

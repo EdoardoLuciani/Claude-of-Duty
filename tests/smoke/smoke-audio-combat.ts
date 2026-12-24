@@ -11,6 +11,7 @@ import {
 } from '../../src/audio/combat.ts';
 import { AudioSystem } from '../../src/audio/index.ts';
 import type { BusName } from '../../src/audio/mixer.ts';
+import { reloadKind } from '../../src/audio/reloads.ts';
 import { WeaponSampleBank } from '../../src/audio/samples.ts';
 import provenance from '../../src/audio/samples/combat/provenance.json' with { type: 'json' };
 import type { SpatialField } from '../../src/audio/spatial.ts';
@@ -19,6 +20,7 @@ import { hasOwn } from '../../src/core/guards.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { SURFACE_NAMES, type SurfaceName } from '../../src/physics/surfaces.ts';
+import { WEAPON_IDS } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { audioFixture } from '../lib/audio-banks.ts';
 import {
@@ -136,6 +138,21 @@ for (const [kind, key] of [['grenade_throw', 'grenade-throw']] as const) {
   assert.equal(fixtureBuffer(at(sources, -1).buffer).key, key);
   assert.equal(at(sources, -1).when, 4);
   assert.equal(at(gains, -1).gain.value, 0.8);
+}
+for (const key of ['supply', 'gear'] as const)
+  bank.hitBuffers[key] = [new FixtureAudioBuffer({ key })];
+audio._build('market_buy', 4, 0, { level: 0.5 });
+assert.deepEqual(
+  sources.slice(-2).map((source): string => fixtureBuffer(source.buffer).key),
+  ['supply', 'gear'],
+  'buying supplies is recorded, not synthesized'
+);
+for (const id of WEAPON_IDS) {
+  const kind = reloadKind(id, 'boltclose');
+  assert(kind, id + ': every shop weapon has an equip recording');
+  bank.reloadBuffers[kind] = [new FixtureAudioBuffer({ key: kind })];
+  assert.equal(audio._build('market_equip', 4, 0, { reloadWeapon: id }).send, 0);
+  assert.equal(fixtureBuffer(at(sources, -1).buffer).key, kind);
 }
 // Public grenade callbacks keep physical handling on foley, hit feedback on UI.
 const calls: Parameters<AudioSystem['_playDry']>[] = [];

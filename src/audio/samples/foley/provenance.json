@@ -1053,6 +1053,21 @@
       "start": 14.62,
       "level": 0.600163719847798,
       "sha256": "92775b1111ee8cf83af5c032293cd90e1bf976010e929df48e6093f0bcb55d1d"
+    },
+    "supply-1": {
+      "sources": [
+        {
+          "path": "Sonniss_GDC2026_Organized/Designed & Cinematic SFX/Epic Stock Media - Fantasy Game 2 - Sound Kit for Enchanted Realms/CLOTHFlp_Action Inventory Open Flip Cloth Canvas Bag Slide Light 02_ESM_FG2.wav",
+          "sha256": "9aa9086db3fe2113844df95ada8a1aadabcc2ee9e4d754ee400558e75a06eb34"
+        },
+        {
+          "path": "Sonniss_GDC2026_Organized/Foley & Props/Epic Stock Media - HD Lock And Mechanism Sound Design Kit/MECHLtch_Click Deep Mechanism Latch Button Nearfield Thunk 02_ESM_HDLM.wav",
+          "sha256": "5f356988a83acf9f320e72ad31f08a80668f9bf0474658fb50f76d5cc3b8ca10"
+        }
+      ],
+      "filterComplex": "[0:a]atrim=0.09:0.45,asetpts=PTS-STARTPTS,pan=mono|c0=0.5*c0+0.5*c1,afade=t=in:d=0.006,afade=t=out:st=0.28:d=0.08,volume=0.4[bag];[1:a]atrim=0:0.2,asetpts=PTS-STARTPTS,pan=mono|c0=0.5*c0+0.5*c1,afade=t=out:st=0.12:d=0.08,adelay=250,volume=0.35[latch];[bag][latch]amix=inputs=2:normalize=0,aresample=48000,highpass=f=150,lowpass=f=9500",
+      "rights": "Sonniss #GameAudioGDC bundle licence: royalty-free, modifiable, shipped inside the game; not for resale as a standalone sound.",
+      "sha256": "88a6768216f47e645ec5863d569bef3eb4b2569311e086bdc8e141c47aa52fbe"
     }
   }
 }

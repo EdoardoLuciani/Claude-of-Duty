@@ -10,7 +10,7 @@ import { clamp, SPEED_OF_SOUND } from '../core/math.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { Rng } from '../core/rng.ts';
 import type { SurfaceName } from '../physics/surfaces.ts';
-import { Ambience, AMBIENT_EVENT_GAIN, ONE_SHOTS } from './ambience.ts';
+import { Ambience, ONE_SHOTS } from './ambience.ts';
 import { CalloutPlayer, isCalloutKind } from './callouts.ts';
 import { CASING_BANK, COMBAT_MIX, dryBank, nearMissGain } from './combat.ts';
 import { gain as mkGain, NoiseBank } from './dsp.ts';
@@ -21,6 +21,7 @@ import { classifySpace, SPACE_KEYS, type SpaceWeights } from './ir.ts';
 import { MISSILE_MIX, type MissilePosition, MissileVoice } from './missile.ts';
 import { BUS_NAMES, type BusName, Mixer } from './mixer.ts';
 import { TentRadio } from './music.ts';
+import { FOLEY_MIX } from './physical.ts';
 import { radioCue } from './radio.ts';
 import { reactionKind } from './reactions.ts';
 import { WeaponSampleBank } from './samples.ts';
@@ -150,6 +151,7 @@ const BUS_FOR: Partial<Record<string, BusName>> = {
   armour_hit: 'ui',
   armour_break: 'ui',
   market_buy: 'ui',
+  market_equip: 'ui',
   market_open: 'ui',
   market_close: 'ui',
   market_hover: 'ui',
@@ -656,6 +658,14 @@ export class AudioSystem {
       }
       case 'bodyfall':
         return this.samples!.fall(rng, { when, surface: o.surface, level: o.level });
+      case 'market_buy':
+        return this.samples!.supply(rng, { when, level: o.level });
+      case 'market_equip':
+        // The equipped gun's own action closing, dry like the other shop cues.
+        return {
+          ...this.samples!.reload(o.reloadWeapon ?? '', 'boltclose', rng, { when }),
+          send: 0,
+        };
       case 'cloth':
         return this.samples!.cloth(rng, { when, level: o.level });
       case 'heartbeat':
@@ -1148,26 +1158,18 @@ export class AudioSystem {
 
   _onFootstep(p: EngineEventMap['player:footstep']): void {
     if (!this.running) return;
-    const field = this.field!;
     if (this._budget.step++ > 3) return;
-    const pos = p.position;
-    const x = pos.x,
-      y = pos.y,
-      z = pos.z;
-    const dist = field.distanceTo(x, y, z);
-    if (dist > 45) return;
-    const stance = p.stance;
-    const gait =
-      p.gait ?? (stance === 'crouch' || stance === 'prone' ? 'crouch' : p.running ? 'run' : 'walk');
+    const { position: pos, stance } = p;
+    const gait = stance === 'crouch' || stance === 'prone' ? 'crouch' : p.running ? 'run' : 'walk';
     this._playAt(
       'step',
-      x,
-      y,
-      z,
+      pos.x,
+      pos.y,
+      pos.z,
       {
         surface: p.surface,
         gait,
-        level: p.level ?? (dist < 2 ? 0.72 : 1),
+        level: FOLEY_MIX.ownStep,
       },
       'foley',
       0.4
@@ -1310,7 +1312,6 @@ export class AudioSystem {
           profile,
           extraDelay: i * rate * rng.range(0.9, 1.1),
           maxDist: 400,
-          gain: 4.5,
           occlusion: 0, // it is over the rooftops, not through them
         },
         'weapons',
@@ -1360,8 +1361,8 @@ export class AudioSystem {
         which,
         level: rng.range(0.55, 1),
         maxDist: 400,
-        occlusion: far ? 0 : undefined,
-        gain: far ? AMBIENT_EVENT_GAIN[which] : AMBIENT_EVENT_GAIN.near,
+        // Random points mostly land behind walls, which would mute every one of these.
+        occlusion: 0,
       },
       'ambience',
       0.15

@@ -252,13 +252,14 @@ export class TelemetrySystem {
       const probing = this.recording && !ctx.engine.error;
       if (probing) this._probeFrame(performance.now());
       draw(ctx);
+      // The scene still draws after a crash or stop, so pending marks still get their picture.
+      for (const mark of this._grabQueue.splice(0)) this._grab(mark);
       if (probing) this._afterRender(ctx.engine.gameplaySuspended);
     };
   }
 
   /** Samples run after the draw: Three has reset its per-frame counters before then. */
   _afterRender(suspended: boolean): void {
-    for (const mark of this._grabQueue.splice(0)) this._grab(mark);
     if (suspended) {
       this._resetFrames();
       return;
@@ -819,9 +820,11 @@ export class TelemetrySystem {
     this._noteMark = null;
     this._note.style.display = 'none';
     const { input } = this.ctx;
+    const player = this.ctx.get('player');
     input.frozen = this._restoreInput.frozen;
-    input.enabled = this._restoreInput.enabled;
-    this.ctx.get('player').setControlEnabled(this._restoreInput.control);
+    // The shop, pause menu or Start may have handed control back meanwhile; keep it.
+    input.enabled ||= this._restoreInput.enabled;
+    player.setControlEnabled(player.controlEnabled || this._restoreInput.control);
     this._updateBadge(true);
   }
 

@@ -36,5 +36,6 @@ export const FOLEY_URLS = {
   'fall-water': recordingUrls('foley/fall-water', 3),
   gear: recordingUrls('foley/gear', 4),
   cloth: recordingUrls('foley/cloth', 4),
+  supply: recordingUrls('foley/supply', 1),
 } as const;
 export type FoleyKind = keyof typeof FOLEY_URLS;

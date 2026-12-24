@@ -13,7 +13,7 @@ export const AUDIO_BANKS: ReadonlyArray<readonly [Record<string, readonly string
   [CALLOUT_URLS, 36],
   [ENVIRONMENT_URLS, 14],
   [EXPLOSION_URLS, 24],
-  [FOLEY_URLS, 123],
+  [FOLEY_URLS, 124],
   [HIT_URLS, 10],
   [RADIO_URLS, 6],
   [REACTION_URLS, 12],

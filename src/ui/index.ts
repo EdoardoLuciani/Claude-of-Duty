@@ -279,7 +279,7 @@ export class UiSystem {
     on('intel:secured', (e): void => {
       const credits = e.credits;
       this.banner.show('Intel Secured', `+${credits} CREDITS`, 3);
-      this.sfx('market_buy', 0.75);
+      this.sfx('objective', 0.7);
     });
 
     on('game:restart', (): void => {

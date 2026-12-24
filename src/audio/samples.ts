@@ -346,10 +346,11 @@ export class WeaponSampleBank {
   }
 
   impact(rng: Rng, o: FoleyOptions = {}): AudioVoice {
-    const kind = IMPACT_BANK[o.surface ?? 'concrete'] ?? IMPACT_BANK.concrete;
+    const surface = o.surface ?? 'concrete';
+    const kind = IMPACT_BANK[surface] ?? IMPACT_BANK.concrete;
     const voice = this.hit(kind, rng, {
       when: o.when,
-      level: (o.level ?? 1) * FOLEY_MIX.impact * (o.surface === 'plaster' ? FOLEY_MIX.plaster : 1),
+      level: (o.level ?? 1) * FOLEY_MIX.impact * (FOLEY_MIX.impactLevel[surface] ?? 1),
     });
     voice.send = FOLEY_MIX.impactSend;
     return voice;
@@ -388,6 +389,16 @@ export class WeaponSampleBank {
     });
     voice.send = FOLEY_MIX.fallSend;
     return voice;
+  }
+
+  /** Bought supplies going into a pouch: one bag-and-latch take, varied by the gear takes. */
+  supply(rng: Rng, o: FoleyOptions = {}): AudioVoice {
+    const out = gain(this.actx, o.level ?? 1);
+    const bag = this.hit('supply', rng, { when: o.when });
+    const gear = this.hit('gear', rng, { when: o.when, level: FOLEY_MIX.supplyGear });
+    bag.node.connect(out);
+    gear.node.connect(out);
+    return { node: out, end: Math.max(bag.end, gear.end), send: 0 };
   }
 
   cloth(rng: Rng, o: FoleyOptions = {}): AudioVoice {

@@ -21,13 +21,13 @@ export const ENVIRONMENT_KINDS = [
 ] as const;
 export type EnvironmentKind = (typeof ENVIRONMENT_KINDS)[number];
 export const ENVIRONMENT_GAIN = {
-  dog: 1,
-  siren: 0.2,
-  creak: 1,
-  settle: 1.2,
-  birds: 1,
-  vehicle: 0.6,
-  heli: 4,
+  dog: 12.5,
+  siren: 2.8,
+  creak: 22.5,
+  settle: 22.5,
+  birds: 7,
+  vehicle: 6.75,
+  heli: 10,
 } as const;
 export function isEnvironmentKind(kind: unknown): kind is EnvironmentKind {
   return ENVIRONMENT_KINDS.some((candidate): boolean => candidate === kind);

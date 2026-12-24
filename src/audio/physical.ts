@@ -56,8 +56,10 @@ const GAIT_LEVEL: GaitMix = { walk: 0.62, run: 1, sprint: 1.25, crouch: 0.42, la
 const GEAR_LEVEL: GaitMix = { walk: 0.25, run: 0.7, sprint: 1, crouch: 0.08, land: 1 };
 export const FOLEY_MIX = {
   impact: 1,
-  plaster: 0.8,
+  impactLevel: { plaster: 0.8, sand: 2 } as Partial<Record<SurfaceName, number>>,
   step: 1,
+  // The player's own boots: quiet feedback, below the enemy steps worth hearing.
+  ownStep: 0.36,
   gait: GAIT_LEVEL,
   // Fixed surface references measured through the normal graph, not per-event normalization.
   stepLevel: {
@@ -67,17 +69,18 @@ export const FOLEY_MIX = {
     'step-metal-run': 0.73,
     'step-wood-walk': 0.85,
     'step-wood-run': 0.82,
-    'step-dirt-walk': 1.5,
+    'step-dirt-walk': 0.97,
+    'step-dirt-run': 0.75,
     'step-grass-walk': 0.83,
     'step-grass-run': 0.57,
-    'step-sand-walk': 1.28,
-    'step-sand-run': 1.2,
+    'step-sand-run': 0.98,
   } as Partial<Record<FoleyKind, number>>,
   gear: GEAR_LEVEL,
   gearLevel: 0.45,
   splashLevel: 0.65,
   cloth: 0.85,
   fall: 1.25,
+  supplyGear: 0.6,
   impactSend: 0.25,
   stepSend: 0.3,
   clothSend: 0.2,
