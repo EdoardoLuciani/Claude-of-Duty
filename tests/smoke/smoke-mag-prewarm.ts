@@ -58,12 +58,10 @@ system.createGrenade = (): THREE.Mesh => new THREE.Mesh(heldGrenade.geometry, he
 system.createMissile = (): THREE.Mesh => new THREE.Mesh(geometry, material);
 system.droppedMags.all = [];
 system.viewmodel = fixture<WeaponSystem['viewmodel']>({
-  radio,
-  scopeOverlay,
-  reticle,
-  reticleRing,
-  grenade,
   weapons: new Map([['rifle', weapon]]),
+  heldRadio: fixture<WeaponSystem['viewmodel']['heldRadio']>({ group: radio }),
+  sights: fixture<WeaponSystem['viewmodel']['sights']>({ scopeOverlay, reticle, reticleRing }),
+  heldGrenade: fixture<WeaponSystem['viewmodel']['heldGrenade']>({ group: grenade }),
 });
 system.rng = new Rng(1);
 system.rng.signed = (): never => assert.fail('warmup consumed gameplay RNG');

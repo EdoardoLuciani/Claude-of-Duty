@@ -16,7 +16,7 @@ interface DroppedMagazine {
 /** Empty magazines left in the world, two reusable props per weapon. */
 export class DroppedMagazines {
   pools: Map<WeaponId, DroppedMagazine[]> = new Map();
-  velocity: THREE.Vector3 = new THREE.Vector3();
+  private velocity: THREE.Vector3 = new THREE.Vector3();
   all: DroppedMagazine[] = [];
 
   constructor(private readonly weapons: WeaponSystem) {}
@@ -54,7 +54,7 @@ export class DroppedMagazines {
     proxy.until = weapons.ctx.time.elapsed + DROPPED_MAG_LIFETIME;
   }
 
-  releaseBody(p: DroppedMagazine): void {
+  private releaseBody(p: DroppedMagazine): void {
     const { weapons } = this;
     if (p.body) weapons.physics.removeRigidBody(p.body);
     p.body = null;
@@ -97,7 +97,7 @@ export class DroppedMagazines {
   }
 
   /** Hide the magazines whose time is up. */
-  retire(now: number): void {
+  private retire(now: number): void {
     for (const p of this.all) {
       if (p.group.visible && p.until && now > p.until) {
         p.group.visible = false;

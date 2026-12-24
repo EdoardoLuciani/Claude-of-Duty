@@ -25,7 +25,7 @@ export class GrenadeHand {
   live: LiveGrenade[] = [];
   /** Grenades left to throw. */
   count: number = GRENADES_PER_LIFE;
-  throwPos: THREE.Vector3 = new THREE.Vector3();
+  private throwPos: THREE.Vector3 = new THREE.Vector3();
 
   constructor(private readonly weapons: WeaponSystem) {}
 
@@ -56,7 +56,7 @@ export class GrenadeHand {
         weapons._hideModuleEffects();
         // Arming interrupts a reload in progress, like a weapon switch does.
         if (weapons.reloading) weapons._viewmodel?.stopClip();
-        weapons._viewmodel?.holdGrenade();
+        weapons._viewmodel?.heldGrenade.hold();
         weapons.ui.setPrompt({
           key: bindingLabel('fire'),
           text: 'LONG THROW',
@@ -75,7 +75,7 @@ export class GrenadeHand {
           : null;
       if (action && weapons._hands.startCook(action)) {
         this.count--;
-        weapons._viewmodel?.cookGrenade(weapons._hands.throwType);
+        weapons._viewmodel?.heldGrenade.cook(weapons._hands.throwType);
       }
       return;
     }
@@ -84,9 +84,9 @@ export class GrenadeHand {
     const result = weapons._hands.updateCook(dt, GRENADE_FUSE, released);
     if (result === 'committed') {
       // The arm throws; the grenade leaves at the release beat.
-      weapons._viewmodel?.throwGrenade(weapons._hands.throwType);
+      weapons._viewmodel?.heldGrenade.throw(weapons._hands.throwType);
     } else if (result === 'overcooked') {
-      weapons._viewmodel?.endGrenade();
+      weapons._viewmodel?.heldGrenade.end();
       weapons.ui.clearPrompt();
       weapons.ctx.events.emit('explosion', {
         kind: 'grenade',
@@ -105,7 +105,7 @@ export class GrenadeHand {
     let stowed = weapons._hands.stow('grenade');
     if (force && !stowed) stowed = weapons._hands.finishThrow();
     if (!stowed) return false;
-    weapons._viewmodel?.endGrenade();
+    weapons._viewmodel?.heldGrenade.end();
     weapons.ui.clearPrompt();
     return true;
   }
@@ -155,7 +155,7 @@ export class GrenadeHand {
   /** Launch a live grenade from the hand at the release beat. The long throw
    *  is a full-power heave (double today's reach), the short throw a compact
    *  toss that lands about where the old G-throw did. */
-  throw(fuse: number, type = 'long'): void {
+  private throw(fuse: number, type = 'long'): void {
     const { weapons } = this;
     const player = weapons.player;
     const fwd = player.forward;
@@ -163,7 +163,7 @@ export class GrenadeHand {
     const long = type !== 'short';
     const speed = long ? GRENADE_LONG_SPEED : GRENADE_SPEED;
     const up = long ? GRENADE_LONG_UP : GRENADE_SHORT_UP;
-    const at = weapons._viewmodel?.grenadeReleaseWorld(this.throwPos) ?? this.throwOrigin();
+    const at = weapons._viewmodel?.heldGrenade.releasePoint(this.throwPos) ?? this.throwOrigin();
     this.spawn(
       at,
       {

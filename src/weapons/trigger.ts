@@ -24,13 +24,13 @@ export class Trigger {
   latched: boolean = false;
   /** Seconds since the last round. */
   sinceShot: number = 10;
-  muzzle: THREE.Vector3 = new THREE.Vector3();
-  dir: THREE.Vector3 = new THREE.Vector3();
-  right: THREE.Vector3 = new THREE.Vector3();
-  up: THREE.Vector3 = new THREE.Vector3();
-  baseDir: THREE.Vector3 = new THREE.Vector3();
-  disc: { x: number; y: number } = { x: 0, y: 0 };
-  shotRecoil: ShotRecoil = { push: 0, travel: 0, rise: 0 };
+  private muzzle: THREE.Vector3 = new THREE.Vector3();
+  private dir: THREE.Vector3 = new THREE.Vector3();
+  private right: THREE.Vector3 = new THREE.Vector3();
+  private up: THREE.Vector3 = new THREE.Vector3();
+  private baseDir: THREE.Vector3 = new THREE.Vector3();
+  private disc: { x: number; y: number } = { x: 0, y: 0 };
+  private shotRecoil: ShotRecoil = { push: 0, travel: 0, rise: 0 };
   private shotSpec: {
     origin: THREE.Vector3;
     dir: THREE.Vector3;
@@ -54,7 +54,7 @@ export class Trigger {
     tracer: false,
     pellet: 0,
   };
-  payload: {
+  private payload: {
     actor: EngineSystems['player'] | null;
     weapon: WeaponDef;
     origin: THREE.Vector3;
@@ -70,7 +70,7 @@ export class Trigger {
   /** Rounds fired since the last lateUpdate; `shotSeeds[i]` is round i's seed.
    *  The seed slots are reused, so a firing frame allocates nothing. */
   pendingShots: number = 0;
-  shotSeeds: number[] = [];
+  private shotSeeds: number[] = [];
 
   constructor(private readonly weapons: WeaponSystem) {}
 

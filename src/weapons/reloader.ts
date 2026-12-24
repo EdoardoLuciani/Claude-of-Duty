@@ -11,7 +11,7 @@ export class Reloader {
   tubeLoop = false;
   /** Between the active reload clip's `magout` and `magin` beats. */
   magazineOut = false;
-  payload: { weapon: WeaponDef; phase: ReloadPhase } = {
+  private payload: { weapon: WeaponDef; phase: ReloadPhase } = {
     weapon: WEAPON_DEFS.rifle,
     phase: 'start',
   };

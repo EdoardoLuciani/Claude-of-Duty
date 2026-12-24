@@ -235,14 +235,14 @@ export class WeaponSystem {
         const held = asset.instantiate();
         held.frustumCulled = false; // like the other first-person meshes
         pin.frustumCulled = false;
-        this.viewmodel.grenade.add(held);
-        this.viewmodel.seatGrenadePin(pin);
+        this.viewmodel.heldGrenade.group.add(held);
+        this.viewmodel.heldGrenade.seatPin(pin);
       }
     );
     const missile = loadProp(renderer, MISSILE_URL, 'MESH_missile').then((asset): void => {
       this._missileAsset = asset;
     });
-    const radio = this.viewmodel.loadRadio(renderer);
+    const radio = this.viewmodel.heldRadio.load(renderer);
     const mounts = Promise.all([Promise.all(spawn.map(load)), attachments, arms]).then(
       ([records]): void => {
         for (let i = 0; i < spawn.length; i++) {
@@ -290,14 +290,14 @@ export class WeaponSystem {
       ctx.events.on('player:health', (e): void => armBlood.setHealthFraction(e.fraction))
     );
     this._off.push(
-      ctx.events.on('player:land', (e): void => this.viewmodel.land(Math.abs(e.velocity)))
+      ctx.events.on('player:land', (e): void => this.viewmodel.sway.land(Math.abs(e.velocity)))
     );
-    this._off.push(ctx.events.on('player:jump', (): void => this.viewmodel.jump()));
+    this._off.push(ctx.events.on('player:jump', (): void => this.viewmodel.sway.jump()));
     this._off.push(ctx.events.on('player:death', (): void => this._onPlayerDeath()));
     this._off.push(
       ctx.events.on('player:respawn', (): void => {
         this._resetHandEquipment();
-        this._viewmodel?.resetRecoil();
+        this._viewmodel?.recoil.reset();
         this.radio.strikes = STRIKES_PER_LIFE;
         this.grenade.count = GRENADES_PER_LIFE;
         this.ui.clearPrompt();
@@ -379,7 +379,7 @@ export class WeaponSystem {
       const { geometries, materials } = this.pickups;
       scene.add(new THREE.Mesh(geometries.case, materials.case));
     } else {
-      const roll = this.viewmodel.bandageAsset;
+      const roll = this.viewmodel.heldBandage.asset;
       if (!roll) throw new Error('[weapons] bandage asset not ready');
       // New meshes: bandaging leaves the held roll shrunk and turned.
       for (const { geometry, material } of [roll.body, roll.cap])
@@ -437,8 +437,7 @@ export class WeaponSystem {
     }
     this._storeBuild(state, Object.freeze({ ...config }));
     if (this.activeId === id) {
-      this.viewmodel.reticle.visible = false;
-      this.viewmodel.scopeOverlay.visible = false;
+      this.viewmodel.sights.hide();
       if (this._laser) this._laser.mesh.visible = false;
     }
     return true;
@@ -498,7 +497,7 @@ export class WeaponSystem {
   /** Boot-only: stage hidden equipment variants for the shared graph warm. */
   async prewarmMaterials(): Promise<() => void> {
     const render = this.ctx.get('render');
-    if (!this._viewmodel?.grenade.children.length)
+    if (!this._viewmodel?.heldGrenade.group.children.length)
       throw new Error('[weapons] warmup viewmodel not ready');
     // Deferred assets must finish before the loading screen is released.
     await this._restTask;
@@ -524,11 +523,11 @@ export class WeaponSystem {
     }
     const groups = Array.from(this.viewmodel.weapons.values(), (w): THREE.Object3D => w.group);
     groups.push(
-      this.viewmodel.radio,
-      this.viewmodel.grenade,
-      this.viewmodel.reticle,
-      this.viewmodel.reticleRing,
-      this.viewmodel.scopeOverlay,
+      this.viewmodel.heldRadio.group,
+      this.viewmodel.heldGrenade.group,
+      this.viewmodel.sights.reticle,
+      this.viewmodel.sights.reticleRing,
+      this.viewmodel.sights.scopeOverlay,
       ...staged
     );
     for (const group of groups) {
@@ -781,7 +780,7 @@ export class WeaponSystem {
     if (vm) {
       vm.anchor.visible = true;
       vm.stopClip();
-      vm.resetRecoil();
+      vm.recoil.reset();
       vm.setActive(this.activeId);
       vm.adsT = 0;
       vm.play('draw');
@@ -863,16 +862,16 @@ export class WeaponSystem {
     if (!this.canBeginHeal() || !this._hands.hold('bandage')) return false;
     this._hideModuleEffects();
     this._viewmodel?.stopClip();
-    this._viewmodel?.holdBandage();
+    this._viewmodel?.heldBandage.hold();
     return true;
   }
 
   setHealProgress(p: number): void {
-    this._viewmodel?.setBandageProgress(p);
+    this._viewmodel?.heldBandage.setProgress(p);
   }
 
   endHeal(): void {
-    if (this._hands.stow('bandage')) this._viewmodel?.endBandage();
+    if (this._hands.stow('bandage')) this._viewmodel?.heldBandage.end();
   }
 
   _interruptHeal(reason: string): void {
@@ -984,9 +983,9 @@ export class WeaponSystem {
   /** Restart/respawn discard the hand state, including any pending release. */
   _resetHandEquipment(): void {
     this._hands.reset();
-    this._viewmodel?.endGrenade();
-    this._viewmodel?.endRadio();
-    this._viewmodel?.endBandage();
+    this._viewmodel?.heldGrenade.end();
+    this._viewmodel?.heldRadio.end();
+    this._viewmodel?.heldBandage.end();
   }
 
   /** Only the transform belongs to the caller; weapons own the shared asset. */
@@ -1001,12 +1000,12 @@ export class WeaponSystem {
 
   /** Death: a cooking grenade drops and cooks; a committed throw (pin pulled,
    *  arm mid-swing) releases where it is so the spent grenade does not vanish;
-   *  a stowed one stays safe in the pouch. Never `endGrenade()` a committed
+   *  a stowed one stays safe in the pouch. Never `heldGrenade.end()` a committed
    *  throw without releasing it — the release beat must fire exactly once. */
   _onPlayerDeath(): void {
     for (const state of this.states.values()) state.laserEnabled = false;
     this._hideModuleEffects();
-    this._viewmodel?.resetRecoil();
+    this._viewmodel?.recoil.reset();
     this.grenade.dropCooked();
     this.grenade.stow(true);
     this.radio.stow();
@@ -1129,7 +1128,7 @@ export class WeaponSystem {
     this.trigger.emitPending(vm);
 
     this.player.applyFireVibe(vm.anchor);
-    vm.applyScopeRecoil(dt);
+    vm.sights.applyScopeRecoil(dt);
     this._updateFlashlight(dt);
     this.shells.update(dt, vm);
 
@@ -1164,19 +1163,12 @@ export class WeaponSystem {
     this.setWeaponImmediate('rifle');
     this._resetHandEquipment();
     vm.stopClip();
-    vm.resetRecoil();
-    vm.lag.reset();
-    vm.lagRot.reset();
+    vm.recoil.reset();
     vm.sprintT = 0;
     vm.lowReadyT = 0;
-    vm.bobPhase = 0;
-    vm._angVel.yaw = 0;
-    vm._angVel.pitch = 0;
-    vm._hasPrev = false;
     // A fixed, non-zero noise phase: a settled but not artificially symmetric pose.
-    vm.noiseT = 12.37;
+    vm.sway.freeze(12.37, this._state.steadiness);
     vm.debugFrozen = true;
-    vm.steadiness = this._state.steadiness;
     this.trigger.sinceShot = 10;
     this._debugFrame = 0;
 
@@ -1224,7 +1216,7 @@ export class WeaponSystem {
     // Same pattern as resetForNewGame() — the bought gun must be idle and
     // shootable the moment the shop closes.
     this.viewmodel.stopClip();
-    this.viewmodel.resetRecoil();
+    this.viewmodel.recoil.reset();
     this.viewmodel.setActive(id);
     this.player.clearFireVibe();
     this.trigger.cooldown = 0;

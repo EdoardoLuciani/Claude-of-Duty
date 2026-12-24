@@ -124,9 +124,6 @@ function makeHarness(): WeaponHarness {
       WEAPON_IDS.map((id): [WeaponId, WeaponEntry] => [id, fixture<WeaponEntry>({ id })])
     ),
     syncToCamera(): void {},
-    grenadeReleaseWorld(out): THREE.Vector3 {
-      return out.copy(wp.grenade.throwOrigin());
-    },
     armAsset: fixture<Viewmodel['armAsset']>({
       blood: fixture<Viewmodel['armAsset']['blood']>({ setHealthFraction(): void {} }),
     }),
@@ -147,21 +144,6 @@ function makeHarness(): WeaponHarness {
       clips.push(name);
       return 1;
     },
-    holdGrenade(): void {},
-    cookGrenade(type): void {
-      clips.push(`cook:${type}`);
-    },
-    throwGrenade(type): void {
-      clips.push(`throw:${type}`);
-    },
-    endGrenade(): void {},
-    holdRadio(): void {},
-    endRadio(): void {},
-    setRadioScreen(): void {},
-    holdBandage(): void {},
-    endBandage(): void {},
-    resetRecoil(): void {},
-    applyScopeRecoil(): void {},
     addRecoil(): void {},
     muzzleWorld(out): THREE.Vector3 {
       return out.set(0, 0, 0);
@@ -172,6 +154,27 @@ function makeHarness(): WeaponHarness {
     aimDir(out): THREE.Vector3 {
       return out.set(0, 0, -1);
     },
+    heldGrenade: fixture<Viewmodel['heldGrenade']>({
+      releasePoint(out): THREE.Vector3 {
+        return out.copy(wp.grenade.throwOrigin());
+      },
+      hold(): void {},
+      cook(type): void {
+        clips.push(`cook:${type}`);
+      },
+      throw(type): void {
+        clips.push(`throw:${type}`);
+      },
+      end(): void {},
+    }),
+    heldRadio: fixture<Viewmodel['heldRadio']>({
+      hold(): void {},
+      end(): void {},
+      setScreen(): void {},
+    }),
+    heldBandage: fixture<Viewmodel['heldBandage']>({ hold(): void {}, end(): void {} }),
+    recoil: fixture<Viewmodel['recoil']>({ reset(): void {} }),
+    sights: fixture<Viewmodel['sights']>({ applyScopeRecoil(): void {}, hide(): void {} }),
   });
   for (const id of WEAPON_IDS) wp.states.set(id, wp._makeState(id));
   wp.owned = new Set(['rifle', 'pistol']);
@@ -281,10 +284,6 @@ for (const [primary, first, second] of [
       laser: rigidAsset('SOCKET_laser'),
       tlr_rm1: laserLightAsset(),
     },
-  });
-  Object.assign(wp.viewmodel, {
-    reticle: new THREE.Object3D(),
-    scopeOverlay: new THREE.Object3D(),
   });
   const rifle = wp.viewmodel.weapons.get('rifle');
   assert(rifle);
@@ -495,19 +494,25 @@ for (const [primary, first, second] of [
     );
   vm.setActive('rifle');
   const pin = new THREE.Object3D();
-  vm.seatGrenadePin(pin);
+  vm.heldGrenade.seatPin(pin);
   tap('KeyG');
   frame({ down: ['Mouse0'] });
   assert.equal(pin.parent, vm.armL.hand, 'the left hand pulls the pin');
   assert(wp.applyBuild('smg', BASE_ATTACHMENTS));
   assert.equal(vm.active?.id, 'smg');
-  assert(wp.cooking && vm.grenade.visible && !vm.active.group.visible, 'cook keeps the gun hidden');
+  assert(
+    wp.cooking && vm.heldGrenade.group.visible && !vm.active.group.visible,
+    'cook keeps the gun hidden'
+  );
   frame({ dt: GRENADE_FUSE });
   assert(
-    !wp.cooking && !vm.grenade.visible && vm.active.group.visible,
+    !wp.cooking && !vm.heldGrenade.group.visible && vm.active.group.visible,
     'new gun returns after the cook'
   );
-  assert(pin.parent === vm.grenade && pin.position.length() === 0, 'the next grenade is pinned');
+  assert(
+    pin.parent === vm.heldGrenade.group && pin.position.length() === 0,
+    'the next grenade is pinned'
+  );
 }
 
 /** A real Viewmodel playing M590 clips for the shotgun; `entry` overrides fixture members. */
@@ -1541,7 +1546,7 @@ for (const [name, gate] of INTERRUPTIONS) {
 {
   const h = makeHarness();
   let recoilResets = 0;
-  h.wp.viewmodel.resetRecoil = (): void => {
+  h.wp.viewmodel.recoil.reset = (): void => {
     recoilResets++;
   };
   h.wp.resetForNewGame();

@@ -198,40 +198,40 @@ const SHOTS: Record<string, ShotDefinition> = {
     doc: 'Mid-recoil with muzzle flash — flash shape, light spill, shell eject.',
   },
   grenade: grenadeShot('Grenade idle hold — frag seated in the right palm.', (vm): void => {
-    vm.holdGrenade();
+    vm.heldGrenade.hold();
   }),
   grenadeCookLong: grenadeShot('Long-throw cook — right hand cocked by the ear.', (vm): void => {
-    vm.holdGrenade();
-    vm.cookGrenade('long');
-    vm._cookBlend = 1;
+    vm.heldGrenade.hold();
+    vm.heldGrenade.cook('long');
+    vm.heldGrenade.cookBlend = 1;
   }),
   grenadeCookShort: grenadeShot('Short-throw cook — compact chest cock.', (vm): void => {
-    vm.holdGrenade();
-    vm.cookGrenade('short');
-    vm._cookBlend = 1;
+    vm.heldGrenade.hold();
+    vm.heldGrenade.cook('short');
+    vm.heldGrenade.cookBlend = 1;
   }),
   grenadeThrowLong: grenadeShot('Long throw at the release beat — overhead heave.', (vm): void => {
-    vm.holdGrenade();
-    vm.cookGrenade('long');
-    vm._cookBlend = 1;
-    vm.throwGrenade('long');
-    vm._throwT = vm._throwReleaseAt;
+    vm.heldGrenade.hold();
+    vm.heldGrenade.cook('long');
+    vm.heldGrenade.cookBlend = 1;
+    vm.heldGrenade.throw('long');
+    vm.heldGrenade.throwT = vm.heldGrenade.releaseAt;
     vm.onClipEvent = null;
   }),
   grenadeThrowShort: grenadeShot(
     'Short throw at the release beat — compact snap toss.',
     (vm): void => {
-      vm.holdGrenade();
-      vm.cookGrenade('short');
-      vm._cookBlend = 1;
-      vm.throwGrenade('short');
-      vm._throwT = vm._throwReleaseAt;
+      vm.heldGrenade.hold();
+      vm.heldGrenade.cook('short');
+      vm.heldGrenade.cookBlend = 1;
+      vm.heldGrenade.throw('short');
+      vm.heldGrenade.throwT = vm.heldGrenade.releaseAt;
       vm.onClipEvent = null;
     }
   ),
   bandage: grenadeShot('Bandage mid-wrap — woven linen and roll end.', (vm): void => {
-    vm.holdBandage();
-    vm.setBandageProgress(0.64);
+    vm.heldBandage.hold();
+    vm.heldBandage.setProgress(0.64);
   }),
   pickups: {
     pos: [12, 1.35, 18],
@@ -251,7 +251,7 @@ const SHOTS: Record<string, ShotDefinition> = {
     apply: (e): void => {
       const w = e.ctx.get('weapons');
       w.debugPose('idle');
-      if (w.radio.equip()) w.viewmodel.setRadioScreen(1, 0, false);
+      if (w.radio.equip()) w.viewmodel.heldRadio.setScreen(1, 0, false);
     },
     doc: 'Field radio held — accessory screen, hand pose, charge readout.',
   },
@@ -263,7 +263,7 @@ const SHOTS: Record<string, ShotDefinition> = {
       w.debugPose('idle');
       if (!w.radio.equip()) return;
       w.radio.setMarking(true);
-      w.viewmodel.setRadioScreen(1, 0, true);
+      w.viewmodel.heldRadio.setScreen(1, 0, true);
     },
     doc: 'Radio marking a strike — beam, spot and lowered hold.',
   },

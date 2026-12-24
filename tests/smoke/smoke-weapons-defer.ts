@@ -36,9 +36,9 @@ function makeWp(): WeaponSystem {
       return 1;
     },
     stopClip(): void {},
-    resetRecoil(): void {},
-    endGrenade(): void {},
-    endRadio(): void {},
+    recoil: fixture<Viewmodel['recoil']>({ reset(): void {} }),
+    heldGrenade: fixture<Viewmodel['heldGrenade']>({ end(): void {} }),
+    heldRadio: fixture<Viewmodel['heldRadio']>({ end(): void {} }),
   });
   wp.stats = { tris: 0, drawCalls: 0, live: 0, fired: 0 };
   for (const id of WEAPON_IDS) wp.states.set(id, wp._makeState(id));

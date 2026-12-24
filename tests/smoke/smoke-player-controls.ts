@@ -63,8 +63,7 @@ function fixture(): PlayerFixture {
     active: partialFixture<WeaponEntry>({ id: 'rifle' }),
     clipName: null,
     stopClip(): void {},
-    holdBandage(): void {},
-    endBandage(): void {},
+    heldBandage: partialFixture<Viewmodel['heldBandage']>({ hold(): void {}, end(): void {} }),
   });
   ctx.config.fov = 75;
   ctx.config.adsFovScale = 0.62;

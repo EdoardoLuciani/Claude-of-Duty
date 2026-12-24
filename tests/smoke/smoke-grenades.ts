@@ -609,8 +609,10 @@ assert.equal(strikeCalls, 2, 'no strike was attempted twice');
   wp.physics = new PhysicsSystem();
   wp.physics.groundHeight = (_x, z): number => (z < 0 ? 4 : 0);
   wp.viewmodel = fixture<typeof viewmodel>({
-    radio: new THREE.Group(),
-    designator: new THREE.Object3D(),
+    heldRadio: fixture<WeaponSystem['viewmodel']['heldRadio']>({
+      group: new THREE.Group(),
+      designator: new THREE.Object3D(),
+    }),
   });
   wp.radio.updateDesignator(
     fixture<WeaponLaser>({

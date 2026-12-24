@@ -372,8 +372,7 @@ for (const id of ['rifle', 'lmg'] as const)
   entries.set(id, fixture<WeaponEntry>({ id, def: weaponState(id).def, ...mountableWeapon(id) }));
 weapons.viewmodel = fixture<Viewmodel>({
   weapons: entries,
-  reticle: new THREE.Object3D(),
-  scopeOverlay: new THREE.Object3D(),
+  sights: fixture<Viewmodel['sights']>({ hide(): void {} }),
 });
 const attachmentAssets = {
   railway: opticAsset(),

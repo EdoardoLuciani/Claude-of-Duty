@@ -10,7 +10,7 @@ export class ShellEjector {
   // `weapon:shell` carries the canonical { position, velocity } plus the real
   // case dimensions and a spin, so fx can size and tumble the brass instead of
   // guessing: a 9x19 case is less than half the length of a 5.56x45 one.
-  payload: {
+  private payload: {
     position: THREE.Vector3;
     velocity: THREE.Vector3;
     weapon: WeaponDef;

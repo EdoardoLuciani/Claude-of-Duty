@@ -54,7 +54,7 @@ export class StrikeRadio {
       if (input.actionPressed('radioSend')) this.send();
     }
     // The LCD redraws only when what it shows actually changes.
-    weapons._viewmodel?.setRadioScreen(this.strikes, this.cursor, this.markingTarget);
+    weapons._viewmodel?.heldRadio.setScreen(this.strikes, this.cursor, this.markingTarget);
   }
 
   /** The radio is out with its laser on. */
@@ -70,7 +70,7 @@ export class StrikeRadio {
     this.cursor = 0;
     this.marking = false;
     if (weapons.reloading) weapons._viewmodel?.stopClip();
-    weapons._viewmodel?.holdRadio();
+    weapons._viewmodel?.heldRadio.hold();
     return true;
   }
 
@@ -123,9 +123,9 @@ export class StrikeRadio {
   /** Point the radio's laser down the view axis and remember where it lands. */
   updateDesignator(laser: WeaponLaser, ctx: EngineContext): void {
     const { weapons } = this;
-    const { designator, radio } = weapons.viewmodel;
+    const { designator, group } = weapons.viewmodel.heldRadio;
     // Steady in the hand: the aperture follows the view, not the radio's sway.
-    radio.getWorldQuaternion(designator.quaternion).invert();
+    group.getWorldQuaternion(designator.quaternion).invert();
     designator.quaternion.multiply(ctx.viewCamera.quaternion);
     const hit = laser.update(
       ctx.camera,
@@ -151,7 +151,7 @@ export class StrikeRadio {
   stow(): boolean {
     const { weapons } = this;
     if (!weapons._hands.stow('radio')) return false;
-    weapons._viewmodel?.endRadio();
+    weapons._viewmodel?.heldRadio.end();
     weapons.ui.clearPrompt();
     return true;
   }

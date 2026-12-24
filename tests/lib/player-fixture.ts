@@ -37,36 +37,36 @@ export function presentationViewmodel(ctx: EngineContext, calls: string[] = []):
     vm.clipT = 0;
   };
   vm.setActive = (): null => null;
-  vm.holdGrenade = (): void => {
+  vm.heldGrenade.hold = (): void => {
     calls.push('hold');
   };
-  vm.cookGrenade = (type): void => {
+  vm.heldGrenade.cook = (type): void => {
     calls.push(`cook:${type}`);
   };
-  vm.throwGrenade = (type): void => {
+  vm.heldGrenade.throw = (type): void => {
     calls.push(`throw:${type}`);
   };
-  vm.endGrenade = (): void => {
+  vm.heldGrenade.end = (): void => {
     calls.push('end');
   };
-  vm.holdRadio = (): void => {
+  vm.heldRadio.hold = (): void => {
     calls.push('holdRadio');
   };
-  vm.endRadio = (): void => {
+  vm.heldRadio.end = (): void => {
     calls.push('endRadio');
   };
-  vm.setRadioScreen = (): void => {};
-  vm.holdBandage = (): void => {
-    vm._bandageState = 1;
+  vm.heldRadio.setScreen = (): void => {};
+  vm.heldBandage.hold = (): void => {
+    vm.heldBandage.state = 1;
   };
-  vm.endBandage = (): void => {
-    vm._bandageState = 0;
+  vm.heldBandage.end = (): void => {
+    vm.heldBandage.state = 0;
   };
-  vm.setBandageProgress = (progress): void => {
-    vm._bandageProgress = progress;
+  vm.heldBandage.setProgress = (progress): void => {
+    vm.heldBandage.progress = progress;
   };
   vm.addRecoil = (): void => {};
-  vm.grenadeReleaseWorld = (out): Vector3 => out.set(0, 1.6, 0);
+  vm.heldGrenade.releasePoint = (out): Vector3 => out.set(0, 1.6, 0);
   vm.muzzleWorld = (out): Vector3 => out.set(0, 0, 0);
   return vm;
 }

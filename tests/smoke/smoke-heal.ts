@@ -423,7 +423,10 @@ for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] 
   wp.owned = new Set(['rifle', 'smg', 'pistol']);
 
   check('idle weapons can begin heal', wp.canBeginHeal() === true);
-  check('beginHeal stows the gun', wp.beginHeal() === true && wp.healing && vm._bandageState === 1);
+  check(
+    'beginHeal stows the gun',
+    wp.beginHeal() === true && wp.healing && vm.heldBandage.state === 1
+  );
   check('cannot overlap a second heal', wp.canBeginHeal() === false);
   const rifle = wp.states.get('rifle');
   assert.ok(rifle);
