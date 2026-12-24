@@ -5,6 +5,7 @@ Original geometry and textures; no external assets or add-ons. Actor metres, Y-u
 import multiprocessing
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import bmesh
@@ -49,8 +50,10 @@ def sculpt(index):
 
 # The `-t` budget: build-assets.ts runs several builds at once.
 workers = min(8, bpy.context.scene.render.threads)
-with multiprocessing.get_context('fork').Pool(workers) as pool:
-    parts = [part for made in pool.map(sculpt, range(len(JOBS)), 1) for part in made]
+# Unlike a Pool, an executor fails instead of hanging when a worker is killed, e.g. out of memory.
+fork = multiprocessing.get_context('fork')
+with ProcessPoolExecutor(workers, fork) as pool:
+    parts = [part for made in pool.map(sculpt, range(len(JOBS))) for part in made]
 report(f'{len(parts)} sculpts, {sum(len(p.high.v) for p in parts) / 1e6:.1f}M vertices')
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -298,8 +301,8 @@ def bake(i):
                    to_actor(frames['tangent'][at].reshape(-1, 3)).reshape(-1, 3, 3), frames['bitangent_sign'][at][..., 0], ATLAS_SIZE, shades[held[i]])
 
 
-with multiprocessing.get_context('fork').Pool(workers) as pool:
-    baked = pool.map(bake, sorted(range(len(parts)), key=lambda i: -len(parts[i].high.v)), 1)
+with ProcessPoolExecutor(workers, fork) as pool:
+    baked = list(pool.map(bake, sorted(range(len(parts)), key=lambda i: -len(parts[i].high.v))))
 texture, filled = np.zeros((ATLAS_SIZE, ATLAS_SIZE, 9), np.float32), np.zeros((ATLAS_SIZE, ATLAS_SIZE), bool)
 for x, y, data in baked:
     texture[y, x], filled[y, x] = data, True

@@ -293,26 +293,35 @@ def ptt(form, seed):
     return [d.part('Ptt', spine, 150)]
 
 
-def shoulder_pad(look, form, seed):
-    """Left deltoid guard for the heavy carrier; mirrored. Follows the upper arm."""
-    a, b = J['UpperArmL'], J['ForearmL']
+def _deltoid(suffix):
+    """Centre and axes of a shoulder pad: across the upper arm, along it, and out of the shoulder."""
+    a, b = J['UpperArm' + suffix], J['Forearm' + suffix]
     axis = unit(b - a)
-    out = unit(np.array([1, .15, -.1]) - axis * (np.array([1, .15, -.1]) @ axis))
-    side = np.cross(axis, out)
-    c = a + axis * .052 + out * .022
-    field = Sculpt.of([ellipsoid(c, (.082, .092, .068), np.stack([side, axis, out]))], .0026, .001)
-    hollow = ellipsoid(c - out * .012, (.075, .110, .066), np.stack([side, axis, out]))
+    out = np.array([-1 if suffix == 'R' else 1, .15, -.1])
+    out = unit(out - axis * (out @ axis))
+    return a + axis * .052 + out * .022, np.stack([np.cross(axis, out), axis, out])
+
+
+def shoulder_pad(look, form, suffix, seed):
+    """Deltoid guard for the heavy carrier, sculpted on the left arm and then moved to its own: the aiming arms differ."""
+    c, axes = _deltoid('L')
+    side, axis, out = axes
+    field = Sculpt.of([ellipsoid(c, (.082, .092, .068), axes)], .0026, .001)
+    hollow = ellipsoid(c - out * .012, (.075, .110, .066), axes)
     field.cut(hollow, .002)
-    field.cut(box(c - out * .050, (.12, .14, .052), .001, np.stack([side, axis, out])), .003)
+    field.cut(box(c - out * .050, (.12, .14, .052), .001, axes), .003)
     s = refine(field.mesh(2))
     base = np.asarray(look['gear'])
     d = Dress(s, base, .88)
     q = s.v - c
-    u, v, w = q @ side, q @ axis, q @ out
+    u, v = q @ side, q @ axis
     molle(d, u, v + .02, (d.up @ out > .5) * smoothstep(.062, .056, np.abs(u)) * (np.abs(v) < .066))
     d.crumple(s.v, .02, 1. * MM, seed)
     d.finish().wear(seed + 1, .45, .3, rounds=16).dust(seed + 2, look['dust'])
-    return [d.part('ShoulderPad', sleeve('L', form.sample), 420, mirrored=True, hide=lambda p: hollow.distance(*p.T) < .0012)]
+    centre, turned = _deltoid(suffix)
+    s.v = ((s.v - c) @ axes.T @ turned + centre).astype(np.float32)
+    return [d.part('ShoulderPad' + suffix, sleeve(suffix, form.sample), 420,
+                   hide=lambda p: hollow.distance(*((p - centre) @ turned.T @ axes + c).T) < .0012)]
 
 
 def groin_flap(look, form, seed):

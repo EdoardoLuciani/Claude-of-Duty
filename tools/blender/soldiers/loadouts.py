@@ -86,6 +86,6 @@ def parts(name, body, form):
              worn('PistolMagB', .92, .960, (.017, .042, .013), seed + 334, style='open', triangles=90),
              worn('BackPanel', BACK, 1.290, (.098, .125, .026) if not heavy else (.110, .130, .038), seed + 335, lift=.036 + lift, style='zip', triangles=260)]
     if heavy:
-        jobs += [lambda: gear.groin_flap(look, form, seed + 340), lambda: gear.shoulder_pad(look, form, seed + 341),
+        jobs += [lambda: gear.groin_flap(look, form, seed + 340), lambda: gear.shoulder_pad(look, form, 'L', seed + 341), lambda: gear.shoulder_pad(look, form, 'R', seed + 341),
                  worn('Charge', -1.35, 1.255, (.040, .062, .024), seed + 342, lift=.024)]
     return jobs

@@ -34,6 +34,9 @@ import {
 import { Squad } from './squad.ts';
 import { COMBAT, GRENADE, OPENING_WAVE_DELAY, SURVIVAL_WAVES } from './tuning.ts';
 
+/** Farthest a body reaches from its hips, with an arm and the rifle stretched out (m). */
+const BODY_REACH = 1.5;
+
 export interface AiStats {
   agents: number;
   alive: number;
@@ -1341,7 +1344,14 @@ export class AiSystem {
       if (!visible) irrelevant++;
       a.mesh.castShadow = visible;
       const { levels } = a.def;
-      const distance = Math.max(0.1, cam.position.distanceTo(a.position));
+      // A body's ragdoll leaves the spot where the actor died, so its culling sphere follows too.
+      const at = a.alive ? a.position : this._v3.setFromMatrixPosition(a.bones[0].matrixWorld);
+      const distance = Math.max(0.1, cam.position.distanceTo(at));
+      if (!a.alive) {
+        const bounds = (a.mesh.boundingSphere ??= new THREE.Sphere());
+        a.mesh.worldToLocal(bounds.center.copy(at));
+        bounds.radius = BODY_REACH;
+      }
       a.level = soldierLevel((a.height * pixels) / distance, a.level);
       a.mesh.geometry = levels[a.level];
     }
