@@ -7,7 +7,7 @@
  *
  * Player arms run first, then the bandage, which re-saves player-arms.blend, then the arms cook.
  * Every weapon loads that blend, so arm changes rebuild all weapons. Then weapons,
- * independent attachments, interaction props, the spent hull and soldiers share one bounded pool.
+ * independent attachments, interaction props and soldiers share one bounded pool.
  * The Bun stages (procedural textures, soldier staging, world generation) keep their own caches.
  *
  * Input hashes live in .cache/assets/, outside node_modules so `bun ci` keeps them.
@@ -109,18 +109,6 @@ const SOLDIER_STEP: AssetStep = {
   salt: [REVISION],
   outputs: soldierProductPaths().map((file): string => relative(ROOT, file)),
   commands: [bun('tools/blender/soldiers/export.ts', '--output', SOLDIERS)],
-};
-
-const SPENT_HULL_STEP: AssetStep = {
-  id: 'spent-hull',
-  inputs: ['tools/blender/spent_hull', 'src/core/three-guards.ts'],
-  salt: [REVISION],
-  outputs: [
-    '.cache/blender/fx/spent-hull/spent12g.blend',
-    '.cache/blender/fx/spent-hull/spent12g.glb',
-    'public/models/fx/spent12g.glb',
-  ],
-  commands: [blender('tools/blender/spent_hull/build.py'), bun('tools/blender/spent_hull/cook.ts')],
 };
 
 /** A standalone Blender build: `tools` starts with the build script or its directory, plus
@@ -291,7 +279,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
           .filter(isModelId)
           .map((id): AssetStep => cookStep(id, [])),
         SOLDIER_STEP,
-        SPENT_HULL_STEP,
       ]);
     }
     if (!failed)

@@ -62,4 +62,5 @@ export function placeBaked(A: Assembler): void {
     }
     A.place(placement.prototype, transform(placement));
   }
+  A.dust();
 }

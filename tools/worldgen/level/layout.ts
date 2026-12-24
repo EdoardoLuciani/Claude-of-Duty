@@ -813,17 +813,8 @@ export const BUILDINGS: BuildingSpec[] = [
 /**
  * The street terminator at the south end of the vista.
  *
- * This is the surface the eye lands on in eight of the eleven canonical shots,
- * so it is not one flat crenellated slab: it is a mass of four blocks at four
- * different heights, stepped in Z as well as Y, with a pointed archway through
- * the middle and a genuine sliver of sky over the arch that shows the receding
- * roofline of `BS3` behind it. Three planes of depth (bastion / gatehouse /
- * background block) is what makes the alley read as continuing rather than as
- * ending at a wall.
- *
- *   xL0..xL1  the left (west) gatehouse block, lowest of the four
- *   xR0..xR1  the right (east) block
- *   xT0..xT1  the tower/bastion, tallest and standing PROUD in +Z
+ * Most street views end here, so it steps in height and depth: a low west block, a taller
+ * east block with a tower on top, and an arch between them with sky above it.
  */
 export const GATE = {
   z: -42.5,
@@ -841,18 +832,8 @@ export const GATE = {
   xR1: 6.1,
   hR: 9.5,
   eastProud: 0.55,
-  /**
-   * Tower. Standing 1.5 m proud toward the camera matters for a specific
-   * reason: at 16:30 the sun is in the level's -X/-Z quadrant, so the whole
-   * north elevation of the terminator is in shade and its WEST returns are in
-   * full sun. Pushing the tower forward turns that return into a wide sunlit
-   * flank facing the camera — two stops brighter than the shaded face beside it,
-   * which is the value break the elevation needs.
-   */
-  xT0: 2.8,
-  xT1: 6.1,
+  /** Top of the tower over the east block. */
   hT: 12.4,
-  towerProud: 0.55,
 };
 
 /** Anchors for procedural micro-detail around the explicit placements. */

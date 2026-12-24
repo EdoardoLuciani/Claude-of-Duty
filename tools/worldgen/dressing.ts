@@ -12,7 +12,6 @@ import {
   LL,
   rubbleMound,
   ryOf,
-  spallPatch,
   stripedCloth,
   worldOf,
 } from './kit.ts';
@@ -34,38 +33,6 @@ import { catenaryTube, clothGeometry, driftBerm, keyedRng, overlapsRect } from '
 
 const _m = new THREE.Matrix4();
 const _box = new THREE.Box3();
-
-/** A few pebbles kicked out around the base of a heavy prop. */
-function scatterPebbles(
-  A: Assembler,
-  rng: Rng,
-  x: number,
-  z: number,
-  radius: number,
-  n: number
-): void {
-  for (let i = 0; i < n; i++) {
-    const a = rng.float() * 6.28;
-    const rr = radius * rng.range(0.75, 1.5);
-    const px = x + Math.cos(a) * rr;
-    const pz = z + Math.sin(a) * rr;
-    if (!isOpen(px, pz, 0.05)) continue;
-    const prop = rng.pick(['rock_b', 'rock_b', 'brick_b', 'cinder', 'rock_a', 'litter']);
-    const yaw = rng.float() * 6.28;
-    const scale = rng.range(0.45, 0.95);
-    rng.float(); // Keep the seeded pebble transforms after removing the grime draw.
-    A.put(
-      prop,
-      px,
-      groundY(px, pz) + 0.012,
-      pz,
-      yaw,
-      scale,
-      rng.range(-0.3, 0.3),
-      rng.range(-0.3, 0.3)
-    );
-  }
-}
 
 // ================================================================== street ==
 export function dressStreet(A: Assembler): void {
@@ -597,427 +564,120 @@ function alleyLines(A: Assembler): void {
 
 // ================================================================ the gate ==
 /**
- * A deep opening in the terminator mass: a recessed panel with a genuinely dark
- * back plane and a lintel over it. Used for the loggia arcade and the tower's
- * window band — an opening you can see INTO is the cheapest way to prove a wall
- * has thickness, and a run of them breaks up the largest flat surface in the
- * frame without adding a single extra draw call.
- */
-function gateAperture(
-  A: Assembler,
-  rng: Rng,
-  x: number,
-  y: number,
-  z: number,
-  w: number,
-  h: number,
-  t: number,
-  opts: { recess?: number; sill?: boolean } = {}
-): void {
-  // The street runs down -Z and every hero camera looks along it, so +Z is the
-  // face that matters: the north elevation is the one in every frame.
-  const zf = z + t / 2;
-  const rec = opts.recess ?? 0.5;
-  // the void: dark, set well back, so the reveal shadows across it
-  A.add('window_void', BOX(A), LL(IDENT, x, y, zf - rec - 0.06, 0, w, h, 0.12), {
-    masks: [0.15, 0.95, 1.0],
-  });
-  // reveal: four returns boxing the void in, in shadow all afternoon
-  A.add(
-    'concrete_dark',
-    BOX(A),
-    LL(IDENT, x, y + h / 2 + 0.07, zf - rec / 2, 0, w + 0.3, 0.14, rec),
-    {
-      masks: [0.3, 0.85, 0.9],
-    }
-  );
-  A.add(
-    'concrete_dark',
-    BOX(A),
-    LL(IDENT, x, y - h / 2 - 0.07, zf - rec / 2, 0, w + 0.3, 0.14, rec),
-    {
-      masks: [0.55, 0.75, 0.7],
-    }
-  );
-  for (const s of [-1, 1]) {
-    A.add(
-      'concrete_dark',
-      BOX(A),
-      LL(IDENT, x + s * (w / 2 + 0.07), y, zf - rec / 2, 0, 0.14, h, rec),
-      { masks: [0.3, 0.8, 0.85] }
-    );
-  }
-  // stone lintel / arch head standing proud of the wall face
-  A.add('concrete', BOX_SOFT(A), LL(IDENT, x, y + h / 2 + 0.16, zf + 0.09, 0, w + 0.5, 0.2, 0.34), {
-    masks: [0.7, 0.5, 0.25],
-  });
-  if (opts.sill !== false) {
-    A.add(
-      'concrete',
-      BOX_SOFT(A),
-      LL(IDENT, x, y - h / 2 - 0.1, zf + 0.12, 0, w + 0.44, 0.11, 0.42),
-      {
-        masks: [0.55, 0.45, 0.3],
-      }
-    );
-  }
-  // a shutter or a rag hanging in some of them: nothing is uniform
-  if (rng.float() < 0.4) {
-    A.add(
-      'metal_rust',
-      BOX(A),
-      LL(
-        IDENT,
-        x + rng.range(-0.1, 0.1),
-        y - h * 0.1,
-        zf - 0.14,
-        0,
-        w * rng.range(0.5, 0.9),
-        h * rng.range(0.4, 0.8),
-        0.03
-      ),
-      { masks: [0.9, 0.6, 0.2] }
-    );
-  }
-}
-
-/**
- * An irregular crenellated run.
- *
- * A merlon run at a perfectly regular pitch, all one height, all one value, is
- * the single loudest "untextured blockout" tell there is. This walks the run
- * with varied widths, varied gaps, varied heights, a few leaning, a few sheared
- * off level with the walkway, exposed clay block where the render has spalled
- * off the corners, and a coping course under the whole thing so the crenels
- * throw a hard shadow line back onto the wall.
- */
-function merlonRun(
-  A: Assembler,
-  rng: Rng,
-  x0: number,
-  x1: number,
-  z: number,
-  t: number,
-  yTop: number,
-  opts: { key?: string; depth?: number; set?: number } = {}
-): void {
-  const key = opts.key ?? 'plaster_sand';
-  const dt = t * (opts.depth ?? 0.45);
-  const zc = z + t / 2 - dt / 2 - (opts.set ?? 0.06); // set back from the +Z face
-  // coping course the merlons stand on, proud of the wall on both faces
-  A.add(
-    'concrete',
-    BOX_SOFT(A),
-    LL(IDENT, (x0 + x1) / 2, yTop + 0.07, z, 0, x1 - x0, 0.14, t + 0.3),
-    {
-      masks: [0.85, 0.4, 0.15],
-    }
-  );
-  let x = x0 + rng.range(0.05, 0.35);
-  while (x < x1 - 0.4) {
-    const w = Math.min(rng.range(0.62, 1.35), x1 - 0.1 - x);
-    if (w < 0.3) break;
-    const broken = rng.float() < 0.22;
-    const h = broken ? rng.range(0.16, 0.42) : rng.range(0.62, 1.15);
-    const cx = x + w / 2;
-    const lean = rng.range(-0.035, 0.035);
-    A.add(key, BOX(A), LL(IDENT, cx, yTop + 0.14 + h / 2, zc, 0, w, h, dt, 0, lean), {
-      masks: [0.55, 0.45, 0.2],
-    });
-    // a cap stone on some, and spalled render showing the clay block beneath
-    if (!broken && rng.float() < 0.55) {
-      A.add(
-        'concrete',
-        BOX_SOFT(A),
-        LL(IDENT, cx, yTop + 0.16 + h, zc, 0, w + 0.1, 0.07, dt + 0.1),
-        {
-          masks: [0.9, 0.35, 0.1],
-        }
-      );
-    }
-    if (rng.float() < 0.45) {
-      const g = spallPatch(rng, w * rng.range(0.3, 0.62), h * rng.range(0.25, 0.55), 0.02);
-      A.addOnce(
-        'brick_fine',
-        g,
-        LL(
-          IDENT,
-          cx + rng.range(-w * 0.2, w * 0.2),
-          yTop + 0.14 + h * rng.range(0.3, 0.7),
-          zc + dt / 2 - 0.013
-        )
-      );
-    }
-    x += w + rng.range(0.34, 0.95);
-  }
-}
-
-/**
- * The street terminator at the south end of the vista.
- *
- * Four masses at four heights, stepped in Z as well as Y, with a pointed archway
- * through the middle, an upper loggia of dark recessed openings, a rampart
- * walkway on corbels with a shadowed underside, sandbag emplacements on top, and
- * a sliver of sky over the arch that shows `BS3` receding behind it. The old
- * version was a single 17 m slab at one height with square merlons on a perfectly
- * regular pitch — the largest flat surface in most frames, sitting exactly where
- * the eye lands.
+ * The street terminator at the south end of the vista: two gatehouse blocks at different
+ * heights, a tower over the east one, and an arched span between them that shows sky and the
+ * street behind. +Z is the face every street view sees.
  */
 export function buildGate(A: Assembler): void {
   const rng = keyedRng('gate');
-  const {
-    z,
-    depth,
-    span,
-    height,
-    bodyH,
-    xL0,
-    xL1,
-    hL,
-    xR0,
-    xR1,
-    hR,
-    eastProud,
-    xT0,
-    xT1,
-    hT,
-    towerProud,
-  } = GATE;
-  const t = depth;
+  const { z, depth, span, height, bodyH, xL0, xL1, hL, xR0, xR1, hR, eastProud, hT } = GATE;
+  const front = z + depth / 2;
+  const box = (
+    key: string,
+    [x, y, zc]: number[],
+    [w, h, d]: number[],
+    masks: [number, number, number],
+    rz = 0
+  ): void => void A.add(key, BOX(A), LL(IDENT, x, y, zc, 0, w, h, d, 0, rz), { masks });
 
-  /** One block of the mass: body, plinth, cornice, spalled render, walkway. */
-  const block = (
-    x0: number,
-    x1: number,
-    h: number,
-    tt: number,
-    zc: number,
-    o: { key?: string } = {}
-  ): { cx: number; w: number } => {
-    const cx = (x0 + x1) / 2;
-    const w = x1 - x0;
-    A.add(o.key ?? 'plaster_sand', BOX(A), LL(IDENT, cx, h / 2, zc, 0, w, h, tt), {
-      masks: [0.45, 0.6, 0.35],
-    });
-    // plinth: catches the ground grime band and the sand drift at the base
-    A.add('concrete', BOX_SOFT(A), LL(IDENT, cx, 0.4, zc, 0, w + 0.24, 0.8, tt + 0.26), {
-      masks: [0.6, 0.85, 0.55],
-    });
-    // Pilasters standing 0.3 m proud at each end of the block. These are what
-    // give the face a lit edge and a cast shadow instead of one flat value.
-    for (const s of [-1, 1]) {
-      A.add(
-        o.key ?? 'plaster_sand',
-        BOX(A),
-        LL(IDENT, cx + s * (w / 2 - 0.3), h * 0.5, zc + tt / 2 + 0.15, 0, 0.6, h - 0.2, 0.34),
-        {
-          masks: [0.6, 0.5, 0.25],
-        }
-      );
+  /** Coping and an uneven row of merlons along a wall top. */
+  const parapet = (key: string, x0: number, x1: number, y: number, zc: number, d: number): void => {
+    const w = x1 - x0 + 0.06; // proud of the ends, or it fights a tower standing on it
+    box('concrete', [(x0 + x1) / 2, y + 0.07, zc], [w, 0.14, d + 0.3], [0.85, 0.4, 0.15]);
+    const n = Math.round((x1 - x0) / 1.5);
+    const pitch = (x1 - x0) / n;
+    for (let i = 0; i < n; i++) {
+      const h = rng.range(0.35, 1.1);
+      const x = x0 + pitch * (i + rng.range(0.42, 0.58));
+      box(key, [x, y + 0.14 + h / 2, zc + d * 0.2], [pitch * 0.62, h, d * 0.45], [0.55, 0.45, 0.2]);
     }
-    // cornice, well proud of the face: the strongest horizontal shadow on the
-    // whole terminator, and a full stop of value between the two faces.
-    A.add('concrete', BOX_SOFT(A), LL(IDENT, cx, h - 0.22, zc + 0.2, 0, w + 0.5, 0.3, tt + 0.66), {
-      masks: [0.8, 0.45, 0.2],
-    });
-    // corbels under it, so the overhang reads as carried rather than floating
-    const nb = Math.max(2, Math.round(w / 1.15));
-    for (let i = 0; i < nb; i++) {
-      const bx = x0 + 0.35 + (i / Math.max(1, nb - 1)) * (w - 0.7);
-      A.add('concrete', BOX(A), LL(IDENT, bx, h - 0.62, zc + tt / 2 + 0.22, 0, 0.22, 0.44, 0.46), {
-        masks: [0.7, 0.55, 0.35],
-      });
-    }
-    // A string course at mid height. The sun is 32 degrees up, so every
-    // horizontal ledge on a shaded elevation reads as a bright line — this is
-    // the cheapest way to break a big shaded face into readable bands.
-    A.add(
-      'concrete',
-      BOX_SOFT(A),
-      LL(IDENT, cx, h * 0.46, zc + tt / 2 + 0.11, 0, w + 0.18, 0.16, 0.3),
-      {
-        masks: [0.8, 0.5, 0.25],
-      }
-    );
-    // Spalled render over the visible face. Small and nearly flush: a big patch
-    // standing proud reads as a paint splash rather than as exposed clay block.
-    const sp = Math.round(w * h * 0.05);
-    for (let i = 0; i < sp; i++) {
-      const g = spallPatch(rng, rng.range(0.24, 0.7), rng.range(0.22, 0.6), 0.022);
-      A.addOnce(
-        'brick_fine',
-        g,
-        LL(IDENT, rng.range(x0 + 0.5, x1 - 0.5), rng.range(0.9, h - 0.7), zc + tt / 2 - 0.014)
-      );
-    }
-    return { cx, w };
   };
 
-  // ------------------------------------------------------- the four masses --
-  // west gatehouse block: lowest, with an upper loggia of three dark openings
-  block(xL0, xL1, hL, t, z);
-  for (let i = 0; i < 3; i++) {
-    gateAperture(A, rng, xL0 + 1.0 + i * ((xL1 - xL0 - 2.0) / 2), hL * 0.66, z, 0.9, 1.5, t);
-  }
-  gateAperture(A, rng, (xL0 + xL1) / 2, hL * 0.3, z, 1.1, 1.3, t);
-  merlonRun(A, rng, xL0, xL1, z, t, hL);
+  /** One block from `y0` to `y1`: body, corner pilasters, cornice, windows and parapet. */
+  const block = (
+    key: string,
+    [x0, x1]: number[],
+    [y0, y1]: number[],
+    proud: number,
+    windows: [x: number, y: number, w: number, h: number][]
+  ): void => {
+    const cx = (x0 + x1) / 2;
+    const w = x1 - x0;
+    const d = depth + proud;
+    const zc = z + proud / 2;
+    const zf = front + proud;
+    box(key, [cx, (y0 + y1) / 2, zc], [w, y1 - y0, d], [0.45, 0.6, 0.35]);
+    for (const s of [-1, 1])
+      box(
+        key,
+        [cx + s * (w / 2 - 0.3), (y0 + y1) / 2, zf + 0.15],
+        [0.6, y1 - y0, 0.34],
+        [0.6, 0.5, 0.25]
+      );
+    box('concrete', [cx, y1 - 0.22, zc + 0.2], [w + 0.5, 0.3, d + 0.66], [0.8, 0.45, 0.2]);
+    if (y0 === 0) {
+      box('concrete', [cx, 0.4, zc], [w + 0.24, 0.8, d + 0.26], [0.6, 0.85, 0.55]);
+      box('concrete', [cx, y1 * 0.46, zf + 0.11], [w + 0.18, 0.16, 0.3], [0.8, 0.5, 0.25]);
+    }
+    for (const [x, y, ww, h] of windows) {
+      box('window_void', [x, y, zf], [ww, h, 0.04], [0.15, 0.95, 1]);
+      for (const s of [-1, 1]) {
+        box(
+          'concrete',
+          [x, y + s * (h / 2 + 0.1), zf + 0.1],
+          [ww + 0.5, 0.2, 0.36],
+          [0.7, 0.5, 0.25]
+        );
+        box(
+          'concrete_dark',
+          [x + s * (ww / 2 + 0.07), y, zf + 0.08],
+          [0.14, h, 0.2],
+          [0.3, 0.8, 0.8]
+        );
+      }
+    }
+    parapet(key, x0, x1, y1, zc, d);
+  };
 
-  // east block: nearly two metres taller and half a metre proud, so the skyline
-  // steps twice and the block has a sunlit west return of its own
-  const zR = z + eastProud / 2;
-  const tR = t + eastProud;
-  block(xR0, xR1, hR, tR, zR, { key: 'plaster_blue' });
-  gateAperture(A, rng, (xR0 + xR1) / 2, hR * 0.62, zR, 1.0, 1.6, tR);
-  gateAperture(A, rng, (xR0 + xR1) / 2, hR * 0.34, zR, 0.85, 1.2, tR);
-  merlonRun(A, rng, xR0, xR1, zR, tR, hR, { key: 'plaster_blue' });
+  const cxL = (xL0 + xL1) / 2;
+  const cxR = (xR0 + xR1) / 2;
+  block('plaster_sand', [xL0, xL1], [0, hL], 0, [
+    [cxL - 1.9, hL * 0.66, 0.9, 1.5],
+    [cxL, hL * 0.66, 0.9, 1.5],
+    [cxL + 1.9, hL * 0.66, 0.9, 1.5],
+    [cxL, hL * 0.3, 1.1, 1.3],
+  ]);
+  block('plaster_blue', [xR0, xR1], [0, hR], eastProud, [
+    [cxR, hR * 0.62, 1, 1.6],
+    [cxR, hR * 0.34, 0.85, 1.2],
+  ]);
+  block('plaster_cream', [xR0, xR1], [hR - 0.12, hT], eastProud, [
+    [cxR, (hR + hT) / 2, 1.45, 1.15],
+  ]);
+  // a bent aerial breaks the tower's hard corner against the sky
+  A.putS('aerial_mast', xR1 - 0.5, hT, z, 0, 1, 3.6, 1, 0, 0.07);
 
-  // The tower is the upper stage of the east gatehouse, not a second full-height
-  // mass driven through E4. Sharing the east block footprint preserves the tall
-  // terminator while leaving a clean seam before the building line at x=6.5.
-  const zT = z + towerProud / 2;
-  const tT = t + towerProud;
-  const towerBase = hR - 0.12;
-  const towerH = hT - towerBase;
-  const towerCx = (xT0 + xT1) / 2;
-  const towerW = xT1 - xT0;
-  A.add(
-    'plaster_cream',
-    BOX(A),
-    LL(IDENT, towerCx, towerBase + towerH / 2, zT, 0, towerW, towerH, tT),
-    { masks: [0.45, 0.6, 0.35] }
-  );
-  for (const s of [-1, 1]) {
-    A.add(
-      'plaster_cream',
-      BOX(A),
-      LL(
-        IDENT,
-        towerCx + s * (towerW / 2 - 0.3),
-        towerBase + towerH / 2,
-        zT + tT / 2 + 0.15,
-        0,
-        0.6,
-        towerH,
-        0.34
-      ),
-      { masks: [0.6, 0.5, 0.25] }
-    );
-  }
-  A.add(
-    'concrete',
-    BOX_SOFT(A),
-    LL(IDENT, towerCx, hT - 0.22, zT + 0.2, 0, towerW + 0.5, 0.3, tT + 0.66),
-    { masks: [0.8, 0.45, 0.2] }
-  );
-  gateAperture(A, rng, towerCx, towerBase + towerH * 0.52, zT, 1.45, 1.15, tT, { recess: 0.75 });
-  merlonRun(A, rng, xT0, xT1, zT, tT, hT, { key: 'plaster_cream' });
-  // a bent aerial on the tower: breaks the hard corner against the sky
-  A.add('metal_rust', BOX(A), LL(IDENT, xT1 - 0.5, hT + 1.9, zT, 0, 0.06, 3.4, 0.06, 0.04, 0.07), {
-    masks: [0.95, 0.5, 0],
-  });
-  // Rampart sandbags, the dish, ammunition and the checkpoint clutter below
-  // are authored props in level/placements/south-street.ts.
-
-  // The spandrel over the arch, built as a wall panel with a pointed hole so
-  // the arch has real depth and a reveal.
+  // The span over the opening, its rampart walkway and the arch stones under it.
   const spanH = bodyH - height;
-  A.add('plaster_sand', BOX(A), LL(IDENT, 0, height + spanH / 2, z, 0, span + 0.4, spanH, t), {
-    masks: [0.45, 0.6, 0.35],
-  });
-
-  // Arch voussoirs: individual stones around a pointed profile.
-  const seg = 15;
-  for (let i = 0; i <= seg; i++) {
-    const a = (i / seg) * Math.PI;
-    const r = span / 2;
-    const px = -Math.cos(a) * r;
-    const py = height - r + Math.sin(a) * r * 1.18;
-    if (py < height - r - 0.01) continue;
-    const ang = a - Math.PI / 2;
-    A.add('concrete', BOX(A), LL(IDENT, px, py, z, 0, 0.62, 0.42, t + 0.14, 0, -ang), {
-      masks: [0.7, 0.45, 0.25],
-    });
-  }
-  // spring-line blocks and the walls beside the opening
-  for (const sx of [-1, 1]) {
-    A.add(
+  box('plaster_sand', [0, height + spanH / 2, z], [span + 0.4, spanH, depth], [0.45, 0.6, 0.35]);
+  box('roof_screed', [0, bodyH + 0.11, front + 0.38], [span + 1.4, 0.22, 0.82], [0.55, 0.35, 0.15]);
+  const r = span / 2;
+  // Raised deck behind the parapet; the rampart sandbags stand on it.
+  box('concrete', [0, bodyH + 0.18, front - 1.675], [span + 1.2, 0.36, 1.85], [0.85, 0.4, 0.15]);
+  parapet('plaster_sand', -r - 0.6, r + 0.6, bodyH + 0.22, front, 1.2);
+  for (let i = 0; i <= 15; i++) {
+    const a = (i / 15) * Math.PI;
+    box(
       'concrete',
-      BOX(A),
-      LL(IDENT, sx * (span / 2 + 0.1), height - span / 2 - 0.2, z, 0, 0.6, 0.4, t + 0.2),
-      {
-        masks: [0.7, 0.5, 0.3],
-      }
+      [-Math.cos(a) * r, height - r + Math.sin(a) * r * 1.18, z],
+      [0.62, 0.42, depth + 0.14],
+      [0.7, 0.45, 0.25],
+      Math.PI / 2 - a
     );
   }
 
-  /**
-   * The rampart walkway over the arch. It projects 0.75 m toward the camera on
-   * corbels, which puts a hard 0.75 m band of shadow across the spandrel and the
-   * arch head — the value break that stops the middle of the terminator reading
-   * as one flat tone — and its own top surface is in full sun.
-   */
-  const wz = z + t / 2 + 0.38;
-  A.add('roof_screed', BOX(A), LL(IDENT, 0, bodyH + 0.11, wz, 0, span + 1.4, 0.22, 0.82), {
-    masks: [0.55, 0.35, 0.15],
-  });
-  for (let i = 0; i < 6; i++) {
-    const bx = -(span + 0.6) / 2 + (i / 5) * (span + 0.6);
-    A.add('concrete', BOX(A), LL(IDENT, bx, bodyH - 0.24, wz - 0.06, 0, 0.2, 0.46, 0.66), {
-      masks: [0.7, 0.6, 0.4],
-    });
-  }
-  // a low, irregular parapet along the walkway's outer edge, sandbags behind it
-  merlonRun(A, rng, -span / 2 - 0.6, span / 2 + 0.6, z + 0.76, t, bodyH + 0.22, {
-    depth: 0.34,
-    set: 0.02,
-  });
-
-  // Pebbles along the foot of the ground-level sandbag run, whose bags are in
-  // level/placements/south-street.ts (centre x, z and yaw).
-  const bags = { x: -1.9, z: z + 4.6, ry: 0.1 };
-  for (const lx of [-0.6, 0.6]) {
-    const sx = bags.x + Math.cos(bags.ry) * lx;
-    const sz = bags.z - Math.sin(bags.ry) * lx;
-    // Authored identity, not trig-derived coordinates: V8 and JavaScriptCore
-    // can differ by one ULP, which would otherwise hash to a different stream.
-    const skirt = keyedRng('bag-skirt', 'gate', lx);
-    scatterPebbles(A, skirt, sx, sz, 0.44, skirt.int(1, 3));
-  }
-  // spalled corners and a bullet-scarred face
-  rubbleMound(A, rng, -span / 2 - 1.0, 0, z + 1.4, 1.2, 16, { key: 'concrete' });
-  rubbleMound(A, rng, span / 2 + 1.4, 0, z - 1.6, 1.0, 12, { key: 'concrete' });
-  // Bullet scarring, clustered. Kept off the tower, whose face stands 0.9 m
-  // proud — a pock on the main plane there would float inside the masonry.
-  if (A.has('pock')) {
-    for (let b = 0; b < 12; b++) {
-      const cx = rng.range(xL0 + 0.5, xR1 - 0.5);
-      const cy = rng.range(0.6, 6.0);
-      if (Math.abs(cx) < span / 2 && cy < height) continue;
-      for (let j = 0; j < rng.int(3, 8); j++) {
-        const px = cx + rng.gauss() * 0.4;
-        const py = cy + rng.gauss() * 0.3;
-        if (Math.abs(px) < span / 2 && py < height) continue;
-        if (px < xL0 + 0.1 || px > xR1 - 0.1 || py < 0.2) continue;
-        if (py > (px < xL1 ? hL : hR) - 0.4) continue;
-        const s = rng.range(0.55, 1.4);
-        A.putS('pock', px, py, z + t / 2 + 0.0015, 0, s, s, rng.range(0.5, 1.2));
-        rng.float(); // Keep the seeded placement sequence after removing the grime draw.
-      }
-    }
-    // and a burst across the tower's own proud face
-    for (let b = 0; b < 4; b++) {
-      const cx = rng.range(xT0 + 0.4, xT1 - 0.4);
-      const cy = rng.range(0.8, hT - 1.0);
-      for (let j = 0; j < rng.int(3, 7); j++) {
-        const px = cx + rng.gauss() * 0.35;
-        const py = cy + rng.gauss() * 0.28;
-        if (px < xT0 + 0.1 || px > xT1 - 0.1 || py < 0.3) continue;
-        const s = rng.range(0.5, 1.3);
-        A.putS('pock', px, py, z + t / 2 + towerProud + 0.0015, 0, s, s, rng.range(0.5, 1.1));
-        rng.float(); // Keep the seeded placement sequence after removing the grime draw.
-      }
-    }
-  }
+  rubbleMound(A, rng, -r - 1, 0, z + 1.4, 1.2, 16, { key: 'concrete' });
+  rubbleMound(A, rng, r + 1.4, 0, z - 1.6, 1, 12, { key: 'concrete' });
 }
 
 /**

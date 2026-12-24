@@ -219,8 +219,8 @@ export class Assembler {
         this.surfaceOf(spec.key),
       sheetThickness: spec.sheetThickness ?? PALETTE[spec.key]?.sheetThickness ?? 0,
       /**
-       * Radius, in metres, of the swept dust fillet `put()` should drop under
-       * every instance of this prototype. Nothing in the frame currently
+       * Radius, in metres, of the swept dust fillet to drop under every grounded
+       * instance of this prototype. Nothing in the frame currently
        * touches anything: a crate meets the road on a razor-straight polygon
        * edge with no darkening, no piled grit and no transition, which is what
        * makes props read as decals pasted on. A low mound of the ground's own
@@ -251,18 +251,45 @@ export class Assembler {
   }
 
   /** Place with loose transform arguments — the common case. */
-  put(id: string, x: number, y: number, z: number, ry = 0, s = 1, rx = 0, rz = 0): this {
-    const p = this._protos.get(id);
-    trs(_m, x, y, z, ry, s, s, s, rx, rz);
-    this.place(id, _m);
-    // Ground it. The fillet is never tilted and never rotated with the prop:
-    // it is a pile of dust, not part of the object.
-    if (p && p.skirt > 0 && this._protos.has('dust_skirt')) {
-      const rr = p.skirt * s;
-      trs(_m, x, y + 0.004, z, (x * 2.7 + z * 1.9) % 6.283, rr, 1, rr);
-      this.place('dust_skirt', _m);
+  put(id: string, x: number, y: number, z: number, ry = 0, s = 1): this {
+    return this.putS(id, x, y, z, ry, s, s, s);
+  }
+
+  /** Pile dust around the base of every upright prop with a skirt, unless the prop stands on
+   * another one. A toppled prop's origin is off the ground, so it gets none. */
+  dust(): void {
+    const protos = [...this._protos.values()];
+    const solids = protos.flatMap(({ geo, visualOnly, matrices }): THREE.Box3[] => {
+      if (!geo || visualOnly) return [];
+      geo.computeBoundingBox();
+      return matrices.map((matrix): THREE.Box3 => geo.boundingBox!.clone().applyMatrix4(matrix));
+    });
+    const fillets = this._protos.get('dust_skirt')!.matrices;
+    const base = new THREE.Vector3();
+    const scale = new THREE.Vector3();
+    for (const { skirt, matrices } of protos) {
+      if (skirt === 0) continue;
+      for (const matrix of matrices) {
+        scale.setFromMatrixScale(matrix);
+        if (matrix.elements[5] < 0.9 * scale.y) continue;
+        const { x, y, z } = base.setFromMatrixPosition(matrix);
+        const stacked = solids.some(
+          ({ min, max }): boolean =>
+            min.y < y - 0.1 &&
+            Math.abs(max.y - y) < 0.2 &&
+            min.x < x &&
+            x < max.x &&
+            min.z < z &&
+            z < max.z
+        );
+        if (stacked) continue;
+        const r = skirt * scale.x;
+        // Placed matrices already carry the level transform.
+        fillets.push(
+          trs(new THREE.Matrix4(), x, y + 0.004, z, (x * 2.7 + z * 1.9) % 6.283, r, 1, r)
+        );
+      }
     }
-    return this;
   }
 
   putS(

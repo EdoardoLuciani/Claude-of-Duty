@@ -19,6 +19,8 @@ const SCATTER = { castShadow: false } as const;
 // Each draw distance adds draws per map cell, so clutter keeps to these two.
 const NEAR = 45;
 const MID = 75;
+// Merged small pieces; pebble-sized, so nothing collides with them.
+const DEBRIS = { ...CONCRETE, ...SCATTER, maxDist: MID, visualOnly: true } as const;
 
 /**
  * How each prop from tools/blender/world_props behaves in the level: impact surface, dust
@@ -39,7 +41,7 @@ const PROPS: Record<string, PropSpec> = {
   gas_bottle: { ...METAL, skirt: 0.18 },
   bucket: METAL,
   jerry_can: METAL,
-  sack: { surface: 'fabric', ballisticSurface: 'dirt', skirt: 0.2 },
+  sack: { surface: 'fabric', ballisticSurface: 'dirt' },
 
   // cover
   sandbag_a: SANDBAG,
@@ -58,7 +60,7 @@ const PROPS: Record<string, PropSpec> = {
   // furniture
   table: { ...WOOD, skirt: 0.57 },
   table_small: WOOD,
-  stall: { ...WOOD, skirt: 0.9 },
+  stall: WOOD,
   shelf: { ...WOOD, skirt: 0.42 },
   mattress: CLOTH,
   chair: WOOD,
@@ -103,7 +105,7 @@ const PROPS: Record<string, PropSpec> = {
   lamp_glass: { key: 'lamp_lens', castShadow: false },
   fan: METAL,
   conduit_box: { ...METAL, ...SCATTER, maxDist: NEAR },
-  sign_board: { ...METAL, skirt: 0.18 },
+  sign_board: METAL,
   sign_hang: METAL,
 
   // debris
@@ -113,6 +115,10 @@ const PROPS: Record<string, PropSpec> = {
   rock_a: { ...CONCRETE, ...SCATTER, maxDist: MID },
   rock_b: { ...CONCRETE, ...SCATTER, maxDist: MID },
   rubble_block: CONCRETE,
+  gravel_a: DEBRIS,
+  gravel_b: DEBRIS,
+  clutter_a: DEBRIS,
+  clutter_b: DEBRIS,
   slab_shard: { ...CONCRETE, ...SCATTER },
   rebar: METAL,
   plank_a: { ...WOOD, ...SCATTER, maxDist: MID },
@@ -121,7 +127,7 @@ const PROPS: Record<string, PropSpec> = {
   can: { ...METAL, ...SCATTER, maxDist: NEAR },
   bottle: { key: 'glass', ...SCATTER, maxDist: NEAR },
   glass_shards: { key: 'glass', ...SCATTER, maxDist: NEAR },
-  /** Contact fillet `put()` drops under props with a skirt; a pixel wide past its range. */
+  /** Contact fillet dropped under grounded props with a skirt; a pixel wide past its range. */
   dust_skirt: { key: 'dust_skirt', ...SCATTER, maxDist: NEAR, visualOnly: true },
   /** Impact scar; callers scale its 3.2 cm radius by 0.5-1.5. */
   pock: { key: 'concrete_dark', ...SCATTER, maxDist: MID, visualOnly: true },

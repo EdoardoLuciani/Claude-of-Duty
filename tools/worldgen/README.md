@@ -16,6 +16,7 @@ This directory is the world source. Dev, build and tests regenerate stale
 - `level/training*.ts`: Training Grounds geometry, targets, station and markings.
 - `level/placements/`: every free-standing prop, one `PlacementRow` per line. Geometry that hangs
   off a prop, such as a stall canopy or a lamp's light, reads its transform with `placed()`.
+  Dust under a prop comes from its `skirt` in `props.ts`.
 - `dressing.ts`, `buildings.ts`, `kit.ts`, `interiors.ts`, `ground.ts`.
 - `props.ts`: how each prop behaves. Its shape and finish come from the Blender recipe in
   [world_props](../blender/world_props/README.md); don't model props here. A changed recipe
