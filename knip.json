@@ -3,7 +3,7 @@
     "src/bootstrap.ts",
     "functions/**/*.ts",
     "tools/*.ts",
-    "tools/blender/*/{hand-reference,cook}.ts",
+    "tools/blender/*/{hand-reference,reference}.ts",
     "build/*.ts",
     "tests/smoke/*.ts",
     "tests/e2e/*.ts",

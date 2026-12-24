@@ -24,6 +24,8 @@ export const EXPLOSION_MIX = {
   gain: 0.8 * 10 ** (3 / 20),
   // Presentation references, not measured SPL. Blasts carry farther than small arms.
   reference: { grenade: 8, bomb: 16 },
+  // Metres within which a blast can deafen.
+  concussion: { grenade: 22, bomb: 28 },
 } as const;
 
 export function explosionDistanceGain(distance: number, kind: ExplosionKind): number {

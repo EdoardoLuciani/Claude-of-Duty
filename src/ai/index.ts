@@ -11,8 +11,8 @@ import type { EngineEventMap } from '../core/events.ts';
 import { clearGrenades, GRENADE_FUSE, type LiveGrenade, updateGrenades } from '../core/grenades.ts';
 import { isPlayerActor } from '../core/guards.ts';
 import { SPEED_OF_SOUND } from '../core/math.ts';
-import type { SoldierRecord } from '../core/model-metadata.ts';
 import type { Rng } from '../core/rng.ts';
+import { STRIKE_DUST } from '../core/strike-dust.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 import type { SkySystem } from '../sky/index.ts';
 import { isAliveTeammate } from './actor.ts';
@@ -25,14 +25,19 @@ import type { LadderDescriptor } from './ladder.ts';
 import { CoverMap, NAV_CANCELLED, NAV_PENDING, SurfaceNav } from './nav.ts';
 import { PATH_DEFERRED, type PathCompletion, type PathResult } from './path-result.ts';
 import { RIG } from './rig.ts';
-import { prepareSoldierSurfaces, resolveVariantName, VARIANTS } from './soldier.ts';
+import {
+  resolveVariantName,
+  soldierLevel,
+  type SoldierModel,
+  VARIANT_NAMES,
+  type VariantName,
+} from './soldier.ts';
 import { Squad } from './squad.ts';
-import { SoldierMaterialsNode } from './textures-tsl.ts';
 import { COMBAT, GRENADE, OPENING_WAVE_DELAY, SURVIVAL_WAVES } from './tuning.ts';
 
-export type AiVariant = Pick<SoldierRecord, 'geometry' | 'weapon' | 'variant'> & {
-  material: THREE.Material;
-};
+/** Farthest a body reaches from its hips, with an arm and the rifle stretched out (m). */
+const BODY_REACH = 1.5;
+
 export interface AiStats {
   agents: number;
   alive: number;
@@ -124,9 +129,8 @@ export class AiSystem {
   declare ctx: EngineContext;
   declare rng: Rng;
   root: THREE.Group = new THREE.Group();
-  declare materials: SoldierMaterialsNode;
   declare ground: GroundShadows;
-  _variants: Map<string, AiVariant> = new Map();
+  _variants: Map<VariantName, SoldierModel> = new Map();
   agents: AiActor[] = [];
   squads: Squad[] = [];
   grid: SurfaceNav | null = null;
@@ -198,6 +202,10 @@ export class AiSystem {
     velocity: new THREE.Vector3(),
   };
   _grenades: LiveGrenade[] = [];
+  /** Strike dust clouds that still block sight. */
+  _dust: { center: THREE.Vector3; radius: number; until: number }[] = [];
+  readonly _sight: THREE.Line3 = new THREE.Line3();
+  readonly _dustPoint: THREE.Vector3 = new THREE.Vector3();
   _grenadeArc: GrenadeArc = { dx: 0, dz: 0, dist: 0, vy: 0, vh: 0, tAir: 0, y: 0, valid: false };
   _grenadePoint: THREE.Vector3 = new THREE.Vector3();
   _grenadeStep: THREE.Vector3 = new THREE.Vector3();
@@ -213,14 +221,13 @@ export class AiSystem {
   _sweep: THREE.Sphere = new THREE.Sphere();
   _sun: THREE.Vector3 = new THREE.Vector3(0, 1, 0);
   _lodStats: { irrelevant: number } = { irrelevant: 0 };
-  declare _loadedVariants: Map<string, SoldierRecord>;
   declare _off: Array<() => void>;
   declare _planningAlive?: Set<number>;
   declare _sky: SkySystem | null;
   declare phys: PhysicsSystem;
 
   static readonly id = 'ai';
-  static readonly deps: SystemId[] = ['physics', 'world', 'models', 'weapons'];
+  static readonly deps: SystemId[] = ['physics', 'world', 'models', 'soldiers', 'weapons'];
 
   constructor() {
     void SurfaceNav.prefetch();
@@ -233,13 +240,7 @@ export class AiSystem {
     this.root.name = 'ai';
     ctx.scene.add(this.root);
 
-    const t0 = performance.now();
-    const matOpts = { anisotropy: ctx.config.q.anisotropy };
-    this.rng.fork(); // Reserve the offline texture stream; keep actor RNG unchanged.
-    this.materials = await SoldierMaterialsNode.fromCache({
-      base: 'models/proc',
-      anisotropy: matOpts.anisotropy,
-    });
+    this.rng.fork(); // Unused; dropping it would shift every seeded actor stream.
     // Contact occlusion under every actor. Without it the cast shadow alone
     // leaves them hovering: see grounding.js.
     this.ground = new GroundShadows(this.root, 16);
@@ -247,36 +248,17 @@ export class AiSystem {
     this.stats.pathsDeferred = 0;
 
     this._wireEvents(ctx);
-    console.info(
-      `[ai] materials ${(performance.now() - t0).toFixed(0)}ms ` +
-        `(${this.materials.bakeMs.toFixed(0)}ms texture bake)`
-    );
-
-    // Load cooked soldier records without consuming gameplay RNG.
-    this._loadedVariants = new Map();
-    const models = ctx.get('models');
-    const variantNames = Object.keys(VARIANTS);
-    const loaded = await Promise.all(
-      variantNames.map((name): Promise<SoldierRecord> => models.getSoldier(name))
-    );
-    for (let i = 0; i < variantNames.length; i++) {
-      const name = variantNames[i];
-      const rec = loaded[i];
-      this._loadedVariants.set(name, rec);
-      console.info(`[ai] model "${name}" ${rec.stats.triangles | 0} tris loaded from GLB`);
-    }
+    for (const [name, model] of ctx.get('soldiers').models) this._variants.set(name, await model);
 
     // Validate/import navigation and warm character shaders before control is
     // handed to the player. Missing or incompatible cooked data fails boot;
     // there is deliberately no first-frame bake or legacy-grid fallback.
     await this._buildNav();
     if (!ctx.config.deterministic) this._queueOpeningWave();
-    // Create variant materials in a stable order; prewarm builds their variants.
-    for (const name in VARIANTS) this.variant(name);
   }
 
-  /** Stage every variant on a temporary skinned mesh that borrows its actual
-   * geometry/groups/materials, casting and receiving shadows. No Agent is
+  /** Stage every variant and level of detail on temporary skinned meshes that borrow the
+   * actual geometry/materials, casting and receiving shadows. No Agent is
    * created: no actor IDs, physics, AI state or RNG advances. The shared warm
    * includes the flashlight shadow pass, covering skinned casters there too.
    */
@@ -285,18 +267,20 @@ export class AiSystem {
     const stage = new THREE.Group();
     const { skeleton, root } = RIG.createSkeleton();
     stage.add(root);
-    for (const name in VARIANTS) {
-      const def = this.variant(name);
-      const mesh = new THREE.SkinnedMesh(def.geometry, def.material);
-      mesh.castShadow = mesh.receiveShadow = true;
-      stage.add(mesh);
-      mesh.bind(skeleton);
+    for (const name of VARIANT_NAMES) {
+      const { levels, material } = this.variant(name);
+      for (const geometry of levels) {
+        const mesh = new THREE.SkinnedMesh(geometry, material);
+        mesh.castShadow = mesh.receiveShadow = true;
+        stage.add(mesh);
+        mesh.bind(skeleton);
+      }
     }
     this.ctx.scene.add(stage);
     render.patchMaterials(stage);
     return (): void => {
       stage.removeFromParent();
-      skeleton.dispose(); // borrowed model geometry/materials stay owned by models/AI
+      skeleton.dispose(); // the soldiers system owns the borrowed geometry and materials
     };
   }
 
@@ -356,6 +340,16 @@ export class AiSystem {
 
     on('explosion', (e): void => {
       const radius = e.radius;
+      if (e.kind === 'bomb') {
+        const { x, y, z } = e.position;
+        const now = ctx.time.elapsed;
+        this._dust = this._dust.filter((d): boolean => d.until > now);
+        this._dust.push({
+          center: new THREE.Vector3(x, y + radius * STRIKE_DUST.height, z),
+          radius: radius * STRIKE_DUST.radius,
+          until: now + STRIKE_DUST.seconds,
+        });
+      }
       for (const a of this.agents) {
         if (!a.alive) continue;
         const d = a.position.distanceTo(e.position) + 0.001;
@@ -435,32 +429,10 @@ export class AiSystem {
     return Math.hypot(px - dx * t, py - dy * t, pz - dz * t);
   }
 
-  variant(name: string): AiVariant {
-    let v = this._variants.get(name);
-    if (!v) {
-      const t0 = performance.now();
-      const rec = this._loadedVariants.get(name);
-      if (!rec) {
-        throw new Error(
-          `[ai] required soldier model "${name}" was not loaded; regenerate assets with: bun tools/export-models.ts`
-        );
-      }
-      // One native material ignores the GLB's authoring groups when drawing.
-      // Surface IDs retain all their finishes without another render-only mesh.
-      prepareSoldierSurfaces(rec.geometry);
-      v = {
-        geometry: rec.geometry,
-        material: this.materials.soldier(resolveVariantName(name), rec.slots),
-        weapon: rec.weapon,
-        variant: rec.variant,
-      };
-      console.info(
-        `[ai] variant "${name}" ${rec.stats.triangles | 0} tris / ${rec.stats.vertices} verts / ` +
-          `1 material in ${(performance.now() - t0).toFixed(0)}ms`
-      );
-      this._variants.set(name, v);
-    }
-    return v;
+  variant(name: string): SoldierModel {
+    const model = this._variants.get(resolveVariantName(name));
+    if (!model) throw new Error(`[ai] soldier "${name}" is not loaded`);
+    return model;
   }
 
   async _buildNav(): Promise<void> {
@@ -514,6 +486,22 @@ export class AiSystem {
     const h = phys.raycast(x, fromY, z, 0, -1, 0, 80, phys.MASK.WORLD);
     if (h.hit) return h.point.y;
     return this.ctx.peek('world')?.groundHeight(x, z) ?? 0;
+  }
+
+  /** Whether strike dust hides two points from each other, unless they are face to face. Cheaper
+   * than a ray, so sight checks ask it first. */
+  dustBlocks(from: THREE.Vector3, to: THREE.Vector3): boolean {
+    if (!this._dust.length || from.distanceToSquared(to) < COMBAT.closeAcquire ** 2) return false;
+    const now = this.ctx.time.elapsed;
+    this._sight.set(from, to);
+    for (const { center, radius, until } of this._dust)
+      if (
+        now < until &&
+        this._sight.closestPointToPoint(center, true, this._dustPoint).distanceToSquared(center) <
+          radius ** 2
+      )
+        return true;
+    return false;
   }
 
   /** Stance-aware mid-capsule sample (stand ~1.1 m, crouch ~0.7 m, prone ~0.43 m). */
@@ -598,7 +586,6 @@ export class AiSystem {
       );
     if (!ranked.length) return 0;
 
-    const variants = ['vanguard', 'irregular', 'breacher'];
     const squads = opts.squads ?? 2;
     const per = opts.perSquad ?? 3;
     const anchors = pickSquadAnchors(ranked, player, Math.min(squads, ranked.length));
@@ -625,7 +612,7 @@ export class AiSystem {
         if (!usable.length) continue;
         squad ??= this.createSquad();
         const a = this.spawn(
-          variants[(q * per + m) % variants.length],
+          VARIANT_NAMES[(q * per + m) % VARIANT_NAMES.length],
           p,
           anchor.yaw + this.rng.signed() * 0.7,
           {
@@ -755,8 +742,12 @@ export class AiSystem {
         chest.set(a.position.x, a.position.y + 1.25 * a.scale - crouchDrop, a.position.z);
         head.set(a.position.x, a.position.y + 1.62 * a.scale - crouchDrop, a.position.z);
         const visible =
-          (this._frustum.containsPoint(chest) && phys.lineOfSight(cam, chest)) ||
-          (this._frustum.containsPoint(head) && phys.lineOfSight(cam, head));
+          (this._frustum.containsPoint(chest) &&
+            !this.dustBlocks(cam, chest) &&
+            phys.lineOfSight(cam, chest)) ||
+          (this._frustum.containsPoint(head) &&
+            !this.dustBlocks(cam, head) &&
+            phys.lineOfSight(cam, head));
         if (visible) {
           if (now - a.lastSeen >= LOS_GRACE) {
             a.lastSeenX = a.position.x;
@@ -815,6 +806,7 @@ export class AiSystem {
     this._ladderQueue.clear();
     this.squads.length = 0;
     clearGrenades(this._grenades, this.phys);
+    this._dust.length = 0;
     this._wave = 0;
     this._waveTotal = 0;
     this._waveRemaining = 0;
@@ -1361,13 +1353,15 @@ export class AiSystem {
    * potential directional-shadow volume miss the camera frustum. Sweep the latter along
    * -keyDirection until below the level to cover ground/wall receivers and filter/camera slack.
    * Only animation/shadows are reduced (one-third rate, castShadow=false); simulation,
-   * hearing and damage remain active.
+   * hearing and damage remain active. The mesh follows the actor's height on screen, scope
+   * zoom included, and serves the shadow passes too.
    */
   _updateRelevance(ctx: EngineContext): void {
     const cam = ctx.camera;
     this._mvp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     this._frustum.setFromProjectionMatrix(this._mvp);
     const sun = this._sunDirection();
+    const pixels = (cam.projectionMatrix.elements[5] * ctx.canvas.height) / 2;
     let irrelevant = 0;
 
     for (let i = 0; i < this.agents.length; i++) {
@@ -1385,6 +1379,17 @@ export class AiSystem {
       a.lodIrrelevant = !visible;
       if (!visible) irrelevant++;
       a.mesh.castShadow = visible;
+      const { levels } = a.def;
+      // A body's ragdoll leaves the spot where the actor died, so its culling sphere follows too.
+      const at = a.alive ? a.position : this._v3.setFromMatrixPosition(a.bones[0].matrixWorld);
+      const distance = Math.max(0.1, cam.position.distanceTo(at));
+      if (!a.alive) {
+        const bounds = (a.mesh.boundingSphere ??= new THREE.Sphere());
+        a.mesh.worldToLocal(bounds.center.copy(at));
+        bounds.radius = BODY_REACH;
+      }
+      a.level = soldierLevel((a.height * pixels) / distance, a.level);
+      a.mesh.geometry = levels[a.level];
     }
     this._lodStats.irrelevant = irrelevant;
     this.stats.lodIrrelevant = irrelevant;
@@ -1404,9 +1409,7 @@ export class AiSystem {
     this.grid?.dispose();
     this.grid = null;
     this.cover = null;
-    for (const v of this._variants.values()) v.geometry.dispose();
     this._variants.clear();
-    this.materials?.dispose();
     this.root.parent?.remove(this.root);
   }
   /* oxlint-enable typescript/no-unnecessary-condition */

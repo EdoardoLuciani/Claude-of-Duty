@@ -1,46 +1,7 @@
-import type { BufferGeometry, Group } from 'three';
+import type { Group } from 'three';
 
 // Parsed optional metadata may be present as undefined; it is not a state patch.
 export type ModelVec3 = [number, number, number];
-export interface SoldierWeapon {
-  muzzle: ModelVec3;
-  foregrip: ModelVec3;
-  magBottom: ModelVec3;
-  ejection: ModelVec3;
-  stockTop: ModelVec3;
-}
-interface SoldierVariant {
-  camo: string;
-  clothTint: ModelVec3;
-  gearTint: ModelVec3;
-  plateTint: ModelVec3;
-  skinTint: ModelVec3;
-  helmet: boolean;
-  helmetCover?: boolean | undefined;
-  helmetTint?: ModelVec3 | undefined;
-  headWrap?: boolean | undefined;
-  goggles: boolean;
-  gogglesDown?: boolean | undefined;
-  shades?: boolean | undefined;
-  faceWrap: boolean;
-  maskHard?: boolean | undefined;
-  beard: boolean;
-  kneePads: boolean;
-  fullCarrier: boolean;
-  weapon: string;
-  bulk: number;
-  scale: number;
-}
-export interface SoldierMetadata {
-  name: string;
-  slots: string[];
-  weapon: SoldierWeapon;
-  stats: { vertices: number; triangles: number };
-  variant: SoldierVariant;
-}
-export interface SoldierRecord extends SoldierMetadata {
-  geometry: BufferGeometry;
-}
 export interface WorldBuilding {
   spec: {
     x: number;

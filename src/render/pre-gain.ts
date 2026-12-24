@@ -19,5 +19,5 @@ const DIMMED_PEAK = 4;
  * would expose its `peak` (scene units) past a fixed level, then scaled as a whole so its
  * own modulation survives. Night-adapted gain otherwise turns sunlight-legible LEDs into
  * huge glare. */
-export const autoDimmer = (peak: number): Node<'float'> =>
-  min(1, float(DIMMED_PEAK / peak).div(preGain));
+export const autoDimmer = (peak: number | Node<'float'>): Node<'float'> =>
+  min(1, float(DIMMED_PEAK).div(peak).div(preGain));

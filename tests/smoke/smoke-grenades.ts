@@ -21,9 +21,10 @@ import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import type { RigidBody } from '../../src/physics/rigidbody.ts';
 import { RadioSystem } from '../../src/radio/index.ts';
+import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { BASE_ATTACHMENTS } from '../../src/weapons/attachment-rules.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
-import { WorldSystem } from '../../src/world/index.ts';
+import type { WeaponLaser } from '../../src/weapons/laser.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import {
@@ -487,12 +488,17 @@ wp.radioSys.callStrike = (): boolean => {
   strikeCalls++;
   return true;
 };
+/** Stand in for the last frame's laser hit. */
+const launch = (action = 'fire'): void => {
+  wp._marked = true;
+  pressAction(action);
+};
 
 // ---- X equips the radio; the weapon key stows it for free -----------------
 pressX();
 assert.equal(wp.radioEquipped, true, 'X equips the radio');
-assert.equal(wp.carpetBombs, 0, 'player spawns with 0 carpet-bomb charges');
-wp.addCarpetBombs(1);
+assert.equal(wp.strikes, 0, 'player spawns with 0 strike charges');
+wp.addStrikes(1);
 assert(calls.includes('holdRadio'), 'viewmodel holds the radio');
 assert.equal(wp.tryFire(), false, 'tryFire is blocked while the radio is out');
 assert.equal(wp.reload(), false, 'reload is blocked while the radio is out');
@@ -537,15 +543,24 @@ wp._switchTo = null; // the harness has no holster clip to complete
 assert(!wp.owns('smg') && wp.setWeaponImmediate('smg'));
 pressX();
 pressAction('radioSend');
+assert(wp.markingTarget && strikeCalls === 0, 'the request turns the laser on, launching nothing');
+pressAction('ads');
+assert(wp.radioEquipped && !wp.markingTarget, 'aim cancels back to the request list');
+assert.equal(wp.strikes, 1, 'cancelling keeps the charge');
+pressAction('radioSend');
+pressAction('fire');
+assert(wp.markingTarget && strikeCalls === 0, 'no launch while the laser marks nothing');
+launch();
 assert.equal(wp.radioEquipped, false, 'calling a strike stows the radio');
-assert.equal(wp.carpetBombs, 0, 'the charge is spent');
+assert.equal(wp._triggerLatched, true, 'the launching press does not fire the returning weapon');
+assert.equal(wp.strikes, 0, 'the charge is spent');
 assert.equal(strikeCalls, 1, 'the strike system was invoked exactly once');
 
-// ---- out of charges: the carpet bomb is denied and spends nothing ---------
+// ---- out of charges: the strike is denied and spends nothing ---------
 pressX();
 pressAction('radioSend');
 assert.equal(wp.radioEquipped, true, 'a denied request keeps the radio out');
-assert.equal(wp.carpetBombs, 0, 'a denied request spends nothing');
+assert.equal(wp.strikes, 0, 'a denied request spends nothing');
 assert.equal(strikeCalls, 1, 'no strike without a charge');
 
 // ---- requests 2/3 are top-secret: denied ---------------------------------
@@ -556,35 +571,60 @@ pressAction('radioDown');
 pressAction('radioSend');
 assert.equal(wp.radioEquipped, true, 'request 3 keeps the radio out');
 assert.equal(strikeCalls, 1, 'top-secret requests never call a strike');
-assert.equal(wp.carpetBombs, 0, 'top-secret requests spend nothing');
+assert.equal(wp.strikes, 0, 'top-secret requests spend nothing');
 pressAction('radioUp');
 pressAction('radioUp');
 
 // ---- market purchases cap at 3 --------------------------------------------
-wp.addCarpetBombs(5);
-assert.equal(wp.carpetBombs, 3, 'market purchases cap at 3 charges');
+wp.addStrikes(5);
+assert.equal(wp.strikes, 3, 'market purchases cap at 3 charges');
 pressAction('radioSend');
-assert.equal(wp.carpetBombs, 2, 'a strike spends a purchased charge');
+launch('radioSend');
+assert.equal(wp.strikes, 2, 'a strike spends a purchased charge');
 assert.equal(strikeCalls, 2);
 // The strike stowed the radio; it is not out right now.
 assert.equal(wp.radioEquipped, false, 'the strike stowed the radio');
 
-// ---- a refused strike (one already airborne) keeps the charge ---------------
+// ---- a refused strike (no clear approach) keeps the charge ---------------
 wp.radioSys = new RadioSystem();
 wp.radioSys.callStrike = (): boolean => false;
 pressX();
 assert.equal(wp.radioEquipped, true, 'radio is out again');
 pressAction('radioSend');
-assert.equal(wp.carpetBombs, 2, 'a refused strike keeps the charge');
-assert.equal(wp.radioEquipped, true, 'the radio stays out for a retry');
+launch();
+assert.equal(wp.strikes, 2, 'a refused strike keeps the charge');
+assert.equal(wp.markingTarget, true, 'the laser stays on for a retry');
 assert.equal(strikeCalls, 2, 'no strike was attempted twice');
+
+// ---- marking an arm that reaches past a balcony strikes the balcony, not the street ----
+{
+  const soldier = { position: new THREE.Vector3(0, 4, -0.1) };
+  const point = new THREE.Vector3(0, 5.3, 0.4);
+  const { physics, viewmodel } = wp;
+  wp.physics = new PhysicsSystem();
+  wp.physics.groundHeight = (_x, z): number => (z < 0 ? 4 : 0);
+  wp.viewmodel = fixture<typeof viewmodel>({
+    radio: new THREE.Group(),
+    designator: new THREE.Object3D(),
+  });
+  wp['_updateDesignator'](
+    fixture<WeaponLaser>({
+      update: fixture<WeaponLaser['update']>((): object => ({ point, actor: soldier })),
+    }),
+    createTestContext({
+      providers: { render: fixture<RenderSystem>({ screenSize: new THREE.Vector2(16, 9) }) },
+    })
+  );
+  assert(wp._mark.y > 4 && wp._mark.z === soldier.position.z, "the mark is at the soldier's feet");
+  Object.assign(wp, { physics, viewmodel });
+}
 
 // ---- restart stows either accessory and never launches a pending throw -----
 wp.resetForNewGame();
 wp.owned = new Set(['rifle', 'pistol']);
 wp.activeId = 'rifle';
 assert(!wp.radioEquipped, 'reset stows the radio');
-assert.equal(wp.carpetBombs, 0, 'reset restores 0 carpet-bomb charges');
+assert.equal(wp.strikes, 0, 'reset restores 0 strike charges');
 
 pressG();
 input.firePressed = true;
@@ -606,109 +646,68 @@ step(0.05);
 assert.equal(events.length, 0, 'restart does not detonate the removed grenade');
 
 // ==========================================================================
-//  THE STRIKE (RadioSystem) — the bomber carpets the whole map
+//  THE STRIKE (RadioSystem) — one missile onto a fixed mark
 // ==========================================================================
-type StrikeEvent =
-  ExplosionEvent | { type: 'radio:strike'; payload: EngineEventMap['radio:strike'] };
-const strikeEvents: StrikeEvent[] = [];
-const world = new WorldSystem();
-world.bounds = new THREE.Box3(new THREE.Vector3(-85, -2, -85), new THREE.Vector3(87, 26, 87));
-// The real spawn shape: { position, yaw, tag }. The street forward encodes to yaw.
-world.spawnPoints = [
-  { position: new THREE.Vector3(), yaw: Math.atan2(-0.554, -0.832), tag: 'street' },
-];
+const blasts: EngineEventMap['explosion'][] = [];
+const announced: EngineEventMap['radio:strike'][] = [];
+/** Whether cover blocks an approach, by its direction out of the mark. */
+let blocked = (_up: THREE.Vector3): boolean => false;
 const radioPhysics = new PhysicsSystem();
-radioPhysics.groundHeight = (): number => 0;
-const radioCtx = createTestContext({ providers: { world, physics: radioPhysics, player } });
-radioCtx.events.on('explosion', (payload): void => {
-  strikeEvents.push({ type: 'explosion', payload });
-});
-radioCtx.events.on('radio:strike', (payload): void => {
-  strikeEvents.push({ type: 'radio:strike', payload });
-});
-const added = radioCtx.scene.children;
+radioPhysics.raycastAny = fixture<PhysicsSystem['raycastAny']>(
+  (_mark: THREE.Vector3, up: THREE.Vector3): boolean => blocked(up)
+);
+const missileMesh = new THREE.Mesh(new THREE.BoxGeometry());
+wp.createMissile = (): THREE.Mesh => missileMesh;
+const radioCtx = createTestContext({ providers: { weapons: wp, physics: radioPhysics, player } });
+radioCtx.events.on('explosion', (payload): number => blasts.push(payload));
+radioCtx.events.on('radio:strike', (payload): number => announced.push(payload));
 const radio = new RadioSystem();
-radio.ctx = radioCtx;
-radio._world = world;
-radio.active = [];
-radio._off = [];
+await radio.init(radioCtx);
+const mark = new THREE.Vector3(10, 0.1, -20);
+const caller = new THREE.Vector3(10, 1.7, 20);
+assert(!radio.airborne && !radio.missile.visible, 'nothing flies before a call');
 
-assert.equal(radio.callStrike(), true, 'a strike starts');
-assert.equal(radio.active.length, 1, 'one bomber in the air');
-assert.equal(radio.callStrike(), false, 'no second bomber while one is airborne');
-assert.equal(added.length, 2, 'the bomber and its bomb batch entered the scene');
-const bombBatch = radio.active[0].batch;
+assert.equal(radio.callStrike(mark, caller), true, 'a strike starts');
+assert(radio.airborne && radio.missile.visible && announced.length === 1);
+assert.equal(radio.callStrike(mark, caller), false, 'one missile at a time');
+const launchPoint = radio.missile.position.clone();
+assert(launchPoint.y > 100 && launchPoint.z > caller.z, 'it comes in high, from behind the caller');
+const nose = new THREE.Vector3(0, 0, 1).applyQuaternion(radio.missile.quaternion);
 assert(
-  strikeEvents.some((e): boolean => e.type === 'radio:strike'),
-  'a radio:strike event announces the strike'
+  nose.distanceTo(mark.clone().sub(launchPoint).normalize()) < 1e-6,
+  'the nose leads towards the mark'
 );
-// The bomber flies the street axis derived from the spawn yaw — the map's
-// north street (0.554, 0, 0.832), not the diagonal fallback.
-const flightDir = radio.active[0].dir;
-const firstStart = radio.active[0].start.clone();
-assert(
-  Math.abs(flightDir.x - 0.554) < 1e-3 && Math.abs(flightDir.z - 0.832) < 1e-3,
-  `the bomber flies the street axis from spawn yaw (got ${flightDir.x.toFixed(3)}, ${flightDir.z.toFixed(3)})`
-);
+radio.update(0);
+assert.deepEqual(radio.missile.position, launchPoint, 'a paused frame does not move it');
 
-// Between drops, the next (undrawn) line rides the plane for its motion history.
-radio.update(1 / 60);
-radio.update(1 / 60);
-const strike = radio.active[0];
-assert.equal(bombBatch.count, strike.bombs.length);
-const pose = new THREE.Matrix4();
-for (const bomb of strike.bombs) {
-  bombBatch.getMatrixAt(bombBatch.count + bomb.slot, pose);
-  assert.deepEqual(pose.elements.slice(12, 15), [
-    Math.fround(bomb.position.x),
-    Math.fround(strike.plane.position.y),
-    Math.fround(bomb.position.z),
-  ]);
+// Mark and forget: moving the caller's vectors after the call changes nothing.
+const aimed = mark.clone();
+mark.set(0, 0, 0);
+let flight = 0;
+while (radio.airborne && flight < 10) {
+  radio.update(1 / 60);
+  flight += 1 / 60;
 }
+assert(flight > 2 && flight < 4, `impact follows the call by a few seconds (${flight})`);
+assert.equal(blasts.length, 1, 'exactly one explosion');
+assert(blasts[0].position.distanceTo(aimed) < 1e-6, 'it lands on the mark');
+assert.equal(blasts[0].kind, 'bomb');
+assert.equal(blasts[0].source, player);
+assert(blasts[0].radius > GRENADE_RADIUS && blasts[0].damage > GRENADE_DAMAGE);
+assert(!radio.missile.visible, 'the missile is gone after impact');
 
-// Fly the whole run at 60 Hz until the strike clears.
-let guard = 0;
-while (radio.active.length && guard++ < 60 * 60) radio.update(1 / 60);
-assert(guard < 60 * 60, 'strike clears within 60 s of sim time');
-const strikeBooms = strikeEvents.filter((e): e is ExplosionEvent => e.type === 'explosion');
-assert(
-  strikeBooms.every((e): boolean => e.payload.kind === 'bomb'),
-  'all strike bombs select bomb audio'
-);
-assert(strikeBooms.length >= 40, `a carpet bomb drops a lot of bombs (got ${strikeBooms.length})`);
-assert.equal(bombBatch.count, bombBatch.instanceMatrix.count, 'the batch fits the whole strike');
-assert(
-  strikeBooms.every((e): boolean => e.payload.radius > GRENADE_RADIUS),
-  'bombs cover a wider area than grenades'
-);
-assert(
-  strikeBooms.every((e): boolean => e.payload.damage > GRENADE_DAMAGE),
-  'bombs deal more damage than grenades'
-);
-assert(
-  strikeBooms.every((e): boolean => e.payload.position.y > 0 && e.payload.position.y < 1),
-  'bomb blast origins sit above the ground collision surface'
-);
-// The blast line spans the whole town along the street axis (the map is a
-// rotated square; the town sits in a band along the street).
-const xs = strikeBooms.map((e): number => e.payload.position.x);
-const zs = strikeBooms.map((e): number => e.payload.position.z);
-assert(
-  Math.min(...xs) < -55 && Math.max(...xs) > 50,
-  `blasts cover the street extent in x (${Math.min(...xs).toFixed(0)}..${Math.max(...xs).toFixed(0)})`
-);
-assert(
-  Math.min(...zs) < -85 && Math.max(...zs) > 75,
-  `blasts cover the street extent in z (${Math.min(...zs).toFixed(0)}..${Math.max(...zs).toFixed(0)})`
-);
-assert.equal(radio.active.length, 0, 'the strike clears when the run is over');
-assert.equal(added.length, 0, 'the bomber and bombs leave the scene');
-
-// Translating the playable bounds must translate the flight line by the same amount.
-const offset = new THREE.Vector3(40, 0, -30);
-world.bounds.translate(offset);
-assert(radio.callStrike());
-assert(radio.active[0].start.distanceTo(firstStart.add(offset)) < 1e-8);
-radio.clearStrike();
+// Cover: a blocked line turns or steepens the approach; a full roof refuses the strike.
+blocked = (up): boolean => up.y < 0.9;
+assert(radio.callStrike(aimed, caller));
+assert(radio._approach.y >= 0.9, 'a steeper approach clears nearby walls');
+radioCtx.events.emit('game:restart', {});
+assert(!radio.airborne && !radio.missile.visible, 'restart removes the missile');
+radio.update(1);
+assert.equal(blasts.length, 1, 'a cleared missile never detonates');
+blocked = (): boolean => true;
+assert.equal(radio.callStrike(aimed, caller), false, 'no approach under solid cover');
+assert(!radio.airborne);
+radio.dispose();
+assert.equal(radio.missile.parent, null);
 
 console.log('Grenade + radio smoke checks passed');

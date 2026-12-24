@@ -61,25 +61,21 @@ for (const [name, recording] of Object.entries(reports.files)) {
 for (const [banks] of AUDIO_BANKS) {
   for (const [kind, urls] of fixtureEntries(banks)) {
     const reload = urls[0].includes('/reloads/');
-    const buffers =
-      kind === 'propeller'
-        ? bank.aircraftBuffers
-        : (reload ? fixtureEntries(bank.reloadBuffers) : fixtureEntries(bank.hitBuffers)).find(
-            ([key]): boolean => key === kind
-          )?.[1];
+    const buffers = (
+      reload ? fixtureEntries(bank.reloadBuffers) : fixtureEntries(bank.hitBuffers)
+    ).find(([key]): boolean => key === kind)?.[1];
     assert(buffers);
     assert.deepEqual(
       buffers.map((buffer): string => fixtureBuffer(buffer).name),
       urls.map(relative),
       kind
     );
-    if (kind !== 'propeller')
-      assert.equal(
-        (reload ? fixtureEntries(bank.reloadIndices) : fixtureEntries(bank.hitIndices)).find(
-          ([key]): boolean => key === kind
-        )?.[1],
-        -1
-      );
+    assert.equal(
+      (reload ? fixtureEntries(bank.reloadIndices) : fixtureEntries(bank.hitIndices)).find(
+        ([key]): boolean => key === kind
+      )?.[1],
+      -1
+    );
   }
 }
 for (const [kind, buffers] of fixtureEntries(bank.buffers)) {
@@ -90,13 +86,11 @@ for (const [kind, buffers] of fixtureEntries(bank.buffers)) {
     buffers.map((_, i): string => `${kind}-${i + 1}.opus`)
   );
 }
-assert.equal(bank.aircraftIndex, -1);
 assert.equal(fixtureBuffer(bank.heartbeatBuffer).name, 'heartbeat.opus');
 const retained = [
   ...Object.values(bank.buffers),
   ...Object.values(bank.hitBuffers),
   ...Object.values(bank.reloadBuffers),
-  bank.aircraftBuffers,
 ];
 bank.dispose();
 assert(

@@ -1,47 +1,40 @@
-# Procedural soldiers
+# Enemy soldiers
 
-`build.py` builds seeded soldiers from an empty scene; any uint32 seed works.
+Sculpted, draped and baked from code: no external meshes or textures.
 
-- **Vanguard:** covered helmet, goggles, fabric wrap, full carrier, carbine.
-- **Irregular:** headwrap, shades, chest rig, wood-furniture AK.
-- **Breacher:** bare helmet, parked goggles, hard half-mask, full carrier.
-
-`src/ai/rig.ts` and `soldier.ts` own the rig, variants and surfaces; `src/ai/textures.ts`
-owns material palettes. `reference.ts` serializes that calibration for the build.
-
-## Regenerate
+- **Vanguard:** covered helmet, goggles, shemagh, plate carrier, carbine.
+- **Irregular:** headwrap, shades, shemagh, chest rig, AK with wood furniture.
+- **Breacher:** bare helmet with parked goggles, half mask, heavy carrier with shoulder and
+  groin armour, carbine.
 
 ```sh
-bun tools/blender/soldiers/export.ts --output /tmp/soldier-review   # optional --seed, --blender
-bun tools/build-assets.ts   # after review: publish, stage and stamp canonical products
+bun tools/blender/soldiers/reference.ts .cache/blender/soldiers/vanguard
+blender -b --python-exit-code 1 --python tools/blender/soldiers/build.py -- vanguard
+bun build/models.ts vanguard
 ```
 
-`export.ts` builds every variant, then encodes meshes with Three's GLTFExporter, not Blender's
-exporter, to keep the canonical 25-bone order, float colors and tiny weights. It publishes
-`<name>.blend/.glb/.json` and writes `manifest.json` last. The manifest binds source, tool
-versions and product hashes. Missing, stale or corrupt products fail with a regeneration
-command; there is no fallback.
+The build also leaves the three atlas maps next to the GLB in `.cache/blender/soldiers/<name>/`.
 
-## Inspect the intermediate authoring payload
+## Recipe
 
-```sh
-E=/tmp/soldier-review
-bun tools/blender/soldiers/reference.ts "$E/reference.json"
-for V in vanguard irregular breacher; do
-  blender -b -t 2 --python-exit-code 1 --python tools/blender/soldiers/build.py -- \
-    --reference "$E/reference.json" --output "$E/$V-a" --variant "$V" --seed 1592594996
-  # Repeat into $V-b (same seed) and $V-c (seed 1592594997), then:
-  python tools/blender/soldiers/check.py "$E/reference.json" \
-    "$E/$V-a/$V.mesh.json" "$E/$V-b/$V.mesh.json" "$E/$V-c/$V.mesh.json"
-done
-```
+1. `rig.py`: the runtime bind pose, written by `reference.ts` from `src/ai/rig.ts`, the rifle's
+   frame in the hands, and skin weights. Soldiers are sculpted in this aiming pose.
+2. `forms.py`: signed-distance shapes on top of `player_arms/sculpt.py`.
+3. `cloth.py`: settles slack cloth over the body, giving `uniform.py` its folds.
+4. `surfaces.py`: prints, stitching, wear, dust, and the `Part` every module returns.
+5. `uniform.py`, `gear.py`, `hands.py`, `head.py`, `rifle.py`: the parts. `loadouts.py` picks
+   them and the palette per variant.
+6. `project.py`: traces each sculpt onto its reduced surface, one ray per texel.
+7. `build.py`: runs the parts in parallel, reduces, unwraps, packs one atlas, projects, skins
+   and exports the levels of detail.
 
-`check.py` validates attributes, disjoint surfaces, normalized skinning, rigid rifle
-geometry near sockets, bounds, triangle budget and repeatability. It is structural
-acceptance only.
+A part's `triangles` is its budget at the finest level. `hide` removes surface buried under
+other parts after the reduction. The build fails if a chart loses its texel density or a lighter
+level loses its shape.
 
-Coordinates are actor metres, Y-up, facing +Z; Blender basis is `C(x,y,z)=(x,-z,y)`. Joints
-keep runtime RIG order. The runtime actor owns overall scale; `bulk` and `wide` tune
-proportions around fixed bind anchors. UV0 is metres over the material tile size; linear
-vertex colors encode part dyes, multiplied at runtime by the variant tint and texture
-albedo.
+## Runtime contract
+
+- Actor metres, +X left, +Y up, +Z forward; the runtime owns overall scale.
+- Meshes `LOD0`, `LOD1`, … share one skin and material and are ordered finest first.
+- Bones carry the `RIG` names in any order. Empties `muzzle`, `foregrip`, `magBottom` and
+  `ejection` mark the rifle.

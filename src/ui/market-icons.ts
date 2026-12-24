@@ -194,13 +194,14 @@ function sniper(parent: HTMLElement): void {
   });
 }
 
-function carpet(parent: HTMLElement): void {
-  icon(parent, '0 0 28 20', (s): void => {
-    // Inverted chevrons over a fuselage — a strike, not another gun.
-    p(s, 'M14 1.2 26.4 8.2l-2.2 1.8L14 4.6 3.8 10 1.6 8.2z');
-    p(s, 'M14 6.4 24.6 12.4l-2.1 1.7L14 9.6 5.5 14.1 3.4 12.4z');
-    p(s, 'M14 11.4 22.4 16.4l-2 1.6-6.4-3.8-6.4 3.8-2-1.6z');
-    r(s, 12.6, 16.6, 2.8, 2.8);
+function strike(parent: HTMLElement): void {
+  icon(parent, '0 0 64 20', (s): void => {
+    // Domed nose left, canards, body, then long clipped wings.
+    p(s, 'M1.5 10C2.6 7.4 7 6.4 12 6.2H61.5V13.8H12C7 13.6 2.6 12.6 1.5 10z');
+    poly(s, '13,6.4 14.6,4 18,4 18,6.4');
+    poly(s, '13,13.6 14.6,16 18,16 18,13.6');
+    poly(s, '44,6.4 49.4,2.4 60.4,2.4 61.5,3.6 61.5,6.4');
+    poly(s, '44,13.6 49.4,17.6 60.4,17.6 61.5,16.4 61.5,13.6');
   });
 }
 
@@ -216,7 +217,7 @@ const DRAW = {
   shotgun,
   lmg,
   sniper,
-  carpet,
+  strike,
 };
 
 export function marketIcon(id: keyof typeof DRAW, parent: HTMLElement): void {

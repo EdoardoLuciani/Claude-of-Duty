@@ -15,7 +15,7 @@ import { makeHitRecord } from '../physics/math.ts';
 import { Animator } from './animator.ts';
 import { NAV_CANCELLED, NAV_PENDING } from './attachment-queries.ts';
 import { INFANTRY, vaultPoint } from './capabilities.ts';
-import type { AiSystem, AiVariant } from './index.ts';
+import type { AiSystem } from './index.ts';
 import { FRIENDLY_HOLD, GRENADE_CLOSE_SPEED, isBannedCover, LONG_RANGE } from './intent.ts';
 import { LADDER, LadderMotor, ladderPhase, ladderTraversalPoint } from './ladder.ts';
 import type { LadderCursor, LadderDescriptor } from './ladder.ts';
@@ -23,6 +23,7 @@ import type { BakedCoverPoint } from './nav-format.ts';
 import type { CoverMap, NavCache, NavLadderStep, NavRoute, SurfaceNav } from './nav.ts';
 import { createPathCompletion } from './path-result.ts';
 import { RIG } from './rig.ts';
+import type { SoldierModel } from './soldier.ts';
 import type { Squad } from './squad.ts';
 import { acquireSeconds, applySpread, COMBAT, TACTICS } from './tuning.ts';
 
@@ -162,7 +163,7 @@ export class Agent {
   declare deadTime: number | undefined;
   declare rng: Rng;
   declare variantName: string;
-  declare def: AiVariant;
+  declare def: SoldierModel;
   declare scale: number;
   declare bones: ReturnType<typeof RIG.createSkeleton>['bones'];
   declare mesh: THREE.SkinnedMesh;
@@ -324,6 +325,8 @@ export class Agent {
   _holdMove: boolean = false;
   /** set by AiSystem._updateRelevance: nothing this actor does reaches a pixel */
   lodIrrelevant: boolean = false;
+  /** Level of detail the mesh shows; see AiSystem._updateRelevance. */
+  level: number = 0;
   _animSkip: number = 0;
   _animAccum: number = 0;
   _v: THREE.Vector3 = new THREE.Vector3();
@@ -367,11 +370,11 @@ export class Agent {
     this.variantName = opts.variant ?? 'vanguard';
     const def = ai.variant(this.variantName);
     this.def = def;
-    this.scale = def.variant.scale;
+    this.scale = def.scale;
 
     const { bones, skeleton, root } = RIG.createSkeleton();
     this.bones = bones;
-    this.mesh = new THREE.SkinnedMesh(def.geometry, def.material);
+    this.mesh = new THREE.SkinnedMesh(def.levels[0], def.material);
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = true;
@@ -553,7 +556,9 @@ export class Agent {
       dist = to.length();
       const dot = (fx * to.x + fz * to.z) / Math.max(dist, 0.001);
       if (dist >= this.viewRange || (dot <= cone && dist >= COMBAT.closeAcquire)) continue;
-      visible = this.phys.lineOfSight(eye, player, this.phys.MASK.SIGHT);
+      visible =
+        !this.ai.dustBlocks(eye, player) &&
+        this.phys.lineOfSight(eye, player, this.phys.MASK.SIGHT);
       if (visible) {
         this.targetSample = sample;
         break;

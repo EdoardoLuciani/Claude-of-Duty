@@ -5,9 +5,10 @@
  */
 import assert from 'node:assert/strict';
 
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-
+import { SoldierSystem } from '../../src/ai/soldier.ts';
 import { ModelSystem } from '../../src/core/models.ts';
+import type { RenderSystem } from '../../src/render/index-webgpu.ts';
+import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
 const delay = (ms: number): Promise<void> =>
@@ -18,7 +19,7 @@ const delay = (ms: number): Promise<void> =>
 globalThis.fetch = Object.assign(
   async (url: Parameters<typeof fetch>[0]): Promise<Response> => {
     const href = typeof url === 'string' ? url : url instanceof URL ? url.href : url.url;
-    if (href.includes('soldiers/breacher.json')) {
+    if (href.includes('soldiers/breacher.glb')) {
       await delay(20);
       return new Response(null, { status: 503 });
     }
@@ -36,8 +37,10 @@ const onUnhandled = (reason: unknown): number => unhandled.push(reason);
 process.on('unhandledRejection', onUnhandled);
 
 const models = new ModelSystem();
-models.loader = fixture<GLTFLoader>({ load(): void {} });
 await models.init();
+const soldiers = new SoldierSystem();
+const renderer = fixture<RenderSystem['renderer']>({ hasFeature: (): boolean => false });
+soldiers.init(createTestContext({ providers: { render: fixture<RenderSystem>({ renderer }) } }));
 await delay(60);
 process.off('unhandledRejection', onUnhandled);
 
@@ -46,5 +49,5 @@ assert.equal(
   0,
   `unhandled rejection before consumer await: ${String(unhandled[0])}`
 );
-await assert.rejects((): ReturnType<ModelSystem['getSoldier']> => models.getSoldier('breacher'));
+await assert.rejects(async (): Promise<unknown> => soldiers.models.get('breacher'), /HTTP 503/);
 console.log('smoke-prefetch-reject: ok');

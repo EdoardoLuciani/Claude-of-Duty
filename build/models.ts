@@ -50,6 +50,15 @@ const attachment = (
   output: `public/models/attachments/${runtime}.runtime.glb`,
   flags,
 });
+const soldier = (
+  name: string
+): { directory: string; source: string; output: string; flags: string[] } => ({
+  directory: `.cache/blender/soldiers/${name}`,
+  source: `${name}.glb`,
+  output: `public/models/soldiers/${name}.glb`,
+  // ETC1S leaves visible blocks in the normals; the lowest UASTC quality does not.
+  flags: ['-tc', 'color,attrib', '-tq', 'color,attrib', '10', '-tq', 'normal', '1'],
+});
 export const MODEL_COOKS = {
   // tools/build-assets.ts cooks this in its arms step, before the pooled weapon builds.
   arms: {
@@ -59,6 +68,9 @@ export const MODEL_COOKS = {
     // Only the normal and relief maps need UASTC's precision.
     flags: ['-tc', 'color,attrib'],
   },
+  vanguard: soldier('vanguard'),
+  irregular: soldier('irregular'),
+  breacher: soldier('breacher'),
   intel_case: {
     directory: '.cache/blender/props/intel-case',
     source: 'intel-case.glb',
@@ -107,6 +119,12 @@ export const MODEL_COOKS = {
     source: 'm67.glb',
     output: 'public/models/weapons/m67.runtime.glb',
     flags: [],
+  },
+  agm114r: {
+    directory: '.cache/blender/weapons/agm114r',
+    source: 'agm114r.glb',
+    output: 'public/models/weapons/agm114r.runtime.glb',
+    flags: ['-tc', 'color,attrib'],
   },
   m590: {
     directory: '.cache/blender/weapons/m590',

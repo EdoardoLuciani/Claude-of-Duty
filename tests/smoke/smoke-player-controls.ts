@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 
+import * as THREE from 'three';
+
 /** Player consumers of canonical controls, exercised in fixed/update input phase order. */
 import type { EngineContext } from '../../src/core/context.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
@@ -280,6 +282,26 @@ for (const motion of ['sprint', 'jump']) {
     assert.equal(player.movement.jumped, false, 'update drains the jump event before heal');
     assert.equal(player.airborne, true, 'airborne guard still prevents final-frame healing');
   }
+}
+// A missile shakes the view far outside its damage radius, with its sound, and gives the aim back.
+{
+  const { player, ctx, frame } = fixture();
+  frame();
+  const { rig, movement } = player;
+  const aim = [movement.yaw, movement.pitch];
+  const position = new THREE.Vector3(40, 0, 0).add(ctx.camera.position);
+  player._onExplosion({ kind: 'bomb', position, radius: 20, damage: 500 });
+  for (let i = 0; i < 6; i++) frame();
+  assert.equal(rig.blast, 0, 'the shock is still travelling');
+  let peak = 0;
+  for (let i = 0; i < 300; i++) {
+    frame();
+    peak = Math.max(peak, Math.abs(rig.rotation.x - movement.pitch));
+  }
+  assert(peak > THREE.MathUtils.degToRad(0.5), `shake at 40 m: ${peak}`);
+  assert.equal(rig.blast, 0);
+  assert.deepEqual([movement.yaw, movement.pitch], aim, 'never moves the aim itself');
+  assert.equal(player.health.value, player.health.max, 'shock alone is harmless');
 }
 console.log(
   'ALL PASS: player F/T isolation and guards, input phases, stance union latch, sprint and slide momentum, and walking/sprint/jump healing'

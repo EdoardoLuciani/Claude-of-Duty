@@ -17,11 +17,17 @@ const SCREEN_W = 256;
 const SCREEN_H = 128;
 /** Sunlight-readable handheld backlight, 1000 cd/m² in scene units, as on current rugged radios and phones. */
 const LCD_WHITE = 1_000 / SCENE_LUX;
-/** LCD request rows: the carpet bomb, then locked requests. */
+/** LCD request rows: the missile strike, then locked requests. */
 export const RADIO_REQUESTS = 3;
 
-/** The LCD is the radio interface: controls, charges, request locks and a cursor. */
-function drawScreen(g: CanvasRenderingContext2D, count: number, cursor: number): void {
+/** The LCD is the radio interface: controls, charges, request locks and a cursor.
+ * While the laser marks a target it shows the controls for that instead. */
+function drawScreen(
+  g: CanvasRenderingContext2D,
+  count: number,
+  cursor: number,
+  marking: boolean
+): void {
   g.fillStyle = '#04100a';
   g.fillRect(0, 0, SCREEN_W, SCREEN_H);
   g.textBaseline = 'middle';
@@ -44,17 +50,20 @@ function drawScreen(g: CanvasRenderingContext2D, count: number, cursor: number):
   };
 
   g.font = '700 15px ui-monospace, monospace';
-  const select =
-    `${bindingLabel('radioUp')}${bindingLabel('radioDown')} ${bindingLabel('radioSend')} SEND`.toUpperCase();
-  const stow = `${bindingLabel('slot1')}/${bindingLabel('slot2')} STOW`;
+  const select = marking
+    ? `${bindingLabel('fire')} LAUNCH`
+    : `${bindingLabel('radioUp')}${bindingLabel('radioDown')} ${bindingLabel('radioSend')} SEND`.toUpperCase();
+  const stow = marking
+    ? `${bindingLabel('ads')} CANCEL`
+    : `${bindingLabel('slot1')}/${bindingLabel('slot2')} STOW`;
   row(4, 24, 'rgba(140,255,180,0.10)', select, stow, '#a8ffc4');
 
   const ready = count > 0;
   g.font = '700 18px ui-monospace, monospace';
   g.lineWidth = 2;
   for (let i = 0; i < RADIO_REQUESTS; i++) {
-    const name = i === 0 ? 'CARPET BOMB' : 'REQUEST';
-    const state = i > 0 ? 'LOCKED' : ready ? `x${count}` : 'EMPTY';
+    const name = i === 0 ? 'MISSILE' : 'REQUEST';
+    const state = i > 0 ? 'LOCKED' : marking ? 'LASER ON' : ready ? `x${count}` : 'EMPTY';
     const ink = i > 0 ? '#ffc27b' : ready ? '#5cff8f' : '#ff8a84';
     const y = 32 + i * 31;
     const on = i === cursor;
@@ -75,7 +84,7 @@ function drawScreen(g: CanvasRenderingContext2D, count: number, cursor: number):
 
 export async function loadRadio(renderer: Parameters<typeof loadGLTF>[0]): Promise<{
   scene: THREE.Group;
-  setScreen(count: number, cursor: number): void;
+  setScreen(count: number, cursor: number, marking: boolean): void;
   dispose(): void;
 }> {
   const { scene } = await loadGLTF(renderer, RADIO_URL);
@@ -127,16 +136,16 @@ export async function loadRadio(renderer: Parameters<typeof loadGLTF>[0]): Promi
     material.emissiveIntensity = LCD_WHITE;
     material.emissiveMap = live;
     material.emissiveNode = materialEmissive.mul(autoDimmer(LCD_WHITE));
-    let displayed = -1; // count * RADIO_REQUESTS + cursor
-    const setScreen = (count: number, cursor: number): void => {
+    let displayed = -1; // (count * RADIO_REQUESTS + cursor) * 2 + marking
+    const setScreen = (count: number, cursor: number, marking: boolean): void => {
       const next = Math.min(99, Math.max(0, count));
-      const key = next * RADIO_REQUESTS + cursor;
+      const key = (next * RADIO_REQUESTS + cursor) * 2 + Number(marking);
       if (key === displayed) return;
-      drawScreen(ctx, next, cursor);
+      drawScreen(ctx, next, cursor, marking);
       live.needsUpdate = true;
       displayed = key;
     };
-    setScreen(1, 0);
+    setScreen(1, 0, false);
     return { scene, setScreen, dispose };
   } catch (error) {
     dispose();

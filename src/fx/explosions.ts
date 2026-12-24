@@ -4,16 +4,40 @@ import { TAU } from '../core/math.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
-import { resetSpawn, setSpawnColorRamp, setSpawnPosition, setSpawnVelocity } from './particles.ts';
+import {
+  additiveIntensity,
+  resetSpawn,
+  setSpawnColorRamp,
+  setSpawnPosition,
+  setSpawnVelocity,
+} from './particles.ts';
 import { cone, discOn, V, V2 } from './util.ts';
 
-type ExplosionOptions = { radius?: number; up?: Vec3Like; position?: Vec3Like } & (
-  { x: number; y: number; z: number } | { position: Vec3Like }
-);
+type ExplosionOptions = {
+  kind?: 'grenade' | 'bomb';
+  radius?: number;
+  up?: Vec3Like;
+  position?: Vec3Like;
+} & ({ x: number; y: number; z: number } | { position: Vec3Like });
 type ExplosionFx = Pick<
   FxSystem,
-  'rng' | 'pScale' | 'emitAdd' | 'emitLit' | 'hazeRing' | 'addSmokeColumn' | 'lights' | 'scorch'
+  | 'rng'
+  | 'pScale'
+  | 'render'
+  | 'emitAdd'
+  | 'emitLit'
+  | 'hazeRing'
+  | 'addSmokeColumn'
+  | 'lights'
+  | 'scorch'
 >;
+
+/** Fireball, cd/m²: bright enough to read against sunlit walls. */
+const FIREBALL_LUMINANCE = 60_000;
+/** Authored peak of the fireball recipe, in particle intensity units. */
+const FIREBALL_PEAK = 17;
+/** Pre-exposed cap on that boost, so it fades out as the camera adapts to the dark. */
+const FIREBALL_DISPLAY_LIMIT = 6;
 
 /**
  * Explosions.
@@ -37,6 +61,13 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): boolean {
   const px = p.x;
   const py = p.y;
   const pz = p.z;
+  const heavy = o.kind === 'bomb';
+  // The additive recipe is authored for the dark; daylight needs the fire's real luminance.
+  const fire = Math.max(
+    1,
+    additiveIntensity(FIREBALL_LUMINANCE, FIREBALL_DISPLAY_LIMIT, fx.render?.cameraGain) /
+      FIREBALL_PEAK
+  );
 
   // ---- core flash ---------------------------------------------------------
   let s = resetSpawn();
@@ -48,7 +79,7 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): boolean {
   s.life = 0.085;
   s.drag = 5;
   setSpawnColorRamp(s, 1, 0.95, 0.85, 1, 0.42, 0.1);
-  s.i0 = 85;
+  s.i0 = 85 * fire;
   s.i1 = 0;
   s.alphaCurve = 0.5;
   s.soft = 0.5;
@@ -77,12 +108,13 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): boolean {
     s.r0 = 1;
     s.g0 = rng.range(0.7, 0.92);
     s.b0 = rng.range(0.4, 0.62);
-    s.i0 = rng.range(7, 17);
+    s.i0 = rng.range(7, FIREBALL_PEAK) * fire;
     s.r1 = 1;
     s.g1 = 0.22;
     s.b1 = 0.04;
     s.i1 = 0.3;
-    s.alphaCurve = 0.55;
+    // Let the dark smoke take over before the cooling flame turns pink on a bright sky.
+    s.alphaCurve = fire > 1 ? 1.6 : 0.55;
     s.soft = 0.6;
     s.turb = R * 0.05;
     s.turbFreq = 2.4;
@@ -91,7 +123,7 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): boolean {
   }
 
   // dark hot smoke boiling off the fireball immediately
-  const nBoil = Math.round(9 * q) + 4;
+  const nBoil = Math.round((heavy ? 26 : 9) * q) + 4;
   for (let i = 0; i < nBoil; i++) {
     cone(V, rng, up.x, up.y, up.z, 1.4, 0.7);
     const sp = rng.range(1.2, 4) * (R / 4);
@@ -202,7 +234,7 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): boolean {
     s.drag = 1.1;
     s.gravity = -13;
     setSpawnColorRamp(s, 1, 0.6, 0.22, 1, 0.18, 0.03);
-    s.i0 = rng.range(8, 20);
+    s.i0 = rng.range(8, 20) * fire;
     s.i1 = 0.2;
     s.flags = 1;
     s.alphaCurve = 0.6;

@@ -50,6 +50,10 @@ import { SCENE_LUX } from '../sky/atmosphere.ts';
 const STRIDE = 32;
 /** Additive recipe amplitude in cd/m² per unit of linear RGB. */
 export const ADDITIVE_LUMINANCE_UNIT = 2.5;
+/** Recipe amplitude for `luminance` cd/m², capped at `limit` scene units after the camera's gain
+ * so a dark-adapted view does not white out. */
+export const additiveIntensity = (luminance: number, limit: number, cameraGain = 1): number =>
+  Math.min(luminance, (limit * SCENE_LUX) / cameraGain) / ADDITIVE_LUMINANCE_UNIT;
 /** Sprites fade in over this fraction of their life. */
 const PARTICLE_FADE_IN = 0.045;
 /** This flag starts a sprite just past its fade-in, so a single-frame flame shows on its

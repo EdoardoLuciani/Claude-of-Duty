@@ -1,575 +1,376 @@
-"""Parametric native soldier authoring. Native editable components -> actor-space mesh payload.
+"""Author one enemy soldier: sculpt every part, reduce, unwrap, bake one atlas and export with LODs.
 
-Blender owns geometry; reference.ts owns rig/registry/material tile calibration.
-The JSON is temporary Three.js GLTFExporter input, NOT a Blender glTF export.
-"""
-import argparse
-import json
-import math
-from pathlib import Path
-import random
-import struct
+Run: bun tools/blender/soldiers/reference.ts && blender -b --python tools/blender/soldiers/build.py -- vanguard
+Original geometry and textures; no external assets or add-ons. Actor metres, Y-up, facing +Z."""
+import multiprocessing
 import sys
+import time
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
 
-import bpy
 import bmesh
+import bpy
+import numpy as np
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
-# Actor Y-up -> Blender Z-up. Bone local axes are NOT basis-conjugated.
-C = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent)]
+from common import active
+from forms import compact
+from loadouts import LOOKS, parts as loadout
+from player_arms.sculpt import Nearest
+from project import project, soften, spread
+from rifle import sockets
+from rig import NAMES, OUT, RIG
+from texture_maps import finish_image, map_textures
+from uniform import body_field, clothed_form
+
+ATLAS_SIZE = 2048
+# Triangle share of each level of detail; the runtime picks one by projected size.
+LODS = (1., .34, .11)
+
+name = sys.argv[sys.argv.index('--') + 1]
+look = LOOKS[name]
+began = time.time()
 
 
-def f32(value):
-    return struct.unpack('<f', struct.pack('<f', value))[0]
+def report(stage):
+    print(f'[soldier] {name}: {stage} at {time.time() - began:.0f}s', flush=True)
 
 
-def source_matrix(values):
-    return Matrix([values[i::4] for i in range(4)])
+# ---- sculpt ------------------------------------------------------------------
+JOBS = loadout(name, body_field(look['bulk']), clothed_form(look['bulk']))
 
 
-def armature(reference):
-    data = bpy.data.armatures.new('Runtime bind rig')
-    obj = bpy.data.objects.new('Soldier', data)
-    bpy.context.collection.objects.link(obj)
-    bpy.context.view_layer.objects.active = obj
-    obj.select_set(True)
-    bpy.ops.object.mode_set(mode='EDIT')
-    rig = reference['rig']
-    for i, name in enumerate(rig['names']):
-        bone = data.edit_bones.new(name)
-        bone.length = rig['length'][i]
-        bone.matrix = C.to_4x4() @ source_matrix(rig['worldMatrices'][i])
-        if rig['parent'][i] >= 0:
-            bone.parent = data.edit_bones[rig['names'][rig['parent'][i]]]
-    bpy.ops.object.mode_set(mode='OBJECT')
-    obj.show_in_front = True
-    data.display_type = 'STICK'
-    for i, name in enumerate(rig['names']):
-        expected = C.to_4x4() @ source_matrix(rig['worldMatrices'][i])
-        actual = data.bones[name].matrix_local
-        assert max(abs(actual[r][c] - expected[r][c]) for r in range(4) for c in range(4)) < 2e-6
-        assert (data.bones[name].tail_local - C @ Vector(rig['tail'][i])).length < 2e-6
+def sculpt(index):
+    made = JOBS[index]()
+    return made if isinstance(made, list) else [made]
+
+
+# The `-t` budget: build-assets.ts runs several builds at once.
+workers = min(8, bpy.context.scene.render.threads)
+# Unlike a Pool, an executor fails instead of hanging when a worker is killed, e.g. out of memory.
+fork = multiprocessing.get_context('fork')
+with ProcessPoolExecutor(workers, fork) as pool:
+    parts = [part for made in pool.map(sculpt, range(len(JOBS))) for part in made]
+report(f'{len(parts)} sculpts, {sum(len(p.high.v) for p in parts) / 1e6:.1f}M vertices')
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+scene.unit_settings.system = 'METRIC'
+
+
+def to_blender(v):
+    return np.stack([v[:, 0], -v[:, 2], v[:, 1]], 1).astype(np.float32)
+
+
+def to_actor(v):
+    return np.stack([v[:, 0], v[:, 2], -v[:, 1]], 1).astype(np.float32)
+
+
+def add_mesh(label, v, f):
+    data = bpy.data.meshes.new(label)
+    data.vertices.add(len(v))
+    data.vertices.foreach_set('co', to_blender(v).ravel())
+    data.loops.add(f.size)
+    data.loops.foreach_set('vertex_index', f.ravel().astype(np.int32))
+    data.polygons.add(len(f))
+    data.polygons.foreach_set('loop_start', np.arange(0, f.size, f.shape[1], dtype=np.int32))
+    data.update(calc_edges=True)
+    data.shade_smooth()
+    obj = bpy.data.objects.new(label, data)
+    scene.collection.objects.link(obj)
     return obj
 
 
-class Recipe:
-    def __init__(self, reference, seed, rig):
-        self.ref = reference
-        self.rng = random.Random(seed)
-        self.rig = rig
-        self.parts = []
-        self.bp = dict(zip(reference['rig']['names'], map(Vector, reference['rig']['bindPos'])))
-        # Preview only. Runtime material maps/variant shader remain authoritative.
-        preview = {'cloth': (.22, .18, .11), 'gear': (.16, .13, .09),
-                   'plate': (.14, .12, .087), 'boot': (.047, .042, .035),
-                   'rubber': (.035, .037, .038), 'polymer': (.046, .049, .052),
-                   'steel': (.052, .055, .059), 'skin': (.30, .19, .14),
-                   'glass': (.035, .047, .057)}
-        self.materials = {}
-        for slot in reference['slots']:
-            material = bpy.data.materials.new(slot)
-            material.diffuse_color = (*preview[slot], 1)
-            material.use_nodes = True
-            shader = material.node_tree.nodes.get('Principled BSDF')
-            shader.inputs['Base Color'].default_value = material.diffuse_color
-            shader.inputs['Roughness'].default_value = .22 if slot == 'glass' else .72
-            self.materials[slot] = material
-
-    def finish(self, obj, name, slot, bones, tint=1, bevel=0, smooth=False):
-        obj.name = name
-        # BMesh-backed primitive operators can enumerate faces in pointer order.
-        # Rebuild the same native topology in coordinate order before shading.
-        original = obj.data
-        order = sorted(range(len(original.vertices)), key=lambda i: tuple(original.vertices[i].co))
-        remap = {old: new for new, old in enumerate(order)}
-        faces = []
-        for polygon in original.polygons:
-            face = [remap[i] for i in polygon.vertices]
-            faces.append(min(tuple(face[j:]+face[:j]) for j in range(len(face))))
-        data = bpy.data.meshes.new(name)
-        data.from_pydata([original.vertices[i].co.copy() for i in order], [], sorted(faces))
-        data.update()
-        obj.data = data
-        bpy.data.meshes.remove(original)
-        obj.data.materials.append(self.materials[slot])
-        obj['surface'] = slot
-        # Part dye multipliers are independent of the runtime variant multipliers.
-        tint = (tint,) * 3 if isinstance(tint, (float, int)) else tint
-        variation = self.rng.uniform(.96, 1.0)
-        obj['linear_tint'] = [v * variation for v in tint]
-        for face in obj.data.polygons:
-            face.use_smooth = smooth
-        bpy.context.view_layer.update()
-        if isinstance(bones, str):
-            bones = [bones]
-        groups = [obj.vertex_groups.new(name=b) for b in bones]
-        for vertex in obj.data.vertices:
-            point = C.transposed() @ (obj.matrix_world @ vertex.co)
-            if len(bones) == 1:
-                weights = [1.0]
-            else:
-                # Local candidate chains only: never heat-weight close hands/torso.
-                distances = []
-                for b in bones:
-                    i = self.ref['rig']['names'].index(b)
-                    a = self.bp[b]
-                    d = Vector(self.ref['rig']['tail'][i]) - a
-                    t = max(0, min(1, (point - a).dot(d) / d.length_squared))
-                    distances.append((point - a - d * t).length)
-                weights = [1 / (.025 + d) ** 4 for d in distances]
-                total = sum(weights)
-                weights = [w / total for w in weights]
-            for group, weight in zip(groups, weights):
-                group.add([vertex.index], weight, 'REPLACE')
-        # Metres/tile, without multiplying variant colour or UV scales again.
-        uv = obj.data.uv_layers.active or obj.data.uv_layers.new(name='PhysicalUV')
-        tile = self.ref['materials'][slot]['tile']
-        for face in obj.data.polygons:
-            n = obj.matrix_world.to_3x3().inverted().transposed() @ face.normal
-            axis = max(range(3), key=lambda i: abs(n[i]))
-            axes = ((1, 2), (0, 2), (0, 1))[axis]
-            for loop in face.loop_indices:
-                p = obj.matrix_world @ obj.data.vertices[obj.data.loops[loop].vertex_index].co
-                uv.data[loop].uv = (p[axes[0]] / tile, p[axes[1]] / tile)
-        if bevel:
-            mod = obj.modifiers.new('Sewn / machined edge radius', 'BEVEL')
-            mod.width = bevel
-            mod.segments = 2 if bevel >= .009 else 1
-            mod.harden_normals = True
-            mod = obj.modifiers.new('Corner normals', 'WEIGHTED_NORMAL')
-            mod.keep_sharp = True
-        mod = obj.modifiers.new('Preview skin', 'ARMATURE')
-        mod.object = self.rig
-        obj.parent = self.rig
-        self.parts.append(obj)
-        return obj
-
-    def box(self, name, p, size, slot, bones, tint=1, radius=.004, frame=None):
-        bpy.ops.mesh.primitive_cube_add(size=1)
-        obj = bpy.context.object
-        obj.scale = size
-        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-        transform = Matrix.Translation(Vector(p))
-        if frame is not None:
-            transform = frame @ transform
-        obj.matrix_world = C.to_4x4() @ transform
-        return self.finish(obj, name, slot, bones, tint, radius)
-
-    def ellipsoid(self, name, p, radii, slot, bones, tint=1, segments=20, rings=12):
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=segments, ring_count=rings, radius=1)
-        obj = bpy.context.object
-        obj.scale = radii
-        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-        obj.matrix_world = C.to_4x4() @ Matrix.Translation(Vector(p))
-        return self.finish(obj, name, slot, bones, tint, smooth=True)
-
-    def rod(self, name, a, b, radius, slot, bones, tint=1, frame=None):
-        a, b = Vector(a), Vector(b)
-        if frame is not None:
-            a, b = frame @ a, frame @ b
-        bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=radius, depth=(b-a).length)
-        obj = bpy.context.object
-        obj.location = C @ ((a+b)/2)
-        obj.rotation_mode = 'QUATERNION'
-        obj.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(C @ (b-a).normalized())
-        return self.finish(obj, name, slot, bones, tint, bevel=radius*.12, smooth=True)
-
-    def garment(self, name, sections, slot, bones, tint=1, segments=20, folds=.0015, jointed=False):
-        """Small sewn cross-section surface; Blender supplies normals/triangulation.
-
-        Sections are actor-space (centre, horizontal radius, depth radius).
-        This is shared only by jacket and jointed cloth, not a geometry engine.
-        """
-        verts, faces = [], []
-        phase = self.rng.random() * math.tau
-        for j, (centre, rx, rz) in enumerate(sections):
-            x_axis, z_axis = Vector((1, 0, 0)), Vector((0, 0, 1))
-            if jointed:
-                tangent = (Vector(sections[min(j+1, len(sections)-1)][0]) -
-                           Vector(sections[max(0, j-1)][0])).normalized()
-                x_axis = Vector((0, 0, 1)).cross(tangent).normalized()
-                z_axis = tangent.cross(x_axis).normalized()
-            for i in range(segments):
-                a = math.tau * i / segments
-                crease = folds * math.sin(j * 2.7 + a * 3 + phase)
-                verts.append(C @ (Vector(centre) + x_axis*((rx+crease)*math.cos(a)) +
-                                  z_axis*((rz+crease)*math.sin(a))))
-        for j in range(len(sections)-1):
-            for i in range(segments):
-                a = j*segments+i
-                b = j*segments+(i+1)%segments
-                faces.append((a, a+segments, b+segments, b))
-        for ring, reverse in ((0, False), (len(sections)-1, True)):
-            centre = len(verts)
-            verts.append(C @ Vector(sections[ring][0]))
-            for i in range(segments):
-                face = (centre, ring*segments+i, ring*segments+(i+1)%segments)
-                faces.append(tuple(reversed(face)) if reverse else face)
-        # Closed sewn surfaces can run up or down a limb. Orient once by volume;
-        # explicit cap fans also avoid ambiguous n-gon tessellation between runs.
-        volume = sum(verts[f[0]].dot(verts[f[k]].cross(verts[f[k+1]]))
-                     for f in faces for k in range(1, len(f)-1))
-        if volume < 0:
-            faces = [(f[0], *reversed(f[1:])) for f in faces]
-        mesh = bpy.data.meshes.new(name)
-        mesh.from_pydata(verts, [], faces)
-        mesh.update()
-        obj = bpy.data.objects.new(name, mesh)
-        bpy.context.collection.objects.link(obj)
-        return self.finish(obj, name, slot, bones, tint, smooth=True)
-
-    def limb(self, name, chain, radii):
-        points = [self.bp[b] for b in chain]
-        sections = []
-        for k in range(2):
-            for j in range(7):
-                t = j/6
-                if k == 1 and j == 0:
-                    continue
-                centre = points[k].lerp(points[k+1], t)
-                radius = radii[k]*(1-t) + radii[k+1]*t
-                sections.append((centre, radius, radius*.91))
-        return self.garment(name, sections, 'cloth', chain, segments=18, folds=.0022, jointed=True)
+def positions(obj):
+    co = np.empty(len(obj.data.vertices) * 3, np.float32)
+    obj.data.vertices.foreach_get('co', co)
+    return to_actor(co.reshape(-1, 3))
 
 
-def wardrobe(r, variant):
-    bulk = variant['bulk']
-    r.garment('Jacket | shaped hem, waist, shoulders, collar', [(c, x*bulk, z*bulk) for c, x, z in [
-        ((0, .87, -.006), .146, .103), ((0, .96, -.01), .153, .106),
-        ((0, 1.06, -.012), .145, .10), ((0, 1.18, 0), .164, .113),
-        ((0, 1.31, .004), .187, .12), ((0, 1.405, 0), .193, .11),
-        ((0, 1.45, -.006), .145, .09), ((0, 1.49, -.008), .065, .062)]],
-        'cloth', ['Hips', 'Spine', 'Spine1', 'Spine2'])
-    r.ellipsoid('Trouser seat', (0, .89, -.01), (.143*bulk, .105, .10*bulk), 'cloth', ['Hips', 'UpLegR', 'UpLegL'])
-    for side, suffix in [(-1, 'R'), (1, 'L')]:
-        sh, elbow, hand = [r.bp[b+suffix] for b in ('UpperArm', 'Forearm', 'Hand')]
-        hip, knee, ankle = [r.bp[b+suffix] for b in ('UpLeg', 'Leg', 'Foot')]
-        r.ellipsoid('Deltoid '+suffix, sh, (.066*bulk, .079, .067*bulk), 'cloth', ['UpperArm'+suffix, 'Clavicle'+suffix])
-        r.limb('Jointed sleeve '+suffix, ['UpperArm'+suffix, 'Forearm'+suffix, 'Hand'+suffix], [.060*bulk, .051*bulk, .037])
-        r.ellipsoid('Elbow reinforcement '+suffix, elbow+Vector((0, 0, -.018)), (.05, .057, .044), 'gear', ['UpperArm'+suffix, 'Forearm'+suffix], .55)
-        r.limb('Jointed trousers '+suffix, ['UpLeg'+suffix, 'Leg'+suffix, 'Foot'+suffix], [.088*bulk, .068*bulk, .055])
-        r.box('Cargo pocket '+suffix, (hip.x+side*.064, .77, .035), (.072, .13, .058), 'cloth', 'UpLeg'+suffix, .94, .012)
-        r.box('Cargo flap '+suffix, (hip.x+side*.065, .825, .067), (.075, .026, .014), 'cloth', 'UpLeg'+suffix, .88)
-        if variant['kneePads']:
-            r.ellipsoid('Knee pad backing '+suffix, knee+Vector((0, 0, .047)), (.068, .087, .029), 'gear', ['UpLeg'+suffix, 'Leg'+suffix], .55)
-            r.box('Knee pad shell '+suffix, knee+Vector((0, 0, .071)), (.095, .105, .023), 'polymer', 'Leg'+suffix, .72, .013)
-        r.box('Boot sole '+suffix, (ankle.x, .021, .033), (.122, .042, .244), 'rubber', ['Foot'+suffix, 'Toe'+suffix], .8, .014)
-        r.box('Boot toe '+suffix, (ankle.x, .068, .075), (.114, .079, .148), 'boot', ['Foot'+suffix, 'Toe'+suffix], (.27, .25, .23), .023)
-        r.box('Boot ankle '+suffix, (ankle.x, .136, -.027), (.102, .19, .108), 'boot', ['Leg'+suffix, 'Foot'+suffix], (.27, .25, .23), .019)
-        for j in range(5):
-            y = .085+j*.022
-            r.rod('Boot lace '+suffix, (ankle.x-.035, y, .034), (ankle.x+.035, y+.012, .036), .002, 'boot', 'Foot'+suffix, .21)
-        # Palms and individually articulated-looking curled fingers, not mittens.
-        r.ellipsoid('Glove palm '+suffix, hand, (.035, .043, .042), 'boot', ['Hand'+suffix, 'Forearm'+suffix], (.38, .372, .363))
-        for j in range(4):
-            p = hand+Vector(((j-1.5)*.014, -.026, .026))
-            q = p+Vector((0, -.025, .018))
-            r.rod('Glove finger '+suffix, p, q, .008, 'boot', 'Hand'+suffix, .38)
-            r.rod('Curled fingertip '+suffix, q, q+Vector((0, .008, -.022)), .0075, 'boot', 'Hand'+suffix, .36)
-        r.ellipsoid('Glove thumb '+suffix, hand+Vector((side*.031, .007, .021)), (.014, .027, .023), 'boot', 'Hand'+suffix, .38)
-    def kit_box(name, p, size, *args, **kwargs):
-        return r.box(name, (p[0]*bulk, p[1], p[2]*bulk),
-                     (size[0]*bulk, size[1], size[2]*bulk), *args, **kwargs)
-    if variant['fullCarrier']:
-        for z in (.125, -.115):
-            kit_box('Ballistic carrier', (0, 1.265, z), (.282, .286, .054), 'plate', ['Spine1', 'Spine2'], .72, .028)
-        for side in (-1, 1):
-            kit_box('Carrier side panel', (side*.153, 1.22, 0), (.035, .16, .21), 'gear', ['Spine', 'Spine1'], .70, .009)
-            kit_box('Shoulder yoke', (side*.092, 1.423, 0), (.046, .037, .26), 'gear', 'Spine2', .70, .008)
-        for row in range(4):
-            for col in range(5):
-                kit_box('MOLLE stitched webbing', ((col-2)*.049, 1.17+row*.043, .157), (.041, .012, .009), 'gear', ['Spine1', 'Spine2'], .70, .002)
+def triangles_of(obj):
+    f = np.empty(len(obj.data.loops), np.int32)
+    obj.data.loops.foreach_get('vertex_index', f)
+    return f.reshape(-1, 3)
+
+
+# ---- runtime geometry --------------------------------------------------------
+def decimate(obj, target):
+    active(obj)
+    triangulate = obj.modifiers.new('Triangles', 'TRIANGULATE')
+    bpy.ops.object.modifier_apply(modifier=triangulate.name)
+    modifier = obj.modifiers.new('Reduce', 'DECIMATE')
+    modifier.ratio, modifier.use_collapse_triangulate = min(1, target / len(obj.data.polygons)), True
+    bpy.ops.object.modifier_apply(modifier=modifier.name)
+
+
+def join(objects, label):
+    active(objects[0])
+    for obj in objects:
+        obj.select_set(True)
+    bpy.ops.object.join()
+    objects[0].name = objects[0].data.name = label
+    return objects[0]
+
+
+def coarser(full, share, label):
+    """A lighter copy. Pieces shrink one by one, so one that resists cannot use up the triangles of the rest."""
+    level = full.copy()
+    level.data = full.data.copy()
+    scene.collection.objects.link(level)
+    # Thin shells pinch into edges of three or more faces, which cannot collapse.
+    bm = bmesh.new()
+    bm.from_mesh(level.data)
+    bmesh.ops.split_edges(bm, edges=[edge for edge in bm.edges if len(edge.link_faces) > 2])
+    for vertex in [vertex for vertex in bm.verts if not vertex.is_manifold]:
+        bmesh.utils.vert_separate(vertex, [edge for edge in vertex.link_edges if edge.is_boundary])
+    bm.to_mesh(level.data)
+    bm.free()
+    active(level)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.separate(type='LOOSE')
+    bpy.ops.object.mode_set(mode='OBJECT')
+    pieces = list(bpy.context.selected_objects)
+    for piece in pieces:
+        decimate(piece, share * len(piece.data.polygons))
+    level = join(pieces, label)
+    area, kept = (sum(face.area for face in obj.data.polygons) for obj in (full, level))
+    assert kept > .9 * area, f'{share} of the triangles keeps only {kept / area:.0%} of the surface'
+    return level
+
+
+def reduce(part):
+    """Fewer triangles where the sculpt is flat, then without the surface buried under other parts."""
+    source = part.source
+    # Average out thread and weave relief so it cannot attract triangles.
+    obj = add_mesh(part.name, source.smooth(source.v, 1, .5), source.f)
+    # Buried surface is cut only afterwards: ragged cut edges would absorb the whole budget.
+    shown = 1 if part.hidden is None else 1 - part.hidden[source.f].all(1).mean()
+    decimate(obj, part.triangles / max(shown, .3))
+    p, t = positions(obj), triangles_of(obj)
+    bpy.data.objects.remove(obj, do_unlink=True)
+    size = np.linalg.norm(np.ptp(source.v, 0))
+    nearest = Nearest(source.v).query(p, max(size, .02))[1]
+    if part.hidden is not None:
+        p, t, used = compact(p, t[~part.hidden[nearest][t].all(1)])
+        nearest = nearest[used]
+    return add_mesh(part.name, p, t), p, t, part.weights[nearest], None if part.region is None else part.region[nearest]
+
+
+def regions(p, t, region):
+    """UV region per face: the part's own cut, or the six directions it faces; both smoothed."""
+    n = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+    area = np.linalg.norm(n, axis=1)
+    if region is None:
+        n = n / np.maximum(area, 1e-12)[:, None]
+        votes = np.maximum(np.concatenate([n, -n], 1), 0)
     else:
-        kit_box('Thin chest rig front panel', (0, 1.265, .125), (.25, .20, .018), 'plate', ['Spine1', 'Spine2'], .72, .008)
-        for side in (-1, 1):
-            r.rod('Chest rig shoulder strap', (side*.09*bulk, 1.41, -.09*bulk), (side*.10*bulk, 1.20, .139*bulk), .012, 'gear', ['Spine1', 'Spine2'], .70)
-        kit_box('Chest rig back strap', (0, 1.19, -.12), (.28, .027, .018), 'gear', 'Spine1', .56)
-    pouch_z = .181 if variant['fullCarrier'] else .166
-    for i in range(3 if variant['fullCarrier'] else 2):
-        x, y = (i-(1 if variant['fullCarrier'] else .5))*.078, 1.224+r.rng.uniform(-.006, .006)
-        kit_box('Loaded magazine pouch', (x, y, pouch_z), (.066, .114, .066), 'gear', 'Spine1', .76 if i == 1 else .84, .009)
-        kit_box('Pouch flap', (x, y+.048, pouch_z+.030), (.065, .027, .018), 'gear', 'Spine1', .76, .004)
-        kit_box('Pouch pull tab', (x, y+.015, pouch_z+.041), (.015, .04, .008), 'gear', 'Spine1', .56, .002)
-    kit_box('Exposed spare magazine', (0 if variant['fullCarrier'] else .039, 1.32, pouch_z), (.032, .082, .042), 'polymer', 'Spine1', .9)
-    kit_box('Radio pouch', (.113, 1.34, .135), (.06, .108, .057), 'gear', 'Spine2', .76, .008)
-    r.rod('Radio antenna', (.118, 1.38, .129), (.118, 1.50, .11), .003, 'polymer', 'Spine2')
-    kit_box('Admin pouch', (-.08, 1.362, .16), (.104, .057, .035), 'gear', 'Spine2', .76, .007)
-    r.garment('Equipment belt', [((0, .969, 0), .161*bulk, .115*bulk), ((0, 1.005, 0), .161*bulk, .115*bulk)], 'gear', ['Hips', 'Spine'], (.62, .61, .57), folds=0)
-    kit_box('Belt buckle', (0, .987, .12), (.043, .034, .014), 'polymer', 'Hips', .8)
-    kit_box('IFAK hip pouch', (-.17, .96, -.016), (.085, .13, .10), 'gear', 'Hips', .72, .012)
-    r.rod('Diagonal sling', (-.13, 1.43, .13), (.10, 1.08, .146), .012, 'gear', ['Spine1', 'Spine2'], .70)
+        labels = np.unique(region)
+        votes = (region[t][:, :, None] == labels).sum(1).astype(float)
+    a, b = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]).T
+    key = np.minimum(a, b).astype(np.int64) * len(p) + np.maximum(a, b)
+    order = np.argsort(key, kind='stable')
+    same = np.flatnonzero(key[order][1:] == key[order][:-1])
+    left, right = order[same] % len(t), order[same + 1] % len(t)
+    for _ in range(5):
+        hard = np.eye(votes.shape[1])[votes.argmax(1)]
+        total = .6 * hard + (.35 * votes if region is None else 0)
+        np.add.at(total, left, hard[right] * .45)
+        np.add.at(total, right, hard[left] * .45)
+        votes = total
+    return votes.argmax(1), left, right
 
 
-def headgear(r, variant):
-    wide = variant.get('wide', 1)
-    # One head-width control fits anatomy and all worn layers together, not the rig.
-    def ellipsoid(name, p, radii, *args, **kwargs):
-        return r.ellipsoid(name, (p[0]*wide, p[1], p[2]),
-                           (radii[0]*wide, radii[1], radii[2]), *args, **kwargs)
-    def box(name, p, size, *args, **kwargs):
-        return r.box(name, (p[0]*wide, p[1], p[2]),
-                     (size[0]*wide, size[1], size[2]), *args, **kwargs)
-    def garment(name, sections, *args, **kwargs):
-        return r.garment(name, [((c[0]*wide, c[1], c[2]), x*wide, z) for c, x, z in sections], *args, **kwargs)
-    def rod(name, a, b, *args, **kwargs):
-        return r.rod(name, (a[0]*wide, a[1], a[2]), (b[0]*wide, b[1], b[2]), *args, **kwargs)
-    ellipsoid('Neck', (0, 1.502, -.006), (.052, .076, .052), 'skin', ['Neck', 'Head'])
-    ellipsoid('Face and cranium', (0, 1.657, .005), (.083, .117, .085), 'skin', 'Head')
-    ellipsoid('Jaw', (0, 1.591, .031), (.066, .045, .062), 'skin', 'Head')
-    ellipsoid('Nose bridge', (0, 1.655, .086), (.016, .034, .026), 'skin', 'Head')
-    for side in (-1, 1):
-        ellipsoid('Ear', (side*.083, 1.653, -.002), (.017, .033, .022), 'skin', 'Head')
-        if not (variant.get('gogglesDown') or variant.get('shades')):
-            ellipsoid('Eye', (side*.033, 1.665, .079), (.018, .009, .01), 'skin', 'Head', .95, segments=12, rings=8)
-            ellipsoid('Iris', (side*.033, 1.665, .088), (.006, .006, .003), 'polymer', 'Head', .6, segments=12, rings=8)
-            rod('Brow', (side*.017, 1.682, .081), (side*.052, 1.683, .075), .004, 'boot', 'Head', .10)
-        if variant.get('beard'):
-            ellipsoid('Visible sideburn', (side*.072, 1.632, .033), (.012, .033, .023), 'boot', 'Head', (.10, .078, .055), segments=12, rings=8)
-    if variant.get('beard'):
-        ellipsoid('Chin beard edge', (0, 1.554, .054), (.054, .017, .038), 'boot', 'Head', (.10, .078, .055), segments=16, rings=8)
-    if variant.get('faceWrap') or variant.get('maskHard'):
-        garment('Neck gaiter | connected to collar', [((0, 1.475, -.006), .069, .069),
-                ((0, 1.52, .002), .064, .064), ((0, 1.57, .018), .076, .071)],
-                'gear', ['Neck', 'Head'], (.56, .54, .50))
-        if variant.get('maskHard'):
-            box('Hard ballistic half mask', (0, 1.601, .071), (.15, .067, .077), 'polymer', 'Head', (.73, .75, .78), .018)
-            box('Mask nose bridge', (0, 1.637, .091), (.035, .03, .035), 'polymer', 'Head', (.73, .75, .78), .008)
-            for side in (-1, 1):
-                for j in range(3):
-                    box('Mask vent', (side*(.029+j*.014), 1.599, .111), (.005, .023, .003), 'rubber', 'Head', .7, .001)
-        else:
-            garment('Fabric face wrap', [((0, 1.55, .022), .077, .067),
-                    ((0, 1.58, .033), .085, .076), ((0, 1.61, .032), .083, .078),
-                    ((0, 1.631, .023), .077, .077)], 'gear', 'Head', (.56, .54, .50), folds=.0025)
-            for j in range(3):
-                rod('Wrap folded hem', (-.065, 1.57+j*.018, .09), (.065, 1.574+j*.018, .096), .003, 'gear', 'Head', .48)
-    if variant['helmet']:
-        # Native sphere with lower hemisphere removed leaves an actual open shell.
-        shell = ellipsoid('Covered helmet' if variant.get('helmetCover') else 'Bare ballistic shell',
-                          (0, 1.724, -.005), (.112, .10, .116),
-                          'cloth' if variant.get('helmetCover') else 'plate', 'Head', variant.get('helmetTint', (1, 1, 1)))
-        bm = bmesh.new()
-        bm.from_mesh(shell.data)
-        bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.y < -.025], context='VERTS')
-        bm.to_mesh(shell.data)
-        bm.free()
-        solid = shell.modifiers.new('Helmet shell thickness', 'SOLIDIFY')
-        solid.thickness = .004
-        for side in (-1, 1):
-            box('Helmet accessory rail', (side*.109, 1.705, -.025), (.015, .027, .105), 'polymer', 'Head', .8)
-            rod('Helmet chin strap', (side*.091, 1.696, -.008), (side*.054, 1.555, .038), .007, 'gear', 'Head', .56)
-        box('Night vision shroud', (0, 1.754, .103), (.037, .04, .012), 'polymer', 'Head')
-    if variant.get('headWrap'):
-        garment('Cloth headwrap crown', [((0, 1.69, -.008), .098, .101),
-                ((-.008, 1.73, -.008), .102, .103), ((-.016, 1.77, -.012), .078, .078),
-                ((-.024, 1.795, -.018), .036, .04), ((-.026, 1.802, -.018), .005, .006)],
-                'cloth', 'Head', (.82, .80, .76), folds=.004)
-        ellipsoid('Scarf tied knot', (.076, 1.695, -.055), (.021, .019, .027),
-                  'cloth', 'Head', (.82, .80, .76), segments=16, rings=10)
-        garment('Rolled headwrap band', [((0, 1.686, -.008), .101, .103),
-                ((0, 1.70, -.008), .105, .107), ((0, 1.716, -.008), .102, .103)],
-                'cloth', 'Head', (.82, .80, .76), folds=.002)
-        garment('Draped scarf tail', [((.018, 1.70, -.09), .044, .025),
-                ((.028, 1.61, -.11), .042, .021), ((.045, 1.52, -.12), .032, .018)],
-                'cloth', ['Head', 'Neck'], (.82, .80, .76), folds=.003)
-    if variant['goggles']:
-        down = variant.get('gogglesDown', False)
-        y, z = (1.675, .087) if down else (1.756, .117)
-        garment('Goggle retention band', [((0, y-.012, -.003), .096 if down else .113, .098),
-                ((0, y+.012, -.003), .096 if down else .113, .098)], 'gear', 'Head', .56, folds=0)
-        for side in (-1, 1):
-            ellipsoid('Oval goggle frame', (side*.044, y, z), (.045, .029, .021), 'polymer', 'Head', .85, segments=16, rings=10)
-            ellipsoid('Goggle lens', (side*.044, y, z+.018), (.036, .020, .007), 'glass', 'Head', 1, segments=16, rings=10)
-        box('Goggle bridge', (0, y+.005, z+.016), (.018, .018, .014), 'polymer', 'Head')
-    if variant.get('shades'):
-        box('Shooting glasses browline', (0, 1.672, .088), (.15, .009, .016), 'polymer', 'Head', .7, .003)
-        for side in (-1, 1):
-            box('Dark shooting lens', (side*.036, 1.659, .091), (.068, .028, .012), 'glass', 'Head', 1, .009)
-            rod('Shooting glasses temple', (side*.074, 1.668, .084), (side*.085, 1.665, -.026), .004, 'polymer', 'Head')
+def unwrap(obj, label, left, right):
+    mesh = obj.data
+    v = triangles_of(obj)
+    split = label[left] != label[right]
+    seams = set()
+    for i, j in zip(left[split], right[split]):
+        shared = set(v[i].tolist()) & set(v[j].tolist())
+        seams.add(tuple(sorted(shared)))
+    for edge in mesh.edges:
+        edge.use_seam = edge.key in seams
+    mesh.uv_layers.new(name='Atlas')
+    active(obj)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.unwrap(method='ANGLE_BASED', margin=.001)
+    bpy.ops.object.mode_set(mode='OBJECT')
 
 
-def rifle(r, style):
-    long = style == 'ak'
-    rig = r.ref['rig']
-    z = Vector(rig['boreDir']).normalized()
-    x = Vector((0, 1, 0)).cross(z).normalized()
-    y = z.cross(x).normalized()
-    frame = Matrix(((x.x, y.x, z.x, rig['gripR'][0]),
-                    (x.y, y.y, z.y, rig['gripR'][1]),
-                    (x.z, y.z, z.z, rig['gripR'][2]), (0, 0, 0, 1)))
-    bore, muzzle_z = .095, .512 if long else .447
-    furniture = (.92, .40, .14)  # wood-tone laminate; no new runtime surface
-    def box(name, p, dims, slot='polymer', radius=.002, tint=1):
-        return r.box(style+' | '+name, p, dims, slot, 'HandR', tint, radius, frame)
-    def rod(name, a, b, radius, slot='steel'):
-        return r.rod(style+' | '+name, a, b, radius, slot, 'HandR', frame=frame)
-    box('lower receiver', (0, .06, .005), (.039, .06, .128))
-    box('upper receiver', (0, .109, .005), (.037, .042, .13), 'steel')
-    rod('pistol grip', (0, .047, -.026), (0, -.054, -.055), .019, 'polymer')
-    # Same frame and dimensions drive visible handguard, support grip and metadata.
-    support = frame.inverted() @ Vector(rig['gripL'])
-    guard_end = max(.26, support.z+.045)
-    box('wood handguard' if long else 'vented handguard', (0, bore, (.074+guard_end)/2),
-        (.052, .062, guard_end-.074), 'plate' if long else 'polymer', tint=furniture if long else 1)
-    for side in (-1, 1):
-        for j in range(7):
-            box('handguard vent', (side*.027, .095, .095+j*.023), (.003, .014, .014), 'rubber', .001)
-    rod('barrel', (0, bore, guard_end), (0, bore, muzzle_z-.025), .009)
-    rod('flash hider', (0, bore, muzzle_z-.03), (0, bore, muzzle_z), .014)
-    box('muzzle bore', (0, bore, muzzle_z+.0005), (.012, .012, .001), 'rubber', .001)
-    if long:
-        box('fixed wood stock', (0, .061, -.167), (.046, .085, .164), 'plate', .009, furniture)
-        rod('gas piston tube', (0, .123, .072), (0, .123, .35), .009)
-        box('rear leaf sight', (0, .139, .018), (.018, .019, .033), 'steel')
-        box('front sight tower', (0, .125, .408), (.018, .066, .016), 'steel')
-        rod('charging lever', (-.017, .112, -.025), (-.045, .112, -.016), .005)
-    else:
-        rod('buffer tube', (0, bore, -.065), (0, bore, -.218), .015)
-        box('collapsible stock', (0, .065, -.183), (.046, .092, .114))
-        for j in range(14):
-            box('rail tooth', (0, .133, -.05+j*.021), (.029, .007, .009), 'steel', .001)
-    box('rubber butt pad', (0, .065, -.245), (.049, .11, .012), 'rubber', .004)
-    if long:
-        # Fixed-width overlapping sections describe the AK's forward-curving magazine.
-        points = [Vector((0, .025-t*.21, .004+t*t*.075)) for t in [j/6 for j in range(7)]]
-        for a, b in zip(points, points[1:]):
-            rod('curved magazine section', a, b, .023, 'steel')
-        mag_bottom = points[-1]
-    else:
-        mag_bottom = Vector((0, -.155, .033))
-        rod('magazine body', (0, .025, .004), mag_bottom, .021, 'polymer')
-    box('magazine floor plate', mag_bottom, (.041 if long else .035, .012, .051))
-    for j in range(5):
-        t = (j+1)/6
-        box('magazine rib', (0, .025-t*(.21 if long else .18), .004+t*t*(.075 if long else .029)),
-            (.049 if long else .045, .008, .045), 'steel' if long else 'polymer')
-    # Open trigger guard as three separate bars, with visible trigger inside.
-    for a, b in [((0, .04, -.054), (0, .008, -.054)),
-                 ((0, .008, -.054), (0, .008, -.005)),
-                 ((0, .008, -.005), (0, .034, -.005))]:
-        rod('trigger guard', a, b, .004, 'polymer')
-    rod('trigger', (0, .04, -.031), (0, .019, -.025), .003)
-    ejection = (-.022, .107, .012)
-    box('ejection port', ejection, (.004, .019, .044), 'rubber', .001)
-    box('charging handle', (0, .128, -.071), (.054, .008, .012), 'steel')
-    if not long:
-        box('optic riser', (0, .153, .018), (.028, .026, .047), 'steel')
-        rod('red dot housing', (0, .183, -.021), (0, .183, .061), .024)
-        rod('front optic glass', (0, .183, .062), (0, .183, .064), .019, 'glass')
-        rod('rear optic glass', (0, .183, -.024), (0, .183, -.022), .019, 'glass')
-        box('front sight', (0, .121, .33), (.012, .044, .014), 'steel')
-    local = {'muzzle': (0, bore, muzzle_z), 'foregrip': tuple(support),
-             'magBottom': tuple(mag_bottom), 'ejection': ejection,
-             'stockTop': (0, bore, -.218)}
-    return {name: [f32(v) for v in frame @ Vector(p)] for name, p in local.items()}
+def uv_of(mesh):
+    uv = np.empty(len(mesh.loops) * 2, np.float32)
+    mesh.uv_layers['Atlas'].data.foreach_get('uv', uv)
+    return uv.reshape(-1, 2)
 
 
-def packed_mesh(recipe):
-    mesh = {key: [] for key in ('position', 'normal', 'uv', 'color', 'skinIndex', 'skinWeight', 'index', 'groups')}
-    depsgraph = bpy.context.evaluated_depsgraph_get()
-    names = recipe.ref['rig']['names']
-    for slot_index, slot in enumerate(recipe.ref['slots']):
-        start = len(mesh['index'])
-        for obj in recipe.parts:
-            if obj['surface'] != slot:
-                continue
-            evaluated = obj.evaluated_get(depsgraph)
-            data = evaluated.to_mesh()
-            data.calc_loop_triangles()
-            transform = C.to_4x4().transposed() @ obj.matrix_world
-            normal_matrix = transform.to_3x3().inverted().transposed()
-            lookup, triangles = {}, []
-            # Native primitive face order is not stable across Blender processes.
-            # Canonical corner tuples and micron-scale quantization remove that
-            # authoring noise without imposing old procedural geometry parity.
-            def packed(values):
-                return tuple(f32(round(v, 5)) for v in values)
-            for triangle in data.loop_triangles:
-                corners = []
-                for loop_index in triangle.loops:
-                    loop = data.loops[loop_index]
-                    vertex = data.vertices[loop.vertex_index]
-                    p = packed(transform @ vertex.co)
-                    native_normal = (normal_matrix @ data.corner_normals[loop_index].vector).normalized()
-                    n = tuple(f32(v) for v in Vector([round(v, 4) for v in native_normal]).normalized())
-                    uv = tuple(f32(round(v, 4)) for v in data.uv_layers.active.data[loop_index].uv)
-                    weights = sorted([(names.index(obj.vertex_groups[g.group].name), g.weight)
-                                      for g in vertex.groups if g.weight > 0], key=lambda g: (-g[1], g[0]))[:4]
-                    total = sum(w for _, w in weights)
-                    assert total > 0, obj.name
-                    joints = tuple(i for i, _ in weights) + (0,)*(4-len(weights))
-                    weights = tuple(f32(round(w/total, 6)) for _, w in weights) + (0,)*(4-len(weights))
-                    color = tuple(f32(v) for v in obj['linear_tint'])
-                    key = p+n+uv+color+joints+weights
-                    corners.append(key)
-                triangles.append(min(tuple(corners[j:]+corners[:j]) for j in range(3)))
-            for triangle in sorted(triangles):
-                for key in triangle:
-                    if key not in lookup:
-                        lookup[key] = len(mesh['position'])//3
-                        for attr, lo, hi in [('position', 0, 3), ('normal', 3, 6), ('uv', 6, 8),
-                                            ('color', 8, 11), ('skinIndex', 11, 15), ('skinWeight', 15, 19)]:
-                            mesh[attr].extend(key[lo:hi])
-                    mesh['index'].append(lookup[key])
-            evaluated.to_mesh_clear()
-        mesh['groups'].append({'start': start, 'count': len(mesh['index'])-start, 'materialIndex': slot_index})
-    return mesh
+def chart(obj, p, t, region):
+    """Unwrap at physical scale. Returns the layout and the share of surface squeezed to under half density."""
+    label, left, right = regions(p, t, region)
+    unwrap(obj, label, left, right)
+    uv = uv_of(obj.data).reshape(-1, 3, 2)
+    island, joined = np.arange(len(t)), label[left] == label[right]
+    while True:
+        lowest = np.minimum(island[left], island[right])[joined]
+        merged = island.copy()
+        np.minimum.at(merged, left[joined], lowest)
+        np.minimum.at(merged, right[joined], lowest)
+        if (merged == island).all():
+            break
+        island = merged
+    # Edge lengths, unlike areas, stay meaningful for slivers.
+    edges = [np.linalg.norm(corners - np.roll(corners, 1, 1), axis=2).sum(1) for corners in (p[t], uv)]
+    uv *= (np.bincount(island, edges[0]) / np.maximum(np.bincount(island, edges[1]), 1e-9))[island][:, None, None]
+    e, g = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
+    flat = np.abs(e[:, 0] * g[:, 1] - e[:, 1] * g[:, 0])
+    solid = np.linalg.norm(np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]), axis=1)
+    return uv, solid[flat < solid * .25].sum() / solid.sum()
 
 
-def build(reference, output, variant, seed):
-    if variant not in ('vanguard', 'irregular', 'breacher'):
-        raise ValueError('Unknown soldier variant; no fallback model')
-    v = reference['variants'][variant]
-    if not isinstance(seed, int) or not 0 <= seed <= 0xffffffff:
-        raise ValueError('Seed must be a uint32 integer')
-    if v['weapon'] not in ('carbine', 'ak'):
-        raise ValueError('Unsupported rifle style')
-    for key in ('bulk', 'scale', 'wide'):
-        value = v.get(key, 1)
-        if not math.isfinite(value) or value <= 0:
-            raise ValueError(key+' must be finite and positive')
-    if not output.is_absolute():
-        raise ValueError('--output must be an absolute scratch directory')
-    output.mkdir(parents=True, exist_ok=True)
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.context.scene.unit_settings.system = 'METRIC'
-    rig = armature(reference)
-    r = Recipe(reference, seed, rig)
-    wardrobe(r, v)
-    headgear(r, v)
-    weapon = rifle(r, v['weapon'])
-    for name, point in weapon.items():
-        socket = bpy.data.objects.new('WEAPON_'+name, None)
-        bpy.context.collection.objects.link(socket)
-        socket.location = C @ Vector(point)
-        socket.empty_display_size = .012
-        socket.parent = rig
-    bpy.context.view_layer.update()
-    mesh = packed_mesh(r)
-    count = len(mesh['position'])//3
-    # JSON integers retain exact U16 joints and U16/U32 indices; the cook chooses the typed accessor.
-    assert len(reference['rig']['names']) <= 65535
-    assert all(0 <= i < count for i in mesh['index'])
-    assert len(mesh['index'])//3 <= 25700, len(mesh['index'])//3
-    payload = {'version': 1, 'name': variant, 'seed': seed, 'slots': reference['slots'], 'mesh': mesh,
-               'weapon': weapon, 'stats': {'vertices': count, 'triangles': len(mesh['index'])//3}, 'variant': v}
-    rig['reference_version'] = reference['version']
-    rig['seed'] = str(seed)  # Blender ID integers are signed; preserve all uint32 seeds
-    rig['runtime_bone_order'] = json.dumps(reference['rig']['names'])
-    bpy.ops.wm.save_as_mainfile(filepath=str(output/(variant+'.blend')))
-    (output/(variant+'.mesh.json')).write_text(json.dumps(payload, separators=(',', ':'), allow_nan=False)+'\n')
-    print(json.dumps({'output': str(output), **payload['stats'], 'parts': len(r.parts)}))
+low, skins = [], []
+for part in parts:
+    obj, p, t, weights, region = reduce(part)
+    uv, squeezed = chart(obj, p, t, region)
+    assert squeezed < .3, f'{part.name}: {squeezed:.0%} of the surface lost its texel density'
+    obj.data.uv_layers['Atlas'].data.foreach_set('uv', (uv * part.density).ravel())
+    low.append(obj)
+    skins.append(weights)
+report(f'{sum(len(o.data.polygons) for o in low)} triangles reduced and unwrapped')
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--reference', required=True, type=Path)
-    parser.add_argument('--output', required=True, type=Path)
-    parser.add_argument('--variant', required=True)
-    parser.add_argument('--seed', required=True, type=int)
-    args = parser.parse_args(sys.argv[sys.argv.index('--')+1:])
-    build(json.loads(args.reference.read_text()), args.output, args.variant, args.seed)
+rest = [positions(o) for o in low]
+faces = [triangles_of(o) for o in low]
+body = join(low, 'Atlas')
+bpy.ops.object.mode_set(mode='EDIT')
+bpy.ops.mesh.select_all(action='SELECT')
+bpy.ops.uv.select_all(action='SELECT')
+bpy.ops.uv.pack_islands(rotate=True, rotate_method='ANY', margin_method='FRACTION', margin=.0015, shape_method='CONCAVE')
+bpy.ops.object.mode_set(mode='OBJECT')
+starts = np.concatenate([[0], np.cumsum([len(f) for f in faces])]) * 3
+atlas = [uv_of(body.data)[a:b] for a, b in zip(starts, starts[1:])]
+uv = np.concatenate(atlas).reshape(-1, 3, 2)
+e, g = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
+fill = np.abs(e[:, 0] * g[:, 1] - e[:, 1] * g[:, 0]).sum() / 2
+report(f'atlas packed, {fill:.2f} filled')
 
 
-if __name__ == '__main__':
-    main()
+def assemble(chosen):
+    """Positions, triangles, UVs and weights of the chosen parts with their mirrored twins."""
+    v, f, uv, w, at = [], [], [], [], 0
+    for i in chosen:
+        for flip in ((False, True) if mirrored[i] else (False,)):
+            p, t, u, skin = rest[i], faces[i], atlas[i].reshape(-1, 3, 2), skins[i]
+            if flip:
+                swap = [NAMES.index(n[:-1] + 'R') if n.endswith('L') else NAMES.index(n) for n in NAMES]
+                turned = np.zeros_like(skin)
+                for a, b in enumerate(swap):
+                    turned[:, b] += skin[:, a]
+                p, t, u, skin = p * np.array([-1, 1, 1], np.float32), t[:, ::-1], u[:, ::-1], turned
+            v.append(p)
+            f.append(t + at)
+            uv.append(u)
+            w.append(skin)
+            at += len(p)
+    return tuple(np.concatenate(x) for x in (v, f, uv, w))
+
+
+# ---- bake --------------------------------------------------------------------
+mirrored, held = [part.mirrored for part in parts], [part.held for part in parts]
+shades = []
+for group in (False, True):
+    v, f, _, _ = assemble([i for i, own in enumerate(held) if own == group])
+    shades.append(BVHTree.FromPolygons(v.tolist(), f.tolist(), all_triangles=True))
+mesh = body.data
+mesh.calc_tangents(uvmap='Atlas')
+frames = {}
+for key, width in (('normal', 3), ('tangent', 3), ('bitangent_sign', 1)):
+    values = np.empty(len(mesh.loops) * width, np.float32)
+    mesh.loops.foreach_get(key, values)
+    frames[key] = values.reshape(-1, 3, width)
+mesh.free_tangents()
+spans = [slice(a // 3, b // 3) for a, b in zip(starts, starts[1:])]
+
+
+def bake(i):
+    at = spans[i]
+    return project(parts[i], atlas[i].reshape(-1, 3, 2), rest[i][faces[i]], to_actor(frames['normal'][at].reshape(-1, 3)).reshape(-1, 3, 3),
+                   to_actor(frames['tangent'][at].reshape(-1, 3)).reshape(-1, 3, 3), frames['bitangent_sign'][at][..., 0], ATLAS_SIZE, shades[held[i]])
+
+
+with ProcessPoolExecutor(workers, fork) as pool:
+    baked = list(pool.map(bake, sorted(range(len(parts)), key=lambda i: -len(parts[i].high.v))))
+texture, filled = np.zeros((ATLAS_SIZE, ATLAS_SIZE, 9), np.float32), np.zeros((ATLAS_SIZE, ATLAS_SIZE), bool)
+for x, y, data in baked:
+    texture[y, x], filled[y, x] = data, True
+del parts, baked
+# Openness is traced on every other texel; the packed map keeps exactly those.
+half = np.s_[::2, ::2]
+packed, chart = np.concatenate([texture[half][..., 8:], texture[half][..., 6:8]], 2), filled[half]
+packed[..., 0] = soften(packed[..., 0], chart, 3)
+spread(texture[..., :6], filled, 12)
+spread(packed, chart, 6)
+maps = {'normal': texture[..., :3], 'color': texture[..., 3:6], 'surface': packed}
+report('sculpts projected')
+
+
+# ---- material, rig and levels of detail ----------------------------------------
+images = [finish_image(f'{name}_{kind}', maps[kind], OUT, color=kind == 'color') for kind in ('color', 'surface', 'normal')]
+material = bpy.data.materials.new('Soldier')
+material.use_nodes = True
+material.use_backface_culling = True
+channels = map_textures(material, *images)
+settings = bpy.data.node_groups.new('glTF Material Output', 'ShaderNodeTree')
+settings.interface.new_socket(name='Occlusion', in_out='INPUT', socket_type='NodeSocketFloat')
+extra = material.node_tree.nodes.new('ShaderNodeGroup')
+extra.node_tree = settings
+material.node_tree.links.new(channels['Red'], extra.inputs['Occlusion'])
+
+armature = bpy.data.armatures.new('Runtime bind rig')
+rig = bpy.data.objects.new('Soldier', armature)
+scene.collection.objects.link(rig)
+active(rig)
+bpy.ops.object.mode_set(mode='EDIT')
+turn = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+for i, bone_name in enumerate(NAMES):
+    bone = armature.edit_bones.new(bone_name)
+    bone.length = RIG['length'][i]
+    bone.matrix = turn @ Matrix([RIG['worldMatrices'][i][k::4] for k in range(4)])
+    if RIG['parent'][i] >= 0:
+        bone.parent = armature.edit_bones[NAMES[RIG['parent'][i]]]
+bpy.ops.object.mode_set(mode='OBJECT')
+
+v, f, uv, weights = assemble(range(len(rest)))
+full = add_mesh('LOD0', v, f)
+full.data.uv_layers.new(name='Atlas').data.foreach_set('uv', uv.astype(np.float32).ravel())
+bpy.data.objects.remove(body, do_unlink=True)
+top = np.argsort(-weights, 1)[:, :4]
+kept = np.take_along_axis(weights, top, 1)
+kept[kept < .01] = 0
+kept /= kept.sum(1, keepdims=True)
+for column, bone_name in enumerate(NAMES):
+    group = full.vertex_groups.new(name=bone_name)
+    rows, slot = np.nonzero((top == column) & (kept > 0))
+    for index, weight in zip(rows.tolist(), kept[rows, slot].tolist()):
+        group.add([index], weight, 'REPLACE')
+full.data.materials.append(material)
+levels = [full]
+for i, share in enumerate(LODS[1:], 1):
+    levels.append(coarser(full, share, f'LOD{i}'))
+for level in levels:
+    level.modifiers.new('Skin', 'ARMATURE').object = rig
+    level.parent = rig
+for socket_name, point in sockets(look).items():
+    empty = bpy.data.objects.new(socket_name, None)
+    scene.collection.objects.link(empty)
+    empty.location, empty.empty_display_size = Vector(to_blender(point[None])[0]), .012
+
+low_y, high_y = np.concatenate(rest)[:, 1].min(), np.concatenate(rest)[:, 1].max()
+assert abs(low_y) < .006 and 1.78 < high_y < 1.87, (low_y, high_y)
+bpy.ops.object.select_all(action='SELECT')
+bpy.ops.export_scene.gltf(filepath=str(OUT / f'{name}.glb'), export_format='GLB', use_selection=True, export_animations=False, export_skins=True,
+                          export_tangents=True, export_yup=True, export_apply=False, export_influence_nb=4)
+report(' / '.join(f'{len(o.data.polygons)}' for o in levels) + f' triangles, {len(full.data.vertices)} vertices')

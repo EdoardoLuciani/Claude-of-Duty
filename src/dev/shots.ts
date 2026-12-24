@@ -252,9 +252,21 @@ const SHOTS: Record<string, ShotDefinition> = {
     apply: (e): void => {
       e.ctx.peek('weapons')?.debugPose('idle');
       const w = e.ctx.peek('weapons');
-      if (w?._equipRadio()) w.viewmodel.setRadioScreen(1, 0);
+      if (w?._equipRadio()) w.viewmodel.setRadioScreen(1, 0, false);
     },
     doc: 'Field radio held — accessory screen, hand pose, charge readout.',
+  },
+  radioLaser: {
+    ...weaponCamera,
+    time: 16.5,
+    apply: (e): void => {
+      const w = e.ctx.get('weapons');
+      w.debugPose('idle');
+      if (!w._equipRadio()) return;
+      w._setMarking(true);
+      w.viewmodel.setRadioScreen(1, 0, true);
+    },
+    doc: 'Radio marking a strike — beam, spot and lowered hold.',
   },
   strike: {
     pos: [6, 1.7, 10],
@@ -263,9 +275,9 @@ const SHOTS: Record<string, ShotDefinition> = {
     time: 16.5,
     apply: (e): void => {
       e.ctx.peek('weapons')?.debugPose('idle');
-      e.ctx.peek('radio')?.callStrike();
+      e.ctx.get('radio').callStrike(shotGround(e, -1, 2, 0).setY(0.1), e.camera.position);
     },
-    doc: 'Mid carpet-bomb strike — bomber, bomb streams and blast chain.',
+    doc: 'Missile strike — incoming AGM-114R, then the blast.',
   },
 
   // ---- combat / fx ----
