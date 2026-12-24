@@ -3,6 +3,7 @@
  * per level of detail over one baked material, plus empties marking the rifle's working points.
  */
 import * as THREE from 'three';
+import { texture } from 'three/tsl';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
@@ -86,6 +87,11 @@ async function loadSoldier(
       material.name = `ai_${name}`;
       for (const value of Object.values(material))
         if (isTexture(value)) value.anisotropy = anisotropy;
+      // Three binds a packed map once per use, which overruns the texture limit on Ultra.
+      const packed = texture(material.roughnessMap!);
+      material.aoNode = packed.r;
+      material.roughnessNode = packed.g;
+      material.metalnessNode = packed.b;
     }
     mesh.material.dispose();
   }
