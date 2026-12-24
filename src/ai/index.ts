@@ -820,6 +820,9 @@ export class AiSystem {
   }
 
   private _queueOpeningWave(): void {
+    // `?enemies=0` leaves the map empty. Node fixtures have no location.
+    const search = (globalThis as Partial<typeof globalThis>).location?.search ?? '';
+    if (new URLSearchParams(search).get('enemies') === '0') return;
     this._wavePending = true;
     // Scaled time is frozen until Start hands over control, and during pause.
     this._nextWaveAt = this.ctx.time.elapsed + OPENING_WAVE_DELAY;

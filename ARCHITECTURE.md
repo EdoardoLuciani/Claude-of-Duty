@@ -55,7 +55,8 @@ Preferences (`src/core/preferences.ts`) and volumes (`src/audio/settings.ts`) pe
 local storage; only changed values are saved. With no saved preset, boot saves the
 `suggestQuality()` result as if the player chose it. Captures ignore preferences and use
 `?q=`. `?capture=1` bypasses the menu and handoff (Survival by default;
-`&map=training-grounds` for the range).
+`&map=training-grounds` for the range). In Survival, `?telemetry=1` records the session
+(F7 marks, F8 exports) and `?enemies=0` keeps waves from spawning.
 
 The Start handoff waits for a rendered frame and an answered pointer-lock request before
 unfreezing. The market overlay also suspends gameplay until that answer. A denied lock never
