@@ -28,7 +28,7 @@ const STRIKE = {
 const ELEVATIONS = [45, 60, 75].map((a): number => a * DEG);
 const TURNS = [0, 30, -30, 60, -60, 100, -100, 140, -140, 180].map((a): number => a * DEG);
 
-type RadioContext = Pick<EngineContext, 'scene' | 'get' | 'peek' | 'events'>;
+type RadioContext = Pick<EngineContext, 'scene' | 'get' | 'events'>;
 
 export class RadioSystem {
   static readonly id = 'radio';
@@ -112,11 +112,11 @@ export class RadioSystem {
     const { position } = this.missile;
     // Audio may still be loading, or suspended, when the strike is called.
     if (!this._voice || this._voice.ended)
-      this._voice = this.ctx.peek('audio')?.startMissile(position) ?? null;
+      this._voice = this.ctx.get('audio').startMissile(position);
     this._voice?.move(position, dt <= 0);
     if (step > 0) {
       this._nozzle.copy(position).addScaledVector(this._approach, this._length);
-      this.ctx.peek('fx')?.missileExhaust(this._nozzle, this._approach, STRIKE.speed, step);
+      this.ctx.get('fx').missileExhaust(this._nozzle, this._approach, STRIKE.speed, step);
     }
   }
 
@@ -127,7 +127,7 @@ export class RadioSystem {
       position: this._target.clone(),
       radius: STRIKE.radius,
       damage: STRIKE.damage,
-      source: this.ctx.peek('player'),
+      source: this.ctx.get('player'),
     });
   }
 

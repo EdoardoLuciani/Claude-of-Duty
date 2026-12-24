@@ -236,7 +236,7 @@ export class IntelSystem {
         ? `Attracting attention · +${INTEL.credits} credits`
         : `Hold ${INTEL.hold}s · +${INTEL.credits} credits · triggers alarm`;
     this._prompt.progress = this._hold / INTEL.hold;
-    ctx.peek('ui')?.setPrompt(this._prompt, 'intel');
+    ctx.get('ui').setPrompt(this._prompt, 'intel');
     this._prompting = true;
     if (this._hold >= INTEL.hold) this._secure(target);
   }
@@ -264,7 +264,7 @@ export class IntelSystem {
       ctx.time.scale > 0 &&
       !ctx.input.frozen &&
       ctx.input.enabled &&
-      !ctx.peek('ui')?.menu.open &&
+      !ctx.get('ui').menu.open &&
       !this.market.open
     );
   }
@@ -278,7 +278,7 @@ export class IntelSystem {
       !this.player.healCtrl.active &&
       !ctx.input.fire &&
       !ctx.input.ads &&
-      (ctx.peek('weapons')?.canBeginHeal() ?? true)
+      ctx.get('weapons').canBeginHeal()
     );
   }
 
@@ -415,7 +415,7 @@ export class IntelSystem {
     if (this._holding || now < this._beepAt) return;
     this._beepAt = now + lureInterval(Math.sqrt(distance));
     this._soundAt.set(nearest.x, nearest.y + INTEL.targetHeight, nearest.z);
-    this.ctx.peek('audio')?.play('intel_beep', this._soundAt, this._beepOptions);
+    this.ctx.get('audio').play('intel_beep', this._soundAt, this._beepOptions);
   }
 
   _interrupt(): void {
@@ -430,7 +430,7 @@ export class IntelSystem {
   }
 
   _clearPrompt(): void {
-    if (this._prompting) this.ctx.peek('ui')?.clearPrompt('intel');
+    if (this._prompting) this.ctx.get('ui').clearPrompt('intel');
     this._prompting = false;
   }
 

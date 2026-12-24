@@ -3,6 +3,7 @@
  * Gameplay is authoritative — the viewmodel follows progress and never heals.
  */
 
+import type { EngineSystems } from '../core/context.ts';
 import type { Health } from './health.ts';
 import { HEALING } from './tuning.ts';
 
@@ -17,16 +18,6 @@ interface HealInput {
   actionPressed?(name: string): boolean;
 }
 
-interface HealWeapons {
-  beginHeal?(): boolean;
-  endHeal?(): void;
-  setHealProgress?(progress: number): void;
-}
-
-interface HealAudio {
-  playUi?(id: string, gain: number): void;
-}
-
 interface HealPayload {
   phase: 'start' | 'cancel' | 'complete';
   amount: number;
@@ -37,8 +28,8 @@ interface HealPayload {
 
 interface HealContext {
   input?: HealInput | null;
-  peek(id: 'weapons'): HealWeapons | null | undefined;
-  peek(id: 'audio'): HealAudio | null | undefined;
+  get(id: 'weapons'): Pick<EngineSystems['weapons'], 'beginHeal' | 'endHeal' | 'setHealProgress'>;
+  get(id: 'audio'): Pick<EngineSystems['audio'], 'playUi'>;
   events: { emit(type: 'player:heal', payload: HealPayload): void };
 }
 
@@ -111,8 +102,7 @@ export class HealController {
       this._sfx('market_deny', 0.7);
       return false;
     }
-    const wp = this.player.ctx.peek('weapons');
-    if (wp?.beginHeal && !wp.beginHeal()) {
+    if (!this.player.ctx.get('weapons').beginHeal()) {
       this._sfx('market_deny', 0.7);
       return false;
     }
@@ -126,7 +116,7 @@ export class HealController {
   cancel(reason = 'cancel'): boolean {
     if (!this.active) return false;
     this._stop();
-    this.player.ctx.peek('weapons')?.endHeal?.();
+    this.player.ctx.get('weapons').endHeal();
     this._emit('cancel', 0, reason);
     return true;
   }
@@ -141,7 +131,7 @@ export class HealController {
     const applied = hp.heal(HEALING.amount);
     this.bandages = Math.max(0, this.bandages - 1);
     this._stop();
-    this.player.ctx.peek('weapons')?.endHeal?.();
+    this.player.ctx.get('weapons').endHeal();
     this._sfx('bandage', 0.9);
     this._emit('complete', applied, 'complete');
     return true;
@@ -172,7 +162,7 @@ export class HealController {
       }
       this.elapsed += dt;
       this.progress = Math.min(1, this.elapsed / HEALING.duration);
-      p.ctx.peek('weapons')?.setHealProgress?.(this.progress);
+      p.ctx.get('weapons').setHealProgress(this.progress);
       if (this.progress >= 1) {
         if (this._busyInput(input)) this.cancel('interrupt');
         else this.complete();
@@ -212,7 +202,7 @@ export class HealController {
   }
 
   _sfx(id: string, gain: number): void {
-    this.player.ctx.peek('audio')?.playUi?.(id, gain);
+    this.player.ctx.get('audio').playUi(id, gain);
   }
 
   _emit(phase: HealPayload['phase'], amount = 0, reason = ''): void {

@@ -360,7 +360,7 @@ export class SkySystem {
     this.shared.uCloudParams.value.w = this._cloudTime;
     this.shared.uStarParams.value.z = this._cloudTime;
 
-    if (this.timeRate !== 0 && dt > 0 && !ctx.peek('player')?.dead) {
+    if (this.timeRate !== 0 && dt > 0 && !ctx.get('player').dead) {
       this.hour = (this.hour + this.timeRate * dt) % 24;
       this._updateCelestial();
     }

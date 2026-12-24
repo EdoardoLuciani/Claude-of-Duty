@@ -38,7 +38,7 @@ export class WorldSystem {
   declare ctx: EngineContext;
   declare rng: Rng;
   declare materials: EngineSystems['materials'];
-  declare renderSystem: EngineSystems['render'] | null;
+  declare renderSystem: EngineSystems['render'];
   _mats: Map<keyof typeof PALETTE, WorldMaterial> = new Map();
   meshes: WorldMesh[] | null = [];
   collisionMeshes: WorldMesh[] | null = [];
@@ -63,7 +63,6 @@ export class WorldSystem {
   declare lampLens: WorldMaterial | null;
   declare _lampMix: number;
   declare _lampPower: number;
-  declare _sky: EngineSystems['sky'] | null;
 
   static readonly id = 'world';
   static readonly deps: SystemId[] = ['materials', 'physics', 'models'];
@@ -72,7 +71,7 @@ export class WorldSystem {
     this.ctx = ctx;
     this.rng = ctx.rng.fork(); // preserve the subsystem RNG fork order
     this.materials = ctx.get('materials');
-    this.renderSystem = ctx.peek('render');
+    this.renderSystem = ctx.get('render');
 
     const started = performance.now();
     const [assets, atlas] = await Promise.all([
@@ -148,7 +147,7 @@ export class WorldSystem {
     props.length = 0; // the closures above share this scope and would keep every source prop
     for (const material of placeholders) material.dispose();
     this.root.matrixAutoUpdate = false;
-    this.renderSystem?.setStaticShadowCasters(
+    this.renderSystem.setStaticShadowCasters(
       this.meshes!.flatMap((mesh): StaticShadowCaster[] => {
         if (!isSingleMaterialMesh(mesh)) return [];
         const cutout = this.materials.shadowCutout(mesh.material);
@@ -162,7 +161,7 @@ export class WorldSystem {
     this.root.add(this.collisionRoot);
     this._collisionMaterial = new THREE.MeshBasicMaterial({ visible: false });
     const collisionPlaceholders = new Set<THREE.Material>();
-    const physics = ctx.peek('physics');
+    const physics = ctx.get('physics');
     this.collisionRoot.traverse((object): void => {
       if (!isWorldMesh(object)) return;
       const surface = parseSurfaceName(object.userData.surface);
@@ -173,11 +172,11 @@ export class WorldSystem {
       object.visible = false;
       object.matrixAutoUpdate = false;
       this.collisionMeshes!.push(object);
-      physics?.addStatic(object, surface);
+      physics.addStatic(object, surface);
     });
     for (const material of collisionPlaceholders) material.dispose();
-    physics?.rebuildStatic();
-    this.renderSystem?.setSkyTransfer(assets.skyBytes!, this._inv);
+    physics.rebuildStatic();
+    this.renderSystem.setSkyTransfer(assets.skyBytes!, this._inv);
     delete assets.skyBytes;
 
     this._addLights(meta.lights);
@@ -263,17 +262,17 @@ export class WorldSystem {
       mesh.visible = distance < (mesh.userData.owLodDist ?? 0);
     }
 
-    const sky = this._sky ?? (this._sky = ctx.peek('sky'));
-    if (!ctx.config.deterministic && dt > 0 && !ctx.peek('player')?.dead) {
-      this._streetlightPower = tickStreetlightOutage(this._outage, dt, sky?.timeOfDay ?? 0);
+    const sky = ctx.get('sky');
+    if (!ctx.config.deterministic && dt > 0 && !ctx.get('player').dead) {
+      this._streetlightPower = tickStreetlightOutage(this._outage, dt, sky.timeOfDay);
     }
-    this.updatePracticalLights(sky?.sunAltitude ?? 0.6);
+    this.updatePracticalLights(sky.sunAltitude);
   }
 
   /** Capture/debug control; automatic outages are disabled in captures. */
   setStreetlightPower(power: number): void {
     this._streetlightPower = Math.max(0, Math.min(1, power));
-    this.updatePracticalLights(this.ctx.peek('sky')?.sunAltitude ?? 0.6);
+    this.updatePracticalLights(this.ctx.get('sky').sunAltitude);
   }
 
   updatePracticalLights(alt: number): void {

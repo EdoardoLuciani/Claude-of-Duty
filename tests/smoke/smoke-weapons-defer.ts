@@ -6,12 +6,15 @@ import { WEAPON_IDS } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import type { WeaponEntry, WeaponModelRecord } from '../../src/weapons/runtime-types.ts';
 import type { Viewmodel } from '../../src/weapons/viewmodel.ts';
+import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
+import { initializePlayer } from '../lib/player-fixture.ts';
 
 function makeWp(): WeaponSystem {
   const wp = new WeaponSystem();
   wp.owned = new Set(['rifle', 'pistol']);
   wp.activeId = 'rifle';
+  wp.player = initializePlayer(createTestContext());
   const weapons = new Map<import('../../src/weapons/defs.ts').WeaponId, WeaponEntry>([
     ['rifle', fixture<WeaponEntry>({ id: 'rifle' })],
     ['pistol', fixture<WeaponEntry>({ id: 'pistol' })],

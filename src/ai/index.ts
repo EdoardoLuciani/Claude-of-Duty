@@ -14,7 +14,6 @@ import { SPEED_OF_SOUND } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { STRIKE_DUST } from '../core/strike-dust.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
-import type { SkySystem } from '../sky/index.ts';
 import { isAliveTeammate } from './actor.ts';
 import { Agent } from './agent.ts';
 import type { AgentOptions } from './agent.ts';
@@ -223,7 +222,6 @@ export class AiSystem {
   _lodStats: { irrelevant: number } = { irrelevant: 0 };
   declare _off: Array<() => void>;
   declare _planningAlive?: Set<number>;
-  declare _sky: SkySystem | null;
   declare phys: PhysicsSystem;
 
   static readonly id = 'ai';
@@ -437,8 +435,7 @@ export class AiSystem {
 
   async _buildNav(): Promise<void> {
     const phys = this.phys,
-      models = this.ctx.peek('models');
-    if (!models) throw new Error('[ai] missing cooked collision/navigation');
+      models = this.ctx.get('models');
     const { navBytes } = await models.worldPrefetch;
     if (!navBytes) throw new Error('[ai] missing cooked collision/navigation');
     if (phys.staticWorld.dirty) phys.rebuildStatic();
@@ -485,7 +482,7 @@ export class AiSystem {
     const phys = this.phys;
     const h = phys.raycast(x, fromY, z, 0, -1, 0, 80, phys.MASK.WORLD);
     if (h.hit) return h.point.y;
-    return this.ctx.peek('world')?.groundHeight(x, z) ?? 0;
+    return this.ctx.get('world').groundHeight(x, z);
   }
 
   /** Whether strike dust hides two points from each other, unless they are face to face. Cheaper
@@ -506,29 +503,24 @@ export class AiSystem {
 
   /** Stance-aware mid-capsule sample (stand ~1.1 m, crouch ~0.7 m, prone ~0.43 m). */
   playerPosition(out: THREE.Vector3, sample = 0): THREE.Vector3 {
-    const p = this.ctx.peek('player');
-    if (p) {
-      const h = p.height;
-      const c = p.hitbox;
-      const y =
-        sample === 1
-          ? h - 0.12
-          : sample === 2
-            ? h * 0.8
-            : Math.max(0.32, Math.min(h - 0.22, h * 0.62));
-      // Sample the actual damage capsule, including its leaning upper end.
-      // Camera recoil, bob and death-camera motion must not create fake targets.
-      if (c) {
-        const top = c.by + c.radius;
-        const py = sample === 1 ? top - 0.12 : Math.min(p.position.y + y, top - 0.12);
-        const t = Math.max(0, Math.min(1, (py - c.ay) / Math.max(0.01, c.by - c.ay)));
-        return out.set(c.ax + (c.bx - c.ax) * t, py, c.az + (c.bz - c.az) * t);
-      }
-      return out.set(p.position.x, p.position.y + y, p.position.z);
+    const p = this.ctx.get('player');
+    const h = p.height;
+    const c = p.hitbox;
+    const y =
+      sample === 1
+        ? h - 0.12
+        : sample === 2
+          ? h * 0.8
+          : Math.max(0.32, Math.min(h - 0.22, h * 0.62));
+    // Sample the actual damage capsule, including its leaning upper end.
+    // Camera recoil, bob and death-camera motion must not create fake targets.
+    if (c) {
+      const top = c.by + c.radius;
+      const py = sample === 1 ? top - 0.12 : Math.min(p.position.y + y, top - 0.12);
+      const t = Math.max(0, Math.min(1, (py - c.ay) / Math.max(0.01, c.by - c.ay)));
+      return out.set(c.ax + (c.bx - c.ax) * t, py, c.az + (c.bz - c.az) * t);
     }
-    out.setFromMatrixPosition(this.ctx.camera.matrixWorld);
-    out.y -= 0.1;
-    return out;
+    return out.set(p.position.x, p.position.y + y, p.position.z);
   }
 
   spawn(variantName: string, position: THREE.Vector3, yaw = 0, opts: AgentOptions = {}): Agent {
@@ -569,8 +561,7 @@ export class AiSystem {
    * itself, so failed spawn attempts cannot skip a wave number.
    */
   populate(opts: Partial<WaveConfig> = {}): number {
-    const world = this.ctx.peek('world');
-    const spawns: Array<{ position: THREE.Vector3; yaw: number }> = world?.spawnPoints ?? [];
+    const spawns = this.ctx.get('world').spawnPoints;
     if (!spawns.length || !this.grid) return 0;
     const player = this.playerPosition(this._v3).clone();
     const ranked = spawns
@@ -830,8 +821,8 @@ export class AiSystem {
 
   /** 0 at night, 1 in full daylight. Drives both flash gains below. */
   _daylight(): number {
-    const sky = this._sky ?? (this._sky = this.ctx.peek('sky'));
-    const alt = sky?.sunAltitude ?? 0.6; // radians above the horizon
+    const sky = this.ctx.get('sky');
+    const alt = sky.sunAltitude; // radians above the horizon
     return Math.min(1, Math.max(0, Math.sin(Math.max(0, alt)) * 4));
   }
 
@@ -1260,8 +1251,7 @@ export class AiSystem {
       )
         return false;
     }
-    const player = this.ctx.peek('player'),
-      capsule = player?.hitbox;
+    const capsule = this.ctx.get('player').hitbox;
     if (capsule?.enabled) {
       const r = capsule.radius,
         y = Math.min(capsule.ay, capsule.by) - r;
@@ -1344,9 +1334,9 @@ export class AiSystem {
 
   /** Unit vector toward the rendered key light (moon at night). */
   _sunDirection(): THREE.Vector3 {
-    const sky = this._sky ?? (this._sky = this.ctx.peek('sky'));
-    const d = sky?.keyDirection;
-    if (d && Number.isFinite(d.x)) this._sun.copy(d);
+    const sky = this.ctx.get('sky');
+    const d = sky.keyDirection;
+    if (Number.isFinite(d.x)) this._sun.copy(d);
     else this._sun.set(0.3, 0.8, 0.4);
     if (this._sun.lengthSq() < 1e-8) this._sun.set(0, 1, 0);
     return this._sun.normalize();

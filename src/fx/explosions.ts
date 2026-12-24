@@ -65,7 +65,7 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): boolean {
   // The additive recipe is authored for the dark; daylight needs the fire's real luminance.
   const fire = Math.max(
     1,
-    additiveIntensity(FIREBALL_LUMINANCE, FIREBALL_DISPLAY_LIMIT, fx.render?.cameraGain) /
+    additiveIntensity(FIREBALL_LUMINANCE, FIREBALL_DISPLAY_LIMIT, fx.render.cameraGain) /
       FIREBALL_PEAK
   );
 

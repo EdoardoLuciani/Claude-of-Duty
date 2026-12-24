@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import { AudioSystem } from '../../src/audio/index.ts';
 import { bindingLabel, bindingLabels, DEFAULT_BINDINGS } from '../../src/core/bindings.ts';
 import type { ActionId } from '../../src/core/bindings.ts';
 import { createConfig } from '../../src/core/config.ts';
@@ -39,7 +40,7 @@ assert.ok(labels.has('Mouse') && labels.has('Mouse wheel'), 'mouse reference ret
 const events: ['ui:pause', { paused: boolean }][] = [];
 const controlChanges: boolean[] = [];
 const lockRequests: string[] = [];
-const providers: TestProviders = {};
+const providers: TestProviders = { audio: new AudioSystem() };
 const input = createTestInput();
 input.requestPointerLock = (): void => {
   lockRequests.push('pointer');

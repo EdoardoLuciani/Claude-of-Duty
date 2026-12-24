@@ -59,9 +59,9 @@ export type FxDecalOptions = Partial<
 export class FxSystem {
   declare ctx: FxContext;
   declare rng: Rng;
-  declare render: EngineSystems['render'] | null;
+  declare render: EngineSystems['render'];
   declare physics: EngineSystems['physics'];
-  declare _audio: EngineSystems['audio'] | null;
+  declare _audio: EngineSystems['audio'];
   now: number = 0;
   declare _atlas: { texture: THREE.Texture; cols: number; size: number };
   declare _decalAtlas: {
@@ -113,9 +113,9 @@ export class FxSystem {
   async init(ctx: FxContext): Promise<void> {
     this.ctx = ctx;
     this.rng = ctx.rng.fork();
-    this.render = ctx.peek('render');
+    this.render = ctx.get('render');
     this.physics = ctx.get('physics');
-    this._audio = ctx.peek('audio');
+    this._audio = ctx.get('audio');
 
     const q = ctx.config.q;
     const budget = q.particleBudget;
@@ -265,7 +265,7 @@ export class FxSystem {
   resize(): void {
     // RenderSystem.resize runs first; haze's offsets live at half the internal
     // drawing resolution, not half the CSS viewport size.
-    const { width, height } = this.render!.screenSize;
+    const { width, height } = this.render.screenSize;
     this.hazeSys.resize(width, height);
   }
 
@@ -308,8 +308,7 @@ export class FxSystem {
    * Haze stages its private RG-target context for the shared graph warm.
    */
   async prewarmMaterials(): Promise<() => void> {
-    const renderer = this.render?.renderer;
-    if (!renderer) throw new Error('[fx] prewarm needs a renderer');
+    const renderer = this.render.renderer;
     const ctx = this.ctx;
 
     // Reaching the viewmodel layers means attaching them; see the note in init().
@@ -511,7 +510,7 @@ export class FxSystem {
     o.life = opts.life ?? 60;
     // Use the ordinary projected impact (not a second ray from the camera).
     // Keep the primary mark readable downrange until reset or budget eviction.
-    if (opts.primaryImpact && this.ctx.peek('world')?.queries.rangeTargetAt(point, normal)) {
+    if (opts.primaryImpact && this.ctx.get('world').queries.rangeTargetAt(point, normal)) {
       o.life = Infinity;
       o.size = Math.max(o.size, 0.18);
     }
@@ -616,10 +615,8 @@ export class FxSystem {
   }
 
   audioPing(x: number, y: number, z: number, gain: number): void {
-    const a = this._audio ?? (this._audio = this.ctx.peek('audio'));
-    if (!a) return;
     this._tmpA.set(x, y, z);
-    a.playShell(this._tmpA, gain);
+    this._audio.playShell(this._tmpA, gain);
   }
 
   onActorDeath(e: FxEventMap['actor:death']): void {
@@ -741,7 +738,7 @@ export class FxSystem {
   lateUpdate(dt: number, ctx: FxContext): void {
     this.now = ctx.time.elapsed;
     this.shells.update(dt);
-    const depth = this.render?.depthTexture ?? null;
+    const depth = this.render.depthTexture;
     for (const l of this.layers) {
       l.setDepth(depth);
       l.uniforms.uSoftEnable.value.x = depth ? 1 : 0;

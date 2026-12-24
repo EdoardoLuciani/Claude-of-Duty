@@ -50,10 +50,9 @@ function grenadeShot(
     ...weaponCamera,
     time: 16.5,
     apply: (e: Engine): void => {
-      const w = e.ctx.peek('weapons');
-      w?.debugPose('idle');
-      const vm = w?.viewmodel;
-      if (vm) pose(vm);
+      const w = e.ctx.get('weapons');
+      w.debugPose('idle');
+      pose(w.viewmodel);
     },
     doc,
   };
@@ -176,18 +175,18 @@ const SHOTS: Record<string, ShotDefinition> = {
   weapon: {
     ...weaponCamera,
     time: 16.5,
-    apply: (e): void => e.ctx.peek('weapons')?.debugPose('idle'),
+    apply: (e): void => e.ctx.get('weapons').debugPose('idle'),
     doc: 'Hip-fire viewmodel — weapon silhouette, materials, hand rig.',
   },
   ads: {
     ...weaponCamera,
     time: 16.5,
     apply: (e): void => {
-      const weapons = e.ctx.peek('weapons');
-      weapons?.debugPose('ads');
+      const weapons = e.ctx.get('weapons');
+      weapons.debugPose('ads');
       // Capture freezes player FOV updates; frame the mounted optic's effective
       // ADS magnification.
-      e.camera.fov = e.config.fov * (weapons?.current?.adsFovScale ?? e.config.adsFovScale);
+      e.camera.fov = e.config.fov * (weapons.current?.adsFovScale ?? e.config.adsFovScale);
       e.camera.updateProjectionMatrix();
     },
     doc: 'Aiming down sights — optic alignment, depth of field, reticle.',
@@ -195,7 +194,7 @@ const SHOTS: Record<string, ShotDefinition> = {
   muzzle: {
     ...weaponCamera,
     time: 16.5,
-    apply: (e, o): void => e.ctx.peek('weapons')?.debugPose('fire', o),
+    apply: (e, o): void => e.ctx.get('weapons').debugPose('fire', o),
     doc: 'Mid-recoil with muzzle flash — flash shape, light spill, shell eject.',
   },
   grenade: grenadeShot('Grenade idle hold — frag seated in the right palm.', (vm): void => {
@@ -250,9 +249,9 @@ const SHOTS: Record<string, ShotDefinition> = {
     ...weaponCamera,
     time: 16.5,
     apply: (e): void => {
-      e.ctx.peek('weapons')?.debugPose('idle');
-      const w = e.ctx.peek('weapons');
-      if (w?._equipRadio()) w.viewmodel.setRadioScreen(1, 0, false);
+      const w = e.ctx.get('weapons');
+      w.debugPose('idle');
+      if (w._equipRadio()) w.viewmodel.setRadioScreen(1, 0, false);
     },
     doc: 'Field radio held — accessory screen, hand pose, charge readout.',
   },
@@ -274,7 +273,7 @@ const SHOTS: Record<string, ShotDefinition> = {
     fov: 75,
     time: 16.5,
     apply: (e): void => {
-      e.ctx.peek('weapons')?.debugPose('idle');
+      e.ctx.get('weapons').debugPose('idle');
       e.ctx.get('radio').callStrike(shotGround(e, -1, 2, 0).setY(0.1), e.camera.position);
     },
     doc: 'Missile strike — incoming AGM-114R, then the blast.',
@@ -301,8 +300,7 @@ const SHOTS: Record<string, ShotDefinition> = {
     fov: 60,
     time: 16.5,
     apply: (e): void => {
-      const fx = e.ctx.peek('fx');
-      if (fx) stageFxBurst(fx);
+      stageFxBurst(e.ctx.get('fx'));
     },
     doc: 'Bullet impacts on a wall — decals, debris, dust puffs, sparks.',
   },
@@ -354,8 +352,8 @@ export function installShotApi(engine: Engine): (frames?: number) => Promise<num
     // Freeze live input and hand the camera to the shot.
     engine.input.frozen = true;
     engine.input.enabled = false;
-    const player = engine.ctx.peek('player');
-    player?.setControlEnabled(false);
+    const player = engine.ctx.get('player');
+    player.setControlEnabled(false);
 
     const cam = engine.camera;
     cam.position.fromArray(shot.pos);
@@ -366,14 +364,13 @@ export function installShotApi(engine: Engine): (frames?: number) => Promise<num
       cam.updateProjectionMatrix();
     }
     // Keep the player capsule under the camera so gameplay systems stay coherent.
-    player?.teleport(cam.position, cam.rotation);
+    player.teleport(cam.position, cam.rotation);
 
     // Shots are applied back to back in one browser session, so clear the
     // previous shot's looping debug state before staging the next one.
-    engine.ctx.peek('weapons')?.debugPose('idle');
-    engine.ctx.peek('radio')?.clearStrike();
-    const fx = engine.ctx.peek('fx');
-    if (fx) stopFxBurst(fx);
+    engine.ctx.get('weapons').debugPose('idle');
+    engine.ctx.get('radio').clearStrike();
+    stopFxBurst(engine.ctx.get('fx'));
     if (skyActor) {
       const agents = engine.ctx.peek('ai')?.agents,
         i = agents?.indexOf(skyActor) ?? -1;
@@ -384,7 +381,7 @@ export function installShotApi(engine: Engine): (frames?: number) => Promise<num
       skyActor = null;
     }
 
-    if (shot.time !== undefined) engine.ctx.peek('sky')?.setTimeOfDay(shot.time);
+    if (shot.time !== undefined) engine.ctx.get('sky').setTimeOfDay(shot.time);
     shot.apply?.(engine, readShotOptions(options));
 
     return { applied: name, pos: shot.pos, fov: cam.fov };

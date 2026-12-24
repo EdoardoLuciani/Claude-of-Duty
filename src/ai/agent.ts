@@ -405,21 +405,17 @@ export class Agent {
       probe: (x, z, fromY, out): boolean => this.ai.probeGround(x, z, fromY, out),
     });
 
-    const phys = this.ctx.peek('physics');
-    // Operational agents follow physics initialization; isolated brain fixtures
-    // deliberately omit it and retain the original no-controller construction.
-    this.phys = phys!;
+    const phys = this.ctx.get('physics');
+    this.phys = phys;
     this.height = INFANTRY.height * this.scale;
     this.radius = INFANTRY.radius * this.scale;
-    this.controller = phys
-      ? phys.createCharacter({
-          radius: this.radius,
-          height: this.height,
-          position: this.position,
-          stepHeight: INFANTRY.stepHeight,
-          slopeLimit: INFANTRY.slopeRadians,
-        })
-      : null;
+    this.controller = phys.createCharacter({
+      radius: this.radius,
+      height: this.height,
+      position: this.position,
+      stepHeight: INFANTRY.stepHeight,
+      slopeLimit: INFANTRY.slopeRadians,
+    });
     const navCache = (): NavCache => ({
       nav: null,
       version: -1,
@@ -432,19 +428,17 @@ export class Agent {
     this.navStart = navCache();
     this.navGoal = navCache();
 
-    if (phys) {
-      for (const [part, , , r, dmg] of HITBOXES) {
-        const c = phys.addCollider({
-          shape: 'capsule',
-          layer: phys.LAYER.ACTOR,
-          surface: 'flesh',
-          owner: this,
-          part,
-          radius: r * this.scale,
-          damageScale: dmg,
-        });
-        this.colliders.push(c);
-      }
+    for (const [part, , , r, dmg] of HITBOXES) {
+      const c = phys.addCollider({
+        shape: 'capsule',
+        layer: phys.LAYER.ACTOR,
+        surface: 'flesh',
+        owner: this,
+        part,
+        radius: r * this.scale,
+        damageScale: dmg,
+      });
+      this.colliders.push(c);
     }
 
     this.squad = opts.squad ?? null;
@@ -535,7 +529,7 @@ export class Agent {
   _sense(dt: number): void {
     this.visualAge += dt;
     this.targetSample = -1;
-    const disabled = this.ai.ctx.peek('player')?.hitbox?.enabled === false;
+    const disabled = this.ai.ctx.get('player').hitbox?.enabled === false;
     let player = disabled ? null : this.ai.playerPosition(this._v3);
     if (!player) {
       this.targetVisible = false;

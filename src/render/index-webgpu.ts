@@ -173,7 +173,7 @@ export class RenderSystem {
 
   _getGraph(): RenderGraph {
     if (this._graph) return this._graph;
-    const haze = this.ctx.peek('fx')?.hazeSys;
+    const haze = this.ctx.get('fx').hazeSys;
     const sky = this.ctx.get('sky');
     const options: PipelineOptions = {
       gtao: this.q.gtao,
@@ -190,13 +190,13 @@ export class RenderSystem {
           visibility: this.q.volumetrics ? this._cascadeReceiver.visibility : undefined,
         }),
       fogCompute: this.q.volumetrics,
-      warp: haze ? (node: TextureNode): Node<'vec4'> => haze.warpNode(node) : null,
+      warp: (node: TextureNode): Node<'vec4'> => haze.warpNode(node),
       afterDepth: (): void => {
         // Queue lighting behind depth, before the opaque pass consumes it.
         // Starting the GPU frame with a tiny probe pass starves the queue
         // while Three walks the scene and prepares the first depth draws.
         this._resolveIndirect();
-        haze?.render(this.renderer, this.ctx.camera);
+        haze.render(this.renderer, this.ctx.camera);
       },
       postPasses: this.passes,
     };

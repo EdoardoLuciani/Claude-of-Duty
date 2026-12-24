@@ -199,11 +199,8 @@ export class PlayerSystem {
     this._syncHitbox();
 
     // ---- low-health treatment -------------------------------------------
-    const render = ctx.peek('render');
-    if (render?.registerPass) {
-      this.lowHealthPass = new LowHealthPass();
-      this._unregisterPass = render.registerPass(this.lowHealthPass);
-    }
+    this.lowHealthPass = new LowHealthPass();
+    this._unregisterPass = ctx.get('render').registerPass(this.lowHealthPass);
 
     // ---- incoming damage / suppression ----------------------------------
     const on = <K extends keyof PlayerEventsMap>(
@@ -226,9 +223,8 @@ export class PlayerSystem {
   }
 
   _resolveSpawn(): { feet: THREE.Vector3; yaw: number } {
-    const world = this.ctx.peek('world');
     const out = { feet: new THREE.Vector3(0, 0.2, 0), yaw: 0 };
-    const sp = world?.spawn(0);
+    const sp = this.ctx.get('world').spawn(0);
     if (sp?.position) {
       out.feet.copy(sp.position);
       out.yaw = sp.yaw;
@@ -801,8 +797,7 @@ export class PlayerSystem {
   }
 
   respawn(index = 0): void {
-    const world = this.ctx.peek('world');
-    const sp = world?.spawn(index);
+    const sp = this.ctx.get('world').spawn(index);
     this.health.reset(true);
     this.health.addArmour(HEALTH.plateSize);
     this.healCtrl.reset();

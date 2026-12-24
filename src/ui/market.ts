@@ -243,7 +243,7 @@ export class MarketOverlay {
       const id = targetCard(e.target)?.dataset.item ?? null;
       if (id === this._hoverId) return;
       this._hoverId = id;
-      if (id) this.ctx.peek('ui')?.sfx('market_hover', 0.4);
+      if (id) this.ctx.get('ui').sfx('market_hover', 0.4);
     };
     this._onFocus = (e): void => {
       if (!this.active) return;
@@ -457,12 +457,12 @@ export class MarketOverlay {
     const weapon = isWeaponId(id);
     if (!(weapon ? this.market.confirmBuild() : this.market.buy(id))) {
       if (weapon) this.setStatus('This build could not be equipped.');
-      this.ctx.peek('ui')?.sfx('market_deny', 0.75);
+      this.ctx.get('ui').sfx('market_deny', 0.75);
       return;
     }
     this._pulse = 1;
-    if (weapon) this.ctx.peek('audio')?.play('market_equip', { reloadWeapon: id, gain: 0.45 });
-    else this.ctx.peek('ui')?.sfx('market_buy', 0.45);
+    if (weapon) this.ctx.get('audio').play('market_equip', { reloadWeapon: id, gain: 0.45 });
+    else this.ctx.get('ui').sfx('market_buy', 0.45);
   }
 
   /** Driven from ui.lateUpdate with RAW dt — the sim clock is frozen here. */

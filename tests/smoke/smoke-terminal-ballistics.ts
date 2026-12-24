@@ -19,6 +19,7 @@ import type { Ragdoll } from '../../src/physics/ragdoll.ts';
 import type { SurfaceName } from '../../src/physics/surfaces.ts';
 import { Health } from '../../src/player/health.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
+import type { SkySystem } from '../../src/sky/index.ts';
 import { ProjectileSim } from '../../src/weapons/ballistics.ts';
 import { makeAgent } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
@@ -50,7 +51,14 @@ function fixture(): BallisticsFixture {
   return { phys, events, damage, segments, effects };
 }
 function projectileContext(f: BallisticsFixture, telemetry: boolean): EngineContext {
-  const ctx = createTestContext({ events: f.events, providers: { physics: f.phys } });
+  const ctx = createTestContext({
+    events: f.events,
+    providers: {
+      physics: f.phys,
+      player: new PlayerSystem(),
+      sky: checkedFixture<SkySystem>({ sunAltitude: 0.6 }),
+    },
+  });
   ctx.has = (): boolean => telemetry;
   return ctx;
 }
@@ -898,7 +906,10 @@ for (const noDamage of [false, true]) {
   const ai = new AiSystem();
   applyDefinedPatch(ai, {
     phys: f.phys,
-    ctx: createTestContext({ events: f.events }),
+    ctx: createTestContext({
+      events: f.events,
+      providers: { sky: checkedFixture<SkySystem>({ sunAltitude: 0.6 }) },
+    }),
     _fireEvent: {
       actor: null,
       weapon: 'ai_rifle',

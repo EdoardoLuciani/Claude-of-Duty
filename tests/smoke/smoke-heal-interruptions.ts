@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 
 import { Vector3 } from 'three';
 
+import { AudioSystem } from '../../src/audio/index.ts';
 import { bindingLabel, bindingLabels } from '../../src/core/bindings.ts';
 import type { EngineContext } from '../../src/core/context.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { Input } from '../../src/core/input.ts';
+import { MarketSystem } from '../../src/market/index.ts';
 import type { PlayerSystem } from '../../src/player/index.ts';
 import { HEALING } from '../../src/player/tuning.ts';
 import { AmmoPanel } from '../../src/ui/ammo.ts';
@@ -48,7 +50,13 @@ function fixture(activeId: WeaponId = 'rifle'): HealFixture {
   const input = createTestInput();
   input.down.add('KeyH');
   const events: HealEvent[] = [];
-  const providers: TestProviders = { weapons };
+  const market = new MarketSystem();
+  market.getHudState = (): typeof market._hud => market._hud;
+  const providers: TestProviders = {
+    weapons,
+    audio: new AudioSystem(),
+    market,
+  };
   const ctx = createTestContext({ input, providers });
   const player = initializePlayer(ctx);
   providers.player = player;

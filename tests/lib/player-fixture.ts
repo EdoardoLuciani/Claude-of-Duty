@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 
+import { AudioSystem } from '../../src/audio/index.ts';
 import type { EngineContext } from '../../src/core/context.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { CameraRig } from '../../src/player/camera.ts';
@@ -7,6 +8,7 @@ import { HealController } from '../../src/player/heal.ts';
 import { Health } from '../../src/player/health.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
 import { Movement } from '../../src/player/movement.ts';
+import type { UiSystem } from '../../src/ui/index.ts';
 import type { ArmAsset } from '../../src/weapons/arm-asset.ts';
 import { ProjectileSim } from '../../src/weapons/ballistics.ts';
 import { Clip } from '../../src/weapons/clips.ts';
@@ -73,6 +75,9 @@ export function initializeWeaponStates(
   weapons: WeaponSystem,
   patch: Partial<WeaponDef> = {}
 ): void {
+  // Silent until a test supplies its own.
+  weapons.audio = new AudioSystem();
+  weapons.ui = fixture<UiSystem>({ setPrompt(): void {}, clearPrompt(): void {} });
   // These state-machine tests intentionally do not load authored model assets.
   weapons._hasMesh = (): boolean => true;
   for (const id of WEAPON_IDS) {

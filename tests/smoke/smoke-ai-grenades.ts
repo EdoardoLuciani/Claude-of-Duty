@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Agent } from '../../src/ai/agent.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import { GRENADE } from '../../src/ai/tuning.ts';
+import { WorldSystem } from '../../src/world/index.ts';
 /** Issue #356: height-aware lob, cooked 3D arc clearance and live launch parity. */
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { GRENADE_FUSE } from '../../src/core/grenades.ts';
@@ -24,7 +25,9 @@ function fixture(): {
   ai.phys = phys;
   const weapons = new WeaponSystem();
   weapons.createGrenade = (): THREE.Mesh => new THREE.Mesh();
-  ai.ctx = createTestContext({ providers: { weapons } });
+  const world = new WorldSystem();
+  world.groundHeight = (): number => 0;
+  ai.ctx = createTestContext({ providers: { weapons, world } });
   ai.root = new THREE.Group();
   ai._grenadeArc = { dx: 0, dz: 0, dist: 0, vy: 0, vh: 0, tAir: 0, y: 0, valid: false };
   ai._grenadePoint = new THREE.Vector3();

@@ -9,6 +9,7 @@ import { WeaponSampleBank } from '../../src/audio/samples.ts';
 import type { SpatialField } from '../../src/audio/spatial.ts';
 import type { AudioVoice } from '../../src/audio/types.ts';
 import { Rng } from '../../src/core/rng.ts';
+import { PhysicsSystem } from '../../src/physics/index.ts';
 import { audioFixture } from '../lib/audio-banks.ts';
 import { at, FixtureAudioBuffer, fixtureBuffer, fixtureEntries } from '../lib/audio-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
@@ -69,7 +70,7 @@ assert.equal(at(calls, -1).opts?.voice, 1);
 assert.equal(at(calls, -1).opts?.bark, 'death');
 const actor = { id: 31 };
 calls.length = 0;
-audio.ctx = createTestContext({ rng });
+audio.ctx = createTestContext({ rng, providers: { physics: new PhysicsSystem() } });
 audio.ui = (): boolean => false;
 rng.float = (): number => 0;
 audio.bark = (kind, _pos, opts): boolean => {

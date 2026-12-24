@@ -5,7 +5,7 @@ import { SettingsMenu } from './settings.ts';
 import type { VolumeControl } from './settings.ts';
 import { ease, el, setStyle } from './util.ts';
 
-type MenuContext = Pick<EngineContext, 'config' | 'events' | 'camera' | 'time' | 'input' | 'peek'>;
+type MenuContext = Pick<EngineContext, 'config' | 'events' | 'camera' | 'time' | 'input' | 'get'>;
 
 /** Pause menu: the shared settings dialog plus Resume and Quit to Menu.
  * Settings write the session config directly; quality saves and reloads because
@@ -54,7 +54,7 @@ export class PauseMenu extends SettingsMenu {
   }
 
   volumeControl(): VolumeControl | null {
-    return this.ctx.peek('audio');
+    return this.ctx.get('audio');
   }
 
   override applyFov(fov: number): void {
@@ -88,7 +88,7 @@ export class PauseMenu extends SettingsMenu {
     document.exitPointerLock();
     this._prevScale = this.ctx.time.scale;
     this.ctx.time.scale = 0;
-    this.ctx.peek('player')?.setControlEnabled(false);
+    this.ctx.get('player').setControlEnabled(false);
     this.ctx.events.emit('ui:pause', { paused: true });
   }
 
@@ -97,7 +97,7 @@ export class PauseMenu extends SettingsMenu {
     this.open = false;
     this.root.close(); // Leave the top layer before re-locking; update() still fades it out.
     this.ctx.time.scale = this._prevScale ?? 1;
-    this.ctx.peek('player')?.setControlEnabled(true);
+    this.ctx.get('player').setControlEnabled(true);
     this.ctx.input.requestPointerLock();
     this.ctx.input.requestFullscreen();
     this.ctx.events.emit('ui:pause', { paused: false });

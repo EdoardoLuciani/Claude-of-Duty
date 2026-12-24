@@ -59,7 +59,6 @@ for (const height of [0.2, 1, 1.78]) {
               camera: new PerspectiveCamera(),
               providers: { sky: fixture<SkySystem>({ keyDirection: sun }) },
             }),
-            _sky: null,
             agents: [actor],
             phys: fixture<NonNullable<AiSystem['phys']>>({
               staticWorld: fixture<NonNullable<AiSystem['phys']>['staticWorld']>({ dirty: false }),

@@ -373,7 +373,7 @@ export class TelemetrySystem {
     const last = this._lastFrameWall;
     this._lastFrameWall = now;
     const before = this._prevInfo;
-    this._prevInfo = this._renderSnapshot();
+    const after = (this._prevInfo = this._renderSnapshot());
     if (last === null) return;
     const ms = now - last;
     const hidden = last < this._resumedAt;
@@ -386,7 +386,6 @@ export class TelemetrySystem {
     const threshold = Math.max(HITCH_MS, this._frameEma * HITCH_EMA);
     this._frameEma = this._frameEma * 0.9 + Math.min(ms, threshold) * 0.1;
     if (ms < threshold) return;
-    const after = this._prevInfo;
     const hitch = {
       ...this._stamp(),
       wall: this._wall(now),
@@ -395,20 +394,19 @@ export class TelemetrySystem {
       suspended: hidden,
       // Activity inside the gap, not GPU compilation timings or proof of an upload.
       render: {
-        dNodeBuilders: delta(before?.nodeBuilders, after?.nodeBuilders),
-        dGeometries: delta(before?.geometries, after?.geometries),
-        dTextures: delta(before?.textures, after?.textures),
+        dNodeBuilders: delta(before?.nodeBuilders, after.nodeBuilders),
+        dGeometries: delta(before?.geometries, after.geometries),
+        dTextures: delta(before?.textures, after.textures),
       },
-      heapMb: after?.heapMb ?? null,
-      dHeapMb: delta(before?.heapMb, after?.heapMb),
+      heapMb: after.heapMb,
+      dHeapMb: delta(before?.heapMb, after.heapMb),
     };
     if (pushWorst(this.hitches, hitch, 'wallMs')) this._hitchDropped++;
     this._updateBadge(true);
   }
 
-  _renderSnapshot(): RenderSnapshot | null {
-    const memory = this.ctx.peek('render')?.renderer.info.memory;
-    if (!memory) return null;
+  _renderSnapshot(): RenderSnapshot {
+    const memory = this.ctx.get('render').renderer.info.memory;
     return {
       nodeBuilders: this._nativeBuilds?.count ?? null,
       geometries: memory.geometries,
