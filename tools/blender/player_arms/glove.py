@@ -2,10 +2,10 @@
 import numpy as np
 from sculpt import (MM, Ellipsoid, Field, Limb, Nearest, Seam, Surface, fbm, lerp, ridge, smoothstep, stitch, surface_nets,
                     trace)
-from skeleton import (LENGTHS, ROOTS_X, THUMB_AXIS, THUMB_LENGTHS, THUMB_ROOT, finger_axis, finger_root)
+from skeleton import (LENGTHS, ROOTS_X, THUMB_AXIS, THUMB_LENGTHS, THUMB_NAIL, THUMB_ROOT, finger_axis, finger_root)
 
 # Per-digit girth, index to little finger.
-GIRTH = [1.0, 1.03, .98, .80]
+GIRTH = [1.03, 1.05, 1.02, .90]
 # Fingertips stop short of the last joint length, where the weapon grips expect them.
 FINGER_END = -.0052
 # Centre line of the moulded guard across the knuckles.
@@ -17,52 +17,53 @@ def finger_limb(i):
     pip, dip, tip = a, a + b, a + b + c + FINGER_END
     g = GIRTH[i]
     # The buried root starts thin so the smooth union leaves no ledge on the hand.
-    width = [(-.022, .0050), (-.004, .0078), (.006, .0082), (a * .55, .0078), (pip - .004, .0080),
-             (pip + .003, .0080), (pip + b * .5, .0073), (dip, .0071), (dip + c * .4, .0064), (tip, .0050)]
-    dorsal = [(-.022, .0040), (-.008, .0084), (0, .0090), (.010, .0080), (a * .55, .0070), (pip - .003, .0088),
-              (pip + .004, .0085), (pip + b * .55, .0068), (dip, .0065), (dip + c * .4, .0053), (tip, .0040)]
-    palmar = [(-.022, .0040), (-.004, .0060), (.008, .0061), (a * .55, .0063), (pip, .0060), (pip + b * .5, .0059),
-              (dip, .0050), (dip + c * .4, .0054), (tip, .0041)]
+    width = [(-.022, .0050), (-.004, .0082), (.006, .0089), (a * .55, .0088), (pip - .004, .0091),
+             (pip + .003, .0091), (pip + b * .5, .0085), (dip, .0084), (dip + c * .4, .0081), (tip, .0072)]
+    dorsal = [(-.022, .0040), (-.008, .0092), (0, .0104), (.010, .0100), (a * .55, .0094), (pip - .003, .0106),
+              (pip + .004, .0103), (pip + b * .55, .0088), (dip, .0085), (dip + c * .4, .0074), (tip, .0060)]
+    palmar = [(-.022, .0040), (-.004, .0060), (.008, .0063), (a * .55, .0066), (pip, .0060), (pip + b * .5, .0063),
+              (dip, .0054), (dip + c * .4, .0060), (tip, .0052)]
     scale = lambda keys: [(t, v * g) for t, v in keys]
-    return Limb(finger_root(i), finger_axis(i), tip, scale(width), scale(dorsal), scale(palmar), cap=.0140 * g, tail=.022)
+    return Limb(finger_root(i), finger_axis(i), tip, scale(width), scale(dorsal), scale(palmar), cap=.0110 * g, tail=.022)
 
 
 def thumb_limb():
     ip, tip = THUMB_LENGTHS[0], sum(THUMB_LENGTHS) - .0005
     return Limb(THUMB_ROOT, THUMB_AXIS, tip,
-                [(-.026, .0040), (-.010, .0105), (.004, .0122), (.014, .0119), (.030, .0097), (ip - .003, .0099), (ip + .010, .0093), (ip + .022, .0084), (tip, .0070)],
-                [(-.026, .0030), (-.012, .0095), (.002, .0112), (.012, .0118), (.030, .0094), (ip - .001, .0104), (ip + .012, .0083), (tip, .0068)],
-                [(-.026, .0040), (-.010, .0066), (.012, .0080), (.030, .0084), (ip, .0083), (ip + .012, .0080), (tip, .0057)],
-                cap=.0135, power=2.2, tail=.026)
+                [(-.026, .0050), (-.010, .0098), (.004, .0112), (.014, .0112), (.030, .0102), (ip - .003, .0106), (ip + .010, .0104), (ip + .022, .0098), (tip, .0084)],
+                [(-.026, .0040), (-.012, .0082), (.002, .0098), (.012, .0104), (.030, .0098), (ip - .001, .0108), (ip + .012, .0090), (tip, .0074)],
+                [(-.026, .0050), (-.010, .0080), (.012, .0092), (.030, .0088), (ip, .0085), (ip + .012, .0086), (tip, .0064)],
+                cap=.0125, power=2.2, tail=.026, up=THUMB_NAIL)
 
 
 def anatomy(step):
     """Base form without panels. Every weapon grip is fitted to these volumes, most tightly on the
     palmar side, so rerun each weapon's `check.py` after changing them."""
-    field = Field((-.060, -.040, -.216), (.122, .036, .068), step)
+    field = Field((-.060, -.076, -.216), (.110, .040, .068), step)
     # Wrist and carpus thin out inside the palm.
     field.add(Limb((0, 0, .072), (0, 0, -1), .130,
-                   [(0, .0345), (.020, .0325), (.050, .0298), (.072, .0288), (.092, .0320), (.130, .0300)],
-                   [(0, .0290), (.020, .0268), (.050, .0232), (.072, .0208), (.092, .0184), (.130, .0120)],
-                   [(0, .0290), (.020, .0262), (.050, .0205), (.072, .0178), (.092, .0168), (.130, .0140)],
+                   [(0, .0345), (.020, .0325), (.050, .0308), (.072, .0308), (.092, .0350), (.130, .0330)],
+                   [(0, .0290), (.020, .0268), (.050, .0240), (.072, .0226), (.092, .0208), (.130, .0140)],
+                   [(0, .0290), (.020, .0262), (.050, .0212), (.072, .0188), (.092, .0174), (.130, .0140)],
                    cap=.030, power=2.15, tail=.002), .001)
     # Metacarpal rays carry the back of the hand; each ends in a knuckle head.
     for i in range(4):
-        lift = [.0002, .0014, .0008, -.0024][i]
+        lift = [.0006, .0020, .0014, -.0014][i]
         head = finger_root(i) + np.array([0, lift, .002])
-        base = np.array([ROOTS_X[i] * .70, -.0005, -.020])
-        g = [1, 1.03, 1, .78][i]
+        base = np.array([ROOTS_X[i] * .76, -.0005, -.020])
+        g = [1.05, 1.06, 1.03, .92][i]
         n = np.linalg.norm(head - base)
         field.add(Limb(base, head - base, n + .010,
-                       [(-.018, .0050), (0, .0100), (n * .5, .0108 * g), (n, .0110 * g), (n + .01, .0090 * g)],
-                       [(-.018, .0060), (0, .0152), (n * .45, .0146 * g), (n - .016, .0138 * g), (n - .003, .0166 * g), (n + .010, .0110 * g)],
+                       [(-.018, .0050), (0, .0108), (n * .5, .0118 * g), (n, .0118 * g), (n + .01, .0098 * g)],
+                       [(-.018, .0060), (0, .0176), (n * .45, .0172 * g), (n - .016, .0162 * g), (n - .003, .0182 * g), (n + .010, .0124 * g)],
                        [(-.018, .0060), (0, .0122), (n * .5, .0110 * g), (n, .0070 * g), (n + .01, .0058)], cap=.012, power=2.1, tail=.018), .007)
     # Palm padding: thenar and hypothenar eminences, distal pads.
-    field.add(Ellipsoid((.0195, -.0055, -.037), (.0150, .0098, .0310), yaw=-.36), .008)
-    field.add(Ellipsoid((-.0245, -.0028, -.044), (.0118, .0078, .0300), yaw=.05), .008)
+    field.add(Ellipsoid((.0215, -.0070, -.036), (.0165, .0108, .0310), yaw=-.40, pitch=-.12), .010)
+    field.add(Ellipsoid((-.0262, -.0020, -.046), (.0140, .0100, .0330), yaw=.05), .010)
     field.add(Ellipsoid((-.0070, -.0070, -.091), (.0205, .0060, .0120)), .008)
     # First dorsal interosseous: the fleshy web that fills the crook of the thumb.
-    field.add(Ellipsoid((.0350, -.0010, -.0530), (.0135, .0080, .0230), yaw=-.62), .010)
+    field.add(Ellipsoid((.0345, -.0030, -.0560), (.0120, .0100, .0230), yaw=-.35), .012)
+    field.add(Ellipsoid((.0400, -.0130, -.0600), (.0100, .0085, .0170), yaw=-.35, pitch=-.45), .012)
     for i in range(3):
         mid = (finger_root(i) + finger_root(i + 1)) / 2
         field.add(Ellipsoid(mid + [0, .0010, -.0075], (.0085, .0045, .0105)), .006)
@@ -122,11 +123,10 @@ class Regions:
         self.around = self.angle * np.hypot(self.s, self.v)
 
 
-CROOK = np.array([.060, -.006, -.077])
+CROOK = np.array([.052, -.012, -.075])
 PALM_PATCH = [(-.030, -.020), (-.0335, -.046), (-.031, -.074), (-.022, -.083), (.018, -.084), (.026, -.077),
               (.022, -.066), (.006, -.056), (-.004, -.038), (-.006, -.018)]
-THENAR_PATCH = [(.004, -.020), (.007, -.038), (.019, -.053), (.034, -.062), (.047, -.063), (.060, -.066),
-                (.066, -.058), (.045, -.036), (.026, -.018)]
+THENAR_PATCH = [(.004, -.020), (.007, -.038), (.019, -.053), (.032, -.060), (.041, -.052), (.041, -.036), (.026, -.018)]
 BACK_PANEL = [(-.013, -.014), (.013, -.014), (.0215, -.050), (.0245, -.073), (-.0245, -.073), (-.0215, -.050)]
 
 
@@ -135,15 +135,22 @@ def palm_line(x, z):
     return lerp(-.0050, -.0085, smoothstep(.030, .052, x) * smoothstep(-.105, -.090, z))
 
 
+def seam_height(p):
+    """Signed height over the seam line: along the hand's sides, then along the thumb's own."""
+    x, y, z = p.T
+    t, s, v = thumb_limb().local(x, y, z)
+    return lerp(y - palm_line(x, z), v, smoothstep(-.004, .020, t) * smoothstep(.024, .015, np.hypot(s, v)))
+
+
 def leather_field(p, r):
     """Zero contour is the seam between the leather palm and the knit back."""
-    x, y, z = p.T
+    z = p[:, 2]
     crook = np.linalg.norm((p - CROOK) / [.020, .017, .017], axis=1)
-    side = palm_line(x, z) + .020 * np.exp(-crook ** 4)
+    height = seam_height(p) - .020 * np.exp(-crook ** 4)
     wrap = np.where(r.digit == 4, .0165, .0125)
     tip = np.where(r.digit >= 0, r.length - wrap - .0022 * np.cos(r.angle) - r.t, .01)
     cuff = z + .004
-    sides = np.minimum(y - side, tip)
+    sides = np.minimum(height, tip)
     # Smooth intersection with the wrist seam.
     return np.maximum(np.minimum(sides, .008), np.minimum(cuff, .008))
 
@@ -288,7 +295,7 @@ def dress(base):
         keep_h, keep_d = guard[on], rubber[on]
         for centre, half, wide, height in plates:
             u = t - centre
-            shape = np.where(face, box((a + (.0030 if i == 4 else 0)) * (1 + .18 * u / half), u, wide, half, .0026), .02)
+            shape = np.where(face, box(a * (1 + .18 * u / half), u, wide, half, .0026), .02)
             rise = plateau(shape, height * MM, .0014)
             # Two flex cuts and a bevelled spine keep the plate from reading as a blob.
             for cut in (-.33, .33):

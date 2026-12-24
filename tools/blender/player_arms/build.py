@@ -20,6 +20,7 @@ import glove
 import sleeve
 from common import active
 from drape import tube_faces
+from mesh_arrays import add_mesh, positions, to_blender
 from poses import author_poses
 from rig import build_rig, skin_weights, xyz
 from sculpt import Surface
@@ -39,39 +40,6 @@ scene.render.fps = 60
 scene.render.engine = 'CYCLES'
 scene.cycles.device = 'CPU'
 scene.world = bpy.data.worlds.new('Review')
-
-
-def to_blender(v):
-    return np.stack([v[:, 0], -v[:, 2], v[:, 1]], 1).astype(np.float32)
-
-
-def to_game(v):
-    return np.stack([v[:, 0], v[:, 2], -v[:, 1]], 1).astype(np.float32)
-
-
-def add_mesh(name, v, f, colors=None):
-    data, f = bpy.data.meshes.new(name), np.asarray(f, np.int32)
-    data.vertices.add(len(v))
-    data.vertices.foreach_set('co', to_blender(v).ravel())
-    data.loops.add(f.size)
-    data.loops.foreach_set('vertex_index', f.ravel())
-    data.polygons.add(len(f))
-    data.polygons.foreach_set('loop_start', np.arange(0, f.size, f.shape[1], dtype=np.int32))
-    data.update(calc_edges=True)
-    data.shade_smooth()
-    for key, value in (colors or {}).items():
-        rgba = np.ones((len(v), 4), np.float32)
-        rgba[:, :value.shape[1]] = value
-        data.attributes.new(key, 'FLOAT_COLOR', 'POINT').data.foreach_set('color', rgba.ravel())
-    obj = bpy.data.objects.new(name, data)
-    scene.collection.objects.link(obj)
-    return obj
-
-
-def positions(obj):
-    co = np.empty(len(obj.data.vertices) * 3, np.float32)
-    obj.data.vertices.foreach_get('co', co)
-    return to_game(co.reshape(-1, 3))
 
 
 # ---- glove ---------------------------------------------------------------------
@@ -126,7 +94,7 @@ glove_low = retopologise(form)
 def unwrap_glove(obj):
     """Two pattern pieces, cut like a real glove along the sides of the hand and fingers."""
     p = positions(obj)
-    above = p[:, 1] - glove.palm_line(p[:, 0], p[:, 2]) + .0005
+    above = glove.seam_height(p) + .0005
     active(obj)
     faces = np.array([np.mean([above[i] for i in poly.vertices]) > 0 for poly in obj.data.polygons])
     cuff = np.array([np.mean([p[i, 2] for i in poly.vertices]) > -.002 for poly in obj.data.polygons])

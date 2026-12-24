@@ -105,10 +105,10 @@ class Field:
 class Limb:
     """An axis with free half-width, dorsal and palmar profiles and a domed tip."""
 
-    def __init__(self, start, axis, length, width, dorsal, palmar, cap, tail, power=2.25):
+    def __init__(self, start, axis, length, width, dorsal, palmar, cap, tail, power=2.25, up=(0, 1, 0)):
         self.start, self.length, self.cap, self.power, self.tail = np.asarray(start, float), length, cap, power, tail
         self.axis = np.asarray(axis, float) / np.linalg.norm(axis)
-        self.up = [0, 1, 0] - self.axis * self.axis[1]
+        self.up = up - self.axis * np.dot(up, self.axis)
         self.up /= np.linalg.norm(self.up)
         self.side = np.cross(self.up, -self.axis)
         self.width, self.dorsal, self.palmar = width, dorsal, palmar
@@ -136,10 +136,11 @@ class Limb:
 
 
 class Ellipsoid:
-    def __init__(self, centre, radii, yaw=0):
+    def __init__(self, centre, radii, yaw=0, pitch=0):
         self.centre, self.radii = np.asarray(centre, float), np.asarray(radii, float)
         c, s = np.cos(yaw), np.sin(yaw)
-        self.turn = np.array([[c, 0, -s], [0, 1, 0], [s, 0, c]])
+        cp, sp = np.cos(pitch), np.sin(pitch)
+        self.turn = np.array([[1, 0, 0], [0, cp, -sp], [0, sp, cp]]) @ np.array([[c, 0, -s], [0, 1, 0], [s, 0, c]])
         reach = np.max(self.radii)
         self.low, self.high = self.centre - reach, self.centre + reach
 

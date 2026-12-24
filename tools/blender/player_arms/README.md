@@ -19,6 +19,9 @@ runtime `public/models/player/arms.glb`. Weapon builds load the arms scene for t
 
 1. `skeleton.py`: joint layout, also used by `review_hands.py` and repeated in
    `src/weapons/arm-controls.ts`. Moving a joint invalidates every authored weapon grip.
+   `THUMB_REST` binds the thumb hanging below the palm, nail outward, the way grips use it. Pose
+   grips within about a quarter turn of it: a thumb rolled further about its own axis wrings the
+   skin at its base, and near a half turn the web flips (weapon builds reject that).
 2. `sculpt.py`: signed-distance modelling, surface extraction, trims and seams.
 3. `glove.py`: hand anatomy, then the glove's panels, armour, stitching and creases. Weapon
    grips are fitted to its volume: after changing it, rebuild, then run every weapon's `check.py`

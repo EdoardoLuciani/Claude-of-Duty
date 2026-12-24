@@ -37,7 +37,7 @@ for (const side of ['right', 'left'] as const) {
     'm4',
     side === 'right'
       ? { thumb: [-0.025, 0.048, 0.046], index: [0, 0.0235, 0], spread: [0, 0.6, 0.62, 0.64] }
-      : { thumb: [-0.0134, 0.1065, -0.252], thumbPole: [0, 0, -1] }
+      : { thumb: [-0.0134, 0.1065, -0.252], thumbPole: [-0.5, 0.42, -0.76] }
   );
   const entry: SideReference = {
     quaternion: arm.hand.quaternion.toArray(),

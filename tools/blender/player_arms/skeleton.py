@@ -1,13 +1,16 @@
 """Joint layout shared with `src/weapons/arm-controls.ts`, in game coordinates (left hand)."""
 import math
 import numpy as np
+from mathutils import Quaternion
 
 LENGTHS = [[.045, .028, .022], [.049, .031, .023], [.046, .029, .022], [.038, .024, .020]]
 ROOTS_X = [.0298, .0102, -.0104, -.0298]
 ROOT_Y, ROOT_Z = -.006, -.096
 THUMB_ROOT = np.array([.037, -.009, -.040])
 THUMB_LENGTHS = [.050, .032]
-THUMB_REST = -.95
+# Relaxed thumb: it hangs forward of the palm with the nail turned outwards, midway between an
+# open hand and a grip, so neither wrings the skin. three.js XYZ Euler angles.
+THUMB_REST = (-.6202, -.5265, -1.5664)
 ELBOW_Z, SHOULDER_Z = .30, .63
 
 
@@ -25,4 +28,10 @@ def finger_root(i):
     return np.array([ROOTS_X[i], ROOT_Y, ROOT_Z])
 
 
-THUMB_AXIS = np.array([-math.sin(THUMB_REST), 0, -math.cos(THUMB_REST)])
+def eq(e):
+    """three.js XYZ Euler order (Rx Ry Rz), the reverse of mathutils."""
+    return Quaternion((1, 0, 0), e[0]) @ Quaternion((0, 1, 0), e[1]) @ Quaternion((0, 0, 1), e[2])
+
+
+_, THUMB_NAIL, THUMB_BACK = np.array(eq(THUMB_REST).to_matrix()).T
+THUMB_AXIS = -THUMB_BACK

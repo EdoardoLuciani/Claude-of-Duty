@@ -4,64 +4,64 @@
 import { writeFileSync } from 'node:fs';
 
 import { Arm } from '../../../src/weapons/hands.ts';
-import {
-  basis,
-  type GripFrame,
-  type HandPose,
-  handPose,
-  type HandSideReference,
-  type Side,
-} from '../hand-reference.ts';
+import { basis, type GripFrame, type HandPose, handPose, type Side } from '../hand-reference.ts';
 
 const grips: Record<Side, GripFrame> = {
-  right: { pos: [0.031, -0.037, 0.087], finger: [0, 0.25, -0.968], back: [0.98, 0.01, -0.2] },
-  left: { pos: [-0.037, -0.05, 0.072], finger: [-0.15, 0.18, -0.972], back: [-0.99, 0.12, -0.13] },
+  right: {
+    pos: [0.01135, -0.04614, 0.10615],
+    finger: [0.2077, 0.207, -0.9561],
+    back: [0.9733, 0.0544, 0.2232],
+  },
+  left: {
+    pos: [-0.06817, -0.01281, 0.06782],
+    finger: [0.2883, -0.3006, -0.9091],
+    back: [-0.9549, -0.0197, -0.2963],
+  },
 };
-type SideReference = HandSideReference & { release?: HandPose };
-const sides: Partial<Record<Side, SideReference>> = {};
-for (const side of ['right', 'left'] as const) {
-  const g = grips[side];
-  const arm = new Arm(side === 'left' ? -1 : 1, { scale: side === 'left' ? 0.97 : 1 });
-  arm.hand.position.fromArray(g.pos);
-  arm.hand.quaternion.copy(basis(g.finger, g.back));
-  arm.setPose(side === 'right' ? 'gripPistol' : 'cup');
-  arm.fitGrip(
-    'p320',
-    side === 'right'
-      ? {
-          thumb: [-0.023, 0.012, 0.024],
-          index: [0, -0.008, -0.035],
-          spread: [0, 0.6, 0.62, 0.64],
-          fingers: [
-            [0.05, 0.7, 1.1],
-            [0.78, 1.18, 0.72],
-            [0.84, 1.24, 0.75],
-            [0.9, 1.3, 0.78],
-          ],
-        }
-      : {
-          thumb: [-0.024, 0.01, -0.014],
-          thumbPole: [0, 0, -1],
-          spread: [0.35, 0.4, 0.45, 0.5],
-          fingers: [
-            [0.82, 1.12, 0.86],
-            [0.85, 1.14, 0.9],
-            [0.9, 1.18, 0.9],
-            [0.95, 1.2, 0.85],
-          ],
-        }
-  );
-  const entry: SideReference = {
-    quaternion: arm.hand.quaternion.toArray(),
-    grip: structuredClone(handPose(arm, 'p320')),
-  };
-  sides[side] = entry;
-  arm.fitGrip('release', {
-    thumb: side === 'right' ? [-0.022, -0.018, 0.003] : [-0.022, 0.02, 0.006],
-    thumbPole: side === 'right' ? [0, 0, 1] : [0, 0, -1],
-  });
-  entry.release = structuredClone(handPose(arm, 'release'));
-}
+// Thumbs-forward hold solved on the skinned glove: the web sits under the tang, the support
+// fingers stack on the firing hand below the guard, and both thumbs clear the slide's travel.
+const rightGrip = {
+  fingers: [
+    [-0.119, 1.3912, 0.2345],
+    [0.3076, 1.5982, 0.7927],
+    [0.6359, 1.8427, 0.3597],
+    [0.8736, 1.62, 0.0044],
+  ],
+  thumb: [0.3036, 0.6165],
+  thumbBase: [-0.893, -0.1942, -1.7335],
+  fingerSpread: [0.3391, 0.5114, 0.453, 0.3963],
+} satisfies HandPose;
+const leftGrip = {
+  fingers: [
+    [0.3101, 1.0415, 0.5118],
+    [0.2945, 1.2704, 0.5906],
+    [0.4666, 1.1335, 0.7884],
+    [0.609, 1.0051, 0.6231],
+  ],
+  thumb: [0.0912, 0.1479],
+  thumbBase: [-0.0242, -0.4757, -1.525],
+  fingerSpread: [0.1596, 0.0935, 0.0651, 0.016],
+} satisfies HandPose;
+const sides = {
+  right: {
+    quaternion: basis(grips.right.finger, grips.right.back).toArray(),
+    grip: rightGrip,
+    // Trigger finger laid along the frame above the guard.
+    indexed: {
+      ...rightGrip,
+      fingers: [[-0.341, 0.832, 0.585], ...rightGrip.fingers.slice(1)],
+      fingerSpread: [0.099, ...rightGrip.fingerSpread.slice(1)],
+    },
+    // Trigger finger lifted off the blade, still curled, on its way to and from `indexed`.
+    curled: { ...rightGrip, fingers: [[-0.6, 1.3912, 0.2345], ...rightGrip.fingers.slice(1)] },
+  },
+  left: {
+    quaternion: basis(grips.left.finger, grips.left.back).toArray(),
+    grip: leftGrip,
+    // Support thumb lifted onto the slide catch.
+    release: { ...leftGrip, thumb: [-0.082, 1.2], thumbBase: [-0.2423, -0.6131, -1.9751] },
+  },
+};
 // Retained/fresh magazine contact in the magazine's local frame. Blender
 // keys this contact against the magazine trajectory, not a free-floating path.
 const support = new Arm(-1, { scale: 0.97 });

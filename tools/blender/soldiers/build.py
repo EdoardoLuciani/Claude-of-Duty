@@ -19,6 +19,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent)]
 from common import active
 from forms import compact
 from loadouts import LOOKS, parts as loadout
+from mesh_arrays import add_mesh, from_blender, positions, to_blender
 from player_arms.sculpt import Nearest
 from project import project, soften, spread
 from rifle import sockets
@@ -59,35 +60,6 @@ report(f'{len(parts)} sculpts, {sum(len(p.high.v) for p in parts) / 1e6:.1f}M ve
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.unit_settings.system = 'METRIC'
-
-
-def to_blender(v):
-    return np.stack([v[:, 0], -v[:, 2], v[:, 1]], 1).astype(np.float32)
-
-
-def to_actor(v):
-    return np.stack([v[:, 0], v[:, 2], -v[:, 1]], 1).astype(np.float32)
-
-
-def add_mesh(label, v, f):
-    data = bpy.data.meshes.new(label)
-    data.vertices.add(len(v))
-    data.vertices.foreach_set('co', to_blender(v).ravel())
-    data.loops.add(f.size)
-    data.loops.foreach_set('vertex_index', f.ravel().astype(np.int32))
-    data.polygons.add(len(f))
-    data.polygons.foreach_set('loop_start', np.arange(0, f.size, f.shape[1], dtype=np.int32))
-    data.update(calc_edges=True)
-    data.shade_smooth()
-    obj = bpy.data.objects.new(label, data)
-    scene.collection.objects.link(obj)
-    return obj
-
-
-def positions(obj):
-    co = np.empty(len(obj.data.vertices) * 3, np.float32)
-    obj.data.vertices.foreach_get('co', co)
-    return to_actor(co.reshape(-1, 3))
 
 
 def triangles_of(obj):
@@ -297,8 +269,8 @@ spans = [slice(a // 3, b // 3) for a, b in zip(starts, starts[1:])]
 
 def bake(i):
     at = spans[i]
-    return project(parts[i], atlas[i].reshape(-1, 3, 2), rest[i][faces[i]], to_actor(frames['normal'][at].reshape(-1, 3)).reshape(-1, 3, 3),
-                   to_actor(frames['tangent'][at].reshape(-1, 3)).reshape(-1, 3, 3), frames['bitangent_sign'][at][..., 0], ATLAS_SIZE, shades[held[i]])
+    return project(parts[i], atlas[i].reshape(-1, 3, 2), rest[i][faces[i]], from_blender(frames['normal'][at].reshape(-1, 3)).reshape(-1, 3, 3),
+                   from_blender(frames['tangent'][at].reshape(-1, 3)).reshape(-1, 3, 3), frames['bitangent_sign'][at][..., 0], ATLAS_SIZE, shades[held[i]])
 
 
 with ProcessPoolExecutor(workers, fork) as pool:

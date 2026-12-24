@@ -3,7 +3,7 @@ from contextlib import contextmanager
 import math
 import bpy
 from mathutils import Vector, Quaternion, Matrix
-from player_arms.skeleton import (ELBOW_Z, LENGTHS, SHOULDER_Z, THUMB_LENGTHS, THUMB_REST, THUMB_ROOT,
+from player_arms.skeleton import (ELBOW_Z, LENGTHS, SHOULDER_Z, THUMB_LENGTHS, THUMB_REST, THUMB_ROOT, eq,
                                   finger_root, finger_splay)
 
 SUFFIX=' | authored hands (shared appearance)'
@@ -17,9 +17,6 @@ def without_review_hands():
     try:yield
     finally:
         for layer in layers:layer.exclude=False
-
-# Three's intrinsic XYZ composes Rx*Ry*Rz; mathutils Euler XYZ uses the opposite order.
-def eq(e):return Quaternion((1,0,0),e[0])@Quaternion((0,1,0),e[1])@Quaternion((0,0,1),e[2])
 
 def author_review_hands(root,rig,hand_controls,all_parts,clips,*,basis,label,frame_step=2):
     """Bake review-only player arms in the caller's weapon coordinate basis."""
@@ -52,7 +49,10 @@ def author_review_hands(root,rig,hand_controls,all_parts,clips,*,basis,label,fra
                 q=Quaternion() if bind else rotation(cs[f'finger_{i}_{j}']);tr=(0,0,-LENGTHS[i][j-1]) if j else (0,0,0)
                 out[f'finger_{i}_{j}_flex']=parent@mat(tr,Quaternion().slerp(q,.5))
                 parent=parent@mat(tr,q);out[f'finger_{i}_{j}']=parent
-        rest=eq((0,THUMB_REST,0));tq=rest if bind else rotation(cs['thumb_base']);out['thumb_base']=inner@mat(THUMB_ROOT,tq);out['thumb_web']=inner@mat(THUMB_ROOT,rest.slerp(tq,.5));parent=out['thumb_base']
+        rest=eq(THUMB_REST);tq=rest if bind else rotation(cs['thumb_base'])
+        # Near a half turn from rest, the half-angle web flips to the other side of the thumb.
+        assert abs(rest.dot(tq))>.1,(label,side,scene.frame_current,'thumb base is half a turn from rest')
+        out['thumb_base']=inner@mat(THUMB_ROOT,tq);out['thumb_web']=inner@mat(THUMB_ROOT,rest.slerp(tq,.5));parent=out['thumb_base']
         for j in range(2):
             q=Quaternion() if bind else rotation(cs[f'thumb_{j}']);tr=(0,0,-THUMB_LENGTHS[0]) if j else (0,0,0)
             if j:out['thumb_1_flex']=parent@mat(tr,Quaternion().slerp(q,.5))

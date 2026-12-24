@@ -1,10 +1,11 @@
 {
   "dd_vertical": {
     "peelPhase": 0.35,
-    "openFingers": 0.55,
+    "openFingers": 0.49,
     "openThumbTip": 0.45,
     "returnLeadCap": 0.65,
-    "peelOffset": [-0.016, -0.016, 0.027713],
+    "peelOffset": [-0.018, -0.0175, 0.022],
+    "peelRotation": [-0.09, 0.155, -0.035],
     "bow": [-0.086, -0.059, 0.017],
     "weapons": {
       "m4": {
@@ -23,6 +24,8 @@
       },
       "evolys": {
         "peelOffset": [-0.027713, -0.016, -0.016],
+        "peelRotation": [0, 0, 0],
+        "openFingers": 0.55,
         "bow": [-0.11, -0.031, -0.09],
         "clips": {
           "Reload_Tactical": [0.01, 0.3, 3.16, 3.36],
@@ -80,7 +83,7 @@
       },
       "evolys": {
         "peelOffset": [-0.02105, -0.05751, -0.02802],
-        "peelRotation": [-0.30292, -0.53, -0.04997],
+        "peelRotation": [-0.2, -0.35, -0.03],
         "peelPhase": 0.42,
         "bow": [-0.148, -0.103, -0.08],
         "clips": {

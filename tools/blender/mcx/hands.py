@@ -187,10 +187,10 @@ def author_hands(root,asset,parts,clips):
                       ready_to_rig.to_quaternion() @ held['left'][1])
             wrist('left',3.58,rest+C @ Vector((-.108,-.080,.024)))
             pose('left',3.75,rest+C @ Vector((-.064,-.070,.013)),p=opened)
-            pose('left',3.90,rest+C @ Vector((-.061,-.074,.006)),p=opened)
+            pose('left',3.90,rest+C @ Vector((-.061,-.086,.006)),p=opened)
             pose('left',4.05)
         elif name=='Draw':
-            pose('left',0,rest+C @ Vector((-.02,-.09,.06)))
+            pose('left',0,rest+C @ Vector((-.02,-.12,.06)))
             pose('left',.37)
         elif name=='Holster':
             offset = C @ Vector((-.02,-.1,.07))

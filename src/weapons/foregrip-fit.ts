@@ -9,7 +9,7 @@ export type ForegripFit = Pick<
 > & {
   transition: {
     peelOffset: number[];
-    peelRotation?: number[];
+    peelRotation: number[];
     bow: number[];
     peelPhase: number;
     openFingers: number;

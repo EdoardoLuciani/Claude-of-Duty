@@ -326,7 +326,11 @@ function foreendGap(p: THREE.Vector3): number {
         Math.abs(p.z + 0.242) - 0.073
       )
     );
-  return gap;
+  // Underside foregrip adapter, with a millimetre of clearance.
+  return Math.min(
+    gap,
+    Math.max(Math.abs(p.x) - 0.0116, Math.abs(p.y - 0.0486) - 0.0056, Math.abs(p.z + 0.369) - 0.089)
+  );
 }
 
 // Generated from the actual curved mesh samples. Export geometry before this
@@ -455,9 +459,9 @@ const grips: Record<Side, GripFrame> = {
 // fingers. Preserve approved wrist/index/thumb; no runtime fitting is added.
 function fitHoldingHand(result: HoldingReference): void {
   const held = result.sides.right.grip;
-  held.fingers.splice(1, 3, [2.2625, 0.165, 0.12], [2.15, 0.61, 0.025], [2.45, 0.1, 0.3]);
-  held.fingerSpread.splice(1, 3, -0.2025, -0.4, -0.25);
-  held.fingerRoll = [0, -0.34, -0.12, -0.12];
+  held.fingers.splice(1, 3, [2.271, 0.158, 0.119], [2.111, 0.645, 0.029], [2.45, 0.1, 0.3]);
+  held.fingerSpread.splice(1, 3, -0.204, -0.454, -0.25);
+  held.fingerRoll = [0, -0.34, -0.142, -0.12];
   result.rightIndexed.fingerRoll = held.fingerRoll.slice();
   for (let i = 1; i < 4; i++) {
     result.rightIndexed.fingers[i] = held.fingers[i].slice();
@@ -546,7 +550,7 @@ for (const side of ['right', 'left'] as const) {
     'ax338',
     side === 'right'
       ? { thumb: [-0.02, 0.002, 0.078], index: [0.015, 0.012, 0.03], spread: [0, 0.6, 0.62, 0.64] }
-      : { thumb: [-0.032, 0.062, -0.272], thumbPole: [0, 0, -1] }
+      : { thumb: [-0.034, 0.071, -0.286], thumbPole: [-0.7, 0.25, -0.67] }
   );
   arm.setPose('ax338');
   if (side === 'left') {
@@ -669,8 +673,8 @@ function contact(
     pose: structuredClone(fittedPose(arm, name)),
   };
 }
-// Four fingers wrap the exposed lower body; thumb opposes them across the
-// short axis. The old wrist put finger roots at the receiver, above the grip.
+// Four fingers wrap the exposed lower body; the thumb lies up its near side. The
+// old wrist put finger roots at the receiver, above the grip.
 const magPos: THREE.Vector3Tuple = [-0.039, -0.05, 0.026];
 const magQ = basis([0, -0.04, -1], [-1, -0.25, 0]);
 const magArm = new Arm(-1, { scale: 0.97 });
@@ -731,8 +735,8 @@ for (let i = 0; i < 4; i++) {
 }
 magArm.fitGrip('magazine', {
   fingers: curls,
-  thumb: [0.029, -0.031, -0.024],
-  thumbPole: [0, 0, 1],
+  thumb: [-0.026, 0.024, -0.071],
+  thumbPole: [-0.5, 0.8, 0.4],
 });
 magArm.setPose('magazine');
 const floor = new THREE.Box3(
@@ -764,7 +768,7 @@ const guard = new THREE.Box3(
 );
 const magClearance = (p: THREE.Vector3): number =>
   Math.min(magGap(p), boxGap(rear, p), boxGap(guard, p));
-refineThumb(magArm, fittedPose(magArm, 'magazine'), magClearance, true, magGap, 1);
+refineThumb(magArm, fittedPose(magArm, 'magazine'), magClearance, true, magGap, -1);
 result.magazine = {
   pos: magPos,
   quaternion: magQ.toArray(),
@@ -778,8 +782,8 @@ magArm.fitGrip('magazineOpen', {
     [0.08, 0.12, 0.15],
     [0.12, 0.16, 0.18],
   ],
-  thumb: [-0.065, -0.035, -0.042],
-  thumbPole: [0, 0, 1],
+  thumb: [-0.045, 0.026, -0.066],
+  thumbPole: [-0.5, 0.8, 0.4],
 });
 magArm.setPose('magazineOpen');
 refineFingers(magArm, fittedPose(magArm, 'magazineOpen'), magGap, false);
@@ -808,10 +812,10 @@ for (let step = 0; step <= 16; step++) {
 }
 result.bolt = contact(
   'right',
-  [0.135, 0.02, 0.085],
+  [0.1365, 0.0175, 0.089],
   [-0.3, 0.5, -0.81],
   [0.9, 0.25, -0.18],
-  { index: [0.069, 0.049, 0.057], thumb: [0.055, 0.06, 0.056], thumbPole: [1, 0, 0] },
+  { index: [0.069, 0.049, 0.057], thumb: [0.055, 0.06, 0.056] },
   'bolt'
 );
 validateHoldingReference(result);

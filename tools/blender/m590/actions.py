@@ -104,7 +104,7 @@ def author_actions(root,asset,rig,parts,forend,bolt,trigger,shell):
         appear=.44 if empty_reload else .34;accept=.68 if empty_reload else .82;hide=.70 if empty_reload else .84
         release_start=.50 if empty_reload else .58;release_end=.58 if empty_reload else .70
         raised=.58 if empty_reload else .72
-        shell_keys=[(appear,(.030,-.140,.010,60)),(release_start,(0,-.065,-.043,60)),(raised,(0,-.006,-.049,60)),(accept,(0,.0348,-.068,0)),(hide,(0,.0348,-.068,0))]
+        shell_keys=[(appear,(.030,-.140,.010,60)),(release_start,(0,-.065,-.043,60)),(raised,(0,-.0075,-.049,60)),(accept,(0,.0348,-.068,0)),(hide,(0,.0348,-.068,0))]
         start_pos=Vector(shell_keys[0][1][:3]);start_q=eq((math.pi/3,0,0));contact_pos=start_pos+start_q@relative
         wrist_keys=[(.22 if empty_reload else 0,tuple(Vector(ref['grips']['left']['pos'])+Vector((0,0,stroke if empty_reload else 0)))),(.34 if empty_reload else .16,(-.09,-.08,-.10)),(appear,tuple(contact_pos))]
         for t in samples(d,[appear*d,release_start*d,release_end*d,raised*d,accept*d,hide*d]):
