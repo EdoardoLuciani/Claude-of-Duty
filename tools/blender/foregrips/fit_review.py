@@ -197,7 +197,7 @@ def joined_rail(guard, inverse, rig_to_rail):
 
 def color_skin(objects):
     for obj in objects:
-        obj.color = (.12, .16, .19, 1) if 'Olive' not in obj.name else (.17, .20, .15, 1)
+        obj.color = (.12, .16, .19, 1) if 'Sleeve' not in obj.name else (.17, .20, .15, 1)
 
 
 def capture(output, label, view):

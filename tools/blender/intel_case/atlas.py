@@ -4,8 +4,8 @@ from random import Random
 
 import bpy
 
-from finish_maps import map_textures
 from reflectance import GOLD, STEEL, srgb_from_linear
+from texture_maps import map_textures, packed_image
 
 WIDTH, HEIGHT = 512, 256
 # sRGB tint, roughness, metalness, RMS-scale grain in code values.
@@ -192,18 +192,10 @@ def material():
         for y in range(2, 46, 3):
             rect(x + y % 2, y, 2, 2, (46, 51, 45), 9, .92)
 
-    def image(name, data, data_map):
-        img = bpy.data.images.new(name, WIDTH, HEIGHT, alpha=False)
-        if data_map:
-            img.colorspace_settings.name = 'Non-Color'
-        img.pixels.foreach_set(data)
-        img.pack()
-        return img
-
     mat = bpy.data.materials.new('Case finish atlas')
     mat.diffuse_color = (.10, .15, .07, 1)
     mat.use_nodes = True
     mat.use_backface_culling = True
-    map_textures(mat, image('AMK-0132 • albedo', color, False),
-                 image('AMK-0132 • roughness + metal', masks, True))
+    map_textures(mat, packed_image('AMK-0132 • albedo', WIDTH, HEIGHT, color, color=True),
+                 packed_image('AMK-0132 • roughness + metal', WIDTH, HEIGHT, masks))
     return mat

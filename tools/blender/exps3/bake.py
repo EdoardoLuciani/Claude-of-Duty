@@ -4,7 +4,7 @@ import math
 import bpy
 from mathutils import Vector
 from common import active
-from finish_maps import map_textures
+from texture_maps import map_textures
 
 
 ATLAS_SIZE = 1024

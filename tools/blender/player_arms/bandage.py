@@ -14,9 +14,10 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / 'tools/blender')]
 from poses import key_pose, timing_curves
 from common import active, ease
-from finish_maps import finish_image
+from detail import normal_map
 from rig import TO_BLENDER, xyz
 from sculpt import lerp
+from texture_maps import finish_image
 
 ASSET = ROOT / '.cache/blender/player/arms/player-arms.blend'
 GLB = ROOT / 'public/models/player/bandage.glb'
@@ -58,11 +59,7 @@ edge = np.exp(-((xx - 15) / 7)**2) + np.exp(-((xx - 240) / 7)**2)
 base = (.67 + .065 * weave + .025 * np.sin(yy * math.tau / 64)) * (1 - .12 * edge)
 image = finish_image('Bandage_linen', base[:, :, None] * np.array([.86, .82, .73]), ASSET.parent, color=True)
 rough = finish_image('Bandage_rough', .87 + .08 * weave, ASSET.parent)
-dx = (np.roll(weave, -1, 1) - np.roll(weave, 1, 1)) * .20
-dy = (np.roll(weave, -1, 0) - np.roll(weave, 1, 0)) * .20
-normals = np.stack((-dx, -dy, np.ones_like(dx)), axis=2)
-normals /= np.linalg.norm(normals, axis=2)[:, :, None]
-normal = finish_image('Bandage_normal', normals * .5 + .5, ASSET.parent)
+normal = finish_image('Bandage_normal', normal_map(weave, .20), ASSET.parent)
 
 def material(name, color, albedo, roughness):
     mat = bpy.data.materials.new(name)

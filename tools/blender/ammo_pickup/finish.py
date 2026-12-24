@@ -2,8 +2,8 @@
 import bpy
 import numpy as np
 
-from finish_maps import map_textures
 from reflectance import STEEL, srgb_from_linear
+from texture_maps import map_textures, packed_image
 
 SIZE = 256
 # x, y, width, height in Blender's bottom-up image coordinates, including gutters.
@@ -138,16 +138,7 @@ def finish():
             data_patch[bare] = (1, .42, 1)
     mat = bpy.data.materials.new('Field supply · painted steel')
     mat.use_nodes = mat.use_backface_culling = True
-
-    def image(name, pixels, space):
-        height, width, _ = pixels.shape
-        image = bpy.data.images.new(name, width, height, alpha=False)
-        image.colorspace_settings.name = space
-        image.pixels.foreach_set(pixels.ravel())
-        image.pack()
-        return image
-
     packed = surface.reshape(SIZE//2, 2, SIZE//2, 2, 4).mean(axis=(1, 3))
-    map_textures(mat, image('Ammo_Case_BaseColor', base, 'sRGB'),
-                 image('Ammo_Case_MetalRough', packed, 'Non-Color'))
+    map_textures(mat, packed_image('Ammo_Case_BaseColor', SIZE, SIZE, base.ravel(), color=True),
+                 packed_image('Ammo_Case_MetalRough', SIZE//2, SIZE//2, packed.ravel()))
     return mat

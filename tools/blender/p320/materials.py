@@ -1,7 +1,7 @@
 """P320 procedural finishes and unique-UV atlas baking; no cached asset inputs."""
 import bpy
-from finish_maps import map_textures
 from reflectance import BRASS, COPPER
+from texture_maps import map_textures
 from .surfaces import active, bake_mesh, build_surfaces, stash_sources
 
 TRITIUM_RGB = (.16, 1, .11)

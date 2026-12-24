@@ -10,7 +10,7 @@ from mathutils import Vector
 
 from check import MAX_TARGET_TRIANGLES
 from common import active
-from finish_maps import map_textures
+from texture_maps import map_textures
 
 SIZE = 2048
 

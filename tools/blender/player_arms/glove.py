@@ -8,6 +8,8 @@ from skeleton import (LENGTHS, ROOTS_X, THUMB_AXIS, THUMB_LENGTHS, THUMB_ROOT, f
 GIRTH = [1.0, 1.03, .98, .80]
 # Fingertips stop short of the last joint length, where the weapon grips expect them.
 FINGER_END = -.0052
+# Centre line of the moulded guard across the knuckles.
+KNUCKLE_Z = -.0860
 
 
 def finger_limb(i):
@@ -99,12 +101,12 @@ def plateau(d, height, edge):
 
 
 class Regions:
-    """Surface coordinates of every vertex: per-digit axes plus dorsal/palmar flags."""
+    """Which digit owns each vertex (-1 for the hand), and where on it the vertex sits."""
 
     def __init__(self, p):
         x, y, z = p.T
         self.digit = np.full(len(p), -1, np.int8)
-        self.t, self.s, self.v = (np.zeros(len(p), np.float32) for _ in range(3))
+        self.t, self.s, self.v, self.length = (np.zeros(len(p), np.float32) for _ in range(4))
         best = np.full(len(p), 1.35, np.float32)
         for i in range(5):
             limb = thumb_limb() if i == 4 else finger_limb(i)
@@ -114,11 +116,10 @@ class Regions:
             best = np.where(hit, q, best)
             self.digit[hit] = i
             self.t[hit], self.s[hit], self.v[hit] = t[hit], s[hit], v[hit]
-        self.length = np.array([sum(l) + FINGER_END - .0025 for l in LENGTHS] + [sum(THUMB_LENGTHS) - .003, 0], np.float32)[self.digit]
+            self.length[hit] = limb.length - .0025
         self.angle = np.arctan2(self.s, self.v)
         # Arc length around the digit from its dorsal ridge.
         self.around = self.angle * np.hypot(self.s, self.v)
-        self.theta = np.arctan2(x, y)
 
 
 CROOK = np.array([.060, -.006, -.077])
@@ -258,12 +259,13 @@ def dress(base):
 
     # ---- moulded rubber: knuckle guard and finger plates ----------------------
     top = ny > .05
-    bar = polygon(x, z + .10 * np.abs(x) ** 1.2, [(-.0335, -.0915), (-.0335, -.0835), (-.028, -.0790), (.028, -.0790), (.0335, -.0835), (.0335, -.0915)], .0015)
+    front, side, back_edge = KNUCKLE_Z - .0055, KNUCKLE_Z + .0025, KNUCKLE_Z + .0070
+    bar = polygon(x, z + .10 * np.abs(x) ** 1.2, [(-.0335, front), (-.0335, side), (-.028, back_edge), (.028, back_edge), (.0335, side), (.0335, front)], .0015)
     bar = np.where(top, bar, .02)
     guard = bar_rise = plateau(bar, 1.1 * MM, .0012)
     rubber = bar
     for i in range(4):
-        u, w = x - ROOTS_X[i], z + .0860
+        u, w = x - ROOTS_X[i], z - KNUCKLE_Z
         taper = 1 - .10 * smoothstep(0, .010, w)
         shield = np.where(top, box(u / taper, w, .0070, .0088, .0034), .02)
         rise = plateau(shield, 2.1 * MM, .0019)
@@ -300,12 +302,13 @@ def dress(base):
 
     # ---- cuff: ribbed neoprene, binding and hook-and-loop strap ---------------
     cuff = smoothstep(-.0045, -.0035, z)
-    theta = r.theta
+    theta = np.arctan2(x, y)
+    strap_z = z - .0130
     ribs = np.cos(theta * 58) * smoothstep(.026, .029, z)
     h += cuff * .30 * MM * ribs
     around = theta * .030
-    band = np.abs(z - .0130) - .0105
-    lap = box(around - .004, z - .0130, .0215, .0118, .0050)
+    band = np.abs(strap_z) - .0105
+    lap = box(around - .004, strap_z, .0215, .0118, .0050)
     strap = np.minimum(band, lap)
     lift = plateau(band, 1.25 * MM, .0006)
     lift = np.maximum(lift, np.where(lap < 0, 1.25 * MM + plateau(lap, 1.5 * MM, .0007), 0))
@@ -313,18 +316,18 @@ def dress(base):
     h = lerp(h, 0, edge) + lift
     h -= .35 * MM * np.exp(-((strap - .0003) / .0005) ** 2)
     run = np.where(np.abs(lap + .0021) < .0012, np.abs(lap + .0021), 1)
-    along = np.where(np.abs(np.abs(z - .0130) - .0097) < .0012, around, z)
+    along = np.where(np.abs(np.abs(strap_z) - .0097) < .0012, around, z)
     thread_d, hole_d = stitch(run, along, .0030)
-    bar_u, bar_z = around - .0165, z - .0130
-    cross = np.minimum(np.abs(np.abs(bar_u) - .0052) + np.where(np.abs(bar_z) < .0078, 0, 1),
-                       np.abs(np.abs(bar_z) - .0072) + np.where(np.abs(bar_u) < .0056, 0, 1))
-    thread_e, hole_e = stitch(cross, np.where(np.abs(np.abs(bar_z) - .0072) < .0006, bar_u, bar_z), .0026)
+    bar_u = around - .0165
+    cross = np.minimum(np.abs(np.abs(bar_u) - .0052) + np.where(np.abs(strap_z) < .0078, 0, 1),
+                       np.abs(np.abs(strap_z) - .0072) + np.where(np.abs(bar_u) < .0056, 0, 1))
+    thread_e, hole_e = stitch(cross, np.where(np.abs(np.abs(strap_z) - .0072) < .0006, bar_u, strap_z), .0026)
     thread_d, hole_d = np.maximum(thread_d, thread_e), np.maximum(hole_d, hole_e)
     h += (.32 * thread_d - .22 * hole_d) * MM
     # Moulded pull tab at the strap end.
-    tab = box(around + .0135, z - .0130, .0052, .0085, .0024)
-    h += plateau(tab, 1.0 * MM, .0008) - .55 * MM * smoothstep(.0002, -.0004, box(around + .0135, z - .0130, .0036, .0066, .0014)) \
-        * smoothstep(.0006, .0002, np.abs(((z - .0130) / .0030) % 1 - .5) * .0030)
+    tab = box(around + .0135, strap_z, .0052, .0085, .0024)
+    h += plateau(tab, 1.0 * MM, .0008) - .55 * MM * smoothstep(.0002, -.0004, box(around + .0135, strap_z, .0036, .0066, .0014)) \
+        * smoothstep(.0006, .0002, np.abs((strap_z / .0030) % 1 - .5) * .0030)
 
     fine.v = p + up * h[:, None]
 
@@ -374,4 +377,4 @@ def dress(base):
     # Detail selector: 1 leather/rubber grain, 0 knit or webbing.
     grain = np.clip(np.maximum(is_leather, is_rubber), 0, 1)
     return fine, {'color': np.clip(color, 0, 1).astype(np.float32),
-                  'surface': np.stack([np.clip(rough, .3, 1), grain, np.ones_like(grain)], 1).astype(np.float32)}
+                  'surface': np.stack([np.clip(rough, .3, 1), grain], 1).astype(np.float32)}

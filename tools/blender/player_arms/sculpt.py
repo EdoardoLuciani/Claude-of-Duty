@@ -27,7 +27,7 @@ def _end_slope(h, d):
 
 
 def curve(keys, t):
-    """Monotone-free C1 spline through (t, value) keys; clamps at both ends."""
+    """Monotone C1 spline through (t, value) keys; clamps at both ends."""
     x, y = np.asarray(keys, np.float64).T
     h = np.diff(x)
     d = np.diff(y) / h
@@ -105,7 +105,7 @@ class Field:
 class Limb:
     """An axis with free half-width, dorsal and palmar profiles and a domed tip."""
 
-    def __init__(self, start, axis, length, width, dorsal, palmar, cap=.008, power=2.25, tail=.012):
+    def __init__(self, start, axis, length, width, dorsal, palmar, cap, tail, power=2.25):
         self.start, self.length, self.cap, self.power, self.tail = np.asarray(start, float), length, cap, power, tail
         self.axis = np.asarray(axis, float) / np.linalg.norm(axis)
         self.up = [0, 1, 0] - self.axis * self.axis[1]

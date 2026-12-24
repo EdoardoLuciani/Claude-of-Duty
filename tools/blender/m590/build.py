@@ -13,7 +13,8 @@ import numpy as np
 from mathutils import Vector, Matrix
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import picatinny
-from finish_maps import finish_image, finish_material
+from finish_maps import finish_material
+from texture_maps import finish_image
 from marking_font import apply as marking_font
 from review_hands import without_review_hands
 from m590.actions import author_actions

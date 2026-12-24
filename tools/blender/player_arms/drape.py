@@ -50,13 +50,13 @@ def resample(x, rows, columns):
     return _spline(n, np.arange(columns) * n / columns) @ tall
 
 
-def _link(x, a, b, rest, stiffness, hold, push=1.0):
+def _link(x, a, b, rest, hold, push):
     """Project distance constraints between disjoint slices `a` and `b`."""
     pa, pb = x[a], x[b]
     d = pb - pa
     length = np.linalg.norm(d, axis=-1, keepdims=True)
     error = (length - rest[..., None]) / np.maximum(length, 1e-9)
-    error = np.where(error < 0, error * push, error) * stiffness
+    error = np.where(error < 0, error * push, error) * .9
     wa, wb = hold[a], hold[b]
     total = np.maximum(wa + wb, 1e-6)
     x[a] = pa + d * error * wa / total
@@ -93,13 +93,13 @@ def _solve(x, seeds, rounds, bend, extra, ease):
         x[..., 1] -= GRAVITY * hold[..., 0]
         for _ in range(4):
             for a, b in pairs:
-                _link(x, a, b, long[a], .9, hold, .9)
+                _link(x, a, b, long[a], hold, .9)
             # Around the arm: roll the ring so every link stays a plain slice.
             for first in range(2):
                 y = np.roll(x, -first, 1)
                 h, g = np.roll(hold, -first, 1), np.roll(girth, -first, 1)
                 a, b = (slice(None), slice(0, None, 2)), (slice(None), slice(1, None, 2))
-                _link(y, a, b, g[a], .9, h, .55)
+                _link(y, a, b, g[a], h, .55)
                 x = np.roll(y, first, 1)
             for turn in (1, -1):
                 for a, b in pairs:

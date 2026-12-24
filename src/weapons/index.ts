@@ -170,6 +170,10 @@ export class WeaponSystem {
   set pickups(value: AmmoPickups | null) {
     this._pickups = value;
   }
+  private get grenadeAsset(): GrenadeAsset {
+    if (!this._grenadeAsset) throw new Error('[weapons] M67 asset not ready');
+    return this._grenadeAsset;
+  }
   private _attachments: AttachmentAssets = {};
   private _laser: WeaponLaser | null = null;
   _flashlight: WeaponFlashlight | null = null;
@@ -486,10 +490,9 @@ export class WeaponSystem {
   createSupplyInspection(id: SupplyModelId): ReturnType<typeof createWeaponInspection> {
     const scene = new THREE.Group();
     if (id === 'grenade') {
-      if (!this._grenadeAsset) throw new Error('[weapons] M67 asset not ready');
       // A new mesh: cooking moves the held pin to the left hand.
-      const { geometry, material } = this._grenadeAsset.pin;
-      scene.add(this._grenadeAsset.instantiate(), new THREE.Mesh(geometry, material));
+      const { geometry, material } = this.grenadeAsset.pin;
+      scene.add(this.createGrenade(), new THREE.Mesh(geometry, material));
     } else if (id === 'ammo') {
       const { geometries, materials } = this.pickups;
       scene.add(new THREE.Mesh(geometries.case, materials.case));
@@ -1478,8 +1481,7 @@ export class WeaponSystem {
 
   /** Only the transform belongs to the caller; weapons own the shared asset. */
   createGrenade(): THREE.Mesh {
-    if (!this._grenadeAsset) throw new Error('[weapons] M67 asset not ready');
-    return this._grenadeAsset.instantiate();
+    return this.grenadeAsset.instantiate();
   }
 
   /** Add a live grenade to the world with the shared rigid-body setup. */

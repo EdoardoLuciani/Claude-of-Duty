@@ -5,8 +5,8 @@ from random import Random
 
 import bpy
 
-from finish_maps import map_textures
 from reflectance import STEEL, srgb_from_linear
+from texture_maps import map_textures, packed_image
 
 STEEL_SRGB = tuple(round(c * 255) for c in srgb_from_linear(STEEL))
 
@@ -89,15 +89,9 @@ def make_material():
             base.extend((*(max(0, min(255, c+grain))/255 for c in color), 1))
             surface.extend((1, rough+grain*.003, metal, 1))
 
-    def texture(name, pixels, space):
-        image = bpy.data.images.new(name, width=w, height=h, alpha=False)
-        image.colorspace_settings.name = space
-        image.pixels.foreach_set(pixels)
-        image.pack()
-        return image
-
     material = bpy.data.materials.new('M67 | Olive enamel and worn hardware')
     material.use_nodes = True
     material.use_backface_culling = True
-    map_textures(material, texture('M67_Color', base, 'sRGB'), texture('M67_Surface', surface, 'Non-Color'))
+    map_textures(material, packed_image('M67_Color', w, h, base, color=True),
+                 packed_image('M67_Surface', w, h, surface))
     return material

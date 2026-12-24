@@ -20,10 +20,10 @@ import glove
 import sleeve
 from common import active
 from drape import tube_faces
-from finish_maps import finish_image, map_textures
 from poses import author_poses
 from rig import build_rig, skin_weights, xyz
 from sculpt import Surface
+from texture_maps import finish_image, map_textures
 
 ROOT = HERE.parents[2]
 OUT = ROOT / '.cache/blender/player/arms'
@@ -61,7 +61,7 @@ def add_mesh(name, v, f, colors=None):
     data.shade_smooth()
     for key, value in (colors or {}).items():
         rgba = np.ones((len(v), 4), np.float32)
-        rgba[:, :3] = value
+        rgba[:, :value.shape[1]] = value
         data.attributes.new(key, 'FLOAT_COLOR', 'POINT').data.foreach_set('color', rgba.ravel())
     obj = bpy.data.objects.new(name, data)
     scene.collection.objects.link(obj)
@@ -79,8 +79,7 @@ form = glove.anatomy(.0006)
 fine, glove_maps = glove.dress(form)
 glove_high = add_mesh('Glove_high', fine.v, fine.f, glove_maps)
 # Base vertices keep their index through subdivision, so this is the dressed form without thread.
-dressed = Surface(fine.v[:len(form.v)], form.f)
-dressed.v = dressed.smooth(dressed.v, 2, .5)
+form.v = form.smooth(fine.v[:len(form.v)], 2, .5)
 del fine
 
 
@@ -121,7 +120,7 @@ def retopologise(surface):
     return obj
 
 
-glove_low = retopologise(dressed)
+glove_low = retopologise(form)
 
 
 def unwrap_glove(obj):
@@ -287,11 +286,10 @@ def bake(low, high, kind, size, samples, reach):
 glove_high.hide_render = sleeve_high.hide_render = True
 tiles = detail.layers()
 images = {}
-for low, high in ((glove_low, glove_high), (sleeve_low, sleeve_high)):
+# Neighbouring fingers are 1.5 mm apart; sleeve folds run deeper than that.
+for low, high, reach in ((glove_low, glove_high, .0014), (sleeve_low, sleeve_high, .0045)):
     high.hide_render = False
     name = low.name
-    # Neighbouring fingers are 1.5 mm apart; sleeve folds run deeper than that.
-    reach = .0014 if low is glove_low else .0045
     normal = bake(low, high, 'normal', NORMAL_SIZE, 1, reach)
     color = bake(low, high, 'color', COLOR_SIZE, 4, reach)
     surface = bake(low, high, 'surface', SURFACE_SIZE, 16, reach)

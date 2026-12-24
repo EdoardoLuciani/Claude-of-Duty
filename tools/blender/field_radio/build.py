@@ -10,8 +10,8 @@ import bpy
 import imbuf
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from finish_maps import map_textures
 from reflectance import STEEL, srgb_from_linear
+from texture_maps import map_textures
 
 OUT = Path(__file__).resolve().parents[3] / '.cache/blender/props/field-radio'
 SIZE = 512

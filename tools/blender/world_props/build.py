@@ -17,7 +17,7 @@ import bpy
 import numpy as np
 
 import kit
-from finish_maps import map_textures
+from texture_maps import map_textures
 
 WIDTH, HEIGHT = 4096, 2048
 GUTTER = 3

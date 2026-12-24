@@ -43,6 +43,18 @@ def camouflage(p):
     return color
 
 
+def smooth(grid, rounds):
+    """`Surface.smooth` for the tube, whose neighbours need no table."""
+    degree = np.full((len(grid), 1, 1), 4, np.float32)
+    degree[[0, -1]] = 3
+    for _ in range(rounds):
+        total = np.roll(grid, 1, 1) + np.roll(grid, -1, 1)
+        total[1:] += grid[:-1]
+        total[:-1] += grid[1:]
+        grid = grid + .6 * (total / degree - grid)
+    return grid.reshape(-1, 3)
+
+
 def dress(rows=2200, columns=1024):
     outer = resample(drape(), rows, columns).astype(np.float32)
     hem = hem_rows(outer)
@@ -72,7 +84,7 @@ def dress(rows=2200, columns=1024):
         threads, holes = np.maximum(threads, a), np.maximum(holes, b)
 
     # Fine crumple the solver does not resolve, stronger in fold valleys.
-    broad = surface.smooth(surface.v, 60, .6)
+    broad = smooth(v, 60)
     bend = np.sum((surface.v - broad) * up, 1)
     sleeve = smoothstep(CUFF_TOP - .002, CUFF_TOP + .006, z)
     crumple = fbm(cloth, (.010, .010, .0075), 4, 301)
@@ -127,8 +139,10 @@ def dress(rows=2200, columns=1024):
 
     # ---- material maps ---------------------------------------------------------
     color = camouflage(cloth)
-    offset = camouflage(cloth + [.21, .13, .37])
-    color = lerp(color, offset, np.clip(reinforced + on_tab + cuff * (1 - on_tab), 0, 1)[:, None])
+    # Doubled pieces are cut from another part of the print.
+    doubled = np.clip(reinforced + on_tab + cuff * (1 - on_tab), 0, 1)
+    on = doubled > 0
+    color[on] = lerp(color[on], camouflage(cloth[on] + [.21, .13, .37]), doubled[on, None])
     is_pile = smoothstep(.0002, -.0002, pile) * out * (1 - on_tab)
     color = lerp(color, np.array([.050, .052, .030]), is_pile[:, None])
     color = color * (1 - .10 * reinforced)[:, None]
@@ -138,7 +152,7 @@ def dress(rows=2200, columns=1024):
     color = lerp(color, np.array([.108, .098, .058]), np.clip(threads * 1.4, 0, 1)[:, None])
     color = color * (1 - .5 * np.clip(holes, 0, 1))[:, None]
     # Sun-bleached, abraded crests; sweat-dark valleys; pale dust caught on the weave.
-    relief = np.sum((surface.v - surface.smooth(surface.v, 40, .6)) * up, 1)
+    relief = np.sum((surface.v - smooth(surface.v.reshape(*shape, 3), 40)) * up, 1)
     crest, valley = smoothstep(.00008, .00065, relief), smoothstep(-.00005, -.0006, relief)
     fade = crest * (.30 + .5 * smoothstep(-.2, .5, mid))
     color = lerp(color, color * 1.32 + np.array([.016, .013, .009]), fade[:, None])
@@ -152,4 +166,4 @@ def dress(rows=2200, columns=1024):
     color = np.where(out[:, None], color, np.array([.045, .043, .028]) * (1 + .1 * tiny)[:, None])
     return surface, shape, n_hem, {
         'color': np.clip(color * .84, 0, 1).astype(np.float32),
-        'surface': np.stack([np.clip(rough, .3, 1), twill, np.ones_like(twill)], 1).astype(np.float32)}
+        'surface': np.stack([np.clip(rough, .3, 1), twill], 1).astype(np.float32)}

@@ -71,18 +71,18 @@ def twill():
     return .8 * line * (.62 + .38 * _yarn(x * 60)) + .05 * _grain(23, 1.1)
 
 
-def slopes(height, strength):
+def normal_map(height, strength):
     dx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * strength
     dy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * strength
     length = np.sqrt(dx * dx + dy * dy + 1)
-    return np.stack([-dx / length, -dy / length], -1) * .5 + .5
+    return np.stack([-dx, -dy, np.ones_like(dx)], -1) / length[..., None] * .5 + .5
 
 
 def pack(first, second):
-    return np.concatenate([first, second], -1).astype(np.float32)
+    return np.concatenate([first[..., :2], second[..., :2]], -1).astype(np.float32)
 
 
 def layers():
     """Selector 0 uses RG, selector 1 uses BA."""
-    return {'Glove': pack(slopes(knit(), 1.5), slopes(leather(), 1.6)),
-            'Sleeve': pack(slopes(ripstop(), 1.5), slopes(twill(), 1.5))}
+    return {'Glove': pack(normal_map(knit(), 1.5), normal_map(leather(), 1.6)),
+            'Sleeve': pack(normal_map(ripstop(), 1.5), normal_map(twill(), 1.5))}
