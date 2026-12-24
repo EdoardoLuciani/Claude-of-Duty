@@ -4,12 +4,13 @@ import * as THREE from 'three';
 
 import { Agent } from '../../src/ai/agent.ts';
 import { INFANTRY } from '../../src/ai/capabilities.ts';
-import { AiSystem, type AiVariant } from '../../src/ai/index.ts';
+import { AiSystem } from '../../src/ai/index.ts';
 import { NAV_PROFILE } from '../../src/ai/nav-format.ts';
 import { SurfaceNav } from '../../src/ai/nav.ts';
-import { VARIANTS } from '../../src/ai/soldier.ts';
+import { type SoldierModel, VARIANTS } from '../../src/ai/soldier.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
+import { testSoldier } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { addAccessCases, loadMap, synthetic } from '../lib/nav240/fixtures.ts';
@@ -26,28 +27,14 @@ const ai = fixture<AiSystem>({
   grid: null,
   cover: null,
 });
-for (const [name, variant] of Object.entries(VARIANTS)) {
-  ai.variant = (): AiVariant => ({
-    geometry,
-    material,
-    variant: { ...variant, faceWrap: variant.faceWrap ?? false, beard: variant.beard ?? false },
-    weapon: {
-      muzzle: [0, 0, 0],
-      foregrip: [0, 0, 0],
-      magBottom: [0, 0, 0],
-      ejection: [0, 0, 0],
-      stockTop: [0, 0, 0],
-    },
-  });
+for (const [name, scale] of Object.entries(VARIANTS)) {
+  ai.variant = (): SoldierModel => testSoldier(scale);
   const a = new Agent(ai, { variant: name, position: new THREE.Vector3(-6, 0, -2) });
   const c = a.controller;
   assert(c);
-  assert.equal(c.radius, INFANTRY.radius * variant.scale);
-  assert.equal(c.height, INFANTRY.height * variant.scale);
-  assert.ok(
-    variant.scale <= INFANTRY.maxScale,
-    `${name}: update the bake profile for larger variants`
-  );
+  assert.equal(c.radius, INFANTRY.radius * scale);
+  assert.equal(c.height, INFANTRY.height * scale);
+  assert.ok(scale <= INFANTRY.maxScale, `${name}: update the bake profile for larger variants`);
   assert.ok(c.radius <= INFANTRY.navRadius);
   assert.equal(c.stepHeight, INFANTRY.stepHeight);
   assert.equal(c.slopeLimit, INFANTRY.slopeRadians, 'Agent must pass radians, not degrees');
@@ -66,7 +53,7 @@ for (const [name, variant] of Object.entries(VARIANTS)) {
   assert.equal(c.grounded, false, '49 degrees is outside the infantry slope limit');
   a.crouch = true;
   a._move(0);
-  assert.equal(c.height, INFANTRY.crouchHeight * variant.scale);
+  assert.equal(c.height, INFANTRY.crouchHeight * scale);
   a.crouch = false;
   a._move(0);
   assert.equal(c.height, a.height);

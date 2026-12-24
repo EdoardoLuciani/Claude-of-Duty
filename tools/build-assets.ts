@@ -8,7 +8,7 @@
  * Player arms run first, then the bandage, which re-saves player-arms.blend, then the arms cook.
  * Every weapon loads that blend, so arm changes rebuild all weapons. Then weapons,
  * independent attachments, interaction props and soldiers share one bounded pool.
- * The Bun stages (procedural textures, soldier staging, world generation) keep their own caches.
+ * The Bun stages (procedural textures, world generation) keep their own caches.
  *
  * Input hashes live in .cache/assets/, outside node_modules so `bun ci` keeps them.
  * Usage: bun tools/build-assets.ts [--force]   Env: BLENDER, GLTFPACK tool paths.
@@ -28,8 +28,6 @@ import { availableParallelism } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { REVISION } from 'three';
-
 import {
   authoredDirectory,
   GLTFPACK_VERSION,
@@ -38,11 +36,6 @@ import {
   modelCookBaseFlags,
   type ModelId,
 } from '../build/models.ts';
-import {
-  ASSET_ROOT as SOLDIERS,
-  soldierProductPaths,
-  SOURCE_INPUTS as SOLDIER_INPUTS,
-} from './blender/soldiers/export.ts';
 import { blenderInputFiles, hashAssetInputs } from './lib/asset-inputs.ts';
 import { BLENDER, BLENDER_VERSION } from './lib/blender.ts';
 
@@ -103,24 +96,27 @@ const ARMS: AssetStep = {
 /** MODEL_COOKS entries cooked by their own step before the pool, not by cookStep. */
 const OWN_STEPS: Partial<Record<ModelId, AssetStep>> = { arms: ARMS };
 
-const SOLDIER_STEP: AssetStep = {
-  id: 'soldiers',
-  inputs: [...SOLDIER_INPUTS],
-  salt: [REVISION],
-  outputs: soldierProductPaths().map((file): string => relative(ROOT, file)),
-  commands: [bun('tools/blender/soldiers/export.ts', '--output', SOLDIERS)],
-};
-
 /** A standalone Blender build: `tools` starts with the build script or its directory, plus
  * any data it reads; imported `tools/blender` modules are found by `inputFiles`. `args`
  * follow `--` on the Blender command line. */
 interface StandaloneBuild {
   tools: string[];
   args?: readonly string[];
+  /** Script that writes the runtime calibration the build reads into the model's directory. */
+  reference?: string;
   /** False when the build script saves no editable .blend. */
   blend?: false;
 }
+const soldier = (name: string): StandaloneBuild => ({
+  tools: ['tools/blender/soldiers', 'src/ai/rig.ts'],
+  args: ['--', name],
+  reference: 'tools/blender/soldiers/reference.ts',
+  blend: false,
+});
 const STANDALONE_BUILDS: Partial<Record<ModelId, StandaloneBuild>> = {
+  vanguard: soldier('vanguard'),
+  irregular: soldier('irregular'),
+  breacher: soldier('breacher'),
   intel_case: { tools: ['tools/blender/intel_case'] },
   ammo_pickup: { tools: ['tools/blender/ammo_pickup'] },
   world_props: { tools: ['tools/blender/world_props'], blend: false },
@@ -164,6 +160,7 @@ function cookStep(id: ModelId, salt: string[]): AssetStep {
       ...(build?.blend === false ? [] : [`${directory}/${source.replace(/\.glb$/, '.blend')}`]),
     ],
     commands: [
+      ...(build?.reference ? [bun(build.reference, directory)] : []),
       blender(tools[0].endsWith('.py') ? tools[0] : `${tools[0]}/build.py`, ...args),
       bun('build/models.ts', id),
     ],
@@ -278,11 +275,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         ...Object.keys(STANDALONE_BUILDS)
           .filter(isModelId)
           .map((id): AssetStep => cookStep(id, [])),
-        SOLDIER_STEP,
       ]);
     }
-    if (!failed)
-      stages.push(stage('export-proc-textures.ts', ...force), stage('export-models.ts', ...force));
+    if (!failed) stages.push(stage('export-proc-textures.ts', ...force));
   }
   const codes = await Promise.all(stages);
   process.exit(failed ? 1 : (codes.find(Boolean) ?? 0));

@@ -6,25 +6,26 @@ numbers live in code (`src/*/tuning.ts`, `src/weapons/defs.ts`), not here.
 
 ## Subsystems
 
-| id / directory                                     | responsibility                                              |
-| -------------------------------------------------- | ----------------------------------------------------------- |
-| `models` (core/models.ts + tools/export-models.ts) | GLB export/loading                                          |
-| `render`                                           | WebGPU renderer, TSL frame graph, CSM, composite            |
-| `materials`                                        | Procedural PBR texture forge, prop atlas, surface materials |
-| `sky`                                              | Atmosphere, day/night, environment, volumetric fog          |
-| `world` + tools/worldgen                           | Level meshes, metadata, props, spawns                       |
-| `physics`                                          | Collision, controllers, rigid bodies, ragdolls, penetration |
-| `player`                                           | Movement, camera, health, armour, healing                   |
-| `weapons`                                          | Definitions, GLB adapters, viewmodel, handling, ballistics  |
-| `fx`                                               | Particles, impacts, decals, tracers, blood, shells          |
-| `ai`                                               | Soldiers, squads, navigation, perception, waves             |
-| `game`                                             | Survival state, score/rewards, HUD threat cues              |
-| `market`                                           | Loadout catalog, between-wave shop/economy                  |
-| `intel`                                            | Cache spawning, interaction and credits                     |
-| `range`                                            | Practice counter and parkour circuit                        |
-| `radio`                                            | Strike, bomber, bombs, blast chain                          |
-| `ui`                                               | HUD, menus, overlays                                        |
-| `audio`                                            | Recordings/synthesis, spatialization, occlusion             |
+| id / directory             | responsibility                                              |
+| -------------------------- | ----------------------------------------------------------- |
+| `models` (core/models.ts)  | Cooked world loading                                        |
+| `render`                   | WebGPU renderer, TSL frame graph, CSM, composite            |
+| `materials`                | Procedural PBR texture forge, prop atlas, surface materials |
+| `sky`                      | Atmosphere, day/night, environment, volumetric fog          |
+| `world` + tools/worldgen   | Level meshes, metadata, props, spawns                       |
+| `physics`                  | Collision, controllers, rigid bodies, ragdolls, penetration |
+| `player`                   | Movement, camera, health, armour, healing                   |
+| `soldiers` (ai/soldier.ts) | Enemy meshes, materials, levels of detail                   |
+| `weapons`                  | Definitions, GLB adapters, viewmodel, handling, ballistics  |
+| `fx`                       | Particles, impacts, decals, tracers, blood, shells          |
+| `ai`                       | Soldiers, squads, navigation, perception, waves             |
+| `game`                     | Survival state, score/rewards, HUD threat cues              |
+| `market`                   | Loadout catalog, between-wave shop/economy                  |
+| `intel`                    | Cache spawning, interaction and credits                     |
+| `range`                    | Practice counter and parkour circuit                        |
+| `radio`                    | Strike, bomber, bombs, blast chain                          |
+| `ui`                       | HUD, menus, overlays                                        |
+| `audio`                    | Recordings/synthesis, spatialization, occlusion             |
 
 `src/core/`, `src/main.ts`, `src/dev/`, `tools/` and `build/` are shared infrastructure.
 
@@ -292,8 +293,10 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
 
 ### Characters, FX and audio
 
-- `tools/blender/soldiers/` builds seeded skinned soldiers; `models.getSoldier(name)` returns
-  one geometry with slot groups.
+- `tools/blender/soldiers/` authors one GLB per enemy variant. `soldiers` owns its geometry,
+  material and textures; agents borrow them and own a skeleton. Each soldier is one draw with
+  one material. `ai` swaps the mesh's level of detail by the actor's height on screen, for
+  the shadow passes too. Joints match `RIG` by name, and empties mark the rifle's sockets.
 - FX atlases and recorded audio are required. Gameplay sound is recorded; synthesis is only
   for UI, healing, tinnitus and shop music. Requests without a recording stay silent.
   Provenance: [docs/provenance/](docs/provenance/).

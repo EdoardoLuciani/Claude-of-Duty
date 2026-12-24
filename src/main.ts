@@ -1,4 +1,5 @@
 import { AiSystem } from './ai/index.ts';
+import { SoldierSystem } from './ai/soldier.ts';
 import { AudioSystem } from './audio/index.ts';
 import { recordGameEvent } from './core/analytics.ts';
 import { createConfig, QUALITY_PRESETS } from './core/config.ts';
@@ -115,9 +116,9 @@ async function bootSession(map: PlayableMap): Promise<void> {
   });
 
   // Registry topo-sorts on static deps, preserving insertion order where possible.
+  engine.add(ModelSystem, map).add(RenderSystem);
+  if (survivalSystems) engine.add(SoldierSystem);
   engine
-    .add(ModelSystem, map)
-    .add(RenderSystem)
     .add(MaterialSystem)
     .add(SkySystem)
     .add(WorldSystem)

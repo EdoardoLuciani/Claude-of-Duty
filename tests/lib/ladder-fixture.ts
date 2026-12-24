@@ -11,10 +11,10 @@ export function ladderProfiles(): Array<{ name: string; radius: number; height: 
   return [
     { name: 'NAV_PROFILE', ...NAV_PROFILE },
     ...Object.entries(VARIANTS).map(
-      ([name, v]): { name: string; radius: number; height: number } => ({
+      ([name, scale]): { name: string; radius: number; height: number } => ({
         name,
-        radius: INFANTRY.radius * v.scale,
-        height: INFANTRY.height * v.scale,
+        radius: INFANTRY.radius * scale,
+        height: INFANTRY.height * scale,
       })
     ),
   ];

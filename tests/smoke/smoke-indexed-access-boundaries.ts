@@ -2,14 +2,10 @@ import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
-import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
-import { VARIANTS } from '../../src/ai/soldier.ts';
 import { classifySpace } from '../../src/audio/ir.ts';
-import { ModelSystem } from '../../src/core/models.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
 import { solidIds } from '../../src/physics/solids.ts';
-import { fixture } from '../lib/fixture.ts';
 
 function triangle(): THREE.BufferGeometry {
   return new THREE.BufferGeometry().setAttribute(
@@ -41,56 +37,6 @@ test('instance counts register no phantom or missing-matrix collision', (): void
   mesh.count = 1;
   const id = world.addMesh(mesh, undefined);
   assert.equal(world.objects[id]?.triCount, 1);
-});
-
-// Simulate the loader's scene with one skinned mesh per material primitive.
-async function soldierGeometry(...meshes: THREE.SkinnedMesh[]): Promise<THREE.BufferGeometry> {
-  const scene = new THREE.Group();
-  for (const mesh of meshes) {
-    mesh.bind(new THREE.Skeleton([]));
-    scene.add(mesh);
-  }
-  const models = new ModelSystem();
-  models._soldiers = new Map();
-  models._loadGLB = async (): Promise<GLTF> =>
-    fixture<GLTF & { then?: undefined }>({ scene }, ['then']);
-  const origin = [0, 0, 0];
-  models._fetch = async (): Promise<Response> =>
-    Response.json({
-      name: 'vanguard',
-      variant: VARIANTS.vanguard,
-      slots: [],
-      weapon: {
-        muzzle: origin,
-        foregrip: origin,
-        magBottom: origin,
-        ejection: origin,
-        stockTop: origin,
-      },
-    });
-  return (await models.getSoldier('vanguard')).geometry;
-}
-
-test('soldier loading merges primitive slices', async (): Promise<void> => {
-  const g = triangle().setIndex([0, 1, 2]);
-  const merged = await soldierGeometry(new THREE.SkinnedMesh(g), new THREE.SkinnedMesh(g));
-  assert.deepEqual(Array.from(merged.getIndex()?.array ?? []), [0, 1, 2, 3, 4, 5]);
-  assert.equal(merged.getAttribute('position').count, 6);
-
-  // Each primitive references a different slice of the same accessor buffer.
-  const shared = [9, 9, 9, 0, 0, 0, 1, 0, 0, 0, 1, 0, 8, 8, 8];
-  const primitive = (index: number[]): THREE.SkinnedMesh =>
-    new THREE.SkinnedMesh(
-      new THREE.BufferGeometry()
-        .setAttribute('position', new THREE.Float32BufferAttribute(shared, 3))
-        .setIndex(index)
-    );
-  const sliced = await soldierGeometry(primitive([1, 2, 3]), primitive([2, 3, 4]));
-  assert.deepEqual(Array.from(sliced.getIndex()?.array ?? []), [0, 1, 2, 3, 4, 5]);
-  assert.deepEqual(Array.from(sliced.getAttribute('position').array), [
-    ...shared.slice(3, 12),
-    ...shared.slice(6, 15),
-  ]);
 });
 
 test('space classification excludes the ceiling from the horizon median', (): void => {
