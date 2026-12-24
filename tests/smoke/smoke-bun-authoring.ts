@@ -8,7 +8,6 @@ import { MATERIAL_SLOTS, VARIANTS } from '../../src/ai/soldier.ts';
 import { isRecord } from '../../src/core/guards.ts';
 import * as cook from '../../tools/blender/soldiers/cook.ts';
 import { loadCommittedSoldiers, soldierInputPaths } from '../../tools/blender/soldiers/export.ts';
-import { BLENDER_VERSION } from '../../tools/lib/blender.ts';
 
 const root = resolve(import.meta.dirname, '../..');
 const exportSoldiers = (...args: string[]): SpawnSyncReturns<string> =>
@@ -66,7 +65,6 @@ try {
     `#!${process.execPath}
 import fs from 'node:fs';
 import path from 'node:path';
-if (process.argv.includes('--version')) { console.log('Blender ${BLENDER_VERSION}'); process.exit(0); }
 const arg = name => process.argv[process.argv.indexOf(name) + 1];
 const name = arg('--variant'), output = arg('--output');
 const data = ${JSON.stringify(payload)};

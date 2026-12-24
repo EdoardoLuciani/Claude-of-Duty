@@ -172,11 +172,6 @@ async function exportSoldiers({
   fs.rmSync(marker, { force: true });
   let temporary: string | undefined;
   try {
-    const version = run(blender, ['--version']).split('\n')[0].trim();
-    assert(
-      version.match(/^Blender (\S+)/)?.[1] === BLENDER_VERSION,
-      `requires Blender ${BLENDER_VERSION}; got ${version}`
-    );
     const inputHash = soldierInputHash();
     temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'cod-soldiers-'));
     const reference = path.join(temporary, 'reference.json');

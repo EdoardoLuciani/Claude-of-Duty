@@ -44,7 +44,7 @@ import {
   SOURCE_INPUTS as SOLDIER_INPUTS,
 } from './blender/soldiers/export.ts';
 import { blenderInputFiles, hashAssetInputs } from './lib/asset-inputs.ts';
-import { BLENDER, BLENDER_VERSION, checkBlender } from './lib/blender.ts';
+import { BLENDER, BLENDER_VERSION } from './lib/blender.ts';
 
 interface AssetStep {
   id: string;
@@ -203,7 +203,6 @@ async function build(step: AssetStep): Promise<void> {
     console.log(`[assets] ${step.id}: up to date`);
     return;
   }
-  checkBlender();
   rmSync(stamp, { force: true });
   const log = join(CACHE, `${step.id}.log`);
   console.log(`[assets] ${step.id}: building (log: ${relative(ROOT, log)})`);
