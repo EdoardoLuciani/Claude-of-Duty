@@ -18,7 +18,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import picatinny
-from finish_maps import finish_image, finish_material, value_noise
+from finish_maps import finish_material, value_noise
+from texture_maps import finish_image
 from marking_font import apply as marking_font
 from review_hands import without_review_hands
 from mpx.actions import author_actions

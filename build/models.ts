@@ -56,7 +56,8 @@ export const MODEL_COOKS = {
     directory: '.cache/blender/player/arms',
     source: 'arms.glb',
     output: 'public/models/player/arms.glb',
-    flags: [],
+    // Only the normal and relief maps need UASTC's precision.
+    flags: ['-tc', 'color,attrib'],
   },
   intel_case: {
     directory: '.cache/blender/props/intel-case',

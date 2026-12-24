@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import type { CompressedTextureMipmap } from 'three';
-import { attribute, float, normalMap, texture, uv, varying, vec2, vec3 } from 'three/tsl';
+import { mix, normalMap, texture, uv, varying, vec3 } from 'three/tsl';
 import { MeshPhysicalNodeMaterial } from 'three/webgpu';
-import type { ConstNode, Node, TextureNode } from 'three/webgpu';
+import type { TextureNode } from 'three/webgpu';
 
 import type { createArmBlood } from './arm-blood.ts';
+
+const RELIEF_STRENGTH = 0.75;
+const RELIEF_CAVITY = 0.45;
 
 /** Equal-sized authored tiles stay separate layers: no atlas seams or UV remapping.
  * Transcoded KTX2 layers share one format, so each mip level is their bytes back to back. */
@@ -36,87 +39,49 @@ function armTextureArray(maps: THREE.Texture[], srgb: boolean): THREE.Compressed
   return array;
 }
 
-/** One physical finish graph, with immutable per-surface authored factors. */
+/** One physical graph for glove and sleeve: baked maps on the atlas, fabric relief on the second UVs. */
 export function createArmSurfaceMaterial(
   sources: THREE.MeshPhysicalMaterial[],
   blood: ReturnType<typeof createArmBlood>
 ): MeshPhysicalNodeMaterial {
   const first = sources.at(0);
   if (!first) throw new Error('Player arms: no authored surfaces');
-  for (const source of sources) {
-    if (
-      !source.isMeshPhysicalMaterial ||
-      source.transparent ||
-      source.specularIntensity !== first.specularIntensity ||
-      source.side !== first.side ||
-      !source.map ||
-      !source.normalMap ||
-      !source.roughnessMap ||
-      !source.aoMap ||
-      source.roughnessMap.source !== source.aoMap.source ||
-      source.map.channel !== 1 ||
-      source.normalMap.channel !== 1 ||
-      source.roughnessMap.channel !== 1 ||
-      source.aoMap.channel !== 0
-    )
-      throw new Error(`Player arms: incompatible authored surface ${source.name}`);
-  }
   const material = new MeshPhysicalNodeMaterial();
-  material.copy(first);
   material.name = 'Player_arm_surfaces';
-  material.map = armTextureArray(
-    sources.map((m): THREE.Texture => m.map!),
-    true
-  );
-  material.normalMap = armTextureArray(
-    sources.map((m): THREE.Texture => m.normalMap!),
-    false
-  );
-  material.roughnessMap = armTextureArray(
-    sources.map((m): THREE.Texture => m.roughnessMap!),
-    false
-  );
-  material.aoMap = material.roughnessMap;
-  material.metalnessMap = null;
-  const surface = varying(attribute('armSurface', 'float')).setInterpolation('flat');
-  const choose = <T extends 'float' | 'vec2' | 'vec3'>(values: Node<T>[]): Node<T> => {
-    let result = values.at(0);
-    if (!result) throw new Error('Player arms: no authored surface factors');
-    for (const [i, value] of values.entries())
-      if (i > 0) result = surface.equal(i).select(value, result);
-    return result;
-  };
-  const sample = (map: THREE.Texture, channel: number): TextureNode =>
+  material.side = first.side;
+  material.specularIntensity = first.specularIntensity;
+  const layers = (
+    slot: 'map' | 'normalMap' | 'roughnessMap' | 'clearcoatNormalMap',
+    srgb = false
+  ): THREE.Texture =>
+    armTextureArray(
+      sources.map((source): THREE.Texture => source[slot]!),
+      srgb
+    );
+  material.map = layers('map', true);
+  material.normalMap = layers('normalMap');
+  material.roughnessMap = layers('roughnessMap');
+  // The export's coat slot only carries the fabric tiles; no coat is shaded.
+  const relief = layers('clearcoatNormalMap');
+  material.clearcoatNormalMap = relief;
+  const surface = varying(uv().x.floor()).setInterpolation('flat');
+  const sample = (map: THREE.Texture, channel = 0): TextureNode =>
     texture(map, uv(channel)).depth(surface);
-  const base = sample(material.map, 1).rgb.mul(
-    choose(
-      sources.map((m): ConstNode<'vec3', THREE.Vector3> => vec3(m.color.r, m.color.g, m.color.b))
-    )
-  );
-  const roughness = sample(material.roughnessMap, 1).g.mul(
-    choose(sources.map((m): ConstNode<'float', number> => float(m.roughness)))
-  );
-  material.metalnessNode = choose(
-    sources.map((m): ConstNode<'float', number> => float(m.metalness))
-  );
-  material.aoNode = sample(material.aoMap, 0)
-    .r.sub(1)
-    .mul(choose(sources.map((m): ConstNode<'float', number> => float(m.aoMapIntensity))))
-    .add(1);
-  // Retain the native derivative tangent frame (including mirrored/back-face handling).
-  material.normalNode = normalMap(
-    sample(material.normalMap, 1).rgb,
-    choose(sources.map((m): ConstNode<'vec2', THREE.Vector2> => vec2(m.normalScale)))
-  );
+  // Occlusion, roughness, and which of the layer's two fabrics is showing.
+  const packed = sample(material.roughnessMap).toVar('armPacked');
+  const tile = sample(relief, 1).toVar('armRelief');
+  const slope = mix(tile.rg, tile.ba, packed.b).mul(2).sub(1).toVar('armSlope');
+  const baked = sample(material.normalMap);
+  // Still encoded, so the slope is halved.
+  material.normalNode = normalMap(vec3(baked.xy.add(slope.mul(RELIEF_STRENGTH / 2)), baked.z));
+  // Yarn gaps and leather pores trap light the slope alone cannot remove.
+  const cavity = slope.dot(slope).mul(RELIEF_CAVITY).oneMinus();
+  material.aoNode = packed.r;
   blood.decorate(
     material,
-    base,
-    roughness,
-    choose(
-      sources.map((m): ConstNode<'float', number> =>
-        float(m.name === 'Olive_ripstop' || m.name === 'Olive_stitch' ? 1 : 0)
-      )
-    )
+    sample(material.map).rgb.mul(cavity),
+    packed.g,
+    surface.equal(sources.findIndex((m): boolean => m.name === 'Sleeve')).select(1, 0)
   );
   return material;
 }

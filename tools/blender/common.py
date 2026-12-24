@@ -9,6 +9,13 @@ def active(obj):
     bpy.context.view_layer.objects.active = obj
 
 
+def fcurves(action):
+    for layer in action.layers:
+        for strip in layer.strips:
+            for bag in strip.channelbags:
+                yield from bag.fcurves
+
+
 def ease(t):
     """Smoothstep over [0, 1], clamped."""
     t = max(0, min(1, t))

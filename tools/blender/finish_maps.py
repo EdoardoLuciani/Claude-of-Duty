@@ -3,7 +3,7 @@ attachment builds. A seed and name prefix reproduce an asset's PNG bytes exactly
 import bpy
 import numpy as np
 
-from reflectance import srgb_from_linear
+from texture_maps import finish_image
 
 
 def value_noise(rng, grid, n=1024):
@@ -11,23 +11,6 @@ def value_noise(rng, grid, n=1024):
     a=rng.random((grid,grid)).astype(np.float32);t=np.arange(n)*grid/n;i=t.astype(int);t=t-i;t=t*t*(3-2*t)
     return ((a[i[:,None]%grid,i[None,:]%grid]*(1-t[:,None])+a[(i[:,None]+1)%grid,i[None,:]%grid]*t[:,None])*(1-t[None,:])
       +(a[i[:,None]%grid,(i[None,:]+1)%grid]*(1-t[:,None])+a[(i[:,None]+1)%grid,(i[None,:]+1)%grid]*t[:,None])*t[None,:])
-
-
-def finish_image(name, rgb, directory=None, *, color=False):
-    """Pack a linear grayscale or RGB tile; only color images are sRGB encoded."""
-    height, width = rgb.shape[:2]
-    image = bpy.data.images.new(name, width=width, height=height, alpha=False)
-    image.colorspace_settings.name = 'sRGB' if color else 'Non-Color'
-    values = srgb_from_linear(rgb) if color else rgb
-    pixels = np.ones((height, width, 4), dtype=np.float32)
-    pixels[:, :, :3] = values if values.ndim == 3 else values[:, :, None]
-    image.pixels.foreach_set(pixels.ravel())
-    if directory is not None:
-        image.filepath_raw = str(directory / (name + '.png'))
-        image.file_format = 'PNG'
-        image.save()
-    image.pack()
-    return image
 
 
 def finish_material(name,color,metal,roughness,images,detail=.25):

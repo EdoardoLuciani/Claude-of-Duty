@@ -5,6 +5,7 @@ from random import Random
 import bpy
 
 from reflectance import GOLD, STEEL, srgb_from_linear
+from texture_maps import map_textures, packed_image
 
 WIDTH, HEIGHT = 512, 256
 # sRGB tint, roughness, metalness, RMS-scale grain in code values.
@@ -191,30 +192,10 @@ def material():
         for y in range(2, 46, 3):
             rect(x + y % 2, y, 2, 2, (46, 51, 45), 9, .92)
 
-    def image(name, data, data_map):
-        img = bpy.data.images.new(name, WIDTH, HEIGHT, alpha=False)
-        if data_map:
-            img.colorspace_settings.name = 'Non-Color'
-        img.pixels.foreach_set(data)
-        img.pack()
-        return img
-
     mat = bpy.data.materials.new('Case finish atlas')
     mat.diffuse_color = (.10, .15, .07, 1)
     mat.use_nodes = True
     mat.use_backface_culling = True
-    nodes, links = mat.node_tree.nodes, mat.node_tree.links
-    bsdf = nodes.get('Principled BSDF')
-    albedo = nodes.new('ShaderNodeTexImage')
-    albedo.image = image('AMK-0132 • albedo', color, False)
-    albedo.location = (-530, 240)
-    orm = nodes.new('ShaderNodeTexImage')
-    orm.image = image('AMK-0132 • roughness + metal', masks, True)
-    orm.location = (-530, -70)
-    split = nodes.new('ShaderNodeSeparateColor')
-    split.location = (-250, -60)
-    links.new(albedo.outputs['Color'], bsdf.inputs['Base Color'])
-    links.new(orm.outputs['Color'], split.inputs['Color'])
-    links.new(split.outputs['Green'], bsdf.inputs['Roughness'])
-    links.new(split.outputs['Blue'], bsdf.inputs['Metallic'])
+    map_textures(mat, packed_image('AMK-0132 • albedo', WIDTH, HEIGHT, color, color=True),
+                 packed_image('AMK-0132 • roughness + metal', WIDTH, HEIGHT, masks))
     return mat

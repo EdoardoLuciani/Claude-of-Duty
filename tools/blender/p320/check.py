@@ -16,7 +16,7 @@ def check_inspect_grip(end):
     rig = bpy.data.objects['P320_RIG']
     frame = bpy.data.objects['Frame | continuous Full-Size polymer shell']
     trigger = bpy.data.objects['Trigger | original curved blade']
-    glove = bpy.data.objects['P320_right_Charcoal_woven_glove_skin']
+    glove = bpy.data.objects['P320_right_Glove']
     digits = [(v.index, bone) for v in glove.data.vertices if v.groups
               if (bone := glove.vertex_groups[max(v.groups, key=lambda g: g.weight).group].name).startswith('finger_')]
     # Sample the one-handed presentation, not the blends to/from two-handed ready.

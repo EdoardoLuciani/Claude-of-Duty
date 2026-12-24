@@ -6,6 +6,7 @@ import math
 
 import bpy
 from mathutils import Matrix, Quaternion, Vector
+from common import fcurves
 from mcx.animations import CHARGE, FPS, MAG_OUT, SPARE_IN
 from review_hands import author_review_hands, eq
 
@@ -17,12 +18,6 @@ RUNTIME_ORIGIN = (0,.07,-.14)
 ORIGIN = Vector(RUNTIME_ORIGIN)
 FRAME = Matrix.Translation(ORIGIN) @ CI.to_4x4()
 GLTF_TO_SOURCE = Matrix.Rotation(math.pi/2,4,'X')
-
-
-def fcurves(action):
-    for layer in action.layers:
-        for strip in layer.strips:
-            for bag in strip.channelbags: yield from bag.fcurves
 
 
 def native(q):

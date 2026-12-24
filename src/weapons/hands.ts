@@ -84,6 +84,14 @@ function aimBone(quat: THREE.Quaternion, dir: THREE.Vector3, up: THREE.Vector3):
   return quat.setFromRotationMatrix(_bm);
 }
 
+/** Authored blend of one digit (index finger to thumb): each closes in its own time. */
+function digitEase(digit: number, t: number): number {
+  const curve = HAND_POSE_EASE[digit];
+  const sample = t * (curve.length - 1);
+  const i = Math.floor(sample);
+  return THREE.MathUtils.lerp(curve[i], curve[Math.min(i + 1, curve.length - 1)], sample - i);
+}
+
 export class Arm {
   side!: number;
   scale!: number;
@@ -100,6 +108,8 @@ export class Arm {
   handInner!: THREE.Object3D;
   upperPivot!: THREE.Object3D;
   forePivot!: THREE.Object3D;
+  elbowFlex!: THREE.Object3D;
+  wristFlex!: THREE.Object3D;
   fingers!: { root: THREE.Object3D; joints: THREE.Object3D[] }[];
   thumb!: { root: THREE.Object3D; joints: THREE.Object3D[] };
   thumbWeb!: THREE.Object3D;
@@ -416,21 +426,14 @@ export class Arm {
   updatePose(dt: number): void {
     this._poseTime += dt;
     const t = this._poseDuration > 0 ? Math.min(1, this._poseTime / this._poseDuration) : 1;
-    const sample = t * (HAND_POSE_EASE.length - 1);
-    const i = Math.floor(sample);
-    const u = THREE.MathUtils.lerp(
-      HAND_POSE_EASE[i],
-      HAND_POSE_EASE[Math.min(i + 1, HAND_POSE_EASE.length - 1)],
-      sample - i
-    );
-    for (let i = 0; i < 4; i++)
+    let n = 0;
+    for (let i = 0; i < 4; i++) {
+      const u = digitEase(i, t);
       this.fingers[i].root.rotation.y = THREE.MathUtils.lerp(
         this._spreadFrom[i],
         this._spreadTo[i],
         u
       );
-    let n = 0;
-    for (let i = 0; i < 4; i++)
       for (let j = 0; j < 3; j++) {
         this.fingers[i].joints[j].rotation.x = THREE.MathUtils.lerp(
           this._poseFrom[n],
@@ -439,6 +442,8 @@ export class Arm {
         );
         n++;
       }
+    }
+    const u = digitEase(4, t);
     for (let j = 0; j < 2; j++) {
       this.thumb.joints[j].rotation.x = THREE.MathUtils.lerp(this._poseFrom[n], this._poseTo[n], u);
       n++;
@@ -557,6 +562,23 @@ export class Arm {
       _up.set(0, 1, 0).applyQuaternion(this.forePivot.quaternion).applyQuaternion(_transport);
     }
     aimBone(this.upperPivot.quaternion, _upperDir, _up);
+    this.updateLimbFlex();
+  }
+
+  /** Seat the elbow and wrist twins halfway between the bones they join. */
+  updateLimbFlex(): void {
+    this.elbowFlex.position.copy(this.forePivot.position);
+    this.elbowFlex.quaternion.slerpQuaternions(
+      this.upperPivot.quaternion,
+      this.forePivot.quaternion,
+      0.5
+    );
+    this.wristFlex.position.copy(this.hand.position);
+    this.wristFlex.quaternion.slerpQuaternions(
+      this.forePivot.quaternion,
+      this.hand.quaternion,
+      0.5
+    );
   }
 
   dispose(): void {

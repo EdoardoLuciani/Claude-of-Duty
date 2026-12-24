@@ -2,7 +2,7 @@
 import bpy
 import numpy as np
 
-from finish_maps import finish_image
+from texture_maps import finish_image
 
 
 def bake_finish_atlas(asset, output):

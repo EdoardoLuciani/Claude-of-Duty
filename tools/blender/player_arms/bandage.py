@@ -8,11 +8,16 @@ import json
 import math
 import sys
 from pathlib import Path
-from mathutils import Vector, Euler, Matrix
+from mathutils import Vector, Matrix
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / 'tools/blender'))
-from reflectance import srgb_from_linear
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / 'tools/blender')]
+from poses import key_pose, timing_curves
+from common import active, ease
+from detail import normal_map
+from rig import TO_BLENDER, xyz
+from sculpt import lerp
+from texture_maps import finish_image
 
 ASSET = ROOT / '.cache/blender/player/arms/player-arms.blend'
 GLB = ROOT / 'public/models/player/bandage.glb'
@@ -26,9 +31,6 @@ for datablocks in [bpy.data.meshes, bpy.data.materials, bpy.data.images, bpy.dat
         if block.name.startswith('Bandage_') and (block.users == 0 or
            (datablocks is bpy.data.actions and block.use_fake_user and block.users == 1)):
             datablocks.remove(block)
-
-def xyz(v):
-    return (v[0], -v[2], v[1])
 
 def mesh(name, vertices, faces, uvs, mat):
     data = bpy.data.meshes.new(name)
@@ -55,25 +57,9 @@ weave = np.sin(xx * math.tau / 15) * np.cos(yy * math.tau / 17)
 # legible at first-person distance, instead of one smooth plaster cylinder.
 edge = np.exp(-((xx - 15) / 7)**2) + np.exp(-((xx - 240) / 7)**2)
 base = (.67 + .065 * weave + .025 * np.sin(yy * math.tau / 64)) * (1 - .12 * edge)
-def packed_image(name, rgb, noncolor=False):
-    image = bpy.data.images.new(name, width=n, height=n)
-    if noncolor:
-        image.colorspace_settings.name = 'Non-Color'
-    rgba = np.ones((n, n, 4), np.float32)
-    rgba[:, :, :3] = rgb if noncolor else srgb_from_linear(rgb)
-    image.pixels.foreach_set(rgba.ravel())
-    image.filepath_raw = str(ROOT / f'.cache/blender/player/arms/{name}.png')
-    image.file_format = 'PNG'
-    image.save()
-    image.pack()
-    return image
-image = packed_image('Bandage_linen', base[:, :, None] * np.array([.86, .82, .73]))
-rough = packed_image('Bandage_rough', np.repeat((.87 + .08 * weave)[:, :, None], 3, axis=2), True)
-dx = (np.roll(weave, -1, 1) - np.roll(weave, 1, 1)) * .20
-dy = (np.roll(weave, -1, 0) - np.roll(weave, 1, 0)) * .20
-normals = np.stack((-dx, -dy, np.ones_like(dx)), axis=2)
-normals /= np.linalg.norm(normals, axis=2)[:, :, None]
-normal = packed_image('Bandage_normal', normals * .5 + .5, True)
+image = finish_image('Bandage_linen', base[:, :, None] * np.array([.86, .82, .73]), ASSET.parent, color=True)
+rough = finish_image('Bandage_rough', .87 + .08 * weave, ASSET.parent)
+normal = finish_image('Bandage_normal', normal_map(weave, .20), ASSET.parent)
 
 def material(name, color, albedo, roughness):
     mat = bpy.data.materials.new(name)
@@ -103,7 +89,7 @@ mat.use_backface_culling = False
 SEGMENTS = 120
 TURNS = 3
 WIDTH = .044
-Z_CUFF, Z_FORE = -.267, -.207  # 20 mm advance per turn; 24 mm overlap
+Z_CUFF, Z_FORE = -.232, -.172  # over the sleeve cuff; 20 mm advance per turn; 24 mm overlap
 ELBOW_R = (0.0, 0.0, -.515)  # fixed right elbow in left-forearm space
 FORE_LENGTH = .30
 CLEARANCE = .0018       # gauze stands this far off the woven sleeve
@@ -112,35 +98,34 @@ CROWN = .0005           # lower than the layer lift so overlapping laps don't cr
 
 # The sleeve is an oval that tapers hard into the cuff, so a single radius
 # function either sank the gauze into the arm at the elbow end or floated it
-# off the wrist end. Measure the real envelope of the committed skin once, in
+# off the wrist end. Measure the real envelope of the exported skins once, in
 # the fore bone's own frame, and ride the table instead.
 rig = bpy.data.objects['Player_arm_rig']
 PROFILE_BINS, PROFILE_MIN, PROFILE_MAX = 24, .110, .310
 PROFILE_STEP = .01
 
 def build_profile():
-    skin = bpy.data.objects['Olive_ripstop_skin']
-    group = skin.vertex_groups['fore'].index
     bone = rig.data.bones['fore']
     head, axis = bone.head_local, (bone.tail_local - bone.head_local).normalized()
-    matrix = skin.matrix_world
     rows = round((PROFILE_MAX - PROFILE_MIN) / PROFILE_STEP) + 1
     table = [[0.0] * PROFILE_BINS for _ in range(rows)]
-    for vertex in skin.data.vertices:
-        weight = next((g.weight for g in vertex.groups if g.group == group), 0.0)
-        if weight < .5:
-            continue
-        rel = (matrix @ vertex.co) - head
-        d = rel.dot(axis)
-        if not PROFILE_MIN <= d <= PROFILE_MAX:
-            continue
-        radial = rel - axis * d
-        radius = math.hypot(radial.x, radial.z)   # ring plane is Blender X/Z
-        if radius < .02:
-            continue
-        i = min(rows - 1, round((d - PROFILE_MIN) / PROFILE_STEP))
-        j = int((math.atan2(radial.z, radial.x) % math.tau) / math.tau * PROFILE_BINS) % PROFILE_BINS
-        table[i][j] = max(table[i][j], radius)
+    for skin in (bpy.data.objects['Sleeve'], bpy.data.objects['Glove']):
+        group, matrix = skin.vertex_groups['fore'].index, skin.matrix_world
+        for vertex in skin.data.vertices:
+            weight = next((g.weight for g in vertex.groups if g.group == group), 0.0)
+            if weight < .5:
+                continue
+            rel = (matrix @ vertex.co) - head
+            d = rel.dot(axis)
+            if not PROFILE_MIN <= d <= PROFILE_MAX:
+                continue
+            radial = rel - axis * d
+            radius = math.hypot(radial.x, radial.z)   # ring plane is Blender X/Z
+            if radius < .02:
+                continue
+            i = min(rows - 1, round((d - PROFILE_MIN) / PROFILE_STEP))
+            j = int((math.atan2(radial.z, radial.x) % math.tau) / math.tau * PROFILE_BINS) % PROFILE_BINS
+            table[i][j] = max(table[i][j], radius)
     # Fill gaps from the neighbouring cells so the ribbon never falls back to
     # a guessed radius: an unsampled sector must not leave a hole under cloth.
     for i in range(rows):
@@ -153,9 +138,6 @@ def build_profile():
     return table
 
 SLEEVE = build_profile()
-
-def lerp(a, b, t):
-    return a + (b - a) * t
 
 def sleeve_radius(z, a):
     """Outer sleeve radius under the gauze at axial station `z`, azimuth `a`.
@@ -205,7 +187,7 @@ xx0, yy0 = (xx - n/2) / (n/2), (yy - n/2) / (n/2)
 radius_uv = np.sqrt(xx0*xx0 + yy0*yy0)
 spiral = np.sin(35 * radius_uv + np.arctan2(yy0, xx0) * 2)
 coil = np.clip((.64 + .065 * spiral) * (1 - .12 * np.exp(-((radius_uv-.20)/.06)**2)), .45, .82)
-coil_image = packed_image('Bandage_coil', coil[:, :, None] * np.array([.86, .82, .73]))
+coil_image = finish_image('Bandage_coil', coil[:, :, None] * np.array([.86, .82, .73]), ASSET.parent, color=True)
 cap_mat = material('Bandage_spiral_coil', (.58, .49, .37, 1), coil_image, .94)
 verts, faces, uv = [], [], []
 SIDES = 32
@@ -239,12 +221,6 @@ PALM_LENGTH = .066
 roll.location = cap.location = xyz((0, -PALM_DEPTH, -PALM_LENGTH))
 REACH = FORE_LENGTH + PALM_LENGTH
 
-X_MAT = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))   # logical -> Blender axes
-
-def smoothstep(x):
-    x = min(1.0, max(0.0, x))
-    return x * x * (3 - 2 * x)
-
 # Unequal lap durations and short tension slowdowns, not three identical
 # stop/start motor strokes. Hermite tangents keep velocity continuous.
 FEED_KEYS = [(0, 0, 0), (.16, .13, 1.55), (.37, 1/3, .26),
@@ -264,7 +240,7 @@ def feed_at(t):
 def grip_at(t):
     for a, b in zip(GRIP_KEYS, GRIP_KEYS[1:]):
         if t <= b[0]:
-            return lerp(a[1], b[1], smoothstep((t - a[0]) / (b[0] - a[0])))
+            return lerp(a[1], b[1], ease((t - a[0]) / (b[0] - a[0])))
     return GRIP_KEYS[-1][1]
 
 def guide_state(t):
@@ -304,7 +280,7 @@ for frame in range(1, SEGMENTS + 2):
     y = (y - z * y.dot(z)).normalized()
     x = y.cross(z)
     logical = Matrix(((x.x, y.x, z.x), (x.y, y.y, z.y), (x.z, y.z, z.z)))
-    guide.rotation_quaternion = (X_MAT @ logical @ X_MAT.transposed()).to_quaternion()
+    guide.rotation_quaternion = (TO_BLENDER @ logical @ TO_BLENDER.transposed()).to_quaternion()
     guide['feed'] = float(feed)
     guide['grip'] = float(grip)
     guide.keyframe_insert(data_path='["grip"]', frame=frame)
@@ -343,32 +319,9 @@ POSES = {
         'thumb': [.90, .75], 'thumbBase': [.2, -1.15, -.65],
     },
 }
-rig.animation_data_create()
-basis = Matrix(((1,0,0),(0,0,-1),(0,1,0)))
-rest = Euler((0,-.95,0), 'XYZ').to_matrix()
+timing = timing_curves(rig)
 for name, pose in POSES.items():
-    action = bpy.data.actions.new('Bandage_' + name)
-    action.use_fake_user = True
-    rig.animation_data.action = action
-    for frame, amount in [(1,0),(10,1),(40,1),(52,0)]:
-        for pb in rig.pose.bones:
-            pb.rotation_mode = 'XYZ'
-            pb.rotation_euler = (0,0,0)
-        for i in range(4):
-            for j in range(3):
-                rig.pose.bones[f'finger_{i}_{j}'].rotation_euler.x = -pose['fingers'][i][j] * amount
-                if j:
-                    rig.pose.bones[f'finger_{i}_{j}_flex'].rotation_euler.x = -pose['fingers'][i][j] * amount * .5
-        target = Euler(tuple(pose['thumbBase']), 'XYZ').to_matrix()
-        delta = rest.inverted() @ target
-        rig.pose.bones['thumb_base'].rotation_euler = tuple(v*amount for v in (basis @ delta @ basis.inverted()).to_euler())
-        for j in range(2):
-            rig.pose.bones[f'thumb_{j}'].rotation_euler.x = -pose['thumb'][j] * amount
-        for pb in rig.pose.bones:
-            pb.keyframe_insert('rotation_euler', frame=frame, group=pb.name)
-rig.animation_data.action = None
-for pb in rig.pose.bones:
-    pb.rotation_euler = (0,0,0)
+    key_pose(rig, 'Bandage_' + name, pose, timing, fake_user=True)
 GUIDE.write_text('// Generated by tools/blender/player_arms/bandage.py; forearm-pivot local.\n'
                  'export const BANDAGE_PATH = ' + json.dumps(samples, separators=(',', ':')) + ';\n'
                  f'export const BANDAGE_SEGMENTS = {SEGMENTS};\n'
@@ -378,10 +331,9 @@ GUIDE.write_text('// Generated by tools/blender/player_arms/bandage.py; forearm-
                  'export const BANDAGE_POSES = ' + json.dumps(POSES, separators=(',', ':')) + ';\n')
 # Don't touch the existing arms GLB: this prop is loaded beside it. The blend
 # remains the single editable scene for the arm skin, cloth and guide action.
-bpy.ops.object.select_all(action='DESELECT')
-for obj in [wrap, roll, cap]:
+active(wrap)
+for obj in [roll, cap]:
     obj.select_set(True)
-bpy.context.view_layer.objects.active = wrap
 bpy.ops.export_scene.gltf(filepath=str(GLB), export_format='GLB', use_selection=True,
                           export_animations=False, export_yup=True)
 # The export uses pivot-local coordinates. Move the editable review objects

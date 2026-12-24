@@ -175,15 +175,23 @@ const RADIO_HOLD = {
   lback: [-0.4, 0.55, 0.73],
 };
 
-/** Idle hold at chest height. Left hand stays off — two gloves cannot wrap it. */
+/** Idle hold at chest height, the left index hooked through the pull ring. The
+ *  left wrist follows from `MESH_pin`: its middle phalanx crosses the ring's
+ *  plane and pulls on the far rim. */
 const GRENADE_HOLD = {
   hand: [0.07, 0.04, -0.13],
   finger: [0.06, 0.6, -0.8],
   back: [0.58, 0.38, -0.72],
-  lhand: [-0.11, 0.01, -0.04],
-  lfinger: [0.32, 0.34, -0.88],
-  lback: [-0.48, 0.7, -0.53],
+  lhand: [-0.1613, -0.0199, -0.1693],
+  lfinger: [0.3626, 0.9288, -0.0766],
+  lback: [-0.6345, 0.3062, 0.7097],
 };
+
+/** Left-hand directions shared by both throws: clear with the pin, then swing down and out. */
+const LEFT_COOK = { lfinger: [0.42, 0.9, -0.12], lback: [-0.58, 0.36, 0.73] };
+const LEFT_WIND_UP = { lfinger: [0.44, 0.87, -0.2], lback: [-0.56, 0.4, 0.72] };
+const LEFT_RELEASE = { lfinger: [0.44, 0.82, -0.36], lback: [-0.54, 0.48, 0.69] };
+const LEFT_FALL = { lfinger: [0.42, 0.76, -0.5], lback: [-0.52, 0.56, 0.65] };
 
 /** Long cook: cocked high-right, palm toward the eye. */
 const GRENADE_COOK_LONG = {
@@ -191,9 +199,8 @@ const GRENADE_COOK_LONG = {
   hand: [0.0131, 0.2084, 0.0136],
   finger: [0.05, 0.67, -0.74],
   back: [0.61, 0.4, -0.68],
-  lhand: [-0.182, 0.1174, 0.0741],
-  lfinger: [0.19, 0.38, -0.91],
-  lback: [-0.56, 0.67, -0.48],
+  lhand: [-0.225, -0.075, -0.14],
+  ...LEFT_COOK,
 };
 
 /** Short cook: same palm, mid-right chest. */
@@ -202,9 +209,19 @@ const GRENADE_COOK_SHORT = {
   hand: [0.06, 0.12, -0.06],
   finger: [0.08, 0.58, -0.81],
   back: [0.58, 0.4, -0.71],
-  lhand: [-0.15, 0.04, 0.0],
-  lfinger: [0.2, 0.32, -0.93],
-  lback: [-0.52, 0.7, -0.49],
+  lhand: [-0.225, -0.065, -0.145],
+  ...LEFT_COOK,
+};
+
+/** Both throws end with the empty hand falling out of frame, clear of the draw. */
+const GRENADE_FOLLOW_THROUGH = {
+  t: 1,
+  hand: [0.0, -0.08, -0.12],
+  finger: [-0.12, -0.3, -0.95],
+  back: [0.3, 0.86, -0.42],
+  lhand: [-0.26, -0.3, -0.05],
+  ...LEFT_FALL,
+  rpose: 'relaxed',
 };
 
 /** Long throw: wind up above the cook, then heave forward. */
@@ -215,30 +232,28 @@ const GRENADE_THROW_KEYS = [
     hand: [0.05, 0.26, 0.02],
     finger: [0.02, 0.78, -0.63],
     back: [0.64, 0.32, -0.7],
-    lhand: [-0.18, 0.1, 0.08],
-    lfinger: [0.16, 0.36, -0.92],
-    lback: [-0.56, 0.66, -0.5],
+    lhand: [-0.24, -0.09, -0.13],
+    ...LEFT_WIND_UP,
   },
   {
     t: 0.58,
     hand: [0.05, 0.2, -0.08],
     finger: [0.04, 0.48, -0.88],
     back: [0.54, 0.48, -0.69],
-    lhand: [-0.16, 0.08, 0.05],
-    lfinger: [0.18, 0.3, -0.94],
-    lback: [-0.52, 0.7, -0.49],
+    lhand: [-0.25, -0.13, -0.1],
+    ...LEFT_RELEASE,
+    rpose: 'release',
   },
   {
     t: 0.78,
     hand: [0.04, 0.12, -0.16],
     finger: [0.05, 0.12, -0.99],
     back: [0.42, 0.66, -0.62],
-    lhand: [-0.14, 0.02, 0.02],
-    lfinger: [0.2, 0.24, -0.95],
-    lback: [-0.5, 0.72, -0.48],
-    rpose: 'open',
+    lhand: [-0.26, -0.2, -0.07],
+    ...LEFT_FALL,
+    rpose: 'release',
   },
-  { ...GRENADE_HOLD, t: 1, rpose: 'open' },
+  GRENADE_FOLLOW_THROUGH,
 ];
 
 /** Short throw: snap from the chest cock, no overhead. */
@@ -249,30 +264,28 @@ const GRENADE_THROW_SHORT_KEYS = [
     hand: [0.08, 0.14, -0.02],
     finger: [0.08, 0.52, -0.85],
     back: [0.56, 0.42, -0.71],
-    lhand: [-0.15, 0.04, 0.02],
-    lfinger: [0.2, 0.3, -0.93],
-    lback: [-0.52, 0.7, -0.49],
+    lhand: [-0.23, -0.08, -0.13],
+    ...LEFT_WIND_UP,
   },
   {
     t: 0.55,
     hand: [0.07, 0.15, -0.1],
     finger: [0.08, 0.38, -0.92],
     back: [0.5, 0.52, -0.69],
-    lhand: [-0.14, 0.04, 0.02],
-    lfinger: [0.22, 0.26, -0.94],
-    lback: [-0.5, 0.72, -0.48],
+    lhand: [-0.24, -0.12, -0.1],
+    ...LEFT_RELEASE,
+    rpose: 'release',
   },
   {
     t: 0.76,
     hand: [0.05, 0.08, -0.14],
     finger: [0.08, 0.1, -0.99],
     back: [0.4, 0.68, -0.62],
-    lhand: [-0.12, 0.0, 0.0],
-    lfinger: [0.24, 0.22, -0.95],
-    lback: [-0.48, 0.72, -0.48],
-    rpose: 'open',
+    lhand: [-0.25, -0.18, -0.07],
+    ...LEFT_FALL,
+    rpose: 'release',
   },
-  { ...GRENADE_HOLD, t: 1, rpose: 'open' },
+  GRENADE_FOLLOW_THROUGH,
 ];
 
 /** Right-handed hand basis from a finger direction and a back-of-hand direction. */
@@ -350,6 +363,8 @@ export class Viewmodel {
   // The shared world mesh, slightly enlarged so it reads at arm's length;
   // parented to the hand so it rides the arm through the throw.
   grenade: THREE.Group = new THREE.Group();
+  /** Seated in `grenade` until the cook, then carried off by the left hand. */
+  grenadePin: THREE.Object3D | null = null;
   radio: THREE.Group = new THREE.Group();
   radioAsset: Awaited<ReturnType<typeof loadRadio>> | null = null;
   active: WeaponEntry | null = null;
@@ -751,6 +766,19 @@ export class Viewmodel {
   cookGrenade(type: string = 'long'): void {
     if (this._grenadeState !== 1) return;
     this._cookType = type === 'short' ? 'short' : 'long';
+    if (!this.grenadePin) return;
+    // Hand over from the exact hold: the hands may not have been solved there yet.
+    this._applyGrenadePose(GRENADE_HOLD, GRENADE_HOLD, 1);
+    this.armL.hand.attach(this.grenadePin);
+  }
+
+  /** Return the pin to the next grenade, hidden along with it. */
+  seatGrenadePin(pin: THREE.Object3D): void {
+    this.grenadePin = pin;
+    pin.position.set(0, 0, 0);
+    pin.quaternion.identity();
+    pin.scale.setScalar(1);
+    this.grenade.add(pin);
   }
 
   /** Release: the arm throws; fires `grenade:release` at the release beat.
@@ -774,7 +802,7 @@ export class Viewmodel {
     }
   }
 
-  /** End the grenade state without throwing (overcook / death / reset). */
+  /** Leave the grenade state: thrown, overcooked, dead or reset. */
   endGrenade(): void {
     if (this._grenadeState === 0) return;
     this._grenadeState = 0;
@@ -783,6 +811,7 @@ export class Viewmodel {
     this._cookType = null;
     this._cookBlend = 0;
     this.grenade.visible = false;
+    if (this.grenadePin) this.seatGrenadePin(this.grenadePin);
     const w = this.active;
     if (w) w.group.visible = true;
   }
@@ -880,7 +909,7 @@ export class Viewmodel {
     lback[1] = a.lback[1] + (b.lback[1] - a.lback[1]) * w;
     lback[2] = a.lback[2] + (b.lback[2] - a.lback[2]) * w;
     handBasis(this._handQuatL, lfinger, lback);
-    if (this.armL.pose !== 'open') this.armL.setPose('open', 0.1);
+    if (this.armL.pose !== 'pinHook') this.armL.setPose('pinHook', 0.1);
     this.armL.solve(this._handPosL, this._handQuatL);
   }
 
@@ -923,7 +952,7 @@ export class Viewmodel {
     this.armR.solve(this._handPos, this._handQuat);
     this._handPosL.set(RADIO_HOLD.lhand[0], RADIO_HOLD.lhand[1], RADIO_HOLD.lhand[2]);
     handBasis(this._handQuatL, RADIO_HOLD.lfinger, RADIO_HOLD.lback);
-    if (this.armL.pose !== 'open') this.armL.setPose('open');
+    if (this.armL.pose !== 'relaxed') this.armL.setPose('relaxed');
     this.armL.solve(this._handPosL, this._handQuatL);
   }
 
@@ -1325,9 +1354,7 @@ export class Viewmodel {
         this.onClipEvent?.('grenade:release', 'grenadeThrow');
       }
       if (this._throwT >= this._throwDuration) {
-        this._grenadeState = 0;
-        this._throwT = 0;
-        w.group.visible = true;
+        this.endGrenade();
         this.play('draw'); // the rifle comes back up
         this.onClipEvent?.('grenade:done', 'grenadeThrow');
       }

@@ -8,7 +8,8 @@ from pathlib import Path
 import bpy
 import numpy as np
 
-from finish_maps import finish_image, finish_material, value_noise
+from finish_maps import finish_material, value_noise
+from texture_maps import finish_image
 from reflectance import BLACK_ANODIZED, BLACK_POLYMER, BLACK_RUBBER, BRASS, COPPER
 
 TEXTURE_SIZE = 1024

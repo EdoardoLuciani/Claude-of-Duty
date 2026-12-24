@@ -18,6 +18,9 @@ export function createArmControls(arm: Arm): void {
   arm.upperPivot = bone('upper', arm.root, 0, 0, 0.63);
   arm.forePivot = bone('fore', arm.root, 0, 0, 0.3);
   arm.hand = bone('hand', arm.root);
+  // Half-angle twins keep the skin's volume through the elbow and wrist.
+  arm.elbowFlex = bone('elbow_flex', arm.root, 0, 0, 0.3);
+  arm.wristFlex = bone('wrist_flex', arm.root);
   arm.handInner = new THREE.Object3D();
   arm.handInner.scale.x = arm.side < 0 ? 1 : -1;
   arm.hand.add(arm.handInner);
@@ -46,12 +49,10 @@ export function createArmControls(arm: Arm): void {
     let parent = root;
     for (let j = 0; j < 3; j++) {
       const b = bone(`finger_${i}_${j}`, parent);
-      if (j) {
-        b.position.z = -arm._segLength[i][j - 1];
-        const flex = bone(`finger_${i}_${j}_flex`, parent);
-        flex.position.copy(b.position);
-        arm.flexJoints.push({ bone: flex, source: b });
-      }
+      if (j) b.position.z = -arm._segLength[i][j - 1];
+      const flex = bone(`finger_${i}_${j}_flex`, parent);
+      flex.position.copy(b.position);
+      arm.flexJoints.push({ bone: flex, source: b });
       joints.push(b);
       parent = b;
     }

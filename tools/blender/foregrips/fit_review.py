@@ -163,11 +163,13 @@ def draft_transition(candidate, controls, rig, basis, name, clip, carrier, carri
 
 
 def patch_indices(glove):
+    # Half-angle flex bones only round a bend; the joint they sit on divides the regions.
     patches = {name: [] for name in PALM_AND_PADS}
+    names = [group.name for group in glove.vertex_groups]
     for vertex in glove.data.vertices:
-        if vertex.groups:
-            group = max(vertex.groups, key=lambda weight: weight.weight)
-            name = glove.vertex_groups[group.group].name
+        groups = [weight for weight in vertex.groups if not names[weight.group].endswith('_flex')]
+        if groups:
+            name = names[max(groups, key=lambda weight: weight.weight).group]
             if name in patches:
                 patches[name].append(vertex.index)
     return patches.values()
@@ -195,7 +197,7 @@ def joined_rail(guard, inverse, rig_to_rail):
 
 def color_skin(objects):
     for obj in objects:
-        obj.color = (.12, .16, .19, 1) if 'Olive' not in obj.name else (.17, .20, .15, 1)
+        obj.color = (.12, .16, .19, 1) if 'Sleeve' not in obj.name else (.17, .20, .15, 1)
 
 
 def capture(output, label, view):
@@ -388,7 +390,7 @@ def main(weapon, output):
             else:
                 draft = draft_skin(id, candidate, controls, rig, basis, name, clip, carrier, carrier_rest)
             posed = [obj for obj in draft if obj.type == 'MESH']
-            glove = next(obj for obj in posed if 'Charcoal_woven_glove' in obj.name)
+            glove = next(obj for obj in posed if 'Glove' in obj.name)
             patches = patch_indices(glove)
             target = targets[id]
             max_gap = 0

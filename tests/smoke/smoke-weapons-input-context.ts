@@ -492,8 +492,11 @@ for (const [primary, first, second] of [
       })
     );
   vm.setActive('rifle');
+  const pin = new THREE.Object3D();
+  vm.seatGrenadePin(pin);
   tap('KeyG');
   frame({ down: ['Mouse0'] });
+  assert.equal(pin.parent, vm.armL.hand, 'the left hand pulls the pin');
   assert(wp.applyBuild('smg', BASE_ATTACHMENTS));
   assert.equal(vm.active?.id, 'smg');
   assert(wp.cooking && vm.grenade.visible && !vm.active.group.visible, 'cook keeps the gun hidden');
@@ -502,6 +505,7 @@ for (const [primary, first, second] of [
     !wp.cooking && !vm.grenade.visible && vm.active.group.visible,
     'new gun returns after the cook'
   );
+  assert(pin.parent === vm.grenade && pin.position.length() === 0, 'the next grenade is pinned');
 }
 
 /** A real Viewmodel playing M590 clips for the shotgun; `entry` overrides fixture members. */

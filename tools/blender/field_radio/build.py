@@ -11,6 +11,7 @@ import imbuf
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from reflectance import STEEL, srgb_from_linear
+from texture_maps import map_textures
 
 OUT = Path(__file__).resolve().parents[3] / '.cache/blender/props/field-radio'
 SIZE = 512
@@ -125,20 +126,13 @@ def finish_material(path):
     m = bpy.data.materials.new('FR12 · moulded finishes')
     m.use_nodes = True
     m.use_backface_culling = True
-    shader = m.node_tree.nodes.get('Principled BSDF')
-    for name, file, space in [('Finish atlas', 'albedo', 'sRGB'), ('Packed roughness/metalness', 'orm', 'Non-Color')]:
-        node = m.node_tree.nodes.new('ShaderNodeTexImage')
-        node.label = name
-        node.image = bpy.data.images.load(str(path / f'radio-{file}.png'))
-        node.image.colorspace_settings.name = space
-        node.image.pack()
-        if file == 'albedo':
-            m.node_tree.links.new(node.outputs['Color'], shader.inputs['Base Color'])
-        else:
-            channels = m.node_tree.nodes.new('ShaderNodeSeparateColor')
-            m.node_tree.links.new(node.outputs['Color'], channels.inputs['Color'])
-            m.node_tree.links.new(channels.outputs['Green'], shader.inputs['Roughness'])
-            m.node_tree.links.new(channels.outputs['Blue'], shader.inputs['Metallic'])
+    images = []
+    for file, space in [('albedo', 'sRGB'), ('orm', 'Non-Color')]:
+        image = bpy.data.images.load(str(path / f'radio-{file}.png'))
+        image.colorspace_settings.name = space
+        image.pack()
+        images.append(image)
+    map_textures(m, *images)
     return m
 
 

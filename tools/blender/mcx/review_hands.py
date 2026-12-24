@@ -24,7 +24,7 @@ def check_review_hands():
     collection = bpy.data.collections[LABEL]
     arms = [obj for obj in collection.objects if obj.type=='ARMATURE']
     skins = [obj for obj in collection.objects if obj.type=='MESH']
-    assert len(arms)==2 and len(skins)==10, 'both shared review arms are required'
+    assert len(arms)==2 and len(skins)==4, 'both shared review arms are required'
     clips = set(json.loads(bpy.context.scene['clips']))
     controls = [bpy.data.objects['hand_'+side] for side in ('L','R')]
     for prefix in ('L','R'):
