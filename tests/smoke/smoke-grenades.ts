@@ -21,8 +21,10 @@ import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import type { RigidBody } from '../../src/physics/rigidbody.ts';
 import { RadioSystem } from '../../src/radio/index.ts';
+import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { BASE_ATTACHMENTS } from '../../src/weapons/attachment-rules.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
+import type { WeaponLaser } from '../../src/weapons/laser.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import {
@@ -593,6 +595,29 @@ launch();
 assert.equal(wp.strikes, 2, 'a refused strike keeps the charge');
 assert.equal(wp.markingTarget, true, 'the laser stays on for a retry');
 assert.equal(strikeCalls, 2, 'no strike was attempted twice');
+
+// ---- marking an arm that reaches past a balcony strikes the balcony, not the street ----
+{
+  const soldier = { position: new THREE.Vector3(0, 4, -0.1) };
+  const point = new THREE.Vector3(0, 5.3, 0.4);
+  const { physics, viewmodel } = wp;
+  wp.physics = new PhysicsSystem();
+  wp.physics.groundHeight = (_x, z): number => (z < 0 ? 4 : 0);
+  wp.viewmodel = fixture<typeof viewmodel>({
+    radio: new THREE.Group(),
+    designator: new THREE.Object3D(),
+  });
+  wp['_updateDesignator'](
+    fixture<WeaponLaser>({
+      update: fixture<WeaponLaser['update']>((): object => ({ point, actor: soldier })),
+    }),
+    createTestContext({
+      providers: { render: fixture<RenderSystem>({ screenSize: new THREE.Vector2(16, 9) }) },
+    })
+  );
+  assert(wp._mark.y > 4 && wp._mark.z === soldier.position.z, "the mark is at the soldier's feet");
+  Object.assign(wp, { physics, viewmodel });
+}
 
 // ---- restart stows either accessory and never launches a pending throw -----
 wp.resetForNewGame();

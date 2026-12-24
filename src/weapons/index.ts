@@ -12,6 +12,7 @@ import {
   type LiveGrenade,
   updateGrenades,
 } from '../core/grenades.ts';
+import { isRecord } from '../core/guards.ts';
 import { clamp, DEG } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { AMMO_PICKUP_URL, AmmoPickups } from './ammo-pickups.ts';
@@ -1699,12 +1700,13 @@ export class WeaponSystem {
     );
     this._marked = hit !== null;
     if (!hit) return;
-    this._mark.copy(hit.point);
-    // A soldier moves on before impact, so strike the ground they stand on.
-    if (hit.actor)
-      this._mark.y =
-        this.physics.groundHeight(hit.point.x, hit.point.z, hit.point.y) + MARK_CLEARANCE;
-    else this._mark.addScaledVector(hit.normal, MARK_CLEARANCE);
+    const { actor } = hit;
+    if (isRecord(actor) && actor.position instanceof THREE.Vector3) {
+      // A soldier moves on before impact, so strike the ground they stand on. Drop from their
+      // feet, not the hit: an arm on a balcony can reach out over the street.
+      const { x, y, z } = actor.position;
+      this._mark.set(x, this.physics.groundHeight(x, z, y + 1) + MARK_CLEARANCE, z);
+    } else this._mark.copy(hit.point).addScaledVector(hit.normal, MARK_CLEARANCE);
   }
 
   _stowRadio(): boolean {
