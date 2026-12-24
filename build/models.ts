@@ -123,7 +123,7 @@ export const MODEL_COOKS = {
     directory: '.cache/blender/weapons/m67',
     source: 'm67.glb',
     output: 'public/models/weapons/m67.runtime.glb',
-    flags: BAKED_PROP,
+    flags: BAKED,
   },
   agm114r: {
     directory: '.cache/blender/weapons/agm114r',

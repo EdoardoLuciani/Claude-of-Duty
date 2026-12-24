@@ -141,7 +141,7 @@ def cotter(q):
 
 def build(folder):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    a = Asset('M67', folder, (2048, 2048), SCALE, reach=16)
+    a = Asset('M67', folder, (1024, 1024), SCALE, reach=16)
     enamel = paint(OLIVE, wear=.6, gloss=.54, inks=[markings()], dust=.75, spots=.95, scuff=.9, rust=.25, peel=.5, bevel=.3, name='ball')
     sprung = paint(times(OLIVE, .92), wear=1.05, gloss=.5, dust=.6, spots=.8, scuff=1., rust=.2, bevel=.15, edge=.6, name='lever',
                    inks=[stamp(['FUZE HG M213', 'CD-24F213'], 17, 9, 1.7, (-.5, 0, 55), (0, 1, 0), (1, 0, 0), -.8)])
