@@ -49,7 +49,7 @@ All in `tools/blender/`, cooked with `bun build/models.ts <id>`:
   Grips: `foregrips/`. Muzzle: `muzzle_brakes/` and one suppressor recipe per can,
   sharing `can.py`. Fit checks load built attachments through `attachment_source.py`.
 - `world_props/`: every map prop and their shared atlas.
-- `m67/` grenade, `field_radio/`, `intel_case/`, `ammo_pickup/`.
+- `m67/` grenade, `agm114r/` missile, `field_radio/`, `intel_case/`, `ammo_pickup/`.
 - `player_arms/`: arms and bandage.
 - `soldiers/`: `vanguard`, `irregular` and `breacher`.
 - Procedural FX textures: `bun tools/export-proc-textures.ts`.

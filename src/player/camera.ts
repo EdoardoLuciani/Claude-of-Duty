@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 
 import type { EngineContext } from '../core/context.ts';
-import { clamp, clamp01, DEG, lerp, Spring } from '../core/math.ts';
+import { clamp, clamp01, DEG, lerp, SPEED_OF_SOUND, Spring } from '../core/math.ts';
 import type { Health } from './health.ts';
 import type { Movement } from './movement.ts';
 import { approach, hashNoise, RecoilAxis } from './springs.ts';
@@ -42,6 +42,11 @@ export class CameraRig {
   // ---- shake -----------------------------------------------------------
   trauma: number = 0;
   shakeTime: number = 0;
+  /** Heavy-ordnance rumble envelope, 0..1. */
+  blast: number = 0;
+  /** Strength and seconds to arrival of a ground shock still on its way. */
+  _blastNext: number = 0;
+  _blastDelay: number = 0;
   // Cosmetic; sampled in applyFireVibe, never composed into this.rotation.
   fireVibe: number = 0;
   fireVibeTime: number = 0;
@@ -89,6 +94,7 @@ export class CameraRig {
     this.kickRoll.reset();
     this.punch.reset(0);
     this.trauma = 0;
+    this.blast = this._blastNext = this._blastDelay = 0;
     this.fireVibe = 0;
     this.fireVibeTime = 0;
     this.strafeRoll = 0;
@@ -109,6 +115,15 @@ export class CameraRig {
 
   addTrauma(a: number): void {
     this.trauma = clamp01(this.trauma + a);
+  }
+
+  /** Ground shock from heavy ordnance `distance` metres away, arriving with its sound. */
+  addBlast(distance: number): void {
+    const B = CAMERA.blast;
+    const strength = Math.pow(clamp01(1 - distance / B.range), B.exponent);
+    if (strength <= 0) return;
+    this._blastNext = strength;
+    this._blastDelay = distance / SPEED_OF_SOUND;
   }
 
   /** Refresh envelope to 1. Overlapping shots do not stack; phase keeps running. */
@@ -201,6 +216,17 @@ export class CameraRig {
     const airTarget = m.grounded ? 0 : clamp(-m.velocity.y * 0.02, -1, 1) * R.air;
     this.airRoll = approach(this.airRoll, airTarget, 0.22, dt);
 
+    // ---- blast shock ------------------------------------------------------
+    const X = C.blast;
+    if (this._blastNext > 0 && (this._blastDelay -= dt) <= 0) {
+      const strength = this._blastNext;
+      this._blastNext = 0;
+      this.blast = Math.max(this.blast, strength);
+      const side = hashNoise(this.shakeTime, 71) < 0 ? -1 : 1;
+      this.addKick(X.jolt * strength, 0, X.jolt * 0.6 * strength * side, X.punch * strength);
+    }
+    this.blast = this.blast > 0.002 ? approach(this.blast, 0, X.tau, dt) : 0;
+
     // ---- trauma shake ----------------------------------------------------
     const S = C.shake;
     this.trauma = Math.max(0, this.trauma - S.decay * dt);
@@ -222,6 +248,15 @@ export class CameraRig {
       shakeRoll = hashNoise(this.shakeTime + 57.1, 37) * shake * S.rot * 0.7 * DEG;
       shakeX = hashNoise(this.shakeTime * 0.8 + 13.3, 41) * shake * S.pos;
       shakeY = hashNoise(this.shakeTime * 0.8 + 71.9, 53) * shake * S.pos;
+    }
+
+    if (this.blast > 0) {
+      const t = this.shakeTime * (X.freq / S.freq);
+      shakePitch += hashNoise(t + 5.3, 61) * this.blast * X.rot;
+      shakeYaw += hashNoise(t + 41.9, 67) * this.blast * X.rot * 0.7;
+      shakeRoll += hashNoise(t + 77.7, 73) * this.blast * X.rot * 0.8;
+      shakeX += hashNoise(t + 23.1, 79) * this.blast * X.pos;
+      shakeY += hashNoise(t + 91.3, 83) * this.blast * X.pos;
     }
 
     // ---- breathing sway --------------------------------------------------

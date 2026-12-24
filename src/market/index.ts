@@ -20,7 +20,7 @@ import { WEAPON_DEFS, type WeaponId } from '../weapons/defs.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
 import { ATTACHMENT_CATALOG, ATTACHMENT_OFFERS } from './attachments.ts';
 
-type MarketItemId = WeaponId | 'ammo' | 'grenade' | 'armour' | 'bandage' | 'carpet';
+type MarketItemId = WeaponId | 'ammo' | 'grenade' | 'armour' | 'bandage' | 'strike';
 type MarketSlot = 'kit' | 'secondary' | 'primary' | 'strike';
 type MarketAction = 'buy' | 'equipped' | 'max';
 interface HudItem {
@@ -151,13 +151,13 @@ const CATALOG = [
     blurb: 'Bolt · 8.6',
   },
   {
-    id: 'carpet',
-    label: 'Carpet Bomb',
-    cost: 1500,
+    id: 'strike',
+    label: 'Missile Strike',
+    cost: 600,
     step: 1,
     max: 3,
     slot: 'strike',
-    blurb: 'Strike · radio 1',
+    blurb: 'AGM-114R · radio laser',
   },
 ] as const;
 
@@ -250,7 +250,7 @@ export class MarketSystem {
     if (itemId === 'armour') return this.health.armour;
     if (itemId === 'bandage') return this.player.bandages;
     if (itemId === 'ammo') return Math.floor(this.weapons.ammoFraction() * 100);
-    if (itemId === 'carpet') return this.weapons.carpetBombs;
+    if (itemId === 'strike') return this.weapons.strikes;
     return this.weapons.owns(itemId) ? 1 : 0;
   }
 
@@ -291,7 +291,7 @@ export class MarketSystem {
     else if (itemId === 'bandage') {
       if (!this.player.addBandages(item.step)) return false;
     } else if (itemId === 'ammo') this.weapons.refillAmmo();
-    else this.weapons.addCarpetBombs(item.step);
+    else this.weapons.addStrikes(item.step);
     this.credits -= item.cost;
     return true;
   }

@@ -1,4 +1,3 @@
-import { AIRCRAFT_URLS } from '../../src/audio/aircraft.ts';
 import { CALLOUT_URLS } from '../../src/audio/callouts.ts';
 import { COMBAT_URLS } from '../../src/audio/combat.ts';
 import { ENVIRONMENT_URLS } from '../../src/audio/environment.ts';
@@ -11,7 +10,6 @@ import { RELOAD_URLS } from '../../src/audio/reloads.ts';
 
 // Runtime banks and independently pinned expected recording counts.
 export const AUDIO_BANKS: ReadonlyArray<readonly [Record<string, readonly string[]>, number]> = [
-  [{ propeller: AIRCRAFT_URLS }, 2],
   [CALLOUT_URLS, 36],
   [ENVIRONMENT_URLS, 14],
   [EXPLOSION_URLS, 24],

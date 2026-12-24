@@ -81,7 +81,7 @@ const events = new EventBus(),
 events.on('radio:strike', (): number => calls.push('radio_strike'));
 const w = new WeaponSystem();
 w.ctx = createTestContext({ events });
-w.carpetBombs = 2;
+w.strikes = 2;
 assert(w._equipRadio());
 w.radioSys = new RadioSystem();
 w.radioSys.callStrike = (): boolean => {
@@ -94,8 +94,9 @@ w.audio.playUi = (id): boolean => {
   return true;
 };
 w.ui = fixture<UiSystem>({ clearPrompt(): void {}, setPrompt(): void {} });
-w._sendRequest();
-assert.equal(w.carpetBombs, 1);
+w._marked = true;
+w._launchStrike();
+assert.equal(w.strikes, 1);
 assert.deepEqual(
   calls,
   ['radio_strike'],
@@ -103,10 +104,10 @@ assert.deepEqual(
 );
 w.radioSys.callStrike = (): boolean => false;
 calls.length = 0;
-w._sendRequest();
-assert.equal(w.carpetBombs, 1);
+w._launchStrike();
+assert.equal(w.strikes, 1);
 assert.deepEqual(calls, ['radio_denied']);
-w.carpetBombs = 0;
+w.strikes = 0;
 calls.length = 0;
 w._sendRequest();
 assert.deepEqual(calls, ['radio_denied']);

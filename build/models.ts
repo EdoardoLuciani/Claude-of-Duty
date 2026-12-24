@@ -120,6 +120,12 @@ export const MODEL_COOKS = {
     output: 'public/models/weapons/m67.runtime.glb',
     flags: [],
   },
+  agm114r: {
+    directory: '.cache/blender/weapons/agm114r',
+    source: 'agm114r.glb',
+    output: 'public/models/weapons/agm114r.runtime.glb',
+    flags: ['-tc', 'color,attrib'],
+  },
   m590: {
     directory: '.cache/blender/weapons/m590',
     authored: 'src/weapons/authored/m590',

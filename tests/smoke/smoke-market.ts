@@ -77,7 +77,7 @@ check(
   market
     .getHudState()
     .items.map((it): MarketItem['id'] => it.id)
-    .join() === 'ammo,grenade,armour,bandage,pistol,smg,shotgun,rifle,mcx,lmg,sniper,carpet'
+    .join() === 'ammo,grenade,armour,bandage,pistol,smg,shotgun,rifle,mcx,lmg,sniper,strike'
 );
 check(
   'every row has a blurb and slot',
@@ -224,7 +224,7 @@ check(
 );
 check('buy M4 replaces LMG', buyGun('rifle') && weapons.owns('rifle') && !weapons.owns('lmg'));
 check('M4 purchase rejected when equipped again', !buyGun('rifle'));
-check('carpet is the last catalog row', market.getHudState().items.at(-1)?.id === 'carpet');
+check('strike is the last catalog row', market.getHudState().items.at(-1)?.id === 'strike');
 check(
   'buy AX-338 replaces M4 and deducts 1550',
   buyGun('sniper') &&
@@ -349,22 +349,22 @@ check(
 );
 market.openShop(2);
 
-// ---- carpet-bomb strike charges (radio request 1) ------------------------
-check('carpet sits in ordnance, last in the catalog', item('carpet').slot === 'strike');
-check('spawns with 0 strikes, caps at 3', item('carpet').level === 0 && item('carpet').max === 3);
+// ---- missile strike charges (radio request 1) ------------------------
+check('strike sits in ordnance, last in the catalog', item('strike').slot === 'strike');
+check('spawns with 0 strikes, caps at 3', item('strike').level === 0 && item('strike').max === 3);
 market.credits = 99999;
-check('carpet strike buyable for 1500', item('carpet').affordable);
+check('strike buyable for 600', item('strike').affordable);
 check(
-  'buy adds a charge and deducts 1500',
-  market.buy('carpet') && weapons.carpetBombs === 1 && market.credits === 99999 - 1500
+  'buy adds a charge and deducts 600',
+  market.buy('strike') && weapons.strikes === 1 && market.credits === 99999 - 600
 );
-market.buy('carpet');
-market.buy('carpet');
-check('charges cap at 3', weapons.carpetBombs === 3);
-check('buy at cap rejected', market.buy('carpet') === false);
+market.buy('strike');
+market.buy('strike');
+check('charges cap at 3', weapons.strikes === 3);
+check('buy at cap rejected', market.buy('strike') === false);
 market.closeShop();
 market.credits = 99999;
-check('carpet unbuyable with the shop closed', market.buy('carpet') === false);
+check('strike unbuyable with the shop closed', market.buy('strike') === false);
 
 // ---- attachment builds: real mounting, no GPU or asset fetch ----------------
 const entries = new Map<WeaponId, WeaponEntry>();

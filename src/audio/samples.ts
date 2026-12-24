@@ -2,7 +2,6 @@ import type { AiCalloutKind, ReloadPhase } from '../core/events.ts';
 import { hasOwn } from '../core/guards.ts';
 import { clamp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
-import { AIRCRAFT_URLS } from './aircraft.ts';
 import { CALLOUT_MIX, CALLOUT_URLS, calloutBank } from './callouts.ts';
 import { COMBAT_URLS, type CombatKind } from './combat.ts';
 import { gain, series } from './dsp.ts';
@@ -101,8 +100,6 @@ export class WeaponSampleBank {
   buffers: Partial<Record<SampleKind, AudioBuffer[]>> = {};
   indices: Partial<Record<SampleKind, number>> = {};
   heartbeatBuffer: AudioBuffer | null = null;
-  aircraftBuffers: AudioBuffer[] = [];
-  aircraftIndex: number = -1;
   hitBuffers: Partial<Record<ContactKind, AudioBuffer[]>> = {};
   hitIndices: Partial<Record<ContactKind, number>> = {};
   reloadBuffers: Partial<Record<ReloadKind, AudioBuffer[]>> = {};
@@ -119,11 +116,6 @@ export class WeaponSampleBank {
       this._loadBuffer(HEARTBEAT_URL).then((buffer): void => {
         this.heartbeatBuffer = buffer;
       })
-    );
-    this.aircraftBuffers = new Array<AudioBuffer>(AIRCRAFT_URLS.length);
-    this.aircraftIndex = -1;
-    AIRCRAFT_URLS.forEach((url, index): number =>
-      jobs.push(this._loadInto(this.aircraftBuffers, index, url))
     );
     jobs.push(
       ...this._loadBank(
@@ -190,15 +182,6 @@ export class WeaponSampleBank {
         : (previous + 1 + (rng.u32() % Math.max(1, choices.length - 1))) % choices.length;
     indices[kind] = index;
     return loaded(choices, index, kind);
-  }
-
-  nextAircraft(rng: Rng): AudioBuffer {
-    if (!this.aircraftBuffers.length) throw new Error('[audio] aircraft recordings are not loaded');
-    this.aircraftIndex =
-      this.aircraftIndex < 0
-        ? rng.u32() % this.aircraftBuffers.length
-        : (this.aircraftIndex + 1) % this.aircraftBuffers.length;
-    return loaded(this.aircraftBuffers, this.aircraftIndex, 'aircraft');
   }
 
   /** Natural-rate finite cues share scheduling, but callers retain take/RNG policy. */
@@ -525,8 +508,6 @@ export class WeaponSampleBank {
     this.reloadBuffers = {};
     this.reloadIndices = {};
     this.heartbeatBuffer = null;
-    this.aircraftBuffers.length = 0;
-    this.aircraftIndex = -1;
     this.loaded = 0;
   }
 }

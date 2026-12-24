@@ -573,6 +573,7 @@ export class PlayerSystem {
     const eye = this.ctx.camera.position;
     const r = e.radius;
     const d = this._tmp.copy(e.position).distanceTo(eye);
+    if (e.kind === 'bomb') this.rig.addBlast(d);
     if (d > r * 1.6) return;
     const falloff = Math.pow(clamp01(1 - d / r), 1.6);
     this.rig.addTrauma(clamp01(falloff * 1.4));

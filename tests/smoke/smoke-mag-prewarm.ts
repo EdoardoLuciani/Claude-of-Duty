@@ -55,6 +55,7 @@ const weapon = fixture<WeaponEntry>({
 });
 const system = new WeaponSystem();
 system.createGrenade = (): THREE.Mesh => new THREE.Mesh(heldGrenade.geometry, heldGrenade.material);
+system.createMissile = (): THREE.Mesh => new THREE.Mesh(geometry, material);
 system._droppedMags = [];
 system.viewmodel = fixture<WeaponSystem['viewmodel']>({
   radio,
@@ -69,8 +70,8 @@ system.rng.signed = (): never => assert.fail('warmup consumed gameplay RNG');
 const assertStaged = (): void => {
   assert(irons.visible && ironsRemoved.visible, 'warm both independent iron-sight variants');
   assert(muzzleDevice.visible && muzzleAdapter.visible, 'warm both muzzle states');
-  assert.equal(scene.children.length, 4);
-  const worldGrenade = scene.children.at(-1);
+  assert.equal(scene.children.length, 5);
+  const worldGrenade = scene.children.at(-2);
   assert(worldGrenade instanceof THREE.Mesh && worldGrenade !== heldGrenade);
   assert.equal(system._grenades.length, 0, 'warmup must not spawn live grenades');
   assert.equal(system.pickups.items.length, 0);

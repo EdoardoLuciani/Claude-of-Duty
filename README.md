@@ -26,8 +26,8 @@ streetlights, muzzle flashes and whatever you light yourself.
   between waves. Pick from the P320, M-590 shotgun, M4A1, MCX VIRTUS, SIG MPX, EVOLYS-7.62
   LMG and AX-338 sniper. Then add optics, suppressors, brakes, foregrips, lasers and weapon
   lights, and inspect every build in 3D before you pay.
-- **Call in the big one.** Pick up the field radio and order a carpet-bombing run on the
-  street ahead. Then hope you're not standing under it.
+- **Call in the big one.** Pick up the field radio, put its laser on a target and a Hellfire
+  missile lands on the mark. Then hope you're not standing too close.
 - **Move like a soldier.** Sprint, slide, vault, climb ladders, lean around corners and go
   prone. Bandage wounds mid-fight and buy armour plates between waves.
 - **Light that behaves.** A physically based sky, volumetric fog and a clock that runs from
@@ -58,7 +58,8 @@ If you need more frame rate, lower **World Resolution** in the pause menu.
 | Left / right mouse button | Fire / hold to aim                      |
 | R, 1 / 2                  | Reload, switch weapons                  |
 | Hold T, hold H            | Collect ammo or intel, bandage          |
-| G, X, Enter               | Grenade, field radio, call strike       |
+| G, X                      | Grenade, field radio                    |
+| Enter, then left / right  | Aim the strike laser, launch / cancel   |
 | F, L                      | Toggle mounted flashlight, toggle laser |
 | Esc                       | Pause or close the market               |
 

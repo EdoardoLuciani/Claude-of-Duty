@@ -11,8 +11,4 @@ export const MARKET_ART: Record<ArtId, { src: string; alt: string }> = {
     src: 'images/market/armour.webp',
     alt: 'Painted standalone graphite ceramic armour insert with clipped shoulder corners.',
   },
-  carpet: {
-    src: 'images/market/carpet.webp',
-    alt: 'Painted line of bomb explosions along an empty industrial avenue, with a twin-propeller bomber overhead.',
-  },
 };

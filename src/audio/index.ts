@@ -10,7 +10,6 @@ import { clamp, SPEED_OF_SOUND } from '../core/math.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { Rng } from '../core/rng.ts';
 import type { SurfaceName } from '../physics/surfaces.ts';
-import { AIRCRAFT_MIX, type AircraftPosition, AircraftVoice } from './aircraft.ts';
 import { Ambience, AMBIENT_EVENT_GAIN, ONE_SHOTS } from './ambience.ts';
 import { CalloutPlayer, isCalloutKind } from './callouts.ts';
 import { CASING_BANK, COMBAT_MIX, dryBank, nearMissGain } from './combat.ts';
@@ -19,6 +18,7 @@ import { isEnvironmentKind } from './environment.ts';
 import { EXPLOSION_MIX, explosionDistanceGain, type ExplosionKind } from './explosions.ts';
 import { heartbeat, intelSiren, uiSound } from './foley.ts';
 import { classifySpace, SPACE_KEYS, type SpaceWeights } from './ir.ts';
+import { MISSILE_MIX, type MissilePosition, MissileVoice } from './missile.ts';
 import { BUS_NAMES, type BusName, Mixer } from './mixer.ts';
 import { TentRadio } from './music.ts';
 import { radioCue } from './radio.ts';
@@ -252,7 +252,7 @@ export class AudioSystem {
   _offs: Array<() => void> = [];
   _gestureHandler: (() => void) | null = null;
   _ambienceApi: AmbienceApi | null = null;
-  _aircraft: Set<AircraftVoice> = new Set();
+  _missiles: Set<MissileVoice> = new Set();
   /** Player percentages; they outlive graph start/teardown, pause and restart. */
   volumes: VolumeSettings = defaultVolumes();
 
@@ -377,7 +377,7 @@ export class AudioSystem {
     this._lastReactionEnd = -99;
     this._callouts?.reset();
     this._callouts = null;
-    this._stopAircraft(true);
+    this._stopMissiles(true);
     try {
       this.tentRadio?.dispose();
       this.ambience?.dispose();
@@ -434,7 +434,7 @@ export class AudioSystem {
       this.mixer!.update(dt);
       this._callouts?.update();
       this.field!.update();
-      for (const voice of this._aircraft) if (voice.ended) this._aircraft.delete(voice);
+      for (const voice of this._missiles) if (voice.ended) this._missiles.delete(voice);
       this.deafness = this.mixer!.deafness;
       if (!this._ambienceApi) {
         this._ambienceApi = {
@@ -485,8 +485,8 @@ export class AudioSystem {
     }
   }
 
-  /** Start one required recorded propeller loop in the existing tracked pool. */
-  startAircraft(position: AircraftPosition): AircraftVoice | null {
+  /** Start one missile motor in the existing tracked pool. */
+  startMissile(position: MissilePosition): MissileVoice | null {
     if (!this.running || this.actx?.state !== 'running' || !isVec(position)) return null;
     const field = this.field!;
     let emitter;
@@ -496,23 +496,23 @@ export class AudioSystem {
         x: position.x,
         y: position.y,
         z: position.z,
-        bus: 'ambience',
+        bus: 'explosions',
         tracked: true,
-        priority: AIRCRAFT_MIX.priority,
-        gain: AIRCRAFT_MIX.gain,
-        send: AIRCRAFT_MIX.send,
+        priority: MISSILE_MIX.priority,
+        gain: MISSILE_MIX.gain,
+        send: MISSILE_MIX.send,
         endTime: Infinity,
       });
       if (!emitter) return null;
-      const buffer = this.samples!.nextAircraft(this.rng);
-      const voice = new AircraftVoice(
+      const voice = new MissileVoice(
         this.actx,
         field,
         emitter,
-        buffer,
+        this.bank!,
+        this.rng,
         this.actx.currentTime + dist / SPEED_OF_SOUND
       );
-      this._aircraft.add(voice);
+      this._missiles.add(voice);
       this.stats.events++;
       return voice;
     } catch (error) {
@@ -522,16 +522,16 @@ export class AudioSystem {
     }
   }
 
-  _stopAircraft(immediate = false): void {
-    for (const voice of this._aircraft) {
+  _stopMissiles(immediate = false): void {
+    for (const voice of this._missiles) {
       if (immediate) voice.dispose();
       else voice.stop();
     }
-    if (immediate) this._aircraft.clear();
+    if (immediate) this._missiles.clear();
   }
 
-  _pauseAircraft(): void {
-    for (const voice of this._aircraft) voice.setPaused(true);
+  _pauseMissiles(): void {
+    for (const voice of this._missiles) voice.setPaused(true);
   }
 
   _probeSpace(ctx: AudioRuntimeContext, x: number, y: number, z: number): void {
@@ -948,7 +948,7 @@ export class AudioSystem {
       this._lastBarkTime = -99;
       this._callouts?.reset();
       this._calloutBlocks &= CALLOUT_BLOCK.pause | CALLOUT_BLOCK.error;
-      this._stopAircraft();
+      this._stopMissiles();
       this.mixer?.resetHearing();
       this.deafness = this.stats.deafness = 0;
     });
@@ -959,19 +959,19 @@ export class AudioSystem {
     on('engine:error', (): void => {
       stopIntel();
       this._blockCallouts(CALLOUT_BLOCK.error, true);
-      this._stopAircraft(true);
+      this._stopMissiles(true);
     });
     on('ui:pause', (e): void => {
       this._blockCallouts(CALLOUT_BLOCK.pause, e.paused);
       if (e.paused) {
         stopIntel();
-        this._pauseAircraft();
+        this._pauseMissiles();
       }
     });
     on('market:open', (): void => {
       this._blockCallouts(CALLOUT_BLOCK.shop, true);
       stopIntel();
-      this._pauseAircraft();
+      this._pauseMissiles();
       if (!this.running) return;
       this.tentRadio?.start().catch((): void => {});
       this.mixer?.setShopMix(true);
@@ -1140,7 +1140,7 @@ export class AudioSystem {
     mixer.duck(0.85, 0.35, 'explosions');
     // Let the pressure crack arrive before hearing damage muffles the world.
     // Starting both together buried the explosion while the tinnitus bypassed it.
-    const near = clamp(1 - dist / 22, 0, 1);
+    const near = clamp(1 - dist / EXPLOSION_MIX.concussion[p.kind ?? 'grenade'], 0, 1);
     if (near > 0.1) {
       mixer.concuss(Math.pow(near, 1.4), dist / SPEED_OF_SOUND + 0.2, 0.045);
     }
