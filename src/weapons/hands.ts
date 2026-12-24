@@ -562,13 +562,18 @@ export class Arm {
       _up.set(0, 1, 0).applyQuaternion(this.forePivot.quaternion).applyQuaternion(_transport);
     }
     aimBone(this.upperPivot.quaternion, _upperDir, _up);
-    this.elbowFlex.position.copy(elbow);
+    this.updateLimbFlex();
+  }
+
+  /** Seat the elbow and wrist twins halfway between the bones they join. */
+  updateLimbFlex(): void {
+    this.elbowFlex.position.copy(this.forePivot.position);
     this.elbowFlex.quaternion.slerpQuaternions(
       this.upperPivot.quaternion,
       this.forePivot.quaternion,
       0.5
     );
-    this.wristFlex.position.copy(targetPos);
+    this.wristFlex.position.copy(this.hand.position);
     this.wristFlex.quaternion.slerpQuaternions(
       this.forePivot.quaternion,
       this.hand.quaternion,

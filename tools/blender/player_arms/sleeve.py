@@ -1,19 +1,11 @@
 """Dress the draped sleeve: hems, hook-and-loop cuff, felled seams, elbow panel and camouflage."""
 import numpy as np
-from drape import CUFF, CUFF_TOP, TOP, drape, resample, slack, tube_faces
+from drape import CUFF, CUFF_TOP, TOP, drape, resample, tube_faces
 from glove import box, plateau
 from sculpt import MM, Surface, fbm, lerp, noise, smoothstep, stitch
 
 HEM, LINING = .0030, .024
 SEAMS = (2.55, -1.05)
-
-
-def grid(rows, columns):
-    """Draped surface resampled to `rows` x `columns`, with a turned hem and lining in front."""
-    cloth = drape()
-    outer = resample(cloth, rows, columns)
-    z = outer[..., 2]
-    return outer.astype(np.float32), z.astype(np.float32)
 
 
 def hem_rows(outer, count=26):
@@ -52,7 +44,7 @@ def camouflage(p):
 
 
 def dress(rows=2200, columns=1024):
-    outer, station = grid(rows, columns)
+    outer = resample(drape(), rows, columns).astype(np.float32)
     hem = hem_rows(outer)
     n_hem = len(hem)
     v = np.concatenate([hem, outer])
@@ -86,7 +78,6 @@ def dress(rows=2200, columns=1024):
     crumple = fbm(cloth, (.010, .010, .0075), 4, 301)
     h += sleeve * crumple * (.32 + .30 * smoothstep(0, -.0004, bend)) * MM
     # Flat-felled seams, puckered by their two rows of thread.
-    felled = np.zeros_like(h)
     for a0 in SEAMS:
         d = (angle - a0) * girth + .0012 * noise(np.stack([z, z * 0, z * 0], 1), .06, 310)
         strip = np.abs(d) - .0043
@@ -95,10 +86,9 @@ def dress(rows=2200, columns=1024):
         h += out * sleeve * .40 * MM * pucker
         sew(d - .0031, z, sleeve)
         sew(d + .0031, z, sleeve)
-        felled = np.maximum(felled, smoothstep(.0002, -.0002, strip) * sleeve)
     # Double-layer elbow panel.
-    elbow_a, elbow_z = (angle - .0 + np.pi) % (2 * np.pi) - np.pi, z - .312
-    side = np.where(np.abs(elbow_a) > np.pi / 2, (np.abs(elbow_a) - np.pi) * np.sign(elbow_a), 9) * girth
+    elbow_z = z - .312
+    side = np.where(np.abs(angle) > np.pi / 2, (np.abs(angle) - np.pi) * np.sign(angle), 9) * girth
     panel = box(side * (1 + .9 * np.abs(elbow_z)), elbow_z, .047, .078, .020)
     h += out * plateau(panel, .75 * MM, .0008) - out * .25 * MM * np.exp(-((panel - .0003) / .0005) ** 2)
     run = np.where(np.abs(side) * .078 > np.abs(elbow_z) * .047, elbow_z, side)
@@ -115,7 +105,7 @@ def dress(rows=2200, columns=1024):
     for line in (CUFF + .0035, CUFF_TOP - .0030, CUFF_TOP - .0072):
         sew(z - line, around)
     tab_u, tab_z = around - .012, z - (CUFF + CUFF_TOP) / 2
-    pile = box(tab_u - .024, tab_z, .022, .0135, .002) * 1
+    pile = box(tab_u - .024, tab_z, .022, .0135, .002)
     h += out * plateau(pile, .8 * MM, .0006) + out * smoothstep(.0002, -.0002, pile) * .22 * MM * noise(cloth, .0007, 321)
     sew(pile + .0016, np.where(np.abs(tab_u - .024) * .6 > np.abs(tab_z), tab_z, around))
     taper = 1 + .16 * smoothstep(-.026, .026, tab_u)
@@ -137,7 +127,7 @@ def dress(rows=2200, columns=1024):
 
     # ---- material maps ---------------------------------------------------------
     color = camouflage(cloth)
-    offset = camouflage(cloth * [1, 1, 1] + [.21, .13, .37])
+    offset = camouflage(cloth + [.21, .13, .37])
     color = lerp(color, offset, np.clip(reinforced + on_tab + cuff * (1 - on_tab), 0, 1)[:, None])
     is_pile = smoothstep(.0002, -.0002, pile) * out * (1 - on_tab)
     color = lerp(color, np.array([.050, .052, .030]), is_pile[:, None])
@@ -158,7 +148,7 @@ def dress(rows=2200, columns=1024):
     color = lerp(color, np.array([.235, .175, .108]), np.clip(dust, 0, .45)[:, None])
     rough = .89 + .03 * mid - .05 * crest + .03 * dust
     rough = lerp(rough, .72, np.clip(threads, 0, 1))
-    twill = np.clip(reinforced + on_tab + felled * .0 + cuff * out, 0, 1)
+    twill = np.clip(reinforced + on_tab + cuff * out, 0, 1)
     color = np.where(out[:, None], color, np.array([.045, .043, .028]) * (1 + .1 * tiny)[:, None])
     return surface, shape, n_hem, {
         'color': np.clip(color * .84, 0, 1).astype(np.float32),

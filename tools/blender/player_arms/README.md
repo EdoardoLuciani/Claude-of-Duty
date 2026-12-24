@@ -17,8 +17,8 @@ runtime `public/models/player/arms.glb`. Weapon builds load the arms scene for t
 
 `build.py` runs the modules in this order:
 
-1. `skeleton.py`: joint layout shared with `src/weapons/arm-controls.ts`. Moving a joint
-   invalidates every authored weapon grip.
+1. `skeleton.py`: joint layout, also used by `review_hands.py` and repeated in
+   `src/weapons/arm-controls.ts`. Moving a joint invalidates every authored weapon grip.
 2. `sculpt.py`: signed-distance modelling, surface extraction, trims and seams.
 3. `glove.py`: hand anatomy, then the glove's panels, armour, stitching and creases.
 4. `drape.py`: cloth solver that drapes a slack tube over the forearm. `sleeve.py` adds
@@ -37,7 +37,8 @@ runtime `public/models/player/arms.glb`. Weapon builds load the arms scene for t
   fabric slopes ride in the clearcoat-normal slot on the second UVs; no coat is shaded.
 - Tangents are exported. The right arm mirrors the left and flips their handedness.
 - `*_flex`, `thumb_web`, `elbow_flex` and `wrist_flex` turn by half their joint's angle, which
-  keeps volume under linear skinning. The runtime drives the same bones.
+  keeps volume under linear skinning. Finger spread turns a knuckle and its twin alike. The
+  runtime drives the same bones.
 - `pinHook` threads the M67 pull ring; the left wrist in `GRENADE_HOLD` is solved from it.
 
 Only `pose-reference.json` and the generated `src/weapons/` pose and bandage-path files are

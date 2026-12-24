@@ -14,13 +14,16 @@ def value_noise(rng, grid, n=1024):
 
 
 def finish_image(name, rgb, directory=None, *, color=False):
-    """Pack a linear grayscale or RGB tile; only color images are sRGB encoded."""
+    """Pack a linear grayscale, RGB or four-channel data tile; only color images are sRGB encoded."""
     height, width = rgb.shape[:2]
-    image = bpy.data.images.new(name, width=width, height=height, alpha=False)
+    channels = rgb.shape[2] if rgb.ndim == 3 else 3
+    image = bpy.data.images.new(name, width=width, height=height, alpha=channels == 4)
+    if channels == 4:
+        image.alpha_mode = 'CHANNEL_PACKED'
     image.colorspace_settings.name = 'sRGB' if color else 'Non-Color'
     values = srgb_from_linear(rgb) if color else rgb
     pixels = np.ones((height, width, 4), dtype=np.float32)
-    pixels[:, :, :3] = values if values.ndim == 3 else values[:, :, None]
+    pixels[:, :, :channels] = values if values.ndim == 3 else values[:, :, None]
     image.pixels.foreach_set(pixels.ravel())
     if directory is not None:
         image.filepath_raw = str(directory / (name + '.png'))

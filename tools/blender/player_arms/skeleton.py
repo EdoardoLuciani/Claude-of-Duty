@@ -11,8 +11,13 @@ THUMB_REST = -.95
 ELBOW_Z, SHOULDER_Z = .30, .63
 
 
+def finger_splay(i):
+    """Resting fan of a finger about the dorsal axis."""
+    return -ROOTS_X[i] * 2.2
+
+
 def finger_axis(i):
-    a = -ROOTS_X[i] * 2.2
+    a = finger_splay(i)
     return np.array([-math.sin(a), 0, -math.cos(a)])
 
 

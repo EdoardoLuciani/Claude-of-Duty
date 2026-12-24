@@ -41,9 +41,8 @@ export async function loadArmAsset(
       throw new Error('Player arms: inconsistent exported bone order');
     const index = mesh.geometry.index;
     if (!index) throw new Error('Player arms: expected indexed Blender geometry');
-    for (const name of ['skinWeight', 'skinIndex', 'tangent'])
-      if (!mesh.geometry.hasAttribute(name))
-        throw new Error(`Player arms: missing ${name} on ${mesh.name}`);
+    if (!mesh.geometry.hasAttribute('skinWeight') || !mesh.geometry.hasAttribute('skinIndex'))
+      throw new Error(`Player arms: missing skin data on ${mesh.name}`);
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     // Match native submissions: arrays select indexed groups; a single material
     // ignores groups. Both are clipped by the geometry's authored draw range.
@@ -152,10 +151,7 @@ export function bindArmAsset(arm: Arm, asset: Pick<ArmAsset, 'meshes'>): void {
   arm.forePivot.quaternion.identity();
   arm.hand.position.set(0, 0, 0);
   arm.hand.quaternion.identity();
-  arm.elbowFlex.position.copy(arm.forePivot.position);
-  arm.elbowFlex.quaternion.identity();
-  arm.wristFlex.position.set(0, 0, 0);
-  arm.wristFlex.quaternion.identity();
+  arm.updateLimbFlex();
   for (const f of arm.fingers) for (const j of f.joints) j.rotation.set(0, 0, 0);
   arm.thumb.root.rotation.set(0, -0.95, 0);
   for (const j of arm.thumb.joints) j.rotation.set(0, 0, 0);

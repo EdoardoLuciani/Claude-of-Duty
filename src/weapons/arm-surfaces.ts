@@ -46,42 +46,23 @@ export function createArmSurfaceMaterial(
 ): MeshPhysicalNodeMaterial {
   const first = sources.at(0);
   if (!first) throw new Error('Player arms: no authored surfaces');
-  for (const source of sources) {
-    if (
-      !source.isMeshPhysicalMaterial ||
-      source.transparent ||
-      source.specularIntensity !== first.specularIntensity ||
-      source.side !== first.side ||
-      !source.map ||
-      !source.normalMap ||
-      !source.roughnessMap ||
-      !source.clearcoatNormalMap ||
-      source.roughnessMap.source !== source.aoMap?.source ||
-      source.map.channel !== 0 ||
-      source.normalMap.channel !== 0 ||
-      source.roughnessMap.channel !== 0 ||
-      source.clearcoatNormalMap.channel !== 1
-    )
-      throw new Error(`Player arms: incompatible authored surface ${source.name}`);
-  }
   const material = new MeshPhysicalNodeMaterial();
   material.name = 'Player_arm_surfaces';
   material.side = first.side;
   material.specularIntensity = first.specularIntensity;
-  material.metalness = 0;
   const layers = (
-    map: (source: THREE.MeshPhysicalMaterial) => THREE.Texture | null,
+    slot: 'map' | 'normalMap' | 'roughnessMap' | 'clearcoatNormalMap',
     srgb = false
   ): THREE.Texture =>
     armTextureArray(
-      sources.map((source): THREE.Texture => map(source)!),
+      sources.map((source): THREE.Texture => source[slot]!),
       srgb
     );
-  material.map = layers((m): THREE.Texture | null => m.map, true);
-  material.normalMap = layers((m): THREE.Texture | null => m.normalMap);
-  material.roughnessMap = material.aoMap = layers((m): THREE.Texture | null => m.roughnessMap);
+  material.map = layers('map', true);
+  material.normalMap = layers('normalMap');
+  material.roughnessMap = layers('roughnessMap');
   // The export's coat slot only carries the fabric tiles; no coat is shaded.
-  const relief = layers((m): THREE.Texture | null => m.clearcoatNormalMap);
+  const relief = layers('clearcoatNormalMap');
   material.clearcoatNormalMap = relief;
   const surface = varying(uv().x.floor()).setInterpolation('flat');
   const sample = (map: THREE.Texture, channel = 0): TextureNode =>

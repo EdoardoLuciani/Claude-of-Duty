@@ -59,7 +59,7 @@ def ripstop():
     warp = _yarn(u) * (.55 + .45 * np.sin(np.pi * (v % 1)))
     weft = _yarn(v) * (.55 + .45 * np.sin(np.pi * (u % 1)))
     weave = np.where(over, warp, weft)
-    rib = np.maximum(np.where(np.floor(u) % 12 < 2, _yarn(u) * 1.0, 0), np.where(np.floor(v) % 12 < 2, _yarn(v) * 1.0, 0))
+    rib = np.maximum(np.where(np.floor(u) % 12 < 2, _yarn(u), 0), np.where(np.floor(v) % 12 < 2, _yarn(v), 0))
     return .55 * weave + .62 * rib + .05 * _grain(13, 1.1)
 
 

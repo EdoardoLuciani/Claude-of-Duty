@@ -1,13 +1,11 @@
 """Armature, skin weights and hand poses. Joint positions are the runtime contact solver's."""
-import json
-import math
-
 import bpy
 import numpy as np
 from mathutils import Euler, Matrix, Quaternion
 
-from skeleton import (ELBOW_Z, LENGTHS, ROOTS_X, SHOULDER_Z, THUMB_AXIS, THUMB_LENGTHS, THUMB_REST, THUMB_ROOT,
-                      finger_axis, finger_root)
+from common import active
+from skeleton import (ELBOW_Z, LENGTHS, SHOULDER_Z, THUMB_AXIS, THUMB_LENGTHS, THUMB_REST, THUMB_ROOT,
+                      finger_axis, finger_root, finger_splay)
 from sculpt import smoothstep
 
 # Game axes to Blender axes, for rotations.
@@ -23,8 +21,7 @@ def build_rig():
     data = bpy.data.armatures.new('Player_arm_deformation')
     rig = bpy.data.objects.new('Player_arm_rig', data)
     bpy.context.scene.collection.objects.link(rig)
-    bpy.context.view_layer.objects.active = rig
-    rig.select_set(True)
+    active(rig)
     bpy.ops.object.mode_set(mode='EDIT')
     bones = {}
 
@@ -61,27 +58,25 @@ def build_rig():
     return rig, names
 
 
-def skin_weights(p, names, relax=None):
-    """Smooth per-vertex weights. A joint hands over parent -> half-angle twin -> child."""
+def skin_weights(p, names, topology=None):
+    """Per-vertex weights, smoothed over `topology`. A joint hands over parent -> half-angle twin -> child."""
     column = {name: i for i, name in enumerate(names)}
     out = np.zeros((len(p), len(names)), np.float32)
-    x, y, z = p.T
+    z = p[:, 2]
 
-    def joint(amount, parent, flex, child, share=1.0):
+    def joint(amount, parent, flex, share):
+        """Split `share` at a joint and return what passes on to the child."""
         out[:, column[parent]] += share * np.clip(1 - 2 * amount, 0, 1)
         out[:, column[flex]] += share * (1 - np.abs(2 * amount - 1))
-        return share * np.clip(2 * amount - 1, 0, 1), child
+        return share * np.clip(2 * amount - 1, 0, 1)
     # Digit ownership: softest across the webs, exact past them.
     reach = np.full((len(p), 5), 9e9, np.float32)
     along = np.zeros((len(p), 5), np.float32)
-    for i in range(4):
-        rel = p - finger_root(i)
-        along[:, i] = rel @ finger_axis(i)
-        reach[:, i] = np.linalg.norm(rel - np.outer(along[:, i], finger_axis(i)), axis=1)
-    rel = p - THUMB_ROOT
-    along[:, 4] = rel @ THUMB_AXIS
-    reach[:, 4] = np.linalg.norm(rel - np.outer(along[:, 4], THUMB_AXIS), axis=1)
-    fingers = np.exp(-((reach[:, :4] - reach[:, :4].min(1)[:, None]) / .0022) ** 1.0)
+    for i, (root, axis) in enumerate([*((finger_root(i), finger_axis(i)) for i in range(4)), (THUMB_ROOT, THUMB_AXIS)]):
+        rel = p - root
+        along[:, i] = rel @ axis
+        reach[:, i] = np.linalg.norm(rel - np.outer(along[:, i], axis), axis=1)
+    fingers = np.exp(-(reach[:, :4] - reach[:, :4].min(1)[:, None]) / .0022)
     fingers /= fingers.sum(1)[:, None]
 
     thumb = smoothstep(-.004, .034, along[:, 4]) * smoothstep(.034, .016, reach[:, 4]) * smoothstep(-.108, -.090, z)
@@ -96,22 +91,21 @@ def skin_weights(p, names, relax=None):
         steps = [(0, .0135), (a, .0095), (a + b, .0080)]
         parent = 'hand'
         for j, (at, half) in enumerate(steps):
-            share, parent = joint(smoothstep(at - half, at + half, t), parent, f'finger_{i}_{j}_flex', f'finger_{i}_{j}', share)
+            share = joint(smoothstep(at - half, at + half, t), parent, f'finger_{i}_{j}_flex', share)
+            parent = f'finger_{i}_{j}'
         out[:, column[parent]] += share
     out[:, column['thumb_web']] += (1 - np.abs(2 * thumb - 1)) * ~arm
     digit = np.clip(2 * thumb - 1, 0, 1) * ~arm
-    digit, parent = joint(smoothstep(THUMB_LENGTHS[0] - .0105, THUMB_LENGTHS[0] + .0105, along[:, 4]),
-                          'thumb_0', 'thumb_1_flex', 'thumb_1', digit)
-    out[:, column['thumb_1']] += digit
+    out[:, column['thumb_1']] += joint(smoothstep(THUMB_LENGTHS[0] - .0105, THUMB_LENGTHS[0] + .0105, along[:, 4]),
+                                       'thumb_0', 'thumb_1_flex', digit)
     # Arm chain.
     share = out[:, column['hand']] + arm
     out[:, column['hand']] = 0
-    share, _ = joint(smoothstep(-.036, .032, z), 'hand', 'wrist_flex', 'fore', share)
-    share, _ = joint(smoothstep(ELBOW_Z - .062, ELBOW_Z + .062, z), 'fore', 'elbow_flex', 'upper', share)
-    out[:, column['upper']] += share
+    share = joint(smoothstep(-.036, .032, z), 'hand', 'wrist_flex', share)
+    out[:, column['upper']] += joint(smoothstep(ELBOW_Z - .062, ELBOW_Z + .062, z), 'fore', 'elbow_flex', share)
     out /= out.sum(1)[:, None]
-    if relax is not None:
-        out = relax(out)
+    if topology:
+        out = topology.smooth(out, 4, .5)
     # glTF carries four influences.
     keep = np.argsort(-out, 1)[:, 4:]
     np.put_along_axis(out, keep, 0, 1)
@@ -119,25 +113,24 @@ def skin_weights(p, names, relax=None):
     return out / out.sum(1)[:, None]
 
 
-def pose_rig(rig, pose, amounts=None):
+def pose_rig(rig, pose, amounts):
     """Apply a game-space hand pose. `amounts` holds one blend per digit, thumb last."""
-    amounts = [1] * 5 if amounts is None else amounts
     for pb in rig.pose.bones:
         pb.rotation_mode = 'XYZ'
         pb.rotation_euler = (0, 0, 0)
     bones = rig.pose.bones
-    rest = [-x * 2.2 for x in ROOTS_X]
+    rest = [finger_splay(i) for i in range(4)]
     spread = np.subtract(pose.get('fingerSpread', rest), rest)
     for i in range(4):
         for j in range(3):
             curl = -pose['fingers'][i][j] * amounts[i]
             bones[f'finger_{i}_{j}'].rotation_euler.x = curl
             bones[f'finger_{i}_{j}_flex'].rotation_euler.x = curl * .5
-        # The runtime turns the finger root about the dorsal axis.
-        for name, part in ((f'finger_{i}_0', 1), (f'finger_{i}_0_flex', .5)):
+        # The runtime turns the finger root about the dorsal axis, which carries both bones.
+        fan = Matrix.Rotation(spread[i] * amounts[i], 3, 'Z')
+        for name in (f'finger_{i}_0', f'finger_{i}_0_flex'):
             b = bones[name]
             local = b.bone.matrix_local.to_3x3()
-            fan = Matrix.Rotation(spread[i] * amounts[i] * part, 3, 'Z')
             b.rotation_euler = (local.inverted() @ fan @ local @ b.rotation_euler.to_matrix()).to_euler('XYZ')
     target = Euler(tuple(pose['thumbBase']), 'XYZ').to_matrix()
     local = (TO_BLENDER @ REST.inverted() @ target @ TO_BLENDER.inverted()).to_quaternion()

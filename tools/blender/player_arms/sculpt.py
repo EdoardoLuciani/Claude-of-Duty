@@ -105,15 +105,13 @@ class Field:
 class Limb:
     """An axis with free half-width, dorsal and palmar profiles and a domed tip."""
 
-    def __init__(self, start, axis, length, width, dorsal, palmar, cap=.008, power=2.25, tail=.012,
-                 up=(0, 1, 0), lift=None):
+    def __init__(self, start, axis, length, width, dorsal, palmar, cap=.008, power=2.25, tail=.012):
         self.start, self.length, self.cap, self.power, self.tail = np.asarray(start, float), length, cap, power, tail
         self.axis = np.asarray(axis, float) / np.linalg.norm(axis)
-        up = np.asarray(up, float)
-        self.up = up - self.axis * up.dot(self.axis)
+        self.up = [0, 1, 0] - self.axis * self.axis[1]
         self.up /= np.linalg.norm(self.up)
         self.side = np.cross(self.up, -self.axis)
-        self.width, self.dorsal, self.palmar, self.lift = width, dorsal, palmar, lift
+        self.width, self.dorsal, self.palmar = width, dorsal, palmar
         reach = max(np.max(np.asarray(p)[:, 1]) for p in (width, dorsal, palmar)) + .002
         ends = np.stack([self.start - self.axis * tail, self.start + self.axis * length])
         self.low, self.high = ends.min(0) - reach, ends.max(0) + reach
@@ -123,8 +121,6 @@ class Limb:
         t = x * self.axis[0] + y * self.axis[1] + z * self.axis[2]
         s = x * self.side[0] + y * self.side[1] + z * self.side[2]
         v = x * self.up[0] + y * self.up[1] + z * self.up[2]
-        if self.lift:
-            v = v - curve(self.lift, t)
         return t, s, v
 
     def distance(self, x, y, z):
@@ -140,11 +136,10 @@ class Limb:
 
 
 class Ellipsoid:
-    def __init__(self, centre, radii, yaw=0, roll=0):
+    def __init__(self, centre, radii, yaw=0):
         self.centre, self.radii = np.asarray(centre, float), np.asarray(radii, float)
         c, s = np.cos(yaw), np.sin(yaw)
-        a, b = np.cos(roll), np.sin(roll)
-        self.turn = np.array([[c, 0, -s], [0, 1, 0], [s, 0, c]]) @ np.array([[a, b, 0], [-b, a, 0], [0, 0, 1]])
+        self.turn = np.array([[c, 0, -s], [0, 1, 0], [s, 0, c]])
         reach = np.max(self.radii)
         self.low, self.high = self.centre - reach, self.centre + reach
 
@@ -361,6 +356,11 @@ def _hash(ix, iy, iz, seed):
 
 def noise(p, scale, seed=0):
     """Smooth value noise in -1..1; `scale` is the feature size per axis in metres."""
+    # Cache-sized slices: a whole sculpt at once takes twice as long.
+    return np.concatenate([_noise(p[i:i + 32768], scale, seed) for i in range(0, len(p), 32768)])
+
+
+def _noise(p, scale, seed):
     q = np.asarray(p, np.float32) / np.asarray(scale, np.float32)
     base = np.floor(q)
     f = q - base

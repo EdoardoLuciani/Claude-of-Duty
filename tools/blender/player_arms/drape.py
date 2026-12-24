@@ -7,7 +7,7 @@ from sculpt import curve, noise, smoothstep
 
 # Rounds, bending and seed amplitude per refinement level.
 LEVELS = [(25, .010, .0060, -.05), (45, .012, .0030, -.03), (40, .020, .0014, .0), (14, .030, .0003, .02)]
-GIRTH, FRICTION, GRAVITY = .985, .5, .5e-5
+GIRTH, FRICTION, GRAVITY, TWIST = .985, .5, .5e-5, .25
 CUFF, CUFF_TOP, TOP = .034, .080, .640
 
 
@@ -46,8 +46,8 @@ def resample(x, rows, columns):
     ramp = np.linspace(0, 1, len(ends))[:, None, None] * (ends[-1] - ends[0])
     loop = (ends - ramp)[:-1]
     at = np.linspace(0, m - 1, rows)
-    tall = np.einsum('ij,jkc->ikc', _spline(len(loop), at), loop) + (at / (len(ends) - 1))[:, None, None] * (ends[-1] - ends[0])
-    return np.einsum('ij,kjc->kic', _spline(n, np.arange(columns) * n / columns), tall)
+    tall = np.tensordot(_spline(len(loop), at), loop, 1) + (at / (len(ends) - 1))[:, None, None] * (ends[-1] - ends[0])
+    return _spline(n, np.arange(columns) * n / columns) @ tall
 
 
 def _link(x, a, b, rest, stiffness, hold, push=1.0):
@@ -71,7 +71,7 @@ def _curvature(x, axis):
     return out
 
 
-def _solve(x, seeds, rounds, gravity, bend, extra, ease):
+def _solve(x, seeds, rounds, bend, extra, ease):
     rows, columns = x.shape[:2]
     z0 = np.linspace(CUFF, TOP, rows)[:, None] * np.ones((1, columns))
     angle = np.arange(columns) / columns * 2 * np.pi * np.ones((rows, 1))
@@ -85,17 +85,14 @@ def _solve(x, seeds, rounds, gravity, bend, extra, ease):
     x = x + seeds * hold
     before = x.copy()
     diagonal = np.sqrt(long ** 2 + girth ** 2)
-    slices = lambda first, gap: (slice(first, rows - gap, 2 * gap), slice(first + gap, rows, 2 * gap))
+    pairs = [(slice(first, rows - 1, 2), slice(first + 1, rows, 2)) for first in range(2)]
     for n in range(rounds):
         velocity = (x - before) * .92
         before = x.copy()
         x = x + velocity * hold
-        x[..., 1] -= gravity * hold[..., 0]
+        x[..., 1] -= GRAVITY * hold[..., 0]
         for _ in range(4):
-            for first in range(2):
-                a, b = slices(first, 1)
-                m = x[b].shape[0]
-                a = slice(a.start, a.start + 2 * m, 2)
+            for a, b in pairs:
                 _link(x, a, b, long[a], .9, hold, .9)
             # Around the arm: roll the ring so every link stays a plain slice.
             for first in range(2):
@@ -105,16 +102,13 @@ def _solve(x, seeds, rounds, gravity, bend, extra, ease):
                 _link(y, a, b, g[a], .9, h, .55)
                 x = np.roll(y, first, 1)
             for turn in (1, -1):
-                for first in range(2):
-                    y, h = x.copy(), hold
-                    a = slice(first, rows - 1, 2)
-                    b = slice(first + 1, first + 1 + len(range(first, rows - 1, 2)) * 2, 2)
-                    pa, pb = y[a], np.roll(y[b], -turn, 1)
+                for a, b in pairs:
+                    pa, pb = x[a], np.roll(x[b], -turn, 1)
                     d = pb - pa
                     length = np.linalg.norm(d, axis=-1, keepdims=True)
                     e = d * (length - diagonal[a][..., None]) / np.maximum(length, 1e-9) * .16
-                    x[a] = pa + e * h[a]
-                    x[b] = np.roll(pb - e * np.roll(h[b], -turn, 1), turn, 1)
+                    x[a] = pa + e * hold[a]
+                    x[b] = np.roll(pb - e * np.roll(hold[b], -turn, 1), turn, 1)
             # Bending: a biharmonic filter that stops short ripples but lets broad folds grow.
             for axis, amount in ((0, bend), (1, bend * .5)):
                 curl = _curvature(_curvature(x, axis), axis)
@@ -135,13 +129,13 @@ def _solve(x, seeds, rounds, gravity, bend, extra, ease):
     return x
 
 
-def drape(twist=.25):
+def drape():
     """Settled sleeve grid in game coordinates, cuff first, `angle` 0 on the dorsal ridge."""
     ease = lambda z: curve([(.03, .0028), (.08, .0030), (.12, .0052), (.20, .0054), (.30, .0062), (.45, .0056), (.64, .0050)], z)
     rows, columns = 76, 32
     z = np.linspace(CUFF, TOP, rows)[:, None] * np.ones((1, columns))
     # The cuff is worn turned against the shoulder, which slants every fold.
-    turn = twist * (1 - (z - CUFF) / (TOP - CUFF))
+    turn = TWIST * (1 - (z - CUFF) / (TOP - CUFF))
     angle = np.arange(columns) / columns * 2 * np.pi + turn
     rx, ry = arm_radii(z)
     x = np.stack([(rx + ease(z)) * np.sin(angle), (ry + ease(z)) * np.cos(angle), z], -1).astype(np.float32)
@@ -152,8 +146,8 @@ def drape(twist=.25):
         flat = x.reshape(-1, 3)
         out = flat * [1, 1, 0] / np.linalg.norm(flat[:, :2], axis=1)[:, None]
         size = .034 / 1.7 ** level
-        bumps = noise(np.stack([flat[:, 0], flat[:, 1], flat[:, 2]], 1), (size * 1.6, size * 1.6, size), 70 + level)
-        x = _solve(x, (out * bumps[:, None] * seed).reshape(x.shape).astype(np.float32), rounds, GRAVITY, bend, extra, ease)
+        bumps = noise(flat, (size * 1.6, size * 1.6, size), 70 + level)
+        x = _solve(x, (out * bumps[:, None] * seed).reshape(x.shape).astype(np.float32), rounds, bend, extra, ease)
     return x
 
 

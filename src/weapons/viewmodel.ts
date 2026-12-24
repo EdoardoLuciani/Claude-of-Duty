@@ -187,6 +187,12 @@ const GRENADE_HOLD = {
   lback: [-0.6345, 0.3062, 0.7097],
 };
 
+/** Left-hand directions shared by both throws: clear with the pin, then swing down and out. */
+const LEFT_COOK = { lfinger: [0.42, 0.9, -0.12], lback: [-0.58, 0.36, 0.73] };
+const LEFT_WIND_UP = { lfinger: [0.44, 0.87, -0.2], lback: [-0.56, 0.4, 0.72] };
+const LEFT_RELEASE = { lfinger: [0.44, 0.82, -0.36], lback: [-0.54, 0.48, 0.69] };
+const LEFT_FALL = { lfinger: [0.42, 0.76, -0.5], lback: [-0.52, 0.56, 0.65] };
+
 /** Long cook: cocked high-right, palm toward the eye. */
 const GRENADE_COOK_LONG = {
   t: 0,
@@ -194,8 +200,7 @@ const GRENADE_COOK_LONG = {
   finger: [0.05, 0.67, -0.74],
   back: [0.61, 0.4, -0.68],
   lhand: [-0.225, -0.075, -0.14],
-  lfinger: [0.42, 0.9, -0.12],
-  lback: [-0.58, 0.36, 0.73],
+  ...LEFT_COOK,
 };
 
 /** Short cook: same palm, mid-right chest. */
@@ -205,8 +210,7 @@ const GRENADE_COOK_SHORT = {
   finger: [0.08, 0.58, -0.81],
   back: [0.58, 0.4, -0.71],
   lhand: [-0.225, -0.065, -0.145],
-  lfinger: [0.42, 0.9, -0.12],
-  lback: [-0.58, 0.36, 0.73],
+  ...LEFT_COOK,
 };
 
 /** Both throws end with the empty hand falling out of frame, clear of the draw. */
@@ -216,8 +220,7 @@ const GRENADE_FOLLOW_THROUGH = {
   finger: [-0.12, -0.3, -0.95],
   back: [0.3, 0.86, -0.42],
   lhand: [-0.26, -0.3, -0.05],
-  lfinger: [0.42, 0.76, -0.5],
-  lback: [-0.52, 0.56, 0.65],
+  ...LEFT_FALL,
   rpose: 'relaxed',
 };
 
@@ -230,8 +233,7 @@ const GRENADE_THROW_KEYS = [
     finger: [0.02, 0.78, -0.63],
     back: [0.64, 0.32, -0.7],
     lhand: [-0.24, -0.09, -0.13],
-    lfinger: [0.44, 0.87, -0.2],
-    lback: [-0.56, 0.4, 0.72],
+    ...LEFT_WIND_UP,
   },
   {
     t: 0.58,
@@ -239,8 +241,7 @@ const GRENADE_THROW_KEYS = [
     finger: [0.04, 0.48, -0.88],
     back: [0.54, 0.48, -0.69],
     lhand: [-0.25, -0.13, -0.1],
-    lfinger: [0.44, 0.82, -0.36],
-    lback: [-0.54, 0.48, 0.69],
+    ...LEFT_RELEASE,
     rpose: 'release',
   },
   {
@@ -249,8 +250,7 @@ const GRENADE_THROW_KEYS = [
     finger: [0.05, 0.12, -0.99],
     back: [0.42, 0.66, -0.62],
     lhand: [-0.26, -0.2, -0.07],
-    lfinger: [0.42, 0.76, -0.5],
-    lback: [-0.52, 0.56, 0.65],
+    ...LEFT_FALL,
     rpose: 'release',
   },
   GRENADE_FOLLOW_THROUGH,
@@ -265,8 +265,7 @@ const GRENADE_THROW_SHORT_KEYS = [
     finger: [0.08, 0.52, -0.85],
     back: [0.56, 0.42, -0.71],
     lhand: [-0.23, -0.08, -0.13],
-    lfinger: [0.44, 0.87, -0.2],
-    lback: [-0.56, 0.4, 0.72],
+    ...LEFT_WIND_UP,
   },
   {
     t: 0.55,
@@ -274,8 +273,7 @@ const GRENADE_THROW_SHORT_KEYS = [
     finger: [0.08, 0.38, -0.92],
     back: [0.5, 0.52, -0.69],
     lhand: [-0.24, -0.12, -0.1],
-    lfinger: [0.44, 0.82, -0.36],
-    lback: [-0.54, 0.48, 0.69],
+    ...LEFT_RELEASE,
     rpose: 'release',
   },
   {
@@ -284,8 +282,7 @@ const GRENADE_THROW_SHORT_KEYS = [
     finger: [0.08, 0.1, -0.99],
     back: [0.4, 0.68, -0.62],
     lhand: [-0.25, -0.18, -0.07],
-    lfinger: [0.42, 0.76, -0.5],
-    lback: [-0.52, 0.56, 0.65],
+    ...LEFT_FALL,
     rpose: 'release',
   },
   GRENADE_FOLLOW_THROUGH,
@@ -805,7 +802,7 @@ export class Viewmodel {
     }
   }
 
-  /** End the grenade state without throwing (overcook / death / reset). */
+  /** Leave the grenade state: thrown, overcooked, dead or reset. */
   endGrenade(): void {
     if (this._grenadeState === 0) return;
     this._grenadeState = 0;
@@ -1357,10 +1354,7 @@ export class Viewmodel {
         this.onClipEvent?.('grenade:release', 'grenadeThrow');
       }
       if (this._throwT >= this._throwDuration) {
-        this._grenadeState = 0;
-        this._throwT = 0;
-        if (this.grenadePin) this.seatGrenadePin(this.grenadePin);
-        w.group.visible = true;
+        this.endGrenade();
         this.play('draw'); // the rifle comes back up
         this.onClipEvent?.('grenade:done', 'grenadeThrow');
       }

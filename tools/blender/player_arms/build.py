@@ -22,10 +22,10 @@ import glove
 import sleeve
 from common import active
 from drape import tube_faces
+from finish_maps import finish_image
 from poses import author_poses
-from reflectance import srgb_from_linear
 from rig import build_rig, skin_weights, xyz
-from sculpt import Surface, smoothstep
+from sculpt import Surface
 
 ROOT = HERE.parents[2]
 OUT = ROOT / '.cache/blender/player/arms'
@@ -129,30 +129,25 @@ glove_low = retopologise(dressed)
 def unwrap_glove(obj):
     """Two pattern pieces, cut like a real glove along the sides of the hand and fingers."""
     p = positions(obj)
-    thumb = smoothstep(.030, .052, p[:, 0]) * smoothstep(-.105, -.090, p[:, 2])
-    above = p[:, 1] + .0055 + .0035 * thumb
+    above = p[:, 1] - glove.palm_line(p[:, 0], p[:, 2]) + .0005
     active(obj)
     faces = np.array([np.mean([above[i] for i in poly.vertices]) > 0 for poly in obj.data.polygons])
     cuff = np.array([np.mean([p[i, 2] for i in poly.vertices]) > -.002 for poly in obj.data.polygons])
     # Majority filter: single-face teeth on the cut would break up the islands.
-    neighbours = [[] for _ in faces]
-    owner = {}
+    owners = {}
     for poly in obj.data.polygons:
         for key in poly.edge_keys:
-            if key in owner:
-                neighbours[poly.index].append(owner[key])
-                neighbours[owner[key]].append(poly.index)
-            else:
-                owner[key] = poly.index
+            owners.setdefault(key, []).append(poly.index)
+    shared = {key: pair for key, pair in owners.items() if len(pair) == 2}
+    neighbours = [[] for _ in faces]
+    for a, b in shared.values():
+        neighbours[a].append(b)
+        neighbours[b].append(a)
     for _ in range(4):
         faces = np.array([(sum(faces[j] for j in n) + .5 * faces[i]) / (len(n) + .5) > .5 for i, n in enumerate(neighbours)])
-    sides = {}
-    for poly in obj.data.polygons:
-        for key in poly.edge_keys:
-            sides.setdefault(key, []).append(faces[poly.index] + 2 * cuff[poly.index])
+    piece = (faces + 2 * cuff).tolist()
     for edge in obj.data.edges:
-        side = sides[edge.key]
-        edge.use_seam = len(side) == 2 and bool(side[0] != side[1])
+        edge.use_seam = len({piece[i] for i in shared.get(edge.key, ())}) == 2
     obj.data.uv_layers.new(name='Atlas')
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
@@ -237,26 +232,31 @@ for poly in mesh.polygons:
 
 
 # ---- bake ------------------------------------------------------------------------
-def emission(name, attribute=None):
-    """Bake source: a stored vertex colour, or short-range occlusion from the real geometry."""
-    material = bpy.data.materials.new(name)
+def emission(attribute, occluded=False):
+    """Bake source: a stored vertex colour, optionally behind short-range occlusion in red."""
+    material = bpy.data.materials.new('Bake_' + attribute)
     material.use_nodes = True
     nodes, links = material.node_tree.nodes, material.node_tree.links
     nodes.clear()
     out, emit = nodes.new('ShaderNodeOutputMaterial'), nodes.new('ShaderNodeEmission')
-    if attribute:
-        value = nodes.new('ShaderNodeAttribute')
-        value.attribute_name = attribute
-    else:
-        value = nodes.new('ShaderNodeAmbientOcclusion')
-        value.samples = 16
-        value.inputs['Distance'].default_value = .014
-    links.new(value.outputs['Color'], emit.inputs['Color'])
+    stored = nodes.new('ShaderNodeAttribute')
+    stored.attribute_name = attribute
+    value = stored.outputs['Color']
+    if occluded:
+        occlusion, split, pack = (nodes.new('ShaderNode' + kind) for kind in ('AmbientOcclusion', 'SeparateColor', 'CombineColor'))
+        occlusion.samples = 16
+        occlusion.inputs['Distance'].default_value = .014
+        links.new(value, split.inputs['Color'])
+        links.new(occlusion.outputs['AO'], pack.inputs['Red'])
+        links.new(split.outputs['Red'], pack.inputs['Green'])
+        links.new(split.outputs['Green'], pack.inputs['Blue'])
+        value = pack.outputs['Color']
+    links.new(value, emit.inputs['Color'])
     links.new(emit.outputs['Emission'], out.inputs['Surface'])
     return material
 
 
-sources = {'color': emission('Bake_color', 'color'), 'surface': emission('Bake_surface', 'surface'), 'occlusion': emission('Bake_occlusion')}
+sources = {'color': emission('color'), 'surface': emission('surface', occluded=True)}
 
 
 def bake(low, high, kind, size, samples, reach):
@@ -273,10 +273,8 @@ def bake(low, high, kind, size, samples, reach):
         high.data.materials.clear()
         high.data.materials.append(sources[kind])
     scene.cycles.samples = samples
-    bpy.ops.object.select_all(action='DESELECT')
+    active(low)
     high.select_set(True)
-    low.select_set(True)
-    bpy.context.view_layer.objects.active = low
     bpy.ops.object.bake(type='NORMAL' if kind == 'normal' else 'EMIT', use_selected_to_active=True, cage_extrusion=reach,
                         max_ray_distance=reach * 3.5, margin=12, margin_type='EXTEND', normal_space='TANGENT')
     pixels = np.empty(size * size * 4, np.float32)
@@ -285,22 +283,6 @@ def bake(low, high, kind, size, samples, reach):
     low.data.materials.clear()
     bpy.data.materials.remove(target)
     return pixels.reshape(size, size, 4)[..., :3]
-
-
-def save(name, pixels, color=False):
-    size, channels = pixels.shape[0], pixels.shape[2]
-    image = bpy.data.images.new(name, size, size, alpha=channels == 4)
-    if not color:
-        image.colorspace_settings.name = 'Non-Color'
-    image.alpha_mode = 'CHANNEL_PACKED'
-    rgba = np.ones((size, size, 4), np.float32)
-    rgba[..., :channels] = srgb_from_linear(np.clip(pixels, 0, 1)) if color else pixels
-    image.pixels.foreach_set(rgba.ravel())
-    image.filepath_raw = str(OUT / f'{name}.png')
-    image.file_format = 'PNG'
-    image.save()
-    image.pack()
-    return image
 
 
 # Two sculpts at once cost Cycles over 10 GB, so the other surface only shades with its low mesh.
@@ -315,10 +297,9 @@ for low, high in ((glove_low, glove_high), (sleeve_low, sleeve_high)):
     normal = bake(low, high, 'normal', NORMAL_SIZE, 1, reach)
     color = bake(low, high, 'color', COLOR_SIZE, 4, reach)
     surface = bake(low, high, 'surface', SURFACE_SIZE, 16, reach)
-    occlusion = bake(low, high, 'occlusion', SURFACE_SIZE, 12, reach)
-    packed = np.stack([occlusion[..., 0], surface[..., 0], surface[..., 1]], -1)
-    images[name] = {'color': save(name + '_color', color, True), 'normal': save(name + '_normal', normal),
-                    'surface': save(name + '_surface', packed), 'detail': save(name + '_detail', tiles[name])}
+    images[name] = {'color': finish_image(name + '_color', color, OUT, color=True)}
+    for kind, pixels in (('normal', normal), ('surface', surface), ('detail', tiles[name])):
+        images[name][kind] = finish_image(f'{name}_{kind}', pixels, OUT)
     high.hide_render = True
 for obj in (glove_high, sleeve_high):
     data = obj.data
@@ -377,9 +358,10 @@ meshes = [glove_low, sleeve_low]
 for obj in meshes:
     obj.data.materials.append(material(obj.name))
     p = positions(obj)
-    quads = np.array([poly.vertices[:] if len(poly.vertices) == 4 else [*poly.vertices[:], poly.vertices[0]] for poly in obj.data.polygons])
-    topology = Surface(p, quads)
-    weights = skin_weights(p, bones, lambda w: topology.smooth(w, 4 if obj is glove_low else 0, .5))
+    topology = None
+    if obj is glove_low:
+        topology = Surface(p, [(*poly.vertices, poly.vertices[0])[:4] for poly in obj.data.polygons])
+    weights = skin_weights(p, bones, topology)
     for column, name in enumerate(bones):
         group = obj.vertex_groups.new(name=name)
         for index in np.nonzero(weights[:, column])[0]:
@@ -394,17 +376,11 @@ text = bpy.data.texts.new('START HERE')
 text.write('PLAYER ARMS\nGlove and sleeve skins, metres, left hand; the engine mirrors the right.\n'
            'Pose_* NLA tracks: enable ONE track to review a hand pose at frames 10-40.\n'
            'Weapon root trajectories/IK are game-owned.\nGenerated by tools/blender/player_arms/build.py.\n')
-bpy.ops.object.select_all(action='DESELECT')
-for obj in [rig, *meshes]:
+active(rig)
+for obj in meshes:
     obj.select_set(True)
-bpy.context.view_layer.objects.active = rig
-for track in rig.animation_data.nla_tracks:
-    track.mute = False
-bpy.ops.export_scene.gltf(filepath=str(OUT / 'arms.glb'), export_format='GLB', use_selection=True, export_animations=True,
-                          export_animation_mode='NLA_TRACKS', export_skins=True, export_tangents=True, export_yup=True,
-                          export_apply=False, export_extras=True)
-for track in rig.animation_data.nla_tracks:
-    track.mute = True
+bpy.ops.export_scene.gltf(filepath=str(OUT / 'arms.glb'), export_format='GLB', use_selection=True, export_animations=False,
+                          export_skins=True, export_tangents=True, export_yup=True, export_apply=False, export_extras=True)
 
 
 # ---- review scene ----------------------------------------------------------------

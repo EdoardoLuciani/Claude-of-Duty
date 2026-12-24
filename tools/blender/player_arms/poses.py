@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 import bpy
+from common import fcurves
 from rig import pose_rig
 
 REFERENCE = Path(__file__).with_name('pose-reference.json')
@@ -22,26 +23,18 @@ def timing_curves(rig):
         for at, value in ((0, 0), (delay, 0), (reach, squeeze), (1, 1)):
             rig[name] = float(value)
             rig.keyframe_insert(f'["{name}"]', frame=at * 100)
-    for name in names:
-        curve = next(c for c in _curves(action) if c.data_path == f'["{name}"]')
+    curves = {curve.data_path: curve for curve in fcurves(action)}
+    for curve in curves.values():
         for key in curve.keyframe_points:
             key.interpolation = 'BEZIER'
             key.handle_left_type = key.handle_right_type = 'AUTO_CLAMPED'
         curve.update()
-    out = [[round(next(c for c in _curves(action) if c.data_path == f'["{name}"]').evaluate(100 * i / (SAMPLES - 1)), 5)
-            for i in range(SAMPLES)] for name in names]
+    out = [[round(curves[f'["{name}"]'].evaluate(100 * i / (SAMPLES - 1)), 5) for i in range(SAMPLES)] for name in names]
     rig.animation_data.action = None
     action.use_fake_user = True
     for name in names:
         del rig[name]
     return out
-
-
-def _curves(action):
-    for layer in action.layers:
-        for strip in layer.strips:
-            for bag in strip.channelbags:
-                yield from bag.fcurves
 
 
 def key_pose(rig, name, pose, timing, fake_user=False):

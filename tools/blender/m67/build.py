@@ -14,7 +14,6 @@ from finish import SHELL, SHELVES, make_material, uv
 
 ROOT = Path(__file__).resolve().parents[3]
 BODY, PIN = 'MESH_grenade', 'MESH_pin'
-PIN_Y = .068
 
 
 def lathe(profile, sides, rect, oval=1.0):
@@ -77,14 +76,14 @@ def spoon(rect):
     return sweep(sections, rect)
 
 
-def tube(path, radii, sides, rect, closed=False, guide=(0, 0, 1)):
+def tube(path, radius, sides, rect, guide, closed=False):
     points = list(map(Vector, path))
     sections = []
-    for i, (point, radius) in enumerate(zip(points, radii, strict=True)):
+    for i, point in enumerate(points):
         prev = points[i-1] if closed or i > 0 else point
         next_point = points[(i+1) % len(points)] if closed or i < len(points)-1 else point
         tangent = (next_point-prev).normalized()
-        up = tangent.cross(Vector(guide)).normalized()
+        up = tangent.cross(guide).normalized()
         side = up.cross(tangent)
         sections.append([point + radius*(up*cos(j*tau/sides)+side*sin(j*tau/sides))
                          for j in range(sides)])
@@ -115,7 +114,7 @@ def make_pin():
     The ring lies in the plane the left index hooks: `GRENADE_HOLD` in the viewmodel
     is solved against this plane and the ring's centre."""
     wire = SHELVES['wire'][0]
-    y, eye, radius = PIN_Y, .0195, .0150
+    y, eye, radius = .068, .0195, .0150
     normal = Vector((0, -.6, .8))
     side = Vector((1, 0, 0)).cross(normal)
     centre = Vector((eye+radius, y, 0))
@@ -129,8 +128,8 @@ def make_pin():
         ((.013, .0010), (-.015, .0012), (-.018, .0046)))]
     cotter = legs[0] + bow + legs[1]
     return [
-        tube(ring, [.0013]*len(ring), 8, wire, closed=True, guide=normal),
-        tube(cotter, [.0009]*len(cotter), 6, wire, guide=side),
+        tube(ring, .0013, 8, wire, normal, closed=True),
+        tube(cotter, .0009, 6, wire, side),
     ]
 
 

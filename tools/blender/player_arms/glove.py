@@ -1,12 +1,11 @@
 """Sculpt the gloved left hand: anatomy first, then sewn panels, moulded guards and creases."""
 import numpy as np
-from sculpt import (MM, Ellipsoid, Field, Limb, Nearest, Seam, Surface, fbm, lerp, noise, ridge, smoothstep, stitch,
-                    surface_nets, trace)
+from sculpt import (MM, Ellipsoid, Field, Limb, Nearest, Seam, Surface, fbm, lerp, ridge, smoothstep, stitch, surface_nets,
+                    trace)
 from skeleton import (LENGTHS, ROOTS_X, THUMB_AXIS, THUMB_LENGTHS, THUMB_ROOT, finger_axis, finger_root)
 
 # Per-digit girth, index to little finger.
 GIRTH = [1.0, 1.03, .99, .90]
-CUFF_END = .062
 
 
 def finger_limb(i):
@@ -33,7 +32,7 @@ def thumb_limb():
                 cap=.0135, power=2.2, tail=.026)
 
 
-def anatomy(step=.0005):
+def anatomy(step):
     """Base form without panels: volumes match the contact radii used to fit every weapon grip."""
     field = Field((-.060, -.040, -.216), (.122, .036, .068), step)
     # Wrist and carpus thin out inside the palm.
@@ -100,7 +99,6 @@ class Regions:
     """Surface coordinates of every vertex: per-digit axes plus dorsal/palmar flags."""
 
     def __init__(self, p):
-        self.p = p
         x, y, z = p.T
         self.digit = np.full(len(p), -1, np.int8)
         self.t, self.s, self.v = (np.zeros(len(p), np.float32) for _ in range(3))
@@ -128,17 +126,20 @@ THENAR_PATCH = [(.004, -.020), (.007, -.038), (.019, -.053), (.034, -.062), (.04
 BACK_PANEL = [(-.013, -.014), (.013, -.014), (.0215, -.050), (.0245, -.073), (-.0245, -.073), (-.0215, -.050)]
 
 
+def palm_line(x, z):
+    """Height of the seam along the sides of the hand; it drops around the thumb."""
+    return lerp(-.0050, -.0085, smoothstep(.030, .052, x) * smoothstep(-.105, -.090, z))
+
+
 def leather_field(p, r):
     """Zero contour is the seam between the leather palm and the knit back."""
     x, y, z = p.T
-    thumb = smoothstep(.030, .052, x) * smoothstep(-.105, -.090, z)
-    side = lerp(-.0050, -.0085, thumb)
     crook = np.linalg.norm((p - CROOK) / [.020, .017, .017], axis=1)
-    side = side + .020 * np.exp(-crook ** 4)
+    side = palm_line(x, z) + .020 * np.exp(-crook ** 4)
     wrap = np.where(r.digit == 4, .0165, .0125)
     tip = np.where(r.digit >= 0, r.length - wrap - .0022 * np.cos(r.angle) - r.t, .01)
     cuff = z + .004
-    sides = np.minimum(y - side, tip + .0)
+    sides = np.minimum(y - side, tip)
     # Smooth intersection with the wrist seam.
     return np.maximum(np.minimum(sides, .008), np.minimum(cuff, .008))
 
@@ -149,7 +150,6 @@ def dress(base):
     n0 = base.normals()
     x, y, z = base.v.T
     leather0 = base.smooth(leather_field(base.v, r0), 3)
-    palm_side = smoothstep(.15, -.15, n0[:, 1])
     patch0 = np.where(n0[:, 1] < .1, -np.minimum(polygon(x, z, PALM_PATCH, .002), polygon(x, z, THENAR_PATCH, .002)), -.004)
     back0 = np.where(n0[:, 1] > -.1, -polygon(x, z, BACK_PANEL, .003), -.004)
     main = Seam(trace(base, leather0))
@@ -163,10 +163,8 @@ def dress(base):
     p = fine.v.copy()
     r = Regions(p)
     x, y, z = p.T
-    h = np.zeros(len(p), np.float32)
     dorsal, palmar = smoothstep(-.1, .35, ny), smoothstep(.1, -.35, ny)
     hand = smoothstep(.004, -.004, z)
-    finger = (r.digit >= 0) & (r.digit < 4)
 
     # ---- creases -------------------------------------------------------------
     warp = fbm(p, .009, 3, 3) * .0022
@@ -215,7 +213,7 @@ def dress(base):
     gather = ridge(np.stack([x * .30 + warp, y * .30, z * 1.25 + warp], 1), .0050, 31, 2.2)
     fold += np.exp(-((z + .009) / .010) ** 2) * .95 * MM * (gather - .35)
     fold += .16 * MM * fbm(p, .0050, 3, 41) * hand
-    h += fold
+    h = fold
 
     # ---- leather, seams and thread -------------------------------------------
     inside = leather < 0
@@ -256,16 +254,13 @@ def dress(base):
     h += (.28 * thread_c - .22 * hole_c) * MM
 
     # ---- moulded rubber: knuckle guard and finger plates ----------------------
-    rubber = np.full(len(p), .02, np.float32)
-    guard = np.zeros(len(p), np.float32)
     top = ny > .05
     bar = polygon(x, z + .10 * np.abs(x) ** 1.2, [(-.0365, -.0985), (-.0365, -.0880), (-.030, -.0835), (.030, -.0835), (.0365, -.0880), (.0365, -.0985)], .0015)
     bar = np.where(top, bar, .02)
-    guard = np.maximum(guard, plateau(bar, 1.1 * MM, .0012))
-    rubber = np.minimum(rubber, bar)
+    guard = bar_rise = plateau(bar, 1.1 * MM, .0012)
+    rubber = bar
     for i in range(4):
-        cx = ROOTS_X[i] * 1.0
-        u, w = x - cx, z + .0925
+        u, w = x - ROOTS_X[i], z + .0925
         taper = 1 - .10 * smoothstep(0, .010, w)
         shield = np.where(top, box(u / taper, w, .0074, .0098, .0034), .02)
         rise = plateau(shield, 2.1 * MM, .0019)
@@ -273,7 +268,7 @@ def dress(base):
         rise -= .75 * MM * smoothstep(.0004, -.0004, inner)
         ribs = np.abs(((w + .0062) / .0031) % 1 - .5) * .0031
         rise += .75 * MM * smoothstep(.0002, -.0005, inner) * smoothstep(.00115, .0007, ribs)
-        guard = np.maximum(guard, rise + plateau(bar, 1.1 * MM, .0012) * (shield < 0) * .35)
+        guard = np.maximum(guard, rise + bar_rise * (shield < 0) * .35)
         rubber = np.minimum(rubber, shield)
     for i in range(5):
         on = r.digit == i
@@ -306,7 +301,7 @@ def dress(base):
     ribs = np.cos(theta * 58) * smoothstep(.026, .029, z)
     h += cuff * .30 * MM * ribs
     around = theta * .030
-    band = np.maximum(np.abs(z - .0130) - .0105, -.02)
+    band = np.abs(z - .0130) - .0105
     lap = box(around - .004, z - .0130, .0215, .0118, .0050)
     strap = np.minimum(band, lap)
     lift = plateau(band, 1.25 * MM, .0006)
@@ -318,7 +313,7 @@ def dress(base):
     along = np.where(np.abs(np.abs(z - .0130) - .0097) < .0012, around, z)
     thread_d, hole_d = stitch(run, along, .0030)
     bar_u, bar_z = around - .0165, z - .0130
-    cross = np.minimum(np.abs(np.abs(bar_u) - .0052 * np.sign(1)) + np.where(np.abs(bar_z) < .0078, 0, 1),
+    cross = np.minimum(np.abs(np.abs(bar_u) - .0052) + np.where(np.abs(bar_z) < .0078, 0, 1),
                        np.abs(np.abs(bar_z) - .0072) + np.where(np.abs(bar_u) < .0056, 0, 1))
     thread_e, hole_e = stitch(cross, np.where(np.abs(np.abs(bar_z) - .0072) < .0006, bar_u, bar_z), .0026)
     thread_d, hole_d = np.maximum(thread_d, thread_e), np.maximum(hole_d, hole_e)
