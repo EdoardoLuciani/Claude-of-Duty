@@ -308,33 +308,13 @@ const SHOTS: Record<string, ShotDefinition> = {
   },
 };
 
-function shotRenderInfo(engine: Engine): {
-  calls: number | null;
-  tris: number | null;
-  programs: number | null;
-  textures: number | null;
-  geometries: number | null;
-  ms: number;
-  rendererFrame: number | null;
-  renderCallsTotal: number | null;
-  renderCallsFrame: number | null;
-  drawCallsFrame: number | null;
-  computeCallsTotal: number | null;
-  computeCallsFrame: number | null;
-  shaderStagesLive: number | null;
-  webglProgramsLive: number | null;
-  frame: number;
-} {
-  const r = engine.ctx.peek('render');
-  const counters = rendererCounters(r?.renderer);
+function shotRenderInfo(engine: Engine): Record<string, number> {
+  const { renderer } = engine.ctx.get('render');
   return {
     frame: engine.time.frame,
-    ...counters,
-    calls: r?.renderer.info.render.calls ?? null, // retained cumulative alias
-    tris: r?.renderer.info.render.triangles ?? null,
-    programs: counters.webglProgramsLive,
-    textures: r?.renderer.info.memory.textures ?? null,
-    geometries: r?.renderer.info.memory.geometries ?? null,
+    ...rendererCounters(renderer),
+    textures: renderer.info.memory.textures,
+    geometries: renderer.info.memory.geometries,
     ms: engine.time.dt * 1000,
   };
 }
@@ -346,7 +326,7 @@ declare global {
     __MEASURE_LUX__?: (sample: LuxSample) => Promise<number>;
     __SHOTS__?: typeof SHOTS;
     __APPLY_SHOT__?: (name: string, options?: unknown) => ShotResult;
-    __RENDER_INFO__?: ReturnType<typeof shotRenderInfo> | null;
+    __RENDER_INFO__?: Record<string, number> | null;
     __PUMP__?: (frames?: number) => Promise<number>;
     __PRESENT__?: (frames?: number) => Promise<number>;
   }
