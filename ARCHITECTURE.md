@@ -2,7 +2,8 @@
 
 Browser FPS on Three.js r188 and WebGPU only. Assets and WASM are local; runtime asset URLs
 are relative to the page, so a build works at an origin root or a subdirectory. Gameplay
-numbers live in code (`src/*/tuning.ts`, `src/weapons/defs.ts`), not here.
+numbers live in code (`src/*/tuning.ts`, `src/weapons/defs.ts`), not here. This file holds the
+rules that span subsystems; how one module works is documented beside its code.
 
 ## Subsystems
 
@@ -30,6 +31,7 @@ numbers live in code (`src/*/tuning.ts`, `src/weapons/defs.ts`), not here.
 `src/core/`, `src/main.ts`, `src/dev/`, `tools/` and `build/` are shared infrastructure.
 
 - Reach live instances through `ctx.get(id)`; `src/main.ts` registers implementations.
+  `ctx.peek(id)` is only for the systems a session may leave out (`OptionalSystemId`).
   Subsystem types come from implementations, not handwritten APIs.
 - A leading `_` marks a member internal to its subsystem; only the same directory,
   `src/dev/`, `tools/` and `tests/` may use it.
@@ -58,9 +60,8 @@ local storage; only changed values are saved. With no saved preset, boot saves t
 `&map=training-grounds` for the range). In Survival, `?telemetry=1` records the session
 (F7 marks, F8 exports) and `?enemies=0` keeps waves from spawning.
 
-The Start handoff waits for a rendered frame and an answered pointer-lock request before
-unfreezing. The market overlay also suspends gameplay until that answer. A denied lock never
-blocks play: the mouse still looks around, and each click on the canvas asks again.
+The Start handoff and the market overlay keep gameplay suspended until the browser answers the
+pointer-lock request (`src/ui/mouse-capture.ts`). A denied lock never blocks play.
 
 `src/core/bindings.ts` owns bindings and labels; input snapshots actions and consumers own
 their state machines. Mouse wheel is a cycle request, not a guaranteed swap.
@@ -102,8 +103,8 @@ rounds share this resolver with no separate range dropoff curve: quadratic air d
 them, and kinetic energy damage (`v^2`) and penetration (`v`) follow that speed. A wall
 uses a share of the depth its surface lets the round defeat and costs that share of its
 speed, so layers add up like one wall of their total depth. Player rounds are timed: they
-resume from the pooled
-`continuation` across fixed ticks and publish each actor contact once the round passes it.
+resume from the pooled `continuation` across fixed ticks and publish each actor contact once
+the round passes it.
 AI damage publishes immediately. Include PLAYER in bullet masks and exclude the shooter by
 owner, not layer. `emit: false` defers effects; `physics.publishBullet(result)` publishes
 that result before the next shot.
@@ -124,8 +125,8 @@ else under `models/world/` and the hashed `assets/` as immutable.
 - `tools/worldgen/` builds the buildings and streets; props are modelled in
   [`tools/blender/world_props/`](tools/blender/world_props/README.md) and share one baked
   atlas, which the `prop` palettes sample through mesh UVs.
-- Bundles ship props instanced. `src/world/prop-merge.ts` merges them at load into one mesh
-  per material, draw distance and map cell; collision and navigation never see the merge.
+- Bundles ship props instanced and `src/world/prop-merge.ts` merges them at load; collision and
+  navigation never see the merge.
 - The game trusts first-party navigation and lighting bakes; the offline validator checks
   them.
 - Range stations and target faces come from manifest markers via `WorldQueries`; runtime
@@ -134,9 +135,8 @@ else under `models/world/` and the hashed `assets/` as immutable.
 ### Baked sky transfer
 
 Each bundle publishes `assets.sky`: diffuse sky and solar-bounce transfer on surface
-charts, compressed with a small learned codec trained offline in Bun. The first lighting
-update expands it to immutable tiles; clock changes only select knots. The
-transfer does not model specular or transmission.
+charts, compressed with a small learned codec trained offline in Bun. It does not model
+specular or transmission.
 `tools/capture.ts --indirect=<lux>` visualizes incident light.
 
 ## AI physical planning
@@ -164,18 +164,16 @@ fog/haze → first-person pass → low-health effects → exposure → glare →
   and the sun shadow-caster set. Opt out of shadows with `castShadow = false`. Run the
   prepass exactly once per frame at every quality.
 - On temporal presets, World Resolution scales the world input lattice, not the drawing
-  buffer. Low has no
-  temporal resolve.
-- Static world shadow casters draw through a raw WebGPU pass
-  (`src/render/static-shadows-webgpu.ts`) installed by the boot graph warm; world meshes
-  stay static after load. `tests/e2e/world-smoke.ts` checks parity with Three. Materials report caster
-  coverage via `shadowCutout()`; surfaces whose mask needs their node graph stay in Three's
-  pass.
+  buffer. Low has no temporal resolve.
+- World meshes stay static after load: their shadows draw through a raw WebGPU pass
+  (`src/render/static-shadows-webgpu.ts`), which `tests/e2e/world-smoke.ts` compares with
+  Three's. Materials report caster coverage via `shadowCutout()`; surfaces whose mask needs
+  their node graph stay in Three's pass.
 - Surface materials (`src/materials/shader-tsl.ts`) pass authored numbers and colours as
   uniforms so palettes share pipelines; only feature switches may change shader code.
 - Three hashes light IDs and shadow state into shaders. Keep practicals and FX pools
-  visible with stable identities and dim with `intensity = 0`. Active point lights must fit the light pool/cluster capacity
-  and have positive cutoff ranges. One render-private
+  visible with stable identities and dim with `intensity = 0`. Active point lights must fit
+  the light pool/cluster capacity and have positive cutoff ranges. One render-private
   directional light carries the brighter of sun and moon.
 - Sky is required. Borrow `sky.keyDirection` for lighting; FX read `sky.keyLight`. The
   clock (`src/sky/tuning.ts`) freezes in Training, captures, on death and while paused.
@@ -189,10 +187,10 @@ fog/haze → first-person pass → low-health effects → exposure → glare →
   `src/render/pre-gain.ts`); light sources keep their authored luminance.
 - HDR targets store radiance pre-multiplied by the previous frame's camera gain; meters
   undo it. Exposure meters world beauty only, with at most one readback pending.
-- Weapons owns the TLR beam (`src/weapons/flashlight.ts`), one retained shadowed
-  spotlight sampled from the mounted emitter after the final pose. Holstering, busy hands, vaulting and death suppress emission without changing the flashlight switch.
-- Unexpected GPU loss is terminal; intentional destruction (teardown) is not a failure. Init and prewarm must not publish readiness after loss. Compatible
-  instanced meshes may share shader-builder state, never object buffers.
+- Weapons owns the flashlight beam (`src/weapons/flashlight.ts`), one retained spotlight.
+- Unexpected GPU loss is terminal; intentional destruction (teardown) is not a failure. Init
+  and prewarm must not publish readiness after loss.
+- Compatible instanced meshes may share shader-builder state, never object buffers.
 - Bakes use native top-left UVs and shared `QuadMesh` geometry.
 
 ## Gameplay HUD
@@ -227,8 +225,7 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   it, and `ai.dustBlocks()` hides the player from soldiers and soldiers from HUD contacts.
 - `weapons.createInspectionModel()` returns a clone for the market preview that borrows
   geometry, materials and maps; `createSupplyInspection()` does the same for ammo, grenades
-  and bandages. Model failures affect only that selection; renderer
-  failures disable 3D inspection, never purchases.
+  and bandages. A failed model or renderer never blocks a purchase.
 
 ### Attachments
 
@@ -249,40 +246,19 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   selecting another item drops it. Confirmation applies `weapons.applyBuild()` and
   charges only after it succeeds; a rejected build never drops the old gun.
 - `buildDef` resolves a build from the authored definition, never a previous build, and
-  never changes ballistics. Each part's mass sits along the weapon (`mass`, `length`,
-  `reach`). Handling and base ballistics are derived from physics: ADS time and swing
-  follow `√inertia`, sway follows `inertia^0.25` and hand-spacing leverage, bob
-  follows `mass^0.25`, damage scales linearly with kinetic energy deposited across a torso
-  using the shared flesh penetration depth, penetration with velocity × sectional density,
-  and quadratic drag from air density, bullet `cd`, area and mass; shot pellets are lead
-  spheres of the bore diameter. Attachments sit at each model's measured `MOUNT_*` offsets
-  plus their `rail-slots.json` groove offsets. On top of mass, optics set how fast the sight
-  picture comes up, and devices and grips reshape recoil and hold leverage.
-- Recoil has no authored pattern. Each shot's conserved momentum (projectile plus vented
-  powder gas at its exit speed) splits between linear shove and pitch torque by the hold's
-  control (shaped by ADS, stance brace and airborne looseness); muzzle brakes counter pitch
-  using intercepted gas at the brake's lever arm. Support-hand spacing reduces torque and
-  speeds rotational return. Attachment effects separate absorption from restabilization on
-  both translation and rotation. Rotation drains through a rate-limited viewmodel pool while
-  linear travel applies directly (clamped ahead of the view camera's near plane), and both
-  axes decay exponentially in closed form without overshoot so rapid fire stacks climb
-  consistently across frame rates. The camera stays steady except during magnified scope ADS
-  (where the zoomed view rotates with scope recoil so the bore stays inside the aperture),
-  and shots follow the bore with fixed mechanical dispersion (no ADS tightening or per-shot
-  spread bloom; stance and movement move the barrel through sway and recoil). Side swing is
-  random around a right-handed bias, and roll follows it.
-- Only muzzle devices change the report, blast shake and FX: base firing shake scales with
-  the cube root of leftover powder energy (blast scaling), a suppressor softens it and swaps
-  the recorded report and flash, and a brake sharpens it with intercepted gas and vents its
-  flash through side ports.
-- AI soldiers hear a shot two ways, both fading with spreading plus a fixed loss per metre to
-  one heard level. The muzzle blast (Hopkinson-Cranz) carries to the build's `reportRange` and
-  gives away roughly where the shooter is; a suppressor attenuates only this, and a brake's side
-  blast grows it with intercepted gas. A supersonic round's crack (Whitham N-wave) carries
-  `crackRange` from the flown `bullet:segment` path at the Mach angle, so it alerts soldiers
-  downrange to a point on the path, never the shooter. It is the weakest evidence: any fresh
-  contact outranks it, and a blast, hit or squad report replaces it. Subsonic rounds have no
-  crack.
+  never changes ballistics. It derives handling, recoil, damage, penetration, drag and
+  hearing ranges from mass, hold and cartridge; the model is documented there and at
+  `RECOIL` in `defs.ts`. Attachments sit at each model's measured `MOUNT_*` offsets plus
+  their `rail-slots.json` groove offsets.
+- Recoil has no authored pattern and stays on the weapon rig; the view rotates with it only in
+  magnified scope ADS, so the bore stays inside the aperture. Shots follow the bore with fixed
+  mechanical dispersion: stance and movement move the barrel, never widen the cone.
+- Only muzzle devices change the report, blast shake and flash.
+- AI soldiers hear a shot two ways. The muzzle blast carries to the build's `reportRange` and
+  gives away roughly where the shooter is; only muzzle devices change it. A supersonic round's
+  crack carries `crackRange` from the flown `bullet:segment` path and points at the path,
+  never the shooter. It is the weakest evidence: any fresh contact outranks it, and a blast,
+  hit or squad report replaces it.
 - Read `RAIL_MODULES` and `suppresses()`, never attachment IDs. Stock, suppressor and
   brake are mutually exclusive. A failed asset disables only its own key.
 - The bore exit is the fitted device's socket, else the weapon's; keep the base socket as
@@ -290,10 +266,7 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   mount and is clipped per pixel to the optic's clear window. A scope's overlay is offset
   to where its own mount points; shots follow only the bore.
 - Laser and flashlight switches belong to the weapon and persist across swaps, pause and
-  shop. Changing the rail module resets them (laser on only for the TOR Mini, flashlight
-  off); dropping the gun or restarting clears both, and death turns the laser off.
-  Neither emitter affects AI perception. There is no screen-centre crosshair; hip and
-  ADS shots leave along the swaying bore.
+  shop. Neither emitter affects AI perception. There is no screen-centre crosshair.
 - Frame-time reticle, ADS, laser and fire consumers allocate nothing.
 
 ### Characters, FX and audio
@@ -313,8 +286,7 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
 `src/core/prewarm.ts` awaits each subsystem's `prewarmMaterials(ctx)` before gameplay. Hooks
 only stage hidden variants and return a cleanup; prewarm runs one `warmGraph()` and cleans up
 in reverse order, also on failure. Staging never spawns gameplay entities, advances the clock
-or RNG, or draws gameplay geometry. `compileAsync` alone does not warm CSM, MRT or post;
-the warm awaits every native pipeline. Failure is terminal.
+or RNG, or draws gameplay geometry. Failure is terminal.
 
 ## Type contracts
 
