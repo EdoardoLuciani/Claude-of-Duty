@@ -80,6 +80,7 @@ export const FOLEY_MIX = {
   splashLevel: 0.65,
   cloth: 0.85,
   fall: 1.25,
+  supplyGear: 0.6,
   impactSend: 0.25,
   stepSend: 0.3,
   clothSend: 0.2,

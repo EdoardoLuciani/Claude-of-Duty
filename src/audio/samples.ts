@@ -391,6 +391,16 @@ export class WeaponSampleBank {
     return voice;
   }
 
+  /** Bought supplies going into a pouch: one bag-and-latch take, varied by the gear takes. */
+  supply(rng: Rng, o: FoleyOptions = {}): AudioVoice {
+    const out = gain(this.actx, o.level ?? 1);
+    const bag = this.hit('supply', rng, { when: o.when });
+    const gear = this.hit('gear', rng, { when: o.when, level: FOLEY_MIX.supplyGear });
+    bag.node.connect(out);
+    gear.node.connect(out);
+    return { node: out, end: Math.max(bag.end, gear.end), send: 0 };
+  }
+
   cloth(rng: Rng, o: FoleyOptions = {}): AudioVoice {
     const voice = this.hit('cloth', rng, { when: o.when, level: (o.level ?? 1) * FOLEY_MIX.cloth });
     voice.send = FOLEY_MIX.clothSend;

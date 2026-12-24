@@ -151,6 +151,7 @@ const BUS_FOR: Partial<Record<string, BusName>> = {
   armour_hit: 'ui',
   armour_break: 'ui',
   market_buy: 'ui',
+  market_equip: 'ui',
   market_open: 'ui',
   market_close: 'ui',
   market_hover: 'ui',
@@ -657,6 +658,14 @@ export class AudioSystem {
       }
       case 'bodyfall':
         return this.samples!.fall(rng, { when, surface: o.surface, level: o.level });
+      case 'market_buy':
+        return this.samples!.supply(rng, { when, level: o.level });
+      case 'market_equip':
+        // The equipped gun's own action closing, dry like the other shop cues.
+        return {
+          ...this.samples!.reload(o.reloadWeapon ?? '', 'boltclose', rng, { when }),
+          send: 0,
+        };
       case 'cloth':
         return this.samples!.cloth(rng, { when, level: o.level });
       case 'heartbeat':

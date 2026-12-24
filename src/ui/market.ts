@@ -461,7 +461,8 @@ export class MarketOverlay {
       return;
     }
     this._pulse = 1;
-    this.ctx.peek('ui')?.sfx('market_buy', 0.9);
+    if (weapon) this.ctx.peek('audio')?.play('market_equip', { reloadWeapon: id, gain: 0.45 });
+    else this.ctx.peek('ui')?.sfx('market_buy', 0.45);
   }
 
   /** Driven from ui.lateUpdate with RAW dt — the sim clock is frozen here. */

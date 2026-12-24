@@ -115,33 +115,6 @@ export function uiSound(
       r.connect(out);
       break;
     }
-    case 'market_buy': {
-      // Shop tick: two-tone blip plus a wood drawer thunk.
-      tone({
-        wave: 'square',
-        hz: 620,
-        at: t0,
-        dur: 0.1,
-        level: 0.3,
-        attack: 0.003,
-        decay: 0.05,
-        lp: 4200,
-        q: 0.8,
-      });
-      tone({
-        wave: 'square',
-        hz: 930,
-        at: t0 + 0.08,
-        dur: 0.12,
-        level: 0.22,
-        attack: 0.003,
-        decay: 0.07,
-        lp: 4200,
-        q: 0.8,
-      });
-      tone({ wave: 'sine', hz: 140, at: t0, dur: 0.14, level: 0.22, attack: 0.004, decay: 0.07 });
-      break;
-    }
     case 'market_open': {
       // Radio click, then a short fifth — the tent set coming on.
       const src = bank.source('white', rng, 0.9);
