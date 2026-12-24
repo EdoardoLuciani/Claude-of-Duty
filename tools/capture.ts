@@ -229,7 +229,7 @@ try {
       const gpu: unknown = await page
         .evaluate(
           (): string =>
-            window.__ENGINE__?.ctx.peek('render')?.renderer.backend.constructor.name ?? 'n/a'
+            window.__ENGINE__?.ctx.get('render').renderer.backend.constructor.name ?? 'n/a'
         )
         .catch((): string => 'n/a');
       console.error('GPU:', gpu);

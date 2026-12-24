@@ -20,6 +20,7 @@ import { hasOwn } from '../../src/core/guards.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { SURFACE_NAMES, type SurfaceName } from '../../src/physics/surfaces.ts';
+import type { UiSystem } from '../../src/ui/index.ts';
 import { WEAPON_IDS } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { audioFixture } from '../lib/audio-banks.ts';
@@ -33,6 +34,7 @@ import {
 } from '../lib/audio-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
+import { initializePlayer } from '../lib/player-fixture.ts';
 
 assert.equal(
   Object.values(COMBAT_URLS).reduce((n, urls): number => n + urls.length, 0),
@@ -236,6 +238,8 @@ events.emit = (): never => {
   throw Error('empty trigger emitted gameplay evidence');
 };
 weapon.ctx = createTestContext({ events, rng });
+weapon.player = initializePlayer(weapon.ctx);
+weapon.ui = fixture<UiSystem>({ clearPrompt(): void {}, setPrompt(): void {} });
 assert.equal(weapon.tryFire(), false);
 assert.deepEqual(dryCalls, [['dryfire', null, { dryWeapon: 'pistol' }]]);
 assert.equal(weapon._pendingShots, 0);

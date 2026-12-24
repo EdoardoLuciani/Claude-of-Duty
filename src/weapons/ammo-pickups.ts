@@ -271,9 +271,8 @@ export class AmmoPickups {
 
     this._syncVisuals();
 
-    const player = this.owner.player ?? this.ctx.peek('player');
+    const player = this.owner.player;
     if (
-      !player ||
       player.dead ||
       this.owner.disabled ||
       !player.controlEnabled ||
@@ -322,7 +321,7 @@ export class AmmoPickups {
 
     const pack = ammoPack(state.def);
     const replacedSpare = gain < state.def.magSize;
-    this.ctx.peek('ui')?.setPrompt(
+    this.ctx.get('ui').setPrompt(
       {
         key: bindingLabel('use'),
         text: 'Resupply ammunition',
@@ -350,7 +349,7 @@ export class AmmoPickups {
   _clearInteraction(): void {
     this._nearest = null;
     this._hold = 0;
-    if (this._prompting) this.ctx.peek('ui')?.clearPrompt('ammo');
+    if (this._prompting) this.ctx.get('ui').clearPrompt('ammo');
     this._prompting = false;
   }
 

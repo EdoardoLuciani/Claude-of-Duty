@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 /** Player consumers of canonical controls, exercised in fixed/update input phase order. */
+import { AudioSystem } from '../../src/audio/index.ts';
 import type { EngineContext } from '../../src/core/context.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { Input } from '../../src/core/input.ts';
@@ -19,6 +20,7 @@ import { HEALING, MOVE, STANCE } from '../../src/player/tuning.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import type { Viewmodel } from '../../src/weapons/viewmodel.ts';
+import { WorldSystem } from '../../src/world/index.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture as partialFixture } from '../lib/fixture.ts';
 
@@ -47,10 +49,12 @@ function fixture(): PlayerFixture {
   const events: HealEvent[] = [];
   const weapons = new WeaponSystem();
   weapons.setHealProgress = (): void => {};
+  const world = new WorldSystem();
+  world.ladderAt = (): null => null;
   const ctx = createTestContext({
     input,
     engine: partialFixture<EngineContext['engine']>({ gameplaySuspended: false }),
-    providers: { weapons, player },
+    providers: { weapons, player, world, audio: new AudioSystem() },
   });
   weapons.ctx = ctx;
   weapons.player = player;

@@ -492,8 +492,7 @@ export class Squad {
 
   _pickOffAxisRally(from: THREE.Vector3, threat: THREE.Vector3, bx: number, bz: number): boolean {
     if (!this.ai) return false;
-    const world = this.ai.ctx.peek('world');
-    const spawns = world?.spawnPoints ?? [];
+    const spawns = this.ai.ctx.get('world').spawnPoints;
     const grid = this.ai.grid;
     if (!spawns.length || !grid) return false;
     let best = null,

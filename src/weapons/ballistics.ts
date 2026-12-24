@@ -142,7 +142,7 @@ export class ProjectileSim {
     p.weapon = o.weapon ?? null;
     p.pellet = o.pellet ?? 0;
     p.mask = o.mask;
-    p.shooter = o.shooter ?? this.ctx.peek('player');
+    p.shooter = o.shooter ?? this.ctx.get('player');
     p.shot = this.physics.nextShotId();
     p.speed = o.speed ?? 800;
     p.tracer = o.tracer === true;

@@ -164,7 +164,7 @@ export function stageFirefight(ai: AiSystem): void {
   // A firefight the critic can actually see: drop the sun low enough to rake
   // down the street so the characters are lit, not silhouetted. This shot is
   // ours to compose; every other shot keeps its own time of day.
-  ai.ctx.peek('sky')?.setTimeOfDay(17.9);
+  ai.ctx.get('sky').setTimeOfDay(17.9);
   const F = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
   F.y = 0;
   F.normalize();

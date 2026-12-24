@@ -48,6 +48,8 @@ export interface EngineSystems {
   telemetry: TelemetrySystem;
 }
 export type SystemId = keyof EngineSystems;
+/** Systems a session may leave out; every other system is always registered (see main.ts). */
+type OptionalSystemId = 'soldiers' | 'ai' | 'game' | 'intel' | 'telemetry';
 export interface EngineTime {
   elapsed: number;
   raw: number;
@@ -70,6 +72,6 @@ export interface EngineContext {
   time: EngineTime;
   rng: Rng;
   get<K extends SystemId>(id: K): EngineSystems[K];
-  peek<K extends SystemId>(id: K): EngineSystems[K] | null;
+  peek<K extends OptionalSystemId>(id: K): EngineSystems[K] | null;
   has(id: SystemId): boolean;
 }

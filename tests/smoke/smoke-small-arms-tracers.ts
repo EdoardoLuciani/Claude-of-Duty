@@ -13,6 +13,7 @@ import type { EngineEventMap, EngineEventName } from '../../src/core/events.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
+import type { SkySystem } from '../../src/sky/index.ts';
 import { ProjectileSim } from '../../src/weapons/ballistics.ts';
 import { WEAPON_DEFS, WEAPON_IDS } from '../../src/weapons/defs.ts';
 import type { Viewmodel } from '../../src/weapons/viewmodel.ts';
@@ -20,6 +21,7 @@ import { makeAgent } from '../lib/agent-fixture.ts';
 import { ArmedWeaponSystem } from '../lib/ballistics-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
+import { initializePlayer } from '../lib/player-fixture.ts';
 
 for (const id of WEAPON_IDS) {
   assert.equal(
@@ -59,6 +61,7 @@ const vm = fixture<Viewmodel>({
 function makeRifle(seed: number): ArmedWeaponSystem {
   const wp = new ArmedWeaponSystem();
   wp.ctx = createTestContext();
+  wp.player = initializePlayer(wp.ctx);
   wp.rng = new Rng(seed);
   wp.stats = { tris: 0, drawCalls: 0, live: 0, fired: 0 };
   wp.viewmodel = vm;
@@ -114,7 +117,11 @@ function take<K extends EngineEventName>(type: K): { got: EngineEventMap[K][]; o
 {
   const impacts = take('bullet:impact');
   const damage = take('damage:dealt');
-  const ctx = createTestContext({ events, providers: { physics: phys }, rng });
+  const ctx = createTestContext({
+    events,
+    providers: { physics: phys, player: initializePlayer(createTestContext()) },
+    rng,
+  });
   ctx.has = (): boolean => false;
   const sim = new ProjectileSim(ctx);
   sim.spawn({
@@ -140,7 +147,14 @@ function take<K extends EngineEventName>(type: K): { got: EngineEventMap[K][]; o
 }
 
 const ai = new AiSystem();
-ai.ctx = createTestContext({ events, providers: { physics: phys } });
+ai.ctx = createTestContext({
+  events,
+  providers: {
+    physics: phys,
+    player: initializePlayer(createTestContext()),
+    sky: fixture<SkySystem>({ sunAltitude: 0.6 }),
+  },
+});
 ai.ctx.time.elapsed = 12;
 ai.ctx.time.frame = 40;
 ai.ctx.config.deterministic = false;

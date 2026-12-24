@@ -192,9 +192,8 @@ export class LocalSkyProbes {
     const { ctx } = sky,
       w = ctx.get('physics').staticWorld;
     const camera = ctx.camera.position,
-      view = ctx.peek('weapons')?.viewmodel,
       p = this.point.copy(camera);
-    view?.skyProbePosition(p).lerp(camera, 0.5);
+    ctx.get('weapons').viewmodel.skyProbePosition(p).lerp(camera, 0.5);
     this.clampForeground(w, camera, p);
     this.viewFallback.value.copy(p);
     // Elapsed rather than time.dt, so out-of-frame updates (lux meter) don't advance the blend.

@@ -27,11 +27,11 @@ interface ClimbFixture {
 }
 function fixture(
   ladder: WorldLadder | null,
-  world: LadderLookup | null = new WorldQueries({ ...manifest, volumes: ladder ? [ladder] : [] })
+  world: LadderLookup = new WorldQueries({ ...manifest, volumes: ladder ? [ladder] : [] })
 ): ClimbFixture {
   const ctx = createTestContext({ input: createTestInput() });
   const movement = new Movement(
-    { input: ctx.input, time: ctx.time, peek: (): LadderLookup | null => world },
+    { input: ctx.input, time: ctx.time, get: (): LadderLookup => world },
     {}
   );
   movement.position.set(authored.x, authored.y0, authored.z);
@@ -141,10 +141,10 @@ for (const value of [null, undefined, 7, {}, { ladderAt: 1 }, { ladderAt: (): nu
   assert.equal(f.movement._tryClimb(1), false);
   assert.deepEqual(snapshot(f), before);
 }
-for (const world of [null, undefined, { ladderAt: (): null => null }]) {
+for (const world of [undefined, { ladderAt: (): null => null }]) {
   const f = fixture(null, world),
     before = snapshot(f);
-  assert.equal(f.movement._tryClimb(1), false, 'absent world/ladder lookup remains optional');
+  assert.equal(f.movement._tryClimb(1), false, 'no ladder in reach');
   assert.deepEqual(snapshot(f), before);
 }
 assert.equal(
@@ -153,5 +153,5 @@ assert.equal(
   'typed lookup borrows the validated ladder without hot-path allocations'
 );
 console.log(
-  'movement-climb: authored/alternate normals drive jump/top/bottom exits; malformed manifest/ladder data and absent providers do not mutate state'
+  'movement-climb: authored/alternate normals drive jump/top/bottom exits; malformed manifest/ladder data and absent ladders do not mutate state'
 );

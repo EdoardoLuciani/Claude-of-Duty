@@ -194,7 +194,6 @@ for (const key of [moon, sun, moon]) {
     alive: true,
   });
   const ai = fixture<AiSystem>({
-    _sky: null,
     _sunDirection: captureMethod(AiSystem.prototype, '_sunDirection'),
     _updateRelevance: captureMethod(AiSystem.prototype, '_updateRelevance'),
     canRollback: captureMethod(AiSystem.prototype, 'canRollback'),

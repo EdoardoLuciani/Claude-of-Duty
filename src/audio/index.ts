@@ -87,7 +87,7 @@ interface AudioOptions {
   bus?: BusName | undefined;
   force?: boolean | undefined;
 }
-type AudioRuntimeContext = Pick<EngineContext, 'rng' | 'camera' | 'config' | 'events' | 'peek'>;
+type AudioRuntimeContext = Pick<EngineContext, 'rng' | 'camera' | 'config' | 'events' | 'get'>;
 interface AudioStats {
   voices: number;
   dropped: number;
@@ -358,7 +358,7 @@ export class AudioSystem {
       this.running = true;
       this.stats.started = true;
       // The shop may have opened while the graph was loading.
-      if (this.ctx.peek('market')?.open) {
+      if (this.ctx.get('market').open) {
         void tentRadio.start().catch((): void => {});
         mixer.setShopMix(true);
       }
@@ -537,22 +537,18 @@ export class AudioSystem {
   }
 
   _probeSpace(ctx: AudioRuntimeContext, x: number, y: number, z: number): void {
-    const phys = ctx.peek('physics');
+    const phys = ctx.get('physics');
     const hits = this._probeHits;
-    if (phys?.raycast) {
-      const mask = phys.MASK.WORLD;
-      const o = this._origin;
-      o.x = x;
-      o.y = y;
-      o.z = z;
-      // One probe direction per ray (PROBE_RAYS entries, built at boot).
-      let i = 0;
-      for (const dir of this._probeDirs) {
-        const h = phys.raycast(o, dir, PROBE_DIST, mask);
-        hits[i++] = h.hit ? h.distance : PROBE_DIST;
-      }
-    } else {
-      for (let i = 0; i < PROBE_RAYS; i++) hits[i] = PROBE_DIST;
+    const mask = phys.MASK.WORLD;
+    const o = this._origin;
+    o.x = x;
+    o.y = y;
+    o.z = z;
+    // One probe direction per ray (PROBE_RAYS entries, built at boot).
+    let i = 0;
+    for (const dir of this._probeDirs) {
+      const h = phys.raycast(o, dir, PROBE_DIST, mask);
+      hits[i++] = h.hit ? h.distance : PROBE_DIST;
     }
     classifySpace(hits, PROBE_DIST, this._space);
     this.mixer!.setSpace(this._space, 0.4);
@@ -1055,11 +1051,9 @@ export class AudioSystem {
     if (dist > 22) return;
     // Find what it will land on, so brass on sand does not ring like concrete.
     let surface: SurfaceName = 'concrete';
-    const phys = this.ctx.peek('physics');
-    if (phys?.raycast) {
-      const h = phys.raycast(x, y + 0.2, z, 0, -1, 0, 6, phys.MASK.WORLD);
-      if (h.hit) surface = h.surface;
-    }
+    const phys = this.ctx.get('physics');
+    const h = phys.raycast(x, y + 0.2, z, 0, -1, 0, 6, phys.MASK.WORLD);
+    if (h.hit) surface = h.surface;
     this._playAt(
       'shell',
       x,
@@ -1267,8 +1261,8 @@ export class AudioSystem {
     if (!this.running) return;
     const pt = p.point;
     this.bark('death', pt, { level: 1, force: true, voice: actorVoice(p.actor) });
-    const phys = this.ctx.peek('physics');
-    const ground = phys?.raycast(pt.x, pt.y + 0.5, pt.z, 0, -1, 0, 4, phys.MASK.WORLD);
+    const phys = this.ctx.get('physics');
+    const ground = phys.raycast(pt.x, pt.y + 0.5, pt.z, 0, -1, 0, 4, phys.MASK.WORLD);
     this._playAt(
       'bodyfall',
       pt.x,
@@ -1276,7 +1270,7 @@ export class AudioSystem {
       pt.z,
       {
         level: 1,
-        surface: ground?.hit ? ground.surface : 'concrete',
+        surface: ground.hit ? ground.surface : 'concrete',
         extraDelay: 0.45 + this.rng.range(0, 0.4),
       },
       'foley',

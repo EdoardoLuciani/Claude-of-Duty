@@ -53,7 +53,7 @@ interface MovementContext {
     'moveVector' | 'action' | 'actionStarted' | 'stick' | 'ads' | 'enabled'
   >;
   time: Pick<EngineContext['time'], 'elapsed' | 'fixed'>;
-  peek(id: 'world'): Pick<EngineSystems['world'], 'ladderAt'> | null;
+  get(id: 'world'): Pick<EngineSystems['world'], 'ladderAt'>;
 }
 type MovementPhysics = Pick<
   EngineSystems['physics'],
@@ -693,9 +693,8 @@ export class Movement {
     if (this.sliding || this.stance === 'prone') return false;
     if (this._climbCooldown > 0) return false;
     if (Math.abs(moveY) < 0.35) return false;
-    const world = this.ctx.peek('world');
     const p = this.position;
-    const ladder = world?.ladderAt(p.x, p.y, p.z);
+    const ladder = this.ctx.get('world').ladderAt(p.x, p.y, p.z);
     if (!ladder) return false;
     const m = this.climbMotion;
     m.active = true;

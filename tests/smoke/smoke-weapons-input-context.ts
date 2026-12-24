@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
 
+import { AudioSystem } from '../../src/audio/index.ts';
 import { bindingLabel } from '../../src/core/bindings.ts';
 import type { EngineContext } from '../../src/core/context.ts';
 import { GRENADE_FUSE } from '../../src/core/grenades.ts';
@@ -82,6 +83,7 @@ function makeHarness(): WeaponHarness {
     return true;
   };
   wp.player = player;
+  wp.audio = new AudioSystem();
   wp.ui = fixture<UiSystem>({
     setPrompt(prompt, owner): void {
       prompts.push({ ...prompt, owner });

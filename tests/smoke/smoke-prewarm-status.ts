@@ -105,7 +105,6 @@ for (const failure of [null, 'thrown', 'graph']) {
   originalTarget.dispose();
 }
 
-await assert.rejects(new FxSystem().prewarmMaterials(), /needs a renderer/);
 for (const renderer of [
   fixture<Renderer>({}),
   fixture<Renderer>({

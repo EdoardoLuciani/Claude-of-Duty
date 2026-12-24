@@ -9,6 +9,7 @@
  */
 import assert from 'node:assert/strict';
 
+import { AudioSystem } from '../../src/audio/index.ts';
 import { DEFAULT_BINDINGS } from '../../src/core/bindings.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { Input } from '../../src/core/input.ts';
@@ -107,7 +108,10 @@ function makePlayer(): {
     },
   };
   const weapons = new HealingWeapons();
-  const ctx = createTestContext({ input: fixture<Input>(input), providers: { weapons } });
+  const ctx = createTestContext({
+    input: fixture<Input>(input),
+    providers: { weapons, audio: new AudioSystem() },
+  });
   ctx.camera.position.y = 1.6;
   ctx.events.on('player:heal', (p): void => {
     events.push({ type: 'player:heal', ...p });

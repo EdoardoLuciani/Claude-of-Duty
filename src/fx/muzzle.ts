@@ -238,7 +238,7 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
       ? (-Math.expm1(-Math.min(shutter, VIEW_FLASH_TIME) / FLASH_EFOLD) * FLASH_EFOLD) / shutter
       : 1;
   // The cap holds a brighter muzzle device to the same displayed level as the flash hider.
-  const displayed = ((FLASH_PEAK_CD * device) / SCENE_LUX) * (fx.render?.cameraGain ?? 1);
+  const displayed = ((FLASH_PEAK_CD * device) / SCENE_LUX) * fx.render.cameraGain;
   const exposure = view ? Math.min(1, FLASH_DISPLAY_LIMIT / displayed) * pulse : 1;
   const lightGain = gain * (o.light ?? 1) * exposure;
   // Scale enemy embers with flash gain instead of retaining player-strength streaks.

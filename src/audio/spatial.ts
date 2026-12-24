@@ -12,7 +12,7 @@ interface Point3 {
   y: number;
   z: number;
 }
-type SpatialContext = Pick<EngineContext, 'peek'>;
+type SpatialContext = Pick<EngineContext, 'get'>;
 interface EmitterOptions {
   x: number;
   y: number;
@@ -265,8 +265,8 @@ export class SpatialField {
    */
   occlusionAt(x: number, y: number, z: number): number {
     if (!this.occlusionEnabled) return 0;
-    const phys = this.ctx?.peek('physics');
-    if (!phys?.raycast) return 0;
+    const phys = this.ctx?.get('physics');
+    if (!phys) return 0;
     const l = this._lp;
     const dx = x - l.x,
       dy = y - l.y,

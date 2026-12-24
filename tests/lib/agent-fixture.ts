@@ -8,7 +8,9 @@ import { RIG } from '../../src/ai/rig.ts';
 import type { SoldierModel } from '../../src/ai/soldier.ts';
 import { applyDefinedPatch } from '../../src/core/patch.ts';
 import { Rng } from '../../src/core/rng.ts';
+import { PhysicsSystem } from '../../src/physics/index.ts';
 import { createTestContext } from './context.ts';
+import { initializePlayer } from './player-fixture.ts';
 
 // Exercise the real constructor, not a second, incomplete copy of Agent state.
 // Brain-only tests replace presentation/physics explicitly; controller gates
@@ -36,8 +38,11 @@ export function makeAgent(over: Partial<Agent> = {}): Agent {
 }
 
 /** Keep the original brain fixture's null-weapon animation defaults, without
- * weakening the operational SoldierModel weapon metadata contract. */
+ * weakening the operational SoldierModel weapon metadata contract. Brain tests
+ * move without a controller unless they supply one. */
 export function detachFixtureAgent(agent: Agent): void {
+  agent.controller = null;
+  agent.colliders = [];
   agent.group.removeFromParent();
   agent.mesh.skeleton.dispose();
   agent.animator = new Animator(RIG, agent.bones, {
@@ -53,7 +58,9 @@ export class FixtureAi extends AiSystem {
 
 export function makeAi(grid: SurfaceNav | null = null): FixtureAi {
   const ai = new FixtureAi();
-  ai.ctx = createTestContext();
+  // The player has no body, so it blocks no path; tests place it with `playerPosition`.
+  const player = initializePlayer(createTestContext());
+  ai.ctx = createTestContext({ providers: { physics: new PhysicsSystem(), player } });
   ai.rng = new Rng(1);
   ai.root = new THREE.Group();
   ai.variant = (): SoldierModel => model;

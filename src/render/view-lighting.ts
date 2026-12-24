@@ -3,9 +3,7 @@ import type { RenderSystem } from './index-webgpu.ts';
 
 export const VIEW_PRACTICALS = 2;
 
-const NO_PRACTICALS: readonly never[] = [];
-
-type ViewLightingContext = Pick<EngineContext, 'camera' | 'scene' | 'viewScene' | 'peek'>;
+type ViewLightingContext = Pick<EngineContext, 'camera' | 'scene' | 'viewScene' | 'get'>;
 type RenderLightingState = Pick<
   RenderSystem,
   '_key' | 'viewSun' | 'viewPracticals' | '_viewLightPosition' | 'sunDir'
@@ -26,7 +24,7 @@ export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingCont
     slot.source = null;
     slot.score = 0;
   }
-  for (const { light } of ctx.peek('world')?.practicals ?? NO_PRACTICALS) {
+  for (const { light } of ctx.get('world').practicals) {
     if (light.intensity <= 0) continue;
     light.getWorldPosition(r._viewLightPosition);
     const distance = r._viewLightPosition.distanceTo(p);

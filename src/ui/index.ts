@@ -247,7 +247,7 @@ export class UiSystem {
     on('player:death', (): void => {
       this.hudTarget = 0;
       const run = ctx.peek('game')?.getHudState();
-      this.gameOver.show(run, ctx.peek('market')?.credits ?? 0);
+      this.gameOver.show(run, ctx.get('market').credits);
     });
     on('player:respawn', (): void => {
       this.hudTarget = 1;
@@ -305,17 +305,11 @@ export class UiSystem {
 
   /** True when an actor handle identifies the local player. */
   _playerPos(): THREE.Vector3 {
-    const p = this.ctx.peek('player');
-    const pos = p?.position;
-    if (pos) return this._pos.copy(pos);
-    return this._pos.copy(this.ctx.camera.position);
+    return this._pos.copy(this.ctx.get('player').position);
   }
 
-  /** Fire-and-forget audio; the audio subsystem may not exist yet. */
   sfx(id: string, gain = 1): void {
-    const a = this.ctx.peek('audio');
-    if (!a) return;
-    a.playUi(id, gain);
+    this.ctx.get('audio').playUi(id, gain);
   }
 
   hitmarker(kind: 'hit' | 'armour' | 'head' | 'kill' = 'hit'): void {
@@ -373,16 +367,13 @@ export class UiSystem {
     this.menu.close();
     this.killfeed.clear();
     this.clearPrompt();
-    const weapons = this.ctx.peek('weapons');
-    const rifle = weapons?.states.get('rifle');
-    if (rifle) weapons?.fillSpares(rifle, 1);
-    const hp = this.ctx.peek('player')?.health;
-    if (hp) hp.armour = 50;
-    const m = this.ctx.peek('market');
-    if (m) {
-      m.credits = 1850;
-      if (!m.open) m.openShop(3);
-    }
+    const weapons = this.ctx.get('weapons');
+    const rifle = weapons.states.get('rifle');
+    if (rifle) weapons.fillSpares(rifle, 1);
+    this.ctx.get('player').health.armour = 50;
+    const m = this.ctx.get('market');
+    m.credits = 1850;
+    if (!m.open) m.openShop(3);
     this.shop.show(3);
     this.shop.shown = 1;
     return { state: 'market' };
@@ -418,8 +409,8 @@ export class UiSystem {
     s.time = t.elapsed;
 
     // ---- pause -----------------------------------------------------------
-    const playerDead = ctx.peek('player')?.dead === true;
-    const marketOpen = ctx.peek('market')?.open === true;
+    const playerDead = ctx.get('player').dead;
+    const marketOpen = ctx.get('market').open;
     // The shop owns the pointer and the Escape key while it is open; resuming from it
     // clears pending input, so its Esc cannot also toggle this menu.
     if (ctx.input.enabled && !ctx.input.frozen && !playerDead && !marketOpen) {
@@ -431,23 +422,21 @@ export class UiSystem {
     this.gameOver.update(rawDt);
     this.shop.update(rawDt);
     // ---- external state --------------------------------------------------
-    const ws = ctx.peek('weapons')?.getHudState();
-    if (ws) {
-      s.weaponName = ws.name;
-      s.fireMode = ws.mode;
-      s.spares = ws.spares;
-      s.nextSpare = ws.nextSpare;
-      s.loadedRounds = ws.loadedRounds;
-      s.magSize = ws.magSize;
-      s.reloading = ws.reloading;
-      s.magazineOut = ws.magazineOut;
-      s.reloadProgress = ws.reloadProgress;
-      s.lethalCount = ws.lethalCount;
-      s.cooking = ws.cooking;
-      s.grenadeEquipped = ws.grenadeEquipped;
-      s.flashlight = ws.flashlight;
-      s.laser = ws.laser;
-    }
+    const ws = ctx.get('weapons').getHudState();
+    s.weaponName = ws.name;
+    s.fireMode = ws.mode;
+    s.spares = ws.spares;
+    s.nextSpare = ws.nextSpare;
+    s.loadedRounds = ws.loadedRounds;
+    s.magSize = ws.magSize;
+    s.reloading = ws.reloading;
+    s.magazineOut = ws.magazineOut;
+    s.reloadProgress = ws.reloadProgress;
+    s.lethalCount = ws.lethalCount;
+    s.cooking = ws.cooking;
+    s.grenadeEquipped = ws.grenadeEquipped;
+    s.flashlight = ws.flashlight;
+    s.laser = ws.laser;
 
     const gameState = ctx.peek('game')?.getHudState();
     if (gameState) {
@@ -459,23 +448,19 @@ export class UiSystem {
       s.nextWaveIn = gameState.nextWaveIn;
     }
 
-    const marketState = ctx.peek('market')?.getHudState();
-    if (marketState) {
-      s.credits = marketState.credits;
-      s.marketIn = marketState.marketIn;
-    }
+    const marketState = ctx.get('market').getHudState();
+    s.credits = marketState.credits;
+    s.marketIn = marketState.marketIn;
 
-    const ps = ctx.peek('player')?.getHudState();
-    if (ps) {
-      s.health = ps.health;
-      s.maxHealth = ps.maxHealth;
-      s.armour = ps.armour;
-      s.bandages = ps.bandages;
-      s.healing = ps.healing;
-      s.healProgress = ps.healProgress;
-      s.hurt = ps.hurt;
-      s.pulse = ps.pulse;
-    }
+    const ps = ctx.get('player').getHudState();
+    s.health = ps.health;
+    s.maxHealth = ps.maxHealth;
+    s.armour = ps.armour;
+    s.bandages = ps.bandages;
+    s.healing = ps.healing;
+    s.healProgress = ps.healProgress;
+    s.hurt = ps.hurt;
+    s.pulse = ps.pulse;
 
     // ---- camera basis ----------------------------------------------------
     const m = ctx.camera.matrixWorld.elements;
@@ -535,7 +520,7 @@ export class UiSystem {
       const intelHud = intel?.getHudState();
       this._mmState.pulses = intelHud?.pulses ?? null;
       this._mmState.pulseTime = intelHud?.pulseTime ?? 0;
-      this._mmState.playerY = ctx.peek('player')?.feetPosition.y ?? 0;
+      this._mmState.playerY = ctx.get('player').feetPosition.y;
       this.pixiHud.setVisible(!ctx.engine.error);
       this.pixiHud.update(dt, s, this.health, this._mmState, this.hudVisible, this);
     }

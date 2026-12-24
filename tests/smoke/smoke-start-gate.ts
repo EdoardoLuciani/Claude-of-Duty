@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DEFAULT_PLAYABLE_MAP, PLAYABLE_MAPS } from '../../src/core/playable-maps.ts';
 import type { PlayableMap } from '../../src/core/playable-maps.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
-import { StartGate, StartMenu } from '../../src/ui/start.ts';
+import { failureReport, StartGate, StartMenu } from '../../src/ui/start.ts';
 import { createTestContext } from '../lib/context.ts';
 import { createCoreFixture } from '../lib/core-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
@@ -165,7 +165,7 @@ navigator.sendBeacon = (url): boolean => {
 const selected: PlayableMap[] = [];
 const menu = new StartMenu((map): void => {
   selected.push(map);
-});
+}, null);
 menu.show();
 for (const map of PLAYABLE_MAPS) {
   const button = elements.find((node): boolean => node.textContent === map.label);
@@ -174,6 +174,24 @@ for (const map of PLAYABLE_MAPS) {
 }
 assert.deepEqual(selected, PLAYABLE_MAPS);
 menu.dispose();
+
+// Without WebGPU the landing page says why and offers no map, instead of failing at boot (#1117).
+elements.length = 0;
+new StartMenu((): never => {
+  throw new Error('an unsupported browser cannot start a map');
+}, 'needs WebGPU').show();
+assert(elements.some((node): boolean => node.textContent === 'needs WebGPU'));
+for (const map of PLAYABLE_MAPS) {
+  const button = elements.find((node): boolean => node.textContent === map.label);
+  assert(button && 'disabled' in button && button.disabled);
+}
+
+// Firefox and Safari stacks hold only frames; Chrome's already starts with the message.
+const failure = new Error('no adapter');
+failure.stack = 'init@main.js:1:2';
+assert.equal(failureReport(failure), 'no adapter\ninit@main.js:1:2');
+failure.stack = 'Error: no adapter\n    at init (main.js:1:2)';
+assert.equal(failureReport(failure), failure.stack);
 
 let f = createStartFixture();
 assert.equal(f.engine.viewScene.visible, false);

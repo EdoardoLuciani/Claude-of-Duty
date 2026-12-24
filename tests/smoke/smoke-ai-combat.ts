@@ -61,7 +61,7 @@ function fireAt(
     damage: 17,
     maxDist: endZ == null ? 200 : 8 - endZ,
   });
-  const hit = shot.impacts.find((i): boolean => !i.exit && i.actor === ai.ctx.peek('player'));
+  const hit = shot.impacts.find((i): boolean => !i.exit && i.actor === ai.ctx.get('player'));
   off();
   return { t: hit?.distance ?? null, n: dealt.length };
 }

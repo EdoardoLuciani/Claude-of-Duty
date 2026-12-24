@@ -18,6 +18,7 @@ import type { EngineEventMap } from '../../src/core/events.ts';
 import { GRENADE_DAMAGE, GRENADE_FUSE, GRENADE_RADIUS } from '../../src/core/grenades.ts';
 import { Input } from '../../src/core/input.ts';
 import { Rng } from '../../src/core/rng.ts';
+import type { FxSystem } from '../../src/fx/index.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import type { RigidBody } from '../../src/physics/rigidbody.ts';
 import { RadioSystem } from '../../src/radio/index.ts';
@@ -103,6 +104,7 @@ wp.stats = { tris: 0, drawCalls: 0, live: 0, fired: 0 };
 const vm = presentationViewmodel(wp.ctx, calls);
 wp.viewmodel = vm;
 wp.physics = physics;
+wp.player = player;
 initializeWeaponStates(wp);
 wp.owned = new Set(['rifle', 'pistol']);
 wp.activeId = 'rifle';
@@ -658,7 +660,15 @@ radioPhysics.raycastAny = fixture<PhysicsSystem['raycastAny']>(
 );
 const missileMesh = new THREE.Mesh(new THREE.BoxGeometry());
 wp.createMissile = (): THREE.Mesh => missileMesh;
-const radioCtx = createTestContext({ providers: { weapons: wp, physics: radioPhysics, player } });
+const radioCtx = createTestContext({
+  providers: {
+    weapons: wp,
+    physics: radioPhysics,
+    player,
+    audio: new AudioSystem(),
+    fx: fixture<FxSystem>({ missileExhaust(): void {} }),
+  },
+});
 radioCtx.events.on('explosion', (payload): number => blasts.push(payload));
 radioCtx.events.on('radio:strike', (payload): number => announced.push(payload));
 const radio = new RadioSystem();

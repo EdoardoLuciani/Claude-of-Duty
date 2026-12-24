@@ -11,6 +11,7 @@ import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { LAYER } from '../../src/physics/surfaces.ts';
+import { PlayerSystem } from '../../src/player/index.ts';
 import { ProjectileSim } from '../../src/weapons/ballistics.ts';
 import { createTestContext } from '../lib/context.ts';
 
@@ -72,7 +73,9 @@ assert.equal(head.length, 1, `head events=${head.length}`);
 assert.equal(head[0].headshot, true);
 assert.ok(head[0].amount > 110 && head[0].amount < 145, `head amount=${head[0].amount}`);
 
-const sim = new ProjectileSim(createTestContext({ events, rng, providers: { physics: phys } }));
+const sim = new ProjectileSim(
+  createTestContext({ events, rng, providers: { physics: phys, player: new PlayerSystem() } })
+);
 const proj: number[] = [];
 events.on('damage:dealt', (e): void => {
   proj.push(e.amount);

@@ -121,17 +121,12 @@ export class GameSystem {
   /** Quiet-survivor compass cue. Uses elapsed time so pause/shop cannot advance it. */
   update(_dt: number, ctx: EngineContext): void {
     if (ctx.config.deterministic) return;
-    const player = ctx.peek('player');
-    if (player?.dead) {
+    const player = ctx.get('player');
+    if (player.dead) {
       resetSearchState(this._search);
       return;
     }
-    const cue = tickSearchAssist(
-      this._search,
-      ctx.time.elapsed,
-      this.ai.agents,
-      player?.position ?? ctx.camera.position
-    );
+    const cue = tickSearchAssist(this._search, ctx.time.elapsed, this.ai.agents, player.position);
     if (cue) ctx.events.emit('hud:search', cue);
   }
 

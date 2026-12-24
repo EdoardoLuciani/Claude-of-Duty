@@ -61,7 +61,7 @@ export function motorExhaust(
   length: number
 ): void {
   const rng = fx.rng;
-  const intensity = additiveIntensity(FLAME_LUMINANCE, FLAME_DISPLAY_LIMIT, fx.render?.cameraGain);
+  const intensity = additiveIntensity(FLAME_LUMINANCE, FLAME_DISPLAY_LIMIT, fx.render.cameraGain);
   // The core sits in the nozzle; the cooler plume trails it, smeared along the flight path.
   flame(fx, nozzle, aft, speed, 0.15, 0.75, 0, intensity);
   flame(fx, nozzle, aft, speed, 1.1, 0.5, PLUME_LENGTH / speed, intensity / 2);

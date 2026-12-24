@@ -11,9 +11,8 @@ export async function prewarm(
   | { ok: false; reason: string }
   | { ok: true; ms: number; graph: Awaited<ReturnType<EngineSystems['render']['warmGraph']>> }
 > {
-  const render = engine.ctx.peek('render');
-  const renderer = render?.renderer;
-  if (!renderer) return { ok: false, reason: 'no renderer' };
+  const render = engine.ctx.get('render');
+  const renderer = render.renderer;
   const start = performance.now();
   const scratch = new RenderTarget(1, 1, { depthBuffer: false });
   const target = renderer.getRenderTarget();

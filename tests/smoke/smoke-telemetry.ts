@@ -161,7 +161,8 @@ const wallGaps = (recorder: TelemetrySystem): (number | null)[] =>
 // move and all 300 frames of a steady stream were logged.
 const sim = (frames: number[]): (number | null)[] => {
   const recorder = new TelemetrySystem();
-  recorder.ctx = createTestContext();
+  const render = fixture<RenderSystem>({ renderer: fixture<Renderer>({ info: new Info() }) });
+  recorder.ctx = createTestContext({ providers: { render } });
   recorder.badge = fixture<HTMLDivElement>({ textContent: '' });
   let now = 0;
   recorder._probeFrame(now);

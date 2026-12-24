@@ -223,7 +223,7 @@ interface IntelHarness {
     ui: UiSystem & { prompt: IntelPrompt };
     physics: PhysicsSystem;
     market: MarketSystem;
-    weapons: WeaponSystem | null;
+    weapons: WeaponSystem;
     render: RenderSystem | null;
   };
   intel: IntelSystem;
@@ -232,6 +232,12 @@ interface IntelHarness {
   emitted: IntelRecord[];
   aimAt: (cache: IntelSystem['_alive'][number]) => void;
   step: (dt: number, before?: () => void) => void;
+}
+function idleWeapons(player: UiPlayer): WeaponSystem {
+  const weapons = new WeaponSystem();
+  weapons.player = player;
+  weapons.audio = new AudioSystem();
+  return weapons;
 }
 async function harness(
   deterministic = false,
@@ -275,6 +281,7 @@ async function harness(
   providers.market = market;
   providers.physics = physics;
   providers.world = world;
+  providers.weapons = idleWeapons(player);
   // Accessors preserve the existing mutable test controls and typed provider lookup.
   const ctx: IntelHarness['ctx'] = {
     ...base,
@@ -282,12 +289,12 @@ async function harness(
     ui,
     physics,
     market,
-    get weapons(): WeaponSystem | null {
-      return providers.weapons ?? null;
+    get weapons(): WeaponSystem {
+      assert(providers.weapons);
+      return providers.weapons;
     },
-    set weapons(value: WeaponSystem | null) {
-      if (value) providers.weapons = value;
-      else delete providers.weapons;
+    set weapons(value: WeaponSystem) {
+      providers.weapons = value;
     },
     get render(): RenderSystem | null {
       return providers.render ?? null;
@@ -701,7 +708,7 @@ for (const [reason, discovery, setBlock] of [
       clipName,
       true,
       (): void => {
-        ctx.weapons = new WeaponSystem();
+        ctx.weapons = idleWeapons(player);
         ctx.weapons.viewmodel = fixture<Viewmodel>({ clipName });
       },
     ]
@@ -710,7 +717,7 @@ for (const [reason, discovery, setBlock] of [
     'disabled weapon',
     true,
     (): void => {
-      ctx.weapons = new WeaponSystem();
+      ctx.weapons = idleWeapons(player);
       ctx.weapons.disabled = true;
     },
   ],
@@ -718,7 +725,7 @@ for (const [reason, discovery, setBlock] of [
     'occupied hand',
     true,
     (): void => {
-      ctx.weapons = new WeaponSystem();
+      ctx.weapons = idleWeapons(player);
       assert(ctx.weapons._equipRadio());
     },
   ],
@@ -726,7 +733,7 @@ for (const [reason, discovery, setBlock] of [
     'switching',
     true,
     (): void => {
-      ctx.weapons = new WeaponSystem();
+      ctx.weapons = idleWeapons(player);
       ctx.weapons._switchTo = 'smg';
     },
   ],
@@ -768,7 +775,7 @@ for (const [reason, discovery, setBlock] of [
   ctx.ui.menu.open = false;
   ctx.input.down.delete('Mouse0');
   ctx.input.down.delete('Mouse2');
-  ctx.weapons = null;
+  ctx.weapons = idleWeapons(player);
 }
 step(1);
 step(0);
