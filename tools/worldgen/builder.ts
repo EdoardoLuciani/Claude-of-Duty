@@ -78,10 +78,7 @@ export class Assembler {
   private readonly collisionGeometries: THREE.BufferGeometry[] = [];
   declare meshes: THREE.Mesh[];
   declare interiorLights: THREE.Vector3Like[];
-  declare lampAnchors: THREE.Vector3Like[];
   declare ry: number | undefined;
-  declare culledDoorwayClutter: number | undefined;
-  declare culledVolumeClutter: number | undefined;
   constructor({ materials }: { materials: AssemblyMaterials }) {
     this.materials = materials;
     this._mats = new Map(); // palette key -> THREE.Material
@@ -101,8 +98,6 @@ export class Assembler {
     this._identity = true;
     /** Filled by interiors.ts: where a bare bulb wants a point light. */
     this.interiorLights = [];
-    /** Filled by dressing.ts: where a street lamp wants a point light. */
-    this.lampAnchors = [];
     this.stats = { staticTris: 0, instTris: 0, instances: 0, drawCalls: 0 };
   }
 

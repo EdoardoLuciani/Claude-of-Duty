@@ -1,6 +1,5 @@
 /** Blender soldier authoring and a Blender-free reader for the generated products. */
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,7 +12,7 @@ import { REVISION } from 'three';
 import { VARIANTS } from '../../../src/ai/soldier.ts';
 import { isRecord } from '../../../src/core/guards.ts';
 import type { SoldierMetadata } from '../../../src/core/model-metadata.ts';
-import { BLENDER } from '../../lib/blender.ts';
+import { BLENDER, runBlender } from '../../lib/blender.ts';
 import { cookSoldier, validateMetadata } from './cook.ts';
 import { soldierReference } from './reference.ts';
 
@@ -132,16 +131,6 @@ export function loadCommittedSoldiers(directory = ASSET_ROOT): SoldierProduct[] 
   }
 }
 
-function run(blender: string, args: string[]): string {
-  const result = spawnSync(blender, args, { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
-  if (result.error || result.status !== 0) {
-    throw new Error(
-      `Blender failed: ${result.error?.message ?? `exit ${result.status}`}\n${result.stderr ?? ''}\n${result.stdout ?? ''}`
-    );
-  }
-  return result.stdout;
-}
-
 function atomicWrite(file: string, bytes: string | Uint8Array): void {
   const temporary = `${file}.tmp-${randomUUID()}`;
   try {
@@ -183,25 +172,14 @@ async function exportSoldiers({
     };
     for (const name of NAMES) {
       const directory = path.join(temporary, name);
-      run(blender, [
-        '-b',
-        '--factory-startup',
-        '-t',
-        '2',
-        '--python-exit-code',
-        '1',
-        '--python',
+      runBlender(
         path.join(ROOT, SOURCE_INPUTS[0]),
-        '--',
-        '--reference',
-        reference,
-        '--output',
-        directory,
-        '--variant',
-        name,
-        '--seed',
-        String(seed),
-      ]);
+        [
+          ...['--reference', reference, '--output', directory],
+          ...['--variant', name, '--seed', String(seed)],
+        ],
+        blender
+      );
       const data: unknown = JSON.parse(
         fs.readFileSync(path.join(directory, `${name}.mesh.json`), 'utf8')
       );

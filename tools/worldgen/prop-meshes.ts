@@ -1,10 +1,9 @@
-import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import * as THREE from 'three';
 
-import { BLENDER, BLENDER_VERSION } from '../lib/blender.ts';
+import { BLENDER_VERSION, runBlender } from '../lib/blender.ts';
 import { hashFiles } from '../lib/source-hash.ts';
 
 const ROOT = resolve(import.meta.dirname, '../..');
@@ -35,14 +34,7 @@ export function propMeshFile(): string {
   if (existsSync(file)) return file;
   mkdirSync(CACHE, { recursive: true });
   const partial = `${file}.${process.pid}`;
-  const script = join(ROOT, RECIPE, 'build.py');
-  const { error, status, stdout, stderr } = spawnSync(
-    BLENDER,
-    ['-b', '--python-exit-code', '1', '--python', script, '--', partial],
-    { encoding: 'utf8' }
-  );
-  if (error) throw error;
-  if (status !== 0) throw new Error(`[props] ${RECIPE} failed\n${stdout}\n${stderr}`);
+  runBlender(join(ROOT, RECIPE, 'build.py'), [partial]);
   renameSync(partial, file);
   return file;
 }

@@ -70,7 +70,6 @@ function scatterPebbles(
 // ================================================================== street ==
 export function dressStreet(A: Assembler): void {
   marketStalls(A);
-  streetLampLights(A);
   overheadLines(A);
   facadeHangings(A);
   rubbleDust(A);
@@ -255,12 +254,6 @@ function marketStalls(A: Assembler): void {
       masks: [0.4, rng.range(0.45, 0.75), 0.2],
     });
   }
-}
-
-// --- street lamps -----------------------------------------------------------
-function streetLampLights(A: Assembler): void {
-  for (const lens of placed('lamp_glass'))
-    A.lampAnchors.push(new THREE.Vector3().setFromMatrixPosition(lens));
 }
 
 // --- cables, laundry --------------------------------------------------------
