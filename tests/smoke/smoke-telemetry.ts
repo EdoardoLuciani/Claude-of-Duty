@@ -15,6 +15,7 @@ import WebGPUBackend from 'three/src/renderers/webgpu/WebGPUBackend.js';
 import type { Renderer } from 'three/webgpu';
 
 import { AiSystem } from '../../src/ai/index.ts';
+import type { Engine } from '../../src/core/engine.ts';
 import type { WorldManifest, WorldPrefetch } from '../../src/core/model-metadata.ts';
 import { ModelSystem } from '../../src/core/models.ts';
 import { TelemetrySystem } from '../../src/dev/telemetry.ts';
@@ -31,20 +32,7 @@ import { addLifecycle, createCoreFixture } from '../lib/core-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 
 function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
-  return {
-    schema: 3,
-    startedAt: '',
-    quality: 'high',
-    deterministic: true,
-    viewport: [],
-    userAgent: '',
-    playerHz: 0,
-    enemyHz: 0,
-    observers: null,
-    path: '',
-    transform: null,
-    provenance: { revision, world: 'unknown' },
-  };
+  return { startedAt: '', provenance: { revision, world: 'unknown' } };
 }
 
 // Provenance is the loaded world, not a newly deployed manifest. An older
@@ -91,6 +79,14 @@ function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
 {
   const recorder = new TelemetrySystem();
   const input = createTestInput();
+  const info = new Info();
+  const render = fixture<RenderSystem>({
+    renderer: fixture<Renderer>({ info, backend: new WebGPUBackend() }),
+    render(): void {
+      info.reset(); // Three clears the per-frame counters before each frame's draws.
+      info.render.drawCalls = 7;
+    },
+  });
   input.action = (name): boolean => name === 'heal';
   const ctx = createTestContext({ input });
   const player = new PlayerSystem();
@@ -112,6 +108,7 @@ function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
     nextIn: 0,
   });
   recorder.ctx = createTestContext({
+    engine: fixture<Engine>({ error: null, gameplaySuspended: false }),
     input,
     providers: {
       player,
@@ -119,19 +116,25 @@ function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
       ai,
       game: new GameSystem(),
       market: new MarketSystem(),
-      render: fixture<RenderSystem>({
-        renderer: fixture<Renderer>({ info: new Info(), backend: new WebGPUBackend() }),
-      }),
+      render,
     },
   });
   recorder.ctx.time.frame = 1;
   recorder.recording = true;
-  recorder.events = [];
-  recorder.playerSamples = [];
-  recorder._move = { x: 0, y: 0 };
-  recorder._contacts = new Map();
-  recorder._samplePlayer();
-  const sample = recorder.playerSamples[0];
+  recorder.badge = fixture<HTMLDivElement>({ textContent: '' });
+  recorder._wrapRender();
+  const frame = (now: number): void => {
+    recorder.ctx.time.raw = now / 1000;
+    const clock = mock.method(performance, 'now', (): number => now);
+    render.render(recorder.ctx);
+    clock.mock.restore();
+  };
+  for (const now of [0, 10, 40, 110]) frame(now);
+  const [first, sample] = recorder.playerSamples;
+  assert.equal(recorder.playerSamples.length, 2);
+  assert.equal(first.drawCallsFrame, 7, 'samples see the frame that was just drawn');
+  assert.deepEqual([first.frameMs, first.frameMsMax], [null, null]);
+  assert.deepEqual([sample.frameMs, sample.frameMsMax], [36.667, 70]);
   assert.deepEqual(sample.actions, ['heal']);
   assert.deepEqual([sample.bandages, sample.healing, sample.healProgress], [2, true, 0.5]);
   for (const phase of ['start', 'cancel', 'complete'] as const)
@@ -184,6 +187,7 @@ assert.equal(sim(steady(50)).length, 0);
   recorder.ctx = engine.ctx;
   recorder.badge = fixture<HTMLDivElement>({ textContent: '' });
   recorder.recording = true;
+  recorder._nextPlayerRaw = recorder._nextEnemyRaw = Infinity;
   recorder._wrapRender();
 
   let now = 0;
@@ -212,6 +216,31 @@ assert.equal(sim(steady(50)).length, 0);
   }
 }
 
+// Browsers freeze a long frame's script list; a stall with several scripts must survive.
+{
+  const recorder = new TelemetrySystem();
+  recorder.recording = true;
+  const scripts = Object.freeze([
+    { duration: 5, sourceFunctionName: 'minor' },
+    { duration: 80, sourceFunctionName: 'major' },
+  ]);
+  recorder._recordTask(
+    fixture<PerformanceEntry & { scripts: unknown; blockingDuration: number }>({
+      entryType: 'long-animation-frame',
+      startTime: 0,
+      duration: 90,
+      blockingDuration: 40,
+      scripts,
+    })
+  );
+  const [task] = recorder.longTasks;
+  assert.deepEqual([task.ms, task.blockingMs], [90, 40]);
+  assert.deepEqual(task.scripts, [
+    { ms: 80, fn: 'major', url: null, type: null, forcedMs: null },
+    { ms: 5, fn: 'minor', url: null, type: null, forcedMs: null },
+  ]);
+}
+
 // The archive must open with the system tar, which is what users extract it with.
 const archiveDir = mkdtempSync(join(tmpdir(), 'cod-telemetry-'));
 try {
@@ -221,22 +250,15 @@ try {
   recorder.meta = telemetryMeta('code-A');
   recorder.badge = fixture<HTMLDivElement>({ textContent: '' });
   const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]);
-  recorder.markers.push(
-    fixture<TelemetrySystem['markers'][number] & { toJSON?: undefined }>(
-      { screenshot: 'marks/001.jpg', label: 'manual' },
-      ['toJSON']
-    )
-  );
-  recorder._shots.push(new Blob([jpeg]));
-  const anchor = { href: '', click(): void {}, remove(): void {} };
+  const mark = { label: 'manual', note: '', screenshot: null };
+  recorder.markers.push(mark);
+  recorder._shots.set(mark, Promise.resolve(new Blob([jpeg])));
+  const anchor = { href: '', click(): void {} };
   const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
   try {
     Object.defineProperty(globalThis, 'document', {
       configurable: true,
-      value: {
-        createElement: (): typeof anchor => anchor,
-        body: { appendChild(): void {} },
-      },
+      value: { createElement: (): typeof anchor => anchor },
     });
     const result = await recorder.download();
     assert(result);
