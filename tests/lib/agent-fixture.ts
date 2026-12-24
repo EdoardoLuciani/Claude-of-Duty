@@ -3,10 +3,9 @@ import * as THREE from 'three';
 import { Agent } from '../../src/ai/agent.ts';
 import { Animator } from '../../src/ai/animator.ts';
 import { AiSystem } from '../../src/ai/index.ts';
-import type { AiVariant } from '../../src/ai/index.ts';
 import type { SurfaceNav } from '../../src/ai/nav.ts';
 import { RIG } from '../../src/ai/rig.ts';
-import { VARIANTS } from '../../src/ai/soldier.ts';
+import type { SoldierModel } from '../../src/ai/soldier.ts';
 import { applyDefinedPatch } from '../../src/core/patch.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { createTestContext } from './context.ts';
@@ -14,18 +13,18 @@ import { createTestContext } from './context.ts';
 // Exercise the real constructor, not a second, incomplete copy of Agent state.
 // Brain-only tests replace presentation/physics explicitly; controller gates
 // supply their real character after construction.
-const model: AiVariant = {
-  geometry: new THREE.BoxGeometry(),
+export const testSoldier = (scale = 1): SoldierModel => ({
+  levels: [new THREE.BoxGeometry()],
   material: new THREE.MeshBasicMaterial(),
-  variant: { ...VARIANTS.vanguard, scale: 1, faceWrap: false, beard: false },
   weapon: {
     muzzle: [0, 0, 0],
     foregrip: [0, 0, 0],
     magBottom: [0, 0, 0],
     ejection: [0, 0, 0],
-    stockTop: [0, 0, 0],
   },
-};
+  scale,
+});
+const model = testSoldier();
 export function makeAgent(over: Partial<Agent> = {}): Agent {
   const ai = makeAi();
   const a = new Agent(ai, over.position ? { position: over.position } : {});
@@ -37,7 +36,7 @@ export function makeAgent(over: Partial<Agent> = {}): Agent {
 }
 
 /** Keep the original brain fixture's null-weapon animation defaults, without
- * weakening the operational AiVariant weapon metadata contract. */
+ * weakening the operational SoldierModel weapon metadata contract. */
 export function detachFixtureAgent(agent: Agent): void {
   agent.group.removeFromParent();
   agent.mesh.skeleton.dispose();
@@ -57,7 +56,7 @@ export function makeAi(grid: SurfaceNav | null = null): FixtureAi {
   ai.ctx = createTestContext();
   ai.rng = new Rng(1);
   ai.root = new THREE.Group();
-  ai.variant = (): AiVariant => model;
+  ai.variant = (): SoldierModel => model;
   ai.grid = grid;
   ai.cover = null;
   ai.agents = [];

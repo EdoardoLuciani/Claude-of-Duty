@@ -13,7 +13,7 @@ import {
 
 import { AiSystem } from '../../src/ai/index.ts';
 import type { SkySystem } from '../../src/sky/index.ts';
-import { makeAgent } from '../lib/agent-fixture.ts';
+import { makeAgent, testSoldier } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
@@ -44,16 +44,18 @@ for (const height of [0.2, 1, 1.78]) {
       for (const hit of [-1, 0, Math.min(1, expected.length - 1), expected.length - 1]) {
         const geometry = new BufferGeometry();
         geometry.boundingSphere = new Sphere(new Vector3(0, height / 2, 0), height);
+        const def = { ...testSoldier(), levels: [geometry, geometry, geometry] };
         const mesh = new SkinnedMesh(geometry, new MeshBasicMaterial());
         mesh.position.copy(position);
         mesh.updateMatrixWorld(true);
-        const actor = makeAgent({ alive: true, position, height, mesh });
+        const actor = makeAgent({ alive: true, position, height, mesh, def });
         const calls: number[][] = [];
         const ai = new AiSystem();
         Object.assign(
           ai,
           fixture<Partial<AiSystem>>({
             ctx: createTestContext({
+              canvas: fixture<HTMLCanvasElement>({ height: 720 }),
               camera: new PerspectiveCamera(),
               providers: { sky: fixture<SkySystem>({ keyDirection: sun }) },
             }),

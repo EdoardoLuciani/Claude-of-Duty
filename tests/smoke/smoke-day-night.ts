@@ -18,6 +18,7 @@ import { SkySystem } from '../../src/sky/index.ts';
 import { CLOCK } from '../../src/sky/tuning.ts';
 import { WorldSystem } from '../../src/world/index.ts';
 import { tickStreetlightOutage } from '../../src/world/lighting.ts';
+import { testSoldier } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { captureMethod } from '../lib/render-fixture.ts';
@@ -183,14 +184,26 @@ for (const key of [moon, sun, moon]) {
   camera.position.copy(shadow).add(new THREE.Vector3(0, 2, 6));
   camera.lookAt(shadow);
   camera.updateMatrixWorld(true);
-  const a = fixture<Agent>({ mesh, position: mesh.position, radius: 0.34, height: 2, alive: true });
+  const a = fixture<Agent>({
+    mesh,
+    def: { ...testSoldier(), levels: [mesh.geometry, mesh.geometry, mesh.geometry] },
+    level: 0,
+    position: mesh.position,
+    radius: 0.34,
+    height: 2,
+    alive: true,
+  });
   const ai = fixture<AiSystem>({
     _sky: null,
     _sunDirection: captureMethod(AiSystem.prototype, '_sunDirection'),
     _updateRelevance: captureMethod(AiSystem.prototype, '_updateRelevance'),
     canRollback: captureMethod(AiSystem.prototype, 'canRollback'),
     agents: [a],
-    ctx: createTestContext({ camera, providers }),
+    ctx: createTestContext({
+      canvas: fixture<HTMLCanvasElement>({ height: 720 }),
+      camera,
+      providers,
+    }),
     phys: fixture<NonNullable<AiSystem['phys']>>({
       staticWorld: fixture<NonNullable<AiSystem['phys']>['staticWorld']>({ dirty: false }),
     }),

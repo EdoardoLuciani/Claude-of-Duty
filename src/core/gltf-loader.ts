@@ -25,10 +25,9 @@ function download(url: string, init: RequestInit): Promise<ArrayBuffer> {
   return bytes;
 }
 
-/** Start downloads before the weapon system's turn in boot; each URL's next load claims its
+/** Start downloads before their system's turn in boot; each URL's next load claims its
  * bytes. Low priority leaves the bandwidth to the world files the earlier systems await. */
 export function prefetchGLTFs(urls: readonly string[]): void {
-  prefetchAbort = new AbortController();
   const init: RequestInit = { priority: 'low', signal: prefetchAbort.signal };
   for (const url of urls) prefetched.set(url, download(url, init));
 }
@@ -101,6 +100,7 @@ export function disposeGLTFLoader(renderer: FeatureRenderer): Promise<void> {
   // Boot claims every prefetch; drop and cancel any a failed or closed boot left behind.
   prefetched.clear();
   prefetchAbort.abort();
+  prefetchAbort = new AbortController();
   const session = sessions.get(renderer);
   if (!session) return Promise.resolve();
   if (session.disposal) return session.disposal;
