@@ -39,7 +39,7 @@ const cases: RecordingCase[] = [
   {
     key: 'environment-heli',
     play: (options): AudioVoice => bank.environment('heli', rng, { ...options, level: 0.6 }),
-    level: (): number => 2.4,
+    level: (): number => 6,
     send: 0.65,
     delay: 0,
   },

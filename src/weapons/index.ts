@@ -1561,7 +1561,7 @@ export class WeaponSystem {
       fuse
     );
     player?.addTrauma(long ? 0.11 : 0.05);
-    this.audio?.playUi('grenade_throw', long ? 0.8 : 0.6);
+    this.audio?.playUi('grenade_throw', long ? 0.5 : 0.38);
   }
 
   /** Dying with a live grenade in hand drops it, still cooking, at your feet. */

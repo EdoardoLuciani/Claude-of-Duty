@@ -138,8 +138,6 @@ export interface EngineEventMap {
     stance: PlayerStance;
     left?: boolean;
     speed?: number;
-    gait?: string;
-    level?: number;
   };
   'ai:footstep': {
     position: Vector3;

@@ -58,6 +58,3 @@ export class Ambience {
     this.started = false;
   }
 }
-
-// Preserve existing event references; the recorded bank owns per-category trims.
-export const AMBIENT_EVENT_GAIN = { near: 2.5, heli: 2.5, siren: 14 } as const;
