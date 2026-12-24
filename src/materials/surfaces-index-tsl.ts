@@ -1,4 +1,4 @@
-import { brickSurface, concreteSurface, plasterSurface, tileSurface } from './tsl/arch.ts';
+import { brickSurface, concreteSurface, plasterSurface } from './tsl/arch.ts';
 import { foliageSurface } from './tsl/foliage.ts';
 import { glassSurface } from './tsl/glass.ts';
 import { asphaltSurface, dirtSurface, gravelSurface } from './tsl/ground.ts';
@@ -13,7 +13,6 @@ export const SURFACES_TSL = {
   concrete_floor: concreteSurface,
   brick: brickSurface,
   plaster: plasterSurface,
-  tile: tileSurface,
   asphalt: asphaltSurface,
   sand: sandSurface,
   dirt: dirtSurface,
@@ -34,7 +33,6 @@ const GENERATED_NAMES = [
   'concrete_floor',
   'brick',
   'plaster',
-  'tile',
   'asphalt',
   'dirt',
   'gravel',

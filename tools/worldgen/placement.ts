@@ -42,7 +42,6 @@ const position = new THREE.Vector3();
 const rotation = new THREE.Euler();
 const quaternion = new THREE.Quaternion();
 const scale = new THREE.Vector3();
-const matrix = new THREE.Matrix4();
 const levelPosition = new THREE.Vector3();
 const inverse = new THREE.Matrix4();
 
@@ -66,6 +65,22 @@ function inClearance(
   return Math.hypot(point.x - px, point.z - pz) < 1.25;
 }
 
+function transform(placement: Placement): THREE.Matrix4 {
+  const [x, y, z] = placement.rotationDeg.map(THREE.MathUtils.degToRad);
+  return new THREE.Matrix4().compose(
+    position.fromArray(placement.position),
+    quaternion.setFromEuler(rotation.set(x, y, z)),
+    scale.fromArray(placement.scale)
+  );
+}
+
+/** Level-space transforms of a prop, for geometry that hangs off it. */
+export function placed(prototype: string): THREE.Matrix4[] {
+  return PLACEMENTS.filter((placement): boolean => placement.prototype === prototype).map(
+    transform
+  );
+}
+
 export function placeBaked(A: Assembler): void {
   for (const placement of PLACEMENTS) {
     if (!A.has(placement.prototype)) {
@@ -73,17 +88,7 @@ export function placeBaked(A: Assembler): void {
         `[world] ${placement.id} references unknown prototype ${placement.prototype}`
       );
     }
-    const degrees = placement.rotationDeg;
-    position.fromArray(placement.position);
-    rotation.set(
-      THREE.MathUtils.degToRad(degrees[0]),
-      THREE.MathUtils.degToRad(degrees[1]),
-      THREE.MathUtils.degToRad(degrees[2])
-    );
-    quaternion.setFromEuler(rotation);
-    scale.fromArray(placement.scale);
-    matrix.compose(position, quaternion, scale);
-    A.place(placement.prototype, matrix);
+    A.place(placement.prototype, transform(placement));
   }
 }
 

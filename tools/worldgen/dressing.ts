@@ -18,6 +18,7 @@ import {
 } from './kit.ts';
 import { BUILDINGS, GATE, SET_PIECES, STREET } from './level/layout.ts';
 import { ROOF_FIXTURES } from './level/roof-fixtures.ts';
+import { placed } from './placement.ts';
 import { groundY, isOpen } from './queries.ts';
 import type { ClothOptions } from './util.ts';
 import { catenaryTube, clothGeometry, driftBerm, keyedRng, overlapsRect } from './util.ts';
@@ -33,6 +34,7 @@ import { catenaryTube, clothGeometry, driftBerm, keyedRng, overlapsRect } from '
 
 const _m = new THREE.Matrix4();
 const _box = new THREE.Box3();
+const _v = new THREE.Vector3();
 
 /** A few pebbles kicked out around the base of a heavy prop. */
 function scatterPebbles(
@@ -69,7 +71,7 @@ function scatterPebbles(
 // ================================================================== street ==
 export function dressStreet(A: Assembler): void {
   marketStalls(A);
-  streetLampGrounding(A);
+  streetLampLights(A);
   overheadLines(A);
   facadeHangings(A);
   rubbleDust(A);
@@ -222,12 +224,17 @@ function streetFloor(A: Assembler): void {
 }
 
 // --- market stalls ----------------------------------------------------------
+/** Modelled width of the `stall` prop. */
+const STALL_WIDTH = 2.3;
+
 function marketStalls(A: Assembler): void {
   const canopy = ['fabric_red', 'fabric_teal', 'fabric_cream'] as const;
-  for (const [x, z, ry, w] of SET_PIECES.stalls) {
+  for (const stall of placed('stall')) {
+    const { x, y, z } = _v.setFromMatrixPosition(stall);
+    const { x: scale } = _v.setFromMatrixScale(stall);
+    const ry = ryOf(stall);
     const rng = keyedRng('stall', x, z);
-    const y = groundY(x, z);
-    const width = w * rng.range(1.02, 1.16);
+    const width = STALL_WIDTH * scale * rng.range(1.02, 1.16);
     const depth = rng.range(1.32, 1.6);
     const keys = [rng.pick(canopy), rng.pick(canopy)];
     const slack = rng.range(0.8, 1.5);
@@ -255,14 +262,9 @@ function marketStalls(A: Assembler): void {
 }
 
 // --- street lamps -----------------------------------------------------------
-function streetLampGrounding(A: Assembler): void {
-  for (const [x, z] of SET_PIECES.lamps) {
-    const y = groundY(x, z);
-    const ry = x < 0 ? 0 : Math.PI;
-    const armX = x + Math.cos(ry) * 0.88;
-    const armZ = z - Math.sin(ry) * 0.88;
-    A.lampAnchors.push({ x: armX, y: y + 5.3, z: armZ });
-  }
+function streetLampLights(A: Assembler): void {
+  for (const post of placed('lamp_post'))
+    A.lampAnchors.push(new THREE.Vector3(0.88, 5.3, 0).applyMatrix4(post));
 }
 
 // --- cables, laundry --------------------------------------------------------
@@ -413,9 +415,6 @@ function facadeHangings(A: Assembler): void {
 
 // --- rubble -----------------------------------------------------------------
 function rubbleDust(A: Assembler): void {
-  for (const [x, z, yaw, w, h, d] of SET_PIECES.rubbleCover) {
-    A.putS('rubble_block', x, groundY(x, z) - 0.04, z, yaw, w / 0.85, h / 0.28, d / 0.5);
-  }
   for (const [x, z, radius, count] of SET_PIECES.rubble) {
     const rng = keyedRng('rubble', x, z);
     const y = groundY(x, z);

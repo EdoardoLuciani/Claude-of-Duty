@@ -237,11 +237,6 @@ export function furnishRoom(A: Assembler, id: string, r: RoomSpec): void {
   };
   for (const f of fixtures) {
     switch (f[0]) {
-      case 'prop': {
-        const [, ...prop] = f;
-        setProp(A, prop, cx, y, cz);
-        break;
-      }
       case 'shelf': {
         const [, side, along, height, width, goods] = f;
         const [x, z] = point(side, along, 0.15);

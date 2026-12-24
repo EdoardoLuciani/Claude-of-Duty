@@ -857,54 +857,6 @@ export const GATE = {
 
 /** Anchors for procedural micro-detail around the explicit placements. */
 export const SET_PIECES = {
-  /** Market stalls: [x, z, ry, width] */
-  stalls: [
-    [-3.2, 6.4, 0.08, 2.4],
-    [-3.0, 2.2, -0.05, 2.2],
-    [3.1, 9.5, 3.2, 2.4],
-    [3.4, 4.0, 3.05, 2.6],
-    [-0.4, 2.6, 1.62, 2.3],
-    [3.0, -9.0, 3.25, 2.2],
-    [-3.3, -14.5, 0.12, 2.4],
-    [2.9, -20.0, 3.0, 2.3],
-  ],
-  /** Jersey barriers: [x, z, ry] */
-  jerseys: [
-    [-2.6, 17.5, 0.12],
-    [-0.4, 16.2, 1.5],
-    [2.9, 12.0, -0.1],
-    [1.6, -2.5, 1.62],
-    [-2.4, -6.0, 0.05],
-    [3.2, -16.0, 0.1],
-    [-1.0, -24.0, 1.55],
-    [1.2, -30.0, 0.2],
-    [-3.0, -34.0, 0.0],
-  ],
-  /** Burnt-out vehicles: [x, z, ry, rollDeg] */
-  wrecks: [
-    [2.5, 0.5, 0.42, 0],
-    [-2.8, -28.5, -2.6, 4],
-    [4.9, 24.0, 1.5, 0],
-    [-4.65, -6.7, 0.28, 0],
-  ],
-  /** Palm trees: [x, z, scale] */
-  palms: [
-    [-5.4, 20.0, 1.0],
-    [5.5, 6.5, 1.1],
-    [-5.5, -4.5, 0.92],
-    [5.6, -20.5, 1.05],
-    [-5.5, -32.0, 1.0],
-    [8.5, 5.0, 0.85],
-    [-9.0, -10.2, 0.9],
-  ],
-  /** Street lamps: [x, z, ry] — ry points the arm across the street. */
-  lamps: [
-    [-5.9, 12.2, -Math.PI / 2],
-    [5.9, 3.0, Math.PI / 2],
-    [-5.9, -11.0, -Math.PI / 2],
-    [5.9, -24.0, Math.PI / 2],
-    [-5.9, -36.0, -Math.PI / 2],
-  ],
   /** Overhead cable spans: [x0, y0, z0, x1, y1, z1, sag] */
   cables: [
     // Mount to the actual inset upper walls/parapets, not the ground-floor
@@ -943,15 +895,6 @@ export const SET_PIECES = {
     [7.6, -30.5, 2.2, 28],
     [-5.0, 26.0, 1.6, 18],
   ],
-  /** Solid rubble chunks: [x, z, yaw, width, height, depth].
-   * Keep the kerbside lane open; loose fragments around the chunks are visual. */
-  rubbleCover: [
-    [-4.45, -20.6, 0.2, 0.85, 0.26, 0.52],
-    [5.22, -14.7, -0.38, 1.12, 0.32, 0.72],
-    [-1.55, -40.3, 0.42, 0.72, 0.25, 0.5],
-    [7.95, -30.6, -0.75, 0.86, 0.32, 0.58],
-    [-5.25, 26.3, 0.24, 0.63, 0.22, 0.44],
-  ],
   /** Loose curbside fragments: [x, z, radius, count] */
   streetRubble: [
     [-5.4, 16.5, 1.879, 24],
@@ -962,12 +905,5 @@ export const SET_PIECES = {
     [5.4, -19, 1.168, 30],
     [-5.3, -25.5, 1.227, 28],
     [5.5, -33, 1.341, 23],
-  ],
-  /** Tyre stacks: [x, z, n] */
-  tyres: [
-    [-5.2, 12.5, 4],
-    [5.3, -6.0, 3],
-    [6.2, 3.0, 5],
-    [-5.4, -28.0, 3],
   ],
 };
