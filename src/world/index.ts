@@ -82,7 +82,7 @@ export class WorldSystem {
     this._addPropAtlas(atlas.scene);
     const { meta, visual, collision } = assets;
 
-    this.root = visual.scene;
+    this.root = visual;
     this.root.name = 'world';
     this._xform = new THREE.Matrix4().fromArray(meta.transform);
     this._inv = this._xform.clone().invert();
@@ -145,6 +145,7 @@ export class WorldSystem {
       mesh.removeFromParent();
       mesh.geometry.dispose();
     }
+    props.length = 0; // the closures above share this scope and would keep every source prop
     for (const material of placeholders) material.dispose();
     this.root.matrixAutoUpdate = false;
     this.renderSystem?.setStaticShadowCasters(
@@ -155,7 +156,7 @@ export class WorldSystem {
       })
     );
 
-    this.collisionRoot = collision.scene;
+    this.collisionRoot = collision;
     this.collisionRoot.name = 'world_collision';
     this.collisionRoot.visible = false;
     this.root.add(this.collisionRoot);

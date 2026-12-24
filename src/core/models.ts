@@ -48,17 +48,17 @@ export class ModelSystem {
     const manifest = await this._fetch(`${base}/level.json`, { cache: 'no-cache' });
     // oxlint-disable-next-line typescript/no-unsafe-assignment -- exporter validates the selected map bundle.
     const meta: WorldManifest = await manifest.json();
-    const { visual, collision, minimap, sky, nav } = meta.assets;
+    const { minimap, sky, nav, ...glb } = meta.assets;
     const minimapPng = watch(
       this._fetch(`${base}/${minimap}`).then((r): Promise<Blob> => r.blob())
     );
-    const [visualGlb, collisionGlb, skyBytes, navBytes] = await Promise.all([
-      this._loadWorldGLB(`${base}/${visual}`),
-      this._loadWorldGLB(`${base}/${collision}`),
+    const [visual, collision, skyBytes, navBytes] = await Promise.all([
+      this._loadWorldGLB(`${base}/${glb.visual}`),
+      this._loadWorldGLB(`${base}/${glb.collision}`),
       this._loadWorldBytes(`${base}/${sky}`),
       nav ? this._loadWorldBytes(`${base}/${nav}`) : undefined,
     ]);
-    return { meta, visual: visualGlb, collision: collisionGlb, skyBytes, navBytes, minimapPng };
+    return { meta, visual, collision, skyBytes, navBytes, minimapPng };
   }
 
   async _fetch(url: string, init?: RequestInit): Promise<Response> {
@@ -83,9 +83,11 @@ export class ModelSystem {
         ).arrayBuffer();
   }
 
-  async _loadWorldGLB(url: string): Promise<GLTF> {
+  /** Only the scene: the parser would keep the source buffers alive for the whole session. */
+  async _loadWorldGLB(url: string): Promise<THREE.Group> {
     const buffer = await this._loadWorldBytes(url);
-    return this.loader.parseAsync(buffer, url.slice(0, url.lastIndexOf('/') + 1));
+    const { scene } = await this.loader.parseAsync(buffer, url.slice(0, url.lastIndexOf('/') + 1));
+    return scene;
   }
 
   async _loadGLB(url: string): Promise<GLTF> {

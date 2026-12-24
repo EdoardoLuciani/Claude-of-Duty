@@ -4,7 +4,7 @@ from random import Random
 
 from mathutils import Vector, noise
 
-from kit import Prop, sheet_high, surface_high
+from kit import Prop, sheet_high, spin
 import mats as m
 
 PINE = m.wood('a9824f', age=.35)
@@ -171,8 +171,8 @@ def carton(name, w, d, h, tone, label, flaps):
     p = Prop(name)
     board = m.card(tone)
     tape, dark = m.plastic('b59a66', .35, .15, .2), m.ink('3a2c1f')
-    p.box((w, d, h), (0, 0, h / 2), board, warp=.012, taper=1.0)
-    p.carve((.05, d + .001, .0008), (0, 0, h + .0006), tape, (0, 0, 0))
+    p.box((w, d, h), (0, 0, h / 2), board, warp=.012)
+    p.carve((.05, d + .001, .0008), (0, 0, h + .0006), tape)
     for e in (-1, 1):
         p.carve((.05, .0008, .07), (0, e * (d / 2 + .0006), h - .035), tape)
     p.carve((w - .004, .0025, .003), (0, 0, h - .0004), m.void('2a1f12'))
@@ -248,8 +248,7 @@ def barrel_wood():
     oak, hoop = m.wood('86623c', age=.4), m.metal('4a4642', .8, .9)
     ts = [0, .1, .3, .5, .7, .9, 1]
     lo = [(bulge(t), t * h) for t in ts]
-    p.lathe(lo, sides=18, mat=None, hi=4, repeat=3)
-    p.high.pop()
+    p.lathe(lo, sides=18, repeat=3)
     staves = 18
     for i in range(staves):
         a0, a1 = tau * i / staves, tau * (i + 1) / staves - .012
@@ -265,9 +264,7 @@ def barrel_wood():
     for z in (.022, h - .022):
         # Round head cut from boards: a disc with dark joints between them.
         head = [(0, z - .006), (bulge(0) - .006, z - .006), (bulge(0) - .006, z + .006), (0, z + .006)]
-        shape = lambda i, j, head=head: Vector((head[i][0] * cos(tau * j / 64),
-                                                head[i][0] * sin(tau * j / 64), head[i][1]))
-        p.add(None, (*surface_high(shape, head, 64, False), False), oak)
+        p.add(None, (*spin(head, 64), False), oak)
         for x in (-.15, -.05, .05, .15):
             reach = ((bulge(0) - .01) ** 2 - x * x) ** .5
             p.carve((.004, 2 * reach, .002), (x, 0, z + (.006 if z > .1 else -.006)),
@@ -276,9 +273,7 @@ def barrel_wood():
         lo_z, half = t * h, .02
         ring = [(bulge(t - .025) + .001, lo_z - half), (bulge(t - .025) + .005, lo_z - half),
                 (bulge(t + .025) + .005, lo_z + half), (bulge(t + .025) + .001, lo_z + half)]
-        shape = lambda i, j, ring=ring: Vector((ring[i][0] * cos(tau * j / 96),
-                                                ring[i][0] * sin(tau * j / 96), ring[i][1]))
-        p.add(None, (*surface_high(shape, ring, 96, True), True), hoop)
+        p.add(None, (*spin(ring, 96, True), True), hoop)
         p.stud((-(bulge(t) + .005), 0, lo_z), .006, .004, hoop, (-1, 0, 0))
     return p
 
@@ -298,10 +293,6 @@ def gas_bottle():
     # Welded collar with two hand openings, built as three bent plates.
     for k in range(3):
         a0 = k * tau / 3 + .3
-
-        def plate(u, v, a0=a0):
-            a = a0 + u * tau / 3 * .78
-            return (.1 * cos(a), .1 * sin(a), .54 + v * .19)
         points = [(.1 * cos(a0 + u * 1.63), .1 * sin(a0 + u * 1.63)) for u in (0, .33, .67, 1)]
         ring_plate(p, points, .545, .738, .006, coat, 'collar')
     p.text('LPG 12.5', .045, (0, -r - .0004, .36), m.ink('d9d2b8', .55))
@@ -329,7 +320,7 @@ def ring_plate(p, points, z0, z1, thick, mat, share=None):
 
 def bucket():
     p = Prop('bucket', cage=.012)
-    zinc = m.steel('8f8d86', .5, .65, axis='z')
+    zinc = m.steel('8f8d86', .5, .65)
     lo = [(.115, 0), (.168, .27), (.176, .275), (.176, .288), (.162, .288), (.112, .02), (0, .02)]
     hi = [(.105, .012), (.107, 0), (.117, 0), (.122, .03), (.139, .115), (.143, .12), (.139, .127), (.166, .262),
           (.171, .268), (.178, .272), (.178, .285), (.17, .288), (.163, .284), (.16, .265), (.11, .02), (0, .018)]
@@ -344,7 +335,7 @@ def bucket():
 def jerry_can():
     p = Prop('jerry_can', density=1.3, cage=.01)
     coat = m.metal('4d5638', .6, .45)
-    _w, d = .34, .166
+    d = .166
     outline = [(-.155, 0), (.155, 0), (.17, .02), (.17, .385), (.11, .445), (-.14, .445), (-.17, .415),
                (-.17, .02)]
     p.prism(outline, d, coat, chamfer=.022)
@@ -436,7 +427,7 @@ def sack():
         n = noise.fractal(q * 8, .8, 2, 4) * .008
         return Vector((q.x * k + cos(a) * n, q.y * k + sin(a) * n, z))
     p.surf(f, 12, 9, m.weave('b09a70', .012, .3), hi=9, close_u=True, caps=(True, True),
-           size=(1.3, .7), detail=folds, crease=80, split=1, density=.95)
+           size=(1.3, .7), detail=folds, crease=80, density=.95)
     twine = [((.056 + .004 * (k % 2)) * cos(a) + .024, .052 * sin(a), .474 + .004 * sin(a * 2))
              for k, a in ((k, tau * k / 10) for k in range(10))]
     p.tube(twine, .007, m.weave('8b7146', .006), sides=4, loop=True)

@@ -27,7 +27,7 @@ def palm_trunk():
         ring = (z / .095 + sin(a * 2 + z * 3) * .22) % 1
         k = radius(z) + .016 * max(0, 1 - ring * 1.7) + noise.noise(Vector((cos(a) * 3, sin(a) * 3, z * 9))) * .008
         return drift(z) + Vector((cos(a) * k, sin(a) * k, z))
-    p.surf(f, 9, 10, m.bark(), hi=20, close_u=True, caps=(True, True), detail=scars, crease=80, split=1)
+    p.surf(f, 9, 10, m.bark(), hi=20, close_u=True, caps=(True, True), detail=scars, crease=80)
     for i in range(26):
         z = 4.32 + i * .034
         a = i * 2.39996
@@ -216,7 +216,7 @@ def can():
 def bottle():
     p = Prop('bottle', raw=True)
     p.lathe([(.034, 0), (.037, .01), (.037, .14), (.014, .185), (.013, .228), (.016, .231), (.016, .24)],
-            mat=None, sides=9, hi=4, crease=50)
+            sides=9, crease=50)
     return p
 
 

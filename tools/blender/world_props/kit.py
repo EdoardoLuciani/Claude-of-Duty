@@ -8,6 +8,9 @@ import bpy
 import numpy as np
 from mathutils import Euler, Matrix, Vector, bvhtree, geometry, noise
 
+# Blender seeds noise_vector per process, but meshes and atlas come from separate runs.
+noise.seed_set(1)
+
 
 @dataclass
 class Mesh:
@@ -52,26 +55,26 @@ class Prop:
         return _Frame(self, frame(loc, rot, scale))
 
     def add(self, low, high, mat, loc=(0, 0, 0), rot=(0, 0, 0), share=None, density=1,
-            seed=None, **props):
-        """Register a low mesh and its high twin. `share` parts bake only once."""
+            decal=False):
+        """Register a low mesh and its high twin; without a material the twin is dropped.
+        `share` parts bake only once."""
         matrix = self.stack[-1] @ frame(loc, rot)
         if low is not None:
             # A tuple share key spans props; a plain one stays inside this prop.
             key = share if isinstance(share, tuple) else (
                 self.name, len(self.parts) if share is None else share)
             self.parts.append(Part(low.moved(matrix), key, density))
-        if high is not None:
+        if high is not None and mat is not None:
             verts, faces, coords, smooth = high
             if matrix.determinant() < 0:
                 faces = [f[::-1] for f in faces]
-            seed = len(self.high) * .37 + .11 if seed is None else seed
             self.high.append((np.asarray(verts, float) @ np.array(matrix)[:3, :3].T
                               + np.array(matrix)[:3, 3], faces, coords, mat, smooth,
-                              dict(seed=seed, **props)))
+                              len(self.high) * .37 + .11, decal))
 
     # ----------------------------------------------------------- primitives
     def box(self, size, loc=(0, 0, 0), mat=None, rot=(0, 0, 0), chamfer=0, share=None,
-            density=1, warp=0, taper=1, **props):
+            warp=0, taper=1):
         """Box with an optional low-poly chamfer. Grain follows the longest side."""
         w, d, h = size
         low = chamfer_box(w, d, h, chamfer, taper) if chamfer else plain_box(w, d, h, taper)
@@ -83,11 +86,11 @@ class Prop:
             low.verts = np.array([bend(p) for p in low.verts])
         axis = int(np.argmax(size))
         coords = verts[:, [axis, (axis + 1) % 3, (axis + 2) % 3]]
-        self.add(low, (verts, faces, coords, False), mat, loc, rot, share, density, **props)
+        self.add(low, (verts, faces, coords, False), mat, loc, rot, share)
 
     def lathe(self, profile, loc=(0, 0, 0), mat=None, rot=(0, 0, 0), sides=16, hi=64, share=None,
               density=1, hi_profile=None, crease=40, wobble=None, relief=None, repeat=1,
-              closed=False, **props):
+              closed=False):
         """Revolve (radius, z) points, bottom to top along the outside, about Z. `closed`
         joins the last point to the first (rings); otherwise open ends are capped.
         `repeat` splits the wall UV into identical angular charts. `wobble(p, a)` bends both
@@ -103,48 +106,43 @@ class Prop:
         low = revolve(profile, sides, shape(profile, sides), closed, repeat, crease)
         pts = hi_profile or profile
         hv, hf, hc = surface_high(shape(pts, hi, relief), pts, hi, closed)
-        self.add(low, (hv, hf, hc, True), mat, loc, rot, share, density, **props)
+        self.add(low, (hv, hf, hc, True), mat, loc, rot, share, density)
 
-    def cyl(self, r, h, loc=(0, 0, 0), mat=None, rot=(0, 0, 0), sides=12, bevel=0, top=None, **kw):
-        """Capped cylinder centred on `loc` along Z; `top` tapers, `bevel` rounds both rims."""
-        t = r if top is None else top
-        lo = [(r, -h / 2), (t, h / 2)]
-        hi = lo if not bevel else [(r - bevel, -h / 2), (r, -h / 2 + bevel), (t, h / 2 - bevel),
-                                   (t - bevel, h / 2)]
+    def cyl(self, r, h, loc=(0, 0, 0), mat=None, rot=(0, 0, 0), sides=12, bevel=0, **kw):
+        """Capped cylinder centred on `loc` along Z; `bevel` rounds both rims."""
+        lo = [(r, -h / 2), (r, h / 2)]
+        hi = lo if not bevel else [(r - bevel, -h / 2), (r, -h / 2 + bevel), (r, h / 2 - bevel),
+                                   (r - bevel, h / 2)]
         kw.setdefault('hi', max(32, sides * 2))
         self.lathe(hi if bevel and kw.pop('round', False) else lo, loc, mat, rot, sides,
                    hi_profile=hi, **kw)
 
-    def tube(self, points, r, mat=None, sides=6, hi=16, steps=None, share=None, density=1,
-             smooth=True, caps=True, loop=False, **props):
+    def tube(self, points, r, mat=None, sides=6, steps=None, share=None, loop=False):
         """Round bar through `points`; `r` may be a list. `steps` resamples as a spline."""
         pts = [Vector(p) for p in points]
         radii = list(r) if isinstance(r, (list, tuple)) else [r] * len(pts)
         lo_pts, lo_r = (spline(pts, radii, steps, loop) if steps else (pts, radii))
         hi_pts, hi_r = (spline(pts, radii, steps * 3, loop) if steps else (pts, radii))
-        low = sweep(lo_pts, lo_r, sides, caps, loop)
-        hv, hf, hc = sweep_high(hi_pts, hi_r, hi, loop)
-        self.add(low, (hv, hf, hc, smooth), mat, share=share, density=density, **props)
+        low = sweep(lo_pts, lo_r, sides, loop)
+        hv, hf, hc = sweep_high(hi_pts, hi_r, 16, loop)
+        self.add(low, (hv, hf, hc, True), mat, share=share)
 
     def surf(self, fn, nu, nv, mat=None, hi=4, close_u=False, caps=(False, False), size=None,
-             share=None, density=1, loc=(0, 0, 0), rot=(0, 0, 0), crease=60, detail=None,
-             split=1, **props):
+             share=None, density=1, crease=60, detail=None, split=1):
         """Parametric sheet fn(u, v) in [0, 1]^2, `u` optionally wrapping. `detail(p, u, v)`
         displaces only the high mesh. `split` cuts the wrapped wall into charts."""
         fine = (lambda u, v: detail(fn(u, v), u, v)) if detail else fn
         low = sheet(fn, nu, nv, close_u, caps, crease, split)
         hv, hf, hc = sheet_high(fine, nu * hi, nv * hi, close_u, caps, size)
-        self.add(low, (hv, hf, hc, True), mat, loc, rot, share, density, **props)
+        self.add(low, (hv, hf, hc, True), mat, share=share, density=density)
 
-    def prism(self, outline, depth, mat=None, loc=(0, 0, 0), rot=(0, 0, 0), share=None, density=1,
-              crease=30, chamfer=0, **props):
+    def prism(self, outline, depth, mat=None, loc=(0, 0, 0), crease=30, chamfer=0):
         """Extrude a counter-clockwise (x, z) outline along Y, centred."""
         low = extrude(outline, depth, crease, chamfer)
-        self.add(low, (low.verts, low.faces, low.verts.copy(), False), mat, loc, rot, share,
-                 density, **props)
+        self.add(low, (low.verts, low.faces, low.verts.copy(), False), mat, loc)
 
-    def solid(self, verts, faces, mat=None, loc=(0, 0, 0), rot=(0, 0, 0), share=None, density=1,
-              crease=35, detail=0, rough=0, freq=6, groups=None, **props):
+    def solid(self, verts, faces, mat=None, loc=(0, 0, 0), share=None, crease=35, detail=0,
+              rough=0, freq=6, groups=None):
         """Arbitrary closed mesh, box-projected; the high twin is subdivided and roughened.
         `groups` numbers faces whose projections would otherwise overlap."""
         low = Mesh(np.array(verts, float), [list(f) for f in faces], [], [], crease)
@@ -152,38 +150,33 @@ class Prop:
         if groups:
             low.charts = [c + 10 * g for c, g in zip(low.charts, groups)]
         hv, hf = (subdivided(low, detail, rough, freq) if detail else (low.verts, low.faces))
-        self.add(low, (hv, hf, np.asarray(hv).copy(), bool(detail)), mat, loc, rot, share, density,
-                 **props)
+        self.add(low, (hv, hf, np.asarray(hv).copy(), bool(detail)), mat, loc, share=share)
 
     # ---------------------------------------------------------- high-only detail
-    def stud(self, loc, r=.006, h=.004, mat=None, normal=(0, 0, 1), sides=16, dome=True, **props):
+    def stud(self, loc, r=.006, h=.004, mat=None, normal=(0, 0, 1), sides=16, dome=True):
         """Nail, rivet or bolt head that exists only in the normal map."""
         ring = [(r, 0), (r, h * .5), (r * .7, h), (0, h)] if dome else [(r, 0), (r, h), (0, h)]
-        verts, faces, coords = surface_high(
-            lambda i, j: Vector((ring[i][0] * cos(tau * j / sides), ring[i][0] * sin(tau * j / sides),
-                                 ring[i][1])), ring, sides, False)
         quat = Vector((0, 0, 1)).rotation_difference(Vector(normal))
-        self.add(None, (verts, faces, coords, dome), mat, loc, quat.to_euler(), **props)
+        self.add(None, (*spin(ring, sides), dome), mat, loc, quat.to_euler())
 
-    def carve(self, size, loc=(0, 0, 0), mat=None, rot=(0, 0, 0), **props):
+    def carve(self, size, loc=(0, 0, 0), mat=None, rot=(0, 0, 0)):
         """High-only box: a board, slot or strip that the bake flattens into a map."""
         verts, faces = grid_box(*size)
         axis = int(np.argmax(size))
         self.add(None, (verts, faces, verts[:, [axis, (axis + 1) % 3, (axis + 2) % 3]], False),
-                 mat, loc, rot, **props)
+                 mat, loc, rot)
 
-    def hull(self, size, loc=(0, 0, 0), rot=(0, 0, 0), chamfer=0, share=None, density=1, taper=1):
+    def hull(self, size, loc=(0, 0, 0)):
         """Low-only box that receives whatever `carve` puts behind its faces."""
-        low = chamfer_box(*size, chamfer, taper) if chamfer else plain_box(*size, taper)
-        self.add(low, None, None, loc, rot, share, density)
+        self.box(size, loc)
 
-    def bead(self, points, r, mat=None, sides=8, **props):
+    def bead(self, points, r, mat=None):
         """High-only round bead: weld, stitch line or piping."""
         pts = [Vector(p) for p in points]
-        hv, hf, hc = sweep_high(pts, [r] * len(pts), sides, False)
-        self.add(None, (hv, hf, hc, True), mat, **props)
+        hv, hf, hc = sweep_high(pts, [r] * len(pts), 8, False)
+        self.add(None, (hv, hf, hc, True), mat)
 
-    def text(self, body, height, loc, mat, rot=(0, 0, 0), **props):
+    def text(self, body, height, loc, mat, rot=(0, 0, 0)):
         """High-only lettering facing -Y before `rot`, projected onto the surface behind it."""
         curve = bpy.data.curves.new('text', 'FONT')
         curve.body, curve.size, curve.resolution_u = body, height * 1.4, 3
@@ -205,9 +198,9 @@ class Prop:
         verts = self._drape([turn @ v.co for v in bm.verts], turn.to_3x3() @ Vector((0, 0, -1)))
         faces = [[v.index for v in f.verts] for f in bm.faces]
         bm.free()
-        self._decal(verts, faces, mat, turn.to_3x3() @ Vector((0, 0, -1)), **props)
+        self._decal(verts, faces, mat, turn.to_3x3() @ Vector((0, 0, -1)))
 
-    def line(self, points, width, mat, inward=(0, 1, 0), **props):
+    def line(self, points, width, mat, inward=(0, 1, 0)):
         """High-only painted seam along `points`, projected along `inward`."""
         turn = self.stack[-1]
         inward = (turn.to_3x3() @ Vector(inward)).normalized()
@@ -220,13 +213,13 @@ class Prop:
             side = run.cross(inward).normalized() * width / 2
             verts += [q - side, q + side]
         faces = [[2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2] for i in range(len(dense) - 1)]
-        self._decal(self._drape(verts, inward), faces, mat, inward, **props)
+        self._decal(self._drape(verts, inward), faces, mat, inward)
 
     def _drape(self, points, inward):
         """Move points along `inward` onto the nearest modelled surface; None where they miss."""
         inward = inward.normalized()
         trees = [bvhtree.BVHTree.FromPolygons([tuple(v) for v in high[0]], high[1])
-                 for high in self.high if not high[5].get('decal')]
+                 for *high, decal in self.high if not decal]
         out = []
         for q in points:
             start = q - inward * .08
@@ -235,12 +228,12 @@ class Prop:
             out.append(reach and start + inward * (reach - .0012))
         return out
 
-    def _decal(self, verts, faces, mat, inward, **props):
+    def _decal(self, verts, faces, mat, inward):
         faces = [f for f in faces if all(verts[i] for i in f)]
         verts = np.array([v or (0, 0, 0) for v in verts])
         faces = [f[::-1] if np.dot(newell(verts[f]), inward) > 0 else f for f in faces]
         self.stack.append(Matrix())
-        self.add(None, (verts, faces, verts.copy(), False), mat, decal=True, **props)
+        self.add(None, (verts, faces, verts.copy(), False), mat, decal=True)
         self.stack.pop()
 
     def blade(self, root, tip, side, width, mat, share, widest=.35, droop=0, lift=0):
@@ -333,23 +326,19 @@ def chamfer_box(w, d, h, c, taper=1):
             for sz in (-1, 1):
                 ring = [index[sx, sy, sz, a] for a in range(3)]
                 faces.append(ring if sx * sy * sz > 0 else ring[::-1])
-    mesh = Mesh(np.array(verts), faces, [], [], 80)
-    outward(mesh)
-    return box_charts(mesh, (w, d, h))
-
-
-def outward(mesh):
-    """Flip faces of a star-shaped mesh so they all face away from its centre."""
-    centre = mesh.verts.mean(0)
-    for i, f in enumerate(mesh.faces):
-        p = mesh.verts[f]
-        if np.dot(newell(p), p.mean(0) - centre) < 0:
-            mesh.faces[i] = f[::-1]
+    return box_charts(Mesh(np.array(verts), faces, [], [], 80), (w, d, h))
 
 
 def newell(p):
     q = np.roll(p, -1, 0)
     return np.cross(p, q).sum(0) / 2
+
+
+def path_lengths(points, closed=False):
+    """Distance along a path at every point, ending back at the start if `closed`."""
+    p = np.array([tuple(q) for q in points])
+    steps = np.linalg.norm(np.diff(p, axis=0, append=p[:1]), axis=1)
+    return np.concatenate([[0], np.cumsum(steps if closed else steps[:-1])])
 
 
 def box_charts(mesh, size):
@@ -397,10 +386,7 @@ def revolve(pts, n, shape, closed, repeat, crease):
         else:
             index.append([len(verts) + j for j in range(n)])
             verts += [shape(i, j) for j in range(n)]
-    run = np.concatenate([[0], np.cumsum([np.hypot(pts[i + 1][0] - pts[i][0],
-                                                   pts[i + 1][1] - pts[i][1])
-                                          for i in range(rows - 1)])])
-    total = run[-1] + (np.hypot(pts[0][0] - pts[-1][0], pts[0][1] - pts[-1][1]) if closed else 0)
+    run = path_lengths(pts, closed)
     reach = max(p[0] for p in pts)
     faces, uvs, charts = [], [], []
     per = n // repeat
@@ -413,7 +399,7 @@ def revolve(pts, n, shape, closed, repeat, crease):
         style = ('disc', np.sign(dr)) if flat else 'wall'
         if style != kind:
             chart, kind = chart + 1, style
-        v0, v1 = run[i], (total if k == 0 else run[k])
+        v0, v1 = run[i], run[i + 1]
         for j in range(n):
             q = [index[i][j], index[i][(j + 1) % n], index[k][(j + 1) % n], index[k][j]]
             if flat:
@@ -480,12 +466,11 @@ def rings(pts, radii, n, loop):
     return out
 
 
-def sweep(pts, radii, n, caps, loop):
+def sweep(pts, radii, n, loop):
     ring = rings(pts, radii, n, loop)
     count = len(pts)
     verts = [p for r in ring for p in r]
-    run = np.concatenate([[0], np.cumsum([(pts[(i + 1) % count] - pts[i]).length
-                                          for i in range(count if loop else count - 1)])])
+    run = path_lengths(pts, loop)
     width = tau * max(radii) / n
     faces, uvs, charts = [], [], []
     for i in range(count if loop else count - 1):
@@ -496,27 +481,14 @@ def sweep(pts, radii, n, caps, loop):
             uvs.append([(run[i], j * width), (run[i], (j + 1) * width),
                         (run[i + 1], (j + 1) * width), (run[i + 1], j * width)])
             charts.append(0)
-    if caps and not loop:
+    if not loop:
         for i, flip in ((0, True), (count - 1, False)):
             f = [i * n + j for j in range(n)]
             uv = [(radii[i] * cos(tau * j / n), radii[i] * sin(tau * j / n)) for j in range(n)]
             faces.append(f[::-1] if flip else f)
             uvs.append(uv[::-1] if flip else uv)
             charts.append(1 + (not flip))
-    mesh = Mesh(np.array(verts), faces, uvs, charts, 50)
-    return signed(mesh)
-
-
-def signed(mesh):
-    """Orient a closed mesh outward by its signed volume."""
-    volume = 0
-    for f in mesh.faces:
-        p = mesh.verts[f]
-        volume += np.dot(p.mean(0), newell(p))
-    if volume < 0:
-        mesh.faces = [f[::-1] for f in mesh.faces]
-        mesh.uvs = [u[::-1] for u in mesh.uvs]
-    return mesh
+    return Mesh(np.array(verts), faces, uvs, charts, 50)
 
 
 def sheet(fn, nu, nv, close_u, caps, crease, split):
@@ -543,9 +515,8 @@ def sheet(fn, nu, nv, close_u, caps, crease, split):
             faces.append(row)
             uvs.append(planar(p))
             charts.append(split + end)
-    mesh = Mesh(np.array(verts), faces, uvs, charts, crease)
     # A pinched row would leave zero-area faces.
-    return signed(cleaned(mesh)) if close_u and all(caps) else cleaned(mesh)
+    return cleaned(Mesh(np.array(verts), faces, uvs, charts, crease))
 
 
 def cleaned(mesh):
@@ -586,9 +557,7 @@ def extrude(outline, depth, crease, chamfer):
     else:
         layers = [(outline, -y), (outline, y)]
     verts = np.array([(px, ly, pz) for ring, ly in layers for px, pz in ring])
-    run = np.concatenate([[0], np.cumsum([np.hypot(outline[(i + 1) % n][0] - outline[i][0],
-                                                   outline[(i + 1) % n][1] - outline[i][1])
-                                          for i in range(n)])])
+    run = path_lengths(outline, True)
     faces = [list(range(n)), [len(verts) - n + i for i in range(n)][::-1]]
     uvs = [[(px, pz) for px, pz in layers[0][0]], [(-px, pz) for px, pz in layers[0][0]][::-1]]
     charts = [0, (0,)]
@@ -599,7 +568,7 @@ def extrude(outline, depth, crease, chamfer):
             uvs.append([(layers[k][1], run[i + 1]), (layers[k][1], run[i]),
                         (layers[k + 1][1], run[i]), (layers[k + 1][1], run[i + 1])])
             charts.append(2)
-    return signed(Mesh(verts, faces, uvs, charts, crease))
+    return Mesh(verts, faces, uvs, charts, crease)
 
 
 def inset(outline, c):
@@ -629,7 +598,7 @@ def box_project(mesh):
 
 
 # ----------------------------------------------------------------- high meshes
-def grid_box(w, d, h, taper=1, cell=.06):
+def grid_box(w, d, h, taper=1):
     """Subdivided box for shading and warp; its edges are rounded by the bake's bevel."""
     size, half = (w, d, h), np.array((w, d, h)) / 2
     verts, faces, index = [], [], {}
@@ -644,7 +613,7 @@ def grid_box(w, d, h, taper=1, cell=.06):
         return index[k]
     for axis in range(3):
         u, v = (axis + 1) % 3, (axis + 2) % 3
-        nu, nv = (max(1, min(24, ceil(size[k] / cell))) for k in (u, v))
+        nu, nv = (max(1, min(24, ceil(size[k] / .06))) for k in (u, v))
         for s in (-1, 1):
             for i in range(nu):
                 for j in range(nv):
@@ -682,11 +651,17 @@ def surface_high(shape, pts, n, closed):
     return verts, faces, verts.copy()
 
 
+def spin(ring, n, closed=False):
+    """High-only revolve of (radius, z) points about Z."""
+    return surface_high(lambda i, j: Vector((ring[i][0] * cos(tau * j / n),
+                                             ring[i][0] * sin(tau * j / n), ring[i][1])),
+                        ring, n, closed)
+
+
 def sweep_high(pts, radii, n, loop):
-    mesh = sweep(pts, radii, n, True, loop)
+    mesh = sweep(pts, radii, n, loop)
     count = len(pts)
-    run = np.concatenate([[0], np.cumsum([(pts[(i + 1) % count] - pts[i]).length
-                                          for i in range(count - 1)])])
+    run = path_lengths(pts)
     coords = [(run[i], radii[i] * cos(tau * j / n), radii[i] * sin(tau * j / n))
               for i in range(count) for j in range(n)]
     return mesh.verts, mesh.faces, np.array(coords)
@@ -709,11 +684,7 @@ def sheet_high(fn, nu, nv, close_u, caps, size):
         faces.append(list(range(cols))[::-1])
     if caps[1]:
         faces.append([nv * cols + i for i in range(cols)])
-    mesh = Mesh(np.array(verts, float), faces, [[(0, 0)] * len(f) for f in faces],
-                [0] * len(faces))
-    if close_u and all(caps):
-        signed(mesh)
-    return mesh.verts, mesh.faces, np.array(coords, float)
+    return np.array(verts, float), faces, np.array(coords, float)
 
 
 def subdivided(low, levels, rough, freq):
@@ -791,16 +762,6 @@ def boulder(rng, size, points=14, flat=.35):
         p[2] = max(p[2], -flat)
         out.append(p * np.array(size) / 2)
     return convex(out)
-
-
-def rounded(w, h, r, steps=3):
-    """Counter-clockwise rounded rectangle outline centred on the origin."""
-    out = []
-    for k, (sx, sy) in enumerate(((1, -1), (1, 1), (-1, 1), (-1, -1))):
-        for i in range(steps + 1):
-            a = -pi / 2 + (k + i / steps) * pi / 2
-            out.append((sx * (w / 2 - r) + r * cos(a), sy * (h / 2 - r) + r * sin(a)))
-    return out
 
 
 def corner_normals(mesh):

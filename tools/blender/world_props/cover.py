@@ -1,5 +1,5 @@
 """Barriers, blocks, tyres, pallets and masonry debris."""
-from math import cos, pi, sin, tau
+from math import cos, hypot, pi, sin, tau
 from random import Random
 
 from mathutils import Vector
@@ -9,7 +9,7 @@ from kit import Prop, boulder, convex
 import mats as m
 
 CONCRETE = m.concrete('a59b8a')
-REBAR = m.rust(.15, .8, axis='z')
+REBAR = m.rust(.15, .8)
 
 
 def jersey():
@@ -128,7 +128,7 @@ def block_small():
     return broken_block('block_small', .56, .41, .46, '8d8577', 9, 1)
 
 
-def tyre_at(name, r, seed):
+def tyre_at(name, r):
     p = Prop(name, cage=.02)
     k = r / .331
     prof = [(.331, .05), (.331, .137), (.312, .176), (.262, .187), (.2, .17), (.19, .152), (.262, .125),
@@ -142,7 +142,7 @@ def tyre_at(name, r, seed):
     pitch = 54
 
     def tread(q, a):
-        rr = hypot2(q)
+        rr = hypot(q.x, q.y)
         z = q.z - .0935
         if rr > .327:
             cut = 0
@@ -172,16 +172,12 @@ def tyre_at(name, r, seed):
     return p
 
 
-def hypot2(q):
-    return (q.x * q.x + q.y * q.y) ** .5
-
-
 def tyre():
-    return tyre_at('tyre', .331, 1)
+    return tyre_at('tyre', .331)
 
 
 def tyre_small():
-    return tyre_at('tyre_small', .261, 2)
+    return tyre_at('tyre_small', .261)
 
 
 def wheel_flat():
@@ -242,10 +238,10 @@ def cinder():
     return p
 
 
-def lump(name, size, mat, seed, points=9, z=0, density=1., detail=4, rough=.009):
+def lump(name, size, mat, seed, points, z, density):
     p = Prop(name, density=density, cage=.03)
     verts, faces = boulder(Random(seed), size, points, .72)
-    p.solid(verts, faces, mat, (0, 0, z), detail=detail, rough=rough, freq=16, crease=28)
+    p.solid(verts, faces, mat, (0, 0, z), detail=4, rough=.009, freq=16, crease=28)
     return p
 
 
@@ -312,7 +308,7 @@ def rebar():
     return p
 
 
-def plank_of(name, length, width, tone, seed):
+def plank_of(name, length, width, tone):
     p = Prop(name, cage=.025)
     p.box((length, width, .035), (0, 0, 0), m.wood(tone, age=.8), warp=.009)
     nails(p, [(s * (length / 2 - .06), y, .017) for s in (-1, 1) for y in (-width / 4, width / 4)],
@@ -321,11 +317,11 @@ def plank_of(name, length, width, tone, seed):
 
 
 def plank_a():
-    return plank_of('plank_a', 2.02, .18, '94784f', 1)
+    return plank_of('plank_a', 2.02, .18, '94784f')
 
 
 def plank_b():
-    return plank_of('plank_b', 1.41, .15, '6f5941', 2)
+    return plank_of('plank_b', 1.41, .15, '6f5941')
 
 
 ALL = [jersey, industrial_barrier, block_big, block_small, tyre, tyre_small, wheel_flat, pallet, cinder,

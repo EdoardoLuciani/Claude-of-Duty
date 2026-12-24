@@ -52,7 +52,7 @@ try {
     'tools/worldgen/transfer-cache.ts',
     'tools/worldgen/transfer-codec.ts',
     'tools/worldgen/transfer-worker.ts',
-    'tools/blender/world_props/mats.py',
+    'tools/blender/world_props/kit.py',
   ]) {
     const before = worldSourceHash(directory),
       sky = skyHash(),
@@ -76,8 +76,10 @@ try {
     }
   }
   const before = worldSourceHash(directory);
-  appendFileSync(join(directory, 'src/main.ts'), '\n');
-  assert.equal(worldSourceHash(directory), before, 'unrelated runtime code keeps the bake');
+  for (const file of ['src/main.ts', 'tools/blender/world_props/mats.py']) {
+    appendFileSync(join(directory, file), '\n');
+    assert.equal(worldSourceHash(directory), before, `${file} keeps the bake`);
+  }
 } finally {
   rmSync(directory, { recursive: true, force: true });
 }

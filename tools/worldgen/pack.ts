@@ -14,7 +14,7 @@ interface StaticGroup {
   parts: THREE.BufferGeometry[];
   solidCount: number;
 }
-const INSTANCE_COLLISION_RATIO = 0.2;
+const INSTANCE_COLLISION_RATIO = 0.12;
 const STATIC_COLLISION_RATIO = 0.22;
 const STATIC_FABRIC_COLLISION_RATIO = 0.02;
 const MIN_SIMPLIFY_TRIANGLES = 24;
@@ -103,17 +103,14 @@ export async function buildCollision(
 
   function geometryFor(object: THREE.Mesh): THREE.BufferGeometry {
     return simplified.getOrInsertComputed(object.geometry, (source): THREE.BufferGeometry => {
-      const ratio =
+      const staticRatio =
+        object.userData.surface === 'fabric'
+          ? STATIC_FABRIC_COLLISION_RATIO
+          : STATIC_COLLISION_RATIO;
+      const geometry =
         object instanceof THREE.InstancedMesh
-          ? INSTANCE_COLLISION_RATIO
-          : object.userData.surface === 'fabric'
-            ? STATIC_FABRIC_COLLISION_RATIO
-            : STATIC_COLLISION_RATIO;
-      const geometry = simplifyGeometry(
-        source,
-        ratio,
-        object instanceof THREE.InstancedMesh ? INSTANCE_ERROR_METRES : STATIC_ERROR_METRES
-      );
+          ? simplifyGeometry(source, INSTANCE_COLLISION_RATIO, INSTANCE_ERROR_METRES)
+          : simplifyGeometry(source, staticRatio, STATIC_ERROR_METRES);
       if (!geometry.getAttribute('_solid')) {
         geometry.setAttribute(
           '_solid',

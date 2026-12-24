@@ -18,7 +18,7 @@ def table_of(name, w, d, h, tone, paint=None):
     lx, ly = w / 2 - .075, d / 2 - .075
     for s in (-1, 1):
         for e in (-1, 1):
-            p.box((.066, .066, h - top), (s * lx, e * ly, (h - top) / 2), mat, share='leg', taper=1)
+            p.box((.066, .066, h - top), (s * lx, e * ly, (h - top) / 2), mat, share='leg')
         p.box((2 * lx, .022, .085), (0, s * (ly + .012), h - top - .043), mat, share='apron')
         p.box((.022, 2 * ly, .085), (s * (lx + .012), 0, h - top - .043), mat, share='apron2')
         p.box((.03, 2 * ly, .04), (s * lx, 0, .16), mat, share='rung')
@@ -64,7 +64,7 @@ def stall():
 
 
 def shelf():
-    p, _rng = Prop('shelf', density=.8), Random(6)
+    p = Prop('shelf', density=.8)
     w, h, d = 1.1, 1.9, .35
     mat = m.wood('6a4f36', paint='8d8b78', cover=.52, age=.5)
     for s in (-1, 1):
@@ -207,10 +207,9 @@ def produce():
         ball[0] = (0, -1)
         ball[-1] = (0, 1)
         p.lathe([(a * r, b * r) for a, b in prof], (x + rng.uniform(-.004, .004), y, z + r + .001),
-                kinds[i % 7 % 3], (rng.uniform(-.4, .4), rng.uniform(-.4, .4), i), sides=6, hi=24,
+                # Touching neighbours would bake dark contact spots.
+                kinds[i % 7 % 3] if i < 3 else None, (rng.uniform(-.4, .4), rng.uniform(-.4, .4), i), sides=6, hi=24,
                 hi_profile=[(a * r, b * r) for a, b in ball], crease=90, share=f'fruit{i % 7 % 3}')
-        if i > 2:
-            p.high.pop()  # touching neighbours would bake dark contact spots
     return p
 
 

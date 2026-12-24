@@ -209,8 +209,8 @@ export class Assembler {
    * @param {string} id
    * The assembler owns `geo` from here on; rendering, support and collision all use it.
    */
-  proto(id: string, spec: PrototypeSpec): string {
-    if (this._protos.has(id)) return id;
+  proto(id: string, spec: PrototypeSpec): void {
+    if (this._protos.has(id)) return;
     this._protos.set(id, {
       id,
       geo: spec.geo,
@@ -238,7 +238,6 @@ export class Assembler {
       maxDist: spec.maxDist ?? 0,
       matrices: [],
     });
-    return id;
   }
 
   has(id: string): boolean {
@@ -353,10 +352,8 @@ export class Assembler {
         p.geo = null;
         continue;
       }
-      const source = p.geo!;
-      p.geo = mergeVertices(source);
-      source.dispose();
-      const im = new THREE.InstancedMesh(p.geo, this.mat(p.key), n);
+      const geo = p.geo!;
+      const im = new THREE.InstancedMesh(geo, this.mat(p.key), n);
       im.name = `prop_${p.id}`;
       im.castShadow = p.castShadow;
       im.receiveShadow = p.receiveShadow;
@@ -378,7 +375,7 @@ export class Assembler {
       this.meshes.push(im);
       this.stats.drawCalls++;
       this.stats.instances += n;
-      this.stats.instTris += (p.geo.index!.count / 3) * n;
+      this.stats.instTris += (geo.index!.count / 3) * n;
       p.matrices.length = 0;
     }
 

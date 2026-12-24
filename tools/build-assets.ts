@@ -13,7 +13,7 @@
  * Input hashes live in .cache/assets/, outside node_modules so `bun ci` keeps them.
  * Usage: bun tools/build-assets.ts [--force]   Env: BLENDER, GLTFPACK tool paths.
  */
-import { spawn, spawnSync, type StdioOptions } from 'node:child_process';
+import { spawn, type StdioOptions } from 'node:child_process';
 import {
   closeSync,
   existsSync,
@@ -40,11 +40,11 @@ import {
 } from '../build/models.ts';
 import {
   ASSET_ROOT as SOLDIERS,
-  BLENDER_VERSION,
   soldierProductPaths,
   SOURCE_INPUTS as SOLDIER_INPUTS,
 } from './blender/soldiers/export.ts';
 import { blenderInputFiles, hashAssetInputs } from './lib/asset-inputs.ts';
+import { BLENDER, BLENDER_VERSION, checkBlender } from './lib/blender.ts';
 
 interface AssetStep {
   id: string;
@@ -56,7 +56,6 @@ interface AssetStep {
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CACHE = join(ROOT, '.cache', 'assets');
-const BLENDER = process.env.BLENDER ?? 'blender';
 // Bump when step definitions change in a way that must rebuild existing outputs.
 const RECIPE = 'assets-v1';
 const FORCE = process.argv.includes('--force');
@@ -187,22 +186,6 @@ function inputHash(step: AssetStep): string {
     [RECIPE, BLENDER_VERSION, step.id, ...(step.salt ?? [])],
     blenderInputFiles(ROOT, step.inputs)
   );
-}
-
-let blenderChecked = false;
-function checkBlender(): void {
-  if (blenderChecked) return;
-  const result = spawnSync(BLENDER, ['--version'], { encoding: 'utf8' });
-  if (result.error)
-    throw new Error(
-      `[assets] Blender not found (${BLENDER}). Install Blender ${BLENDER_VERSION} or set ` +
-        'BLENDER; use `bun run build:ci` for a code-only build.'
-    );
-  const version = result.stdout.split('\n')[0].trim();
-  // Cache stamps key on the pinned version, so another Blender must not write products.
-  if (!version.startsWith(`Blender ${BLENDER_VERSION}`))
-    throw new Error(`[assets] expected Blender ${BLENDER_VERSION}, found ${version}`);
-  blenderChecked = true;
 }
 
 const run = ([command, ...args]: [string, ...string[]], stdio: StdioOptions): Promise<number> =>

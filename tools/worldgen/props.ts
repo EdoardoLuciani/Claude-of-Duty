@@ -1,7 +1,10 @@
+import type { SurfaceName } from '../../src/physics/surfaces.ts';
 import type { Assembler, PrototypeSpec } from './builder.ts';
 import { loadPropMeshes } from './prop-meshes.ts';
 
-type PropSpec = Omit<PrototypeSpec, 'geo' | 'key'> & { key?: string };
+/** The shared atlas has no impact surface of its own, so its props must name one. */
+type PropSpec = Omit<PrototypeSpec, 'geo' | 'key'> &
+  ({ key: string } | { key?: undefined; surface: SurfaceName });
 
 const WOOD = { surface: 'wood' } as const;
 const METAL = { surface: 'metal' } as const;
@@ -48,7 +51,7 @@ const PROPS: Record<string, PropSpec> = {
   tyre: { ...RUBBER, skirt: 0.33 },
   tyre_small: RUBBER,
   pallet: { ...WOOD, skirt: 0.51 },
-  wreck: { ...METAL },
+  wreck: METAL,
   wheel_flat: RUBBER,
 
   // furniture
@@ -86,7 +89,7 @@ const PROPS: Record<string, PropSpec> = {
   rebar: METAL,
   plank_a: { ...WOOD, ...SCATTER, maxDist: MID },
   plank_b: { ...WOOD, ...SCATTER, maxDist: MID },
-  litter: { ...SCATTER, maxDist: NEAR, visualOnly: true },
+  litter: { ...WOOD, ...SCATTER, maxDist: NEAR, visualOnly: true },
   can: { ...METAL, ...SCATTER, maxDist: NEAR },
   bottle: { key: 'glass', ...SCATTER, maxDist: NEAR },
   glass_shards: { key: 'glass', ...SCATTER, maxDist: NEAR },
@@ -97,7 +100,7 @@ const PROPS: Record<string, PropSpec> = {
 
   // vegetation
   palm_trunk: { ...WOOD, skirt: 0.57 },
-  palm_frond: { ...LEAF },
+  palm_frond: LEAF,
   shrub: LEAF,
   weeds: { ...LEAF, maxDist: NEAR },
   planter: { ...CONCRETE, skirt: 0.33 },
@@ -118,12 +121,11 @@ const PROPS: Record<string, PropSpec> = {
 };
 
 /** Register every prop prototype. Called once, before the level is built. */
-export function registerProps(A: Assembler): Assembler {
+export function registerProps(A: Assembler): void {
   const meshes = loadPropMeshes();
   for (const [id, { key = 'prop', ...spec }] of Object.entries(PROPS)) {
     const geo = meshes.get(id);
     if (!geo) throw new Error(`[props] tools/blender/world_props has no "${id}"`);
     A.proto(id, { geo, key, ...spec });
   }
-  return A;
 }

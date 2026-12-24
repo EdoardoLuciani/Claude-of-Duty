@@ -5,7 +5,7 @@ from random import Random
 from mathutils import Vector
 
 from containers import planks
-from kit import Prop, surface_high
+from kit import Prop, spin
 import mats as m
 
 OLIVE = '5b6650'
@@ -41,11 +41,8 @@ def training_reel():
     rim = [(r - .006, .002), (r, .008), (r, .108), (r - .006, .116)]
     for z0 in (.7, 0):
         with p.at((0, 0, z0)):
-            p.lathe([(r, 0), (r, .118)], mat=None, sides=20, share='flange')
-            p.high.pop()
-            verts, faces, _ = surface_high(
-                lambda i, j: Vector((rim[i][0] * cos(tau * j / 80), rim[i][0] * sin(tau * j / 80), rim[i][1])),
-                rim, 80, False)
+            p.lathe([(r, 0), (r, .118)], sides=20, share='flange')
+            verts, faces, _ = spin(rim, 80)
             p.add(None, (verts, faces, verts[:, [1, 0, 2]], False), pine)
             for k in range(8):
                 x = (k - 3.5) * .118
@@ -108,8 +105,7 @@ def training_cone():
                         (0, .454)])
     for z0, z1 in ((.2, .285), (.345, .385)):
         ring = [(r(z0) + .0005, z0), (r(z0) + .002, z0), (r(z1) + .002, z1), (r(z1) + .0005, z1)]
-        p.add(None, (*surface_high(lambda i, j, g=ring: Vector((g[i][0] * cos(tau * j / 56), g[i][0] * sin(
-            tau * j / 56), g[i][1])), ring, 56, True), True), m.plastic('ddd8c8', .4, .3, .4))
+        p.add(None, (*spin(ring, 56, True), True), m.plastic('ddd8c8', .4, .3, .4))
     return p
 
 

@@ -7,11 +7,8 @@ import { join, resolve } from 'node:path';
 import { MATERIAL_SLOTS, VARIANTS } from '../../src/ai/soldier.ts';
 import { isRecord } from '../../src/core/guards.ts';
 import * as cook from '../../tools/blender/soldiers/cook.ts';
-import {
-  BLENDER_VERSION,
-  loadCommittedSoldiers,
-  soldierInputPaths,
-} from '../../tools/blender/soldiers/export.ts';
+import { loadCommittedSoldiers, soldierInputPaths } from '../../tools/blender/soldiers/export.ts';
+import { BLENDER_VERSION } from '../../tools/lib/blender.ts';
 
 const root = resolve(import.meta.dirname, '../..');
 const exportSoldiers = (...args: string[]): SpawnSyncReturns<string> =>

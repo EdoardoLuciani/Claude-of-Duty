@@ -51,7 +51,7 @@ assert.deepEqual(
   ].sort()
 );
 
-const physics: PhysicsSystem = physicsFor(collision.scene);
+const physics: PhysicsSystem = physicsFor(collision);
 const queries = new WorldQueries(meta);
 const targets = meta.WORLD?.MARKERS?.RANGE_TARGETS;
 assert(queries.rangeStation && targets?.length === 7);

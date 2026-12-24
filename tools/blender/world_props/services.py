@@ -1,9 +1,9 @@
 """Rooftop, street and facade equipment."""
-from math import atan2, cos, pi, sin, tau
+from math import atan2, cos, hypot, pi, sin, tau
 
 from mathutils import Vector
 
-from kit import Prop, surface_high
+from kit import Prop, spin
 import mats as m
 
 BOLT = m.steel('7a766c', .5, .6)
@@ -22,9 +22,8 @@ def ac_unit():
     p.box((w, d, h), (0, 0, 0), shell, chamfer=.016)
     front = -d / 2
     with p.at((-.1, front, 0), (pi / 2, 0, 0)):
-        p.lathe([(.232, 0), (.232, .022), (.214, .03), (0, .03)], (0, 0, -.001), None, sides=16, hi=8)
-        p.high.pop()
-        p.add(None, (*disc(.216, .004), True), dark)
+        p.lathe([(.232, 0), (.232, .022), (.214, .03), (0, .03)], (0, 0, -.001), sides=16)
+        p.add(None, (*spin([(.216, .003), (.216, .004), (0, .004)], 48), True), dark)
         p.bead(circle(.226, .014, 48), .012, shell)
         for k in range(5):
             a = k * tau / 5 + .3
@@ -59,12 +58,6 @@ def ac_unit():
     p.tube([(.33, .1, -.27), (.33, .1, -.55), (.33, .12, -.765)], .0095, m.plastic('b9b4a4', .6),
            sides=4)
     return p
-
-
-def disc(r, z, n=48):
-    ring = [(r, z - .001), (r, z), (0, z)]
-    return surface_high(lambda i, j: Vector((ring[i][0] * cos(tau * j / n), ring[i][0] * sin(tau * j / n),
-                                             ring[i][1])), ring, n, False)
 
 
 def sat_dish():
@@ -138,7 +131,7 @@ def roof_vent():
                          [.5 + 2.3 * k / 14 for k in range(15)]] + [(.09, .728), (.09, .74), (0, .752)]
 
     def vanes(q, a):
-        rr = (q.x * q.x + q.y * q.y) ** .5
+        rr = hypot(q.x, q.y)
         if .43 < q.z < .725 and rr > .1:
             wave = (a * 20 / tau + (q.z - .43) * 2.2) % 1
             k = 1 + (wave - .5) * .09

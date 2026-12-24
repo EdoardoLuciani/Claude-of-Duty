@@ -169,19 +169,19 @@ def export_geometry(library, slots):
 
 
 # --------------------------------------------------------------------------- bake
-def high_objects(props, offsets, collection, groups=3):
+def high_objects(props, offsets, collection):
     """Join the high parts into a few meshes. Baking tests every texel against every object,
     so one object per part takes hours; interleaving neighbours still gives each part its own
     edges, because the bevel shader only sees surfaces of the same object."""
     parts = [(prop, high) for prop in props for high in prop.high]
     objects = []
-    for group in range(groups):
+    for group in range(3):
         verts, faces, coords, seeds, smooths, slots, materials = [], [], [], [], [], [], {}
-        for prop, (points, polygons, coord, mat, smooth, extra) in parts[group::groups]:
+        for prop, (points, polygons, coord, mat, smooth, seed, _) in parts[group::3]:
             base = len(verts)
             verts += [tuple(v) for v in np.asarray(points) + offsets[prop.name]]
             coords += [tuple(c) for c in coord]
-            seeds += [extra['seed']] * len(points)
+            seeds += [seed] * len(points)
             faces += [[base + i for i in f] for f in polygons]
             smooths += [smooth] * len(polygons)
             slots += [materials.setdefault(mat, len(materials))] * len(polygons)
@@ -252,11 +252,11 @@ def low_object(library, slots, offsets, name, collection, push=0):
     return obj
 
 
-def bake_atlas(library, slots, samples=4):
+def bake_atlas(library, slots):
     from mats import show
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
-    scene.cycles.device, scene.cycles.samples = 'CPU', samples
+    scene.cycles.device, scene.cycles.samples = 'CPU', 4
     scene.cycles.use_denoising = False
     offsets, root = grid(library), scene.collection
     highs = high_objects([prop for prop in library if not prop.raw], offsets, root)
@@ -316,7 +316,6 @@ def carrier(low, mat, images, path):
     mesh.uv_layers.new(name='UVMap').data.foreach_set('uv', (0, 0, 1, 0, 0, 1))
     low.data = mesh
     mesh.materials.append(mat)
-    bpy.ops.wm.save_as_mainfile(filepath=str(path.with_suffix('.blend')))
     bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB', export_yup=True)
 
 

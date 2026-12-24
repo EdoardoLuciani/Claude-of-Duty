@@ -13,6 +13,7 @@ import { REVISION } from 'three';
 import { VARIANTS } from '../../../src/ai/soldier.ts';
 import { isRecord } from '../../../src/core/guards.ts';
 import type { SoldierMetadata } from '../../../src/core/model-metadata.ts';
+import { BLENDER, BLENDER_VERSION } from '../../lib/blender.ts';
 import { cookSoldier, validateMetadata } from './cook.ts';
 import { soldierReference } from './reference.ts';
 
@@ -47,7 +48,6 @@ interface SoldierProduct {
   meta: SoldierMetadata;
 }
 const NAMES = Object.keys(VARIANTS);
-export const BLENDER_VERSION = '5.3.1';
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 // Git may check text out with CRLF; unchanged source/JSON must not require Blender.
 export const canonicalText = (bytes: Buffer): Buffer =>
@@ -158,7 +158,7 @@ function atomicWrite(file: string, bytes: string | Uint8Array): void {
 async function exportSoldiers({
   output,
   seed = DEFAULT_SEED,
-  blender = process.env.BLENDER ?? 'blender',
+  blender = BLENDER,
 }: {
   output: string | undefined;
   seed?: number | undefined;

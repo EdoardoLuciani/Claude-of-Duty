@@ -146,29 +146,30 @@ export class MaterialSystemNode {
 
   /** Serve a loaded texture set under `name`. The material system owns its textures from here on. */
   addTextureSet(name: string, set: MaterialTextureSet): void {
-    for (const map of [set.albedo, set.normal, set.orm]) map.anisotropy = this._anisotropy;
+    for (const map of [set.albedo, set.normal, set.orm]) {
+      map.anisotropy = this._anisotropy;
+      this._targets.push(map);
+    }
     this._loaded.set(name, set);
   }
 
   get(name: string, opts: MaterialOptions = {}): MeshStandardNodeMaterial {
     const loaded = this._loaded.get(name);
-    const key = loaded ? name : this._resolve(name);
+    const key = loaded ? undefined : this._resolve(name);
     const matKey =
-      key +
+      (key ?? name) +
       '|' +
       Object.entries(opts)
         .sort(([a], [b]): number => (a < b ? -1 : a > b ? 1 : 0))
         .map(([k, value]): string => `${k}=${JSON.stringify(value)}`)
         .join(',');
-    return this._materials.getOrInsertComputed(matKey, (name): MeshStandardNodeMaterial =>
-      loaded
-        ? this.#createMaterial(loaded, undefined, name, opts)
-        : this.#createMaterial(
-            this.getTextureSet(key, opts),
-            LIBRARY[this._resolve(key)],
-            name,
-            opts
-          )
+    return this._materials.getOrInsertComputed(matKey, (matKey): MeshStandardNodeMaterial =>
+      this.#createMaterial(
+        loaded ?? this.getTextureSet(name, opts),
+        key && LIBRARY[key],
+        matKey,
+        opts
+      )
     );
   }
 
@@ -221,8 +222,6 @@ export class MaterialSystemNode {
   dispose(): void {
     for (const material of this._materials.values()) material.dispose();
     for (const target of this._targets) target.dispose();
-    for (const { albedo, normal, orm } of this._loaded.values())
-      for (const map of [albedo, normal, orm]) map.dispose();
     this._materials.clear();
     this._loaded.clear();
     this._sets.clear();
