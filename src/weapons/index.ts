@@ -485,8 +485,12 @@ export class WeaponSystem {
   /** Like `createInspectionModel`, for a supply; the models are ready since boot. */
   createSupplyInspection(id: SupplyModelId): ReturnType<typeof createWeaponInspection> {
     const scene = new THREE.Group();
-    if (id === 'grenade') scene.add(this.createGrenade());
-    else if (id === 'ammo') {
+    if (id === 'grenade') {
+      if (!this._grenadeAsset) throw new Error('[weapons] M67 asset not ready');
+      // A new mesh: cooking moves the held pin to the left hand.
+      const { geometry, material } = this._grenadeAsset.pin;
+      scene.add(this._grenadeAsset.instantiate(), new THREE.Mesh(geometry, material));
+    } else if (id === 'ammo') {
       const { geometries, materials } = this.pickups;
       scene.add(new THREE.Mesh(geometries.case, materials.case));
     } else {

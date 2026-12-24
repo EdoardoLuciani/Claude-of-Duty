@@ -219,7 +219,7 @@ guard_tree=rig_tree([hg]);pouch_tree=rig_tree([bpy.data.objects['pouch_mesh']])
 for obj in hands:
     if not obj.name.startswith('EVOLYS_left_'):continue
     assert not rig_tree([obj]).overlap(pouch_tree),(obj.name,'support hold crosses pouch')
-    if not obj.name.endswith('Charcoal_woven_glove_skin'):continue
+    if not obj.name.endswith('_Glove'):continue
     evaluated=obj.evaluated_get(bpy.context.evaluated_depsgraph_get());mesh=evaluated.to_mesh()
     try:
         inverse=rig.matrix_world.inverted()
@@ -231,7 +231,7 @@ for obj in hands:
 print('EVOLYS_SUPPORT_HOLD_OK: actual distal glove contact and no Idle pouch intersection')
 # Verify the deformed firing glove, not just the control positions. The three
 # wrapping pads stay against the grip; the index releases before straightening.
-right_glove=bpy.data.objects['EVOLYS_right_Charcoal_woven_glove_skin']
+right_glove=bpy.data.objects['EVOLYS_right_Glove']
 finger_vertices=[[] for _ in range(4)];pads=[[] for _ in range(4)]
 for vertex in right_glove.data.vertices:
     for weight in vertex.groups:

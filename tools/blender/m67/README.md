@@ -14,5 +14,6 @@ bun build/models.ts m67 "$review"
 origin at the body centre, top +Y and spoon −X. The pin seats opposite the spoon and its ring
 lies in the plane the left index hooks (`GRENADE_HOLD` in the viewmodel), so moving it means
 solving that wrist again. Held, player-thrown and AI grenades borrow the body; only the held
-one has a pin, which the left hand carries off on the cook. Weapons owns the asset.
+one and the market preview have a pin, and the left hand carries the held one off on the cook.
+Weapons owns the asset.
 `check.py` enforces the triangle budget. Review with the `grenade*` capture shots.

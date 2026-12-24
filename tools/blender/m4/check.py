@@ -71,7 +71,7 @@ print(f'M4_CHARGING_CLEARANCE_OK: {poses} poses, stock {minimum_stock*1000:.3f} 
 # Include arrival, pull, release and return, at keys and half-frame poses.
 pose('Idle');stock_tree=tree(stock)
 hands=[o for o in bpy.data.collections['M4 | authored hands (shared appearance)'].objects if o.type=='MESH' and o.name.startswith('M4_left_')]
-assert len(hands)==5,'shared left-arm review skins'
+assert len(hands)==2,'shared left-arm review skins'
 hand_poses=0
 for frame in range(math.floor(.75*2.9*240),math.ceil(2.9*240)+1):
     pose('Reload_Empty',min(frame/240,2.9));hand_poses+=1
@@ -83,7 +83,7 @@ print(f'M4_HAND_STOCK_CLEARANCE_OK: {hand_poses} arrival/pull/release/return pos
 # Check the guard and blade on entry and exit, and the full grip during the fitted hold.
 inspect_duration=clips['Inspect']['duration'];hold=inspect_duration/3
 pose('Inspect',hold)
-glove=bpy.data.objects['M4_right_Charcoal_woven_glove_skin']
+glove=bpy.data.objects['M4_right_Glove']
 trigger_guard=('GI trigger guard',tree(pick('GI trigger guard')))
 grip_surfaces=[trigger_guard]+[(part,tree(pick(part))) for part in ('Colt lower forging','A2 sculpted grip')]
 blade=tree(pick('Curved trigger'))

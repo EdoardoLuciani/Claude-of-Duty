@@ -19,7 +19,7 @@ assert json.loads(scene['clips'])==manifest['clips']
 asset=bpy.data.collections['M590 | authored components'];meshes=[o for o in asset.objects if o.type=='MESH']
 review=bpy.data.collections['M590 | authored hands (shared appearance)']
 assert len([o for o in review.objects if o.type=='ARMATURE'])==2
-assert len([o for o in review.objects if o.type=='MESH'])==10
+assert len([o for o in review.objects if o.type=='MESH'])==4
 assert not any(o.type in ('LIGHT','CAMERA','ARMATURE') for o in asset.objects)
 assert all(im.packed_file for im in bpy.data.images if im.name.startswith('m590-'))
 def pose(name,t=0):
@@ -235,7 +235,7 @@ assert nearest(tree(pick('Bolt face')),dim['closedBreech'])<1e-6,'barrel datum i
 # the stock, receiver/tang and guard are strict, including the relieved neck.
 # No raw shared-arm file pin, topology allowlist or penetration exemption.
 right_skin=[o for o in review.objects if o.type=='MESH' and o.name.startswith('M590_right_')]
-assert len(right_skin)==5
+assert len(right_skin)==2
 firing_vertices,firing_faces,_=geometry(pick('Conventional synthetic stock')+pick('590A1 receiver forging')+pick('Rear tang')+pick('Metal trigger guard'))
 firing_fixed=BVHTree.FromPolygons(firing_vertices,firing_faces,all_triangles=True)
 stock_vertices,stock_faces,_=geometry(pick('Conventional synthetic stock'))
@@ -251,7 +251,7 @@ for name,clip in manifest['clips'].items():
             assert not overlaps,(name,frame,skin.name,'right skin intersects stock/receiver/guard',len(overlaps))
         right_poses+=1
 pose('Idle')
-print('M590_RIGHT_SKIN_CLEARANCE_OK:',right_poses,'120Hz poses across all seven clips; all five right skins; zero crossings, no exceptions')
+print('M590_RIGHT_SKIN_CLEARANCE_OK:',right_poses,'120Hz poses across all seven clips; both right skins; zero crossings, no exceptions')
 # Rigid mechanism sweep in rig-space against the fixed receiver and barrel.
 fixed=tree(pick('590A1 receiver forging')+pick('Heavy barrel')+pick('Barrel crown'))
 minimum=math.inf;poses=0;seen=set();skin_poses=0

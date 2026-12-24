@@ -91,15 +91,15 @@ def retopologise(surface):
     obj = add_mesh('Glove', surface.v, surface.f)
     active(obj)
     # QuadriFlow needs a manifold solid and rejects sub-millimetre edges, so work in millimetres.
-    solid = obj.modifiers.new('Solid', 'REMESH')
-    solid.mode, solid.voxel_size = 'VOXEL', .0009
-    bpy.ops.object.modifier_apply(modifier=solid.name)
-    obj.data.transform(Matrix.Scale(1000, 4))
-    # It occasionally gives up on, or shatters, a mesh that another seed handles.
-    solid = obj.data
-    for seed in range(4, 12):
-        obj.data = solid.copy()
-        if bpy.ops.object.quadriflow_remesh(mode='FACES', target_faces=GLOVE_QUADS, seed=seed) == {'FINISHED'} \
+    # It also refuses, or shatters, the odd solid that a slightly different voxel size fixes.
+    source = obj.data
+    for attempt in range(8):
+        obj.data = source.copy()
+        solid = obj.modifiers.new('Solid', 'REMESH')
+        solid.mode, solid.voxel_size = 'VOXEL', .0010 - .00002 * attempt
+        bpy.ops.object.modifier_apply(modifier=solid.name)
+        obj.data.transform(Matrix.Scale(1000, 4))
+        if bpy.ops.object.quadriflow_remesh(mode='FACES', target_faces=GLOVE_QUADS, seed=4) == {'FINISHED'} \
                 and len(obj.data.polygons) < GLOVE_QUADS * 1.4:
             break
     else:

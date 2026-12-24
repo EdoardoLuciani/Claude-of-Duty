@@ -5,66 +5,69 @@ from sculpt import (MM, Ellipsoid, Field, Limb, Nearest, Seam, Surface, fbm, ler
 from skeleton import (LENGTHS, ROOTS_X, THUMB_AXIS, THUMB_LENGTHS, THUMB_ROOT, finger_axis, finger_root)
 
 # Per-digit girth, index to little finger.
-GIRTH = [1.0, 1.03, .99, .90]
+GIRTH = [1.0, 1.03, .98, .80]
+# Fingertips stop short of the last joint length, where the weapon grips expect them.
+FINGER_END = -.0052
 
 
 def finger_limb(i):
     a, b, c = LENGTHS[i]
-    pip, dip, tip = a, a + b, a + b + c + .0025
+    pip, dip, tip = a, a + b, a + b + c + FINGER_END
     g = GIRTH[i]
     # The buried root starts thin so the smooth union leaves no ledge on the hand.
-    width = [(-.022, .0050), (-.004, .0084), (.006, .0091), (a * .55, .0086), (pip - .004, .0089),
-             (pip + .003, .0090), (pip + b * .5, .0081), (dip, .0083), (dip + c * .5, .0079), (tip, .0072)]
-    dorsal = [(-.022, .0040), (-.008, .0092), (0, .0104), (.010, .0096), (a * .55, .0086), (pip - .003, .0095),
-              (pip + .004, .0092), (pip + b * .55, .0077), (dip, .0081), (dip + c * .45, .0074), (tip, .0062)]
-    palmar = [(-.022, .0040), (-.004, .0082), (.008, .0092), (a * .55, .0088), (pip, .0074), (pip + b * .5, .0079),
-              (dip, .0066), (dip + c * .5, .0070), (tip, .0058)]
+    width = [(-.022, .0050), (-.004, .0078), (.006, .0082), (a * .55, .0078), (pip - .004, .0080),
+             (pip + .003, .0080), (pip + b * .5, .0073), (dip, .0071), (dip + c * .4, .0064), (tip, .0050)]
+    dorsal = [(-.022, .0040), (-.008, .0084), (0, .0090), (.010, .0080), (a * .55, .0070), (pip - .003, .0088),
+              (pip + .004, .0085), (pip + b * .55, .0068), (dip, .0065), (dip + c * .4, .0053), (tip, .0040)]
+    palmar = [(-.022, .0040), (-.004, .0060), (.008, .0061), (a * .55, .0063), (pip, .0060), (pip + b * .5, .0059),
+              (dip, .0050), (dip + c * .4, .0054), (tip, .0041)]
     scale = lambda keys: [(t, v * g) for t, v in keys]
-    return Limb(finger_root(i), finger_axis(i), tip, scale(width), scale(dorsal), scale(palmar), cap=.0115 * g, tail=.022)
+    return Limb(finger_root(i), finger_axis(i), tip, scale(width), scale(dorsal), scale(palmar), cap=.0140 * g, tail=.022)
 
 
 def thumb_limb():
-    ip, tip = THUMB_LENGTHS[0], sum(THUMB_LENGTHS) + .0025
+    ip, tip = THUMB_LENGTHS[0], sum(THUMB_LENGTHS) - .0005
     return Limb(THUMB_ROOT, THUMB_AXIS, tip,
-                [(-.026, .0040), (-.010, .0105), (.004, .0122), (.014, .0119), (.030, .0101), (ip - .003, .0109), (ip + .010, .0107), (ip + .022, .0103), (tip, .0085)],
+                [(-.026, .0040), (-.010, .0105), (.004, .0122), (.014, .0119), (.030, .0097), (ip - .003, .0099), (ip + .010, .0093), (ip + .022, .0084), (tip, .0070)],
                 [(-.026, .0030), (-.012, .0095), (.002, .0112), (.012, .0118), (.030, .0094), (ip - .001, .0104), (ip + .012, .0083), (tip, .0068)],
-                [(-.026, .0040), (-.010, .0115), (.012, .0118), (.030, .0098), (ip, .0088), (ip + .012, .0094), (tip, .0070)],
+                [(-.026, .0040), (-.010, .0066), (.012, .0080), (.030, .0084), (ip, .0083), (ip + .012, .0080), (tip, .0057)],
                 cap=.0135, power=2.2, tail=.026)
 
 
 def anatomy(step):
-    """Base form without panels: volumes match the contact radii used to fit every weapon grip."""
+    """Base form without panels. Every weapon grip is fitted to these volumes, most tightly on the
+    palmar side, so rerun each weapon's `check.py` after changing them."""
     field = Field((-.060, -.040, -.216), (.122, .036, .068), step)
     # Wrist and carpus thin out inside the palm.
     field.add(Limb((0, 0, .072), (0, 0, -1), .130,
                    [(0, .0345), (.020, .0325), (.050, .0298), (.072, .0288), (.092, .0320), (.130, .0300)],
                    [(0, .0290), (.020, .0268), (.050, .0232), (.072, .0208), (.092, .0184), (.130, .0120)],
-                   [(0, .0290), (.020, .0268), (.050, .0228), (.072, .0208), (.092, .0190), (.130, .0120)],
+                   [(0, .0290), (.020, .0262), (.050, .0205), (.072, .0178), (.092, .0168), (.130, .0140)],
                    cap=.030, power=2.15, tail=.002), .001)
     # Metacarpal rays carry the back of the hand; each ends in a knuckle head.
     for i in range(4):
-        lift = [.0002, .0014, .0008, -.0012][i]
+        lift = [.0002, .0014, .0008, -.0024][i]
         head = finger_root(i) + np.array([0, lift, .002])
         base = np.array([ROOTS_X[i] * .70, -.0005, -.020])
-        g = [1, 1.03, 1, .93][i]
+        g = [1, 1.03, 1, .78][i]
         n = np.linalg.norm(head - base)
         field.add(Limb(base, head - base, n + .010,
                        [(-.018, .0050), (0, .0100), (n * .5, .0108 * g), (n, .0110 * g), (n + .01, .0090 * g)],
                        [(-.018, .0060), (0, .0152), (n * .45, .0146 * g), (n - .016, .0138 * g), (n - .003, .0166 * g), (n + .010, .0110 * g)],
-                       [(-.018, .0060), (0, .0160), (n * .5, .0140 * g), (n, .0118 * g), (n + .01, .0100)], cap=.012, power=2.1, tail=.018), .007)
+                       [(-.018, .0060), (0, .0122), (n * .5, .0110 * g), (n, .0070 * g), (n + .01, .0058)], cap=.012, power=2.1, tail=.018), .007)
     # Palm padding: thenar and hypothenar eminences, distal pads.
-    field.add(Ellipsoid((.0205, -.0125, -.037), (.0165, .0125, .0320), yaw=-.36), .012)
-    field.add(Ellipsoid((-.0275, -.0095, -.046), (.0125, .0125, .0340), yaw=.05), .014)
-    field.add(Ellipsoid((.0000, -.0098, -.090), (.0360, .0085, .0110)), .012)
+    field.add(Ellipsoid((.0195, -.0055, -.037), (.0150, .0098, .0310), yaw=-.36), .008)
+    field.add(Ellipsoid((-.0245, -.0028, -.044), (.0118, .0078, .0300), yaw=.05), .008)
+    field.add(Ellipsoid((-.0070, -.0070, -.091), (.0205, .0060, .0120)), .008)
     # First dorsal interosseous: the fleshy web that fills the crook of the thumb.
-    field.add(Ellipsoid((.0385, -.0055, -.0560), (.0150, .0088, .0260), yaw=-.62), .014)
+    field.add(Ellipsoid((.0350, -.0010, -.0530), (.0135, .0080, .0230), yaw=-.62), .010)
     for i in range(3):
         mid = (finger_root(i) + finger_root(i + 1)) / 2
-        field.add(Ellipsoid(mid + [0, .0000, -.0085], (.0085, .0060, .0115)), .006)
+        field.add(Ellipsoid(mid + [0, .0010, -.0075], (.0085, .0045, .0105)), .006)
     palm = field.data.copy()
-    field.add(thumb_limb(), .018, palm)
+    field.add(thumb_limb(), .010, palm)
     for i in range(4):
-        field.add(finger_limb(i), .0050, palm)
+        field.add(finger_limb(i), .0040, palm)
     field.data[:, :, -1] = field.step  # Close the wrist, so the form is a solid.
     base = Surface(*surface_nets(field))
     base.relax(6)
@@ -111,7 +114,7 @@ class Regions:
             best = np.where(hit, q, best)
             self.digit[hit] = i
             self.t[hit], self.s[hit], self.v[hit] = t[hit], s[hit], v[hit]
-        self.length = np.array([sum(l) for l in LENGTHS] + [sum(THUMB_LENGTHS), 0], np.float32)[self.digit]
+        self.length = np.array([sum(l) + FINGER_END - .0025 for l in LENGTHS] + [sum(THUMB_LENGTHS) - .003, 0], np.float32)[self.digit]
         self.angle = np.arctan2(self.s, self.v)
         # Arc length around the digit from its dorsal ridge.
         self.around = self.angle * np.hypot(self.s, self.v)
@@ -255,14 +258,14 @@ def dress(base):
 
     # ---- moulded rubber: knuckle guard and finger plates ----------------------
     top = ny > .05
-    bar = polygon(x, z + .10 * np.abs(x) ** 1.2, [(-.0365, -.0985), (-.0365, -.0880), (-.030, -.0835), (.030, -.0835), (.0365, -.0880), (.0365, -.0985)], .0015)
+    bar = polygon(x, z + .10 * np.abs(x) ** 1.2, [(-.0335, -.0915), (-.0335, -.0835), (-.028, -.0790), (.028, -.0790), (.0335, -.0835), (.0335, -.0915)], .0015)
     bar = np.where(top, bar, .02)
     guard = bar_rise = plateau(bar, 1.1 * MM, .0012)
     rubber = bar
     for i in range(4):
-        u, w = x - ROOTS_X[i], z + .0925
+        u, w = x - ROOTS_X[i], z + .0860
         taper = 1 - .10 * smoothstep(0, .010, w)
-        shield = np.where(top, box(u / taper, w, .0074, .0098, .0034), .02)
+        shield = np.where(top, box(u / taper, w, .0070, .0088, .0034), .02)
         rise = plateau(shield, 2.1 * MM, .0019)
         inner = np.where(top, box(u / taper, w, .0042, .0062, .0020), .02)
         rise -= .75 * MM * smoothstep(.0004, -.0004, inner)
@@ -279,7 +282,7 @@ def dress(base):
         else:
             g = GIRTH[i]
             first, second = LENGTHS[i][0], LENGTHS[i][1]
-            plates = [(first * .53, first * .235, .0059 * g, 1.45), (first + second * .52, second * .235, .0053 * g, 1.2)]
+            plates = [(first * .53, first * .235, .0056 * g, .65), (first + second * .52, second * .235, .0053 * g, 1.2)]
         keep_h, keep_d = guard[on], rubber[on]
         for centre, half, wide, height in plates:
             u = t - centre
