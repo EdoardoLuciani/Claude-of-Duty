@@ -20,6 +20,9 @@ jobs:
   ci:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    env:
+      # Fork and Dependabot runs get no secrets.
+      CAN_DEPLOY: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
     environment:
       name: ${{ github.event_name == 'pull_request' && 'preview' || github.ref_name == 'main' && 'production' || 'develop' }}
       url: ${{ steps.deploy.outputs.pages-deployment-alias-url || steps.deploy.outputs.deployment-url }}
@@ -132,8 +135,7 @@ jobs:
 
       - run: bun test
       - name: Deploy to Cloudflare Pages
-        # Fork and Dependabot runs get no secrets.
-        if: ${{ !github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]' }}
+        if: env.CAN_DEPLOY == 'true'
         id: deploy
         uses: cloudflare/wrangler-action@v4
         with:
