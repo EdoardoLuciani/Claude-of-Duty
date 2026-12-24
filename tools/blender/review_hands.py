@@ -49,7 +49,10 @@ def author_review_hands(root,rig,hand_controls,all_parts,clips,*,basis,label,fra
                 q=Quaternion() if bind else rotation(cs[f'finger_{i}_{j}']);tr=(0,0,-LENGTHS[i][j-1]) if j else (0,0,0)
                 out[f'finger_{i}_{j}_flex']=parent@mat(tr,Quaternion().slerp(q,.5))
                 parent=parent@mat(tr,q);out[f'finger_{i}_{j}']=parent
-        rest=eq(THUMB_REST);tq=rest if bind else rotation(cs['thumb_base']);out['thumb_base']=inner@mat(THUMB_ROOT,tq);out['thumb_web']=inner@mat(THUMB_ROOT,rest.slerp(tq,.5));parent=out['thumb_base']
+        rest=eq(THUMB_REST);tq=rest if bind else rotation(cs['thumb_base'])
+        # Near a half turn from rest, the half-angle web flips to the other side of the thumb.
+        assert abs(rest.dot(tq))>.1,(label,side,scene.frame_current,'thumb base is half a turn from rest')
+        out['thumb_base']=inner@mat(THUMB_ROOT,tq);out['thumb_web']=inner@mat(THUMB_ROOT,rest.slerp(tq,.5));parent=out['thumb_base']
         for j in range(2):
             q=Quaternion() if bind else rotation(cs[f'thumb_{j}']);tr=(0,0,-THUMB_LENGTHS[0]) if j else (0,0,0)
             if j:out['thumb_1_flex']=parent@mat(tr,Quaternion().slerp(q,.5))

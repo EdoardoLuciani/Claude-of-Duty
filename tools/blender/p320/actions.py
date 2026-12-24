@@ -140,7 +140,7 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
         if empty_reload:
             key(round_live,0,scale=0);key(round_live,end-1,scale=0);key(round_live,end)
             # Old mag falls without the support hand; hand retrieves the fresh one.
-            sequence=[k for k in sequence if k[0] not in (19,28)]
+            sequence=[k for k in sequence if k[0] not in (14,19,28)]
             sequence += [(19,[-.090,-.16,.13],None,relaxed('left')),
                          (28,[-.090,-.27,.14],mq,relaxed('left')),
                          (120,ref['grips']['left']['pos'],None,ref['sides']['left']['release']),

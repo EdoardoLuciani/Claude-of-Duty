@@ -363,6 +363,9 @@ def main(weapon, output):
         draft_fixed = surface([o for o in meshes if o not in moving and not o.hide_render and shown(o)], inner)
         draft_accessories = {id: surface(objects, inner) for id, objects in attachments.items()}
     for id, candidate in candidates.items():
+        pose = candidate['pose']
+        bends = [*(angle for digit in pose['fingers'] for angle in digit), *pose['thumb']]
+        assert min(bends) > -.3, (id, 'joint bends backwards', min(bends))
         objects = grips[id]
         select_clip(parts, review, clips, 'Idle')
         if output:
