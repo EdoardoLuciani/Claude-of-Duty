@@ -42,6 +42,44 @@ export class Reloader {
     return true;
   }
 
+  /** Act on a beat only the reload clips have; `empty` for the reload from a dry gun. */
+  onBeat(name: string, empty: boolean): void {
+    const { weapons } = this;
+    switch (name) {
+      case 'start':
+        this.magazineOut = false;
+        this.emit('start');
+        break;
+      case 'magout':
+        this.magazineOut = true;
+        this.emit('magout');
+        break;
+      case 'magdrop':
+        if (weapons.state?.mag === 0) weapons.droppedMags.drop();
+        break;
+      case 'magin':
+        this.magazineOut = false;
+        this.emit('magin');
+        this.complete(empty);
+        break;
+      case 'shellin':
+        if (this.insertShell()) this.emit('shellin');
+        break;
+      case 'pump':
+        this.emit('boltopen');
+        break;
+      case 'charge':
+        this.emit('charge');
+        break;
+      case 'end':
+        this.emit('end');
+        if (this.tubeLoop) this.continueTube();
+        break;
+      default:
+        break;
+    }
+  }
+
   /** Feed the next round into an empty chamber. */
   chamber(onlyWhileCycling = false): void {
     const { weapons } = this;
@@ -74,7 +112,7 @@ export class Reloader {
     if (s.def.id === 'lmg') weapons._syncAmmoState(s);
   }
 
-  insertShell(): boolean {
+  private insertShell(): boolean {
     const { weapons } = this;
     const s = weapons.state;
     if (!s || (s.chambered && s.mag >= s.def.magSize)) return false;
@@ -89,7 +127,7 @@ export class Reloader {
     return true;
   }
 
-  continueTube(): void {
+  private continueTube(): void {
     const { weapons } = this;
     const s = weapons.state;
     if (!this.tubeLoop || !s || s.spares.length === 0 || s.mag >= s.def.magSize) {

@@ -23,7 +23,7 @@ export class StuckRecovery {
   count: number = 0;
   readonly origin: THREE.Vector3;
   readonly safePosition: THREE.Vector3;
-  safeNav: SurfaceNav | null = null;
+  private safeNav: SurfaceNav | null = null;
   safeSurface: number = 0;
   private safeVersion: number = -1;
   relocations: number = 0;
@@ -123,6 +123,37 @@ export class StuckRecovery {
     return true;
   }
 
+  /** The soldier physically got somewhere: past failures no longer count against it. */
+  clearFailures(): void {
+    this.count = this.agent.patrol.failStreak = 0;
+  }
+
+  /** Watch from the current position afresh, on whatever surface it now stands. */
+  restart(): void {
+    this.safeSurface = 0;
+    this.safeNav = null;
+    this.progressPos.copy(this.agent.position);
+    this.noProgressTime = this.noRouteTime = this.stuckTimer = this.stuckHits = 0;
+    this.clearFailures();
+    this.rememberSafePosition();
+  }
+
+  /** Report each step: a soldier walking into something repaths first, then recovers. */
+  noteStep(blocked: boolean, dt: number): void {
+    const { travel } = this.agent;
+    if (!blocked) {
+      this.stuckTimer = this.stuckHits = 0;
+      return;
+    }
+    this.stuckTimer += dt;
+    if (this.stuckTimer <= 1.1) return;
+    this.stuckTimer = 0;
+    travel.repathTimer = 0;
+    this.stuckHits++;
+    if (this.stuckHits >= 2) this.start();
+    else if (travel.hasMoveTarget && !this.active) travel.goTo(travel.moveTarget);
+  }
+
   start(): void {
     const { agent } = this;
     if (agent.climb.live) return;
@@ -137,12 +168,7 @@ export class StuckRecovery {
       // Stop retrying an unexecutable objective. The brain may choose another;
       // stranded actors keep the bounded watchdog, including visibility checks.
       this.outcome = 'failed';
-      agent.travel.pathOutcome = 'invalid';
-      agent.travel.pathReason = 'execution-blocked';
-      if (agent.travel.pathObjective === 'local') agent.travel.pathObjective = 'move';
-      agent.travel.hasMoveTarget = false;
-      agent.travel.pathLen = 0;
-      agent.patrol.noteRouteFailure();
+      agent.travel.failExecution();
       return;
     }
     const p = this.sidestep(_v);
@@ -172,7 +198,7 @@ export class StuckRecovery {
       !this.active &&
       agent.position.distanceToSquared(this.origin) >= INFANTRY.recoveryResetDistance ** 2
     )
-      this.count = agent.patrol.failStreak = 0;
+      this.clearFailures();
     if (!this.safeSurface || agent.position.distanceToSquared(this.progressPos) >= 0.25)
       this.rememberSafePosition();
     if (this.active) {

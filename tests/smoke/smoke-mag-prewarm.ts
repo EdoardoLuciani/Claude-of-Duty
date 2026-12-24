@@ -161,6 +161,30 @@ for (const fail of [false, true]) {
 }
 assert.equal(graphs, 2, 'one graph warm per boot');
 assert.equal(system.droppedMags.all[0].body, body);
+// A dropped magazine lies there for its lifetime, then the frame loop clears it away.
+const removed: unknown[] = [];
+system.physics = fixture<PhysicsSystem>({ removeRigidBody: (b): unknown => removed.push(b) });
+Object.assign(system.viewmodel, {
+  update(): void {},
+  active: null,
+  clipName: null,
+  anchor: new THREE.Group(),
+  sights: { applyScopeRecoil(): void {} },
+});
+system.player = fixture<WeaponSystem['player']>({ dead: true, applyFireVibe(): void {} });
+const [dropped] = system.droppedMags.all;
+dropped.group.visible = true;
+dropped.until = 22;
+for (const [elapsed, visible] of [
+  [22, true],
+  [22.1, false],
+] as const) {
+  system.ctx.time.elapsed = elapsed;
+  system.lateUpdate(1 / 60, system.ctx);
+  assert.equal(dropped.group.visible, visible, `magazine at ${elapsed} s`);
+}
+assert.deepEqual(removed, [body]);
+assert.equal(dropped.body, null);
 system.pickups.dispose();
 geometry.dispose();
 material.dispose();

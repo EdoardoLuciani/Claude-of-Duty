@@ -97,7 +97,7 @@ export class DroppedMagazines {
   }
 
   /** Hide the magazines whose time is up. */
-  private retire(now: number): void {
+  retire(now: number): void {
     for (const p of this.all) {
       if (p.group.visible && p.until && now > p.until) {
         p.group.visible = false;

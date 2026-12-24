@@ -64,8 +64,6 @@ export class HeldRadio {
   hold(): void {
     const { vm } = this;
     if (this.state === 1) return;
-    if (vm.heldGrenade.state === 1) vm.heldGrenade.end();
-    if (vm.heldBandage.state === 1) vm.heldBandage.end();
     this.state = 1;
     this.raise = 0;
     this.marking = false;
@@ -105,6 +103,12 @@ export class HeldRadio {
   async load(renderer: Parameters<typeof loadRadio>[0]): Promise<void> {
     this.asset = await loadRadio(renderer);
     this.group.add(this.asset.scene);
+  }
+
+  dispose(): void {
+    this.asset?.dispose();
+    this.asset = null;
+    this.group.removeFromParent();
   }
 
   /** Raise the radio, or ease it aside while marking; it only drifts with the hand. */

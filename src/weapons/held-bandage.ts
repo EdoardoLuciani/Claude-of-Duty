@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import { clamp01, lerp, smootherstep } from '../core/math.ts';
-import type { loadBandage } from './bandage-mesh.ts';
+import { loadBandage } from './bandage-mesh.ts';
 import {
   BANDAGE_CONTACT,
   BANDAGE_ELBOW_R,
@@ -51,11 +51,23 @@ export class HeldBandage {
 
   constructor(private readonly vm: Viewmodel) {}
 
+  async load(): Promise<void> {
+    const { vm } = this;
+    this.asset = await loadBandage();
+    vm.armR.hand.add(this.asset.roll);
+    vm.armL.forePivot.add(this.asset.wrap, this.asset.tail);
+  }
+
+  dispose(): void {
+    this.asset?.dispose();
+    this.asset?.roll.removeFromParent();
+    this.asset?.wrap.removeFromParent();
+    this.asset?.tail.removeFromParent();
+  }
+
   hold(): void {
     const { vm } = this;
     if (this.state === 1) return;
-    if (vm.heldGrenade.state) vm.heldGrenade.end();
-    if (vm.heldRadio.state === 1) vm.heldRadio.end();
     this.state = 1;
     this.progress = 0;
     if (this.asset) this.asset.roll.visible = true;

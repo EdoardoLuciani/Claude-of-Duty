@@ -126,8 +126,8 @@ export class Agent {
   declare fireZ: number;
   suppression: number = 0;
   /** Shots that already suppressed this actor: the 96 live projectile slots plus instantaneous AI rounds. */
-  suppressedShots: Float64Array = new Float64Array(128);
-  suppressedCursor: number = 0;
+  private suppressedShots: Float64Array = new Float64Array(128);
+  private suppressedCursor: number = 0;
   alertness: number = 0;
   private _impactCooldown: number = 0;
   aimTarget: THREE.Vector3 = new THREE.Vector3();
@@ -486,6 +486,15 @@ export class Agent {
     this.alertness = 1;
   }
 
+  /** Suppress once per shot, however many segments of its flight pass by. */
+  suppressByShot(shot: number | undefined, amount: number): void {
+    if (shot) {
+      if (this.suppressedShots.includes(shot)) return;
+      this.suppressedShots[this.suppressedCursor++ % this.suppressedShots.length] = shot;
+    }
+    this.suppress(amount);
+  }
+
   setState(s: AiState): void {
     if (this.climb.live) return;
     if (this.state === s) return;
@@ -666,9 +675,7 @@ export class Agent {
   }
 
   /**
-   * Take a hit. NOTE: named `applyDamage`, not `damage` — the weapon's damage
-   * value is a field on this object and a method of the same name would be
-   * shadowed by it.
+   * Take a hit.
    * @param amount  post-falloff damage
    * @param part    'head' | 'torso' | 'arm' | 'leg'
    * @param point   world impact point

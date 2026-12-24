@@ -5,9 +5,7 @@ import type { AiState } from './agent-state.ts';
 import type { Agent } from './agent.ts';
 import type { NavRoute } from './nav.ts';
 import { createPathCompletion } from './path-result.ts';
-import { TACTICS } from './tuning.ts';
 
-const SEARCH_TRAVEL_MAX = 90;
 const PATH_OBJECTIVE: Partial<Record<AiState, string>> = {
   [STATE.ALERT]: 'search',
   [STATE.PATROL]: 'patrol',
@@ -111,23 +109,16 @@ export class Travel {
       this.coverPathMax = Infinity;
     }
     if (n > 0 && Number.isFinite(coverPathMax)) {
-      let length = agent.position.distanceTo(this.path[0]);
-      for (let i = 1; i < n; i++) length += this.path[i - 1].distanceTo(this.path[i]);
-      if (length > coverPathMax) {
+      if (this.routeLength(n) > coverPathMax) {
         agent.combat.rejectCover('cover-route-cost');
         return false;
       }
     }
     if (n === 0) {
-      this.hasMoveTarget = false;
-      this.pathLen = 0;
-      agent.patrol.noteRouteFailure();
+      this.fail();
       return false;
     }
-    if (agent.reposition.active && !agent.reposition.admitted) {
-      agent.reposition.admitted = true;
-      agent.reposition.until = agent.combat.clock + TACTICS.firingStepTime;
-    }
+    if (agent.reposition.active && !agent.reposition.admitted) agent.reposition.admit();
     this.pathLen = n;
     this.pathIndex = 0;
     this.moveTarget.copy(this.path[n - 1]);
@@ -135,15 +126,29 @@ export class Travel {
     // Query success cannot erase execution failures without physical progress.
     if (!agent.recovery.count) agent.patrol.failStreak = 0;
     agent.patrol.wait = 0;
-    if (agent.state === STATE.ALERT && !agent.search.reached && !(agent.search.travelUntil > 0)) {
-      let distance = agent.position.distanceTo(this.path[0]);
-      for (let i = 1; i < n; i++) distance += this.path[i - 1].distanceTo(this.path[i]);
-      agent.search.travelUntil = Math.max(
-        agent.search.until,
-        agent.stateTime + Math.min(SEARCH_TRAVEL_MAX, (distance / 1.5) * 1.4 + 2)
-      );
-    }
+    agent.search.noteRoute();
     return true;
+  }
+
+  /** Metres from the soldier through the first `count` points of the route. */
+  routeLength(count = this.pathLen): number {
+    const { path } = this;
+    let length = this.agent.position.distanceTo(path[0]);
+    for (let i = 1; i < count; i++) length += path[i - 1].distanceTo(path[i]);
+    return length;
+  }
+
+  /** The route exists but the soldier cannot physically walk it. */
+  failExecution(): void {
+    this.pathOutcome = 'invalid';
+    this.pathReason = 'execution-blocked';
+    if (this.pathObjective === 'local') this.pathObjective = 'move';
+    this.fail();
+  }
+
+  private fail(): void {
+    this.stop();
+    this.agent.patrol.noteRouteFailure();
   }
 
   cancelProof(): void {

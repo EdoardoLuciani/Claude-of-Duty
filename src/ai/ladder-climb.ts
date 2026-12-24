@@ -233,17 +233,8 @@ export class LadderClimb {
     const { agent } = this;
     agent.travel.pathIndex = l.step.exitIndex + 1;
     this.release();
-    agent.recovery.safeSurface = 0;
-    agent.recovery.safeNav = null;
-    agent.recovery.progressPos.copy(agent.position);
-    agent.recovery.noProgressTime =
-      agent.recovery.noRouteTime =
-      agent.recovery.stuckTimer =
-      agent.recovery.stuckHits =
-        0;
-    agent.recovery.count = agent.patrol.failStreak = 0;
     agent.navStart.nav = agent.navGoal.nav = null;
-    agent.recovery.rememberSafePosition();
+    agent.recovery.restart();
     agent.travel.hasMoveTarget = agent.travel.pathIndex < agent.travel.pathLen;
     agent.travel.repathTimer = 0;
     if (l.deferred) agent.travel.goTo(agent.travel.pendingDest);

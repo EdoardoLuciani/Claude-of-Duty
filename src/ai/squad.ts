@@ -244,7 +244,7 @@ export class Squad {
         m.state === 'retreat' ||
         m.state === 'suppressed' ||
         m.recovery.active ||
-        m.vault.t >= 0 ||
+        m.vault.active ||
         m.combat.engaging ||
         m.health < 34 ||
         m.role === 'wrap'
@@ -384,8 +384,7 @@ export class Squad {
         if (m === this.wrapper) continue;
         m.role = 'hold';
         if (isBannedCover(m.cover, this.banned)) {
-          this.ai?.cover?.release(m.id);
-          m.cover = null;
+          m.releaseCover();
           m.travel.repathTimer = 0;
         }
       }

@@ -881,41 +881,13 @@ export class WeaponSystem {
 
   _onClipEvent(name: string, clipName: string): void {
     const isReload = clipName === 'reloadTac' || clipName === 'reloadEmpty';
+    if (isReload) this.reloader.onBeat(name, clipName === 'reloadEmpty');
     switch (name) {
-      case 'start':
-        if (isReload) {
-          this.reloader.magazineOut = false;
-          this.reloader.emit('start');
-        }
-        break;
-      case 'magout':
-        if (isReload) {
-          this.reloader.magazineOut = true;
-          this.reloader.emit('magout');
-        }
-        break;
-      case 'magdrop':
-        if (isReload && this.state?.mag === 0) this.droppedMags.drop();
-        break;
-      case 'magin':
-        if (isReload) {
-          this.reloader.magazineOut = false;
-          this.reloader.emit('magin');
-          this.reloader.complete(clipName === 'reloadEmpty');
-        }
-        break;
-      case 'shellin':
-        if (isReload) {
-          if (this.reloader.insertShell()) this.reloader.emit('shellin');
-        }
-        break;
       case 'pump':
+        if (isReload) break;
         // Each native rear/forward stop owns a separate recorded contact.
-        this.reloader.emit(isReload ? 'boltopen' : 'pump');
-        if (!isReload) this.shells.eject(0);
-        break;
-      case 'charge':
-        if (isReload) this.reloader.emit('charge');
+        this.reloader.emit('pump');
+        this.shells.eject(0);
         break;
       case 'boltrelease':
       case 'bolt:close':
@@ -935,10 +907,6 @@ export class WeaponSystem {
         if (this._hands.finishThrow()) this.ui.clearPrompt();
         break;
       case 'end':
-        if (isReload) {
-          this.reloader.emit('end');
-          if (this.reloader.tubeLoop) this.reloader.continueTube();
-        }
         if (clipName === 'holster' && this._switchTo) {
           this.activeId = this._switchTo;
           this._switchTo = null;
@@ -1150,6 +1118,7 @@ export class WeaponSystem {
         def.maxRange
       );
     }
+    this.droppedMags.retire(ctx.time.elapsed);
   }
 
   /**

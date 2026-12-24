@@ -172,9 +172,6 @@ export class HeldGrenade {
   hold(): void {
     const { vm } = this;
     if (this.state === 1) return;
-    // The radio and the grenade are exclusive holds — one ends the other.
-    if (vm.heldRadio.state === 1) vm.heldRadio.end();
-    if (vm.heldBandage.state === 1) vm.heldBandage.end();
     this.state = 1;
     this.throwT = 0;
     this.released = false;
@@ -253,7 +250,7 @@ export class HeldGrenade {
     return out;
   }
 
-  /** Lerp two grenade pose keys into the shared hand targets. */
+  /** Pose both hands between two grenade keys. */
   private applyPose(a: ViewPoseKey, b: ViewPoseKey, w: number): void {
     const { vm } = this;
     _handR.set(
@@ -313,7 +310,7 @@ export class HeldGrenade {
     }
   }
 
-  /** Sample the grenade hand pose into the shared hand targets. */
+  /** Pose both hands for the hold, the cook or the throw. */
   solveHands(): void {
     if (this.state === 2) {
       const t = smootherstep(0, 1, clamp01(this.throwT / this.duration));

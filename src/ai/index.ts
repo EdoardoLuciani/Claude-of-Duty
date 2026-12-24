@@ -303,12 +303,9 @@ export class AiSystem {
     on('bullet:segment', (e): void => {
       this._hearCrack(e);
       for (const a of this.agents) {
-        if (!a.alive || a === e.shooter || (e.shot && a.suppressedShots.includes(e.shot))) continue;
+        if (!a.alive || a === e.shooter) continue;
         const d = this._distanceToSegment(a.position, e.from, e.to, a.eyeHeight);
-        if (d < 2.6) {
-          if (e.shot) a.suppressedShots[a.suppressedCursor++ % a.suppressedShots.length] = e.shot;
-          a.suppress(0.45 * (1 - d / 2.6) + 0.12);
-        }
+        if (d < 2.6) a.suppressByShot(e.shot, 0.45 * (1 - d / 2.6) + 0.12);
       }
     });
 

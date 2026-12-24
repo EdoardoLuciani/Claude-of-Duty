@@ -592,10 +592,8 @@ export class Arm {
   }
 }
 
-const _handX = new THREE.Vector3();
-const _handY = new THREE.Vector3();
-const _handZ = new THREE.Vector3();
-const _handBasis = new THREE.Matrix4();
+const _finger = new THREE.Vector3();
+const _back = new THREE.Vector3();
 
 /** Right-handed hand basis from a finger direction and a back-of-hand direction. */
 export function handBasis(
@@ -603,12 +601,5 @@ export function handBasis(
   finger: ArrayLike<number>,
   back: ArrayLike<number>
 ): THREE.Quaternion {
-  _handZ.set(-finger[0], -finger[1], -finger[2]).normalize(); // hand +Z
-  _handY.set(back[0], back[1], back[2]);
-  _handY.addScaledVector(_handZ, -_handY.dot(_handZ));
-  if (_handY.lengthSq() < 1e-8) _handY.set(0, 1, 0).addScaledVector(_handZ, -_handZ.y);
-  _handY.normalize(); // hand +Y
-  _handX.crossVectors(_handY, _handZ).normalize(); // hand +X
-  _handBasis.makeBasis(_handX, _handY, _handZ);
-  return out.setFromRotationMatrix(_handBasis);
+  return aimBone(out, _finger.fromArray(finger), _back.fromArray(back));
 }

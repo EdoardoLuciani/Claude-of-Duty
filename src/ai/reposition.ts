@@ -76,8 +76,9 @@ export class Reposition {
       (agent.travel.goTo(agent.positions.candidates[0]) || agent.travel.pathPending)
     ) {
       this.active = true;
-      this.admitted = !agent.travel.pathPending;
-      this.until = this.admitted ? agent.combat.clock + TACTICS.firingStepTime : Infinity;
+      this.admitted = false;
+      this.until = Infinity;
+      if (!agent.travel.pathPending) this.admit();
     } else if (investigate) {
       // No local firing step: let the normal navigator investigate the stored
       // contact. This works around any obstruction, not a particular terrain.
@@ -86,6 +87,12 @@ export class Reposition {
     } else {
       agent.travel.repathTimer = agent.combat.coverHold = 0; // normal cover selection gets the next attempt
     }
+  }
+
+  /** The route is known: the step now has a limited time to finish. */
+  admit(): void {
+    this.admitted = true;
+    this.until = this.agent.combat.clock + TACTICS.firingStepTime;
   }
 
   update(): boolean {

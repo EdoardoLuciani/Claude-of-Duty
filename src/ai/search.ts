@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import { STATE } from './agent-state.ts';
 import type { Agent } from './agent.ts';
 import { NAV_CANCELLED, NAV_PENDING } from './attachment-queries.ts';
 import { INFANTRY } from './capabilities.ts';
@@ -9,6 +10,7 @@ import { LONG_RANGE } from './intent.ts';
 export const EVIDENCE_TTL = 10;
 export const SEARCH_RADIUS = 7;
 export const SEARCH_DURATION = 8;
+const SEARCH_TRAVEL_MAX = 90;
 const SEARCH_DWELL = 1.1;
 const SEARCH_ARRIVE = 0.5;
 const SEARCH_OUTCOME = Object.freeze({
@@ -69,6 +71,16 @@ export class Search {
     this.outcome = SEARCH_OUTCOME.ACTIVE;
     this.until = agent.stateTime + SEARCH_DURATION;
     this.rebuild();
+  }
+
+  /** Allow time to walk the first route of a search. */
+  noteRoute(): void {
+    const { agent } = this;
+    if (agent.state !== STATE.ALERT || this.reached || this.travelUntil > 0) return;
+    this.travelUntil = Math.max(
+      this.until,
+      agent.stateTime + Math.min(SEARCH_TRAVEL_MAX, (agent.travel.routeLength() / 1.5) * 1.4 + 2)
+    );
   }
 
   rebuild(): void {

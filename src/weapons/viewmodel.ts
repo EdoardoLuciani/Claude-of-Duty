@@ -18,7 +18,6 @@ import {
 } from './attachments.ts';
 import { createWeaponAnimation } from './authored-animation.ts';
 import { requiredNode } from './authored-model.ts';
-import { loadBandage } from './bandage-mesh.ts';
 import { BANDAGE_POSES } from './bandage-path.ts';
 import type { Clip } from './clips.ts';
 import { createForegripMotion } from './foregrip-motion.ts';
@@ -45,11 +44,8 @@ import { ViewRecoil } from './view-recoil.ts';
 
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
-const _v3 = new THREE.Vector3();
 const _q = new THREE.Quaternion();
-const _q2 = new THREE.Quaternion();
 const _e = new THREE.Euler(0, 0, 0, 'XYZ');
-const _m = new THREE.Matrix4();
 /** Weapon root under the rig. A hidden inactive weapon skips the forced per-frame
  * matrix walks; the active one stays current while hidden (scoped ADS). */
 class WeaponGroup extends THREE.Object3D {
@@ -326,15 +322,12 @@ export class Viewmodel {
 
   /** Load shared skins before adding weapons and their calibrated hand poses. */
   async loadArms(renderer: Parameters<typeof loadArmAsset>[0]): Promise<void> {
-    const [arms, bandage] = await Promise.all([loadArmAsset(renderer), loadBandage()]);
+    const [arms] = await Promise.all([loadArmAsset(renderer), this.heldBandage.load()]);
     this.armAsset = arms;
     this.armR.attachAsset(this.armAsset);
     this.armL.attachAsset(this.armAsset);
     Object.assign(this.armR.poses, BANDAGE_POSES);
     Object.assign(this.armL.poses, BANDAGE_POSES);
-    this.heldBandage.asset = bandage;
-    this.armR.hand.add(this.heldBandage.asset.roll);
-    this.armL.forePivot.add(this.heldBandage.asset.wrap, this.heldBandage.asset.tail);
   }
 
   update(dt: number, s: ViewState): void {
@@ -617,14 +610,9 @@ export class Viewmodel {
     this.armAsset?.dispose();
     // Detach the held visual before weapons release the shared asset.
     this.heldGrenade.group.clear();
-    this.heldRadio.asset?.dispose();
-    this.heldRadio.asset = null;
-    this.heldBandage.asset?.dispose();
-    this.heldBandage.asset?.roll.removeFromParent();
-    this.heldBandage.asset?.wrap.removeFromParent();
-    this.heldBandage.asset?.tail.removeFromParent();
-    this.sights?.dispose();
-    this.heldRadio?.group.removeFromParent();
+    this.heldRadio.dispose();
+    this.heldBandage.dispose();
+    this.sights.dispose();
     this.anchor.removeFromParent();
   }
   /* oxlint-enable typescript/no-unnecessary-condition */

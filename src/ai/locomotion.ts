@@ -94,7 +94,7 @@ export class Locomotion {
         if (agent.travel.pathIndex >= agent.travel.pathLen) {
           agent.travel.hasMoveTarget = false;
           if (!agent.recovery.active && agent.travel.pathObjective !== 'local')
-            agent.recovery.count = agent.patrol.failStreak = 0;
+            agent.recovery.clearFailures();
         }
       } else if (d > 1e-6) {
         to.multiplyScalar(1 / d);
@@ -186,22 +186,7 @@ export class Locomotion {
       if (c.lastMoveBlocked && agent.speed > 1.5 && agent.vault.cooldown <= 0 && agent.grounded) {
         agent.vault.tryStart();
       }
-      if (c.lastMoveBlocked && agent.speed > 0.5) {
-        agent.recovery.stuckTimer += dt;
-        if (agent.recovery.stuckTimer > 1.1) {
-          agent.recovery.stuckTimer = 0;
-          agent.travel.repathTimer = 0;
-          agent.recovery.stuckHits++;
-          if (agent.recovery.stuckHits >= 2) {
-            agent.recovery.start();
-          } else if (agent.travel.hasMoveTarget && !agent.recovery.active) {
-            agent.travel.goTo(agent.travel.moveTarget);
-          }
-        }
-      } else {
-        agent.recovery.stuckTimer = 0;
-        agent.recovery.stuckHits = 0;
-      }
+      agent.recovery.noteStep(c.lastMoveBlocked && agent.speed > 0.5, dt);
     } else {
       agent.position.x += this.steer.x * travel;
       agent.position.z += this.steer.z * travel;
