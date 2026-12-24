@@ -16,6 +16,10 @@ import { fixture } from '../lib/fixture.ts';
 import { addTriangles, FLOOR } from '../lib/static-world.ts';
 
 const turn = (): Promise<void> => new Promise((resolve): NodeJS.Timeout => setTimeout(resolve, 0));
+/** Copying the world yields whenever the machine stalls, so a start takes any number of turns. */
+const until = async (ready: () => boolean): Promise<void> => {
+  while (!ready()) await turn();
+};
 function makeWorld(): StaticWorld {
   const world = new StaticWorld();
   addTriangles(world, FLOOR, 'concrete');
@@ -87,7 +91,7 @@ try {
       if (['factory', 'init'].includes(mode))
         await assert.rejects(started, /factory failure|send init/);
       else if (['timeout', 'early-result'].includes(mode)) {
-        await turn();
+        await until((): boolean => deadlines.size > 0);
         if (mode === 'timeout') [...deadlines.values()][0]();
         else {
           assert(worker);
@@ -130,10 +134,10 @@ try {
     },
   });
   const first = s.start();
-  await turn();
+  await until((): boolean => workers.length === 1);
   const lateFirst = workers[0].onmessage;
   const second = s.start();
-  await turn();
+  await until((): boolean => workers.length === 2);
   await first;
   assert(lateFirst);
   lateFirst.call(workers[0], new MessageEvent('message', { data: { type: 'ready' } }));
@@ -142,7 +146,7 @@ try {
   await second;
   assert(s.ready);
   const third = s.start();
-  await turn();
+  await until((): boolean => workers.length === 3);
   const lateThird = workers[2].onmessage;
   s.dispose();
   await third;
