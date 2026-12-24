@@ -554,8 +554,8 @@ export class Agent {
       const dot = (fx * to.x + fz * to.z) / Math.max(dist, 0.001);
       if (dist >= this.viewRange || (dot <= cone && dist >= COMBAT.closeAcquire)) continue;
       visible =
-        this.phys.lineOfSight(eye, player, this.phys.MASK.SIGHT) &&
-        (dist < COMBAT.closeAcquire || !this.ai.dustBlocks(eye, player));
+        !this.ai.dustBlocks(eye, player) &&
+        this.phys.lineOfSight(eye, player, this.phys.MASK.SIGHT);
       if (visible) {
         this.targetSample = sample;
         break;

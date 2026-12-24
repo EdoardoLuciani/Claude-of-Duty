@@ -127,23 +127,22 @@ def make_material():
 
     # Aft face: bare edge, bolt circle, sooted nozzle (radius in metres).
     aft = np.hypot(xx-BASE[0], yy-BASE[1])/PX
-    region = (xx > 410) & (xx < 535) & (yy > 362)
-    paint(region*np.clip((.040-aft)/.012, 0, 1), (.010, .009, .008), .92)
+    aft_face = (xx > 410) & (xx < 535) & (yy > 362)
+    paint(aft_face*np.clip((.040-aft)/.012, 0, 1), (.010, .009, .008), .92)
     for i in range(8):
         angle = (i+.5)*np.pi/4
         bolt(BASE[0]+.064*PX*np.cos(angle), BASE[1]+.064*PX*np.sin(angle))
 
     # Dome: dark glass over an amber detector ring and the gimballed mirror.
     window = np.hypot(xx-DOME[0], yy-DOME[1])/60
-    region = (xx > 570) & (xx < 712) & (yy > 362)
-    paint(region.astype(float), (.012, .011, .010), .05)
-    paint(region*np.clip(1-abs(window-.62)/.16, 0, 1)*.5, (.110, .040, .009), .05)
-    paint(region*np.clip((.36-window)*12, 0, 1), (.030, .030, .032), .05)
-    paint(region*np.clip((.20-window)*12, 0, 1), BLACK_RUBBER, .05)
-    paint(region*np.clip(1-abs(window-.28)/.03, 0, 1), (.200, .190, .170), .05)
+    glass = (xx > 570) & (xx < 712) & (yy > 362)
+    paint(glass.astype(float), (.012, .011, .010), .05)
+    paint(glass*np.clip(1-abs(window-.62)/.16, 0, 1)*.5, (.110, .040, .009), .05)
+    paint(glass*np.clip((.36-window)*12, 0, 1), (.030, .030, .032), .05)
+    paint(glass*np.clip((.20-window)*12, 0, 1), BLACK_RUBBER, .05)
+    paint(glass*np.clip(1-abs(window-.28)/.03, 0, 1), (.200, .190, .170), .05)
 
     # Handling wear: broad soot and dust, fine grain and short lengthwise scuffs.
-    glass = region
     broad, grain = smooth_noise(rng, 90, 50), smooth_noise(rng, 1.5, 1.5)
     scuff = np.clip(smooth_noise(rng, 34, 1.2)-2.3, 0, 1)*~glass
     shade = 1 + (.10*broad + .06*grain)*~glass

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
+import { DEG } from '../core/math.ts';
 import { MASK } from '../physics/surfaces.ts';
 
 /**
@@ -23,12 +24,9 @@ const STRIKE = {
   damage: 500, // kills an unarmoured target within about 11 m in the open
   clearance: 80, // m of open air the approach needs above the mark
 };
-const { degToRad } = THREE.MathUtils;
 /** Approach candidates, best first: shallow and over the caller's shoulder, then steeper. */
-const ELEVATIONS = [45, 60, 75].map(degToRad);
-const TURNS = [0, 30, -30, 60, -60, 100, -100, 140, -140, 180].map(degToRad);
-/** Nose to nozzle, along the approach line. */
-const LENGTH = 1.63;
+const ELEVATIONS = [45, 60, 75].map((a): number => a * DEG);
+const TURNS = [0, 30, -30, 60, -60, 100, -100, 140, -140, 180].map((a): number => a * DEG);
 
 type RadioContext = Pick<EngineContext, 'scene' | 'get' | 'peek' | 'events'>;
 
@@ -39,6 +37,8 @@ export class RadioSystem {
   /** One retained missile: only one flies at a time. */
   readonly missile: THREE.Group = new THREE.Group();
   declare _physics: EngineSystems['physics'];
+  /** Nose to nozzle, m. */
+  _length = 0;
   /** Seconds to impact; 0 while idle. */
   _remaining = 0;
   readonly _target: THREE.Vector3 = new THREE.Vector3();
@@ -51,7 +51,9 @@ export class RadioSystem {
   async init(ctx: RadioContext): Promise<void> {
     this.ctx = ctx;
     this._physics = ctx.get('physics');
-    this.missile.add(ctx.get('weapons').createMissile());
+    const mesh = ctx.get('weapons').createMissile();
+    this._length = -new THREE.Box3().setFromObject(mesh).min.z;
+    this.missile.add(mesh);
     this.missile.visible = false;
     ctx.scene.add(this.missile);
     this._off.push(ctx.events.on('game:restart', (): void => this.clearStrike()));
@@ -113,7 +115,7 @@ export class RadioSystem {
       this._voice = this.ctx.peek('audio')?.startMissile(position) ?? null;
     this._voice?.move(position, dt <= 0);
     if (step > 0) {
-      this._nozzle.copy(position).addScaledVector(this._approach, LENGTH);
+      this._nozzle.copy(position).addScaledVector(this._approach, this._length);
       this.ctx.peek('fx')?.missileExhaust(this._nozzle, this._approach, STRIKE.speed, step);
     }
   }

@@ -225,7 +225,7 @@ export class CameraRig {
       const side = hashNoise(this.shakeTime, 71) < 0 ? -1 : 1;
       this.addKick(X.jolt * strength, 0, X.jolt * 0.6 * strength * side, X.punch * strength);
     }
-    this.blast = this.blast > 0.002 ? this.blast * Math.exp(-dt / X.tau) : 0;
+    this.blast = this.blast > 0.002 ? approach(this.blast, 0, X.tau, dt) : 0;
 
     // ---- trauma shake ----------------------------------------------------
     const S = C.shake;

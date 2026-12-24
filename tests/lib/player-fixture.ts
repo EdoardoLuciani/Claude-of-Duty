@@ -48,7 +48,6 @@ export function presentationViewmodel(ctx: EngineContext, calls: string[] = []):
     calls.push('end');
   };
   vm.holdRadio = (): void => {
-    vm.radioMarking = false;
     calls.push('holdRadio');
   };
   vm.endRadio = (): void => {

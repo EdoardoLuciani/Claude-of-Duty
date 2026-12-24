@@ -391,7 +391,7 @@ export class Viewmodel {
   _radioState: number = 0; // 0 = stowed, 1 = held
   _radioRaise: number = 0;
   /** The radio's laser is out, and the eased move to that hold. */
-  radioMarking = false;
+  private _radioMarking = false;
   _radioMark = 0;
   /** Laser aperture at the foot of the antenna; turned to the view axis every frame. */
   readonly designator: THREE.Object3D = new THREE.Object3D();
@@ -832,7 +832,7 @@ export class Viewmodel {
     if (this._bandageState === 1) this.endBandage();
     this._radioState = 1;
     this._radioRaise = 0;
-    this.radioMarking = false;
+    this._radioMarking = false;
     this._radioMark = 0;
     this.radio.visible = true;
     const w = this.active;
@@ -873,8 +873,9 @@ export class Viewmodel {
     if (w) w.group.visible = true;
   }
 
-  setRadioScreen(count: number, cursor: number): void {
-    this.radioAsset?.setScreen(count, cursor, this.radioMarking);
+  setRadioScreen(count: number, cursor: number, marking: boolean): void {
+    this._radioMarking = marking;
+    this.radioAsset?.setScreen(count, cursor, marking);
   }
 
   /**
@@ -1404,7 +1405,7 @@ export class Viewmodel {
       this._radioRaise = clamp01(this._radioRaise + dt / RADIO_HOLD.raiseTime);
       const drop = RADIO_HOLD.drop * (1 - smootherstep(0, 1, this._radioRaise));
       this._radioMark = clamp01(
-        this._radioMark + ((this.radioMarking ? 1 : -1) * dt) / RADIO_HOLD.markTime
+        this._radioMark + ((this._radioMarking ? 1 : -1) * dt) / RADIO_HOLD.markTime
       );
       const mark = smootherstep(0, 1, this._radioMark);
       this.rig.position.set(

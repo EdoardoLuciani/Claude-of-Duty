@@ -13,6 +13,7 @@ import { isPlayerActor } from '../core/guards.ts';
 import { SPEED_OF_SOUND } from '../core/math.ts';
 import type { SoldierRecord } from '../core/model-metadata.ts';
 import type { Rng } from '../core/rng.ts';
+import { STRIKE_DUST } from '../core/strike-dust.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 import type { SkySystem } from '../sky/index.ts';
 import { isAliveTeammate } from './actor.ts';
@@ -28,7 +29,7 @@ import { RIG } from './rig.ts';
 import { prepareSoldierSurfaces, resolveVariantName, VARIANTS } from './soldier.ts';
 import { Squad } from './squad.ts';
 import { SoldierMaterialsNode } from './textures-tsl.ts';
-import { COMBAT, GRENADE, OPENING_WAVE_DELAY, STRIKE_DUST, SURVIVAL_WAVES } from './tuning.ts';
+import { COMBAT, GRENADE, OPENING_WAVE_DELAY, SURVIVAL_WAVES } from './tuning.ts';
 
 export type AiVariant = Pick<SoldierRecord, 'geometry' | 'weapon' | 'variant'> & {
   material: THREE.Material;
@@ -199,7 +200,7 @@ export class AiSystem {
   };
   _grenades: LiveGrenade[] = [];
   /** Strike dust clouds that still block sight. */
-  _dust: { center: THREE.Vector3; until: number }[] = [];
+  _dust: { center: THREE.Vector3; radius: number; until: number }[] = [];
   readonly _sight: THREE.Line3 = new THREE.Line3();
   readonly _dustPoint: THREE.Vector3 = new THREE.Vector3();
   _grenadeArc: GrenadeArc = { dx: 0, dz: 0, dist: 0, vy: 0, vh: 0, tAir: 0, y: 0, valid: false };
@@ -365,7 +366,8 @@ export class AiSystem {
         const now = ctx.time.elapsed;
         this._dust = this._dust.filter((d): boolean => d.until > now);
         this._dust.push({
-          center: new THREE.Vector3(x, y + STRIKE_DUST.height, z),
+          center: new THREE.Vector3(x, y + radius * STRIKE_DUST.height, z),
+          radius: radius * STRIKE_DUST.radius,
           until: now + STRIKE_DUST.seconds,
         });
       }
@@ -529,16 +531,17 @@ export class AiSystem {
     return this.ctx.peek('world')?.groundHeight(x, z) ?? 0;
   }
 
-  /** Whether strike dust hangs between two points; soldiers and HUD contacts share it. */
+  /** Whether strike dust hides two points from each other, unless they are face to face. Cheaper
+   * than a ray, so sight checks ask it first. */
   dustBlocks(from: THREE.Vector3, to: THREE.Vector3): boolean {
-    if (!this._dust.length) return false;
+    if (!this._dust.length || from.distanceToSquared(to) < COMBAT.closeAcquire ** 2) return false;
     const now = this.ctx.time.elapsed;
     this._sight.set(from, to);
-    for (const { center, until } of this._dust)
+    for (const { center, radius, until } of this._dust)
       if (
         now < until &&
         this._sight.closestPointToPoint(center, true, this._dustPoint).distanceToSquared(center) <
-          STRIKE_DUST.radius ** 2
+          radius ** 2
       )
         return true;
     return false;
@@ -783,9 +786,12 @@ export class AiSystem {
         chest.set(a.position.x, a.position.y + 1.25 * a.scale - crouchDrop, a.position.z);
         head.set(a.position.x, a.position.y + 1.62 * a.scale - crouchDrop, a.position.z);
         const visible =
-          ((this._frustum.containsPoint(chest) && phys.lineOfSight(cam, chest)) ||
-            (this._frustum.containsPoint(head) && phys.lineOfSight(cam, head))) &&
-          !this.dustBlocks(cam, head);
+          (this._frustum.containsPoint(chest) &&
+            !this.dustBlocks(cam, chest) &&
+            phys.lineOfSight(cam, chest)) ||
+          (this._frustum.containsPoint(head) &&
+            !this.dustBlocks(cam, head) &&
+            phys.lineOfSight(cam, head));
         if (visible) {
           if (now - a.lastSeen >= LOS_GRACE) {
             a.lastSeenX = a.position.x;

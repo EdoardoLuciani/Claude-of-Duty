@@ -1,5 +1,5 @@
 import type { Rng } from '../core/rng.ts';
-import { biquad, gain, type NoiseBank } from './dsp.ts';
+import { biquad, gain, type NoiseBank, series } from './dsp.ts';
 import type { SpatialField } from './spatial.ts';
 
 export const MISSILE_MIX = {
@@ -47,8 +47,7 @@ export class MissileVoice {
     const source = bank.source('pink', rng, 1, true);
     this.source = source;
     this.tone = biquad(actx, 'lowpass', MISSILE_MIX.cutoff, 0.5);
-    source.connect(this.tone);
-    this.tone.connect(this.node);
+    series(source, this.tone, this.node);
     field.hold(emitter, this.node, Infinity);
     this.source.onended = (): void => this._finish();
     this.node.gain.setValueAtTime(0, when);

@@ -153,10 +153,7 @@ function makeHarness(): WeaponHarness {
       clips.push(`throw:${type}`);
     },
     endGrenade(): void {},
-    radioMarking: false,
-    holdRadio(): void {
-      wp.viewmodel.radioMarking = false;
-    },
+    holdRadio(): void {},
     endRadio(): void {},
     setRadioScreen(): void {},
     holdBandage(): void {},

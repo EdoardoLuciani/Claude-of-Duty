@@ -11,8 +11,9 @@ import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
 import { CoverMap, SurfaceNav } from '../../src/ai/nav.ts';
 import type { NavRoute } from '../../src/ai/nav.ts';
 import { Squad } from '../../src/ai/squad.ts';
-import { acquireSeconds, STRIKE_DUST, TACTICS } from '../../src/ai/tuning.ts';
+import { acquireSeconds, TACTICS } from '../../src/ai/tuning.ts';
 import { EventBus } from '../../src/core/registry.ts';
+import { STRIKE_DUST } from '../../src/core/strike-dust.ts';
 import type { PhysicsSystem } from '../../src/physics/index.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
 import { BASE_ATTACHMENTS, buildDef } from '../../src/weapons/attachment-rules.ts';
@@ -127,7 +128,7 @@ for (const height of [1.78, 1.12, 0.7]) {
   f.ai.ctx.events.emit('explosion', {
     kind: 'bomb',
     position: v(0, 0, 5),
-    radius: 0,
+    radius: 20,
     damage: 0,
   });
   f.a._sense(0.01);

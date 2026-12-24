@@ -91,13 +91,6 @@ export const GRENADE = Object.freeze({
 });
 
 // Tactical policy, separate from the locked weapon/acquisition baseline.
-/** Dust from heavy ordnance that nobody sees through; matches the cloud in fx/strike.ts. */
-export const STRIKE_DUST = {
-  radius: 8, // m
-  height: 2.5, // m of its centre above the impact
-  seconds: 6,
-} as const;
-
 export const TACTICS = {
   visualMemory: 3,
   gunfireLock: 1.5,

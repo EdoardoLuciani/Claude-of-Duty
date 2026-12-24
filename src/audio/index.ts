@@ -1140,7 +1140,7 @@ export class AudioSystem {
     mixer.duck(0.85, 0.35, 'explosions');
     // Let the pressure crack arrive before hearing damage muffles the world.
     // Starting both together buried the explosion while the tinnitus bypassed it.
-    const near = clamp(1 - dist / (p.kind === 'bomb' ? 28 : 22), 0, 1);
+    const near = clamp(1 - dist / EXPLOSION_MIX.concussion[p.kind ?? 'grenade'], 0, 1);
     if (near > 0.1) {
       mixer.concuss(Math.pow(near, 1.4), dist / SPEED_OF_SOUND + 0.2, 0.045);
     }

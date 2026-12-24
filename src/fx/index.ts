@@ -25,6 +25,7 @@ import {
   SP,
 } from './particles.ts';
 import { type ShellOptions, ShellSystem } from './shells.ts';
+import { strikeDebris } from './strike.ts';
 import { spawnTracer } from './tracers.ts';
 import { cone, V } from './util.ts';
 
@@ -474,6 +475,7 @@ export class FxSystem {
   explosion(e: FxEventMap['explosion']): void {
     this.now = this.ctx.time.elapsed;
     explode(this, e);
+    if (e.kind === 'bomb') strikeDebris(this, e.position, e.radius);
   }
 
   /** One frame of a missile's motor, `dt` seconds after the last. */

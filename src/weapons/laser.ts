@@ -52,42 +52,14 @@ export class WeaponLaser {
       new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1], 2)
     );
     // Green 520 nm TOR Mini: a faint scattering ribbon and a bright surface spot.
-    this.geometry.setAttribute(
-      'color',
-      new THREE.Float32BufferAttribute(
-        [
-          0.01,
-          0.4,
-          0.003,
-          0.01,
-          0.4,
-          0.003,
-          0.01,
-          0.4,
-          0.003,
-          0.01,
-          0.4,
-          0.003,
-          0.6,
-          SPOT_PEAK,
-          0.15,
-          0.6,
-          SPOT_PEAK,
-          0.15,
-          0.6,
-          SPOT_PEAK,
-          0.15,
-          0.6,
-          SPOT_PEAK,
-          0.15,
-        ],
-        3
-      )
-    );
+    const beam = [0.01, 0.4, 0.003];
+    const glow = [0.6, SPOT_PEAK, 0.15];
+    const colors = [beam, beam, beam, beam, glow, glow, glow, glow].flat();
+    this.geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     this.geometry.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
     // The designator dims for a dark-adapted view, but never below the weapon module.
     const spot = (SPOT_PEAK * MODULE_LUMINANCE) / SCENE_LUX;
-    const power = max(1, this.power.mul(autoDimmer(spot * DESIGNATOR.power)));
+    const power = max(1, this.power.mul(autoDimmer(this.power.mul(spot))));
     this.material.colorNode = attribute('color', 'vec3')
       .mul(MODULE_LUMINANCE / SCENE_LUX)
       .mul(power);

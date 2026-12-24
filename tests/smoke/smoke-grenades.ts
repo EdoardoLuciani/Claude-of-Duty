@@ -631,7 +631,7 @@ const radioPhysics = new PhysicsSystem();
 radioPhysics.raycastAny = fixture<PhysicsSystem['raycastAny']>(
   (_mark: THREE.Vector3, up: THREE.Vector3): boolean => blocked(up)
 );
-const missileMesh = new THREE.Mesh();
+const missileMesh = new THREE.Mesh(new THREE.BoxGeometry());
 wp.createMissile = (): THREE.Mesh => missileMesh;
 const radioCtx = createTestContext({ providers: { weapons: wp, physics: radioPhysics, player } });
 radioCtx.events.on('explosion', (payload): number => blasts.push(payload));

@@ -5,13 +5,12 @@ import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
 import {
-  ADDITIVE_LUMINANCE_UNIT,
+  additiveIntensity,
   resetSpawn,
   setSpawnColorRamp,
   setSpawnPosition,
   setSpawnVelocity,
 } from './particles.ts';
-import { strikeDebris } from './strike.ts';
 import { cone, discOn, V, V2 } from './util.ts';
 
 type ExplosionOptions = {
@@ -31,9 +30,6 @@ type ExplosionFx = Pick<
   | 'addSmokeColumn'
   | 'lights'
   | 'scorch'
-  | 'physics'
-  | '_tmpA'
-  | '_tmpB'
 >;
 
 /** Fireball, cd/m²: bright enough to read against sunlit walls. */
@@ -69,11 +65,8 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): boolean {
   // The additive recipe is authored for the dark; daylight needs the fire's real luminance.
   const fire = Math.max(
     1,
-    Math.min(
-      FIREBALL_LUMINANCE,
-      (FIREBALL_DISPLAY_LIMIT * SCENE_LUX) / (fx.render?.cameraGain ?? 1)
-    ) /
-      (FIREBALL_PEAK * ADDITIVE_LUMINANCE_UNIT)
+    additiveIntensity(FIREBALL_LUMINANCE, FIREBALL_DISPLAY_LIMIT, fx.render?.cameraGain) /
+      FIREBALL_PEAK
   );
 
   // ---- core flash ---------------------------------------------------------
@@ -266,6 +259,5 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): boolean {
   const flashCd = (100_000 * R) / 4;
   fx.lights.flash(px, py + R * 0.15, pz, 1, 0.72, 0.4, flashCd / SCENE_LUX, 0.45, 8, R * 8, 4);
   fx.scorch(px, py, pz, R);
-  if (heavy) strikeDebris(fx, p, R);
   return true;
 }

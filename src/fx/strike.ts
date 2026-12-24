@@ -1,6 +1,7 @@
 import type { Vector3Like } from 'three';
 
 import { TAU } from '../core/math.ts';
+import { STRIKE_DUST } from '../core/strike-dust.ts';
 import { P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
 import {
@@ -10,7 +11,7 @@ import {
   setSpawnVelocity,
   SP,
 } from './particles.ts';
-import { cone, V } from './util.ts';
+import { cone, discOn, V } from './util.ts';
 
 type StrikeFx = Pick<
   FxSystem,
@@ -26,8 +27,8 @@ function dustColor(shade: number): void {
 
 /**
  * What heavy ordnance throws out beyond the common explosion recipe: a dirt fountain, chunks,
- * a dust front that follows the street, dust that hangs and blocks sight (the AI's matching
- * cloud is `STRIKE_DUST`), and a tall smoke column over the crater.
+ * a dust front that follows the street, dust that hangs and blocks sight, and a tall smoke
+ * column over the crater.
  */
 export function strikeDebris(fx: StrikeFx, p: Vector3Like, R: number): void {
   const { rng, physics, _tmpA: from, _tmpB: dir } = fx;
@@ -117,15 +118,9 @@ export function strikeDebris(fx: StrikeFx, p: Vector3Like, R: number): void {
   // ---- hanging dust -------------------------------------------------------
   const nHang = Math.round(70 * q) + 16;
   for (let i = 0; i < nHang; i++) {
-    const a = rng.float() * TAU;
-    const r = R * 0.42 * Math.sqrt(rng.float());
+    discOn(V, rng, 0, 1, 0, R * STRIKE_DUST.radius);
     const s = resetSpawn();
-    setSpawnPosition(
-      s,
-      p.x + Math.cos(a) * r,
-      p.y + rng.range(0.5, R * 0.34),
-      p.z + Math.sin(a) * r
-    );
+    setSpawnPosition(s, p.x + V.x, p.y + rng.range(0.5, R * 2 * STRIKE_DUST.height), p.z + V.z);
     setSpawnVelocity(s, rng.signed() * 0.5, rng.range(0.1, 0.5), rng.signed() * 0.5);
     s.tile = i % 2 ? P.SMOKE_A : P.SMOKE_B;
     s.size0 = R * 0.26;

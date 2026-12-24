@@ -47,13 +47,12 @@ import {
 } from './defs.ts';
 import type { WeaponDef, WeaponId, WeaponMode } from './defs.ts';
 import { WeaponFlashlight } from './flashlight.ts';
-import { GRENADE_URL, type GrenadeAsset, loadGrenade } from './grenade-mesh.ts';
 import { HandEquipment } from './hand-equipment.ts';
 import { createWeaponInspection } from './inspection.ts';
 import { DESIGNATOR, WeaponLaser } from './laser.ts';
 import { loadWeapon, WEAPON_URLS } from './loaders.ts';
 import { ReticleMaterials } from './materials-tsl.ts';
-import { loadMissile, MISSILE_URL, type MissileAsset } from './missile-mesh.ts';
+import { GRENADE_URL, loadProp, MISSILE_URL, type PropAsset } from './prop-mesh.ts';
 import { RADIO_REQUESTS, RADIO_URL } from './radio-mesh.ts';
 import type { ViewState, WeaponEntry, WeaponModelRecord, WeaponState } from './runtime-types.ts';
 import { Viewmodel } from './viewmodel.ts';
@@ -176,7 +175,7 @@ export class WeaponSystem {
   set pickups(value: AmmoPickups | null) {
     this._pickups = value;
   }
-  private get grenadeAsset(): GrenadeAsset {
+  private get grenadeAsset(): PropAsset {
     if (!this._grenadeAsset) throw new Error('[weapons] M67 asset not ready');
     return this._grenadeAsset;
   }
@@ -291,8 +290,8 @@ export class WeaponSystem {
   _shellQueue: Array<{ t: number; weapon: WeaponId | null }> = [];
   _droppedMags: DroppedMagazine[] = [];
   _grenades: LiveGrenade[] = [];
-  private _grenadeAsset: GrenadeAsset | null = null;
-  private _missileAsset: MissileAsset | null = null;
+  private _grenadeAsset: PropAsset | null = null;
+  private _missileAsset: PropAsset | null = null;
   grenades: number = GRENADES_PER_LIFE;
   private readonly _hands = new HandEquipment();
   /** Highlighted LCD request row; 0 is the missile strike. */
@@ -301,6 +300,7 @@ export class WeaponSystem {
   /** Point just clear of the surface under the radio's laser spot, while it has one. */
   readonly _mark: THREE.Vector3 = new THREE.Vector3();
   _marked = false;
+  private _marking = false;
   _throwPos: THREE.Vector3 = new THREE.Vector3();
   _state: WeaponPoseState = {
     ads: false,
@@ -363,15 +363,18 @@ export class WeaponSystem {
     const attachments = loadAttachments(renderer).then((assets): void => {
       this._attachments = assets;
     });
-    const grenade = loadGrenade(renderer).then((asset): void => {
-      this._grenadeAsset = asset;
-      const held = asset.instantiate();
-      held.frustumCulled = false; // like the other first-person meshes
-      asset.pin.frustumCulled = false;
-      this.viewmodel.grenade.add(held);
-      this.viewmodel.seatGrenadePin(asset.pin);
-    });
-    const missile = loadMissile(renderer).then((asset): void => {
+    const grenade = loadProp(renderer, GRENADE_URL, 'MESH_grenade', 'MESH_pin').then(
+      (asset): void => {
+        this._grenadeAsset = asset;
+        const [pin] = asset.extras;
+        const held = asset.instantiate();
+        held.frustumCulled = false; // like the other first-person meshes
+        pin.frustumCulled = false;
+        this.viewmodel.grenade.add(held);
+        this.viewmodel.seatGrenadePin(pin);
+      }
+    );
+    const missile = loadProp(renderer, MISSILE_URL, 'MESH_missile').then((asset): void => {
       this._missileAsset = asset;
     });
     const radio = this.viewmodel.loadRadio(renderer);
@@ -504,7 +507,7 @@ export class WeaponSystem {
     const scene = new THREE.Group();
     if (id === 'grenade') {
       // A new mesh: cooking moves the held pin to the left hand.
-      const { geometry, material } = this.grenadeAsset.pin;
+      const { geometry, material } = this.grenadeAsset.extras[0];
       scene.add(this.createGrenade(), new THREE.Mesh(geometry, material));
     } else if (id === 'strike') {
       scene.add(this.createMissile());
@@ -1616,25 +1619,26 @@ export class WeaponSystem {
       if (input.actionPressed('radioSend')) this._sendRequest();
     }
     // The LCD redraws only when what it shows actually changes.
-    this._viewmodel?.setRadioScreen(this.strikes, this._radioCursor);
+    this._viewmodel?.setRadioScreen(this.strikes, this._radioCursor, this.markingTarget);
   }
 
   /** The radio is out with its laser on. */
   get markingTarget(): boolean {
-    return this.radioEquipped && this._viewmodel?.radioMarking === true;
+    return this.radioEquipped && this._marking;
   }
 
   _equipRadio(): boolean {
     if (!this._hands.hold('radio')) return false;
     this._hideModuleEffects();
     this._radioCursor = 0;
+    this._marking = false;
     if (this.reloading) this._viewmodel?.stopClip();
     this._viewmodel?.holdRadio();
     return true;
   }
 
   _setMarking(on: boolean): void {
-    this.viewmodel.radioMarking = on;
+    this._marking = on;
     this._marked = false;
     if (on)
       this.ui?.setPrompt({
