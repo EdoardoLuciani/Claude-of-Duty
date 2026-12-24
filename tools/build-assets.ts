@@ -167,12 +167,7 @@ function cookStep(id: ModelId, salt: string[]): AssetStep {
     id,
     inputs: tools,
     salt: [...salt, ...cookSalt(id), ...args],
-    // The editable .blend is used by authoring and attachment-fit checks.
-    outputs: [
-      `${directory}/${source}`,
-      output,
-      `${directory}/${source.replace(/\.glb$/, '.blend')}`,
-    ],
+    outputs: [`${directory}/${source}`, output],
     commands: [
       blender(tools[0].endsWith('.py') ? tools[0] : `${tools[0]}/build.py`, ...args),
       bun('build/models.ts', id),
