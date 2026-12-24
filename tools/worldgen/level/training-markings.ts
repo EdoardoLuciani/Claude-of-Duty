@@ -7,7 +7,7 @@ import { Accum, trs } from '../util.ts';
 
 export type TrainingPaint =
   'training_white' | 'training_ink' | 'training_yellow' | 'training_red' | 'training_letter';
-export const PAINT = { visualOnly: true };
+const PAINT = { visualOnly: true };
 const matrix = new THREE.Matrix4();
 
 export function paintPlane(

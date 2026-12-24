@@ -7,11 +7,11 @@ import { bindingLabel } from '../core/bindings.ts';
 import type { EngineContext } from '../core/context.ts';
 import { disposeMaterials } from '../core/dispose-materials.ts';
 import type { EngineEventMap } from '../core/events.ts';
+import { loadGLTF } from '../core/gltf-loader.ts';
 import type { Rng } from '../core/rng.ts';
 import { isMesh, isSingleMaterialMesh, isTexture } from '../core/three-guards.ts';
 import { autoDimmer } from '../render/pre-gain.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
-import { loadWeaponGLTF } from './asset-loader.ts';
 import { ammoPack } from './defs.ts';
 import type { WeaponSystem } from './index.ts';
 
@@ -85,7 +85,7 @@ export class AmmoPickups {
     owner: AmmoOwner,
     renderer: Pick<Renderer, 'hasFeature'>
   ): Promise<AmmoPickups> {
-    const { scene } = await loadWeaponGLTF(renderer, AMMO_PICKUP_URL);
+    const { scene } = await loadGLTF(renderer, AMMO_PICKUP_URL);
     const mesh = scene.children.at(0);
     mesh?.updateMatrix();
     if (

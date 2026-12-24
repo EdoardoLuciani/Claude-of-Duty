@@ -1,6 +1,6 @@
 import type { Renderer } from 'three/webgpu';
 
-import { loadWeaponGLTF } from './asset-loader.ts';
+import { loadGLTF } from '../core/gltf-loader.ts';
 import { requiredNode } from './authored-model.ts';
 import { type AuthoredWeaponSpec, makeAuthoredWeapon } from './authored-weapon.ts';
 import { AX338 } from './ax338.ts';
@@ -33,7 +33,7 @@ export async function loadWeapon(
 ): Promise<WeaponModelRecord> {
   if (!isWeaponId(id)) throw new Error(`[weapons] unknown weapon ${id}`);
   const spec = SPECS[id];
-  const model = makeAuthoredWeapon(await loadWeaponGLTF(renderer, spec.url), spec);
+  const model = makeAuthoredWeapon(await loadGLTF(renderer, spec.url), spec);
   // Fail this weapon's load, not the batch it is mounted with.
   requiredNode(model.root, 'SOCKET_muzzle');
   requiredNode(model.root, 'SOCKET_ejection');

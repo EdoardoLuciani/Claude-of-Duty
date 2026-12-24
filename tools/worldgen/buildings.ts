@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import type { Rng } from '../../src/core/rng.ts';
 import type { Assembler } from './builder.ts';
-import { furnishRoom } from './interiors.ts';
+import { furnishRoom, PARTITION_THICKNESS } from './interiors.ts';
 import type { GeometrySink, ParapetGap, StairOptions } from './kit.ts';
 import {
   awning,
@@ -1302,7 +1302,7 @@ function buildInterior(
   upperH: number,
   floors: number
 ): void {
-  const it = 0.16; // partition thickness
+  const it = PARTITION_THICKNESS;
   const g0 = floorBounds(spec, 0);
   const groundFloorY = spec.interiorFloors ? 0.16 : Math.max(0.13, spec.plinthH ?? 0.42);
 

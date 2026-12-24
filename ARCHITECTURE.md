@@ -10,7 +10,7 @@ numbers live in code (`src/*/tuning.ts`, `src/weapons/defs.ts`), not here.
 | -------------------------------------------------- | ----------------------------------------------------------- |
 | `models` (core/models.ts + tools/export-models.ts) | GLB export/loading                                          |
 | `render`                                           | WebGPU renderer, TSL frame graph, CSM, composite            |
-| `materials`                                        | Procedural PBR texture forge, detail/triplanar materials    |
+| `materials`                                        | Procedural PBR texture forge, prop atlas, surface materials |
 | `sky`                                              | Atmosphere, day/night, environment, volumetric fog          |
 | `world` + tools/worldgen                           | Level meshes, metadata, props, spawns                       |
 | `physics`                                          | Collision, controllers, rigid bodies, ragdolls, penetration |
@@ -119,7 +119,11 @@ uses `public/models/world/`, Training Grounds `public/models/world/training/`.
 Each map's `level.json` names its hashed products; `public/_headers` serves everything
 else under `models/world/` and the hashed `assets/` as immutable.
 
-- Batching never changes collision or navigation inputs.
+- `tools/worldgen/` builds the buildings and streets; props are modelled in
+  [`tools/blender/world_props/`](tools/blender/world_props/README.md) and share one baked
+  atlas, which the `prop` palettes sample through mesh UVs.
+- Bundles ship props instanced. `src/world/prop-merge.ts` merges them at load into one mesh
+  per material, draw distance and map cell; collision and navigation never see the merge.
 - The game trusts first-party navigation and lighting bakes; the offline validator checks
   them.
 - Range stations and target faces come from manifest markers via `WorldQueries`; runtime

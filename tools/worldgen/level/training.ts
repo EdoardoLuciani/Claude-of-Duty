@@ -2,10 +2,10 @@ import * as THREE from 'three';
 
 import type { WorldManifest } from '../../../src/core/model-metadata.ts';
 import type { Assembler } from '../builder.ts';
-import { placeBarrier } from '../industrial-props.ts';
 import { BOX_THIN, ladderRun, worldOf } from '../kit.ts';
 import type { BuildMetadata } from '../metadata.ts';
-import { fbm3, keyedRng, paintMasks, plainBox, rockGeometry, trs } from '../util.ts';
+import { registerProps } from '../props.ts';
+import { fbm3, keyedRng, paintMasks, rockGeometry, trs } from '../util.ts';
 import { dressTraining } from './training-dressing.ts';
 import {
   BAY_SHIFT,
@@ -303,8 +303,6 @@ function hills(A: Assembler): void {
 const RANGE_LABELS = RANGE_TARGETS.map(({ z }): string => `${FIRING_LINE - z} M`);
 
 function targets(A: Assembler): void {
-  const face = A.proto('training_target_face', { geo: plainBox(), key: 'training_white' });
-  const backing = A.proto('training_target_backing', { geo: plainBox(), key: 'metal_green' });
   const faceDepth = 0.065;
   const backingDepth = 0.06;
   const airGap = 0.02;
@@ -312,12 +310,12 @@ function targets(A: Assembler): void {
     const { x, y, z, width, height } = target;
     const foot = y - height / 2;
     for (const dx of [-width * 0.34, width * 0.34]) {
-      box(A, 'metal_dark', x + dx, foot / 2, z - 0.12, 0.08, foot, 0.08);
-      box(A, 'concrete_dark', x + dx, 0.05, z - 0.12, 0.23, 0.1, 0.36);
+      A.putS('training_post', x + dx, 0, z - 0.12, 0, 1, foot, 1);
+      A.put('training_foot', x + dx, 0, z - 0.12);
     }
     // Cook the backing as a closed solid; separate it from the board's exit face.
     A.putS(
-      backing,
+      'training_target_backing',
       x,
       y,
       z - faceDepth - airGap - backingDepth / 2,
@@ -326,13 +324,13 @@ function targets(A: Assembler): void {
       height + 0.11,
       backingDepth
     );
-    A.putS(face, x, y, z - faceDepth / 2, 0, width, height, faceDepth);
+    A.putS('training_target_face', x, y, z - faceDepth / 2, 0, width, height, faceDepth);
     const radius = width * 0.46;
     for (const inner of [0.34, 0.57, 0.8])
       paintRing(A, 'training_ink', x, y, z + 0.002, radius * inner, radius * (inner + 0.045));
     paintRing(A, 'training_red', x, y, z + 0.002, 0, radius * 0.22);
     const top = y + height / 2;
-    box(A, 'metal_dark', x, top + 0.12, z - 0.119, 0.06, 0.24, 0.06);
+    A.putS('training_post', x, top, z - 0.119, 0, 0.75, 0.24, 0.75);
     sign(
       A,
       i < RANGE_LABELS.length ? 'range' : 'yard',
@@ -357,11 +355,8 @@ const WORK_LIGHTS = [
 
 function workLights(A: Assembler): void {
   for (const { x, y, z } of WORK_LIGHTS) {
-    for (const [key, drop, w, h, d] of [
-      ['metal_dark', 0.055, 0.98, 0.11, 0.24],
-      ['lamp_lens', 0.13, 0.86, 0.04, 0.17],
-    ] as const)
-      A.add(key, BOX_THIN(A), trs(matrix, x, y - drop, z, 0, w, h, d), { visualOnly: true });
+    A.put('work_light', x, y, z);
+    A.put('work_light_lens', x, y, z);
   }
 }
 
@@ -492,7 +487,7 @@ function practiceYard(A: Assembler): void {
   entrySign(A, 'yard', 'PARKOUR', 'VAULT TO START', -10.3, 4.4);
   paintText(A, 'training_ink', 'START', x, FLOOR_PAINT, 6.8, 0.48, true);
   for (const edge of [x - 1.35, x + 1.35]) groundLine(A, 'training_yellow', edge, 6.2, edge, -0.5);
-  placeBarrier(A, x, 0, z);
+  A.put('industrial_barrier', x, 0, z);
   paintText(A, 'training_white', 'VAULT', x, FLOOR_PAINT, -0.3, 0.42, true);
 
   // The low zigzag feeds the tower without changing the player's jump or mantle rules.
@@ -603,11 +598,12 @@ function grenadeBay(A: Assembler): void {
     paintRing(A, 'training_white', x, FLOOR_PAINT, z, radius * 0.34, radius * 0.34 + 0.085, true);
     paintText(A, 'training_ink', name, x, FLOOR_PAINT, z + radius + 0.57, 0.49, true);
   }
-  placeBarrier(A, x, 0, -6.5);
+  A.put('industrial_barrier', x, 0, -6.5);
   paintText(A, 'training_white', 'BOUNCE', x, 0.56, -6.265, 0.24);
 }
 
 export function buildTraining(A: Assembler): void {
+  registerProps(A);
   compound(A);
   hills(A);
   targets(A);

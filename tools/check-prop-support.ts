@@ -72,6 +72,8 @@ const candidates = new Set([
   'tyre_small',
   'water_tank',
 ]);
+/** Fixed furniture that other props rest on. */
+const supports = new Set(['tray', 'wall_shelf', 'workbench', 'shop_counter']);
 const key = (name: string, p: readonly number[]): string =>
   `${name}:${p.map((n): string => n.toFixed(3)).join(',')}`;
 const ids = new Map(
@@ -112,7 +114,7 @@ for (const child of canonical.children) {
   }
   const name = child.name.slice('prop_'.length);
   const candidate = candidates.has(name);
-  if (!candidate && name !== 'tray') continue;
+  if (!candidate && !supports.has(name)) continue;
   // The audit owns these meshes. Cache connected components on the shared
   // prototype, while registering separate physics object IDs per instance.
   if (!geometry.hasAttribute('_solid'))

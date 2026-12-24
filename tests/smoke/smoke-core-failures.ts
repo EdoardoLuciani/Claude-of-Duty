@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { Group } from 'three';
 
 import type { EngineError } from '../../src/core/events.ts';
 import { ModelSystem } from '../../src/core/models.ts';
@@ -181,11 +180,7 @@ try {
 const fetch = globalThis.fetch;
 try {
   const models = new ModelSystem();
-  models._loadWorldGLB = async (): Promise<GLTF> =>
-    new GLTFLoader().parseAsync(
-      JSON.stringify({ asset: { version: '2.0' }, scenes: [{ nodes: [] }], scene: 0 }),
-      ''
-    );
+  models._loadWorldGLB = async (): Promise<Group> => new Group();
   const assets = {
     visual: 'visual',
     collision: 'collision',

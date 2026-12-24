@@ -335,25 +335,6 @@ export const LIBRARY: Record<MaterialName, MaterialDefinition> = {
       physical: true,
     },
   },
-  rubber: {
-    surface: 'rubber',
-    bake: { size: 512, worldSize: 0.5, relief: 0.013, seed: 97 },
-    mat: {
-      scale: 0.45,
-      detail: [7, 0.62, 0.42, 13],
-      // A tyre stack is a dark mass low in the frame, so it has nothing but its
-      // own variation to read by: bleached crowns, damp black sidewalls and the
-      // road dust that fills the tread. Without these it is a grey lozenge.
-      macro: [0.16, 0.36, 0.2, 0.18],
-      macroBig: [1.8, 0.1, 0.11, 0],
-      weather: [0.4, 0.18, 0.22, 0.45],
-      dustColor: 0x8d8478,
-      grimeColor: 0x181715,
-      tint: 0xfffaf2,
-      normalStrength: 1.25,
-      roughness: [0.94, -0.03, 0.34],
-    },
-  },
   glass: {
     surface: 'glass',
     bake: { size: 512, worldSize: 2.0, relief: 0.0008, seed: 3 },

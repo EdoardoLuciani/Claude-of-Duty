@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { Assembler } from '#worldgen/builder';
 import { registerProps } from '#worldgen/props';
 
-import { buildGate, registerDressingProps } from '../../tools/worldgen/dressing.ts';
+import { buildGate } from '../../tools/worldgen/dressing.ts';
 
 // V8 and JavaScriptCore differ by one ULP here. A computed coordinate must not
 // become an element identity: hashing its decimal string rerolls the dust/debris.
@@ -18,7 +18,6 @@ function gateHash(cosine: number): string {
   const originalCos = Math.cos;
   try {
     registerProps(assembler);
-    registerDressingProps(assembler);
     assembler.add = (key, geometry, matrix): Assembler => {
       const copy = geometry.clone();
       if (matrix) copy.applyMatrix4(matrix);

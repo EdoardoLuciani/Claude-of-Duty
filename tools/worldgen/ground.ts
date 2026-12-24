@@ -18,7 +18,7 @@ import { fbm3, paintMasks } from './util.ts';
  * visual triangles, which keeps the BVH tiny and the character controller smooth.
  */
 export function buildGround(A: Assembler): void {
-  const { halfWidth: HW, kerb: KB, walkH: WH, zMin, zMax } = STREET;
+  const { halfWidth: HW, kerb: KB, zMin, zMax } = STREET;
 
   // ------------------------------------------------------------- terrain --
   // Sandy ground under everything, gently undulating so the horizon isn't a
@@ -121,20 +121,9 @@ export function buildGround(A: Assembler): void {
   for (const [name, x, z, yaw, scale] of GROUND_STONES) A.put(name, x, seatY(x, z), z, yaw, scale);
 
   // ------------------------------------------------------------ covers --
-  // manholes and gully gratings
-  for (const [x, z, yaw] of MANHOLES) {
-    const ring = A.cache('manhole', (): THREE.BufferGeometry => {
-      const g = new THREE.CylinderGeometry(0.36, 0.36, 0.04, 18, 1);
-      paintMasks(g, ({ ny, out }): void => {
-        out[0] = ny > 0.5 ? 0.95 : 0.4;
-        out[1] = 0.55;
-      });
-      return g;
-    });
-    A.add('metal_dark', ring, LL(IDENT, x, 0.035 + (1 - (x / HW) ** 2) * 0.05, z, yaw, 1, 1, 1));
+  for (const [x, z, yaw] of MANHOLES) A.put('manhole_cover', x, seatY(x, z) - 0.02, z, yaw);
+  for (const [side, z] of GULLIES) {
+    const x = side * (HW - 0.22);
+    A.put('gully_grate', x, seatY(x, z) - 0.03, z, side < 0 ? Math.PI : 0);
   }
-  for (const [side, z] of GULLIES)
-    A.add('metal_dark', BOX(A), LL(IDENT, side * (HW - 0.22), WH - 0.03, z, 0, 0.42, 0.05, 0.62), {
-      masks: [0.7, 0.8, 0.6],
-    });
 }

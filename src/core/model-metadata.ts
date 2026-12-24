@@ -1,5 +1,4 @@
-import type { BufferGeometry } from 'three';
-import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { BufferGeometry, Group } from 'three';
 
 // Parsed optional metadata may be present as undefined; it is not a state patch.
 export type ModelVec3 = [number, number, number];
@@ -159,8 +158,8 @@ export interface WorldManifest {
 }
 export interface WorldPrefetch {
   meta: WorldManifest;
-  visual: GLTF;
-  collision: GLTF;
+  visual: Group;
+  collision: Group;
   skyBytes?: ArrayBuffer;
   navBytes: ArrayBuffer | undefined;
   minimapPng: Promise<Blob>;

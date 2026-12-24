@@ -5,7 +5,6 @@ import { asphaltSurface, dirtSurface, gravelSurface } from './tsl/ground.ts';
 import { brushedMetalSurface } from './tsl/metal-brushed.ts';
 import { corrugatedSurface, metalPaintedSurface, metalRustSurface } from './tsl/metal.ts';
 import { burlapSurface, fabricSurface, woodSurface } from './tsl/organic.ts';
-import { rubberSurface } from './tsl/rubber.ts';
 import { sandSurface } from './tsl/sand.ts';
 
 // Both concrete bakes share a graph; their seed/param/relief differ in LIBRARY.
@@ -27,7 +26,6 @@ export const SURFACES_TSL = {
   fabric: fabricSurface,
   burlap: burlapSurface,
   foliage: foliageSurface,
-  rubber: rubberSurface,
   glass: glassSurface,
 };
 

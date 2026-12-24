@@ -24,13 +24,19 @@ const WELD_TOLERANCE = 1e-4;
 // bridge multi-metre shop openings and delete disconnected interior shells once
 // meshes were merged across the city. Five centimetres stays well below the
 // 32 cm character radius while bounding topology drift independently of map size.
-const SIMPLIFY_ERROR_LIMIT_METRES = 0.05;
+const STATIC_ERROR_METRES = 0.05;
+// Props have openings and legs a few centimetres across that bullets must respect.
+const INSTANCE_ERROR_METRES = 0.015;
 
 function triangleCount(geometry: THREE.BufferGeometry): number {
   return geometry.index!.count / 3;
 }
 
-function simplifyGeometry(source: THREE.BufferGeometry, ratio: number): THREE.BufferGeometry {
+function simplifyGeometry(
+  source: THREE.BufferGeometry,
+  ratio: number,
+  error: number
+): THREE.BufferGeometry {
   const geometry = source.clone();
   for (const name of Object.keys(geometry.attributes)) {
     if (name !== 'position' && name !== '_solid') geometry.deleteAttribute(name);
@@ -52,7 +58,7 @@ function simplifyGeometry(source: THREE.BufferGeometry, ratio: number): THREE.Bu
     position.array,
     position.itemSize,
     targetTris * 3,
-    SIMPLIFY_ERROR_LIMIT_METRES,
+    error,
     ['ErrorAbsolute']
   );
   const [remap, vertexCount] = MeshoptSimplifier.compactMesh(simplified);
@@ -97,13 +103,14 @@ export async function buildCollision(
 
   function geometryFor(object: THREE.Mesh): THREE.BufferGeometry {
     return simplified.getOrInsertComputed(object.geometry, (source): THREE.BufferGeometry => {
-      const ratio =
+      const staticRatio =
+        object.userData.surface === 'fabric'
+          ? STATIC_FABRIC_COLLISION_RATIO
+          : STATIC_COLLISION_RATIO;
+      const geometry =
         object instanceof THREE.InstancedMesh
-          ? INSTANCE_COLLISION_RATIO
-          : object.userData.surface === 'fabric'
-            ? STATIC_FABRIC_COLLISION_RATIO
-            : STATIC_COLLISION_RATIO;
-      const geometry = simplifyGeometry(source, ratio);
+          ? simplifyGeometry(source, INSTANCE_COLLISION_RATIO, INSTANCE_ERROR_METRES)
+          : simplifyGeometry(source, staticRatio, STATIC_ERROR_METRES);
       if (!geometry.getAttribute('_solid')) {
         geometry.setAttribute(
           '_solid',
