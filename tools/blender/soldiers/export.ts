@@ -29,6 +29,7 @@ export const SOURCE_INPUTS = Object.freeze([
   'src/ai/textures.ts', // CLOTH_TILE is the only external material calibration.
   'src/core/guards.ts',
   'src/core/model-metadata.ts',
+  'tools/lib/blender.ts', // Pinned version and launch flags.
   'tools/lib/export-glb.ts',
   'tools/lib/model-metadata-parse.ts',
 ]);
