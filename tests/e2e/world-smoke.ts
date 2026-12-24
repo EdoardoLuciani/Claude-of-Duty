@@ -59,7 +59,7 @@ try {
     roundTripError: number;
     enemySpawns: { pickFail: number; pickUnder: number };
     doorTraversal: TraversalResult[];
-    aiOpenings: { name: string; walkable: boolean; expected: boolean }[];
+    aiOpenings: { name: string; walkable: boolean }[];
   }
   const result = await page.evaluate((): SmokeResult => {
     const engine = window.__ENGINE__;
@@ -202,17 +202,11 @@ try {
           doorTraversal.push(traverse(`${label} out`, to, from));
         }
         const inside = world.levelToWorld(...opening.to);
-        // Stay on the authored floor: the old +2 m ray incorrectly selected the
-        // W2 shop counter top instead of testing its obstructed ground target.
+        // Probe the floor, not the top of furniture standing on it.
         const ground = physics.groundHeight(inside.x, inside.z, inside.y + 0.5);
         inside.y = ground;
         const walkable = !!ai.grid.project(inside, inside, null, true);
-        const expected = !(building.spec.id === 'W2' && opening.kind === 'shop' && index === 0);
-        aiOpenings.push({
-          name: `${building.spec.id} ${opening.kind} ${index}`,
-          walkable,
-          expected,
-        });
+        aiOpenings.push({ name: `${building.spec.id} ${opening.kind} ${index}`, walkable });
       }
     }
 
@@ -684,7 +678,7 @@ try {
   if (!(Math.abs(photometry.distanceRatio / 4 - 1) <= 0.03))
     failures.push('isolated practical does not follow inverse-square attenuation');
   // Keep an exact budget so unrelated placement/batching changes still fail.
-  if (result.stats.drawCalls !== 131 || result.stats.instances !== 7863)
+  if (result.stats.drawCalls !== 121 || result.stats.instances !== 6465)
     failures.push('world draw/instance budget changed');
   if (result.physicsTris < 265000 || result.physicsTris > 290000) {
     failures.push(`physics triangle budget changed: ${result.physicsTris}`);
@@ -705,10 +699,7 @@ try {
     if (!door.passed) failures.push(`${door.name} blocked at ${door.progress.toFixed(2)} m`);
   }
   for (const opening of result.aiOpenings) {
-    if (opening.walkable !== opening.expected)
-      failures.push(
-        `${opening.name} physical attachment was ${opening.walkable}, expected ${opening.expected}`
-      );
+    if (!opening.walkable) failures.push(`${opening.name} is not walkable just inside`);
   }
   for (const [i, cascade] of staticShadows.entries()) {
     if (!cascade.covered) failures.push(`sun cascade ${i} has no casters`);

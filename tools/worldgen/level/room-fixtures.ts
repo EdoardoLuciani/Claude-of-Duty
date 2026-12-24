@@ -76,7 +76,7 @@ export const ROOM_FIXTURES: Partial<Record<string, RoomFixture[]>> = {
     ['bulb', 0.181, 0.117, 0.885],
   ],
   'W2/0/shop': [
-    ['counter', [-8.14, -3.125, 2.1], []],
+    ['counter', [-8.65, -3.125, 2.1], []],
     ['wall-drape', 0, 0.657, 1.377, 0.726, 0.808, 'fabric_cream', 12.267],
     ['joists', 15],
     ['bulb', 0.666, -0.265, 0.797],
