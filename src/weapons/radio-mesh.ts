@@ -4,10 +4,10 @@ import { MeshPhysicalNodeMaterial } from 'three/webgpu';
 
 import { bindingLabel } from '../core/bindings.ts';
 import { disposeMaterials } from '../core/dispose-materials.ts';
+import { loadGLTF } from '../core/gltf-loader.ts';
 import { isMesh, isSingleMaterialMesh } from '../core/three-guards.ts';
 import { autoDimmer } from '../render/pre-gain.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
-import { loadWeaponGLTF } from './asset-loader.ts';
 import { convertWeaponScene, type WeaponSceneMaterials } from './asset-material.ts';
 
 /** Handheld radio. Origin at the grip; +Y up the body, screen on +Z. */
@@ -73,12 +73,12 @@ function drawScreen(g: CanvasRenderingContext2D, count: number, cursor: number):
   }
 }
 
-export async function loadRadio(renderer: Parameters<typeof loadWeaponGLTF>[0]): Promise<{
+export async function loadRadio(renderer: Parameters<typeof loadGLTF>[0]): Promise<{
   scene: THREE.Group;
   setScreen(count: number, cursor: number): void;
   dispose(): void;
 }> {
-  const { scene } = await loadWeaponGLTF(renderer, RADIO_URL);
+  const { scene } = await loadGLTF(renderer, RADIO_URL);
   const geometries = new Set<THREE.BufferGeometry>();
   scene.traverse((object): void => {
     if (isMesh(object)) geometries.add(object.geometry);

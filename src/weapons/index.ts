@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { bindingLabel } from '../core/bindings.ts';
 import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
 import type { ReloadPhase } from '../core/events.ts';
+import { disposeGLTFLoader, prefetchGLTFs } from '../core/gltf-loader.ts';
 import {
   clearGrenades,
   GRENADE_DAMAGE,
@@ -15,7 +16,6 @@ import { clamp, DEG } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { AMMO_PICKUP_URL, AmmoPickups } from './ammo-pickups.ts';
 import { ARMS_URL } from './arm-asset.ts';
-import { disposeWeaponLoader, prefetchWeaponGLTFs } from './asset-loader.ts';
 import {
   type AttachmentConfig,
   BASE_ATTACHMENTS,
@@ -127,7 +127,7 @@ interface DroppedMagazine {
 
 /** Boot-only: start every asset weapon init and its deferred mounts load (claimed in init). */
 export function prefetchWeaponAssets(): void {
-  prefetchWeaponGLTFs([
+  prefetchGLTFs([
     ARMS_URL,
     ...WEAPON_URLS,
     ...ATTACHMENT_URLS,
@@ -381,13 +381,13 @@ export class WeaponSystem {
         try {
           await this._mountRest(rest, load);
         } finally {
-          await disposeWeaponLoader(renderer);
+          await disposeGLTFLoader(renderer);
         }
       })();
     } catch (error) {
       // Finish mounting/claiming successful loads before teardown.
       await Promise.allSettled(startup);
-      await disposeWeaponLoader(renderer);
+      await disposeGLTFLoader(renderer);
       throw error;
     }
     this.viewmodel.setActive(this.activeId);
@@ -1965,7 +1965,7 @@ export class WeaponSystem {
   /* oxlint-disable typescript/no-unnecessary-condition */
   async dispose(): Promise<void> {
     const renderer = this.ctx?.peek('render')?.renderer;
-    if (renderer) await disposeWeaponLoader(renderer);
+    if (renderer) await disposeGLTFLoader(renderer);
     // Deferred mounts must finish before their viewmodel is destroyed (HMR/init failure).
     await this._restTask?.catch((): void => {});
     for (const off of this._off ?? []) off();

@@ -5,7 +5,7 @@ import { type GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { WorkerPool } from 'three/examples/jsm/utils/WorkerPool.js';
 
-import { disposeWeaponLoader, loadWeaponGLTF } from '../../src/weapons/asset-loader.ts';
+import { disposeGLTFLoader, loadGLTF } from '../../src/core/gltf-loader.ts';
 import { fixture } from '../lib/fixture.ts';
 import { captureMethod } from '../lib/render-fixture.ts';
 
@@ -144,8 +144,8 @@ try {
     );
   };
 
-  const first = loadWeaponGLTF(renderer, '/models/1.glb');
-  const second = loadWeaponGLTF(renderer, '/models/2.glb');
+  const first = loadGLTF(renderer, '/models/1.glb');
+  const second = loadGLTF(renderer, '/models/2.glb');
   assert.equal(downloads.size, 2, 'downloads start together, before parsing');
   respond(2);
   await tick();
@@ -153,7 +153,7 @@ try {
   respond(1);
   await tick();
   assert.deepEqual(parsers, [1]);
-  const missing = loadWeaponGLTF(renderer, '/models/6.glb');
+  const missing = loadGLTF(renderer, '/models/6.glb');
   const missingRejected = assert.rejects(missing, /HTTP 404/);
   respond(6, false);
   await tick(); // A queued HTTP failure is observed before its parse turn.
@@ -169,9 +169,9 @@ try {
   assert.equal(decoders.size, 1, 'both models use the same initialized transcoder');
   assert.equal(disposals, 0, 'keep workers alive between model loads');
 
-  const bad = loadWeaponGLTF(renderer, '/models/3.glb');
+  const bad = loadGLTF(renderer, '/models/3.glb');
   const rejected = assert.rejects(bad, /bad geometry/);
-  const good = loadWeaponGLTF(renderer, '/models/4.glb');
+  const good = loadGLTF(renderer, '/models/4.glb');
   respond(3);
   respond(4);
   await tick();
@@ -207,7 +207,7 @@ try {
   complete(4);
   await good;
 
-  const brokenTexture = loadWeaponGLTF(renderer, '/models/5.glb');
+  const brokenTexture = loadGLTF(renderer, '/models/5.glb');
   const textureRejected = assert.rejects(
     brokenTexture,
     (error: unknown): boolean => error === 'original transcode error'
@@ -216,32 +216,32 @@ try {
   await tick();
   complete(5, 'original transcode error');
   await textureRejected;
-  await disposeWeaponLoader(renderer);
-  await disposeWeaponLoader(renderer);
+  await disposeGLTFLoader(renderer);
+  await disposeGLTFLoader(renderer);
   assert.equal(disposals, 1, 'one release for the shared initialized pool');
 
   initFailure = true;
-  const initBad = loadWeaponGLTF(renderer, '/models/7.glb');
+  const initBad = loadGLTF(renderer, '/models/7.glb');
   const initRejected = assert.rejects(initBad, /decoder init failed/);
   respond(7);
   await initRejected;
-  await disposeWeaponLoader(renderer);
+  await disposeGLTFLoader(renderer);
   assert.equal(disposals, 2, 'failed initialization still releases its loader');
   initFailure = false;
-  const png = loadWeaponGLTF(renderer, '/models/9.glb');
+  const png = loadGLTF(renderer, '/models/9.glb');
   respond(9);
   await png;
-  await disposeWeaponLoader(renderer);
+  await disposeGLTFLoader(renderer);
   assert.equal(disposals, 2, 'uninitialized diagnostic facade does not decrement active loaders');
 
-  const cancelled = loadWeaponGLTF(renderer, '/models/8.glb');
+  const cancelled = loadGLTF(renderer, '/models/8.glb');
   const cancelRejected = assert.rejects(cancelled, /aborted/);
-  const closing = disposeWeaponLoader(renderer);
+  const closing = disposeGLTFLoader(renderer);
   await cancelRejected;
   await closing;
   assert.equal(disposals, 2);
 } finally {
-  await disposeWeaponLoader(renderer);
+  await disposeGLTFLoader(renderer);
   globalThis.fetch = saved.fetch;
   GLTFLoader.prototype.parseAsync = saved.parseGLTF;
   KTX2Loader.prototype.parse = saved.parseTexture;
@@ -250,5 +250,5 @@ try {
   WorkerPool.prototype.postMessage = saved.postMessage;
 }
 console.log(
-  'ok weapon loading: parallel downloads, bounded parsing, shared transcoder, error isolation and cleanup'
+  'ok model loading: parallel downloads, bounded parsing, shared transcoder, error isolation and cleanup'
 );

@@ -2,11 +2,14 @@ import * as THREE from 'three';
 
 import type { Assembler, AssemblyOptions } from './builder.ts';
 import type { BuildingInfo } from './buildings.ts';
-import { BOX, BOX_FINE, BOX_THIN, IDENT, LL, mergeSimple, rubbleMound } from './kit.ts';
+import { BOX, BOX_FINE, IDENT, LL, mergeSimple, rubbleMound } from './kit.ts';
 import type { CounterFootprint, RoomFixture, RoomProp } from './level/room-fixtures.ts';
 import { ROOM_FIXTURES } from './level/room-fixtures.ts';
 import type { RectXZ } from './util.ts';
-import { chamferBox, clothGeometry, fillMasks, keyedRng } from './util.ts';
+import { clothGeometry, keyedRng } from './util.ts';
+
+/** Room rects run to the centre line of a partition, not its face. */
+export const PARTITION_THICKNESS = 0.16;
 
 interface RoomSpec extends RectXZ {
   y: number;
@@ -56,6 +59,14 @@ function beamHitsVoid(
   return false;
 }
 
+function onEnvelope(
+  r: Pick<RoomSpec, 'x0' | 'x1' | 'z0' | 'z1' | 'envelope'>,
+  side: number
+): boolean {
+  const edge = (['z0', 'x1', 'z1', 'x0'] as const)[side];
+  return Math.abs(r[edge] - r.envelope[edge]) < 0.3;
+}
+
 /** True when the full footprint is backed by wall, excluding openings. */
 function wallBacking(
   r: Pick<
@@ -70,13 +81,10 @@ function wallBacking(
 ): boolean {
   const horizontal = side === 0 || side === 2;
   const edge = side === 0 ? r.z0 : side === 2 ? r.z1 : side === 3 ? r.x0 : r.x1;
-  const onEnvelope = horizontal
-    ? Math.abs(edge - (side === 0 ? r.envelope.z0 : r.envelope.z1)) < 0.3
-    : Math.abs(edge - (side === 3 ? r.envelope.x0 : r.envelope.x1)) < 0.3;
   const c0 = Math.min(t0, t1);
   const c1 = Math.max(t0, t1);
 
-  if (onEnvelope) {
+  if (onEnvelope(r, side)) {
     for (const opening of r.facadeOpenings) {
       if (opening.side !== side) continue;
       const oc = horizontal ? opening.x : opening.z;
@@ -114,96 +122,32 @@ function wallBacking(
 
 /** Bare bulb on a twisted flex — the only light source in most of these rooms. */
 function hangingBulb(A: Assembler, x: number, yCeil: number, z: number, drop: number): void {
-  const wire = A.cache('bulbwire', (): THREE.BufferGeometry => {
-    const g = new THREE.CylinderGeometry(0.006, 0.006, 1, 5, 1);
-    fillMasks(g, 0.2, 0.4, 0);
-    return g;
-  });
-  A.add('metal_dark', wire, LL(IDENT, x, yCeil - drop / 2, z, 0, 1, drop, 1));
-  A.add('metal_dark', BOX_FINE(A), LL(IDENT, x, yCeil - 0.02, z, 0, 0.09, 0.04, 0.09), {
-    masks: [0.5, 0.6, 0.3],
-  });
-  const bulb = A.cache('bulb', (): THREE.BufferGeometry => {
-    const g = new THREE.SphereGeometry(0.045, 10, 7);
-    g.scale(1, 1.25, 1);
-    fillMasks(g, 0.1, 0.2, 0);
-    return g;
-  });
-  A.add('emissive_warm', bulb, LL(IDENT, x, yCeil - drop - 0.05, z, 0, 1, 1, 1));
-  A.add('metal_dark', BOX_FINE(A), LL(IDENT, x, yCeil - drop + 0.02, z, 0, 0.05, 0.06, 0.05), {
-    masks: [0.6, 0.4, 0],
-  });
+  A.putS('bulb_cord', x, yCeil, z, 0, 1, drop, 1);
+  A.put('bulb_holder', x, yCeil - drop, z);
+  A.put('bulb_glass', x, yCeil - drop - 0.05, z);
   if (A.interiorLights.length < 15) A.interiorLights.push({ x, y: yCeil - drop - 0.05, z });
 }
 
-// -------------------------------------------------------------- workshop --
-function workbench(
-  A: Assembler,
-  cx: number,
-  y: number,
-  cz: number,
-  alongX: boolean,
-  tw: number
-): number {
-  const top = 0.82;
-  const thickness = 0.09;
-  A.add(
-    'wood_prop_dark',
-    BOX(A),
-    LL(IDENT, cx, y + top, cz, alongX ? 0 : Math.PI / 2, tw, thickness, 0.72),
-    { masks: [0.8, 0.55, 0.25] }
-  );
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const ox = alongX ? sx * (tw / 2 - 0.12) : sz * 0.25;
-      const oz = alongX ? sz * 0.25 : sx * (tw / 2 - 0.12);
-      A.add('wood_prop_dark', BOX(A), LL(IDENT, cx + ox, y + 0.4, cz + oz, 0, 0.11, 0.8, 0.11), {
-        masks: [0.65, 0.65, 0.35],
-      });
-    }
-  }
-  return y + (top + thickness / 2);
-}
-
-function shopCounter(A: Assembler, r: RoomSpec, counter: CounterFootprint): number {
-  const { y } = r;
-  const [ccx, ccz, clen, axis] = counter;
-  const alongZ = axis === 'z';
-  const cSX = alongZ ? 0.74 : clen;
-  const cSZ = alongZ ? clen : 0.74;
+/** Lay counters end to end over the footprint; returns the height of the top. */
+function shopCounter(A: Assembler, r: RoomSpec, [x, z, length]: CounterFootprint): number {
   for (let i = 0; i <= 6; i++) {
-    const t = -clen / 2 + (i / 6) * clen;
-    const px = ccx + (alongZ ? 0 : t);
-    const pz = ccz + (alongZ ? t : 0);
-    if (inDoorway(r, px, pz))
-      throw new Error(`[world] authored shop counter at ${ccx}/${ccz} blocks a doorway`);
+    if (inDoorway(r, x, z + (i / 6 - 0.5) * length))
+      throw new Error(`[world] authored shop counter at ${x}/${z} blocks a doorway`);
   }
-  const top = 0.9;
-  const thickness = 0.06;
-  A.add('wood_prop_dark', BOX(A), LL(IDENT, ccx, y + top, ccz, 0, cSX, thickness, cSZ), {
-    masks: [0.9, 0.4, 0.1],
-  });
-  A.add(
-    'wood_prop_dark',
-    BOX(A),
-    LL(
-      IDENT,
-      ccx + (alongZ ? -0.32 : 0),
-      y + 0.45,
-      ccz + (alongZ ? 0 : 0.32),
-      0,
-      alongZ ? 0.09 : cSX,
-      0.9,
-      alongZ ? cSZ : 0.09
-    ),
-    {
-      masks: [0.5, 0.6, 0.4],
-    }
-  );
-  A.add('wood_prop_dark', BOX(A), LL(IDENT, ccx, y + 0.28, ccz, 0, cSX - 0.2, 0.04, cSZ - 0.2), {
-    masks: [0.4, 0.7, 0.5],
-  });
-  return y + (top + thickness / 2);
+  const count = Math.round(length / COUNTER_LENGTH);
+  const run = length / count;
+  for (let i = 0; i < count; i++)
+    A.putS(
+      'shop_counter',
+      x,
+      r.y,
+      z + (i - (count - 1) / 2) * run,
+      (-Math.sign(x) * Math.PI) / 2,
+      run / COUNTER_LENGTH,
+      1,
+      1
+    );
+  return r.y + 0.93;
 }
 
 function setProp(
@@ -216,6 +160,11 @@ function setProp(
   if (!A.has(name)) throw new Error(`[world] unknown room prop prototype ${name}`);
   A.put(name, x + dx, y + dy, z + dz, yaw, scale);
 }
+
+/** Modelled lengths of the props that stretch to their authored size. */
+const COUNTER_LENGTH = 2.1;
+const SHELF_LENGTH = 1.4;
+const SHEET = { width: 0.75, height: 1.5 };
 
 const CONDUIT_RADIUS = 0.016;
 const CONDUIT_SIDES = 6;
@@ -270,8 +219,11 @@ export function furnishRoom(A: Assembler, id: string, r: RoomSpec): void {
   ];
   const point = (side: number, along: number, offset: number): [number, number] => {
     const s = sides[side];
-    return [s.x + s.tx * along + s.nx * offset, s.z + s.tz * along + s.nz * offset];
+    const out = offset + (onEnvelope(r, side) ? 0 : PARTITION_THICKNESS / 2);
+    return [s.x + s.tx * along + s.nx * out, s.z + s.tz * along + s.nz * out];
   };
+  /** Yaw that turns a prop's front away from the wall. */
+  const facing = (side: number): number => Math.atan2(sides[side].nx, sides[side].nz);
   const backed = (
     side: number,
     x: number,
@@ -285,11 +237,6 @@ export function furnishRoom(A: Assembler, id: string, r: RoomSpec): void {
   };
   for (const f of fixtures) {
     switch (f[0]) {
-      case 'prop': {
-        const [, ...prop] = f;
-        setProp(A, prop, cx, y, cz);
-        break;
-      }
       case 'shelf': {
         const [, side, along, height, width, goods] = f;
         const [x, z] = point(side, along, 0.15);
@@ -300,16 +247,7 @@ export function furnishRoom(A: Assembler, id: string, r: RoomSpec): void {
           !backed(side, x, z, width / 2 + 0.03, sy - 0.2, sy + 0.22)
         )
           throw new Error(`[world] ${id} shelf on side ${side} has lost its wall or clearance`);
-        const { yaw } = sides[side];
-        A.add('wood_prop_dark', BOX(A), LL(IDENT, x, sy, z, yaw, width, 0.035, 0.28), {
-          masks: [0.85, 0.5, 0.15],
-        });
-        for (const direction of [-1, 1]) {
-          const [bx, bz] = point(side, along + direction * (width / 2 - 0.12), 0.1);
-          A.add('metal_dark', BOX_FINE(A), LL(IDENT, bx, sy - 0.09, bz, yaw, 0.03, 0.16, 0.18), {
-            masks: [0.6, 0.6, 0.3],
-          });
-        }
+        A.putS('wall_shelf', x, sy, z, facing(side), width / SHELF_LENGTH, 1, 1);
         for (const good of goods) setProp(A, good, x, sy, z);
         break;
       }
@@ -321,10 +259,10 @@ export function furnishRoom(A: Assembler, id: string, r: RoomSpec): void {
         break;
       }
       case 'bench': {
-        const [, alongX, width, goods] = f;
-        if (inDoorway(r, cx, cz, width / 2 + 0.5))
-          throw new Error(`[world] ${id} workbench blocks a doorway`);
-        const top = workbench(A, cx, y, cz, alongX, width);
+        const [, goods] = f;
+        if (inDoorway(r, cx, cz, 1.6)) throw new Error(`[world] ${id} workbench blocks a doorway`);
+        A.put('workbench', cx, y, cz, Math.PI / 2);
+        const top = y + 0.865;
         for (const good of goods) setProp(A, good, cx, top, cz);
         break;
       }
@@ -343,7 +281,7 @@ export function furnishRoom(A: Assembler, id: string, r: RoomSpec): void {
           !backed(side, dx, dz, 0.11, y + boxHeight - 0.38, y + height + 0.03)
         )
           throw new Error(`[world] ${id} conduit on side ${side} has lost its wall`);
-        const { tx, tz, yaw } = sides[side];
+        const { tx, tz } = sides[side];
         const rise = height - boxHeight;
         if ((drop !== from && drop !== to) || Math.min(run, rise) <= CONDUIT_RADIUS)
           throw new Error(`[world] ${id} conduit needs an endpoint drop and room for its miter`);
@@ -354,14 +292,7 @@ export function furnishRoom(A: Assembler, id: string, r: RoomSpec): void {
           LL(IDENT, dx, y + height, dz, Math.atan2(-tz * direction, tx * direction)),
           CONDUIT_FINISH
         );
-        A.add(
-          'metal_dark',
-          BOX_FINE(A),
-          LL(IDENT, ...at(drop, 0.055, boxHeight), yaw, 0.15, 0.19, 0.09),
-          {
-            masks: [0.55, 0.5, 0.2],
-          }
-        );
+        A.put('conduit_box', ...at(drop, 0.055, boxHeight), facing(side), 0.75);
         if (flex) {
           const pipe = A.cache(
             'conduit-flex',
@@ -382,15 +313,16 @@ export function furnishRoom(A: Assembler, id: string, r: RoomSpec): void {
         const [x, z] = point(side, along, 0.06 + (Math.sin(tilt) * height) / 2);
         if (inVoid(r, x, z) || !backed(side, x, z, width / 2 + 0.04, y, y + height))
           throw new Error(`[world] ${id} leaning ${key} on side ${side} has lost its wall`);
-        const s = sides[side];
-        const pitch = (s.nz || s.nx) * -tilt;
-        A.add(
+        A.putS(
           key,
-          BOX_THIN(A),
-          LL(IDENT, x, y + (Math.cos(tilt) * height) / 2, z, s.yaw, width, height, 0.022, pitch),
-          {
-            masks: [0.7, 0.55, 0.3],
-          }
+          x,
+          y + (Math.cos(tilt) * height) / 2,
+          z,
+          facing(side),
+          width / SHEET.width,
+          height / SHEET.height,
+          1,
+          -tilt
         );
         break;
       }
@@ -417,46 +349,6 @@ export function furnishRoom(A: Assembler, id: string, r: RoomSpec): void {
       case 'bulb':
         hangingBulb(A, cx + f[1], y + h - 0.05, cz + f[2], f[3]);
         break;
-      case 'rug': {
-        const [, key, dx, dz, w, d, yaw, seed] = f;
-        const g = clothGeometry(w, d, {
-          segX: 8,
-          segY: 6,
-          sag: 0,
-          wrinkle: 0.02,
-          thickness: 0.0038,
-          fray: 0.012,
-          seed,
-        });
-        A.addOnce(key, g, LL(IDENT, cx + dx, y + 0.014, cz + dz, yaw, 1, 1, 1, -Math.PI / 2), {
-          masks: [0.45, 0.55, 0.25],
-        });
-        break;
-      }
-      case 'blanket': {
-        const g = clothGeometry(1.5, 0.9, {
-          segX: 7,
-          segY: 6,
-          sag: 0.05,
-          wrinkle: 0.05,
-          thickness: 0.0032,
-          fray: 0.012,
-          seed: f[1],
-        });
-        A.addOnce(
-          'fabric_teal',
-          g,
-          LL(IDENT, x0 + 1.2, y + 0.19, z1 - 1, 0, 1, 1, 1, -Math.PI / 2),
-          { masks: [0.3, 0.5, 0.2] }
-        );
-        break;
-      }
-      case 'cushion': {
-        const [, key, dx, dz, yaw] = f;
-        const g = fillMasks(chamferBox(0.42, 0.14, 0.42, 0.06), 0.2, 0.4, 0.2);
-        A.addOnce(key, g, LL(IDENT, cx + dx, y + 0.07, cz + dz, yaw));
-        break;
-      }
       case 'living-drape': {
         const [, near, seed] = f;
         const g = clothGeometry(1.7, 1.1, {

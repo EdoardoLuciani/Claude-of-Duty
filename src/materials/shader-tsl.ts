@@ -474,7 +474,11 @@ export function createSurfaceNodeMaterial(
     let occlusion = orm.r;
     let roughness = orm.g;
     let metalness = orm.b;
-    const detUV = (p.uvMode === 'triplanar' ? frame.uv : coords).mul(detail.x);
+    // An atlas may be wider than tall; keep its close-up grain square.
+    const aspect = uniform(set.albedo.height / set.albedo.width);
+    const detUV = (p.uvMode === 'triplanar' ? frame.uv : coords).mul(
+      p.uvMode === 'mesh' ? vec2(detail.x, detail.x.mul(aspect)) : detail.x
+    );
     const detFade = smoothstep(detail.w.mul(0.45), detail.w, dist).oneMinus();
     const micro = sample(shared.detail, detUV, 0);
     const tooth = micro.a.sub(0.5).mul(2);

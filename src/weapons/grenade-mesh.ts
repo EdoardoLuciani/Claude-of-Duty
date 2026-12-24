@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import type { Renderer } from 'three/webgpu';
 
 import { disposeMaterials } from '../core/dispose-materials.ts';
+import { loadGLTF } from '../core/gltf-loader.ts';
 import { isMesh } from '../core/three-guards.ts';
-import { loadWeaponGLTF } from './asset-loader.ts';
 import { convertWeaponScene } from './asset-material.ts';
 
 export const GRENADE_URL = 'models/weapons/m67.runtime.glb';
@@ -18,7 +18,7 @@ export interface GrenadeAsset {
 
 /** The held and world visuals borrow one static exterior mesh and finish. */
 export async function loadGrenade(renderer: Renderer): Promise<GrenadeAsset> {
-  const { scene } = await loadWeaponGLTF(renderer, GRENADE_URL);
+  const { scene } = await loadGLTF(renderer, GRENADE_URL);
   const finishes = convertWeaponScene(scene);
   const mesh = scene.getObjectByName('MESH_grenade');
   const pin = scene.getObjectByName('MESH_pin');

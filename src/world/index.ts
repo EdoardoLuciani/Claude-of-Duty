@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
+import { loadGLTF } from '../core/gltf-loader.ts';
 import { hasOwn } from '../core/guards.ts';
 import { luminance } from '../core/math.ts';
 import type { WorldManifest } from '../core/model-metadata.ts';
@@ -12,13 +13,14 @@ import type { StaticShadowCaster } from '../render/static-shadows-webgpu.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { tickStreetlightOutage } from './lighting.ts';
 import { PALETTE } from './palette.ts';
-import { installPropCulling } from './prop-culling.ts';
+import { mergeProps } from './prop-merge.ts';
 import { WorldQueries } from './queries.ts';
+
+const PROP_ATLAS_URL = 'models/props/world-props.runtime.glb';
 
 type WorldMaterial = ReturnType<EngineSystems['materials']['get']>;
 
 type WorldMesh = THREE.Mesh & {
-  boundingSphere?: THREE.Sphere | null;
   userData: THREE.Mesh['userData'] & {
     owLodDist?: number;
   };
@@ -73,10 +75,14 @@ export class WorldSystem {
     this.renderSystem = ctx.peek('render');
 
     const started = performance.now();
-    const assets = await ctx.get('models').worldPrefetch;
+    const [assets, atlas] = await Promise.all([
+      ctx.get('models').worldPrefetch,
+      loadGLTF(this.materials.renderer, PROP_ATLAS_URL),
+    ]);
+    this._addPropAtlas(atlas.scene);
     const { meta, visual, collision } = assets;
 
-    this.root = visual.scene;
+    this.root = visual;
     this.root.name = 'world';
     this._xform = new THREE.Matrix4().fromArray(meta.transform);
     this._inv = this._xform.clone().invert();
@@ -107,6 +113,15 @@ export class WorldSystem {
     ctx.scene.add(this.root);
     this.root.updateWorldMatrix(true, true);
     const placeholders = new Set<THREE.Material>();
+    const adopt = (mesh: WorldMesh): void => {
+      mesh.castShadow = mesh.userData.castShadow !== false;
+      mesh.receiveShadow = mesh.userData.receiveShadow !== false;
+      mesh.userData.collision = false;
+      mesh.matrixAutoUpdate = false; // GLB does not persist the assembler's flag
+      mesh.userData.owStatic = true;
+      this.meshes!.push(mesh);
+    };
+    const props: THREE.InstancedMesh[] = [];
     this.root.traverse((object): void => {
       if (!isWorldMesh(object)) return;
       const palette: unknown = object.userData.palette;
@@ -116,18 +131,21 @@ export class WorldSystem {
         object.material.forEach((m): Set<THREE.Material> => placeholders.add(m));
       else placeholders.add(object.material);
       object.material = this._material(palette);
-      object.castShadow = object.userData.castShadow !== false;
-      object.receiveShadow = object.userData.receiveShadow !== false;
-      object.userData.collision = false;
-      object.matrixAutoUpdate = false; // GLB does not persist the assembler's flag
-      object.userData.owStatic = true;
-      this.meshes!.push(object);
-      if (isInstancedMesh(object)) {
-        object.computeBoundingSphere(); // distance LOD and static sun shadows
-        installPropCulling(object);
-      }
-      if ((object.userData.owLodDist ?? 0) > 0) this.lodGroups!.push(object);
+      if (isInstancedMesh(object)) props.push(object);
+      else adopt(object);
     });
+    for (const mesh of mergeProps(props)) {
+      adopt(mesh);
+      this.root.add(mesh);
+      const box = mesh.geometry.boundingBox!; // props are already placed in world space
+      mesh.intersectsFrustum = (frustum): boolean => frustum.intersectsBox(box);
+      if (mesh.userData.owLodDist) this.lodGroups!.push(mesh);
+    }
+    for (const mesh of props) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+    }
+    props.length = 0; // the closures above share this scope and would keep every source prop
     for (const material of placeholders) material.dispose();
     this.root.matrixAutoUpdate = false;
     this.renderSystem?.setStaticShadowCasters(
@@ -138,7 +156,7 @@ export class WorldSystem {
       })
     );
 
-    this.collisionRoot = collision.scene;
+    this.collisionRoot = collision;
     this.collisionRoot.name = 'world_collision';
     this.collisionRoot.visible = false;
     this.root.add(this.collisionRoot);
@@ -175,6 +193,22 @@ export class WorldSystem {
         `${(this.stats.instTris / 1000).toFixed(0)}k instanced tris in ${this.stats.instances} instances, ` +
         `${this.stats.drawCalls} draw calls, ${(this.stats.collideTris / 1000).toFixed(1)}k collision tris`
     );
+  }
+
+  /** The atlas GLB is one carrier triangle; only its material's maps are used. */
+  _addPropAtlas(scene: THREE.Group): void {
+    scene.traverse((object): void => {
+      if (!isSingleMaterialMesh(object)) return;
+      const { material } = object;
+      if (!(material instanceof THREE.MeshStandardMaterial)) return;
+      this.materials.addTextureSet('prop_atlas', {
+        albedo: material.map!,
+        normal: material.normalMap!,
+        orm: material.roughnessMap!,
+      });
+      material.dispose();
+      object.geometry.dispose();
+    });
   }
 
   _material(key: keyof typeof PALETTE): WorldMaterial {
@@ -224,9 +258,8 @@ export class WorldSystem {
   update(dt: number, ctx: EngineContext): void {
     // Distance LOD for the scatter clouds: one bounding-sphere test per batch.
     for (const mesh of this.lodGroups!) {
-      const sphere = mesh.boundingSphere;
-      if (!sphere) continue;
-      const distance = this._v.copy(ctx.camera.position).distanceTo(sphere.center) - sphere.radius;
+      const { center, radius } = mesh.geometry.boundingSphere!;
+      const distance = center.distanceTo(ctx.camera.position) - radius;
       mesh.visible = distance < (mesh.userData.owLodDist ?? 0);
     }
 

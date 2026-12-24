@@ -2,7 +2,8 @@
 /**
  * Build every generated runtime asset, skipping steps whose inputs are unchanged.
  * Blender and gltfpack are needed only when a Blender step is stale.
- * OW_SKIP_ASSETS=1 (`bun run build:ci`) skips Blender/model assets, but builds the world.
+ * OW_SKIP_ASSETS=1 (`bun run build:ci`) skips Blender/model assets, but builds the world, which
+ * runs Blender only for a changed prop recipe.
  *
  * Player arms run first, then the bandage, which re-saves player-arms.blend, then the arms cook.
  * Every weapon loads that blend, so arm changes rebuild all weapons. Then weapons,
@@ -12,7 +13,7 @@
  * Input hashes live in .cache/assets/, outside node_modules so `bun ci` keeps them.
  * Usage: bun tools/build-assets.ts [--force]   Env: BLENDER, GLTFPACK tool paths.
  */
-import { spawn, spawnSync, type StdioOptions } from 'node:child_process';
+import { spawn, type StdioOptions } from 'node:child_process';
 import {
   closeSync,
   existsSync,
@@ -39,11 +40,11 @@ import {
 } from '../build/models.ts';
 import {
   ASSET_ROOT as SOLDIERS,
-  BLENDER_VERSION,
   soldierProductPaths,
   SOURCE_INPUTS as SOLDIER_INPUTS,
 } from './blender/soldiers/export.ts';
 import { blenderInputFiles, hashAssetInputs } from './lib/asset-inputs.ts';
+import { BLENDER, BLENDER_VERSION } from './lib/blender.ts';
 
 interface AssetStep {
   id: string;
@@ -55,7 +56,6 @@ interface AssetStep {
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CACHE = join(ROOT, '.cache', 'assets');
-const BLENDER = process.env.BLENDER ?? 'blender';
 // Bump when step definitions change in a way that must rebuild existing outputs.
 const RECIPE = 'assets-v1';
 const FORCE = process.argv.includes('--force');
@@ -129,10 +129,13 @@ const SPENT_HULL_STEP: AssetStep = {
 interface StandaloneBuild {
   tools: string[];
   args?: readonly string[];
+  /** False when the build script saves no editable .blend. */
+  blend?: false;
 }
 const STANDALONE_BUILDS: Partial<Record<ModelId, StandaloneBuild>> = {
   intel_case: { tools: ['tools/blender/intel_case'] },
   ammo_pickup: { tools: ['tools/blender/ammo_pickup'] },
+  world_props: { tools: ['tools/blender/world_props'], blend: false },
   m67: { tools: ['tools/blender/m67'] },
   srd762ti: { tools: ['tools/blender/suppressor'] },
   suppressor9mm: { tools: ['tools/blender/suppressor9mm'] },
@@ -166,11 +169,11 @@ function cookStep(id: ModelId, salt: string[]): AssetStep {
     id,
     inputs: tools,
     salt: [...salt, ...cookSalt(id), ...args],
-    // The editable .blend is used by authoring and attachment-fit checks.
     outputs: [
       `${directory}/${source}`,
       output,
-      `${directory}/${source.replace(/\.glb$/, '.blend')}`,
+      // The editable .blend is used by authoring and attachment-fit checks.
+      ...(build?.blend === false ? [] : [`${directory}/${source.replace(/\.glb$/, '.blend')}`]),
     ],
     commands: [
       blender(tools[0].endsWith('.py') ? tools[0] : `${tools[0]}/build.py`, ...args),
@@ -187,26 +190,13 @@ function inputHash(step: AssetStep): string {
   );
 }
 
-let blenderChecked = false;
-function checkBlender(): void {
-  if (blenderChecked) return;
-  const result = spawnSync(BLENDER, ['--version'], { encoding: 'utf8' });
-  if (result.error)
-    throw new Error(
-      `[assets] Blender not found (${BLENDER}). Install Blender ${BLENDER_VERSION} or set ` +
-        'BLENDER; use `bun run build:ci` for a code-only build.'
-    );
-  const version = result.stdout.split('\n')[0].trim();
-  // Cache stamps key on the pinned version, so another Blender must not write products.
-  if (!version.startsWith(`Blender ${BLENDER_VERSION}`))
-    throw new Error(`[assets] expected Blender ${BLENDER_VERSION}, found ${version}`);
-  blenderChecked = true;
-}
-
 const run = ([command, ...args]: [string, ...string[]], stdio: StdioOptions): Promise<number> =>
   new Promise((done): void => {
     const child = spawn(command, args, { cwd: ROOT, stdio });
-    child.on('error', (): void => done(1));
+    child.on('error', ({ message }): void => {
+      console.error(`[assets] ${message}`);
+      done(1);
+    });
     child.on('exit', (code): void => done(code ?? 1));
   });
 
@@ -223,7 +213,6 @@ async function build(step: AssetStep): Promise<void> {
     console.log(`[assets] ${step.id}: up to date`);
     return;
   }
-  checkBlender();
   rmSync(stamp, { force: true });
   const log = join(CACHE, `${step.id}.log`);
   console.log(`[assets] ${step.id}: building (log: ${relative(ROOT, log)})`);

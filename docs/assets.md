@@ -21,8 +21,8 @@ is static AI-painted art (GPT Image 2.6 Sunburst) based on
 
 `bun run dev` and `bun run build` run `tools/build-assets.ts`, which rebuilds each stale
 Blender asset, cook, procedural texture set and world product. Input hashes live in
-`.cache/assets/`; `--force` rebuilds everything. `bun run build:ci` skips Blender and only
-builds the world. Shared Blender workflow: [tools/blender/README.md](../tools/blender/README.md);
+`.cache/assets/`; `--force` rebuilds everything. `bun run build:ci` only builds the
+world, which needs Blender when the prop recipe changed. Shared Blender workflow: [tools/blender/README.md](../tools/blender/README.md);
 cooking: [build/README.md](../build/README.md).
 
 ## Weapons
@@ -48,6 +48,7 @@ All in `tools/blender/`, cooked with `bun build/models.ts <id>`:
 - Optics: `exps3/`, `acog/`, `railway/`, `scope/`. Rail: `tor_mini/`, `tlr_rm1/`.
   Grips: `foregrips/`. Muzzle: `muzzle_brakes/` and one suppressor recipe per can,
   sharing `can.py`. Fit checks load built attachments through `attachment_source.py`.
+- `world_props/`: every map prop and their shared atlas.
 - `m67/` grenade, `field_radio/`, `intel_case/`, `ammo_pickup/`, `spent_hull/`.
 - `player_arms/`: arms and bandage.
 - `soldiers/`: staged by `bun tools/export-models.ts`.
@@ -55,5 +56,6 @@ All in `tools/blender/`, cooked with `bun build/models.ts <id>`:
 
 ## World
 
-Edit [`tools/worldgen/`](../tools/worldgen/README.md), not a Blender scene, and compile with
+Edit [`tools/worldgen/`](../tools/worldgen/README.md) for buildings, streets and placement and
+[`world_props/`](../tools/blender/world_props/README.md) for props. Compile with
 `bun tools/export-world.ts`.

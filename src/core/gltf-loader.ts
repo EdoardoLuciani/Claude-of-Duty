@@ -17,7 +17,7 @@ let prefetchAbort = new AbortController();
 
 function download(url: string, init: RequestInit): Promise<ArrayBuffer> {
   const bytes = fetch(url, init).then(async (response): Promise<ArrayBuffer> => {
-    if (!response.ok) throw new Error(`[weapons] failed to load ${url}: HTTP ${response.status}`);
+    if (!response.ok) throw new Error(`[assets] failed to load ${url}: HTTP ${response.status}`);
     return response.arrayBuffer();
   });
   // Observed until a load awaits it in the parse queue.
@@ -27,7 +27,7 @@ function download(url: string, init: RequestInit): Promise<ArrayBuffer> {
 
 /** Start downloads before the weapon system's turn in boot; each URL's next load claims its
  * bytes. Low priority leaves the bandwidth to the world files the earlier systems await. */
-export function prefetchWeaponGLTFs(urls: readonly string[]): void {
+export function prefetchGLTFs(urls: readonly string[]): void {
   prefetchAbort = new AbortController();
   const init: RequestInit = { priority: 'low', signal: prefetchAbort.signal };
   for (const url of urls) prefetched.set(url, download(url, init));
@@ -80,13 +80,13 @@ function createSession(renderer: FeatureRenderer): LoaderSession {
 /** Fetch immediately; only parsing/transcoding is queued to bound peak memory.
  * One renderer-scoped Basis worker pool survives across the whole boot batch.
  */
-export function loadWeaponGLTF(renderer: FeatureRenderer, url: string): Promise<GLTF> {
+export function loadGLTF(renderer: FeatureRenderer, url: string): Promise<GLTF> {
   const session = sessionFor(renderer);
   const bytes = prefetched.get(url) ?? download(url, { signal: session.abort.signal });
   prefetched.delete(url);
   const loaded = session.tail.then(async (): Promise<GLTF> => {
     const data = await bytes;
-    if (session.abort.signal.aborted) throw new Error('Weapon loader closed');
+    if (session.abort.signal.aborted) throw new Error('Model loader closed');
     return parseGLTF(session.decoder, data, LoaderUtils.extractUrlBase(url));
   });
   session.tail = loaded.then(
@@ -97,7 +97,7 @@ export function loadWeaponGLTF(renderer: FeatureRenderer, url: string): Promise<
 }
 
 /** Called after boot loading, or on initialization failure/teardown. */
-export function disposeWeaponLoader(renderer: FeatureRenderer): Promise<void> {
+export function disposeGLTFLoader(renderer: FeatureRenderer): Promise<void> {
   // Boot claims every prefetch; drop and cancel any a failed or closed boot left behind.
   prefetched.clear();
   prefetchAbort.abort();
@@ -125,7 +125,7 @@ async function parseGLTF(decoder: KTX2Loader, data: ArrayBuffer, path: string): 
   textures.workerConfig = decoder.workerConfig;
   let closed = false;
   let completed = false;
-  const closedError = new Error('Weapon texture scope closed');
+  const closedError = new Error('Model texture scope closed');
   let textureFailed = false;
   let textureFailure: unknown;
   const pending: Promise<CompressedTexture>[] = [];

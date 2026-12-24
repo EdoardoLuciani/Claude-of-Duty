@@ -111,23 +111,6 @@ export const LIBRARY: Record<MaterialName, MaterialDefinition> = {
       roughness: [0.97, -0.02, 0.26],
     },
   },
-  tile: {
-    surface: 'concrete',
-    bake: { size: 1024, worldSize: 1.5, relief: 0.03, seed: 31 },
-    mat: {
-      scale: 1.5,
-      // 0.06 of height range x 0.03 m = ~1.8 mm of grout recess
-      parallax: 0.03,
-      parallaxLayers: 20,
-      detail: [8, 0.6, 0.36, 18],
-      macro: [0.09, 0.4, 0.16, 0.3],
-      // tiled walls are laid in batches: whole areas came from a different kiln
-      macroBig: [1.7, 0.075, 0.032, 0],
-      patch: [0.14, 1.7, 0.1, -0.05],
-      weather: [0.3, 0.2, 0.3, 0.5],
-      roughness: [0.9, -0.04, 0.16],
-    },
-  },
 
   // ------------------------------------------------------------- ground ----
   asphalt: {
@@ -333,25 +316,6 @@ export const LIBRARY: Record<MaterialName, MaterialDefinition> = {
       side: THREE.DoubleSide,
       alphaTest: 0.45,
       physical: true,
-    },
-  },
-  rubber: {
-    surface: 'rubber',
-    bake: { size: 512, worldSize: 0.5, relief: 0.013, seed: 97 },
-    mat: {
-      scale: 0.45,
-      detail: [7, 0.62, 0.42, 13],
-      // A tyre stack is a dark mass low in the frame, so it has nothing but its
-      // own variation to read by: bleached crowns, damp black sidewalls and the
-      // road dust that fills the tread. Without these it is a grey lozenge.
-      macro: [0.16, 0.36, 0.2, 0.18],
-      macroBig: [1.8, 0.1, 0.11, 0],
-      weather: [0.4, 0.18, 0.22, 0.45],
-      dustColor: 0x8d8478,
-      grimeColor: 0x181715,
-      tint: 0xfffaf2,
-      normalStrength: 1.25,
-      roughness: [0.94, -0.03, 0.34],
     },
   },
   glass: {

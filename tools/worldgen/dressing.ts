@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import type { Rng } from '../../src/core/rng.ts';
-import type { Assembler, PrototypeSpec } from './builder.ts';
+import type { Assembler } from './builder.ts';
 import type { BuildingInfo } from './buildings.ts';
 import {
   BOX,
@@ -10,7 +10,6 @@ import {
   BOX_THIN,
   IDENT,
   LL,
-  mergeSimple,
   rubbleMound,
   ryOf,
   spallPatch,
@@ -19,21 +18,10 @@ import {
 } from './kit.ts';
 import { BUILDINGS, GATE, SET_PIECES, STREET } from './level/layout.ts';
 import { ROOF_FIXTURES } from './level/roof-fixtures.ts';
-import { burntCar } from './props.ts';
+import { placed } from './placement.ts';
 import { groundY, isOpen } from './queries.ts';
 import type { ClothOptions } from './util.ts';
-import {
-  catenaryTube,
-  chamferBox,
-  clothGeometry,
-  driftBerm,
-  fillMasks,
-  keyedRng,
-  overlapsRect,
-  paintMasks,
-  rockGeometry,
-  tubeY,
-} from './util.ts';
+import { catenaryTube, clothGeometry, driftBerm, keyedRng, overlapsRect } from './util.ts';
 
 /**
  * WORLD — set dressing.
@@ -79,176 +67,9 @@ function scatterPebbles(
   }
 }
 
-// =============================================================== prototypes ==
-/** Props that only the dressing pass uses. */
-export function registerDressingProps(A: Assembler): Assembler {
-  const P = (
-    id: string,
-    key: string,
-    geo: THREE.BufferGeometry,
-    opts: Omit<PrototypeSpec, 'geo' | 'key'> = {}
-  ): string => A.proto(id, { geo, key, ...opts });
-
-  P('wreck', 'metal_dark', burntCar(), { chunk: false });
-
-  // A wheel still on the hub of a wreck — flat tyre, exposed rim.
-  P(
-    'wheel_flat',
-    'rubber',
-    ((): THREE.BufferGeometry => {
-      const g = new THREE.TorusGeometry(0.24, 0.11, 10, 16);
-      g.rotateY(Math.PI / 2);
-      const pa = g.getAttribute('position');
-      for (let i = 0; i < pa.count; i++) {
-        const y = pa.getY(i);
-        pa.setY(i, y * 0.82);
-      }
-      g.computeVertexNormals();
-      fillMasks(g, 0.3, 0.6, 0.2);
-      return g;
-    })()
-  );
-
-  // Broken glass fan under a blown-out window.
-  P(
-    'glass_shards',
-    'glass',
-    ((): THREE.BufferGeometry => {
-      const rng = keyedRng('prop', 'glass_shards');
-      const list: THREE.BufferGeometry[] = [];
-      for (let i = 0; i < 9; i++) {
-        const s = 0.03 + rng.float() * 0.06;
-        const g = chamferBox(s, 0.004, s * rng.range(0.5, 1.6), 0.001);
-        g.applyMatrix4(
-          _m
-            .makeRotationY(rng.float() * 6.28)
-            .setPosition(rng.range(-0.5, 0.5), 0.003, rng.range(-0.4, 0.4))
-        );
-        fillMasks(g, 0.6, 0.2, 0);
-        list.push(g);
-      }
-      const g = mergeSimple(list);
-      for (const p of list) p.dispose();
-      return g;
-    })(),
-    { maxDist: 40, castShadow: false }
-  );
-
-  // Cinder blocks — the universal Middle-Eastern building unit.
-  P(
-    'cinder',
-    'concrete_prop',
-    ((): THREE.BufferGeometry => {
-      const g = chamferBox(0.44, 0.21, 0.21, 0.012);
-      paintMasks(g, ({ ny, out }): void => {
-        out[0] = 0.7;
-        out[1] = 0.3 + Math.max(0, -ny) * 0.5;
-        out[2] = Math.max(0, -ny) * 0.4;
-      });
-      g.translate(0, 0.105, 0);
-      return g;
-    })()
-  );
-
-  // A stack of flat bread crates / produce trays for the stalls.
-  P(
-    'tray',
-    'wood_prop',
-    ((): THREE.BufferGeometry => {
-      const list: THREE.BufferGeometry[] = [];
-      const add = (sx: number, sy: number, sz: number, x: number, y: number, z: number): void => {
-        const g = chamferBox(sx, sy, sz, 0.005);
-        g.translate(x, y, z);
-        list.push(g);
-      };
-      add(0.6, 0.02, 0.42, 0, 0.01, 0);
-      for (const s of [-1, 1]) {
-        add(0.6, 0.09, 0.02, 0, 0.055, s * 0.2);
-        add(0.02, 0.09, 0.42, s * 0.29, 0.055, 0);
-      }
-      const g = mergeSimple(list);
-      for (const p of list) p.dispose();
-      paintMasks(g, ({ out }): void => {
-        out[0] = 0.8;
-        out[1] = 0.35;
-      });
-      return g;
-    })()
-  );
-
-  // Produce heap: a lumpy mound that sits in a tray.
-  P(
-    'produce',
-    'burlap',
-    ((): THREE.BufferGeometry => {
-      const rng = keyedRng('prop', 'produce');
-      const list: THREE.BufferGeometry[] = [];
-      for (let i = 0; i < 7; i++) {
-        const g = rockGeometry(rng, rng.range(0.055, 0.1), 0, 0.8);
-        g.translate(rng.range(-0.22, 0.22), 0.035 + rng.range(0, 0.04), rng.range(-0.14, 0.14));
-        list.push(g);
-      }
-      const g = mergeSimple(list);
-      for (const p of list) p.dispose();
-      fillMasks(g, 0.15, 0.2, 0.1);
-      return g;
-    })(),
-    { maxDist: 60 }
-  );
-
-  // Wall conduit box — small, but it is what makes a facade look serviced.
-  P(
-    'conduit_box',
-    'metal_dark',
-    ((): THREE.BufferGeometry => {
-      const list: THREE.BufferGeometry[] = [];
-      const b = chamferBox(0.2, 0.26, 0.11, 0.008);
-      list.push(b);
-      const lid = chamferBox(0.17, 0.22, 0.02, 0.004);
-      lid.translate(0, 0, 0.065);
-      list.push(lid);
-      const g = mergeSimple(list);
-      for (const p of list) p.dispose();
-      paintMasks(g, ({ out }): void => {
-        out[0] = 0.85;
-        out[1] = 0.45;
-      });
-      return g;
-    })(),
-    { maxDist: 55, castShadow: false }
-  );
-
-  // Cheap plastic chair — one is on every roof and outside every shop.
-  P(
-    'stool',
-    'wood_prop',
-    ((): THREE.BufferGeometry => {
-      const list: THREE.BufferGeometry[] = [];
-      const top = chamferBox(0.34, 0.04, 0.34, 0.01);
-      top.translate(0, 0.42, 0);
-      list.push(top);
-      for (const sx of [-1, 1])
-        for (const sz of [-1, 1]) {
-          const leg = chamferBox(0.035, 0.42, 0.035, 0.005);
-          leg.applyMatrix4(_m.makeRotationZ(sx * 0.06).setPosition(sx * 0.13, 0.21, sz * 0.13));
-          list.push(leg);
-        }
-      const g = mergeSimple(list);
-      for (const p of list) p.dispose();
-      paintMasks(g, ({ ny, out }): void => {
-        out[0] = 0.8;
-        out[1] = 0.3 + Math.max(0, -ny) * 0.4;
-      });
-      return g;
-    })()
-  );
-  return A;
-}
-
 // ================================================================== street ==
 export function dressStreet(A: Assembler): void {
   marketStalls(A);
-  streetLampGrounding(A);
   overheadLines(A);
   facadeHangings(A);
   rubbleDust(A);
@@ -401,16 +222,18 @@ function streetFloor(A: Assembler): void {
 }
 
 // --- market stalls ----------------------------------------------------------
+/** Modelled width of the `stall` prop. */
+const STALL_WIDTH = 2.3;
+
 function marketStalls(A: Assembler): void {
   const canopy = ['fabric_red', 'fabric_teal', 'fabric_cream'] as const;
-  for (const [x, z, ry, w] of SET_PIECES.stalls) {
-    const rng = keyedRng('stall', x, z);
-    const y = groundY(x, z);
-    const width = w * rng.range(1.02, 1.16);
+  for (const stall of placed('stall')) {
+    const rng = keyedRng('stall', stall.elements[12], stall.elements[14]);
+    const width = STALL_WIDTH * rng.range(1.02, 1.16);
     const depth = rng.range(1.32, 1.6);
     const keys = [rng.pick(canopy), rng.pick(canopy)];
     const slack = rng.range(0.8, 1.5);
-    stripedCloth(A, keys, LL(IDENT, x, y + 2.02, z, ry, 1, 1, 1, -Math.PI / 2), width, depth, {
+    stripedCloth(A, keys, LL(stall, 0, 2.02, 0, 0, 1, 1, 1, -Math.PI / 2), width, depth, {
       segY: 7,
       sag: 0.19 * slack,
       wrinkle: 0.028 * slack,
@@ -421,7 +244,7 @@ function marketStalls(A: Assembler): void {
       rng,
       masks: [0.35, rng.range(0.4, 0.7), 0.15],
     });
-    stripedCloth(A, keys, LL(IDENT, x, y + 1.86, z, ry), width, rng.range(0.24, 0.4), {
+    stripedCloth(A, keys, LL(stall, 0, 1.86, 0), width, rng.range(0.24, 0.4), {
       segY: 3,
       sag: 0.06 * slack,
       wrinkle: 0.028 * slack,
@@ -430,17 +253,6 @@ function marketStalls(A: Assembler): void {
       rng,
       masks: [0.4, rng.range(0.45, 0.75), 0.2],
     });
-  }
-}
-
-// --- street lamps -----------------------------------------------------------
-function streetLampGrounding(A: Assembler): void {
-  for (const [x, z] of SET_PIECES.lamps) {
-    const y = groundY(x, z);
-    const ry = x < 0 ? 0 : Math.PI;
-    const armX = x + Math.cos(ry) * 0.88;
-    const armZ = z - Math.sin(ry) * 0.88;
-    A.lampAnchors.push({ x: armX, y: y + 5.3, z: armZ });
   }
 }
 
@@ -481,11 +293,6 @@ function laundryCloth(
 }
 
 function overheadLines(A: Assembler): void {
-  const insulator = (x: number, y: number, z: number): void => {
-    A.add('concrete_dark', BOX_FINE(A), LL(IDENT, x, y, z, 0, 0.24, 0.16, 0.1), {
-      masks: [0.6, 0.5, 0.2],
-    });
-  };
   for (const [x0, y0, z0, x1, y1, z1, sag] of SET_PIECES.cables) {
     const t = catenaryTube([x0, y0, z0], [x1, y1, z1], sag, 0.022, {
       seg: 14,
@@ -502,11 +309,11 @@ function overheadLines(A: Assembler): void {
       { seg: 14, radial: 4, jitter: 0.06 }
     );
     A.addOnce('metal_dark', t2, null, { masks: [0.4, 0.7, 0.2] });
-    insulator(x0, y0 + 0.06, z0);
-    insulator(x1, y1 + 0.06, z1);
+    A.put('insulator', x0, y0 + 0.06, z0);
+    A.put('insulator', x1, y1 + 0.06, z1);
     // The paired lower span needs its own wall-mounted terminations too.
-    insulator(x0, y0 - 0.16, z0 + 0.18);
-    insulator(x1, y1 - 0.12, z1 + 0.2);
+    A.put('insulator', x0, y0 - 0.16, z0 + 0.18);
+    A.put('insulator', x1, y1 - 0.12, z1 + 0.2);
   }
 
   const SAG = 0.42;
@@ -597,11 +404,6 @@ function facadeHangings(A: Assembler): void {
 
 // --- rubble -----------------------------------------------------------------
 function rubbleDust(A: Assembler): void {
-  for (const [x, z, yaw, w, h, d] of SET_PIECES.rubbleCover) {
-    A.addBox('concrete_prop', BOX_SOFT(A), x, groundY(x, z) + h / 2 - 0.04, z, yaw, w, h, d, {
-      masks: [0.3, 0.75, 0.45],
-    });
-  }
   for (const [x, z, radius, count] of SET_PIECES.rubble) {
     const rng = keyedRng('rubble', x, z);
     const y = groundY(x, z);
@@ -743,23 +545,16 @@ function dressBuilding(A: Assembler, rng: Rng, info: BuildingInfo): void {
   }
 
   const hole = spec.stairHoles?.[info.floorY.length];
-  for (const [x, z, h, bars] of roof.aerials ?? []) {
+  for (const [x, z, h, yaw] of roof.aerials ?? []) {
     const px = rs.x + x;
     const pz = rs.z + z;
     _box.min.set(px - 0.5, roofY, pz - 0.5);
     _box.max.set(px + 0.5, roofY, pz + 0.5);
     if (hole && overlapsRect(_box, hole, 1.2))
       throw new Error(`[world] ${spec.id} roof aerial blocks stair access`);
-    const pipe = A.cache('aerial', (): THREE.BufferGeometry => tubeY(0.018, 1, { radial: 5 }));
-    A.add('metal_rust', pipe, LL(IDENT, px, roofY, pz, 0, 1, h, 1), { masks: [0.9, 0.5, 0.1] });
-    for (const [k, [yaw, length]] of bars.entries()) {
-      A.add(
-        'metal_rust',
-        pipe,
-        LL(IDENT, px, roofY + h * (0.5 + k * 0.11), pz, yaw, 1, length, 1, 0, Math.PI / 2),
-        { masks: [0.9, 0.5, 0.1] }
-      );
-    }
+    A.putS('aerial_mast', px, roofY, pz, 0, 1, h, 1);
+    A.put('aerial_head', px, roofY + h - 0.12, pz, yaw);
+    if (h > 2) A.put('aerial_head', px, roofY + h * 0.66, pz, yaw + 1.9, 0.75);
   }
 }
 

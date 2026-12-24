@@ -4,25 +4,27 @@ This directory is the world source. Dev, build and tests regenerate stale
 `public/models/world/` products, which are not committed. Runtime behavior lives in
 `src/world/`.
 
-- `level/layout.ts`: streets, buildings, rooms, gates, balconies and solid rubble.
+- `level/layout.ts`: streets, buildings, rooms, gates, balconies and rubble piles.
 - `level/frontages.ts`: playable facade bays, windows, shutters and awnings. A playable
   floor needs one entry per bay on each facade.
-- `level/pavement.ts`, `level/ground-covers.ts`, `level/ground-stones.ts`: ground surfaces.
-- `level/room-fixtures.ts`: room dressing; goods use offsets from their support. Fixtures
-  fail the bake when their wall or clearance is gone.
+- `level/pavement.ts`: ground surfaces.
+- `level/room-fixtures.ts`: room pieces that need the building around them, such as shelves,
+  conduits and lights; goods use offsets from their support. Fixtures fail the bake when their
+  wall or clearance is gone.
 - `level/roof-fixtures.ts`: aerials and laundry.
 - `level/config.ts`: transform and spawns. `level/intel.ts`: intel sites.
 - `level/training*.ts`: Training Grounds geometry, targets, station and markings.
-- `level/placements/`: data-only prop transforms, one `PlacementRow` per line.
-- `props.ts`, `dressing.ts`, `buildings.ts`, `kit.ts`, `interiors.ts`, `ground.ts`.
-- `industrial-props.ts` and `shrub-meshes.ts` read Blender-authored mesh tables from
-  [industrial_props](../blender/industrial_props/README.md) and
-  [shrub](../blender/shrub/README.md).
+- `level/placements/`: every free-standing prop, one `PlacementRow` per line. Geometry that hangs
+  off a prop, such as a stall canopy or a lamp's light, reads its transform with `placed()`.
+- `dressing.ts`, `buildings.ts`, `kit.ts`, `interiors.ts`, `ground.ts`.
+- `props.ts`: how each prop behaves. Its shape and finish come from the Blender recipe in
+  [world_props](../blender/world_props/README.md); don't model props here. A changed recipe
+  needs Blender for the next export.
 - Surface appearance: [`src/world/palette.ts`](../../src/world/palette.ts).
 
-Records use level-space metres, degrees and unique instance IDs. `placement.ts` owns
-validation, transforms and clutter clearance. Placements carry no color; author finishes in
-the palette and wear/grime/AO masks in prototype geometry.
+Records use level-space metres, degrees and unique instance IDs. `placement.ts` owns ID checks
+and transforms. The bake places every row as written, so keep doorways and stairs clear.
+Placements carry no color; author finishes in the palette or the prop recipe.
 
 **Determinism.** Procedural detail draws only from `keyedRng(...)` streams named after the
 owning element (building, facade, room, set piece), so an edit re-rolls only that element.

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import type { Rng } from '../../src/core/rng.ts';
 import type { Assembler } from './builder.ts';
-import { furnishRoom } from './interiors.ts';
+import { furnishRoom, PARTITION_THICKNESS } from './interiors.ts';
 import type { GeometrySink, ParapetGap, StairOptions } from './kit.ts';
 import {
   awning,
@@ -26,7 +26,6 @@ import {
   worldOf,
 } from './kit.ts';
 import { FRONTAGES } from './level/frontages.ts';
-import type { ClearanceBox } from './placement.ts';
 import type { RectXZ, WallOpening } from './util.ts';
 import { fbm3, keyedRng, runoffStreak } from './util.ts';
 
@@ -1135,26 +1134,6 @@ function roofGapsFromStairs(spec: BuildingSpec, info: BuildingInfo): ParapetGap[
   return gaps;
 }
 
-export function exteriorStairBoxes(spec: BuildingSpec, info: BuildingInfo): ClearanceBox[] {
-  const boxes = [];
-  for (const fl of spec.exteriorStairs ?? []) {
-    const g = exteriorFlight(info, fl);
-    const pm = panelMatrix(floorBounds(spec, 0), fl.side, 0).clone();
-    const x0 = Math.min(fl.doorX, fl.doorX - g.dir * g.D, g.landX - g.landW / 2);
-    const x1 = Math.max(fl.doorX, fl.doorX - g.dir * g.D, g.landX + g.landW / 2);
-    const corners = [worldOf(pm, x0, 0, -g.landD).slice(), worldOf(pm, x1, 0, 0.15).slice()];
-    boxes.push({
-      x0: Math.min(corners[0][0], corners[1][0]) - 0.2,
-      x1: Math.max(corners[0][0], corners[1][0]) + 0.2,
-      z0: Math.min(corners[0][2], corners[1][2]) - 0.2,
-      z1: Math.max(corners[0][2], corners[1][2]) + 0.2,
-      y0: g.fromY - 0.2,
-      y1: g.toY + 1.9,
-    });
-  }
-  return boxes;
-}
-
 function buildExteriorStairs(A: Assembler, spec: BuildingSpec, info: BuildingInfo): void {
   for (const fl of spec.exteriorStairs ?? []) {
     const g = exteriorFlight(info, fl);
@@ -1302,7 +1281,7 @@ function buildInterior(
   upperH: number,
   floors: number
 ): void {
-  const it = 0.16; // partition thickness
+  const it = PARTITION_THICKNESS;
   const g0 = floorBounds(spec, 0);
   const groundFloorY = spec.interiorFloors ? 0.16 : Math.max(0.13, spec.plinthH ?? 0.42);
 

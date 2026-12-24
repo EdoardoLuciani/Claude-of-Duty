@@ -3,8 +3,8 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Renderer } from 'three/webgpu';
 
 import { disposeMaterials } from '../core/dispose-materials.ts';
+import { loadGLTF } from '../core/gltf-loader.ts';
 import { isGroup, isMesh } from '../core/three-guards.ts';
-import { loadWeaponGLTF } from './asset-loader.ts';
 import { convertWeaponScene, type WeaponSceneMaterials } from './asset-material.ts';
 import {
   type AttachmentConfig,
@@ -114,7 +114,7 @@ export async function loadAttachments(
     make: (gltf: GLTF) => Required<AttachmentAssets>[K]
   ): Promise<void> => {
     try {
-      assets[id] = make(await loadWeaponGLTF(renderer, attachmentUrl(id)));
+      assets[id] = make(await loadGLTF(renderer, attachmentUrl(id)));
     } catch (err: unknown) {
       console.error(`[weapons] ${id} attachment load failed`, err);
     }

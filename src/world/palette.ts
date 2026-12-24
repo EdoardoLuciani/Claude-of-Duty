@@ -1,11 +1,29 @@
-import type { MaterialSystemNode } from '../materials/index.ts';
+import type { MaterialOptions, MaterialSystemNode } from '../materials/index.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
+
+/** The atlas already carries paint, wear and grime; add only level dust and close-up tooth. */
+const PROP_FINISH = {
+  uvMode: 'mesh',
+  scale: 1,
+  detail: [52, 0.3, 0.18, 9],
+  macro: [0.09, 0.3, 0.06, 0.3],
+  weather: [0.22, 0, 0.3, 0],
+  dustColor: 0x9c8760,
+} satisfies MaterialOptions;
 
 /** Canonical world finishes/variants; meshes sharing a key can batch together.
  * surface controls impacts; optional ballisticSurface describes the underlying structure.
  * Only sheetThickness authorises single-sided sheets. Tint multiplies linear baked albedo.
  */
 export const PALETTE = {
+  // Every Blender-authored prop shares one atlas; each prototype names its own impact surface.
+  prop: { name: 'prop_atlas', surface: 'wood', opts: PROP_FINISH },
+  prop_leaf: {
+    name: 'prop_atlas',
+    surface: 'foliage',
+    opts: { ...PROP_FINISH, cloth: [0.12, 0], three: { side: 2, physical: true } },
+  },
+
   // architecture
   plaster_cream: {
     name: 'plaster',
@@ -36,11 +54,6 @@ export const PALETTE = {
     surface: 'plaster',
     ballisticSurface: 'concrete',
     opts: { vertexMasks: true, tint: 0xf4eee0, scale: 1.9, weather: [0.3, 0.35, 0.9, 0.5] },
-  },
-  brick: {
-    name: 'brick',
-    surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xf1e7de, scale: 1.3 },
   },
   /** Hollow clay block exposed where the render has spalled off. */
   brick_fine: {
@@ -81,11 +94,6 @@ export const PALETTE = {
     surface: 'concrete',
     opts: { vertexMasks: true, tint: 0xe4e0d7, scale: 3.0 },
   },
-  tile_floor: {
-    name: 'tile',
-    surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xa9a08d, scale: 1.4 },
-  },
 
   // ground
   /** Sand-buried tarmac: warm compacted earth, with asphalt exposed in tyre ruts. */
@@ -103,24 +111,6 @@ export const PALETTE = {
       weather: [0.4, 0.04, 0.08, 0.14],
       // Disable prop-edge wear: it would brighten every road stone crown.
       wear: [0, 0.5, 0.45, 0],
-    },
-  },
-  asphalt: {
-    name: 'asphalt',
-    surface: 'asphalt',
-    opts: { vertexMasks: true, tint: 0xe8e1d6, scale: 3.2, detile: 0.6, wear: [0, 0.55, 0.45, 0] },
-  },
-  /** Polished, oil-stained driving line; darker than road_dust so ruts remain visible. */
-  road_rut: {
-    name: 'asphalt',
-    surface: 'asphalt',
-    opts: {
-      vertexMasks: true,
-      tint: 0xb1aaa1,
-      scale: 1.5,
-      detile: 0.7,
-      weather: [0.3, 0.5, 0.15, 0.28],
-      wear: [0, 0.55, 0.45, 0],
     },
   },
   sand: {
@@ -155,18 +145,6 @@ export const PALETTE = {
 
   // metal
   metal_rust: { name: 'metal_rust', surface: 'metal', opts: { vertexMasks: true, scale: 1.1 } },
-  /** Sub-metre rust tiling resolves texture on drums and buckets at eye level. */
-  metal_rust_prop: {
-    name: 'metal_rust',
-    surface: 'metal',
-    opts: {
-      vertexMasks: true,
-      tint: 0x9d7c66,
-      scale: 0.4,
-      normalStrength: 1.35,
-      weather: [0.5, 0.35, 0.3, 0.5],
-    },
-  },
   metal_blue: {
     name: 'metal_painted',
     surface: 'metal',
@@ -252,16 +230,7 @@ export const PALETTE = {
     sheetThickness: 0.002,
     opts: { vertexMasks: true, tint: 0xa2957a, scale: 0.16, weather: [0.5, 0.3, 0.4, 0.5] },
   },
-  rubber: { name: 'rubber', surface: 'rubber', opts: { vertexMasks: true, scale: 0.45 } },
   glass: { name: 'glass', surface: 'glass', opts: { scale: 2.0 } },
-  foliage: { name: 'foliage', surface: 'foliage', opts: { vertexMasks: true } },
-  // Desert shrub: fine grey bark and a dusty sage leaf. Both are too thin to stop rounds.
-  shrub_bark: {
-    name: 'wood',
-    surface: 'foliage',
-    opts: { vertexMasks: true, tint: 0xb3a596, scale: 0.3, parallax: 0 },
-  },
-  shrub_leaf: { name: 'foliage', surface: 'foliage', opts: { vertexMasks: true, tint: 0xd2dccb } },
 
   // apertures
   /** Dark plaster backing 15-25 cm behind glass provides reveal shadows and parallax.
