@@ -141,7 +141,7 @@ check(
 earn(150);
 check(
   'buy grenade applies +1 for 200 credits',
-  market.buy('grenade') && weapons.grenades === 3 && market.credits === 200
+  market.buy('grenade') && weapons.grenade.count === 3 && market.credits === 200
 );
 check('unaffordable purchase is unchanged', !market.buy('armour') && player.health.armour === 50);
 
@@ -185,7 +185,7 @@ for (let i = 0; i < 3; i++) market.buy('armour');
 check('armour caps at 150', player.health.armour === 150);
 check('buy at cap rejected', market.buy('armour') === false);
 for (let i = 0; i < 3; i++) market.buy('grenade');
-check('grenades cap at 6', weapons.grenades === 6);
+check('grenades cap at 6', weapons.grenade.count === 6);
 check('buy at cap rejected', market.buy('grenade') === false);
 const bandageCredits = market.credits;
 while (player.bandages < 4) {
@@ -356,11 +356,11 @@ market.credits = 99999;
 check('strike buyable for 600', item('strike').affordable);
 check(
   'buy adds a charge and deducts 600',
-  market.buy('strike') && weapons.strikes === 1 && market.credits === 99999 - 600
+  market.buy('strike') && weapons.radio.strikes === 1 && market.credits === 99999 - 600
 );
 market.buy('strike');
 market.buy('strike');
-check('charges cap at 3', weapons.strikes === 3);
+check('charges cap at 3', weapons.radio.strikes === 3);
 check('buy at cap rejected', market.buy('strike') === false);
 market.closeShop();
 market.credits = 99999;

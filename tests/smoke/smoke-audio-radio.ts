@@ -81,8 +81,8 @@ const events = new EventBus(),
 events.on('radio:strike', (): number => calls.push('radio_strike'));
 const w = new WeaponSystem();
 w.ctx = createTestContext({ events });
-w.strikes = 2;
-assert(w._equipRadio());
+w.radio.strikes = 2;
+assert(w.radio.equip());
 w.radioSys = new RadioSystem();
 w.radioSys.callStrike = (): boolean => {
   events.emit('radio:strike', { position: new Vector3() });
@@ -94,9 +94,9 @@ w.audio.playUi = (id): boolean => {
   return true;
 };
 w.ui = fixture<UiSystem>({ clearPrompt(): void {}, setPrompt(): void {} });
-w._marked = true;
-w._launchStrike();
-assert.equal(w.strikes, 1);
+w.radio.marked = true;
+w.radio.launch();
+assert.equal(w.radio.strikes, 1);
 assert.deepEqual(
   calls,
   ['radio_strike'],
@@ -104,12 +104,12 @@ assert.deepEqual(
 );
 w.radioSys.callStrike = (): boolean => false;
 calls.length = 0;
-w._launchStrike();
-assert.equal(w.strikes, 1);
+w.radio.launch();
+assert.equal(w.radio.strikes, 1);
 assert.deepEqual(calls, ['radio_denied']);
-w.strikes = 0;
+w.radio.strikes = 0;
 calls.length = 0;
-w._sendRequest();
+w.radio.send();
 assert.deepEqual(calls, ['radio_denied']);
 console.log(
   'Required radio components, variants, rate/timing, retained functional tones and sole accepted-strike acknowledgment'

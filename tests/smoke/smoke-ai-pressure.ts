@@ -188,9 +188,9 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   assert.equal(sq.canFlank(mover), false);
   holder.wantFire = true;
   assert.equal(sq.canFlank(mover), true);
-  for (const field of ['_muzzleBlocked', 'reloading', '_friendlyBlock']) {
+  for (const field of ['muzzleBlocked', 'reloading', 'friendlyBlock']) {
     if (field === 'reloading') holder.animator.reloadT = 0;
-    else if (field === '_muzzleBlocked') holder.rifle.muzzleBlocked = true;
+    else if (field === 'muzzleBlocked') holder.rifle.muzzleBlocked = true;
     else holder.rifle.friendlyBlock = 1;
     assert.equal(sq.canFlank(mover), false, field);
     holder.animator.reloadT = -1;

@@ -79,9 +79,9 @@ function fireRifle(wp: ArmedWeaponSystem): Array<boolean | undefined> {
   });
   for (let i = 0; i < 9; i++) {
     wp.state.chambered = true;
-    wp._fireTimer = 0;
+    wp.trigger.cooldown = 0;
     wp.viewmodel.stopClip();
-    assert.equal(wp.tryFire(), true);
+    assert.equal(wp.trigger.tryFire(), true);
   }
   return spawned;
 }

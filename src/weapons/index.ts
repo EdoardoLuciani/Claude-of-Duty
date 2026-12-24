@@ -1,19 +1,7 @@
 import * as THREE from 'three';
 
-import { bindingLabel } from '../core/bindings.ts';
 import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
-import type { ReloadPhase } from '../core/events.ts';
 import { disposeGLTFLoader, prefetchGLTFs } from '../core/gltf-loader.ts';
-import {
-  clearGrenades,
-  GRENADE_DAMAGE,
-  GRENADE_FUSE,
-  GRENADE_RADIUS,
-  type LiveGrenade,
-  updateGrenades,
-} from '../core/grenades.ts';
-import { isRecord } from '../core/guards.ts';
-import { clamp, DEG } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { AMMO_PICKUP_URL, AmmoPickups } from './ammo-pickups.ts';
 import { ARMS_URL } from './arm-asset.ts';
@@ -23,8 +11,6 @@ import {
   buildDef,
   isAttachmentConfig,
   RAIL_MODULES,
-  resolveShotRecoil,
-  type ShotRecoil,
   SLOTS,
 } from './attachment-rules.ts';
 import {
@@ -37,54 +23,34 @@ import {
   slotVisuals,
 } from './attachments.ts';
 import { ProjectileSim } from './ballistics.ts';
-import {
-  isWeaponId,
-  RECOIL,
-  shotInterval,
-  STANCE_BRACE,
-  SWAY_MODS,
-  WEAPON_DEFS,
-  WEAPON_IDS,
-} from './defs.ts';
-import type { WeaponDef, WeaponId, WeaponMode } from './defs.ts';
+import { isWeaponId, SWAY_MODS, WEAPON_DEFS, WEAPON_IDS } from './defs.ts';
+import type { WeaponId, WeaponMode } from './defs.ts';
+import { DroppedMagazines } from './dropped-magazines.ts';
 import { WeaponFlashlight } from './flashlight.ts';
+import { GrenadeHand, GRENADES_PER_LIFE } from './grenade-hand.ts';
 import { HandEquipment } from './hand-equipment.ts';
 import { createWeaponInspection } from './inspection.ts';
-import { DESIGNATOR, WeaponLaser } from './laser.ts';
+import { WeaponLaser } from './laser.ts';
 import { loadWeapon, WEAPON_URLS } from './loaders.ts';
 import { ReticleMaterials } from './materials-tsl.ts';
 import { GRENADE_URL, loadProp, MISSILE_URL, type PropAsset } from './prop-mesh.ts';
-import { RADIO_REQUESTS, RADIO_URL } from './radio-mesh.ts';
+import { RADIO_URL } from './radio-mesh.ts';
+import { Reloader } from './reloader.ts';
 import type { ViewState, WeaponEntry, WeaponModelRecord, WeaponState } from './runtime-types.ts';
+import { ShellEjector } from './shell-ejector.ts';
+import { StrikeRadio, STRIKES_PER_LIFE } from './strike-radio.ts';
+import { Trigger } from './trigger.ts';
 import { Viewmodel } from './viewmodel.ts';
 import type { ViewModel } from './viewmodel.ts';
 
 /** Supplies the player holds or picks up as a model. */
 export type SupplyModelId = 'ammo' | 'grenade' | 'bandage' | 'strike';
-const GRENADES_PER_LIFE = 2;
-const GRENADES_MAX = 6; // bought at the market, +1 per pack
 const SLOT_IDS = [
   ...WEAPON_IDS.filter((id): boolean => WEAPON_DEFS[id].slot === 'primary'),
   ...WEAPON_IDS.filter((id): boolean => WEAPON_DEFS[id].slot === 'secondary'),
 ];
 const STARTING_SPARES = 2;
 const MAX_SPARES = 4;
-const byFullest = (a: number, b: number): number => b - a;
-/** Catch-up bound for held AUTO/BURST fire within one frame. The engine clamps
- *  dt to 0.1 s, which needs at most two 1100 rpm rounds; due rounds beyond the
- *  bound are dropped rather than banked into later frames. */
-const MAX_SHOTS_PER_FRAME = 3;
-/** Missile strikes: bought at the market, up to 3 charges. */
-const STRIKES_PER_LIFE = 0;
-const STRIKES_MAX = 3;
-/** Reach of the radio's marking laser: past the far corner of the map. */
-const DESIGNATOR_RANGE = 300;
-/** Lift off the marked surface, so that surface doesn't shield the blast. */
-const MARK_CLEARANCE = 0.1;
-const GRENADE_SPEED = 15; // m/s — SHORT throw keeps roughly today's reach
-const GRENADE_LONG_SPEED = 30; // m/s — LONG throw, over double the reach
-const GRENADE_SHORT_UP = 1.2; // vertical bias (m/s) of the short toss
-const GRENADE_LONG_UP = 2.6; // vertical bias (m/s) — a lofted arc, not a laser
 
 interface AmmoSnapshot {
   /** Rounds available in the weapon, including its chamber. */
@@ -122,13 +88,6 @@ interface WeaponStats {
   live: number;
   fired: number;
 }
-/** Seconds a dropped magazine stays in the world; also its debris body lifetime. */
-const DROPPED_MAG_LIFETIME = 22;
-interface DroppedMagazine {
-  group: THREE.Object3D;
-  body: ReturnType<EngineSystems['physics']['spawnDebris']> | null;
-  until: number;
-}
 
 /** Boot-only: start every asset weapon init and its deferred mounts load (claimed in init). */
 export function prefetchWeaponAssets(): void {
@@ -152,7 +111,7 @@ export class WeaponSystem {
   declare ctx: EngineContext;
   declare rng: Rng;
   mats: ReticleMaterials = new ReticleMaterials();
-  private _viewmodel: ViewModel | null = null;
+  _viewmodel: ViewModel | null = null;
   private _sim: ProjectileSim | null = null;
   private _pickups: AmmoPickups | null = null;
   get viewmodel(): ViewModel {
@@ -190,10 +149,15 @@ export class WeaponSystem {
   declare ui: EngineSystems['ui'];
   declare _off: Array<() => void>;
   declare stats: WeaponStats;
-  _magPools: Map<WeaponId, DroppedMagazine[]> = new Map();
-  declare _tubeLoop: boolean;
   _debugFrame: number = 0;
   declare _scriptFrames: number[] | null;
+  // Each action owns its state; what they share is in this class.
+  readonly trigger: Trigger = new Trigger(this);
+  readonly shells: ShellEjector = new ShellEjector(this);
+  readonly reloader: Reloader = new Reloader(this);
+  readonly droppedMags: DroppedMagazines = new DroppedMagazines(this);
+  readonly grenade: GrenadeHand = new GrenadeHand(this);
+  readonly radio: StrikeRadio = new StrikeRadio(this);
   declare radioSys: EngineSystems['radio'];
 
   static readonly id = 'weapons';
@@ -205,103 +169,10 @@ export class WeaponSystem {
   activeId: WeaponId = 'pistol';
   debugMode: string | null = null;
   disabled: boolean = false;
-  _fireTimer: number = 0;
-  _burstLeft: number = 0;
-  _burstCooldown: number = 0;
-  /** Mode-change latch: the new mode needs a fresh trigger press. */
-  _triggerLatched: boolean = false;
-  /** Between the active reload clip's `magout` and `magin` beats. */
-  _magazineOut = false;
-  _sinceShot: number = 10;
   _switchTo: WeaponId | null = null;
-  _muzzle: THREE.Vector3 = new THREE.Vector3();
-  _dir: THREE.Vector3 = new THREE.Vector3();
-  _right: THREE.Vector3 = new THREE.Vector3();
-  _up: THREE.Vector3 = new THREE.Vector3();
-  _tmp: THREE.Vector3 = new THREE.Vector3();
-  _baseDir: THREE.Vector3 = new THREE.Vector3();
-  _disc: { x: number; y: number } = { x: 0, y: 0 };
-  _shotRecoil: ShotRecoil = { push: 0, travel: 0, rise: 0 };
-  private _shotSpec: {
-    origin: THREE.Vector3;
-    dir: THREE.Vector3;
-    speed: number;
-    damage: number;
-    penetration: number;
-    dragK: number;
-    maxRange: number;
-    weapon: WeaponDef;
-    tracer: boolean;
-    pellet: number;
-  } = {
-    origin: new THREE.Vector3(),
-    dir: new THREE.Vector3(),
-    speed: 0,
-    damage: 0,
-    penetration: 0,
-    dragK: 0,
-    maxRange: 0,
-    weapon: WEAPON_DEFS.rifle,
-    tracer: false,
-    pellet: 0,
-  };
-  _firePayload: {
-    actor: EngineSystems['player'] | null;
-    weapon: WeaponDef;
-    origin: THREE.Vector3;
-    dir: THREE.Vector3;
-    seed: number;
-  } = {
-    actor: null,
-    weapon: WEAPON_DEFS.rifle,
-    origin: new THREE.Vector3(),
-    dir: new THREE.Vector3(),
-    seed: 0,
-  };
-  _reloadPayload: { weapon: WeaponDef; phase: ReloadPhase } = {
-    weapon: WEAPON_DEFS.rifle,
-    phase: 'start',
-  };
-  // `weapon:shell` carries the canonical { position, velocity } plus the real
-  // case dimensions and a spin, so fx can size and tumble the brass instead of
-  // guessing: a 9x19 case is less than half the length of a 5.56x45 one.
-  _shellPayload: {
-    position: THREE.Vector3;
-    velocity: THREE.Vector3;
-    weapon: WeaponDef;
-    fxClass: string;
-    caseLen: number;
-    caseRadius: number;
-    spin: number;
-  } = {
-    position: new THREE.Vector3(),
-    velocity: new THREE.Vector3(),
-    weapon: WEAPON_DEFS.rifle,
-    fxClass: 'rifle',
-    caseLen: 0.0446,
-    caseRadius: 0.00495,
-    spin: 0,
-  };
-  /** Rounds fired since the last lateUpdate; `_shotSeeds[i]` is round i's seed.
-   *  The seed slots are reused, so a firing frame allocates nothing. */
-  _pendingShots: number = 0;
-  _shotSeeds: number[] = [];
-  // Deferred shell ejections (a case leaves the port a few ms after the shot).
-  _shellQueue: Array<{ t: number; weapon: WeaponId | null }> = [];
-  _droppedMags: DroppedMagazine[] = [];
-  _grenades: LiveGrenade[] = [];
   private _grenadeAsset: PropAsset | null = null;
   private _missileAsset: PropAsset | null = null;
-  grenades: number = GRENADES_PER_LIFE;
-  private readonly _hands = new HandEquipment();
-  /** Highlighted LCD request row; 0 is the missile strike. */
-  _radioCursor: number = 0;
-  strikes: number = STRIKES_PER_LIFE;
-  /** Point just clear of the surface under the radio's laser spot, while it has one. */
-  readonly _mark: THREE.Vector3 = new THREE.Vector3();
-  _marked = false;
-  private _marking = false;
-  _throwPos: THREE.Vector3 = new THREE.Vector3();
+  readonly _hands = new HandEquipment();
   _state: WeaponPoseState = {
     ads: false,
     sprint: false,
@@ -330,12 +201,6 @@ export class WeaponSystem {
     flashlight: null,
     laser: null,
   };
-
-  constructor() {
-    for (let i = 0; i < 8; i++) {
-      this._shellQueue.push({ t: -1, weapon: null });
-    }
-  }
 
   async init(ctx: EngineContext): Promise<void> {
     this.ctx = ctx;
@@ -433,8 +298,8 @@ export class WeaponSystem {
       ctx.events.on('player:respawn', (): void => {
         this._resetHandEquipment();
         this._viewmodel?.resetRecoil();
-        this.strikes = STRIKES_PER_LIFE;
-        this.grenades = GRENADES_PER_LIFE;
+        this.radio.strikes = STRIKES_PER_LIFE;
+        this.grenade.count = GRENADES_PER_LIFE;
         this.ui.clearPrompt();
         this._setDeathDisabled(false);
       })
@@ -448,7 +313,7 @@ export class WeaponSystem {
     // The shop suspends lateUpdate; shots already fired must not play with a later weapon.
     this._off.push(
       ctx.events.on('market:open', (): void => {
-        if (this._viewmodel) this._emitPendingShots(this._viewmodel);
+        if (this._viewmodel) this.trigger.emitPending(this._viewmodel);
       })
     );
 
@@ -673,9 +538,10 @@ export class WeaponSystem {
     // Discarded magazines need world depth/lighting/shadow variants, not the
     // view shader. Pool creation consumes no body, item ID or gameplay RNG.
     for (const weapon of this.viewmodel.weapons.values()) {
-      if (weapon.parts.magazine && !this._magPools.has(weapon.id)) this._magProxy(weapon);
+      if (weapon.parts.magazine && !this.droppedMags.pools.has(weapon.id))
+        this.droppedMags.proxy(weapon);
     }
-    for (const { group } of this._droppedMags) reveal(group);
+    for (const { group } of this.droppedMags.all) reveal(group);
     // A held instance alone misses the world depth and lighting shader variants.
     for (const object of [
       this._pickups?._makeVisual(),
@@ -709,11 +575,6 @@ export class WeaponSystem {
 
   get weaponIds(): WeaponId[] {
     return SLOT_IDS.filter((id): boolean => this.owned.has(id));
-  }
-
-  /** Buy grenades at the market: +n up to the cap. */
-  addGrenades(n: number): void {
-    this.grenades = Math.min(GRENADES_MAX, this.grenades + n);
   }
 
   /** True when the player owns `id` — non-owned weapons can't be drawn. */
@@ -832,7 +693,7 @@ export class WeaponSystem {
     else flashlight.suppress();
   }
 
-  private _hideModuleEffects(): void {
+  _hideModuleEffects(): void {
     this._flashlight?.suppress();
     if (this._laser) this._laser.mesh.visible = false;
   }
@@ -861,11 +722,11 @@ export class WeaponSystem {
     h.magSize = s.def.magSize;
     h.reloading = this.reloading;
     // Only detachable magazines (and belt pouches) have out/in beats.
-    h.magazineOut = h.reloading && this._magazineOut;
+    h.magazineOut = h.reloading && this.reloader.magazineOut;
     // 0..1 through the active reload clip, independent of magazine fill.
     h.reloadProgress =
       h.reloading && vm?.clip?.duration ? Math.min(1, vm.clipT / vm.clip.duration) : 0;
-    h.lethalCount = this.grenades;
+    h.lethalCount = this.grenade.count;
     h.cooking = this.cooking;
     h.grenadeEquipped = this.grenadeEquipped;
     const held = this.heldRailEntry;
@@ -892,11 +753,6 @@ export class WeaponSystem {
     return gain;
   }
 
-  /** Buy missile strikes at the market: +n up to the cap. */
-  addStrikes(n: number): void {
-    this.strikes = Math.min(STRIKES_MAX, this.strikes + n);
-  }
-
   /** Reset the complete loadout and transient combat state for a fresh run. */
   resetForNewGame(): void {
     this._viewmodel?.armAsset.blood.setHealthFraction(1);
@@ -907,26 +763,17 @@ export class WeaponSystem {
       s.mode = s.def.modes[0];
     }
     this.disabled = false;
-    this._fireTimer = 0;
-    this._burstLeft = 0;
-    this._burstCooldown = 0;
-    this._triggerLatched = false;
-    this._sinceShot = 10;
-    this._pendingShots = 0;
+    this.trigger.reset();
     this._switchTo = null;
-    this._tubeLoop = false;
+    this.reloader.tubeLoop = false;
     this._sim?.clear();
     this._pickups?.clear();
     this._resetHandEquipment();
-    this.grenades = GRENADES_PER_LIFE;
-    this.strikes = STRIKES_PER_LIFE;
+    this.grenade.count = GRENADES_PER_LIFE;
+    this.radio.strikes = STRIKES_PER_LIFE;
     this.ui.clearPrompt();
-    this._clearGrenades();
-    for (const p of this._droppedMags) {
-      p.group.visible = false;
-      this._releaseMagBody(p);
-      p.until = 0;
-    }
+    this.grenade.clear();
+    this.droppedMags.clear();
     this.owned = new Set(['pistol']);
     this.activeId = 'pistol';
     this.player.clearFireVibe();
@@ -945,19 +792,19 @@ export class WeaponSystem {
     if (!isWeaponId(id) || this.disabled || !this.owned.has(id) || this._switchTo) return false;
     if (id === this.activeId) {
       // Selecting the active weapon draws it back from a held grenade or radio.
-      if (!this._stowGrenade() && !this._stowRadio()) return false;
+      if (!this.grenade.stow() && !this.radio.stow()) return false;
       this._viewmodel?.play('draw');
       return true;
     }
     if (!this._hasMesh(id) || this.cycling || this._hands.grenadeLive) return false;
     this._interruptHeal('switch');
-    this._stowGrenade();
-    this._stowRadio();
+    this.grenade.stow();
+    this.radio.stow();
     this._switchTo = id;
     this._hideModuleEffects();
-    this._tubeLoop = false;
+    this.reloader.tubeLoop = false;
     // A burst queued on the outgoing gun must not resume when it comes back.
-    this._burstLeft = 0;
+    this.trigger.burstLeft = 0;
     this.player.clearFireVibe();
     this.viewmodel.play('holster');
     return true;
@@ -977,26 +824,10 @@ export class WeaponSystem {
     // A burst in flight dies with the old mode; the new mode needs a fresh
     // press, not an inherited held pull. Release or press clears the latch,
     // even if the release happened while paused/frozen.
-    this._burstLeft = 0;
-    this._triggerLatched = true;
+    this.trigger.burstLeft = 0;
+    this.trigger.latched = true;
     this.audio.play('fire_selector', null, { send: 0 });
     return s.mode;
-  }
-
-  reload(): boolean {
-    this._interruptHeal('reload');
-    const s = this.state;
-    if (this.disabled || !s || this.reloading || this.switching || this.cycling || this.pumping)
-      return false;
-    if (this._hands.state !== 'weapon') return false;
-    if (s.spares.length === 0) return false;
-    const tube = s.def.reloadStyle === 'tube';
-    if (tube && s.chambered && s.mag >= s.def.magSize) return false;
-    this.viewmodel.stopClip();
-    const empty = !s.chambered && (s.mag === 0 || s.def.boltAction);
-    this.viewmodel.play(empty ? 'reloadEmpty' : 'reloadTac');
-    this._tubeLoop = tube;
-    return true;
   }
 
   inspect(): boolean {
@@ -1049,192 +880,65 @@ export class WeaponSystem {
     this.player.cancelHeal(reason);
   }
 
-  /** A loaded tube can fire out of reload; dry clicks still need the same input gate. */
-  private canPullTrigger(s: WeaponState): boolean {
-    return (
-      !this.disabled &&
-      !this.player.dead &&
-      !this.switching &&
-      !this.pumping &&
-      this._fireTimer <= 0 &&
-      (!this.reloading || s.def.reloadStyle === 'tube')
-    );
-  }
-
-  /** One round leaves the barrel. Returns false if the trigger clicked dry. */
-  tryFire(): boolean {
-    const s = this.state;
-    if (!s || !this.canPullTrigger(s)) return false;
-    this._interruptHeal('fire');
-    if (this._hands.state !== 'weapon') return false;
-    if (!s.chambered) {
-      // Physical empty-trigger feedback; do not emit a shot/muzzle flash or alert AI.
-      this.audio.play('dryfire', null, { dryWeapon: s.def.id });
-      this._fireTimer = 0.25;
-      return false;
-    }
-    if (this.inspecting || this.reloading) this.viewmodel.stopClip(true);
-    this._tubeLoop = false;
-
-    const def = s.def;
-    // ---- feed the next round ----
-    s.chambered = false;
-    const boltAction = def.boltAction === true;
-    if (!boltAction && s.mag > 0) {
-      s.mag--;
-      s.chambered = true;
-    }
-
-    // ---- aim: along the bore as held, plus a spread cone ----
-    const cam = this.ctx.camera;
-    this.viewmodel.syncToCamera(); // gameplay pose; overlay is applied after lateUpdate
-    cam.updateMatrixWorld();
-    this._right.set(1, 0, 0).applyQuaternion(cam.quaternion);
-    this._up.set(0, 1, 0).applyQuaternion(cam.quaternion);
-    this.viewmodel.muzzleWorld(this._muzzle);
-    // Hip and ADS alike: sway, bob, lag and the gun's own kick move the shot, and the
-    // sights show it. The bore runs parallel to the sight line, unzeroed.
-    this.viewmodel.aimDir(this._baseDir);
-    const seed = this.rng.u32();
-    const pellets = Math.max(1, def.pellets ?? 1);
-    const spreadRad = def.spreadAds * DEG;
-    // Reuse one bag per shot: `spawn` copies the fields out, and only the aim
-    // direction and the pellet index change per pellet.
-    const shot = this._shotSpec;
-    shot.origin = this._muzzle;
-    shot.dir = this._dir;
-    shot.speed = def.muzzleVelocity;
-    shot.damage = def.damage;
-    shot.penetration = def.penetration;
-    shot.dragK = def.dragK;
-    shot.maxRange = def.maxRange;
-    shot.weapon = def;
-    shot.tracer = false;
-    for (let i = 0; i < pellets; i++) {
-      this._dir.copy(this._baseDir);
-      if (spreadRad > 1e-5) {
-        const d = this.rng.disc(this._disc);
-        this._dir
-          .addScaledVector(this._right, Math.tan(spreadRad) * d.x)
-          .addScaledVector(this._up, Math.tan(spreadRad) * d.y)
-          .normalize();
-      }
-      shot.pellet = i;
-      this.sim.spawn(shot);
-    }
-
-    // ---- feedback ----
-    // The shot's conserved momentum splits between rearward shove and pitch torque based
-    // on the hold's control (shouldered vs hip, shaped by stance brace and airborne
-    // looseness). All recoil stays on the weapon rig while the camera takes only the brief punch.
-    const recoil = def.recoil;
-    const p = this.player;
-    let brace = STANCE_BRACE[p.stance];
-    if (this._state.airborne) brace *= RECOIL.airborne;
-    resolveShotRecoil(recoil, this.adsProgress, this._shotRecoil, brace);
-    const rise = this._shotRecoil.rise * (1 + RECOIL.jitter * this.rng.signed());
-    // Negative swing drifts right; the twist follows the swing, so a straight shot barely rolls.
-    const swing = rise * (RECOIL.side * this.rng.signed() - RECOIL.bias);
-    const yaw = swing * recoil.sideways;
-    const roll = swing * recoil.roll * RECOIL.rollShare;
-    this.viewmodel.addRecoil(rise, yaw, roll, this._shotRecoil.travel);
-    p.addPunch(this._shotRecoil.push * RECOIL.punch);
-    p.addFireVibe(def.fireVibeAmp);
-    this._sinceShot = 0;
-    this.stats.fired++;
-    this._shotSeeds[this._pendingShots++] = seed;
-
-    this._fireTimer = shotInterval(def);
-    if (boltAction) {
-      if (s.mag > 0) this.viewmodel.play('cycle');
-      else this._queueShell(0.05);
-    } else if (def.action === 'pump') {
-      this.viewmodel.play('pump');
-    } else {
-      this._queueShell(
-        this.viewmodel.active?.animation.ejectDelay ?? Math.min(0.05, this._fireTimer * 0.45)
-      );
-    }
-    return true;
-  }
-
-  _queueShell(delay: number): void {
-    for (const q of this._shellQueue) {
-      if (q.t < 0) {
-        q.t = delay;
-        q.weapon = this.activeId;
-        return;
-      }
-    }
-  }
-
-  private chamberFromMagazine(onlyWhileCycling = false): void {
-    const s = this.state;
-    if (s && !s.chambered && s.mag > 0 && (!onlyWhileCycling || this.cycling)) {
-      s.mag--;
-      s.chambered = true;
-    }
-  }
-
   _onClipEvent(name: string, clipName: string): void {
     const isReload = clipName === 'reloadTac' || clipName === 'reloadEmpty';
     switch (name) {
       case 'start':
         if (isReload) {
-          this._magazineOut = false;
-          this._emitReload('start');
+          this.reloader.magazineOut = false;
+          this.reloader.emit('start');
         }
         break;
       case 'magout':
         if (isReload) {
-          this._magazineOut = true;
-          this._emitReload('magout');
+          this.reloader.magazineOut = true;
+          this.reloader.emit('magout');
         }
         break;
       case 'magdrop':
-        if (isReload && this.state?.mag === 0) this._dropMagazine();
+        if (isReload && this.state?.mag === 0) this.droppedMags.drop();
         break;
       case 'magin':
         if (isReload) {
-          this._magazineOut = false;
-          this._emitReload('magin');
-          this._completeReload(clipName === 'reloadEmpty');
+          this.reloader.magazineOut = false;
+          this.reloader.emit('magin');
+          this.reloader.complete(clipName === 'reloadEmpty');
         }
         break;
       case 'shellin':
         if (isReload) {
-          if (this._insertShell()) this._emitReload('shellin');
+          if (this.reloader.insertShell()) this.reloader.emit('shellin');
         }
         break;
       case 'pump':
         // Each native rear/forward stop owns a separate recorded contact.
-        this._emitReload(isReload ? 'boltopen' : 'pump');
-        if (!isReload) this._queueShell(0);
+        this.reloader.emit(isReload ? 'boltopen' : 'pump');
+        if (!isReload) this.shells.eject(0);
         break;
       case 'charge':
-        if (isReload) this._emitReload('charge');
+        if (isReload) this.reloader.emit('charge');
         break;
       case 'boltrelease':
       case 'bolt:close':
-        this._emitReload('boltclose');
+        this.reloader.emit('boltclose');
         break;
       case 'bolt:open':
-        this._emitReload('boltopen');
-        this._queueShell(0);
+        this.reloader.emit('boltopen');
+        this.shells.eject(0);
         break;
       case 'chamber':
-        this.chamberFromMagazine();
+        this.reloader.chamber();
         break;
       case 'grenade:release':
-        this._releaseGrenade();
+        this.grenade.release();
         break;
       case 'grenade:done':
         if (this._hands.finishThrow()) this.ui.clearPrompt();
         break;
       case 'end':
         if (isReload) {
-          this._emitReload('end');
-          if (this._tubeLoop) this._continueTubeReload();
+          this.reloader.emit('end');
+          if (this.reloader.tubeLoop) this.reloader.continueTube();
         }
         if (clipName === 'holster' && this._switchTo) {
           this.activeId = this._switchTo;
@@ -1242,33 +946,12 @@ export class WeaponSystem {
           this._syncAmmoState(this._requireState(this.activeId));
           this.viewmodel.setActive(this.activeId);
           this.viewmodel.play('draw');
-          this._fireTimer = 0;
+          this.trigger.cooldown = 0;
         }
         break;
       default:
         break;
     }
-  }
-
-  /** A tactical reload keeps the chambered round; an empty reload feeds one from the spare. */
-  _completeReload(empty: boolean): void {
-    const s = this.state;
-    if (!s) return;
-    const spares = s.spares;
-    // Commit both sides of the swap at magin. Cancelling before it changes neither.
-    const next = spares[0];
-    if (!next) return;
-    if (s.mag === 0) spares.shift();
-    else {
-      spares[0] = s.mag;
-      spares.sort(byFullest);
-    }
-    s.mag = next;
-    if (empty && !s.chambered && s.mag > 0) {
-      s.mag--;
-      s.chambered = true;
-    }
-    if (s.def.id === 'lmg') this._syncAmmoState(s);
   }
 
   _syncAmmoState(s: WeaponState): void {
@@ -1277,117 +960,14 @@ export class WeaponSystem {
     this._state.magazineLoaded = s.mag > 0;
   }
 
-  _insertShell(): boolean {
-    const s = this.state;
-    if (!s || (s.chambered && s.mag >= s.def.magSize)) return false;
-    const spares = s.spares;
-    const last = spares.length - 1;
-    if (last < 0) return false;
-    // Finish the open shell bundle before opening another one.
-    if (spares[last] === 1) spares.pop();
-    else spares[last]--;
-    if (s.chambered) s.mag++;
-    else s.chambered = true;
-    return true;
-  }
-
-  _continueTubeReload(): void {
-    const s = this.state;
-    if (!this._tubeLoop || !s || s.spares.length === 0 || s.mag >= s.def.magSize) {
-      this._tubeLoop = false;
-      return;
-    }
-    this.viewmodel.play('reloadTac');
-  }
-
-  _emitReload(phase: ReloadPhase): void {
-    const current = this.current;
-    if (!current) return;
-    this._reloadPayload.weapon = current;
-    this._reloadPayload.phase = phase;
-    this.ctx.events.emit('weapon:reload', this._reloadPayload);
-  }
-
-  /** Spawn the discarded magazine as a real rigid body in the world. */
-  _dropMagazine(): void {
-    const w = this.viewmodel.active;
-    if (!w) return;
-    const proxy = this._magProxy(w);
-    if (!proxy) return;
-    const mag = w.parts.magazine;
-    if (!mag) return;
-    mag.updateMatrixWorld();
-    proxy.group.position.setFromMatrixPosition(mag.matrixWorld);
-    proxy.group.quaternion.setFromRotationMatrix(mag.matrixWorld);
-    proxy.group.visible = true;
-    // Magazine geometry hangs below its origin, so bias the body centre down.
-    const half = w.magLen * 0.45;
-    proxy.group.position.y -= half * 0.4;
-
-    const vel = this._tmp.set(0, -0.7, 0);
-    vel.add(this.player.velocity);
-    vel.x += this.rng.signed() * 0.25;
-    vel.z += this.rng.signed() * 0.25;
-
-    proxy.body = this.physics.spawnDebris(proxy.group.position, vel, {
-      size: Math.max(0.02, w.magLen * 0.28),
-      surface: 'rubber',
-      mass: 0.38,
-      lifetime: DROPPED_MAG_LIFETIME,
-      restitution: 0.18,
-      object3D: proxy.group,
-    });
-    proxy.until = this.ctx.time.elapsed + DROPPED_MAG_LIFETIME;
-  }
-
-  _releaseMagBody(p: DroppedMagazine): void {
-    if (p.body) this.physics.removeRigidBody(p.body);
-    p.body = null;
-  }
-
-  /** Two reusable world-space magazine props per weapon. */
-  _magProxy(w: NonNullable<ViewModel['active']>): DroppedMagazine | null {
-    const magazine = w.parts.magazine;
-    if (!magazine) return null;
-    let pool = this._magPools.get(w.id);
-    if (!pool) {
-      pool = [];
-      for (let i = 0; i < 2; i++) {
-        const group = new THREE.Object3D();
-        group.name = `dropped-mag-${w.id}-${i}`;
-        group.visible = false;
-        // Share the viewmodel's geometry and materials; the world copy needs no
-        // resources of its own.
-        magazine.traverse((object: THREE.Object3D): void => {
-          if (object instanceof THREE.Mesh) {
-            const m = new THREE.Mesh(object.geometry, object.material);
-            m.position.copy(object.position);
-            m.quaternion.copy(object.quaternion);
-            m.castShadow = true;
-            group.add(m);
-          }
-        });
-        this.ctx.scene.add(group);
-        pool.push({ group, body: null, until: 0 });
-        this._droppedMags.push(pool[i]);
-      }
-      this._magPools.set(w.id, pool);
-    }
-    // Reuse the oldest.
-    let best = pool[0];
-    for (const p of pool) if (p.until < best.until) best = p;
-    this._releaseMagBody(best);
-    return best;
-  }
-
   _setDeathDisabled(on: boolean): void {
     this.disabled = on;
     if (!this._viewmodel) return;
     this._viewmodel.anchor.visible = !this.disabled;
     if (this.disabled) {
-      this._burstLeft = 0;
-      this._triggerLatched = false;
-      this._pendingShots = 0;
+      this.trigger.burstLeft = 0;
+      this.trigger.latched = false;
+      this.trigger.pendingShots = 0;
       this._state.ads = false;
       this.viewmodel.stopClip();
     }
@@ -1397,71 +977,8 @@ export class WeaponSystem {
     this.sim.fixedUpdate(h);
   }
 
-  private canEquipAccessory(): boolean {
+  canEquipAccessory(): boolean {
     return !this.switching && !this.cycling;
-  }
-
-  /**
-   * Grenade flow: G equips the grenade (weapon stowed). While it is in hand,
-   * LMB cooks and throws LONG, RMB cooks and throws SHORT. The fuse burns only
-   * while a mouse button is held — releasing commits the throw with whatever
-   * fuse is left. Overcooking detonates in your hand. Equipping is free:
-   * selecting a weapon stows the grenade unspent. G only arms; it never
-   * throws or stows.
-   */
-  _updateGrenade(dt: number, input: EngineContext['input'], live: boolean): void {
-    if (!live) return; // death drops the grenade via its own listener
-
-    // G equips the grenade; weapon keys stow it.
-    if (!this.grenadeEquipped && input.actionPressed('grenade')) {
-      if (!this.canEquipAccessory()) return;
-      this._interruptHeal('grenade');
-      if (this.grenades > 0) {
-        this._stowRadio();
-        if (!this._hands.hold('grenade')) return;
-        this._hideModuleEffects();
-        // Arming interrupts a reload in progress, like a weapon switch does.
-        if (this.reloading) this._viewmodel?.stopClip();
-        this._viewmodel?.holdGrenade();
-        this.ui.setPrompt({
-          key: bindingLabel('fire'),
-          text: 'LONG THROW',
-          sub: `${bindingLabel('ads')} SHORT THROW · ${bindingLabel('slot1')}/${bindingLabel('slot2')} STOWS`,
-        });
-      }
-      return;
-    }
-    const cookAction = this._hands.cookAction;
-    if (cookAction === null) {
-      if (this._hands.state !== 'grenade' || this.grenades <= 0) return;
-      const action = input.actionPressed('fire')
-        ? 'fire'
-        : input.actionPressed('ads')
-          ? 'ads'
-          : null;
-      if (action && this._hands.startCook(action)) {
-        this.grenades--;
-        this._viewmodel?.cookGrenade(this._hands.throwType);
-      }
-      return;
-    }
-
-    const released = input.actionReleased(cookAction) || !input.action(cookAction);
-    const result = this._hands.updateCook(dt, GRENADE_FUSE, released);
-    if (result === 'committed') {
-      // The arm throws; the grenade leaves at the release beat.
-      this._viewmodel?.throwGrenade(this._hands.throwType);
-    } else if (result === 'overcooked') {
-      this._viewmodel?.endGrenade();
-      this.ui.clearPrompt();
-      this.ctx.events.emit('explosion', {
-        kind: 'grenade',
-        position: this._throwOrigin().clone(),
-        radius: GRENADE_RADIUS,
-        damage: GRENADE_DAMAGE,
-        source: this.player,
-      });
-    }
   }
 
   /** Restart/respawn discard the hand state, including any pending release. */
@@ -1470,30 +987,6 @@ export class WeaponSystem {
     this._viewmodel?.endGrenade();
     this._viewmodel?.endRadio();
     this._viewmodel?.endBandage();
-  }
-
-  /** Free when equipped; a forced stow releases a committed throw before ending its clip. */
-  _stowGrenade(force = false): boolean {
-    if (force) this._releaseGrenade();
-    let stowed = this._hands.stow('grenade');
-    if (force && !stowed) stowed = this._hands.finishThrow();
-    if (!stowed) return false;
-    this._viewmodel?.endGrenade();
-    this.ui.clearPrompt();
-    return true;
-  }
-
-  _releaseGrenade(): void {
-    const fuse = this._hands.releaseThrow();
-    if (fuse !== null) this._throwGrenade(fuse, this._hands.throwType);
-  }
-
-  /** Eye position pushed a little along the view; the grenade leaves from here. */
-  _throwOrigin(): THREE.Vector3 {
-    const player = this.player;
-    this._throwPos.copy(player.eyePosition).addScaledVector(player.forward, 0.4);
-    this._throwPos.y -= 0.05;
-    return this._throwPos;
   }
 
   /** Only the transform belongs to the caller; weapons own the shared asset. */
@@ -1506,75 +999,6 @@ export class WeaponSystem {
     return this._missileAsset.instantiate();
   }
 
-  /** Add a live grenade to the world with the shared rigid-body setup. */
-  _spawnGrenade(
-    position: { x: number; y: number; z: number },
-    velocity: { x: number; y: number; z: number },
-    fuse: number
-  ): void {
-    const source = this.player;
-    const mesh = this.createGrenade();
-    // Release can occur after this frame's physics-to-render sync.
-    mesh.position.set(position.x, position.y, position.z);
-    this.ctx.scene.add(mesh);
-    const body = this.physics.addRigidBody({
-      shape: 'sphere',
-      radius: 0.05,
-      mass: 0.42,
-      position,
-      velocity,
-      restitution: 0.28,
-      friction: 0.7,
-      lifetime: 9,
-      object3D: mesh,
-      surfaceType: 'metal',
-    });
-    this._grenades.push({ body, mesh, fuse, source });
-  }
-
-  /** Launch a live grenade from the hand at the release beat. The long throw
-   *  is a full-power heave (double today's reach), the short throw a compact
-   *  toss that lands about where the old G-throw did. */
-  _throwGrenade(fuse: number, type = 'long'): void {
-    const player = this.player;
-    const fwd = player.forward;
-    const vel = player.velocity;
-    const long = type !== 'short';
-    const speed = long ? GRENADE_LONG_SPEED : GRENADE_SPEED;
-    const up = long ? GRENADE_LONG_UP : GRENADE_SHORT_UP;
-    const at = this._viewmodel?.grenadeReleaseWorld
-      ? this._viewmodel.grenadeReleaseWorld(this._throwPos)
-      : this._throwOrigin();
-    this._spawnGrenade(
-      at,
-      {
-        x: fwd.x * speed + vel.x * 0.6,
-        y: fwd.y * speed + up,
-        z: fwd.z * speed + vel.z * 0.6,
-      },
-      fuse
-    );
-    player.addTrauma(long ? 0.11 : 0.05);
-    this.audio.playUi('grenade_throw', long ? 0.5 : 0.38);
-  }
-
-  /** Dying with a live grenade in hand drops it, still cooking, at your feet. */
-  _dropCookedGrenade(): void {
-    const fuse = this._hands.dropCooked(GRENADE_FUSE);
-    if (fuse === null) return;
-    const player = this.player;
-    const at = player.feetPosition;
-    this._spawnGrenade(
-      at,
-      {
-        x: this.rng.signed() * 0.4,
-        y: 1,
-        z: this.rng.signed() * 0.4,
-      },
-      Math.max(0.05, fuse)
-    );
-  }
-
   /** Death: a cooking grenade drops and cooks; a committed throw (pin pulled,
    *  arm mid-swing) releases where it is so the spent grenade does not vanish;
    *  a stowed one stays safe in the pouch. Never `endGrenade()` a committed
@@ -1583,130 +1007,10 @@ export class WeaponSystem {
     for (const state of this.states.values()) state.laserEnabled = false;
     this._hideModuleEffects();
     this._viewmodel?.resetRecoil();
-    this._dropCookedGrenade();
-    this._stowGrenade(true);
-    this._stowRadio();
+    this.grenade.dropCooked();
+    this.grenade.stow(true);
+    this.radio.stow();
     this._setDeathDisabled(true);
-  }
-
-  _clearGrenades(): void {
-    clearGrenades(this._grenades, this.physics);
-  }
-
-  /** X equips the radio; weapon keys stow it. Arrows move the LCD cursor and Enter sends.
-   * The strike request turns the laser on: fire launches at its spot, aim cancels. */
-  _updateRadio(input: EngineContext['input'], live: boolean): void {
-    if (!live) return;
-    if (!this.radioEquipped) {
-      if (!input.actionPressed('radio') || this.grenadeEquipped || !this.canEquipAccessory())
-        return;
-      this._interruptHeal('radio');
-      if (!this._equipRadio()) return;
-      this.audio.playUi('radio_open', 0.9);
-    } else if (this.markingTarget) {
-      if (input.actionPressed('ads')) this._setMarking(false);
-      else if (input.actionPressed('fire') || input.actionPressed('radioSend'))
-        this._launchStrike();
-    } else {
-      const step =
-        Number(input.actionPressed('radioDown')) - Number(input.actionPressed('radioUp'));
-      this._radioCursor = clamp(this._radioCursor + step, 0, RADIO_REQUESTS - 1);
-      if (input.actionPressed('radioSend')) this._sendRequest();
-    }
-    // The LCD redraws only when what it shows actually changes.
-    this._viewmodel?.setRadioScreen(this.strikes, this._radioCursor, this.markingTarget);
-  }
-
-  /** The radio is out with its laser on. */
-  get markingTarget(): boolean {
-    return this.radioEquipped && this._marking;
-  }
-
-  _equipRadio(): boolean {
-    if (!this._hands.hold('radio')) return false;
-    this._hideModuleEffects();
-    this._radioCursor = 0;
-    this._marking = false;
-    if (this.reloading) this._viewmodel?.stopClip();
-    this._viewmodel?.holdRadio();
-    return true;
-  }
-
-  _setMarking(on: boolean): void {
-    this._marking = on;
-    this._marked = false;
-    if (on)
-      this.ui.setPrompt({
-        key: bindingLabel('fire'),
-        text: 'LAUNCH AT LASER',
-        sub: `${bindingLabel('ads')} CANCEL`,
-      });
-    else this.ui.clearPrompt();
-  }
-
-  _sendRequest(): void {
-    const strike = this._radioCursor === 0;
-    if (!strike) this._denyRequest('radioSend', 'TOP-SECRET', 'REQUEST LOCKED BY HIGHER AUTHORITY');
-    else if (this.strikes <= 0)
-      this._denyRequest('radioSend', 'NO CHARGES', 'BUY MISSILE STRIKES AT THE MARKET');
-    else this._setMarking(true);
-  }
-
-  /** Spend a charge on the marked spot; a refused launch keeps it and the laser. */
-  _launchStrike(): void {
-    if (this.radioSys.airborne) {
-      this._denyRequest('fire', 'STAND BY', 'A MISSILE IS ALREADY INBOUND');
-      return;
-    }
-    if (!this._marked || !this.radioSys.callStrike(this._mark, this.ctx.camera.position)) {
-      this._denyRequest('fire', 'NO CLEAR SHOT', 'MARK A SPOT OPEN TO THE SKY');
-      return;
-    }
-    this.strikes--;
-    // The launching press must not also fire the weapon it brings back.
-    this._triggerLatched = true;
-    // Back to the weapon; the accepted radio:strike event owns the UI/audio acknowledgment once.
-    this._stowRadio();
-    this._viewmodel?.play('draw');
-  }
-
-  private _denyRequest(key: 'radioSend' | 'fire', text: string, sub: string): void {
-    this.audio.playUi('radio_denied', 0.9);
-    this.ui.setPrompt({ key: bindingLabel(key), text, sub });
-  }
-
-  /** Point the radio's laser down the view axis and remember where it lands. */
-  private _updateDesignator(laser: WeaponLaser, ctx: EngineContext): void {
-    const { designator, radio } = this.viewmodel;
-    // Steady in the hand: the aperture follows the view, not the radio's sway.
-    radio.getWorldQuaternion(designator.quaternion).invert();
-    designator.quaternion.multiply(ctx.viewCamera.quaternion);
-    const hit = laser.update(
-      ctx.camera,
-      ctx.viewCamera,
-      designator,
-      this.physics,
-      this.player,
-      ctx.get('render').screenSize.height,
-      DESIGNATOR_RANGE,
-      DESIGNATOR
-    );
-    this._marked = hit !== null;
-    if (!hit) return;
-    const { actor } = hit;
-    if (isRecord(actor) && actor.position instanceof THREE.Vector3) {
-      // A soldier moves on before impact, so strike the ground they stand on. Drop from their
-      // feet, not the hit: an arm on a balcony can reach out over the street.
-      const { x, y, z } = actor.position;
-      this._mark.set(x, this.physics.groundHeight(x, z, y + 1) + MARK_CLEARANCE, z);
-    } else this._mark.copy(hit.point).addScaledVector(hit.normal, MARK_CLEARANCE);
-  }
-
-  _stowRadio(): boolean {
-    if (!this._hands.stow('radio')) return false;
-    this._viewmodel?.endRadio();
-    this.ui.clearPrompt();
-    return true;
   }
 
   update(dt: number, ctx: EngineContext): void {
@@ -1717,11 +1021,8 @@ export class WeaponSystem {
     const player = this.player;
     const st = this._state;
 
-    updateGrenades(this._grenades, dt, this.ctx, this.physics);
-
-    this._sinceShot += dt;
-    if (this._fireTimer > 0) this._fireTimer -= dt;
-    if (this._burstCooldown > 0) this._burstCooldown -= dt;
+    this.grenade.updateLive(dt);
+    this.trigger.tick(dt);
 
     // ---- gather state ----------------------------------------------------
     const live =
@@ -1735,7 +1036,7 @@ export class WeaponSystem {
     // frozen/disabled input gate drops the physical release, so a non-live
     // frame must break the pull instead of leaving the next press dead
     // behind a latch that no edge can clear.
-    if (!live) this._triggerLatched = false;
+    if (!live) this.trigger.latched = false;
     if (
       this.healing &&
       live &&
@@ -1746,7 +1047,7 @@ export class WeaponSystem {
     st.ads = live
       ? (input.ads || player.adsRequested) && this._hands.state === 'weapon'
       : this.debugMode === 'ads';
-    st.sprint = live ? player.sprinting && this._sinceShot > 0.3 : false;
+    st.sprint = live ? player.sprinting && this.trigger.sinceShot > 0.3 : false;
     st.speed = player.horizontalSpeed;
     st.airborne = player.airborne;
     st.lowReady = player.state === 'mantle' || player.mantling;
@@ -1768,7 +1069,7 @@ export class WeaponSystem {
         s.laserEnabled = !s.laserEnabled;
       if (dt > 0 && input.actionPressed('flashlight') && this.flashlightEmitter)
         s.flashlightEnabled = !s.flashlightEnabled;
-      if (input.actionPressed('reload')) this.reload();
+      if (input.actionPressed('reload')) this.reloader.start();
       if (input.actionPressed('fireMode')) this.cycleFireMode();
       if (input.actionPressed('inspect')) this.inspect();
       if (input.actionPressed('slot1')) {
@@ -1784,72 +1085,27 @@ export class WeaponSystem {
         if (secondary) this.setWeapon(secondary);
       }
       if (input.wheel) this.nextWeapon();
-      this._runTrigger(input.fire, input.firePressed, def, s);
+      this.trigger.run(input.fire, input.firePressed, def, s);
       // Auto-reload on a dry trigger pull, like every modern shooter.
-      if (input.firePressed && st.empty) this.reload();
+      if (input.firePressed && st.empty) this.reloader.start();
     } else if (this.debugMode && !this.disabled && !player.dead) {
       this._runDebug();
     }
     // A cooldown that ran out this frame may credit its overshoot only to a
     // round fired in this same frame; idle or gated time never banks shots.
-    if (this._fireTimer < 0) this._fireTimer = 0;
+    if (this.trigger.cooldown < 0) this.trigger.cooldown = 0;
 
     // Push the ADS curve to the player so camera FOV / move speed follow it.
     player.setAdsProgress(this.disabled ? 0 : this.viewmodel.adsT);
     const cfg = this.ctx.config;
     player.adsFovScale = def.adsFovScale ?? cfg.adsFovScale;
     player.adsSensScale = def.adsSensScale ?? cfg.adsSensScale;
-    this._updateGrenade(dt, input, live);
-    this._updateRadio(input, live);
+    this.grenade.update(dt, input, live);
+    this.radio.update(input, live);
     this._pickups?.update(dt);
 
     this.stats.live = this.sim.stats.live;
     this.stats.fired = this.sim.stats.fired;
-  }
-
-  /**
-   * Fire-mode state machine. Held AUTO and queued BURST rounds add their
-   * interval to the timer instead of resetting it, so the remainder of a frame
-   * counts toward the next round and cadence does not depend on frame rate.
-   */
-  _runTrigger(held: boolean, pressed: boolean, def: WeaponState['def'], s: WeaponState): void {
-    // A new mode needs a fresh press. Either release or press clears the latch,
-    // so a release missed while paused/frozen cannot strand the next press,
-    // even when another gate refuses that press's shot.
-    if (!held || pressed) this._triggerLatched = false;
-    if (this._triggerLatched) return;
-    switch (s.mode) {
-      case 'auto':
-        for (let n = 0; held && n < MAX_SHOTS_PER_FRAME && this._fireTimer <= 0; n++) {
-          const carry = this._fireTimer;
-          if (!this.tryFire()) break;
-          this._fireTimer += carry;
-        }
-        break;
-      case 'burst':
-        if (pressed && this._burstLeft === 0 && this._burstCooldown <= 0) {
-          this._burstLeft = requiredTuning(def.burstCount, 'burstCount');
-        }
-        for (
-          let n = 0;
-          this._burstLeft > 0 && n < MAX_SHOTS_PER_FRAME && this._fireTimer <= 0;
-          n++
-        ) {
-          const carry = this._fireTimer;
-          if (this.tryFire()) {
-            this._burstLeft--;
-            this._fireTimer = 60 / requiredTuning(def.burstRpm, 'burstRpm') + carry;
-            if (this._burstLeft === 0)
-              this._burstCooldown = requiredTuning(def.burstDelay, 'burstDelay');
-          } else {
-            this._burstLeft = 0;
-          }
-        }
-        break;
-      default: // semi
-        if (pressed) this.tryFire();
-        break;
-    }
   }
 
   /** How much moving, standing still or being airborne unsettles the gun. */
@@ -1861,20 +1117,6 @@ export class WeaponSystem {
     return k;
   }
 
-  private _emitPendingShots(vm: ViewModel): void {
-    if (this._pendingShots === 0) return;
-    const def = this.current;
-    vm.muzzleWorld(this._firePayload.origin);
-    vm.boreDir(this._firePayload.dir);
-    if (def) this._firePayload.weapon = def;
-    this._firePayload.actor = this.player;
-    for (let i = 0; i < this._pendingShots; i++) {
-      this._firePayload.seed = this._shotSeeds[i];
-      this.ctx.events.emit('weapon:fire', this._firePayload);
-    }
-    this._pendingShots = 0;
-  }
-
   lateUpdate(dt: number, ctx: EngineContext): void {
     const vm = this._viewmodel;
     if (!vm) return;
@@ -1884,33 +1126,12 @@ export class WeaponSystem {
     vm.update(dt, this._state);
 
     // ---- muzzle flash / audio, now that the pose is final ---------------
-    this._emitPendingShots(vm);
+    this.trigger.emitPending(vm);
 
     this.player.applyFireVibe(vm.anchor);
     vm.applyScopeRecoil(dt);
     this._updateFlashlight(dt);
-
-    // ---- deferred shell ejection ---------------------------------------
-    for (const q of this._shellQueue) {
-      if (q.t < 0) continue;
-      q.t -= dt;
-      if (q.t > 0) continue;
-      q.t = -1;
-      if (q.weapon !== this.activeId || this.disabled) continue;
-      const { position, velocity } = this._shellPayload;
-      vm.ejectCase(position, velocity);
-      velocity.multiplyScalar(2.3 + this.rng.float() * 1.2);
-      velocity.add(this.player.velocity);
-      const current = this.current;
-      if (current) this._shellPayload.weapon = current;
-      const model = vm.active?.model;
-      this._shellPayload.fxClass = model?.fxClass ?? current?.class ?? 'rifle';
-      const shell = vm.active?.shell;
-      this._shellPayload.caseLen = shell?.caseLen ?? 0.0446;
-      this._shellPayload.caseRadius = shell?.rimR ?? 0.00495;
-      this._shellPayload.spin = 28 + this.rng.float() * 34;
-      ctx.events.emit('weapon:shell', this._shellPayload);
-    }
+    this.shells.update(dt, vm);
 
     const laser = this._laser;
     const emitter = this.heldRailEntry?.laserEmitter;
@@ -1918,7 +1139,7 @@ export class WeaponSystem {
     const showLaser = laser && emitter && def && this.state?.laserEnabled;
     if (laser) laser.mesh.visible = false;
 
-    if (laser && this.markingTarget) this._updateDesignator(laser, ctx);
+    if (laser && this.radio.markingTarget) this.radio.updateDesignator(laser, ctx);
     else if (showLaser) {
       laser.update(
         ctx.camera,
@@ -1929,17 +1150,6 @@ export class WeaponSystem {
         ctx.get('render').screenSize.height,
         def.maxRange
       );
-    }
-
-    // ---- retire dropped magazines --------------------------------------
-    if (this._droppedMags.length) {
-      const now = ctx.time.elapsed;
-      for (const p of this._droppedMags) {
-        if (p.group.visible && p.until && now > p.until) {
-          p.group.visible = false;
-          this._releaseMagBody(p);
-        }
-      }
     }
   }
 
@@ -1967,7 +1177,7 @@ export class WeaponSystem {
     vm.noiseT = 12.37;
     vm.debugFrozen = true;
     vm.steadiness = this._state.steadiness;
-    this._sinceShot = 10;
+    this.trigger.sinceShot = 10;
     this._debugFrame = 0;
 
     const s = this.state;
@@ -2000,13 +1210,13 @@ export class WeaponSystem {
     if (!isWeaponId(id) || !this.states.has(id)) return false;
     if (!this._hasMesh(id)) return false;
     // Finish a bolt cycle cut short by the swap; stopClip() below drops its chamber event.
-    this.chamberFromMagazine(true);
+    this.reloader.chamber(true);
     this._switchTo = null;
     if (this.activeId !== id) this._hideModuleEffects();
     this.activeId = id;
     // A forced swap can skip the release beat, but not a committed throw.
-    this._stowGrenade(true);
-    this._stowRadio();
+    this.grenade.stow(true);
+    this.radio.stow();
     this._interruptHeal('switch');
     // Drop any in-flight viewmodel clip (a mid-reload market purchase is the
     // case that matters): `reloading` is derived from clipName, so a leftover
@@ -2017,9 +1227,9 @@ export class WeaponSystem {
     this.viewmodel.resetRecoil();
     this.viewmodel.setActive(id);
     this.player.clearFireVibe();
-    this._fireTimer = 0;
-    this._burstLeft = 0;
-    this._tubeLoop = false;
+    this.trigger.cooldown = 0;
+    this.trigger.burstLeft = 0;
+    this.reloader.tubeLoop = false;
     return true;
   }
 
@@ -2034,8 +1244,8 @@ export class WeaponSystem {
     const grab = frames[frames.length - 1];
     for (const f of frames) {
       if (f === this._debugFrame && (stage || f === grab)) {
-        this._fireTimer = 0;
-        this.tryFire();
+        this.trigger.cooldown = 0;
+        this.trigger.tryFire();
       }
     }
   }
@@ -2049,12 +1259,8 @@ export class WeaponSystem {
     await this._restTask?.catch((): void => {});
     for (const off of this._off ?? []) off();
     this._sim?.clear();
-    this._clearGrenades();
-    for (const p of this._droppedMags) {
-      p.group.removeFromParent();
-      this._releaseMagBody(p);
-    }
-    this._droppedMags.length = 0;
+    this.grenade.clear();
+    this.droppedMags.dispose();
     this._pickups?.dispose();
     this._pickups = null;
     this._viewmodel?.dispose();
@@ -2071,9 +1277,4 @@ export class WeaponSystem {
     this.mats?.dispose();
   }
   /* oxlint-enable typescript/no-unnecessary-condition */
-}
-
-function requiredTuning(value: number | undefined, name: string): number {
-  if (value === undefined) throw new Error(`[weapons] missing ${name} tuning`);
-  return value;
 }

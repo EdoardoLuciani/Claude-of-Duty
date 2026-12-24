@@ -121,7 +121,7 @@ const pressDigit = (n: number): void => {
   input._digit = 0;
 };
 const resetLive = (): void => {
-  wp._clearGrenades();
+  wp.grenade.clear();
   bodies.length = 0;
   events.length = 0;
 };
@@ -159,7 +159,7 @@ wp.activeId = 'rifle';
 // ---- G equips, never throws or stows; the weapon key stows for free --------
 pressG();
 assert.equal(wp.grenadeEquipped, true, 'G equips the grenade');
-assert.equal(wp.grenades, 2, 'equipping spends nothing');
+assert.equal(wp.grenade.count, 2, 'equipping spends nothing');
 assert(calls.includes('hold'), 'viewmodel holds the grenade');
 assert(!calls.some((call): boolean => call.startsWith('throw:')), 'G does not throw');
 
@@ -167,7 +167,7 @@ pressG();
 assert.equal(wp.grenadeEquipped, true, 'G again keeps the grenade out');
 pressDigit(1);
 assert.equal(wp.grenadeEquipped, false, 'the active weapon slot stows the grenade');
-assert.equal(wp.grenades, 2, 'stowing spends nothing');
+assert.equal(wp.grenade.count, 2, 'stowing spends nothing');
 assert(calls.at(-1) === 'end', 'viewmodel stows the grenade');
 assert.equal(wp.viewmodel.clipName, 'draw', 'the active weapon is drawn back');
 
@@ -183,13 +183,13 @@ wp._switchTo = null; // the harness has no holster clip to complete
 // ---- LMB: cook while held, LONG throw on release ---------------------------
 pressG();
 assert.equal(wp.grenadeEquipped, true);
-assert.equal(wp.tryFire(), false, 'tryFire is blocked while the grenade is equipped');
-assert.equal(wp.reload(), false, 'reload is blocked while the grenade is equipped');
+assert.equal(wp.trigger.tryFire(), false, 'tryFire is blocked while the grenade is equipped');
+assert.equal(wp.reloader.start(), false, 'reload is blocked while the grenade is equipped');
 
 input.firePressed = true;
 step(); // cook starts
 assert.equal(wp.cooking, true, 'LMB starts the cook');
-assert.equal(wp.grenades, 1, 'the pin is pulled — the grenade is spent');
+assert.equal(wp.grenade.count, 1, 'the pin is pulled — the grenade is spent');
 assert(calls.includes('cook:long'), 'viewmodel cocks for the long throw');
 input.firePressed = false;
 input.down.add('Mouse0');
@@ -205,7 +205,7 @@ assert.equal(calls.at(-1), 'throw:long', 'LMB release commits a long throw');
 
 // The release beat spawns the live grenade with the long-launch velocity.
 wp._onClipEvent('grenade:release', 'grenadeThrow');
-assert.equal(wp._grenades.length, 1, 'one live grenade in the world');
+assert.equal(wp.grenade.live.length, 1, 'one live grenade in the world');
 assert.equal(bodies.length, 1);
 const longVel = bodies[0].linearVelocity;
 assert.equal(longVel.y, 2.6, 'long throw has the lofted arc (+2.6 m/s up)');
@@ -220,7 +220,7 @@ assert.equal(wp.grenadeEquipped, true);
 input._rmbPressed = true;
 step(); // cook starts
 assert.equal(wp.cooking, true, 'RMB starts the cook');
-assert.equal(wp.grenades, 0, 'second grenade spent');
+assert.equal(wp.grenade.count, 0, 'second grenade spent');
 assert(calls.includes('cook:short'), 'viewmodel cocks for the short throw');
 input._rmbPressed = false;
 input.down.add('Mouse2');
@@ -255,7 +255,7 @@ wp.audio.playUi = (kind): boolean => {
   cookAudio.push(kind);
   return true;
 };
-wp.grenades = 2; // a market pack — the harness skipped init()
+wp.grenade.count = 2; // a market pack — the harness skipped init()
 const overcook = (): void => {
   pressG();
   input.firePressed = true;
@@ -282,7 +282,7 @@ wp.audio = previousAudio;
 assert.equal(booms[0].payload.kind, 'grenade', 'overcook selects grenade audio');
 assert.equal(booms[0].payload.damage, GRENADE_DAMAGE, 'blast carries the tuned damage');
 assert.equal(booms[0].payload.radius, GRENADE_RADIUS, 'blast carries the tuned radius');
-assert.equal(wp.grenades, 1, 'the overcooked grenade stays spent');
+assert.equal(wp.grenade.count, 1, 'the overcooked grenade stays spent');
 
 const firstBlast = booms[0].payload;
 const firstPosition = firstBlast.position.clone();
@@ -303,8 +303,8 @@ resetLive();
 const releaseOrigin = new THREE.Vector3(0, 1.6, 0);
 const secondOrigin = new THREE.Vector3(2, 1.6, 0);
 const still = new THREE.Vector3();
-wp._spawnGrenade(releaseOrigin, still, 0.001);
-wp._spawnGrenade(secondOrigin, still, 0.001);
+wp.grenade.spawn(releaseOrigin, still, 0.001);
+wp.grenade.spawn(secondOrigin, still, 0.001);
 assert(bodies[0].object3D?.position.equals(releaseOrigin), 'draw at release before physics sync');
 step(0);
 assert.equal(events.length, 0, 'paused time does not expire a live fuse');
@@ -326,7 +326,7 @@ assert(bodies.every((body): boolean => body.object3D?.parent === null));
 resetLive();
 
 // ---- a follow-through click cannot recook a committed throw ----------------
-wp.grenades = 2; // market pack — the harness skipped init()
+wp.grenade.count = 2; // market pack — the harness skipped init()
 pressG();
 assert.equal(wp.grenadeEquipped, true);
 input.firePressed = true;
@@ -340,31 +340,31 @@ input.down.delete('Mouse0');
 input.fire = false;
 step(); // release commits the throw
 assert.equal(calls.at(-1), 'throw:long', 'release commits the throw');
-assert.equal(wp.grenades, 1, 'one grenade spent');
-const spent = wp.grenades;
+assert.equal(wp.grenade.count, 1, 'one grenade spent');
+const spent = wp.grenade.count;
 // The throw is in flight (release beat not reached yet): a follow-through
 // click must not start a second cook — no softlock, no extra grenade spent.
 input.firePressed = true;
 step();
 assert.equal(wp.cooking, false, 'follow-through click does not recook before the release beat');
-assert.equal(wp.grenades, spent, 'follow-through spends nothing');
-assert(!wp.tryFire(), 'the throw stays committed');
+assert.equal(wp.grenade.count, spent, 'follow-through spends nothing');
+assert(!wp.trigger.tryFire(), 'the throw stays committed');
 input.firePressed = false;
 wp._onClipEvent('grenade:release', 'grenadeThrow');
 input.firePressed = true;
 step(); // same check after the release beat, before grenade:done
 assert.equal(wp.cooking, false, 'follow-through click does not recook after the release beat');
-assert.equal(wp.grenades, spent, 'still no second grenade spent');
-assert(!wp.tryFire(), 'still committed until grenade:done');
+assert.equal(wp.grenade.count, spent, 'still no second grenade spent');
+assert(!wp.trigger.tryFire(), 'still committed until grenade:done');
 input.firePressed = false;
 wp._onClipEvent('grenade:done', 'grenadeThrow');
 assert.equal(wp.cooking, false, 'grenade:done leaves cooking unset');
 assert.equal(wp.grenadeEquipped, false, 'grenade:done stows the hand');
-assert.equal(wp.tryFire(), true, 'the rifle fires again after the throw');
+assert.equal(wp.trigger.tryFire(), true, 'the rifle fires again after the throw');
 resetLive();
 
 // ---- a weapon switch cannot cancel a committed throw -----------------------
-wp.grenades = 2; // market pack — the harness skipped init()
+wp.grenade.count = 2; // market pack — the harness skipped init()
 pressG();
 input.firePressed = true;
 step(); // cook starts
@@ -381,7 +381,7 @@ assert.equal(
   'weapon switch is refused while the throw is committed'
 );
 assert.equal(wp.grenadeEquipped, true, 'the committed grenade stays in hand');
-assert.equal(wp.grenades, 1, 'the spent grenade is not restored');
+assert.equal(wp.grenade.count, 1, 'the spent grenade is not restored');
 wp._onClipEvent('grenade:release', 'grenadeThrow');
 assert.equal(wp.setWeapon('pistol'), false, 'still refused after the release beat, before done');
 wp._onClipEvent('grenade:done', 'grenadeThrow');
@@ -396,11 +396,11 @@ calls.length = 0;
 assert.equal(wp.setWeaponImmediate('pistol'), true, 'slot switch applies');
 assert.equal(wp.grenadeEquipped, false, 'the swap stows the equipped grenade');
 assert(calls.includes('end'), 'the stow calls endGrenade');
-assert.equal(wp.tryFire(), true, 'the bought gun fires right away');
+assert.equal(wp.trigger.tryFire(), true, 'the bought gun fires right away');
 resetLive();
 
 // ---- a market primary swap mid-throw force-releases exactly one grenade -----
-wp.grenades = 2; // market pack — the harness skipped init()
+wp.grenade.count = 2; // market pack — the harness skipped init()
 pressG();
 assert.equal(wp.grenadeEquipped, true);
 input.firePressed = true;
@@ -416,16 +416,16 @@ assert.equal(calls.at(-1), 'throw:long', 'throw committed (windup)');
 assert.equal(bodies.length, 0, 'release beat not reached yet');
 calls.length = 0;
 assert.equal(wp.setWeaponImmediate('smg'), true, 'market swap applies mid-throw');
-assert.equal(wp._grenades.length, 1, 'exactly one grenade in the world');
+assert.equal(wp.grenade.live.length, 1, 'exactly one grenade in the world');
 assert.equal(bodies.length, 1, 'one rigid body — no double spawn');
 assert.equal(wp.grenadeEquipped, false, 'the grenade hand is cleared');
 assert(calls.includes('end'), 'the viewmodel throw timeline is stopped');
-assert.equal(wp.tryFire(), true, 'the bought gun fires right away');
+assert.equal(wp.trigger.tryFire(), true, 'the bought gun fires right away');
 // The pre-fix bug: the viewmodel throw timeline kept running after the swap,
 // so grenade:release fired again when time resumed — a second live grenade
 // from the same spent throw. The release beat must be a no-op now.
 wp._onClipEvent('grenade:release', 'grenadeThrow');
-assert.equal(wp._grenades.length, 1, 'a late grenade:release does not respawn');
+assert.equal(wp.grenade.live.length, 1, 'a late grenade:release does not respawn');
 assert.equal(bodies.length, 1, 'still one rigid body');
 // The cancelled timeline cannot supply done. The next cook must reset release.
 pressG();
@@ -438,14 +438,14 @@ step();
 wp._onClipEvent('grenade:release', 'grenadeThrow');
 wp._onClipEvent('grenade:release', 'grenadeThrow');
 assert.equal(bodies.length, 2, 'the next spent grenade releases exactly once');
-assert.equal(wp.grenades, 0);
+assert.equal(wp.grenade.count, 0);
 wp._onClipEvent('grenade:done', 'grenadeThrow');
 assert.equal(wp.grenadeEquipped, false, 'no phantom grenade left behind');
 resetLive();
 
 // ---- death drops a cook, releases a commitment, or leaves a launched grenade ----
 for (const phase of ['cooking', 'committed', 'released']) {
-  wp.grenades = 2;
+  wp.grenade.count = 2;
   pressG();
   input.firePressed = true;
   input.down.add('Mouse0');
@@ -492,18 +492,18 @@ wp.radioSys.callStrike = (): boolean => {
 };
 /** Stand in for the last frame's laser hit. */
 const launch = (action = 'fire'): void => {
-  wp._marked = true;
+  wp.radio.marked = true;
   pressAction(action);
 };
 
 // ---- X equips the radio; the weapon key stows it for free -----------------
 pressX();
 assert.equal(wp.radioEquipped, true, 'X equips the radio');
-assert.equal(wp.strikes, 0, 'player spawns with 0 strike charges');
-wp.addStrikes(1);
+assert.equal(wp.radio.strikes, 0, 'player spawns with 0 strike charges');
+wp.radio.addStrikes(1);
 assert(calls.includes('holdRadio'), 'viewmodel holds the radio');
-assert.equal(wp.tryFire(), false, 'tryFire is blocked while the radio is out');
-assert.equal(wp.reload(), false, 'reload is blocked while the radio is out');
+assert.equal(wp.trigger.tryFire(), false, 'tryFire is blocked while the radio is out');
+assert.equal(wp.reloader.start(), false, 'reload is blocked while the radio is out');
 assert.equal(wp.inspect(), false, 'inspect is blocked while the radio is out');
 
 pressX();
@@ -511,7 +511,7 @@ assert.equal(wp.radioEquipped, true, 'X again keeps the radio out');
 pressDigit(1);
 assert.equal(wp.radioEquipped, false, 'the active weapon slot stows the radio');
 assert(calls.at(-1) === 'endRadio', 'viewmodel stows the radio');
-assert.equal(wp.tryFire(), true, 'the rifle fires again after stowing');
+assert.equal(wp.trigger.tryFire(), true, 'the rifle fires again after stowing');
 
 // ---- the two accessory holds are exclusive: X then G ---------------------
 pressX();
@@ -545,24 +545,27 @@ wp._switchTo = null; // the harness has no holster clip to complete
 assert(!wp.owns('smg') && wp.setWeaponImmediate('smg'));
 pressX();
 pressAction('radioSend');
-assert(wp.markingTarget && strikeCalls === 0, 'the request turns the laser on, launching nothing');
+assert(
+  wp.radio.markingTarget && strikeCalls === 0,
+  'the request turns the laser on, launching nothing'
+);
 pressAction('ads');
-assert(wp.radioEquipped && !wp.markingTarget, 'aim cancels back to the request list');
-assert.equal(wp.strikes, 1, 'cancelling keeps the charge');
+assert(wp.radioEquipped && !wp.radio.markingTarget, 'aim cancels back to the request list');
+assert.equal(wp.radio.strikes, 1, 'cancelling keeps the charge');
 pressAction('radioSend');
 pressAction('fire');
-assert(wp.markingTarget && strikeCalls === 0, 'no launch while the laser marks nothing');
+assert(wp.radio.markingTarget && strikeCalls === 0, 'no launch while the laser marks nothing');
 launch();
 assert.equal(wp.radioEquipped, false, 'calling a strike stows the radio');
-assert.equal(wp._triggerLatched, true, 'the launching press does not fire the returning weapon');
-assert.equal(wp.strikes, 0, 'the charge is spent');
+assert.equal(wp.trigger.latched, true, 'the launching press does not fire the returning weapon');
+assert.equal(wp.radio.strikes, 0, 'the charge is spent');
 assert.equal(strikeCalls, 1, 'the strike system was invoked exactly once');
 
 // ---- out of charges: the strike is denied and spends nothing ---------
 pressX();
 pressAction('radioSend');
 assert.equal(wp.radioEquipped, true, 'a denied request keeps the radio out');
-assert.equal(wp.strikes, 0, 'a denied request spends nothing');
+assert.equal(wp.radio.strikes, 0, 'a denied request spends nothing');
 assert.equal(strikeCalls, 1, 'no strike without a charge');
 
 // ---- requests 2/3 are top-secret: denied ---------------------------------
@@ -573,16 +576,16 @@ pressAction('radioDown');
 pressAction('radioSend');
 assert.equal(wp.radioEquipped, true, 'request 3 keeps the radio out');
 assert.equal(strikeCalls, 1, 'top-secret requests never call a strike');
-assert.equal(wp.strikes, 0, 'top-secret requests spend nothing');
+assert.equal(wp.radio.strikes, 0, 'top-secret requests spend nothing');
 pressAction('radioUp');
 pressAction('radioUp');
 
 // ---- market purchases cap at 3 --------------------------------------------
-wp.addStrikes(5);
-assert.equal(wp.strikes, 3, 'market purchases cap at 3 charges');
+wp.radio.addStrikes(5);
+assert.equal(wp.radio.strikes, 3, 'market purchases cap at 3 charges');
 pressAction('radioSend');
 launch('radioSend');
-assert.equal(wp.strikes, 2, 'a strike spends a purchased charge');
+assert.equal(wp.radio.strikes, 2, 'a strike spends a purchased charge');
 assert.equal(strikeCalls, 2);
 // The strike stowed the radio; it is not out right now.
 assert.equal(wp.radioEquipped, false, 'the strike stowed the radio');
@@ -594,8 +597,8 @@ pressX();
 assert.equal(wp.radioEquipped, true, 'radio is out again');
 pressAction('radioSend');
 launch();
-assert.equal(wp.strikes, 2, 'a refused strike keeps the charge');
-assert.equal(wp.markingTarget, true, 'the laser stays on for a retry');
+assert.equal(wp.radio.strikes, 2, 'a refused strike keeps the charge');
+assert.equal(wp.radio.markingTarget, true, 'the laser stays on for a retry');
 assert.equal(strikeCalls, 2, 'no strike was attempted twice');
 
 // ---- marking an arm that reaches past a balcony strikes the balcony, not the street ----
@@ -609,7 +612,7 @@ assert.equal(strikeCalls, 2, 'no strike was attempted twice');
     radio: new THREE.Group(),
     designator: new THREE.Object3D(),
   });
-  wp['_updateDesignator'](
+  wp.radio.updateDesignator(
     fixture<WeaponLaser>({
       update: fixture<WeaponLaser['update']>((): object => ({ point, actor: soldier })),
     }),
@@ -617,7 +620,10 @@ assert.equal(strikeCalls, 2, 'no strike was attempted twice');
       providers: { render: fixture<RenderSystem>({ screenSize: new THREE.Vector2(16, 9) }) },
     })
   );
-  assert(wp._mark.y > 4 && wp._mark.z === soldier.position.z, "the mark is at the soldier's feet");
+  assert(
+    wp.radio.mark.y > 4 && wp.radio.mark.z === soldier.position.z,
+    "the mark is at the soldier's feet"
+  );
   Object.assign(wp, { physics, viewmodel });
 }
 
@@ -626,7 +632,7 @@ wp.resetForNewGame();
 wp.owned = new Set(['rifle', 'pistol']);
 wp.activeId = 'rifle';
 assert(!wp.radioEquipped, 'reset stows the radio');
-assert.equal(wp.strikes, 0, 'reset restores 0 strike charges');
+assert.equal(wp.radio.strikes, 0, 'reset restores 0 strike charges');
 
 pressG();
 input.firePressed = true;
@@ -634,13 +640,13 @@ step();
 input.firePressed = false;
 step();
 assert.equal(calls.at(-1), 'throw:long');
-wp._spawnGrenade(releaseOrigin, still, 0.05);
+wp.grenade.spawn(releaseOrigin, still, 0.05);
 const nBodies = bodies.length;
 wp.resetForNewGame();
 wp.owned = new Set(['rifle', 'pistol']);
 wp.activeId = 'rifle';
 wp._onClipEvent('grenade:release', 'grenadeThrow');
-assert(!wp.grenadeEquipped && wp.tryFire(), 'restart restores the weapon hand');
+assert(!wp.grenadeEquipped && wp.trigger.tryFire(), 'restart restores the weapon hand');
 assert.equal(bodies.length, nBodies, 'restart discards the throw without spawning it');
 assert.equal(physics.bodies.bodies.length, 0, 'restart removes live grenade bodies');
 assert.equal(bodies.at(-1)?.object3D?.parent, null, 'restart detaches the live grenade mesh');

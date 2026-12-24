@@ -40,18 +40,18 @@ checkOwned((): AudioSystem => new AudioSystem(), ['_dry', '_probeDirs', '_budget
   running: false,
   failed: false,
 });
-checkOwned((): WeaponSystem => new WeaponSystem(), ['states', 'owned', '_shellQueue'], {
+checkOwned((): WeaponSystem => new WeaponSystem(), ['states', 'owned', 'shells'], {
   activeId: 'pistol',
-  grenades: 2,
 });
 const audio = new AudioSystem();
 assert.equal(audio._probeDirs.length, 9);
 assert.equal(audio._dry.length, 80);
 assert.equal(new Set(audio._dry).size, 80);
 const weapon = new WeaponSystem();
-assert.equal(weapon._shellQueue.length, 8);
-assert.equal(new Set(weapon._shellQueue).size, 8);
+assert.equal(weapon.shells.queue.length, 8);
+assert.equal(new Set(weapon.shells.queue).size, 8);
 assert.deepEqual([...weapon.owned], ['pistol']);
+assert.equal(weapon.grenade.count, 2);
 const player = new PlayerSystem();
 assert.notEqual(player._death.target, new PlayerSystem()._death.target);
 assert.equal(player._death.duration, 3.2);

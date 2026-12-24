@@ -125,7 +125,7 @@ function makeHarness(): WeaponHarness {
     ),
     syncToCamera(): void {},
     grenadeReleaseWorld(out): THREE.Vector3 {
-      return out.copy(wp._throwOrigin());
+      return out.copy(wp.grenade.throwOrigin());
     },
     armAsset: fixture<Viewmodel['armAsset']>({
       blood: fixture<Viewmodel['armAsset']['blood']>({ setHealthFraction(): void {} }),
@@ -212,10 +212,10 @@ for (const [primary, first, second] of [
   assert(wp.applyBuild(first, BASE_ATTACHMENTS), 'a new gun replaces its own slot');
   assert.deepEqual(wp.weaponIds, primary ? [first, 'pistol'] : ['rifle', first]);
   wp.state.mag = 1;
-  assert(wp.reload());
+  assert(wp.reloader.start());
   assert(wp.applyBuild(second, BASE_ATTACHMENTS) && !wp.owns(first));
   assert.deepEqual(wp.weaponIds, primary ? [second, 'pistol'] : ['rifle', second]);
-  assert(!wp.reloading && wp.tryFire(), 'mid-reload purchase is immediately usable');
+  assert(!wp.reloading && wp.trigger.tryFire(), 'mid-reload purchase is immediately usable');
   weaponState(wp, first).spares.length = 0;
   wp.state.spares.splice(0, wp.state.spares.length, 1);
   wp.refillAmmo();
@@ -238,7 +238,7 @@ for (const [primary, first, second] of [
   wp.state.spares.splice(0, 2, capacity, 12);
   wp.state.mag = 7;
   const total = wp.ammo.total;
-  assert(wp.reload());
+  assert(wp.reloader.start());
   wp._onClipEvent('magout', 'reloadTac');
   assert(wp.setWeaponImmediate('pistol'));
   const sidearmSize = wp.current.magSize;
@@ -247,13 +247,13 @@ for (const [primary, first, second] of [
   assert.equal(wp.ammo.total, total, 'swap before seating leaves both magazines unchanged');
   assert.equal(wp.ammo.inMag, 7);
 
-  assert(wp.reload());
+  assert(wp.reloader.start());
   wp._onClipEvent('magin', 'reloadTac');
   wp.viewmodel.stopClip();
   assert.equal(wp.ammo.mag, capacity + 1, 'tactical reload keeps its chambered round');
   assert.equal(wp.ammo.total, total, 'partial mag is retained, not duplicated or lost');
   assert.deepEqual(wp.getHudState().spares, [12, 7], 'HUD lists spares fullest first');
-  assert(wp.reload(), 'a shorter spare is still accepted');
+  assert(wp.reloader.start(), 'a shorter spare is still accepted');
   wp._onClipEvent('magin', 'reloadTac');
   wp.viewmodel.stopClip();
   assert.equal(wp.ammo.inMag, 12);
@@ -262,7 +262,7 @@ for (const [primary, first, second] of [
   wp.state.mag = 0;
   assert.equal(wp.getHudState().loadedRounds, 1, 'a lone chambered round still shows as loaded');
   wp.state.chambered = false;
-  assert(wp.reload());
+  assert(wp.reloader.start());
   assert.equal(wp.viewmodel.clipName, 'reloadEmpty');
   wp._onClipEvent('magin', 'reloadEmpty');
   wp.viewmodel.stopClip();
@@ -444,15 +444,15 @@ for (const [primary, first, second] of [
 }
 {
   const { wp, shots } = makeHarness();
-  assert(wp.applyBuild('shotgun', BASE_ATTACHMENTS) && wp.tryFire());
+  assert(wp.applyBuild('shotgun', BASE_ATTACHMENTS) && wp.trigger.tryFire());
   assert.equal(shots.fired, 8, 'one shotgun shell spawns eight pellets');
-  assert.equal(wp._pendingShots, 1, 'pellets still produce one accepted-shot event');
+  assert.equal(wp.trigger.pendingShots, 1, 'pellets still produce one accepted-shot event');
 }
 {
   const { wp, tap } = makeHarness();
-  assert(wp.applyBuild('sniper', BASE_ATTACHMENTS) && wp.tryFire());
+  assert(wp.applyBuild('sniper', BASE_ATTACHMENTS) && wp.trigger.tryFire());
   assert(
-    !wp.state.chambered && !wp.tryFire() && !wp.setWeapon('pistol'),
+    !wp.state.chambered && !wp.trigger.tryFire() && !wp.setWeapon('pistol'),
     'bolt cycle blocks fire/switch'
   );
   tap('KeyX');
@@ -463,15 +463,15 @@ for (const [primary, first, second] of [
     'accessories preserve the bolt cycle'
   );
   wp.viewmodel.stopClip();
-  wp._fireTimer = 0;
-  assert(wp.reload(), 'interrupted bolt cycle can reload a full box with empty chamber');
+  wp.trigger.cooldown = 0;
+  assert(wp.reloader.start(), 'interrupted bolt cycle can reload a full box with empty chamber');
   assert.equal(wp.viewmodel.clipName, 'reloadEmpty');
-  wp._completeReload(true);
+  wp.reloader.complete(true);
   assert(wp.state.chambered && wp.state.mag === wp.current.magSize - 1);
 }
 {
   const { wp } = makeHarness();
-  assert(wp.applyBuild('sniper', BASE_ATTACHMENTS) && wp.tryFire() && wp.cycling);
+  assert(wp.applyBuild('sniper', BASE_ATTACHMENTS) && wp.trigger.tryFire() && wp.cycling);
   assert(wp.applyBuild('pistol', BASE_ATTACHMENTS) && wp.setWeaponImmediate('sniper'));
   assert(wp.state.chambered, 'a market swap finishes the interrupted bolt cycle');
 }
@@ -544,7 +544,7 @@ function shotgunViewmodel(
   wp.ctx.events.on('weapon:reload', ({ phase }): void => {
     phases.push(phase);
   });
-  assert(wp.reload());
+  assert(wp.reloader.start());
   for (let i = 0; i < 120 && wp.reloading; i++) vm.update(1 / 60, wp._state);
   assert(!wp.reloading, 'the repeated clip completes');
   assert.deepEqual(phases, ['start', 'shellin', 'end', 'start', 'shellin', 'end']);
@@ -577,10 +577,10 @@ function shotgunViewmodel(
   );
   vm.addRecoil = (): void => {};
   wp.state.mag = 1;
-  assert(wp.reload());
+  assert(wp.reloader.start());
   for (let i = 0; i < 12; i++) vm.update(1 / 60, wp._state);
   regrips.length = 0;
-  assert(wp.reloading && wp.tryFire() && vm.clipName === 'pump');
+  assert(wp.reloading && wp.trigger.tryFire() && vm.clipName === 'pump');
   assert.deepEqual(regrips, ['begin'], 'the pump does not cancel the regrip');
 }
 
@@ -638,27 +638,22 @@ function shotgunViewmodel(
 {
   const { wp, frame } = makeHarness();
   const order: string[] = [];
-  for (const method of [
-    'reload',
-    'cycleFireMode',
-    'inspect',
-    'nextWeapon',
-    '_runTrigger',
-    '_updateGrenade',
-    '_updateRadio',
-  ] as const) {
-    if (method === 'cycleFireMode') {
-      wp.cycleFireMode = (): undefined => {
-        order.push(method);
-        return undefined;
-      };
-    } else {
-      wp[method] = (): false => {
-        order.push(method);
-        return false;
-      };
-    }
-  }
+  const note =
+    (step: string): (() => false) =>
+    (): false => {
+      order.push(step);
+      return false;
+    };
+  wp.reloader.start = note('reload');
+  wp.cycleFireMode = (): undefined => {
+    order.push('fire mode');
+    return undefined;
+  };
+  wp.inspect = note('inspect');
+  wp.nextWeapon = note('next weapon');
+  wp.trigger.run = note('trigger');
+  wp.grenade.update = note('grenade');
+  wp.radio.update = note('radio');
   wp.setWeapon = (id): boolean => {
     order.push(`slot:${id}`);
     return false;
@@ -669,15 +664,15 @@ function shotgunViewmodel(
   });
   assert.deepEqual(order, [
     'reload',
-    'cycleFireMode',
+    'fire mode',
     'inspect',
     'slot:rifle',
     'slot:pistol',
-    'nextWeapon',
-    '_runTrigger',
-    '_updateGrenade',
-    '_updateRadio',
-  ] as const);
+    'next weapon',
+    'trigger',
+    'grenade',
+    'radio',
+  ]);
 }
 
 // Same-slot selection stows a grenade and redraws.
@@ -789,7 +784,7 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   assert.equal(shots.fired, 1, 'the press frame starts the burst');
   for (let i = 0; i < 30; i++) frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, 3, 'burst still delivers exactly three rounds');
-  assert.equal(wp._burstLeft, 0, 'the burst queue is drained');
+  assert.equal(wp.trigger.burstLeft, 0, 'the burst queue is drained');
 }
 
 // Cycling away mid-burst drops the queue: no rounds fire after the change.
@@ -798,10 +793,10 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   tap('KeyB'); // rifle: auto -> burst
   frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, 1);
-  assert.equal(wp._burstLeft, 2, 'two rounds are still queued');
+  assert.equal(wp.trigger.burstLeft, 2, 'two rounds are still queued');
   tap('KeyB'); // burst -> semi with the trigger down
   assert.equal(wp.getHudState().mode, 'semi');
-  assert.equal(wp._burstLeft, 0, 'the queued burst dies with the old mode');
+  assert.equal(wp.trigger.burstLeft, 0, 'the queued burst dies with the old mode');
   for (let i = 0; i < 60; i++) frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, 1, 'no stale edge and no queued round fires in SEMI');
 }
@@ -849,10 +844,10 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   tap('KeyB'); // rifle: auto -> burst
   frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, 1);
-  assert.equal(wp._burstLeft, 2);
+  assert.equal(wp.trigger.burstLeft, 2);
   frame({ wheel: -1 });
   assert.equal(wp._switchTo, 'pistol');
-  assert.equal(wp._burstLeft, 0, 'switching drops the queued burst');
+  assert.equal(wp.trigger.burstLeft, 0, 'switching drops the queued burst');
   wp._onClipEvent('end', 'holster');
   assert.equal(wp.activeId, 'pistol');
   frame({ wheel: -1 });
@@ -873,14 +868,14 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   assert.equal(shots.fired, 1);
   tap('KeyB'); // semi -> auto, still held
   tap('KeyB'); // auto -> semi: leave the non-default selection dirty too
-  assert.equal(wp._triggerLatched, true, 'restart precondition: held selector is latched');
+  assert.equal(wp.trigger.latched, true, 'restart precondition: held selector is latched');
   assert.equal(weaponState(wp, 'lmg').mode, 'semi');
   assert.equal(weaponState(wp, 'lmg').modeIndex, 1);
   wp.resetForNewGame();
   assert.equal(wp.activeId, 'pistol');
   assert.equal(wp.getHudState().mode, 'semi', 'a new run starts on the authored first mode');
-  assert.equal(wp._triggerLatched, false, 'restart clears the dirty latch');
-  assert.equal(wp._burstLeft, 0);
+  assert.equal(wp.trigger.latched, false, 'restart clears the dirty latch');
+  assert.equal(wp.trigger.burstLeft, 0);
   assert.equal(weaponState(wp, 'lmg').mode, 'auto', 'restart resets the inactive selector');
   assert.equal(weaponState(wp, 'lmg').modeIndex, 0, 'restart resets the inactive mode index');
   frame({ up: ['Mouse0'] });
@@ -895,9 +890,9 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   tap('KeyB');
   frame({ down: ['Mouse0'] });
   frame();
-  assert(wp._burstLeft > 0, 'restart precondition: a partial burst is queued');
+  assert(wp.trigger.burstLeft > 0, 'restart precondition: a partial burst is queued');
   wp.resetForNewGame();
-  assert.equal(wp._burstLeft, 0, 'restart clears the dirty burst queue');
+  assert.equal(wp.trigger.burstLeft, 0, 'restart clears the dirty burst queue');
   wp.owned = new Set(['rifle', 'pistol']);
   wp.activeId = 'rifle';
   frame({ up: ['Mouse0'] });
@@ -914,10 +909,10 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   wp.activeId = 'mcx';
   frame({ down: ['Mouse0'] });
   tap('KeyB'); // auto -> semi while held
-  assert.equal(wp._triggerLatched, true, 'death precondition: held selector is latched');
+  assert.equal(wp.trigger.latched, true, 'death precondition: held selector is latched');
   wp._onPlayerDeath();
-  assert.equal(wp._triggerLatched, false, 'death clears the dirty latch');
-  assert.equal(wp._burstLeft, 0);
+  assert.equal(wp.trigger.latched, false, 'death clears the dirty latch');
+  assert.equal(wp.trigger.burstLeft, 0);
   wp._setDeathDisabled(false);
   frame({ up: ['Mouse0'] });
   for (let i = 0; i < 10; i++) frame();
@@ -933,10 +928,10 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   tap('KeyB');
   frame({ down: ['Mouse0'] });
   frame();
-  assert(wp._burstLeft > 0, 'death precondition: a partial burst is queued');
+  assert(wp.trigger.burstLeft > 0, 'death precondition: a partial burst is queued');
   wp._onPlayerDeath();
-  assert.equal(wp._burstLeft, 0, 'death clears the dirty burst queue');
-  assert.equal(wp._triggerLatched, false);
+  assert.equal(wp.trigger.burstLeft, 0, 'death clears the dirty burst queue');
+  assert.equal(wp.trigger.latched, false);
   wp._setDeathDisabled(false);
   frame({ up: ['Mouse0'] });
   for (let i = 0; i < 10; i++) frame();
@@ -955,12 +950,12 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, 1);
   tap('KeyB'); // semi -> auto while held
-  assert.equal(wp._triggerLatched, true);
+  assert.equal(wp.trigger.latched, true);
   player.controlEnabled = false;
   frame({ up: ['Mouse0'] });
   for (let i = 0; i < 60; i++) frame();
   // A paused frame breaks the pull even without observing its release.
-  assert.equal(wp._triggerLatched, false, 'the paused frame breaks the pull');
+  assert.equal(wp.trigger.latched, false, 'the paused frame breaks the pull');
   player.controlEnabled = true;
   frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, 2, 'the first fresh post-pause press fires immediately');
@@ -982,16 +977,16 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   tap('KeyB'); // auto -> semi
   tap('KeyB'); // semi -> auto, still held
   assert.equal(wp.getHudState().mode, 'auto');
-  assert.equal(wp._triggerLatched, true);
-  assert.equal(wp.reload(), true, 'reload accepts the spent round');
+  assert.equal(wp.trigger.latched, true);
+  assert.equal(wp.reloader.start(), true, 'reload accepts the spent round');
   player.controlEnabled = false;
   frame({ up: ['Mouse0'] });
   for (let i = 0; i < 10; i++) frame();
-  assert.equal(wp._triggerLatched, false, 'the non-live reload frame breaks the pull');
+  assert.equal(wp.trigger.latched, false, 'the non-live reload frame breaks the pull');
   player.controlEnabled = true;
   const before = shots.fired;
   frame({ down: ['Mouse0'] });
-  assert.equal(wp._triggerLatched, false, 'the reload-blocked fresh press clears the latch');
+  assert.equal(wp.trigger.latched, false, 'the reload-blocked fresh press clears the latch');
   assert.equal(shots.fired, before, 'reload still refuses the shot');
   wp._onClipEvent('magin', 'reloadTac');
   wp.viewmodel.stopClip(); // The stub has no mixer to finish the reload clip.
@@ -1008,13 +1003,13 @@ for (const gate of ['frozen', 'disabled']) {
   assert.equal(shots.fired, 1);
   tap('KeyB'); // semi -> auto while held
   assert.equal(wp.getHudState().mode, 'auto');
-  assert.equal(wp._triggerLatched, true);
+  assert.equal(wp.trigger.latched, true);
   if (gate === 'frozen') input.frozen = true;
   else input.enabled = false;
   input._onMouseUp(fixture<MouseEvent>({ button: 0 }));
   assert.equal(input.fire, true, `${gate} handler drops the physical release`);
   for (let i = 0; i < 30; i++) frame();
-  assert.equal(wp._triggerLatched, false, `${gate} frames break the pull`);
+  assert.equal(wp.trigger.latched, false, `${gate} frames break the pull`);
   input.frozen = false;
   input.enabled = true;
   const before = shots.fired;
@@ -1040,12 +1035,12 @@ for (const gate of ['frozen', 'disabled']) {
   frame({ down: ['Mouse0'] });
   for (let i = 0; i < 8; i++) frame();
   assert.equal(shots.fired, 3);
-  assert.equal(wp._burstLeft, 0);
-  assert(wp._burstCooldown > 0, 'completed burst establishes an inter-burst delay');
+  assert.equal(wp.trigger.burstLeft, 0);
+  assert(wp.trigger.burstCooldown > 0, 'completed burst establishes an inter-burst delay');
   tap('KeyB'); // burst -> semi
   tap('KeyB'); // semi -> auto
   tap('KeyB'); // auto -> burst
-  assert(wp._burstCooldown > 0, 'selector preserves the completed-burst delay');
+  assert(wp.trigger.burstCooldown > 0, 'selector preserves the completed-burst delay');
   frame({ up: ['Mouse0'] });
   frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, 3, 'a press within the preserved burst delay is refused');
@@ -1053,7 +1048,7 @@ for (const gate of ['frozen', 'disabled']) {
   for (let i = 0; i < 12; i++) frame();
   frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, 4, 'a fresh press after the delay starts a new burst');
-  assert.equal(wp._burstLeft, 2);
+  assert.equal(wp.trigger.burstLeft, 2);
 }
 
 // Radio: arrows move the LCD cursor and Enter sends; weapon keys keep selecting weapons.
@@ -1067,35 +1062,35 @@ for (const gate of ['frozen', 'disabled']) {
       return true;
     },
   });
-  wp.addStrikes(1);
+  wp.radio.addStrikes(1);
   tap('KeyX', 'Enter');
   assert(wp.radioEquipped && strikes === 0, 'opening frame does not immediately send a request');
   tap('KeyX');
   assert(wp.radioEquipped, 'X again keeps the radio out');
   tap('ArrowUp');
-  assert.equal(wp._radioCursor, 0, 'the cursor stops at the first request');
+  assert.equal(wp.radio.cursor, 0, 'the cursor stops at the first request');
   tap('ArrowDown');
   tap('Enter');
   assert.equal(prompts[prompts.length - 1].key, bindingLabel('radioSend'));
   assert.equal(prompts[prompts.length - 1].text, 'TOP-SECRET');
   tap('ArrowDown');
   tap('ArrowDown');
-  assert.equal(wp._radioCursor, 2, 'the cursor stops at the last request');
+  assert.equal(wp.radio.cursor, 2, 'the cursor stops at the last request');
   tap('ArrowUp');
   tap('ArrowUp');
   tap('KeyX', 'Enter');
-  assert(wp.markingTarget && strikes === 0, 'the request only turns the laser on');
+  assert(wp.radio.markingTarget && strikes === 0, 'the request only turns the laser on');
   assert.equal(prompts[prompts.length - 1].key, bindingLabel('fire'));
   tap('Mouse2');
-  assert(wp.radioEquipped && !wp.markingTarget, 'aim cancels the laser');
+  assert(wp.radioEquipped && !wp.radio.markingTarget, 'aim cancels the laser');
   tap('Enter');
-  wp._marked = true;
+  wp.radio.marked = true;
   tap('Mouse0');
   assert.equal(strikes, 1);
-  assert.equal(wp.strikes, 0);
+  assert.equal(wp.radio.strikes, 0);
   assert(!wp.radioEquipped);
   tap('KeyX');
-  assert.equal(wp._radioCursor, 0, 'reopening starts on the strike');
+  assert.equal(wp.radio.cursor, 0, 'reopening starts on the strike');
   tap('Enter');
   assert(wp.radioEquipped);
   assert.equal(prompts[prompts.length - 1].text, 'NO CHARGES');
@@ -1167,7 +1162,7 @@ for (const [code, other, type] of [
   tap('Mouse0', 'Mouse2', 'Digit2', 'KeyG', 'KeyX');
   assert(!wp.cooking && wp.grenadeEquipped && !wp.radioEquipped);
   assert.equal(wp._switchTo, null, 'committed throw blocks switching');
-  assert.equal(wp.grenades, 1, 'follow-through actions do not spend another grenade');
+  assert.equal(wp.grenade.count, 1, 'follow-through actions do not spend another grenade');
   wp._onClipEvent('grenade:release', 'grenadeThrow');
   wp._onClipEvent('grenade:release', 'grenadeThrow');
   assert.equal(bodies.length, 1, 'release beat spawns exactly once');
@@ -1210,7 +1205,11 @@ for (const [code, other, type] of [
   input.frozen = false;
   frame();
   wp._onClipEvent('grenade:release', 'grenadeThrow');
-  assert.equal(wp._grenades[0]?.fuse, GRENADE_FUSE - 1 / 60, 'frozen time does not burn the fuse');
+  assert.equal(
+    wp.grenade.live[0]?.fuse,
+    GRENADE_FUSE - 1 / 60,
+    'frozen time does not burn the fuse'
+  );
 }
 
 // Weapon-side healing interruptions remain synchronous and retain their reasons.
@@ -1362,7 +1361,7 @@ function cadenceHarness(id: WeaponId): CadenceHarness {
     wp.lateUpdate(dt, wp.ctx);
     const n = (shots.fired - before) / pellets;
     for (let i = 0; i < n; i++) times.push(t);
-    assert(wp._fireTimer >= 0, 'no negative cooldown survives a frame');
+    assert(wp.trigger.cooldown >= 0, 'no negative cooldown survives a frame');
     return n;
   };
   return { ...h, events, times, step };
@@ -1464,7 +1463,7 @@ const INTERRUPTIONS: Array<
     {
       on: (h): void => {
         h.wp.state.mag = 10;
-        assert(h.wp.reload());
+        assert(h.wp.reloader.start());
       },
       off: (h): void => h.wp.viewmodel.stopClip(),
     },
@@ -1565,7 +1564,7 @@ for (const [name, gate] of INTERRUPTIONS) {
   h.wp._onPlayerDeath();
   h.wp.resetForNewGame();
   assert.equal(h.wp.setWeaponImmediate('shotgun'), true);
-  assert.equal(h.wp.tryFire(), true);
+  assert.equal(h.wp.trigger.tryFire(), true);
   assert.equal(dirs.length, h.wp.state.def.pellets);
   assert(
     dirs.some((d): boolean => d.angleTo(dirs[0]) > 1e-3),

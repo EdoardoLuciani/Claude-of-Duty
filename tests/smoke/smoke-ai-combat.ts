@@ -197,7 +197,7 @@ for (const s of [
     closest = Math.min(closest, walker.position.distanceTo(walker.peek.firePos));
     if (walker.wantFire) fired++;
   }
-  assert.ok(fired > 0, `peek via _move never fired (closest=${closest})`);
+  assert.ok(fired > 0, `peek while moving never fired (closest=${closest})`);
 
   const open = stubAgent({ cover: null, targetVisible: true });
   open.cover = null;

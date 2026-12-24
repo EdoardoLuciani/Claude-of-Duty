@@ -48,10 +48,6 @@ Object.assign(a, {
   lastKnownAge: 0,
   lastKnownKind: 'sound',
   rng: new Rng(17),
-  searchPoint: new Vector3(),
-  _searchCand: [new Vector3(), new Vector3(), new Vector3()],
-  _searchUntil: 0,
-  patrolPoints: null,
   wantFire: false,
 });
 a.search.begin();

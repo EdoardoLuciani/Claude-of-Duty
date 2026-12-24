@@ -251,7 +251,7 @@ const SHOTS: Record<string, ShotDefinition> = {
     apply: (e): void => {
       const w = e.ctx.get('weapons');
       w.debugPose('idle');
-      if (w._equipRadio()) w.viewmodel.setRadioScreen(1, 0, false);
+      if (w.radio.equip()) w.viewmodel.setRadioScreen(1, 0, false);
     },
     doc: 'Field radio held — accessory screen, hand pose, charge readout.',
   },
@@ -261,8 +261,8 @@ const SHOTS: Record<string, ShotDefinition> = {
     apply: (e): void => {
       const w = e.ctx.get('weapons');
       w.debugPose('idle');
-      if (!w._equipRadio()) return;
-      w._setMarking(true);
+      if (!w.radio.equip()) return;
+      w.radio.setMarking(true);
       w.viewmodel.setRadioScreen(1, 0, true);
     },
     doc: 'Radio marking a strike — beam, spot and lowered hold.',

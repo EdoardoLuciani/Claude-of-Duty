@@ -542,7 +542,7 @@ export class TelemetrySystem {
       reserve: ws?.reserve ?? null,
       reloading: w.reloading,
       ads: w.adsProgress > 0.5,
-      grenades: w.grenades,
+      grenades: w.grenade.count,
       actions,
       move: [n3(this._move.x), n3(this._move.y)],
       look: [n3(input.look.x), n3(input.look.y)],

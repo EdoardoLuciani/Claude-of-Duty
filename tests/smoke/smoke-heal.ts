@@ -428,11 +428,11 @@ for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] 
   const rifle = wp.states.get('rifle');
   assert.ok(rifle);
   rifle.chambered = false;
-  check('empty trigger fires no shot', !wp.tryFire());
+  check('empty trigger fires no shot', !wp.trigger.tryFire());
   check('tryFire cancels healing', wp.healing === false);
   rifle.chambered = true;
   assert(wp.beginHeal());
-  assert(wp.reload());
+  assert(wp.reloader.start());
   check('reload cancels healing', wp.healing === false);
   check('cannot start during reload', wp.canBeginHeal() === false);
   wp.viewmodel.stopClip();
@@ -441,10 +441,10 @@ for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] 
   check('inspect cancels healing', wp.healing === false);
   wp.viewmodel.stopClip();
   input._pressed.add('KeyG');
-  wp._updateGrenade(0, input, true);
+  wp.grenade.update(0, input, true);
   check('cannot start during grenade', wp.canBeginHeal() === false);
   assert(wp.setWeapon(wp.activeId));
-  assert(wp._equipRadio());
+  assert(wp.radio.equip());
   check('cannot start during radio', wp.canBeginHeal() === false);
   assert(wp.setWeapon(wp.activeId));
   wp.endHeal();

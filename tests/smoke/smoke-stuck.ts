@@ -84,7 +84,7 @@ a.recovery.update(3.1);
 assert.equal(a.recovery.outcome, 'blocked', 'a timed-out step is not arrival');
 assert.equal(a.travel.hasMoveTarget, false);
 
-// A rejected start used to evade the watchdog because _goTo cleared the target.
+// A rejected start used to evade the watchdog because goTo cleared the target.
 a.recovery.wait = 0;
 a.speed = 0;
 a.travel.pathReason = 'disconnected';

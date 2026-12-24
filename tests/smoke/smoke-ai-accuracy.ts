@@ -185,7 +185,7 @@ function tickSenseThink(a: Agent, dt: number): void {
   a.locomotion.update(dt);
 }
 
-/** One aim lerp per frame, then the barrel follows — same order as update/_drive. */
+/** One aim lerp per frame, then the barrel follows — same order as update/drive. */
 function tickFire(a: Agent, dt: number): void {
   a.rifle.update(dt);
   alignMuzzle(a);
