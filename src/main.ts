@@ -4,6 +4,7 @@ import { AudioSystem } from './audio/index.ts';
 import { recordGameEvent } from './core/analytics.ts';
 import { createConfig, QUALITY_PRESETS } from './core/config.ts';
 import { Engine } from './core/engine.ts';
+import { disposeGLTFLoader } from './core/gltf-loader.ts';
 import { hasOwn } from './core/guards.ts';
 import { ModelSystem } from './core/models.ts';
 import { DEFAULT_PLAYABLE_MAP, PLAYABLE_MAPS, SESSION_MODE_POLICY } from './core/playable-maps.ts';
@@ -14,7 +15,7 @@ import { prewarm } from './core/prewarm.ts';
 import { FxSystem } from './fx/index.ts';
 import { GameSystem } from './game/index.ts';
 import { IntelSystem } from './intel/index.ts';
-import { IntelModel } from './intel/prop.ts';
+import { prefetchIntelCase } from './intel/prop.ts';
 import { MarketSystem } from './market/index.ts';
 import { MaterialSystem } from './materials/index.ts';
 import { PhysicsSystem } from './physics/index.ts';
@@ -122,7 +123,7 @@ async function bootSession(map: PlayableMap): Promise<void> {
     .add(MaterialSystem)
     .add(SkySystem)
     .add(WorldSystem);
-  if (survivalSystems) engine.add(SoldierSystem).add(IntelModel);
+  if (survivalSystems) engine.add(SoldierSystem);
   engine
     .add(PhysicsSystem)
     .add(PlayerSystem)
@@ -146,6 +147,7 @@ async function bootSession(map: PlayableMap): Promise<void> {
   // These init after the world; download their assets meanwhile, behind the world files.
   if (survivalSystems) prefetchSoldiers();
   prefetchWeaponAssets();
+  if (survivalSystems) prefetchIntelCase();
   await init;
 
   const pump = capture ? (await import('./dev/shots.ts')).installShotApi(engine) : null;
@@ -153,6 +155,8 @@ async function bootSession(map: PlayableMap): Promise<void> {
   // Warm native variants before starting gameplay; see src/core/prewarm.ts.
   window.__STARTUP__.stage('Preparing graphics…');
   const warmup = await prewarm(engine);
+  // Every model has loaded by now, including the weapons' deferred ones.
+  await disposeGLTFLoader(engine.ctx.get('render').renderer);
   // Publish the same report on failure too; readiness remains strictly gated below.
   window.__PREWARM__ = warmup;
   if (!warmup.ok && !engine.error)

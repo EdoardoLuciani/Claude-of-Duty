@@ -1,21 +1,23 @@
 """Field supply can: an open steel ammunition can with linked 7.62, loaded magazines and cartons."""
-from math import cos, pi, radians, sin, tau
+from math import cos, pi, radians, sin
 from pathlib import Path
 import sys
 
 import bpy
+from mathutils import Vector
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent)]
 from prop_kit.bake import Asset, export, output
 from prop_kit.finishes import Canvas, Ink, metal, paint, polymer, rubber
-from prop_kit.shapes import bend, box, circle, extrude, fillet, lathe, loft, merge, rect, sheet, stack, sweep
+from prop_kit.shapes import bead, bend, box, circle, extrude, fillet, frame, lathe, loft, merge, rect, sheet, stack, sweep
 
 OUT = HERE.parents[2] / '.cache/blender/props/ammo-pickup'
 GREEN, YELLOW = (.060, .072, .034), (.60, .39, .055)
 CARD, PRINT = (.33, .235, .135), (.03, .028, .025)
 W, D, FLOOR, RIM = 372, 236, 25, 226        # outer footprint, underside and rolled edge
 HINGE, SWING = (0, D / 2 + 7, RIM - 1), -112  # lid pin and its open angle
+PITCH, ROUNDS = 12.95, 18                   # one belt row
 
 
 # ------------------------------------------------------------------------ artwork
@@ -70,15 +72,7 @@ def can(q):
     return loft(rows, q(3, 14), seams=4)
 
 
-def swage(w, h, r, high=2.6, wide=5):
-    """Pressed bead around a panel; only the detailed can has it."""
-    def shape(q):
-        path = [(x, y, 0) for x, y in rect(w, h, r, 10)]
-        return sweep(path, [(wide * cos(t) / 2, high * sin(t)) for t in (tau * i / 16 for i in range(16))], loop=True, guide=(0, 0, 1))
-    return shape
-
-
-def rib(length, wide=9, high=2.4):
+def rib(length, wide, high):
     return lambda q: extrude(rect(length, wide, wide / 2 - .1, 10), high, high * .85, 5)
 
 
@@ -91,49 +85,45 @@ def lid(q):
     if not q.fine:
         rows, under = [rows[i] for i in (1, 3, 5, 6, 7)], [under[i] for i in (0, 1, 2)]
     # One closed loop from the skirt over the top, and back along the underside.
-    outer = loft([(*r, 0, y) for r in rows], q(3, 12), seams=4)
-    inner = stack([[(x, v, z) for x, v in rect(w, d, r, q(3, 12), 0, y)] for z, w, d, r in [rows[0]] + under[::-1]],
-                  (False, True), axis=(0, 0, 1), seams=4)
-    return merge(opened(outer), facing_down(inner))
+    outer, inner = (loft([(*r, 0, y) for r in side], q(3, 12), 4, (False, True)) for side in (rows, [rows[0]] + under[::-1]))
+    return merge(outer, inner.flipped())
 
 
-def opened(mesh):
-    """Drop the lower cap of a loft."""
-    floor = mesh.verts[:, 2].min() + .7
-    keep = [i for i, f in enumerate(mesh.faces) if len(f) <= 4 or mesh.verts[f][:, 2].max() > floor]
-    mesh.faces, mesh.uvs, mesh.charts = ([row[i] for i in keep] for row in (mesh.faces, mesh.uvs, mesh.charts))
-    return mesh
-
-
-def facing_down(mesh):
-    cap = max(mesh.faces, key=len)
-    p = mesh.verts[cap]
-    up = sum((a[0] * b[1] - a[1] * b[0]) for a, b in zip(p, [*p[1:], p[0]]))
-    return mesh.flipped() if up > 0 else mesh
-
-
-def cartridge(q):
-    """7.62 x 51 lying along Y, nose forward; only its exposed upper side is modelled."""
-    profile = [(0, 5.9), (1.3, 5.95), (1.4, 5.2), (2.9, 5.2), (3.6, 5.95), (39.5, 5.75), (43.6, 4.35), (51, 4.3), (51.15, 3.92), (58, 3.75),
-               (64, 2.7), (68.5, 1.35), (71, .5)]
-    if not q.fine:
-        profile = [profile[i] for i in (0, 5, 6, 7, 10, 12)]
-    n = q(5, 28)
-    arc = [radians(-14 + 208 * i / n) for i in range(n + 1)]
-    body = stack([[(r * cos(t), 35.5 - y, r * sin(t)) for t in arc] for y, r in profile], (False, False), wrap=False, crease=60)
-    cap = stack([[(r * cos(t), 35.5, r * sin(t)) for t in arc] for r in (.01, 5.9)], (False, False), wrap=False, crease=60)
-    return merge(body, cap)
-
-
-def links(count, pitch):
-    """M13 belt: a corrugated steel web riding over the cases."""
+def lying(profile, coarse, tip, start, span, sides):
+    """A cartridge lying along Y, nose forward and `tip` from its base; only its exposed upper
+    side is modelled. `profile` gives (length, radius), `coarse` the rows the runtime keeps."""
     def shape(q):
-        per = q(4, 20)
-        crest = lambda x: 6.75 * max(.12, sin(pi * min(1, max(0, ((x / pitch) % 1 - .02) / .96)))) ** .62
-        strips = [(15.5, 27.5), (1.5, 9.5)]
-        out = [sheet(lambda u, v, a=a, b=b: (u * count * pitch, a + (b - a) * v, crest(min(u * count * pitch, count * pitch - 1e-6))), count * per, 1, .9 if q.fine else 0, 70)
-               for a, b in strips]
-        return merge(*out)
+        rows = profile if q.fine else [profile[i] for i in coarse]
+        n = q(sides, 28)
+        arc = [radians(start + span * i / n) for i in range(n + 1)]
+        ring = lambda r, y: [(r * cos(t), y, r * sin(t)) for t in arc]
+        skin = lambda rings: stack(rings, (False, False), wrap=False, crease=60)
+        return merge(skin([ring(r, tip - y) for y, r in rows]), skin([ring(r, tip) for r in (.01, profile[0][1])]))
+    return shape
+
+
+# 7.62 x 51 for the belts, 5.56 x 45 for the magazines.
+cartridge = lying([(0, 5.9), (1.3, 5.95), (1.4, 5.2), (2.9, 5.2), (3.6, 5.95), (39.5, 5.75), (43.6, 4.35), (51, 4.3), (51.15, 3.92), (58, 3.75),
+                   (64, 2.7), (68.5, 1.35), (71, .5)], (0, 5, 6, 7, 10, 12), 35.5, -14, 208, 5)
+small_round = lying([(0, 4.75), (1, 4.8), (1.2, 4.1), (2.4, 4.1), (3, 4.8), (36, 4.5), (39.5, 3.2), (44.7, 3.2), (44.9, 2.84), (51, 2.5), (55.5, 1.2),
+                     (57.4, .3)], (0, 5, 6, 9, 11), 29, 0, 180, 7)
+
+
+def sag(i, row):
+    """Height of round `i` where its belt settles into the can."""
+    return 2.2 * sin(i * .55 + row * 1.9)
+
+
+def links(row):
+    """M13 belt: a corrugated steel web riding over the cases."""
+    length = ROUNDS * PITCH
+
+    def crest(x):
+        return 6.75 * max(.12, sin(pi * min(1, max(0, ((x / PITCH) % 1 - .02) / .96)))) ** .62 + sag(x / PITCH - .5, row)
+
+    def shape(q):
+        return merge(*[sheet(lambda u, v: (u * length, a + (b - a) * v, crest(min(u * length, length - 1e-6))), ROUNDS * q(4, 20), 1, .9 if q.fine else 0, 70)
+                       for a, b in ((15.5, 27.5), (1.5, 9.5))])
     return shape
 
 
@@ -188,14 +178,14 @@ def build(folder):
     body = paint(GREEN, wear=.72, rust=.42, spots=.75, scuff=.9, name='can', **skin, inks=[
         Ink(front, (0, -D / 2, 116), (1, 0, 0), (0, 0, 1), YELLOW, worn=.75, reach=14),
         Ink(front, (0, D / 2, 116), (-1, 0, 0), (0, 0, 1), YELLOW, worn=.75, reach=14)])
-    turn = radians(SWING)
     # Art on the lid is laid out in its closed frame, then swung with it.
-    swung = lambda y, z: (0, HINGE[1] + y * cos(turn) - z * sin(turn), HINGE[2] + y * sin(turn) + z * cos(turn))
-    up = (0, cos(turn), sin(turn))
+    swing = frame(HINGE, (SWING, 0, 0))
+    swung = lambda y, z: swing @ Vector((0, y, z))
+    down = swing.to_3x3() @ Vector((0, -1, 0))
     cover = paint(GREEN, wear=.72, rust=.36, spots=.7, scuff=.9, name='lid', **skin, inks=[
-        Ink(top, swung(-D / 2 - 5, 13), (-1, 0, 0), tuple(-c for c in up), YELLOW, worn=.7, reach=9),
-        Ink(paper, swung(-D / 2 - 5, 6.6), (1, 0, 0), tuple(-c for c in up), (.50, .455, .34), .85, depth=.6, worn=.12, reach=7),
-        Ink(text, swung(-D / 2 - 5, 6.6), (1, 0, 0), tuple(-c for c in up), PRINT, .8, worn=.25, depth=0, reach=7)])
+        Ink(top, swung(-D / 2 - 5, 13), (-1, 0, 0), down, YELLOW, worn=.7, reach=9),
+        Ink(paper, swung(-D / 2 - 5, 6.6), (1, 0, 0), down, (.50, .455, .34), .85, depth=.6, worn=.12, reach=7),
+        Ink(text, swung(-D / 2 - 5, 6.6), (1, 0, 0), down, PRINT, .8, worn=.25, depth=0, reach=7)])
     hard = paint(GREEN, wear=1.05, rust=.4, gloss=.5, dust=.7, bevel=.5, edge=1.4, spots=.7, scuff=1., name='fittings')
     zinc = metal((.52, .52, .50), .38, tarnish=.7, stain=(.10, .055, .028), dust=.55, bevel=.4, edge=1., name='zinc')
     seal = rubber((.018, .018, .019), .85, dust=.6, bevel=.6, name='gasket')
@@ -209,15 +199,12 @@ def build(folder):
     shell = a.add(can, body, cage=5)
     for turned in (0, 180):
         with a.at(rot=(0, 0, turned)):
-            shell.matrix = a.frames[-1]
-            shell.detail(swage(W - 66, 116, 14), body, (0, -D / 2 + 4.4, 116), (89, 0, 0))
+            shell.detail(bead(W - 66, 116, 14, 5, 2.6), body, (0, -D / 2 + 4.4, 116), (89, 0, 0), a.frames[-1])
     for turned in (90, -90):
         with a.at(rot=(0, 0, turned)):
-            shell.matrix = a.frames[-1]
-            shell.detail(swage(D - 66, 116, 14), body, (0, -W / 2 + 4.4, 116), (89, 0, 0))
+            shell.detail(bead(D - 66, 116, 14, 5, 2.6), body, (0, -W / 2 + 4.4, 116), (89, 0, 0), a.frames[-1])
             for x in range(-3, 4):
-                shell.detail(lambda q: lathe([(3.4, 0), (3, .5), (1.4, .1), (0, .1)], 24), body, (x * 26, -W / 2 + .6, RIM - 11), (90, 0, 0))
-    shell.matrix = a.frames[0]
+                shell.detail(lambda q: lathe([(3.4, 0), (3, .5), (1.4, .1), (0, .1)], 24), body, (x * 26, -W / 2 + .6, RIM - 11), (90, 0, 0), a.frames[-1])
 
     # --- end handles
     for side in (-1, 1):
@@ -230,71 +217,56 @@ def build(folder):
                 a.add(lambda q: extrude(fillet([(-6.5, 0), (6.5, 0), (6.5, 8), (-6.5, 8)], [0, 0, 5, 5], q(2, 8)), 15, .6, q(1, 4)), hard,
                       (x - 7.5, -2, 8), (90, 0, 90), share='eye', density=.9)
             a.add(bail(92, 46), zinc, (0, -7, 11), (-5, 0, 0), share='bail', density=.8)
-            a.add(lambda q: lathe(fillet([(6.6, -28), (6.6, 28)], 0, 1, False), q(10, 48)), seal, (0, -11, -35), (0, 90, 0), share='grip', density=.8)
+            a.add(lambda q: lathe([(6.6, -28), (6.6, 28)], q(10, 48)), seal, (0, -11, -35), (0, 90, 0), share='grip', density=.8)
 
     # --- latches, thrown open against the front
+    path = [(0, -6.5, -10), (0, -9.5, -16), (0, -8.6, -34), (0, -9.5, -52), (0, -14.5, -60)]
     for x in (-118, 118):
         with a.at((x, -D / 2 + 1.5, RIM - 24)):
             a.add(lambda q: extrude(rect(44, 40, 3, q(1, 6)), 3, .8, q(1, 4)), hard, (0, 0, -8), (90, 0, 0), share='bed', density=.9).detail(
                 lambda q: merge(*[lathe([(2.8, 2.6), (2.6, 3.8), (1.4, 4.7), (0, 4.8)], 24).placed((sx * 17, sy * 15, 0)) for sx in (-1, 1) for sy in (-1, 1)]), hard)
-            a.add(lambda q: lathe(fillet([(3.6, -19), (3.6, 19)], 0, 1, False), q(8, 32)), zinc, (0, -5.5, -14), (0, 90, 0), share='axle')
-            a.add(lambda q: sweep([(0, -6.5, -10), (0, -9.5, -16), (0, -8.6, -34), (0, -9.5, -52), (0, -14.5, -60)] if not q.fine else
-                                  bend([(0, -6.5, -10), (0, -9.5, -16), (0, -8.6, -34), (0, -9.5, -52), (0, -14.5, -60)], 14, 8),
-                                  fillet([(-16, -1.4), (16, -1.4), (16, 1.4), (-16, 1.4)], .9, q(1, 5)), guide=None), hard, share='lever', density=1.1)
+            a.add(lambda q: lathe([(3.6, -19), (3.6, 19)], q(8, 32)), zinc, (0, -5.5, -14), (0, 90, 0), share='axle')
+            a.add(lambda q: sweep(bend(path, 14, 8) if q.fine else path, fillet([(-16, -1.4), (16, -1.4), (16, 1.4), (-16, 1.4)], .9, q(1, 5))),
+                  hard, share='lever', density=1.1)
             a.add(lambda q: sweep(bend([(-13, 0, 0), (-13, 0, -31), (13, 0, -31), (13, 0, 0)], 6, q(2, 8)), circle(1.8, q(6, 18)), guide=(0, 1, 0), crease=80), zinc,
                   (0, -12.4, -16), (6, 0, 0), share='loop', density=.8)
 
     # --- lid, hinge and seal
     for x in (-112, 112):
-        a.add(lambda q: lathe(fillet([(5, -27), (5, 27)], 0, 1, False), q(8, 40)), zinc, (x, HINGE[1], HINGE[2]), (0, 90, 0), share='knuckle', density=.8).detail(
+        a.add(lambda q: lathe([(5, -27), (5, 27)], q(8, 40)), zinc, (x, HINGE[1], HINGE[2]), (0, 90, 0), share='knuckle', density=.8).detail(
             lambda q: merge(*[lathe([(5.06, i * 11 - .7), (5.5, i * 11 - .5), (5.5, i * 11 + .5), (5.06, i * 11 + .7)], 40) for i in (-1, 0, 1)]), seal)
         a.add(lambda q: box(50, 3, 30, .8, q(1, 4)), hard, (x, D / 2 + 1, RIM - 36), share='strap', density=.7)
     with a.at(HINGE, (SWING, 0, 0)):
         cap = a.add(lid, cover, cage=4)
         for x in (-1, 1):
             cap.detail(rib(150, 11, 2.6), cover, (x * 128, -D / 2 - 5, 12.4), (0, 0, 90))
-        a.add(lambda q: stack([[(x, y, z) for x, y in rect(w, d, r, q(3, 12), 0, -D / 2 - 5)] for w, d, r, z in
-                               ((W - 6, D - 6, 20, 3), (W - 6, D - 6, 20, -2), (W - 10, D - 10, 18, -4), (W - 17, D - 17, 15, -2), (W - 17, D - 17, 15, 3))],
-                              loop=True, axis=(0, 0, 1), seams=4), seal, density=.7)
+        a.add(lambda q: loft([(*row, 0, -D / 2 - 5) for row in
+                              ((3, W - 6, D - 6, 20), (-2, W - 6, D - 6, 20), (-4, W - 10, D - 10, 18), (-2, W - 17, D - 17, 15), (3, W - 17, D - 17, 15))],
+                             q(3, 12), 4, loop=True), seal, density=.7)
 
     # --- load
     a.add(lambda q: box(W - 22, D - 22, 4), void, (0, 0, 166), density=.25)
-    pitch, count = 12.95, 18
     for row in range(3):
         y = -71.5 + 71.5 * row
-        for i in range(count):
-            wave = 2.2 * sin(i * .55 + row * 1.9)
-            part = a.add(cartridge, brass, (-170 + i * pitch, y, 190 + wave), (0, 0, 180 if row % 2 else 0), share='round', density=1.7, cage=1.3)
-            if part.high:
-                part.detail(lambda q: lathe([(4.42, 0), (3.93, .05), (3.77, 6.8), (2.72, 12.8), (1.4, 17.4), (.55, 20), (0, 20.2)], 40), jacket, (0, 35.5 - 51.1, 0), (90, 0, 0))
-        with a.at((-170 - pitch / 2, y, 190)):
-            flip = -1 if row % 2 else 1
-            a.add(lambda q, row=row, flip=flip: wavy(links(count, pitch)(q), pitch, row, flip), steel, density=1.1, cage=.6, share=('links', row))
+        for i in range(ROUNDS):
+            a.add(cartridge, brass, (-170 + i * PITCH, y, 190 + sag(i, row)), (0, 0, 180 if row % 2 else 0), share='round', density=1.7, cage=1.3).detail(
+                lambda q: lathe([(4.42, 0), (3.93, .05), (3.77, 6.8), (2.72, 12.8), (1.4, 17.4), (.55, 20), (0, 20.2)], 40), jacket, (0, 35.5 - 51.1, 0), (90, 0, 0))
+        a.add(links(row), steel, (-170 - PITCH / 2, y, 190), scale=(1, -1 if row % 2 else 1, 1), density=1.1, cage=.6)
     for i in range(4):
         with a.at((79 + i * 25.4, -70 + (i % 2) * 2.5, (i * 7 % 3) * 1.6)):
             a.add(magazine, alloy, share='magazine', density=1.)
             a.add(lips, alloy, (0, 0, 187.6), share='lips', density=1.)
             a.add(small_round, brass, (0, 1.5, 190.6), share='small', density=1.6).detail(
                 lambda q: lathe([(3.3, 0), (2.9, .05), (2.52, 6), (1.22, 10.6), (0, 12.7)], 32), jacket, (0, 29 - 44.8, 0), (90, 0, 0))
-    a.add(carton(104, 62, 34), card('9 MM BALL', '50 CARTRIDGES M882', (118, 4.5, 200)), (118, 4.5, 166), (0, 0, 1.5), density=1.)
-    a.add(carton(104, 66, 26), card('12 GA 00 BUCK', '25 SHELLS M19', (118, 74, 192)), (118, 74, 166), (0, 0, -1), density=1.)
-    a.add(carton(70, 40, 24), card('5.56 MM', '20 CARTRIDGES', (124, 66, 216.5)), (124, 66, 192), (0, 0, 14), density=1.1)
+    for (w, d, h), (x, y, z), turn, density, title, line in (
+            ((104, 62, 34), (118, 4.5, 166), 1.5, 1, '9 MM BALL', '50 CARTRIDGES M882'),
+            ((104, 66, 26), (118, 74, 166), -1, 1, '12 GA 00 BUCK', '25 SHELLS M19'),
+            ((70, 40, 24), (124, 66, 192), 14, 1.1, '5.56 MM', '20 CARTRIDGES')):
+        a.add(carton(w, d, h), card(title, line, (x, y, z + h)), (x, y, z), (0, 0, turn), density=density)
 
     a.bake()
     can_, = a.meshes({'body': ('Ammo_Case', (0, 0, 0))}).values()
-    bpy.context.preferences.filepaths.save_version = 0
-    bpy.ops.wm.save_as_mainfile(filepath=str(folder / 'ammo-pickup.blend'))
-    export(folder / 'ammo-pickup.glb', [can_])
-
-
-def wavy(mesh, pitch, row, flip):
-    """Let a belt ride on its sagging rounds."""
-    index = mesh.verts[:, 0] / pitch - .5
-    mesh.verts[:, 2] += [2.2 * sin(i * .55 + row * 1.9) for i in index]
-    if flip < 0:
-        mesh.verts[:, 1] *= -1
-        return mesh.flipped()
-    return mesh
+    export(folder, 'ammo-pickup', [can_])
 
 
 def card(title, line, at):

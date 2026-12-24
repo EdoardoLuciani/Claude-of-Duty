@@ -262,13 +262,7 @@ export class WeaponSystem {
     const startup = [mounts, attachments, grenade, missile, radio, pickups];
     try {
       await Promise.all(startup);
-      this._restTask = (async (): Promise<void> => {
-        try {
-          await this._mountRest(rest, load);
-        } finally {
-          await disposeGLTFLoader(renderer);
-        }
-      })();
+      this._restTask = this._mountRest(rest, load);
     } catch (error) {
       // Finish mounting/claiming successful loads before teardown.
       await Promise.allSettled(startup);

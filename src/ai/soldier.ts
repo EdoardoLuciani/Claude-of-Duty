@@ -106,7 +106,7 @@ async function loadSoldier(
 }
 
 /** Queues the soldier parses behind the world's props, which hold up boot, and ahead of the
- * weapons, which close the shared loader. */
+ * weapons, so they are ready when the AI starts. */
 export class SoldierSystem {
   readonly models: Map<VariantName, Promise<SoldierModel>> = new Map();
 

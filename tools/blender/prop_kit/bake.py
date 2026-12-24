@@ -5,7 +5,7 @@ for a second occlusion pass that also gathers the grime where parts meet. Scene 
 millimetres until export."""
 import argparse
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from math import ceil
 from pathlib import Path
 import sys
@@ -18,14 +18,15 @@ from mathutils import Matrix
 from common import active
 from texture_maps import finish_image, map_textures
 from world_props.kit import corner_normals, triangulate
+from world_props.mats import show
 
-from .finishes import show
 from .shapes import HIGH, LOW, frame
 
 QUICK = '--quick' in sys.argv    # a coarse draft for shape and colour review
 SUPER = 1 if QUICK else 2        # texels are averaged from this many squared
 SAMPLES = 4 // SUPER ** 2         # shading samples per baked pixel: four per finished texel
 GUTTER = 3                       # pixels around each chart of the finished atlas
+DUST = .30, .235, .15             # linear reflectance of what settles in the gaps
 
 
 @dataclass(eq=False)
@@ -38,27 +39,30 @@ class Part:
     cage: float
     high: list = field(default_factory=list)
 
-    def detail(self, shape, finish, at=(0, 0, 0), rot=(0, 0, 0), scale=1):
-        """Something only the bake sees: a rivet, a weld, a recess. Placed like its part."""
-        self.high.append((shape(HIGH).moved(self.matrix @ frame(at, rot, scale)), finish))
+    def detail(self, shape, finish, at=(0, 0, 0), rot=(0, 0, 0), base=None):
+        """Something only the bake sees: a rivet, a weld, a recess. Placed like its part, or in
+        the `base` frame. Copies reuse the first part's texels, so they skip it."""
+        if self.high:
+            self.high.append((shape(HIGH).moved((base or self.matrix) @ frame(at, rot)), finish))
         return self
 
 
 class Asset:
     """`size` is the finished atlas in pixels, `scale` turns millimetres into export units."""
 
-    def __init__(self, name, out, size, scale=.001, reach=40, dust=(.30, .235, .15), grime=1.):
+    def __init__(self, name, out, size, scale=.001, reach=40, grime=1.):
         self.name, self.out, self.scale = name, Path(out), scale
         self.size = tuple(s // 2 for s in size) if QUICK else size
-        self.reach, self.dust, self.grime = reach, dust, grime
+        self.reach, self.grime = reach, grime
         self.parts, self.frames, self.group = [], [Matrix()], 'body'
+        self.normals = {}
         self.began = time.time()
 
     @contextmanager
-    def at(self, at=(0, 0, 0), rot=(0, 0, 0), scale=1, group=None):
+    def at(self, at=(0, 0, 0), rot=(0, 0, 0), group=None):
         """Nest a local frame, optionally switching the exported mesh."""
         previous = self.group
-        self.frames.append(self.frames[-1] @ frame(at, rot, scale))
+        self.frames.append(self.frames[-1] @ frame(at, rot))
         self.group = group or previous
         yield
         self.frames.pop()
@@ -82,10 +86,7 @@ class Asset:
 
     # ------------------------------------------------------------------- layout
     def owners(self):
-        seen = {}
-        for part in self.parts:
-            seen.setdefault(part.share, part)
-        return list(seen.values())
+        return [part for part in self.parts if part.high]
 
     def layout(self):
         """Give every chart a rectangle at one texel density."""
@@ -150,11 +151,8 @@ class Asset:
 
     def shading(self, part, crease):
         key = (id(part), crease)
-        self.normals = getattr(self, 'normals', {})
         if key not in self.normals:
-            old, part.mesh.crease = part.mesh.crease, crease
-            self.normals[key] = corner_normals(part.mesh)
-            part.mesh.crease = old
+            self.normals[key] = corner_normals(replace(part.mesh, crease=crease))
         return self.normals[key]
 
     def detailed(self, parts, offsets):
@@ -225,8 +223,7 @@ class Asset:
             body.data.materials.append(target)
             shade = self.low('shade', seen) if seen else None
             active(body)
-            image = self.shoot(node, 'AO')
-            open_ = np.maximum(open_, shrink(image, np.ones(image.shape[:2], bool))[0][..., 0])
+            open_ = np.maximum(open_, average(self.shoot(node, 'AO')[..., :1])[..., 0])
             for obj in filter(None, (body, shade)):
                 bpy.data.meshes.remove(obj.data)
         self.report('assembled occlusion baked')
@@ -251,15 +248,13 @@ class Asset:
         shut = 1 - open_
         settle = np.clip(shut * 1.25 + (1 - fine) * .5 + np.clip(up * 2 - 1, 0, 1) * .3 + (noise - .5) * 2.4, 0, 1.5)
         dirt = np.clip((settle - .42) / .7, 0, 1) * np.clip(amount * self.grime, 0, 1)
-        color = color + (np.array(self.dust) * (.75 + .5 * noise[..., None]) - color) * dirt[..., None] * .8
+        color = color + (np.array(DUST) * (.75 + .5 * noise[..., None]) - color) * dirt[..., None] * .8
         rough = rough + (.92 - rough) * dirt
         metal = metal * (1 - np.clip(dirt * 1.3, 0, 1))
         # Occlusion only dims ambient light, so the tightest gaps also darken the paint.
         color = color * (.62 + .38 * np.clip(open_ * 1.5, 0, 1))[..., None]
         packed = np.stack([np.clip(open_ * (.35 + .65 * fine), 0, 1), rough, metal], 2)
-        flat = [color[filled].mean(0), packed[filled].mean(0)]
-        color[~filled], packed[~filled] = flat[0], flat[1]
-        self.out.mkdir(parents=True, exist_ok=True)
+        color[~filled], packed[~filled] = color[filled].mean(0), packed[filled].mean(0)
         self.images = [finish_image(f'{self.name}_{key}', np.clip(value, 0, 1).astype(np.float32), self.out, color=key == 'color')
                        for key, value in (('color', color), ('surface', packed), ('normal', normal * .5 + .5))]
 
@@ -295,11 +290,15 @@ def link(name, data):
     return obj
 
 
+def average(pixels):
+    """Supersampled texels down to atlas size."""
+    return pixels.reshape(pixels.shape[0] // SUPER, SUPER, pixels.shape[1] // SUPER, SUPER, -1).mean((1, 3))
+
+
 def shrink(pixels, hit):
-    """Average the texels that were hit down to atlas size, then grow them over the misses."""
-    blocks = lambda x: x.reshape(x.shape[0] // SUPER, SUPER, x.shape[1] // SUPER, SUPER, -1).mean((1, 3))
-    weight = blocks(hit.astype(np.float32))
-    total = blocks(pixels * hit[..., None])
+    """Average the texels that were hit, then grow them over the misses."""
+    weight = average(hit.astype(np.float32))
+    total = average(pixels * hit[..., None])
     for _ in range(GUTTER * 2):
         total, weight = np.where(weight > 0, total / np.maximum(weight, 1e-6), 0), (weight > 0).astype(np.float32)
         near = [(np.roll(total, d, a), np.roll(weight, d, a)) for a in (0, 1) for d in (1, -1)]
@@ -308,8 +307,9 @@ def shrink(pixels, hit):
     return np.where(weight > 0, total / np.maximum(weight, 1e-6), 0), weight[..., 0] > 0
 
 
-def spread(parts, gap=60):
+def spread(parts):
     """Offsets that lay parts out in rows, too far apart to occlude each other."""
+    gap = 60
     x = y = depth = 0
     out = []
     for part in parts:
@@ -361,12 +361,16 @@ def pack(sizes, width, height):
     return out
 
 
-def export(path, objects):
+def export(folder, name, objects):
+    """Save the editable scene without the bake's leftovers, and the GLB beside it."""
+    bpy.data.orphans_purge(do_recursive=True)
+    bpy.context.preferences.filepaths.save_version = 0
+    bpy.ops.wm.save_as_mainfile(filepath=str(folder / f'{name}.blend'))
     bpy.ops.object.select_all(action='DESELECT')
     for obj in objects:
         obj.select_set(True)
     bpy.context.view_layer.objects.active = objects[0]
-    bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB', use_selection=True, export_animations=False,
+    bpy.ops.export_scene.gltf(filepath=str(folder / f'{name}.glb'), export_format='GLB', use_selection=True, export_animations=False,
                               export_tangents=True, export_yup=True)
 
 

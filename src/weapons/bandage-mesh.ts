@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { Material } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import type { MeshPhysicalNodeMaterial } from 'three/webgpu';
 
 import { isClosable } from '../core/guards.ts';
 import { samplePackedSurface } from '../core/packed-surface.ts';
@@ -32,22 +31,17 @@ export async function loadBandage(): Promise<{
     !isSingleMaterialMesh(wrap) ||
     Array.isArray(wrap.material) ||
     !isSingleMaterialMesh(body) ||
-    Array.isArray(body.material) ||
+    body.material !== wrap.material ||
     wrap.geometry.index?.count !== BANDAGE_SEGMENTS * BANDAGE_SEGMENT_INDICES
   ) {
     throw new Error('Bandage: stale Blender export (run tools/blender/player_arms/bandage.py)');
   }
-  const replacements = new Map<Material, MeshPhysicalNodeMaterial>();
-  for (const mesh of [wrap, body]) {
-    const source = mesh.material;
-    if (Array.isArray(source)) throw new Error('Bandage: expected single material');
-    mesh.material = replacements.getOrInsertComputed(source, createWeaponMaterial);
-  }
-  for (const [source, material] of replacements) {
-    samplePackedSurface(material);
-    source.dispose();
-  }
-  wrap.material.side = THREE.DoubleSide;
+  const source = wrap.material;
+  const material = createWeaponMaterial(source);
+  samplePackedSurface(material);
+  source.dispose();
+  wrap.material = body.material = material;
+  material.side = THREE.DoubleSide;
   wrap.geometry.setDrawRange(0, 0);
   wrap.frustumCulled = false;
   body.frustumCulled = false;
@@ -75,7 +69,7 @@ export async function loadBandage(): Promise<{
   geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(26 * 3), 3));
   geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geometry.setIndex(index);
-  const tail = new THREE.Mesh(geometry, wrap.material);
+  const tail = new THREE.Mesh(geometry, material);
   tail.frustumCulled = false;
   tail.visible = false;
   return {
@@ -85,10 +79,8 @@ export async function loadBandage(): Promise<{
     tail,
     dispose(): void {
       const textures = new Set<THREE.Texture>();
-      for (const mat of new Set([wrap.material, body.material])) {
-        for (const value of Object.values(mat as object)) if (isTexture(value)) textures.add(value);
-        mat.dispose();
-      }
+      for (const value of Object.values(material)) if (isTexture(value)) textures.add(value);
+      material.dispose();
       for (const tex of textures) {
         const image: unknown = tex.source.data;
         if (isClosable(image)) image.close();

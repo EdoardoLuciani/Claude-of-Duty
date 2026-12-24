@@ -22,7 +22,6 @@ rules that span subsystems; how one module works is documented beside its code.
 | `ai`                       | Soldiers, squads, navigation, perception, waves             |
 | `game`                     | Survival state, score/rewards, HUD threat cues              |
 | `market`                   | Loadout catalog, between-wave shop/economy                  |
-| `intelModel`               | Intel case loading                                          |
 | `intel`                    | Cache spawning, interaction and credits                     |
 | `range`                    | Practice counter and parkour circuit                        |
 | `radio`                    | Missile strike: approach, flight, impact                    |

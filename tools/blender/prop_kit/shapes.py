@@ -9,7 +9,7 @@ import bpy
 import numpy as np
 from mathutils import Euler, Matrix, Vector
 
-from world_props.kit import newell
+from world_props.kit import newell, spline as catmull_rom
 
 
 class Level:
@@ -112,8 +112,8 @@ def rect(w, h, r=0, seg=1, cx=0, cy=0):
     return fillet(pts, r, seg) if r else pts
 
 
-def circle(r, n, phase=0.):
-    return [(r * cos(tau * (i + phase) / n), r * sin(tau * (i + phase) / n)) for i in range(n)]
+def circle(r, n):
+    return [(r * cos(tau * i / n), r * sin(tau * i / n)) for i in range(n)]
 
 
 def inset(outline, c):
@@ -224,31 +224,42 @@ def lathe(profile, n, crease=50, seams=1, turn=None):
                  crease=crease, seams=seams)
 
 
-def loft(sections, seg, crease=50, seams=1):
+def knurl(depth, ribs, r0, z0, z1, sharp=1):
+    """Lathe `turn` cutting ribs into the wall outside radius `r0`, between two heights."""
+    return lambda a, r, z: r - (depth * max(0, cos(a * ribs)) ** sharp if r > r0 and z0 < z < z1 else 0)
+
+
+def flats(n, apothem, r0):
+    """Lathe `turn` milling `n` wrench flats into the wall outside radius `r0`."""
+    return lambda a, r, z: min(r, apothem / cos((a + pi / n) % (tau / n) - pi / n)) if r > r0 else r
+
+
+def loft(sections, seg, seams=1, caps=(True, True), loop=False):
     """Rounded rectangles stacked along Z: (z, width, depth, corner radius[, x, y])."""
     return stack([[(x, y, s[0]) for x, y in rect(s[1], s[2], max(s[3], .01), seg, *s[4:])] for s in sections],
-                 axis=(0, 0, 1), crease=crease, seams=seams)
+                 caps, loop, axis=(0, 0, 1), seams=seams)
 
 
-def edge(r, seg):
-    """Quarter-round (inset, height) steps from a face's rim to its side."""
-    return [(r * (1 - cos(pi / 2 * k / seg)), r * sin(pi / 2 * k / seg)) for k in range(seg, -1, -1)][::-1]
-
-
-def extrude(outline, depth, r=0, seg=1, crease=50, seams=1):
+def extrude(outline, depth, r=0, seg=1):
     """Extrude a counter-clockwise (x, y) outline from z = 0 to `depth` with rounded rims."""
     if not r:
-        return stack([[(x, y, z) for x, y in outline] for z in (0, depth)], axis=(0, 0, 1), crease=crease, seams=seams)
+        return stack([[(x, y, z) for x, y in outline] for z in (0, depth)], axis=(0, 0, 1))
     steps = [(r * (1 - sin(pi / 2 * k / seg)), r * (1 - cos(pi / 2 * k / seg))) for k in range(seg + 1)]
     layers = [(c, z) for c, z in steps] + [(c, depth - z) for c, z in steps[::-1]]
     return stack([[(x, y, z) for x, y in (inset(outline, c) if c > 1e-9 else outline)] for c, z in layers],
-                 axis=(0, 0, 1), crease=crease, seams=seams)
+                 axis=(0, 0, 1))
 
 
-def box(w, d, h, r=0, seg=1, plan=None, plan_seg=None):
+def box(w, d, h, r=0, seg=1, plan=None):
     """Block centred on x, y resting on z = 0; `plan` rounds the vertical edges more than `r`."""
     corner = r if plan is None else plan
-    return extrude(rect(w, d, corner, plan_seg or seg) if corner else rect(w, d), h, r, seg)
+    return extrude(rect(w, d, corner, seg) if corner else rect(w, d), h, r, seg)
+
+
+def bead(w, h, r, wide, high):
+    """Raised line around a rounded rectangle, for the bake only."""
+    return lambda q: sweep([(x, y, 0) for x, y in rect(w, h, r, 10)], [(x * wide / 2, y * high) for x, y in circle(1, 16)],
+                           loop=True, guide=(0, 0, 1))
 
 
 def frames(points, loop, guide):
@@ -267,29 +278,19 @@ def frames(points, loop, guide):
     return out
 
 
-def sweep(points, section, loop=False, guide=None, scale=None, crease=50):
-    """Sweep a closed 2D section (side, up) along 3D points; `scale(i)` or a list resizes it."""
+def sweep(points, section, loop=False, guide=None, crease=50):
+    """Sweep a closed 2D section (side, up), or `section(i)`, along 3D points."""
     pts = [Vector(p) for p in points]
     rows = []
     for i, (p, (_, side, up)) in enumerate(zip(pts, frames(pts, loop, guide))):
-        s = scale[i] if scale is not None else 1
         shape = section(i) if callable(section) else section
-        rows.append([p + side * x * s + up * y * s for x, y in shape])
+        rows.append([p + side * x + up * y for x, y in shape])
     return stack(rows, loop=loop, crease=crease)
 
 
-def spline(points, steps, loop=False):
+def spline(points, steps):
     """Catmull-Rom resampling of 3D points."""
-    p = [Vector(q) for q in points]
-    n, out = len(p), []
-    at = (lambda k: p[k % n]) if loop else (lambda k: p[max(0, min(n - 1, k))])
-    for s in range(steps if loop else steps + 1):
-        t = s / steps * (n if loop else n - 1)
-        i = min(int(t), n - 1 if loop else n - 2)
-        f = t - i
-        a, b, c, d = at(i - 1), at(i), at(i + 1), at(i + 2)
-        out.append(.5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f * f + (3 * b - a - 3 * c + d) * f ** 3))
-    return out
+    return catmull_rom([Vector(p) for p in points], [0] * len(points), steps, False)[0]
 
 
 def bend(points, r, seg):

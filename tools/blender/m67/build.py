@@ -1,5 +1,5 @@
 """Build the static M67 game prop: painted steel ball, M213 fuze, lever, jungle clip and pull pin."""
-from math import cos, pi, radians, sin, tau
+from math import cos, radians, sin, tau
 from pathlib import Path
 import sys
 
@@ -9,8 +9,8 @@ from mathutils import Vector
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent)]
 from prop_kit.bake import Asset, export, output
-from prop_kit.finishes import Canvas, Ink, metal, paint
-from prop_kit.shapes import bend, box, circle, fillet, lathe, merge, rect, spline, stack, sweep
+from prop_kit.finishes import Canvas, Ink, metal, paint, times
+from prop_kit.shapes import bend, box, circle, fillet, flats, lathe, loft, merge, spline, sweep
 
 OUT = HERE.parents[2] / '.cache/blender/weapons/m67'
 # Modelled at true size; the game's thrown grenade is this much larger to stay visible.
@@ -36,11 +36,11 @@ def markings():
     return Ink(c, right=(.26, .966), wrap=BALL, color=YELLOW, rough=.62, depth=.05, worn=.52)
 
 
-def stamp(body, w, h, cap, at, right, up, depth=-.9, **kw):
+def stamp(body, w, h, cap, at, right, up, depth):
     c = Canvas(w, h, 24)
     for i, line in enumerate(body):
         c.text(line, 0, (len(body) / 2 - i - .5) * cap * 1.7, cap, 'stamp', spacing=1.1)
-    return Ink(c, at, right, up, None, depth=depth, reach=4, **kw)
+    return Ink(c, at, right, up, None, depth=depth, reach=4)
 
 
 # -------------------------------------------------------------------------- shapes
@@ -51,12 +51,9 @@ def ball(q):
     low, high = -1.268, 1.176
     for i in range(steps + 1):
         a = low + (high - low) * i / steps
-        r, z = BALL * cos(a), BALL * sin(a)
-        if q.fine:
-            # The halves meet in a ground-down weld with a lip on either side.
-            r += .30 * max(0, 1 - (z / .95) ** 2) - .16 * max(0, 1 - ((abs(z) - 1.35) / .4) ** 2)
-        profile.append((r, z))
+        profile.append((BALL * cos(a), BALL * sin(a)))
     if q.fine:
+        # The halves meet in a ground-down weld with a lip on either side.
         profile = [p for p in profile if abs(p[1]) > 2.4]
         cut = next(i for i, p in enumerate(profile) if p[1] > 0)
         seam = []
@@ -76,17 +73,15 @@ def collar(q):
 
 def flange(q):
     """Fuze skirt with wrench flats."""
-    flats = 8
-    turn = lambda a, r, z: min(r, 10.6 / cos((a + pi / flats) % (tau / flats) - pi / flats)) if r > 9.6 else r
-    return lathe(fillet([(11.6, 31.4), (11.6, 35.6), (8.7, 36.8), (8.7, 38.6)], [.3, .7, .8, 0], q(1, 6), False), q(32, 192), turn=turn)
+    return lathe(fillet([(11.6, 31.4), (11.6, 35.6), (8.7, 36.8), (8.7, 38.6)], [.3, .7, .8, 0], q(1, 6), False), q(32, 192),
+                 turn=flats(8, 10.6, 9.6))
 
 
 def housing(q):
     """Die-cast striker housing: a slab with rounded ends, shouldered below the lever ears."""
-    seg = q(2, 10)
     rows = [(37.4, 15.4, 12.6, 4.4), (38.3, 17.2, 14.4, 5.2), (49.6, 17.0, 14.2, 5.2), (50.4, 18.6, 15.0, 4.2),
             (53.0, 18.4, 14.8, 4.2), (53.7, 17.2, 13.6, 3.7)]
-    return stack([[(x, y, z) for x, y in rect(w, d, r, seg)] for z, w, d, r in rows], axis=(0, 0, 1))
+    return loft(rows, q(2, 10))
 
 
 def lever(q):
@@ -159,7 +154,7 @@ def build(folder):
     a.add(collar, enamel, density=1.1)
     a.add(flange, cast, density=1.2)
     a.add(housing, cast, density=1.3).detail(
-        lambda q: merge(*[box(2.6, 1.2, 11, .3, 3).placed((x, y, 38.8)) for x in (-3.4, 0, 3.4) for y in (-7.1,)]), cast)
+        lambda q: merge(*[box(2.6, 1.2, 11, .3, 3).placed((x, -7.1, 38.8)) for x in (-3.4, 0, 3.4)]), cast)
     # The striker's hinge pin is peened over on both sides.
     for y in (-1, 1):
         a.add(lambda q: lathe(fillet([(1.7, 0), (1.7, .7), (0, 1.1)], [0, .35, 0], q(1, 4), False), q(10, 48)), cast,
@@ -174,13 +169,7 @@ def build(folder):
         a.add(cotter, bright, cage=.25)
     a.bake(apart=('pin',))
     meshes = a.meshes({'body': ('MESH_grenade', (0, 0, 0)), 'pin': ('MESH_pin', (0, 0, 0))})
-    bpy.context.preferences.filepaths.save_version = 0
-    bpy.ops.wm.save_as_mainfile(filepath=str(folder / 'm67.blend'))
-    export(folder / 'm67.glb', list(meshes.values()))
-
-
-def times(color, k):
-    return tuple(c * k for c in color)
+    export(folder, 'm67', list(meshes.values()))
 
 
 if __name__ == '__main__':

@@ -11,9 +11,9 @@ import {
 import { materialColor } from 'three/tsl';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 
-import type { EngineContext, SystemId } from '../core/context.ts';
+import type { EngineContext } from '../core/context.ts';
 import { disposeMaterials } from '../core/dispose-materials.ts';
-import { loadGLTF } from '../core/gltf-loader.ts';
+import { loadGLTF, prefetchGLTFs } from '../core/gltf-loader.ts';
 import { samplePackedSurface } from '../core/packed-surface.ts';
 import { isSingleMaterialMesh, isTexture } from '../core/three-guards.ts';
 import { autoDimmer } from '../render/pre-gain.ts';
@@ -22,20 +22,13 @@ import { INTEL } from './tuning.ts';
 
 const INTEL_CASE_URL = 'models/props/intel-case.runtime.glb';
 
-/** Queues the case ahead of the weapons, which close the shared loader. The intel system
- * takes over what it loads. */
-export class IntelModel {
-  scene!: Promise<Group>;
+/** Boot-only: start the download the intel system claims in init. */
+export function prefetchIntelCase(): void {
+  prefetchGLTFs([INTEL_CASE_URL]);
+}
 
-  static readonly id = 'intelModel';
-  static readonly deps: SystemId[] = ['render', 'world'];
-
-  init(ctx: EngineContext): void {
-    this.scene = loadGLTF(ctx.get('render').renderer, INTEL_CASE_URL).then(
-      ({ scene }): Group => scene
-    );
-    this.scene.catch((): void => {}); // The intel system awaits it later and reports the failure.
-  }
+export async function loadIntelScene(ctx: EngineContext): Promise<Group> {
+  return (await loadGLTF(ctx.get('render').renderer, INTEL_CASE_URL)).scene;
 }
 
 function node(parent: Object3D, name: string): Object3D {

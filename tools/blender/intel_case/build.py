@@ -11,7 +11,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent)]
 from prop_kit.bake import Asset, export, link, output
 from prop_kit.finishes import Canvas, Ink, cloth, glass, metal, paint, polymer, rubber
-from prop_kit.shapes import Mesh, bend, box, circle, extrude, fillet, frame, lathe, loft, merge, rect, sheet, spline, stack, sweep
+from prop_kit.shapes import Mesh, bead, bend, box, circle, extrude, fillet, flats, frame, knurl, lathe, loft, merge, rect, sheet, spline, sweep
 
 OUT = HERE.parents[2] / '.cache/blender/props/intel-case'
 HINGE, SPARK = (0, 236, 380), (130, -60, 288)
@@ -26,11 +26,8 @@ GOLD, ALLOY = (.92, .70, .30), (.78, .79, .80)
 
 
 # ------------------------------------------------------------------------ artwork
-def lines(w, h, rows, density=6, face='stamp'):
-    c = Canvas(w, h, density)
-    for body, x, y, cap, *rest in rows:
-        c.text(body, x, y, cap, *(rest or [face]), spacing=1.07)
-    return c
+def lines(w, h, rows, density=6):
+    return Canvas(w, h, density).lines(rows, 'stamp', 1.07)
 
 
 def nameplate():
@@ -110,12 +107,6 @@ def cover(q):
     return loft([(*r, 0, Y) for r in rows], q(4, 16), seams=4)
 
 
-def groove(w, h, r, wide=4, high=1.6):
-    """Moulded line on a panel, for the bake only."""
-    return lambda q: sweep([(x, y, 0) for x, y in rect(w, h, r, 10)], [(wide * cos(t) / 2, high * sin(t)) for t in (tau * i / 12 for i in range(12))],
-                           loop=True, guide=(0, 0, 1))
-
-
 def gusset(width, z0, z1, proud, embed=14):
     """Tapered vertical rib standing on a wall; local -Y points out of the case."""
     def shape(q):
@@ -134,7 +125,7 @@ def lever(q):
     """Double-throw latch: a dished plate with a flared finger lip."""
     path = [(0, 0, 96), (0, -3, 90), (0, -3, 24), (0, -5, 12), (0, -15, 0)]
     section = fillet([(-33, -3), (33, -3), (33, 3), (26, 4), (-26, 4), (-33, 3)], 1.6, q(1, 5))
-    return sweep(path if not q.fine else bend(path, 12, 8), section, guide=None)
+    return sweep(bend(path, 12, 8) if q.fine else path, section)
 
 
 def rivets(points, r=3.4, h=2):
@@ -163,10 +154,9 @@ def sled(q):
 
 def plug(r, high, ribs):
     """Bayonet connector with a knurled ring."""
-    profile = fillet([(r + 4, 0), (r + 4, 3), (r, 3.4), (r, high), (r - 3.4, high), (r - 3.6, high - 8), (0, high - 8)], [0, .8, .3, .8, .5, 0, 0], 4, False)
     low = [(r + 4, 0), (r + 4, 3), (r, 3.4), (r, high), (r - 3.4, high), (r - 3.6, high - 8), (0, high - 8)]
-    return lambda q: lathe(profile if q.fine else low, q(18, ribs * 10),
-                           turn=(lambda a, rr, z: rr - (.9 * max(0, cos(a * ribs)) if rr > r - .6 and 5 < z < high - 2.5 else 0)) if q.fine else None)
+    fine = fillet(low, [0, .8, .3, .8, .5, 0, 0], 4, False)
+    return lambda q: lathe(q(low, fine), q(18, ribs * 10), turn=q(None, knurl(.9, ribs, r - .6, 5, high - 2.5)))
 
 
 def foam(q):
@@ -237,12 +227,9 @@ def build(folder):
 
     # ==================================================================== lower shell
     tub_ = a.add(tub, shell, cage=7)
-    for face, w in ((0, 0), (180, 0)):
-        with a.at((0, Y, 0), (0, 0, face)):
-            tub_.matrix = a.frames[-1]
-            for x in (-1, 1):
-                tub_.detail(groove(96, 190, 12), shell, (x * 214, -217, 178), (92.1, 0, 0))
-    tub_.matrix = a.frames[0]
+    for turned in (0, 180):
+        for x in (-1, 1):
+            tub_.detail(bead(96, 190, 12, 4, 1.6), shell, (x * 214, -217, 178), (92.1, 0, 0), frame((0, Y, 0), (0, 0, turned)))
     for x in (-296, -140, 140, 296):
         a.add(gusset(34, 60, 328, 13), shell, (x, Y - 215, 0), share='rib', density=.8)
         a.add(gusset(34, 60, 328, 13), shell, (x, Y + 215, 0), (0, 0, 180), share='rib')
@@ -251,15 +238,15 @@ def build(folder):
             a.add(gusset(34, 60, 328, 13), shell, (s * 339, Y + y, 0), (0, 0, 90 * s), share='rib')
         for y in (-1, 1):
             a.add(boot, bumper, (s * 288, Y + y * 166, 0), (0, 0, 0 if s * y < 0 else 180), share=('boot', s * y), density=.8)
-    a.add(lambda q: stack([[(x, y + Y, z) for x, y in rect(w, d, r, q(4, 14))] for w, d, r, z in
-                           ((724, 456, 58, 362), (724, 456, 58, 369), (716, 448, 55, 371), (700, 432, 49, 369), (700, 432, 49, 362))], loop=True, axis=(0, 0, 1), seams=4), seal, density=.6)
+    a.add(lambda q: loft([(362, 724, 456, 58, 0, Y), (369, 724, 456, 58, 0, Y), (371, 716, 448, 55, 0, Y), (369, 700, 432, 49, 0, Y), (362, 700, 432, 49, 0, Y)],
+                         q(4, 14), 4, loop=True), seal, density=.6)
     for x in (-215, 215):
         with a.at((x, Y - 232, 0)):
             a.add(lambda q: box(84, 14, 74, 2.5, q(1, 5)), dark, (0, 1, 284), share='latch bed', density=.8)
             a.add(lever, orange, (0, -10, 282), share='lever', density=1.1, cage=3).detail(
-                groove(42, 44, 6, 3, 1.2), orange, (0, -6, 58), (90, 0, 0)).detail(
+                bead(42, 44, 6, 3, 1.2), orange, (0, -6, 58), (90, 0, 0)).detail(
                 lambda q: merge(*[box(50, 1.8, 2, .8, 3).placed((0, -3.6 - i * .9, 17 - i * 4.4), (90, 0, 0)) for i in range(3)]), orange)
-            a.add(lambda q: lathe(fillet([(5, -40), (5, 40)], 0, 1, False), q(10, 40)), steel, (0, -9, 340), (0, 90, 0), share='latch pin')
+            a.add(lambda q: lathe([(5, -40), (5, 40)], q(10, 40)), steel, (0, -9, 340), (0, 90, 0), share='latch pin')
             for s in (-1, 1):
                 a.add(lambda q: box(7, 17, 34, 2, q(1, 5)), dark, (s * 40, -8, 322), share='latch cheek', density=.8)
     a.add(lambda q: box(122, 12, 44, 2.5, q(1, 5)), dark, (0, Y - 238, 294), density=2.2)
@@ -272,16 +259,16 @@ def build(folder):
           (0, Y - 272, 194), (0, 90, 0), density=.9)
     # Pressure equalisation valve.
     a.add(lambda q: lathe(fillet([(17, 0), (17, 6), (11, 7), (11, 12), (0, 12)], [0, 1.5, 1, 1.5, 0], q(1, 5), False), q(16, 144),
-                          turn=(lambda t, r, z: r - (.9 * max(0, cos(t * 18)) if r > 15 and z > .5 else 0)) if q.fine else None), steel, (88, Y - 221, 268), (90, 0, 0), density=.9)
+                          turn=q(None, knurl(.9, 18, 15, .5, 99))), steel, (88, Y - 221, 268), (90, 0, 0), density=.9)
 
     # Hinges: fixed leaf and its barrel.
     for x in (-230, 230):
         a.add(lambda q: box(74, 9, 62, 2, q(1, 5)), dark, (x, 222, 304), share='leaf', density=.7).detail(rivets([(-24, -20, 0), (24, -20, 0), (0, -8, 0)]), steel, (0, 4.4, 35), (-90, 0, 0))
-        a.add(lambda q: lathe(fillet([(9.5, -13), (9.5, 13)], 0, 1, False), q(12, 48)), dark, (x, *HINGE[1:]), (0, 90, 0), share='barrel', density=.7)
+        a.add(lambda q: lathe([(9.5, -13), (9.5, 13)], q(12, 48)), dark, (x, *HINGE[1:]), (0, 90, 0), share='barrel', density=.7)
         a.add(lambda q: box(24, 8, 24, 2, q(1, 4)), dark, (x, 231.5, 352), share='neck', density=.7)
 
     # ================================================================ instrument deck
-    deck = a.add(lambda q: extrude(rect(674, 406, 39, q(4, 14)), 8, 1, q(1, 3)), panel, (0, Y, DECK - 8), density=1.15)
+    a.add(lambda q: extrude(rect(674, 406, 39, q(4, 14)), 8, 1, q(1, 3)), panel, (0, Y, DECK - 8), density=1.15)
     for x in (-318, -170, 92, 318):
         for y in (-196, 180):
             a.add(bolt, steel, (x, y, DECK), share='bolt', density=1.1)
@@ -296,16 +283,15 @@ def build(folder):
     centre, tilt = SCREEN
     with a.at(centre, (tilt, 0, 0)):
         a.add(lambda q: box(244, 128, 30, 5, q(2, 6)), grey, (0, 0, -26), density=.95)
-        a.add(lambda q: stack([[(x, y, z) for x, y in rect(w, h, r, q(2, 8))] for w, h, r, z in ((236, 120, 8, 0), (236, 120, 8, 9), (228, 112, 6, 11), (212, 96, 3, 11), (206, 90, 2, 5), (206, 90, 2, 0))],
-                              loop=True, axis=(0, 0, 1)), dark, density=1.)
+        a.add(lambda q: loft([(0, 236, 120, 8), (9, 236, 120, 8), (11, 228, 112, 6), (11, 212, 96, 3), (5, 206, 90, 2), (0, 206, 90, 2)], q(2, 8), loop=True),
+              dark, density=1.)
         a.add(lambda q: box(208, 92, 2.5), screen, (0, 0, 3), density=.8)
     # Keyboard.
     a.add(lambda q: box(232, 108, 8, 3, q(1, 5), 6), dark, (-38, -46, DECK), density=.8)
 
     def cap(w):
-        return lambda q: stack([[(x, y, z) for x, y in rect(ww, dd, r, q(1, 5))] for ww, dd, r, z in
-                                (((w, 18, 2.4, 0), (w - 3.4, 14.4, 2, 6)) if not q.fine else
-                                 ((w, 18, 2.4, 0), (w - .5, 17.5, 2.4, 3), (w - 1.8, 16.2, 2.2, 5.4), (w - 3.4, 14.4, 2, 6), (w * .3, 4, .8, 5.3)))], (False, True), axis=(0, 0, 1))
+        return lambda q: loft(q([(0, w, 18, 2.4), (6, w - 3.4, 14.4, 2)],
+                                [(0, w, 18, 2.4), (3, w - .5, 17.5, 2.4), (5.4, w - 1.8, 16.2, 2.2), (6, w - 3.4, 14.4, 2), (5.3, w * .3, 4, .8)]), q(1, 5), caps=(False, True))
     for r in range(4):
         for i in range(10):
             a.add(cap(18), soft, (-132.5 + i * 21, -10 - r * 21, DECK + 8), density=1.7)
@@ -317,8 +303,8 @@ def build(folder):
     for i in range(6):
         a.add(lambda q: box(4.6, 12, 4, .5, q(1, 3)), gold, (SPARK[0] - 22 + i * 8.8, SPARK[1], DECK + 12), share='contact', density=1.1)
     # Bayonet connectors.
-    for x, r in ((132, 17), (186, 17)):
-        a.add(plug(r, 24, 16), steel if x < 150 else dark, (x, 146, DECK), density=1.05).detail(
+    for x, finish in ((132, steel), (186, dark)):
+        a.add(plug(17, 24, 16), finish, (x, 146, DECK), density=1.05).detail(
             lambda q: merge(*[lathe([(1.5, 0), (1.5, 3), (0, 4)], 16).placed((7 * cos(t), 7 * sin(t), 15)) for t in (tau * k / 6 for k in range(6))]), gold)
     # Battery with its strap.
     a.add(lambda q: box(96, 104, 66, 5, q(2, 6)), cell, (276, 124, DECK), density=.95).detail(
@@ -330,12 +316,11 @@ def build(folder):
           (216, 14, DECK), density=1.1)
     for x, lean in ((272, 24), (299, -24)):
         a.add(lambda q: lathe(fillet([(9, 0), (9, 4), (6, 5), (6, 9), (0, 9)], [0, .6, 0, .8, 0], q(1, 4), False), q(10, 48),
-                              turn=(lambda t, r, z: min(r, 7.8 / cos((t + pi / 6) % (pi / 3) - pi / 6)) if r > 7 else r) if q.fine else None), steel, (x, 14, DECK), share='bush', density=1.1)
+                              turn=q(None, flats(6, 7.8, 7))), steel, (x, 14, DECK), share='bush', density=1.1)
         a.add(lambda q: lathe(fillet([(2.4, 0), (3.6, 20), (0, 21.5)], [0, 1.6, 0], q(1, 5), False), q(8, 32)), steel, (x, 14, DECK + 7), (lean, 0, 0), share='bat', density=1.1)
     # Open access panel onto the signal board.
     with a.at((226, -112, DECK)):
-        a.add(lambda q: stack([[(x, y, z) for x, y in rect(w, h, r, q(1, 6))] for w, h, r, z in ((196, 128, 8, 0), (196, 128, 8, 5), (190, 122, 6, 7), (176, 108, 3, 7), (174, 106, 3, 0))],
-                              loop=True, axis=(0, 0, 1)), dark, density=.9)
+        a.add(lambda q: loft([(0, 196, 128, 8), (5, 196, 128, 8), (7, 190, 122, 6), (7, 176, 108, 3), (0, 174, 106, 3)], q(1, 6), loop=True), dark, density=.9)
         board = a.add(lambda q: box(176, 108, 2), pcb, (0, 0, .2), density=1.3)
         pick = random.Random(4)
         for _ in range(90):
@@ -361,7 +346,7 @@ def build(folder):
     with a.at(group='lid'):
         lid = a.add(cover, shell, cage=5)
         for x in (-1, 1):
-            lid.detail(groove(250, 250, 18, 5, 2), shell, (x * 148, Y + 16, 440))
+            lid.detail(bead(250, 250, 18, 5, 2), shell, (x * 148, Y + 16, 440))
         for x, y, d in ((-286, 38, 262), (286, 6, 326)):
             a.add(lambda q, d=d: box(62, d, 16, 5, q(2, 6), 9), shell, (x, y - 8, 434), density=.85)
             a.add(lambda q, d=d: box(34, d - 34, 5, 2, q(1, 5), 6), bumper, (x, y - 8, 448), density=.85).detail(
@@ -374,7 +359,7 @@ def build(folder):
             a.add(lambda q: box(64, 9, 17, 2.4, q(1, 5)), dark, (x, Y - 233, 379), share='striker', density=.8)
         for x in (-230, 230):
             for s in (-1, 1):
-                a.add(lambda q: lathe(fillet([(9.5, -11), (9.5, 11)], 0, 1, False), q(12, 48)), dark, (x + s * 25.5, *HINGE[1:]), (0, 90, 0), share='moving barrel', density=.7)
+                a.add(lambda q: lathe([(9.5, -11), (9.5, 11)], q(12, 48)), dark, (x + s * 25.5, *HINGE[1:]), (0, 90, 0), share='moving barrel', density=.7)
                 a.add(lambda q: lathe(fillet([(4, 0), (4, 5.5), (0, 6)], [0, 1.5, 0], q(1, 5), False), q(8, 32)), steel, (x + s * 36.5, *HINGE[1:]), (0, 90 * s, 0), share='pin head', density=.9)
                 a.add(lambda q: box(21, 8, 13, 1.5, q(1, 4)), dark, (x + s * 25.5, 229.5, 380), share='moving neck', density=.7)
             a.add(lambda q: box(74, 9, 30, 2, q(1, 5)), dark, (x, 228.5, 390.5), share='moving leaf', density=.7).detail(rivets([(-24, 0, 0), (24, 0, 0)]), steel, (0, 4.4, 17), (-90, 0, 0))
@@ -441,9 +426,7 @@ def assemble(a, folder):
     beacon, leds = lamp('INTEL_BEACON', lens, (.8, .015, .005), HINGE), lamp('INTEL_LEDS', readout(), (.06, .8, .34))
     made['body'].parent = leds.parent = root
     made['lid'].parent = beacon.parent = hinge
-    bpy.context.preferences.filepaths.save_version = 0
-    bpy.ops.wm.save_as_mainfile(filepath=str(folder / 'intel-case.blend'))
-    export(folder / 'intel-case.glb', [root, hinge, spark, *made.values(), beacon, leds])
+    export(folder, 'intel-case', [root, hinge, spark, *made.values(), beacon, leds])
 
 
 def place(obj, at, parent):

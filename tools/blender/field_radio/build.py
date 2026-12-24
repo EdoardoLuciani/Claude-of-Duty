@@ -9,7 +9,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent)]
 from prop_kit.bake import Asset, export, link, output
 from prop_kit.finishes import Canvas, Ink, glass, metal, paint, polymer, rubber
-from prop_kit.shapes import box, carve, extrude, fillet, lathe, loft, merge, rect, stack
+from prop_kit.shapes import box, carve, extrude, fillet, knurl, lathe, loft, merge, rect
 
 OUT = HERE.parents[2] / '.cache/blender/props/field-radio'
 GREEN, BLACK, ORANGE = (.082, .085, .045), (.024, .025, .026), (.50, .115, .028)
@@ -21,13 +21,6 @@ LCD = dict(x=0, y=77.4, w=39.6, h=19.8, z=19.07)
 def front(canvas, x, y, z, **kw):
     """Artwork on the face; asset space is Blender's, so runtime +Z is -Y."""
     return Ink(canvas, (x, -z, y), (1, 0, 0), (0, 0, 1), **kw)
-
-
-def print_(items, w, h, density=22):
-    c = Canvas(w, h, density)
-    for body, x, y, cap, *face in items:
-        c.text(body, x, y, cap, *(face or ['sans']), spacing=1.08)
-    return c
 
 
 # -------------------------------------------------------------------------- shapes
@@ -49,7 +42,7 @@ def rim(sections):
     """A frame around an opening: rounded rectangles swept through a closed profile."""
     def shape(q):
         rows = sections if not q.fine else soften(sections)
-        return stack([[(x, y, z) for x, y in rect(w, h, r, q(2, 10))] for w, h, r, z in rows], loop=True, axis=(0, 0, 1))
+        return loft(rows, q(2, 10), loop=True)
     return shape
 
 
@@ -66,11 +59,10 @@ def soften(rows, cut=.22):
 def key(w, h, high, r=1.5):
     def shape(q):
         if not q.fine:
-            return stack([[(x, y, z) for x, y in rect(a, b, c, 2)] for a, b, c, z in
-                          ((w, h, r, 0), (w, h, r, high - .7), (w - 1.3, h - 1.3, r - .4, high))], (False, True), axis=(0, 0, 1))
-        dome = [(w, h, r, 0), (w, h, r, high - .9), (w - .3, h - .3, r - .1, high - .42), (w - .9, h - .9, r - .35, high - .1),
-                (w - 1.8, h - 1.8, max(.2, r - .8), high), (w * .5, h * .45, .4, high - .22), (w * .2, h * .2, .1, high - .28)]
-        return stack([[(x, y, z) for x, y in rect(a, b, c, 10)] for a, b, c, z in dome], (False, True), axis=(0, 0, 1))
+            return loft([(0, w, h, r), (high - .7, w, h, r), (high, w - 1.3, h - 1.3, r - .4)], 2, caps=(False, True))
+        dome = [(0, w, h, r), (high - .9, w, h, r), (high - .42, w - .3, h - .3, r - .1), (high - .1, w - .9, h - .9, r - .35),
+                (high, w - 1.8, h - 1.8, max(.2, r - .8)), (high - .22, w * .5, h * .45, .4), (high - .28, w * .2, h * .2, .1)]
+        return loft(dome, 10, caps=(False, True))
     return shape
 
 
@@ -88,9 +80,7 @@ def knob(r, high, ribs):
         profile = fillet([(r + .9, 0), (r + .9, 1.3), (r, 1.5), (r, high), (0, high)], [.2, .3, 0, .9, 0], q(1, 6), False)
         if q.fine:
             profile = profile[:-1] + [(r * .62, high), (r * .55, high - .35), (0, high - .35)]
-        turn = (lambda a, rr, z: rr - (.42 * (max(0, cos(a * ribs)) ** .6) if rr > r - .5 and 1.7 < z < high - .3 else 0)) if q.fine else None
-        body = lathe(profile, q(22, ribs * 12), turn=turn)
-        return body
+        return lathe(profile, q(22, ribs * 12), turn=q(None, knurl(.42, ribs, r - .5, 1.7, high - .3, .6)))
     return shape
 
 
@@ -121,10 +111,10 @@ def pod(q):
 def build(folder):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     a = Asset('FR12', folder, (2048, 2048), reach=14, grime=.55)
-    title = print_([('FR-12', -9.6, 0, 3.1, 'square'), ('TACTICAL', 9.6, .75, 1.5), ('LASER DESIGNATOR', 9.6, -1.35, 1.0)], 46, 6)
-    lower = print_([('AUDIO', 0, 24.4, 1.2)], 46, 60)
-    serial = print_([('RADIO SET, FIELD  FR-12', 0, 9, 2.2, 'stamp'), ('BATTERY LI-ION 10.8V 5.8AH', 0, 5, 1.6, 'stamp'),
-                     ('NSN 5820-01-067-2412', 0, 1.6, 1.6, 'stamp'), ('SER 24067-0812', 0, -1.8, 1.6, 'stamp')], 40, 26)
+    title = Canvas(46, 6, 22).lines([('FR-12', -9.6, 0, 3.1, 'square'), ('TACTICAL', 9.6, .75, 1.5), ('LASER DESIGNATOR', 9.6, -1.35, 1.0)])
+    lower = Canvas(46, 60, 22).lines([('AUDIO', 0, 24.4, 1.2)])
+    serial = Canvas(40, 26, 22).lines([('RADIO SET, FIELD  FR-12', 0, 9, 2.2), ('BATTERY LI-ION 10.8V 5.8AH', 0, 5, 1.6),
+                                       ('NSN 5820-01-067-2412', 0, 1.6, 1.6), ('SER 24067-0812', 0, -1.8, 1.6)], 'stamp')
     serial.frame(0, 0, 39, 25, .35)
     for i in range(34):
         serial.rect(-16.5 + i, -8, .28 + .4 * ((i * 7) % 5 > 2), 5)
@@ -134,10 +124,10 @@ def build(folder):
         front(title, 0, 99, 17, color=PALE, worn=.5, depth=.06), front(lower, 0, 0, 17, color=PALE, worn=.6, depth=.06),
         Ink(serial, (0, 16.8, 74), (-1, 0, 0), (0, 0, 1), (.45, .44, .38), worn=.7),
         Ink(seam, (0, 16.8, 46), (-1, 0, 0), (0, 0, 1), None, depth=-4, reach=30)])
-    legend = print_([(s, (i % 3 - 1) * 13.4, 6.9 - i // 3 * 6.9, 2.1, 'sans') for i, s in enumerate('123456789')], 44, 24, 30)
-    for i, s in enumerate(('', 'ABC', 'DEF', 'GHI', 'JKL', 'MNO', 'PQRS', 'TUV', 'WXYZ')):
-        legend.text(s, (i % 3 - 1) * 13.4 + 3.1, 6.7 - i // 3 * 6.9, .8, 'sans') if s else None
-    menu = print_([('MENU', -15.4, 0, 1.25), ('SEND', 15.4, 0, 1.25)], 46, 8, 30)
+    legend = Canvas(44, 24, 30).lines([(s, (i % 3 - 1) * 13.4, 6.9 - i // 3 * 6.9, 2.1) for i, s in enumerate('123456789')])
+    for i, s in enumerate(('ABC', 'DEF', 'GHI', 'JKL', 'MNO', 'PQRS', 'TUV', 'WXYZ'), 1):
+        legend.text(s, (i % 3 - 1) * 13.4 + 3.1, 6.7 - i // 3 * 6.9, .8)
+    menu = Canvas(46, 8, 30).lines([('MENU', -15.4, 0, 1.25), ('SEND', 15.4, 0, 1.25)])
     for sign in (1, -1):
         menu.polygon([(-1.5, sign * 1.15 - .55 * sign), (1.5, sign * 1.15 - .55 * sign), (0, sign * 1.15 + 1.1 * sign)])
     soft = rubber(BLACK, .78, wear=.55, dust=.35, name='silicone', inks=[
@@ -177,8 +167,8 @@ def build(folder):
 
         # Display: rubber bumper, alloy bezel, glass.
         with a.at((LCD['x'], LCD['y'], 0)):
-            a.add(rim([(47.4, 30.6, 3.8, 16.6), (47.4, 30.6, 3.8, 19.6), (45.6, 28.8, 3.2, 20.7), (43.6, 26.8, 2.4, 20.7), (43.2, 26.4, 2.2, 16.6)]), boot)
-            a.add(rim([(43.6, 26.8, 2.3, 17), (43.6, 26.8, 2.3, 20.1), (40.9, 21.1, .9, 20.1), (39.4, 19.6, .5, 18.8), (39.4, 19.6, .5, 17)]), hard, density=1.2)
+            a.add(rim([(16.6, 47.4, 30.6, 3.8), (19.6, 47.4, 30.6, 3.8), (20.7, 45.6, 28.8, 3.2), (20.7, 43.6, 26.8, 2.4), (16.6, 43.2, 26.4, 2.2)]), boot)
+            a.add(rim([(17, 43.6, 26.8, 2.3), (20.1, 43.6, 26.8, 2.3), (20.1, 40.9, 21.1, .9), (18.8, 39.4, 19.6, .5), (17, 39.4, 19.6, .5)]), hard, density=1.2)
 
         # Keys on one silicone mat.
         a.add(lambda q: extrude(rect(44.6, 35.6, 3, q(2, 10)), .8, .3, q(1, 5)), seal, (0, 43.4, 16.9), density=.8)
@@ -198,7 +188,7 @@ def build(folder):
             a.add(knob(4.4, 6.9, 14), knobs, (0, 0, 1.4), density=1.3)
         with a.at((14, 105.4, -5), (-90, 0, 0)):
             a.add(lambda q: lathe(fillet([(6.7, 0), (6.7, 2.4), (5.6, 2.8), (5.6, 5.4), (4.4, 5.9)], [0, .4, .3, .5, 0], q(1, 5), False), q(18, 144),
-                                  turn=(lambda t, r, z: r - (.28 * max(0, cos(t * 36)) if r > 5.4 and 3 < z < 5.2 else 0)) if q.fine else None), steel)
+                                  turn=q(None, knurl(.28, 36, 5.4, 3, 5.2))), steel)
             a.add(whip, boot, (0, 0, 5.2), density=.8, cage=1.)
         with a.at((14, 109.2, -5.6), (180, 0, 0)):
             a.add(pod, hard, density=.7)
@@ -211,7 +201,7 @@ def build(folder):
                 lambda q: merge(*[box(8.6, 1.3, .7, .3, 3).placed((0, -11 + 2.75 * i, 1.7)) for i in range(9)]), boot)
         with a.at((25.2, 80, -3), (0, 90, 0)):
             a.add(lambda q: lathe(fillet([(7.4, 0), (7.4, 1.2), (6.2, 1.9), (0, 1.9)], [0, .5, .4, 0], q(1, 5), False), q(20, 160),
-                                  turn=(lambda t, r, z: r - (.35 * max(0, cos(t * 24)) if r > 6.9 and z > .1 else 0)) if q.fine else None), black, density=.6)
+                                  turn=q(None, knurl(.35, 24, 6.9, .1, 9))), black, density=.6)
             a.add(screw, steel, (0, 0, 1.85), share='screw')
         # Power and transmit lamps, dark: the display carries the live state.
         for x, tone in ((19.4, (.02, .16, .05)), (15.6, (.25, .02, .015))):
@@ -222,9 +212,7 @@ def build(folder):
     housing, = a.meshes({'body': ('Radio_housing', (0, 0, 0))}).values()
     for obj in (housing, display()):
         obj.parent = grip
-    bpy.context.preferences.filepaths.save_version = 0
-    bpy.ops.wm.save_as_mainfile(filepath=str(folder / 'field-radio.blend'))
-    export(folder / 'field-radio.glb', [grip, *grip.children])
+    export(folder, 'field-radio', [grip, *grip.children])
 
 
 def display():

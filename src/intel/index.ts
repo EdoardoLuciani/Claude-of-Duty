@@ -12,7 +12,7 @@ import type { MarketSystem } from '../market/index.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 import type { PlayerSystem } from '../player/index.ts';
 import type { WorldSystem } from '../world/index.ts';
-import { makeCrate, makeKit } from './prop.ts';
+import { loadIntelScene, makeCrate, makeKit } from './prop.ts';
 import { randomMarker, rollBudget } from './spawn.ts';
 import { INTEL, lureInterval } from './tuning.ts';
 
@@ -100,7 +100,7 @@ export class IntelSystem {
   declare budget: number;
 
   static readonly id = 'intel';
-  static readonly deps: SystemId[] = ['intelModel', 'world', 'player', 'market', 'ui', 'ai'];
+  static readonly deps: SystemId[] = ['world', 'player', 'market', 'ui', 'ai'];
 
   async init(ctx: IntelContext): Promise<void> {
     this.ctx = ctx;
@@ -134,7 +134,7 @@ export class IntelSystem {
     const origin = world.levelToWorld(0, 0, 0);
     const forward = world.levelToWorld(0, 0, -1);
     this._yaw = Math.atan2(origin.x - forward.x, origin.z - forward.z);
-    const kit = makeKit(await ctx.get('intelModel').scene);
+    const kit = makeKit(await loadIntelScene(ctx));
     this._kit = kit;
     this._pool = Array.from({ length: INTEL.aliveMax }, (): IntelCache => ({
       id: '',

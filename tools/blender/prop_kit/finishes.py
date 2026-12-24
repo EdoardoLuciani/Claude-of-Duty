@@ -1,5 +1,6 @@
 """Procedural bake finishes in millimetres. Each yields color, roughness, metalness and height;
 wear follows convex edges, grime follows cavities, and `Ink` prints or engraves artwork."""
+from dataclasses import dataclass
 from math import ceil, cos, pi, sin
 
 import bpy
@@ -8,9 +9,7 @@ import numpy as np
 from marking_font import apply as marking_font
 from reflectance import STEEL
 from world_props.kit import CAP_HEIGHT
-from world_props.mats import Graph, srgb
-
-__all__ = ['Canvas', 'Ink', 'paint', 'metal', 'polymer', 'rubber', 'cloth', 'glass', 'srgb']
+from world_props.mats import Graph
 
 
 # ---------------------------------------------------------------------- artwork
@@ -20,6 +19,7 @@ class Canvas:
     def __init__(self, w, h, density=16):
         self.w, self.h, self.k = w, h, density * 3
         self.pixels = np.zeros((ceil(h * self.k / 3) * 3, ceil(w * self.k / 3) * 3), np.float32)
+        self.baked = None
 
     def triangles(self, tris, value=1.):
         """Fill (n, 3, 2) triangles."""
@@ -49,11 +49,11 @@ class Canvas:
     def disc(self, x, y, r, value=1.):
         self.polygon([(x + r * cos(2 * pi * i / 48), y + r * sin(2 * pi * i / 48)) for i in range(48)], value)
 
-    def frame(self, x, y, w, h, line, value=1.):
+    def frame(self, x, y, w, h, line):
         for sx, sy, a, b in ((0, 1, w, line), (0, -1, w, line), (1, 0, line, h), (-1, 0, line, h)):
-            self.rect(x + sx * (w - line) / 2, y + sy * (h - line) / 2, a, b, value)
+            self.rect(x + sx * (w - line) / 2, y + sy * (h - line) / 2, a, b)
 
-    def text(self, body, x, y, cap, face='sans', align='CENTER', stretch=1., value=1., spacing=1.):
+    def text(self, body, x, y, cap, face='sans', align='CENTER', spacing=1.):
         """Lettering by cap height, vertically centred on y."""
         curve = bpy.data.curves.new('ink', 'FONT')
         curve.body, curve.size, curve.resolution_u = body, 1, 3
@@ -67,18 +67,20 @@ class Canvas:
         bpy.data.objects.remove(obj)
         mesh.calc_loop_triangles()
         size = cap / CAP_HEIGHT[face]
-        v = np.array([p.co[:2] for p in mesh.vertices]) * (size * stretch, size) + (x, y - cap / 2)
-        self.triangles(v[[t.vertices[:] for t in mesh.loop_triangles]], value)
+        v = np.array([p.co[:2] for p in mesh.vertices]) * size + (x, y - cap / 2)
+        self.triangles(v[[t.vertices[:] for t in mesh.loop_triangles]])
         bpy.data.meshes.remove(mesh)
 
-    def stencil(self, x, y, w, h, gap, width):
-        """Cut upright bridges through lettering, as a real stencil needs."""
-        for i in range(int(w / gap) + 1):
-            self.rect(x - w / 2 + i * gap, y, width, h, 0)
+    def lines(self, rows, face='sans', spacing=1.08):
+        """Letter (body, x, y, cap[, face]) rows."""
+        for body, x, y, cap, *rest in rows:
+            self.text(body, x, y, cap, *(rest or [face]), spacing=spacing)
+        return self
 
     def image(self):
-        if not hasattr(self, 'baked'):
-            p = self.pixels
+        """The finished artwork; drawing is over once a finish reads it."""
+        if self.baked is None:
+            p, self.pixels = self.pixels, None
             p = p.reshape(p.shape[0] // 3, 3, p.shape[1] // 3, 3).mean((1, 3))
             self.baked = image = bpy.data.images.new('ink', p.shape[1], p.shape[0], float_buffer=True)
             image.colorspace_settings.name = 'Non-Color'
@@ -89,14 +91,24 @@ class Canvas:
         return self.baked
 
 
+@dataclass(eq=False)
 class Ink:
     """Artwork projected onto a finish. `right` and `up` span its plane in asset millimetres;
     `wrap` rolls it around the vertical axis at that radius instead, starting from `right`.
     `depth` raises (or engraves, when negative) the surface; `color` None leaves only relief."""
 
-    def __init__(self, canvas, at=(0, 0, 0), right=(1, 0, 0), up=(0, 0, 1), color=(.6, .6, .55), rough=.6,
-                 depth=.02, worn=.4, reach=6., wrap=None, metal=0., opacity=1.):
-        self.__dict__.update(locals())
+    canvas: Canvas
+    at: tuple = (0, 0, 0)
+    right: tuple = (1, 0, 0)
+    up: tuple = (0, 0, 1)
+    color: tuple | None = (.6, .6, .55)
+    rough: float = .6
+    depth: float = .02
+    worn: float = .4
+    reach: float = 6
+    wrap: float | None = None
+    metal: float = 0
+    opacity: float = 1
 
     def mask(self, s):
         if self.wrap:
@@ -142,13 +154,13 @@ class Finish(Graph):
     def combine(self, x, y, z):
         return self.node('ShaderNodeCombineXYZ', {0: x, 1: y, 2: z})
 
-    def scratches(self, amount, scale=1.):
+    def scratches(self, amount):
         """Fine straight scuffs in three directions, gathered into patches."""
         out = 0
         for i, (a, b) in enumerate(((.5, .2), (-.9, .5), (1.4, -.6))):
             turned = self.node('ShaderNodeVectorRotate', {'Vector': self.p, 'Rotation': (a, b, a * 1.7)},
                                rotation_type='EULER_XYZ')
-            line = self.noise(self.vector('MULTIPLY', turned, (.03 / scale, 1.6 / scale, 1.6 / scale)), 1, 2, .5)
+            line = self.noise(self.vector('MULTIPLY', turned, (.03, 1.6, 1.6)), 1, 2, .5)
             patch = self.step(self.noise(self.vector('ADD', self.p, (i * 31., 7., i * 13.)), 1 / 16, 3), .5, .62)
             out = self.step(line, .69 - amount * .04, .73 - amount * .04) * patch + out
         return out.sat()
@@ -166,13 +178,13 @@ class Finish(Graph):
         passes = {
             'base': emit(color), 'surface': emit(pack(self.open, rough, metal)),
             'mask': emit(pack(self.mid * .6 + self.fine * .4, self.up * .5 + .5, dust)),
-            'lit': self.node('ShaderNodeBsdfPrincipled', {'Base Color': color, 'Normal': normal}),
+            'lit': self.node('ShaderNodeBsdfPrincipled', {'Normal': normal}),
         }
         self.mat['passes'] = {k: v.socket.node.name for k, v in passes.items()}
         self.tree.links.new(passes['lit'].socket, out.inputs['Surface'])
         return self.mat
 
-    def print(self, inks, color, rough, metal, height, bare=0., scale=1.):
+    def print(self, inks, color, rough, metal, height, bare=0.):
         """Lay artwork over a finish; it flakes away with the surface under it."""
         for ink in inks:
             mask = ink.mask(self)
@@ -183,15 +195,8 @@ class Finish(Graph):
                 rough = self.lerp(rough, ink.rough, kept)
                 metal = self.lerp(metal, ink.metal, kept)
                 mask = kept if ink.depth > 0 else mask
-            height = height + mask * (ink.depth / scale)
+            height = height + mask * ink.depth
         return color, rough, metal, height
-
-
-def show(mat, which):
-    """Route one bake pass to the material output."""
-    tree = mat.node_tree
-    out = next(n for n in tree.nodes if n.type == 'OUTPUT_MATERIAL')
-    tree.links.new(tree.nodes[mat['passes'][which]].outputs[0], out.inputs['Surface'])
 
 
 def times(color, k):
@@ -199,10 +204,10 @@ def times(color, k):
 
 
 def paint(color, wear=.5, gloss=.5, under=STEEL, primer=(.13, .105, .075), rust=.0, inks=(), dust=.35, peel=.25,
-          bevel=.25, edge=.7, scuff=.5, spots=.4, fade=.12, name='paint'):
+          bevel=.25, edge=.7, scuff=.5, spots=.4, name='paint'):
     """Sprayed enamel over primer over metal: chipped on edges, scuffed on faces, faded on top."""
     s = Finish(name, bevel, edge)
-    body = s.mix(times(color, 1 - fade * 1.4), times(color, 1 + fade * 1.6), s.step(s.big, .3, .7))
+    body = s.mix(times(color, .832), times(color, 1.192), s.step(s.big, .3, .7))
     body = s.mix(body, times(color, .72), s.step(s.mid, .56, .74) * .35)
     body = s.mix(body, s.tint(color, 1.35), s.edge * .35)
     orange = s.noise(s.p, 1 / .55, 2, .5)
@@ -237,12 +242,10 @@ def paint(color, wear=.5, gloss=.5, under=STEEL, primer=(.13, .105, .075), rust=
 
 
 def metal(f0=STEEL, rough=.35, brushed=0., tarnish=.3, stain=(.09, .065, .045), inks=(), dust=.25, bevel=.2, edge=.6,
-          axis=0, name='metal', polish=.3):
+          name='metal', polish=.3):
     """Bare metal: machining marks, handling scratches, polished edges and tarnish in the recesses."""
     s = Finish(name, bevel, edge, 1.1)
-    squash = [2.4] * 3
-    squash[axis] = .05
-    grain = s.noise(s.vector('MULTIPLY', s.local, tuple(squash)), 1, 3, .6)
+    grain = s.noise(s.vector('MULTIPLY', s.local, (.05, 2.4, 2.4)), 1, 3, .6)
     blot = s.step(s.mid * .6 + s.big * .4, .44, .66)
     dull = (s.cavity * .85 + blot * .45).sat() * tarnish
     scratch = s.scratches(.7)
@@ -256,7 +259,7 @@ def metal(f0=STEEL, rough=.35, brushed=0., tarnish=.3, stain=(.09, .065, .045), 
 
 
 def polymer(color, rough=.58, grain=.5, wear=.4, inks=(), dust=.3, bevel=.3, edge=.8, scuff=.5, pore=.42,
-            name='polymer', metallic=0.):
+            name='polymer'):
     """Injection-moulded plastic: spark-eroded grain rubbed smooth on edges, pale scuffs."""
     s = Finish(name, bevel, edge)
     cell = s.cells(s.p, 1 / pore, 'SMOOTH_F1')
@@ -268,7 +271,7 @@ def polymer(color, rough=.58, grain=.5, wear=.4, inks=(), dust=.3, bevel=.3, edg
     body = s.mix(body, s.mix(times(color, 1.55), (.24, .23, .21), .22), (rub * .55 + scratch * .4 * scuff).sat())
     r = rough + (s.mid - .5) * .16 + (spark - .5) * .1 * grain - rub * .17 + scratch * .12
     height = (cell * .7 + spark * .6) * grain * (1 - rub * .75) - scratch * .25
-    body, r, m, height = s.print(inks, body, r, metallic, height)
+    body, r, m, height = s.print(inks, body, r, 0., height)
     return s.finish(body, r, m, height, dust)
 
 
@@ -284,7 +287,7 @@ def rubber(color=(.030, .031, .032), rough=.82, wear=.4, inks=(), dust=.55, beve
     return s.finish(body, r, m, height, dust)
 
 
-def cloth(color, pitch=.9, rough=.9, dust=.4, inks=(), name='cloth'):
+def cloth(color, pitch=.9, dust=.4, name='cloth'):
     """Webbing woven along the part's own x axis."""
     s = Finish(name, .15, .8)
     x, y, z = s.local.xyz()
@@ -293,12 +296,10 @@ def cloth(color, pitch=.9, rough=.9, dust=.4, inks=(), name='cloth'):
     body = s.tint(color, .72 + over * .16 + fibre * .5)
     body = s.mix(body, times(color, 1.7), s.edge * s.step(s.mid, .4, .6) * .5)
     body = s.mix(body, times(color, .5), s.cavity * .5)
-    body, r, m, height = s.print(inks, body, rough, 0., over * .8 + fibre * .5)
-    return s.finish(body, r, m, height, dust, .16)
+    return s.finish(body, .9, 0., over * .8 + fibre * .5, dust, .16)
 
 
-def glass(color=(.01, .012, .014), rough=.12, dust=.12, name='glass', inks=()):
+def glass(color=(.01, .012, .014), rough=.12, dust=.12, name='glass'):
     s = Finish(name, 0, .5)
     smear = s.step(s.mid * .5 + s.big * .5, .46, .66)
-    body, r, m, height = s.print(inks, s.tint(color, .8 + s.big * .4), rough + smear * .12 + s.scratches(.4) * .15, 0., s.fine * .01)
-    return s.finish(body, r, m, height, dust)
+    return s.finish(s.tint(color, .8 + s.big * .4), rough + smear * .12 + s.scratches(.4) * .15, 0., s.fine * .01, dust)

@@ -43,15 +43,11 @@ def check_export(path, cooked):
 
 
 scene = bpy.context.scene
-assert all(obj.type == 'MESH' and obj.matrix_world == Matrix.Identity(4) for obj in scene.objects)
-materials = set()
-assert len(scene.objects) == 1
-for obj in scene.objects:
-    assert len(obj.data.materials) == len(obj.data.uv_layers) == 1
-    assert all(face.area > 1e-8 for face in obj.data.polygons), obj.name
-    assert all(0 < coord < 1 for loop in obj.data.uv_layers.active.uv for coord in loop.vector), obj.name
-    materials.update(obj.data.materials)
-assert len(materials) == 1
+obj, = scene.objects
+assert obj.type == 'MESH' and obj.matrix_world == Matrix.Identity(4)
+assert len(obj.data.materials) == len(obj.data.uv_layers) == 1
+assert all(face.area > 1e-8 for face in obj.data.polygons)
+assert all(0 < coord < 1 for loop in obj.data.uv_layers.active.uv for coord in loop.vector)
 assert all(bpy.data.images[f'AmmoCan_{name}'].packed_file for name in ('color', 'surface', 'normal'))
 blend = Path(bpy.data.filepath)
 check_export(blend.with_suffix('.glb'), cooked=False)
