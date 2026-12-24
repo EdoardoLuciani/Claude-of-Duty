@@ -1,6 +1,6 @@
 """Sculpt the gloved left hand: anatomy first, then sewn panels, moulded guards and creases."""
 import numpy as np
-from sculpt import (MM, Ellipsoid, Field, Limb, Seam, Surface, fbm, lerp, noise, ridge, smoothstep, stitch,
+from sculpt import (MM, Ellipsoid, Field, Limb, Nearest, Seam, Surface, fbm, lerp, noise, ridge, smoothstep, stitch,
                     surface_nets, trace)
 from skeleton import (LENGTHS, ROOTS_X, THUMB_AXIS, THUMB_LENGTHS, THUMB_ROOT, finger_axis, finger_root)
 
@@ -197,11 +197,10 @@ def dress(base):
              [(.036, -.073), (.018, -.062), (-.006, -.053), (-.028, -.050)],
              [(.033, -.071), (.014, -.058), (.003, -.040), (.003, -.018)]]
     for n, keys in enumerate(lines):
-        from scipy.interpolate import splev, splprep
-        tck, _ = splprep(np.array(keys).T, s=0)
-        path = np.stack(splev(np.linspace(0, 1, 300), tck), 1)
-        from scipy.spatial import cKDTree
-        d, at = cKDTree(path).query(np.stack([x + warp * 1.2, z + warp], 1), distance_upper_bound=.006, workers=-1)
+        # One cubic through the four keys, spaced by chord length.
+        chord = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(keys, axis=0), axis=1))])
+        path = np.stack([np.polyval(np.polyfit(chord / chord[-1], c, 3), np.linspace(0, 1, 300)) for c in np.transpose(keys)], 1)
+        d, at = Nearest(path).query(np.stack([x + warp * 1.2, z + warp], 1), .006)
         d = np.minimum(d, .006)
         fade = np.sin(np.pi * np.clip(at / 300, .03, .97)) ** .5
         fold += palmar * hand * fade * MM * (-.75 * np.exp(-(d / .0011) ** 2) + .30 * np.exp(-((d - .0030) / .0016) ** 2))

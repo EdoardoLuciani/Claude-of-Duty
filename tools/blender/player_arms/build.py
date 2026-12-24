@@ -95,8 +95,14 @@ def retopologise(surface):
     solid.mode, solid.voxel_size = 'VOXEL', .0009
     bpy.ops.object.modifier_apply(modifier=solid.name)
     obj.data.transform(Matrix.Scale(1000, 4))
-    if bpy.ops.object.quadriflow_remesh(mode='FACES', target_faces=GLOVE_QUADS, seed=4) != {'FINISHED'} \
-            or len(obj.data.polygons) > GLOVE_QUADS * 1.4:
+    # It occasionally gives up on, or shatters, a mesh that another seed handles.
+    solid = obj.data
+    for seed in range(4, 12):
+        obj.data = solid.copy()
+        if bpy.ops.object.quadriflow_remesh(mode='FACES', target_faces=GLOVE_QUADS, seed=seed) == {'FINISHED'} \
+                and len(obj.data.polygons) < GLOVE_QUADS * 1.4:
+            break
+    else:
         raise RuntimeError('Glove retopology failed')
     obj.data.transform(Matrix.Scale(.001, 4))
     cut = bmesh.new()
@@ -264,9 +270,8 @@ def bake(low, high, kind, size, samples, reach):
     low.data.materials.clear()
     low.data.materials.append(target)
     if kind != 'normal':
-        for obj in (glove_high, sleeve_high):
-            obj.data.materials.clear()
-            obj.data.materials.append(sources[kind])
+        high.data.materials.clear()
+        high.data.materials.append(sources[kind])
     scene.cycles.samples = samples
     bpy.ops.object.select_all(action='DESELECT')
     high.select_set(True)
@@ -298,12 +303,12 @@ def save(name, pixels, color=False):
     return image
 
 
-# Both high meshes stay visible: the sleeve then shades the glove cuff inside it.
-glove_low.hide_render = sleeve_low.hide_render = True
+# Two sculpts at once cost Cycles over 10 GB, so the other surface only shades with its low mesh.
+glove_high.hide_render = sleeve_high.hide_render = True
 tiles = detail.layers()
 images = {}
 for low, high in ((glove_low, glove_high), (sleeve_low, sleeve_high)):
-    low.hide_render = False
+    high.hide_render = False
     name = low.name
     # Neighbouring fingers are 1.5 mm apart; sleeve folds run deeper than that.
     reach = .0014 if low is glove_low else .0045
@@ -314,8 +319,7 @@ for low, high in ((glove_low, glove_high), (sleeve_low, sleeve_high)):
     packed = np.stack([occlusion[..., 0], surface[..., 0], surface[..., 1]], -1)
     images[name] = {'color': save(name + '_color', color, True), 'normal': save(name + '_normal', normal),
                     'surface': save(name + '_surface', packed), 'detail': save(name + '_detail', tiles[name])}
-    low.hide_render = True
-glove_low.hide_render = sleeve_low.hide_render = False
+    high.hide_render = True
 for obj in (glove_high, sleeve_high):
     data = obj.data
     bpy.data.objects.remove(obj, do_unlink=True)

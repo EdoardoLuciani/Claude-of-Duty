@@ -3,7 +3,6 @@
 Blender's own solver handled this tube in minutes and hid the fold size; this one is
 deterministic, takes seconds and refines coarse to fine, so big folds form before small ones."""
 import numpy as np
-from scipy.ndimage import map_coordinates
 from sculpt import curve, noise, smoothstep
 
 # Rounds, bending and seed amplitude per refinement level.
@@ -28,15 +27,27 @@ def slack(z, angle):
     return s + patchy.reshape(np.shape(z))
 
 
+def _spline(n, at):
+    """Matrix that evaluates the periodic interpolating cubic B-spline of `n` samples at `at`."""
+    def basis(where):
+        i, u = np.floor(where).astype(int), where % 1
+        out = np.zeros((len(where), n))
+        for k, w in enumerate([(1 - u) ** 3, 3 * u ** 3 - 6 * u ** 2 + 4, -3 * u ** 3 + 3 * u ** 2 + 3 * u + 1, u ** 3]):
+            np.add.at(out, (np.arange(len(where)), (i + k - 1) % n), w / 6)
+        return out
+    return basis(at) @ np.linalg.inv(basis(np.arange(n)))
+
+
 def resample(x, rows, columns):
     """Cubic upsample of a grid that is periodic in its second axis."""
     m, n = x.shape[:2]
-    pad = 4
-    wide = np.concatenate([x[:, -pad:], x, x[:, :pad]], 1)
-    i = np.linspace(0, m - 1, rows)
-    j = np.arange(columns) * n / columns + pad
-    grid = np.meshgrid(i, j, indexing='ij')
-    return np.stack([map_coordinates(wide[..., c], grid, order=3, mode='nearest') for c in range(x.shape[2])], -1)
+    # Reflected through its ends, the open axis is periodic too and keeps its slope there.
+    ends = np.concatenate([x, 2 * x[-1:] - x[-2::-1]])
+    ramp = np.linspace(0, 1, len(ends))[:, None, None] * (ends[-1] - ends[0])
+    loop = (ends - ramp)[:-1]
+    at = np.linspace(0, m - 1, rows)
+    tall = np.einsum('ij,jkc->ikc', _spline(len(loop), at), loop) + (at / (len(ends) - 1))[:, None, None] * (ends[-1] - ends[0])
+    return np.einsum('ij,kjc->kic', _spline(n, np.arange(columns) * n / columns), tall)
 
 
 def _link(x, a, b, rest, stiffness, hold, push=1.0):

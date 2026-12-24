@@ -1,8 +1,8 @@
 """Numpy sculpting kit: distance-field forms, surface extraction, seams and noise.
-Everything works in game coordinates and metres (+Y dorsal, -Z fingers, +X thumb)."""
+Everything works in game coordinates and metres (+Y dorsal, -Z fingers, +X thumb).
+Blender ships NumPy but not SciPy, so the kit carries its own splines and lookups."""
 import numpy as np
-from scipy.sparse import coo_matrix
-from scipy.spatial import cKDTree
+from mathutils.kdtree import KDTree
 
 MM = .001
 
@@ -16,11 +16,65 @@ def lerp(a, b, t):
     return a + (b - a) * t
 
 
+def _end_slope(h, d):
+    """One-sided three-point slope, limited so the first span stays monotone."""
+    if len(d) == 1:
+        return d[0]
+    e = ((2 * h[0] + h[1]) * d[0] - h[0] * d[1]) / (h[0] + h[1])
+    if e * d[0] <= 0:
+        return 0
+    return 3 * d[0] if d[0] * d[1] < 0 and abs(e) > 3 * abs(d[0]) else e
+
+
 def curve(keys, t):
     """Monotone-free C1 spline through (t, value) keys; clamps at both ends."""
-    from scipy.interpolate import PchipInterpolator
-    k = np.asarray(keys, np.float64)
-    return PchipInterpolator(k[:, 0], k[:, 1])(np.clip(t, k[0, 0], k[-1, 0])).astype(np.float32)
+    x, y = np.asarray(keys, np.float64).T
+    h = np.diff(x)
+    d = np.diff(y) / h
+    slope = np.empty(len(x))
+    slope[0], slope[-1] = _end_slope(h, d), _end_slope(h[::-1], d[::-1])
+    # Weighted harmonic mean (PCHIP): flat at every extremum, so keys never overshoot.
+    w0, w1 = 2 * h[1:] + h[:-1], h[1:] + 2 * h[:-1]
+    same = d[1:] * d[:-1] > 0
+    a, b = np.where(same, d[:-1], 1), np.where(same, d[1:], 1)
+    slope[1:-1] = np.where(same, (w0 + w1) / (w0 / a + w1 / b), 0)
+    t = np.clip(t, x[0], x[-1])
+    i = np.clip(np.searchsorted(x, t, 'right') - 1, 0, len(h) - 1)
+    u = (t - x[i]) / h[i]
+    v = 1 - u
+    return ((1 + 2 * u) * v * v * y[i] + u * u * (3 - 2 * u) * y[i + 1]
+            + h[i] * u * v * (v * slope[i] - u * slope[i + 1])).astype(np.float32)
+
+
+class Nearest:
+    """Closest-point lookup within a limit; misses return an infinite distance."""
+
+    def __init__(self, points):
+        points = np.asarray(points, np.float64)
+        self.points = np.pad(points, ((0, 0), (0, 3 - points.shape[1])))
+        self.tree = KDTree(len(points))
+        for i, point in enumerate(self.points.tolist()):
+            self.tree.insert(point, i)
+        self.tree.balance()
+
+    def query(self, p, limit):
+        p = np.pad(np.asarray(p, np.float64), ((0, 0), (0, 3 - p.shape[1])))
+        # Only cells that touch the points are worth a tree walk.
+        low = self.points.min(0) - 2 * limit
+        size = np.ceil((self.points.max(0) + 2 * limit - low) / limit).astype(int) + 1
+        near = np.zeros(size, bool)
+        cell = ((self.points - low) / limit).astype(int)
+        for step in np.ndindex(3, 3, 3):
+            near[tuple((cell + step - 1).T)] = True
+        at = np.floor((p - low) / limit).astype(int)
+        inside = np.all((at >= 0) & (at < size), 1)
+        inside[inside] = near[tuple(at[inside].T)]
+        d, index = np.full(len(p), np.inf), np.zeros(len(p), int)
+        found = [self.tree.find(q)[1:] for q in p[inside].tolist()]
+        if found:
+            index[inside], d[inside] = np.array(found).T
+        d[d > limit] = np.inf
+        return d, index
 
 
 class Field:
@@ -163,19 +217,26 @@ class Surface:
     def adjacency(self):
         if self._adjacency is None:
             n = len(self.v)
-            a, b = self.f.ravel(), np.roll(self.f, -1, 1).ravel()
-            m = coo_matrix((np.ones(len(a), np.float32), (a, b)), shape=(n, n)).tocsr()
-            m = m + m.T
-            m.data[:] = 1
-            degree = np.asarray(m.sum(1)).ravel()
-            m.data /= np.repeat(degree, np.diff(m.indptr))
-            self._adjacency = m
+            f = self.f.astype(np.int64)
+            a, b = f.ravel(), np.roll(f, -1, 1).ravel()
+            a, b = np.divmod(np.unique(np.concatenate([a * n + b, b * n + a])), n)
+            degree = np.bincount(a, minlength=n)
+            first = np.cumsum(degree) - degree
+            # One column per neighbour; short rows point at a zero past the end.
+            table = np.full((degree.max(), n), n)
+            table[np.arange(len(a)) - first[a], a] = b
+            self._adjacency = table, np.maximum(degree, 1).astype(np.float32)
         return self._adjacency
 
     def smooth(self, values, rounds, factor=.5):
-        m, x = self.adjacency(), np.asarray(values, np.float32)
+        (table, degree), x = self.adjacency(), np.asarray(values, np.float32)
+        degree = degree.reshape(-1, *[1] * (x.ndim - 1))
         for _ in range(rounds):
-            x = x + factor * (m @ x - x)
+            padded = np.concatenate([x, np.zeros_like(x[:1])])
+            total = np.zeros_like(x)
+            for neighbour in table:
+                total += padded[neighbour]
+            x = x + factor * (total / degree - x)
         return x
 
     def relax(self, rounds, shrink=.53, inflate=-.56):
@@ -275,13 +336,11 @@ class Seam:
             arcs.append(at + offset)
             offset += s[-1] + .1
         self.points, self.arcs = np.concatenate(points), np.concatenate(arcs)
-        self.tree = cKDTree(self.points)
+        self.nearest = Nearest(self.points)
 
     def query(self, p, limit=.008):
-        d, i = self.tree.query(p, distance_upper_bound=limit, workers=-1)
-        far = ~np.isfinite(d)
-        i = np.where(far, 0, i)
-        return np.where(far, limit, d).astype(np.float32), self.arcs[i].astype(np.float32)
+        d, i = self.nearest.query(p, limit)
+        return np.minimum(d, limit).astype(np.float32), self.arcs[i].astype(np.float32)
 
 
 def stitch(d, s, pitch=.0031, fill=.72, radius=.00030, slant=.12):

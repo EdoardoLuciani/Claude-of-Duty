@@ -1,10 +1,7 @@
 # Player arms and bandage
 
 Blender owns the gloves, sleeves, maps and finger poses; gameplay owns trajectories, IK,
-healing and events. Preserve the per-arm control count and the immutable surface IDs that
-select detail and injury layers.
-
-Build arms before the bandage (arms replace the scene):
+healing and events.
 
 ```sh
 blender -b --python-exit-code 1 --python tools/blender/player_arms/build.py
@@ -12,9 +9,36 @@ blender -b --python-exit-code 1 --python tools/blender/player_arms/bandage.py
 bun build/models.ts arms
 ```
 
-The native export stays in `.cache/blender/player/arms/arms.glb`; the gltfpack cook writes
-the KTX2 runtime `public/models/player/arms.glb`. Keep every surface's maps the same size:
-the runtime stacks them into one texture array per map.
+Build arms before the bandage: it measures the finished `Glove` and `Sleeve`. The native
+export stays in `.cache/blender/player/arms/arms.glb`; the gltfpack cook writes the KTX2
+runtime `public/models/player/arms.glb`. Weapon builds load the arms scene for their grips.
+
+## Recipe
+
+`build.py` runs the modules in this order:
+
+1. `skeleton.py`: joint layout shared with `src/weapons/arm-controls.ts`. Moving a joint
+   invalidates every authored weapon grip.
+2. `sculpt.py`: signed-distance modelling, surface extraction, trims and seams.
+3. `glove.py`: hand anatomy, then the glove's panels, armour, stitching and creases.
+4. `drape.py`: cloth solver that drapes a slack tube over the forearm. `sleeve.py` adds
+   hems, seams, the cuff tab and camouflage.
+5. `detail.py`: tileable fabric slopes, two fabrics per texture.
+6. `build.py`: retopology, UVs, Cycles bakes from the sculpts, materials and export.
+7. `rig.py`: weights. `poses.py`: per-digit closing curves and the generated hand poses.
+
+## Runtime contract
+
+- One mesh and one material per surface, `Glove` and `Sleeve`. The runtime merges them and
+  stacks their maps into one texture array per slot, so each slot keeps one size and format.
+  `Sleeve` is the surface that shows blood.
+- Atlas UVs stay inside the unit square; whole U steps select the array layer.
+- The occlusion/roughness map's blue channel chooses between a surface's two fabrics. The
+  fabric slopes ride in the clearcoat-normal slot on the second UVs; no coat is shaded.
+- Tangents are exported. The right arm mirrors the left and flips their handedness.
+- `*_flex`, `thumb_web`, `elbow_flex` and `wrist_flex` turn by half their joint's angle, which
+  keeps volume under linear skinning. The runtime drives the same bones.
+- `pinHook` threads the M67 pull ring; the left wrist in `GRENADE_HOLD` is solved from it.
 
 Only `pose-reference.json` and the generated `src/weapons/` pose and bandage-path files are
 committed. Keep the bandage's support joints, helix timing, clearance and cancellation.

@@ -34,12 +34,17 @@ def leather():
     rng = np.random.default_rng(5)
     n = 30
     cell = (np.stack(np.mgrid[:n, :n], -1) + .5 + rng.uniform(-.42, .42, (n, n, 2))) / n
-    points = np.concatenate([cell.reshape(-1, 2) + [i, j] for i in (-1, 0, 1) for j in (-1, 0, 1)])
-    from scipy.spatial import cKDTree
     grid = np.stack(np.mgrid[:SIZE, :SIZE], -1) / SIZE
     warp = np.stack([_grain(6, 9), _grain(7, 9)], -1) * .0035
-    d, _ = cKDTree(points).query((grid + warp).reshape(-1, 2), k=2)
-    wall = ((d[:, 1] - d[:, 0]) * n).reshape(SIZE, SIZE)
+    where = grid + warp
+    # The two closest grains always sit within two cells of the texel.
+    home = np.floor(where * n).astype(int)
+    d = []
+    for i, j in np.ndindex(5, 5):
+        at = home + [i - 2, j - 2]
+        d.append(np.linalg.norm(cell[at[..., 0] % n, at[..., 1] % n] + np.floor(at / n) - where, axis=-1))
+    d = np.sort(d, 0)
+    wall = (d[1] - d[0]) * n
     dome = 1 - np.exp(-(wall / .28) ** 1.4)
     return .85 * _blur(dome, 1.2) + .055 * _grain(8, 1.4)
 
