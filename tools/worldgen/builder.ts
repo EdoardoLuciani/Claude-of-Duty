@@ -255,8 +255,8 @@ export class Assembler {
     return this.putS(id, x, y, z, ry, s, s, s);
   }
 
-  /** Pile dust around the base of every placed prop with a skirt, unless the prop stands on
-   * another one. The fillet is never tilted with the prop: it is not part of the object. */
+  /** Pile dust around the base of every upright prop with a skirt, unless the prop stands on
+   * another one. A toppled prop's origin is off the ground, so it gets none. */
   dust(): void {
     const protos = [...this._protos.values()];
     const solids = protos.flatMap(({ geo, visualOnly, matrices }): THREE.Box3[] => {
@@ -270,6 +270,8 @@ export class Assembler {
     for (const { skirt, matrices } of protos) {
       if (skirt === 0) continue;
       for (const matrix of matrices) {
+        scale.setFromMatrixScale(matrix);
+        if (matrix.elements[5] < 0.9 * scale.y) continue;
         const { x, y, z } = base.setFromMatrixPosition(matrix);
         const stacked = solids.some(
           ({ min, max }): boolean =>
@@ -281,7 +283,7 @@ export class Assembler {
             z < max.z
         );
         if (stacked) continue;
-        const r = skirt * scale.setFromMatrixScale(matrix).x;
+        const r = skirt * scale.x;
         // Placed matrices already carry the level transform.
         fillets.push(
           trs(new THREE.Matrix4(), x, y + 0.004, z, (x * 2.7 + z * 1.9) % 6.283, r, 1, r)

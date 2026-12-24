@@ -582,7 +582,8 @@ export function buildGate(A: Assembler): void {
 
   /** Coping and an uneven row of merlons along a wall top. */
   const parapet = (key: string, x0: number, x1: number, y: number, zc: number, d: number): void => {
-    box('concrete', [(x0 + x1) / 2, y + 0.07, zc], [x1 - x0, 0.14, d + 0.3], [0.85, 0.4, 0.15]);
+    const w = x1 - x0 + 0.06; // proud of the ends, or it fights a tower standing on it
+    box('concrete', [(x0 + x1) / 2, y + 0.07, zc], [w, 0.14, d + 0.3], [0.85, 0.4, 0.15]);
     const n = Math.round((x1 - x0) / 1.5);
     const pitch = (x1 - x0) / n;
     for (let i = 0; i < n; i++) {
@@ -661,6 +662,8 @@ export function buildGate(A: Assembler): void {
   box('plaster_sand', [0, height + spanH / 2, z], [span + 0.4, spanH, depth], [0.45, 0.6, 0.35]);
   box('roof_screed', [0, bodyH + 0.11, front + 0.38], [span + 1.4, 0.22, 0.82], [0.55, 0.35, 0.15]);
   const r = span / 2;
+  // Raised deck behind the parapet; the rampart sandbags stand on it.
+  box('concrete', [0, bodyH + 0.18, front - 1.675], [span + 1.2, 0.36, 1.85], [0.85, 0.4, 0.15]);
   parapet('plaster_sand', -r - 0.6, r + 0.6, bodyH + 0.22, front, 1.2);
   for (let i = 0; i <= 15; i++) {
     const a = (i / 15) * Math.PI;
