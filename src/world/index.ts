@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
+import { loadGLTF } from '../core/gltf-loader.ts';
 import { hasOwn } from '../core/guards.ts';
 import { luminance } from '../core/math.ts';
 import type { WorldManifest } from '../core/model-metadata.ts';
@@ -10,7 +11,6 @@ import type { MaterialOptions } from '../materials/index.ts';
 import { parseSurfaceName } from '../physics/surfaces.ts';
 import type { StaticShadowCaster } from '../render/static-shadows-webgpu.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
-import { loadWeaponGLTF } from '../weapons/asset-loader.ts';
 import { tickStreetlightOutage } from './lighting.ts';
 import { PALETTE } from './palette.ts';
 import { mergeProps } from './prop-merge.ts';
@@ -77,7 +77,7 @@ export class WorldSystem {
     const started = performance.now();
     const [assets, atlas] = await Promise.all([
       ctx.get('models').worldPrefetch,
-      loadWeaponGLTF(this.materials.renderer, PROP_ATLAS_URL),
+      loadGLTF(this.materials.renderer, PROP_ATLAS_URL),
     ]);
     this._addPropAtlas(atlas.scene);
     const { meta, visual, collision } = assets;

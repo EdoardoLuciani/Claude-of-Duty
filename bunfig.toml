@@ -58,7 +58,7 @@ files = ["src/ui/market-stats.ts"]
 rules = { "no-restricted-imports" = [
   "error",
   { patterns = [
-    { regex = "(^|/)weapons/(attachments|asset-loader)(\\.ts)?$", allowTypeImports = true, message = "Market stats use weapon definitions and attachment-rules.ts, not mounting or loading." },
+    { regex = "(^|/)(weapons/attachments|core/gltf-loader)(\\.ts)?$", allowTypeImports = true, message = "Market stats use weapon definitions and attachment-rules.ts, not mounting or loading." },
   ] },
 ] }
 

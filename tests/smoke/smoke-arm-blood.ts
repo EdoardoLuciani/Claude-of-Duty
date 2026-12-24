@@ -6,11 +6,11 @@ import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { AttributeNode, MeshStandardNodeMaterial, type Node, TextureNode } from 'three/webgpu';
 import type { NodeBuilder } from 'three/webgpu';
 
+import { disposeGLTFLoader } from '../../src/core/gltf-loader.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Health } from '../../src/player/health.ts';
 import { loadArmAsset } from '../../src/weapons/arm-asset.ts';
 import { addArmBloodCoordinates, createArmBlood } from '../../src/weapons/arm-blood.ts';
-import { disposeWeaponLoader } from '../../src/weapons/asset-loader.ts';
 import { fixture } from '../lib/fixture.ts';
 import { captureMethod } from '../lib/render-fixture.ts';
 
@@ -36,7 +36,7 @@ GLTFLoader.prototype.parseAsync = async (): Promise<GLTF> =>
 try {
   await assert.rejects(loadArmAsset(renderer), /Player arms: missing group material/);
 } finally {
-  await disposeWeaponLoader(renderer);
+  await disposeGLTFLoader(renderer);
   globalThis.fetch = fetchArms;
   GLTFLoader.prototype.parseAsync = parseAsync;
   invalid.geometry.dispose();

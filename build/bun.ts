@@ -14,7 +14,7 @@ import plugin from './bun-plugin.ts';
 const ROOT = resolve(import.meta.dirname, '..');
 const DIST = join(ROOT, 'dist');
 const PUBLIC = join(ROOT, 'public');
-// KTX2Loader's transcoder, served at /basis/ (src/weapons/asset-loader.ts).
+// KTX2Loader's transcoder, served at /basis/ (src/core/gltf-loader.ts).
 const BASIS = join(ROOT, 'node_modules/three/examples/jsm/libs/basis');
 const { positionals, values } = parseArgs({
   allowPositionals: true,
