@@ -2,7 +2,6 @@ import { isRecord } from '../../src/core/guards.ts';
 import type {
   CourseGate,
   ModelVec3,
-  SoldierMetadata,
   WorldBuilding,
   WorldIntelMarker,
   WorldLadder,
@@ -43,49 +42,6 @@ function vec3(value: unknown): ModelVec3 {
 }
 function optional<T>(value: unknown, parse: (item: unknown) => T): T | undefined {
   return value === undefined ? undefined : parse(value);
-}
-export function parseSoldierMetadata(value: unknown): SoldierMetadata {
-  const source = object(value),
-    weapon = object(source.weapon),
-    variant = object(source.variant);
-  const stats = source.stats == null ? { vertices: 0, triangles: 0 } : object(source.stats);
-  return {
-    ...source,
-    name: string(source.name),
-    slots: array(source.slots, string),
-    weapon: {
-      ...weapon,
-      muzzle: vec3(weapon.muzzle),
-      foregrip: vec3(weapon.foregrip),
-      magBottom: vec3(weapon.magBottom),
-      ejection: vec3(weapon.ejection),
-      stockTop: vec3(weapon.stockTop),
-    },
-    stats: { ...stats, vertices: number(stats.vertices), triangles: number(stats.triangles) },
-    variant: {
-      ...variant,
-      camo: string(variant.camo),
-      clothTint: vec3(variant.clothTint),
-      gearTint: vec3(variant.gearTint),
-      plateTint: vec3(variant.plateTint),
-      skinTint: vec3(variant.skinTint),
-      helmet: boolean(variant.helmet),
-      helmetCover: optional(variant.helmetCover, boolean),
-      helmetTint: optional(variant.helmetTint, vec3),
-      headWrap: optional(variant.headWrap, boolean),
-      goggles: boolean(variant.goggles),
-      gogglesDown: optional(variant.gogglesDown, boolean),
-      shades: optional(variant.shades, boolean),
-      faceWrap: boolean(variant.faceWrap),
-      maskHard: optional(variant.maskHard, boolean),
-      beard: boolean(variant.beard),
-      kneePads: boolean(variant.kneePads),
-      fullCarrier: boolean(variant.fullCarrier),
-      weapon: string(variant.weapon),
-      bulk: number(variant.bulk),
-      scale: number(variant.scale),
-    },
-  };
 }
 function parseWorldAssets(value: unknown): WorldManifest['assets'] {
   const source = object(value);

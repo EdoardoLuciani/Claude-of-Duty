@@ -1,6 +1,7 @@
 import type { PerspectiveCamera, Scene } from 'three';
 
 import type { AiSystem } from '../ai/index.ts';
+import type { SoldierSystem } from '../ai/soldier.ts';
 import type { AudioSystem } from '../audio/index.ts';
 import type { TelemetrySystem } from '../dev/telemetry.ts';
 import type { FxSystem } from '../fx/index.ts';
@@ -28,6 +29,7 @@ import type { Rng } from './rng.ts';
 export interface EngineSystems {
   models: ModelSystem;
   render: RenderSystem;
+  soldiers: SoldierSystem;
   materials: MaterialSystemNode;
   sky: SkySystem;
   world: WorldSystem;

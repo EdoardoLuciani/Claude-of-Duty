@@ -3,8 +3,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { VARIANTS } from '../../src/ai/soldier.ts';
-import { ASSET_ROOT, soldierProductPaths } from '../../tools/blender/soldiers/export.ts';
 import { blenderInputFiles, hashAssetInputs } from '../../tools/lib/asset-inputs.ts';
 
 const root = mkdtempSync(join(tmpdir(), 'cod-asset-output-cache-'));
@@ -38,10 +36,4 @@ try {
   rmSync(root, { recursive: true, force: true });
 }
 
-// The soldier step's cache reuse requires every product the runtime stages.
-const expected = [
-  'manifest.json',
-  ...Object.keys(VARIANTS).flatMap((name): string[] => [`${name}.glb`, `${name}.json`]),
-].map((file): string => join(ASSET_ROOT, file));
-assert.deepEqual(soldierProductPaths().sort(), expected.sort());
-console.log('asset cache: binary/text inputs, imported recipe modules and soldier products');
+console.log('asset cache: binary/text inputs and imported recipe modules');

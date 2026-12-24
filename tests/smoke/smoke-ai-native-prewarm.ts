@@ -1,132 +1,114 @@
 import assert from 'node:assert/strict';
 
+import { type GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as THREE from 'three/webgpu';
 
-import { AiSystem, type AiVariant } from '../../src/ai/index.ts';
-import { VARIANTS } from '../../src/ai/soldier.ts';
-import { SoldierMaterialsNode } from '../../src/ai/textures-tsl.ts';
+import { AiSystem } from '../../src/ai/index.ts';
+import { RIG } from '../../src/ai/rig.ts';
+import { soldierLevel, SoldierSystem, VARIANT_NAMES } from '../../src/ai/soldier.ts';
 import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
-import { FixtureImageBitmap, installImageBitmapFixture } from '../lib/image-bitmap.ts';
+import { captureMethod } from '../lib/render-fixture.ts';
 
-// Exercise the real PNG loader and packing path before borrowing its native material.
-const restoreBitmap = installImageBitmapFixture();
-const saved = {
-  fetch: globalThis.fetch,
-  bitmap: Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap'),
-  canvas: Object.getOwnPropertyDescriptor(globalThis, 'OffscreenCanvas'),
-};
-let closes = 0;
-const texels = [11, 22, 33, 44];
-let library: SoldierMaterialsNode;
-try {
-  globalThis.fetch = Object.assign(
-    async (url: Parameters<typeof fetch>[0]): Promise<Response> => {
-      assert(typeof url === 'string');
-      return url.endsWith('manifest.json')
-        ? Response.json({ sets: ['polymer'], details: ['cloth', 'nylon'] })
-        : new Response(null);
-    },
-    { preconnect: saved.fetch.preconnect }
-  );
-  Object.defineProperty(globalThis, 'createImageBitmap', {
-    configurable: true,
-    value: async (): Promise<ImageBitmap> => {
-      const image = new FixtureImageBitmap({
-        width: 1,
-        height: 1,
-        data: new Uint8ClampedArray(texels),
-      });
-      image.close = (): void => {
-        assert.deepEqual(Array.from(image.data ?? []), texels, 'close each source exactly once');
-        closes++;
-        image.data?.fill(0);
-      };
-      return image;
-    },
+/** One variant as the exporter writes it: joints in its own order, sockets as empties. */
+function soldierScene(): THREE.Group {
+  const scene = new THREE.Group();
+  const names = RIG.names.toReversed();
+  const bones = names.map((name): THREE.Bone => {
+    const bone = new THREE.Bone();
+    bone.name = name;
+    return bone;
   });
-  Object.defineProperty(globalThis, 'OffscreenCanvas', {
-    configurable: true,
-    value: class {
-      getContext(): object {
-        let image: FixtureImageBitmap;
-        return {
-          clearRect(): void {},
-          drawImage(input: FixtureImageBitmap): void {
-            image = input;
-          },
-          getImageData(): { data: Uint8ClampedArray | undefined } {
-            return { data: image.data };
-          },
-        };
-      }
-    },
-  });
-  library = await SoldierMaterialsNode.fromCache();
-  assert.equal(closes, 5, 'release decoded PNGs before returning the library');
-  assert(library.arrays);
-  for (const [name, array] of Object.entries(library.arrays)) {
-    assert.equal(
-      array.colorSpace,
-      name === 'albedo' ? THREE.SRGBColorSpace : THREE.NoColorSpace,
-      'decode only albedo from sRGB; ORM and normal channels are linear data'
+  const material = new THREE.MeshStandardMaterial({ map: new THREE.Texture() });
+  for (const level of [0, 1]) {
+    const geometry = new THREE.BoxGeometry().setAttribute(
+      'skinIndex',
+      new THREE.Uint8BufferAttribute([names.indexOf('Hips'), names.indexOf('HandR'), 0, 0], 4)
     );
-    const fallback =
-      name === 'albedo'
-        ? [255, 255, 255, 255]
-        : name === 'orm'
-          ? [255, 255, 0, 255]
-          : [128, 128, 255, 255];
-    assert(array.image.data);
-    assert.deepEqual(
-      Array.from(array.image.data),
-      [...texels, ...(name === 'detail' ? texels : fallback)],
-      'packed arrays retain independent bytes after PNG close clears the inputs'
-    );
+    const mesh = new THREE.SkinnedMesh(geometry, material);
+    mesh.name = `LOD${level}`;
+    mesh.bind(new THREE.Skeleton(bones));
+    scene.add(mesh);
   }
-} finally {
-  globalThis.fetch = saved.fetch;
-  restoreBitmap();
-  for (const [key, descriptor] of [
-    ['createImageBitmap', saved.bitmap],
-    ['OffscreenCanvas', saved.canvas],
-  ] as const) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
+  for (const [i, name] of ['muzzle', 'foregrip', 'magBottom', 'ejection'].entries()) {
+    const socket = new THREE.Object3D();
+    socket.name = name;
+    socket.position.set(i, 1, 0);
+    scene.add(socket);
   }
+  return scene;
 }
-const sourceCloses = closes;
-const material = library.soldier('vanguard', ['polymer', 'glass']),
-  geometry = new THREE.BoxGeometry();
-let disposed = 0;
-geometry.addEventListener('dispose', (): number => disposed++);
-material.addEventListener('dispose', (): number => disposed++);
+
+const parse = captureMethod(GLTFLoader.prototype, 'parseAsync');
+const savedFetch = globalThis.fetch;
 const scene = new THREE.Scene(),
   existing = new THREE.Object3D();
 scene.add(existing);
-const render = fixture<RenderSystem>({ patchMaterials(): void {} });
+const soldiers = new SoldierSystem();
+const render = fixture<RenderSystem>({
+  renderer: fixture<RenderSystem['renderer']>({ hasFeature: (): boolean => false }),
+  patchMaterials(): void {},
+});
+const ctx = createTestContext({ scene, providers: { render, soldiers } });
+try {
+  globalThis.fetch = Object.assign(async (): Promise<Response> => new Response(new Uint8Array(1)), {
+    preconnect: savedFetch.preconnect,
+  });
+  GLTFLoader.prototype.parseAsync = async (): Promise<GLTF> =>
+    fixture<GLTF & { then?: undefined }>({ scene: soldierScene() }, ['then']);
+  soldiers.init(ctx);
+  await Promise.all(soldiers.models.values());
+} finally {
+  globalThis.fetch = savedFetch;
+  GLTFLoader.prototype.parseAsync = parse;
+}
+
 const ai = new AiSystem();
-ai.ctx = createTestContext({ scene, camera: new THREE.PerspectiveCamera(), providers: { render } });
-ai.variant = (): AiVariant => fixture<AiVariant>({ geometry, material });
+ai.ctx = ctx;
 ai.rng = fixture<AiSystem['rng']>({
   fork: (): never => assert.fail('warmup must not create an Agent or consume RNG'),
 });
+let disposed = 0;
+for (const [name, loading] of soldiers.models) {
+  const model = await loading;
+  ai._variants.set(name, model);
+  assert.deepEqual(model.weapon.foregrip, [1, 1, 0], 'sockets come from the authored empties');
+  const { material } = model;
+  assert(material instanceof THREE.MeshStandardNodeMaterial);
+  for (const owned of [...model.levels, material, material.map])
+    owned?.addEventListener('dispose', (): number => disposed++);
+}
 
 const cleanup = ai.prewarmMaterials();
 assert.equal(scene.children.length, 2);
-const holder = scene.children[1],
-  skins = holder.children.filter((o): o is THREE.SkinnedMesh => o instanceof THREE.SkinnedMesh);
-assert.equal(skins.length, Object.keys(VARIANTS).length);
+const skins = scene.children[1].children.filter(
+  (o): o is THREE.SkinnedMesh => o instanceof THREE.SkinnedMesh
+);
+assert.equal(skins.length, VARIANT_NAMES.length * 2, 'every level of every variant is warmed');
 for (const mesh of skins) {
-  assert.equal(mesh.geometry, geometry, 'borrow actual model geometry');
-  assert.equal(mesh.material, material, 'one material draws all surface groups');
+  assert.deepEqual(
+    Array.from(mesh.geometry.getAttribute('skinIndex').array.slice(0, 2)),
+    [RIG.names.indexOf('Hips'), RIG.names.indexOf('HandR')],
+    'exported joints are renumbered to the runtime rig'
+  );
   assert(mesh.castShadow && mesh.receiveShadow, 'compile actual receiving/casting variants');
 }
 cleanup();
 assert.deepEqual(scene.children, [existing]);
-assert.equal(disposed, 0, 'borrowed assets stay owned by models/AI');
-geometry.dispose();
-library.dispose();
-assert.deepEqual(closes, sourceCloses, 'final disposal never closes PNG inputs again');
-console.log('AI native prewarm staging, exact geometry ownership and cleanup passed');
+assert.equal(disposed, 0, 'borrowed assets stay owned by the soldiers system');
+await soldiers.dispose();
+assert.equal(disposed, VARIANT_NAMES.length * 4, 'geometry, material and maps are released once');
+
+// Zooming in shows more detail at once; hovering around a threshold never flickers.
+assert.equal(soldierLevel(1000, 2), 0);
+assert.equal(soldierLevel(10, 0), 2);
+let level = 0,
+  changes = 0;
+for (let i = 0; i < 40; i++) {
+  const next = soldierLevel(i % 2 ? 415 : 425, level);
+  if (next !== level) changes++;
+  level = next;
+}
+assert.equal(changes, 1);
+console.log('soldier loading, prewarm staging, ownership and level selection passed');

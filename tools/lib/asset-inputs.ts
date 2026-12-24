@@ -3,7 +3,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 
-import { canonicalText } from '../blender/soldiers/export.ts';
+// Git may check text out with CRLF; unchanged sources must not require Blender.
+const canonicalText = (bytes: Buffer): Buffer =>
+  Buffer.from(bytes.toString('utf8').replace(/\r\n/g, '\n'));
 
 function listFiles(root: string, path: string): string[] {
   const abs = join(root, path);
