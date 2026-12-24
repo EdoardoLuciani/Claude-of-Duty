@@ -13,8 +13,8 @@ export class CoverPeek {
   active: boolean = false;
   timer: number;
   wait: number = 0;
-  travelTime: number = 0;
-  settleTime: number = 0;
+  private travelTime: number = 0;
+  private settleTime: number = 0;
   firePos: THREE.Vector3 = new THREE.Vector3();
   returning: boolean = false;
   fails: number = 0;

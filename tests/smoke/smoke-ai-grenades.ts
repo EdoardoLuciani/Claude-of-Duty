@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
 
-import { Agent } from '../../src/ai/agent.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import { GRENADE } from '../../src/ai/tuning.ts';
 import { WorldSystem } from '../../src/world/index.ts';

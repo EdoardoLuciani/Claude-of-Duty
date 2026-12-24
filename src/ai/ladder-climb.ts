@@ -71,7 +71,7 @@ export class LadderClimb {
   }
 
   /** Never infer a resume from a failed motor's stale cursor. */
-  resumeCursor(l: LiveLadder): boolean {
+  private resumeCursor(l: LiveLadder): boolean {
     const { agent } = this;
     const c = agent.controller;
     if (!c) return false;
@@ -99,7 +99,7 @@ export class LadderClimb {
     return false;
   }
 
-  supported(
+  private supported(
     x = this.agent.controller!.position.x,
     y = this.agent.controller!.position.y,
     z = this.agent.controller!.position.z
@@ -139,7 +139,7 @@ export class LadderClimb {
   }
 
   /** Supported landing motion only; the shaft still belongs exclusively to LadderMotor. */
-  landingClear(to: THREE.Vector3): boolean {
+  private landingClear(to: THREE.Vector3): boolean {
     const { agent } = this;
     const c = agent.controller!,
       p = c.position;
@@ -178,7 +178,7 @@ export class LadderClimb {
     return true;
   }
 
-  moveLanding(to: THREE.Vector3, dt: number): boolean {
+  private moveLanding(to: THREE.Vector3, dt: number): boolean {
     const { agent } = this;
     const c = agent.controller!,
       p = c.position;
@@ -205,7 +205,7 @@ export class LadderClimb {
     return agent.position.distanceTo(to) <= 1e-6;
   }
 
-  findHold(l: LiveLadder): THREE.Vector3 | null {
+  private findHold(l: LiveLadder): THREE.Vector3 | null {
     const { agent } = this;
     const p = l.descriptor.points[(l.step.direction === 'up') !== l.finished ? 0 : 3];
     const { x, z } = l.descriptor.normal;
@@ -229,7 +229,7 @@ export class LadderClimb {
     return null;
   }
 
-  finish(l: LiveLadder): void {
+  private finish(l: LiveLadder): void {
     const { agent } = this;
     agent.travel.pathIndex = l.step.exitIndex + 1;
     this.release();
@@ -249,7 +249,7 @@ export class LadderClimb {
     if (l.deferred) agent.travel.goTo(agent.travel.pendingDest);
   }
 
-  pose(l: LiveLadder): void {
+  private pose(l: LiveLadder): void {
     const { agent } = this;
     agent.animator.setClimb(
       !l.hold && !l.finished,

@@ -20,13 +20,13 @@ export class Combat {
   wrapDone: boolean = false;
   relocateWait: number = 0;
   coverHold: number = 0;
-  coverCheck: number = 0;
+  private coverCheck: number = 0;
   engaging: boolean = false;
-  engageHold: number = 0;
+  private engageHold: number = 0;
   engageCooldown: number = 0;
   coverFailure: string | null = null;
   clock: number = 0;
-  elevatedRouteChecked: boolean = false;
+  private elevatedRouteChecked: boolean = false;
 
   constructor(private readonly agent: Agent) {}
 
@@ -138,7 +138,7 @@ export class Combat {
     return true;
   }
 
-  giveUpIfStuck(dt: number, target: THREE.Vector3, dist: number): boolean {
+  private giveUpIfStuck(dt: number, target: THREE.Vector3, dist: number): boolean {
     const { agent } = this;
     if (!(agent.travel.pathPending && !agent.travel.hasMoveTarget)) {
       this.relocateWait = 0;
@@ -352,7 +352,7 @@ export class Combat {
     agent.grenade.tryThrow(target, dist);
   }
 
-  goOffAxis(threat: THREE.Vector3): boolean {
+  private goOffAxis(threat: THREE.Vector3): boolean {
     const { agent } = this;
     const sq = agent.squad;
     if (sq) {
@@ -371,7 +371,7 @@ export class Combat {
     return agent.travel.goTo(_v2);
   }
 
-  tryWrap(dt: number, sq: Squad | null, target: THREE.Vector3): boolean {
+  private tryWrap(dt: number, sq: Squad | null, target: THREE.Vector3): boolean {
     const { agent } = this;
     if (!sq || agent.role !== 'wrap' || this.wrapDone) return false;
     if (

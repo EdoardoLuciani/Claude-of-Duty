@@ -193,7 +193,7 @@ export class Rifle {
   }
 
   /** Fire one round if every gate allows it; false ends this frame's fire. */
-  fireRound(dt: number): boolean {
+  private fireRound(dt: number): boolean {
     const { agent } = this;
     if (this.ammo <= 0) {
       agent.animator.reload(agent.variantName === 'irregular' ? 2.9 : 2.35);

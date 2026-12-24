@@ -35,7 +35,7 @@ export class Search {
   outcome: string | null = null;
   pending = false;
   geometry: Float64Array = new Float64Array(24);
-  geometryCount = 0;
+  private geometryCount = 0;
 
   constructor(private readonly agent: Agent) {}
 
@@ -99,7 +99,7 @@ export class Search {
       : this.scan();
   }
 
-  scan(): typeof NAV_PENDING | typeof NAV_CANCELLED | undefined {
+  private scan(): typeof NAV_PENDING | typeof NAV_CANCELLED | undefined {
     const { agent } = this;
     agent.positions.count = 0;
     const origin = this.origin;
@@ -162,7 +162,7 @@ export class Search {
     return undefined;
   }
 
-  goCandidate(): void {
+  private goCandidate(): void {
     const { agent } = this;
     while (this.index < agent.positions.count) {
       const p = agent.positions.candidates[this.index];

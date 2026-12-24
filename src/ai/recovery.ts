@@ -17,7 +17,7 @@ export class StuckRecovery {
   outcome: string | null = null;
   attempts: number = 0;
   active: boolean = false;
-  time: number = 0;
+  private time: number = 0;
   wait: number = 0;
   noRouteTime: number = 0;
   count: number = 0;
@@ -25,7 +25,7 @@ export class StuckRecovery {
   readonly safePosition: THREE.Vector3;
   safeNav: SurfaceNav | null = null;
   safeSurface: number = 0;
-  safeVersion: number = -1;
+  private safeVersion: number = -1;
   relocations: number = 0;
   lastRollback: { t: number; from: THREE.Vector3Tuple; to: THREE.Vector3Tuple } | null = null;
 
@@ -86,7 +86,7 @@ export class StuckRecovery {
     this.safeVersion = grid.physics.staticWorld.version;
   }
 
-  rollback(): boolean {
+  private rollback(): boolean {
     const { agent } = this;
     if (agent.climb.live) return false;
     const grid = agent.ai.grid;

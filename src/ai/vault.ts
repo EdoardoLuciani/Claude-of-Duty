@@ -11,8 +11,8 @@ export class Vault {
   worldVersion = 0;
   cooldown: number = 0;
   t: number = -1;
-  from: THREE.Vector3 = new THREE.Vector3();
-  to: THREE.Vector3 = new THREE.Vector3();
+  private from: THREE.Vector3 = new THREE.Vector3();
+  private to: THREE.Vector3 = new THREE.Vector3();
   outcome: string | null = null;
 
   constructor(private readonly agent: Agent) {}
