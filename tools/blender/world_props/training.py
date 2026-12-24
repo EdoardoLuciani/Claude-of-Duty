@@ -27,7 +27,7 @@ def training_tote():
             for x in (-.15, .15):
                 p.box((.05, .02, .07), (x, -.186, .236), steel, share='clip')
             p.carve((.16, .004, .07), (0, -.183, .11), m.paper())
-            p.text('KIT 07', .036, (0, -.21, .112), m.ink())
+            p.text('KIT 07', .046, (0, -.21, .112), m.ink())
             p.tube([(-.056, -.18, .2), (-.056, -.226, .2), (.056, -.226, .2), (.056, -.18, .2)], .009,
                    steel, sides=4, share='bail')
     return p
@@ -56,7 +56,7 @@ def training_reel():
     for k in range(4):
         a = k * pi / 2
         p.stud((.19 * cos(a), .19 * sin(a), .818), .025, .012, steel, sides=6, dome=False)
-    p.text('50 M', .11, (0, -.36, .83), m.ink('3a2a1c'), (-pi / 2, 0, 0))
+    p.text('50 M', .13, (0, -.36, .83), m.ink('3a2a1c'), (-pi / 2, 0, 0))
     return p
 
 
@@ -129,7 +129,7 @@ def training_counter():
         p.box((.484, .016, .107), (.52, .297, z), blue, (0, 0, pi), share='drawer')
         p.carve((.132, .03, .018), (.52, .306, z + .014), m.steel())
     cream = m.ink('eee6cd', .7)
-    p.text('ISSUE COUNTER', .105, (-.12, -.32, .67), cream)
+    p.text('ISSUE COUNTER', .105, (-.12, -.32, .67), cream, face='sans')
     for x in (-.7, -.49, -.28):
         p.carve((.16, .002, .045), (x, -.306, .83), m.ink('d8a83c', .65))
     p.carve((.278, .003, .31), (.59, -.306, .667), m.ink('1f2624', .8))

@@ -1,4 +1,4 @@
-# Weapon and attachment lettering
+# Weapon, attachment and world prop lettering
 
 Offline Blender sources for editable markings; the game ships baked markings, not fonts.
 Logos stay vector art. Unmodified Google Fonts under their bundled SIL OFL files:

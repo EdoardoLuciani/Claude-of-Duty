@@ -20,7 +20,7 @@ import { BUILDINGS, GATE, SET_PIECES, STREET } from './level/layout.ts';
 import { ROOF_FIXTURES } from './level/roof-fixtures.ts';
 import { groundY, isOpen } from './queries.ts';
 import type { ClothOptions } from './util.ts';
-import { catenaryTube, clothGeometry, driftBerm, keyedRng, overlapsRect, tubeY } from './util.ts';
+import { catenaryTube, clothGeometry, driftBerm, keyedRng, overlapsRect } from './util.ts';
 
 /**
  * WORLD — set dressing.
@@ -302,11 +302,6 @@ function laundryCloth(
 }
 
 function overheadLines(A: Assembler): void {
-  const insulator = (x: number, y: number, z: number): void => {
-    A.add('concrete_dark', BOX_FINE(A), LL(IDENT, x, y, z, 0, 0.24, 0.16, 0.1), {
-      masks: [0.6, 0.5, 0.2],
-    });
-  };
   for (const [x0, y0, z0, x1, y1, z1, sag] of SET_PIECES.cables) {
     const t = catenaryTube([x0, y0, z0], [x1, y1, z1], sag, 0.022, {
       seg: 14,
@@ -323,11 +318,11 @@ function overheadLines(A: Assembler): void {
       { seg: 14, radial: 4, jitter: 0.06 }
     );
     A.addOnce('metal_dark', t2, null, { masks: [0.4, 0.7, 0.2] });
-    insulator(x0, y0 + 0.06, z0);
-    insulator(x1, y1 + 0.06, z1);
+    A.put('insulator', x0, y0 + 0.06, z0);
+    A.put('insulator', x1, y1 + 0.06, z1);
     // The paired lower span needs its own wall-mounted terminations too.
-    insulator(x0, y0 - 0.16, z0 + 0.18);
-    insulator(x1, y1 - 0.12, z1 + 0.2);
+    A.put('insulator', x0, y0 - 0.16, z0 + 0.18);
+    A.put('insulator', x1, y1 - 0.12, z1 + 0.2);
   }
 
   const SAG = 0.42;
@@ -419,9 +414,7 @@ function facadeHangings(A: Assembler): void {
 // --- rubble -----------------------------------------------------------------
 function rubbleDust(A: Assembler): void {
   for (const [x, z, yaw, w, h, d] of SET_PIECES.rubbleCover) {
-    A.addBox('concrete_prop', BOX_SOFT(A), x, groundY(x, z) + h / 2 - 0.04, z, yaw, w, h, d, {
-      masks: [0.3, 0.75, 0.45],
-    });
+    A.putS('rubble_block', x, groundY(x, z) - 0.04, z, yaw, w / 0.85, h / 0.28, d / 0.5);
   }
   for (const [x, z, radius, count] of SET_PIECES.rubble) {
     const rng = keyedRng('rubble', x, z);
@@ -564,23 +557,16 @@ function dressBuilding(A: Assembler, rng: Rng, info: BuildingInfo): void {
   }
 
   const hole = spec.stairHoles?.[info.floorY.length];
-  for (const [x, z, h, bars] of roof.aerials ?? []) {
+  for (const [x, z, h, yaw] of roof.aerials ?? []) {
     const px = rs.x + x;
     const pz = rs.z + z;
     _box.min.set(px - 0.5, roofY, pz - 0.5);
     _box.max.set(px + 0.5, roofY, pz + 0.5);
     if (hole && overlapsRect(_box, hole, 1.2))
       throw new Error(`[world] ${spec.id} roof aerial blocks stair access`);
-    const pipe = A.cache('aerial', (): THREE.BufferGeometry => tubeY(0.018, 1, { radial: 5 }));
-    A.add('metal_rust', pipe, LL(IDENT, px, roofY, pz, 0, 1, h, 1), { masks: [0.9, 0.5, 0.1] });
-    for (const [k, [yaw, length]] of bars.entries()) {
-      A.add(
-        'metal_rust',
-        pipe,
-        LL(IDENT, px, roofY + h * (0.5 + k * 0.11), pz, yaw, 1, length, 1, 0, Math.PI / 2),
-        { masks: [0.9, 0.5, 0.1] }
-      );
-    }
+    A.putS('aerial_mast', px, roofY, pz, 0, 1, h, 1);
+    A.put('aerial_head', px, roofY + h - 0.12, pz, yaw);
+    if (h > 2) A.put('aerial_head', px, roofY + h * 0.66, pz, yaw + 1.9, 0.75);
   }
 }
 

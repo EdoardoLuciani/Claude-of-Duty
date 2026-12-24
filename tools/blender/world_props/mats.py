@@ -85,6 +85,7 @@ class Value:
     def __rsub__(self, o): return self.g.math('SUBTRACT', o, self)
     def __mul__(self, o): return self.g.math('MULTIPLY', self, o)
     def __rmul__(self, o): return self.g.math('MULTIPLY', o, self)
+    def __truediv__(self, o): return self.g.math('DIVIDE', self, o)
     def __pow__(self, o): return self.g.math('POWER', self, o)
     def abs(self): return self.g.math('ABSOLUTE', self)
     def max(self, o): return self.g.math('MAXIMUM', self, o)
@@ -337,6 +338,33 @@ def weave(tone='a68c62', pitch=.011, dirt=.45, fold=1.):
     crease = s.noise(s.stretch(9, 5, 1), 1, 4, .6, 1.2)
     height = thread * .12 + slub * .12 + crease * 1.8 * fold
     return s.finish(color, .94, 0, height, .006)
+
+
+@lru_cache(None)
+def kilim(field, border, accent, w, d):
+    """Flat-woven rug. `coord` runs from the middle seam (x = 0) to the fringe (x = w)."""
+    s = Surface('kilim', .003)
+    x, y, _ = s.attribute('coord').xyz()
+    # Steps in the weave make every diagonal a staircase.
+    sx, sy = (s.math('SNAP', v, .018) for v in (x, y))
+    across = (sy - d / 2).abs()
+    edge = (w - sx).min(d / 2 - across)
+    a, b, c = srgb(field), srgb(border), srgb(accent)
+    diamond = s.math('PINGPONG', sx, .3) / .3 + across / .48
+    ring = s.math('PINGPONG', diamond * 3.2, 1)
+    color = s.mix(a, c, s.step(ring, .62, .64))
+    color = s.mix(color, b, s.step(ring, .3, .28))
+    color = s.mix(color, a, s.step(diamond, 1.24, 1.26))
+    teeth = s.math('PINGPONG', sx + sy, .06) / .06
+    color = s.mix(color, s.mix(b, c, s.step(teeth, .6, .62)), s.step(edge, .2, .195))
+    color = s.mix(color, b, s.step(edge, .07, .065))
+    color = s.mix(color, srgb('cdbf9d'), s.step(x, w - .035, w - .03))
+    broad, slub = s.noise(s.p, 4, 5, .62), s.noise(s.stretch(14, 220, 1), 1, 2)
+    color = s.tint(color, .62 + broad * .5 + slub * .22)
+    color = s.mix(color, DUST, s.step(broad, .5, .78) * .4)
+    thread = s.math('SINE', x * 900) * s.math('SINE', y * 520)
+    crease = s.noise(s.stretch(5, 3, 1), 1, 4, .6, 1.2)
+    return s.finish(color, .95, 0, thread * .1 + slub * .15 + crease * 1.2, .005, .3)
 
 
 @lru_cache(None)

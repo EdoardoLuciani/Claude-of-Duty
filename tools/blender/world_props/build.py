@@ -11,7 +11,7 @@ import time
 
 HERE = Path(__file__).resolve().parent
 ATLAS = HERE.parents[2] / '.cache/blender/props/world-props/world-props.glb'
-sys.path.insert(0, str(HERE))
+sys.path[:0] = [str(HERE), str(HERE.parent)]
 
 import bpy
 import numpy as np

@@ -355,11 +355,8 @@ const WORK_LIGHTS = [
 
 function workLights(A: Assembler): void {
   for (const { x, y, z } of WORK_LIGHTS) {
-    for (const [key, drop, w, h, d] of [
-      ['metal_dark', 0.055, 0.98, 0.11, 0.24],
-      ['lamp_lens', 0.13, 0.86, 0.04, 0.17],
-    ] as const)
-      A.add(key, BOX_THIN(A), trs(matrix, x, y - drop, z, 0, w, h, d), { visualOnly: true });
+    A.put('work_light', x, y, z);
+    A.put('work_light_lens', x, y, z);
   }
 }
 

@@ -12,6 +12,7 @@ const CONCRETE = { surface: 'concrete' } as const;
 const RUBBER = { surface: 'rubber' } as const;
 // The cloth is the impact finish; the filled volume, not fabric, stops rounds.
 const SANDBAG = { surface: 'fabric', ballisticSurface: 'sand' } as const;
+const CLOTH = { surface: 'fabric', sheetThickness: 0.002 } as const;
 const LEAF = { key: 'prop_leaf', surface: 'foliage' } as const;
 const FLAG = { key: 'prop_leaf', surface: 'fabric', sheetThickness: 0.002 } as const;
 const SCATTER = { castShadow: false } as const;
@@ -59,12 +60,38 @@ const PROPS: Record<string, PropSpec> = {
   table_small: WOOD,
   stall: { ...WOOD, skirt: 0.9 },
   shelf: { ...WOOD, skirt: 0.42 },
-  mattress: { surface: 'fabric', sheetThickness: 0.002 },
+  mattress: CLOTH,
   chair: WOOD,
   stool: WOOD,
   cabinet: { ...WOOD, skirt: 0.42 },
   tray: WOOD,
-  produce: { surface: 'fabric', sheetThickness: 0.002, maxDist: MID },
+  produce: { ...CLOTH, maxDist: MID },
+
+  // fixtures
+  manhole_cover: { ...METAL, ...SCATTER },
+  gully_grate: { ...METAL, ...SCATTER },
+  bulb_cord: { ...METAL, ...SCATTER },
+  bulb_holder: { ...METAL, ...SCATTER },
+  bulb_glass: { key: 'emissive_warm', ...SCATTER },
+  work_light: { ...METAL, visualOnly: true },
+  // Separate from the housing so the diffuser can glow.
+  work_light_lens: { key: 'lamp_lens', castShadow: false, visualOnly: true },
+  aerial_mast: METAL,
+  aerial_head: METAL,
+  insulator: METAL,
+  wall_shelf: WOOD,
+  workbench: WOOD,
+  shop_counter: WOOD,
+  sheet_tin: METAL,
+  sheet_ply: WOOD,
+  sheet_boards: WOOD,
+  cushion_red: CLOTH,
+  cushion_teal: CLOTH,
+  cushion_cream: CLOTH,
+  rug_red: { ...CLOTH, ...SCATTER },
+  rug_teal: { ...CLOTH, ...SCATTER },
+  rug_cream: { ...CLOTH, ...SCATTER },
+  blanket: CLOTH,
 
   // services
   ac_unit: METAL,
@@ -85,6 +112,7 @@ const PROPS: Record<string, PropSpec> = {
   brick_b: { ...CONCRETE, ...SCATTER },
   rock_a: { ...CONCRETE, ...SCATTER, maxDist: MID },
   rock_b: { ...CONCRETE, ...SCATTER, maxDist: MID },
+  rubble_block: CONCRETE,
   slab_shard: { ...CONCRETE, ...SCATTER },
   rebar: METAL,
   plank_a: { ...WOOD, ...SCATTER, maxDist: MID },

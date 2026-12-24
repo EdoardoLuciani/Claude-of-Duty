@@ -38,7 +38,7 @@ def ac_unit():
     for i in range(8):
         p.carve((.16, .006, .012), (.27, front - .001, -.2 + i * .036), dark)
     p.carve((.004, .008, .5), (.165, front, 0), dark)
-    p.text('KARIZ', .036, (.27, front - .02, .16), m.ink('3a5a78'))
+    p.text('KARIZ', .036, (.27, front - .02, .16), m.ink('3a5a78'), face='oblique')
     p.carve((.12, .003, .05), (.27, front - .0012, .225), m.steel('b0aca0', .4, .2))
     for s in (-1, 1):
         for i in range(9):
@@ -83,7 +83,7 @@ def sat_dish():
             p.tube([(s * .24, .15, .06), focus], .005, steel, sides=3, share='stay')
         p.cyl(.026, .075, focus, m.plastic('d1cab8'), (.32, 0, 0), sides=7, bevel=.006, round=True)
         p.cyl(.034, .03, (0, -.088, .295), m.plastic('4a4a48'), (.32, 0, 0), sides=7, bevel=.005)
-        p.text('ORBISAT', .05, (0, .02, .1), m.ink('34587c'), (-pi / 2, 0, 0))
+        p.text('ORBISAT', .05, (0, .02, .1), m.ink('34587c'), (-pi / 2, 0, 0), 'square')
     p.tube([(.02, .12, .44), (.05, .26, .3), (.03, .24, .12), (.06, .33, .015)], .006, m.rubber(.3),
            sides=3, steps=5)
     return p
@@ -107,7 +107,7 @@ def water_tank():
     for k in range(4):
         a = k * tau / 4 + .4
         p.carve((.05, .03, .03), (.21 * cos(a), .21 * sin(a), 1.062), BOLT, (0, 0, a))
-    p.text('1000 L', .13, (0, -r, .53), m.ink('dcd6c2', .55))
+    p.text('1000 L', .13, (0, -r, .53), m.ink('dcd6c2', .55), face='sans')
     frame = m.metal('5c5a53', .7, .9)
     for s in (-1, 1):
         p.box((1.2, .07, .09), (0, s * .33, .045), frame, share='rail')
@@ -204,7 +204,7 @@ def conduit_box():
     p.line([(-.03, -.08, .035), (.03, -.08, .035), (0, -.08, .087), (-.03, -.08, .035)], .007,
            m.ink('c79a22', .6))
     p.text('!', .032, (0, -.08, .053), m.ink('26231f'))
-    p.text('380 V', .026, (0, -.08, -.035), m.ink('26231f'))
+    p.text('380 V', .033, (0, -.08, -.035), m.ink('26231f'))
     for x in (-.05, .05):
         p.stud((x, 0, -.128), .016, .008, BOLT, (0, 0, -1))
     return p
@@ -220,11 +220,11 @@ def sign_board():
         p.box((.04, .06, h - .03), (s * (w / 2 + .005), 0, 0), rim, share='stile')
         p.box((.03, .12, .22), (s * (w / 2 - .14), .08, 0), m.metal('4a4844', .7, .8), share='lug')
     cream = m.ink('e4d9b8', .56)
-    p.text('PHARMACY', .165, (.13, -.03, .06), cream)
-    p.text('AL-NOOR  OPEN DAILY', .068, (.12, -.03, -.15), cream)
+    p.text('PHARMACY', .165, (.13, -.03, .06), cream, face='sans')
+    p.text('AL-NOOR  OPEN DAILY', .08, (.12, -.03, -.15), cream)
     with p.at((-.62, -.0192, .0)):
         p.carve((.18, .002, .055), (0, 0, 0), m.ink('b8372a', .56))
-        p.carve((.055, .002, .18), (0, 0, 0), m.ink('b8372a', .56))
+        p.carve((.055, .0024, .18), (0, 0, 0), m.ink('b8372a', .56))
     p.line([(-.76, -.03, -.235), (.76, -.03, -.235), (.76, -.03, .235), (-.76, -.03, .235),
             (-.76, -.03, -.235)], .008, cream)
     return p
@@ -242,8 +242,8 @@ def sign_hang():
     p.tube([(-.52, 0, 0), (.52, 0, 0)], .015, iron, sides=6)
     for k in range(2):
         with p.at(rot=(0, 0, k * pi)):
-            p.text('TEA HOUSE', .11, (0, -.02, z + .13), cream)
-            p.text('CAFE  SHISHA', .06, (0, -.02, z - .19), cream)
+            p.text('TEA HOUSE', .11, (0, -.02, z + .13), cream, face='oblique')
+            p.text('CAFE  SHISHA', .06, (0, -.02, z - .19), cream, face='oblique')
             # Tulip glass on a saucer.
             p.line([(-.05, -.02, z + .035), (-.035, -.02, z - .02), (-.045, -.02, z - .075),
                     (.045, -.02, z - .075), (.035, -.02, z - .02), (.05, -.02, z + .035),

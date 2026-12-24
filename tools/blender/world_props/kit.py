@@ -8,8 +8,13 @@ import bpy
 import numpy as np
 from mathutils import Euler, Matrix, Vector, bvhtree, geometry, noise
 
+from marking_font import apply as marking_font
+
 # Blender seeds noise_vector per process, but meshes and atlas come from separate runs.
 noise.seed_set(1)
+
+# Cap height of each marking face at size 1.
+CAP_HEIGHT = {'stamp': .546, 'sans': .539, 'oblique': .535, 'square': .386}
 
 
 @dataclass
@@ -176,10 +181,12 @@ class Prop:
         hv, hf, hc = sweep_high(pts, [r] * len(pts), 8, False)
         self.add(None, (hv, hf, hc, True), mat)
 
-    def text(self, body, height, loc, mat, rot=(0, 0, 0)):
-        """High-only lettering facing -Y before `rot`, projected onto the surface behind it."""
+    def text(self, body, height, loc, mat, rot=(0, 0, 0), face='stamp'):
+        """High-only lettering facing -Y before `rot`, projected onto the surface behind it.
+        `height` is the cap height and `face` a marking_font.py name."""
         curve = bpy.data.curves.new('text', 'FONT')
-        curve.body, curve.size, curve.resolution_u = body, height * 1.4, 3
+        curve.body, curve.size, curve.resolution_u = body, height / CAP_HEIGHT[face], 3
+        marking_font(curve, face)
         curve.align_x, curve.align_y = 'CENTER', 'CENTER'
         obj = bpy.data.objects.new('text', curve)
         bpy.context.collection.objects.link(obj)

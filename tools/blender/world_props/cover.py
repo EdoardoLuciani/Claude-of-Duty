@@ -83,8 +83,8 @@ def industrial_barrier():
         for x in (-.9, .9):
             p.carve((.34, .002, .1), (x, s * .2115, .62), m.concrete('aaa294', paint='c79a2f',
                                                                     cover=.55), (s * -.035, 0, 0))
-    p.text('PB-24', .08, (0, -.3, .5), m.ink('4a443b'))
-    p.text('2150 KG', .045, (0, -.3, .38), m.ink('4a443b'))
+    p.text('PB-24', .1, (0, -.3, .5), m.ink('4a443b'))
+    p.text('2150 KG', .056, (0, -.3, .38), m.ink('4a443b'))
     return p
 
 
@@ -168,7 +168,7 @@ def tyre_at(name, r):
             a = i * tau / 3 + .52
             with p.at(rot=(0, 0, a)):
                 with p.at((0, -.243 * k, z * k), (-pi / 2 if e > 0 else pi / 2, 0, 0)):
-                    p.text('ROADKING', .026 * k, (0, 0, 0), m.ink('55524d', .5))
+                    p.text('ROADKING', .026 * k, (0, 0, 0), m.ink('55524d', .5), face='square')
     return p
 
 
@@ -273,6 +273,10 @@ def rock_b():
     return lump('rock_b', (.15, .135, .13), m.concrete('857c6e', chips=1), 14, 9, -.008, 1.6)
 
 
+def rubble_block():
+    return lump('rubble_block', (.85, .5, .34), m.concrete('9a9080', chips=1), 31, 14, .12, .7)
+
+
 def slab_shard():
     """Fractured floor slab with bent reinforcement."""
     p, rng = Prop('slab_shard', cage=.03), Random(17)
@@ -325,4 +329,4 @@ def plank_b():
 
 
 ALL = [jersey, industrial_barrier, block_big, block_small, tyre, tyre_small, wheel_flat, pallet, cinder,
-       brick_a, brick_b, rock_a, rock_b, slab_shard, rebar, plank_a, plank_b]
+       brick_a, brick_b, rock_a, rock_b, rubble_block, slab_shard, rebar, plank_a, plank_b]

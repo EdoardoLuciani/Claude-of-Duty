@@ -66,9 +66,9 @@ def crate_a():
     for e in (-1, 1):
         rot = (0, 0, 0 if e < 0 else pi)
         with p.at(rot=rot):
-            p.text('THIS SIDE UP', .042, (0, -id_ / 2 - .0016, .43), dark)
-            p.text('AL-MINA  C-14', .046, (0, -id_ / 2 - .0016, .3), dark)
-            p.text('NET 48 KG', .036, (0, -id_ / 2 - .0016, .16), dark)
+            p.text('THIS SIDE UP', .052, (0, -id_ / 2 - .0016, .477), dark)
+            p.text('AL-MINA  C-14', .05, (0, -id_ / 2 - .0016, .341), dark)
+            p.text('NET 48 KG', .046, (0, -id_ / 2 - .0016, .205), dark)
     return p
 
 
@@ -160,10 +160,10 @@ def crate_flat():
         p.tube([(x + s * (.018 if 0 < i < 4 else .002), y, z) for i, (x, y, z) in enumerate(rope)],
                .011, m.weave('a48a5e', .008), sides=5, steps=6, share='rope')
     white = m.ink('c9c2a4', .55)
-    p.text('7.62 x 39', .05, (0, -d / 2 - .0006, .225), white)
-    p.text('1440 RDS   LOT 27-88', .026, (0, -d / 2 - .0006, .165), white)
+    p.text('7.62 x 39', .062, (0, -d / 2 - .0006, .225), white)
+    p.text('1440 RDS   LOT 27-88', .033, (0, -d / 2 - .0006, .165), white)
     with p.at(rot=(0, 0, pi)):
-        p.text('7.62 x 39', .05, (0, -d / 2 - .0006, .225), white)
+        p.text('7.62 x 39', .062, (0, -d / 2 - .0006, .225), white)
     return p
 
 
@@ -177,10 +177,10 @@ def carton(name, w, d, h, tone, label, flaps):
         p.carve((.05, .0008, .07), (0, e * (d / 2 + .0006), h - .035), tape)
     p.carve((w - .004, .0025, .003), (0, 0, h - .0004), m.void('2a1f12'))
     with p.at((0, -d / 2 - .0008, 0)):
-        p.text(label, h * .1, (0, 0, h * .6), dark)
-        p.text('KEEP DRY', h * .062, (-w * .2, 0, h * .24), dark)
+        p.text(label, h * .108, (0, 0, h * .6), dark)
+        p.text('KEEP DRY', h * .08, (-w * .2, 0, h * .24), dark)
         p.carve((w * .26, .001, h * .16), (w * .27, .0002, h * .24), m.paper())
-        p.text('0132', h * .06, (w * .27, -.0006, h * .24), dark)
+        p.text('0132', h * .08, (w * .27, -.0006, h * .24), dark)
     if flaps:
         # One lifted flap breaks the box silhouette.
         p.box((w * .985, .006, .1), (0, -d / 2 - .036, h + .024), board, (-1.05, 0, 0))
@@ -228,7 +228,7 @@ def drum(name, paint, r, h, text=None):
     if text:
         for k in range(2):
             with p.at(rot=(0, 0, k * pi + .4)):
-                p.text(text, .07, (0, -r, h / 2), m.ink('d8cfb4', .55))
+                p.text(text, .09, (0, -r, h / 2), m.ink('d8cfb4', .55))
     return p
 
 
@@ -295,7 +295,7 @@ def gas_bottle():
         a0 = k * tau / 3 + .3
         points = [(.1 * cos(a0 + u * 1.63), .1 * sin(a0 + u * 1.63)) for u in (0, .33, .67, 1)]
         ring_plate(p, points, .545, .738, .006, coat, 'collar')
-    p.text('LPG 12.5', .045, (0, -r - .0004, .36), m.ink('d9d2b8', .55))
+    p.text('LPG 12.5', .056, (0, -r - .0004, .36), m.ink('d9d2b8', .55))
     return p
 
 
@@ -352,7 +352,7 @@ def jerry_can():
     for x in (-.098, .038):
         p.box((.016, .118, .05), (x, 0, .462), coat, share='lug')
     p.cyl(.027, .04, (.132, 0, .452), m.steel('77736a', .5, .5), (0, .75, 0), sides=8, bevel=.004)
-    p.text('20 L', .06, (0, -d / 2 - .003, .21), m.ink('c8bf9c', .55))
+    p.text('20 L', .05, (0, -d / 2 - .003, .325), m.ink('c8bf9c', .55))
     return p
 
 
@@ -431,8 +431,8 @@ def sack():
     twine = [((.056 + .004 * (k % 2)) * cos(a) + .024, .052 * sin(a), .474 + .004 * sin(a * 2))
              for k, a in ((k, tau * k / 10) for k in range(10))]
     p.tube(twine, .007, m.weave('8b7146', .006), sides=4, loop=True)
-    p.text('BASMATI', .06, (0, -.19, .2), m.ink('54402b', .6))
-    p.text('25 KG', .045, (0, -.185, .115), m.ink('7c2c1f', .6))
+    p.text('BASMATI', .05, (0, -.19, .2), m.ink('54402b', .6), face='sans')
+    p.text('25 KG', .056, (0, -.185, .115), m.ink('7c2c1f', .6))
     return p
 
 

@@ -184,7 +184,7 @@ def litter():
     ink = m.ink('4a463f', .6)
 
     with p.at(rot=(-pi / 2, 0, 0)):
-        p.text('AL-YAWM', .024, (0, -.05, .074), ink)
+        p.text('AL-YAWM', .024, (0, -.05, .074), ink, face='sans')
         p.line([(-.078, -.05, .012), (-.006, -.05, .012)], .056, m.ink('6d675c', .6))
         for k in range(8):
             p.line([(.008, -.05, .04 - k * .009), (.082, -.05, .04 - k * .009)], .0035, ink)
@@ -207,8 +207,8 @@ def can():
         p.lathe([prof[0], prof[1], (.033, -.01), (.033, .02), prof[2], prof[3]], mat=m.metal(
             'a62f27', .35, .12, .2, gloss=.3), sides=9, hi=48, hi_profile=hi[:6] + [
                 (.033, -.046 + k * .009) for k in range(1, 10)] + hi[6:], wobble=crush, crease=60)
-        p.text('KOLA', .03, (0, -.03, 0), m.ink('e8e0cc'), (0, pi / 2, 0))
-        p.text('KOLA', .03, (0, .03, 0), m.ink('e8e0cc'), (0, pi / 2, pi))
+        p.text('KOLA', .03, (0, -.03, 0), m.ink('e8e0cc'), (0, pi / 2, 0), 'oblique')
+        p.text('KOLA', .03, (0, .03, 0), m.ink('e8e0cc'), (0, pi / 2, pi), 'oblique')
         p.stud((0, 0, .052), .02, .002, m.steel('b5b3ac', .35, .1), dome=False)
     return p
 
