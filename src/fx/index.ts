@@ -23,7 +23,7 @@ import {
   setSpawnVelocity,
   SP,
 } from './particles.ts';
-import { loadSpentHullGeometry, type ShellOptions, ShellSystem } from './shells.ts';
+import { type ShellOptions, ShellSystem } from './shells.ts';
 import { spawnTracer } from './tracers.ts';
 import { cone, V } from './util.ts';
 
@@ -185,7 +185,7 @@ export class FxSystem {
 
     this.lights = new LightPool(ctx.scene, 4);
 
-    this.shells = new ShellSystem(this, await loadSpentHullGeometry());
+    this.shells = new ShellSystem(this);
     ctx.scene.add(this.shells.mesh, this.shells.hullMesh);
 
     this.ambience = new Ambience(this, {
