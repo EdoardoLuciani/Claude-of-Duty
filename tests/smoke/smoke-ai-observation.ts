@@ -11,7 +11,7 @@ import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
 import { CoverMap, SurfaceNav } from '../../src/ai/nav.ts';
 import type { NavRoute } from '../../src/ai/nav.ts';
 import { Squad } from '../../src/ai/squad.ts';
-import { acquireSeconds, TACTICS } from '../../src/ai/tuning.ts';
+import { acquireSeconds, STRIKE_DUST, TACTICS } from '../../src/ai/tuning.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import type { PhysicsSystem } from '../../src/physics/index.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
@@ -115,6 +115,26 @@ for (const height of [1.78, 1.12, 0.7]) {
     'upper-body slit remains visible when both chest and head are blocked'
   );
   assert.equal(f.a.targetVisible, true);
+  f.dispose();
+}
+// Strike dust hides the player like a wall, until it thins out.
+{
+  const f = fixture();
+  f.ai.phys = f.phys;
+  f.ai._wireEvents(f.ai.ctx);
+  f.a._sense(0.01);
+  assert.equal(f.a.targetVisible, true);
+  f.ai.ctx.events.emit('explosion', {
+    kind: 'bomb',
+    position: v(0, 0, 5),
+    radius: 0,
+    damage: 0,
+  });
+  f.a._sense(0.01);
+  assert.equal(f.a.targetVisible, false, 'dust between them blocks sight');
+  f.ai.ctx.time.elapsed += STRIKE_DUST.seconds;
+  f.a._sense(0.01);
+  assert.equal(f.a.targetVisible, true, 'and clears');
   f.dispose();
 }
 {

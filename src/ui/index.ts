@@ -4,7 +4,7 @@ import { bindingLabel } from '../core/bindings.ts';
 import type { EngineContext, SystemId } from '../core/context.ts';
 import type { EngineEventMap, EngineEventName } from '../core/events.ts';
 import { isPlayerActor } from '../core/guards.ts';
-import { clamp, clamp01, damp } from '../core/math.ts';
+import { clamp, clamp01, damp, SPEED_OF_SOUND } from '../core/math.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { PlayableMap } from '../core/playable-maps.ts';
 import type { WeaponMode } from '../weapons/defs.ts';
@@ -64,6 +64,8 @@ type HudState = Omit<typeof HUD_DEFAULTS, 'fireMode'> &
     grenadeEquipped?: boolean;
   };
 type UiContext = EngineContext;
+/** Vision blur from a nearby heavy blast. */
+const SHOCK_BLUR = { range: 28, radius: 14, ms: 900 };
 
 /** Shared-device Pixi HUD with native menus; lateUpdate follows the final camera pose.
  * Controllers retain animation/derived state and read complete optional-provider snapshots.
@@ -76,6 +78,7 @@ export class UiSystem {
   ctx!: UiContext;
   root!: HTMLElement;
   centreLayer!: HTMLElement;
+  private _shock!: HTMLElement;
   health: HealthFx = new HealthFx();
   arcs: DamageArcs = new DamageArcs();
   hit: Hitmarkers = new Hitmarkers();
@@ -121,7 +124,8 @@ export class UiSystem {
     const host = document.getElementById('ui') ?? document.body;
     this.root = el('div', 'ow-hud', host);
 
-    // Stacking order: hurt overlays sit under the HUD, the menu over everything.
+    // Stacking order: blast blur and hurt overlays sit under the HUD, the menu over everything.
+    this._shock = el('div', 'ow-layer', this.root);
     this.centreLayer = el('div', 'ow-layer', this.root);
 
     const { survivalSystems } = SESSION_MODE_POLICY[ctx.config.mode];
@@ -208,6 +212,20 @@ export class UiSystem {
     on('radio:strike', (): void => {
       this.banner.show('MISSILE INBOUND', 'TAKE COVER', 3);
       this.sfx('radio_strike', 0.7);
+    });
+
+    on('explosion', (e): void => {
+      if (e.kind !== 'bomb') return;
+      const distance = ctx.camera.position.distanceTo(e.position);
+      const strength = 1 - distance / SHOCK_BLUR.range;
+      if (strength <= 0) return;
+      const blur = `blur(${SHOCK_BLUR.radius * strength}px)`;
+      // Arrives with the sound; the layer costs nothing once the animation ends.
+      this._shock.animate([{ backdropFilter: blur }, { backdropFilter: 'blur(0)' }], {
+        delay: (distance / SPEED_OF_SOUND) * 1000,
+        duration: SHOCK_BLUR.ms,
+        easing: 'ease-in',
+      });
     });
 
     on('hud:heard', (e): void => {

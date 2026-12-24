@@ -19,8 +19,8 @@ import { MASK } from '../physics/surfaces.ts';
 const STRIKE = {
   flight: 3, // s from the call to impact
   speed: 200, // m/s, straight down the approach line
-  radius: 15, // m blast radius (the grenade is 10)
-  damage: 500, // kills an unarmoured target within about 8 m in the open
+  radius: 20, // m blast radius (the grenade is 10)
+  damage: 500, // kills an unarmoured target within about 11 m in the open
   clearance: 80, // m of open air the approach needs above the mark
 };
 const { degToRad } = THREE.MathUtils;

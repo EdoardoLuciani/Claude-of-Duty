@@ -212,6 +212,19 @@ export const CAMERA = {
     freq: 22,
   },
 
+  /** Heavy ordnance: the ground shock reaches far past the blast radius. The view always
+   * returns to the aim it had. */
+  blast: {
+    range: 60, // m
+    exponent: 1.2,
+    jolt: 6 * DEG,
+    punch: 0.05,
+    rot: 6 * DEG, // rumble at full strength
+    pos: 0.07,
+    freq: 13,
+    tau: 0.55, // rumble decay, s
+  },
+
   /** Per-shot concussion shake. Overlapping shots refresh a 0..1 envelope; amplitude comes
    * from each build's muzzle gas energy and muzzle device. */
   fireVibe: {

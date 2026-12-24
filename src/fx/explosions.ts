@@ -11,6 +11,7 @@ import {
   setSpawnPosition,
   setSpawnVelocity,
 } from './particles.ts';
+import { strikeDebris } from './strike.ts';
 import { cone, discOn, V, V2 } from './util.ts';
 
 type ExplosionOptions = {
@@ -30,9 +31,12 @@ type ExplosionFx = Pick<
   | 'addSmokeColumn'
   | 'lights'
   | 'scorch'
+  | 'physics'
+  | '_tmpA'
+  | '_tmpB'
 >;
 
-/** Heavy ordnance fireball, cd/m²: bright enough to read against sunlit walls. */
+/** Fireball, cd/m²: bright enough to read against sunlit walls. */
 const FIREBALL_LUMINANCE = 60_000;
 /** Authored peak of the fireball recipe, in particle intensity units. */
 const FIREBALL_PEAK = 17;
@@ -61,18 +65,16 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): boolean {
   const px = p.x;
   const py = p.y;
   const pz = p.z;
-  // The additive recipe is authored for the dark. Heavy ordnance also burns through daylight.
   const heavy = o.kind === 'bomb';
-  const fire = heavy
-    ? Math.max(
-        1,
-        Math.min(
-          FIREBALL_LUMINANCE,
-          (FIREBALL_DISPLAY_LIMIT * SCENE_LUX) / (fx.render?.cameraGain ?? 1)
-        ) /
-          (FIREBALL_PEAK * ADDITIVE_LUMINANCE_UNIT)
-      )
-    : 1;
+  // The additive recipe is authored for the dark; daylight needs the fire's real luminance.
+  const fire = Math.max(
+    1,
+    Math.min(
+      FIREBALL_LUMINANCE,
+      (FIREBALL_DISPLAY_LIMIT * SCENE_LUX) / (fx.render?.cameraGain ?? 1)
+    ) /
+      (FIREBALL_PEAK * ADDITIVE_LUMINANCE_UNIT)
+  );
 
   // ---- core flash ---------------------------------------------------------
   let s = resetSpawn();
@@ -119,7 +121,7 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): boolean {
     s.b1 = 0.04;
     s.i1 = 0.3;
     // Let the dark smoke take over before the cooling flame turns pink on a bright sky.
-    s.alphaCurve = heavy ? 1.6 : 0.55;
+    s.alphaCurve = fire > 1 ? 1.6 : 0.55;
     s.soft = 0.6;
     s.turb = R * 0.05;
     s.turbFreq = 2.4;
@@ -264,5 +266,6 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): boolean {
   const flashCd = (100_000 * R) / 4;
   fx.lights.flash(px, py + R * 0.15, pz, 1, 0.72, 0.4, flashCd / SCENE_LUX, 0.45, 8, R * 8, 4);
   fx.scorch(px, py, pz, R);
+  if (heavy) strikeDebris(fx, p, R);
   return true;
 }

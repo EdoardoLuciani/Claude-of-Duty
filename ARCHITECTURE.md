@@ -221,6 +221,8 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
 - Weapons owns the strike charge, the designator laser and the mark; Radio owns the missile
   from launch to impact. The target is fixed at launch, and a mark no clear approach reaches
   is refused without spending the charge.
+- Strike dust blocks sight: `src/fx/strike.ts` draws it and `ai.dustBlocks()` hides the player
+  from soldiers and soldiers from HUD contacts. Keep `STRIKE_DUST` matched to the visible cloud.
 - `weapons.createInspectionModel()` returns a clone for the market preview that borrows
   geometry, materials and maps; `createSupplyInspection()` does the same for ammo, grenades
   and bandages. Model failures affect only that selection; renderer
