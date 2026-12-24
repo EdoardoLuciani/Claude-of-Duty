@@ -17,6 +17,7 @@ import bpy
 import numpy as np
 
 import kit
+from finish_maps import map_textures
 
 WIDTH, HEIGHT = 4096, 2048
 GUTTER = 3
@@ -298,19 +299,9 @@ def carrier(low, mat, images, path):
     tree.nodes.clear()
     out, bsdf = tree.nodes.new('ShaderNodeOutputMaterial'), tree.nodes.new('ShaderNodeBsdfPrincipled')
     tree.links.new(bsdf.outputs[0], out.inputs[0])
-    tex = {}
-    for name, image in images.items():
+    for image in images.values():
         image.pack()
-        tex[name] = tree.nodes.new('ShaderNodeTexImage')
-        tex[name].image = image
-    split = tree.nodes.new('ShaderNodeSeparateColor')
-    bump = tree.nodes.new('ShaderNodeNormalMap')
-    tree.links.new(tex['base'].outputs[0], bsdf.inputs['Base Color'])
-    tree.links.new(tex['orm'].outputs[0], split.inputs[0])
-    tree.links.new(split.outputs['Green'], bsdf.inputs['Roughness'])
-    tree.links.new(split.outputs['Blue'], bsdf.inputs['Metallic'])
-    tree.links.new(tex['normal'].outputs[0], bump.inputs['Color'])
-    tree.links.new(bump.outputs[0], bsdf.inputs['Normal'])
+    map_textures(mat, images['base'], images['orm'], images['normal'])
     mesh = bpy.data.meshes.new('carrier')
     mesh.from_pydata([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [], [(0, 1, 2)])
     mesh.uv_layers.new(name='UVMap').data.foreach_set('uv', (0, 0, 1, 0, 0, 1))

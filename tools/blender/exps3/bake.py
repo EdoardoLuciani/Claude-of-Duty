@@ -4,6 +4,7 @@ import math
 import bpy
 from mathutils import Vector
 from common import active
+from finish_maps import map_textures
 
 
 ATLAS_SIZE = 1024
@@ -217,7 +218,7 @@ def bake_asset(output, root, high):
     body.data.materials.append(baked)
     for polygon in body.data.polygons:
         polygon.material_index = 0
-    nodes,links = baked.node_tree.nodes,baked.node_tree.links
+    nodes = baked.node_tree.nodes
     target = nodes.new('ShaderNodeTexImage')
     nodes.active = target
     images = {}
@@ -290,21 +291,7 @@ def bake_asset(output, root, high):
     body.data.attributes['_atlas_weight'].name = 'atlas_density_weight'
     body.data.update()
     nodes.remove(target)
-    p = nodes.get('Principled BSDF')
-    for name,image in images.items():
-        tex = nodes.new('ShaderNodeTexImage')
-        tex.image = image
-        if name == 'base-color':
-            links.new(tex.outputs[0],p.inputs['Base Color'])
-        elif name == 'normal':
-            normal = nodes.new('ShaderNodeNormalMap')
-            links.new(tex.outputs[0],normal.inputs['Color'])
-            links.new(normal.outputs[0],p.inputs['Normal'])
-        else:
-            separate = nodes.new('ShaderNodeSeparateColor')
-            links.new(tex.outputs[0],separate.inputs[0])
-            links.new(separate.outputs[1],p.inputs['Roughness'])
-            links.new(separate.outputs[2],p.inputs['Metallic'])
+    map_textures(baked, images['base-color'], images['orm'], images['normal'])
     scene.render.bake.use_selected_to_active = False
     return {'highSourceTriangles':high_triangles,'targetTriangles':low_triangles,
         'bodyPrimitive':'EXPS3_body','glassPrimitive':'EXPS3_glass',

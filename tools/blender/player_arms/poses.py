@@ -71,4 +71,3 @@ def author_poses(rig, output):
         f'export const HAND_POSES = {json.dumps(poses, indent=2)};\n'
         '/** Eased blend per digit, index finger to thumb. */\n'
         f'export const HAND_POSE_EASE = {json.dumps(timing)};\n')
-    return list(poses)

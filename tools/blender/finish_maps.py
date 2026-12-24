@@ -1,5 +1,4 @@
-"""Seeded value noise, packed finish maps and the finish material shared by weapon and
-attachment builds. A seed and name prefix reproduce an asset's PNG bytes exactly."""
+"""Seeded value noise, packed finish maps and the material wiring shared by asset builds. A seed and name prefix reproduce an asset's PNG bytes exactly."""
 import bpy
 import numpy as np
 
@@ -31,6 +30,29 @@ def finish_image(name, rgb, directory=None, *, color=False):
         image.save()
     image.pack()
     return image
+
+
+def map_textures(material, base, orm, normal=None):
+    """Drive the Principled shader with a color map, a packed occlusion/roughness/metalness map
+    and an optional tangent normal map. Returns the packed map's split channels."""
+    nodes, links = material.node_tree.nodes, material.node_tree.links
+    shader = nodes['Principled BSDF']
+
+    def texture(image):
+        node = nodes.new('ShaderNodeTexImage')
+        node.image = image
+        return node.outputs['Color']
+
+    links.new(texture(base), shader.inputs['Base Color'])
+    split = nodes.new('ShaderNodeSeparateColor')
+    links.new(texture(orm), split.inputs['Color'])
+    links.new(split.outputs['Green'], shader.inputs['Roughness'])
+    links.new(split.outputs['Blue'], shader.inputs['Metallic'])
+    if normal:
+        relief = nodes.new('ShaderNodeNormalMap')
+        links.new(texture(normal), relief.inputs['Color'])
+        links.new(relief.outputs['Normal'], shader.inputs['Normal'])
+    return split.outputs
 
 
 def finish_material(name,color,metal,roughness,images,detail=.25):

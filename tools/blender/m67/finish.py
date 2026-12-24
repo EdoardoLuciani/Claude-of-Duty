@@ -5,6 +5,7 @@ from random import Random
 
 import bpy
 
+from finish_maps import map_textures
 from reflectance import STEEL, srgb_from_linear
 
 STEEL_SRGB = tuple(round(c * 255) for c in srgb_from_linear(STEEL))
@@ -88,25 +89,15 @@ def make_material():
             base.extend((*(max(0, min(255, c+grain))/255 for c in color), 1))
             surface.extend((1, rough+grain*.003, metal, 1))
 
-    def texture(tree, name, pixels, space):
+    def texture(name, pixels, space):
         image = bpy.data.images.new(name, width=w, height=h, alpha=False)
         image.colorspace_settings.name = space
         image.pixels.foreach_set(pixels)
         image.pack()
-        node = tree.nodes.new('ShaderNodeTexImage')
-        node.image = image
-        return node
+        return image
 
     material = bpy.data.materials.new('M67 | Olive enamel and worn hardware')
     material.use_nodes = True
     material.use_backface_culling = True
-    tree = material.node_tree
-    pbr = tree.nodes.get('Principled BSDF')
-    color = texture(tree, 'M67_Color', base, 'sRGB')
-    packed = texture(tree, 'M67_Surface', surface, 'Non-Color')
-    channels = tree.nodes.new('ShaderNodeSeparateColor')
-    tree.links.new(color.outputs['Color'], pbr.inputs['Base Color'])
-    tree.links.new(packed.outputs['Color'], channels.inputs['Color'])
-    tree.links.new(channels.outputs['Green'], pbr.inputs['Roughness'])
-    tree.links.new(channels.outputs['Blue'], pbr.inputs['Metallic'])
+    map_textures(material, texture('M67_Color', base, 'sRGB'), texture('M67_Surface', surface, 'Non-Color'))
     return material

@@ -4,6 +4,7 @@ from random import Random
 
 import bpy
 
+from finish_maps import map_textures
 from reflectance import GOLD, STEEL, srgb_from_linear
 
 WIDTH, HEIGHT = 512, 256
@@ -203,18 +204,6 @@ def material():
     mat.diffuse_color = (.10, .15, .07, 1)
     mat.use_nodes = True
     mat.use_backface_culling = True
-    nodes, links = mat.node_tree.nodes, mat.node_tree.links
-    bsdf = nodes.get('Principled BSDF')
-    albedo = nodes.new('ShaderNodeTexImage')
-    albedo.image = image('AMK-0132 • albedo', color, False)
-    albedo.location = (-530, 240)
-    orm = nodes.new('ShaderNodeTexImage')
-    orm.image = image('AMK-0132 • roughness + metal', masks, True)
-    orm.location = (-530, -70)
-    split = nodes.new('ShaderNodeSeparateColor')
-    split.location = (-250, -60)
-    links.new(albedo.outputs['Color'], bsdf.inputs['Base Color'])
-    links.new(orm.outputs['Color'], split.inputs['Color'])
-    links.new(split.outputs['Green'], bsdf.inputs['Roughness'])
-    links.new(split.outputs['Blue'], bsdf.inputs['Metallic'])
+    map_textures(mat, image('AMK-0132 • albedo', color, False),
+                 image('AMK-0132 • roughness + metal', masks, True))
     return mat

@@ -10,6 +10,7 @@ from mathutils import Vector
 
 from check import MAX_TARGET_TRIANGLES
 from common import active
+from finish_maps import map_textures
 
 SIZE = 2048
 
@@ -93,7 +94,7 @@ def bake_asset(output,root,source):
     body.data.materials.append(baked)
     for poly in body.data.polygons:
         poly.material_index = 0
-    n,l = baked.node_tree.nodes,baked.node_tree.links
+    n = baked.node_tree.nodes
     target = n.new('ShaderNodeTexImage')
     n.active = target
     images = {}
@@ -165,21 +166,7 @@ def bake_asset(output,root,source):
     body.data.update(calc_edges=True)
     body.data.name = 'TOR_MINI_atlas_mesh'
     n.remove(target)
-    p = n.get('Principled BSDF')
-    for name,image in images.items():
-        tex = n.new('ShaderNodeTexImage')
-        tex.image = image
-        if name == 'base-color':
-            l.new(tex.outputs[0],p.inputs['Base Color'])
-        elif name == 'normal':
-            normal = n.new('ShaderNodeNormalMap')
-            l.new(tex.outputs[0],normal.inputs['Color'])
-            l.new(normal.outputs[0],p.inputs['Normal'])
-        else:
-            separate = n.new('ShaderNodeSeparateColor')
-            l.new(tex.outputs[0],separate.inputs[0])
-            l.new(separate.outputs[1],p.inputs['Roughness'])
-            l.new(separate.outputs[2],p.inputs['Metallic'])
+    map_textures(baked, images['base-color'], images['orm'], images['normal'])
     scene.render.bake.use_selected_to_active = False
     return {'triangles':len(body.data.polygons),'opaquePrimitives':1,'atlasSize':SIZE,
         'maps':['base-color','normal','orm'],'orm':'R=1 (no baked AO), G=roughness, B=metallic',

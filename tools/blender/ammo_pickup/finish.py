@@ -2,6 +2,7 @@
 import bpy
 import numpy as np
 
+from finish_maps import map_textures
 from reflectance import STEEL, srgb_from_linear
 
 SIZE = 256
@@ -137,26 +138,16 @@ def finish():
             data_patch[bare] = (1, .42, 1)
     mat = bpy.data.materials.new('Field supply · painted steel')
     mat.use_nodes = mat.use_backface_culling = True
-    nodes, links = mat.node_tree.nodes, mat.node_tree.links
-    shader = nodes.get('Principled BSDF')
 
-    def image_node(name, pixels, space, location):
+    def image(name, pixels, space):
         height, width, _ = pixels.shape
         image = bpy.data.images.new(name, width, height, alpha=False)
         image.colorspace_settings.name = space
         image.pixels.foreach_set(pixels.ravel())
         image.pack()
-        node = nodes.new('ShaderNodeTexImage')
-        node.image, node.location = image, location
-        return node
+        return image
 
-    albedo = image_node('Ammo_Case_BaseColor', base, 'sRGB', (-560, 230))
     packed = surface.reshape(SIZE//2, 2, SIZE//2, 2, 4).mean(axis=(1, 3))
-    mr = image_node('Ammo_Case_MetalRough', packed, 'Non-Color', (-560, -75))
-    channels = nodes.new('ShaderNodeSeparateColor')
-    channels.location = (-280, -75)
-    links.new(albedo.outputs['Color'], shader.inputs['Base Color'])
-    links.new(mr.outputs['Color'], channels.inputs['Color'])
-    links.new(channels.outputs['Green'], shader.inputs['Roughness'])
-    links.new(channels.outputs['Blue'], shader.inputs['Metallic'])
+    map_textures(mat, image('Ammo_Case_BaseColor', base, 'sRGB'),
+                 image('Ammo_Case_MetalRough', packed, 'Non-Color'))
     return mat

@@ -62,6 +62,7 @@ Fit checks sample finite poses; they don't replace in-engine review.
   changes.
 - Review arms (`review_hands.py`) and hand calibration are read-only inputs. Wrap glTF
   export in `without_review_hands()`. Refit calibration only on purpose.
+- Wire baked or painted map sets with `finish_maps.map_textures`.
 - `tools/build-assets.ts` follows each build script's `tools/blender` imports into its
   cache inputs; shared helpers need no registration.
 - Export stock native Actions. No exporter hooks, GLB repair, runtime material

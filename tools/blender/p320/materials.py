@@ -1,5 +1,6 @@
 """P320 procedural finishes and unique-UV atlas baking; no cached asset inputs."""
 import bpy
+from finish_maps import map_textures
 from reflectance import BRASS, COPPER
 from .surfaces import active, bake_mesh, build_surfaces, stash_sources
 
@@ -198,27 +199,15 @@ def bake_atlas(output, asset, coords, weapon_meshes):
         mat.node_tree.links.new(n.get('Principled BSDF').outputs[0], n.get('Material Output').inputs[0])
     baked = bpy.data.materials.new('P320 | baked unique PBR')
     baked.use_nodes = True
+    map_textures(baked, atlas['base'], atlas['orm'], atlas['normal'])
     n, l = baked.node_tree.nodes, baked.node_tree.links
     p = n.get('Principled BSDF')
-    for name, im in atlas.items():
-        t = n.new('ShaderNodeTexImage')
-        t.image = im
-        if name == 'base':
-            l.new(t.outputs[0], p.inputs['Base Color'])
-        elif name == 'emission':
-            l.new(t.outputs[0], p.inputs['Emission Color'])
-            # Normalize Rec.709 Y with glTF emissive strength, not clipped atlas pixels.
-            luminance = sum(c * w for c, w in zip(TRITIUM_RGB, (.2126, .7152, .0722)))
-            p.inputs['Emission Strength'].default_value = 1 / luminance
-        elif name == 'normal':
-            norm = n.new('ShaderNodeNormalMap')
-            l.new(t.outputs[0], norm.inputs['Color'])
-            l.new(norm.outputs[0], p.inputs['Normal'])
-        else:
-            sep = n.new('ShaderNodeSeparateColor')
-            l.new(t.outputs[0], sep.inputs[0])
-            l.new(sep.outputs[1], p.inputs['Roughness'])
-            l.new(sep.outputs[2], p.inputs['Metallic'])
+    glow = n.new('ShaderNodeTexImage')
+    glow.image = atlas['emission']
+    l.new(glow.outputs[0], p.inputs['Emission Color'])
+    # Normalize Rec.709 Y with glTF emissive strength, not clipped atlas pixels.
+    luminance = sum(c * w for c, w in zip(TRITIUM_RGB, (.2126, .7152, .0722)))
+    p.inputs['Emission Strength'].default_value = 1 / luminance
     for surface, _ in surfaces:
         surface.data.materials.clear()
         surface.data.materials.append(baked)

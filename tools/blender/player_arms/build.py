@@ -3,8 +3,6 @@ Run: blender -b --python tools/blender/player_arms/build.py [-- --render]
 Metres. Helpers accept game coordinates (+Y dorsal, -Z fingers), left hand.
 Original geometry and textures; no external assets or add-ons.
 """
-import hashlib
-import json
 import math
 import sys
 from pathlib import Path
@@ -22,7 +20,7 @@ import glove
 import sleeve
 from common import active
 from drape import tube_faces
-from finish_maps import finish_image
+from finish_maps import finish_image, map_textures
 from poses import author_poses
 from rig import build_rig, skin_weights, xyz
 from sculpt import Surface
@@ -319,28 +317,19 @@ def material(name):
     shader.inputs['Specular IOR Level'].default_value = .46
     shader.inputs['Coat Weight'].default_value = .001
 
-    def texture(kind, layer):
-        coordinates, node = nodes.new('ShaderNodeUVMap'), nodes.new('ShaderNodeTexImage')
-        coordinates.uv_map, node.image = layer, images[name][kind]
-        links.new(coordinates.outputs['UV'], node.inputs['Vector'])
-        return node.outputs['Color']
-
-    def normal(kind, layer, socket):
-        node = nodes.new('ShaderNodeNormalMap')
-        node.uv_map = layer
-        links.new(texture(kind, layer), node.inputs['Color'])
-        links.new(node.outputs['Normal'], shader.inputs[socket])
-    links.new(texture('color', 'Atlas'), shader.inputs['Base Color'])
-    normal('normal', 'Atlas', 'Normal')
-    normal('detail', 'Detail', 'Coat Normal')
-    split = nodes.new('ShaderNodeSeparateColor')
-    links.new(texture('surface', 'Atlas'), split.inputs['Color'])
-    links.new(split.outputs['Green'], shader.inputs['Roughness'])
+    maps = images[name]
+    channels = map_textures(mat, maps['color'], maps['surface'], maps['normal'])
+    coordinates, relief, tile = (nodes.new('ShaderNode' + kind) for kind in ('UVMap', 'NormalMap', 'TexImage'))
+    coordinates.uv_map = relief.uv_map = 'Detail'
+    tile.image = maps['detail']
+    links.new(coordinates.outputs['UV'], tile.inputs['Vector'])
+    links.new(tile.outputs['Color'], relief.inputs['Color'])
+    links.new(relief.outputs['Normal'], shader.inputs['Coat Normal'])
     # Blue selects the detail layer; the runtime never reads it as metalness.
     metal = nodes.new('ShaderNodeMath')
     metal.operation = 'MULTIPLY'
     metal.inputs[1].default_value = 0
-    links.new(split.outputs['Blue'], metal.inputs[0])
+    links.new(channels['Blue'], metal.inputs[0])
     links.new(metal.outputs['Value'], shader.inputs['Metallic'])
     group = bpy.data.node_groups.get('glTF Material Output')
     if not group:
@@ -348,7 +337,7 @@ def material(name):
         group.interface.new_socket(name='Occlusion', in_out='INPUT', socket_type='NodeSocketFloat')
     extra = nodes.new('ShaderNodeGroup')
     extra.node_tree = group
-    links.new(split.outputs['Red'], extra.inputs['Occlusion'])
+    links.new(channels['Red'], extra.inputs['Occlusion'])
     return mat
 
 
@@ -370,7 +359,7 @@ for obj in meshes:
     modifier.object = rig
     obj.parent = rig
 
-poses = author_poses(rig, ROOT / 'src/weapons/hand-poses.ts')
+author_poses(rig, ROOT / 'src/weapons/hand-poses.ts')
 
 text = bpy.data.texts.new('START HERE')
 text.write('PLAYER ARMS\nGlove and sleeve skins, metres, left hand; the engine mirrors the right.\n'
@@ -401,14 +390,9 @@ scene.render.resolution_x, scene.render.resolution_y = 1600, 1100
 scene.cycles.samples = 48
 scene.frame_end = 52
 bpy.ops.wm.save_as_mainfile(filepath=str(OUT / 'player-arms.blend'))
-manifest = {
-    'generator': 'tools/blender/player_arms/build.py', 'export': '.cache/blender/player/arms/arms.glb', 'units': 'metres',
-    'vertices': sum(len(o.data.vertices) for o in meshes),
-    'triangles': sum(len(p.vertices) - 2 for o in meshes for p in o.data.polygons), 'bones': bones, 'poses': poses,
-    'sha256': {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
-               for p in [*sorted(HERE.glob('*.py')), HERE / 'pose-reference.json', OUT / 'arms.glb', ROOT / 'src/weapons/hand-poses.ts']}}
-(OUT / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
-print(f"[arms] {manifest['vertices']} vertices, {manifest['triangles']} triangles")
+vertices = sum(len(o.data.vertices) for o in meshes)
+triangles = sum(len(p.vertices) - 2 for o in meshes for p in o.data.polygons)
+print(f'[arms] {vertices} vertices, {triangles} triangles')
 if '--render' in sys.argv:
     scene.render.filepath = str(OUT / 'overview.png')
     bpy.ops.render.render(write_still=True)
