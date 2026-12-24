@@ -21,10 +21,10 @@ import { PlayerSystem } from './player/index.ts';
 import { RadioSystem } from './radio/index.ts';
 import { RangeSystem } from './range/index.ts';
 import { RenderSystem } from './render/index-webgpu.ts';
-import { suggestQuality } from './render/webgpu-device.ts';
+import { suggestQuality, webGpuUnsupported } from './render/webgpu-device.ts';
 import { SkySystem } from './sky/index.ts';
 import { UiSystem } from './ui/index.ts';
-import { StartMenu } from './ui/start.ts';
+import { failureReport, StartMenu } from './ui/start.ts';
 import { prefetchWeaponAssets, WeaponSystem } from './weapons/index.ts';
 import { WorldSystem } from './world/index.ts';
 
@@ -47,7 +47,7 @@ let currentEngine: Engine | null = null;
 let transition: Promise<void> | null = null;
 let readyFrame = 0;
 let failed = false;
-const startMenu = capture ? null : new StartMenu(selectMap);
+const startMenu = capture ? null : new StartMenu(selectMap, webGpuUnsupported());
 
 /** Captures ignore saved settings; tools pick their preset with `?q=`. */
 function captureQuality(): Partial<Preferences> {
@@ -83,8 +83,7 @@ function showFailure(message: string): void {
 }
 function reportBootFailure(err: unknown): void {
   console.error('[boot] init failed', err);
-  const message = err instanceof Error ? (err.stack ?? err.message) : String(err);
-  showFailure(`BOOT FAILURE\n${message}`);
+  showFailure(`BOOT FAILURE\n${failureReport(err)}`);
 }
 
 async function bootSession(map: PlayableMap): Promise<void> {

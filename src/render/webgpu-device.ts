@@ -3,6 +3,13 @@ import { Renderer, StandardNodeLibrary, WebGPUBackend } from 'three/webgpu';
 import type { RuntimeConfig } from '../core/config.ts';
 import { errorMessage } from '../core/guards.ts';
 
+/** Why this browser cannot run the game, or null when it can try. */
+export function webGpuUnsupported(): string | null {
+  return (globalThis.navigator as Partial<Navigator>).gpu
+    ? null
+    : 'WebGPU is required to play. Use a WebGPU-capable browser and device.';
+}
+
 /**
  * Use Three's public WebGPU backend directly: WebGPURenderer would install an
  * automatic WebGL2 fallback. Initialize before materials or the game loop.
@@ -11,9 +18,8 @@ export async function createWebGpuRenderer(
   canvas: HTMLCanvasElement,
   onDeviceLost?: (error: Error) => void
 ): Promise<Renderer> {
-  if (!(globalThis.navigator as Partial<Navigator>).gpu) {
-    throw new Error('WebGPU is required to play. Use a WebGPU-capable browser and device.');
-  }
+  const unsupported = webGpuUnsupported();
+  if (unsupported) throw new Error(unsupported);
 
   const parameters = {
     canvas,

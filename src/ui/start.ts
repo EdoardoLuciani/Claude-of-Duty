@@ -139,6 +139,13 @@ class StartSettings extends SettingsMenu {
   }
 }
 
+/** Message, then stack: only Chrome's `stack` already starts with the message. */
+export function failureReport(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const { message, stack = '' } = error;
+  return stack.includes(message) ? stack || message : `${message}\n${stack}`;
+}
+
 /** The landing page: map selection lives outside the game session so it needs no world
  * or GPU device. */
 export class StartMenu {
@@ -157,13 +164,15 @@ export class StartMenu {
   );
   private settings: StartSettings | null = null;
 
-  constructor(select: (map: PlayableMap) => void) {
+  /** `unsupported` says why no map can start here; the menu shows it and keeps Settings usable. */
+  constructor(select: (map: PlayableMap) => void, unsupported: string | null) {
     const [firstChoice, ...otherChoices] = PLAYABLE_MAPS.map((map): HTMLButtonElement => {
       const button = startButton(map.label, (): void => select(map), 'start-mode');
       button.append(el('span', 'start-summary', null, map.summary));
+      button.disabled = unsupported !== null;
       return button;
     });
-    this.firstChoice = firstChoice;
+    this.firstChoice = unsupported === null ? firstChoice : this.settingsButton;
     const github = el('a', 'start-github', null, 'GitHub');
     github.href = REPO_URL;
     github.target = '_blank';
@@ -179,6 +188,7 @@ export class StartMenu {
     // Keys reveal the focused entry; moving the pointer goes back to hover-only highlighting.
     this.panel.addEventListener('keydown', (): void => this.panel.setAttribute('data-keys', ''));
     this.panel.onpointermove = (): void => this.panel.removeAttribute('data-keys');
+    if (unsupported !== null) this.panel.append(el('p', 'start-notice', null, unsupported));
     this.panel.append(menu, basicControls(), github);
   }
 

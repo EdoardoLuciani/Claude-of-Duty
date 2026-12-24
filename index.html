@@ -193,6 +193,12 @@
         text-transform: uppercase;
         text-shadow: 0 0.15em 0.6em rgb(0 0 0 / 0.45);
       }
+      .start-notice {
+        max-width: 32rem;
+        margin: 1.5rem 0 0;
+        padding-left: 1rem;
+        border-left: 3px solid var(--ui-accent);
+      }
       .start-modes {
         display: flex;
         flex-direction: column;
@@ -228,7 +234,11 @@
       .start-modes .start-button:focus {
         outline: none;
       }
-      .start-modes .start-button:hover,
+      .start-modes .start-button:disabled {
+        color: var(--ui-muted);
+        cursor: default;
+      }
+      .start-modes .start-button:enabled:hover,
       #start-menu[data-keys] .start-button:focus {
         color: var(--ui-accent);
         border-left-color: var(--ui-accent);
