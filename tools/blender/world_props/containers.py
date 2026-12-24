@@ -199,15 +199,18 @@ def drum(name, paint, r, h, text=None):
     p = Prop(name, cage=.045)
     skin = m.metal(paint, .55, .6) if paint else m.rust(.3)
     third = h / 3
-    lo = [(r - .012, 0), (r, .012), (r - .006, third - .03), (r + .004, third), (r - .006, third + .03),
-          (r - .006, 2 * third - .03), (r + .004, 2 * third), (r - .006, 2 * third + .03),
-          (r, h - .012), (r - .01, h)]
-    hi = [(0, .012), (r - .03, .012), (r - .022, 0), (r - .004, 0), (r + .001, .01), (r - .007, .022)]
+    wall = r - .012
+    lo = [(r - .012, 0), (r, .008), (r, .018), (wall, .026)]
+    hi = [(0, .012), (r - .03, .012), (r - .022, 0), (r - .004, 0), (r + .001, .006), (r + .001, .017),
+          (wall - .001, .026)]
     for c in (third, 2 * third):
-        hi += [(r - .007, c - .024), (r - .003, c - .014), (r + .003, c - .005), (r + .003, c + .005),
-               (r - .003, c + .014), (r - .007, c + .024)]
-    hi += [(r - .007, h - .022), (r + .001, h - .01), (r - .002, h), (r - .018, h), (r - .026, h - .014),
-           (r * .6, h - .014), (r * .58, h - .011), (r * .5, h - .011), (r * .48, h - .014), (0, h - .014)]
+        lo += [(wall, c - .026), (r + .003, c - .007), (r + .003, c + .007), (wall, c + .026)]
+        hi += [(wall - .001, c - .03), (wall + .003, c - .02), (r + .001, c - .01), (r + .004, c - .003),
+               (r + .004, c + .003), (r + .001, c + .01), (wall + .003, c + .02), (wall - .001, c + .03)]
+    lo += [(wall, h - .026), (r, h - .018), (r - .002, h), (r - .02, h), (r - .026, h - .016)]
+    hi += [(wall - .001, h - .026), (r + .001, h - .017), (r + .001, h - .006), (r - .004, h), (r - .018, h),
+           (r - .026, h - .016), (r * .6, h - .016), (r * .58, h - .012), (r * .5, h - .012),
+           (r * .48, h - .016), (0, h - .016)]
     dents = Random(name)
     knocks = [(dents.uniform(0, tau), dents.uniform(.15, h - .15), dents.uniform(.01, .02))
               for _ in range(5)]
@@ -217,7 +220,7 @@ def drum(name, paint, r, h, text=None):
             near = max(0, 1 - ((cos(a - k) - 1) ** 2 * 40 + ((q.z - z) / .13) ** 2))
             q.xy *= 1 - near * deep / r
         return q
-    p.lathe(lo, mat=skin, sides=16, hi=96, hi_profile=hi, wobble=dent, crease=50, repeat=2)
+    p.lathe(lo, mat=skin, sides=20, hi=120, hi_profile=hi, wobble=dent, crease=50, repeat=2)
     for a, rr in ((.6, .032), (3.6, .018)):
         x, y = cos(a) * r * .74, sin(a) * r * .74
         p.stud((x, y, h - .014), rr + .01, .004, skin)
