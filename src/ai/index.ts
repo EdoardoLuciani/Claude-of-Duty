@@ -303,12 +303,12 @@ export class AiSystem {
     on('bullet:segment', (e): void => {
       this._hearCrack(e);
       for (const a of this.agents) {
-        if (!a.alive || a === e.shooter || (e.shot && a._suppressedShots.includes(e.shot)))
+        if (!a.alive || a === e.shooter || (e.shot && a.suppressedShots.includes(e.shot)))
           continue;
         const d = this._distanceToSegment(a.position, e.from, e.to, a.eyeHeight);
         if (d < 2.6) {
           if (e.shot)
-            a._suppressedShots[a._suppressedCursor++ % a._suppressedShots.length] = e.shot;
+            a.suppressedShots[a.suppressedCursor++ % a.suppressedShots.length] = e.shot;
           a.suppress(0.45 * (1 - d / 2.6) + 0.12);
         }
       }
@@ -854,7 +854,7 @@ export class AiSystem {
       dir,
       shooter: agent,
       weapon: 'ai_rifle',
-      damage: agent.weaponDamage,
+      damage: agent.rifle.damage,
       penetration: COMBAT.penetration,
       maxDist: COMBAT.maxRange,
       dragK: COMBAT.dragK,
@@ -1131,8 +1131,8 @@ export class AiSystem {
       return PATH_DEFERRED.budget;
     }
     const solve = (): number =>
-      actor && out === actor.path
-        ? grid.findRoute(from, dest, actor.route, actor)
+      actor && out === actor.travel.path
+        ? grid.findRoute(from, dest, actor.travel.route, actor)
         : grid.findPath(from, dest, out, actor);
     const n = grid.worker ? grid.worker.run(actor?.id ?? -1, 'path', solve, from) : solve();
     if (n === NAV_PENDING || n === NAV_CANCELLED) {
@@ -1156,8 +1156,8 @@ export class AiSystem {
     for (let i = 0; i < count && this._pathBudget > 0; i++) {
       const index = (start + i) % count,
         a = this.agents[index];
-      if (!a.alive || !a.pathPending || a.staged || a.ladder) continue;
-      a._goTo(a._pendingDest);
+      if (!a.alive || !a.travel.pathPending || a.staged || a.climb.live) continue;
+      a.travel.goTo(a.travel.pendingDest);
       this._pathCursor = (index + 1) % count;
     }
   }
@@ -1169,7 +1169,7 @@ export class AiSystem {
     if (owner === a) return true;
     const queue = this._ladderQueue.getOrInsertComputed(id, newLadderQueue);
     for (let i = queue.length - 1; i >= 0; i--) {
-      if (!queue[i].alive || queue[i].ladder?.descriptor.id !== id) queue.splice(i, 1);
+      if (!queue[i].alive || queue[i].climb.live?.descriptor.id !== id) queue.splice(i, 1);
     }
     if (!queue.includes(a)) queue.push(a);
     if (owner || queue[0] !== a || !this.ladderClear(a, descriptor)) return false;
@@ -1208,7 +1208,7 @@ export class AiSystem {
       return false;
     // A dismounted owner must not park across the next claimant's return to entry.
     return !(this._ladderQueue.get(descriptor.id) ?? []).some((other): boolean | null => {
-      const l = other.ladder;
+      const l = other.climb.live;
       return (
         other !== a &&
         other.alive &&

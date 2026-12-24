@@ -165,3 +165,9 @@ export function applySpread(
   dir.y /= m;
   dir.z /= m;
 }
+
+/** A soldier this close to its cover point is in cover (m). */
+export const COVER_ARRIVE = 0.25;
+/** Seconds before asking again after a failed path, and the longest such wait. */
+export const PATH_FAIL_WAIT = 0.35;
+export const PATH_FAIL_WAIT_MAX = 2.5;

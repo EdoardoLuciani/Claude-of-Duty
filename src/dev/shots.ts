@@ -88,7 +88,7 @@ function stageSkyActor(e: Engine): void {
     floor,
     Math.atan2(camera.position.x - p.x, camera.position.z - p.z)
   );
-  a.staged = { noDamage: true, update: (actor, dt): void => actor._drive(dt) };
+  a.staged = { noDamage: true, update: (actor, dt): void => actor.drive(dt) };
   skyActor = a;
 }
 
