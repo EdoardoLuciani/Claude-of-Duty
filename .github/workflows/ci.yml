@@ -1,0 +1,148 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    # Only develop merges into main, and its own push already checked it.
+    branches-ignore: [main]
+
+concurrency:
+  # A new push supersedes a PR's run; branch runs finish, so their caches are saved.
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  actions: write # delete the asset bundle a develop build superseded
+
+jobs:
+  ci:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      # Fork and Dependabot runs get no secrets.
+      CAN_DEPLOY: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+    environment:
+      name: ${{ github.event_name == 'pull_request' && 'preview' || github.ref_name == 'main' && 'production' || 'develop' }}
+      url: ${{ steps.deploy.outputs.pages-deployment-alias-url || steps.deploy.outputs.deployment-url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun ci
+      - run: bun run static
+
+      - name: Read tool versions
+        run: |
+          bun -e '
+            import { GLTFPACK_VERSION } from "./build/models.ts";
+            import { BLENDER_VERSION } from "./tools/lib/blender.ts";
+            console.log("BLENDER_VERSION=" + BLENDER_VERSION);
+            console.log("GLTFPACK_VERSION=" + GLTFPACK_VERSION.replace("gltfpack ", ""));
+          ' >> "$GITHUB_ENV"
+      - name: Cache Blender and gltfpack
+        id: tools
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/asset-tools
+          key: asset-tools-v1-ubuntu24-${{ runner.arch }}-blender${{ env.BLENDER_VERSION }}-gltfpack${{ env.GLTFPACK_VERSION }}
+      - name: Install Blender and gltfpack
+        if: steps.tools.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          blender="blender-$BLENDER_VERSION-linux-x64.tar.xz"
+          release="release/Blender${BLENDER_VERSION%.*}/$blender"
+          curl -fsSL --retry 3 -o "$blender" "https://download.blender.org/$release" ||
+            curl -fsSL --retry 3 -o "$blender" "https://mirror.clarkson.edu/blender/$release"
+          curl -fsSL --retry 3 -o gltfpack.zip "https://github.com/zeux/meshoptimizer/releases/download/v$GLTFPACK_VERSION/gltfpack-ubuntu.zip"
+          sha256sum --check <<EOS
+          32949925325bb85ee4273ea4c05841aa7abad81c5549c1543409f6824bc182fe  $blender
+          0666d9dc40d60fe5b9a45f3fc24f8e6ca87112974bd5de9ca57152aa13d06017  gltfpack.zip
+          EOS
+          mkdir -p asset-tools
+          tar -xJf "$blender" -C asset-tools
+          unzip -q gltfpack.zip -d asset-tools
+      - run: printf '%s\n' "$RUNNER_TEMP/asset-tools" "$RUNNER_TEMP/asset-tools/blender-$BLENDER_VERSION-linux-x64" >> "$GITHUB_PATH"
+
+      # The build skips every step whose inputs are unchanged. Cache keys are content hashes, so
+      # an entry is saved only when something was rebuilt. Main saves none of these: releases
+      # are far apart, so its entries would only evict others.
+      - name: Restore models and textures
+        id: assets
+        uses: actions/cache/restore@v6
+        with:
+          # `public/models/*` lists each folder, so the world exclusion applies.
+          path: &assets |
+            .cache/assets/*.sha256
+            .cache/assets/*.hash
+            .cache/blender
+            public/models/*
+            !public/models/world
+          key: assets-v1-
+      - name: Hash world sources
+        id: source
+        run: echo "world=$(bun tools/worldgen/source-hash.ts)" >> "$GITHUB_OUTPUT"
+      - name: Restore world
+        id: world
+        uses: actions/cache/restore@v6
+        with:
+          path: public/models/world
+          key: world-${{ steps.source.outputs.world }}
+      # The traces dominate a world rebuild, but change less often than the world.
+      - name: Restore sky-transfer traces
+        id: sky
+        if: steps.world.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: .cache/sky-transfer/*.trace
+          key: sky-transfer-v1-
+
+      - run: bun run build
+      - name: Save world
+        if: github.ref != 'refs/heads/main' && steps.world.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: public/models/world
+          key: ${{ steps.world.outputs.cache-primary-key }}
+      - name: Save sky-transfer traces
+        if: >-
+          github.ref != 'refs/heads/main' &&
+          !endsWith(steps.sky.outputs.cache-matched-key, hashFiles('.cache/sky-transfer/*.trace'))
+        uses: actions/cache/save@v6
+        with:
+          path: .cache/sky-transfer/*.trace
+          key: sky-transfer-v1-${{ hashFiles('.cache/sky-transfer/*.trace') }}
+      # ~600 MB, so only develop saves it, and each bundle replaces the last.
+      - name: Save models and textures
+        id: save-assets
+        if: >-
+          github.ref == 'refs/heads/develop' &&
+          !endsWith(steps.assets.outputs.cache-matched-key, hashFiles('.cache/assets/*.sha256', '.cache/assets/*.hash'))
+        uses: actions/cache/save@v6
+        with:
+          path: *assets
+          key: assets-v1-${{ hashFiles('.cache/assets/*.sha256', '.cache/assets/*.hash') }}
+      - name: Delete superseded models and textures
+        continue-on-error: true
+        if: steps.save-assets.outcome == 'success' && steps.assets.outputs.cache-matched-key != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD_KEY: ${{ steps.assets.outputs.cache-matched-key }}
+        run: gh cache delete "$OLD_KEY" --repo "$GITHUB_REPOSITORY"
+
+      - run: bun test
+      - name: Deploy to Cloudflare Pages
+        # A PR from develop or main must not overwrite that branch's own site.
+        if: env.CAN_DEPLOY == 'true' && github.head_ref != 'develop' && github.head_ref != 'main'
+        id: deploy
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: >-
+            pages deploy dist --project-name=claude-of-duty
+            --branch=${{ github.head_ref || github.ref_name }} --commit-dirty=true
