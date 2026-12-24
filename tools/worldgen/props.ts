@@ -19,6 +19,8 @@ const SCATTER = { castShadow: false } as const;
 // Each draw distance adds draws per map cell, so clutter keeps to these two.
 const NEAR = 45;
 const MID = 75;
+// Merged small pieces; pebble-sized, so nothing collides with them.
+const DEBRIS = { ...CONCRETE, ...SCATTER, maxDist: MID, visualOnly: true } as const;
 
 /**
  * How each prop from tools/blender/world_props behaves in the level: impact surface, dust
@@ -113,11 +115,10 @@ const PROPS: Record<string, PropSpec> = {
   rock_a: { ...CONCRETE, ...SCATTER, maxDist: MID },
   rock_b: { ...CONCRETE, ...SCATTER, maxDist: MID },
   rubble_block: CONCRETE,
-  // Merged small pieces; pebble-sized, so nothing collides with them.
-  gravel_a: { ...CONCRETE, ...SCATTER, maxDist: MID, visualOnly: true },
-  gravel_b: { ...CONCRETE, ...SCATTER, maxDist: MID, visualOnly: true },
-  clutter_a: { ...CONCRETE, ...SCATTER, maxDist: MID, visualOnly: true },
-  clutter_b: { ...CONCRETE, ...SCATTER, maxDist: MID, visualOnly: true },
+  gravel_a: DEBRIS,
+  gravel_b: DEBRIS,
+  clutter_a: DEBRIS,
+  clutter_b: DEBRIS,
   slab_shard: { ...CONCRETE, ...SCATTER },
   rebar: METAL,
   plank_a: { ...WOOD, ...SCATTER, maxDist: MID },

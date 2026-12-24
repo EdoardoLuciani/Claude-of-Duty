@@ -654,14 +654,14 @@ export function buildGate(A: Assembler): void {
     [cxR, (hR + hT) / 2, 1.45, 1.15],
   ]);
   // a bent aerial breaks the tower's hard corner against the sky
-  box('metal_rust', [xR1 - 0.5, hT + 1.9, z], [0.06, 3.4, 0.06], [0.95, 0.5, 0], 0.07);
+  A.putS('aerial_mast', xR1 - 0.5, hT, z, 0, 1, 3.6, 1, 0, 0.07);
 
   // The span over the opening, its rampart walkway and the arch stones under it.
   const spanH = bodyH - height;
   box('plaster_sand', [0, height + spanH / 2, z], [span + 0.4, spanH, depth], [0.45, 0.6, 0.35]);
   box('roof_screed', [0, bodyH + 0.11, front + 0.38], [span + 1.4, 0.22, 0.82], [0.55, 0.35, 0.15]);
-  parapet('plaster_sand', -span / 2 - 0.6, span / 2 + 0.6, bodyH + 0.22, front, 1.2);
   const r = span / 2;
+  parapet('plaster_sand', -r - 0.6, r + 0.6, bodyH + 0.22, front, 1.2);
   for (let i = 0; i <= 15; i++) {
     const a = (i / 15) * Math.PI;
     box(

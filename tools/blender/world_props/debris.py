@@ -1,21 +1,28 @@
 """Ready-made patches of small debris; every piece reuses the baked charts of its own prop."""
+from functools import cache
 from math import cos, pi, sin, sqrt, tau
 from random import Random
 
 from cover import brick_a, brick_b, rock_a, rock_b
-from kit import Part, Prop, frame
+from kit import Prop
 from nature import litter
 
 # Height of each piece's origin above the ground; stones and bricks sit slightly sunk.
 REST = {rock_a: .05, rock_b: .032, brick_a: .026, brick_b: .026, litter: .004}
 
 
+@cache
+def parts(make):
+    return make().parts
+
+
 def patch(name, pieces):
     """Merge (prop, x, y, yaw, scale) pieces into one prop."""
     p = Prop(name)
     for make, x, y, yaw, scale in pieces:
-        turn = frame((x, y, REST[make] * scale), (0, 0, yaw), scale)
-        p.parts += [Part(part.mesh.moved(turn), part.share, part.density) for part in make().parts]
+        with p.at((x, y, REST[make] * scale), (0, 0, yaw), scale):
+            for part in parts(make):
+                p.add(part.mesh, None, None, share=part.share, density=part.density)
     return p
 
 

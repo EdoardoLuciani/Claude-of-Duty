@@ -128,7 +128,7 @@ export const PALETTE = {
     surface: 'dirt',
     opts: { vertexMasks: true, scale: 1.8, wear: [0, 0.5, 0.45, 0] },
   },
-  /** Contact grit (Assembler.put / props.dustSkirt) shares the road's gravel
+  /** Contact grit (Assembler.dust) shares the road's gravel
    * generator, with darker, greyer tint and contact-line grime rather than mud cracks.
    */
   dust_skirt: {

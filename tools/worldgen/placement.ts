@@ -53,14 +53,6 @@ export function placed(prototype: string): THREE.Matrix4[] {
   );
 }
 
-/** Whether a prop stands on another one rather than on the ground. */
-function stacked({ position: [x, y, z] }: Placement): boolean {
-  return PLACEMENTS.some(
-    ({ position: [px, py, pz] }): boolean =>
-      y - py > 0.1 && y - py < 1.6 && Math.hypot(x - px, z - pz) < 0.3
-  );
-}
-
 export function placeBaked(A: Assembler): void {
   for (const placement of PLACEMENTS) {
     if (!A.has(placement.prototype)) {
@@ -69,6 +61,6 @@ export function placeBaked(A: Assembler): void {
       );
     }
     A.place(placement.prototype, transform(placement));
-    if (!stacked(placement)) A.dust(placement.prototype, ...placement.position, placement.scale[0]);
   }
+  A.dust();
 }

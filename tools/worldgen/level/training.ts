@@ -612,6 +612,7 @@ export function buildTraining(A: Assembler): void {
   grenadeBay(A);
   dressTraining(A);
   workLights(A);
+  A.dust();
 }
 
 export function trainingMetadata(A: Assembler): BuildMetadata {

@@ -251,20 +251,43 @@ export class Assembler {
   }
 
   /** Place with loose transform arguments — the common case. */
-  put(id: string, x: number, y: number, z: number, ry = 0, s = 1, rx = 0, rz = 0): this {
-    trs(_m, x, y, z, ry, s, s, s, rx, rz);
-    this.place(id, _m);
-    this.dust(id, x, y, z, s);
-    return this;
+  put(id: string, x: number, y: number, z: number, ry = 0, s = 1): this {
+    return this.putS(id, x, y, z, ry, s, s, s);
   }
 
-  /** Ground a prop. The fillet is never tilted and never rotated with the prop:
-   * it is a pile of dust, not part of the object. */
-  dust(id: string, x: number, y: number, z: number, s: number): void {
-    const r = (this._protos.get(id)?.skirt ?? 0) * s;
-    if (r === 0) return;
-    trs(_m, x, y + 0.004, z, (x * 2.7 + z * 1.9) % 6.283, r, 1, r);
-    this.place('dust_skirt', _m);
+  /** Pile dust around the base of every placed prop with a skirt, unless the prop stands on
+   * another one. The fillet is never tilted with the prop: it is not part of the object. */
+  dust(): void {
+    const protos = [...this._protos.values()];
+    const solids = protos.flatMap(({ geo, visualOnly, matrices }): THREE.Box3[] => {
+      if (!geo || visualOnly) return [];
+      geo.computeBoundingBox();
+      return matrices.map((matrix): THREE.Box3 => geo.boundingBox!.clone().applyMatrix4(matrix));
+    });
+    const fillets = this._protos.get('dust_skirt')!.matrices;
+    const base = new THREE.Vector3();
+    const scale = new THREE.Vector3();
+    for (const { skirt, matrices } of protos) {
+      if (skirt === 0) continue;
+      for (const matrix of matrices) {
+        const { x, y, z } = base.setFromMatrixPosition(matrix);
+        const stacked = solids.some(
+          ({ min, max }): boolean =>
+            min.y < y - 0.1 &&
+            Math.abs(max.y - y) < 0.2 &&
+            min.x < x &&
+            x < max.x &&
+            min.z < z &&
+            z < max.z
+        );
+        if (stacked) continue;
+        const r = skirt * scale.setFromMatrixScale(matrix).x;
+        // Placed matrices already carry the level transform.
+        fillets.push(
+          trs(new THREE.Matrix4(), x, y + 0.004, z, (x * 2.7 + z * 1.9) % 6.283, r, 1, r)
+        );
+      }
+    }
   }
 
   putS(

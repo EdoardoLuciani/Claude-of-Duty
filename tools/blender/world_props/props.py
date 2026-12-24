@@ -9,6 +9,7 @@ import services
 import training
 import vehicle
 
+# The first prop to use a shared chart bakes it, so debris, which only borrows charts, stays last.
 MODULES = [containers, cover, fixtures, furniture, nature, services, training, vehicle, debris]
 
 

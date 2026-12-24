@@ -72,8 +72,8 @@ function caseProfile(): THREE.Vector2[] {
 }
 
 /** An open, straight-walled 12-gauge hull, modelled to the same reference size as the case. */
-function hullGeometry(): THREE.LatheGeometry {
-  const profile = [
+function hullProfile(): THREE.Vector2[] {
+  return [
     [0, 0],
     [CASE_RIM, 0],
     [CASE_RIM, 0.001],
@@ -83,12 +83,28 @@ function hullGeometry(): THREE.LatheGeometry {
     [0.0042, 0.006],
     [0, 0.006],
   ].map(([r, y]): THREE.Vector2 => new THREE.Vector2(r, y));
-  return new THREE.LatheGeometry(profile, 12).translate(0, -CASE_LEN / 2, 0);
+}
+
+/** Dynamic instances of a turned profile, with the origin at its centre of mass. */
+function shellMesh(
+  name: string,
+  profile: THREE.Vector2[],
+  segments: number,
+  material: MeshStandardNodeMaterial
+): THREE.InstancedMesh<THREE.LatheGeometry> {
+  const geometry = new THREE.LatheGeometry(profile, segments).translate(0, -CASE_LEN / 2, 0);
+  const mesh = new THREE.InstancedMesh(geometry, material, CAPACITY);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  mesh.count = 0;
+  mesh.name = name;
+  return mesh;
 }
 
 export class ShellSystem {
   fx: ShellFx;
-  geometry: THREE.LatheGeometry;
   textures: ReturnType<typeof buildBrassTextures>;
   material: MeshStandardNodeMaterial;
   mesh: THREE.InstancedMesh;
@@ -105,11 +121,6 @@ export class ShellSystem {
 
   constructor(fx: ShellFx) {
     this.fx = fx;
-    const geo = new THREE.LatheGeometry(caseProfile(), 16);
-    geo.translate(0, -0.0225, 0); // origin at the centre of mass
-    geo.computeVertexNormals();
-    this.geometry = geo;
-
     const tex = buildBrassTextures(fx.rng.fork(), 128);
     this.textures = tex;
     const mat = new MeshStandardNodeMaterial({
@@ -124,14 +135,7 @@ export class ShellSystem {
     });
     mat.name = 'fx-brass';
     this.material = mat;
-
-    this.mesh = new THREE.InstancedMesh(geo, mat, CAPACITY);
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.mesh.frustumCulled = false;
-    this.mesh.castShadow = false;
-    this.mesh.receiveShadow = false;
-    this.mesh.count = 0;
-    this.mesh.name = 'fx-shells';
+    this.mesh = shellMesh('fx-shells', caseProfile(), 16, mat);
 
     this.hullMaterial = new MeshStandardNodeMaterial();
     this.hullMaterial.name = 'fx-shotgun-hull';
@@ -140,13 +144,7 @@ export class ShellSystem {
     this.hullMaterial.colorNode = mix(mat.color, color(0.27, 0.025, 0.019), plastic);
     this.hullMaterial.metalnessNode = plastic.oneMinus();
     this.hullMaterial.roughnessNode = mix(0.35, 0.5, plastic);
-    this.hullMesh = new THREE.InstancedMesh(hullGeometry(), this.hullMaterial, CAPACITY);
-    this.hullMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.hullMesh.frustumCulled = false;
-    this.hullMesh.castShadow = false;
-    this.hullMesh.receiveShadow = false;
-    this.hullMesh.count = 0;
-    this.hullMesh.name = 'fx-shotgun-hulls';
+    this.hullMesh = shellMesh('fx-shotgun-hulls', hullProfile(), 12, this.hullMaterial);
 
     for (let i = 0; i < CAPACITY; i++) {
       const proxy = new THREE.Object3D();
@@ -326,7 +324,7 @@ export class ShellSystem {
 
   dispose(): void {
     for (const s of this.slots) if (s.alive) this._release(s);
-    this.geometry.dispose();
+    this.mesh.geometry.dispose();
     this.material.dispose();
     this.textures.normal.dispose();
     this.textures.orm.dispose();
