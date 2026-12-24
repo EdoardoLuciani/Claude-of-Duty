@@ -143,7 +143,7 @@ for (const pellets of [1, 8, 96]) {
   hit.hear(v(80), 80, 'crack');
   assert.equal(hit.lastKnownKind, 'fire', 'the next crack does not erase the hit direction');
   assert.equal(
-    downrange.agent._noteEvidence(v(), 'report', 0),
+    downrange.agent.noteEvidence(v(), 'report', 0),
     true,
     'a squad report replaces a crack'
   );

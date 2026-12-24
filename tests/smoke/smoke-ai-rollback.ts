@@ -65,34 +65,34 @@ function look(x: number, y: number, z: number, tx: number, ty: number, tz: numbe
 }
 function tick(): void {
   a.ctx.time.elapsed += 3.1;
-  a._tickNoProgress(3.1);
+  a.recovery.update(3.1);
 }
 look(0, 2, 20, 0, 2, 21);
-a._rememberSafePosition();
-assert.ok(a._safeSurface, 'checkpoint is an actual standing, attached pose');
-const checkpoint = a._safePosition.clone();
+a.recovery.rememberSafePosition();
+assert.ok(a.recovery.safeSurface, 'checkpoint is an actual standing, attached pose');
+const checkpoint = a.recovery.safePosition.clone();
 // Fixture placement simulates a stranded island, not a credited walking route.
 a.position.set(0, 0.908, 0);
 a.controller.setPosition(0, 0.908, 0);
 a.controller.probeGround();
-a._goTo(new Vector3(-9, 0.008, 0));
-assert.equal(a.pathReason, 'disconnected');
-a._rememberSafePosition();
+a.travel.goTo(new Vector3(-9, 0.008, 0));
+assert.equal(a.travel.pathReason, 'disconnected');
+a.recovery.rememberSafePosition();
 assert.ok(
-  a._safePosition.equals(checkpoint),
+  a.recovery.safePosition.equals(checkpoint),
   'a different component must not replace the safe checkpoint'
 );
 for (let i = 0; i < 3; i++) tick();
-assert.equal(a.recoveryAttempts, 3);
-assert.equal(a.recoveryOutcome, 'blocked');
-assert.equal(a.relocations, 0, 'exhaust bounded walking attempts first');
+assert.equal(a.recovery.attempts, 3);
+assert.equal(a.recovery.outcome, 'blocked');
+assert.equal(a.recovery.relocations, 0, 'exhaust bounded walking attempts first');
 
 look(0, 2, 20, 0, 1, 0);
 tick();
-assert.equal(a.relocations, 0, 'visible source forbids rollback');
-assert.equal(a.recoveryOutcome, 'failed', 'exhausted walking recovery cannot loop forever');
-assert.equal(a.pathReason, 'execution-blocked');
-assert.equal(a.hasMoveTarget, false);
+assert.equal(a.recovery.relocations, 0, 'visible source forbids rollback');
+assert.equal(a.recovery.outcome, 'failed', 'exhausted walking recovery cannot loop forever');
+assert.equal(a.travel.pathReason, 'execution-blocked');
+assert.equal(a.travel.hasMoveTarget, false);
 const old = a.position.clone();
 a.position.set(20, 0.9, 0);
 look(-6, 2, 8, -6, 1, 0);
@@ -107,7 +107,7 @@ const neighbor = makeAgent({
 });
 a.ai.agents.push(neighbor);
 tick();
-assert.equal(a.relocations, 0, 'occupied destination forbids rollback');
+assert.equal(a.recovery.relocations, 0, 'occupied destination forbids rollback');
 const shorter = makeAgent({ position: a.position, radius: 0.34 * 0.985, height: 1.78 * 0.985 });
 neighbor.position.y = checkpoint.y - shorter.height - 0.01;
 assert.equal(
@@ -121,41 +121,41 @@ wall.position.set(-6, 1, 0);
 wall.updateMatrixWorld(true);
 phys.addStatic(wall, 'concrete');
 tick();
-assert.equal(a.relocations, 0, 'dirty collision forbids rollback');
+assert.equal(a.recovery.relocations, 0, 'dirty collision forbids rollback');
 phys.rebuildStatic();
 tick();
-assert.equal(a.relocations, 0, 'a previously safe but now blocked pose is not reusable');
+assert.equal(a.recovery.relocations, 0, 'a previously safe but now blocked pose is not reusable');
 phys.removeStatic(wall);
 phys.rebuildStatic();
 tick();
 assert.equal(
-  a.relocations,
+  a.recovery.relocations,
   0,
   'collision rebuild invalidates old checkpoints, even after removing the obstruction'
 );
 // Establish a new physically occupied checkpoint in the new collision revision.
 a.position.copy(checkpoint);
 a.controller.setPosition(checkpoint.x, checkpoint.y, checkpoint.z);
-a._safeSurface = 0;
-a._recoveryCount = 0;
-a._rememberSafePosition();
+a.recovery.safeSurface = 0;
+a.recovery.count = 0;
+a.recovery.rememberSafePosition();
 a.position.copy(old);
 a.controller.setPosition(old.x, old.y, old.z);
-a._recoveryCount = 3;
-a._recoveryOrigin.copy(old);
+a.recovery.count = 3;
+a.recovery.origin.copy(old);
 a.ai._pathBudget = 0;
 tick();
-assert.equal(a.relocations, 1);
+assert.equal(a.recovery.relocations, 1);
 assert.equal(
   a.recoveries.length,
   1,
   'exceptional repositioning remains observable to traversal gates'
 );
-assert.equal(a.recoveryOutcome, 'relocated', 'never label rollback as walking arrival');
+assert.equal(a.recovery.outcome, 'relocated', 'never label rollback as walking arrival');
 assert.ok(a.position.distanceTo(checkpoint) < 0.02);
-assert(a.lastRollback);
-assert.ok(a.lastRollback.from[1] > 0.8);
-assert.ok(a.pathPending, 'resume through the ordinary deferred solve queue');
+assert(a.recovery.lastRollback);
+assert.ok(a.recovery.lastRollback.from[1] > 0.8);
+assert.ok(a.travel.pathPending, 'resume through the ordinary deferred solve queue');
 assert.equal(a.ai._pathBudget, 0, 'no emergency budget bypass');
 assert.ok(
   a.position.distanceTo(new Vector3(-9, 0.008, 0)) > 2,

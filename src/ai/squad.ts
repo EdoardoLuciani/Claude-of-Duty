@@ -274,14 +274,7 @@ export class Squad {
       this.elevated = m;
       this.elevatedSince = this.time;
       this._unsupported = 0;
-      m.peek.end();
-      m.setState('combat');
-      m.cover = pick;
-      m.coverPos.set(pick.x, pick.y, pick.z);
-      m.peek.firePos.copy(m.coverPos);
-      m.combat.elevatedRouteChecked = false;
-      m.peek.fails = 0;
-      m.travel.goTo(m.coverPos);
+      m.combat.takeElevation(pick);
       return;
     }
   }

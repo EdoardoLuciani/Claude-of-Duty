@@ -645,7 +645,9 @@ export class TelemetrySystem {
         pathIndex: a.travel.pathIndex,
         pathRequest: a.travel.pathOutcome ? vec(a.travel.pendingDest) : null,
         waypoint: a.travel.hasMoveTarget ? vec(a.travel.path[a.travel.pathIndex]) : null,
-        path: a.travel.hasMoveTarget ? a.travel.path.slice(a.travel.pathIndex, a.travel.pathLen).map(vec) : null,
+        path: a.travel.hasMoveTarget
+          ? a.travel.path.slice(a.travel.pathIndex, a.travel.pathLen).map(vec)
+          : null,
         vault: a.vault.outcome ?? null,
         vaultT: n3(a.vault.t),
         recovery: a.recovery.outcome ?? null,

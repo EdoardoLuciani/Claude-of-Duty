@@ -5,6 +5,7 @@ import type { Agent } from './agent.ts';
 import { NAV_CANCELLED, NAV_PENDING } from './attachment-queries.ts';
 import { INFANTRY } from './capabilities.ts';
 import { FRIENDLY_HOLD, isBannedCover, LONG_RANGE } from './intent.ts';
+import type { BakedCoverPoint } from './nav-format.ts';
 import type { Squad } from './squad.ts';
 import { COVER_ARRIVE, TACTICS } from './tuning.ts';
 
@@ -291,7 +292,7 @@ export class Combat {
     const inPeek = agent.peek.active || agent.peek.returning;
 
     if (agent.cover && !atHide && !inPeek) {
-      // moving into position: close self-defense is handled before agent branch
+      // moving into position: close self-defense is handled before this branch
       agent.combatAction = 'cover-travel';
       agent.desiredSpeed = 4.3;
       agent.crouch = false;
@@ -397,7 +398,7 @@ export class Combat {
         this.wrapDone = true;
         agent.role = 'hold';
       }
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- _fallbackStuck() may clear the path
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- giveUpIfStuck() may clear the path
       return agent.travel.pathPending || agent.wantFire;
     }
     // A route already installed by the shared budget is success. Do not solve again.
@@ -414,13 +415,26 @@ export class Combat {
       agent.wantFire = false;
       return true;
     }
-    // Created agent tick, so the give-up above cannot have elapsed yet.
-    // oxlint-disable-next-line typescript/no-unnecessary-condition -- _goOffAxis() may queue a path
+    // Created this tick, so the give-up above cannot have elapsed yet.
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- goOffAxis() may queue a path
     if (agent.travel.pathPending) {
       agent.wantFire = false;
       return true;
     }
     return false;
+  }
+
+  /** Leave for the overwatch point the squad picked. */
+  takeElevation(point: BakedCoverPoint): void {
+    const { agent } = this;
+    agent.peek.end();
+    agent.setState(STATE.COMBAT);
+    agent.cover = point;
+    agent.coverPos.set(point.x, point.y, point.z);
+    agent.peek.firePos.copy(agent.coverPos);
+    this.elevatedRouteChecked = false;
+    agent.peek.fails = 0;
+    agent.travel.goTo(agent.coverPos);
   }
 
   rejectCover(reason: string): void {

@@ -11,6 +11,8 @@ const _v = new THREE.Vector3();
 /** Steers a soldier along its route, around teammates and through the character controller. */
 export class Locomotion {
   steer: THREE.Vector3 = new THREE.Vector3();
+  /** Speed the current steering asks for (m/s). */
+  private want = 0;
 
   constructor(private readonly agent: Agent) {}
 
@@ -24,16 +26,9 @@ export class Locomotion {
       agent.vault.update(dt);
       return;
     }
-    let step: NavLadderStep | null = null;
-    if (agent.travel.hasMoveTarget)
-      for (const candidate of agent.travel.route.ladderSteps) {
-        if (candidate.entryIndex === agent.travel.pathIndex) {
-          step = candidate;
-          break;
-        }
-      }
-    if (step && (agent.travel.pathPending || dt <= 0)) return;
+    const step = this.ladderStep();
     if (step) {
+      if (agent.travel.pathPending || dt <= 0) return;
       const nav = agent.ai.grid,
         descriptor = nav?.ladders[step.ladderId - 1];
       if (!nav || !descriptor || !agent.controller) {
@@ -44,13 +39,40 @@ export class Locomotion {
       agent.climb.update(dt);
       return;
     }
+    const distance = this.followRoute();
+    this.avoidTeammates();
+    if (this.steer.lengthSq() > 1e-6) this.steer.normalize();
+
+    // speed: ease toward the request so starts and stops have weight
+    const targetSpeed = this.want * (agent.crouch ? 0.42 : 1) * (1 - agent.suppression * 0.25);
+    agent.speed += (targetSpeed - agent.speed) * Math.min(1, dt * 7);
+    if (agent.speed < 0.05) agent.speed = 0;
+
+    this.face(dt);
+    // Dense corners can be closer than one running frame: never overshoot them.
+    this.move(Math.min(agent.speed * dt, distance), dt);
+  }
+
+  /** The ladder that starts at the current waypoint, if any. */
+  private ladderStep(): NavLadderStep | null {
+    const { travel } = this.agent;
+    if (!travel.hasMoveTarget) return null;
+    for (const step of travel.route.ladderSteps) {
+      if (step.entryIndex === travel.pathIndex) return step;
+    }
+    return null;
+  }
+
+  /** Steer at the current waypoint, taking the next on arrival. Returns the distance to it. */
+  private followRoute(): number {
+    const { agent } = this;
     const wp =
       agent.travel.hasMoveTarget && agent.travel.pathIndex < agent.travel.pathLen
         ? agent.travel.path[agent.travel.pathIndex]
         : null;
     this.steer.set(0, 0, 0);
-    let want = 0,
-      distance = Infinity;
+    this.want = 0;
+    let distance = Infinity;
 
     if (wp) {
       const to = _v.copy(wp).sub(agent.position);
@@ -77,18 +99,22 @@ export class Locomotion {
       } else if (d > 1e-6) {
         to.multiplyScalar(1 / d);
         this.steer.copy(to);
-        want = agent.desiredSpeed;
+        this.want = agent.desiredSpeed;
       }
     }
 
     // Stop the old path from leaving the pending proof's origin; collision,
     // gravity and emergency local separation remain live.
     if (agent.travel.pathPending && agent.travel.waitingNav) {
-      want = 0;
+      this.want = 0;
       this.steer.set(0, 0, 0);
     }
+    return distance;
+  }
 
-    // local avoidance: push off squadmates and steer around them
+  /** Push off squadmates and steer around them. */
+  private avoidTeammates(): void {
+    const { agent } = this;
     const others = agent.ai.agents;
     for (let i = 0; i < others.length; i++) {
       const o = others[i];
@@ -111,17 +137,13 @@ export class Locomotion {
       // tangential bias breaks head-on deadlocks deterministically
       this.steer.x += (-dz / d) * push * 0.35 * (agent.id % 2 ? 1 : -1);
       this.steer.z += (dx / d) * push * 0.35 * (agent.id % 2 ? 1 : -1);
-      if (want === 0) want = agent.desiredSpeed * 0.35;
+      if (this.want === 0) this.want = agent.desiredSpeed * 0.35;
     }
+  }
 
-    if (this.steer.lengthSq() > 1e-6) this.steer.normalize();
-
-    // speed: ease toward the request so starts and stops have weight
-    const targetSpeed = want * (agent.crouch ? 0.42 : 1) * (1 - agent.suppression * 0.25);
-    agent.speed += (targetSpeed - agent.speed) * Math.min(1, dt * 7);
-    if (agent.speed < 0.05) agent.speed = 0;
-
-    // facing: look where we are going, or at the threat when engaged
+  /** Look where we are going, or at the threat when engaged. */
+  private face(dt: number): void {
+    const { agent } = this;
     const engaged =
       agent.state === STATE.COMBAT ||
       agent.state === STATE.SUPPRESSED ||
@@ -145,10 +167,11 @@ export class Locomotion {
     if (Math.abs(dy) > 0.9 && agent.speed < 0.3) agent.animator.turn(dy > 0 ? 1 : -1);
     const turnRate = agent.speed > 0.3 ? 6.5 : 3.4;
     agent.yaw += Math.max(-turnRate * dt, Math.min(turnRate * dt, dy));
+  }
 
-    /* integrate through the character controller */
-    // Dense corners can be closer than one running frame: never overshoot them.
-    const travel = Math.min(agent.speed * dt, distance);
+  /** Move `travel` metres through the character controller, noticing whatever is in the way. */
+  private move(travel: number, dt: number): void {
+    const { agent } = this;
     const c = agent.controller;
     if (c) {
       const g = agent.phys.gravity;

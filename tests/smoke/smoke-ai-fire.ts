@@ -10,8 +10,8 @@ import * as THREE from 'three';
  *
  *   bun test ./tests/smoke/smoke-ai-fire.ts
  */
+import { STATE } from '../../src/ai/agent-state.ts';
 import type { Agent } from '../../src/ai/agent.ts';
-import { STATE } from '../../src/ai/agent.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
 import { CoverMap } from '../../src/ai/nav.ts';
@@ -19,7 +19,7 @@ import { createPathCompletion, PATH_DEFERRED, type PathResult } from '../../src/
 import { Squad } from '../../src/ai/squad.ts';
 import { COMBAT } from '../../src/ai/tuning.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
-import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
+import { type AgentPatch, makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import {
   brainAnimator,
   coverPoint,
@@ -40,29 +40,19 @@ function lastShot(times: number[]): number {
 const DT = 1 / 60;
 const rng = midpointRng();
 
-function stubAgent(over: Partial<Agent> = {}): Agent {
+function stubAgent(...over: AgentPatch[]): Agent {
   const { agent: a, cover } = makeCombatAgent(
     {
-      targetVisible: true,
-      // Navigation wait contracts apply outside the new close-defense interrupt.
+      targetVisible: true, // Navigation wait contracts apply outside the new close-defense interrupt.
       lastKnown: new THREE.Vector3(0, 1.1, -10),
       lastKnownAge: 0.2,
       position: new THREE.Vector3(0, 0, 10),
       yaw: Math.PI,
       targetYaw: Math.PI,
-      peekTimer: 9,
       crouch: false,
       aimWeight: 1,
       speed: 0,
       aimTarget: new THREE.Vector3(0, 1.1, -10),
-      weaponRange: COMBAT.viewRange,
-      fireRate: COMBAT.fireRate,
-      spread: 0,
-      magSize: 30,
-      ammo: 30,
-      burstLeft: 0,
-      fireCooldown: 0,
-      burstCooldown: 0,
       eyeHeight: 1.62,
       rng,
       ctx: createTestContext(),
@@ -70,8 +60,19 @@ function stubAgent(over: Partial<Agent> = {}): Agent {
         muzzleWorld: new THREE.Vector3(0.15, 1.42, 10),
         muzzleDir: new THREE.Vector3(0, 0, -1),
       }),
+      peek: { timer: 9 },
+      rifle: {
+        range: COMBAT.viewRange,
+        fireRate: COMBAT.fireRate,
+        spread: 0,
+        magSize: 30,
+        ammo: 30,
+        burstLeft: 0,
+        fireCooldown: 0,
+        burstCooldown: 0,
+      },
     },
-    over
+    ...over
   );
 
   cover.pick = (): null => null;
@@ -99,16 +100,16 @@ function attachShots(a: Agent): { origin: THREE.Vector3; dir: THREE.Vector3 }[] 
 }
 
 function tickAgent(a: Agent, dt = DT): void {
-  a.fireCooldown -= dt;
-  a.burstCooldown -= dt;
-  a.peekTimer -= dt;
-  a.repathTimer -= dt;
+  a.rifle.fireCooldown -= dt;
+  a.rifle.burstCooldown -= dt;
+  a.peek.timer -= dt;
+  a.travel.repathTimer -= dt;
   if (a.lastKnownAge < 1e6) a.lastKnownAge += dt;
-  if (a.pathPending) a._goTo(a._pendingDest);
-  a._think(dt);
+  if (a.travel.pathPending) a.travel.goTo(a.travel.pendingDest);
+  a.think(dt);
   aimMuzzle(a);
-  a._shoot(dt);
-  a._updateFireBlock();
+  a.rifle.update(dt);
+  a.rifle.updateFireBlock();
 }
 
 const budgetProbe = createPathCompletion();
@@ -161,23 +162,23 @@ function run(
 
 /* 1. clear shot */
 {
-  const a = stubAgent({ repathTimer: 9 });
+  const a = stubAgent({ travel: { repathTimer: 9 } });
   const shots = attachShots(a);
   tickAgent(a);
-  assert.ok(shots.length >= 1, `clear shot never fired (block=${a.fireBlock})`);
-  assert.notEqual(a.fireBlock, 'relocating');
+  assert.ok(shots.length >= 1, `clear shot never fired (block=${a.rifle.fireBlock})`);
+  assert.notEqual(a.rifle.fireBlock, 'relocating');
 }
 
 /* 2. unreachable cover drops and fires */
 {
-  const a = stubAgent({ cover: farCover(), repathTimer: 9 });
+  const a = stubAgent({ cover: farCover(), travel: { repathTimer: 9 } });
   wirePath(a);
   a.ai.requestPath = (_from, _to, _out, completion): PathResult => {
     completion.outcome = 'unreachable';
     return completion;
   };
   const shots = attachShots(a);
-  a._goTo(a.coverPos);
+  a.travel.goTo(a.coverPos);
   tickAgent(a);
   assert.equal(a.cover, null, 'unreachable cover must drop');
   assert.ok(shots.length >= 1, 'unreachable cover must still produce a shot');
@@ -185,12 +186,12 @@ function run(
 
 /* 3. deferred navigation — hold, then bounded exposed fire */
 {
-  const a = stubAgent({ cover: farCover(), repathTimer: 9 });
+  const a = stubAgent({ cover: farCover(), travel: { repathTimer: 9 } });
   wirePath(a);
   a.ai._pathBudget = 0;
-  a._goTo(a.coverPos);
-  assert.equal(a.pathPending, true);
-  assert.equal(a.hasMoveTarget, false);
+  a.travel.goTo(a.coverPos);
+  assert.equal(a.travel.pathPending, true);
+  assert.equal(a.travel.hasMoveTarget, false);
   const shots = attachShots(a);
   let t = 0;
   while (t < 0.9) {
@@ -198,17 +199,17 @@ function run(
     t += DT;
     assert.equal(shots.length, 0, `fired at t=${t.toFixed(3)} before the relocate bound`);
   }
-  assert.equal(a.fireBlock, 'relocating');
+  assert.equal(a.rifle.fireBlock, 'relocating');
   while (t < 1.2 && shots.length === 0) {
     tickStarved(a);
     t += DT;
   }
   assert.ok(
     shots.length >= 1,
-    `deferred nav never fell back (t=${t.toFixed(3)} block=${a.fireBlock})`
+    `deferred nav never fell back (t=${t.toFixed(3)} block=${a.rifle.fireBlock})`
   );
   assert.ok(t < 1.15, `fallback waited ${t.toFixed(3)}s`);
-  assert.notEqual(a.fireBlock, 'relocating');
+  assert.notEqual(a.rifle.fireBlock, 'relocating');
 }
 
 /* 4. distant walking relocate keeps the weapon down */
@@ -216,46 +217,45 @@ function run(
   const cover = farCover();
   const a = stubAgent({
     cover,
-    repathTimer: 9,
-    hasMoveTarget: true,
     desiredSpeed: 4.3,
     speed: 4.3,
+    travel: { repathTimer: 9, hasMoveTarget: true },
   });
-  a.moveTarget.copy(a.coverPos);
-  a.path[0] = a.coverPos.clone();
-  a.pathLen = 1;
+  a.travel.moveTarget.copy(a.coverPos);
+  a.travel.path[0] = a.coverPos.clone();
+  a.travel.pathLen = 1;
   const { shots } = run(a, 1.4);
   assert.equal(shots.length, 0, 'a walking relocate must keep the weapon down');
-  assert.equal(a.fireBlock, 'relocating');
+  assert.equal(a.rifle.fireBlock, 'relocating');
 }
 
 /* 5. two blocked peeks abandon, then a clear muzzle fires */
 {
   const cover = coverPoint({ x: 0, y: 0, z: 10, dx: 0, dz: -1, high: false });
-  const a = stubAgent({ cover, peekTimer: 0, repathTimer: 9 });
-  a.firePos.set(0.95, 0, 10);
+  const a = stubAgent({ cover, peek: { timer: 0 }, travel: { repathTimer: 9 } });
+  a.peek.firePos.set(0.95, 0, 10);
   assert.ok(a.ai.cover);
   a.ai.cover.peekOffset = (_c, _t, _e, out): number => {
     out.set(0.95, 0, 10);
     return 1;
   };
   a.phys.lineOfSight = (): boolean => false;
-  a._combat(DT);
-  a.position.copy(a.firePos);
+  a.combat.update(DT);
+  a.position.copy(a.peek.firePos);
   for (let i = 0; i < 22; i++) {
-    a._combat(DT);
+    a.combat.update(DT);
     assert.equal(a.wantFire, false, 'weapon settling cannot bypass a blocked muzzle');
   }
-  assert.equal(a._returning, true);
+  assert.equal(a.peek.returning, true);
   a.position.copy(a.coverPos);
-  a._returning = false;
-  a.peekTimer = 0;
-  a._combat(DT);
-  a.position.copy(a.firePos);
-  for (let i = 0; i < 22; i++) a._combat(DT);
+  a.peek.returning = false;
+  a.peek.timer = 0;
+  a.combat.update(DT);
+  a.position.copy(a.peek.firePos);
+  for (let i = 0; i < 22; i++) a.combat.update(DT);
   assert.equal(a.cover, null, 'two blocked peeks abandon the point');
   a.phys.lineOfSight = (): boolean => true;
-  a.peekTimer = 9;
+  a.peek.timer = 9;
   const shots = attachShots(a);
   tickAgent(a);
   assert.ok(shots.length >= 1, 'abandoned peek must still produce a shot');
@@ -263,36 +263,36 @@ function run(
 
 /* 6. friendly obstruction */
 {
-  const a = stubAgent({ repathTimer: 9, burstLeft: 5 });
+  const a = stubAgent({ travel: { repathTimer: 9 }, rifle: { burstLeft: 5 } });
   a.ai.agents = [a, stubAgent({ id: 2, position: new THREE.Vector3(0, 0, 5) })];
   const shots = attachShots(a);
   aimMuzzle(a);
   a.wantFire = true;
-  a._shoot(DT);
-  a._updateFireBlock();
+  a.rifle.update(DT);
+  a.rifle.updateFireBlock();
   assert.equal(shots.length, 0, 'must not shoot a teammate');
-  assert.equal(a.fireBlock, 'friendly');
+  assert.equal(a.rifle.fireBlock, 'friendly');
 
   // Sustained defensive fire must not turn a friendly hold into route arrival.
-  a._setState(STATE.RETREAT);
+  a.setState(STATE.RETREAT);
   a.health = 30;
   a.suppression = 1.6;
   wirePath(a);
   const destination = new THREE.Vector3(0, 0, 30);
-  a._goTo(destination);
-  const pathLen = a.pathLen;
+  a.travel.goTo(destination);
+  const pathLen = a.travel.pathLen;
   for (let i = 0; i < 60; i++) tickAgent(a);
   assert.equal(a.state, STATE.RETREAT);
-  assert.equal(a.hasMoveTarget, true);
-  assert.equal(a.pathLen, pathLen);
-  assert.deepEqual(a.moveTarget, destination);
+  assert.equal(a.travel.hasMoveTarget, true);
+  assert.equal(a.travel.pathLen, pathLen);
+  assert.deepEqual(a.travel.moveTarget, destination);
   assert.ok(a.desiredSpeed > 0, 'withdrawal must continue while the shot is blocked');
   assert.equal(shots.length, 0, 'retreat cannot bypass the friendly-fire guard');
 
-  a._setState(STATE.FLANK);
-  a._breakFriendlyPeek();
-  assert.equal(a.hasMoveTarget, true, 'friendly cleanup must also preserve a flank route');
-  assert.equal(a.pathLen, pathLen);
+  a.setState(STATE.FLANK);
+  a.combat.breakFriendlyPeek();
+  assert.equal(a.travel.hasMoveTarget, true, 'friendly cleanup must also preserve a flank route');
+  assert.equal(a.travel.pathLen, pathLen);
 }
 
 /* 7. suppression and reload */
@@ -306,32 +306,36 @@ function run(
   const sShots = attachShots(sup);
   tickAgent(sup);
   assert.equal(sShots.length, 0);
-  assert.equal(sup.fireBlock, 'suppressed');
+  assert.equal(sup.rifle.fireBlock, 'suppressed');
 
-  const rel = stubAgent({ repathTimer: 9 });
+  const rel = stubAgent({ travel: { repathTimer: 9 } });
   rel.animator.reloadT = 0;
   const rShots = attachShots(rel);
   rel.wantFire = true;
-  rel._shoot(DT);
-  rel._updateFireBlock();
+  rel.rifle.update(DT);
+  rel.rifle.updateFireBlock();
   assert.equal(rShots.length, 0);
-  assert.equal(rel.fireBlock, 'reload');
+  assert.equal(rel.rifle.fireBlock, 'reload');
 }
 
 /* Suppression changes tactics, not authorization to return safe fire. */
 for (const state of [STATE.COMBAT, STATE.FLANK, STATE.RETREAT]) {
-  const a = stubAgent({ state, suppression: 1.6, hasMoveTarget: state !== STATE.COMBAT });
-  a.moveTarget.set(15, 0, 10);
+  const a = stubAgent({
+    state,
+    suppression: 1.6,
+    travel: { hasMoveTarget: state !== STATE.COMBAT },
+  });
+  a.travel.moveTarget.set(15, 0, 10);
   const shots = attachShots(a);
   tickAgent(a);
   assert.ok(shots.length > 0, `${state}: exposed suppressed soldier must return fire`);
-  assert.equal(a.fireBlock, null, 'diagnostics must not claim shooting is suppressed');
+  assert.equal(a.rifle.fireBlock, null, 'diagnostics must not claim shooting is suppressed');
   if (state !== STATE.COMBAT)
-    assert.equal(a.hasMoveTarget, true, 'defensive fire preserves escape route');
+    assert.equal(a.travel.hasMoveTarget, true, 'defensive fire preserves escape route');
 }
 {
-  const a = stubAgent({ suppression: 1.6, cover: farCover(), hasMoveTarget: true });
-  a.moveTarget.copy(a.coverPos);
+  const a = stubAgent({ suppression: 1.6, cover: farCover(), travel: { hasMoveTarget: true } });
+  a.travel.moveTarget.copy(a.coverPos);
   const shots = attachShots(a);
   tickAgent(a);
   assert.equal(a.state, STATE.SUPPRESSED);
@@ -345,7 +349,7 @@ for (const state of [STATE.COMBAT, STATE.FLANK, STATE.RETREAT]) {
   assert.equal(a.crouch, true);
   assert.equal(a.desiredSpeed, 0);
   assert.equal(a.wantFire, false);
-  assert.equal(a.fireBlock, 'suppressed');
+  assert.equal(a.rifle.fireBlock, 'suppressed');
   assert.equal(a.combatAction, 'suppressed-hide');
   assert.equal(shots.length, fired, 'duck only after reaching verified protection');
   a.suppression = 0.4;
@@ -363,13 +367,13 @@ for (const state of [STATE.COMBAT, STATE.FLANK, STATE.RETREAT]) {
   assert.ok(shots.length > 0, 'invalid shelter must not leave an exposed soldier mute');
 }
 {
-  const a = stubAgent({ suppression: 1.6, repathTimer: 0 });
+  const a = stubAgent({ suppression: 1.6, travel: { repathTimer: 0 } });
   wirePath(a);
   assert.ok(a.ai.cover);
   a.ai.cover.pick = (): BakedCoverPoint => farCover();
   const shots = attachShots(a);
   tickAgent(a);
-  assert.ok(a.cover && a.hasMoveTarget, 'under pressure, prioritize a route to shelter');
+  assert.ok(a.cover && a.travel.hasMoveTarget, 'under pressure, prioritize a route to shelter');
   assert.ok(a.desiredSpeed > 0);
   assert.ok(shots.length > 0, 'selecting cover must not silence defensive fire');
 }
@@ -396,49 +400,49 @@ for (const reason of [
   if (reason === 'reload') a.animator.reloadT = 0;
   if (reason === 'vault') a.animator.vaultT = 0;
   const shots = attachShots(a);
-  a._think(DT);
+  a.think(DT);
   aimMuzzle(a);
   if (reason === 'alignment') a.animator.muzzleDir.set(1, 0, 0);
-  a._shoot(DT);
-  a._updateFireBlock();
+  a.rifle.update(DT);
+  a.rifle.updateFireBlock();
   assert.equal(shots.length, 0, `suppression cannot bypass ${reason}`);
-  if (reason === 'muzzle' || reason === 'alignment') assert.equal(a.fireBlock, 'muzzle');
-  if (reason === 'friendly') assert.equal(a.fireBlock, 'friendly');
-  if (reason === 'reload') assert.equal(a.fireBlock, 'reload');
+  if (reason === 'muzzle' || reason === 'alignment') assert.equal(a.rifle.fireBlock, 'muzzle');
+  if (reason === 'friendly') assert.equal(a.rifle.fireBlock, 'friendly');
+  if (reason === 'reload') assert.equal(a.rifle.fireBlock, 'reload');
 }
 {
   const cover = coverPoint({ x: 0, y: 0, z: 10, high: false });
-  const a = stubAgent({ cover, suppression: 0.8, peeking: true, peekTimer: 0.5 });
-  a.firePos.copy(a.position);
-  a._updatePeek(null, a.lastKnown, 20, 0.2);
-  assert.ok(a.peekTimer < 0.5, 'light suppression shortens an arrived exposure');
+  const a = stubAgent({ cover, suppression: 0.8, peek: { active: true, timer: 0.5 } });
+  a.peek.firePos.copy(a.position);
+  a.peek.update(null, a.lastKnown, 20, 0.2);
+  assert.ok(a.peek.timer < 0.5, 'light suppression shortens an arrived exposure');
   assert.equal(a.wantFire, true, 'light suppression retains safe fire during exposure');
   a.suppression = 1.6;
   tickAgent(a);
-  assert.equal(a.peeking, false, 'heavy suppression cancels exposure before another peek');
+  assert.equal(a.peek.active, false, 'heavy suppression cancels exposure before another peek');
   assert.equal(a.crouch, true, 'duck at a verified hide position');
 }
 
 /* 8. eye LOS / barrel alignment must not authorize a shot through cover */
 {
-  const a = stubAgent({ repathTimer: 9, burstLeft: 8 });
+  const a = stubAgent({ travel: { repathTimer: 9 }, rifle: { burstLeft: 8 } });
   a.phys.lineOfSight = (from): boolean => from.y >= 1.55;
   const shots = attachShots(a);
-  a._think(DT);
+  a.think(DT);
   assert.equal(a.wantFire, true, 'eyes may still want the shot');
-  a._shoot(DT);
-  a._updateFireBlock();
+  a.rifle.update(DT);
+  a.rifle.updateFireBlock();
   assert.equal(shots.length, 0, 'blocked muzzle must not fire');
-  assert.equal(a.fireBlock, 'muzzle');
+  assert.equal(a.rifle.fireBlock, 'muzzle');
 
   a.animator.muzzleDir.set(1, 0, 0);
   a.phys.lineOfSight = (): boolean => true;
   a.wantFire = true;
-  a._muzzleBlocked = false;
-  a._shoot(DT);
-  a._updateFireBlock();
+  a.rifle.muzzleBlocked = false;
+  a.rifle.update(DT);
+  a.rifle.updateFireBlock();
   assert.equal(shots.length, 0, 'misaligned barrel must not fire');
-  assert.equal(a.fireBlock, 'muzzle');
+  assert.equal(a.rifle.fireBlock, 'muzzle');
 }
 
 /* 9. wrap pending path gives up instead of mute-looping */
@@ -447,24 +451,24 @@ for (const reason of [
   sq.ai = makeAi();
   const a = stubAgent({
     role: 'wrap',
-    _wrapDone: false,
     squad: sq,
-    repathTimer: 9,
     cover: farCover(4),
+    combat: { wrapDone: false },
+    travel: { repathTimer: 9 },
   });
   sq.add(a);
   wirePath(a);
   sq.hasWrapDest = true;
   sq.wrapDest.set(20, 0, 20);
   const { shots } = run(a, 1.2, tickStarved);
-  assert.ok(shots.length >= 1, `wrap-pending never fell back (block=${a.fireBlock})`);
+  assert.ok(shots.length >= 1, `wrap-pending never fell back (block=${a.rifle.fireBlock})`);
   assert.equal(a.role, 'hold');
 }
 
 /* 10. peek-wait with no one peeking recovers; a live token is expected delay */
 {
   const cover = coverPoint({ x: 0, y: 0, z: 10, dx: 0, dz: -1, high: true });
-  const a = stubAgent({ cover, peekTimer: 0.4, repathTimer: 9 });
+  const a = stubAgent({ cover, peek: { timer: 0.4 }, travel: { repathTimer: 9 } });
   const sq = new Squad(rng);
   sq.ai = makeAi();
   sq.add(a);
@@ -476,14 +480,17 @@ for (const reason of [
     t += DT;
     assert.equal(shots.length, 0);
   }
-  assert.equal(a.fireBlock, 'peek-wait');
+  assert.equal(a.rifle.fireBlock, 'peek-wait');
   while (t < 4.7 && shots.length === 0) {
     tickAgent(a);
     t += DT;
   }
-  assert.ok(shots.length >= 1, `empty-token peek-wait never recovered (block=${a.fireBlock})`);
+  assert.ok(
+    shots.length >= 1,
+    `empty-token peek-wait never recovered (block=${a.rifle.fireBlock})`
+  );
 
-  const waiter = stubAgent({ id: 3, cover, peekTimer: 0.4, repathTimer: 9 });
+  const waiter = stubAgent({ id: 3, cover, peek: { timer: 0.4 }, travel: { repathTimer: 9 } });
   const sq2 = new Squad(rng);
   sq2.ai = makeAi();
   sq2.peekHolders.add(99);
@@ -492,7 +499,7 @@ for (const reason of [
   sq2.requestPeek = (): boolean => false;
   const { shots: wShots } = run(waiter, 4.8);
   assert.equal(wShots.length, 0, 'a live peek token is expected delay, not a fallback');
-  assert.equal(waiter.fireBlock, 'peek-wait');
+  assert.equal(waiter.rifle.fireBlock, 'peek-wait');
 }
 
 /* 11. one leftover path slot must not cancel a successful wrap retry */
@@ -501,13 +508,12 @@ for (const reason of [
   sq.ai = makeAi();
   const a = stubAgent({
     role: 'wrap',
-    _wrapDone: false,
     squad: sq,
-    repathTimer: 9,
     cover: farCover(4),
-    pathPending: true,
+    combat: { wrapDone: false },
+    travel: { repathTimer: 9, pathPending: true },
   });
-  a._pendingDest.set(20, 0, 20);
+  a.travel.pendingDest.set(20, 0, 20);
   sq.add(a);
   wirePath(a);
   sq.hasWrapDest = true;
@@ -517,7 +523,7 @@ for (const reason of [
     a.ai._pathBudget = 2;
     a.ai.requestPath(new THREE.Vector3(0, 0, 0), new THREE.Vector3(4, 0, 0), [], budgetProbe);
     tickAgent(a);
-    if (a.hasMoveTarget) kept++;
+    if (a.travel.hasMoveTarget) kept++;
   }
   assert.equal(kept, 59, `1-slot wrap kept ${kept}/59 executable paths`);
 }
@@ -525,7 +531,7 @@ for (const reason of [
 /* 12. fallback cooldown is not eaten by the next cover pick */
 {
   const point = farCover();
-  const a = stubAgent({ cover: point, repathTimer: 9 });
+  const a = stubAgent({ cover: point, travel: { repathTimer: 9 } });
   wirePath(a);
   const cover = new CoverMap(null, a.phys);
   cover.pick = (): BakedCoverPoint => point;
@@ -537,7 +543,7 @@ for (const reason of [
   };
   a.ai.cover = cover;
   a.ai.requestPath = (): PathResult => PATH_DEFERRED.budget;
-  a._goTo(a.coverPos);
+  a.travel.goTo(a.coverPos);
   const shots = attachShots(a);
   let t = 0;
   while (t < 1.5) {
@@ -548,7 +554,7 @@ for (const reason of [
     }
   }
   assert.ok(shots.length >= 1);
-  assert.ok(a._coverHold > 1, `retry timer eaten (${a._coverHold})`);
+  assert.ok(a.combat.coverHold > 1, `retry timer eaten (${a.combat.coverHold})`);
 }
 
 /* 13. a deferred wrap route must enter flank and actually move */
@@ -571,11 +577,10 @@ for (const reason of [
       lastKnownAge: 0,
       lastKnownKind: 'visual',
       role: 'wrap',
-      wrapWait: 0,
-      _wrapDone: false,
       desiredSpeed: 0,
       phys: nav.physics,
       animator: brainAnimator({}),
+      combat: { wrapWait: 0, wrapDone: false },
     });
     ai.agents = [a];
     const sq = new Squad(a.rng);
@@ -591,14 +596,14 @@ for (const reason of [
     });
     a.controller.setPosition(start.x, start.y, start.z);
     ai._pathBudget = deferred ? 0 : 2;
-    a._think(DT);
+    a.think(DT);
     ai._pathBudget = 2;
     ai._servePendingPaths();
     let flanked = a.state === STATE.FLANK;
     for (let i = 0; i < 120; i++) {
-      a._think(DT);
-      a._move(DT);
-      a._tickNoProgress(DT);
+      a.think(DT);
+      a.locomotion.update(DT);
+      a.recovery.update(DT);
       flanked = flanked || a.state === STATE.FLANK;
     }
     moved[deferred ? 'deferred' : 'immediate'] = Math.hypot(
@@ -606,7 +611,7 @@ for (const reason of [
       a.position.z - start.z
     );
     assert.equal(flanked, true, `${deferred ? 'deferred' : 'immediate'} wrap never entered flank`);
-    assert.equal(a.recoveryAttempts, 0);
+    assert.equal(a.recovery.attempts, 0);
     nav.physics.removeCharacter(a.controller);
   }
   assert.ok(moved.immediate > 5, `immediate wrap moved ${moved.immediate.toFixed(3)} m`);
@@ -621,9 +626,9 @@ for (const reason of [
 {
   const held = new Set<Agent>();
   const shooter = (
-    over: Partial<Agent> = {}
+    over: AgentPatch = {}
   ): { a: Agent; times: number[]; step: (dt: number) => number } => {
-    const a = stubAgent({ repathTimer: 9, wantFire: true, ...over });
+    const a = stubAgent({ wantFire: true, travel: { repathTimer: 9 } }, over);
     a.animator.reload = function (): void {
       this.reloadT = 0;
     };
@@ -638,11 +643,11 @@ for (const reason of [
     const step = (dt: number): number => {
       t += dt;
       const before = times.length;
-      a.fireCooldown -= dt;
-      a.burstCooldown -= dt;
+      a.rifle.fireCooldown -= dt;
+      a.rifle.burstCooldown -= dt;
       a.wantFire = true;
       aimMuzzle(a);
-      a._shoot(dt);
+      a.rifle.update(dt);
       return times.length - before;
     };
     return { a, times, step };
@@ -654,7 +659,10 @@ for (const reason of [
   for (const fireRate of [COMBAT.fireRate, COMBAT.fireRateIrregular]) {
     const counts = [];
     for (const [label, nextDt] of FRAME_SOURCES) {
-      const { a, times, step } = shooter({ rng: endless, fireRate, ammo: 1e6, magSize: 1e6 });
+      const { a, times, step } = shooter({
+        rng: endless,
+        rifle: { fireRate, ammo: 1e6, magSize: 1e6 },
+      });
       while (times.length < 2 || lastShot(times) - times[0] < 10) step(nextDt());
       const expected = 1 + (lastShot(times) - times[0]) * fireRate;
       assert.ok(
@@ -664,7 +672,7 @@ for (const reason of [
       for (let i = 1; i < times.length; i++) {
         assert.ok(times[i] - times[0] >= i / fireRate - 1e-9, `AI @ ${label}: round ${i} early`);
       }
-      assert.equal(1e6 - a.ammo, times.length, `AI @ ${label}: one cartridge per round`);
+      assert.equal(1e6 - a.rifle.ammo, times.length, `AI @ ${label}: one cartridge per round`);
       counts.push(times.length);
     }
     assert.ok(Math.max(...counts) - Math.min(...counts) <= 1, 'AI cadence varies with FPS');
@@ -674,7 +682,7 @@ for (const reason of [
   // rate, and the next burst starts no sooner than the gap after the last.
   const gap = (COMBAT.burstGapMin + COMBAT.burstGapMax) * 0.5;
   for (const [label, nextDt] of FRAME_SOURCES) {
-    const { times, step } = shooter({ ammo: 1e6, magSize: 1e6 });
+    const { times, step } = shooter({ rifle: { ammo: 1e6, magSize: 1e6 } });
     let maxDt = 0;
     while (times.length < 10 * COMBAT.burstMin) step((maxDt = Math.max(maxDt, nextDt())));
     for (let b = 0; b < 10; b++) {
@@ -693,14 +701,18 @@ for (const reason of [
   // Friendly holds and reloads do not bank rounds: the first clear frame fires
   // at most once and the authored interval follows.
   for (const name of ['friendly hold', 'reload']) {
-    const { a, times, step } = shooter({ rng: endless, ammo: 1e6, magSize: 1e6 });
+    const { a, times, step } = shooter({ rng: endless, rifle: { ammo: 1e6, magSize: 1e6 } });
     for (let i = 0; i < 30; i++) step(DT);
-    if (name === 'reload') a.ammo = 0;
+    if (name === 'reload') a.rifle.ammo = 0;
     else held.add(a);
     const before = times.length;
     for (let i = 0; i < 60; i++) step(DT);
     assert.equal(times.length, before, `${name}: no rounds during the block`);
-    assert.equal(a.ammo, name === 'reload' ? a.magSize : 1e6 - before, `${name}: ammo kept`);
+    assert.equal(
+      a.rifle.ammo,
+      name === 'reload' ? a.rifle.magSize : 1e6 - before,
+      `${name}: ammo kept`
+    );
     held.delete(a);
     a.animator.reloadT = -1;
     const resumed = times.length;
@@ -714,20 +726,20 @@ for (const reason of [
 
   // The magazine's last round does not also start the reload in its frame.
   {
-    const { a, step } = shooter({ rng: endless, ammo: 1 });
+    const { a, step } = shooter({ rng: endless, rifle: { ammo: 1 } });
     assert.equal(step(DT), 1);
-    assert.equal(a.ammo, 0);
+    assert.equal(a.rifle.ammo, 0);
     assert.equal(a.animator.reloading, false, 'reload waits for a later frame');
   }
 
   // Overload: a 1 s hitch fires at most maxShotsPerFrame rounds; no backlog.
   {
-    const { a, step } = shooter({ rng: endless, ammo: 1e6, magSize: 1e6 });
+    const { a, step } = shooter({ rng: endless, rifle: { ammo: 1e6, magSize: 1e6 } });
     step(DT);
     assert.equal(step(1), COMBAT.maxShotsPerFrame, 'AI hitch catches up to the bound');
     assert.equal(step(DT), 1, 'the next frame fires one due round');
     assert.equal(step(DT), 0, 'and does not drain a backlog');
-    assert.equal(1e6 - a.ammo, 2 + COMBAT.maxShotsPerFrame);
+    assert.equal(1e6 - a.rifle.ammo, 2 + COMBAT.maxShotsPerFrame);
   }
 }
 

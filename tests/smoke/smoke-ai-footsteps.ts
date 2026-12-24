@@ -90,7 +90,7 @@ function soldier(lod = false): {
       agent.speed = speed;
       elapsed += dt;
       ctx.time.elapsed = elapsed;
-      agent._drive(dt);
+      agent.drive(dt);
     }
     return heard;
   }

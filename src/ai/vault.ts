@@ -8,7 +8,7 @@ const _v2 = new THREE.Vector3();
 
 /** Swings a soldier over a low obstacle on its route. */
 export class Vault {
-  private worldVersion = 0;
+  worldVersion = 0;
   cooldown: number = 0;
   t: number = -1;
   from: THREE.Vector3 = new THREE.Vector3();

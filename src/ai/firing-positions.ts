@@ -51,7 +51,7 @@ export class FiringPositions {
     f.until = agent.combat.clock + TACTICS.failedCoverAge;
   }
 
-  // One bounded scan, no path solves. Actual routes still pass through _goTo
+  // One bounded scan, no path solves. Actual routes still pass through Travel.goTo
   // and the shared two-solves/frame scheduler. Never consult the live player.
   pick(target: THREE.Vector3, local: boolean): void | typeof NAV_PENDING | typeof NAV_CANCELLED {
     const { agent } = this;
@@ -71,7 +71,7 @@ export class FiringPositions {
     const start = grid.project(from, _v2);
     if (!start) return;
     const component = grid.components.get(start);
-    // Freeze candidate geometry for agent intent, not live acceptance. Otherwise
+    // Freeze candidate geometry for this intent, not live acceptance. Otherwise
     // settling/separation shifts all 24 probes before their proofs can return.
     const center = local ? from : target;
     for (let i = local ? 0 : -1; i < TACTICS.observationProbes; i++) {
@@ -123,7 +123,7 @@ export class FiringPositions {
         if (this.count === SEARCH_CANDIDATES && this.scores[k] > this.scores[slot]) slot = k;
       }
       if (crowded || travel >= this.scores[slot]) continue;
-      // This proves the request's original local step. _goTo independently
+      // This proves the request's original local step. Travel.goTo independently
       // proves a complete route from the live foot before movement may start.
       if (local && !grid.lineOfWalk(from, p)) continue;
       this.candidates[slot].copy(p);

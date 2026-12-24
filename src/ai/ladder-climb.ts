@@ -276,7 +276,7 @@ export class LadderClimb {
     agent.combatAction = 'ladder';
     agent.yaw = agent.targetYaw = Math.atan2(-l.descriptor.normal.x, -l.descriptor.normal.z);
     this.pose(l);
-    // A replacement navigator cannot authorize agent retained route/descriptor.
+    // A replacement navigator cannot authorize this retained route/descriptor.
     if (
       agent.ai.grid !== l.nav ||
       c.world !== l.nav.physics.staticWorld ||
@@ -323,7 +323,7 @@ export class LadderClimb {
         ) {
           l.hold = this.findHold(l);
           if (!l.hold) {
-            // Unmounted and supported: abandon agent approach, never strand a shaft owner.
+            // Unmounted and supported: abandon this approach, never strand a shaft owner.
             this.release();
             agent.travel.stop();
             agent.patrol.noteRouteFailure();

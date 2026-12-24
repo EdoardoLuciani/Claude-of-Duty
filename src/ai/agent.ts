@@ -878,7 +878,7 @@ export class Agent {
     this.releaseCover();
     this.alive = false;
     this.wantFire = false;
-    this.travel.hasMoveTarget = this.travel.pathPending = false;
+    this.travel.stop();
     if (this.controller) this.phys.removeCharacter(this.controller);
     this.controller = null;
     for (const c of this.colliders) this.phys.removeCollider(c);

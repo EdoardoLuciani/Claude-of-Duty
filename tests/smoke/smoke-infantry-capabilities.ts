@@ -50,10 +50,10 @@ for (const [name, scale] of Object.entries(VARIANTS)) {
   c._classifyContact(Math.sin((49 * Math.PI) / 180), Math.cos((49 * Math.PI) / 180), 0, hit);
   assert.equal(c.grounded, false, '49 degrees is outside the infantry slope limit');
   a.crouch = true;
-  a._move(0);
+  a.locomotion.update(0);
   assert.equal(c.height, INFANTRY.crouchHeight * scale);
   a.crouch = false;
-  a._move(0);
+  a.locomotion.update(0);
   assert.equal(c.height, a.height);
   a.dispose();
   a.mesh.skeleton.dispose();

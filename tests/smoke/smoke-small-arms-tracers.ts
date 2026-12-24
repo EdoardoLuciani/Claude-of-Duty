@@ -174,14 +174,13 @@ ai._fireEvent = {
 ai._shellEvent = { position: new THREE.Vector3(), velocity: new THREE.Vector3() };
 const agent = makeAgent({
   id: 0,
-  ammo: 0,
   team: 1,
-  weaponDamage: 17,
   position: new THREE.Vector3(0, 0, 8),
   lastFired: -Infinity,
   fireX: 0,
   fireZ: 0,
   animator: fixture<Animator>({ ejectWorld: new THREE.Vector3(0.2, 1.2, 8) }),
+  rifle: { ammo: 0, damage: 17 },
 });
 
 {

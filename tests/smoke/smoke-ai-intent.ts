@@ -228,11 +228,11 @@ const member = (id: number): Agent =>
     alive: true,
     position: new THREE.Vector3(id, 0, 0),
     lastKnown: new THREE.Vector3(0, 0, 10),
-    _wrapDone: false,
-    peeking: false,
     state: 'combat',
     cover: null,
-    repathTimer: 0,
+    combat: { wrapDone: false },
+    peek: { active: false },
+    travel: { repathTimer: 0 },
   });
 const squad = new Squad(squadRng);
 squad.ai = { grid: null, cover: null, ctx: createTestContext() };

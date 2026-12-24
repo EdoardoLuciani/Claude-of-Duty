@@ -27,13 +27,48 @@ export const testSoldier = (scale = 1): SoldierModel => ({
   scale,
 });
 const model = testSoldier();
-export function makeAgent(over: Partial<Agent> = {}): Agent {
-  const ai = makeAi();
-  const a = new Agent(ai, over.position ? { position: over.position } : {});
+
+/** Agent fields to override; a component takes just the fields to change. */
+export type AgentPatch = {
+  [K in keyof Agent]?: K extends AgentComponent ? Partial<Agent[K]> : Agent[K];
+};
+const COMPONENTS = [
+  'travel',
+  'locomotion',
+  'climb',
+  'vault',
+  'recovery',
+  'patrol',
+  'search',
+  'positions',
+  'combat',
+  'peek',
+  'reposition',
+  'rifle',
+  'grenade',
+] as const satisfies readonly (keyof Agent)[];
+type AgentComponent = (typeof COMPONENTS)[number];
+
+const isComponent = (key: string): key is AgentComponent =>
+  (COMPONENTS as readonly string[]).includes(key);
+
+/** A detached agent with each patch applied in turn, later ones winning field by field. */
+export function makeAgent(...patches: AgentPatch[]): Agent {
+  const position = patches.findLast((p): boolean => p.position !== undefined)?.position;
+  const a = new Agent(makeAi(), position ? { position } : {});
   detachFixtureAgent(a);
   a.id = 1;
-  applyDefinedPatch(a, over);
-  if (!over.route) a.route.points = a.path;
+  for (const patch of patches) {
+    const own: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(patch)) {
+      if (!isComponent(key)) own[key] = value;
+      else if (typeof value === 'object') applyDefinedPatch<object>(a[key], value ?? {});
+    }
+    applyDefinedPatch<object>(a, own);
+  }
+  if (!patches.some((p): boolean => p.travel?.route !== undefined)) {
+    a.travel.route.points = a.travel.path;
+  }
   return a;
 }
 
@@ -58,8 +93,10 @@ export class FixtureAi extends AiSystem {
 
 export function makeAi(grid: SurfaceNav | null = null): FixtureAi {
   const ai = new FixtureAi();
-  // The player has no body, so it blocks no path; tests place it with `playerPosition`.
+  // The player has no body, so it blocks no path, and stands out of everyone's sight;
+  // tests place it with `playerPosition`.
   const player = initializePlayer(createTestContext());
+  player.position.set(1e4, 0, 1e4);
   ai.ctx = createTestContext({ providers: { physics: new PhysicsSystem(), player } });
   ai.rng = new Rng(1);
   ai.root = new THREE.Group();

@@ -80,7 +80,7 @@ for (const height of [1.78, 1.12, 0.7]) {
   assert.equal(phys.lineOfSight(a.eye, ai.playerPosition(v())), false);
   const head = ai.playerPosition(v(), 1);
   const distance = a.eye.distanceTo(head);
-  a._sense(0.01);
+  a.sense(0.01);
   assert.equal(a.targetVisible, true);
   assert.ok(a.lastKnown.distanceTo(head) < 1e-8, 'remember and aim at the exposed point');
   assert.ok(
@@ -88,7 +88,7 @@ for (const height of [1.78, 1.12, 0.7]) {
     'one awareness increment, not one per ray'
   );
   assert.equal(a.hasTarget, false, 'no instant acquisition');
-  for (let i = 0; i < 60; i++) a._sense(1 / 60);
+  for (let i = 0; i < 60; i++) a.sense(1 / 60);
   assert.equal(a.hasTarget, true);
   const dir = a.lastKnown.clone().sub(a.eye).normalize(),
     eye = a.eye;
@@ -97,7 +97,7 @@ for (const height of [1.78, 1.12, 0.7]) {
   a.yaw = Math.PI;
   a.hasTarget = false;
   a.alertness = 0;
-  a._sense(0.1);
+  a.sense(0.1);
   assert.equal(a.targetVisible, false, 'head fallback cannot bypass the view cone');
   f.dispose();
 }
@@ -109,7 +109,7 @@ for (const height of [1.78, 1.12, 0.7]) {
   f.scene.updateMatrixWorld(true);
   f.phys.addStatic(beam, 'concrete');
   f.phys.rebuildStatic();
-  f.a._sense(0.01);
+  f.a.sense(0.01);
   assert.equal(
     f.a.targetSample,
     2,
@@ -123,7 +123,7 @@ for (const height of [1.78, 1.12, 0.7]) {
   const f = fixture();
   f.ai.phys = f.phys;
   f.ai._wireEvents(f.ai.ctx);
-  f.a._sense(0.01);
+  f.a.sense(0.01);
   assert.equal(f.a.targetVisible, true);
   f.ai.ctx.events.emit('explosion', {
     kind: 'bomb',
@@ -131,16 +131,16 @@ for (const height of [1.78, 1.12, 0.7]) {
     radius: 20,
     damage: 0,
   });
-  f.a._sense(0.01);
+  f.a.sense(0.01);
   assert.equal(f.a.targetVisible, false, 'dust between them blocks sight');
   f.ai.ctx.time.elapsed += STRIKE_DUST.seconds;
-  f.a._sense(0.01);
+  f.a.sense(0.01);
   assert.equal(f.a.targetVisible, true, 'and clears');
   f.dispose();
 }
 {
   const f = fixture(1.78, 4);
-  for (let i = 0; i < 100; i++) f.a._sense(0.02);
+  for (let i = 0; i < 100; i++) f.a.sense(0.02);
   assert.equal(f.a.hasTarget, false, 'fully concealed body never acquires');
   assert.equal(f.a.targetVisible, false);
   f.dispose();
@@ -153,14 +153,14 @@ for (const height of [1.78, 1.12, 0.7]) {
     rays++;
     return los(...args);
   };
-  f.a._sense(0.01);
+  f.a.sense(0.01);
   assert.equal(rays, 1, 'open chest preserves the common one-ray cost');
   f.player.hitbox.enabled = false;
   assert.ok(
     f.ai.playerPosition(v()),
     'non-perception callers still need the last physical position after death'
   );
-  f.a._sense(0.01);
+  f.a.sense(0.01);
   assert.equal(f.a.targetVisible, false, 'disabled/dead hitbox is not a target');
   f.dispose();
 }
@@ -178,7 +178,7 @@ for (const height of [1.78, 1.12, 0.7]) {
   assert.equal(player.hitbox.ax, 0);
   assert.equal(player.hitbox.bx, 0.36);
   assert.equal(player.hitbox.radius, 0.3, 'do not inflate the player');
-  a._sense(0.1);
+  a.sense(0.1);
   assert.equal(a.targetVisible, true, 'a leaning exposed head can be seen');
   const eye = a.eye,
     dir = a.lastKnown.clone().sub(eye).normalize();
@@ -193,18 +193,18 @@ for (const height of [1.78, 1.12, 0.7]) {
   const a = makeAgent({ ai: makeAi() });
   a.hear(v(0, 2, 15), 90, 'gunfire');
   const known = a.lastKnown.clone(),
-    until = a._searchUntil;
+    until = a.search.until;
   a.lastKnownAge = 0.5;
   for (let i = 0; i < 12; i++) a.hearImpact(v(1, 0, 0));
   assert.ok(a.lastKnown.equals(known));
   assert.equal(a.lastKnownKind, 'gunfire');
   assert.equal(a.lastKnownAge, 0.5);
-  assert.equal(a._searchUntil, until);
+  assert.equal(a.search.until, until);
   assert.ok(a.suppression > 0 && a.suppression <= 0.5, 'one bounded danger reaction');
   a.hear(v(20, 0, 0), 40);
   assert.ok(a.lastKnown.equals(known), 'fresh firing origin outranks weaker sounds');
   assert.equal(a.hasTarget, false);
-  assert.equal(a._canFireAtLastKnown(), false);
+  assert.equal(a.canFireAtLastKnown(), false);
   a.lastKnownAge = TACTICS.gunfireLock + 0.1;
   a.hear(v(20, 0, 0), 40);
   assert.equal(a.lastKnownKind, 'sound', 'sound priority is bounded');
@@ -301,11 +301,10 @@ for (const width of [1, 14]) {
     lastKnownKind: 'visual',
     lastKnownAge: 0,
     visualAge: 0,
-    hasGrenade: false,
     ctx: createTestContext(),
-    ammo: 100,
-    burstCooldown: 0,
     animator: brainAnimator({ muzzleWorld: v(), muzzleDir: v(0, 0, 1) }),
+    grenade: { held: false },
+    rifle: { ammo: 100, burstCooldown: 0 },
   });
   ai.agents.push(a);
   a.controller = phys.createCharacter({
@@ -321,26 +320,26 @@ for (const width of [1, 14]) {
       before = nav.stats.queries;
     ai._pathBudget = 2;
     a.ctx.time.elapsed += dt;
-    a.fireCooldown -= dt;
-    a.burstCooldown -= dt;
-    a.repathTimer -= dt;
-    if (a.pathPending) a._goTo(a._pendingDest);
-    a._think(dt);
-    a._move(dt);
+    a.rifle.fireCooldown -= dt;
+    a.rifle.burstCooldown -= dt;
+    a.travel.repathTimer -= dt;
+    if (a.travel.pathPending) a.travel.goTo(a.travel.pendingDest);
+    a.think(dt);
+    a.locomotion.update(dt);
     a.animator.muzzleWorld.copy(a.position).add(v(0, 1.315, 0.6));
     a.animator.muzzleDir.copy(a.lastKnown).sub(a.animator.muzzleWorld).normalize();
-    a._shoot(dt);
+    a.rifle.update(dt);
     if (frame < 40) assert.equal(shots, 0, 'do not shoot through the low wall while settling');
-    moved ||= a.combatAction === 'firing-reposition' || (a._firingSearch && a.hasMoveTarget);
-    if (a._firingSearch && !searched) {
-      const firingLaneClear = a._firingLaneClear.bind(a);
-      a._firingLaneClear = (): boolean => true;
-      a._think(dt);
+    moved ||= a.combatAction === 'firing-reposition' || (a.search.firing && a.travel.hasMoveTarget);
+    if (a.search.firing && !searched) {
+      const firingLaneClear = a.rifle.laneClear.bind(a.rifle);
+      a.rifle.laneClear = (): boolean => true;
+      a.think(dt);
       assert.equal(a.state, 'alert', 'one clear frame cannot cancel the recovery route');
-      a._firingLaneClear = (): boolean => false;
-      a._think(dt);
-      assert.equal(a._searchLaneTime, 0);
-      a._firingLaneClear = firingLaneClear;
+      a.rifle.laneClear = (): boolean => false;
+      a.think(dt);
+      assert.equal(a.search.laneTime, 0);
+      a.rifle.laneClear = firingLaneClear;
       searched = true;
     }
     maxSolves = Math.max(maxSolves, nav.stats.queries - before);
@@ -352,28 +351,31 @@ for (const width of [1, 14]) {
   assert.ok(shots > 0, 'adjustment must produce actual fire, not merely a new label');
   assert.equal(searched, width > 1, 'only a failed local adjustment needs wider investigation');
   assert.ok(maxSolves <= 2);
-  assert.equal(a.relocations, 0);
+  assert.equal(a.recovery.relocations, 0);
   assert.ok(
-    a._failedCovers.some(
+    a.positions.failed.some(
       (f): boolean => f.until > 0 && Math.hypot(f.x - initial.x, f.z - initial.z) < 0.1
     )
   );
   // Turning/raising alone must not trigger navigation churn.
-  a._laneBlockedTime = 0;
-  a._repositioning = false;
-  a._positionRetry = 0;
+  a.rifle.laneBlockedTime = 0;
+  a.reposition.active = false;
+  a.reposition.retryAt = 0;
   a.phys = phys;
   a.phys.lineOfSight = (): boolean => true;
   a.animator.muzzleDir.set(1, 0, 0);
   a.wantFire = true;
-  for (let i = 0; i < 120; i++) a._shoot(1 / 60);
-  assert.equal(a._repositioning, false);
-  a._laneBlockedTime = 0.6;
-  a._shoot(1 / 60);
-  assert.ok(a._laneBlockedTime > 0.5, 'one clear/raising frame only decays obstruction history');
+  for (let i = 0; i < 120; i++) a.rifle.update(1 / 60);
+  assert.equal(a.reposition.active, false);
+  a.rifle.laneBlockedTime = 0.6;
+  a.rifle.update(1 / 60);
+  assert.ok(
+    a.rifle.laneBlockedTime > 0.5,
+    'one clear/raising frame only decays obstruction history'
+  );
   a.animator.reloadT = 0;
-  a._shoot(1 / 60);
-  assert.equal(a._laneBlockedTime, 0, 'reload is not a blocked-position failure');
+  a.rifle.update(1 / 60);
+  assert.equal(a.rifle.laneBlockedTime, 0, 'reload is not a blocked-position failure');
   nav.dispose();
   phys.dispose();
   scene.traverse((o): void => {
@@ -424,11 +426,11 @@ const map = await loadMap(),
     radius: a.radius,
     height: a.height,
   });
-  a.path[0] = v().copy(descriptor.points[0]);
-  a.path[1] = v().copy(descriptor.points[3]);
-  a.pathLen = 2;
-  a.hasMoveTarget = true;
-  a.route.ladderSteps.push({
+  a.travel.path[0] = v().copy(descriptor.points[0]);
+  a.travel.path[1] = v().copy(descriptor.points[3]);
+  a.travel.pathLen = 2;
+  a.travel.hasMoveTarget = true;
+  a.travel.route.ladderSteps.push({
     ladderId: descriptor.id,
     direction: 'up',
     entryIndex: 0,
@@ -438,11 +440,14 @@ const map = await loadMap(),
   squad.add(a);
   squad.update(0);
   assert.equal(squad.hasContact, true, 'initial personal sighting is shared');
-  a._move(1 / 60);
-  assert.ok(a.ladder, 'mount the real route traversal');
+  a.locomotion.update(1 / 60);
+  assert.ok(a.climb.live, 'mount the real route traversal');
   assert.equal(a.targetVisible, false, 'mounting immediately suspends current visibility');
   assert.equal(a.targetSample, -1);
-  a._sense = a._think = a._shoot = (): never => assert.fail('ladder bypassed exclusive traversal');
+  a.sense =
+    a.think =
+    a.rifle.update =
+      (): never => assert.fail('ladder bypassed exclusive traversal');
   a.update(0.25);
   assert.equal(a.lastKnownAge, 0.25, 'evidence ages while waiting for a traversal proof');
   assert.equal(a.visualAge, 0.25);
@@ -487,14 +492,17 @@ for (const [from, target, reachable] of [
     reachable,
     'native connectivity is not a walking shortcut'
   );
-  a._setState('alert');
-  assert.equal(a._observationSearch, !reachable);
-  assert.ok(a._searchCount > 0 && a._searchCount <= 3, 'investigation retains bounded candidates');
+  a.setState('alert');
+  assert.equal(a.search.observing, !reachable);
+  assert.ok(
+    a.positions.count > 0 && a.positions.count <= 3,
+    'investigation retains bounded candidates'
+  );
   assert.equal(a.hasTarget, false);
   assert.equal(a.wantFire, false);
   if (reachable) {
     assert.ok(
-      a._searchCand[0].equals(projected),
+      a.positions.candidates[0].equals(projected),
       'investigate the reachable roof, not a street substitute'
     );
     const foot = v(
@@ -550,8 +558,8 @@ for (const [from, target, reachable] of [
       grid.worker = null;
     }
   } else
-    for (let i = 0; i < a._searchCount; i++) {
-      const p = a._searchCand[i],
+    for (let i = 0; i < a.positions.count; i++) {
+      const p = a.positions.candidates[i],
         eye = p.clone();
       eye.y += a.eyeHeight;
       assert.equal(
@@ -582,35 +590,35 @@ for (const deferred of [false, true]) {
     lastKnown: v(-13.278, 5.115, -4.621),
     lastKnownKind: 'visual',
     lastKnownAge: 0,
-    hasGrenade: false,
+    grenade: { held: false },
   });
   if (deferred) ai._pathBudget = 0;
   const before = grid.stats.queries;
-  a._combat(0.016);
+  a.combat.update(0.016);
   if (deferred) {
-    assert.equal(a.pathPending, true);
+    assert.equal(a.travel.pathPending, true);
     assert.equal(grid.stats.queries, before, 'deferral must not solve a path');
     ai._pathBudget = 2;
-    a._goTo(a._pendingDest);
+    a.travel.goTo(a.travel.pendingDest);
   }
   assert.equal(grid.stats.queries - before, 1, 'cost rejection uses the existing solve only');
-  assert.equal(a.coverFailure, 'cover-route-cost');
+  assert.equal(a.combat.coverFailure, 'cover-route-cost');
   assert.equal(a.cover, null);
-  assert.equal(a.hasMoveTarget || a.pathPending, false);
+  assert.equal(a.travel.hasMoveTarget || a.travel.pathPending, false);
   assert.ok(
-    a._failedCovers.some((f): boolean => f.x === pick.x && f.until > 0),
+    a.positions.failed.some((f): boolean => f.x === pick.x && f.until > 0),
     'do not immediately retry rejected cover'
   );
   pick = coverPoint({ x: 6.773, y: 9.573, z: -2.676 });
-  a.repathTimer = 0;
+  a.travel.repathTimer = 0;
   ai._pathBudget = 2;
-  a._combat(0.016);
+  a.combat.update(0.016);
   assert.equal(a.cover, pick, 'short physical cover approach still works');
-  assert.equal(a.hasMoveTarget, true);
+  assert.equal(a.travel.hasMoveTarget, true);
   // A deliberate route is not subject to the ordinary cover limit.
   a.cover = null;
   ai._pathBudget = 2;
-  assert.equal(a._goTo(v(13.188, 9.573, 3.48)), true);
+  assert.equal(a.travel.goTo(v(13.188, 9.573, 3.48)), true);
 }
 
 // Lost personal contact begins a real investigation, without clearing memory,
@@ -628,30 +636,30 @@ for (const deferred of [false, true]) {
     lastKnownKind: 'visual',
     lastKnownAge: TACTICS.suppressFireAge + 0.1,
     visualAge: TACTICS.suppressFireAge + 0.1,
-    hasGrenade: false,
-    repathTimer: 10,
     ctx: createTestContext(),
     animator: brainAnimator({ muzzleWorld: v() }),
-    _muzzleBlocked: true,
+    grenade: { held: false },
+    travel: { repathTimer: 10 },
+    rifle: { muzzleBlocked: true },
   });
   const known = a.lastKnown.clone();
   const service = (grid.worker = new AttachmentQueries(grid, {
     workerFactory: (): NativeWorker => new NativeWorker(),
   }));
   await service.start();
-  a._think(0.016);
-  a._shoot(0.016);
-  a._updateFireBlock();
+  a.think(0.016);
+  a.rifle.update(0.016);
+  a.rifle.updateFireBlock();
   // Lost contact is an asynchronous intent, not an unscoped ladder shortcut.
   // Settle the real candidate/route worker while retaining the exact cue and
   // all original movement, acquisition and no-fire assertions below.
   const deadline = performance.now() + 10000;
-  for (let frame = 0; a._searchPending || a.pathPending; frame++) {
+  for (let frame = 0; a.search.pending || a.travel.pathPending; frame++) {
     assert.ok(performance.now() < deadline, 'bounded contact-loss admission');
     service.update(frame, new Set([a.id]));
     ai._pathBudget = 2;
-    if (a.pathPending) a._goTo(a._pendingDest);
-    a._think(0.016);
+    if (a.travel.pathPending) a.travel.goTo(a.travel.pendingDest);
+    a.think(0.016);
     assert.equal(a.wantFire, false);
     assert.ok(a.lastKnown.equals(known));
     await new Promise((resolve): NodeJS.Timeout => setTimeout(resolve, 1));
@@ -660,44 +668,44 @@ for (const deferred of [false, true]) {
   assert.equal(a.hasTarget, true, 'retain acquisition memory');
   assert.ok(service.stats.submitted > 0, 'real worker admission, not an unscoped success');
   assert.equal(
-    a.route.ladderSteps.length,
+    a.travel.route.ladderSteps.length,
     1,
     'complete route reaches the connected roof through a ladder'
   );
-  assert.ok(known.y - a.moveTarget.y > 1, 'route uses ground, not the floating sighting');
-  assert.equal(a.hasMoveTarget, true, 'seek a reachable observation lane');
+  assert.ok(known.y - a.travel.moveTarget.y > 1, 'route uses ground, not the floating sighting');
+  assert.equal(a.travel.hasMoveTarget, true, 'seek a reachable observation lane');
   assert.ok(a.desiredSpeed > 0);
   assert.equal(a.wantFire, false);
-  assert.equal(a._muzzleBlocked, false, 'do not retain a stale obstruction label');
+  assert.equal(a.rifle.muzzleBlocked, false, 'do not retain a stale obstruction label');
   assert.ok(a.lastKnown.equals(known));
-  a._think(0.016);
+  a.think(0.016);
   assert.equal(a.state, 'alert', 'stale acquisition must not bounce back to combat');
   a.targetVisible = true;
   a.lastKnownAge = a.visualAge = 0;
-  const goal = a.moveTarget.clone(),
+  const goal = a.travel.moveTarget.clone(),
     queries = grid.stats.queries;
   a.phys = brainPhysics(false);
-  a._think(0.016);
+  a.think(0.016);
   assert.equal(a.state, 'alert', 'eye contact must not cancel a rifle-blocked approach');
-  assert.ok(a.hasMoveTarget && a.moveTarget.equals(goal));
+  assert.ok(a.travel.hasMoveTarget && a.travel.moveTarget.equals(goal));
   assert.ok(a.desiredSpeed > 0);
   assert.equal(a.wantFire, false);
   assert.equal(grid.stats.queries, queries, 'continue the existing route without another solve');
   a.phys.lineOfSight = (): boolean => true;
-  a._think(0.016);
+  a.think(0.016);
   assert.equal(a.state, 'combat', 'personal contact with a clear rifle lane resumes combat');
 
-  a.hasMoveTarget = true;
-  a.pathLen = 1;
-  a.pathIndex = 0;
-  a.path[0].copy(goal);
+  a.travel.hasMoveTarget = true;
+  a.travel.pathLen = 1;
+  a.travel.pathIndex = 0;
+  a.travel.path[0].copy(goal);
   a.targetVisible = false;
   a.lastKnownAge = a.visualAge = TACTICS.suppressFireAge + 0.1;
-  a.repathTimer = 10;
+  a.travel.repathTimer = 10;
   a.desiredSpeed = 0;
-  a._think(0.016);
+  a.think(0.016);
   assert.equal(a.combatAction, 'contact-travel');
-  assert.ok(a.hasMoveTarget && a.moveTarget.equals(goal));
+  assert.ok(a.travel.hasMoveTarget && a.travel.moveTarget.equals(goal));
   assert.ok(a.desiredSpeed > 0, 'resume a retained route instead of freezing it');
   assert.equal(a.wantFire, false, 'expired sighting still cannot authorize fire');
   assert.equal(grid.stats.queries, queries);

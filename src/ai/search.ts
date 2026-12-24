@@ -148,7 +148,7 @@ export class Search {
     push(origin.x, origin.y, origin.z);
     for (let i = 0; agent.positions.count < SEARCH_CANDIDATES && i < 12; i++) {
       if (grid?.worker?.pending) return;
-      // Draw lazily, in the original order; a retry reuses agent intent's draws
+      // Draw lazily, in the original order; a retry reuses this intent's draws
       // instead of rerolling its geometry or consuming extra seeded RNG.
       if (i === this.geometryCount) {
         this.geometry[i * 2] = agent.rng.float() * Math.PI * 2;

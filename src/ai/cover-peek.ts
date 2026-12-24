@@ -61,7 +61,7 @@ export class CoverPeek {
       }
       this.travelTime = 0;
       // Light pressure shortens exposure; heavy pressure returns to shelter in
-      // _think. Travel still cannot consume the useful firing window.
+      // Agent.think. Travel still cannot consume the useful firing window.
       this.timer -= dt * agent.suppression * TACTICS.peekSuppressionScale;
       const expired = this.timer <= 0;
       if (expired || !agent.rifle.muzzleClear(target)) {

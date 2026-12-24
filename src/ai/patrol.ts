@@ -57,7 +57,7 @@ export class Patrol {
       agent.travel.hasMoveTarget = false;
       this.wait = PATH_FAIL_WAIT_MAX;
     } else {
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- _pickNextPatrol() may queue a path
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- next() may queue a path
       agent.desiredSpeed = agent.travel.hasMoveTarget || agent.travel.pathPending ? 1.35 : 0;
     }
   }

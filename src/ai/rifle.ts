@@ -192,7 +192,7 @@ export class Rifle {
     );
   }
 
-  /** Fire one round if every gate allows it; false ends agent frame's fire. */
+  /** Fire one round if every gate allows it; false ends this frame's fire. */
   fireRound(dt: number): boolean {
     const { agent } = this;
     if (this.ammo <= 0) {
@@ -221,7 +221,7 @@ export class Rifle {
       return false;
     }
     this.friendlyBlock = 0;
-    // Overshoot of a cooldown that ran out during agent frame carries into the
+    // Overshoot of a cooldown that ran out during this frame carries into the
     // next round, so cadence does not depend on frame rate. Older idle time
     // (a burst gap, a block, a reload) does not bank rounds.
     const carry = this.fireCooldown > -dt ? this.fireCooldown : 0;
