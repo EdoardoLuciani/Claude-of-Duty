@@ -1,7 +1,7 @@
 """Body under the clothes, and the draped combat uniform: one trunk from neck to boots plus sleeves."""
 import numpy as np
 from cloth import settle
-from forms import Sculpt, Shape, ellipsoid, refine, tube
+from forms import Sculpt, Shape, ellipsoid, refine_with, tube
 from player_arms.sculpt import MM, curve, fbm, noise, smoothstep
 from rig import J, sleeve, trunk, unit
 from surfaces import Dress, camouflage, outline, rounded
@@ -84,9 +84,8 @@ def drape_trunk(body, look, seed):
 
     def room(p):
         y = p[:, 1]
-        cinch = curve([(.20, .003), (BOOT_TOP, .005), (.27, .036 if bloused else .022), (.33, .030), (.42, .022), (.55, .021), (.70, .020), (.85, .018),
-                       (.93, .012), (WAIST, .004), (1.05, .013), (1.12, .009), (1.40, .008), (1.5, .003)], y)
-        return cinch
+        return curve([(.20, .003), (BOOT_TOP, .005), (.27, .036 if bloused else .022), (.33, .030), (.42, .022), (.55, .021), (.70, .020), (.85, .018),
+                      (.93, .012), (WAIST, .004), (1.05, .013), (1.12, .009), (1.40, .008), (1.5, .003)], y)
 
     def pinned(p):
         return np.maximum(smoothstep(.225, .205, p[:, 1]), smoothstep(.092, .078, np.hypot(p[:, 0], p[:, 2] + .008)) * (p[:, 1] > 1.44))
@@ -108,7 +107,7 @@ def drape_sleeve(suffix, bulk, seed):
     def axis(p):
         t = smoothstep(-.03, .03, past(p))[:, None]
         d = upper * (1 - t) + fore * t
-        return d / np.linalg.norm(d, axis=1)[:, None]
+        return unit(d)
 
     def slack(p):
         t = past(p)
@@ -130,13 +129,12 @@ THREAD = .8
 
 
 def dress_trunk(surface, rest, look, seed):
-    surface, rest = refine(surface, rest)
+    surface, rest = refine_with(surface, rest)
     y = rest[:, 1]
-    print_ = camouflage(rest, look['trousers'], look.get('scale', 1.), seed)
+    print_ = camouflage(rest, look['trousers'], look['scale'], seed)
     if look.get('shirt') is not None:
         upper = smoothstep(WAIST - .004, WAIST + .004, y)
-        shirt = camouflage(rest, look['shirt'], look.get('scale', 1.), seed + 7) if np.ndim(look['shirt']) == 2 else look['shirt']
-        print_ = print_ * (1 - upper)[:, None] + np.asarray(shirt) * upper[:, None]
+        print_ = print_ * (1 - upper)[:, None] + np.asarray(look['shirt']) * upper[:, None]
     d = Dress(surface, print_, .90)
     thread = np.asarray(look['trousers'][0]) * THREAD
     side, angle, r = _leg_frame(rest)
@@ -168,7 +166,7 @@ def dress_trunk(surface, rest, look, seed):
         d.groove(np.where(pocket < -.004, u - x0, 1), 1.1 * MM * legs, .0016)
     d.sew(pocket + .0055, outline(u, v, .072, .088), thread, legs)
     flap = rounded(u, v - .064, .076, .031, .008)
-    on = d.raise_(flap, 2.6 * MM * legs)
+    d.raise_(flap, 2.6 * MM * legs)
     d.groove(flap - .0008, 1.5 * MM * legs, .0016)
     d.sew(flap + .0050, outline(u, v - .064, .076, .031), thread, legs)
     for x0 in (-.048, .048):
@@ -195,9 +193,9 @@ def dress_trunk(surface, rest, look, seed):
 
 
 def dress_sleeve(surface, rest, suffix, look, seed, armhole):
-    surface, rest = refine(surface, rest)
+    surface, rest = refine_with(surface, rest)
     shirt = look['trousers'] if look.get('shirt') is None else look['shirt']
-    print_ = camouflage(rest + [.31, .17, .23], shirt, look.get('scale', 1.), seed) if np.ndim(shirt) == 2 else np.ones((len(rest), 1)) * np.asarray(shirt)
+    print_ = camouflage(rest + [.31, .17, .23], shirt, look['scale'], seed) if np.ndim(shirt) == 2 else np.ones((len(rest), 1)) * np.asarray(shirt)
     d = Dress(surface, print_, .90)
     thread = np.asarray(shirt[0] if np.ndim(shirt) == 2 else shirt) * THREAD
     shoulder, elbow, wrist = arm_line(suffix)
@@ -251,7 +249,7 @@ def dress_sleeve(surface, rest, suffix, look, seed, armhole):
     def cut(p):
         q = (p - elbow) @ unit(np.cross(upper, fore))
         return (q > 0).astype(int)
-    return d.part('Sleeve' + suffix, sleeve(suffix, armhole), 1650, pieces=cut, hide=lambda p: armhole(p) < -.030)
+    return d.part('Sleeve' + suffix, sleeve(suffix, armhole), 1650, held=True, pieces=cut, hide=lambda p: armhole(p) < -.030)
 
 
 def uniform(look, seed, body, form):

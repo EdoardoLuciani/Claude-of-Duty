@@ -1,6 +1,6 @@
 """Heads: sculpted face, wraps, balaclava, helmets, eyewear and headsets."""
 import numpy as np
-from forms import Sculpt, Shape, box, ellipsoid, refine, spline, tube
+from forms import Sculpt, Shape, box, ellipsoid, refine, shell, spline, tube, yaw
 from player_arms.sculpt import MM, fbm, noise, smoothstep
 from rig import chain, rigid, unit
 from surfaces import Dress, camouflage, rounded
@@ -16,6 +16,10 @@ def _both(shape, *args, **kwargs):
         v[..., 0] *= -1
         return v
     return [shape(args[0], *args[1:], **kwargs), shape(flip(args[0]), *args[1:], **kwargs)]
+
+
+def _neck(p):
+    return chain(p, ['Spine2', 'Neck', 'Head'], (.02, .030))
 
 
 def skull():
@@ -48,8 +52,8 @@ def skull():
     return field
 
 
-def face(look, field, seed, triangles=1500):
-    s, = refine(field.mesh(1, lambda v: v[:, 1] > 1.47))
+def face(look, field, seed, triangles, hide):
+    s = refine(field.mesh(1, lambda v: v[:, 1] > 1.47))
     p = s.v.copy()
     x, y, z = p.T
     ax = np.abs(x)
@@ -81,12 +85,10 @@ def face(look, field, seed, triangles=1500):
     d.tint(grime, (.16, .11, .07), .7)
     d.finish()
     d.rough = np.clip(d.rough + .10 * noise(p, .006, seed + 9) - .08 * (np.exp(-(x / .012) ** 2) * (z > .08)), .3, 1)
-    weights = lambda q: chain(q, ['Spine2', 'Neck', 'Head'], (.02, .030))
-    return weights, d, triangles
+    return d.part('Face', _neck, triangles, density=1.35, pieces=lambda q: (q[:, 2] > -.004) * 1, hide=hide)
 
 
-def eyes(look, seed):
-    parts = []
+def eyes(look):
     s = Sculpt.of([ellipsoid(EYE, (.0128,) * 3)], .0011, .001, .004).mesh(2)
     d = Dress(s, (.62, .56, .50), .12)
     gaze = unit([-.06, -.02, 1])
@@ -96,17 +98,7 @@ def eyes(look, seed):
     d.tint(smoothstep(.53, .47, r) * smoothstep(.40, .46, r), (.02, .015, .01), .06)
     d.tint(smoothstep(.21, .17, r), (.003, .003, .003), .05)
     d.color = d.color * (1 - .35 * smoothstep(.55, 1., r))[:, None]
-    parts.append(d.part('Eye', rigid('Head'), 60, mirrored=True, hide=lambda p: p[:, 2] < EYE[2] + .003))
-    return parts
-
-
-def _follow(field, offset, half, region, low, high):
-    """A layer over the head `field` between offsets, limited by `region`."""
-    def distance(x, y, z):
-        x, y, z = np.broadcast_arrays(x, y, z)
-        d = np.abs(field.sample(np.stack([x.ravel(), y.ravel(), z.ravel()], 1)).reshape(x.shape) - offset) - half
-        return np.maximum(d, region(x, y, z))
-    return Shape(low, high, distance)
+    return d.part('Eye', rigid('Head'), 60, mirrored=True, hide=lambda p: p[:, 2] < EYE[2] + .003)
 
 
 def _ring(centre, rx, rz, r, tilt=0., roll=0., seed=0, flat=1.):
@@ -127,13 +119,13 @@ def scarf(look, field, seed, cover):
         out.add(ring, .010)
     if cover:
         top = lambda x, y, z: y - (1.650 - .55 * np.maximum(.045 - z, 0) * (z > -.04) - .040 * (z <= -.04)) + .10 * np.abs(x) * (z > .05)
-        out.add(_follow(field, .0055, .0035, lambda x, y, z: np.maximum(top(x, y, z), 1.50 - y), (-.11, 1.48, -.13), (.11, 1.67, .13)), .012)
+        out.add(shell(field, .0055, .0035, lambda x, y, z: np.maximum(top(x, y, z), 1.50 - y), (-.11, 1.48, -.13), (.11, 1.67, .13), rounded=0), .012)
         for k, (y0, r) in enumerate(((1.585, .0085), (1.612, .0070))):
             line = [(-.080, y0 + .022, -.03), (-.070, y0 + .010, .035), (-.036, y0 - .002, .080), (0, y0, .100), (.036, y0 + .005, .080), (.070, y0 + .014, .035), (.080, y0 + .018, -.03)]
             out.add(tube(field.seat(spline(np.array(line), 4), .008), r * 1.6, r * .8, side=(0, 1, 0), near=.03), .010)
     # Loose end tucked over the collar.
     out.add(tube([(.040, 1.512, .070), (.052, 1.478, .098), (.058, 1.445, .110), (.060, 1.425, .112)], [.022, .030, .032, .026], [.013, .011, .009, .006], steps=3, near=.03), .012)
-    s, = refine(out.mesh(3))
+    s = refine(out.mesh(3))
     p = s.v.copy()
     d = Dress(s, look['scarf'], .93)
     around = np.arctan2(p[:, 0], p[:, 2])
@@ -146,53 +138,53 @@ def scarf(look, field, seed, cover):
         u, v = flow[:, 0] / .0125, (flow[:, 1] + .3 * flow[:, 2]) / .0125
         check = ((np.floor(u) + np.floor(v)) % 2) * smoothstep(.10, .25, np.minimum(np.abs(u % 1 - .5), np.abs(v % 1 - .5)) + .12)
         d.tint(check * .75, look['weave'])
-    d.finish().wear(seed + 8, .35, .42, scale=.0013, rounds=18).dust(seed + 9, look['dust'] * .8, low=0)
-    weights = lambda q: chain(q, ['Spine2', 'Neck', 'Head'], (.022, .030))
-    return [d.part('Scarf', weights, 1100, hide=lambda q: field.sample(q) < .0005)]
+    d.finish().wear(seed + 8, .35, .42, scale=.0013, rounds=18).dust(seed + 9, look['dust'] * .8, fade=(0, .02))
+    return [d.part('Scarf', _neck, 1100, hide=lambda q: field.sample(q) < .0005)]
 
 
 def headwrap(look, field, seed):
     """Cloth wound around the skull with a knot and tail at the back."""
     out = Sculpt(np.array([-.14, 1.55, -.20]), np.array([.14, 1.85, .14]), .0024)
-    out.add(_follow(field, .009, .0050, lambda x, y, z: 1.705 - .10 * (z < 0) * .2 - y, (-.11, 1.68, -.13), (.11, 1.83, .12)), .004)
+    out.add(shell(field, .009, .0050, lambda x, y, z: 1.705 - .02 * (z < 0) - y, (-.11, 1.68, -.13), (.11, 1.83, .12), rounded=0), .004)
     for i, (y0, r, tilt, roll, grow) in enumerate(((1.712, .0125, .010, .012, .0), (1.722, .0120, .016, -.014, .002), (1.738, .0125, .010, .018, .000), (1.752, .0120, .020, -.010, -.006))):
         out.add(_ring((0, y0, -.009), .086 + grow, .100 + grow, r, tilt, roll, seed + i * 1.3, 1.45), .006)
     out.add(ellipsoid((.028, 1.700, -.118), (.021, .018, .016)), .008)
     out.add(tube([(.030, 1.695, -.122), (.042, 1.655, -.140), (.050, 1.605, -.142), (.046, 1.565, -.138)], [.012, .024, .030, .026], [.009, .007, .006, .0045], steps=3, near=.03), .006)
     out.add(tube([(.022, 1.692, -.124), (.010, 1.650, -.138), (.004, 1.612, -.136)], [.011, .021, .022], [.008, .006, .0045], steps=3, near=.03), .006)
-    s, = refine(out.mesh(3))
+    s = refine(out.mesh(3))
     p = s.v.copy()
     d = Dress(s, look['wrap'], .93)
     around = np.arctan2(p[:, 0], p[:, 2] + .009)
     flow = np.stack([around * .095, p[:, 1] + .016 * np.sin(around + 1.2), np.hypot(p[:, 0], p[:, 2])], 1)
     d.h += 2.3 * MM * noise(flow, (.055, .0080, .04), seed + 5) + 1.3 * MM * noise(flow, (.035, .0042, .04), seed + 6)
     d.crumple(p, .012, .9 * MM, seed + 7)
-    d.finish().wear(seed + 8, .35, .42, scale=.0013, rounds=18).dust(seed + 9, look['dust'] * .6, low=0)
+    d.finish().wear(seed + 8, .35, .42, scale=.0013, rounds=18).dust(seed + 9, look['dust'] * .6, fade=(0, .02))
     return [d.part('Headwrap', rigid('Head'), 1000, hide=lambda q: field.sample(q) < .001)]
 
 
 def balaclava(look, field, seed):
     """Tight knit hood with an eye opening."""
+    def opening(x, y):
+        return rounded(x, y - 1.672, .056, .0165, .014) - .004
+
     def region(x, y, z):
-        eye = rounded(x, y - 1.672, .056, .0165, .014)
-        return np.maximum(np.where(z > .02, .004 - eye, -1), 1.47 - y)
+        return np.maximum(np.where(z > .02, -opening(x, y), -1), 1.47 - y)
     out = Sculpt(np.array([-.13, 1.44, -.14]), np.array([.13, 1.83, .14]), .0024)
-    out.add(_follow(field, .0030, .0026, region, (-.12, 1.45, -.13), (.12, 1.82, .13)), .001)
+    out.add(shell(field, .0030, .0026, region, (-.12, 1.45, -.13), (.12, 1.82, .13), rounded=0), .001)
     out.add(_ring((0, 1.500, -.008), .072, .070, .015, -.006, .002, seed, 1.5), .010)
     out.add(_ring((0, 1.527, -.006), .066, .066, .012, -.004, -.004, seed + 1, 1.4), .010)
-    s, = refine(out.mesh(3))
+    s = refine(out.mesh(3))
     p = s.v.copy()
     d = Dress(s, look['scarf'], .94)
-    edge = np.where(p[:, 2] > .02, rounded(p[:, 0], p[:, 1] - 1.672, .056, .0165, .014) - .004, 1)
+    edge = np.where(p[:, 2] > .02, opening(p[:, 0], p[:, 1]), 1)
     d.h += 1.6 * MM * np.exp(-((edge - .003) / .003) ** 2)
     d.sew(edge - .0075, p[:, 0], np.asarray(look['scarf']) * 1.6)
     d.sew(np.where(p[:, 2] < 0, p[:, 0], 1), p[:, 1], np.asarray(look['scarf']) * 1.6)
     low = smoothstep(1.60, 1.53, p[:, 1])
     d.h += low * 2. * MM * noise(np.stack([np.arctan2(p[:, 0], p[:, 2]) * .07, p[:, 1], p[:, 2] * 0], 1), (.045, .007, 1), seed + 4)
     d.crumple(p, .014, .8 * MM, seed + 5)
-    d.finish().wear(seed + 6, .3, .35, rounds=14).dust(seed + 7, look['dust'] * .5, low=0)
-    weights = lambda q: chain(q, ['Spine2', 'Neck', 'Head'], (.02, .030))
-    return [d.part('Balaclava', weights, 1100, pieces=lambda q: (q[:, 2] > -.005) * 1, hide=lambda q: field.sample(q) < .0008)]
+    d.finish().wear(seed + 6, .3, .35, rounds=14).dust(seed + 7, look['dust'] * .5, fade=(0, .02))
+    return [d.part('Balaclava', _neck, 1100, pieces=lambda q: (q[:, 2] > -.005) * 1, hide=lambda q: field.sample(q) < .0008)]
 
 
 def half_mask(look, field, seed):
@@ -201,11 +193,11 @@ def half_mask(look, field, seed):
         top = 1.640 + .012 * np.exp(-(x / .02) ** 2) - .35 * np.maximum(.050 - z, 0)
         return np.maximum(np.maximum(y - top, 1.566 - .3 * np.maximum(.06 - z, 0) - y), -.004 - z)
     out = Sculpt(np.array([-.12, 1.53, -.03]), np.array([.12, 1.68, .15]), .0018)
-    out.add(_follow(field, .0125, .0030, region, (-.11, 1.54, -.02), (.11, 1.67, .14)), .001)
+    out.add(shell(field, .0125, .0030, region, (-.11, 1.54, -.02), (.11, 1.67, .14), rounded=0), .001)
     out.add(tube([(0, 1.644, .116), (0, 1.612, .1165), (0, 1.578, .102)], [.013, .017, .013], [.006, .0085, .008], steps=3), .012)
     for shape in _both(tube, [(.074, 1.632, .020), (.058, 1.606, .064), (.026, 1.590, .098)], .0055, steps=3, near=.03):
         out.add(shape, .010)
-    s, = refine(out.mesh(2))
+    s = refine(out.mesh(2))
     p = s.v.copy()
     ax, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
     d = Dress(s, look['hard'], .42)
@@ -219,7 +211,7 @@ def half_mask(look, field, seed):
     bolt = np.where(z > 0, np.hypot(z - .030, y - 1.618) - .0050, 1)
     d.raise_(bolt, 1.4 * MM)
     d.groove(bolt + .003, .8 * MM, .0008)
-    d.finish().wear(seed, .9, .3, scale=.0006, bleach=(.10, .10, .10), rounds=8).dust(seed + 1, look['dust'] * .7, low=0)
+    d.finish().wear(seed, .9, .3, scale=.0006, bleach=(.10, .10, .10), rounds=8).dust(seed + 1, look['dust'] * .7, fade=(0, .02))
     return [d.part('Mask', rigid('Head'), 560, density=1.4, hide=lambda q: field.sample(q) < .006)]
 
 
@@ -229,7 +221,7 @@ SHELL, SHELL_AT = np.array([.1110, .1080, .1240]), np.array([0, 1.7130, -.0080])
 def _rim(x, y, z):
     """High-cut edge: brow, over the ears, down to the nape. Positive below it."""
     ear = smoothstep(.062, .040, z) * smoothstep(-.082, -.052, z)
-    return 1.7080 + .0320 * ear - .044 * smoothstep(-.050, -.085, z) * .82 - y
+    return 1.7080 + .0320 * ear - .03608 * smoothstep(-.050, -.085, z) - y
 
 
 def helmet(look, seed):
@@ -248,23 +240,22 @@ def helmet(look, seed):
         rim[:, 1] = level
     field.add(tube(rim, .0042, near=.02), .003)
     field.cut(Shape(outer.low, outer.high, lambda x, y, z: outer.distance(x, y, z) + .0105), .003)
-    s, = refine(field.mesh(2))
+    s = refine(field.mesh(2))
     p = s.v.copy()
     x, y, z = p.T
     ax = np.abs(x)
     inside = outer.distance(x, y, z) < -.0075
     covered = look['helmet'] == 'cover'
-    color = camouflage(p * 1.0 + [.4, 0, .1], look['trousers'], 1.0, seed) if covered else np.ones((len(p), 1)) * np.asarray(look['shell'])
+    color = camouflage(p + [.4, 0, .1], look['trousers'], seed=seed) if covered else np.ones((len(p), 1)) * np.asarray(look['shell'])
     d = Dress(s, color, .92 if covered else .62)
     edge = -_rim(x, y, z)
     arc = np.arctan2(x, z) * .115
     if covered:
         tone = np.asarray(look['trousers'][0]) * .8
         d.sew(edge - .010, arc, tone)
-        for x0 in (.045,):
-            seam = np.where(~inside, ax - x0 - .10 * np.maximum(y - 1.76, 0), 1)
-            d.raise_(np.abs(seam) - .0035, .8 * MM)
-            d.sew(seam - .003, z, tone)
+        seam = np.where(~inside, ax - .045 - .10 * np.maximum(y - 1.76, 0), 1)
+        d.raise_(np.abs(seam) - .0035, .8 * MM)
+        d.sew(seam - .003, z, tone)
         d.crumple(p, (.020, .014, .020), 1.5 * MM, seed + 1)
         d.crumple(p, .009, .7 * MM, seed + 2)
     else:
@@ -280,7 +271,7 @@ def helmet(look, seed):
     pile = d.raise_(loops, 1.1 * MM)
     d.h += pile * .6 * MM * noise(p, .0022, seed + 3)
     d.tint(pile, np.asarray(look['patch_field']) * (1 if covered else .8), .97, 0)
-    trim = smoothstep(.0065, .0045, np.abs(edge) * 1.)
+    trim = smoothstep(.0065, .0045, np.abs(edge))
     d.tint(trim * (0 if covered else 1), RUBBER, .75)
     d.tint(inside * 1., (.020, .019, .017), .95)
     d.finish()
@@ -288,14 +279,17 @@ def helmet(look, seed):
     if not covered:
         scratch = smoothstep(.965, .995, 1 - np.abs(noise(p, (.030, .012, .050), seed + 6))) * smoothstep(.1, .4, noise(p, .025, seed + 7))
         d.tint(scratch * .8, (.20, .20, .19), .5)
-    d.dust(seed + 5, look['dust'] * .8, low=0)
+    d.dust(seed + 5, look['dust'] * .8, fade=(0, .02))
     parts = [d.part('Helmet', rigid('Head'), 1150, density=1.15,
                     pieces=lambda q: np.where(outer.distance(*q.T) < -.0075, 9, np.where(q[:, 1] > 1.785, 0, 1 + (q[:, 2] > -.008) + 2 * (q[:, 0] > 0))),
                     hide=lambda q: (outer.distance(*q.T) < -.006) & (q[:, 1] > 1.765))]
     # Rails, shroud, rear battery box and strobe.
     kit = Sculpt(np.array([-.14, 1.64, -.17]), np.array([.14, 1.85, .155]), .0019)
+
+    def rail_line(y, z):
+        return y - 1.7475 + .10 * (z + .016)
     for side in (-1, 1):
-        rail = Shape((-.13, 1.72, -.09), (.13, 1.775, .06), lambda x, y, z, s=side: np.maximum(np.maximum(np.abs(outer.distance(x, y, z) - .0030) - .0050, rounded(z + .016, y - 1.7475 + .10 * (z + .016), .052, .0088, .004)), -x * s))
+        rail = Shape((-.13, 1.72, -.09), (.13, 1.775, .06), lambda x, y, z, s=side: np.maximum(np.maximum(np.abs(outer.distance(x, y, z) - .0030) - .0050, rounded(z + .016, rail_line(y, z), .052, .0088, .004)), -x * s))
         kit.add(rail, .001)
     kit.add(Shape((-.03, 1.74, .08), (.03, 1.81, .14), lambda x, y, z: np.maximum(np.abs(outer.distance(x, y, z) - .0028) - .0045, rounded(np.broadcast_to(x, np.broadcast_shapes(x.shape, y.shape, z.shape)), y - 1.767, .0185, .0195, .004))), .001)
     kit.add(box((0, 1.766, .1080), (.0105, .0130, .0065), .002, np.array([[1, 0, 0], [0, .90, -.43], [0, .43, .90]])), .001)
@@ -303,33 +297,32 @@ def helmet(look, seed):
     kit.add(box((.030, 1.8165, .012), (.011, .0065, .018), .004), .002)
     cable = [(.030, 1.735, -.138), (.052, 1.768, -.112), (.056, 1.795, -.065), (.040, 1.813, -.012)]
     kit.add(tube(cable, .0024, steps=5, near=.01), .001)
-    s, = refine(kit.mesh(1))
+    s = refine(kit.mesh(1))
     x, y, z = s.v.T.copy()
     d = Dress(s, look['hard'], .5)
     for k in range(5):
         d.groove(np.where((np.abs(x) > .09), z + .054 - k * .019, 1), 1.0 * MM, .0018)
-    d.groove(np.where(np.abs(x) > .09, y - 1.7475 + .10 * (z + .016), 1), 1.3 * MM, .0020)
-    d.finish().wear(seed + 8, .8, .3, scale=.0005, bleach=(.09, .09, .085), rounds=8).dust(seed + 9, look['dust'] * .6, low=0)
+    d.groove(np.where(np.abs(x) > .09, rail_line(y, z), 1), 1.3 * MM, .0020)
+    d.finish().wear(seed + 8, .8, .3, scale=.0005, bleach=(.09, .09, .085), rounds=8).dust(seed + 9, look['dust'] * .6, fade=(0, .02))
     parts.append(d.part('HelmetKit', rigid('Head'), 520, hide=lambda q: outer.distance(*q.T) < -.001))
     return parts
 
 
 def chin_strap(look, field, seed, offset):
-    parts = []
     lines = [[(.094, 1.722, .030), (.082, 1.672, .036), (.070, 1.618, .040), (.044, 1.580, .056), (0, 1.560, .072)],
              [(.092, 1.712, -.058), (.084, 1.668, -.022), (.073, 1.622, .030)]]
     shapes = []
     for line in lines:
         points = field.seat(spline(np.array(line), 5), offset, 3)
         points[0] = line[0]
-        normal, tangent = field.gradient(points), np.gradient(points, axis=0)
+        normal, tangent = field.contact(points)[1], np.gradient(points, axis=0)
         for side in (1, -1):
             flip = np.array([side, 1, 1])
             shapes.append(tube(points * flip, .0085, .0018, side=np.cross(tangent, normal) * flip, power=3, near=.01))
     shapes.append(ellipsoid(field.seat([(0, 1.560, .072)], offset)[0], (.022, .0125, .0065)))
-    s, = refine(Sculpt.of(shapes, .0020, .001, .01).mesh(2))
+    s = refine(Sculpt.of(shapes, .0020, .001, .01).mesh(2))
     d = Dress(s, np.asarray(look['gear']) * .7, .88)
-    d.finish().wear(seed, .3, .3).dust(seed + 1, look['dust'] * .5, low=0)
+    d.finish().wear(seed, .3, .3).dust(seed + 1, look['dust'] * .5, fade=(0, .02))
     return [d.part('ChinStrap', rigid('Head'), 420)]
 
 
@@ -337,14 +330,14 @@ def headset(look, seed):
     """Over-ear hearing protection with a boom microphone; the cups are mirrored."""
     c = np.array([.0935, 1.656, -.012])
     axes = np.array([[0, .10, 1.], [0, 1, -.10], [-1, 0, 0]])
-    s, = refine(Sculpt.of([box(c, (.0275, .0365, .0130), .011, axes), box(c - [.012, 0, 0], (.0310, .0400, .0070), .006, axes), box(c + [.0115, .004, 0], (.0150, .0220, .0035), .003, axes),
+    s = refine(Sculpt.of([box(c, (.0275, .0365, .0130), .011, axes), box(c - [.012, 0, 0], (.0310, .0400, .0070), .006, axes), box(c + [.0115, .004, 0], (.0150, .0220, .0035), .003, axes),
                            tube([c + [.004, .034, 0], c + [.004, .066, -.004]], .0055, .0030, side=(0, 0, 1))], .0018, .003).mesh(2))
     d = Dress(s, look['headset'], .55)
     q = s.v - c
     d.tint(smoothstep(-.004, -.008, q[:, 0]), RUBBER, .85)
     d.groove(q[:, 0] + .005, 1.1 * MM, .0013)
     d.groove(np.where(q[:, 0] > .008, rounded(q[:, 2], q[:, 1] - .004, .011, .017, .003), 1), .8 * MM, .001)
-    d.finish().wear(seed, .6, .3, scale=.0006, rounds=8).dust(seed + 1, look['dust'] * .5, low=0)
+    d.finish().wear(seed, .6, .3, scale=.0006, rounds=8).dust(seed + 1, look['dust'] * .5, fade=(0, .02))
     parts = [d.part('EarCup', rigid('Head'), 230, mirrored=True)]
     boom = [(.106, 1.636, .006), (.101, 1.612, .040), (.080, 1.596, .080), (.048, 1.596, .110)]
     s = Sculpt.of([tube(boom, .0023, steps=5, near=.01), ellipsoid(np.array(boom[-1]) + [-.004, 0, .001], (.0105, .0065, .0065))], .0013, .002).mesh(1)
@@ -354,15 +347,14 @@ def headset(look, seed):
 
 def goggles(look, seed, parked):
     """Ballistic goggles: worn over the eyes or parked on the helmet."""
-    tilt = .52 if parked else .03
     c = np.array([0, 1.752, .1235]) if parked else np.array([0, 1.671, .1010])
-    axes = np.array([[1, 0, 0], [0, np.cos(tilt), -np.sin(tilt)], [0, np.sin(tilt), np.cos(tilt)]])
+    axes = yaw(pitch=.52 if parked else .03)
     bow = 5.2
     frame = Sculpt.of([box(c, (.079, .0365, .0170), .014, axes, bow=bow)], .0019, .004)
     if not parked:
         frame.cut(ellipsoid((0, 1.632, .098), (.019, .021, .035)), .006)
     frame.cut(box(c + axes[2] * .017, (.0675, .0265, .0100), .009, axes, bow=bow), .002)
-    s, = refine(frame.mesh(2))
+    s = refine(frame.mesh(2))
     d = Dress(s, look['frame'], .55)
     u, v, w = ((s.v - c) @ axes.T).T
     w = w + bow * u * u
@@ -371,9 +363,9 @@ def goggles(look, seed, parked):
     for k in range(-4, 5):
         d.groove(np.where((np.abs(v) > .031) & (np.abs(w) < .008), u - k * .014, 1), 1.2 * MM, .0024)
     d.tint(smoothstep(-.009, -.012, w), RUBBER, .95)
-    d.finish().wear(seed, .5, .3, scale=.0006, rounds=8).dust(seed + 1, look['dust'] * .7, low=0)
+    d.finish().wear(seed, .5, .3, scale=.0006, rounds=8).dust(seed + 1, look['dust'] * .7, fade=(0, .02))
     parts = [d.part('Goggles', rigid('Head'), 520)]
-    s, = refine(Sculpt.of([box(c + axes[2] * .0085, (.0690, .0280, .0022), .002, axes, bow=bow)], .0019, .001).mesh(3))
+    s = refine(Sculpt.of([box(c + axes[2] * .0085, (.0690, .0280, .0022), .002, axes, bow=bow)], .0019, .001).mesh(3))
     d = Dress(s, look['lens'], .07)
     p = s.v
     smear = smoothstep(.05, .5, fbm(p, (.020, .012, .02), 3, seed + 2))
@@ -382,16 +374,15 @@ def goggles(look, seed, parked):
     d.finish()
     parts.append(d.part('GoggleLens', rigid('Head'), 150))
     # Elastic strap follows the helmet, or the head when there is none.
-    outer = ellipsoid(SHELL_AT, SHELL + .003)
     a = np.linspace(.62, 2 * np.pi - .62, 40)
     height = np.interp(np.abs(a - np.pi), [0, 1.2, 2.55], [1.716, 1.744 if parked else 1.728, c[1] + (.004 if parked else .006)])
     scale = np.sqrt(np.clip(1 - ((height - SHELL_AT[1]) / SHELL[1]) ** 2, .1, 1))
     line = np.stack([np.sin(a) * (SHELL[0] + .003) * scale, height, SHELL_AT[2] + np.cos(a) * (SHELL[2] + .003) * scale], 1)
     ends = c + axes[0] * np.array([[.076], [-.076]]) - axes[2] * bow * .076 ** 2
     line = np.concatenate([ends[:1], line, ends[1:]])
-    s, = refine(Sculpt.of([tube(line, .0125, .0018, side=(0, 1, 0), power=3, near=.012)], .0022, .001).mesh(2))
+    s = refine(Sculpt.of([tube(line, .0125, .0018, side=(0, 1, 0), power=3, near=.012)], .0022, .001).mesh(2))
     d = Dress(s, np.asarray(look['gear']) * .55, .9)
-    d.finish().wear(seed + 3, .3, .3).dust(seed + 4, look['dust'] * .5, low=0)
+    d.finish().wear(seed + 3, .3, .3).dust(seed + 4, look['dust'] * .5, fade=(0, .02))
     return parts + [d.part('GoggleStrap', rigid('Head'), 330)]
 
 
@@ -408,7 +399,7 @@ def shades(look, seed):
         shape = ((np.abs(across) ** 2.7 + np.abs(down) ** 2.7) ** (1 / 2.7) - 1) * .0205
         bridge = rounded(x, y - 1.6800, .0200, .0062, .004)
         return np.maximum(np.minimum(shape, bridge), np.abs(ahead(x, y, z)) - .0022)
-    s, = refine(Sculpt.of([Shape((-.075, 1.640, .070), (.075, 1.700, .122), lenses)], .0013, .001).mesh(3))
+    s = refine(Sculpt.of([Shape((-.075, 1.640, .070), (.075, 1.700, .122), lenses)], .0013, .001).mesh(3))
     d = Dress(s, look['lens'], .06)
     smear = smoothstep(.05, .5, fbm(s.v, .014, 3, seed + 2))
     d.rough = d.rough + .14 * smear
@@ -424,19 +415,15 @@ def shades(look, seed):
 def head(style, look, seed):
     """Jobs for one variant's head, sharing its anatomy."""
     field = skull()
-    buried = {'vanguard': lambda q: (field.sample(q) > -9) & ((q[:, 1] < 1.632) | (q[:, 1] > 1.735) | ((np.abs(q[:, 0]) < .062) & (q[:, 2] > .055))),
+    buried = {'vanguard': lambda q: (q[:, 1] < 1.632) | (q[:, 1] > 1.735) | ((np.abs(q[:, 0]) < .062) & (q[:, 2] > .055)),
               'breacher': lambda q: ~((np.abs(q[:, 0]) < .064) & (np.abs(q[:, 1] - 1.672) < .026) & (q[:, 2] > .02)),
               'irregular': lambda q: (q[:, 1] > 1.722) | (q[:, 1] < 1.50)}[style]
-
-    def skin():
-        weights, d, triangles = face(look, field, seed, {'vanguard': 420, 'breacher': 700, 'irregular': 1500}[style])
-        return d.part('Face', weights, triangles, density=1.35, pieces=lambda q: (q[:, 2] > -.004) * 1, hide=buried)
-    jobs = [skin]
+    jobs = [lambda: face(look, field, seed, {'vanguard': 420, 'breacher': 700, 'irregular': 1500}[style], buried)]
     if style == 'vanguard':
         jobs += [lambda: scarf(look, field, seed + 20, True), lambda: helmet(look, seed + 40), lambda: headset(look, seed + 60), lambda: goggles(look, seed + 80, False),
                  lambda: chin_strap(look, field, seed + 90, .0135)]
     elif style == 'breacher':
-        jobs += [lambda: eyes(look, seed + 10), lambda: balaclava(look, field, seed + 20), lambda: half_mask(look, field, seed + 30), lambda: helmet(look, seed + 40),
+        jobs += [lambda: eyes(look), lambda: balaclava(look, field, seed + 20), lambda: half_mask(look, field, seed + 30), lambda: helmet(look, seed + 40),
                  lambda: headset(look, seed + 60), lambda: goggles(look, seed + 80, True), lambda: chin_strap(look, field, seed + 90, .0165)]
     else:
         jobs += [lambda: scarf(look, field, seed + 20, False), lambda: headwrap(look, field, seed + 40), lambda: shades(look, seed + 60)]

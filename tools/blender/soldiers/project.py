@@ -1,15 +1,13 @@
 """Projects each sculpt onto its runtime surface: one ray per texel sample, part by part."""
 import numpy as np
 from mathutils.bvhtree import BVHTree
+from rig import unit
 
 # How far a sculpt may stand off its runtime surface.
 REACH = .006
 # Occlusion the runtime cannot resolve: seams and folds, then contact between parts.
 CAVITY, CONTACT, SKY_RAYS = .012, .11, 8
-
-
-def unit(v):
-    return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-12)
+STEPS = ((0, 1), (0, -1), (1, 0), (-1, 0))
 
 
 def texels(uv, size):
@@ -98,7 +96,7 @@ def soften(values, filled, rounds):
     """Average out sampling noise without crossing chart edges."""
     for _ in range(rounds):
         total, count = values * filled, filled.astype(np.float32)
-        for step in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+        for step in STEPS:
             near = np.roll(filled, step, (0, 1))
             total += np.roll(values, step, (0, 1)) * near
             count += near
@@ -108,14 +106,12 @@ def soften(values, filled, rounds):
 
 def spread(image, filled, rounds):
     """Grow charts outwards so filtering and mips never read the gaps between them."""
-    image[~filled] = 0
+    image[~filled], filled = 0, filled.copy()
+    height, width = filled.shape
     for _ in range(rounds):
-        total, count = np.zeros_like(image), np.zeros(filled.shape, np.float32)
-        for step in ((0, 1), (0, -1), (1, 0), (-1, 0)):
-            near = np.roll(filled, step, (0, 1))
-            total += np.roll(image, step, (0, 1)) * near[..., None]
-            count += near
-        edge = ~filled & (count > 0)
-        image[edge] = total[edge] / count[edge][:, None]
-        filled = filled | edge
+        edge = np.nonzero(~filled & np.any([np.roll(filled, step, (0, 1)) for step in STEPS], 0))
+        near = [((edge[0] - y) % height, (edge[1] - x) % width) for y, x in STEPS]
+        count = sum(filled[at].astype(np.float32) for at in near)
+        image[edge] = sum(image[at] for at in near) / count[:, None]
+        filled[edge] = True
     image[~filled] = image[filled].mean(0)

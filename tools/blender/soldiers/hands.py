@@ -2,7 +2,7 @@
 import numpy as np
 from forms import Sculpt, Shape, box, cylinder, ellipsoid, refine, tube
 from player_arms.sculpt import MM, smoothstep
-from rig import J, chain, from_weapon, to_weapon, unit
+from rig import J, chain, from_weapon, rigid, to_weapon, unit
 from surfaces import Dress
 
 # Finger joints in the weapon frame: knuckle, middle, end, tip. The firing hand holds the pistol grip.
@@ -39,12 +39,12 @@ def glove(suffix, look, seed):
     for finger, r in zip(fingers, SIZE):
         field.add(tube(finger, [r * 1.12, r * 1.06, r, r * .86], steps=3), .0045)
         # Moulded knuckle over each first joint.
-        if look['knuckles']:
+        if look['heavy']:
             field.add(ellipsoid(np.array(finger[0]) + out * (r + .004), (.0078, .0056, .0085), np.stack([row, out, np.cross(row, out)])), .003)
-    if look['knuckles']:
+    if look['heavy']:
         field.add(tube(knuckles + out * .0125, [.0085] * 4, [.0045] * 4, side=np.cross(row, out)), .003)
     field.cut(cylinder(hand + back * .112, hand + back * .19, .08), .003)
-    s, = refine(field.mesh(2))
+    s = refine(field.mesh(2))
     q = s.v.copy()
     base, palm = np.asarray(look['glove']), np.asarray(look['palm'])
     d = Dress(s, base, .84)
@@ -60,7 +60,7 @@ def glove(suffix, look, seed):
             near = np.linalg.norm(q - joint, axis=1) < .016
             for o in (-.0032, .0008, .0046):
                 d.groove(np.where(near, (q - joint) @ along - o, 1), .55 * MM, .0009)
-    if look['knuckles']:
+    if look['heavy']:
         guard = np.min([np.linalg.norm(q - (k + out * .012), axis=1) for k in knuckles], 0) - .0125
         d.tint(smoothstep(.0012, -.0012, guard) * smoothstep(.1, .4, outward), look['hard'], .5)
         d.groove(np.where(outward > .1, guard, 1), .8 * MM, .001)
@@ -78,10 +78,9 @@ def glove(suffix, look, seed):
     def weights(p):
         # The hand joint sits inside the grip, so the wrist blend belongs behind the palm.
         local = (to_weapon(p) - hand) @ back
-        out_ = chain(p, ['Hand' + suffix], ())
         fore = smoothstep(.040, .082, local)[:, None]
-        return out_ * (1 - fore) + chain(p, ['Forearm' + suffix], ()) * fore
-    return d.part('Glove' + suffix, weights, 1250, density=1.25,
+        return rigid('Hand' + suffix)(p) * (1 - fore) + rigid('Forearm' + suffix)(p) * fore
+    return d.part('Glove' + suffix, weights, 1250, density=1.25, held=True,
                   hide=lambda p: (to_weapon(p) - hand) @ back > .1105)
 
 
@@ -97,7 +96,7 @@ def boot(look, seed):
         field.add(shape, .022)
     field.cut(box((x0, .335, -.02), (.12, .10, .12), .001), .002)
     field.cut(box((x0, -.022, .04), (.12, .036, .25), .001), .001)
-    upper, = refine(field.mesh(3))
+    upper = refine(field.mesh(3))
     p = upper.v.copy()
     x, y, z = p[:, 0] - x0, p[:, 1], p[:, 2]
     base = np.asarray(look['boot'])
@@ -115,8 +114,6 @@ def boot(look, seed):
     # Tongue gap, lace rows and hooks up the front.
     ankle = smoothstep(.075, .095, y)
     facing = np.where(y < .10, (z > .02) & (z < .095), z > -.01)
-    path = np.where(z > .03, .100 - (z - .03) * .55, y)
-    rail = np.abs(np.abs(x) - (.013 + .010 * ankle))
     d.groove(np.where(facing & (d.up[:, 1] + d.up[:, 2] > .4), np.abs(x) - (.010 + .006 * ankle), 1), 2.2 * MM, .0022)
     front = facing & (np.abs(x) < .030) & (d.up[:, 1] + d.up[:, 2] > .55)
     v = np.where(y < .105, .105 + (.03 - z) * .9, y + .028)
@@ -128,7 +125,7 @@ def boot(look, seed):
     d.tint(d.raise_(eyelet, 1.4 * MM), (.05, .045, .04), .4)
     d.crumple(p, (.016, .010, .016), 1.8 * MM, seed, np.exp(-((y - .115) / .035) ** 2) + .25)
     d.crumple(p, .008, .5 * MM, seed + 1)
-    d.finish().wear(seed + 2, .55, .36, scale=.0010, rounds=14).dust(seed + 3, look['dust'], low=.32)
+    d.finish().wear(seed + 2, .55, .36, scale=.0010, rounds=14).dust(seed + 3, look['dust'], fade=(.32, .02))
     weights = lambda q: chain(q, ['LegL', 'FootL', 'ToeL'], (.032, .022))
     parts = [d.part('Boot', weights, 780, mirrored=True, pieces=lambda q: (q[:, 0] > x0).astype(int), hide=lambda q: q[:, 1] < .012)]
     # Rubber sole: the boot's own outline, a welt wider, down to the ground.
@@ -138,12 +135,12 @@ def boot(look, seed):
         return np.maximum(side - .0025, np.abs(y - .0175) - .0170)
     ground = Sculpt.of([Shape((x0 - .07, -.004, -.10), (x0 + .07, .04, .20), footprint)], .0020, .003)
     ground.cut(box((x0, .0, .012), (.2, .008, .020), .003), .004)
-    sole, = refine(ground.mesh(2))
+    sole = refine(ground.mesh(2))
     p = sole.v
     d = Dress(sole, look['sole'], .8)
     lug = np.minimum(np.abs((p[:, 2] / .017 + .2 * np.sin(p[:, 0] * 90)) % 1 - .5) * .017, 1)
     d.groove(np.where(p[:, 1] < .014, lug, 1), 2.6 * MM, .0026)
     d.groove(p[:, 1] - .030, 1.0 * MM, .0014)
-    d.finish().wear(seed + 4, .5, .3, bleach=(.03, .025, .02)).dust(seed + 5, look['dust'] * .9, low=.12)
+    d.finish().wear(seed + 4, .5, .3, bleach=(.03, .025, .02)).dust(seed + 5, look['dust'] * .9, fade=(.12, .02))
     parts.append(d.part('Sole', weights, 340, mirrored=True))
     return parts

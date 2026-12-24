@@ -1,5 +1,5 @@
 import { AiSystem } from './ai/index.ts';
-import { SoldierSystem } from './ai/soldier.ts';
+import { prefetchSoldiers, SoldierSystem } from './ai/soldier.ts';
 import { AudioSystem } from './audio/index.ts';
 import { recordGameEvent } from './core/analytics.ts';
 import { createConfig, QUALITY_PRESETS } from './core/config.ts';
@@ -116,12 +116,14 @@ async function bootSession(map: PlayableMap): Promise<void> {
   });
 
   // Registry topo-sorts on static deps, preserving insertion order where possible.
-  engine.add(ModelSystem, map).add(RenderSystem);
-  if (survivalSystems) engine.add(SoldierSystem);
   engine
+    .add(ModelSystem, map)
+    .add(RenderSystem)
     .add(MaterialSystem)
     .add(SkySystem)
-    .add(WorldSystem)
+    .add(WorldSystem);
+  if (survivalSystems) engine.add(SoldierSystem);
+  engine
     .add(PhysicsSystem)
     .add(PlayerSystem)
     .add(WeaponSystem)
@@ -141,7 +143,8 @@ async function bootSession(map: PlayableMap): Promise<void> {
     if (id === 'weapons') window.__STARTUP__.stage('Loading weapons and equipment…');
   };
   const init = engine.init();
-  // Weapons init after the world; download their assets meanwhile, behind the world files.
+  // These init after the world; download their assets meanwhile, behind the world files.
+  if (survivalSystems) prefetchSoldiers();
   prefetchWeaponAssets();
   await init;
 

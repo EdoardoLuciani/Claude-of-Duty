@@ -13,8 +13,9 @@ J = {name: np.array(p) for name, p in zip(NAMES, RIG['bindPos'])}
 
 
 def unit(v):
-    v = np.asarray(v, float)
-    return v / np.linalg.norm(v)
+    """Normalise a vector, or each row of an array."""
+    v = np.asarray(v)
+    return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-12)
 
 
 # Weapon frame at the firing hand: x left, y up, z along the bore.
@@ -23,7 +24,6 @@ _X = unit(np.cross([0, 1, 0], _Z))
 AXES = np.stack([_X, np.cross(_Z, _X), _Z])
 GRIP = np.array(RIG['gripR'])
 SUPPORT = AXES @ (np.array(RIG['gripL']) - GRIP)
-BORE = .095
 
 
 def to_weapon(p):
@@ -32,6 +32,9 @@ def to_weapon(p):
 
 def from_weapon(p):
     return np.asarray(p) @ AXES + GRIP
+
+
+BORE = to_weapon(RIG['boreOrigin'])[1]
 
 
 def chain(p, bones, widths):

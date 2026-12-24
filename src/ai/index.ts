@@ -232,7 +232,7 @@ export class AiSystem {
     this.root.name = 'ai';
     ctx.scene.add(this.root);
 
-    this.rng.fork(); // Reserve the offline texture stream; keep actor RNG unchanged.
+    this.rng.fork(); // Unused; dropping it would shift every seeded actor stream.
     // Contact occlusion under every actor. Without it the cast shadow alone
     // leaves them hovering: see grounding.js.
     this.ground = new GroundShadows(this.root, 16);
@@ -552,7 +552,6 @@ export class AiSystem {
       );
     if (!ranked.length) return 0;
 
-    const variants = ['vanguard', 'irregular', 'breacher'];
     const squads = opts.squads ?? 2;
     const per = opts.perSquad ?? 3;
     const anchors = pickSquadAnchors(ranked, player, Math.min(squads, ranked.length));
@@ -579,7 +578,7 @@ export class AiSystem {
         if (!usable.length) continue;
         squad ??= this.createSquad();
         const a = this.spawn(
-          variants[(q * per + m) % variants.length],
+          VARIANT_NAMES[(q * per + m) % VARIANT_NAMES.length],
           p,
           anchor.yaw + this.rng.signed() * 0.7,
           {

@@ -3,7 +3,6 @@
 Run: bun tools/blender/soldiers/reference.ts && blender -b --python tools/blender/soldiers/build.py -- vanguard
 Original geometry and textures; no external assets or add-ons. Actor metres, Y-up, facing +Z."""
 import multiprocessing
-import os
 import sys
 import time
 from pathlib import Path
@@ -17,6 +16,7 @@ from mathutils.bvhtree import BVHTree
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 from common import active
+from forms import compact
 from loadouts import LOOKS, parts as loadout
 from player_arms.sculpt import Nearest
 from project import project, soften, spread
@@ -28,8 +28,6 @@ from uniform import body_field, clothed_form
 ATLAS_SIZE = 2048
 # Triangle share of each level of detail; the runtime picks one by projected size.
 LODS = (1., .34, .11)
-WEAPON = {'Receiver', 'Handguard', 'Barrel', 'Stock', 'Magazine', 'Optic', 'Lens', 'Furniture', 'Buttplate'}
-ARMS = {'SleeveR', 'SleeveL', 'GloveR', 'GloveL'} | WEAPON
 
 name = sys.argv[sys.argv.index('--') + 1]
 look = LOOKS[name]
@@ -49,7 +47,8 @@ def sculpt(index):
     return made if isinstance(made, list) else [made]
 
 
-workers = min(8, len(os.sched_getaffinity(0)))
+# The `-t` budget: build-assets.ts runs several builds at once.
+workers = min(8, bpy.context.scene.render.threads)
 with multiprocessing.get_context('fork').Pool(workers) as pool:
     parts = [part for made in pool.map(sculpt, range(len(JOBS)), 1) for part in made]
 report(f'{len(parts)} sculpts, {sum(len(p.high.v) for p in parts) / 1e6:.1f}M vertices')
@@ -104,7 +103,16 @@ def decimate(obj, target):
     bpy.ops.object.modifier_apply(modifier=modifier.name)
 
 
-def coarser(full, share):
+def join(objects, label):
+    active(objects[0])
+    for obj in objects:
+        obj.select_set(True)
+    bpy.ops.object.join()
+    objects[0].name = objects[0].data.name = label
+    return objects[0]
+
+
+def coarser(full, share, label):
     """A lighter copy. Pieces shrink one by one, so one that resists cannot use up the triangles of the rest."""
     level = full.copy()
     level.data = full.data.copy()
@@ -125,18 +133,10 @@ def coarser(full, share):
     pieces = list(bpy.context.selected_objects)
     for piece in pieces:
         decimate(piece, share * len(piece.data.polygons))
-    active(level)
-    for piece in pieces:
-        piece.select_set(True)
-    bpy.ops.object.join()
+    level = join(pieces, label)
     area, kept = (sum(face.area for face in obj.data.polygons) for obj in (full, level))
     assert kept > .9 * area, f'{share} of the triangles keeps only {kept / area:.0%} of the surface'
     return level
-
-
-def compact(v, f):
-    used, index = np.unique(f, return_inverse=True)
-    return v[used], index.reshape(f.shape), used
 
 
 def reduce(part):
@@ -191,8 +191,7 @@ def unwrap(obj, label, left, right):
         seams.add(tuple(sorted(shared)))
     for edge in mesh.edges:
         edge.use_seam = edge.key in seams
-    if not mesh.uv_layers:
-        mesh.uv_layers.new(name='Atlas')
+    mesh.uv_layers.new(name='Atlas')
     active(obj)
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
@@ -240,20 +239,9 @@ for part in parts:
 report(f'{sum(len(o.data.polygons) for o in low)} triangles reduced and unwrapped')
 
 
-def join(objects, label):
-    active(objects[0])
-    for obj in objects:
-        obj.select_set(True)
-    bpy.ops.object.join()
-    objects[0].name = objects[0].data.name = label
-    return objects[0]
-
-
-sizes = [len(o.data.vertices) for o in low]
 rest = [positions(o) for o in low]
 faces = [triangles_of(o) for o in low]
 body = join(low, 'Atlas')
-active(body)
 bpy.ops.object.mode_set(mode='EDIT')
 bpy.ops.mesh.select_all(action='SELECT')
 bpy.ops.uv.select_all(action='SELECT')
@@ -288,11 +276,11 @@ def assemble(chosen):
 
 
 # ---- bake --------------------------------------------------------------------
-names, mirrored = [part.name for part in parts], [part.mirrored for part in parts]
-# Arms and rifle move, so they never darken the torso, nor it them.
-held = [i for i, n in enumerate(names) if n in ARMS]
-still = [i for i, n in enumerate(names) if n not in ARMS]
-shades = [BVHTree.FromPolygons(v.tolist(), f.tolist(), all_triangles=True) for v, f, _, _ in map(assemble, (still, held))]
+mirrored, held = [part.mirrored for part in parts], [part.held for part in parts]
+shades = []
+for group in (False, True):
+    v, f, _, _ = assemble([i for i, own in enumerate(held) if own == group])
+    shades.append(BVHTree.FromPolygons(v.tolist(), f.tolist(), all_triangles=True))
 mesh = body.data
 mesh.calc_tangents(uvmap='Atlas')
 frames = {}
@@ -307,7 +295,7 @@ spans = [slice(a // 3, b // 3) for a, b in zip(starts, starts[1:])]
 def bake(i):
     at = spans[i]
     return project(parts[i], atlas[i].reshape(-1, 3, 2), rest[i][faces[i]], to_actor(frames['normal'][at].reshape(-1, 3)).reshape(-1, 3, 3),
-                   to_actor(frames['tangent'][at].reshape(-1, 3)).reshape(-1, 3, 3), frames['bitangent_sign'][at][..., 0], ATLAS_SIZE, shades[names[i] in ARMS])
+                   to_actor(frames['tangent'][at].reshape(-1, 3)).reshape(-1, 3, 3), frames['bitangent_sign'][at][..., 0], ATLAS_SIZE, shades[held[i]])
 
 
 with multiprocessing.get_context('fork').Pool(workers) as pool:
@@ -320,7 +308,7 @@ del parts, baked
 half = np.s_[::2, ::2]
 packed, chart = np.concatenate([texture[half][..., 8:], texture[half][..., 6:8]], 2), filled[half]
 packed[..., 0] = soften(packed[..., 0], chart, 3)
-spread(texture, filled, 12)
+spread(texture[..., :6], filled, 12)
 spread(packed, chart, 6)
 maps = {'normal': texture[..., :3], 'color': texture[..., 3:6], 'surface': packed}
 report('sculpts projected')
@@ -352,7 +340,7 @@ for i, bone_name in enumerate(NAMES):
         bone.parent = armature.edit_bones[NAMES[RIG['parent'][i]]]
 bpy.ops.object.mode_set(mode='OBJECT')
 
-v, f, uv, weights = assemble(range(len(names)))
+v, f, uv, weights = assemble(range(len(rest)))
 full = add_mesh('LOD0', v, f)
 full.data.uv_layers.new(name='Atlas').data.foreach_set('uv', uv.astype(np.float32).ravel())
 bpy.data.objects.remove(body, do_unlink=True)
@@ -368,8 +356,7 @@ for column, bone_name in enumerate(NAMES):
 full.data.materials.append(material)
 levels = [full]
 for i, share in enumerate(LODS[1:], 1):
-    levels.append(coarser(full, share))
-    levels[-1].name = levels[-1].data.name = f'LOD{i}'
+    levels.append(coarser(full, share, f'LOD{i}'))
 for level in levels:
     level.modifiers.new('Skin', 'ARMATURE').object = rig
     level.parent = rig

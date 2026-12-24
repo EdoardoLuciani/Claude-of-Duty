@@ -16,9 +16,7 @@ import { fixture } from '../lib/fixture.ts';
 import { addAccessCases, loadMap, synthetic } from '../lib/nav240/fixtures.ts';
 import { canConnect, execute } from '../lib/nav240/harness.ts';
 
-const f = synthetic(),
-  geometry = new THREE.BoxGeometry(),
-  material = new THREE.MeshBasicMaterial();
+const f = synthetic();
 const ai = fixture<AiSystem>({
   ctx: createTestContext({ providers: { physics: f.physics } }),
   root: new THREE.Group(),
@@ -60,8 +58,6 @@ for (const [name, scale] of Object.entries(VARIANTS)) {
   a.dispose();
   a.mesh.skeleton.dispose();
 }
-geometry.dispose();
-material.dispose();
 assert.equal(NAV_PROFILE.height, INFANTRY.height * INFANTRY.maxScale);
 assert.equal(NAV_PROFILE.crouchHeight, INFANTRY.crouchHeight * INFANTRY.maxScale);
 assert.equal(NAV_PROFILE.step, INFANTRY.stepHeight);

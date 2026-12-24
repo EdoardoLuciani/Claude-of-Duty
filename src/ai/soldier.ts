@@ -7,20 +7,25 @@ import { MeshStandardNodeMaterial } from 'three/webgpu';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
 import { disposeMaterials } from '../core/dispose-materials.ts';
-import { loadGLTF } from '../core/gltf-loader.ts';
+import { loadGLTF, prefetchGLTFs } from '../core/gltf-loader.ts';
+import { hasOwn } from '../core/guards.ts';
 import { isSkinnedMesh, isTexture } from '../core/three-guards.ts';
 import { RIG } from './rig.ts';
 
 /** Actor scale per variant; every variant shares the rig. */
 export const VARIANTS = { vanguard: 1, irregular: 0.985, breacher: 1.025 };
 export type VariantName = keyof typeof VARIANTS;
-export const VARIANT_NAMES = [
-  'vanguard',
-  'irregular',
-  'breacher',
-] as const satisfies readonly VariantName[];
+export const VARIANT_NAMES = Object.keys(VARIANTS).filter((name): name is VariantName =>
+  hasOwn(VARIANTS, name)
+);
 export function resolveVariantName(name: string): VariantName {
-  return name === 'irregular' || name === 'breacher' ? name : 'vanguard';
+  return hasOwn(VARIANTS, name) ? name : 'vanguard';
+}
+
+const soldierUrl = (name: VariantName): string => `models/soldiers/${name}.glb`;
+/** Boot-only: start the downloads the soldier system claims in init. */
+export function prefetchSoldiers(): void {
+  prefetchGLTFs(VARIANT_NAMES.map(soldierUrl));
 }
 
 type Vec3 = [number, number, number];
@@ -59,7 +64,7 @@ async function loadSoldier(
   name: VariantName,
   anisotropy: number
 ): Promise<SoldierModel> {
-  const { scene } = await loadGLTF(renderer, `models/soldiers/${name}.glb`);
+  const { scene } = await loadGLTF(renderer, soldierUrl(name));
   const point = (socket: string): Vec3 => {
     const node = scene.getObjectByName(socket);
     if (!node) throw new Error(`[ai] ${name}: missing socket ${socket}`);
@@ -98,12 +103,13 @@ async function loadSoldier(
   };
 }
 
-/** Starts the soldier loads as soon as the renderer exists, ahead of the weapon parses. */
+/** Queues the soldier parses behind the world's props, which hold up boot, and ahead of the
+ * weapons, which close the shared loader. */
 export class SoldierSystem {
   readonly models: Map<VariantName, Promise<SoldierModel>> = new Map();
 
   static readonly id = 'soldiers';
-  static readonly deps: SystemId[] = ['render'];
+  static readonly deps: SystemId[] = ['render', 'world'];
 
   init(ctx: EngineContext): void {
     const { renderer } = ctx.get('render');

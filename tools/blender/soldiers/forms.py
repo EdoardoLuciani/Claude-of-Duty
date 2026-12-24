@@ -59,6 +59,13 @@ def tube(points, width, depth=None, side=(1, 0, 0), power=2, steps=1, near=None)
     return Shape(points.min(0) - reach, points.max(0) + reach, distance)
 
 
+def yaw(angle=0., pitch=0.):
+    """Axes rows of a frame facing `angle` around the body, tilted by `pitch`."""
+    out = np.array([np.sin(angle) * np.cos(pitch), np.sin(pitch), np.cos(angle) * np.cos(pitch)])
+    side = np.array([np.cos(angle), 0, -np.sin(angle)])
+    return np.stack([side, np.cross(out, side), out])
+
+
 def spline(v, steps):
     """Catmull-Rom resampling."""
     v = np.asarray(v, float)
@@ -87,17 +94,17 @@ def ellipsoid(centre, radii, axes=np.eye(3)):
     return Shape(centre - reach, centre + reach, distance)
 
 
-def box(centre, half, radius=.003, axes=np.eye(3), taper=0, bow=0):
-    """Rounded box. `taper` narrows x towards +y; `bow` bends the slab around a vertical axis (1/m)."""
+def box(centre, half, radius=.003, axes=np.eye(3), bow=0):
+    """Rounded box. `bow` bends the slab around a vertical axis (1/m)."""
     centre, half, axes = np.asarray(centre, float), np.asarray(half, float), np.asarray(axes, float)
-    grown = half + [abs(taper) * half[1], 0, abs(bow) * half[0] ** 2]
+    grown = half + [0, 0, abs(bow) * half[0] ** 2]
     reach = np.abs(axes.T) @ grown
 
     def distance(x, y, z):
         d = (x - centre[0], y - centre[1], z - centre[2])
         u, v, w = (sum(axes[i, j] * d[j] for j in range(3)) for i in range(3))
         w = w + bow * u * u
-        q = [np.abs(u) + taper * v - half[0] + radius, np.abs(v) - half[1] + radius, np.abs(w) - half[2] + radius]
+        q = [np.abs(u) - half[0] + radius, np.abs(v) - half[1] + radius, np.abs(w) - half[2] + radius]
         outside = np.sqrt(sum(np.maximum(e, 0) ** 2 for e in q))
         return (outside + np.minimum(np.maximum(np.maximum(q[0], q[1]), q[2]), 0) - radius).astype(np.float32)
     return Shape(centre - reach, centre + reach, distance)
@@ -135,10 +142,6 @@ class Sculpt(Field):
             field.add(shape, blend)
         return field
 
-    def grid(self):
-        return np.meshgrid(*[self.low[i] + self.step * np.arange(self.size[i], dtype=np.float32) for i in range(3)],
-                           indexing='ij', sparse=True)
-
     def cut(self, shape, blend=.001):
         where, (x, y, z) = self.block(shape.low - blend - 2 * self.step, shape.high + blend + 2 * self.step)
         d, old = -shape.distance(x, y, z), self.data[where]
@@ -146,26 +149,10 @@ class Sculpt(Field):
         self.data[where] = np.maximum(old, d) + h * h * blend * .25
 
     def sample(self, p):
-        """Trilinear distance; points outside the grid read its border."""
-        q = np.clip((np.asarray(p, np.float32) - self.low) / self.step, 0, self.size - 1.001)
-        i = q.astype(np.int32)
-        f = q - i
-        stride = np.array([self.size[1] * self.size[2], self.size[2], 1])
-        base, flat = i @ stride, self.data.reshape(-1)
-        out = np.zeros(len(q), np.float32)
-        for n in range(8):
-            o = np.array([n & 1, n >> 1 & 1, n >> 2 & 1])
-            w = np.prod(np.where(o, f, 1 - f), 1)
-            out += w * flat[base + int(o @ stride)]
-        return out
-
-    def gradient(self, p):
-        h = self.step
-        g = np.stack([self.sample(p + h * e) - self.sample(p - h * e) for e in np.eye(3, dtype=np.float32)], 1)
-        return g / np.maximum(np.linalg.norm(g, axis=1), 1e-6)[:, None]
+        return self.contact(p)[0]
 
     def contact(self, p):
-        """Distance and unit gradient from one set of corner reads."""
+        """Trilinear distance and unit gradient; points outside the grid read its border."""
         q = np.clip((p - self.low) / self.step, 0, self.size - 1.001).astype(np.float32)
         i = q.astype(np.int64)
         fx, fy, fz = (q - i).T
@@ -183,7 +170,8 @@ class Sculpt(Field):
         """Move points onto the surface, `offset` metres above it."""
         p = np.asarray(points, np.float32)
         for _ in range(rounds):
-            p = p - self.gradient(p) * (self.sample(p) - offset)[:, None]
+            distance, out = self.contact(p)
+            p = p - out * (distance - offset)[:, None]
         return p
 
     def mesh(self, relax=2, keep=None):
@@ -193,16 +181,39 @@ class Sculpt(Field):
         return trim(surface, keep) if keep else surface
 
 
-def refine(surface, *values):
-    """Subdivide once and remember the coarse faces, whose vertices keep their index."""
-    fine, grown = surface.subdivide(*values)
+def shell(field, offset, half, region, low, high, rounded=.002):
+    """A layer that follows `field` at `offset`, bounded by the `region` distance."""
+    def distance(x, y, z):
+        x, y, z = np.broadcast_arrays(x, y, z)
+        r = region(x, y, z)
+        out = np.full(x.shape, .05, np.float32)
+        near = r < .02
+        if near.any():
+            d = np.abs(field.sample(np.stack([x[near], y[near], z[near]], 1)) - offset) - half
+            q = np.stack([d, r[near]]) + rounded
+            out[near] = np.linalg.norm(np.maximum(q, 0), axis=0) + np.minimum(q.max(0), 0) - rounded
+        return out
+    return Shape(low, high, distance)
+
+
+def refine_with(surface, values):
+    """Subdivide once, with a value per vertex, and remember the coarse faces, whose vertices keep their index."""
+    fine, (grown,) = surface.subdivide(values)
     fine.coarse = surface.f
-    return (fine, *grown)
+    return fine, grown
+
+
+def refine(surface):
+    return refine_with(surface, surface.v)[0]
+
+
+def compact(v, f):
+    """Drop vertices no face uses. Also returns the indices of those kept."""
+    used, index = np.unique(f, return_inverse=True)
+    return v[used], index.reshape(f.shape), used
 
 
 def trim(surface, keep):
     """Drop quads whose vertices all fail `keep`, and the vertices they leave behind."""
     good = keep(surface.v)
-    f = surface.f[good[surface.f].any(1)]
-    used, index = np.unique(f, return_inverse=True)
-    return Surface(surface.v[used], index.reshape(f.shape))
+    return Surface(*compact(surface.v, surface.f[good[surface.f].any(1)])[:2])

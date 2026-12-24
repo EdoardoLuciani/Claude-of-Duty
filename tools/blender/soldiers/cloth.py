@@ -5,7 +5,7 @@ the limb itself, which stacks folds where joints bend and where straps or boots 
 import numpy as np
 from player_arms.sculpt import noise
 
-THICK = .0012
+THICK, GRAVITY = .0012, 1.2e-5
 
 
 def _links(faces):
@@ -21,7 +21,7 @@ def _scatter(index, values, n):
     return np.stack([np.bincount(index, values[:, k], n) for k in range(3)], 1).astype(np.float32)
 
 
-def _relax(surface, body, rest, axis, slack, room, pinned, rounds, bend, gravity):
+def _relax(surface, body, rest, axis, slack, room, pinned, rounds, bend):
     x, n = surface.v.copy(), len(surface.v)
     a, b, weight = _links(surface.f)
     d0 = rest[b] - rest[a]
@@ -39,7 +39,7 @@ def _relax(surface, body, rest, axis, slack, room, pinned, rounds, bend, gravity
         velocity = (x - before) * .90 * hold
         before = x.copy()
         x += velocity
-        x[:, 1] -= gravity * hold[:, 0]
+        x[:, 1] -= GRAVITY * hold[:, 0]
         for _ in range(2):
             d = x[b] - x[a]
             length = np.linalg.norm(d, axis=1)
@@ -66,6 +66,6 @@ def settle(surface, body, axis, slack, room, pinned, levels, seed):
             surface, (rest,) = surface.subdivide(rest)
         bumps = noise(rest, (size, size * .7, size), seed + level) * amount
         surface.v = surface.v + surface.normals() * (bumps * (1 - pinned(rest)))[:, None].astype(np.float32)
-        surface.v = _relax(surface, body, rest, axis, slack, room, pinned, rounds, bend, 1.2e-5)
+        surface.v = _relax(surface, body, rest, axis, slack, room, pinned, rounds, bend)
         size /= 1.8
     return surface, rest

@@ -21,6 +21,8 @@ class Part:
     triangles: int
     density: float
     mirrored: bool
+    # Arms and rifle move apart from the body, so neither shades the other.
+    held: bool
 
 
 def paint(n, color):
@@ -60,22 +62,21 @@ class Dress:
         self.rough = np.full(self.n, rough, np.float32)
         self.metal = np.full(self.n, metal, np.float32)
 
-    def raise_(self, distance, height, soft=.0009):
+    def raise_(self, distance, height):
         """Plateau where `distance` is negative. Returns its mask."""
-        inside = smoothstep(soft, -soft, distance)
+        inside = smoothstep(.0009, -.0009, distance)
         self.h += inside * height
         return inside
 
     def groove(self, distance, depth, width=.0008):
         self.h -= depth * np.exp(-(distance / width) ** 2)
 
-    def sew(self, distance, along, color=None, live=1., pitch=.0052, radius=.00085, depth=.55 * MM):
+    def sew(self, distance, along, color, live=1.):
         """Lockstitch sized for one texel per millimetre: raised thread, sunken holes, pulled fabric."""
-        thread, hole = stitch(np.abs(distance), along, pitch, .70, radius)
+        thread, hole = stitch(np.abs(distance), along, .0052, .70, .00085)
         thread, hole = thread * live, hole * live
-        self.h += depth * (thread * .7 - hole * .6 - np.exp(-(distance / .003) ** 2) * live * .55)
-        if color is not None:
-            self.color = mix(self.color, color, np.clip(thread * 1.1, 0, 1))
+        self.h += .55 * MM * (thread * .7 - hole * .6 - np.exp(-(distance / .003) ** 2) * live * .55)
+        self.color = mix(self.color, color, np.clip(thread * 1.1, 0, 1))
         self.color = self.color * (1 - .4 * hole)[:, None]
 
     def tint(self, mask, color, rough=None, metal=None):
@@ -115,27 +116,27 @@ class Dress:
         self.rough = np.clip(self.rough + .05 * low + .035 * mid, .06, 1)
         return self
 
-    def dust(self, seed, amount=.25, color=(.32, .235, .15), low=.55):
-        """Pale street dust: heavy at the feet, light on top of ledges."""
+    def dust(self, seed, amount, fade=(.55, .02)):
+        """Pale street dust, light on top of ledges and heavy past `fade`: the heights where it starts and is full."""
         p = self.s.v
         n = fbm(p, .045, 3, seed)
-        height = smoothstep(low, .02, p[:, 1]) * (.75 + .9 * n)
+        height = smoothstep(*fade, p[:, 1]) * (.75 + .9 * n)
         ledge = smoothstep(.45, .95, self.up[:, 1]) * (.35 + .8 * n)
         where = np.clip(amount * (.10 + 1.5 * height + .8 * ledge + .35 * smoothstep(.1, .6, n)), 0, .72)
-        self.color = mix(self.color, color, where)
+        self.color = mix(self.color, (.32, .235, .15), where)
         self.rough = lerp(self.rough, .95, where * .8)
         self.metal = self.metal * (1 - where)
         return self
 
-    def part(self, name, weights, triangles, density=1., pieces=None, hide=None, mirrored=False):
+    def part(self, name, weights, triangles, density=1., pieces=None, hide=None, mirrored=False, held=False):
         """`pieces` numbers UV regions, `hide` marks buried surface; both take positions."""
         coarse = getattr(self.s, 'coarse', None)
         source = Surface(self.s.v, self.s.f) if coarse is None else Surface(self.s.v[:int(coarse.max()) + 1], coarse)
         v = source.v
-        return Part(name, Surface(v if coarse is None else self.s.v, self.s.f), np.clip(self.color, 0, 1).astype(np.float32),
+        return Part(name, Surface(self.s.v, self.s.f), np.clip(self.color, 0, 1).astype(np.float32),
                     np.clip(self.rough, .05, 1).astype(np.float32), np.clip(self.metal, 0, 1).astype(np.float32), source,
                     weights(v).astype(np.float32), pieces and np.asarray(pieces(v)).astype(np.int32), hide and hide(v),
-                    triangles, density, mirrored)
+                    triangles, density, mirrored, held)
 
 
 def rounded(u, v, half_u, half_v, radius):
