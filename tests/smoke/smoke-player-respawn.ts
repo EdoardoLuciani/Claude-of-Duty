@@ -157,6 +157,21 @@ for (const dead of [true, false]) {
   ai._updateWaves(ctx);
   assert.deepEqual(starts, [1]);
   assert.equal(ai.getWaveState().incoming, false);
+
+  // `?enemies=0` never queues a wave, including after a restart.
+  Object.defineProperty(globalThis, 'location', {
+    configurable: true,
+    value: { search: '?telemetry=1&enemies=0' },
+  });
+  try {
+    ai.resetForNewGame();
+    ctx.time.elapsed += OPENING_WAVE_DELAY + 1;
+    ai._updateWaves(ctx);
+    assert.deepEqual(starts, [1]);
+    assert.equal(ai.getWaveState().incoming, false);
+  } finally {
+    Reflect.deleteProperty(globalThis, 'location');
+  }
 }
 
 console.log('Respawn synchronizes the capsule and restart rearms the opening wave');
