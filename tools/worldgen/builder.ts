@@ -219,8 +219,8 @@ export class Assembler {
         this.surfaceOf(spec.key),
       sheetThickness: spec.sheetThickness ?? PALETTE[spec.key]?.sheetThickness ?? 0,
       /**
-       * Radius, in metres, of the swept dust fillet `put()` should drop under
-       * every instance of this prototype. Nothing in the frame currently
+       * Radius, in metres, of the swept dust fillet to drop under every grounded
+       * instance of this prototype. Nothing in the frame currently
        * touches anything: a crate meets the road on a razor-straight polygon
        * edge with no darkening, no piled grit and no transition, which is what
        * makes props read as decals pasted on. A low mound of the ground's own
@@ -252,17 +252,19 @@ export class Assembler {
 
   /** Place with loose transform arguments — the common case. */
   put(id: string, x: number, y: number, z: number, ry = 0, s = 1, rx = 0, rz = 0): this {
-    const p = this._protos.get(id);
     trs(_m, x, y, z, ry, s, s, s, rx, rz);
     this.place(id, _m);
-    // Ground it. The fillet is never tilted and never rotated with the prop:
-    // it is a pile of dust, not part of the object.
-    if (p && p.skirt > 0 && this._protos.has('dust_skirt')) {
-      const rr = p.skirt * s;
-      trs(_m, x, y + 0.004, z, (x * 2.7 + z * 1.9) % 6.283, rr, 1, rr);
-      this.place('dust_skirt', _m);
-    }
+    this.dust(id, x, y, z, s);
     return this;
+  }
+
+  /** Ground a prop. The fillet is never tilted and never rotated with the prop:
+   * it is a pile of dust, not part of the object. */
+  dust(id: string, x: number, y: number, z: number, s: number): void {
+    const r = (this._protos.get(id)?.skirt ?? 0) * s;
+    if (r === 0) return;
+    trs(_m, x, y + 0.004, z, (x * 2.7 + z * 1.9) % 6.283, r, 1, r);
+    this.place('dust_skirt', _m);
   }
 
   putS(

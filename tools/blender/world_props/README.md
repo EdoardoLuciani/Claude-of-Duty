@@ -2,7 +2,7 @@
 
 Every prop in both maps: street clutter, cover, furniture, fixtures, services, vegetation, the
 car wreck and the Training Grounds equipment. One module per family (`containers`, `cover`,
-`fixtures`, `furniture`, `services`, `nature`, `vehicle`, `training`); `props.py` collects them.
+`fixtures`, `furniture`, `services`, `nature`, `vehicle`, `training`, `debris`); `props.py` collects them.
 
 ```sh
 blender -b --python-exit-code 1 --python tools/blender/world_props/build.py              # atlas
@@ -32,6 +32,8 @@ the shader materials, whose wear follows cavities and edges.
 - Dark or see-through patches mean the detail pokes out of the bake cage: raise `cage`.
 - `text` takes the cap height and a face from `../marking_font.py`: `stamp` for stencils, `sans`,
   `oblique` and `square` for signs and brands.
+- `debris.py` merges small props into gravel and clutter patches that reuse their baked charts.
+  Place a patch instead of single stones or litter.
 - `raw=True` props keep metre UVs for a tiling or transparent world material.
 - Charts lay out at one density, scaled to fit the atlas. Lower a big prop's `density`
   before growing the atlas.
