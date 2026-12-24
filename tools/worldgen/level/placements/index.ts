@@ -5,7 +5,6 @@ import { interiors } from './interiors.ts';
 import { market } from './market.ts';
 import { midStreet } from './mid-street.ts';
 import { northStreet } from './north-street.ts';
-import { rooms } from './rooms.ts';
 import { southStreet } from './south-street.ts';
 import { westSide } from './west-side.ts';
 
@@ -17,7 +16,6 @@ export const PLACEMENT_ROWS: PlacementRow[] = [
   ...market,
   ...midStreet,
   ...northStreet,
-  ...rooms,
   ...southStreet,
   ...westSide,
 ];

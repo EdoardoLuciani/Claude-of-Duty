@@ -34,7 +34,6 @@ import { catenaryTube, clothGeometry, driftBerm, keyedRng, overlapsRect } from '
 
 const _m = new THREE.Matrix4();
 const _box = new THREE.Box3();
-const _v = new THREE.Vector3();
 
 /** A few pebbles kicked out around the base of a heavy prop. */
 function scatterPebbles(
@@ -230,15 +229,12 @@ const STALL_WIDTH = 2.3;
 function marketStalls(A: Assembler): void {
   const canopy = ['fabric_red', 'fabric_teal', 'fabric_cream'] as const;
   for (const stall of placed('stall')) {
-    const { x, y, z } = _v.setFromMatrixPosition(stall);
-    const { x: scale } = _v.setFromMatrixScale(stall);
-    const ry = ryOf(stall);
-    const rng = keyedRng('stall', x, z);
-    const width = STALL_WIDTH * scale * rng.range(1.02, 1.16);
+    const rng = keyedRng('stall', stall.elements[12], stall.elements[14]);
+    const width = STALL_WIDTH * rng.range(1.02, 1.16);
     const depth = rng.range(1.32, 1.6);
     const keys = [rng.pick(canopy), rng.pick(canopy)];
     const slack = rng.range(0.8, 1.5);
-    stripedCloth(A, keys, LL(IDENT, x, y + 2.02, z, ry, 1, 1, 1, -Math.PI / 2), width, depth, {
+    stripedCloth(A, keys, LL(stall, 0, 2.02, 0, 0, 1, 1, 1, -Math.PI / 2), width, depth, {
       segY: 7,
       sag: 0.19 * slack,
       wrinkle: 0.028 * slack,
@@ -249,7 +245,7 @@ function marketStalls(A: Assembler): void {
       rng,
       masks: [0.35, rng.range(0.4, 0.7), 0.15],
     });
-    stripedCloth(A, keys, LL(IDENT, x, y + 1.86, z, ry), width, rng.range(0.24, 0.4), {
+    stripedCloth(A, keys, LL(stall, 0, 1.86, 0), width, rng.range(0.24, 0.4), {
       segY: 3,
       sag: 0.06 * slack,
       wrinkle: 0.028 * slack,
@@ -263,8 +259,8 @@ function marketStalls(A: Assembler): void {
 
 // --- street lamps -----------------------------------------------------------
 function streetLampLights(A: Assembler): void {
-  for (const post of placed('lamp_post'))
-    A.lampAnchors.push(new THREE.Vector3(0.88, 5.3, 0).applyMatrix4(post));
+  for (const lens of placed('lamp_glass'))
+    A.lampAnchors.push(new THREE.Vector3().setFromMatrixPosition(lens));
 }
 
 // --- cables, laundry --------------------------------------------------------

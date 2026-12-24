@@ -129,11 +129,13 @@ const SPENT_HULL_STEP: AssetStep = {
 interface StandaloneBuild {
   tools: string[];
   args?: readonly string[];
+  /** False when the build script saves no editable .blend. */
+  blend?: false;
 }
 const STANDALONE_BUILDS: Partial<Record<ModelId, StandaloneBuild>> = {
   intel_case: { tools: ['tools/blender/intel_case'] },
   ammo_pickup: { tools: ['tools/blender/ammo_pickup'] },
-  world_props: { tools: ['tools/blender/world_props'] },
+  world_props: { tools: ['tools/blender/world_props'], blend: false },
   m67: { tools: ['tools/blender/m67'] },
   srd762ti: { tools: ['tools/blender/suppressor'] },
   suppressor9mm: { tools: ['tools/blender/suppressor9mm'] },
@@ -167,7 +169,12 @@ function cookStep(id: ModelId, salt: string[]): AssetStep {
     id,
     inputs: tools,
     salt: [...salt, ...cookSalt(id), ...args],
-    outputs: [`${directory}/${source}`, output],
+    outputs: [
+      `${directory}/${source}`,
+      output,
+      // The editable .blend is used by authoring and attachment-fit checks.
+      ...(build?.blend === false ? [] : [`${directory}/${source.replace(/\.glb$/, '.blend')}`]),
+    ],
     commands: [
       blender(tools[0].endsWith('.py') ? tools[0] : `${tools[0]}/build.py`, ...args),
       bun('build/models.ts', id),
@@ -186,7 +193,10 @@ function inputHash(step: AssetStep): string {
 const run = ([command, ...args]: [string, ...string[]], stdio: StdioOptions): Promise<number> =>
   new Promise((done): void => {
     const child = spawn(command, args, { cwd: ROOT, stdio });
-    child.on('error', (): void => done(1));
+    child.on('error', ({ message }): void => {
+      console.error(`[assets] ${message}`);
+      done(1);
+    });
     child.on('exit', (code): void => done(code ?? 1));
   });
 

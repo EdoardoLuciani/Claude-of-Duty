@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import * as THREE from 'three';
@@ -28,12 +28,11 @@ export function propRecipeFiles(root: string): string[] {
     .map((file): string => `${RECIPE}/${file}`);
 }
 
-/** Blender writes one JSON per recipe and Blender version, so a stale library can never load. */
+/** Blender writes one JSON per recipe and pinned Blender version; earlier bakes stay reusable. */
 export function propMeshFile(): string {
   const recipe = hashFiles(ROOT, propRecipeFiles(ROOT));
   const file = join(CACHE, `meshes.${recipe}.${BLENDER_VERSION}.json`);
   if (existsSync(file)) return file;
-  rmSync(CACHE, { recursive: true, force: true });
   mkdirSync(CACHE, { recursive: true });
   const partial = `${file}.${process.pid}`;
   const script = join(ROOT, RECIPE, 'build.py');

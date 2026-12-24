@@ -13,7 +13,7 @@ import { REVISION } from 'three';
 import { VARIANTS } from '../../../src/ai/soldier.ts';
 import { isRecord } from '../../../src/core/guards.ts';
 import type { SoldierMetadata } from '../../../src/core/model-metadata.ts';
-import { BLENDER, BLENDER_VERSION } from '../../lib/blender.ts';
+import { BLENDER } from '../../lib/blender.ts';
 import { cookSoldier, validateMetadata } from './cook.ts';
 import { soldierReference } from './reference.ts';
 
@@ -37,7 +37,6 @@ interface SoldierManifest {
   version: number;
   seed: number;
   inputHash: string;
-  blenderVersion: string;
   threeRevision: string;
   files: Record<string, string>;
 }
@@ -102,7 +101,6 @@ export function loadCommittedSoldiers(directory = ASSET_ROOT): SoldierProduct[] 
       'manifest uint32 seed'
     );
     assert.equal(manifest.inputHash, soldierInputHash(), 'stale source input hash');
-    assert.equal(manifest.blenderVersion, BLENDER_VERSION, 'manifest Blender version');
     assert.equal(manifest.threeRevision, REVISION, 'manifest Three revision');
     const files = NAMES.flatMap((name): string[] =>
       ['blend', 'glb', 'json'].map((ext): string => `${name}.${ext}`)
@@ -180,7 +178,6 @@ async function exportSoldiers({
       version: 1,
       seed,
       inputHash,
-      blenderVersion: BLENDER_VERSION,
       threeRevision: REVISION,
       files: {},
     };
