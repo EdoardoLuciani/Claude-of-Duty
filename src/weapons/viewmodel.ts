@@ -168,6 +168,9 @@ const RADIO_HOLD = {
   back: [0.2314, -0.5146, -0.8256],
   drop: 0.3,
   raiseTime: 0.24,
+  /** Held low and right while its laser marks a target, clear of the view. */
+  mark: [0.06, -0.05, -0.03],
+  markTime: 0.18,
   sway: 0.007,
   tilt: 0.028,
   lhand: [-0.2, -0.36, -0.1],
@@ -387,6 +390,11 @@ export class Viewmodel {
   _grenadeBackL: Float32Array = new Float32Array(3);
   _radioState: number = 0; // 0 = stowed, 1 = held
   _radioRaise: number = 0;
+  /** The radio's laser is out, and the eased move to that hold. */
+  radioMarking = false;
+  _radioMark = 0;
+  /** Laser aperture at the foot of the antenna; turned to the view axis every frame. */
+  readonly designator: THREE.Object3D = new THREE.Object3D();
   bandageAsset: Awaited<ReturnType<typeof loadBandage>> | null = null;
   _bandageState: number = 0;
   _bandageProgress: number = 0;
@@ -490,6 +498,8 @@ export class Viewmodel {
       thumbBase: [0.24, 0.25, -0.38],
     };
     this.radio.visible = false;
+    this.designator.position.set(0.014, 0.108, -0.012);
+    this.radio.add(this.designator);
     this.armR.hand.add(this.radio);
 
     this.reticle.name = 'ow-reticle';
@@ -822,6 +832,8 @@ export class Viewmodel {
     if (this._bandageState === 1) this.endBandage();
     this._radioState = 1;
     this._radioRaise = 0;
+    this.radioMarking = false;
+    this._radioMark = 0;
     this.radio.visible = true;
     const w = this.active;
     if (w) w.group.visible = false;
@@ -862,7 +874,7 @@ export class Viewmodel {
   }
 
   setRadioScreen(count: number, cursor: number): void {
-    this.radioAsset?.setScreen(count, cursor);
+    this.radioAsset?.setScreen(count, cursor, this.radioMarking);
   }
 
   /**
@@ -1391,10 +1403,17 @@ export class Viewmodel {
       // A little drift and turn lag, independent of weapon recoil and bob.
       this._radioRaise = clamp01(this._radioRaise + dt / RADIO_HOLD.raiseTime);
       const drop = RADIO_HOLD.drop * (1 - smootherstep(0, 1, this._radioRaise));
+      this._radioMark = clamp01(
+        this._radioMark + ((this.radioMarking ? 1 : -1) * dt) / RADIO_HOLD.markTime
+      );
+      const mark = smootherstep(0, 1, this._radioMark);
       this.rig.position.set(
-        swayX * RADIO_HOLD.sway + this.lag.x * 0.22,
-        (swayY + breath * 0.5) * RADIO_HOLD.sway + this.lag.y * 0.16 - drop,
-        0
+        swayX * RADIO_HOLD.sway + this.lag.x * 0.22 + RADIO_HOLD.mark[0] * mark,
+        (swayY + breath * 0.5) * RADIO_HOLD.sway +
+          this.lag.y * 0.16 -
+          drop +
+          RADIO_HOLD.mark[1] * mark,
+        RADIO_HOLD.mark[2] * mark
       );
       _e.set(
         swayY * RADIO_HOLD.tilt + this.lagRot.x * 0.25,

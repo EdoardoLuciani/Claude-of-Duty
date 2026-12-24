@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
 
-import { InstancedMesh, Mesh, PerspectiveCamera, RenderTarget, Scene } from 'three/webgpu';
+import { InstancedMesh, Mesh, PerspectiveCamera, RenderTarget } from 'three/webgpu';
 import type { Renderer } from 'three/webgpu';
 
 import { prewarm } from '../../src/core/prewarm.ts';
-import { isMesh } from '../../src/core/three-guards.ts';
 import { FxSystem } from '../../src/fx/index.ts';
-import { RadioSystem } from '../../src/radio/index.ts';
 import { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { WorldSystem } from '../../src/world/index.ts';
 import { createTestContext } from '../lib/context.ts';
@@ -107,47 +105,6 @@ for (const failure of [null, 'thrown', 'graph']) {
   originalTarget.dispose();
 }
 
-// Stage only borrowed visual assets in the real scene until cleanup. The graph
-// owns target/range restoration; radio owns scene cleanup.
-{
-  let patches = 0,
-    disposed = 0;
-  const scene = new Scene(),
-    sentinel = new Scene();
-  scene.add(sentinel);
-  const render = new RenderSystem();
-  render.renderer = fixture<Renderer>({});
-  render.patchMaterials = (stage): void => {
-    assert(stage);
-    assert.equal(stage.parent, scene);
-    patches++;
-    stage.traverse((mesh): void => {
-      if (!isMesh(mesh)) return;
-      mesh.geometry.addEventListener('dispose', (): void => {
-        disposed++;
-      });
-      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-        material.addEventListener('dispose', (): void => {
-          disposed++;
-        });
-      }
-    });
-  };
-  const radio = new RadioSystem();
-  radio.active = [];
-  const ctx = createTestContext({ scene, providers: { render } });
-  ctx.rng.float = (): never => {
-    assert.fail('warmup consumed gameplay RNG');
-  };
-  radio.ctx = ctx;
-  const cleanup = radio.prewarmMaterials();
-  assert.equal(scene.children.length, 2);
-  assert.equal(patches, 1);
-  cleanup();
-  assert.deepEqual(scene.children, [sentinel]);
-  assert.deepEqual(radio.active, []);
-  assert.equal(disposed, 0, 'shared geometry/materials remain borrowed');
-}
 await assert.rejects(new FxSystem().prewarmMaterials(), /needs a renderer/);
 for (const renderer of [
   fixture<Renderer>({}),

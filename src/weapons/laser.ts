@@ -1,11 +1,25 @@
 import * as THREE from 'three';
-import { attribute, float, smoothstep, uv } from 'three/tsl';
+import { attribute, float, max, smoothstep, uniform, uv } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 
 import type { EngineSystems } from '../core/context.ts';
 import { MASK } from '../physics/surfaces.ts';
+import { autoDimmer } from '../render/pre-gain.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { sampleMountedEmitter } from './viewmodel.ts';
+
+/** cd/m² per unit of the vertex colors, for the milliwatt weapon module. */
+const MODULE_LUMINANCE = 50;
+/** Brightest vertex color: the green of the surface spot. */
+const SPOT_PEAK = 12;
+/** Output and thickness relative to the weapon module. */
+interface LaserBeam {
+  power: number;
+  width: number;
+}
+const MODULE: LaserBeam = { power: 1, width: 1 };
+/** The radio's target designator: its beam and spot read in full sun. */
+export const DESIGNATOR: LaserBeam = { power: 400, width: 3 };
 
 /** One retained world draw for the beam and surface spot; no lights or decals.
  * Only transforms/attributes change when mounted: the shader is warmed at boot. */
@@ -19,6 +33,7 @@ export class WeaponLaser {
     blending: THREE.AdditiveBlending,
   });
   readonly mesh = new THREE.Mesh(this.geometry, this.material);
+  private readonly power = uniform(1);
   private readonly positions = new THREE.BufferAttribute(new Float32Array(24), 3).setUsage(
     THREE.DynamicDrawUsage
   );
@@ -41,14 +56,41 @@ export class WeaponLaser {
       'color',
       new THREE.Float32BufferAttribute(
         [
-          0.01, 0.4, 0.003, 0.01, 0.4, 0.003, 0.01, 0.4, 0.003, 0.01, 0.4, 0.003, 0.6, 12, 0.15,
-          0.6, 12, 0.15, 0.6, 12, 0.15, 0.6, 12, 0.15,
+          0.01,
+          0.4,
+          0.003,
+          0.01,
+          0.4,
+          0.003,
+          0.01,
+          0.4,
+          0.003,
+          0.01,
+          0.4,
+          0.003,
+          0.6,
+          SPOT_PEAK,
+          0.15,
+          0.6,
+          SPOT_PEAK,
+          0.15,
+          0.6,
+          SPOT_PEAK,
+          0.15,
+          0.6,
+          SPOT_PEAK,
+          0.15,
         ],
         3
       )
     );
     this.geometry.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
-    this.material.colorNode = attribute('color', 'vec3').mul(50 / SCENE_LUX);
+    // The designator dims for a dark-adapted view, but never below the weapon module.
+    const spot = (SPOT_PEAK * MODULE_LUMINANCE) / SCENE_LUX;
+    const power = max(1, this.power.mul(autoDimmer(spot * DESIGNATOR.power)));
+    this.material.colorNode = attribute('color', 'vec3')
+      .mul(MODULE_LUMINANCE / SCENE_LUX)
+      .mul(power);
     this.material.opacityNode = float(1).sub(smoothstep(0.1, 1, uv().sub(0.5).mul(2).length()));
     this.mesh.name = 'weapon-laser';
     this.mesh.frustumCulled = false;
@@ -56,6 +98,7 @@ export class WeaponLaser {
     scene.add(this.mesh);
   }
 
+  /** Draw the beam and return the surface it lands on (pooled), or null for none. */
   update(
     camera: THREE.PerspectiveCamera,
     viewCamera: THREE.PerspectiveCamera,
@@ -63,21 +106,24 @@ export class WeaponLaser {
     physics: EngineSystems['physics'],
     owner: unknown,
     height: number,
-    maxRange: number
-  ): void {
+    maxRange: number,
+    beam = MODULE
+  ): ReturnType<EngineSystems['physics']['raycast']> | null {
     // Sampling after the firing overlay keeps the ribbon on the lens and along
     // its -Z axis during sway, recoil and ADS alike.
     if (!sampleMountedEmitter(camera, viewCamera, emitter, physics, this.origin, this.direction)) {
       this.mesh.visible = false;
-      return;
+      return null;
     }
+    this.power.value = beam.power;
     const hit = physics.raycast(this.origin, this.direction, maxRange, MASK.BULLET, owner);
     this.end.copy(hit.point);
     this.normal.copy(hit.normal);
 
     this.up.copy(camera.position).sub(this.origin);
     // Size the beam and spot in part by their projected coverage under temporal AA.
-    const pixelScale = (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 2) / height;
+    const pixelScale =
+      (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 2 * beam.width) / height;
     this.side.crossVectors(this.direction, this.up).normalize();
     const startWidth = Math.max(0.0012, this.origin.distanceTo(camera.position) * pixelScale * 0.4);
     const distance = this.end.distanceTo(camera.position);
@@ -113,6 +159,7 @@ export class WeaponLaser {
     this.geometry.setDrawRange(0, hit.hit ? 12 : 6);
     this.positions.needsUpdate = true;
     this.mesh.visible = true;
+    return hit.hit ? hit : null;
   }
 
   private corner(

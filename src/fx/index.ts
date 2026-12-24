@@ -9,6 +9,7 @@ import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { Ambience } from './ambience.ts';
 import { D, loadFxAtlases, P } from './atlas.ts';
 import { DecalSystem } from './decals.ts';
+import { motorExhaust } from './exhaust.ts';
 import { explode } from './explosions.ts';
 import { HazeSystem } from './haze.ts';
 import { spawnExit, spawnImpact, spawnIntelSparks } from './impacts.ts';
@@ -473,6 +474,12 @@ export class FxSystem {
   explosion(e: FxEventMap['explosion']): void {
     this.now = this.ctx.time.elapsed;
     explode(this, e);
+  }
+
+  /** One frame of a missile's motor, `dt` seconds after the last. */
+  missileExhaust(nozzle: THREE.Vector3, aft: THREE.Vector3, speed: number, dt: number): void {
+    this.now = this.ctx.time.elapsed;
+    motorExhaust(this, nozzle, aft, speed, speed * dt);
   }
 
   /** Clear every projected impact decal; weapon state is untouched. */

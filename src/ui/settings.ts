@@ -39,10 +39,10 @@ export interface SettingsOptions {
 const VOLUME_ROWS: Record<VolumeKey, [label: string, detail: string]> = {
   master: ['Master Volume', 'All sound, after the safety limiter'],
   weapons: ['Gunfire', 'Shots, dry fire, distant firefights'],
-  explosions: ['Explosions', 'Grenades, air strikes, ear ringing'],
+  explosions: ['Explosions', 'Grenades, missile strikes, ear ringing'],
   foley: ['Footsteps & Impacts', 'Movement, reloads, casings, impacts, near misses'],
   voice: ['Voices', 'Enemy callouts and reactions'],
-  ambience: ['Ambience', 'Environment and strike aircraft'],
+  ambience: ['Ambience', 'Environment'],
   ui: ['Interface & Alerts', 'Hits, damage, heartbeat, radio, intel'],
   music: ['Music', 'Supply tent radio'],
 };

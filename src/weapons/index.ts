@@ -50,16 +50,17 @@ import { WeaponFlashlight } from './flashlight.ts';
 import { GRENADE_URL, type GrenadeAsset, loadGrenade } from './grenade-mesh.ts';
 import { HandEquipment } from './hand-equipment.ts';
 import { createWeaponInspection } from './inspection.ts';
-import { WeaponLaser } from './laser.ts';
+import { DESIGNATOR, WeaponLaser } from './laser.ts';
 import { loadWeapon, WEAPON_URLS } from './loaders.ts';
 import { ReticleMaterials } from './materials-tsl.ts';
+import { loadMissile, MISSILE_URL, type MissileAsset } from './missile-mesh.ts';
 import { RADIO_REQUESTS, RADIO_URL } from './radio-mesh.ts';
 import type { ViewState, WeaponEntry, WeaponModelRecord, WeaponState } from './runtime-types.ts';
 import { Viewmodel } from './viewmodel.ts';
 import type { ViewModel } from './viewmodel.ts';
 
 /** Supplies the player holds or picks up as a model. */
-export type SupplyModelId = 'ammo' | 'grenade' | 'bandage';
+export type SupplyModelId = 'ammo' | 'grenade' | 'bandage' | 'strike';
 const GRENADES_PER_LIFE = 2;
 const GRENADES_MAX = 6; // bought at the market, +1 per pack
 const SLOT_IDS = [
@@ -73,9 +74,13 @@ const byFullest = (a: number, b: number): number => b - a;
  *  dt to 0.1 s, which needs at most two 1100 rpm rounds; due rounds beyond the
  *  bound are dropped rather than banked into later frames. */
 const MAX_SHOTS_PER_FRAME = 3;
-/** Carpet-bomb strikes: bought at the market, up to 3 charges. */
-const CARPET_STRIKES_PER_LIFE = 0;
-const CARPET_STRIKES_MAX = 3;
+/** Missile strikes: bought at the market, up to 3 charges. */
+const STRIKES_PER_LIFE = 0;
+const STRIKES_MAX = 3;
+/** Reach of the radio's marking laser: past the far corner of the map. */
+const DESIGNATOR_RANGE = 300;
+/** Lift off the marked surface, so that surface doesn't shield the blast. */
+const MARK_CLEARANCE = 0.1;
 const GRENADE_SPEED = 15; // m/s — SHORT throw keeps roughly today's reach
 const GRENADE_LONG_SPEED = 30; // m/s — LONG throw, over double the reach
 const GRENADE_SHORT_UP = 1.2; // vertical bias (m/s) of the short toss
@@ -133,6 +138,7 @@ export function prefetchWeaponAssets(): void {
     ...ATTACHMENT_URLS,
     GRENADE_URL,
     RADIO_URL,
+    MISSILE_URL,
     AMMO_PICKUP_URL,
   ]);
 }
@@ -286,11 +292,15 @@ export class WeaponSystem {
   _droppedMags: DroppedMagazine[] = [];
   _grenades: LiveGrenade[] = [];
   private _grenadeAsset: GrenadeAsset | null = null;
+  private _missileAsset: MissileAsset | null = null;
   grenades: number = GRENADES_PER_LIFE;
   private readonly _hands = new HandEquipment();
-  /** Highlighted LCD request row; 0 is the carpet bomb. */
+  /** Highlighted LCD request row; 0 is the missile strike. */
   _radioCursor: number = 0;
-  carpetBombs: number = CARPET_STRIKES_PER_LIFE;
+  strikes: number = STRIKES_PER_LIFE;
+  /** Point just clear of the surface under the radio's laser spot, while it has one. */
+  readonly _mark: THREE.Vector3 = new THREE.Vector3();
+  _marked = false;
   _throwPos: THREE.Vector3 = new THREE.Vector3();
   _state: WeaponPoseState = {
     ads: false,
@@ -361,6 +371,9 @@ export class WeaponSystem {
       this.viewmodel.grenade.add(held);
       this.viewmodel.seatGrenadePin(asset.pin);
     });
+    const missile = loadMissile(renderer).then((asset): void => {
+      this._missileAsset = asset;
+    });
     const radio = this.viewmodel.loadRadio(renderer);
     const mounts = Promise.all([Promise.all(spawn.map(load)), attachments, arms]).then(
       ([records]): void => {
@@ -378,7 +391,7 @@ export class WeaponSystem {
     const pickups = AmmoPickups.load(this, renderer).then((pool): void => {
       this._pickups = pool;
     });
-    const startup = [mounts, attachments, grenade, radio, pickups];
+    const startup = [mounts, attachments, grenade, missile, radio, pickups];
     try {
       await Promise.all(startup);
       this._restTask = (async (): Promise<void> => {
@@ -418,7 +431,7 @@ export class WeaponSystem {
       ctx.events.on('player:respawn', (): void => {
         this._resetHandEquipment();
         this._viewmodel?.resetRecoil();
-        this.carpetBombs = CARPET_STRIKES_PER_LIFE;
+        this.strikes = STRIKES_PER_LIFE;
         this.grenades = GRENADES_PER_LIFE;
         this.ui?.clearPrompt();
         this._setDeathDisabled(false);
@@ -493,6 +506,8 @@ export class WeaponSystem {
       // A new mesh: cooking moves the held pin to the left hand.
       const { geometry, material } = this.grenadeAsset.pin;
       scene.add(this.createGrenade(), new THREE.Mesh(geometry, material));
+    } else if (id === 'strike') {
+      scene.add(this.createMissile());
     } else if (id === 'ammo') {
       const { geometries, materials } = this.pickups;
       scene.add(new THREE.Mesh(geometries.case, materials.case));
@@ -660,7 +675,11 @@ export class WeaponSystem {
     }
     for (const { group } of this._droppedMags) reveal(group);
     // A held instance alone misses the world depth and lighting shader variants.
-    for (const object of [this._pickups?._makeVisual(), this.createGrenade()]) {
+    for (const object of [
+      this._pickups?._makeVisual(),
+      this.createGrenade(),
+      this.createMissile(),
+    ]) {
       if (!object) continue;
       staged.push(object);
       this.ctx.scene.add(object);
@@ -871,9 +890,9 @@ export class WeaponSystem {
     return gain;
   }
 
-  /** Buy carpet-bomb strikes at the market: +n up to the cap. */
-  addCarpetBombs(n: number): void {
-    this.carpetBombs = Math.min(CARPET_STRIKES_MAX, this.carpetBombs + n);
+  /** Buy missile strikes at the market: +n up to the cap. */
+  addStrikes(n: number): void {
+    this.strikes = Math.min(STRIKES_MAX, this.strikes + n);
   }
 
   /** Reset the complete loadout and transient combat state for a fresh run. */
@@ -898,7 +917,7 @@ export class WeaponSystem {
     this._pickups?.clear();
     this._resetHandEquipment();
     this.grenades = GRENADES_PER_LIFE;
-    this.carpetBombs = CARPET_STRIKES_PER_LIFE;
+    this.strikes = STRIKES_PER_LIFE;
     this.ui?.clearPrompt();
     this._clearGrenades();
     for (const p of this._droppedMags) {
@@ -1484,6 +1503,11 @@ export class WeaponSystem {
     return this.grenadeAsset.instantiate();
   }
 
+  createMissile(): THREE.Mesh {
+    if (!this._missileAsset) throw new Error('[weapons] AGM-114R asset not ready');
+    return this._missileAsset.instantiate();
+  }
+
   /** Add a live grenade to the world with the shared rigid-body setup. */
   _spawnGrenade(
     position: { x: number; y: number; z: number },
@@ -1571,7 +1595,8 @@ export class WeaponSystem {
     clearGrenades(this._grenades, this.physics);
   }
 
-  /** X equips the radio; weapon keys stow it. Arrows move the LCD cursor, Enter sends. */
+  /** X equips the radio; weapon keys stow it. Arrows move the LCD cursor and Enter sends.
+   * The strike request turns the laser on: fire launches at its spot, aim cancels. */
   _updateRadio(input: EngineContext['input'], live: boolean): void {
     if (!live) return;
     if (!this.radioEquipped) {
@@ -1580,14 +1605,23 @@ export class WeaponSystem {
       this._interruptHeal('radio');
       if (!this._equipRadio()) return;
       this.audio?.playUi('radio_open', 0.9);
+    } else if (this.markingTarget) {
+      if (input.actionPressed('ads')) this._setMarking(false);
+      else if (input.actionPressed('fire') || input.actionPressed('radioSend'))
+        this._launchStrike();
     } else {
       const step =
         Number(input.actionPressed('radioDown')) - Number(input.actionPressed('radioUp'));
       this._radioCursor = clamp(this._radioCursor + step, 0, RADIO_REQUESTS - 1);
       if (input.actionPressed('radioSend')) this._sendRequest();
     }
-    // The LCD redraws only when the count or cursor actually changes.
-    this._viewmodel?.setRadioScreen(this.carpetBombs, this._radioCursor);
+    // The LCD redraws only when what it shows actually changes.
+    this._viewmodel?.setRadioScreen(this.strikes, this._radioCursor);
+  }
+
+  /** The radio is out with its laser on. */
+  get markingTarget(): boolean {
+    return this.radioEquipped && this._viewmodel?.radioMarking === true;
   }
 
   _equipRadio(): boolean {
@@ -1599,27 +1633,74 @@ export class WeaponSystem {
     return true;
   }
 
+  _setMarking(on: boolean): void {
+    this.viewmodel.radioMarking = on;
+    this._marked = false;
+    if (on)
+      this.ui?.setPrompt({
+        key: bindingLabel('fire'),
+        text: 'LAUNCH AT LASER',
+        sub: `${bindingLabel('ads')} CANCEL`,
+      });
+    else this.ui?.clearPrompt();
+  }
+
   _sendRequest(): void {
-    const carpet = this._radioCursor === 0;
-    if (carpet && this.carpetBombs > 0) {
-      this.carpetBombs--;
-      this.radioSys ??= this.ctx.peek('radio');
-      if (!this.radioSys?.callStrike()) {
-        this.carpetBombs++;
-        this.audio?.playUi('radio_denied', 0.9);
-        return;
-      }
-      // Back to the weapon; the accepted radio:strike event owns the UI/audio acknowledgment once.
-      this._stowRadio();
-      this._viewmodel?.play('draw');
+    const strike = this._radioCursor === 0;
+    if (!strike) this._denyRequest('radioSend', 'TOP-SECRET', 'REQUEST LOCKED BY HIGHER AUTHORITY');
+    else if (this.strikes <= 0)
+      this._denyRequest('radioSend', 'NO CHARGES', 'BUY MISSILE STRIKES AT THE MARKET');
+    else this._setMarking(true);
+  }
+
+  /** Spend a charge on the marked spot; a refused launch keeps it and the laser. */
+  _launchStrike(): void {
+    this.radioSys ??= this.ctx.peek('radio');
+    if (this.radioSys?.airborne) {
+      this._denyRequest('fire', 'STAND BY', 'A MISSILE IS ALREADY INBOUND');
       return;
     }
+    if (!this._marked || !this.radioSys?.callStrike(this._mark, this.ctx.camera.position)) {
+      this._denyRequest('fire', 'NO CLEAR SHOT', 'MARK A SPOT OPEN TO THE SKY');
+      return;
+    }
+    this.strikes--;
+    // The launching press must not also fire the weapon it brings back.
+    this._triggerLatched = true;
+    // Back to the weapon; the accepted radio:strike event owns the UI/audio acknowledgment once.
+    this._stowRadio();
+    this._viewmodel?.play('draw');
+  }
+
+  private _denyRequest(key: 'radioSend' | 'fire', text: string, sub: string): void {
     this.audio?.playUi('radio_denied', 0.9);
-    this.ui?.setPrompt({
-      key: bindingLabel('radioSend'),
-      text: carpet ? 'NO CHARGES' : 'TOP-SECRET',
-      sub: carpet ? 'BUY CARPET BOMB STRIKES AT THE MARKET' : 'REQUEST LOCKED BY HIGHER AUTHORITY',
-    });
+    this.ui?.setPrompt({ key: bindingLabel(key), text, sub });
+  }
+
+  /** Point the radio's laser down the view axis and remember where it lands. */
+  private _updateDesignator(laser: WeaponLaser, ctx: EngineContext): void {
+    const { designator, radio } = this.viewmodel;
+    // Steady in the hand: the aperture follows the view, not the radio's sway.
+    radio.getWorldQuaternion(designator.quaternion).invert();
+    designator.quaternion.multiply(ctx.viewCamera.quaternion);
+    const hit = laser.update(
+      ctx.camera,
+      ctx.viewCamera,
+      designator,
+      this.physics,
+      this.player,
+      ctx.get('render').screenSize.height,
+      DESIGNATOR_RANGE,
+      DESIGNATOR
+    );
+    this._marked = hit !== null;
+    if (!hit) return;
+    this._mark.copy(hit.point);
+    // A soldier moves on before impact, so strike the ground they stand on.
+    if (hit.actor)
+      this._mark.y =
+        this.physics.groundHeight(hit.point.x, hit.point.z, hit.point.y) + MARK_CLEARANCE;
+    else this._mark.addScaledVector(hit.normal, MARK_CLEARANCE);
   }
 
   _stowRadio(): boolean {
@@ -1842,7 +1923,8 @@ export class WeaponSystem {
     const showLaser = laser && emitter && def && this.state?.laserEnabled;
     if (laser) laser.mesh.visible = false;
 
-    if (showLaser) {
+    if (laser && this.markingTarget) this._updateDesignator(laser, ctx);
+    else if (showLaser) {
       laser.update(
         ctx.camera,
         ctx.viewCamera,
@@ -1983,6 +2065,8 @@ export class WeaponSystem {
     this._viewmodel?.dispose();
     this._grenadeAsset?.dispose();
     this._grenadeAsset = null;
+    this._missileAsset?.dispose();
+    this._missileAsset = null;
     this._laser?.dispose();
     this._laser = null;
     this._flashlight?.dispose();

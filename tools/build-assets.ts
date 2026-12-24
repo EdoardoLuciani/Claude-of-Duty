@@ -125,6 +125,7 @@ const STANDALONE_BUILDS: Partial<Record<ModelId, StandaloneBuild>> = {
   ammo_pickup: { tools: ['tools/blender/ammo_pickup'] },
   world_props: { tools: ['tools/blender/world_props'], blend: false },
   m67: { tools: ['tools/blender/m67'] },
+  agm114r: { tools: ['tools/blender/agm114r'] },
   srd762ti: { tools: ['tools/blender/suppressor'] },
   suppressor9mm: { tools: ['tools/blender/suppressor9mm'] },
   suppressor338: { tools: ['tools/blender/suppressor338'] },

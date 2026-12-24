@@ -153,7 +153,10 @@ function makeHarness(): WeaponHarness {
       clips.push(`throw:${type}`);
     },
     endGrenade(): void {},
-    holdRadio(): void {},
+    radioMarking: false,
+    holdRadio(): void {
+      wp.viewmodel.radioMarking = false;
+    },
     endRadio(): void {},
     setRadioScreen(): void {},
     holdBandage(): void {},
@@ -1059,12 +1062,13 @@ for (const gate of ['frozen', 'disabled']) {
   const { wp, tap, prompts } = makeHarness();
   let strikes = 0;
   wp.radioSys = fixture<RadioSystem>({
+    airborne: false,
     callStrike(): boolean {
       strikes++;
       return true;
     },
   });
-  wp.addCarpetBombs(1);
+  wp.addStrikes(1);
   tap('KeyX', 'Enter');
   assert(wp.radioEquipped && strikes === 0, 'opening frame does not immediately send a request');
   tap('KeyX');
@@ -1081,11 +1085,18 @@ for (const gate of ['frozen', 'disabled']) {
   tap('ArrowUp');
   tap('ArrowUp');
   tap('KeyX', 'Enter');
+  assert(wp.markingTarget && strikes === 0, 'the request only turns the laser on');
+  assert.equal(prompts[prompts.length - 1].key, bindingLabel('fire'));
+  tap('Mouse2');
+  assert(wp.radioEquipped && !wp.markingTarget, 'aim cancels the laser');
+  tap('Enter');
+  wp._marked = true;
+  tap('Mouse0');
   assert.equal(strikes, 1);
-  assert.equal(wp.carpetBombs, 0);
+  assert.equal(wp.strikes, 0);
   assert(!wp.radioEquipped);
   tap('KeyX');
-  assert.equal(wp._radioCursor, 0, 'reopening starts on the carpet bomb');
+  assert.equal(wp._radioCursor, 0, 'reopening starts on the strike');
   tap('Enter');
   assert(wp.radioEquipped);
   assert.equal(prompts[prompts.length - 1].text, 'NO CHARGES');

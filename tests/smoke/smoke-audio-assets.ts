@@ -61,8 +61,6 @@ try {
     assert.equal(bank.heartbeatBuffer, null);
     assert.deepEqual(bank.hitBuffers, {});
     assert.deepEqual(bank.hitIndices, {});
-    assert.deepEqual(bank.aircraftBuffers, []);
-    assert.equal(bank.aircraftIndex, -1);
     assert.deepEqual(bank.reloadBuffers, {});
     assert.deepEqual(bank.reloadIndices, {});
   }

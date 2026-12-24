@@ -1,347 +1,146 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
 
 import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
-import { SCENE_LUX } from '../sky/atmosphere.ts';
+import { MASK } from '../physics/surfaces.ts';
 
 /**
- * RADIO — carpet-bomb strike: bomber, falling bombs, blast chain.
+ * RADIO — laser-marked missile strike.
  *
- * The radio item (equip, requests, charges) lives in WeaponSystem._updateRadio.
+ * The radio item (equip, laser, charges) lives in WeaponSystem._updateRadio.
  * Damage uses the canonical `explosion` event, same as a grenade.
  *
- *   radio.callStrike()   start one strike; no-op while one is airborne
- *   radio.clearStrike()  remove the active strike (restart/capture cleanup)
- *   radio.active         strikes in flight
+ *   radio.callStrike(target, caller)   launch at a fixed mark; false if refused
+ *   radio.clearStrike()                remove the missile (restart/capture cleanup)
+ *   radio.airborne                     a missile is in flight
  *
  * Events: radio:strike { position }
  */
 
-const CARPET = {
-  planeSpeed: 40, // m/s along the flight path
-  altitude: 55, // m the bomber flies above the ground
-  dropStep: 20, // m between bomb lines along the path
-  lateral: [-14, -7, 0, 7, 14], // m offsets of the five bomb streams
-  radius: 20, // m blast radius per bomb (the grenade is 10)
-  damage: 1400, // one-shot even a fully armoured target mid-blast
-  blastHeight: 0.08, // keep the LOS origin clear of the ground triangle
+const STRIKE = {
+  flight: 3, // s from the call to impact
+  speed: 200, // m/s, straight down the approach line
+  radius: 15, // m blast radius (the grenade is 10)
+  damage: 500, // kills an unarmoured target within about 8 m in the open
+  clearance: 80, // m of open air the approach needs above the mark
 };
+const { degToRad } = THREE.MathUtils;
+/** Approach candidates, best first: shallow and over the caller's shoulder, then steeper. */
+const ELEVATIONS = [45, 60, 75].map(degToRad);
+const TURNS = [0, 30, -30, 60, -60, 100, -100, 140, -140, 180].map(degToRad);
+/** Nose to nozzle, along the approach line. */
+const LENGTH = 1.63;
 
-const BOMB_FALL = 9.8; // m/s²
-const BOMB_MAX_AGE = 20; // s before an un-detonated bomb is retired
-const ALTITUDE = CARPET.altitude;
-/** Horizontal distance a bomb travels while falling (speed × fall time). */
-const LEAD = CARPET.planeSpeed * Math.sqrt((2 * ALTITUDE) / BOMB_FALL);
-
-const matBody = new MeshStandardNodeMaterial({
-  color: 0x3b3f33,
-  roughness: 0.72,
-  metalness: 0.4,
-});
-const matDark = new MeshStandardNodeMaterial({
-  color: 0x26281e,
-  roughness: 0.85,
-  metalness: 0.3,
-});
-const matProp = new MeshStandardNodeMaterial({
-  color: 0x1a1c16,
-  roughness: 0.9,
-  metalness: 0.1,
-  transparent: true,
-  opacity: 0.55,
-  depthWrite: false,
-  side: THREE.DoubleSide,
-});
-const matBomb = new MeshStandardNodeMaterial({
-  color: 0x2c2f24,
-  roughness: 0.8,
-  metalness: 0.35,
-});
-const matGlow = new MeshStandardNodeMaterial({
-  color: 0x300000,
-  emissive: 0xff3010,
-  emissiveIntensity: 20_000 / SCENE_LUX, // tracer-like flare (cd/m²)
-});
-
-const QUARTER = Math.PI / 2;
-const ENGINES = [-6.5, 6.5];
-
-/** Shared bomber and bomb models; RadioSystem frees them in dispose(). */
-const GEO = {
-  // Group 0 takes matBody, group 1 matDark.
-  plane: mergeGeometries(
-    [
-      mergeGeometries([
-        new THREE.CylinderGeometry(0.95, 0.95, 12.5, 12).rotateX(QUARTER),
-        new THREE.BoxGeometry(22, 0.16, 2.8).translate(0, 0.35, -0.6),
-        new THREE.BoxGeometry(7, 0.12, 1.5).translate(0, 0.4, 5.6),
-        new THREE.BoxGeometry(0.12, 2.4, 1.8).translate(0, 1.7, 5.4),
-      ]),
-      mergeGeometries([
-        new THREE.ConeGeometry(0.95, 3.2, 12).rotateX(-QUARTER).translate(0, 0, -7.85),
-        new THREE.ConeGeometry(0.7, 1.6, 10).rotateX(QUARTER).translate(0, 0, 7.05),
-        ...ENGINES.map((x): THREE.BufferGeometry =>
-          new THREE.CylinderGeometry(0.62, 0.72, 2.6, 12).rotateX(QUARTER).translate(x, 0.32, -3.8)
-        ),
-      ]),
-    ],
-    true
-  ),
-  // Translucent blur discs stand in for the spinning propellers.
-  props: mergeGeometries(
-    ENGINES.map((x): THREE.BufferGeometry =>
-      new THREE.CircleGeometry(0.95, 14).translate(x, 0.32, -5.1)
-    )
-  ),
-  // Nose down. Group 0 takes matBomb, group 1 the tail glow.
-  bomb: mergeGeometries(
-    [
-      mergeGeometries([
-        new THREE.CylinderGeometry(0.16, 0.16, 1.1, 8).rotateX(QUARTER),
-        new THREE.ConeGeometry(0.16, 0.5, 8).rotateX(QUARTER).translate(0, 0, 0.8),
-        new THREE.ConeGeometry(0.12, 0.35, 8).rotateX(-QUARTER).translate(0, 0, -0.72),
-      ]),
-      new THREE.SphereGeometry(0.06, 6, 6).translate(0, 0, -0.66),
-    ],
-    true
-  ).rotateX(QUARTER),
-};
-
-function bomberMesh(): THREE.Mesh {
-  const plane = new THREE.Mesh(GEO.plane, [matBody, matDark]);
-  plane.add(new THREE.Mesh(GEO.props, matProp));
-  return plane;
-}
-
-/** One strike's bombs. A bomb keeps its drop-order slot, and so its motion history. */
-function bombBatch(capacity: number): THREE.InstancedMesh {
-  const batch = new THREE.InstancedMesh(GEO.bomb, [matBomb, matGlow], capacity);
-  batch.count = 0;
-  batch.frustumCulled = false; // Instances move every frame; the bounds would go stale.
-  return batch;
-}
-
-const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
-const _matrix = new THREE.Matrix4();
-
-interface Bomb {
-  slot: number;
-  position: THREE.Vector3;
-  lx: number;
-  lz: number;
-  vy: number;
-  age: number;
-}
-interface Strike {
-  plane: THREE.Mesh;
-  start: THREE.Vector3;
-  dir: THREE.Vector3;
-  speed: number;
-  travel: number;
-  /** Bomb lines this strike drops; they also size its batch. */
-  lines: number;
-  dropIdx: number;
-  bombs: Bomb[];
-  /** Every bomb of this strike, in drop order. */
-  batch: THREE.InstancedMesh;
-  engine: ReturnType<EngineSystems['audio']['startAircraft']>;
-}
 type RadioContext = Pick<EngineContext, 'scene' | 'get' | 'peek' | 'events'>;
 
 export class RadioSystem {
   static readonly id = 'radio';
-  static readonly deps: SystemId[] = ['world'];
-  ctx!: RadioContext;
-  _world!: EngineSystems['world'];
-  _physics: EngineSystems['physics'] | null = null;
-  _player: EngineSystems['player'] | null = null;
-  _audio: EngineSystems['audio'] | null = null;
-  /** Strikes in flight. */
-  active: Strike[] = [];
+  static readonly deps: SystemId[] = ['weapons', 'physics'];
+  declare ctx: RadioContext;
+  /** One retained missile: only one flies at a time. */
+  readonly missile: THREE.Group = new THREE.Group();
+  declare _physics: EngineSystems['physics'];
+  /** Seconds to impact; 0 while idle. */
+  _remaining = 0;
+  readonly _target: THREE.Vector3 = new THREE.Vector3();
+  /** Unit vector from the target back up the flight path. */
+  readonly _approach: THREE.Vector3 = new THREE.Vector3();
+  readonly _nozzle: THREE.Vector3 = new THREE.Vector3();
+  _voice: ReturnType<EngineSystems['audio']['startMissile']> = null;
   _off: (() => void)[] = [];
 
   async init(ctx: RadioContext): Promise<void> {
     this.ctx = ctx;
-    this._world = ctx.get('world');
-    this._player = null;
+    this._physics = ctx.get('physics');
+    this.missile.add(ctx.get('weapons').createMissile());
+    this.missile.visible = false;
+    ctx.scene.add(this.missile);
     this._off.push(ctx.events.on('game:restart', (): void => this.clearStrike()));
   }
 
-  /** Stage bomber/bomb variants for the boot graph warm without starting a strike. */
-  prewarmMaterials(): () => void {
-    const stage = new THREE.Group();
-    const bombs = bombBatch(1);
-    bombs.count = 1;
-    stage.add(bomberMesh(), bombs);
-    this.ctx.scene.add(stage);
-    this.ctx.get('render').patchMaterials(stage);
-    return (): void => {
-      // Meshes borrow shared geometry/materials; free only the warm batch's
-      // instance buffers.
-      stage.removeFromParent();
-      bombs.dispose();
-    };
+  get airborne(): boolean {
+    return this._remaining > 0;
   }
 
-  /** Start a strike. No-op while one is already airborne. */
-  callStrike(): boolean {
-    if (this.active.length) return false;
-    const bounds = this._world.bounds;
-
-    // Street axis from spawn yaw; forward is (-sin(yaw), -cos(yaw)).
-    const sp = this._world.spawn(0);
-    const yaw = sp?.yaw ?? Math.atan2(-0.832, -0.832);
-    const dx = -Math.sin(yaw);
-    const dz = -Math.cos(yaw);
-
-    const min = bounds.min;
-    const max = bounds.max;
-    const cx = (min.x + max.x) / 2;
-    const cz = (min.z + max.z) / 2;
-    // Project the map's half-extents: start and end are offsets from its centre,
-    // not world coordinates (the range need not be centred on the origin).
-    const halfSpan = ((max.x - min.x) * Math.abs(dx) + (max.z - min.z) * Math.abs(dz)) / 2;
-    const startT = -halfSpan - LEAD;
-
-    const lines = Math.floor((2 * halfSpan + 1e-3) / CARPET.dropStep) + 1;
-    if (!Number.isFinite(lines) || lines < 1) return false;
-
-    const start = new THREE.Vector3(cx + dx * startT, ALTITUDE, cz + dz * startT);
-    const dir = new THREE.Vector3(dx, 0, dz);
-    const plane = bomberMesh();
-    plane.position.copy(start);
-    plane.rotation.y = Math.atan2(-dx, -dz);
-    plane.rotation.z = 0.05;
-    const batch = bombBatch(lines * CARPET.lateral.length);
-    this.ctx.scene.add(plane, batch);
-
-    const strike: Strike = {
-      plane,
-      start,
-      dir,
-      speed: CARPET.planeSpeed,
-      travel: 0,
-      lines,
-      dropIdx: 0,
-      bombs: [],
-      batch,
-      engine: null,
-    };
-    this.active.push(strike);
-
-    this.ctx.events.emit('radio:strike', { position: start });
-    this._audio = this._audio ?? this.ctx.peek('audio');
-    strike.engine = this._audio?.startAircraft(plane.position) ?? null;
+  /** Launch at `target`, a point just clear of the marked surface. Refused while a missile is
+   * airborne or when cover blocks every approach. */
+  callStrike(target: THREE.Vector3, caller: THREE.Vector3): boolean {
+    if (this.airborne || !this._findApproach(target, caller)) return false;
+    this._target.copy(target);
+    this._remaining = STRIKE.flight;
+    this._place();
+    // lookAt() leads an object's +Z, the nose, towards the mark.
+    this.missile.lookAt(this._target);
+    this.missile.visible = true;
+    this.ctx.events.emit('radio:strike', { position: this._target });
     return true;
   }
 
+  private _findApproach(target: THREE.Vector3, caller: THREE.Vector3): boolean {
+    const behind = Math.atan2(caller.x - target.x, caller.z - target.z);
+    for (const elevation of ELEVATIONS) {
+      const flat = Math.cos(elevation);
+      for (const turn of TURNS) {
+        this._approach.set(
+          Math.sin(behind + turn) * flat,
+          Math.sin(elevation),
+          Math.cos(behind + turn) * flat
+        );
+        if (!this._physics.raycastAny(target, this._approach, STRIKE.clearance, MASK.WORLD))
+          return true;
+      }
+    }
+    return false;
+  }
+
+  private _place(): void {
+    this.missile.position
+      .copy(this._target)
+      .addScaledVector(this._approach, this._remaining * STRIKE.speed);
+  }
+
   update(dt: number): void {
-    if (!this.active.length) return;
-    const physics = this._physics ?? (this._physics = this.ctx.peek('physics'));
-    const audio = this._audio ?? (this._audio = this.ctx.peek('audio'));
-
-    for (let i = this.active.length - 1; i >= 0; i--) {
-      const s = this.active[i];
-      s.travel += s.speed * dt;
-
-      s.plane.position.copy(s.start).addScaledVector(s.dir, s.travel);
-      s.plane.position.y = ALTITUDE;
-      s.plane.rotation.z = 0.05 + Math.sin(s.travel * 0.11) * 0.035;
-
-      while (s.dropIdx < s.lines && s.dropIdx * CARPET.dropStep <= s.travel) {
-        s.dropIdx++;
-        for (const off of CARPET.lateral) this._dropBomb(s, off);
-      }
-      // Audio may still be loading on the gesture that launched the strike.
-      // Attach at the current plane position once ready; never restart mid-flight.
-      const airborne = s.travel < (s.lines - 1) * CARPET.dropStep + LEAD + 30;
-      if (airborne) {
-        if (!s.engine || s.engine.ended) s.engine = audio?.startAircraft(s.plane.position) ?? null;
-        s.engine?.move(s.plane.position, dt <= 0);
-      } else {
-        // Bombs over missing ground may survive longer than the visible pass.
-        // Their retirement must not keep/restart an aircraft loop off-map.
-        s.engine?.stop();
-        s.engine = null;
-      }
-
-      // Horizontal follow is derived from the bomber; only vy is integrated.
-      const nextLine = s.dropIdx < s.lines;
-      if (s.bombs.length || nextLine) s.batch.instanceMatrix.needsUpdate = true;
-      for (let b = s.bombs.length - 1; b >= 0; b--) {
-        const bomb = s.bombs[b];
-        const p = bomb.position;
-        bomb.age += dt;
-        bomb.vy -= BOMB_FALL * dt;
-        p.set(s.plane.position.x + bomb.lx, p.y + bomb.vy * dt, s.plane.position.z + bomb.lz);
-
-        const gy = physics?.groundHeight(p.x, p.z, p.y + 2);
-        if ((gy !== undefined && p.y <= gy) || bomb.age > BOMB_MAX_AGE) {
-          const groundY = typeof gy === 'number' && Number.isFinite(gy) ? gy : p.y;
-          this._detonate(bomb, groundY);
-          s.batch.setMatrixAt(bomb.slot, HIDDEN);
-          s.bombs.splice(b, 1);
-        } else s.batch.setMatrixAt(bomb.slot, _matrix.makeTranslation(p));
-      }
-
-      // Three snapshots every matrix, even beyond the drawn count. Give the next
-      // line its pre-release pose so its first motion vector follows the plane.
-      if (nextLine) {
-        const { x, y, z } = s.plane.position;
-        for (let j = 0; j < CARPET.lateral.length; j++) {
-          const off = CARPET.lateral[j];
-          s.batch.setMatrixAt(
-            s.batch.count + j,
-            _matrix.makeTranslation(x - s.dir.z * off, y, z + s.dir.x * off)
-          );
-        }
-      }
-
-      if (!airborne && s.bombs.length === 0) {
-        this._remove(s);
-        this.active.splice(i, 1);
-      }
+    if (!this.airborne) return;
+    const step = Math.min(dt, this._remaining);
+    this._remaining -= step;
+    this._place();
+    if (this._remaining <= 0) {
+      this._detonate();
+      return;
+    }
+    const { position } = this.missile;
+    // Audio may still be loading, or suspended, when the strike is called.
+    if (!this._voice || this._voice.ended)
+      this._voice = this.ctx.peek('audio')?.startMissile(position) ?? null;
+    this._voice?.move(position, dt <= 0);
+    if (step > 0) {
+      this._nozzle.copy(position).addScaledVector(this._approach, LENGTH);
+      this.ctx.peek('fx')?.missileExhaust(this._nozzle, this._approach, STRIKE.speed, step);
     }
   }
 
-  _dropBomb(s: Strike, lateral: number): void {
-    const lx = -s.dir.z * lateral;
-    const lz = s.dir.x * lateral;
-    // The same frame's update places x/z under the bomber.
-    const position = new THREE.Vector3(0, s.plane.position.y, 0);
-    s.bombs.push({ slot: s.batch.count++, position, lx, lz, vy: 0, age: 0 });
-  }
-
-  _detonate(bomb: Bomb, groundY: number): void {
-    bomb.position.y = groundY + CARPET.blastHeight;
+  private _detonate(): void {
+    this.clearStrike();
     this.ctx.events.emit('explosion', {
       kind: 'bomb',
-      position: bomb.position,
-      radius: CARPET.radius,
-      damage: CARPET.damage,
-      source: this._player ?? (this._player = this.ctx.peek('player')),
+      position: this._target.clone(),
+      radius: STRIKE.radius,
+      damage: STRIKE.damage,
+      source: this.ctx.peek('player'),
     });
   }
 
-  _remove(s: Strike): void {
-    s.plane.removeFromParent();
-    s.batch.removeFromParent();
-    s.batch.dispose(); // Frees this strike's instance buffers; the model is shared.
-  }
-
   clearStrike(): void {
-    for (const s of this.active) {
-      s.engine?.stop();
-      this._remove(s);
-    }
-    this.active.length = 0;
+    this._remaining = 0;
+    this.missile.visible = false;
+    this._voice?.stop();
+    this._voice = null;
   }
 
   dispose(): void {
     for (const off of this._off) off();
     this._off.length = 0;
+    // Weapons owns the missile's geometry and finish.
     this.clearStrike();
-    for (const geometry of Object.values(GEO)) geometry.dispose();
+    this.missile.removeFromParent();
   }
 }

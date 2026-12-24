@@ -206,7 +206,7 @@ export class UiSystem {
     on('market:close', (): void => this.sfx('market_close', 0.7));
 
     on('radio:strike', (): void => {
-      this.banner.show('CARPET BOMB INBOUND', 'TAKE COVER', 4);
+      this.banner.show('MISSILE INBOUND', 'TAKE COVER', 3);
       this.sfx('radio_strike', 0.7);
     });
 

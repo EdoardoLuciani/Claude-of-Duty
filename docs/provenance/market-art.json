@@ -31,36 +31,6 @@
       "sourceSha256": "3e956a2eea1353cc6d078677d9c9dad737d1d8b98cfe8331ee4be654860ec173",
       "sha256": "f2ec7beed4d867512b4470102c1b4f9b4ba9879d491a6518942f1544d33fcc7c",
       "bytes": 29474
-    },
-    "carpet": {
-      "file": "/images/market/carpet.webp",
-      "model": "gpt-image-2.5-sunburst",
-      "processing": "OpenAI Batch API /v1/images/generations",
-      "generatedAt": "2026-11-01T13:01:23+00:00",
-      "prompt": "Create one landscape 3:2 painted game-ability preview showing a CARPET-BOMB ATTACK IN PROGRESS, with no text. Low elevated street-side viewpoint over a fictional completely deserted desert-industrial avenue. The dominant subject is a sequence of THREE distinct rolling ground explosions along the empty avenue: a large near-midground ochre-orange blast with a sculpted charcoal dust-and-smoke column, then two smaller blasts progressively farther away. A small conventional twin-propeller bomber is clearly visible high in the background sky, with a few tiny falling bomb silhouettes beneath it, establishing that this is air support rather than a grenade explosion. The aircraft is a minor supporting element, not the main object. Simple empty concrete warehouses and broken pavement frame the scene; keep buildings secondary and avoid visual clutter. Dramatic but legible blast shapes and a clear depth rhythm, not one indistinct cloud. No people, civilians, soldiers, bodies, blood or gore; no real locations, flags, insignia or named targets. Art direction: HAND-PAINTED TACTICAL GAME INVENTORY ILLUSTRATION, strong deliberate brush strokes and broad painted value planes, dusty olive, warm ochre, graphite and restrained burnt-orange firelight. Muted deep-charcoal edges and simplified detail connect it to painted supply-item artwork. Grounded premium concept art, unmistakably illustrated, no photographic textures, no neon, no cute cartoon style. Compose to remain readable at a 400-pixel-wide market preview. No lettering, labels, coordinates, arrows, tactical overlays, UI, borders or collage.",
-      "generation": {
-        "size": "1536x1024",
-        "quality": "medium",
-        "background": "opaque",
-        "output_format": "webp",
-        "output_compression": 90
-      },
-      "usage": {
-        "input_tokens": 324,
-        "input_tokens_details": {
-          "image_tokens": 0,
-          "text_tokens": 324
-        },
-        "output_tokens": 343,
-        "output_tokens_details": {
-          "image_tokens": 343,
-          "text_tokens": 0
-        },
-        "total_tokens": 667
-      },
-      "sourceSha256": "3864a240a14c047086b97bc2441ac6cf83fa7790c30b020c0e9513c86346956e",
-      "sha256": "bf18073b3ab146cb20d48bc270d0e03e23ba245ab694f1b61060b2535011e8ba",
-      "bytes": 97746
     }
   }
 }
