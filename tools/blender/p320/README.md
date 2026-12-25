@@ -24,7 +24,7 @@ The TOR Mini and TLR seat on the frame rail and never follow the slide
 
 ## Compact 9mm suppressor
 
-The `suppressor` fit mounts the [`suppressor9mm` can](../suppressor9mm/README.md) on the
+The `suppressor` fit mounts the [`suppressor9mm` can](../suppressors/README.md) on the
 barrel. `MUZZLE_device` holds the stock crown and `MUZZLE_device_removed` the cosmetic
 threaded extension. Don't decimate the thread. At rest the can stays below the SIGLITE aim
 ray, so ADS needs no raised sights. `check.py` runs the laser and `suppressor.py` sweeps

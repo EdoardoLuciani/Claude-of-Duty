@@ -9,7 +9,6 @@ import hashlib
 import json
 import math
 from pathlib import Path
-import struct
 import sys
 
 import bpy
@@ -18,6 +17,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import glb
 from marking_font import apply as marking_font
 from reflectance import STEEL
 from common import active
@@ -658,13 +658,9 @@ def export(output, root, optimization):
     bpy.ops.export_scene.gltf(filepath=str(output/'exps3-0.glb'), export_format='GLB',
         use_selection=True, export_yup=True, export_extras=True, export_animations=False,
         export_cameras=False, export_lights=False, export_tangents=True)
-    data = (output/'exps3-0.glb').read_bytes()
-    n = struct.unpack_from('<I',data,12)[0]
-    doc = json.loads(data[20:20+n])
-    prims = [p for m in doc['meshes'] for p in m['primitives']]
-    stats = {'triangles':sum(doc['accessors'][p['indices']]['count']//3 for p in prims),
-             'primitives':len(prims),'materials':len(doc['materials']),
-             'bytes':len(data),'images':len(doc.get('images',[]))}
+    path = output/'exps3-0.glb'
+    doc, _ = glb.read(path)
+    stats = glb.summary(path, doc)
     assert stats['triangles'] <= 12000 and stats['primitives'] == 2 and stats['materials'] == 2, stats
     assert stats['images'] == 3 and stats['bytes'] < 5*1024*1024, stats
     manifest = {'asset':'EOTECH EXPS3-0 | reference-backed original Blender art',
@@ -683,7 +679,7 @@ def export(output, root, optimization):
             'batteryRoofMm':BATTERY_ROOF_Z,'axialLowerClearanceMm':.5,
             'status':'clear opening and centre inferred from registered photos; not an approved ADS/eye-box specification'},
         'reticle':{'ringMoa':68,'dotMoa':1,'geometryBaked':False},'stats':stats,
-        'sha256':hashlib.sha256(data).hexdigest()}
+        'sha256':hashlib.sha256(path.read_bytes()).hexdigest()}
     (output/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     print('EXPS3_EXPORT_COMPLETE',json.dumps(stats))
 

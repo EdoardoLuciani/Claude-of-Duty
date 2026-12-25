@@ -1,11 +1,12 @@
 """Check the editable scene and native/cooked field-radio export contract."""
-import json
 from pathlib import Path
-import struct
 import sys
 
 import bpy
 from mathutils import Matrix
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import glb
 
 
 def check_scene():
@@ -28,10 +29,7 @@ def check_scene():
 
 
 def check_glb(path):
-    raw = path.read_bytes()
-    magic, version, size, json_size, kind = struct.unpack_from('<4sIII4s', raw)
-    assert (magic, version, size, kind) == (b'glTF', 2, len(raw), b'JSON')
-    g = json.loads(raw[20:20 + json_size])
+    g, _ = glb.read(path)
     nodes = {node['name']: node for node in g['nodes']}
     assert set(nodes) == {'GRIP_radio', 'Radio_housing', 'SCREEN_radio'}
     assert {g['nodes'][i]['name'] for i in nodes['GRIP_radio']['children']} == {'Radio_housing', 'SCREEN_radio'}
@@ -52,7 +50,7 @@ def check_glb(path):
     tri = sum(g['accessors'][p['indices']]['count'] for p in (housing[0], lcd[0])) // 3
     verts = sum(g['accessors'][p['attributes']['POSITION']]['count'] for p in (housing[0], lcd[0]))
     assert tri <= 4500, f'radio budget: {tri} tris'
-    print(f'{path.name}: 2 opaque draws, {tri} tris, {verts} verts, {len(raw)} B')
+    print(f'{path.name}: 2 opaque draws, {tri} tris, {verts} verts, {path.stat().st_size} B')
 
 
 check_scene()

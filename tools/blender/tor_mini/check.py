@@ -7,10 +7,13 @@ These are correctness gates, not a claim of AAA visual or mounted-gameplay accep
 import json
 import math
 from pathlib import Path
-import struct
+import sys
 
 import bpy
 from mathutils import Vector
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import glb
 
 MAX_TARGET_TRIANGLES = 6000
 
@@ -56,12 +59,7 @@ def check():
     assert len(maps) == 3 and all(image.size[:] == (2048,2048) for image in maps)
     assert all(image.packed_file for image in maps)
     assert {image.colorspace_settings.name for image in maps} == {'sRGB','Non-Color'}
-    output = Path(bpy.data.filepath).parent
-    raw = (output/'tor-mini.glb').read_bytes()
-    magic,version,length = struct.unpack_from('<III',raw)
-    assert magic == 0x46546c67 and version == 2 and length == len(raw)
-    size = struct.unpack_from('<I',raw,12)[0]
-    doc = json.loads(raw[20:20+size])
+    doc, _ = glb.read(Path(bpy.data.filepath).with_suffix('.glb'))
     assert len(doc['meshes']) == len(doc['materials']) == 1
     assert len(doc['meshes'][0]['primitives']) == 1
     assert len(doc['images']) == 3

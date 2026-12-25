@@ -1,5 +1,5 @@
 """Training Grounds equipment."""
-from math import cos, pi, sin, tau
+from math import cos, pi, sin
 from random import Random
 
 from mathutils import Vector

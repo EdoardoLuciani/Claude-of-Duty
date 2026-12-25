@@ -243,7 +243,7 @@ from mcx.review_hands import check_review_hands
 check_review_hands()
 
 # Actual shared rail attachment, independent of the optic catalog.
-from tor_mini.mounts import check_rail_modules
+from rail_modules import check_rail_modules
 check_rail_modules('mcx')
 
 from mcx.fits import check_attachment_fits

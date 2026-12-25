@@ -71,6 +71,7 @@ Fit checks sample finite poses; they don't replace in-engine review.
   compensation or saved-file fallback. Never disable color management.
 - Compare fresh builds structurally (geometry, UVs, materials, nodes, animation); asset
   builds are not byte-deterministic.
+- Check exports with `glb.py`: `check_clips` for weapon clips, `summary` for manifest counts.
 - Export success is not visual acceptance. Commit the recipe with its regenerated weapon
   manifest.
 - Per-step timings and logs go to `.cache/assets/<id>.log`. To profile a build, run it

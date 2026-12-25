@@ -1,19 +1,16 @@
 """Exact hull visibility on top of the shared 120 Hz motion, and read-only output checks."""
-import struct
+import numpy as np
 
+import glb
 from common import fcurves
 
 FPS = 120
 
 
-def float32(value):
-    return struct.unpack('<f', struct.pack('<f', value))[0]
-
-
 def shell_beats(name, duration):
     """Reload start, hull shown, hull hidden and reload end, in the float32 seconds glTF stores."""
     appear, hide = (.44, .70) if name == 'Reload_Empty' else (.34, .84)
-    return tuple(float32(t) for t in (0, appear * duration, hide * duration, duration))
+    return np.float32((0, appear * duration, hide * duration, duration)).tolist()
 
 
 def key_shell_visibility(shell, clips):
@@ -31,20 +28,12 @@ def key_shell_visibility(shell, clips):
             curve.update()
 
 
-def validate_export(doc, binary, clips):
-    """Read-only output assertions; never rewrite GLB JSON or binary buffers."""
-    assert {a['name'] for a in doc['animations']} == set(clips)
+def check_shell_beats(doc, binary, clips):
+    """The exported hull must keep those beats."""
     for animation in doc['animations']:
-        duration = clips[animation['name']]['duration']
-        for sampler in animation['samplers']:
-            assert abs(doc['accessors'][sampler['input']]['max'][0] - duration) < 1e-7
+        name = animation['name']
         for channel in animation['channels']:
-            sampler = animation['samplers'][channel['sampler']]
-            # One-key curves are always baked with our LINEAR fallback; one key cannot interpolate.
-            if channel['target']['path'] == 'scale' and doc['accessors'][sampler['input']]['count'] > 1:
-                assert sampler['interpolation'] == 'STEP'
-                if doc['nodes'][channel['target']['node']]['name'] == 'shell_insert' and animation['name'].startswith('Reload'):
-                    acc = doc['accessors'][sampler['input']]
-                    view = doc['bufferViews'][acc['bufferView']]
-                    times = struct.unpack_from('<4f', binary, view.get('byteOffset', 0) + acc.get('byteOffset', 0))
-                    assert times == shell_beats(animation['name'], duration), times
+            target = channel['target']
+            if name.startswith('Reload') and target['path'] == 'scale' and doc['nodes'][target['node']]['name'] == 'shell_insert':
+                times = glb.floats(doc, binary, animation['samplers'][channel['sampler']]['input'])[:, 0].tolist()
+                assert times == shell_beats(name, clips[name]['duration']), (name, times)

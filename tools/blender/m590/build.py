@@ -6,16 +6,16 @@ import argparse
 import json
 import math
 from pathlib import Path
-import struct
 import sys
 import bpy
 from mathutils import Vector, Matrix
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import glb
 import picatinny
 from review_hands import without_review_hands
 from m590.actions import author_actions
 ROOT=Path(__file__).resolve().parents[3]
-from m590.export_actions import key_shell_visibility, validate_export
+from m590.export_actions import check_shell_beats, key_shell_visibility
 from m590.skin import build_mechanical_skin
 from reflectance import STEEL
 from sampled_actions import prepare_export_actions
@@ -457,13 +457,10 @@ def build(output, render=False, quick=False):
             export_animations=True,export_animation_mode='ACTIONS',export_merge_animation='NLA_TRACK',export_frame_range=False,
             export_force_sampling=False,export_optimize_animation_keep_anim_object=True,
             export_sampling_interpolation_fallback='LINEAR',export_tangents=True,export_extras=True,export_yup=True,export_cameras=False,export_lights=False)
-    raw=(OUT/'m590.glb').read_bytes();length,kind=struct.unpack_from('<II',raw,12);assert kind==0x4e4f534a
-    j=json.loads(raw[20:20+length])
-    validate_export(j, raw[28+length:], clips)
-    triangles=sum(j['accessors'][p['indices']]['count']//3 for n in j['nodes'] if 'mesh' in n for p in j['meshes'][n['mesh']]['primitives'])
-    stats={'triangleInstances':triangles,'primitives':sum(len(m['primitives']) for m in j['meshes']),
-           'materials':len(j['materials']),'images':len(j['images']),'bytes':len(raw)}
-    assert triangles<36000 and stats['primitives']==2 and stats['materials']==1 and stats['images']==3,stats
+    doc,binary=glb.read(OUT/'m590.glb')
+    glb.check_clips(doc,binary,clips);check_shell_beats(doc,binary,clips)
+    stats=glb.summary(OUT/'m590.glb',doc)
+    assert stats['triangles']<36000 and stats['primitives']==2 and stats['materials']==1 and stats['images']==3,stats
     ref=json.loads((ROOT/'src/weapons/authored/m590/hand-reference.json').read_text())
     manifest={'asset':'Mossberg 590A1 Tactical SKU50774 base / 18.5-inch / 6+1 / AIMPRO-style integrated sight rail / fixed synthetic stock / tri-rail',
         'status':'Provisional runtime review prototype; strict 1:1 and final human visual/gameplay approval pending',

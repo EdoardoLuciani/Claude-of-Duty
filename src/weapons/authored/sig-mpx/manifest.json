@@ -5,7 +5,7 @@
   "blenderForward": "+X",
   "blenderUp": "+Z",
   "stats": {
-    "triangleInstances": 16300,
+    "triangles": 16300,
     "primitives": 16,
     "materials": 1,
     "images": 3,

@@ -278,5 +278,5 @@ for name,info in clips.items():
 pose('Idle')
 for obj in loaded:bpy.data.objects.remove(obj,do_unlink=True)
 print('M4_OPTIC_CLEARANCE_OK:',count,'120Hz poses; four real optics, both hands and mechanisms; no contact-window exemptions')
-from tor_mini.mounts import check_rail_modules
+from rail_modules import check_rail_modules
 check_rail_modules('m4')

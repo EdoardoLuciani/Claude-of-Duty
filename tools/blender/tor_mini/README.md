@@ -40,6 +40,6 @@ Each weapon's `check.py` sweeps the module against hands and mechanisms. Diagnos
 
 ```sh
 blender -b .cache/blender/weapons/m590/m590.blend --python-exit-code 1 \
-  --python tools/blender/tor_mini/mounts.py -- m590
+  --python tools/blender/rail_modules.py -- m590
 bun tools/capture.ts --weapon=smg --rail=laser --shot=weapon --out=/tmp/mpx-laser.png
 ```

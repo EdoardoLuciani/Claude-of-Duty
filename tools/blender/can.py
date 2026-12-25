@@ -5,15 +5,14 @@ mount datum is the origin and `SOCKET_muzzle` is the endcap exit. Bore gauges ve
 the authored exterior/endcap/mount only, not internal baffle engineering.
 """
 import argparse
-import json
 import math
-import struct
 import sys
 from pathlib import Path
 
 import bpy
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+import glb
 from marking_font import apply as marking_font
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -154,8 +153,7 @@ def export(root, out, stem, length):
         bpy.context.object.name = f'{stem}_mesh'
     bpy.ops.export_scene.gltf(filepath=str(out/f'{stem}.glb'), export_format='GLB',
                               export_animations=False, export_extras=True, export_yup=True)
-    raw = (out/f'{stem}.glb').read_bytes()
-    doc = json.loads(raw[20:20+struct.unpack_from('<I', raw, 12)[0]])
+    doc, _ = glb.read(out/f'{stem}.glb')
     exit = next(n for n in doc['nodes'] if n.get('name') == 'SOCKET_muzzle')['translation']
     assert (Vector(exit)-Vector((0, 0, -length))).length < 1e-6, f'{stem} exit must face glTF -Z'
     assert not doc.get('animations')

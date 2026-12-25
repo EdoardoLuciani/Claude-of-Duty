@@ -111,12 +111,9 @@
   },
   "stats": {
     "triangles": 16076,
-    "vertices": 31324,
-    "meshes": 3,
     "primitives": 3,
     "materials": 1,
-    "textureImages": 4,
-    "joints": 9,
+    "images": 4,
     "bytes": 4550604
   },
   "textureResolutions": {

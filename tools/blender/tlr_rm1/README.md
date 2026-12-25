@@ -23,4 +23,4 @@ official photos
 Datums: `SOCKET_mount` at the groove centre under the saddle, plus `SOCKET_flashlight` and
 `SOCKET_laser` at the optical exits. The combo shares the TOR Mini rail seat on every weapon
 (see `src/weapons/authored/rail-slots.json`); each weapon's `check.py` sweeps it via
-`tor_mini/mounts.py`. Market inspection never lights either emitter.
+`rail_modules.py`. Market inspection never lights either emitter.

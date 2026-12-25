@@ -1,8 +1,5 @@
-"""Weapon-local runtime curves and read-only validation of stock glTF output."""
-from itertools import pairwise
-import json
+"""Weapon-local runtime curves."""
 import math
-import struct
 import bpy
 
 
@@ -59,29 +56,3 @@ def prepare_export_actions(asset, clips):
         if o.type=='ARMATURE':
             for pb in o.pose.bones:pb.matrix_basis.identity()
     scene.frame_set(0);bpy.context.view_layer.update()
-
-
-def validate_export(path, clips):
-    """Inspect, never rewrite, the native exporter product."""
-    raw=path.read_bytes();length=struct.unpack_from('<I',raw,12)[0]
-    doc=json.loads(raw[20:20+length])
-    assert {a['name'] for a in doc['animations']}==set(clips)
-    for animation in doc['animations']:
-        duration=clips[animation['name']]['duration']
-        expected=struct.unpack('<f',struct.pack('<f',duration))[0]
-        for sampler in animation['samplers']:
-            accessor=doc['accessors'][sampler['input']]
-            # Native JSON bounds retain the source frame's double-precision
-            # division; compare their exact float32 encoding to the actual data.
-            assert struct.pack('<f',accessor['max'][0])==struct.pack('<f',duration),(animation['name'],accessor['max'])
-            view=doc['bufferViews'][accessor['bufferView']]
-            offset=28+length+view.get('byteOffset',0)+accessor.get('byteOffset',0)
-            times=struct.unpack_from('<'+'f'*accessor['count'],raw,offset)
-            assert times[0]==0 and times[-1]==expected
-            assert all(a<b for a,b in pairwise(times))
-        for channel in animation['channels']:
-            sampler=animation['samplers'][channel['sampler']]
-            # One-key curves are always baked with our LINEAR fallback; one key cannot interpolate.
-            if channel['target']['path']=='scale' and doc['accessors'][sampler['input']]['count']>1:
-                assert sampler['interpolation']=='STEP'
-    return raw,doc
