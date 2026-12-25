@@ -9,7 +9,7 @@ import bpy
 import numpy as np
 from mathutils import Euler, Matrix, Vector
 
-from world_props.kit import newell, spline as catmull_rom
+from world_props.kit import newell, newells, spline as catmull_rom
 
 
 class Level:
@@ -163,7 +163,7 @@ def stack(rings, caps=(True, True), loop=False, axis=None, crease=50, seams=1, w
             row.append([i * n + j, i * n + m, k * n + m, k * n + j])
         quads.append(row)
         if axis is not None:
-            area = np.array([newell(verts[f]) for f in row])
+            area = newells(verts, row)
             size = np.linalg.norm(area, axis=1).sum()
             lean = (area @ axis).sum() / max(size, 1e-12)
             facing[i] = np.sign(lean) if abs(lean) > .74 else 0
@@ -357,7 +357,7 @@ def carve(mesh, *cutters):
 def charted(verts, faces, crease=50):
     """Planar charts for an arbitrary mesh: connected faces that share a dominant axis."""
     verts = np.asarray(verts, float)
-    normals = np.array([newell(verts[f]) for f in faces])
+    normals = newells(verts, faces)
     normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
     lead = np.argmax(np.abs(normals) * (1, 1, 1.03), 1)
     label = lead * 2 + (normals[np.arange(len(faces)), lead] > 0)
