@@ -83,8 +83,7 @@ jobs:
             public/models/*
             !public/models/world
           key: assets-v1-
-      # A PR lays the assets its earlier runs rebuilt over develop's. `tar -m` dates them now, so
-      # everything newer than the marker is this PR's own work, from any of its runs.
+      # A PR lays the assets its earlier runs rebuilt over develop's.
       - name: Restore this PR's rebuilt assets
         id: pr-assets
         if: github.event_name == 'pull_request'
@@ -93,11 +92,8 @@ jobs:
           path: ${{ runner.temp }}/pr-assets.tar
           key: pr-assets-v1-
       - name: Unpack this PR's rebuilt assets
-        id: pr-unpack
-        if: github.event_name == 'pull_request'
-        run: |
-          touch -d '1 minute ago' "$RUNNER_TEMP/restored"
-          if [ -f "$RUNNER_TEMP/pr-assets.tar" ]; then tar -xmf "$RUNNER_TEMP/pr-assets.tar"; fi
+        if: steps.pr-assets.outputs.cache-matched-key != ''
+        run: tar -xf "$RUNNER_TEMP/pr-assets.tar"
       - name: Hash world sources
         id: source
         run: echo "world=$(bun tools/worldgen/source-hash.ts)" >> "$GITHUB_OUTPUT"
@@ -131,26 +127,20 @@ jobs:
         with:
           path: .cache/sky-transfer/*.trace
           key: sky-transfer-v1-${{ hashFiles('.cache/sky-transfer/*.trace') }}
-      # Also after a failed or cancelled build: a step's stamp stays blank until it finishes.
+      # Each finished asset lists its files in `.built`, so failed and cancelled runs count too.
       - name: Pack this PR's rebuilt assets
         id: pr-pack
-        if: always() && steps.pr-unpack.outcome == 'success'
-        run: |
-          find .cache/assets .cache/blender public/models -path public/models/world -prune -o \
-            -type f -newer "$RUNNER_TEMP/restored" ! -name '*.log' -print | sort > "$RUNNER_TEMP/files"
-          stamps=$(grep -E '^\.cache/assets/' "$RUNNER_TEMP/files" || true)
-          if [ -z "$stamps" ]; then exit 0; fi
-          tar -cf "$RUNNER_TEMP/pr-assets.tar" -T "$RUNNER_TEMP/files"
-          echo "key=pr-assets-v1-$(sha256sum $stamps | sha256sum | cut -c1-64)" >> "$GITHUB_OUTPUT"
+        if: >-
+          always() && github.event_name == 'pull_request' && hashFiles('.cache/assets/*.built') != '' &&
+          !endsWith(steps.pr-assets.outputs.cache-matched-key, hashFiles('.cache/assets/*.sha256'))
+        run: cat .cache/assets/*.built | tar -cf "$RUNNER_TEMP/pr-assets.tar" -T -
       - name: Save this PR's rebuilt assets
         id: save-pr-assets
-        if: >-
-          always() && steps.pr-pack.outputs.key != '' &&
-          steps.pr-pack.outputs.key != steps.pr-assets.outputs.cache-matched-key
+        if: always() && steps.pr-pack.outcome == 'success'
         uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/pr-assets.tar
-          key: ${{ steps.pr-pack.outputs.key }}
+          key: pr-assets-v1-${{ hashFiles('.cache/assets/*.sha256') }}
       - name: Delete this PR's superseded assets
         continue-on-error: true
         if: >-
