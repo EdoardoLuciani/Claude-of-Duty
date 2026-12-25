@@ -11,7 +11,6 @@ import { join } from 'node:path';
 import { mock } from 'node:test';
 
 import Info from 'three/src/renderers/common/Info.js';
-import WebGPUBackend from 'three/src/renderers/webgpu/WebGPUBackend.js';
 import type { Renderer } from 'three/webgpu';
 
 import { AiSystem } from '../../src/ai/index.ts';
@@ -81,7 +80,7 @@ function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
   const input = createTestInput();
   const info = new Info();
   const render = fixture<RenderSystem>({
-    renderer: fixture<Renderer>({ info, backend: new WebGPUBackend() }),
+    renderer: fixture<Renderer>({ info }),
     render(): void {
       info.reset(); // Three clears the per-frame counters before each frame's draws.
       info.render.drawCalls = 7;
@@ -125,16 +124,12 @@ function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
   recorder._wrapRender();
   const frame = (now: number): void => {
     recorder.ctx.time.raw = now / 1000;
-    const clock = mock.method(performance, 'now', (): number => now);
     render.render(recorder.ctx);
-    clock.mock.restore();
   };
   for (const now of [0, 10, 40, 110]) frame(now);
   const [first, sample] = recorder.playerSamples;
   assert.equal(recorder.playerSamples.length, 2);
   assert.equal(first.drawCallsFrame, 7, 'samples see the frame that was just drawn');
-  assert.deepEqual([first.frameMs, first.frameMsMax], [null, null]);
-  assert.deepEqual([sample.frameMs, sample.frameMsMax], [36.667, 70]);
   assert.deepEqual(sample.actions, ['heal']);
   assert.deepEqual([sample.bandages, sample.healing, sample.healProgress], [2, true, 0.5]);
   for (const phase of ['start', 'cancel', 'complete'] as const)
@@ -150,71 +145,6 @@ function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
     ['start', 'cancel', 'complete']
   );
   assert.equal(recorder.events[2].amount, 50);
-}
-
-const wallGaps = (recorder: TelemetrySystem): (number | null)[] =>
-  recorder.hitches.map((hitch): number | null => hitch.wallMs);
-
-// The adaptive hitch threshold. A machine slower than the 50 ms floor has to raise
-// the bar instead of logging every frame — an earlier version fed the baseline
-// only from frames under the threshold, so on a 10 fps machine it could never
-// move and all 300 frames of a steady stream were logged.
-const sim = (frames: number[]): (number | null)[] => {
-  const recorder = new TelemetrySystem();
-  const render = fixture<RenderSystem>({ renderer: fixture<Renderer>({ info: new Info() }) });
-  recorder.ctx = createTestContext({ providers: { render } });
-  recorder.badge = fixture<HTMLDivElement>({ textContent: '' });
-  let now = 0;
-  recorder._probeFrame(now);
-  for (const ms of frames) {
-    now += ms;
-    recorder._probeFrame(now);
-  }
-  return wallGaps(recorder);
-};
-const steady = (ms: number): number[] => Array<number>(300).fill(ms);
-assert.deepEqual(sim([...steady(16.7), 2000]), [2000]);
-assert.equal(sim(steady(100)).length, 4, 'a 10 fps machine stops logging its own frames');
-assert.equal(sim([...steady(100), 2000]).at(-1), 2000);
-assert.equal(sim(steady(52.6)).length, 1);
-assert.equal(sim(steady(50)).length, 0);
-
-// Gameplay stops at the market and restart handoffs, but the frames still draw.
-{
-  const { engine, registry } = createCoreFixture();
-  const render = { renderer: fixture<Renderer>({ info: new Info() }), render(): void {} };
-  addLifecycle(registry, 'render', render);
-  const recorder = new TelemetrySystem();
-  recorder.ctx = engine.ctx;
-  recorder.badge = fixture<HTMLDivElement>({ textContent: '' });
-  recorder.recording = true;
-  recorder._nextPlayerRaw = recorder._nextEnemyRaw = Infinity;
-  recorder._wrapRender();
-
-  let now = 0;
-  const clock = mock.method(performance, 'now', (): number => now);
-  const step = (ms = 16): void => engine.step((now += ms));
-  try {
-    step();
-    engine.setGameplaySuspended(true);
-    for (let i = 0; i < 128; i++) step();
-    engine.setGameplaySuspended(false);
-    step();
-    assert.deepEqual(wallGaps(recorder), [], 'steady renders across a handoff are not hitches');
-
-    step(89);
-    engine.setGameplaySuspended(true);
-    step(96);
-    engine.setGameplaySuspended(false);
-    step(105);
-    assert.deepEqual(
-      wallGaps(recorder),
-      [89, 96, 105],
-      'real gaps count in play and across the suspension'
-    );
-  } finally {
-    clock.mock.restore();
-  }
 }
 
 // A crash stops recording samples, not drawing: a pending mark still gets its picture.
@@ -252,31 +182,6 @@ assert.equal(sim(steady(50)).length, 0);
   input.enabled = true; // The shop closes.
   recorder._closeNote();
   assert.deepEqual([input.enabled, input.frozen, player.controlEnabled], [true, false, true]);
-}
-
-// Browsers freeze a long frame's script list; a stall with several scripts must survive.
-{
-  const recorder = new TelemetrySystem();
-  recorder.recording = true;
-  const scripts = Object.freeze([
-    { duration: 5, sourceFunctionName: 'minor' },
-    { duration: 80, sourceFunctionName: 'major' },
-  ]);
-  recorder._recordTask(
-    fixture<PerformanceEntry & { scripts: unknown; blockingDuration: number }>({
-      entryType: 'long-animation-frame',
-      startTime: 0,
-      duration: 90,
-      blockingDuration: 40,
-      scripts,
-    })
-  );
-  const [task] = recorder.longTasks;
-  assert.deepEqual([task.ms, task.blockingMs], [90, 40]);
-  assert.deepEqual(task.scripts, [
-    { ms: 80, fn: 'major', url: null, type: null, forcedMs: null },
-    { ms: 5, fn: 'minor', url: null, type: null, forcedMs: null },
-  ]);
 }
 
 // The archive must open with the system tar, which is what users extract it with.

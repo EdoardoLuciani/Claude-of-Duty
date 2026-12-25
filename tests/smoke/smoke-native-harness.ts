@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { runInThisContext } from 'node:vm';
 
-import type { trackNodeBuilders } from '../../src/dev/native-builds.ts';
+import type { trackNodeBuilders } from '../../tools/lib/native-builds.ts';
 import { advanceClipTo, captureNative, waitForGame } from '../../tools/lib/native-render.ts';
 import { captureMethod } from '../lib/render-fixture.ts';
 
