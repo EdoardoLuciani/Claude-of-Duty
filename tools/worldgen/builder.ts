@@ -2,7 +2,11 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 import type { MaterialOptions } from '../../src/materials/index.ts';
+import { LIBRARY } from '../../src/materials/library.ts';
+import type { MaterialName } from '../../src/materials/library.ts';
 import type { SurfaceName } from '../../src/physics/surfaces.ts';
+import { CELL_METRES } from '../../src/world/prop-merge.ts';
+import { compact } from './pack.ts';
 import { PALETTE as WORLD_PALETTE } from './palette.ts';
 import { Accum, trs } from './util.ts';
 import type { AssemblyOptions } from './util.ts';
@@ -43,7 +47,7 @@ const PALETTE: Partial<
   Record<
     string,
     {
-      name: string;
+      name: MaterialName;
       opts: MaterialOptions;
       surface: SurfaceName;
       ballisticSurface?: SurfaceName;
@@ -51,6 +55,48 @@ const PALETTE: Partial<
     }
   >
 > = WORLD_PALETTE;
+
+/** Whether a finish samples mesh UVs, in metres, instead of projecting along world axes. */
+const meshMapped = (key: string): boolean => {
+  const { mat }: { mat: MaterialOptions } = LIBRARY[PALETTE[key]!.name];
+  return mat.uvMode === 'mesh';
+};
+
+/** Pack a finished mesh for shipping: bytes for normals and masks, and UVs only where sampled. */
+function pack(geo: THREE.BufferGeometry, key: string): void {
+  const bytes = (name: string, out: Int8Array | Uint8Array, scale: number): void => {
+    const { array } = geo.getAttribute(name);
+    for (let i = 0; i < out.length; i++) out[i] = Math.round(array[i] * scale);
+    geo.setAttribute(name, new THREE.BufferAttribute(out, 3, true));
+  };
+  const { count } = geo.getAttribute('position');
+  bytes('normal', new Int8Array(count * 3), 127);
+  if (geo.hasAttribute('color')) bytes('color', new Uint8Array(count * 3), 255);
+  if (!meshMapped(key)) geo.deleteAttribute('uv');
+}
+
+/** Only split batches worth a draw per cell. */
+const SPLIT_TRIANGLES = 30_000;
+
+/** Divide a city-wide batch by map cell so that views cull what is behind them. */
+function splitCells(geo: THREE.BufferGeometry): THREE.BufferGeometry[] {
+  const index = geo.index!.array;
+  if (index.length < SPLIT_TRIANGLES * 3) return [geo];
+  const position = geo.getAttribute('position');
+  const cells = new Map<string, number[]>();
+  for (let i = 0; i < index.length; i += 3) {
+    const corners = [index[i], index[i + 1], index[i + 2]];
+    const cell = (axis: number): number =>
+      Math.floor(
+        corners.reduce((sum, v): number => sum + position.getComponent(v, axis), 0) /
+          (3 * CELL_METRES)
+      );
+    cells.getOrInsertComputed(`${cell(0)},${cell(2)}`, (): number[] => []).push(...corners);
+  }
+  return Array.from(cells.values(), (corners): THREE.BufferGeometry =>
+    compact(geo, Uint32Array.from(corners))
+  );
+}
 
 /**
  * WORLD — the assembler.
@@ -152,7 +198,10 @@ export class Assembler {
     matrix: THREE.Matrix4 | null = null,
     opts: AssemblyOptions | null = null
   ): this {
-    const a = this._static.getOrInsertComputed(key, (name): Accum => new Accum(`world:${name}`));
+    const a = this._static.getOrInsertComputed(
+      key,
+      (name): Accum => new Accum(`world:${name}`, meshMapped(name))
+    );
     a.add(geo, this._x(matrix), opts);
     return this;
   }
@@ -286,7 +335,7 @@ export class Assembler {
         const r = skirt * scale.x;
         // Placed matrices already carry the level transform.
         fillets.push(
-          trs(new THREE.Matrix4(), x, y + 0.004, z, (x * 2.7 + z * 1.9) % 6.283, r, 1, r)
+          trs(new THREE.Matrix4(), x, y + 0.01, z, (x * 2.7 + z * 1.9) % 6.283, r, 1, r)
         );
       }
     }
@@ -316,6 +365,7 @@ export class Assembler {
     for (const [key, acc] of this._static) {
       if (acc.empty) continue;
       const source = acc.build();
+      pack(source, key);
       const geo = mergeVertices(source);
       source.dispose();
       const mesh = new THREE.Mesh(geo, this.mat(key));
@@ -329,41 +379,45 @@ export class Assembler {
       mesh.userData.sheetThickness = PALETTE[key]?.sheetThickness ?? 0;
       mesh.userData.collision = false; // cooked into a separate derived asset
       mesh.updateMatrix();
-      root.add(mesh);
       if (collisionSource) {
-        if (acc.visualRanges.length === 0) collisionSource.add(mesh.clone());
-        else {
-          const indices = geo.index!.array;
-          let count = indices.length;
-          for (const [start, end] of acc.visualRanges) count -= end - start;
-          if (count > 0) {
-            // Same index width as the render geometry, which shares its positions.
-            const physical =
-              indices instanceof Uint32Array ? new Uint32Array(count) : new Uint16Array(count);
-            let offset = 0;
-            let cursor = 0;
-            for (const [start, end] of acc.visualRanges) {
-              physical.set(indices.subarray(cursor, start), offset);
-              offset += start - cursor;
-              cursor = end;
-            }
-            physical.set(indices.subarray(cursor), offset);
-            // Index ranges survive the render weld; the cooker owns the physics weld.
-            const geometry = new THREE.BufferGeometry()
-              .setAttribute('position', geo.getAttribute('position'))
-              .setAttribute('_solid', geo.getAttribute('_solid'))
-              .setIndex(new THREE.BufferAttribute(physical, 1));
-            const collider = mesh.clone();
-            collider.geometry = geometry;
-            this.collisionGeometries.push(geometry);
-            collisionSource.add(collider);
+        const indices = geo.index!.array;
+        let count = indices.length;
+        for (const [start, end] of acc.visualRanges) count -= end - start;
+        if (count > 0) {
+          // Same index width as the render geometry, which shares its positions.
+          const physical =
+            indices instanceof Uint32Array ? new Uint32Array(count) : new Uint16Array(count);
+          let offset = 0;
+          let cursor = 0;
+          for (const [start, end] of acc.visualRanges) {
+            physical.set(indices.subarray(cursor, start), offset);
+            offset += start - cursor;
+            cursor = end;
           }
+          physical.set(indices.subarray(cursor), offset);
+          // Index ranges survive the render weld; the cooker owns the physics weld.
+          const geometry = new THREE.BufferGeometry()
+            .setAttribute('position', geo.getAttribute('position'))
+            .setAttribute('_solid', geo.getAttribute('_solid'))
+            .setIndex(new THREE.BufferAttribute(physical, 1));
+          const collider = mesh.clone();
+          collider.geometry = geometry;
+          this.collisionGeometries.push(geometry);
+          collisionSource.add(collider);
         }
       }
+      geo.deleteAttribute('_solid');
       acc.visualRanges.length = 0;
-      this.meshes.push(mesh);
       this.stats.staticTris += geo.index!.count / 3;
-      this.stats.drawCalls++;
+      const cells = splitCells(geo);
+      for (const cell of cells) {
+        const part = mesh.clone();
+        part.geometry = cell;
+        root.add(part);
+        this.meshes.push(part);
+        this.stats.drawCalls++;
+      }
+      if (cells[0] !== geo) geo.dispose();
     }
 
     // --- instanced props ---
@@ -375,6 +429,7 @@ export class Assembler {
         continue;
       }
       const geo = p.geo!;
+      pack(geo, p.key);
       const im = new THREE.InstancedMesh(geo, this.mat(p.key), n);
       im.name = `prop_${p.id}`;
       im.castShadow = p.castShadow;

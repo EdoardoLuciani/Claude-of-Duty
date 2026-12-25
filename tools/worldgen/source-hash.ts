@@ -1,13 +1,13 @@
 import { resolve } from 'node:path';
 
 import { hashFiles, sourceClosure } from '../lib/source-hash.ts';
-import { propRecipeFiles } from './prop-meshes.ts';
+import { meshRecipeFiles } from './blender-meshes.ts';
 
-/** Every first-party module the world exporter executes, including workers and prop recipes. */
+/** Every first-party module the world exporter executes, including workers and Blender mesh recipes. */
 export function worldSourceHash(root: string): string {
   return hashFiles(root, [
     ...sourceClosure(root, ['tools/export-world.ts']),
-    ...propRecipeFiles(root),
+    ...meshRecipeFiles(root),
   ]);
 }
 

@@ -10,7 +10,7 @@ import type { Assembler } from './builder.ts';
 import type { BuildingInfo } from './buildings.ts';
 import { SPAWNS } from './level/config.ts';
 import { INTEL_POINTS } from './level/intel.ts';
-import { ALLEYS, STREET } from './level/layout.ts';
+import { STREET } from './level/layout.ts';
 import { placed } from './placement.ts';
 
 /** Manifest fields a map builder authors; the exporter adds the bundle header and products. */
@@ -113,7 +113,7 @@ export function worldMetadata(A: Assembler, buildings: BuildingInfo[]): BuildMet
       })
     ),
     lights,
-    query: { street: STREET, alleys: ALLEYS },
+    query: { street: STREET },
     WORLD: {
       MARKERS: {
         INTEL: INTEL_POINTS.map((point): WorldIntelMarker => ({

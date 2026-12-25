@@ -1,6 +1,6 @@
 import type { SurfaceName } from '../../src/physics/surfaces.ts';
+import { loadPropMeshes } from './blender-meshes.ts';
 import type { Assembler, PrototypeSpec } from './builder.ts';
-import { loadPropMeshes } from './prop-meshes.ts';
 
 /** The shared atlas has no impact surface of its own, so its props must name one. */
 type PropSpec = Omit<PrototypeSpec, 'geo' | 'key'> &
@@ -119,6 +119,8 @@ const PROPS: Record<string, PropSpec> = {
   gravel_b: DEBRIS,
   clutter_a: DEBRIS,
   clutter_b: DEBRIS,
+  rubble_a: DEBRIS,
+  rubble_b: DEBRIS,
   slab_shard: { ...CONCRETE, ...SCATTER },
   rebar: METAL,
   plank_a: { ...WOOD, ...SCATTER, maxDist: MID },

@@ -2,11 +2,11 @@ import * as THREE from 'three';
 
 import type { Assembler, AssemblyOptions } from './builder.ts';
 import type { BuildingInfo } from './buildings.ts';
-import { BOX, BOX_FINE, IDENT, LL, mergeSimple, rubbleMound } from './kit.ts';
+import { BOX, IDENT, LL, mergeSimple, rubbleMound } from './kit.ts';
 import type { CounterFootprint, RoomFixture, RoomProp } from './level/room-fixtures.ts';
 import { ROOM_FIXTURES } from './level/room-fixtures.ts';
 import type { RectXZ } from './util.ts';
-import { clothGeometry, keyedRng } from './util.ts';
+import { keyedRng } from './util.ts';
 
 /** Room rects run to the centre line of a partition, not its face. */
 export const PARTITION_THICKNESS = 0.16;
@@ -349,72 +349,9 @@ export function furnishRoom(A: Assembler, id: string, r: RoomSpec): void {
       case 'bulb':
         hangingBulb(A, cx + f[1], y + h - 0.05, cz + f[2], f[3]);
         break;
-      case 'living-drape': {
-        const [, near, seed] = f;
-        const g = clothGeometry(1.7, 1.1, {
-          segX: 8,
-          segY: 7,
-          sag: 0.04,
-          wrinkle: 0.05,
-          thickness: 0.0036,
-          fray: 0.02,
-          bow: -1,
-          seed,
-        });
-        A.addOnce(
-          'fabric_red',
-          g,
-          LL(IDENT, cx - 0.4, y + 1.65, near ? z0 + 0.09 : z1 - 0.09, near ? 0 : Math.PI),
-          { masks: [0.3, 0.4, 0.2] }
-        );
-        break;
-      }
-      case 'wall-drape': {
-        const [, side, along, height, w, drop, key, seed] = f;
-        const [x, z] = point(side, along, 0.05);
-        const { yaw } = sides[side];
-        const g = clothGeometry(w, drop, {
-          segX: 6,
-          segY: 7,
-          sag: 0.1,
-          wrinkle: 0.09,
-          thickness: 0.003,
-          fray: 0.014,
-          seed,
-        });
-        A.addOnce(key, g, LL(IDENT, x, y + height, z, yaw), { masks: [0.35, 0.6, 0.3] });
-        A.add(
-          'metal_dark',
-          BOX_FINE(A),
-          LL(IDENT, x, y + height + 0.34, z, yaw, 0.02, 0.02, 0.05),
-          {
-            masks: [0.7, 0.5, 0],
-          }
-        );
-        break;
-      }
       case 'ruin': {
         const [, dx, dz, radius] = f;
-        rubbleMound(A, keyedRng('room-ruin', id, dx, dz), cx + dx, y, cz + dz, radius, 22);
-        break;
-      }
-      case 'ruin-drape': {
-        const [, dx, dz, yaw, seed] = f;
-        const g = clothGeometry(1.4, 1.1, {
-          segX: 7,
-          segY: 7,
-          sag: 0.24,
-          wrinkle: 0.075,
-          twist: 0.08,
-          fray: 0.02,
-          seed,
-        });
-        A.addOnce(
-          'fabric_cream',
-          g,
-          LL(IDENT, cx + dx, y + 0.035, cz + dz, yaw, 1, 1, 1, -Math.PI / 2),
-          { masks: [0.4, 0.7, 0.3], visualOnly: true }
-        );
+        rubbleMound(A, keyedRng('room-ruin', id, dx, dz), cx + dx, y, cz + dz, radius);
         break;
       }
     }

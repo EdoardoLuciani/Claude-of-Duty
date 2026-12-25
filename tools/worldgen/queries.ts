@@ -2,57 +2,35 @@ import { ALLEYS, BUILDINGS, STREET } from './level/layout.ts';
 import { fbm3 } from './util.ts';
 
 export const ALLEY_MOUTHS: { side: number; z0: number; z1: number }[] = [];
-for (const alley of ALLEYS) {
-  const [x0, z0, x1, z1] = alley.rect;
-  const xa = Math.min(x0, x1),
-    xb = Math.max(x0, x1);
-  const za = Math.min(z0, z1) - 0.2,
-    zb = Math.max(z0, z1) + 0.2;
-  if (xa >= STREET.kerb - 0.5) ALLEY_MOUTHS.push({ side: 1, z0: za, z1: zb });
-  if (xb <= -STREET.kerb + 0.5) ALLEY_MOUTHS.push({ side: -1, z0: za, z1: zb });
+for (const [x0, z0, x1, z1] of ALLEYS) {
+  const mouth = { z0: z0 - 0.2, z1: z1 + 0.2 };
+  if (x0 >= STREET.kerb - 0.5) ALLEY_MOUTHS.push({ side: 1, ...mouth });
+  if (x1 <= -STREET.kerb + 0.5) ALLEY_MOUTHS.push({ side: -1, ...mouth });
 }
 
-/** True inside (or within `margin` of) an authored building footprint. */
-function inBuilding(x: number, z: number, margin = 0.3): boolean {
-  for (const b of BUILDINGS) {
-    if (
-      x > b.x - b.w / 2 - margin &&
-      x < b.x + b.w / 2 + margin &&
-      z > b.z - b.d / 2 - margin &&
-      z < b.z + b.d / 2 + margin
-    )
-      return true;
+const TERRAIN_STEP = 4;
+export const TERRAIN_HALF = 84;
+export const TERRAIN_SEGMENTS = (TERRAIN_HALF * 2) / TERRAIN_STEP;
+/** Sculpted ground: sunk under the street, flush with the alley slabs round them. */
+export function terrainVertexY(x: number, z: number): number {
+  let away = Math.max(Math.abs(x) - STREET.kerb, STREET.zMin - z, z - STREET.zMax);
+  if (away <= 0) return -0.05;
+  for (const [x0, z0, x1, z1] of ALLEYS) {
+    away = Math.min(away, Math.max(x0 - x, x - x1, z0 - z, z - z1));
   }
-  return false;
+  const rise = Math.min(1, Math.max(0, (away - TERRAIN_STEP) / 8));
+  const y = (fbm3(x * 0.045, 7.3, z * 0.045, 3) - 0.5) * 1.1 * rise + 0.055;
+  // Every vertex of a quad under a low ground floor stays below its slab.
+  const underFloor = BUILDINGS.some(
+    (b): boolean =>
+      b.interiorFloors !== undefined &&
+      Math.abs(x - b.x) < b.w / 2 + TERRAIN_STEP &&
+      Math.abs(z - b.z) < b.d / 2 + TERRAIN_STEP
+  );
+  return underFloor ? Math.min(y, 0.12) : y;
 }
 
-/** True on the street, pavement, or an alley. */
-export function isOpen(x: number, z: number, margin = 0.3): boolean {
-  if (inBuilding(x, z, margin)) return false;
-  if (Math.abs(x) < STREET.kerb - 0.1 && z > STREET.zMin && z < STREET.zMax) return true;
-  for (const alley of ALLEYS) {
-    const [x0, z0, x1, z1] = alley.rect;
-    const xa = Math.min(x0, x1),
-      xb = Math.max(x0, x1);
-    const za = Math.min(z0, z1),
-      zb = Math.max(z0, z1);
-    if (x > xa + margin && x < xb - margin && z > za + margin && z < zb - margin) return true;
-  }
-  return false;
-}
-
-/** Terrain vertex height — must mirror the sand plane in buildGround():
- * flattened inside the street corridor, fbm-sculpted outside, shifted down
- * 0.03 so the road/pavement slabs sit above it. */
-const TERRAIN_STEP = 4; // 168 m plane / 42 segments
-const TERRAIN_HALF = 84;
-function terrainVertexY(x: number, z: number): number {
-  const inCorridor = Math.abs(x) < STREET.kerb + 1 && z > STREET.zMin && z < STREET.zMax;
-  const h = inCorridor ? 0 : (fbm3(x * 0.045, 7.3, z * 0.045, 3) - 0.5) * 1.1 + 0.02;
-  return h - 0.03;
-}
-
-/** Terrain surface height — replicates buildGround()'s sand mesh exactly:
+/** Terrain surface height on buildGround()'s mesh:
  * same vertex heights on the 4 m grid, same quad diagonal (top-left →
  * bottom-right in world XZ), triangle-interpolated. */
 function terrainY(x: number, z: number): number {
@@ -87,14 +65,8 @@ export function groundY(x: number, z: number): number {
       }
       return STREET.walkH;
     }
-    for (const alley of ALLEYS) {
-      const [x0, z0, x1, z1] = alley.rect;
-      // rects are not guaranteed min→max (east gravel yard is z0 > z1)
-      const xa = Math.min(x0, x1),
-        xb = Math.max(x0, x1);
-      const za = Math.min(z0, z1),
-        zb = Math.max(z0, z1);
-      if (x > xa && x < xb && z > za && z < zb) return 0.06; // alley overlay top
+    for (const [x0, z0, x1, z1] of ALLEYS) {
+      if (x > x0 && x < x1 && z > z0 && z < z1) return 0.06; // alley overlay top
     }
   }
   return terrainY(x, z);

@@ -43,5 +43,19 @@ def clutter(name, seed):
                         for make, (d, a) in zip(kinds, spots)])
 
 
+def rubble(name, seed):
+    """Broken stone and brick heaped over a 1 m radius, the big pieces in the middle."""
+    r = Random(seed)
+    kinds = [rock_a, brick_a, rock_b, rock_a, brick_b, rock_b, rock_b]
+    pieces = []
+    for i in range(30):
+        d, a = sqrt((i + .3) / 30), i * pi * (3 - sqrt(5)) + r.uniform(-.4, .4)
+        make = kinds[i % len(kinds)]
+        grow = 1 if make in (brick_a, brick_b) else r.uniform(1.2, 1.9) - d
+        pieces.append((make, d * cos(a), d * sin(a), r.uniform(0, tau), grow))
+    return patch(name, pieces)
+
+
 ALL = [lambda: gravel('gravel_a', 3), lambda: gravel('gravel_b', 8),
-       lambda: clutter('clutter_a', 1), lambda: clutter('clutter_b', 5)]
+       lambda: clutter('clutter_a', 1), lambda: clutter('clutter_b', 5),
+       lambda: rubble('rubble_a', 2), lambda: rubble('rubble_b', 9)]

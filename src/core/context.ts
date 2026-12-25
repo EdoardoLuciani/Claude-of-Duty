@@ -8,7 +8,7 @@ import type { FxSystem } from '../fx/index.ts';
 import type { GameSystem } from '../game/index.ts';
 import type { IntelSystem } from '../intel/index.ts';
 import type { MarketSystem } from '../market/index.ts';
-import type { MaterialSystemNode } from '../materials/index.ts';
+import type { MaterialSystem } from '../materials/index.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 import type { PlayerSystem } from '../player/index.ts';
 import type { RadioSystem } from '../radio/index.ts';
@@ -30,7 +30,7 @@ export interface EngineSystems {
   models: ModelSystem;
   render: RenderSystem;
   soldiers: SoldierSystem;
-  materials: MaterialSystemNode;
+  materials: MaterialSystem;
   sky: SkySystem;
   world: WorldSystem;
   physics: PhysicsSystem;

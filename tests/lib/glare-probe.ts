@@ -95,7 +95,7 @@ export async function measureLighting(): Promise<{
   const { renderer } = engine.ctx.get('render');
   const fabric = engine.ctx
     .get('materials')
-    .get('fabric', { three: { side: DoubleSide, physical: true } });
+    .get('canvas', { three: { side: DoubleSide, physical: true } });
   return {
     glare: await measureGlare(renderer),
     cloth: await measureCloth(renderer, fabric),

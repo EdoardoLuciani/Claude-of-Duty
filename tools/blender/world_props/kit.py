@@ -147,7 +147,7 @@ class Prop:
         self.add(low, (low.verts, low.faces, low.verts.copy(), False), mat, loc)
 
     def solid(self, verts, faces, mat=None, loc=(0, 0, 0), share=None, crease=35, detail=0,
-              rough=0, freq=6, groups=None):
+              rough=0, freq=6, groups=None, rot=(0, 0, 0)):
         """Arbitrary closed mesh, box-projected; the high twin is subdivided and roughened.
         `groups` numbers faces whose projections would otherwise overlap."""
         low = Mesh(np.array(verts, float), [list(f) for f in faces], [], [], crease)
@@ -155,7 +155,7 @@ class Prop:
         if groups:
             low.charts = [c + 10 * g for c, g in zip(low.charts, groups)]
         hv, hf = (subdivided(low, detail, rough, freq) if detail else (low.verts, low.faces))
-        self.add(low, (hv, hf, np.asarray(hv).copy(), bool(detail)), mat, loc, share=share)
+        self.add(low, (hv, hf, np.asarray(hv).copy(), bool(detail)), mat, loc, rot, share=share)
 
     # ---------------------------------------------------------- high-only detail
     def stud(self, loc, r=.006, h=.004, mat=None, normal=(0, 0, 1), sides=16, dome=True):
@@ -747,7 +747,7 @@ def convex(points):
     for p in points:
         bm.verts.new(p)
     result = bmesh.ops.convex_hull(bm, input=bm.verts)
-    bmesh.ops.delete(bm, geom=[v for v in result['geom_interior'] + result['geom_unused']
+    bmesh.ops.delete(bm, geom=[v for v in {*result['geom_interior'], *result['geom_unused']}
                                if isinstance(v, bmesh.types.BMVert)], context='VERTS')
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.verts.index_update()

@@ -1,60 +1,44 @@
 import * as THREE from 'three';
 
 import type { Rng } from '../../src/core/rng.ts';
+import { kitModule } from './blender-meshes.ts';
 import type { Assembler } from './builder.ts';
 import { STREET } from './level/layout.ts';
-import type { ClothOptions, MaskPainter, WallOpening, WallPanelOptions } from './util.ts';
-import {
-  chamferBox,
-  clothGeometry,
-  fbm3,
-  paintMasks,
-  plainBox,
-  polyPrism,
-  quad,
-  rockGeometry,
-  tubeY,
-  wallPanel,
-} from './util.ts';
+import type { ClothOptions, MaskPainter, WallOpening } from './util.ts';
+import { chamferBox, clothGeometry, fbm3, plainBox, quad, tubeY, wallPanel } from './util.ts';
 
 export interface GeometrySink {
   cache: Assembler['cache'];
   add(...args: Parameters<Assembler['add']>): void;
   addOnce(...args: Parameters<Assembler['addOnce']>): void;
 }
-export interface FacadeSpec extends WallPanelOptions {
+export interface FacadeSpec {
   w: number;
   h: number;
   t: number;
   key: string;
   openings?: WallOpening[];
+  rng?: Rng;
   warp?: number;
   paint?: MaskPainter;
 }
 export type WindowState = 'boarded' | 'open' | 'shuttered' | 'ajar' | 'curtain' | 'lit' | 'glazed';
 interface WindowOptions {
-  t?: number;
-  frameKey?: string;
-  depth?: number;
-  state?: WindowState;
-  broken?: boolean;
-  back?: boolean;
-  backSet?: number;
-  noGlass?: boolean;
-  sill?: boolean;
-  lintel?: boolean;
-  grille?: boolean;
-  shutters?: boolean;
-  shutterKey?: string;
-  curtain?: boolean;
-  curtainKey?: string;
+  t: number;
+  state: WindowState;
+  broken: boolean;
+  back: boolean;
+  /** Masonry round the opening. */
+  surround: 'window_stone' | 'window_band' | 'window_arch';
+  grille: boolean;
+  shutters: boolean;
+  shutterKey: string;
+  curtain: boolean;
 }
 interface DoorOptions {
-  t?: number;
-  frameKey?: string;
-  leaf?: boolean;
-  leafKey?: string;
-  open?: number;
+  t: number;
+  /** An outside door: a dressed stone doorcase and a leaf, rather than a bare casing. */
+  leaf?: { style: 'door_plank' | 'door_panel'; key: string; open: number };
 }
 interface ShopOptions {
   t?: number;
@@ -140,13 +124,17 @@ function LL(
 
 export const BOX = (A: GeometrySink): THREE.BufferGeometry =>
   A.cache('box:0.012', (): THREE.BufferGeometry => chamferBox(1, 1, 1, 0.012));
-export const BOX_FINE = (A: GeometrySink): THREE.BufferGeometry =>
+const BOX_FINE = (A: GeometrySink): THREE.BufferGeometry =>
   A.cache('box:0.004', (): THREE.BufferGeometry => chamferBox(1, 1, 1, 0.004));
 export const BOX_SOFT = (A: GeometrySink): THREE.BufferGeometry =>
   A.cache('box:0.03', (): THREE.BufferGeometry => chamferBox(1, 1, 1, 0.03));
 /** 12-tri box for thin members (see util.plainBox). */
 export const BOX_THIN = (A: GeometrySink): THREE.BufferGeometry =>
   A.cache('box:plain', (): THREE.BufferGeometry => plainBox());
+/** Depth of ground slabs and plinths below zero. The light bake samples walls at whole metres, so
+ * one that stopped at y = 0 would leave a black band along each wall foot. */
+export const BED = 0.3;
+
 /** Single unit quad for glass panes and painted markings. */
 export const PANE = (A: GeometrySink): THREE.BufferGeometry =>
   A.cache('pane', (): THREE.BufferGeometry => quad(1, 1));
@@ -157,6 +145,73 @@ export const PANE = (A: GeometrySink): THREE.BufferGeometry =>
  */
 const cm = (v: number): number => Math.round(v * 100) / 100;
 
+// ================================================================= modules ==
+/** Finishes for a module's slots (`frame`, `leaf`), or replacements for its own keys. */
+type Finishes = Partial<Record<string, string>>;
+
+/** Resize along one axis by moving everything past the middle outwards, so mouldings, corner
+ * stones and bars keep their section. */
+function refit(
+  position: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
+  axis: 0 | 1,
+  from: number,
+  to: number
+): void {
+  const core = from * 0.3;
+  const grow = (to - from) / 2;
+  for (let i = 0; i < position.count; i++) {
+    const v = position.getComponent(i, axis);
+    const next = Math.abs(v) <= core ? (v * (core + grow)) / core : v + Math.sign(v) * grow;
+    position.setComponent(i, axis, next);
+  }
+}
+
+/** Add a Blender-authored module, refitted to `w` x `h` when it was drawn for an opening. */
+export function addModule(
+  A: GeometrySink,
+  name: string,
+  matrix: THREE.Matrix4,
+  keys: Finishes = {},
+  [w, h]: [w?: number, h?: number] = []
+): void {
+  const { size, parts } = kitModule(name);
+  const width = cm(w ?? size?.[0] ?? 0);
+  const height = cm(h ?? size?.[1] ?? 0);
+  for (const [i, { key, solid, geo }] of parts.entries()) {
+    const fitted =
+      !size || (width === size[0] && height === size[1])
+        ? geo
+        : A.cache(`${name}:${i}:${width}:${height}`, (): THREE.BufferGeometry => {
+            const copy = geo.clone();
+            const position = copy.getAttribute('position');
+            refit(position, 0, size[0], width);
+            refit(position, 1, size[1], height);
+            // The clone carries any bounds already computed for the original size.
+            copy.boundingBox = copy.boundingSphere = null;
+            return copy;
+          });
+    const finish = keys[key] ?? key;
+    // A blown-out pane is only the dark behind it.
+    A.add(finish, fitted, matrix, { visualOnly: !solid || finish === 'window_void' });
+  }
+}
+
+/** Repeat a one-metre module along panel x between `x0` and `x1`. */
+export function addRun(
+  A: GeometrySink,
+  name: string,
+  pm: THREE.Matrix4,
+  x0: number,
+  x1: number,
+  y: number
+): void {
+  const unit = kitModule(name).size![0];
+  const n = Math.max(1, Math.round((x1 - x0) / unit));
+  const step = (x1 - x0) / n;
+  for (let i = 0; i < n; i++)
+    addModule(A, name, LL(pm, x0 + (i + 0.5) * step, y, 0, 0, step / unit, 1, 1));
+}
+
 // ============================================================== facade wall ==
 /**
  * A facade panel with real openings. Returns the list of openings so the
@@ -166,14 +221,7 @@ const cm = (v: number): number => Math.round(v * 100) / 100;
  */
 export function facadeWall(A: GeometrySink, pm: THREE.Matrix4, spec: FacadeSpec): WallOpening[] {
   const { w, h, t, key, openings = [], rng } = spec;
-  const geo = wallPanel(w, h, t, openings, {
-    bevel: spec.bevel ?? 0.022,
-    rng,
-    top: spec.top ?? 'flat',
-    raggedAmp: spec.raggedAmp ?? 0.5,
-    jag: spec.jag ?? 0,
-    curveSegments: 7,
-  });
+  const geo = wallPanel(w, h, t, openings, rng);
   // Nothing perfectly flat: bow the face by a few millimetres.
   const warpAmp = spec.warp ?? 0.018;
   if (warpAmp > 0) {
@@ -230,9 +278,8 @@ export function windowState(
 }
 
 /**
- * Window unit: recessed frame, mullions, glass (or blown out), stone sill,
- * lintel, optional shutters / grille / curtain — and, crucially, a DARK
- * INTERIOR BACKING PLANE set back behind the glass.
+ * Window unit: masonry surround, casement (glazed, open or blown out), optional shutters /
+ * grille / curtain — and, crucially, a DARK INTERIOR BACKING PLANE set back behind the glass.
  *
  * That backing is what separates a window from a rectangle of paint. The glass
  * sits at `depth` inside the reveal as a low-roughness specular sheet that picks
@@ -246,19 +293,14 @@ export function windowUnit<T extends WallOpening>(
   pm: THREE.Matrix4,
   o: T,
   rng: Rng,
-  opts: WindowOptions = {}
+  opts: WindowOptions
 ): T {
-  const t = opts.t ?? 0.34;
-  const frameKey = opts.frameKey ?? 'wood_dark';
-  const depth = opts.depth ?? t * 0.62; // how far in from the outer face
+  const { state, broken, back } = opts;
+  const depth = opts.t * 0.62; // how far in from the outer face
   const w = o.w;
   const h = o.h;
   const x = o.x;
   const y = o.y;
-  const fw = 0.055; // frame member thickness
-  const fd = 0.075;
-  const state = opts.state ?? (opts.broken ? 'open' : 'glazed');
-  const broken = opts.broken ?? state === 'open';
   const boarded = state === 'boarded';
   const open = state === 'open' || state === 'ajar';
   const lit = state === 'lit';
@@ -268,8 +310,8 @@ export function windowUnit<T extends WallOpening>(
   // Set back from the glass so the reveal shadows onto it and the two planes
   // parallax against each other. `back:false` is for enterable buildings, which
   // have a real furnished room behind the wall already.
-  if (opts.back !== false) {
-    const bd = depth + (open ? 0.26 : (opts.backSet ?? 0.19));
+  if (back) {
+    const bd = depth + (open ? 0.26 : 0.19);
     // Slightly oversized so the reveal never shows daylight round the edge.
     A.add(
       lit ? 'window_glow' : 'window_void',
@@ -291,40 +333,25 @@ export function windowUnit<T extends WallOpening>(
     }
   }
 
-  // frame: four members inside the reveal. These are 5 cm members repeated
-  // several hundred times across the level, so they use the 12-tri box.
-  A.add(frameKey, box, LL(pm, x, y + h / 2 - fw / 2, depth, 0, w - 0.02, fw, fd), null);
-  A.add(frameKey, box, LL(pm, x, y - h / 2 + fw / 2, depth, 0, w - 0.02, fw, fd), null);
-  A.add(frameKey, box, LL(pm, x - w / 2 + fw / 2, y, depth, 0, fw, h - 0.02, fd), null);
-  A.add(frameKey, box, LL(pm, x + w / 2 - fw / 2, y, depth, 0, fw, h - 0.02, fd), null);
-  // mullion + transom, or swung-in casement leaves
-  let openL = false;
-  let openR = false;
-  if (!open) {
-    A.add(frameKey, box, LL(pm, x, y, depth, 0, 0.045, h - 0.1, fd * 0.85), null);
-    A.add(frameKey, box, LL(pm, x, y + h * 0.16, depth, 0, w - 0.1, 0.04, fd * 0.85), null);
-  } else {
-    // An open casement: the sash swung inward off its hinge, catching light on
-    // its edge against the dark room behind it. A walkable room (`back:false`)
-    // gets no swung leaves: they are collision at head height across its routes.
-    openL = true;
-    openR = state === 'open' || rng.float() < 0.4;
-    const sw = cm(w / 2 - 0.03);
-    const sh = cm(h);
-    const leaf = (hx: number, yaw: number): void =>
-      A.add(
-        frameKey,
-        A.cache(`sash:${sw}:${sh}`, (): THREE.BufferGeometry => sashLeaf(sw, sh - 0.06)),
-        LL(pm, hx, y, depth + 0.02, yaw, 1, 1, 1),
-        { masks: [0.8, 0.45, 0.2] }
-      );
-    const leaves = opts.back !== false;
-    if (leaves) leaf(x - w / 2 + 0.04, rng.range(-1.35, -0.75));
-    if (!openR) {
-      A.add(frameKey, box, LL(pm, x, y, depth, 0, 0.045, h - 0.1, fd * 0.85), null);
-    } else if (leaves) {
-      leaf(x + w / 2 - 0.04, rng.range(0.75, 1.35));
+  // Boards replace the joinery; an open casement keeps its frame and swings its sashes in.
+  const frame = LL(pm, x, y, depth).clone();
+  const finish = { frame: 'wood_dark', window_glass: broken ? 'window_void' : 'window_glass' };
+  if (open) {
+    addModule(A, 'casement_frame', frame, finish, [w, h]);
+    // A walkable room (`back:false`) gets no swung leaves: they are collision at head height
+    // across its routes.
+    if (back) {
+      const sw = cm(w / 2 - 0.06);
+      const swing = (side: 1 | -1, angle: number): void => {
+        const yaw = side < 0 ? -angle : Math.PI + angle;
+        const hinge = LL(pm, x + side * (w / 2 - 0.05), y, depth + 0.02, yaw).clone();
+        addModule(A, 'sash', LL(hinge, sw / 2, 0, 0), finish, [sw, h - 0.12]);
+      };
+      swing(-1, rng.range(0.75, 1.35));
+      if (state === 'open' || rng.float() < 0.4) swing(1, rng.range(0.75, 1.35));
     }
+  } else if (!boarded) {
+    addModule(A, 'casement', frame, finish, [w, h]);
   }
 
   // ---- plywood board nailed over the opening ------------------------------
@@ -358,127 +385,19 @@ export function windowUnit<T extends WallOpening>(
     }
   }
 
-  // glass: four panes, some missing
-  if (!opts.noGlass && !boarded) {
-    const panes = [
-      [x - w / 4, y + h * 0.33, w / 2 - 0.09, h * 0.3],
-      [x + w / 4, y + h * 0.33, w / 2 - 0.09, h * 0.3],
-      [x - w / 4, y - h * 0.17, w / 2 - 0.09, h * 0.6],
-      [x + w / 4, y - h * 0.17, w / 2 - 0.09, h * 0.6],
-    ];
-    for (let i = 0; i < panes.length; i++) {
-      const [px, py, pw, ph] = panes[i];
-      // A swung-open leaf takes its glazing with it; the closed half keeps its.
-      if (px < x ? openL : openR) continue;
-      if (broken && rng.float() < 0.55) continue;
-      A.add('window_glass', PANE(A), LL(pm, px, py, depth, 0, pw, ph, 1), {
-        masks: [0.1, 0.3, 0],
-      });
-    }
-    if (broken) {
-      // a couple of shards still in the frame
-      for (let i = 0; i < 3; i++) {
-        const sw = rng.range(0.08, 0.26);
-        A.add(
-          'glass',
-          box,
-          LL(
-            pm,
-            x + rng.range(-w / 2 + 0.1, w / 2 - 0.1),
-            y + h / 2 - sw * rng.range(0.4, 0.9),
-            depth,
-            0,
-            sw,
-            sw * rng.range(0.6, 1.4),
-            0.01,
-            0,
-            rng.range(-0.5, 0.5)
-          ),
-          { visualOnly: true }
-        );
-      }
-    }
-  }
+  addModule(A, opts.surround, LL(pm, x, y, 0), {}, [w, h]);
+  if (opts.grille) addModule(A, 'grille', LL(pm, x, y, 0), {}, [w, h]);
 
-  // stone sill, protruding and dripping dirt
-  if (opts.sill !== false) {
-    A.add(
-      'concrete',
-      BOX_SOFT(A),
-      LL(pm, x, y - h / 2 - 0.045, -0.045, 0, w + 0.26, 0.09, t * 0.55),
-      { masks: [0.5, 0.35, 0.2] }
-    );
-  }
-  // lintel
-  if (opts.lintel !== false) {
-    A.add('concrete', BOX(A), LL(pm, x, y + h / 2 + 0.055, 0.02, 0, w + 0.18, 0.11, t * 0.42), {
-      masks: [0.35, 0.5, 0.3],
-    });
-  }
-
-  // metal grille on some ground-floor windows
-  if (opts.grille) {
-    const bar = BOX_THIN(A);
-    const n = Math.max(3, Math.round(w / 0.16));
-    for (let i = 0; i < n; i++) {
-      const gx = x - w / 2 + 0.08 + (i / (n - 1)) * (w - 0.16);
-      A.add('metal_rust', bar, LL(pm, gx, y, 0.055, 0, 0.022, h - 0.06, 0.022), {
-        masks: [0.8, 0.5, 0],
-      });
-    }
-    for (let i = 0; i < 2; i++) {
-      A.add(
-        'metal_rust',
-        bar,
-        LL(pm, x, y - h / 4 + (i * h) / 2, 0.055, 0, w - 0.05, 0.022, 0.022),
-        { masks: [0.8, 0.5, 0] }
-      );
-    }
-  }
-
-  // shutters — one closed, one hanging open at an angle
+  // shutters: shut for the afternoon, or folded back at whatever angle the wind left them
   if (opts.shutters) {
-    const key = opts.shutterKey ?? 'metal_blue';
+    const keys = { leaf: opts.shutterKey };
     const sw = cm(w / 2 - 0.01);
-    const sh = cm(h);
-    const louvre = A.cache(`shutter:${sw}:${sh}`, (): THREE.BufferGeometry =>
-      shutterLeaf(sw, sh - 0.03)
-    );
-    // `state:'shuttered'` means shut for the afternoon — both leaves flat on the
-    // reveal, which is a completely different silhouette from a half-open pair.
-    const shut = state === 'shuttered';
-    const swungL = shut ? false : rng.float() < 0.45;
-    const swungR = shut ? false : rng.float() < 0.45;
-    A.add(
-      key,
-      louvre,
-      LL(
-        pm,
-        x - w / 2 + (swungL ? 0.02 : sw / 2),
-        y,
-        -0.03,
-        swungL ? rng.range(0.9, 1.5) : 0,
-        1,
-        1,
-        1
-      ),
-      { masks: [0.9, 0.4, 0] }
-    );
-    A.add(
-      key,
-      louvre,
-      LL(
-        pm,
-        x + w / 2 - (swungR ? 0.02 : sw / 2),
-        y,
-        -0.03,
-        swungR ? -rng.range(0.9, 1.5) : 0,
-        1,
-        1,
-        1
-      ),
-      { masks: [0.9, 0.4, 0] }
-    );
+    for (const side of [-1, 1]) {
+      const shut = state === 'shuttered' || rng.float() < 0.35;
+      const angle = shut ? 0 : rng.range(2.2, 3.0);
+      const hinge = LL(pm, x + (side * w) / 2, y, -0.075, side * angle).clone();
+      addModule(A, 'shutter', LL(hinge, (-side * sw) / 2, 0, 0), keys, [sw, h - 0.03]);
+    }
   }
 
   // Curtains on playable windows must also occlude AI sight.
@@ -492,79 +411,12 @@ export function windowUnit<T extends WallOpening>(
       fray: 0.012,
       rng,
     });
-    A.addOnce(
-      opts.curtainKey ?? 'fabric_cream',
-      c,
-      LL(pm, x + w * 0.03, y, depth + 0.09, 0, 1, 1, 1),
-      { masks: [0.1, 0.35, 0.1], visualOnly: opts.back !== false }
-    );
+    A.addOnce('fabric_cream', c, LL(pm, x + w * 0.03, y, depth + 0.09, 0, 1, 1, 1), {
+      masks: [0.1, 0.35, 0.1],
+      visualOnly: back,
+    });
   }
   return o;
-}
-
-/**
- * A glazed casement leaf, hinged at its LEFT edge (origin on the hinge) so it can
- * be swung by a single Y rotation. Stiles, rails, a centre bar and a thin glazed
- * infill — enough that an open window shows a rectangle of frame catching the sun
- * against the dark room instead of just an empty hole.
- */
-function sashLeaf(w: number, h: number): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const push = (sx: number, sy: number, sz: number, x: number, y: number, z: number): void => {
-    const g = plainBox();
-    g.scale(sx, sy, sz);
-    g.translate(x, y, z);
-    parts.push(g);
-  };
-  push(0.05, h, 0.032, 0.025, 0, 0);
-  push(0.05, h, 0.032, w - 0.025, 0, 0);
-  push(w, 0.05, 0.032, w / 2, h / 2 - 0.025, 0);
-  push(w, 0.05, 0.032, w / 2, -h / 2 + 0.025, 0);
-  push(w - 0.08, 0.038, 0.026, w / 2, h * 0.14, 0);
-  // the pane, inset into the rebate — a thin sheet, not a solid slab
-  push(w - 0.09, h - 0.09, 0.008, w / 2, 0, -0.006);
-  const merged = mergeSimple(parts);
-  for (const g of parts) g.dispose();
-  return merged;
-}
-
-/** A louvred shutter leaf: stiles, rails and slats. Origin at leaf centre. */
-function shutterLeaf(w: number, h: number): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const push = (
-    sx: number,
-    sy: number,
-    sz: number,
-    x: number,
-    y: number,
-    z: number,
-    rx = 0
-  ): void => {
-    const g = plainBox();
-    g.scale(sx, sy, sz);
-    const m = new THREE.Matrix4();
-    _e.set(rx, 0, 0);
-    _q.setFromEuler(_e);
-    _p.set(x, y, z);
-    _s.set(1, 1, 1);
-    m.compose(_p, _q, _s);
-    g.applyMatrix4(m);
-    parts.push(g);
-  };
-  push(0.05, h, 0.035, -w / 2 + 0.025, 0, 0);
-  push(0.05, h, 0.035, w / 2 - 0.025, 0, 0);
-  push(w, 0.05, 0.035, 0, h / 2 - 0.025, 0);
-  push(w, 0.05, 0.035, 0, -h / 2 + 0.025, 0);
-  push(w, 0.05, 0.035, 0, 0, 0);
-  const slats = Math.max(4, Math.floor((h - 0.16) / 0.115));
-  for (let i = 0; i < slats; i++) {
-    const y = -h / 2 + 0.09 + (i / (slats - 1)) * (h - 0.18);
-    if (Math.abs(y) < 0.04) continue;
-    push(w - 0.08, 0.06, 0.014, 0, y, 0.006, -0.5);
-  }
-  const merged = mergeSimple(parts);
-  for (const g of parts) g.dispose();
-  return merged;
 }
 
 /** Minimal geometry merge for kit sub-parts (all chamferBox, same attributes). */
@@ -617,67 +469,33 @@ export function doorUnit<T extends WallOpening>(
   A: GeometrySink,
   pm: THREE.Matrix4,
   o: T,
-  opts: DoorOptions = {}
+  opts: DoorOptions
 ): T {
-  const t = opts.t ?? 0.34;
-  const w = o.w;
-  const h = o.h;
-  const x = o.x;
-  const y = o.y;
+  const { x, y, w, h } = o;
+  const { t } = opts;
   const box = BOX(A);
-  const frameKey = opts.frameKey ?? 'wood_dark';
-  // jamb + head casing standing slightly proud of the wall
-  A.add(frameKey, box, LL(pm, x - w / 2 - 0.03, y, 0.0, 0, 0.09, h + 0.1, t * 0.9), {
-    masks: [0.6, 0.4, 0.2],
-  });
-  A.add(frameKey, box, LL(pm, x + w / 2 + 0.03, y, 0.0, 0, 0.09, h + 0.1, t * 0.9), {
-    masks: [0.6, 0.4, 0.2],
-  });
-  A.add(frameKey, box, LL(pm, x, y + h / 2 + 0.06, 0.0, 0, w + 0.2, 0.11, t * 0.9), {
-    masks: [0.6, 0.45, 0.25],
-  });
-  // threshold
-  A.add('concrete', BOX_SOFT(A), LL(pm, x, y - h / 2 + 0.03, t * 0.5 - 0.02, 0, w + 0.1, 0.06, t), {
-    masks: [0.7, 0.5, 0.3],
-  });
-  if (opts.leaf !== false) {
-    const key = opts.leafKey ?? 'metal_green';
-    const ang = opts.open ?? 0;
-    const leafW = cm(w - 0.06);
-    const leafH = cm(h);
-    const leaf = A.cache(`doorleaf:${leafW}:${leafH}`, (): THREE.BufferGeometry =>
-      doorLeaf(leafW, leafH - 0.06)
+  // Outside, stone dresses the opening and the casing stands back in the reveal.
+  const deep = opts.leaf ? 0.12 : t + 0.04;
+  const casing = { masks: [0.5, 0.3, 0.15] as [number, number, number] };
+  A.add('wood_dark', box, LL(pm, x - w / 2 - 0.03, y, t * 0.5, 0, 0.09, h + 0.1, deep), casing);
+  A.add('wood_dark', box, LL(pm, x + w / 2 + 0.03, y, t * 0.5, 0, 0.09, h + 0.1, deep), casing);
+  A.add('wood_dark', box, LL(pm, x, y + h / 2 + 0.06, t * 0.5, 0, w + 0.15, 0.11, deep), casing);
+  if (opts.leaf) addModule(A, 'door_stone', LL(pm, x, y, 0), {}, [w, h]);
+  else
+    A.add(
+      'limestone',
+      BOX_SOFT(A),
+      LL(pm, x, y - h / 2 + 0.03, t * 0.5 - 0.02, 0, w + 0.1, 0.06, t),
+      { masks: [0.5, 0.4, 0.2] }
     );
+  if (opts.leaf) {
+    const { style, key, open } = opts.leaf;
+    const leafW = cm(w - 0.06);
     // hinge at the left jamb: rotate about the hinge, not the centre
-    const hx = x - leafW / 2;
-    const cs = Math.cos(ang);
-    const sn = Math.sin(ang);
-    A.add(key, leaf, LL(pm, hx + (leafW / 2) * cs, y, t * 0.45 + (leafW / 2) * sn, -ang, 1, 1, 1), {
-      masks: [0.95, 0.5, 0.1],
-    });
+    const hinge = LL(pm, x - leafW / 2, y, t * 0.45, -open).clone();
+    addModule(A, style, LL(hinge, leafW / 2, 0, 0), { leaf: key }, [leafW, cm(h) - 0.06]);
   }
   return o;
-}
-
-function doorLeaf(w: number, h: number): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const add = (sx: number, sy: number, sz: number, x: number, y: number, z: number): void => {
-    const g = chamferBox(sx, sy, sz, 0.006);
-    g.translate(x, y, z);
-    parts.push(g);
-  };
-  add(w, h, 0.05, 0, 0, 0);
-  // recessed panels framed by rails
-  add(w, 0.1, 0.062, 0, h / 2 - 0.07, 0);
-  add(w, 0.1, 0.062, 0, -h / 2 + 0.07, 0);
-  add(w, 0.12, 0.062, 0, h * 0.06, 0);
-  add(0.09, h, 0.062, -w / 2 + 0.05, 0, 0);
-  add(0.09, h, 0.062, w / 2 - 0.05, 0, 0);
-  // handle
-  add(0.035, 0.13, 0.035, w / 2 - 0.16, -0.02, 0.05);
-  const g = mergeSimple(parts);
-  for (const p of parts) p.dispose();
-  return g;
 }
 
 // =============================================================== shopfront ==
@@ -692,22 +510,19 @@ export function shopfront<T extends WallOpening>(
   const t = opts.t ?? 0.34;
   const { x, y, w, h } = o;
   const box = BOX(A);
-  // lintel beam over the opening
-  A.add('concrete', box, LL(pm, x, y + h / 2 + 0.11, t * 0.5, 0, w + 0.5, 0.22, t), {
-    masks: [0.4, 0.55, 0.35],
-  });
-  // shutter housing
-  A.add('metal_dark', box, LL(pm, x, y + h / 2 - 0.09, 0.06, 0, w + 0.12, 0.18, 0.16), {
-    masks: [0.85, 0.5, 0.1],
-  });
+  const paint = { leaf: rng.pick(['joinery_teal', 'joinery_green', 'joinery_blue', 'wood_dark']) };
+  addModule(A, 'shop', LL(pm, x, y, 0), paint, [w, h]);
   const drop = opts.drop ?? rng.range(0.15, 0.85);
   if (drop > 0.02) {
-    const sh = h * drop;
-    const rw = cm(w);
-    const shutter = A.cache(`roller:${rw}`, (): THREE.BufferGeometry => rollerShutter(rw, 1));
-    A.add('corrugated', shutter, LL(pm, x, y + h / 2 - 0.18 - sh / 2, 0.05, 0, 1, sh, 1), {
-      masks: [0.85, 0.6, 0.15],
-    });
+    const head = y + h / 2 - 0.16;
+    const fall = h * drop;
+    const rows = Math.max(1, Math.round(fall / 0.4));
+    const steel = { leaf: rng.pick(['metal_blue', 'metal_green', 'metal_rust']) };
+    for (let i = 0; i < rows; i++) {
+      const at = LL(pm, x, head - ((i + 0.5) * fall) / rows, 0.06, 0, 1, fall / rows / 0.4, 1);
+      addModule(A, 'roller', at, steel, [w - 0.06, 0.4]);
+    }
+    addModule(A, 'roller_foot', LL(pm, x, head - fall, 0.06), {}, [w - 0.06, 0.1]);
   }
   // stall counter in the opening
   if (opts.counter !== false) {
@@ -725,23 +540,6 @@ export function shopfront<T extends WallOpening>(
   return o;
 }
 
-/** Corrugated roller shutter, 1 m tall, scaled by the caller. */
-function rollerShutter(w: number, h: number): THREE.BufferGeometry {
-  const g = new THREE.PlaneGeometry(w, h, 2, 14);
-  const pa = g.getAttribute('position');
-  for (let i = 0; i < pa.count; i++) {
-    const y = pa.getY(i);
-    pa.setZ(i, Math.sin(y * 90) * 0.008);
-  }
-  g.computeVertexNormals();
-  const g2 = g.clone();
-  g2.rotateY(Math.PI);
-  const out = mergeSimple([g, g2]);
-  g.dispose();
-  g2.dispose();
-  return out;
-}
-
 // ================================================================= balcony ==
 export function balcony(
   A: GeometrySink,
@@ -751,69 +549,29 @@ export function balcony(
   w: number,
   { depth: d, key, railing }: { depth: number; key: string; railing: 'concrete' | 'metal' }
 ): void {
-  const box = BOX(A);
-  // slab, slightly sagging feel via thickness taper
-  A.add(key, BOX_SOFT(A), LL(pm, x, y + 0.06, -d / 2, 0, w, 0.13, d), {
-    masks: [0.45, 0.55, 0.3],
-  });
-  // brackets underneath
-  for (let i = -1; i <= 1; i += 2) {
-    A.add(key, box, LL(pm, x + i * (w / 2 - 0.16), y - 0.14, -d * 0.42, 0, 0.11, 0.3, d * 0.75), {
-      masks: [0.4, 0.6, 0.4],
+  addModule(A, 'balcony', LL(pm, x, y, 0, 0, 1, 1, d / 1.2), {}, [w, 1.2]);
+  // Panel frames of the three open sides, each running left to right as seen from outside.
+  const sides: [frame: THREE.Matrix4, length: number][] = [
+    [LL(pm, x, y, -d + 0.06).clone(), w - 0.08],
+    [LL(pm, x - w / 2 + 0.04, y, -d / 2 + 0.03, Math.PI / 2).clone(), d - 0.06],
+    [LL(pm, x + w / 2 - 0.04, y, -d / 2 + 0.03, -Math.PI / 2).clone(), d - 0.06],
+  ];
+  for (const [frame, length] of sides) {
+    if (railing === 'metal') {
+      addRun(A, 'railing', frame, -length / 2, length / 2, 0);
+      continue;
+    }
+    A.add(key, BOX(A), LL(frame, 0, 0.38, 0.05, 0, length, 0.76, 0.1), {
+      masks: [0.1, 0.3, 0.15],
+    });
+    addRun(A, 'balustrade', frame, -length / 2, length / 2, 0);
+    A.add('limestone', BOX_SOFT(A), LL(frame, 0, 0.82, 0.04, 0, length + 0.1, 0.1, 0.22), {
+      masks: [0.5, 0.2, 0.1],
     });
   }
-  // railing
-  if (railing === 'concrete') {
-    A.add(key, box, LL(pm, x, y + 0.55, -d + 0.06, 0, w, 0.85, 0.12), { masks: [0.5, 0.5, 0.2] });
-    A.add(key, box, LL(pm, x - w / 2 + 0.06, y + 0.55, -d / 2, 0, 0.12, 0.85, d), {
-      masks: [0.5, 0.5, 0.2],
-    });
-    A.add(key, box, LL(pm, x + w / 2 - 0.06, y + 0.55, -d / 2, 0, 0.12, 0.85, d), {
-      masks: [0.5, 0.5, 0.2],
-    });
-  } else {
-    const bar = BOX_THIN(A);
-    const rk = 'metal_rust';
-    // top and mid rails
-    A.add(rk, bar, LL(pm, x, y + 1.0, -d + 0.04, 0, w, 0.05, 0.05), { masks: [0.9, 0.45, 0] });
-    A.add(rk, bar, LL(pm, x, y + 0.52, -d + 0.04, 0, w, 0.035, 0.035), { masks: [0.9, 0.45, 0] });
-    A.add(rk, bar, LL(pm, x - w / 2, y + 1.0, -d / 2 + 0.02, 0, 0.05, 0.05, d), {
-      masks: [0.9, 0.45, 0],
-    });
-    A.add(rk, bar, LL(pm, x + w / 2, y + 1.0, -d / 2 + 0.02, 0, 0.05, 0.05, d), {
-      masks: [0.9, 0.45, 0],
-    });
-    const n = Math.max(4, Math.round(w / 0.17));
-    for (let i = 0; i <= n; i++) {
-      const bx = x - w / 2 + (i / n) * w;
-      A.add(rk, bar, LL(pm, bx, y + 0.53, -d + 0.04, 0, 0.024, 1.0, 0.024), {
-        masks: [0.9, 0.5, 0],
-      });
-    }
-    // corner posts
-    for (const sx of [-1, 1]) {
-      A.add(rk, bar, LL(pm, x + sx * (w / 2), y + 0.53, -d + 0.04, 0, 0.05, 1.05, 0.05), {
-        masks: [0.9, 0.5, 0],
-      });
-      for (let i = 0; i <= 3; i++) {
-        A.add(
-          rk,
-          bar,
-          LL(
-            pm,
-            x + sx * (w / 2),
-            y + 0.53,
-            -d + 0.04 + (i / 3) * (d - 0.08),
-            0,
-            0.024,
-            1.0,
-            0.024
-          ),
-          { masks: [0.9, 0.5, 0] }
-        );
-      }
-    }
-  }
+  if (railing === 'metal')
+    for (const side of [-1, 1])
+      addModule(A, 'newel', LL(pm, x + side * (w / 2 - 0.04), y, -d + 0.06));
 }
 
 // ================================================================= parapet ==
@@ -827,7 +585,7 @@ export function parapet(
   d: number,
   y: number,
   rng: Rng,
-  opts: { h?: number; t?: number; gaps?: ParapetGap[]; copingKey?: string } = {}
+  opts: { h?: number; t?: number; gaps?: ParapetGap[] } = {}
 ): number {
   const h = opts.h ?? 0.72;
   const t = opts.t ?? 0.24;
@@ -847,15 +605,13 @@ export function parapet(
     for (const [sx, sz, sw, sd] of segs) {
       if (sw < 0.08 || sd < 0.08) continue;
       pmI.identity();
-      A.add(key, box, LL(pmI, sx, y + (h + jitter) / 2, sz, 0, sw, h + jitter, sd), {
-        masks: [0.5, 0.4, 0.15],
+      // Lap over the wall below, whose top sits under the roof slab.
+      A.add(key, box, LL(pmI, sx, y + (h + jitter) / 2 - 0.03, sz, 0, sw, h + jitter + 0.06, sd), {
+        masks: [0.1, 0.25, 0.1],
       });
-      A.add(
-        opts.copingKey ?? 'concrete',
-        BOX_SOFT(A),
-        LL(pmI, sx, y + h + jitter + 0.045, sz, 0, sw + 0.09, 0.09, sd + 0.09),
-        { masks: [0.75, 0.3, 0.1] }
-      );
+      const half = Math.max(sw, sd) / 2 + 0.045;
+      const line = LL(pmI, sx, y + h + jitter, sz, s.axis === 'x' ? 0 : Math.PI / 2).clone();
+      addRun(A, 'coping', line, -half, half, 0);
     }
   }
   return y + h;
@@ -1072,15 +828,15 @@ export function awning(
   const d = opts.depth ?? 1.5;
   const key = opts.key ?? 'fabric_red';
   const slope = opts.slope ?? 0.32;
-  // the cloth is authored in XY; tip it to the awning slope
   const keys = opts.keys ?? [key, opts.key2 ?? 'fabric_cream'];
   const slack = rng ? rng.range(0.85, 1.45) : 1;
   stripedCloth(
     A,
     keys,
-    LL(pm, x, y - slope * 0.5, -d / 2, 0, 1, 1, 1, -Math.PI / 2 + slope),
+    // the cloth is authored in XY; lay it along the frame, falling away from the wall
+    LL(pm, x, y - slope * 0.5 + 0.02, -d / 2, 0, 1, 1, 1, -Math.PI / 2 - Math.atan2(slope, d)),
     w,
-    d,
+    Math.hypot(slope, d),
     {
       segY: 6,
       sag: 0.11 * slack,
@@ -1227,68 +983,26 @@ export function drainpipe(
   }
 }
 
-// ================================================================== damage ==
-/** A crumbled corner / spalled patch: exposes the substrate under the render. */
-export function spallPatch(rng: Rng, w: number, h: number, depth = 0.03): THREE.ExtrudeGeometry {
-  // Each patch samples its own slice of the noise, or every outline is the same.
-  const slice = rng.range(0, 1000);
-  const g = polyPrism(
-    ((): number[][] => {
-      const pts = [];
-      const n = 11;
-      for (let i = 0; i < n; i++) {
-        const t = (i / n) * Math.PI * 2;
-        const rr =
-          0.5 * (1 + (fbm3(Math.cos(t) * 2 + 9, Math.sin(t) * 2 + 3, slice, 2) - 0.5) * 0.9);
-        pts.push([Math.cos(t) * rr * w, Math.sin(t) * rr * h]);
-      }
-      return pts;
-    })(),
-    depth
-  );
-  g.rotateX(Math.PI / 2);
-  paintMasks(g, ({ nz, out }): void => {
-    out[0] = 0.3;
-    out[1] = 0.55 + 0.3 * (1 - Math.abs(nz));
-    out[2] = 0.5 * (1 - Math.abs(nz)) + 0.2;
-  });
-  g.userData.visualOnly = true; // surface finish, never a ledge
-  return g;
-}
-
-/** Rubble mound: a low pile of masonry chunks and dust. */
+// ================================================================== rubble ==
+/** Loose rubble scattered over a disc; visual only, so it never catches a foot. */
 export function rubbleMound(
-  A: GeometrySink,
+  A: Assembler,
   rng: Rng,
   x: number,
   y: number,
   z: number,
-  radius: number,
-  count: number,
-  opts: { key?: string } = {}
+  radius: number
 ): void {
-  const key = opts.key ?? 'concrete';
-  for (let i = 0; i < count; i++) {
-    const a = rng.float() * Math.PI * 2;
-    const rr = Math.sqrt(rng.float()) * radius;
-    const s = rng.range(0.09, 0.3) * (1 - rr / radius / 1.6);
-    const g = rockGeometry(rng, s, 0, 0.75);
-    A.addOnce(
-      key,
-      g,
-      LL(
-        IDENT,
-        x + Math.cos(a) * rr,
-        y + s * 0.3,
-        z + Math.sin(a) * rr,
-        rng.float() * 6.28,
-        1,
-        1,
-        1,
-        rng.range(-0.4, 0.4),
-        rng.range(-0.4, 0.4)
-      ),
-      { masks: [0.3, 0.75, 0.45], visualOnly: true }
+  const n = Math.ceil(radius * 1.2);
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.4 + rng.float();
+    const d = Math.max(0, radius - 1) * Math.sqrt((i + 0.5) / n);
+    A.put(
+      rng.pick(['rubble_a', 'rubble_b']),
+      x + Math.cos(a) * d,
+      y,
+      z + Math.sin(a) * d,
+      rng.range(0, Math.PI * 2)
     );
   }
 }
@@ -1307,12 +1021,6 @@ export function worldOf(
   _wp[1] = _p.y;
   _wp[2] = _p.z;
   return _wp;
-}
-
-/** Extract the Y rotation baked into a panel matrix. */
-export function ryOf(pm: THREE.Matrix4): number {
-  const e = pm.elements;
-  return Math.atan2(e[8], e[10]);
 }
 
 export { LL };

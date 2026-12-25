@@ -28,7 +28,7 @@ import { SkySystem } from './sky/index.ts';
 import { UiSystem } from './ui/index.ts';
 import { failureReport, StartMenu } from './ui/start.ts';
 import { prefetchWeaponAssets, WeaponSystem } from './weapons/index.ts';
-import { WorldSystem } from './world/index.ts';
+import { prefetchWorldTextures, WorldSystem } from './world/index.ts';
 
 declare global {
   interface Window {
@@ -145,6 +145,7 @@ async function bootSession(map: PlayableMap): Promise<void> {
   };
   const init = engine.init();
   // These init after the world; download their assets meanwhile, behind the world files.
+  prefetchWorldTextures();
   if (survivalSystems) prefetchSoldiers();
   prefetchWeaponAssets();
   if (survivalSystems) prefetchIntelCase();

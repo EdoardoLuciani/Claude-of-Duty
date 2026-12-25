@@ -359,7 +359,8 @@ export class PhysicsSystem {
     surfaceType?: SurfaceName | number,
     opts: StaticOptions = {}
   ): number {
-    const mask = opts.mask ?? opts.layer ?? LAYER.STATIC;
+    const glass = surfaceType !== undefined && surfaceIndex(surfaceType) === SURFACE.glass;
+    const mask = opts.mask ?? opts.layer ?? (glass ? LAYER.GLASS : LAYER.STATIC);
     const id = this.staticWorld.addMesh(mesh, surfaceType, mask, opts);
     if (id >= 0) this._explicitStatics++;
     return id;

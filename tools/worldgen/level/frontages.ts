@@ -1,6 +1,6 @@
 import type { WindowState } from '../kit.ts';
 
-type WindowDetail = 'broken' | 'grille' | 'shutters';
+type WindowDetail = 'broken' | 'grille' | 'shutters' | 'oriel';
 type FrontageBay =
   | 'blank'
   | 'door'
@@ -19,15 +19,20 @@ type FrontageBay =
  * An omitted awning tuple means no awning. */
 // prettier-ignore
 export const FRONTAGES: Partial<Record<string, readonly FrontageBay[]>> = {
+  'BE1/0/3': [['window', 1.12, 'curtain', 'grille'], 'blank', ['window', 1.2, 'glazed', 'grille'], 'door', ['window', 1.08, 'boarded'], 'blank', ['window', 1.16, 'glazed', 'grille']],
+  'BE2/0/3': ['blank', ['window', 1.18, 'glazed', 'grille'], 'door', ['window', 1.1, 'curtain', 'grille'], 'blank', ['window', 1.24, 'boarded'], 'blank'],
+  'BE3/0/3': [['window', 1.14, 'glazed', 'grille'], 'blank', ['window', 1.22, 'curtain', 'grille'], 'door', 'blank', ['window', 1.09, 'glazed', 'grille']],
   'BN1/0/0': ['blank', 'blank', ['window', 1.098, 'open', 'grille'], ['window', 1.146, 'open', 'broken', 'grille'], ['window', 1.297, 'curtain', 'grille'], ['window', 1.238, 'boarded'], 'blank'],
   'BN2/0/0': [['window', 1.267, 'open', 'broken'], 'blank', ['window', 1.266, 'glazed', 'grille'], 'blank', ['window', 1.082, 'open', 'broken', 'grille'], ['window', 1.222, 'curtain', 'grille'], ['window', 1.217, 'open', 'broken', 'grille']],
   'BS1/0/2': [['window', 1.107, 'glazed', 'grille'], ['window', 1.203, 'open'], 'blank', ['window', 1.083, 'curtain', 'grille'], ['window', 1.137, 'glazed', 'grille'], ['window', 1.225, 'open', 'broken', 'grille'], ['window', 1.086, 'boarded']],
   'BS2/0/2': ['blank', ['window', 1.119, 'glazed'], 'blank', ['window', 1.064, 'glazed'], ['window', 1.113, 'open', 'broken'], ['window', 1.186, 'curtain', 'grille'], ['window', 1.053, 'open', 'broken', 'grille'], 'blank'],
   'BS3/0/2': [['window', 1.288, 'open', 'broken'], ['window', 1.166, 'open', 'broken', 'grille'], 'blank'],
+  'BW1/0/1': ['blank', ['window', 1.17, 'glazed', 'grille'], ['window', 1.09, 'curtain', 'grille'], 'blank', 'door', ['window', 1.21, 'boarded'], 'blank'],
+  'BW2/0/1': [['window', 1.13, 'curtain', 'grille'], 'blank', ['window', 1.2, 'glazed', 'grille'], 'door', 'blank', ['window', 1.07, 'glazed', 'grille'], ['window', 1.18, 'boarded'], 'blank'],
   'E1/0/0': [['window', 1.097, 'open', 'broken', 'grille'], 'door', ['window', 1.067, 'boarded'], ['window', 1.197, 'glazed'], 'blank'],
   'E1/0/1': [['window', 1.199, 'open', 'broken'], 'blank', 'blank', ['window', 1.171, 'boarded'], ['window', 1.196, 'open', 'broken']],
   'E1/0/2': ['blank', ['window', 1.07, 'open', 'broken', 'grille'], 'blank', 'blank', ['window', 1.243, 'open', 'broken']],
-  'E1/0/3': [['shop', 0.211, [1.824, 'posts']], ['window', 1.276, 'open', 'broken'], 'door', ['shop', 0.281, [1.445, 'cantilever']], ['shop', 0.526, [1.71, 'cantilever']]],
+  'E1/0/3': [['shop', 0.211, [1.824, 'cantilever']], ['window', 1.276, 'open', 'broken'], 'door', ['shop', 0.281, [1.445, 'cantilever']], ['shop', 0.526, [1.71, 'cantilever']]],
   'E1/1/0': [['window', 1.191, 'open', 'broken'], 'blank', 'blank', ['window', 1.222, 'open', 'broken'], 'blank'],
   'E1/1/1': [['window', 1.087, 'glazed'], 'blank', ['window', 1.227, 'open', 'broken', 'shutters'], ['window', 1.293, 'open', 'broken', 'shutters'], 'blank'],
   'E1/1/2': ['blank', ['window', 1.128, 'ajar'], 'blank', 'blank', ['window', 1.108, 'open', 'broken']],
@@ -43,7 +48,7 @@ export const FRONTAGES: Partial<Record<string, readonly FrontageBay[]>> = {
   'E3/0/0': [['window', 1.287, 'open', 'broken'], 'blank', ['window', 1.144, 'open', 'broken', 'grille'], ['window', 1.113, 'open', 'broken'], ['window', 1.185, 'open', 'broken']],
   'E3/0/1': [['window', 1.203, 'open', 'broken', 'grille'], 'blank', 'blank', 'blank', ['window', 1.144, 'open', 'broken', 'grille']],
   'E3/0/2': ['blank', 'blank', 'blank', 'blank', 'blank'],
-  'E3/0/3': [['window', 1.248, 'open', 'broken'], 'door', ['shop', 0.463, [1.751, 'posts']], ['window', 1.275, 'open', 'broken'], ['shop', 0, [1.613, 'posts']]],
+  'E3/0/3': [['window', 1.248, 'open', 'broken'], 'door', ['shop', 0.463, [1.751, 'posts']], ['window', 1.275, 'open', 'broken'], ['shop', 0, [1.613, 'cantilever']]],
   'E3/1/0': [['window', 1.097, 'open', 'broken'], 'blank', 'ragged', ['window', 1.175, 'open', 'broken', 'shutters'], 'blank'],
   'E3/1/1': ['blank', 'ragged', 'blank', 'ragged', ['window', 1.213, 'open', 'broken']],
   'E3/1/2': ['blank', ['window', 1.19, 'open', 'broken', 'shutters'], 'blank', 'ragged', 'ragged'],
@@ -73,7 +78,7 @@ export const FRONTAGES: Partial<Record<string, readonly FrontageBay[]>> = {
   'W1/0/2': [['window', 1.12, 'open', 'broken'], ['window', 1.139, 'curtain'], 'blank', 'door', 'blank'],
   'W1/0/3': ['blank', ['window', 1.072, 'glazed', 'grille'], ['window', 1.265, 'curtain', 'grille']],
   'W2/0/0': ['blank', ['window', 1.11, 'glazed', 'grille'], ['window', 1.21, 'open'], ['window', 1.243, 'curtain', 'grille'], ['window', 1.078, 'glazed', 'grille']],
-  'W2/0/1': [['shop', 0, [1.314, 'posts']], ['shop', 'entry', [1.458, 'cantilever']], 'door', ['window', 1.292, 'curtain']],
+  'W2/0/1': [['shop', 0, [1.314, 'cantilever']], ['shop', 'entry', [1.458, 'cantilever']], 'door', ['window', 1.292, 'curtain']],
   'W2/0/2': [['window', 1.268, 'open', 'broken'], ['window', 1.103, 'glazed', 'grille'], 'blank', 'blank', ['window', 1.183, 'open', 'grille']],
   'W2/0/3': [['window', 1.137, 'open', 'broken', 'grille'], ['window', 1.213, 'curtain', 'grille'], ['window', 1.052, 'glazed'], ['window', 1.272, 'open', 'broken', 'grille']],
   'W2/1/0': ['blank', ['window', 1.226, 'boarded', 'shutters'], 'blank', 'blank'],

@@ -1,19 +1,96 @@
-import type { MaterialOptions, MaterialSystemNode } from '../materials/index.ts';
+import type { MaterialOptions } from '../materials/index.ts';
+import type { MaterialName } from '../materials/library.ts';
+import type { SurfaceName } from '../physics/surfaces.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
+
+interface Finish {
+  /** Baked surface; the prop atlas and glass come from elsewhere. */
+  name: MaterialName;
+  /** Controls impacts; `ballisticSurface` describes the underlying structure. */
+  surface: SurfaceName;
+  ballisticSurface?: SurfaceName;
+  /** Only this authorises single-sided sheets. */
+  sheetThickness?: number;
+  opts: MaterialOptions;
+}
 
 /** The atlas already carries paint, wear and grime; add only level dust and close-up tooth. */
 const PROP_FINISH = {
   uvMode: 'mesh',
-  scale: 1,
   detail: [52, 0.3, 0.18, 9],
   macro: [0.09, 0.3, 0.06, 0.3],
   weather: [0.22, 0, 0.3, 0],
-  dustColor: 0x9c8760,
 } satisfies MaterialOptions;
 
-/** Canonical world finishes/variants; meshes sharing a key can batch together.
- * surface controls impacts; optional ballisticSurface describes the underlying structure.
- * Only sheetThickness authorises single-sided sheets. Tint multiplies linear baked albedo.
+/** Limewashed render over fired brick, blown off in patches and along the damp foot of a wall. */
+const render = (tint: number, scale = 1, amount = 0.36, name: MaterialName = 'brick'): Finish => ({
+  name: 'plaster',
+  surface: 'plaster',
+  ballisticSurface: 'concrete',
+  opts: {
+    vertexMasks: true,
+    tint,
+    scale,
+    weather: [0.4, 0.5, 1.2, 0.12],
+    under: {
+      name,
+      amount,
+      by: [0.1, 0.12, 0.08],
+      tint: 0xe2d8ca,
+      foot: [0.13, 1.6],
+      coat: [0.075, 0xb9a88c],
+    },
+  },
+});
+/** Plaster and boards that nobody has knocked about. */
+const flat = (tint: number, opts: MaterialOptions = {}): Finish => ({
+  name: 'plaster',
+  surface: 'plaster',
+  opts: { tint, ...opts },
+});
+/** Enamel on steel, chipped back to rust. */
+const enamel = (tint: number, amount = 0.27): Finish => ({
+  name: 'paint',
+  surface: 'metal',
+  opts: {
+    vertexMasks: true,
+    tint,
+    roughness: [0.85, 0, 0.2],
+    under: { name: 'rust', amount, by: [0.2, 0.3, 0.3], metalness: 0.35 },
+  },
+});
+const timber = (tint: number, opts: MaterialOptions = {}): Finish => ({
+  name: 'planks',
+  surface: 'wood',
+  opts: { vertexMasks: true, tint, ...opts },
+});
+/** Household gloss on softwood, worn through at the edges. */
+const joinery = (tint: number, amount = 0.3): Finish => ({
+  name: 'paint',
+  surface: 'wood',
+  opts: {
+    vertexMasks: true,
+    tint,
+    under: { name: 'planks', amount, by: [0.3, 0.3, 0.25], tint: 0xb9ab98 },
+  },
+});
+const cloth = (tint: number): Finish => ({
+  name: 'canvas',
+  surface: 'fabric',
+  sheetThickness: 0.002,
+  opts: { vertexMasks: true, tint, three: { side: 2 } },
+});
+/** Blown sand lying in the low spots of a pavement. */
+const drift = (amount: number, height = 0.9): NonNullable<MaterialOptions['under']> => ({
+  name: 'sand',
+  amount,
+  by: [height, 0, 0.35],
+  soft: 0.12,
+  tint: 0xeee4d4,
+});
+
+/** Canonical world finishes; meshes sharing a key can batch together. Tint multiplies the
+ * baked linear albedo.
  */
 export const PALETTE = {
   // Every Blender-authored prop shares one atlas; each prototype names its own impact surface.
@@ -21,409 +98,237 @@ export const PALETTE = {
   prop_leaf: {
     name: 'prop_atlas',
     surface: 'foliage',
-    opts: { ...PROP_FINISH, cloth: [0.12, 0], three: { side: 2, physical: true } },
+    opts: { ...PROP_FINISH, transmittance: 0.12, three: { side: 2, physical: true } },
   },
 
   // architecture
-  plaster_cream: {
-    name: 'plaster',
-    surface: 'plaster',
-    ballisticSurface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xe3d6bd, scale: 2.35, weather: [0.4, 0.5, 1.4, 0.55] },
-  },
-  plaster_sand: {
-    name: 'plaster',
-    surface: 'plaster',
-    ballisticSurface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xb9a582, scale: 2.1, weather: [0.45, 0.5, 1.5, 0.6] },
-  },
-  plaster_blue: {
-    name: 'plaster',
-    surface: 'plaster',
-    ballisticSurface: 'concrete',
-    opts: { vertexMasks: true, tint: 0x8f9aa0, scale: 2.2, weather: [0.4, 0.55, 1.5, 0.6] },
-  },
-  plaster_pink: {
-    name: 'plaster',
-    surface: 'plaster',
-    ballisticSurface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xc09a86, scale: 2.5, weather: [0.45, 0.5, 1.3, 0.55] },
-  },
-  plaster_white: {
-    name: 'plaster',
-    surface: 'plaster',
-    ballisticSurface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xf4eee0, scale: 1.9, weather: [0.3, 0.35, 0.9, 0.5] },
-  },
-  /** Hollow clay block exposed where the render has spalled off. */
+  plaster_cream: render(0xf3e2c4),
+  plaster_sand: render(0xdcc4a0, 0.92, 0.32),
+  plaster_blue: render(0xa9bcc2, 1.05),
+  plaster_pink: render(0xdfae93, 0.96),
+  plaster_white: render(0xfbf6ea, 1, 0.3, 'ashlar'),
   brick_fine: {
     name: 'brick',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xe2d6c8, scale: 0.62, weather: [0.45, 0.5, 0.8, 0.6] },
+    opts: { vertexMasks: true, tint: 0xf0e6d8, weather: [0.45, 0.5, 0.8, 0.15] },
   },
-  concrete: {
+  /** Dressed limestone blocks: the gate, plinths and quoins. */
+  ashlar: { name: 'ashlar', surface: 'concrete', opts: { vertexMasks: true, tint: 0xece0cc } },
+  /** Smooth limestone for mouldings, sills and copings, which must not show joints. */
+  limestone: {
     name: 'concrete',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xebe6dc, scale: 2.5 },
+    opts: { vertexMasks: true, tint: 0xf6e3c2, scale: 0.6, parallax: 0 },
   },
-  /** Tighter tiling preserves visible concrete texture on sub-metre props. */
+  concrete: { name: 'concrete', surface: 'concrete', opts: { vertexMasks: true, tint: 0xf2ebdf } },
   concrete_prop: {
     name: 'concrete',
     surface: 'concrete',
-    opts: {
-      vertexMasks: true,
-      tint: 0xe5e0d6,
-      scale: 0.9,
-      normalStrength: 1.3,
-      weather: [0.45, 0.5, 0.35, 0.55],
-    },
+    opts: { vertexMasks: true, tint: 0xe5e0d6, scale: 0.5, weather: [0.45, 0.5, 0.35, 0.15] },
   },
   concrete_dark: {
     name: 'concrete',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xb8b5ae, scale: 2.2, weather: [0.4, 0.6, 1.2, 0.6] },
+    opts: { vertexMasks: true, tint: 0xb8b5ae, weather: [0.4, 0.6, 1.2, 0.15] },
   },
-  /** Roof screed: flat, sand-dusted, and the biggest surface in any skyline. */
+  /** Roof screed under blown sand: the biggest surface in any skyline. */
   roof_screed: {
     name: 'concrete',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xeee2ce, scale: 2.8, weather: [0.6, 0.2, 0.3, 0.45] },
-  },
-  floor_concrete: {
-    name: 'concrete_floor',
-    surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xe4e0d7, scale: 3.0 },
-  },
-
-  // ground
-  /** Sand-buried tarmac: warm compacted earth, with asphalt exposed in tyre ruts. */
-  road_dust: {
-    name: 'gravel',
-    surface: 'dirt',
     opts: {
       vertexMasks: true,
-      tint: 0xe5d5b4,
-      // 2.2 m tiling resolves 25-45 mm aggregate and puts macro relief on ruts.
-      scale: 2.2,
-      // Suppress visible tiling along long streets.
-      detile: 0.9,
-      // .w is cavity grime; keep it low to avoid over-darkening every aggregate gap.
-      weather: [0.4, 0.04, 0.08, 0.14],
-      // Disable prop-edge wear: it would brighten every road stone crown.
-      wear: [0, 0.5, 0.45, 0],
+      tint: 0xeee2ce,
+      scale: 1.2,
+      weather: [0.5, 0.2, 0.3, 0.1],
+      under: drift(0.42, 0.3),
     },
   },
-  sand: {
-    name: 'sand',
-    surface: 'sand',
-    opts: { vertexMasks: true, scale: 2.6, detile: 0.7, wear: [0, 0.45, 0.45, 0] },
+  floor_concrete: {
+    name: 'tiles',
+    surface: 'concrete',
+    opts: { vertexMasks: true, tint: 0xf4ecdf, under: drift(0.3, 0.2) },
   },
+  zellige: { name: 'zellige', surface: 'concrete', opts: { vertexMasks: true } },
+
+  // ground
+  /** The old street: worn setts with sand packed between them. */
+  road_dust: {
+    name: 'cobble',
+    surface: 'dirt',
+    opts: { vertexMasks: true, tint: 0xf5e8d2, wear: [0, 0.4, 0.4, 0], under: drift(0.43) },
+  },
+  paving: {
+    name: 'paving',
+    surface: 'concrete',
+    opts: { vertexMasks: true, tint: 0xf4ead8, wear: [0.3, 0.4, 0.4, 0], under: drift(0.34) },
+  },
+  sand: { name: 'sand', surface: 'sand', opts: { vertexMasks: true, wear: [0, 0.3, 0.4, 0] } },
   dirt: {
     name: 'dirt',
     surface: 'dirt',
-    opts: { vertexMasks: true, scale: 2.4, detile: 0.8, wear: [0, 0.5, 0.45, 0] },
+    opts: { vertexMasks: true, tint: 0xf5e9d6, wear: [0, 0.4, 0.4, 0], under: drift(0.36, 0.4) },
   },
-  gravel: {
-    name: 'gravel',
-    surface: 'dirt',
-    opts: { vertexMasks: true, scale: 1.8, wear: [0, 0.5, 0.45, 0] },
-  },
-  /** Contact grit (Assembler.dust) shares the road's gravel
-   * generator, with darker, greyer tint and contact-line grime rather than mud cracks.
-   */
+  gravel: { name: 'gravel', surface: 'dirt', opts: { vertexMasks: true, wear: [0, 0.4, 0.4, 0] } },
+  /** Contact grit (Assembler.dust) piled round the foot of a prop. */
   dust_skirt: {
     name: 'gravel',
     surface: 'dirt',
+    opts: { vertexMasks: true, tint: 0xe8dcc4, parallax: 0, wear: [0, 0.7, 0.6, 0] },
+  },
+
+  /** The country between the last houses and the horizon, then the mountains round it. */
+  desert: {
+    name: 'sand',
+    surface: 'sand',
+    opts: {
+      tint: 0xeee4d4,
+      scale: 5,
+      parallax: 0,
+      normalStrength: 0.5,
+      macro: [0.004, 0.45, 0.1, 0.4],
+    },
+  },
+  massif: {
+    name: 'cliff',
+    surface: 'sand',
     opts: {
       vertexMasks: true,
-      tint: 0xa89d86,
-      scale: 1.1,
-      weather: [0.3, 0.0, 0.0, 0.16],
-      wear: [0, 0.9, 0.7, 0],
+      tint: 0xf2e6da,
+      scale: 16,
+      wear: [0, 0, 0.7, 0],
+      under: { ...drift(0, 0.15), by: [0.15, 0, 1.6], scale: 5, soft: 0.3 },
     },
   },
 
   // metal
-  metal_rust: { name: 'metal_rust', surface: 'metal', opts: { vertexMasks: true, scale: 1.1 } },
-  metal_blue: {
-    name: 'metal_painted',
+  // Roller shutters collide as one open sheet in any of these three.
+  metal_rust: {
+    name: 'rust',
     surface: 'metal',
-    opts: { vertexMasks: true, tint: 0x6d8390, scale: 1.3 },
+    sheetThickness: 0.002,
+    opts: { vertexMasks: true },
   },
-  metal_green: {
-    name: 'metal_painted',
+  metal_blue: { ...enamel(0x4f7f92, 0.33), sheetThickness: 0.002 },
+  metal_green: { ...enamel(0x5f7a5a, 0.33), sheetThickness: 0.002 },
+  metal_dark: enamel(0x3d3b38, 0.27),
+  steel: {
+    name: 'paint',
     surface: 'metal',
-    opts: { vertexMasks: true, tint: 0x76806a, scale: 1.3 },
+    opts: { vertexMasks: true, tint: 0xc4c6c8, metalness: 0.95, roughness: [0.7, 0, 0.2] },
   },
-  metal_dark: {
-    name: 'metal_painted',
-    surface: 'metal',
-    opts: { vertexMasks: true, tint: 0x4a4a48, scale: 1.0 },
-  },
-  steel: { name: 'metal_brushed', surface: 'metal', opts: { vertexMasks: true, scale: 0.9 } },
   corrugated: {
     name: 'corrugated',
     surface: 'metal',
     sheetThickness: 0.002,
-    opts: { vertexMasks: true, scale: 2.2 },
+    opts: { vertexMasks: true },
   },
 
   // organic
-  wood: { name: 'wood', surface: 'wood', opts: { vertexMasks: true, scale: 1.8 } },
-  /** ~0.5 m timber tiling keeps grain and saw marks visible on crate slats and planks. */
-  wood_prop: {
-    name: 'wood',
-    surface: 'wood',
-    opts: {
-      vertexMasks: true,
-      tint: 0xb08a5e,
-      scale: 0.55,
-      normalStrength: 1.45,
-      weather: [0.35, 0.3, 0.35, 0.5],
-    },
-  },
-  wood_prop_dark: {
-    name: 'wood',
-    surface: 'wood',
-    opts: {
-      vertexMasks: true,
-      tint: 0x7d6244,
-      scale: 0.5,
-      normalStrength: 1.45,
-      weather: [0.35, 0.35, 0.4, 0.55],
-    },
-  },
-  wood_dark: {
-    name: 'wood',
-    surface: 'wood',
-    opts: { vertexMasks: true, tint: 0xbfa284, scale: 1.5 },
-  },
-  wood_pale: {
-    name: 'wood',
-    surface: 'wood',
-    opts: { vertexMasks: true, tint: 0xc0a482, scale: 1.2 },
-  },
-  fabric_red: {
-    name: 'fabric',
-    surface: 'fabric',
-    sheetThickness: 0.002,
-    opts: { vertexMasks: true, tint: 0xcb7b70, scale: 0.26, three: { side: 2 } },
-  },
-  fabric_teal: {
-    name: 'fabric',
-    surface: 'fabric',
-    sheetThickness: 0.002,
-    opts: { vertexMasks: true, tint: 0x83b1b3, scale: 0.26, three: { side: 2 } },
-  },
-  fabric_cream: {
-    name: 'fabric',
-    surface: 'fabric',
-    sheetThickness: 0.002,
-    opts: { vertexMasks: true, tint: 0xe5dcc4, scale: 0.26, three: { side: 2 } },
-  },
-  /** Fine hessian weave avoids oversized fibres on repeated sandbags.
-   * Filled hessian is a 0.18-0.24 linear mid-tone, darker than plaster and road dust.
-   */
-  burlap: {
-    name: 'burlap',
-    surface: 'fabric',
-    sheetThickness: 0.002,
-    opts: { vertexMasks: true, tint: 0xa2957a, scale: 0.16, weather: [0.5, 0.3, 0.4, 0.5] },
-  },
-  glass: { name: 'glass', surface: 'glass', opts: { scale: 2.0 } },
+  wood: timber(0xe8dccb),
+  /** Sawn timber at prop scale. */
+  wood_prop: timber(0xe0c49c, { scale: 0.6 }),
+  wood_prop_dark: timber(0xa58a68, { scale: 0.6 }),
+  wood_dark: timber(0x8f6c50),
+  wood_pale: timber(0xf0dfc4),
+  joinery_teal: joinery(0x3f8288),
+  joinery_green: joinery(0x55755c),
+  joinery_blue: joinery(0x3d6590),
+  fabric_red: cloth(0xb5523f),
+  fabric_teal: cloth(0x4d8f92),
+  fabric_cream: cloth(0xf2e3c4),
+  glass: { name: 'glass', surface: 'glass', opts: {} },
 
   // apertures
-  /** Dark plaster backing 15-25 cm behind glass provides reveal shadows and parallax.
-   * Linear albedo is ~0.03 after tint multiplication, retaining texture in unlit rooms.
-   */
-  window_void: {
-    name: 'plaster',
-    surface: 'plaster',
-    opts: {
-      vertexMasks: true,
-      tint: 0x474441,
-      scale: 1.1,
-      roughness: [1.0, 0.15],
-      weather: [0.2, 0.7, 0.2, 0.7],
-    },
-  },
+  /** Dark plaster backing 15-25 cm behind glass provides reveal shadows and parallax. */
+  window_void: flat(0x474441, { vertexMasks: true, scale: 0.6, parallax: 0 }),
   /** Non-enterable interior, a stop above window_void for readable doors and breaches. */
   interior_shell: {
-    name: 'plaster',
-    surface: 'plaster',
+    ...flat(0x7a736a, { vertexMasks: true, weather: [0.25, 0.5, 0.3, 0.12] }),
     ballisticSurface: 'concrete',
-    opts: {
-      vertexMasks: true,
-      tint: 0x5f5b56,
-      scale: 1.6,
-      roughness: [1.0, 0.1],
-      weather: [0.25, 0.8, 0.3, 0.65],
-    },
   },
   /** Separate from bottle glass so low roughness and sky reflections remain controllable. */
   window_glass: {
     name: 'glass',
     surface: 'glass',
     sheetThickness: 0.006,
-    opts: {
-      scale: 2.0,
-      roughness: [0.3, 0.06],
-      three: { opacity: 0.16, envMapIntensity: 2.1 },
-    },
+    opts: { roughness: [0.6, 0.06, 0.06], three: { opacity: 0.16, envMapIntensity: 2.1 } },
   },
   /** Plywood sheet nailed over a broken window. */
-  plywood: {
-    name: 'wood',
-    surface: 'wood',
-    sheetThickness: 0.018,
-    opts: {
-      vertexMasks: true,
-      tint: 0x7a6549,
-      scale: 0.62,
-      normalStrength: 1.2,
-      weather: [0.5, 0.45, 0.5, 0.6],
-    },
-  },
+  plywood: { ...timber(0xb09470), sheetThickness: 0.018 },
 
   // Training Grounds: the warm cut bank gives way to cooler scrub in the distance.
   training_gravel: {
     name: 'gravel',
     surface: 'dirt',
-    opts: { vertexMasks: true, tint: 0xbcad93, scale: 1.7, detile: 0.9, wear: [0, 0.5, 0.45, 0] },
+    opts: { vertexMasks: true, tint: 0xe8dcc8, wear: [0, 0.5, 0.45, 0] },
   },
   training_yard_asphalt: {
     name: 'asphalt',
     surface: 'asphalt',
-    opts: { vertexMasks: true, tint: 0xd7dee6, detile: 0.85, weather: [0.19, 0.04, 0.1, 0.2] },
+    opts: { vertexMasks: true, weather: [0.19, 0.04, 0.1, 0.1] },
   },
   training_hardstand: {
-    name: 'concrete_floor',
+    name: 'concrete',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xe8ddd0, scale: 2.5, detile: 0.6 },
+    opts: { vertexMasks: true, tint: 0xe8ddd0 },
   },
   training_masonry: {
     name: 'concrete',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xeae1d0, scale: 1.5, weather: [0.5, 0.6, 0.85, 0.55] },
+    opts: { vertexMasks: true, tint: 0xeae1d0, scale: 0.7, weather: [0.5, 0.6, 0.85, 0.15] },
   },
   training_earth_bank: {
     name: 'dirt',
     surface: 'dirt',
-    opts: {
-      vertexMasks: true,
-      tint: 0xb49c73,
-      scale: 2.8,
-      detile: 0.9,
-      weather: [0.48, 0.65, 0.5, 0.45],
-    },
+    opts: { vertexMasks: true, tint: 0xf0dcb8, weather: [0.4, 0.4, 0.4, 0.1] },
   },
-  training_scrub: {
-    name: 'foliage',
-    surface: 'foliage',
-    opts: { vertexMasks: true, tint: 0x949460, scale: 0.5 },
-  },
+  training_scrub: { name: 'scrub', surface: 'foliage', opts: { vertexMasks: true } },
   training_foothill: {
     name: 'dirt',
     surface: 'dirt',
-    opts: { vertexMasks: true, tint: 0x89976b, scale: 6.5, detile: 0.9, normalStrength: 0.45 },
+    opts: { vertexMasks: true, tint: 0xbfd09a, scale: 3, parallax: 0 },
   },
   training_ridgeline: {
     name: 'dirt',
     surface: 'dirt',
-    opts: { vertexMasks: true, tint: 0x7c939e, scale: 11, detile: 0.9, normalStrength: 0.3 },
+    opts: { vertexMasks: true, tint: 0xa8c4d2, scale: 5, parallax: 0 },
   },
   training_roof: {
     name: 'corrugated',
     surface: 'metal',
-    opts: { vertexMasks: true, tint: 0x788880, scale: 1.1 },
+    opts: { vertexMasks: true, tint: 0xb8ccc0 },
   },
-  training_board_range: {
-    name: 'plaster',
-    surface: 'metal',
-    opts: { tint: 0x3c7166, scale: 0.8, normalStrength: 0.22, weather: [0.15, 0.1, 0.1, 0.16] },
-  },
-  training_board_yard: {
-    name: 'plaster',
-    surface: 'metal',
-    opts: { tint: 0xaa651e, scale: 0.8, normalStrength: 0.22, weather: [0.15, 0.1, 0.1, 0.16] },
-  },
-  training_board_bay: {
-    name: 'plaster',
-    surface: 'metal',
-    opts: { tint: 0xa34534, scale: 0.8, normalStrength: 0.22, weather: [0.15, 0.1, 0.1, 0.16] },
-  },
+  training_board_range: { ...flat(0x3c7166, { normalStrength: 0.4 }), surface: 'metal' },
+  training_board_yard: { ...flat(0xaa651e, { normalStrength: 0.4 }), surface: 'metal' },
+  training_board_bay: { ...flat(0xa34534, { normalStrength: 0.4 }), surface: 'metal' },
 
   // training signage and markings
-  training_white: {
-    name: 'plaster',
-    surface: 'plaster',
-    ballisticSurface: 'wood',
-    opts: { tint: 0xfdf4d8, normalStrength: 0.25 },
-  },
-  training_ink: {
-    name: 'plaster',
-    surface: 'plaster',
-    opts: { tint: 0x222c2f, normalStrength: 0.25 },
-  },
-  training_letter: {
-    name: 'plaster',
-    surface: 'plaster',
-    opts: {
-      tint: 0xfff6dd,
-      normalStrength: 0.1,
-      weather: [0.07, 0.08, 0.05, 0.07],
-      three: { emissive: 0xdfebeb, emissiveIntensity: 1.5 / SCENE_LUX },
-    },
-  },
-  training_yellow: {
-    name: 'plaster',
-    surface: 'plaster',
-    opts: { tint: 0xefbd58, normalStrength: 0.25 },
-  },
-  training_red: {
-    name: 'plaster',
-    surface: 'plaster',
-    opts: { tint: 0xe0624a, normalStrength: 0.25 },
-  },
+  training_white: { ...flat(0xfdf4d8, { normalStrength: 0.4 }), ballisticSurface: 'wood' },
+  training_ink: flat(0x222c2f, { normalStrength: 0.4 }),
+  training_letter: flat(0xfff6dd, {
+    normalStrength: 0.2,
+    three: { emissive: 0xdfebeb, emissiveIntensity: 1.5 / SCENE_LUX },
+  }),
+  training_yellow: flat(0xefbd58, { normalStrength: 0.4 }),
+  training_red: flat(0xe0624a, { normalStrength: 0.4 }),
 
   // emissive
   /** Bare interior bulb. Tiny surface, so it needs real radiance to read. */
   emissive_warm: {
-    name: 'plaster',
-    surface: 'glass',
-    opts: {
-      scale: 0.4,
-      tint: 0xfff0d8,
+    ...flat(0xfff0d8, {
       three: { emissive: 0xffd39a, emissiveIntensity: 10000 / SCENE_LUX, toneMapped: true },
-    },
+    }),
+    surface: 'glass',
   },
   /** Whole-room glow is dimmer than the bulb; just lift the opening above window_void. */
-  window_glow: {
-    name: 'plaster',
-    surface: 'plaster',
-    opts: {
-      vertexMasks: true,
-      tint: 0x6a5a45,
-      scale: 1.2,
-      three: { emissive: 0xffb066, emissiveIntensity: 1.5 / SCENE_LUX, toneMapped: true },
-    },
-  },
+  window_glow: flat(0x6a5a45, {
+    vertexMasks: true,
+    three: { emissive: 0xffb066, emissiveIntensity: 1.5 / SCENE_LUX, toneMapped: true },
+  }),
   /** Street-lamp diffuser. Emission is driven by time of day at runtime. */
   lamp_lens: {
     name: 'glass',
     surface: 'glass',
-    opts: {
-      scale: 1.0,
-      three: { emissive: 0xffc47a, emissiveIntensity: 0, opacity: 0.5 },
-    },
+    opts: { three: { emissive: 0xffc47a, emissiveIntensity: 0, opacity: 0.5 } },
   },
-} satisfies Record<
-  string,
-  {
-    name: string;
-    surface: import('../physics/surfaces.ts').SurfaceName;
-    ballisticSurface?: import('../physics/surfaces.ts').SurfaceName;
-    sheetThickness?: number;
-    opts: Parameters<MaterialSystemNode['get']>[1];
-  }
->;
+} satisfies Record<string, Finish>;

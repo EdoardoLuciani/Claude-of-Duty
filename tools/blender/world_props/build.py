@@ -99,7 +99,8 @@ def layout(library):
         floor = min(part.mesh.verts[:, 2].min() for part in prop.parts)
         for part in prop.parts:
             low = undersides(part, floor)
-            for chart, (lo, hi) in chart_boxes(part).items():
+            boxes = chart_boxes(part)
+            for chart, (lo, hi) in boxes.items():
                 charts.setdefault((part.share, chart), (hi - lo) * part.density * prop.density
                                   * (.2 if chart in low else 1))
     keys, spans = list(charts), list(charts.values())
@@ -219,15 +220,18 @@ def grid(library):
 
 
 def low_object(library, slots, offsets, name, collection, push=0):
-    """Join the parts that own atlas charts; `push` inflates them into the ray cage."""
+    """Join the faces that bake, taking each chart from the first part that uses it; `push`
+    inflates them into the ray cage."""
     verts, faces, uvs, normals, owned = [], [], [], [], set()
     for prop in library:
         if prop.raw:
             continue
         for part in prop.parts:
-            if part.share in owned:
+            fresh = {owner(chart) for chart in part.mesh.charts
+                     if (part.share, owner(chart)) not in owned}
+            if not fresh:
                 continue
-            owned.add(part.share)
+            owned |= {(part.share, chart) for chart in fresh}
             mesh, base = part.mesh, len(verts)
             n = kit.corner_normals(kit.Mesh(mesh.verts, mesh.faces, [], [], 181))
             outward = np.zeros_like(mesh.verts)
@@ -237,7 +241,7 @@ def low_object(library, slots, offsets, name, collection, push=0):
                       + outward * push * prop.cage]
             split, chart = kit.corner_normals(mesh), atlas_uvs(part, slots)
             for face, row, uv, source in zip(mesh.faces, split, chart, mesh.charts):
-                if isinstance(source, tuple):
+                if isinstance(source, tuple) or source not in fresh:
                     continue
                 local = {v: k for k, v in enumerate(face)}
                 for tri in kit.triangulate(mesh.verts, face):

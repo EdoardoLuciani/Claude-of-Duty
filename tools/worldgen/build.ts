@@ -1,7 +1,7 @@
 import type { Assembler } from './builder.ts';
 import type { BuildingInfo } from './buildings.ts';
 import { buildBuilding, dressCollapse } from './buildings.ts';
-import { buildGate, buildPerimeter, dressBuildings, dressStreet } from './dressing.ts';
+import { buildGate, buildPerimeter, buildVista, dressBuildings, dressStreet } from './dressing.ts';
 import { buildGround } from './ground.ts';
 import { BUILDINGS } from './level/layout.ts';
 import { placeBaked } from './placement.ts';
@@ -24,6 +24,7 @@ export function buildWorld(A: Assembler): BuildingInfo[] {
 
   buildGate(A);
   buildPerimeter(A);
+  buildVista(A);
 
   dressStreet(A);
   dressBuildings(A, buildings);

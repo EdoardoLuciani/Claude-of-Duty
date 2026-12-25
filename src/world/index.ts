@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 
 import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
-import { loadGLTF } from '../core/gltf-loader.ts';
+import { loadGLTF, prefetchGLTFs } from '../core/gltf-loader.ts';
 import { hasOwn } from '../core/guards.ts';
 import { luminance } from '../core/math.ts';
 import type { WorldManifest } from '../core/model-metadata.ts';
 import type { Rng } from '../core/rng.ts';
 import { isInstancedMesh, isSingleMaterialMesh } from '../core/three-guards.ts';
+import { SURFACES_URL } from '../materials/index.ts';
 import type { MaterialOptions } from '../materials/index.ts';
+import type { SurfaceMaps } from '../materials/shader-tsl.ts';
 import { parseSurfaceName } from '../physics/surfaces.ts';
 import type { StaticShadowCaster } from '../render/static-shadows-webgpu.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
@@ -17,6 +19,10 @@ import { mergeProps } from './prop-merge.ts';
 import { WorldQueries } from './queries.ts';
 
 const PROP_ATLAS_URL = 'models/props/world-props.runtime.glb';
+/** Boot-only: start the downloads the material and world systems claim in init. */
+export function prefetchWorldTextures(): void {
+  prefetchGLTFs([SURFACES_URL, PROP_ATLAS_URL]);
+}
 
 type WorldMaterial = ReturnType<EngineSystems['materials']['get']>;
 
@@ -78,7 +84,16 @@ export class WorldSystem {
       ctx.get('models').worldPrefetch,
       loadGLTF(this.materials.renderer, PROP_ATLAS_URL),
     ]);
-    this._addPropAtlas(atlas.scene);
+    this.materials.addCarriers(atlas.scene, (material): [string, SurfaceMaps] => [
+      'prop_atlas',
+      {
+        albedo: material.map!,
+        normal: material.normalMap!,
+        orm: material.roughnessMap!,
+        metres: 1,
+        depth: 0,
+      },
+    ]);
     const { meta, visual, collision } = assets;
 
     this.root = visual;
@@ -194,22 +209,6 @@ export class WorldSystem {
     );
   }
 
-  /** The atlas GLB is one carrier triangle; only its material's maps are used. */
-  _addPropAtlas(scene: THREE.Group): void {
-    scene.traverse((object): void => {
-      if (!isSingleMaterialMesh(object)) return;
-      const { material } = object;
-      if (!(material instanceof THREE.MeshStandardMaterial)) return;
-      this.materials.addTextureSet('prop_atlas', {
-        albedo: material.map!,
-        normal: material.normalMap!,
-        orm: material.roughnessMap!,
-      });
-      material.dispose();
-      object.geometry.dispose();
-    });
-  }
-
   _material(key: keyof typeof PALETTE): WorldMaterial {
     return this._mats.getOrInsertComputed(key, (name): WorldMaterial => {
       const def = PALETTE[name];
@@ -307,12 +306,6 @@ export class WorldSystem {
   groundHeight(x: number, z: number): number {
     const p = this.worldToLevel(x, 0, z, this._v);
     return this.queries.groundY(p.x, p.z);
-  }
-
-  /** True where a character can stand outdoors (street, pavement, alley). */
-  isOpen(x: number, z: number, margin = 0.4): boolean {
-    const p = this.worldToLevel(x, 0, z, this._v);
-    return this.queries.isOpen(p.x, p.z, margin);
   }
 
   /** World-space ladder catch containing this point, or null. */

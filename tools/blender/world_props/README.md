@@ -12,7 +12,7 @@ bun tools/build-assets.ts  # rebuild whatever is stale, cook it and export the w
 
 `build.py` has two products from the same recipe:
 
-- **Meshes.** Low-poly positions, normals and atlas UVs. `tools/worldgen/prop-meshes.ts`
+- **Meshes.** Low-poly positions, normals and atlas UVs. `tools/worldgen/blender-meshes.ts`
   runs Blender when the recipe changed and caches the result, so the exporter and its tests
   use the same geometry.
 - **Atlas.** Base color, Y-down normal and occlusion/roughness/metalness maps baked from the

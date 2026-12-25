@@ -35,14 +35,6 @@ export interface WallOpening {
   sill?: number;
   ragged?: number;
 }
-export interface WallPanelOptions {
-  bevel?: number;
-  rng?: Rng | null | undefined;
-  top?: 'flat' | 'ragged';
-  raggedAmp?: number;
-  jag?: number;
-  curveSegments?: number;
-}
 export interface ClothOptions {
   segX?: number;
   segY?: number;
@@ -56,9 +48,6 @@ export interface ClothOptions {
   thickness?: number;
   hem?: number;
   fray?: number;
-  bow?: number;
-  /** Position of the upper seam in local space, by normalized cloth width. */
-  topEdge?: (u: number) => THREE.Vector3Like;
 }
 
 /**
@@ -205,6 +194,41 @@ export function trs(
   return out.compose(_p, _q, _s);
 }
 
+/** An unshared copy of `geo` box-mapped in metres, with u along its longest side so timber
+ * grain and brushed metal follow the member, shifted so no two pieces match. */
+function alongGrain(geo: THREE.BufferGeometry, matrix: THREE.Matrix4 | null): THREE.BufferGeometry {
+  const flat = geo.index ? geo.toNonIndexed() : geo.clone();
+  flat.userData = geo.userData;
+  flat.computeBoundingBox();
+  const size = flat.boundingBox!.getSize(new THREE.Vector3());
+  const scale = matrix
+    ? new THREE.Vector3().setFromMatrixScale(matrix)
+    : new THREE.Vector3(1, 1, 1);
+  size.multiply(scale);
+  const at = matrix ? new THREE.Vector3().setFromMatrixPosition(matrix) : new THREE.Vector3();
+  const shift = [hash3(at.x, at.y, at.z), hash3(at.z, at.x, at.y)];
+  const axes = (['x', 'y', 'z'] as const).toSorted((a, b): number => size[b] - size[a]);
+  const position = flat.getAttribute('position');
+  const uv = new Float32Array(position.count * 2);
+  const corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (let i = 0; i < position.count; i += 3) {
+    corners.forEach((corner, k): THREE.Vector3 =>
+      corner.fromBufferAttribute(position, i + k).multiply(scale)
+    );
+    _n.subVectors(corners[1], corners[0]).cross(_v0.subVectors(corners[2], corners[0]));
+    const facing = axes.reduce((a, b): 'x' | 'y' | 'z' =>
+      Math.abs(_n[b]) > Math.abs(_n[a]) ? b : a
+    );
+    const [along, across] = axes.filter((axis): boolean => axis !== facing);
+    corners.forEach((corner, k): void => {
+      uv[(i + k) * 2] = corner[along] + shift[0] * 8;
+      uv[(i + k) * 2 + 1] = corner[across] + shift[1] * 8;
+    });
+  }
+  flat.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return flat;
+}
+
 // ------------------------------------------------------------ accumulator --
 /**
  * Merges transformed geometries into one indexed BufferGeometry.
@@ -223,7 +247,11 @@ export class Accum {
   declare solid: number[] | null;
   declare idx: number[] | null;
   readonly visualRanges: [start: number, end: number][] = [];
-  constructor(name = 'merged') {
+  /** `timber` batches get metre UVs whose u follows each piece's longest side. */
+  constructor(
+    name = 'merged',
+    readonly timber = false
+  ) {
     this.name = name;
     this.pos = [];
     this.nrm = [];
@@ -250,6 +278,7 @@ export class Accum {
     matrix: THREE.Matrix4 | null = null,
     opts: AssemblyOptions | null = null
   ): this {
+    if (this.timber && !geo.userData.metreUVs) geo = alongGrain(geo, matrix);
     const pa = geo.getAttribute('position');
     if (!pa) return this;
     let na = geo.getAttribute('normal');
@@ -649,65 +678,45 @@ function stitchWallCaps(geo: THREE.ExtrudeGeometry): void {
  * @param {number} w   panel width  (x, centred)
  * @param {number} h   panel height (y, from 0 up)
  * @param {number} t   thickness    (z, from 0 to t)
- * @param {Array}  holes
- * @param {object} opts { bevel, top:'flat'|'ragged', raggedAmp, rng, jag }
+ * @param {Array}  openings  those standing on the floor notch the outline; the rest are holes
  */
 export function wallPanel(
   w: number,
   h: number,
   t: number,
-  holes: WallOpening[] = [],
-  opts: WallPanelOptions = {}
+  openings: WallOpening[],
+  rng: Rng | null = null
 ): THREE.ExtrudeGeometry {
-  const { bevel = 0.02, rng = null, top = 'flat', raggedAmp = 0.5, jag = 0 } = opts;
+  // A wider bevel simplifies into tilted collision slivers, which the light bake turns black.
+  const bevel = 0.008;
+  const curveSegments = 7;
   const shape = new THREE.Shape();
   const x0 = -w / 2;
   const x1 = w / 2;
   shape.moveTo(x0, 0);
-  shape.lineTo(x1, 0);
-  if (top === 'ragged') {
-    // A partially collapsed wall: stepped, broken masonry silhouette.
-    const steps = Math.max(4, Math.round(w / 0.55));
-    const pts = [];
-    for (let i = 0; i <= steps; i++) {
-      const x = x1 - (i / steps) * w;
-      const f = i / steps;
-      const drop = raggedAmp * h * (0.25 + 0.75 * fbm3(x * 0.6 + 11, 3.1, 2.7, 3)) * (0.35 + f);
-      pts.push([x, Math.max(0.4, h - drop)]);
-    }
-    shape.lineTo(x1, pts[0][1]);
-    for (let i = 0; i < pts.length; i++) {
-      const [x, y] = pts[i];
-      const nx = i < pts.length - 1 ? pts[i + 1][0] : x0;
-      shape.lineTo(x, y);
-      shape.lineTo(nx, y + (rng ? rng.range(-0.12, 0.12) : 0));
-    }
-    shape.lineTo(x0, pts[pts.length - 1][1]);
-  } else {
-    shape.lineTo(x1, h);
-    if (jag > 0) {
-      const steps = Math.max(3, Math.round(w / 1.2));
-      for (let i = steps - 1; i >= 1; i--) {
-        const x = x0 + (i / steps) * w;
-        shape.lineTo(x, h + (fbm3(x * 1.7, 5.5, 1.3, 2) - 0.5) * jag);
-      }
-    }
-    shape.lineTo(x0, h);
+  // As a hole, a doorway would keep a lip of bevel across its threshold.
+  for (const o of openings.toSorted((a, b): number => a.x - b.x)) {
+    const path = holePath(o, rng);
+    if (o.ragged || o.y - o.h / 2 > 0.001) shape.holes.push(path);
+    else
+      for (const { x, y } of path.getPoints(curveSegments).reverse().slice(0, -1))
+        shape.lineTo(x, Math.max(0, y));
   }
+  shape.lineTo(x1, 0);
+  shape.lineTo(x1, h);
+  shape.lineTo(x0, h);
   shape.lineTo(x0, 0);
-  for (const o of holes) shape.holes.push(holePath(o, rng));
 
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: Math.max(0.02, t - bevel * 2),
-    bevelEnabled: bevel > 0,
     bevelThickness: bevel,
     bevelSize: bevel,
     bevelOffset: 0,
     bevelSegments: 1,
-    curveSegments: opts.curveSegments ?? 6,
+    curveSegments,
     steps: 1,
   });
-  if (bevel > 0) geo.translate(0, 0, bevel);
+  geo.translate(0, 0, bevel);
   stitchWallCaps(geo);
   geo.computeVertexNormals();
   geo.computeBoundingBox();
@@ -723,166 +732,6 @@ export function wallPanel(
     out[2] = Math.min(1, reveal * 0.4 + Math.max(0, -ny) * 0.4);
   });
   return geo;
-}
-
-/**
- * A rain-runoff stain, as geometry.
- *
- * Every sill, ledge, bracket, balcony slab and AC unit sheds water, and the
- * 0.6-1.8 m dark run below it is one of the loudest signals that a building has
- * stood outside for thirty years. It cannot be done with the facade's own vertex
- * masks: `wallPanel` is an extruded shape, so its front face only has vertices
- * on the outline and the hole rims — there is nowhere to put a mask halfway down
- * a wall.
- *
- * So this is a separate strip merged into the SAME material batch as the wall,
- * sitting a centimetre proud of it, whose vertex GRIME mask fades to zero at
- * every edge. Same texture, same tiling, same lighting — only the grime term
- * differs — so it reads as a stain in the render rather than as a decal stuck on
- * top of it.
- *
- * Authored in XY: x centred on the source, y running DOWN from 0 to -len.
- *
- * @param {object} rng
- * @param {number} width  strip width in metres (typically the sill width)
- * @param {number} len    how far the run carries, 0.6-1.8 m
- * @param {object} opts   { amount, cols, rows, wander }
- */
-export function runoffStreak(
-  rng: Rng | null,
-  width: number,
-  len: number,
-  opts: { amount?: number; cols?: number; rows?: number; wander?: number } = {}
-): THREE.BufferGeometry {
-  const { amount = 0.9, cols = 5, rows = 7, wander = 0.35 } = opts;
-  const seed = rng ? rng.float() * 40 : 0;
-  const pos: number[] = [];
-  const nrm: number[] = [];
-  const uv: number[] = [];
-  const col: number[] = [];
-  const idx: number[] = [];
-  // Runs concentrate toward the middle of a sill and drift as they fall.
-  for (let j = 0; j <= rows; j++) {
-    const v = j / rows; // 0 at the source, 1 at the tail
-    const drift = (fbm3(seed + v * 2.3, 4.1, 1.7, 2) - 0.5) * wander * width * v;
-    // the run narrows as it dries out, but never to a point
-    const wj = width * (1 - v * 0.42) * (0.85 + 0.3 * fbm3(seed + 9, v * 3.1, 2.2, 2));
-    for (let i = 0; i <= cols; i++) {
-      const u = i / cols;
-      pos.push((u - 0.5) * wj + drift, -v * len, 0);
-      nrm.push(0, 0, 1);
-      uv.push(u, v);
-      // Feathered on all four edges: a hard-edged strip is a painted stripe.
-      const side = Math.sin(Math.PI * u) ** 0.8;
-      const head = Math.min(1, v / 0.1);
-      const tail = 1 - v * v;
-      const broken = 0.55 + 0.75 * fbm3(seed + u * 4.3, v * 5.7, 3.3, 2);
-      const g = Math.min(1, amount * side * head * tail * broken);
-      col.push(0, g, g * 0.45);
-    }
-  }
-  const row = cols + 1;
-  for (let j = 0; j < rows; j++) {
-    for (let i = 0; i < cols; i++) {
-      const a = j * row + i;
-      idx.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(idx);
-  g.computeBoundingBox();
-  g.computeBoundingSphere();
-  g.userData.visualOnly = true; // a surface stain, never a ledge
-  return g;
-}
-
-// -------------------------------------------------------------- primitives --
-/** Convex/simple polygon extruded along +Y. pts = [[x,z], ...] CCW. */
-export function polyPrism(
-  pts: number[][],
-  height: number,
-  opts: { bevel?: number } = {}
-): THREE.ExtrudeGeometry {
-  const shape = new THREE.Shape();
-  shape.moveTo(pts[0][0], pts[0][1]);
-  for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i][0], pts[i][1]);
-  shape.closePath();
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: height,
-    bevelEnabled: !!opts.bevel,
-    bevelThickness: opts.bevel ?? 0,
-    bevelSize: opts.bevel ?? 0,
-    bevelSegments: 1,
-    steps: 1,
-  });
-  geo.rotateX(-Math.PI / 2);
-  geo.computeVertexNormals();
-  geo.computeBoundingBox();
-  return geo;
-}
-
-/**
- * A drift berm: a ridge of blown sand or swept rubble piled against a wall.
- *
- * Runs along local +X for `len`, `w` deep in Z with the TALL edge at z=0 (put
- * that edge against the wall) feathering to nothing at z=w. The crest wanders and
- * dips along its length and the toe is scalloped, so it never reads as an
- * extruded triangle. This is the single cheapest fix for the hard geometric line
- * where a wall meets the ground — the thing that otherwise looks like a
- * Z-fighting seam in every wide shot.
- */
-export function driftBerm(
-  rng: Rng,
-  len: number,
-  w: number,
-  h: number,
-  opts: { nz?: number } = {}
-): THREE.BufferGeometry {
-  const nx = Math.max(4, Math.round(len / 0.55));
-  const nz = opts.nz ?? 4;
-  const pos: number[] = [];
-  const nrm: number[] = [];
-  const uv: number[] = [];
-  const idx: number[] = [];
-  const seed = rng.float() * 30;
-  for (let i = 0; i <= nx; i++) {
-    const u = i / nx;
-    const x = (u - 0.5) * len;
-    // crest height wanders, and the ends taper into the ground
-    const taper = Math.min(1, Math.min(u, 1 - u) * 6);
-    const wob = 0.45 + fbm3(x * 0.7 + seed, 2.1, seed, 3) * 1.1;
-    const ch = h * wob * taper;
-    const cw = w * (0.6 + fbm3(x * 0.5 + seed + 7, 5.3, 1.9, 2) * 0.85);
-    for (let j = 0; j <= nz; j++) {
-      const v = j / nz;
-      // cosine section: steep at the wall, long feathered toe out into the road
-      const y = ch * Math.cos((v * Math.PI) / 2) ** 1.7;
-      const rip = fbm3(x * 2.3 + seed, v * 3.1, 8.4, 2) - 0.5;
-      pos.push(x, Math.max(0, y + rip * h * 0.22 * (1 - v)), v * cw);
-      nrm.push(0, 1, 0);
-      uv.push(x * 0.5, v * cw * 0.5);
-    }
-  }
-  const row = nz + 1;
-  for (let i = 0; i < nx; i++) {
-    for (let j = 0; j < nz; j++) {
-      const a = i * row + j;
-      idx.push(a, a + 1, a + row, a + 1, a + row + 1, a + row);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  g.computeBoundingBox();
-  g.computeBoundingSphere();
-  return g;
 }
 
 /** Noise-deformed rock / masonry chunk. */
@@ -947,13 +796,6 @@ export function clothGeometry(w: number, h: number, opts: ClothOptions = {}): TH
     hem = 1,
     /** Ragged / scalloped bottom edge amplitude, in metres. */
     fray = 0.0,
-    /**
-     * Which way the cloth bellies. Sag and bulge push toward -z by default;
-     * `bow: -1` flips them, which is what a rug hung flat on a facade needs so
-     * it bows out into the street instead of through the wall behind it.
-     */
-    bow = 1,
-    topEdge,
   } = opts;
   const u0 = uRange ? uRange[0] : 0;
   const u1 = uRange ? uRange[1] : 1;
@@ -975,9 +817,6 @@ export function clothGeometry(w: number, h: number, opts: ClothOptions = {}): TH
     return f < 0.5 ? f * 4 - 1 : 3 - f * 4;
   };
 
-  const seam = topEdge
-    ? Array.from({ length: nx }, (_, i): THREE.Vector3Like => topEdge(u0 + (i / segX) * (u1 - u0)))
-    : null;
   for (let j = 0; j < ny; j++) {
     for (let i = 0; i < nx; i++) {
       const k = j * nx + i;
@@ -995,7 +834,6 @@ export function clothGeometry(w: number, h: number, opts: ClothOptions = {}): TH
       const cr = tri(u * 2.6 + v * 1.15 + seed * 0.37);
       z += cr * wrinkle * 0.85 * (0.4 + 0.6 * (1 - v));
       z -= bulge * Math.sin(u * Math.PI) * Math.sin(v * Math.PI);
-      z *= bow;
       y -= cat * sag * 0.5;
       x += twist * (v - 0.5) * Math.sin(u * 4 + seed);
       if (j === 0 && fray > 0) {
@@ -1003,13 +841,11 @@ export function clothGeometry(w: number, h: number, opts: ClothOptions = {}): TH
         y -= fray * (0.3 + 0.7 * Math.abs(Math.sin(u * 8.7 + seed * 1.7)));
         x += fray * 0.35 * Math.sin(u * 15.3 + seed);
       }
-      const pin = seam?.[i];
-      const blend = v * v;
-      P[k * 3] = pin ? THREE.MathUtils.lerp(x, pin.x, blend) : x;
-      P[k * 3 + 1] = pin ? y + blend * (pin.y - (y + (1 - v) * h)) : y;
-      P[k * 3 + 2] = pin ? THREE.MathUtils.lerp(z, pin.z, blend) : z;
-      UV[k * 2] = uu;
-      UV[k * 2 + 1] = v;
+      P[k * 3] = x;
+      P[k * 3 + 1] = y;
+      P[k * 3 + 2] = z;
+      UV[k * 2] = u * w;
+      UV[k * 2 + 1] = v * h;
       // the hem: a rolled bead at the bottom, a narrower one at the other edges
       const dBottom = v * h;
       const dTop = (1 - v) * h;
@@ -1170,6 +1006,7 @@ export function clothGeometry(w: number, h: number, opts: ClothOptions = {}): TH
   g.setIndex(idx);
   g.computeBoundingBox();
   g.computeBoundingSphere();
+  g.userData.metreUVs = true;
   return g;
 }
 

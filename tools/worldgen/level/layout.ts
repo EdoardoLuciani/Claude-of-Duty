@@ -20,15 +20,17 @@ export const STREET = {
   zMax: 46,
 };
 
-/** Alleys and open ground, as rects [x0, z0, x1, z1]. */
-export const ALLEYS: { rect: [number, number, number, number]; surface: string }[] = [
-  { rect: [-27, -12.2, -6.5, -8.2], surface: 'dirt' }, // west alley (mid street)
-  { rect: [-26, 20.2, -6.5, 24.2], surface: 'dirt' }, // west alley (near)
-  { rect: [-25, 5.6, -6.5, 9.6], surface: 'dirt' }, // west courtyard — lets the
+/** Alleys and open ground: [x0, z0, x1, z1], each minimum before its maximum. */
+export const ALLEYS: [number, number, number, number][] = [
+  [-27, -12.2, -6.5, -8.2], // west alley (mid street)
+  [-26, 20.2, -6.5, 24.2], // west alley (near)
+  [-25, 5.6, -6.5, 9.6], // west courtyard — lets the
   // late sun through onto the market, and flanks the main street
-  { rect: [6.5, 1.8, 29, 7.8], surface: 'dirt' }, // east alley — main flank
-  { rect: [6.5, -14.2, 29, -30.2], surface: 'gravel' }, // yard behind the ruin
-  { rect: [-30, -50, 30, -44], surface: 'dirt' }, // far cross street
+  [6.5, 1.8, 29, 7.8], // east alley — main flank
+  [6.5, -30.2, 29, -14.2], // yard behind the ruin
+  // the far cross street, either side of the road and up to the houses that close it
+  [-30, -58, -6.5, -44],
+  [6.5, -58, 30, -44],
 ];
 
 /**
@@ -54,10 +56,12 @@ export const BUILDINGS: BuildingSpec[] = [
     balconies: [
       [0, 1, 0, 1.102, 'metal'],
       [0, 1, 1, 1.2583, 'metal'],
-      [1, 1, 4, 1.1295, 'concrete'],
     ],
-    // This doorway opens onto the setback terrace rather than a separate slab.
-    bayKinds: { 1: { 1: { 2: 'balconyDoor' } } },
+    // Doorways onto the setback terrace need no slab.
+    terraceDoors: [
+      [1, 1, 2],
+      [1, 1, 4],
+    ],
     enterable: true,
     interiorFloors: 1,
     roofProps: 3,
@@ -103,12 +107,10 @@ export const BUILDINGS: BuildingSpec[] = [
     floors: 2,
     setback: { from: 1, depth: 2.6, side: 1 },
     wallKey: 'plaster_cream',
-    trimKey: 'concrete',
     streetSide: 1,
     secondarySide: 2,
     damage: 0.25,
     balconies: [
-      [1, 1, 0, 1.2704, 'concrete'],
       [2, 1, 0, 1.0859, 'metal'],
       [2, 1, 1, 1.1292, 'metal'],
       [2, 1, 2, 1.2994, 'metal'],
@@ -168,10 +170,12 @@ export const BUILDINGS: BuildingSpec[] = [
       [0, 1, 0, 1.034, 'concrete'],
       [0, 1, 2, 1.3493, 'metal'],
       [0, 1, 3, 1.3094, 'metal'],
-      [1, 1, 0, 1.2584, 'metal'],
     ],
-    // Join the inset apartment slab to its existing terrace doorway.
-    bayKinds: { 1: { 1: { 1: { kind: 'balconyDoor', floorBridge: true } } } },
+    // Doorways onto the setback terrace need no slab.
+    terraceDoors: [
+      [1, 1, 0],
+      [1, 1, 1],
+    ],
     enterable: true,
     roofAccess: false,
     roofProps: 5,
@@ -243,7 +247,6 @@ export const BUILDINGS: BuildingSpec[] = [
     damage: 0.55,
     balconies: [[1, 1, 0, 1.2482, 'metal']],
     ruin: true,
-    ruinSide: 1,
     enterable: true, // walkable ruin; the dark shell had no collision
     wallCuts: [{ side: 2, f: 1, x: -1.625, w: 1.8, h: 2.36 }],
     exteriorStairs: [
@@ -297,7 +300,7 @@ export const BUILDINGS: BuildingSpec[] = [
     damage: 0.3,
     balconies: [[0, 1, 1, 1.2836, 'concrete']],
     arches: true,
-    bayKinds: { 1: { 1: { 1: 'balconyDoor' } } }, // opens onto the setback terrace
+    terraceDoors: [[1, 1, 1]], // opens onto the setback terrace
     enterable: true,
     interiorFloors: 1,
     roofProps: 4,
@@ -484,9 +487,12 @@ export const BUILDINGS: BuildingSpec[] = [
       [3, 2, 4, 1.1872, 'metal'],
     ],
     // Retain the side entrances without adding slabs over the exterior stair.
-    bayKinds: {
-      2: { 1: { 0: 'balconyDoor', 2: 'balconyDoor', 4: 'balconyDoor' }, 2: { 1: 'balconyDoor' } },
-    },
+    terraceDoors: [
+      [2, 1, 0],
+      [2, 1, 2],
+      [2, 1, 4],
+      [2, 2, 1],
+    ],
     enterable: true,
     interiorFloors: 1,
     roofProps: 5,
@@ -553,7 +559,6 @@ export const BUILDINGS: BuildingSpec[] = [
       [3, 1, 4, 1.0227, 'metal'],
     ],
     ruin: true,
-    ruinSide: 3,
     collapseDebris: [14.547, -22.715],
     enterable: true,
     roofProps: 2,
@@ -600,7 +605,7 @@ export const BUILDINGS: BuildingSpec[] = [
       [3, 2, 0, 1.3222, 'metal'],
       [3, 2, 2, 1.1864, 'concrete'],
     ],
-    bayKinds: { 3: { 2: { 4: 'balconyDoor' } } },
+    terraceDoors: [[3, 2, 4]],
     arches: true,
     enterable: true,
     interiorFloors: 1,
@@ -681,7 +686,6 @@ export const BUILDINGS: BuildingSpec[] = [
     wallKey: 'plaster_sand',
     streetSide: 1,
     damage: 0.15,
-    skipSides: [1],
     roofProps: 3,
   },
   {
@@ -694,7 +698,6 @@ export const BUILDINGS: BuildingSpec[] = [
     wallKey: 'plaster_cream',
     streetSide: 1,
     damage: 0.2,
-    skipSides: [1],
     roofProps: 2,
   },
   {
@@ -707,7 +710,6 @@ export const BUILDINGS: BuildingSpec[] = [
     wallKey: 'plaster_pink',
     streetSide: 3,
     damage: 0.15,
-    skipSides: [3],
     roofProps: 3,
   },
   {
@@ -720,7 +722,6 @@ export const BUILDINGS: BuildingSpec[] = [
     wallKey: 'plaster_blue',
     streetSide: 3,
     damage: 0.2,
-    skipSides: [3],
     roofProps: 2,
   },
   {
@@ -733,7 +734,6 @@ export const BUILDINGS: BuildingSpec[] = [
     wallKey: 'plaster_cream',
     streetSide: 3,
     damage: 0.25,
-    skipSides: [3],
     roofProps: 2,
   },
   // BS1/BS2 pulled apart to make room for BS3 in the middle of the far skyline.
@@ -816,25 +816,7 @@ export const BUILDINGS: BuildingSpec[] = [
  * Most street views end here, so it steps in height and depth: a low west block, a taller
  * east block with a tower on top, and an arch between them with sky above it.
  */
-export const GATE = {
-  z: -42.5,
-  depth: 3.2,
-  span: 5.6,
-  height: 4.9,
-  /** Height over the arch spandrel — deliberately the LOWEST part of the mass. */
-  bodyH: 6.7,
-  /** West block. */
-  xL0: -8.6,
-  xL1: -2.8,
-  hL: 7.9,
-  /** East block, standing half a metre proud of the arch. */
-  xR0: 2.8,
-  xR1: 6.1,
-  hR: 9.5,
-  eastProud: 0.55,
-  /** Top of the tower over the east block. */
-  hT: 12.4,
-};
+export const GATE = { z: -42.5, span: 5.6 };
 
 /** Anchors for procedural micro-detail around the explicit placements. */
 export const SET_PIECES = {
@@ -849,42 +831,12 @@ export const SET_PIECES = {
     [-9.02, 5.4, 19.0, -8.62, 5.6, 24.5, 0.6], // W1/W5 inset upper walls
     [6.4, 5.6, 1.7, 6.4, 5.4, 8.0, 0.7], // E2: keep the lower mount inside the corner
   ],
-  /** Laundry lines with hanging cloth: [x0, y0, z0, x1, y1, z1] */
-  laundry: [
-    // Kept off the main sightline and up at balcony height: lines that cross the
-    // street at eye level clutter the vista and read as floating cards.
-    [6.15, 3.6, 9.0, 6.15, 3.75, 14.2],
-    [-6.15, 3.7, 1.0, -6.15, 3.6, 5.4],
-    [-6.15, 6.6, -20.5, -6.15, 6.4, -15.5],
-    [6.15, 6.5, -6.0, 6.15, 6.7, -1.0],
-    [-6.15, 3.65, -27.0, -6.15, 3.8, -22.0],
-    [6.15, 3.7, 21.0, 6.15, 3.6, 25.5],
-  ],
-  /** Hanging rugs / cloth on facades: [x, y, z, ry, w, h] */
-  hangings: [
-    [-6.45, 2.6, 7.4, Math.PI / 2, 1.5, 2.1],
-    [-6.45, 2.4, 4.5, Math.PI / 2, 1.2, 1.7],
-    [6.45, 2.7, 6.0, -Math.PI / 2, 1.6, 2.2],
-    [6.45, 2.5, -8.5, -Math.PI / 2, 1.3, 1.9],
-    [-6.45, 2.5, -16.0, Math.PI / 2, 1.4, 2.0],
-  ],
-  /** Rubble piles: [x, z, radius, count] */
+  /** Rubble piles: [x, z, radius] */
   rubble: [
-    [-4.2, -20.5, 2.4, 34],
-    [5.0, -14.5, 2.8, 40],
-    [-1.5, -40.0, 2.0, 26],
-    [7.6, -30.5, 2.2, 28],
-    [-5.0, 26.0, 1.6, 18],
-  ],
-  /** Loose curbside fragments: [x, z, radius, count] */
-  streetRubble: [
-    [-5.4, 16.5, 1.879, 24],
-    [5.5, 11, 1.539, 24],
-    [-5.6, 2, 1.17, 21],
-    [5.6, -4, 1.505, 20],
-    [-5.5, -13.5, 1.78, 18],
-    [5.4, -19, 1.168, 30],
-    [-5.3, -25.5, 1.227, 28],
-    [5.5, -33, 1.341, 23],
+    [-4.2, -20.5, 2.4],
+    [5.0, -14.5, 2.8],
+    [-1.5, -40.0, 2.0],
+    [7.6, -30.5, 2.2],
+    [-5.0, 26.0, 1.6],
   ],
 };

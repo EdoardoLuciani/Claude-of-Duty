@@ -1,333 +1,84 @@
 import * as THREE from 'three';
 
-import { hasOwn } from '../core/guards.ts';
-import type { SurfaceName } from '../physics/surfaces.ts';
 import type { SurfaceMaterialOptions, SurfaceParams } from './shader-tsl.ts';
-import type { SURFACES_TSL } from './surfaces-index-tsl.ts';
 
 /**
- * The surface library.
- *
- * `bake`  — how the texture set is generated (resolution, the metres the tile
- *           spans, and the peak-to-trough relief that sets the normal slope).
- * `mat`   — parameters for the material shaders (see params.js).
- * `three` — properties applied straight to the THREE material.
- * `surface` — the shared physics/FX surface vocabulary from ARCHITECTURE.md.
+ * How each surface baked in `tools/blender/world_surfaces/` renders. The bake owns relief,
+ * colour and tile size; `mat` tunes the shader and `three` goes straight to the material.
  */
-export interface BakeDefinition {
-  size: number;
-  worldSize: number;
-  relief: number;
-  seed: number;
-  param?: [number, number, number, number];
-  tintA?: number;
-  tintB?: number;
-}
 interface MaterialDefinition {
-  surface: SurfaceName;
-  bake: BakeDefinition;
   mat: Partial<SurfaceParams>;
   three?: SurfaceMaterialOptions;
 }
 
-export type MaterialName = keyof typeof SURFACES_TSL;
-export const LIBRARY: Record<MaterialName, MaterialDefinition> = {
-  // ------------------------------------------------------------ masonry ----
-  concrete: {
-    surface: 'concrete',
-    bake: { size: 1024, worldSize: 2.5, relief: 0.09, seed: 11, param: [1, 0, 0, 0] },
-    mat: {
-      scale: 2.5,
-      parallax: 0.016,
-      detile: 0.4,
-      detail: [9, 0.95, 0.58, 26],
-      macro: [0.085, 0.62, 0.24, 0.45],
-      // 3-4 m pour/wash variation at real contrast plus a 12 m band, so a long
-      // retaining wall or a barrier run is not one value end to end.
-      macroBig: [2.05, 0.13, 0.028, 0],
-      patch: [0.28, 2.0, 0.145, -0.08],
-      weather: [0.42, 0.4, 0.55, 0.5],
-      wearColor: 0x9a978f,
-      dustColor: 0x8b7f6a,
-      grimeColor: 0x2b2823,
-      roughness: [0.98, -0.01, 0.24],
-    },
-  },
-  concrete_floor: {
-    surface: 'concrete',
-    bake: { size: 1024, worldSize: 2.5, relief: 0.075, seed: 47, param: [0, 1, 0, 0] },
-    mat: {
-      scale: 3.2,
-      parallax: 0.01,
-      detile: 0,
-      detail: [9, 0.9, 0.52, 26],
-      macro: [0.075, 0.48, 0.18, 0.3],
-      macroRelief: 0.3,
-      weather: [0.55, 0.1, 0.15, 0.5],
-      roughness: [1.0, 0.0, 0.22],
-    },
-  },
-  brick: {
-    surface: 'concrete',
-    bake: { size: 1024, worldSize: 1.35, relief: 0.055, seed: 23 },
-    mat: {
-      scale: 1.35,
-      // 0.12 of height range x 0.024 m = ~2.5 mm of mortar parallax
-      parallax: 0.024,
-      parallaxLayers: 24,
-      detile: 0,
-      detail: [7, 0.88, 0.48, 22],
-      macro: [0.09, 0.58, 0.22, 0.55],
-      macroBig: [1.95, 0.115, 0.03, 0],
-      weather: [0.4, 0.5, 0.6, 0.55],
-      wearColor: 0xa08678,
-      grimeColor: 0x241f19,
-      roughness: [0.98, -0.01, 0.26],
-    },
-  },
-  plaster: {
-    surface: 'plaster',
-    bake: { size: 1024, worldSize: 2.2, relief: 0.06, seed: 5 },
-    mat: {
-      scale: 2.2,
-      parallax: 0.014,
-      detile: 0.8,
-      detail: [10, 0.95, 0.54, 24],
-      // 0.085 puts the coarsest band of the macro map at ~4 m; the contrast
-      // expansion is what turns it from a 5% wash into a real 20% swing, and the
-      // second band at 0.026 zones the facade at ~13 m. Between them a 12 m
-      // elevation reads as damp/dry/bleached areas instead of one flat colour.
-      macro: [0.085, 0.72, 0.26, 0.5],
-      macroBig: [2.15, 0.15, 0.026, 0],
-      // ~18% of every facade is a replastered rectangle at +/-17% value.
-      // A 12 m elevation seen at 3 m is mostly ONE surface, so the only thing
-      // that can stop it reading as flat colour is structure at 1-4 m.
-      patch: [0.34, 2.2, 0.175, -0.1],
-      // streaks are gated by the runoff model now, so the amplitude can be real
-      weather: [0.34, 0.5, 0.6, 0.5],
-      wearColor: 0xb0a692,
-      dustColor: 0x9c8a6c,
-      grimeColor: 0x2a251d,
-      roughness: [0.97, -0.02, 0.26],
-    },
-  },
+const MASONRY: Partial<SurfaceParams> = {
+  macro: [0.085, 0.42, 0.16, 0.4],
+  macroBig: [2.05, 0.11, 0.027, 0],
+  weather: [0.42, 0.45, 0.6, 0.1],
+};
+const GROUND: Partial<SurfaceParams> = {
+  parallax: 1,
+  macro: [0.06, 0.4, 0.14, 0.3],
+  weather: [0.2, 0, 0, 0.08],
+};
+const METAL: Partial<SurfaceParams> = {
+  uvMode: 'mesh',
+  detail: [10, 0.4, 0.22, 14],
+  macro: [0.1, 0.26, 0.14, 0.35],
+  weather: [0.3, 0.4, 0.4, 0.2],
+};
 
-  // ------------------------------------------------------------- ground ----
-  asphalt: {
-    surface: 'asphalt',
-    bake: { size: 1024, worldSize: 3.0, relief: 0.075, seed: 71 },
-    mat: {
-      scale: 3.0,
-      parallax: 0.014,
-      detile: 1.0,
-      // micro detail is gone by 16 m, so the near ground gains detail instead
-      // of shimmering at range
-      detail: [8, 0.8, 0.42, 18],
-      macro: [0.062, 0.52, 0.22, 0.25],
-      macroRelief: 0.55,
-      weather: [0.45, 0.05, 0.1, 0.26],
-      dustColor: 0x8b8071,
-      grimeColor: 0x232120,
-      roughness: [0.98, -0.02, 0.3],
-    },
+export const LIBRARY = {
+  plaster: { mat: { ...MASONRY, wearColor: 0xb0a692, dustColor: 0x9c8a6c } },
+  brick: { mat: { ...MASONRY, parallax: 1, wearColor: 0xa08678 } },
+  ashlar: { mat: { ...MASONRY, parallax: 1, wearColor: 0xc8b890, dustColor: 0x9c8a6c } },
+  concrete: { mat: { ...MASONRY, wearColor: 0x9a978f, dustColor: 0x8b7f6a } },
+  tiles: { mat: { ...MASONRY, detail: [10, 0.3, 0.2, 10], weather: [0.35, 0, 0, 0.1] } },
+  zellige: { mat: { ...MASONRY, detail: [10, 0.15, 0.1, 8], weather: [0.2, 0.3, 0.4, 0.1] } },
+  paving: { mat: { ...GROUND, dustColor: 0xa08c68 } },
+  cobble: { mat: { ...GROUND, dustColor: 0xa08c68 } },
+  cliff: {
+    mat: { uvMode: 'mesh', macro: [0.004, 0.4, 0.1, 0.4], weather: [0.1, 0, 0, 0] },
   },
-  sand: {
-    surface: 'sand',
-    bake: { size: 1024, worldSize: 2.5, relief: 0.1, seed: 91 },
+  asphalt: { mat: { ...GROUND, detile: 1, dustColor: 0x8b8071 } },
+  sand: { mat: { ...GROUND, detile: 0.8 } },
+  dirt: { mat: { ...GROUND, detile: 0.9 } },
+  gravel: { mat: { ...GROUND, detile: 0.9 } },
+  planks: {
     mat: {
-      uvMode: 'triplanar',
-      scale: 2.5,
-      detile: 0,
-      detail: [8, 0.7, 0.3, 18],
-      macro: [0.05, 0.44, 0.14, 0.35],
-      macroRelief: 0.45,
-      weather: [0.15, 0.0, 0.0, 0.18],
-      dustColor: 0xa89066,
-      grimeColor: 0x4c4132,
-      roughness: [1.0, 0.0, 0.3],
-    },
-  },
-  dirt: {
-    surface: 'dirt',
-    bake: { size: 1024, worldSize: 2.5, relief: 0.12, seed: 13 },
-    mat: {
-      uvMode: 'triplanar',
-      scale: 2.5,
-      detail: [7, 0.85, 0.36, 18],
-      macro: [0.055, 0.48, 0.18, 0.4],
-      macroRelief: 0.6,
-      weather: [0.2, 0.0, 0.0, 0.22],
-      dustColor: 0x94805c,
-      grimeColor: 0x37301f,
-      roughness: [0.98, -0.02, 0.3],
-    },
-  },
-  gravel: {
-    // 1K, not 512: at 512 the 9 mm grade was 2.5 texels wide and baked as
-    // noise. Aggregate has to be resolved in the tile or it cannot be resolved
-    // at all — the mip chain only ever removes information.
-    bake: { size: 1024, worldSize: 1.6, relief: 0.055, seed: 57 },
-    surface: 'dirt',
-    mat: {
-      uvMode: 'triplanar',
-      scale: 1.6,
-      detail: [6, 0.8, 0.34, 20],
-      macro: [0.07, 0.44, 0.2, 0.3],
-      macroRelief: 0.7,
-      // Cavity grime on a surface whose height field IS its aggregate turns
-      // every gap between stones into a black pit; 0.5 was most of the
-      // bimodal histogram the critics measured on the road.
-      weather: [0.2, 0.0, 0.0, 0.16],
-      dustColor: 0xa2947a,
-      grimeColor: 0x4a4238,
-      roughness: [0.96, -0.03, 0.28],
-    },
-  },
-
-  // -------------------------------------------------------------- metal ----
-  metal_rust: {
-    surface: 'metal',
-    bake: { size: 1024, worldSize: 1.2, relief: 0.035, seed: 37 },
-    mat: {
-      scale: 1.2,
-      parallax: 0.004,
-      detail: [9, 0.7, 0.36, 16],
-      macro: [0.1, 0.3, 0.14, 0.4],
-      weather: [0.25, 0.4, 0.5, 0.35],
-      wearColor: 0x8c8f93,
-      wearMaterial: [0.28, 1.0, 0, 0.85],
-    },
-  },
-  metal_painted: {
-    surface: 'metal',
-    bake: {
-      size: 1024,
-      worldSize: 1.5,
-      relief: 0.018,
-      seed: 61,
-      tintA: 0x4a5340,
-      tintB: 0x2a2f26,
-    },
-    mat: {
-      scale: 1.5,
-      parallax: 0.003,
-      detail: [10, 0.6, 0.32, 16],
-      macro: [0.1, 0.28, 0.14, 0.35],
-      weather: [0.3, 0.45, 0.35, 0.35],
-      wearColor: 0x8f9296,
-      wearMaterial: [0.3, 1.0, 0, 0.9],
-      // painted metal has to stay glossy enough to glint, but never mirror
-      roughness: [0.92, -0.03, 0.22],
-    },
-  },
-  metal_brushed: {
-    surface: 'metal',
-    bake: { size: 512, worldSize: 0.8, relief: 0.004, seed: 83 },
-    mat: {
-      scale: 0.8,
-      detail: [8, 0.25, 0.15, 8],
-      macro: [0.09, 0.14, 0.1, 0.2],
-      weather: [0.15, 0.15, 0.2, 0.2],
-      wearColor: 0xb9bcc0,
-      wearMaterial: [0.16, 1.0, 0, 0.9],
-    },
-    three: { anisotropy: 0.65, anisotropyRotation: 0, physical: true },
-  },
-  corrugated: {
-    surface: 'metal',
-    bake: { size: 1024, worldSize: 2.4, relief: 0.075, seed: 29 },
-    mat: {
-      scale: 2.4,
-      parallax: 0.03,
-      parallaxLayers: 24,
-      detail: [10, 0.6, 0.32, 18],
-      macro: [0.09, 0.26, 0.12, 0.3],
-      weather: [0.3, 0.5, 0.5, 0.4],
-      wearColor: 0x9aa0a4,
-      wearMaterial: [0.32, 1.0, 0, 0.85],
-    },
-  },
-
-  // ------------------------------------------------------------ organic ----
-  wood: {
-    surface: 'wood',
-    bake: { size: 1024, worldSize: 2.0, relief: 0.038, seed: 19 },
-    mat: {
-      scale: 2.0,
-      parallax: 0.008,
-      detail: [10, 0.8, 0.42, 18],
-      macro: [0.085, 0.34, 0.14, 0.5],
-      weather: [0.3, 0.35, 0.5, 0.45],
+      uvMode: 'mesh',
+      detail: [10, 0.6, 0.34, 16],
+      macro: [0.085, 0.3, 0.12, 0.45],
+      weather: [0.3, 0.3, 0.4, 0.2],
       wearColor: 0xa88b62,
-      wearMaterial: [0.5, 0.0, 0, 0.7],
+      wearMaterial: [0.6, 0, 0, 0.5],
     },
   },
-  fabric: {
-    surface: 'fabric',
-    // The weave carries ~0.3 of the height range, so 0.011 m of relief over a
-    // 0.7 m tile is a ~1.5-2 mm thread bump at the 0.26 m mapping the awnings
-    // use — a real weave, not a painted grid.
-    bake: { size: 512, worldSize: 0.7, relief: 0.008, seed: 43, tintA: 0x5a5445, tintB: 0x3a3830 },
+  rust: { mat: { ...METAL, metalness: 0.35, wearColor: 0x8c8f93 } },
+  paint: { mat: { ...METAL, metalness: 0 } },
+  corrugated: { mat: { ...METAL, uvMode: 'planar', parallax: 1, maskMetal: true } },
+  canvas: {
     mat: {
-      scale: 0.7,
-      detail: [6, 0.42, 0.28, 10],
-      // 1.4 m macro at real contrast: sun-bleached panels and damp panels
-      macro: [0.12, 0.34, 0.12, 0.3],
-      macroBig: [1.8, 0.07, 0.09, 0],
-      weather: [0.25, 0.2, 0.3, 0.35],
-      normalStrength: 0.8,
-      // Woven canvas: effective diffuse transmission, not open weave holes.
-      cloth: [0.1, 0.08],
+      uvMode: 'mesh',
+      detail: [6, 0.3, 0.2, 10],
+      macro: [0.12, 0.3, 0.1, 0.3],
+      weather: [0.25, 0.2, 0.3, 0.15],
+      // Diffuse transmission through the weave, not open holes.
+      transmittance: 0.1,
     },
     three: { physical: true, sheen: 0.36, sheenRoughness: 0.9, sheenColor: 0x8a8272 },
   },
-  burlap: {
-    surface: 'fabric',
-    // hessian is coarse: a fat, visible thread bump
-    bake: { size: 512, worldSize: 0.5, relief: 0.018, seed: 67 },
-    mat: {
-      scale: 0.5,
-      parallax: 0.003,
-      detail: [6, 0.4, 0.28, 9],
-      macro: [0.14, 0.32, 0.12, 0.35],
-      macroBig: [1.7, 0.06, 0.11, 0],
-      weather: [0.4, 0.15, 0.35, 0.4],
-      dustColor: 0x9c8760,
-      normalStrength: 1.15,
-      // Filled sacks are opaque even if the hessian alone would transmit.
-      cloth: [0, 0.1],
-    },
-    three: { physical: true, sheen: 0.4, sheenRoughness: 0.95, sheenColor: 0x9c8b68 },
-  },
-  foliage: {
-    surface: 'foliage',
-    bake: { size: 512, worldSize: 0.6, relief: 0.02, seed: 79 },
-    mat: {
-      uvMode: 'mesh',
-      scale: 1,
-      alphaMask: true,
-      detail: [4, 0.25, 0.15, 8],
-      macro: [0.16, 0.3, 0.08, 0.6],
-      weather: [0.15, 0.0, 0.0, 0.2],
-      // Visible diffuse transmission through the leaf, separate from its cutout.
-      cloth: [0.12, 0],
-    },
-    three: {
-      side: THREE.DoubleSide,
-      alphaTest: 0.45,
-      physical: true,
-    },
+  scrub: {
+    mat: { uvMode: 'mesh', alphaMask: true, transmittance: 0.12, weather: [0.15, 0, 0, 0] },
+    three: { side: THREE.DoubleSide, alphaTest: 0.45, physical: true },
   },
   glass: {
-    surface: 'glass',
-    bake: { size: 512, worldSize: 2.0, relief: 0.0008, seed: 3 },
     mat: {
-      scale: 2.0,
+      uvMode: 'mesh',
       detail: [3, 0.06, 0.05, 6],
       macro: [0.05, 0.1, 0.06, 0.1],
-      weather: [0.1, 0.3, 0.4, 0.15],
-      normalStrength: 0.35,
-      roughness: [0.9, -0.01, 0.03],
+      weather: [0.1, 0.3, 0.4, 0],
+      roughness: [1, 0, 0.03],
     },
     three: {
       physical: true,
@@ -340,24 +91,8 @@ export const LIBRARY: Record<MaterialName, MaterialDefinition> = {
       depthWrite: false,
     },
   },
-};
+  /** The baked prop atlas; it already carries paint, wear and grime. */
+  prop_atlas: { mat: { uvMode: 'mesh' } },
+} satisfies Record<string, MaterialDefinition>;
 
-/** Alias -> library key, so callers can ask for the physics surface name. */
-const ALIASES = {
-  metal: 'metal_painted',
-  steel: 'metal_brushed',
-  rust: 'metal_rust',
-  sandbag: 'burlap',
-  ground: 'dirt',
-  road: 'asphalt',
-  stucco: 'plaster',
-  wall: 'concrete',
-  floor: 'concrete_floor',
-  plank: 'wood',
-  leaf: 'foliage',
-  window: 'glass',
-} satisfies Record<string, MaterialName>;
-
-export function resolveName(name: string): string {
-  return hasOwn(ALIASES, name) ? ALIASES[name] : name;
-}
+export type MaterialName = keyof typeof LIBRARY;

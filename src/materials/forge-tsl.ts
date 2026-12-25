@@ -9,22 +9,11 @@ import {
   QuadMesh,
   RenderTarget,
   RepeatWrapping,
-  SRGBColorSpace,
 } from 'three/webgpu';
-import type { Node, Renderer } from 'three/webgpu';
+import type { Renderer } from 'three/webgpu';
 
 import { normalFromHeight } from './normal-tsl.ts';
 import { detailSurface, macroSurface } from './surfaces-tsl.ts';
-
-export interface SurfaceNode {
-  get(name: 'albedo' | 'height' | 'ao' | 'rough' | 'metal'): Node;
-}
-interface SurfaceBakeInput {
-  size: number;
-  worldSize: number;
-  relief: number;
-  surface: SurfaceNode;
-}
 
 const targetOptions = {
   depthBuffer: false,
@@ -36,12 +25,15 @@ const targetOptions = {
   colorSpace: NoColorSpace,
 };
 
-function bakeWithHeight(
-  renderer: Renderer,
-  size: number,
-  outputs: readonly RenderTarget[],
-  draw: (height: RenderTarget, material: MeshBasicNodeMaterial, quad: QuadMesh) => void
-): void {
+/** Layers of the shared map: linear micro albedo/height, its tangent-space Sobel normal and the
+ * RGBA macro variation. One texture, because every material samples all three and WebGPU
+ * guarantees only sixteen per stage. */
+export const DETAIL = 0,
+  DETAIL_NORMAL = 1,
+  MACRO = 2;
+
+export function bakeShared(renderer: Renderer, size = 1024): RenderTarget {
+  const shared = new RenderTarget(size, size, { ...targetOptions, depth: 3 });
   const height = new RenderTarget(size, size, {
     depthBuffer: false,
     type: HalfFloatType,
@@ -58,55 +50,10 @@ function bakeWithHeight(
     toneMapped: false,
   });
   const quad = new QuadMesh(material);
+  const surface = detailSurface(uv(), float(1)),
+    macro = macroSurface(uv(), float(2));
   const previous = renderer.getRenderTarget();
   try {
-    draw(height, material, quad);
-  } catch (error) {
-    for (const output of outputs) output.dispose();
-    throw error;
-  } finally {
-    renderer.setRenderTarget(previous);
-    height.dispose();
-    material.dispose();
-  }
-}
-
-/** Bake the shared, linear RGBA macro map on the initialized WebGPU renderer. */
-export function bakeMacro(renderer: Renderer, size = 256, seed = 2): RenderTarget {
-  const target = new RenderTarget(size, size, targetOptions);
-  // This is data, not sRGB colour. The fine fbm band lives in alpha; blending
-  // would premultiply the three other channels and corrupt the packed map.
-  const material = new MeshBasicNodeMaterial({
-    transparent: true,
-    blending: NoBlending,
-    depthTest: false,
-    depthWrite: false,
-    toneMapped: false,
-  });
-  const surface = macroSurface(uv(), float(seed));
-  material.colorNode = surface.rgb;
-  material.opacityNode = surface.a;
-  const quad = new QuadMesh(material);
-  const previous = renderer.getRenderTarget();
-  try {
-    renderer.setRenderTarget(target);
-    quad.render(renderer);
-  } catch (error) {
-    target.dispose();
-    throw error;
-  } finally {
-    renderer.setRenderTarget(previous);
-    material.dispose();
-  }
-  return target; // The caller owns the target and its texture.
-}
-
-/** Bake linear micro albedo/height and its tangent-space Sobel normal. */
-export function bakeDetail(renderer: Renderer, size = 1024, seed = 1): RenderTarget {
-  // Both tiles have identical dimensions, format, addressing and mip filtering.
-  const detail = new RenderTarget(size, size, { ...targetOptions, depth: 2 });
-  const surface = detailSurface(uv(), float(seed));
-  bakeWithHeight(renderer, size, [detail], (height, material, quad): void => {
     material.colorNode = vec3(surface.a);
     renderer.setRenderTarget(height);
     quad.render(renderer);
@@ -114,7 +61,7 @@ export function bakeDetail(renderer: Renderer, size = 1024, seed = 1): RenderTar
     material.colorNode = surface.rgb;
     material.opacityNode = surface.a;
     material.needsUpdate = true;
-    renderer.setRenderTarget(detail, 0);
+    renderer.setRenderTarget(shared, DETAIL);
     quad.render(renderer);
 
     material.colorNode = normalFromHeight(
@@ -124,53 +71,22 @@ export function bakeDetail(renderer: Renderer, size = 1024, seed = 1): RenderTar
     ); // 0.25 m tile, 3.4 mm relief
     material.opacityNode = float(1);
     material.needsUpdate = true;
-    renderer.setRenderTarget(detail, 1);
-    quad.render(renderer);
-  });
-  return detail;
-}
-
-/** Bake a TSL surface with the legacy albedo+height / ORM / normal packing. */
-export function bakeSurface(
-  renderer: Renderer,
-  { size, worldSize, relief, surface }: SurfaceBakeInput
-): {
-  albedo: RenderTarget;
-  orm: RenderTarget;
-  normal: RenderTarget;
-} {
-  const albedo = new RenderTarget(size, size, { ...targetOptions, colorSpace: SRGBColorSpace });
-  const orm = new RenderTarget(size, size, targetOptions);
-  const normal = new RenderTarget(size, size, targetOptions);
-  bakeWithHeight(renderer, size, [albedo, orm, normal], (height, material, quad): void => {
-    material.colorNode = vec3(surface.get('height').toFloat());
-    renderer.setRenderTarget(height);
+    renderer.setRenderTarget(shared, DETAIL_NORMAL);
     quad.render(renderer);
 
-    material.colorNode = surface.get('albedo').toVec3();
-    material.opacityNode = surface.get('height').toFloat();
+    // Data, not colour: blending would premultiply the fine band kept in alpha.
+    material.colorNode = macro.rgb;
+    material.opacityNode = macro.a;
     material.needsUpdate = true;
-    renderer.setRenderTarget(albedo);
+    renderer.setRenderTarget(shared, MACRO);
     quad.render(renderer);
-
-    material.colorNode = vec3(
-      surface.get('ao').toFloat(),
-      surface.get('rough').toFloat(),
-      surface.get('metal').toFloat()
-    );
-    material.opacityNode = float(1);
-    material.needsUpdate = true;
-    renderer.setRenderTarget(orm);
-    quad.render(renderer);
-
-    material.colorNode = normalFromHeight(
-      height.texture,
-      vec2(1 / size, 1 / size),
-      float(relief / worldSize)
-    );
-    material.needsUpdate = true;
-    renderer.setRenderTarget(normal);
-    quad.render(renderer);
-  });
-  return { albedo, orm, normal }; // Caller owns the three targets.
+  } catch (error) {
+    shared.dispose();
+    throw error;
+  } finally {
+    renderer.setRenderTarget(previous);
+    height.dispose();
+    material.dispose();
+  }
+  return shared;
 }

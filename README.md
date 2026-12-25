@@ -81,7 +81,7 @@ and can take several minutes.
 ```sh
 bun ci
 bun run dev    # http://127.0.0.1:5173/
-bun run verify # contributor checks; Blender runs only for changed world props
+bun run verify # contributor checks; Blender runs only for changed world recipes
 ```
 
 Run only one asset-producing command at a time per worktree. The dev server generates assets

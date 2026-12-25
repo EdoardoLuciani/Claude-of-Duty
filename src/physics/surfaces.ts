@@ -257,7 +257,7 @@ export const LAYER = {
 export const MASK = {
   ALL: 0xffff & ~LAYER.TRIGGER,
   /** Everything a character capsule collides with. */
-  CHARACTER: LAYER.STATIC | LAYER.PROP | LAYER.CLIP,
+  CHARACTER: LAYER.STATIC | LAYER.PROP | LAYER.GLASS | LAYER.CLIP,
   /** Everything a bullet can strike. */
   BULLET:
     LAYER.STATIC |
@@ -274,7 +274,7 @@ export const MASK = {
   /** Line of sight — glass and foliage do not block vision. */
   SIGHT: LAYER.STATIC | LAYER.PROP | LAYER.DEBRIS,
   /** What rigid debris bounces off. */
-  DEBRIS: LAYER.STATIC | LAYER.PROP | LAYER.CLIP,
+  DEBRIS: LAYER.STATIC | LAYER.PROP | LAYER.GLASS | LAYER.CLIP,
   /** Explosion occlusion. */
   EXPLOSION: LAYER.STATIC | LAYER.PROP,
 };

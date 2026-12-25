@@ -266,15 +266,15 @@ def brick_b():
 
 
 def rock_a():
-    return lump('rock_a', (.24, .21, .2), m.concrete('9d9282', chips=1), 5, 10, -.012, 1.5)
+    return lump('rock_a', (.24, .21, .2), m.concrete('9d9282', chips=1), 5, 24, -.012, 1.5)
 
 
 def rock_b():
-    return lump('rock_b', (.15, .135, .13), m.concrete('857c6e', chips=1), 14, 9, -.008, 1.6)
+    return lump('rock_b', (.15, .135, .13), m.concrete('857c6e', chips=1), 14, 20, -.008, 1.6)
 
 
 def rubble_block():
-    return lump('rubble_block', (.85, .5, .34), m.concrete('9a9080', chips=1), 31, 14, .12, .7)
+    return lump('rubble_block', (.85, .5, .34), m.concrete('9a9080', chips=1), 31, 30, .12, .7)
 
 
 def slab_shard():
