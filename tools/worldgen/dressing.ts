@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { kitModule } from './blender-meshes.ts';
 import type { Assembler } from './builder.ts';
 import type { BuildingInfo } from './buildings.ts';
-import { addModule, addRun, BOX, IDENT, LL, rubbleMound, stripedCloth } from './kit.ts';
+import { addModule, addRun, BED, BOX, IDENT, LL, rubbleMound, stripedCloth } from './kit.ts';
 import { GATE, SET_PIECES, STREET } from './level/layout.ts';
 import { ROOF_AERIALS } from './level/roof-aerials.ts';
 import { placed } from './placement.ts';
@@ -219,7 +219,7 @@ export function buildPerimeter(A: Assembler): void {
       const t = (from + bay / 2) / len;
       const px = x0 + dx * t;
       const pz = z0 + dz * t;
-      A.add('plaster_sand', BOX(A), LL(IDENT, px, WALL / 2, pz, ry, bay, WALL, 0.4), {
+      A.add('plaster_sand', BOX(A), LL(IDENT, px, (WALL - BED) / 2, pz, ry, bay, WALL + BED, 0.4), {
         masks: [0.25, 0.4, 0.2],
       });
       // A pier covers each joint, so the bays read as one wall.
@@ -228,7 +228,7 @@ export function buildPerimeter(A: Assembler): void {
       A.add(
         'plaster_sand',
         BOX(A),
-        LL(IDENT, cx, WALL / 2 + 0.07, cz, ry, 0.6, WALL + 0.14, 0.62),
+        LL(IDENT, cx, (WALL + 0.14 - BED) / 2, cz, ry, 0.6, WALL + 0.14 + BED, 0.62),
         {
           masks: [0.35, 0.4, 0.2],
         }

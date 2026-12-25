@@ -201,9 +201,15 @@ export const PALETTE = {
   },
 
   // metal
-  metal_rust: { name: 'rust', surface: 'metal', opts: { vertexMasks: true } },
-  metal_blue: enamel(0x4f7f92, 0.33),
-  metal_green: enamel(0x5f7a5a, 0.33),
+  // Roller shutters collide as one open sheet in any of these three.
+  metal_rust: {
+    name: 'rust',
+    surface: 'metal',
+    sheetThickness: 0.002,
+    opts: { vertexMasks: true },
+  },
+  metal_blue: { ...enamel(0x4f7f92, 0.33), sheetThickness: 0.002 },
+  metal_green: { ...enamel(0x5f7a5a, 0.33), sheetThickness: 0.002 },
   metal_dark: enamel(0x3d3b38, 0.27),
   steel: {
     name: 'paint',

@@ -1,10 +1,10 @@
 /** Authored surface metadata is strict; only unlabelled mesh/material names are inferred. */
 import assert from 'node:assert/strict';
 
-import { BoxGeometry, Mesh, MeshBasicMaterial } from 'three';
+import { BoxGeometry, Mesh, MeshBasicMaterial, Vector3 } from 'three';
 
 import { PhysicsSystem } from '../../src/physics/index.ts';
-import { SURFACE } from '../../src/physics/surfaces.ts';
+import { MASK, SURFACE } from '../../src/physics/surfaces.ts';
 
 const geometry = new BoxGeometry();
 const material = new MeshBasicMaterial();
@@ -34,6 +34,11 @@ delete material.userData.surface;
 const id = physics.addStatic(mesh, 'glass', { ballisticSurface: 'metal' });
 assert.equal(world.objects[id]?.surface, SURFACE.glass);
 assert.equal(world.objects[id]?.ballisticSurface, SURFACE.metal);
+physics.rebuildStatic();
+const blocked = (mask: number): boolean =>
+  physics.raycast(new Vector3(0, 0, 3), new Vector3(0, 0, -1), 6, mask).hit;
+assert(blocked(MASK.BULLET) && blocked(MASK.CHARACTER) && blocked(MASK.DEBRIS));
+assert(!blocked(MASK.SIGHT), 'soldiers and skylight see through glass');
 world.removeObject(id);
 mesh.userData.ballisticSurface = 'metla';
 assert.throws((): unknown => physics.addStatic(mesh, 'wood'), /invalid surface/);

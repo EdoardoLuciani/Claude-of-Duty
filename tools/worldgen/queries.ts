@@ -1,4 +1,4 @@
-import { ALLEYS, STREET } from './level/layout.ts';
+import { ALLEYS, BUILDINGS, STREET } from './level/layout.ts';
 import { fbm3 } from './util.ts';
 
 export const ALLEY_MOUTHS: { side: number; z0: number; z1: number }[] = [];
@@ -19,7 +19,15 @@ export function terrainVertexY(x: number, z: number): number {
     away = Math.min(away, Math.max(x0 - x, x - x1, z0 - z, z - z1));
   }
   const rise = Math.min(1, Math.max(0, (away - TERRAIN_STEP) / 8));
-  return (fbm3(x * 0.045, 7.3, z * 0.045, 3) - 0.5) * 1.1 * rise + 0.055;
+  const y = (fbm3(x * 0.045, 7.3, z * 0.045, 3) - 0.5) * 1.1 * rise + 0.055;
+  // Every vertex of a quad under a low ground floor stays below its slab.
+  const underFloor = BUILDINGS.some(
+    (b): boolean =>
+      b.interiorFloors !== undefined &&
+      Math.abs(x - b.x) < b.w / 2 + TERRAIN_STEP &&
+      Math.abs(z - b.z) < b.d / 2 + TERRAIN_STEP
+  );
+  return underFloor ? Math.min(y, 0.12) : y;
 }
 
 /** Terrain surface height on buildGround()'s mesh:

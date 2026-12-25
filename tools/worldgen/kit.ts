@@ -190,7 +190,9 @@ export function addModule(
             copy.boundingBox = copy.boundingSphere = null;
             return copy;
           });
-    A.add(keys[key] ?? key, fitted, matrix, { visualOnly: !solid });
+    const finish = keys[key] ?? key;
+    // A blown-out pane is only the dark behind it.
+    A.add(finish, fitted, matrix, { visualOnly: !solid || finish === 'window_void' });
   }
 }
 

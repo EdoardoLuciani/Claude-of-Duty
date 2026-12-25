@@ -132,11 +132,11 @@ class Module:
             face[wear] = worn
         return self.add(key, bm, solid, at, turn)
 
-    def pane(self, key, x0, x1, z0, z1, y):
+    def pane(self, key, x0, x1, z0, z1, y, solid=False):
         bm = bmesh.new()
         bm.faces.new([bm.verts.new(p) for p in ((x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1))])
         orient(bm, Vector((0, -1, 0)))
-        return self.add(key, bm)
+        return self.add(key, bm, solid)
 
 
 def orient(bm, front):

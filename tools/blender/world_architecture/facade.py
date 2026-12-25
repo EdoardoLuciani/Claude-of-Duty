@@ -119,7 +119,7 @@ def leaf(m, x0, x1, z0, z1, bars, y=0.):
         m.box('frame', (cx, y, z), (w - 2 * b, .04, b), .004, solid=True, hide='xX')
     for k in range(1, bars):
         m.box('frame', (cx, y, z0 + h * k / bars), (w - 2 * b, .026, .024), 0, hide='xX')
-    m.pane('window_glass', x0 + b, x1 - b, z0 + b, z1 - b, y)
+    m.pane('window_glass', x0 + b, x1 - b, z0 + b, z1 - b, y, solid=True)
 
 
 @module((1.2, 1.55))
