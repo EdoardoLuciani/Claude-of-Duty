@@ -28,7 +28,7 @@ import {
 } from './kit.ts';
 import { FRONTAGES } from './level/frontages.ts';
 import type { RectXZ, WallOpening } from './util.ts';
-import { fbm3, keyedRng, runoffStreak } from './util.ts';
+import { fbm3, keyedRng } from './util.ts';
 
 interface StairFlight extends StairOptions {
   floor: number;
@@ -223,20 +223,11 @@ const _q = new THREE.Quaternion();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3(1, 1, 1);
 
-/** True when a centred patch of half-size (hw, hh) overlaps a facade opening. */
-function inOpening(
-  x: number,
-  y: number,
-  hw: number,
-  hh: number,
-  openings: WallOpening[],
-  pad = 0
-): boolean {
-  for (const o of openings) {
-    if (Math.abs(x - o.x) < o.w / 2 + hw + pad && Math.abs(y - o.y) < o.h / 2 + hh + pad)
-      return true;
-  }
-  return false;
+/** True when a point lies within `pad` of a facade opening. */
+function inOpening(x: number, y: number, openings: WallOpening[], pad: number): boolean {
+  return openings.some(
+    (o): boolean => Math.abs(x - o.x) < o.w / 2 + pad && Math.abs(y - o.y) < o.h / 2 + pad
+  );
 }
 
 function panelMatrix(
@@ -896,64 +887,6 @@ function buildFacade(
 
   for (const fn of deco) fn();
 
-  // ---- rain runoff below every opening and ledge --------------------------
-  // The world knows where the water comes off: sills, shopfront heads, awning
-  // bars and balcony slabs. A facade with no runs below its openings reads as
-  // freshly painted, which is the one thing a street like this never is.
-  // Its own stream, so tuning the weathering never re-rolls the facade.
-  const wr = keyedRng('runoff', spec.id, f, side);
-  // Keep visible stains on solid render, including beside authored wall cuts.
-  const addRunoff = (g: THREE.BufferGeometry, x: number, y: number, depth: number): void => {
-    g.computeBoundingBox();
-    const { min, max } = g.boundingBox!;
-    if (
-      inOpening(
-        x + (min.x + max.x) / 2,
-        y + (min.y + max.y) / 2,
-        (max.x - min.x) / 2,
-        (max.y - min.y) / 2,
-        wallHoles,
-        0.02
-      )
-    ) {
-      g.dispose();
-      return;
-    }
-    A.addOnce(wallKey, g, LL(pm, x, y, depth, 0, 1, 1, 1));
-  };
-  for (const o of openings) {
-    if (o.kind === 'ragged' || o.reserved) continue;
-    // A cut replaced this bay's opening: the run off the removed window's sill
-    // would hang across it and, cooked into collision, read as an invisible wall.
-    if (cut && Math.abs(o.x - cut.x) < bw * 0.5) continue;
-    const sillY = o.y - o.h / 2;
-    // Not every sill sheds the same amount, and a couple are bone dry.
-    if (wr.float() < 0.22) continue;
-    const run = Math.min(wr.range(0.7, 1.8), Math.max(0.25, sillY - 0.12));
-    const g = runoffStreak(wr, o.w * wr.range(0.6, 1.0), run, {
-      amount: wr.range(0.72, 1.0),
-    });
-    addRunoff(g, o.x + wr.range(-0.1, 0.1), sillY - 0.03, -0.012);
-    // a second, narrower run off one corner of the sill: water finds a low spot
-    if (wr.float() < 0.55) {
-      const sgn = wr.float() < 0.5 ? -1 : 1;
-      const run2 = Math.min(wr.range(0.5, 1.3), Math.max(0.2, sillY - 0.1));
-      const g2 = runoffStreak(wr, wr.range(0.1, 0.22), run2, {
-        amount: wr.range(0.8, 1.0),
-        cols: 3,
-      });
-      addRunoff(g2, o.x + sgn * o.w * wr.range(0.32, 0.5), sillY - 0.02, -0.013);
-    }
-  }
-  // and one long run off the string course / cornice per open facade
-  if (openFace && wr.float() < 0.8) {
-    const g = runoffStreak(wr, wr.range(0.18, 0.4), wr.range(1.0, 1.8), {
-      amount: wr.range(0.78, 1.0),
-      cols: 4,
-    });
-    addRunoff(g, wr.range(-len / 2 + 0.4, len / 2 - 0.4), h - 0.16, -0.012);
-  }
-
   // ---- string course between floors, cornice under the parapet ----
   const half = len / 2;
   if (!isTop) {
@@ -985,7 +918,7 @@ function buildFacade(
         if (Math.abs(px) > len / 2 - 0.15) continue;
         if (py < 0.15 || py > h - 0.15) continue;
         // skip pocks that would land inside an opening
-        if (inOpening(px, py, 0, 0, wallHoles, 0.05)) continue;
+        if (inOpening(px, py, wallHoles, 0.05)) continue;
         // Just proud of the render. The pock is a raised-rim crater now, not a
         // solid cone, so burying the origin 4 mm inside the wall (which is what
         // hid the old cone's base) would sink the whole thing out of sight.

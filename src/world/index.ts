@@ -308,12 +308,6 @@ export class WorldSystem {
     return this.queries.groundY(p.x, p.z);
   }
 
-  /** True where a character can stand outdoors (street, pavement, alley). */
-  isOpen(x: number, z: number, margin = 0.4): boolean {
-    const p = this.worldToLevel(x, 0, z, this._v);
-    return this.queries.isOpen(p.x, p.z, margin);
-  }
-
   /** World-space ladder catch containing this point, or null. */
   ladderAt(x: number, y: number, z: number): ReturnType<WorldQueries['ladderAt']> {
     return this.queries.ladderAt(x, y, z);

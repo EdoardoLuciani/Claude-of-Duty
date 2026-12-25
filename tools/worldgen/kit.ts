@@ -24,24 +24,19 @@ export interface FacadeSpec {
 }
 export type WindowState = 'boarded' | 'open' | 'shuttered' | 'ajar' | 'curtain' | 'lit' | 'glazed';
 interface WindowOptions {
-  t?: number;
-  frameKey?: string;
-  depth?: number;
-  state?: WindowState;
-  broken?: boolean;
-  back?: boolean;
-  backSet?: number;
+  t: number;
+  state: WindowState;
+  broken: boolean;
+  back: boolean;
   /** Masonry round the opening. */
   surround: 'window_stone' | 'window_band' | 'window_arch';
-  grille?: boolean;
-  shutters?: boolean;
-  shutterKey?: string;
-  curtain?: boolean;
-  curtainKey?: string;
+  grille: boolean;
+  shutters: boolean;
+  shutterKey: string;
+  curtain: boolean;
 }
 interface DoorOptions {
-  t?: number;
-  frameKey?: string;
+  t: number;
   /** An outside door: a dressed stone doorcase and a leaf, rather than a bare casing. */
   leaf?: { style: 'door_plank' | 'door_panel'; key: string; open: number };
 }
@@ -298,15 +293,12 @@ export function windowUnit<T extends WallOpening>(
   rng: Rng,
   opts: WindowOptions
 ): T {
-  const t = opts.t ?? 0.34;
-  const frameKey = opts.frameKey ?? 'wood_dark';
-  const depth = opts.depth ?? t * 0.62; // how far in from the outer face
+  const { state, broken, back } = opts;
+  const depth = opts.t * 0.62; // how far in from the outer face
   const w = o.w;
   const h = o.h;
   const x = o.x;
   const y = o.y;
-  const state = opts.state ?? (opts.broken ? 'open' : 'glazed');
-  const broken = opts.broken ?? state === 'open';
   const boarded = state === 'boarded';
   const open = state === 'open' || state === 'ajar';
   const lit = state === 'lit';
@@ -316,8 +308,8 @@ export function windowUnit<T extends WallOpening>(
   // Set back from the glass so the reveal shadows onto it and the two planes
   // parallax against each other. `back:false` is for enterable buildings, which
   // have a real furnished room behind the wall already.
-  if (opts.back !== false) {
-    const bd = depth + (open ? 0.26 : (opts.backSet ?? 0.19));
+  if (back) {
+    const bd = depth + (open ? 0.26 : 0.19);
     // Slightly oversized so the reveal never shows daylight round the edge.
     A.add(
       lit ? 'window_glow' : 'window_void',
@@ -341,12 +333,12 @@ export function windowUnit<T extends WallOpening>(
 
   // Boards replace the joinery; an open casement keeps its frame and swings its sashes in.
   const frame = LL(pm, x, y, depth).clone();
-  const finish = { frame: frameKey, window_glass: broken ? 'window_void' : 'window_glass' };
+  const finish = { frame: 'wood_dark', window_glass: broken ? 'window_void' : 'window_glass' };
   if (open) {
     addModule(A, 'casement_frame', frame, finish, [w, h]);
     // A walkable room (`back:false`) gets no swung leaves: they are collision at head height
     // across its routes.
-    if (opts.back !== false) {
+    if (back) {
       const sw = cm(w / 2 - 0.06);
       const swing = (side: 1 | -1, angle: number): void => {
         const yaw = side < 0 ? -angle : Math.PI + angle;
@@ -396,7 +388,7 @@ export function windowUnit<T extends WallOpening>(
 
   // shutters: shut for the afternoon, or folded back at whatever angle the wind left them
   if (opts.shutters) {
-    const keys = { leaf: opts.shutterKey ?? 'joinery_blue' };
+    const keys = { leaf: opts.shutterKey };
     const sw = cm(w / 2 - 0.01);
     for (const side of [-1, 1]) {
       const shut = state === 'shuttered' || rng.float() < 0.35;
@@ -417,12 +409,10 @@ export function windowUnit<T extends WallOpening>(
       fray: 0.012,
       rng,
     });
-    A.addOnce(
-      opts.curtainKey ?? 'fabric_cream',
-      c,
-      LL(pm, x + w * 0.03, y, depth + 0.09, 0, 1, 1, 1),
-      { masks: [0.1, 0.35, 0.1], visualOnly: opts.back !== false }
-    );
+    A.addOnce('fabric_cream', c, LL(pm, x + w * 0.03, y, depth + 0.09, 0, 1, 1, 1), {
+      masks: [0.1, 0.35, 0.1],
+      visualOnly: back,
+    });
   }
   return o;
 }
@@ -477,18 +467,17 @@ export function doorUnit<T extends WallOpening>(
   A: GeometrySink,
   pm: THREE.Matrix4,
   o: T,
-  opts: DoorOptions = {}
+  opts: DoorOptions
 ): T {
   const { x, y, w, h } = o;
-  const t = opts.t ?? 0.34;
+  const { t } = opts;
   const box = BOX(A);
-  const frameKey = opts.frameKey ?? 'wood_dark';
   // Outside, stone dresses the opening and the casing stands back in the reveal.
   const deep = opts.leaf ? 0.12 : t + 0.04;
   const casing = { masks: [0.5, 0.3, 0.15] as [number, number, number] };
-  A.add(frameKey, box, LL(pm, x - w / 2 - 0.03, y, t * 0.5, 0, 0.09, h + 0.1, deep), casing);
-  A.add(frameKey, box, LL(pm, x + w / 2 + 0.03, y, t * 0.5, 0, 0.09, h + 0.1, deep), casing);
-  A.add(frameKey, box, LL(pm, x, y + h / 2 + 0.06, t * 0.5, 0, w + 0.15, 0.11, deep), casing);
+  A.add('wood_dark', box, LL(pm, x - w / 2 - 0.03, y, t * 0.5, 0, 0.09, h + 0.1, deep), casing);
+  A.add('wood_dark', box, LL(pm, x + w / 2 + 0.03, y, t * 0.5, 0, 0.09, h + 0.1, deep), casing);
+  A.add('wood_dark', box, LL(pm, x, y + h / 2 + 0.06, t * 0.5, 0, w + 0.15, 0.11, deep), casing);
   if (opts.leaf) addModule(A, 'door_stone', LL(pm, x, y, 0), {}, [w, h]);
   else
     A.add(

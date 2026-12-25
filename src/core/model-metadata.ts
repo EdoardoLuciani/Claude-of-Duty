@@ -67,7 +67,6 @@ interface WorldStreet {
 }
 interface WorldQueryData {
   street?: WorldStreet | undefined;
-  alleys?: [number, number, number, number][] | undefined;
 }
 /** Labels for the baked minimap image, which covers the manifest's world bounds. */
 export interface WorldMinimap {

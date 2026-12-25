@@ -398,7 +398,6 @@ if (meta) {
   });
   if (!volumes) fail('manifest.volumes must be an array');
   if (survival && !query?.street) fail('manifest.query.street is invalid');
-  if (!query?.alleys) fail('manifest.query.alleys must be an array');
 }
 
 async function validateMinimap(file: string | null, meta: WorldManifest | null): Promise<void> {
