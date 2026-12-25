@@ -1,7 +1,7 @@
 """Modelling kit: every part yields a closed low-poly mesh with metre-true UV charts and a
 detailed high-poly twin for the bake. Blender axes: X right, -Y front, Z up, metres."""
 from dataclasses import dataclass, field
-from math import acos, ceil, cos, pi, sin, tau
+from math import ceil, cos, pi, sin, tau
 
 import bmesh
 import bpy
@@ -337,8 +337,17 @@ def chamfer_box(w, d, h, c, taper=1):
 
 
 def newell(p):
-    q = np.roll(p, -1, 0)
-    return np.cross(p, q).sum(0) / 2
+    """Area vector of a polygon, or of each polygon in a stack."""
+    return np.cross(p, np.roll(p, -1, -2)).sum(-2) / 2
+
+
+def newells(verts, faces):
+    """`newell` of every face, batched by corner count."""
+    count, out = np.array([len(f) for f in faces]), np.empty((len(faces), 3))
+    for n in np.unique(count):
+        rows = np.flatnonzero(count == n)
+        out[rows] = newell(verts[np.array([faces[i] for i in rows])])
+    return out
 
 
 def path_lengths(points, closed=False):
@@ -773,26 +782,26 @@ def boulder(rng, size, points=14, flat=.35):
 
 def corner_normals(mesh):
     """Area-and-angle-weighted corner normals split at the crease angle."""
-    fn, area = [], []
-    for f in mesh.faces:
-        n = newell(mesh.verts[f])
-        a = np.linalg.norm(n)
-        fn.append(n / max(a, 1e-12))
-        area.append(a)
-    around = {}
-    for i, f in enumerate(mesh.faces):
-        p = mesh.verts[f]
-        for k, v in enumerate(f):
-            e0, e1 = p[k - 1] - p[k], p[(k + 1) % len(f)] - p[k]
-            d = np.dot(e0, e1) / max(1e-12, np.linalg.norm(e0) * np.linalg.norm(e1))
-            around.setdefault(tuple(np.round(mesh.verts[v], 6)), []).append(
-                (i, acos(max(-1, min(1, d))) * area[i]))
-    limit, out = cos(np.radians(mesh.crease)), []
-    for i, f in enumerate(mesh.faces):
-        row = []
-        for v in f:
-            total = sum(fn[k] * w for k, w in around[tuple(np.round(mesh.verts[v], 6))]
-                        if np.dot(fn[k], fn[i]) >= limit)
-            row.append(total / max(1e-12, np.linalg.norm(total)))
-        out.append(row)
-    return out
+    normals = newells(mesh.verts, mesh.faces)
+    area = np.linalg.norm(normals, axis=1)
+    normals /= np.maximum(area, 1e-12)[:, None]
+    count = np.array([len(f) for f in mesh.faces])
+    face, vert = np.repeat(np.arange(len(count)), count), np.concatenate(mesh.faces)
+    first = np.cumsum(count) - count
+    place = np.arange(len(vert)) - first[face]
+    before, after = (vert[first[face] + (place + step) % count[face]] for step in (-1, 1))
+    e0, e1 = mesh.verts[before] - mesh.verts[vert], mesh.verts[after] - mesh.verts[vert]
+    d = (e0 * e1).sum(1) / np.maximum(1e-12, np.linalg.norm(e0, axis=1) * np.linalg.norm(e1, axis=1))
+    weighted = normals[face] * (np.arccos(np.clip(d, -1, 1)) * area[face])[:, None]
+    # Pair each corner with every corner at its position, then keep pairs below the crease.
+    spot = np.unique(np.round(mesh.verts, 6), axis=0, return_inverse=True)[1].ravel()[vert]
+    order, shared = np.argsort(spot, kind='stable'), np.bincount(spot)
+    size = shared[spot]
+    corner = np.repeat(np.arange(len(vert)), size)
+    offset = np.arange(len(corner)) - np.repeat(np.cumsum(size) - size, size)
+    other = order[(np.cumsum(shared) - shared)[spot[corner]] + offset]
+    smooth = (normals[face[corner]] * normals[face[other]]).sum(1) >= cos(np.radians(mesh.crease))
+    corner, other = corner[smooth], other[smooth]
+    total = np.stack([np.bincount(corner, weighted[other, axis], len(vert)) for axis in range(3)], 1)
+    total /= np.maximum(1e-12, np.linalg.norm(total, axis=1))[:, None]
+    return np.split(total, first[1:])

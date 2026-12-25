@@ -5,11 +5,11 @@
   "blenderForward": "+X",
   "blenderUp": "+Z",
   "stats": {
-    "triangleInstances": 17292,
+    "triangleInstances": 16300,
     "primitives": 16,
     "materials": 1,
     "images": 3,
-    "bytes": 12825272
+    "bytes": 12758872
   },
   "clips": {
     "Idle": {

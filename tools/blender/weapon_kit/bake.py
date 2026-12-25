@@ -16,7 +16,7 @@ from common import active
 from prop_kit.bake import QUICK, Asset, Part, link
 from prop_kit.finishes import Canvas, Ink
 from prop_kit.shapes import Mesh, circle, rect
-from world_props.kit import corner_normals, newell, triangulate
+from world_props.kit import corner_normals, newells, triangulate
 
 from .charts import unwrap
 from .shapes import skin
@@ -279,6 +279,8 @@ def spares(collection, parents):
 
 def join(objects, name):
     """Join finished parts into one draw without the faces nothing can see; vertex groups stay."""
+    # Joining writes into the first part's mesh, which a spare may share.
+    objects[0].data = objects[0].data.copy()
     active(objects[0])
     for obj in objects:
         obj.select_set(True)
@@ -349,7 +351,7 @@ def convex(face):
 
 def solid(verts, faces):
     """Faces with any area: booleans leave slivers, which have no normal."""
-    return [f for f in faces if np.linalg.norm(newell(verts[f])) > 1e-6]
+    return [f for f, size in zip(faces, np.linalg.norm(newells(verts, faces), axis=1)) if size > 1e-6]
 
 
 def plain(verts, faces, radius, coord):

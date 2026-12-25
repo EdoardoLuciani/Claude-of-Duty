@@ -5,7 +5,7 @@ from math import cos, pi, radians, tau
 import numpy as np
 
 from prop_kit.shapes import Mesh, planar
-from world_props.kit import newell
+from world_props.kit import newells
 
 SMOOTH = cos(radians(40))    # neighbours closer than this belong to one curved wall
 FLAT = cos(radians(56))      # a flat chart may lean this far from its first face
@@ -71,7 +71,7 @@ def unroll(verts, faces, normals, area, members):
 def unwrap(verts, faces, crease=50):
     """A charted Mesh. Vertices are millimetres and faces are closed polygons."""
     verts, faces = np.asarray(verts, float), [list(f) for f in faces]
-    area_vector = np.array([newell(verts[f]) for f in faces])
+    area_vector = newells(verts, faces)
     area = np.maximum(np.linalg.norm(area_vector, axis=1), 1e-12)
     normals = area_vector / area[:, None]
     beside = neighbours(faces)

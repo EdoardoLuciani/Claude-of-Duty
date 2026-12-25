@@ -162,11 +162,11 @@
     }
   },
   "stats": {
-    "triangles": 25422,
+    "triangles": 25126,
     "primitives": 12,
     "materials": 1,
     "images": 3,
-    "bytes": 13901400
+    "bytes": 13881184
   },
   "textureResolution": 2048,
   "contactGeometry": {

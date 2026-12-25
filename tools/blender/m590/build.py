@@ -15,9 +15,10 @@ import picatinny
 from review_hands import without_review_hands
 from m590.actions import author_actions
 ROOT=Path(__file__).resolve().parents[3]
-from m590.export_actions import prepare_export_actions, validate_export
+from m590.export_actions import key_shell_visibility, validate_export
 from m590.skin import build_mechanical_skin
 from reflectance import STEEL
+from sampled_actions import prepare_export_actions
 from weapon_kit.bake import Workshop, join
 from weapon_kit.detail import Detail
 from weapon_kit.shapes import eased, skin
@@ -418,6 +419,8 @@ def build(output, render=False, quick=False):
     if quick:
         scene.render.resolution_percentage=50;scene.eevee.taa_render_samples=8
     scene.camera=cams['hero'];pose('Idle')
+    vertices=[C.inverted().to_4x4()@rig.matrix_world.inverted()@o.matrix_world@v.co for o in asset.objects if o.type=='MESH' and o.parent!=shell for v in o.data.vertices]
+    bounds=[[min(v[i] for v in vertices) for i in range(3)],[max(v[i] for v in vertices) for i in range(3)]]
     notes=bpy.data.texts.new('M590_README');notes.write('GENERATED PREVIEW: edit tools/blender/m590/; rebuild from Python, not this blend.\nFactory590A1 SKU50774 exterior reconstruction, metres. Manufacturer nominal OAL1003.3mm / barrel469.9mm / LOP352.425mm; local profiles remain photo estimates. Native seven NLA actions.\nSelect matching NLA tracks on all objects; review skins excluded from GLB.89mm stroke is provisional, not certified factory travel.\nRuntime owns reactive recoil and live casing pools; this asset has no Fire action or spent case.\n')
     bpy.context.preferences.filepaths.save_version=0
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'m590.blend'),compress=True)
@@ -433,7 +436,7 @@ def build(output, render=False, quick=False):
                            'Reload_Empty':[.209,.418,.57,.646,.665,.741,.836,.8835,.95],'Inspect':inspect_samples}.items():
             for t in times:
                 pose(name,t);scene.render.filepath=str(render_dir/f'{name}-{t:.4f}.png');bpy.ops.render.render(write_still=True)
-    # Restore identity/scale-one parents before copying, including the hidden hull.
+    # The preview is saved; restore identity/scale-one parents, including the hidden hull, and join its parts in memory.
     for o in scene.objects:
         if o.animation_data:
             for track in o.animation_data.nla_tracks:track.mute=True
@@ -441,24 +444,14 @@ def build(output, render=False, quick=False):
     for o in [rig,body,forend,shell]:o.location=(0,0,0);o.rotation_quaternion=(1,0,0,0);o.scale=(1,1,1)
     bolt.location=xyz((0,.068,breech_z+.024));trigger.location=xyz((0,.022,-.002))
     bpy.context.view_layer.update()
-    export=bpy.data.collections.new('EXPORT | joined copies');scene.collection.children.link(export)
-    copies={}
-    for o in list(asset.objects):
-        clone=o.copy()
-        if o.data:clone.data=o.data.copy()
-        export.objects.link(clone);clone.parent=None;clone.matrix_world=o.matrix_world.copy();copies[o]=clone
-    for source,clone in copies.items():
-        if source.parent:
-            world=clone.matrix_world.copy();clone.parent=copies[source.parent];clone.matrix_world=world
     for parent in (body,forend,bolt,trigger,shell):
-        join([o for o in export.objects if o.type=='MESH' and o.parent==copies[parent]],parent.name+'_mesh')
-    for source,clone in copies.items():
-        if source.type=='EMPTY':source.name='SOURCE_'+source.name;clone.name=source.name.removeprefix('SOURCE_')
-    prepare_export_actions(copies, clips)
-    build_mechanical_skin(export, [copies[o] for o in (body,forend,bolt,trigger)], clips)
+        join([o for o in asset.objects if o.type=='MESH' and o.parent==parent],parent.name+'_mesh')
+    prepare_export_actions([o for o in asset.objects if o.animation_data], clips, step_constant=True)
+    key_shell_visibility(shell, clips)
+    build_mechanical_skin(asset, [body,forend,bolt,trigger], clips)
     bpy.ops.object.select_all(action='DESELECT')
-    for o in export.objects:o.select_set(True)
-    bpy.context.view_layer.objects.active=copies[rig]
+    for o in asset.objects:o.select_set(True)
+    bpy.context.view_layer.objects.active=rig
     with without_review_hands():
         bpy.ops.export_scene.gltf(filepath=str(OUT/'m590.glb'),export_format='GLB',use_selection=True,
             export_animations=True,export_animation_mode='ACTIONS',export_merge_animation='NLA_TRACK',export_frame_range=False,
@@ -471,9 +464,6 @@ def build(output, render=False, quick=False):
     stats={'triangleInstances':triangles,'primitives':sum(len(m['primitives']) for m in j['meshes']),
            'materials':len(j['materials']),'images':len(j['images']),'bytes':len(raw)}
     assert triangles<36000 and stats['primitives']==2 and stats['materials']==1 and stats['images']==3,stats
-    pose('Idle')
-    vertices=[C.inverted().to_4x4()@rig.matrix_world.inverted()@o.matrix_world@v.co for o in asset.objects if o.type=='MESH' and o.parent!=shell for v in o.data.vertices]
-    bounds=[[min(v[i] for v in vertices) for i in range(3)],[max(v[i] for v in vertices) for i in range(3)]]
     ref=json.loads((ROOT/'src/weapons/authored/m590/hand-reference.json').read_text())
     manifest={'asset':'Mossberg 590A1 Tactical SKU50774 base / 18.5-inch / 6+1 / AIMPRO-style integrated sight rail / fixed synthetic stock / tri-rail',
         'status':'Provisional runtime review prototype; strict 1:1 and final human visual/gameplay approval pending',
