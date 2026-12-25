@@ -5,6 +5,8 @@ import type { MaterialOptions } from '../../src/materials/index.ts';
 import { LIBRARY } from '../../src/materials/library.ts';
 import type { MaterialName } from '../../src/materials/library.ts';
 import type { SurfaceName } from '../../src/physics/surfaces.ts';
+import { CELL_METRES } from '../../src/world/prop-merge.ts';
+import { compact } from './pack.ts';
 import { PALETTE as WORLD_PALETTE } from './palette.ts';
 import { Accum, trs } from './util.ts';
 import type { AssemblyOptions } from './util.ts';
@@ -73,8 +75,7 @@ function pack(geo: THREE.BufferGeometry, key: string): void {
   if (!meshMapped(key)) geo.deleteAttribute('uv');
 }
 
-/** Same cells as the props (`src/world/prop-merge.ts`), and only for batches worth a draw each. */
-const CELL_METRES = 48;
+/** Only split batches worth a draw per cell. */
 const SPLIT_TRIANGLES = 30_000;
 
 /** Divide a city-wide batch by map cell so that views cull what is behind them. */
@@ -92,18 +93,9 @@ function splitCells(geo: THREE.BufferGeometry): THREE.BufferGeometry[] {
       );
     cells.getOrInsertComputed(`${cell(0)},${cell(2)}`, (): number[] => []).push(...corners);
   }
-  return Array.from(cells.values(), (corners): THREE.BufferGeometry => {
-    const used = new Map<number, number>();
-    const local = corners.map((v): number => used.getOrInsertComputed(v, (): number => used.size));
-    const part = new THREE.BufferGeometry().setIndex(local);
-    for (const [name, { array, itemSize, normalized }] of Object.entries(geo.attributes)) {
-      const out = array.slice(0, used.size * itemSize);
-      for (const [from, to] of used)
-        for (let k = 0; k < itemSize; k++) out[to * itemSize + k] = array[from * itemSize + k];
-      part.setAttribute(name, new THREE.BufferAttribute(out, itemSize, normalized));
-    }
-    return part;
-  });
+  return Array.from(cells.values(), (corners): THREE.BufferGeometry =>
+    compact(geo, Uint32Array.from(corners))
+  );
 }
 
 /**

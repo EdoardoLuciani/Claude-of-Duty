@@ -72,8 +72,6 @@ def sample(x, u, v):
     a, b = (px - i).astype(np.float32), (py - j).astype(np.float32)
     i0, j0 = i.astype(np.int32) % N, j.astype(np.int32) % N
     i1, j1 = (i0 + 1) % N, (j0 + 1) % N
-    if x.ndim == 3:
-        a, b = a[..., None], b[..., None]
     return ((x[j0, i0] * (1 - a) + x[j0, i1] * a) * (1 - b)
             + (x[j1, i0] * (1 - a) + x[j1, i1] * a) * b)
 
@@ -175,7 +173,7 @@ def courses(rows, counts, seed, joint, wander=0., skew=0.):
 
 def scatter(height, seed, count, size, metres, sink=(.2, .6), where=None, flat=1.):
     """Drop faceted stones onto a height field. `size` is the (min, max) radius in metres.
-    Returns the new height, a stone id per texel (-1 on the ground) and how proud it stands."""
+    Returns the new height and a stone id per texel (-1 on the ground)."""
     r = rng(seed)
     height = height.copy()
     ident = np.full((N, N), -1, np.int32)
@@ -234,6 +232,11 @@ def tint(value, *stops):
     # A fine lookup table: interpolating millions of texels per channel is slow.
     table = np.stack([np.interp(np.linspace(0, 1, 1024), at, rgb[:, k]) for k in range(3)], -1)
     return table.astype(np.float32)[np.clip(value * 1023 + .5, 0, 1023).astype(np.int16)]
+
+
+def flat(colour):
+    """One '#rrggbb' colour in linear light."""
+    return tint(0., (0, colour))
 
 
 def normal(height, metres):

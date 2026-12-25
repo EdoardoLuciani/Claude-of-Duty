@@ -20,14 +20,14 @@ export const STREET = {
   zMax: 46,
 };
 
-/** Alleys and open ground: [x0, z0, x1, z1]. */
+/** Alleys and open ground: [x0, z0, x1, z1], each minimum before its maximum. */
 export const ALLEYS: [number, number, number, number][] = [
   [-27, -12.2, -6.5, -8.2], // west alley (mid street)
   [-26, 20.2, -6.5, 24.2], // west alley (near)
   [-25, 5.6, -6.5, 9.6], // west courtyard — lets the
   // late sun through onto the market, and flanks the main street
   [6.5, 1.8, 29, 7.8], // east alley — main flank
-  [6.5, -14.2, 29, -30.2], // yard behind the ruin
+  [6.5, -30.2, 29, -14.2], // yard behind the ruin
   // the far cross street, either side of the road and up to the houses that close it
   [-30, -58, -6.5, -44],
   [6.5, -58, 30, -44],
@@ -58,7 +58,10 @@ export const BUILDINGS: BuildingSpec[] = [
       [0, 1, 1, 1.2583, 'metal'],
     ],
     // Doorways onto the setback terrace need no slab.
-    bayKinds: { 1: { 1: { 2: 'balconyDoor', 4: 'balconyDoor' } } },
+    terraceDoors: [
+      [1, 1, 2],
+      [1, 1, 4],
+    ],
     enterable: true,
     interiorFloors: 1,
     roofProps: 3,
@@ -169,7 +172,10 @@ export const BUILDINGS: BuildingSpec[] = [
       [0, 1, 3, 1.3094, 'metal'],
     ],
     // Doorways onto the setback terrace need no slab.
-    bayKinds: { 1: { 1: { 0: 'balconyDoor', 1: 'balconyDoor' } } },
+    terraceDoors: [
+      [1, 1, 0],
+      [1, 1, 1],
+    ],
     enterable: true,
     roofAccess: false,
     roofProps: 5,
@@ -294,7 +300,7 @@ export const BUILDINGS: BuildingSpec[] = [
     damage: 0.3,
     balconies: [[0, 1, 1, 1.2836, 'concrete']],
     arches: true,
-    bayKinds: { 1: { 1: { 1: 'balconyDoor' } } }, // opens onto the setback terrace
+    terraceDoors: [[1, 1, 1]], // opens onto the setback terrace
     enterable: true,
     interiorFloors: 1,
     roofProps: 4,
@@ -481,9 +487,12 @@ export const BUILDINGS: BuildingSpec[] = [
       [3, 2, 4, 1.1872, 'metal'],
     ],
     // Retain the side entrances without adding slabs over the exterior stair.
-    bayKinds: {
-      2: { 1: { 0: 'balconyDoor', 2: 'balconyDoor', 4: 'balconyDoor' }, 2: { 1: 'balconyDoor' } },
-    },
+    terraceDoors: [
+      [2, 1, 0],
+      [2, 1, 2],
+      [2, 1, 4],
+      [2, 2, 1],
+    ],
     enterable: true,
     interiorFloors: 1,
     roofProps: 5,
@@ -596,7 +605,7 @@ export const BUILDINGS: BuildingSpec[] = [
       [3, 2, 0, 1.3222, 'metal'],
       [3, 2, 2, 1.1864, 'concrete'],
     ],
-    bayKinds: { 3: { 2: { 4: 'balconyDoor' } } },
+    terraceDoors: [[3, 2, 4]],
     arches: true,
     enterable: true,
     interiorFloors: 1,
@@ -807,25 +816,7 @@ export const BUILDINGS: BuildingSpec[] = [
  * Most street views end here, so it steps in height and depth: a low west block, a taller
  * east block with a tower on top, and an arch between them with sky above it.
  */
-export const GATE = {
-  z: -42.5,
-  depth: 3.2,
-  span: 5.6,
-  height: 4.9,
-  /** Height over the arch spandrel — deliberately the LOWEST part of the mass. */
-  bodyH: 6.7,
-  /** West block. */
-  xL0: -8.6,
-  xL1: -2.8,
-  hL: 7.9,
-  /** East block, standing half a metre proud of the arch. */
-  xR0: 2.8,
-  xR1: 6.1,
-  hR: 9.5,
-  eastProud: 0.55,
-  /** Top of the tower over the east block. */
-  hT: 12.4,
-};
+export const GATE = { z: -42.5, span: 5.6 };
 
 /** Anchors for procedural micro-detail around the explicit placements. */
 export const SET_PIECES = {

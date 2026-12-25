@@ -4,7 +4,7 @@ import type { Rng } from '../../src/core/rng.ts';
 import { kitModule } from './blender-meshes.ts';
 import type { Assembler } from './builder.ts';
 import { STREET } from './level/layout.ts';
-import type { ClothOptions, MaskPainter, WallOpening, WallPanelOptions } from './util.ts';
+import type { ClothOptions, MaskPainter, WallOpening } from './util.ts';
 import { chamferBox, clothGeometry, fbm3, plainBox, quad, tubeY, wallPanel } from './util.ts';
 
 export interface GeometrySink {
@@ -12,12 +12,13 @@ export interface GeometrySink {
   add(...args: Parameters<Assembler['add']>): void;
   addOnce(...args: Parameters<Assembler['addOnce']>): void;
 }
-export interface FacadeSpec extends Pick<WallPanelOptions, 'rng'> {
+export interface FacadeSpec {
   w: number;
   h: number;
   t: number;
   key: string;
   openings?: WallOpening[];
+  rng?: Rng;
   warp?: number;
   paint?: MaskPainter;
 }
@@ -31,7 +32,7 @@ interface WindowOptions {
   back?: boolean;
   backSet?: number;
   /** Masonry round the opening. */
-  surround?: 'window_stone' | 'window_band' | 'window_arch';
+  surround: 'window_stone' | 'window_band' | 'window_arch';
   grille?: boolean;
   shutters?: boolean;
   shutterKey?: string;
@@ -41,12 +42,8 @@ interface WindowOptions {
 interface DoorOptions {
   t?: number;
   frameKey?: string;
-  /** Dressed stone doorcase on the outer face. */
-  stone?: boolean;
-  leaf?: boolean;
-  leafStyle?: 'door_plank' | 'door_panel';
-  leafKey?: string;
-  open?: number;
+  /** An outside door: a dressed stone doorcase and a leaf, rather than a bare casing. */
+  leaf?: { style: 'door_plank' | 'door_panel'; key: string; open: number };
 }
 interface ShopOptions {
   t?: number;
@@ -132,7 +129,7 @@ function LL(
 
 export const BOX = (A: GeometrySink): THREE.BufferGeometry =>
   A.cache('box:0.012', (): THREE.BufferGeometry => chamferBox(1, 1, 1, 0.012));
-export const BOX_FINE = (A: GeometrySink): THREE.BufferGeometry =>
+const BOX_FINE = (A: GeometrySink): THREE.BufferGeometry =>
   A.cache('box:0.004', (): THREE.BufferGeometry => chamferBox(1, 1, 1, 0.004));
 export const BOX_SOFT = (A: GeometrySink): THREE.BufferGeometry =>
   A.cache('box:0.03', (): THREE.BufferGeometry => chamferBox(1, 1, 1, 0.03));
@@ -180,8 +177,7 @@ export function addModule(
   name: string,
   matrix: THREE.Matrix4,
   keys: Finishes = {},
-  [w, h]: [w?: number, h?: number] = [],
-  opts: { visualOnly?: boolean } = {}
+  [w, h]: [w?: number, h?: number] = []
 ): void {
   const { size, parts } = kitModule(name);
   const width = cm(w ?? size?.[0] ?? 0);
@@ -199,7 +195,7 @@ export function addModule(
             copy.boundingBox = copy.boundingSphere = null;
             return copy;
           });
-    A.add(keys[key] ?? key, fitted, matrix, { visualOnly: opts.visualOnly ?? !solid });
+    A.add(keys[key] ?? key, fitted, matrix, { visualOnly: !solid });
   }
 }
 
@@ -210,15 +206,13 @@ export function addRun(
   pm: THREE.Matrix4,
   x0: number,
   x1: number,
-  y: number,
-  z = 0,
-  keys: Finishes = {}
+  y: number
 ): void {
   const unit = kitModule(name).size![0];
   const n = Math.max(1, Math.round((x1 - x0) / unit));
   const step = (x1 - x0) / n;
   for (let i = 0; i < n; i++)
-    addModule(A, name, LL(pm, x0 + (i + 0.5) * step, y, z, 0, step / unit, 1, 1), keys);
+    addModule(A, name, LL(pm, x0 + (i + 0.5) * step, y, 0, 0, step / unit, 1, 1));
 }
 
 // ============================================================== facade wall ==
@@ -230,20 +224,7 @@ export function addRun(
  */
 export function facadeWall(A: GeometrySink, pm: THREE.Matrix4, spec: FacadeSpec): WallOpening[] {
   const { w, h, t, key, openings = [], rng } = spec;
-  const geo = wallPanel(w, h, t, openings, {
-    // A wider bevel simplifies into tilted collision slivers, which the light bake turns black.
-    bevel: 0.008,
-    rng,
-    curveSegments: 7,
-  });
-  // The bevel leaves a lip of wall across a doorway; sink it under the floor.
-  const rim = geo.getAttribute('position');
-  for (const o of openings) {
-    if (o.y - o.h / 2 > 0.001) continue;
-    for (let i = 0; i < rim.count; i++)
-      if (rim.getY(i) < 0.03 && Math.abs(rim.getX(i) - o.x) < o.w / 2 + 0.001)
-        rim.setY(i, rim.getY(i) - 0.02);
-  }
+  const geo = wallPanel(w, h, t, openings, rng);
   // Nothing perfectly flat: bow the face by a few millimetres.
   const warpAmp = spec.warp ?? 0.018;
   if (warpAmp > 0) {
@@ -315,7 +296,7 @@ export function windowUnit<T extends WallOpening>(
   pm: THREE.Matrix4,
   o: T,
   rng: Rng,
-  opts: WindowOptions = {}
+  opts: WindowOptions
 ): T {
   const t = opts.t ?? 0.34;
   const frameKey = opts.frameKey ?? 'wood_dark';
@@ -410,7 +391,7 @@ export function windowUnit<T extends WallOpening>(
     }
   }
 
-  addModule(A, opts.surround ?? 'window_band', LL(pm, x, y, 0), {}, [w, h]);
+  addModule(A, opts.surround, LL(pm, x, y, 0), {}, [w, h]);
   if (opts.grille) addModule(A, 'grille', LL(pm, x, y, 0), {}, [w, h]);
 
   // shutters: shut for the afternoon, or folded back at whatever angle the wind left them
@@ -503,12 +484,12 @@ export function doorUnit<T extends WallOpening>(
   const box = BOX(A);
   const frameKey = opts.frameKey ?? 'wood_dark';
   // Outside, stone dresses the opening and the casing stands back in the reveal.
-  const deep = opts.stone ? 0.12 : t + 0.04;
+  const deep = opts.leaf ? 0.12 : t + 0.04;
   const casing = { masks: [0.5, 0.3, 0.15] as [number, number, number] };
   A.add(frameKey, box, LL(pm, x - w / 2 - 0.03, y, t * 0.5, 0, 0.09, h + 0.1, deep), casing);
   A.add(frameKey, box, LL(pm, x + w / 2 + 0.03, y, t * 0.5, 0, 0.09, h + 0.1, deep), casing);
   A.add(frameKey, box, LL(pm, x, y + h / 2 + 0.06, t * 0.5, 0, w + 0.15, 0.11, deep), casing);
-  if (opts.stone) addModule(A, 'door_stone', LL(pm, x, y, 0), {}, [w, h]);
+  if (opts.leaf) addModule(A, 'door_stone', LL(pm, x, y, 0), {}, [w, h]);
   else
     A.add(
       'limestone',
@@ -516,18 +497,12 @@ export function doorUnit<T extends WallOpening>(
       LL(pm, x, y - h / 2 + 0.03, t * 0.5 - 0.02, 0, w + 0.1, 0.06, t),
       { masks: [0.5, 0.4, 0.2] }
     );
-  if (opts.leaf !== false) {
-    const angle = opts.open ?? 0;
+  if (opts.leaf) {
+    const { style, key, open } = opts.leaf;
     const leafW = cm(w - 0.06);
     // hinge at the left jamb: rotate about the hinge, not the centre
-    const hinge = LL(pm, x - leafW / 2, y, t * 0.45, -angle).clone();
-    addModule(
-      A,
-      opts.leafStyle ?? 'door_plank',
-      LL(hinge, leafW / 2, 0, 0),
-      { leaf: opts.leafKey ?? 'joinery_teal' },
-      [leafW, cm(h) - 0.06]
-    );
+    const hinge = LL(pm, x - leafW / 2, y, t * 0.45, -open).clone();
+    addModule(A, style, LL(hinge, leafW / 2, 0, 0), { leaf: key }, [leafW, cm(h) - 0.06]);
   }
   return o;
 }

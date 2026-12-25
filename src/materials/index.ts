@@ -1,6 +1,6 @@
 import { MeshStandardMaterial } from 'three';
-import type { Material } from 'three';
-import { DataTexture, SRGBColorSpace } from 'three/webgpu';
+import type { Material, Object3D } from 'three';
+import { CompressedTexture, DataTexture, SRGBColorSpace } from 'three/webgpu';
 import type { MeshStandardNodeMaterial, Renderer, Texture } from 'three/webgpu';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
@@ -14,13 +14,12 @@ import { DEFAULT_PARAMS } from './params.ts';
 import type { SurfaceMaps, SurfaceMaterialOptions, SurfaceParams } from './shader-tsl.ts';
 import { createSurfaceNodeMaterial } from './shader-tsl.ts';
 
-const SURFACES_URL = 'models/props/world-surfaces.runtime.glb';
+export const SURFACES_URL = 'models/props/world-surfaces.runtime.glb';
 
-/** Shadow coverage `texture(uv * scale + offset).a > threshold`. */
+/** Shadow coverage `texture(uv * scale).a > threshold`. */
 export interface ShadowCutout {
   texture: Texture;
   scale: number;
-  offset: readonly [number, number];
   threshold: number;
 }
 type MaterialContext = Pick<EngineContext, 'config' | 'get'>;
@@ -70,27 +69,44 @@ export class MaterialSystem {
     this.addMaps('glass', { albedo: clear, relief: texel(128, 128, 20, 255), metres: 1, depth: 0 });
 
     const { scene } = await loadGLTF(renderer, SURFACES_URL);
-    scene.traverse((object): void => {
-      if (!isSingleMaterialMesh(object)) return;
-      // One carrier triangle per layer; only its material's maps and sizes matter.
-      const { material, geometry } = object;
-      if (!(material instanceof MeshStandardMaterial)) return;
-      this.addMaps(material.name, {
+    this.addCarriers(scene, (material): [string, SurfaceMaps] => [
+      material.name,
+      {
         albedo: material.map!,
         relief: material.roughnessMap!,
         metres: Number(material.userData.metres),
         depth: Number(material.userData.relief),
-      });
+      },
+    ]);
+  }
+
+  /** Serve the maps of a texture GLB: one carrier triangle per set, of which only the material
+   * matters. The material system owns the textures from here on. */
+  addCarriers(
+    scene: Object3D,
+    read: (material: MeshStandardMaterial) => [name: string, maps: SurfaceMaps]
+  ): void {
+    scene.traverse((object): void => {
+      if (!isSingleMaterialMesh(object)) return;
+      const { material, geometry } = object;
+      if (!(material instanceof MeshStandardMaterial)) return;
+      this.addMaps(...read(material));
       material.dispose();
       geometry.dispose();
     });
   }
 
-  /** Serve loaded maps under `name`. The material system owns the textures from here on. */
-  addMaps(name: string, maps: SurfaceMaps): void {
+  private addMaps(name: string, maps: SurfaceMaps): void {
     const textures =
       'relief' in maps ? [maps.albedo, maps.relief] : [maps.albedo, maps.normal, maps.orm];
-    for (const map of textures) map.anisotropy = this.ctx.config.q.anisotropy;
+    for (const map of textures) {
+      map.anisotropy = this.ctx.config.q.anisotropy;
+      if (!(map instanceof CompressedTexture)) continue;
+      // The GPU copy is the only one used after upload.
+      map.onUpdate = (): void => {
+        for (const mip of map.mipmaps) mip.data = new Uint8Array();
+      };
+    }
     this.owned.push(...textures);
     this.maps.set(name, maps);
   }
@@ -111,11 +127,10 @@ export class MaterialSystem {
     const params: SurfaceParams = { ...DEFAULT_PARAMS };
     applyDefinedPatch(params, def.mat);
     applyDefinedPatch(params, surface);
-    const layerCap = { low: 8, medium: 12, high: 16, ultra: 32 }[this.ctx.config.quality];
-    params.parallaxLayers = Math.min(params.parallaxLayers, layerCap);
+    const parallaxLayers = { low: 8, medium: 12, high: 14, ultra: 14 }[this.ctx.config.quality];
     const maps = this.maps.get(name)!;
     const under = params.under && this.maps.get(params.under.name)!;
-    const mat = createSurfaceNodeMaterial(maps, under, params, this.shared, {
+    const mat = createSurfaceNodeMaterial(maps, under, params, this.shared, parallaxLayers, {
       ...def.three,
       ...three,
     });
@@ -133,8 +148,7 @@ export class MaterialSystem {
     if (!params.alphaMask) return null;
     return {
       texture: maps.albedo,
-      scale: 1 / (params.scale * ('metres' in maps ? maps.metres : 1)),
-      offset: params.offset,
+      scale: 1 / (params.scale * maps.metres),
       threshold: material.alphaTest,
     };
   }

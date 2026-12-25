@@ -3,12 +3,9 @@ import { fbm3 } from './util.ts';
 
 export const ALLEY_MOUTHS: { side: number; z0: number; z1: number }[] = [];
 for (const [x0, z0, x1, z1] of ALLEYS) {
-  const xa = Math.min(x0, x1),
-    xb = Math.max(x0, x1);
-  const za = Math.min(z0, z1) - 0.2,
-    zb = Math.max(z0, z1) + 0.2;
-  if (xa >= STREET.kerb - 0.5) ALLEY_MOUTHS.push({ side: 1, z0: za, z1: zb });
-  if (xb <= -STREET.kerb + 0.5) ALLEY_MOUTHS.push({ side: -1, z0: za, z1: zb });
+  const mouth = { z0: z0 - 0.2, z1: z1 + 0.2 };
+  if (x0 >= STREET.kerb - 0.5) ALLEY_MOUTHS.push({ side: 1, ...mouth });
+  if (x1 <= -STREET.kerb + 0.5) ALLEY_MOUTHS.push({ side: -1, ...mouth });
 }
 
 const TERRAIN_STEP = 4;
@@ -19,9 +16,7 @@ export function terrainVertexY(x: number, z: number): number {
   let away = Math.max(Math.abs(x) - STREET.kerb, STREET.zMin - z, z - STREET.zMax);
   if (away <= 0) return -0.05;
   for (const [x0, z0, x1, z1] of ALLEYS) {
-    const dx = Math.max(Math.min(x0, x1) - x, x - Math.max(x0, x1));
-    const dz = Math.max(Math.min(z0, z1) - z, z - Math.max(z0, z1));
-    away = Math.min(away, Math.max(dx, dz));
+    away = Math.min(away, Math.max(x0 - x, x - x1, z0 - z, z - z1));
   }
   const rise = Math.min(1, Math.max(0, (away - TERRAIN_STEP) / 8));
   return (fbm3(x * 0.045, 7.3, z * 0.045, 3) - 0.5) * 1.1 * rise + 0.055;
@@ -63,12 +58,7 @@ export function groundY(x: number, z: number): number {
       return STREET.walkH;
     }
     for (const [x0, z0, x1, z1] of ALLEYS) {
-      // rects are not guaranteed min→max (east gravel yard is z0 > z1)
-      const xa = Math.min(x0, x1),
-        xb = Math.max(x0, x1);
-      const za = Math.min(z0, z1),
-        zb = Math.max(z0, z1);
-      if (x > xa && x < xb && z > za && z < zb) return 0.06; // alley overlay top
+      if (x > x0 && x < x1 && z > z0 && z < z1) return 0.06; // alley overlay top
     }
   }
   return terrainY(x, z);

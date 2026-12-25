@@ -230,14 +230,6 @@ export const PALETTE = {
   fabric_red: cloth(0xb5523f),
   fabric_teal: cloth(0x4d8f92),
   fabric_cream: cloth(0xf2e3c4),
-  fabric_ochre: cloth(0xd09a4a),
-  /** Hessian filled with sand: no light gets through it. */
-  burlap: {
-    name: 'canvas',
-    surface: 'fabric',
-    sheetThickness: 0.002,
-    opts: { vertexMasks: true, tint: 0xbba27a, scale: 1.6, transmittance: 0 },
-  },
   glass: { name: 'glass', surface: 'glass', opts: {} },
 
   // apertures

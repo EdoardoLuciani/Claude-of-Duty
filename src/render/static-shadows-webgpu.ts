@@ -51,15 +51,15 @@ const SHADER = /* wgsl */ `
 @group(0) @binding(1) var<storage, read> models: array<mat4x4f>;
 @group(1) @binding(0) var cutoutMap: texture_2d<f32>;
 @group(1) @binding(1) var cutoutSampler: sampler;
-@group(1) @binding(2) var<uniform> cutoutUV: vec4f; // scale, offset, flip V
+@group(1) @binding(2) var<uniform> cutoutUV: vec2f; // scale, flip V
 override threshold: f32 = 0.0;
 struct Varyings { @builtin(position) position: vec4f, @location(0) uv: vec2f }
 @vertex fn solid(@location(0) position: vec3f, @builtin(instance_index) instance: u32) -> @builtin(position) vec4f {
   return viewProjection * (models[instance] * vec4f(position, 1.0));
 }
 @vertex fn cutoutVertex(@location(0) position: vec3f, @location(1) uv: vec2f, @builtin(instance_index) instance: u32) -> Varyings {
-  let tiled = uv * cutoutUV.x + cutoutUV.yz;
-  let sampled = select(tiled, vec2f(tiled.x, 1.0 - tiled.y), cutoutUV.w > 0.5);
+  let tiled = uv * cutoutUV.x;
+  let sampled = select(tiled, vec2f(tiled.x, 1.0 - tiled.y), cutoutUV.y > 0.5);
   return Varyings(viewProjection * (models[instance] * vec4f(position, 1.0)), sampled);
 }
 @fragment fn cutoutFragment(in: Varyings) {
@@ -145,7 +145,7 @@ export class StaticShadowPass {
         continue;
       let cutoutGroup: Cutout | null = null;
       if (cutout) {
-        const key = `${cutout.texture.id}/${cutout.scale}/${cutout.offset.join()}/${cutout.threshold}`;
+        const key = `${cutout.texture.id}/${cutout.scale}/${cutout.threshold}`;
         cutoutGroup = cutouts.get(key) ?? this._cutout(cutout);
         if (!cutoutGroup) continue;
         cutouts.set(key, cutoutGroup);
@@ -239,12 +239,12 @@ export class StaticShadowPass {
     return gpu instanceof GPUTexture ? gpu : null;
   }
 
-  _cutout({ texture, scale, offset, threshold }: ShadowCutout): Cutout | null {
+  _cutout({ texture, scale, threshold }: ShadowCutout): Cutout | null {
     const gpu = this._gpuTexture(texture);
     if (!gpu) return null;
     // Three flips sampled V on render-target textures, after tiling.
     const transform = this._upload(
-      new Float32Array([scale, offset[0], offset[1], texture.isRenderTargetTexture ? 1 : 0]),
+      new Float32Array([scale, texture.isRenderTargetTexture ? 1 : 0]),
       GPUBufferUsage.UNIFORM
     );
     const sampler = this.device.createSampler({

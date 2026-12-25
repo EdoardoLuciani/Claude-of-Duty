@@ -3,7 +3,7 @@ settles in gaps, edges bleach and wear. Albedo is linear and, where the palette 
 import numpy as np
 
 import tile
-from tile import (blur, cavity, courses, cracks, grid, mix, noise, occlusion, per, scatter, step,
+from tile import (blur, cavity, courses, cracks, flat, grid, mix, noise, occlusion, per, scatter, step,
                   tint, unit, voronoi, warp)
 
 LAYERS = {}
@@ -41,7 +41,7 @@ def plaster(m):
     wash = noise(21, 8, 60, .5)
     c = tint(unit(wash + trowel * .6), (0, '#d3ccc0'), (.5, '#dfdad0'), (1, '#e9e5dd'))
     c = c * (1 + noise(22, 120, 800, 0) * .03 + trowel * .03 + grain * .02)[..., None]
-    c = mix(c, tint(wash, (0, '#6e6557'), (1, '#6e6557')), np.clip(craze * .3 + pits * .45, 0, 1))
+    c = mix(c, flat('#6e6557'), np.clip(craze * .3 + pits * .45, 0, 1))
     return surface(h, c, .88 + trowel * .03, metres=m, strength=1.2)
 
 
@@ -67,9 +67,9 @@ def brick(m):
     mortar = tint(unit(rough + noise(43, 3, 50, .8)), (0, '#8c8171'), (.6, '#b3a78f'), (1, '#cbc1aa'))
     c = mix(mortar, c, face)
     smear = step(.68, .95, unit(noise(44, 3, 60, .8)))
-    c = mix(c, tint(smear, (0, '#c9bfa8'), (1, '#c9bfa8')), smear * .45)
+    c = mix(c, flat('#c9bfa8'), smear * .45)
     dusty = step(-.2, 1.8, noise(45, 1, 40, .9) + rough * .4)
-    c = mix(c, tint(hue, (0, '#b8a383'), (1, '#b8a383')), dusty * .5)
+    c = mix(c, flat('#b8a383'), dusty * .5)
     return surface(h, c, .9 + rough * .02 - face * .04, metres=m, strength=.8)
 
 
@@ -176,7 +176,7 @@ def cobble(m):
     hue = per(ident, 131)
     c = tint(hue, (0, '#5d564e'), (.3, '#7b7165'), (.6, '#918574'), (.85, '#a5977f'), (1, '#6b5a4c'))
     c = c * (1 + grain * .06 + noise(132, 4, 60, .8) * .08)[..., None]
-    c = mix(c, tint(hue, (0, '#b3a68f'), (1, '#b3a68f')), step(.75, 1, dome) * step(0, 1.6, noise(133, 3, 50, .7)) * .3)
+    c = mix(c, flat('#b3a68f'), step(.75, 1, dome) * step(0, 1.6, noise(133, 3, 50, .7)) * .3)
     soil = tint(unit(earth + grain * .0008), (0, '#7a6247'), (.6, '#a38862'), (1, '#bfa57c'))
     c = mix(c, soil, fill)
     return surface(h, c, .88 - step(.8, 1, dome) * .26 * (1 - fill) + fill * .06, metres=m, strength=.7)
@@ -222,7 +222,7 @@ def dirt(m):
     which = per(np.maximum(np.where(big >= 0, big + 7000, ids), 0), 171)
     c = mix(c, tint(which, (0, '#6a5e4e'), (.5, '#9b8d76'), (.9, '#bfb196'), (1, '#8a5f45')), stone)
     dusty = step(.2, 1.5, noise(172, 3, 60, .8)) * .5
-    c = mix(c, tint(crust, (0, '#b79a72'), (1, '#b79a72')), dusty)
+    c = mix(c, flat('#b79a72'), dusty)
     return surface(h, c, .93 - stone * .1, metres=m, strength=.8)
 
 
@@ -283,7 +283,7 @@ def asphalt(m):
     binder = tint(unit(fine), (0, '#3a3938'), (1, '#565452'))
     c = np.where((ids >= 0)[..., None], c, binder)
     dusty = step(-.8, 1.6, noise(202, 1, 24, .9)) * .5 + crack * .4
-    c = mix(c, tint(fine, (0, '#94866f'), (1, '#94866f')), np.clip(dusty, 0, 1))
+    c = mix(c, flat('#94866f'), np.clip(dusty, 0, 1))
     return surface(h, c, .88 + dusty * .06, metres=m, strength=.7)
 
 
@@ -293,9 +293,7 @@ def star(u, v):
     x, y = np.abs(u - .5), np.abs(v - .5)
     square = np.maximum(x, y)
     diamond = (x + y) / np.sqrt(2)
-    inner = np.minimum(np.maximum(square, diamond), 9)
-    points = np.minimum(square, diamond)
-    return points, inner, square
+    return np.minimum(square, diamond), np.maximum(square, diamond)
 
 
 @layer(1.6)
@@ -317,23 +315,23 @@ def tiles(m):
     chip = step(.93, .97, unit(noise(219, 8, 120, .5) + step(.02, 0, d) * 1.4))
     h = h - split * .002 - chip * .0018
     w = noise(220, 10, 120, .7) * .004
-    points, inner, square = star(fu + w, fv + w)
+    points, inner = star(fu + w, fv + w)
     cream, ink = '#cfc3aa', '#3d4a50'
     c = np.empty((*u.shape, 3), np.float32)
-    c[:] = tint(0., (0, cream), (1, cream))
-    c = mix(c, tint(0., (0, '#8f4a35'), (1, '#8f4a35')), step(.395, .385, points))
-    c = mix(c, tint(0., (0, cream), (1, cream)), step(.335, .325, points))
-    c = mix(c, tint(0., (0, ink), (1, ink)), step(.285, .275, points))
-    c = mix(c, tint(0., (0, '#b98d4f'), (1, '#b98d4f')), step(.15, .14, inner))
+    c[:] = flat(cream)
+    c = mix(c, flat('#8f4a35'), step(.395, .385, points))
+    c = mix(c, flat(cream), step(.335, .325, points))
+    c = mix(c, flat(ink), step(.285, .275, points))
+    c = mix(c, flat('#b98d4f'), step(.15, .14, inner))
     corner = np.hypot(np.minimum(fu, 1 - fu) + w, np.minimum(fv, 1 - fv) + w)
-    c = mix(c, tint(0., (0, ink), (1, ink)), step(.215, .205, corner))
-    c = mix(c, tint(0., (0, cream), (1, cream)), step(.13, .12, corner))
+    c = mix(c, flat(ink), step(.215, .205, corner))
+    c = mix(c, flat(cream), step(.13, .12, corner))
     c = c * (per(ident, 221, .82, 1.1) + fine * .025)[..., None]
     worn = step(-.2, 1.6, noise(222, 2, 50, .8))
-    c = mix(c, tint(0., (0, '#b3a68e'), (1, '#b3a68e')), worn * .5)
-    c = mix(c, tint(0., (0, '#a4967c'), (1, '#a4967c')), chip * .85)
+    c = mix(c, flat('#b3a68e'), worn * .5)
+    c = mix(c, flat('#a4967c'), chip * .85)
     grime = np.clip((1 - face) + split + step(.6, 2, noise(223, 2, 70, .8)) * .4, 0, 1)
-    c = mix(c, tint(0., (0, '#55493a'), (1, '#55493a')), grime * .75)
+    c = mix(c, flat('#55493a'), grime * .75)
     return surface(h, c, .52 + worn * .22 + grime * .2 + chip * .15 + fine * .015, metres=m)
 
 
@@ -345,20 +343,20 @@ def zellige(m):
     fu, fv = u * n % 1, v * n % 1
     cell = np.floor(v * n).astype(np.int32) * n + np.floor(u * n).astype(np.int32)
     w = noise(230, 8, 80, .8) * .003
-    points, inner, square = star(fu + w, fv + w)
+    points, inner = star(fu + w, fv + w)
     cu, cv = (u * n + .5) % 1, (v * n + .5) % 1
     other = np.floor((v * n + .5) % n).astype(np.int32) * n + np.floor((u * n + .5) % n).astype(np.int32)
-    points2, inner2, _ = star(cu + w, cv + w)
+    points2, inner2 = star(cu + w, cv + w)
     rings = [(.17 - inner, 0, '#d8cfb6'), (.30 - points, 1, '#1f5f74'), (.375 - points, 2, '#d9d2c0'),
              (.17 - inner2, 3, '#a4552f'), (.29 - points2, 4, '#1d6a5c')]
     c = np.empty((*u.shape, 3), np.float32)
-    c[:] = tint(0., (0, '#16394f'), (1, '#16394f'))
+    c[:] = flat('#16394f')
     ident, edge = cell * 6 + 5, np.full_like(u, 1.)
     for distance, k, colour in rings[::-1]:
         inside = distance > 0
         edge = np.where(inside, distance, np.minimum(edge, -distance))
         ident = np.where(inside, (other if k > 2 else cell) * 6 + k, ident)
-        c = np.where(inside[..., None], tint(0., (0, colour), (1, colour)), c)
+        c = np.where(inside[..., None], flat(colour), c)
     turn = np.floor(np.arctan2(fv - .5, fu - .5) / (2 * np.pi) * 8 + 8.5).astype(np.int32) % 8
     ident = ident * 8 + np.where((ident % 6 == 0) | (ident % 6 == 3), 0, turn)
     ray = np.abs((np.arctan2(fv - .5, fu - .5) / (2 * np.pi) * 8 + 8.5) % 1 - .5)
@@ -374,7 +372,7 @@ def zellige(m):
     craze = cracks(237, 60, .002, .4)
     c = c * (1 - craze * .15)[..., None]
     bed = np.clip((1 - face) + lost, 0, 1)
-    c = mix(c, tint(0., (0, '#9c917d'), (1, '#9c917d')), bed)
+    c = mix(c, flat('#9c917d'), bed)
     rough = .16 + per(ident, 240, 0, .14) + step(.3, 2, noise(241, 2, 60, .8)) * .25
     return surface(h, c, mix(rough, .85, bed), metres=m)
 
@@ -395,8 +393,8 @@ def planks(m):
     face = step(.0008, .004, gap + noise(251, 6, 120, .7) * .0006)
     # Rings of a log cut lengthwise: the plank samples a stretched, bent cylinder.
     bow = noise(252, 1, 9, 1, (3, 1)) * .16
-    knot_d, _, kx, ky = voronoi((3, 10), 253, .9)
-    near = np.exp(-((kx * m / .11) ** 2 + (ky * m / .035) ** 2)) * step(.6, .62, per(voronoi((3, 10), 253, .9)[1], 254))
+    _, knot, kx, ky = voronoi((3, 10), 253, .9)
+    near = np.exp(-((kx * m / .11) ** 2 + (ky * m / .035) ** 2)) * step(.6, .62, per(knot, 254))
     ring = (fv - .5) * per(ident, 255, 5, 11) + per(ident, 256, 0, 20) + bow * 6 + near * 5
     saw = ring % 1
     late = step(.45, .95, saw) * step(1, .96, saw)
@@ -414,8 +412,8 @@ def planks(m):
     c = mix(c, tint(unit(fibre), (0, '#8c857a'), (1, '#b4aca0')), silver * .5)
     c = c * (1 - check * .5 - near * .45)[..., None]
     bleed = np.exp(-np.maximum(0, nail - .004) / .012)
-    c = mix(c, tint(0., (0, '#4a3728'), (1, '#4a3728')), np.clip(bleed * .55 + head, 0, 1))
-    c = mix(tint(0., (0, '#2c241b'), (1, '#2c241b')), c, face)
+    c = mix(c, flat('#4a3728'), np.clip(bleed * .55 + head, 0, 1))
+    c = mix(flat('#2c241b'), c, face)
     return surface(h, c, .82 + silver * .08 - late * .04 - head * .2, metres=m)
 
 
@@ -481,7 +479,7 @@ def corrugated(m):
     zinc = tint(unit(spangle * .5 + unit(dent) * .5), (0, '#84888a'), (1, '#b3b6b6'))
     zinc = zinc * (1 + fine * .03)[..., None]
     stain = step(.5, .8, eaten)
-    zinc = mix(zinc, tint(0., (0, '#97806a'), (1, '#97806a')), stain * .55)
+    zinc = mix(zinc, flat('#97806a'), stain * .55)
     c = mix(zinc, rusty(unit(eaten + fine * .05), fine), gone)
     metal = np.clip((1 - gone) * (1 - stain * .65), 0, 1)
     return surface(h, c, .36 + spangle * .08 + stain * .22 + gone * .34, metal=metal, metres=m)
@@ -512,7 +510,7 @@ def scrub(m):
     n = tile.N
     cover, shade = np.zeros((n, n), np.float32), np.full((n, n), .55, np.float32)
     c = np.empty((n, n, 3), np.float32)
-    c[:] = tint(0., (0, '#4d5233'), (1, '#4d5233'))
+    c[:] = flat('#4d5233')
     for k in range(230):
         i, j, turn, size = r.integers(n), r.integers(n), r.random() * 6.283, r.uniform(.035, .06) * n
         reach = np.arange(-int(size) - 1, int(size) + 2)

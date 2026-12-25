@@ -92,7 +92,7 @@ def undersides(part, floor):
 
 def layout(library):
     """Give every distinct chart a rectangle at one common texel density."""
-    charts, baked = {}, {}
+    charts = {}
     for prop in library:
         if prop.raw:
             continue
@@ -100,9 +100,6 @@ def layout(library):
         for part in prop.parts:
             low = undersides(part, floor)
             boxes = chart_boxes(part)
-            # Only the first part of a share key bakes, so a chart it lacks would stay black.
-            if missing := set(boxes) - baked.setdefault(part.share, set(boxes)):
-                raise ValueError(f'{prop.name}: {part.share} needs unbaked charts {missing}')
             for chart, (lo, hi) in boxes.items():
                 charts.setdefault((part.share, chart), (hi - lo) * part.density * prop.density
                                   * (.2 if chart in low else 1))
@@ -223,15 +220,18 @@ def grid(library):
 
 
 def low_object(library, slots, offsets, name, collection, push=0):
-    """Join the parts that own atlas charts; `push` inflates them into the ray cage."""
+    """Join the faces that bake, taking each chart from the first part that uses it; `push`
+    inflates them into the ray cage."""
     verts, faces, uvs, normals, owned = [], [], [], [], set()
     for prop in library:
         if prop.raw:
             continue
         for part in prop.parts:
-            if part.share in owned:
+            fresh = {owner(chart) for chart in part.mesh.charts
+                     if (part.share, owner(chart)) not in owned}
+            if not fresh:
                 continue
-            owned.add(part.share)
+            owned |= {(part.share, chart) for chart in fresh}
             mesh, base = part.mesh, len(verts)
             n = kit.corner_normals(kit.Mesh(mesh.verts, mesh.faces, [], [], 181))
             outward = np.zeros_like(mesh.verts)
@@ -241,7 +241,7 @@ def low_object(library, slots, offsets, name, collection, push=0):
                       + outward * push * prop.cage]
             split, chart = kit.corner_normals(mesh), atlas_uvs(part, slots)
             for face, row, uv, source in zip(mesh.faces, split, chart, mesh.charts):
-                if isinstance(source, tuple):
+                if isinstance(source, tuple) or source not in fresh:
                     continue
                 local = {v: k for k, v in enumerate(face)}
                 for tri in kit.triangulate(mesh.verts, face):

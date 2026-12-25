@@ -21,7 +21,7 @@ def finial(m, z, s=1.):
     m.tube('metal_dark', moon, [(.01 + .07 * math.sin(math.pi * k / 10)) * s for k in range(11)], 4)
 
 
-def slits(m, r, z0, z1, n, sides, wide=.5):
+def slits(m, r, z0, z1, n, wide=.5):
     for k in range(n):
         a = math.tau * (k + .5) / n
         m.box('window_void', (r * math.cos(a), r * math.sin(a), (z0 + z1) / 2), (.12, wide, z1 - z0), 0,
@@ -39,9 +39,9 @@ def minaret(m):
     m.lathe('zellige', [(2.12, 20.6), (2.12, 21.8)], 8)
     m.lathe(STONE, [(2.0, 23.2), (2.3, 23.6), (2.3, 23.9), (2.7, 24.3), (2.7, 24.6), (3.1, 25), (3.1, 25.35), (1.6, 25.35)], 16)
     ring(m, STONE, 3.0, 25.85, 16, (.16, .8, 1.0))
-    slits(m, 2.02, 16, 18.4, 4, 8)
+    slits(m, 2.02, 16, 18.4, 4)
     m.lathe(WALL, [(1.55, 25.3), (1.5, 31.2)], 12)
-    slits(m, 1.5, 26, 28.4, 6, 12, .55)
+    slits(m, 1.5, 26, 28.4, 6, .55)
     m.lathe('zellige', [(1.58, 29.6), (1.58, 30.5)], 12)
     m.lathe(STONE, [(1.5, 31.1), (1.75, 31.5), (2.1, 31.9), (2.1, 32.2), (1.1, 32.2)], 16)
     m.lathe(WALL, [(1.05, 32.2), (1.0, 34)], 10)
@@ -63,7 +63,7 @@ def mosque(m):
     m.box(WALL, (0, 0, 11.8), (16, 16, 3.4), .1, hide='z')
     m.lathe(STONE, [(8.0, 13.4), (8.0, 13.9), (7.4, 13.9)], 24)
     m.lathe(WALL, [(7.4, 13.8), (7.4, 17)], 24)
-    slits(m, 7.38, 14.5, 16.4, 16, 24, .9)
+    slits(m, 7.38, 14.5, 16.4, 16, .9)
     m.lathe(STONE, [(7.4, 16.9), (7.8, 17.2), (7.8, 17.6), (7.4, 17.7)], 24)
     curve = [(7.5 * math.cos(a) ** .85 + .3 * math.sin(2 * a), 17.6 + 9.2 * math.sin(a)) for a in (math.pi / 2 * k / 12 for k in range(13))]
     m.lathe('zellige', curve, 32, worn=0)

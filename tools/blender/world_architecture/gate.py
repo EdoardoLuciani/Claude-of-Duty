@@ -1,7 +1,6 @@
-"""The city gate closing the street. Drawn about its own centre, street side towards -Y; the
-numbers follow GATE in worldgen/level/layout.ts, which collision, cover and routes rely on."""
+"""The city gate closing the street. Drawn about its own centre, street side towards -Y.
+SPAN matches GATE in worldgen/level/layout.ts."""
 import math
-
 
 from kit import module
 
@@ -13,7 +12,6 @@ BACK, FRONT = DEPTH / 2, -DEPTH / 2
 
 def arch(half, apex, steps, grow=0.):
     """A slightly pointed arch from the right springing over to the left, as (x, z)."""
-    rise = half * 1.12
     radius = half * 1.12
     out = []
     for k in range(steps + 1):
@@ -101,9 +99,9 @@ def city_gate(m):
         mass(m, 'ashlar', x0, x1, 0, top, y0)
         m.moulding('limestone', [(y0 + .05, 0), (y0 - .16, 0), (y0 - .13, .62), (y0 - .06, .78), (y0 + .05, .8)], x0 - .1, x1 + .1,
                    solid=True)
-        for z in (top * .46,):
-            m.moulding('limestone', [(y0 + .05, z - .1), (y0 - .06, z - .1), (y0 - .09, z), (y0 - .14, z + .04),
-                                     (y0 - .14, z + .1), (y0 + .05, z + .15)], x0 - .06, x1 + .06)
+        z = top * .46
+        m.moulding('limestone', [(y0 + .05, z - .1), (y0 - .06, z - .1), (y0 - .09, z), (y0 - .14, z + .04),
+                                 (y0 - .14, z + .1), (y0 + .05, z + .15)], x0 - .06, x1 + .06)
         corbel_table(m, x0, x1, y0, top - .42)
         for x, side in ((x0, -1), (x1, 1)):
             corner_stones(m, x, y0, .8, top - .5, side)
@@ -142,8 +140,7 @@ def city_gate(m):
     # collision mesh, and drawn faces that stray from it go black. The voussoirs hide the silhouette.
     inner = arch(half, HEIGHT, 10)
     # split at the crown so each half is a simple polygon
-    right = [(0, HEIGHT), (0, BODY), (half + .25, BODY), (half + .25, inner[0][1])] + inner[:6]
-    right = right[:-1]
+    right = [(0, HEIGHT), (0, BODY), (half + .25, BODY), (half + .25, inner[0][1])] + inner[:5]
     m.prism('ashlar', right[::-1], FRONT, BACK, 0, hide='', solid=True)
     m.prism('ashlar', [(-x, z) for x, z in right], FRONT, BACK, 0, hide='', solid=True)
     stones = 21

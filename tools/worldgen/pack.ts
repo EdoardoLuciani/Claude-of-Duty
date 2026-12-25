@@ -14,6 +14,8 @@ interface StaticGroup {
   parts: THREE.BufferGeometry[];
   solidCount: number;
 }
+await MeshoptSimplifier.ready;
+
 const INSTANCE_COLLISION_RATIO = 0.12;
 const STATIC_COLLISION_RATIO = 0.22;
 const STATIC_FABRIC_COLLISION_RATIO = 0.02;
@@ -30,6 +32,22 @@ const INSTANCE_ERROR_METRES = 0.015;
 
 function triangleCount(geometry: THREE.BufferGeometry): number {
   return geometry.index!.count / 3;
+}
+
+/** The triangles `indices` draws from `source`, with only the vertices they use. */
+export function compact(source: THREE.BufferGeometry, indices: Uint32Array): THREE.BufferGeometry {
+  const [remap, count] = MeshoptSimplifier.compactMesh(indices);
+  const part = new THREE.BufferGeometry();
+  for (const [name, { array, itemSize, normalized }] of Object.entries(source.attributes)) {
+    const out = array.slice(0, count * itemSize);
+    for (const [from, to] of remap.entries())
+      if (to < count)
+        for (let k = 0; k < itemSize; k++) out[to * itemSize + k] = array[from * itemSize + k];
+    part.setAttribute(name, new THREE.BufferAttribute(out, itemSize, normalized));
+  }
+  return part.setIndex(
+    new THREE.BufferAttribute(count <= 65535 ? Uint16Array.from(indices) : indices, 1)
+  );
 }
 
 function simplifyGeometry(
@@ -61,33 +79,14 @@ function simplifyGeometry(
     error,
     ['ErrorAbsolute']
   );
-  const [remap, vertexCount] = MeshoptSimplifier.compactMesh(simplified);
-  const positions = new Float32Array(vertexCount * 3);
-  const sourceSolids = welded.getAttribute('_solid');
-  const solids = sourceSolids ? new Float32Array(vertexCount) : null;
-  for (let oldIndex = 0; oldIndex < remap.length; oldIndex++) {
-    const newIndex = remap[oldIndex];
-    if (newIndex >= vertexCount) continue;
-    positions.set(position.array.subarray(oldIndex * 3, oldIndex * 3 + 3), newIndex * 3);
-    if (solids) solids[newIndex] = sourceSolids!.getX(oldIndex);
-  }
-
+  const result = compact(welded, simplified);
   welded.dispose();
-  const result = new THREE.BufferGeometry();
-  result.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  if (solids) result.setAttribute('_solid', new THREE.Float32BufferAttribute(solids, 1));
-  result.setIndex(
-    vertexCount <= 65535
-      ? new THREE.Uint16BufferAttribute(Uint16Array.from(simplified), 1)
-      : new THREE.Uint32BufferAttribute(simplified, 1)
-  );
   return result;
 }
 
 export async function buildCollision(
   visualScene: THREE.Object3D
 ): Promise<{ scene: THREE.Scene; collideTris: number }> {
-  await MeshoptSimplifier.ready;
   visualScene.updateWorldMatrix(true, true);
 
   const scene = new THREE.Scene();

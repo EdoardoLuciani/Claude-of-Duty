@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 
-import type { Rng } from '../../src/core/rng.ts';
 import { kitModule } from './blender-meshes.ts';
 import type { Assembler } from './builder.ts';
 import type { BuildingInfo } from './buildings.ts';
-import { addModule, addRun, BOX, BOX_FINE, IDENT, LL, rubbleMound, stripedCloth } from './kit.ts';
+import { addModule, addRun, BOX, IDENT, LL, rubbleMound, stripedCloth } from './kit.ts';
 import { GATE, SET_PIECES, STREET } from './level/layout.ts';
 import { ROOF_AERIALS } from './level/roof-aerials.ts';
 import { placed } from './placement.ts';
@@ -102,35 +101,15 @@ function rubbleDust(A: Assembler): void {
 
 // =============================================================== buildings ==
 /**
- * Facade services and roof clutter, driven by the anchors each building
+ * Roof aerials, driven by the anchors each building
  * returned while it was being generated.
  */
 export function dressBuildings(A: Assembler, infos: BuildingInfo[]): void {
-  for (const info of infos) dressBuilding(A, keyedRng('dress', info.spec.id), info);
+  for (const info of infos) dressBuilding(A, info);
 }
 
-function dressBuilding(A: Assembler, rng: Rng, info: BuildingInfo): void {
+function dressBuilding(A: Assembler, info: BuildingInfo): void {
   const spec = info.spec;
-
-  // ---- AC units, conduit and sat dishes hung off the open facades ----
-  for (const wnd of info.windows) {
-    const pm = wnd.pm;
-    if (wnd.f === 0) continue;
-    if (rng.float() < 0.34) {
-      // beside the window, bracketed off the wall
-      const dx = (rng.float() < 0.5 ? -1 : 1) * (wnd.w / 2 + 0.55);
-      // condensate runs down the render below the unit: a narrow grime streak
-      const runH = wnd.y - 1.1;
-      if (runH > 0.5) {
-        A.add(
-          'plaster_sand',
-          BOX_FINE(A),
-          LL(pm, wnd.x + dx, wnd.y - 0.75 - runH / 2, -0.004, 0, 0.16, runH, 0.008),
-          { masks: [0.0, 1.0, 0.75] }
-        );
-      }
-    }
-  }
 
   // Fixtures follow the roof plate, including any setback.
   const aerials = ROOF_AERIALS[spec.id];

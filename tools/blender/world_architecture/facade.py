@@ -2,6 +2,7 @@
 slots the exporter fills in per building."""
 import math
 
+import bmesh
 from mathutils import Matrix, Vector
 
 from kit import module
@@ -21,7 +22,7 @@ def scroll(cx, cz, radius, turns=1.4, start=0., grip=.28, steps=11, y=0., flip=1
     return out
 
 
-def jambs(m, w, z0, z1, proud=.04, courses=5, wide=(.13, .21), solid=False):
+def jambs(m, w, z0, z1, proud=.04, courses=5, wide=(.13, .21)):
     """Long-and-short stones either side of an opening."""
     step = (z1 - z0) / courses
     for side in (-1, 1):
@@ -33,8 +34,8 @@ def jambs(m, w, z0, z1, proud=.04, courses=5, wide=(.13, .21), solid=False):
                   .012, hide='Y')
 
 
-SILL = [(.10, -.02), (.10, -.17), (-.045, -.17), (-.055, -.14), (-.055, -.11), (-.12, -.085), (-.135, -.07),
-        (-.135, -.03), (-.12, -.012), (.12, .004)][1:]
+SILL = [(.10, -.17), (-.045, -.17), (-.055, -.14), (-.055, -.11), (-.12, -.085), (-.135, -.07),
+        (-.135, -.03), (-.12, -.012), (.12, .004)]
 
 
 def sill(m, w, z, over=.2):
@@ -46,7 +47,7 @@ def sill(m, w, z, over=.2):
                 -.05, .05, .006, hide='', at=(x, 0, 0), turn=ALONG_X)
 
 
-@module((1.2, 1.55))
+@module((1.2, 1.55), wall=True)
 def window_stone(m):
     """Long-and-short jambs, a flat arch with a proud keystone and a moulded sill."""
     w, h = 1.2, 1.55
@@ -63,7 +64,7 @@ def window_stone(m):
     sill(m, w, -h / 2)
 
 
-@module((1.2, 1.55))
+@module((1.2, 1.55), wall=True)
 def window_band(m):
     """A plain raised architrave with a little hood: the cheap version two doors down."""
     w, h, b = 1.2, 1.55, .12
@@ -75,7 +76,7 @@ def window_band(m):
     sill(m, w, -h / 2, .16)
 
 
-@module((1.35, 1.9))
+@module((1.35, 1.9), wall=True)
 def window_arch(m):
     """Voussoirs round the pointed arch the wall panel cuts (`holePath` in worldgen/util.ts)."""
     w, h = 1.35, 1.9
@@ -143,7 +144,7 @@ def sash(m):
     leaf(m, -.27, .27, -.715, .715, 3)
 
 
-@module((.6, 1.55))
+@module((.6, 1.55), wall=True)
 def shutter(m):
     w, h, b = .6, 1.55, .055
     for side in (-1, 1):
@@ -159,7 +160,7 @@ def shutter(m):
         m.box('metal_dark', (-w / 2 + .1, -.022, z), (.2, .008, .035), 0, hide='Y')
 
 
-@module((1.2, 1.6))
+@module((1.2, 1.6), wall=True)
 def grille(m):
     """A bellied wrought-iron window guard with scrollwork over the bulge."""
     w, h, k = 1.2, 1.6, IRON
@@ -180,7 +181,6 @@ def grille(m):
 
 def lattice(m, x0, x1, z0, z1, at=(0, 0, 0), turn=None, pitch=.082, wide=.017):
     """Crossed diagonal laths clipped to a rectangle: front and edge faces only."""
-    import bmesh
     for lean in (-1, 1):
         bm = bmesh.new()
         reach = (x1 - x0) + (z1 - z0)
@@ -214,7 +214,7 @@ def lattice(m, x0, x1, z0, z1, at=(0, 0, 0), turn=None, pitch=.082, wide=.017):
         m.add('leaf', bm, at=at, turn=turn)
 
 
-@module()
+@module(wall=True)
 def mashrabiya(m):
     """Projecting oriel screened in turned laths, for watching the street unseen."""
     w, d, z0, z1 = 1.72, .56, -1.0, 1.02
@@ -305,7 +305,7 @@ def door_panel(m):
         m.tube('metal_dark', [(x, y * .035, -.02), (x, y * .075, -.02), (x + .11, y * .078, -.02)], .009, 5)
 
 
-@module((1.12, 2.16))
+@module((1.12, 2.16), wall=True)
 def door_stone(m):
     """A dressed doorcase: jamb stones on plinths, a tiled frieze and a bracketed hood."""
     w, h = 1.12, 2.16
@@ -322,7 +322,7 @@ def door_stone(m):
     m.box(STONE, (0, .16, -h / 2 + .02), (w + .1, .4, .05), .012, solid=True, hide='z')
 
 
-@module((3.1, 2.58))
+@module((3.1, 2.58), wall=True)
 def shop(m):
     """Shopfront: panelled piers, a signboard between mouldings and the shutter's housing."""
     w, h = 3.1, 2.58
@@ -366,7 +366,7 @@ def roller_foot(m):
 # ------------------------------------------------------------------------------- horizontals
 # Runs are one metre long and repeat along x.
 
-@module((1., .4))
+@module((1., .4), wall=True)
 def cornice(m):
     """Crown moulding on dentils; z = 0 is the underside of its shadow line."""
     m.moulding(STONE, [(.04, -.14), (-.03, -.14), (-.045, -.1), (-.045, .0), (-.11, .01), (-.12, .04), (-.17, .07),
@@ -375,7 +375,7 @@ def cornice(m):
         m.box(STONE, (-.4 + k * .2, -.075, -.045), (.1, .07, .09), 0, hide='YZ')
 
 
-@module((1., .2))
+@module((1., .2), wall=True)
 def string(m):
     m.moulding(STONE, [(.04, -.08), (-.03, -.08), (-.05, -.045), (-.09, -.02), (-.10, .0), (-.10, .035),
                        (-.085, .055), (.04, .075)], -.5, .5, caps=False)
@@ -387,20 +387,20 @@ def coping(m):
     m.box(STONE, (0, 0, .05), (.994, .34, .1), .02, solid=True)
 
 
-@module()
+@module(wall=True)
 def quoin(m):
     """Two courses of a corner running up from z = 0; the wall fills x > 0 and y > 0."""
     for k, (a, b) in enumerate(((.46, .27), (.27, .46))):
         m.box(STONE, (a / 2 - .028, b / 2 - .028, .155 + k * .31), (a, b, .304), .014, hide='XY')
 
 
-@module((1., .9))
+@module((1., .9), wall=True)
 def balustrade(m):
     """Blind arcading for a masonry balcony or parapet front, standing on z = 0."""
     m.box(STONE, (0, -.02, .05), (1., .05, .1), .01, hide='YxXz')
     m.box(STONE, (0, -.02, .72), (1., .05, .1), .01, hide='YxX')
     for x in (-.5, -.25, 0, .25):
-        m.box(STONE, (x + .125 - .125, -.018, .385), (.055, .04, .57), .01, hide='YzZ')
+        m.box(STONE, (x, -.018, .385), (.055, .04, .57), .01, hide='YzZ')
         cx = x + .125
         arc = [(cx + math.cos(a) * .0975, .56 + math.sin(a) * .0975) for a in (math.pi * k / 6 for k in range(7))]
         m.prism(STONE, [(cx + .0975, .67), (cx - .0975, .67)] + arc[::-1], -.032, .0, 0)
@@ -408,7 +408,7 @@ def balustrade(m):
 
 # --------------------------------------------------------------------------------- balconies
 
-@module((2.6, 1.2))
+@module((2.6, 1.2), wall=True)
 def balcony(m):
     """Slab on scrolled corbels; its size is width by depth. z = 0 is the floor of the slab's top."""
     w, d = 2.6, 1.2

@@ -12,8 +12,7 @@ import gate  # noqa: F401
 import vista  # noqa: F401
 
 out = sys.argv[sys.argv.index('--') + 1]
-modules = {name: kit.export(name, make.__module__ == 'facade')
-           for name, (_, make) in kit.MODULES.items()}
+modules = {name: kit.export(name) for name in kit.MODULES}
 modules['country'] = country()
 for name, m in modules.items():
     print(f'[architecture] {name}: ' + ', '.join(

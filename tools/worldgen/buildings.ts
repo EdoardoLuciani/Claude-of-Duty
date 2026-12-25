@@ -96,9 +96,8 @@ export interface BuildingSpec {
   roofProps?: number;
   roofAccess?: boolean;
   collapseDebris?: [x: number, z: number];
-  bayKinds?: Partial<
-    Record<number, Partial<Record<number, Partial<Record<number, 'balconyDoor'>>>>>
-  >;
+  /** Balcony doors without a slab, e.g. onto a terrace; floor and bay are zero-based. */
+  terraceDoors?: [side: number, floor: number, bay: number][];
   stairHoles?: Partial<Record<number, StairHole>>;
   ladders?: {
     floor?: number;
@@ -192,16 +191,6 @@ export interface BuildingInfo {
     y: number;
     w: number;
     d: number;
-    pm: THREE.Matrix4;
-  }>;
-  windows: Array<{
-    side: number;
-    f: number;
-    state: string;
-    x: number;
-    y: number;
-    w: number;
-    h: number;
     pm: THREE.Matrix4;
   }>;
   awnings: Array<{ side: number; x: number; y: number; w: number; pm: THREE.Matrix4 }>;
@@ -426,7 +415,6 @@ export function buildBuilding(A: Assembler, spec: BuildingSpec): BuildingInfo {
     floorYs: [0],
     balconies: [],
     roofY: 0,
-    windows: [],
     awnings: [],
     facadeOpenings: [],
     traversable: [],
@@ -677,16 +665,14 @@ function buildFacade(
       if (ruinTop && kind !== 'blank' && rng.float() < 0.5) kind = 'ragged';
     }
 
-    // A balcony door without a slab, e.g. onto a terrace.
-    const override = spec.bayKinds?.[side]?.[f]?.[b];
-    const deck = spec.balconies?.find(
-      ([s, floor, bay]): boolean => s === side && floor === f && bay === b
-    );
+    const here = ([s, floor, bay]: readonly [number, number, number, ...unknown[]]): boolean =>
+      s === side && floor === f && bay === b;
+    const deck = spec.balconies?.find(here);
     if (deck && suppressed)
       throw new Error(
         `[world] ${spec.id} balcony conflicts with an obstruction at ${side}/${f}/${b}`
       );
-    if (deck || override) kind = 'balconyDoor';
+    if (deck || spec.terraceDoors?.some(here)) kind = 'balconyDoor';
 
     switch (kind) {
       case 'door': {
@@ -698,11 +684,12 @@ function buildFacade(
         deco.push((): WallOpening => {
           return doorUnit(kitA, pm, o, {
             t,
-            // Rest usable leaves against the inner return, outside traversal.
-            open: usable ? Math.PI / 2 : 0,
-            stone: true,
-            leafStyle: rng.pick(['door_plank', 'door_panel']),
-            leafKey: rng.pick(JOINERY),
+            leaf: {
+              // Rest usable leaves against the inner return, outside traversal.
+              open: usable ? Math.PI / 2 : 0,
+              style: rng.pick(['door_plank', 'door_panel']),
+              key: rng.pick(JOINERY),
+            },
           });
         });
         if (usable && !reserved) {
@@ -810,7 +797,6 @@ function buildFacade(
             surround: arched ? 'window_arch' : openFace ? stonework : 'window_band',
           });
         });
-        if (!reserved) info.windows.push({ side, f, x: bx, y: o.y, w, h: height, pm, state: st });
         break;
       }
       case 'balconyDoor': {
@@ -827,10 +813,11 @@ function buildFacade(
         deco.push((): void => {
           doorUnit(kitA, pm, o, {
             t,
-            open: walkable ? Math.PI / 2 : 0,
-            stone: true,
-            leafStyle: 'door_panel',
-            leafKey: rng.pick(JOINERY),
+            leaf: {
+              open: walkable ? Math.PI / 2 : 0,
+              style: 'door_panel',
+              key: rng.pick(JOINERY),
+            },
           });
           if (!deck) return;
           const [, , , depth, railing] = deck;
@@ -1342,7 +1329,7 @@ function buildInterior(
           },
         });
         for (const hole of holes) {
-          doorUnit(A, pm, hole, { t: it, leaf: false });
+          doorUnit(A, pm, hole, { t: it });
         }
       }
     }

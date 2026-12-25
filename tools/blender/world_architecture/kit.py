@@ -12,10 +12,11 @@ from mathutils.bvhtree import BVHTree
 MODULES = {}
 
 
-def module(size=None):
-    """Register a recipe. `size` is the opening it was drawn for, which the exporter refits."""
+def module(size=None, wall=False):
+    """Register a recipe. `size` is the opening it was drawn for, which the exporter refits;
+    `wall` shades it as hung on a wall whose face is y = 0."""
     def register(make):
-        MODULES[make.__name__] = (size, make)
+        MODULES[make.__name__] = (size, wall, make)
         return make
     return register
 
@@ -88,8 +89,8 @@ class Module:
             face[edge] = .55 if face.calc_area() < .035 * (x1 - x0) else .12
         return self.add(key, bm, solid, at, turn)
 
-    def tube(self, key, path, radius, sides=5, solid=False, at=(0, 0, 0), turn=None, flat=1.):
-        """A round or strap-flat bar swept along points; `flat` squashes it in depth."""
+    def tube(self, key, path, radius, sides=5, solid=False, at=(0, 0, 0), turn=None):
+        """A round bar swept along points."""
         bm = bmesh.new()
         points = [Vector(p) for p in path]
         rings = []
@@ -99,7 +100,7 @@ class Module:
             side = side.normalized() if side.length > .01 else Vector((1, 0, 0))
             up = side.cross(ahead)
             r = radius[k] if isinstance(radius, (list, tuple)) else radius
-            rings.append([bm.verts.new(p + side * (math.cos(a) * r) + up * (math.sin(a) * r * flat))
+            rings.append([bm.verts.new(p + side * (math.cos(a) * r) + up * (math.sin(a) * r))
                           for a in (math.tau * (s + .5) / sides for s in range(sides))])
         for a, b in zip(rings, rings[1:]):
             for s in range(sides):
@@ -180,9 +181,9 @@ def corner_normals(bm):
     return out
 
 
-def export(name, wall=True):
+def export(name):
     """{'size', 'parts': [{key, solid, positions, normals, uvs, colors, triangles}]} in level axes."""
-    size, make = MODULES[name]
+    size, wall, make = MODULES[name]
     m = Module()
     make(m)
     joined = []

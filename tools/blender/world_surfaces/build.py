@@ -14,12 +14,13 @@ import zlib
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[2] / '.cache/blender/world-surfaces/world-surfaces.glb'
-sys.path.insert(0, str(HERE))
+sys.path[:0] = [str(HERE), str(HERE.parent)]
 
 import numpy as np
 
 import tile
 from layers import LAYERS
+from reflectance import srgb_from_linear
 
 
 def png(pixels):
@@ -48,10 +49,9 @@ def bake(name):
     s = make(metres)
     lo, hi = np.percentile(s['height'], (.1, 99.9))
     height = np.clip((s['height'] - lo) / (hi - lo), 0, 1)
-    srgb = np.where(s['albedo'] <= .0031308, s['albedo'] * 12.92, 1.055 * s['albedo'] ** (1 / 2.4) - .055)
     nx, ny = tile.normal(s['height'], metres)
     packed = np.dstack([nx * .5 + .5, ny * .5 + .5, s['rough'], s['mask']])
-    color = png(byte(shrink(np.dstack([srgb, height]), by_color)))
+    color = png(byte(shrink(np.dstack([srgb_from_linear(s['albedo']), height]), by_color)))
     relief = png(byte(shrink(packed, by_relief)))
     print(f'[surfaces] {name}: relief {(hi - lo) * 1000:.1f} mm, '
           f'albedo {s["albedo"].mean((0, 1)).round(3)}, {time.time() - started:.1f}s', flush=True)

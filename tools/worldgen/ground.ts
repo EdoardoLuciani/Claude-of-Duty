@@ -134,16 +134,10 @@ export function buildGround(A: Assembler): void {
 
   // ------------------------------------------------------------- alleys --
   for (const [x0, z0, x1, z1] of ALLEYS) {
-    // rects are not guaranteed min→max (east gravel yard is z0 > z1); a negative
-    // scale inverts the mesh so the top is backface-culled and seam stones float.
-    const xa = Math.min(x0, x1),
-      xb = Math.max(x0, x1);
-    const za = Math.min(z0, z1),
-      zb = Math.max(z0, z1);
     A.add(
       'dirt',
       BOX(A),
-      LL(IDENT, (xa + xb) / 2, (0.06 - BED) / 2, (za + zb) / 2, 0, xb - xa, 0.06 + BED, zb - za),
+      LL(IDENT, (x0 + x1) / 2, (0.06 - BED) / 2, (z0 + z1) / 2, 0, x1 - x0, 0.06 + BED, z1 - z0),
       { masks: DIRT }
     );
   }

@@ -35,11 +35,6 @@ export interface WallOpening {
   sill?: number;
   ragged?: number;
 }
-export interface WallPanelOptions {
-  bevel?: number;
-  rng?: Rng | null | undefined;
-  curveSegments?: number;
-}
 export interface ClothOptions {
   segX?: number;
   segY?: number;
@@ -53,7 +48,6 @@ export interface ClothOptions {
   thickness?: number;
   hem?: number;
   fray?: number;
-  bow?: number;
 }
 
 /**
@@ -684,38 +678,45 @@ function stitchWallCaps(geo: THREE.ExtrudeGeometry): void {
  * @param {number} w   panel width  (x, centred)
  * @param {number} h   panel height (y, from 0 up)
  * @param {number} t   thickness    (z, from 0 to t)
- * @param {Array}  holes
- * @param {object} opts { bevel, rng }
+ * @param {Array}  openings  those standing on the floor notch the outline; the rest are holes
  */
 export function wallPanel(
   w: number,
   h: number,
   t: number,
-  holes: WallOpening[] = [],
-  opts: WallPanelOptions = {}
+  openings: WallOpening[],
+  rng: Rng | null = null
 ): THREE.ExtrudeGeometry {
-  const { bevel = 0.02, rng = null } = opts;
+  // A wider bevel simplifies into tilted collision slivers, which the light bake turns black.
+  const bevel = 0.008;
+  const curveSegments = 7;
   const shape = new THREE.Shape();
   const x0 = -w / 2;
   const x1 = w / 2;
   shape.moveTo(x0, 0);
+  // As a hole, a doorway would keep a lip of bevel across its threshold.
+  for (const o of openings.toSorted((a, b): number => a.x - b.x)) {
+    const path = holePath(o, rng);
+    if (o.ragged || o.y - o.h / 2 > 0.001) shape.holes.push(path);
+    else
+      for (const { x, y } of path.getPoints(curveSegments).reverse().slice(0, -1))
+        shape.lineTo(x, Math.max(0, y));
+  }
   shape.lineTo(x1, 0);
   shape.lineTo(x1, h);
   shape.lineTo(x0, h);
   shape.lineTo(x0, 0);
-  for (const o of holes) shape.holes.push(holePath(o, rng));
 
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: Math.max(0.02, t - bevel * 2),
-    bevelEnabled: bevel > 0,
     bevelThickness: bevel,
     bevelSize: bevel,
     bevelOffset: 0,
     bevelSegments: 1,
-    curveSegments: opts.curveSegments ?? 6,
+    curveSegments,
     steps: 1,
   });
-  if (bevel > 0) geo.translate(0, 0, bevel);
+  geo.translate(0, 0, bevel);
   stitchWallCaps(geo);
   geo.computeVertexNormals();
   geo.computeBoundingBox();
@@ -870,12 +871,6 @@ export function clothGeometry(w: number, h: number, opts: ClothOptions = {}): TH
     hem = 1,
     /** Ragged / scalloped bottom edge amplitude, in metres. */
     fray = 0.0,
-    /**
-     * Which way the cloth bellies. Sag and bulge push toward -z by default;
-     * `bow: -1` flips them, which is what a rug hung flat on a facade needs so
-     * it bows out into the street instead of through the wall behind it.
-     */
-    bow = 1,
   } = opts;
   const u0 = uRange ? uRange[0] : 0;
   const u1 = uRange ? uRange[1] : 1;
@@ -914,7 +909,6 @@ export function clothGeometry(w: number, h: number, opts: ClothOptions = {}): TH
       const cr = tri(u * 2.6 + v * 1.15 + seed * 0.37);
       z += cr * wrinkle * 0.85 * (0.4 + 0.6 * (1 - v));
       z -= bulge * Math.sin(u * Math.PI) * Math.sin(v * Math.PI);
-      z *= bow;
       y -= cat * sag * 0.5;
       x += twist * (v - 0.5) * Math.sin(u * 4 + seed);
       if (j === 0 && fray > 0) {
