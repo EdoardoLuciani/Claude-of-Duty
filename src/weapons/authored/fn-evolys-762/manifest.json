@@ -147,11 +147,11 @@
     }
   },
   "stats": {
-    "triangles": 22683,
+    "triangles": 22315,
     "primitives": 12,
     "materials": 1,
     "images": 3,
-    "bytes": 15287928
+    "bytes": 15251248
   },
   "textureResolution": 2048,
   "belt": {

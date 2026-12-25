@@ -32,8 +32,7 @@ for o in asset.objects:
     assert all(math.isfinite(x) for v in o.data.vertices for x in v.co),o.name
     o.data.calc_loop_triangles();unseen=o.data.attributes.get('unseen')
     triangles+=sum(not(unseen and unseen.data[t.polygon_index].value) for t in o.data.loop_triangles)
-# The export joins only visible faces, but repeats spare pouch parts whose meshes the pouch shares.
-assert 0<triangles<=manifest['stats']['triangles'],(triangles,manifest['stats'])
+assert triangles==manifest['stats']['triangles'],(triangles,manifest['stats'])
 for name in ('EVOLYS_color','EVOLYS_surface','EVOLYS_normal'):
     im=bpy.data.images[name];assert im.packed_file and tuple(im.size)==(2048,2048)
 # Measure mesh boundaries, not just constants repeated in the manifest.

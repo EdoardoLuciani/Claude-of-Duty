@@ -279,6 +279,8 @@ def spares(collection, parents):
 
 def join(objects, name):
     """Join finished parts into one draw without the faces nothing can see; vertex groups stay."""
+    # Joining writes into the first part's mesh, which a spare may share.
+    objects[0].data = objects[0].data.copy()
     active(objects[0])
     for obj in objects:
         obj.select_set(True)
