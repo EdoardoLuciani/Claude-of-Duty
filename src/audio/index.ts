@@ -344,13 +344,12 @@ export class AudioSystem {
       };
       mixer.buildReverbs();
       this.field = new SpatialField(actx, mixer, this.ctx);
-      // Keep the shared ambience and music RNG streams independent of callout availability.
+      // Keep the shared ambience RNG stream independent of callout availability.
       const calloutRng = this.rng.fork();
       if (enemyCallouts) this._callouts = new CalloutPlayer(actx, this.field, samples, calloutRng);
       const ambience = (this.ambience = new Ambience(this.rng.fork()));
       ambience.start();
       const tentRadio = (this.tentRadio = new TentRadio(actx, mixer));
-      void tentRadio.warm();
       mixer.setSpace(this._space, 0.001);
 
       if (actx.state === 'suspended') await actx.resume();
@@ -966,6 +965,7 @@ export class AudioSystem {
       stopIntel();
       this._blockCallouts(CALLOUT_BLOCK.error, true);
       this._stopMissiles(true);
+      this.tentRadio?.stop();
     });
     on('ui:pause', (e): void => {
       this._blockCallouts(CALLOUT_BLOCK.pause, e.paused);

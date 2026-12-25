@@ -1,5 +1,5 @@
-/** Shared deterministic Web Audio primitives for live and OfflineAudioContext rendering.
- * Inject RNG; build reusable buffers/curves once. Each voice owns a top gain for teardown.
+/** Shared deterministic Web Audio primitives for live audio synthesis.
+ * Inject RNG; build reusable noise buffers once. Each voice owns a top gain for teardown.
  */
 
 import { clamp } from '../core/math.ts';
