@@ -1,16 +1,15 @@
 """Check the editable case, hinge motion and the adjacent native or cooked export."""
 import argparse
-import json
 from math import radians
 from pathlib import Path
-import struct
 import sys
 
 import bpy
 from mathutils import Euler
 from mathutils.bvhtree import BVHTree
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = [str(path) for path in Path(__file__).resolve().parents[:2]]
+import glb
 from build import HINGE, SPARK
 
 # Gameplay opens through this angle; sample the actual saved assembly every degree.
@@ -54,10 +53,7 @@ def check_scene():
 
 
 def check_glb(path):
-    data = path.read_bytes()
-    magic, version, size, length = struct.unpack_from('<4sIII', data)
-    assert (magic, version, size) == (b'glTF',2,len(data))
-    doc = json.loads(data[20:20+length])
+    doc, _ = glb.read(path)
     nodes = {node['name']: node for node in doc['nodes']}
 
     def names(name):
@@ -80,7 +76,7 @@ def check_glb(path):
     assert 'KHR_lights_punctual' not in doc.get('extensionsUsed',[])
     total = sum(doc['accessors'][prim['indices']]['count']//3 for prim in (body,lid,lens,leds))
     assert total <= 12500, 'triangle budget'
-    print(f'{path.name}: {total} triangles, 4 draws, 3 materials, 3 embedded maps, {len(data)} bytes')
+    print(f'{path.name}: {total} triangles, 4 draws, 3 materials, 3 embedded maps, {path.stat().st_size} bytes')
 
 
 if __name__ == '__main__':

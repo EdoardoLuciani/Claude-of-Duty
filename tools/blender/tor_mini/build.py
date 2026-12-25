@@ -10,7 +10,6 @@ import hashlib
 import json
 import math
 from pathlib import Path
-import struct
 import sys
 
 import bmesh
@@ -22,6 +21,7 @@ OUT = ROOT / '.cache/blender/attachments/steiner-tor-mini'
 MM = .001
 HIGH = False
 sys.path.insert(0,str(ROOT/'tools/blender'))
+import glb
 import picatinny
 from common import active
 from reflectance import BLACK_ANODIZED, BLACK_PHOSPHATE, BLACK_RUBBER, STEEL
@@ -445,13 +445,9 @@ def export(output,root,report):
     bpy.ops.export_scene.gltf(filepath=str(output/'tor-mini.glb'),export_format='GLB',
         use_selection=True,export_yup=True,export_extras=True,export_animations=False,
         export_cameras=False,export_lights=False,export_tangents=True)
-    data = (output/'tor-mini.glb').read_bytes()
-    n = struct.unpack_from('<I',data,12)[0]
-    doc = json.loads(data[20:20+n])
-    prims = [p for m in doc['meshes'] for p in m['primitives']]
-    stats = {'triangles':sum(doc['accessors'][p['indices']]['count']//3 for p in prims),
-        'primitives':len(prims),'materials':len(doc['materials']),'images':len(doc.get('images',[])),
-        'bytes':len(data)}
+    path = output/'tor-mini.glb'
+    doc, _ = glb.read(path)
+    stats = glb.summary(path, doc)
     assert stats['triangles'] <= MAX_TARGET_TRIANGLES and stats['primitives'] == 1,stats
     assert stats['materials'] == 1 and stats['images'] == 3,stats
     manifest = {'asset':'Steiner TOR Mini green 7003 | original reference-backed art',
@@ -463,7 +459,7 @@ def export(output,root,report):
         'mount':'SOCKET_mount at channel-bed origin; mount up, body below rail; art-inferred fit',
         'laser':{'socket':'SOCKET_laser','direction':[0,0,-1],
             'position':[0,-.0105,-.02518],'wavelengthNm':520,'beamGeometry':False},
-        'optimization':report,'stats':stats,'sha256':hashlib.sha256(data).hexdigest()}
+        'optimization':report,'stats':stats,'sha256':hashlib.sha256(path.read_bytes()).hexdigest()}
     (output/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     print('TOR_MINI_EXPORT',json.dumps(stats),flush=True)
 

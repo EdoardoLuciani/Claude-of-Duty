@@ -3,11 +3,9 @@ blender -b --threads 2 --python-exit-code 1 --python tools/blender/mpx/build.py 
 Original reference-informed game art; never manufacturing geometry.
 """
 import argparse
-from itertools import pairwise
 import json
 import math
 from pathlib import Path
-import struct
 import sys
 
 import bpy
@@ -16,6 +14,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import glb
 import picatinny
 from review_hands import without_review_hands
 from mpx.actions import author_actions
@@ -633,36 +632,10 @@ def build(output, render=False, quick=False):
                                   export_extras=True,export_yup=True,export_cameras=False,export_lights=False,
                                   export_tangents=True,
                                   export_rest_position_armature=False)
-    raw=(OUT/'mpx.glb').read_bytes()
-    length,kind=struct.unpack_from('<II',raw,12)
-    assert kind==0x4e4f534a
-    j=json.loads(raw[20:20+length])
-    # Read-only native-output validation; never rewrite GLB JSON or buffers.
-    assert {animation['name'] for animation in j['animations']} == set(clips)
-    for animation in j['animations']:
-        duration=clips[animation['name']]['duration']
-        for sampler in animation['samplers']:
-            acc=j['accessors'][sampler['input']]
-            view=j['bufferViews'][acc['bufferView']]
-            offset=28+length+view.get('byteOffset',0)+acc.get('byteOffset',0)
-            times=struct.unpack_from('<'+'f'*acc['count'],raw,offset)
-            endpoint=struct.unpack('<f',struct.pack('<f',duration))[0]
-            assert times[0]==0 and times[-1]==endpoint, (animation['name'], times[-1], endpoint)
-            assert all(a<b for a,b in pairwise(times)), animation['name']
-        for channel in animation['channels']:
-            sampler=animation['samplers'][channel['sampler']]
-            # One-key curves are always baked with our LINEAR fallback; one key cannot interpolate.
-            if channel['target']['path']=='scale' and j['accessors'][sampler['input']]['count']>1:
-                assert sampler['interpolation']=='STEP'
-    triangles=0
-    for node in j.get('nodes',[]):
-        if 'mesh' in node:
-            for p in j['meshes'][node['mesh']]['primitives']:
-                triangles+=j['accessors'][p['indices']]['count']//3
-    stats={'triangleInstances':triangles,'primitives':sum(len(m['primitives']) for m in j['meshes']),
-           'materials':len(j.get('materials',[])),'images':len(j.get('images',[])),'bytes':len(raw)}
-    assert triangles<36000,stats
-    assert stats['primitives']==16 and stats['materials']==1 and stats['images']==3,stats
+    doc,binary=glb.read(OUT/'mpx.glb')
+    glb.check_clips(doc,binary,clips)
+    stats=glb.summary(OUT/'mpx.glb',doc)
+    assert stats['triangles']<36000 and stats['primitives']==16 and stats['materials']==1 and stats['images']==3,stats
     # Stage 7: separate manifest metadata (the GLB remains read-only).
     manifest={'status':'Base conversion candidate — human visual/animation/gameplay review pending',
         'asset':'SIG MPX 8 inch / open 9mm crown and thread protector / 30-round magazine / removable deployed irons',

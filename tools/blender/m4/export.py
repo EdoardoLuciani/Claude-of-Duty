@@ -1,7 +1,6 @@
 """Native export followed by read-only counts and semantic validation."""
-import json
-import struct
 import bpy
+import glb
 from review_hands import without_review_hands
 from weapon_kit.bake import join
 
@@ -29,21 +28,8 @@ def export_asset(output, asset, parents, clips):
             export_yup=True, export_cameras=False, export_lights=False,
         )
     path=output/'m4a1-block-ii.glb'
-    raw=path.read_bytes();length=struct.unpack_from('<I',raw,12)[0];doc=json.loads(raw[20:20+length])
-    # Count both magazines/cartridge instances even when glTF deduplicates buffers.
-    primitives=[p for node in doc['nodes'] if 'mesh' in node for p in doc['meshes'][node['mesh']]['primitives']]
-    stats={'triangles':sum(doc['accessors'][p['indices']]['count']//3 for p in primitives),'primitives':len(primitives),'materials':len(doc['materials']),'meshes':len(doc['meshes']),'bytes':path.stat().st_size,'images':len(doc['images'])}
+    doc,binary=glb.read(path)
+    glb.check_clips(doc,binary,clips)
+    stats=glb.summary(path,doc)
     assert stats['triangles']<=40000 and stats['primitives']==18 and stats['materials']==1 and stats['images']==3,stats
-    assert {animation['name'] for animation in doc['animations']} == set(clips)
-    for animation in doc['animations']:
-        duration=clips[animation['name']]['duration']
-        for sampler in animation['samplers']:
-            accessor=doc['accessors'][sampler['input']]
-            assert abs(accessor['max'][0]-duration)<1e-7, (animation['name'], accessor['max'])
-        for channel in animation['channels']:
-            sampler=animation['samplers'][channel['sampler']]
-            expected='STEP' if channel['target']['path']=='scale' else 'LINEAR'
-            # One-key curves are always baked with our LINEAR fallback; one key cannot interpolate.
-            if doc['accessors'][sampler['input']]['count']>1:
-                assert sampler['interpolation']==expected
     return stats

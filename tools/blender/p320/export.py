@@ -1,7 +1,6 @@
 """Unmodified stock Actions export of the atlas-backed mechanical skin."""
-import json
-import struct
 import bpy
+import glb
 from review_hands import without_review_hands
 
 
@@ -66,7 +65,7 @@ def sample_controls(asset):
     bpy.context.view_layer.update()
 
 
-def export_asset(asset, coords, output):
+def export_asset(asset, coords, clips, output):
     with without_review_hands():
         sample_controls(asset)
         bpy.ops.object.select_all(action='DESELECT')
@@ -83,27 +82,13 @@ def export_asset(asset, coords, output):
             export_materials='EXPORT', export_cameras=False, export_lights=False,
         )
     # Read-only validation; never repair the GLB, textures or animation samplers.
-    raw = (output / 'p320-full-size.glb').read_bytes()
-    length = struct.unpack_from('<I', raw, 12)[0]
-    doc = json.loads(raw[20:20 + length])
+    path = output / 'p320-full-size.glb'
+    doc, binary = glb.read(path)
+    glb.check_clips(doc, binary, clips)
     nodes = {node['name']: index for index, node in enumerate(doc['nodes']) if 'name' in node}
     for mount, part in [('MOUNT_muzzle', 'barrel'), ('MOUNT_rail', 'frame')]:
         assert nodes[mount] in doc['nodes'][nodes[part]].get('children', []), (mount, 'lost moving bone parent')
-    for animation in doc['animations']:
-        for channel in animation['channels']:
-            sampler = animation['samplers'][channel['sampler']]
-            # One-key curves are always baked with our LINEAR fallback; one key cannot interpolate.
-            if channel['target']['path'] == 'scale' and doc['accessors'][sampler['input']]['count'] > 1:
-                assert sampler['interpolation'] == 'STEP'
-    primitives = [p for node in doc['nodes'] if 'mesh' in node
-                  for p in doc['meshes'][node['mesh']]['primitives']]
-    stats = {
-        'triangles': sum(doc['accessors'][p['indices']]['count'] // 3 for p in primitives),
-        'vertices': sum(doc['accessors'][p['attributes']['POSITION']]['count'] for p in primitives),
-        'meshes': len(doc['meshes']), 'primitives': len(primitives),
-        'materials': len(doc['materials']), 'textureImages': len(doc['images']),
-        'joints': len(doc['skins'][0]['joints']), 'bytes': len(raw),
-    }
+    stats = glb.summary(path, doc)
     assert stats['primitives'] == 3 and stats['materials'] == 1, stats
     for name in ('MUZZLE_device', 'MUZZLE_device_removed'):
         assert nodes[name] in doc['nodes'][nodes['barrel']].get('children', []), name

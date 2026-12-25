@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 # Also runnable standalone on the saved AX338 scene.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))

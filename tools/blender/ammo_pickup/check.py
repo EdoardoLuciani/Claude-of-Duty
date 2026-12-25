@@ -1,22 +1,16 @@
 """Validate the saved editing scene and its adjacent native/cooked GLBs."""
-import json
 from pathlib import Path
-import struct
+import sys
 
 import bpy
 from mathutils import Matrix
 
-
-def glb_json(path):
-    with path.open('rb') as src:
-        assert src.read(8) == b'glTF\x02\0\0\0', path
-        _, json_bytes, kind = struct.unpack('<II4s', src.read(12))
-        assert kind == b'JSON', path
-        return json.loads(src.read(json_bytes))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import glb
 
 
 def check_export(path, cooked):
-    data = glb_json(path)
+    data, _ = glb.read(path)
     assert len(data['scenes']) == len(data['nodes']) == len(data['meshes']) == len(data['materials']) == 1
     node, = data['nodes']
     assert node['name'] == 'Ammo_Case' and node['mesh'] == 0
