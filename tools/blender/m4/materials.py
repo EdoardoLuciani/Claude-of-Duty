@@ -1,6 +1,6 @@
 """M4 finishes: hard-coat receivers, the RIS II's brown "FDE" anodizing, phosphate steel and moulded furniture."""
-from reflectance import ALUMINUM, BRASS, COPPER, STEEL
-from weapon_kit.finishes import BLACK, NYLON, PHOSPHATE, bright, cartridge, checkered, coated, moulded, painted, rubber
+from reflectance import ALUMINUM
+from weapon_kit.finishes import BLACK, NYLON, bright, cartridge, checkered, coated, copper, moulded, painted, phosphate, rubber, sight
 
 FDE, DRY_FILM, OLIVE = (.066, .046, .031), (.054, .056, .059), (.044, .054, .022)
 PORT, MUZZLE = (21, 52, 78), (0, 535, 75)    # soot sources in asset millimetres
@@ -15,13 +15,13 @@ def build_materials(shop):
         'polymer': lambda inks: moulded(NYLON, .60, inks=inks),
         'grip': lambda inks: checkered(NYLON, ((0, .81, .59), (0, .81, -.59)), 1.9),
         'rubber': lambda inks: rubber(),
-        'steel': lambda inks: coated(PHOSPHATE, .50, STEEL, grain=.7, bare=.28, thin=1.6, dust=.14, inks=inks, soot=[(MUZZLE, 40, .7)]),
-        'sight': lambda inks: coated(PHOSPHATE, .62, STEEL, wear=.05, scuff=.1, grain=.5, polish=.04, dust=.1),
+        'steel': lambda inks: phosphate(.50, .7, [(MUZZLE, 40, .7)], inks),
+        'sight': lambda inks: sight(),
         'burnished': lambda inks: bright((.46, .455, .45), .30, soot=[(PORT, 30, .35)]),
         'magmat': lambda inks: coated(DRY_FILM, .52, ALUMINUM, scuff=.6, grain=.2, dust=.18, edge=.3, inks=inks,
                                       knocks=[((0, 110, -88), 26, .8), ((0, 58, -98), 22, .8)]),
-        'brass': lambda inks: cartridge(BRASS),
-        'copper': lambda inks: cartridge(COPPER, .3, name='copper'),
+        'brass': lambda inks: cartridge(),
+        'copper': lambda inks: copper(),
         'follower': lambda inks: moulded(OLIVE, .55),
         'paint': lambda inks: painted((.035, .49, .012), .7),
     }

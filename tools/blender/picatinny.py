@@ -29,12 +29,10 @@ def section(top=0, bottom=None, slot=False):
     bottom = top - SHOULDER_DEPTH if bottom is None else bottom
     assert bottom <= top - NECK_DEPTH
     if slot:
-        # Stand 0.02 mm inside the lands: flush sides would shade each other black.
-        neck = NECK_HALF - .00002
-        half = TOP_HALF + FLANK - SLOT_DEPTH - .00002
-        return [(-neck, bottom), (neck, bottom),
-                (neck, top-NECK_DEPTH), (half, top-SLOT_DEPTH),
-                (-half, top-SLOT_DEPTH), (-neck, top-NECK_DEPTH)]
+        half = TOP_HALF + FLANK - SLOT_DEPTH
+        return [(-NECK_HALF, bottom), (NECK_HALF, bottom),
+                (NECK_HALF, top-NECK_DEPTH), (half, top-SLOT_DEPTH),
+                (-half, top-SLOT_DEPTH), (-NECK_HALF, top-NECK_DEPTH)]
     return [(-NECK_HALF, bottom), (NECK_HALF, bottom),
             (NECK_HALF, top-NECK_DEPTH), (HEAD_HALF, top-LOWER_EDGE),
             (HEAD_HALF, top-EDGE_DEPTH), (TOP_HALF, top), (-TOP_HALF, top),
@@ -52,9 +50,13 @@ def lands(start, end, origin=0):
             if origin+(i+.5)*PITCH+LAND/2 > start and origin+(i+.5)*PITCH-LAND/2 < end]
 
 
-def bed(start, end):
-    """The groove bed's span between the rail's ends, inside the lands for the same reason."""
-    return start+.00002, end-.00002
+def rail_parts(bed, tooth, start, end, origin=0, top=0, bottom=None):
+    """(name, outline, start, end) of the `bed` below the grooves, then of every `tooth`.
+    The bed stands 0.02 mm inside the teeth: flush sides would shade each other black."""
+    inset = .00002
+    yield bed, [(x-math.copysign(inset,x), z) for x,z in section(top,bottom,slot=True)], start+inset, end-inset
+    for a,b in lands(start,end,origin):
+        yield tooth, section(top,bottom), a, b
 
 
 def prism(outline, start, end):
@@ -71,18 +73,14 @@ def build_rail(name, frame, start, end, material, parent, collection, bottom=-.0
     import bpy
     from mathutils import Vector
     objects = []
-    for suffix, outline, spans in [
-        (' groove bed',section(bottom=bottom,slot=True),[bed(start,end)]),
-        (' tooth',section(bottom=bottom),lands(start,end)),
-    ]:
-        for a,b in spans:
-            vertices,faces = prism(outline,a,b)
-            data = bpy.data.meshes.new(name+suffix)
-            data.from_pydata([frame @ Vector(v) for v in vertices],[],faces);data.update()
-            obj = bpy.data.objects.new(name+suffix,data);collection.objects.link(obj)
-            obj.parent = parent;obj.matrix_parent_inverse = parent.matrix_world.inverted()
-            data.materials.append(material)
-            objects.append(obj)
+    for part,outline,a,b in rail_parts(name+' groove bed',name+' tooth',start,end,bottom=bottom):
+        vertices,faces = prism(outline,a,b)
+        data = bpy.data.meshes.new(part)
+        data.from_pydata([frame @ Vector(v) for v in vertices],[],faces);data.update()
+        obj = bpy.data.objects.new(part,data);collection.objects.link(obj)
+        obj.parent = parent;obj.matrix_parent_inverse = parent.matrix_world.inverted()
+        data.materials.append(material)
+        objects.append(obj)
     return objects
 
 

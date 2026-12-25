@@ -2,8 +2,8 @@
 
 Recipes author parts as ordinary objects in metres. A part's bevel modifiers give the runtime
 mesh at most one chamfer; the detailed twin keeps hard edges and rounds them in the shader by
-the same width. `recess` and `relief` add shape only the twin has. Animation, checks and export
-then work on the finished objects."""
+the same width. `stamp` and the calls built on it add shape only the twin has. Animation, checks
+and export then work on the finished objects."""
 from math import cos, sin, tau
 
 import bmesh
@@ -15,10 +15,11 @@ from mathutils.bvhtree import BVHTree
 from common import active
 from prop_kit.bake import QUICK, Asset, Part, link
 from prop_kit.finishes import Canvas, Ink
-from prop_kit.shapes import Mesh
-from world_props.kit import CAP_HEIGHT, corner_normals, newell, triangulate
+from prop_kit.shapes import Mesh, circle, rect
+from world_props.kit import corner_normals, newell, triangulate
 
 from .charts import unwrap
+from .shapes import skin
 
 LEAN = .00069       # chamfers under .7 mm exist only in the normal map
 VARIANTS = 3        # repeated parts cycle through this many differently worn bakes
@@ -27,11 +28,13 @@ CREASE = 50
 
 class Workshop(Asset):
     """`size` is the square atlas in pixels. `apart` lists parents that move away or are swapped
-    in play, so they neither shade nor hide anything; every other parent counts as one body."""
+    in play, so they neither shade nor hide anything; every other parent counts as one body.
+    `density` maps name prefixes to atlas shares, by how close a part comes to the player's eye;
+    the first match wins and other parts get 1."""
 
-    def __init__(self, name, out, size=2048, apart=(), density=None, grime=.45):
-        super().__init__(name, out, (size, size), reach=22, grime=grime)
-        self.apart, self.weigh = set(apart), density or (lambda name: 1)
+    def __init__(self, name, out, size=2048, apart=(), density={}):
+        super().__init__(name, out, (size, size), reach=22, grime=.45)
+        self.apart, self.density = set(apart), density
         self.twins, self.inks, self.marked, self.keys = {}, {}, set(), {}
 
     # ---------------------------------------------------------------- authoring
@@ -41,72 +44,43 @@ class Workshop(Asset):
         self.keys[mat.name] = make
         return mat
 
-    def recess(self, obj, cutter):
-        """Cut only the detailed twin. The cutter must be a closed mesh at its final place."""
-        self.twins.setdefault(obj.data.name, []).append(('cut', self.taken(cutter)))
-        return obj
-
-    def relief(self, obj, extra):
-        """Stand another part's shape on the detailed twin, with that part's own finish."""
-        self.twins.setdefault(obj.data.name, []).append(('add', self.taken(extra)))
-        return obj
-
-    def stamp(self, obj, at, out, up, outline, depth, raised=False, finish=None, round=.2, slope=0):
-        """Press (or raise) an (across, up) outline in millimetres into the twin at `at` metres,
-        on the surface facing `out`. `slope` narrows a recess towards its floor."""
-        out, up = Vector(out).normalized(), Vector(up)
-        up = (up - out * up.dot(out)).normalized()
-        right, at = up.cross(out), Vector(at) * 1000
-        tops = (-.6, depth) if raised else (-depth, .9)
-        verts, n = [], len(outline)
-        middle = Vector((sum(x for x, _ in outline) / n, sum(y for _, y in outline) / n))
-        for z in tops:
-            shrink = slope * abs(depth) if (z == tops[1] if raised else z == tops[0]) else 0
-            for x, y in outline:
-                p = Vector((x, y)) - middle
-                p = middle + p * max(.05, 1 - shrink / max(1e-6, p.length))
-                verts.append(tuple(at + right * p.x + up * p.y + out * z))
-        ring = Vector((0, 0, 0)).to_2d()
-        turn = sum((Vector(a) - ring).cross(Vector(b) - ring) for a, b in zip(outline, [*outline[1:], outline[0]]))
-        faces = [list(range(n))[::-1], list(range(n, 2 * n))] + [[i, (i + 1) % n, (i + 1) % n + n, i + n] for i in range(n)]
-        if turn < 0:
-            faces = [f[::-1] for f in faces]
+    def twin_shape(self, obj, raised, verts, faces, round, finish=None):
+        """Cut a closed shape in asset millimetres from the twin, or stand it on there."""
         entry = (np.array(verts), faces), finish or obj.data.materials[0].name, round
         self.twins.setdefault(obj.data.name, []).append(('add' if raised else 'cut', entry))
-        return obj
+
+    def stamp(self, obj, at, out, up, outline, depth, raised=False, finish=None, round=.2):
+        """Press (or raise) an (across, up) outline in millimetres into the twin at `at` metres,
+        on the surface facing `out`."""
+        right, up, out = facing(out, up)
+        at, n = Vector(at) * 1000, len(outline)
+        verts = [tuple(at + right * x + up * y + out * z) for z in ((-.6, depth) if raised else (-depth, .9)) for x, y in outline]
+        faces = [list(f) for f in skin(n, 2)]
+        if sum(a[0] * b[1] - a[1] * b[0] for a, b in zip(outline, [*outline[1:], outline[0]])) < 0:
+            faces = [f[::-1] for f in faces]
+        self.twin_shape(obj, raised, verts, faces, round, finish)
 
     def fastener(self, obj, at, out, r=2.6, kind='hex', finish=None, sunk=.35, up=(0, 0, 1)):
         """A recessed screw or pin head that exists only in the bake; radii in millimetres."""
         up = up if abs(Vector(up).dot(Vector(out).normalized())) < .9 else (1, 0, 0)
-        disc = lambda k, n, turn=0: [(k * cos(tau * i / n + turn), k * sin(tau * i / n + turn)) for i in range(n)]
-        self.stamp(obj, at, out, up, disc(r * 1.16, 28), sunk + .5)
-        head = {'pin': None, 'hex': disc(r * .52, 6, .4), 'slot': [(-r * .16, -r), (r * .16, -r), (r * .16, r), (-r * .16, r)],
+        self.stamp(obj, at, out, up, circle(r * 1.16, 28), sunk + .5)
+        head = {'pin': None, 'hex': [(r * .52 * cos(tau * i / 6 + .4), r * .52 * sin(tau * i / 6 + .4)) for i in range(6)],
+                'slot': [(-r * .16, -r), (r * .16, -r), (r * .16, r), (-r * .16, r)],
                 'torx': [(r * (.56 if i % 2 else .38) * cos(tau * i / 12), r * (.56 if i % 2 else .38) * sin(tau * i / 12)) for i in range(12)]}[kind]
         # The head is a ring of its own so its recess shows the bore, not the part behind.
-        verts, faces = ring_mesh(disc(r, 28), head)
-        out_, up_ = Vector(out).normalized(), Vector(up)
-        up_ = (up_ - out_ * up_.dot(out_)).normalized()
-        right, origin = up_.cross(out_), Vector(at) * 1000
-        low, high = -sunk - .5, -sunk + .25
-        world = [tuple(origin + right * x + up_ * y + out_ * (low + (high - low) * z)) for x, y, z in verts]
-        entry = (np.array(world), faces), finish or obj.data.materials[0].name, .18
-        self.twins.setdefault(obj.data.name, []).append(('add', entry))
-        return obj
+        verts, faces = ring_mesh(circle(r, 28), head)
+        right, up, out = facing(out, up)
+        at, low, high = Vector(at) * 1000, -sunk - .5, -sunk + .25
+        self.twin_shape(obj, True, [tuple(at + right * x + up * y + out * (low + (high - low) * z)) for x, y, z in verts], faces, .18, finish)
 
     def grooves(self, obj, at, out, up, count, pitch, size, depth=.5, raised=False, step=None, **how):
         """A row of equal slots or ribs; `size` is (across, up) and `step` its direction, across by default."""
-        out, up = Vector(out).normalized(), Vector(up)
-        up = (up - out * up.dot(out)).normalized()
-        step = Vector(step).normalized() if step else up.cross(out)
-        w, h = size
-        r = min(w, h) * .45
-        shape = [(x * (w / 2 - r) + r * cos(a), y * (h / 2 - r) + r * sin(a))
-                 for x, y, start in ((1, 1, 0), (-1, 1, 1), (-1, -1, 2), (1, -1, 3)) for a in (tau / 4 * (start + i / 3) for i in range(4))]
+        step = Vector(step).normalized() if step else facing(out, up)[0]
+        shape = rect(*size, min(size) * .45, 3)
         for i in range(count):
             self.stamp(obj, Vector(at) + step * (i - (count - 1) / 2) * pitch * .001, out, up, shape, depth, raised, **how)
-        return obj
 
-    def bands(self, obj, at, axis, r, width, depth=.5, count=1, pitch=0, raised=False, **how):
+    def bands(self, obj, at, axis, r, width, depth=.5, count=1, pitch=0, raised=False, round=.15, finish=None):
         """Turned grooves (or rings) around `axis`, centred on `at`; sizes in millimetres."""
         axis, at = Vector(axis).normalized(), Vector(at) * 1000
         side = axis.orthogonal().normalized()
@@ -118,11 +92,7 @@ class Workshop(Asset):
             verts = [tuple(middle + side * k * cos(tau * j / n) + across * k * sin(tau * j / n) + axis * z)
                      for k, z in rows for j in range(n)]
             faces = [[a * n + j, a * n + (j + 1) % n, (a + 1) % 4 * n + (j + 1) % n, (a + 1) % 4 * n + j] for a in range(4) for j in range(n)]
-            volume = sum(Vector(verts[f[0]]).dot(Vector(verts[f[a]]).cross(Vector(verts[f[a + 1]]))) for f in faces for a in (1, 2))
-            faces = faces if volume > 0 else [f[::-1] for f in faces]
-            entry = (np.array(verts), faces), how.get('finish') or obj.data.materials[0].name, how.get('round', .15)
-            self.twins.setdefault(obj.data.name, []).append(('add' if raised else 'cut', entry))
-        return obj
+            self.twin_shape(obj, raised, verts, faces, round, finish)
 
     def flutes(self, obj, at, axis, r, count, size, depth=.5, **how):
         """Equal slots around a turned part, `size` (around, along) in millimetres."""
@@ -131,13 +101,6 @@ class Workshop(Asset):
         for i in range(count):
             out = side * cos(tau * i / count) + axis.cross(side) * sin(tau * i / count)
             self.grooves(obj, Vector(at) + out * r * .001, out, axis, 1, 0, size, depth, **how)
-        return obj
-
-    def taken(self, obj):
-        finish = obj.data.materials[0].name if obj.data.materials else None
-        found = self.sample(obj, False), finish, self.radius(obj)
-        bpy.data.objects.remove(obj, do_unlink=True)
-        return found
 
     def ink(self, obj, artwork):
         """Print or engrave artwork on a part's finish; its texels are never shared."""
@@ -145,12 +108,12 @@ class Workshop(Asset):
         self.marked.add(obj.data.name)
 
     def engrave(self, obj, label, at, right, up, cap, face='stamp', color=None, depth=-1.3, align='CENTER',
-                rough=.6, worn=.25, spacing=1.06):
+                rough=.6, worn=.25):
         """Letter a surface; `at` is the middle of the text's cap height, in metres."""
         cap *= 1000
         canvas = Canvas(cap * (len(label) * .95 + 2), cap * 1.9, min(40, 60 / cap))
         canvas.text(label, {'CENTER': 0, 'LEFT': -canvas.w / 2 + cap, 'RIGHT': canvas.w / 2 - cap}[align], 0, cap, face,
-                    align, spacing)
+                    align, 1.06)
         shift = {'CENTER': 0, 'LEFT': 1, 'RIGHT': -1}[align] * (canvas.w / 2 - cap)
         at = Vector(at) * 1000 + Vector(right) * shift
         self.ink(obj, Ink(canvas, tuple(at), tuple(right), tuple(up), color, rough, depth, worn, reach=4))
@@ -168,9 +131,7 @@ class Workshop(Asset):
         for mod in obj.modifiers:
             if mod.type == 'BEVEL':
                 mod.show_viewport = lean and mod.width >= LEAN
-                mod.segments, mod.harden_normals = 1, False
-            elif mod.type == 'WEIGHTED_NORMAL':
-                mod.show_viewport = False
+                mod.segments = 1
         bpy.context.view_layer.update()
         graph = bpy.context.evaluated_depsgraph_get()
         evaluated = obj.evaluated_get(graph)
@@ -216,10 +177,11 @@ class Workshop(Asset):
             finish, middle = first.data.materials[0].name, verts.mean(0)
             alike = [k for k in kinds.setdefault((finish, str(faces)), [])
                      if np.allclose(k[0], verts - middle, atol=.012)]
-            unique = name in self.marked or name in self.twins or first.get('unique')
+            unique = name in self.marked or name in self.twins
             copies = alike if len(alike) >= VARIANTS and not unique else ()
             key = copies[len(self.parts) % VARIANTS][1] if copies else len(self.parts)
-            part = Part(mesh, Matrix(), first.parent.name, key, 1, float(first.get('cage', 1.2)))
+            density = next((share for start, share in self.density.items() if first.name.startswith(start)), 1)
+            part = Part(mesh, Matrix(), first.parent.name, key, density, 1.2)
             if not copies:
                 coord = grain(verts, faces)
                 part.high = self.twin(first, coord)
@@ -229,17 +191,19 @@ class Workshop(Asset):
             owners.append((part, users[name]))
         self.report(f'{len(self.parts)} parts, {len(self.owners())} baked')
         self.hide(owners)
-        for part, objects in owners:
-            scale = {}
-            weight = self.weigh(objects[0].name)
-            for face, chart in enumerate(part.mesh.charts):
-                scale[chart] = scale.get(chart, False) or not self.unseen[id(part)][face]
-            part.mesh.uvs = [[(u * (weight if scale[c] else .03), v * (weight if scale[c] else .03)) for u, v in uv]
-                             for uv, c in zip(part.mesh.uvs, part.mesh.charts)]
+        for part in self.parts:
+            seen = {chart for chart, gone in zip(part.mesh.charts, self.unseen[id(part)]) if not gone}
+            part.mesh.uvs = [uv if chart in seen else [(u * .03 / part.density, v * .03 / part.density) for u, v in uv]
+                             for uv, chart in zip(part.mesh.uvs, part.mesh.charts)]
+        kept = set(bpy.data.images)
         built = {name: make(self.inks.get(name, [])) for name, make in self.keys.items()}
+        artwork = set(bpy.data.images) - kept
         for part in self.owners():
             part.high = [(mesh, built[finish]) for mesh, finish in part.high]
         self.bake(self.apart)
+        for finish in built.values():
+            bpy.data.materials.remove(finish)
+        bpy.data.batch_remove(artwork)
         mat = self.material()
         for part, objects in owners:
             data = self.runtime(part, objects[0])
@@ -290,31 +254,22 @@ class Workshop(Asset):
 
     def detailed(self, parts, offsets):
         """All twins as one object, with flat-weighted normals and their edge radii."""
-        verts, pos, coord, seed, radius, faces, slots, normals, materials = [], [], [], [], [], [], [], [], {}
-        base = 0
-        for k, part in enumerate(parts):
-            for j, (m, finish) in enumerate(part.high):
-                verts.append(m.verts + offsets[k])
-                pos.append(m.verts)
-                coord.append(m.coord)
-                seed.append(np.full(len(m.verts), k * .37 + j * .011 + .1))
-                radius.append(np.full(len(m.verts), m.round))
-                for f, row in zip(m.faces, corner_normals(m)):
-                    faces.append([base + i for i in f])
-                    normals += [tuple(n) for n in row]
-                slots += [materials.setdefault(finish, len(materials))] * len(m.faces)
-                base += len(m.verts)
-        data = bpy.data.meshes.new('high')
-        data.from_pydata(np.concatenate(verts).tolist(), [], faces, shade_flat=False)
-        for key, value in (('pos', pos), ('coord', coord)):
-            data.attributes.new(key, 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', np.concatenate(value).astype(np.float32).ravel())
-        for key, value in (('seed', seed), ('round', radius)):
-            data.attributes.new(key, 'FLOAT', 'POINT').data.foreach_set('value', np.concatenate(value).astype(np.float32))
-        for mat in materials:
-            data.materials.append(mat)
-        data.polygons.foreach_set('material_index', slots)
-        data.normals_split_custom_set(normals)
-        return link('high', data), list(materials)
+        high, finishes = super().detailed(parts, offsets)
+        data, meshes = high.data, [m for part in parts for m, _ in part.high]
+        data.attributes.new('round', 'FLOAT', 'POINT').data.foreach_set(
+            'value', np.concatenate([np.full(len(m.verts), m.round, np.float32) for m in meshes]))
+        if 'sharp_edge' in data.attributes:
+            data.attributes.remove(data.attributes['sharp_edge'])
+        data.normals_split_custom_set([tuple(n) for m in meshes for row in corner_normals(m) for n in row])
+        return high, finishes
+
+
+def spares(collection, parents):
+    """Copy each parent's parts onto its spare. They share meshes, so they also share their bake."""
+    for obj in [o for o in collection.objects if o.type == 'MESH' and o.parent in parents]:
+        clone = obj.copy()
+        collection.objects.link(clone)
+        clone.name, clone.parent = obj.name + ' | spare', parents[obj.parent]
 
 
 def join(objects, name):
@@ -348,8 +303,15 @@ def join(objects, name):
     return obj
 
 
+def facing(out, up):
+    """Unit (right, up, out) of a surface facing `out`, with `up` squared to it."""
+    out, up = Vector(out).normalized(), Vector(up)
+    up = (up - out * up.dot(out)).normalized()
+    return up.cross(out), up, out
+
+
 def ring_mesh(outer, inner):
-    """A capped disc on z 0..1 with an optional recess of the `inner` outline from the top."""
+    """A capped disc on z 0..1 with an optional recess of the counter-clockwise `inner` outline from the top."""
     n, verts = len(outer), []
     verts += [(x, y, 0) for x, y in outer] + [(x * .97, y * .97, 1) for x, y in outer]
     faces = [list(range(n))[::-1]] + [[i, (i + 1) % n, (i + 1) % n + n, i + n] for i in range(n)]
@@ -369,7 +331,7 @@ def ring_mesh(outer, inner):
         else:
             faces.append([ring[i % n], hole[(j + 1) % m], hole[j]])
             j += 1
-    order = [a + k for k in range(m)] if sum(inner[k][0] * inner[(k + 1) % m][1] - inner[k][1] * inner[(k + 1) % m][0] for k in range(m)) > 0 else [a + k for k in range(m)][::-1]
+    order = list(range(a, b))
     faces += [[p, q, q + m, p + m][::-1] for p, q in zip(order, order[1:] + order[:1])]
     return verts, faces + [[k + m for k in order]]
 

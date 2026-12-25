@@ -1,16 +1,11 @@
 """Exact MCX exterior primitives, also used by the standalone ACOG recipe."""
 import math
 import bpy
-from mathutils import Vector
-from marking_font import apply as marking_font
 
 def create_primitives(asset, body, materials):
     anodized = materials['anodized']
     edge = materials.get('edge')
-    polymer = materials['polymer']
-    rubber = materials['rubber']
     steel = materials['steel']
-    marking = materials.get('marking')
     coating = materials['coating']
 
     def move_to(obj, collection=asset):
@@ -55,13 +50,13 @@ def create_primitives(asset, body, materials):
         return finish(obj, name, mat, parent, bevel)
 
 
-    def profile(name, points, width, mat=anodized, parent=body, bevel=.0008, y=0, rounded=False, segments=4):
+    def profile(name, points, width, mat=anodized, parent=body, bevel=.0008, y=0, rounded=False):
         # Outline extrusions are two-ring lofts; ordinary plates remain flat-shaded.
         rings = [[(x, y+s*width/2, z) for x, z in points] for s in (-1, 1)]
-        return loft(name, rings, mat, parent, bevel, rounded, segments)
+        return loft(name, rings, mat, parent, bevel, rounded)
 
 
-    def loft(name, rings, mat, parent=body, bevel=.001, rounded=True, segments=4):
+    def loft(name, rings, mat, parent=body, bevel=.001, rounded=True):
         # Explicit cross-sections: continuous shoulders, not raised plate overlays.
         n = len(rings[0])
         verts = [point for ring in rings for point in ring]
@@ -76,7 +71,7 @@ def create_primitives(asset, body, materials):
         finish(obj, name, mat, parent, bevel)
         if bevel and rounded:
             mod = obj.modifiers.get('Machined edge radius')
-            mod.segments = segments; mod.harden_normals = True
+            mod.segments = 4; mod.harden_normals = True
         return obj
 
 
@@ -160,33 +155,4 @@ def create_primitives(asset, body, materials):
         return obj
 
 
-    def cord(name, points, radius, mat):
-        curve = bpy.data.curves.new(name, 'CURVE')
-        curve.dimensions = '3D'; curve.resolution_u = 12
-        curve.bevel_depth = radius; curve.bevel_resolution = 3; curve.use_fill_caps = True
-        spline = curve.splines.new('BEZIER'); spline.bezier_points.add(len(points)-1)
-        for point, co in zip(spline.bezier_points, points):
-            point.co = co; point.handle_left_type = 'AUTO'; point.handle_right_type = 'AUTO'
-        obj = bpy.data.objects.new(name, curve); asset.objects.link(obj)
-        active(obj); bpy.ops.object.convert(target='MESH')
-        return finish(obj, name, mat, bevel=0)
-
-
-    def screw(x, y, z, radius=.0028, parent=body):
-        cylinder('Recessed fastener seat', (x, y, z), radius*1.32, .0008, polymer, 'Y', parent)
-        cap = cylinder('Torx-style fastener', (x, y*1.015, z), radius, .0012, steel, 'Y', parent)
-        cut(cap, cylinder('CUT', (x, y*1.03, z), radius*.43, .006, None, 'Y', None, 6, 0))
-
-
-    def text(label, loc, size=.006, side=-1, parent=body, mat=marking, *, face='stamp'):
-        curve = bpy.data.curves.new(label, 'FONT'); curve.body = label
-        curve.size = size; curve.extrude = 0; curve.resolution_u = 3
-        marking_font(curve, face)
-        obj = bpy.data.objects.new('Mark | ' + label, curve); asset.objects.link(obj)
-        obj.location = loc
-        obj.rotation_euler = (math.pi/2, 0, 0) if side == -1 else (math.pi/2, 0, math.pi)
-        curve.materials.append(mat)
-        obj.parent = parent; obj.matrix_parent_inverse = parent.matrix_world.inverted()
-        return obj
-
-    return active, finish, box, profile, loft, forging, cylinder, ellipsoid, cut, opening, tube, cord, screw, text
+    return active, finish, box, profile, loft, forging, cylinder, ellipsoid, cut, opening, tube

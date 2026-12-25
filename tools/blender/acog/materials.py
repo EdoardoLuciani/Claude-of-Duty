@@ -5,12 +5,11 @@ The same parameters drive the preview shader and the native glTF material.
 """
 from pathlib import Path
 
-import bpy
 import numpy as np
 
 from finish_maps import finish_material, value_noise
 from texture_maps import finish_image
-from reflectance import BLACK_ANODIZED, BLACK_POLYMER, BLACK_RUBBER, BRASS, COPPER
+from reflectance import BLACK_ANODIZED, BLACK_POLYMER, BLACK_RUBBER
 
 TEXTURE_SIZE = 1024
 TEXTURE_SEED = 300
@@ -22,11 +21,7 @@ FINISHES = {
     'polymer': ('03 | injection-moulded polymer', BLACK_POLYMER, 0, .84, .50),
     'rubber': ('04 | stippled rubber', BLACK_RUBBER, 0, .91, .9),
     'steel': ('05 | dark nitrided steel', (.045, .050, .059), 0, .44, .16),
-    'ceramic': ('06 | suppressor graphite ceramic', (.045, .046, .049), 0, .76, .15),
-    'brass': ('07 | fired brass', BRASS, 1, .35, .14),
-    'copper': ('08 | copper projectile', COPPER, 1, .39, .1),
     'marking': ('09 | subdued laser markings', (.37, .39, .40), 0, .65, .02),
-    'red': ('10 | selector red', (.32, .025, .012), 0, .62, .02),
     'glass': ('11 | coated optic lens', (.48, .56, .59), 0, .08, 0),
     'fiber': ('12 | red fiber-optic collector', (.48, .025, .008), 0, .28, .03),
     'coating': ('13 | Elite Concrete gray coating', (.107, .101, .095), 0, .44, .025),

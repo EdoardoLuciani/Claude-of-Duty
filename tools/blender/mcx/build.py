@@ -25,12 +25,9 @@ from weapon_kit.bake import Workshop
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def texels(name):
-    """Atlas share by how close a part comes to the player's eye."""
-    near = {'Rear sight': 2.2, 'VIRTUS upper': 1.3, 'Ambidextrous lower': 1.25, 'Ambidextrous charging': 1.3,
-            'Charging latch': 1.3, 'Barrel under': .5, 'Gas system': .4, 'Rubber recoil': .7, 'Foregrip rail': .8,
-            'Ejected': .7}
-    return next((share for start, share in near.items() if name.startswith(start)), 1)
+TEXELS = {'Rear sight': 2.2, 'VIRTUS upper': 1.3, 'Ambidextrous lower': 1.25, 'Ambidextrous charging': 1.3,
+          'Charging latch': 1.3, 'Barrel under': .5, 'Gas system': .4, 'Rubber recoil': .7, 'Foregrip rail': .8,
+          'Ejected': .7}
 
 
 def build(output, render=False, quick=False):
@@ -47,7 +44,7 @@ def build(output, render=False, quick=False):
     scene.world = bpy.data.worlds.new('World')
 
     shop = Workshop('MCX', output / 'textures', apart=('magazine', 'magazine_spare', 'bolt', 'charging_handle', 'dust_cover',
-                    'spent_case', 'IRON_sights', 'IRON_sights_removed', 'MUZZLE_device'), density=texels)
+                    'spent_case', 'IRON_sights', 'IRON_sights_removed', 'MUZZLE_device'), density=TEXELS)
     asset, parts = build_geometry(shop, build_materials(shop))
     shop.run(asset)
     rest, clips = build_animations(parts)

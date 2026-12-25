@@ -1,5 +1,8 @@
 """Outlines that recipes loft into parts, in their own units."""
+import numpy as np
 from mathutils import Vector
+
+from world_props.kit import spline
 
 
 def chamfered(points, width, chamfer):
@@ -21,12 +24,13 @@ def skin(count, rows):
         for j in range(rows - 1) for i in range(count)]
 
 
-def eased(points, steps=3):
-    """An open outline with its corners turned into a smooth curve through the same points."""
-    result = []
-    for i, (b, c) in enumerate(zip(points, points[1:])):
-        a, d = points[max(0, i - 1)], points[min(len(points) - 1, i + 2)]
-        for u in (k / steps for k in range(steps)):
-            result.append(tuple(.5 * (2 * q + (r - p) * u + (2 * p - 5 * q + 4 * r - s) * u * u + (3 * q - p - 3 * r + s) * u ** 3)
-                                for p, q, r, s in zip(a, b, c, d)))
-    return result + [points[-1]]
+def slab(points, width, chamfer, x=0):
+    """A `chamfered` (z, y) side outline as the vertices and faces of a plate standing at `x`."""
+    rows = chamfered(points, width, chamfer)
+    return [(x + dx, y, z) for dx, outline in rows for z, y in outline], skin(len(points), len(rows))
+
+
+def eased(points, steps=3, closed=False):
+    """An outline with its corners turned into a smooth curve through the same points."""
+    spans = len(points) - (not closed)
+    return [tuple(p) for p in spline([np.array(p, float) for p in points], [0] * len(points), steps * spans, closed)[0]]

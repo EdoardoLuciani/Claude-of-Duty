@@ -1,26 +1,49 @@
 """TA31F/TA51 source; metres, +X forward in its original rail frame."""
 import math
 import bpy
+from marking_font import apply as marking_font
 from mcx.primitives import create_primitives
 from mathutils import Matrix
 import picatinny
 
 def build_acog(asset, body, materials):
     anodized = materials['anodized']
-    edge = materials['edge']
     polymer = materials['polymer']
     rubber = materials['rubber']
     steel = materials['steel']
-    ceramic = materials['ceramic']
-    brass = materials['brass']
-    copper = materials['copper']
     marking = materials['marking']
-    red = materials['red']
     glass = materials['glass']
     fiber = materials['fiber']
-    coating = materials['coating']
 
-    active, finish, box, profile, loft, forging, cylinder, ellipsoid, cut, opening, tube, cord, screw, text = create_primitives(asset, body, materials)
+    active, finish, box, profile, loft, forging, cylinder, ellipsoid, cut, opening, tube = create_primitives(asset, body, materials)
+
+    def cord(name, points, radius, mat):
+        curve = bpy.data.curves.new(name, 'CURVE')
+        curve.dimensions = '3D'; curve.resolution_u = 12
+        curve.bevel_depth = radius; curve.bevel_resolution = 3; curve.use_fill_caps = True
+        spline = curve.splines.new('BEZIER'); spline.bezier_points.add(len(points)-1)
+        for point, co in zip(spline.bezier_points, points):
+            point.co = co; point.handle_left_type = 'AUTO'; point.handle_right_type = 'AUTO'
+        obj = bpy.data.objects.new(name, curve); asset.objects.link(obj)
+        active(obj); bpy.ops.object.convert(target='MESH')
+        return finish(obj, name, mat, bevel=0)
+
+    def screw(x, y, z, radius=.0028, parent=body):
+        cylinder('Recessed fastener seat', (x, y, z), radius*1.32, .0008, polymer, 'Y', parent)
+        cap = cylinder('Torx-style fastener', (x, y*1.015, z), radius, .0012, steel, 'Y', parent)
+        cut(cap, cylinder('CUT', (x, y*1.03, z), radius*.43, .006, None, 'Y', None, 6, 0))
+
+    def text(label, loc, size=.006, side=-1, parent=body, mat=marking, *, face='stamp'):
+        curve = bpy.data.curves.new(label, 'FONT'); curve.body = label
+        curve.size = size; curve.extrude = 0; curve.resolution_u = 3
+        marking_font(curve, face)
+        obj = bpy.data.objects.new('Mark | ' + label, curve); asset.objects.link(obj)
+        obj.location = loc
+        obj.rotation_euler = (math.pi/2, 0, 0) if side == -1 else (math.pi/2, 0, math.pi)
+        curve.materials.append(mat)
+        obj.parent = parent; obj.matrix_parent_inverse = parent.matrix_world.inverted()
+        return obj
+
     # TA31F/TA51 exterior from Trijicon's side/top/oblique product photographs.
     # 151.89 mm optic length; width includes the windage cap. Our height check
     # uses optic/foot, excluding TA51 shoe/knobs; Trijicon's exact datum is unverified.

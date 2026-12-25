@@ -24,7 +24,6 @@ import {
   writeFileSync,
   writeSync,
 } from 'node:fs';
-import { availableParallelism } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -33,8 +32,10 @@ import {
   GLTFPACK_FLAGS,
   GLTFPACK_VERSION,
   isModelId,
+  JOBS,
   MODEL_COOKS,
   type ModelId,
+  THREADS,
 } from '../build/models.ts';
 import { blenderInputFiles, hashAssetInputs } from './lib/asset-inputs.ts';
 import { BLENDER, BLENDER_VERSION } from './lib/blender.ts';
@@ -52,9 +53,6 @@ const CACHE = join(ROOT, '.cache', 'assets');
 // Bump when step definitions change in a way that must rebuild existing outputs.
 const RECIPE = 'assets-v1';
 const FORCE = process.argv.includes('--force');
-const CORES = availableParallelism();
-const JOBS = Math.max(1, Math.min(4, Math.floor(CORES / 4)));
-const THREADS = String(Math.max(1, Math.floor(CORES / JOBS)));
 
 const blender = (script: string, ...args: string[]): [string, ...string[]] => [
   BLENDER,

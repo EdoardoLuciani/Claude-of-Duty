@@ -10,6 +10,7 @@ import bpy
 from mathutils import Matrix, Vector
 from mcx.primitives import create_primitives
 import picatinny
+from weapon_kit.bake import spares
 from weapon_kit.detail import Detail
 from weapon_kit.finishes import CUT
 
@@ -133,7 +134,7 @@ def build_geometry(shop, materials):
     # Barrel, muzzle device and muzzle datums share this bore axis.
     bore = .009
 
-    active, finish, box, profile, loft, forging, cylinder, ellipsoid, cut, opening, tube, *_ = create_primitives(asset, body, materials)
+    active, finish, box, profile, loft, forging, cylinder, ellipsoid, cut, opening, tube = create_primitives(asset, body, materials)
 
     def fastener(x, y, z, radius, parent=body):
         cylinder('Fastener head', (x, y*1.015, z), radius, .0012, steel, 'Y', parent, vertices=16)
@@ -272,12 +273,8 @@ def build_geometry(shop, materials):
         cylinder('Gas system silhouette',(.146,0,.028),.0036,.168,steel)
         box('Gas block silhouette',(.233,0,.015),(.014,.023,.029),steel)
         # Same across/up interface as every weapon; this rifle remains +X forward.
-        for name, outline, spans in [
-            ('Continuous top rail foot', picatinny.section(.046,.035,slot=True), [picatinny.bed(-.170,.247)]),
-            ('Picatinny rail tooth', picatinny.section(.046,.035), picatinny.lands(-.170,.247,-.036)),
-        ]:
-            for a,b in spans:
-                loft(name,[[(y,x,z) for x,z in outline] for y in (a,b)],coating,bevel=0)
+        for name,outline,a,b in picatinny.rail_parts('Continuous top rail foot','Picatinny rail tooth',-.170,.247,-.036,.046,.035):
+            loft(name,[[(y,x,z) for x,z in outline] for y in (a,b)],coating,bevel=0)
         for x in (-.15,.232):
             box('Backup sight base',(x,0,.049),(.030,.030,.007),steel)
             cylinder('Backup sight hinge',(x+.004,0,.055),.006,.034,steel,'Y')
@@ -325,11 +322,10 @@ def build_geometry(shop, materials):
         for side in (-1,1):
             box('Stock spine inset',(-.252,side*.0115,.0045),(.104,.001,.014),polymer,stock,.001)
         # The butt follows the pad into a rounded toe and a relieved lower shoulder.
-        # Small stock/magazine radii use two segments: cut rims repeat every segment.
         stock_body=profile('Stock butt frame',[(-.304,.028),(-.429,.028),(-.436,.024),
             (-.432,-.027),(-.427,-.075),(-.424,-.090),(-.398,-.090),(-.390,-.086),
             (-.388,-.080),(-.392,-.072),(-.399,-.063),(-.395,-.057),(-.365,-.025),
-            (-.340,-.021),(-.323,.000),(-.304,.000)],.037,polymer,stock,.0025,rounded=True,segments=2)
+            (-.340,-.021),(-.323,.000),(-.304,.000)],.037,polymer,stock,.0025,rounded=True)
         cut(stock_body,profile('CUT',[(-.409,-.054),(-.384,-.028),(-.381,-.026),
             (-.379,-.028),(-.406,-.059),(-.410,-.060)],.052,None,None,.002))
         for side in (-1,1):
@@ -343,7 +339,7 @@ def build_geometry(shop, materials):
                 (-.371,-.0125),(-.340,-.0075)],.001,materials['stipple'],stock,.001,y=side*.0197)
         profile('Rubber recoil pad',[(-.428,.029),(-.441,.027),(-.446,.016),(-.437,-.075),
             (-.433,-.089),(-.427,-.092),(-.418,-.089),(-.423,-.073),(-.431,.018)],
-            .040,rubber,stock,.002,rounded=True,segments=2)
+            .040,rubber,stock,.002,rounded=True)
         # The latch rides the underside of the spine within the tapered shoulder.
         profile('Length adjustment latch',[(-.353,-.004),(-.320,-.004),(-.327,-.008),
             (-.344,-.019),(-.353,-.017)],.022,polymer,stock,.0012)
@@ -358,9 +354,9 @@ def build_geometry(shop, materials):
         outline = [(rear,z) for z,rear,_ in sections]
         outline += [(-.016,-.185),(.047,-.168)]
         outline += [(front,z) for z,_,front in reversed(sections)]
-        profile('Curved .300 magazine shell', outline, .025, smoke, mag, .0016, rounded=True, segments=2)
+        profile('Curved .300 magazine shell', outline, .025, smoke, mag, .0016, rounded=True)
         profile('Magazine base plate', [(-.020,-.181),(.048,-.162),(.051,-.171),(-.017,-.191)],
-                .028, polymer, mag, .0012, rounded=True, segments=2)
+                .028, polymer, mag, .0012, rounded=True)
         for z,rear,front in sections[2:]:
             for x in (rear,front):
                 box('Magazine edge traction rib', (x,0,z), (.0022,.023,.003), smoke, mag, .0006)
@@ -369,11 +365,7 @@ def build_geometry(shop, materials):
             cylinder('Top round brass', (.007,y,-.033), .0045, .031, brass, parent=mag, vertices=24)
             ellipsoid('Top round copper', (.023,y,-.033), (.009,.0038,.0038), copper, mag)
         # Duplicate magazine geometry for replacement/retention animation.
-        bpy.context.view_layer.update()
-        for obj in list(asset.objects):
-            if obj.parent == mag:
-                clone=obj.copy();asset.objects.link(clone)
-                clone.name=obj.name+' | spare';clone.parent=spare
+        spares(asset,{mag:spare})
 
     def build_casing():
         # Spent casing: bottle-neck silhouette, open neck, extractor groove and primer.
@@ -389,7 +381,6 @@ def build_geometry(shop, materials):
         mesh=bpy.data.meshes.new('Spent brass mesh');mesh.from_pydata(verts,[],faces);mesh.update()
         obj=bpy.data.objects.new('Ejected bottle-neck brass',mesh);asset.objects.link(obj)
         finish(obj,obj.name,brass,case,.0001)
-        for p in mesh.polygons: p.use_smooth=len(p.vertices)==4
         cylinder('Spent primer',(-.0191,0,0),.0018,.0003,copper,parent=case,vertices=24,bevel=0)
         tube('Casing open neck',(.017,0,0),.0037,.0031,.002,brass,case)
         cylinder('Case interior shadow',(.012,0,0),.0031,.0003,rubber,parent=case,vertices=24,bevel=0)

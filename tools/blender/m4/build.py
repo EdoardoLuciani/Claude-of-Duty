@@ -21,11 +21,8 @@ from weapon_kit.bake import Workshop
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def texels(name):
-    """Atlas share by how close a part comes to the player's eye."""
-    near = {'Colt': 1.35, 'MaTech open': 3, 'MaTech aperture stalk': 2.5, 'MaTech': 1.5, 'Upper receiver': 1.3, 'Charging': 1.3, 'Selector': 1.4, 'RIS II': .9,
-            'USGI': .8, 'FH556RC': .8, 'Forward barrel': .6, 'SOCOM': .4, 'M203': .4, 'SOPMOD rubber': .7}
-    return next((share for start, share in near.items() if name.startswith(start)), 1)
+TEXELS = {'Colt': 1.35, 'MaTech open': 3, 'MaTech aperture stalk': 2.5, 'MaTech': 1.5, 'Upper receiver': 1.3, 'Charging': 1.3, 'Selector': 1.4, 'RIS II': .9,
+          'USGI': .8, 'FH556RC': .8, 'Forward barrel': .6, 'SOCOM': .4, 'M203': .4, 'SOPMOD rubber': .7}
 
 
 def build(output, render=False, quick=False):
@@ -40,7 +37,7 @@ def build(output, render=False, quick=False):
 
     shop = Workshop('M4A1', output / 'textures', apart=('magazine', 'magazine_spare', 'magazine_round', 'magazine_spare_round',
                     'bolt', 'bolt_head', 'charging_handle', 'spent_case', 'IRON_sights', 'IRON_sights_removed',
-                    'MUZZLE_device', 'MUZZLE_device_removed'), density=texels)
+                    'MUZZLE_device', 'MUZZLE_device_removed'), density=TEXELS)
     asset, parts, parents = build_geometry(shop, build_materials(shop))
     shop.run(asset)
     clips, parts, hands = build_animations(ROOT, asset, parts)

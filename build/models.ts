@@ -8,8 +8,10 @@ import { basename, dirname, extname, join, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dirname, '..');
 export const GLTFPACK_VERSION = 'gltfpack 1.3';
-// Up to four asset workers cook concurrently; leave each a share of the CPUs.
-const ENCODING_THREADS = Math.max(1, Math.floor(availableParallelism() / 4));
+const CORES = availableParallelism();
+/** Asset steps that run at once, and each one's share of the CPUs. */
+export const JOBS = Math.max(1, Math.min(4, Math.floor(CORES / 4)));
+export const THREADS = String(Math.max(1, Math.floor(CORES / JOBS)));
 // Preserve named mechanics and authored timing. Float positions/UVs avoid
 // dequantization wrapper nodes and texture-transform clones in the runtime.
 export const GLTFPACK_FLAGS = [
@@ -225,16 +227,7 @@ function cookModel(id: ModelId, input: string, output: string): void {
     // Scheduling is machine-local, not part of the output-affecting cache flags.
     execFileSync(
       encoder,
-      [
-        '-i',
-        input,
-        '-o',
-        cooked,
-        ...GLTFPACK_FLAGS,
-        '-tj',
-        String(ENCODING_THREADS),
-        ...MODEL_COOKS[id].flags,
-      ],
+      ['-i', input, '-o', cooked, ...GLTFPACK_FLAGS, '-tj', THREADS, ...MODEL_COOKS[id].flags],
       { stdio: 'inherit' }
     );
     mkdirSync(dirname(output), { recursive: true });

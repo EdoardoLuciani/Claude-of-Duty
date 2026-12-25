@@ -20,10 +20,10 @@ import picatinny
 from review_hands import without_review_hands
 from mpx.actions import author_actions
 from mpx.animations import prepare_export_actions
-from reflectance import BRASS, COPPER, STEEL
-from weapon_kit.bake import Workshop, join
+from weapon_kit.bake import Workshop, join, spares
 from weapon_kit.detail import Detail
-from weapon_kit.finishes import BLACK, CUT, NYLON, PHOSPHATE, bright, cartridge, coated, moulded, rubber as rubbered, smoked, stippled
+from weapon_kit.shapes import skin
+from weapon_kit.finishes import BLACK, CUT, NYLON, bright, cartridge, coated, copper as jacket, moulded, phosphate, rubber as rubbered, sight as matte, smoked, stippled
 
 SMOKE = (.022, .022, .0225)
 PORT, MUZZLE = (63, -26, 8), (316, 0, 0)    # soot sources in asset millimetres
@@ -32,20 +32,17 @@ FINISHES = {
     'polymer': lambda inks: moulded(NYLON, .60, inks=inks),
     'stipple': lambda inks: stippled(NYLON),
     'rubber': lambda inks: rubbered(),
-    'steel': lambda inks: coated(PHOSPHATE, .48, STEEL, grain=.6, bare=.28, thin=1.6, dust=.14, inks=inks, soot=[(MUZZLE, 34, .7)]),
-    'sight': lambda inks: coated(PHOSPHATE, .62, STEEL, wear=.05, scuff=.1, grain=.5, polish=.04, dust=.1),
+    'steel': lambda inks: phosphate(.48, .6, [(MUZZLE, 34, .7)], inks),
+    'sight': lambda inks: matte(),
     'carrier': lambda inks: bright((.46, .455, .45), .30, inks=inks, soot=[(PORT, 24, .35)]),
     'magazine': lambda inks: smoked(SMOKE, .34, inks=inks),
-    'brass': lambda inks: cartridge(BRASS),
-    'copper': lambda inks: cartridge(COPPER, .3, name='copper'),
+    'brass': lambda inks: cartridge(),
+    'copper': lambda inks: jacket(),
 }
 
 
-def texels(name):
-    """Atlas share by how close a part comes to the player's eye."""
-    near = {'Rear iron aperture': 3, 'Deployed sight': 2, 'MPX continuous': 1.25, 'Lower receiver': 1.25, 'Ambidextrous charging': 1.4,
-            'Charging latch': 1.4, 'External barrel': .5, 'Buttpad': .7, 'Foregrip rail': .8, 'Curved 30-round': 1.1}
-    return next((share for start, share in near.items() if name.startswith(start)), 1)
+TEXELS = {'Rear iron aperture': 3, 'Deployed sight': 2, 'MPX continuous': 1.25, 'Lower receiver': 1.25, 'Ambidextrous charging': 1.4,
+          'Charging latch': 1.4, 'External barrel': .5, 'Buttpad': .7, 'Foregrip rail': .8, 'Curved 30-round': 1.1}
 
 
 def detail(d, breech, barrel_end, magazine):
@@ -163,11 +160,11 @@ def build(output, render=False, quick=False):
 
     # Stage 1: finishes, baked per texel with everything `detail` presses into the surfaces.
     shop = Workshop('MPX', OUT / 'textures', apart=('magazine', 'magazine_spare', 'magazine_rounds', 'magazine_spare_rounds', 'bolt',
-                    'charging_handle', 'IRON_sights', 'IRON_sights_removed', 'MUZZLE_device', 'MUZZLE_device_removed'), density=texels)
+                    'charging_handle', 'IRON_sights', 'IRON_sights_removed', 'MUZZLE_device', 'MUZZLE_device_removed'), density=TEXELS)
     alloy, polymer, stipple, rubber, steel, sight, carrier, magmat, brass, copper = (shop.finish(name, make) for name, make in FINISHES.items())
 
 
-    def finish(o, name, mat=alloy, parent=body, bevel=.0006, smooth=False):
+    def finish(o, name, mat=alloy, parent=body, bevel=.0006):
         o.name = name
         for c in list(o.users_collection):
             c.objects.unlink(o)
@@ -177,14 +174,9 @@ def build(output, render=False, quick=False):
         if parent:
             o.parent = parent
             o.matrix_parent_inverse = parent.matrix_world.inverted()
-        if o.type == 'MESH':
-            for f in o.data.polygons:
-                f.use_smooth = smooth and len(f.vertices) == 4
         if bevel:
             mod = o.modifiers.new('Exterior edge radius', 'BEVEL')
-            mod.width = bevel; mod.segments = 2; mod.harden_normals = True
-            mod = o.modifiers.new('Weighted machined normals', 'WEIGHTED_NORMAL')
-            mod.keep_sharp = True
+            mod.width = bevel; mod.segments = 2
         return o
 
 
@@ -195,24 +187,20 @@ def build(output, render=False, quick=False):
         return finish(o, name, mat, parent, bevel)
 
 
-    def mesh(name, verts, faces, mat=alloy, parent=body, bevel=.0006, smooth=False):
+    def mesh(name, verts, faces, mat=alloy, parent=body, bevel=.0006):
         data = bpy.data.meshes.new(name); data.from_pydata(verts, [], faces); data.update()
         o = bpy.data.objects.new(name, data); asset.objects.link(o)
         active(o); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
         bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT')
-        return finish(o, name, mat, parent, bevel, smooth)
+        return finish(o, name, mat, parent, bevel)
 
 
-    def loft(name, rings, mat=alloy, parent=body, bevel=.0006, smooth=True):
-        n = len(rings[0])
-        faces = [tuple(range(n-1, -1, -1)), tuple(range((len(rings)-1)*n, len(rings)*n))]
-        faces += [(j*n+i, j*n+(i+1) % n, (j+1)*n+(i+1) % n, (j+1)*n+i)
-                  for j in range(len(rings)-1) for i in range(n)]
-        return mesh(name, [p for ring in rings for p in ring], faces, mat, parent, bevel, smooth)
+    def loft(name, rings, mat=alloy, parent=body, bevel=.0006):
+        return mesh(name, [p for ring in rings for p in ring], skin(len(rings[0]), len(rings)), mat, parent, bevel)
 
 
-    def profile(name, points, width, mat=alloy, parent=body, y=0, bevel=.0006, smooth=False):
-        return loft(name, [[(x, y+s*width/2, z) for x, z in points] for s in (-1, 1)], mat, parent, bevel, smooth)
+    def profile(name, points, width, mat=alloy, parent=body, y=0, bevel=.0006):
+        return loft(name, [[(x, y+s*width/2, z) for x, z in points] for s in (-1, 1)], mat, parent, bevel)
 
 
     def cyl(name, loc, r, length, mat=steel, axis='X', parent=body, sides=32, bevel=.0003):
@@ -221,7 +209,7 @@ def build(output, render=False, quick=False):
         if axis == 'X': o.rotation_euler.y = math.pi/2
         if axis == 'Y': o.rotation_euler.x = math.pi/2
         bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
-        return finish(o, name, mat, parent, bevel, True)
+        return finish(o, name, mat, parent, bevel)
 
 
     def cut(o, cutter):
@@ -309,12 +297,12 @@ def build(output, render=False, quick=False):
         .043,bevel=.003)
     # The top shoulder seats inside the upper's flat datum; do not leave a gap.
     well = traced('Flared 9mm magazine well',[(761,258),(824,259),(831,285),(831,310),
-        (835,332),(830,339),(812,343),(761,346),(758,340),(758,280)],.047,bevel=.0025,smooth=True)
+        (835,332),(830,339),(812,343),(761,346),(758,340),(758,280)],.047,bevel=.0025)
     opening(well,(.069,0,-.086),(.050,.031,.045),.003)
     traced('Magazine well lower rim',[(758,338),(813,336),(834,326),(838,328),
         (838,338),(815,345),(760,349)],.049,bevel=.001)
     guard = traced('Curved trigger guard',[(681,292),(759,292),(771,314),(765,329),
-        (750,340),(726,345),(700,343),(682,337),(672,327),(670,313)],.015,bevel=.002,smooth=True)
+        (750,340),(726,345),(700,343),(682,337),(672,327),(670,313)],.015,bevel=.002)
     opening(guard,(.0072,0,-.0672),(.059,.033,.034),.013)
     # Root penetrates its receiver pocket; the first candidate floated below it.
     trigger_shape = trace([(701,276),(709,276),(709,290),(705,300),(699,313),(700,319),
@@ -376,17 +364,12 @@ def build(output, render=False, quick=False):
     for x in np.linspace(.123,.282,8):
         cut(hg, profile('CUT', [(x-.006,.033),(x-.002,.026),(x+.006,.026),(x+.002,.033)], .08, None, None, bevel=.0005))
         cut(hg, profile('CUT', [(x-.007,-.020),(x-.001,-.012),(x+.007,-.012),(x+.001,-.020)], .08, None, None, bevel=.0005))
-    mod = hg.modifiers.new('Slot rim radii', 'BEVEL'); mod.width=.00055; mod.segments=2; mod.harden_normals=True
-    mod = hg.modifiers.new('Weighted shell normals', 'WEIGHTED_NORMAL'); mod.keep_sharp=True
+    mod = hg.modifiers.new('Slot rim radii', 'BEVEL'); mod.width=.00055; mod.segments=2
     for side in (-1,1):
         screw((.105,side*.025,-.006), .003)
     # Canonical Picatinny head/neck, with a groove centred on MOUNT_optic.
-    for name, outline, spans in [
-        ('Picatinny spine', picatinny.section(.044,.034,slot=True), [picatinny.bed(-.108,.304)]),
-        ('Picatinny rail tooth', picatinny.section(.044,.034), picatinny.lands(-.108,.304,.025)),
-    ]:
-        for a,b in spans:
-            loft(name,[[(y,x,z) for x,z in outline] for y in (a,b)],alloy,bevel=0)
+    for name,outline,a,b in picatinny.rail_parts('Picatinny spine','Picatinny rail tooth',-.108,.304,.025,.044,.034):
+        loft(name,[[(y,x,z) for x,z in outline] for y in (a,b)],alloy,bevel=0)
     # Full 8-inch exterior including the formerly hidden, open 9mm crown.
     breech = .109
     barrel_end = breech+.2032
@@ -455,19 +438,14 @@ def build(output, render=False, quick=False):
     # A reusable fresh magazine has the same original exterior, not a new material.
     spare = empty('magazine_spare', parent=rig)
     spare_rounds = empty('magazine_spare_rounds', parent=spare)
-    for o in list(asset.objects):
-        if o.type == 'MESH' and o.parent in (mag, rounds):
-            clone = o.copy()
-            asset.objects.link(clone)
-            clone.name = 'Spare | ' + o.name
-            clone.parent = spare if o.parent == mag else spare_rounds
+    spares(asset, {mag: spare, rounds: spare_rounds})
 
     # Stock silhouette, continuous structural shaft, inset web and actual sling hole.
     def plate(name,x,half,low,high,cut,parent):
         # Octagonal plates tapering rearward, not square blocks.
         loft(name,[[(px,y*k,(low+high)/2+(z-(low+high)/2)*k) for y,z in
               [(-half+cut,low),(half-cut,low),(half,low+cut),(half,high-cut),(half-cut,high),(-half+cut,high),(-half,high-cut),(-half,low+cut)]]
-              for px,k in x],alloy,parent,.001,False)
+              for px,k in x],alloy,parent,.001)
     plate('Rear 1913 interface',[(-.106,1),(-.114,1),(-.120,.86)],.0215,-.026,.032,.009,body)
     cyl('Folding hinge pin',(-.122,.015,.004),.007,.050,steel,'Z',stock)
     plate('Folding hinge leaf',[(-.1195,.9),(-.127,1),(-.137,.62)],.0140,-.0185,.0265,.006,stock)
@@ -476,7 +454,7 @@ def build(output, render=False, quick=False):
     # of the telescoping stock in the 8-inch catalog side view.
     stock_outline=trace([(328,202),(505,202),(508,210),(506,239),(482,241),
         (457,268),(422,274),(373,319),(396,341),(381,357),(338,357),(326,345),(317,221)])
-    butt=profile('Factory telescoping stock moulding',stock_outline,.035,polymer,stock,bevel=.003,smooth=True)
+    butt=profile('Factory telescoping stock moulding',stock_outline,.035,polymer,stock,bevel=.003)
     cut(butt,traced('CUT',[(366,311),(373,315),(413,278),(405,273)],.06,None,None,bevel=.002))
     for side in (-1,1):
         traced('Inset diagonal stock web',[(329,237),(479,238),(451,267),(411,271),

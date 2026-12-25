@@ -19,37 +19,33 @@ from review_hands import without_review_hands
 from ax338.actions import author_actions
 from ax338.export import validate_export
 from sampled_actions import prepare_export_actions
-from reflectance import BRASS, COPPER, STEEL
-from weapon_kit.bake import Workshop, join
+from reflectance import STEEL
+from weapon_kit.bake import Workshop, join, spares
 from weapon_kit.detail import Detail
-from weapon_kit.shapes import chamfered, skin
-from weapon_kit.finishes import BLACK, CUT, NYLON, PHOSPHATE, bright as polished, cartridge, coated, moulded, rubber as rubbered, stippled
+from weapon_kit.shapes import skin, slab
+from weapon_kit.finishes import BLACK, CUT, NYLON, bright as polished, cartridge, coated, moulded, rubber as rubbered, sight as matte, stippled
 
 EARTH = (.195, .125, .042)
 PORT, MUZZLE = (22, 35, 81), (0, 840, 75)    # soot sources in asset millimetres
 FINISHES = {
-    'earth': lambda inks: moulded(EARTH, .58, grain=.45, wear=.2, dust=.3, inks=inks, name='earth'),
+    'earth': lambda inks: moulded(EARTH, .58, grain=.45, wear=.2, dust=.3, inks=inks),
     'black': lambda inks: coated(BLACK, .46, dust=.14, inks=inks, knocks=[((0, 130, -4), 34, .5)]),
     'polymer': lambda inks: moulded(NYLON, .60, inks=inks),
     'steel': lambda inks: coated((.0155, .0163, .0172), .47, STEEL, grain=.6, bare=.28, thin=1.6, dust=.14,
                                  inks=inks, soot=[(PORT, 30, .3), (MUZZLE, 60, .7)]),
     'magazine': lambda inks: coated(BLACK, .42, STEEL, scuff=.5, grain=.4, bare=.28, thin=1.6, dust=.14, edge=.3, inks=inks,
                                     knocks=[((0, 125, -41), 26, .6), ((0, 25, -41), 26, .6)]),
-    'sight': lambda inks: coated(PHOSPHATE, .62, STEEL, wear=.05, scuff=.1, grain=.5, polish=.04, dust=.1),
+    'sight': lambda inks: matte(),
     'bright': lambda inks: polished((.50, .495, .49), .26, inks=inks, soot=[(PORT, 24, .3)]),
     'stipple': lambda inks: stippled(NYLON),
     'rubber': lambda inks: rubbered(),
-    'brass': lambda inks: cartridge(BRASS),
-    'copper': lambda inks: cartridge(COPPER, .3, name='copper'),
+    'brass': lambda inks: cartridge(),
 }
 
 
-def texels(name):
-    """Atlas share by how close a part comes to the player's eye."""
-    near = {'Rear open aperture': 2.4, 'Rear aperture stalk': 2.2, 'Steel flat': 1.35, 'Bolt ': 1.35, 'Cheekpiece': 1.2, 'Dark Earth': 1.1,
-            '27 inch': .55, 'Octagonal': .85, 'Butt adjustment': .6, 'Rubber butt': .7, 'Butt spacer': .7, 'Stock carrier': .6,
-            'Foregrip rail': .7, 'Integral rail': .6, 'Front sight': .8}
-    return next((share for start, share in near.items() if name.startswith(start)), 1)
+TEXELS = {'Rear open aperture': 2.4, 'Rear aperture stalk': 2.2, 'Steel flat': 1.35, 'Bolt ': 1.35, 'Cheekpiece': 1.2, 'Dark Earth': 1.1,
+          '27 inch': .55, 'Octagonal': .85, 'Butt adjustment': .6, 'Rubber butt': .7, 'Butt spacer': .7, 'Stock carrier': .6,
+          'Foregrip rail': .7, 'Integral rail': .6, 'Front sight': .8}
 
 
 def detail(d, breech, crown, muzzle):
@@ -65,7 +61,7 @@ def detail(d, breech, crown, muzzle):
         d.slot('Chassis side skin'+more, side, .0232, (-.1560,.0550), (-.1560,.0190), .0009, .5, round=.15)
         # Grip housing: bolts through the chassis and a blanked bore.
         for z, y, r in [(.0040,.0450,3.6),(.0960,.0510,3.2)]:
-            d.pin('Tan trigger guard', side, .0155, (z,y), r, 'torx', finish=d.steel)
+            d.pin('Tan trigger guard', side, .0155, (z,y), r, 'torx', finish='steel')
         d.pin('Tan trigger guard', side, .0155, (.0820,.0510), 3.0)
         # Forend fairing: four shallow finger lobes.
         for i in range(4):
@@ -92,9 +88,8 @@ def detail(d, breech, crown, muzzle):
         d.screw('Factory brake', (.006,.0592,crown+z), (.3,-1,0), 2.6)
     d.slot('Factory brake', 1, .0170, (crown-.0015,.0700), (crown-.0205,.0700), .0014, 1.1, round=.2)
     d.bands('Factory brake', (0,.075,muzzle+.0135), 15.0, 1.0, .5)
-    for name in ('Butt pad adjustment wheel', 'Length of pull lock'):
-        d.flutes(name, (0 if name[5] == 'p' else -.026,-.035 if name[5] == 'p' else -.029,.351 if name[5] == 'p' else .308),
-                 9.0 if name[5] == 'p' else 8.0, 18, (1.2,30), .7, axis=(1,0,0))
+    d.flutes('Butt pad adjustment wheel', (0,-.035,.351), 9.0, 18, (1.2,30), .7, axis=(1,0,0))
+    d.flutes('Length of pull lock', (-.026,-.029,.308), 8.0, 18, (1.2,30), .7, axis=(1,0,0))
     d.flutes('Rear support pad', (0,-.091,.309), 14.0, 24, (1.6,6), .8, axis=(0,1,0))
     d.rows('Rubber butt pad', (0,-.005,.380), (0,0,1), (0,1,0), 25, 6.0, (38,2.6), 1.5, step=(0,1,0), round=.5)
     d.rows('Curved trigger', (0,.0060,.0195), (0,.35,-1), (0,1,.35), 3, 1.6, (.6,16), .3)
@@ -121,12 +116,12 @@ def build(output,render=False,quick=False):
     bolt=empty('bolt',(0,.075,.050),rig);trigger=empty('trigger',(0,.049,.016),rig)
     mag=empty('magazine',parent=rig);spare=empty('magazine_spare',parent=rig)
     mag_rounds=empty('magazine_round',parent=mag);spare_rounds=empty('magazine_spare_round',parent=spare)
-    shop=Workshop('AX338',OUT/'textures',apart=('magazine','magazine_spare','magazine_round','magazine_spare_round','bolt','IRON_sights','MUZZLE_device','MUZZLE_device_removed'),density=texels)
+    shop=Workshop('AX338',OUT/'textures',apart=('magazine','magazine_spare','magazine_round','magazine_spare_round','bolt','IRON_sights','MUZZLE_device','MUZZLE_device_removed'),density=TEXELS)
     mat=lambda name:shop.finish(name,FINISHES[name])
-    fde,black,polymer,steel,magmat,sight,bright,stipple,rubber,brass,copper=map(mat,FINISHES)
+    fde,black,polymer,steel,magmat,sight,bright,stipple,rubber,brass=map(mat,FINISHES)
 
     # Geometry is authored in game metres, converted only at the Blender boundary.
-    def finish(o,name,mat=black,parent=body,bevel=.0005,smooth=False):
+    def finish(o,name,mat=black,parent=body,bevel=.0005):
         o.name=name
         for c in list(o.users_collection):c.objects.unlink(o)
         asset.objects.link(o)
@@ -138,31 +133,26 @@ def build(output,render=False,quick=False):
         active(o);bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
         if bevel:
             m=o.modifiers.new('Machined edge radius','BEVEL');m.width=bevel;m.segments=2
-        if smooth:
-            for poly in o.data.polygons:poly.use_smooth=True
         return o
 
     def box(name,loc,dims,mat=black,parent=body,bevel=.0005):
         bpy.ops.mesh.primitive_cube_add(size=1,location=xyz(loc));o=bpy.context.object;o.dimensions=(dims[0],dims[2],dims[1]);return finish(o,name,mat,parent,bevel)
 
-    def mesh(name,verts,faces,mat=black,parent=body,bevel=.0005,smooth=False):
+    def mesh(name,verts,faces,mat=black,parent=body,bevel=.0005):
         d=bpy.data.meshes.new(name);d.from_pydata([xyz(v) for v in verts],[],faces);d.update();o=bpy.data.objects.new(name,d);asset.objects.link(o);active(o)
         bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.mesh.normals_make_consistent(inside=False);bpy.ops.object.mode_set(mode='OBJECT')
-        return finish(o,name,mat,parent,bevel,smooth)
+        return finish(o,name,mat,parent,bevel)
 
-    def profile(name,points,width,mat=black,parent=body,x=0,bevel=.0005,smooth=False):
-        n=len(points);verts=[(x+s*width/2,y,z) for s in (-1,1) for z,y in points];faces=[tuple(range(n-1,-1,-1)),tuple(range(n,2*n))]+[(i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n)]
-        return mesh(name,verts,faces,mat,parent,bevel,smooth)
+    def profile(name,points,width,mat=black,parent=body,x=0,bevel=.0005):
+        return mesh(name,[(x+s*width/2,y,z) for s in (-1,1) for z,y in points],skin(len(points),2),mat,parent,bevel)
 
     def cyl(name,loc,r,length,mat=steel,parent=body,axis='Z',sides=32,bevel=.00015):
         bpy.ops.mesh.primitive_cylinder_add(vertices=sides,radius=r,depth=length,location=xyz(loc));o=bpy.context.object
-        direction=xyz({'X':(1,0,0),'Y':(0,1,0),'Z':(0,0,1)}[axis]);o.rotation_euler=direction.to_track_quat('Z','Y').to_euler();return finish(o,name,mat,parent,bevel,True)
+        direction=xyz({'X':(1,0,0),'Y':(0,1,0),'Z':(0,0,1)}[axis]);o.rotation_euler=direction.to_track_quat('Z','Y').to_euler();return finish(o,name,mat,parent,bevel)
 
     def turned(name,x,y,section,mat,parent=None,sides=24):
         verts=[(x+math.sin(i*2*math.pi/sides)*r,y+math.cos(i*2*math.pi/sides)*r,z) for z,r in section for i in range(sides)]
-        faces=[tuple(range(sides-1,-1,-1)),tuple(range((len(section)-1)*sides,len(section)*sides))]
-        faces += [(j*sides+i,j*sides+(i+1)%sides,(j+1)*sides+(i+1)%sides,(j+1)*sides+i) for j in range(len(section)-1) for i in range(sides)]
-        return mesh(name,verts,faces,mat,parent,.0001,True)
+        return mesh(name,verts,skin(sides,len(section)),mat,parent,.0001)
 
     def cut(o,cutter):
         bpy.context.view_layer.update();active(o);m=o.modifiers.new('True opening','BOOLEAN');m.operation='DIFFERENCE';m.object=cutter
@@ -170,9 +160,8 @@ def build(output,render=False,quick=False):
         bpy.ops.object.modifier_apply(modifier=m.name);bpy.data.objects.remove(cutter,do_unlink=True)
 
 
-    def slab(name,points,width,chamfer,mat=black,parent=body,x=0,bevel=.0008):
-        rows=chamfered(points,width,chamfer)
-        return mesh(name,[(x+dx,y,z) for dx,outline in rows for z,y in outline],skin(len(points),len(rows)),mat,parent,bevel)
+    def plate(name,points,width,chamfer,mat=black,parent=body,x=0,bevel=.0008):
+        return mesh(name,*slab(points,width,chamfer,x),mat,parent,bevel)
 
     def fastener(name,x,y,z,r=.0027,parent=body):
         o=cyl(name,(x,y,z),r,.002,steel,parent,'X',24)
@@ -182,7 +171,7 @@ def build(output,render=False,quick=False):
     # Published overall/barrel anchors; other exterior datums are photo estimates.
     # Barrel is 27 inches = 685.8 mm, NOT simultaneously exact 686 mm.
     breech=-.110;crown=breech-.6858;muzzle=-.870;butt=.380
-    upper=slab('Steel flat-bottom action',[(-.155,.0525),(.075,.0525),(.075,.094),(.0675,.1015),(-.155,.1015)],.040,.0045,black,bevel=.0009)
+    upper=plate('Steel flat-bottom action',[(-.155,.0525),(.075,.0525),(.075,.094),(.0675,.1015),(-.155,.1015)],.040,.0045,black,bevel=.0009)
     cut(upper,box('CUT open ejection port',(.021,.081,-.035),(.024,.023,.100),None,None,.002))
     # Continuous external bolt tube visible through the real ejection opening.
     cyl('Bolt tube',(0,.075,-.027),.010,.180,bright,bolt,'Z',48)
@@ -190,15 +179,15 @@ def build(output,render=False,quick=False):
     cyl('Bolt handle root',(.014,.075,.050),.005,.026,bright,bolt,'X',24)
     # Bolt rotates about bore, not around the handle knob.
     mesh('Bolt handle swept stem',[(x,y,z) for z in (.044,.054) for x,y in [(.017,.076),(.042,.054),(.061,.051),(.061,.058),(.042,.062),(.021,.084)]],
-        [tuple(range(5,-1,-1)),tuple(range(6,12))]+[(i,(i+1)%6,(i+1)%6+6,i+6) for i in range(6)],steel,bolt,.001)
+        skin(6,2),steel,bolt,.001)
     bpy.ops.mesh.primitive_uv_sphere_add(segments=24,ring_count=12,radius=.011,location=xyz((.062,.054,.050)))
-    finish(bpy.context.object,'Bolt knob',polymer,bolt,.0001,True)
-    lower=slab('Bonded chassis',[(-.180,.061),(.019,.061),(.022,.045),(-.004,.038),(-.004,-.0080),(-.136,.0060),(-.177,.0230)],.042,.0040,black)
+    finish(bpy.context.object,'Bolt knob',polymer,bolt,.0001)
+    lower=plate('Bonded chassis',[(-.180,.061),(.019,.061),(.022,.045),(-.004,.038),(-.004,-.0080),(-.136,.0060),(-.177,.0230)],.042,.0040,black)
     cut(lower,box('CUT magazine well',(0,-.002,-.075),(.038,.120,.106),None,None,.001))
     cut(upper,box('CUT magazine feed channel',(0,.055,-.075),(.032,.025,.104),None,None,.001))
     # The black magwell housing stands between the earth grip housing and the forend fairing.
     for side in (-1,1):
-        slab('Chassis side skin',[(-.168,.0565),(.0015,.0565),(-.0030,-.0070),(-.135,.0070),(-.168,.0240)],.0046,.0012,black,x=side*.0209,bevel=.0008)
+        plate('Chassis side skin',[(-.168,.0565),(.0015,.0565),(-.0030,-.0070),(-.135,.0070),(-.168,.0240)],.0046,.0012,black,x=side*.0209,bevel=.0008)
     # The previous hinge floated 21 mm behind the action. This load-bearing adapter
     # reaches into the action and the hinge, with clearance around the bolt shroud.
     mount=profile('Receiver stock mount',[(.060,.068),(.094,.068),(.120,.058),(.120,.035),(.096,.035),(.073,.038),(.060,.043)],.027,black)
@@ -237,8 +226,7 @@ def build(output,render=False,quick=False):
         grip_sections.append((registration['center'][1]+(cy-p)/ppm,(back+front)/2,grip_curve(p,3),(back-front)/2))
     n=len(grip_sections)
     verts=[(w*math.sin(i*math.tau/32),y,z+d*math.cos(i*math.tau/32)) for y,z,w,d in grip_sections for i in range(32)]
-    faces=[tuple(range(31,-1,-1)),tuple(range((n-1)*32,n*32))]+[(j*32+i,j*32+(i+1)%32,(j+1)*32+(i+1)%32,(j+1)*32+i) for j in range(n-1) for i in range(32)]
-    grip=mesh('Pistol grip spine',verts,faces,fde,body,.0003,True)
+    grip=mesh('Pistol grip spine',verts,skin(32,n),fde,body,.0003)
     # Seat against the unchanged guard without crossed exterior faces at the neck.
     # Keep the editable parts separate; remove only their overlapping grip volume.
     guard_seat=guard.copy();guard_seat.data=guard.data.copy();asset.objects.link(guard_seat)
@@ -248,7 +236,7 @@ def build(output,render=False,quick=False):
     for side in (-1,1):
         angles=[0,.3,.6,.9,1.2,1.5]
         patch=[(side*(w+.0007)*math.sin(a),y,z+(d+.0007)*math.cos(a)) for y,z,w,d in patch_sections for a in angles]
-        mesh('Grip stipple insert',patch,[(j*6+i,j*6+i+1,(j+1)*6+i+1,(j+1)*6+i) for j in range(len(patch_sections)-1) for i in range(5)],stipple,body,0,True)
+        mesh('Grip stipple insert',patch,[(j*6+i,j*6+i+1,(j+1)*6+i+1,(j+1)*6+i) for j in range(len(patch_sections)-1) for i in range(5)],stipple,body,0)
         fastener('Grip screw',side*.0193,-.040,.098,.003,body)
     # Hidden mounting stem above the aperture; the exposed hooked blade is ~29 mm
     # tall and curves forward (toward negative Z), as in the early brochure.
@@ -268,7 +256,7 @@ def build(output,render=False,quick=False):
     cyl('Hinge pin',(-.019,.0445,.1165),.0018,.029,bright,stock,'Y',24,.0002)
     for side in (-1,1):
         # A gusset carries the spine into the butt housing instead of a bare square corner.
-        slab('Dark Earth stockside',[(.120,.058),(.321,.058),(.327,.052),(.331,-.062),(.325,-.068),(.291,-.068),(.285,-.062),(.283,-.022),(.252,.010),(.155,.010),(.135,.035),(.120,.035)],.010,.0030,fde,stock,x=side*.018,bevel=.0009)
+        plate('Dark Earth stockside',[(.120,.058),(.321,.058),(.327,.052),(.331,-.062),(.325,-.068),(.291,-.068),(.285,-.062),(.283,-.022),(.252,.010),(.155,.010),(.135,.035),(.120,.035)],.010,.0030,fde,stock,x=side*.018,bevel=.0009)
         for z,y in [(.128,.048),(.172,.048),(.265,.048),(.308,.048),(.308,-.038)]:
             fastener('Stockside torx',side*.024,y,z,.0038,stock)
     # The old full-height box projected 21.5 mm below the entry and looked detached.
@@ -286,12 +274,12 @@ def build(output,render=False,quick=False):
         cyl('Stock sling cup',(side*.024,.017,.145),.0055,.002,steel,stock,'X',32)
         cyl('Stock sling recess',(side*.0251,.017,.145),.0038,.0004,black,stock,'X',24,0)
         for y in (.050,-.057):fastener('Butt plate fastener',side*.014,y,.349,.0025,stock)
-    slab('Rubber butt pad',[(.358,-.083),(.3725,-.083),(.3790,-.077),(.3800,-.060),(.3775,-.030),(.3765,-.004),(.3775,.024),(.3800,.052),(.3790,.067),(.3725,.073),(.358,.073)],.043,.0050,rubber,stock,bevel=.0012)
+    plate('Rubber butt pad',[(.358,-.083),(.3725,-.083),(.3790,-.077),(.3800,-.060),(.3775,-.030),(.3765,-.004),(.3775,.024),(.3800,.052),(.3790,.067),(.3725,.073),(.358,.073)],.043,.0050,rubber,stock,bevel=.0012)
     for z in (.184,.274):cyl('Cheek riser',(0,.068,z),.004,.048,black,stock,'Y',20)
     # Rolled comb: flat-bottomed, crowned across, its ends drawn down.
     comb=lambda k,drop:[(-.025*k,.0795),(.025*k,.0795),(.025*k,.0880-drop),(.0215*k,.0935-drop),(.0125*k,.0975-drop),(0,.0985-drop),(-.0125*k,.0975-drop),(-.0215*k,.0935-drop),(-.025*k,.0880-drop)]
     ends=[(.1555,.86,.0050),(.1600,.95,.0018),(.1680,1,0),(.2900,1,0),(.2980,.95,.0018),(.3025,.86,.0050)]
-    mesh('Cheekpiece',[(x,y,z) for z,k,drop in ends for x,y in comb(k,drop)],skin(9,6),polymer,stock,.0009,True)
+    mesh('Cheekpiece',[(x,y,z) for z,k,drop in ends for x,y in comb(k,drop)],skin(9,6),polymer,stock,.0009)
     for z in (.184,.274):cyl('Cheek adjuster',(.026,.060,z),.007,.008,black,stock,'X',24)
     cyl('Rear support foot',(0,-.078,.309),.006,.020,black,stock,'Y',24)
     cyl('Rear support pad',(0,-.091,.309),.014,.007,rubber,stock,'Y',32)
@@ -300,9 +288,9 @@ def build(output,render=False,quick=False):
     hg0=-.1555;hg1=-.581;fairing=-.175
     section=[(.014,.026),(.027,.013),(.027,-.013),(.014,-.026),(-.014,-.026),(-.027,-.013),(-.027,.013),(-.014,.026)]
     verts=[(x,.075+y,z) for z in (hg0,hg1) for x,y in section]
-    tube=mesh('Octagonal slotted forend',verts,[tuple(range(7,-1,-1)),tuple(range(8,16))]+[(i,(i+1)%8,(i+1)%8+8,i+8) for i in range(8)],black,hg,.0003)
+    tube=mesh('Octagonal slotted forend',verts,skin(8,2),black,hg,.0003)
     inside=[(x*.85,.075+y*.85,z) for z in (hg0+.003,hg1-.003) for x,y in section]
-    cut(tube,mesh('CUT free float bore',inside,[tuple(range(7,-1,-1)),tuple(range(8,16))]+[(i,(i+1)%8,(i+1)%8+8,i+8) for i in range(8)],None,None,0))
+    cut(tube,mesh('CUT free float bore',inside,skin(8,2),None,None,0))
     # KeyMod: one keyhole outline every 20 mm along the flat and both diagonal facets.
     arc=math.pi-math.asin(.55)
     slot=[(.0046*math.cos(a),.0046*math.sin(a)) for a in np.linspace(-arc,arc,9)]+[(-.0110,.0025),(-.0125,.0011),(-.0125,-.0011),(-.0110,-.0025)]
@@ -318,13 +306,9 @@ def build(output,render=False,quick=False):
         box('Panel inboard anchor',(side*.024,.0575,-.246),(.004,.002,.137),black,hg,.0002)
     # Shared MIL-STD-1913 profile (picatinny.py): real teeth and cross slots.
     box('Integral rail web',(0,.104,-.252),(.014,.011,.655),black,hg,.0004)
-    for name, outline, spans, mat in [
-        ('Continuous top rail',picatinny.section(.118,.1075,slot=True),[picatinny.bed(-.5795,.0755)],black),
-        ('Rail tooth',picatinny.section(.118,.1075),picatinny.lands(-.5795,.0755,-.089),black),
-    ]:
-        for a,b in spans:
-            vertices,faces=picatinny.prism(outline,-b,-a)
-            mesh(name,[(x,z,-y) for x,y,z in vertices],faces,mat,hg,bevel=0)
+    for name,outline,a,b in picatinny.rail_parts('Continuous top rail','Rail tooth',-.5795,.0755,-.089,.118,.1075):
+        vertices,faces=picatinny.prism(outline,-b,-a)
+        mesh(name,[(x,z,-y) for x,y,z in vertices],faces,black,hg,bevel=0)
     # Barrel external profile and factory high-efficiency open brake.
     turned('27 inch barrel',0,.075,[(breech,.016),(breech-.070,.015),(hg1,.012),(crown,.011)],steel,body,48)
     brake=turned('Factory brake',0,.075,[(crown,.0125),(crown-.0015,.0170),(crown-.0205,.0170),(crown-.0225,.0150),(muzzle+.0095,.0150),(muzzle+.0075,.0132),(muzzle+.001,.0128),(muzzle,.0115)],steel,muzzle_device,48)
@@ -335,19 +319,17 @@ def build(output,render=False,quick=False):
     adapter=turned('338 threaded adapter',0,.075,[(crown,.011),(crown-.003,.0115),(crown-.020,.0115)],steel,muzzle_adapter,48)
     cut(adapter,cyl('CUT adapter bore',(0,.075,crown-.010),.0055,.024,None,None,'Z',48,0))
     # Ten-round double-row magazine; two separate authored transfer controls.
-    for parent,rounds in ((mag,mag_rounds),):
-        # 105 x 104 x 34 mm provisional envelope; CIP COAL is 95.61 mm.
-        # Old 83 mm depth could not contain even the visible 103 mm cartridges.
-        shell=box('Magazine steel body',(0,.014,-.075),(.034,.105,.104),magmat,parent,.0012)
-        cut(shell,box('CUT magazine interior',(0,.01635,-.075),(.0316,.1073,.1016),None,None,.0004))
-        box('Magazine floorplate',(0,-.041,-.075),(.038,.005,.107),black,parent,.0007)
-        for side in (-1,1):
-            box('Magazine feed lip',(side*.013,.067,-.066),(.005,.004,.080),magmat,parent,.0005)
-        for x in (-.007,.007):
-            turned('Visible .338 cartridge',x,.057,[(-.027,.0074),(-.077,.0073),(-.087,.0056),(-.098,.0043),(-.1205,.0007)],brass,rounds,24)
+    # 105 x 104 x 34 mm provisional envelope; CIP COAL is 95.61 mm.
+    # Old 83 mm depth could not contain even the visible 103 mm cartridges.
+    shell=box('Magazine steel body',(0,.014,-.075),(.034,.105,.104),magmat,mag,.0012)
+    cut(shell,box('CUT magazine interior',(0,.01635,-.075),(.0316,.1073,.1016),None,None,.0004))
+    box('Magazine floorplate',(0,-.041,-.075),(.038,.005,.107),black,mag,.0007)
+    for side in (-1,1):
+        box('Magazine feed lip',(side*.013,.067,-.066),(.005,.004,.080),magmat,mag,.0005)
+    for x in (-.007,.007):
+        turned('Visible .338 cartridge',x,.057,[(-.027,.0074),(-.077,.0073),(-.087,.0056),(-.098,.0043),(-.1205,.0007)],brass,mag_rounds,24)
     # The replacement is the same magazine.
-    for o in [o for o in asset.objects if o.type=='MESH' and o.parent in (mag,mag_rounds)]:
-        clone=o.copy();asset.objects.link(clone);clone.name=o.name+' | spare';clone.parent=spare if o.parent==mag else spare_rounds
+    spares(asset,{mag:spare,mag_rounds:spare_rounds})
     # The latch hangs from a carrier behind the well, inside the guard's front web.
     profile('Magazine latch carrier',[(-.0125,.040),(.0010,.040),(.0135,-.028),(.0135,-.032),(.0030,-.032),(-.0125,-.002)],.012,black,bevel=.0009)
     box('Magazine latch',(0,-.037,.008),(.010,.016,.012),steel,body,.001)
@@ -382,7 +364,7 @@ def build(output,render=False,quick=False):
     picatinny.build_rail('Foregrip rail adapter',foregrip.matrix_world@Matrix.Rotation(math.pi,4,'Y'),
                         rail_rear,rail_front,steel,hg,asset,bottom=-.005)
 
-    d=Detail(shop,asset,xyz,(1,0,0),(0,0,1),(0,1,0));d.steel=steel.name
+    d=Detail(shop,asset,xyz,(1,0,0),(0,0,1),(0,1,0))
     detail(d,breech,crown,muzzle)
     shop.run(asset)
     # Keep editable component meshes in the source. Runtime consolidation does not

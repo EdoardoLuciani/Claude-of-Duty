@@ -15,14 +15,15 @@ ROOT=Path(__file__).resolve().parents[3]
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import picatinny
 from prop_kit.finishes import cloth
-from reflectance import BRASS, COPPER, STEEL
+from prop_kit.shapes import rect
+from reflectance import STEEL
 from review_hands import without_review_hands
 from evolys.actions import author_actions
 from evolys.export import consolidate_static_surfaces, prepare_export_actions, validate_export
-from weapon_kit.bake import Workshop, join
+from weapon_kit.bake import Workshop, join, spares
 from weapon_kit.detail import Detail
-from weapon_kit.shapes import chamfered, eased, skin
-from weapon_kit.finishes import NYLON, PHOSPHATE, bright as polished, cartridge, coated, moulded, rubber as rubbered, stippled
+from weapon_kit.shapes import eased, skin, slab
+from weapon_kit.finishes import NYLON, bright as polished, cartridge, coated, copper as jacket, moulded, phosphate, rubber as rubbered, sight as matte, stippled
 
 # FN's own studio photograph is paler than show-floor ones; this sits between them.
 TAN, CANVAS, NICKEL, WHITE = (.248, .179, .098), (.150, .098, .038), (.128, .124, .113), (.62, .62, .58)
@@ -31,30 +32,27 @@ FINISHES = {
     'tan': lambda inks: coated(TAN, .50, grain=.4, thin=1.2, dust=.22, inks=inks, soot=[(PORT, 26, .35), (FEED, 36, .3)],
                                knocks=[((0, 400, 130), 30, .4)]),
     'black': lambda inks: moulded(NYLON, .60, inks=inks),
-    'steel': lambda inks: coated(PHOSPHATE, .48, STEEL, grain=.7, bare=.28, thin=1.6, dust=.14, inks=inks, soot=[(MUZZLE, 46, .7)]),
-    'sight': lambda inks: coated(PHOSPHATE, .62, STEEL, wear=.05, scuff=.1, grain=.5, polish=.04, dust=.1),
+    'steel': lambda inks: phosphate(.48, .7, [(MUZZLE, 46, .7)], inks),
+    'sight': lambda inks: matte(),
     'bright': lambda inks: polished((.46, .455, .45), .30, inks=inks, soot=[(PORT, 26, .4)]),
     'stipple': lambda inks: stippled(NYLON),
     'rubber': lambda inks: rubbered(),
     'canvas': lambda inks: cloth(CANVAS, 3.4, .35),
     'webbing': lambda inks: cloth(tuple(c * .55 for c in CANVAS), 2.8, .25, 'webbing'),
-    'brass': lambda inks: cartridge(BRASS),
-    'copper': lambda inks: cartridge(COPPER, .3, name='copper'),
-    'nickel': lambda inks: coated(NICKEL, .38, STEEL, grain=.4, thin=1.2, dust=.14, inks=inks, name='nickel'),
+    'brass': lambda inks: cartridge(),
+    'copper': lambda inks: jacket(),
+    'nickel': lambda inks: coated(NICKEL, .38, STEEL, grain=.4, thin=1.2, dust=.14, inks=inks),
 }
 
 
-def texels(name):
-    """Atlas share by how close a part comes to the player's eye."""
-    near = {'Rear aperture': 2.6, 'Upper shaped': 1.25, 'Shaped lateral': 1.2, 'Cover raised': 1.2, 'Rail tooth': 1.15, '406 mm': .5,
-            'Pouch fabric': .6, 'Pouch rigid': .8, 'Pouch stitched': .7, 'Butt pad': .7, 'Stock carrier': .8, 'Lower Picatinny': .7,
-            'Short stroke': .4, 'Belt': .8, 'Disintegrating': .7, 'Link': .6}
-    return next((share for start, share in near.items() if name.startswith(start)), 1)
+TEXELS = {'Rear aperture': 2.6, 'Upper shaped': 1.25, 'Shaped lateral': 1.2, 'Cover raised': 1.2, 'Rail tooth': 1.15, '406 mm': .5,
+          'Pouch fabric': .6, 'Pouch rigid': .8, 'Pouch stitched': .7, 'Butt pad': .7, 'Stock carrier': .8, 'Lower Picatinny': .7,
+          'Short stroke': .4, 'Belt': .8, 'Disintegrating': .7, 'Link': .6}
 
 
 def detail(d, zy, barrel_end, crown):
     """What only the bake sees, traced on the same studio photograph; `zy` reads its pixels."""
-    receiver, guard, web, lid = 'Upper shaped receiver', 'Truss handguard', 'Stock carrier and web', 'Shaped lateral feed cover'
+    receiver, web = 'Upper shaped receiver', 'Stock carrier and web'
     for side in (-1, 1):
         line = lambda name, off, a, b, width, depth, **more: d.slot(name, side, off, zy(*a), zy(*b), width * .001, depth, **more)
         # Receiver: the pressed step above the trigger housing.
@@ -69,9 +67,9 @@ def detail(d, zy, barrel_end, crown):
         off, panel = (.031+.0013, 'Pouch stitched panel.001') if side == 1 else (.077+.0013, 'Pouch stitched panel')
         # The cloth buttons onto the lid's frame and zips at the base.
         for z in (-.2050, -.1790, -.1530, -.1270):
-            d.wall(panel, side, off, [(z+.0042*math.cos(a), -.0130+.0042*math.sin(a)) for a in (math.tau*i/20 for i in range(20))], .9, raised=True, finish=d.snap, round=.4)
-        d.slot(panel, side, off, (-.2150,-.0885), (-.1170,-.0885), .0034, .7, raised=True, finish=d.webbing, round=.4)
-        d.rows(panel, (side*(off+.0007),-.0885,-.166), (side,0,0), (0,1,0), 46, 2.1, (.9,2.6), .5, finish=d.webbing)
+            d.wall(panel, side, off, [(z+.0042*math.cos(a), -.0130+.0042*math.sin(a)) for a in (math.tau*i/20 for i in range(20))], .9, raised=True, finish='black', round=.4)
+        d.slot(panel, side, off, (-.2150,-.0885), (-.1170,-.0885), .0034, .7, raised=True, finish='webbing', round=.4)
+        d.rows(panel, (side*(off+.0007),-.0885,-.166), (side,0,0), (0,1,0), 46, 2.1, (.9,2.6), .5, finish='webbing')
         for y in (-.0215, -.0820):
             d.rows(panel, (side*off,y,-.166), (side,0,0), (0,1,0), 34, 2.8, (1.9,.8), .5)
     # The maker's white marks stand behind the feed cover, with an invented serial.
@@ -81,7 +79,7 @@ def detail(d, zy, barrel_end, crown):
     # Left cross bolts sit on round bosses in the channel.
     for point in (zy(848, 250), zy(652, 250)):
         d.dots(receiver, -1, .0220, [point], .0054, 1.6)
-        d.pin(receiver, -1, .0222, point, 2.8, 'torx', finish=d.steel)
+        d.pin(receiver, -1, .0222, point, 2.8, 'torx', finish='steel')
     for z, y in (zy(944,163), zy(1006,163), zy(944,181), zy(1006,181)):
         d.pin('Right cover plate', 1, .0252, (z,y), 1.5, 'torx')
     d.bands('Feed hinge', (-.027,.077,-.215), 6.0, 1.0, .6, count=4, pitch=11, axis=(0,1,0))
@@ -95,7 +93,6 @@ def detail(d, zy, barrel_end, crown):
     d.rows('Charging slider', (.040,.073,-.075), (1,0,0), (0,1,0), 18, 4.0, (1.6,11), .7)
     d.rows('Curved trigger', (0,.0035,-.0245), (0,.3,-1), (0,1,.3), 3, 1.7, (.6,14), .3)
     for name in ('Cover latch', 'Cover latch.001'):
-        o = d.parts[name]
         d.rows(name, (-.0495,.086,-.208 if name == 'Cover latch' else -.093), (-1,0,0), (0,1,0), 5, 2.3, (1.1,11), .5)
     d.rows('Butt pad', (0,.0220,.3703), (0,-.084,1), (0,1,.084), 17, 5.0, (40,2.2), 1.5, step=(0,1,.084), round=.4)
     for name in ('Selector lever', 'Selector lever.001'):
@@ -121,12 +118,12 @@ def build(output, render=False, quick=False):
     cover=empty('feed_cover',(-.025,.060,-.215),rig)
     charging=empty('charging_handle',parent=rig);bolt=empty('bolt',parent=rig);trigger=empty('trigger',(0,.003,-.020),rig)
     pouch=empty('pouch',parent=rig);spare=empty('pouch_spare',parent=rig)
-    shop=Workshop('EVOLYS',OUT/'textures',apart=('feed_cover','charging_handle','bolt','pouch','pouch_spare','belt_rig','IRON_sights','MUZZLE_device','MUZZLE_device_removed'),density=texels)
+    shop=Workshop('EVOLYS',OUT/'textures',apart=('feed_cover','charging_handle','bolt','pouch','pouch_spare','belt_rig','IRON_sights','MUZZLE_device','MUZZLE_device_removed'),density=TEXELS)
     mat=lambda name:shop.finish(name,FINISHES[name])
     fde,black,steel,sight,bright,stipple,rubber,canvas,webbing,brass,copper,nickel=map(mat,FINISHES)
 
     # Geometry is authored in game metres, converted only at the Blender boundary.
-    def finish(o,name,mat=black,parent=body,bevel=.0005,smooth=False):
+    def finish(o,name,mat=black,parent=body,bevel=.0005):
         o.name=name
         for c in list(o.users_collection):c.objects.unlink(o)
         asset.objects.link(o)
@@ -138,31 +135,26 @@ def build(output, render=False, quick=False):
         active(o);bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
         if bevel:
             m=o.modifiers.new('Machined edge radius','BEVEL');m.width=bevel;m.segments=2
-        if smooth:
-            for poly in o.data.polygons:poly.use_smooth=True
         return o
 
     def box(name,loc,dims,mat=black,parent=body,bevel=.0005):
         bpy.ops.mesh.primitive_cube_add(size=1,location=xyz(loc));o=bpy.context.object;o.dimensions=(dims[0],dims[2],dims[1]);return finish(o,name,mat,parent,bevel)
 
-    def mesh(name,verts,faces,mat=black,parent=body,bevel=.0005,smooth=False):
+    def mesh(name,verts,faces,mat=black,parent=body,bevel=.0005):
         d=bpy.data.meshes.new(name);d.from_pydata([xyz(v) for v in verts],[],faces);d.update();o=bpy.data.objects.new(name,d);asset.objects.link(o);active(o)
         bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.mesh.normals_make_consistent(inside=False);bpy.ops.object.mode_set(mode='OBJECT')
-        return finish(o,name,mat,parent,bevel,smooth)
+        return finish(o,name,mat,parent,bevel)
 
-    def profile(name,points,width,mat=black,parent=body,x=0,bevel=.0005,smooth=False):
-        n=len(points);verts=[(x+s*width/2,y,z) for s in (-1,1) for z,y in points];faces=[tuple(range(n-1,-1,-1)),tuple(range(n,2*n))]+[(i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n)]
-        return mesh(name,verts,faces,mat,parent,bevel,smooth)
+    def profile(name,points,width,mat=black,parent=body,x=0,bevel=.0005):
+        return mesh(name,[(x+s*width/2,y,z) for s in (-1,1) for z,y in points],skin(len(points),2),mat,parent,bevel)
 
     def cyl(name,loc,r,length,mat=steel,parent=body,axis='Z',sides=32,bevel=.00015):
         bpy.ops.mesh.primitive_cylinder_add(vertices=sides,radius=r,depth=length,location=xyz(loc));o=bpy.context.object
-        direction=xyz({'X':(1,0,0),'Y':(0,1,0),'Z':(0,0,1)}[axis]);o.rotation_euler=direction.to_track_quat('Z','Y').to_euler();return finish(o,name,mat,parent,bevel,True)
+        direction=xyz({'X':(1,0,0),'Y':(0,1,0),'Z':(0,0,1)}[axis]);o.rotation_euler=direction.to_track_quat('Z','Y').to_euler();return finish(o,name,mat,parent,bevel)
 
     def turned(name,x,y,section,mat,parent=None,sides=24):
         verts=[(x+math.sin(i*2*math.pi/sides)*r,y+math.cos(i*2*math.pi/sides)*r,z) for z,r in section for i in range(sides)]
-        faces=[tuple(range(sides-1,-1,-1)),tuple(range((len(section)-1)*sides,len(section)*sides))]
-        faces += [(j*sides+i,j*sides+(i+1)%sides,(j+1)*sides+(i+1)%sides,(j+1)*sides+i) for j in range(len(section)-1) for i in range(sides)]
-        return mesh(name,verts,faces,mat,parent,.0001,True)
+        return mesh(name,verts,skin(sides,len(section)),mat,parent,.0001)
 
     def cut(o,cutter):
         bpy.context.view_layer.update();active(o);m=o.modifiers.new('True opening','BOOLEAN');m.operation='DIFFERENCE';m.object=cutter
@@ -176,16 +168,15 @@ def build(output, render=False, quick=False):
         verts=[center+t*a+normal*b+Vector((0,0,z)) for a in (-.048,.048) for b in (-.0105,.0105) for z in (-.045,.045)]
         return mesh('CUT angled belt mouth',verts,[(0,1,3,2),(4,6,7,5),(0,4,5,1),(2,3,7,6),(0,2,6,4),(1,5,7,3)],None,None,0)
 
-    def slab(name,points,width,chamfer,mat=black,parent=body,x=0,bevel=.0008):
-        rows=chamfered(points,width,chamfer)
-        return mesh(name,[(x+dx,y,z) for dx,outline in rows for z,y in outline],skin(len(points),len(rows)),mat,parent,bevel)
+    def plate(name,points,width,chamfer,mat=black,parent=body,x=0,bevel=.0008):
+        return mesh(name,*slab(points,width,chamfer,x),mat,parent,bevel)
 
     # Right studio photo traced in its displayed 2000-pixel coordinate system.
     # ONE 948 mm full-retracted scale, no independent horizontal/vertical fitting.
     S=.948/(1956-57)
     def zy(px,py):return ((805-px)*S,.075+(219-py)*S)
     def traced(points):return [zy(x,y) for x,y in points]
-    upper=slab('Upper shaped receiver',traced([(596,144),(615,127),(1263,127),(1268,152),(1268,302),(1200,308),(1190,344),(1100,344),(1086,322),(947,322),(933,338),(625,343),(596,323)]),.047,.0040,fde)
+    upper=plate('Upper shaped receiver',traced([(596,144),(615,127),(1263,127),(1268,152),(1268,302),(1200,308),(1190,344),(1100,344),(1086,322),(947,322),(933,338),(625,343),(596,323)]),.047,.0040,fde)
     # Side reliefs and feed cavity, not dark rectangles on a sealed solid.
     for side in (-1,1):
         z,length,y=(-.040,.240,.067) if side>0 else (.021,.182,.0585)
@@ -202,36 +193,31 @@ def build(output, render=False, quick=False):
     box('Right lower ejection shield',(.026,.032,-.093),(.003,.023,.068),black,body,.001)
     for y in (.022,.041):
         for z in (-.122,-.063):cyl('Shield fastener',(.028,y,z),.0022,.002,bright,body,'X',20)
-    slab('Right cover plate',traced([(935,160),(939,156),(1011,156),(1015,160),(1015,184),(1011,188),(939,188),(935,184)]),.0030,.0005,black,x=.0237,bevel=.0004)
+    plate('Right cover plate',traced([(935,160),(939,156),(1011,156),(1015,160),(1015,184),(1011,188),(939,188),(935,184)]),.0030,.0005,black,x=.0237,bevel=.0004)
     for px,py in ((639,299),(868,299),(1078,297),(1212,288)):
-        slab('Receiver hex cap',traced([(px-13,py),(px-9,py-9),(px+9,py-9),(px+13,py),(px+7,py+10),(px-7,py+10)]),.0050,.0012,black,x=.0240,bevel=.0004)
+        plate('Receiver hex cap',traced([(px-13,py),(px-9,py-9),(px+9,py-9),(px+13,py),(px+7,py+10),(px-7,py+10)]),.0050,.0012,black,x=.0240,bevel=.0004)
     # Sloped top shoulders bridge the narrow rail to the receiver sides.
     for side in (-1,1):
         profile('Receiver shoulder',traced([(618,129),(1225,129),(1225,144),(618,144)]),.007,fde,x=side*.024,bevel=.001)
     # Lower polymer trigger module and curved guard.
-    profile('Lower trigger module',traced([(634,318),(760,318),(782,329),(871,330),(875,352),(820,365),(769,376),(721,342),(639,339)]),.041,black,bevel=.002,smooth=True)
+    profile('Lower trigger module',traced([(634,318),(760,318),(782,329),(871,330),(875,352),(820,365),(769,376),(721,342),(639,339)]),.041,black,bevel=.002)
     guard=profile('Curved trigger guard',traced([(783,349),(912,348)]+eased([(912,381),(907,400),(896,414),(873,426),(853,433),(827,434),(810,430),(788,418),(779,405)])),.018,black,bevel=.0013)
     cut(guard,profile('CUT guard',traced([(800,357),(898,356)]+eased([(898,380),(893,397),(880,409),(864,418),(842,420),(824,418),(808,407),(800,393)])),.04,None,None,bevel=.002))
     grip_points=traced([(711,341),(765,336),(814,343),(840,354),(824,372),(815,383),(795,394),(783,405),(786,414),(799,420),(786,429),(769,433),(759,439),(740,480),(721,518),(724,540),(720,550),(711,554),(627,532),(623,529),(630,519),(645,491),(662,460),(681,426),(695,403),(704,381),(703,370),(700,360)])
     # Vary section depth instead of another flat extruded grip slab.
-    n=len(grip_points);zc=sum(z for z,y in grip_points)/n;yc=sum(y for z,y in grip_points)/n
+    zc=sum(z for z,y in grip_points)/len(grip_points);yc=sum(y for z,y in grip_points)/len(grip_points)
     rings=[[(x,yc+(y-yc)*scale,zc+(z-zc)*scale) for z,y in grip_points] for x,scale in [(-.017,.88),(-.014,1),(.014,1),(.017,.88)]]
-    faces=[tuple(range(n-1,-1,-1)),tuple(range(3*n,4*n))]+[(j*n+i,j*n+(i+1)%n,(j+1)*n+(i+1)%n,(j+1)*n+i) for j in range(3) for i in range(n)]
-    mesh('Sculpted grip',[v for ring in rings for v in ring],faces,black,bevel=.001,smooth=True)
+    mesh('Sculpted grip',[v for ring in rings for v in ring],skin(len(grip_points),4),black,bevel=.001)
     for side in (-1,1):
-        profile('Recessed grip stipple',traced([(716,389),(765,407),(721,509),(705,533),(645,516),(687,436)]),.0016,stipple,x=side*.017,bevel=.001,smooth=True)
+        profile('Recessed grip stipple',traced([(716,389),(765,407),(721,509),(705,533),(645,516),(687,436)]),.0016,stipple,x=side*.017,bevel=.001)
     profile('Curved trigger',traced(eased([(847,357),(861,380),(876,399),(879,411)])+eased([(868,409),(850,401),(837,386),(826,369),(824,357)])),.006,steel,trigger,bevel=.0006)
     # Full-length rail: standard slot spacing, real gap geometry.
     rail_y=.075+(219-123)*S+.0055  # Raise the supported neck to clear the guard/closed feed cover.
-    for name, outline, spans in [
-        ('Continuous Picatinny spine',picatinny.section(rail_y+.002,rail_y-.0105,slot=True),[picatinny.bed(-.3905,.1105)]),
-        ('Rail tooth',picatinny.section(rail_y+.002,rail_y-.0105),picatinny.lands(-.3905,.1105,.105-30*.01005)),
-    ]:
-        for a,b in spans:
-            vertices,faces=picatinny.prism(outline,-b,-a)
-            mesh(name,[(x,z,-y) for x,y,z in vertices],faces,fde,bevel=0)
+    for name,outline,a,b in picatinny.rail_parts('Continuous Picatinny spine','Rail tooth',-.3905,.1105,.105-30*.01005,rail_y+.002,rail_y-.0105):
+        vertices,faces=picatinny.prism(outline,-b,-a)
+        mesh(name,[(x,z,-y) for x,y,z in vertices],faces,fde,bevel=0)
     # Handguard shell with the alternating triangular openings visible in photos.
-    hg_shell=slab('Truss handguard',traced([(1250,127),(1557,127),(1616,188),(1606,262),(1560,322),(1250,322)]),.047,.0040,fde,hg)
+    hg_shell=plate('Truss handguard',traced([(1250,127),(1557,127),(1616,188),(1606,262),(1560,322),(1250,322)]),.047,.0040,fde,hg)
     # Open central volume plus actual through-side vents.
     cut(hg_shell,box('CUT inner guard',(0,.078,-.326),(.037,.079,.189),None,None,.002))
     for a,b,c in [(1290,1316,1342),(1385,1412,1438),(1480,1507,1534)]:
@@ -268,7 +254,7 @@ def build(output, render=False, quick=False):
     # Revised 2024 M4-type stock with the actual broad cheek shell, latch, open web.
     cyl('Buffer extension',(0,.075,.228),.014,.262,steel,stock,sides=40)
     cyl('Receiver castle nut',(0,.075,.110),.016,.011,steel,stock,sides=32)
-    profile('Stock cheek shell',traced([(89,232),(110,201),(135,170),(148,158),(166,153),(398,152),(404,156),(408,178),(411,190),(405,199),(399,204),(373,204),(363,207),(353,216),(340,234),(334,237),(299,237),(288,231),(187,232),(177,241),(122,242)]),.047,black,stock,bevel=.002,smooth=True)
+    profile('Stock cheek shell',traced([(89,232),(110,201),(135,170),(148,158),(166,153),(398,152),(404,156),(408,178),(411,190),(405,199),(399,204),(373,204),(363,207),(353,216),(340,234),(334,237),(299,237),(288,231),(187,232),(177,241),(122,242)]),.047,black,stock,bevel=.002)
     # Continuous carrier: the cheek riser is a separate shell ON this frame, not
     # suspended above it. Its rear spine closes the space behind the upper pad.
     web=profile('Stock carrier and web',traced([(77,186),(87,187),(91,225),(112,229),(338,228),(350,217),(372,198),(401,192),(412,189),(412,258),(384,258),(382,281),(338,282),(330,285),(280,319),(147,410),(139,427),(127,431),(103,431),(91,427),(85,419),(81,394)]),.029,black,stock,bevel=.0014)
@@ -286,7 +272,7 @@ def build(output, render=False, quick=False):
         profile('Stock lower reinforcing rib',traced([(135,407),(275,305),(279,311),(140,416)]),.002,black,stock,x=side*.015,bevel=.0007)
         z,y=zy(259,261);cyl('Stock latch pin',(side*.015,y,z),.0035,.003,bright,stock,'X',24)
     profile('Stock latch',traced([(173,290),(185,284),(246,264),(268,264),(276,268),(276,274),(269,279),(191,299),(178,299),(172,295)]),.025,black,stock,bevel=.001)
-    profile('Butt pad',traced([(57,197),(61,190),(76,186),(84,188),(85,213),(84,231),(88,254),(106,412),(104,422),(98,428),(90,431),(82,429),(76,423),(72,414),(66,348),(60,267),(57,236)]),.047,rubber,stock,bevel=.002,smooth=True)
+    profile('Butt pad',traced([(57,197),(61,190),(76,186),(84,188),(85,213),(84,231),(88,254),(106,412),(104,422),(98,428),(90,431),(82,429),(76,423),(72,414),(66,348),(60,267),(57,236)]),.047,rubber,stock,bevel=.002)
     # Side-hinged feed cover: hinge at forward end, vertical pivot. Exterior and
     # tray contours are photo-informed, not functional manufacturing internals.
     feed_cover=profile('Shaped lateral feed cover',[(-.217,.050),(-.080,.050),(-.076,.108),(-.096,.115),(-.108,.123),(-.198,.120),(-.214,.106)],.012,black,cover,x=-.034,bevel=.0015)
@@ -355,11 +341,9 @@ def build(output, render=False, quick=False):
     mesh('Side rail backing',[C.transposed()@(frame@Vector(v)) for v in verts],faces,fde,hg,bevel=0)
     # Soft 100-round pouch with a rigid lid and open fabric throat for the belt tail.
     # Filled cloth: rounded in plan, belly out and drawn in at the lid and the base seam.
-    def corner(x,z,r=.011):
-        return [(x*sx-r*sx+r*math.cos(a),z*sz-r*sz+r*math.sin(a)) for sx,sz,start in ((1,1,0),(-1,1,1),(-1,-1,2),(1,-1,3)) for a in (math.tau/4*(start+i/4) for i in range(5))]
-    rings=[[(-.023+x,y,-.166+z) for x,z in corner(hx,hz)] for y,hx,hz in
+    rings=[[(-.023+x,y,-.166+z) for x,z in rect(2*hx,2*hz,.011,4)] for y,hx,hz in
            [(-.1015,.0440,.0525),(-.0965,.0510,.0595),(-.0600,.0540,.0625),(-.0250,.0532,.0618),(.0055,.0505,.0600)]]
-    fabric=mesh('Pouch fabric body',[v for ring in rings for v in ring],skin(20,5),canvas,pouch,0,True)
+    fabric=mesh('Pouch fabric body',[v for ring in rings for v in ring],skin(20,5),canvas,pouch,0)
     lid=box('Pouch rigid lid',(-.023,.009,-.166),(.104,.012,.122),black,pouch,.002)
     cut(lid,box('CUT pouch belt exit',(-.0593,.009,-.164),(.022,.026,.091),None,None,.002))
     cut(fabric,box('CUT pouch inner throat',(-.0593,-.012,-.164),(.022,.050,.091),None,None,.002))
@@ -368,8 +352,7 @@ def build(output, render=False, quick=False):
     box('Pouch strap buckle',(-.023,-.034,-.1015),(.027,.015,.004),black,pouch,.0009)
     box('Pouch mount tongue',(-.005,.020,-.165),(.030,.023,.055),steel,pouch,.001)
     # The replacement is the same pouch.
-    for o in [o for o in asset.objects if o.parent==pouch]:
-        clone=o.copy();asset.objects.link(clone);clone.name=o.name+' | spare';clone.parent=spare
+    spares(asset,{pouch:spare})
     # Eight rigidly weighted rounds and links in one skinned mesh.
     # Each Fire clip translates each bone by one 12.7 mm pitch along the feed curve.
     data=bpy.data.armatures.new('Belt bones');belt=bpy.data.objects.new('belt_rig',data);asset.objects.link(belt);belt.parent=rig
@@ -411,7 +394,7 @@ def build(output, render=False, quick=False):
             o.location=home[template]+xyz(loc)
             if template==tab:o.rotation_euler=(C@Matrix.Rotation(math.atan2(direction.y,direction.x),3,'Z')@C.inverted()).to_euler()
             belt_meshes.append((o,bone.name))
-    d=Detail(shop,asset,xyz,(1,0,0),(0,0,1),(0,1,0));d.webbing,d.steel,d.snap=webbing.name,steel.name,black.name
+    d=Detail(shop,asset,xyz,(1,0,0),(0,0,1),(0,1,0))
     detail(d,zy,barrel_end,crown)
     shop.run(asset)
     # One mesh per assembly sharing a rigid transform, preserving all hinge nodes.

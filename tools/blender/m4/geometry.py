@@ -3,8 +3,10 @@ import math
 import bpy
 from mathutils import Vector, Matrix
 import picatinny
+from weapon_kit.bake import spares
 from weapon_kit.detail import Detail
 from weapon_kit.finishes import CUT
+from weapon_kit.shapes import skin
 
 WHITE = (.42,.42,.40)
 
@@ -101,11 +103,8 @@ def build_geometry(shop, materials):
         asset.objects.link(o)
         if mat:o.data.materials.append(mat)
         if parent:o.parent=parent;o.matrix_parent_inverse=parent.matrix_world.inverted()
-        if rounded:
-            for face in o.data.polygons:face.use_smooth=len(face.vertices)==4
         if bevel:
-            b=o.modifiers.new('Selective edge radius','BEVEL');b.width=bevel;b.segments=4 if rounded else 2;b.harden_normals=True
-            b=o.modifiers.new('Weighted corner normals','WEIGHTED_NORMAL');b.keep_sharp=True
+            b=o.modifiers.new('Selective edge radius','BEVEL');b.width=bevel;b.segments=4 if rounded else 2
         return o
 
     def box(name,loc,dims,mat=anodized,parent=body,bevel=.0006):
@@ -116,20 +115,14 @@ def build_geometry(shop, materials):
         active(o);bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.mesh.normals_make_consistent(inside=False);bpy.ops.object.mode_set(mode='OBJECT')
         return finish(o,name,mat,parent,bevel,rounded)
     def loft(name,rings,mat=anodized,parent=body,bevel=.0006,rounded=True):
-        n=len(rings[0]);faces=[tuple(range(n-1,-1,-1)),tuple(range((len(rings)-1)*n,len(rings)*n))]
-        faces += [(j*n+i,j*n+(i+1)%n,(j+1)*n+(i+1)%n,(j+1)*n+i) for j in range(len(rings)-1) for i in range(n)]
-        return mesh(name,[v for ring in rings for v in ring],faces,mat,parent,bevel,rounded)
+        return mesh(name,[v for ring in rings for v in ring],skin(len(rings[0]),len(rings)),mat,parent,bevel,rounded)
     def profile(name,points,width,mat=anodized,parent=body,bevel=.0006,x=0,rounded=False):
         return loft(name,[[(x+s*width/2,y,z) for z,y in points] for s in (-1,1)],mat,parent,bevel,rounded)
     def cyl(name,loc,r,depth,mat=steel,parent=body,axis='X',sides=32,bevel=.00015):
         bpy.ops.mesh.primitive_cylinder_add(vertices=sides,radius=r,depth=depth,location=xyz(loc));o=bpy.context.object
         o.rotation_mode='QUATERNION';o.rotation_quaternion=Vector((0,0,1)).rotation_difference(xyz({'X':(1,0,0),'Y':(0,1,0),'Z':(0,0,1)}[axis]))
         bpy.ops.object.transform_apply(location=False,rotation=True,scale=False)
-        o=finish(o,name,mat,parent,bevel,True)
-        # A 0.15 mm cylinder edge needs one chamfer, not two curved strips.
-        # Keep the separately validated aiming post's exact original surface.
-        if bevel:o.modifiers['Selective edge radius'].segments=2 if name=='Front sight post' else 1
-        return o
+        return finish(o,name,mat,parent,bevel)
     def cut(o,cutter,bake_cutter=False):
         if bake_cutter:
             active(cutter)
@@ -169,8 +162,6 @@ def build_geometry(shop, materials):
         (.035,.020,.0575,.017),(.008,.014,.0575,.0173),(-.026,.015,.0575,.0175),
         (-.037,.002,.0575,.0192),(-.049,.005,.0575,.0198),(-.084,.010,.0575,.020),
         (-.098,.014,.0575,.0195),(-.100,.035,.0575,.018),(-.112,.045,.0575,.018)])
-    # Two segments render the 1 mm edge radius identically at a fraction of the cost.
-    lower.modifiers['Selective edge radius'].segments=2
     well=box('CUT',(0,.022,-.068),(.0262,.090,.061),None,None,.0012)
     cut(lower,well,bake_cutter=True)
     # The Colt window has rounded shoulders above the GI guard's straight bar.
@@ -265,7 +256,7 @@ def build_geometry(shop, materials):
     outline=[(-.0235,-.009),(-.009,-.0235),(.009,-.0235),(.0235,-.009),(.0235,.009),(.009,.0235),(-.009,.0235),(-.0235,.009)]
     def vent_panel(name,p0,p1):
         a,b=Vector(p0),Vector(p1);u=(b-a).normalized();normal=Vector((u.y,-u.x));mid=(a+b)/2;width=(b-a).length
-        verts=[];faces=[];smooth=[];lookup={}
+        verts=[];faces=[];lookup={}
         def point(uv,z,back=False):
             p=mid+u*uv-normal*(.0018 if back else 0)
             key=(round(p.x,12),round(p.y+BORE,12),round(z,12))
@@ -282,16 +273,15 @@ def build_geometry(shop, materials):
                 for row,(radius,back) in enumerate([(t,False),(.0061,False),(t,True),(.0061,True)]):rings[row].append(point(cs*radius,z+sn*radius,back))
             for i in range(len(angles)):
                 j=(i+1)%len(angles);of,oh,ib,ih=rings
-                faces += [(of[i],of[j],oh[j],oh[i]),(ib[j],ib[i],ih[i],ih[j]),(oh[i],oh[j],ih[j],ih[i])];smooth += [False,False,True]
+                faces += [(of[i],of[j],oh[j],oh[i]),(ib[j],ib[i],ih[i],ih[j]),(oh[i],oh[j],ih[j],ih[i])]
                 vi,vj=Vector(verts[of[i]]),Vector(verts[of[j]])
                 # Long side boundaries and only actual row ends, not internal caps.
                 edge=(abs((Vector((vi.x,vi.y-BORE))-mid).dot(u))>width/2-1e-7 and abs((Vector((vj.x,vj.y-BORE))-mid).dot(u))>width/2-1e-7)
                 start=cell==0 or (mid.y>0 and abs(z-pitch-GAS)<FSP)
                 stop=cell==count-1 or (mid.y>0 and abs(z+pitch-GAS)<FSP)
                 end=(start and abs(vi.z-(z-pitch/2))<1e-7 and abs(vj.z-(z-pitch/2))<1e-7) or (stop and abs(vi.z-(z+pitch/2))<1e-7 and abs(vj.z-(z+pitch/2))<1e-7)
-                if edge or end:faces.append((of[j],of[i],ib[i],ib[j]));smooth.append(False)
-        o=mesh(name,verts,faces,fde,bevel=0)
-        for face,shade in zip(o.data.polygons,smooth):face.use_smooth=shade
+                if edge or end:faces.append((of[j],of[i],ib[i],ib[j]))
+        mesh(name,verts,faces,fde,bevel=0)
     core=None
     for i,p0 in enumerate(outline):
         p1=outline[(i+1)%len(outline)]
@@ -327,11 +317,12 @@ def build_geometry(shop, materials):
             return [[(x*math.cos(angle)-y*math.sin(angle),
                       BORE+x*math.sin(angle)+y*math.cos(angle),z)
                      for x,y in outline] for z in (a,b)]
-        base=loft(name+' web',rings(picatinny.section(radius,radius-.0056,slot=True),*picatinny.bed(z0,z1)),mat,bevel=0,rounded=False)
-        for a,b in picatinny.lands(z0,z1,origin):
-            if name.startswith('RIS II') and side=='top' and abs((a+b)/2-GAS)<FSP:continue
-            loft(name+' tooth',rings(picatinny.section(radius,radius-.0056),a,b),mat,bevel=0,rounded=False)
-        if name.startswith('RIS II') and side=='top':cut(base,box('CUT',(0,.102,GAS),(.031,.055,2*FSP),None,None,0))
+        pocket=name.startswith('RIS II') and side=='top'
+        for part,outline,a,b in picatinny.rail_parts(name+' web',name+' tooth',z0,z1,origin,radius,radius-.0056):
+            tooth=part.endswith('tooth')
+            if pocket and tooth and abs((a+b)/2-GAS)<FSP:continue
+            o=loft(part,rings(outline,a,b),mat,bevel=0,rounded=False)
+            if pocket and not tooth:cut(o,box('CUT',(0,.102,GAS),(.031,.055,2*FSP),None,None,0))
     rail('Upper receiver rail',-.136,.055,'top',anodized)
     for side in ('top','bottom',-1,1):rail('RIS II '+str(side),HG_FRONT,HG_REAR,side)
     cut(core,box('CUT',(0,.102,GAS),(.031,.055,2*FSP),None,None,.001))
@@ -464,8 +455,7 @@ def build_geometry(shop, materials):
     for row in (0,k-1):
         for i in range(n):
             a=row*n+i;b=row*n+(i+1)%n;faces.append((a,b,b+k*n,a+k*n))
-    mag_shell=mesh('USGI formed aluminum body',verts,faces,magmat,mag,.0001,True)
-    mag_shell.modifiers['Selective edge radius'].segments=2
+    mesh('USGI formed aluminum body',verts,faces,magmat,mag,.0001)
     for side in (-1,1):
         profile('USGI feed lip',[(-.094,.052),(-.090,.056),(-.050,.056),(-.039,.052),(-.042,.048),(-.090,.048)],.0015,magmat,mag,.0004,x=side*.0108)
     profile('USGI floorplate',[(-.116,-.083),(-.116,-.085),(-.0565,-.101),(-.0565,-.099)],.0265,magmat,mag,.0006,rounded=True)
@@ -496,9 +486,7 @@ def build_geometry(shop, materials):
     scale=(SIGHT_Y-.0011-.0001-base)/(top-base)
     for v in stalk.data.vertices:v.co.z=base+(v.co.z-base)*scale
     # The fresh magazine is the same mesh.
-    for o in list(asset.objects):
-        if o.type=='MESH' and o.parent in (mag,round_live):
-            clone=o.copy();clone.data=o.data;asset.objects.link(clone);clone.parent=spare if o.parent==mag else round_spare;clone.name=o.name+' | spare'
+    spares(asset,{mag:spare,round_live:round_spare})
     # Right RIS II seat: TOR Mini sits outboard, ahead of the support hand and FSP.
     rail_mount=empty('MOUNT_rail',(.028321,BORE,guard_groove-16*picatinny.PITCH),guard_root)
     rail_mount.rotation_euler.y=-math.pi/2

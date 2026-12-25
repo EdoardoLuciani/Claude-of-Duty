@@ -23,29 +23,32 @@ class GunFinish(Finish):
         # Handling: broad patches where gloves and slings polish a surface.
         self.rub = self.step(self.big * .6 + self.mid * .4, .47, .64)
 
+    def spot(self, at, radius, strength, soft):
+        """How close a point is to a centre, with a ragged border."""
+        away = self.vector('DISTANCE', self.at, tuple(at), out='Value')
+        return self.step(away + (self.mid - .5) * radius * .9, radius, radius * soft) * strength
+
     def near(self, spots):
-        """How close a point is to any of (centre, radius, strength), with a ragged border."""
+        """How close a point is to any of (centre, radius, strength)."""
         mask = 0
-        for at, radius, strength in spots:
-            away = self.vector('DISTANCE', self.at, tuple(at), out='Value')
-            mask = self.step(away + (self.mid - .5) * radius * .9, radius, radius * .4) * strength + mask
+        for spot in spots:
+            mask = self.spot(*spot, .4) + mask
         return mask.sat() if spots else 0
 
     def soot(self, spots, color, rough):
         """Carbon thrown from ports and muzzles: (centre, radius, strength)."""
-        for at, radius, strength in spots:
-            away = self.vector('DISTANCE', self.at, tuple(at), out='Value')
-            mask = self.step(away + (self.mid - .5) * radius * .9, radius, radius * .15) * strength
+        for spot in spots:
+            mask = self.spot(*spot, .15)
             color, rough = self.mix(color, CARBON, mask), self.lerp(rough, .78, mask)
         return color, rough
 
 
 def coated(color, rough=.46, under=ALUMINUM, wear=.2, scuff=.3, grain=.35, polish=.12, bare=.34, thin=1.45,
-           dust=.2, soot=(), knocks=(), inks=(), edge=.85, name='coated'):
+           dust=.2, soot=(), knocks=(), inks=(), edge=.85):
     """Anodizing, cerakote or phosphate over metal: softly thinned along the edges and polished where
     it is handled. It breaks through to metal only in `knocks`, the (centre, radius, strength) spots
     that slings, magazines and doorways reach. Keep `edge` under a thin wall's thickness."""
-    s = GunFinish(name, edge)
+    s = GunFinish('coated', edge)
     body = s.mix(times(color, .90), times(color, 1.12), s.step(s.big, .32, .68))
     body = s.mix(body, times(color, 1.10), s.step(s.fine, .5, .72) * .5)
     hit = s.near(knocks)
@@ -68,24 +71,34 @@ def coated(color, rough=.46, under=ALUMINUM, wear=.2, scuff=.3, grain=.35, polis
     return s.finish(body, r, chip.max(metal) if inks else chip, height - chip * .22 - scratch * .1, dust, .09)
 
 
-def bright(f0=STEEL, rough=.3, along=1., tarnish=.35, dust=.12, soot=(), inks=(), name='bright'):
+def phosphate(rough, grain, soot, inks):
+    """Parkerized barrels and small steel."""
+    return coated(PHOSPHATE, rough, STEEL, grain=grain, bare=.28, thin=1.6, dust=.14, inks=inks, soot=soot)
+
+
+def sight(wear=.05):
+    """Matte steel round an aperture, close to the eye."""
+    return coated(PHOSPHATE, .62, STEEL, wear=wear, scuff=.1, grain=.5, polish=.04, dust=.1)
+
+
+def bright(f0=STEEL, rough=.3, dust=.12, soot=(), inks=()):
     """Bare working steel: machining lines, wiped oil film and carbon in the corners."""
-    s = GunFinish(name, .5, 1.2)
+    s = GunFinish('bright', .5, 1.2)
     lines = s.noise(s.vector('MULTIPLY', s.local, (.04, 2.1, 2.1)), 1, 3, .6)
-    dull = (s.cavity * .8 + s.step(s.mid * .6 + s.big * .4, .46, .66) * .5).sat() * tarnish
+    dull = (s.cavity * .8 + s.step(s.mid * .6 + s.big * .4, .46, .66) * .5).sat() * .35
     scratch = s.scratches(.8)
-    color = s.tint(f0, .74 + s.mid * .2 + (lines - .5) * .28 * along)
+    color = s.tint(f0, .74 + s.mid * .2 + (lines - .5) * .28)
     color = s.mix(s.mix(color, times(f0, .3), dull), times(f0, 1.05), s.edge * .5)
-    r = rough + (s.mid - .5) * .18 + (lines - .5) * .26 * along + dull * .3 - s.edge * .08 + scratch * .1
-    height = (lines - .5) * .4 * along - scratch * .14
+    r = rough + (s.mid - .5) * .18 + (lines - .5) * .26 + dull * .3 - s.edge * .08 + scratch * .1
+    height = (lines - .5) * .4 - scratch * .14
     color, r, metal, height = s.print(inks, color, r, 1 - dull * .35, height)
     color, r = s.soot(soot, color, r)
     return s.finish(color, r, metal, height, dust, .06)
 
 
-def cartridge(f0=BRASS, rough=.26, name='brass'):
+def cartridge(f0=BRASS, rough=.26):
     """Drawn case metal: bright, lightly fingerprinted, annealed blush in patches."""
-    s = GunFinish(name, .4, 1.)
+    s = GunFinish('cartridge', .4, 1.)
     f0 = tuple(c * c for c in f0)    # drawing marks and handling bounce the light twice
     print_ = s.step(s.mid * .5 + s.fine * .5, .5, .68)
     color = s.mix(s.tint(f0, .82 + s.fine * .22), times(f0, .5), print_ * .4)
@@ -93,11 +106,16 @@ def cartridge(f0=BRASS, rough=.26, name='brass'):
     return s.finish(color, rough + print_ * .2 + s.scratches(.6) * .12, 1., s.fine * .05, .08, .04)
 
 
-def moulded(color, rough=.62, grain=.6, pore=.95, wear=.3, scuff=.3, dust=.24, inks=(), soot=(), name='moulded'):
+def copper():
+    """Projectile jackets."""
+    return cartridge(COPPER, .3)
+
+
+def moulded(color, rough=.62, grain=.6, wear=.3, scuff=.3, dust=.24, inks=(), soot=()):
     """Glass-filled nylon: moulded grain, rubbed glossy where hands and slings run."""
-    s = GunFinish(name, .9, 1.8)
-    spark = s.noise(s.p, 1 / pore, 3, .7)
-    cell = s.cells(s.p, 1 / (pore * .9), 'SMOOTH_F1')
+    s = GunFinish('moulded', .9, 1.8)
+    spark = s.noise(s.p, 1 / .95, 3, .7)
+    cell = s.cells(s.p, 1 / (.95 * .9), 'SMOOTH_F1')
     body = s.mix(times(color, .84), times(color, 1.16), s.big)
     rub = (s.edge * s.step(s.run, .35, .6) * .9 + s.rub * .4).sat() * wear
     scratch = s.scratches(scuff)
@@ -110,30 +128,29 @@ def moulded(color, rough=.62, grain=.6, pore=.95, wear=.3, scuff=.3, dust=.24, i
     return s.finish(body, r, metal, height, dust, .11)
 
 
-def smoked(color, rough=.26, clear=1.9, inks=(), name='smoked'):
+def smoked(color, rough=.26, inks=()):
     """Translucent magazine polymer: glossy, lighter where the wall is thin and lit through its edges.
     Inks without depth draw what shows inside."""
-    s = GunFinish(name, 1.6, 1.2)
+    s = GunFinish('smoked', 1.6, 1.2)
     body = s.mix(times(color, .85), times(color, 1.2), s.big)
-    body = s.mix(body, times(color, clear), s.edge * .8)
+    body = s.mix(body, times(color, 1.9), s.edge * .8)
     body, r, metal, height = s.print(inks, body, rough + (s.mid - .5) * .1 + s.rub * .1 + s.scratches(.4) * .16, 0., s.fine * .05)
     return s.finish(s.mix(body, times(color, .4), s.cavity * .5), r, metal, height, .1, .06)
 
 
-def stippled(color, pitch=1.3, rough=.74, depth=.9, dust=.45, inks=(), name='stippled'):
+def stippled(color, pitch=1.3, rough=.74, depth=.9, dust=.45):
     """Grip panels: raised pips, flattened and shiny on their tops."""
-    s = GunFinish(name, .7, 1.4)
+    s = GunFinish('stippled', .7, 1.4)
     pip = 1 - s.step(s.cells(s.p, 1 / pitch), .30, .55)
     body = s.mix(times(color, .55), times(color, 1.2), pip)
     body = s.mix(body, times(color, 1.6), pip * s.rub * .5)
-    body, r, metal, height = s.print(inks, body, rough - pip * (.1 + s.rub * .14), 0., pip * depth)
-    return s.finish(body, r, metal, height, dust, .22)
+    return s.finish(body, rough - pip * (.1 + s.rub * .14), 0., pip * depth, dust, .22)
 
 
-def checkered(color, axes, pitch=1.6, rough=.66, name='checkered', dust=.45):
+def checkered(color, axes, pitch=1.6, rough=.66, dust=.45):
     """Checkered side panels; `axes` are the two groove normals in asset space, whose cross
     product is the way the panels face."""
-    s = GunFinish(name, .7, 1.4)
+    s = GunFinish('checkered', .7, 1.4)
     out = tuple(np.cross(*axes) / np.linalg.norm(np.cross(*axes)))
     panel = s.step(s.vector('DOT_PRODUCT', s.n, out, out='Value').abs(), .66, .8)
     ridge = 1
@@ -146,16 +163,15 @@ def checkered(color, axes, pitch=1.6, rough=.66, name='checkered', dust=.45):
     return s.finish(body, rough - top * .12 - s.rub * top * .12, 0., ridge * 1.3, dust, .3)
 
 
-def rubber(color=(.0120, .0123, .0127), rough=.84, dust=.35, inks=(), name='rubber'):
-    s = GunFinish(name, .9, 1.8)
+def rubber(color=(.0120, .0123, .0127), rough=.84, dust=.35):
+    s = GunFinish('rubber', .9, 1.8)
     spark = s.noise(s.p, 1 / .8, 4, .65)
     chalk = s.step(s.mid * .5 + s.big * .5, .5, .66) * .4 + s.edge * .4
     body = s.mix(s.mix(times(color, .8), times(color, 1.3), s.mid), times(color, 2.4), chalk * .4)
-    body, r, metal, height = s.print(inks, body, rough + (spark - .5) * .12, 0., spark * .5)
-    return s.finish(body, r, metal, height, dust, .12)
+    return s.finish(body, rough + (spark - .5) * .12, 0., spark * .5, dust, .12)
 
 
-def painted(color, rough=.7, name='painted'):
+def painted(color, rough=.7):
     """Flat sight paint, never worn enough to lose the aiming mark."""
-    s = GunFinish(name)
+    s = GunFinish('painted')
     return s.finish(s.tint(color, .9 + s.fine * .2), rough, 0., None, 0.)

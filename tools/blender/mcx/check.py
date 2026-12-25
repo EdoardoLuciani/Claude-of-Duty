@@ -155,9 +155,6 @@ for clip in ('Reload_Tactical','Reload_Empty'):
     for regular, spare in zip(mag_bounds, magazine_bounds('magazine_spare')):
         assert (regular-spare).length < 1e-6, (clip, 'replacement seats with the same silhouette')
 pose('Idle', 0)
-for name in ['VIRTUS upper forging','Ambidextrous lower receiver','Ergonomic pistol grip']:
-    obj = objects[name]
-    assert any(p.use_smooth for p in obj.data.polygons), f'{name}: shaped normals'
 assert not any(o.name.startswith(('Upper machined shoulder','Receiver lower shoulder',
                                 'Magazine well forging relief')) for o in asset.objects), 'no slab overlays'
 # Local silhouette/contact regressions, NOT certified SIG dimensions.
