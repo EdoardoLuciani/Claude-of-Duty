@@ -12,8 +12,8 @@ blender -b .cache/blender/weapons/m590/m590.blend --python-exit-code 1 \
 
 Scratch review: `build.py -- --output DIR`, then `bun build/models.ts m590 DIR`.
 
-Sources: `build.py` (geometry, maps), `actions.py`/`export_actions.py` (clips, 120 Hz STEP
-export), `skin.py` (mechanical skin), `finishes.py`. The insertion shell stays independent
+Sources: `build.py` (geometry, finishes), `actions.py`/`export_actions.py` (clips, 120 Hz STEP
+export), `skin.py` (mechanical skin). The insertion shell stays independent
 and unskinned. Manifest sockets, events and contact windows are the authority. Preserve one
 mixer, pump-owned ejection, shell visibility and 6+1 accounting. Firing-arm skins must not
 cross the stock, receiver or trigger guard.
@@ -21,7 +21,8 @@ cross the stock, receiver or trigger guard.
 The receiver carries an
 [AIMPRO-style rail](https://jerkingthetrigger.com/2013/10/29/aimpro-tactical-ghost-ring-rail/)
 with an integrated ghost ring and a scout extension. Irons are fixed (`removableIrons`
-unset), so optics must clear them.
+unset), so optics must clear them. The five-round side saddle is fixed
+dressing; `check.py` keeps the pump, both hands and optics clear of it.
 
 | Datum          | Ownership                                         |
 | -------------- | ------------------------------------------------- |
@@ -35,3 +36,6 @@ keeps the factory crown. The `suppressor` fit mounts the
 `muzzle.py` sweep hands, mechanisms, optics, laser and can through every clip. Rails follow
 the [shared Picatinny profile](../README.md#common-picatinny-interface) and the
 [laser contract](../tor_mini/README.md#weapon-mounting).
+
+References: [Mossberg 2016 catalog, SKU 50774](https://resources.mossberg.com/hubfs/eBook_PDF/Mossberg-2016-NewProducts.pdf),
+[close-ups](https://www.breachbangclear.com/mossberg-590a1-review/).

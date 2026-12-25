@@ -15,14 +15,19 @@ import bpy
 # Blender does not add the --python script's directory to Python's import path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mcx.animations import FPS, build_animations, restore_rest, select_clip
-from mcx.export import export_asset, prepare_surfaces
+from mcx.export import export_asset
 from mcx.geometry import build_geometry
-from mcx.finishes import FINISH_LOOKUP_SIZE
-from mcx.materials import TEXTURE_SIZE, build_materials
+from mcx.materials import build_materials
 from mcx.hands import RUNTIME_ORIGIN, author_hands, bake_export_actions
 from mcx.studio import build_studio
+from weapon_kit.bake import Workshop
 
 ROOT = Path(__file__).resolve().parents[3]
+
+
+TEXELS = {'Rear sight': 2.2, 'VIRTUS upper': 1.3, 'Ambidextrous lower': 1.25, 'Ambidextrous charging': 1.3,
+          'Charging latch': 1.3, 'Barrel under': .5, 'Gas system': .4, 'Rubber recoil': .7, 'Foregrip rail': .8,
+          'Ejected': .7}
 
 
 def build(output, render=False, quick=False):
@@ -38,9 +43,10 @@ def build(output, render=False, quick=False):
     scene.render.fps = FPS
     scene.world = bpy.data.worlds.new('World')
 
-    materials = build_materials(output)
-    asset, parts = build_geometry(materials)
-    prepare_surfaces(asset)
+    shop = Workshop('MCX', output / 'textures', apart=('magazine', 'magazine_spare', 'bolt', 'charging_handle', 'dust_cover',
+                    'spent_case', 'IRON_sights', 'IRON_sights_removed', 'MUZZLE_device'), density=TEXELS)
+    asset, parts = build_geometry(shop, build_materials(shop))
+    shop.run(asset)
     rest, clips = build_animations(parts)
     select_clip(parts, clips, 'Idle')
     controls = author_hands(ROOT,asset,parts,clips)
@@ -78,8 +84,7 @@ def build(output, render=False, quick=False):
         'clips': clips,
         'stats': stats,
         'textures': {
-            'resolution': TEXTURE_SIZE,
-            'finish_lookup_resolution': FINISH_LOOKUP_SIZE,
+            'resolution': shop.size[0],
             'packed_in_blend': True,
             'embedded_in_glb': True,
         },
@@ -89,8 +94,7 @@ def build(output, render=False, quick=False):
             'Named sockets, mechanisms and wrist/finger controls are Blender-authored; shared arm IK, audio and casing physics are runtime-owned.',
             'Shared review-only arm skins are excluded from the weapon GLB.',
             'Visibility is authored CONSTANT; mechanism and wrist/finger motion use native LINEAR Actions. No GLB rewriting.',
-            'Export-only corner pigment and scalar finish lookup; UV0 normal detail retained. Roughness grain reduced to its mean.',
-            'One opaque material; MCX adapter selects exact fine/polymer/rubber normal strengths from stable UV1 finish identity. No integrated glass or suppressor.',
+            'One opaque material: colour, normal and packed occlusion/roughness/metalness baked per texel. No integrated glass or suppressor.',
         ],
     }
     (output / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')

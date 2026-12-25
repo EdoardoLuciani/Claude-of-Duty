@@ -5,7 +5,6 @@ import { createAuthoredRig } from './authored-rig.ts';
 import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
 import handReference from './authored/m4a1-block-ii/hand-reference.json' with { type: 'json' };
 import manifest from './authored/m4a1-block-ii/manifest.json' with { type: 'json' };
-import { configureM4Finishes } from './m4-finishes.ts';
 import type { WeaponAnimation } from './runtime-types.ts';
 
 export const M4: AuthoredWeaponSpec<'rifle'> = {
@@ -17,7 +16,6 @@ export const M4: AuthoredWeaponSpec<'rifle'> = {
   ejectDir: [0.86, 0.44, 0.26],
   shell: { caseLen: 0.0447, rimR: 0.00478 },
   magSize: { len: 0.16 },
-  finishes: (_source, material): void => configureM4Finishes(material),
 };
 
 export function createM4Animation(model: AuthoredWeapon<'rifle'>): WeaponAnimation {

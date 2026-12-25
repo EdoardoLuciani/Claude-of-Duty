@@ -21,7 +21,7 @@ review=bpy.data.collections['M590 | authored hands (shared appearance)']
 assert len([o for o in review.objects if o.type=='ARMATURE'])==2
 assert len([o for o in review.objects if o.type=='MESH'])==4
 assert not any(o.type in ('LIGHT','CAMERA','ARMATURE') for o in asset.objects)
-assert all(im.packed_file for im in bpy.data.images if im.name.startswith('m590-'))
+assert all(im.packed_file for im in bpy.data.images if im.name.startswith('M590_'))
 def pose(name,t=0):
     for o in scene.objects:
         if o.animation_data:
@@ -147,9 +147,6 @@ print('M590_REFERENCE_DETAILS_OK: connected bilateral front skirts; integrated r
 safety_objects=pick('Tang safety');ridges=pick('Safety traction ridge')
 assert len(safety_objects)==1 and len(ridges)==5,'factory safety components required'
 safety=tree(safety_objects);support=tree(pick('590A1 receiver forging')+pick('Rear tang'))
-phosphate = bpy.data.materials['01 | parkerized steel']
-assert all(o.active_material == phosphate for o in safety_objects+ridges), 'factory phosphate finish on steel safety'
-assert phosphate.node_tree.nodes.get('Principled BSDF').inputs['Metallic'].default_value == 0, 'intact phosphate is a dielectric finish'
 safety_gaps=[]
 for x in (-.003,0,.003):
     for z in (.016,.020,.024,.028,.030):
@@ -253,7 +250,7 @@ for name,clip in manifest['clips'].items():
 pose('Idle')
 print('M590_RIGHT_SKIN_CLEARANCE_OK:',right_poses,'120Hz poses across all seven clips; both right skins; zero crossings, no exceptions')
 # Rigid mechanism sweep in rig-space against the fixed receiver and barrel.
-fixed=tree(pick('590A1 receiver forging')+pick('Heavy barrel')+pick('Barrel crown'))
+fixed=tree(pick('590A1 receiver forging')+pick('Heavy barrel')+pick('Barrel crown')+pick('Saddle'))
 minimum=math.inf;poses=0;seen=set();skin_poses=0
 left_glove=[o for o in review.objects if o.type=='MESH' and o.name.startswith('M590_left_')]
 for name in ('Pump','Reload_Empty'):
@@ -277,8 +274,8 @@ for name in ('Pump','Reload_Empty'):
         rear_z=max(rear_edges)
         minimum=min(minimum,-.194-rear_z);assert -.194-rear_z>=.0055
 # Source wrists and shell paths are rigidly locked during declared contact beats.
-max_drift=0
-loading_fixed=tree(pick('590A1 receiver forging')+pick('Elevator shelf')+pick('Magazine tube'))
+max_drift=0;loading_side=tree(pick('590A1 receiver forging')+pick('Saddle'))
+loading_fixed=tree(pick('590A1 receiver forging')+pick('Elevator shelf')+pick('Magazine tube')+pick('Saddle'))
 shell_meshes=[o for o in meshes if o.parent and o.parent.name=='shell_insert']
 for name in ('Reload_Tactical','Reload_Empty'):
     a,b=ref['contactWindows'][name]['shell'];d=manifest['clips'][name]['duration']
@@ -306,7 +303,7 @@ for name in ('Reload_Tactical','Reload_Empty'):
     glove=[o for o in review.objects if o.type=='MESH' and o.name.startswith('M590_left_')]
     for frame in range(math.ceil(a*120),math.floor(b*120)+1):
         pose(name,frame/120)
-        overlaps=tree(glove).overlap(receiver);skin_poses+=1
+        overlaps=tree(glove).overlap(loading_side);skin_poses+=1
         assert not overlaps,(name,frame,'actual left glove/sleeve intersects receiver',[o.name for o in glove if tree([o]).overlap(receiver)])
 pose('Idle')
 # Mount checks append actual shared source optics only after the original

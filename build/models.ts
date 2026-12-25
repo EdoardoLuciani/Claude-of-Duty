@@ -8,8 +8,10 @@ import { basename, dirname, extname, join, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dirname, '..');
 export const GLTFPACK_VERSION = 'gltfpack 1.3';
-// Up to four asset workers cook concurrently; leave each a share of the CPUs.
-const ENCODING_THREADS = Math.max(1, Math.floor(availableParallelism() / 4));
+const CORES = availableParallelism();
+/** Asset steps that run at once, and each one's share of the CPUs. */
+export const JOBS = Math.max(1, Math.min(4, Math.floor(CORES / 4)));
+export const THREADS = String(Math.max(1, Math.floor(CORES / JOBS)));
 // Preserve named mechanics and authored timing. Float positions/UVs avoid
 // dequantization wrapper nodes and texture-transform clones in the runtime.
 export const GLTFPACK_FLAGS = [
@@ -56,6 +58,9 @@ const attachment = (
 const BAKED = ['-tc', 'color,attrib', '-tq', 'color,attrib', '10', '-tq', 'normal', '1'];
 // These props' relief survives half the resolution of their print and wear.
 const BAKED_PROP = [...BAKED, '-ts', 'normal', '0.5'];
+// Guns fill the screen when aimed. ETC1S blocks show in their occlusion too, and a precise
+// half-size map is both smoother and smaller.
+const BAKED_GUN = '-tc color -tq color 10 -tq normal 1 -tq attrib 1 -ts attrib 0.5'.split(' ');
 const soldier = (
   name: string
 ): { directory: string; source: string; output: string; flags: string[] } => ({
@@ -136,42 +141,43 @@ export const MODEL_COOKS = {
     authored: 'src/weapons/authored/m590',
     source: 'm590.glb',
     output: 'public/models/weapons/m590.runtime.glb',
-    flags: ['-si', '0.50', '-se', '0.0002', '-sp', '-vc', '16'],
+    flags: BAKED_GUN,
   },
   m4: {
     directory: '.cache/blender/weapons/m4a1-block-ii',
     authored: 'src/weapons/authored/m4a1-block-ii',
     source: 'm4a1-block-ii.glb',
     output: 'public/models/weapons/m4a1-block-ii.runtime.glb',
-    flags: ['-noq', '-vc', '16', '-kv'],
+    // The front sight's paint stands 10 µm off its post, which 14 bits round away.
+    flags: [...BAKED_GUN, '-vp', '16'],
   },
   mcx: {
     directory: '.cache/blender/weapons/mcx-virtus',
     authored: 'src/weapons/authored/mcx-virtus',
     source: 'mcx-virtus.glb',
     output: 'public/models/weapons/mcx-virtus.runtime.glb',
-    flags: ['-si', '0.65', '-se', '0.0002', '-sp', '-vc', '16'],
+    flags: BAKED_GUN,
   },
   evolys: {
     directory: '.cache/blender/weapons/fn-evolys-762',
     authored: 'src/weapons/authored/fn-evolys-762',
     source: 'fn-evolys-762.glb',
     output: 'public/models/weapons/fn-evolys-762.runtime.glb',
-    flags: [],
+    flags: BAKED_GUN,
   },
   ax338: {
     directory: '.cache/blender/weapons/ax338',
     authored: 'src/weapons/authored/ax338',
     source: 'ax338.glb',
     output: 'public/models/weapons/ax338.runtime.glb',
-    flags: ['-vc', '16', '-vp', '16'],
+    flags: BAKED_GUN,
   },
   mpx: {
     directory: '.cache/blender/weapons/sig-mpx',
     authored: 'src/weapons/authored/sig-mpx',
     source: 'mpx.glb',
     output: 'public/models/weapons/mpx.runtime.glb',
-    flags: ['-km', '-vc', '16', '-si', '0.7', '-se', '0.0002', '-sp'],
+    flags: BAKED_GUN,
   },
   // Preserve the small aperture, screw slots and pressure-pad silhouettes.
   tor_mini: attachment('steiner-tor-mini', 'tor-mini.glb', 'laser'),
@@ -222,16 +228,7 @@ function cookModel(id: ModelId, input: string, output: string): void {
     // Scheduling is machine-local, not part of the output-affecting cache flags.
     execFileSync(
       encoder,
-      [
-        '-i',
-        input,
-        '-o',
-        cooked,
-        ...GLTFPACK_FLAGS,
-        '-tj',
-        String(ENCODING_THREADS),
-        ...MODEL_COOKS[id].flags,
-      ],
+      ['-i', input, '-o', cooked, ...GLTFPACK_FLAGS, '-tj', THREADS, ...MODEL_COOKS[id].flags],
       { stdio: 'inherit' }
     );
     mkdirSync(dirname(output), { recursive: true });

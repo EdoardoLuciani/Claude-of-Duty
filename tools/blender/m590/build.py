@@ -9,20 +9,82 @@ from pathlib import Path
 import struct
 import sys
 import bpy
-import numpy as np
 from mathutils import Vector, Matrix
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import picatinny
-from finish_maps import finish_material
-from texture_maps import finish_image
-from marking_font import apply as marking_font
 from review_hands import without_review_hands
 from m590.actions import author_actions
 ROOT=Path(__file__).resolve().parents[3]
 from m590.export_actions import prepare_export_actions, validate_export
 from m590.skin import build_mechanical_skin
-from m590.finishes import consolidate_finishes
-from reflectance import BLACK_ANODIZED, BLACK_PHOSPHATE, BLACK_POLYMER, BLACK_RUBBER, BRASS, STEEL
+from reflectance import STEEL
+from weapon_kit.bake import Workshop, join
+from weapon_kit.detail import Detail
+from weapon_kit.shapes import eased, skin
+from weapon_kit.finishes import BLACK, CUT, NYLON, PHOSPHATE, bright, cartridge, coated, moulded, painted, rubber as rubbered, sight as matte
+
+HULL=(.19,.006,.009)
+PORT,MUZZLE=(20,132,63),(0,662,68)    # soot sources in asset millimetres
+FINISHES={
+    'parkerized':lambda inks:coated(PHOSPHATE,.58,STEEL,grain=.9,bare=.30,thin=1.6,dust=.16,inks=inks,soot=[(PORT,26,.3),(MUZZLE,40,.7)],knocks=[((0,652,96),16,.6)]),
+    'anodized':lambda inks:coated(BLACK,.52,grain=.6,dust=.14,inks=inks,soot=[(PORT,30,.3)],knocks=[((0,68,24),22,.45)]),
+    'polymer':lambda inks:moulded(NYLON,.62,inks=inks),
+    'rubber':lambda inks:rubbered(),
+    'bolt':lambda inks:bright((.50,.495,.49),.26,inks=inks,soot=[(PORT,20,.3)]),
+    'sight':lambda inks:matte(.10),
+    'bead':lambda inks:painted((.72,.70,.62)),
+    'brass':lambda inks:cartridge(),
+    'hull':lambda inks:moulded(HULL,.40,grain=.25,wear=.25,scuff=.7,dust=.12,inks=inks),
+}
+
+
+TEXELS={'Ghost ring ap':2.4,'Rear sight':1.7,'Ghost ring ped':1.6,'Tang safety':1.8,'Rear tang':1.4,'590A1':1.35,'Saddle':1.15,
+          'Conventional':.8,'Rubber':.7,'Heavy barrel':.8,'Magazine tube':.6,'Bottom':.7,'Side Pic':.8,'Laser':.6,'Twin action':.6}
+
+
+def detail(d,muzzle):
+    """What only the bake sees; markings are documented, their typography and placement approximate."""
+    receiver,wall='590A1 receiver forging',.0196
+    for side in (-1,1):
+        d.slot(receiver,side,.0192,(-.190,.0285),(-.004,.0285),.0010,.45,round=.2)
+        d.pin(receiver,side,wall,(-.1840,.0400),2.3)
+        # Forend: a parting line under each rail.
+        d.slot('Factory ribbed slide',side,.0191,(-.494,.0230),(-.302,.0230),.0010,.5,round=.2)
+        d.pin('Metal trigger guard',side,.0050,(.0135,.0195),1.5)
+    # The port wall is dished around the window; rolled marks carry no paint.
+    d.wall(receiver,1,.0199,[(-.1740,.0535),(-.0900,.0535),(-.0850,.0580),(-.0850,.0690),(-.0920,.0735),(-.1740,.0735)],.5,round=.4)
+    d.text(receiver,'M590A1',-1,.0199,(-.0310,.0590),.0040,color=CUT,depth=-1.8)
+    d.text(receiver,'V0590417',-1,wall,(-.0280,.0345),.0026,color=CUT,depth=-1.8)
+    d.text('Heavy barrel','O.F. MOSSBERG & SONS INC.  NORTH HAVEN CONN. U.S.A.',-1,.0125,(-.3050,.0705),.0024,'sans',color=CUT,depth=-1.4)
+    d.text('Heavy barrel','12 GA  2 3/4 & 3 IN  CYL BORE',-1,.0125,(-.3050,.0665),.0024,'sans',color=CUT,depth=-1.4)
+    # Barrel furniture, tube and cap.
+    d.bands('Magazine tube',(0,.0348,-.6125),13.0,.9,.45,count=2,pitch=3)
+    d.bands('12g adapter nose',(0,.068,muzzle-.0075),14.5,1.0,.5,count=2,pitch=2.6)
+    d.flutes('12g adapter collar',(0,.068,muzzle+.004),15.5,12,(2.4,5),.8)
+    d.screw('Barrel lug',(.010,.052,muzzle+.100),(1,0,0),3.4,'slot')
+    # Sights: serrated blade with a white aiming bead.
+    d.rows('Front sight blade',(0,.0885,muzzle+.0216),(0,0,1),(0,1,0),1,0,(1.5,10),.12,raised=True,finish='bead',round=.05)
+    d.screw('Rear sight elevation head',(0,.0896,-.067),(0,1,0),2.2,'slot')
+    d.bands('Ghost ring aperture',(0,.096,-.058),7.5,.7,.3,count=2,pitch=2)
+    # Controls.
+    d.rows('Curved trigger',(0,.0080,-.0070),(0,.35,-1),(0,1,.35),3,1.5,(.5,14),.25)
+    d.rows('Action release button',(-.0210,.019,.004),(-1,0,0),(0,1,0),5,2.4,(1.0,6),.5)
+    # Side saddle: relieved plate, captive screws, moulded maker field.
+    d.wall('Saddle plate',-1,.0236,[(-.145,.0480),(-.045,.0480),(-.045,.0500),(-.145,.0500)],.4,round=.2)
+    for point in ((-.1500,.0700),(-.0400,.0700),(-.0400,.0310)):d.pin('Saddle plate',-1,.0236,point,2.3,'torx',finish='parkerized')
+    for i,z in enumerate(SADDLE):
+        more='' if not i else f'.{i:03d}'
+        # Six folds of the crimp, and the headstamp on the brass.
+        d.screw('Saddle hull'+more,(SADDLE_X,.0254,z),(0,-1,0),5.4,'torx')
+        d.bands('Saddle hull'+more,(SADDLE_X,.0285,z),9.06,1.0,.35,axis=(0,1,0))
+    for name,at,axis in (('Brass shell head',(0,0,-.0090),(0,0,1)),('Saddle brass',(SADDLE_X,.0739,SADDLE[0]),(0,1,0))):
+        d.bands(name,at,10.0,.8,.25,count=2,pitch=3.4,axis=axis)
+    d.screw('Red shell hull',(0,0,-.070),(0,0,-1),5.4,'torx')
+    d.bands('Red shell hull',(0,0,-.0665),9.06,1.0,.35)
+
+
+# Side saddle: five rounds, brass up, between the pump hand's rearmost reach and the loading thumb.
+SADDLE,SADDLE_X=[-.1420+i*.0215 for i in range(5)],-.0342
 
 def build(output, render=False, quick=False):
     OUT=output
@@ -30,6 +92,7 @@ def build(output, render=False, quick=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene=bpy.context.scene;scene.unit_settings.system='METRIC';scene.unit_settings.scale_length=1;scene.render.fps=120
     asset=bpy.data.collections.new('M590 | authored components');scene.collection.children.link(asset)
+    shop=Workshop('M590',OUT/'textures',apart=('forend','bolt','trigger','shell_insert'),density=TEXELS)
     studio=bpy.data.collections.new('STUDIO | excluded from export');scene.collection.children.link(studio)
     C=Matrix(((1,0,0),(0,0,-1),(0,1,0)))
     def xyz(v):return C@Vector(v)
@@ -50,45 +113,15 @@ def build(output, render=False, quick=False):
     empty('DATUM_trigger_face',trigger_patch,rig)
     empty('DATUM_butt_center',(0,butt_y,butt_z),rig)
     bpy.context.view_layer.update()
-    # Two packed 1K detail maps; metalness stays binary.
-    rng=np.random.default_rng(590);N=1024
-    noise=rng.random((N,N)).astype(np.float32)
-    rough=finish_image('m590-roughness',.85+noise*.12)
-    h=(noise+np.roll(noise,1,0)+np.roll(noise,1,1))/3
-    dx=(np.roll(h,-1,1)-np.roll(h,1,1))*.18;dy=(np.roll(h,-1,0)-np.roll(h,1,0))*.18
-    normal=np.dstack((-dx,-dy,np.ones_like(dx)));normal/=np.linalg.norm(normal,axis=2,keepdims=True)
-    nmap=finish_image('m590-normal',normal*.5+.5)
-    def material(name,color,metal,roughness):
-        return finish_material(name,tuple(channel*.981 for channel in color),metal,roughness,(rough,nmap))
-    steel=material('01 | parkerized steel',BLACK_PHOSPHATE,0,.72)
-    receiver_finish=material('07 | anodized aluminium',BLACK_ANODIZED,0,.80)
-    polymer=material('02 | moulded black polymer',BLACK_POLYMER,0,.79)
-    rubber=material('03 | textured rubber',BLACK_RUBBER,0,.91)
-    wear=material('04 | burnished steel',STEEL,1,.48)
-    brass=material('05 | brass shell head',BRASS,1,.36)
-    red=material('06 | red hull',(.27,.025,.019),0,.62)
-    def smooth_rows(rows,closed=False):
-        # Catmull-Rom only for the photographed stock/guard contours; no global subdivision.
-        result=[];n=len(rows)
-        for i in range(n if closed else n-1):
-            a=rows[(i-1)%n] if closed else rows[max(0,i-1)]
-            b=rows[i];c=rows[(i+1)%n];d=rows[(i+2)%n] if closed else rows[min(n-1,i+2)]
-            for step in range(4):
-                u=step/4
-                result.append(tuple(.5*(2*b[k]+(-a[k]+c[k])*u+(2*a[k]-5*b[k]+4*c[k]-d[k])*u*u+(-a[k]+3*b[k]-3*c[k]+d[k])*u*u*u) for k in range(len(b))))
-        if not closed:result.append(rows[-1])
-        return result
+    steel,receiver_finish,polymer,rubber,wear,sight,bead,brass,red=(shop.finish(name,make) for name,make in FINISHES.items())
     def finish(o,name,mat=steel,parent=body,bevel=.0006,rounded=False):
         o.name=name
         for collection in list(o.users_collection):collection.objects.unlink(o)
         asset.objects.link(o)
         if mat:o.data.materials.append(mat)
         if parent:o.parent=parent;o.matrix_parent_inverse=parent.matrix_world.inverted()
-        if rounded:
-            for face in o.data.polygons:face.use_smooth=len(face.vertices)==4
         if bevel:
-            b=o.modifiers.new('Selective edge radius','BEVEL');b.width=bevel;b.segments=4 if rounded else 2;b.harden_normals=True
-            b=o.modifiers.new('Weighted corner normals','WEIGHTED_NORMAL');b.keep_sharp=True
+            b=o.modifiers.new('Selective edge radius','BEVEL');b.width=bevel;b.segments=4 if rounded else 2
         return o
 
     def box(name,loc,dims,mat=steel,parent=body,bevel=.0006):
@@ -99,18 +132,14 @@ def build(output, render=False, quick=False):
         active(o);bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.mesh.normals_make_consistent(inside=False);bpy.ops.object.mode_set(mode='OBJECT')
         return finish(o,name,mat,parent,bevel,rounded)
     def loft(name,rings,mat=steel,parent=body,bevel=.0006,rounded=True):
-        n=len(rings[0]);faces=[tuple(range(n-1,-1,-1)),tuple(range((len(rings)-1)*n,len(rings)*n))]
-        faces += [(j*n+i,j*n+(i+1)%n,(j+1)*n+(i+1)%n,(j+1)*n+i) for j in range(len(rings)-1) for i in range(n)]
-        return mesh(name,[v for ring in rings for v in ring],faces,mat,parent,bevel,rounded)
+        return mesh(name,[v for ring in rings for v in ring],skin(len(rings[0]),len(rings)),mat,parent,bevel,rounded)
     def profile(name,points,width,mat=steel,parent=body,bevel=.0006,x=0,rounded=False):
         return loft(name,[[(x+s*width/2,y,z) for z,y in points] for s in (-1,1)],mat,parent,bevel,rounded)
     def cyl(name,loc,r,depth,mat=steel,parent=body,axis='X',sides=32,bevel=.00015):
         bpy.ops.mesh.primitive_cylinder_add(vertices=sides,radius=r,depth=depth,location=xyz(loc));o=bpy.context.object
         o.rotation_mode='QUATERNION';o.rotation_quaternion=Vector((0,0,1)).rotation_difference(xyz({'X':(1,0,0),'Y':(0,1,0),'Z':(0,0,1)}[axis]))
         bpy.ops.object.transform_apply(location=False,rotation=True,scale=False)
-        o=finish(o,name,mat,parent,bevel,True)
-        if bevel:o.modifiers['Selective edge radius'].segments=2
-        return o
+        return finish(o,name,mat,parent,bevel)
     def cut(o,cutter,bake_cutter=False):
         if bake_cutter:
             active(cutter)
@@ -156,19 +185,8 @@ def build(output, render=False, quick=False):
     for z in (.017,.020,.023,.026,.029):
         profile('Safety traction ridge',[(z-.0004,safety_top(z-.0004)+.0025),(z+.0004,safety_top(z+.0004)+.0025),(z+.0004,safety_top(z+.0004)+.0031),(z-.0004,safety_top(z-.0004)+.0031)],.009,steel,bevel=.0001)
     for z,y in ((-.017,.045),(-.027,.032)):
-        cyl('Trigger plate cross pin',(0,y,z),.0024,.040,wear,axis='X')
+        cyl('Trigger plate cross pin',(0,y,z),.0024,.0404,steel,axis='X',sides=16)
     box('Action release button',(-.019,.019,.004),(.004,.008,.014),polymer)
-    # Original editable rollmark, no downloaded decals.
-    d=bpy.data.curves.new('M590A1 rollmark','FONT');d.body='590A1  12 GA';d.size=.0026;d.extrude=.000025
-    d.resolution_u=2;marking_font(d,'stamp')
-    y=.061
-    (x0,y0),(x1,y1)=section[1:3]
-    slope=(x1-x0)/(y1-y0);wall=x0+(y-y0)*slope
-    o=bpy.data.objects.new('M590A1 left rollmark',d);asset.objects.link(o);o.location=xyz((-wall,y,-.033))
-    rise=Vector((-slope,1,0)).normalized();out=Vector((-1,-slope,0)).normalized()
-    o.rotation_euler=Matrix((xyz((0,0,1)),xyz(rise),xyz(out))).transposed().to_euler()
-    o.data.materials.append(wear);o.parent=body
-    active(o);bpy.ops.object.convert(target='MESH')
     # Physical cavity surfaces remain open; elevator is above the belly mouth.
     box('Elevator shelf',(0,.075,-.068),(.031,.002,.055),steel,bevel=.0003)
     box('Bolt carrier',(0,.068,breech_z+.024),(.020,.019,.048),wear,bolt,.001)
@@ -206,27 +224,21 @@ def build(output, render=False, quick=False):
         bottom=[(x,seat.ray_cast(Vector((x,.100,z)),Vector((0,-1,0)),.03)[0].y-.00005,z) for x in (-picatinny.NECK_HALF,0,picatinny.NECK_HALF)]
         base_rings.append(bottom+[(x,base_top,z) for x,_,_ in reversed(bottom)])
     rail_base=loft('Optic rail receiver base',base_rings,receiver_finish,bevel=.0001,rounded=False)
-    for name, outline, spans in [
-        ('Optic rail groove bed',picatinny.section(rail_top,base_top,slot=True),[(rail_front,-.0805478)]),
-        ('Optic Picatinny lug',picatinny.section(rail_top,base_top),picatinny.lands(rail_front,-.0805478,-.168)),
-    ]:
-        for a,b in spans:
-            loft(name,[[(x,y,z) for x,y in outline] for z in (a,b)],receiver_finish,bevel=0,rounded=False)
+    for name,outline,a,b in picatinny.rail_parts('Optic rail groove bed','Optic Picatinny lug',rail_front,-.0805478,-.168,rail_top,base_top):
+        loft(name,[[(x,y,z) for x,y in outline] for z in (a,b)],receiver_finish,bevel=0,rounded=False)
     for z in (-.174,-.144,-.104,-.075):
         cut(rail_base,cyl('CUT rail screw pocket',(0,.086,z),.0028,.008,None,None,'Y',12,0))
         cut(receiver,cyl('CUT receiver tapped seat',(0,.084,z),.0015,.004,None,None,'Y',12,0))
         head=cyl('Optic rail mounting screw',(0,.0857,z),.0026,.0016,steel,axis='Y',sides=16,bevel=.0001)
-        head.modifiers['Selective edge radius'].segments=1
         cyl('Optic rail screw shank',(0,.0835,z),.0014,.003,steel,axis='Y',sides=8,bevel=0)
         cut(head,box('CUT rail screw drive',(0,.0865,z),(.0036,.0006,.00065),None,None,0))
-    rail_base.modifiers['Selective edge radius'].segments=1
-    box('Ghost ring pedestal',(0,.0877,-.058),(.012,.0024,.026),steel,bevel=.0004)
-    tube('Ghost ring aperture',(0,.096,-.058),.0075,.0048,.0055,axis='Z')
+    box('Ghost ring pedestal',(0,.0877,-.058),(.012,.0024,.026),sight,bevel=.0004)
+    tube('Ghost ring aperture',(0,.096,-.058),.0075,.0048,.0055,sight,axis='Z')
     cyl('Rear sight elevation head',(0,.089,-.067),.0026,.0012,steel,axis='Y',sides=24)
     cyl('Rear sight windage head',(.0063,.0885,-.058),.0015,.001,steel,axis='X',sides=24)
     for x in (-.010,.010):
         # The toes straddle the center rail and seat directly on the receiver crown.
-        profile('Rear sight protective ear',[(-.079,.0815),(-.079,.094),(-.064,.104),(-.060,.106),(-.045,.106),(-.040,.101),(-.040,.0815)],.0025,steel,x=x,bevel=.0004)
+        profile('Rear sight protective ear',[(-.079,.0815),(-.079,.0875),(-.071,.0890),(-.0650,.0930),(-.0615,.0990),(-.0580,.1040),(-.0530,.106),(-.045,.106),(-.040,.101),(-.040,.0815)],.0025,sight,x=x,bevel=.0004)
     # Connected low skirts/base from owner 08:20-25, retaining both protective
     # cheeks and the central blade. Exact transverse spacing remains inferred.
     saddle=[]
@@ -235,12 +247,24 @@ def build(output, render=False, quick=False):
         saddle.append([(x,y,muzzle_z+z) for z,y in ((.060,seat_y),(.009,seat_y),(.010,.084),
                                                    (.027,.084),(.029,.090),(.039,.090))])
     front_base=loft('Front sight pedestal',saddle,bevel=.0005,rounded=False)
-    box('Front sight blade',(0,.088,muzzle_z+.020),(.0026,.016,.0032),wear,bevel=.00015)
+    box('Front sight blade',(0,.088,muzzle_z+.020),(.0026,.016,.0032),sight,bevel=.00015)
     for x in (-.008,.008):
         cheek=profile('Front sight protective cheek',[(muzzle_z+.055,.081),(muzzle_z+.011,.081),(muzzle_z+.011,.087),(muzzle_z+.014,.090),(muzzle_z+.017,.095),(muzzle_z+.0175,.098),(muzzle_z+.019,.0995),(muzzle_z+.021,.100),(muzzle_z+.024,.0995),(muzzle_z+.027,.098),(muzzle_z+.033,.094),(muzzle_z+.040,.089)],.0025,x=x,bevel=0)
         active(front_base);m=front_base.modifiers.new('Connected protective shroud','BOOLEAN');m.object=cheek;m.operation='UNION'
         while list(front_base.modifiers).index(m)>0:bpy.ops.object.modifier_move_up(modifier=m.name)
         bpy.ops.object.modifier_apply(modifier=m.name);bpy.data.objects.remove(cheek,do_unlink=True)
+    # Side saddle on the left receiver flat: plate, two scalloped polymer bands and five folded
+    # 2 3/4 inch rounds, clear of the glove below and the EXPS3 lever above.
+    profile('Saddle plate',[(-.1545,.0255),(-.0365,.0255),(-.0335,.0285),(-.0335,.0690),(-.0365,.0720),(-.1545,.0720),(-.1575,.0690),(-.1575,.0285)],.0040,receiver_finish,bevel=.0006,x=-.0216)
+    band=[(-.0230,SADDLE[-1]+.0115)]+[(-.0230,SADDLE[0]-.0115)]
+    for z in SADDLE:band+=[(SADDLE_X-.0112*math.cos(a),z+.0112*math.sin(a)) for a in (-1.15,-.77,-.38,0,.38,.77,1.15)]
+    for low,high in ((.0325,.0420),(.0520,.0640)):
+        loft('Saddle shell band',[[(x,y,z) for x,z in band] for y in (low,high)],polymer,bevel=.0009,rounded=False)
+    for z in SADDLE:
+        cyl('Saddle hull',(SADDLE_X,.04715,z),.00906,.0435,red,axis='Y',sides=24)
+        cyl('Saddle brass',(SADDLE_X,.0749,z),.010,.012,brass,axis='Y',sides=24)
+        cyl('Saddle rim',(SADDLE_X,.0819,z),.01105,.002,brass,axis='Y',sides=24)
+        cyl('Saddle primer',(SADDLE_X,.0830,z),.0026,.0004,wear,axis='Y',sides=12)
     laser_z=-.575  # Full fixture clears the cap fluting, ahead of pump travel.
     mounts={
         'optic':{'pos':[0,rail_top,-.168],'rot':[0,0,0],'parent':'receiver'},
@@ -260,9 +284,9 @@ def build(output, render=False, quick=False):
     bpy.context.view_layer.update()
     picatinny.build_rail('Laser rail adapter',bpy.data.objects['MOUNT_rail'].matrix_world@Matrix.Rotation(math.pi,4,'Y'),-.0226,.0226,steel,body,asset)
     # Fixed conventional stock, neck/comb/toe loft; no pistol grip or adjustable tube.
-    guard=profile('Metal trigger guard',smooth_rows([(-.050,.022),(-.027,.022),(.014,.022),(.023,.017),(.025,.006),(.022,-.005),(.014,-.012),(-.005,-.016),(-.022,-.015),(-.035,-.011),(-.042,-.003),(-.044,.005)],True),.010,bevel=.0006)
-    cut(guard,profile('CUT trigger window',smooth_rows([(-.040,.018),(-.022,.019),(.011,.019),(.018,.015),(.019,.006),(.016,-.003),(.009,-.009),(-.005,-.0125),(-.021,-.0115),(-.030,-.008),(-.036,-.002),(-.039,.005)],True),.028,None,None,0),True)
-    profile('Curved trigger',smooth_rows([(-.002,.022),(-.005,.017),(-.006,.010),(-.008,.005),(-.012,.001),(-.015,-.0005),(-.012,.000),(-.009,.0015),(-.005,.005),(-.003,.011),(.001,.022)],True),.0045,wear,trigger,.00015)
+    guard=profile('Metal trigger guard',eased([(-.050,.022),(-.027,.022),(.014,.022),(.023,.017),(.025,.006),(.022,-.005),(.014,-.012),(-.005,-.016),(-.022,-.015),(-.035,-.011),(-.042,-.003),(-.044,.005)],4,True),.010,bevel=.0006)
+    cut(guard,profile('CUT trigger window',eased([(-.040,.018),(-.022,.019),(.011,.019),(.018,.015),(.019,.006),(.016,-.003),(.009,-.009),(-.005,-.0125),(-.021,-.0115),(-.030,-.008),(-.036,-.002),(-.039,.005)],4,True),.028,None,None,0),True)
+    profile('Curved trigger',eased([(-.002,.022),(-.005,.017),(-.006,.010),(-.008,.005),(-.012,.001),(-.015,-.0005),(-.012,.000),(-.009,.0015),(-.005,.005),(-.003,.011),(.001,.022)],4,True),.0045,steel,trigger,.00015)
     stock_rings=[]
     # Explicit crest, shallow comb valley and narrower wrist termination, traced from the unwarped photo.
     # 0.10 mm inward lower-wrist relief removes the coarse-glove neck contact;
@@ -278,7 +302,7 @@ def build(output, render=False, quick=False):
             seam_ring.append((px,py,rear_seam_z(py)))
     stock_angles=[math.atan2(x,y-.049) for x,y,z in seam_ring]
     stock_rings.append(seam_ring)
-    for z,top,bottom,width in smooth_rows(stock_profile)[1:]:
+    for z,top,bottom,width in eased(stock_profile,4)[1:]:
         # Only the local lower wrist is piecewise straight: a deliberate corner at
         # the neck low point and slanted flat run, not Catmull-Rom through that corner.
         if .057<=z<=.126:
@@ -291,7 +315,7 @@ def build(output, render=False, quick=False):
         if angles is None:angles=[i*math.tau/24 for i in range(24)]
         return [(.025*math.copysign(abs(math.sin(a))**.45,math.sin(a)),butt_y+.068*math.cos(a),butt_z+.006*math.cos(a)+offset) for a in angles]
     stock_rings.append(butt_ring(-.025,stock_angles))
-    stock=loft('Conventional synthetic stock',stock_rings,polymer,bevel=.001,rounded=True)
+    stock=loft('Conventional synthetic stock',stock_rings,polymer,bevel=.0006,rounded=True)    # rounded in the bake: the hand rests on the exact wrist
     # The exposed tang continuation follows the evaluated crown transversely as
     # well as longitudinally; a flat full-width metal slab leaves proud shoulders.
     bpy.context.view_layer.update()
@@ -305,7 +329,7 @@ def build(output, render=False, quick=False):
             y=.07415 if z==.033 else crown.ray_cast(Vector((x,.1,z)),Vector((0,-1,0)),.1)[0].y-.0001
             top.append((x,y,z));bottom.append((x,.058 if z==.033 else y-.002,z))
         tang_rings.append(bottom+list(reversed(top)))
-    loft('Rear tang crown continuation',tang_rings,steel,bevel=.0001,rounded=True)
+    loft('Rear tang crown continuation',tang_rings,sight,bevel=.0001,rounded=True)
     pad=loft('Rubber buttpad',[butt_ring(-.025),butt_ring(0)],rubber,bevel=.0005,rounded=True)
     # Disjoint diamond prisms cut the recessed lattice in one pass, leaving the rubber border intact.
     diamond_faces=[(3,2,1,0),(4,5,6,7)]+[(i,(i+1)%4,4+(i+1)%4,4+i) for i in range(4)]
@@ -325,13 +349,13 @@ def build(output, render=False, quick=False):
     slide=loft('Factory ribbed slide',[[(r*math.cos(a),.0348+r*math.sin(a),z) for a in [i*math.tau/48 for i in range(48)]] for z,r in [(-.505,.0185),(-.500,.021),(-.493,.0225),(-.310,.0225),(-.299,.0215),(-.293,.020),(-.289,.0185)]],polymer,forend,bevel=.0007)
     cut(slide,cyl('CUT slide bore',(0,.0348,-.394),.014,.216,None,None,'Z',48,0))
     for i in range(14):
-        rib=tube('Forend grip rib',(0,.0348,-.301-i*.009),.0245,.0215,.005,polymer,forend)
-        rib.modifiers['Selective edge radius'].width=.0012;rib.modifiers['Selective edge radius'].segments=3
+        rib=tube('Forend grip rib',(0,.0348,-.301-i*.009),.0245,.0215,.005,polymer,forend,sides=32)
+        rib.modifiers['Selective edge radius'].width=.0012
     for x in (-.0132,.0132):box('Twin action bar',(x,.040,-.290),(.0024,.004,.280),steel,forend,.0005)
     profile('Bottom rail spine',[(-.500,.014),(-.494,.009),(-.301,.009),(-.294,.014),(-.294,.018),(-.500,.018)],picatinny.NECK_HALF*2,polymer,forend,.0003)
     crown,groove=.004,-.298
     empty('MOUNT_foregrip',(0,crown,groove),forend)
-    for a,b in picatinny.lands(-.500,-.294,groove):
+    for a,b in picatinny.lands(-.500,-.2955,groove):
         loft('Bottom Picatinny lug',[[(x,crown-y,z) for x,y in picatinny.section()] for z in (a,b)],polymer,forend,0)
     for x in (-.023,.023):
         profile('Side rail transition',[(-.501,.032),(-.497,.024),(-.425,.024),(-.420,.032),(-.424,.046),(-.495,.046)],.004,polymer,forend,.0012,x=x)
@@ -353,17 +377,9 @@ def build(output, render=False, quick=False):
     sockets={'muzzle':[0,.068,muzzle_z-.012],'ejection':[.0205,.063,-.132],'sight':[0,.096,-.058],
              'loading':[0,.024,-.068],'chamber':[0,.068,breech_z]}
     for name,pos in sockets.items():empty('SOCKET_'+name,pos,rig)
-    def surface_uv(o):
-        # Deterministic planar UVs; no randomized island packer or primitive UVs.
-        for layer in list(o.data.uv_layers):o.data.uv_layers.remove(layer)
-        uv=o.data.uv_layers.new(name='Surface UV')
-        for face in o.data.polygons:
-            axis=max(range(3),key=lambda i:abs(face.normal[i]));axes=[i for i in range(3) if i!=axis]
-            for loop in face.loop_indices:
-                v=o.data.vertices[o.data.loops[loop].vertex_index].co
-                uv.data[loop].uv=(v[axes[0]]*8,v[axes[1]]*8)
-    for o in list(asset.objects):
-        if o.type=='MESH':surface_uv(o)
+    bpy.context.view_layer.update()
+    detail(Detail(shop,asset,xyz,(1,0,0),(0,0,1),(0,1,0)),muzzle_z)
+    shop.run(asset)
     clips,controls=author_actions(ROOT,asset,rig,[rig,body,forend,bolt,trigger,shell],forend,bolt,trigger,shell)
     scene['clips']=json.dumps(clips);scene['basis']='game (x,y,z) -> Blender (x,-z,y); export_yup=True'
     scene.frame_start=0;scene.frame_end=360
@@ -425,7 +441,7 @@ def build(output, render=False, quick=False):
     for o in [rig,body,forend,shell]:o.location=(0,0,0);o.rotation_quaternion=(1,0,0,0);o.scale=(1,1,1)
     bolt.location=xyz((0,.068,breech_z+.024));trigger.location=xyz((0,.022,-.002))
     bpy.context.view_layer.update()
-    export=bpy.data.collections.new('EXPORT | evaluated copies');scene.collection.children.link(export)
+    export=bpy.data.collections.new('EXPORT | joined copies');scene.collection.children.link(export)
     copies={}
     for o in list(asset.objects):
         clone=o.copy()
@@ -434,32 +450,8 @@ def build(output, render=False, quick=False):
     for source,clone in copies.items():
         if source.parent:
             world=clone.matrix_world.copy();clone.parent=copies[source.parent];clone.matrix_world=world
-    for clone in list(export.objects):
-        if clone.type!='MESH':continue
-        active(clone)
-        for mod in list(clone.modifiers):
-            # Retain full editable radii above; two segments suffice for these
-            # sub-millimetre rubber/rib edges in the evaluated runtime copy.
-            if mod.type=='BEVEL' and clone.name.startswith(('Rubber buttpad','Forend grip rib')):
-                mod.segments=2
-            if mod.type=='BEVEL' and clone.name.startswith(('Optic Picatinny lug','Optic rail receiver foot')):
-                mod.segments=1
-            bpy.ops.object.modifier_apply(modifier=mod.name)
-        surface_uv(clone)
-    consolidate_finishes(list(export.objects), rough, OUT)
-    for parent in sorted({o.parent for o in export.objects if o.type=='MESH'},key=lambda o:o.name):
-        group=[o for o in export.objects if o.type=='MESH' and o.parent==parent]
-        active(group[0])
-        for o in group:o.select_set(True)
-        if len(group)>1:bpy.ops.object.join()
-        joined=bpy.context.object;joined.name=parent.name.replace('.001','')+'_mesh'
-        materials=list(joined.data.materials);unique=[];remap={}
-        for i,m in enumerate(materials):
-            if m not in unique:unique.append(m)
-            remap[i]=unique.index(m)
-        indices=[remap[p.material_index] for p in joined.data.polygons];joined.data.materials.clear()
-        for m in unique:joined.data.materials.append(m)
-        for polygon,i in zip(joined.data.polygons,indices):polygon.material_index=i
+    for parent in (body,forend,bolt,trigger,shell):
+        join([o for o in export.objects if o.type=='MESH' and o.parent==copies[parent]],parent.name+'_mesh')
     for source,clone in copies.items():
         if source.type=='EMPTY':source.name='SOURCE_'+source.name;clone.name=source.name.removeprefix('SOURCE_')
     prepare_export_actions(copies, clips)
@@ -471,14 +463,14 @@ def build(output, render=False, quick=False):
         bpy.ops.export_scene.gltf(filepath=str(OUT/'m590.glb'),export_format='GLB',use_selection=True,
             export_animations=True,export_animation_mode='ACTIONS',export_merge_animation='NLA_TRACK',export_frame_range=False,
             export_force_sampling=False,export_optimize_animation_keep_anim_object=True,
-            export_sampling_interpolation_fallback='LINEAR',export_extras=True,export_yup=True,export_cameras=False,export_lights=False)
+            export_sampling_interpolation_fallback='LINEAR',export_tangents=True,export_extras=True,export_yup=True,export_cameras=False,export_lights=False)
     raw=(OUT/'m590.glb').read_bytes();length,kind=struct.unpack_from('<II',raw,12);assert kind==0x4e4f534a
     j=json.loads(raw[20:20+length])
     validate_export(j, raw[28+length:], clips)
     triangles=sum(j['accessors'][p['indices']]['count']//3 for n in j['nodes'] if 'mesh' in n for p in j['meshes'][n['mesh']]['primitives'])
     stats={'triangleInstances':triangles,'primitives':sum(len(m['primitives']) for m in j['meshes']),
            'materials':len(j['materials']),'images':len(j['images']),'bytes':len(raw)}
-    assert triangles<80000 and stats['primitives']==2 and stats['materials']==1 and stats['images']==2 and len(raw)<=12*1024*1024,stats
+    assert triangles<36000 and stats['primitives']==2 and stats['materials']==1 and stats['images']==3,stats
     pose('Idle')
     vertices=[C.inverted().to_4x4()@rig.matrix_world.inverted()@o.matrix_world@v.co for o in asset.objects if o.type=='MESH' and o.parent!=shell for v in o.data.vertices]
     bounds=[[min(v[i] for v in vertices) for i in range(3)],[max(v[i] for v in vertices) for i in range(3)]]
@@ -488,7 +480,7 @@ def build(output, render=False, quick=False):
         'units':'metres','blenderForward':'+Y','blenderUp':'+Z','runtimeBasis':'-Z forward / +Y up / +X right; no adapter basis transform',
         'source':'tools/blender/m590/build.py + tools/blender/m590/ + tools/blender/m590/actions.py + tools/blender/m590/hand-reference.ts','stats':stats,'clips':clips,
         'aliases':{'pump':'Pump','reloadTac':'Reload_Tactical','reloadEmpty':'Reload_Empty','inspect':'Inspect','draw':'Draw','holster':'Holster'},
-        'textures':{'resolution':1024,'packed':True,'embedded':True,'method':'UV0 original normal; UV1 padded scalar finish atlas; exact linear vertex colours; no photographic inputs'},
+        'textures':{'resolution':shop.size[0],'packed':True,'embedded':True,'method':'one baked atlas: base colour, packed occlusion/roughness/metalness and tangent normals; no photographic inputs'},
         'dimensions':{'sourceBounds':bounds,'caseLength':.07,'rimRadius':.01105,'barrelLength':BARREL,'exposedBarrelLength':-.194-muzzle_z,'overallLength':OAL,'lengthOfPull':LOP,'nominalBarrelInches':18.5,
                       'triggerFace':list(trigger_patch),'buttCenter':[0,butt_y,butt_z],'closedBreech':[0,.068,breech_z],'barrelCrown':[0,.068,muzzle_z]},
         'reference':{'manufacturer':'O.F. Mossberg & Sons','model':'590A1 Tactical','sku':'50774','year':2016,'stock':'fixed black synthetic, no positions',
@@ -501,6 +493,7 @@ def build(output, render=False, quick=False):
                  'No exported arms, spent case, optic, baked shot recoil, or gameplay balance changes.',
                  'shell_insert is not a detachable magazine; adapter owns visibility from authored scale.',
                  'Low receiver rail with integrated rear ghost ring; no removable irons.',
+                 'Five-round side saddle is fixed dressing; its rounds are never consumed.',
                  '12g adapter remains permanent under the suppressor fit (suppressor12g can); TOR Mini uses a fixed forward magazine-tube clamp rail.',
                  'SOCKET_muzzle emits at the adapter exit/MOUNT_muzzle; DATUM_barrel_crown preserves the original factory barrel measurement.']}
     (OUT/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')

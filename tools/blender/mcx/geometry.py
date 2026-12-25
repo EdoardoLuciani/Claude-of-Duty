@@ -1,4 +1,5 @@
 """Named exterior assemblies. Dimensions in metres; +X forward, -Y ejection.
+`detail` holds what only the bake sees: lettering, panel lines, pins, traction and turned grooves.
 
 Edit the assembly function matching the part. Helpers and Blender state are
 local to build_geometry; importing this module creates no scene objects.
@@ -9,8 +10,91 @@ import bpy
 from mathutils import Matrix, Vector
 from mcx.primitives import create_primitives
 import picatinny
+from weapon_kit.bake import spares
+from weapon_kit.detail import Detail
+from weapon_kit.finishes import CUT
 
-def build_geometry(materials):
+# Engraving on the grey coating, and a cartridge seen through the magazine wall.
+SHADE, INSIDE = (.026, .028, .030), (.011, .008, .007)
+# Magazine side view: (height, rear, front).
+MAGAZINE = [(-.030,-.029,.032),(-.075,-.0305,.032),(-.088,-.0315,.033),(-.111,-.031,.034),(-.131,-.028,.037),(-.146,-.025,.041),(-.161,-.022,.044)]
+
+
+def edge(column):
+    """One edge of the magazine as a function of height, carried on below its last station."""
+    def at(z):
+        a, b = next(((a, b) for a, b in zip(MAGAZINE, MAGAZINE[1:]) if z >= b[0]), MAGAZINE[-2:])
+        return a[column]+(b[column]-a[column])*(z-a[0])/(b[0]-a[0])
+    return at
+
+
+rear, front = edge(1), edge(2)
+
+
+def detail(d, bore):
+    upper, lower, well = 'VIRTUS upper forging', 'Ambidextrous lower receiver', 'Flared magazine well'
+    guard, mag, butt = 'Hollow octagonal VIRTUS handguard', 'Curved .300 magazine shell', 'Stock butt frame'
+    for side in (-1, 1):
+        # Upper: the seam to the lower, a relieved panel behind the sling plate and barrel-lock screws.
+        for rear_x, front_x, off in [(-.160,-.100,.0231),(-.100,-.020,.0226),(-.020,.074,.0222)]:    # the wall tapers forward
+            d.slot(upper, side, off, (rear_x, -.0062), (front_x, -.0062), .0009, .5, round=.15)
+        if side == 1:
+            d.wall(upper, side, .0245, [(-.150,.0015),(-.145,.0215),(-.052,.0215),(-.046,.0155),(-.046,.0015)], 1.0, round=.6)
+        d.pin(upper, side, .0243, (.036,-.0005), 3.0, 'torx')
+        d.pin(upper, side, .0243, (.058,.0215), 2.4, 'torx')
+        for point, r in [((-.150,-.0165),2.9),((.0290,-.0165),2.9)]:
+            d.pin(lower, side, .0208, point, r)
+        # Bullet pictograms round the selector.
+        for x, z in [(-.1235,-.0215),(-.0985,-.0165)]:
+            d.shade(lower, side, .0205, [[(x,z),(x,z+.0012),(x+.0026,z+.0012),(x+.0036,z+.0006),(x+.0026,z)]], CUT)
+        # Handguard: the lock-screw seats.
+        for x in (.0565, .2425):
+            d.pin(guard, side, .026, (x,.0135 if x > .1 else -.0015), 2.0, 'torx')
+        # Stock: adjustment ports, moulded panels and lettering.
+        for i in range(5):
+            d.pin('Stock upper spine', side, .0110, (-.214-i*.0215,-.0052), 1.7)
+        d.text(butt, 'SIG SAUER', side, .0195, (-.418 if side == -1 else -.382,-.0210), .0034, 'oblique', depth=1.0)
+        d.text('Ergonomic pistol grip', 'SIG SAUER', side, .0142, (-.103 if side == -1 else -.101,-.0640), .0026, 'oblique',
+               align='RIGHT' if side == -1 else 'LEFT', depth=.8)
+        # Lancer-pattern magazine: moulded frames, dotted panels and the rounds showing through the wall.
+        wall = lambda t, z: (rear(z)+t*(front(z)-rear(z)), z+(t-.5)*.012)
+        bands = [-.0985,-.1215,-.1445,-.1665]
+        for z in bands:
+            d.slot(mag, side, .0125, wall(.06,z), wall(.94,z), .0016, .5, raised=True, round=.3)
+        for t in (.05,.36,.95):
+            for a, b in zip([-.0760]+bands, bands+[-.1750]):
+                d.slot(mag, side, .0125, wall(t,a), wall(t,b), .0014, .5, raised=True, round=.3)
+        d.dots(mag, side, .0125, [wall(t, a+(b-a)*k) for a, b in zip([-.0790]+bands, bands) for k in (.2,.4,.6,.8)
+                                  for t in (.12,.20,.28,.44,.54,.64,.74,.84)], .0008, 1.4)
+        d.shade(mag, side, .0125, [[wall(.36,z), wall(.94,z+.0065), wall(.94,z+.0050), wall(.36,z-.0010)] for z in [-.0830-i*.0098 for i in range(9)]], INSIDE)
+    # Maker's lettering is only on the documented non-ejection side.
+    d.text(lower, 'SIG SAUER INC.', 1, .0210, (-.0660,-.0190), .0017, 'sans', color=SHADE, depth=-1.2)
+    d.text(lower, 'NEWINGTON, NH USA', 1, .0210, (-.0660,-.0216), .0014, 'sans', color=SHADE, depth=-1.2)
+    d.text(lower, '63B 004417', 1, .0210, (-.0680,-.0395), .0019, color=SHADE, depth=-1.2)
+    d.roundel(well, 'SIG', 1, .0250, (.004,-.0340), .0085, color=SHADE)
+    d.text(well, 'SIG MCX   MULTI-CAL', 1, .0250, (.004,-.0480), .0017, 'sans', align='CENTER', color=SHADE, depth=-1.2)
+    d.text(upper, 'SIG MCX', 1, .0245, (.024,.0045), .0062, 'square', depth=1.6)
+    for x in (-.034,.024):
+        d.pin('Upper sling plate', 1, .0258, (x,.0250), 2.6, 'torx')
+    # Barrel, gas block, muzzle, controls.
+    d.bands('Barrel under vented guard', (.262,0,bore), 8.7, .9, .4, count=2, pitch=4)
+    d.bands('Base muzzle collar', (.281,0,bore), 10.5, .9, .5, count=4, pitch=2.6)
+    d.flutes('Forward assist button', (-.1100,-.030,.013), 7.5, 14, (1.0,7), .5)
+    d.screw('Forward assist button', (-.1130,-.030,.013), (-1,0,0), 4.6, 'pin')
+    d.rows('Magazine release button', (-.039,-.0255,-.036), (0,-1,0), (0,0,1), 5, 2.4, (5,1.1), .5, step=(0,0,1))
+    d.rows('Bolt release paddle', (-.057,.0265,-.031), (0,1,0), (0,0,1), 5, 2.4, (8,1.1), .5, step=(0,0,1))
+    d.rows('Curved trigger blade', (-.0765,0,-.056), (1,0,0), (0,0,1), 3, 1.7, (.6,16), .3)
+    d.rows('Ambidextrous charging handle', (-.1905,0,.0350), (0,0,1), (1,0,0), 13, 2.6, (.9,5), .5)
+    d.bands('Stock hinge knuckle', (-.183,.016,-.0015), 8.5, 1.0, .5, count=3, pitch=9, axis=(0,0,1))
+    d.screw('Stock hinge cap', (-.183,.016,.0235), (0,0,1), 4.2, 'torx')
+    for z in (-.018, .021):
+        d.screw('Rear 1913 interface', (-.188,-.008,z), (-1,0,0), 2.4, 'torx')
+    d.rows('Rubber recoil pad', (-.4412,0,-.032), (-1,0,-.099), (-.099,0,1), 17, 5.0, (32,2.0), 1.4, step=(-.099,0,1), round=.35)
+    d.rows('Bolt carrier visible through port', (.013,-.0200,.0155), (0,-1,.25), (0,.25,1), 6, 3.0, (1.1,5), .6)
+    d.wall('Dust cover hinge', -1, .0247, [(-.052,-.002),(.040,-.002),(.040,-.0012),(-.052,-.0012)], .5, round=.1)
+
+
+def build_geometry(shop, materials):
     asset = bpy.data.collections.new("MCX VIRTUS | authored components")
     bpy.context.scene.collection.children.link(asset)
     anodized = materials['anodized']
@@ -19,7 +103,7 @@ def build_geometry(materials):
     steel = materials['steel']
     brass = materials['brass']
     copper = materials['copper']
-    red = materials['red']
+    smoke = materials['smoke']
     coating = materials['coating']
 
     def empty(name, loc=(0, 0, 0), parent=None):
@@ -51,7 +135,7 @@ def build_geometry(materials):
     # Barrel, muzzle device and muzzle datums share this bore axis.
     bore = .009
 
-    active, finish, box, profile, loft, forging, cylinder, ellipsoid, cut, opening, tube, _, _, text = create_primitives(asset, body, materials)
+    active, finish, box, profile, loft, forging, cylinder, ellipsoid, cut, opening, tube = create_primitives(asset, body, materials)
 
     def fastener(x, y, z, radius, parent=body):
         cylinder('Fastener head', (x, y*1.015, z), radius, .0012, steel, 'Y', parent, vertices=16)
@@ -73,8 +157,8 @@ def build_geometry(materials):
             fastener(.036, side*.022, -.017, .0033)
             fastener(-.150, side*.021, -.012, .0042)
         # Steel carrier, dust cover and rear deflector on the ejection side only.
-        cylinder('Bolt carrier visible through port', (-.005,-.010,.013), .0105, .099, steel, parent=bolt)
-        box('Carrier extraction recess', (.004,-.021,.015), (.018,.001,.009), polymer, bolt, .001)
+        cylinder('Bolt carrier visible through port', (-.005,-.010,.013), .0105, .099, materials['burnished'], parent=bolt, vertices=32)
+        box('Carrier extraction recess', (.004,-.021,.015), (.018,.001,.009), steel, bolt, .001)
         plate = box('Dust cover plate', (-.006,-.0335,-.005), (.087,.020,.002), coating, cover, .0007)
         plate.rotation_euler.x = math.pi/6
         cylinder('Dust cover hinge', (-.006,-.0235,0), .0017, .092, steel, parent=cover)
@@ -84,6 +168,9 @@ def build_geometry(materials):
         profile('Brass deflector', [(-.057,-.006),(-.048,.002),(-.050,.025),(-.062,.027),(-.069,.019),(-.069,.001)], .011, coating, y=-.0275, bevel=.002)
         cylinder('Forward assist housing', (-.094,-.030,.013), .007, .026, coating)
         cylinder('Forward assist button', (-.110,-.030,.013), .0075, .006, steel)
+        # The left sling plate replaces the ejection side's hardware.
+        profile('Upper sling plate', [(-.036,.0205),(.026,.0205),(.0295,.0220),(.0310,.0250),(.0295,.0280),(.026,.0295),
+            (-.036,.0295),(-.0395,.0280),(-.041,.0250),(-.0395,.0220)], .0045, anodized, y=.0235, bevel=.0008)
         # Lower shoulders, rounded rear grip transition and narrower magazine well.
         forging('Ambidextrous lower receiver', [(-.178,-.012,-.004,.018),
             (-.165,-.024,-.005,.0195),(-.148,-.033,-.007,.021),(-.125,-.044,-.008,.021),
@@ -117,13 +204,7 @@ def build_geometry(materials):
             fastener(-.074,side*.021,-.032,.0021)
             cylinder('Selector hub', (-.107,side*.021,-.028), .006,.003,steel,'Y')
             profile('Ambidextrous selector paddle', [(-.111,-.023),(-.099,-.024),(-.094,-.030),(-.098,-.034),(-.111,-.032)], .004, steel, y=side*.022, bevel=.001)
-            cylinder('Selector fire index', (-.097,side*.021,-.017), .001,.0005,red,'Y',vertices=12)
-            text('S',(-.124 if side==-1 else -.119,side*.021,-.021),.003,side)
-            text('F',(-.099 if side==-1 else -.096,side*.021,-.017),.003,side)
         # Manufacturer/address text is only on the documented non-ejection side.
-        text('SIG SAUER INC.',(-.065,.021,-.031),.0031,1)
-        text('EXETER-NH-USA',(-.065,.021,-.035),.0024,1)
-        text('SIG SAUER',(.028,.0252,-.054),.004,1,face='oblique')
         profile('Magazine release fence', [(-.049,-.027),(-.039,-.025),(-.029,-.029),
             (-.029,-.044),(-.043,-.053),(-.049,-.047)], .004, coating, y=-.021, bevel=.002)
         box('Magazine release button', (-.039,-.024,-.036), (.007,.003,.016), steel, bevel=.0015)
@@ -150,8 +231,7 @@ def build_geometry(materials):
         for side in (-1,1):
             panel = [(-.138,-.075),(-.105,-.081),(-.123,-.138),(-.162,-.128),(-.149,-.090)]
             cut(grip,profile('CUT',panel,.0024,None,None,.001,y=side*.0172))
-            profile('Grip inset stipple panel',panel,.0004,rubber,bevel=.0005,y=side*.0162)
-            text('SIG SAUER',(-.127 if side==-1 else -.105,side*.0145,-.058),.0033,side,mat=polymer,face='oblique')
+            profile('Grip inset stipple panel',panel,.0010,materials['stipple'],bevel=.0005,y=side*.0162)
         for i in range(11):
             z=-.083-i*.0047; x=-.103-i*.00165
             box('Grip front traction rib',(x,0,z),(.0012,.024,.0010),rubber,bevel=.0003)
@@ -194,20 +274,16 @@ def build_geometry(materials):
         cylinder('Gas system silhouette',(.146,0,.028),.0036,.168,steel)
         box('Gas block silhouette',(.233,0,.015),(.014,.023,.029),steel)
         # Same across/up interface as every weapon; this rifle remains +X forward.
-        for name, outline, spans in [
-            ('Continuous top rail foot', picatinny.section(.046,.035,slot=True), [(-.170,.247)]),
-            ('Picatinny rail tooth', picatinny.section(.046,.035), picatinny.lands(-.170,.247,-.036)),
-        ]:
-            for a,b in spans:
-                loft(name,[[(y,x,z) for x,z in outline] for y in (a,b)],coating,bevel=0)
+        for name,outline,a,b in picatinny.rail_parts('Continuous top rail foot','Picatinny rail tooth',-.170,.247,-.036,.046,.035):
+            loft(name,[[(y,x,z) for x,z in outline] for y in (a,b)],coating,bevel=0)
         for x in (-.15,.232):
             box('Backup sight base',(x,0,.049),(.030,.030,.007),steel)
             cylinder('Backup sight hinge',(x+.004,0,.055),.006,.034,steel,'Y')
             box('Folded backup sight leaf',(x-.006,0,.056),(.019,.014,.004),polymer,folded)
             if x < 0:
                 # Hinge-supported aperture leaf: an actual open bore, not glass.
-                box('Rear sight leaf stalk',(x+.004,0,.063),(.004,.010,.017),polymer,irons)
-                tube('Rear sight aperture',(x+.004,0,.077),.007,.0025,.003,steel,irons)
+                box('Rear sight leaf stalk',(x+.004,0,.063),(.004,.010,.017),materials['sight'],irons)
+                tube('Rear sight aperture',(x+.004,0,.077),.007,.0025,.003,materials['sight'],irons)
             else:
                 box('Front sight leaf',(x+.004,0,.063),(.004,.014,.017),polymer,irons)
                 box('Front sight post',(x+.004,0,.073),(.002,.0018,.008),steel,irons,bevel=.0001)
@@ -247,11 +323,10 @@ def build_geometry(materials):
         for side in (-1,1):
             box('Stock spine inset',(-.252,side*.0115,.0045),(.104,.001,.014),polymer,stock,.001)
         # The butt follows the pad into a rounded toe and a relieved lower shoulder.
-        # Small stock/magazine radii use two segments: cut rims repeat every segment.
         stock_body=profile('Stock butt frame',[(-.304,.028),(-.429,.028),(-.436,.024),
             (-.432,-.027),(-.427,-.075),(-.424,-.090),(-.398,-.090),(-.390,-.086),
             (-.388,-.080),(-.392,-.072),(-.399,-.063),(-.395,-.057),(-.365,-.025),
-            (-.340,-.021),(-.323,.000),(-.304,.000)],.037,polymer,stock,.0025,rounded=True,segments=2)
+            (-.340,-.021),(-.323,.000),(-.304,.000)],.037,polymer,stock,.0025,rounded=True)
         cut(stock_body,profile('CUT',[(-.409,-.054),(-.384,-.028),(-.381,-.026),
             (-.379,-.028),(-.406,-.059),(-.410,-.060)],.052,None,None,.002))
         for side in (-1,1):
@@ -260,59 +335,38 @@ def build_geometry(materials):
             for x in (-.341,-.395):
                 opening(stock_body,(x,side*.020,.012),(.022,.006,.004),.0015)
             profile('Stock stipple panel',[(-.418,-.024),(-.397,-.024),(-.417,-.060),
-                (-.422,-.068)],.001,rubber,stock,.001,y=side*.019)
+                (-.422,-.068)],.001,materials['stipple'],stock,.001,y=side*.019)
+            profile('Stock stipple panel',[(-.334,-.0005),(-.360,-.0005),(-.394,-.0145),
+                (-.371,-.0125),(-.340,-.0075)],.001,materials['stipple'],stock,.001,y=side*.0197)
         profile('Rubber recoil pad',[(-.428,.029),(-.441,.027),(-.446,.016),(-.437,-.075),
             (-.433,-.089),(-.427,-.092),(-.418,-.089),(-.423,-.073),(-.431,.018)],
-            .040,rubber,stock,.002,rounded=True,segments=2)
-        for i in range(18):
-            box('Butt pad traction rib',(-.4462+i*.00052,0,.012-i*.0051),(.0017,.036,.0013),rubber,stock,.0004)
+            .040,rubber,stock,.002,rounded=True)
         # The latch rides the underside of the spine within the tapered shoulder.
         profile('Length adjustment latch',[(-.353,-.004),(-.320,-.004),(-.327,-.008),
             (-.344,-.019),(-.353,-.017)],.022,polymer,stock,.0012)
         for side in (-1,1):
             socket = cylinder('Stock sling socket',(-.419,side*.021,-.008),.0065,.003,steel,'Y',stock)
             cut(socket,cylinder('CUT',(-.419,side*.021,-.008),.0042,.008,None,'Y',None,24,0))
-            fastener(-.199,side*.015,-.007,.003,stock)
-            text('SIG SAUER',(-.421 if side==-1 else -.397,side*.020,-.027),.0035,side,stock,mat=polymer,face='oblique')
+            fastener(-.199,side*.015,-.0050,.0026,stock)
 
     def build_magazines():
         # Blend the seated neck into the body's forward sweep just below the well.
-        sections = [(-.030,-.029,.032),(-.075,-.0305,.032),(-.088,-.0315,.033),
-                    (-.111,-.031,.034),(-.131,-.028,.037),(-.146,-.025,.041),
-                    (-.161,-.022,.044)]
+        sections = MAGAZINE
         outline = [(rear,z) for z,rear,_ in sections]
         outline += [(-.016,-.185),(.047,-.168)]
         outline += [(front,z) for z,_,front in reversed(sections)]
-        mag_shell = profile('Curved .300 magazine shell', outline, .025, polymer, mag, .0016, rounded=True, segments=2)
+        profile('Curved .300 magazine shell', outline, .025, smoke, mag, .0016, rounded=True)
         profile('Magazine base plate', [(-.020,-.181),(.048,-.162),(.051,-.171),(-.017,-.191)],
-                .028, polymer, mag, .0012, rounded=True, segments=2)
-        for side in (-1,1):
-            # Recess shallow molded panels close to the receiver instead of
-            # leaving a smooth collar between the well and the magazine's body.
-            for points in [
-                [(-.018,-.097),(-.001,-.093),(.000,-.113),(.006,-.149),(-.009,-.154),(-.016,-.122)],
-                [(.005,-.092),(.025,-.087),(.028,-.112),(.035,-.141),(.012,-.147),(.007,-.116)],
-            ]:
-                cut(mag_shell, profile('CUT', points, .0024, None, None, .001, y=side*.0127))
-            text('300 BLK', (.000 if side==-1 else .026, side*.0126, -.160), .0035, side, mag, mat=polymer)
-            for row in range(3):
-                for col in range(5):
-                    x = .004+col*.0035+row*.0007
-                    z = -.166+col*.0011-row*.0034
-                    box('Magazine paint-pen dot', (x,side*.0125,z), (.0015,.0005,.0015), rubber, mag, 0)
+                .028, polymer, mag, .0012, rounded=True)
         for z,rear,front in sections[2:]:
             for x in (rear,front):
-                box('Magazine edge traction rib', (x,0,z), (.0022,.023,.003), polymer, mag, .0006)
+                box('Magazine edge traction rib', (x,0,z), (.0022,.023,.003), smoke, mag, .0006)
         # Visual feed-end detail, visible only when the magazine leaves the well.
         for y in (-.006,.006):
             cylinder('Top round brass', (.007,y,-.033), .0045, .031, brass, parent=mag, vertices=24)
             ellipsoid('Top round copper', (.023,y,-.033), (.009,.0038,.0038), copper, mag)
         # Duplicate magazine geometry for replacement/retention animation.
-        bpy.context.view_layer.update()
-        for obj in list(asset.objects):
-            if obj.parent == mag:
-                clone=obj.copy();clone.data=obj.data.copy();asset.objects.link(clone)
-                clone.name=obj.name+' | spare';clone.parent=spare
+        spares(asset,{mag:spare})
 
     def build_casing():
         # Spent casing: bottle-neck silhouette, open neck, extractor groove and primer.
@@ -328,7 +382,6 @@ def build_geometry(materials):
         mesh=bpy.data.meshes.new('Spent brass mesh');mesh.from_pydata(verts,[],faces);mesh.update()
         obj=bpy.data.objects.new('Ejected bottle-neck brass',mesh);asset.objects.link(obj)
         finish(obj,obj.name,brass,case,.0001)
-        for p in mesh.polygons: p.use_smooth=len(p.vertices)==4
         cylinder('Spent primer',(-.0191,0,0),.0018,.0003,copper,parent=case,vertices=24,bevel=0)
         tube('Casing open neck',(.017,0,0),.0037,.0031,.002,brass,case)
         cylinder('Case interior shadow',(.012,0,0),.0031,.0003,rubber,parent=case,vertices=24,bevel=0)
@@ -341,15 +394,21 @@ def build_geometry(materials):
     tube('Muzzle thread',(.2763,0,bore),.00794,.0041,.0046,steel)
     tube('Base muzzle collar',(.281,0,bore),.0105,.0080,.014,steel,muzzle)
     tube('Base muzzle throat',(.289,0,bore),.0105,.0041,.004,steel,muzzle)
+    # Three swept tines: arc sections that taper and twist towards the crown.
     for i in range(3):
-        angle = i*math.tau/3
-        prong = box('Base muzzle prong',(.303,math.cos(angle)*.008,bore+math.sin(angle)*.008),
-                    (.028,.004,.005),steel,muzzle,.0005)
-        prong.rotation_euler.x = angle
+        rings = []
+        for x, outer, twist in [(.288,.0105,0),(.303,.0104,.10),(.316,.0098,.26),(.317,.0092,.28)]:
+            middle = i*math.tau/3+twist
+            arc = [middle+a for a in (-.62,-.31,0,.31,.62)]
+            rings.append([(x,math.cos(a)*outer,bore+math.sin(a)*outer) for a in arc] +
+                         [(x,math.cos(a)*.0066,bore+math.sin(a)*.0066) for a in reversed(arc)])
+        loft('Base muzzle prong',rings,steel,muzzle,.0003)
     build_charging_handle()
     build_stock()
     build_magazines()
     build_casing()
+
+    detail(Detail(shop,asset,lambda v:v,(0,1,0),(1,0,0),(0,0,1)),bore)
 
     # Named attachment / integration sockets; adapter hand contacts follow the fit.
     for name,loc,parent in [('SOCKET_muzzle',(.317,0,bore),rig),('SOCKET_ejection',(-.018,-.030,.004),rig),('SOCKET_grip_R',(-.139,0,-.099),rig),('SOCKET_grip_L',(.171,0,-.020),rig),('SOCKET_magazine',(.004,0,-.042),mag),('SOCKET_sight',(-.146,0,.077),rig),('SOCKET_front_post',(.236,0,.077),rig)]:

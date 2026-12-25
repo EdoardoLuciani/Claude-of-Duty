@@ -58,6 +58,13 @@ def tree(vertices, faces):
     return BVHTree.FromPolygons(vertices, faces, all_triangles=True)
 
 
+def outside_by(surface, point):
+    """Distance from `point` to a surface's outer side, negative inside. On a sharp edge the nearest
+    face alone can look away from a point outside, so every face meeting there gets a say."""
+    hit, normal, _, _ = surface.find_nearest(point)
+    return max((point - hit).dot(n) for n in (normal, *(n for _, n, _, _ in surface.find_nearest_range(hit, 1e-6))))
+
+
 def bounds(objects, transform):
     corners = []
     for obj in objects:

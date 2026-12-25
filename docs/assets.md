@@ -29,7 +29,8 @@ cooking: [build/README.md](../build/README.md).
 
 Each weapon directory has `build.py` (authoring) and `check.py` (scene checks), usually with
 `geometry.py`, `materials.py` and `actions.py`. Tuning lives in `src/weapons/defs.ts`;
-runtime handling and IK stay in `src/weapons/`.
+runtime handling and IK stay in `src/weapons/`. All but the P320 bake their finishes with
+[`weapon_kit/`](../tools/blender/weapon_kit/README.md).
 
 | Weapon | Recipe                                | Runtime adapter                         |
 | ------ | ------------------------------------- | --------------------------------------- |

@@ -13,9 +13,8 @@ bun tools/blender/evolys/hand-reference.ts   # refit hands, only on purpose
 
 Scratch review: `build.py -- --output DIR`, then `bun build/models.ts evolys DIR`.
 
-Sources: `build.py` (geometry, maps, belt, atlas), `actions.py` (clips, hands, events),
-`export.py` (120 Hz lattice, STEP resets, static joins), `finish_atlas.py` (UV1 finish tiles;
-normal detail on UV0).
+Sources: `build.py` (geometry, finishes, belt), `actions.py` (clips, hands, events),
+`export.py` (120 Hz lattice, STEP resets).
 
 - Rigid meshes for all controls; only the belt is skinned. Preserve belt pitch, spent-round
   masks and pouch STEP visibility.
@@ -28,5 +27,5 @@ normal detail on UV0).
 - `MOUNT_rail` (right side) takes the TOR Mini or TLR; `MOUNT_foregrip` (underside) takes
   either grip independently.
 
-**Approved exception:** UVs are rounded to 1/16384 after atlas assignment, so some UV
-triangles collapse. It doesn't relax geometry or contact checks.
+References: [FN's 7.62 studio photo and bench photos](https://sadefensejournal.com/visiting-fnh-u-k-and-getting-hands-on-with-the-ultralight-evolys-machine-gun/),
+[7.62 with its pouch](https://www.thefirearmblog.com/blog/2021/09/21/first-look-fn-evolys/).

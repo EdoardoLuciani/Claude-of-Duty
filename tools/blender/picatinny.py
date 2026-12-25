@@ -50,6 +50,15 @@ def lands(start, end, origin=0):
             if origin+(i+.5)*PITCH+LAND/2 > start and origin+(i+.5)*PITCH-LAND/2 < end]
 
 
+def rail_parts(bed, tooth, start, end, origin=0, top=0, bottom=None):
+    """(name, outline, start, end) of the `bed` below the grooves, then of every `tooth`.
+    The bed stands 0.02 mm inside the teeth: flush sides would shade each other black."""
+    inset = .00002
+    yield bed, [(x-math.copysign(inset,x), z) for x,z in section(top,bottom,slot=True)], start+inset, end-inset
+    for a,b in lands(start,end,origin):
+        yield tooth, section(top,bottom), a, b
+
+
 def prism(outline, start, end):
     """Extrude an across/up section along +Y; callers apply their weapon basis."""
     n = len(outline)
@@ -64,18 +73,14 @@ def build_rail(name, frame, start, end, material, parent, collection, bottom=-.0
     import bpy
     from mathutils import Vector
     objects = []
-    for suffix, outline, spans in [
-        (' groove bed',section(bottom=bottom,slot=True),[(start,end)]),
-        (' tooth',section(bottom=bottom),lands(start,end)),
-    ]:
-        for a,b in spans:
-            vertices,faces = prism(outline,a,b)
-            data = bpy.data.meshes.new(name+suffix)
-            data.from_pydata([frame @ Vector(v) for v in vertices],[],faces);data.update()
-            obj = bpy.data.objects.new(name+suffix,data);collection.objects.link(obj)
-            obj.parent = parent;obj.matrix_parent_inverse = parent.matrix_world.inverted()
-            data.materials.append(material)
-            objects.append(obj)
+    for part,outline,a,b in rail_parts(name+' groove bed',name+' tooth',start,end,bottom=bottom):
+        vertices,faces = prism(outline,a,b)
+        data = bpy.data.meshes.new(part)
+        data.from_pydata([frame @ Vector(v) for v in vertices],[],faces);data.update()
+        obj = bpy.data.objects.new(part,data);collection.objects.link(obj)
+        obj.parent = parent;obj.matrix_parent_inverse = parent.matrix_world.inverted()
+        data.materials.append(material)
+        objects.append(obj)
     return objects
 
 

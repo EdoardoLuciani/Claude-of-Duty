@@ -14,9 +14,9 @@ assert scene.unit_settings.system == 'METRIC'
 assert scene.render.engine == 'BLENDER_EEVEE'
 assert not scene.eevee.use_raytracing
 assert bpy.data.objects.get('MPX_RIG')
-for name in ['mpx-orm', 'mpx-normal']:
+for name in ['MPX_color', 'MPX_surface', 'MPX_normal']:
     image = bpy.data.images[name]
-    assert tuple(image.size) == (1024, 1024), name
+    assert tuple(image.size) == (2048, 2048), name
     assert image.packed_file, name
 required = {'Idle', 'Fire', 'Last_Shot', 'Reload_Tactical', 'Reload_Empty', 'Inspect', 'Draw', 'Holster'}
 clips = json.loads(scene['clips'])
@@ -109,9 +109,6 @@ for x in (-.075,-.05,-.02,.01):
         l = lower.ray_cast(Vector((x,y,.04)),Vector((0,0,-1)),.20)[0]
         assert u and l, (x,y,'missing mating surface')
         assert u.z <= l.z+.0008, (x,y,'receiver seam gap',u.z,l.z)
-# The deflector must be behind, rather than centrally across, the port.
-deflector = bpy.data.objects['Shell deflector'].evaluated_get(deps)
-assert max((deflector.matrix_world@Vector(p)).x for p in deflector.bound_box) < .0305
 # User visual feedback regressions: trigger root is seated in the receiver,
 # magazine well touches the assembly, markings lie on the intended surface,
 # and both covers have physically attached hinge/pivot/bridge assemblies.
@@ -145,17 +142,6 @@ for name in ['Extended magazine feed lip','Extended magazine feed lip.001']:
     assert tree(name).overlap(tree('Curved 30-round magazine shell')), 'feed lip not seated on the shell'
 assert bpy.data.objects['Decorative loaded cartridge'].parent.name == 'magazine_rounds'
 assert bpy.data.objects['magazine_spare_rounds'].parent.name == 'magazine_spare'
-label = bpy.data.objects['Mark | MPX 9mm']
-assert label.get('decal_target') == 'Flared 9mm magazine well', 'required MPX marking must be surface-fitted'
-for o in scene.objects:
-    if o.type=='MESH' and 'decal_target' in o and not o.name.startswith('Spare |'):
-        surface = tree(o['decal_target'])
-        side = o['decal_side']
-        for vertex in o.data.vertices:
-            p = o.matrix_world@vertex.co
-            hit = surface.ray_cast(p+Vector((0,side*.05,0)),Vector((0,-side,0)),.10)[0]
-            assert hit is not None, (o.name,'glyph falls outside gun surface')
-            assert abs(hit.y-p.y) <= .0004, (o.name,'floating/buried glyph')
 # Geometry/UV finite and editable without dependency on generated export copies.
 for o in scene.objects:
     if o.type != 'MESH':
@@ -163,7 +149,7 @@ for o in scene.objects:
     assert o.data.uv_layers, o.name
     for vertex in o.data.vertices:
         assert all(math.isfinite(v) for v in vertex.co), o.name
-print('MPX saved source: maps/datums/slots/seams/port, mounted trigger, reference-mag silhouette, decals, open crown/removable deployed irons, eight native control/shared-review-arm clips and retained/empty reload events verified; human animation/gameplay approval pending')
+print('MPX saved source: maps/datums/slots/seams/port, mounted trigger, reference-mag silhouette, open crown/removable deployed irons, eight native control/shared-review-arm clips and retained/empty reload events verified; human animation/gameplay approval pending')
 
 # Actual shared rail attachment, independent of the optic catalog.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))

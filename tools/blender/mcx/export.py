@@ -1,47 +1,10 @@
-"""Deterministic surface coordinates and one unmodified Blender glTF export."""
+"""One unmodified Blender glTF export of the baked parts."""
 import bpy
 from review_hands import without_review_hands
 from mathutils import Vector
 
-from mcx.finishes import consolidate_finishes
 from common import active
-
-# One repeat per 10 cm, independent of component bounds or packing order.
-SURFACE_TILE_METRES = 0.10
-
-
-def surface_uvs(obj):
-    """Project each face onto its dominant world-space plane in the rest pose.
-
-    These are repeating surface-detail maps, not a unique painted atlas. There
-    are no islands to pack. The same rule is applied to the editable source and
-    to final evaluated faces, so modifier interpolation cannot perturb export UVs.
-    """
-    mesh = obj.data
-    for layer in list(mesh.uv_layers):
-        mesh.uv_layers.remove(layer)
-    uv = mesh.uv_layers.new(name='SurfaceUV')
-    normal_matrix = obj.matrix_world.to_3x3().inverted().transposed()
-    for face in mesh.polygons:
-        normal = normal_matrix @ face.normal
-        axis = max(range(3), key=lambda index: abs(normal[index]))
-        u, v = ((1, 2), (2, 0), (0, 1))[axis]
-        sign = -1 if normal[axis] < 0 else 1
-        for loop_index in face.loop_indices:
-            vertex = mesh.vertices[mesh.loops[loop_index].vertex_index]
-            position = obj.matrix_world @ vertex.co
-            uv.data[loop_index].uv = (
-                sign * position[u] / SURFACE_TILE_METRES,
-                position[v] / SURFACE_TILE_METRES,
-            )
-
-
-def prepare_surfaces(asset):
-    bpy.context.view_layer.update()
-    for obj in asset.objects:
-        if obj.type == 'MESH':
-            surface_uvs(obj)
-
+from weapon_kit.bake import join
 
 def consolidate_mechanics(asset, parts):
     """One rigid-influence skin; detachable magazines/casing stay independent.
@@ -132,45 +95,14 @@ def export_asset(asset, parts, output):
         obj.matrix_world = world
     bpy.data.objects.remove(stock, do_unlink=True)
 
-    surfaces = sorted(
-        (obj for obj in asset.objects if obj.type in {'MESH', 'FONT'}),
-        key=lambda item: item.name,
-    )
-    # Triangulate is a mesh-only modifier, so fonts become meshes first.
-    fonts = [obj for obj in surfaces if obj.type == 'FONT']
-    if fonts:
-        active(fonts[0])
-        for obj in fonts:
-            obj.select_set(True)
-        bpy.ops.object.convert(target='MESH')
-
-    # Evaluate the final modifier stacks in one operation, then project UVs
-    # onto exactly the triangles that will be exported.
-    active(surfaces[0])
-    for obj in surfaces:
-        obj.select_set(True)
-        triangulate = obj.modifiers.new('Runtime triangles', 'TRIANGULATE')
-        triangulate.quad_method = 'FIXED'
-        triangulate.ngon_method = 'CLIP'
-    bpy.ops.object.convert(target='MESH')
-    for obj in surfaces:
-        surface_uvs(obj)
-
-    consolidate_finishes(asset, output)
-
     # One mesh per rigid parent. Explicit ordering fixes the active join object.
     for parent in [receiver, *parts[1:]]:
         meshes = sorted(
             (obj for obj in asset.objects if obj.type == 'MESH' and obj.parent == parent),
             key=lambda item: item.name,
         )
-        if not meshes:
-            continue
-        active(meshes[0])
-        for obj in meshes:
-            obj.select_set(True)
-        bpy.ops.object.join()
-        bpy.context.object.name = parent.name + '_mesh'
+        if meshes:
+            join(meshes, parent.name + '_mesh')
 
     consolidate_mechanics(asset, parts)
 
@@ -190,6 +122,7 @@ def export_asset(asset, parts, output):
             export_frame_range=False,
             export_optimize_animation_keep_anim_object=True,
             export_extras=True,
+            export_tangents=True,
             export_yup=True,
             export_materials='EXPORT',
             export_cameras=False,

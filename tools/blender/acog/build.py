@@ -13,8 +13,45 @@ OUT.mkdir(parents=True, exist_ok=True)
 (OUT / 'textures').mkdir(exist_ok=True)
 sys.path.insert(0, str(ROOT / 'tools/blender'))
 from acog.geometry import build_acog
-from mcx.materials import build_materials
-from mcx.export import prepare_surfaces
+from acog.materials import build_materials
+
+# One repeat per 10 cm, independent of component bounds or packing order.
+SURFACE_TILE_METRES = 0.10
+
+
+def surface_uvs(obj):
+    """Project each face onto its dominant world-space plane in the rest pose.
+
+    These are repeating surface-detail maps, not a unique painted atlas. There
+    are no islands to pack. The same rule is applied to the editable source and
+    to final evaluated faces, so modifier interpolation cannot perturb export UVs.
+    """
+    mesh = obj.data
+    for layer in list(mesh.uv_layers):
+        mesh.uv_layers.remove(layer)
+    uv = mesh.uv_layers.new(name='SurfaceUV')
+    normal_matrix = obj.matrix_world.to_3x3().inverted().transposed()
+    for face in mesh.polygons:
+        normal = normal_matrix @ face.normal
+        axis = max(range(3), key=lambda index: abs(normal[index]))
+        u, v = ((1, 2), (2, 0), (0, 1))[axis]
+        sign = -1 if normal[axis] < 0 else 1
+        for loop_index in face.loop_indices:
+            vertex = mesh.vertices[mesh.loops[loop_index].vertex_index]
+            position = obj.matrix_world @ vertex.co
+            uv.data[loop_index].uv = (
+                sign * position[u] / SURFACE_TILE_METRES,
+                position[v] / SURFACE_TILE_METRES,
+            )
+
+
+def prepare_surfaces(asset):
+    bpy.context.view_layer.update()
+    for obj in asset.objects:
+        if obj.type == 'MESH':
+            surface_uvs(obj)
+
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.unit_settings.system = 'METRIC'

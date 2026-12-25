@@ -1,6 +1,6 @@
 # Accuracy International AX338
 
-Early solid-carrier AX338 with factory brake and removable rail irons. Human sign-off pending. Sources: `build.py`, `actions.py`, `export.py`, `finishes.py`. Hand calibration and review arms are read-only inputs; never refit during ordinary
+Early solid-carrier AX338 with factory brake and removable rail irons. Human sign-off pending. Sources: `build.py`, `actions.py`, `export.py`. Hand calibration and review arms are read-only inputs; never refit during ordinary
 rebuilds. Datums are photo-inferred game art, not manufacturer CAD. [Shared workflow](../README.md).
 
 ```sh
@@ -31,3 +31,5 @@ allowance. Reproduce with:
 blender -b -t 2 .cache/blender/weapons/ax338/ax338.blend --python-exit-code 1 \
   --python tools/blender/ax338/contact.py -- --side right --out /tmp/ax338-right.json
 ```
+
+Reference: [Accuracy International brochure](https://lembahsembilan.com.my/wp-content/uploads/2022/07/ACCURACY-INTERNATIONAL_AX338.pdf).

@@ -15,5 +15,4 @@ bun build/models.ts p320 /tmp/p320-review # cook a scratch export
 
 To add a model, register it in `MODEL_COOKS`, point its loader at the runtime output, and
 check its mechanics, materials, animation and visuals in engine. Simplification is opt-in
-per model. Some weapon shaders decode finish data from UV channels, so ordinary glTF
-viewers don't show their materials correctly.
+per model.

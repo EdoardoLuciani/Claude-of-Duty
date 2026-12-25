@@ -16,7 +16,6 @@ Scratch review: `build.py -- --output DIR`, then `bun build/models.ts mcx DIR`.
 `primitives.py` is shared with the standalone ACOG; `fits.py` sweeps attachment clearance.
 
 - The source is +X forward, +Z up; the adapter rebases scene, skin and origin once on load.
-- One opaque material: per-corner pigments, UV1 scalar tiles, UV0 detail maps.
 - `IRON_sights` holds the deployed irons; `IRON_sights_removed` the folded leaves for
   optics (the PM II needs them folded).
 - `MUZZLE_device` holds the three-prong device, hidden under the can. `MOUNT_rail` is a canted
@@ -31,5 +30,6 @@ from mcx.review_hands import select_review_clip; select_review_clip('Reload_Empt
 ```
 
 References: [SIG 2018 catalog p. 49](https://luxuscap.com/wp-content/uploads/2025/12/2018-SIG-SAUER-COMMERCIAL-CATALOG.pdf#page=51),
-[product photo](https://images.eurooptic.com/images/products/sig-sauer/0/sig-sauer-mcx-virtus-sbr-9-rifle-rmcx-300b-9b-tap-sbr.jpg).
+[product photo](https://images.eurooptic.com/images/products/sig-sauer/0/sig-sauer-mcx-virtus-sbr-9-rifle-rmcx-300b-9b-tap-sbr.jpg),
+[left-side photo](https://therangewi.com/sig-mcx-virtus-review/) (markings, magazine, stock).
 Register the side view on the rail teeth with a single uniform scale.
