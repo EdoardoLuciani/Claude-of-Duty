@@ -200,7 +200,7 @@ export class WorldSystem {
       if (!isSingleMaterialMesh(object)) return;
       const { material } = object;
       if (!(material instanceof THREE.MeshStandardMaterial)) return;
-      this.materials.addTextureSet('prop_atlas', {
+      this.materials.addMaps('prop_atlas', {
         albedo: material.map!,
         normal: material.normalMap!,
         orm: material.roughnessMap!,

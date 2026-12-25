@@ -1,29 +1,21 @@
+import { MeshStandardMaterial } from 'three';
 import type { Material } from 'three';
-import { float, uv, vec3, vec4 } from 'three/tsl';
-import { Color, MeshStandardNodeMaterial } from 'three/webgpu';
-import type { Renderer, Texture } from 'three/webgpu';
+import { DataTexture, SRGBColorSpace } from 'three/webgpu';
+import type { MeshStandardNodeMaterial, Renderer, Texture } from 'three/webgpu';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
-import { hasOwn } from '../core/guards.ts';
+import { loadGLTF } from '../core/gltf-loader.ts';
 import { applyDefinedPatch } from '../core/patch.ts';
-import { bakeDetail, bakeMacro, bakeSurface } from './forge-tsl.ts';
-import type { SurfaceNode } from './forge-tsl.ts';
-import { LIBRARY, resolveName } from './library.ts';
-import type { BakeDefinition } from './library.ts';
+import { isSingleMaterialMesh } from '../core/three-guards.ts';
+import { bakeShared } from './forge-tsl.ts';
+import { LIBRARY } from './library.ts';
+import type { MaterialName } from './library.ts';
 import { DEFAULT_PARAMS } from './params.ts';
-import type { SurfaceMaterialOptions, SurfaceParams } from './shader-tsl.ts';
+import type { SurfaceMaps, SurfaceMaterialOptions, SurfaceParams } from './shader-tsl.ts';
 import { createSurfaceNodeMaterial } from './shader-tsl.ts';
-import { isGeneratedSurface, SURFACES_TSL } from './surfaces-index-tsl.ts';
 
-/** Strict-WebGPU material library. Requires an initialized renderer to bake shared
- * detail/macro maps; authored surfaces bake lazily into packed albedo+height,
- * ORM and normal render targets on first request.
- */
-interface MaterialTextureSet {
-  albedo: Texture;
-  normal: Texture;
-  orm: Texture;
-}
+const SURFACES_URL = 'models/props/world-surfaces.runtime.glb';
+
 /** Shadow coverage `texture(uv * scale + offset).a > threshold`. */
 export interface ShadowCutout {
   texture: Texture;
@@ -31,203 +23,127 @@ export interface ShadowCutout {
   offset: readonly [number, number];
   threshold: number;
 }
-interface MaterialSharedData {
-  detail: Texture;
-  macro: Texture;
-}
 type MaterialContext = Pick<EngineContext, 'config' | 'get'>;
 export interface MaterialOptions extends Partial<SurfaceParams> {
-  bake?: Partial<BakeDefinition>;
   three?: SurfaceMaterialOptions;
 }
-export class MaterialSystemNode {
-  declare _injectedRenderer: Renderer | undefined;
+
+const texel = (r: number, g: number, b: number, a: number): DataTexture => {
+  const map = new DataTexture(new Uint8Array([r, g, b, a]), 1, 1);
+  map.needsUpdate = true;
+  return map;
+};
+
+/** World surface materials over the baked surface library. Requires an initialized strict
+ * WebGPU renderer, which also bakes the shared detail and macro map. */
+export class MaterialSystem {
+  private readonly injectedRenderer: Renderer | undefined;
   declare renderer: Renderer;
-  declare ctx: MaterialContext;
-  private readonly _surfaces = new WeakMap<
-    Material,
-    { params: SurfaceParams; set: MaterialTextureSet }
-  >();
-  declare _quality: number;
-  declare _anisotropy: number;
-  private readonly _missing = new Set<string>();
+  declare private ctx: MaterialContext;
+  private readonly surfaces = new WeakMap<Material, { params: SurfaceParams; maps: SurfaceMaps }>();
+  private readonly maps = new Map<string, SurfaceMaps>();
+  private readonly materials = new Map<string, MeshStandardNodeMaterial>();
+  private readonly owned: Array<{ dispose(): void }> = [];
+  declare private shared: Texture;
 
   static readonly id = 'materials';
   static readonly deps: SystemId[] = ['render'];
 
-  _sets: Map<string, MaterialTextureSet> = new Map();
-  /** Loaded texture sets that `get` serves by name ahead of the procedural library. */
-  private readonly _loaded: Map<string, MaterialTextureSet> = new Map();
-  _materials: Map<string, MeshStandardNodeMaterial> = new Map();
-  _targets: Array<{ dispose(): void }> = [];
-  _shared: MaterialSharedData | null = null;
-
   constructor({ renderer }: { renderer?: Renderer } = {}) {
-    this._injectedRenderer = renderer;
+    this.injectedRenderer = renderer;
   }
 
   async init(ctx: MaterialContext): Promise<void> {
     this.ctx = ctx;
-    const renderer = this._injectedRenderer ?? ctx.get('render').renderer;
+    const renderer = this.injectedRenderer ?? ctx.get('render').renderer;
     const { backend } = renderer;
     if (!('isWebGPUBackend' in backend) || backend.isWebGPUBackend !== true)
       throw new Error('[materials] WebGPU renderer required');
     this.renderer = renderer;
-    const { q, quality } = ctx.config;
-    this._quality = quality === 'low' ? 0.5 : quality === 'medium' ? 0.75 : 1;
-    this._anisotropy = q.anisotropy;
-    const detail = bakeDetail(this.renderer, this._size(1024));
-    const macro = bakeMacro(this.renderer, 256);
-    this._targets.push(detail, macro);
-    this._shared = { detail: detail.texture, macro: macro.texture };
-  }
+    const { quality } = ctx.config;
+    const shared = bakeShared(renderer, quality === 'low' ? 512 : 1024);
+    this.owned.push(shared);
+    this.shared = shared.texture;
 
-  _size(base: number): number {
-    const s = Math.max(128, Math.round((base * this._quality) / 128) * 128);
-    return 1 << Math.round(Math.log2(s));
-  }
+    const clear = texel(255, 255, 255, 255);
+    clear.colorSpace = SRGBColorSpace;
+    this.addMaps('glass', { albedo: clear, relief: texel(128, 128, 20, 255), metres: 1, depth: 0 });
 
-  _resolve(name: string): keyof typeof SURFACES_TSL {
-    const key = resolveName(name);
-    if (hasOwn(SURFACES_TSL, key)) return key;
-    if (!this._missing.has(name)) {
-      this._missing.add(name);
-      console.warn(`[materials] unknown surface "${name}" — falling back to concrete`);
-    }
-    return 'concrete';
-  }
-
-  getTextureSet(name: string, opts: MaterialOptions = {}): MaterialTextureSet {
-    if (!this._shared) throw new Error('[materials] init before requesting textures');
-    const key = this._resolve(name);
-    const bake = { ...LIBRARY[key].bake };
-    applyDefinedPatch(bake, opts.bake ?? {});
-    bake.size = this._size(bake.size);
-    const cacheKey = `${key}|${bake.size}|${bake.seed}|${bake.worldSize}|${bake.relief}|${bake.tintA ?? ''}|${bake.tintB ?? ''}|${(
-      bake.param ?? []
-    ).join('_')}`;
-    return this._sets.getOrInsertComputed(cacheKey, (): MaterialTextureSet =>
-      this.#bakeTextureSet(key, bake)
-    );
-  }
-
-  #bakeTextureSet(key: keyof typeof LIBRARY, bake: BakeDefinition): MaterialTextureSet {
-    const tintA = new Color(bake.tintA ?? 0xffffff);
-    const tintB = new Color(bake.tintB ?? 0xffffff);
-    const coords = uv(),
-      seed = float(bake.seed);
-    let surface: SurfaceNode;
-    if (isGeneratedSurface(key)) {
-      const p = bake.param ?? [0, 0, 0, 0];
-      surface = SURFACES_TSL[key](
-        coords,
-        seed,
-        vec3(tintA.r, tintA.g, tintA.b),
-        vec3(tintB.r, tintB.g, tintB.b),
-        vec4(p[0], p[1], p[2], p[3])
-      );
-    } else surface = SURFACES_TSL[key](coords, seed);
-    const targets = bakeSurface(this.renderer, {
-      size: bake.size,
-      worldSize: bake.worldSize,
-      relief: bake.relief,
-      surface,
+    const { scene } = await loadGLTF(renderer, SURFACES_URL);
+    scene.traverse((object): void => {
+      if (!isSingleMaterialMesh(object)) return;
+      // One carrier triangle per layer; only its material's maps and sizes matter.
+      const { material, geometry } = object;
+      if (!(material instanceof MeshStandardMaterial)) return;
+      this.addMaps(material.name, {
+        albedo: material.map!,
+        relief: material.roughnessMap!,
+        metres: Number(material.userData.metres),
+        depth: Number(material.userData.relief),
+      });
+      material.dispose();
+      geometry.dispose();
     });
-    for (const target of Object.values(targets)) {
-      target.texture.anisotropy = this._anisotropy;
-      this._targets.push(target);
-    }
-    return {
-      albedo: targets.albedo.texture,
-      normal: targets.normal.texture,
-      orm: targets.orm.texture,
-    };
   }
 
-  /** Serve a loaded texture set under `name`. The material system owns its textures from here on. */
-  addTextureSet(name: string, set: MaterialTextureSet): void {
-    for (const map of [set.albedo, set.normal, set.orm]) {
-      map.anisotropy = this._anisotropy;
-      this._targets.push(map);
-    }
-    this._loaded.set(name, set);
+  /** Serve loaded maps under `name`. The material system owns the textures from here on. */
+  addMaps(name: string, maps: SurfaceMaps): void {
+    const textures =
+      'relief' in maps ? [maps.albedo, maps.relief] : [maps.albedo, maps.normal, maps.orm];
+    for (const map of textures) map.anisotropy = this.ctx.config.q.anisotropy;
+    this.owned.push(...textures);
+    this.maps.set(name, maps);
   }
 
-  get(name: string, opts: MaterialOptions = {}): MeshStandardNodeMaterial {
-    const loaded = this._loaded.get(name);
-    const key = loaded ? undefined : this._resolve(name);
-    const matKey =
-      (key ?? name) +
-      '|' +
-      Object.entries(opts)
-        .sort(([a], [b]): number => (a < b ? -1 : a > b ? 1 : 0))
-        .map(([k, value]): string => `${k}=${JSON.stringify(value)}`)
-        .join(',');
-    return this._materials.getOrInsertComputed(matKey, (matKey): MeshStandardNodeMaterial =>
-      this.#createMaterial(
-        loaded ?? this.getTextureSet(name, opts),
-        key && LIBRARY[key],
-        matKey,
-        opts
-      )
+  get(name: MaterialName, opts: MaterialOptions = {}): MeshStandardNodeMaterial {
+    const key = `${name}|${JSON.stringify(opts)}`;
+    return this.materials.getOrInsertComputed(key, (): MeshStandardNodeMaterial =>
+      this.create(name, key, opts)
     );
   }
 
-  #createMaterial(
-    set: MaterialTextureSet,
-    def: (typeof LIBRARY)[keyof typeof LIBRARY] | undefined,
-    matKey: string,
-    opts: MaterialOptions
+  private create(
+    name: MaterialName,
+    key: string,
+    { three, ...surface }: MaterialOptions
   ): MeshStandardNodeMaterial {
-    if (def?.three?.physical && opts.three?.physical === false)
-      throw new Error(`[materials] "${matKey}" requires its authored physical material`);
-    const { bake, three, ...surface } = opts;
-    const p: SurfaceParams = { ...DEFAULT_PARAMS };
-    applyDefinedPatch(p, def?.mat ?? {});
-    applyDefinedPatch(p, surface);
-    const layerCap =
-      this.ctx.config.quality === 'low'
-        ? 8
-        : this.ctx.config.quality === 'medium'
-          ? 12
-          : this.ctx.config.quality === 'ultra'
-            ? 32
-            : 16;
-    p.parallaxLayers = Math.min(p.parallaxLayers ?? 22, layerCap);
-    const shared = this._shared;
-    if (!shared) throw new Error('[materials] init before requesting materials');
-    const mat = createSurfaceNodeMaterial(set, p, shared, { ...def?.three, ...three });
-    mat.name = matKey;
-    this._surfaces.set(mat, { params: p, set });
+    const def: { mat: Partial<SurfaceParams>; three?: SurfaceMaterialOptions } = LIBRARY[name];
+    const params: SurfaceParams = { ...DEFAULT_PARAMS };
+    applyDefinedPatch(params, def.mat);
+    applyDefinedPatch(params, surface);
+    const layerCap = { low: 8, medium: 12, high: 16, ultra: 32 }[this.ctx.config.quality];
+    params.parallaxLayers = Math.min(params.parallaxLayers, layerCap);
+    const maps = this.maps.get(name)!;
+    const under = params.under && this.maps.get(params.under.name)!;
+    const mat = createSurfaceNodeMaterial(maps, under, params, this.shared, {
+      ...def.three,
+      ...three,
+    });
+    mat.name = key;
+    this.surfaces.set(mat, { params, maps });
     return mat;
   }
 
   /** Depth-only caster coverage of a surface material: `null` when solid, a
-   * mesh-UV albedo-alpha cutout, or `undefined` when only its node graph can
-   * reproduce the mask (unknown materials, projected or detiled cutouts). */
+   * mesh-UV albedo-alpha cutout, or `undefined` for materials this system doesn't own. */
   shadowCutout(material: Material): ShadowCutout | null | undefined {
-    const owned = this._surfaces.get(material);
+    const owned = this.surfaces.get(material);
     if (!owned) return undefined;
-    const p = owned.params;
-    if (!p.alphaMask) return null;
-    if (p.uvMode !== 'mesh' || p.detile > 0) return undefined;
+    const { params, maps } = owned;
+    if (!params.alphaMask) return null;
     return {
-      texture: owned.set.albedo,
-      scale: p.scale,
-      offset: p.offset,
+      texture: maps.albedo,
+      scale: 1 / (params.scale * ('metres' in maps ? maps.metres : 1)),
+      offset: params.offset,
       threshold: material.alphaTest,
     };
   }
 
   dispose(): void {
-    for (const material of this._materials.values()) material.dispose();
-    for (const target of this._targets) target.dispose();
-    this._materials.clear();
-    this._loaded.clear();
-    this._sets.clear();
-    this._targets.length = 0;
-    this._shared = null;
+    for (const material of this.materials.values()) material.dispose();
+    for (const resource of this.owned) resource.dispose();
+    this.materials.clear();
+    this.maps.clear();
+    this.owned.length = 0;
   }
 }
-
-export { MaterialSystemNode as MaterialSystem };

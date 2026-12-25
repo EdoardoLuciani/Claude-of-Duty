@@ -95,6 +95,13 @@ export const MODEL_COOKS = {
     // ETC1S tints the grey concrete and metal; the relief and packed maps survive it.
     flags: ['-tc', 'normal,attrib', '-tq', 'color', '1'],
   },
+  world_surfaces: {
+    directory: '.cache/blender/world-surfaces',
+    source: 'world-surfaces.glb',
+    output: 'public/models/props/world-surfaces.runtime.glb',
+    // The relief maps pack unrelated channels, which only UASTC keeps apart.
+    flags: ['-km', '-tc', 'color', '-tq', 'color', '2', '-tq', 'attrib', '1'],
+  },
   field_radio: {
     directory: '.cache/blender/props/field-radio',
     source: 'field-radio.glb',

@@ -82,11 +82,11 @@ export function buildGround(A: Assembler): void {
       if (mouths.some((mouth): boolean => from < mouth.z1 - 0.001 && to > mouth.z0 + 0.001))
         throw new Error(`[world] pavement ${from}..${to} on side ${side} covers an alley mouth`);
       const cz = (from + to) / 2;
-      A.add('concrete', BOX_SOFT(A), LL(IDENT, cx, h / 2, cz, 0, wSlab - 0.05, h, to - from), {
+      A.add('paving', BOX_SOFT(A), LL(IDENT, cx, h / 2, cz, 0, wSlab - 0.05, h, to - from), {
         masks: [0.6, 0.45, 0.2],
       });
       A.add(
-        'concrete',
+        'limestone',
         BOX_SOFT(A),
         LL(IDENT, side * (HW + 0.11), (h + 0.022) / 2, cz, 0, 0.22, h + 0.022, to - from),
         {

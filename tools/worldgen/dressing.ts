@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 
 import type { Rng } from '../../src/core/rng.ts';
+import { kitModule } from './blender-meshes.ts';
 import type { Assembler } from './builder.ts';
 import type { BuildingInfo } from './buildings.ts';
 import {
+  addModule,
+  addRun,
   BOX,
   BOX_FINE,
-  BOX_SOFT,
   BOX_THIN,
   IDENT,
   LL,
@@ -20,7 +22,7 @@ import { ROOF_FIXTURES } from './level/roof-fixtures.ts';
 import { placed } from './placement.ts';
 import { groundY, isOpen } from './queries.ts';
 import type { ClothOptions } from './util.ts';
-import { catenaryTube, clothGeometry, driftBerm, keyedRng, overlapsRect } from './util.ts';
+import { Accum, catenaryTube, clothGeometry, driftBerm, keyedRng, overlapsRect } from './util.ts';
 
 /**
  * WORLD — set dressing.
@@ -88,7 +90,7 @@ function streetFloor(A: Assembler): void {
         // render 7 cm behind it, or the band is buried and does nothing
         const px = side * (KB + 0.056);
         A.add(
-          host.plinthKey ?? 'concrete',
+          host.plinthKey ?? 'ashlar',
           BOX_THIN(A),
           LL(IDENT, px, WH + h / 2 - 0.025, cz, 0, 0.034, h, seg * 0.99),
           { masks: [0.0, 1.0, 0.85] }
@@ -316,6 +318,13 @@ function overheadLines(A: Assembler): void {
   }
 }
 
+/** Stretch a cloth's metre UVs over one repeat of the carpet surface. */
+function wholeCarpet(cloth: THREE.BufferGeometry, w: number, h: number): THREE.BufferGeometry {
+  const uv = cloth.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / w, uv.getY(i) / h);
+  return cloth;
+}
+
 // --- hanging rugs on facades ------------------------------------------------
 function facadeHangings(A: Assembler): void {
   for (const [x, y, z, ry, w, h] of SET_PIECES.hangings) {
@@ -335,14 +344,9 @@ function facadeHangings(A: Assembler): void {
       fray: rng.range(0.015, 0.035),
       bow: -1, // belly out into the street, not through the facade
     });
-    A.addOnce(
-      rng.pick(['fabric_red', 'fabric_teal', 'fabric_cream']),
-      cloth,
-      LL(IDENT, x, y, z, ry),
-      {
-        masks: [0.35, rng.range(0.42, 0.72), 0.2],
-      }
-    );
+    A.addOnce('rug', wholeCarpet(cloth, w, h), LL(IDENT, x, y, z, ry), {
+      masks: [0.35, rng.range(0.42, 0.72), 0.2],
+    });
     // the rail it hangs from
     A.add('metal_rust', BOX_FINE(A), LL(IDENT, x, y + h / 2 + 0.06, z, ry, w + 0.2, 0.035, 0.035), {
       masks: [0.9, 0.5, 0.1],
@@ -360,8 +364,8 @@ function facadeHangings(A: Assembler): void {
         bow: -1,
       });
       A.addOnce(
-        rng.pick(['fabric_red', 'fabric_cream']),
-        c2,
+        'rug',
+        wholeCarpet(c2, w * 0.55, h * 0.7),
         LL(IDENT, x - Math.sin(ry) * (w * 0.75), y - 0.25, z - Math.cos(ry) * (w * 0.75), ry),
         { masks: [0.4, 0.6, 0.25] }
       );
@@ -448,7 +452,8 @@ function dressBuilding(A: Assembler, rng: Rng, info: BuildingInfo): void {
     const rng = keyedRng('balcony-rug', spec.id, bal.side, bal.floor, bal.bay);
     // rug over the railing — instantly reads as inhabited
     if (rng.float() < 0.55) {
-      const cloth = clothGeometry(rng.range(0.8, 1.4), rng.range(0.7, 1.1), {
+      const [cw, ch] = [rng.range(0.8, 1.4), rng.range(0.7, 1.1)];
+      const cloth = clothGeometry(cw, ch, {
         segX: 7,
         segY: 7,
         sag: 0.09,
@@ -459,8 +464,8 @@ function dressBuilding(A: Assembler, rng: Rng, info: BuildingInfo): void {
       });
       const wp = worldOf(pm, bal.x + rng.range(-0.3, 0.3), bal.y + 0.95, -bal.d - 0.03);
       A.addOnce(
-        rng.pick(['fabric_red', 'fabric_teal', 'fabric_cream']),
-        cloth,
+        'rug',
+        wholeCarpet(cloth, cw, ch),
         LL(IDENT, wp[0], wp[1], wp[2], ryOf(pm) + Math.PI),
         { masks: [0.4, 0.55, 0.2], visualOnly: true }
       );
@@ -570,114 +575,59 @@ function alleyLines(A: Assembler): void {
  */
 export function buildGate(A: Assembler): void {
   const rng = keyedRng('gate');
-  const { z, depth, span, height, bodyH, xL0, xL1, hL, xR0, xR1, hR, eastProud, hT } = GATE;
-  const front = z + depth / 2;
-  const box = (
-    key: string,
-    [x, y, zc]: number[],
-    [w, h, d]: number[],
-    masks: [number, number, number],
-    rz = 0
-  ): void => void A.add(key, BOX(A), LL(IDENT, x, y, zc, 0, w, h, d, 0, rz), { masks });
-
-  /** Coping and an uneven row of merlons along a wall top. */
-  const parapet = (key: string, x0: number, x1: number, y: number, zc: number, d: number): void => {
-    const w = x1 - x0 + 0.06; // proud of the ends, or it fights a tower standing on it
-    box('concrete', [(x0 + x1) / 2, y + 0.07, zc], [w, 0.14, d + 0.3], [0.85, 0.4, 0.15]);
-    const n = Math.round((x1 - x0) / 1.5);
-    const pitch = (x1 - x0) / n;
-    for (let i = 0; i < n; i++) {
-      const h = rng.range(0.35, 1.1);
-      const x = x0 + pitch * (i + rng.range(0.42, 0.58));
-      box(key, [x, y + 0.14 + h / 2, zc + d * 0.2], [pitch * 0.62, h, d * 0.45], [0.55, 0.45, 0.2]);
-    }
-  };
-
-  /** One block from `y0` to `y1`: body, corner pilasters, cornice, windows and parapet. */
-  const block = (
-    key: string,
-    [x0, x1]: number[],
-    [y0, y1]: number[],
-    proud: number,
-    windows: [x: number, y: number, w: number, h: number][]
-  ): void => {
-    const cx = (x0 + x1) / 2;
-    const w = x1 - x0;
-    const d = depth + proud;
-    const zc = z + proud / 2;
-    const zf = front + proud;
-    box(key, [cx, (y0 + y1) / 2, zc], [w, y1 - y0, d], [0.45, 0.6, 0.35]);
-    for (const s of [-1, 1])
-      box(
-        key,
-        [cx + s * (w / 2 - 0.3), (y0 + y1) / 2, zf + 0.15],
-        [0.6, y1 - y0, 0.34],
-        [0.6, 0.5, 0.25]
-      );
-    box('concrete', [cx, y1 - 0.22, zc + 0.2], [w + 0.5, 0.3, d + 0.66], [0.8, 0.45, 0.2]);
-    if (y0 === 0) {
-      box('concrete', [cx, 0.4, zc], [w + 0.24, 0.8, d + 0.26], [0.6, 0.85, 0.55]);
-      box('concrete', [cx, y1 * 0.46, zf + 0.11], [w + 0.18, 0.16, 0.3], [0.8, 0.5, 0.25]);
-    }
-    for (const [x, y, ww, h] of windows) {
-      box('window_void', [x, y, zf], [ww, h, 0.04], [0.15, 0.95, 1]);
-      for (const s of [-1, 1]) {
-        box(
-          'concrete',
-          [x, y + s * (h / 2 + 0.1), zf + 0.1],
-          [ww + 0.5, 0.2, 0.36],
-          [0.7, 0.5, 0.25]
-        );
-        box(
-          'concrete_dark',
-          [x + s * (ww / 2 + 0.07), y, zf + 0.08],
-          [0.14, h, 0.2],
-          [0.3, 0.8, 0.8]
-        );
-      }
-    }
-    parapet(key, x0, x1, y1, zc, d);
-  };
-
-  const cxL = (xL0 + xL1) / 2;
-  const cxR = (xR0 + xR1) / 2;
-  block('plaster_sand', [xL0, xL1], [0, hL], 0, [
-    [cxL - 1.9, hL * 0.66, 0.9, 1.5],
-    [cxL, hL * 0.66, 0.9, 1.5],
-    [cxL + 1.9, hL * 0.66, 0.9, 1.5],
-    [cxL, hL * 0.3, 1.1, 1.3],
-  ]);
-  block('plaster_blue', [xR0, xR1], [0, hR], eastProud, [
-    [cxR, hR * 0.62, 1, 1.6],
-    [cxR, hR * 0.34, 0.85, 1.2],
-  ]);
-  block('plaster_cream', [xR0, xR1], [hR - 0.12, hT], eastProud, [
-    [cxR, (hR + hT) / 2, 1.45, 1.15],
-  ]);
-  // a bent aerial breaks the tower's hard corner against the sky
-  A.putS('aerial_mast', xR1 - 0.5, hT, z, 0, 1, 3.6, 1, 0, 0.07);
-
-  // The span over the opening, its rampart walkway and the arch stones under it.
-  const spanH = bodyH - height;
-  box('plaster_sand', [0, height + spanH / 2, z], [span + 0.4, spanH, depth], [0.45, 0.6, 0.35]);
-  box('roof_screed', [0, bodyH + 0.11, front + 0.38], [span + 1.4, 0.22, 0.82], [0.55, 0.35, 0.15]);
+  const { z, span } = GATE;
+  addModule(A, 'city_gate', LL(IDENT, 0, 0, z, Math.PI));
   const r = span / 2;
-  // Raised deck behind the parapet; the rampart sandbags stand on it.
-  box('concrete', [0, bodyH + 0.18, front - 1.675], [span + 1.2, 0.36, 1.85], [0.85, 0.4, 0.15]);
-  parapet('plaster_sand', -r - 0.6, r + 0.6, bodyH + 0.22, front, 1.2);
-  for (let i = 0; i <= 15; i++) {
-    const a = (i / 15) * Math.PI;
-    box(
-      'concrete',
-      [-Math.cos(a) * r, height - r + Math.sin(a) * r * 1.18, z],
-      [0.62, 0.42, depth + 0.14],
-      [0.7, 0.45, 0.25],
-      Math.PI / 2 - a
-    );
+  rubbleMound(A, rng, -r - 1, 0, z + 2.4, 1.2, 16, { key: 'limestone' });
+  rubbleMound(A, rng, r + 1.4, 0, z - 2.1, 1, 12, { key: 'limestone' });
+}
+
+// =============================================================== the vista ==
+const TOWN: [module: string, x: number, z: number, yaw: number, scale: number][] = [
+  ['minaret', 5.5, -83, 0.3, 1],
+  ['mosque', -20, -98, 0.12, 1.15],
+  ['minaret', -96, 34, 0, 0.8],
+  ['mosque', 104, 42, 1.3, 0.8],
+];
+
+/** The town past the map walls, then desert and mountains out to the horizon. */
+export function buildVista(A: Assembler): void {
+  // One mesh per finish: it surrounds every view, so cells would only add draws.
+  const batches = new Map<string, Accum>();
+  const place = (name: string, matrix: THREE.Matrix4): void => {
+    for (const { key, geo } of kitModule(name).parts)
+      batches.getOrInsertComputed(key, (): Accum => new Accum(key)).add(geo, matrix);
+  };
+  for (const [name, x, z, yaw, scale] of TOWN)
+    place(name, LL(IDENT, x, -0.4, z, yaw, scale, scale, scale));
+  for (const [ring, radius] of [68, 84, 103, 126].entries()) {
+    const count = Math.round((radius * 2 * Math.PI) / 17);
+    for (let i = 0; i < count; i++) {
+      const rng = keyedRng('vista-house', ring, i);
+      const angle = ((i + rng.range(-0.25, 0.25)) / count) * Math.PI * 2;
+      const r = radius + rng.range(-5, 5);
+      const x = Math.cos(angle) * r;
+      const cz = Math.sin(angle) * r;
+      // The outer wall is square, so its corners reach past the first ring.
+      if (Math.max(Math.abs(x), Math.abs(cz)) < 65) continue;
+      if (
+        TOWN.some(([name, tx, tz]): boolean => {
+          return Math.hypot(tx - x, tz - cz) < (name === 'mosque' ? 27 : 11);
+        })
+      )
+        continue;
+      const yaw = Math.round(rng.range(0, 4)) * (Math.PI / 2) + rng.range(-0.12, 0.12);
+      const s = rng.range(0.9, 1.25);
+      const name = rng.pick(['house_a', 'house_b', 'house_c', 'house_d']);
+      place(name, LL(IDENT, x, rng.range(-1, 0), cz, yaw, s, s * rng.range(0.85, 1.2), s));
+    }
   }
 
-  rubbleMound(A, rng, -r - 1, 0, z + 1.4, 1.2, 16, { key: 'concrete' });
-  rubbleMound(A, rng, r + 1.4, 0, z - 1.6, 1, 12, { key: 'concrete' });
+  place('country', LL(IDENT, 0, 0, 0));
+  for (const [key, batch] of batches) {
+    A.proto(`vista:${key}`, { geo: batch.build(), key, visualOnly: true, castShadow: false });
+    A.place(`vista:${key}`, LL(IDENT, 0, 0, 0));
+  }
 }
 
 /**
@@ -706,14 +656,13 @@ export function buildPerimeter(A: Assembler): void {
       const pz = z0 + dz * t;
       const h = rng.range(3.0, 3.8);
       A.add(
-        rng.pick(['plaster_sand', 'plaster_cream', 'concrete']),
+        rng.pick(['plaster_sand', 'plaster_cream', 'ashlar']),
         BOX(A),
         LL(IDENT, px, h / 2, pz, ry, len / n + 0.05, h, 0.4),
-        { masks: [0.5, 0.7, 0.4] }
+        { masks: [0.25, 0.4, 0.2] }
       );
-      A.add('concrete', BOX_SOFT(A), LL(IDENT, px, h + 0.06, pz, ry, len / n + 0.14, 0.12, 0.54), {
-        masks: [0.8, 0.4, 0.15],
-      });
+      const half = len / n / 2 + 0.05;
+      addRun(A, 'coping', LL(IDENT, px, h, pz, ry, 1, 1, 1.6).clone(), -half, half, 0);
     }
   }
   // Blocked cross-streets: rubble barricades rather than an invisible wall, so

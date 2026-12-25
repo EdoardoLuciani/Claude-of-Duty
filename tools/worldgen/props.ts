@@ -1,6 +1,6 @@
 import type { SurfaceName } from '../../src/physics/surfaces.ts';
+import { loadPropMeshes } from './blender-meshes.ts';
 import type { Assembler, PrototypeSpec } from './builder.ts';
-import { loadPropMeshes } from './prop-meshes.ts';
 
 /** The shared atlas has no impact surface of its own, so its props must name one. */
 type PropSpec = Omit<PrototypeSpec, 'geo' | 'key'> &

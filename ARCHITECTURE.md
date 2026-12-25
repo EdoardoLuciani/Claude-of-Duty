@@ -11,7 +11,7 @@ rules that span subsystems; how one module works is documented beside its code.
 | -------------------------- | ----------------------------------------------------------- |
 | `models` (core/models.ts)  | Cooked world loading                                        |
 | `render`                   | WebGPU renderer, TSL frame graph, CSM, composite            |
-| `materials`                | Procedural PBR texture forge, prop atlas, surface materials |
+| `materials`                | Baked surface library, prop atlas, surface materials        |
 | `sky`                      | Atmosphere, day/night, environment, volumetric fog          |
 | `world` + tools/worldgen   | Level meshes, metadata, props, spawns                       |
 | `physics`                  | Collision, controllers, rigid bodies, ragdolls, penetration |
@@ -126,9 +126,12 @@ uses `public/models/world/`, Training Grounds `public/models/world/training/`.
 Each map's `level.json` names its hashed products; `public/_headers` serves everything
 else under `models/world/` and the hashed `assets/` as immutable.
 
-- `tools/worldgen/` builds the buildings and streets; props are modelled in
-  [`tools/blender/world_props/`](tools/blender/world_props/README.md) and share one baked
-  atlas, which the `prop` palettes sample through mesh UVs.
+- `tools/worldgen/` lays out the buildings and streets from modules modelled in
+  [`world_architecture/`](tools/blender/world_architecture/README.md). Props come from
+  [`world_props/`](tools/blender/world_props/README.md) and share one baked atlas, which the
+  `prop` palettes sample through mesh UVs.
+- Visual meshes are packed (byte normals and colors, no UVs on world-projected finishes) and
+  large ones split into cells for culling. Collision keeps its own full-precision geometry.
 - Bundles ship props instanced and `src/world/prop-merge.ts` merges them at load; collision and
   navigation never see the merge.
 - The game trusts first-party navigation and lighting bakes; the offline validator checks
@@ -175,6 +178,10 @@ fog/haze → first-person pass → low-health effects → exposure → glare →
   their node graph stay in Three's pass.
 - Surface materials (`src/materials/shader-tsl.ts`) pass authored numbers and colours as
   uniforms so palettes share pipelines; only feature switches may change shader code.
+- A surface is two maps from [`world_surfaces/`](tools/blender/world_surfaces/README.md):
+  albedo with height, and normal, roughness and occlusion or metalness. A finish may name an
+  `under` surface that shows where height, wear and grime break the top coat. Detail and macro
+  noise share one array texture; Ultra has no spare texture slots for another map.
 - Three hashes light IDs and shadow state into shaders. Keep practicals and FX pools
   visible with stable identities and dim with `intensity = 0`. Active point lights must fit
   the light pool/cluster capacity and have positive cutoff ranges. One render-private

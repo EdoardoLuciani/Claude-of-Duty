@@ -33,7 +33,7 @@ const OUTER = HALF_WIDTH + 0.4;
 const matrix = new THREE.Matrix4();
 
 const GROUND: { key: string; rect: [number, number, number, number] }[] = [
-  { key: 'floor_concrete', rect: [-OUTER, APRON_EDGE, OUTER + BAY_SHIFT, FRONT + 0.4] },
+  { key: 'training_hardstand', rect: [-OUTER, APRON_EDGE, OUTER + BAY_SHIFT, FRONT + 0.4] },
   {
     key: 'training_gravel',
     rect: [-SIDE - 0.22, LONG_BACK - 0.4, SIDE + BAY_SHIFT + 0.22, BACK - 0.4],

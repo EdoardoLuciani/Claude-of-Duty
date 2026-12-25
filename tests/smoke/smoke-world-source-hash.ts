@@ -17,6 +17,7 @@ try {
     'src',
     'tools/worldgen',
     'tools/blender/world_props',
+    'tools/blender/world_architecture',
     'tools/lib',
     'tools/export-world.ts',
   ])
@@ -53,6 +54,7 @@ try {
     'tools/worldgen/transfer-codec.ts',
     'tools/worldgen/transfer-worker.ts',
     'tools/blender/world_props/kit.py',
+    'tools/blender/world_architecture/facade.py',
   ]) {
     const before = worldSourceHash(directory),
       sky = skyHash(),

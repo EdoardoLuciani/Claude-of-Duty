@@ -22,7 +22,7 @@ is static AI-painted art (GPT Image 2.6 Sunburst) based on
 `bun run dev` and `bun run build` run `tools/build-assets.ts`, which rebuilds each stale
 Blender asset, cook, procedural texture set and world product. Input hashes live in
 `.cache/assets/`; `--force` rebuilds everything. `bun run build:ci` only builds the
-world, which needs Blender when the prop recipe changed. Shared Blender workflow: [tools/blender/README.md](../tools/blender/README.md);
+world, which needs Blender when the prop or architecture recipe changed. Shared Blender workflow: [tools/blender/README.md](../tools/blender/README.md);
 cooking: [build/README.md](../build/README.md).
 
 ## Weapons
@@ -49,6 +49,8 @@ All in `tools/blender/`, cooked with `bun build/models.ts <id>`:
   Grips: `foregrips/`. Muzzle: `muzzle_brakes/` and one suppressor recipe per can,
   sharing `can.py`. Fit checks load built attachments through `attachment_source.py`.
 - `world_props/`: every map prop and their shared atlas.
+- `world_surfaces/`: the tiling surfaces of both maps.
+- `world_architecture/`: the building kit, city gate, distant town and mountains.
 - `m67/` grenade, `agm114r/` missile, `field_radio/`, `intel_case/`, `ammo_pickup/`. All but
   the missile are baked with `prop_kit/`.
 - `player_arms/`: arms and bandage.
@@ -57,6 +59,8 @@ All in `tools/blender/`, cooked with `bun build/models.ts <id>`:
 
 ## World
 
-Edit [`tools/worldgen/`](../tools/worldgen/README.md) for buildings, streets and placement and
-[`world_props/`](../tools/blender/world_props/README.md) for props. Compile with
-`bun tools/export-world.ts`.
+Edit [`tools/worldgen/`](../tools/worldgen/README.md) for layout and placement,
+[`world_architecture/`](../tools/blender/world_architecture/README.md) for building parts,
+[`world_props/`](../tools/blender/world_props/README.md) for props and
+[`world_surfaces/`](../tools/blender/world_surfaces/README.md) for surfaces. Tints and finishes are in
+[`palette.ts`](../src/world/palette.ts). Compile with `bun tools/export-world.ts`.

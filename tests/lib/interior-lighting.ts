@@ -177,7 +177,7 @@ export async function viewFrozenHour({
 export async function interiorLighting(sceneLux: number): Promise<{
   inside: number;
   outside: number;
-  trim: number;
+  plaster: number;
   joist: number;
   floor: number;
   rms: number;
@@ -212,7 +212,7 @@ export async function interiorLighting(sceneLux: number): Promise<{
   };
   const inside = await air(-18.1),
     outside = await air(-19.15);
-  // Medians on shaded trim, a shaded joist, and a patch of sun through an
+  // Medians on shaded plaster, a shaded joist, and a patch of sun through an
   // actual window. Comparing beauty (not just indirect lux) exercises the CSM.
   const nits = async (x: number, y: number, z: number): Promise<number> => {
     const rt = r.hdrRt,
@@ -233,9 +233,9 @@ export async function interiorLighting(sceneLux: number): Promise<{
       graph.preGain.value
     );
   };
-  const trim = await nits(-18.142, 2.238, 37.675),
+  const plaster = await nits(-18.142, 2.238, 37.675),
     joist = await nits(-15.125, 3.21, 30.937),
-    floor = await nits(-15.514, 0.158, 36.01);
+    floor = await nits(-16.204, 0.158, 35.658);
 
   const wall = world.levelToWorld(-18.16, 1.9, 31.6);
   world.levelToWorld(-12.5, 1.9, 31.6, camera.position);
@@ -314,5 +314,5 @@ export async function interiorLighting(sceneLux: number): Promise<{
     graph.render = draw;
     target.dispose();
   }
-  return { inside, outside, trim, joist, floor, rms: Math.sqrt(squared / count), wallDepth };
+  return { inside, outside, plaster, joist, floor, rms: Math.sqrt(squared / count), wallDepth };
 }

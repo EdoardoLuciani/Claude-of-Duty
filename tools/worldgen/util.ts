@@ -205,6 +205,41 @@ export function trs(
   return out.compose(_p, _q, _s);
 }
 
+/** An unshared copy of `geo` box-mapped in metres, with u along its longest side so timber
+ * grain and brushed metal follow the member, shifted so no two pieces match. */
+function alongGrain(geo: THREE.BufferGeometry, matrix: THREE.Matrix4 | null): THREE.BufferGeometry {
+  const flat = geo.index ? geo.toNonIndexed() : geo.clone();
+  flat.userData = geo.userData;
+  flat.computeBoundingBox();
+  const size = flat.boundingBox!.getSize(new THREE.Vector3());
+  const scale = matrix
+    ? new THREE.Vector3().setFromMatrixScale(matrix)
+    : new THREE.Vector3(1, 1, 1);
+  size.multiply(scale);
+  const at = matrix ? new THREE.Vector3().setFromMatrixPosition(matrix) : new THREE.Vector3();
+  const shift = [hash3(at.x, at.y, at.z), hash3(at.z, at.x, at.y)];
+  const axes = (['x', 'y', 'z'] as const).toSorted((a, b): number => size[b] - size[a]);
+  const position = flat.getAttribute('position');
+  const uv = new Float32Array(position.count * 2);
+  const corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (let i = 0; i < position.count; i += 3) {
+    corners.forEach((corner, k): THREE.Vector3 =>
+      corner.fromBufferAttribute(position, i + k).multiply(scale)
+    );
+    _n.subVectors(corners[1], corners[0]).cross(_v0.subVectors(corners[2], corners[0]));
+    const facing = axes.reduce((a, b): 'x' | 'y' | 'z' =>
+      Math.abs(_n[b]) > Math.abs(_n[a]) ? b : a
+    );
+    const [along, across] = axes.filter((axis): boolean => axis !== facing);
+    corners.forEach((corner, k): void => {
+      uv[(i + k) * 2] = corner[along] + shift[0] * 8;
+      uv[(i + k) * 2 + 1] = corner[across] + shift[1] * 8;
+    });
+  }
+  flat.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return flat;
+}
+
 // ------------------------------------------------------------ accumulator --
 /**
  * Merges transformed geometries into one indexed BufferGeometry.
@@ -223,7 +258,11 @@ export class Accum {
   declare solid: number[] | null;
   declare idx: number[] | null;
   readonly visualRanges: [start: number, end: number][] = [];
-  constructor(name = 'merged') {
+  /** `timber` batches get metre UVs whose u follows each piece's longest side. */
+  constructor(
+    name = 'merged',
+    readonly timber = false
+  ) {
     this.name = name;
     this.pos = [];
     this.nrm = [];
@@ -250,6 +289,7 @@ export class Accum {
     matrix: THREE.Matrix4 | null = null,
     opts: AssemblyOptions | null = null
   ): this {
+    if (this.timber && !geo.userData.metreUVs) geo = alongGrain(geo, matrix);
     const pa = geo.getAttribute('position');
     if (!pa) return this;
     let na = geo.getAttribute('normal');
@@ -800,31 +840,6 @@ export function runoffStreak(
   return g;
 }
 
-// -------------------------------------------------------------- primitives --
-/** Convex/simple polygon extruded along +Y. pts = [[x,z], ...] CCW. */
-export function polyPrism(
-  pts: number[][],
-  height: number,
-  opts: { bevel?: number } = {}
-): THREE.ExtrudeGeometry {
-  const shape = new THREE.Shape();
-  shape.moveTo(pts[0][0], pts[0][1]);
-  for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i][0], pts[i][1]);
-  shape.closePath();
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: height,
-    bevelEnabled: !!opts.bevel,
-    bevelThickness: opts.bevel ?? 0,
-    bevelSize: opts.bevel ?? 0,
-    bevelSegments: 1,
-    steps: 1,
-  });
-  geo.rotateX(-Math.PI / 2);
-  geo.computeVertexNormals();
-  geo.computeBoundingBox();
-  return geo;
-}
-
 /**
  * A drift berm: a ridge of blown sand or swept rubble piled against a wall.
  *
@@ -1008,8 +1023,8 @@ export function clothGeometry(w: number, h: number, opts: ClothOptions = {}): TH
       P[k * 3] = pin ? THREE.MathUtils.lerp(x, pin.x, blend) : x;
       P[k * 3 + 1] = pin ? y + blend * (pin.y - (y + (1 - v) * h)) : y;
       P[k * 3 + 2] = pin ? THREE.MathUtils.lerp(z, pin.z, blend) : z;
-      UV[k * 2] = uu;
-      UV[k * 2 + 1] = v;
+      UV[k * 2] = u * w;
+      UV[k * 2 + 1] = v * h;
       // the hem: a rolled bead at the bottom, a narrower one at the other edges
       const dBottom = v * h;
       const dTop = (1 - v) * h;
@@ -1170,6 +1185,7 @@ export function clothGeometry(w: number, h: number, opts: ClothOptions = {}): TH
   g.setIndex(idx);
   g.computeBoundingBox();
   g.computeBoundingSphere();
+  g.userData.metreUVs = true;
   return g;
 }
 

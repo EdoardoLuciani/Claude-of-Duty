@@ -5,10 +5,11 @@ import type { Assembler } from './builder.ts';
 import { furnishRoom, PARTITION_THICKNESS } from './interiors.ts';
 import type { GeometrySink, ParapetGap, StairOptions } from './kit.ts';
 import {
+  addModule,
+  addRun,
   awning,
   balcony,
   BOX,
-  BOX_SOFT,
   doorUnit,
   drainpipe,
   facadeWall,
@@ -19,7 +20,6 @@ import {
   railFence,
   rubbleMound,
   shopfront,
-  spallPatch,
   stairRun,
   windowState,
   windowUnit,
@@ -79,7 +79,6 @@ export interface BuildingSpec {
   streetSide?: number;
   secondarySide?: number;
   plinthKey?: string;
-  trimKey?: string;
   parapetKey?: string;
   parapetH?: number;
   parapet?: boolean;
@@ -191,6 +190,7 @@ export interface BuildingInfo {
     bay: number;
     x: number;
     y: number;
+    w: number;
     d: number;
     pm: THREE.Matrix4;
   }>;
@@ -270,16 +270,7 @@ function panelMatrix(
   return _pm.compose(_p, _q, _s);
 }
 
-/** Repair-render key per wall colour: close in value, different in mix. */
-const PATCH_KEY: Partial<Record<string, string>> = {
-  plaster_cream: 'plaster_sand',
-  plaster_sand: 'plaster_cream',
-  // A white patch on a blue-grey wall is nearly a stop brighter than the wall and
-  // reads as a sheet of paper taped to the building — a cement repair does not.
-  plaster_blue: 'concrete',
-  plaster_pink: 'plaster_sand',
-  plaster_white: 'concrete',
-};
+const JOINERY = ['joinery_teal', 'joinery_green', 'joinery_blue', 'wood_dark'] as const;
 
 const sideLen = (spec: Pick<BuildingSpec, 'w' | 'd'>, side: number): number =>
   side === 0 || side === 2 ? spec.w : spec.d;
@@ -355,7 +346,7 @@ function openPlinth(
     const pm = panelMatrix(spec, side, 0).clone();
     for (const [a, b] of segments) {
       A.add(key, BOX(A), LL(pm, (a + b) / 2, height / 2, 0, 0, b - a, height, t + 0.14), {
-        masks: [0.55, 0.75, 0.45],
+        masks: [0.2, 0.45, 0.25],
       });
     }
   }
@@ -384,26 +375,11 @@ function terrace(A: Assembler, spec: BuildingSpec, y: number): Terrace {
     BOX(A),
     LL(IDENT, px, y + ph / 2, pz, 0, horiz ? 0.22 : spec.w + 0.1, ph, horiz ? spec.d + 0.1 : 0.22),
     {
-      masks: [0.5, 0.5, 0.2],
+      masks: [0.1, 0.25, 0.1],
     }
   );
-  A.add(
-    'concrete',
-    BOX_SOFT(A),
-    LL(
-      IDENT,
-      px,
-      y + ph + 0.05,
-      pz,
-      0,
-      horiz ? 0.32 : spec.w + 0.2,
-      0.1,
-      horiz ? spec.d + 0.2 : 0.32
-    ),
-    {
-      masks: [0.8, 0.35, 0.1],
-    }
-  );
+  const run = (horiz ? spec.d : spec.w) / 2 + 0.1;
+  addRun(A, 'coping', LL(IDENT, px, y + ph, pz, horiz ? Math.PI / 2 : 0).clone(), -run, run, 0);
   // the returns at each end of the terrace
   for (const s of [-1, 1]) {
     const ex = horiz ? cx : spec.x + s * (spec.w / 2 - 0.11);
@@ -413,7 +389,7 @@ function terrace(A: Assembler, spec: BuildingSpec, y: number): Terrace {
       BOX(A),
       LL(IDENT, ex, y + ph / 2, ez, 0, horiz ? d : 0.22, ph, horiz ? 0.22 : d),
       {
-        masks: [0.5, 0.5, 0.2],
+        masks: [0.1, 0.25, 0.1],
       }
     );
   }
@@ -452,10 +428,10 @@ export function buildBuilding(A: Assembler, spec: BuildingSpec): BuildingInfo {
   const plinthH = spec.plinthH ?? 0.42;
   if (!spec.enterable) {
     A.add(
-      spec.plinthKey ?? 'concrete',
+      spec.plinthKey ?? 'ashlar',
       BOX(A),
       LL(IDENT, spec.x, plinthH / 2, spec.z, 0, spec.w + 0.14, plinthH, spec.d + 0.14),
-      { masks: [0.55, 0.75, 0.45] }
+      { masks: [0.2, 0.45, 0.25] }
     );
   }
 
@@ -489,7 +465,7 @@ export function buildBuilding(A: Assembler, spec: BuildingSpec): BuildingInfo {
   info.roofY = y;
   info.top = y;
   if (spec.enterable) {
-    openPlinth(A, spec, info, t, plinthH, spec.plinthKey ?? 'concrete');
+    openPlinth(A, spec, info, t, plinthH, spec.plinthKey ?? 'ashlar');
   }
 
   // ------------------------------------------------------------------ roof --
@@ -562,9 +538,20 @@ export function buildBuilding(A: Assembler, spec: BuildingSpec): BuildingInfo {
   const sbSide = spec.setback ? (spec.setback.side ?? streetSide) : -1;
   const dpTop =
     sbSide === dpSide ? (info.floorY[spec.setback!.from] ?? info.roofY) + 0.55 : info.roofY + 0.4;
-  drainpipe(A, pmD.clone(), rng.range(-len / 2 + 0.4, -len / 2 + 1.0), dpTop, dpTop);
-  if (rng.float() < 0.6) {
-    drainpipe(A, pmD.clone(), rng.range(len / 2 - 1.0, len / 2 - 0.4), dpTop, dpTop);
+  // Step in from the corner stones until the run clears every opening and balcony.
+  const across = [
+    ...info.facadeOpenings.filter((o): boolean => o.side === dpSide && !o.reserved),
+    ...info.balconies
+      .filter(({ side }): boolean => side === dpSide)
+      .map(({ x, w }): { localX: number; w: number } => ({ localX: x, w })),
+  ];
+  for (const end of rng.float() < 0.6 ? [-1, 1] : [-1]) {
+    for (let inset = 0.62; inset < 3; inset += 0.1) {
+      const x = end * (len / 2 - inset);
+      if (across.some((o): boolean => Math.abs(x - o.localX) < o.w / 2 + 0.34)) continue;
+      drainpipe(A, pmD.clone(), x, dpTop, dpTop);
+      break;
+    }
   }
 
   return info;
@@ -631,6 +618,7 @@ function buildFacade(
   const bays = Math.max(1, Math.round(len / 3.05));
   const bw = len / bays;
   const openings: FacadeOpening[] = [];
+  const stonework = keyedRng('stonework', spec.id).pick(['window_stone', 'window_band'] as const);
   const deco: (() => unknown)[] = [];
 
   const ruinTop = spec.ruin && f === floors - 1;
@@ -692,7 +680,9 @@ function buildFacade(
             t,
             // Rest usable leaves against the inner return, outside traversal.
             open: usable ? Math.PI / 2 : 0,
-            leafKey: rng.pick(['metal_green', 'metal_blue', 'wood_dark']),
+            stone: true,
+            leafStyle: rng.pick(['door_plank', 'door_panel']),
+            leafKey: rng.pick(JOINERY),
           });
         });
         if (usable && !reserved) {
@@ -772,7 +762,16 @@ function buildFacade(
             ? 'open'
             : windowState(rng, f, spec.damage ?? 0.15, { allowLit: !openFace || f > 0 }));
         const windowRng = authored ? keyedRng('window-dress', spec.id, f, side, b) : rng;
-        deco.push((): WallOpening =>
+        // Sealed rooms that are shut up for the afternoon watch the street through an oriel.
+        const oriel = details
+          ? details.includes('oriel')
+          : !arched && f > 0 && !walkable && (st === 'shuttered' || windowRng.float() < 0.12);
+        deco.push((): void => {
+          if (oriel) {
+            const leaf = keyedRng('oriel', spec.id).pick(['wood_dark', 'joinery_teal', 'wood']);
+            addModule(kitA, 'mashrabiya', LL(pm, bx, o.y, 0), { leaf });
+            return;
+          }
           windowUnit(kitA, pm, o, windowRng, {
             t,
             broken,
@@ -784,14 +783,13 @@ function buildFacade(
             shutters: details
               ? details.includes('shutters')
               : !arched && f > 0 && (st === 'shuttered' || rng.float() < 0.4),
-            shutterKey:
-              spec.shutterKey ?? windowRng.pick(['metal_blue', 'metal_green', 'wood_dark']),
+            shutterKey: spec.shutterKey ?? windowRng.pick(JOINERY),
             curtain:
               st === 'curtain' ||
               (!authored && (arched || st === 'glazed') && windowRng.float() < 0.3),
-            lintel: !arched,
-          })
-        );
+            surround: arched ? 'window_arch' : openFace ? stonework : 'window_band',
+          });
+        });
         if (!reserved) info.windows.push({ side, f, x: bx, y: o.y, w, h: height, pm, state: st });
         break;
       }
@@ -810,13 +808,15 @@ function buildFacade(
           doorUnit(kitA, pm, o, {
             t,
             open: floorIsEnterable(spec, f) ? Math.PI / 2 : 0,
-            leafKey: 'wood_dark',
+            stone: true,
+            leafStyle: 'door_panel',
+            leafKey: rng.pick(JOINERY),
           });
           if (!deck) return;
           const [, , , depth, railing] = deck;
           const balY = 0.02; // panel-local; pm already carries the floor height
           balcony(A, pm, bx, balY, bwid, { depth, railing, key: wallKey });
-          info.balconies.push({ side, floor: f, bay: b, x: bx, y: balY, d: depth, pm });
+          info.balconies.push({ side, floor: f, bay: b, x: bx, y: balY, w: bwid, d: depth, pm });
         });
         break;
       }
@@ -862,6 +862,7 @@ function buildFacade(
   }
 
   // ---- the wall itself ----
+  const dmg = spec.damage ?? 0.2;
   const isTop = f === floors - 1;
   facadeWall(A, pm, {
     w: len,
@@ -878,6 +879,7 @@ function buildFacade(
       // extra grime toward the base of the ground floor and under the eaves
       const base = f === 0 ? Math.max(0, 1 - wy / 1.4) : 0;
       const n = fbm3(x * 0.7, wy * 0.7, z * 0.7, 2);
+      out[0] = Math.min(1, out[0] * 0.5 + dmg * 0.5);
       out[1] = Math.min(1, out[1] + base * base * 0.55 * (0.5 + n));
       out[2] = Math.min(1, out[2] + base * base * 0.4);
     },
@@ -943,54 +945,22 @@ function buildFacade(
     addRunoff(g, wr.range(-len / 2 + 0.4, len / 2 - 0.4), h - 0.16, -0.012);
   }
 
-  // ---- string course between floors ----
-  if (f < ctx.floors - 1 && (openFace || rng.float() < 0.5)) {
-    A.add(
-      spec.trimKey ?? 'concrete',
-      BOX_SOFT(A),
-      LL(pm, 0, h - 0.09, -0.055, 0, len + 0.06, 0.13, 0.12),
-      { masks: [0.7, 0.45, 0.2] }
-    );
+  // ---- string course between floors, cornice under the parapet ----
+  const half = len / 2;
+  if (!isTop) {
+    if (openFace || rng.float() < 0.5) addRun(A, 'string', pm, -half - 0.05, half + 0.05, h - 0.09);
+  } else if (!spec.ruin) {
+    if (openFace) addRun(A, 'cornice', pm, -half - 0.1, half + 0.1, h - 0.12);
+    else addRun(A, 'string', pm, -half - 0.05, half + 0.05, h - 0.09);
   }
-  // ---- top cornice ----
-  if (f === ctx.floors - 1 && !spec.ruin) {
-    A.add(
-      spec.trimKey ?? 'concrete',
-      BOX_SOFT(A),
-      LL(pm, 0, h - 0.14, -0.11, 0, len + 0.14, 0.22, 0.2),
-      { masks: [0.75, 0.5, 0.25] }
-    );
-  }
-
-  // ---- damage: spalled render exposing brick, bullet-pocked plaster ----
-  const dmg = spec.damage ?? 0.2;
-  const spalls = Math.round(dmg * 5 * (openFace ? 1.4 : 0.7));
-  for (let i = 0; i < spalls; i++) {
-    const sx = rng.range(-len / 2 + 0.5, len / 2 - 0.5);
-    const sy = rng.range(0.4, h - 0.5);
-    const pw = rng.range(0.35, 1.0);
-    const ph = rng.range(0.3, 0.8);
-    const g = spallPatch(rng, pw, ph, 0.03);
-    // A patch is surface finish; it cannot span a real opening.
-    if (inOpening(sx, sy, pw * 0.5, ph * 0.5, wallHoles, 0.12)) {
-      g.dispose();
-      continue;
-    }
-    A.addOnce('brick_fine', g, LL(pm, sx, sy, 0.01, 0, 1, 1, 1));
-  }
-  // patched render — a slightly different mix where somebody repaired it. Kept
-  // in the same value family as the wall, or it reads as a paper poster.
-  if (openFace && rng.float() < 0.5) {
-    const px = rng.range(-len / 2 + 1, len / 2 - 1);
-    const py = rng.range(0.5, h - 1.2);
-    const pw = rng.range(0.6, 1.4);
-    const ph = rng.range(0.5, 1.1);
-    const g = spallPatch(rng, pw, ph, 0.02);
-    // Same value family as the wall: a bright white patch on cream render reads
-    // as a sheet of paper stuck to the building.
-    if (!inOpening(px, py, pw * 0.5, ph * 0.5, wallHoles, 0.12)) {
-      A.addOnce(PATCH_KEY[wallKey] ?? 'plaster_sand', g, LL(pm, px, py, 0.013, 0, 1, 1, 1));
-    } else g.dispose();
+  // ---- dressed corner at the panel's +x end ----
+  if (openFace || (side + 3) % 4 === streetSide) {
+    const base = f === 0 ? (spec.plinthH ?? 0.42) : 0;
+    const top = h - (isTop && !spec.ruin ? 0.28 : 0.18);
+    const pairs = Math.round((top - base) / 0.62);
+    const rise = (top - base) / pairs;
+    for (let i = 0; i < pairs; i++)
+      addModule(A, 'quoin', LL(pm, half, base + i * rise, 0, 0, 1, rise / 0.62, 1));
   }
 
   // ---- bullet pocks, clustered where somebody took cover ----
@@ -1035,34 +1005,33 @@ function interiorSlab(
   const key = roof ? 'roof_screed' : 'floor_concrete';
   const hole = spec.enterable ? (spec.stairHoles?.[level] ?? null) : null;
   const thick = roof ? 0.26 : 0.2;
-  if (!hole) {
-    A.add(key, BOX(A), LL(IDENT, bounds.x, y - thick / 2, bounds.z, 0, iw, thick, id), {
+  const x0 = bounds.x - iw / 2;
+  const x1 = bounds.x + iw / 2;
+  const z0 = bounds.z - id / 2;
+  const z1 = bounds.z + id / 2;
+  // picture-frame decomposition around the void
+  const parts = hole
+    ? [
+        [x0, z0, x1, hole.z0],
+        [x0, hole.z1, x1, z1],
+        [x0, hole.z0, hole.x0, hole.z1],
+        [hole.x1, hole.z0, x1, hole.z1],
+      ]
+    : [[x0, z0, x1, z1]];
+  for (const [ax, az, bx, bz] of parts) {
+    const w = bx - ax;
+    const d = bz - az;
+    if (w < 0.05 || d < 0.05) continue;
+    const [cx, cz] = [(ax + bx) / 2, (az + bz) / 2];
+    A.add(key, BOX(A), LL(IDENT, cx, y - thick / 2, cz, 0, w, thick, d), {
       masks: roof ? [0.45, 0.25, 0.12] : [0.3, 0.55, 0.35],
     });
-  } else {
-    // picture-frame decomposition around the void
-    const x0 = bounds.x - iw / 2;
-    const x1 = bounds.x + iw / 2;
-    const z0 = bounds.z - id / 2;
-    const z1 = bounds.z + id / 2;
-    const hx0 = hole.x0;
-    const hx1 = hole.x1;
-    const hz0 = hole.z0;
-    const hz1 = hole.z1;
-    const parts = [
-      [x0, z0, x1, hz0],
-      [x0, hz1, x1, z1],
-      [x0, hz0, hx0, hz1],
-      [hx1, hz0, x1, hz1],
-    ];
-    for (const [ax, az, bx, bz] of parts) {
-      const w = bx - ax;
-      const d = bz - az;
-      if (w < 0.05 || d < 0.05) continue;
-      A.add(key, BOX(A), LL(IDENT, (ax + bx) / 2, y - thick / 2, (az + bz) / 2, 0, w, thick, d), {
-        masks: roof ? [0.45, 0.25, 0.12] : [0.3, 0.55, 0.35],
-      });
-    }
+    if (roof) continue;
+    // the boards the joists carry, so a ceiling is not the floor above seen from below
+    A.add('wood', BOX(A), LL(IDENT, cx, y - thick - 0.006, cz, 0, w, 0.012, d), {
+      masks: [0.2, 0.5, 0.3],
+      visualOnly: true,
+    });
   }
   // exposed ceiling beams / joists under the slab, seen from inside
   if (!roof && level <= interiorFloorCount(spec)) {
@@ -1439,7 +1408,7 @@ function buildInterior(
         warp: 0.015,
       });
     }
-    A.add('concrete', BOX(A), LL(IDENT, px, y + 2.6, pz, 0, 2.7, 0.2, 2.9), {
+    A.add('limestone', BOX(A), LL(IDENT, px, y + 2.6, pz, 0, 2.7, 0.2, 2.9), {
       masks: [0.5, 0.45, 0.2],
     });
   }

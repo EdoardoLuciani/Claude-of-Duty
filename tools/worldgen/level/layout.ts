@@ -103,7 +103,6 @@ export const BUILDINGS: BuildingSpec[] = [
     floors: 2,
     setback: { from: 1, depth: 2.6, side: 1 },
     wallKey: 'plaster_cream',
-    trimKey: 'concrete',
     streetSide: 1,
     secondarySide: 2,
     damage: 0.25,

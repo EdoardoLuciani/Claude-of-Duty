@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { deinterleaveGeometry, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** Wide enough to keep draws low, small enough that most of the level still culls. */
 const CELL_METRES = 48;
@@ -16,6 +16,7 @@ interface Placement {
 export function mergeProps(props: readonly THREE.InstancedMesh[]): THREE.Mesh[] {
   const cells = new Map<string, Placement[]>();
   for (const mesh of props) {
+    deinterleaveGeometry(mesh.geometry); // glTF pads packed attributes to four bytes
     const { array } = mesh.instanceMatrix;
     const { palette, castShadow, owLodDist } = mesh.userData;
     for (let instance = 0; instance < mesh.count; instance++) {

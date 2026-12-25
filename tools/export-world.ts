@@ -25,9 +25,9 @@ import { exportGlb } from './lib/export-glb.ts';
 import { NAV_VERSION } from './lib/nav-format.ts';
 import { skyConfigHash, transferInputs } from './lib/transfer-format.ts';
 import { writeAtomic } from './lib/write-atomic.ts';
+import { bakeMeshes } from './worldgen/blender-meshes.ts';
 import { buildCollision } from './worldgen/pack.ts';
 import { PLAYABLE_MAP_BUILDERS } from './worldgen/playable-builds.ts';
-import { propMeshFile } from './worldgen/prop-meshes.ts';
 import { worldSourceHash } from './worldgen/source-hash.ts';
 import { bakeTransfer } from './worldgen/transfer-bake.ts';
 import { overheadRegions } from './worldgen/transfer-charts.ts';
@@ -227,7 +227,7 @@ async function compileWorld(
 }
 
 const sourceHash = worldSourceHash(ROOT);
-propMeshFile(); // the world tests read it too, even when both worlds are up to date
+bakeMeshes(); // the world tests read them too, even when both worlds are up to date
 for (const map of PLAYABLE_MAPS) {
   const out = join(OUT, map.bundleDirectory);
   if (cacheReady(out, map, sourceHash)) console.log(`[world] up to date: ${map.label}`);
