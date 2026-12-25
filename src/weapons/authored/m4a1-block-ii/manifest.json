@@ -147,11 +147,11 @@
     }
   },
   "stats": {
-    "triangles": 32088,
+    "triangles": 32122,
     "primitives": 18,
     "materials": 1,
     "meshes": 18,
-    "bytes": 17569220,
+    "bytes": 15852164,
     "images": 3
   },
   "textureResolution": 2048,

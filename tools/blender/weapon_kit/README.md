@@ -6,12 +6,14 @@ on top of [`prop_kit/`](../prop_kit/README.md). Recipes model ordinary Blender o
 
 - `bake.py`: `Workshop` unwraps, hides, packs and bakes; `join` merges finished parts into one
   draw, drops faces nothing can see and keeps vertex groups.
-- `finishes.py`: coated, bright, moulded, stippled, checkered, rubber, cartridge and painted finishes.
-- `detail.py`: `Detail` places what only the bake has: slots, pins, screws, knurling, lettering.
+- `finishes.py`: coated, bright, moulded, smoked, stippled, checkered, rubber, cartridge and painted finishes.
+- `detail.py`: `Detail` places what only the bake has: slots, pins, screws, knurling, lettering, rail codes.
 - `shapes.py`: outlines with a machined rim or eased corners. `charts.py`: UV charts.
 
 Authoring rules:
 
+- Take colors, markings and wear from the photographs each gun's README links. Marks are mostly
+  engraved without paint (`CUT`), and metal shows only at a coated finish's `knocks`.
 - A bevel modifier of .7 mm or more keeps one chamfer in the mesh. Smaller ones exist only in the
   normal map, so don't spend geometry on them. Where a hand or mount needs the exact surface, stay
   under that width.

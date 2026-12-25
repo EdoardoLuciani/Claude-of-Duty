@@ -1,5 +1,5 @@
 {
-  "asset": "Early AX338 / Dark Earth / factory brake / removable rail irons / no optional attachments",
+  "asset": "Early AX338 / Dark Earth furniture / factory brake / removable rail irons / no optional attachments",
   "units": "metres",
   "clips": {
     "Idle": {
@@ -162,11 +162,11 @@
     }
   },
   "stats": {
-    "triangles": 24460,
+    "triangles": 25422,
     "primitives": 12,
     "materials": 1,
     "images": 3,
-    "bytes": 15670016
+    "bytes": 13476064
   },
   "textureResolution": 2048,
   "contactGeometry": {
@@ -198,32 +198,6 @@
         ]
       },
       {
-        "part": "Magazine formed rib",
-        "min": [
-          -0.018,
-          -0.036,
-          -0.11350001
-        ],
-        "max": [
-          -0.0166,
-          0.058,
-          -0.11050001
-        ]
-      },
-      {
-        "part": "Magazine formed rib.001",
-        "min": [
-          -0.018,
-          -0.036,
-          -0.0395
-        ],
-        "max": [
-          -0.0166,
-          0.058,
-          -0.0365
-        ]
-      },
-      {
         "part": "Magazine feed lip",
         "min": [
           -0.0155,
@@ -234,32 +208,6 @@
           -0.0105,
           0.06900001,
           -0.026
-        ]
-      },
-      {
-        "part": "Magazine formed rib.002",
-        "min": [
-          0.0166,
-          -0.036,
-          -0.11350001
-        ],
-        "max": [
-          0.018,
-          0.058,
-          -0.11050001
-        ]
-      },
-      {
-        "part": "Magazine formed rib.003",
-        "min": [
-          0.0166,
-          -0.036,
-          -0.0395
-        ],
-        "max": [
-          0.018,
-          0.058,
-          -0.0365
         ]
       },
       {

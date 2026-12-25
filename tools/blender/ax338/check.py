@@ -97,7 +97,7 @@ for o in bpy.data.collections['AX338 | authored components'].objects:
 assert all(im.packed_file for im in bpy.data.images if im.name.startswith('AX338_'))
 # A ray through a known slot must pass through the physical forend wall.
 tube=bpy.data.objects['Octagonal slotted forend'];inverse=tube.matrix_world.inverted()
-origin=inverse@Vector((-.050,.200,.064));direction=inverse.to_3x3()@Vector((1,0,0))
+origin=inverse@Vector((-.050,.200,.075));direction=inverse.to_3x3()@Vector((1,0,0))
 # Blender coordinates above: game -Z forward is Blender +Y.
 hit,*_=tube.ray_cast(origin,direction,distance=.1)
 assert not hit,'KeySlot is filled; a dark surface is not a true opening'

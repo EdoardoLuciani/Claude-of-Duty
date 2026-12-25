@@ -30,5 +30,6 @@ from mcx.review_hands import select_review_clip; select_review_clip('Reload_Empt
 ```
 
 References: [SIG 2018 catalog p. 49](https://luxuscap.com/wp-content/uploads/2025/12/2018-SIG-SAUER-COMMERCIAL-CATALOG.pdf#page=51),
-[product photo](https://images.eurooptic.com/images/products/sig-sauer/0/sig-sauer-mcx-virtus-sbr-9-rifle-rmcx-300b-9b-tap-sbr.jpg).
+[product photo](https://images.eurooptic.com/images/products/sig-sauer/0/sig-sauer-mcx-virtus-sbr-9-rifle-rmcx-300b-9b-tap-sbr.jpg),
+[left-side photo](https://therangewi.com/sig-mcx-virtus-review/) (markings, magazine, stock).
 Register the side view on the rail teeth with a single uniform scale.

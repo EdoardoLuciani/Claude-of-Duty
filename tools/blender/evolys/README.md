@@ -26,3 +26,6 @@ Sources: `build.py` (geometry, finishes, belt), `actions.py` (clips, hands, even
   shown with it.
 - `MOUNT_rail` (right side) takes the TOR Mini or TLR; `MOUNT_foregrip` (underside) takes
   either grip independently.
+
+References: [FN's 7.62 studio photo and bench photos](https://sadefensejournal.com/visiting-fnh-u-k-and-getting-hands-on-with-the-ultralight-evolys-machine-gun/),
+[7.62 with its pouch](https://www.thefirearmblog.com/blog/2021/09/21/first-look-fn-evolys/).

@@ -1,25 +1,24 @@
-"""MCX finishes: worn Elite Concrete receivers over black controls and moulded furniture."""
+"""MCX finishes: Elite Concrete receivers, black controls, moulded furniture and a smoked magazine."""
 from reflectance import BRASS, COPPER, STEEL
-from weapon_kit.finishes import BLACK, NYLON, PHOSPHATE, bright, cartridge, coated, moulded, painted, rubber, stippled
+from weapon_kit.finishes import BLACK, NYLON, PHOSPHATE, bright, cartridge, coated, moulded, rubber, smoked, stippled
 
-CONCRETE = (.080, .074, .066)
+CONCRETE, SMOKE = (.077, .079, .081), (.052, .039, .034)
 PORT, MUZZLE = (-6, -26, 12), (310, 0, 9)    # soot sources in asset millimetres
 
 
 def build_materials(shop):
     makers = {
-        'coating': lambda inks: coated(CONCRETE, .50, wear=.52, scuff=.6, grain=.45, thin=1.5, dust=.3, inks=inks,
-                                       soot=[(PORT, 36, .6)]),
-        'anodized': lambda inks: coated(BLACK, .43, wear=.46, scuff=.55, dust=.16, inks=inks),
-        'steel': lambda inks: coated(PHOSPHATE, .46, STEEL, wear=.55, scuff=.5, grain=.6, bare=.28, thin=2.2, dust=.2,
-                                     inks=inks, soot=[(MUZZLE, 42, .9)]),
+        'coating': lambda inks: coated(CONCRETE, .50, grain=.4, thin=1.3, dust=.2, inks=inks, soot=[(PORT, 32, .35)],
+                                       knocks=[((37, 0, -58), 20, .55)]),
+        'anodized': lambda inks: coated(BLACK, .46, dust=.14, inks=inks),
+        'steel': lambda inks: coated(PHOSPHATE, .46, STEEL, grain=.6, bare=.28, thin=1.6, dust=.14, inks=inks, soot=[(MUZZLE, 42, .7)]),
         'sight': lambda inks: coated(PHOSPHATE, .62, STEEL, wear=.05, scuff=.1, grain=.5, polish=.04, dust=.1),
         'burnished': lambda inks: bright((.46, .455, .45), .30, inks=inks, soot=[(PORT, 26, .35)]),
-        'polymer': lambda inks: moulded(NYLON, .60, wear=.55, inks=inks),
-        'stipple': lambda inks: stippled(NYLON, 1.5),
+        'polymer': lambda inks: moulded(NYLON, .60, inks=inks),
+        'stipple': lambda inks: stippled(NYLON),
         'rubber': lambda inks: rubber(),
         'brass': lambda inks: cartridge(BRASS),
         'copper': lambda inks: cartridge(COPPER, .3, name='copper'),
-        'red': lambda inks: painted((.32, .025, .012), .62),
+        'smoke': lambda inks: smoked(SMOKE, inks=inks),
     }
     return {name: shop.finish(name, make) for name, make in makers.items()}

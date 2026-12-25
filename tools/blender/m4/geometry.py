@@ -4,40 +4,45 @@ import bpy
 from mathutils import Vector, Matrix
 import picatinny
 from weapon_kit.detail import Detail
+from weapon_kit.finishes import CUT
+
+WHITE = (.42,.42,.40)
 
 def detail(d, bore, gas, guard_rear, guard_front):
-    """Everything only the bake sees, in game coordinates. Words are primary-backed; typography,
-    panel lines and pin seats are approximate."""
+    """Everything only the bake sees, in game coordinates. Markings follow photographs of a Colt M4A1 lower
+    and the RIS II FSP rail; the serial is invented."""
     lower, upper = 'Colt lower forging', 'Colt upper forging'
-    d.text(lower,'M4A1 CARBINE',-1,.0200,(-.092,.0405),.0030)
-    d.text(lower,'CAL. 5.56 MM',-1,.0200,(-.092,.0355),.0022)
-    d.text(lower,'W 556182',-1,.0200,(-.092,.0310),.0026)
-    for word,at in [('SAFE',(.050,.0540)),('SEMI',(.029,.0555)),('AUTO',(.006,.0535))]:
-        d.text(lower,word,-1,.018,at,.0017,color=(.46,.46,.43),depth=-.6)
-    d.text('USGI formed aluminum body','OKAY IND.',-1,.0123,(-.092,-.056),.0026,'sans',depth=-1.6)
+    d.roundel(lower,'C',-1,.0200,(-.080,.0400),.0040,color=CUT)
+    for label,y,cap in [('PROPERTY',.0332,.0021),('OF U.S. GOVT.',.0299,.0015),('M4A1 CARBINE',.0271,.0015),('CAL 5.56 MM.',.0243,.0015),('W556182',.0208,.0018)]:
+        d.text(lower,label,-1,.0200,(-.080,y),cap,align='CENTER',color=CUT,depth=-1.6)
+    d.matrix_code(lower,-1,.0199,(-.0525,.0190),.0050,CUT)
+    for label,y in [('COLT DEFENSE',.0545),('HARTFORD, CONN.',.0521),('U.S.A.',.0497)]:
+        d.text(lower,label,-1,.0176,(.0040,y),.0012,align='CENTER',color=CUT,depth=-1.2)
+    for word,at in [('SAFE',(.050,.0540)),('SEMI',(.029,.0555)),('AUTO',(.0165,.0520))]:
+        d.text(lower,word,-1,.018,at,.0015,color=CUT,depth=-1.2)
+    # The property office's lasered label.
+    for label,y in [('CAGE 13629',.0385),('PART# 12972700',.0362),('SERIAL# W556182',.0339)]:
+        d.text(lower,label,1,.0199,(-.0590,y),.0013,'sans',color=WHITE,depth=-.3)
+    d.matrix_code(lower,1,.0199,(-.0885,.0362),.0056,WHITE)
+    d.text('USGI formed aluminum body','11 14',-1,.0123,(-.079,-.052),.0022,'sans',color=CUT,depth=-1.2)
     for side in (-1,1):
-        d.wall(lower,side,.0199,[(-.0955,.018),(-.0955,.0445),(-.052,.0445),(-.052,.0135),(-.075,.0165)],.45,round=.5)
+        # The well's flared lip and the step the catch sits behind.
+        d.slot(lower,side,.0199,(-.0975,.0178),(-.0400,.0074),.0011,.6,round=.35)
+        if side==-1:d.slot(lower,side,.0199,(-.0610,.0560),(-.0610,.0125),.0010,.5,round=.3)
         for point in [(.0065,.0405),(-.0125,.0470)]:d.pin(lower,side,.0175,point,2.0)
         d.pin(lower,side,.0178,(.041,.0335),1.3)
-        d.wall(upper,side,.0181,[(-.118,.0905),(-.118,.0913),(.050,.0913),(.050,.0905)],.5,round=.15)
-        d.wall(upper,side,.0182,[(-.118,.0565),(-.118,.0585),(.040,.0585),(.040,.0565)],.35,round=.2)
     # Forge marks and the relieved pocket the dust cover folds into.
     d.text(upper,'C  AF',1,.0180,(-.103,.066),.0030,depth=1.4)
     d.wall(upper,1,.0179,[(-.090,.0590),(-.090,.0645),(-.014,.0645),(-.014,.0590)],.5,round=.3)
     d.rows(lower,(0,.027,-.0995),(0,-.1,-1),(0,1,0),6,3.0,(16,1.5),.7,step=(0,1,0))
-    # Pictogram bullets beside the selector.
-    for z in (.0545,.0245,.0015):
-        d.wall(lower,-1,.0178,[(z,.0505),(z,.0517),(z+.0025,.0517),(z+.0036,.0511),(z+.0025,.0505)],.35,round=.1)
-    # Rail slot numbers, printed on every second groove bed.
-    d.slot_numbers('Upper receiver rail web',-.136,.055,-.067,bore+.0286,(.40,.40,.38))
-    d.slot_numbers('RIS II top web',guard_front,guard_rear,-.250,bore+.0286,(.46,.42,.34),'T',lambda z:abs(z-gas)<.034)
-    # Furniture: cheek traction, mould seam, lightening pockets and a ribbed pad.
+    # Every second groove bed carries its slot code; the four rails count together from the receiver.
+    d.slot_numbers('Upper receiver rail web',-.136,.055,-.067,bore+.0286,WHITE,'T',first=0)
+    for name,letter,out,height in [('top','T',(0,1,0),.0286),('bottom','B',(0,-1,0),.02855),('-1','L',(-1,0,0),.028321),('1','R',(1,0,0),.028321)]:
+        d.slot_numbers(f'RIS II {name} web',guard_front,guard_rear,-.250,height,WHITE,letter,
+                       (lambda z:abs(z-gas)<.034) if name=='top' else None,first=16,out=out,centre=(0,bore,0))
+    # Furniture: lightening pockets and a ribbed pad.
     for side in (-1,1):
-        d.rows('LMT SOPMOD body',(side*.0283,.068,.186),(side*.883,.469,0),(-side*.469,.883,0),3,4.2,(138,1.6),.8,step=(-side*.469,.883,0))
-        d.rows('LMT SOPMOD body',(side*.0327,.0545,.100),(side,0,0),(0,1,0),4,2.6,(1.2,8),.6)
         d.wall('LMT structural web',side,.009,[(.186,.018),(.234,.018),(.234,-.012),(.214,-.002)],1.4,round=.5)
-        d.text('LMT SOPMOD body','LMT DEFENSE',side,.0330,(.200 if side==-1 else .240,.0500),.0032,'square',depth=1.0)
-        d.text('LMT adjustment lever','PULL',side,.0145,(.144 if side==-1 else .156,.0255),.0022,'sans')
     d.rows('SOPMOD rubber buttpad',(0,.029,.284),(0,0,1),(0,1,0),25,4.8,(80,2.1),1.5,step=(0,1,0),round=.4)
     d.rows('LMT adjustment lever',(0,-.0005,.2085),(0,-.6,.8),(0,.8,.6),5,1.9,(24,.8),.5,step=(0,.8,.6))
     # Turned grooves: labyrinth seals, barrel shoulder, castle nut and carrier.
@@ -49,7 +54,7 @@ def detail(d, bore, gas, guard_rear, guard_front):
     d.flutes('Buffer extension',(0,bore,.088),14.55,10,(1.4,10),.5)
     d.rows('Charging T bow',(0,.0985,.0785),(0,0,1),(0,1,0),24,2.1,(.9,6),.5)
     d.rows('MaTech ranging wedge',(.0101,.1165,.017),(1,0,0),(0,1,0),6,2.6,(.5,3.2),.35)
-    d.text('MaTech ranging wedge','3 4 5 6',-1,.0101,(.010,.1165),.0018,color=(.6,.6,.56),depth=-.4)
+    d.text('MaTech ranging wedge','3 4 5 6',-1,.0101,(.010,.1165),.0016,color=WHITE,depth=-.4)
     for side in (-1,1):
         d.pin('MaTech rail base',side,.0166,(.032,.109),2.6,'slot')
         d.pin('MaTech rail base',side,.0166,(.012,.109),2.6,'slot')
@@ -201,6 +206,9 @@ def build_geometry(shop, materials):
         o.rotation_quaternion=xyz((0,0,1)).rotation_difference(xyz(assist_axis));o.rotation_mode='QUATERNION'
     profile('Bolt catch paddle',[(-.018,.053),(-.005,.053),(-.003,.043),(-.015,.042)],.0036,steel,x=-.019,bevel=.0005)
     for y in (.0445,.046,.0475):box('Bolt catch serration',(-.021,y,-.009),(.0004,.0005,.009),steel,bevel=.0001)
+    # The magazine catch's stamped arm lies along the well.
+    profile('Magazine catch arm',[(-.0555,.0445),(-.0570,.0460),(-.0570,.0480),(-.0555,.0494),(-.0530,.0492),(-.0300,.0482),
+        (-.0265,.0496),(-.0235,.0480),(-.0235,.0440),(-.0265,.0424),(-.0300,.0440),(-.0530,.0447)],.0030,steel,x=-.0198,bevel=.0005)
     box('Magazine release fence',(.018,.0505,-.0295),(.0045,.015,.021),anodized,bevel=.0015)
     box('Magazine release button',(.0215,.0505,-.0295),(.0038,.011,.014),steel,release,.001)
     for z in (-.034,-.031,-.028,-.025):box('Magazine button serration',(.0235,.0505,z),(.0003,.007,.0005),burnished,release,.0001)

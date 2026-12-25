@@ -19,7 +19,8 @@ Scratch review: `build.py -- --output DIR`, then `bun build/models.ts mpx DIR`.
 | Rail     | `MOUNT_rail`, upper-right chamfer   | Canted, but the laser still points along the bore |
 | Foregrip | `MOUNT_foregrip`, underside adapter | Grips use different grooves                       |
 
-Reference: [2019 SIG defense catalog p. 23][catalog] (MPX 8″ SBR). The game's deployed irons,
+Reference: [2019 SIG defense catalog p. 23][catalog] (MPX 8″ SBR); markings and controls from
+[close-ups](https://harrysholsters.com/sig-mpx-review/). The game's deployed irons,
 thread protector and side rail differ from the photo on purpose.
 
 [catalog]: https://www.sigsauer.com/pub/media/sigsauer/resources/2019_DEFENSE_CATLOG_web.pdf#page=25

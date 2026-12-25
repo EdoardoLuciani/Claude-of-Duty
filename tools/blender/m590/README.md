@@ -21,8 +21,8 @@ cross the stock, receiver or trigger guard.
 The receiver carries an
 [AIMPRO-style rail](https://jerkingthetrigger.com/2013/10/29/aimpro-tactical-ghost-ring-rail/)
 with an integrated ghost ring and a scout extension. Irons are fixed (`removableIrons`
-unset), so optics must clear them. The vented barrel shield and the five-round side saddle are
-fixed dressing; `check.py` keeps the pump, both hands and optics clear of them.
+unset), so optics must clear them. The five-round side saddle is fixed
+dressing; `check.py` keeps the pump, both hands and optics clear of it.
 
 | Datum          | Ownership                                         |
 | -------------- | ------------------------------------------------- |
@@ -36,3 +36,6 @@ keeps the factory crown. The `suppressor` fit mounts the
 `muzzle.py` sweep hands, mechanisms, optics, laser and can through every clip. Rails follow
 the [shared Picatinny profile](../README.md#common-picatinny-interface) and the
 [laser contract](../tor_mini/README.md#weapon-mounting).
+
+References: [Mossberg 2016 catalog, SKU 50774](https://resources.mossberg.com/hubfs/eBook_PDF/Mossberg-2016-NewProducts.pdf),
+[close-ups](https://www.breachbangclear.com/mossberg-590a1-review/).

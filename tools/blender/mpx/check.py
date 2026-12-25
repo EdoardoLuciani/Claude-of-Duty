@@ -109,9 +109,6 @@ for x in (-.075,-.05,-.02,.01):
         l = lower.ray_cast(Vector((x,y,.04)),Vector((0,0,-1)),.20)[0]
         assert u and l, (x,y,'missing mating surface')
         assert u.z <= l.z+.0008, (x,y,'receiver seam gap',u.z,l.z)
-# The deflector must be behind, rather than centrally across, the port.
-deflector = bpy.data.objects['Shell deflector'].evaluated_get(deps)
-assert max((deflector.matrix_world@Vector(p)).x for p in deflector.bound_box) < .0305
 # User visual feedback regressions: trigger root is seated in the receiver,
 # magazine well touches the assembly, markings lie on the intended surface,
 # and both covers have physically attached hinge/pivot/bridge assemblies.

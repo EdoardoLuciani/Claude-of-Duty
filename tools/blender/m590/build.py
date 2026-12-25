@@ -17,19 +17,18 @@ from m590.actions import author_actions
 ROOT=Path(__file__).resolve().parents[3]
 from m590.export_actions import prepare_export_actions, validate_export
 from m590.skin import build_mechanical_skin
-from prop_kit.finishes import Canvas, Ink
 from reflectance import BRASS, STEEL
 from weapon_kit.bake import Workshop, join
 from weapon_kit.detail import Detail
 from weapon_kit.shapes import skin
-from weapon_kit.finishes import BLACK, NYLON, PHOSPHATE, bright, cartridge, coated, moulded, painted, rubber as rubbered
+from weapon_kit.finishes import BLACK, CUT, NYLON, PHOSPHATE, bright, cartridge, coated, moulded, painted, rubber as rubbered
 
-INK,HULL=(.40,.40,.38),(.19,.006,.009)
+HULL=(.19,.006,.009)
 PORT,MUZZLE=(20,132,63),(0,662,68)    # soot sources in asset millimetres
 FINISHES={
-    'parkerized':lambda inks:coated(PHOSPHATE,.60,STEEL,wear=.55,scuff=.55,grain=.9,bare=.30,thin=2.0,dust=.24,inks=inks,soot=[(PORT,26,.4),(MUZZLE,60,.95)]),
-    'anodized':lambda inks:coated(BLACK,.48,wear=.52,scuff=.6,dust=.18,inks=inks,soot=[(PORT,30,.5)]),
-    'polymer':lambda inks:moulded(NYLON,.60,wear=.55,scuff=.6,inks=inks),
+    'parkerized':lambda inks:coated(PHOSPHATE,.58,STEEL,grain=.9,bare=.30,thin=1.6,dust=.16,inks=inks,soot=[(PORT,26,.3),(MUZZLE,40,.7)],knocks=[((0,652,96),16,.6)]),
+    'anodized':lambda inks:coated(BLACK,.52,grain=.6,dust=.14,inks=inks,soot=[(PORT,30,.3)],knocks=[((0,68,24),22,.45)]),
+    'polymer':lambda inks:moulded(NYLON,.62,inks=inks),
     'rubber':lambda inks:rubbered(),
     'bolt':lambda inks:bright((.50,.495,.49),.26,inks=inks,soot=[(PORT,20,.3)]),
     'sight':lambda inks:coated(PHOSPHATE,.62,STEEL,wear=.10,scuff=.1,grain=.5,polish=.04,dust=.1),
@@ -42,28 +41,11 @@ FINISHES={
 def texels(name):
     """Atlas share by how close a part comes to the player's eye."""
     near={'Ghost ring ap':2.4,'Rear sight':1.7,'Ghost ring ped':1.6,'Tang safety':1.8,'Rear tang':1.4,'590A1':1.35,'Saddle':1.15,
-          'Conventional':.8,'Rubber':.7,'Heavy barrel':.8,'Barrel heat':.8,'Magazine tube':.6,'Bottom':.7,'Side Pic':.8,'Laser':.6,'Twin action':.6}
+          'Conventional':.8,'Rubber':.7,'Heavy barrel':.8,'Magazine tube':.6,'Bottom':.7,'Side Pic':.8,'Laser':.6,'Twin action':.6}
     return next((share for start,share in near.items() if name.startswith(start)),1)
 
 
-def checkering(points,at,right,up):
-    """Moulded diamonds inside a convex millimetre outline with a plain border."""
-    span=[2*max(abs(p[i]) for p in points)+4 for i in (0,1)]
-    lines,border=Canvas(*span,14),Canvas(*span,14)
-    border.polygon(points)
-    border.polygon([(x*.955,y*.93) for x,y in points],0)
-    lines.polygon([(x*.93,y*.90) for x,y in points])
-    inside=lines.pixels.copy()
-    for turn in (.9,-.9):
-        c,s=math.cos(turn),math.sin(turn);reach=sum(span)/2
-        for i in range(-int(reach/1.7),int(reach/1.7)+1):
-            k=i*1.7
-            lines.polygon([(k*c-u*s+w*c,k*s+u*c+w*s) for u,w in ((-reach,-.34),(reach,-.34),(reach,.34),(-reach,.34))],0)
-    lines.pixels*=inside
-    return [Ink(c,at,right,up,None,depth=depth,reach=9) for c,depth in ((border,-4.5),(lines,3.6))]
-
-
-def detail(d,shop,muzzle,stock_plane):
+def detail(d,muzzle):
     """What only the bake sees; markings are documented, their typography and placement approximate."""
     receiver,wall='590A1 receiver forging',.0196
     for side in (-1,1):
@@ -71,30 +53,20 @@ def detail(d,shop,muzzle,stock_plane):
         d.pin(receiver,side,wall,(-.1840,.0400),2.3)
         # Forend: a parting line under each rail.
         d.slot('Factory ribbed slide',side,.0222,(-.494,.0230),(-.302,.0230),.0010,.5,round=.2)
-        # Moulded wrist checkering, and an engraved panel line along the butt.
-        stock,(right,up)='Conventional synthetic stock',stock_plane(side)
-        for artwork in checkering([(x*side,y) for x,y in WRIST],d.at(side,.0180,.0690,.0110)*1000,right,up):shop.ink(d.parts[stock],artwork)
-        butt=Canvas(150,90,12);butt.polygon([(x*side,y) for x,y in BUTT]);butt.polygon([(x*side*.985,y*.965) for x,y in BUTT],0)
-        shop.ink(d.parts[stock],Ink(butt,tuple(d.at(side,.0225,.2350,-.0230)*1000),d.xyz((0,0,-side)),(0,0,1),None,depth=-6,reach=9))
         d.pin('Metal trigger guard',side,.0050,(.0135,.0195),1.5)
-    # The port wall is dished around the window and the rear of the right side carries the maker's lines.
+    # The port wall is dished around the window; rolled marks carry no paint.
     d.wall(receiver,1,.0199,[(-.1740,.0535),(-.0900,.0535),(-.0850,.0580),(-.0850,.0690),(-.0920,.0735),(-.1740,.0735)],.5,round=.4)
-    d.text(receiver,'MOSSBERG',1,wall,(-.0100,.0560),.0052,'square',color=INK,depth=-1.1)
-    d.text(receiver,'MODEL 590A1',1,wall,(-.0100,.0506),.0021,color=INK,depth=-1.1)
-    d.text(receiver,'O.F. MOSSBERG & SONS INC.  NORTH HAVEN CONN. U.S.A.',1,wall,(-.0690,.0330),.0019,'sans',color=INK,depth=-1.0)
-    d.text(receiver,'590A1  12 GA',-1,.0199,(-.0300,.0590),.0028,color=INK,depth=-1.1)
-    d.text('Heavy barrel','12 GA  2 3/4 & 3 IN  CYL BORE',1,.0125,(-.2050,.0680),.0028,'sans',color=INK,depth=-1.0)
-    d.screw('Heat shield clamp',(.0166,.068,-.5800),(1,0,0),2.6,'slot')
+    d.text(receiver,'M590A1',-1,.0199,(-.0310,.0590),.0040,color=CUT,depth=-1.8)
+    d.text(receiver,'V0590417',-1,wall,(-.0280,.0345),.0026,color=CUT,depth=-1.8)
+    d.text('Heavy barrel','O.F. MOSSBERG & SONS INC.  NORTH HAVEN CONN. U.S.A.',-1,.0125,(-.3050,.0705),.0024,'sans',color=CUT,depth=-1.4)
+    d.text('Heavy barrel','12 GA  2 3/4 & 3 IN  CYL BORE',-1,.0125,(-.3050,.0665),.0024,'sans',color=CUT,depth=-1.4)
     # Barrel furniture, tube and cap.
     d.bands('Magazine tube',(0,.0348,-.6125),13.0,.9,.45,count=2,pitch=3)
     d.bands('12g adapter nose',(0,.068,muzzle-.0075),14.5,1.0,.5,count=2,pitch=2.6)
     d.flutes('12g adapter collar',(0,.068,muzzle+.004),15.5,12,(2.4,5),.8)
     d.screw('Barrel lug',(.010,.052,muzzle+.100),(1,0,0),3.4,'slot')
-    # Sights: serrated blade with a white aiming bead, notched ears.
+    # Sights: serrated blade with a white aiming bead.
     d.rows('Front sight blade',(0,.0885,muzzle+.0216),(0,0,1),(0,1,0),1,0,(1.5,10),.12,raised=True,finish='bead',round=.05)
-    for x,name in ((-.010,'Rear sight protective ear'),(.010,'Rear sight protective ear.001')):
-        side=1 if x>0 else -1
-        d.wall(name,side,abs(x)+.00125,[(-.0745,.0865),(-.0745,.0925),(-.0610,.1015),(-.0480,.1015),(-.0440,.0980),(-.0440,.0865)],.45,round=.3)
     d.screw('Rear sight elevation head',(0,.0896,-.067),(0,1,0),2.2,'slot')
     d.bands('Ghost ring aperture',(0,.096,-.058),7.5,.7,.3,count=2,pitch=2)
     # Controls.
@@ -116,10 +88,6 @@ def detail(d,shop,muzzle,stock_plane):
 
 # Side saddle: five rounds, brass up, between the pump hand's rearmost reach and the loading thumb.
 SADDLE,SADDLE_X=[-.1420+i*.0215 for i in range(5)],-.0342
-SHIELD=.0163
-# Panel outlines in millimetres, towards the muzzle and up, before the wrist's tilt.
-WRIST=[(-25,-7),(-17,-11),(17,-11),(25,-5),(23,8),(15,11),(-19,11),(-25,5)]
-BUTT=[(66,8),(58,17),(-62,20),(-66,14),(-66,-32),(-58,-34),(60,-4)]
 
 def build(output, render=False, quick=False):
     OUT=output
@@ -297,7 +265,7 @@ def build(output, render=False, quick=False):
     cyl('Rear sight windage head',(.0063,.0885,-.058),.0015,.001,steel,axis='X',sides=24)
     for x in (-.010,.010):
         # The toes straddle the center rail and seat directly on the receiver crown.
-        profile('Rear sight protective ear',[(-.079,.0815),(-.079,.094),(-.064,.104),(-.060,.106),(-.045,.106),(-.040,.101),(-.040,.0815)],.0025,sight,x=x,bevel=.0004)
+        profile('Rear sight protective ear',[(-.079,.0815),(-.079,.0875),(-.071,.0890),(-.0650,.0930),(-.0615,.0990),(-.0580,.1040),(-.0530,.106),(-.045,.106),(-.040,.101),(-.040,.0815)],.0025,sight,x=x,bevel=.0004)
     # Connected low skirts/base from owner 08:20-25, retaining both protective
     # cheeks and the central blade. Exact transverse spacing remains inferred.
     saddle=[]
@@ -312,19 +280,6 @@ def build(output, render=False, quick=False):
         active(front_base);m=front_base.modifiers.new('Connected protective shroud','BOOLEAN');m.object=cheek;m.operation='UNION'
         while list(front_base.modifiers).index(m)>0:bpy.ops.object.modifier_move_up(modifier=m.name)
         bpy.ops.object.modifier_apply(modifier=m.name);bpy.data.objects.remove(cheek,do_unlink=True)
-    # Vented shield over the top of the barrel, clear of the pump, front sight and laser clamps.
-    arc=[math.radians(-20+i*220/16) for i in range(17)]
-    sleeve=[(r*math.cos(a),.068+r*math.sin(a)) for r,row in ((SHIELD,arc),(.0133,arc[::-1])) for a in row]
-    loft('Barrel heat shield',[[(x,y,z) for x,y in sleeve] for z in (-.5820,-.2650)],steel,bevel=.0004,rounded=False)
-    vent=[(-.0027,-.0080),(-.0012,-.0100),(.0012,-.0100),(.0027,-.0080),(.0027,.0080),(.0012,.0100),(-.0012,.0100),(-.0027,.0080)]
-    verts=[];faces=[]
-    for turn in (-.95,0,.95):
-        c,s=math.cos(turn),math.sin(turn)
-        for i in range(10):
-            faces+=[tuple(len(verts)+j for j in f) for f in skin(8,2)]
-            verts+=[(x*c+r*s,.068-x*s+r*c,z-.563+i*.031) for r in (.010,.020) for x,z in vent]
-    cut(bpy.data.objects['Barrel heat shield'],mesh('CUT shield vents',verts,faces,None,None,0))
-    tube('Heat shield clamp',(0,.068,-.5800),.0166,.0128,.008,steel,sides=32)
     # Side saddle on the left receiver flat: plate, two scalloped polymer bands and five folded
     # 2 3/4 inch rounds, clear of the glove below and the EXPS3 lever above.
     profile('Saddle plate',[(-.1545,.0255),(-.0365,.0255),(-.0335,.0285),(-.0335,.0690),(-.0365,.0720),(-.1545,.0720),(-.1575,.0690),(-.1575,.0285)],.0040,receiver_finish,bevel=.0006,x=-.0216)
@@ -449,11 +404,8 @@ def build(output, render=False, quick=False):
     sockets={'muzzle':[0,.068,muzzle_z-.012],'ejection':[.0205,.063,-.132],'sight':[0,.096,-.058],
              'loading':[0,.024,-.068],'chamber':[0,.068,breech_z]}
     for name,pos in sockets.items():empty('SOCKET_'+name,pos,rig)
-    def stock_plane(side):
-        """The wrist panel's axes: towards the muzzle along the falling grip, and up."""
-        right=xyz(Vector((0,.66,-.75)).normalized()*side);return tuple(right),tuple(right.cross(xyz((-side,0,0))))
     bpy.context.view_layer.update()
-    detail(Detail(shop,asset,xyz,(1,0,0),(0,0,1),(0,1,0)),shop,muzzle_z,stock_plane)
+    detail(Detail(shop,asset,xyz,(1,0,0),(0,0,1),(0,1,0)),muzzle_z)
     shop.run(asset)
     clips,controls=author_actions(ROOT,asset,rig,[rig,body,forend,bolt,trigger,shell],forend,bolt,trigger,shell)
     scene['clips']=json.dumps(clips);scene['basis']='game (x,y,z) -> Blender (x,-z,y); export_yup=True'
@@ -568,7 +520,7 @@ def build(output, render=False, quick=False):
                  'No exported arms, spent case, optic, baked shot recoil, or gameplay balance changes.',
                  'shell_insert is not a detachable magazine; adapter owns visibility from authored scale.',
                  'Low receiver rail with integrated rear ghost ring; no removable irons.',
-                 'Vented barrel shield and five-round side saddle are fixed dressing; their rounds are never consumed.',
+                 'Five-round side saddle is fixed dressing; its rounds are never consumed.',
                  '12g adapter remains permanent under the suppressor fit (suppressor12g can); TOR Mini uses a fixed forward magazine-tube clamp rail.',
                  'SOCKET_muzzle emits at the adapter exit/MOUNT_muzzle; DATUM_barrel_crown preserves the original factory barrel measurement.']}
     (OUT/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')

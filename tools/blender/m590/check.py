@@ -250,7 +250,7 @@ for name,clip in manifest['clips'].items():
 pose('Idle')
 print('M590_RIGHT_SKIN_CLEARANCE_OK:',right_poses,'120Hz poses across all seven clips; both right skins; zero crossings, no exceptions')
 # Rigid mechanism sweep in rig-space against the fixed receiver and barrel.
-fixed=tree(pick('590A1 receiver forging')+pick('Heavy barrel')+pick('Barrel crown')+pick('Barrel heat shield')+pick('Heat shield clamp')+pick('Saddle'))
+fixed=tree(pick('590A1 receiver forging')+pick('Heavy barrel')+pick('Barrel crown')+pick('Saddle'))
 minimum=math.inf;poses=0;seen=set();skin_poses=0
 left_glove=[o for o in review.objects if o.type=='MESH' and o.name.startswith('M590_left_')]
 for name in ('Pump','Reload_Empty'):

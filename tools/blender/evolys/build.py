@@ -24,22 +24,23 @@ from weapon_kit.detail import Detail
 from weapon_kit.shapes import chamfered, eased, skin
 from weapon_kit.finishes import NYLON, PHOSPHATE, bright as polished, cartridge, coated, moulded, rubber as rubbered, stippled
 
-TAN, CANVAS, INK = (.205, .152, .090), (.150, .108, .062), (.045, .036, .026)
-PORT, FEED, MUZZLE = (24, 78, 103), (-40, 160, 85), (0, 575, 75)    # soot sources in asset millimetres
+# FN's own studio photograph is paler than show-floor ones; this sits between them.
+TAN, CANVAS, NICKEL, WHITE = (.248, .179, .098), (.150, .098, .038), (.128, .124, .113), (.62, .62, .58)
+PORT, FEED, MUZZLE = (24, 78, 53), (-40, 160, 85), (0, 575, 75)    # soot sources in asset millimetres
 FINISHES = {
-    'tan': lambda inks: coated(TAN, .52, wear=.54, scuff=.6, grain=.5, thin=1.35, dust=.36, inks=inks,
-                               soot=[(PORT, 34, .7), (FEED, 40, .45)]),
-    'black': lambda inks: moulded(NYLON, .60, wear=.55, inks=inks),
-    'steel': lambda inks: coated(PHOSPHATE, .48, STEEL, wear=.60, scuff=.5, grain=.8, bare=.28, thin=2.2, dust=.2,
-                                 inks=inks, soot=[(MUZZLE, 46, .95)]),
+    'tan': lambda inks: coated(TAN, .50, grain=.4, thin=1.2, dust=.22, inks=inks, soot=[(PORT, 26, .35), (FEED, 36, .3)],
+                               knocks=[((0, 400, 130), 30, .4)]),
+    'black': lambda inks: moulded(NYLON, .60, inks=inks),
+    'steel': lambda inks: coated(PHOSPHATE, .48, STEEL, grain=.7, bare=.28, thin=1.6, dust=.14, inks=inks, soot=[(MUZZLE, 46, .7)]),
     'sight': lambda inks: coated(PHOSPHATE, .62, STEEL, wear=.05, scuff=.1, grain=.5, polish=.04, dust=.1),
     'bright': lambda inks: polished((.46, .455, .45), .30, inks=inks, soot=[(PORT, 26, .4)]),
-    'stipple': lambda inks: stippled(NYLON, 1.6),
+    'stipple': lambda inks: stippled(NYLON),
     'rubber': lambda inks: rubbered(),
     'canvas': lambda inks: cloth(CANVAS, 3.4, .35),
     'webbing': lambda inks: cloth(tuple(c * .55 for c in CANVAS), 2.8, .25, 'webbing'),
     'brass': lambda inks: cartridge(BRASS),
     'copper': lambda inks: cartridge(COPPER, .3, name='copper'),
+    'nickel': lambda inks: coated(NICKEL, .38, STEEL, grain=.4, thin=1.2, dust=.14, inks=inks, name='nickel'),
 }
 
 
@@ -56,59 +57,35 @@ def detail(d, zy, barrel_end, crown):
     receiver, guard, web, lid = 'Upper shaped receiver', 'Truss handguard', 'Stock carrier and web', 'Shaped lateral feed cover'
     for side in (-1, 1):
         line = lambda name, off, a, b, width, depth, **more: d.slot(name, side, off, zy(*a), zy(*b), width * .001, depth, **more)
-        # Receiver: parting seams, pressed stiffening ribs, spot-weld rows and rivets.
-        line(receiver, .0235, (612, 160), (1256, 160), 1.1, .55, round=.2)
-        line(receiver, .0235, (612, 262), (1060, 262), 1.0, .5, round=.2)
-        line(receiver, .0235, (1236, 140), (1236, 300), .9, .5, round=.2)
-        for i in range(4 if side == 1 else 0):    # the left side carries the maker's lines instead
-            line(receiver, .0235, (652+i*24, 198), (664+i*24, 176), 3.4, .8, round=.4)
-        for i in range(5):
-            line(receiver, .0235, (1085+i*28, 246), (1085+i*28, 288), 4.2, .8, round=.5)
-        for i in range(7):
-            d.pin(receiver, side, .0235, zy(640+i*66, 334), 1.3)
-        for px in (700, 850, 1000, 1150):
-            d.pin(receiver, side, .0235, zy(px, 151), 1.2)
-        d.wall(receiver, side, .0235, [zy(*p) for p in [(628,270),(742,270),(742,324),(628,324)]], .6, round=.5)
-        d.text(receiver, 'S', side, .0229, zy(*((668, 283) if side == -1 else (662, 283))), .0042, color=INK, depth=-.9)
-        d.text(receiver, 'A', side, .0229, zy(*((726, 283) if side == -1 else (720, 283))), .0042, color=(.40,.045,.025), depth=-.9)
-        # Handguard: rolled lips round the truss and a grip panel with ribs.
-        line(guard, .0235, (1262, 140), (1556, 140), .9, .5, round=.2)
-        line(guard, .0235, (1262, 236), (1592, 236), .9, .5, round=.2)
-        d.pin(guard, side, .0235, zy(1588, 200), 2.4, 'torx')
-        cover = 'Handguard molded cover' if side == -1 else 'Handguard molded cover.001'
-        for i in range(8):
-            line(cover, .0275, (1302+i*24, 258), (1294+i*24, 294 if i < 7 else 284), 3.0, .9, round=.5)
+        # Receiver: the pressed step above the trigger housing.
+        for low, high in ((238, 226), (318, 272)):
+            d.wall(receiver, side, .0235, [zy(*p) for p in [(604,high),(940,high),(948,(high+low)/2),(940,low),(604,low)]], .7, raised=True, round=.5)
         # Stock: strut channels, position numbers and hollow cheek edge.
         line(web, .0145, (152, 392), (262, 312), 3.6, .9, round=.5)
         line(web, .0145, (352, 236), (400, 236), 3.0, .8, round=.4)
-        line('Stock cheek shell', .0235, (150, 176), (392, 176), 1.4, .8, round=.35)
-        line('Stock cheek shell', .0235, (150, 184), (392, 184), 1.4, .8, round=.35)
-        d.text('Stock cheek shell', 'FN', side, .0235, zy(*((150, 208) if side == -1 else (182, 208))), .0062, 'square', depth=1.1)
         for i in range(5):
             d.pin('Buffer extension', side, .0140, zy(430+i*26, 236), 2.0)
         # Pouch: load-bearing webbing, double-stitched seams, stencil.
         off, panel = (.031+.0013, 'Pouch stitched panel.001') if side == 1 else (.077+.0013, 'Pouch stitched panel')
-        for y in (-.022, -.047, -.072):
-            d.wall(panel, side, off, [(-.2135,y+.0065),(-.1185,y+.0065),(-.1185,y-.0065),(-.2135,y-.0065)], .9, raised=True, finish=d.webbing, round=.4)
-            for z in (-.2085, -.1900, -.1660, -.1420, -.1235):
-                d.rows(panel, (side*(off+.0009),y,z), (side,0,0), (0,1,0), 2, 1.8, (.7,9), .6, finish=d.webbing)
-        for y in (-.0095, -.0905):
+        # The cloth buttons onto the lid's frame and zips at the base.
+        for z in (-.2050, -.1790, -.1530, -.1270):
+            d.wall(panel, side, off, [(z+.0042*math.cos(a), -.0130+.0042*math.sin(a)) for a in (math.tau*i/20 for i in range(20))], .9, raised=True, finish=d.snap, round=.4)
+        d.slot(panel, side, off, (-.2150,-.0885), (-.1170,-.0885), .0034, .7, raised=True, finish=d.webbing, round=.4)
+        d.rows(panel, (side*(off+.0007),-.0885,-.166), (side,0,0), (0,1,0), 46, 2.1, (.9,2.6), .5, finish=d.webbing)
+        for y in (-.0215, -.0820):
             d.rows(panel, (side*off,y,-.166), (side,0,0), (0,1,0), 34, 2.8, (1.9,.8), .5)
-    d.text(receiver, 'FN EVOLYS', -1, .0235, (.0200,.1000), .0050, 'square', color=INK, depth=-1.0)
-    d.text(receiver, 'FN HERSTAL  7.62x51', -1, .0235, (.0200,.0920), .0030, color=INK, depth=-1.0)
-    d.text(receiver, 'EV 004182', 1, .0235, (-.0330,.0310), .0028, color=INK, depth=-1.0)
-    d.text('Right lower ejection shield', 'CAL 7.62', 1, .0275, (-.0790,.0365), .0032, 'square', color=(.40,.40,.38), depth=-.9)
-    d.slot_numbers('Continuous Picatinny spine', -.3905, .1105, .105-30*.01005, d.rail_top, (.42,.33,.22))
-    # Feed cover: pressed cooling ribs, warning and hinge knuckles.
-    for i in range(6):
-        d.slot('Cover raised flank', -1, .0470, (-.1840+i*.0125,.0745), (-.1790+i*.0125,.0965), .0034, 1.0, round=.5)
-    d.slot(lid, -1, .0400, (-.200,.1120), (-.108,.1120), .0012, .6, round=.2)
-    d.slot(lid, -1, .0400, (-.206,.0560), (-.090,.0560), .0012, .6, round=.2)
-    d.text(lid, 'FEED', -1, .0400, (-.0985,.0655), .0034, 'square', color=(.40,.40,.38), depth=-.9)
+    # The maker's white marks stand behind the feed cover, with an invented serial.
+    for i, label in enumerate(('FN HERSTAL BELGIUM', 'FN EVOLYS', 'CAL 7.62x51', 'SN 7004182')):
+        d.text(receiver, label, -1, .0235, zy(793, 154+i*7), .0022, 'sans', color=WHITE, depth=-.6)
+    d.roundel(receiver, 'FN', -1, .0235, zy(662, 164), .0066, color=WHITE, depth=-.6)
+    # Left cross bolts sit on round bosses in the channel.
+    for point in (zy(848, 250), zy(652, 250)):
+        d.dots(receiver, -1, .0220, [point], .0054, 1.6)
+        d.pin(receiver, -1, .0222, point, 2.8, 'torx', finish=d.steel)
+    for z, y in (zy(944,163), zy(1006,163), zy(944,181), zy(1006,181)):
+        d.pin('Right cover plate', 1, .0252, (z,y), 1.5, 'torx')
     d.bands('Feed hinge', (-.027,.077,-.215), 6.0, 1.0, .6, count=4, pitch=11, axis=(0,1,0))
     # Barrel group and turned controls.
-    d.flutes('406 mm barrel', (0,.075,-.487), 8.0, 8, (2.6,34), .8, round=.5)
-    d.bands('Gas block', (0,.075,-.421), 18.0, 1.4, .8, count=3, pitch=9)
     d.flutes('Regulator knob', (0,.044,-.435), 9.0, 16, (1.3,11), .7)
     d.screw('Regulator knob', (0,.044,-.4420), (0,0,-1), 4.5, 'slot')
     d.bands('Muzzle shoulder', (0,.075,barrel_end+.005), 13.0, 1.0, .5, count=3, pitch=3.4)
@@ -146,7 +123,7 @@ def build(output, render=False, quick=False):
     pouch=empty('pouch',parent=rig);spare=empty('pouch_spare',parent=rig)
     shop=Workshop('EVOLYS',OUT/'textures',apart=('feed_cover','charging_handle','bolt','pouch','pouch_spare','belt_rig','IRON_sights','MUZZLE_device','MUZZLE_device_removed'),density=texels)
     mat=lambda name:shop.finish(name,FINISHES[name])
-    fde,black,steel,sight,bright,stipple,rubber,canvas,webbing,brass,copper=map(mat,FINISHES)
+    fde,black,steel,sight,bright,stipple,rubber,canvas,webbing,brass,copper,nickel=map(mat,FINISHES)
 
     # Geometry is authored in game metres, converted only at the Blender boundary.
     def finish(o,name,mat=black,parent=body,bevel=.0005,smooth=False):
@@ -211,19 +188,23 @@ def build(output, render=False, quick=False):
     upper=slab('Upper shaped receiver',traced([(596,144),(615,127),(1263,127),(1268,152),(1268,302),(1200,308),(1190,344),(1100,344),(1086,322),(947,322),(933,338),(625,343),(596,323)]),.047,.0040,fde)
     # Side reliefs and feed cavity, not dark rectangles on a sealed solid.
     for side in (-1,1):
-        cut(upper,box('CUT rear relief',(side*.024,.035,.006),(.006,.019,.105),None,None,.001))
-        cut(upper,box('CUT lower channel',(side*.025,.067,-.040),(.006,.013,.240),None,None,.001))
-    cut(upper,box('CUT ejection port',(.022,.103,-.078),(.022,.018,.046),None,None,.0015))
+        z,length,y=(-.040,.240,.067) if side>0 else (.021,.182,.0585)
+        cut(upper,box('CUT side channel',(side*.025,y,z),(.006,.013,length),None,None,.001))
+    # The port lies under the charging slot, a blank plate above it.
+    cut(upper,box('CUT ejection port',(.022,.053,-.078),(.022,.014,.046),None,None,.0015))
     cut(upper,box('CUT feed tray',(-.023,.086,-.155),(.032,.057,.134),None,None,.002))
     cut(upper,feed_channel())
     feed_back=box('Feed back wall',(-.009,.086,-.155),(.004,.052,.130),steel)
     cut(feed_back,feed_channel())
-    box('Port dark throat',(.006,.102,-.078),(.004,.016,.043),black)
+    box('Port dark throat',(.006,.053,-.078),(.004,.012,.043),black)
     for z in (-.170,-.207):
         cut(upper,box('CUT upper lightening pocket',(.024,.106,z),(.008,.013,.031),None,None,.002))
     box('Right lower ejection shield',(.026,.032,-.093),(.003,.023,.068),black,body,.001)
     for y in (.022,.041):
         for z in (-.122,-.063):cyl('Shield fastener',(.028,y,z),.0022,.002,bright,body,'X',20)
+    slab('Right cover plate',traced([(935,160),(939,156),(1011,156),(1015,160),(1015,184),(1011,188),(939,188),(935,184)]),.0030,.0005,black,x=.0237,bevel=.0004)
+    for px,py in ((639,299),(868,299),(1078,297),(1212,288)):
+        slab('Receiver hex cap',traced([(px-13,py),(px-9,py-9),(px+9,py-9),(px+13,py),(px+7,py+10),(px-7,py+10)]),.0050,.0012,black,x=.0240,bevel=.0004)
     # Sloped top shoulders bridge the narrow rail to the receiver sides.
     for side in (-1,1):
         profile('Receiver shoulder',traced([(618,129),(1225,129),(1225,144),(618,144)]),.007,fde,x=side*.024,bevel=.001)
@@ -263,14 +244,14 @@ def build(output, render=False, quick=False):
         cut(hg_shell,profile('CUT lower triangle',traced([(a,253),(c,253),(b,279)]),.10,None,None,bevel=.001))
     # Black grip covers obscure some bottom openings exactly as on FN studio gun.
     for side in (-1,1):
-        profile('Handguard molded cover',traced([(1282,247),(1504,247),(1516,255),(1516,281),(1512,290),(1486,290),(1472,300),(1435,315),(1345,316),(1340,328),(1270,328),(1270,304),(1282,300),(1284,281),(1275,278),(1272,265)]),.005,black,hg,x=side*.025,bevel=.0014)
+        profile('Handguard molded cover',traced([(1282,247),(1504,247),(1516,255),(1516,281),(1512,290),(1486,290),(1472,300),(1435,315),(1345,316),(1340,328),(1270,328),(1270,304),(1282,300),(1284,281),(1275,278),(1272,265)]),.005,rubber,hg,x=side*.025,bevel=.0014)
     # Thin barrel, gas regulator and hollow slotted flash hider. Barrel face/crown
     # datum is explicitly 406 mm, not measured against the overall muzzle device.
     barrel_end=zy(1832,219)[0];breech=barrel_end+.406
     cyl('406 mm barrel',(0,.075,(breech+barrel_end)/2),.008,.406,steel,hg,sides=40)
-    cyl('Gas block',(0,.075,-.421),.018,.034,steel,hg,sides=40)
-    box('Gas regulator base',(0,.057,-.422),(.037,.020,.035),steel,hg,.0012)
-    cyl('Regulator knob',(0,.044,-.435),.009,.014,bright,hg,sides=24)
+    cyl('Gas block',(0,.075,-.421),.018,.034,nickel,hg,sides=40)
+    box('Gas regulator base',(0,.057,-.422),(.037,.020,.035),nickel,hg,.0012)
+    cyl('Regulator knob',(0,.044,-.435),.009,.014,nickel,hg,sides=24)
     cyl('Short stroke piston',(0,.048,-.316),.004,.205,steel,hg,sides=20)
     crown=zy(1956,219)[0];hider=abs(crown-barrel_end)
     h=cyl('Flash hider',(0,.075,(crown+barrel_end)/2),.0112,hider,steel,device,sides=40)
@@ -310,7 +291,10 @@ def build(output, render=False, quick=False):
     # tray contours are photo-informed, not functional manufacturing internals.
     feed_cover=profile('Shaped lateral feed cover',[(-.217,.050),(-.080,.050),(-.076,.108),(-.096,.115),(-.108,.123),(-.198,.120),(-.214,.106)],.012,black,cover,x=-.034,bevel=.0015)
     cut(feed_cover,feed_channel())
-    flank=box('Cover raised flank',(-.042,.085,-.151),(.010,.036,.078),black,cover,.002)
+    # The lid bulges into a faceted hump.
+    facets=[[(-.200,.057),(-.092,.057),(-.092,.102),(-.104,.111),(-.188,.111),(-.200,.102)],
+            [(-.186,.068),(-.108,.068),(-.108,.094),(-.114,.100),(-.180,.100),(-.186,.094)]]
+    flank=mesh('Cover raised flank',[(x,y,z) for x,outline in zip((-.0385,-.047),facets) for z,y in outline],skin(6,2),black,cover,.0014)
     cut(flank,feed_channel())
     cyl('Feed hinge',(-.027,.077,-.215),.006,.057,steel,body,'Y',24)
     for z in (-.208,-.093):box('Cover latch',(-.043,.086,z),(.013,.015,.014),steel,cover,.001)
@@ -325,10 +309,12 @@ def build(output, render=False, quick=False):
     box('Charging rail',(.027,.073,-.061),(.009,.008,.168),steel)
     box('Charging slider',(.033,.073,-.075),(.014,.015,.082),steel,charging,.001)
     cyl('Charging pull knob',(.047,.073,-.075),.009,.026,black,charging,'X',32)
-    box('Visible bolt through port',(.009,.099,-.078),(.014,.014,.065),bright,bolt,.001)
+    box('Visible bolt through port',(.009,.053,-.078),(.014,.0115,.065),bright,bolt,.001)
     for side in (-1,1):
-        for px,py in [(615,174),(639,186),(781,182),(1240,179),(615,328)]+([(1059,186)] if side>0 else []):
+        for px,py in [(1240,179),(615,328)]+([(615,174)] if side>0 else []):
             z,y=zy(px,py);cyl('Receiver fastener',(side*.024,y,z),.0038,.004,steel,body,'X',24)
+        if side<0:
+            z,y=zy(612,176);cyl('Takedown button',(-.0255,y,z),.0076,.006,black,body,'X',32,.0008)
         cyl('Selector axle',(side*.024,.031,.015),.007,.008,steel,body,'X',24)
         box('Selector lever',(side*.028,.033,.001),(.006,.005,.025),black,body,.001)
     # Rail-mounted removable irons. The rear aperture and front post tip own
@@ -425,7 +411,7 @@ def build(output, render=False, quick=False):
             o.location=home[template]+xyz(loc)
             if template==tab:o.rotation_euler=(C@Matrix.Rotation(math.atan2(direction.y,direction.x),3,'Z')@C.inverted()).to_euler()
             belt_meshes.append((o,bone.name))
-    d=Detail(shop,asset,xyz,(1,0,0),(0,0,1),(0,1,0));d.rail_top,d.webbing=rail_top,webbing.name
+    d=Detail(shop,asset,xyz,(1,0,0),(0,0,1),(0,1,0));d.webbing,d.steel,d.snap=webbing.name,steel.name,black.name
     detail(d,zy,barrel_end,crown)
     shop.run(asset)
     # One mesh per assembly sharing a rigid transform, preserving all hinge nodes.
@@ -449,7 +435,7 @@ def build(output, render=False, quick=False):
         o.vertex_groups.new(name=bone_name).add(list(range(len(o.data.vertices))),1,'REPLACE')
     belt_mesh=join([o for o,_ in belt_meshes],'belt_mesh')
     mod=belt_mesh.modifiers.new('Rigid linked belt','ARMATURE');mod.object=belt
-    for name,pos,parent in [('SOCKET_muzzle',(0,.075,crown),rig),('SOCKET_ejection',(.031,.103,-.078),rig),('SOCKET_sight',(0,sight_y,rear_z),rig),('SOCKET_pouch',(-.023,-.048,-.166),rig)]:empty(name,pos,parent)
+    for name,pos,parent in [('SOCKET_muzzle',(0,.075,crown),rig),('SOCKET_ejection',(.031,.053,-.078),rig),('SOCKET_sight',(0,sight_y,rear_z),rig),('SOCKET_pouch',(-.023,-.048,-.166),rig)]:empty(name,pos,parent)
     bpy.context.view_layer.update()
     clips=author_actions(ROOT,asset,rig,[rig,cover,charging,bolt,trigger,pouch,spare],belt,belt_pos)
     for o in bpy.data.objects:

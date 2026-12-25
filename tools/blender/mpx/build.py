@@ -23,20 +23,19 @@ from mpx.animations import prepare_export_actions
 from reflectance import BRASS, COPPER, STEEL
 from weapon_kit.bake import Workshop, join
 from weapon_kit.detail import Detail
-from weapon_kit.finishes import BLACK, NYLON, PHOSPHATE, bright, cartridge, coated, moulded, rubber as rubbered, stippled
+from weapon_kit.finishes import BLACK, CUT, NYLON, PHOSPHATE, bright, cartridge, coated, moulded, rubber as rubbered, smoked, stippled
 
-SMOKE, INK = (.052, .058, .062), (.42, .42, .40)
+SMOKE = (.022, .022, .0225)
 PORT, MUZZLE = (63, -26, 8), (316, 0, 0)    # soot sources in asset millimetres
 FINISHES = {
-    'alloy': lambda inks: coated(BLACK, .44, wear=.46, scuff=.55, dust=.16, inks=inks, soot=[(PORT, 34, .55)]),
-    'polymer': lambda inks: moulded(NYLON, .60, wear=.55, inks=inks),
-    'stipple': lambda inks: stippled(NYLON, 1.5),
+    'alloy': lambda inks: coated(BLACK, .46, dust=.14, inks=inks, soot=[(PORT, 32, .4)], knocks=[((92, 0, -83), 22, .6)]),
+    'polymer': lambda inks: moulded(NYLON, .60, inks=inks),
+    'stipple': lambda inks: stippled(NYLON),
     'rubber': lambda inks: rubbered(),
-    'steel': lambda inks: coated(PHOSPHATE, .48, STEEL, wear=.58, scuff=.5, grain=.7, bare=.28, thin=2.2, dust=.2,
-                                 inks=inks, soot=[(MUZZLE, 34, .9)]),
+    'steel': lambda inks: coated(PHOSPHATE, .48, STEEL, grain=.6, bare=.28, thin=1.6, dust=.14, inks=inks, soot=[(MUZZLE, 34, .7)]),
     'sight': lambda inks: coated(PHOSPHATE, .62, STEEL, wear=.05, scuff=.1, grain=.5, polish=.04, dust=.1),
     'carrier': lambda inks: bright((.46, .455, .45), .30, inks=inks, soot=[(PORT, 24, .35)]),
-    'magazine': lambda inks: moulded(SMOKE, .42, grain=.35, wear=.6, scuff=.7, inks=inks),
+    'magazine': lambda inks: smoked(SMOKE, .34, inks=inks),
     'brass': lambda inks: cartridge(BRASS),
     'copper': lambda inks: cartridge(COPPER, .3, name='copper'),
 }
@@ -54,48 +53,50 @@ def detail(d, breech, barrel_end, magazine):
     upper, lower, well = 'MPX continuous rounded upper', 'Lower receiver shoulder', 'Flared 9mm magazine well'
     guard, shell, butt = 'Hollow five-slot M-LOK handguard', 'Curved 30-round magazine shell', 'Factory telescoping stock moulding'
     for side in (-1, 1):
-        # Upper: forged crown line, parting seam and lightening flutes inside the scallop.
-        d.slot(upper, side, .0240, (-.092,.0190), (.090 if side == 1 else .024,.0190), .0011, .5, round=.2)
-        d.slot(upper, side, .0240, (-.096,-.0235), (.092,-.0235), .0009, .5, round=.15)
-        for i in range(5 if side == -1 else 0):
-            d.slot(upper, side, .0225, (-.070+i*.0105,-.0002), (-.0655+i*.0105,.0122), .0030, .8, round=.35)
-        d.pin(upper, side, .0240, (-.086,-.0125), 2.2)
+        more = '' if side == -1 else '.001'
         d.pin(upper, side, .0240, (.100,.0130), 2.6, 'torx')
-        # Lower: machined well panel, reinforcing ribs and selector pictograms.
-        d.wall(lower, side, .0215, [(-.082,-.0265),(.028,-.0265),(.028,-.0300),(-.080,-.0300)], .5, round=.4)
-        for label, point, color in [('S',(-.047,-.0320),INK),('1',(-.031,-.0338),(.42,.05,.03)),('A',(-.014,-.0330),(.42,.05,.03))]:
-            d.text(lower, label, side, .0215, (point[0]+side*-.001, point[1]), .0024, color=color, depth=-.7)
-        d.wall(well, side, .0235, [(.0465,-.0275),(.0925,-.0275),(.0965,-.0570),(.0465,-.0570)], .7, round=.7)
-        for i in range(5):
-            d.slot(well, side, .0228, (.0520+i*.0088,-.0315), (.0530+i*.0092,-.0530), .0022, .8, round=.3)
+        # Selector pictograms: a cartridge in a box, crossed out for safe.
+        for x, z, safe in [(-.0385,-.0305,False),(-.0200,-.0450,True)]:
+            w, h, line = .0034, .0019, .0004
+            marks = [[(x-w,z+s*h),(x+w,z+s*h),(x+w,z+s*h+line),(x-w,z+s*h+line)] for s in (-1,1)]
+            marks += [[(x+s*w,z-h),(x+s*w+line,z-h),(x+s*w+line,z+h+line),(x+s*w,z+h+line)] for s in (-1,1)]
+            marks.append([(x-.0018,z-.0007),(x+.0009,z-.0007),(x+.0019,z+.0002),(x+.0009,z+.0011),(x-.0018,z+.0011)])
+            if safe:
+                marks += [[(x-w,z-s*h),(x-w+line*2,z-s*h),(x+w,z+s*h),(x+w-line*2,z+s*h)] for s in (-1,1)]
+            d.shade(lower, side, .0215, marks, CUT, depth=-1.2, rough=.6)
         d.pin(lower, side, .0215, (-.0665,-.0370), 1.5)
-        # Handguard: relieved lands and serial-style index marks.
-        for z in (.0105,-.0110):
-            d.slot(guard, side, .0246, (.104,z), (.294,z), .0008, .4, round=.12)
         d.pin(guard, side, .0246, (.105,.0165), 2.2, 'torx')
-        # Stock: adjustment ports, cheek flutes and pad traction.
-        d.rows(butt, (-.236,side*.0175,.0120), (0,side,0), (0,0,1), 26, 4.0, (1.4,6), .7, round=.25)
+        # Stock: adjustment ports, pressed finger recesses in the cheek and moulded lettering.
         for i in range(4):
             d.pin('Telescoping stock shaft', side, .0080, (-.142-i*.0130,.010), 2.0)
+        for x in (-.283,-.204):
+            d.wall('Cheek traction inset'+more, side, .01825, [(x-.012,.0125),(x-.009,.0075),(x+.012,.0075),(x+.009,.0125)], .8, round=.35)
         d.text(butt, 'SIG SAUER', side, .0175, (-.300 if side == -1 else -.270,-.0835), .0034, 'oblique', depth=1.0)
-        # Magazine: witness windows with their counts, and moulded lengthwise ribs.
+        # Magazine: rows of moulded pips between the ribs.
         centres, normals = magazine
-        for i in range(28):
-            t = 2+i/27*(len(centres)-3)
+        pips = []
+        for i in range(37):
+            t = 2+(i+.5)/37*(len(centres)-3)
             j = min(int(t), len(centres)-2)
             middle = centres[j].lerp(centres[j+1], t-j)
             normal = normals[j].lerp(normals[j+1], t-j).normalized()
-            for k in (-.0055,.0055):
-                p = middle+normal*k
-                d.pin(shell, side, .0135, (p.x,p.z), .95)
-        d.text(shell, '30', side, .0134, (.1230 if side == -1 else .1290,-.1965), .0036, 'square', depth=1.2)
-        d.rows('Magazine floor plate', (centres[-1].x,side*.0145,centres[-1].z-.0028), (0,side,0), (0,0,1), 11, 3.4, (1.4,4), .5, step=(1,0,.45))
-    d.text(lower, 'SIG SAUER INC.', 1, .0215, (.0225,-.0385), .0025, 'sans', color=INK, depth=-.9)
-    d.text(lower, 'NEWINGTON NH USA', 1, .0215, (.0225,-.0428), .0018, 'sans', color=INK, depth=-.9)
-    d.text(well, 'MPX  9mm', -1, .0235, (.0500,-.0665), .0040, 'square', color=INK, depth=-1.0)
-    d.text(well, 'MPX-GAME-0001', 1, .0235, (.0935,-.0665), .0022, color=INK, depth=-.9)
-    d.text(upper, 'SIG MPX', 1, .0225, (-.018,.0060), .0066, 'square', color=INK, depth=-1.0)
-    d.slot_numbers('Picatinny spine', -.108, .304, .025, .044, INK)
+            pips += [(p.x,p.z) for p in (middle+normal*k for k in (-.0066,-.0033,0,.0033,.0066))]
+        d.dots(shell, side, .0135, pips, .0009, 1.6)
+    # Left: the maker's roundel and marks, engraved without paint; the serial is invented.
+    d.roundel(well, 'SIG', 1, .0235, (.0690,-.0480), .0105, color=CUT)
+    for label, z in [('SIG MPX',-.0665),('MULTI-CAL.',-.0692)]:
+        d.text(well, label, 1, .0235, (.0620,z), .0016, color=CUT, depth=-1.4)
+    for label, z in [('SIG SAUER INC.',-.0325),('NEWINGTON',-.0352),('NH USA',-.0379)]:
+        d.text(lower, label, 1, .0215, (.0235,z), .0017, color=CUT, depth=-1.4)
+    d.text(lower, '62D004417', 1, .0215, (.0150,-.0465), .0019, color=CUT, depth=-1.4)
+    d.text(upper, 'SIG', 1, .0240, (.0870,.0095), .0022, 'sans', color=CUT, depth=-1.4)
+    d.text(upper, 'MPX', 1, .0240, (.0810,.0090), .0046, 'oblique', color=CUT, depth=-1.6)
+    for x in (.0355,.0505):
+        d.pin('Barrel latch plate', 1, .0253, (x,.0130), 1.9, 'torx')
+    d.pin('Barrel latch shoe', 1, .0247, (.0430,.0068), .9)
+    # Right: the bolt release bar's diagonal grip.
+    for i in range(7):
+        d.slot('Right bolt-release bar', -1, .0250, (.0225+i*.0015,-.0270), (.0245+i*.0015,-.0320), .0007, .4, round=.1)
     # Turned and gripped steel.
     d.bands('External barrel', (barrel_end-.0085,0,0), 7.6, .9, .4, count=2, pitch=3)
     d.flutes('Muzzle thread protector', (barrel_end,0,0), 10.5, 24, (1.0,9), .55)
@@ -288,12 +289,18 @@ def build(output, render=False, quick=False):
     box('Carrier relief', (.057,-.015,.008), (.018,.002,.008), steel, bolt, .001)
     port = box('Ejection port frame', (.063,-.025,.008), (.065,.003,.024), alloy, bevel=.001)
     opening(port, (.063,-.025,.008), (.058,.012,.018), .003)
-    # Compact exterior wedge behind the port; the initial placement obscured it.
-    profile('Shell deflector',[(.022,-.006),(.029,-.003),(.029,.015),(.021,.016),
-                             (.017,.011),(.017,-.002)],.007,y=-.027,bevel=.0009)
+    # Left: the barrel latch's screwed plate and steel shoe, ahead of the groove.
+    profile('Barrel latch plate',[(.0355,.0098),(.0505,.0098),(.0530,.0108),(.0540,.0130),(.0530,.0152),
+        (.0505,.0162),(.0355,.0162),(.0330,.0152),(.0320,.0130),(.0330,.0108)],.0024,y=.0241,bevel=.0005)
+    profile('Barrel latch shoe',[(.0370,-.0080),(.0490,-.0080),(.0490,.0105),(.0370,.0105)],.0020,steel,y=.0237,bevel=.0004)
+    profile('Right bolt-release bar',[(.0210,-.0322),(.0555,-.0322),(.0565,-.0312),(.0565,-.0278),(.0555,-.0268),
+        (.0225,-.0268),(.0210,-.0285)],.0030,steel,y=-.0235,bevel=.0005)
     for side in (-1, 1):
-        # Long receiver scallop with rounded ends, machined into the surface.
-        opening(upper, (-.028,side*.024,.006), (.111,.003,.019), .009)
+        # Long half-round receiver groove, run out by a ball cutter at both ends.
+        ball = [(math.sin(a), math.cos(a)) for a in (.25,.55,.85,1.15,1.4)]
+        stations = [(-.0745-.0085*s, c) for s, c in ball[::-1]]+[(-.0745,1),(.0190,1)]+[(.0190+.0085*s, c) for s, c in ball]
+        cut(upper, loft('CUT', [[(x, side*.0285+.0085*k*math.cos(t), .006+.0085*k*math.sin(t))
+                                 for t in np.linspace(0,math.tau,24,endpoint=False)] for x, k in stations], None, None, 0))
         screw((-.086,side*.024,.003), .0032)
 
     lower = traced('Lower receiver shoulder', [(585,255),(749,255),(770,261),(775,285),
@@ -347,7 +354,7 @@ def build(output, render=False, quick=False):
     grip=loft('Palm-swelled ergonomic grip',grip_rings,polymer,bevel=.0008)
     for side in (-1,1):
         traced('Grip traction inset',[(630,332),(663,335),(646,377),(626,412),(587,396),(608,357)],
-               .0014,stipple,y=side*.0162,bevel=.001)
+               .0014,stipple,y=side*.0169,bevel=.0006)
     for i in range(8):
         x=-.046-i*.0031; z=-.097-i*.0054
         box('Grip front traction rib',(x,0,z),(.0015,.027,.0010),rubber,bevel=.0004)
@@ -440,7 +447,7 @@ def build(output, render=False, quick=False):
             edge_b=[c+n*(offset+.0008) for c,n in zip(centres[2:],normals[2:])]
             points=edge_a+edge_b[::-1]
             profile('Magazine longitudinal traction rib',[(p.x,p.z) for p in points],
-                    .0010,polymer,mag,y=side*.0138,bevel=.0002)
+                    .0010,magmat,mag,y=side*.0138,bevel=.0002)
     base=box('Magazine floor plate',tuple(centres[-1]+Vector((0,0,-.0028))),
              (.0455,.029,.0055),polymer,mag,.001)
     base.rotation_euler.y=-math.atan2(normals[-1].z,normals[-1].x)
@@ -473,13 +480,14 @@ def build(output, render=False, quick=False):
     cut(butt,traced('CUT',[(366,311),(373,315),(413,278),(405,273)],.06,None,None,bevel=.002))
     for side in (-1,1):
         traced('Inset diagonal stock web',[(329,237),(479,238),(451,267),(411,271),
-            (369,309),(351,306),(345,279)],.0015,stipple,stock,y=side*.0173,bevel=.0006)
+            (369,309),(351,306),(345,279)],.0015,polymer,stock,y=side*.0173,bevel=.0006)
+        traced('Stock traction panel',[(438,244),(463,244),(441,262),(416,266)],.0010,stipple,stock,y=side*.0180,bevel=.0004)
+        traced('Stock traction panel',[(366,244),(428,244),(397,273),(368,300),(356,298),(352,277),(362,268)],
+               .0010,stipple,stock,y=side*.0180,bevel=.0004)
         traced('Cheek traction inset',[(337,211),(499,211),(497,226),(334,228)],
                .0009,polymer,stock,y=side*.0178,bevel=.001)
         qd=cyl('Stock QD socket lip',(-.289,side*.0185,-.019),.007,.002,steel,'Y',stock)
         cut(qd,cyl('CUT',(-.289,side*.0185,-.019),.0048,.020,None,'Y',None,32,0))
-        for x in (-.28,-.205):
-            box('Cheek moulding relief',(x,side*.018,.010),(.017,.001,.006),polymer,stock,.001)
     traced('Buttpad',[(328,202),(333,204),(327,222),(342,344),(386,344),
         (386,354),(377,359),(335,358),(329,348),(315,224),(317,210)],
         .037,rubber,stock,bevel=.002)
