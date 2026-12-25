@@ -17,11 +17,6 @@ export function stringField(value: unknown, key: string): string | null {
   return typeof result === 'string' ? result : null;
 }
 
-export function heapMb(): number | null {
-  const bytes = numberField(field(performance, 'memory'), 'usedJSHeapSize');
-  return bytes === null ? null : Math.round(bytes / 2 ** 20);
-}
-
 /** Round to three decimals; anything but a finite number is null. */
 export function n3(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value)
@@ -32,8 +27,4 @@ export function n3(value: unknown): number | null {
 export type RecordedVector = [number | null, number | null, number | null];
 export function vec(v: Vector3Like): RecordedVector {
   return [n3(v.x), n3(v.y), n3(v.z)];
-}
-
-export function entries(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : [];
 }

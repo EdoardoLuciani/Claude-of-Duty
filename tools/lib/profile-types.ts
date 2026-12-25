@@ -1,5 +1,5 @@
-import type { trackNodeBuilders } from '../../src/dev/native-builds.ts';
 import type { combatLane } from './combat-fixture.ts';
+import type { trackNodeBuilders } from './native-builds.ts';
 import type { createCombatProfile } from './profile-combat.ts';
 
 declare global {

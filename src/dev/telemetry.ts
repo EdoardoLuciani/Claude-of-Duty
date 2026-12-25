@@ -6,12 +6,11 @@ import type { EngineContext, SystemId } from '../core/context.ts';
 import type { EngineEventName } from '../core/events.ts';
 import { hasOwn, isPlayerActor } from '../core/guards.ts';
 import { packTgz } from './archive.ts';
-import { entries, field, heapMb, n3, numberField, stringField, vec } from './diagnostic-values.ts';
+import { n3, numberField, stringField, vec } from './diagnostic-values.ts';
 import { probeMap } from './map-probe.ts';
-import { trackNodeBuilders } from './native-builds.ts';
 import { rendererCounters } from './render-info.ts';
 
-const SCHEMA = 6;
+const SCHEMA = 7;
 const PLAYER_HZ = 10;
 const ENEMY_HZ = 5;
 const ACTIONS = Object.keys(DEFAULT_BINDINGS).filter((name): name is ActionId =>
@@ -48,15 +47,6 @@ const EVENTS = [
   'engine:error',
 ] as const satisfies readonly EngineEventName[];
 
-/*
- * `ctx.time.raw` is clamped to 100 ms per frame (src/core/engine.ts), so a four-second
- * hang and a 120 ms stutter advance it equally. Frame gaps, hitches and long tasks are
- * therefore measured on the wall clock.
- */
-const HITCH_MS = 50;
-const HITCH_EMA = 3;
-const MAX_RECORDS = 400;
-
 /** One exported JSON row. Rows are written, never read back, so their fields stay untyped. */
 type Row = Record<string, unknown>;
 interface TelemetryEvent extends Row {
@@ -67,22 +57,9 @@ interface TelemetryMark extends Row {
   note: string;
   screenshot: string | null;
 }
-interface HitchRecord extends Row {
-  wallMs: number;
-}
-interface LongTaskRecord extends Row {
-  ms: number;
-  blockingMs: number;
-}
 interface TelemetryMeta extends Row {
   startedAt: string;
   provenance: { revision: string; world: 'unknown' | Record<string, string | undefined> };
-}
-interface RenderSnapshot {
-  nodeBuilders: number | null;
-  geometries: number;
-  textures: number;
-  heapMb: number | null;
 }
 
 declare global {
@@ -90,32 +67,6 @@ declare global {
     __TELEMETRY__?: TelemetrySystem;
   }
 }
-
-/** Keep only the worst records so a long session stays bounded. Returns whether one was lost. */
-function pushWorst<K extends string, T extends Record<K, number>>(
-  list: T[],
-  record: T,
-  key: K
-): boolean {
-  if (list.length < MAX_RECORDS) {
-    list.push(record);
-    return false;
-  }
-  let least = 0;
-  for (let i = 1; i < list.length; i++) if (list[i][key] < list[least][key]) least = i;
-  if (record[key] > list[least][key]) list[least] = record;
-  return true;
-}
-
-const delta = (
-  before: number | null | undefined,
-  after: number | null | undefined
-): number | null => (before == null || after == null ? null : after - before);
-
-const shortUrl = (url: unknown): string | null =>
-  typeof url === 'string' && url
-    ? url.replace(/^[a-z]+:\/\/[^/]+/i, '').replace(/[?#].*$/, '')
-    : null;
 
 function entityId(entity: unknown): string | null {
   if (isPlayerActor(entity)) return 'player';
@@ -163,10 +114,6 @@ export class TelemetrySystem {
   enemySamples: Row[] = [];
   events: TelemetryEvent[] = [];
   markers: TelemetryMark[] = [];
-  hitches: HitchRecord[] = [];
-  longTasks: LongTaskRecord[] = [];
-  _hitchDropped: number = 0;
-  _taskDropped: number = 0;
   _maxAlive: number = 0;
   _enemyState: Map<number, string> = new Map();
   _contacts: Map<number, string> = new Map();
@@ -180,16 +127,6 @@ export class TelemetrySystem {
   _nextPlayerRaw: number = 0;
   _nextEnemyRaw: number = 0;
   _lastBadgeAt: number = -Infinity;
-
-  _lastFrameWall: number | null = null;
-  _resumedAt: number = -Infinity;
-  _frameEma: number = 16.7;
-  /** Frame gaps since the last player sample. */
-  _frames: { count: number; sum: number; max: number } = { count: 0, sum: 0, max: 0 };
-  _prevInfo: RenderSnapshot | null = null;
-  _nativeBuilds: ReturnType<typeof trackNodeBuilders> | null = null;
-  _observer: PerformanceObserver | null = null;
-  _observing: string | null = null;
   _provenanceReady: Promise<void> | null = null;
 
   /** Marks waiting for the next rendered frame, then their screenshots. */
@@ -216,15 +153,9 @@ export class TelemetrySystem {
       e.preventDefault();
       e.returnValue = '';
     };
-    // A hidden tab stops rAF entirely, which looks exactly like an enormous freeze.
-    const onVisibility = (): void => {
-      if (!document.hidden) this._resumedAt = performance.now();
-    };
-    addEventListener('visibilitychange', onVisibility);
     addEventListener('keydown', onKey, true);
     addEventListener('beforeunload', onBeforeUnload);
     this._off.push((): void => {
-      removeEventListener('visibilitychange', onVisibility);
       removeEventListener('keydown', onKey, true);
       removeEventListener('beforeunload', onBeforeUnload);
     });
@@ -249,21 +180,15 @@ export class TelemetrySystem {
     const render = this.ctx.get('render');
     const draw = render.render.bind(render);
     render.render = (ctx): void => {
-      const probing = this.recording && !ctx.engine.error;
-      if (probing) this._probeFrame(performance.now());
       draw(ctx);
       // The scene still draws after a crash or stop, so pending marks still get their picture.
       for (const mark of this._grabQueue.splice(0)) this._grab(mark);
-      if (probing) this._afterRender(ctx.engine.gameplaySuspended);
+      if (this.recording && !ctx.engine.error && !ctx.engine.gameplaySuspended) this._afterRender();
     };
   }
 
   /** Samples run after the draw: Three has reset its per-frame counters before then. */
-  _afterRender(suspended: boolean): void {
-    if (suspended) {
-      this._resetFrames();
-      return;
-    }
+  _afterRender(): void {
     const raw = this.ctx.time.raw - this._startRaw;
     if (raw >= this._nextPlayerRaw) {
       this._samplePlayer();
@@ -278,22 +203,16 @@ export class TelemetrySystem {
 
   start(): { recording: boolean; startedAt: string } {
     const { time, config } = this.ctx;
-    this._nativeBuilds?.dispose();
-    this._nativeBuilds = trackNodeBuilders(this.ctx.get('render').renderer);
     this._closeNote();
     this.playerSamples = [];
     this.enemySamples = [];
     this.events = [];
     this.markers = [];
-    this.hitches = [];
-    this.longTasks = [];
     this._grabQueue = [];
     this._shots.clear();
     this._enemyState.clear();
     this._contacts.clear();
     this._maxAlive = 0;
-    this._hitchDropped = 0;
-    this._taskDropped = 0;
     this._startElapsed = time.elapsed;
     this._startRaw = time.raw;
     this._startWall = performance.now();
@@ -301,11 +220,6 @@ export class TelemetrySystem {
     this._stopRaw = null;
     this._nextPlayerRaw = 0;
     this._nextEnemyRaw = 0;
-    this._lastFrameWall = null;
-    this._frameEma = 16.7;
-    this._resetFrames();
-    this._prevInfo = null;
-    this._observe();
     const startedAt = new Date().toISOString();
     this.meta = {
       schema: SCHEMA,
@@ -316,7 +230,6 @@ export class TelemetrySystem {
       userAgent: navigator.userAgent,
       playerHz: PLAYER_HZ,
       enemyHz: ENEMY_HZ,
-      observers: this._observing,
       path: location.pathname + location.search,
       transform: this.ctx.get('world')._xform.elements,
       provenance: { revision: import.meta.BUILD_REVISION ?? 'unknown', world: 'unknown' },
@@ -335,8 +248,6 @@ export class TelemetrySystem {
       this._stopElapsed = this.ctx.time.elapsed;
       this._stopRaw = this.ctx.time.raw;
       this.recording = false;
-      this._nativeBuilds?.dispose();
-      this._observer?.disconnect();
       this._updateBadge(true);
     }
     return this.summary();
@@ -361,103 +272,7 @@ export class TelemetrySystem {
     return mark;
   }
 
-  _resetFrames(): void {
-    this._frames.count = this._frames.sum = this._frames.max = 0;
-  }
-
-  /**
-   * Time the gap between render calls, even while gameplay is suspended. The gap covers
-   * the previous frame's render plus this frame's update.
-   */
-  _probeFrame(now: number): void {
-    const last = this._lastFrameWall;
-    this._lastFrameWall = now;
-    const before = this._prevInfo;
-    const after = (this._prevInfo = this._renderSnapshot());
-    if (last === null) return;
-    const ms = now - last;
-    const hidden = last < this._resumedAt;
-    if (!hidden) {
-      this._frames.count++;
-      this._frames.sum += ms;
-      this._frames.max = Math.max(this._frames.max, ms);
-    }
-    // Slow machines must adapt without letting a single freeze dominate the baseline.
-    const threshold = Math.max(HITCH_MS, this._frameEma * HITCH_EMA);
-    this._frameEma = this._frameEma * 0.9 + Math.min(ms, threshold) * 0.1;
-    if (ms < threshold) return;
-    const hitch = {
-      ...this._stamp(),
-      wall: this._wall(now),
-      wallMs: n3(ms) ?? 0,
-      gameDtMs: n3(this.ctx.time.dt * 1000),
-      suspended: hidden,
-      // Activity inside the gap, not GPU compilation timings or proof of an upload.
-      render: {
-        dNodeBuilders: delta(before?.nodeBuilders, after.nodeBuilders),
-        dGeometries: delta(before?.geometries, after.geometries),
-        dTextures: delta(before?.textures, after.textures),
-      },
-      heapMb: after.heapMb,
-      dHeapMb: delta(before?.heapMb, after.heapMb),
-    };
-    if (pushWorst(this.hitches, hitch, 'wallMs')) this._hitchDropped++;
-    this._updateBadge(true);
-  }
-
-  _renderSnapshot(): RenderSnapshot {
-    const memory = this.ctx.get('render').renderer.info.memory;
-    return {
-      nodeBuilders: this._nativeBuilds?.count ?? null,
-      geometries: memory.geometries,
-      textures: memory.textures,
-      heapMb: heapMb(),
-    };
-  }
-
-  /** Who held the main thread. `longtask` is the fallback without `long-animation-frame`;
-   *  both report the same stalls, so only one is ever active. */
-  _observe(): void {
-    this._observer?.disconnect();
-    this._observer = null;
-    const types = PerformanceObserver.supportedEntryTypes;
-    this._observing =
-      ['long-animation-frame', 'longtask'].find((type): boolean => types.includes(type)) ?? null;
-    if (!this._observing) return; // Frame gaps still record the stalls.
-    this._observer = new PerformanceObserver((list): void => {
-      for (const entry of list.getEntries()) this._recordTask(entry);
-    });
-    this._observer.observe({ type: this._observing });
-  }
-
-  _recordTask(entry: PerformanceEntry): void {
-    // The loading frame is reported after recording starts, but is not part of it.
-    if (!this.recording || entry.startTime < this._startWall) return;
-    const ms = n3(entry.duration) ?? 0;
-    const task = {
-      kind: entry.entryType,
-      wall: this._wall(entry.startTime),
-      ms,
-      // Long tasks report no blocking share: the whole task blocked.
-      blockingMs: n3(numberField(entry, 'blockingDuration')) ?? ms,
-      // The browser freezes this list, so sort a copy.
-      scripts: entries(field(entry, 'scripts'))
-        .toSorted(
-          (a, b): number => (numberField(b, 'duration') ?? 0) - (numberField(a, 'duration') ?? 0)
-        )
-        .slice(0, 6)
-        .map((script): Row => ({
-          ms: n3(field(script, 'duration')),
-          fn: stringField(script, 'sourceFunctionName') || null,
-          url: shortUrl(field(script, 'sourceURL')),
-          type: stringField(script, 'invokerType'),
-          forcedMs: n3(field(script, 'forcedStyleAndLayoutDuration')),
-        })),
-    };
-    if (pushWorst(this.longTasks, task, 'ms')) this._taskDropped++;
-  }
-
-  /** Wall-clock seconds since recording started; hitches, tasks and marks share it. */
+  /** Wall-clock seconds since recording started. */
   _wall(at: number): number | null {
     return n3((at - this._startWall) / 1000);
   }
@@ -510,13 +325,9 @@ export class TelemetrySystem {
     for (const name of ACTIONS) if (input.action(name)) actions.push(name);
     input.moveVector(this._move);
     const wave = ai.getWaveState();
-    const { count, sum, max } = this._frames;
 
     this.playerSamples.push({
       ...this._stamp(),
-      // Wall time per frame since the last sample; the game clock hides long frames.
-      frameMs: count ? n3(sum / count) : null,
-      frameMsMax: count ? n3(max) : null,
       position: vec(p.feetPosition),
       eye: vec(ctx.camera.position),
       velocity: vec(p.velocity),
@@ -558,7 +369,6 @@ export class TelemetrySystem {
       scale: n3(ctx.time.scale),
       ...rendererCounters(ctx.get('render').renderer),
     });
-    this._resetFrames();
   }
 
   _sampleEnemies(): void {
@@ -707,12 +517,6 @@ export class TelemetrySystem {
       markers: this.markers.length,
       maxAlive: this._maxAlive,
       counts,
-      hitches: this.hitches.length,
-      hitchDropped: this._hitchDropped,
-      worstHitchMs: this.hitches.reduce((worst, h): number => Math.max(worst, h.wallMs), 0),
-      longTasks: this.longTasks.length,
-      longTaskDropped: this._taskDropped,
-      longTaskMs: n3(this.longTasks.reduce((sum, task): number => sum + task.blockingMs, 0)),
     };
   }
 
@@ -725,8 +529,6 @@ export class TelemetrySystem {
       enemySamples: this.enemySamples,
       events: this.events,
       markers: this.markers,
-      hitches: this.hitches,
-      longTasks: this.longTasks,
     };
   }
 
@@ -832,17 +634,14 @@ export class TelemetrySystem {
     const raw = this._rawTime() ?? 0;
     if (!force && raw - this._lastBadgeAt < 1) return;
     this._lastBadgeAt = raw;
-    const hitches = this.hitches.length;
     this.badge.textContent = this.recording
-      ? `● REC ${raw.toFixed(0)}s${hitches ? ` · ${hitches} HITCH${hitches === 1 ? '' : 'ES'}` : ''} · F7 MARK · F8 EXPORT`
+      ? `● REC ${raw.toFixed(0)}s · F7 MARK · F8 EXPORT`
       : `TELEMETRY ${this.exported ? 'EXPORTED' : 'STOPPED · F8 EXPORT'}`;
   }
 
   // Engine teardown disposes every system, even one whose init never ran or failed.
   /* oxlint-disable typescript/no-unnecessary-condition */
   dispose(): void {
-    this._nativeBuilds?.dispose();
-    this._observer?.disconnect();
     for (const off of this._off.splice(0)) off();
     this.badge?.remove();
     this._note?.remove();
