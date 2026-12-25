@@ -77,7 +77,7 @@ export class FixtureAudioBuffer implements AudioBuffer {
   }
 }
 
-export class FixtureAudioNode extends EventTarget implements AudioNode {
+class FixtureAudioNode extends EventTarget implements AudioNode {
   channelCount = 2;
   channelCountMode: ChannelCountMode = 'max';
   channelInterpretation: ChannelInterpretation = 'speakers';
@@ -114,14 +114,17 @@ export class FixtureBufferSource extends FixtureAudioNode implements AudioBuffer
   loopEnd = 0;
   onended: ((this: AudioScheduledSourceNode, ev: Event) => unknown) | null = null;
   when = 0;
+  offset = 0;
   starts: number[][] = [];
   stopped: boolean | undefined;
-  start(when = 0): void {
+  start(when = 0, offset?: number): void {
     this.when = when;
-    this.starts.push([when]);
+    this.offset = offset ?? 0;
+    this.starts.push(offset === undefined ? [when] : [when, offset]);
   }
   stop(): void {
     this.stopped = true;
+    this.onended?.(new Event('ended'));
   }
 }
 class FixtureOscillator extends FixtureAudioNode implements OscillatorNode {

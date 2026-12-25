@@ -54,6 +54,9 @@ All in `tools/blender/`, cooked with `bun build/models.ts <id>`:
 - `player_arms/`: arms and bandage.
 - `soldiers/`: `vanguard`, `irregular` and `breacher`.
 - Procedural FX textures: `bun tools/export-proc-textures.ts`.
+- Market soundtrack (`public/audio/market-music.opus`, authored in `tools/market-music/`):
+  committed offline-baked exception (not run by `tools/build-assets.ts` so dev and CI do not
+  require `ffmpeg`); rebuild manually with `bun tools/export-market-music.ts`.
 
 ## World
 
