@@ -168,10 +168,13 @@ function cookStep(id: ModelId, salt: string[]): AssetStep {
 }
 
 function inputHash(step: AssetStep): string {
+  const scripts = step.commands
+    .filter((command): boolean => command.includes('--python'))
+    .map((command): string => command[command.indexOf('--python') + 1]);
   return hashAssetInputs(
     ROOT,
     [RECIPE, BLENDER_VERSION, step.id, ...(step.salt ?? [])],
-    blenderInputFiles(ROOT, step.inputs)
+    blenderInputFiles(ROOT, step.inputs, scripts)
   );
 }
 
@@ -189,6 +192,8 @@ let failed = false;
 async function build(step: AssetStep): Promise<void> {
   const hash = inputHash(step);
   const stamp = join(CACHE, `${step.id}.sha256`);
+  // What this build produced, itself last: CI carries these files between a PR's runs.
+  const built = join(CACHE, `${step.id}.built`);
   if (
     !FORCE &&
     existsSync(stamp) &&
@@ -199,6 +204,7 @@ async function build(step: AssetStep): Promise<void> {
     return;
   }
   rmSync(stamp, { force: true });
+  rmSync(built, { force: true });
   const log = join(CACHE, `${step.id}.log`);
   console.log(`[assets] ${step.id}: building (log: ${relative(ROOT, log)})`);
   const start = performance.now();
@@ -235,6 +241,8 @@ async function build(step: AssetStep): Promise<void> {
     return;
   }
   writeFileSync(stamp, hash);
+  const produced = [...step.outputs, relative(ROOT, stamp), relative(ROOT, built)];
+  writeFileSync(built, `${produced.join('\n')}\n`);
   console.log(`[assets] ${step.id}: built in ${((performance.now() - start) / 1000).toFixed(0)}s`);
 }
 

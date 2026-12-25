@@ -10,8 +10,8 @@ const write = (file: string, data: Buffer | string): void => {
   mkdirSync(dirname(join(root, file)), { recursive: true });
   writeFileSync(join(root, file), data);
 };
-const key = (input: string): string =>
-  hashAssetInputs(root, ['fixture'], blenderInputFiles(root, [input]));
+const key = (input: string, ...scripts: string[]): string =>
+  hashAssetInputs(root, ['fixture'], blenderInputFiles(root, [input], scripts));
 try {
   // Both bytes decode to U+FFFD as UTF-8, but a font edit must invalidate the cook.
   write('fonts/label.ttf', Buffer.from([0xff]));
@@ -23,14 +23,27 @@ try {
   write('fit.json', '{}\n');
   assert.equal(key('fit.json'), crlf, 'checkout line endings do not rebuild text inputs');
 
-  // Recipes import package siblings and shared tools/blender modules; editing either rebuilds.
-  const recipe = 'tools/blender/fixture/recipe.py';
-  write(recipe, 'from .helper import A\nfrom shared import B\n');
-  for (const module of ['tools/blender/fixture/helper.py', 'tools/blender/shared.py']) {
+  // A recipe folder counts what its scripts import, in any form, but not its checks.
+  const folder = 'tools/blender/gun';
+  const scripts = [`${folder}/build.py`, `${folder}/second.py`];
+  write(
+    scripts[0],
+    'import json; import parts\nfrom .helper import A\nfrom kit import (\n  bake,  # atlas (main)\n  paint as p,\n)\nfrom kit import wear, \\\n  trim\n'
+  );
+  write(scripts[1], 'from shared import B\n');
+  for (const [module, input] of [
+    [`${folder}/parts.py`, true],
+    [`${folder}/helper.py`, true],
+    [`${folder}/check.py`, false],
+    ['tools/blender/kit/bake.py', true],
+    ['tools/blender/kit/paint.py', true],
+    ['tools/blender/kit/trim.py', true],
+    ['tools/blender/shared.py', true],
+  ] as const) {
     write(module, 'A = 1\n');
-    const before = key(recipe);
+    const before = key(folder, ...scripts);
     write(module, 'A = 2\n');
-    assert.notEqual(key(recipe), before, `${module} reaches the importing step`);
+    assert.equal(key(folder, ...scripts) !== before, input, `${module} rebuilds: ${input}`);
   }
 } finally {
   rmSync(root, { recursive: true, force: true });

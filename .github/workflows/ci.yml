@@ -83,6 +83,17 @@ jobs:
             public/models/*
             !public/models/world
           key: assets-v1-
+      # A PR lays the assets its earlier runs rebuilt over develop's.
+      - name: Restore this PR's rebuilt assets
+        id: pr-assets
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/pr-assets.tar
+          key: pr-assets-v1-
+      - name: Unpack this PR's rebuilt assets
+        if: steps.pr-assets.outputs.cache-matched-key != ''
+        run: tar -xf "$RUNNER_TEMP/pr-assets.tar"
       - name: Hash world sources
         id: source
         run: echo "world=$(bun tools/worldgen/source-hash.ts)" >> "$GITHUB_OUTPUT"
@@ -116,7 +127,35 @@ jobs:
         with:
           path: .cache/sky-transfer/*.trace
           key: sky-transfer-v1-${{ hashFiles('.cache/sky-transfer/*.trace') }}
-      # ~600 MB, so only develop saves it, and each bundle replaces the last.
+      # Each finished asset lists its files in `.built`, so failed and cancelled runs count too.
+      - name: Pack this PR's rebuilt assets
+        id: pr-pack
+        if: >-
+          always() && github.event_name == 'pull_request' && hashFiles('.cache/assets/*.built') != '' &&
+          !endsWith(steps.pr-assets.outputs.cache-matched-key, hashFiles('.cache/assets/*.sha256'))
+        run: cat .cache/assets/*.built | tar -cf "$RUNNER_TEMP/pr-assets.tar" -T -
+      - name: Save this PR's rebuilt assets
+        id: save-pr-assets
+        if: always() && steps.pr-pack.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/pr-assets.tar
+          key: pr-assets-v1-${{ hashFiles('.cache/assets/*.sha256') }}
+      - name: Delete this PR's superseded assets
+        continue-on-error: true
+        if: >-
+          always() && steps.save-pr-assets.outcome == 'success' &&
+          steps.pr-assets.outputs.cache-matched-key != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD_KEY: ${{ steps.pr-assets.outputs.cache-matched-key }}
+          NEW_KEY: pr-assets-v1-${{ hashFiles('.cache/assets/*.sha256') }}
+        # The save step succeeds even when its upload fails, so check that the new copy exists.
+        run: |
+          if gh cache list --key "$NEW_KEY" --ref "$GITHUB_REF" --repo "$GITHUB_REPOSITORY" --json id --jq '.[].id' | grep -q .; then
+            gh cache delete "$OLD_KEY" --ref "$GITHUB_REF" --repo "$GITHUB_REPOSITORY"
+          fi
+      # ~1.2 GB, so only develop saves it whole, and each bundle replaces the last.
       - name: Save models and textures
         id: save-assets
         if: >-
