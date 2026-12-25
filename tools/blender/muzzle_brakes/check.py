@@ -10,7 +10,7 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import attachment_source
-from tor_mini.mounts import PROFILES
+from rail_modules import PROFILES
 
 # The open editable weapon is the one whose rig is in the scene.
 host, = (id for id, (rig, *_) in PROFILES.items() if rig in bpy.data.objects)

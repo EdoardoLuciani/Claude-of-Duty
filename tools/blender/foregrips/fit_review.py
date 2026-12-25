@@ -22,7 +22,7 @@ from m4.animations import select_clip
 from mcx.hands import C as MCX_BASIS
 from mpx.actions import C as MPX_BASIS
 from review_hands import author_review_hands, eq
-from tor_mini.mounts import MODULES as RAIL_MODULES, PROFILES
+from rail_modules import MODULES as RAIL_MODULES, PROFILES
 
 # Hand basis, underside rail parts (teeth first) and catalog muzzle props.
 WEAPONS = {

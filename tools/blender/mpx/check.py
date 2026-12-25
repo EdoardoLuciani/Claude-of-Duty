@@ -153,7 +153,7 @@ print('MPX saved source: maps/datums/slots/seams/port, mounted trigger, referenc
 
 # Actual shared rail attachment, independent of the optic catalog.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tor_mini.mounts import check_rail_modules
+from rail_modules import check_rail_modules
 check_rail_modules('mpx')
 
 # Mount every actual shared asset; do not substitute proxy attachment bounds.

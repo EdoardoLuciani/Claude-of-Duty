@@ -32,7 +32,7 @@ dressing; `check.py` keeps the pump, both hands and optics clear of it.
 
 The open-bore adapter is permanent seating hardware, not a suppressor; `DATUM_barrel_crown`
 keeps the factory crown. The `suppressor` fit mounts the
-[12g can](../suppressor12g/README.md), which intentionally blocks the irons. `check.py` and
+[12g can](../suppressors/README.md), which intentionally blocks the irons. `check.py` and
 `muzzle.py` sweep hands, mechanisms, optics, laser and can through every clip. Rails follow
 the [shared Picatinny profile](../README.md#common-picatinny-interface) and the
 [laser contract](../tor_mini/README.md#weapon-mounting).
