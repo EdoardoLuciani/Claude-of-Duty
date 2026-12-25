@@ -1,6 +1,6 @@
 import type { Page } from 'playwright';
 
-import { trackNodeBuilders } from '../../src/dev/native-builds.ts';
+import { trackNodeBuilders } from './native-builds.ts';
 import { packedReadback } from './native-readback.ts';
 
 interface NativePage {

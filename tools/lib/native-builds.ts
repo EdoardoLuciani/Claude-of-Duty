@@ -3,30 +3,25 @@ import type { NodeBuilder, Renderer } from 'three/webgpu';
 // Diagnostic node-builder activity, NOT GPU pipeline compilation or GPU time.
 // Preserve existing observers; a disposed observer is inert even if another
 // wrapper still holds it. Only restore the callback when we still own it.
-export function trackNodeBuilders(renderer: Renderer | null | undefined): {
-  readonly count: number | null;
+export function trackNodeBuilders(renderer: Renderer): {
+  readonly count: number;
   dispose(): void;
 } {
-  const supported =
-    !!renderer?.backend &&
-    'isWebGPUBackend' in renderer.backend &&
-    renderer.backend.isWebGPUBackend === true &&
-    !!renderer.debug;
-  let count: number | null = supported ? 0 : null;
+  let count = 0;
   let active = true;
-  const previous = renderer?.debug.onNodeBuilderCreated ?? null;
+  const previous = renderer.debug.onNodeBuilderCreated;
   function observe(this: unknown, builder: NodeBuilder, object: unknown): unknown {
-    if (active && count !== null) count++;
+    if (active) count++;
     return previous?.call(this, builder, object);
   }
-  if (supported) renderer.debug.onNodeBuilderCreated = observe;
+  renderer.debug.onNodeBuilderCreated = observe;
   return {
-    get count(): number | null {
+    get count(): number {
       return count;
     },
     dispose(): void {
       active = false;
-      if (supported && renderer.debug.onNodeBuilderCreated === observe)
+      if (renderer.debug.onNodeBuilderCreated === observe)
         renderer.debug.onNodeBuilderCreated = previous;
     },
   };
