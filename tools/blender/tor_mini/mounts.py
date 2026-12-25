@@ -12,7 +12,6 @@ import sys
 
 import bpy
 from mathutils import Matrix, Vector
-import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import attachment_source
@@ -38,7 +37,7 @@ MODULES = {
 # one long molded mesh, so its mating triangles reach farther back.
 REAR_CONTACT = {'p320': -.060}
 # A module seated on the weapon's rail, in mount space.
-Seated = namedtuple('Seated', 'vertices faces body emissions low high along')
+Seated = namedtuple('Seated', 'body emissions low high along')
 FOREGRIP_GUARDS = {
     'mcx': 'Hollow octagonal VIRTUS handguard',
     'mpx': 'Hollow five-slot M-LOK handguard',
@@ -83,7 +82,7 @@ def check_rail_modules(weapon):
         'authored hands' in c.name or 'review hands' in c.name for c in o.users_collection)]
     assert hands, (weapon, 'missing deformed review hands')
     hardware = None
-    if weapon in ('evolys', 'mpx', 'mcx', 'm590'):
+    if seats[0].startswith('Laser rail '):
         hardware = surface([o for o in weapon_meshes if o.name.startswith('Laser rail ')], inverse)
     forward = Vector((0, 1, 0))
     modules, seated = {}, []
@@ -98,7 +97,7 @@ def check_rail_modules(weapon):
         along = (min(REAR_CONTACT.get(weapon, -.030) + y, low[1]), max(.035 + y, high[1]))
         # Broad phase: the module and its forward emission corridors.
         high[1] = max(high[1], *(e.y + 1 for e in emissions))
-        modules[module] = Seated(vertices, faces, tree(vertices, faces), emissions, low, high, along)
+        modules[module] = Seated(tree(vertices, faces), emissions, low, high, along)
     # Reuse the laser's evaluated hand/mechanism sweep for the fixed underside rail.
     foregrip = ()
     if weapon in FOREGRIP_GUARDS:
@@ -181,18 +180,15 @@ def check_rail_modules(weapon):
                     for track in o.animation_data.nla_tracks:
                         track.mute = track.name != 'Idle'
             scene.frame_set(0)
-            inverse = rig.matrix_world.inverted()
-            seat = np.array(inverse @ mount.matrix_world)
-            mounted = {module: tree(m.vertices @ seat[:3, :3].T + seat[:3, 3], m.faces)
-                       for module, m in modules.items()}
+            inverse = mount.matrix_world.inverted()
             pivot = Vector((-.019, -.1165, .0445))
             for angle in range(181):
                 rotation = Matrix.Translation(pivot) @ Matrix.Rotation(-math.radians(angle), 4, 'Z') @ Matrix.Translation(-pivot)
                 for obj in bpy.data.objects['stock'].children_recursive:
                     if obj.type == 'MESH':
                         stock = surface([obj], inverse @ rotation)
-                        for module, body in mounted.items():
-                            assert not body.overlap(stock), (weapon, module, angle, obj.name, 'fold hits rail module')
+                        for module, m in modules.items():
+                            assert not m.body.overlap(stock), (weapon, module, angle, obj.name, 'fold hits rail module')
         for module, touched in contact.items():
             assert touched, (weapon, module, 'no actual rail/clamp contact')
     finally:

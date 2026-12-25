@@ -19,7 +19,7 @@ from prop_kit.shapes import rect
 from reflectance import STEEL
 from review_hands import without_review_hands
 from evolys.actions import author_actions
-from evolys.export import consolidate_static_surfaces, prepare_export_actions, validate_export
+from evolys.export import prepare_export_actions, validate_export
 from weapon_kit.bake import Workshop, join, spares
 from weapon_kit.detail import Detail
 from weapon_kit.shapes import eased, skin, slab
@@ -435,9 +435,10 @@ def build(output, render=False, quick=False):
     # Save the editable original actions first; prepare only the in-memory runtime copy.
     prepare_export_actions(asset, clips)
     # One mesh per assembly sharing a rigid transform, preserving all hinge nodes.
-    for parent in (body,hg,stock,irons,device,adapter,cover,charging,bolt,trigger,pouch,spare):
+    for parent in (stock,irons,device,adapter,cover,charging,bolt,trigger,pouch,spare):
         join([o for o in asset.objects if o.type=='MESH' and o.parent==parent],parent.name+'_mesh')
-    consolidate_static_surfaces(asset)
+    # The receiver and handguard never move against the rig, so they share one draw.
+    join([o for o in asset.objects if o.type=='MESH' and o.parent in (body,hg)],'static_surfaces').parent=rig
     adapter.hide_viewport=False
     bpy.ops.object.select_all(action='DESELECT')
     for o in asset.objects:o.select_set(True)

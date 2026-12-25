@@ -1,7 +1,7 @@
 """Modelling kit: every part yields a closed low-poly mesh with metre-true UV charts and a
 detailed high-poly twin for the bake. Blender axes: X right, -Y front, Z up, metres."""
 from dataclasses import dataclass, field
-from math import acos, ceil, cos, pi, sin, tau
+from math import ceil, cos, pi, sin, tau
 
 import bmesh
 import bpy
@@ -337,8 +337,8 @@ def chamfer_box(w, d, h, c, taper=1):
 
 
 def newell(p):
-    q = np.roll(p, -1, 0)
-    return np.cross(p, q).sum(0) / 2
+    """Area vector of a polygon, or of each polygon in a stack."""
+    return np.cross(p, np.roll(p, -1, -2)).sum(-2) / 2
 
 
 def newells(verts, faces):
@@ -346,8 +346,7 @@ def newells(verts, faces):
     count, out = np.array([len(f) for f in faces]), np.empty((len(faces), 3))
     for n in np.unique(count):
         rows = np.flatnonzero(count == n)
-        p = verts[np.array([faces[i] for i in rows])]
-        out[rows] = np.cross(p, np.roll(p, -1, 1)).sum(1) / 2
+        out[rows] = newell(verts[np.array([faces[i] for i in rows])])
     return out
 
 

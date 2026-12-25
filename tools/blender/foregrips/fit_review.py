@@ -3,7 +3,6 @@
 Every clip is sampled once at 120 Hz in weapon-rig space, with both grips seated and the left
 arm posed the way src/weapons/foregrip-fit.ts makes the game pose it."""
 import argparse
-import copy
 import json
 import math
 from pathlib import Path
@@ -17,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import attachment_source
 import picatinny
 from attachment_source import FOREGRIP_ADAPTER_SURFACES, bounds, geometry, tree
+from common import ease
 from m4.actions import C, set_hand_pose
 from m4.animations import select_clip
 from mcx.hands import C as MCX_BASIS
@@ -33,9 +33,6 @@ WEAPONS = {
     'mpx': (MPX_BASIS, FOREGRIP_ADAPTER_SURFACES, ('srd762ti', 'm4_72')),
     'ax338': (C, FOREGRIP_ADAPTER_SURFACES, ('suppressor338', 'm4_72')),
 }
-MOVING = {'bolt', 'bolt_head', 'charging_handle', 'trigger', 'dust_cover', 'mag_release', 'magazine',
-          'magazine_spare', 'spent_case', 'shell_insert', 'feed_cover', 'pouch', 'pouch_spare', 'belt_rig',
-          'bolt_release', 'magazine_catch', 'stock', 'stock_hinge'}
 PALM_AND_PADS = ('hand', 'thumb_1', *(f'finger_{i}_2' for i in range(4)))
 CAPTURE_CLIPS = ('Idle', 'Pump', 'Bolt_Cycle')
 SAMPLE_HZ = 120
@@ -73,7 +70,8 @@ class Body:
         self.state = self.tree = None
 
     def pose(self, inverse):
-        shown = [o for o in self.objects if all(min(p.scale) > .5 for p in parents(o))]
+        # Hidden parts are scaled to zero; the right arm is mirrored, so its scale is negative.
+        shown = [o for o in self.objects if all(min(map(abs, p.scale)) > .5 for p in parents(o))]
         if not shown:
             self.state = self.tree = None
             return self
@@ -85,11 +83,6 @@ class Body:
 
     def hits(self, other):
         return bool(self.tree and other.tree and self.tree.overlap(other.tree))
-
-
-def smoothstep(value, start, end):
-    t = min(1, max(0, (value - start) / (end - start)))
-    return t * t * (3 - 2 * t)
 
 
 def release_progress(time, timing):
@@ -122,10 +115,10 @@ def draft_arm(label, name, clip, fit, motion, controls, rig, carrier, home, basi
         set_hand_pose(controls, fit['position'], Quaternion((w, x, y, z)), pose, basis=basis)
         return [obj.rotation_quaternion.copy() for obj in joints]
 
-    loose = copy.deepcopy(fit['pose'])
-    loose['fingers'] = [[angle * motion['openFingers'] for angle in digit] for digit in loose['fingers']]
-    loose['thumb'][1] *= motion['openThumbTip']
-    opened, held = hand(loose), hand(fit['pose'])
+    pose, (root, tip) = fit['pose'], fit['pose']['thumb']
+    opened = hand({**pose, 'fingers': [[angle * motion['openFingers'] for angle in digit] for digit in pose['fingers']],
+                   'thumb': [root, tip * motion['openThumbTip']]})
+    held = hand(pose)
     rest = wrist.location.copy()
     peel, bow = basis @ Vector(motion['peelOffset']), basis @ Vector(motion['bow'])
     peel_rotation = (basis @ eq(motion['peelRotation']).to_matrix() @ basis.inverted()).to_quaternion()
@@ -133,7 +126,7 @@ def draft_arm(label, name, clip, fit, motion, controls, rig, carrier, home, basi
     for frame, slide, stock, rotations in samples:
         time = frame / scene.render.fps
         progress = release_progress(time, timing)
-        open_by, away = smoothstep(progress, 0, phase), smoothstep(progress, phase, 1)
+        open_by, away = ease(progress / phase), ease((progress - phase) / (1 - phase))
         lead = motion.get('returnLead', {}).get(name, 0) if timing and time >= timing[2] else 0
         arc = 4 * away * (1 - away)
         boost = arc * lead * away**16
@@ -226,16 +219,18 @@ def main(weapon, renders):
     emitters = [attachment_source.named(mounted[id], socket) for id in RAIL_MODULES for socket in RAIL_MODULES[id][2]]
 
     meshes = [o for o in parts if o.type == 'MESH']
-    moving = [o for o in meshes if any(p.name in MOVING for p in parents(o))]
     teeth = [o for o in meshes if o.name.startswith(rail_parts[0])]
-    solids = {'weapon': Body(o for o in meshes if o not in moving and o not in teeth), 'mechanism': Body(moving),
-              **{id: Body(objects) for id, objects in mounted.items()}}
+    # One body per rigid part, so a moving part never rebuilds the others.
+    solids = {parent.name: Body(o for o in meshes if o.parent == parent and o not in teeth)
+              for parent in dict.fromkeys(o.parent for o in meshes if o not in teeth)}
+    solids |= {id: Body(objects) for id, objects in mounted.items()}
     rail, firing_arm = Body(teeth), Body(o for o in stock_arms if o not in left_skin)
     grip_bodies = {id: Body(objects) for id, objects in grips.items()}
 
     rig_inverse, rail_inverse = rig.matrix_world.inverted(), datum.matrix_world.inverted()
     home = (rig_inverse @ carrier.matrix_world).translation
     rail.pose(rig_inverse)
+    assert firing_arm.pose(rig_inverse).tree, 'firing arm is not checked'
     along = [p.y for p in bounds([o for o in meshes if o.name.startswith(rail_parts)], rail_inverse)]
     for id, body in grip_bodies.items():
         corners = bounds(body.objects, rail_inverse)
@@ -245,16 +240,15 @@ def main(weapon, renders):
 
     for obj in left_skin:
         obj.hide_viewport = obj.hide_render = True    # replaced by the drafts
+    attachments = [o for objects in (*mounted.values(), *grips.values()) for o in objects]
     if renders:
         renders.mkdir(parents=True, exist_ok=True)
         for studio in bpy.data.collections:
             studio.hide_render |= studio.name.startswith('STUDIO')
         for obj in meshes:
             obj.color = (.26, .21, .15, 1) if obj.parent == carrier else (.09, .10, .11, 1)
-        for body in (*solids.values(), *grip_bodies.values()):
-            for obj in body.objects:
-                if obj not in meshes:
-                    obj.color = (.045, .05, .055, 1)
+        for obj in attachments:
+            obj.color = (.045, .05, .055, 1)
 
     for name, clip in clips.items():
         arms, gloves, gaps = {}, {}, dict.fromkeys(fits, 0)
@@ -296,7 +290,7 @@ def main(weapon, renders):
             print(f'{weapon} / {id} / {name}: {motion} clears weapon and attachments; palm/pad gap ≤ {gap*1000:.2f} mm', flush=True)
         if renders and name in CAPTURE_CLIPS:
             seek(scene, 0 if name == 'Idle' else .32 * clip['duration'] * scene.render.fps)
-            extras = [o for objects in (*mounted.values(), *grips.values(), *arms.values()) for o in objects]
+            extras = [*attachments, *(o for arm in arms.values() for o in arm)]
             for obj in (*firing_arm.objects, *(o for skin in skins.values() for o in skin.objects)):
                 obj.color = (.17, .20, .15, 1) if 'Sleeve' in obj.name else (.12, .16, .19, 1)
             for id in fits:

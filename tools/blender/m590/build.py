@@ -15,9 +15,10 @@ import picatinny
 from review_hands import without_review_hands
 from m590.actions import author_actions
 ROOT=Path(__file__).resolve().parents[3]
-from m590.export_actions import prepare_export_actions, validate_export
+from m590.export_actions import key_shell_visibility, validate_export
 from m590.skin import build_mechanical_skin
 from reflectance import STEEL
+from sampled_actions import prepare_export_actions
 from weapon_kit.bake import Workshop, join
 from weapon_kit.detail import Detail
 from weapon_kit.shapes import eased, skin
@@ -445,7 +446,8 @@ def build(output, render=False, quick=False):
     bpy.context.view_layer.update()
     for parent in (body,forend,bolt,trigger,shell):
         join([o for o in asset.objects if o.type=='MESH' and o.parent==parent],parent.name+'_mesh')
-    prepare_export_actions(asset.objects, clips)
+    prepare_export_actions([o for o in asset.objects if o.animation_data], clips, step_constant=True)
+    key_shell_visibility(shell, clips)
     build_mechanical_skin(asset, [body,forend,bolt,trigger], clips)
     bpy.ops.object.select_all(action='DESELECT')
     for o in asset.objects:o.select_set(True)

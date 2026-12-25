@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import attachment_source
 import picatinny
-from attachment_source import FOREGRIP_ADAPTER_SURFACES as FOREGRIP_RAIL, surface
+from attachment_source import FOREGRIP_ADAPTER_SURFACES as FOREGRIP_RAIL, LASER_ADAPTER_SURFACES as LASER_RAIL, surface
 
 
 def hit(tree, origin, direction):
@@ -75,12 +75,12 @@ for id in (*attachment_source.OPTICS,'laser'):
 
 WEAPONS=[
     ('m4a1-block-ii/m4a1-block-ii',('Upper receiver rail ',),('RIS II 1 ',),()),
-    ('mcx-virtus/mcx-virtus',('Continuous top rail foot','Picatinny rail tooth'),('Laser rail adapter tooth','Laser rail adapter groove bed'),FOREGRIP_RAIL),
-    ('sig-mpx/mpx',('Picatinny spine','Picatinny rail tooth'),('Laser rail adapter tooth','Laser rail adapter groove bed'),FOREGRIP_RAIL),
+    ('mcx-virtus/mcx-virtus',('Continuous top rail foot','Picatinny rail tooth'),LASER_RAIL,FOREGRIP_RAIL),
+    ('sig-mpx/mpx',('Picatinny spine','Picatinny rail tooth'),LASER_RAIL,FOREGRIP_RAIL),
     ('p320-full-size/p320-full-size',(),('Frame | continuous Full-Size polymer shell',),()),
-    ('fn-evolys-762/fn-evolys-762',('Continuous Picatinny spine','Rail tooth'),('Laser rail adapter tooth','Laser rail adapter groove bed'),FOREGRIP_RAIL),
-    ('m590/m590',('Optic Picatinny lug','Optic rail groove bed'),('Laser rail adapter tooth','Laser rail adapter groove bed'),()),
-    ('ax338/ax338',('Continuous top rail','Rail tooth'),('Laser rail adapter tooth','Laser rail adapter groove bed'),FOREGRIP_RAIL),
+    ('fn-evolys-762/fn-evolys-762',('Continuous Picatinny spine','Rail tooth'),LASER_RAIL,FOREGRIP_RAIL),
+    ('m590/m590',('Optic Picatinny lug','Optic rail groove bed'),LASER_RAIL,()),
+    ('ax338/ax338',('Continuous top rail','Rail tooth'),LASER_RAIL,FOREGRIP_RAIL),
 ]
 for file,optic_names,rail_names,foregrip_names in WEAPONS:
     bpy.ops.wm.open_mainfile(filepath=str(ROOT/'.cache/blender/weapons'/(file+'.blend')))
