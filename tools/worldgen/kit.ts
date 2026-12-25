@@ -575,12 +575,12 @@ export function balcony(
   w: number,
   { depth: d, key, railing }: { depth: number; key: string; railing: 'concrete' | 'metal' }
 ): void {
-  addModule(A, 'balcony', LL(pm, x, y + 0.125, 0, 0, 1, 1, d / 1.2), {}, [w, 1.2]);
+  addModule(A, 'balcony', LL(pm, x, y, 0, 0, 1, 1, d / 1.2), {}, [w, 1.2]);
   // Panel frames of the three open sides, each running left to right as seen from outside.
   const sides: [frame: THREE.Matrix4, length: number][] = [
-    [LL(pm, x, y + 0.125, -d + 0.06).clone(), w - 0.08],
-    [LL(pm, x - w / 2 + 0.04, y + 0.125, -d / 2 + 0.03, Math.PI / 2).clone(), d - 0.06],
-    [LL(pm, x + w / 2 - 0.04, y + 0.125, -d / 2 + 0.03, -Math.PI / 2).clone(), d - 0.06],
+    [LL(pm, x, y, -d + 0.06).clone(), w - 0.08],
+    [LL(pm, x - w / 2 + 0.04, y, -d / 2 + 0.03, Math.PI / 2).clone(), d - 0.06],
+    [LL(pm, x + w / 2 - 0.04, y, -d / 2 + 0.03, -Math.PI / 2).clone(), d - 0.06],
   ];
   for (const [frame, length] of sides) {
     if (railing === 'metal') {
@@ -597,7 +597,7 @@ export function balcony(
   }
   if (railing === 'metal')
     for (const side of [-1, 1])
-      addModule(A, 'newel', LL(pm, x + side * (w / 2 - 0.04), y + 0.125, -d + 0.06));
+      addModule(A, 'newel', LL(pm, x + side * (w / 2 - 0.04), y, -d + 0.06));
 }
 
 // ================================================================= parapet ==

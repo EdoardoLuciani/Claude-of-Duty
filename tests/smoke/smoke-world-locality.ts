@@ -16,9 +16,9 @@ const box = new THREE.Box3();
 const identity = new THREE.Matrix4();
 const down = new THREE.Vector3(0, -1, 0);
 const seatProbes = [
-  new THREE.Vector3(-9.984, 3.62, -8.674), // W2 bucket
-  new THREE.Vector3(5.611, 3.62, 16.262), // E1 bucket
-  new THREE.Vector3(-4.041, 9.72, -48.289), // BS3 carton
+  new THREE.Vector3(-10.02, 3.505, -8.809), // W2 bucket
+  new THREE.Vector3(5.611, 3.53, 16.262), // E1 bucket
+  new THREE.Vector3(-4.041, 9.605, -48.289), // BS3 carton
 ];
 
 /** Every merged piece and surviving instance as `key min max` -> { n, x, z }. */

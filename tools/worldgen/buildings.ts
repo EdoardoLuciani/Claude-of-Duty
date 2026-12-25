@@ -833,7 +833,8 @@ function buildFacade(
           });
           if (!deck) return;
           const [, , , depth, railing] = deck;
-          const balY = 0.02; // panel-local; pm already carries the floor height
+          // The slab continues the floor, just under the door sill.
+          const balY = 0.03;
           balcony(A, pm, bx, balY, bwid, { depth, railing, key: wallKey });
           info.balconies.push({ side, floor: f, bay: b, x: bx, y: balY, w: bwid, d: depth, pm });
         });
@@ -1130,16 +1131,6 @@ function buildExteriorStairs(A: Assembler, spec: BuildingSpec, info: BuildingInf
     _p.set(fl.doorX - g.dir * g.D, g.fromY, -(g.sw / 2) - g.out);
     _s.set(1, 1, 1);
     const flight = wall.clone().multiply(new THREE.Matrix4().compose(_p, _q, _s));
-    if (g.fromY === 0) {
-      A.add(
-        key,
-        BOX(A),
-        LL(flight, 0, g.rise / 2, (g.run - g.landW) / 2, 0, g.sw, g.rise, g.landW + g.run),
-        {
-          masks: [0.55, 0.5, 0.25],
-        }
-      );
-    }
     stairRun(A, flight, 0, 0, 0, g.sw, g.steps, g.rise, g.run, {
       key,
       railing: fl.railing,
@@ -1324,7 +1315,8 @@ function buildInterior(
         }
         facadeWall(A, pm, {
           w: len,
-          h: fh,
+          // Stop inside the slab above, or the wall's top shows as a strip in the next floor.
+          h: fh - 0.1,
           t: it,
           key: 'plaster_white',
           openings: holes,

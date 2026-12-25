@@ -274,10 +274,11 @@ def door_plank(m):
         m.box('metal_dark', (0, -.026, z), (w - .03, .01, .075), .003, hide='Y')
         studs(m, [(-w / 2 + .09 + i * (w - .18) / 6, z) for i in range(7)], -.03)
         m.box('leaf', (0, .036, z), (w - .06, .03, .12), .005, hide='y')
-    m.lathe('metal_dark', [(.045, 0), (.04, .012), (.012, .02), (0, .022)], 8, at=(w / 2 - .16, -.024, -.08),
+    # The exporter mirrors x, so -x is the free edge and +x the hinges.
+    m.lathe('metal_dark', [(.045, 0), (.04, .012), (.012, .02), (0, .022)], 8, at=(.16 - w / 2, -.024, -.08),
             turn=Matrix.Rotation(math.pi / 2, 3, 'X'))
     ring = [(math.cos(a) * .055, 0, math.sin(a) * .055 - .055) for a in (math.tau * k / 10 for k in range(11))]
-    m.tube('metal_dark', ring, .008, 4, at=(w / 2 - .16, -.052, -.08))
+    m.tube('metal_dark', ring, .008, 4, at=(.16 - w / 2, -.052, -.08))
 
 
 @module((1.06, 2.1))
@@ -298,8 +299,10 @@ def door_panel(m):
             z0, z1 = levels[a] + .035, levels[b] - .035
             for y in (-.017, .017):
                 m.box('leaf', (cx, y, (z0 + z1) / 2), (2 * half, .014, z1 - z0), .012, hide='Y' if y < 0 else 'y')
-    m.box('metal_dark', (w / 2 - .06, -.03, -.05), (.045, .012, .2), .003, hide='Y')
-    m.tube('metal_dark', [(w / 2 - .06, -.035, -.02), (w / 2 - .06, -.075, -.02), (w / 2 - .17, -.078, -.02)], .009, 5)
+    x = .06 - w / 2  # the free edge: the exporter mirrors x
+    for y in (-1, 1):
+        m.box('metal_dark', (x, y * .03, -.05), (.045, .012, .2), .003, hide='Y' if y < 0 else 'y')
+        m.tube('metal_dark', [(x, y * .035, -.02), (x, y * .075, -.02), (x + .11, y * .078, -.02)], .009, 5)
 
 
 @module((1.12, 2.16))
