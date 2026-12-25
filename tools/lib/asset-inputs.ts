@@ -19,8 +19,10 @@ function listFiles(root: string, path: string): string[] {
     .sort();
 }
 
-// `import a, b`, `from .a import b` and `from a.b import (c, d)`.
-const PYTHON_IMPORT = /^\s*(?:from\s+(\.?)([\w.]*)\s+)?import\s+(\([^)]*\)|[^\n;#]+)/gm;
+// `import a, b`, `from .a import b` and `from a.b import (c, d)`, also after `;` or `:`.
+const PYTHON_IMPORT = /(?:^|[;:])\s*(?:from\s+(\.?)([\w.]*)\s*)?\bimport\b\s*(\([^)]*\)|[^\n;]+)/gm;
+// A comment may hold a `)`, and a backslash continues the line.
+const PYTHON_NOISE = /#.*|\\\r?\n/g;
 
 /** A step's inputs plus every `tools/blender` or sibling module its Blender `entries` import,
  * transitively, so a build never lists the helper modules it uses. Other Python files in an
@@ -33,9 +35,8 @@ export function blenderInputFiles(
   const scripts = new Set(entries);
   // Set iteration also visits the modules added while scanning.
   for (const script of scripts) {
-    for (const [, dot, from, names] of readFileSync(join(root, script), 'utf8').matchAll(
-      PYTHON_IMPORT
-    )) {
+    const source = readFileSync(join(root, script), 'utf8').replace(PYTHON_NOISE, '');
+    for (const [, dot, from, names] of source.matchAll(PYTHON_IMPORT)) {
       // `from a import b` is module `a` or `a/b`. Words that name no file, like `as`, drop out below.
       const members = names.match(/[\w.]+/g) ?? [];
       const modules = from ? [from, ...members.map((name): string => `${from}.${name}`)] : members;

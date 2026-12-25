@@ -28,7 +28,7 @@ try {
   const scripts = [`${folder}/build.py`, `${folder}/second.py`];
   write(
     scripts[0],
-    'import json, parts\nfrom .helper import A\nfrom kit import (\n  bake,  # atlas\n  paint as p,\n)\n'
+    'import json; import parts\nfrom .helper import A\nfrom kit import (\n  bake,  # atlas (main)\n  paint as p,\n)\nfrom kit import wear, \\\n  trim\n'
   );
   write(scripts[1], 'from shared import B\n');
   for (const [module, input] of [
@@ -37,6 +37,7 @@ try {
     [`${folder}/check.py`, false],
     ['tools/blender/kit/bake.py', true],
     ['tools/blender/kit/paint.py', true],
+    ['tools/blender/kit/trim.py', true],
     ['tools/blender/shared.py', true],
   ] as const) {
     write(module, 'A = 1\n');

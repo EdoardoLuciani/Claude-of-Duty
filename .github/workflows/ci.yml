@@ -149,7 +149,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           OLD_KEY: ${{ steps.pr-assets.outputs.cache-matched-key }}
-        run: gh cache delete "$OLD_KEY" --ref "$GITHUB_REF" --repo "$GITHUB_REPOSITORY"
+          NEW_KEY: pr-assets-v1-${{ hashFiles('.cache/assets/*.sha256') }}
+        # The save step succeeds even when its upload fails, so check that the new copy exists.
+        run: |
+          if gh cache list --key "$NEW_KEY" --ref "$GITHUB_REF" --repo "$GITHUB_REPOSITORY" --json id --jq '.[].id' | grep -q .; then
+            gh cache delete "$OLD_KEY" --ref "$GITHUB_REF" --repo "$GITHUB_REPOSITORY"
+          fi
       # ~1.2 GB, so only develop saves it whole, and each bundle replaces the last.
       - name: Save models and textures
         id: save-assets
