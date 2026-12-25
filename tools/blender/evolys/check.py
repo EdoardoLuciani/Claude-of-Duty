@@ -29,8 +29,8 @@ for o in asset.objects:
     assert all(math.isfinite(x) for v in o.data.vertices for x in v.co),o.name
     o.data.calc_loop_triangles();triangles+=len(o.data.loop_triangles)
 assert triangles==manifest['stats']['triangles'],(triangles,manifest['stats'])
-for name in ('evolys_roughness','evolys_normal'):
-    im=bpy.data.images[name];assert im.packed_file and tuple(im.size)==(1024,1024)
+for name in ('EVOLYS_color','EVOLYS_surface','EVOLYS_normal'):
+    im=bpy.data.images[name];assert im.packed_file and tuple(im.size)==(2048,2048)
 # Measure mesh boundaries, not just constants repeated in the manifest.
 def points(o):return [CI@(o.matrix_world@v.co) for v in o.data.vertices]
 all_points=[p for o in asset.objects if o.type=='MESH' and not o.name.startswith(('pouch_spare','belt')) for p in points(o)]
@@ -264,8 +264,7 @@ for name,fractions,contact in (
             for i in indices:
                 point=transform@vertices[i].co
                 for tree in (receiver,trigger_tree):
-                    hit,normal,_,_=tree.find_nearest(point)
-                    assert (point-hit).dot(normal)>-.001,(name,f,finger,'firing finger crosses solid geometry')
+                    assert attachment_source.outside_by(tree,point)>-.001,(name,f,finger,'firing finger crosses solid geometry')
 print('EVOLYS_FIRING_HOLD_OK: fitted finger pads, trigger travel and indexed transitions')
 for name,info in clips.items():
     for frame in range(math.ceil(info['duration']*120)+1):

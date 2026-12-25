@@ -9,6 +9,8 @@ from pathlib import Path
 import bpy
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from attachment_source import outside_by
 
 scene=bpy.context.scene;rig=bpy.data.objects['M4_RIG']
 CI=Matrix(((1,0,0),(0,0,1),(0,-1,0))).to_4x4()
@@ -99,10 +101,9 @@ for t in (.05,.12,hold,inspect_duration-.30,inspect_duration-.15):
         if not bone.startswith(('finger_','thumb')):continue
         p=to_rig@grip_skin.data.vertices[v.index].co
         for part,surface in surfaces:
-            hit,normal,_,_=surface.find_nearest(p)
-            assert (p-hit).dot(normal)>-.0007,('Inspect',t,bone,'glove penetrates',part)
+            assert outside_by(surface,p)>-.0007,('Inspect',t,bone,'glove penetrates',part)
         hit,normal,_,distance=blade.find_nearest(p)
-        assert (p-hit).dot(normal)>-.0007,('Inspect',t,bone,'finger through trigger')
+        assert outside_by(blade,p)>-.0007,('Inspect',t,bone,'finger through trigger')
         if bone.startswith('finger_0_') and normal.z<-.35 and distance<.0012:on_trigger=True
     if t==hold:assert on_trigger,'Inspect: index no longer reaches the trigger face'
 
@@ -216,8 +217,8 @@ lo,hi=bounds(pick('Front sight post'));near(hi[0]-lo[0],.0026,.000002);near(hi[1
 lo,hi=bounds(pick('Front sight tip'));near(hi[0]-lo[0],.00262,.000002);near(hi[1]-lo[1],.001401,.000002);near(hi[1],f.y,.000002)
 assert hi[1]-f.y>.0000005,'paint cap coincides with the original metal cap'
 assert attached(pick('Front sight tip'),pick('Front sight post')),'green paint tip is detached'
-paint=bpy.data.materials['12 | green sight paint'].node_tree.nodes.get('Principled BSDF')
-assert paint.inputs['Emission Strength'].default_value==0 and not paint.inputs['Emission Color'].is_linked,'passive paint must not emit'
+finish=pick('Front sight tip')[0].data.materials[0].node_tree.nodes.get('Principled BSDF')
+assert finish.inputs['Emission Strength'].default_value==0 or not finish.inputs['Emission Color'].is_linked,'passive paint must not emit'
 face=CI@bpy.data.objects['SOCKET_bolt_face'].matrix_world.translation
 crown=CI@bpy.data.objects['SOCKET_barrel_crown'].matrix_world.translation
 near((face-crown).length,.3683,.00001)

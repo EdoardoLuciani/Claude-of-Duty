@@ -12,8 +12,8 @@ blender -b .cache/blender/weapons/m590/m590.blend --python-exit-code 1 \
 
 Scratch review: `build.py -- --output DIR`, then `bun build/models.ts m590 DIR`.
 
-Sources: `build.py` (geometry, maps), `actions.py`/`export_actions.py` (clips, 120 Hz STEP
-export), `skin.py` (mechanical skin), `finishes.py`. The insertion shell stays independent
+Sources: `build.py` (geometry, finishes), `actions.py`/`export_actions.py` (clips, 120 Hz STEP
+export), `skin.py` (mechanical skin). The insertion shell stays independent
 and unskinned. Manifest sockets, events and contact windows are the authority. Preserve one
 mixer, pump-owned ejection, shell visibility and 6+1 accounting. Firing-arm skins must not
 cross the stock, receiver or trigger guard.
@@ -21,7 +21,8 @@ cross the stock, receiver or trigger guard.
 The receiver carries an
 [AIMPRO-style rail](https://jerkingthetrigger.com/2013/10/29/aimpro-tactical-ghost-ring-rail/)
 with an integrated ghost ring and a scout extension. Irons are fixed (`removableIrons`
-unset), so optics must clear them.
+unset), so optics must clear them. The vented barrel shield and the five-round side saddle are
+fixed dressing; `check.py` keeps the pump, both hands and optics clear of them.
 
 | Datum          | Ownership                                         |
 | -------------- | ------------------------------------------------- |

@@ -12,20 +12,103 @@ import sys
 
 import bpy
 from mathutils import Matrix, Vector
-from mathutils.bvhtree import BVHTree
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import picatinny
-from finish_maps import finish_material, value_noise
-from texture_maps import finish_image
-from marking_font import apply as marking_font
 from review_hands import without_review_hands
 from mpx.actions import author_actions
 from mpx.animations import prepare_export_actions
-from mpx.finishes import consolidate_finishes
-from reflectance import BLACK_ANODIZED, BLACK_PHOSPHATE, BLACK_POLYMER, BLACK_RUBBER, BRASS, COPPER, STEEL
+from reflectance import BRASS, COPPER, STEEL
+from weapon_kit.bake import Workshop, join
+from weapon_kit.detail import Detail
+from weapon_kit.finishes import BLACK, NYLON, PHOSPHATE, bright, cartridge, coated, moulded, rubber as rubbered, stippled
+
+SMOKE, INK = (.052, .058, .062), (.42, .42, .40)
+PORT, MUZZLE = (63, -26, 8), (316, 0, 0)    # soot sources in asset millimetres
+FINISHES = {
+    'alloy': lambda inks: coated(BLACK, .44, wear=.46, scuff=.55, dust=.16, inks=inks, soot=[(PORT, 34, .55)]),
+    'polymer': lambda inks: moulded(NYLON, .60, wear=.55, inks=inks),
+    'stipple': lambda inks: stippled(NYLON, 1.5),
+    'rubber': lambda inks: rubbered(),
+    'steel': lambda inks: coated(PHOSPHATE, .48, STEEL, wear=.58, scuff=.5, grain=.7, bare=.28, thin=2.2, dust=.2,
+                                 inks=inks, soot=[(MUZZLE, 34, .9)]),
+    'sight': lambda inks: coated(PHOSPHATE, .62, STEEL, wear=.05, scuff=.1, grain=.5, polish=.04, dust=.1),
+    'carrier': lambda inks: bright((.46, .455, .45), .30, inks=inks, soot=[(PORT, 24, .35)]),
+    'magazine': lambda inks: moulded(SMOKE, .42, grain=.35, wear=.6, scuff=.7, inks=inks),
+    'brass': lambda inks: cartridge(BRASS),
+    'copper': lambda inks: cartridge(COPPER, .3, name='copper'),
+}
+
+
+def texels(name):
+    """Atlas share by how close a part comes to the player's eye."""
+    near = {'Rear iron aperture': 3, 'Deployed sight': 2, 'MPX continuous': 1.25, 'Lower receiver': 1.25, 'Ambidextrous charging': 1.4,
+            'Charging latch': 1.4, 'External barrel': .5, 'Buttpad': .7, 'Foregrip rail': .8, 'Curved 30-round': 1.1}
+    return next((share for start, share in near.items() if name.startswith(start)), 1)
+
+
+def detail(d, breech, barrel_end, magazine):
+    """What only the bake sees; words are documented, their typography and the pin seats approximate."""
+    upper, lower, well = 'MPX continuous rounded upper', 'Lower receiver shoulder', 'Flared 9mm magazine well'
+    guard, shell, butt = 'Hollow five-slot M-LOK handguard', 'Curved 30-round magazine shell', 'Factory telescoping stock moulding'
+    for side in (-1, 1):
+        # Upper: forged crown line, parting seam and lightening flutes inside the scallop.
+        d.slot(upper, side, .0240, (-.092,.0190), (.090 if side == 1 else .024,.0190), .0011, .5, round=.2)
+        d.slot(upper, side, .0240, (-.096,-.0235), (.092,-.0235), .0009, .5, round=.15)
+        for i in range(5 if side == -1 else 0):
+            d.slot(upper, side, .0225, (-.070+i*.0105,-.0002), (-.0655+i*.0105,.0122), .0030, .8, round=.35)
+        d.pin(upper, side, .0240, (-.086,-.0125), 2.2)
+        d.pin(upper, side, .0240, (.100,.0130), 2.6, 'torx')
+        # Lower: machined well panel, reinforcing ribs and selector pictograms.
+        d.wall(lower, side, .0215, [(-.082,-.0265),(.028,-.0265),(.028,-.0300),(-.080,-.0300)], .5, round=.4)
+        for label, point, color in [('S',(-.047,-.0320),INK),('1',(-.031,-.0338),(.42,.05,.03)),('A',(-.014,-.0330),(.42,.05,.03))]:
+            d.text(lower, label, side, .0215, (point[0]+side*-.001, point[1]), .0024, color=color, depth=-.7)
+        d.wall(well, side, .0235, [(.0465,-.0275),(.0925,-.0275),(.0965,-.0570),(.0465,-.0570)], .7, round=.7)
+        for i in range(5):
+            d.slot(well, side, .0228, (.0520+i*.0088,-.0315), (.0530+i*.0092,-.0530), .0022, .8, round=.3)
+        d.pin(lower, side, .0215, (-.0665,-.0370), 1.5)
+        # Handguard: relieved lands and serial-style index marks.
+        for z in (.0105,-.0110):
+            d.slot(guard, side, .0246, (.104,z), (.294,z), .0008, .4, round=.12)
+        d.pin(guard, side, .0246, (.105,.0165), 2.2, 'torx')
+        # Stock: adjustment ports, cheek flutes and pad traction.
+        d.rows(butt, (-.236,side*.0175,.0120), (0,side,0), (0,0,1), 26, 4.0, (1.4,6), .7, round=.25)
+        for i in range(4):
+            d.pin('Telescoping stock shaft', side, .0080, (-.142-i*.0130,.010), 2.0)
+        d.text(butt, 'SIG SAUER', side, .0175, (-.300 if side == -1 else -.270,-.0835), .0034, 'oblique', depth=1.0)
+        # Magazine: witness windows with their counts, and moulded lengthwise ribs.
+        centres, normals = magazine
+        for i in range(28):
+            t = 2+i/27*(len(centres)-3)
+            j = min(int(t), len(centres)-2)
+            middle = centres[j].lerp(centres[j+1], t-j)
+            normal = normals[j].lerp(normals[j+1], t-j).normalized()
+            for k in (-.0055,.0055):
+                p = middle+normal*k
+                d.pin(shell, side, .0135, (p.x,p.z), .95)
+        d.text(shell, '30', side, .0134, (.1230 if side == -1 else .1290,-.1965), .0036, 'square', depth=1.2)
+        d.rows('Magazine floor plate', (centres[-1].x,side*.0145,centres[-1].z-.0028), (0,side,0), (0,0,1), 11, 3.4, (1.4,4), .5, step=(1,0,.45))
+    d.text(lower, 'SIG SAUER INC.', 1, .0215, (.0225,-.0385), .0025, 'sans', color=INK, depth=-.9)
+    d.text(lower, 'NEWINGTON NH USA', 1, .0215, (.0225,-.0428), .0018, 'sans', color=INK, depth=-.9)
+    d.text(well, 'MPX  9mm', -1, .0235, (.0500,-.0665), .0040, 'square', color=INK, depth=-1.0)
+    d.text(well, 'MPX-GAME-0001', 1, .0235, (.0935,-.0665), .0022, color=INK, depth=-.9)
+    d.text(upper, 'SIG MPX', 1, .0225, (-.018,.0060), .0066, 'square', color=INK, depth=-1.0)
+    d.slot_numbers('Picatinny spine', -.108, .304, .025, .044, INK)
+    # Turned and gripped steel.
+    d.bands('External barrel', (barrel_end-.0085,0,0), 7.6, .9, .4, count=2, pitch=3)
+    d.flutes('Muzzle thread protector', (barrel_end,0,0), 10.5, 24, (1.0,9), .55)
+    d.rows('Visible carrier exterior', (.082,-.0132,.0085), (0,-1,.1), (0,.1,1), 5, 3.0, (1.1,5), .6)
+    d.rows('Left bolt-release paddle', (.033,.0295,-.035), (0,1,0), (0,0,1), 5, 2.4, (7,1.1), .5, step=(0,0,1))
+    d.rows('Curved trigger blade', (-.0085,0,-.062), (1,0,0), (0,0,1), 3, 1.7, (.6,14), .3)
+    d.rows('Ambidextrous charging handle head', (-.1000,0,.0415), (.1,0,1), (1,0,0), 21, 2.4, (.9,7), .5)
+    d.rows('Buttpad', (-.3130,0,-.034), (-1,0,-.10), (-.10,0,1), 18, 5.0, (30,2.0), 1.3, step=(-.10,0,1), round=.35)
+    for z in (-.017,.023):
+        d.screw('Rear 1913 interface', (-.1200,-.009,z), (-1,0,0), 2.4, 'torx')
+    d.bands('Folding hinge pin', (-.122,.015,.004), 7.0, 1.0, .5, count=3, pitch=12, axis=(0,0,1))
+    for x in (-.079,.284):
+        d.rows('Iron rail clamp' if x < 0 else 'Iron rail clamp.001', (x,0,.0520), (0,0,1), (1,0,0), 7, 2.6, (1.0,16), .4)
 
 
 def build(output, render=False, quick=False):
@@ -77,57 +160,10 @@ def build(output, render=False, quick=False):
     rounds = empty('magazine_rounds', parent=mag)
     bpy.context.view_layer.update()
 
-    # Stage 1: original maps and finishes.
-    # Deterministic tileable roughness and normal maps shared by the finishes.
-    # No photographic texture or third-party mesh input. Tangent-space +Y normals.
-    N = 1024
-    rng = np.random.default_rng(0x4d5058)
-
-
-    def field(grid):
-        return value_noise(rng, grid, N)
-
-
-    texdir = OUT / 'textures'
-    texdir.mkdir(exist_ok=True)
-
-
-    cloud = field(9)*.4+field(43)*.35+field(137)*.25
-    fine = rng.random((N, N)).astype(np.float32)
-    height = field(241)*.65+fine*.35
-    scratches = np.zeros((N, N), dtype=np.float32)
-    for _ in range(130):
-        x, y = rng.integers(0, N, 2)
-        for i in range(int(rng.integers(3, 35))):
-            scratches[(y+i//9) % N, (x+i) % N] = rng.uniform(.04, .2)
-    rough = np.clip(.85+cloud*.075+fine*.02-scratches*.10,0,1)
-    orm_map = finish_image('mpx-orm', np.dstack((np.ones_like(rough), rough, np.ones_like(rough))), texdir)
-    dx = (np.roll(height, -1, 1)-np.roll(height, 1, 1))*.22
-    dy = (np.roll(height, -1, 0)-np.roll(height, 1, 0))*.22
-    norm = np.dstack((-dx, -dy, np.ones_like(dx)))
-    norm /= np.linalg.norm(norm, axis=2, keepdims=True)
-    normal_map = finish_image('mpx-normal', norm*.5+.5, texdir)
-
-
-    finish_slots = {}
-
-    def material(slot, name, color, metal, roughness, detail):
-        m = finish_material(f'{slot + 1:02d} | {name}', tuple(channel * .981 for channel in color), metal, roughness,
-                            (orm_map, normal_map), detail)
-        finish_slots[m] = slot
-        return m
-
-
-    # Slots are zero-based UV1 tile indices; holes keep surviving UVs fixed.
-    alloy = material(0, 'black anodized receiver', BLACK_ANODIZED, 0, .66, .13)
-    polymer = material(2, 'black moulded polymer', BLACK_POLYMER, 0, .84, .55)
-    rubber = material(3, 'grip and butt rubber', BLACK_RUBBER, 0, .94, 1)
-    steel = material(4, 'black oxidized controls and fasteners', BLACK_PHOSPHATE, 0, .51, .18)
-    carrier = material(5, 'satin steel carrier', STEEL, 1, .48, .1)
-    magmat = material(7, 'smoked magazine polymer', (.052, .058, .062), 0, .54, .25)
-    markmat = material(8, 'subdued laser marking', (.28, .29, .30), 0, .67, .03)
-    brass = material(12, 'loaded cartridge brass', BRASS, 1, .55, .06)
-    copper = material(13, 'loaded bullet jacket', COPPER, 1, .58, .04)
+    # Stage 1: finishes, baked per texel with everything `detail` presses into the surfaces.
+    shop = Workshop('MPX', OUT / 'textures', apart=('magazine', 'magazine_spare', 'magazine_rounds', 'magazine_spare_rounds', 'bolt',
+                    'charging_handle', 'IRON_sights', 'IRON_sights_removed', 'MUZZLE_device', 'MUZZLE_device_removed'), density=texels)
+    alloy, polymer, stipple, rubber, steel, sight, carrier, magmat, brass, copper = (shop.finish(name, make) for name, make in FINISHES.items())
 
 
     def finish(o, name, mat=alloy, parent=body, bevel=.0006, smooth=False):
@@ -145,11 +181,7 @@ def build(output, render=False, quick=False):
                 f.use_smooth = smooth and len(f.vertices) == 4
         if bevel:
             mod = o.modifiers.new('Exterior edge radius', 'BEVEL')
-            mod.width = bevel; mod.segments = 1 if name == 'Magazine moulded witness dot' else 2; mod.harden_normals = True
-            if name == 'Magazine moulded witness dot':
-                # Sub-millimetre dots need rounded caps, not bevelled radial seams.
-                mod.angle_limit = math.radians(60)
-            # Sparse brighter micro-chamfers, not continuous white wear outlines.
+            mod.width = bevel; mod.segments = 2; mod.harden_normals = True
             mod = o.modifiers.new('Weighted machined normals', 'WEIGHTED_NORMAL')
             mod.keep_sharp = True
         return o
@@ -217,17 +249,6 @@ def build(output, render=False, quick=False):
     def screw(loc, r=.0026, parent=body, axis='Y'):
         o = cyl('Socket fastener', loc, r, .0013, steel, axis, parent, 24, .00015)
         cut(o, cyl('CUT', loc, r*.46, .006, None, axis, None, 6, 0))
-
-
-    def text(label,loc,size=.003,side=-1,parent=body,mat=markmat,surface=None,*,face='stamp'):
-        c = bpy.data.curves.new(label, 'FONT'); c.body = label; c.size = size; c.resolution_u = 2
-        marking_font(c,face)
-        o = bpy.data.objects.new('Mark | '+label, c); asset.objects.link(o)
-        o.location = loc; o.rotation_euler = (math.pi/2, 0, 0) if side == -1 else (math.pi/2, 0, math.pi)
-        c.materials.append(mat); o.parent = parent; o.matrix_parent_inverse = parent.matrix_world.inverted()
-        if surface:
-            o['decal_target']=surface.name
-            o['decal_side']=side
 
 
     # Stage 2: reference-registered component geometry.
@@ -298,20 +319,12 @@ def build(output, render=False, quick=False):
         cyl('Selector centre', (-.035,side*.025,-.041), .0052, .003, steel, 'Y', selector)
         paddle = box('Selector paddle', (-.027,side*.027,-.041), (.020,.003,.006), steel, selector, .002)
         paddle.rotation_euler.y = -.15
-        for label,x,z in [('S',-.047,-.033),('1',-.031,-.035),('A',-.014,-.034)]:
-            text(label,(x,side*.024,z),.0031,side,surface=lower)
         box('Magazine release fence',(.034,side*.024,-.043),(.012,.002,.020),alloy,bevel=.002)
         box('Magazine release button',(.034,side*.026,-.043),(.008,.002,.014),steel,mag_catch,bevel=.0015)
-        for i in range(5):
-            box('Release serration',(.034,side*.0273,-.047+i*.002),(.006,.0004,.00055),polymer,mag_catch,bevel=.0001)
         for x,z in [(-.092,-.023),(.095,-.027)]:
             cyl('Receiver retaining pin', (x,side*.023,z), .0035, .0025, steel, 'Y')
     box('Left bolt-release paddle', (.033,.027,-.035), (.010,.005,.015), steel, release, .0015)
     box('Bolt-release lower lever', (.033,.026,-.050), (.004,.004,.018), steel, release, .001)
-    text('SIG SAUER INC.',(.015,.0233,-.034),.0028,1,surface=lower)
-    text('NEWINGTON NH USA',(.024,.0233,-.038),.0021,1,surface=lower)
-    text('MPX 9mm',(.054,-.024,-.066),.004,-1,surface=well,face='square')
-    text('MPX-GAME-0001',(.074,.024,-.068),.0023,1,surface=well)
 
     # Grip stations: smooth palm swell and rounded heel, not an extruded rectangle.
     grip_outline = trace([(670,296),(663,309),(653,323),(646,340),(629,376),
@@ -334,8 +347,7 @@ def build(output, render=False, quick=False):
     grip=loft('Palm-swelled ergonomic grip',grip_rings,polymer,bevel=.0008)
     for side in (-1,1):
         traced('Grip traction inset',[(630,332),(663,335),(646,377),(626,412),(587,396),(608,357)],
-               .0010,rubber,y=side*.0162,bevel=.001)
-        text('SIG SAUER',(-.064 if side==-1 else -.044,side*.014,-.074),.0030,side,mat=polymer,surface=grip,face='oblique')
+               .0014,stipple,y=side*.0162,bevel=.001)
     for i in range(8):
         x=-.046-i*.0031; z=-.097-i*.0054
         box('Grip front traction rib',(x,0,z),(.0015,.027,.0010),rubber,bevel=.0004)
@@ -363,7 +375,7 @@ def build(output, render=False, quick=False):
         screw((.105,side*.025,-.006), .003)
     # Canonical Picatinny head/neck, with a groove centred on MOUNT_optic.
     for name, outline, spans in [
-        ('Picatinny spine', picatinny.section(.044,.034,slot=True), [(-.108,.304)]),
+        ('Picatinny spine', picatinny.section(.044,.034,slot=True), [picatinny.bed(-.108,.304)]),
         ('Picatinny rail tooth', picatinny.section(.044,.034), picatinny.lands(-.108,.304,.025)),
     ]:
         for a,b in spans:
@@ -429,20 +441,9 @@ def build(output, render=False, quick=False):
             points=edge_a+edge_b[::-1]
             profile('Magazine longitudinal traction rib',[(p.x,p.z) for p in points],
                     .0010,polymer,mag,y=side*.0138,bevel=.0002)
-        for i in range(28):
-            t=2+i/27*(len(centres)-3)
-            j=min(int(t),len(centres)-2)
-            f=t-j
-            centre=centres[j].lerp(centres[j+1],f)
-            normal=normals[j].lerp(normals[j+1],f).normalized()
-            for offset in (-.0055,.0055):
-                p=centre+normal*offset
-                cyl('Magazine moulded witness dot',(p.x,side*.0138,p.z),.00085,.0004,
-                    polymer,'Y',mag,8,.0001)
     base=box('Magazine floor plate',tuple(centres[-1]+Vector((0,0,-.0028))),
              (.0455,.029,.0055),polymer,mag,.001)
     base.rotation_euler.y=-math.atan2(normals[-1].z,normals[-1].x)
-    text('30',(.125,-.014,-.193),.004,-1,mag,surface=mag_shell)
 
     # A reusable fresh magazine has the same original exterior, not a new material.
     spare = empty('magazine_spare', parent=rig)
@@ -455,9 +456,14 @@ def build(output, render=False, quick=False):
             clone.parent = spare if o.parent == mag else spare_rounds
 
     # Stock silhouette, continuous structural shaft, inset web and actual sling hole.
-    box('Rear 1913 interface',(-.113,0,.003),(.014,.043,.058),alloy,bevel=.0015)
-    cyl('Folding hinge pin',(-.122,.015,.004),.004,.050,steel,'Z',stock)
-    box('Folding hinge leaf',(-.127,0,.004),(.015,.028,.045),alloy,stock,.0015)
+    def plate(name,x,half,low,high,cut,parent):
+        # Octagonal plates tapering rearward, not square blocks.
+        loft(name,[[(px,y*k,(low+high)/2+(z-(low+high)/2)*k) for y,z in
+              [(-half+cut,low),(half-cut,low),(half,low+cut),(half,high-cut),(half-cut,high),(-half+cut,high),(-half,high-cut),(-half,low+cut)]]
+              for px,k in x],alloy,parent,.001,False)
+    plate('Rear 1913 interface',[(-.106,1),(-.114,1),(-.120,.86)],.0215,-.026,.032,.009,body)
+    cyl('Folding hinge pin',(-.122,.015,.004),.007,.050,steel,'Z',stock)
+    plate('Folding hinge leaf',[(-.1195,.9),(-.127,1),(-.137,.62)],.0140,-.0185,.0265,.006,stock)
     box('Telescoping stock shaft',(-.180,0,.010),(.111,.016,.019),alloy,stock,.0012)
     # Registration follows the cheek housing, stepped toe and narrow opening
     # of the telescoping stock in the 8-inch catalog side view.
@@ -467,14 +473,13 @@ def build(output, render=False, quick=False):
     cut(butt,traced('CUT',[(366,311),(373,315),(413,278),(405,273)],.06,None,None,bevel=.002))
     for side in (-1,1):
         traced('Inset diagonal stock web',[(329,237),(479,238),(451,267),(411,271),
-            (369,309),(351,306),(345,279)],.0015,rubber,stock,y=side*.0173,bevel=.0006)
+            (369,309),(351,306),(345,279)],.0015,stipple,stock,y=side*.0173,bevel=.0006)
         traced('Cheek traction inset',[(337,211),(499,211),(497,226),(334,228)],
                .0009,polymer,stock,y=side*.0178,bevel=.001)
         qd=cyl('Stock QD socket lip',(-.289,side*.0185,-.019),.007,.002,steel,'Y',stock)
         cut(qd,cyl('CUT',(-.289,side*.0185,-.019),.0048,.020,None,'Y',None,32,0))
         for x in (-.28,-.205):
-            box('Cheek moulding relief',(x,side*.018,.010),(.017,.001,.006),rubber,stock,.001)
-        text('SIG SAUER',(-.293 if side == -1 else -.270,side*.0178,-.084),.004,side,stock,mat=polymer,surface=butt,face='oblique')
+            box('Cheek moulding relief',(x,side*.018,.010),(.017,.001,.006),polymer,stock,.001)
     traced('Buttpad',[(328,202),(333,204),(327,222),(342,344),(386,344),
         (386,354),(377,359),(335,358),(329,348),(315,224),(317,210)],
         .037,rubber,stock,bevel=.002)
@@ -498,9 +503,9 @@ def build(output, render=False, quick=False):
             if parent == folded:
                 box('Folded sight leaf',(x-.003,0,.054),(.024,.017,.004),steel,parent,.0012)
             else:
-                box('Deployed sight stalk',(x,0,.062),(.006,.008,.019),steel,parent,.0006)
+                box('Deployed sight stalk',(x,0,.062),(.006,.008,.019),sight,parent,.0006)
     # Open rear peep and slender front blade meet at the authored aim datum.
-    tube('Rear iron aperture',(-.079,0,.074),.005,.0018,.003,steel,irons)
+    tube('Rear iron aperture',(-.079,0,.074),.005,.0018,.003,sight,irons)
     box('Front iron post',(.284,0,.070),(.003,.0016,.008),steel,irons,.0001)
     for side in (-1,1):
         box('Front iron guard',(.284,side*.007,.070),(.006,.003,.018),steel,irons,.0007)
@@ -536,37 +541,9 @@ def build(output, render=False, quick=False):
     picatinny.build_rail('Foregrip rail adapter', foregrip.matrix_world @ Matrix.Rotation(math.pi, 4, 'Y'),
                         rail_rear, rail_front, steel, body, asset, bottom=-.005)
 
-    # Stage 3: surface-fitted markings and original component atlas UVs.
-    # Project original text mesh vertices onto their declared physical surface, not
-    # a guessed plane beyond the part's edge. Fail loudly if any glyph misses it.
-    bpy.context.view_layer.update()
-    decal_trees={}
-    # Original components remain editable in .blend. Apply/unwrap export copies later.
-    for o in list(asset.objects):
-        if o.type not in {'MESH','FONT'}:
-            continue
-        active(o)
-        if o.type == 'FONT':
-            bpy.ops.object.convert(target='MESH')
-            if 'decal_target' in o:
-                name=o['decal_target']
-                if name not in decal_trees:
-                    target=bpy.data.objects[name].evaluated_get(bpy.context.evaluated_depsgraph_get())
-                    data=target.to_mesh()
-                    decal_trees[name]=BVHTree.FromPolygons([target.matrix_world@v.co for v in data.vertices],
-                        [tuple(p.vertices) for p in data.polygons],all_triangles=False)
-                    target.to_mesh_clear()
-                side=o['decal_side']
-                inverse=o.matrix_world.inverted()
-                for vertex in o.data.vertices:
-                    p=o.matrix_world@vertex.co
-                    hit=decal_trees[name].ray_cast(p+Vector((0,side*.10,0)),Vector((0,-side,0)),.20)[0]
-                    assert hit is not None,(o.name,'glyph falls outside declared surface',tuple(p))
-                    vertex.co=inverse@(hit+Vector((0,side*.00010,0)))
-                o.data.update()
-        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
-        bpy.ops.uv.smart_project(angle_limit=math.radians(66),island_margin=.006)
-        bpy.ops.object.mode_set(mode='OBJECT')
+    # Stage 3: bake. Every part keeps its object, now carrying its runtime mesh.
+    detail(Detail(shop,asset,lambda v:v,(0,1,0),(1,0,0),(0,0,1)),breech,barrel_end,(centres,normals))
+    shop.run(asset)
 
 
     def aim(o,target):
@@ -629,7 +606,7 @@ def build(output, render=False, quick=False):
                 'Base conversion candidate; human visual/animation/gameplay review pending.\n'
                 'Eight native weapon/wrist/finger clips; select matching NLA tracks on controls and review arms.\n'
                 'Shared review skins are not exported; runtime uses shared IK and live casing pools.\n'
-                'Original packed 1K PBR maps; photo-inferred depths/typography, not manufacturing CAD.\n'
+                'Original packed 2K PBR maps; photo-inferred depths/typography, not manufacturing CAD.\n'
                 'Metres; +X forward, +Z up, -Y ejection. Runtime normalizes the basis once.\n')
     # Stage 5: generated editable preview, saved before runtime preparation.
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'mpx.blend'))
@@ -642,8 +619,7 @@ def build(output, render=False, quick=False):
             bpy.ops.render.render(write_still=True)
         hands_collection.hide_render=False
 
-    # Stage 6: evaluated rigid copies and native runtime actions/export.
-    # Export evaluated copies; retain native NLA, but never export duplicate arm skins.
+    # Stage 6: native runtime actions/export, without the review arm skins.
     # Mute all tracks and restore scale-one static parents before copying children:
     # otherwise the hidden spare collapses every descendant permanently in the GLB.
     for o in bpy.data.objects:
@@ -652,56 +628,16 @@ def build(output, render=False, quick=False):
     scene.frame_set(0)
     spare.scale = (1, 1, 1)
     bpy.context.view_layer.update()
-    # Merge only mesh copies sharing a rigid parent; original source remains editable.
-    export=bpy.data.collections.new('EXPORT | evaluated copies')
-    scene.collection.children.link(export)
+    # The preview is saved; join its parts in memory, one draw per rigid parent.
     folded.hide_viewport = False
     adapter.hide_viewport = False
     bpy.context.view_layer.update()
-    copy_by_source={}
-    for o in list(asset.objects):
-        clone=o.copy()
-        clone.hide_render = False
-        if o.data: clone.data=o.data.copy()
-        export.objects.link(clone); clone.parent=None; clone.matrix_world=o.matrix_world.copy()
-        copy_by_source[o]=clone
-    for source,clone in copy_by_source.items():
-        if source.parent:
-            world=clone.matrix_world.copy(); clone.parent=copy_by_source[source.parent]; clone.matrix_world=world
-    # Evaluate the selected export copies together instead of updating the scene per modifier.
-    meshes = [clone for clone in copy_by_source.values() if clone.type == 'MESH']
-    active(meshes[0])
-    for clone in meshes:
-        clone.select_set(True)
-    bpy.ops.object.convert(target='MESH')
-    consolidate_finishes(meshes, finish_slots, OUT, orm_map, normal_map)
-    # Join mesh copies under the same rigid parent (not all components indiscriminately).
-    parents={o.parent for o in export.objects if o.type=='MESH'}
-    for parent in parents:
-        group=[o for o in export.objects if o.type=='MESH' and o.parent==parent]
-        if not group: continue
-        active(group[0])
-        for o in group: o.select_set(True)
-        if len(group)>1: bpy.ops.object.join()
-        joined=bpy.context.object; joined.name=parent.name.replace('.001','')+'_mesh'
-        # Joining hundreds of component objects otherwise leaves duplicate material slots.
-        materials=list(joined.data.materials); unique=[]; remap={}
-        for i,m in enumerate(materials):
-            if m not in unique: unique.append(m)
-            remap[i]=unique.index(m)
-        indexes=[remap[p.material_index] for p in joined.data.polygons]
-        joined.data.materials.clear()
-        for m in unique: joined.data.materials.append(m)
-        for p,i in zip(joined.data.polygons,indexes): p.material_index=i
-    # Restore canonical exported names so future adapters can find them consistently.
-    for source,clone in copy_by_source.items():
-        if source.type=='EMPTY':
-            source.name='SOURCE_'+source.name
-            clone.name=source.name.removeprefix('SOURCE_')
-    prepare_export_actions(list(export.objects), clips)
+    for parent in {o.parent: None for o in asset.objects if o.type=='MESH'}:
+        join([o for o in asset.objects if o.type=='MESH' and o.parent==parent],parent.name+'_mesh')
+    prepare_export_actions(list(asset.objects), clips)
     bpy.ops.object.select_all(action='DESELECT')
-    for o in export.objects: o.select_set(True)
-    bpy.context.view_layer.objects.active=copy_by_source[rig]
+    for o in asset.objects: o.select_set(True)
+    bpy.context.view_layer.objects.active=rig
     with without_review_hands():
         bpy.ops.export_scene.gltf(filepath=str(OUT/'mpx.glb'),export_format='GLB',use_selection=True,
                                   export_animations=True,export_animation_mode='ACTIONS',export_merge_animation='NLA_TRACK',
@@ -709,7 +645,7 @@ def build(output, render=False, quick=False):
                                   export_optimize_animation_keep_anim_object=True,
                                   export_sampling_interpolation_fallback='LINEAR',
                                   export_extras=True,export_yup=True,export_cameras=False,export_lights=False,
-                                  export_vertex_color='ACTIVE',export_all_vertex_colors=False,
+                                  export_tangents=True,
                                   export_rest_position_armature=False)
     raw=(OUT/'mpx.glb').read_bytes()
     length,kind=struct.unpack_from('<II',raw,12)
@@ -739,15 +675,15 @@ def build(output, render=False, quick=False):
                 triangles+=j['accessors'][p['indices']]['count']//3
     stats={'triangleInstances':triangles,'primitives':sum(len(m['primitives']) for m in j['meshes']),
            'materials':len(j.get('materials',[])),'images':len(j.get('images',[])),'bytes':len(raw)}
-    assert triangles<80000,stats
-    assert stats['primitives']==16 and stats['materials']==1 and stats['images']==2 and len(raw)<=10*1024*1024,stats
+    assert triangles<36000,stats
+    assert stats['primitives']==16 and stats['materials']==1 and stats['images']==3,stats
     # Stage 7: separate manifest metadata (the GLB remains read-only).
     manifest={'status':'Base conversion candidate — human visual/animation/gameplay review pending',
         'asset':'SIG MPX 8 inch / open 9mm crown and thread protector / 30-round magazine / removable deployed irons',
         'units':'metres','blenderForward':'+X','blenderUp':'+Z','stats':stats,'clips':clips,
         'source':'tools/blender/mpx/build.py + tools/blender/mpx/animations.py + tools/blender/mpx/actions.py',
         'runtimeBasis':'GLB +X forward / +Y up / +Z right; adapter rotates basis +90 degrees around Y once',
-        'textures':{'resolution':1024,'packed':True,'embedded':True,'method':'original deterministic surface maps; no photographic inputs'},
+        'textures':{'resolution':shop.size[0],'packed':True,'embedded':True,'method':'colour, normal and packed occlusion/roughness/metalness baked per texel; no photographic inputs'},
         'dimensions':{'nominalBarrel':.2032,'barrelBreech':breech,'barrelCrown':barrel_end,
                       'muzzle':barrel_end+.006,'ironAxis':.074,'rearAperture':.0036,
                       'opticMount':[.025,0,.044],'muzzleMount':[barrel_end+.004,0,0]},

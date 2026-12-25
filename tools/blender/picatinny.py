@@ -29,10 +29,12 @@ def section(top=0, bottom=None, slot=False):
     bottom = top - SHOULDER_DEPTH if bottom is None else bottom
     assert bottom <= top - NECK_DEPTH
     if slot:
-        half = TOP_HALF + FLANK - SLOT_DEPTH
-        return [(-NECK_HALF, bottom), (NECK_HALF, bottom),
-                (NECK_HALF, top-NECK_DEPTH), (half, top-SLOT_DEPTH),
-                (-half, top-SLOT_DEPTH), (-NECK_HALF, top-NECK_DEPTH)]
+        # Stand 0.02 mm inside the lands: flush sides would shade each other black.
+        neck = NECK_HALF - .00002
+        half = TOP_HALF + FLANK - SLOT_DEPTH - .00002
+        return [(-neck, bottom), (neck, bottom),
+                (neck, top-NECK_DEPTH), (half, top-SLOT_DEPTH),
+                (-half, top-SLOT_DEPTH), (-neck, top-NECK_DEPTH)]
     return [(-NECK_HALF, bottom), (NECK_HALF, bottom),
             (NECK_HALF, top-NECK_DEPTH), (HEAD_HALF, top-LOWER_EDGE),
             (HEAD_HALF, top-EDGE_DEPTH), (TOP_HALF, top), (-TOP_HALF, top),
@@ -50,6 +52,11 @@ def lands(start, end, origin=0):
             if origin+(i+.5)*PITCH+LAND/2 > start and origin+(i+.5)*PITCH-LAND/2 < end]
 
 
+def bed(start, end):
+    """The groove bed's span between the rail's ends, inside the lands for the same reason."""
+    return start+.00002, end-.00002
+
+
 def prism(outline, start, end):
     """Extrude an across/up section along +Y; callers apply their weapon basis."""
     n = len(outline)
@@ -65,7 +72,7 @@ def build_rail(name, frame, start, end, material, parent, collection, bottom=-.0
     from mathutils import Vector
     objects = []
     for suffix, outline, spans in [
-        (' groove bed',section(bottom=bottom,slot=True),[(start,end)]),
+        (' groove bed',section(bottom=bottom,slot=True),[bed(start,end)]),
         (' tooth',section(bottom=bottom),lands(start,end)),
     ]:
         for a,b in spans:

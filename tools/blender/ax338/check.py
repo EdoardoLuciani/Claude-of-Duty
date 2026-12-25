@@ -94,7 +94,7 @@ for suffix in ('','.001'):
     assert touches(anchor,'Tan forward grip panel'+suffix) and touches(anchor,'Octagonal slotted forend'),(anchor,'floating panel')
 for o in bpy.data.collections['AX338 | authored components'].objects:
     if o.type=='MESH':assert o.data.uv_layers and o.data.polygons,'Missing source UV/geometry: '+o.name
-assert all(im.packed_file for im in bpy.data.images if im.name.startswith('ax338_'))
+assert all(im.packed_file for im in bpy.data.images if im.name.startswith('AX338_'))
 # A ray through a known slot must pass through the physical forend wall.
 tube=bpy.data.objects['Octagonal slotted forend'];inverse=tube.matrix_world.inverted()
 origin=inverse@Vector((-.050,.200,.064));direction=inverse.to_3x3()@Vector((1,0,0))

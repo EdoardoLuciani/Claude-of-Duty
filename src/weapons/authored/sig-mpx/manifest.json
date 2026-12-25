@@ -5,11 +5,11 @@
   "blenderForward": "+X",
   "blenderUp": "+Z",
   "stats": {
-    "triangleInstances": 66160,
+    "triangleInstances": 17239,
     "primitives": 16,
     "materials": 1,
-    "images": 2,
-    "bytes": 6916376
+    "images": 3,
+    "bytes": 13952904
   },
   "clips": {
     "Idle": {
@@ -187,10 +187,10 @@
   "source": "tools/blender/mpx/build.py + tools/blender/mpx/animations.py + tools/blender/mpx/actions.py",
   "runtimeBasis": "GLB +X forward / +Y up / +Z right; adapter rotates basis +90 degrees around Y once",
   "textures": {
-    "resolution": 1024,
+    "resolution": 2048,
     "packed": true,
     "embedded": true,
-    "method": "original deterministic surface maps; no photographic inputs"
+    "method": "colour, normal and packed occlusion/roughness/metalness baked per texel; no photographic inputs"
   },
   "dimensions": {
     "nominalBarrel": 0.2032,

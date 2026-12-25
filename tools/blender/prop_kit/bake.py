@@ -212,20 +212,18 @@ class Asset:
             self.report(f'{key} baked')
         for obj in (high, cage, low):
             bpy.data.meshes.remove(obj.data)
-        open_ = np.zeros(filled.shape, np.float32)
         scene.cycles.samples = SAMPLES * 8
-        for group in dict.fromkeys(p.group for p in self.parts):
-            mine = [p for p in owners if p.group == group]
-            if not mine:
-                continue
-            seen = [p for p in self.parts if p not in mine and (p.group == group or not {p.group, group} & set(apart))]
-            body = self.low('assembled', mine)
-            body.data.materials.append(target)
-            shade = self.low('shade', seen) if seen else None
-            active(body)
-            open_ = np.maximum(open_, average(self.shoot(node, 'AO')[..., :1])[..., 0])
-            for obj in filter(None, (body, shade)):
-                bpy.data.meshes.remove(obj.data)
+        # Groups that never shade each other stand out of reach, so one bake covers them all.
+        away = {group: np.array((0, 0, 1e4 * (i + 1))) for i, group in enumerate(dict.fromkeys(p.group for p in self.parts if p.group in apart))}
+        place = lambda parts: [away.get(p.group, np.zeros(3)) for p in parts]
+        copies = [p for p in self.parts if not p.high]
+        body = self.low('assembled', owners, place(owners))
+        body.data.materials.append(target)
+        shade = self.low('shade', copies, place(copies)) if copies else None
+        active(body)
+        open_ = average(self.shoot(node, 'AO')[..., :1])[..., 0]
+        for obj in filter(None, (body, shade)):
+            bpy.data.meshes.remove(obj.data)
         self.report('assembled occlusion baked')
         self.compose(maps, open_, filled)
 

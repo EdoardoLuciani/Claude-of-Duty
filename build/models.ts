@@ -56,6 +56,9 @@ const attachment = (
 const BAKED = ['-tc', 'color,attrib', '-tq', 'color,attrib', '10', '-tq', 'normal', '1'];
 // These props' relief survives half the resolution of their print and wear.
 const BAKED_PROP = [...BAKED, '-ts', 'normal', '0.5'];
+// Guns fill the screen when aimed. ETC1S blocks show in their occlusion too, and a precise
+// half-size map is both smoother and smaller.
+const BAKED_GUN = '-tc color -tq color 10 -tq normal 1 -tq attrib 1 -ts attrib 0.5'.split(' ');
 const soldier = (
   name: string
 ): { directory: string; source: string; output: string; flags: string[] } => ({
@@ -136,42 +139,42 @@ export const MODEL_COOKS = {
     authored: 'src/weapons/authored/m590',
     source: 'm590.glb',
     output: 'public/models/weapons/m590.runtime.glb',
-    flags: ['-si', '0.50', '-se', '0.0002', '-sp', '-vc', '16'],
+    flags: BAKED_GUN,
   },
   m4: {
     directory: '.cache/blender/weapons/m4a1-block-ii',
     authored: 'src/weapons/authored/m4a1-block-ii',
     source: 'm4a1-block-ii.glb',
     output: 'public/models/weapons/m4a1-block-ii.runtime.glb',
-    flags: ['-noq', '-vc', '16', '-kv'],
+    flags: BAKED_GUN,
   },
   mcx: {
     directory: '.cache/blender/weapons/mcx-virtus',
     authored: 'src/weapons/authored/mcx-virtus',
     source: 'mcx-virtus.glb',
     output: 'public/models/weapons/mcx-virtus.runtime.glb',
-    flags: ['-si', '0.65', '-se', '0.0002', '-sp', '-vc', '16'],
+    flags: BAKED_GUN,
   },
   evolys: {
     directory: '.cache/blender/weapons/fn-evolys-762',
     authored: 'src/weapons/authored/fn-evolys-762',
     source: 'fn-evolys-762.glb',
     output: 'public/models/weapons/fn-evolys-762.runtime.glb',
-    flags: [],
+    flags: BAKED_GUN,
   },
   ax338: {
     directory: '.cache/blender/weapons/ax338',
     authored: 'src/weapons/authored/ax338',
     source: 'ax338.glb',
     output: 'public/models/weapons/ax338.runtime.glb',
-    flags: ['-vc', '16', '-vp', '16'],
+    flags: BAKED_GUN,
   },
   mpx: {
     directory: '.cache/blender/weapons/sig-mpx',
     authored: 'src/weapons/authored/sig-mpx',
     source: 'mpx.glb',
     output: 'public/models/weapons/mpx.runtime.glb',
-    flags: ['-km', '-vc', '16', '-si', '0.7', '-se', '0.0002', '-sp'],
+    flags: BAKED_GUN,
   },
   // Preserve the small aperture, screw slots and pressure-pad silhouettes.
   tor_mini: attachment('steiner-tor-mini', 'tor-mini.glb', 'laser'),

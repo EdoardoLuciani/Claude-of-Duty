@@ -19,9 +19,6 @@ Scratch review: `build.py -- --output DIR`, then `bun build/models.ts mpx DIR`.
 | Rail     | `MOUNT_rail`, upper-right chamfer   | Canted, but the laser still points along the bore |
 | Foregrip | `MOUNT_foregrip`, underside adapter | Grips use different grooves                       |
 
-**Approved limit:** evaluated-bevel UVs can differ by one float ulp between builds, so GLBs
-are not byte-repeatable. Don't round or repack UVs to hide it.
-
 Reference: [2019 SIG defense catalog p. 23][catalog] (MPX 8″ SBR). The game's deployed irons,
 thread protector and side rail differ from the photo on purpose.
 

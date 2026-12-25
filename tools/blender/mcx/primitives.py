@@ -6,17 +6,11 @@ from marking_font import apply as marking_font
 
 def create_primitives(asset, body, materials):
     anodized = materials['anodized']
-    edge = materials['edge']
+    edge = materials.get('edge')
     polymer = materials['polymer']
     rubber = materials['rubber']
     steel = materials['steel']
-    ceramic = materials['ceramic']
-    brass = materials['brass']
-    copper = materials['copper']
-    marking = materials['marking']
-    red = materials['red']
-    glass = materials['glass']
-    fiber = materials['fiber']
+    marking = materials.get('marking')
     coating = materials['coating']
 
     def move_to(obj, collection=asset):
@@ -46,7 +40,7 @@ def create_primitives(asset, body, materials):
             # Sub-millimetre machined chamfers need one segment; the large
             # rounded forging/grip transitions override this below.
             mod.width = bevel; mod.segments = 1
-            if mat == anodized:
+            if edge and mat == anodized:
                 obj.data.materials.append(edge); mod.material = 1
             mod = obj.modifiers.new('Weighted corner normals', 'WEIGHTED_NORMAL')
             mod.keep_sharp = True; mod.weight = 40

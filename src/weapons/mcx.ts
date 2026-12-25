@@ -5,7 +5,6 @@ import handReference from './authored/mcx-virtus/hand-reference.json' with { typ
 import manifest from './authored/mcx-virtus/manifest.json' with { type: 'json' };
 import { buildMagazineClips } from './clips.ts';
 import type { WeaponDef } from './defs.ts';
-import { configureMCXFinishes } from './mcx-finishes.ts';
 import type { WeaponAnimation } from './runtime-types.ts';
 
 const SHOT_START = 2 / 60;
@@ -22,9 +21,6 @@ export const MCX: AuthoredWeaponSpec<'mcx'> = {
   magSize: { len: 0.18 },
   // Source +X forward; the game origin is the shooting-hand web, not the chamber.
   origin: manifest.runtime_origin,
-  finishes: (source, material): void => {
-    if (source.name === 'MCX | opaque finishes') configureMCXFinishes(material);
-  },
 };
 
 /** Native Blender wrists/fingers and mechanisms under shared movement/ADS/arm IK. */

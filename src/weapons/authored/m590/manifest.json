@@ -7,11 +7,11 @@
   "runtimeBasis": "-Z forward / +Y up / +X right; no adapter basis transform",
   "source": "tools/blender/m590/build.py + tools/blender/m590/ + tools/blender/m590/actions.py + tools/blender/m590/hand-reference.ts",
   "stats": {
-    "triangleInstances": 66606,
+    "triangleInstances": 21149,
     "primitives": 2,
     "materials": 1,
-    "images": 2,
-    "bytes": 9933468
+    "images": 3,
+    "bytes": 15036084
   },
   "clips": {
     "Idle": {
@@ -142,22 +142,22 @@
     "holster": "Holster"
   },
   "textures": {
-    "resolution": 1024,
+    "resolution": 2048,
     "packed": true,
     "embedded": true,
-    "method": "UV0 original normal; UV1 padded scalar finish atlas; exact linear vertex colours; no photographic inputs"
+    "method": "one baked atlas: base colour, packed occlusion/roughness/metalness and tangent normals; no photographic inputs"
   },
   "dimensions": {
     "sourceBounds": [
       [
-        -0.02800000086426735,
+        -0.04540000483393669,
         -0.1136000007390976,
         -0.6672884821891785
       ],
       [
         0.02800000086426735,
-        0.10599999874830246,
-        0.3480115234851837
+        0.10600000619888306,
+        0.3480115532875061
       ]
     ],
     "caseLength": 0.07,
@@ -355,6 +355,7 @@
     "No exported arms, spent case, optic, baked shot recoil, or gameplay balance changes.",
     "shell_insert is not a detachable magazine; adapter owns visibility from authored scale.",
     "Low receiver rail with integrated rear ghost ring; no removable irons.",
+    "Vented barrel shield and five-round side saddle are fixed dressing; their rounds are never consumed.",
     "12g adapter remains permanent under the suppressor fit (suppressor12g can); TOR Mini uses a fixed forward magazine-tube clamp rail.",
     "SOCKET_muzzle emits at the adapter exit/MOUNT_muzzle; DATUM_barrel_crown preserves the original factory barrel measurement."
   ]

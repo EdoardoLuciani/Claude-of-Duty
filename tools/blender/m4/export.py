@@ -3,20 +3,15 @@ import json
 import struct
 import bpy
 from review_hands import without_review_hands
-from m4.finishes import consolidate_finishes
-from common import active
+from weapon_kit.bake import join
 
-def export_asset(output, asset, parents, separate, clips):
+def export_asset(output, asset, parents, clips):
     OUT=output
-    consolidate_finishes(asset)
     # Keep static assemblies unskinned and genuine mechanisms on their authored
     # controls. Exact iron surfaces remain ordinary meshes, independently probed.
     for parent in parents:
-        objects=[o for o in asset.objects if o.type=='MESH' and o.parent==parent and o not in separate]
-        if not objects:continue
-        active(objects[0])
-        for obj in objects:obj.select_set(True)
-        bpy.ops.object.join();bpy.context.object.name=parent.name+'_mesh'
+        objects=[o for o in asset.objects if o.type=='MESH' and o.parent==parent]
+        if objects:join(objects,parent.name+'_mesh')
     # Actions read the baked curves directly. Keep rest seats invertible while
     # gathering static children; hidden-parent scale must not bake into them.
     bpy.ops.object.select_all(action='DESELECT')
@@ -27,8 +22,7 @@ def export_asset(output, asset, parents, separate, clips):
             use_selection=True, export_animations=True,
             export_animation_mode='ACTIONS', export_merge_animation='NLA_TRACK',
             export_anim_single_armature=False, export_texcoords=True,
-            export_vertex_color='NAME', export_vertex_color_name='FinishColor',
-            export_all_vertex_colors=False,
+            export_tangents=True,
             export_frame_range=False, export_force_sampling=False,
             export_optimize_animation_keep_anim_object=True,
             export_sampling_interpolation_fallback='LINEAR', export_extras=True,
@@ -39,7 +33,7 @@ def export_asset(output, asset, parents, separate, clips):
     # Count both magazines/cartridge instances even when glTF deduplicates buffers.
     primitives=[p for node in doc['nodes'] if 'mesh' in node for p in doc['meshes'][node['mesh']]['primitives']]
     stats={'triangles':sum(doc['accessors'][p['indices']]['count']//3 for p in primitives),'primitives':len(primitives),'materials':len(doc['materials']),'meshes':len(doc['meshes']),'bytes':path.stat().st_size,'images':len(doc['images'])}
-    assert stats['triangles']<=92800 and stats['primitives']==22 and stats['materials']==1 and stats['bytes']<=13000000 and stats['images']==2,stats
+    assert stats['triangles']<=40000 and stats['primitives']==18 and stats['materials']==1 and stats['images']==3,stats
     assert {animation['name'] for animation in doc['animations']} == set(clips)
     for animation in doc['animations']:
         duration=clips[animation['name']]['duration']

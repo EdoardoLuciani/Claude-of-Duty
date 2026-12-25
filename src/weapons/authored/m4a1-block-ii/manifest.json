@@ -147,14 +147,14 @@
     }
   },
   "stats": {
-    "triangles": 81523,
-    "primitives": 22,
+    "triangles": 32088,
+    "primitives": 18,
     "materials": 1,
-    "meshes": 20,
-    "bytes": 8526844,
-    "images": 2
+    "meshes": 18,
+    "bytes": 17569220,
+    "images": 3
   },
-  "textureResolution": 1024,
+  "textureResolution": 2048,
   "source": "tools/blender/m4/build.py + tools/blender/m4/ + tools/blender/m4/hand-reference.ts",
   "notes": [
     "Generated from Python; blend, GLB, maps and manifest are products.",
