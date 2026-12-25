@@ -1,4 +1,4 @@
-"""Export-only rigid skin: share finishes across the four moving mechanisms.
+"""Export-only rigid skin: one draw for the four moving mechanisms.
 
 Editable object actions stay authoritative. The insertion shell is deliberately
 excluded: its independent parent owns exact fractional STEP visibility/reset.
@@ -39,15 +39,6 @@ def build_mechanical_skin(collection, parts, clips):
     surface = bpy.context.object
     surface.name = 'M590_surface'
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    # Joining by mechanism left duplicate slots for shared finishes.
-    materials = list(surface.data.materials)
-    unique = list(dict.fromkeys(materials))
-    indices = [unique.index(materials[p.material_index]) for p in surface.data.polygons]
-    surface.data.materials.clear()
-    for material in unique:
-        surface.data.materials.append(material)
-    for polygon, index in zip(surface.data.polygons, indices):
-        polygon.material_index = index
     modifier = surface.modifiers.new('Rigid mechanical skin', 'ARMATURE')
     modifier.object = arm
     arm.animation_data_create()
