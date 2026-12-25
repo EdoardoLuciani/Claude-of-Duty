@@ -343,7 +343,7 @@ export class Assembler {
         const r = skirt * scale.x;
         // Placed matrices already carry the level transform.
         fillets.push(
-          trs(new THREE.Matrix4(), x, y + 0.004, z, (x * 2.7 + z * 1.9) % 6.283, r, 1, r)
+          trs(new THREE.Matrix4(), x, y + 0.01, z, (x * 2.7 + z * 1.9) % 6.283, r, 1, r)
         );
       }
     }

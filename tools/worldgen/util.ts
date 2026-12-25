@@ -38,8 +38,6 @@ export interface WallOpening {
 export interface WallPanelOptions {
   bevel?: number;
   rng?: Rng | null | undefined;
-  top?: 'flat' | 'ragged';
-  raggedAmp?: number;
   jag?: number;
   curveSegments?: number;
 }
@@ -688,7 +686,7 @@ function stitchWallCaps(geo: THREE.ExtrudeGeometry): void {
  * @param {number} h   panel height (y, from 0 up)
  * @param {number} t   thickness    (z, from 0 to t)
  * @param {Array}  holes
- * @param {object} opts { bevel, top:'flat'|'ragged', raggedAmp, rng, jag }
+ * @param {object} opts { bevel, rng, jag }
  */
 export function wallPanel(
   w: number,
@@ -697,41 +695,21 @@ export function wallPanel(
   holes: WallOpening[] = [],
   opts: WallPanelOptions = {}
 ): THREE.ExtrudeGeometry {
-  const { bevel = 0.02, rng = null, top = 'flat', raggedAmp = 0.5, jag = 0 } = opts;
+  const { bevel = 0.02, rng = null, jag = 0 } = opts;
   const shape = new THREE.Shape();
   const x0 = -w / 2;
   const x1 = w / 2;
   shape.moveTo(x0, 0);
   shape.lineTo(x1, 0);
-  if (top === 'ragged') {
-    // A partially collapsed wall: stepped, broken masonry silhouette.
-    const steps = Math.max(4, Math.round(w / 0.55));
-    const pts = [];
-    for (let i = 0; i <= steps; i++) {
-      const x = x1 - (i / steps) * w;
-      const f = i / steps;
-      const drop = raggedAmp * h * (0.25 + 0.75 * fbm3(x * 0.6 + 11, 3.1, 2.7, 3)) * (0.35 + f);
-      pts.push([x, Math.max(0.4, h - drop)]);
+  shape.lineTo(x1, h);
+  if (jag > 0) {
+    const steps = Math.max(3, Math.round(w / 1.2));
+    for (let i = steps - 1; i >= 1; i--) {
+      const x = x0 + (i / steps) * w;
+      shape.lineTo(x, h + (fbm3(x * 1.7, 5.5, 1.3, 2) - 0.5) * jag);
     }
-    shape.lineTo(x1, pts[0][1]);
-    for (let i = 0; i < pts.length; i++) {
-      const [x, y] = pts[i];
-      const nx = i < pts.length - 1 ? pts[i + 1][0] : x0;
-      shape.lineTo(x, y);
-      shape.lineTo(nx, y + (rng ? rng.range(-0.12, 0.12) : 0));
-    }
-    shape.lineTo(x0, pts[pts.length - 1][1]);
-  } else {
-    shape.lineTo(x1, h);
-    if (jag > 0) {
-      const steps = Math.max(3, Math.round(w / 1.2));
-      for (let i = steps - 1; i >= 1; i--) {
-        const x = x0 + (i / steps) * w;
-        shape.lineTo(x, h + (fbm3(x * 1.7, 5.5, 1.3, 2) - 0.5) * jag);
-      }
-    }
-    shape.lineTo(x0, h);
   }
+  shape.lineTo(x0, h);
   shape.lineTo(x0, 0);
   for (const o of holes) shape.holes.push(holePath(o, rng));
 

@@ -177,7 +177,8 @@ export function chartNodes(
     // A wall runs on into the ground, and a lattice row can fall on the buried part. Trace that
     // sample from just above the surface, or a black band climbs the foot of the wall.
     const surfaced = <T extends { x: number; y: number; z: number }>(p: T): T => {
-      if (axis !== 1 && intersect(p.x, p.y, p.z, 0, 1, 0, sampleHit, 0.35) && sampleHit.back)
+      const foot = axis !== 1 && p.y < 1;
+      if (foot && intersect(p.x, p.y, p.z, 0, 1, 0, sampleHit, 0.35) && sampleHit.back)
         p.y += sampleHit.distance + 0.02;
       return p;
     };

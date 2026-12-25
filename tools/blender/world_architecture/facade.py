@@ -381,7 +381,7 @@ def string(m):
 @module((1., .1))
 def coping(m):
     """Weathered capstones, saddle-backed and never quite in line."""
-    m.box(STONE, (0, 0, .05), (.994, .34, .1), .02, solid=True, hide='z')
+    m.box(STONE, (0, 0, .05), (.994, .34, .1), .02, solid=True)
 
 
 @module()

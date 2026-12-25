@@ -30,7 +30,6 @@ interface WindowOptions {
   broken?: boolean;
   back?: boolean;
   backSet?: number;
-  noGlass?: boolean;
   /** Masonry round the opening. */
   surround?: 'window_stone' | 'window_band' | 'window_arch';
   grille?: boolean;
@@ -140,6 +139,10 @@ export const BOX_SOFT = (A: GeometrySink): THREE.BufferGeometry =>
 /** 12-tri box for thin members (see util.plainBox). */
 export const BOX_THIN = (A: GeometrySink): THREE.BufferGeometry =>
   A.cache('box:plain', (): THREE.BufferGeometry => plainBox());
+/** Depth of ground slabs and plinths below zero. The light bake samples walls at whole metres, so
+ * one that stopped at y = 0 would leave a black band along each wall foot. */
+export const BED = 0.3;
+
 /** Single unit quad for glass panes and painted markings. */
 export const PANE = (A: GeometrySink): THREE.BufferGeometry =>
   A.cache('pane', (): THREE.BufferGeometry => quad(1, 1));
@@ -192,6 +195,8 @@ export function addModule(
             const position = copy.getAttribute('position');
             refit(position, 0, size[0], width);
             refit(position, 1, size[1], height);
+            // The clone carries any bounds already computed for the original size.
+            copy.boundingBox = copy.boundingSphere = null;
             return copy;
           });
     A.add(keys[key] ?? key, fitted, matrix, { visualOnly: opts.visualOnly ?? !solid });
@@ -228,8 +233,6 @@ export function facadeWall(A: GeometrySink, pm: THREE.Matrix4, spec: FacadeSpec)
   const geo = wallPanel(w, h, t, openings, {
     bevel: spec.bevel ?? 0.022,
     rng,
-    top: spec.top ?? 'flat',
-    raggedAmp: spec.raggedAmp ?? 0.5,
     jag: spec.jag ?? 0,
     curveSegments: 7,
   });
@@ -396,30 +399,6 @@ export function windowUnit<T extends WallOpening>(
       A.add('metal_rust', box, LL(pm, x, y + h / 2 - 0.1, depth - 0.08, 0, w * 0.5, 0.03, 0.02), {
         masks: [0.9, 0.6, 0],
       });
-    }
-  }
-
-  if (broken && !opts.noGlass) {
-    // a few shards still in the frame
-    for (let i = 0; i < 3; i++) {
-      const sw = rng.range(0.08, 0.26);
-      A.add(
-        'glass',
-        box,
-        LL(
-          pm,
-          x + rng.range(-w / 2 + 0.1, w / 2 - 0.1),
-          y + h / 2 - sw * rng.range(0.4, 0.9),
-          depth,
-          0,
-          sw,
-          sw * rng.range(0.6, 1.4),
-          0.01,
-          0,
-          rng.range(-0.5, 0.5)
-        ),
-        { visualOnly: true }
-      );
     }
   }
 
@@ -874,15 +853,15 @@ export function awning(
   const d = opts.depth ?? 1.5;
   const key = opts.key ?? 'fabric_red';
   const slope = opts.slope ?? 0.32;
-  // the cloth is authored in XY; tip it to the awning slope
   const keys = opts.keys ?? [key, opts.key2 ?? 'fabric_cream'];
   const slack = rng ? rng.range(0.85, 1.45) : 1;
   stripedCloth(
     A,
     keys,
-    LL(pm, x, y - slope * 0.5, -d / 2, 0, 1, 1, 1, -Math.PI / 2 + slope),
+    // the cloth is authored in XY; lay it along the frame, falling away from the wall
+    LL(pm, x, y - slope * 0.5 + 0.02, -d / 2, 0, 1, 1, 1, -Math.PI / 2 - Math.atan2(slope, d)),
     w,
-    d,
+    Math.hypot(slope, d),
     {
       segY: 6,
       sag: 0.11 * slack,

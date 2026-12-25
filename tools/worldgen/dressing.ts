@@ -4,18 +4,8 @@ import type { Rng } from '../../src/core/rng.ts';
 import { kitModule } from './blender-meshes.ts';
 import type { Assembler } from './builder.ts';
 import type { BuildingInfo } from './buildings.ts';
-import {
-  addModule,
-  addRun,
-  BOX,
-  BOX_FINE,
-  BOX_THIN,
-  IDENT,
-  LL,
-  rubbleMound,
-  stripedCloth,
-} from './kit.ts';
-import { BUILDINGS, GATE, SET_PIECES, STREET } from './level/layout.ts';
+import { addModule, addRun, BOX, BOX_FINE, IDENT, LL, rubbleMound, stripedCloth } from './kit.ts';
+import { GATE, SET_PIECES, STREET } from './level/layout.ts';
 import { ROOF_AERIALS } from './level/roof-aerials.ts';
 import { placed } from './placement.ts';
 import { groundY } from './queries.ts';
@@ -38,43 +28,6 @@ export function dressStreet(A: Assembler): void {
   marketStalls(A);
   overheadLines(A);
   rubbleDust(A);
-  plinthStains(A);
-}
-
-// --- the wall foot ------------------------------------------------------------
-/**
- * Splashed dirt along the foot of every street wall. It is drawn on the outer face of the
- * building's plinth, in the plinth's own material with the grime mask pinned high, and its
- * height wanders so its top edge does not rule a second line above the pavement.
- */
-function plinthStains(A: Assembler): void {
-  const { kerb: KB, walkH: WH, zMin, zMax } = STREET;
-  for (const side of [-1, 1]) {
-    const rng = keyedRng('street-junction', side);
-    let z = zMin;
-    while (z < zMax) {
-      const seg = rng.range(0.5, 1.1);
-      const cz = z + seg / 2;
-      // the facade that faces the street sits at |x| = kerb
-      const host = BUILDINGS.find(
-        (b): boolean =>
-          Math.abs(Math.abs(b.x) - b.w / 2 - KB) < 0.3 &&
-          Math.sign(b.x) === side &&
-          Math.abs(cz - b.z) < b.d / 2 - 0.05
-      );
-      if (host) {
-        const h = rng.range(0.15, 0.25);
-        // the plinth stands 7 cm proud of the facade
-        A.add(
-          host.plinthKey ?? 'ashlar',
-          BOX_THIN(A),
-          LL(IDENT, side * (KB + 0.056), WH + h / 2 - 0.025, cz, 0, 0.034, h, seg * 0.99),
-          { masks: [0.0, 1.0, 0.85] }
-        );
-      }
-      z += seg;
-    }
-  }
 }
 
 // --- market stalls ----------------------------------------------------------
@@ -293,9 +246,14 @@ export function buildPerimeter(A: Assembler): void {
       // A pier covers each joint, so the bays read as one wall.
       const cx = x0 + (dx * from) / len;
       const cz = z0 + (dz * from) / len;
-      A.add('plaster_sand', BOX(A), LL(IDENT, cx, WALL / 2 + 0.05, cz, ry, 0.6, WALL + 0.1, 0.62), {
-        masks: [0.35, 0.4, 0.2],
-      });
+      A.add(
+        'plaster_sand',
+        BOX(A),
+        LL(IDENT, cx, WALL / 2 + 0.07, cz, ry, 0.6, WALL + 0.14, 0.62),
+        {
+          masks: [0.35, 0.4, 0.2],
+        }
+      );
       addRun(A, 'coping', LL(IDENT, px, WALL, pz, ry, 1, 1, 1.6).clone(), -bay / 2, bay / 2, 0);
     }
   }

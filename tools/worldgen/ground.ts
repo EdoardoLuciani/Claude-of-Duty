@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import type { Assembler } from './builder.ts';
-import { BOX, BOX_SOFT, IDENT, LL } from './kit.ts';
+import { BED, BOX, BOX_SOFT, IDENT, LL } from './kit.ts';
 import { ALLEYS, STREET } from './level/layout.ts';
 import { ALLEY_MOUTHS, TERRAIN_HALF, TERRAIN_SEGMENTS, terrainVertexY } from './queries.ts';
 import { fbm3, paintMasks } from './util.ts';
@@ -9,9 +9,9 @@ import { fbm3, paintMasks } from './util.ts';
 /** The pavements run on past the street, up to the houses that close it. */
 const PAVEMENT_END = 48.4;
 
-/** Depth of every slab below zero. The light bake samples walls at whole metres, so a hollow under
- * the ground at y = 0 would leave a black band along each wall foot. */
-const BED = 0.3;
+/** One finish for all packed earth. The terrain lies millimetres under the alley slabs, too close
+ * for the depth buffer to separate from afar. */
+const DIRT: [number, number, number] = [0.2, 0.5, 0.2];
 
 /** Split a run into equal pieces of about `size`. */
 function each(
@@ -48,11 +48,7 @@ export function buildGround(A: Assembler): void {
   const pa = terrain.getAttribute('position');
   for (let i = 0; i < pa.count; i++) pa.setY(i, terrainVertexY(pa.getX(i), pa.getZ(i)));
   terrain.computeVertexNormals();
-  paintMasks(terrain, ({ x, z, out }): void => {
-    out[1] = 0.25 + fbm3(x * 0.3, 1.1, z * 0.3, 2) * 0.4;
-    out[0] = 0.2;
-  });
-  A.add('dirt', terrain);
+  A.add('dirt', terrain, null, { masks: DIRT });
   terrain.dispose();
 
   // ---------------------------------------------------------------- road --
@@ -84,8 +80,6 @@ export function buildGround(A: Assembler): void {
 
   // ------------------------------------------------------- pavement slabs --
   for (const side of [-1, 1]) {
-    const cx = (side * (KB + HW)) / 2;
-    const wSlab = KB - HW;
     const mouths = ALLEY_MOUTHS.filter((mouth): boolean => mouth.side === side);
     for (const mouth of mouths) {
       const from = Math.max(zMin, mouth.z0);
@@ -93,22 +87,36 @@ export function buildGround(A: Assembler): void {
       A.add(
         'dirt',
         BOX(A),
-        LL(IDENT, cx, (0.07 - BED) / 2, (from + to) / 2, 0, wSlab, 0.07 + BED, to - from),
-        {
-          masks: [0.2, 0.7, 0.4],
-        }
+        LL(
+          IDENT,
+          (side * (KB + HW)) / 2,
+          (0.07 - BED) / 2,
+          (from + to) / 2,
+          0,
+          KB - HW,
+          0.07 + BED,
+          to - from
+        ),
+        { masks: DIRT }
       );
     }
 
     // One flat deck from mouth to mouth: flags are cut in the surface, kerbstones in the mesh.
+    // The flags start inside the kerb's width, because two flush front faces would flicker.
+    const inner = HW + 0.12;
     let from = zMin;
     for (const { z0, z1 } of [...mouths, { z0: PAVEMENT_END, z1: 0 }].sort(
       (a, b): number => a.z0 - b.z0
     )) {
       each(from, z0, 6, (z, length): void => {
-        A.add('paving', BOX(A), LL(IDENT, cx, (WH - BED) / 2, z, 0, wSlab, WH + BED, length), {
-          masks: [0.3, 0.45, 0.2],
-        });
+        A.add(
+          'paving',
+          BOX(A),
+          LL(IDENT, (side * (KB + inner)) / 2, (WH - BED) / 2, z, 0, KB - inner, WH + BED, length),
+          {
+            masks: [0.3, 0.45, 0.2],
+          }
+        );
       });
       each(from, z0, 1.2, (z, length): void => {
         A.add(
@@ -136,9 +144,7 @@ export function buildGround(A: Assembler): void {
       'dirt',
       BOX(A),
       LL(IDENT, (xa + xb) / 2, (0.06 - BED) / 2, (za + zb) / 2, 0, xb - xa, 0.06 + BED, zb - za),
-      {
-        masks: [0.2, 0.6, 0.35],
-      }
+      { masks: DIRT }
     );
   }
 }

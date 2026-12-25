@@ -678,9 +678,9 @@ try {
   if (!(Math.abs(photometry.distanceRatio / 4 - 1) <= 0.03))
     failures.push('isolated practical does not follow inverse-square attenuation');
   // Keep an exact budget so unrelated placement/batching changes still fail.
-  if (result.stats.drawCalls !== 194 || result.stats.instances !== 5933)
+  if (result.stats.drawCalls !== 198 || result.stats.instances !== 6110)
     failures.push('world draw/instance budget changed');
-  if (result.physicsTris < 280000 || result.physicsTris > 300000) {
+  if (result.physicsTris < 290000 || result.physicsTris > 315000) {
     failures.push(`physics triangle budget changed: ${result.physicsTris}`);
   }
   if (result.buildings !== 20 || result.bulbs !== 15 || result.lamps !== 5)

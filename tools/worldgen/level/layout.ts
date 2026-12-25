@@ -28,9 +28,9 @@ export const ALLEYS: [number, number, number, number][] = [
   // late sun through onto the market, and flanks the main street
   [6.5, 1.8, 29, 7.8], // east alley — main flank
   [6.5, -14.2, 29, -30.2], // yard behind the ruin
-  // the far cross street, either side of the road
-  [-30, -50, -6.5, -44],
-  [6.5, -50, 30, -44],
+  // the far cross street, either side of the road and up to the houses that close it
+  [-30, -58, -6.5, -44],
+  [6.5, -58, 30, -44],
 ];
 
 /**
@@ -56,10 +56,9 @@ export const BUILDINGS: BuildingSpec[] = [
     balconies: [
       [0, 1, 0, 1.102, 'metal'],
       [0, 1, 1, 1.2583, 'metal'],
-      [1, 1, 4, 1.1295, 'concrete'],
     ],
-    // This doorway opens onto the setback terrace rather than a separate slab.
-    bayKinds: { 1: { 1: { 2: 'balconyDoor' } } },
+    // Doorways onto the setback terrace need no slab.
+    bayKinds: { 1: { 1: { 2: 'balconyDoor', 4: 'balconyDoor' } } },
     enterable: true,
     interiorFloors: 1,
     roofProps: 3,
@@ -109,7 +108,6 @@ export const BUILDINGS: BuildingSpec[] = [
     secondarySide: 2,
     damage: 0.25,
     balconies: [
-      [1, 1, 0, 1.2704, 'concrete'],
       [2, 1, 0, 1.0859, 'metal'],
       [2, 1, 1, 1.1292, 'metal'],
       [2, 1, 2, 1.2994, 'metal'],
@@ -169,10 +167,9 @@ export const BUILDINGS: BuildingSpec[] = [
       [0, 1, 0, 1.034, 'concrete'],
       [0, 1, 2, 1.3493, 'metal'],
       [0, 1, 3, 1.3094, 'metal'],
-      [1, 1, 0, 1.2584, 'metal'],
     ],
-    // Join the inset apartment slab to its existing terrace doorway.
-    bayKinds: { 1: { 1: { 1: { kind: 'balconyDoor', floorBridge: true } } } },
+    // Doorways onto the setback terrace need no slab.
+    bayKinds: { 1: { 1: { 0: 'balconyDoor', 1: 'balconyDoor' } } },
     enterable: true,
     roofAccess: false,
     roofProps: 5,
@@ -244,7 +241,6 @@ export const BUILDINGS: BuildingSpec[] = [
     damage: 0.55,
     balconies: [[1, 1, 0, 1.2482, 'metal']],
     ruin: true,
-    ruinSide: 1,
     enterable: true, // walkable ruin; the dark shell had no collision
     wallCuts: [{ side: 2, f: 1, x: -1.625, w: 1.8, h: 2.36 }],
     exteriorStairs: [
@@ -554,7 +550,6 @@ export const BUILDINGS: BuildingSpec[] = [
       [3, 1, 4, 1.0227, 'metal'],
     ],
     ruin: true,
-    ruinSide: 3,
     collapseDebris: [14.547, -22.715],
     enterable: true,
     roofProps: 2,
@@ -682,7 +677,6 @@ export const BUILDINGS: BuildingSpec[] = [
     wallKey: 'plaster_sand',
     streetSide: 1,
     damage: 0.15,
-    skipSides: [1],
     roofProps: 3,
   },
   {
@@ -695,7 +689,6 @@ export const BUILDINGS: BuildingSpec[] = [
     wallKey: 'plaster_cream',
     streetSide: 1,
     damage: 0.2,
-    skipSides: [1],
     roofProps: 2,
   },
   {
@@ -708,7 +701,6 @@ export const BUILDINGS: BuildingSpec[] = [
     wallKey: 'plaster_pink',
     streetSide: 3,
     damage: 0.15,
-    skipSides: [3],
     roofProps: 3,
   },
   {
@@ -721,7 +713,6 @@ export const BUILDINGS: BuildingSpec[] = [
     wallKey: 'plaster_blue',
     streetSide: 3,
     damage: 0.2,
-    skipSides: [3],
     roofProps: 2,
   },
   {
@@ -734,7 +725,6 @@ export const BUILDINGS: BuildingSpec[] = [
     wallKey: 'plaster_cream',
     streetSide: 3,
     damage: 0.25,
-    skipSides: [3],
     roofProps: 2,
   },
   // BS1/BS2 pulled apart to make room for BS3 in the middle of the far skyline.

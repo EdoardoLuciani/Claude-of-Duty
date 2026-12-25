@@ -32,14 +32,13 @@ def palm_trunk():
         z = 4.32 + i * .034
         a = i * 2.39996
         c = drift(z) + Vector((cos(a) * (radius(z) - .02), sin(a) * (radius(z) - .02), z))
-        out = Vector((cos(a), sin(a), 0))
-        side = Vector((-sin(a), cos(a), 0))
         reach, wide = rng.uniform(.1, .15), rng.uniform(.05, .062)
-        tip = c + out * reach + UP * (.11 + .05 * i / 26)
-        verts = [c - side * wide - UP * .05, c + side * wide - UP * .05, c + out * .05 - UP * .045,
-                 tip - side * wide * .55, tip + side * wide * .55, tip + out * .02 - UP * .02]
-        p.solid([tuple(v) for v in verts], [[0, 1, 4, 3], [1, 2, 5, 4], [2, 0, 3, 5], [3, 4, 5], [2, 1, 0]],
-                m.bark(), share='boot', crease=50)
+        top = .11 + .05 * i / 26
+        # Every boot faces +X before it turns, so all of them use the charts the first one bakes.
+        verts = [(0, -wide, -.05), (0, wide, -.05), (.04, 0, -.045),
+                 (reach, -wide * .55, top), (reach, wide * .55, top), (reach + .02, 0, top - .02)]
+        p.solid(verts, [[3, 4, 1, 0], [4, 5, 2, 1], [5, 3, 0, 2], [5, 4, 3], [0, 1, 2]],
+                m.bark(), c, share='boot', crease=50, rot=(0, 0, a))
     return p
 
 

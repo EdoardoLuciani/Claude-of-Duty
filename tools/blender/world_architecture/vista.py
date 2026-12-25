@@ -88,7 +88,7 @@ def house(m, key, w, d, floors, extra=None):
                     if m.random.random() < .22:
                         continue
                     at = (k + .5) * span / n - span / 2
-                    place = (side * (off / 2 + .01), at) if flip else (at, side * (off / 2 + .01))
+                    place = (side * (off / 2 + .07), at) if flip else (at, side * (off / 2 + .07))
                     size = (.06, 1.05, 1.5) if flip else (1.05, .06, 1.5)
                     m.box('window_void', (*place, f * 3.1 + 1.9), size, 0)
                     wide = (.3, 1.4, .14) if flip else (1.4, .3, .14)

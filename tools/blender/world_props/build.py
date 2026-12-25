@@ -92,14 +92,18 @@ def undersides(part, floor):
 
 def layout(library):
     """Give every distinct chart a rectangle at one common texel density."""
-    charts = {}
+    charts, baked = {}, {}
     for prop in library:
         if prop.raw:
             continue
         floor = min(part.mesh.verts[:, 2].min() for part in prop.parts)
         for part in prop.parts:
             low = undersides(part, floor)
-            for chart, (lo, hi) in chart_boxes(part).items():
+            boxes = chart_boxes(part)
+            # Only the first part of a share key bakes, so a chart it lacks would stay black.
+            if missing := set(boxes) - baked.setdefault(part.share, set(boxes)):
+                raise ValueError(f'{prop.name}: {part.share} needs unbaked charts {missing}')
+            for chart, (lo, hi) in boxes.items():
                 charts.setdefault((part.share, chart), (hi - lo) * part.density * prop.density
                                   * (.2 if chart in low else 1))
     keys, spans = list(charts), list(charts.values())

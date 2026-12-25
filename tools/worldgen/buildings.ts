@@ -9,6 +9,7 @@ import {
   addRun,
   awning,
   balcony,
+  BED,
   BOX,
   doorUnit,
   drainpipe,
@@ -58,7 +59,6 @@ interface RoomPlan {
   furnish?: ({ id: string } & RectXZ)[];
 }
 type BayKind = 'blank' | 'door' | 'shop' | 'window' | 'arch' | 'balconyDoor' | 'ragged';
-type BalconyDoor = 'balconyDoor' | { kind: 'balconyDoor'; floorBridge: true };
 export interface BuildingSpec {
   id: string;
   x: number;
@@ -83,7 +83,6 @@ export interface BuildingSpec {
   parapetH?: number;
   parapet?: boolean;
   setback?: { from: number; depth: number; side?: number };
-  skipSides?: number[];
   arches?: boolean;
   balconies?: [
     side: number,
@@ -93,12 +92,13 @@ export interface BuildingSpec {
     railing: 'concrete' | 'metal',
   ][];
   ruin?: boolean;
-  ruinSide?: number;
   shutterKey?: string;
   roofProps?: number;
   roofAccess?: boolean;
   collapseDebris?: [x: number, z: number];
-  bayKinds?: Partial<Record<number, Partial<Record<number, Partial<Record<number, BalconyDoor>>>>>>;
+  bayKinds?: Partial<
+    Record<number, Partial<Record<number, Partial<Record<number, 'balconyDoor'>>>>>
+  >;
   stairHoles?: Partial<Record<number, StairHole>>;
   ladders?: {
     floor?: number;
@@ -322,7 +322,6 @@ function openPlinth(
   key: string
 ): void {
   for (let side = 0; side < 4; side++) {
-    if (spec.skipSides?.includes(side)) continue;
     const len = sideLen(spec, side);
     const holes = info.facadeOpenings
       .filter(
@@ -345,9 +344,14 @@ function openPlinth(
     if (cursor < len / 2 - 0.02) segments.push([cursor, len / 2]);
     const pm = panelMatrix(spec, side, 0).clone();
     for (const [a, b] of segments) {
-      A.add(key, BOX(A), LL(pm, (a + b) / 2, height / 2, 0, 0, b - a, height, t + 0.14), {
-        masks: [0.2, 0.45, 0.25],
-      });
+      A.add(
+        key,
+        BOX(A),
+        LL(pm, (a + b) / 2, (height - BED) / 2, 0, 0, b - a, height + BED, t + 0.14),
+        {
+          masks: [0.2, 0.45, 0.25],
+        }
+      );
     }
     // Threshold stones: the floor stops at the wall's inner face, the pavement at its outer one.
     for (const o of info.facadeOpenings) {
@@ -431,13 +435,23 @@ export function buildBuilding(A: Assembler, spec: BuildingSpec): BuildingInfo {
 
   // ---------------------------------------------------------------- plinth --
   // A base course everywhere: catches the ground grime band and stops the walls
-  // reading as slabs dropped on a plane.
+  // reading as slabs dropped on a plane. It stands too little proud to survive collision
+  // simplification, so it must stay within the light bake's 6 cm depth tolerance.
   const plinthH = spec.plinthH ?? 0.42;
   if (!spec.enterable) {
     A.add(
       spec.plinthKey ?? 'ashlar',
       BOX(A),
-      LL(IDENT, spec.x, plinthH / 2, spec.z, 0, spec.w + 0.14, plinthH, spec.d + 0.14),
+      LL(
+        IDENT,
+        spec.x,
+        (plinthH - BED) / 2,
+        spec.z,
+        0,
+        spec.w + 0.08,
+        plinthH + BED,
+        spec.d + 0.08
+      ),
       { masks: [0.2, 0.45, 0.25] }
     );
   }
@@ -453,7 +467,6 @@ export function buildBuilding(A: Assembler, spec: BuildingSpec): BuildingInfo {
     const fs = floorBounds(spec, f);
     info.floorY.push(y);
     for (let side = 0; side < 4; side++) {
-      if (spec.skipSides?.includes(side)) continue;
       const facadeRng = keyedRng('facade', spec.id, f, side);
       buildFacade(A, facadeRng, spec, fs, info, { side, f, y, h, t, wallKey, streetSide, floors });
     }
@@ -663,8 +676,7 @@ function buildFacade(
       if (ruinTop && kind !== 'blank' && rng.float() < 0.5) kind = 'ragged';
     }
 
-    // A balcony door without a slab, e.g. onto a terrace; the object form
-    // also bridges the floor to the slab beyond.
+    // A balcony door without a slab, e.g. onto a terrace.
     const override = spec.bayKinds?.[side]?.[f]?.[b];
     const deck = spec.balconies?.find(
       ([s, floor, bay]): boolean => s === side && floor === f && bay === b
@@ -804,9 +816,9 @@ function buildFacade(
         const ww = Math.min(room, 1.15);
         const o = { x: bx, y: 1.12, w: ww, h: 2.24, kind };
         pushOpening(o);
-        if (typeof override === 'object' && !reserved) {
-          // Fill the floor seam at this existing opening.
-          A.add('floor_concrete', BOX(A), LL(pm, bx, -0.1, t * 0.5, 0, o.w, 0.2, t * 2), {
+        if (walkable && !reserved) {
+          // Floor the wall's thickness, running on under the slabs inside and outside.
+          A.add('floor_concrete', BOX(A), LL(pm, bx, -0.105, t * 0.5, 0, o.w, 0.2, t * 2), {
             masks: [0.3, 0.55, 0.35],
           });
         }
@@ -814,7 +826,7 @@ function buildFacade(
         deco.push((): void => {
           doorUnit(kitA, pm, o, {
             t,
-            open: floorIsEnterable(spec, f) ? Math.PI / 2 : 0,
+            open: walkable ? Math.PI / 2 : 0,
             stone: true,
             leafStyle: 'door_panel',
             leafKey: rng.pick(JOINERY),
@@ -830,9 +842,9 @@ function buildFacade(
       case 'ragged': {
         const o = {
           x: bx,
-          y: h * 0.55,
+          y: h * 0.48,
           w: Math.min(bw - 0.4, 2.2),
-          h: h * 0.8,
+          h: h * 0.6,
           ragged: 0.22,
           kind,
         };
@@ -878,9 +890,7 @@ function buildFacade(
     key: wallKey,
     openings: wallHoles,
     rng,
-    top: spec.ruin && isTop && (side === streetSide || side === spec.ruinSide) ? 'ragged' : 'flat',
-    raggedAmp: 0.55,
-    jag: isTop && !spec.ruin ? 0.03 : 0,
+    jag: isTop ? 0.03 : 0,
     warp: 0.02,
     paint: ({ x, y: wy, z, out }): void => {
       // extra grime toward the base of the ground floor and under the eaves
@@ -956,14 +966,14 @@ function buildFacade(
   const half = len / 2;
   if (!isTop) {
     if (openFace || rng.float() < 0.5) addRun(A, 'string', pm, -half - 0.05, half + 0.05, h - 0.09);
-  } else if (!spec.ruin) {
+  } else {
     if (openFace) addRun(A, 'cornice', pm, -half - 0.1, half + 0.1, h - 0.12);
     else addRun(A, 'string', pm, -half - 0.05, half + 0.05, h - 0.09);
   }
   // ---- dressed corner at the panel's +x end ----
   if (openFace || (side + 3) % 4 === streetSide) {
     const base = f === 0 ? (spec.plinthH ?? 0.42) : 0;
-    const top = h - (isTop && !spec.ruin ? 0.28 : 0.18);
+    const top = h - (isTop ? 0.28 : 0.18);
     const pairs = Math.round((top - base) / 0.62);
     const rise = (top - base) / pairs;
     for (let i = 0; i < pairs; i++)
@@ -1137,12 +1147,12 @@ function buildExteriorStairs(A: Assembler, spec: BuildingSpec, info: BuildingInf
       postEvery: fl.postEvery,
       midRail: fl.midRail,
     });
-    // Cross the facade thickness and overlap the interior slab, including roofs.
+    // Cross the facade thickness and run on under the interior slab, including roofs.
     const inward = (spec.t ?? 0.34) * 2;
     A.add(
       key,
       BOX(A),
-      LL(wall, g.landX, g.toY - 0.07, (inward - g.landD) / 2, 0, g.landW, 0.14, g.landD + inward),
+      LL(wall, g.landX, g.toY - 0.075, (inward - g.landD) / 2, 0, g.landW, 0.14, g.landD + inward),
       {
         masks: [0.55, 0.5, 0.25],
       }
