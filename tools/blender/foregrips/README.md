@@ -26,9 +26,9 @@ poses and clips; `transitions.json` holds per-grip release, return and reseat ti
 slots come from [`rail-slots.json`](../../../src/weapons/authored/rail-slots.json). Reloads
 keep the original contact beats; the M590 grip follows the moving forend.
 
-`fit_review.py` checks rail contact, accessories, emitter rays and the deformed arms and
-mechanisms through draw, holster, reloads, inspect, idle and firing (plus pump and bolt
-cycles):
+`fit_review.py` poses both grips' arms as the game does and samples every clip once. It checks
+rail contact, accessories, emitter rays, both arms and the mechanisms, and requires each clip to
+have one hold or transition per grip. It takes about a minute per gun; `--renders` adds captures of the held grips:
 
 ```sh
 for model in m4:m4a1-block-ii/m4a1-block-ii m590:m590/m590 evolys:fn-evolys-762/fn-evolys-762 \

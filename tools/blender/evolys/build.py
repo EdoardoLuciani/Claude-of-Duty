@@ -46,7 +46,7 @@ FINISHES = {
 
 
 TEXELS = {'Rear aperture': 2.6, 'Upper shaped': 1.25, 'Shaped lateral': 1.2, 'Cover raised': 1.2, 'Rail tooth': 1.15, '406 mm': .5,
-          'Pouch fabric': .6, 'Pouch rigid': .8, 'Pouch stitched': .7, 'Butt pad': .7, 'Stock carrier': .8, 'Lower Picatinny': .7,
+          'Pouch fabric': .6, 'Pouch rigid': .8, 'Pouch stitched': .7, 'Butt pad': .7, 'Stock carrier': .8, 'Foregrip rail': .7,
           'Short stroke': .4, 'Belt': .8, 'Disintegrating': .7, 'Link': .6}
 
 
@@ -326,21 +326,21 @@ def build(output, render=False, quick=False):
     empty('MOUNT_optic',(0,rail_top,.105-30*.01005+6*picatinny.PITCH),rig)
     # FN's studio profile shows a direct underside rail below the molded covers.
     lower_y=zy(0,336)[1]
-    box('Lower Picatinny spine',(0,lower_y+.007,-.3072),(picatinny.NECK_HALF*2,.008,.1696),fde,hg,.0002)
+    box('Foregrip rail adapter backing',(0,lower_y+.007,-.3072),(picatinny.NECK_HALF*2,.008,.1696),fde,hg,.0002)
     bottom_rail=(0,lower_y,-.363725)
     empty('MOUNT_foregrip',bottom_rail,hg)
     frame_matrix=Matrix.Translation(C@Vector(bottom_rail))@Matrix.Rotation(math.pi,4,'Y')
-    picatinny.build_rail('Lower Picatinny',frame_matrix,-.141325,.028275,fde,hg,asset)
+    picatinny.build_rail('Foregrip rail adapter',frame_matrix,-.141325,.028275,fde,hg,asset)
     empty('MOUNT_muzzle',(0,.075,barrel_end),rig)
     # Both rail modules use the right-side adapter, leaving the underside for grips.
     side=empty('MOUNT_rail',(.034,lower_y+.065,bottom_rail[2]-.010),hg)
     side.rotation_euler.y=-math.pi/2
     bpy.context.view_layer.update()
     frame=side.matrix_world
-    picatinny.build_rail('Side Picatinny',frame@Matrix.Rotation(math.pi,4,'Y'),-.0226,.0226,fde,hg,asset)
+    picatinny.build_rail('Laser rail adapter',frame@Matrix.Rotation(math.pi,4,'Y'),-.0226,.0226,fde,hg,asset)
     support=[(-.008,.0038),(.008,.0038),(.009,.0135),(-.009,.0135)]
     verts,faces=picatinny.prism(support,-.019,.019)
-    mesh('Side rail backing',[C.transposed()@(frame@Vector(v)) for v in verts],faces,fde,hg,bevel=0)
+    mesh('Laser rail adapter web',[C.transposed()@(frame@Vector(v)) for v in verts],faces,fde,hg,bevel=0)
     # Soft 100-round pouch with a rigid lid and open fabric throat for the belt tail.
     # Filled cloth: rounded in plan, belly out and drawn in at the lid and the base seam.
     rings=[[(-.023+x,y,-.166+z) for x,z in rect(2*hx,2*hz,.011,4)] for y,hx,hz in
@@ -399,22 +399,6 @@ def build(output, render=False, quick=False):
     d=Detail(shop,asset,xyz,(1,0,0),(0,0,1),(0,1,0))
     detail(d,zy,barrel_end,crown)
     shop.run(asset)
-    # One mesh per assembly sharing a rigid transform, preserving all hinge nodes.
-    for parent in (body,hg,stock,irons,device,adapter,cover,charging,bolt,trigger,pouch,spare):
-        objects = [o for o in asset.objects if o.type == 'MESH' and o.parent == parent]
-        for o in objects:
-            groups = ('FOREGRIP_rail',) if o.name.startswith('Lower Picatinny ') else ()
-            if o.name.startswith(('Side Picatinny ', 'Side rail backing')):
-                groups += ('LASER_mount_hardware',)
-                if o.name.startswith('Side Picatinny '):
-                    groups += ('LASER_mating_rail',)
-            for name in groups:
-                o.vertex_groups.new(name=name)
-        # Shared bakes: weights live in the mesh, so tag each object's own copy.
-            if groups:
-                o.data = o.data.copy()
-                for group in o.vertex_groups:group.add(list(range(len(o.data.vertices))),1,'REPLACE')
-        join(objects,parent.name+'_mesh')
     for o,bone_name in belt_meshes:
         o.data=o.data.copy()
         o.vertex_groups.new(name=bone_name).add(list(range(len(o.data.vertices))),1,'REPLACE')
@@ -450,6 +434,9 @@ def build(output, render=False, quick=False):
             scene.camera=bpy.data.objects[name];scene.render.filepath=str(OUT/'renders'/(name+'.png'));bpy.ops.render.render(write_still=True)
     # Save the editable original actions first; prepare only the in-memory runtime copy.
     prepare_export_actions(asset, clips)
+    # One mesh per assembly sharing a rigid transform, preserving all hinge nodes.
+    for parent in (body,hg,stock,irons,device,adapter,cover,charging,bolt,trigger,pouch,spare):
+        join([o for o in asset.objects if o.type=='MESH' and o.parent==parent],parent.name+'_mesh')
     consolidate_static_surfaces(asset)
     adapter.hide_viewport=False
     bpy.ops.object.select_all(action='DESELECT')

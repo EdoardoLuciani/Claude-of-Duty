@@ -12,6 +12,7 @@ import sys
 
 import bpy
 from mathutils import Matrix, Vector
+import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import attachment_source
@@ -21,7 +22,7 @@ from attachment_source import bounds, geometry, surface, tree
 PROFILES = {
     'm4': ('M4_RIG', 'M4A1 | authored components', 'handguard', ('RIS II 1 tooth',)),
     'p320': ('P320_RIG', 'P320 | high bake source (not exported)', 'frame', ('Frame |',)),
-    'evolys': ('EVOLYS_RIG', 'EVOLYS | authored components', 'handguard', ('handguard_mesh',)),
+    'evolys': ('EVOLYS_RIG', 'EVOLYS | authored components', 'handguard', ('Laser rail adapter tooth',)),
     'm590': ('M590_RIG', 'M590 | authored components', 'receiver', ('Laser rail adapter tooth',)),
     'ax338': ('AX338_RIG', 'AX338 | authored components', 'AX338_RIG', ('Laser rail adapter tooth',)),
     'mcx': ('MCX_RIG', 'MCX VIRTUS | authored components', 'receiver', ('Laser rail adapter tooth',)),
@@ -81,31 +82,15 @@ def check_rail_modules(weapon):
     hands = [o for o in scene.objects if o.type == 'MESH' and any(
         'authored hands' in c.name or 'review hands' in c.name for c in o.users_collection)]
     assert hands, (weapon, 'missing deformed review hands')
-    # EVOLYS joins the actual support parts into its handguard; the authored
-    # vertex group preserves their identity without treating the whole guard as new.
-    hardware_sources = []
-    mating_faces = None
-    if weapon == 'evolys':
-        guard = bpy.data.objects['handguard_mesh']
-        hardware_sources = [(guard, 'LASER_mount_hardware')]
-        _, faces = geometry(guard, inverse, 'LASER_mating_rail')
-        mating_faces = set(faces)
-    elif weapon in ('mpx','mcx','m590'):
-        hardware_sources = [(o, None) for o in weapon_meshes if o.name.startswith('Laser rail ')]
-        assert hardware_sources, (weapon, 'missing laser support hardware')
-    hardware_vertices, hardware_faces = [], []
-    for obj, group in hardware_sources:
-        points, triangles = geometry(obj, inverse, group)
-        offset = len(hardware_vertices)
-        hardware_vertices.extend(points)
-        hardware_faces.extend(tuple(offset + i for i in triangle) for triangle in triangles)
-    hardware = tree(hardware_vertices, hardware_faces) if hardware_faces else None
+    hardware = None
+    if weapon in ('evolys', 'mpx', 'mcx', 'm590'):
+        hardware = surface([o for o in weapon_meshes if o.name.startswith('Laser rail ')], inverse)
     forward = Vector((0, 1, 0))
     modules, seated = {}, []
     for module, (names, body_name, sockets) in MODULES.items():
         objects = attachment_source.seat(module, mount, weapon, names)
         seated.extend(objects)
-        vertices, faces = geometry(attachment_source.named(objects, body_name), inverse)
+        vertices, faces = geometry([attachment_source.named(objects, body_name)], inverse)
         emissions = [inverse @ attachment_source.named(objects, socket).matrix_world.translation for socket in sockets]
         low, high = extent(vertices)
         # Rail mating faces near the seated clamp, and at least along the module's own length.
@@ -170,7 +155,7 @@ def check_rail_modules(weapon):
                     check_foregrip = foregrip and obj in moving and overlaps_bounds(corners, grip_low, grip_high)
                     if not near and not check_foregrip:
                         continue
-                    points, triangles = geometry(obj, inverse)
+                    points, triangles = geometry([obj], inverse)
                     target = tree(points, triangles)
                     if check_foregrip:
                         assert not any(rail.overlap(target) for rail in foregrip), (weapon, name, sample, obj.name, 'underside rail intersects stock animation')
@@ -183,9 +168,8 @@ def check_rail_modules(weapon):
                             # Rail teeth/clamp mating only: never exempt the hand,
                             # adapter web, whole forend, or an entire frame mesh.
                             patch = [points[i] for i in triangles[weapon_face]]
-                            mating = obj.name.startswith(seats) and (
-                                mating_faces is None or triangles[weapon_face] in mating_faces) and all(
-                                abs(p.x) <= .015 and m.along[0] <= p.y <= m.along[1] and -.0006 <= p.z <= .015 for p in patch)
+                            mating = obj.name.startswith(seats) and all(
+                                abs(x) <= .015 and m.along[0] <= y <= m.along[1] and -.0006 <= z <= .015 for x, y, z in patch)
                             assert mating, (weapon, module, name, sample, obj.name, 'module intersection', [tuple(p) for p in patch])
                             contact[module] = True
                 count += 1
@@ -198,15 +182,15 @@ def check_rail_modules(weapon):
                         track.mute = track.name != 'Idle'
             scene.frame_set(0)
             inverse = rig.matrix_world.inverted()
-            mounted = {module: tree([inverse @ mount.matrix_world @ p for p in m.vertices], m.faces)
+            seat = np.array(inverse @ mount.matrix_world)
+            mounted = {module: tree(m.vertices @ seat[:3, :3].T + seat[:3, 3], m.faces)
                        for module, m in modules.items()}
             pivot = Vector((-.019, -.1165, .0445))
             for angle in range(181):
                 rotation = Matrix.Translation(pivot) @ Matrix.Rotation(-math.radians(angle), 4, 'Z') @ Matrix.Translation(-pivot)
                 for obj in bpy.data.objects['stock'].children_recursive:
                     if obj.type == 'MESH':
-                        points, triangles = geometry(obj, inverse @ rotation)
-                        stock = tree(points, triangles)
+                        stock = surface([obj], inverse @ rotation)
                         for module, body in mounted.items():
                             assert not body.overlap(stock), (weapon, module, angle, obj.name, 'fold hits rail module')
         for module, touched in contact.items():

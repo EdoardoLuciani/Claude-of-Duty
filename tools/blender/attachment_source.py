@@ -9,6 +9,7 @@ from pathlib import Path
 import bpy
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
+import numpy as np
 
 import picatinny
 
@@ -36,26 +37,28 @@ SOURCES = {
 RAIL_SLOTS = json.loads((ROOT/'src/weapons/authored/rail-slots.json').read_text())
 
 
-def geometry(obj, transform, group=None):
-    """Evaluated vertices and triangles, optionally limited to a mating group."""
-    evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
-    mesh = evaluated.to_mesh()
-    mesh.calc_loop_triangles()
-    matrix = transform @ evaluated.matrix_world
-    vertices = [matrix @ v.co for v in mesh.vertices]
-    if group is None:
-        faces = [tuple(t.vertices) for t in mesh.loop_triangles]
-    else:
-        index = obj.vertex_groups[group].index
-        selected = {v.index for v in mesh.vertices if any(g.group == index and g.weight > .5 for g in v.groups)}
-        faces = [tuple(t.vertices) for t in mesh.loop_triangles if all(i in selected for i in t.vertices)]
-    evaluated.to_mesh_clear()
-    assert group is None or faces, (obj.name, group, 'missing authored hardware surfaces')
-    return vertices, faces
+def geometry(objects, transform):
+    """Evaluated vertices and triangles of `objects` as two arrays, in `transform` space."""
+    vertices, faces, base = [], [], 0
+    for obj in objects:
+        evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        mesh = evaluated.to_mesh()
+        mesh.calc_loop_triangles()
+        points = np.empty((len(mesh.vertices), 3), np.float32)
+        triangles = np.empty((len(mesh.loop_triangles), 3), np.int32)
+        mesh.vertices.foreach_get('co', points.ravel())
+        mesh.loop_triangles.foreach_get('vertices', triangles.ravel())
+        evaluated.to_mesh_clear()
+        matrix = np.array(transform @ evaluated.matrix_world)
+        vertices.append(points @ matrix[:3, :3].T + matrix[:3, 3])
+        faces.append(triangles + base)
+        base += len(points)
+    assert base, 'missing fit surfaces'
+    return np.concatenate(vertices), np.concatenate(faces)
 
 
 def tree(vertices, faces):
-    return BVHTree.FromPolygons(vertices, faces, all_triangles=True)
+    return BVHTree.FromPolygons(vertices.tolist(), faces.tolist(), all_triangles=True)
 
 
 def outside_by(surface, point):
@@ -76,14 +79,7 @@ def bounds(objects, transform):
 def surface(objects, transform=Matrix.Identity(4)):
     """BVH of the evaluated meshes' rendered triangles in `transform` space (e.g. the
     inverted rig matrix). Triangles, not polygon fans, keep concave ngons open."""
-    vertices, faces = [], []
-    for obj in objects:
-        points, triangles = geometry(obj, transform)
-        offset = len(vertices)
-        vertices.extend(points)
-        faces.extend(tuple(offset + i for i in face) for face in triangles)
-    assert vertices, 'missing fit surfaces'
-    return tree(vertices, faces)
+    return tree(*geometry(objects, transform))
 
 
 def named(objects, name):

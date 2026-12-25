@@ -33,8 +33,7 @@ def check_rail(tree, label):
         for z,half in [(-.00125,.0106045),(-.0038,.0084428),(-.00445,.0078359)]:
             for side in (-1,1):
                 point=hit(tree,(side*.018,y,z),(-side,0,0))
-                # Nothing seats on the neck, where a hidden tooth face leaves the bed .02 mm inside.
-                assert abs(point.x-side*half)<(2.2e-5 if z==-.00445 else 2e-6),(label,'head/flank/neck',y,z,tuple(point))
+                assert abs(point.x-side*half)<2e-6,(label,'head/flank/neck',y,z,tuple(point))
     for y in (-.0100076,0,.0100076):
         assert abs(hit(tree,(0,y,.001),(0,0,-1)).z+.0029972)<2e-6,(label,'groove depth/pitch',y)
     print('PICATINNY_RAIL_OK',label,flush=True)
@@ -79,7 +78,7 @@ WEAPONS=[
     ('mcx-virtus/mcx-virtus',('Continuous top rail foot','Picatinny rail tooth'),('Laser rail adapter tooth','Laser rail adapter groove bed'),FOREGRIP_RAIL),
     ('sig-mpx/mpx',('Picatinny spine','Picatinny rail tooth'),('Laser rail adapter tooth','Laser rail adapter groove bed'),FOREGRIP_RAIL),
     ('p320-full-size/p320-full-size',(),('Frame | continuous Full-Size polymer shell',),()),
-    ('fn-evolys-762/fn-evolys-762',('receiver_mesh',),('handguard_mesh',),('handguard_mesh',)),
+    ('fn-evolys-762/fn-evolys-762',('Continuous Picatinny spine','Rail tooth'),('Laser rail adapter tooth','Laser rail adapter groove bed'),FOREGRIP_RAIL),
     ('m590/m590',('Optic Picatinny lug','Optic rail groove bed'),('Laser rail adapter tooth','Laser rail adapter groove bed'),()),
     ('ax338/ax338',('Continuous top rail','Rail tooth'),('Laser rail adapter tooth','Laser rail adapter groove bed'),FOREGRIP_RAIL),
 ]
@@ -96,12 +95,7 @@ for file,optic_names,rail_names,foregrip_names in WEAPONS:
         inverse=mount.matrix_world.inverted()
         if slot!='optic':inverse=Matrix.Rotation(math.pi,4,'Y')@inverse
         meshes=[o for o in bpy.context.scene.objects if o.type=='MESH' and o.name.startswith(names)]
-        if file.startswith('fn-evolys-762/') and slot == 'rail':
-            points, faces = attachment_source.geometry(meshes[0], inverse, 'LASER_mating_rail')
-            target = attachment_source.tree(points, faces)
-        else:
-            target = surface(meshes, inverse)
-        try:check_rail(target,file+' '+slot)
+        try:check_rail(surface(meshes,inverse),file+' '+slot)
         except AssertionError as error:
             errors.append(str(error));print('PICATINNY_FAIL',error,flush=True)
 assert not errors,errors

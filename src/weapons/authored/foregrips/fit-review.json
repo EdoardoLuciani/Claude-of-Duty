@@ -2,7 +2,6 @@
   "m4": {
     "afg2": {
       "clips": ["Idle", "Fire", "Last_Shot", "Draw", "Holster", "Inspect"],
-      "firingHand": true,
       "position": [-0.05556, -0.03539, -0.24934],
       "quaternion": [-0.409186, -0.170106, 0.892442, 0.084728],
       "pose": {
@@ -19,7 +18,6 @@
     },
     "dd_vertical": {
       "clips": ["Idle", "Fire", "Last_Shot", "Draw", "Holster"],
-      "firingHand": true,
       "position": [-0.05114, -0.02843, -0.24064],
       "quaternion": [-0.036459, -0.138922, 0.725097, 0.673503],
       "pose": {
@@ -50,7 +48,6 @@
   "evolys": {
     "afg2": {
       "clips": ["Idle", "Fire", "Last_Shot", "Draw", "Holster", "Inspect"],
-      "firingHand": true,
       "position": [-0.09727, -0.0502, -0.29328],
       "quaternion": [-0.612731, -0.207047, 0.745689, 0.160127],
       "pose": {
@@ -67,7 +64,6 @@
     },
     "dd_vertical": {
       "clips": ["Idle", "Fire", "Last_Shot", "Draw", "Holster", "Inspect"],
-      "firingHand": true,
       "position": [-0.09661, -0.0632, -0.29793],
       "quaternion": [-0.343946, -0.427934, 0.64592, 0.530435],
       "pose": {
