@@ -49,8 +49,9 @@ def unroll(verts, faces, normals, area, members):
         return None
     # Arc length by angle, so rounded boxes keep true scale along their flats.
     grid = np.linspace(0, tau, 181)
-    order = np.argsort(turn)
-    radius = np.interp(grid, turn[order], reach[order], period=tau)
+    # A cone's rings share angles, so take their mean radius instead of zigzagging between them.
+    angles, where = np.unique(turn.round(3), return_inverse=True)
+    radius = np.interp(grid, angles, np.bincount(where, reach) / np.bincount(where), period=tau)
     ring = np.stack([radius * np.cos(grid), radius * np.sin(grid)], 1)
     length = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(ring, axis=0), axis=1))])
     at = dict(zip(ids, turn))
@@ -62,7 +63,9 @@ def unroll(verts, faces, normals, area, members):
         laps, rest = np.divmod(angles, tau)
         out.append(np.stack([np.interp(rest, grid, length) + laps * length[-1],
                              verts[faces[i]] @ axis / (1 - slope * slope) ** .5], 1))
-    return out
+    # Walls that fold back around the axis, such as a row of slots, would lie over each other.
+    covered = sum(abs(q[:, 0] @ np.roll(q[:, 1], -1) - q[:, 1] @ np.roll(q[:, 0], -1)) / 2 for q in out)
+    return out if covered < 1.5 * w.sum() else None
 
 
 def unwrap(verts, faces, crease=50):

@@ -20,8 +20,9 @@ def detail(d, bore, gas, guard_rear, guard_front):
     d.matrix_code(lower,-1,.0199,(-.0525,.0190),.0050,CUT)
     for label,y in [('COLT DEFENSE',.0545),('HARTFORD, CONN.',.0521),('U.S.A.',.0497)]:
         d.text(lower,label,-1,.0176,(.0040,y),.0012,align='CENTER',color=CUT,depth=-1.2)
-    for word,at in [('SAFE',(.050,.0540)),('SEMI',(.029,.0555)),('AUTO',(.0165,.0520))]:
-        d.text(lower,word,-1,.018,at,.0015,color=CUT,depth=-1.2)
+    # The wall rounds in under the upper here.
+    for word,off,at in [('SAFE',.0142,(.050,.0535)),('SEMI',.0150,(.029,.0535)),('AUTO',.0162,(.0165,.0520))]:
+        d.text(lower,word,-1,off,at,.0015,color=CUT,depth=-1.2)
     # The property office's lasered label.
     for label,y in [('CAGE 13629',.0385),('PART# 12972700',.0362),('SERIAL# W556182',.0339)]:
         d.text(lower,label,1,.0199,(-.0590,y),.0013,'sans',color=WHITE,depth=-.3)
@@ -32,11 +33,11 @@ def detail(d, bore, gas, guard_rear, guard_front):
         d.slot(lower,side,.0199,(-.0975,.0178),(-.0400,.0074),.0011,.6,round=.35)
         if side==-1:d.slot(lower,side,.0199,(-.0610,.0560),(-.0610,.0125),.0010,.5,round=.3)
         for point in [(.0065,.0405),(-.0125,.0470)]:d.pin(lower,side,.0175,point,2.0)
-        d.pin(lower,side,.0178,(.041,.0335),1.3)
+        d.pin(lower,side,.0165,(.041,.0335),1.3)
     # Forge marks and the relieved pocket the dust cover folds into.
     d.text(upper,'C  AF',1,.0180,(-.103,.066),.0030,depth=1.4)
     d.wall(upper,1,.0179,[(-.090,.0590),(-.090,.0645),(-.014,.0645),(-.014,.0590)],.5,round=.3)
-    d.rows(lower,(0,.027,-.0995),(0,-.1,-1),(0,1,0),6,3.0,(16,1.5),.7,step=(0,1,0))
+    d.rows(lower,(0,.027,-.0992),(0,-.1,-1),(0,1,0),6,3.0,(16,1.5),.7,step=(0,1,-.1))
     # Every second groove bed carries its slot code; the four rails count together from the receiver.
     d.slot_numbers('Upper receiver rail web',-.136,.055,-.067,bore+.0286,WHITE,'T',first=0)
     for name,letter,out,height in [('top','T',(0,1,0),.0286),('bottom','B',(0,-1,0),.02855),('-1','L',(-1,0,0),.028321),('1','R',(1,0,0),.028321)]:
@@ -46,7 +47,7 @@ def detail(d, bore, gas, guard_rear, guard_front):
     for side in (-1,1):
         d.wall('LMT structural web',side,.009,[(.186,.018),(.234,.018),(.234,-.012),(.214,-.002)],1.4,round=.5)
     d.rows('SOPMOD rubber buttpad',(0,.029,.284),(0,0,1),(0,1,0),25,4.8,(80,2.1),1.5,step=(0,1,0),round=.4)
-    d.rows('LMT adjustment lever',(0,-.0005,.2085),(0,-.6,.8),(0,.8,.6),5,1.9,(24,.8),.5,step=(0,.8,.6))
+    d.rows('LMT adjustment lever',(0,.0005,.2085),(0,-.86,.51),(0,.51,.86),3,1.7,(24,.8),.5,step=(0,.51,.86))
     # Turned grooves: labyrinth seals, barrel shoulder, castle nut and carrier.
     fh=guard_front-.0402
     d.bands('FH556RC suppressor bearing',(0,bore,fh),11.9,1.0,.6,count=5,pitch=2.4)
@@ -54,13 +55,13 @@ def detail(d, bore, gas, guard_rear, guard_front):
     d.bands('Forward barrel',(0,bore,guard_front-.012),8.3,.8,.35,count=2,pitch=6)
     d.bands('Bolt carrier',(0,bore,-.030),12.3,1.2,.4,count=3,pitch=9)
     d.flutes('Buffer extension',(0,bore,.088),14.55,10,(1.4,10),.5)
-    d.rows('Charging T bow',(0,.0985,.0785),(0,0,1),(0,1,0),24,2.1,(.9,6),.5)
+    d.rows('Charging T bow',(0,.1000,.0765),(0,.51,.86),(0,1,0),24,2.1,(.9,5),.5)
     d.rows('MaTech ranging wedge',(.0101,.1165,.017),(1,0,0),(0,1,0),6,2.6,(.5,3.2),.35)
     d.text('MaTech ranging wedge','3 4 5 6',-1,.0101,(.010,.1165),.0016,color=WHITE,depth=-.4)
     for side in (-1,1):
         d.pin('MaTech rail base',side,.0166,(.032,.109),2.6,'slot')
         d.pin('MaTech rail base',side,.0166,(.012,.109),2.6,'slot')
-    d.rows('Curved trigger',(0,.018,-.0012),(0,.1,-1),(0,1,.1),3,1.8,(.6,18),.3)
+    d.rows('Curved trigger',(0,.018,.0004),(0,.1,-1),(0,1,.1),3,1.8,(.6,14),.3)
     d.screw('A2 gas boss',(0,bore-.0132,gas+.012),(0,-1,0),2.4)
 
 

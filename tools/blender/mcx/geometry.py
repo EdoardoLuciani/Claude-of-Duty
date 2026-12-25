@@ -36,7 +36,8 @@ def detail(d, bore):
     guard, mag, butt = 'Hollow octagonal VIRTUS handguard', 'Curved .300 magazine shell', 'Stock butt frame'
     for side in (-1, 1):
         # Upper: the seam to the lower, a relieved panel behind the sling plate and barrel-lock screws.
-        d.slot(upper, side, .0245, (-.160, -.0062), (.074, -.0062), .0009, .5, round=.15)
+        for rear_x, front_x, off in [(-.160,-.100,.0231),(-.100,-.020,.0226),(-.020,.074,.0222)]:    # the wall tapers forward
+            d.slot(upper, side, off, (rear_x, -.0062), (front_x, -.0062), .0009, .5, round=.15)
         if side == 1:
             d.wall(upper, side, .0245, [(-.150,.0015),(-.145,.0215),(-.052,.0215),(-.046,.0155),(-.046,.0015)], 1.0, round=.6)
         d.pin(upper, side, .0243, (.036,-.0005), 3.0, 'torx')
@@ -52,7 +53,7 @@ def detail(d, bore):
         # Stock: adjustment ports, moulded panels and lettering.
         for i in range(5):
             d.pin('Stock upper spine', side, .0110, (-.214-i*.0215,-.0052), 1.7)
-        d.text(butt, 'SIG SAUER', side, .0195, (-.418 if side == -1 else -.382,-.0265), .0034, 'oblique', depth=1.0)
+        d.text(butt, 'SIG SAUER', side, .0195, (-.418 if side == -1 else -.382,-.0210), .0034, 'oblique', depth=1.0)
         d.text('Ergonomic pistol grip', 'SIG SAUER', side, .0142, (-.103 if side == -1 else -.101,-.0640), .0026, 'oblique',
                align='RIGHT' if side == -1 else 'LEFT', depth=.8)
         # Lancer-pattern magazine: moulded frames, dotted panels and the rounds showing through the wall.
@@ -90,7 +91,7 @@ def detail(d, bore):
         d.screw('Rear 1913 interface', (-.188,-.008,z), (-1,0,0), 2.4, 'torx')
     d.rows('Rubber recoil pad', (-.4412,0,-.032), (-1,0,-.099), (-.099,0,1), 17, 5.0, (32,2.0), 1.4, step=(-.099,0,1), round=.35)
     d.rows('Bolt carrier visible through port', (.013,-.0200,.0155), (0,-1,.25), (0,.25,1), 6, 3.0, (1.1,5), .6)
-    d.wall('Dust cover hinge', -1, .0250, [(-.052,-.002),(.040,-.002),(.040,-.0012),(-.052,-.0012)], .3, round=.1)
+    d.wall('Dust cover hinge', -1, .0247, [(-.052,-.002),(.040,-.002),(.040,-.0012),(-.052,-.0012)], .5, round=.1)
 
 
 def build_geometry(shop, materials):

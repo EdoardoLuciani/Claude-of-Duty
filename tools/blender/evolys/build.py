@@ -62,14 +62,16 @@ def detail(d, zy, barrel_end, crown):
         line(web, .0145, (152, 392), (262, 312), 3.6, .9, round=.5)
         line(web, .0145, (352, 236), (400, 236), 3.0, .8, round=.4)
         for i in range(5):
-            d.pin('Buffer extension', side, .0140, zy(430+i*26, 236), 2.0)
+            z, y = zy(430+i*26, 236)
+            across = math.sqrt(.014**2-(y-.075)**2)
+            d.screw('Buffer extension', (side*across,y,z), (side*across,y-.075,0), 2.0, 'pin')
         # Pouch: load-bearing webbing, double-stitched seams, stencil.
         off, panel = (.031+.0013, 'Pouch stitched panel.001') if side == 1 else (.077+.0013, 'Pouch stitched panel')
         # The cloth buttons onto the lid's frame and zips at the base.
         for z in (-.2050, -.1790, -.1530, -.1270):
             d.wall(panel, side, off, [(z+.0042*math.cos(a), -.0130+.0042*math.sin(a)) for a in (math.tau*i/20 for i in range(20))], .9, raised=True, finish='black', round=.4)
         d.slot(panel, side, off, (-.2150,-.0885), (-.1170,-.0885), .0034, .7, raised=True, finish='webbing', round=.4)
-        d.rows(panel, (side*(off+.0007),-.0885,-.166), (side,0,0), (0,1,0), 46, 2.1, (.9,2.6), .5, finish='webbing')
+        d.rows(panel, (side*(off+.0007),-.0885,-.166), (side,0,0), (0,1,0), 46, 2.1, (.9,2.6), .3, raised=True, finish='webbing')
         for y in (-.0215, -.0820):
             d.rows(panel, (side*off,y,-.166), (side,0,0), (0,1,0), 34, 2.8, (1.9,.8), .5)
     # The maker's white marks stand behind the feed cover, with an invented serial.
@@ -91,7 +93,7 @@ def detail(d, zy, barrel_end, crown):
     d.flutes('Receiver castle nut', (0,.075,.110), 16.0, 8, (4,8), .8)
     d.bands('Charging pull knob', (.047,.073,-.075), 9.0, 1.2, .7, count=5, pitch=4, axis=(1,0,0))
     d.rows('Charging slider', (.040,.073,-.075), (1,0,0), (0,1,0), 18, 4.0, (1.6,11), .7)
-    d.rows('Curved trigger', (0,.0035,-.0245), (0,.3,-1), (0,1,.3), 3, 1.7, (.6,14), .3)
+    d.rows('Curved trigger', (0,-.005,-.0278), (0,.6,-.8), (0,.8,.6), 3, 1.7, (.6,14), .3)
     for name in ('Cover latch', 'Cover latch.001'):
         d.rows(name, (-.0495,.086,-.208 if name == 'Cover latch' else -.093), (-1,0,0), (0,1,0), 5, 2.3, (1.1,11), .5)
     d.rows('Butt pad', (0,.0220,.3703), (0,-.084,1), (0,1,.084), 17, 5.0, (40,2.2), 1.5, step=(0,1,.084), round=.4)

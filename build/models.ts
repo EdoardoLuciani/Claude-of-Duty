@@ -148,7 +148,8 @@ export const MODEL_COOKS = {
     authored: 'src/weapons/authored/m4a1-block-ii',
     source: 'm4a1-block-ii.glb',
     output: 'public/models/weapons/m4a1-block-ii.runtime.glb',
-    flags: BAKED_GUN,
+    // The front sight's paint stands 10 µm off its post, which 14 bits round away.
+    flags: [...BAKED_GUN, '-vp', '16'],
   },
   mcx: {
     directory: '.cache/blender/weapons/mcx-virtus',

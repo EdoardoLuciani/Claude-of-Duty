@@ -46,10 +46,10 @@ def detail(d,muzzle):
     """What only the bake sees; markings are documented, their typography and placement approximate."""
     receiver,wall='590A1 receiver forging',.0196
     for side in (-1,1):
-        d.slot(receiver,side,wall,(-.190,.0285),(-.004,.0285),.0010,.45,round=.2)
+        d.slot(receiver,side,.0192,(-.190,.0285),(-.004,.0285),.0010,.45,round=.2)
         d.pin(receiver,side,wall,(-.1840,.0400),2.3)
         # Forend: a parting line under each rail.
-        d.slot('Factory ribbed slide',side,.0222,(-.494,.0230),(-.302,.0230),.0010,.5,round=.2)
+        d.slot('Factory ribbed slide',side,.0191,(-.494,.0230),(-.302,.0230),.0010,.5,round=.2)
         d.pin('Metal trigger guard',side,.0050,(.0135,.0195),1.5)
     # The port wall is dished around the window; rolled marks carry no paint.
     d.wall(receiver,1,.0199,[(-.1740,.0535),(-.0900,.0535),(-.0850,.0580),(-.0850,.0690),(-.0920,.0735),(-.1740,.0735)],.5,round=.4)

@@ -82,7 +82,7 @@ def detail(d, breech, crown, muzzle):
     d.screw('Bolt shroud', (0,.075,.085), (0,0,1), 5.2, 'slot')
     d.bands('Bolt handle root', (.018,.075,.050), 5.0, .9, .4, count=2, pitch=4, axis=(1,0,0))
     # Knob rings run square to the shank, which leaves the knob inboard and up.
-    d.bands('Bolt knob', (.0655,.0530,.050), 10.6, 1.1, .8, count=3, pitch=3.0, axis=(1,-.12,0))
+    d.bands('Bolt knob', (.0625,.0539,.050), 10.6, 1.1, .8, count=3, pitch=3.0, axis=(1,-.12,0))
     # The brake clamps onto the barrel with two screws under its collar.
     for z in (-.0065,-.0155):
         d.screw('Factory brake', (.006,.0592,crown+z), (.3,-1,0), 2.6)
@@ -91,7 +91,10 @@ def detail(d, breech, crown, muzzle):
     d.flutes('Butt pad adjustment wheel', (0,-.035,.351), 9.0, 18, (1.2,30), .7, axis=(1,0,0))
     d.flutes('Length of pull lock', (-.026,-.029,.308), 8.0, 18, (1.2,30), .7, axis=(1,0,0))
     d.flutes('Rear support pad', (0,-.091,.309), 14.0, 24, (1.6,6), .8, axis=(0,1,0))
-    d.rows('Rubber butt pad', (0,-.005,.380), (0,0,1), (0,1,0), 25, 6.0, (38,2.6), 1.5, step=(0,1,0), round=.5)
+    # Each rib gap follows the pad's hollow back.
+    for y in np.linspace(-.077, .067, 25):
+        z = np.interp(y, (-.077,-.060,-.030,-.004,.024,.052,.067), (.3790,.3800,.3775,.3765,.3775,.3800,.3790))
+        d.rows('Rubber butt pad', (0,y,z), (0,0,1), (0,1,0), 1, 0, (38,2.6), 1.5, round=.5)
     d.rows('Curved trigger', (0,.0060,.0195), (0,.35,-1), (0,1,.35), 3, 1.6, (.6,16), .3)
     d.rows('Magazine latch', (0,-.037,.0140), (0,0,1), (0,1,0), 5, 2.6, (8,1.1), .6, step=(0,1,0))
 

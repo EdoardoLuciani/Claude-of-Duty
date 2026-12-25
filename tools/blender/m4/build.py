@@ -36,7 +36,7 @@ def build(output, render=False, quick=False):
     scene.world = bpy.data.worlds.new('World')
 
     shop = Workshop('M4A1', output / 'textures', apart=('magazine', 'magazine_spare', 'magazine_round', 'magazine_spare_round',
-                    'bolt', 'bolt_head', 'charging_handle', 'spent_case', 'IRON_sights', 'IRON_sights_removed',
+                    'bolt', 'bolt_head', 'charging_handle', 'dust_cover', 'spent_case', 'IRON_sights', 'IRON_sights_removed',
                     'MUZZLE_device', 'MUZZLE_device_removed'), density=TEXELS)
     asset, parts, parents = build_geometry(shop, build_materials(shop))
     shop.run(asset)

@@ -168,29 +168,34 @@ class Workshop(Asset):
         for obj in collection.objects:
             if obj.type == 'MESH':
                 users.setdefault(obj.data.name, []).append(obj)
-        kinds, owners = {}, []
+        owners, sources = [], []
         for name, (first, *_) in users.items():
             # A boolean cutter leaves an empty slot behind.
             assert len({m for m in first.data.materials if m}) == 1, (first.name, 'needs exactly one finish')
             verts, faces = self.sample(first, True)
-            mesh = unwrap(verts, faces, CREASE)
-            finish, middle = first.data.materials[0].name, verts.mean(0)
-            alike = [k for k in kinds.setdefault((finish, str(faces)), [])
-                     if np.allclose(k[0], verts - middle, atol=.012)]
-            unique = name in self.marked or name in self.twins
-            copies = alike if len(alike) >= VARIANTS and not unique else ()
-            key = copies[len(self.parts) % VARIANTS][1] if copies else len(self.parts)
             density = next((share for start, share in self.density.items() if first.name.startswith(start)), 1)
-            part = Part(mesh, Matrix(), first.parent.name, key, density, 1.2)
-            if not copies:
-                coord = grain(verts, faces)
-                part.high = self.twin(first, coord)
-                if not unique:
-                    kinds[finish, str(faces)].append((verts - middle, key))
+            part = Part(unwrap(verts, faces, CREASE), Matrix(), first.parent.name, len(self.parts), density, 1.2)
             self.parts.append(part)
             owners.append((part, users[name]))
-        self.report(f'{len(self.parts)} parts, {len(self.owners())} baked')
+            sources.append((name, first, verts, faces))
         self.hide(owners)
+        kinds = {}
+        for part, (name, first, verts, faces) in zip(self.parts, sources):
+            shape = verts - verts.mean(0)
+            kind = kinds.setdefault((first.data.materials[0].name, str(faces)), [])
+            unique = name in self.marked or name in self.twins
+            # A bake that never saw one of this part's visible faces would leave it black.
+            alike = [] if unique else [other for other, at in kind if np.allclose(at, shape, atol=.012)
+                                       and all(mine or not gone for mine, gone in zip(self.unseen[id(part)], self.unseen[id(other)]))]
+            if len(alike) >= VARIANTS:
+                # Equal faces chart in any order, so a copy takes its owner's charts too.
+                owner = alike[part.share % VARIANTS]
+                part.share, part.mesh.uvs, part.mesh.charts = owner.share, owner.mesh.uvs, owner.mesh.charts
+                continue
+            part.high = self.twin(first, grain(verts, faces))
+            if not unique:
+                kind.append((part, shape))
+        self.report(f'{len(self.parts)} parts, {len(self.owners())} baked')
         for part in self.parts:
             seen = {chart for chart, gone in zip(part.mesh.charts, self.unseen[id(part)]) if not gone}
             part.mesh.uvs = [uv if chart in seen else [(u * .03 / part.density, v * .03 / part.density) for u, v in uv]
