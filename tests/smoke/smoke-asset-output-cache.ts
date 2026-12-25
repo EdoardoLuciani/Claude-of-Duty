@@ -32,6 +32,23 @@ try {
     write(module, 'A = 2\n');
     assert.notEqual(key(recipe), before, `${module} reaches the importing step`);
   }
+  // A recipe folder counts what its build imports, in any form, but not its checks.
+  const folder = 'tools/blender/gun';
+  write(
+    `${folder}/build.py`,
+    'import json, parts\nfrom kit import (\n  bake,  # atlas\n  paint as p,\n)\n'
+  );
+  for (const [module, input] of [
+    [`${folder}/parts.py`, true],
+    ['tools/blender/kit/bake.py', true],
+    ['tools/blender/kit/paint.py', true],
+    [`${folder}/check.py`, false],
+  ] as const) {
+    write(module, 'A = 1\n');
+    const before = key(folder);
+    write(module, 'A = 2\n');
+    assert.equal(key(folder) !== before, input, `${module} rebuilds the folder: ${input}`);
+  }
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

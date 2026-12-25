@@ -19,11 +19,23 @@ function listFiles(root: string, path: string): string[] {
     .sort();
 }
 
-const PYTHON_IMPORT = /^\s*(?:from|import)\s+(\.?)(\w+)(?:\.(\w+))?/gm;
+// `import a, b`, `from .a import b` and `from a.b import (c, d)`.
+const PYTHON_IMPORT = /^\s*(?:from\s+(\.?)([\w.]*)\s+)?import\s+(\([^)]*\)|[^\n;#]+)/gm;
+
+/** Module paths one import statement may name: `from a import b` is `a` or `a/b`. */
+function importedModules(from: string | undefined, names: string): string[] {
+  const members = names
+    .replace(/#.*|[()]/g, '')
+    .split(',')
+    .map((name): string => name.trim().split(/\s/)[0])
+    .filter(Boolean);
+  const modules = from ? [from, ...members.map((name): string => `${from}.${name}`)] : members;
+  return modules.map((name): string => name.replaceAll('.', '/'));
+}
 
 /** Blender build inputs plus the `tools/blender` and sibling modules their build scripts
- * import, transitively, so a build never lists the helper modules it uses. Checks beside
- * a build are not followed. */
+ * import, transitively, so a build never lists the helper modules it uses. Python files in an
+ * input directory that no build script imports, such as checks, are not inputs. */
 export function blenderInputFiles(root: string, inputs: readonly string[]): string[] {
   const files = new Set(inputs.flatMap((path): string[] => listFiles(root, path)));
   const scripts = new Set(
@@ -33,20 +45,23 @@ export function blenderInputFiles(root: string, inputs: readonly string[]): stri
   );
   // Set iteration also visits the modules added while scanning.
   for (const script of scripts) {
-    for (const [, dot, name, member] of readFileSync(join(root, script), 'utf8').matchAll(
+    for (const [, dot, from, names] of readFileSync(join(root, script), 'utf8').matchAll(
       PYTHON_IMPORT
     )) {
-      // Recipes import siblings by bare name (`from bake import ...`); packages use `from .surfaces`.
-      const sibling = `${dirname(script)}/${name}.py`;
-      const module = member ? `tools/blender/${name}/${member}.py` : undefined;
-      const candidates = dot ? [sibling] : [`tools/blender/${name}.py`, sibling, module];
-      for (const path of candidates) {
-        if (!path || !existsSync(join(root, path))) continue;
-        files.add(path);
-        scripts.add(path);
+      for (const module of importedModules(from, names)) {
+        // Recipes import siblings by bare name (`from bake import ...`); packages use `from .surfaces`.
+        const sibling = `${dirname(script)}/${module}.py`;
+        for (const path of dot ? [sibling] : [`tools/blender/${module}.py`, sibling]) {
+          if (!existsSync(join(root, path))) continue;
+          files.add(path);
+          scripts.add(path);
+        }
       }
     }
   }
+  for (const file of files)
+    if (file.endsWith('.py') && !file.endsWith('/__init__.py') && !scripts.has(file))
+      files.delete(file);
   // The one helper that reads committed data: its fonts are inputs too.
   if (files.has('tools/blender/marking_font.py'))
     for (const font of listFiles(root, 'tools/blender/marking_fonts')) files.add(font);

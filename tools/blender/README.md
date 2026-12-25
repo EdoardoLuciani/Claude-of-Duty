@@ -66,7 +66,8 @@ Fit checks sample finite poses; they don't replace in-engine review.
   [`weapon_kit/`](weapon_kit/README.md).
 - Wire a color/ORM/normal set on one UV layer with `texture_maps.map_textures`.
 - `tools/build-assets.ts` follows each build script's `tools/blender` imports into its
-  cache inputs; shared helpers need no registration.
+  cache inputs; shared helpers need no registration. Python files a build never imports,
+  such as checks, don't rebuild it.
 - Export stock native Actions. No exporter hooks, GLB repair, runtime material
   compensation or saved-file fallback. Never disable color management.
 - Compare fresh builds structurally (geometry, UVs, materials, nodes, animation); asset

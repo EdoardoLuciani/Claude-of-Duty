@@ -20,7 +20,6 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
-  rmSync,
   writeFileSync,
   writeSync,
 } from 'node:fs';
@@ -76,7 +75,7 @@ const cookSalt = (id: ModelId): string[] => [
 
 const ARMS: AssetStep = {
   id: 'arms',
-  inputs: ['tools/blender/player_arms'],
+  inputs: ['tools/blender/player_arms', 'tools/blender/player_arms/bandage.py'],
   salt: cookSalt('arms'),
   outputs: [
     '.cache/blender/player/arms/player-arms.blend',
@@ -198,7 +197,8 @@ async function build(step: AssetStep): Promise<void> {
     console.log(`[assets] ${step.id}: up to date`);
     return;
   }
-  rmSync(stamp, { force: true });
+  // Blank, not removed: CI lays a cancelled PR build over develop's assets and their stamps.
+  writeFileSync(stamp, '');
   const log = join(CACHE, `${step.id}.log`);
   console.log(`[assets] ${step.id}: building (log: ${relative(ROOT, log)})`);
   const start = performance.now();

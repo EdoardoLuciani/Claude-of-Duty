@@ -50,7 +50,8 @@ if (cacheReady(hash)) {
 }
 
 const t0 = performance.now();
-rmSync(STAMP, { force: true });
+mkdirSync(dirname(STAMP), { recursive: true });
+writeFileSync(STAMP, '');
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 
@@ -64,6 +65,5 @@ for (const size of SIZES) {
   writePng(join(OUT, `fx-decals-${size}-orm.png`), decals.orm.image.data, size);
 }
 
-mkdirSync(dirname(STAMP), { recursive: true });
 writeFileSync(STAMP, hash + '\n');
 console.log(`[proc] fx ${SIZES.join('/')} in ${(performance.now() - t0).toFixed(0)}ms (${hash})`);
