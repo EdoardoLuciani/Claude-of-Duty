@@ -38,7 +38,6 @@ export interface WallOpening {
 export interface WallPanelOptions {
   bevel?: number;
   rng?: Rng | null | undefined;
-  jag?: number;
   curveSegments?: number;
 }
 export interface ClothOptions {
@@ -686,7 +685,7 @@ function stitchWallCaps(geo: THREE.ExtrudeGeometry): void {
  * @param {number} h   panel height (y, from 0 up)
  * @param {number} t   thickness    (z, from 0 to t)
  * @param {Array}  holes
- * @param {object} opts { bevel, rng, jag }
+ * @param {object} opts { bevel, rng }
  */
 export function wallPanel(
   w: number,
@@ -695,20 +694,13 @@ export function wallPanel(
   holes: WallOpening[] = [],
   opts: WallPanelOptions = {}
 ): THREE.ExtrudeGeometry {
-  const { bevel = 0.02, rng = null, jag = 0 } = opts;
+  const { bevel = 0.02, rng = null } = opts;
   const shape = new THREE.Shape();
   const x0 = -w / 2;
   const x1 = w / 2;
   shape.moveTo(x0, 0);
   shape.lineTo(x1, 0);
   shape.lineTo(x1, h);
-  if (jag > 0) {
-    const steps = Math.max(3, Math.round(w / 1.2));
-    for (let i = steps - 1; i >= 1; i--) {
-      const x = x0 + (i / steps) * w;
-      shape.lineTo(x, h + (fbm3(x * 1.7, 5.5, 1.3, 2) - 0.5) * jag);
-    }
-  }
   shape.lineTo(x0, h);
   shape.lineTo(x0, 0);
   for (const o of holes) shape.holes.push(holePath(o, rng));

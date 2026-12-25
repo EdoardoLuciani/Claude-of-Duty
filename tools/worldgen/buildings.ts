@@ -374,7 +374,8 @@ function terrace(A: Assembler, spec: BuildingSpec, y: number): Terrace {
   const cz = horiz ? spec.z : spec.z + sign * (spec.d / 2 - d / 2);
   const sx = horiz ? d : spec.w;
   const sz = horiz ? spec.d : d;
-  A.add('roof_screed', BOX(A), LL(IDENT, cx, y - 0.13, cz, 0, sx + 0.08, 0.26, sz + 0.08), {
+  // Slightly raised to cover the uneven tops of the walls below, which are thicker than the parapet.
+  A.add('roof_screed', BOX(A), LL(IDENT, cx, y - 0.105, cz, 0, sx + 0.08, 0.26, sz + 0.08), {
     masks: [0.45, 0.3, 0.15],
   });
   // parapet along the exposed edge, low enough to fight over from the terrace
@@ -534,9 +535,9 @@ export function buildBuilding(A: Assembler, spec: BuildingSpec): BuildingInfo {
     A.add('interior_shell', BOX(A), LL(IDENT, top.x, coreH / 2, top.z, 0, cw, coreH, cd), {
       masks: [0.1, 0.95, 0.9],
     });
-    for (let f = 0; f <= floors; f++) {
-      const fs = floorBounds(spec, Math.min(f, floors - 1));
-      const fy = f === 0 ? 0.1 : (info.floorY[f] ?? y);
+    for (let f = 0; f < floors; f++) {
+      const fs = floorBounds(spec, f);
+      const fy = f === 0 ? 0.1 : info.floorY[f];
       A.add(
         'floor_concrete',
         BOX(A),
@@ -879,6 +880,10 @@ function buildFacade(
     const cw = cut.w ?? 1.8;
     wallHoles = wallHoles.filter((o): boolean => Math.abs(o.x - cut.x) >= bw * 0.5);
     wallHoles.push({ x: cut.x, y: ch / 2, w: cw, h: ch, kind: 'door' });
+    // A sill over the uneven top of the wall below.
+    A.add('limestone', BOX(A), LL(pm, cut.x, 0, t / 2, 0, cw, 0.03, t + 0.04), {
+      masks: [0.5, 0.4, 0.2],
+    });
   }
 
   // ---- the wall itself ----
@@ -886,12 +891,11 @@ function buildFacade(
   const isTop = f === floors - 1;
   facadeWall(A, pm, {
     w: len,
-    h: h + (isTop ? 0.02 : 0),
+    h: isTop ? h - 0.04 : h, // the roof slab covers the top
     t,
     key: wallKey,
     openings: wallHoles,
     rng,
-    jag: isTop ? 0.03 : 0,
     warp: 0.02,
     paint: ({ x, y: wy, z, out }): void => {
       // extra grime toward the base of the ground floor and under the eaves
@@ -1023,33 +1027,42 @@ function interiorSlab(
   const key = roof ? 'roof_screed' : 'floor_concrete';
   const hole = spec.enterable ? (spec.stairHoles?.[level] ?? null) : null;
   const thick = roof ? 0.26 : 0.2;
-  const x0 = bounds.x - iw / 2;
-  const x1 = bounds.x + iw / 2;
-  const z0 = bounds.z - id / 2;
-  const z1 = bounds.z + id / 2;
-  // picture-frame decomposition around the void
-  const parts = hole
+  // [inset, top, thickness]: a roof runs on over the wall tops, which are thicker than the parapet
+  const layers = roof
     ? [
-        [x0, z0, x1, hole.z0],
-        [x0, hole.z1, x1, z1],
-        [x0, hole.z0, hole.x0, hole.z1],
-        [hole.x1, hole.z0, x1, hole.z1],
+        [0.02, y, 0.1],
+        [t, y - 0.1, thick - 0.1],
       ]
-    : [[x0, z0, x1, z1]];
-  for (const [ax, az, bx, bz] of parts) {
-    const w = bx - ax;
-    const d = bz - az;
-    if (w < 0.05 || d < 0.05) continue;
-    const [cx, cz] = [(ax + bx) / 2, (az + bz) / 2];
-    A.add(key, BOX(A), LL(IDENT, cx, y - thick / 2, cz, 0, w, thick, d), {
-      masks: roof ? [0.45, 0.25, 0.12] : [0.3, 0.55, 0.35],
-    });
-    if (roof) continue;
-    // the boards the joists carry, so a ceiling is not the floor above seen from below
-    A.add('wood', BOX(A), LL(IDENT, cx, y - thick - 0.006, cz, 0, w, 0.012, d), {
-      masks: [0.2, 0.5, 0.3],
-      visualOnly: true,
-    });
+    : [[t, y, thick]];
+  for (const [inset, top, height] of layers) {
+    const x0 = bounds.x - bounds.w / 2 + inset;
+    const x1 = bounds.x + bounds.w / 2 - inset;
+    const z0 = bounds.z - bounds.d / 2 + inset;
+    const z1 = bounds.z + bounds.d / 2 - inset;
+    // picture-frame decomposition around the void
+    const parts = hole
+      ? [
+          [x0, z0, x1, hole.z0],
+          [x0, hole.z1, x1, z1],
+          [x0, hole.z0, hole.x0, hole.z1],
+          [hole.x1, hole.z0, x1, hole.z1],
+        ]
+      : [[x0, z0, x1, z1]];
+    for (const [ax, az, bx, bz] of parts) {
+      const w = bx - ax;
+      const d = bz - az;
+      if (w < 0.05 || d < 0.05) continue;
+      const [cx, cz] = [(ax + bx) / 2, (az + bz) / 2];
+      A.add(key, BOX(A), LL(IDENT, cx, top - height / 2, cz, 0, w, height, d), {
+        masks: roof ? [0.45, 0.25, 0.12] : [0.3, 0.55, 0.35],
+      });
+      if (roof) continue;
+      // the boards the joists carry, so a ceiling is not the floor above seen from below
+      A.add('wood', BOX(A), LL(IDENT, cx, y - thick - 0.006, cz, 0, w, 0.012, d), {
+        masks: [0.2, 0.5, 0.3],
+        visualOnly: true,
+      });
+    }
   }
   // exposed ceiling beams / joists under the slab, seen from inside
   if (!roof && level <= interiorFloorCount(spec)) {
@@ -1322,7 +1335,6 @@ function buildInterior(
           openings: holes,
           rng,
           warp: 0.012,
-          bevel: 0.012,
           paint: ({ y, out }): void => {
             const base = Math.max(0, 1 - y / 1.1);
             out[1] = Math.min(1, out[1] + base * base * 0.5);

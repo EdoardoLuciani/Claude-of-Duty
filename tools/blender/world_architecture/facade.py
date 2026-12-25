@@ -319,7 +319,7 @@ def door_stone(m):
         m.box(STONE, (side * (half - .055), -.005, top + .2), (.11, .13, .16), .01, hide='Y')
     m.moulding(STONE, [(.04, top + .28), (-.06, top + .28), (-.08, top + .31), (-.15, top + .335), (-.17, top + .35),
                        (-.17, top + .385), (.04, top + .43)], -half - .06, half + .06, solid=True)
-    m.box(STONE, (0, .14, -h / 2 + .02), (w + .1, .36, .05), .012, solid=True, hide='z')
+    m.box(STONE, (0, .16, -h / 2 + .02), (w + .1, .4, .05), .012, solid=True, hide='z')
 
 
 @module((3.1, 2.58))

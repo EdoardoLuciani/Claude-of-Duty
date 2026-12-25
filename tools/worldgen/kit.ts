@@ -12,7 +12,7 @@ export interface GeometrySink {
   add(...args: Parameters<Assembler['add']>): void;
   addOnce(...args: Parameters<Assembler['addOnce']>): void;
 }
-export interface FacadeSpec extends WallPanelOptions {
+export interface FacadeSpec extends Pick<WallPanelOptions, 'rng'> {
   w: number;
   h: number;
   t: number;
@@ -231,11 +231,19 @@ export function addRun(
 export function facadeWall(A: GeometrySink, pm: THREE.Matrix4, spec: FacadeSpec): WallOpening[] {
   const { w, h, t, key, openings = [], rng } = spec;
   const geo = wallPanel(w, h, t, openings, {
-    bevel: spec.bevel ?? 0.022,
+    // A wider bevel simplifies into tilted collision slivers, which the light bake turns black.
+    bevel: 0.008,
     rng,
-    jag: spec.jag ?? 0,
     curveSegments: 7,
   });
+  // The bevel leaves a lip of wall across a doorway; sink it under the floor.
+  const rim = geo.getAttribute('position');
+  for (const o of openings) {
+    if (o.y - o.h / 2 > 0.001) continue;
+    for (let i = 0; i < rim.count; i++)
+      if (rim.getY(i) < 0.03 && Math.abs(rim.getX(i) - o.x) < o.w / 2 + 0.001)
+        rim.setY(i, rim.getY(i) - 0.02);
+  }
   // Nothing perfectly flat: bow the face by a few millimetres.
   const warpAmp = spec.warp ?? 0.018;
   if (warpAmp > 0) {
@@ -631,7 +639,8 @@ export function parapet(
     for (const [sx, sz, sw, sd] of segs) {
       if (sw < 0.08 || sd < 0.08) continue;
       pmI.identity();
-      A.add(key, box, LL(pmI, sx, y + (h + jitter) / 2, sz, 0, sw, h + jitter, sd), {
+      // Lap over the wall below, whose top sits under the roof slab.
+      A.add(key, box, LL(pmI, sx, y + (h + jitter) / 2 - 0.03, sz, 0, sw, h + jitter + 0.06, sd), {
         masks: [0.1, 0.25, 0.1],
       });
       const half = Math.max(sw, sd) / 2 + 0.045;

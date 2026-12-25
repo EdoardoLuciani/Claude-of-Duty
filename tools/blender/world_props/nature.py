@@ -13,8 +13,8 @@ UP = Vector((0, 0, 1))
 
 def palm_trunk():
     """Date palm trunk: ring scars below, cut frond boots under the crown."""
-    p, rng = Prop('palm_trunk', cage=.05, density=.6), Random(12)
-    h = 5.2
+    p, rng = Prop('palm_trunk', cage=.05, density=.5), Random(12)
+    h = 7
     radius = lambda z: .125 + .075 * max(0, 1 - z / .5) ** 2 + .015 * (1 - z / h)
     drift = lambda z: Vector((sin(z / h * 2.2) * .09, sin(z / h * 1.4 + .5) * .05 - .024, 0))
 
@@ -27,9 +27,9 @@ def palm_trunk():
         ring = (z / .095 + sin(a * 2 + z * 3) * .22) % 1
         k = radius(z) + .016 * max(0, 1 - ring * 1.7) + noise.noise(Vector((cos(a) * 3, sin(a) * 3, z * 9))) * .008
         return drift(z) + Vector((cos(a) * k, sin(a) * k, z))
-    p.surf(f, 9, 10, m.bark(), hi=20, close_u=True, caps=(True, True), detail=scars, crease=80)
+    p.surf(f, 9, 12, m.bark(), hi=26, close_u=True, caps=(True, True), detail=scars, crease=80)
     for i in range(26):
-        z = 4.32 + i * .034
+        z = h - .88 + i * .034
         a = i * 2.39996
         c = drift(z) + Vector((cos(a) * (radius(z) - .02), sin(a) * (radius(z) - .02), z))
         reach, wide = rng.uniform(.1, .15), rng.uniform(.05, .062)
