@@ -280,8 +280,9 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   one material. `ai` swaps the mesh's level of detail by the actor's height on screen, for
   the shadow passes too. Joints match `RIG` by name, and empties mark the rifle's sockets.
 - FX atlases and recorded audio are required. Gameplay sound is recorded; synthesis is only
-  for UI, healing, tinnitus and shop music. Requests without a recording stay silent.
-  Provenance: [docs/provenance/](docs/provenance/).
+  for UI, healing and tinnitus. Shop music is offline-synthesized and baked into
+  `public/audio/market-music.opus` (`tools/export-market-music.ts`). Requests without a
+  recording stay silent. Provenance: [docs/provenance/](docs/provenance/).
 - Each gain stage has one owner. New sounds join an existing mixer bus. Player firearm
   reports pick suppressed or unsuppressed banks from the effective definition.
 

@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
+import { statSync } from 'node:fs';
 
 import { AudioSystem } from '../../src/audio/index.ts';
 import { TentRadio, type TentRadioMixer } from '../../src/audio/music.ts';
-import { Rng } from '../../src/core/rng.ts';
-import { createAudioContext, FixtureAudioBuffer, FixtureAudioNode } from '../lib/audio-fixture.ts';
+import { createAudioContext, FixtureAudioBuffer } from '../lib/audio-fixture.ts';
+
+// Baked market soundtrack asset must exist and be non-empty.
+const bakedMusic = new URL('../../public/audio/market-music.opus', import.meta.url);
+assert(statSync(bakedMusic).size > 100_000, 'baked market soundtrack asset must be present');
 
 // No standard Web Audio API means optional audio stays disabled, even if an
 // obsolete prefixed constructor is present. Never build a second graph.
@@ -19,6 +23,7 @@ const obsoleteContext = class {
 };
 for (const name of ['webkitAudioContext', 'webkitOfflineAudioContext'])
   Object.defineProperty(globalThis, name, { configurable: true, value: obsoleteContext });
+const origFetch = globalThis.fetch;
 try {
   console.warn = (): void => {};
   const audio = new AudioSystem();
@@ -29,12 +34,17 @@ try {
   assert.equal(audio._starting, null);
   assert.equal(await audio.start(), false);
   audio.dispose();
+
+  globalThis.fetch = Object.assign(
+    async (): Promise<Response> => new Response(null, { status: 404 }),
+    { preconnect: origFetch.preconnect }
+  );
   const mixer: TentRadioMixer = {
     bus(): never {
       throw Error('unavailable radio must not access the mixer');
     },
   };
-  const radio = new TentRadio(createAudioContext(), mixer, new Rng(1));
+  const radio = new TentRadio(createAudioContext(), mixer);
   assert.equal(await radio.warm(), null);
   await radio.start();
   assert.equal(radio.playing, false);
@@ -42,6 +52,7 @@ try {
   assert.equal(prefixedStarts, 0, 'prefixed Web Audio constructors must not be used');
 } finally {
   console.warn = warn;
+  globalThis.fetch = origFetch;
   for (const name of ['webkitAudioContext', 'webkitOfflineAudioContext']) {
     // The prefixed constructors never belong to the standard DOM global type.
     deleteProperty(name);
@@ -74,29 +85,25 @@ try {
 } finally {
   deleteProperty('AudioContext');
 }
-// Shop close/disposal can precede the first offline render's completion.
+// Shop close/disposal can precede the baked market soundtrack decode's completion,
+// and an ordinary stop allows a later start with exact Opus wrap-around loop bounds.
 try {
+  globalThis.fetch = Object.assign(
+    async (input: Parameters<typeof fetch>[0]): Promise<Response> => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      assert.equal(url, 'audio/market-music.opus');
+      return new Response(new ArrayBuffer(16), { status: 200 });
+    },
+    { preconnect: origFetch.preconnect }
+  );
   for (const action of ['stop', 'dispose'] as const) {
-    const rendered = Promise.withResolvers<AudioBuffer>();
-    const offline = createAudioContext();
-    offline.createBuffer = (): AudioBuffer => new FixtureAudioBuffer();
-    offline.createWaveShaper = (): WaveShaperNode =>
-      Object.assign(new FixtureAudioNode(offline), { curve: null, oversample: 'none' as const });
-    Object.defineProperty(globalThis, 'OfflineAudioContext', {
-      configurable: true,
-      value: class {
-        constructor() {
-          return Object.assign(offline, {
-            startRendering: (): Promise<AudioBuffer> => rendered.promise,
-          });
-        }
-      },
-    });
+    const decoded = Promise.withResolvers<AudioBuffer>();
     const actx = createAudioContext();
-    const radio = new TentRadio(actx, { bus: (): AudioNode => actx.createGain() }, new Rng(1));
+    actx.decodeAudioData = (): Promise<AudioBuffer> => decoded.promise;
+    const radio = new TentRadio(actx, { bus: (): AudioNode => actx.createGain() });
     const starting = radio.start();
     radio[action]();
-    rendered.resolve(new FixtureAudioBuffer());
+    decoded.resolve(new FixtureAudioBuffer({ duration: 87.04 }));
     await starting;
     assert.equal(actx.sources.length, 0, action + ' cancels the pending loop');
     assert.equal(radio.playing, false);
@@ -104,11 +111,14 @@ try {
       await radio.start();
       assert.equal(actx.sources.length, 1, 'ordinary stop allows a later start');
       assert.equal(radio.playing, true);
+      assert.equal(actx.sources[0].loop, true);
+      assert.equal(actx.sources[0].loopStart, 2.56);
+      assert.equal(actx.sources[0].loopEnd, 84.48);
       radio.dispose();
     }
   }
 } finally {
-  deleteProperty('OfflineAudioContext');
+  globalThis.fetch = origFetch;
 }
 console.log('Audio API fallback, pending session startup and deferred shop-radio cleanup passed');
 

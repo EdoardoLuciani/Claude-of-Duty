@@ -5,7 +5,6 @@
 import { clamp } from '../core/math.ts';
 
 type NoiseKind = 'white' | 'pink';
-type Curve = Float32Array<ArrayBuffer>;
 interface AudioRandom {
   signed(): number;
   range(min: number, max: number): number;
@@ -136,29 +135,6 @@ export function ad(
   return t0 + attack + decay + 0.002;
 }
 
-/** Full ADSR for sustained material (voices, wind gusts). */
-export function adsr(
-  param: AudioParam,
-  t0: number,
-  peak: number,
-  a: number,
-  d: number,
-  s: number,
-  sustainLevel: number,
-  r: number
-): number {
-  if (!ok(t0, peak)) return t0;
-  const p = Math.max(peak, FLOOR * 4);
-  const sl = Math.max(p * sustainLevel, FLOOR * 4);
-  param.setValueAtTime(FLOOR, t0);
-  param.exponentialRampToValueAtTime(p, t0 + a);
-  param.exponentialRampToValueAtTime(sl, t0 + a + d);
-  param.setValueAtTime(sl, t0 + a + d + s);
-  param.exponentialRampToValueAtTime(FLOOR, t0 + a + d + s + r);
-  param.setValueAtTime(0, t0 + a + d + s + r + 0.002);
-  return t0 + a + d + s + r + 0.002;
-}
-
 /** Exponential parameter sweep, guarded against zero/negative targets. */
 export function sweep(
   param: AudioParam,
@@ -209,40 +185,6 @@ const chain = (prev: AudioNode, node: AudioNode): AudioNode => {
 /** Connect a list of nodes head-to-tail; returns the last one. */
 export function series(...nodes: [AudioNode, ...AudioNode[]]): AudioNode {
   return nodes.reduce(chain);
-}
-
-const CURVE_CACHE = new Map<string, Curve>();
-
-/**
- * tanh-style saturation. `drive` 0 is nearly clean, 20 is aggressive.
- * `asym` adds even harmonics — that is what gives a muzzle blast its "chuff"
- * rather than a symmetric fuzz-pedal buzz.
- */
-export function saturationCurve(drive = 4, asym = 0): Curve {
-  const key = `${drive.toFixed(2)}:${asym.toFixed(2)}`;
-  return CURVE_CACHE.getOrInsertComputed(key, (): Curve => {
-    const n = 2048;
-    const c = new Float32Array(n);
-    const k = 1 + drive;
-    const norm = Math.tanh(k);
-    for (let i = 0; i < n; i++) {
-      const x = (i / (n - 1)) * 2 - 1;
-      const xa = x + asym * x * x * (x < 0 ? -1 : 1) * 0.5;
-      c[i] = Math.tanh(k * xa) / norm;
-    }
-    return c;
-  });
-}
-
-export function shaper(
-  actx: BaseAudioContext,
-  curve: Curve,
-  oversample: OverSampleType = '2x'
-): WaveShaperNode {
-  const w = actx.createWaveShaper();
-  w.curve = curve;
-  w.oversample = oversample;
-  return w;
 }
 
 /**

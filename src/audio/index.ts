@@ -349,7 +349,7 @@ export class AudioSystem {
       if (enemyCallouts) this._callouts = new CalloutPlayer(actx, this.field, samples, calloutRng);
       const ambience = (this.ambience = new Ambience(this.rng.fork()));
       ambience.start();
-      const tentRadio = (this.tentRadio = new TentRadio(actx, mixer, this.rng.fork()));
+      const tentRadio = (this.tentRadio = new TentRadio(actx, mixer));
       void tentRadio.warm();
       mixer.setSpace(this._space, 0.001);
 

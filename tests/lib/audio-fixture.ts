@@ -77,7 +77,7 @@ export class FixtureAudioBuffer implements AudioBuffer {
   }
 }
 
-export class FixtureAudioNode extends EventTarget implements AudioNode {
+class FixtureAudioNode extends EventTarget implements AudioNode {
   channelCount = 2;
   channelCountMode: ChannelCountMode = 'max';
   channelInterpretation: ChannelInterpretation = 'speakers';
