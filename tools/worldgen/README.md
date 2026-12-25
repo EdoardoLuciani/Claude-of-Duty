@@ -7,11 +7,10 @@ This directory is the world source. Dev, build and tests regenerate stale
 - `level/layout.ts`: streets, buildings, rooms, gates, balconies and rubble piles.
 - `level/frontages.ts`: playable facade bays, windows, shutters and awnings. A playable
   floor needs one entry per bay on each facade.
-- `level/pavement.ts`: ground surfaces.
 - `level/room-fixtures.ts`: room pieces that need the building around them, such as shelves,
   conduits and lights; goods use offsets from their support. Fixtures fail the bake when their
   wall or clearance is gone.
-- `level/roof-fixtures.ts`: aerials and laundry.
+- `level/roof-aerials.ts`: roof aerials.
 - `level/config.ts`: transform and spawns. `level/intel.ts`: intel sites.
 - `level/training*.ts`: Training Grounds geometry, targets, station and markings.
 - `level/placements/`: every free-standing prop, one `PlacementRow` per line. Geometry that hangs

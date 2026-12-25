@@ -241,19 +241,12 @@ export function parseWorldManifest(value: unknown): WorldManifest {
             };
           }
         ),
-        alleys: optional(
-          query.alleys,
-          (value): { rect: [number, number, number, number]; surface: string }[] =>
-            array(value, (value): { rect: [number, number, number, number]; surface: string } => {
-              const alley = object(value),
-                rect = array(alley.rect, number);
-              if (rect.length !== 4) throw new Error('[models] expected alley rectangle');
-              return {
-                ...alley,
-                rect: [rect[0], rect[1], rect[2], rect[3]] as [number, number, number, number],
-                surface: string(alley.surface),
-              };
-            })
+        alleys: optional(query.alleys, (value): [number, number, number, number][] =>
+          array(value, (value): [number, number, number, number] => {
+            const rect = array(value, number);
+            if (rect.length !== 4) throw new Error('[models] expected alley rectangle');
+            return [rect[0], rect[1], rect[2], rect[3]];
+          })
         ),
       };
     }),

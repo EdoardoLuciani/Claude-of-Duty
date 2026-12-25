@@ -5,16 +5,7 @@ import { kitModule } from './blender-meshes.ts';
 import type { Assembler } from './builder.ts';
 import { STREET } from './level/layout.ts';
 import type { ClothOptions, MaskPainter, WallOpening, WallPanelOptions } from './util.ts';
-import {
-  chamferBox,
-  clothGeometry,
-  fbm3,
-  plainBox,
-  quad,
-  rockGeometry,
-  tubeY,
-  wallPanel,
-} from './util.ts';
+import { chamferBox, clothGeometry, fbm3, plainBox, quad, tubeY, wallPanel } from './util.ts';
 
 export interface GeometrySink {
   cache: Assembler['cache'];
@@ -1039,39 +1030,25 @@ export function drainpipe(
 }
 
 // ================================================================== rubble ==
-/** Rubble mound: a low pile of masonry chunks and dust. */
+/** Loose rubble scattered over a disc; visual only, so it never catches a foot. */
 export function rubbleMound(
-  A: GeometrySink,
+  A: Assembler,
   rng: Rng,
   x: number,
   y: number,
   z: number,
-  radius: number,
-  count: number,
-  opts: { key?: string } = {}
+  radius: number
 ): void {
-  const key = opts.key ?? 'concrete';
-  for (let i = 0; i < count; i++) {
-    const a = rng.float() * Math.PI * 2;
-    const rr = Math.sqrt(rng.float()) * radius;
-    const s = rng.range(0.09, 0.3) * (1 - rr / radius / 1.6);
-    const g = rockGeometry(rng, s, 0, 0.75);
-    A.addOnce(
-      key,
-      g,
-      LL(
-        IDENT,
-        x + Math.cos(a) * rr,
-        y + s * 0.3,
-        z + Math.sin(a) * rr,
-        rng.float() * 6.28,
-        1,
-        1,
-        1,
-        rng.range(-0.4, 0.4),
-        rng.range(-0.4, 0.4)
-      ),
-      { masks: [0.3, 0.75, 0.45], visualOnly: true }
+  const n = Math.ceil(radius * 1.2);
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.4 + rng.float();
+    const d = Math.max(0, radius - 1) * Math.sqrt((i + 0.5) / n);
+    A.put(
+      rng.pick(['rubble_a', 'rubble_b']),
+      x + Math.cos(a) * d,
+      y,
+      z + Math.sin(a) * d,
+      rng.range(0, Math.PI * 2)
     );
   }
 }
@@ -1090,12 +1067,6 @@ export function worldOf(
   _wp[1] = _p.y;
   _wp[2] = _p.z;
   return _wp;
-}
-
-/** Extract the Y rotation baked into a panel matrix. */
-export function ryOf(pm: THREE.Matrix4): number {
-  const e = pm.elements;
-  return Math.atan2(e[8], e[10]);
 }
 
 export { LL };

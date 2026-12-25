@@ -57,8 +57,6 @@ export interface ClothOptions {
   hem?: number;
   fray?: number;
   bow?: number;
-  /** Position of the upper seam in local space, by normalized cloth width. */
-  topEdge?: (u: number) => THREE.Vector3Like;
 }
 
 /**
@@ -840,66 +838,6 @@ export function runoffStreak(
   return g;
 }
 
-/**
- * A drift berm: a ridge of blown sand or swept rubble piled against a wall.
- *
- * Runs along local +X for `len`, `w` deep in Z with the TALL edge at z=0 (put
- * that edge against the wall) feathering to nothing at z=w. The crest wanders and
- * dips along its length and the toe is scalloped, so it never reads as an
- * extruded triangle. This is the single cheapest fix for the hard geometric line
- * where a wall meets the ground — the thing that otherwise looks like a
- * Z-fighting seam in every wide shot.
- */
-export function driftBerm(
-  rng: Rng,
-  len: number,
-  w: number,
-  h: number,
-  opts: { nz?: number } = {}
-): THREE.BufferGeometry {
-  const nx = Math.max(4, Math.round(len / 0.55));
-  const nz = opts.nz ?? 4;
-  const pos: number[] = [];
-  const nrm: number[] = [];
-  const uv: number[] = [];
-  const idx: number[] = [];
-  const seed = rng.float() * 30;
-  for (let i = 0; i <= nx; i++) {
-    const u = i / nx;
-    const x = (u - 0.5) * len;
-    // crest height wanders, and the ends taper into the ground
-    const taper = Math.min(1, Math.min(u, 1 - u) * 6);
-    const wob = 0.45 + fbm3(x * 0.7 + seed, 2.1, seed, 3) * 1.1;
-    const ch = h * wob * taper;
-    const cw = w * (0.6 + fbm3(x * 0.5 + seed + 7, 5.3, 1.9, 2) * 0.85);
-    for (let j = 0; j <= nz; j++) {
-      const v = j / nz;
-      // cosine section: steep at the wall, long feathered toe out into the road
-      const y = ch * Math.cos((v * Math.PI) / 2) ** 1.7;
-      const rip = fbm3(x * 2.3 + seed, v * 3.1, 8.4, 2) - 0.5;
-      pos.push(x, Math.max(0, y + rip * h * 0.22 * (1 - v)), v * cw);
-      nrm.push(0, 1, 0);
-      uv.push(x * 0.5, v * cw * 0.5);
-    }
-  }
-  const row = nz + 1;
-  for (let i = 0; i < nx; i++) {
-    for (let j = 0; j < nz; j++) {
-      const a = i * row + j;
-      idx.push(a, a + 1, a + row, a + 1, a + row + 1, a + row);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  g.computeBoundingBox();
-  g.computeBoundingSphere();
-  return g;
-}
-
 /** Noise-deformed rock / masonry chunk. */
 export function rockGeometry(
   rng: Rng,
@@ -968,7 +906,6 @@ export function clothGeometry(w: number, h: number, opts: ClothOptions = {}): TH
      * it bows out into the street instead of through the wall behind it.
      */
     bow = 1,
-    topEdge,
   } = opts;
   const u0 = uRange ? uRange[0] : 0;
   const u1 = uRange ? uRange[1] : 1;
@@ -990,9 +927,6 @@ export function clothGeometry(w: number, h: number, opts: ClothOptions = {}): TH
     return f < 0.5 ? f * 4 - 1 : 3 - f * 4;
   };
 
-  const seam = topEdge
-    ? Array.from({ length: nx }, (_, i): THREE.Vector3Like => topEdge(u0 + (i / segX) * (u1 - u0)))
-    : null;
   for (let j = 0; j < ny; j++) {
     for (let i = 0; i < nx; i++) {
       const k = j * nx + i;
@@ -1018,11 +952,9 @@ export function clothGeometry(w: number, h: number, opts: ClothOptions = {}): TH
         y -= fray * (0.3 + 0.7 * Math.abs(Math.sin(u * 8.7 + seed * 1.7)));
         x += fray * 0.35 * Math.sin(u * 15.3 + seed);
       }
-      const pin = seam?.[i];
-      const blend = v * v;
-      P[k * 3] = pin ? THREE.MathUtils.lerp(x, pin.x, blend) : x;
-      P[k * 3 + 1] = pin ? y + blend * (pin.y - (y + (1 - v) * h)) : y;
-      P[k * 3 + 2] = pin ? THREE.MathUtils.lerp(z, pin.z, blend) : z;
+      P[k * 3] = x;
+      P[k * 3 + 1] = y;
+      P[k * 3 + 2] = z;
       UV[k * 2] = u * w;
       UV[k * 2 + 1] = v * h;
       // the hem: a rolled bead at the bottom, a narrower one at the other edges

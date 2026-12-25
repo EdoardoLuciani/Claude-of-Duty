@@ -119,6 +119,11 @@ interface UnderLayer {
   metalness?: number;
   /** Edge softness; loose sand blends, broken render does not. */
   soft?: number;
+  /** Extra reach at the foot of a wall, where rising damp blows render off, and the height in
+   * metres at which it ends. */
+  foot?: [reach: number, height: number];
+  /** Bare render round each hole, where only the paint has gone: extra reach, then colour. */
+  coat?: [reach: number, tint: number];
 }
 /** One layer of the baked surface library. */
 interface LayerMaps {
@@ -502,21 +507,35 @@ export function createSurfaceNodeMaterial(
         .add(other.height.sub(base.height).mul(0.8));
       base = blend(base, other, smoothstep(-0.2, 0.2, lead).mul(uniform(p.detile)));
     }
+    const unpainted = base.color;
     base.color = base.color.mul(tint(p.tint)).toVar();
     if (p.under && underMaps && 'metres' in underMaps) {
       const { under } = p;
       const ratio = uniform(metres / (underMaps.metres * (under.scale ?? 1)));
       const by = uniform(new Vector3(...under.by));
       const soft = uniform(under.soft ?? 0.04);
-      const reach = mac1.b
-        .mul(0.5)
-        .add(mac1.a.mul(0.3))
-        .add(mac2.g.mul(0.2))
+      // World noise from 9 m down to 30 cm: loss gathers in places and leaves the rest whole.
+      let reach = mac2.g
+        .mul(0.4)
+        .add(mac1.r.mul(0.2))
+        .add(mac1.b.mul(0.25))
+        .add(mac1.a.mul(0.15))
         .add(base.height.sub(0.5).mul(by.x).negate())
         .add(masks.r.mul(by.y))
         .add(masks.g.mul(by.z))
         .sub(uniform(1 - under.amount));
+      if (under.foot) {
+        const foot = uniform(new Vector2(...under.foot));
+        const low = smoothstep(0, foot.y, worldP.y).oneMinus();
+        reach = reach.add(low.mul(foot.x).mul(smoothstep(0.34, 0.72, facing.y).oneMinus()));
+      }
       const cover = smoothstep(soft.negate(), soft, reach).toVar();
+      if (under.coat) {
+        const [margin, bare] = under.coat;
+        const worn = smoothstep(-0.012, 0.012, reach.add(uniform(margin)));
+        base.color = mix(base.color, unpainted.mul(tint(bare)), worn.mul(0.9)).toVar();
+        base.rough = base.rough.add(worn.mul(0.05)).toVar();
+      }
       const below = read(
         underMaps,
         coords.mul(ratio),

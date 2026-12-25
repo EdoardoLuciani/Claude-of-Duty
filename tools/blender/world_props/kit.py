@@ -747,7 +747,7 @@ def convex(points):
     for p in points:
         bm.verts.new(p)
     result = bmesh.ops.convex_hull(bm, input=bm.verts)
-    bmesh.ops.delete(bm, geom=[v for v in result['geom_interior'] + result['geom_unused']
+    bmesh.ops.delete(bm, geom=[v for v in {*result['geom_interior'], *result['geom_unused']}
                                if isinstance(v, bmesh.types.BMVert)], context='VERTS')
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.verts.index_update()

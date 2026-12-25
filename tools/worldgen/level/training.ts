@@ -645,12 +645,7 @@ export function trainingMetadata(A: Assembler): BuildMetadata {
       MARKERS: { RANGE_STATION: TRAINING_STATION, RANGE_TARGETS: TRAINING_TARGETS, COURSE },
     },
     query: {
-      alleys: GROUND.map(
-        ({ key, rect }): { rect: (typeof GROUND)[number]['rect']; surface: string } => ({
-          rect,
-          surface: A.surfaceOf(key),
-        })
-      ),
+      alleys: GROUND.map(({ rect }): (typeof GROUND)[number]['rect'] => rect),
     },
   };
 }

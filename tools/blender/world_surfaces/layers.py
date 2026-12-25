@@ -27,32 +27,22 @@ def surface(height, albedo, rough, ao=None, metal=None, metres=2., strength=1.):
 # ------------------------------------------------------------------------------ masonry
 @layer(2.6)
 def plaster(m):
-    """Lime render: trowel passes, sandy grain, crazing, and flakes gone down to the base coat."""
-    a, b = noise(1, 1, 7, .8), noise(2, 1, 7, .8)
-    sweep = warp(noise(3, 3, 120, 1.1, (1, 5)), a * .02, b * .03)
-    swirl = warp(noise(4, 3, 90, 1.1, (4, 1)), b * .03, a * .02)
-    blend = step(-.5, .5, noise(5, 1, 5, 1))
-    trowel = mix(sweep, swirl, blend)
-    h = noise(6, 1, 6, 1.2) * .0022 + trowel * .0007 + noise(7, 60, 700, .1) * .00022
-    border, ident, *_ = voronoi(9, 8, 1, noise(9, 3, 80, .8) * .012, noise(10, 3, 80, .8) * .012)
-    gone = step(.80, .84, unit(noise(11, 2, 40, .9) + per(ident, 12, -.7, .7)))
-    lip = blur(gone, 2.5)
-    base = noise(13, 30, 500, .35)
-    h = mix(h, h - .0042 + base * .00055, lip)
-    crack = cracks(14, 6, .016, .3) * step(-.4, 1.2, noise(24, 1, 6, 1))
-    craze = cracks(17, 26, .006, .25)
-    pits = step(.965, .985, unit(noise(20, 90, 420, 0)))
-    h = h - crack * .0022 - craze * .0006 - pits * .0016
-    wash = noise(21, 1, 10, 1)
-    speck = noise(22, 120, 800, 0)
-    c = tint(unit(wash + trowel * .35), (0, '#cbc4b8'), (.45, '#dfdad0'), (1, '#efece5'))
-    c = c * (1 + speck * .028 + trowel * .035)[..., None]
-    raw = tint(unit(base + noise(23, 2, 60, .8)), (0, '#8d7f6b'), (.5, '#a89a84'), (1, '#c4b8a2'))
-    c = mix(c, raw, gone)
-    c = mix(c, tint(wash, (0, '#6e6557'), (1, '#6e6557')), np.clip(crack * .8 + craze * .35 + pits * .5, 0, 1))
-    rim = np.clip(cavity(lip, m, .008) * 2.2, 0, 1) * (1 - gone)
-    c = mix(c, 1.0, rim * .25)
-    return surface(h, c, .86 + trowel * .025 + gone * .08 - unit(wash) * .05, metres=m, strength=1.2)
+    """Lime render: trowel passes, sandy grain and fine crazing. Nothing here is big or odd enough
+    to be recognised a tile later; the shader breaks the render away by world position."""
+    a, b = noise(1, 4, 14, .6), noise(2, 4, 14, .6)
+    sweep = warp(noise(3, 8, 120, .8, (1, 4)), a * .012, b * .016)
+    swirl = warp(noise(4, 8, 90, .8, (4, 1)), b * .016, a * .012)
+    trowel = mix(sweep, swirl, step(-.5, .5, noise(5, 5, 14, .5)))
+    grain = noise(7, 60, 700, .1)
+    h = noise(6, 7, 24, .6) * .00025 + trowel * .0006 + grain * .00026
+    craze = cracks(17, 30, .006, .3)
+    pits = step(.95, .98, unit(noise(20, 90, 420, 0)))
+    h = h - craze * .0007 - pits * .0015
+    wash = noise(21, 8, 60, .5)
+    c = tint(unit(wash + trowel * .6), (0, '#d3ccc0'), (.5, '#dfdad0'), (1, '#e9e5dd'))
+    c = c * (1 + noise(22, 120, 800, 0) * .03 + trowel * .03 + grain * .02)[..., None]
+    c = mix(c, tint(wash, (0, '#6e6557'), (1, '#6e6557')), np.clip(craze * .3 + pits * .45, 0, 1))
+    return surface(h, c, .88 + trowel * .03, metres=m, strength=1.2)
 
 
 @layer(1.6)
@@ -95,21 +85,21 @@ def ashlar(m):
     angle = per(ident, 54, -.6, .6)
     u, v = grid()
     chisel = np.sin((u * np.cos(angle) + v * np.sin(angle)) * 2 * np.pi * 150 + noise(55, 4, 40, .8) * 1.5)
-    tooled = step(.45, .7, per(ident, 56)) * step(-.4, .6, noise(57, 2, 12, .8))
-    pits = step(.93, .975, unit(noise(58, 40, 260, .1))) * step(-.2, 1, noise(59, 1, 8, 1))
+    tooled = per(ident, 56, .3, 1) * step(-.8, .8, noise(57, 5, 16, .8))
+    pits = step(.93, .975, unit(noise(58, 40, 260, .1))) * step(-.6, 1, noise(59, 5, 14, .8))
     h = face * .010 + dome * .0045 + per(ident, 60, -.003, .003) * face
     h = h + (per(ident, 61, -1, 1) * lx + per(ident, 62, -1, 1) * ly) * .0016 * face
     h = h + grain * .00042 + noise(63, 3, 30, .8) * .0008 + chisel * tooled * .0005 * face
     h = h - bite * face * .0065 - pits * .0032 * face
-    crack = cracks(64, 4, .02, .2) * face
+    crack = cracks(64, 7, .02, .15) * face
     h = h - crack * .003
     hue = per(ident, 66)
-    c = tint(hue, (0, '#b59f7c'), (.3, '#cdbb99'), (.6, '#d8caae'), (.85, '#c4a983'), (1, '#e0d6bf'))
+    c = tint(hue, (0, '#c3b08c'), (.4, '#cbb996'), (.75, '#d2c2a2'), (1, '#c8b38e'))
     bed = noise(67, 2, 60, .9, (6, 1))
     c = c * (1 + bed * .05 + grain * .045)[..., None]
     c = mix(c, tint(hue, (0, '#dccfb4'), (1, '#e6dcc6')), bite * .55)
-    lichen = step(.88, .97, unit(noise(68, 8, 200, .5) + noise(69, 1, 5, 1) * .8))
-    c = mix(c, tint(hue, (0, '#6f695c'), (1, '#7d7767')), np.clip(lichen * .5 + crack * .7 + pits * .4, 0, 1))
+    lichen = step(.88, .97, unit(noise(68, 20, 260, .4)))
+    c = mix(c, tint(hue, (0, '#6f695c'), (1, '#7d7767')), np.clip(lichen * .25 + crack * .5 + pits * .4, 0, 1))
     joint = tint(unit(grain), (0, '#756a58'), (1, '#a39780'))
     c = mix(joint, c, face)
     return surface(h, c, .84 + grain * .02 + (1 - face) * .1 - tooled * .03, metres=m, strength=.8)
@@ -117,7 +107,7 @@ def ashlar(m):
 
 @layer(2.5)
 def concrete(m):
-    """Site-cast concrete: board lifts, bug holes, pour lines, stains and aggregate at the breaks."""
+    """Site-cast concrete: board lifts, bug holes, pour lines and hairline cracks."""
     _, v = grid()
     boards = 10
     k = np.floor(v * boards).astype(np.int32)
@@ -126,22 +116,15 @@ def concrete(m):
     seam = step(.006, .001, edge + noise(71, 4, 60, .8) * .0012) * step(-.7, .5, noise(72, 1, 6, 1))
     grainy = noise(73, 4, 300, .5, (14, 1))
     fine = noise(74, 60, 900, .1)
-    h = lift * .0009 + seam * .0013 + grainy * .00022 + fine * .00018 + noise(75, 1, 8, 1.2) * .0018
-    holes = step(.968, .985, unit(noise(76, 50, 230, 0) + noise(77, 2, 10, 1) * .5))
-    spall = step(.93, .945, unit(noise(78, 2, 50, .9)))
-    lip = blur(spall, 2)
-    stones, ids = scatter(np.zeros_like(h), 79, 9000, (.005, .016), m, (0, .3))
-    h = mix(h - holes * .003, h - .009 + stones * .8 + noise(80, 40, 500, .3) * .0006, lip)
-    crack = cracks(81, 3, .03, .35)
-    h = h - crack * .0035
-    wash = noise(82, 1, 14, 1)
-    c = tint(unit(wash + lift * .5), (0, '#8f8b83'), (.5, '#aaa69c'), (1, '#c1bdb2'))
+    h = lift * .0009 + seam * .0013 + grainy * .00022 + fine * .00018 + noise(75, 6, 20, .8) * .0008
+    holes = step(.968, .985, unit(noise(76, 50, 230, 0) + noise(77, 5, 14, 1) * .3))
+    crack = cracks(81, 7, .02, .2)
+    h = h - holes * .003 - crack * .002
+    wash = noise(82, 6, 40, .7)
+    c = tint(unit(wash + lift * .4), (0, '#9d9990'), (.5, '#aaa69c'), (1, '#b7b3a8'))
     c = c * (1 + fine * .035 + grainy * .03)[..., None]
-    gravel = np.where(ids >= 0, per(np.maximum(ids, 0), 83), .5)
-    c = mix(c, tint(gravel, (0, '#6d675d'), (.5, '#98907f'), (1, '#bdb29c')), spall)
-    streak = step(.72, .98, unit(warp(noise(84, 2, 90, .7, (1, 12)), wash * .01, 0)))
-    c = c * (1 - streak * .2 * (1 - spall) - holes * .35 - crack * .5 - seam * .06)[..., None]
-    return surface(h, c, .82 + fine * .02 + spall * .12 - streak * .04, metres=m)
+    c = c * (1 - holes * .35 - crack * .4 - seam * .06)[..., None]
+    return surface(h, c, .82 + fine * .02, metres=m)
 
 
 # ------------------------------------------------------------------------------ ground
@@ -520,50 +503,6 @@ def canvas(m):
     c = tint(unit(noise(305, 1, 40, .8) + slub * .4), (0, '#b9b5ac'), (1, '#e0ddd6'))
     c = c * (.80 + thread * .22 + slub * .035)[..., None]
     return surface(h, c, .92 - thread * .04, metres=m, strength=.35)
-
-
-@layer(1., 2, 4)
-def rug(m):
-    """A knotted carpet, one per tile: border, spandrels and a stepped medallion."""
-    u, v = grid()
-    x, y = np.abs(u - .5) * 2, np.abs(v - .5) * 2
-    knots = 170
-    qx, qy = np.floor(x * knots) / knots, np.floor(y * knots) / knots
-    d = 1 - np.maximum(qx, qy)
-    red, ink, cream, gold, blue = '#7d2a22', '#1f2733', '#d2c3a2', '#b27a3c', '#3c5a68'
-    flat = lambda value: tint(0., (0, value), (1, value))
-    c = np.empty((*u.shape, 3), np.float32)
-    c[:] = flat(red)
-    along = np.where(qx > qy, qy, qx)
-    tooth = np.abs((along * 11) % 1 - .5) * 2
-    petal = np.abs((along * 7) % 1 - .5) * 2
-    c = np.where((d < .30)[..., None], flat(ink), c)
-    c = np.where(((d > .07) & (d < .25) & (np.abs(d - .16) < .085 * (1 - petal * .85)))[..., None], flat(gold), c)
-    c = np.where(((d > .07) & (d < .25) & (np.abs(d - .16) < .045 * (1 - petal)))[..., None], flat(red), c)
-    c = np.where(((np.abs(d - .275) < .018) | (np.abs(d - .05) < .016))[..., None], flat(cream), c)
-    c = np.where(((np.abs(d - .275) < .018) & (tooth > .5))[..., None], flat(red), c)
-    c = np.where((d < .02)[..., None], flat(red), c)
-    inside = d > .30
-    stepx = np.floor(qx * 24) / 24
-    stepy = np.floor(qy * 24) / 24
-    diamond = stepx * 1.05 + stepy
-    for limit, colour in ((.62, ink), (.57, blue), (.46, cream), (.42, red), (.28, ink), (.24, gold), (.12, ink), (.07, cream)):
-        c = np.where((inside & (diamond < limit))[..., None], flat(colour), c)
-    spandrel = (.70 - stepx) + (.70 - stepy)
-    for limit, colour in ((.34, ink), (.29, gold), (.20, blue), (.09, cream)):
-        c = np.where((inside & (spandrel < limit))[..., None], flat(colour), c)
-    sprig = np.hypot((qx * 9) % 1 - .5, (qy * 9) % 1 - .5)
-    c = np.where((inside & (sprig < .17) & (diamond > .66) & (spandrel > .38))[..., None], flat(gold), c)
-    row = np.floor(v * 340).astype(np.int32)
-    abrash = tile.rng(310).normal(0, 1, 340).astype(np.float32)
-    abrash = np.convolve(np.concatenate([abrash] * 3), np.ones(9) / 5, 'same')[340:680].astype(np.float32)
-    pile = noise(311, 100, 900, 0)
-    c = c * (1 + abrash[row % 340] * .06 + pile * .09)[..., None]
-    fade = unit(noise(312, 1, 30, .9))
-    c = mix(c, flat('#a58d70'), step(.45, 1, fade) * .42)
-    knot = np.abs(np.sin(u * 340 * np.pi)) * np.abs(np.sin(v * 340 * np.pi))
-    h = knot * .0006 + pile * .00022 + noise(313, 1, 10, 1) * .001 - step(.7, 1, fade) * .0008
-    return surface(h, c, .95 - fade * .05, metres=m, strength=.3)
 
 
 @layer(.6, 2, 4)

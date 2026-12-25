@@ -174,6 +174,13 @@ export function chartNodes(
       dy = transform[axis * 4 + 1] * sg,
       dz = transform[axis * 4 + 2] * sg;
     const local = [0, 0, 0];
+    // A wall runs on into the ground, and a lattice row can fall on the buried part. Trace that
+    // sample from just above the surface, or a black band climbs the foot of the wall.
+    const surfaced = <T extends { x: number; y: number; z: number }>(p: T): T => {
+      if (axis !== 1 && intersect(p.x, p.y, p.z, 0, 1, 0, sampleHit, 0.35) && sampleHit.back)
+        p.y += sampleHit.distance + 0.02;
+      return p;
+    };
     const sampled = new Map<number, Chart[]>();
     const byKey = new Map<number, Chart>();
     function sample(layer: number, u: number, v: number, incomplete?: (q: Chart) => boolean): void {
@@ -196,7 +203,7 @@ export function chartNodes(
       if (dx * hnx + dy * hny + dz * hnz < 0.55) return;
       const key = chartKey(face, layer, 2 * u, 2 * v);
       const t = sampleHit.distance;
-      const node = {
+      const node = surfaced({
         key,
         depth: sg * (DEPTH_RANGE - t),
         surface: w.surface[tr],
@@ -206,7 +213,13 @@ export function chartNodes(
         x: ox - t * dx + 0.003 * hnx,
         y: oy - t * dy + 0.003 * hny,
         z: oz - t * dz + 0.003 * hnz,
-      };
+      });
+      // Masonry overlaps; a face inside a neighbouring block sees only that block's back.
+      if (
+        intersect(node.x, node.y, node.z, hnx, hny, hnz, sampleHit, DEPTH_RANGE) &&
+        sampleHit.back
+      )
+        return;
       if (incomplete && !incomplete(node)) return;
       sampled.getOrInsertComputed(tr, (): Chart[] => []).push(node);
       nodes.push(node);
@@ -398,13 +411,14 @@ export function chartNodes(
             .setComponent(b, y)
             .applyMatrix4(placement)
             .addScaledVector(normal, 0.003);
-          real.copy(point);
+          real.copy(surfaced(point));
           virtual
             .setComponent(axis, dep)
             .setComponent(a, u)
             .setComponent(b, v)
             .applyMatrix4(placement)
             .addScaledVector(normal, 0.003);
+          surfaced(virtual);
           const clear = (from: Vector3, to: Vector3): boolean => {
             direction.subVectors(to, from);
             const length = direction.length();

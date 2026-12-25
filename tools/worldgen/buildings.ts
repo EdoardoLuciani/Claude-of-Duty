@@ -349,6 +349,13 @@ function openPlinth(
         masks: [0.2, 0.45, 0.25],
       });
     }
+    // Threshold stones: the floor stops at the wall's inner face, the pavement at its outer one.
+    for (const o of info.facadeOpenings) {
+      if (o.reserved || o.side !== side || o.f !== 0 || o.y0 > 0.16) continue;
+      A.add('limestone', BOX(A), LL(pm, o.localX, 0.06, t / 2 - 0.02, 0, o.w, 0.2, t + 0.04), {
+        masks: [0.3, 0.35, 0.2],
+      });
+    }
   }
 }
 
@@ -1416,5 +1423,5 @@ function buildInterior(
 
 /** Loose fragments around the fixed collapse site. */
 export function dressCollapse(A: Assembler, info: BuildingInfo, x: number, z: number): void {
-  rubbleMound(A, keyedRng('collapse', info.spec.id), x, info.floorY.at(-1)!, z, 2.1, 26);
+  rubbleMound(A, keyedRng('collapse', info.spec.id), x, info.floorY.at(-1)!, z, 2.1);
 }

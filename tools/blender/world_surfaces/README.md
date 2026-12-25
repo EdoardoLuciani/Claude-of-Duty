@@ -5,7 +5,7 @@ Every tiling surface of both maps: masonry, paving, ground, timber, metal, cloth
 
 ```sh
 blender -b --python-exit-code 1 --python tools/blender/world_surfaces/build.py                # all
-blender -b --python-exit-code 1 --python tools/blender/world_surfaces/build.py -- plaster rug # PNGs
+blender -b --python-exit-code 1 --python tools/blender/world_surfaces/build.py -- plaster brick # PNGs
 bun tools/build-assets.ts  # rebuild what is stale and cook it
 ```
 

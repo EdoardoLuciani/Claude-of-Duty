@@ -180,7 +180,7 @@ fog/haze → first-person pass → low-health effects → exposure → glare →
   uniforms so palettes share pipelines; only feature switches may change shader code.
 - A surface is two maps from [`world_surfaces/`](tools/blender/world_surfaces/README.md):
   albedo with height, and normal, roughness and occlusion or metalness. A finish may name an
-  `under` surface that shows where height, wear and grime break the top coat. Detail and macro
+  `under` surface that shows where world-position noise, height, wear and grime break the top coat. Detail and macro
   noise share one array texture; Ultra has no spare texture slots for another map.
 - Three hashes light IDs and shadow state into shaders. Keep practicals and FX pools
   visible with stable identities and dim with `intensity = 0`. Active point lights must fit

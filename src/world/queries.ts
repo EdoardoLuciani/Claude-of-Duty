@@ -98,8 +98,7 @@ export class WorldQueries {
     const street = this.street;
     if (street && Math.abs(x) < street.kerb - 0.1 && z > street.zMin && z < street.zMax)
       return true;
-    for (const alley of this.alleys) {
-      const [x0, z0, x1, z1] = alley.rect;
+    for (const [x0, z0, x1, z1] of this.alleys) {
       if (x > x0 + margin && x < x1 - margin && z > z0 + margin && z < z1 - margin) return true;
     }
     return false;

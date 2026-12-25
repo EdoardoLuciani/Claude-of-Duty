@@ -138,9 +138,11 @@ def city_gate(m):
     m.tube('metal_dark', moon, [.004 + .026 * math.sin(math.pi * k / 12) for k in range(13)], 5)
     # the span: a wall with a real arch through it
     half = SPAN / 2
-    inner = arch(half, HEIGHT, 20)
+    # Facets coarse enough to survive collision simplification: the baked light is sampled on the
+    # collision mesh, and drawn faces that stray from it go black. The voussoirs hide the silhouette.
+    inner = arch(half, HEIGHT, 10)
     # split at the crown so each half is a simple polygon
-    right = [(0, HEIGHT), (0, BODY), (half + .25, BODY), (half + .25, inner[0][1])] + inner[:11]
+    right = [(0, HEIGHT), (0, BODY), (half + .25, BODY), (half + .25, inner[0][1])] + inner[:6]
     right = right[:-1]
     m.prism('ashlar', right[::-1], FRONT, BACK, 0, hide='', solid=True)
     m.prism('ashlar', [(-x, z) for x, z in right], FRONT, BACK, 0, hide='', solid=True)

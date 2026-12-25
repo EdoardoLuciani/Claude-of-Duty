@@ -68,10 +68,6 @@ export const LIBRARY = {
     },
     three: { physical: true, sheen: 0.36, sheenRoughness: 0.9, sheenColor: 0x8a8272 },
   },
-  rug: {
-    mat: { uvMode: 'mesh', macro: [0.12, 0.2, 0.08, 0.2], weather: [0.2, 0, 0, 0.1] },
-    three: { physical: true, sheen: 0.5, sheenRoughness: 0.85, sheenColor: 0x9a7d66 },
-  },
   scrub: {
     mat: { uvMode: 'mesh', alphaMask: true, transmittance: 0.12, weather: [0.15, 0, 0, 0] },
     three: { side: THREE.DoubleSide, alphaTest: 0.45, physical: true },

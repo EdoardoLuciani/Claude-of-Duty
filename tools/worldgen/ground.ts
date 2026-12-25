@@ -3,50 +3,67 @@ import * as THREE from 'three';
 import type { Assembler } from './builder.ts';
 import { BOX, BOX_SOFT, IDENT, LL } from './kit.ts';
 import { ALLEYS, STREET } from './level/layout.ts';
-import { PAVEMENT } from './level/pavement.ts';
-import { ALLEY_MOUTHS } from './queries.ts';
+import { ALLEY_MOUTHS, TERRAIN_HALF, TERRAIN_SEGMENTS, terrainVertexY } from './queries.ts';
 import { fbm3, paintMasks } from './util.ts';
 
+/** The pavements run on past the street, up to the houses that close it. */
+const PAVEMENT_END = 48.4;
+
+/** Depth of every slab below zero. The light bake samples walls at whole metres, so a hollow under
+ * the ground at y = 0 would leave a black band along each wall foot. */
+const BED = 0.3;
+
+/** Split a run into equal pieces of about `size`. */
+function each(
+  from: number,
+  to: number,
+  size: number,
+  fn: (centre: number, length: number) => void
+): void {
+  const n = Math.max(1, Math.round((to - from) / size));
+  const length = (to - from) / n;
+  for (let i = 0; i < n; i++) fn(from + (i + 0.5) * length, length);
+}
+
 /**
- * WORLD — ground plane, road, kerbs and the stuff wind piles against them.
+ * WORLD — ground plane, road and kerbs.
  *
- * The road is a cambered, subdivided strip so it catches grazing sunlight; the
- * pavements are individual slabs with gaps, broken corners and sand drifts, and
- * the alleys are dirt. Collision is a handful of flat boxes rather than the
+ * Three surfaces, each with one job: a cambered cobbled road, subdivided so it catches grazing
+ * sunlight, a flagged pavement at one height, and packed earth everywhere else. Collision is a handful of flat boxes rather than the
  * visual triangles, which keeps the BVH tiny and the character controller smooth.
  */
 export function buildGround(A: Assembler): void {
-  const { halfWidth: HW, kerb: KB, zMin, zMax } = STREET;
+  const { halfWidth: HW, kerb: KB, walkH: WH, zMin, zMax } = STREET;
 
   // ------------------------------------------------------------- terrain --
   // Sandy ground under everything, gently undulating so the horizon isn't a
   // ruler-straight line where it meets the buildings.
-  const S = 168;
-  const N = 42;
-  const terrain = new THREE.PlaneGeometry(S, S, N, N);
+  const terrain = new THREE.PlaneGeometry(
+    TERRAIN_HALF * 2,
+    TERRAIN_HALF * 2,
+    TERRAIN_SEGMENTS,
+    TERRAIN_SEGMENTS
+  );
   terrain.rotateX(-Math.PI / 2);
   const pa = terrain.getAttribute('position');
-  for (let i = 0; i < pa.count; i++) {
-    const x = pa.getX(i);
-    const z = pa.getZ(i);
-    const inStreet = Math.abs(x) < KB + 1 && z > zMin && z < zMax;
-    const h = inStreet ? 0 : (fbm3(x * 0.045, 7.3, z * 0.045, 3) - 0.5) * 1.1 + 0.02;
-    pa.setY(i, h - 0.03);
-  }
+  for (let i = 0; i < pa.count; i++) pa.setY(i, terrainVertexY(pa.getX(i), pa.getZ(i)));
   terrain.computeVertexNormals();
   paintMasks(terrain, ({ x, z, out }): void => {
     out[1] = 0.25 + fbm3(x * 0.3, 1.1, z * 0.3, 2) * 0.4;
     out[0] = 0.2;
   });
-  A.add('sand', terrain);
+  A.add('dirt', terrain);
   terrain.dispose();
 
   // ---------------------------------------------------------------- road --
   const roadLen = zMax - zMin;
-  const road = new THREE.PlaneGeometry(HW * 2, roadLen, 12, Math.round(roadLen / 2));
-  road.rotateX(-Math.PI / 2);
+  const road = new THREE.BoxGeometry(HW * 2, BED, roadLen, 12, 1, Math.round(roadLen / 2));
   const rp = road.getAttribute('position');
   for (let i = 0; i < rp.count; i++) {
+    if (rp.getY(i) < 0) {
+      rp.setY(i, -BED);
+      continue;
+    }
     const x = rp.getX(i);
     const z = rp.getZ(i);
     const camber = (1 - (x / HW) ** 2) * 0.055;
@@ -73,32 +90,42 @@ export function buildGround(A: Assembler): void {
     for (const mouth of mouths) {
       const from = Math.max(zMin, mouth.z0);
       const to = Math.min(zMax, mouth.z1);
-      A.add('dirt', BOX(A), LL(IDENT, cx, 0.035, (from + to) / 2, 0, wSlab, 0.07, to - from), {
-        masks: [0.2, 0.7, 0.4],
-      });
-    }
-
-    for (const [from, to, h] of PAVEMENT[side]) {
-      if (mouths.some((mouth): boolean => from < mouth.z1 - 0.001 && to > mouth.z0 + 0.001))
-        throw new Error(`[world] pavement ${from}..${to} on side ${side} covers an alley mouth`);
-      const cz = (from + to) / 2;
-      A.add('paving', BOX_SOFT(A), LL(IDENT, cx, h / 2, cz, 0, wSlab - 0.05, h, to - from), {
-        masks: [0.6, 0.45, 0.2],
-      });
       A.add(
-        'limestone',
-        BOX_SOFT(A),
-        LL(IDENT, side * (HW + 0.11), (h + 0.022) / 2, cz, 0, 0.22, h + 0.022, to - from),
+        'dirt',
+        BOX(A),
+        LL(IDENT, cx, (0.07 - BED) / 2, (from + to) / 2, 0, wSlab, 0.07 + BED, to - from),
         {
-          masks: [0.95, 0.35, 0.1],
+          masks: [0.2, 0.7, 0.4],
         }
       );
+    }
+
+    // One flat deck from mouth to mouth: flags are cut in the surface, kerbstones in the mesh.
+    let from = zMin;
+    for (const { z0, z1 } of [...mouths, { z0: PAVEMENT_END, z1: 0 }].sort(
+      (a, b): number => a.z0 - b.z0
+    )) {
+      each(from, z0, 6, (z, length): void => {
+        A.add('paving', BOX(A), LL(IDENT, cx, (WH - BED) / 2, z, 0, wSlab, WH + BED, length), {
+          masks: [0.3, 0.45, 0.2],
+        });
+      });
+      each(from, z0, 1.2, (z, length): void => {
+        A.add(
+          'limestone',
+          BOX_SOFT(A),
+          LL(IDENT, side * (HW + 0.11), WH / 2 + 0.01, z, 0, 0.22, WH + 0.02, length),
+          {
+            masks: [0.6, 0.35, 0.1],
+          }
+        );
+      });
+      from = z1;
     }
   }
 
   // ------------------------------------------------------------- alleys --
-  for (const a of ALLEYS) {
-    const [x0, z0, x1, z1] = a.rect;
+  for (const [x0, z0, x1, z1] of ALLEYS) {
     // rects are not guaranteed min→max (east gravel yard is z0 > z1); a negative
     // scale inverts the mesh so the top is backface-culled and seam stones float.
     const xa = Math.min(x0, x1),
@@ -106,9 +133,9 @@ export function buildGround(A: Assembler): void {
     const za = Math.min(z0, z1),
       zb = Math.max(z0, z1);
     A.add(
-      a.surface,
+      'dirt',
       BOX(A),
-      LL(IDENT, (xa + xb) / 2, 0.03, (za + zb) / 2, 0, xb - xa, 0.06, zb - za),
+      LL(IDENT, (xa + xb) / 2, (0.06 - BED) / 2, (za + zb) / 2, 0, xb - xa, 0.06 + BED, zb - za),
       {
         masks: [0.2, 0.6, 0.35],
       }

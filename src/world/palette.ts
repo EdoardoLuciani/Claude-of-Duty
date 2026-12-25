@@ -22,9 +22,8 @@ const PROP_FINISH = {
   weather: [0.22, 0, 0.3, 0],
 } satisfies MaterialOptions;
 
-/** Limewashed render over fired brick. Render falls off from its low spots, and wherever the
- * masks say the wall has been knocked or soaked. */
-const render = (tint: number, scale = 1, amount = 0.25, name: MaterialName = 'brick'): Finish => ({
+/** Limewashed render over fired brick, blown off in patches and along the damp foot of a wall. */
+const render = (tint: number, scale = 1, amount = 0.36, name: MaterialName = 'brick'): Finish => ({
   name: 'plaster',
   surface: 'plaster',
   ballisticSurface: 'concrete',
@@ -33,7 +32,14 @@ const render = (tint: number, scale = 1, amount = 0.25, name: MaterialName = 'br
     tint,
     scale,
     weather: [0.4, 0.5, 1.2, 0.12],
-    under: { name, amount, by: [0.16, 0.26, 0.16], tint: 0xe2d8ca },
+    under: {
+      name,
+      amount,
+      by: [0.1, 0.12, 0.08],
+      tint: 0xe2d8ca,
+      foot: [0.13, 1.6],
+      coat: [0.075, 0xb9a88c],
+    },
   },
 });
 /** Plaster and boards that nobody has knocked about. */
@@ -97,10 +103,10 @@ export const PALETTE = {
 
   // architecture
   plaster_cream: render(0xf3e2c4),
-  plaster_sand: render(0xdcc4a0, 0.92, 0.28),
-  plaster_blue: render(0xa9bcc2, 1.05, 0.25),
-  plaster_pink: render(0xdfae93, 0.96, 0.26),
-  plaster_white: render(0xfbf6ea, 1, 0.2, 'ashlar'),
+  plaster_sand: render(0xdcc4a0, 0.92, 0.32),
+  plaster_blue: render(0xa9bcc2, 1.05),
+  plaster_pink: render(0xdfae93, 0.96),
+  plaster_white: render(0xfbf6ea, 1, 0.3, 'ashlar'),
   brick_fine: {
     name: 'brick',
     surface: 'concrete',
@@ -231,12 +237,6 @@ export const PALETTE = {
     surface: 'fabric',
     sheetThickness: 0.002,
     opts: { vertexMasks: true, tint: 0xbba27a, scale: 1.6, transmittance: 0 },
-  },
-  rug: {
-    name: 'rug',
-    surface: 'fabric',
-    sheetThickness: 0.006,
-    opts: { vertexMasks: true, three: { side: 2 } },
   },
   glass: { name: 'glass', surface: 'glass', opts: {} },
 

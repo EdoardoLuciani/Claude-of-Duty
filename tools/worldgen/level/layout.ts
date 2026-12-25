@@ -20,15 +20,17 @@ export const STREET = {
   zMax: 46,
 };
 
-/** Alleys and open ground, as rects [x0, z0, x1, z1]. */
-export const ALLEYS: { rect: [number, number, number, number]; surface: string }[] = [
-  { rect: [-27, -12.2, -6.5, -8.2], surface: 'dirt' }, // west alley (mid street)
-  { rect: [-26, 20.2, -6.5, 24.2], surface: 'dirt' }, // west alley (near)
-  { rect: [-25, 5.6, -6.5, 9.6], surface: 'dirt' }, // west courtyard — lets the
+/** Alleys and open ground: [x0, z0, x1, z1]. */
+export const ALLEYS: [number, number, number, number][] = [
+  [-27, -12.2, -6.5, -8.2], // west alley (mid street)
+  [-26, 20.2, -6.5, 24.2], // west alley (near)
+  [-25, 5.6, -6.5, 9.6], // west courtyard — lets the
   // late sun through onto the market, and flanks the main street
-  { rect: [6.5, 1.8, 29, 7.8], surface: 'dirt' }, // east alley — main flank
-  { rect: [6.5, -14.2, 29, -30.2], surface: 'gravel' }, // yard behind the ruin
-  { rect: [-30, -50, 30, -44], surface: 'dirt' }, // far cross street
+  [6.5, 1.8, 29, 7.8], // east alley — main flank
+  [6.5, -14.2, 29, -30.2], // yard behind the ruin
+  // the far cross street, either side of the road
+  [-30, -50, -6.5, -44],
+  [6.5, -50, 30, -44],
 ];
 
 /**
@@ -848,42 +850,12 @@ export const SET_PIECES = {
     [-9.02, 5.4, 19.0, -8.62, 5.6, 24.5, 0.6], // W1/W5 inset upper walls
     [6.4, 5.6, 1.7, 6.4, 5.4, 8.0, 0.7], // E2: keep the lower mount inside the corner
   ],
-  /** Laundry lines with hanging cloth: [x0, y0, z0, x1, y1, z1] */
-  laundry: [
-    // Kept off the main sightline and up at balcony height: lines that cross the
-    // street at eye level clutter the vista and read as floating cards.
-    [6.15, 3.6, 9.0, 6.15, 3.75, 14.2],
-    [-6.15, 3.7, 1.0, -6.15, 3.6, 5.4],
-    [-6.15, 6.6, -20.5, -6.15, 6.4, -15.5],
-    [6.15, 6.5, -6.0, 6.15, 6.7, -1.0],
-    [-6.15, 3.65, -27.0, -6.15, 3.8, -22.0],
-    [6.15, 3.7, 21.0, 6.15, 3.6, 25.5],
-  ],
-  /** Hanging rugs / cloth on facades: [x, y, z, ry, w, h] */
-  hangings: [
-    [-6.45, 2.6, 7.4, Math.PI / 2, 1.5, 2.1],
-    [-6.45, 2.4, 4.5, Math.PI / 2, 1.2, 1.7],
-    [6.45, 2.7, 6.0, -Math.PI / 2, 1.6, 2.2],
-    [6.45, 2.5, -8.5, -Math.PI / 2, 1.3, 1.9],
-    [-6.45, 2.5, -16.0, Math.PI / 2, 1.4, 2.0],
-  ],
-  /** Rubble piles: [x, z, radius, count] */
+  /** Rubble piles: [x, z, radius] */
   rubble: [
-    [-4.2, -20.5, 2.4, 34],
-    [5.0, -14.5, 2.8, 40],
-    [-1.5, -40.0, 2.0, 26],
-    [7.6, -30.5, 2.2, 28],
-    [-5.0, 26.0, 1.6, 18],
-  ],
-  /** Loose curbside fragments: [x, z, radius, count] */
-  streetRubble: [
-    [-5.4, 16.5, 1.879, 24],
-    [5.5, 11, 1.539, 24],
-    [-5.6, 2, 1.17, 21],
-    [5.6, -4, 1.505, 20],
-    [-5.5, -13.5, 1.78, 18],
-    [5.4, -19, 1.168, 30],
-    [-5.3, -25.5, 1.227, 28],
-    [5.5, -33, 1.341, 23],
+    [-4.2, -20.5, 2.4],
+    [5.0, -14.5, 2.8],
+    [-1.5, -40.0, 2.0],
+    [7.6, -30.5, 2.2],
+    [-5.0, 26.0, 1.6],
   ],
 };

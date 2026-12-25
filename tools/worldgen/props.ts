@@ -119,6 +119,8 @@ const PROPS: Record<string, PropSpec> = {
   gravel_b: DEBRIS,
   clutter_a: DEBRIS,
   clutter_b: DEBRIS,
+  rubble_a: DEBRIS,
+  rubble_b: DEBRIS,
   slab_shard: { ...CONCRETE, ...SCATTER },
   rebar: METAL,
   plank_a: { ...WOOD, ...SCATTER, maxDist: MID },
