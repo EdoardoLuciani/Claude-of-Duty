@@ -138,7 +138,7 @@ def scarf(look, field, seed, cover):
         u, v = flow[:, 0] / .0125, (flow[:, 1] + .3 * flow[:, 2]) / .0125
         check = ((np.floor(u) + np.floor(v)) % 2) * smoothstep(.10, .25, np.minimum(np.abs(u % 1 - .5), np.abs(v % 1 - .5)) + .12)
         d.tint(check * .75, look['weave'])
-    d.finish().wear(seed + 8, .35, .42, scale=.0013, rounds=18).dust(seed + 9, look['dust'] * .8, fade=(0, .02))
+    d.finish().wear(seed + 8, .35, .42, scale=.0013, rounds=5).dust(seed + 9, look['dust'] * .8, fade=(0, .02))
     return [d.part('Scarf', _neck, 1100, hide=lambda q: field.sample(q) < .0005)]
 
 
@@ -158,7 +158,7 @@ def headwrap(look, field, seed):
     flow = np.stack([around * .095, p[:, 1] + .016 * np.sin(around + 1.2), np.hypot(p[:, 0], p[:, 2])], 1)
     d.h += 2.3 * MM * noise(flow, (.055, .0080, .04), seed + 5) + 1.3 * MM * noise(flow, (.035, .0042, .04), seed + 6)
     d.crumple(p, .012, .9 * MM, seed + 7)
-    d.finish().wear(seed + 8, .35, .42, scale=.0013, rounds=18).dust(seed + 9, look['dust'] * .6, fade=(0, .02))
+    d.finish().wear(seed + 8, .35, .42, scale=.0013, rounds=5).dust(seed + 9, look['dust'] * .6, fade=(0, .02))
     return [d.part('Headwrap', rigid('Head'), 1000, hide=lambda q: field.sample(q) < .001)]
 
 
@@ -181,7 +181,7 @@ def balaclava(look, field, seed):
     low = smoothstep(1.60, 1.53, p[:, 1])
     d.h += low * 2. * MM * noise(np.stack([np.arctan2(p[:, 0], p[:, 2]) * .07, p[:, 1], p[:, 2] * 0], 1), (.045, .007, 1), seed + 4)
     d.crumple(p, .014, .8 * MM, seed + 5)
-    d.finish().wear(seed + 6, .3, .35, rounds=14).dust(seed + 7, look['dust'] * .5, fade=(0, .02))
+    d.finish().wear(seed + 6, .3, .35, rounds=4).dust(seed + 7, look['dust'] * .5, fade=(0, .02))
     return [d.part('Balaclava', _neck, 1100, pieces=lambda q: (q[:, 2] > -.005) * 1, hide=lambda q: field.sample(q) < .0008)]
 
 
@@ -209,7 +209,7 @@ def half_mask(look, field, seed):
     bolt = np.where(z > 0, np.hypot(z - .030, y - 1.618) - .0050, 1)
     d.raise_(bolt, 1.4 * MM)
     d.groove(bolt + .003, .8 * MM, .0008)
-    d.finish().wear(seed, .9, .3, scale=.0006, bleach=(.10, .10, .10), rounds=8).dust(seed + 1, look['dust'] * .7, fade=(0, .02))
+    d.finish().wear(seed, .9, .3, scale=.0006, bleach=(.10, .10, .10), rounds=2).dust(seed + 1, look['dust'] * .7, fade=(0, .02))
     return [d.part('Mask', rigid('Head'), 560, density=1.4, hide=lambda q: field.sample(q) < .006)]
 
 
@@ -269,7 +269,7 @@ def helmet(look, seed):
     d.tint(trim * (0 if covered else 1), RUBBER, .75)
     d.tint(inside * 1., (.020, .019, .017), .95)
     d.finish()
-    d.wear(seed + 4, .40 if covered else 1.0, .34, scale=.0011 if covered else .0006, bleach=(.03, .026, .02) if covered else (.12, .12, .12), rounds=20 if covered else 8)
+    d.wear(seed + 4, .40 if covered else 1.0, .34, scale=.0011 if covered else .0006, bleach=(.03, .026, .02) if covered else (.12, .12, .12), rounds=5 if covered else 2)
     if not covered:
         scratch = smoothstep(.965, .995, 1 - np.abs(noise(p, (.030, .012, .050), seed + 6))) * smoothstep(.1, .4, noise(p, .025, seed + 7))
         d.tint(scratch * .8, (.20, .20, .19), .5)
@@ -297,7 +297,7 @@ def helmet(look, seed):
     for k in range(5):
         d.groove(np.where((np.abs(x) > .09), z + .054 - k * .019, 1), 1.0 * MM, .0018)
     d.groove(np.where(np.abs(x) > .09, rail_line(y, z), 1), 1.3 * MM, .0020)
-    d.finish().wear(seed + 8, .8, .3, scale=.0005, bleach=(.09, .09, .085), rounds=8).dust(seed + 9, look['dust'] * .6, fade=(0, .02))
+    d.finish().wear(seed + 8, .8, .3, scale=.0005, bleach=(.09, .09, .085), rounds=2).dust(seed + 9, look['dust'] * .6, fade=(0, .02))
     parts.append(d.part('HelmetKit', rigid('Head'), 520, hide=lambda q: outer.distance(*q.T) < -.001))
     return parts
 
@@ -316,7 +316,7 @@ def chin_strap(look, field, seed, offset):
     shapes.append(ellipsoid(field.seat([(0, 1.560, .072)], offset)[0], (.022, .0125, .0065)))
     s = Sculpt.of(shapes, .0020, .001, .01).mesh(2)
     d = Dress(s, np.asarray(look['gear']) * .7, .88)
-    d.finish().wear(seed, .3, .3).dust(seed + 1, look['dust'] * .5, fade=(0, .02))
+    d.finish().wear(seed, .3, .3, rounds=3).dust(seed + 1, look['dust'] * .5, fade=(0, .02))
     return [d.part('ChinStrap', rigid('Head'), 420)]
 
 
@@ -330,7 +330,7 @@ def headset(look, seed):
     q = s.v - c
     d.tint(smoothstep(-.004, -.008, q[:, 0]), RUBBER, .85)
     d.groove(np.where(q[:, 0] > .008, rounded(q[:, 2], q[:, 1] - .004, .011, .017, .003), 1), .8 * MM, .001)
-    d.finish().wear(seed, .6, .3, scale=.0006, rounds=8).dust(seed + 1, look['dust'] * .5, fade=(0, .02))
+    d.finish().wear(seed, .6, .3, scale=.0006, rounds=2).dust(seed + 1, look['dust'] * .5, fade=(0, .02))
     parts = [d.part('EarCup', rigid('Head'), 230, mirrored=True)]
     boom = [(.106, 1.636, .006), (.101, 1.612, .040), (.080, 1.596, .080), (.048, 1.596, .110)]
     s = Sculpt.of([tube(boom, .0023, steps=5, near=.01), ellipsoid(np.array(boom[-1]) + [-.004, 0, .001], (.0105, .0065, .0065))], .0013, .002).mesh(1)
@@ -356,7 +356,7 @@ def goggles(look, seed, parked):
     for k in range(-4, 5):
         d.groove(np.where((np.abs(v) > .031) & (np.abs(w) < .008), u - k * .014, 1), 1.2 * MM, .0024)
     d.tint(smoothstep(-.009, -.012, w), RUBBER, .95)
-    d.finish().wear(seed, .5, .3, scale=.0006, rounds=8).dust(seed + 1, look['dust'] * .7, fade=(0, .02))
+    d.finish().wear(seed, .5, .3, scale=.0006, rounds=2).dust(seed + 1, look['dust'] * .7, fade=(0, .02))
     parts = [d.part('Goggles', rigid('Head'), 520)]
     s = Sculpt.of([box(c + axes[2] * .0085, (.0690, .0280, .0022), .002, axes, bow=bow)], .0019, .001).mesh(3)
     d = Dress(s, look['lens'], .07)
@@ -375,7 +375,7 @@ def goggles(look, seed, parked):
     line = np.concatenate([ends[:1], line, ends[1:]])
     s = Sculpt.of([tube(line, .0125, .0018, side=(0, 1, 0), power=3, near=.012)], .0022, .001).mesh(2)
     d = Dress(s, np.asarray(look['gear']) * .55, .9)
-    d.finish().wear(seed + 3, .3, .3).dust(seed + 4, look['dust'] * .5, fade=(0, .02))
+    d.finish().wear(seed + 3, .3, .3, rounds=3).dust(seed + 4, look['dust'] * .5, fade=(0, .02))
     return parts + [d.part('GoggleStrap', rigid('Head'), 330)]
 
 

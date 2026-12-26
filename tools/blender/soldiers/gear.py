@@ -49,14 +49,14 @@ def pouch(name, centre, half, look, seed, axes=np.eye(3), style='flap', triangle
         d.groove(np.where(front > .5, u, 1), .5 * MM, .001)
     else:
         rail = np.abs(v - half[1] * .55)
-        around = np.where(np.abs(u) > half[0] * .9, w, u)
-        d.h += (rail < .0045) * .9 * MM * np.abs(np.sin(around / .0022 * np.pi)) - .6 * MM * np.exp(-((rail - .0055) / .001) ** 2)
+        # The teeth are finer than the sculpt, so the closed chain is one ridge.
+        d.h += (rail < .0045) * .6 * MM - .6 * MM * np.exp(-((rail - .0055) / .001) ** 2)
         d.tint(smoothstep(.005, .004, rail), base * .35, .5)
         edge = rounded(u, v + half[1] * .22, half[0] * .82, half[1] * .55, .006)
         d.raise_(edge, 1.6 * MM * front)
     d.crumple(s.v, .013, 1.0 * MM, seed)
     d.crumple(s.v, .040, 2.2 * MM, seed + 1)
-    d.finish().wear(seed + 2, .45, .32, scale=.0010, rounds=14).dust(seed + 3, look['dust'])
+    d.finish().wear(seed + 2, .45, .32, scale=.0010, rounds=4).dust(seed + 3, look['dust'])
     parts = [d.part(name, at_centre(spine, centre), triangles)]
     for i in range(inserts):
         parts.append(magazine_top(f'{name}_mag{i}', at(0, half[1] + .010, (i - (inserts - 1) / 2) * .024), axes, look, seed + 5 + i, at_centre(spine, centre)))
@@ -110,7 +110,8 @@ def carrier(look, form, seed):
     cut = slant(x, y)
     # Front admin field, then webbing rows down to the hem.
     loop = np.where(z > 0, rounded(x, y - 1.372, .080, .030, .003), 1)
-    d.raise_(np.where(panel > .5, loop, 1), 1.0 * MM)
+    on = d.raise_(np.where(panel > .5, loop, 1), 1.0 * MM)
+    d.tint(on, base * .72, .97)
     rows = panel * smoothstep(-.004, -.010, cut) * ((y < 1.335) | (z < 0))
     molle(d, x, y - 1.128, rows)
     # Cummerbund webbing runs around the ribs.
@@ -121,7 +122,7 @@ def carrier(look, form, seed):
     d.h += top * 1.8 * MM * np.cos(np.clip(z / .036, -1.5, 1.5) * 3) * smoothstep(.024, .016, np.abs(np.abs(x) - .088))
     d.crumple(p, .016, .8 * MM, seed + 2)
     d.crumple(p, .055, 2.4 * MM, seed + 3)
-    d.finish().wear(seed + 4, .45, .34, scale=.0011, rounds=16).dust(seed + 5, look['dust'])
+    d.finish().wear(seed + 4, .45, .34, scale=.0011, rounds=4).dust(seed + 5, look['dust'])
     parts = [d.part('Carrier', spine, 1500, hide=lambda q: form.sample(q) < .004)]
     # Patch over the admin field.
     patch = Sculpt.of([box((-.030, 1.372, .166 + grow), (.032, .016, .0022), .002, bow=bow)], .0011, .001).mesh(1)
@@ -155,7 +156,7 @@ def chest_rig(look, form, seed):
     d.groove(np.where(front, quilt, 1), 1.1 * MM, .002)
     d.crumple(p, .015, 1.0 * MM, seed + 1)
     d.crumple(p, .05, 2.6 * MM, seed + 2)
-    d.finish().wear(seed + 3, .5, .36, scale=.0011, rounds=16).dust(seed + 4, look['dust'])
+    d.finish().wear(seed + 3, .5, .36, scale=.0011, rounds=4).dust(seed + 4, look['dust'])
     return [d.part('Rig', spine, 1000, hide=lambda q: form.sample(q) < .003)]
 
 
@@ -171,7 +172,7 @@ def belt(look, form, seed):
     buckle = smoothstep(.002, -.001, rounded(p[:, 0], p[:, 1] - .985, .023, .020, .003)) * (p[:, 2] > .116)
     d.tint(buckle, (.035, .034, .032), .45)
     d.crumple(p, .02, .8 * MM, seed)
-    d.finish().wear(seed + 1, .4, .32).dust(seed + 2, look['dust'])
+    d.finish().wear(seed + 1, .4, .32, rounds=3).dust(seed + 2, look['dust'])
     return [d.part('Belt', spine, 420, hide=lambda q: form.sample(q) < -.003)]
 
 
@@ -186,7 +187,7 @@ def knee_pad(look, form, seed):
     soft = Sculpt.of([strap, foam], .0026, .003, .012).mesh(2)
     d = Dress(soft, np.asarray(look['gear']) * .7, .9)
     d.crumple(soft.v, .012, .9 * MM, seed)
-    d.finish().wear(seed + 1, .4, .3).dust(seed + 2, look['dust'] * 1.3)
+    d.finish().wear(seed + 1, .4, .3, rounds=3).dust(seed + 2, look['dust'] * 1.3)
     parts = [d.part('KneeStrap', knee, 330, mirrored=True, hide=lambda q: form.sample(q) < -.004)]
     field = Sculpt.of(cap, .0018, .014)
     field.cut(box(c + [0, 0, .031], (.09, .13, .030), .001), .002)
@@ -198,7 +199,7 @@ def knee_pad(look, form, seed):
     d.groove(ring, 1.3 * MM, .0016)
     for k in range(4):
         d.groove(np.where(np.abs(u) < .032, v + .036 + k * .0095 - np.abs(u) * .25, 1), 1.5 * MM, .0018)
-    d.finish().wear(seed + 3, .7, .3, scale=.0008, bleach=(.05, .045, .035)).dust(seed + 4, look['dust'] * 1.6)
+    d.finish().wear(seed + 3, .7, .3, scale=.0008, bleach=(.05, .045, .035), rounds=3).dust(seed + 4, look['dust'] * 1.6)
     d.color = d.color * (1 - .25 * smoothstep(.0, .5, noise(hard.v, (.004, .03, .01), seed + 5)))[:, None]
     parts.append(d.part('KneeCap', knee, 240, mirrored=True))
     return parts
@@ -220,7 +221,7 @@ def holster(look, form, seed):
     d.groove(np.abs(u - .004) - .017, 1.0 * MM, .0015)
     for y0 in (-.05, .03):
         d.raise_(np.hypot(u + .015, v - y0) - .0042, 1.2 * MM * (w > .01))
-    d.finish().wear(seed, .6, .3, scale=.0007).dust(seed + 1, look['dust'])
+    d.finish().wear(seed, .6, .3, scale=.0007, rounds=3).dust(seed + 1, look['dust'])
     legs = lambda p: chain(p, ['UpLegR', 'LegR'], (.03,))
     parts = [d.part('Holster', at_centre(legs, c), 230)]
     grip = Sculpt.of([box(at(-.006, .088, 0), (.030, .013, .0125), .003, axes), box(at(-.030, .108, 0), (.015, .036, .0125), .005, np.array([[.94, .34, 0], [-.34, .94, 0], [0, 0, 1]]) @ axes)], .0016, .002)
@@ -235,7 +236,7 @@ def holster(look, form, seed):
     s = Sculpt.of([band, drop], .0026, .002, .012).mesh(2)
     d = Dress(s, np.asarray(look['gear']) * .8, .88)
     d.crumple(s.v, .015, .8 * MM, seed + 4)
-    d.finish().wear(seed + 5, .4, .3).dust(seed + 6, look['dust'])
+    d.finish().wear(seed + 5, .4, .3, rounds=3).dust(seed + 6, look['dust'])
     parts.append(d.part('LegStrap', legs, 260, hide=lambda q: form.sample(q) < -.002))
     return parts
 
@@ -293,7 +294,7 @@ def shoulder_pad(look, form, suffix, seed):
     u, v = q @ side, q @ axis
     molle(d, u, v + .02, (d.up @ out > .5) * smoothstep(.062, .056, np.abs(u)) * (np.abs(v) < .066))
     d.crumple(s.v, .02, 1. * MM, seed)
-    d.finish().wear(seed + 1, .45, .3, rounds=16).dust(seed + 2, look['dust'])
+    d.finish().wear(seed + 1, .45, .3, rounds=4).dust(seed + 2, look['dust'])
     centre, turned = _deltoid(suffix)
     s.v = ((s.v - c) @ axes.T @ turned + centre).astype(np.float32)
     return [d.part('ShoulderPad' + suffix, sleeve(suffix, form.sample), 420,
@@ -310,7 +311,7 @@ def groin_flap(look, form, seed):
     edge = outer(x, y)
     molle(d, x, y - .83, smoothstep(-.012, -.016, edge))
     d.crumple(s.v, .03, 2. * MM, seed)
-    d.finish().wear(seed + 1, .45, .32, rounds=16).dust(seed + 2, look['dust'])
+    d.finish().wear(seed + 1, .45, .32, rounds=4).dust(seed + 2, look['dust'])
 
     def weights(p):
         hips = rigid('Hips')(p)
@@ -334,5 +335,5 @@ def sling(look, form, seed):
     base = np.asarray(look['gear']) * .75
     d = Dress(s, base, .85)
     d.crumple(s.v, .02, .7 * MM, seed)
-    d.finish().wear(seed + 1, .4, .3).dust(seed + 2, look['dust'])
+    d.finish().wear(seed + 1, .4, .3, rounds=3).dust(seed + 2, look['dust'])
     return [d.part('Sling', spine, 420)]

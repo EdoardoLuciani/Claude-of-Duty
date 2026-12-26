@@ -69,7 +69,7 @@ def glove(suffix, look, seed):
     d.raise_(strap, 1.7 * MM)
     d.tint(smoothstep(.001, -.001, strap), base * .55, .9)
     d.crumple(q, .012, 1.1 * MM, seed, .5 + smoothstep(.03, .08, t))
-    d.finish().wear(seed + 1, .5, .36, scale=.0007, rounds=10).dust(seed + 2, look['dust'])
+    d.finish().wear(seed + 1, .5, .36, scale=.0007, rounds=3).dust(seed + 2, look['dust'])
     s.v = from_weapon(s.v).astype(np.float32)
 
     def weights(p):
@@ -119,7 +119,7 @@ def boot(look, seed):
     d.tint(d.raise_(eyelet, 1.4 * MM), (.05, .045, .04), .4)
     d.crumple(p, (.016, .010, .016), 1.8 * MM, seed, np.exp(-((y - .115) / .035) ** 2) + .25)
     d.crumple(p, .008, .5 * MM, seed + 1)
-    d.finish().wear(seed + 2, .55, .36, scale=.0010, rounds=14).dust(seed + 3, look['dust'], fade=(.32, .02))
+    d.finish().wear(seed + 2, .55, .36, scale=.0010, rounds=4).dust(seed + 3, look['dust'], fade=(.32, .02))
     weights = lambda q: chain(q, ['LegL', 'FootL', 'ToeL'], (.032, .022))
     parts = [d.part('Boot', weights, 780, mirrored=True, pieces=lambda q: (q[:, 0] > x0).astype(int), hide=lambda q: q[:, 1] < .012)]
     # Rubber sole: the boot's own outline, a welt wider, down to the ground.
@@ -135,6 +135,6 @@ def boot(look, seed):
     lug = np.minimum(np.abs((p[:, 2] / .017 + .2 * np.sin(p[:, 0] * 90)) % 1 - .5) * .017, 1)
     d.groove(np.where(p[:, 1] < .014, lug, 1), 2.6 * MM, .0026)
     d.groove(p[:, 1] - .030, 1.0 * MM, .0014)
-    d.finish().wear(seed + 4, .5, .3, bleach=(.03, .025, .02)).dust(seed + 5, look['dust'] * .9, fade=(.12, .02))
+    d.finish().wear(seed + 4, .5, .3, bleach=(.03, .025, .02), rounds=3).dust(seed + 5, look['dust'] * .9, fade=(.12, .02))
     parts.append(d.part('Sole', weights, 340, mirrored=True))
     return parts

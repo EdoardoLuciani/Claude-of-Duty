@@ -18,7 +18,7 @@ def _finish(name, field, color, rough, metal, triangles, seed, look, bare=None, 
     d = Dress(s, color, rough, metal)
     if detail:
         detail(d, *s.v.T.copy())
-    d.finish().wear(seed, chip, .28, scale=.00045, bare=bare, bleach=(.03, .028, .024), rounds=8).dust(seed + 1, look['dust'] * .45, fade=(0, .02))
+    d.finish().wear(seed, chip, .28, scale=.00045, bare=bare, bleach=(.03, .028, .024), rounds=2).dust(seed + 1, look['dust'] * .45, fade=(0, .02))
     s.v = from_weapon(s.v).astype(np.float32)
     d.up = s.normals()
     return d.part(name, rigid('HandR'), triangles, density=density, held=True)
