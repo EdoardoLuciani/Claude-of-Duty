@@ -150,7 +150,6 @@ if __name__ == '__main__':
     lever = [(20.6, -7.6), (20.6, .8), (12.0, .8), (7.4, -1.6), (-33.4, -1.8), (-34.4, -2.8), (-34.4, -7.0), (-33.4, -7.9)]
     a.add('Lever', plate(lever[::-1], -28.4, -22.8, 'x'), 'mount', .7)
     a.rows('Lever', (-28.4, -28.6, -4.8), LEFT, UP, 6, 1.5, (.65, 4.6), .5)
-    a.add('Lever roller', revolve([(23.0, 3.2), (27.8, 3.2)], 16, LEFT, (0, 14.0, -3.4)), 'steel', .2)
 
     # Markings and screws on the hood.
     for side in (-1, 1):

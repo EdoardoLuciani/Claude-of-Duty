@@ -198,7 +198,6 @@ def build_geometry(shop, materials):
             normal = Vector((-tangent.y, tangent.x)).normalized() * .0021
             front.append(tuple(centre+normal)); back_edge.append(tuple(centre-normal))
         profile('Curved trigger blade', front + back_edge[::-1], .007, steel, trigger, .0007)
-        cylinder('Trigger axle', (-.065,0,-.034), .0035, .012, steel, 'Y', trigger)
         for side in (-1,1):
             fastener(-.123,side*.021,-.018,.0031)
             fastener(-.074,side*.021,-.032,.0021)
@@ -232,7 +231,7 @@ def build_geometry(shop, materials):
             panel = [(-.138,-.075),(-.105,-.081),(-.123,-.138),(-.162,-.128),(-.149,-.090)]
             cut(grip,profile('CUT',panel,.0024,None,None,.001,y=side*.0172))
             profile('Grip inset stipple panel',panel,.0010,materials['stipple'],bevel=.0005,y=side*.0162)
-        for i in range(11):
+        for i in range(6):
             z=-.083-i*.0047; x=-.103-i*.00165
             box('Grip front traction rib',(x,0,z),(.0012,.024,.0010),rubber,bevel=.0003)
         profile('Grip floor plate',[(-.169,-.130),(-.119,-.145),(-.118,-.148),(-.170,-.133)],.034,rubber,bevel=.0008)
