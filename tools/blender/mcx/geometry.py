@@ -82,9 +82,10 @@ def detail(d, bore):
     d.rows('Bolt release pad', (-.0460,.0283,.0015), (0,1,0), (0,0,1), 5, 1.9, (8,.9), .5, step=(0,0,1))
     d.rows('Ergonomic pistol grip', (-.1080,0,-.1040), (.95,0,-.31), (.31,0,.95), 11, 4.0, (17,1.7), .7, raised=True, step=(.23,0,.97))
     d.rows('Curved trigger blade', (-.0765,0,-.056), (1,0,0), (0,0,1), 3, 1.7, (.6,16), .3)
-    for i, side in enumerate((-1, 1)):
-        d.rows('Charging latch' + '.001'*i, (-.1674,side*.0275,.0305), (1,0,0), (0,0,1), 5, 1.3, (.6,5), .4, step=(-.2,side,0))
-        d.flutes('Backup sight knob' + '.001'*i, ((-.146,.236)[i],-.0132,.0550), 4.2, 14, (.7,4), .35, axis=(0,1,0))
+    for name, side in [('Charging latch', -1), ('Charging latch.001', 1)]:
+        d.rows(name, (-.1674,side*.0275,.0305), (1,0,0), (0,0,1), 5, 1.3, (.6,5), .4, step=(-.2,side,0))
+    for name, x in [('Backup sight knob', -.146), ('Backup sight knob.001', .236)]:
+        d.flutes(name, (x,-.0132,.0550), 4.2, 14, (.7,4), .35, axis=(0,1,0))
     d.screw('Stock hinge cap', (-.1915,.0142,.0232), (0,0,1), 2.4, 'torx')
     for z in (-.018, .021):
         d.screw('Rear 1913 interface', (-.188,-.008,z), (-1,0,0), 2.4, 'torx')
@@ -142,8 +143,9 @@ def build_geometry(shop, materials):
     def build_receiver():
         # Exterior profiles traced against both sides of the gray VIRTUS SBR photographs.
         # Unpublished contours remain photo-inferred, not manufacturing dimensions.
+        wall, field = .0245, .0013
         def section(x, bottom):
-            half = [(.0118,.036),(.0205,.0335),(.0245,.0288),(.0245,bottom+.0012),(.0233,bottom)]
+            half = [(.0118,.036),(.0205,.0335),(wall,.0288),(wall,bottom+.0012),(.0233,bottom)]
             return [(x,y,z) for y,z in half] + [(x,-y,z) for y,z in reversed(half)]
         # The rounded rear corner sits against the lower's raised shoulder.
         upper = loft('VIRTUS upper forging', [section(*at) for at in [(-.1478,.0120),(-.1468,.0035),(-.1435,-.0015),
@@ -155,16 +157,16 @@ def build_geometry(shop, materials):
                 vertex.co.x = .045 + .033*max(0,min(1,(vertex.co.z-.010)/.024))
         # Left: the low field round the sling plate, the rear groove and the step under it.
         relief(upper, 1, [(.060,.0272),(-.0515,.0272),(-.0515,.0185),(-.0465,.0144),(.0165,.0144),(.0213,.0105),
-            (.0213,.0085),(.0080,-.0042),(.0080,-.0100),(.060,-.0100)], .0245, .0013)
-        relief(upper, 1, [(-.0702,.0263),(-.1550,.0263),(-.1550,.0150),(-.0760,.0170),(-.0702,.0205)], .0245, .0018)
+            (.0213,.0085),(.0080,-.0042),(.0080,-.0100),(.060,-.0100)], wall, field)
+        relief(upper, 1, [(-.0702,.0263),(-.1550,.0263),(-.1550,.0150),(-.0760,.0170),(-.0702,.0205)], wall, .0018)
         relief(upper, 1, [(-.1550,.0135),(-.1075,.0135),(-.1075,.0060),(-.1030,.0005),(-.0960,-.0022),(-.0751,-.0030),
-            (-.0751,-.0100),(-.1550,-.0100)], .0245, .0009)
+            (-.0751,-.0100),(-.1550,-.0100)], wall, .0009)
         # Right: the field round the port, the rear groove and the forward assist's bed.
-        relief(upper, -1, [(-.0720,.0275),(.0360,.0275),(.0415,.0235),(.0415,-.0100),(-.0720,-.0100)], .0245, .0013)
-        relief(upper, -1, [(-.1550,.0225),(-.0800,.0225),(-.0800,.0150),(-.1550,.0150)], .0245, .0016)
-        relief(upper, -1, [(-.1130,.0014),(-.0780,.0014),(-.0780,-.0100),(-.1130,-.0100)], .0245, .0024)
+        relief(upper, -1, [(-.0720,.0275),(.0360,.0275),(.0415,.0235),(.0415,-.0100),(-.0720,-.0100)], wall, field)
+        relief(upper, -1, [(-.1550,.0225),(-.0800,.0225),(-.0800,.0150),(-.1550,.0150)], wall, .0016)
+        relief(upper, -1, [(-.1130,.0014),(-.0780,.0014),(-.0780,-.0100),(-.1130,-.0100)], wall, .0024)
         for side in (-1,1):
-            relief(upper, side, [(.0600,.0256),(.0420,.0256),(.0375,.0205),(.0375,.0155),(.0405,.0129),(.0600,.0129)], .0232, .0012)
+            relief(upper, side, [(.0600,.0256),(.0420,.0256),(.0375,.0205),(.0375,.0155),(.0405,.0129),(.0600,.0129)], wall-field, .0012)
         opening(upper, (-.006,-.022,.013), (.085,.024,.020), .0035)
         box('Port interior shadow', (-.006,.001,.013), (.089,.008,.021), rubber)
         # Steel carrier, dust cover and rear deflector on the ejection side only.
@@ -182,7 +184,7 @@ def build_geometry(shop, materials):
             coating, bevel=.0012, rounded=False)
         cylinder('Forward assist housing',(-.096,-.0285,.0065), .0080, .026, coating)
         cylinder('Forward assist tail',(-.079,-.0275,.0065), .0052, .010, coating)
-        cylinder('Forward assist button', (-.1145,-.0285,.0065), .0086, .0105, steel, bevel=.0008)
+        cylinder('Forward assist button', (-.1145,-.0285,.0065), .0086, .0105, steel)
         # The left sling plate replaces the ejection side's hardware.
         plate('Upper sling plate', [(.0156,.0205),(.0156,.0255),(.0125,.0283),(-.0445,.0283),(-.0476,.0255),(-.0476,.0205),
             (-.0445,.0176),(-.0400,.0176),(-.0370,.0200),(.0050,.0200),(.0080,.0176),(.0125,.0176)], .0050, .0008, y=.0245)
@@ -191,7 +193,9 @@ def build_geometry(shop, materials):
             (-.1475,.0031),(-.1486,.0118),(-.1486,.0345),(-.1605,.0345),(-.1605,.0262),(-.1752,.0262),(-.1752,-.0065),
             (-.1630,-.0225),(-.1310,-.0370),(-.1000,-.0400),(.0290,-.0400),(.0290,-.0200),(.0375,-.0180)], .0484, .0012, coating)
         opening(lower, (-.162,0,.0325), (.030,.021,.0126), .0008)
-        box('Receiver seam core', (-.1390,0,.0090), (.0220,.0450,.0360), coating, bevel=0)
+        # A backing just inside both walls, so the seam between them never shows daylight.
+        profile('Receiver seam core', [(-.1500,-.0100),(.0370,-.0100),(.0370,-.0030),(-.1280,-.0030),(-.1280,.0270),(-.1500,.0270)],
+                .0435, coating, bevel=0)
         for side in (-1,1):
             relief(lower, side, [(-.0565,-.0105),(-.1330,-.0105),(-.1385,-.0158),(-.1367,-.0273),(-.1310,-.0460),(-.0565,-.0460)], .0242, .0030)
             relief(lower, side, [(-.0440,-.0132),(.0600,-.0132),(.0600,-.0500),(-.0440,-.0500)], .0242, .0030)
@@ -199,20 +203,20 @@ def build_geometry(shop, materials):
             fastener(-.0600, side*.0211, -.0205, .0021)
             fastener(-.0816, side*.0211, -.0284, .0021)
             for x in (-.0978,-.1248):
-                box('Selector stop', (x,side*.0212,-.0170), (.0055,.0026,.0042), coating, bevel=.0009)
-        cylinder('Front pivot boss', (.0375,0,-.0125), .0062, .0474, coating, 'Y', bevel=.0008)
+                box('Selector stop', (x,side*.0212,-.0170), (.0055,.0026,.0042), coating)
+        cylinder('Front pivot boss', (.0375,0,-.0125), .0062, .0474, coating, 'Y')
         boss = cylinder('Rear sling boss', (-.1592,0,-.0079), .0078, .0504, coating, 'Y', bevel=.0010)
         for part in (lower, boss):
             cut(part, cylinder('CUT', (-.1592,0,-.0079), .0040, .080, None, 'Y', None, 24, 0))
         magwell = plate('Flared magazine well', [(-.041,-.0140),(.0345,-.0140),(.0360,-.0155),
-            (.036,-.056),(.038,-.061),(-.035,-.072),(-.041,-.069)], .0480, .0020, coating, bevel=.0008)
+            (.036,-.056),(.038,-.061),(-.035,-.072),(-.041,-.069)], .0480, .0020, coating)
         lip = plate('Magazine well lip', [(-.0405,-.0670),(.0370,-.0535),(.0395,-.0575),(.0385,-.0615),(-.0365,-.0750),(-.0405,-.0725)],
                     .0530, .0020, coating)
         for part in (magwell, lip):
             opening(part, (.0005,0,-.055), (.067,.029,.070), .002)
         # The guard's flats meet in soft corners round an oval finger opening.
         guard = plate('Sculpted trigger guard', [(-.0980,-.0370),(-.0310,-.0370),(-.0340,-.0640),(-.0370,-.0715),(-.0480,-.0745),
-            (-.0590,-.0797),(-.0770,-.0797),(-.0880,-.0742),(-.0980,-.0690)], .0160, .0022, coating, bevel=.0008)
+            (-.0590,-.0797),(-.0770,-.0797),(-.0880,-.0742),(-.0980,-.0690)], .0160, .0022, coating)
         finger = [(-.0395,-.0470),(-.0440,-.0395),(-.0530,-.0360),(-.0740,-.0360),(-.0830,-.0395),(-.0870,-.0470),
             (-.0870,-.0600),(-.0840,-.0680),(-.0765,-.0757),(-.0600,-.0759),(-.0490,-.0712),(-.0405,-.0620)]
         cut(guard, profile('CUT', eased(finger, 3, True), .040, None, None, 0))
@@ -259,10 +263,10 @@ def build_geometry(shop, materials):
         loft('Ergonomic pistol grip', rings, polymer, bevel=.0005)
         loft('Grip floor plate', [[(-.144+(x+.144)*grow,y*grow,z-drop) for x,y,z in rings[-1]] for grow,drop in [(1.03,-.0010),(1.03,.0022),(.98,.0030)]],
              rubber, bevel=.0005)
+        arc = range(38,143,13)
         for side in (-1,1):
-            panel = loft('Grip inset stipple panel', [[palm(at, side*d, out) for out,arc in [(.0006,range(38,143,13)),(-.0015,range(142,37,-13))] for d in arc]
-                                                      for at in stations if -.132 < at[0] < -.074], materials['stipple'], bevel=0)
-            panel.data.set_sharp_from_angle(angle=math.radians(30))
+            loft('Grip inset stipple panel', [[palm(at,side*d,.0006) for d in arc] + [palm(at,side*d,-.0015) for d in reversed(arc)]
+                                              for at in stations if -.132 < at[0] < -.074], materials['stipple'], bevel=0)
 
     def build_handguard():
         # Handguard is a hollow octagonal extrusion, not black decals on a box.
@@ -282,7 +286,7 @@ def build_geometry(shop, materials):
         solid = obj.modifiers.new('Wall thickness','SOLIDIFY');solid.thickness=.0022
         bpy.ops.object.modifier_apply(modifier=solid.name)
         # Break the long edges first: the vents' short ones would clamp a later bevel to nothing.
-        edges = obj.modifiers.new('Extrusion edges','BEVEL');edges.width = .0012;edges.segments = 2
+        edges = obj.modifiers.new('Extrusion edges','BEVEL');edges.width = .0012
         bpy.ops.object.modifier_apply(modifier=edges.name)
         handguard = finish(obj,obj.name,coating,bevel=.0004)
         # Four side M-LOK lands: a short rear land followed by three full slots.
@@ -317,10 +321,10 @@ def build_geometry(shop, materials):
             for side in (-1,1):
                 plate('Backup sight ear',[(x-.0045,.0495),(x+.0125,.0495),(x+.0085,.0572),(x+.0055,.0592),(x+.0020,.0588),(x-.0005,.0565)],
                       .0036,.0007,steel,y=side*.0092)
-            cylinder('Backup sight hinge',(x+.004,0,.0550),.0021,.0244,steel,'Y',vertices=16)
-            cylinder('Backup sight knob',(x+.004,-.0132,.0550),.0042,.0050,steel,'Y',vertices=20,bevel=.0006)
-            box('Folded backup sight leaf',(x-.006,0,.0540),(.019,.0130,.0040),polymer,folded)
             leaf = x+.004
+            cylinder('Backup sight hinge',(leaf,0,.0550),.0021,.0244,steel,'Y',vertices=16)
+            cylinder('Backup sight knob',(leaf,-.0132,.0550),.0042,.0050,steel,'Y',vertices=20,bevel=.0006)
+            box('Folded backup sight leaf',(x-.006,0,.0540),(.019,.0130,.0040),polymer,folded)
             standing = lambda name,outline,thick,mat: loft(name,[[(leaf+dx,y,z) for y,z in outline] for dx in (-thick/2,thick/2)],mat,irons,.0005,False)
             if x < 0:
                 # Hinge-supported aperture leaf: an actual open bore, not glass.
@@ -345,7 +349,8 @@ def build_geometry(shop, materials):
         flat = lambda name,points,low,high,bevel: loft(name,[[(x,y,z) for x,y in points] for z in (low,high)],anodized,handle,bevel,False)
         flat('Ambidextrous charging handle',outline,.0270,.0352,.0011)
         arc = [math.radians(100+i*16) for i in range(11)]
-        flat('Charging handle rib',[(-.1760+r*math.cos(a),r*1.25*math.sin(a)) for r,sweep in ((.0112,arc),(.0088,arc[::-1])) for a in sweep],.0346,.0364,.0005)
+        rim = lambda r: [(-.1760+r*math.cos(a),r*1.25*math.sin(a)) for a in arc]
+        flat('Charging handle rib',rim(.0112)+rim(.0088)[::-1],.0346,.0364,.0005)
         for side in (-1,1):
             flat('Charging latch',[(x,side*y) for x,y in [(-.1622,.0072),(-.1622,.0098),(-.1712,.0165),(-.1672,.0270),(-.1680,.0300),(-.1730,.0326),
                 (-.1752,.0314),(-.1748,.0262),(-.1785,.0215),(-.1810,.0150),(-.1720,.0072)]],.0276,.0334,.0007)
@@ -356,10 +361,10 @@ def build_geometry(shop, materials):
         box('Rear 1913 interface',(-.181,0,.001),(.014,.030,.051),steel,bevel=.0016)
         # Keep the stock's upper shoulder below the charging-handle path.
         # A slim barrel in three segments, clear of the plate on its left.
-        hinge_bottom, hinge_shoulder = -.023, .0195
-        turned('Stock hinge knuckle',-.1915,.0142,[(.0060,hinge_bottom),(.0070,-.0222),(.0070,-.0166),(.0058,-.0160),(.0058,-.0150),(.0070,-.0144),
+        hinge, hinge_shoulder = (-.1915,.0142), .0195
+        turned('Stock hinge knuckle',*hinge,[(.0060,-.023),(.0070,-.0222),(.0070,-.0166),(.0058,-.0160),(.0058,-.0150),(.0070,-.0144),
             (.0070,.0084),(.0058,.0090),(.0058,.0104),(.0070,.0110),(.0070,hinge_shoulder)],steel,stock)
-        turned('Stock hinge cap',-.1915,.0142,[(.0062,hinge_shoulder),(.0062,.0208),(.0034,.0214),(.0034,.0232)],steel,stock)
+        turned('Stock hinge cap',*hinge,[(.0062,hinge_shoulder),(.0062,.0208),(.0034,.0214),(.0034,.0232)],steel,stock)
         plate('Stock hinge latch',[(-.1850,-.0070),(-.1985,-.0070),(-.1998,-.0120),(-.1940,-.0165),(-.1850,-.0165)],.0168,.0014,steel,stock,.0127)
         box('Stock hinge yoke',(-.1955,.0040,.0088),(.0120,.0230,.0194),anodized,stock,.0018)
         fastener(-.1955,-.0073,.0088,.0030,stock)

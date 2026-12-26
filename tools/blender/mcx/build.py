@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 TEXELS = {'Rear sight': 2.2, 'VIRTUS upper': 1.3, 'Ambidextrous lower': 1.25, 'Ambidextrous charging': 1.3,
           'Charging latch': 1.3, 'Barrel under': .5, 'Gas system': .4, 'Rubber recoil': .7, 'Foregrip rail': .8,
-          'Ejected': .7}
+          'Stock upper spine': 1.8, 'Ejected': .7}
 
 
 def build(output, render=False, quick=False):

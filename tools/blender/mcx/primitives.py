@@ -1,12 +1,12 @@
 """Exact MCX exterior primitives."""
 import math
 import bpy
+from prop_kit.shapes import circle
 from weapon_kit.shapes import chamfered
 
 def create_primitives(asset, body, materials):
     anodized = materials['anodized']
     steel = materials['steel']
-    coating = materials['coating']
 
     def move_to(obj, collection=asset):
         for c in list(obj.users_collection):
@@ -33,7 +33,7 @@ def create_primitives(asset, body, materials):
         if bevel:
             mod = obj.modifiers.new('Machined edge radius', 'BEVEL')
             # Sub-millimetre machined chamfers need one segment; the large
-            # rounded forging/grip transitions override this below.
+            # rounded transitions override this in `loft`.
             mod.width = bevel; mod.segments = 1
             mod = obj.modifiers.new('Weighted corner normals', 'WEIGHTED_NORMAL')
             mod.keep_sharp = True; mod.weight = 40
@@ -79,12 +79,9 @@ def create_primitives(asset, body, materials):
         return loft(name, rings, mat, parent, bevel, rounded=False)
 
 
-    def turned(name, x, y, stations, mat, parent=body, sides=24):
+    def turned(name, x, y, stations, mat, parent):
         """A lathed part standing on Z, from (radius, height) stations."""
-        obj = loft(name, [[(x+r*math.cos(i*math.tau/sides), y+r*math.sin(i*math.tau/sides), z) for i in range(sides)]
-                          for r, z in stations], mat, parent, bevel=0)
-        obj.data.set_sharp_from_angle(angle=math.radians(30))
-        return obj
+        return loft(name, [[(x+a, y+b, z) for a, b in circle(r, 24)] for r, z in stations], mat, parent, bevel=0)
 
 
     def cylinder(name, loc, radius, depth, mat=steel, axis='X', parent=body, vertices=24, bevel=.00035):
