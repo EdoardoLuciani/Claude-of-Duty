@@ -1,6 +1,6 @@
 """Enemy rifles in the weapon frame: x left, y up, z along the bore, origin in the firing hand."""
 import numpy as np
-from forms import Sculpt, box, cylinder, ellipsoid, refine, tube, yaw
+from forms import Sculpt, box, cylinder, ellipsoid, tube, yaw
 from player_arms.sculpt import MM, noise, smoothstep
 from rig import BORE, SUPPORT, from_weapon, rigid
 from surfaces import Dress, rounded
@@ -14,11 +14,11 @@ ANCHORS = {'carbine': dict(muzzle=(0, BORE, .447), magBottom=(0, -.155, .135), e
 
 def _finish(name, field, color, rough, metal, triangles, seed, look, bare=None, detail=None, chip=.35, density=1.5):
     """Dust settles above the hand; the grip and magazine stay clean from handling."""
-    s = refine(field.mesh(1))
+    s = field.mesh(1)
     d = Dress(s, color, rough, metal)
     if detail:
         detail(d, *s.v.T.copy())
-    d.finish().wear(seed, chip, .28, scale=.00045, bare=bare, bleach=(.03, .028, .024), rounds=8).dust(seed + 1, look['dust'] * .45, fade=(0, .02))
+    d.finish().wear(seed, chip, .28, scale=.00045, bare=bare, bleach=(.03, .028, .024), rounds=2).dust(seed + 1, look['dust'] * .45, fade=(0, .02))
     s.v = from_weapon(s.v).astype(np.float32)
     d.up = s.normals()
     return d.part(name, rigid('HandR'), triangles, density=density, held=True)
@@ -58,15 +58,12 @@ def carbine(look, seed):
 
     def machined(d, x, y, z):
         right = x < 0
-        port = rounded(z - port_z, y - port_y, .034, .0095, .002)
-        d.h -= smoothstep(.0006, -.0006, port) * right * 1.8 * MM
         cover = rounded(z - port_z, y - port_y + .018, .036, .0060, .001)
         d.raise_(np.where(right, cover, 1), 1.0 * MM)
         d.groove(np.where(np.abs(x) > .008, y - .083, 1), .7 * MM, .0007)
         for a, b, r in ((.108, .064, .0032), (-.006, .060, .0030), (.024, .066, .0052), (.030, .052, .0030)):
             pin = np.where(np.abs(x) > .009, np.hypot(z - a, y - b) - r, 1)
             d.raise_(pin, .9 * MM)
-            d.groove(pin - .0004, .5 * MM, .0006)
         for k in range(4):
             d.groove(np.where((np.abs(x) > .010) & (y < .062), z - .090 - k * .0125, 1), .8 * MM, .0016)
         _teeth(d, y, z)
@@ -144,8 +141,6 @@ def ak(look, seed):
 
     def stamped(d, x, y, z):
         side = np.abs(x) > .010
-        for k in range(5):
-            d.groove(np.where((y > .101) & (z < .11), z + .022 + k * .026, 1), -1.1 * MM, .0034)
         d.groove(np.where(side, y - .0915, 1), .9 * MM, .0008)
         d.h -= smoothstep(.0008, -.0008, np.where(side, rounded(z - .108, y - .064, .018, .0075, .006), 1)) * 1.2 * MM
         for a, b in ((-.030, .060), (-.030, .080), (.020, .060), (.058, .054), (.134, .058), (.134, .084), (.090, .052)):

@@ -5,9 +5,8 @@
  * OW_SKIP_ASSETS=1 (`bun run build:ci`) skips Blender/model assets, but builds the world, which
  * runs Blender only for a changed prop recipe.
  *
- * Player arms run first, then the bandage, which re-saves player-arms.blend, then the arms cook.
- * Every weapon loads that blend, so arm changes rebuild all weapons. Then weapons,
- * independent attachments, interaction props and soldiers share one bounded pool.
+ * One bounded pool runs player arms, then the independent standalone builds (attachments, props,
+ * soldiers, surfaces), then the weapons, which load player-arms.blend and so wait for the arms.
  * The Bun stages (procedural textures, world generation) keep their own caches.
  *
  * Input hashes live in .cache/assets/, outside node_modules so `bun ci` keeps them.
@@ -46,6 +45,8 @@ interface AssetStep {
   outputs: string[];
   salt?: string[];
   commands: Array<[string, ...string[]]>;
+  /** A step that must finish first; queue it earlier. */
+  after?: AssetStep;
 }
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -91,7 +92,7 @@ const ARMS: AssetStep = {
   ],
 };
 
-/** MODEL_COOKS entries cooked by their own step before the pool, not by cookStep. */
+/** MODEL_COOKS entries cooked by their own step, not by cookStep. */
 const OWN_STEPS: Partial<Record<ModelId, AssetStep>> = { arms: ARMS };
 
 /** A standalone Blender build: `tools` starts with the build script or its directory, plus
@@ -249,15 +250,18 @@ async function build(step: AssetStep): Promise<void> {
   console.log(`[assets] ${step.id}: built in ${((performance.now() - start) / 1000).toFixed(0)}s`);
 }
 
-/** Build steps on JOBS workers; stops starting new steps after a failure. */
+/** Build steps in order on JOBS workers; stops starting new steps after a failure. */
 async function pool(steps: AssetStep[]): Promise<void> {
   const queue = [...steps];
+  const started = new Map<AssetStep, Promise<void>>();
   await Promise.all(
     Array.from({ length: JOBS }, async (): Promise<void> => {
-      while (!failed) {
-        const step = queue.shift();
-        if (!step) break;
-        await build(step);
+      for (let step = queue.shift(); step; step = queue.shift()) {
+        if (step.after) await started.get(step.after);
+        if (failed) break;
+        const work = build(step);
+        started.set(step, work);
+        await work;
       }
     })
   );
@@ -273,21 +277,17 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (!process.env.OW_SKIP_ASSETS) {
     mkdirSync(CACHE, { recursive: true });
     // Weapons load the arms blend, so they wait for it and hash its inputs.
-    await build(ARMS);
-    if (!failed) {
-      const armsHash = inputHash(ARMS);
-      await pool([
-        ...Object.keys(MODEL_COOKS)
-          .filter(isModelId)
-          .filter(
-            (id): boolean => !Object.hasOwn(OWN_STEPS, id) && !Object.hasOwn(STANDALONE_BUILDS, id)
-          )
-          .map((id): AssetStep => cookStep(id, [armsHash])),
-        ...Object.keys(STANDALONE_BUILDS)
-          .filter(isModelId)
-          .map((id): AssetStep => cookStep(id, [])),
-      ]);
-    }
+    const armsHash = inputHash(ARMS);
+    const weapons = Object.keys(MODEL_COOKS)
+      .filter(isModelId)
+      .filter(
+        (id): boolean => !Object.hasOwn(OWN_STEPS, id) && !Object.hasOwn(STANDALONE_BUILDS, id)
+      )
+      .map((id): AssetStep => ({ ...cookStep(id, [armsHash]), after: ARMS }));
+    const standalone = Object.keys(STANDALONE_BUILDS)
+      .filter(isModelId)
+      .map((id): AssetStep => cookStep(id, []));
+    await pool([ARMS, ...standalone, ...weapons]);
     if (!failed) stages.push(stage('export-proc-textures.ts', ...force));
   }
   const codes = await Promise.all(stages);

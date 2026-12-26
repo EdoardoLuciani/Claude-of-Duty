@@ -31,7 +31,8 @@ runtime `public/models/player/arms.glb`. Weapon builds load the arms scene for t
 4. `drape.py`: cloth solver that drapes a slack tube over the forearm. `sleeve.py` adds
    hems, seams, the cuff tab and camouflage.
 5. `detail.py`: tileable fabric slopes, two fabrics per texture.
-6. `build.py`: retopology, UVs, Cycles bakes from the sculpts, materials and export.
+6. `build.py`: retopology, UVs, maps projected from the sculpts by `../project.py`, materials and
+   export.
 7. `rig.py`: weights. `poses.py`: per-digit closing curves and the generated hand poses.
 
 ## Runtime contract

@@ -40,7 +40,7 @@ def data():
 if __name__ == '__main__':
     lip = [((x, y, z), 9, 1.0) for x, y, z in ((0, 82, 64), (15, 80, 57), (-15, 80, 57), (20, 74, 44), (-20, 74, 44), (12, 66, 27), (-12, 66, 27), (0, 62, 23))]
     worn = lip + [((0, -6, 72), 11, .75), ((28, -6, 44), 9, .8), ((0, -69, 57), 9, .6), ((-14, 50, 62), 7, .6), ((0, 78, 70), 6, .9)]
-    a = Attachment('acog', 2048, {
+    a = Attachment('acog', 1024, {
         'housing': lambda inks: coated(BLACK, .47, wear=.42, scuff=.55, grain=.55, thin=1.9, dust=.26, inks=inks, knocks=worn),
         'mount': lambda inks: coated((.0165, .0172, .0182), .40, wear=.4, scuff=.5, grain=.3, dust=.2, inks=inks, knocks=[((s * 14, y, 2), 7, .6) for s in (-1, 1) for y in (-49, 45)]),
         'screw': lambda inks: bright((.045, .045, .047), .36, dust=.12, inks=inks),

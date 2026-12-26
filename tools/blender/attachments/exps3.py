@@ -47,15 +47,15 @@ def ring_marks():
 
 def label():
     """The laser safety sticker."""
-    ground, ink = Canvas(22, 9.6, 36), Canvas(22, 9.6, 36)
+    ground, ink = Canvas(22, 9.6, 14), Canvas(22, 9.6, 14)
     ground.rect(0, 0, 21.4, 9.0)
     for r, value in ((3.9, 1), (3.1, 0)):
         ink.polygon([(-7.2 + r * cos(t), -.6 + r * sin(t)) for t in (pi / 2, pi * 7 / 6, pi * 11 / 6)], value)
     for i in range(12):
         t = tau * i / 12
         ink.polygon([(-7.2 + .16 * sin(t), -.9 - .16 * cos(t)), (-7.2 + 1.5 * cos(t), -.9 + 1.5 * sin(t)), (-7.2 - .16 * sin(t), -.9 + .16 * cos(t))])
-    ink.lines([('CLASS 1 LASER PRODUCT', 1.8, 3.2, .80), ('This product complies with', 2.0, 1.6, .62), ('21 CFR, Part 1040.10,', 2.0, .3, .62),
-               ('1040.11 and', 2.0, -1.0, .62), ('IEC60825-1:2014', 2.0, -2.3, .62)], 'sans')
+    for y, w in ((3.2, 11.0), (1.6, 10.0), (.3, 9.5), (-1.0, 6.0), (-2.3, 8.5)):
+        ink.rect(-3.7 + w / 2, y, w, .45)
     ink.rect(8.7, 0, .16, 8.4)
     ink.rect(9.6, -.5, .5, 5.4)
     ink.polygon([(8.95, 2.2), (10.25, 2.2), (9.6, 3.9)])
@@ -150,7 +150,6 @@ if __name__ == '__main__':
     lever = [(20.6, -7.6), (20.6, .8), (12.0, .8), (7.4, -1.6), (-33.4, -1.8), (-34.4, -2.8), (-34.4, -7.0), (-33.4, -7.9)]
     a.add('Lever', plate(lever[::-1], -28.4, -22.8, 'x'), 'mount', .7)
     a.rows('Lever', (-28.4, -28.6, -4.8), LEFT, UP, 6, 1.5, (.65, 4.6), .5)
-    a.add('Lever roller', revolve([(23.0, 3.2), (27.8, 3.2)], 16, LEFT, (0, 14.0, -3.4)), 'steel', .2)
 
     # Markings and screws on the hood.
     for side in (-1, 1):

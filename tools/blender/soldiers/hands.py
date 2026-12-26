@@ -1,6 +1,6 @@
 """Gloved hands closed around the rifle, and boots."""
 import numpy as np
-from forms import Sculpt, Shape, box, cylinder, ellipsoid, refine, tube
+from forms import Sculpt, Shape, box, cylinder, ellipsoid, tube
 from player_arms.sculpt import MM, smoothstep
 from rig import J, chain, from_weapon, rigid, to_weapon, unit
 from surfaces import Dress
@@ -44,7 +44,7 @@ def glove(suffix, look, seed):
     if look['heavy']:
         field.add(tube(knuckles + out * .0125, [.0085] * 4, [.0045] * 4, side=np.cross(row, out)), .003)
     field.cut(cylinder(hand + back * .112, hand + back * .19, .08), .003)
-    s = refine(field.mesh(2))
+    s = field.mesh(2)
     q = s.v.copy()
     base, palm = np.asarray(look['glove']), np.asarray(look['palm'])
     d = Dress(s, base, .84)
@@ -68,11 +68,8 @@ def glove(suffix, look, seed):
     strap = np.abs(t - .066) - .0125
     d.raise_(strap, 1.7 * MM)
     d.tint(smoothstep(.001, -.001, strap), base * .55, .9)
-    around = np.arctan2((q - wrist) @ row, (q - wrist) @ np.cross(back, row)) * .034
-    d.sew(np.abs(t - .066) - .0095, around, base * 1.5)
-    d.sew(t - .108, around, base * 1.5)
     d.crumple(q, .012, 1.1 * MM, seed, .5 + smoothstep(.03, .08, t))
-    d.finish().wear(seed + 1, .5, .36, scale=.0007, rounds=10).dust(seed + 2, look['dust'])
+    d.finish().wear(seed + 1, .5, .36, scale=.0007, rounds=3).dust(seed + 2, look['dust'])
     s.v = from_weapon(s.v).astype(np.float32)
 
     def weights(p):
@@ -96,19 +93,16 @@ def boot(look, seed):
         field.add(shape, .022)
     field.cut(box((x0, .335, -.02), (.12, .10, .12), .001), .002)
     field.cut(box((x0, -.022, .04), (.12, .036, .25), .001), .001)
-    upper = refine(field.mesh(3))
+    upper = field.mesh(3)
     p = upper.v.copy()
     x, y, z = p[:, 0] - x0, p[:, 1], p[:, 2]
     base = np.asarray(look['boot'])
     d = Dress(upper, base, .86)
-    thread = base * 1.35
     nose = np.hypot(x / .050, (z - .150) / .062) - 1
     toe = nose * .05
     d.raise_(toe, 1.6 * MM)
-    d.sew(toe + .004, np.arctan2(x, z - .1) * .06, thread)
     heel = (z + .030 + .35 * np.maximum(y - .06, 0)) + .010
     d.raise_(np.where(y < .135, heel, 1), 1.6 * MM)
-    d.sew(np.where(y < .135, heel + .004, 1), y, thread)
     collar = y - .222
     d.h += 2.2 * MM * smoothstep(-.004, .004, collar)
     # Tongue gap, lace rows and hooks up the front.
@@ -125,7 +119,7 @@ def boot(look, seed):
     d.tint(d.raise_(eyelet, 1.4 * MM), (.05, .045, .04), .4)
     d.crumple(p, (.016, .010, .016), 1.8 * MM, seed, np.exp(-((y - .115) / .035) ** 2) + .25)
     d.crumple(p, .008, .5 * MM, seed + 1)
-    d.finish().wear(seed + 2, .55, .36, scale=.0010, rounds=14).dust(seed + 3, look['dust'], fade=(.32, .02))
+    d.finish().wear(seed + 2, .55, .36, scale=.0010, rounds=4).dust(seed + 3, look['dust'], fade=(.32, .02))
     weights = lambda q: chain(q, ['LegL', 'FootL', 'ToeL'], (.032, .022))
     parts = [d.part('Boot', weights, 780, mirrored=True, pieces=lambda q: (q[:, 0] > x0).astype(int), hide=lambda q: q[:, 1] < .012)]
     # Rubber sole: the boot's own outline, a welt wider, down to the ground.
@@ -135,12 +129,12 @@ def boot(look, seed):
         return np.maximum(side - .0025, np.abs(y - .0175) - .0170)
     ground = Sculpt.of([Shape((x0 - .07, -.004, -.10), (x0 + .07, .04, .20), footprint)], .0020, .003)
     ground.cut(box((x0, .0, .012), (.2, .008, .020), .003), .004)
-    sole = refine(ground.mesh(2))
+    sole = ground.mesh(2)
     p = sole.v
     d = Dress(sole, look['sole'], .8)
     lug = np.minimum(np.abs((p[:, 2] / .017 + .2 * np.sin(p[:, 0] * 90)) % 1 - .5) * .017, 1)
     d.groove(np.where(p[:, 1] < .014, lug, 1), 2.6 * MM, .0026)
     d.groove(p[:, 1] - .030, 1.0 * MM, .0014)
-    d.finish().wear(seed + 4, .5, .3, bleach=(.03, .025, .02)).dust(seed + 5, look['dust'] * .9, fade=(.12, .02))
+    d.finish().wear(seed + 4, .5, .3, bleach=(.03, .025, .02), rounds=3).dust(seed + 5, look['dust'] * .9, fade=(.12, .02))
     parts.append(d.part('Sole', weights, 340, mirrored=True))
     return parts

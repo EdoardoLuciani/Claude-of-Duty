@@ -1,8 +1,8 @@
-"""Finishes shared by every part: prints, sewing, wear, dust and the part record itself."""
+"""Finishes shared by every part: prints, wear, dust and the part record itself."""
 from dataclasses import dataclass
 
 import numpy as np
-from player_arms.sculpt import MM, Surface, fbm, lerp, noise, smoothstep, stitch
+from player_arms.sculpt import Surface, fbm, lerp, noise, smoothstep
 
 
 @dataclass
@@ -52,7 +52,7 @@ def camouflage(p, palette, scale=1., seed=0):
 
 
 class Dress:
-    """Accumulates relief, thread and paint on a sculpt before it is displaced once."""
+    """Accumulates relief and paint on a sculpt before it is displaced once."""
 
     def __init__(self, surface, color, rough=.88, metal=0.):
         self.s, self.n = surface, len(surface.v)
@@ -70,14 +70,6 @@ class Dress:
 
     def groove(self, distance, depth, width=.0008):
         self.h -= depth * np.exp(-(distance / width) ** 2)
-
-    def sew(self, distance, along, color, live=1.):
-        """Lockstitch sized for one texel per millimetre: raised thread, sunken holes, pulled fabric."""
-        thread, hole = stitch(np.abs(distance), along, .0052, .70, .00085)
-        thread, hole = thread * live, hole * live
-        self.h += .55 * MM * (thread * .7 - hole * .6 - np.exp(-(distance / .003) ** 2) * live * .55)
-        self.color = mix(self.color, color, np.clip(thread * 1.1, 0, 1))
-        self.color = self.color * (1 - .4 * hole)[:, None]
 
     def tint(self, mask, color, rough=None, metal=None):
         self.color = mix(self.color, color, mask)
@@ -143,8 +135,3 @@ def rounded(u, v, half_u, half_v, radius):
     """Signed distance to a rounded rectangle."""
     a, b = np.abs(u) - half_u + radius, np.abs(v) - half_v + radius
     return np.hypot(np.maximum(a, 0), np.maximum(b, 0)) + np.minimum(np.maximum(a, b), 0) - radius
-
-
-def outline(u, v, half_u, half_v):
-    """Arc length along a rectangle's nearer side, for stitches."""
-    return np.where(np.abs(np.abs(u) - half_u) < np.abs(np.abs(v) - half_v), v, u)

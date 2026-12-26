@@ -10,7 +10,7 @@ const ROOT = resolve(import.meta.dirname, '..');
 export const GLTFPACK_VERSION = 'gltfpack 1.3';
 const CORES = availableParallelism();
 /** Asset steps that run at once, and each one's share of the CPUs. */
-export const JOBS = Math.max(1, Math.min(4, Math.floor(CORES / 4)));
+export const JOBS = Math.max(1, Math.min(4, Math.floor(CORES / 2)));
 export const THREADS = String(Math.max(1, Math.floor(CORES / JOBS)));
 // Preserve named mechanics and authored timing. Float positions/UVs avoid
 // dequantization wrapper nodes and texture-transform clones in the runtime.
@@ -67,7 +67,7 @@ const soldier = (
   flags: BAKED,
 });
 export const MODEL_COOKS = {
-  // tools/build-assets.ts cooks this in its arms step, before the pooled weapon builds.
+  // tools/build-assets.ts cooks this in its arms step, before the weapon builds.
   arms: {
     directory: '.cache/blender/player/arms',
     source: 'arms.glb',

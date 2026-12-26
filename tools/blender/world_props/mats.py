@@ -4,7 +4,7 @@ from functools import lru_cache
 
 import bpy
 
-SAMPLES = 4
+SAMPLES = 2
 
 
 class Graph:

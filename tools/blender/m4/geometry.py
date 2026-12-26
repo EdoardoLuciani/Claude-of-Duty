@@ -176,7 +176,8 @@ def build_geometry(shop, materials):
         (-.035,.006),(-.037,.013)],.0138,steel,bevel=.00045,rounded=True)
     for z in (-.041,.018):
         box('GI guard mounting ear',(0,.014,z),(.030,.009,.006),anodized,bevel=.0008)
-        cyl('GI guard retaining pin',(0,.0115,z),.0012,.031,steel,axis='X',sides=20)
+    # The front pin is buried in the receiver; the rear one stands proud of its ear.
+    cyl('GI guard retaining pin',(0,.0115,.018),.0012,.031,steel,axis='X',sides=20)
     for z in (-.106,.048):cyl('Takedown pin',(0,.049,z),.00315,.040,steel,axis='X',sides=24)
     # Colt reference: a broad sloped deflector, then an outward/rearward assist.
     # Cross-sections taper the casting into the upper, not a thin detached plate.
@@ -295,7 +296,7 @@ def build_geometry(shop, materials):
             core=o
             # Separate gas-tube clearance above the circular barrel gauge.
             cut(core,box('CUT',(0,.091,.5*(HG_FRONT+HG_REAR)),(.0045,.0042,.319),None,None,0))
-    # Six-bolt mounting flange and barrel nut sit within the nominal rail envelope.
+    # The mounting flange and barrel nut sit within the nominal rail envelope.
     # Stand just proud of the panel ends: flush faces would black out each other's occlusion.
     flange=tube('RIS II bolt-up flange',(0,BORE,HG_REAR-.0038),.026,.014605,.0084,fde)
     cut(flange,box('CUT',(0,.091,HG_REAR-.004),(.0045,.0042,.016),None,None,0))
@@ -304,10 +305,6 @@ def build_geometry(shop, materials):
     for side in (-1,1):
         cut(flange,box('CUT rail shoulder relief',(side*.017,BORE+.0286-picatinny.NECK_DEPTH-.0002+.005,HG_REAR-.004),
                       (.019,.010,.010),None,None,0))
-    for i in range(6):
-        a=math.tau*i/6+.20;x=math.cos(a)*.0218;y=BORE+math.sin(a)*.0218
-        screw=cyl('RIS II mounting screw',(x,y,HG_REAR-.0025),.0032,.005,steel,axis='Z',sides=24)
-        cut(screw,cyl('CUT',(x,y,HG_REAR+.0005),.00145,.002,None,None,'Z',6,0))
     # Identical rail profile on top/bottom/sides; rotate, never scale its head.
     guard_groove,bottom_radius=-.250,.02855
     def rail(name,z0,z1,side='top',mat=fde):
@@ -390,7 +387,6 @@ def build_geometry(shop, materials):
         rings.append(ring)
     grip=loft('A2 sculpted grip',rings,materials['grip'],bevel=0)
     profile('A2 finger ledge',[(.030,-.019),(.025,-.028),(.043,-.031),(.047,-.023)],.032,polymer,bevel=.0015,rounded=True)
-    cyl('A2 grip screw',(0,-.059,.071),.0048,.002,steel,axis='Y',sides=24)
     # SOPMOD storage needs only the shallow recess at each visible cap.
     cheek=[(-.003,.091),(.003,.091),(.013,.087),(.024,.076),(.0325,.060),(.033,.049),(.029,.040),(.018,.0385),(.009,.048),(-.009,.048),(-.018,.0385),(-.029,.040),(-.033,.049),(-.0325,.060),(-.024,.076),(-.013,.087)]
     stock_body=loft('LMT SOPMOD body',[[(x,y,z) for x,y in cheek] for z in (.095,.112,.261,.274)],polymer,bevel=.001,rounded=True)
@@ -475,8 +471,8 @@ def build_geometry(shop, materials):
 
     detail(Detail(shop,asset,xyz,(1,0,0),(0,0,1),(0,1,0)),BORE,GAS,HG_REAR,HG_FRONT)
     for name,pos in [('MOUNT_optic',(0,BORE+.0286,-.067)),('SOCKET_muzzle',(0,BORE,FH_TIP)),('SOCKET_ejection',(.023,.081,-.052)),('SOCKET_sight',(0,SIGHT_Y,.034)),('SOCKET_front_post',(0,SIGHT_Y,GAS-.007)),('SOCKET_bolt_face',(0,BORE,BOLT_FACE)),('SOCKET_barrel_crown',(0,BORE,CROWN))]:empty(name,pos,rig)
-    # Explicit static components retain exported envelopes/clearance evidence,
-    # including mounting screws, rather than hiding them in a receiver primitive.
+    # Explicit static components retain exported envelopes/clearance evidence
+    # rather than hiding them in a receiver primitive.
     for o in asset.objects:
         if o.type!='MESH' or o.parent!=body:continue
         parent=guard_root if o.name.startswith('RIS II') else stock_root if o.name.startswith(('LMT ','SOPMOD ')) else None

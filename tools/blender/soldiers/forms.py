@@ -203,10 +203,6 @@ def refine_with(surface, values):
     return fine, grown
 
 
-def refine(surface):
-    return refine_with(surface, surface.v)[0]
-
-
 def compact(v, f):
     """Drop vertices no face uses. Also returns the indices of those kept."""
     used, index = np.unique(f, return_inverse=True)

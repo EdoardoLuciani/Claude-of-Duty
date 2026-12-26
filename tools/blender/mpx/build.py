@@ -342,7 +342,7 @@ def build(output, render=False, quick=False):
     for side in (-1,1):
         traced('Grip traction inset',[(630,332),(663,335),(646,377),(626,412),(587,396),(608,357)],
                .0014,stipple,y=side*.0169,bevel=.0006)
-    for i in range(8):
+    for i in range(2):
         x=-.046-i*.0031; z=-.097-i*.0054
         box('Grip front traction rib',(x,0,z),(.0015,.027,.0010),rubber,bevel=.0004)
 
