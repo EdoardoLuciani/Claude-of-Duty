@@ -110,19 +110,14 @@
     }
   },
   "stats": {
-    "triangles": 16076,
+    "triangles": 13341,
     "primitives": 3,
     "materials": 1,
     "images": 4,
-    "bytes": 4550604
+    "bytes": 12882000
   },
-  "textureResolutions": {
-    "base": 1024,
-    "orm": 1024,
-    "normal": 1024,
-    "emission": 1024
-  },
-  "geometry": "One rigidly weighted mechanical skin; lettering/traction baked from retained high source",
+  "textureResolution": 2048,
+  "geometry": "One rigidly weighted mechanical skin; lettering, grip texture and small edges exist only in the bake",
   "handAnimation": "Blender wrist and finger controls; shared runtime skins and shoulder IK",
   "source": "tools/blender/p320/build.py + tools/blender/p320/ + tools/blender/p320/actions.py + tools/blender/p320/hand-reference.ts",
   "attachments": {

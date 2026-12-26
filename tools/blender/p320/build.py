@@ -12,10 +12,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from p320.animations import select_clip
 from p320.actions import author_actions
 from p320.export import export_asset
+from p320.finishes import TEXELS, detail, finishes, glow, grip_panels
 from p320.geometry import build_geometry
-from p320.materials import ATLAS_RESOLUTIONS, bake_atlas
 from p320.studio import build_studio
 from p320.skin import build_skin
+from weapon_kit.bake import Workshop, spares
+from weapon_kit.detail import Detail
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -38,17 +40,14 @@ def build(output, render=False, quick=False):
     studio = bpy.data.collections.new('STUDIO | excluded from export')
     scene.collection.children.link(studio)
 
-    asset, coords, pivots, weapon_meshes = build_geometry(asset)
+    shop = Workshop('P320', output / 'textures', density=TEXELS, apart=(
+        'slide', 'barrel', 'magazine', 'magazine_spare', 'magazine_round', 'magazine_spare_round', 'MUZZLE_device', 'MUZZLE_device_removed'))
+    pivots = build_geometry(asset, shop, finishes(grip_panels()))
     rig, body, slide, barrel, trigger, catch, mag, spare, round_live, round_spare = pivots
-    bake_atlas(output, asset, coords, weapon_meshes)
-    # Spare shares the same evaluated geometry and atlas UVs.
-    for obj in list(asset.objects):
-        if obj.type == 'MESH' and obj.parent in (mag, round_live):
-            clone = obj.copy()
-            clone.data = obj.data
-            asset.objects.link(clone)
-            clone.parent = spare if obj.parent == mag else round_spare
-            clone.name = obj.name + ' | spare'
+    detail(Detail(shop, asset, lambda v: v, (-1, 0, 0), (0, 1, 0), (0, 0, 1)))
+    shop.run(asset)
+    glow([o for o in asset.objects if o.name.startswith('SIGLITE | tritium')], output / 'textures')
+    spares(asset, {mag: spare, round_live: round_spare})
 
     parts = [rig, slide, barrel, trigger, catch, mag, spare, round_live, round_spare]
     clips, controls, hands = author_actions(ROOT, asset, rig, parts, mag, spare,
@@ -59,7 +58,7 @@ def build(output, render=False, quick=False):
     select_clip(parts, hands, clips, 'Idle')
     cameras = build_studio(studio, hands, quick)
     notes=bpy.data.texts.new('START HERE')
-    notes.write('P320 FULL-SIZE / GENERATED PREVIEW\nEdit tools/blender/p320/, not this file.\nCatalog-matched nonfunctional Nitron Full-Size exterior.\nEight weapon + wrist/finger NLA actions.\nHands use existing glove/sleeve meshes; authored deformation lives in this file.\nSelect the same clip on weapon controls and the two armatures.\nRuntime exports hand controls and reuses shared skins (no duplicated texture cost).\nRun tools/blender/p320/review.py for stills or an animation reel.\nPacked base/ORM/normal/emission atlas (sizes in manifest textureResolutions); high bake sources and studio are excluded from GLB.\nNot manufacturing geometry; not endorsed by SIG SAUER.\n')
+    notes.write('P320 FULL-SIZE / GENERATED PREVIEW\nEdit tools/blender/p320/, not this file.\nCatalog-matched nonfunctional Nitron Full-Size exterior.\nEight weapon + wrist/finger NLA actions.\nHands use existing glove/sleeve meshes; authored deformation lives in this file.\nSelect the same clip on weapon controls and the two armatures.\nRuntime exports hand controls and reuses shared skins (no duplicated texture cost).\nRun tools/blender/p320/review.py for stills or an animation reel.\nOne baked atlas; the authored components, hands and studio are excluded from the GLB.\nNot manufacturing geometry; not endorsed by SIG SAUER.\n')
     scene['clips']=json.dumps(clips)
     scene['hand_collection']='P320 | authored hands (shared appearance)'
     for s in bpy.data.screens:
@@ -72,9 +71,9 @@ def build(output, render=False, quick=False):
     if render:
         for name,cam in cameras.items():
             scene.camera=cam;scene.render.filepath=str(output/'renders'/f'{name}.png');bpy.ops.render.render(write_still=True)
-    stats = export_asset(asset, coords, clips, output)
+    stats = export_asset(asset, clips, output)
     manifest={'asset':'SIG P320 Nitron Full-Size | visual reconstruction','units':'metres','blender_forward':'+Y','gltf_forward':'-Z','clips':clips,'stats':stats,
-     'textureResolutions':ATLAS_RESOLUTIONS,'geometry':'One rigidly weighted mechanical skin; lettering/traction baked from retained high source','handAnimation':'Blender wrist and finger controls; shared runtime skins and shoulder IK',
+     'textureResolution':shop.size[0],'geometry':'One rigidly weighted mechanical skin; lettering, grip texture and small edges exist only in the bake','handAnimation':'Blender wrist and finger controls; shared runtime skins and shoulder IK',
      'source':'tools/blender/p320/build.py + tools/blender/p320/ + tools/blender/p320/actions.py + tools/blender/p320/hand-reference.ts',
      'attachments':{
       'muzzle':{'mount':'MOUNT_muzzle','parent':'barrel','position':[0,.037,-.152],

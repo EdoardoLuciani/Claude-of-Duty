@@ -2,8 +2,9 @@
 import math
 import bpy
 from mathutils import Matrix, Vector
+from common import active
+from weapon_kit.bake import join
 from .animations import select_clip
-from .surfaces import active
 
 
 def build_skin(asset, parts, clips):
@@ -38,33 +39,32 @@ def build_skin(asset, parts, clips):
     bpy.ops.object.mode_set(mode='OBJECT')
     for bone in arm.pose.bones:
         bone.rotation_mode = 'QUATERNION'
-    # Removable muzzle states stay ordinary meshes under the moving barrel.
-    surfaces = [obj for obj in asset.objects if obj.type == 'MESH'
-                and obj.parent.name not in ('MUZZLE_device', 'MUZZLE_device_removed')]
-    for obj in surfaces:
+    # The named parts stay editable, and the checks measure them; copies of them become the skin.
+    source = bpy.data.collections.new('P320 | authored components')
+    bpy.context.scene.collection.children.link(source)
+    surfaces = []
+    for part in [o for o in asset.objects if o.type == 'MESH']:
+        source.objects.link(part)
+        if part.parent.name in ('MUZZLE_device', 'MUZZLE_device_removed'):
+            # Removable muzzle states stay ordinary meshes under the moving barrel.
+            join([part], part.name)
+            continue
+        obj = part.copy()
+        obj.data = part.data.copy()
+        asset.objects.link(obj)
+        asset.objects.unlink(part)
+        part.hide_render = True
+        surfaces.append(obj)
         parent = obj.parent
-        # Spare UV/topology is shared until skinning; weights must not alias
-        # another object's differently named joint table during the join.
-        obj.data = obj.data.copy()
-        obj.vertex_groups.clear()
         group = obj.vertex_groups.new(name=parent.name)
         group.add(list(range(len(obj.data.vertices))), 1, 'REPLACE')
         world = obj.matrix_world.copy()
         obj.parent = arm
         obj.matrix_parent_inverse = Matrix.Identity(4)
         obj.matrix_world = world
-    active(surfaces[0])
-    for obj in surfaces:
-        obj.select_set(True)
-    bpy.ops.object.join()
-    surface = bpy.context.object
-    surface.name = 'P320_surface'
+    surface = join(surfaces, 'P320_surface')
     # Apply the join object's transform so skin bind space is the armature space.
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    surface.data.materials.clear()
-    surface.data.materials.append(bpy.data.materials['P320 | baked unique PBR'])
-    for poly in surface.data.polygons:
-        poly.material_index = 0
     mod = surface.modifiers.new('Rigid mechanical skin', 'ARMATURE')
     mod.object = arm
     # Keep native names and sockets under the corresponding moving bone.
@@ -123,7 +123,6 @@ def build_skin(asset, parts, clips):
     arm.animation_data.use_nla = True
     # Object actions remain editable bake-source controls, but must not also be
     # exported as duplicate nodes alongside the animated bones of the same name.
-    source = bpy.data.collections['P320 | high bake source (not exported)']
     for obj in controls:
         for owner in list(obj.users_collection):
             owner.objects.unlink(obj)

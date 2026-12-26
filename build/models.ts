@@ -191,7 +191,7 @@ export const MODEL_COOKS = {
   tlr_rm1: attachment('tlr-rm1', 'tlr-rm1-optimized.glb', 'tlr_rm1'),
   dd_vertical: attachment('dd_vertical', 'dd_vertical.glb', 'dd_vertical', ['-vc', '16']),
   afg2: attachment('afg2', 'afg2.glb', 'afg2', ['-vc', '16']),
-  // The P320 error limit clips the rounded optical opening on this smaller asset.
+  // A larger error limit clips the rounded optical opening.
   exps3: attachment('eotech-exps3-0', 'exps3-0.glb', 'exps3', [
     '-si',
     '0.50',
@@ -204,7 +204,7 @@ export const MODEL_COOKS = {
     authored: 'src/weapons/authored/p320-full-size',
     source: 'p320-full-size.glb',
     output: 'public/models/weapons/p320-full-size.runtime.glb',
-    flags: ['-si', '0.50', '-se', '0.001', '-sp'],
+    flags: BAKED_GUN,
   },
 };
 
