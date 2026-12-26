@@ -187,7 +187,7 @@ def build_geometry(asset, shop, finish_named):
     nose = trough(.0080, .0300)
     boolean(shell, loft('CUT', [[(x * k, y, SPRING + (z - SPRING) * (k if z < SPRING else 1)) for x, z in nose] for y, k in ((.1215, 1), (.1490, 1), (NOSE, .94))], **TOOL), 'UNION')
     cut_box(shell, (-.0084, -.060, .0150), (.0084, .1215, .0304))              # channel over the frame's rails
-    cut_box(shell, (-.0103, .0340, .0200), (.0103, .1370, .0455))              # barrel tunnel
+    cut_box(shell, (-.0103, .0340, .0200), (.0103, .1370, .0460))              # barrel tunnel, up into the port
     cut_bore(shell, .130, .160, .0076, count=40)
     cut_bore(shell, .1300, .1484, .0076, .0400)                                # room for the tilted barrel
     cut_bore(shell, .1100, .160, .0050, SPRING, 32)

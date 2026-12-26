@@ -101,7 +101,7 @@ def detail(d):
         d.rows(slide, (0, y, .0496), (0, 0, 1), (0, 1, 0), 1, 0, (24, .35), .45, round=.08)
 
     # Striker plate, chassis tongue and pins on the rear face.
-    d.stamp('Rear striker cover', (0, -.0360, .0384), (0, -1, .22), (0, .22, 1), rect(8.7, 11.2, 1.0, 4), .45, round=.15)
+    d.stamp('Rear striker cover', (0, -.0354, .0384), (0, -1, .22), (0, .22, 1), rect(8.7, 11.2, 1.0, 4), .45, round=.15)
     d.stamp('Chassis | rear tongue', (0, -.0424, .0218), (0, -1, .9), (0, .9, 1), rect(6.6, 7.4, .9, 4), .22, round=.12)
 
     # Barrel hood lettering, on the port side.
@@ -130,8 +130,9 @@ def detail(d):
         d.slot(frame, side, .01285, (-.0116, .0158), (.0022, .0158), .0016, .7, round=.25)
     d.text(frame, 'EXETER, NH', -1, .01215, (.0206, .0187), .0021, 'stamp', depth=2.2)
     d.text(frame, 'FULL  MEDIUM', -1, .0129, (.1010, .0208), .0020, 'stamp', depth=2.0)
-    d.rows(frame, (0, .0697, -.0112), (0, 1, 0), (0, 0, 1), 8, 2.35, (13.5, 1.05), .75, step=(0, 0, 1), round=.3)
-    d.rows(frame, (0, .0600, -.0330), (0, 0, -1), (0, 1, 0), 1, 0, (.28, 24), .18, round=.08)
+    for i, y in enumerate((.0692, .0691, .0686, .0682, .0682, .0682, .0683, .0684)):    # the guard's front is curved
+        d.rows(frame, (0, y, -.0194 + i * .00235), (0, 1, 0), (0, 0, 1), 1, 0, (13.5, 1.05), .75, round=.3)
+    d.rows(frame, (0, .0580, -.0208), (0, 0, -1), (0, 1, 0), 1, 0, (.28, 20), .18, round=.08)
     d.rows(frame, (0, .1060, .0020), (0, 0, -1), (0, 1, 0), 1, 0, (.28, 74), .15, round=.08)
     d.text('Identification plate', '58C017320', -1, .0125, (.0033, .0187), .0025, 'stamp', color=(.03, .03, .032), depth=-1.6)
 

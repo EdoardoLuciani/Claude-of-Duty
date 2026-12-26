@@ -425,7 +425,8 @@ def sphere(count):
 
 def visible(tree, corners, directions):
     """Whether any sampled point of a face sees out of its body."""
-    normal = np.cross(corners[1] - corners[0], corners[2] - corners[0])
+    # Twice the whole polygon's area vector: its first corners may lie on one line.
+    normal = newells(corners, [range(len(corners))])[0] * 2
     size = np.linalg.norm(normal)
     if size < 1e-9:
         return False
