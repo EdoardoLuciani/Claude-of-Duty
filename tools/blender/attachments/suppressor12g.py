@@ -6,7 +6,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from attachments.kit import FORWARD, Attachment, Canvas, revolve
 from prop_kit.shapes import flats
-from weapon_kit.finishes import coated
+from weapon_kit.finishes import CARBON, coated
 
 LENGTH, BORE, R = 220, 10.6, 25.4
 BLACK = (.0120, .0124, .0135)
@@ -28,17 +28,13 @@ def shield():
     return canvas
 
 
-def faceted(t, r, y):
-    """Six broad flats milled over a ring."""
-    return flats(6, R - 1.7, R - 2.6)(t, r, y)
-
-
 if __name__ == '__main__':
     a = Attachment('suppressor12g', 1024, {
         'black': lambda inks: coated(BLACK, .50, wear=.42, scuff=.5, grain=.35, thin=2.0, dust=.18, inks=inks, knocks=RUBBED,
                                      soot=[((0, LENGTH, 0), 16, .7)]),
-        'bore': lambda inks: coated((.012, .011, .010), .8, dust=0),
+        'bore': lambda inks: coated(CARBON, .8, dust=0),
     }, {'Blast baffle': .2})
+    faceted = flats(6, R - 1.7, R - 2.6)    # broad flats milled over a ring
     a.add('Neck', revolve([(0, 9.7), (0, 14.2), (.4, 14.6), (4, 14.6), (5, 20.4), (6, 21.4), (10, 21.4), (10, 9.7)], 40, closed=True), 'black')
     # Blast chamber: milled rings at both ends, plain and lasered in the middle.
     a.add('Blast chamber', revolve([(9.6, 18), (9.6, 22.4), (11.4, R), (22, R), (23, 24.2), (60, 24.2), (61, R), (71.4, R), (73, 23.0), (73, 18)],

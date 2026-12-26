@@ -5,7 +5,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from attachments.kit import Attachment, block, revolve
 from attachments.srd762ti import GRAPHITE, TITANIUM, address, welds
-from weapon_kit.finishes import CUT, coated
+from weapon_kit.finishes import CARBON, CUT, coated
 
 LENGTH, BORE = 280, 5.6
 SEGMENT = 48.3
@@ -17,7 +17,7 @@ if __name__ == '__main__':
         'graphite': lambda inks: coated(tuple(c * 1.1 for c in GRAPHITE), .56, TITANIUM, wear=.30, scuff=.6, grain=.45, thin=1.5, dust=.12,
                                         inks=inks, knocks=RUBBED, soot=[((0, LENGTH, 0), 10, .9)]),
         'steel': lambda inks: coated((.018, .019, .020), .48, wear=.4, scuff=.5, dust=.12, inks=inks, edge=.6),
-        'bore': lambda inks: coated((.012, .011, .010), .8, TITANIUM, dust=0),
+        'bore': lambda inks: coated(CARBON, .8, TITANIUM, dust=0),
     }, {'Blast': .25, 'QD': 1.4, 'Shoulder': 1.3})
     a.add('QD collar', revolve([(0, 12), (0, 19.6), (1, 20.6), (9, 20.6), (10, 19.6), (10, 12)], 40, closed=True), 'steel', .3)
     a.knurl('QD collar', 1.8, 8.2, 20.5, 72, .35)

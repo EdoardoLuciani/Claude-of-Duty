@@ -6,7 +6,6 @@ from pathlib import Path
 
 import bpy
 from mathutils import Vector
-from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import attachment_source
@@ -45,15 +44,9 @@ objects = attachment_source.seat('m4_72', mount, host)
 brake_exit = attachment_source.named(objects, 'SOCKET_muzzle')
 shell, = [o for o in objects if o.type == 'MESH']
 inverse = mount.matrix_world.inverted()
-transform = inverse @ shell.matrix_world
-points = [transform @ v.co for v in shell.data.vertices]
-shell.data.calc_loop_triangles()
-# The retained barrel tip is concealed inside the solid art. Test the visible
-# shell, ignoring only the closed rear face at the shared seating plane.
-faces = [tuple(t.vertices) for t in shell.data.loop_triangles
-         if any(points[i].y > 1e-6 for i in t.vertices)]
-surface = BVHTree.FromPolygons(points, faces, all_triangles=True)
-low, high = [tuple(f(p[i] for p in points) for i in range(3)) for f in (min, max)]
+points, faces = attachment_source.geometry([shell], inverse)
+surface = attachment_source.tree(points, faces)
+low, high = points.min(0), points.max(0)
 assert (inverse @ brake_exit.matrix_world.translation - Vector((0, high[1], 0))).length < 1e-6
 assert (inverse.to_3x3() @ brake_exit.matrix_world.to_3x3() @ forward - forward).length < 1e-6
 for sight in (bpy.data.objects['SOCKET_sight'], bpy.data.objects.get('SOCKET_front_post')):

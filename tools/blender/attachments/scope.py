@@ -5,7 +5,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from attachments.kit import BACK, FORWARD, LEFT, RIGHT, UP, Attachment, Canvas, block, plate, rail, revolve
-from prop_kit.shapes import carve, fillet, rect
+from prop_kit.shapes import carve, fillet, knurl, rect
 from weapon_kit.finishes import BLACK, PHOSPHATE, STEEL, coated, lens, rubber
 
 AXIS, REAR = 38.5, -176.45
@@ -56,18 +56,11 @@ def maker():
     return canvas
 
 
-def scallops(t, r, y):
-    """Sixteen thumb cuts round the zoom ring, deepest at its front."""
-    wave = max(0, cos(t * 16)) ** .6
-    return r - (1.7 * wave if r > 21.8 else 0)
-
-
 if __name__ == '__main__':
     worn = [((s * 20, y, z), 9, .6) for s in (-1, 1) for y, z in ((238, 60), (-80, 8), (86, 8))] + [((0, 238, 69), 9, .7), ((0, -170, 59), 8, .5)]
     a = Attachment('scope', 2048, {
         'tube': lambda inks: coated((.0135, .0138, .0145), .44, wear=.25, scuff=.4, grain=.35, thin=1.8, dust=.14, inks=inks, knocks=worn),
         'turret': lambda inks: coated((.0110, .0113, .0120), .40, wear=.3, scuff=.25, grain=.2, thin=1.9, dust=.12, inks=inks, edge=.6),
-        'lamp': lambda inks: coated((.0110, .0113, .0120), .40, wear=.3, scuff=.25, grain=.2, thin=1.9, dust=.12, inks=inks, edge=.6),
         'mount': lambda inks: coated(BLACK, .52, wear=.42, scuff=.5, grain=.4, thin=1.9, dust=.18, inks=inks, knocks=worn),
         'steel': lambda inks: coated(PHOSPHATE, .42, STEEL, wear=.4, grain=.3, dust=.1, inks=inks),
         'rubber': lambda inks: rubber(dust=.15),
@@ -75,7 +68,7 @@ if __name__ == '__main__':
         'objective': lambda inks: lens((.040, .020, .050)),
         'eyepiece': lambda inks: lens((.022, .040, .045)),
     }, {'Elevation': 2.0, 'Windage': 1.9, 'Parallax': 1.7, 'Illumination': 1.9, 'Ocular': 1.6, 'Zoom': 1.5, 'Eyepiece': 1.4,
-        'Objective': .75, 'Taper': .5, 'Inner': .15, 'Mount base': .8})
+        'Objective': .75, 'Inner': .15, 'Mount base': .8})
     tube = lambda profile, n=48, **how: revolve(profile, n, 'y', (0, 0, AXIS), **how)
 
     # Eyepiece to objective, along the maker's dimension drawing.
@@ -84,7 +77,7 @@ if __name__ == '__main__':
     a.add('Lens eyepiece', tube([(-161.5, 15.6), (-163.2, 12), (-164.4, 6.4), (-164.8, 0)], 32, caps=(False, False)), 'eyepiece')
     a.add('Ocular', tube([(-167.8, 19), (-167.4, 20.7), (-165.8, 21.3), (-118.4, 21.3), (-118.0, 20.9), (-118, 17), (-167.8, 17)], closed=True), 'tube')
     a.add('Zoom scale', tube([(-117.8, 18), (-117.8, 21.0), (-117.4, 21.4), (-108.0, 21.4), (-107.6, 18)], closed=True), 'turret')
-    a.add('Zoom ring', tube([(-107.4, 18), (-107.4, 21.6), (-106.8, 22.2), (-91.2, 23.4), (-89.4, 22.8), (-88.6, 21.4), (-88.6, 17)], 64, closed=True, turn=scallops), 'turret')
+    a.add('Zoom ring', tube([(-107.4, 18), (-107.4, 21.6), (-106.8, 22.2), (-91.2, 23.4), (-89.4, 22.8), (-88.6, 21.4), (-88.6, 17)], 64, closed=True, turn=knurl(1.7, 16, 21.8, -107, -89, .6)), 'turret')
     a.add('Main tube', tube([(-89, 18.4), (-59, 18.4), (-58, 17), (74, 17), (79, 17.3), (166, 30.6), (171, 31), (172, 30.6), (172, 27)], caps=(False, False)), 'tube')
     a.add('Objective bell', tube([(171.6, 29), (171.6, 31), (231.4, 31), (231.4, 30.7), (232, 30.7), (232, 31), (239.4, 31), (REAR + 417.9, 30.4), (REAR + 417.9, 29.2), (239.6, 28.6),
                                   (228, 28.2), (228, 27)], closed=True), 'tube')
@@ -95,7 +88,7 @@ if __name__ == '__main__':
     a.add('Saddle', tube([(-8.6, 16.8), (-6.4, 18), (-3.6, 20.4), (0, 21.8), (29, 21.8), (32.6, 20.4), (35.4, 18), (37.6, 16.8)], caps=(False, False)), 'tube')
     for name, axis in (('up', UP), ('left', LEFT), ('right', RIGHT)):
         a.add(f'Neck {name}', revolve([(13, 22.4), (17.4, 21.0), (20, 19.8), (22.4, 19.4)], 40, axis, CENTRE, caps=(False, True)), 'tube')
-    a.stamp('Neck up', (0, TURRETS - 19.4, AXIS + 21.6), (0, -1, .4), UP, [(-.9, -1.4), (.9, -1.4), (0, .6)], .3, finish='turret')
+    a.stamp('Neck up', (0, TURRETS - 19.4, AXIS + 21.6), (0, -1, .4), UP, [(-.9, -1.4), (.9, -1.4), (0, .6)], .3)
 
     # Elevation: white first turn, yellow second.
     z = AXIS + 22.8
@@ -109,10 +102,7 @@ if __name__ == '__main__':
     for i in range(27):
         x = -((i * 5 + 70) % 140 - 70) * step
         second.rect(x, 6.4 if i % 2 == 0 else 6.9, .3, 3.0 if i % 2 == 0 else 2.0)
-    for p, q in (((3.2, 4.2), (3.2, 1.4)), ((3.2, 1.4), (6.6, 1.4)), ((6.6, 1.4), (3.2, 4.2))):
-        nx, ny = (p[1] - q[1]), (q[0] - p[0])
-        k = .16 / (nx * nx + ny * ny) ** .5
-        second.polygon([(p[0] - nx * k, p[1] - ny * k), (q[0] - nx * k, q[1] - ny * k), (q[0] + nx * k, q[1] + ny * k), (p[0] + nx * k, p[1] + ny * k)])
+    second.stroke([(3.2, 4.2), (3.2, 1.4), (6.6, 1.4), (3.2, 4.2)], .32)
     a.wrap('Elevation drum', second, (0, TURRETS, z + 9.4), BACK, UP, 18.4, YELLOW, depth=-.3, worn=.05)
     a.add('Elevation grip', revolve([(z + 19.3, 18), (z + 19.5, 20), (z + 20.1, 20.5), (z + 25.4, 20.5), (z + 26.2, 19.8), (z + 26.2, 14)], 48, 'z', (0, TURRETS, 0), caps=(False, False)), 'turret')
     a.knurl('Elevation grip', z + 20.2, z + 25.2, 20.5, 110, .3, 'z', (0, TURRETS, 0))
@@ -150,7 +140,7 @@ if __name__ == '__main__':
             a.screw(name, (x, TURRETS + r * cos(t), AXIS + r * sin(t)), (0, cos(t), sin(t)), 1.3, 'hex', sunk=.3)
     lamp = (0, -74, AXIS)
     a.add('Illumination neck', revolve([(12, 13.4), (18.4, 12.6), (21, 12.4)], 32, LEFT, lamp, caps=(False, False)), 'tube')
-    a.add('Illumination knob', revolve([(20.8, 12.9), (30.4, 12.9), (30.7, 13.6), (37.6, 13.6), (38.2, 13.1)], 36, LEFT, lamp), 'lamp')
+    a.add('Illumination knob', revolve([(20.8, 12.9), (30.4, 12.9), (30.7, 13.6), (37.6, 13.6), (38.2, 13.1)], 36, LEFT, lamp), 'turret')
     a.knurl('Illumination knob', 31, 37.2, 13.6, 76, .3, LEFT, lamp)
     canvas = Canvas(tau * 12.9, 8.6, 24)
     for n in range(12):
@@ -172,7 +162,7 @@ if __name__ == '__main__':
     # One-piece mount: long rail base, two pedestals and angular ring caps.
     foot = plate([(-17, -4.5), (17, -4.5), (18, -3.4), (18, 6), (14.4, 9.6), (-14.4, 9.6), (-18, 6), (-18, -3.4)], -88.5, 88.5, 'y')
     relief = [plate(fillet([(-7, 12), (-7, 4.6), (7, 4.6), (7, 12)], 1, 1), low, high, 'y') for low, high in ((-80, -46), (-18, 43), (71, 81))]
-    waist = [block((s * 14.6 - 6, -48 + 0, -9) if s < 0 else (13.0, -48, -9), (-13.0, 48, 2.2) if s < 0 else (24, 48, 2.2)) for s in (-1, 1)]
+    waist = [block((-20.6, -48, -9), (-13, 48, 2.2)), block((13, -48, -9), (24, 48, 2.2))]
     a.add('Mount base', carve(foot, rail(-100, 100), *relief, *waist), 'mount', .5)
     for i, y in enumerate(RINGS):
         half = [(17.6, 9.0), (19, 20), (23.8, 30), (23.8, 45), (15.4, 56.4), (9, 59.6)]

@@ -1,7 +1,7 @@
 """Procedural bake finishes in millimetres. Each yields color, roughness, metalness and height;
 wear follows convex edges, grime follows cavities, and `Ink` prints or engraves artwork."""
 from dataclasses import dataclass
-from math import ceil, cos, pi, sin
+from math import ceil, cos, hypot, pi, sin
 
 import bpy
 import numpy as np
@@ -53,6 +53,23 @@ class Canvas:
         for sx, sy, a, b in ((0, 1, w, line), (0, -1, w, line), (1, 0, line, h), (-1, 0, line, h)):
             self.rect(x + sx * (w - line) / 2, y + sy * (h - line) / 2, a, b)
 
+    def stroke(self, points, width):
+        """A polyline with round joints."""
+        for (ax, ay), (bx, by) in zip(points, points[1:]):
+            k = width / 2 / hypot(bx - ax, by - ay)
+            nx, ny = (ay - by) * k, (bx - ax) * k
+            self.polygon([(ax - nx, ay - ny), (bx - nx, by - ny), (bx + nx, by + ny), (ax + nx, ay + ny)])
+        for x, y in points:
+            self.disc(x, y, width / 2)
+
+    def matrix(self, x, y, size, n=14):
+        """A square of cells like an item label's data matrix; it encodes nothing."""
+        cell = size / n
+        for i in range(n):
+            for j in range(n):
+                if i == 0 or j == 0 or (i * 7 + j * 11 + i * j * 5 + (i ^ j)) % 5 < 2:
+                    self.rect(x + (i + .5) * cell - size / 2, y + (j + .5) * cell - size / 2, cell * 1.02, cell * 1.02)
+
     def text(self, body, x, y, cap, face='sans', align='CENTER', spacing=1., turn=0):
         """Lettering by cap height, vertically centred on y, then turned about (x, y) by `turn` degrees."""
         curve = bpy.data.curves.new('ink', 'FONT')
@@ -96,6 +113,7 @@ class Canvas:
 class Ink:
     """Artwork projected onto a finish. `right` and `up` span its plane in asset millimetres;
     `wrap` rolls it at that radius around the `up` axis through `at` instead, centred where `right` points.
+    it marks surfaces within `reach` of that plane or radius.
     `depth` raises (or engraves, when negative) the surface; `color` None leaves only relief."""
 
     canvas: Canvas
@@ -116,11 +134,13 @@ class Ink:
         along = lambda axis: s.vector('DOT_PRODUCT', p, tuple(axis), out='Value')
         v = along(self.up)
         if self.wrap:
-            u, facing = s.math('ARCTAN2', along(np.cross(self.up, self.right)), along(self.right)) * self.wrap, 1
+            x, y = along(self.right), along(np.cross(self.up, self.right))
+            u, facing = s.math('ARCTAN2', y, x) * self.wrap, 1
+            away = s.math('SQRT', x * x + y * y) - self.wrap
         else:
             u, n = along(self.right), tuple(np.cross(self.right, self.up))
-            facing = s.step(s.vector('DOT_PRODUCT', s.n, n, out='Value'), .4, .6)
-            facing = facing * s.step(along(n).abs(), self.reach + .2, self.reach)
+            facing, away = s.step(s.vector('DOT_PRODUCT', s.n, n, out='Value'), .4, .6), along(n)
+        facing = s.step(away.abs(), self.reach + .2, self.reach) * facing
         uv = s.combine(u * (1 / self.canvas.w) + .5, v * (1 / self.canvas.h) + .5, 0)
         node = s.node('ShaderNodeTexImage', {'Vector': uv}, image=self.canvas.image(), extension='CLIP')
         return node * facing

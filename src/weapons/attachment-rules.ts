@@ -90,10 +90,6 @@ export const OPTICS: Record<
     adsFovScale: number;
     adsSensScale: number;
     optic: OpticData;
-    /** Lens material (by source-name prefix) of a see-through sight. Thin alpha never adds a
-     * full-scene transmission pass. Magnified optics have opaque coated lenses instead: their
-     * overlay owns the picture. */
-    glass?: { prefix: string; opacity: number };
   }
 > = {
   exps3: {
@@ -106,7 +102,6 @@ export const OPTICS: Record<
       minDotPixels: 2,
       dotOpacity: 0.9,
     },
-    glass: { prefix: '10 |', opacity: 0.13 },
   },
   railway: {
     adsFovScale: 0.62,
@@ -117,7 +112,6 @@ export const OPTICS: Record<
       minDotPixels: 4,
       dotOpacity: 0.9,
     },
-    glass: { prefix: '10 |', opacity: 0.13 },
   },
   // Fixed 4x, on the iron-sight 0.62 as the game's 1x.
   acog: {

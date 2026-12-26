@@ -3,29 +3,20 @@ from math import cos, radians, sin
 from pathlib import Path
 import sys
 
-from mathutils import Matrix
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from attachments.kit import BACK, DOWN, FORWARD, LEFT, RIGHT, UP, Attachment, Canvas, block, clipped, loft, plate, rail, revolve
-from prop_kit.shapes import carve, circle, rect
+from attachments.kit import BACK, DOWN, FORWARD, LEFT, RIGHT, UP, Attachment, Canvas, arc, block, clipped, plate, rail, revolve
+from prop_kit.shapes import carve, circle, knurl, rect, stack
 from weapon_kit.finishes import BLACK, bright, coated, lens, rubber
 
 BEAM = -10.5                    # height of the bore
-SCREWS = .6, 19.6
 PITCH = 2.7                     # of the pads' diamond tread
 WHITE = (.60, .60, .57)
 SLANT = (cos(radians(-49.7)), 0, sin(radians(-49.7)))    # the front housing's flanks
 
 
-def under_rail(low, high):
-    """The swept rail, turned over: this module hangs below it."""
-    return rail(-high, -low).moved(Matrix.Diagonal((1, -1, -1, 1)))
-
-
 def flanks():
     """Front housing: a wedge from the clamp's full width down to the round barrel."""
-    low = [(5.6 * cos(radians(a)), BEAM + 5.6 * sin(radians(a))) for a in (-49.7 - 80.6 * i / 6 for i in range(7))]
-    return [(12.3, -.35), (12.3, -7.2), *low, (-12.3, -7.2), (-12.3, -.35)][::-1]
+    return [(12.3, -.35), (12.3, -7.2), *arc(0, BEAM, 5.6, -49.7, -130.3, 6), (-12.3, -7.2), (-12.3, -.35)][::-1]
 
 
 def wordmark():
@@ -72,7 +63,7 @@ if __name__ == '__main__':
     jaw = [(8.9, 3.1), (8.9, 3.6), (11.6, 6.35), (12.6, 6.35), (14.6, 3.7), (14.6, -6.6), (13.9, -7.3), (7.2, -7.3), (7.2, 0)][::-1]
     behind = plate([(-20, -2.4), (-7.7, -2.4), (.7, 6.36), (.7, 20), (-20, 20)][::-1], -40, 40, 'x')
     ahead = [(24.2, 20), (24.2, 6.36), (26.6, 3.7), (26.6, 1.8), (24.12, -.7), (24.12, -20), (40, -20), (40, 20)]
-    saddle = under_rail(-60, 60)
+    saddle = rail(-60, 60).placed(rot=(180, 0, 0))    # this module hangs below it
     a.add('Jaw', carve(plate(jaw, -7.7, 27, 'y'), behind, plate(ahead[::-1], -40, 40, 'x'), saddle), 'clamp', .25)
     a.add('Jaw heel', carve(plate([(-x, z) for x, z in jaw[::-1]], -7.7, -4.35, 'y'), behind, saddle), 'clamp', .25)
     bar = [(-14.7, 3.7), (-12.6, 6.35), (-11.6, 6.35), (-8.9, 3.6), (-8.9, 3.1), (-10.7, 1.3), (-10.7, -6.2), (-14.7, -6.2)]
@@ -84,12 +75,9 @@ if __name__ == '__main__':
     a.add('Rail key', block((-2.6, -2.1, -1.2), (2.6, 2.1, 2.4)), 'clamp', .2)
     for i in range(7):
         a.stamp('Jaw', (8.9, 2.6 + 3.3 * i, 3.4), LEFT, UP, circle(.8, 14), 1.5, dark=True)
-    for i, y in enumerate(SCREWS):
-        if i:
-            a.repeat('Clamp screw 1', 'Clamp screw 0', (0, SCREWS[1] - SCREWS[0], 0))
-        else:
-            a.add('Clamp screw 0', revolve([(14.6, 2.6), (14.95, 2.6), (14.95, 3.0), (15.95, 3.0), (16.3, 2.65)], 20, LEFT, (0, y, -2.6)), 'steel')
-            a.stamp('Clamp screw 0', (-16.3, y, -2.6), LEFT, UP, rect(6.4, .75), .8, dark=True)
+    a.add('Clamp screw 0', revolve([(14.6, 2.6), (14.95, 2.6), (14.95, 3.0), (15.95, 3.0), (16.3, 2.65)], 20, LEFT, (0, .6, -2.6)), 'steel')
+    a.stamp('Clamp screw 0', (-16.3, .6, -2.6), LEFT, UP, rect(6.4, .75), .8, dark=True)
+    a.repeat('Clamp screw 1', 'Clamp screw 0', (0, 19, 0))
     a.stamp('Wedge', (8.75, 7.9, -10.2), SLANT, UP, circle(2.0, 28), 1.3, dark=True)
     a.screw('Wedge', (8.75, 7.9, -10.2), SLANT, 1.4, 'hex', finish='cap', sunk=.8)
 
@@ -98,14 +86,13 @@ if __name__ == '__main__':
     a.add('Lens', revolve([(23.9, 2.5), (24.45, 2.5)], 16, 'y', (0, 0, BEAM)), 'lens')
 
     # Scalloped cap of the battery compartment.
-    grip = lambda t, r, z: r - (.75 * max(0, cos(12 * t)) if r > 5.2 else 0)
-    a.add('Battery cap', revolve([(18.7, 5.0), (19.2, 5.0), (19.2, 5.95), (23.6, 5.95), (24.0, 5.1)], 48, DOWN, (0, .25, 0), turn=grip), 'cap', .15)
+    a.add('Battery cap', revolve([(18.7, 5.0), (19.2, 5.0), (19.2, 5.95), (23.6, 5.95), (24.0, 5.1)], 48, DOWN, (0, .25, 0), turn=knurl(.75, 12, 5.2, 19, 24)), 'cap', .15)
     a.stamp('Battery cap', (0, .25, -24.0), DOWN, FORWARD, rect(1.3, 7.4, .5, 3), .8, dark=True)
 
     # Rubber boot: it flares into two ears either side of a deep thumb relief.
     rings = [(-11.35, 12.9, -23.9, -2.6, 3.4), (-14.2, 14.0, -24.0, -2.7, 4.2), (-18.5, 15.4, -23.7, -3.2, 5), (-22.8, 15.7, -22.9, -4.4, 5.4),
              (-25.6, 14.8, -21.6, -6.0, 5), (-26.6, 13.4, -20.4, -7.4, 4)]
-    boot = loft([[(x, y, z) for x, z in rect(2 * w, high - low, r, 4, 0, (low + high) / 2)] for y, w, low, high, r in rings])
+    boot = stack([[(x, y, z) for x, z in rect(2 * w, high - low, r, 4, 0, (low + high) / 2)] for y, w, low, high, r in rings])
     relief = plate(rect(14.8, 24, 3.4, 4, 0, -29.6), -40, 10, 'z')
     a.add('Boot', carve(boot, relief), 'boot', 1.1)
     for side in (-1, 1):

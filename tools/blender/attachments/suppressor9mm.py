@@ -5,7 +5,8 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from attachments.kit import FORWARD, Attachment, revolve
-from weapon_kit.finishes import CUT, bright, coated
+from prop_kit.shapes import knurl
+from weapon_kit.finishes import CARBON, CUT, bright, coated
 
 LENGTH, BORE = 135, 5.2
 BLACK = (.0125, .0130, .0140)
@@ -17,12 +18,12 @@ if __name__ == '__main__':
         'black': lambda inks: coated(BLACK, .46, wear=.42, scuff=.55, grain=.3, thin=1.9, dust=.12, inks=inks, knocks=RUBBED,
                                      soot=[((0, LENGTH, 0), 8, .8)]),
         'piston': lambda inks: bright((.30, .215, .135), .34, dust=.1),    # heat-tinted titanium nitride
-        'bore': lambda inks: coated((.012, .011, .010), .8, dust=0),
+        'bore': lambda inks: coated(CARBON, .8, dust=0),
     }, {'Piston': 1.3, 'Retainer': 1.3, 'Blast': .3})
     a.add('Piston', revolve([(0, 7.05), (0, 8.1), (.5, 8.5), (8, 8.5), (8, 7.8), (19, 7.8), (19, 7.05)], 32, closed=True), 'piston')
     # The retaining cap has eight scallops for its spanner.
     a.add('Retainer', revolve([(9.4, 8.6), (9.4, 10.2), (10.4, 11.2), (12, 11.2), (17, 11.2), (17.8, 10.6), (19, 10.6), (19, 8.6)], 64, closed=True,
-                              turn=lambda t, r, y: r - (1.5 * max(0, cos(t * 8)) ** 1.5 if r > 10 and y < 17.5 else 0)), 'black', .3)
+                              turn=knurl(1.5, 8, 10, 9, 17.5, 1.5)), 'black', .3)
     a.add('Booster housing', revolve([(18.6, 9), (18.6, 12.2), (19.8, 13.4), (22, 14.1), (63, 14.1), (63, 12)], 40, closed=True), 'black')
     # Eight milled pockets and the short cuts above them.
     a.shop.flutes(a.parts['Booster housing'], (0, .0345, 0), FORWARD, 14.1, 8, (6.2, 19.5), 1.2, round=.3)

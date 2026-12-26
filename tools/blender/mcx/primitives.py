@@ -1,10 +1,9 @@
-"""Exact MCX exterior primitives, also used by the standalone ACOG recipe."""
+"""Exact MCX exterior primitives."""
 import math
 import bpy
 
 def create_primitives(asset, body, materials):
     anodized = materials['anodized']
-    edge = materials.get('edge')
     steel = materials['steel']
     coating = materials['coating']
 
@@ -35,8 +34,6 @@ def create_primitives(asset, body, materials):
             # Sub-millimetre machined chamfers need one segment; the large
             # rounded forging/grip transitions override this below.
             mod.width = bevel; mod.segments = 1
-            if edge and mat == anodized:
-                obj.data.materials.append(edge); mod.material = 1
             mod = obj.modifiers.new('Weighted corner normals', 'WEIGHTED_NORMAL')
             mod.keep_sharp = True; mod.weight = 40
         return obj

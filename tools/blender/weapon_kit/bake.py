@@ -104,9 +104,9 @@ class Workshop(Asset):
             out = side * cos(tau * i / count) + axis.cross(side) * sin(tau * i / count)
             self.grooves(obj, Vector(at) + out * r * .001, out, axis, 1, 0, size, depth, **how)
 
-    def ink(self, obj, artwork):
-        """Print or engrave artwork on a part's finish; its texels are never shared."""
-        self.inks.setdefault(obj.data.materials[0].name, []).append(artwork)
+    def ink(self, obj, artwork, finish=None):
+        """Print or engrave artwork on a part, or on its details of another `finish`; its texels are never shared."""
+        self.inks.setdefault(finish or obj.data.materials[0].name, []).append(artwork)
         self.marked.add(obj.data.name)
 
     def engrave(self, obj, label, at, right, up, cap, face='stamp', color=None, depth=-1.3, align='CENTER',

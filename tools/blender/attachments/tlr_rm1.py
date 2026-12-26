@@ -3,10 +3,8 @@ from math import cos, radians, sin, tau
 from pathlib import Path
 import sys
 
-from mathutils import Matrix, Vector
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from attachments.kit import BACK, FORWARD, LEFT, RIGHT, UP, Attachment, Canvas, block, plate, rail, revolve
+from attachments.kit import BACK, FORWARD, LEFT, RIGHT, UP, Attachment, Canvas, arc, block, plate, rail, revolve
 from prop_kit.shapes import carve, circle, fillet, inset, rect, stack
 from weapon_kit.finishes import BLACK, NYLON, STEEL, bright, coated, lens, moulded
 
@@ -25,21 +23,7 @@ def panel(outline, side):
     """Cutter for a recessed side panel with sloping walls."""
     outline = fillet(outline, [0, 3.0, 2.4, 1.6, 1.2, 2.4, 0], 3)
     rings = [[(side * x, y, z) for y, z in inset(outline, grow)] for x, grow in ((FLOOR, 0), (HALF + .1, -1.5), (HALF + 3, -1.5))]
-    return stack(rings).outward()
-
-
-def stroke(canvas, points, width):
-    """A polyline with round joints."""
-    for a, b in zip(points, points[1:]):
-        a, b = Vector(a), Vector(b)
-        across = (b - a).orthogonal().normalized() * width / 2
-        canvas.polygon([a - across, b - across, b + across, a + across])
-    for x, y in points:
-        canvas.disc(x, y, width / 2)
-
-
-def arc(x, y, r, start, end, n=10):
-    return [(x + r * cos(radians(start + (end - start) * i / n)), y + r * sin(radians(start + (end - start) * i / n))) for i in range(n + 1)]
+    return stack(rings)
 
 
 def brand():
@@ -59,7 +43,7 @@ def brand():
     canvas, x = Canvas(27, 7.6, 40), -12.4
     for advance, paths in letters:
         for path in paths:
-            stroke(canvas, [(x + u * 1.94, .2 + v * 2.15) for u, v in path], .5)
+            canvas.stroke([(x + u * 1.94, .2 + v * 2.15) for u, v in path], .5)
         x += advance * 1.94 + .42
     canvas.text('®', x + .1, .5, .8)
     canvas.text('Patented', 0, -1.6, 1.25)
@@ -73,12 +57,12 @@ def model():
                     (-8.8, [(0, 1), (.9, 1), (.9, .28), (2.7, .28), (2.7, 0), (0, 0), (0, 1)]),
                     (-5.6, [(0, 0), (0, 1), (2.6, 1), (3.1, .85), (3.1, .45), (2.5, .36), (3.2, 0), (2.1, 0), (1.5, .32), (.9, .32), (.9, 0), (0, 0)]),
                     (-5.6, [(.9, .55), (2.2, .55), (2.2, .76), (.9, .76), (.9, .55)])):
-        stroke(canvas, [(x + u, 2.6 + v * 2.9) for u, v in path], .2)
+        canvas.stroke([(x + u, 2.6 + v * 2.9) for u, v in path], .2)
     canvas.text('®', -1.6, 5.0, 1.0)
     canvas.text('RM 1', 6.7, 4.05, 2.9, 'square', spacing=1.02)
     canvas.text('LASER-G', 6.7, .5, 2.15, 'oblique', spacing=1.04)
     canvas.lines([('D', -3.9, -1.1, 1.1), ('U', -1.6, -3.0, 1.1)])
-    stroke(canvas, arc(-4.1, -3.9, 2.7, 68, 26), .2)
+    canvas.stroke(arc(-4.1, -3.9, 2.7, 68, 26, 10), .2)
     return canvas
 
 
@@ -96,7 +80,7 @@ def power():
 def turn_legend():
     canvas = Canvas(7, 7, 40)
     canvas.lines([('R', 2.3, .5, 1.0), ('L', 0, -2.6, 1.0)])
-    stroke(canvas, arc(0, 0, 2.0, -15, -65), .2)
+    canvas.stroke(arc(0, 0, 2.0, -15, -65, 10), .2)
     return canvas
 
 
@@ -107,12 +91,12 @@ def modes():
     canvas.text('CE', .5, top - centre, 2.0)
     for z in MODES[:2]:
         y = z - centre
-        stroke(canvas, [(-1.0, y - .6), (-.1, y - .6), (.9, y - 1.6), (.9, y + 1.6), (-.1, y + .6), (-1.0, y + .6), (-1.0, y - .6)], .2)
-    stroke(canvas, [(-1.0, MODES[0] - centre), (.9, MODES[0] - centre)], .22)
+        canvas.stroke([(-1.0, y - .6), (-.1, y - .6), (.9, y - 1.6), (.9, y + 1.6), (-.1, y + .6), (-1.0, y + .6), (-1.0, y - .6)], .2)
+    canvas.stroke([(-1.0, MODES[0] - centre), (.9, MODES[0] - centre)], .22)
     canvas.disc(.1, MODES[0] - centre, .4)
     for i in range(16):
         a, r = tau * i / 16, (1.6, 1.0)[i % 2]
-        stroke(canvas, [(0, MODES[2] - centre), (r * cos(a), MODES[2] - centre + r * sin(a))], .15)
+        canvas.stroke([(0, MODES[2] - centre), (r * cos(a), MODES[2] - centre + r * sin(a))], .15)
     return canvas
 
 
@@ -120,8 +104,8 @@ def shield():
     """The S in its rounded shield, moulded into the rear button."""
     canvas = Canvas(12, 12, 30)
     outline = fillet([(-4.4, 3.4), (4.4, 3.4), (3.6, -1.8), (0, -4.6), (-3.6, -1.8)][::-1], 1.6, 5)
-    stroke(canvas, [*outline, outline[0]], .5)
-    stroke(canvas, fillet([(2.4, 1.9), (-2.3, 1.9), (-2.3, .1), (1.9, .1), (1.4, -1.8), (-1.2, -1.8)], .8, 4, False), .7)
+    canvas.stroke([*outline, outline[0]], .5)
+    canvas.stroke(fillet([(2.4, 1.9), (-2.3, 1.9), (-2.3, .1), (1.9, .1), (1.4, -1.8), (-1.2, -1.8)], .8, 4, False), .7)
     return canvas
 
 
@@ -140,7 +124,7 @@ if __name__ == '__main__':
         'laser': lambda inks: lens((.020, .060, .030)),
     }, {'Receiver': 1.25, 'Reflector': .9, 'Laser': 1.6, 'Clamp screw': 1.3, 'Selector': 1.2, 'Tail button': 1.2, 'Lower': .7})
 
-    saddle = rail(-60, 60).moved(Matrix.Diagonal((1, -1, -1, 1)))
+    saddle = rail(-60, 60).placed(rot=(180, 0, 0))    # this module hangs below it
     # Receiver: the machined head with recessed panels, an integral left jaw and a clamp plate on the right.
     ends = [plate([(36, -2.4), (34.9, -2.4), (30.4, 3.61), (30.4, 9), (36, 9)][::-1], -30, 30, 'x'),
             plate([(0, -2.9), (1.0, -2.9), (6.8, 3.61), (6.8, 9), (0, 9)], -30, 30, 'x')]
@@ -185,14 +169,10 @@ if __name__ == '__main__':
     a.add('Tail deck', plate([(-12.6, -8.0), (12.6, -8.0), (11.2, -2.2), (-11.2, -2.2)], -28.2, -8.9, 'y'), 'polymer', .7)
     a.add('Tail step', plate([(-9.6, -8.0), (9.6, -8.0), (9.6, -2.75), (-9.6, -2.75)], -9.5, -6, 'y'), 'polymer')
     a.add('Lower guard', plate([(-6, -29), (-14.7, -29), (-14.7, -32.4), (-6, -37.7)], -9.4, 9.4, 'x'), 'polymer', .9)
-    for side in (-1, 1):
-        for k, z in enumerate((-5.1, -31.7)):
-            name = f'Tail screw {side} {k}'
-            if side < 0 and not k:
-                a.add(name, revolve([(6.2, 1.8), (8.4, 1.8), (8.75, 1.45)], 12, BACK, (-11.2, 0, z)), 'steel')
-                a.screw(name, (-11.2, -8.75, z), BACK, 1.3, 'torx', sunk=-.1)
-            else:
-                a.repeat(name, 'Tail screw -1 0', (0 if side < 0 else 22.4, 0, z + 5.1))
+    a.add('Tail screw 0', revolve([(6.2, 1.8), (8.4, 1.8), (8.75, 1.45)], 12, BACK, (-11.2, 0, -5.1)), 'steel')
+    a.screw('Tail screw 0', (-11.2, -8.75, -5.1), BACK, 1.3, 'torx', sunk=-.1)
+    for i, (x, z) in enumerate(((0, -26.6), (22.4, 0), (22.4, -26.6)), 1):
+        a.repeat(f'Tail screw {i}', 'Tail screw 0', (x, 0, z))
     # Rear button and the paddle underneath, both rubber.
     button = [(-28.9, -11.6), (-28.9, -8.7), (-41.7, -7.5), (-40.6, -1.0), (-44.1, -1.0), (-44.9, -1.9), (-47.67, -1.9), (-47.67, -15.4), (-40, -12.9)]
     a.add('Tail button', plate(button, -12.9, 12.9, 'x'), 'rubber', .9)
@@ -205,7 +185,7 @@ if __name__ == '__main__':
     # Mode selector on the right: an index arc with three stops and its lever.
     y, z = SELECTOR
     a.add('Selector arc', plate(arc(y, z, 11.4, 52, -64, 9) + arc(y, z, 9.8, -64, 52, 9), 12.6, 13.75, 'x'), 'polymer', .3)
-    for angle, mode in zip((28, -7, -39), MODES):
+    for angle in (28, -7, -39):
         a.stamp('Selector arc', (13.75, y + 10.6 * cos(radians(angle)), z + 10.6 * sin(radians(angle))), RIGHT,
                 (0, cos(radians(angle)), sin(radians(angle))), rect(.5, 3), .5, dark=True)
     lever = [*arc(-17.6, -11.7, 2.95, 78, 262, 8), (-4.8, -17.1), (-3.6, -16.4), (-3.4, -14.0), (-4.4, -13.1)]
@@ -222,7 +202,7 @@ if __name__ == '__main__':
     lock.disc(4.0, 0, .75)
     lock.disc(4.0, 0, .42, 0)
     lock.disc(-4.0, 0, .75)
-    stroke(lock, [(-2.6, 0), (2.6, 0)], .22)
+    lock.stroke([(-2.6, 0), (2.6, 0)], .22)
     for s in (-1, 1):
         lock.polygon([(s * 2.0, -.6), (s * 2.0, .6), (s * 3.1, 0)])
     a.wrap('Throat', lock, (0, 35.9, LAMP), LEFT, FORWARD, 12.1, WHITE, depth=.1, worn=.1)

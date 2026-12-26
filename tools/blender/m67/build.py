@@ -33,7 +33,7 @@ def markings():
     c.text('DELAY  4-5 SEC', 0, -4.4, 2.6, 'sans', spacing=1.1)
     c.text('COMP B', 0, -8.6, 2.6, 'sans', spacing=1.1)
     c.text('LOT CD-24L067-012', 0, -13., 2., 'sans', spacing=1.1)
-    return Ink(c, right=(.26, .966, 0), wrap=BALL, color=YELLOW, rough=.62, depth=.05, worn=.52)
+    return Ink(c, right=(.26, .966, 0), wrap=BALL, reach=16, color=YELLOW, rough=.62, depth=.05, worn=.52)
 
 
 def stamp(body, w, h, cap, at, right, up, depth):

@@ -5,8 +5,8 @@ import sys
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from attachments.kit import UP, Attachment, Canvas, loft, plate, revolve
-from prop_kit.shapes import carve
+from attachments.kit import UP, Attachment, Canvas, plate, revolve
+from prop_kit.shapes import carve, stack
 from weapon_kit.finishes import CUT, STEEL, coated
 
 LENGTH, R = 66.04, 12.48
@@ -24,7 +24,7 @@ def port(side, tip, rear, front, half):
         back = [(tip - 1.8 - (rear - 1.8) * scoop * (1 - v * v) ** .55, v * half * z) for v in t]
         fore = [(tip - front * (1 - abs(v) ** 2.4), v * half * z) for v in t[::-1]]
         rings.append([(side * x, y, v + .35) for y, v in back + fore])
-    return loft(rings)
+    return stack(rings)
 
 
 if __name__ == '__main__':
@@ -35,9 +35,7 @@ if __name__ == '__main__':
                      (18.2, 9), (18.6, 10.4), (19.6, R), (61.6, R), (LENGTH, 9.8), (LENGTH, 4.4), (62.6, 4.4), (62.6, 6.4), (20, 6.4), (19, 5.6), (14, 5.6), (14, 6.7), (5.4, 6.7), (5.4, 8.1)], 40, closed=True)
     # Wrench flats at the rear, and the body milled flat above and below.
     trim = [plate([(-20, low), (20, low), (20, high), (-20, high)], 17.4, LENGTH + 1, 'y') for low, high in ((-20, BOTTOM), (TOP, 20))]
-    for turn in range(3):
-        for side in (0, 180):
-            trim.append(plate([(-20, 10.2), (20, 10.2), (20, 20), (-20, 20)], -1, 10.0, 'y').placed(rot=(0, turn * 60 + side, 0)))
+    trim += [plate([(-20, 10.2), (20, 10.2), (20, 20), (-20, 20)], -1, 10.0, 'y').placed(rot=(0, i * 60, 0)) for i in range(6)]
     ports = [port(side, tip, 11.4, 2.3 if tip < 60 else .9, 8.3) for side in (-1, 1) for tip in (34.6, 46.8, 60.2)]
     a.add('Brake', carve(solid, *trim, *ports), 'stainless', .3)
     logo = Canvas(6, 6, 30)

@@ -2,9 +2,11 @@
 from pathlib import Path
 import sys
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from attachments.kit import LEFT, RIGHT, UP, Attachment, block, loft, plate, revolve
-from prop_kit.shapes import carve, circle, fillet, inset, rect
+from attachments.kit import LEFT, RIGHT, UP, Attachment, block, plate, revolve
+from prop_kit.shapes import carve, circle, fillet, inset, rect, stack
 from weapon_kit.finishes import NYLON, PHOSPHATE, STEEL, coated, moulded
 
 HALF = 15.6
@@ -26,9 +28,7 @@ BOLT = .5, -10
 
 def ribbed(path, count, start, end, depth=.5):
     """The path with `count` transverse ribs cut between two stations along it."""
-    def height(y):
-        a, b = next((a, b) for a, b in zip(path, path[1:]) if a[0] <= y <= b[0])
-        return a[1] + (b[1] - a[1]) * (y - a[0]) / (b[0] - a[0])
+    height = lambda y: np.interp(y, *zip(*path))
     pitch = (end - start) / count
     points = [p for p in path if not start < p[0] < end]
     for i in range(count):
@@ -39,7 +39,7 @@ def ribbed(path, count, start, end, depth=.5):
 def pad(path, half):
     """A grip pad across the underside, its edges rolled up into the shell."""
     back = [(path[-1][0], path[-1][1] + 5), (path[0][0], path[0][1] + 5)]
-    return loft([[(x, y, z + (up if i < len(path) else 0)) for i, (y, z) in enumerate([*path, *back])]
+    return stack([[(x, y, z + (up if i < len(path) else 0)) for i, (y, z) in enumerate([*path, *back])]
                  for x, up in ((-half, 1.7), (-half + 1.1, .6), (-half + 3.6, .1), (half - 3.6, .1), (half - 1.1, .6), (half, 1.7))])
 
 
@@ -53,11 +53,11 @@ if __name__ == '__main__':
     # One shell, rounded over its cheeks and opened by the drafted triangular web.
     skins = [(-HALF, 2.7), (-HALF + .75, 1.1), (-HALF + 2.6, .02)]
     skins += [(-x, c) for x, c in skins[::-1]]
-    shell = loft([[(x, y, z) for y, z in inset(OUTLINE, c)] for x, c in skins])
+    shell = stack([[(x, y, z) for y, z in inset(OUTLINE, c)] for x, c in skins])
     draft = [(6.2, 0), (7.4, .085), (14.2, .82), (15.0, .95), (17, 1)]
     rounds = [2, 1.4, 1.4, 1.2, 2.2, 1.6, 2.4, 3], [4, 4, 5, 6, 5, 5, 5, 6]
     throat, shoulder = (fillet(o, r, 3) for o, r in zip((THROAT, SHOULDER), rounds))
-    web = loft([[(x, u + (p - u) * t, v + (q - v) * t) for (u, v), (p, q) in zip(throat, shoulder)]
+    web = stack([[(x, u + (p - u) * t, v + (q - v) * t) for (u, v), (p, q) in zip(throat, shoulder)]
                 for x, t in [(-x, t) for x, t in draft[::-1]] + draft])
     a.add('Shell', carve(shell, web), 'polymer', .5)
     for name, path, half in (('ramp', ribbed(RAMP, 13, -35.2, -11), 13.7), ('landing', ribbed(LANDING, 13, 14.4, 40.2), 13.9),

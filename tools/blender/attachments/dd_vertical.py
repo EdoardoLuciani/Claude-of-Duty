@@ -3,10 +3,12 @@ from math import copysign, cos, sin, tau
 from pathlib import Path
 import sys
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from attachments.kit import DOWN, RIGHT, UP, Attachment, Canvas, block, clipped, loft
+from attachments.kit import DOWN, RIGHT, UP, Attachment, Canvas, block, clipped
 from common import ease
-from prop_kit.shapes import carve, fillet
+from prop_kit.shapes import carve, fillet, stack
 from weapon_kit.finishes import NYLON, moulded
 
 # Sections of the moulded body, (z, half thickness, half width, squareness), read off the photograph.
@@ -31,14 +33,13 @@ def section(z, x, y, square, n, bump=lambda t: 0):
 
 def handle(z):
     """(half thickness, half width, squareness) of the handle at a height."""
-    a, b = next((a, b) for a, b in zip(HANDLE, HANDLE[1:]) if b[0] <= z <= a[0])
-    t = (z - a[0]) / (b[0] - a[0])
-    return tuple(v + (w - v) * t for v, w in zip(a[1:], b[1:]))
+    heights, *rows = zip(*HANDLE[::-1])
+    return [np.interp(z, heights, row) for row in rows]
 
 
 def skin(side, y, z, lift):
     """A point `lift` above the handle's flat side."""
-    hx, hy, square = handle(max(HANDLE[-1][0], min(HANDLE[0][0], z)))
+    hx, hy, square = handle(z)
     return side * (hx * (1 - (abs(y) / hy) ** (2 / square)) ** (square / 2) + lift), side * y, z
 
 
@@ -49,7 +50,7 @@ def panel(side, grow, low, lift):
     for z, narrow in ((top, 2.6), (top - .8, 1.1), (top - 2.6, 0), (-45, 0), (-60, 0), (-75, 0), (bottom + 2.6, 0), (bottom + .8, 1.1), (bottom, 2.6)):
         w = WIDTH * handle(z)[1] + grow - narrow
         rings.append([skin(side, w * k, z, lift - .5 * (abs(k) == 1)) for k in (-1, -.93, -.6, -.2, .2, .6, .93, 1)] + [skin(side, w, z, low), skin(side, -w, z, low)])
-    return loft(rings)
+    return stack(rings)
 
 
 def tread():
@@ -85,21 +86,20 @@ if __name__ == '__main__':
     }, {'Panel': 1.35, 'Groove': .3, 'Body': 1.1})
 
     # The body, with a channel that seats its crown on the rail.
-    a.add('Body', carve(loft([section(*ring, 28) for ring in (*SHOULDER, *HANDLE)]), block((-11, -30, .02), (11, 30, 5))), 'polymer')
+    a.add('Body', carve(stack([section(*ring, 28) for ring in (*SHOULDER, *HANDLE)]), block((-11, -30, .02), (11, 30, 5))), 'polymer')
     for side in (-1, 1):
         # A rubber panel in its groove; the tread only exists in the bake.
         out = (side, 0, 0)
         a.add(f'Groove {side}', panel(side, 1.0, -1.5, .12), 'groove')
         a.add(f'Panel {side}', panel(side, 0, -1.2, .85), 'groove', .3)
-        edge = [(y, z) for z, k in ((PANEL[0] - .6, .7), (PANEL[0] - 1.6, .9), (PANEL[0] - 3, .95), (PANEL[1] + 3, .95), (PANEL[1] + 1.6, .9), (PANEL[1] + .6, .7))
-                for y in (WIDTH * k * handle(z)[1],)]
+        edge = [(WIDTH * k * handle(z)[1], z) for z, k in ((PANEL[0] - .6, .7), (PANEL[0] - 1.6, .9), (PANEL[0] - 3, .95), (PANEL[1] + 3, .95), (PANEL[1] + 1.6, .9), (PANEL[1] + .6, .7))]
         edge = [*[(-y, z) for y, z in edge], *edge[::-1]]
         for outline in tread():
             if sum(p[0] * q[1] - p[1] * q[0] for p, q in zip(outline, outline[1:] + outline[:1])) < 0:
                 outline = outline[::-1]
             lug = clipped(outline, edge)
             if lug:
-                shape = loft([[skin(side, y, z, lift) for y, z in lug] for lift in (.5, 1.2)])
+                shape = stack([[skin(side, y, z, lift) for y, z in lug] for lift in (.5, 1.2)])
                 a.shop.twin_shape(a.parts[f'Panel {side}'], True, shape.verts, shape.faces, .16, 'rubber')
         shield, words = emblem()
         a.stamp('Body', (side * 17.3, 0, -8.6), out, UP, shield, .45, round=.15)
@@ -111,16 +111,16 @@ if __name__ == '__main__':
                 hx, hy, square = handle(z)
                 rim = lambda x, d: (x * hx / 14, side * (hy * (1 - (abs(x) / 14) ** (2 / square)) ** (square / 2) + d), z)
                 rows.append([rim(i * 1.62 + u, d) for u, d in ((-.55, -.8), (-.55, lift - .25), (-.3, lift), (.3, lift), (.55, lift - .25), (.55, -.8))])
-            shape = loft(rows)
+            shape = stack(rows)
             a.shop.twin_shape(a.parts['Body'], True, shape.verts, shape.faces, .12)
 
-    a.add('Collar', loft([section(z, x, y, .83, 28) for z, x, y in COLLAR]), 'polymer', .3)
+    a.add('Collar', stack([section(z, x, y, .83, 28) for z, x, y in COLLAR]), 'polymer', .3)
     # Screw cap: eight rounded scallops, one of them notched.
     rings = []
     for z, x, y, depth in ((-100.7, 16.1, 17.6, 0), (-104.4, 16.1, 17.6, 0), (-105.3, 16.0, 17.5, .10), (-106.6, 15.9, 17.35, .15), (-110.9, 15.55, 16.95, .15),
                            (-112.15, 14.9, 16.2, .13), (-112.15, 12.2, 13.2, 0), (-110.6, 10.2, 11.2, 0)):
         rings.append(section(z, x, y, .87, 64, lambda t: depth * ease((cos(8 * t) - .05) / .8)))
-    a.add('Cap', loft(rings), 'polymer', .25)
+    a.add('Cap', stack(rings), 'polymer', .25)
     for side in (-1, 1):
         a.stamp('Cap', (side * 15.7, 3.1, -109.6), (side, 0, 0), UP, [(-.35, -4), (.35, -4), (.35, 3), (-.35, 3)], .9)
     a.stamp('Cap', (0, 0, -110.6), DOWN, RIGHT, [(-.5, -7), (.5, -7), (.5, 7), (-.5, 7)], .7, dark=True)

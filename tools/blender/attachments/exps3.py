@@ -4,8 +4,8 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from attachments.kit import BACK, FORWARD, LEFT, RIGHT, UP, Attachment, Canvas, block, plate, rail, revolve
-from prop_kit.shapes import carve, circle, fillet, rect, spline, stack, sweep
+from attachments.kit import BACK, FORWARD, LEFT, RIGHT, UP, Attachment, Canvas, arc, block, plate, rail, revolve
+from prop_kit.shapes import carve, circle, fillet, merge, rect, spline, stack, sweep
 from weapon_kit.finishes import BLACK, NYLON, PHOSPHATE, STEEL, coated, moulded, painted, rubber
 from weapon_kit.shapes import eased
 
@@ -23,17 +23,13 @@ FRONT = eased([(20.4, 64.5), (21.4, 54), (23.6, 42), (27.6, 32.4), (32.6, 26), (
 def logo(canvas, x, y, w):
     """The stepped E in its rounded frame, with the wordmark below."""
     h, bar = w * .80, w * .095
-    canvas.triangles(fan(rect(w, h, w * .17, 5, x, y)))
-    canvas.triangles(fan(rect(w - bar * 2, h - bar * 2, w * .08, 4, x, y)), 0)
+    canvas.polygon(rect(w, h, w * .17, 5, x, y))
+    canvas.polygon(rect(w - bar * 2, h - bar * 2, w * .08, 4, x, y), 0)
     canvas.rect(x - w * .17, y, bar * 1.1, h - bar)
     for k in (-1, 0, 1):
         canvas.rect(x + w * .15, y + k * h * .225, w * .60, bar)
     canvas.text('EOTECH', x, y - h * .5 - w * .25, w * .185, 'square', spacing=1.12)
     return canvas
-
-
-def fan(outline):
-    return [(outline[0], b, c) for b, c in zip(outline[1:], outline[2:])]
 
 
 def ring_marks():
@@ -73,7 +69,7 @@ def hood_section():
     t = SHEET
     right = [(26.6 - t, -3.2), (26.6 - t, 34.0), (26.0 - t, 36.2), (24.4 - t, 39.2), (23.7 - t, 42.4)] + \
         fillet([(23.7 - t, 43), (23.7 - t, 63.4 - t), (t - 23.7, 63.4 - t)], 5.0, 5, False)[1:-1]
-    return outer + [(x, z) for x, z in [(-x, z) for x, z in right] + right[::-1]]
+    return outer + [(-x, z) for x, z in right] + right[::-1]
 
 
 if __name__ == '__main__':
@@ -86,13 +82,12 @@ if __name__ == '__main__':
         'mount': lambda inks: coated(BLACK, .44, wear=.45, scuff=.5, grain=.25, thin=1.9, dust=.16, inks=inks, knocks=[((-27, -30, 0), 8, .8)]),
         'rubber': lambda inks: rubber(dust=.2),
         'hologram': lambda inks: painted((.085, .004, .006), .12),
-        'dark': lambda inks: coated((.006, .006, .007), .35, wear=0, scuff=0, dust=0),
         'wire': lambda inks: coated((.03, .031, .032), .5, STEEL, wear=.5, dust=0),
     }, {'Hood': 1.35, 'Rear plate': 1.3, 'Battery cap': 1.3, 'Window frame': 1.3, 'Button': 1.5, 'Adjuster': 1.4, 'Lanyard': 2, 'Hologram': 1.5})
 
     # Hood: one folded sheet trimmed to its side outline, with the adjusters' wells on the right.
-    before = plate([(-60, -10), (-36, -10), *[(y, z) for y, z in REAR], (-60, 70)], -40, 40, 'x')
-    beyond = plate([(60, -10), (60, 70), *[(y, z) for y, z in FRONT], (33.4, 4.4), (31.4, 2.0), (31, -10)], -40, 40, 'x')
+    before = plate([(-60, -10), (-36, -10), *REAR, (-60, 70)], -40, 40, 'x')
+    beyond = plate([(60, -10), (60, 70), *FRONT, (33.4, 4.4), (31.4, 2.0), (31, -10)], -40, 40, 'x')
     below = plate([(-60, -10), (34, -10), (34, 2.4), (-4.5, 2.4), (-9.5, -1.6), (-33.8, -1.6), (-60, 0)], -40, 40, 'x')
     wells = [revolve([(23, 9.6), (25.4, 9.8), (27.4, 10.9)], 28, 'x', (0, *well)) for well in WELLS]
     a.add('Hood', carve(plate(hood_section(), -37, 36, 'y'), before, beyond, below, *wells), 'hood', .4)
@@ -108,7 +103,7 @@ if __name__ == '__main__':
     tunnel = [[(x, y, z) for x, z in rect(ww, hh, rr, 4, 0, AXIS + up)]
               for y, ww, hh, rr, up in ((-24.6, w, h, r, 0), (-22.6, w + .6, h + .6, r, 0), (16.4, w + 1.6, h + 1.4, r, 0), (17.6, w + .8, h + .8, r, 0),
                                         (17.6, w + 5.6, h + 5.4, r + 2, 0), (-23.4, w + 5.6, h + 5.4, r + 2, 0), (-24.6, w + 4.6, h + 4.4, r + 1.6, 0))]
-    a.add('Window frame', stack(tunnel, loop=True, axis=FORWARD).outward(), 'body', .4)
+    a.add('Window frame', stack(tunnel, loop=True, axis=FORWARD), 'body', .4)
     floor = AXIS - h / 2
     a.add('Body', plate([(-32.4, 3.0), (33.0, 3.0), (33.0, 24), (27, 28.6), (17.4, 29.6), (-22, 29.6), (-25.4, floor - .7), (-28.6, 29.4), (-32.4, 27.4)],
                         -22.2, 22.2, 'x'), 'body', 1.0)
@@ -123,7 +118,7 @@ if __name__ == '__main__':
     a.art('Rear plate', logo(Canvas(16, 16, 24), 0, 1.5, 10.5), (0, -35.2, 14.6), BACK, UP, None, depth=2.2)
 
     # Transverse battery tube, its coin-slot cap and the lanyard.
-    tube = [(TUBE_Y + TUBE_R * cos(t), TUBE_Z + TUBE_R * sin(t)) for t in (pi * (-.5 + i / 14) for i in range(15))] + [(31.5, 28.0), (31.5, 3.2)]
+    tube = arc(TUBE_Y, TUBE_Z, TUBE_R, -90, 90, 14) + [(31.5, 28.0), (31.5, 3.2)]
     a.add('Battery tube', plate(tube, -24.6, 19.6, 'x'), 'body', 1.0)
     cap = revolve([(19.4, 11.4), (20.4, 11.4), (20.4, 12.2), (26.4, 12.2), (27.2, 11.5)], 36, 'x', (0, TUBE_Y, TUBE_Z))
     a.add('Battery cap', carve(cap, block((25.4, TUBE_Y - 20, TUBE_Z - 1.6), (30, TUBE_Y + 20, TUBE_Z + .7))), 'body')
@@ -170,7 +165,9 @@ if __name__ == '__main__':
     a.art('Hood', ground, (-26.6, .4, 26.6), LEFT, UP, YELLOW, depth=.15, worn=0, rough=.35)
     a.art('Hood', ink, (-26.6, .4, 26.6), LEFT, UP, (.01, .01, .01), depth=.02, worn=0, rough=.35)
 
+    panes = []
     for y, grow in ((-22.0, .4), (15.6, 1.4)):
         outline = [(x, y, z) for x, z in rect(w + grow, h + grow, r, 4, 0, AXIS)]
-        a.glass('coated window', stack([outline, [(0, y, AXIS)] * len(outline)], (False, False)), '10', (.03, .055, .10))
-    a.finish(MOUNT_base=(0, 0, 0), SOCKET_mount=(0, 0, 0), SOCKET_sight=(0, -23.1, AXIS))
+        panes.append(stack([outline, [(0, y, AXIS)] * len(outline)], (False, False)))
+    a.glass(merge(*panes), (.03, .055, .10))
+    a.finish(MOUNT_base=(0, 0, 0), SOCKET_sight=(0, -23.1, AXIS))

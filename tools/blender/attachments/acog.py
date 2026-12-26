@@ -4,9 +4,9 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from attachments.kit import LEFT, RIGHT, UP, Attachment, Canvas, loft, plate, rail, revolve
-from prop_kit.shapes import carve, circle, fillet, rect, spline, sweep
-from weapon_kit.finishes import BLACK, bright, coated, lens, painted, rubber, cartridge
+from attachments.kit import LEFT, RIGHT, UP, Attachment, Canvas, plate, rail, revolve
+from prop_kit.shapes import carve, circle, fillet, rect, spline, stack, sweep
+from weapon_kit.finishes import BLACK, bright, cartridge, coated, lens, painted
 from weapon_kit.shapes import eased
 
 AXIS = 41
@@ -32,11 +32,7 @@ def round_(y, r):
 def data():
     """The lasered block on the left side."""
     canvas = Canvas(26, 24, 26)
-    n, cell = 14, .5
-    for i in range(n):
-        for j in range(n):
-            if i == 0 or j == 0 or (i * 7 + j * 11 + i * j * 5 + (i ^ j)) % 5 < 2:
-                canvas.rect((i - n / 2 + .5) * cell, 7.4 + (j - n / 2 + .5) * cell, cell * 1.02, cell * 1.02)
+    canvas.matrix(0, 7.4, 7)
     return canvas.lines([('S/N 767135', 0, 2.4, 1.5), ('Trijicon ACOG  Contains tritium.', 0, .1, .95), ('The purchaser is exempt from', 0, -1.6, .95),
                          ('any regulatory responsibility.', 0, -3.3, .95), ('Foreign Patents', 0, -5.0, .95), ('Reg. U.S. Pat. & Tm. Off.', 0, -6.7, .95)], 'sans')
 
@@ -50,7 +46,6 @@ if __name__ == '__main__':
         'screw': lambda inks: bright((.045, .045, .047), .36, dust=.12, inks=inks),
         'steel': lambda inks: bright((.32, .315, .30), .36, dust=.15, inks=inks),
         'inside': lambda inks: coated((.006, .006, .007), .62, wear=.1, scuff=0, dust=.05),
-        'rubber': lambda inks: rubber((.0105, .0108, .0112), .74, dust=.2),
         'fiber': lambda inks: painted((.62, .018, .010), .16),
         'clear': lambda inks: painted((.40, .42, .36), .12),
         'brass': lambda inks: cartridge(),
@@ -59,7 +54,7 @@ if __name__ == '__main__':
     }, {'Lens': .8, 'Inner': .5, 'Thumbscrew': 1.6, 'Elevation': 1.5, 'Windage': 1.5, 'Fiber': 1.5, 'Eyecup': .9})
 
     # One forging: eyepiece flange, prism box, barrel and bell, each running softly into the next.
-    body = loft([round_(-43.4, 15.6), round_(-42.6, 16.4), round_(-36, 16.8), round_(-35.4, 16.2), ring(-25, 16.6, 24.6, 57.6, .95), ring(-21, 18.2, 21.2, 59.6, .74),
+    body = stack([round_(-43.4, 15.6), round_(-42.6, 16.4), round_(-36, 16.8), round_(-35.4, 16.2), ring(-25, 16.6, 24.6, 57.6, .95), ring(-21, 18.2, 21.2, 59.6, .74),
                  ring(-17, 19.2, 20.2, 60.6, .62), ring(3, 19.2, 20.2, 60.4, .62), ring(7, 17.6, 22.2, 58.8, .78), ring(11, 16.2, 24.6, 57.4, .95), round_(27, 17.4),
                  round_(30.4, 18.4), round_(33.2, 21.0), round_(36, 21.8), round_(64, 22.2), round_(84, 22.6)])
     # The hood is cut back along an S from its brow to its chin.
@@ -95,8 +90,8 @@ if __name__ == '__main__':
     a.add('Tether crimp 1', revolve([(-2.6, 1.0), (2.6, 1.0)], 8, (.35, .9, -.8), (22, -18.6, 52.4)), 'brass', .3)
 
     # The spine carries the red collector under its clear cover and ends in two brow rails.
-    spine = [(y, h, w) for y, h, w in ((3.6, 59.6, 5.0), (8, 61.4, 5.4), (30, 65.6, 6.0), (44, 68.2, 6.6), (74, 70.2, 6.8), (80.4, 70.0, 6.6), (82, 68.4, 6.2))]
-    a.add('Fiber spine', carve(loft([[(-w - 2.6, y, h - 9), (w + 2.6, y, h - 9), (w + .5, y, h - 1.4), (w - .6, y, h), (-w + .6, y, h), (-w - .5, y, h - 1.4)] for y, h, w in spine]),
+    spine = ((3.6, 59.6, 5.0), (8, 61.4, 5.4), (30, 65.6, 6.0), (44, 68.2, 6.6), (74, 70.2, 6.8), (80.4, 70.0, 6.6), (82, 68.4, 6.2))
+    a.add('Fiber spine', carve(stack([[(-w - 2.6, y, h - 9), (w + 2.6, y, h - 9), (w + .5, y, h - 1.4), (w - .6, y, h), (-w + .6, y, h), (-w - .5, y, h - 1.4)] for y, h, w in spine]),
                                plate([(0, 56), (6, 57.4), (30, 62.8), (44, 65.4), (74, 67.6), (90, 67.2), (90, 80), (0, 80)], -3.3, 3.3, 'x'), mouth), 'housing', .5)
     a.add('Fiber collector', sweep([(0, y, z) for y, z in ((5.2, 58.4), (30, 63.9), (44, 66.6), (73, 68.8))], [(2.5 * x, 1.5 * z) for x, z in circle(1, 8)]), 'fiber')
     a.add('Fiber nub', revolve([(72.8, 2.7), (80.2, 2.7), (81.8, 1.6)], 12, 'y', (0, 0, 69.0)), 'clear')

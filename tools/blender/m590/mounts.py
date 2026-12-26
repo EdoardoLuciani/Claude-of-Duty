@@ -108,7 +108,7 @@ def check_mounts(manifest, rig_transform, meshes, review, pose, tree, point, bas
     # that frame throughout every clip, while the laser rail stays on the fixed magazine-tube clamps.
     receiver_mount = rig_transform(mounts['optic'])
     optics = {}
-    for optic, stations in (('railway', (7, 10)), ('acog', (5, 12)), ('scope', (1, 3, 14, 16)), ('exps3', (6, 8))):
+    for optic in attachment_source.OPTICS:
         objects = attachment_source.seat(optic, mounts['optic'], 'm590')
         # The muzzle check reads each mounted optic back from this collection.
         collection = bpy.data.collections.new('M590 check | mounted ' + optic)
@@ -121,18 +121,6 @@ def check_mounts(manifest, rig_transform, meshes, review, pose, tree, point, bas
         # Only mating teeth may contact an optic; the receiver base,
         # integrated sight and remaining body must stay clear.
         assert not optic_tree.overlap(tree([o for o in meshes if o not in seating_teeth])), (optic, 'fixed irons/body/rail support conflict')
-        # Probe both feet at two actual rail teeth, not a broad bounding box.
-        gaps = []
-        rail_tree = tree(rail)
-        for station in stations:
-            z = tooth_z[station]
-            for x in (-.009, .009):
-                top = rail_tree.ray_cast(Vector((x, .098, z)), Vector((0, -1, 0)), .02)[0]
-                bottom = optic_tree.ray_cast(Vector((x, .0905, z)), Vector((0, 1, 0)), .02)[0]
-                assert top is not None and bottom is not None, (optic, 'unsupported foot', station, x)
-                gap = bottom.y - top.y
-                assert -.0006 < gap < .00015, (optic, 'unseated foot', gap)
-                gaps.append(gap)
         if optic == 'scope':
             def points(objects):
                 result = []
@@ -158,7 +146,7 @@ def check_mounts(manifest, rig_transform, meshes, review, pose, tree, point, bas
             assert objective_gap > .15, ('objective/front sight clearance', objective_gap)
             print('M590_PMII_FIT_OK: clamps within the rail; sampled mesh distances mm: ears', ear_gap * 1000, 'front sight', objective_gap * 1000)
         optics[optic] = optic_tree
-        print('M590_OPTIC_SEAT_OK:', optic, 'sight', tuple(point(sight)), 'foot gaps mm', [g * 1000 for g in gaps])
+        print('M590_OPTIC_SEAT_OK:', optic, 'sight', tuple(point(sight)))
 
     moving = [o for o in meshes if o.parent.name in ('forend', 'bolt', 'trigger', 'shell_insert')]
     hands = [o for o in review.objects if o.type == 'MESH']

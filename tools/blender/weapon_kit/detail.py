@@ -88,13 +88,10 @@ class Detail:
         self.print(name, canvas, side, off, point, color, **{'depth': -2.5, 'worn': .1, **how})
 
     def matrix_code(self, name, side, off, point, size, color):
-        """A lasered square of cells like an item label's data matrix; it encodes nothing."""
-        n, size = 14, size * 1000
-        canvas, cell = Canvas(size, size, 24), size / n
-        for i in range(n):
-            for j in range(n):
-                if i == 0 or j == 0 or (i * 7 + j * 11 + i * j * 5 + (i ^ j)) % 5 < 2:
-                    canvas.rect((i + .5) * cell - size / 2, (j + .5) * cell - size / 2, cell * 1.02, cell * 1.02)
+        """A lasered data matrix."""
+        size *= 1000
+        canvas = Canvas(size, size, 24)
+        canvas.matrix(0, 0, size)
         self.print(name, canvas, side, off, point, color, depth=-.4, worn=.15)
 
     def slot_numbers(self, name, start, end, origin, height, color, letter='', skip=None, first=1, out=None, centre=(0, 0, 0)):

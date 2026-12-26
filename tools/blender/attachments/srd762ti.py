@@ -6,7 +6,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from attachments.kit import Attachment, Canvas, plate, revolve
 from prop_kit.shapes import carve, rect
-from weapon_kit.finishes import CUT, coated
+from weapon_kit.finishes import CARBON, CUT, coated
 
 LENGTH, BORE = 236, 5.2
 SEGMENT = 37.8
@@ -22,10 +22,7 @@ BORDER = [(-10.2, -7.4), (-9.0, -5.6), (-8.8, -2.2), (-9.4, .6), (-8.6, 2.4), (-
 def address(rows):
     """The maker's address block with its border line, read along the bore."""
     canvas = Canvas(26, 17, 24)
-    for (ax, ay), (bx, by) in zip(BORDER, BORDER[1:]):
-        size = ((bx - ax) ** 2 + (by - ay) ** 2) ** .5
-        nx, ny = (ay - by) / size * .13, (bx - ax) / size * .13
-        canvas.polygon([(ax - nx, ay - ny), (bx - nx, by - ny), (bx + nx, by + ny), (ax + nx, ay + ny)])
+    canvas.stroke(BORDER, .26)
     return canvas.lines([(row, 1.4, 5.4 - i * 2.1, 1.35, 'sans') for i, row in enumerate(rows)])
 
 
@@ -45,7 +42,7 @@ if __name__ == '__main__':
     a = Attachment('srd762ti', 1024, {
         'graphite': lambda inks: coated(GRAPHITE, .60, TITANIUM, wear=.30, scuff=.55, grain=.5, thin=1.5, dust=.12,
                                         inks=inks, knocks=RUBBED, soot=MUZZLE),
-        'bore': lambda inks: coated((.012, .011, .010), .8, TITANIUM, dust=0),
+        'bore': lambda inks: coated(CARBON, .8, TITANIUM, dust=0),
     }, {'Blast': .25, 'Mount': 1.3})
     # Six wrench flats run out into the shoulder.
     sleeve = revolve([(0, 9.5), (0, 14.6), (.6, 15.2), (16, 15.2), (18, 15.8), (26, 20.6), (29, 21.7), (32, 22), (71.6, 22), (72, 21.6),

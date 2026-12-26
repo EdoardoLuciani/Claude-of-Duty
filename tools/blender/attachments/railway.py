@@ -1,11 +1,11 @@
 """C-MORE Railway reflex sight on its rail base."""
-from math import cos, pi, sin, tau
+from math import cos, sin, tau
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from attachments.kit import FORWARD, LEFT, RIGHT, UP, Attachment, Canvas, block, plate, rail, revolve
-from prop_kit.shapes import carve, circle, fillet, rect
+from attachments.kit import FORWARD, LEFT, RIGHT, UP, Attachment, Canvas, arc, block, plate, rail, revolve
+from prop_kit.shapes import carve, circle, rect
 from weapon_kit.finishes import BLACK, NYLON, PHOSPHATE, STEEL, bright, coated, moulded
 from weapon_kit.shapes import eased
 
@@ -16,8 +16,7 @@ SCREWS = (-33.7, 42.9)
 
 def tombstone(r, foot, low):
     """A circle round the lens that runs straight down to a foot, as a counter-clockwise (x, z) outline."""
-    arc = [(r * cos(a), LENS_Z + r * sin(a)) for a in (pi * (-.12 + 1.24 * i / 30) for i in range(31))]
-    return [(-foot, low), (foot, low), *arc]
+    return [(-foot, low), (foot, low), *arc(0, LENS_Z, r, -21.6, 201.6, 30)]
 
 
 def wordmark():
@@ -54,7 +53,7 @@ if __name__ == '__main__':
     }, {'Lens arm': 1.5, 'Battery box': 1.2, 'Knob': 1.5, 'Retaining': 2})
 
     # Rail base: slotted through, its left side cut back round the two steel jaws.
-    base = plate(fillet([(-13.6, -4), (13.6, -4), (13.6, 4.2), (12.4, 5.4), (-12.4, 5.4), (-13.6, 4.2)], 0, 1), -58.6, 51, 'y')
+    base = plate([(-13.6, -4), (13.6, -4), (13.6, 4.2), (12.4, 5.4), (-12.4, 5.4), (-13.6, 4.2)], -58.6, 51, 'y')
     slots = [plate(rect(b - c, 2.6, 1.29, 3, (b + c) / 2, 2.5), -20, 20, 'x') for c, b in ((-47, -23.6), (-9.5, 14.6), (20, 36))]
     pockets = [block((-20, y - 9.2, -9), (-8.2, y + 9.2, 2.9)) for y in SCREWS] + [block((-20, -23, -9), (-11.8, 32, .6))]
     a.add('Rail base', carve(base, rail(-70, 70), *slots, *pockets), 'base', .25)
@@ -90,7 +89,7 @@ if __name__ == '__main__':
     a.add('Lens arm', carve(plate(tombstone(16.15, 14.0, LEDGE + .7), 11, 56, 'y'), above, under, bore, scoop), 'polymer', .5)
     a.add('Retaining ring', revolve([(46.2, LENS_R + .2), (46.2, 14.52), (47.4, 14.52), (47.4, LENS_R + .2)], 40, 'y', (0, 0, LENS_Z), closed=True), 'ring')
     # Lanyard ears either side of the front.
-    ear = [(55.4 + 5.4 * cos(t), 19 + 5.4 * sin(t)) for t in (pi * (-.45 + 1.25 * i / 12) for i in range(13))] + [(48.6, 13.4), (49.4, 9.6), (55.6, 9.6)]
+    ear = arc(55.4, 19, 5.4, -81, 144, 12) + [(48.6, 13.4), (49.4, 9.6), (55.6, 9.6)]
     eye = plate([(55.2 + y, 19.2 + z) for y, z in circle(2.6, 14)], -20, 20, 'x')
     for side in (-1, 1):
         lo, hi = sorted((side * 9.6, side * 14.6))
@@ -115,5 +114,5 @@ if __name__ == '__main__':
         a.stamp('Housing', (side * 14.25, 47.2, 10.6), out, UP, rect(9.4, 2.6, 1.29, 4), 3.4, round=.3)
     a.art('Cover plate', Canvas(16, 5, 24).lines([('C-MORE', 0, 0, 2.6, 'sans')]), (0, -7.6, DECK), UP, FORWARD, None, depth=1.6)
 
-    a.glass('coated single pane', revolve([(47.6, .001), (47.6, 14.55)], 32, 'y', (0, 0, LENS_Z), caps=(False, False)), '10', (.16, .079, .025))
+    a.glass(revolve([(47.6, .001), (47.6, 14.55)], 32, 'y', (0, 0, LENS_Z), caps=(False, False)), (.16, .079, .025))
     a.finish(MOUNT_base=(0, 0, 0), SOCKET_sight=(0, 46.9, LENS_Z))

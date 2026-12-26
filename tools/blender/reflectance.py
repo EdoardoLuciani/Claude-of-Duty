@@ -9,11 +9,8 @@ BRASS = (.910, .778, .423)
 COPPER = (.932, .623, .522)
 GOLD = (.956, .745, .337)
 
-# Diffuse return of opaque black finishes (metallic = 0).
-BLACK_POLYMER = (.040, .044, .048)
+# Diffuse return of opaque black rubber (metallic = 0).
 BLACK_RUBBER = (.036, .039, .042)
-BLACK_ANODIZED = (.038, .042, .047)
-BLACK_PHOSPHATE = (.047, .052, .057)
 
 
 def srgb_from_linear(rgb):
