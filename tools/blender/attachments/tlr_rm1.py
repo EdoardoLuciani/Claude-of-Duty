@@ -169,10 +169,10 @@ if __name__ == '__main__':
     a.add('Tail deck', plate([(-12.6, -8.0), (12.6, -8.0), (11.2, -2.2), (-11.2, -2.2)], -28.2, -8.9, 'y'), 'polymer', .7)
     a.add('Tail step', plate([(-9.6, -8.0), (9.6, -8.0), (9.6, -2.75), (-9.6, -2.75)], -9.5, -6, 'y'), 'polymer')
     a.add('Lower guard', plate([(-6, -29), (-14.7, -29), (-14.7, -32.4), (-6, -37.7)], -9.4, 9.4, 'x'), 'polymer', .9)
-    a.add('Tail screw 0', revolve([(6.2, 1.8), (8.4, 1.8), (8.75, 1.45)], 12, BACK, (-11.2, 0, -5.1)), 'steel')
-    a.screw('Tail screw 0', (-11.2, -8.75, -5.1), BACK, 1.3, 'torx', sunk=-.1)
-    for i, (x, z) in enumerate(((0, -26.6), (22.4, 0), (22.4, -26.6)), 1):
-        a.repeat(f'Tail screw {i}', 'Tail screw 0', (x, 0, z))
+    # Not repeats: a copy drops the faces its source hides, and each corner hides others.
+    for i, (x, z) in enumerate(((-11.2, -5.1), (-11.2, -31.7), (11.2, -5.1), (11.2, -31.7))):
+        a.add(f'Tail screw {i}', revolve([(6.2, 1.8), (8.4, 1.8), (8.75, 1.45)], 12, BACK, (x, 0, z)), 'steel')
+        a.screw(f'Tail screw {i}', (x, -8.75, z), BACK, 1.3, 'torx', sunk=-.1)
     # Rear button and the paddle underneath, both rubber.
     button = [(-28.9, -11.6), (-28.9, -8.7), (-41.7, -7.5), (-40.6, -1.0), (-44.1, -1.0), (-44.9, -1.9), (-47.67, -1.9), (-47.67, -15.4), (-40, -12.9)]
     a.add('Tail button', plate(button, -12.9, 12.9, 'x'), 'rubber', .9)

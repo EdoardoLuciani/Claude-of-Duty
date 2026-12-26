@@ -68,7 +68,7 @@ if __name__ == '__main__':
         'objective': lambda inks: lens((.040, .020, .050)),
         'eyepiece': lambda inks: lens((.022, .040, .045)),
     }, {'Elevation': 2.0, 'Windage': 1.9, 'Parallax': 1.7, 'Illumination': 1.9, 'Ocular': 1.6, 'Zoom': 1.5, 'Eyepiece': 1.4,
-        'Objective': .75, 'Inner': .15, 'Mount base': .8})
+        'Objective': .75, 'Inner': .15, 'Mount base': 1.2})
     tube = lambda profile, n=48, **how: revolve(profile, n, 'y', (0, 0, AXIS), **how)
 
     # Eyepiece to objective, along the maker's dimension drawing.
@@ -87,12 +87,12 @@ if __name__ == '__main__':
     # Saddle for the turrets: a swelling in the tube with three short necks.
     a.add('Saddle', tube([(-8.6, 16.8), (-6.4, 18), (-3.6, 20.4), (0, 21.8), (29, 21.8), (32.6, 20.4), (35.4, 18), (37.6, 16.8)], caps=(False, False)), 'tube')
     for name, axis in (('up', UP), ('left', LEFT), ('right', RIGHT)):
-        a.add(f'Neck {name}', revolve([(13, 22.4), (17.4, 21.0), (20, 19.8), (22.4, 19.4)], 40, axis, CENTRE, caps=(False, True)), 'tube')
+        a.add(f'Neck {name}', revolve([(13, 22.4), (17.4, 21.0), (20, 19.8), (22.4, 19.4)], 40, axis, CENTRE), 'tube')
     a.stamp('Neck up', (0, TURRETS - 19.4, AXIS + 21.6), (0, -1, .4), UP, [(-.9, -1.4), (.9, -1.4), (0, .6)], .3)
 
-    # Elevation: white first turn, yellow second.
+    # Elevation: white first turn, yellow second. Every drum is closed underneath, where it clears its neck.
     z = AXIS + 22.8
-    a.add('Elevation drum', revolve([(z, 18.4), (z + 19.6, 18.4)], 48, 'z', CENTRE[:2] + (0,), caps=(False, False)), 'turret')
+    a.add('Elevation drum', revolve([(z, 18.4), (z + 19.6, 18.4)], 48, 'z', CENTRE[:2] + (0,)), 'turret')
     marks = [(str(n), n * 10, -4.6, 3.0) for n in range(14)]
     a.wrap('Elevation drum', dial(18.4, 18, 140, 1.5, marks, -8.8), (0, TURRETS, z + 9.4), BACK, UP, 18.4, WHITE, depth=-.3, worn=.05)
     second = Canvas(tau * 18.4, 18, 24)
@@ -113,7 +113,7 @@ if __name__ == '__main__':
     a.art('Elevation cap', around(target(Canvas(28, 28, 24), 6.6), '1 CLICK = 0.1 MRAD', 9.6, 2.0, 166, 9), (0, TURRETS, z + 32.2), UP, FORWARD, WHITE, depth=.1, worn=.1)
 
     # Windage on the right, parallax on the left and the illumination control on the neck behind it.
-    a.add('Windage drum', revolve([(22.6, 17.4), (32.6, 17.4), (32.9, 18.6), (33.4, 19), (39.4, 19), (40, 18.5)], 40, RIGHT, CENTRE, caps=(False, True)), 'turret')
+    a.add('Windage drum', revolve([(22.6, 17.4), (32.6, 17.4), (32.9, 18.6), (33.4, 19), (39.4, 19), (40, 18.5)], 40, RIGHT, CENTRE), 'turret')
     a.knurl('Windage drum', 33.6, 39.2, 19, 100, .3, RIGHT, CENTRE)
     canvas = Canvas(tau * 17.4, 9.4, 24)
     step = tau * 17.4 / 140
@@ -128,7 +128,7 @@ if __name__ == '__main__':
         canvas.polygon([(sign * 29 * step, 2.3), (sign * 29 * step, 3.5), (sign * 32 * step, 2.9)][::sign])
     a.wrap('Windage drum', canvas, (27.5, TURRETS, AXIS), BACK, RIGHT, 17.4, WHITE, depth=-.3, worn=.05)
     a.art('Windage drum', around(target(Canvas(34, 34, 24), 6.2), '1 CLICK = 0.1 MRAD', 12.4, 2.3, 158, 8), (40, TURRETS, AXIS), RIGHT, UP, WHITE, depth=.1, worn=.1)
-    a.add('Parallax knob', revolve([(22.6, 18.6), (33.6, 18.6), (33.9, 19.4), (39.4, 19.4), (40, 18.9)], 40, LEFT, CENTRE, caps=(False, True)), 'turret')
+    a.add('Parallax knob', revolve([(22.6, 18.6), (33.6, 18.6), (33.9, 19.4), (39.4, 19.4), (40, 18.9)], 40, LEFT, CENTRE), 'turret')
     a.knurl('Parallax knob', 34.1, 39.2, 19.4, 100, .3, LEFT, CENTRE)
     canvas = Canvas(tau * 18.6, 9.4, 24)
     for i, label in enumerate(('10', '15', '20', '30', '50', '100', '200', '500', '∞')):
@@ -178,5 +178,5 @@ if __name__ == '__main__':
         a.add(f'Clamp nut {y}', revolve([(17.6, 5.4), (22.4, 5.4), (23, 4.9)], 6, LEFT, (0, y, 1.4)), 'steel', .3)
         a.add(f'Clamp stud {y}', revolve([(22.8, 2.6), (24.6, 2.6)], 14, LEFT, (0, y, 1.4)), 'steel', .3)
         a.screw('Mount base', (18, y, 1.4), RIGHT, 3.2, 'torx', finish='steel', sunk=.1)
-    a.text('Mount base', 'A-40   MIL-STD-1913', (18, 10, 2.6), RIGHT, UP, 2.2, None, -1.2)
+    a.text('Mount base', 'A-40   MIL-STD-1913', (18, 10, 4.1), RIGHT, UP, 2.7, None, -2.4, face='sans')
     a.finish(MOUNT_base=(0, 0, 0), SOCKET_sight=(0, -176, AXIS))

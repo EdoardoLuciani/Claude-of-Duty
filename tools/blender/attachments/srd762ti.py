@@ -44,9 +44,10 @@ if __name__ == '__main__':
                                         inks=inks, knocks=RUBBED, soot=MUZZLE),
         'bore': lambda inks: coated(CARBON, .8, TITANIUM, dust=0),
     }, {'Blast': .25, 'Mount': 1.3})
-    # Six wrench flats run out into the shoulder.
+    # Six wrench flats run out into the shoulder. Inside, a dish aimed at the muzzle: the bake drops steeper
+    # walls as unseen, and the bore would look out through the rear.
     sleeve = revolve([(0, 9.5), (0, 14.6), (.6, 15.2), (16, 15.2), (18, 15.8), (26, 20.6), (29, 21.7), (32, 22), (71.6, 22), (72, 21.6),
-                      (72, 20.4), (30, 20), (19, 9.5)], 48, closed=True)
+                      (72, 20.4), (30, 20), (29.3, 9.5)], 48, closed=True)
     mill = plate([(-20, 12.9), (20, 12.9), (20, 30), (-20, 30)], -1, 19.5, 'y')
     a.add('Mount and sleeve', carve(sleeve, *(mill.placed(rot=(0, i * 60, 0)) for i in range(6))), 'graphite', .3)
     # Four baffles bake once; turned copies carry on, so their wear does not line up.
@@ -54,6 +55,9 @@ if __name__ == '__main__':
     a.sleeve('Baffles', welds(72, 72 + SEGMENT, 4, 21.4), 96, round=.3)
     for i in range(1, 4):
         a.repeat(f'Baffles {i}', 'Baffles', (0, i * SEGMENT, 0), (0, i * 81, 0))
+    # The baffles are only a skin; without this wall the bore looks out through them. Its facets are wide
+    # enough for the bake to see each one through the bore.
+    a.add('Blast liner', revolve([(29.5, 20.6), (29.5, 21), (223.2, 21), (223.2, 20.6)], 12, closed=True), 'bore')
     a.add('End cap', revolve([(222.9, 20.2), (222.9, 21.9), (229, 21.9), (231.4, 21.2), (232.6, 19.6), (232.6, 17.8), (231, 16.6), (231, BORE), (219, BORE),
                               (219, 20.2)], 40, closed=True), 'graphite', .5)
     tooth = plate(rect(6.2, 5.2, .9, 2, cx=15.4), 230.5, LENGTH, 'y')

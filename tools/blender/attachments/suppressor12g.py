@@ -33,7 +33,7 @@ if __name__ == '__main__':
         'black': lambda inks: coated(BLACK, .50, wear=.42, scuff=.5, grain=.35, thin=2.0, dust=.18, inks=inks, knocks=RUBBED,
                                      soot=[((0, LENGTH, 0), 16, .7)]),
         'bore': lambda inks: coated(CARBON, .8, dust=0),
-    }, {'Blast baffle': .2})
+    }, {'Blast baffle': .2, 'Blast liner': .2})
     faceted = flats(6, R - 1.7, R - 2.6)    # broad flats milled over a ring
     a.add('Neck', revolve([(0, 9.7), (0, 14.2), (.4, 14.6), (4, 14.6), (5, 20.4), (6, 21.4), (10, 21.4), (10, 9.7)], 40, closed=True), 'black')
     # Blast chamber: milled rings at both ends, plain and lasered in the middle.
@@ -46,6 +46,8 @@ if __name__ == '__main__':
     for i in range(1, MODULES):
         a.repeat(f'Module {i}', 'Module 0', (0, i * PITCH, 0), (0, i * 40, 0))
     front = FIRST + MODULES * PITCH
+    # The modules are only skins; without this wall the bore looks out through them.
+    a.add('Blast liner', revolve([(72.5, 21.3), (72.5, 21.8), (front - .3, 21.8), (front - .3, 21.3)], 36, closed=True), 'bore')
     a.add('End cap', revolve([(front - .6, 20), (front - .6, 23.2), (front + .2, 24.6), (LENGTH - 1.4, 24.6), (LENGTH, 23.2), (LENGTH, BORE + 1), (LENGTH - 1, BORE),
                               (front - 1, BORE), (front - 1, 20)], 48, closed=True), 'black')
     a.sleeve('End cap', [(LENGTH - .5, 20.4), (LENGTH + 1, 20.4), (LENGTH + 1, 20.9), (LENGTH - .5, 20.9)], 96, cut=True)

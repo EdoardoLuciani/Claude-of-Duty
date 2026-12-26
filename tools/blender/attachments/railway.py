@@ -85,7 +85,8 @@ if __name__ == '__main__':
     above = plate([*sweep, (0, 60), (0, 21.4)], -20, 20, 'x')
     under = plate([(70, 10), (70, 25.6), (56.6, 25.6), (52.6, 20.6), (52, 10)], -20, 20, 'x')
     bore = revolve([(38, LENS_R), (60, LENS_R)], 40, 'y', (0, 0, LENS_Z))
-    scoop = revolve([(27, 9), (38.5, LENS_R)], 40, 'y', (0, 0, LENS_Z))
+    # Wider than the cone from the aiming eye to the window, so the arm hides none of it.
+    scoop = revolve([(20, 13), (38.5, LENS_R)], 40, 'y', (0, 0, LENS_Z))
     a.add('Lens arm', carve(plate(tombstone(16.15, 14.0, LEDGE + .7), 11, 56, 'y'), above, under, bore, scoop), 'polymer', .5)
     a.add('Retaining ring', revolve([(46.2, LENS_R + .2), (46.2, 14.52), (47.4, 14.52), (47.4, LENS_R + .2)], 40, 'y', (0, 0, LENS_Z), closed=True), 'ring')
     # Lanyard ears either side of the front.

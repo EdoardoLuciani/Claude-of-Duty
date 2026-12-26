@@ -64,9 +64,9 @@ if __name__ == '__main__':
                              ('nub', ribbed(NUB, 3, 6.9, 11.4), 9.4)):
         a.add(f'Pad {name}', pad(path, half), 'pad')
 
-    # Rail bed between two lips, which are relieved where the clamp passes.
+    # Rail bed between two lips, which are relieved where the clamp passes. No lip ends flush with the deck.
     a.add('Deck', block((-13.4, -60.2, -4.6), (13.4, 57.4, .02)), 'polymer')
-    for i, (low, high) in enumerate(((-60.2, -35.4), (-27.5, 24.8), (33.7, 51.4))):
+    for i, (low, high) in enumerate(((-60.1, -35.4), (-27.5, 24.8), (33.7, 51.4))):
         for side in (-1, 1):
             a.add(f'Lip {i} {side}', block((min(side * 10.9, side * 13.5), low, -.8), (max(side * 10.9, side * 13.5), high, .98)), 'polymer', .35)
     for side in (-1, 1):
@@ -82,5 +82,5 @@ if __name__ == '__main__':
         a.add(f'Bolt {side}', revolve([(12, 4.75), (15.95, 4.75), (16.35, 4.4)], 24 if side > 0 else 6, 'x' if side > 0 else LEFT, (0, y, z), start=.3), 'steel')
     a.stamp('Bolt 1', (16.35, *BOLT), RIGHT, (0, .87, .5), rect(1.3, 10), 1.0, dark=True)
     a.screw('Bolt -1', (-16.35, *BOLT), LEFT, 2.4, 'pin', sunk=.1)
-    a.text('Shell', 'MAGPUL', (HALF, 27.5, -5.9), RIGHT, UP, 1.9, None, 2.0, face='square')
+    a.text('Shell', 'MAGPUL', (HALF, 27.5, -7.6), RIGHT, UP, 2.7, None, 3.0, face='sans')
     a.finish(SOCKET_mount=(0, 0, 0))

@@ -31,6 +31,8 @@ if __name__ == '__main__':
     a.sleeve('Baffles', welds(68.4, 68.4 + SEGMENT, 4, 24.5, .22), 96, round=.5)
     for i in range(1, 4):
         a.repeat(f'Baffles {i}', 'Baffles', (0, i * SEGMENT, 0), (0, i * 81, 0))
+    # The baffles are only a skin; without this wall the bore looks out through them.
+    a.add('Blast liner', revolve([(68.2, 23.3), (68.2, 23.9), (261.5, 23.9), (261.5, 23.3)], 40, closed=True), 'bore')
     a.add('End cap', revolve([(261, 22.5), (261, 24.7), (272, 24.7), (275.4, 24.0), (278, 22.4), (279.6, 19.8), (LENGTH, 17), (LENGTH, 6.6), (279.2, BORE),
                               (262, BORE), (262, 22.5)], 48, closed=True), 'graphite')
     a.add('Blast baffle', revolve([(244, 23), (260, 6), (261.4, 6), (246, 23.4)], 24, closed=True), 'bore')

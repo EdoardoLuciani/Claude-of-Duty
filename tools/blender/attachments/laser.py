@@ -98,7 +98,7 @@ if __name__ == '__main__':
     for side in (-1, 1):
         out = (side, 0, 0)
         a.stamp('Boot', (side * 14.6, -20.4, -13.4), out, UP, rect(12.6, 17.2, 3, 6), .8, raised=True, round=.6)
-    a.add('Pressure pad 1', plate(rect(10.9, 15.0, 2.6, 4, -20.6, -13.4), 14.2, 16.05, 'x'), 'pad', .45)
+    a.add('Pressure pad 1', plate(rect(10.9, 15.0, 2.6, 4, -20.6, -13.4), 12.4, 16.05, 'x'), 'pad', .45)    # deep enough to meet the boot's rounded rear
     a.repeat('Pressure pad -1', 'Pressure pad 1', (0, -41.2, 0), (0, 0, 180))
     edge = rect(10.3, 14.4, 2.3, 4)
     for i in range(-5, 6):

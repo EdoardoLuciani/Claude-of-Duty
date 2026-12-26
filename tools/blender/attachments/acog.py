@@ -62,7 +62,7 @@ if __name__ == '__main__':
     mouth = plate([*rim, (100, 10), (100, 66.6)], -40, 40, 'x')
     hollow = revolve([(47, 17.2), (52, 17.4), (52.2, 19.6), (90, 20.3)], 36, 'y', (0, 0, AXIS))
     a.add('Housing', carve(body, mouth, hollow), 'housing', .5)
-    a.add('Inner rings', revolve([(47.6, 17.3), (47.6, 16.2), (49.2, 16.2), (49.4, 17.2), (51, 17.3)], 36, 'y', (0, 0, AXIS), caps=(False, False)), 'inside')
+    a.add('Inner rings', revolve([(47.6, 17.6), (47.6, 16.2), (49.2, 16.2), (49.4, 17.2), (51, 17.25), (51, 17.6)], 36, 'y', (0, 0, AXIS), closed=True), 'inside')
     a.add('Lens objective', revolve([(47.8, 16.6), (49.6, 11), (50.8, 5), (51.1, 0)], 32, 'y', (0, 0, AXIS), caps=(False, False)), 'objective')
     a.add('Eyecup', revolve([(-43, 14.8), (-43.0, 16.0), (-44.4, 16.2), (-55, 16.2), (-55.6, 16.9), (-68.6, 17.4), (-70, 16.6), (-70, 15.4), (-69, 14.4), (-65.6, 13.8), (-65.6, 13)], 40, 'y',
                             (0, 0, AXIS), closed=True), 'housing')
@@ -89,10 +89,10 @@ if __name__ == '__main__':
     a.add('Tether crimp 0', revolve([(-2.6, 1.0), (2.6, 1.0)], 8, (.35, -1, -.42), (4.6, -20.6, 65)), 'brass', .3)
     a.add('Tether crimp 1', revolve([(-2.6, 1.0), (2.6, 1.0)], 8, (.35, .9, -.8), (22, -18.6, 52.4)), 'brass', .3)
 
-    # The spine carries the red collector under its clear cover and ends in two brow rails.
+    # The spine carries the red collector under its clear cover and ends in two brow rails, just behind the hood's rim.
     spine = ((3.6, 59.6, 5.0), (8, 61.4, 5.4), (30, 65.6, 6.0), (44, 68.2, 6.6), (74, 70.2, 6.8), (80.4, 70.0, 6.6), (82, 68.4, 6.2))
     a.add('Fiber spine', carve(stack([[(-w - 2.6, y, h - 9), (w + 2.6, y, h - 9), (w + .5, y, h - 1.4), (w - .6, y, h), (-w + .6, y, h), (-w - .5, y, h - 1.4)] for y, h, w in spine]),
-                               plate([(0, 56), (6, 57.4), (30, 62.8), (44, 65.4), (74, 67.6), (90, 67.2), (90, 80), (0, 80)], -3.3, 3.3, 'x'), mouth), 'housing', .5)
+                               plate([(0, 56), (6, 57.4), (30, 62.8), (44, 65.4), (74, 67.6), (90, 67.2), (90, 80), (0, 80)], -3.3, 3.3, 'x'), mouth.placed((0, -.15, 0))), 'housing', .5)
     a.add('Fiber collector', sweep([(0, y, z) for y, z in ((5.2, 58.4), (30, 63.9), (44, 66.6), (73, 68.8))], [(2.5 * x, 1.5 * z) for x, z in circle(1, 8)]), 'fiber')
     a.add('Fiber nub', revolve([(72.8, 2.7), (80.2, 2.7), (81.8, 1.6)], 12, 'y', (0, 0, 69.0)), 'clear')
 
@@ -103,7 +103,7 @@ if __name__ == '__main__':
     a.add('Mount shoe', carve(shoe, rail(-60, 60)), 'mount', .5)
     a.add('Mount bar', plate(fillet([(-49.4, -1), (45.4, -1), (45.4, 5.6), (-49.4, 5.6)], 1.2, 2), -19.4, -15.6, 'x'), 'mount', .5)
     for i, y in enumerate(SCREWS):
-        a.add(f'Thumbscrew {i}', revolve([(19.0, 5.8), (20.4, 5.8), (20.4, 9.5), (21, 10.0), (24.6, 10.0), (25.25, 9.2), (25.25, 0)], 36, LEFT, (0, y, 2.2), caps=(False, False)), 'screw')
+        a.add(f'Thumbscrew {i}', revolve([(19.0, 5.8), (20.4, 5.8), (20.4, 9.5), (21, 10.0), (24.6, 10.0), (25.25, 9.2), (25.25, 0)], 36, LEFT, (0, y, 2.2), caps=(True, False)), 'screw')
         a.knurl(f'Thumbscrew {i}', 21, 24.5, 9.95, 70, .35, LEFT, (0, y, 2.2))
         turn = (0, 1, .22) if i else (0, .9, .7)
         a.stamp(f'Thumbscrew {i}', (-25.25, y, 2.2), LEFT, turn, rect(1.8, 13.6), 1.2, dark=True)

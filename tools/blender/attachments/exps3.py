@@ -6,7 +6,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from attachments.kit import BACK, FORWARD, LEFT, RIGHT, UP, Attachment, Canvas, arc, block, plate, rail, revolve
 from prop_kit.shapes import carve, circle, fillet, merge, rect, spline, stack, sweep
-from weapon_kit.finishes import BLACK, NYLON, PHOSPHATE, STEEL, coated, moulded, painted, rubber
+from weapon_kit.finishes import BLACK, NYLON, PHOSPHATE, STEEL, coated, moulded, painted
 from weapon_kit.shapes import eased
 
 AXIS = 43.4                 # height of the line of sight
@@ -80,7 +80,7 @@ if __name__ == '__main__':
         'polymer': lambda inks: moulded(NYLON, .6, wear=.3, inks=inks),
         'steel': lambda inks: coated(PHOSPHATE, .40, STEEL, wear=.35, grain=.2, dust=.1, inks=inks),
         'mount': lambda inks: coated(BLACK, .44, wear=.45, scuff=.5, grain=.25, thin=1.9, dust=.16, inks=inks, knocks=[((-27, -30, 0), 8, .8)]),
-        'rubber': lambda inks: rubber(dust=.2),
+        'rubber': lambda inks: moulded((.0120, .0123, .0127), .8, grain=.9, wear=.2, dust=.2, inks=inks),
         'hologram': lambda inks: painted((.085, .004, .006), .12),
         'wire': lambda inks: coated((.03, .031, .032), .5, STEEL, wear=.5, dust=0),
     }, {'Hood': 1.35, 'Rear plate': 1.3, 'Battery cap': 1.3, 'Window frame': 1.3, 'Button': 1.5, 'Adjuster': 1.4, 'Lanyard': 2, 'Hologram': 1.5})
