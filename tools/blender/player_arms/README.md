@@ -27,7 +27,7 @@ runtime `public/models/player/arms.glb`. Weapon builds load the arms scene for t
 2. `sculpt.py`: signed-distance modelling, surface extraction, trims and seams.
 3. `glove.py`: hand anatomy, then the glove's panels, armour, stitching and creases. Weapon
    grips are fitted to its volume: after changing it, rebuild, then run every weapon's `check.py`
-   and `foregrips/fit_review.py`.
+   and `attachments/fit_foregrips.py`.
 4. `drape.py`: cloth solver that drapes a slack tube over the forearm. `sleeve.py` adds
    hems, seams, the cuff tab and camouflage.
 5. `detail.py`: tileable fabric slopes, two fabrics per texture.

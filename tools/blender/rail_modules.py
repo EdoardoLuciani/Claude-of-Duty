@@ -27,12 +27,8 @@ PROFILES = {
     'mcx': ('MCX_RIG', 'MCX VIRTUS | authored components', 'receiver', ('Laser rail adapter tooth',)),
     'mpx': ('MPX_RIG', 'MPX | editable exterior components', 'receiver', ('Laser rail adapter tooth',)),
 }
-# Rail modules: loaded names (None loads the exported asset), body mesh and emitter sockets.
-MODULES = {
-    'laser': (('ATTACHMENT_tor_mini', 'TOR_MINI_body', 'SOCKET_mount', 'SOCKET_laser'), 'TOR_MINI_body',
-              ('SOCKET_laser',)),
-    'tlr_rm1': (None, 'TLR_RM1_optimized', ('SOCKET_laser', 'SOCKET_flashlight')),
-}
+# Rail modules and their emitter sockets.
+MODULES = {'laser': ('SOCKET_laser',), 'tlr_rm1': ('SOCKET_laser', 'SOCKET_flashlight')}
 # How far behind a module's seat its clamp may mate with the rail; the P320 frame rail is
 # one long molded mesh, so its mating triangles reach farther back.
 REAR_CONTACT = {'p320': -.060}
@@ -86,10 +82,10 @@ def check_rail_modules(weapon):
         hardware = surface([o for o in weapon_meshes if o.name.startswith('Laser rail ')], inverse)
     forward = Vector((0, 1, 0))
     modules, seated = {}, []
-    for module, (names, body_name, sockets) in MODULES.items():
-        objects = attachment_source.seat(module, mount, weapon, names)
+    for module, sockets in MODULES.items():
+        objects = attachment_source.seat(module, mount, weapon)
         seated.extend(objects)
-        vertices, faces = geometry([attachment_source.named(objects, body_name)], inverse)
+        vertices, faces = geometry([attachment_source.named(objects, module + '_body')], inverse)
         emissions = [inverse @ attachment_source.named(objects, socket).matrix_world.translation for socket in sockets]
         low, high = extent(vertices)
         # Rail mating faces near the seated clamp, and at least along the module's own length.

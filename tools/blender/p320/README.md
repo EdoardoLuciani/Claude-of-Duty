@@ -28,11 +28,11 @@ inspect motion references the [CS2 Glock-18](https://www.youtube.com/watch?v=-7s
 | `MOUNT_rail`   | Frame; local +Y points into the underside seat |
 
 The TOR Mini and TLR seat on the frame rail and never follow the slide
-([laser contract](../tor_mini/README.md#weapon-mounting)).
+([laser contract](../attachments/README.md#mounting)).
 
 ## Compact 9mm suppressor
 
-The `suppressor` fit mounts the [`suppressor9mm` can](../suppressors/README.md) on the
+The `suppressor` fit mounts the [`suppressor9mm` can](../attachments/README.md) on the
 barrel. `MUZZLE_device` holds the stock crown and `MUZZLE_device_removed` the cosmetic
 threaded extension. Don't decimate the thread. At rest the can stays below the SIGLITE aim
 ray, so ADS needs no raised sights. `check.py` runs the laser and `suppressor.py` sweeps

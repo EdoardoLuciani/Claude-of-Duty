@@ -1,4 +1,4 @@
-"""Built attachment sources for weapon fit checks: one id -> .blend table and loader.
+"""Loads built attachments for weapon fit checks.
 Optics seat on `MOUNT_base`; rigid attachments on `SOCKET_mount`.
 
 Build the attachment first (`bun tools/build-assets.ts`); checks read its editable `.blend`.
@@ -17,21 +17,6 @@ ROOT = Path(__file__).resolve().parents[2]
 OPTICS = ('railway', 'acog', 'scope', 'exps3')
 LASER_ADAPTER_SURFACES = ('Laser rail adapter tooth', 'Laser rail adapter groove bed')
 FOREGRIP_ADAPTER_SURFACES = ('Foregrip rail adapter tooth', 'Foregrip rail adapter groove bed')
-SOURCES = {
-    'railway': 'c-more-railway/railway.blend',
-    'acog': 'trijicon-acog/acog.blend',
-    'scope': 'schmidt-bender-pm-ii/scope.blend',
-    'exps3': 'eotech-exps3-0/exps3-0.blend',
-    'laser': 'steiner-tor-mini/tor-mini.blend',
-    'tlr_rm1': 'tlr-rm1/tlr-rm1-optimized.blend',
-    'srd762ti': 'sig-srd762ti/suppressor.blend',
-    'suppressor9mm': 'compact-9mm/suppressor9mm.blend',
-    'suppressor338': 'suppressor-338/suppressor338.blend',
-    'suppressor12g': '12g-suppressor/suppressor12g.blend',
-    'm4_72': 'm4-72/m4-72.blend',
-    'afg2': 'afg2/afg2.blend',
-    'dd_vertical': 'dd_vertical/dd_vertical.blend',
-}
 # Whole grooves forward of each weapon's `MOUNT_<slot>`, shared with the game's
 # src/weapons/rail-slots.ts so checks and runtime seat every attachment alike.
 RAIL_SLOTS = json.loads((ROOT/'src/weapons/authored/rail-slots.json').read_text())
@@ -87,18 +72,17 @@ def named(objects, name):
     return next(o for o in objects if o.name.split('.')[0] == name)
 
 
-def load(id, names=None):
-    """Append a built attachment's objects (only `names`, if given) to the scene.
+def load(id):
+    """Append a built attachment's objects to the scene.
     Returns (objects, datum), where the datum is its weapon-mount base."""
-    path = ROOT/'.cache/blender/attachments'/SOURCES[id]
+    path = ROOT/'.cache/blender/attachments'/id/f'{id}.blend'
     assert path.exists(), f'Build {id} before weapon fit checks: {path}'
     with bpy.data.libraries.load(str(path), link=False) as (source, loaded):
-        loaded.objects = [n for n in source.objects if names is None or n in names]
+        loaded.objects = list(source.objects)
     objects = [o for o in loaded.objects if o is not None]
-    roots = [o for o in objects if o.name.startswith('ATTACHMENT_')]
-    if names is None and roots:
-        # Keep the exported asset only, not bake donors or review props beside it.
-        objects = [roots[0], *roots[0].children_recursive]
+    root = next(o for o in objects if o.name.startswith('ATTACHMENT_'))
+    # Keep the exported asset only, not bake donors beside it.
+    objects = [root, *root.children_recursive]
     for obj in objects:
         bpy.context.scene.collection.objects.link(obj)
     bpy.context.view_layer.update()
@@ -110,11 +94,11 @@ def rail_offset(weapon, id):
     return Vector((0, RAIL_SLOTS.get(weapon, {}).get(id, 0)*picatinny.PITCH, 0))
 
 
-def seat(id, mount, weapon, names=None):
+def seat(id, mount, weapon):
     """Load an attachment and parent it under a weapon mount with its datum on the
     weapon's rail slot for it, so it follows the mount through posed clips.
     Returns its objects and wrapper."""
-    objects, datum = load(id, names)
+    objects, datum = load(id)
     offset = rail_offset(weapon, id)
     wrapper = bpy.data.objects.new(f'fit check | {id}', None)
     bpy.context.scene.collection.objects.link(wrapper)

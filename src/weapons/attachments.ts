@@ -58,18 +58,13 @@ function makeOpticModel(
   const sight = requiredNode(scene, 'SOCKET_sight').getWorldPosition(new THREE.Vector3());
   const { glass } = OPTICS[id];
   const finishes = convertWeaponScene(scene, (source, material): void => {
-    if (!source.name.startsWith(glass.prefix)) return;
+    if (!glass || !source.name.startsWith(glass.prefix)) return;
     material.transmission = 0;
     material.transparent = true;
     material.opacity = glass.opacity;
     material.depthWrite = false;
     material.side = THREE.DoubleSide;
-    if (glass.tint) {
-      material.color.setRGB(...glass.tint.rgb);
-      material.metalness = 0;
-      material.roughness = glass.tint.roughness;
-      material.specularIntensity = glass.tint.specularIntensity;
-    }
+    material.forceSinglePass = true;
   });
   return { scene, mount, sight, dispose: (): void => disposeAttachmentAsset(scene, finishes) };
 }

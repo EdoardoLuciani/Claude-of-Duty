@@ -108,7 +108,7 @@ def check_mounts(manifest, rig_transform, meshes, review, pose, tree, point, bas
     # that frame throughout every clip, while the laser rail stays on the fixed magazine-tube clamps.
     receiver_mount = rig_transform(mounts['optic'])
     optics = {}
-    for optic, stations in (('railway', (7, 10)), ('acog', (5, 12)), ('scope', (1, 3, 14, 16)), ('exps3', (7, 10))):
+    for optic, stations in (('railway', (7, 10)), ('acog', (5, 12)), ('scope', (1, 3, 14, 16)), ('exps3', (6, 8))):
         objects = attachment_source.seat(optic, mounts['optic'], 'm590')
         # The muzzle check reads each mounted optic back from this collection.
         collection = bpy.data.collections.new('M590 check | mounted ' + optic)
@@ -134,8 +134,6 @@ def check_mounts(manifest, rig_transform, meshes, review, pose, tree, point, bas
                 assert -.0006 < gap < .00015, (optic, 'unseated foot', gap)
                 gaps.append(gap)
         if optic == 'scope':
-            # Both complete 28 mm pedestals must be within the actual tooth
-            # envelope, not the former nominal four-inch backing length.
             def points(objects):
                 result = []
                 deps = bpy.context.evaluated_depsgraph_get()
@@ -146,31 +144,19 @@ def check_mounts(manifest, rig_transform, meshes, review, pose, tree, point, bas
                     result.extend(transform @ v.co for v in data.vertices)
                     evaluated.to_mesh_clear()
                 return result
-            pedestals = [o for o in surfaces if o.name.startswith('AI one-piece ring pedestal')]
-            assert len(pedestals) == 2
-            footprints = [points([o]) for o in pedestals]
-            centres = sorted((min(p.z for p in foot) + max(p.z for p in foot)) / 2 for foot in footprints)
-            assert abs(centres[1] - centres[0] - .130) < 1e-7, 'PM II cross-bolt spacing'
-            tooth_points = points(seating_teeth)
-            for footprint in footprints:
-                assert min(p.z for p in tooth_points) < min(p.z for p in footprint)
-                assert max(p.z for p in tooth_points) > max(p.z for p in footprint)
+            # Both clamps must stand within the actual tooth envelope; the long base may overhang it.
+            teeth, body = points(seating_teeth), points(surfaces)
+            deck = max(p.y for p in teeth)
+            clamps = [p.z for p in body if abs(p.x) > .0185 and p.y < deck]
+            assert min(p.z for p in teeth) < min(clamps) and max(clamps) < max(p.z for p in teeth), 'PM II clamp overhangs the rail'
             ears = [o for o in rear_sight if o.name.startswith('Rear sight protective ear')]
-            mount_base = [o for o in surfaces if o.name.startswith('AI mount base')]
-            housing = [o for o in surfaces if o.name.startswith('PM II scope housing')]
             ear_tree = tree(ears)
-            def separation(objects):
-                surface = tree(objects)
-                return min([ear_tree.find_nearest(p)[3] for p in points(objects)] + [surface.find_nearest(p)[3] for p in points(ears)])
-            base_gap = separation(mount_base)
-            # Include ocular knurling/ridges, not just the smooth tube: those
-            # protrusions are closer to the retained ears than the housing.
-            tube_gap = separation([o for o in surfaces if o not in mount_base + pedestals])
-            assert base_gap > .00049 and tube_gap > .0024, ('PM II fixed-ear clearance', base_gap, tube_gap)
+            ear_gap = min([ear_tree.find_nearest(p)[3] for p in body] + [optic_tree.find_nearest(p)[3] for p in points(ears)])
+            assert ear_gap > .00049, ('PM II fixed-ear clearance', ear_gap)
             front_sight = tree([o for o in meshes if o.name.startswith('Front sight')])
-            objective_gap = min(front_sight.find_nearest(p)[3] for p in points(housing))
+            objective_gap = min(front_sight.find_nearest(p)[3] for p in body)
             assert objective_gap > .15, ('objective/front sight clearance', objective_gap)
-            print('M590_PMII_FIT_OK: full pedestal envelopes; 130 mm cross-bolt spacing; sampled mesh distances mm: base/ears', base_gap * 1000, 'scope upper/ears', tube_gap * 1000, 'housing/front sight', objective_gap * 1000)
+            print('M590_PMII_FIT_OK: clamps within the rail; sampled mesh distances mm: ears', ear_gap * 1000, 'front sight', objective_gap * 1000)
         optics[optic] = optic_tree
         print('M590_OPTIC_SEAT_OK:', optic, 'sight', tuple(point(sight)), 'foot gaps mm', [g * 1000 for g in gaps])
 

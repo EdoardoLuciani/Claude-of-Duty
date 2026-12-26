@@ -17,7 +17,7 @@ Keep the cook unsimplified.
 | ---------------- | -------------------------------------------------------------- |
 | `SOCKET_sight`   | Rear aperture centre, aligned with the front post              |
 | `MOUNT_optic`    | Top-rail tooth contact plane                                   |
-| `MOUNT_muzzle`   | Barrel-crown seat for the [.338 can](../suppressors/README.md) |
+| `MOUNT_muzzle`   | Barrel-crown seat for the [.338 can](../attachments/README.md) |
 | `MOUNT_rail`     | Right-side adapter ahead of the support hand; local +Y inward  |
 | `MOUNT_foregrip` | Fixed underside adapter, part of the base forend               |
 

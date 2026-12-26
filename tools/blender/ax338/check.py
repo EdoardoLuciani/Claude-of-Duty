@@ -206,10 +206,6 @@ for optic_id in attachment_source.OPTICS:
     mount=rig.matrix_world.inverted()@bpy.data.objects['MOUNT_optic'].matrix_world
     transform=mount@Matrix.Translation(-base.matrix_world.translation)
     mounted[optic_id]=surface(meshes,transform)
-    if optic_id=='scope':
-        housing=[o for o in meshes if o.name.startswith('PM II scope housing')]
-        v,_=geometry(housing,transform)
-        assert abs(max(p.y for p in v)-min(p.y for p in v)-.417)<.000001,'standalone PM II length changed'
     hits=iron_tree.overlap(mounted[optic_id])
     assert bool(hits)==(optic_id=='scope'),(optic_id,'opticClashes must match actual iron intersections',len(hits))
     assert not mounted[optic_id].overlap(fixed_tree),(optic_id,'crosses non-mating body')

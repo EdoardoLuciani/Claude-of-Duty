@@ -216,7 +216,7 @@ def main(weapon, renders):
                **dict.fromkeys(muzzle_props, 'MOUNT_muzzle')}
     mounted = {id: seat(id, socket) for id, socket in sockets.items()}
     grips = {id: seat(id, 'MOUNT_foregrip') for id in fits}
-    emitters = [attachment_source.named(mounted[id], socket) for id in RAIL_MODULES for socket in RAIL_MODULES[id][2]]
+    emitters = [attachment_source.named(mounted[id], socket) for id in RAIL_MODULES for socket in RAIL_MODULES[id]]
 
     meshes = [o for o in parts if o.type == 'MESH']
     teeth = [o for o in meshes if o.name.startswith(rail_parts[0])]

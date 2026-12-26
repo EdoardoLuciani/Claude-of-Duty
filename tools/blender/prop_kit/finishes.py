@@ -53,8 +53,8 @@ class Canvas:
         for sx, sy, a, b in ((0, 1, w, line), (0, -1, w, line), (1, 0, line, h), (-1, 0, line, h)):
             self.rect(x + sx * (w - line) / 2, y + sy * (h - line) / 2, a, b)
 
-    def text(self, body, x, y, cap, face='sans', align='CENTER', spacing=1.):
-        """Lettering by cap height, vertically centred on y."""
+    def text(self, body, x, y, cap, face='sans', align='CENTER', spacing=1., turn=0):
+        """Lettering by cap height, vertically centred on y, then turned about (x, y) by `turn` degrees."""
         curve = bpy.data.curves.new('ink', 'FONT')
         curve.body, curve.size, curve.resolution_u = body, 1, 3
         curve.space_character = spacing
@@ -67,7 +67,8 @@ class Canvas:
         bpy.data.objects.remove(obj)
         mesh.calc_loop_triangles()
         size = cap / CAP_HEIGHT[face]
-        v = np.array([p.co[:2] for p in mesh.vertices]) * size + (x, y - cap / 2)
+        c, s = cos(turn * pi / 180), sin(turn * pi / 180)
+        v = (np.array([p.co[:2] for p in mesh.vertices]) * size - (0, cap / 2)) @ ((c, s), (-s, c)) + (x, y)
         self.triangles(v[[t.vertices[:] for t in mesh.loop_triangles]])
         bpy.data.meshes.remove(mesh)
 
@@ -94,7 +95,7 @@ class Canvas:
 @dataclass(eq=False)
 class Ink:
     """Artwork projected onto a finish. `right` and `up` span its plane in asset millimetres;
-    `wrap` rolls it around the vertical axis at that radius instead, starting from `right`.
+    `wrap` rolls it at that radius around the `up` axis through `at` instead, centred where `right` points.
     `depth` raises (or engraves, when negative) the surface; `color` None leaves only relief."""
 
     canvas: Canvas
@@ -111,18 +112,15 @@ class Ink:
     opacity: float = 1
 
     def mask(self, s):
+        p = s.vector('SUBTRACT', s.at, tuple(self.at))
+        along = lambda axis: s.vector('DOT_PRODUCT', p, tuple(axis), out='Value')
+        v = along(self.up)
         if self.wrap:
-            x, y, z = s.at.xyz()
-            u = s.math('ARCTAN2', x * self.right[1] * -1 + y * self.right[0], x * self.right[0] + y * self.right[1]) * self.wrap
-            v, facing = z - self.at[2], 1
+            u, facing = s.math('ARCTAN2', along(np.cross(self.up, self.right)), along(self.right)) * self.wrap, 1
         else:
-            p = s.vector('SUBTRACT', s.at, tuple(self.at))
-            u = s.vector('DOT_PRODUCT', p, tuple(self.right), out='Value')
-            v = s.vector('DOT_PRODUCT', p, tuple(self.up), out='Value')
-            n = tuple(np.cross(self.right, self.up))
+            u, n = along(self.right), tuple(np.cross(self.right, self.up))
             facing = s.step(s.vector('DOT_PRODUCT', s.n, n, out='Value'), .4, .6)
-            away = s.vector('DOT_PRODUCT', p, n, out='Value').abs()
-            facing = facing * s.step(away, self.reach + .2, self.reach)
+            facing = facing * s.step(along(n).abs(), self.reach + .2, self.reach)
         uv = s.combine(u * (1 / self.canvas.w) + .5, v * (1 / self.canvas.h) + .5, 0)
         node = s.node('ShaderNodeTexImage', {'Vector': uv}, image=self.canvas.image(), extension='CLIP')
         return node * facing

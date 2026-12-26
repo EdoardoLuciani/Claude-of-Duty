@@ -188,3 +188,9 @@ def painted(color, rough=.7):
     """Flat sight paint, never worn enough to lose the aiming mark."""
     s = GunFinish('painted')
     return s.finish(s.tint(color, .9 + s.fine * .2), rough, 0., None, 0.)
+
+
+def lens(tint):
+    """The outer element of a magnified optic, seen from outside: black depth under a coating's faint `tint`."""
+    s = GunFinish('lens')
+    return s.finish(s.tint(tint, .9 + s.big * .2), .06, 1., None, 0.)
