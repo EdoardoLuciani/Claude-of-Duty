@@ -82,28 +82,3 @@ def build_rail(name, frame, start, end, material, parent, collection, bottom=-.0
         data.materials.append(material)
         objects.append(obj)
     return objects
-
-
-def cut_channel(objects, frame, start, end, clearance=.00010):
-    """Cut the rail's swept head/neck out of a clamp in its contact frame.
-    Keep exact top seating, with 0.1mm transverse assembly clearance on flanks.
-    This is an authored Boolean before UV/bake/export, never a runtime offset.
-    """
-    import bpy
-    from mathutils import Vector
-    outline = [(x+math.copysign(clearance,x), z) for x,z in section(bottom=-.030)]
-    vertices, faces = prism(outline,start,end)
-    vertices = [frame @ Vector(v) for v in vertices]
-    data = bpy.data.meshes.new('Picatinny channel tool')
-    data.from_pydata(vertices,[],faces);data.update()
-    tool = bpy.data.objects.new('CUT standard Picatinny channel',data)
-    bpy.context.scene.collection.objects.link(tool)
-    bpy.context.view_layer.update()
-    for obj in objects:
-        bpy.context.view_layer.objects.active = obj
-        data.materials.clear();data.materials.append(obj.data.materials[0])
-        modifier = obj.modifiers.new('Standard Picatinny channel','BOOLEAN')
-        modifier.operation = 'DIFFERENCE';modifier.object = tool
-        bpy.ops.object.modifier_apply(modifier=modifier.name)
-    bpy.data.objects.remove(tool,do_unlink=True)
-    bpy.data.meshes.remove(data)

@@ -32,10 +32,10 @@ dressing; `check.py` keeps the pump, both hands and optics clear of it.
 
 The open-bore adapter is permanent seating hardware, not a suppressor; `DATUM_barrel_crown`
 keeps the factory crown. The `suppressor` fit mounts the
-[12g can](../suppressors/README.md), which intentionally blocks the irons. `check.py` and
+[12g can](../attachments/README.md), which stays under the iron sightline. `check.py` and
 `muzzle.py` sweep hands, mechanisms, optics, laser and can through every clip. Rails follow
 the [shared Picatinny profile](../README.md#common-picatinny-interface) and the
-[laser contract](../tor_mini/README.md#weapon-mounting).
+[laser contract](../attachments/README.md#mounting).
 
 References: [Mossberg 2016 catalog, SKU 50774](https://resources.mossberg.com/hubfs/eBook_PDF/Mossberg-2016-NewProducts.pdf),
 [close-ups](https://www.breachbangclear.com/mossberg-590a1-review/).

@@ -69,7 +69,7 @@ assert abs(sight.x)<1e-6 and abs(front.x)<1e-6 and abs(front.y-sight.y)<1e-6
 assert abs(sight.y-rail_top-.026)<.000002
 irons=parts('IRON_sights')
 assert not any(o.name.startswith('ATTACHMENT_') or o.name=='optic' for o in asset.objects)
-assert not any(m.name.startswith('10 |') for o in asset.objects if o.type=='MESH' for m in o.data.materials if m)
+assert not any(m.name=='glass' for o in asset.objects if o.type=='MESH' for m in o.data.materials if m)
 ps=points(irons)
 for z in (sight.z,front.z):
     assert any(abs(p.y-rail_top)<1e-6 and abs(p.z-z)<.012 for p in ps),'iron foot floats above rail'

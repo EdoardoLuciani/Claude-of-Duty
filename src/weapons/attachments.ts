@@ -43,10 +43,7 @@ function disposeAttachmentAsset(scene: THREE.Group, finishes: WeaponSceneMateria
 }
 
 /** One owned asset; mounted/inspection instances borrow its geometry and finishes. */
-function makeOpticModel(
-  gltf: GLTF,
-  id: OpticId
-): {
+function makeOpticModel(gltf: GLTF): {
   scene: THREE.Group;
   mount: THREE.Vector3;
   sight: THREE.Vector3;
@@ -56,20 +53,9 @@ function makeOpticModel(
   scene.updateMatrixWorld(true);
   const mount = requiredNode(scene, 'MOUNT_base').getWorldPosition(new THREE.Vector3());
   const sight = requiredNode(scene, 'SOCKET_sight').getWorldPosition(new THREE.Vector3());
-  const { glass } = OPTICS[id];
   const finishes = convertWeaponScene(scene, (source, material): void => {
-    if (!source.name.startsWith(glass.prefix)) return;
-    material.transmission = 0;
-    material.transparent = true;
-    material.opacity = glass.opacity;
-    material.depthWrite = false;
-    material.side = THREE.DoubleSide;
-    if (glass.tint) {
-      material.color.setRGB(...glass.tint.rgb);
-      material.metalness = 0;
-      material.roughness = glass.tint.roughness;
-      material.specularIntensity = glass.tint.specularIntensity;
-    }
+    // Two-sided glass would otherwise draw twice.
+    material.forceSinglePass = source.transparent;
   });
   return { scene, mount, sight, dispose: (): void => disposeAttachmentAsset(scene, finishes) };
 }
@@ -120,9 +106,7 @@ export async function loadAttachments(
     }
   };
   await Promise.all([
-    ...OPTIC_IDS.map((id): Promise<void> =>
-      load(id, (gltf): OpticModel => makeOpticModel(gltf, id))
-    ),
+    ...OPTIC_IDS.map((id): Promise<void> => load(id, (gltf): OpticModel => makeOpticModel(gltf))),
     ...RAIL_IDS.map((id): Promise<void> =>
       load(id, (gltf): RigidAttachmentModel => {
         if (RAIL_MODULES[id].flashlight) requiredNode(gltf.scene, 'SOCKET_flashlight');

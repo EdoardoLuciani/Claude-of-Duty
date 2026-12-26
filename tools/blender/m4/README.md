@@ -14,7 +14,7 @@ Scratch review: `build.py -- --output DIR`, then `bun build/models.ts m4 DIR`.
 - Never simplify the precision irons in the cook.
 - `IRON_sights` holds the stock irons; `IRON_sights_removed` the replacement collar shown
   with an optic.
-- Foregrip fit review: [foregrips](../foregrips/README.md#weapon-fit-review).
+- Foregrip fit review: [attachments](../attachments/README.md#weapon-fit-review).
 
 References:
 [Colt Block II parts](https://www.reddit.com/r/GunPorn/comments/eqzf90/m4a1_block_ii_fsp/),

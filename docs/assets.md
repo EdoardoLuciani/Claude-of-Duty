@@ -46,9 +46,8 @@ runtime handling and IK stay in `src/weapons/`. All bake their finishes with
 
 All in `tools/blender/`, cooked with `bun build/models.ts <id>`:
 
-- Optics: `exps3/`, `acog/`, `railway/`, `scope/`. Rail: `tor_mini/`, `tlr_rm1/`.
-  Grips: `foregrips/`. Muzzle: `muzzle_brakes/` and `suppressors/`, one recipe per
-  can, sharing `can.py`. Fit checks load built attachments through `attachment_source.py`.
+- [`attachments/`](../tools/blender/attachments/README.md): one recipe per optic, rail module,
+  grip and muzzle device. Fit checks load built attachments through `attachment_source.py`.
 - `world_props/`: every map prop and their shared atlas.
 - `world_surfaces/`: the tiling surfaces of both maps.
 - `world_architecture/`: the building kit, city gate, distant town and mountains.

@@ -31,17 +31,15 @@ def check_muzzle(manifest, rig_transform, meshes, review, pose, tree, point, bas
     # are strict; only the adapter's planar rear seat is allowed to touch.
     fixed = [o for o in meshes if o.parent.name == 'receiver' and not o.name.startswith('12g adapter')]
     assert not can.overlap(tree(fixed)), 'can intersects fixed weapon/sights/cap/lug/clamps'
-    # The wide expansion chamber deliberately occludes the low ghost-ring line.
-    assert can.ray_cast(Vector((0, .096, -.64)), Vector((0, 0, -1)), .3)[0] is not None
+    assert can.ray_cast(Vector((0, .096, -.64)), Vector((0, 0, -1)), .3)[0] is None, 'can blocks the irons'
     for optic in attachment_source.OPTICS:
         collection = bpy.data.collections['M590 check | mounted ' + optic]
         assert not can.overlap(tree([o for o in collection.objects if o.type == 'MESH'])), (optic, 'can intersects optic')
         sight = attachment_source.named(collection.objects, 'SOCKET_sight')
         assert can.ray_cast(point(sight), Vector((0, 0, -1)), 1)[0] is None, (optic, 'can blocks optic sightline')
-    print('M590_SUPPRESSOR12G_SIGHTLINE: low irons occluded; actual Railway/ACOG/PM II meshes and sight rays clear; no sight auto-switch or tuning changes')
+    print('M590_SUPPRESSOR12G_SIGHTLINE: irons, actual optic meshes and sight rays clear; no sight auto-switch or tuning changes')
     # Include the real optional TOR Mini, not just its permanent clamp hardware.
-    laser = attachment_source.seat('laser', bpy.data.objects['MOUNT_rail'], 'm590',
-                                   ('ATTACHMENT_tor_mini', 'TOR_MINI_body', 'SOCKET_mount'))
+    laser = attachment_source.seat('laser', bpy.data.objects['MOUNT_rail'], 'm590')
     assert not can.overlap(tree([o for o in laser if o.type == 'MESH'])), 'can intersects TOR Mini'
     moving = [o for o in meshes if o.parent.name in ('forend', 'bolt', 'trigger', 'shell_insert')]
     hands = [o for o in review.objects if o.type == 'MESH']

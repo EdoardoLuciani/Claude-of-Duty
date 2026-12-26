@@ -13,7 +13,7 @@ bun tools/capture.ts --weapon=mcx --rail=laser --shot=weapon --out=/tmp/mcx-lase
 
 Scratch review: `build.py -- --output DIR`, then `bun build/models.ts mcx DIR`.
 
-`primitives.py` is shared with the standalone ACOG; `fits.py` sweeps attachment clearance.
+`fits.py` sweeps attachment clearance.
 
 - The source is +X forward, +Z up; the adapter rebases scene, skin and origin once on load.
 - `IRON_sights` holds the deployed irons; `IRON_sights_removed` the folded leaves for

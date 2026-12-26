@@ -111,6 +111,9 @@ const soldier = (name: string): StandaloneBuild => ({
   reference: 'tools/blender/soldiers/reference.ts',
   blend: false,
 });
+const attachment = (id: string): StandaloneBuild => ({
+  tools: [`tools/blender/attachments/${id}.py`],
+});
 const STANDALONE_BUILDS: Partial<Record<ModelId, StandaloneBuild>> = {
   vanguard: soldier('vanguard'),
   irregular: soldier('irregular'),
@@ -121,19 +124,19 @@ const STANDALONE_BUILDS: Partial<Record<ModelId, StandaloneBuild>> = {
   world_surfaces: { tools: ['tools/blender/world_surfaces'], blend: false },
   m67: { tools: ['tools/blender/m67'] },
   agm114r: { tools: ['tools/blender/agm114r'] },
-  srd762ti: { tools: ['tools/blender/suppressors/srd762ti.py'] },
-  suppressor9mm: { tools: ['tools/blender/suppressors/suppressor9mm.py'] },
-  suppressor338: { tools: ['tools/blender/suppressors/suppressor338.py'] },
-  suppressor12g: { tools: ['tools/blender/suppressors/suppressor12g.py'] },
-  m4_72: { tools: ['tools/blender/muzzle_brakes/build.py'] },
-  acog: { tools: ['tools/blender/acog'] },
-  scope: { tools: ['tools/blender/scope'] },
-  railway: { tools: ['tools/blender/railway'] },
-  exps3: { tools: ['tools/blender/exps3'] },
-  tor_mini: { tools: ['tools/blender/tor_mini'] },
-  tlr_rm1: { tools: ['tools/blender/tlr_rm1'], args: ['--', '--optimize'] },
-  dd_vertical: { tools: ['tools/blender/foregrips/build.py'], args: ['--', 'dd_vertical'] },
-  afg2: { tools: ['tools/blender/foregrips/build.py'], args: ['--', 'afg2'] },
+  suppressor12g: attachment('suppressor12g'),
+  suppressor9mm: attachment('suppressor9mm'),
+  suppressor338: attachment('suppressor338'),
+  srd762ti: attachment('srd762ti'),
+  m4_72: attachment('m4_72'),
+  acog: attachment('acog'),
+  scope: attachment('scope'),
+  railway: attachment('railway'),
+  exps3: attachment('exps3'),
+  laser: attachment('laser'),
+  tlr_rm1: attachment('tlr_rm1'),
+  dd_vertical: attachment('dd_vertical'),
+  afg2: attachment('afg2'),
   field_radio: { tools: ['tools/blender/field_radio/build.py'] },
 };
 

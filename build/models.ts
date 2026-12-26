@@ -43,24 +43,21 @@ export const GLTFPACK_FLAGS = [
 // Simplification is model-specific, never a blanket default for all models.
 // `directory` holds native Blender products; `output` is repo-relative under public/.
 // `authored` holds the committed calibration and manifest that weapon code imports.
-const attachment = (
-  directory: string,
-  source: string,
-  runtime: string,
-  flags: string[] = []
-): { directory: string; source: string; output: string; flags: string[] } => ({
-  directory: `.cache/blender/attachments/${directory}`,
-  source,
-  output: `public/models/attachments/${runtime}.runtime.glb`,
-  flags,
-});
 // ETC1S leaves visible blocks in the normals; the lowest UASTC quality does not.
 const BAKED = ['-tc', 'color,attrib', '-tq', 'color,attrib', '10', '-tq', 'normal', '1'];
 // These props' relief survives half the resolution of their print and wear.
 const BAKED_PROP = [...BAKED, '-ts', 'normal', '0.5'];
-// Guns fill the screen when aimed. ETC1S blocks show in their occlusion too, and a precise
+// Guns and their attachments fill the screen when aimed. ETC1S blocks show in their occlusion too, and a precise
 // half-size map is both smoother and smaller.
 const BAKED_GUN = '-tc color -tq color 10 -tq normal 1 -tq attrib 1 -ts attrib 0.5'.split(' ');
+const attachment = (
+  id: string
+): { directory: string; source: string; output: string; flags: string[] } => ({
+  directory: `.cache/blender/attachments/${id}`,
+  source: `${id}.glb`,
+  output: `public/models/attachments/${id}.runtime.glb`,
+  flags: BAKED_GUN,
+});
 const soldier = (
   name: string
 ): { directory: string; source: string; output: string; flags: string[] } => ({
@@ -114,23 +111,19 @@ export const MODEL_COOKS = {
     // Keep the LCD's UVs even though its image is only bound at runtime.
     flags: ['-kv', ...BAKED_PROP],
   },
-  suppressor12g: attachment('12g-suppressor', 'suppressor12g.glb', 'suppressor12g'),
-  suppressor9mm: attachment('compact-9mm', 'suppressor9mm.glb', 'suppressor9mm'),
-  suppressor338: attachment('suppressor-338', 'suppressor338.glb', 'suppressor338'),
-  srd762ti: attachment('sig-srd762ti', 'suppressor.glb', 'srd762ti'),
-  m4_72: attachment('m4-72', 'm4-72.glb', 'm4_72', ['-si', '0.28', '-se', '0.007', '-sp']),
-  acog: attachment('trijicon-acog', 'acog.glb', 'acog'),
-  scope: attachment('schmidt-bender-pm-ii', 'scope.glb', 'scope'),
-  railway: attachment('c-more-railway', 'railway.glb', 'railway', [
-    '-si',
-    '0.43',
-    '-se',
-    '0.0012',
-    '-sp',
-    '-slb',
-    '-vc',
-    '16',
-  ]),
+  suppressor12g: attachment('suppressor12g'),
+  suppressor9mm: attachment('suppressor9mm'),
+  suppressor338: attachment('suppressor338'),
+  srd762ti: attachment('srd762ti'),
+  m4_72: attachment('m4_72'),
+  acog: attachment('acog'),
+  scope: attachment('scope'),
+  railway: attachment('railway'),
+  exps3: attachment('exps3'),
+  laser: attachment('laser'),
+  tlr_rm1: attachment('tlr_rm1'),
+  dd_vertical: attachment('dd_vertical'),
+  afg2: attachment('afg2'),
   m67: {
     directory: '.cache/blender/weapons/m67',
     source: 'm67.glb',
@@ -186,19 +179,6 @@ export const MODEL_COOKS = {
     output: 'public/models/weapons/mpx.runtime.glb',
     flags: BAKED_GUN,
   },
-  // Preserve the small aperture, screw slots and pressure-pad silhouettes.
-  tor_mini: attachment('steiner-tor-mini', 'tor-mini.glb', 'laser'),
-  tlr_rm1: attachment('tlr-rm1', 'tlr-rm1-optimized.glb', 'tlr_rm1'),
-  dd_vertical: attachment('dd_vertical', 'dd_vertical.glb', 'dd_vertical', ['-vc', '16']),
-  afg2: attachment('afg2', 'afg2.glb', 'afg2', ['-vc', '16']),
-  // A larger error limit clips the rounded optical opening.
-  exps3: attachment('eotech-exps3-0', 'exps3-0.glb', 'exps3', [
-    '-si',
-    '0.50',
-    '-se',
-    '0.0002',
-    '-sp',
-  ]),
   p320: {
     directory: '.cache/blender/weapons/p320-full-size',
     authored: 'src/weapons/authored/p320-full-size',
