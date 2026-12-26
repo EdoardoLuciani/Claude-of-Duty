@@ -147,11 +147,11 @@
     }
   },
   "stats": {
-    "triangles": 31330,
+    "triangles": 31334,
     "primitives": 18,
     "materials": 1,
     "images": 3,
-    "bytes": 15782204
+    "bytes": 15782324
   },
   "textureResolution": 2048,
   "source": "tools/blender/m4/build.py + tools/blender/m4/ + tools/blender/m4/hand-reference.ts",

@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from p320.animations import select_clip
 from p320.actions import author_actions
 from p320.export import export_asset
-from p320.finishes import TEXELS, detail, finishes, glow, grip_panels
+from p320.finishes import TEXELS, TRITIUM, detail, finishes, grip_panels
 from p320.geometry import build_geometry
 from p320.studio import build_studio
 from p320.skin import build_skin
@@ -40,13 +40,12 @@ def build(output, render=False, quick=False):
     studio = bpy.data.collections.new('STUDIO | excluded from export')
     scene.collection.children.link(studio)
 
-    shop = Workshop('P320', output / 'textures', density=TEXELS, apart=(
+    shop = Workshop('P320', output / 'textures', density=TEXELS, glow={'SIGLITE | tritium': TRITIUM}, apart=(
         'slide', 'barrel', 'magazine', 'magazine_spare', 'magazine_round', 'magazine_spare_round', 'MUZZLE_device', 'MUZZLE_device_removed'))
     pivots = build_geometry(asset, shop, finishes(grip_panels()))
     rig, body, slide, barrel, trigger, catch, mag, spare, round_live, round_spare = pivots
     detail(Detail(shop, asset, lambda v: v, (-1, 0, 0), (0, 1, 0), (0, 0, 1)))
     shop.run(asset)
-    glow([o for o in asset.objects if o.name.startswith('SIGLITE | tritium')], output / 'textures')
     spares(asset, {mag: spare, round_live: round_spare})
 
     parts = [rig, slide, barrel, trigger, catch, mag, spare, round_live, round_spare]
@@ -89,7 +88,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=ROOT / '.cache/blender/weapons/p320-full-size')
     parser.add_argument('--render', action='store_true')
-    parser.add_argument('--quick', action='store_true', help='Only reduce preview resolution/samples')
+    parser.add_argument('--quick', action='store_true', help='Coarse bake and reduced preview resolution/samples')
     args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [])
     build(args.output.resolve(), args.render, args.quick)
 

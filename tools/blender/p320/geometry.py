@@ -13,11 +13,17 @@ BORE, SPRING = .037, .0192          # axes of the barrel and of the recoil sprin
 REAR, NOSE = -.0325, .150           # slide roof; the rear face rakes back toward the frame
 SLIDE_LOW, SLIDE_TOP = .0272, .0497
 RAIL_Y = .097
+SIDE, LEAN, LEAN_TOP = .0134, .0022, .0468     # slide half width, and how far its side leans in by which height
 
 
 def rake(z):
     """How far the slide's rear face leans back below the roof."""
     return -.0050 * (SLIDE_TOP - z) / (SLIDE_TOP - SLIDE_LOW)
+
+
+def magazine_axis(z):
+    """Forward position of the raked magazine's centre line."""
+    return -.0250 + (z + .081) * .2872
 
 
 def facet(y):
@@ -28,22 +34,38 @@ def facet(y):
 def slide_section(y):
     """Right half of the slide's outline, bottom to top. Each break is a narrow band, so both flats stay flat."""
     z = facet(y)
-    return [(.0127, SLIDE_LOW), (.0134, SLIDE_LOW + .0007), (.0134, z - .0003), (.01332, z + .0002), (.0112, .0468),
+    return [(.0127, SLIDE_LOW), (SIDE, SLIDE_LOW + .0007), (SIDE, z - .0003), (SIDE - .00008, z + .0002), (SIDE - LEAN, LEAN_TOP),
             (.0109, .0475), (.0096, .0487), (.0090, .0490), (.0060, .04945), (.0030, .04965)]
 
 
 def slide_side(y, z):
     """Half width of the finished slide at a height on its side."""
     low = facet(y)
-    return .0134 - .0022 * max(0, (z - low) / (.0468 - low))
+    return SIDE - LEAN * max(0, (z - low) / (LEAN_TOP - low))
+
+
+def oval(rx, ry, power, count):
+    """Points around a superellipse; a `power` below 1 squares it off."""
+    turn = np.linspace(0, math.tau, count, endpoint=False)
+    return np.stack([np.copysign(np.abs(v) ** power, v) * r for v, r in ((np.cos(turn), rx), (np.sin(turn), ry))], 1)
+
+
+def mirrored(half):
+    """A closed (x, z) section from its right half."""
+    return half + [(-x, z) for x, z in reversed(half)]
+
+
+def trough(r, top):
+    """The round-bottomed (x, z) section around the recoil spring."""
+    return [(-r, top), *((-r * math.cos(a), SPRING - r * math.sin(a)) for a in np.linspace(0, math.pi, 13)), (r, top)]
 
 
 def grip_ring(z, y, ry, rx, count=44):
     """One rounded-rectangular grip section, squarer where it runs into the frame, with the thumb shelf
     sculpted into its sides. Sections tilt along the shelf's crease, so the crease runs down a row of edges."""
     square = .67 - .25 * ease((z + .024) / .020)
-    fine = np.linspace(0, math.tau, 1441)
-    curve = np.stack([np.copysign(np.abs(np.cos(fine)) ** square, np.cos(fine)) * rx, y + np.copysign(np.abs(np.sin(fine)) ** square, np.sin(fine)) * ry], 1)
+    curve = oval(rx, ry, square, 1440) + (0, y)
+    curve = np.concatenate([curve, curve[:1]])
     length = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(curve, axis=0), axis=1))])
     at = np.linspace(0, length[-1], count, endpoint=False)
     tilt = .17 * ease((z + .034) / .020) * ease((.0085 - z) / .0100)
@@ -125,52 +147,45 @@ def build_geometry(asset, shop, finish_named):
         `lean` tips its faces with a sloping seat, and a `tube` closes on its first row instead of being capped."""
         turn = [i * math.tau / count for i in range(count)]
         verts = [(at[0] + r * math.cos(a), y + r * math.sin(a) * lean, at[1] + r * math.sin(a)) for y, r in rows for a in turn]
-        n = len(rows)
-        faces = [[a * count + i, a * count + (i + 1) % count, (a + 1) % n * count + (i + 1) % count, (a + 1) % n * count + i]
-                 for a in range(n) for i in range(count)] if tube else skin(count, n)
-        return mesh(name, verts, faces, mat, parent, bevel)
+        return mesh(name, verts, skin(count, len(rows), tube), mat, parent, bevel)
 
-    def join(o, other, operation='DIFFERENCE'):
+    def apply_first(o, mod):
+        """Apply a new modifier beneath the bevel."""
+        o.modifiers.move(len(o.modifiers) - 1, 0)
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+
+    def boolean(o, other, operation='DIFFERENCE'):
         active(o)
         mod = o.modifiers.new('Boolean', 'BOOLEAN')
         mod.operation, mod.solver, mod.object = operation, 'EXACT', other
-        while o.modifiers.find(mod.name) > 0:
-            bpy.ops.object.modifier_move_up(modifier=mod.name)
-        bpy.ops.object.modifier_apply(modifier=mod.name)
+        apply_first(o, mod)
         bpy.data.objects.remove(other, do_unlink=True)
 
-    def split(o):
-        """Settle how twisted sides fold, for clean cuts and for the bake's hidden-face test."""
-        active(o)
-        mod = o.modifiers.new('Split', 'TRIANGULATE')
-        while o.modifiers.find(mod.name) > 0:
-            bpy.ops.object.modifier_move_up(modifier=mod.name)
-        bpy.ops.object.modifier_apply(modifier=mod.name)
-
-    CUT = dict(mat=None, parent=None, bevel=0)
+    TOOL = dict(mat=None, parent=None, bevel=0)
 
     def cut_box(o, low, high):
-        join(o, box('CUT', low, high, **CUT))
+        boolean(o, box('CUT', low, high, **TOOL))
 
     def cut_profile(o, points, width, x=0):
-        join(o, profile('CUT', points, width, x=x, **CUT))
+        boolean(o, profile('CUT', points, width, x=x, **TOOL))
 
     def cut_bore(o, y0, y1, r, z=BORE, count=32):
-        join(o, turned('CUT', [(y0, r), (y1, r)], None, None, count, (0, z), 0))
+        boolean(o, turned('CUT', [(y0, r), (y1, r)], None, None, count, (0, z), 0))
 
     # ------------------------------------------------------------------------- slide
     rings = []
     for y, k, lean in [(REAR, .955, 1), (REAR + .0010, 1, 1), (.1385, 1, 0), (.1391, .998, 0), (.1494, .875, 0), (NOSE, .855, 0)]:
         half = slide_section(y)
-        ring = [(x * k, z) for x, z in half] + [(0, SLIDE_TOP)] + [(-x * k, z) for x, z in reversed(half)]
+        ring = [(x * k, z) for x, z in half + [(0, SLIDE_TOP)] + [(-x, z) for x, z in reversed(half)]]
         low = (1 - k) * .006 if y > .1 else 0
         rings.append([(x, y + rake(z) * lean, z - low * (z > .04)) for x, z in ring])
     shell = loft('Slide | chamfered Nitron shell', rings, 'nitron', slide, bevel=.0004)
-    split(shell)
+    # The leaning flats twist slightly; triangles give the cuts one definite surface.
+    active(shell)
+    apply_first(shell, shell.modifiers.new('Split', 'TRIANGULATE'))
     # The recoil spring's housing hangs below the muzzle and runs in the frame's cradle.
-    arc = [(-.0080 * math.cos(a), SPRING - .0080 * math.sin(a)) for a in np.linspace(0, math.pi, 13)]
-    nose = [(-.0080, .0300), *arc, (.0080, .0300)]
-    join(shell, loft('CUT', [[(x * k, y, SPRING + (z - SPRING) * (k if z < SPRING else 1)) for x, z in nose] for y, k in ((.1215, 1), (.1490, 1), (NOSE, .94))], **CUT), 'UNION')
+    nose = trough(.0080, .0300)
+    boolean(shell, loft('CUT', [[(x * k, y, SPRING + (z - SPRING) * (k if z < SPRING else 1)) for x, z in nose] for y, k in ((.1215, 1), (.1490, 1), (NOSE, .94))], **TOOL), 'UNION')
     cut_box(shell, (-.0084, -.060, .0150), (.0084, .1215, .0304))              # channel over the frame's rails
     cut_box(shell, (-.0103, .0340, .0200), (.0103, .1370, .0455))              # barrel tunnel
     cut_bore(shell, .130, .160, .0076, count=40)
@@ -194,12 +209,12 @@ def build_geometry(asset, shop, finish_named):
                                      [(0, .0255), (1, .0255), *((.5 + .5 * math.cos(a), top - .5 * w * (1 - math.sin(a))) for a in np.linspace(0, math.pi, 6))]]
             wide, floor = ring(.0043, 0), ring(.0013, .0002)
             for side in (-1, 1):
-                join(shell, loft('CUT', [[(side * x, yy, z) for yy, z in row] for x, row in ((.0154, wide), (.0134, wide), (.0127, floor))], **CUT))
+                boolean(shell, loft('CUT', [[(side * x, yy, z) for yy, z in row] for x, row in ((.0154, wide), (.0134, wide), (.0127, floor))], **TOOL))
     # Rear face: a pocket for the striker plate, open below for the frame's rails.
-    lean = lambda z: REAR + rake(z)
-    join(shell, loft('CUT', [[(x, lean(z) + dy, z) for x, z in ((-.0066, .0300), (.0066, .0300), (.0066, .0448), (.0052, .0462), (-.0052, .0462), (-.0066, .0448))] for dy in (-.002, .0022)], **CUT))
+    rear_face = lambda z: REAR + rake(z)
+    boolean(shell, loft('CUT', [[(x, rear_face(z) + dy, z) for x, z in ((-.0066, .0300), (.0066, .0300), (.0066, .0448), (.0052, .0462), (-.0052, .0462), (-.0066, .0448))] for dy in (-.002, .0022)], **TOOL))
     corner = [(-.0062, .0322), (-.0054, .0314), (.0054, .0314), (.0062, .0322), (.0062, .0440), (.0050, .0456), (-.0050, .0456), (-.0062, .0440)]
-    loft('Rear striker cover', [[(x * k, lean(z) + dy, .0385 + (z - .0385) * k) for x, z in corner] for dy, k in ((.0018, 1), (.0002, 1), (-.0004, .93))], 'nitron', slide, bevel=.0003)
+    loft('Rear striker cover', [[(x * k, rear_face(z) + dy, .0385 + (z - .0385) * k) for x, z in corner] for dy, k in ((.0018, 1), (.0002, 1), (-.0004, .93))], 'nitron', slide, bevel=.0003)
     box('Rear striker tongue', (-.0030, -.0350, .0282), (.0030, -.0300, .0318), 'control', slide, bevel=.0003)
     # Extractor: a bar lying in its slot, whose claw wedges in over the chamber.
     claw = [(.0166, .0396), (.0300, .0396), (.0352, .0396), (.0374, .0401), (.0374, .0427), (.0352, .0434), (.0300, .0434), (.0166, .0434), (.0158, .0415)]
@@ -224,8 +239,8 @@ def build_geometry(asset, shop, finish_named):
     for y, corner in ((.0339, .0405), (.0349, .0405), (.0600, .0440), (.0650, .0446)):
         half = [(.0092, .0340), (.0099, .0346), (.0099, corner - .0003), (.0097, corner + .0002), (.0070, .0483), (.0064, .0487)]
         inset = .96 if y == .0339 else 1
-        hood.append([(x * inset, y, z) for x, z in half + [(-x, z) for x, z in reversed(half)]])
-    split(loft('Barrel | hood', hood, 'barrel', barrel, bevel=.0004))
+        hood.append([(x * inset, y, z) for x, z in mirrored(half)])
+    loft('Barrel | hood', hood, 'barrel', barrel, bevel=.0004)
     flats = lambda r: [(max(-.0034, min(.0034, r * math.cos(a))), r * math.sin(a)) for a in np.linspace(0, math.tau, 28, endpoint=False)]
     turn = math.radians(38)
     cap = [[(x * math.cos(turn) - z * math.sin(turn), y, SPRING + x * math.sin(turn) + z * math.cos(turn)) for x, z in flats(r)] for y, r in ((.1440, .0044), (.1498, .0044), (.1502, .0041))]
@@ -251,15 +266,15 @@ def build_geometry(asset, shop, finish_named):
         shoulder = .0005 + soft * min(.0030, (top - low) * .4)
         side = [(wide - r, low), (wide - r * .62, low + r * .08), (wide - r * .29, low + r * .29), (wide - r * .08, low + r * .62), (wide, low + r),
                 (wide, max(low + r + .00001, top - shoulder)), (wide - shoulder * .3, max(low + r + .00002, top - shoulder * .3)), (wide - shoulder, top)]
-        upper.append([(x, y, z) for x, z in side] + [(-x, y, z) for x, z in reversed(side)])
-    join(grip, loft('Frame upper', upper, **CUT), 'UNION')
+        upper.append([(x, y, z) for x, z in mirrored(side)])
+    boolean(grip, loft('Frame upper', upper, **TOOL), 'UNION')
     # Trigger guard, its rim eased, swept out of the dust cover and back into the grip.
     traced = lambda points: [(.150 - (x - 13) * .000302, .056 - (y - 19) * .000300) for x, y in points]
     guard = eased(traced([(270, 160), (282, 182), (283, 214), (284, 246), (281, 272), (305, 275), (342, 276), (386, 275), (423, 272), (449, 269),
                           (483, 275), (502, 215), (478, 164)]), 4, True)
-    join(grip, loft('Guard', [[(x, y, z) for y, z in row] for x, row in chamfered(guard, .0184, .0016)], **CUT), 'UNION')
+    boolean(grip, plate('Guard', guard, .0184, .0016, **TOOL), 'UNION')
     points, faces = picatinny.prism([(x, .002 - z) for x, z in picatinny.section(bottom=-.021)], .0665, .1480)
-    join(grip, mesh('Rail', points, faces, **CUT), 'UNION')
+    boolean(grip, mesh('Rail', points, faces, **TOOL), 'UNION')
     for i in range(-1, 5):
         y, deep = RAIL_Y + i * picatinny.PITCH, .002 + picatinny.SLOT_DEPTH
         cut_box(grip, (-.0125, y - picatinny.SLOT / 2, deep - .012), (.0125, y + picatinny.SLOT / 2, deep))
@@ -271,15 +286,14 @@ def build_geometry(asset, shop, finish_named):
     window = eased(traced([(306, 184), (359, 183), (419, 182), (442, 189), (453, 206), (456, 224), (452, 245), (429, 258), (387, 262), (334, 264),
                            (306, 260), (294, 246), (292, 212), (295, 194)]), 3, True)
     grow = lambda k: [(y - .0022 * k * min(1, max(0, (.038 - y) / .018)), z) for y, z in window]
-    join(grip, loft('CUT', [[(x, y, z) for y, z in grow(k)] for x, k in ((-.019, 1), (-.0115, 1), (-.0085, .28), (-.006, 0), (.006, 0), (.0085, .28), (.0115, 1), (.019, 1))], **CUT))
+    boolean(grip, loft('CUT', [[(x, y, z) for y, z in grow(k)] for x, k in ((-.019, 1), (-.0115, 1), (-.0085, .28), (-.006, 0), (.006, 0), (.0085, .28), (.0115, 1), (.019, 1))], **TOOL))
     # Inside: the magazine well, the chassis channel and the cradle for the slide's nose.
     well = [(-.096, .0100), (-.030, .0100), (-.014, .0090), (.014, .0082)]
-    join(grip, loft('CUT', [[(x, -.0250 + (z + .081) * .2872 + dy, z) for x, dy in ((-h, -.0157), (h, -.0157), (h, .0120), (h - .004, .0162), (-h + .004, .0162), (-h, .0120))] for z, h in well], **CUT))
+    boolean(grip, loft('CUT', [[(x, magazine_axis(z) + dy, z) for x, dy in ((-h, -.0157), (h, -.0157), (h, .0120), (h - .004, .0162), (-h + .004, .0162), (-h, .0120))] for z, h in well], **TOOL))
     cut_box(grip, (-.0104, -.0330, .0125), (.0104, .0900, .0400))
-    cradle = [(-.0084, .0400), *[(-.0084 * math.cos(a), SPRING - .0084 * math.sin(a)) for a in np.linspace(0, math.pi, 13)], (.0084, .0400)]
-    join(grip, loft('CUT', [[(x, y, z) for x, z in cradle] for y in (.0850, .1600)], **CUT))
+    boolean(grip, loft('CUT', [[(x, y, z) for x, z in trough(.0084, .0400)] for y in (.0850, .1600)], **TOOL))
     # Tang: an inset for the chassis tongue. Heel: the floorplate's seat, finger notches and lanyard hollow.
-    join(grip, loft('CUT', [[(x, y, z) for y, z in ((-.0300, .0320), (-.0420, .0320), (-.0480, .0166), (-.0400, .0164), (-.0300, .0164))] for x in (-.0053, .0053)], **CUT))
+    cut_profile(grip, [(-.0300, .0320), (-.0420, .0320), (-.0480, .0166), (-.0400, .0164), (-.0300, .0164)], .0106)
     cut_box(grip, (-.02, -.0408, -.095), (.02, .02, -.0788))
     cut_profile(grip, [(-.0118, -.0800), (-.0146, -.0753), (-.0362, -.0753), (-.0384, -.0800)], .05)
     cut_box(grip, (-.0070, -.0480, -.0900), (.0070, -.0432, -.0735))
@@ -288,15 +302,15 @@ def build_geometry(asset, shop, finish_named):
     # Steel chassis inside, and its tongue filling the tang.
     for side in (-1, 1):
         near, far = sorted((side * .0085, side * .0101))
-        box('Chassis | rail' + ('' if side < 0 else '.001'), (near, -.0320, .0100), (far, .0780, .0262), 'steel', body, bevel=.0002)
+        box('Chassis | rail', (near, -.0320, .0100), (far, .0780, .0262), 'steel', body, bevel=.0002)
     box('Chassis | sear housing', (-.0076, -.0335, .0115), (.0076, -.0150, .0294), 'steel', body, bevel=.0003)
     box('Chassis | locking block', (-.0083, .0560, .0125), (.0083, .0800, .0235), 'steel', body, bevel=.0003)
-    slope = lambda z: -.0356 - (.0294 - z) * .9
+    tongue_face = lambda z: -.0356 - (.0294 - z) * .9
     tongue = [(-.0049, .0186), (-.0036, .0170), (.0036, .0170), (.0049, .0186), (.0049, .0268), (.0076, .0268), (.0076, .0292), (.0034, .0292),
               (.0034, .0276), (-.0034, .0276), (-.0034, .0292), (-.0076, .0292), (-.0076, .0268), (-.0049, .0268)]
-    loft('Chassis | rear tongue', [[(x, slope(z) + dy, z) for x, z in tongue] for dy in (.0030, 0)], 'plate', body, bevel=.0003)
+    loft('Chassis | rear tongue', [[(x, tongue_face(z) + dy, z) for x, z in tongue] for dy in (.0030, 0)], 'plate', body, bevel=.0003)
     for side in (-1, 1):
-        turned('Chassis | rail pin' + ('' if side < 0 else '.001'), [(-.0384, .0008), (-.0340, .0008)], 'plate', body, 12, (side * .0066, .0254), .0002)
+        turned('Chassis | rail pin', [(-.0384, .0008), (-.0340, .0008)], 'plate', body, 12, (side * .0066, .0254), .0002)
 
     # ---------------------------------------------------------------------- controls
     bean = eased([(.0085, -.0119), (.0128, -.0135), (.0142, -.0158), (.0122, -.0188), (.0085, -.0203), (.0060, -.0196), (.0055, -.0158), (.0062, -.0126)], 2, True)
@@ -310,36 +324,29 @@ def build_geometry(asset, shop, finish_named):
     loft('Takedown lever | paddle', [[(-.0140, y, z) for y, z in paddle], [(-.0165, y + (-.0024 if y > .046 else 0), .0214 + (z - .0214) * .92) for y, z in paddle]], 'control', body, bevel=.0004)
     disc = [(.0555 + .0040 * math.cos(a), min(.0201, .0172 + .0040 * math.sin(a))) for a in np.linspace(0, math.tau, 28, endpoint=False)]
     profile('Takedown | reverse pin', disc, .0030, 'steel', body, x=.0124, bevel=.0003)
-    for side in (-1, 1):
-        name = 'Ambidextrous slide catch' + ('' if side > 0 else '.001')
+    for side in (1, -1):
         pad = [(-.0110, .0180), (-.0100, .0172), (.0010, .0176), (.0020, .0190), (.0018, .0242), (.0006, .0252), (-.0098, .0252), (-.0110, .0240)]
-        loft(name, [[(side * x, -.0046 + (y + .0046) * k, .0212 + (z - .0212) * k) for y, z in pad] for x, k in ((.0115, .96), (.0151, 1), (.0156, .90))], 'control', catch, bevel=.0003)
+        loft('Ambidextrous slide catch', [[(side * x, -.0046 + (y + .0046) * k, .0212 + (z - .0212) * k) for y, z in pad] for x, k in ((.0115, .96), (.0151, 1), (.0156, .90))], 'control', catch, bevel=.0003)
     # Serial plate, set into its window.
     box('Identification plate', (.0100, .0026, .0168), (.0125, .0190, .0206), 'plate', body, bevel=.0003)
     # Curved trigger blade with its shank tucked into the frame; the fitted finger rests on this surface.
     sections = [(-.0146, .0388, .0406, .0008), (-.0141, .0359, .0410, .0018), (-.0132, .0328, .0397, .0025), (-.0115, .0299, .0370, .0028),
                 (-.0078, .0279, .0346, .0032), (-.0028, .0272, .0339, .0035), (.0026, .0275, .0349, .0036), (.0080, .0280, .0375, .0037), (.0150, .0285, .0375, .0037)]
-    rows = np.array(sections)
-    fine = np.concatenate([[t, t + .5] for t in range(len(rows) - 1)] + [[len(rows) - 1]])
-    halves = lambda p: np.array([p[int(t)] if t % 1 == 0 else (9 * (p[int(t)] + p[int(t) + 1]) - p[max(0, int(t) - 1)] - p[min(len(p) - 1, int(t) + 2)]) / 16 for t in fine])
-    loft('Trigger | original curved blade', [[(w * math.copysign(abs(math.cos(a)) ** .8, math.cos(a)),
-         (back + front + (front - back) * math.copysign(abs(math.sin(a)) ** .8, math.sin(a))) / 2, z) for a in np.linspace(0, math.tau, 16, endpoint=False)]
-         for z, back, front, w in halves(rows)], 'control', trigger, bevel=.0003)
+    loft('Trigger | original curved blade', [[(x, (back + front) / 2 + y, z) for x, y in oval(w, (front - back) / 2, .8, 16)]
+                                             for z, back, front, w in eased(sections, 2)], 'control', trigger, bevel=.0003)
 
     # ---------------------------------------------------------------------- magazine
     shell_rings = []
     for z, half in [(-.0800, .0094), (-.0190, .0094), (-.0110, .0090), (.0020, .0076), (.0125, .0072), (.0166, .0066)]:
-        y = -.0250 + (z + .081) * .2872
         section = [(half * .72, -.0155), (half, -.0135), (half, .0095), (half * .90, .0126), (half * .62, .0147), (half * .25, .0155)]
-        shell_rings.append([(x, y + dy, z) for x, dy in section] + [(-x, y + dy, z) for x, dy in reversed(section)])
+        shell_rings.append([(x, magazine_axis(z) + dy, z) for x, dy in mirrored(section)])
     tube = loft('Magazine | stamped body', shell_rings, 'magazine', mag, bevel=.0004)
-    join(tube, loft('CUT', [[(x, y + dy, z) for x, y in ((-h, -.0110), (h, -.0110), (h, .0165), (-h, .0165))] for z, h, dy in ((.0060, .0062, -.0030), (.0145, .0056, 0), (.0180, .0043, .0010))], **CUT))
+    boolean(tube, loft('CUT', [[(x, y + dy, z) for x, y in ((-h, -.0110), (h, -.0110), (h, .0165), (-h, .0165))] for z, h, dy in ((.0060, .0062, -.0030), (.0145, .0056, 0), (.0180, .0043, .0010))], **TOOL))
     cut_profile(tube, [(.0090, .0118), (.0240, .0100), (.0240, .0200), (.0110, .0200)], .03)     # lips open toward the chamber
     loft('Magazine | follower', [[(x, y, z) for x, y in ((-.0058, -.0110), (.0058, -.0110), (.0058, .0150), (-.0058, .0150))] for z in (.0060, .0098)], 'follower', mag, bevel=.0005)
-    foot = lambda k, z: [(math.copysign(abs(math.cos(a)) ** .67, math.cos(a)) * .0146 * k, max(-.0402, -.0204 + math.copysign(abs(math.sin(a)) ** .67, math.sin(a)) * .0218 * k), z)
-                         for a in np.linspace(0, math.tau, 32, endpoint=False)]
+    foot = lambda k, z: [(x, max(-.0402, y - .0204), z) for x, y in oval(.0146 * k, .0218 * k, .67, 32)]
     base = loft('Magazine | flush polymer floorplate', [foot(.95, -.0790), foot(1, -.0797), foot(1, -.0834), foot(.94, -.0846)], 'polymer', mag, bevel=.0004)
-    join(base, profile('CUT', [(-.0128, -.0800), (-.0152, -.0757), (-.0356, -.0757), (-.0376, -.0800)], .0276, **CUT), 'UNION')
+    boolean(base, profile('CUT', [(-.0128, -.0800), (-.0152, -.0757), (-.0356, -.0757), (-.0376, -.0800)], .0276, **TOOL), 'UNION')
     # The top round, resting under the lips.
     y0 = -.0104
     turned('Magazine | visible round', [(y0, .0042), (y0 + .0004, .0048), (y0 + .0012, .0048), (y0 + .0017, .0042), (y0 + .0025, .0048), (y0 + .0188, .00475)], 'brass', round_live, 24, (0, .0146), .0002)

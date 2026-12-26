@@ -17,11 +17,12 @@ def chamfered(points, width, chamfer):
     return [(-width / 2, inner), (chamfer - width / 2, points), (width / 2 - chamfer, points), (width / 2, inner)]
 
 
-def skin(count, rows):
-    """Faces joining `rows` rings of `count` vertices, capped at both ends."""
-    return [tuple(range(count - 1, -1, -1)), tuple(range((rows - 1) * count, rows * count))] + [
-        (j * count + i, j * count + (i + 1) % count, (j + 1) * count + (i + 1) % count, (j + 1) * count + i)
-        for j in range(rows - 1) for i in range(count)]
+def skin(count, rows, loop=False):
+    """Faces joining `rows` rings of `count` vertices, capped at both ends or closed into a `loop`."""
+    caps = [] if loop else [tuple(range(count - 1, -1, -1)), tuple(range((rows - 1) * count, rows * count))]
+    return caps + [
+        (j * count + i, j * count + (i + 1) % count, (j + 1) % rows * count + (i + 1) % count, (j + 1) % rows * count + i)
+        for j in range(rows if loop else rows - 1) for i in range(count)]
 
 
 def slab(points, width, chamfer, x=0):

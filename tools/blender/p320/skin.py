@@ -42,6 +42,7 @@ def build_skin(asset, parts, clips):
     # The named parts stay editable, and the checks measure them; copies of them become the skin.
     source = bpy.data.collections.new('P320 | authored components')
     bpy.context.scene.collection.children.link(source)
+    source.hide_render = True
     surfaces = []
     for part in [o for o in asset.objects if o.type == 'MESH']:
         source.objects.link(part)
@@ -53,7 +54,6 @@ def build_skin(asset, parts, clips):
         obj.data = part.data.copy()
         asset.objects.link(obj)
         asset.objects.unlink(part)
-        part.hide_render = True
         surfaces.append(obj)
         parent = obj.parent
         group = obj.vertex_groups.new(name=parent.name)

@@ -23,4 +23,5 @@ Authoring rules:
 - Name parents that move away or are swapped in play in `apart`, or they shade and hide the others.
 - Never leave two parts' faces flush: the bake sees no light between them and turns black.
 - Keep a finish's `edge` below the wall thickness, or a thin shell wears to bare metal.
+- Give `glow` the parts that emit light, by name prefix; the kit maps emission over their charts alone.
 - `density` weighs a part's texels by how close it comes to the eye. Sights and receivers lead.

@@ -16,6 +16,7 @@ from common import active
 from prop_kit.bake import QUICK, Asset, Part, link
 from prop_kit.finishes import Canvas, Ink
 from prop_kit.shapes import Mesh, circle, rect
+from texture_maps import finish_image
 from world_props.kit import corner_normals, newells, triangulate
 
 from .charts import unwrap
@@ -30,11 +31,12 @@ class Workshop(Asset):
     """`size` is the square atlas in pixels. `apart` lists parents that move away or are swapped
     in play, so they neither shade nor hide anything; every other parent counts as one body.
     `density` maps name prefixes to atlas shares, by how close a part comes to the player's eye;
-    the first match wins and other parts get 1."""
+    the first match wins and other parts get 1.
+    `glow` maps name prefixes to linear colors for the only parts that emit light."""
 
-    def __init__(self, name, out, size=2048, apart=(), density={}):
+    def __init__(self, name, out, size=2048, apart=(), density={}, glow={}):
         super().__init__(name, out, (size, size), reach=22, grime=.45)
-        self.apart, self.density = set(apart), density
+        self.apart, self.density, self.glow = set(apart), density, glow
         self.twins, self.inks, self.marked, self.keys = {}, {}, set(), {}
 
     # ---------------------------------------------------------------- authoring
@@ -91,7 +93,7 @@ class Workshop(Asset):
             rows = [(inner, -width / 2), (outer, -width / 2), (outer, width / 2), (inner, width / 2)]
             verts = [tuple(middle + side * k * cos(tau * j / n) + across * k * sin(tau * j / n) + axis * z)
                      for k, z in rows for j in range(n)]
-            faces = [[a * n + j, a * n + (j + 1) % n, (a + 1) % 4 * n + (j + 1) % n, (a + 1) % 4 * n + j] for a in range(4) for j in range(n)]
+            faces = skin(n, 4, loop=True)
             self.twin_shape(obj, raised, verts, faces, round, finish)
 
     def flutes(self, obj, at, axis, r, count, size, depth=.5, **how):
@@ -210,6 +212,8 @@ class Workshop(Asset):
             bpy.data.materials.remove(finish)
         bpy.data.batch_remove(artwork)
         mat = self.material()
+        if self.glow:
+            self.light(mat, owners)
         for part, objects in owners:
             data = self.runtime(part, objects[0])
             for obj in objects:
@@ -218,6 +222,23 @@ class Workshop(Asset):
                 if not data.materials:
                     data.materials.append(mat)
         self.report(f'{sum(len(p.data.polygons) for _, (p, *_) in owners)} triangles kept as parts')
+
+    def light(self, mat, owners, size=1024):
+        """Give the finished material an emission map covering only the glowing parts' own charts."""
+        pixels = np.zeros((size, size, 3), np.float32)
+        for part, (first, *_) in owners:
+            color = next((c for start, c in self.glow.items() if first.name.startswith(start)), None)
+            for uv, gone in zip(self.uvs[id(part)], self.unseen[id(part)]):
+                if color and not gone:
+                    uv = np.array(uv) * size
+                    low, high = np.floor(uv.min(0)).astype(int), np.ceil(uv.max(0)).astype(int)
+                    pixels[low[1]:high[1], low[0]:high[0]] = color
+        texture = mat.node_tree.nodes.new('ShaderNodeTexImage')
+        texture.image = finish_image(self.name + '_emission', pixels, self.out, color=True)
+        shader = mat.node_tree.nodes['Principled BSDF']
+        mat.node_tree.links.new(texture.outputs['Color'], shader.inputs['Emission Color'])
+        # The brightest part emits unit luminance, which the game scales to its real brightness.
+        shader.inputs['Emission Strength'].default_value = 1 / max(float(np.dot(c, (.2126, .7152, .0722))) for c in self.glow.values())
 
     def hide(self, owners):
         """Mark faces without any line of sight out of their own rigid body."""
@@ -230,7 +251,8 @@ class Workshop(Asset):
             verts, faces, base = [], [], 0
             for part in parts:
                 verts.append(part.mesh.verts)
-                faces += [[base + v for v in f] for f in part.mesh.faces]
+                # The same triangles `visible` samples, or a twisted quad could hide itself.
+                faces += [[base + v for v in tri] for f in part.mesh.faces for tri in triangulate(part.mesh.verts, f)]
                 base += len(part.mesh.verts)
             tree = BVHTree.FromPolygons(np.concatenate(verts).tolist(), faces)
             for part in parts:

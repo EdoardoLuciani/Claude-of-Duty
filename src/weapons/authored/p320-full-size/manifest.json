@@ -110,11 +110,11 @@
     }
   },
   "stats": {
-    "triangles": 13341,
+    "triangles": 13339,
     "primitives": 3,
     "materials": 1,
     "images": 4,
-    "bytes": 12882000
+    "bytes": 12613524
   },
   "textureResolution": 2048,
   "geometry": "One rigidly weighted mechanical skin; lettering, grip texture and small edges exist only in the bake",
