@@ -5,10 +5,9 @@
  * OW_SKIP_ASSETS=1 (`bun run build:ci`) skips Blender/model assets, but builds the world, which
  * runs Blender only for a changed prop recipe.
  *
- * Player arms run first, then the bandage, which re-saves player-arms.blend, then the arms cook.
- * Every weapon loads that blend, so arm changes rebuild all weapons. Then weapons,
- * independent attachments, interaction props and soldiers share one bounded pool.
- * The Bun stages (procedural textures, world generation) keep their own caches.
+ * Player arms run alongside independent standalone builds (attachments, props, soldiers,
+ * surfaces); as soon as arms finish, the seven weapons (which load player-arms.blend) join the
+ * same bounded pool. The Bun stages (procedural textures, world generation) keep their own caches.
  *
  * Input hashes live in .cache/assets/, outside node_modules so `bun ci` keeps them.
  * Usage: bun tools/build-assets.ts [--force]   Env: BLENDER, GLTFPACK tool paths.
@@ -249,15 +248,36 @@ async function build(step: AssetStep): Promise<void> {
   console.log(`[assets] ${step.id}: built in ${((performance.now() - start) / 1000).toFixed(0)}s`);
 }
 
-/** Build steps on JOBS workers; stops starting new steps after a failure. */
-async function pool(steps: AssetStep[]): Promise<void> {
-  const queue = [...steps];
+/** Build steps on JOBS workers; `onDone` may enqueue dependents into the same pool. */
+async function pool(
+  initial: AssetStep[],
+  onDone?: (step: AssetStep) => AssetStep[]
+): Promise<void> {
+  const queue = [...initial];
+  let active = 0;
+  const waiters: Array<() => void> = [];
+  const wakeAll = (): void => {
+    while (waiters.length) waiters.shift()?.();
+  };
   await Promise.all(
     Array.from({ length: JOBS }, async (): Promise<void> => {
       while (!failed) {
         const step = queue.shift();
-        if (!step) break;
-        await build(step);
+        if (!step) {
+          if (active === 0) break;
+          await new Promise<void>((resolve): void => {
+            waiters.push(resolve);
+          });
+          continue;
+        }
+        active++;
+        try {
+          await build(step);
+          if (!failed && onDone) queue.push(...onDone(step));
+        } finally {
+          active--;
+          wakeAll();
+        }
       }
     })
   );
@@ -272,22 +292,18 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const stages = [stage('export-world.ts', ...force)];
   if (!process.env.OW_SKIP_ASSETS) {
     mkdirSync(CACHE, { recursive: true });
-    // Weapons load the arms blend, so they wait for it and hash its inputs.
-    await build(ARMS);
-    if (!failed) {
-      const armsHash = inputHash(ARMS);
-      await pool([
-        ...Object.keys(MODEL_COOKS)
-          .filter(isModelId)
-          .filter(
-            (id): boolean => !Object.hasOwn(OWN_STEPS, id) && !Object.hasOwn(STANDALONE_BUILDS, id)
-          )
-          .map((id): AssetStep => cookStep(id, [armsHash])),
-        ...Object.keys(STANDALONE_BUILDS)
-          .filter(isModelId)
-          .map((id): AssetStep => cookStep(id, [])),
-      ]);
-    }
+    // Weapons load the arms blend, so they wait for ARMS; standalone builds run concurrently.
+    const armsHash = inputHash(ARMS);
+    const weapons = Object.keys(MODEL_COOKS)
+      .filter(isModelId)
+      .filter(
+        (id): boolean => !Object.hasOwn(OWN_STEPS, id) && !Object.hasOwn(STANDALONE_BUILDS, id)
+      )
+      .map((id): AssetStep => cookStep(id, [armsHash]));
+    const standalone = Object.keys(STANDALONE_BUILDS)
+      .filter(isModelId)
+      .map((id): AssetStep => cookStep(id, []));
+    await pool([ARMS, ...standalone], (step): AssetStep[] => (step.id === ARMS.id ? weapons : []));
     if (!failed) stages.push(stage('export-proc-textures.ts', ...force));
   }
   const codes = await Promise.all(stages);

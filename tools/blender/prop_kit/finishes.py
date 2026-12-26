@@ -184,19 +184,19 @@ class Finish(Graph):
         return out.sat()
 
     def finish(self, color, rough, metal=0., height=None, dust=.3, relief=.1):
-        """`height` is in units of `relief` millimetres."""
-        normal = self.round
-        if height is not None:
-            normal = self.node('ShaderNodeBump', {'Height': height, 'Strength': 1, 'Distance': relief, 'Normal': self.round})
+        """`height` is in units of `relief` millimetres; micro-relief is derived in `bake.py` so
+        Cycles only traces `ShaderNodeBevel` on the normal pass."""
         out = self.tree.nodes.new('ShaderNodeOutputMaterial')
         emit = lambda c: self.node('ShaderNodeEmission', {'Color': c})
         pack = lambda *c: self.node('ShaderNodeCombineColor', dict(enumerate(c)))
         # Emission clamps nothing, but keep physical bounds for the maps.
         rough = rough.max(.06).min(1) if hasattr(rough, 'max') else rough
+        # CombineXYZ keeps signed heights (engravings and recesses are negative) unclamped.
+        relief_mm = height * relief if height is not None else 0.
         passes = {
             'base': emit(color), 'surface': emit(pack(self.open, rough, metal)),
-            'mask': emit(pack(self.mid * .6 + self.fine * .4, self.up * .5 + .5, dust)),
-            'lit': self.node('ShaderNodeBsdfPrincipled', {'Normal': normal}),
+            'mask': emit(self.combine(self.mid * .6 + self.fine * .4, relief_mm, dust)),
+            'lit': self.node('ShaderNodeBsdfPrincipled', {'Normal': self.round}),
         }
         self.mat['passes'] = {k: v.socket.node.name for k, v in passes.items()}
         self.tree.links.new(passes['lit'].socket, out.inputs['Surface'])

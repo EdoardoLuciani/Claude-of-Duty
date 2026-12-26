@@ -93,8 +93,8 @@ def carrier(baked):
 def main():
     args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     tile.grid(), tile._frequency()
-    # NumPy releases the GIL; a layer peaks near 1 GB, so cap the pool.
-    with ThreadPoolExecutor(min(6, os.cpu_count() or 1)) as pool:
+    # NumPy releases the GIL; a layer peaks near 1 GB, so cap the pool for concurrent CI jobs.
+    with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
         baked = list(pool.map(bake, args or LAYERS))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     if args:
