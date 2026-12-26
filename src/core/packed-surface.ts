@@ -12,9 +12,12 @@ export function samplePackedSurface(material: MeshStandardNodeMaterial): void {
   material.metalnessNode = packed.b;
 }
 
-/** Replace a loaded glTF material with a standard node material that takes over its textures. */
-export function adoptSurface(source: Material): MeshStandardNodeMaterial {
-  const material = new MeshStandardNodeMaterial().copy(source);
+/** Replace a loaded glTF material with a node material that takes over its textures. */
+export function adoptSurface(
+  source: Material,
+  material = new MeshStandardNodeMaterial()
+): MeshStandardNodeMaterial {
+  material.copy(source);
   source.dispose();
   samplePackedSurface(material);
   return material;

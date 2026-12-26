@@ -16,7 +16,8 @@ Base color is diffuse reflectance on dielectrics and normal-incidence Fresnel (`
 bare conductors. Keep tints and vertex colors linear and encode them before writing sRGB
 byte images; packed data maps are not sRGB. Anodizing, paint, ceramic and conversion
 coatings are dielectric proxies; only bare metal and real wear get metallic `1`. Model
-matte metal with roughness, not darker `F0`.
+matte metal with roughness, not darker `F0`. The game halves dielectric reflection on guns, attachments
+and held props (`src/weapons/asset-material.ts`), so judge their colors in game.
 
 `reflectance.py` derives metal `F0` from measured complex IOR integrated against D65 and
 CIE 1931. Reference sources:
