@@ -178,8 +178,6 @@ def balaclava(look, field, seed):
     d = Dress(s, look['scarf'], .94)
     edge = np.where(p[:, 2] > .02, opening(p[:, 0], p[:, 1]), 1)
     d.h += 1.6 * MM * np.exp(-((edge - .003) / .003) ** 2)
-    d.sew(edge - .0075, p[:, 0], np.asarray(look['scarf']) * 1.6)
-    d.sew(np.where(p[:, 2] < 0, p[:, 0], 1), p[:, 1], np.asarray(look['scarf']) * 1.6)
     low = smoothstep(1.60, 1.53, p[:, 1])
     d.h += low * 2. * MM * noise(np.stack([np.arctan2(p[:, 0], p[:, 2]) * .07, p[:, 1], p[:, 2] * 0], 1), (.045, .007, 1), seed + 4)
     d.crumple(p, .014, .8 * MM, seed + 5)
@@ -249,13 +247,9 @@ def helmet(look, seed):
     color = camouflage(p + [.4, 0, .1], look['trousers'], seed=seed) if covered else np.ones((len(p), 1)) * np.asarray(look['shell'])
     d = Dress(s, color, .92 if covered else .62)
     edge = -_rim(x, y, z)
-    arc = np.arctan2(x, z) * .115
     if covered:
-        tone = np.asarray(look['trousers'][0]) * .8
-        d.sew(edge - .010, arc, tone)
         seam = np.where(~inside, ax - .045 - .10 * np.maximum(y - 1.76, 0), 1)
         d.raise_(np.abs(seam) - .0035, .8 * MM)
-        d.sew(seam - .003, z, tone)
         d.crumple(p, (.020, .014, .020), 1.5 * MM, seed + 1)
         d.crumple(p, .009, .7 * MM, seed + 2)
     else:
@@ -335,7 +329,6 @@ def headset(look, seed):
     d = Dress(s, look['headset'], .55)
     q = s.v - c
     d.tint(smoothstep(-.004, -.008, q[:, 0]), RUBBER, .85)
-    d.groove(q[:, 0] + .005, 1.1 * MM, .0013)
     d.groove(np.where(q[:, 0] > .008, rounded(q[:, 2], q[:, 1] - .004, .011, .017, .003), 1), .8 * MM, .001)
     d.finish().wear(seed, .6, .3, scale=.0006, rounds=8).dust(seed + 1, look['dust'] * .5, fade=(0, .02))
     parts = [d.part('EarCup', rigid('Head'), 230, mirrored=True)]

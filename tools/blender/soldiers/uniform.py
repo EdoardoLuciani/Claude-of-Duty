@@ -4,7 +4,7 @@ from cloth import settle
 from forms import Sculpt, Shape, ellipsoid, refine_with, tube
 from player_arms.sculpt import MM, curve, fbm, noise, smoothstep
 from rig import J, sleeve, trunk, unit
-from surfaces import Dress, camouflage, outline, rounded
+from surfaces import Dress, camouflage, rounded
 
 BOOT_TOP, WAIST, WRIST = .235, .995, .074
 LEG = np.array([(.092, .945, 0), (.095, .80, .004), (.097, .66, .012), (.098, .52, .020), (.100, .44, .008), (.101, .36, -.008),
@@ -125,9 +125,6 @@ def drape_sleeve(suffix, bulk, seed):
     return settle(start, body, axis, slack, room, pinned, levels, seed)
 
 
-THREAD = .8
-
-
 def dress_trunk(surface, rest, look, seed):
     surface, rest = refine_with(surface, rest)
     y = rest[:, 1]
@@ -136,26 +133,21 @@ def dress_trunk(surface, rest, look, seed):
         upper = smoothstep(WAIST - .004, WAIST + .004, y)
         print_ = print_ * (1 - upper)[:, None] + np.asarray(look['shirt']) * upper[:, None]
     d = Dress(surface, print_, .90)
-    thread = np.asarray(look['trousers'][0]) * THREAD
     side, angle, r = _leg_frame(rest)
     legs = smoothstep(.90, .86, y)
     # Felled outseam and inseam.
     for at, live in ((1.62, smoothstep(.97, .95, y)), (-1.75, legs)):
         gap = (angle - at) * r
         d.raise_(np.abs(gap) - .005, .9 * MM * live)
-        d.sew(gap - .0035, y, thread, live)
-        d.sew(gap + .0035, y, thread, live)
         d.h += .7 * MM * live * np.exp(-(gap / .011) ** 2) * noise(np.stack([gap * .4, y, gap * 0], 1), (.006, .008, 1), seed + 60)
     # Seat yoke.
     back = smoothstep(-.02, -.05, rest[:, 2]) * smoothstep(.98, .96, y) * smoothstep(.80, .82, y)
     gap = y - .915 - .10 * np.abs(rest[:, 0])
     d.raise_(gap * -1, .5 * MM * back)
-    d.sew(gap - .004, rest[:, 0], thread, back)
     # Reinforced knee with a shaped top edge.
     front = angle * r
     knee = rounded(front, y - .505, .058, .105, .022)
     d.raise_(knee, 1.1 * MM * legs)
-    d.sew(knee + .0045, outline(front, y - .505, .058, .105), thread, legs * (np.abs(angle) < 1.45))
     # Bellows cargo pocket on the outer thigh.
     u, v = (angle - 1.42) * (r + .006), y - .715
     pocket = rounded(u, v, .072, .088, .010)
@@ -164,11 +156,9 @@ def dress_trunk(surface, rest, look, seed):
     d.groove(pocket - .001, 1.6 * MM * legs, .0022)
     for x0 in (-.026, .026):
         d.groove(np.where(pocket < -.004, u - x0, 1), 1.1 * MM * legs, .0016)
-    d.sew(pocket + .0055, outline(u, v, .072, .088), thread, legs)
     flap = rounded(u, v - .064, .076, .031, .008)
     d.raise_(flap, 2.6 * MM * legs)
     d.groove(flap - .0008, 1.5 * MM * legs, .0016)
-    d.sew(flap + .0050, outline(u, v - .064, .076, .031), thread, legs)
     for x0 in (-.048, .048):
         button = np.hypot(u - x0, v - .046) - .0065
         d.tint(d.raise_(button, 1.6 * MM * legs) * legs, (.05, .045, .032), .55)
@@ -176,7 +166,6 @@ def dress_trunk(surface, rest, look, seed):
     # Slash pocket at the hip.
     welt = np.where((y > .83) & (y < .955), (angle - (1.05 + (y - .83) * 1.6)) * r, 1)
     d.groove(welt, 1.6 * MM, .0016)
-    d.sew(welt + .006, y, thread, smoothstep(.83, .84, y) * smoothstep(.955, .945, y))
     d.crumple(rest, (.022, .013, .022), 1.0 * MM, seed + 62)
     d.finish()
     d.wear(seed + 63, .40, .34, scale=.0012, rounds=24)
@@ -197,7 +186,6 @@ def dress_sleeve(surface, rest, suffix, look, seed, armhole):
     shirt = look['trousers'] if look.get('shirt') is None else look['shirt']
     print_ = camouflage(rest + [.31, .17, .23], shirt, look['scale'], seed) if np.ndim(shirt) == 2 else np.ones((len(rest), 1)) * np.asarray(shirt)
     d = Dress(surface, print_, .90)
-    thread = np.asarray(shirt[0] if np.ndim(shirt) == 2 else shirt) * THREAD
     shoulder, elbow, wrist = arm_line(suffix)
     upper, fore = unit(elbow - shoulder), unit(wrist - elbow)
     side = -1 if suffix == 'R' else 1
@@ -212,11 +200,9 @@ def dress_sleeve(surface, rest, suffix, look, seed, armhole):
     u = np.arctan2(radial @ across, radial @ outward) * .066
     v = t - .118
     face = ~late & (np.abs(u) < .10)
-    live = face.astype(np.float32)
     pocket = np.where(face, rounded(u, v, .050, .062, .007), 1)
     d.raise_(pocket, 2.4 * MM)
     d.groove(pocket - .001, 1.0 * MM, .0016)
-    d.sew(pocket + .0045, outline(u, v, .050, .062), thread, live)
     loop = np.where(face, rounded(u, v - .004, .036, .038, .003), 1)
     on = d.raise_(loop, .8 * MM)
     d.h += on * .5 * MM * noise(rest, .0022, seed + 71)
@@ -226,21 +212,16 @@ def dress_sleeve(surface, rest, suffix, look, seed, armhole):
     bars = np.where(np.abs(v + .008) < .0055, 1., 0) if look['badge'] == 'bar' else smoothstep(.002, -.002, np.abs(u) + np.abs(v + .008) - .012)
     d.tint(on, np.asarray(look['badge_color']) * .45, .8)
     d.tint(on * bars, look['badge_color'], .8)
-    # Elbow panel and forearm seam.
+    # Elbow panel.
     back = unit(2 * elbow - shoulder - wrist)
     e = (rest - elbow) @ unit(fore - upper)
     w = (rest - elbow) @ np.cross(back, unit(fore - upper))
     behind = (rest - elbow) @ back > -.02
     panel = np.where(behind, rounded(w, e, .040, .072, .016), 1)
     d.raise_(panel, 1.2 * MM)
-    d.sew(panel + .0045, outline(w, e, .040, .072), thread, behind.astype(np.float32))
-    seam = np.where(late, radial @ unit(np.cross(fore, [0, 1, 0])), 1)
-    d.sew(np.where((radial @ np.array([0, -1, 0])) > 0, seam, 1), t, thread)
     # Armhole seam where the sleeve leaves the trunk.
     gap = armhole(surface.v)
     d.groove(gap - .002, 1.4 * MM, .002)
-    ring = np.arctan2((rest - shoulder) @ across, (rest - shoulder) @ outward) * .066
-    d.sew(np.where(np.abs(gap - .008) < .004, gap - .008, 1), ring, thread, (rest - shoulder) @ outward > .02)
     d.crumple(rest, .017, .95 * MM, seed + 72)
     d.finish()
     d.wear(seed + 73, .40, .34, scale=.0011, rounds=24)

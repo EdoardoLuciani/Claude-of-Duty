@@ -3,9 +3,7 @@ import numpy as np
 from forms import Sculpt, Shape, box, cylinder, ellipsoid, shell, spline, tube, yaw
 from player_arms.sculpt import MM, noise, smoothstep
 from rig import J, NAMES, chain, rigid, sleeve, spine, unit
-from surfaces import Dress, outline, rounded
-
-THREAD = 1.25
+from surfaces import Dress, rounded
 
 
 def at_centre(weights, centre):
@@ -22,11 +20,10 @@ def molle(d, u, v, live):
     tack = np.abs((u / pitch) % 1 - .5) * pitch
     d.h += on * (2.0 * MM - 1.5 * MM * smoothstep(.0042, .0022, tack))
     d.groove(row - .001, .8 * MM * live, .0012)
-    d.color = d.color * (1 - .10 * on)[:, None]
 
 
 def pouch(name, centre, half, look, seed, axes=np.eye(3), style='flap', triangles=120, color=None, inserts=0):
-    """One sewn pouch. Styles: `flap` closes with a strap, `open` shows magazines, `zip` has a zipper."""
+    """One pouch. Styles: `flap` closes with a strap, `open` shows magazines, `zip` has a zipper."""
     centre, half = np.asarray(centre, float), np.asarray(half, float)
 
     def at(u, v, w):
@@ -41,32 +38,22 @@ def pouch(name, centre, half, look, seed, axes=np.eye(3), style='flap', triangle
     u, v, w = local.T
     base = np.asarray(look['gear'] if color is None else color)
     d = Dress(s, base, .86)
-    thread = base * THREAD
     front = smoothstep(.0, .004, w - half[2] * .35)
-    around = np.where(np.abs(u) > half[0] * .9, w, u)
     if style == 'flap':
         lip = half[1] * .22
         d.groove(v - lip + .001, 1.8 * MM * (w > -half[2] * .8), .0022)
-        d.sew(v - lip - .006, around, thread)
         strap = np.abs(u) - .0125
         d.raise_(np.maximum(strap, -v - half[1] * .55), 1.6 * MM * front)
-        d.sew(np.where(v < lip, strap + .003, 1), v, thread, front)
-        d.tint(smoothstep(.001, -.001, np.maximum(strap, np.abs(v + half[1] * .30) - .008)) * front, base * .55, .9)
     elif style == 'open':
-        rim = half[1] - .010
-        d.sew(v - rim, around, thread)
-        d.sew(v - rim + .008, around, thread)
         molle(d, u, v + half[1] * .1, front * smoothstep(half[0] - .002, half[0] - .006, np.abs(u)) * (v < half[1] * .45))
         d.groove(np.where(front > .5, u, 1), .5 * MM, .001)
     else:
         rail = np.abs(v - half[1] * .55)
+        around = np.where(np.abs(u) > half[0] * .9, w, u)
         d.h += (rail < .0045) * .9 * MM * np.abs(np.sin(around / .0022 * np.pi)) - .6 * MM * np.exp(-((rail - .0055) / .001) ** 2)
         d.tint(smoothstep(.005, .004, rail), base * .35, .5)
         edge = rounded(u, v + half[1] * .22, half[0] * .82, half[1] * .55, .006)
         d.raise_(edge, 1.6 * MM * front)
-        d.sew(edge + .004, outline(u, v + half[1] * .22, half[0] * .82, half[1] * .55), thread, front)
-    side = np.abs(np.abs(u) - half[0]) < .004
-    d.sew(np.where(side, w + half[2] * .55, 1), v, thread)
     d.crumple(s.v, .013, 1.0 * MM, seed)
     d.crumple(s.v, .040, 2.2 * MM, seed + 1)
     d.finish().wear(seed + 2, .45, .32, scale=.0010, rounds=14).dust(seed + 3, look['dust'])
@@ -123,19 +110,14 @@ def carrier(look, form, seed):
     cut = slant(x, y)
     # Front admin field, then webbing rows down to the hem.
     loop = np.where(z > 0, rounded(x, y - 1.372, .080, .030, .003), 1)
-    on = d.raise_(np.where(panel > .5, loop, 1), 1.0 * MM)
-    d.h += on * .5 * MM * noise(p, .0024, seed + 1)
-    d.tint(on, base * .72, .97)
+    d.raise_(np.where(panel > .5, loop, 1), 1.0 * MM)
     rows = panel * smoothstep(-.004, -.010, cut) * ((y < 1.335) | (z < 0))
     molle(d, x, y - 1.128, rows)
-    d.sew(np.where(panel > .1, plate + .0055, 1), outline(x, y - 1.268, .138, height), base * THREAD)
-    d.sew(np.where(panel > .1, cut + .005, 1), y, base * THREAD)
     # Cummerbund webbing runs around the ribs.
     ribs = smoothstep(.12, .135, np.abs(x)) * (np.abs(y - 1.178) < .050) * (np.abs(z) < .115)
     molle(d, z, y - 1.128, ribs)
-    # Shoulder pads: stitched binding and a tunnel for hose and cable.
+    # Shoulder pads: a tunnel for hose and cable.
     top = smoothstep(1.435, 1.455, y) * (np.abs(x) > .05)
-    d.sew(np.abs(np.abs(x) - .088) - .021, z, base * THREAD, top)
     d.h += top * 1.8 * MM * np.cos(np.clip(z / .036, -1.5, 1.5) * 3) * smoothstep(.024, .016, np.abs(np.abs(x) - .088))
     d.crumple(p, .016, .8 * MM, seed + 2)
     d.crumple(p, .055, 2.4 * MM, seed + 3)
@@ -147,7 +129,6 @@ def carrier(look, form, seed):
     u, v = patch.v[:, 0] + .030, patch.v[:, 1] - 1.372
     mark = np.minimum(np.abs(np.abs(u) * .7 - v - .001) - .0022, np.hypot(u, v + .008) - .003)
     e.tint(e.raise_(np.where(np.abs(u) < .012, mark, 1), .5 * MM), look['badge_color'], .8)
-    e.sew(rounded(u, v, .032, .016, .002) + .002, outline(u, v, .032, .016), (.09, .09, .08))
     e.finish()
     return parts + [e.part('Patch', at_centre(spine, (0, 1.37, .16)), 24)]
 
@@ -172,9 +153,6 @@ def chest_rig(look, form, seed):
     arc = np.arctan2(x, z) * .14
     quilt = np.minimum(np.abs((arc / .038 + .5) % 1 - .5), 1) * .038
     d.groove(np.where(front, quilt, 1), 1.1 * MM, .002)
-    d.sew(np.where(front, np.abs(y - 1.215) - .073, 1), arc, base * THREAD)
-    straps = (y > 1.29) | (z < 0)
-    d.sew(np.where(straps & (y > 1.2), np.abs(np.abs(x) - lean(z)) - .0145, 1), z + y, base * THREAD)
     d.crumple(p, .015, 1.0 * MM, seed + 1)
     d.crumple(p, .05, 2.6 * MM, seed + 2)
     d.finish().wear(seed + 3, .5, .36, scale=.0011, rounds=16).dust(seed + 4, look['dust'])
@@ -190,10 +168,8 @@ def belt(look, form, seed):
     arc = np.arctan2(p[:, 0], p[:, 2]) * .15
     strap = (np.abs(arc) > .03).astype(np.float32)
     molle(d, arc, p[:, 1] - .966, strap)
-    d.sew(np.abs(p[:, 1] - .985) - .021, arc, base * THREAD, strap)
     buckle = smoothstep(.002, -.001, rounded(p[:, 0], p[:, 1] - .985, .023, .020, .003)) * (p[:, 2] > .116)
     d.tint(buckle, (.035, .034, .032), .45)
-    d.groove(np.where(buckle > .5, np.abs(p[:, 0]) - .009, 1), 1.4 * MM, .0016)
     d.crumple(p, .02, .8 * MM, seed)
     d.finish().wear(seed + 1, .4, .32).dust(seed + 2, look['dust'])
     return [d.part('Belt', spine, 420, hide=lambda q: form.sample(q) < -.003)]
@@ -332,7 +308,6 @@ def groin_flap(look, form, seed):
     d = Dress(s, base, .88)
     x, y = s.v[:, 0], s.v[:, 1]
     edge = outer(x, y)
-    d.sew(edge + .008, outline(x, y - .895, .088, .09), base * THREAD)
     molle(d, x, y - .83, smoothstep(-.012, -.016, edge))
     d.crumple(s.v, .03, 2. * MM, seed)
     d.finish().wear(seed + 1, .45, .32, rounds=16).dust(seed + 2, look['dust'])

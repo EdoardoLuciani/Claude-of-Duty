@@ -68,9 +68,6 @@ def glove(suffix, look, seed):
     strap = np.abs(t - .066) - .0125
     d.raise_(strap, 1.7 * MM)
     d.tint(smoothstep(.001, -.001, strap), base * .55, .9)
-    around = np.arctan2((q - wrist) @ row, (q - wrist) @ np.cross(back, row)) * .034
-    d.sew(np.abs(t - .066) - .0095, around, base * 1.5)
-    d.sew(t - .108, around, base * 1.5)
     d.crumple(q, .012, 1.1 * MM, seed, .5 + smoothstep(.03, .08, t))
     d.finish().wear(seed + 1, .5, .36, scale=.0007, rounds=10).dust(seed + 2, look['dust'])
     s.v = from_weapon(s.v).astype(np.float32)
@@ -101,14 +98,11 @@ def boot(look, seed):
     x, y, z = p[:, 0] - x0, p[:, 1], p[:, 2]
     base = np.asarray(look['boot'])
     d = Dress(upper, base, .86)
-    thread = base * 1.35
     nose = np.hypot(x / .050, (z - .150) / .062) - 1
     toe = nose * .05
     d.raise_(toe, 1.6 * MM)
-    d.sew(toe + .004, np.arctan2(x, z - .1) * .06, thread)
     heel = (z + .030 + .35 * np.maximum(y - .06, 0)) + .010
     d.raise_(np.where(y < .135, heel, 1), 1.6 * MM)
-    d.sew(np.where(y < .135, heel + .004, 1), y, thread)
     collar = y - .222
     d.h += 2.2 * MM * smoothstep(-.004, .004, collar)
     # Tongue gap, lace rows and hooks up the front.

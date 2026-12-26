@@ -21,7 +21,7 @@ The build also leaves the three atlas maps next to the GLB in `.cache/blender/so
    frame in the hands, and skin weights. Soldiers are sculpted in this aiming pose.
 2. `forms.py`: signed-distance shapes on top of `player_arms/sculpt.py`.
 3. `cloth.py`: settles slack cloth over the body, giving `uniform.py` its folds.
-4. `surfaces.py`: prints, stitching, wear, dust, and the `Part` every module returns.
+4. `surfaces.py`: prints, wear, dust, and the `Part` every module returns.
 5. `uniform.py`, `gear.py`, `hands.py`, `head.py`, `rifle.py`: the parts. `loadouts.py` picks
    them and the palette per variant.
 6. `../project.py`: traces each sculpt onto its reduced surface, one ray per texel.

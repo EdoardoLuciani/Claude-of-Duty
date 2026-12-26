@@ -121,7 +121,7 @@ def coarser(full, share, label):
 def reduce(part):
     """Fewer triangles where the sculpt is flat, then without the surface buried under other parts."""
     source = part.source
-    # Average out thread and weave relief so it cannot attract triangles.
+    # Average out weave relief so it cannot attract triangles.
     obj = add_mesh(part.name, source.smooth(source.v, 1, .5), source.f)
     # Buried surface is cut only afterwards: ragged cut edges would absorb the whole budget.
     shown = 1 if part.hidden is None else 1 - part.hidden[source.f].all(1).mean()
