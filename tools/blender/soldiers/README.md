@@ -24,7 +24,7 @@ The build also leaves the three atlas maps next to the GLB in `.cache/blender/so
 4. `surfaces.py`: prints, stitching, wear, dust, and the `Part` every module returns.
 5. `uniform.py`, `gear.py`, `hands.py`, `head.py`, `rifle.py`: the parts. `loadouts.py` picks
    them and the palette per variant.
-6. `project.py`: traces each sculpt onto its reduced surface, one ray per texel.
+6. `../project.py`: traces each sculpt onto its reduced surface, one ray per texel.
 7. `build.py`: runs the parts in parallel, reduces, unwraps, packs one atlas, projects, skins
    and exports the levels of detail.
 

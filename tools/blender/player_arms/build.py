@@ -24,6 +24,7 @@ from common import active
 from drape import tube_faces
 from mesh_arrays import add_mesh, positions, to_blender
 from poses import author_poses
+from project import Runtime, Source, compose, openness, project, texels
 from rig import build_rig, skin_weights, xyz
 from sculpt import Surface
 from texture_maps import finish_image, map_textures
@@ -32,13 +33,18 @@ ROOT = HERE.parents[2]
 OUT = ROOT / '.cache/blender/player/arms'
 OUT.mkdir(parents=True, exist_ok=True)
 GLOVE_QUADS, GLOVE_END, CUFF_DENSITY = 7000, .050, .6
-COLOR_SIZE = NORMAL_SIZE = 2048
-SURFACE_SIZE = 1024
+ATLAS_SIZE = 2048
+# Reach of baked occlusion, and texels per bake job.
+CAVITY, CHUNK = .014, 50000
+
+# The `-t` budget: build-assets.ts runs several builds at once.
+workers = min(8, bpy.context.scene.render.threads)
+fork = multiprocessing.get_context('fork')
 
 # ---- sculpt (glove and sleeve are pure NumPy, so fork before touching Blender) ---
-with ProcessPoolExecutor(1, multiprocessing.get_context('fork')) as pool:
+with ProcessPoolExecutor(1, fork) as pool:
     sleeve_job = pool.submit(sleeve.dress)
-    form = glove.anatomy(.0008)
+    form = glove.anatomy(.0006)
     fine, glove_maps = glove.dress(form)
     cloth, shape, hem, sleeve_maps = sleeve_job.result()
 
@@ -52,10 +58,8 @@ scene.world = bpy.data.worlds.new('Review')
 
 
 # ---- glove ---------------------------------------------------------------------
-glove_high = add_mesh('Glove_high', fine.v, fine.f, glove_maps)
 # Base vertices keep their index through subdivision, so this is the dressed form without thread.
 form.v = form.smooth(fine.v[:len(form.v)], 2, .5)
-del fine
 
 
 def retopologise(surface):
@@ -142,7 +146,6 @@ def unwrap_glove(obj):
 glove_cuff = unwrap_glove(glove_low)
 
 # ---- sleeve ----------------------------------------------------------------------
-sleeve_high = add_mesh('Sleeve_high', cloth.v, cloth.f, sleeve_maps)
 
 
 def sleeve_mesh():
@@ -195,7 +198,7 @@ uv = uv.reshape(-1, 2)
 area = np.array([abs(sum(uv[a][0] * uv[b][1] - uv[b][0] * uv[a][1] for a, b in zip(p.loop_indices, [*p.loop_indices[1:], p.loop_indices[0]]))) / 2
                  for p in mesh.polygons])
 scale = math.sqrt(sum(p.area for p in mesh.polygons if not glove_cuff[p.index]) / area[~glove_cuff].sum())
-print(f'[arms] glove atlas fill {area.sum():.3f}, {COLOR_SIZE / scale / 1000:.2f} texels/mm')
+print(f'[arms] glove atlas fill {area.sum():.3f}, {ATLAS_SIZE / scale / 1000:.2f} texels/mm')
 for poly in mesh.polygons:
     size = scale / (CUFF_DENSITY if glove_cuff[poly.index] else 1) / detail.TILE
     for loop in poly.loop_indices:
@@ -203,78 +206,26 @@ for poly in mesh.polygons:
 
 
 # ---- bake ------------------------------------------------------------------------
-def emission(attribute, occluded=False):
-    """Bake source: a stored vertex colour, optionally behind short-range occlusion in red."""
-    material = bpy.data.materials.new('Bake_' + attribute)
-    material.use_nodes = True
-    nodes, links = material.node_tree.nodes, material.node_tree.links
-    nodes.clear()
-    out, emit = nodes.new('ShaderNodeOutputMaterial'), nodes.new('ShaderNodeEmission')
-    stored = nodes.new('ShaderNodeAttribute')
-    stored.attribute_name = attribute
-    value = stored.outputs['Color']
-    if occluded:
-        occlusion, split, pack = (nodes.new('ShaderNode' + kind) for kind in ('AmbientOcclusion', 'SeparateColor', 'CombineColor'))
-        occlusion.samples = 4
-        occlusion.inputs['Distance'].default_value = .014
-        links.new(value, split.inputs['Color'])
-        links.new(occlusion.outputs['AO'], pack.inputs['Red'])
-        links.new(split.outputs['Red'], pack.inputs['Green'])
-        links.new(split.outputs['Green'], pack.inputs['Blue'])
-        value = pack.outputs['Color']
-    links.new(value, emit.inputs['Color'])
-    links.new(emit.outputs['Emission'], out.inputs['Surface'])
-    return material
+tiles, low = detail.layers(), (glove_low, sleeve_low)
+sources = [Source(surface, np.column_stack([maps['color'], maps['surface']])) for surface, maps in ((fine, glove_maps), (cloth, sleeve_maps))]
+runtimes = [Runtime.of(obj) for obj in low]
+covered = [texels(runtime.uv, ATLAS_SIZE) for runtime in runtimes]
 
 
-sources = {'color': emission('color'), 'surface': emission('surface', occluded=True)}
+def bake(job):
+    i, start = job
+    # Neighbouring fingers are 1.5 mm apart; sleeve folds run deeper than that.
+    reach = (.0014, .0045)[i]
+    return project(sources[i], runtimes[i], [values[start:start + CHUNK] for values in covered[i]], (reach, reach * 2.5),
+                   lambda p, n, hit, fine: openness(sources[i].tree, hit, fine, CAVITY))
 
 
-def bake(low, high, kind, size, samples, reach):
-    image = bpy.data.images.new(f'{low.name}_{kind}', size, size, alpha=True, float_buffer=True)
-    image.colorspace_settings.name = 'Non-Color'
-    target = bpy.data.materials.new('Bake_target')
-    target.use_nodes = True
-    node = target.node_tree.nodes.new('ShaderNodeTexImage')
-    node.image = image
-    target.node_tree.nodes.active = node
-    low.data.materials.clear()
-    low.data.materials.append(target)
-    if kind != 'normal':
-        high.data.materials.clear()
-        high.data.materials.append(sources[kind])
-    scene.cycles.samples = samples
-    active(low)
-    high.select_set(True)
-    bpy.ops.object.bake(type='NORMAL' if kind == 'normal' else 'EMIT', use_selected_to_active=True, cage_extrusion=reach,
-                        max_ray_distance=reach * 3.5, margin=12, margin_type='EXTEND', normal_space='TANGENT')
-    pixels = np.empty(size * size * 4, np.float32)
-    image.pixels.foreach_get(pixels)
-    bpy.data.images.remove(image)
-    low.data.materials.clear()
-    bpy.data.materials.remove(target)
-    return pixels.reshape(size, size, 4)[..., :3]
-
-
-# Two sculpts at once cost Cycles over 10 GB, so the other surface only shades with its low mesh.
-glove_high.hide_render = sleeve_high.hide_render = True
-tiles = detail.layers()
 images = {}
-# Neighbouring fingers are 1.5 mm apart; sleeve folds run deeper than that.
-for low, high, reach in ((glove_low, glove_high, .0014), (sleeve_low, sleeve_high, .0045)):
-    high.hide_render = False
-    name = low.name
-    normal = bake(low, high, 'normal', NORMAL_SIZE, 1, reach)
-    color = bake(low, high, 'color', COLOR_SIZE, 2, reach)
-    surface = bake(low, high, 'surface', SURFACE_SIZE, 4, reach)
-    images[name] = {'color': finish_image(name + '_color', color, OUT, color=True)}
-    for kind, pixels in (('normal', normal), ('surface', surface), ('detail', tiles[name])):
-        images[name][kind] = finish_image(f'{name}_{kind}', pixels, OUT)
-    high.hide_render = True
-for obj in (glove_high, sleeve_high):
-    data = obj.data
-    bpy.data.objects.remove(obj, do_unlink=True)
-    bpy.data.meshes.remove(data)
+with ProcessPoolExecutor(workers, fork) as pool:
+    for i, obj in enumerate(low):
+        name, maps = obj.name, compose(pool.map(bake, [(i, start) for start in range(0, len(covered[i][0]), CHUNK)]), ATLAS_SIZE)
+        images[name] = {kind: finish_image(f'{name}_{kind}', pixels, OUT, color=kind == 'color') for kind, pixels in (*maps.items(), ('detail', tiles[name]))}
+del sources, fine, cloth
 
 
 # ---- materials -------------------------------------------------------------------

@@ -4,18 +4,12 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from player_arms.sculpt import smoothstep
+from player_arms.sculpt import smoothstep, unit
 
 OUT = Path(__file__).resolve().parents[3] / '.cache/blender/soldiers' / sys.argv[sys.argv.index('--') + 1]
 RIG = json.loads((OUT / 'rig.json').read_text())
 NAMES = RIG['names']
 J = {name: np.array(p) for name, p in zip(NAMES, RIG['bindPos'])}
-
-
-def unit(v):
-    """Normalise a vector, or each row of an array."""
-    v = np.asarray(v)
-    return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-12)
 
 
 # Weapon frame at the firing hand: x left, y up, z along the bore.

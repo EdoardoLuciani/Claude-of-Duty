@@ -19,15 +19,19 @@ sys.path[:0] = [str(HERE), str(HERE.parent)]
 from common import active
 from forms import compact
 from loadouts import LOOKS, parts as loadout
-from mesh_arrays import add_mesh, from_blender, positions, to_blender
+from mesh_arrays import add_mesh, positions, to_blender
 from player_arms.sculpt import Nearest
-from project import project, soften, spread
+from project import Runtime, Source, compose, openness, project, texels
 from rifle import sockets
 from rig import NAMES, OUT, RIG
 from texture_maps import finish_image, map_textures
 from uniform import body_field, clothed_form
 
 ATLAS_SIZE = 2048
+# How far a sculpt may stand off its runtime surface.
+REACH = .006
+# Occlusion the runtime cannot resolve: seams and folds, then contact between parts.
+CAVITY, CONTACT = .012, .11
 # Triangle share of each level of detail; the runtime picks one by projected size.
 LODS = (1., .34, .11)
 
@@ -257,36 +261,23 @@ shades = []
 for group in (False, True):
     v, f, _, _ = assemble([i for i, own in enumerate(held) if own == group])
     shades.append(BVHTree.FromPolygons(v.tolist(), f.tolist(), all_triangles=True))
-mesh = body.data
-mesh.calc_tangents(uvmap='Atlas')
-frames = {}
-for key, width in (('normal', 3), ('tangent', 3), ('bitangent_sign', 1)):
-    values = np.empty(len(mesh.loops) * width, np.float32)
-    mesh.loops.foreach_get(key, values)
-    frames[key] = values.reshape(-1, 3, width)
-mesh.free_tangents()
+runtime = Runtime.of(body)
 spans = [slice(a // 3, b // 3) for a, b in zip(starts, starts[1:])]
 
 
 def bake(i):
-    at = spans[i]
-    return project(parts[i], atlas[i].reshape(-1, 3, 2), rest[i][faces[i]], from_blender(frames['normal'][at].reshape(-1, 3)).reshape(-1, 3, 3),
-                   from_blender(frames['tangent'][at].reshape(-1, 3)).reshape(-1, 3, 3), frames['bitangent_sign'][at][..., 0], ATLAS_SIZE, shades[held[i]])
+    part, surface = parts[i], runtime[spans[i]]
+    source = Source(part.high, np.column_stack([part.color, part.rough, part.metal]))
+
+    def shade(p, n, hit, fine):
+        return openness(source.tree, hit, fine, CAVITY) * (.25 + .75 * openness(shades[held[i]], p, n, CONTACT))
+    return project(source, surface, texels(surface.uv, ATLAS_SIZE), (REACH, REACH), shade)
 
 
 with ProcessPoolExecutor(workers, fork) as pool:
     baked = list(pool.map(bake, sorted(range(len(parts)), key=lambda i: -len(parts[i].high.v))))
-texture, filled = np.zeros((ATLAS_SIZE, ATLAS_SIZE, 9), np.float32), np.zeros((ATLAS_SIZE, ATLAS_SIZE), bool)
-for x, y, data in baked:
-    texture[y, x], filled[y, x] = data, True
+maps = compose(baked, ATLAS_SIZE)
 del parts, baked
-# Openness is traced on every other texel; the packed map keeps exactly those.
-half = np.s_[::2, ::2]
-packed, chart = np.concatenate([texture[half][..., 8:], texture[half][..., 6:8]], 2), filled[half]
-packed[..., 0] = soften(packed[..., 0], chart, 3)
-spread(texture[..., :6], filled, 12)
-spread(packed, chart, 6)
-maps = {'normal': texture[..., :3], 'color': texture[..., 3:6], 'surface': packed}
 report('sculpts projected')
 
 

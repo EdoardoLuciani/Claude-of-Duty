@@ -16,6 +16,12 @@ def lerp(a, b, t):
     return a + (b - a) * t
 
 
+def unit(v):
+    """Normalise a vector, or each row of an array."""
+    v = np.asarray(v)
+    return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-12)
+
+
 def _end_slope(h, d):
     """One-sided three-point slope, limited so the first span stays monotone."""
     if len(d) == 1:
@@ -215,7 +221,9 @@ class Surface:
             n = len(self.v)
             f = self.f.astype(np.int64)
             a, b = f.ravel(), np.roll(f, -1, 1).ravel()
-            a, b = np.divmod(np.unique(np.concatenate([a * n + b, b * n + a])), n)
+            # Sorting beats np.unique's hash table many times over on millions of edges.
+            key = np.sort(np.concatenate([a * n + b, b * n + a]))
+            a, b = np.divmod(key[np.diff(key, prepend=-1) > 0], n)
             degree = np.bincount(a, minlength=n)
             first = np.cumsum(degree) - degree
             # One column per neighbour; short rows point at a zero past the end.
@@ -227,11 +235,13 @@ class Surface:
     def smooth(self, values, rounds, factor=.5):
         (table, degree), x = self.adjacency(), np.asarray(values, np.float32)
         degree = degree.reshape(-1, *[1] * (x.ndim - 1))
+        padded, near = np.zeros((len(x) + 1, *x.shape[1:]), np.float32), np.empty_like(x)
         for _ in range(rounds):
-            padded = np.concatenate([x, np.zeros_like(x[:1])])
+            padded[:-1] = x
             total = np.zeros_like(x)
             for neighbour in table:
-                total += padded[neighbour]
+                # Clipping never applies, but lets NumPy write straight into `near`.
+                total += np.take(padded, neighbour, 0, out=near, mode='clip')
             x = x + factor * (total / degree - x)
         return x
 

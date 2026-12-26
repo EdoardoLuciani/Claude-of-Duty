@@ -11,7 +11,7 @@ def from_blender(v):
     return np.stack([v[:, 0], v[:, 2], -v[:, 1]], 1).astype(np.float32)
 
 
-def add_mesh(name, v, f, colors=None):
+def add_mesh(name, v, f):
     data, f = bpy.data.meshes.new(name), np.asarray(f, np.int32)
     data.vertices.add(len(v))
     data.vertices.foreach_set('co', to_blender(v).ravel())
@@ -21,10 +21,6 @@ def add_mesh(name, v, f, colors=None):
     data.polygons.foreach_set('loop_start', np.arange(0, f.size, f.shape[1], dtype=np.int32))
     data.update(calc_edges=True)
     data.shade_smooth()
-    for key, value in (colors or {}).items():
-        rgba = np.ones((len(v), 4), np.float32)
-        rgba[:, :value.shape[1]] = value
-        data.attributes.new(key, 'FLOAT_COLOR', 'POINT').data.foreach_set('color', rgba.ravel())
     obj = bpy.data.objects.new(name, data)
     bpy.context.scene.collection.objects.link(obj)
     return obj
