@@ -220,7 +220,8 @@ body = join(low, 'Atlas')
 bpy.ops.object.mode_set(mode='EDIT')
 bpy.ops.mesh.select_all(action='SELECT')
 bpy.ops.uv.select_all(action='SELECT')
-bpy.ops.uv.pack_islands(rotate=True, rotate_method='ANY', margin_method='FRACTION', margin=.0015, shape_method='CONCAVE')
+# Packing outlines instead of boxes fills 4% more of the atlas but takes 9 s.
+bpy.ops.uv.pack_islands(rotate=True, rotate_method='ANY', margin_method='FRACTION', margin=.0015, shape_method='AABB')
 bpy.ops.object.mode_set(mode='OBJECT')
 starts = np.concatenate([[0], np.cumsum([len(f) for f in faces])]) * 3
 atlas = [uv_of(body.data)[a:b] for a, b in zip(starts, starts[1:])]

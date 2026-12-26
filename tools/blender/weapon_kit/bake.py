@@ -4,7 +4,9 @@ Recipes author parts as ordinary objects in metres. A part's bevel modifiers giv
 mesh at most one chamfer; the detailed twin keeps hard edges and rounds them in the shader by
 the same width. `stamp` and the calls built on it add shape only the twin has. Animation, checks
 and export then work on the finished objects."""
+from concurrent.futures import ProcessPoolExecutor
 from math import cos, sin, tau
+import multiprocessing
 
 import bmesh
 import bpy
@@ -25,6 +27,7 @@ from .shapes import skin
 LEAN = .00069       # chamfers under .7 mm exist only in the normal map
 VARIANTS = 3        # repeated parts cycle through this many differently worn bakes
 CREASE = 50
+SIGHT = []          # the `visible` tests of one `hide`; forked workers inherit them, as a BVH cannot be pickled
 
 
 class Workshop(Asset):
@@ -247,6 +250,7 @@ class Workshop(Asset):
         for part, _ in owners:
             bodies.setdefault(part.group if part.group in self.apart else None, []).append(part)
         directions = sphere(48 if QUICK else 192)
+        SIGHT.clear()
         for parts in bodies.values():
             verts, faces, base = [], [], 0
             for part in parts:
@@ -255,8 +259,15 @@ class Workshop(Asset):
                 faces += [[base + v for v in tri] for f in part.mesh.faces for tri in triangulate(part.mesh.verts, f)]
                 base += len(part.mesh.verts)
             tree = BVHTree.FromPolygons(np.concatenate(verts).tolist(), faces)
-            for part in parts:
-                self.unseen[id(part)] = [not visible(tree, part.mesh.verts[f], directions) for f in part.mesh.faces]
+            SIGHT.extend((tree, part.mesh.verts[f], directions) for part in parts for f in part.mesh.faces)
+        # The `-t` budget: build-assets.ts runs several builds at once.
+        workers = min(8, bpy.context.scene.render.threads)
+        with ProcessPoolExecutor(workers, multiprocessing.get_context('fork')) as pool:
+            hidden = pool.map(unseen, range(len(SIGHT)), chunksize=64)
+            for parts in bodies.values():
+                for part in parts:
+                    self.unseen[id(part)] = [next(hidden) for _ in part.mesh.faces]
+        SIGHT.clear()
         total = sum(map(len, self.unseen.values()))
         self.report(f'{sum(map(sum, self.unseen.values()))} of {total} faces can never be seen')
 
@@ -421,6 +432,10 @@ def sphere(count):
     points = np.stack([r * np.cos(turn), r * np.sin(turn), z], 1)
     # Far-apart directions first: open faces then need only a ray or two.
     return points[np.argsort((np.arange(count) * 73) % count)]
+
+
+def unseen(test):
+    return not visible(*SIGHT[test])
 
 
 def visible(tree, corners, directions):
