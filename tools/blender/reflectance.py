@@ -7,10 +7,6 @@ STEEL = (.55, .55, .55)
 ALUMINUM = (.907, .916, .922)
 BRASS = (.910, .778, .423)
 COPPER = (.932, .623, .522)
-GOLD = (.956, .745, .337)
-
-# Diffuse return of opaque black rubber (metallic = 0).
-BLACK_RUBBER = (.036, .039, .042)
 
 
 def srgb_from_linear(rgb):

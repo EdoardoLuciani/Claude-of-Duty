@@ -8,7 +8,6 @@ from kit import Prop, sheet_high, spin
 import mats as m
 
 PINE = m.wood('a9824f', age=.35)
-OLD = m.wood('7d6248', age=.75)
 NAIL = m.steel('6b6660', .5, .8)
 
 

@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { attribute, Fn, materialColor, mix, positionLocal, positionPrevious } from 'three/tsl';
-import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
-import type { AttributeNode, Renderer } from 'three/webgpu';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+import type { AttributeNode, MeshStandardNodeMaterial, Renderer } from 'three/webgpu';
 
 import { bindingLabel } from '../core/bindings.ts';
 import type { EngineContext } from '../core/context.ts';
 import { disposeMaterials } from '../core/dispose-materials.ts';
 import type { EngineEventMap } from '../core/events.ts';
 import { loadGLTF } from '../core/gltf-loader.ts';
-import { samplePackedSurface } from '../core/packed-surface.ts';
+import { adoptSurface } from '../core/packed-surface.ts';
 import type { Rng } from '../core/rng.ts';
 import { isMesh, isSingleMaterialMesh, isTexture } from '../core/three-guards.ts';
 import { autoDimmer } from '../render/pre-gain.ts';
@@ -100,11 +100,7 @@ export class AmmoPickups {
       mesh.material.roughnessMap &&
       mesh.material.roughnessMap === mesh.material.metalnessMap
     ) {
-      const source = mesh.material;
-      const material = new MeshStandardNodeMaterial().copy(source);
-      samplePackedSurface(material);
-      source.dispose();
-      return new AmmoPickups(owner, mesh.geometry, material);
+      return new AmmoPickups(owner, mesh.geometry, adoptSurface(mesh.material));
     }
     const materials = new Set<THREE.Material>();
     const textures = new Set<THREE.Texture>();
@@ -378,8 +374,9 @@ export class AmmoPickups {
     for (const g of Object.values(this.geometries)) g.dispose();
     this.materials.glow.dispose();
     const { case: material } = this.materials;
-    const textures = new Set<THREE.Texture>();
-    for (const value of Object.values(material)) if (isTexture(value)) textures.add(value);
-    disposeMaterials({ materials: new Set([material]), textures });
+    disposeMaterials({
+      materials: new Set([material]),
+      textures: new Set(Object.values(material).filter(isTexture)),
+    });
   }
 }

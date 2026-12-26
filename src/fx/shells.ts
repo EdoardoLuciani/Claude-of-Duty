@@ -3,6 +3,7 @@ import { color, mix, positionGeometry, step } from 'three/tsl';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 
 import type { EventWeapon } from '../core/events.ts';
+import { samplePackedSurface } from '../core/packed-surface.ts';
 import type { RigidBody } from '../physics/rigidbody.ts';
 import { buildBrassTextures, P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
@@ -125,14 +126,12 @@ export class ShellSystem {
     this.textures = tex;
     const mat = new MeshStandardNodeMaterial({
       color: new THREE.Color(0.78, 0.62, 0.31), // brass F0
-      metalness: 1,
-      roughness: 1,
       roughnessMap: tex.orm,
-      aoMap: tex.orm,
       normalMap: tex.normal,
       normalScale: new THREE.Vector2(0.7, 0.7),
       envMapIntensity: 1,
     });
+    samplePackedSurface(mat);
     mat.name = 'fx-brass';
     this.material = mat;
     this.mesh = shellMesh('fx-shells', caseProfile(), 16, mat);

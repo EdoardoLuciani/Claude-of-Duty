@@ -317,7 +317,9 @@ def cloth(color, pitch=.9, dust=.4, name='cloth'):
     return s.finish(body, .9, 0., over * .8 + fibre * .5, dust, .16)
 
 
-def glass(color=(.01, .012, .014), rough=.12, dust=.12, name='glass'):
+def glass(color=(.01, .012, .014), rough=.12, dust=.12, inks=(), name='glass'):
     s = Finish(name, 0, .5)
     smear = s.step(s.mid * .5 + s.big * .5, .46, .66)
-    return s.finish(s.tint(color, .8 + s.big * .4), rough + smear * .12 + s.scratches(.4) * .15, 0., s.fine * .01, dust)
+    r = rough + smear * .12 + s.scratches(.4) * .15
+    body, r, m, height = s.print(inks, s.tint(color, .8 + s.big * .4), r, 0., s.fine * .01)
+    return s.finish(body, r, m, height, dust)

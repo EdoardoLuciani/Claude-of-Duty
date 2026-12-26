@@ -1,152 +1,286 @@
-"""Build the static AGM-114R missile. Stations are metres aft of the nose; +Y is the rail side."""
+"""Build the static AGM-114R missile: seeker, hull, belly raceway, rail lugs, wings and control fins.
 
-import argparse
-from math import cos, pi, sin, sqrt, tau
+Shapes are authored nose down the local +Z axis: stations are millimetres aft of the nose and the
+rail side is local -Y. Artwork is placed in asset space, where the nose leads along -Y with the rail up."""
+from math import cos, degrees, pi, sin, tau
 from pathlib import Path
 import sys
 
-import bmesh
 import bpy
+import numpy as np
 
-sys.path[:0] = [str(path) for path in Path(__file__).resolve().parents[:2]]
-from finish import BASE, CANARD, DOME, LENGTH, SHOE, WING, body_uv, make_material, patch_uv
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE.parent)]
+from prop_kit.bake import Asset, export, output
+from prop_kit.finishes import Canvas, Ink, glass, metal, paint, rubber
+from prop_kit.shapes import extrude, fillet, lathe, stack
+from reflectance import ALUMINUM
 
-ROOT = Path(__file__).resolve().parents[3]
-MESH = 'MESH_missile'
-SIDES = 40
-RADIUS = .089  # 7 in body
-SPAN = .165  # half of the 13 in wing span
-DOME_BASE, DOME_RADIUS = .044, .0530
-GROOVES = (.335, .545, .790, 1.500)
+OUT = HERE.parents[2] / '.cache/blender/weapons/agm114r'
+LENGTH, RADIUS, SPAN = 1630, 89, 165    # 64 in, 7 in across, 13 in tip to tip
+DOME, NOZZLE = 51, 40
+RAIL = -pi / 2
+DIAGONAL = pi / 4
 
+ENAMEL, YELLOW, AMBER = (.030, .030, .032), (.76, .43, .014), (.78, .36, .012)
+STENCIL, IVORY = (.115, .150, .066), (.60, .59, .54)
 
-def groove(station):
-    return [(station-.0022, RADIUS), (station-.0012, RADIUS-.0018),
-            (station+.0012, RADIUS-.0018), (station+.0022, RADIUS)]
-
-
-HULL = [(DOME_BASE, DOME_RADIUS), (.047, .0560), (.080, .0652), (.115, .0724), (.145, .0772),
-        (.180, .0817), (.220, .0851), (.265, .0875), (.305, .0887),
-        *(point for station in GROOVES for point in groove(station)),
-        (LENGTH-.008, RADIUS), (LENGTH, RADIUS-.004)]
-# The motor nozzle is recessed: lip, divergent cone and throat plug.
-NOZZLE = [(LENGTH, RADIUS-.004), (LENGTH, .036), (LENGTH-.003, .033), (LENGTH-.060, .017)]
+NOSE = [(44, DOME), (49, 56.2), (58, 61), (72, 66), (92, 71.8), (118, 77.6), (152, 82.6), (192, 86.4), (234, 88.4), (276, RADIUS)]
+JOINTS = (72, 118, 456, 765, 1060, 1507)
+TAIL = [(1584, RADIUS), (LENGTH - 3, 85), (LENGTH, 82.5)]
 
 
-class Model:
-    def __init__(self):
-        self.vertices, self.faces, self.uvs = [], [], []
-
-    def add(self, points, faces, uvs):
-        offset = len(self.vertices)
-        self.vertices.extend(points)
-        self.faces.extend(tuple(i+offset for i in face) for face in faces)
-        self.uvs.extend(uvs)
-
-    def lathe(self, profile, uv, cap=None):
-        """Turn (station, radius) stations; `uv(station, radius, turn)` maps each corner.
-        `cap` closes one end: (ring index, station of its centre)."""
-        # Turn 0 is the underside, so the seam faces away from the rail.
-        points = [(r*sin(i*tau/SIDES), -r*cos(i*tau/SIDES), -s) for s, r in profile for i in range(SIDES)]
-        faces, uvs = [], []
-        for j in range(len(profile)-1):
-            for i in range(SIDES):
-                corners = ((j, i), (j, i+1), (j+1, i+1), (j+1, i))
-                faces.append(tuple(k*SIDES + n % SIDES for k, n in corners))
-                uvs.append([uv(*profile[k], n/SIDES) for k, n in corners])
-        if cap is not None:
-            ring, centre = cap
-            points.append((0, 0, -centre))
-            for i in range(SIDES):
-                faces.append((ring*SIDES+i, ring*SIDES+(i+1) % SIDES, len(points)-1))
-                uvs.append([uv(*profile[ring], i/SIDES), uv(*profile[ring], (i+1)/SIDES),
-                            uv(centre, 0, 0)])
-        self.add(points, faces, uvs)
-
-    def fin(self, outline, turn, origin, start, thickness):
-        """Bevelled plate from a clockwise (station, radius) outline, standing off the hull."""
-        centre = [sum(v)/len(outline) for v in zip(*outline)]
-        bevel = .006
-        inner = [tuple(v + max(-bevel, min(bevel, c-v)) for v, c in zip(point, centre)) for point in outline]
-        n = len(outline)
-        out, across = (sin(turn), -cos(turn)), (cos(turn), sin(turn))
-        points = [(r*out[0]+t*across[0], r*out[1]+t*across[1], -s) for t, ring in (
-            (-thickness/2, inner), (-.0006, outline), (.0006, outline), (thickness/2, inner)) for s, r in ring]
-        flat = [patch_uv(origin, s-start, r-RADIUS+.004) for ring in (inner, outline, outline, inner)
-                for s, r in ring]
-        faces = [tuple(range(n)), tuple(reversed(range(3*n, 4*n)))]
-        faces += [(k*n+i, k*n+(i+1) % n, (k+1)*n+(i+1) % n, (k+1)*n+i) for k in range(3) for i in range(n)]
-        self.add(points, faces, [[flat[i] for i in face] for face in faces])
-
-    def block(self, start, end, low, high, half_width):
-        """Launch-shoe step, chamfer-free: aluminium on every side."""
-        points = [(x, y, -s) for s in (start, end) for x, y in (
-            (-half_width, low), (half_width, low), (half_width, high), (-half_width, high))]
-        faces = [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)]
-        self.add(points, faces, [[patch_uv(SHOE, (-points[i][2]-start) + points[i][1]*.1,
-                                           points[i][0]) for i in face] for face in faces])
+def hull_radius(station):
+    return float(np.interp(station, *zip(*NOSE, *TAIL)))
 
 
-def disc_uv(origin):
-    def uv(_station, radius, turn):
-        return patch_uv(origin, radius*sin(turn*tau), -radius*cos(turn*tau))
-    return uv
+# ------------------------------------------------------------------------ artwork
+def wrapped(canvas, station, side=1, radius=RADIUS, up=1, **ink):
+    """Roll artwork round the hull, centred on one side. The canvas runs aft along +y, or forward
+    along it with `up` -1."""
+    return Ink(canvas, (0, station, 0), (side, 0, 0), (0, up, 0), wrap=radius, reach=12, **ink)
 
 
-def make_missile():
-    model = Model()
-    # A spherical cap that meets the housing at its rim.
-    ball = (DOME_BASE**2 + DOME_RADIUS**2)/(2*DOME_BASE)
-    cap = [(ball-sqrt(ball**2-r**2), r) for r in (DOME_RADIUS*sin(k*pi/10) for k in range(1, 6))]
-    model.lathe(cap, lambda _s, r, turn: patch_uv(
-        DOME, r/DOME_RADIUS*.095*sin(turn*tau), -r/DOME_RADIUS*.095*cos(turn*tau)), cap=(0, 0))
-    model.lathe(HULL, lambda s, _r, turn: body_uv(s, turn))
-    model.lathe(NOZZLE, disc_uv(BASE), cap=(len(NOZZLE)-1, LENGTH-.060))
-    root = RADIUS-.004
-    for turn in (tau/8*k for k in (1, 3, 5, 7)):
-        model.fin([(1.125, root), (1.255, SPAN), (1.500, SPAN), (1.500, root)], turn, WING, 1.125, .0060)
-        model.fin([(1.504, root), (1.504, SPAN), (1.578, SPAN), (1.603, SPAN-.018), (1.603, root)],
-                  turn, WING, 1.125, .0050)
-        model.fin([(.325, root), (.358, .128), (.448, .128), (.448, root)], turn, CANARD, .325, .0050)
-    for start, end in ((.795, .880), (1.440, 1.496)):
-        model.block(start, end, RADIUS-.006, RADIUS+.007, .015)
-        model.block(start, end, RADIUS+.007, RADIUS+.013, .026)
-    return model
+def lettering(side, w, h, rows, face='sans', spacing=1.05):
+    """Lines (body, height above the centre, cap) that read along the hull, upright below the rail."""
+    c = Canvas(w, h, 6)
+    for body, y, cap in rows:
+        c.text(body, -side * y, 0, cap, face, spacing=spacing, turn=90 * side)
+    return c
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--output', type=Path, default=ROOT/'.cache/blender/weapons/agm114r')
-    args = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
-    output = args.output.resolve()
-    output.mkdir(parents=True, exist_ok=True)
+def markings():
+    turn = tau * RADIUS
+    band = Canvas(turn, 47, 4)
+    band.rect(0, 0, turn, 47)
+    # Between the wings the motor's band is four separate patches.
+    patch = Canvas(turn, 50, 4)
+    for k in range(-2, 3):
+        patch.rect(k * turn / 4, 0, 92, 50)
+    yellow = dict(color=YELLOW, rough=.5, depth=.3, worn=.15)
+    inks = [wrapped(band, 342, **yellow), wrapped(band, 818, **yellow), wrapped(patch, 1086, **yellow)]
+    for side in (1, -1):
+        inks.append(wrapped(lettering(side, 74, 74, [('R2', 16, 24), ('R2', -16, 24)], 'stamp'), 101, side, 74,
+                            color=STENCIL, rough=.7, depth=.25, worn=.45))
+        inks += identity(side) + warning(side)
+        inks.append(wrapped(lettering(side, 60, 170, [
+            ('1410-01-000-0114', 19.5, 7.6), ('AGM-114R  HELLFIRE II', 6.5, 7.6), ('SER NO  R2-07261', -6.5, 7.6),
+            ('LOT  MG26L114-002', -19.5, 7.6)], 'stamp'), 940, side, color=IVORY, rough=.65, depth=.1, worn=.5))
+    # The seeker's test-port cover, let into the skin below the canards.
+    cover = Canvas(56, 118, 8)
+    cover.frame(0, 0, 54, 116, 1.1)
+    for side in (1, -1):
+        inks.append(Ink(cover, (0, 372, 0), (side * cos(.62), 0, -sin(.62)), (0, 1, 0), wrap=RADIUS, reach=12,
+                        color=(.008, .008, .008), rough=.8, depth=-1.5, worn=-1))
+    return inks
+
+
+def identity(side):
+    """Foil data plate, read around the hull with its head towards the nose."""
+    dark, light = Canvas(112, 78, 10), Canvas(112, 78, 10)
+    dark.rect(0, 0, 112, 78)
+    light.frame(0, 0, 109, 75, 1.2)
+    for x, y, w, h in ((-29, 29, 44, 9), (25, 29, 50, 9), (0, 9, 102, 17), (0, -9, 102, 7), (-26, -21, 48, 7), (28, -21, 44, 7)):
+        light.rect(x, y, w, h)
+    light.lines([('CONTRACT', -29, 21.5, 3.6), ('SER NO', 25, 21.5, 3.6), ('MANUFACTURER', 0, -15, 3.6),
+                 ('NATL STOCK NO', -26, -27.2, 3.4), ('PART NO', 28, -27.2, 3.4), ('UNITED STATES ARMY', 0, -33, 4.2)])
+    print_ = Canvas(112, 78, 10)
+    print_.lines([('GUIDED MISSILE, SURFACE ATTACK', 0, 13.2, 3.9), ('AGM-114R', 0, 5.2, 6.2),
+                  ('W31-26-C-0114', -29, 29, 4.2, 'stamp'), ('R2-07261', 25, 29, 4.6, 'stamp'),
+                  ('1410-01-000-0114', -26, -21, 3.8, 'stamp'), ('13556114', 28, -21, 4, 'stamp')])
+    place = dict(station=612, side=side, up=-1)
+    return [wrapped(dark, **place, color=(.010, .010, .011), rough=.34, depth=.5, worn=-.6),
+            wrapped(light, **place, color=(.56, .57, .57), rough=.3, metal=.7, depth=.05, worn=-.2),
+            wrapped(print_, **place, color=(.012, .012, .012), rough=.4, depth=-.2, worn=-.6)]
+
+
+def warning(side):
+    plate = Canvas(82, 166, 8)
+    plate.rect(0, 0, 82, 166)
+    rim = Canvas(82, 166, 8)
+    rim.frame(0, 0, 80, 164, .9)
+    return [wrapped(plate, 1392, side, color=(.011, .011, .012), rough=.36, depth=.5, worn=-.2),
+            wrapped(rim, 1392, side, color=(.10, .10, .10), rough=.4, depth=.1, worn=.1),
+            wrapped(lettering(side, 80, 160, [('WARNING', 18, 23)], spacing=1.1), 1392, side, color=AMBER, rough=.4, depth=.1, worn=.1),
+            wrapped(lettering(side, 80, 160, [('2-MAN LIFT', -8, 11), ('WT: 49 kg / 109 LBS', -26, 11)]), 1392, side,
+                    color=IVORY, rough=.4, depth=.1, worn=.1)]
+
+
+def seeker():
+    """What shows through the dome: the gilt rim, the gimbal's slotted ring and its sprung mirror."""
+    def layer(draw, **ink):
+        c = Canvas(104, 104, 5)
+        draw(c)
+        return Ink(c, (0, 20, 0), (1, 0, 0), (0, 0, 1), reach=60, depth=0, worn=-2, **ink)
+
+    def ring(c, outer, inner):
+        c.disc(0, 0, outer)
+        c.disc(0, 0, inner, 0)
+
+    def slots(c):
+        ring(c, 31, 23)
+        for k in range(4):
+            a = tau * (k + .5) / 4
+            c.stroke([(20 * cos(a), 20 * sin(a)), (34 * cos(a), 34 * sin(a))], 5)
+
+    def springs(c):
+        ring(c, 5.4, 4.3)
+        for k in range(4):
+            a = tau * k / 4 + .12
+            c.stroke([(6 * cos(a), 6 * sin(a)), (16 * cos(a), 16 * sin(a))], 1.3)
+    return [layer(lambda c: ring(c, 46, 37), color=(.52, .33, .07), rough=.12, metal=.85),
+            layer(lambda c: ring(c, 37, 35.8), color=(.80, .60, .26), rough=.1, metal=1),
+            layer(slots, color=(.075, .078, .082), rough=.12),
+            layer(lambda c: ring(c, 20, 17.4), color=(.004, .004, .004), rough=.08),
+            layer(lambda c: c.disc(0, 0, 17.4), color=(.42, .42, .41), rough=.12, metal=1),
+            layer(springs, color=(.05, .05, .05), rough=.2)]
+
+
+# ------------------------------------------------------------------------- shapes
+def turned(profile, n, seams=1):
+    """Revolve (station, radius) points; the seam lies under the rail, another along the belly."""
+    return lathe([(r, z) for z, r in profile], n, seams=seams, caps=(False, False)).placed(rot=(0, 0, degrees(RAIL)))
+
+
+def standing(mesh, angle):
+    """Stand a mesh drawn as (station, radius, thickness) on the hull at `angle`."""
+    return mesh.placed(rot=(-90, -90, degrees(angle)))
+
+
+def plate(outline, thickness, angle, edge, seg=1):
+    return standing(extrude(outline, thickness, edge, seg).placed((0, 0, -thickness / 2)), angle)
+
+
+def dome(q):
+    """A spherical cap that meets the housing at its rim."""
+    height, n = NOSE[0][0], q(5, 24)
+    ball = (height ** 2 + DOME ** 2) / (2 * height)
+    wide = np.arccos(1 - height / ball)
+    return turned([(ball * (1 - cos(wide * i / n)), ball * sin(wide * i / n)) for i in range(n + 1)], q(44, 192))
+
+
+def hull(q):
+    profile = NOSE + TAIL + [(LENGTH, NOZZLE)]
+    if q.fine:
+        # Section joints and the dome's retaining ring, cut as grooves.
+        for z in JOINTS:
+            r = hull_radius(z)
+            profile = [p for p in profile if abs(p[0] - z) > 2.4]
+            profile += [(z - 1.6, hull_radius(z - 1.6)), (z - .8, r - 1.5), (z + .8, r - 1.5), (z + 1.6, hull_radius(z + 1.6))]
+        ends = [(LENGTH, 82.5), (LENGTH, 47), (LENGTH - 1.6, 46), (LENGTH - 1.6, 44), (LENGTH, 43), (LENGTH, NOZZLE)]
+        profile = sorted(p for p in profile if p[0] < LENGTH) + ends
+    return turned(profile, q(44, 264), 2)
+
+
+def nozzle(q):
+    return turned([(LENGTH, NOZZLE), (LENGTH - 4, 38), (LENGTH - 118, 21), (LENGTH - 118, 0)], q(22, 96))
+
+
+def raceway(q):
+    """Cable fairing from the seeker to the fin actuators."""
+    rows = []
+    for z, foot, top in ((248, 76, 82), (318, 80, 104), (1552, 80, 104), (1612, 74, 80)):
+        side = [(26, foot), (22, top), (-22, top), (-26, foot)]
+        rows.append([(x, y, z) for x, y in fillet(side, [0, 5, 5, 0], q(1, 6), False)])
+    return stack(rows, wrap=False, caps=(False, False), crease=60)
+
+
+def umbilical(q):
+    """Forward rail lug; its arm reaches aft over the launcher's connector."""
+    side = [(258, 78), (404, 78), (404, 103), (412, 111), (452, 113), (452, 125), (446, 130), (338, 130), (328, 126)]
+    return plate(side, 37, RAIL, 3, q(1, 5))
+
+
+def shoe(q):
+    """Rail shoe: a T that hangs in the launcher's slot."""
+    section = [(-15, 82), (15, 82), (15, 95), (27, 95), (27, 101), (-27, 101), (-27, 95), (-15, 95)]
+    return extrude(section, 82, q(1, 1.2), q(1, 4)).placed(rot=(0, 0, 180))
+
+
+def wing(q):
+    return plate([(1040, 84), (1511, 84), (1511, SPAN), (1170, SPAN)], 6.4, DIAGONAL, 2, q(1, 4))
+
+
+def fin(q):
+    """Control fin, clear of the hull on its shaft."""
+    return plate([(1518, 92.5), (1606, 92.5), (1606, 138), (1550, SPAN), (1518, SPAN)], 6, DIAGONAL, 2, q(1, 4))
+
+
+def canard(q):
+    return plate([(184, 78), (284, 82), (284, 124), (226, 124)], 5, DIAGONAL, 1.6, q(1, 4))
+
+
+def shaft(q):
+    return lathe([(8.5, 80), (8.5, 98)], q(8, 48))
+
+
+def screw(radius):
+    """Countersunk head, dished around its socket."""
+    rows = [(1.2, -.5), (1.2, .3), (1.08, .5), (.98, .1), (.86, .05), (.8, .45), (.4, .45), (.36, -.2), (0, -.2)]
+    return lambda q: lathe([(r * radius, z) for r, z in rows], q(8, 40))
+
+
+def build(folder):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    model = make_missile()
-    mesh = bpy.data.meshes.new(MESH)
-    # Blender Z-up -> native glTF Y-up; the nose is the origin and leads along +Z.
-    mesh.from_pydata([(x, -z, y) for x, y, z in model.vertices], [], model.faces)
-    layer = mesh.uv_layers.new(name='Finish').data
-    for polygon, uvs in zip(mesh.polygons, model.uvs, strict=True):
-        for i, uv in zip(polygon.loop_indices, uvs, strict=True):
-            layer[i].uv = uv
-    bm = bmesh.new()
-    bm.from_mesh(mesh)
-    # Join the dome, hull and aft face into one shell so their seams shade smoothly.
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(mesh)
-    bm.free()
-    mesh.shade_smooth()
-    mesh.set_sharp_from_angle(angle=pi/6)
-    mesh.materials.append(make_material())
-    missile = bpy.data.objects.new(MESH, mesh)
-    bpy.context.collection.objects.link(missile)
-    missile.select_set(True)
-    bpy.context.preferences.filepaths.save_version = 0
-    bpy.ops.wm.save_as_mainfile(filepath=str(output/'agm114r.blend'))
-    bpy.ops.export_scene.gltf(filepath=str(output/'agm114r.glb'), export_format='GLB',
-                              use_selection=True, export_animations=False)
+    a = Asset('AGM114R', folder, (2048, 1024), reach=45, grime=.7)
+    sprayed = dict(under=ALUMINUM, primer=(.17, .20, .07), rust=0, peel=.5, bevel=.4)
+    body = paint(ENAMEL, wear=.12, gloss=.6, inks=markings(), dust=.35, spots=.05, scuff=.45, edge=1.2, name='hull', **sprayed)
+    vane = paint((.026, .026, .028), wear=.55, gloss=.6, dust=.35, spots=.15, scuff=.6, edge=1, name='vane', **sprayed)
+    fitting = paint((.024, .024, .025), wear=.5, gloss=.52, dust=.4, spots=.2, scuff=.7, edge=1, name='fitting', **sprayed)
+    flange = paint((.026, .026, .028), wear=.2, gloss=.6, dust=.35, spots=.1, scuff=.5, edge=.5, name='flange', **sprayed)
+    bright = metal((.42, .40, .33), .45, brushed=.4, tarnish=.45, stain=(.16, .13, .07), dust=.35, bevel=.4, edge=1, name='shoe')
+    head = metal((.22, .22, .215), .42, tarnish=.4, dust=.3, bevel=0, name='screw')
+
+    with a.at(rot=(-90, 0, 0)):
+        a.add(dome, glass((.012, .012, .011), .06, .04, inks=seeker()), density=1.7, cage=2)
+        skin = a.add(hull, body, cage=3)
+
+        def fasten(station, angles, radius):
+            """Heads seated in the hull at `angles`."""
+            r = hull_radius(station)
+            for angle in angles:
+                skin.detail(screw(radius), head, (r * cos(angle), r * sin(angle), station), (0, 90, degrees(angle)))
+
+        def row(count, first):
+            return [first + tau * i / count for i in range(count)]
+        for station, count, first in ((132, 4, .5), (440, 10, .2), (472, 10, .2), (750, 8, .39), (782, 8, .39),
+                                      (1044, 8, .39), (1076, 8, .39), (1492, 8, .2), (1572, 8, .39)):
+            fasten(station, row(count, first), 3.9)
+        # Pairs of rivets hold the warhead's frames.
+        for station in (536, 548, 676, 688):
+            fasten(station, row(12, .13), 2.6)
+        # Closing screws of the test-port covers.
+        for leans in ((.32, .92), (pi - .32, pi - .92)):
+            for station in (320, 372, 424):
+                fasten(station, leans, 3)
+        for k in range(8):
+            angle = tau * (k + .5) / 8
+            skin.detail(screw(4.6), bright, (63 * cos(angle), 63 * sin(angle), LENGTH))
+
+        a.add(nozzle, rubber((.020, .018, .016), .92, dust=.1, name='char'), density=.7, cage=1)
+        belly = a.add(raceway, vane, density=.9, cage=2)
+        for station in range(360, 1540, 147):
+            for x in (-14, 14):
+                belly.detail(screw(3), head, (x, 104, station), (-90, 0, 0))
+        lug = a.add(umbilical, fitting, density=1.3, cage=1.5)
+        for x in (-1, 1):
+            for station in (346, 388):
+                lug.detail(screw(4.4), head, (x * 18.5, -114, station), (0, 90 * x, 0))
+        for station in (725, 1428):
+            a.add(shoe, bright, (0, 0, station), share='shoe', cage=1)
+        for k in range(4):
+            turn = dict(rot=(0, 0, 90 * k))
+            panel = a.add(wing, vane, share='wing', cage=2.5, **turn)
+            panel.detail(lambda q: plate([(1100, 86), (1498, 86), (1498, 107), (1122, 107)], 8.2, DIAGONAL, .3), flange)
+            for station in range(1136, 1500, 58):
+                for face in (-1, 1):
+                    panel.detail(lambda q, s=station, f=face: standing(screw(3.4)(q).placed((s, 97, f * 4.1), (90 - 90 * f, 0, 0)), DIAGONAL), head)
+            a.add(fin, vane, share='fin', cage=1, **turn)
+            a.add(canard, vane, share='canard', cage=1, density=1.1, **turn)
+            a.add(shaft, head, (0, 0, 1562), (0, 90, 90 * k + 45), share='shaft', density=.8)
+    a.bake()
+    export(folder, 'agm114r', list(a.meshes({'body': ('MESH_missile', (0, 0, 0))}).values()))
 
 
 if __name__ == '__main__':
-    main()
+    build(output(OUT))

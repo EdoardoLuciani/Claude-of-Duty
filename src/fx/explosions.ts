@@ -14,7 +14,7 @@ import {
 import { cone, discOn, V, V2 } from './util.ts';
 
 type ExplosionOptions = {
-  kind?: 'grenade' | 'bomb';
+  kind: 'grenade' | 'bomb';
   radius?: number;
   up?: Vec3Like;
   position?: Vec3Like;

@@ -65,6 +65,8 @@ Fit checks sample finite poses; they don't replace in-engine review.
 - Build detailed small props with [`prop_kit/`](prop_kit/README.md) and weapons with
   [`weapon_kit/`](weapon_kit/README.md).
 - Wire a color/ORM/normal set on one UV layer with `texture_maps.map_textures`.
+- Bake occlusion into the packed map's red channel. Except for the player arms, export no glTF
+  physical extensions: `src/core/packed-surface.ts` replaces the material with a standard one.
 - `tools/build-assets.ts` follows each build script's `tools/blender` imports into its
   cache inputs; shared helpers need no registration. Python files a build never imports,
   such as checks, don't rebuild it.

@@ -51,8 +51,8 @@ All in `tools/blender/`, cooked with `bun build/models.ts <id>`:
 - `world_props/`: every map prop and their shared atlas.
 - `world_surfaces/`: the tiling surfaces of both maps.
 - `world_architecture/`: the building kit, city gate, distant town and mountains.
-- `m67/` grenade, `agm114r/` missile, `field_radio/`, `intel_case/`, `ammo_pickup/`. All but
-  the missile are baked with `prop_kit/`.
+- `m67/` grenade, `agm114r/` missile, `field_radio/`, `intel_case/`, `ammo_pickup/`,
+  all baked with `prop_kit/`.
 - `player_arms/`: arms and bandage.
 - `soldiers/`: `vanguard`, `irregular` and `breacher`.
 - Procedural FX textures: `bun tools/export-proc-textures.ts`.

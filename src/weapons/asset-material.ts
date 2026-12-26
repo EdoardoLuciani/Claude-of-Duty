@@ -1,32 +1,22 @@
-import * as THREE from 'three';
+import type * as THREE from 'three';
 import type { Material, Texture } from 'three';
-import { MeshPhysicalNodeMaterial } from 'three/webgpu';
+import type { MeshStandardNodeMaterial } from 'three/webgpu';
 
-import { samplePackedSurface } from '../core/packed-surface.ts';
+import { adoptSurface } from '../core/packed-surface.ts';
 import { isMesh, isTexture } from '../core/three-guards.ts';
-
-/** Adapt a glTF material to native physical PBR, borrowing its textures. */
-export function createWeaponMaterial(source: Material): MeshPhysicalNodeMaterial {
-  const material = new MeshPhysicalNodeMaterial().copy(source);
-  // NodeMaterial.copy shares plain objects. Keep destination markers local;
-  // standard GLB sources must not acquire PHYSICAL through this adapter.
-  material.defines = { ...material.defines, PHYSICAL: '' };
-  return material;
-}
 
 export interface WeaponSceneMaterials {
   materials: Set<Material>;
   textures: Set<Texture>;
 }
 
-/** Convert one shared adapter material per authored GLTF material. */
+/** Replace each authored material once, shared by its meshes. */
 export function convertWeaponScene(
   scene: THREE.Object3D,
-  configure?: (source: Material, replacement: MeshPhysicalNodeMaterial) => void
+  configure?: (material: MeshStandardNodeMaterial) => void
 ): WeaponSceneMaterials {
   const result: WeaponSceneMaterials = { materials: new Set(), textures: new Set() };
-  const replacements = new Map<Material, MeshPhysicalNodeMaterial>();
-  const sharedTextures = new Map<string, Texture>();
+  const replacements = new Map<Material, MeshStandardNodeMaterial>();
   scene.traverse((object): void => {
     if (!isMesh(object)) return;
     const mesh = object;
@@ -35,52 +25,13 @@ export function convertWeaponScene(
       throw new Error('Weapon GLB: expected single-material mesh primitives');
     let replacement = replacements.get(source);
     if (!replacement) {
-      replacement = createWeaponMaterial(source);
-      configure?.(source, replacement);
-      // GLTFLoader clones UV1 maps per assignment, including roughness/metalness.
-      // Reuse only identical static maps; WebGPU otherwise uploads every clone.
-      for (const slot of [
-        'map',
-        'normalMap',
-        'roughnessMap',
-        'metalnessMap',
-        'emissiveMap',
-        'aoMap',
-      ] as const) {
-        const texture = replacement[slot];
-        if (!texture) continue;
-        if (texture.matrixAutoUpdate) texture.updateMatrix();
-        const key = JSON.stringify([
-          texture.source.uuid,
-          texture.channel,
-          texture.mapping,
-          texture.format,
-          texture.type,
-          texture.colorSpace,
-          texture.wrapS,
-          texture.wrapT,
-          texture.magFilter,
-          texture.minFilter,
-          texture.anisotropy,
-          texture.flipY,
-          texture.premultiplyAlpha,
-          texture.unpackAlignment,
-          texture.generateMipmaps,
-          texture.matrixAutoUpdate,
-          ...texture.matrix.elements,
-        ]);
-        const shared = sharedTextures.get(key);
-        if (shared) replacement[slot] = shared;
-        else sharedTextures.set(key, texture);
-      }
+      replacement = adoptSurface(source);
+      configure?.(replacement);
       for (const value of Object.values(replacement as object)) {
         if (isTexture(value)) result.textures.add(value);
       }
-      // Only recipes that bake occlusion into the packed map declare it.
-      if (replacement.aoMap) samplePackedSurface(replacement);
       result.materials.add(replacement);
       replacements.set(source, replacement);
-      source.dispose();
     }
     mesh.material = replacement;
     mesh.frustumCulled = false;

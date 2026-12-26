@@ -9,12 +9,12 @@ import {
   type Texture,
 } from 'three';
 import { materialColor } from 'three/tsl';
-import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
 
 import type { EngineContext } from '../core/context.ts';
 import { disposeMaterials } from '../core/dispose-materials.ts';
 import { loadGLTF, prefetchGLTFs } from '../core/gltf-loader.ts';
-import { samplePackedSurface } from '../core/packed-surface.ts';
+import { adoptSurface } from '../core/packed-surface.ts';
 import { isSingleMaterialMesh, isTexture } from '../core/three-guards.ts';
 import { autoDimmer } from '../render/pre-gain.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
@@ -82,8 +82,7 @@ export function makeKit(scene: Group): IntelKit {
       throw new Error('[intel] expected a shared PBR finish with color and packed surface maps');
     }
     // The world renderer patches node materials with local indirect lighting.
-    const material = new MeshStandardNodeMaterial().copy(finish);
-    samplePackedSurface(material);
+    const material = adoptSurface(finish);
     body.material = lidMesh.material = material;
     materials.add(material);
     for (const solid of [body, lidMesh]) solid.castShadow = solid.receiveShadow = true;

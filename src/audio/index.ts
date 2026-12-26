@@ -15,7 +15,7 @@ import { CalloutPlayer, isCalloutKind } from './callouts.ts';
 import { CASING_BANK, COMBAT_MIX, dryBank, nearMissGain } from './combat.ts';
 import { gain as mkGain, NoiseBank } from './dsp.ts';
 import { isEnvironmentKind } from './environment.ts';
-import { EXPLOSION_MIX, explosionDistanceGain, type ExplosionKind } from './explosions.ts';
+import { EXPLOSION_MIX, explosionDistanceGain } from './explosions.ts';
 import { heartbeat, intelSiren, uiSound } from './foley.ts';
 import { classifySpace, SPACE_KEYS, type SpaceWeights } from './ir.ts';
 import { MISSILE_MIX, type MissilePosition, MissileVoice } from './missile.ts';
@@ -71,7 +71,6 @@ interface AudioOptions {
   phase?: ReloadPhase | undefined;
   reloadWeapon?: string | undefined;
   dryWeapon?: string | undefined;
-  explosionKind?: ExplosionKind | undefined;
   bark?: string | undefined;
   radio?: boolean | undefined;
   which?: string | undefined;
@@ -141,7 +140,6 @@ const UI_ALIAS: Record<string, string> = {
 /** Default bus per voice kind, so callers do not have to know the mix layout. */
 const BUS_FOR: Partial<Record<string, BusName>> = {
   shot: 'weapons',
-  explosion: 'explosions',
   dryfire: 'weapons',
   hitmarker: 'ui',
   headshot: 'ui',
@@ -639,8 +637,9 @@ export class AudioSystem {
         });
       case 'reload':
         return this.samples!.reload(o.reloadWeapon ?? '', o.phase, rng, { when });
-      case 'explosion':
-        return this.samples!.explosion(o.explosionKind ?? 'grenade', rng, {
+      case 'grenade':
+      case 'bomb':
+        return this.samples!.explosion(kind, rng, {
           when,
           distance: dist,
           level: o.level,
@@ -721,8 +720,8 @@ export class AudioSystem {
         atten:
           kind === 'shot'
             ? reportDistanceGain(dist, o.profile ?? WEAPON_PROFILES.rifle, o.firstPerson)
-            : kind === 'explosion'
-              ? explosionDistanceGain(dist, o.explosionKind ?? 'grenade')
+            : kind === 'grenade' || kind === 'bomb'
+              ? explosionDistanceGain(dist, kind)
               : undefined,
         send: o.send ?? voice.send,
         gain: o.gain ?? 1,
@@ -1129,12 +1128,11 @@ export class AudioSystem {
     const pos = p.position;
     const dist = field.distanceTo(pos.x, pos.y, pos.z);
     this._playAt(
-      'explosion',
+      p.kind,
       pos.x,
       pos.y,
       pos.z,
       {
-        explosionKind: p.kind ?? 'grenade',
         level: 1,
         gain: EXPLOSION_MIX.gain,
       },
@@ -1144,7 +1142,7 @@ export class AudioSystem {
     mixer.duck(0.85, 0.35, 'explosions');
     // Let the pressure crack arrive before hearing damage muffles the world.
     // Starting both together buried the explosion while the tinnitus bypassed it.
-    const near = clamp(1 - dist / EXPLOSION_MIX.concussion[p.kind ?? 'grenade'], 0, 1);
+    const near = clamp(1 - dist / EXPLOSION_MIX.concussion[p.kind], 0, 1);
     if (near > 0.1) {
       mixer.concuss(Math.pow(near, 1.4), dist / SPEED_OF_SOUND + 0.2, 0.045);
     }
@@ -1321,12 +1319,11 @@ export class AudioSystem {
     const a = rng.range(0, Math.PI * 2);
     const d = rng.range(120, 330);
     this._playAt(
-      'explosion',
+      'bomb',
       lp.x + Math.cos(a) * d,
       lp.y + rng.range(0, 8),
       lp.z + Math.sin(a) * d,
       {
-        explosionKind: 'bomb',
         level: 1,
         maxDist: 400,
         occlusion: 0,

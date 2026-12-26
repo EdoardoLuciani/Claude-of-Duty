@@ -53,9 +53,9 @@ function makeOpticModel(gltf: GLTF): {
   scene.updateMatrixWorld(true);
   const mount = requiredNode(scene, 'MOUNT_base').getWorldPosition(new THREE.Vector3());
   const sight = requiredNode(scene, 'SOCKET_sight').getWorldPosition(new THREE.Vector3());
-  const finishes = convertWeaponScene(scene, (source, material): void => {
+  const finishes = convertWeaponScene(scene, (material): void => {
     // Two-sided glass would otherwise draw twice.
-    material.forceSinglePass = source.transparent;
+    material.forceSinglePass = material.transparent;
   });
   return { scene, mount, sight, dispose: (): void => disposeAttachmentAsset(scene, finishes) };
 }

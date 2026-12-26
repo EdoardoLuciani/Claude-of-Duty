@@ -134,7 +134,7 @@ export const MODEL_COOKS = {
     directory: '.cache/blender/weapons/agm114r',
     source: 'agm114r.glb',
     output: 'public/models/weapons/agm114r.runtime.glb',
-    flags: ['-tc', 'color,attrib'],
+    flags: [...BAKED_PROP, '-ts', 'attrib', '0.5'],
   },
   m590: {
     directory: '.cache/blender/weapons/m590',

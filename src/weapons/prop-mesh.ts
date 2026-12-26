@@ -37,7 +37,6 @@ export async function loadProp(
     throw new Error(`[weapons] ${url}: expected only ${names.join(' and ')}`);
   }
   const [{ geometry, material, name }, ...extras] = meshes;
-  for (const mesh of extras) mesh.receiveShadow = true;
   return {
     extras,
     instantiate(): THREE.Mesh {

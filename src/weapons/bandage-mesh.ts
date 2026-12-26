@@ -2,10 +2,9 @@ import * as THREE from 'three';
 import type { Material } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-import { isClosable } from '../core/guards.ts';
-import { samplePackedSurface } from '../core/packed-surface.ts';
+import { disposeMaterials } from '../core/dispose-materials.ts';
+import { adoptSurface } from '../core/packed-surface.ts';
 import { isSingleMaterialMesh, isTexture } from '../core/three-guards.ts';
-import { createWeaponMaterial } from './asset-material.ts';
 import {
   BANDAGE_SEGMENT_INDICES,
   BANDAGE_SEGMENTS,
@@ -36,10 +35,7 @@ export async function loadBandage(): Promise<{
   ) {
     throw new Error('Bandage: stale Blender export (run tools/blender/player_arms/bandage.py)');
   }
-  const source = wrap.material;
-  const material = createWeaponMaterial(source);
-  samplePackedSurface(material);
-  source.dispose();
+  const material = adoptSurface(wrap.material);
   wrap.material = body.material = material;
   material.side = THREE.DoubleSide;
   wrap.geometry.setDrawRange(0, 0);
@@ -78,14 +74,10 @@ export async function loadBandage(): Promise<{
     body,
     tail,
     dispose(): void {
-      const textures = new Set<THREE.Texture>();
-      for (const value of Object.values(material)) if (isTexture(value)) textures.add(value);
-      material.dispose();
-      for (const tex of textures) {
-        const image: unknown = tex.source.data;
-        if (isClosable(image)) image.close();
-        tex.dispose();
-      }
+      disposeMaterials({
+        materials: new Set([material]),
+        textures: new Set(Object.values(material).filter(isTexture)),
+      });
       wrap.geometry.dispose();
       body.geometry.dispose();
       geometry.dispose();
