@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { materialEmissive } from 'three/tsl';
-import { MeshPhysicalNodeMaterial } from 'three/webgpu';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
 
 import { bindingLabel } from '../core/bindings.ts';
 import { disposeMaterials } from '../core/dispose-materials.ts';
@@ -112,7 +112,7 @@ export async function loadRadio(renderer: Parameters<typeof loadGLTF>[0]): Promi
       screen.parent !== grip ||
       screen.material === housing.material ||
       !screen.geometry.hasAttribute('uv') ||
-      !(screen.material instanceof MeshPhysicalNodeMaterial) ||
+      !(screen.material instanceof MeshStandardNodeMaterial) ||
       screen.material.map ||
       screen.material.emissiveMap
     )

@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { MeshPhysicalNodeMaterial } from 'three/webgpu';
+import type { MeshStandardNodeMaterial } from 'three/webgpu';
 
 import { convertWeaponScene, type WeaponSceneMaterials } from './asset-material.ts';
 import { MAGAZINE_ALIASES } from './authored-actions.ts';
@@ -30,7 +30,7 @@ export interface AuthoredWeaponSpec<Id extends WeaponId> {
   origin?: readonly number[];
   /** Shell FX class when it differs from the weapon class. */
   fxClass?: string;
-  finishes?: (source: THREE.Material, material: MeshPhysicalNodeMaterial) => void;
+  finishes?: (material: MeshStandardNodeMaterial) => void;
 }
 
 /** Blender owns mechanisms and wrist/finger choreography; shared recoil, arm skin,

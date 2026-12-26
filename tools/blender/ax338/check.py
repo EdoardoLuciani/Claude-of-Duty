@@ -101,7 +101,7 @@ origin=inverse@Vector((-.050,.200,.075));direction=inverse.to_3x3()@Vector((1,0,
 # Blender coordinates above: game -Z forward is Blender +Y.
 hit,*_=tube.ray_cast(origin,direction,distance=.1)
 assert not hit,'KeySlot is filled; a dark surface is not a true opening'
-bolt=bpy.data.objects['bolt'];rest=bolt.location.copy();restq=bolt.rotation_quaternion.copy()
+bolt=bpy.data.objects['bolt'];rest=bolt.location.copy()
 select('Bolt_Cycle',.22*1.1)
 assert abs((CI@(bolt.location-rest)).z-.100)<.00001
 assert abs(bolt.rotation_quaternion.angle- math.pi/3)<.00001

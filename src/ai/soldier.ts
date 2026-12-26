@@ -3,13 +3,13 @@
  * per level of detail over one baked material, plus empties marking the rifle's working points.
  */
 import * as THREE from 'three';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
+import type { MeshStandardNodeMaterial } from 'three/webgpu';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
 import { disposeMaterials } from '../core/dispose-materials.ts';
 import { loadGLTF, prefetchGLTFs } from '../core/gltf-loader.ts';
 import { hasOwn } from '../core/guards.ts';
-import { samplePackedSurface } from '../core/packed-surface.ts';
+import { adoptSurface } from '../core/packed-surface.ts';
 import { isSkinnedMesh, isTexture } from '../core/three-guards.ts';
 import { RIG } from './rig.ts';
 
@@ -83,13 +83,11 @@ async function loadSoldier(
     mesh.skeleton.dispose();
     levels.push(mesh.geometry);
     if (!material) {
-      material = new MeshStandardNodeMaterial().copy(mesh.material);
+      material = adoptSurface(mesh.material);
       material.name = `ai_${name}`;
       for (const value of Object.values(material))
         if (isTexture(value)) value.anisotropy = anisotropy;
-      samplePackedSurface(material);
     }
-    mesh.material.dispose();
   }
   if (!material) throw new Error(`[ai] ${name}: no levels of detail`);
   return {

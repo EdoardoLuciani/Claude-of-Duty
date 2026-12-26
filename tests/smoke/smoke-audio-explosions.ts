@@ -130,13 +130,6 @@ for (const distance of [0, 49.999, 50.001, 120, 330]) {
   audio._build('explosion', 5, distance, { explosionKind: 'bomb' });
   assert(sources.every((s): boolean => fixtureBuffer(s.buffer).key.startsWith('bomb-')));
 }
-sources.length = 0;
-audio._build('explosion', 5, 0, {});
-assert.equal(
-  fixtureBuffer(sources[0].buffer).key,
-  'grenade-close',
-  'legacy events have an explicit default'
-);
 let acquired: Parameters<SpatialField['acquire']>[0] | undefined;
 audio.running = true;
 audio.field = fixture<SpatialField>({

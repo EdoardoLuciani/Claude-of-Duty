@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { attribute, smoothstep, uniform } from 'three/tsl';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 
+import { samplePackedSurface } from '../core/packed-surface.ts';
+
 /** World-space box-projected decals: query BVH triangles, reject steep normals, clip against
  * six planes (Sutherland-Hodgman), then fan into a preallocated vertex ring.
  * Angular rejection prevents perpendicular smears; projector depth prevents bleed-through.
@@ -108,10 +110,6 @@ export class DecalSystem {
       map: o.albedo,
       normalMap: o.normal,
       roughnessMap: o.orm,
-      metalnessMap: o.orm,
-      aoMap: o.orm,
-      roughness: 1,
-      metalness: 1,
       transparent: true,
       depthWrite: false,
       polygonOffset: true,
@@ -122,6 +120,7 @@ export class DecalSystem {
       normalScale: new THREE.Vector2(1.35, 1.35),
       alphaTest: 0.004,
     });
+    samplePackedSurface(mat);
     mat.name = 'fx-decals';
     mat.opacityNode = fade;
     mat.maskNode = age.greaterThanEqual(0.0).and(age.lessThanEqual(1.0));

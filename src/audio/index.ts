@@ -640,7 +640,7 @@ export class AudioSystem {
       case 'reload':
         return this.samples!.reload(o.reloadWeapon ?? '', o.phase, rng, { when });
       case 'explosion':
-        return this.samples!.explosion(o.explosionKind ?? 'grenade', rng, {
+        return this.samples!.explosion(o.explosionKind!, rng, {
           when,
           distance: dist,
           level: o.level,
@@ -722,7 +722,7 @@ export class AudioSystem {
           kind === 'shot'
             ? reportDistanceGain(dist, o.profile ?? WEAPON_PROFILES.rifle, o.firstPerson)
             : kind === 'explosion'
-              ? explosionDistanceGain(dist, o.explosionKind ?? 'grenade')
+              ? explosionDistanceGain(dist, o.explosionKind!)
               : undefined,
         send: o.send ?? voice.send,
         gain: o.gain ?? 1,
@@ -1134,7 +1134,7 @@ export class AudioSystem {
       pos.y,
       pos.z,
       {
-        explosionKind: p.kind ?? 'grenade',
+        explosionKind: p.kind,
         level: 1,
         gain: EXPLOSION_MIX.gain,
       },
@@ -1144,7 +1144,7 @@ export class AudioSystem {
     mixer.duck(0.85, 0.35, 'explosions');
     // Let the pressure crack arrive before hearing damage muffles the world.
     // Starting both together buried the explosion while the tinnitus bypassed it.
-    const near = clamp(1 - dist / EXPLOSION_MIX.concussion[p.kind ?? 'grenade'], 0, 1);
+    const near = clamp(1 - dist / EXPLOSION_MIX.concussion[p.kind], 0, 1);
     if (near > 0.1) {
       mixer.concuss(Math.pow(near, 1.4), dist / SPEED_OF_SOUND + 0.2, 0.045);
     }
