@@ -101,8 +101,8 @@
     }
   },
   "stats": {
-    "triangles": 16247,
-    "vertices": 9450,
+    "triangles": 16208,
+    "vertices": 9422,
     "meshes": 17,
     "material_slots": 17
   },

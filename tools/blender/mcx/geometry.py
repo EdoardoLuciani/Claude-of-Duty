@@ -36,9 +36,6 @@ def detail(d, bore):
     upper, lower, well = 'VIRTUS upper forging', 'Ambidextrous lower receiver', 'Flared magazine well'
     guard, mag, butt = 'Hollow octagonal VIRTUS handguard', 'Curved .300 magazine shell', 'Stock butt frame'
     for side in (-1, 1):
-        # Upper and lower: barrel-lock screws and the front pivot pin.
-        d.pin(upper, side, .0232, (.034,-.0005), 3.0, 'torx')
-        d.pin(upper, side, .0232, (.033,.0225), 2.2, 'torx')
         d.pin('Front pivot boss', side, .0237, (.0375,-.0125), 3.6)
         d.slot(well, side, .0240, (-.0385,-.0560), (.0335,-.0440), .0009, .5, round=.4)
         # Bullet pictograms round the selector.
@@ -63,6 +60,9 @@ def detail(d, bore):
         d.dots(mag, side, .0125, [wall(t, a+(b-a)*k) for a, b in zip([-.0790]+bands, bands) for k in (.2,.4,.6,.8)
                                   for t in (.12,.20,.28,.44,.54,.64,.74,.84)], .0008, 1.4)
         d.shade(mag, side, .0125, [[wall(.36,z), wall(.94,z+.0065), wall(.94,z+.0050), wall(.36,z-.0010)] for z in [-.0830-i*.0098 for i in range(9)]], INSIDE)
+    # Barrel-lock screws; the port takes their place on the ejection side.
+    d.pin(upper, 1, .0232, (.034,-.0005), 3.0, 'torx')
+    d.pin(upper, 1, .0232, (.033,.0225), 2.2, 'torx')
     # Maker's lettering is only on the documented non-ejection side.
     d.text(lower, 'SIG SAUER INC.', 1, .0212, (-.0660,-.0185), .0017, 'sans', color=SHADE, depth=-1.2)
     d.text(lower, 'NEWINGTON, NH USA', 1, .0212, (-.0660,-.0211), .0014, 'sans', color=SHADE, depth=-1.2)
@@ -80,8 +80,7 @@ def detail(d, bore):
     d.rows('Magazine release button', (-.0487,-.0280,-.0290), (0,-1,0), (0,0,1), 5, 2.4, (5.5,1.1), .5, step=(0,0,1))
     d.rows('Magazine lever pad', (-.0447,.0289,-.0265), (0,1,0), (0,0,1), 7, 2.2, (1.0,7), .5)
     d.rows('Bolt release pad', (-.0460,.0283,.0015), (0,1,0), (0,0,1), 5, 1.9, (8,.9), .5, step=(0,0,1))
-    d.rows('Ergonomic pistol grip', (-.1080,0,-.1040), (.95,0,-.31), (.31,0,.95), 11, 4.0, (17,1.7), .7, raised=True, step=(.23,0,.97))
-    d.rows('Curved trigger blade', (-.0765,0,-.056), (1,0,0), (0,0,1), 3, 1.7, (.6,16), .3)
+    d.rows('Ergonomic pistol grip', (-.1101,0,-.1054), (.95,0,-.31), (.31,0,.95), 10, 4.0, (17,1.7), .7, raised=True, step=(.23,0,.97))
     for name, side in [('Charging latch', -1), ('Charging latch.001', 1)]:
         d.rows(name, (-.1674,side*.0275,.0305), (1,0,0), (0,0,1), 5, 1.3, (.6,5), .4, step=(-.2,side,0))
     for name, x in [('Backup sight knob', -.146), ('Backup sight knob.001', .236)]:
@@ -150,14 +149,9 @@ def build_geometry(shop, materials):
         # The rounded rear corner sits against the lower's raised shoulder.
         upper = loft('VIRTUS upper forging', [section(*at) for at in [(-.1478,.0120),(-.1468,.0035),(-.1435,-.0015),
             (-.1380,-.0045),(-.1310,-.0062),(.0780,-.0062)]], coating, bevel=.0006, rounded=False)
-        # The nose meets the guard's diagonal rear shoulder at every height;
-        # a square extension would leave a raised ledge across that seam.
-        for vertex in upper.data.vertices:
-            if vertex.co.x > .077:
-                vertex.co.x = .045 + .033*max(0,min(1,(vertex.co.z-.010)/.024))
         # Left: the low field round the sling plate, the rear groove and the step under it.
-        relief(upper, 1, [(.060,.0272),(-.0515,.0272),(-.0515,.0185),(-.0465,.0144),(.0165,.0144),(.0213,.0105),
-            (.0213,.0085),(.0080,-.0042),(.0080,-.0100),(.060,-.0100)], wall, field)
+        relief(upper, 1, [(.0900,.0272),(-.0515,.0272),(-.0515,.0185),(-.0465,.0144),(.0165,.0144),(.0213,.0105),
+            (.0213,.0085),(.0080,-.0042),(.0080,-.0100),(.0900,-.0100)], wall, field)
         relief(upper, 1, [(-.0702,.0263),(-.1550,.0263),(-.1550,.0150),(-.0760,.0170),(-.0702,.0205)], wall, .0018)
         relief(upper, 1, [(-.1550,.0135),(-.1075,.0135),(-.1075,.0060),(-.1030,.0005),(-.0960,-.0022),(-.0751,-.0030),
             (-.0751,-.0100),(-.1550,-.0100)], wall, .0009)
@@ -166,7 +160,11 @@ def build_geometry(shop, materials):
         relief(upper, -1, [(-.1550,.0225),(-.0800,.0225),(-.0800,.0150),(-.1550,.0150)], wall, .0016)
         relief(upper, -1, [(-.1130,.0014),(-.0780,.0014),(-.0780,-.0100),(-.1130,-.0100)], wall, .0024)
         for side in (-1,1):
-            relief(upper, side, [(.0600,.0256),(.0420,.0256),(.0375,.0205),(.0375,.0155),(.0405,.0129),(.0600,.0129)], wall-field, .0012)
+            relief(upper, side, [(.0850,.0256),(.0420,.0256),(.0375,.0205),(.0375,.0155),(.0405,.0129),(.0850,.0129)], wall-field, .0012)
+        # The nose meets the guard's diagonal rear shoulder at every height. Cut it after the
+        # reliefs, which must run off its end or they leave a raised ledge across that seam.
+        cut(upper, profile('CUT', [(.0450,-.0200),(.0450,-.0050),(.0709,.0288),(.0773,.0335),(.0773,.0500),(.1000,.0500),(.1000,-.0200)],
+                           .080, None, None, 0))
         opening(upper, (-.006,-.022,.013), (.085,.024,.020), .0035)
         box('Port interior shadow', (-.006,.001,.013), (.089,.008,.021), rubber)
         # Steel carrier, dust cover and rear deflector on the ejection side only.
@@ -313,7 +311,7 @@ def build_geometry(shop, materials):
         cylinder('Gas system silhouette',(.146,0,.028),.0036,.168,steel)
         box('Gas block silhouette',(.233,0,.015),(.014,.023,.029),steel)
         # Same across/up interface as every weapon; this rifle remains +X forward.
-        for name,outline,a,b in picatinny.rail_parts('Continuous top rail foot','Picatinny rail tooth',-.1655,.247,-.036,.046,.035):
+        for name,outline,a,b in picatinny.rail_parts('Continuous top rail foot','Picatinny rail tooth',-.1655,.2465,-.036,.046,.035):
             loft(name,[[(y,x,z) for x,z in outline] for y in (a,b)],coating,bevel=0)
         # Folding irons: a low clamp, two hinge ears, and a slim leaf standing between them.
         for x in (-.15,.232):
