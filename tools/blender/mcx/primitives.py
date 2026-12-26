@@ -1,11 +1,12 @@
 """Exact MCX exterior primitives."""
 import math
 import bpy
+from prop_kit.shapes import circle
+from weapon_kit.shapes import chamfered
 
 def create_primitives(asset, body, materials):
     anodized = materials['anodized']
     steel = materials['steel']
-    coating = materials['coating']
 
     def move_to(obj, collection=asset):
         for c in list(obj.users_collection):
@@ -32,7 +33,7 @@ def create_primitives(asset, body, materials):
         if bevel:
             mod = obj.modifiers.new('Machined edge radius', 'BEVEL')
             # Sub-millimetre machined chamfers need one segment; the large
-            # rounded forging/grip transitions override this below.
+            # rounded transitions override this in `loft`.
             mod.width = bevel; mod.segments = 1
             mod = obj.modifiers.new('Weighted corner normals', 'WEIGHTED_NORMAL')
             mod.keep_sharp = True; mod.weight = 40
@@ -72,16 +73,15 @@ def create_primitives(asset, body, materials):
         return obj
 
 
-    def forging(name, sections):
-        rings = []
-        for x, bottom, top, w in sections:
-            r = min(.007, (top-bottom)/3)
-            yz = [(-w*.48,top),(w*.48,top),(w*.82,top-r*.5),(w,top-r*1.5),
-                  (w,bottom+r),(w*.9,bottom+r*.25),(w*.7,bottom),
-                  (-w*.7,bottom),(-w*.9,bottom+r*.25),(-w,bottom+r),
-                  (-w,top-r*1.5),(-w*.82,top-r*.5)]
-            rings.append([(x,y,z) for y,z in yz])
-        return loft(name, rings, coating)
+    def plate(name, points, width, chamfer, mat=anodized, parent=body, y=0, bevel=.0004):
+        """A side outline cut from flat stock, its whole rim broken at 45 degrees."""
+        rings = [[(x, y+across, z) for x, z in outline] for across, outline in chamfered(points, width, chamfer)]
+        return loft(name, rings, mat, parent, bevel, rounded=False)
+
+
+    def turned(name, x, y, stations, mat, parent):
+        """A lathed part standing on Z, from (radius, height) stations."""
+        return loft(name, [[(x+a, y+b, z) for a, b in circle(r, 24)] for r, z in stations], mat, parent, bevel=0)
 
 
     def cylinder(name, loc, radius, depth, mat=steel, axis='X', parent=body, vertices=24, bevel=.00035):
@@ -146,10 +146,17 @@ def create_primitives(asset, body, materials):
         cut(obj, cutter)
 
 
+    def relief(obj, side, points, wall, depth):
+        """Sink a side-view outline into a wall standing `wall` from the centre, with 45-degree edges."""
+        floor = chamfered(points, 1, depth)[0][1]
+        cut(obj, loft('CUT', [[(x, side*y, z) for x, z in outline] for y, outline in
+                              [(wall+.004, points), (wall, points), (wall-depth, floor)]], None, None, 0, False))
+
+
     def tube(name, loc, radius, inner, length, mat=steel, parent=body):
         obj = cylinder(name, loc, radius, length, mat, parent=parent, vertices=48)
         cut(obj, cylinder('CUT', loc, inner, length+.005, None, parent=None, vertices=48, bevel=0))
         return obj
 
 
-    return active, finish, box, profile, loft, forging, cylinder, ellipsoid, cut, opening, tube
+    return active, finish, box, profile, plate, turned, loft, cylinder, ellipsoid, cut, opening, relief, tube
