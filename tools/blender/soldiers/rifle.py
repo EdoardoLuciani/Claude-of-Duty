@@ -1,6 +1,6 @@
 """Enemy rifles in the weapon frame: x left, y up, z along the bore, origin in the firing hand."""
 import numpy as np
-from forms import Sculpt, box, cylinder, ellipsoid, refine, tube, yaw
+from forms import Sculpt, box, cylinder, ellipsoid, tube, yaw
 from player_arms.sculpt import MM, noise, smoothstep
 from rig import BORE, SUPPORT, from_weapon, rigid
 from surfaces import Dress, rounded
@@ -14,7 +14,7 @@ ANCHORS = {'carbine': dict(muzzle=(0, BORE, .447), magBottom=(0, -.155, .135), e
 
 def _finish(name, field, color, rough, metal, triangles, seed, look, bare=None, detail=None, chip=.35, density=1.5):
     """Dust settles above the hand; the grip and magazine stay clean from handling."""
-    s = refine(field.mesh(1))
+    s = field.mesh(1)
     d = Dress(s, color, rough, metal)
     if detail:
         detail(d, *s.v.T.copy())

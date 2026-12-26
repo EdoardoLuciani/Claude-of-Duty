@@ -159,7 +159,6 @@ class Finish(Graph):
         self.local = self.vector('ADD', local, self.combine(shift, shift * .7, shift * .3))
         geometry = self.tree.nodes.new('ShaderNodeNewGeometry')
         self.n = type(self.seed)(self, geometry.outputs['Normal'])
-        self.up = self.n.xyz()[2]
         self.round = self.node('ShaderNodeBevel', {'Radius': bevel}, samples=4) if bevel else self.n
         inside = self.node('ShaderNodeAmbientOcclusion', {'Distance': edge}, out='AO', samples=4, inside=True)
         self.edge = self.step(inside, .93, .45)
@@ -184,19 +183,19 @@ class Finish(Graph):
         return out.sat()
 
     def finish(self, color, rough, metal=0., height=None, dust=.3, relief=.1):
-        """`height` is in units of `relief` millimetres."""
-        normal = self.round
-        if height is not None:
-            normal = self.node('ShaderNodeBump', {'Height': height, 'Strength': 1, 'Distance': relief, 'Normal': self.round})
+        """`height` is in units of `relief` millimetres; micro-relief is derived in `bake.py` so
+        Cycles only traces `ShaderNodeBevel` on the normal pass."""
         out = self.tree.nodes.new('ShaderNodeOutputMaterial')
         emit = lambda c: self.node('ShaderNodeEmission', {'Color': c})
         pack = lambda *c: self.node('ShaderNodeCombineColor', dict(enumerate(c)))
         # Emission clamps nothing, but keep physical bounds for the maps.
         rough = rough.max(.06).min(1) if hasattr(rough, 'max') else rough
+        # CombineXYZ keeps signed heights (engravings and recesses are negative) unclamped.
+        relief_mm = height * relief if height is not None else 0.
         passes = {
             'base': emit(color), 'surface': emit(pack(self.open, rough, metal)),
-            'mask': emit(pack(self.mid * .6 + self.fine * .4, self.up * .5 + .5, dust)),
-            'lit': self.node('ShaderNodeBsdfPrincipled', {'Normal': normal}),
+            'mask': emit(self.combine(self.mid * .6 + self.fine * .4, relief_mm, dust)),
+            'lit': self.node('ShaderNodeBsdfPrincipled', {'Normal': self.round}),
         }
         self.mat['passes'] = {k: v.socket.node.name for k, v in passes.items()}
         self.tree.links.new(passes['lit'].socket, out.inputs['Surface'])
@@ -317,9 +316,8 @@ def cloth(color, pitch=.9, dust=.4, name='cloth'):
     return s.finish(body, .9, 0., over * .8 + fibre * .5, dust, .16)
 
 
-def glass(color=(.01, .012, .014), rough=.12, dust=.12, inks=(), name='glass'):
+def glass(color=(.01, .012, .014), rough=.12, dust=.12, name='glass'):
     s = Finish(name, 0, .5)
     smear = s.step(s.mid * .5 + s.big * .5, .46, .66)
     r = rough + smear * .12 + s.scratches(.4) * .15
-    body, r, m, height = s.print(inks, s.tint(color, .8 + s.big * .4), r, 0., s.fine * .01)
-    return s.finish(body, r, m, height, dust)
+    return s.finish(s.tint(color, .8 + s.big * .4), r, 0., s.fine * .01, dust)

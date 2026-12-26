@@ -111,7 +111,7 @@ def shield():
 
 if __name__ == '__main__':
     worn = [((s * 13, y, z), 7, .8) for s in (-1, 1) for y, z in ((33, -2), (8, 3.4), (28, 3.5), (34, -36))] + [((0, 45, LAMP + s * 13), 7, .7) for s in (-1, 1)]
-    a = Attachment('tlr_rm1', 1536, {
+    a = Attachment('tlr_rm1', 1024, {
         'receiver': lambda inks: coated((.0118, .0120, .0126), .46, wear=.36, scuff=.35, grain=.5, thin=1.9, dust=.16, inks=inks, knocks=worn),
         'clamp': lambda inks: coated(BLACK, .40, wear=.45, scuff=.4, grain=.35, thin=1.9, dust=.16, inks=inks, knocks=worn),
         'bezel': lambda inks: coated((.0100, .0102, .0108), .36, wear=.34, scuff=.4, grain=.2, thin=1.9, dust=.1, inks=inks, knocks=worn),

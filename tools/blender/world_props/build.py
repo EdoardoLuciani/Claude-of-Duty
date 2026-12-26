@@ -261,7 +261,7 @@ def bake_atlas(library, slots):
     from mats import show
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
-    scene.cycles.device, scene.cycles.samples = 'CPU', 4
+    scene.cycles.device, scene.cycles.samples = 'CPU', 2
     scene.cycles.use_denoising = False
     offsets, root = grid(library), scene.collection
     highs = high_objects([prop for prop in library if not prop.raw], offsets, root)

@@ -18,13 +18,13 @@ from mathutils import Matrix
 from common import active
 from texture_maps import finish_image, map_textures
 from world_props.kit import corner_normals, triangulate
-from world_props.mats import show
+from world_props.mats import Graph, show
 
 from .shapes import HIGH, LOW, frame
 
 QUICK = '--quick' in sys.argv    # a coarse draft for shape and colour review
-SUPER = 1 if QUICK else 2        # texels are averaged from this many squared
-SAMPLES = 4 // SUPER ** 2         # shading samples per baked pixel: four per finished texel
+SAMPLES = 1 if QUICK else 2      # shading samples per atlas texel (Cycles jitters sub-texel)
+AO_SAMPLES = 8                   # AO rays per sample on the assembled pass (16 total at 2 spp)
 GUTTER = 3                       # pixels around each chart of the finished atlas
 DUST = .30, .235, .15             # linear reflectance of what settles in the gaps
 
@@ -113,6 +113,7 @@ class Asset:
         fill = sum((w - 2 * GUTTER) * (h - 2 * GUTTER) for _, (w, h) in best.values()) / (self.size[0] * self.size[1])
         self.report(f'{len(keys)} charts at {lo:.2f} px/mm, {fill:.0%} filled')
         self.uvs = {}
+        self.px_per_mm = np.zeros((self.size[1], self.size[0]), np.float32)
         for part in self.parts:
             out = []
             for uv, chart in zip(part.mesh.uvs, part.mesh.charts):
@@ -123,6 +124,12 @@ class Asset:
                     t, w, h = np.stack([1 - t[:, 1], t[:, 0]], 1), h, w
                 out.append((np.array((x, y)) + GUTTER + t * (w - 2 * GUTTER, h - 2 * GUTTER)) / self.size)
             self.uvs[id(part)] = out
+        for part in self.owners():
+            for chart in dict.fromkeys(part.mesh.charts):
+                (x, y, turn), (w, h) = best[part.share, chart]
+                if turn:
+                    w, h = h, w
+                self.px_per_mm[y:y + h, x:x + w] = lo * part.density
 
     # ------------------------------------------------------------------- meshes
     def low(self, name, parts, offsets=None, push=False):
@@ -185,21 +192,22 @@ class Asset:
         scene = bpy.context.scene
         scene.render.engine, scene.cycles.device = 'CYCLES', 'CPU'
         scene.cycles.use_denoising = False
-        scene.world = scene.world or bpy.data.worlds.new('World')
-        scene.world.light_settings.distance = self.reach
         owners = self.owners()
         offsets = spread(owners)
         high, finishes = self.detailed(owners, offsets)
         low, cage = self.low('low', owners, offsets), self.low('cage', owners, offsets, True)
         cage.hide_render = True
         self.report(f'{len(high.data.polygons)} detailed faces')
-        target = bpy.data.materials.new('target')
-        target.use_nodes = True
-        node = target.node_tree.nodes.new('ShaderNodeTexImage')
-        target.node_tree.nodes.active = node
-        low.data.materials.append(target)
+        # The runtime mesh's own material: occlusion in R and world up in G, for the assembled pass.
+        target = Graph('target')
+        occlusion = target.node('ShaderNodeAmbientOcclusion', {'Distance': self.reach}, out='AO', samples=AO_SAMPLES)
+        up = target.node('ShaderNodeNewGeometry', out='Normal').xyz()[2]
+        emit = target.node('ShaderNodeEmission', {'Color': target.node('ShaderNodeCombineXYZ', {0: occlusion, 1: up})})
+        target.link(target.tree.nodes.new('ShaderNodeOutputMaterial').inputs['Surface'], emit)
+        node = target.tree.nodes.active = target.tree.nodes.new('ShaderNodeTexImage')
+        low.data.materials.append(target.mat)
         maps = {}
-        for key, kind, count in (('lit', 'NORMAL', SAMPLES), ('base', 'EMIT', SAMPLES), ('surface', 'EMIT', SAMPLES), ('mask', 'EMIT', 1)):
+        for key, kind, count in (('lit', 'NORMAL', SAMPLES), ('base', 'EMIT', SAMPLES), ('surface', 'EMIT', 1), ('mask', 'EMIT', SAMPLES)):
             for finish in finishes:
                 show(finish, key)
             scene.cycles.samples = count
@@ -208,43 +216,50 @@ class Asset:
             shot = self.shoot(node, kind, use_selected_to_active=True, use_cage=True, cage_object='cage')
             if key == 'lit':
                 hit = shot[..., 2] > .53    # a ray slipping between two faces leaves zero, not a normal
-            maps[key], filled = shrink(shot, hit)
+            maps[key], filled = grow(shot, hit)
             self.report(f'{key} baked')
         for obj in (high, cage, low):
             bpy.data.meshes.remove(obj.data)
-        scene.cycles.samples = SAMPLES * 8
+        scene.cycles.samples = SAMPLES
         # Groups that never shade each other stand out of reach, so one bake covers them all.
         away = {group: np.array((0, 0, 1e4 * (i + 1))) for i, group in enumerate(dict.fromkeys(p.group for p in self.parts if p.group in apart))}
         place = lambda parts: [away.get(p.group, np.zeros(3)) for p in parts]
         copies = [p for p in self.parts if not p.high]
         body = self.low('assembled', owners, place(owners))
-        body.data.materials.append(target)
+        body.data.materials.append(target.mat)
         shade = self.low('shade', copies, place(copies)) if copies else None
         active(body)
-        open_ = average(self.shoot(node, 'AO')[..., :1])[..., 0]
+        assembled = self.shoot(node, 'EMIT')
         for obj in filter(None, (body, shade)):
             bpy.data.meshes.remove(obj.data)
         self.report('assembled occlusion baked')
-        self.compose(maps, open_, filled)
+        self.compose(maps, assembled, filled)
 
     def shoot(self, node, kind, **options):
-        size = [s * SUPER for s in self.size]
+        size = self.size
         image = bpy.data.images.new('shot', *size, float_buffer=True)
         image.colorspace_settings.name = 'Non-Color'
         node.image = image
-        bpy.ops.object.bake(type=kind, margin=GUTTER * SUPER * 3, margin_type='EXTEND', use_clear=True, **options)
+        bpy.ops.object.bake(type=kind, margin=GUTTER * 3, margin_type='EXTEND', use_clear=True, **options)
         pixels = np.empty(size[0] * size[1] * 4, np.float32)
         image.pixels.foreach_get(pixels)
         bpy.data.images.remove(image)
         return pixels.reshape(size[1], size[0], 4)[..., :3]
 
-    def compose(self, maps, open_, filled):
-        """Gather dust and dirt where the assembled parts trap it, then write the three maps."""
+    def compose(self, maps, assembled, filled):
+        """Combine bevel and height normals, gather dust where assembled parts trap it, and write the three maps."""
         normal, color, (fine, rough, metal) = maps['lit'] * 2 - 1, maps['base'], np.moveaxis(maps['surface'], 2, 0)
-        noise, up, amount = np.moveaxis(maps['mask'], 2, 0)
-        normal = np.where(filled[..., None], normal / np.maximum(np.linalg.norm(normal, axis=2), 1e-6)[..., None], (0, 0, 1))
+        noise, height, amount = np.moveaxis(maps['mask'], 2, 0)
+        open_, up = assembled[..., 0], assembled[..., 1]
+        normal /= np.maximum(np.linalg.norm(normal, axis=2, keepdims=True), 1e-6)
+        dx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * .5 * self.px_per_mm
+        dy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * .5 * self.px_per_mm
+        # Reoriented normal mapping: tilt the height's slope onto the bevel normal.
+        t, slope = normal + (0, 0, 1), np.stack([dx, dy, np.ones_like(dx)], 2)
+        normal = t * (t * slope).sum(2, keepdims=True) / t[..., 2:] - slope
+        normal = np.where(filled[..., None], normal / np.linalg.norm(normal, axis=2, keepdims=True), (0, 0, 1))
         shut = 1 - open_
-        settle = np.clip(shut * 1.25 + (1 - fine) * .5 + np.clip(up * 2 - 1, 0, 1) * .3 + (noise - .5) * 2.4, 0, 1.5)
+        settle = np.clip(shut * 1.25 + (1 - fine) * .5 + np.clip(up, 0, 1) * .3 + (noise - .5) * 2.4, 0, 1.5)
         dirt = np.clip((settle - .42) / .7, 0, 1) * np.clip(amount * self.grime, 0, 1)
         color = color + (np.array(DUST) * (.75 + .5 * noise[..., None]) - color) * dirt[..., None] * .8
         rough = rough + (.92 - rough) * dirt
@@ -288,15 +303,10 @@ def link(name, data):
     return obj
 
 
-def average(pixels):
-    """Supersampled texels down to atlas size."""
-    return pixels.reshape(pixels.shape[0] // SUPER, SUPER, pixels.shape[1] // SUPER, SUPER, -1).mean((1, 3))
-
-
-def shrink(pixels, hit):
-    """Average the texels that were hit, then grow them over the misses."""
-    weight = average(hit.astype(np.float32))
-    total = average(pixels * hit[..., None])
+def grow(pixels, hit):
+    """Grow the hit texels across the gutter so misses and seams never bleed dark."""
+    weight = hit.astype(np.float32)[..., None]
+    total = pixels * weight
     for _ in range(GUTTER * 2):
         total, weight = np.where(weight > 0, total / np.maximum(weight, 1e-6), 0), (weight > 0).astype(np.float32)
         near = [(np.roll(total, d, a), np.roll(weight, d, a)) for a in (0, 1) for d in (1, -1)]

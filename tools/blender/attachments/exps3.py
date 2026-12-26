@@ -47,15 +47,15 @@ def ring_marks():
 
 def label():
     """The laser safety sticker."""
-    ground, ink = Canvas(22, 9.6, 36), Canvas(22, 9.6, 36)
+    ground, ink = Canvas(22, 9.6, 14), Canvas(22, 9.6, 14)
     ground.rect(0, 0, 21.4, 9.0)
     for r, value in ((3.9, 1), (3.1, 0)):
         ink.polygon([(-7.2 + r * cos(t), -.6 + r * sin(t)) for t in (pi / 2, pi * 7 / 6, pi * 11 / 6)], value)
     for i in range(12):
         t = tau * i / 12
         ink.polygon([(-7.2 + .16 * sin(t), -.9 - .16 * cos(t)), (-7.2 + 1.5 * cos(t), -.9 + 1.5 * sin(t)), (-7.2 - .16 * sin(t), -.9 + .16 * cos(t))])
-    ink.lines([('CLASS 1 LASER PRODUCT', 1.8, 3.2, .80), ('This product complies with', 2.0, 1.6, .62), ('21 CFR, Part 1040.10,', 2.0, .3, .62),
-               ('1040.11 and', 2.0, -1.0, .62), ('IEC60825-1:2014', 2.0, -2.3, .62)], 'sans')
+    for y, w in ((3.2, 11.0), (1.6, 10.0), (.3, 9.5), (-1.0, 6.0), (-2.3, 8.5)):
+        ink.rect(-3.7 + w / 2, y, w, .45)
     ink.rect(8.7, 0, .16, 8.4)
     ink.rect(9.6, -.5, .5, 5.4)
     ink.polygon([(8.95, 2.2), (10.25, 2.2), (9.6, 3.9)])

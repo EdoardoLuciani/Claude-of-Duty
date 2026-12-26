@@ -3,7 +3,9 @@ Run: blender -b --python tools/blender/player_arms/build.py [-- --render]
 Metres. Helpers accept game coordinates (+Y dorsal, -Z fingers), left hand.
 Original geometry and textures; no external assets or add-ons.
 """
+from concurrent.futures import ProcessPoolExecutor
 import math
+import multiprocessing
 import sys
 from pathlib import Path
 
@@ -33,6 +35,13 @@ GLOVE_QUADS, GLOVE_END, CUFF_DENSITY = 7000, .050, .6
 COLOR_SIZE = NORMAL_SIZE = 2048
 SURFACE_SIZE = 1024
 
+# ---- sculpt (glove and sleeve are pure NumPy, so fork before touching Blender) ---
+with ProcessPoolExecutor(1, multiprocessing.get_context('fork')) as pool:
+    sleeve_job = pool.submit(sleeve.dress)
+    form = glove.anatomy(.0008)
+    fine, glove_maps = glove.dress(form)
+    cloth, shape, hem, sleeve_maps = sleeve_job.result()
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.unit_settings.system = 'METRIC'
@@ -43,8 +52,6 @@ scene.world = bpy.data.worlds.new('Review')
 
 
 # ---- glove ---------------------------------------------------------------------
-form = glove.anatomy(.0006)
-fine, glove_maps = glove.dress(form)
 glove_high = add_mesh('Glove_high', fine.v, fine.f, glove_maps)
 # Base vertices keep their index through subdivision, so this is the dressed form without thread.
 form.v = form.smooth(fine.v[:len(form.v)], 2, .5)
@@ -135,7 +142,6 @@ def unwrap_glove(obj):
 glove_cuff = unwrap_glove(glove_low)
 
 # ---- sleeve ----------------------------------------------------------------------
-cloth, shape, hem, sleeve_maps = sleeve.dress()
 sleeve_high = add_mesh('Sleeve_high', cloth.v, cloth.f, sleeve_maps)
 
 
@@ -209,7 +215,7 @@ def emission(attribute, occluded=False):
     value = stored.outputs['Color']
     if occluded:
         occlusion, split, pack = (nodes.new('ShaderNode' + kind) for kind in ('AmbientOcclusion', 'SeparateColor', 'CombineColor'))
-        occlusion.samples = 16
+        occlusion.samples = 4
         occlusion.inputs['Distance'].default_value = .014
         links.new(value, split.inputs['Color'])
         links.new(occlusion.outputs['AO'], pack.inputs['Red'])
@@ -259,8 +265,8 @@ for low, high, reach in ((glove_low, glove_high, .0014), (sleeve_low, sleeve_hig
     high.hide_render = False
     name = low.name
     normal = bake(low, high, 'normal', NORMAL_SIZE, 1, reach)
-    color = bake(low, high, 'color', COLOR_SIZE, 4, reach)
-    surface = bake(low, high, 'surface', SURFACE_SIZE, 16, reach)
+    color = bake(low, high, 'color', COLOR_SIZE, 2, reach)
+    surface = bake(low, high, 'surface', SURFACE_SIZE, 4, reach)
     images[name] = {'color': finish_image(name + '_color', color, OUT, color=True)}
     for kind, pixels in (('normal', normal), ('surface', surface), ('detail', tiles[name])):
         images[name][kind] = finish_image(f'{name}_{kind}', pixels, OUT)
