@@ -111,7 +111,10 @@ def project(source, runtime, at, reach, openness_at):
     p, n, t = across(runtime.corners), unit(across(runtime.normal)), across(runtime.tangent)
     above, below = reach
     hit, point = trace(source.tree, p + n * above, -n, above + below)
-    for i in np.flatnonzero(hit < 0).tolist():
+    # Rays that slip between triangles or start inside a fold meet the sculpt from within.
+    corners = v[f[hit]]
+    within = np.einsum('ij,ij->i', np.cross(corners[:, 2] - corners[:, 0], corners[:, -1] - corners[:, 1]), n) <= 0
+    for i in np.flatnonzero((hit < 0) | within).tolist():
         nearest, _, index, _ = source.tree.find_nearest(p[i].tolist())
         hit[i], point[i] = index, nearest
     corner = f[hit]
