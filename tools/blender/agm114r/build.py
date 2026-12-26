@@ -8,7 +8,6 @@ import sys
 
 import bpy
 import numpy as np
-from mathutils import Matrix
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent)]
@@ -21,7 +20,7 @@ OUT = HERE.parents[2] / '.cache/blender/weapons/agm114r'
 LENGTH, RADIUS, SPAN = 1630, 89, 165    # 64 in, 7 in across, 13 in tip to tip
 DOME, NOZZLE = 51, 40
 RAIL = -pi / 2
-QUARTERS = [tau / 8 * k for k in (1, 3, 5, 7)]
+DIAGONAL = pi / 4
 
 ENAMEL, YELLOW, AMBER = (.030, .030, .032), (.76, .43, .014), (.78, .36, .012)
 STENCIL, IVORY = (.115, .150, .066), (.60, .59, .54)
@@ -45,8 +44,8 @@ def wrapped(canvas, station, side=1, radius=RADIUS, up=1, **ink):
 def lettering(side, w, h, rows, face='sans', spacing=1.05):
     """Lines (body, height above the centre, cap) that read along the hull, upright below the rail."""
     c = Canvas(w, h, 6)
-    for body, y, cap, *rest in rows:
-        c.text(body, -side * y, 0, cap, *(rest or [face]), spacing=spacing, turn=90 * side)
+    for body, y, cap in rows:
+        c.text(body, -side * y, 0, cap, face, spacing=spacing, turn=90 * side)
     return c
 
 
@@ -110,7 +109,7 @@ def warning(side):
 def seeker():
     """What shows through the dome: the gilt rim, the gimbal's slotted ring and its sprung mirror."""
     def layer(draw, **ink):
-        c = Canvas(104, 104, 14)
+        c = Canvas(104, 104, 5)
         draw(c)
         return Ink(c, (0, 20, 0), (1, 0, 0), (0, 0, 1), reach=60, depth=0, worn=-2, **ink)
 
@@ -140,23 +139,15 @@ def seeker():
 # ------------------------------------------------------------------------- shapes
 def turned(profile, n, seams=1):
     """Revolve (station, radius) points; the seam lies under the rail, another along the belly."""
-    return stack([[(r * cos(a), r * sin(a), z) for a in (RAIL + tau * j / n for j in range(n))] for z, r in profile],
-                 (False, False), axis=(0, 0, 1), seams=seams)
+    return lathe([(r, z) for z, r in profile], n, seams=seams, caps=(False, False)).placed(rot=(0, 0, degrees(RAIL)))
 
 
 def standing(mesh, angle):
     """Stand a mesh drawn as (station, radius, thickness) on the hull at `angle`."""
-    c, s = cos(angle), sin(angle)
-    return mesh.moved(Matrix(((0, c, -s, 0), (0, s, c, 0), (1, 0, 0, 0), (0, 0, 0, 1))))
+    return mesh.placed(rot=(-90, -90, degrees(angle)))
 
 
-def crossing(mesh, angle):
-    """Lay a mesh drawn as (width, radius, station) along the hull at `angle`."""
-    c, s = cos(angle), sin(angle)
-    return mesh.moved(Matrix(((s, c, 0, 0), (-c, s, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))))
-
-
-def plate(outline, thickness, angle, edge=0, seg=1):
+def plate(outline, thickness, angle, edge, seg=1):
     return standing(extrude(outline, thickness, edge, seg).placed((0, 0, -thickness / 2)), angle)
 
 
@@ -197,26 +188,26 @@ def raceway(q):
 def umbilical(q):
     """Forward rail lug; its arm reaches aft over the launcher's connector."""
     side = [(258, 78), (404, 78), (404, 103), (412, 111), (452, 113), (452, 125), (446, 130), (338, 130), (328, 126)]
-    return plate(side, 37, RAIL, q(3, 3), q(1, 5))
+    return plate(side, 37, RAIL, 3, q(1, 5))
 
 
 def shoe(q):
     """Rail shoe: a T that hangs in the launcher's slot."""
     section = [(-15, 82), (15, 82), (15, 95), (27, 95), (27, 101), (-27, 101), (-27, 95), (-15, 95)]
-    return crossing(extrude(section, 82, q(1, 1.2), q(1, 4)), RAIL)
+    return extrude(section, 82, q(1, 1.2), q(1, 4)).placed(rot=(0, 0, 180))
 
 
 def wing(q):
-    return plate([(1040, 84), (1511, 84), (1511, SPAN), (1170, SPAN)], 6.4, QUARTERS[0], q(2, 2), q(1, 4))
+    return plate([(1040, 84), (1511, 84), (1511, SPAN), (1170, SPAN)], 6.4, DIAGONAL, 2, q(1, 4))
 
 
 def fin(q):
     """Control fin, clear of the hull on its shaft."""
-    return plate([(1518, 92.5), (1606, 92.5), (1606, 138), (1550, SPAN), (1518, SPAN)], 6, QUARTERS[0], q(2, 2), q(1, 4))
+    return plate([(1518, 92.5), (1606, 92.5), (1606, 138), (1550, SPAN), (1518, SPAN)], 6, DIAGONAL, 2, q(1, 4))
 
 
 def canard(q):
-    return plate([(184, 78), (284, 82), (284, 124), (226, 124)], 5, QUARTERS[0], q(1.6, 1.6), q(1, 4))
+    return plate([(184, 78), (284, 82), (284, 124), (226, 124)], 5, DIAGONAL, 1.6, q(1, 4))
 
 
 def shaft(q):
@@ -244,24 +235,24 @@ def build(folder):
         a.add(dome, glass((.012, .012, .011), .06, .04, inks=seeker()), density=1.7, cage=2)
         skin = a.add(hull, body, cage=3)
 
-        def fasten(station, count, radius=3.9, first=0.):
-            """A row of heads around the hull."""
-            for i in range(count):
-                angle = first + tau * i / count
-                r = hull_radius(station)
+        def fasten(station, angles, radius):
+            """Heads seated in the hull at `angles`."""
+            r = hull_radius(station)
+            for angle in angles:
                 skin.detail(screw(radius), head, (r * cos(angle), r * sin(angle), station), (0, 90, degrees(angle)))
+
+        def row(count, first):
+            return [first + tau * i / count for i in range(count)]
         for station, count, first in ((132, 4, .5), (440, 10, .2), (472, 10, .2), (750, 8, .39), (782, 8, .39),
                                       (1044, 8, .39), (1076, 8, .39), (1492, 8, .2), (1572, 8, .39)):
-            fasten(station, count, first=first)
+            fasten(station, row(count, first), 3.9)
         # Pairs of rivets hold the warhead's frames.
         for station in (536, 548, 676, 688):
-            fasten(station, 12, 2.6, .13)
+            fasten(station, row(12, .13), 2.6)
         # Closing screws of the test-port covers.
-        for side in (0, pi):
+        for leans in ((.32, .92), (pi - .32, pi - .92)):
             for station in (320, 372, 424):
-                for lean in (.32, .92):
-                    angle = side + (lean if side == 0 else -lean)
-                    skin.detail(screw(3), head, (RADIUS * cos(angle), RADIUS * sin(angle), station), (0, 90, degrees(angle)))
+                fasten(station, leans, 3)
         for k in range(8):
             angle = tau * (k + .5) / 8
             skin.detail(screw(4.6), bright, (63 * cos(angle), 63 * sin(angle), LENGTH))
@@ -280,10 +271,10 @@ def build(folder):
         for k in range(4):
             turn = dict(rot=(0, 0, 90 * k))
             panel = a.add(wing, vane, share='wing', cage=2.5, **turn)
-            panel.detail(lambda q: plate([(1100, 86), (1498, 86), (1498, 107), (1122, 107)], 8.2, QUARTERS[0], .3), flange)
+            panel.detail(lambda q: plate([(1100, 86), (1498, 86), (1498, 107), (1122, 107)], 8.2, DIAGONAL, .3), flange)
             for station in range(1136, 1500, 58):
                 for face in (-1, 1):
-                    panel.detail(lambda q, s=station, f=face: standing(screw(3.4)(q).placed((s, 97, f * 4.1), (90 - 90 * f, 0, 0)), QUARTERS[0]), head)
+                    panel.detail(lambda q, s=station, f=face: standing(screw(3.4)(q).placed((s, 97, f * 4.1), (90 - 90 * f, 0, 0)), DIAGONAL), head)
             a.add(fin, vane, share='fin', cage=1, **turn)
             a.add(canard, vane, share='canard', cage=1, density=1.1, **turn)
             a.add(shaft, head, (0, 0, 1562), (0, 90, 90 * k + 45), share='shaft', density=.8)

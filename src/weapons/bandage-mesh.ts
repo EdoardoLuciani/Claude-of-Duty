@@ -74,9 +74,10 @@ export async function loadBandage(): Promise<{
     body,
     tail,
     dispose(): void {
-      const textures = new Set<THREE.Texture>();
-      for (const value of Object.values(material)) if (isTexture(value)) textures.add(value);
-      disposeMaterials({ materials: new Set([material]), textures });
+      disposeMaterials({
+        materials: new Set([material]),
+        textures: new Set(Object.values(material).filter(isTexture)),
+      });
       wrap.geometry.dispose();
       body.geometry.dispose();
       geometry.dispose();

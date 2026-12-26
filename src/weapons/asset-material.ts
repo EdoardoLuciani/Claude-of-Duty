@@ -10,7 +10,7 @@ export interface WeaponSceneMaterials {
   textures: Set<Texture>;
 }
 
-/** Convert one shared adapter material per authored GLTF material. */
+/** Replace each authored material once, shared by its meshes. */
 export function convertWeaponScene(
   scene: THREE.Object3D,
   configure?: (material: MeshStandardNodeMaterial) => void

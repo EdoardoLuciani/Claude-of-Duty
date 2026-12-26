@@ -374,8 +374,9 @@ export class AmmoPickups {
     for (const g of Object.values(this.geometries)) g.dispose();
     this.materials.glow.dispose();
     const { case: material } = this.materials;
-    const textures = new Set<THREE.Texture>();
-    for (const value of Object.values(material)) if (isTexture(value)) textures.add(value);
-    disposeMaterials({ materials: new Set([material]), textures });
+    disposeMaterials({
+      materials: new Set([material]),
+      textures: new Set(Object.values(material).filter(isTexture)),
+    });
   }
 }

@@ -127,7 +127,7 @@ audio.actx = actx;
 audio.rng = rng;
 for (const distance of [0, 49.999, 50.001, 120, 330]) {
   sources.length = 0;
-  audio._build('explosion', 5, distance, { explosionKind: 'bomb' });
+  audio._build('bomb', 5, distance, {});
   assert(sources.every((s): boolean => fixtureBuffer(s.buffer).key.startsWith('bomb-')));
 }
 let acquired: Parameters<SpatialField['acquire']>[0] | undefined;
@@ -141,7 +141,7 @@ audio.field = fixture<SpatialField>({
   hold(): void {},
 });
 for (const kind of ['grenade', 'bomb'] as const) {
-  assert(audio._playAt('explosion', 0, 0, -70, { explosionKind: kind }, 'explosions'));
+  assert(audio._playAt(kind, 0, 0, -70, {}, 'explosions'));
   assert(acquired);
   assert.equal(acquired.atten, explosionDistanceGain(70, kind));
   assert.equal(acquired.when, 2 + 70 / 343, 'propagation delay remains physical');
@@ -164,7 +164,7 @@ for (const kind of ['grenade', 'bomb'] as const) {
     damage: 0,
   });
   assert(played);
-  assert.equal(played[4]?.explosionKind, kind);
+  assert.equal(played[0], kind);
   assert.equal(played[4]?.send, undefined, 'recorded voice owns its restrained reverb send');
   assert.equal(played[4]?.gain, EXPLOSION_MIX.gain, 'both ordnance identities receive the boost');
   assert.equal(played[5], 'explosions');

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+import { disposeMaterials } from '../core/dispose-materials.ts';
 import { loadGLTF } from '../core/gltf-loader.ts';
-import { isClosable } from '../core/guards.ts';
 import { isSkinnedMesh, isTexture } from '../core/three-guards.ts';
 import { addArmBloodCoordinates, createArmBlood } from './arm-blood.ts';
 import { createArmSurfaceMaterial } from './arm-surfaces.ts';
@@ -92,14 +92,8 @@ export async function loadArmAsset(renderer: Parameters<typeof loadGLTF>[0]): Pr
   );
   for (const source of sourceMaterials) {
     for (const value of Object.values(source)) if (isTexture(value)) textures.add(value);
-    source.dispose();
   }
-  const images = new Set<{ close(): void }>();
-  for (const texture of textures) {
-    if (isClosable(texture.source.data)) images.add(texture.source.data);
-    texture.dispose();
-  }
-  for (const image of images) image.close();
+  disposeMaterials({ materials: sourceMaterials, textures });
   for (const mesh of meshes) mesh.geometry.dispose();
   meshes.splice(0, meshes.length, merged);
   return {
@@ -123,15 +117,7 @@ export async function loadArmAsset(renderer: Parameters<typeof loadGLTF>[0]): Pr
       blood.texture.dispose();
       for (const g of geometries) g.dispose();
       for (const s of skeletons) s.dispose();
-      for (const m of materials) m.dispose();
-      const images = new Set<{ close(): void }>();
-      for (const t of textures) {
-        if (isClosable(t.source.data)) images.add(t.source.data);
-        t.dispose();
-      }
-      // Texture clones can share decoded ImageBitmaps. GPU disposal does not
-      // release them, and each owned bitmap must be closed only once.
-      for (const image of images) image.close();
+      disposeMaterials({ materials, textures });
       meshes.length = 0;
     },
   };

@@ -83,7 +83,7 @@ try {
     /smg recordings are not loaded/,
     'near recorded fire must not synthesize a substitute'
   );
-  assert.throws((): AudioVoice => audio._build('explosion', 0, 0, {}), /recordings are not loaded/);
+  assert.throws((): AudioVoice => audio._build('grenade', 0, 0, {}), /recordings are not loaded/);
 } finally {
   globalThis.fetch = fetch;
 }

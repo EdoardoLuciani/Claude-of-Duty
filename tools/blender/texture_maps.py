@@ -6,16 +6,14 @@ from reflectance import srgb_from_linear
 
 
 def finish_image(name, rgb, directory, *, color=False):
-    """Pack and save a linear grayscale, RGB or four-channel data tile; only color images are sRGB encoded."""
-    height, width = rgb.shape[:2]
-    channels = rgb.shape[2] if rgb.ndim == 3 else 3
+    """Pack and save a linear RGB or four-channel data tile; only color images are sRGB encoded."""
+    height, width, channels = rgb.shape
     image = bpy.data.images.new(name, width=width, height=height, alpha=channels == 4)
     if channels == 4:
         image.alpha_mode = 'CHANNEL_PACKED'
     image.colorspace_settings.name = 'sRGB' if color else 'Non-Color'
-    values = srgb_from_linear(rgb) if color else rgb
     pixels = np.ones((height, width, 4), dtype=np.float32)
-    pixels[:, :, :channels] = values if values.ndim == 3 else values[:, :, None]
+    pixels[:, :, :channels] = srgb_from_linear(rgb) if color else rgb
     image.pixels.foreach_set(pixels.ravel())
     image.filepath_raw = str(directory / (name + '.png'))
     image.file_format = 'PNG'

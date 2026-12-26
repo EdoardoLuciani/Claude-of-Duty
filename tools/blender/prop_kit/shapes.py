@@ -216,11 +216,12 @@ def weld(mesh):
 
 
 # ------------------------------------------------------------------------ shapes
-def lathe(profile, n, crease=50, seams=1, turn=None):
-    """Revolve (radius, z) points about Z. `turn(angle, r, z)` may modulate the radius."""
+def lathe(profile, n, crease=50, seams=1, turn=None, caps=None):
+    """Revolve (radius, z) points about Z. `turn(angle, r, z)` may modulate the radius. Ends off
+    the axis are capped unless `caps` says otherwise."""
     turn = turn or (lambda a, r, z: r)
     return stack([[(turn(a, r, z) * cos(a), turn(a, r, z) * sin(a), z) for a in (tau * j / n for j in range(n))]
-                  for r, z in profile], (profile[0][0] > 1e-6, profile[-1][0] > 1e-6), axis=(0, 0, 1),
+                  for r, z in profile], caps or (profile[0][0] > 1e-6, profile[-1][0] > 1e-6), axis=(0, 0, 1),
                  crease=crease, seams=seams)
 
 

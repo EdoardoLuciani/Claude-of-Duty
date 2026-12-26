@@ -12,9 +12,7 @@ export function samplePackedSurface(material: MeshStandardNodeMaterial): void {
   material.metalnessNode = packed.b;
 }
 
-/** Replace a loaded glTF material with the node material every authored asset renders with,
- * taking over its textures. Textured recipes bake occlusion into the packed map, and none
- * exports glTF's physical extensions. */
+/** Replace a loaded glTF material with a standard node material that takes over its textures. */
 export function adoptSurface(source: Material): MeshStandardNodeMaterial {
   const material = new MeshStandardNodeMaterial().copy(source);
   source.dispose();
