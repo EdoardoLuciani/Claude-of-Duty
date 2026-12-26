@@ -169,7 +169,6 @@ def dress(base):
     normal0 = base.smooth(n0, 6)
 
     fine, (leather, patch_in, back_in, up, ny) = base.subdivide(leather0, patch0, back0, normal0, normal0[:, 1])
-    fine, (leather, patch_in, back_in, up, ny) = fine.subdivide(leather, patch_in, back_in, up, ny)
     up /= np.linalg.norm(up, axis=1)[:, None]
     p = fine.v.copy()
     r = Regions(p)

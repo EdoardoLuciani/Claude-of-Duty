@@ -44,7 +44,7 @@ def dial():
 
 if __name__ == '__main__':
     worn = [((s * 15, y, z), 8, .5) for s in (-1, 1) for y, z in ((56, 52), (-59, 20), (8, 21))]
-    a = Attachment('railway', 1536, {
+    a = Attachment('railway', 1024, {
         'polymer': lambda inks: moulded(NYLON, .46, grain=.45, wear=.4, dust=.22, inks=inks),
         'base': lambda inks: coated(BLACK, .42, wear=.4, scuff=.45, grain=.25, thin=1.8, dust=.18, inks=inks, knocks=worn + [((13, 48, -3), 9, .7)]),
         'steel': lambda inks: coated(PHOSPHATE, .44, STEEL, wear=.35, grain=.3, dust=.12, inks=inks),

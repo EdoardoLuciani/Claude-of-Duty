@@ -55,7 +55,7 @@ def smooth(grid, rounds):
     return grid.reshape(-1, 3)
 
 
-def dress(rows=2200, columns=1024):
+def dress(rows=1100, columns=512):
     outer = resample(drape(), rows, columns).astype(np.float32)
     hem = hem_rows(outer)
     n_hem = len(hem)

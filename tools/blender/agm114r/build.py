@@ -22,8 +22,7 @@ DOME, NOZZLE = 51, 40
 RAIL = -pi / 2
 DIAGONAL = pi / 4
 
-ENAMEL, YELLOW, AMBER = (.030, .030, .032), (.76, .43, .014), (.78, .36, .012)
-STENCIL, IVORY = (.115, .150, .066), (.60, .59, .54)
+ENAMEL, YELLOW, STENCIL = (.030, .030, .032), (.76, .43, .014), (.115, .150, .066)
 
 NOSE = [(44, DOME), (49, 56.2), (58, 61), (72, 66), (92, 71.8), (118, 77.6), (152, 82.6), (192, 86.4), (234, 88.4), (276, RADIUS)]
 JOINTS = (72, 118, 456, 765, 1060, 1507)
@@ -62,78 +61,7 @@ def markings():
     for side in (1, -1):
         inks.append(wrapped(lettering(side, 74, 74, [('R2', 16, 24), ('R2', -16, 24)], 'stamp'), 101, side, 74,
                             color=STENCIL, rough=.7, depth=.25, worn=.45))
-        inks += identity(side) + warning(side)
-        inks.append(wrapped(lettering(side, 60, 170, [
-            ('1410-01-000-0114', 19.5, 7.6), ('AGM-114R  HELLFIRE II', 6.5, 7.6), ('SER NO  R2-07261', -6.5, 7.6),
-            ('LOT  MG26L114-002', -19.5, 7.6)], 'stamp'), 940, side, color=IVORY, rough=.65, depth=.1, worn=.5))
-    # The seeker's test-port cover, let into the skin below the canards.
-    cover = Canvas(56, 118, 8)
-    cover.frame(0, 0, 54, 116, 1.1)
-    for side in (1, -1):
-        inks.append(Ink(cover, (0, 372, 0), (side * cos(.62), 0, -sin(.62)), (0, 1, 0), wrap=RADIUS, reach=12,
-                        color=(.008, .008, .008), rough=.8, depth=-1.5, worn=-1))
     return inks
-
-
-def identity(side):
-    """Foil data plate, read around the hull with its head towards the nose."""
-    dark, light = Canvas(112, 78, 10), Canvas(112, 78, 10)
-    dark.rect(0, 0, 112, 78)
-    light.frame(0, 0, 109, 75, 1.2)
-    for x, y, w, h in ((-29, 29, 44, 9), (25, 29, 50, 9), (0, 9, 102, 17), (0, -9, 102, 7), (-26, -21, 48, 7), (28, -21, 44, 7)):
-        light.rect(x, y, w, h)
-    light.lines([('CONTRACT', -29, 21.5, 3.6), ('SER NO', 25, 21.5, 3.6), ('MANUFACTURER', 0, -15, 3.6),
-                 ('NATL STOCK NO', -26, -27.2, 3.4), ('PART NO', 28, -27.2, 3.4), ('UNITED STATES ARMY', 0, -33, 4.2)])
-    print_ = Canvas(112, 78, 10)
-    print_.lines([('GUIDED MISSILE, SURFACE ATTACK', 0, 13.2, 3.9), ('AGM-114R', 0, 5.2, 6.2),
-                  ('W31-26-C-0114', -29, 29, 4.2, 'stamp'), ('R2-07261', 25, 29, 4.6, 'stamp'),
-                  ('1410-01-000-0114', -26, -21, 3.8, 'stamp'), ('13556114', 28, -21, 4, 'stamp')])
-    place = dict(station=612, side=side, up=-1)
-    return [wrapped(dark, **place, color=(.010, .010, .011), rough=.34, depth=.5, worn=-.6),
-            wrapped(light, **place, color=(.56, .57, .57), rough=.3, metal=.7, depth=.05, worn=-.2),
-            wrapped(print_, **place, color=(.012, .012, .012), rough=.4, depth=-.2, worn=-.6)]
-
-
-def warning(side):
-    plate = Canvas(82, 166, 8)
-    plate.rect(0, 0, 82, 166)
-    rim = Canvas(82, 166, 8)
-    rim.frame(0, 0, 80, 164, .9)
-    return [wrapped(plate, 1392, side, color=(.011, .011, .012), rough=.36, depth=.5, worn=-.2),
-            wrapped(rim, 1392, side, color=(.10, .10, .10), rough=.4, depth=.1, worn=.1),
-            wrapped(lettering(side, 80, 160, [('WARNING', 18, 23)], spacing=1.1), 1392, side, color=AMBER, rough=.4, depth=.1, worn=.1),
-            wrapped(lettering(side, 80, 160, [('2-MAN LIFT', -8, 11), ('WT: 49 kg / 109 LBS', -26, 11)]), 1392, side,
-                    color=IVORY, rough=.4, depth=.1, worn=.1)]
-
-
-def seeker():
-    """What shows through the dome: the gilt rim, the gimbal's slotted ring and its sprung mirror."""
-    def layer(draw, **ink):
-        c = Canvas(104, 104, 5)
-        draw(c)
-        return Ink(c, (0, 20, 0), (1, 0, 0), (0, 0, 1), reach=60, depth=0, worn=-2, **ink)
-
-    def ring(c, outer, inner):
-        c.disc(0, 0, outer)
-        c.disc(0, 0, inner, 0)
-
-    def slots(c):
-        ring(c, 31, 23)
-        for k in range(4):
-            a = tau * (k + .5) / 4
-            c.stroke([(20 * cos(a), 20 * sin(a)), (34 * cos(a), 34 * sin(a))], 5)
-
-    def springs(c):
-        ring(c, 5.4, 4.3)
-        for k in range(4):
-            a = tau * k / 4 + .12
-            c.stroke([(6 * cos(a), 6 * sin(a)), (16 * cos(a), 16 * sin(a))], 1.3)
-    return [layer(lambda c: ring(c, 46, 37), color=(.52, .33, .07), rough=.12, metal=.85),
-            layer(lambda c: ring(c, 37, 35.8), color=(.80, .60, .26), rough=.1, metal=1),
-            layer(slots, color=(.075, .078, .082), rough=.12),
-            layer(lambda c: ring(c, 20, 17.4), color=(.004, .004, .004), rough=.08),
-            layer(lambda c: c.disc(0, 0, 17.4), color=(.42, .42, .41), rough=.12, metal=1),
-            layer(springs, color=(.05, .05, .05), rough=.2)]
 
 
 # ------------------------------------------------------------------------- shapes
@@ -153,10 +81,10 @@ def plate(outline, thickness, angle, edge, seg=1):
 
 def dome(q):
     """A spherical cap that meets the housing at its rim."""
-    height, n = NOSE[0][0], q(5, 24)
+    height, n = NOSE[0][0], q(5, 16)
     ball = (height ** 2 + DOME ** 2) / (2 * height)
     wide = np.arccos(1 - height / ball)
-    return turned([(ball * (1 - cos(wide * i / n)), ball * sin(wide * i / n)) for i in range(n + 1)], q(44, 192))
+    return turned([(ball * (1 - cos(wide * i / n)), ball * sin(wide * i / n)) for i in range(n + 1)], q(44, 96))
 
 
 def hull(q):
@@ -169,7 +97,7 @@ def hull(q):
             profile += [(z - 1.6, hull_radius(z - 1.6)), (z - .8, r - 1.5), (z + .8, r - 1.5), (z + 1.6, hull_radius(z + 1.6))]
         ends = [(LENGTH, 82.5), (LENGTH, 47), (LENGTH - 1.6, 46), (LENGTH - 1.6, 44), (LENGTH, 43), (LENGTH, NOZZLE)]
         profile = sorted(p for p in profile if p[0] < LENGTH) + ends
-    return turned(profile, q(44, 264), 2)
+    return turned(profile, q(44, 128), 2)
 
 
 def nozzle(q):
@@ -214,15 +142,9 @@ def shaft(q):
     return lathe([(8.5, 80), (8.5, 98)], q(8, 48))
 
 
-def screw(radius):
-    """Countersunk head, dished around its socket."""
-    rows = [(1.2, -.5), (1.2, .3), (1.08, .5), (.98, .1), (.86, .05), (.8, .45), (.4, .45), (.36, -.2), (0, -.2)]
-    return lambda q: lathe([(r * radius, z) for r, z in rows], q(8, 40))
-
-
 def build(folder):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    a = Asset('AGM114R', folder, (2048, 1024), reach=45, grime=.7)
+    a = Asset('AGM114R', folder, (1024, 512), reach=45, grime=.7)
     sprayed = dict(under=ALUMINUM, primer=(.17, .20, .07), rust=0, peel=.5, bevel=.4)
     body = paint(ENAMEL, wear=.12, gloss=.6, inks=markings(), dust=.35, spots=.05, scuff=.45, edge=1.2, name='hull', **sprayed)
     vane = paint((.026, .026, .028), wear=.55, gloss=.6, dust=.35, spots=.15, scuff=.6, edge=1, name='vane', **sprayed)
@@ -232,49 +154,17 @@ def build(folder):
     head = metal((.22, .22, .215), .42, tarnish=.4, dust=.3, bevel=0, name='screw')
 
     with a.at(rot=(-90, 0, 0)):
-        a.add(dome, glass((.012, .012, .011), .06, .04, inks=seeker()), density=1.7, cage=2)
-        skin = a.add(hull, body, cage=3)
-
-        def fasten(station, angles, radius):
-            """Heads seated in the hull at `angles`."""
-            r = hull_radius(station)
-            for angle in angles:
-                skin.detail(screw(radius), head, (r * cos(angle), r * sin(angle), station), (0, 90, degrees(angle)))
-
-        def row(count, first):
-            return [first + tau * i / count for i in range(count)]
-        for station, count, first in ((132, 4, .5), (440, 10, .2), (472, 10, .2), (750, 8, .39), (782, 8, .39),
-                                      (1044, 8, .39), (1076, 8, .39), (1492, 8, .2), (1572, 8, .39)):
-            fasten(station, row(count, first), 3.9)
-        # Pairs of rivets hold the warhead's frames.
-        for station in (536, 548, 676, 688):
-            fasten(station, row(12, .13), 2.6)
-        # Closing screws of the test-port covers.
-        for leans in ((.32, .92), (pi - .32, pi - .92)):
-            for station in (320, 372, 424):
-                fasten(station, leans, 3)
-        for k in range(8):
-            angle = tau * (k + .5) / 8
-            skin.detail(screw(4.6), bright, (63 * cos(angle), 63 * sin(angle), LENGTH))
-
+        a.add(dome, glass((.012, .012, .011), .06, .04), density=1.7, cage=2)
+        a.add(hull, body, cage=3)
         a.add(nozzle, rubber((.020, .018, .016), .92, dust=.1, name='char'), density=.7, cage=1)
-        belly = a.add(raceway, vane, density=.9, cage=2)
-        for station in range(360, 1540, 147):
-            for x in (-14, 14):
-                belly.detail(screw(3), head, (x, 104, station), (-90, 0, 0))
-        lug = a.add(umbilical, fitting, density=1.3, cage=1.5)
-        for x in (-1, 1):
-            for station in (346, 388):
-                lug.detail(screw(4.4), head, (x * 18.5, -114, station), (0, 90 * x, 0))
+        a.add(raceway, vane, density=.9, cage=2)
+        a.add(umbilical, fitting, density=1.3, cage=1.5)
         for station in (725, 1428):
             a.add(shoe, bright, (0, 0, station), share='shoe', cage=1)
         for k in range(4):
             turn = dict(rot=(0, 0, 90 * k))
             panel = a.add(wing, vane, share='wing', cage=2.5, **turn)
             panel.detail(lambda q: plate([(1100, 86), (1498, 86), (1498, 107), (1122, 107)], 8.2, DIAGONAL, .3), flange)
-            for station in range(1136, 1500, 58):
-                for face in (-1, 1):
-                    panel.detail(lambda q, s=station, f=face: standing(screw(3.4)(q).placed((s, 97, f * 4.1), (90 - 90 * f, 0, 0)), DIAGONAL), head)
             a.add(fin, vane, share='fin', cage=1, **turn)
             a.add(canard, vane, share='canard', cage=1, density=1.1, **turn)
             a.add(shaft, head, (0, 0, 1562), (0, 90, 90 * k + 45), share='shaft', density=.8)

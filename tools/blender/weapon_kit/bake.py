@@ -431,16 +431,23 @@ def visible(tree, corners, directions):
     if size < 1e-9:
         return False
     normal /= size
-    rays = [Vector(d) for d in (normal, *directions[directions @ normal > .02])]
     count = int(min(9, max(2, (size ** .5) / 3)))
     lift = Vector(normal * .02)
+    out = Vector(normal)
+    points = []
     for tri in triangulate(corners, list(range(len(corners)))):
         a, b, c = (corners[i] for i in tri)
         for i in range(count + 1):
             for j in range(count + 1 - i):
                 u, v = .02 + .94 * i / count, .02 + .94 * j / count
                 point = Vector(a + (b - a) * u + (c - a) * v) + lift
-                for ray in rays:
-                    if tree.ray_cast(point, ray)[0] is None:
-                        return True
+                if tree.ray_cast(point, out)[0] is None:
+                    return True
+                points.append(point)
+    # Test each hemisphere direction across all sample points before moving to the next:
+    # partially-buried faces clear on their open corner without exhausting every ray at a buried one.
+    for ray in (Vector(d) for d in directions[directions @ normal > .02]):
+        for point in points:
+            if tree.ray_cast(point, ray)[0] is None:
+                return True
     return False

@@ -1,6 +1,6 @@
 """Gloved hands closed around the rifle, and boots."""
 import numpy as np
-from forms import Sculpt, Shape, box, cylinder, ellipsoid, refine, tube
+from forms import Sculpt, Shape, box, cylinder, ellipsoid, tube
 from player_arms.sculpt import MM, smoothstep
 from rig import J, chain, from_weapon, rigid, to_weapon, unit
 from surfaces import Dress
@@ -44,7 +44,7 @@ def glove(suffix, look, seed):
     if look['heavy']:
         field.add(tube(knuckles + out * .0125, [.0085] * 4, [.0045] * 4, side=np.cross(row, out)), .003)
     field.cut(cylinder(hand + back * .112, hand + back * .19, .08), .003)
-    s = refine(field.mesh(2))
+    s = field.mesh(2)
     q = s.v.copy()
     base, palm = np.asarray(look['glove']), np.asarray(look['palm'])
     d = Dress(s, base, .84)
@@ -96,7 +96,7 @@ def boot(look, seed):
         field.add(shape, .022)
     field.cut(box((x0, .335, -.02), (.12, .10, .12), .001), .002)
     field.cut(box((x0, -.022, .04), (.12, .036, .25), .001), .001)
-    upper = refine(field.mesh(3))
+    upper = field.mesh(3)
     p = upper.v.copy()
     x, y, z = p[:, 0] - x0, p[:, 1], p[:, 2]
     base = np.asarray(look['boot'])
@@ -135,7 +135,7 @@ def boot(look, seed):
         return np.maximum(side - .0025, np.abs(y - .0175) - .0170)
     ground = Sculpt.of([Shape((x0 - .07, -.004, -.10), (x0 + .07, .04, .20), footprint)], .0020, .003)
     ground.cut(box((x0, .0, .012), (.2, .008, .020), .003), .004)
-    sole = refine(ground.mesh(2))
+    sole = ground.mesh(2)
     p = sole.v
     d = Dress(sole, look['sole'], .8)
     lug = np.minimum(np.abs((p[:, 2] / .017 + .2 * np.sin(p[:, 0] * 90)) % 1 - .5) * .017, 1)

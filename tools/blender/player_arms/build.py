@@ -38,7 +38,7 @@ SURFACE_SIZE = 1024
 # ---- sculpt (glove and sleeve are pure NumPy, so fork before touching Blender) ---
 with ProcessPoolExecutor(1, multiprocessing.get_context('fork')) as pool:
     sleeve_job = pool.submit(sleeve.dress)
-    form = glove.anatomy(.0006)
+    form = glove.anatomy(.0008)
     fine, glove_maps = glove.dress(form)
     cloth, shape, hem, sleeve_maps = sleeve_job.result()
 
