@@ -176,6 +176,8 @@ def build_geometry(shop, materials):
         (-.035,.006),(-.037,.013)],.0138,steel,bevel=.00045,rounded=True)
     for z in (-.041,.018):
         box('GI guard mounting ear',(0,.014,z),(.030,.009,.006),anodized,bevel=.0008)
+    # The front pin is buried in the receiver; the rear one stands proud of its ear.
+    cyl('GI guard retaining pin',(0,.0115,.018),.0012,.031,steel,axis='X',sides=20)
     for z in (-.106,.048):cyl('Takedown pin',(0,.049,z),.00315,.040,steel,axis='X',sides=24)
     # Colt reference: a broad sloped deflector, then an outward/rearward assist.
     # Cross-sections taper the casting into the upper, not a thin detached plate.
