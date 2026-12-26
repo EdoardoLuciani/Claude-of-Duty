@@ -1,9 +1,13 @@
 import type * as THREE from 'three';
 import type { Material, Texture } from 'three';
-import type { MeshStandardNodeMaterial } from 'three/webgpu';
+import { MeshPhysicalNodeMaterial, type MeshStandardNodeMaterial } from 'three/webgpu';
 
 import { adoptSurface } from '../core/packed-surface.ts';
 import { isMesh, isTexture } from '../core/three-guards.ts';
+
+/** Dielectric reflectance against a real coating's. At full strength, sun and sky on the surface
+ * outshine black paint and every black gun reads grey. */
+const SHEEN = 0.5;
 
 export interface WeaponSceneMaterials {
   materials: Set<Material>;
@@ -25,7 +29,10 @@ export function convertWeaponScene(
       throw new Error('Weapon GLB: expected single-material mesh primitives');
     let replacement = replacements.get(source);
     if (!replacement) {
-      replacement = adoptSurface(source);
+      const finish = new MeshPhysicalNodeMaterial();
+      replacement = adoptSurface(source, finish);
+      // Glass is all reflection.
+      if (!finish.transparent) finish.specularIntensity = SHEEN;
       configure?.(replacement);
       for (const value of Object.values(replacement as object)) {
         if (isTexture(value)) result.textures.add(value);
