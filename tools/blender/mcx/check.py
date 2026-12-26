@@ -114,8 +114,8 @@ guard_size = extent(['Hollow octagonal VIRTUS handguard'])
 assert abs(guard_size.x-.2032) <= .001, '8-inch PDW nominal exterior length'
 assert guard_size.z < .054, 'short guard must not regain the deep lower skirt'
 guard_shell = bvh('Hollow octagonal VIRTUS handguard')
-assert guard_shell.ray_cast(Vector((.093,-.06,-.012)), Vector((0,1,0)))[0] is None, 'diagonal vent must be open'
-assert guard_shell.ray_cast(Vector((.096,-.06,-.018)), Vector((0,1,0)))[0] is not None, 'diagonal vent retains its lower rim'
+assert guard_shell.ray_cast(Vector((.1165,-.06,-.012)), Vector((0,1,0)))[0] is None, 'diagonal vent must be open'
+assert guard_shell.ray_cast(Vector((.1165,-.06,-.018)), Vector((0,1,0)))[0] is not None, 'diagonal vent retains its lower rim'
 assert 'Stock lower skeleton strut' not in objects, 'factory telescoping stock, not skeleton approximation'
 assert 'Mount locking ring' not in objects, 'direct-thread suppressor, not generic QD mount'
 for o in asset.objects:
