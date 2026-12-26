@@ -18,7 +18,7 @@ from mathutils import Matrix
 from common import active
 from texture_maps import finish_image, map_textures
 from world_props.kit import corner_normals, triangulate
-from world_props.mats import show
+from world_props.mats import Graph, show
 
 from .shapes import HIGH, LOW, frame
 
@@ -113,7 +113,7 @@ class Asset:
         fill = sum((w - 2 * GUTTER) * (h - 2 * GUTTER) for _, (w, h) in best.values()) / (self.size[0] * self.size[1])
         self.report(f'{len(keys)} charts at {lo:.2f} px/mm, {fill:.0%} filled')
         self.uvs = {}
-        self.px_per_mm = np.zeros((self.size[1], self.size[0], 2), np.float32)
+        self.px_per_mm = np.zeros((self.size[1], self.size[0]), np.float32)
         for part in self.parts:
             out = []
             for uv, chart in zip(part.mesh.uvs, part.mesh.charts):
@@ -127,12 +127,9 @@ class Asset:
         for part in self.owners():
             for chart in dict.fromkeys(part.mesh.charts):
                 (x, y, turn), (w, h) = best[part.share, chart]
-                a, b = boxes[id(part), chart]
-                span_u, span_v = (b[1] - a[1], b[0] - a[0]) if turn else (b[0] - a[0], b[1] - a[1])
-                pw, ph = (h, w) if turn else (w, h)
-                px_u = (pw - 2 * GUTTER) / span_u if span_u > 1e-4 else 0.
-                px_v = (ph - 2 * GUTTER) / span_v if span_v > 1e-4 else 0.
-                self.px_per_mm[y:y + ph, x:x + pw] = (min(px_u, lo * 10), min(px_v, lo * 10))
+                if turn:
+                    w, h = h, w
+                self.px_per_mm[y:y + h, x:x + w] = lo * part.density
 
     # ------------------------------------------------------------------- meshes
     def low(self, name, parts, offsets=None, push=False):
@@ -195,19 +192,20 @@ class Asset:
         scene = bpy.context.scene
         scene.render.engine, scene.cycles.device = 'CYCLES', 'CPU'
         scene.cycles.use_denoising = False
-        scene.world = scene.world or bpy.data.worlds.new('World')
-        scene.world.light_settings.distance = self.reach
         owners = self.owners()
         offsets = spread(owners)
         high, finishes = self.detailed(owners, offsets)
         low, cage = self.low('low', owners, offsets), self.low('cage', owners, offsets, True)
         cage.hide_render = True
         self.report(f'{len(high.data.polygons)} detailed faces')
-        target = bpy.data.materials.new('target')
-        target.use_nodes = True
-        node = target.node_tree.nodes.new('ShaderNodeTexImage')
-        target.node_tree.nodes.active = node
-        low.data.materials.append(target)
+        # The runtime mesh's own material: occlusion in R and world up in G, for the assembled pass.
+        target = Graph('target')
+        occlusion = target.node('ShaderNodeAmbientOcclusion', {'Distance': self.reach}, out='AO', samples=AO_SAMPLES)
+        up = target.node('ShaderNodeNewGeometry', out='Normal').xyz()[2]
+        emit = target.node('ShaderNodeEmission', {'Color': target.node('ShaderNodeCombineXYZ', {0: occlusion, 1: up})})
+        target.link(target.tree.nodes.new('ShaderNodeOutputMaterial').inputs['Surface'], emit)
+        node = target.tree.nodes.active = target.tree.nodes.new('ShaderNodeTexImage')
+        low.data.materials.append(target.mat)
         maps = {}
         for key, kind, count in (('lit', 'NORMAL', SAMPLES), ('base', 'EMIT', SAMPLES), ('surface', 'EMIT', 1), ('mask', 'EMIT', SAMPLES)):
             for finish in finishes:
@@ -218,7 +216,7 @@ class Asset:
             shot = self.shoot(node, kind, use_selected_to_active=True, use_cage=True, cage_object='cage')
             if key == 'lit':
                 hit = shot[..., 2] > .53    # a ray slipping between two faces leaves zero, not a normal
-            maps[key], filled = shrink(shot, hit)
+            maps[key], filled = grow(shot, hit)
             self.report(f'{key} baked')
         for obj in (high, cage, low):
             bpy.data.meshes.remove(obj.data)
@@ -228,13 +226,10 @@ class Asset:
         place = lambda parts: [away.get(p.group, np.zeros(3)) for p in parts]
         copies = [p for p in self.parts if not p.high]
         body = self.low('assembled', owners, place(owners))
-        assembled_mat = assembled_material(self.reach)
-        assembled_node = assembled_mat.node_tree.nodes['BakeTarget']
-        body.data.materials.append(assembled_mat)
+        body.data.materials.append(target.mat)
         shade = self.low('shade', copies, place(copies)) if copies else None
         active(body)
-        assembled = self.shoot(assembled_node, 'EMIT')
-        bpy.data.materials.remove(assembled_mat)
+        assembled = self.shoot(node, 'EMIT')
         for obj in filter(None, (body, shade)):
             bpy.data.meshes.remove(obj.data)
         self.report('assembled occlusion baked')
@@ -256,14 +251,15 @@ class Asset:
         normal, color, (fine, rough, metal) = maps['lit'] * 2 - 1, maps['base'], np.moveaxis(maps['surface'], 2, 0)
         noise, height, amount = np.moveaxis(maps['mask'], 2, 0)
         open_, up = assembled[..., 0], assembled[..., 1]
-        normal = np.where(filled[..., None], normal / np.maximum(np.linalg.norm(normal, axis=2), 1e-6)[..., None], (0, 0, 1))
-        dx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * .5 * self.px_per_mm[..., 0]
-        dy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * .5 * self.px_per_mm[..., 1]
-        bump = np.stack([-dx, -dy, np.ones_like(dx)], 2)
-        bump /= np.maximum(np.linalg.norm(bump, axis=2, keepdims=True), 1e-6)
-        normal = np.where(filled[..., None], rnm_blend(normal, bump), (0, 0, 1))
+        normal /= np.maximum(np.linalg.norm(normal, axis=2, keepdims=True), 1e-6)
+        dx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * .5 * self.px_per_mm
+        dy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * .5 * self.px_per_mm
+        # Reoriented normal mapping: tilt the height's slope onto the bevel normal.
+        t, slope = normal + (0, 0, 1), np.stack([dx, dy, np.ones_like(dx)], 2)
+        normal = t * (t * slope).sum(2, keepdims=True) / t[..., 2:] - slope
+        normal = np.where(filled[..., None], normal / np.linalg.norm(normal, axis=2, keepdims=True), (0, 0, 1))
         shut = 1 - open_
-        settle = np.clip(shut * 1.25 + (1 - fine) * .5 + np.clip(up * 2 - 1, 0, 1) * .3 + (noise - .5) * 2.4, 0, 1.5)
+        settle = np.clip(shut * 1.25 + (1 - fine) * .5 + np.clip(up, 0, 1) * .3 + (noise - .5) * 2.4, 0, 1.5)
         dirt = np.clip((settle - .42) / .7, 0, 1) * np.clip(amount * self.grime, 0, 1)
         color = color + (np.array(DUST) * (.75 + .5 * noise[..., None]) - color) * dirt[..., None] * .8
         rough = rough + (.92 - rough) * dirt
@@ -307,47 +303,7 @@ def link(name, data):
     return obj
 
 
-def assembled_material(reach):
-    """Emit assembled ambient occlusion in R and world-up normal in G in one pass."""
-    mat = bpy.data.materials.new('assembled_ao')
-    mat.use_nodes = True
-    nodes, links = mat.node_tree.nodes, mat.node_tree.links
-    nodes.clear()
-    out, emit = nodes.new('ShaderNodeOutputMaterial'), nodes.new('ShaderNodeEmission')
-    ao = nodes.new('ShaderNodeAmbientOcclusion')
-    ao.samples = AO_SAMPLES
-    ao.inputs['Distance'].default_value = reach
-    geo = nodes.new('ShaderNodeNewGeometry')
-    sep = nodes.new('ShaderNodeSeparateXYZ')
-    up = nodes.new('ShaderNodeMath')
-    up.operation = 'MULTIPLY_ADD'
-    up.inputs[1].default_value = .5
-    up.inputs[2].default_value = .5
-    pack = nodes.new('ShaderNodeCombineXYZ')
-    target = nodes.new('ShaderNodeTexImage')
-    target.name = 'BakeTarget'
-    nodes.active = target
-    links.new(geo.outputs['Normal'], sep.inputs[0])
-    links.new(sep.outputs['Z'], up.inputs[0])
-    links.new(ao.outputs['AO'], pack.inputs[0])
-    links.new(up.outputs[0], pack.inputs[1])
-    links.new(pack.outputs[0], emit.inputs['Color'])
-    links.new(emit.outputs['Emission'], out.inputs['Surface'])
-    return mat
-
-
-def rnm_blend(base, detail):
-    """Reoriented normal mapping blend of unit tangent-space normals."""
-    t = base.copy()
-    t[..., 2] += 1.
-    u = detail.copy()
-    u[..., :2] *= -1.
-    dot = np.sum(t * u, axis=-1, keepdims=True)
-    out = t * dot / np.maximum(t[..., 2:3], 1e-6) - u
-    return out / np.maximum(np.linalg.norm(out, axis=-1, keepdims=True), 1e-6)
-
-
-def shrink(pixels, hit):
+def grow(pixels, hit):
     """Grow the hit texels across the gutter so misses and seams never bleed dark."""
     weight = hit.astype(np.float32)[..., None]
     total = pixels * weight

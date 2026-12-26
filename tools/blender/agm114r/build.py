@@ -34,18 +34,9 @@ def hull_radius(station):
 
 
 # ------------------------------------------------------------------------ artwork
-def wrapped(canvas, station, side=1, radius=RADIUS, up=1, **ink):
-    """Roll artwork round the hull, centred on one side. The canvas runs aft along +y, or forward
-    along it with `up` -1."""
-    return Ink(canvas, (0, station, 0), (side, 0, 0), (0, up, 0), wrap=radius, reach=12, **ink)
-
-
-def lettering(side, w, h, rows, face='sans', spacing=1.05):
-    """Lines (body, height above the centre, cap) that read along the hull, upright below the rail."""
-    c = Canvas(w, h, 6)
-    for body, y, cap in rows:
-        c.text(body, -side * y, 0, cap, face, spacing=spacing, turn=90 * side)
-    return c
+def wrapped(canvas, station, side=1, radius=RADIUS, **ink):
+    """Roll artwork round the hull, centred on one side. The canvas runs aft along +y."""
+    return Ink(canvas, (0, station, 0), (side, 0, 0), (0, 1, 0), wrap=radius, reach=12, **ink)
 
 
 def markings():
@@ -59,8 +50,10 @@ def markings():
     yellow = dict(color=YELLOW, rough=.5, depth=.3, worn=.15)
     inks = [wrapped(band, 342, **yellow), wrapped(band, 818, **yellow), wrapped(patch, 1086, **yellow)]
     for side in (1, -1):
-        inks.append(wrapped(lettering(side, 74, 74, [('R2', 16, 24), ('R2', -16, 24)], 'stamp'), 101, side, 74,
-                            color=STENCIL, rough=.7, depth=.25, worn=.45))
+        code = Canvas(74, 74, 6)    # reads along the hull, upright below the rail
+        for y in (16, -16):
+            code.text('R2', -side * y, 0, 24, 'stamp', spacing=1.05, turn=90 * side)
+        inks.append(wrapped(code, 101, side, 74, color=STENCIL, rough=.7, depth=.25, worn=.45))
     return inks
 
 

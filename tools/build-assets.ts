@@ -5,9 +5,9 @@
  * OW_SKIP_ASSETS=1 (`bun run build:ci`) skips Blender/model assets, but builds the world, which
  * runs Blender only for a changed prop recipe.
  *
- * Player arms run alongside independent standalone builds (attachments, props, soldiers,
- * surfaces); as soon as arms finish, the seven weapons (which load player-arms.blend) join the
- * same bounded pool. The Bun stages (procedural textures, world generation) keep their own caches.
+ * One bounded pool runs player arms, then the independent standalone builds (attachments, props,
+ * soldiers, surfaces), then the weapons, which load player-arms.blend and so wait for the arms.
+ * The Bun stages (procedural textures, world generation) keep their own caches.
  *
  * Input hashes live in .cache/assets/, outside node_modules so `bun ci` keeps them.
  * Usage: bun tools/build-assets.ts [--force]   Env: BLENDER, GLTFPACK tool paths.
@@ -45,6 +45,8 @@ interface AssetStep {
   outputs: string[];
   salt?: string[];
   commands: Array<[string, ...string[]]>;
+  /** A step that must finish first; queue it earlier. */
+  after?: AssetStep;
 }
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -90,7 +92,7 @@ const ARMS: AssetStep = {
   ],
 };
 
-/** MODEL_COOKS entries cooked by their own step before the pool, not by cookStep. */
+/** MODEL_COOKS entries cooked by their own step, not by cookStep. */
 const OWN_STEPS: Partial<Record<ModelId, AssetStep>> = { arms: ARMS };
 
 /** A standalone Blender build: `tools` starts with the build script or its directory, plus
@@ -248,36 +250,18 @@ async function build(step: AssetStep): Promise<void> {
   console.log(`[assets] ${step.id}: built in ${((performance.now() - start) / 1000).toFixed(0)}s`);
 }
 
-/** Build steps on JOBS workers; `onDone` may enqueue dependents into the same pool. */
-async function pool(
-  initial: AssetStep[],
-  onDone?: (step: AssetStep) => AssetStep[]
-): Promise<void> {
-  const queue = [...initial];
-  let active = 0;
-  const waiters: Array<() => void> = [];
-  const wakeAll = (): void => {
-    while (waiters.length) waiters.shift()?.();
-  };
+/** Build steps in order on JOBS workers; stops starting new steps after a failure. */
+async function pool(steps: AssetStep[]): Promise<void> {
+  const queue = [...steps];
+  const started = new Map<AssetStep, Promise<void>>();
   await Promise.all(
     Array.from({ length: JOBS }, async (): Promise<void> => {
-      while (!failed) {
-        const step = queue.shift();
-        if (!step) {
-          if (active === 0) break;
-          await new Promise<void>((resolve): void => {
-            waiters.push(resolve);
-          });
-          continue;
-        }
-        active++;
-        try {
-          await build(step);
-          if (!failed && onDone) queue.push(...onDone(step));
-        } finally {
-          active--;
-          wakeAll();
-        }
+      for (let step = queue.shift(); step; step = queue.shift()) {
+        if (step.after) await started.get(step.after);
+        if (failed) break;
+        const work = build(step);
+        started.set(step, work);
+        await work;
       }
     })
   );
@@ -292,18 +276,18 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const stages = [stage('export-world.ts', ...force)];
   if (!process.env.OW_SKIP_ASSETS) {
     mkdirSync(CACHE, { recursive: true });
-    // Weapons load the arms blend, so they wait for ARMS; standalone builds run concurrently.
+    // Weapons load the arms blend, so they wait for it and hash its inputs.
     const armsHash = inputHash(ARMS);
     const weapons = Object.keys(MODEL_COOKS)
       .filter(isModelId)
       .filter(
         (id): boolean => !Object.hasOwn(OWN_STEPS, id) && !Object.hasOwn(STANDALONE_BUILDS, id)
       )
-      .map((id): AssetStep => cookStep(id, [armsHash]));
+      .map((id): AssetStep => ({ ...cookStep(id, [armsHash]), after: ARMS }));
     const standalone = Object.keys(STANDALONE_BUILDS)
       .filter(isModelId)
       .map((id): AssetStep => cookStep(id, []));
-    await pool([ARMS, ...standalone], (step): AssetStep[] => (step.id === ARMS.id ? weapons : []));
+    await pool([ARMS, ...standalone, ...weapons]);
     if (!failed) stages.push(stage('export-proc-textures.ts', ...force));
   }
   const codes = await Promise.all(stages);

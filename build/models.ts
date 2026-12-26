@@ -67,7 +67,7 @@ const soldier = (
   flags: BAKED,
 });
 export const MODEL_COOKS = {
-  // tools/build-assets.ts cooks this in its arms step, before the pooled weapon builds.
+  // tools/build-assets.ts cooks this in its arms step, before the weapon builds.
   arms: {
     directory: '.cache/blender/player/arms',
     source: 'arms.glb',

@@ -5,7 +5,6 @@
 """
 from concurrent.futures import ThreadPoolExecutor
 import json
-import os
 from pathlib import Path
 import struct
 import sys
@@ -16,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[2] / '.cache/blender/world-surfaces/world-surfaces.glb'
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 
+import bpy
 import numpy as np
 
 import tile
@@ -93,8 +93,9 @@ def carrier(baked):
 def main():
     args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     tile.grid(), tile._frequency()
-    # NumPy releases the GIL; a layer peaks near 1 GB, so cap the pool for concurrent CI jobs.
-    with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
+    # NumPy releases the GIL. Stay within the `-t` budget: build-assets.ts runs several builds at
+    # once, and a layer peaks near 1 GB.
+    with ThreadPoolExecutor(min(6, bpy.context.scene.render.threads)) as pool:
         baked = list(pool.map(bake, args or LAYERS))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     if args:
