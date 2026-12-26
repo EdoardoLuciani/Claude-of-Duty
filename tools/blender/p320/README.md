@@ -8,10 +8,18 @@ blender -b .cache/blender/weapons/p320-full-size/p320-full-size.blend --python-e
   --python tools/blender/p320/check.py
 ```
 
-Scratch review: `build.py -- --output DIR`, then `bun build/models.ts p320 DIR`.
+Scratch review: `build.py -- --output DIR` (add `--quick` for a coarse bake), then `bun build/models.ts p320 DIR`.
+
+`geometry.py` holds the silhouette and everything that moves; lettering, pins, ribs and the grip
+texture in `finishes.py` exist only in the [baked atlas](../weapon_kit/README.md). The tritium vials
+are the only emissive texels. The saved scene keeps the named parts in `P320 | authored components`,
+which the checks measure; joined copies of them form the exported `P320_surface` skin.
 
 References: [SIG catalog](https://www.sigsauer.com/media/sigsauer/resources/SOF_P320_Section.pdf#page=5),
 [2017 catalog p. 25](https://luxuscap.com/wp-content/uploads/2025/12/2017-SIG-Sauer-Catalog.pdf#page=26);
+close-ups of the [muzzle and controls](https://athlonoutdoors.com/article/gun-review-sig-sauers-striker-fired-p320-9mm/),
+[sights and slide](https://www.indianagunowners.com/threads/sig-sauer-p320-review-and-range-report-warning-lots-of-images.350889/),
+[profiles](https://personaldefenseworld.com/2014/12/massad-ayoob-tests-sig-sauer-p320-9mm) and [frame](https://reloadyourgear.com/sig-sauer-p320/);
 inspect motion references the [CS2 Glock-18](https://www.youtube.com/watch?v=-7spynqkYTk&t=2s).
 
 | Datum          | Owner                                          |

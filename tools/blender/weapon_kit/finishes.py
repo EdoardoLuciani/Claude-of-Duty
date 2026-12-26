@@ -76,9 +76,9 @@ def phosphate(rough, grain, soot, inks):
     return coated(PHOSPHATE, rough, STEEL, grain=grain, bare=.28, thin=1.6, dust=.14, inks=inks, soot=soot)
 
 
-def sight(wear=.05):
+def sight(wear=.05, inks=()):
     """Matte steel round an aperture, close to the eye."""
-    return coated(PHOSPHATE, .62, STEEL, wear=wear, scuff=.1, grain=.5, polish=.04, dust=.1)
+    return coated(PHOSPHATE, .62, STEEL, wear=wear, scuff=.1, grain=.5, polish=.04, dust=.1, inks=inks)
 
 
 def bright(f0=STEEL, rough=.3, dust=.12, soot=(), inks=()):
@@ -111,8 +111,9 @@ def copper():
     return cartridge(COPPER, .3)
 
 
-def moulded(color, rough=.62, grain=.6, wear=.3, scuff=.3, dust=.24, inks=(), soot=()):
-    """Glass-filled nylon: moulded grain, rubbed glossy where hands and slings run."""
+def moulded(color, rough=.62, grain=.6, wear=.3, scuff=.3, dust=.24, inks=(), soot=(), panels=()):
+    """Glass-filled nylon: moulded grain, rubbed glossy where hands and slings run. `panels` are masks of
+    a coarse, wormy texture etched for grip; their half-strength borders stay smooth grooves."""
     s = GunFinish('moulded', .9, 1.8)
     spark = s.noise(s.p, 1 / .95, 3, .7)
     cell = s.cells(s.p, 1 / (.95 * .9), 'SMOOTH_F1')
@@ -122,6 +123,18 @@ def moulded(color, rough=.62, grain=.6, wear=.3, scuff=.3, dust=.24, inks=(), so
     body = s.mix(body, times(color, 1.8), (rub * .5 + scratch * .4 * scuff).sat())
     r = rough + (s.mid - .5) * .12 + (spark - .5) * .1 - rub * .2 + scratch * .1
     height = (cell * .5 + spark * .6) * grain * (1 - rub * .75) - scratch * .2
+    if panels:
+        drawn = 0
+        for ink in panels:
+            drawn = ink.mask(s).max(drawn)
+        rim, panel = s.step(drawn, .15, .35), s.step(drawn, .65, .85)
+        # Level lines of a noise field wander like the worms etched into a real mould.
+        level = lambda seed, size: (s.noise(s.vector('ADD', s.p, (seed, seed * .3, seed * .7)), 1 / size, 1.5, .5) - .5).abs()
+        worm = s.step(level(0, 1.5), .10, .025).max(s.step(level(71, 1.9), .07, .02))
+        etched = s.mix(s.mix(times(color, .55), times(color, 1.3), worm), times(color, 2.0), worm * s.rub * .5)
+        body = s.mix(body, etched, panel)
+        r = s.lerp(r, .80 - worm * (.14 + s.rub * .16), panel)
+        height = s.lerp(s.lerp(height, -2.2, rim), worm * 2.3 + spark * .5 - .6, panel)
     body, r, metal, height = s.print(inks, body, r, 0., height)
     body = s.mix(body, times(color, .5), s.cavity * .5)
     body, r = s.soot(soot, body, r)

@@ -39,6 +39,10 @@ class Detail:
     def screw(self, name, at, out, r, kind='hex', **how):
         self.shop.fastener(self.parts[name], self.xyz(at), self.xyz(out), r, kind, up=self.xyz(self.up), **how)
 
+    def stamp(self, name, at, out, up, outline, depth, **how):
+        """Press (or raise) an (across, up) outline in millimetres anywhere on a part."""
+        self.shop.stamp(self.parts[name], self.xyz(at), self.xyz(out), self.xyz(up), outline, depth, **how)
+
     def rows(self, name, at, out, up, *how, step=None, **more):
         self.shop.grooves(self.parts[name], self.xyz(at), self.xyz(out), self.xyz(up), *how,
                           step=self.xyz(step) if step else None, **more)

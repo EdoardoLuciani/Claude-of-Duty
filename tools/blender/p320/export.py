@@ -65,20 +65,19 @@ def sample_controls(asset):
     bpy.context.view_layer.update()
 
 
-def export_asset(asset, coords, clips, output):
+def export_asset(asset, clips, output):
     with without_review_hands():
         sample_controls(asset)
         bpy.ops.object.select_all(action='DESELECT')
         for obj in asset.objects:
-            if obj != coords:
-                obj.select_set(True)
+            obj.select_set(True)
         bpy.ops.export_scene.gltf(
             filepath=str(output / 'p320-full-size.glb'), export_format='GLB', use_selection=True,
             export_animations=True, export_animation_mode='ACTIONS', export_merge_animation='NLA_TRACK',
             export_anim_single_armature=False,
             export_frame_range=False, export_force_sampling=False,
             export_optimize_animation_keep_anim_object=True,
-            export_sampling_interpolation_fallback='LINEAR', export_extras=True, export_yup=True,
+            export_sampling_interpolation_fallback='LINEAR', export_tangents=True, export_extras=True, export_yup=True,
             export_materials='EXPORT', export_cameras=False, export_lights=False,
         )
     # Read-only validation; never repair the GLB, textures or animation samplers.
@@ -89,7 +88,7 @@ def export_asset(asset, coords, clips, output):
     for mount, part in [('MOUNT_muzzle', 'barrel'), ('MOUNT_rail', 'frame')]:
         assert nodes[mount] in doc['nodes'][nodes[part]].get('children', []), (mount, 'lost moving bone parent')
     stats = glb.summary(path, doc)
-    assert stats['primitives'] == 3 and stats['materials'] == 1, stats
+    assert stats['primitives'] == 3 and stats['materials'] == 1 and stats['images'] == 4, stats
     for name in ('MUZZLE_device', 'MUZZLE_device_removed'):
         assert nodes[name] in doc['nodes'][nodes['barrel']].get('children', []), name
     assert stats['triangles'] < 18_000, stats

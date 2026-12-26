@@ -41,49 +41,33 @@ def attachment_geometry(id, output=None):
 
 
 def check_sight_emission(surface):
-    """Sample each projected inset and check the rear housing stays neutral."""
-    atlas = bpy.data.images['P320_emission']
-    width, height = atlas.size
+    """The three vials glow green on the packed atlas, and the sights beside them stay neutral and dark."""
+    images = {name: bpy.data.images['P320_' + name] for name in ('emission', 'color')}
     geometry = tree([surface])
-    for x, y, z in [(-.0048, -.03655, .0531), (.0048, -.03655, .0531), (0, .12915, .0528)]:
-        origin = surface.matrix_world @ Vector((x, y - .002, z))
-        direction = surface.matrix_world.to_3x3() @ Vector((0, 1, 0))
-        hit, normal, _, _ = geometry.ray_cast(origin, direction, .006)
-        assert hit is not None, 'missing SIGLITE host surface'
-        # The bake projects along the host normal, including the sloped rear face.
-        centre = surface.matrix_world @ Vector((x, y, z))
-        hit, _, face, _ = geometry.ray_cast(centre + normal * .002, -normal, .006)
-        assert hit is not None, 'missing projected SIGLITE inset'
+
+    def sample(name, point):
+        origin = surface.matrix_world @ (point - Vector((0, .003, 0)))
+        hit, _, face, _ = geometry.ray_cast(origin, surface.matrix_world.to_3x3() @ Vector((0, 1, 0)), .006)
+        assert hit is not None, ('missing sight surface', tuple(point))
         polygon = surface.data.polygons[face]
         vertices = [surface.matrix_world @ surface.data.vertices[i].co for i in polygon.vertices]
         coords = [Vector((*surface.data.uv_layers[0].data[i].uv, 0)) for i in polygon.loop_indices]
         uv = barycentric_transform(hit, *vertices, *coords)
+        width, height = images[name].size
         pixel = (int(uv.y * height) * width + int(uv.x * width)) * 4
-        red, green, _ = atlas.pixels[pixel:pixel + 3]
-        assert green > .1 and green > red * 1.5, ('SIGLITE emission lost in atlas', x, y, green)
-        if x:
-            origin = surface.matrix_world @ Vector((x + .0012, y - .002, z))
-            hit, _, face, _ = geometry.ray_cast(origin, direction, .006)
-            assert hit is not None, 'missing rear sight housing'
-            polygon = surface.data.polygons[face]
-            vertices = [surface.matrix_world @ surface.data.vertices[i].co for i in polygon.vertices]
-            coords = [Vector((*surface.data.uv_layers[0].data[i].uv, 0)) for i in polygon.loop_indices]
-            uv = barycentric_transform(hit, *vertices, *coords)
-            base = bpy.data.images['P320_base']
-            pixel = (int(uv.y * base.size[1]) * base.size[0] + int(uv.x * base.size[0])) * 4
-            red, green, _ = base.pixels[pixel:pixel + 3]
-            assert green <= red * 1.2, ('SIGLITE green bleeds onto rear housing', x, red, green)
-            rim = surface.matrix_world @ Vector((x, -.03648, z + .0008))
-            hit, _, face, _ = geometry.ray_cast(rim + normal * .002, -normal, .006)
-            assert hit is not None, 'missing projected upper SIGLITE ring'
-            polygon = surface.data.polygons[face]
-            vertices = [surface.matrix_world @ surface.data.vertices[i].co for i in polygon.vertices]
-            coords = [Vector((*surface.data.uv_layers[0].data[i].uv, 0)) for i in polygon.loop_indices]
-            uv = barycentric_transform(hit, *vertices, *coords)
-            pixel = (int(uv.y * height) * width + int(uv.x * width)) * 4
-            blue = bpy.data.images['P320_normal'].pixels[pixel + 2]
-            assert blue > .5, ('SIGLITE upper ring normal faces inward', x, blue)
-    print('P320_SIGLITE_OK: three green inset centres, neutral housing and front-facing upper rings')
+        return images[name].pixels[pixel:pixel + 3]
+
+    vials = [o for o in bpy.data.collections['P320 | authored components'].objects if o.name.startswith('SIGLITE | tritium vial')]
+    assert len(vials) == 3, 'two rear vials and one front'
+    for vial in vials:
+        centre = surface.matrix_world.inverted() @ vial.matrix_world @ (sum((Vector(p) for p in vial.bound_box), Vector()) / 8)
+        beside = centre + Vector((.0014, 0, 0))
+        red, green, _ = sample('emission', centre)
+        assert green > .1 and green > red * 1.5, ('SIGLITE emission lost in atlas', vial.name, green)
+        assert max(sample('emission', beside)) < .01, ('SIGLITE glow bleeds onto its sight', vial.name)
+        red, green, _ = sample('color', beside)
+        assert green <= red * 1.2, ('SIGLITE green bleeds onto its sight', vial.name, red, green)
+    print('P320_SIGLITE_OK: three green vials in neutral, dark sights')
 
 
 def check_mounts(clips):

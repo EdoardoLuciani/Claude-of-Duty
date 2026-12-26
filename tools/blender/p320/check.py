@@ -40,14 +40,10 @@ def check_inspect_grip(end):
 s=bpy.context.scene;clips=json.loads(s['clips'])
 assert s.unit_settings.system=='METRIC'
 assert len(clips)==8
-for suffix in ('base','orm','normal','emission'):
-    images=[im for im in bpy.data.images if im.name.startswith('P320_'+suffix) or im.name=='p320-'+suffix+'.png']
-    assert images and images[0].packed_file, 'packed '+suffix
-    expected=1024
-    assert list(images[0].size)==[expected,expected]
-wordmark=bpy.data.objects['Mark | SIGSAUER  P320']
-assert wordmark['bake_projected_vertices']==len(wordmark.data.vertices), wordmark.name
-assert all(p.normal.z>0 for p in wordmark.data.polygons), 'no reversed coincident glyph caps'
+for suffix,expected in (('color',2048),('surface',2048),('normal',2048),('emission',1024)):
+    image=bpy.data.images['P320_'+suffix]
+    assert image.packed_file, 'packed '+suffix
+    assert list(image.size)==[expected,expected]
 maximum=0
 skin_error=0
 arm=bpy.data.objects['P320_SKIN']
@@ -62,7 +58,7 @@ assert max((frame.matrix_world@v.co).y for v in frame.data.vertices)<=max((slide
 # Check the source's stock envelope in rig-local metres, excluding the optional threaded barrel extension.
 rest = bpy.data.objects['P320_RIG'].matrix_world.inverted()
 threaded = set(bpy.data.objects['MUZZLE_device_removed'].children_recursive)
-points = [rest @ o.matrix_world @ v.co for o in bpy.data.collections['P320 | high bake source (not exported)'].objects
+points = [rest @ o.matrix_world @ v.co for o in bpy.data.collections['P320 | authored components'].objects
           if o.type == 'MESH' and o not in threaded for v in o.data.vertices]
 span = tuple(max(p[i] for p in points)-min(p[i] for p in points) for i in range(3))
 assert all(abs(a-b)<.001 for a,b in zip(span,(.033,.203,.140))), ('stock Full-Size envelope', span)
@@ -80,13 +76,13 @@ for vertex in surface.data.vertices:
     assert part in membership, 'expected mechanical group: '+part
     membership[part]+=1
 assert all(membership.values()), 'every mechanical joint must own geometry: '+str(membership)
-# Decimation must not smear the bevel/recess normals across the planar slide.
+# Bevel and recess normals must not smear across the planar slide.
 slide_vertices={v.index for v in surface.data.vertices
                 if surface.vertex_groups[v.groups[0].group].name=='slide'}
 local=rest@surface.matrix_world
 positions=[local@v.co for v in surface.data.vertices]
 for plane,normal,point,alignment in (
-    ('raked rear',Vector((0,-.0227,.006)).normalized(),Vector((0,-.038,.0497)),.998),
+    ('raked rear',Vector((0,-.0225,.005)).normalized(),Vector((0,-.0325,.0497)),.998),
     ('roof',Vector((0,0,1)),Vector((0,0,.0497)),.95),
 ):
     faces=[f for f in surface.data.polygons if f.area>1e-7 and (local.to_3x3()@f.normal).dot(normal)>.99

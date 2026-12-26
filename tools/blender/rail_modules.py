@@ -20,7 +20,7 @@ from attachment_source import bounds, geometry, surface, tree
 # Only mating rail surfaces may contact the clamp, inside the local seat patch.
 PROFILES = {
     'm4': ('M4_RIG', 'M4A1 | authored components', 'handguard', ('RIS II 1 tooth',)),
-    'p320': ('P320_RIG', 'P320 | high bake source (not exported)', 'frame', ('Frame |',)),
+    'p320': ('P320_RIG', 'P320 | authored components', 'frame', ('Frame |',)),
     'evolys': ('EVOLYS_RIG', 'EVOLYS | authored components', 'handguard', ('Laser rail adapter tooth',)),
     'm590': ('M590_RIG', 'M590 | authored components', 'receiver', ('Laser rail adapter tooth',)),
     'ax338': ('AX338_RIG', 'AX338 | authored components', 'AX338_RIG', ('Laser rail adapter tooth',)),
