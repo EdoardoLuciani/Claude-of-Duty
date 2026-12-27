@@ -6,6 +6,7 @@ import json
 import math
 import bpy
 from mathutils import Vector, Quaternion, Matrix
+from common import fcurves
 from review_hands import author_review_hands
 
 C=Matrix(((1,0,0),(0,0,-1),(0,1,0)));CI=C.inverted();FPS=120
@@ -13,21 +14,6 @@ C=Matrix(((1,0,0),(0,0,-1),(0,1,0)));CI=C.inverted();FPS=120
 def xyz(v):return C@Vector(v)
 def quat(q):return (C@q.to_matrix()@CI).to_quaternion()
 def eq(e):return Quaternion((1,0,0),e[0])@Quaternion((0,1,0),e[1])@Quaternion((0,0,1),e[2])
-
-def charging_contact_reference(action,duration):
-    """Original neighboring wrist-z keys keep the calibrated charging stroke.
-
-    A released waypoint must not change AUTO_CLAMPED handles inside .82–.88.
-    Game -Z is Blender +Y; the five original keys reproduce those handles.
-    """
-    reference=action.copy()
-    curve=next(c for layer in reference.layers for strip in layer.strips for bag in strip.channelbags for c in bag.fcurves if c.data_path=='location' and c.array_index==1)
-    curve.keyframe_points.clear()
-    for fraction,z in ((.77,-.16),(.80,-.075),(.82,-.068),(.88,-.003),(.93,-.003)):
-        point=curve.keyframe_points.insert(fraction*duration*FPS,-z)
-        point.interpolation='BEZIER';point.handle_left_type='AUTO_CLAMPED';point.handle_right_type='AUTO_CLAMPED'
-    curve.update()
-    return reference,curve
 
 def author_actions(root,asset,rig,parts,belt,belt_pos):
     scene=bpy.context.scene
@@ -82,6 +68,14 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
         for side in ('left','right'):pose(side,0);pose(side,duration)
         bone_pose(0);bone_pose(duration)
     def finish(name):
+        # Keys blend by component: opposite signs would turn a wrist the long way round.
+        for side in hand_controls.values():
+            turn=[c for c in fcurves(side['wrist'].animation_data.action) if c.data_path=='rotation_quaternion']
+            keys=list(zip(*(c.keyframe_points for c in turn)))
+            for before,after in zip(keys,keys[1:]):
+                if sum(a.co.y*b.co.y for a,b in zip(before,after))<0:
+                    for point in after:point.co.y*=-1
+            for c in turn:c.update()
         for o in all_parts:
             ad=o.animation_data;a=ad.action
             for layer in a.layers:
@@ -96,7 +90,7 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
         p=copy.deepcopy(ref['sides'][side]['grip']);p['fingers']=[[.15,.25,.18],[.20,.30,.20],[.25,.32,.24],[.32,.36,.27]];p['thumb']=[.12,.20];return p
     def index_pose(angles,spread):
         p=copy.deepcopy(ref['sides']['right']['grip']);p['fingers'][0]=angles;p['fingerSpread'][0]=spread;return p
-    indexed=index_pose((.205,.08,.12),.03)
+    indexed=index_pose((.235,.03,.12),.03)
     # Retract past the guard before extending the index alongside the receiver.
     clear_guard=index_pose((.273,.113,.388),.270)
     def contact(name,time,pos=None):
@@ -113,7 +107,7 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
         bone_pose(0,0);bone_pose(.008,0);bone_pose(.050,1);bone_pose(duration,1)
         # Follow the moving trigger with the pad, not a uniform curl that
         # drives the whole index knuckle into the grip.
-        p=index_pose((.394,.225,.567),.463)
+        p=index_pose((.370,.462,.613),.340)
         pose('right',.010,p=p);pose('right',.040,p=p);pose('right',.075)
         clips[name]['events']=[{'time':.014,'event':'review_ignition'},{'time':.042,'event':'review_feed'}];finish(name)
     for name,d,empty in [('Reload_Tactical',3.4,False),('Reload_Empty',4.8,True)]:
@@ -133,32 +127,38 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
         # Keep the fingers curled until below and outboard of the lower rail.
         pose('left',.025*d,release)
         pose('left',.05*d,outboard)
-        pose('left',.08*d,[-.26,.035,-.230],p=relaxed('left'))
-        contact('feed',.16*d);contact('feed',.23*d,[-.15,.083,-.19])
-        pose('left',.245*d,[-.175,-.06,-.12],p=relaxed('left'))
-        contact('pouch',.265*d,[-.17,-.215,-.10])
+        pose('left',.08*d,[-.26,.035,-.190],p=relaxed('left'))
+        contact('feed',.16*d);contact('feed',.23*d,[-.15,.083,-.15])
+        pose('left',.245*d,[-.175,-.06,-.078],p=relaxed('left'))
+        contact('pouch',.265*d,[-.17,-.215,-.058])
         removed=Vector(ref['pouch']['pos'])+Vector((-.08,-.25,.06))
         contact('pouch',.28*d);contact('pouch',.38*d,removed);contact('pouch',.40*d,removed);contact('pouch',.57*d)
         # Retract outboard before lifting from the pouch to the feed mouth;
         # a direct interpolated lift sweeps the sleeve through the pouch.
-        pose('left',.595*d,[-.165,-.14,-.12],p=relaxed('left'))
-        pose('left',.62*d,[-.175,.035,-.13],p=relaxed('left'))
+        pose('left',.595*d,[-.165,-.14,-.078],p=relaxed('left'))
+        pose('left',.62*d,[-.175,.035,-.0675],p=relaxed('left'))
         # Follow the evaluated pouch path at authoring frequency, not merely
         # an endpoint interpolation that lets the glove detach mid-stroke.
         for first,last,part in [(.27,.375,pouch),(.40,.57,spare)]:
             for f in range(math.ceil(first*d*FPS),math.floor(last*d*FPS)+1):
                 scene.frame_set(f);pm=Matrix.LocRotScale(part.location,part.rotation_quaternion,Vector((1,1,1)))
                 gm=CI.to_4x4()@pm@C.to_4x4();contact('pouch',f/FPS,gm@Vector(ref['pouch']['pos']))
-        contact('feed',.64*d);contact('feed',.70*d);contact('feed',.77*d,[-.145,.095,-.16])
+        contact('feed',.64*d);contact('feed',.70*d);contact('feed',.760*d,[-.145,.095,-.1175])
         if empty:
             for k,z in [(0,.050),(.80,.050),(.88,.065),(.93,.050),(1,.050)]:key(bolt,k*d,(0,0,z))
             for k,z in [(0,0),(.82,0),(.88,.065),(.93,0),(1,0)]:key(charging,k*d,(0,0,z))
             # Carry the released hand behind the optic, palm vertical and
             # fingers down, instead of stretching above the sight/shoulder line.
             passage=Quaternion((0,0,math.sqrt(.5),math.sqrt(.5)))
-            pose('left',.785*d,[-.20,.02,.14],q=passage,p=relaxed('left'))
-            pose('left',.805*d,[.20,.02,.14],q=passage,p=relaxed('left'))
-            contact('charging',.82*d);contact('charging',.88*d,[.123,.135,-.003])
+            pose('left',.773*d,[-.20,.02,.14],q=passage,p=relaxed('left'))
+            pose('left',.791*d,[.20,.02,.14],q=passage,p=relaxed('left'))
+            # Reach the knob from outboard, clear of the receiver.
+            contact('charging',.809*d,[0.215,0.019,-.170])
+            wrist=Vector(ref['charging']['pos']);contact('charging',.82*d)
+            # Follow the evaluated handle stroke, as with the pouch.
+            for f in range(math.ceil(.82*d*FPS),math.floor(.88*d*FPS)+1):
+                scene.frame_set(f);contact('charging',f/FPS,wrist+CI@charging.location)
+            contact('charging',.88*d,wrist+Vector((0,0,.065)))
             pose('left',.91*d,[.20,.02,.14],q=passage,p=relaxed('left'))
             pose('left',.94*d,[-.26,.02,.14],q=passage,p=relaxed('left'))
         else:
@@ -174,15 +174,6 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
         clips[name]['events']=[{'time':.02*d,'event':'start'},{'time':out*d,'event':'magout'},{'time':insert*d,'event':'magin'}]
         if empty:clips[name]['events'] += [{'time':.88*d,'event':'charge'},{'time':.93*d,'event':'boltrelease'}]
         clips[name]['events'].append({'time':.995*d,'event':'end'});finish(name)
-        if empty:
-            action=next(t for t in hand_controls['left']['wrist'].animation_data.nla_tracks if t.name==name).strips[0].action
-            reference,expected=charging_contact_reference(action,d)
-            curve=next(c for layer in action.layers for strip in layer.strips for bag in strip.channelbags for c in bag.fcurves if c.data_path=='location' and c.array_index==1)
-            start=min(curve.keyframe_points,key=lambda p:abs(p.co.x-.82*d*FPS))
-            end=min(curve.keyframe_points,key=lambda p:abs(p.co.x-.88*d*FPS))
-            start.handle_right_type='FREE';start.handle_right=expected.keyframe_points[2].handle_right
-            end.handle_left_type='FREE';end.handle_left=expected.keyframe_points[3].handle_left
-            curve.update();bpy.data.actions.remove(reference)
 
     # Let the feed side settle before rolling the supported receiver over.
     d=5;begin('Inspect',d)

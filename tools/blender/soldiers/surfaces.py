@@ -120,11 +120,17 @@ class Dress:
         self.metal = self.metal * (1 - where)
         return self
 
-    def part(self, name, weights, triangles, density=1., pieces=None, hide=None, mirrored=False, held=False):
-        """`pieces` numbers UV regions, `hide` marks buried surface; both take positions."""
-        coarse = getattr(self.s, 'coarse', None)
-        source = Surface(self.s.v, self.s.f) if coarse is None else Surface(self.s.v[:int(coarse.max()) + 1], coarse)
-        v = source.v
+    def part(self, name, weights, triangles, density=1., pieces=None, hide=None, mirrored=False, held=False, source=None):
+        """`pieces` numbers UV regions, `hide` marks buried surface; both take positions.
+        `source` is the runtime surface where reducing the sculpt would not do."""
+        if source:
+            v = source.v
+        else:
+            coarse = getattr(self.s, 'coarse', None)
+            source = Surface(self.s.v, self.s.f) if coarse is None else Surface(self.s.v[:int(coarse.max()) + 1], coarse)
+            v = source.v
+            # Average out weave relief so it cannot attract triangles.
+            source = Surface(source.smooth(v, 1, .5), source.f)
         return Part(name, Surface(self.s.v, self.s.f), np.clip(self.color, 0, 1).astype(np.float32),
                     np.clip(self.rough, .05, 1).astype(np.float32), np.clip(self.metal, 0, 1).astype(np.float32), source,
                     weights(v).astype(np.float32), pieces and np.asarray(pieces(v)).astype(np.int32), hide and hide(v),

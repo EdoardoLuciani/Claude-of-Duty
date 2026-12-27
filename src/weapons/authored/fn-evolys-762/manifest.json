@@ -147,11 +147,11 @@
     }
   },
   "stats": {
-    "triangles": 22315,
+    "triangles": 26352,
     "primitives": 12,
     "materials": 1,
     "images": 3,
-    "bytes": 14333200
+    "bytes": 15274720
   },
   "textureResolution": 2048,
   "belt": {
@@ -163,9 +163,9 @@
   "dimensions": {
     "barrel": 0.406,
     "retractedOverall": 0.948,
-    "barrelFace": -0.1066887835703001,
-    "barrelCrown": -0.5126887835703001,
-    "muzzle": -0.5745908372827804
+    "barrelFace": -0.1067,
+    "barrelCrown": -0.5127,
+    "muzzle": -0.5746
   },
-  "source": "tools/blender/evolys/build.py + tools/blender/evolys/export.py + tools/blender/evolys/actions.py + tools/blender/evolys/hand-reference.ts"
+  "source": "tools/blender/evolys/build.py + tools/blender/evolys/geometry.py + tools/blender/evolys/export.py + tools/blender/evolys/actions.py + tools/blender/evolys/hand-reference.ts"
 }

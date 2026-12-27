@@ -1,7 +1,7 @@
 """Load-bearing kit: carriers, chest rigs, pouches, belts, pads and holsters."""
 import numpy as np
 from forms import Sculpt, Shape, box, cylinder, ellipsoid, shell, spline, tube, yaw
-from player_arms.sculpt import MM, noise, smoothstep
+from player_arms.sculpt import MM, Surface, noise, smoothstep
 from rig import J, NAMES, chain, rigid, sleeve, spine, unit
 from surfaces import Dress, rounded
 
@@ -330,10 +330,17 @@ def sling(look, form, seed):
     points = spline(np.array(line), 6)
     points = form.seat(points, look['sling'])
     normal = form.contact(points)[1]
-    tangent = np.gradient(points, axis=0)
-    s = Sculpt.of([tube(points, .0125, .0020, side=np.cross(tangent, normal), power=3, near=.012)], .0022, .001).mesh(2)
+    tangent = unit(np.gradient(points, axis=0))
+    across = unit(np.cross(tangent, normal))
+    s = Sculpt.of([tube(points, .0125, .0020, side=across, power=3, near=.012)], .0022, .001).mesh(2)
     base = np.asarray(look['gear']) * .75
     d = Dress(s, base, .85)
     d.crumple(s.v, .02, .7 * MM, seed)
     d.finish().wear(seed + 1, .4, .3, rounds=3).dust(seed + 2, look['dust'])
-    return [d.part('Sling', spine, 420)]
+    # Reducing the sculpt tears so thin a strap open: sweep its runtime surface instead.
+    out = np.cross(across, tangent)
+    corners = [points + across * (.0125 * a) + out * (.0020 * b) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    ids = np.arange(4 * len(points)).reshape(-1, 4)
+    turn = np.roll(ids, -1, 1)
+    strap = Surface(np.stack(corners, 1).reshape(-1, 3), np.stack([ids[1:], turn[1:], turn[:-1], ids[:-1]], -1).reshape(-1, 4))
+    return [d.part('Sling', spine, 2 * len(strap.f), source=strap)]

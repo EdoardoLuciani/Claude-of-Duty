@@ -31,6 +31,22 @@ def slab(points, width, chamfer, x=0):
     return [(x + dx, y, z) for dx, outline in rows for z, y in outline], skin(len(points), len(rows))
 
 
+def squircle(degrees):
+    """The point of a unit square with soft corners at an angle; a pistol grip's section."""
+    c, s = np.cos(np.radians(degrees)), np.sin(np.radians(degrees))
+    reach = (abs(c) ** 3.6 + abs(s) ** 3.6) ** (1 / 3.6)
+    return c / reach, s / reach
+
+
+def palm(station, degrees, out, lean, start, run):
+    """A point `out` from a moulded grip's (z, back, front, half width) section, in metres.
+    The heel leans, easing in over `run` below `start` so the last sections never cross."""
+    z, back, front, half = station
+    c, s = squircle(degrees)
+    along = ((front - back) / 2 + out) * c
+    return (back + front) / 2 + along, (half + out) * s, z - lean * min(1, max(0, (start - z) / run)) * along
+
+
 def eased(points, steps=3, closed=False):
     """An outline with its corners turned into a smooth curve through the same points."""
     spans = len(points) - (not closed)

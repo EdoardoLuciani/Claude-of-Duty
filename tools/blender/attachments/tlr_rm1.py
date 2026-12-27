@@ -147,7 +147,7 @@ if __name__ == '__main__':
     x, y, z = BEAM
     a.stamp('Receiver', BEAM, FORWARD, UP, circle(3.1, 32), 1.4, dark=True)
     a.add('Laser collar', revolve([(y - .5, 2.7), (y + .13, 2.7), (y + .13, 1.7), (y - .3, 1.5), (y - .5, 1.5)], 20, 'y', (x, 0, z), closed=True), 'steel')
-    a.add('Laser lens', revolve([(y - .45, 1.6), (y - .2, 1.6)], 12, 'y', (x, 0, z)), 'laser')
+    a.add('Laser lens', revolve([(y - .2, 1.6), (y + .05, 1.6)], 12, 'y', (x, 0, z)), 'laser')
 
     # Light: throat, silver band, bezel, and a faceted reflector round the emitter.
     lamp = (0, 0, LAMP)
