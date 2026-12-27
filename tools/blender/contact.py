@@ -17,7 +17,7 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from attachment_source import geometry, outside_by, tree
 
-FPS, ALLOWED, WORLD = 120, .001, Matrix.Identity(4)
+ALLOWED, WORLD = .001, Matrix.Identity(4)
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--out', type=Path, required=True)
@@ -42,10 +42,6 @@ def moved(matrix, vertices):
     return vertices @ matrix[:3, :3].T + matrix[:3, 3]
 
 
-def skinned(obj):
-    return any(m.type == 'ARMATURE' for m in obj.modifiers)
-
-
 def times(info):
     """30 Hz, plus the exact events."""
     return sorted({i / 30 for i in range(int(info['duration'] * 30) + 1)}
@@ -54,12 +50,16 @@ def times(info):
 
 # Rigid parts keep one search tree in their parent's space; only the skins move against them.
 bpy.context.view_layer.update()
-groups, reach = defaultdict(list), defaultdict(list)
+groups = defaultdict(lambda: ([], []))
 for part in parts:
-    vertices, faces = geometry([part], part.parent.matrix_world.inverted_safe())
-    groups[part.parent].append((part, None if skinned(part) else tree(vertices, faces)))
-    # A skinned part can be anywhere.
-    reach[part.parent] += [(np.inf,) * 3, (-np.inf,) * 3] if skinned(part) else [vertices.min(0), vertices.max(0)]
+    solids, reach = groups[part.parent]
+    if any(m.type == 'ARMATURE' for m in part.modifiers):
+        solids.append((part, None))    # it can be anywhere
+        reach += [(np.inf,) * 3, (-np.inf,) * 3]
+    else:
+        vertices, faces = geometry([part], part.parent.matrix_world.inverted_safe())
+        solids.append((part, tree(vertices, faces)))
+        reach += [vertices.min(0), vertices.max(0)]
 
 samples, maximum, violations = 0, 0, []
 for clip, info in clips.items():
@@ -71,17 +71,17 @@ for clip, info in clips.items():
             for track in obj.animation_data.nla_tracks:
                 track.mute = track.name != clip
     for time in [args.time] if args.time is not None else times(info):
-        frame = time * FPS
+        frame = time * scene.render.fps
         scene.frame_set(int(frame), subframe=frame - int(frame))
         bpy.context.view_layer.update()
         samples += 1
         posed = [(skin, geometry([skin], WORLD)) for skin in skins]
-        for parent, solids in groups.items():
+        for parent, (solids, reach) in groups.items():
             # A part scaled away is hidden at this moment.
             if min(abs(v) for v in parent.matrix_world.to_scale()) <= .5:
                 continue
             space = parent.matrix_world.inverted()
-            low, high = np.min(reach[parent], 0), np.max(reach[parent], 0)
+            low, high = np.min(reach, 0), np.max(reach, 0)
             for skin, (vertices, faces) in posed:
                 vertices = moved(space, vertices)
                 if (vertices.max(0) < low).any() or (vertices.min(0) > high).any():
@@ -106,8 +106,8 @@ args.out.parent.mkdir(parents=True, exist_ok=True)
 args.out.write_text(json.dumps(report, indent=2) + '\n')
 worst = {}
 for v in violations:
-    seen = worst.setdefault((v['clip'], v['part']), [0, v['time'], v['time'], 0])
-    worst[v['clip'], v['part']] = [max(seen[0], v['depth_mm']), seen[1], v['time'], seen[3] + 1]
+    depth, first, _, count = worst.get((v['clip'], v['part']), (0, v['time'], 0, 0))
+    worst[v['clip'], v['part']] = max(depth, v['depth_mm']), first, v['time'], count + 1
 print(f'{arm.name}: {samples} poses, deepest {maximum * 1000:.2f} mm')
 for (clip, part), (depth, first, last, count) in sorted(worst.items(), key=lambda item: -item[1][0]):
     print(f'  {depth:5.2f} mm  {clip}  {part}  {first:.2f}-{last:.2f} s ({count} poses)')

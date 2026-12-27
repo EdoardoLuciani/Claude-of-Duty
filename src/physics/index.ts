@@ -9,7 +9,6 @@ import * as THREE from 'three';
 import { UNITS } from '../core/config.ts';
 import type { EngineContext, EngineTime, SystemId } from '../core/context.ts';
 import type { BulletSegmentEvent } from '../core/events.ts';
-import type { Rng } from '../core/rng.ts';
 import { StaticWorld } from './bvh.ts';
 import { CharacterController } from './character.ts';
 import {
@@ -260,7 +259,6 @@ export class PhysicsSystem {
   declare bodies: RigidBodyWorld;
   declare ballistics: Ballistics;
   declare ctx: PhysicsContext;
-  declare rng: Rng;
   _onExplosion: (event: {
     position: THREE.Vector3;
     radius: number;
@@ -342,8 +340,7 @@ export class PhysicsSystem {
 
   async init(ctx: PhysicsContext): Promise<void> {
     this.ctx = ctx;
-    this.rng = ctx.rng.fork();
-    this.ballistics.rng = this.rng;
+    this.ballistics.rng = ctx.rng.fork();
 
     ctx.events.on('explosion', this._onExplosion);
   }

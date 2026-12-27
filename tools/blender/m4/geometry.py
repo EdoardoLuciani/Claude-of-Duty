@@ -7,16 +7,15 @@ import math
 
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 import picatinny
-from common import active
 from prop_kit.shapes import circle, fillet, rect
 from weapon_kit.bake import spares
 from weapon_kit.detail import Detail
 from weapon_kit.finishes import CUT
-from weapon_kit.shapes import eased
-from weapon_kit.solids import C, in_mm, solids
+from weapon_kit.shapes import eased, mirrored, oval, skin
+from weapon_kit.solids import C, drive_heads, in_mm, solids
 
 WHITE = (.42, .42, .40)
 PITCH = picatinny.PITCH * 1000
@@ -26,6 +25,7 @@ CROWN = BOLT_FACE - 368.3                       # a 14.5 inch barrel
 FRONT_PIN, REAR_PIN = (-116, 54.4), (46, 54.4)
 OPTIC_GROOVE, GUARD_GROOVE = -67, -250          # the grooves mounts count from
 TOP_RAIL, BOTTOM_RAIL, SIDE_RAIL = 28.6, 28.55, 28.321    # contact planes from the bore
+UPPER_FRONT = -136 + PITCH
 GUARD_REAR = -133 + PITCH                       # teeth line up with the guard groove
 GUARD_FRONT = GUARD_REAR - 311.15
 GAS, POCKET = -329, 27                          # the front sight's gas port and its half gap in the top rail
@@ -49,11 +49,6 @@ CHECKERING = [(50, 3.5), (43, 1), (34.4, -5), (34, -10), (40.6, -24), (45.6, -36
 # The magazine by height: (rear, front) points of its curved shell.
 MAGAZINE = [((-45, 57), (-104.4, 57)), ((-45, 2), (-104.6, 8)), ((-47.6, -20), (-106.6, -12)), ((-50.4, -38), (-109, -28)),
             ((-55, -57), (-113, -46.5)), ((-60.4, -76), (-118.4, -65)), ((-65.4, -92), (-122.6, -79)), ((-68.6, -101), (-124.6, -87))]
-
-
-def both(half):
-    """A whole (x, y) section from its right half, listed from the bottom up."""
-    return half + [(-x, y) for x, y in half[::-1]]
 
 
 def detail(d):
@@ -83,10 +78,10 @@ def detail(d):
     for z, y, r in ((-22.4, 46, 2), (-2.5, 38.5, 2), (25.6, 57.2, 1.6)):
         for side in (-1, 1) if y < 50 else (1,):
             pin(lower, side, 13.4, (z, y), r)
-    for z in (12.5, 38.5):
-        line(lower, -1, 13.4, (z - 2.4, 46.6 if z < 20 else 47), (z + 2.4, 46.6 if z < 20 else 47), 3.6, 1, round=.3)
-    pin('GI guard mounting ear.001', 1, 7, (6.2, .4), 1.4)
-    pin('GI guard mounting ear.001', -1, 7, (6.2, .4), 1.4)
+    for z, y in ((12.5, 46.6), (38.5, 47)):
+        line(lower, -1, 13.4, (z - 2.4, y), (z + 2.4, y), 3.6, 1, round=.3)
+    for side in (-1, 1):
+        pin('GI guard mounting ear rear', side, 7, (6.2, .4), 1.4)
     # Forge marks, and the raised pad's own forging line.
     text(upper, 'C  AF', 1, 10.5, 18, 95, 3, depth=1.2)
     line(upper, -1, 17.6, (-84.6, 80), (-84.6, 87), .5, .3)
@@ -97,24 +92,20 @@ def detail(d):
         d.wall('Dust cover', 1, .0194, mm((z0, 75.5), (z1, 75.5), (z1, 90.5), (z0, 90.5)), .7, round=.8)
     d.rows(lower, (0, .024, -.1088), (0, 0, -1), (0, 1, 0), 9, 2.6, (18, 1.4), .6, step=(0, 1, 0))
     d.bands('Forward assist paddle', at(21.6, 76.5, 70), 5.6, .9, .4, count=2, pitch=2.2)
-    neck = {-1: 'RIS II neck', 1: 'RIS II neck.001'}
-    for side, name in neck.items():
+    for side in (-1, 1):
         for i in range(31):
             z = GUARD_FRONT + (i + .5) * (GUARD_REAR - GUARD_FRONT) / 31
             if abs(z - GAS) > POCKET + 3:
                 hole = mm(*((z + a, BORE + 20.1 + b) for a, b in circle(2.6, 16)))
-                d.wall(name, side, .0102, hole, 1.5, round=.1)
-                d.wall(name, side, .0102, hole, -.5, raised=True, finish='polymer')    # dark, as if open
+                d.wall(f'RIS II neck {side}', side, .0102, hole, 1.5, round=.1)
+                d.wall(f'RIS II neck {side}', side, .0102, hole, -.5, raised=True, finish='polymer')    # dark, as if open
     # Every second groove bed carries its slot code; the four rails count together from the receiver.
     guard, m = (GUARD_FRONT * .001, GUARD_REAR * .001), .001
-    d.slot_numbers('Upper receiver rail web', (-136 + PITCH) * m, .055, OPTIC_GROOVE * m, (BORE + TOP_RAIL) * m, WHITE, 'T', first=0)
+    d.slot_numbers('Upper receiver rail web', (UPPER_FRONT) * m, .055, OPTIC_GROOVE * m, (BORE + TOP_RAIL) * m, WHITE, 'T', first=0)
     for name, letter, out, height in [('top', 'T', (0, 1, 0), TOP_RAIL), ('bottom', 'B', (0, -1, 0), BOTTOM_RAIL), ('-1', 'L', (-1, 0, 0), SIDE_RAIL), ('1', 'R', (1, 0, 0), SIDE_RAIL)]:
         d.slot_numbers(f'RIS II {name} web', *guard, GUARD_GROOVE * m, height * m, WHITE, letter,
                        (lambda z: abs(z * 1000 - GAS) < POCKET + 7) if name == 'top' else None, first=16, out=out, centre=(0, BORE * m, 0))
-    for name, part in d.parts.items():
-        if name.startswith('RIS II rail screw'):
-            x, y, z = sum((C.inverted() @ v.co for v in part.data.vertices), Vector()) / len(part.data.vertices)
-            d.screw(name, (math.copysign(.0281, x), y, z), (math.copysign(1, x), 0, 0), 4.4, 'slot')
+    drive_heads(d, {'RIS II rail screw': (4.4, 'slot')})
     # Furniture.
     d.rows('SOPMOD rubber buttpad', at(0, 31, 284.6), (0, 0, 1), (0, 1, 0), 25, 4.6, (80, 2), 1.4, step=(0, 1, 0), round=.4)
     d.rows('LMT adjustment lever', at(0, 11.5, 189.5), (0, -.73, -.68), (1, 0, 0), 7, 1.9, (.9, 17), .5, step=(0, -.68, .73))
@@ -133,8 +124,8 @@ def detail(d):
     d.rows('MaTech ranging wedge', at(10.1, 116.5, 17), (1, 0, 0), (0, 1, 0), 6, 2.6, (.5, 3.2), .35)
     text('MaTech ranging wedge', '3 4 5 6', -1, 10.1, 10, 116.5, 1.6, color=WHITE, depth=-.4)
     for z in (OPTIC_GROOVE + 8 * PITCH, OPTIC_GROOVE + 10 * PITCH):    # the cross bolts lie in the rail's grooves
-        d.screw('MaTech clamp.001', at(18, 104, z), (1, 0, 0), 2.6, 'hex')
-        pin('MaTech clamp', -1, 18, (z, 104), 2.6, 'slot')
+        d.screw('MaTech clamp 1', at(18, 104, z), (1, 0, 0), 2.6, 'hex')
+        pin('MaTech clamp -1', -1, 18, (z, 104), 2.6, 'slot')
     d.rows('Curved trigger', at(0, 14, -7), (0, .1, -1), (0, 1, .1), 3, 1.8, (.6, 14), .3)
 
 
@@ -165,10 +156,10 @@ def build_geometry(shop, materials):
     muzzle_adapter = empty('MUZZLE_device_removed', parent=rig)
     bpy.context.view_layer.update()
 
-    loft, plate, bar, box, turned, cyl, cut, solid, bore, window, notch, _ = solids(asset, body, anodized, steel)
+    mesh, loft, plate, bar, box, turned, cyl, cut, _, bore, window, notch, _ = solids(asset, body, anodized, steel)
 
-    def tube(name, z0, z1, r, inner, mat=steel, parent=body, sides=28, chamfer=.3):
-        o = turned(name, (0, BORE, 0), [(z0, r - chamfer), (z0 + chamfer, r), (z1 - chamfer, r), (z1, r - chamfer)], mat, parent, sides=sides)
+    def tube(name, z0, z1, r, inner, mat=steel, parent=body, sides=28):
+        o = cyl(name, (0, BORE, (z0 + z1) / 2), r, z1 - z0, mat, parent, sides=sides, chamfer=.3)
         bore(o, (0, BORE, 0), [(z0 - 2, inner), (z1 + 2, inner)], sides=sides)
         return o
 
@@ -176,16 +167,7 @@ def build_geometry(shop, materials):
         """Join castings into one skin, or keep only what they share."""
         mat = o.data.materials[0]
         for other in others:
-            active(other)
-            for mod in list(other.modifiers):
-                bpy.ops.object.modifier_apply(modifier=mod.name)
-            active(o)
-            mod = o.modifiers.new('Casting', 'BOOLEAN')
-            mod.operation, mod.solver, mod.object = how, 'MANIFOLD', other
-            o.modifiers.move(len(o.modifiers) - 1, 0)
-            bpy.ops.object.modifier_apply(modifier=mod.name)
-            bpy.data.objects.remove(other, do_unlink=True)
-        assert o.data.polygons, (o.name, 'lost its casting')
+            cut(o, other, how, 'MANIFOLD')
         o.data.materials.clear()
         o.data.materials.append(mat)
         return o
@@ -197,7 +179,7 @@ def build_geometry(shop, materials):
     # --------------------------------------------------------------- upper receiver
     # A round bolt tunnel under a narrow neck that carries the rail.
     tunnel = [(16.3 * math.cos(a), BORE + 16.3 * math.sin(a)) for a in (math.radians(-27 + 77 * i / 9) for i in range(10))]
-    upper = bar('Colt upper forging', -136 + PITCH, 62, both([(12.7, 62.4), (13.5, 63.2), (13.5, 66.4), *tunnel, (10.5, 98)]), bevel=.5)
+    upper = bar('Colt upper forging', UPPER_FRONT, 62, mirrored([(12.7, 62.4), (13.5, 63.2), (13.5, 66.4), *tunnel, (10.5, 98)]), bevel=.5)
     lip = [(46, 62.4), (55, 65), (60.4, 71), (62.6, 80), (62.6, 91)]    # its tail curves up round the bolt
     window(upper, -30, 30, lip[:4] + [(70, 80), (70, 50), (46, 50)], 0)
     housing = loft('LUMP', [[(x + a, 76.5 + b, z) for a, b in circle(r, 20)] for z, x, r in ((3, 9, 6), (15, 13.6, 8.2), (60.4, 20.2, 8.2), (61.4, 20.3, 7.4))], None, body, 0)
@@ -224,7 +206,7 @@ def build_geometry(shop, materials):
 
     # --------------------------------------------------------------- lower receiver
     lower = plate('Colt lower forging', -13.4, 13.4, [(-34, 62.9), (-34, 29), (-15, 28.8), (14, 27.9), (49.2, 27.9), (50.4, 31), (53.4, 35), (58.4, 39.3), (65, 42), (74.6, 43.2), (76.6, 46), (76.6, 62.9)], chamfer=1, bevel=.5)
-    tower = bar('LUMP', 62.3, 77, both([(9, 56), (14.4, 62), (17, 69), (17.2, 78), (15.6, 85.6), (12, 90.4), (7.4, 93.2)]), None, body, 1, 0)
+    tower = bar('LUMP', 62.3, 77, mirrored([(9, 56), (14.4, 62), (17, 69), (17.2, 78), (15.6, 85.6), (12, 90.4), (7.4, 93.2)]), None, body, 1, 0)
     fuse(lower,
          # The magazine well with its beaded mouth, the front pin's lug and the raised frame round the buffer.
          lump(-15, 15, [(-27.4, 62.9), (-27.4, 41), (-29.4, 36.4), (-34, 32.8), (-38.6, 30), (-41, 26), (-41, 9), (-44, 1), (-109.4, 13.4), (-108.8, 19), (-108.4, 40), (-109.2, 45), (-112, 48.4), (-113.6, 62.9)], 1.2),
@@ -245,14 +227,14 @@ def build_geometry(shop, materials):
     notch(lower, -38.8, -34, -30, -15.6, 45, 64)
     bore(lower, (0, 37.1, -60.2), [(-30, 6.8), (-13.4, 6.8)], 'X', 24)
     # The guard hinges between two ears, its opening nearly round.
-    plate('GI guard mounting ear', -7, 7, [(-33, 36), (-34, 29.4), (-34.4, 26.8), (-38, 23), (-40.4, 17.6), (-40.8, 12), (-39.4, 7), (-36.8, 3.8), (-36.2, .4), (-38, -2.2), (-42.6, -2.2), (-43.9, 0), (-43.9, 36)], chamfer=.8)
-    plate('GI guard mounting ear', -7, 7, [(17.6, 28.4), (18.6, -2.6), (2.6, -2.6), (-.6, -1.4), (-.6, 1.4), (1.4, 3.2), (4.8, 6.6), (6.7, 12), (7, 16.6), (5.6, 22), (2.8, 26), (-1, 28.4)], chamfer=.8)
+    plate('GI guard mounting ear front', -7, 7, [(-33, 36), (-34, 29.4), (-34.4, 26.8), (-38, 23), (-40.4, 17.6), (-40.8, 12), (-39.4, 7), (-36.8, 3.8), (-36.2, .4), (-38, -2.2), (-42.6, -2.2), (-43.9, 0), (-43.9, 36)], chamfer=.8)
+    plate('GI guard mounting ear rear', -7, 7, [(17.6, 28.4), (18.6, -2.6), (2.6, -2.6), (-.6, -1.4), (-.6, 1.4), (1.4, 3.2), (4.8, 6.6), (6.7, 12), (7, 16.6), (5.6, 22), (2.8, 26), (-1, 28.4)], chamfer=.8)
     plate('GI trigger guard', -6, 6, [(1.6, 1.3), (1.6, -1.2), (-38.4, -1.2), (-38.4, 1.3)], steel, chamfer=.6)
     cyl('GI guard retaining pin', (0, .9, -40.2), 1.5, 14.6, steel, axis='X', sides=16)
     for z, y in (FRONT_PIN, REAR_PIN):
         turned('Takedown pin', (0, y, z), [(-14.6, 2.6), (-14.2, 3.2), (13, 3.2), (13, 5), (15, 5), (15.6, 4.4)], steel, axis='X', sides=16)
     # Stock-side ring: end plate and staked castle nut.
-    end_plate = bar('Receiver end plate', 77.2, 80, both([(8, 55), (13, 58.4), (16.4, 68), (16.6, 78), (15, 85.4), (11.6, 90), (7, 92.4)]), steel, chamfer=.5)
+    end_plate = bar('Receiver end plate', 77.2, 80, mirrored([(8, 55), (13, 58.4), (16.4, 68), (16.6, 78), (15, 85.4), (11.6, 90), (7, 92.4)]), steel, chamfer=.5)
     bore(end_plate, (0, BORE, 0), [(70, 14.7), (90, 14.7)], sides=40)
     nut = tube('Castle nut', 80.1, 89, 18, 14.7)
     for i in range(4):
@@ -306,9 +288,9 @@ def build_geometry(shop, materials):
     middle, length = (GUARD_FRONT + GUARD_REAR) / 2, GUARD_REAR - GUARD_FRONT
     in_pocket = lambda z: abs(z - GAS) < POCKET
 
-    def vents(p0, p1, r, whole=False, count=19, corners=16):
+    def vents(p0, p1, r, whole=False):
         """One pierced wall between two (x, y) corners from the bore; `whole` leaves it solid by the front sight."""
-        a, b = Vector(p0), Vector(p1)
+        a, b, count, corners = Vector(p0), Vector(p1), 19, 16
         u, mid, width, pitch = (b - a).normalized(), (a + b) / 2, (b - a).length, length / count
         normal = Vector((u.y, -u.x))
         normal *= math.copysign(1.8, normal.dot(mid))    # outwards, one wall thick
@@ -334,22 +316,12 @@ def build_geometry(shop, materials):
                 end = {0: -1, count - 1: 1}.get(cell)
                 if rim or end and all(abs(edge[k][1] - end * pitch / 2) < 1e-6 for k in (i, j)):
                     faces.append((front[j], front[i], rear[i], rear[j]))
-        data = bpy.data.meshes.new('RIS II diagonal vents')
-        data.from_pydata([C @ Vector(v) * .001 for v in lookup], [], faces)
-        o = bpy.data.objects.new(data.name, data)
-        asset.objects.link(o)
-        active(o)
-        bpy.ops.object.mode_set(mode='EDIT')
-        bpy.ops.mesh.select_all(action='SELECT')
-        bpy.ops.mesh.normals_make_consistent(inside=False)
-        bpy.ops.object.mode_set(mode='OBJECT')
-        data.materials.append(fde)
-        o.parent, o.matrix_parent_inverse = body, body.matrix_world.inverted()
+        mesh('RIS II diagonal vents', lookup, faces, fde, body, 0)
 
     for side in (-1, 1):
         vents((side * 23.5, 9), (side * 10.2, 17), 6, whole=True)
         vents((side * 23.5, -7.7), (side * 7.7, -23.5), 6.1)
-        neck = plate('RIS II neck', side * 8.2, side * 10.2, rect(length, 6.4, cx=middle, cy=BORE + 20.2), fde, chamfer=0, bevel=.2)
+        neck = plate(f'RIS II neck {side}', side * 8.2, side * 10.2, rect(length, 6.4, cx=middle, cy=BORE + 20.2), fde, chamfer=0, bevel=.2)
         notch(neck, GAS - POCKET, GAS + POCKET, -20, 20, 80, 110)
         bar('RIS II structural web', GUARD_FRONT, GUARD_REAR, [(side * x, BORE + y) for x, y in ((23.5, -7.7), (23.5, 9), (14.605, 9), (14.605, -7.7))], fde, bevel=.2)
         for z in RAIL_SCREWS:
@@ -372,11 +344,11 @@ def build_geometry(shop, materials):
             a, b, tooth = a * 1000, b * 1000, part.endswith('tooth')
             if pocket and tooth and in_pocket((a + b) / 2):
                 continue
-            o = loft(part, [[(1000 * (x * c - y * s), BORE + 1000 * (x * s + y * c), z) for x, y in outline] for z in (a, b)], mat, body, 0)
+            o = bar(part, a, b, [(1000 * (x * c - y * s), BORE + 1000 * (x * s + y * c)) for x, y in outline], mat, bevel=0)
             if pocket and not tooth:
                 notch(o, GAS - POCKET, GAS + POCKET, -20, 20, 70, 130)
 
-    rail('Upper receiver rail', -136 + PITCH, 55, OPTIC_GROOVE, TOP_RAIL, mat=anodized)
+    rail('Upper receiver rail', UPPER_FRONT, 55, OPTIC_GROOVE, TOP_RAIL, mat=anodized)
     for name, radius, turns in (('top', TOP_RAIL, 0), ('-1', SIDE_RAIL, 1), ('bottom', BOTTOM_RAIL, 2), ('1', SIDE_RAIL, 3)):
         rail('RIS II ' + name, GUARD_FRONT, GUARD_REAR, GUARD_GROOVE, radius, turns, pocket=name == 'top')
 
@@ -417,13 +389,13 @@ def build_geometry(shop, materials):
     tube('M4 thread adapter', CROWN, MUZZLE_REAR, 7.9375, 6.4, steel, muzzle_adapter)
 
     # --------------------------------------------------------------------------- grip
-    turnings = [math.copysign(abs(v) ** .68, v) for v in (f(math.tau * i / 32) for i in range(32) for f in (math.cos, math.sin))]
+    section = oval(1, 1, .68, 32)
     def grip_rings(out=0):
         rows = []
         for front, back, half in GRIP:
             f, b = Vector(front), Vector(back)
             middle, run = (f + b) / 2, (f - b) / 2
-            rows.append([(turnings[2 * i + 1] * (half + out), *(middle + run * turnings[2 * i])[::-1]) for i in range(32)])
+            rows.append([(across * (half + out), *(middle + run * along)[::-1]) for along, across in section])
         return rows
     loft('A2 sculpted grip', grip_rings(), polymer, body, 0)
     for side in (-1, 1):
@@ -435,7 +407,7 @@ def build_geometry(shop, materials):
     # The cheek rolls over the buffer tube and down round two storage tubes.
     pod = (22.6, 53)
     round_pod = [(pod[0] + 10.6 * math.cos(a), pod[1] + 10.6 * math.sin(a)) for a in (math.radians(-100 + 140 * i / 9) for i in range(10))]
-    cheek = both([(9.4, 47.4), (12, 44.4), *round_pod, (25.6, 68.4), (18, 81.6), (13.6, 87.6), (8, 91.4)])
+    cheek = mirrored([(9.4, 47.4), (12, 44.4), *round_pod, (25.6, 68.4), (18, 81.6), (13.6, 87.6), (8, 91.4)])
     stock = bar('LMT SOPMOD body', 106, 273, cheek, polymer)
     window(stock, -50, 50, [(90, 100), (107.4, 100), (108.6, 88), (111.4, 75), (118, 62), (124.4, 43.6), (125, 30), (90, 30)], 0)
     bore(stock, (0, BORE, 0), [(90, 14.8), (262, 14.8)], sides=40)
@@ -452,7 +424,7 @@ def build_geometry(shop, materials):
     plate('LMT lower flange', -11.4, 11.4, [(272, -26.4), (254.6, -23.6), (205.6, 10.4), (208.6, 14), (257, -18.6), (272, -20.4)], polymer)
     block = plate('LMT front block', -8.4, 8.4, [(122.6, 49), (118.2, 32.4), (122, 30), (145, 30), (145, 49)], polymer)
     bore(block, (0, 37.4, 129.6), [(-20, 2), (20, 2)], 'X', 14)
-    bar('LMT rear brace', 267.6, 273.2, both([(6, -27.4), (11.6, -25), (14.6, -17), (15.8, 8), (17, 28), (20, 44)]), polymer)
+    bar('LMT rear brace', 267.6, 273.2, mirrored([(6, -27.4), (11.6, -25), (14.6, -17), (15.8, 8), (17, 28), (20, 44)]), polymer)
     box('LMT pad latch', (0, 3.6, 263), (15, 12, 7), polymer)
     for side in (-1, 1):
         socket = turned('LMT QD socket', (0, 15.6, 235), [(side * 2, 7.4), (side * 8.6, 7.4), (side * 9.4, 6.6)], steel, axis='X', sides=18)
@@ -463,32 +435,24 @@ def build_geometry(shop, materials):
     lever = [(136.6, 28), (138.4, 33.4), (142, 38), (147.6, 40.8), (176, 41), (184, 38), (195, 28), (206.4, 19.4), (206, 9), (203.6, 5), (199.6, 4.2), (194.4, 6.6), (181, 19), (171, 25.6), (142, 25.6)]
     plate('LMT adjustment lever', -11, 11, lever, polymer, chamfer=1.2)
     cyl('LMT adjustment pin', (0, 22, 158.6), 4.7, 9, steel, axis='Y', sides=20)
-    pad = both([(8, -28.2), (13.4, -25.6), (16.2, -18), (17.2, 8), (18.6, 28), (24.6, 40), (30.6, 52), (31.6, 66), (28, 80), (20, 88), (9, 91.6)])
+    pad = mirrored([(8, -28.2), (13.4, -25.6), (16.2, -18), (17.2, 8), (18.6, 28), (24.6, 40), (30.6, 52), (31.6, 66), (28, 80), (20, 88), (9, 91.6)])
     bar('SOPMOD rubber buttpad', 272.6, 284.6, pad, rubber, chamfer=3)
 
     # -------------------------------------------------------------------- rear sight
     box('MaTech rail base', (0, 109, 23), (33, 11, 50), steel, irons, .8)
     # Each jaw covers the teeth and hooks under their lower flank, .15 mm clear.
-    jaw = [(10.75, 110), (10.75, 101.9), (8.4, 99.55), (8.4, 98.8), (16.4, 98.8), (18, 100.4), (18, 110)]
+    inside, flank = picatinny.HEAD_HALF * 1000 + .15, BORE + TOP_RAIL - picatinny.LOWER_EDGE * 1000 - .06
+    jaw = [(inside, 110), (inside, flank), (inside - 2.35, flank - 2.35), (inside - 2.35, 98.8), (16.4, 98.8), (18, 100.4), (18, 110)]
     for side in (-1, 1):
-        bar('MaTech clamp', 1, 45, [(side * x, y) for x, y in jaw[::side]], steel, irons, .5)
+        bar(f'MaTech clamp {side}', 1, 45, [(side * x, y) for x, y in jaw[::side]], steel, irons, .5)
     plate('MaTech ranging wedge', -10, 10, [(-2, 111), (35, 111), (33, 126), (25, 128), (16, 120), (-2, 118)], steel, irons, .7)
     cyl('MaTech pivot', (0, 121, 28), 3.8, 28, steel, irons, 'X')
-    stalk = plate('MaTech aperture stalk', -2.25, 2.25, [(29, 119), (33, 119), (38, 137), (31, 139)], sight, irons, .4, 0)
+    # The stalk stops .1 mm below the open bore.
+    plate('MaTech aperture stalk', -2.25, 2.25, [(29, 119), (33, 119), (38, 136.4), (31, SIGHT_Y - 1.2)], sight, irons, .4, 0)
     # A cupped 2.2 mm peep.
     peep = [(-1.7, 3.5), (0, 3.8), (1.7, 3.6), (2, 3.2), (1.9, 2.8), (0, 1.1), (-1.7, 1.1)]
-    data = bpy.data.meshes.new('MaTech open aperture')
-    data.from_pydata([C @ Vector((x, SIGHT_Y + y, PEEP_Z + z)) * .001 for z, r in peep for x, y in circle(r, 48)], [],
-                     [(j * 48 + i, j * 48 + (i + 1) % 48, (j + 1) % 7 * 48 + (i + 1) % 48, (j + 1) % 7 * 48 + i) for j in range(7) for i in range(48)])
-    aperture = bpy.data.objects.new('MaTech open aperture', data)
-    asset.objects.link(aperture)
-    data.materials.append(sight)
-    aperture.parent, aperture.matrix_parent_inverse = irons, irons.matrix_world.inverted()
+    mesh('MaTech open aperture', [(x, SIGHT_Y + y, PEEP_Z + z) for z, r in peep for x, y in circle(r, 48)], skin(48, len(peep), loop=True), sight, irons, 0)
     turned('MaTech windage drum', (0, 113.6, 38), [(13, 4), (14, 4), (14, 7.8), (14.6, 8.4), (20.8, 8.4), (22.4, 6.4)], steel, irons, 'X', 28)
-    # The stalk stops .1 mm below the open bore.
-    low, high = (pick(v.co.z for v in stalk.data.vertices) for pick in (min, max))
-    for v in stalk.data.vertices:
-        v.co.z = low + (v.co.z - low) * ((SIGHT_Y - 1.2) * .001 - low) / (high - low)
 
     # ---------------------------------------------------------------------- magazine
     ribs = [(.15, 0), (.165, .55), (.205, .55), (.22, 0), (.385, 0), (.4, .55), (.44, .55), (.455, 0), (.64, 0), (.665, .7), (.765, .7), (.79, 0)]

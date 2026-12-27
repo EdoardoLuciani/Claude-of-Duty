@@ -198,7 +198,7 @@ def author_hands(root,asset,parts,clips):
             pose('left',.18,rest+offset*.85,p=opened)
             pose('left',.4,rest+offset,p=opened)
         finish(name,(0,) if name=='Draw' else ())
-    author_review_hands(root,rig,hands,parts+controls,clips,basis=C,label='MCX',frame_step=1)
+    author_review_hands(root,rig,hands,parts+controls,clips,basis=C,label='MCX')
     return controls
 
 

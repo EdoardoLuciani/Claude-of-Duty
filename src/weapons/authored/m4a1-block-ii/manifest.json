@@ -143,7 +143,7 @@
     "primitives": 18,
     "materials": 1,
     "images": 3,
-    "bytes": 15345776
+    "bytes": 15331420
   },
   "textureResolution": 2048,
   "source": "tools/blender/m4/build.py + tools/blender/m4/ + hand-reference.json",

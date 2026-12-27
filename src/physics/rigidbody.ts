@@ -33,7 +33,6 @@ export interface RigidBodyOptions {
   linearDamping?: number;
   angularDamping?: number;
   gravityScale?: number;
-  surface?: number;
   mask?: number;
   layer?: number;
   ccd?: boolean;
@@ -78,7 +77,7 @@ export class RigidBody {
   declare linearDamping: number;
   declare angularDamping: number;
   declare gravityScale: number;
-  declare surface: number;
+  surface: number = 0;
   declare mask: number;
   declare layer: number;
   declare ccd: boolean;
@@ -131,7 +130,6 @@ export class RigidBody {
     this.linearDamping = opts.linearDamping ?? 0.16;
     this.angularDamping = opts.angularDamping ?? 0.5;
     this.gravityScale = opts.gravityScale ?? 1;
-    this.surface = opts.surface ?? 0;
     this.mask = opts.mask ?? MASK.DEBRIS;
     this.layer = opts.layer ?? 0;
     this.ccd = opts.ccd ?? true;

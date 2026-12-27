@@ -31,6 +31,17 @@ def slab(points, width, chamfer, x=0):
     return [(x + dx, y, z) for dx, outline in rows for z, y in outline], skin(len(points), len(rows))
 
 
+def oval(rx, ry, power, count):
+    """Points around a superellipse; a `power` below 1 squares it off."""
+    turn = np.linspace(0, np.pi * 2, count, endpoint=False)
+    return np.stack([np.copysign(np.abs(v) ** power, v) * r for v, r in ((np.cos(turn), rx), (np.sin(turn), ry))], 1)
+
+
+def mirrored(half):
+    """A closed (x, y) section from its right half, listed from the bottom up."""
+    return half + [(-x, y) for x, y in reversed(half)]
+
+
 def squircle(degrees):
     """The point of a unit square with soft corners at an angle; a pistol grip's section."""
     c, s = np.cos(np.radians(degrees)), np.sin(np.radians(degrees))

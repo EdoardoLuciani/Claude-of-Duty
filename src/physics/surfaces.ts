@@ -36,7 +36,6 @@ interface SurfaceProps {
   deflect: number;
   friction: number;
   restitution: number;
-  density: number;
   hardness: number;
   shatters: boolean;
 }
@@ -66,7 +65,6 @@ for (const [i, name] of SURFACE_NAMES.entries()) SURFACE[name] = i;
  * deflect       radians of random yaw/pitch scatter per penDepth traversed.
  * friction      dry kinetic coefficient (rigid bodies, ragdolls, footing).
  * restitution   bounce factor for debris.
- * density       kg/m^3, used for the impulse a body of unknown mass receives.
  * hardness      0..1 — spark/chip likelihood, drives fx choice.
  * shatters      the surface breaks rather than absorbs (glass).
  */
@@ -77,7 +75,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.055,
     friction: 0.92,
     restitution: 0.26,
-    density: 2400,
     hardness: 0.95,
     shatters: false,
   },
@@ -87,7 +84,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.075,
     friction: 0.52,
     restitution: 0.44,
-    density: 7800,
     hardness: 1.0,
     shatters: false,
   },
@@ -97,7 +93,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.03,
     friction: 0.72,
     restitution: 0.3,
-    density: 620,
     hardness: 0.4,
     shatters: false,
   },
@@ -107,7 +102,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.05,
     friction: 0.96,
     restitution: 0.09,
-    density: 1500,
     hardness: 0.2,
     shatters: false,
   },
@@ -117,7 +111,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.06,
     friction: 1.05,
     restitution: 0.04,
-    density: 1600,
     hardness: 0.12,
     shatters: false,
   },
@@ -127,7 +120,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.012,
     friction: 0.32,
     restitution: 0.2,
-    density: 2500,
     hardness: 0.85,
     shatters: true,
   },
@@ -137,7 +129,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.09,
     friction: 0.3,
     restitution: 0.0,
-    density: 1000,
     hardness: 0.0,
     shatters: false,
   },
@@ -147,7 +138,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.008,
     friction: 0.62,
     restitution: 0.06,
-    density: 300,
     hardness: 0.05,
     shatters: false,
   },
@@ -157,7 +147,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.01,
     friction: 0.8,
     restitution: 0.05,
-    density: 400,
     hardness: 0.02,
     shatters: false,
   },
@@ -167,7 +156,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.02,
     friction: 0.9,
     restitution: 0.05,
-    density: 1050,
     hardness: 0.05,
     shatters: false,
   },
@@ -177,7 +165,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.04,
     friction: 1.25,
     restitution: 0.72,
-    density: 1200,
     hardness: 0.1,
     shatters: false,
   },
@@ -187,7 +174,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.02,
     friction: 0.86,
     restitution: 0.14,
-    density: 800,
     hardness: 0.25,
     shatters: false,
   },

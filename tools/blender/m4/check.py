@@ -7,42 +7,48 @@ import math
 import sys
 from pathlib import Path
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import attachment_source
 import picatinny
+from m4.geometry import GUARD_FRONT, OPTIC_GROOVE
 
 scene=bpy.context.scene;rig=bpy.data.objects['M4_RIG']
 CI=Matrix(((1,0,0),(0,0,1),(0,-1,0))).to_4x4()
 meshes=[o for o in bpy.data.collections['M4A1 | authored components'].objects if o.type=='MESH']
 clips=json.loads(scene['clips'])
 def pick(prefix):return [o for o in meshes if o.name.startswith(prefix)]
+shown=None
 def pose(name,t=0):
-    for o in scene.objects:
+    global shown
+    for o in scene.objects if name!=shown else ():
         if o.animation_data:
             o.animation_data.action=None
             for track in o.animation_data.nla_tracks:track.mute=track.name!=name
-    frame=t*120;scene.frame_set(math.floor(frame),subframe=frame-math.floor(frame));bpy.context.view_layer.update()
+    shown=name;frame=t*120;scene.frame_set(math.floor(frame),subframe=frame-math.floor(frame));bpy.context.view_layer.update()
 def geometry(objects,evaluated=False):
-    verts=[];faces=[];root_inverse=rig.matrix_world.inverted()
+    verts=[];faces=[];offset=0;to_rig=CI@rig.matrix_world.inverted()
     for o in objects:
         ev=o.evaluated_get(bpy.context.evaluated_depsgraph_get()) if evaluated else None
         mesh=ev.to_mesh() if ev else o.data
-        matrix=CI@root_inverse@o.matrix_world;offset=len(verts)
-        verts.extend(matrix@v.co for v in mesh.vertices)
         # Boolean mouths are concave ngons: BVH's polygon fan can close their
         # holes and report phantom intersections. Use actual rendered tessellation.
         mesh.calc_loop_triangles()
-        faces.extend(tuple(offset+i for i in face.vertices) for face in mesh.loop_triangles)
+        points=np.empty((len(mesh.vertices),3),np.float32);mesh.vertices.foreach_get('co',points.ravel())
+        triangles=np.empty((len(mesh.loop_triangles),3),np.int32);mesh.loop_triangles.foreach_get('vertices',triangles.ravel())
         if ev:ev.to_mesh_clear()
-    return verts,faces
+        matrix=np.array(to_rig@o.matrix_world)
+        verts.append(points@matrix[:3,:3].T+matrix[:3,3]);faces.append(triangles+offset);offset+=len(points)
+    return np.concatenate(verts),np.concatenate(faces)
 def bounds(objects):
     verts,_=geometry(objects)
-    return tuple(min(v[i] for v in verts) for i in range(3)),tuple(max(v[i] for v in verts) for i in range(3))
+    return verts.min(0),verts.max(0)
 def gap(a,b):return max(max(b[0][i]-a[1][i],a[0][i]-b[1][i]) for i in range(3))
-def tree(objects):
-    vertices,faces=geometry(objects)
-    return BVHTree.FromPolygons(vertices,faces,all_triangles=True,epsilon=.000002)
+def tree(objects,evaluated=False,epsilon=.000002):
+    vertices,faces=geometry(objects,evaluated)
+    return BVHTree.FromPolygons(vertices.tolist(),faces.tolist(),all_triangles=True,epsilon=epsilon)
 def attached(a,b):return bool(tree(a).overlap(tree(b)))
 def near(a,b,tolerance=.001):assert abs(a-b)<=tolerance,f'{a*1000:.3f} mm != {b*1000:.3f} mm'
 
@@ -77,9 +83,7 @@ assert len(hands)==2,'shared left-arm review skins'
 hand_poses=0
 for frame in range(math.floor(.75*2.9*240),math.ceil(2.9*240)+1):
     pose('Reload_Empty',min(frame/240,2.9));hand_poses+=1
-    vertices,faces=geometry(hands,True)
-    hand_tree=BVHTree.FromPolygons(vertices,faces,all_triangles=True)
-    assert not hand_tree.overlap(stock_tree),f'Reload_Empty/{frame/240:.4f}: deformed charging hand/sleeve intersects stock'
+    assert not tree(hands,True,0).overlap(stock_tree),f'Reload_Empty/{frame/240:.4f}: deformed charging hand/sleeve intersects stock'
 print(f'M4_HAND_STOCK_CLEARANCE_OK: {hand_poses} arrival/pull/release/return poses, actual shared review skins')
 
 # `contact.py` keeps the gloves out of the gun; this keeps the index on the trigger's face.
@@ -87,8 +91,8 @@ glove=bpy.data.objects['M4_right_Glove'];blade=tree(pick('Curved trigger'))
 index={i for i,group in enumerate(glove.vertex_groups) if group.name.startswith('finger_0_')}
 for name,t in (('Idle',0),('Inspect',clips['Inspect']['duration']/3)):
     pose(name,t)
-    skin=glove.evaluated_get(bpy.context.evaluated_depsgraph_get());to_rig=CI@rig.matrix_world.inverted()@skin.matrix_world
-    touching=[blade.find_nearest(to_rig@skin.data.vertices[v.index].co) for v in glove.data.vertices
+    skin,_=geometry([glove],True)
+    touching=[blade.find_nearest(skin[v.index]) for v in glove.data.vertices
               if v.groups and max(v.groups,key=lambda group:group.weight).group in index]
     assert any(normal.z<-.35 and distance<.0012 for _,normal,_,distance in touching),(name,'index no longer reaches the trigger face')
 
@@ -117,15 +121,16 @@ for name in ('Fire','Last_Shot','Reload_Empty','Reload_Tactical'):
 print(f'M4_CHANNEL_CLEARANCE_OK: {len(checked)} distinct full-clip/midframe mechanism poses')
 
 pose('Idle')
-tooth_z=(-67+8.5*picatinny.PITCH*1000)*.001
+tooth_z=OPTIC_GROOVE*.001+8.5*picatinny.PITCH
 assert attached(pick('MaTech rail base'),pick('Upper receiver rail tooth')),'MaTech foot is not seated on a real tooth'
-for side,jaw in zip((-1,1),pick('MaTech clamp')):
-    assert attached([jaw],pick('MaTech rail base')),'MaTech jaw is detached'
+for side in (-1,1):
+    jaw=pick(f'MaTech clamp {side}')
+    assert attached(jaw,pick('MaTech rail base')),'MaTech jaw is detached'
     # Straight up from beside the rail neck, the jaw's lip comes before the tooth it holds.
     up=Vector((side*.0098,.095,tooth_z)),Vector((0,1,0))
-    lip,tooth=(tree(o).ray_cast(*up,.02)[0] for o in ([jaw],pick('Upper receiver rail tooth')))
+    lip,tooth=(tree(o).ray_cast(*up,.02)[0] for o in (jaw,pick('Upper receiver rail tooth')))
     assert lip and tooth and lip.y<tooth.y,'MaTech jaw does not hook under the rail'
-assert attached(pick('GI guard mounting ear.001'),pick('A2 sculpted grip')),'trigger guard stops short of the grip'
+assert attached(pick('GI guard mounting ear rear'),pick('A2 sculpted grip')),'trigger guard stops short of the grip'
 assert attached(pick('MaTech aperture stalk'),pick('MaTech open aperture')),'rear cup has no stalk support'
 assert attached(pick('A2 sculpted grip'),lower),'grip is not supported by receiver'
 assert attached(pick('SOPMOD rubber buttpad'),pick('LMT SOPMOD body')),'buttpad is not supported'
@@ -226,7 +231,7 @@ guard_tree=tree(guard);radius=.014555
 # Reference vent cadence is separate from the 10.0076 mm Picatinny teeth.
 # A diagonal ray through each lower row center must pass the actual hole.
 for cell in range(19):
-    z=-.4341424+(cell+.5)*.31115/19
+    z=GUARD_FRONT*.001+(cell+.5)*.31115/19
     direction=Vector((1,-1,0)).normalized()
     assert guard_tree.ray_cast(Vector((0,.075,z))+direction*.060,-direction,.060)[0] is None,f'RIS II diagonal vent {cell} is blocked'
 pipe=tree(pick('Gas tube'))
@@ -242,8 +247,6 @@ print('M4_GEOMETRY_OK: supported assembly, open aligned irons, 368.300 mm barrel
 
 # Actual shared optics, including both deformed hands throughout every native clip.
 # The separate gauge check distinguishes rail seating from penetration.
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import attachment_source
 pose('Idle')
 mounted={};loaded=[]
 for id in attachment_source.OPTICS:
@@ -259,8 +262,7 @@ count=0
 for name,info in clips.items():
     for frame in range(math.ceil(info['duration']*120)+1):
         pose(name,min(frame/120,info['duration']))
-        vertices,faces=geometry(hands,evaluated=True)
-        skin=BVHTree.FromPolygons(vertices,faces,all_triangles=True)
+        skin=tree(hands,True,0)
         mechanism=tree([o for o in moving if min(o.scale)>.5])
         for id,target in mounted.items():
             assert not target.overlap(skin),(id,name,frame,'optic/hand intersection')

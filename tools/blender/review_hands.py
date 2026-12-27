@@ -6,6 +6,10 @@ from mathutils import Vector, Quaternion, Matrix
 from player_arms.skeleton import (ELBOW_Z, LENGTHS, SHOULDER_Z, THUMB_LENGTHS, THUMB_REST, THUMB_ROOT, eq,
                                   finger_root, finger_splay)
 
+def turn(data):
+    """A reference hold's rotation, stored as x, y, z, w."""
+    x,y,z,w=data['quaternion'];return Quaternion((w,x,y,z))
+
 SUFFIX=' | authored hands (shared appearance)'
 
 @contextmanager
@@ -18,7 +22,7 @@ def without_review_hands():
     finally:
         for layer in layers:layer.exclude=False
 
-def author_review_hands(root,rig,hand_controls,all_parts,clips,*,basis,label,frame_step=2):
+def author_review_hands(root,rig,hand_controls,all_parts,clips,*,basis,label,frame_step=1):
     """Bake review-only player arms in the caller's weapon coordinate basis."""
     source_basis=Matrix(((1,0,0),(0,0,-1),(0,1,0)))
     C=basis;CI=C.inverted()
@@ -77,10 +81,7 @@ def author_review_hands(root,rig,hand_controls,all_parts,clips,*,basis,label,fra
             arm.animation_data_create();arm.animation_data.action=bpy.data.actions.new(name+' | '+arm.name)
             for t in arm.animation_data.nla_tracks:t.mute=True
         end=info['frames'][1]
-        frames=range(0,math.ceil(end)+1,2) if frame_step==2 else (
-            min(sample*frame_step,end) for sample in range(math.ceil(end/frame_step)+1)
-        )
-        for f in frames:
+        for f in (min(sample*frame_step,end) for sample in range(math.ceil(end/frame_step)+1)):
             scene.frame_set(math.floor(f),subframe=f%1)
             for side,arm in arms.items():
                 current=game_matrices(side);desired={}

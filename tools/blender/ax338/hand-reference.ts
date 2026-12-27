@@ -424,9 +424,7 @@ function padGap(arm: Arm, i: number, gap: Gap): number {
   return Math.abs(gap(samplePoint.applyMatrix4(tip.matrixWorld)));
 }
 function armAt(side: Side, { pos, finger, back }: GripFrame): Arm {
-  const arm = new Arm(side === 'left' ? -1 : 1, {
-    scale: side === 'left' ? 0.97 : 1,
-  });
+  const arm = new Arm(side === 'left' ? -1 : 1, { scale: side === 'left' ? 0.97 : 1 });
   arm.attachAsset({ meshes });
   arm.hand.position.fromArray(pos);
   arm.hand.quaternion.copy(basis(finger, back));
@@ -511,17 +509,11 @@ const result: Reference = { grips, sides: {} };
 {
   const arm = armAt('right', grips.right);
   arm.setPose('gripRifle');
-  arm.fitGrip('ax338', {
-    thumb: [-0.0255, 0.0055, 0.086],
-    spread: [0, 0, 0, 0],
-  });
+  arm.fitGrip('ax338', { thumb: [-0.0255, 0.0055, 0.086], spread: [0, 0, 0, 0] });
   fitTrigger(arm);
   closeFingers(arm, pistolGap, firingClearance, 1);
   const start = Object.assign(fittedPose(arm, 'ax338'), snapshotFingers(arm));
-  result.sides.right = {
-    quaternion: arm.hand.quaternion.toArray(),
-    grip: start,
-  };
+  result.sides.right = { quaternion: arm.hand.quaternion.toArray(), grip: start };
   // Lift the knuckle outwards before straightening the finger: uncurling inside the guard sweeps
   // the fingertip through its front. release_right() keys only the index finger.
   const lifted = structuredClone(start),
@@ -574,10 +566,7 @@ const result: Reference = { grips, sides: {} };
       ],
       thumb: [0.12, 0.2],
     };
-  result.sides.left = {
-    quaternion: arm.hand.quaternion.toArray(),
-    grip: start,
-  };
+  result.sides.left = { quaternion: arm.hand.quaternion.toArray(), grip: start };
   result.release = [];
   for (let step = 0; step <= 16; step++) {
     const t = step / 16,

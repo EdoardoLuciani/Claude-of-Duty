@@ -96,8 +96,7 @@ const events = new EventBus();
 const rng = new Rng(0x278c00);
 const phys = new PhysicsSystem();
 phys.ctx = { events, time: { alpha: 0 }, rng };
-phys.rng = rng.fork();
-phys.ballistics.rng = phys.rng;
+phys.ballistics.rng = rng.fork();
 phys
   .addCollider({
     shape: 'capsule',
