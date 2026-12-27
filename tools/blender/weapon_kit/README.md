@@ -9,6 +9,7 @@ on top of [`prop_kit/`](../prop_kit/README.md). Recipes model ordinary Blender o
 - `finishes.py`: the finishes and palette the guns share. Use its `phosphate`, `sight` and `copper`
   as they are, so a retune reaches every gun.
 - `detail.py`: `Detail` places what only the bake has: slots, pins, screws, knurling, lettering, rail codes.
+- `solids.py`: millimetre part builders (`plate`, `turned`, `bore`, `window`) and the folding irons shared by the EVOLYS and AX338.
 - `shapes.py`: outlines with a machined rim or eased corners. `charts.py`: UV charts.
 
 Authoring rules:
