@@ -1,8 +1,8 @@
 import { MAGAZINE_ALIASES, sampleAuthoredFire } from './authored-actions.ts';
 import { createAuthoredRig } from './authored-rig.ts';
 import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
-import handReference from './authored/ax338/hand-reference.json' with { type: 'json' };
-import manifest from './authored/ax338/manifest.json' with { type: 'json' };
+import { sides } from './authored/ax338/hand-reference.json' with { type: 'json' };
+import { clips, dimensions } from './authored/ax338/manifest.json' with { type: 'json' };
 import type { WeaponAnimation } from './runtime-types.ts';
 
 const ALIASES = { ...MAGAZINE_ALIASES, cycle: 'Bolt_Cycle' };
@@ -10,12 +10,12 @@ export const AX338: AuthoredWeaponSpec<'sniper'> = {
   id: 'sniper',
   url: 'models/weapons/ax338.runtime.glb',
   rig: 'AX338_RIG',
-  clips: manifest.clips,
+  clips,
   aliases: ALIASES,
-  hands: handReference,
+  hands: { sides },
   ejectDir: [0.88, 0.4, 0.22],
   shell: { caseLen: 0.0697, rimR: 0.0074 },
-  magSize: { len: manifest.dimensions.magazineHeight },
+  magSize: { len: dimensions.magazineHeight },
 };
 
 export function createAX338Animation(model: AuthoredWeapon<'sniper'>): WeaponAnimation {
@@ -52,7 +52,7 @@ export function createAX338Animation(model: AuthoredWeapon<'sniper'>): WeaponAni
       empty: boolean,
       magazineLoaded = !empty
     ): void {
-      sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty);
+      sampleAuthoredFire(this, clips, dt, clipName, clipTime, empty);
       magazineRound.visible = magazineLoaded;
       spareRound.visible = spare.visible;
       // On interruption every channel is sampled from the complete Idle action.

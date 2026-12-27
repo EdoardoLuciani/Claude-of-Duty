@@ -9,10 +9,12 @@ from review_hands import author_review_hands, eq
 C=Matrix(((1,0,0),(0,0,-1),(0,1,0)));CI=C.inverted();FPS=120
 def xyz(v):return C@Vector(v)
 def quat(q):return (C@q.to_matrix()@CI).to_quaternion()
+def turn(data):x,y,z,w=data['quaternion'];return Quaternion((w,x,y,z))
 
 def author_actions(root,asset,rig,parts,mag,spare,bolt,trigger):
     scene=bpy.context.scene
     ref=json.loads((root/'src/weapons/authored/ax338/hand-reference.json').read_text())
+    indexed,opened=(ref['rightUnwrap'][i]['pose'] for i in (0,-1))
     controls=[];hand_controls={};right_ranges=[]
     def control(name):
         o=bpy.data.objects.new(name,None);asset.objects.link(o);o.parent=rig;o.rotation_mode='QUATERNION';o.empty_display_size=.004;controls.append(o);return o
@@ -32,13 +34,13 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,trigger):
     def pose(side,time,pos=None,q=None,p=None,holding_only=False,index_only=False):
         data=ref['sides'][side];cs=hand_controls[side];f=time*FPS
         pos=pos if pos is not None else ref['grips'][side]['pos']
-        q=q if q is not None else Quaternion((data['quaternion'][3],*data['quaternion'][:3]));p=p if p is not None else data['grip']
+        q=q if q is not None else turn(data);p=p if p is not None else data['grip']
         if not holding_only and not index_only:
             wrist=cs['wrist'];wrist.location=xyz(pos);wrist.rotation_quaternion=quat(q)
             wrist.keyframe_insert('location',frame=f);wrist.keyframe_insert('rotation_quaternion',frame=f)
         for i in range(4):
             if (holding_only and i==0) or (index_only and i!=0):continue
-            o=cs[f'finger_{i}_root'];o.rotation_quaternion=quat(eq((0,p['fingerSpread'][i],p.get('fingerRoll',[0]*4)[i])));o.keyframe_insert('rotation_quaternion',frame=f)
+            o=cs[f'finger_{i}_root'];o.rotation_quaternion=quat(eq((0,p['fingerSpread'][i],0)));o.keyframe_insert('rotation_quaternion',frame=f)
             for j in range(3):
                 o=cs[f'finger_{i}_{j}'];o.rotation_quaternion=quat(eq((-p['fingers'][i][j],0,0)));o.keyframe_insert('rotation_quaternion',frame=f)
         if index_only:return
@@ -83,16 +85,20 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,trigger):
             t=1-row['t'] if closing else row['t']
             pose('right',first+(last-first)*t,p=row['pose'],holding_only=True)
     begin('Idle',0);finish('Idle')  # single rest pose
+    firing=copy.deepcopy(ref['sides']['right']['grip']);firing['fingers'][0]=[a+.002 for a in firing['fingers'][0]]
     for name in ('Fire','Last_Shot'):
         begin(name,.12)
         # A manually operated rifle does not reciprocate its bolt on discharge.
         # Existing reactive recoil supplies the shot impulse.
         key(trigger,.012,rot=(-8,0,0));key(trigger,.055,rot=(-8,0,0));key(trigger,.10)
-        p=copy.deepcopy(ref['sides']['right']['grip']);p['fingers'][0]=[a+.002 for a in p['fingers'][0]]
-        pose('right',.012,p=p);pose('right',.055,p=p);pose('right',.10)
+        pose('right',.012,p=firing);pose('right',.055,p=firing);pose('right',.10)
         finish(name)
+    beside=[.180,*ref['grips']['right']['pos'][1:]]  # straight out from the grip, clear of it
+    pull=.100  # how far the bolt draws back
+    off_closed,off_open=[.180,.020,.085],[.180,.090,ref['bolt']['pos'][2]+pull]  # the hand beside the bolt
+    def reach_bolt(time,pos):pose('right',time,pos,turn(ref['bolt']),ref['bolt']['pose'])
     def follow_bolt(first,last):
-        data=ref['bolt'];q=Quaternion((data['quaternion'][3],*data['quaternion'][:3]));wrist=Vector(data['pos'])
+        data=ref['bolt'];q=turn(data);wrist=Vector(data['pos'])
         # Normalize Blender's component-interpolated quaternion before composing
         # the rigid transform, matching the exported glTF/Three rotation. A raw
         # quaternion matrix otherwise moves contacts by several millimetres.
@@ -106,16 +112,15 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,trigger):
     # Gameplay schedules the cycle immediately on discharge, so this action
     # must include the initial trigger beat; Fire cannot play underneath it.
     key(trigger,.012,rot=(-8,0,0));key(trigger,.055,rot=(-8,0,0));key(trigger,.10)
-    pull=copy.deepcopy(ref['sides']['right']['grip']);pull['fingers'][0]=[a+.002 for a in pull['fingers'][0]]
-    pose('right',.012,p=pull);pose('right',.032,p=pull);pose('right',.055)
-    for k,loc,rot in [(0,(0,0,0),(0,0,0)),(.12,(0,0,0),(0,0,0)),(.16,(0,0,0),(0,0,60)),(.22,(0,0,.100),(0,0,60)),(.40,(0,0,.100),(0,0,60)),(.52,(0,0,0),(0,0,60)),(.74,(0,0,0),(0,0,0)),(1,(0,0,0),(0,0,0))]:
+    pose('right',.012,p=firing);pose('right',.032,p=firing);pose('right',.055)
+    for k,loc,rot in [(0,(0,0,0),(0,0,0)),(.12,(0,0,0),(0,0,0)),(.16,(0,0,0),(0,0,60)),(.22,(0,0,pull),(0,0,60)),(.40,(0,0,pull),(0,0,60)),(.52,(0,0,0),(0,0,60)),(.74,(0,0,0),(0,0,0)),(1,(0,0,0),(0,0,0))]:
         key(bolt,k*d,loc,rot)
     release_right(.055,.07*d);grasp_right(.032,.07*d)
-    pose('right',.095*d,[.180,-.035,.114],p=ref['rightOpen']);pose('right',.105*d,[.180,.020,.085],Quaternion((ref['bolt']['quaternion'][3],*ref['bolt']['quaternion'][:3])),ref['bolt']['pose'])
-    pose('right',.12*d,ref['bolt']['pos'],Quaternion((ref['bolt']['quaternion'][3],*ref['bolt']['quaternion'][:3])),ref['bolt']['pose'])
+    pose('right',.085*d,beside,p=opened);reach_bolt(.107*d,off_closed)
+    reach_bolt(.12*d,ref['bolt']['pos'])
     follow_bolt(.12*d,.76*d)
-    pose('right',.79*d,[.180,.020,.085],Quaternion((ref['bolt']['quaternion'][3],*ref['bolt']['quaternion'][:3])),ref['bolt']['pose'])
-    pose('right',.82*d,[.180,-.035,.114],p=ref['rightOpen']);pose('right',.88*d,p=ref['rightOpen'])
+    reach_bolt(.79*d,off_closed)
+    pose('right',.82*d,beside,p=opened);pose('right',.88*d,p=opened)
     grasp_right(.88*d,.96*d,True);release_right(.96*d,d,True)
     clips['Bolt_Cycle']['events']=[{'time':.22*d,'event':'bolt:open'},{'time':.52*d,'event':'chamber'},{'time':.74*d,'event':'bolt:close'},{'time':.995*d,'event':'end'}]
     finish('Bolt_Cycle')
@@ -125,10 +130,10 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,trigger):
         for k,loc,rot in [(.10,(.012,-.024,.02),(-8,16,23)),(.44,(.016,-.030,.026),(-7,20,28)),(.70,(.012,-.022,.022),(-7,16,25)),(.96,(0,0,0),(0,0,0))]:key(rig,k*d,loc,rot)
         for k,loc,scale in [(0,(0,0,0),1),(out-.025,(0,0,0),1),(out,(0,-.027,0),1),(drop-.02,(.01,-.20,.04),1),(drop,(.02,-.32,.06),0),(insert,(0,0,0),0),(insert+.04,(0,0,0),1),(1,(0,0,0),1)]:key(mag,k*d,loc,scale=scale)
         for k,loc,scale in [(0,(.02,-.32,.06),0),(appear,(.02,-.31,.05),1),(insert-.14,(.01,-.15,.02),1),(insert-.045,(0,-.035,0),1),(insert,(0,0,0),1),(insert+.039,(0,0,0),1),(insert+.04,(0,0,0),0),(1,(0,0,0),0)]:key(spare,k*d,loc,scale=scale)
-        for k in ((.35,.60,.94) if empty_reload else (.06,.35,.60,.94)):pose('right',k*d,p=ref['rightIndexed'])
+        for k in ((.35,.60) if empty_reload else (.06,.35,.60,.94)):pose('right',k*d,p=indexed)
         if not empty_reload:
             release_right(0,.06*d);release_right(.94*d,d,True)
-        mq=Quaternion((ref['magazine']['quaternion'][3],*ref['magazine']['quaternion'][:3]));mp=ref['magazine']['pose']
+        mq=turn(ref['magazine']);mp=ref['magazine']['pose']
         # Native skin-fitted unwrap; the far fingers must clear before travel.
         for row in ref['release']:pose('left',.025*d*row['t'],row['pos'],p=row['pose'])
         pose('left',.065*d,[-.095,-.095,-.095],mq,ref['magazine']['open'])
@@ -149,25 +154,22 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,trigger):
         if empty_reload:
             # Open without a second case event; the original last-shot ejection
             # timing is a retained gameplay simplification, not real mechanics.
-            for k,z,angle in [(0,0,0),(.05,0,0),(.08,0,60),(.12,.100,60),(.86,.100,60),(.90,0,60),(.917,0,0),(1,0,0)]:key(bolt,k*d,(0,0,z),(0,0,angle))
+            for k,z,angle in [(0,0,0),(.05,0,0),(.08,0,60),(.12,pull,60),(.86,pull,60),(.90,0,60),(.917,0,0),(1,0,0)]:key(bolt,k*d,(0,0,z),(0,0,angle))
             release_right(0,.012*d);grasp_right(0,.012*d)
-            pose('right',.025*d,[.180,-.035,.114],p=ref['rightOpen'])
-            pose('right',.040*d,[.180,.020,.085],Quaternion((ref['bolt']['quaternion'][3],*ref['bolt']['quaternion'][:3])),ref['bolt']['pose'])
+            pose('right',.025*d,beside,p=opened)
+            reach_bolt(.040*d,off_closed)
             follow_bolt(.05*d,.13*d)
-            pose('right',.15*d,[.180,.020,.085],Quaternion((ref['bolt']['quaternion'][3],*ref['bolt']['quaternion'][:3])),ref['bolt']['pose'])
-            pose('right',.155*d,[.180,-.035,.114],p=ref['rightOpen']);pose('right',.17*d,p=ref['rightOpen'])
+            reach_bolt(.142*d,off_open)
+            pose('right',.155*d,beside,p=opened);pose('right',.17*d,p=opened)
             grasp_right(.17*d,.24*d,True);grasp_right(.74*d,.78*d)
             # Stay seated until unwrap begins; otherwise the next lateral
             # waypoint's Bezier curve drags wrapped fingers through the grip.
-            wrist=hand_controls['right']['wrist'];wrist.location=xyz(ref['grips']['right']['pos'])
-            wrist.rotation_quaternion=quat(Quaternion((ref['sides']['right']['quaternion'][3],*ref['sides']['right']['quaternion'][:3])))
-            for k in (.74,.78):
-                wrist.keyframe_insert('location',frame=k*d*FPS);wrist.keyframe_insert('rotation_quaternion',frame=k*d*FPS)
-            pose('right',.79*d,[.18,-.035,.114],p=ref['rightOpen'])
+            pose('right',.74*d,p=indexed);pose('right',.78*d,p=opened)
+            pose('right',.79*d,beside,p=opened)
             follow_bolt(.83*d,.925*d)
             # Clear the housing laterally before rotating/unfolding the hand.
-            pose('right',.935*d,[.180,.020,.085],Quaternion((ref['bolt']['quaternion'][3],*ref['bolt']['quaternion'][:3])),ref['bolt']['pose'])
-            pose('right',.95*d,[.180,-.035,.114],p=ref['rightOpen']);pose('right',.97*d,p=ref['rightOpen'])
+            reach_bolt(.935*d,off_closed)
+            pose('right',.95*d,beside,p=opened);pose('right',.97*d,p=opened)
             grasp_right(.97*d,.985*d,True);release_right(.985*d,d,True)
         for row in ref['release']:pose('left',(.94+.04*(1-row['t']))*d,row['pos'],p=row['pose'])
         clips[name]['events']=[{'time':.02*d,'event':'start'},{'time':out*d,'event':'magout'},{'time':drop*d,'event':'magdrop'},{'time':insert*d,'event':'magin'}]
@@ -195,7 +197,7 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,trigger):
             # Keep the support grip on the rifle while drawing/holstering it.
             # Translating a still-wrapped hand pulled its far fingers through
             # the tube; the weapon/root motion already supplies the gesture.
-            pose('left',k*d);pose('right',k*d,p=ref['rightIndexed'] if amount>.2 else None)
+            pose('left',k*d);pose('right',k*d,p=indexed if amount>.2 else None)
         release_right(.25*d,.78*d,True) if drawing else release_right(.20*d,.75*d)
         clips[name]['events']=[{'time':.995*d,'event':'end'}];finish(name)
 

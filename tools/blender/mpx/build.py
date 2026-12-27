@@ -215,8 +215,7 @@ def build(output, render=False, quick=False):
         active(o)
         mod = o.modifiers.new('Actual exterior opening', 'BOOLEAN')
         mod.operation = 'DIFFERENCE'; mod.solver = 'EXACT'; mod.object = cutter
-        while o.modifiers.find(mod.name) > 0:
-            bpy.ops.object.modifier_move_up(modifier=mod.name)
+        o.modifiers.move(len(o.modifiers) - 1, 0)
         bpy.ops.object.modifier_apply(modifier=mod.name)
         bpy.data.objects.remove(cutter, do_unlink=True)
 

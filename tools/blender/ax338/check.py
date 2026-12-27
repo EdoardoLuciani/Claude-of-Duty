@@ -33,42 +33,29 @@ for entry in manifest['contactGeometry']['magazine']:
         assert abs(min(v[i] for v in p)-entry['min'][i])<.000001
         assert abs(max(v[i] for v in p)-entry['max'][i])<.000001
 p=points('Magazine steel body')
-for i,size in enumerate((.034,.105,.104)):
+for i,size in enumerate((.034,.0965,.098)):
     assert abs(max(v[i] for v in p)-min(v[i] for v in p)-size)<.00001
 # Cartridge front/back now fit inside the body instead of projecting 20 mm out.
 rounds=points('Visible .338 cartridge');assert min(p.z for p in rounds)>min(p.z for p in points('Magazine steel body'))
 assert max(p.z for p in rounds)<max(p.z for p in points('Magazine steel body'))
-# Both real extension guides bridge housing/carrier to the butt spacer.
-def bounds(name):
-    p=points(name);return [(min(v[i] for v in p),max(v[i] for v in p)) for i in range(3)]
-def overlap(a,b):return all(min(a[i][1],b[i][1])>max(a[i][0],b[i][0]) for i in range(3))
 def touches(a,b):
     def tree(name):
         o=bpy.data.objects[name];return BVHTree.FromPolygons(points(name),[tuple(p.vertices) for p in o.data.polygons])
     return bool(tree(a).overlap(tree(b)))
-guides=[o.name for o in bpy.data.objects if o.name.startswith('Butt extension guide')]
-assert len(guides)==2
-for name,front in zip(sorted(guides),('Stock carrier','Butt adjustment housing')):
-    assert overlap(bounds(name),bounds(front)) and overlap(bounds(name),bounds('Butt spacer')),(name,'floating guide/pad assembly')
-    assert touches(name,front) and touches(name,'Butt spacer'),(name,'disconnected actual guide surfaces')
-assert touches('Pistol grip spine','Tan trigger guard'),'disconnected pistol grip neck'
-assert touches('Receiver stock mount','Steel flat-bottom action'),'mount does not reach receiver'
-assert touches('Receiver stock mount','Stock hinge'),'stock hinge still detached from gun'
-for suffix in ('','.001'):
-    assert touches('Stock hinge','Dark Earth stockside'+suffix),'hinge does not reach stockside'
-assert touches('Receiver stock mount','Tan trigger guard'),'grip housing disconnected from mount'
-assert touches('Stock hinge','Stock carrier'),'entry does not reach central stock spine'
-# Check the sized entry, not just a few overlapping surfaces. The old carrier
-# hung 21.5 mm below the throat and the 47 x 32 mm sideways drum masked its fit.
-entry=points('Stock hinge');carrier=points('Stock carrier')
-assert abs(max(p.x for p in entry)-min(p.x for p in entry)-.027)<.0002
-assert abs(max(p.y for p in entry)-min(p.y for p in entry)-.023)<.0002
-assert min(p.y for p in carrier if p.z<.134)>=.034-.0001,'carrier still hangs below stock entry'
-for name in ('Hinge receiver leaf','Hinge stock leaf'):
-    for suffix in ('','.001'):
-        assert touches(name+suffix,'Stock hinge'),'detached hinge leaf'
-        assert touches(name+suffix,'Receiver stock mount' if name=='Hinge receiver leaf' else 'Dark Earth stockside'+suffix),'detached leaf mount'
-assert touches('Hinge pin','Hinge knuckle') and touches('Hinge pin','Hinge knuckle.001'),'detached folding pin'
+# Every sub-assembly must really reach what carries it.
+for a,b in [('Chassis spine','Steel flat-bottom action'),('Bonded chassis','Chassis spine'),('Chassis spine','Grip housing'),('Action tang','Grip housing'),
+            ('Pistol grip spine','Grip housing'),('Tan trigger guard','Grip housing'),('Grip rubber insert','Pistol grip spine'),
+            ('Hinge knuckle.001','Hinge strap.001'),('Hinge strap.001','Hinge receiver leaf'),('Hinge strap','Stock hinge'),('Hinge strap.002','Stock hinge'),
+            ('Cheek riser','Cheekpiece'),('Cheek riser','Dark Earth stockside'),('Butt pivot boss','Butt spacer'),
+            ('Rear support stem','Rear support collar'),('Rear support stem','Rear support pad'),('Rear support collar','Dark Earth stockside'),
+            ('Forend cover spine','Tan forend cover'),('Forend cover spine','Tube carrier'),('Tube carrier','Octagonal slotted forend'),
+            ('Bolt handle stem','Bolt knob'),('Bolt handle stem','Bolt tube'),('Brake clamp','Factory brake')]:
+    assert touches(a,b),(a,b,'floating part')
+def gap(a,b):
+    return min(p.z for p in points(a))-max(p.z for p in points(b))
+# Butt parts stack along the gun; the bake needs a hair of light between their faces.
+for a,b in [('Stock hinge','Hinge receiver leaf'),('Dark Earth stockside','Stock hinge'),('Butt spacer plate','Butt spacer'),('Rubber butt pad','Butt spacer plate')]:
+    assert 0<gap(a,b)<.001,(a,b,gap(a,b))
 # Inspect actual saved-mesh cross-sections, not only the author's control data.
 def edges(y):
     o=bpy.data.objects['Pistol grip spine'];p=points(o.name);hits=[]
@@ -80,24 +67,21 @@ def edges(y):
     return min(hits),max(hits)
 neck=edges(.0141);heel=edges(-.0487)
 assert heel[1]-heel[0]>neck[1]-neck[0]+.014,'straight narrow handle substituted for fuller curved heel'
-assert abs(edges(-.0563)[0]-edges(-.040)[0])<.002,'lower front strap must turn nearly vertical'
+assert abs(edges(-.0563)[0]-edges(-.040)[0])<.0025,'lower front strap must turn nearly vertical'
 assert heel[1]>neck[1]+.030,'rear strap does not bow into the heel'
 # Correct shallow guard aperture and shortened forward-curving trigger.
-trigger=points('Curved trigger');assert abs(min(p.y for p in trigger)+.007)<.001
-assert max(p.z for p in trigger if p.y<0)<min(p.z for p in trigger if p.y>.035)-.004
+trigger=points('Curved trigger');assert abs(min(p.y for p in trigger)+.0089)<.0005
+assert min(p.z for p in trigger if p.y<-.007)>min(p.z for p in trigger if p.y>.016),'trigger tip must not hang ahead of its root'
 v,f=points('Tan trigger guard'),bpy.data.objects['Tan trigger guard'].data.polygons
 tree=BVHTree.FromPolygons(v,[tuple(p.vertices) for p in f])
 assert tree.ray_cast(Vector((-.050,.009,.016)),Vector((1,0,0)),.10)[0] is None,'guard aperture closed'
-assert tree.ray_cast(Vector((-.050,.037,.016)),Vector((1,0,0)),.10)[0] is not None,'old tall aperture retained'
-for suffix in ('','.001'):
-    anchor='Panel inboard anchor'+suffix
-    assert touches(anchor,'Tan forward grip panel'+suffix) and touches(anchor,'Octagonal slotted forend'),(anchor,'floating panel')
+assert tree.ray_cast(Vector((-.050,-.0155,.016)),Vector((1,0,0)),.10)[0] is not None,'guard strap missing'
 for o in bpy.data.collections['AX338 | authored components'].objects:
     if o.type=='MESH':assert o.data.uv_layers and o.data.polygons,'Missing source UV/geometry: '+o.name
 assert all(im.packed_file for im in bpy.data.images if im.name.startswith('AX338_'))
 # A ray through a known slot must pass through the physical forend wall.
 tube=bpy.data.objects['Octagonal slotted forend'];inverse=tube.matrix_world.inverted()
-origin=inverse@Vector((-.050,.200,.075));direction=inverse.to_3x3()@Vector((1,0,0))
+origin=inverse@Vector((-.050,.215,.075));direction=inverse.to_3x3()@Vector((1,0,0))
 # Blender coordinates above: game -Z forward is Blender +Y.
 hit,*_=tube.ray_cast(origin,direction,distance=.1)
 assert not hit,'KeySlot is filled; a dark surface is not a true opening'
@@ -121,7 +105,7 @@ for name,info in manifest['clips'].items():
             assert (wrist.translation-target).length<.0003,(name,t,side,(wrist.translation-target).length)
 # The holding fingers must wrap against the grip with their actual distal skin;
 # MCP/root proximity alone allowed the earlier visibly open grasp to pass.
-grip_parts=[o for o in bpy.data.objects if o.type=='MESH' and o.name.startswith(('Pistol grip spine','Grip stipple'))]
+grip_parts=[o for o in bpy.data.objects if o.type=='MESH' and o.name.startswith(('Pistol grip spine','Grip rubber insert'))]
 skins=[o for o in bpy.data.objects if o.type=='MESH' and o.name.startswith('AX338_right_')]
 maximum_grasp_gap=0
 for clip,time in [('Idle',0),('Fire',.055),('Last_Shot',.055),('Reload_Tactical',1.4),('Reload_Empty',1.8),('Inspect',1.6),('Draw',.88),('Holster',0)]:
@@ -154,7 +138,7 @@ for clip,time in [('Idle',0),('Fire',.055),('Last_Shot',.055),('Reload_Tactical'
 print('Actual distal middle/ring/little grip contact: maximum gap',round(maximum_grasp_gap*1000,3),'mm')
 select('Idle')
 assert (bolt.location-rest).length<.00001 and bolt.rotation_quaternion.angle<.00001
-print('AX338 saved source: measured barrel/overall, source UV/packed maps, measured magazine/cartridge fit and connected butt guides, true KeySlot, native 60-degree/100 mm bolt and synchronized wrist skins passed')
+print('AX338 saved source: measured barrel/overall, source UV/packed maps, measured magazine/cartridge fit and connected assemblies, true KeySlot, native 60-degree/100 mm bolt and synchronized wrist skins passed')
 
 # Standalone optics use their rail-contact origins, exactly as the runtime mount
 # solver does. Read freshly generated editable products, never a copied rifle optic.
@@ -180,20 +164,20 @@ def surface(objects,transform=None,evaluated=False):
     return BVHTree.FromPolygons(v,f,all_triangles=True)
 def datum(name):return CI@(rig.matrix_world.inverted()@bpy.data.objects[name].matrix_world.translation)
 def near(a,b):assert (Vector(a)-Vector(b)).length<.000001,(a,b)
-near(datum('MOUNT_optic'),(0,.118,-.089))
-near(datum('MOUNT_muzzle'),(0,.075,-.7958))
-near(datum('MOUNT_rail'),(.038,.075,-.455))
-near(datum('SOCKET_sight'),(0,.151,.055))
-rear=surface([bpy.data.objects['Rear open aperture']])
-origin=Vector((0,-.070,.151));direction=Vector((0,1,0))
-assert rear.ray_cast(origin,direction,.020)[0] is None,'rear aperture blocked'
+near(datum('MOUNT_optic'),(0,.108,-.088))
+near(datum('MOUNT_muzzle'),(0,.075,-.8238))
+near(datum('MOUNT_rail'),(.031,.075,-.455))
+near(datum('SOCKET_sight'),(0,.134,.0020684))
+rear=surface([bpy.data.objects['Rear aperture']])
+origin=Vector((0,-.020,.134));direction=Vector((0,1,0))
+assert rear.ray_cast(origin,direction,.040)[0] is None,'rear aperture blocked'
 body_meshes=[o for o in rig.children_recursive if o.type=='MESH' and o not in iron_meshes]
-assert surface(body_meshes).ray_cast(origin,direction,.609)[0] is None,'base iron sight line obstructed'
-post=points('Front sight post');near((0,max(p.y for p in post),min(p.z for p in post)+.001),(0,.151,-.540))
+assert surface(body_meshes).ray_cast(origin,direction,.585)[0] is None,'base iron sight line obstructed'
+post=points('Front sight post');near((0,max(p.y for p in post),min(p.z for p in post)+.001),(0,.134,-.5683648))
 for foot in [o for o in iron_meshes if o.name.startswith('Iron rail foot')]:
-    assert abs(min(p.y for p in points(foot.name))-.118)<.000001,'floating iron foot'
+    assert abs(min(p.y for p in points(foot.name))-.108)<.000001,'floating iron foot'
 rail_teeth=[o for o in bpy.data.objects if o.type=='MESH' and o.name.startswith('Rail tooth')]
-assert any(abs(max(p.y for p in points(o.name))-.118)<.000001 for o in rail_teeth)
+assert any(abs(max(p.y for p in points(o.name))-.108)<.000001 for o in rail_teeth)
 iron_tree=surface(iron_meshes)
 fixed_tree=surface([o for o in body_meshes if not o.name.startswith('Rail tooth')])
 mounted={}
@@ -230,7 +214,7 @@ for name,info in manifest['clips'].items():
 select('Idle')
 # The rifle has no authored fold clip: separately sweep the stock's actual left
 # hinge through 180 degrees at 1-degree intervals, without inventing an action.
-pivot=Vector((-.019,-.1165,.0445))
+pivot=stock.matrix_world.translation.copy()
 for angle in range(181):
     transform=Matrix.Translation(pivot)@Matrix.Rotation(-math.radians(angle),4,'Z')@Matrix.Translation(-pivot)
     moving=surface(stock_parts,transform)

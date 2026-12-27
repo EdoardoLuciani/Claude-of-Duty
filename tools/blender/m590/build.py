@@ -146,7 +146,7 @@ def build(output, render=False, quick=False):
             active(cutter)
             for mod in list(cutter.modifiers):bpy.ops.object.modifier_apply(modifier=mod.name)
         active(o);m=o.modifiers.new('Authored opening','BOOLEAN');m.object=cutter;m.operation='DIFFERENCE'
-        while list(o.modifiers).index(m)>0:bpy.ops.object.modifier_move_up(modifier=m.name)
+        o.modifiers.move(len(o.modifiers)-1,0)
         bpy.ops.object.modifier_apply(modifier=m.name);bpy.data.objects.remove(cutter,do_unlink=True)
     def tube(name,loc,r,inner,depth,mat=steel,parent=body,axis='Z',sides=48):
         o=cyl(name,loc,r,depth,mat,parent,axis,sides)
@@ -252,7 +252,7 @@ def build(output, render=False, quick=False):
     for x in (-.008,.008):
         cheek=profile('Front sight protective cheek',[(muzzle_z+.055,.081),(muzzle_z+.011,.081),(muzzle_z+.011,.087),(muzzle_z+.014,.090),(muzzle_z+.017,.095),(muzzle_z+.0175,.098),(muzzle_z+.019,.0995),(muzzle_z+.021,.100),(muzzle_z+.024,.0995),(muzzle_z+.027,.098),(muzzle_z+.033,.094),(muzzle_z+.040,.089)],.0025,x=x,bevel=0)
         active(front_base);m=front_base.modifiers.new('Connected protective shroud','BOOLEAN');m.object=cheek;m.operation='UNION'
-        while list(front_base.modifiers).index(m)>0:bpy.ops.object.modifier_move_up(modifier=m.name)
+        front_base.modifiers.move(len(front_base.modifiers)-1,0)
         bpy.ops.object.modifier_apply(modifier=m.name);bpy.data.objects.remove(cheek,do_unlink=True)
     # Side saddle on the left receiver flat: plate, two scalloped polymer bands and five folded
     # 2 3/4 inch rounds, clear of the glove below and the EXPS3 lever above.

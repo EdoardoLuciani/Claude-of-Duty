@@ -133,8 +133,7 @@ def create_primitives(asset, body, materials):
         mod = obj.modifiers.new('Actual opening', 'BOOLEAN')
         mod.operation = 'DIFFERENCE'; mod.solver = 'EXACT'; mod.object = cutter
         # Apply boolean before the bevel, so opening rims also catch light.
-        bpy.ops.object.modifier_move_up(modifier=mod.name)
-        if len(obj.modifiers) > 1: bpy.ops.object.modifier_move_up(modifier=mod.name)
+        obj.modifiers.move(len(obj.modifiers) - 1, 0)
         bpy.ops.object.modifier_apply(modifier=mod.name)
         bpy.data.objects.remove(cutter, do_unlink=True)
 
