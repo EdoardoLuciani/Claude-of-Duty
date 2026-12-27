@@ -15,13 +15,14 @@ ROOT=Path(__file__).resolve().parents[3]
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import glb
 import picatinny
+from common import active
 from prop_kit.finishes import cloth
 from prop_kit.shapes import circle
 from reflectance import STEEL
 from review_hands import without_review_hands
 from evolys.actions import author_actions
 from evolys.export import prepare_export_actions
-from evolys.geometry import C, CROWN, FACE, FEED, HINGE, LOWER_RAIL, MUZZLE, RAIL_TOP, SLOT_ONE, STOCK, build_geometry
+from evolys.geometry import BORE, C, CROWN, FACE, FEED, FRONT_SIGHT, HINGE, KNOB, LOWER_RAIL, MUZZLE, RAIL_TOP, REAR_SIGHT, SIGHT_Y, SLOT_ONE, STOCK, build_geometry
 from weapon_kit.bake import Workshop, join, spares
 from weapon_kit.detail import Detail
 from weapon_kit.shapes import eased
@@ -61,19 +62,18 @@ def detail(d):
     wall = lambda name, side, off, points, depth, **more: d.wall(name, side, off * .001, mm(*points), depth, **more)
     pin = lambda name, side, off, point, r, kind, **more: d.pin(name, side, off * .001, mm(point)[0], r, kind, **more)
     at = lambda *point: mm(point)[0]
-    # Socket heads.
-    parts = lambda name: sorted(key for key in d.parts if key.split('.')[0] == name)
-    for names, side, off, spots in (
-            ('Cross bolt', -1, 25.8, [(-27, 64), (78, 64)]), ('Hinge lug screw', -1, 29.6, [(-193.5, 60)]), ('Hinge lug bolt', -1, 27.2, [(-217, 97.5)]),
-            ('Window screw', 1, 28, [(-106, 107.3), (-56.5, 107.3)]), ('Rail screw', 1, 26.6, [(82, 96), (14, 96), (-52, 96), (-120, 96)]),
-            ('Side mount screw', 1, 29, [(z, y) for z in (-72.5, -132.5) for y in (22, 37)])):
-        for name, spot in zip(parts(names), spots, strict=True):
-            d.screw(name, at(side * off, spot[1], spot[0]), (side, 0, 0), 1.9, 'torx')
+    # Drive recesses, centred on each head's own outer face.
+    drives = {'Cross bolt': (1.9, 'torx'), 'Hinge lug screw': (1.9, 'torx'), 'Hinge lug bolt': (1.9, 'torx'), 'Window screw': (1.9, 'torx'),
+              'Rail screw': (1.9, 'torx'), 'Side mount screw': (1.9, 'torx'), 'Selector drum': (2.2, 'pin'), 'Iron hinge drum': (3, 'hex')}
+    for name, part in d.parts.items():
+        if drive := drives.get(name.split('.')[0]):
+            low, high = (Vector(pick(axis) for axis in zip(*(C.inverted() @ v.co for v in part.data.vertices))) for pick in (min, max))
+            side, middle = 1 if high.x > 0 else -1, (low + high) / 2
+            d.screw(name, (high.x if side > 0 else low.x, middle.y, middle.z), (side, 0, 0), *drive)
     for z in (-28, -42):
         pin('Case deflector', 1, 31.5, (z, 62.6), 2.4, 'torx')
     # Receiver: the blind disc, the parting lines of the side plate and the maker's marks.
-    disc = [(-29 + 8.6 * math.cos(a), 104 + 8.6 * math.sin(a)) for a in (math.tau * i / 40 for i in range(40))]
-    wall(receiver, -1, 21, disc, .6, raised=True, round=.3)
+    d.stamp(receiver, at(-21, 104, -29), (-1, 0, 0), (0, 1, 0), circle(8.6, 40), .6, raised=True, round=.3)
     line(receiver, -1, 21, (-230, 116.6), (-61, 116.6), .8, .4)
     line(receiver, -1, 21, (-49, 116.6), (81, 116.6), .8, .4)
     line(receiver, 1, 21, (-112, 116.6), (103, 116.6), .8, .4)
@@ -90,7 +90,6 @@ def detail(d):
         for i, label in enumerate('S1A'):
             a = math.radians(-135 + 45 * i)
             d.text('Lower trigger module', label, side, .0198, at(20 + 13 * math.cos(a), 30 + 13 * math.sin(a)), .0024, 'sans', align='CENTER', depth=-.5)
-        d.screw('Selector drum' if side < 0 else 'Selector drum.001', at(side * 28.6, 32, 20), (side, 0, 0), 2.2, 'pin')
         line('Lower trigger module', side, 19.8, (-26, 13.2), (60, 13.2), .8, .4)
         # Grip: a moulded side panel and a ribbed backstrap.
         panel = eased([(33, -22), (46, -15.5), (52.5, -17), (80, -66), (79, -72), (62, -77.5), (56, -76), (34, -28)], 3, True)
@@ -117,24 +116,20 @@ def detail(d):
     # Barrel group and turned controls.
     d.screw('Regulator knob', at(0, 45.5, -443.5), (0, 0, -1), 3.4, 'slot')
     for z, count in ((-568, 3), (-544, 5)):
-        d.bands('Flash hider', at(0, 75, z), 9.9, 1.3, .6, count=count, pitch=2.9)
-    d.flutes('Flash hider', at(0, 75, -528), 11.2, 6, (8.4, 7.5), .7)
-    d.flutes('Receiver castle nut', at(0, 75, 125), 15.2, 6, (4, 5), .8)
-    d.bands('Gas block', at(0, 75, -408), 12.4, .8, .4)
-    d.bands('Charging pull knob', at(60, 84.5, -172), 9, .9, .5, count=2, pitch=2.6, axis=(1, 0, 0))
+        d.bands('Flash hider', at(0, BORE, z), 9.9, 1.3, .6, count=count, pitch=2.9)
+    d.flutes('Flash hider', at(0, BORE, -528), 11.2, 6, (8.4, 7.5), .7)
+    d.flutes('Receiver castle nut', at(0, BORE, 125), 15.2, 6, (4, 5), .8)
+    d.bands('Gas block', at(0, BORE, -408), 12.4, .8, .4)
+    d.bands('Charging pull knob', at(60, *KNOB), 9, .9, .5, count=2, pitch=2.6, axis=(1, 0, 0))
     d.screw('Charging slider', at(27.4, 84.2, -140), (1, 0, 0), 1.6, 'pin')
     d.screw('Charging slider', at(27.4, 84.2, -122.5), (1, 0, 0), 2.6, 'slot')
-    for name in ('Iron hinge drum', 'Iron hinge drum.001', 'Iron hinge drum.002', 'Iron hinge drum.003'):
-        side = 1 if d.parts[name].data.vertices[0].co.x > 0 else -1
-        z = 74.85 + 2.4 if name in ('Iron hinge drum', 'Iron hinge drum.001') else -357.3 - 2.4
-        d.screw(name, at(side * 11, 138.82, z), (side, 0, 0), 3, 'hex')
     # Pouch: buttons onto the lid's frame, a zip round the base.
     for z, face in ((FEED - 40, -1), (FEED + 44, 1)):
         for x, y in ((-62, -9), (-22, -9), (15, -9), (40, -23.5), (66, -44)):
             d.stamp('Pouch fabric body', at(x, y, z), (0, 0, face), (0, 1, 0), circle(4.2, 20), .8, raised=True, finish='black', round=.5)
         d.rows('Pouch zip', at(0, -98, z + face * 1.2), (0, 0, face), (0, 1, 0), 66, 2.2, (1.2, 3.6), .5, raised=True)
     for z in (-132, -75):
-        wall('Pouch fabric body', -1, 77.2, [(z + 4.2 * math.cos(a), -9 + 4.2 * math.sin(a)) for a in (math.tau * i / 20 for i in range(20))], .8, raised=True, finish='black', round=.4)
+        d.stamp('Pouch fabric body', at(-77.2, -9, z), (-1, 0, 0), (0, 1, 0), circle(4.2, 20), .8, raised=True, finish='black', round=.4)
     d.rows('Pouch zip', at(-78.6, -98, -103.5), (-1, 0, 0), (0, 1, 0), 32, 2.2, (1.2, 3.6), .5, raised=True)
 
 
@@ -145,9 +140,6 @@ def build(output, render=False, quick=False):
     scene=bpy.context.scene;scene.render.fps=120;scene.unit_settings.system='METRIC'
     def xyz(v):return C@Vector(v)
     asset=bpy.data.collections.new('EVOLYS | authored components');scene.collection.children.link(asset)
-    def active(o):
-        bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.context.view_layer.objects.active=o
-
     def empty(name,loc=(0,0,0),parent=None):
         """A pivot or socket at a millimetre position."""
         o=bpy.data.objects.new(name,None);asset.objects.link(o);o.location=xyz(loc)*.001;o.parent=parent;o.empty_display_size=.01;bpy.context.view_layer.update();return o
@@ -160,15 +152,14 @@ def build(output, render=False, quick=False):
     data=bpy.data.armatures.new('Belt bones');belt=bpy.data.objects.new('belt_rig',data);asset.objects.link(belt);belt.parent=rig
     shop=Workshop('EVOLYS',OUT/'textures',apart=('feed_cover','charging_handle','bolt','pouch','pouch_spare','belt_rig','IRON_sights','MUZZLE_device','MUZZLE_device_removed'),density=TEXELS)
     mats={name:shop.finish(name,make) for name,make in FINISHES.items()}
-    round_parts,tab=build_geometry(asset,{**rigid,'belt_rig':belt},mats)
-    sight_y,rear_z,front_z=RAIL_TOP+26,105-3*10.05,105-46*10.05
-    empty('SOCKET_front_post',(0,sight_y,front_z),rig)
+    # Shared rail modules: grips underneath, lights and lasers on the charging side.
+    mounts={'MOUNT_foregrip':empty('MOUNT_foregrip',(0,LOWER_RAIL,-363.725),hg),'MOUNT_rail':empty('MOUNT_rail',(34,LOWER_RAIL+65,-373.725),hg)}
+    mounts['MOUNT_rail'].rotation_euler.y=-math.pi/2;bpy.context.view_layer.update()
+    round_parts,tab=build_geometry(asset,{**rigid,**mounts,'belt_rig':belt},mats)
+    empty('SOCKET_front_post',(0,SIGHT_Y,FRONT_SIGHT),rig)
     # Rearward whole-groove seat; optics supply their own riser/base and sight.
     empty('MOUNT_optic',(0,RAIL_TOP,SLOT_ONE+6000*picatinny.PITCH),rig)
-    # Shared rail modules: grips underneath, lights and lasers on the charging side.
-    empty('MOUNT_foregrip',(0,LOWER_RAIL,-363.725),hg)
-    empty('MOUNT_rail',(34,LOWER_RAIL+65,-373.725),hg).rotation_euler.y=-math.pi/2
-    empty('MOUNT_muzzle',(0,75,CROWN),rig)
+    empty('MOUNT_muzzle',(0,BORE,CROWN),rig)
     # The replacement is the same pouch.
     spares(asset,{pouch:spare})
     # Eight rigidly weighted rounds and links in one skinned mesh.
@@ -192,15 +183,14 @@ def build(output, render=False, quick=False):
     bpy.ops.object.mode_set(mode='OBJECT')
     bpy.context.view_layer.update()
     # Every round shares the first one's meshes, so they also share their bake.
-    x0,y0,z0=belt_pos(0)
-    belt_meshes=[];home={o:o.location.copy() for o in round_parts};home[tab]=Vector()
+    belt_meshes=[]
     for i,bone in enumerate(data.bones):
         x,y,z=belt_pos(i);direction=(Vector(belt_pos(i+.01))-Vector((x,y,z))).normalized()
-        for template,loc in [(part,(x-x0,y-y0,z-z0)) for part in round_parts]+[(tab,(x+direction.x*.006,y+direction.y*.006,z+.005))]:
+        for template,loc in [(part,(x,y,z)) for part in round_parts]+[(tab,(x+direction.x*.006,y+direction.y*.006,z+.005))]:
             o=template
             if i:
                 o=template.copy();asset.objects.link(o)
-            o.location=home[template]+xyz(loc)
+            o.location=xyz(loc)
             if template==tab:o.rotation_euler=(C@Matrix.Rotation(math.atan2(direction.y,direction.x),3,'Z')@C.inverted()).to_euler()
             belt_meshes.append((o,bone.name))
     detail(Detail(shop,asset,xyz,(1,0,0),(0,0,1),(0,1,0)))
@@ -210,7 +200,7 @@ def build(output, render=False, quick=False):
         o.vertex_groups.new(name=bone_name).add(list(range(len(o.data.vertices))),1,'REPLACE')
     belt_mesh=join([o for o,_ in belt_meshes],'belt_mesh')
     mod=belt_mesh.modifiers.new('Rigid linked belt','ARMATURE');mod.object=belt
-    for name,pos,parent in [('SOCKET_muzzle',(0,75,MUZZLE),rig),('SOCKET_ejection',(31,62,-97),rig),('SOCKET_sight',(0,sight_y,rear_z),rig),('SOCKET_pouch',(0,-50,FEED+2),rig)]:empty(name,pos,parent)
+    for name,pos,parent in [('SOCKET_muzzle',(0,BORE,MUZZLE),rig),('SOCKET_ejection',(31,62,-97),rig),('SOCKET_sight',(0,SIGHT_Y,REAR_SIGHT),rig),('SOCKET_pouch',(0,-50,FEED+2),rig)]:empty(name,pos,parent)
     bpy.context.view_layer.update()
     clips=author_actions(ROOT,asset,rig,[rig,cover,charging,bolt,trigger,pouch,spare],belt,belt_pos)
     for o in bpy.data.objects:

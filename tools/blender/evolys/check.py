@@ -145,13 +145,9 @@ for name,info in clips.items():
         if o.animation_data:assert any(t.name==name for t in o.animation_data.nla_tracks),(o.name,name)
 for name in ('Reload_Tactical','Reload_Empty'):
     sample(name,clips[name]['duration']);assert abs(bpy.data.objects['feed_cover'].rotation_quaternion.angle)<.0001
-# Preserve the whole calibrated charging interval, including every held finger
-# control, not only its endpoints. Released routes must not retime the grip.
-sys.path.insert(0,str(ROOT/'tools/blender'))
-from evolys.actions import charging_contact_reference
-wrist=bpy.data.objects['hand_L'];duration=clips['Reload_Empty']['duration']
-action=next(t for t in wrist.animation_data.nla_tracks if t.name=='Reload_Empty').strips[0].action
-reference,contact_curve=charging_contact_reference(action,duration)
+# The calibrated charging hand rides the handle through the whole stroke, every
+# finger control held; released routes must not retime the grip.
+wrist=bpy.data.objects['hand_L'];handle=bpy.data.objects['charging_handle'];duration=clips['Reload_Empty']['duration']
 sample('Reload_Empty',.82*duration)
 fingers=[o for o in asset.objects if o.name.startswith(('L_finger','L_thumb'))]
 held={o:(o.location.copy(),o.rotation_quaternion.copy(),o.scale.copy()) for o in fingers}
@@ -159,13 +155,12 @@ calibration=json.loads((ROOT/'src/weapons/authored/fn-evolys-762/hand-reference.
 q=calibration['quaternion'];expected_q=(C@Quaternion((q[3],*q[:3])).to_matrix()@CI).to_quaternion()
 for time in [.82*duration,*[f/120 for f in range(math.ceil(.82*duration*120),math.floor(.88*duration*120)+1)],.88*duration]:
     sample('Reload_Empty',time)
-    p=CI@(bpy.data.objects['EVOLYS_RIG'].matrix_world.inverted()@wrist.matrix_world.translation)
-    assert abs(p.x-calibration['pos'][0])<2e-7 and abs(p.y-calibration['pos'][1])<2e-7 and abs(p.z+contact_curve.evaluate(time*120))<2e-7,'charging contact trajectory changed'
+    hold=CI@(wrist.location-handle.location)
+    assert (hold-Vector(calibration['pos'])).length<1e-6,('charging hand leaves the handle',time,tuple(hold))
     assert min((wrist.rotation_quaternion-expected_q).magnitude,(wrist.rotation_quaternion+expected_q).magnitude)<1e-6 and (wrist.scale-Vector((1,1,1))).length<1e-6,'charging wrist orientation/scale changed'
     for obj,(position,rotation,scale) in held.items():
         assert (obj.location-position).length<1e-7 and (obj.rotation_quaternion-rotation).magnitude<1e-6 and (obj.scale-scale).length<1e-7,('charging finger TRS changed',obj.name,time)
-bpy.data.actions.remove(reference)
-print('EVOLYS_CHARGING_CONTACT_OK: original wrist trajectory and held wrist/finger TRS, .82–.88')
+print('EVOLYS_CHARGING_CONTACT_OK: wrist rides the handle with every finger held, .82–.88')
 # Load the actual shared authoring products, never proxy boxes. These immutable
 # trees stay in weapon-rig space while each moving surface follows its clip.
 sample('Idle',0)

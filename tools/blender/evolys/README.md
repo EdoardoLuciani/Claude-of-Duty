@@ -26,7 +26,6 @@ Sources: `geometry.py` (every shape, in millimetres on the bore), `build.py` (fi
   shown with it.
 - `MOUNT_rail` (right side) takes the TOR Mini or TLR; `MOUNT_foregrip` (underside) takes
   either grip independently.
-
 - The left hand charges from outboard, two fingers hooked ahead of the knob: the knob stands
   beside the optics, so a hand over the rail would pass through them.
 

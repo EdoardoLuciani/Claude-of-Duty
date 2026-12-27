@@ -337,12 +337,10 @@ def sling(look, form, seed):
     d = Dress(s, base, .85)
     d.crumple(s.v, .02, .7 * MM, seed)
     d.finish().wear(seed + 1, .4, .3, rounds=3).dust(seed + 2, look['dust'])
-    part = d.part('Sling', spine, 420)
     # Reducing the sculpt tears so thin a strap open: sweep its runtime surface instead.
     out = np.cross(across, tangent)
     corners = [points + across * (.0125 * a) + out * (.0020 * b) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-    ring, side = np.meshgrid(np.arange(len(points) - 1) * 4, np.arange(4), indexing='ij')
-    after = (side + 1) % 4
-    part.source = Surface(np.stack(corners, 1).reshape(-1, 3), np.stack([ring + side, ring + after, ring + 4 + after, ring + 4 + side], -1).reshape(-1, 4))
-    part.weights = spine(part.source.v).astype(np.float32)
-    return [part]
+    ids = np.arange(4 * len(points)).reshape(-1, 4)
+    turn = np.roll(ids, -1, 1)
+    strap = Surface(np.stack(corners, 1).reshape(-1, 3), np.stack([ids[:-1], turn[:-1], turn[1:], ids[1:]], -1).reshape(-1, 4))
+    return [d.part('Sling', spine, 2 * len(strap.f), source=strap)]

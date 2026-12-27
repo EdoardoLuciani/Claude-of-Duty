@@ -8,6 +8,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 import picatinny
+from common import active
 from prop_kit.shapes import circle, fillet, rect
 from weapon_kit.shapes import chamfered, eased, skin, squircle
 
@@ -18,6 +19,7 @@ FACE, CROWN = -106.7, -512.7                    # the 406 mm barrel's two ends
 MUZZLE = -574.6                                 # the flash hider, clipped onto the crown
 RAIL_TOP, SLOT_ONE = 130.42, 105 - 30 * 10.05   # contact plane and the groove the top rail counts from
 LOWER_RAIL = 16.59                              # contact plane under the handguard
+SIGHT_Y, REAR_SIGHT, FRONT_SIGHT = RAIL_TOP + 26, 105 - 3 * 10.05, 105 - 46 * 10.05    # the irons' axis and grooves
 FEED = -105.5                                   # where the belt's rounds stand along the bore
 HINGE = (-40, 60, -176.5)
 KNOB = (84.5, -172)                             # the charging knob's axis, (y, z)
@@ -34,11 +36,11 @@ def slope(y):
     return 24.5 - (68 - y) * 9 / 29
 
 
-def creased(section, width=.55):
+def creased(section):
     """A narrow flat along each fold, so that wide shallow facets shade flat right up to it."""
     out = []
     for a, b, c in zip(section[-1:] + section[:-1], section, section[1:] + section[:1]):
-        out += [tuple(Vector(b).lerp(Vector(end), width / (Vector(end) - Vector(b)).length)) for end in (a, c)]
+        out += [tuple(Vector(b).lerp(Vector(end), .55 / (Vector(end) - Vector(b)).length)) for end in (a, c)]
     return out
 
 
@@ -49,11 +51,6 @@ def build_geometry(asset, rigid, mats):
     body, guard, stock, irons = (rigid[k] for k in ('receiver', 'handguard', 'stock', 'IRON_sights'))
 
     # ------------------------------------------------------------ primitives
-    def active(o):
-        bpy.ops.object.select_all(action='DESELECT')
-        o.select_set(True)
-        bpy.context.view_layer.objects.active = o
-
     def loft(name, rings, mat=black, parent=body, bevel=.4):
         """Skin equal rings of (x, y, z) points."""
         data = bpy.data.meshes.new(name)
@@ -71,8 +68,7 @@ def build_geometry(asset, rigid, mats):
             bpy.context.view_layer.update()
             o.parent, o.matrix_parent_inverse = parent, parent.matrix_world.inverted()
         if bevel:
-            mod = o.modifiers.new('Machined edge radius', 'BEVEL')
-            mod.width, mod.segments = bevel * .001, 1
+            o.modifiers.new('Machined edge radius', 'BEVEL').width = bevel * .001
         return o
 
     def plate(name, x0, x1, outline, mat=black, parent=body, chamfer=.8, bevel=.4):
@@ -85,14 +81,9 @@ def build_geometry(asset, rigid, mats):
         rows = chamfered(section, z1 - z0, chamfer) if chamfer else [(-(z1 - z0) / 2, section), ((z1 - z0) / 2, section)]
         return loft(name, [[(x, y, (z0 + z1) / 2 + dz) for x, y in row] for dz, row in rows], mat, parent, bevel)
 
-    def flank(name, side, inner, outer, outline, mat=black, parent=body, bevel=.4):
-        """A plate whose two faces follow (y) -> across functions."""
-        return loft(name, [[(side * at(y), y, z) for z, y in outline] for at in (inner, outer)], mat, parent, bevel)
-
-    def box(name, at, size, mat=black, parent=body, chamfer=.6, bevel=.4):
+    def box(name, at, size, mat=black, parent=body, chamfer=.6):
         (x, y, z), (w, h, d) = at, size
-        return plate(name, x - w / 2, x + w / 2, [(z + a * d / 2, y + b * h / 2) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))],
-                     mat, parent, min(chamfer, w * .3, h * .3, d * .3), bevel)
+        return plate(name, x - w / 2, x + w / 2, rect(d, h, cx=z, cy=y), mat, parent, min(chamfer, w * .3, h * .3, d * .3))
 
     def turned(name, at, stations, mat=steel, parent=body, axis='Z', sides=24, bevel=.15):
         """A lathed part through `at`, from (offset, radius) stations along `axis`."""
@@ -109,14 +100,16 @@ def build_geometry(asset, rigid, mats):
         active(o)
         mod = o.modifiers.new('Opening', 'BOOLEAN')
         mod.operation, mod.solver, mod.object = 'DIFFERENCE', 'EXACT', cutter
-        while o.modifiers.find(mod.name):
-            bpy.ops.object.modifier_move_up(modifier=mod.name)
+        o.modifiers.move(len(o.modifiers) - 1, 0)
         bpy.ops.object.modifier_apply(modifier=mod.name)
         bpy.data.objects.remove(cutter, do_unlink=True)
         assert o.data.polygons, (o.name, 'a cut removed the whole part')
 
     def solid(rings):
         return loft('CUT', rings, None, None, 0)
+
+    def bore(o, at, stations, axis='Z', sides=20):
+        cut(o, turned('CUT', at, stations, None, None, axis, sides, 0))
 
     def window(o, x0, x1, outline, r=1.5):
         """Cut a round-cornered side outline between two depths."""
@@ -132,8 +125,8 @@ def build_geometry(asset, rigid, mats):
         ring = [middle + t * a + n * b for a, b in ((-48, -10.5), (22, -10.5), (22, 10.5), (-48, 10.5))]
         return solid([[(p.x, p.y, FEED + dz) for p in ring] for dz in (-41, 48.5)])
 
-    def screw(name, side, off, z, y, r=3.4, mat=steel, parent=body):
-        cyl(name, (side * off, y, z), r, 4, mat, parent, 'X', 16, .5)
+    def screw(name, side, off, z, y, r=3.4, mat=steel):
+        cyl(name, (side * off, y, z), r, 4, mat, body, 'X', 16, .5)
 
     # -------------------------------------------------------------- receiver
     receiver = bar('Receiver body', -232, 104, creased([(-x, y) for x, y in WALL] + CHARGING_WALL[::-1]), tan)
@@ -151,13 +144,14 @@ def build_geometry(asset, rigid, mats):
     notch(receiver, -240, 96, 21, 30, 80.3, 88.3)
     for z in (-157.5, -183.5):
         window(receiver, 11, 30, [(z, 97), (z + 23.5, 97), (z + 23.5, 112), (z, 112)], 1.2)
-    window(receiver, 9, 40, [(-101, 93.5), (-67.5, 93.5), (-67.5, 110), (-101, 110)], .8)
+    pane = [(-101, 93.5), (-67.5, 93.5), (-67.5, 110), (-101, 110)]
+    window(receiver, 9, 40, pane, .8)
     port = [(-147, 57.5), (-51, 57.5), (-51, 71), (-147, 71)]
     window(receiver, 5, 40, port, 2)
     window(receiver, 20, 40, [(-240, 74), (-209, 74), (-209, 86), (-240, 86)], 1)
 
     # Raised lands, all welded into the same forging.
-    land = lambda name, side, off, outline, chamfer=1, base=18: plate(name, side * base, side * off, outline, tan, body, chamfer)
+    land = lambda name, side, off, outline, chamfer=1: plate(name, side * 18, side * off, outline, tan, body, chamfer)
     land('Rear shoulder land', -1, 23.6, [(82, 117), (86.5, 92.5), (104, 92.5), (104, 117)])
     land('Latch land', -1, 24.2, [(-60, 103), (-50, 103), (-50, 117), (-60, 117)])
     land('Feed end block', -1, 24.7, [(-53, 14.5), (-53, 69), (-37, 69), (-33.5, 64), (-33.5, 40), (-41, 33), (-41, 14.5)], 1.5)
@@ -171,7 +165,7 @@ def build_geometry(asset, rigid, mats):
     plate('Port dark throat', 3.5, 6, [(-149, 56), (-49, 56), (-49, 73), (-149, 73)], black, body, 0)
     plate('Case deflector', 23, 31.5, [(-14, 59), (-20.5, 69.5), (-57, 69.5), (-57, 64.5), (-50.5, 57), (-18, 57)], black, body, 1.6)
     frame = land('Sight window housing', 1, 25, [(-41, 92.5), (-45, 117), (-113, 117), (-113, 92.5)], 1.6)
-    window(frame, 15, 40, [(-101, 93.5), (-67.5, 93.5), (-67.5, 110), (-101, 110)], .8)
+    window(frame, 15, 40, pane, .8)
     ears = [(-104.5, 93), (-104.5, 101.5), (-110, 103), (-110, 111), (-107, 113.5), (-55, 113.5), (-52, 111), (-52, 103), (-61, 101.5), (-61, 93),
             (-66.5, 93), (-66.5, 110.5), (-101.5, 110.5), (-101.5, 93)]
     plate('Window frame', 21, 26, ears, black, body, .6)
@@ -300,7 +294,7 @@ def build_geometry(asset, rigid, mats):
     window(shell, -60, 60, [(-381, 51), (-363.2, 51), (-369.5, 40.6), (-374.5, 40.6)], 2.4)
     for side in (-1, 1):
         skin_outline = [(-355.5, 66), (-361.5, 59), (-361.5, 45), (-356, 39.8), (-247, 39.8), (-242, 40), (-236.5, 46), (-236.5, 58), (-243, 66)]
-        flank('Hand cover skin', side, lambda y: slope(y) - 1, lambda y: slope(y) + 2.2, skin_outline, rubber, guard, .8)
+        loft('Hand cover skin', [[(side * (slope(y) + off), y, z) for z, y in skin_outline] for off in (-1, 2.2)], rubber, guard, .8)
         pad = [(-349, 32), (-349, 40), (-345.5, 47.5), (-340, 50.5), (-257, 50.5), (-251.5, 46), (-248, 36), (-243.5, 31), (-236, 30), (-235, 27.5), (-235, 20.4), (-305, 20.4), (-307, 23), (-307.5, 30), (-310, 32)]
         plate('Hand cover pad', side * 17, side * 27.6, pad, rubber, guard, 2.2)
         plate('Handguard dovetail', side * 22.5, side * 25.3, fillet([(-406.2, 74.3), (-398, 74.3), (-398, 81.6), (-406.2, 81.6)], 1.2, 2), tan, guard, .4)
@@ -317,21 +311,19 @@ def build_geometry(asset, rigid, mats):
     cyl('Short stroke piston', (0, 47, -300), 4, 176, steel, guard, sides=12)
     device = rigid['MUZZLE_device']
     hider = turned('Flash hider', (0, BORE, 0), [(MUZZLE, 8.8), (MUZZLE + 1.2, 9.9), (-536.5, 9.9), (-535, 8.3), (-532.6, 8.3), (-531.4, 11.1), (-516, 11.7), (-513.6, 11.7), (CROWN + .1, 9.6)], steel, device, sides=30)
-    cut(hider, turned('CUT', (0, BORE, 0), [(-600, 6.4), (-552, 6.4), (-548, 4.1), (-500, 4.1)], None, None, sides=20, bevel=0))
+    bore(hider, (0, BORE, 0), [(-600, 6.4), (-552, 6.4), (-548, 4.1), (-500, 4.1)])
     for turn in (90, 210, 330):
         slot = fillet([(-590, -3.3), (-556, -3.3), (-556, 3.3), (-590, 3.3)], [0, 3, 3, 0], 3)
         spin = Matrix.Rotation(math.radians(turn), 3, 'Z')
         cut(hider, solid([[tuple(spin @ Vector((a, r, 0)) + Vector((0, BORE, z))) for z, a in slot] for r in (2, 20)]))
     # Exterior game-fit sleeve shown under a suppressor; its 18.6 mm clears the shared can's 19 mm mouth.
     sleeve = cyl('Suppressor adapter', (0, BORE, CROWN + 8), 9.3, 16, steel, rigid['MUZZLE_device_removed'], sides=32)
-    cut(sleeve, turned('CUT', (0, BORE, 0), [(CROWN - 5, 4.1), (CROWN + 25, 4.1)], None, None, sides=20, bevel=0))
+    bore(sleeve, (0, BORE, 0), [(CROWN - 5, 4.1), (CROWN + 25, 4.1)])
 
     # Under rail and the charging-side adapter for lights and lasers.
     box('Under rail neck', (0, LOWER_RAIL + 8.6, -307.2), (picatinny.NECK_HALF * 2000, 10.8, 169.6), tan, guard, 0)
-    lower = Matrix.Translation(C @ Vector((0, LOWER_RAIL, -363.725)) * .001) @ Matrix.Rotation(math.pi, 4, 'Y')
-    picatinny.build_rail('Foregrip rail adapter', lower, -.141325, .028275, tan, guard, asset)
-    frame = Matrix.Translation(C @ Vector((34, LOWER_RAIL + 65, -373.725)) * .001) @ Matrix.Rotation(math.pi / 2, 4, 'Y')
-    picatinny.build_rail('Laser rail adapter', frame, -.0226, .0226, tan, guard, asset)
+    for name, mount, a, b in (('Foregrip rail adapter', 'MOUNT_foregrip', -.141325, .028275), ('Laser rail adapter', 'MOUNT_rail', -.0226, .0226)):
+        picatinny.build_rail(name, rigid[mount].matrix_world @ Matrix.Rotation(math.pi, 4, 'Y'), a, b, tan, guard, asset)
     bar('Laser rail web', -392.7, -354.7, [(30.2, 73.6), (30.2, 89.6), (20.5, 90.6), (20.5, 72.6)], tan, guard, bevel=0)
 
     # ----------------------------------------------------------------- stock
@@ -357,22 +349,20 @@ def build_geometry(asset, rigid, mats):
     plate('Butt pad', -17.6, 17.6, pad, rubber, stock, 1.1)
 
     # --------------------------------------------------- folding iron sights
-    sight_y = RAIL_TOP + 26
-    for z, end in ((105 - 3 * 10.05, 1), (105 - 46 * 10.05, -1)):
+    for z, end in ((REAR_SIGHT, 1), (FRONT_SIGHT, -1)):
         foot = [(-10.8, 0), (-10.8, 5), (-7, 8.4), (8, 8.4), (10.8, 5), (10.8, 0)]
         plate('Iron rail foot', -11.6, 11.6, [(z + end * a, RAIL_TOP + b) for a, b in foot], black, irons, 1)
         for side in (-1, 1):
             plate('Iron rail clamp', side * 9.4, side * 13.2, [(z - 8, RAIL_TOP - 5.4), (z + 8, RAIL_TOP - 5.4), (z + 8, RAIL_TOP + 4), (z - 8, RAIL_TOP + 4)], black, irons, 1.4)
             turned('Iron hinge drum', (0, RAIL_TOP + 8.4, z + end * 2.4), [(side * 4.4, 7.2), (side * 10, 7.2), (side * 11, 6.2)], black, irons, 'X', 20)
         cyl('Iron cross bolt', (0, RAIL_TOP + 2.4, z - end * 6.4), 1.9, 28, steel, irons, 'X', 12)
-    rear_z, front_z = 105 - 3 * 10.05, 105 - 46 * 10.05
     leaf = [(-4.2, 7), (-3, 11), (-2.6, 17)] + [(-4 * math.sin(a), 26 - 4 * math.cos(a)) for a in (math.radians(42 + 276 * i / 26) for i in range(27))] + [(2.6, 17), (3, 11), (4.2, 7)]
-    aperture = bar('Rear aperture', rear_z - 1.6, rear_z + 1.6, [(x, RAIL_TOP + y) for x, y in leaf], sight, irons, .5, .2)
-    cut(aperture, turned('CUT', (0, sight_y, rear_z), [(-9, 1.2), (9, 1.2)], None, None, sides=24, bevel=0))
+    aperture = bar('Rear aperture', REAR_SIGHT - 1.6, REAR_SIGHT + 1.6, [(x, RAIL_TOP + y) for x, y in leaf], sight, irons, .5, .2)
+    bore(aperture, (0, SIGHT_Y, REAR_SIGHT), [(-9, 1.2), (9, 1.2)], sides=24)
     hood = [(-4.4, 7), (-3.4, 12), (-3.6, 17)] + [(-9 * math.sin(a), 26 - 9 * math.cos(a)) for a in (math.radians(22 + 316 * i / 18) for i in range(19))] + [(3.6, 17), (3.4, 12), (4.4, 7)]
-    ears = bar('Front sight hood', front_z - 2.6, front_z + 2.6, [(x, RAIL_TOP + y) for x, y in hood], black, irons, .7)
-    cut(ears, turned('CUT', (0, sight_y, front_z), [(-9, 7.2), (9, 7.2)], None, None, sides=28, bevel=0))
-    box('Front sight post', (0, sight_y - 4.6, front_z), (1.8, 9.2, 2), steel, irons, 0)
+    ears = bar('Front sight hood', FRONT_SIGHT - 2.6, FRONT_SIGHT + 2.6, [(x, RAIL_TOP + y) for x, y in hood], black, irons, .7)
+    bore(ears, (0, SIGHT_Y, FRONT_SIGHT), [(-9, 7.2), (9, 7.2)], sides=28)
+    box('Front sight post', (0, SIGHT_Y - 4.6, FRONT_SIGHT), (1.8, 9.2, 2), steel, irons, 0)
 
     # ----------------------------------------------------- feed cover, hinged at the front
     cover = rigid['feed_cover']
@@ -396,7 +386,7 @@ def build_geometry(asset, rigid, mats):
     plate('Charging slider', 22, 27.4, [(-54, 80.8), (-54, 87.6), (-117, 87.6), (-119, 89), (-126, 89), (-128, 87.6), (-168, 87.6), (-168, 80.8), (-128, 80.8), (-126, 79.4), (-119, 79.4), (-117, 80.8)], steel, charging, .9)
     plate('Charging root', 22, 32, [(z - 6, y - 4.4), (z + 9, y - 3.4), (z + 9, y + 3), (z + 5, y + 6), (z - 6, y + 6)], black, charging, 1.4)
     knob = turned('Charging pull knob', (0, y, z), [(28, 6.2), (33, 6.2), (36, 7.4), (40, 9), (45, 9), (49, 7.9), (53, 7.9), (57, 9), (62, 9), (63.4, 7.8)], black, charging, 'X')
-    cut(knob, turned('CUT', (0, y, z), [(52, 4.4), (70, 4.4)], None, None, 'X', 16, 0))
+    bore(knob, (0, y, z), [(52, 4.4), (70, 4.4)], 'X', 16)
     plate('Visible bolt through port', 6.4, 17, [(-147, 57), (-82, 57), (-82, 68), (-86, 71), (-147, 71)], bright, rigid['bolt'], 1)
 
     # ------------------------------------------- pouch: hangs across the gun, belt side deep
@@ -411,8 +401,8 @@ def build_geometry(asset, rigid, mats):
     cap = [(-80, -5), (-80, 8.4), (28, 8.4), (82, -34.5), (82, -48), (77.5, -48), (20.5, -5)]
     top = bar('Pouch rigid lid', z0 - 2, z1 + 2, cap, black, pouch, 2.6)
     belt_exit = [(-70.3, -40), (-48.3, -40), (-48.3, 20), (-70.3, 20)]
-    cut(top, solid([[(x, y, at) for x, y in belt_exit] for at in (FEED - 37, FEED + 41.5)]))
-    cut(bag, solid([[(x, y, at) for x, y in belt_exit] for at in (FEED - 37, FEED + 41.5)]))
+    for part in (top, bag):
+        cut(part, solid([[(x, y, at) for x, y in belt_exit] for at in (FEED - 37, FEED + 41.5)]))
     plate('Pouch belt keeper', -77.5, -82, [(-119, 0), (-119, 14.6), (-93, 14.6), (-93, 0)], black, pouch, .8)
     band = rect(158, z1 - z0 + 3, 9, 3, .5, 0)
     loft('Pouch zip', [[(x * k, y, (z0 + z1) / 2 - a * k) for x, a in band] for y, k in ((-103, .985), (-101.5, 1), (-94.5, 1), (-93, .985))], webbing, pouch, 0)
@@ -420,16 +410,16 @@ def build_geometry(asset, rigid, mats):
     cyl('Pouch flap stud', (82, -93, -108), 4.4, 2.4, black, pouch, 'X', 16)
     plate('Pouch slide', -14, 16, [(-123, 7), (-121, 11.5), (-96, 11.5), (-94, 7)], black, pouch, 0)
 
-    # ------------------------------------------------- one linked round, copied along the belt
+    # ----------------------------------------- one linked round at the origin, copied along the belt
     belt = rigid['belt_rig']
-    start = (-25, 73, FEED)
+    start = (0, 0, 0)
     link_parts = [
         turned('Belt brass', start, [(40, 5.6), (39.6, 5.98), (38.6, 5.98), (38.2, 5.1), (36.8, 5.1), (36, 5.9), (4, 5.6), (-5, 4.3), (-11, 4.3)], brass, belt, bevel=0),
         turned('Belt ogive', start, [(-10, 3.9), (-16, 3.9), (-20, 3.5), (-26, 2.4), (-33, .45), (-34, .1)], copper, belt, bevel=0),
     ]
     for dz in (-1.5, 10.5):
         band = turned('Disintegrating link', start, [(dz - 5.5, 6.5), (dz + 5.5, 6.5)], steel, belt, sides=20)
-        cut(band, turned('CUT', start, [(dz - 9, 5.85), (dz + 9, 5.85)], None, None, sides=20, bevel=0))
+        bore(band, start, [(dz - 9, 5.85), (dz + 9, 5.85)])
         link_parts.append(band)
     tab = box('Link connecting tab', (0, 0, 0), (11, 3, 24), steel, belt, .4)
     return link_parts, tab

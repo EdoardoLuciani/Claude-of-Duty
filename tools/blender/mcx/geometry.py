@@ -13,7 +13,7 @@ import picatinny
 from weapon_kit.bake import spares
 from weapon_kit.detail import Detail
 from weapon_kit.finishes import CUT
-from weapon_kit.shapes import eased, squircle
+from weapon_kit.shapes import eased, palm
 
 # Engraving on the grey coating, and a cartridge seen through the magazine wall.
 SHADE, INSIDE = (.026, .028, .030), (.011, .008, .007)
@@ -248,20 +248,14 @@ def build_geometry(shop, materials):
         stations = eased([(-.022,-.159,-.122,.0125),(-.032,-.154,-.1035,.0136),(-.045,-.1425,-.0920,.0143),(-.057,-.1392,-.0896,.0148),
             (-.070,-.1440,-.0932,.0156),(-.082,-.1520,-.1026,.0164),(-.096,-.1580,-.1080,.0171),(-.112,-.1640,-.1120,.0172),
             (-.130,-.1680,-.1160,.0172),(-.139,-.1690,-.1185,.0170)], 2)
-        def palm(station, degrees, out=0):
-            z, back, front, w = station
-            c, s = squircle(degrees)
-            along = ((front-back)/2+out)*c
-            # The base leans; ease into it so the last sections never cross.
-            lean = .36*min(1, max(0, (-.112-z)/.027))
-            return ((back+front)/2+along, (w+out)*s, z-lean*along)
-        rings = [[palm(at, i*15) for i in range(24)] for at in stations]
+        heel = .36, -.112, .027
+        rings = [[palm(at, i*15, 0, *heel) for i in range(24)] for at in stations]
         loft('Ergonomic pistol grip', rings, polymer, bevel=.0005)
         loft('Grip floor plate', [[(-.144+(x+.144)*grow,y*grow,z-drop) for x,y,z in rings[-1]] for grow,drop in [(1.03,-.0010),(1.03,.0022),(.98,.0030)]],
              rubber, bevel=.0005)
         arc = range(38,143,13)
         for side in (-1,1):
-            loft('Grip inset stipple panel', [[palm(at,side*d,.0006) for d in arc] + [palm(at,side*d,-.0015) for d in reversed(arc)]
+            loft('Grip inset stipple panel', [[palm(at,side*d,.0006, *heel) for d in arc] + [palm(at,side*d,-.0015, *heel) for d in reversed(arc)]
                                               for at in stations if -.132 < at[0] < -.074], materials['stipple'], bevel=0)
 
     def build_handguard():

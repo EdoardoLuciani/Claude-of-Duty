@@ -14,21 +14,6 @@ def xyz(v):return C@Vector(v)
 def quat(q):return (C@q.to_matrix()@CI).to_quaternion()
 def eq(e):return Quaternion((1,0,0),e[0])@Quaternion((0,1,0),e[1])@Quaternion((0,0,1),e[2])
 
-def charging_contact_reference(action,duration):
-    """Original neighboring wrist-z keys keep the calibrated charging stroke.
-
-    A released waypoint must not change AUTO_CLAMPED handles inside .82–.88.
-    Game -Z is Blender +Y; the five original keys reproduce those handles.
-    """
-    reference=action.copy()
-    curve=next(c for layer in reference.layers for strip in layer.strips for bag in strip.channelbags for c in bag.fcurves if c.data_path=='location' and c.array_index==1)
-    curve.keyframe_points.clear()
-    for fraction,z in ((.77,-.257),(.80,-.172),(.82,-.165),(.88,-.100),(.93,-.100)):
-        point=curve.keyframe_points.insert(fraction*duration*FPS,-z)
-        point.interpolation='BEZIER';point.handle_left_type='AUTO_CLAMPED';point.handle_right_type='AUTO_CLAMPED'
-    curve.update()
-    return reference,curve
-
 def author_actions(root,asset,rig,parts,belt,belt_pos):
     scene=bpy.context.scene
     ref=json.loads((root/'src/weapons/authored/fn-evolys-762/hand-reference.json').read_text())
@@ -160,7 +145,11 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
             pose('left',.791*d,[.20,.02,.14],q=passage,p=relaxed('left'))
             # Reach the knob from outboard, clear of the receiver.
             contact('charging',.809*d,[0.215,0.019,-.170])
-            contact('charging',.82*d);contact('charging',.88*d,[0.160,0.019,-.100])
+            wrist=Vector(ref['charging']['pos']);contact('charging',.82*d)
+            # Follow the evaluated handle stroke, as with the pouch.
+            for f in range(math.ceil(.82*d*FPS),math.floor(.88*d*FPS)+1):
+                scene.frame_set(f);contact('charging',f/FPS,wrist+CI@charging.location)
+            contact('charging',.88*d,wrist+Vector((0,0,.065)))
             pose('left',.91*d,[.20,.02,.14],q=passage,p=relaxed('left'))
             pose('left',.94*d,[-.26,.02,.14],q=passage,p=relaxed('left'))
         else:
@@ -176,15 +165,6 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
         clips[name]['events']=[{'time':.02*d,'event':'start'},{'time':out*d,'event':'magout'},{'time':insert*d,'event':'magin'}]
         if empty:clips[name]['events'] += [{'time':.88*d,'event':'charge'},{'time':.93*d,'event':'boltrelease'}]
         clips[name]['events'].append({'time':.995*d,'event':'end'});finish(name)
-        if empty:
-            action=next(t for t in hand_controls['left']['wrist'].animation_data.nla_tracks if t.name==name).strips[0].action
-            reference,expected=charging_contact_reference(action,d)
-            curve=next(c for layer in action.layers for strip in layer.strips for bag in strip.channelbags for c in bag.fcurves if c.data_path=='location' and c.array_index==1)
-            start=min(curve.keyframe_points,key=lambda p:abs(p.co.x-.82*d*FPS))
-            end=min(curve.keyframe_points,key=lambda p:abs(p.co.x-.88*d*FPS))
-            start.handle_right_type='FREE';start.handle_right=expected.keyframe_points[2].handle_right
-            end.handle_left_type='FREE';end.handle_left=expected.keyframe_points[3].handle_left
-            curve.update();bpy.data.actions.remove(reference)
 
     # Let the feed side settle before rolling the supported receiver over.
     d=5;begin('Inspect',d)

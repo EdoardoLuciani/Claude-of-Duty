@@ -51,11 +51,14 @@ class Mesh:
         return Mesh(self.verts, [f[::-1] for f in self.faces], [u[::-1] for u in self.uvs],
                     self.charts, self.crease, self.coord)
 
+    def volume(self):
+        """Signed: negative when the faces of a closed mesh point inwards."""
+        return sum(np.dot(self.verts[f[0]], np.cross(self.verts[a], self.verts[b]))
+                   for f in self.faces for a, b in zip(f[1:], f[2:])) / 6
+
     def outward(self):
         """Orient a closed mesh so that its volume is positive."""
-        volume = sum(np.dot(self.verts[f[0]], np.cross(self.verts[a], self.verts[b]))
-                     for f in self.faces for a, b in zip(f[1:], f[2:]))
-        return self if volume > 0 else self.flipped()
+        return self if self.volume() > 0 else self.flipped()
 
 
 def frame(at=(0, 0, 0), rot=(0, 0, 0), scale=1):

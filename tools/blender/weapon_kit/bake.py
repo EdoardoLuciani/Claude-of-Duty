@@ -185,7 +185,7 @@ class Workshop(Asset):
             owners.append((part, users[name]))
             sources.append((name, first, verts, faces))
         self.hide(owners)
-        buried = {first.name: volume(part.mesh) for part, (first, *_) in owners if all(self.unseen[id(part)])}
+        buried = {first.name: part.mesh.volume() for part, (first, *_) in owners if all(self.unseen[id(part)])}
         inverted = [name for name, size in buried.items() if size < 0]
         assert not inverted, (self.name, inverted, 'inside out, so no face shows: does an outline cross itself?')
         if buried:
@@ -409,11 +409,6 @@ def grain(verts, faces):
     size = np.ptp(verts, axis=0)
     order = np.argsort(-size)
     return middle, np.eye(3)[order]
-
-
-def volume(mesh):
-    """Signed: negative when the faces of a closed mesh point inwards."""
-    return sum(np.dot(mesh.verts[a], np.cross(mesh.verts[b], mesh.verts[c])) for f in mesh.faces for a, b, c in triangulate(mesh.verts, f)) / 6
 
 
 def difference(solid, cutter):

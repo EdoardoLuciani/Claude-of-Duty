@@ -21,7 +21,7 @@ from mpx.actions import author_actions
 from mpx.animations import prepare_export_actions
 from weapon_kit.bake import Workshop, join, spares
 from weapon_kit.detail import Detail
-from weapon_kit.shapes import eased, skin, squircle
+from weapon_kit.shapes import eased, palm, skin
 from weapon_kit.finishes import BLACK, CUT, NYLON, bright, cartridge, coated, copper as jacket, moulded, phosphate, rubber as rubbered, sight as matte, smoked, stippled
 
 SMOKE = (.022, .022, .0225)
@@ -325,17 +325,11 @@ def build(output, render=False, quick=False):
     stations = eased([(-.046,-.0665,-.028,.0125),(-.056,-.0670,-.0292,.0132),(-.067,-.0688,-.0305,.0145),(-.079,-.0757,-.0360,.0160),
         (-.092,-.0845,-.0428,.0169),(-.106,-.0932,-.0498,.0172),(-.121,-.1015,-.0578,.0172),(-.135,-.1065,-.0628,.0168),(-.144,-.1080,-.0650,.0162)], 2)
 
-    def palm(station, degrees, out=0):
-        z, back, front, half = station
-        c, s = squircle(degrees)
-        along = ((front-back)/2+out)*c
-        # The heel leans; ease into it so the last sections never cross.
-        lean = .45*min(1, max(0, (-.116-z)/.028))
-        return ((back+front)/2+along, (half+out)*s, z-lean*along)
-    loft('Palm-swelled ergonomic grip', [[palm(at, i*15) for i in range(24)] for at in stations], polymer, bevel=.0005)
+    heel = .45, -.116, .028
+    loft('Palm-swelled ergonomic grip', [[palm(at, i*15, 0, *heel) for i in range(24)] for at in stations], polymer, bevel=.0005)
     arc = range(38, 143, 13)
     for side in (-1, 1):
-        loft('Grip traction inset', [[palm(at, side*a, .0006) for a in arc] + [palm(at, side*a, -.0015) for a in reversed(arc)]
+        loft('Grip traction inset', [[palm(at, side*a, .0006, *heel) for a in arc] + [palm(at, side*a, -.0015, *heel) for a in reversed(arc)]
                                      for at in stations if -.134 < at[0] < -.075], stipple, bevel=0)
     for i in range(2):
         x=-.046-i*.0031; z=-.097-i*.0054
