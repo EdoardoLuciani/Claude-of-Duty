@@ -10,6 +10,7 @@ from mathutils import Matrix, Vector
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
 from attachments import check_mounts, check_sight_emission, tree
+from reload_motion import check_carries
 
 
 def check_inspect_grip(end):
@@ -130,6 +131,9 @@ for o in bpy.data.collections['P320 | editable weapon'].objects:
     assert max((Vector(o.bound_box[6])-Vector(o.bound_box[0])).length,0)>.00001,o.name
 check_sight_emission(surface)
 check_mounts(clips)
+for name,carried in (('Reload_Tactical',['magazine','magazine_spare']),('Reload_Empty',['magazine_spare'])):
+    assert [window[2] for window in clips[name]['contactWindows']]==carried,(name,'carries')
+    check_carries(name,clips[name]['contactWindows'])
 print(f'P320_BLENDER_OK: 8 synchronized actions, wrists {maximum*1000:.4f} mm, mechanical skin/source matrix error {skin_error:.9f}, packed shared-UV atlases, rigid weights and discrete magazines')
 
 # Actual shared rail attachment, independent of the optic catalog.

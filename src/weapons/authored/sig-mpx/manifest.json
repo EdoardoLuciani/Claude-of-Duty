@@ -9,7 +9,7 @@
     "primitives": 16,
     "materials": 1,
     "images": 3,
-    "bytes": 11935892
+    "bytes": 12033472
   },
   "clips": {
     "Idle": {
@@ -49,42 +49,36 @@
     "Reload_Tactical": {
       "frames": [
         0,
-        222.0
+        288.0
       ],
-      "duration": 1.85,
+      "duration": 2.4,
       "events": [
         {
-          "time": 0.037000000000000005,
+          "time": 0.048,
           "event": "start"
         },
         {
-          "time": 0.37000000000000005,
+          "time": 0.6,
           "event": "magout"
         },
         {
-          "time": 1.443,
+          "time": 1.86,
           "event": "magin"
         },
         {
-          "time": 1.8499,
+          "time": 2.3998999999999997,
           "event": "end"
         }
       ],
-      "magazineReleaseWindow": [
-        0.32375000000000004,
-        0.37000000000000005
-      ],
-      "magazineClearTime": 0.8325,
-      "magazineInsertTime": 1.443,
       "contactWindows": [
         [
-          0.2775000000000001,
-          0.8029000000000001,
+          0.39,
+          0.89,
           "magazine"
         ],
         [
-          0.9435000000000001,
-          1.4892500000000002,
+          1.1,
+          1.9100000000000001,
           "magazine_spare"
         ]
       ]
@@ -92,54 +86,39 @@
     "Reload_Empty": {
       "frames": [
         0,
-        300.0
+        384.0
       ],
-      "duration": 2.5,
+      "duration": 3.2,
       "events": [
         {
-          "time": 0.05,
+          "time": 0.064,
           "event": "start"
         },
         {
-          "time": 0.5,
+          "time": 0.53,
           "event": "magout"
         },
         {
-          "time": 0.8,
+          "time": 0.88,
           "event": "magdrop"
         },
         {
-          "time": 1.7000000000000002,
+          "time": 2.13,
           "event": "magin"
         },
         {
-          "time": 2.1625,
+          "time": 2.8,
           "event": "boltrelease"
         },
         {
-          "time": 2.4999,
+          "time": 3.1999,
           "event": "end"
         }
       ],
-      "magazineReleaseWindow": [
-        0.43750000000000006,
-        0.5
-      ],
-      "boltContactWindow": [
-        2.0416666666666665,
-        2.158333333333333
-      ],
-      "magazineClearTime": 0.8,
-      "magazineInsertTime": 1.7000000000000002,
       "contactWindows": [
         [
-          0.37500000000000006,
-          0.76,
-          "magazine"
-        ],
-        [
-          1.1,
-          1.7625000000000002,
+          1.12,
+          2.1799999999999997,
           "magazine_spare"
         ]
       ]
