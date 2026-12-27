@@ -6,6 +6,7 @@ import json
 import math
 import bpy
 from mathutils import Vector, Quaternion, Matrix
+from common import fcurves
 from review_hands import author_review_hands
 
 C=Matrix(((1,0,0),(0,0,-1),(0,1,0)));CI=C.inverted();FPS=120
@@ -67,6 +68,14 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
         for side in ('left','right'):pose(side,0);pose(side,duration)
         bone_pose(0);bone_pose(duration)
     def finish(name):
+        # Keys blend by component: opposite signs would turn a wrist the long way round.
+        for side in hand_controls.values():
+            turn=[c for c in fcurves(side['wrist'].animation_data.action) if c.data_path=='rotation_quaternion']
+            keys=list(zip(*(c.keyframe_points for c in turn)))
+            for before,after in zip(keys,keys[1:]):
+                if sum(a.co.y*b.co.y for a,b in zip(before,after))<0:
+                    for point in after:point.co.y*=-1
+            for c in turn:c.update()
         for o in all_parts:
             ad=o.animation_data;a=ad.action
             for layer in a.layers:
