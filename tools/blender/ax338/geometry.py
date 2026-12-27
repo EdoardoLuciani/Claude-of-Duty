@@ -77,7 +77,7 @@ def build_geometry(asset, rigid, mats):
     notch(action, -5.8, 30, 6, 40, 50, 90)
     chassis = plate('Bonded chassis', -22.4, 22.4, [(-19, 57.2), (-25.2, 51), (-29, 37), (-27, 25), (-23.2, -1.5), (-60, 3), (-100, 9), (-128, 13.5), (-143.4, 16.2), (-139.4, 36),
                                                     (-141.5, 43), (-146, 46.8), (-152, 48.4), (-150, 57.2)], black, body, 1.2)
-    window(chassis, -17.4, 17.4, [(-28.6, -20), (-28.6, 70), (-129.4, 70), (-129.4, -20)], 0)
+    notch(chassis, -129.4, -28.6, -17.4, 17.4, -20, 70)
     tang = plate('Action tang', -16.5, 16.5, [(54, 59), (54, 67.5), (51.5, 69), (6.8, 69), (6.8, 45), (40, 45)], black, body, 1.4)
     bore(tang, (0, BORE, 0), [(0, 14.4), (60, 14.4)], sides=28)
     plate('Chassis spine', -14, 14, [(-26, 30), (-26, 59), (9, 59), (9, 50), (107, 50), (107, 30)], black, body, .8)
@@ -95,12 +95,11 @@ def build_geometry(asset, rigid, mats):
     for part in (ring, front_post):
         window(part, -40, 40, inner, 0)
 
-    rows = GRIP_ROWS
     turn = [360 * i / 28 for i in range(28)]
-    loft('Pistol grip spine', [[(half * squircle(a)[1], y, (back + front) / 2 + (back - front) / 2 * squircle(a)[0]) for a in turn] for y, back, front, half in rows], tan, body, .3)
+    loft('Pistol grip spine', [[(half * squircle(a)[1], y, (back + front) / 2 + (back - front) / 2 * squircle(a)[0]) for a in turn] for y, back, front, half in GRIP_ROWS], tan, body, .3)
     # The rubber insert stands a hair proud of the same shape, behind the moulded seam.
     shell = []
-    for y in sorted({r[0] for r in rows if r[0] < 16} | {p[0] for p in INSERT}, reverse=True):
+    for y in sorted({r[0] for r in GRIP_ROWS if r[0] < 16} | {p[0] for p in INSERT}, reverse=True):
         back, front, half = grip_at(y)
         seam = float(np.interp(-y, [-p[0] for p in INSERT], [p[1] for p in INSERT]))
         middle, deep = (back + front) / 2, (back - front) / 2

@@ -17,7 +17,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import glb
 from review_hands import without_review_hands
 from ax338.actions import author_actions
-from ax338.geometry import BORE, CROWN, GRIP_ROWS, GRIP_Z, KNOB, LIGHT_Z, LOWER_RAIL, MUZZLE, PAD_BACK, RAIL_TOP, REAR_SIGHT, SIDE_RAIL, SIGHT_Y, SLOT_ONE, TRIGGER, build_geometry, cover_belly
+from ax338.geometry import BORE, CROWN, GRIP_ROWS, GRIP_Z, HINGE, KNOB, LIGHT_Z, LOWER_RAIL, MUZZLE, PAD_BACK, RAIL_TOP, REAR_SIGHT, SIDE_RAIL, SIGHT_Y, SLOT_ONE, TRIGGER, build_geometry, cover_belly
 from prop_kit.shapes import circle
 from sampled_actions import prepare_export_actions
 from reflectance import STEEL
@@ -102,7 +102,7 @@ def build(output,render=False,quick=False):
         """A pivot or socket at a millimetre position."""
         o=bpy.data.objects.new(name,None);asset.objects.link(o);o.location=xyz(loc)*.001;o.parent=parent;o.empty_display_size=.01;bpy.context.view_layer.update();return o
     rig=empty('AX338_RIG')
-    pivots={'bolt':(0,BORE,0),'trigger':TRIGGER}
+    pivots={'bolt':(0,BORE,0),'trigger':TRIGGER,'stock':HINGE}
     rigid={name:empty(name,pivots.get(name,(0,0,0)),rig) for name in ('receiver','handguard','stock','IRON_sights','MUZZLE_device','MUZZLE_device_removed','bolt','trigger','magazine','magazine_spare')}
     bolt,trigger,mag,spare=(rigid[name] for name in ('bolt','trigger','magazine','magazine_spare'))
     mag_rounds=empty('magazine_round',parent=mag);spare_rounds=empty('magazine_spare_round',parent=spare)

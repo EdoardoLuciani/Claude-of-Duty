@@ -14,8 +14,8 @@ bun tools/blender/ax338/hand-reference.ts   # refit hands, only on purpose
 Scratch review: `build.py -- --output DIR`, then `bun build/models.ts ax338 DIR`.
 
 Sources: `geometry.py` (every shape, in millimetres), `build.py` (finishes, bake detail, mounts),
-`actions.py` (clips, hands, events). `hand-reference.ts` holds its own copy of the surfaces the hands
-touch, so change both when a grip surface moves.
+`actions.py` (clips, hands, events). `hand-reference.ts` reads the pistol grip from the built manifest
+but holds its own copy of the other surfaces the hands touch, so change both when one of those moves.
 
 | Datum            | Contract                                                       |
 | ---------------- | -------------------------------------------------------------- |
