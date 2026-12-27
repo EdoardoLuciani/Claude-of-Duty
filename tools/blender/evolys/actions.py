@@ -47,14 +47,14 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
         o=cs['thumb_base'];o.rotation_quaternion=quat(eq(p['thumbBase']));o.rotation_quaternion.make_compatible(quat(eq(data['grip']['thumbBase'])));o.keyframe_insert('rotation_quaternion',frame=f)
         for j in range(2):
             o=cs[f'thumb_{j}'];o.rotation_quaternion=quat(eq((-p['thumb'][j],0,0)));o.keyframe_insert('rotation_quaternion',frame=f)
-    def bone_pose(time,phase=0,load=1,offset=(0,0,0)):
+    def bone_pose(time,phase=0,load=1,carry=Matrix()):
         for i,pb in enumerate(belt.pose.bones):
-            delta=xyz(Vector(belt_pos(i-phase))+Vector(offset)-Vector(belt_pos(i)))
+            delta=xyz(carry@Vector(belt_pos(i-phase))-Vector(belt_pos(i)))
             pb.location=pb.bone.matrix_local.to_3x3().inverted()@delta
             before=Vector(belt_pos(i+.01))-Vector(belt_pos(i));after=Vector(belt_pos(i-phase+.01))-Vector(belt_pos(i-phase))
             angle=math.atan2(after.y,after.x)-math.atan2(before.y,before.x)
             basis=pb.bone.matrix_local.to_3x3();pb.rotation_mode='QUATERNION'
-            pb.rotation_quaternion=(basis.inverted()@C@Matrix.Rotation(angle,3,'Z')@CI@basis).to_quaternion()
+            pb.rotation_quaternion=(basis.inverted()@C@carry.to_3x3()@Matrix.Rotation(angle,3,'Z')@CI@basis).to_quaternion()
             pb.scale=(load,)*3
             for prop in ('location','rotation_quaternion','scale'):pb.keyframe_insert(prop,frame=time*FPS,group=pb.name)
     def begin(name,duration):
@@ -142,14 +142,14 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
               (2.62,(-.030,.055,-.100),(11,22,-10)),(2.76,(-.019,.049,-.104),(8,18,-5)),(2.90,(-.028,.050,-.098),(9,19,-9))]
         for time,loc,rot in work:key(rig,time,loc,rot)
         emptied,fresh,seated,laid=1.28,1.38,1.86,2.32
-        for time,a in [(.46,0),(.70,-96),(.78,-104),(.88,-99),(1.00,-100),(1.06,-103),(1.16,-100),(1.84,-100),(1.90,-97),(2.00,-100),(2.50,-100),(2.74,0)]:key(cover,time,rot=(0,a,0))
+        for time,a in [(.46,0),(.70,-96),(.78,-104),(.88,-99),(1.00,-100),(1.06,-103),(1.16,-100),(1.84,-100),(1.90,-97),(2.00,-100),(2.57,-100),(2.76,0)]:key(cover,time,rot=(0,a,0))
         away=(-.08,-.34,.06)
         for time,loc,rot,s in [(.98,(0,0,0),0,1),(1.04,(-.004,-.022,.002),-2,1),(emptied,away,-16,0)]:key(pouch,time,loc,(0,0,rot),s)
         for time,loc,rot,s in [(fresh,away,-16,1),(1.66,(-.010,-.060,.006),-5,1),(1.78,(-.002,-.020,0),0,1),(seated,(0,.002,0),0,1),(1.91,(0,0,0),0,1)]:key(spare,time,loc,(0,0,rot),s)
         # The old belt slides out of the tray behind its pouch; the fresh one is drawn up into it.
         def slack(time):return TAB*(ease((time-1.00)/.12) if time<fresh else 1-ease((time-2.12)/(laid-2.12)))
         for time in frames(.98,laid):
-            bone_pose(time,-slack(time),int(time>=fresh or not empty and time<emptied),moved(pouch if time<fresh else spare,time).translation)
+            bone_pose(time,-slack(time),int(time>=fresh or not empty and time<emptied),moved(pouch if time<fresh else spare,time))
         if empty:bone_pose(0,load=0)
         # Left hand: off the handguard, unlatch and fling the cover open.
         leave=lambda pos,time,q=edge:pose('left',time,pos,q=q,p=relaxed('left'))
@@ -167,9 +167,9 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
         # Up the pouch's outer face to the belt tab, and draw it across the tray.
         leave([-.190,-.075,-.095],2.02)
         for time in frames(2.12,laid+.04):contact('feed',time,feed+Vector(belt_pos(2+slack(time)))-Vector(belt_pos(2)))
-        # Back out from under the optic, round the open cover, and push it shut.
-        leave([-.180,.082,-.080],2.41,turned('feed'));leave([-.215,.090,-.120],2.47)
-        ride('cover',cover,2.54,2.80,grip=(-.0485,.090,-.122),turn=.5)
+        # Back out from under the optic, duck under the open cover, and push it shut.
+        leave([-.235,.040,-.070],2.41);leave([-.290,-.010,-.140],2.47);leave([-.290,.040,-.205],2.53)
+        ride('cover',cover,2.59,2.82,grip=(-.0485,.090,-.122),turn=.5)
         leave([-.205,.010,-.140],2.92);leave([-.205,-.045,-.200],2.99)
         pose('right',.04*d,p=clear_guard);pose('right',.08*d,p=indexed)
         key(bolt,0,(0,0,.050));key(bolt,d,(0,0,.050))

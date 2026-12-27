@@ -282,7 +282,9 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     viewFov: 0.7, // Open rear aperture and readable front post, without optic zoom.
     // Forward support grip clears the pouch; a less-bladed shoulder keeps
     // that authored wrist within the shared arm's reach, without sleeve stretch.
-    supportShoulderZ: -0.07,
+    supportShoulderZ: -0.11,
+    firingShoulderZ: 0.15, // Racking the forward handle must not stretch a behind-eye arm.
+    adsFiringShoulderZ: 0.28, // ADS shoulder anchor stays behind the wrist.
     // Bore-aligned pose; the left-side belt box remains visible at hip.
     hipPos: [0.118, -0.185, -0.3],
     hipRot: [0.002, 0.001, -0.135],

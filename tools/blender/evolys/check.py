@@ -154,7 +154,7 @@ for clip,(first,last,part,contact,side) in ((name,window) for name in ('Reload_T
     prefix='L' if side=='left' else 'R'
     wrist=bpy.data.objects['hand_'+prefix];carried=bpy.data.objects[part];q=calibration[contact]['quaternion']
     grip=Matrix.LocRotScale(C@Vector(calibration[contact]['pos']),(C@Quaternion((q[3],*q[:3])).to_matrix()@CI).to_quaternion(),None)
-    fingers=[o for o in asset.objects if o.name.startswith((prefix+'_finger',prefix+'_thumb'))];held=None
+    fingers=[o for o in asset.objects if o.name.startswith((prefix+'_finger',prefix+'_thumb'))];held=None;packed=None
     # Pouches and handle all rest at the rig origin.
     for frame in range(math.ceil(first*120),math.floor(last*120)+1):
         sample(clip,frame/120)
@@ -164,6 +164,10 @@ for clip,(first,last,part,contact,side) in ((name,window) for name in ('Reload_T
         now=[o.rotation_quaternion.copy() for o in fingers];held=held or now
         for rotation,start in zip(now,held):
             assert (rotation-start).magnitude<1e-5,(clip,contact,frame,'grip changes mid-carry')
+        if part=='pouch_spare':
+            rounds=[carried.matrix_world.inverted()@belt.matrix_world@bone.matrix for bone in belt.pose.bones];packed=packed or rounds
+            for now,start in zip(rounds,packed):
+                assert (now.translation-start.translation).length<1e-5 and abs(now.to_quaternion().dot(start.to_quaternion()))>1-1e-6,(clip,frame,'fresh belt slides in its pouch')
 print('EVOLYS_CARRY_CONTACT_OK: both pouches and the charging handle move with a held hand')
 # Load the actual shared authoring products, never proxy boxes. These immutable
 # trees stay in weapon-rig space while each moving surface follows its clip.
