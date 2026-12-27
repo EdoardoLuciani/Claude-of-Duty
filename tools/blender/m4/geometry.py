@@ -132,9 +132,9 @@ def detail(d):
     d.flutes('MaTech windage drum', at(18, 113.6, 38), 8.4, 24, (1, 5), .5, axis=(1, 0, 0))
     d.rows('MaTech ranging wedge', at(10.1, 116.5, 17), (1, 0, 0), (0, 1, 0), 6, 2.6, (.5, 3.2), .35)
     text('MaTech ranging wedge', '3 4 5 6', -1, 10.1, 10, 116.5, 1.6, color=WHITE, depth=-.4)
-    for z in (12, 32):
-        d.screw('MaTech clamp.001', at(18, 106.8, z), (1, 0, 0), 2.6, 'hex')
-        pin('MaTech clamp', -1, 18, (z, 106.8), 2.6, 'slot')
+    for z in (OPTIC_GROOVE + 8 * PITCH, OPTIC_GROOVE + 10 * PITCH):    # the cross bolts lie in the rail's grooves
+        d.screw('MaTech clamp.001', at(18, 104, z), (1, 0, 0), 2.6, 'hex')
+        pin('MaTech clamp', -1, 18, (z, 104), 2.6, 'slot')
     d.rows('Curved trigger', at(0, 14, -7), (0, .1, -1), (0, 1, .1), 3, 1.8, (.6, 14), .3)
 
 
@@ -246,7 +246,7 @@ def build_geometry(shop, materials):
     bore(lower, (0, 37.1, -60.2), [(-30, 6.8), (-13.4, 6.8)], 'X', 24)
     # The guard hinges between two ears, its opening nearly round.
     plate('GI guard mounting ear', -7, 7, [(-33, 36), (-34, 29.4), (-34.4, 26.8), (-38, 23), (-40.4, 17.6), (-40.8, 12), (-39.4, 7), (-36.8, 3.8), (-36.2, .4), (-38, -2.2), (-42.6, -2.2), (-43.9, 0), (-43.9, 36)], chamfer=.8)
-    plate('GI guard mounting ear', -7, 7, [(14, 28.4), (14, -2.6), (2.6, -2.6), (-.6, -1.4), (-.6, 1.4), (1.4, 3.2), (4.8, 6.6), (6.7, 12), (7, 16.6), (5.6, 22), (2.8, 26), (-1, 28.4)], chamfer=.8)
+    plate('GI guard mounting ear', -7, 7, [(17.6, 28.4), (18.6, -2.6), (2.6, -2.6), (-.6, -1.4), (-.6, 1.4), (1.4, 3.2), (4.8, 6.6), (6.7, 12), (7, 16.6), (5.6, 22), (2.8, 26), (-1, 28.4)], chamfer=.8)
     plate('GI trigger guard', -6, 6, [(1.6, 1.3), (1.6, -1.2), (-38.4, -1.2), (-38.4, 1.3)], steel, chamfer=.6)
     cyl('GI guard retaining pin', (0, .9, -40.2), 1.5, 14.6, steel, axis='X', sides=16)
     for z, y in (FRONT_PIN, REAR_PIN):
@@ -468,8 +468,10 @@ def build_geometry(shop, materials):
 
     # -------------------------------------------------------------------- rear sight
     box('MaTech rail base', (0, 109, 23), (33, 11, 50), steel, irons, .8)
+    # Each jaw covers the teeth and hooks under their lower flank, .15 mm clear.
+    jaw = [(10.75, 110), (10.75, 101.9), (8.4, 99.55), (8.4, 98.8), (16.4, 98.8), (18, 100.4), (18, 110)]
     for side in (-1, 1):
-        box('MaTech clamp', (side * 15, 106.5, 23), (6, 7, 44), steel, irons, .8)
+        bar('MaTech clamp', 1, 45, [(side * x, y) for x, y in jaw[::side]], steel, irons, .5)
     plate('MaTech ranging wedge', -10, 10, [(-2, 111), (35, 111), (33, 126), (25, 128), (16, 120), (-2, 118)], steel, irons, .7)
     cyl('MaTech pivot', (0, 121, 28), 3.8, 28, steel, irons, 'X')
     stalk = plate('MaTech aperture stalk', -2.25, 2.25, [(29, 119), (33, 119), (38, 137), (31, 139)], sight, irons, .4, 0)
@@ -483,8 +485,6 @@ def build_geometry(shop, materials):
     data.materials.append(sight)
     aperture.parent, aperture.matrix_parent_inverse = irons, irons.matrix_world.inverted()
     turned('MaTech windage drum', (0, 113.6, 38), [(13, 4), (14, 4), (14, 7.8), (14.6, 8.4), (20.8, 8.4), (22.4, 6.4)], steel, irons, 'X', 28)
-    for y in (112, 114, 116):
-        box('MaTech thumb traction', (-12, y, 2), (8, .5, 11), steel, irons, .1)
     # The stalk stops .1 mm below the open bore.
     low, high = (pick(v.co.z for v in stalk.data.vertices) for pick in (min, max))
     for v in stalk.data.vertices:

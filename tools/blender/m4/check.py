@@ -10,6 +10,7 @@ import bpy
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import picatinny
 
 scene=bpy.context.scene;rig=bpy.data.objects['M4_RIG']
 CI=Matrix(((1,0,0),(0,0,1),(0,-1,0))).to_4x4()
@@ -116,7 +117,15 @@ for name in ('Fire','Last_Shot','Reload_Empty','Reload_Tactical'):
 print(f'M4_CHANNEL_CLEARANCE_OK: {len(checked)} distinct full-clip/midframe mechanism poses')
 
 pose('Idle')
+tooth_z=(-67+8.5*picatinny.PITCH*1000)*.001
 assert attached(pick('MaTech rail base'),pick('Upper receiver rail tooth')),'MaTech foot is not seated on a real tooth'
+for side,jaw in zip((-1,1),pick('MaTech clamp')):
+    assert attached([jaw],pick('MaTech rail base')),'MaTech jaw is detached'
+    # Straight up from beside the rail neck, the jaw's lip comes before the tooth it holds.
+    up=Vector((side*.0098,.095,tooth_z)),Vector((0,1,0))
+    lip,tooth=(tree(o).ray_cast(*up,.02)[0] for o in ([jaw],pick('Upper receiver rail tooth')))
+    assert lip and tooth and lip.y<tooth.y,'MaTech jaw does not hook under the rail'
+assert attached(pick('GI guard mounting ear.001'),pick('A2 sculpted grip')),'trigger guard stops short of the grip'
 assert attached(pick('MaTech aperture stalk'),pick('MaTech open aperture')),'rear cup has no stalk support'
 assert attached(pick('A2 sculpted grip'),lower),'grip is not supported by receiver'
 assert attached(pick('SOPMOD rubber buttpad'),pick('LMT SOPMOD body')),'buttpad is not supported'
