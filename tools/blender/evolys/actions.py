@@ -96,7 +96,7 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
         p=copy.deepcopy(ref['sides'][side]['grip']);p['fingers']=[[.15,.25,.18],[.20,.30,.20],[.25,.32,.24],[.32,.36,.27]];p['thumb']=[.12,.20];return p
     def index_pose(angles,spread):
         p=copy.deepcopy(ref['sides']['right']['grip']);p['fingers'][0]=angles;p['fingerSpread'][0]=spread;return p
-    indexed=index_pose((.235,.08,.12),.03)
+    indexed=index_pose((.235,.03,.12),.03)
     # Retract past the guard before extending the index alongside the receiver.
     clear_guard=index_pose((.273,.113,.388),.270)
     def contact(name,time,pos=None):
@@ -113,7 +113,7 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
         bone_pose(0,0);bone_pose(.008,0);bone_pose(.050,1);bone_pose(duration,1)
         # Follow the moving trigger with the pad, not a uniform curl that
         # drives the whole index knuckle into the grip.
-        p=index_pose((.404,.225,.587),.463)
+        p=index_pose((.370,.462,.613),.340)
         pose('right',.010,p=p);pose('right',.040,p=p);pose('right',.075)
         clips[name]['events']=[{'time':.014,'event':'review_ignition'},{'time':.042,'event':'review_feed'}];finish(name)
     for name,d,empty in [('Reload_Tactical',3.4,False),('Reload_Empty',4.8,True)]:

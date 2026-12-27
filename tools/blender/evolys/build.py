@@ -124,7 +124,6 @@ def detail(d):
     d.bands('Charging pull knob', at(60, 84.5, -172), 9, .9, .5, count=2, pitch=2.6, axis=(1, 0, 0))
     d.screw('Charging slider', at(27.4, 84.2, -140), (1, 0, 0), 1.6, 'pin')
     d.screw('Charging slider', at(27.4, 84.2, -122.5), (1, 0, 0), 2.6, 'slot')
-    d.rows('Curved trigger', at(0, -8, -30.2), (0, .5, -.86), (0, .86, .5), 3, 1.6, (.6, 13), .3)
     for name in ('Iron hinge drum', 'Iron hinge drum.001', 'Iron hinge drum.002', 'Iron hinge drum.003'):
         side = 1 if d.parts[name].data.vertices[0].co.x > 0 else -1
         z = 74.85 + 2.4 if name in ('Iron hinge drum', 'Iron hinge drum.001') else -357.3 - 2.4
