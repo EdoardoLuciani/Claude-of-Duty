@@ -11,7 +11,7 @@
       "m4": {
         "clips": {
           "Reload_Tactical": [0, 0.2, 1.87, 2.08],
-          "Reload_Empty": [0, 0.224, 2.79, 2.88],
+          "Reload_Empty": [0, 0.224, 2.7, 2.88],
           "Inspect": [0.02, 0.3, 4.4, 4.89]
         }
       },
@@ -69,7 +69,7 @@
         "returnLead": { "Reload_Tactical": 8, "Reload_Empty": 8 },
         "clips": {
           "Reload_Tactical": [0, 0.188, 1.87, 2.081],
-          "Reload_Empty": [0, 0.214, 2.77, 2.88]
+          "Reload_Empty": [0, 0.214, 2.7, 2.88]
         }
       },
       "m590": {

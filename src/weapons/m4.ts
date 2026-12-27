@@ -35,7 +35,7 @@ export function createM4Animation(model: AuthoredWeapon<'rifle'>): WeaponAnimati
     .multiply(
       new THREE.Quaternion().setFromAxisAngle(
         new THREE.Vector3(0, 0, 1),
-        THREE.MathUtils.degToRad(-115)
+        THREE.MathUtils.degToRad(-165)
       )
     );
   const spare = node('magazine_spare');

@@ -1,493 +1,531 @@
-"""M4 named assemblies, twin-only detail and sockets."""
+"""M4A1 Block II shapes in game-basis millimetres: +X right, +Y up, +Z to the butt, bore on Y 75.
+
+Side outlines are (z, y) pairs read off a square-on photograph of an M4 with the same stock, grip and
+magazine, at the scale of its takedown pins, 161.9 mm apart. Widths and the other side come from
+close-ups of a Colt upper, a Colt lower, the stock and the RIS II (README.md)."""
 import math
+
 import bpy
-from mathutils import Vector, Matrix
+import numpy as np
+from mathutils import Matrix, Vector
+
 import picatinny
+from common import active
+from prop_kit.shapes import circle, fillet, rect
 from weapon_kit.bake import spares
 from weapon_kit.detail import Detail
 from weapon_kit.finishes import CUT
-from weapon_kit.shapes import skin
+from weapon_kit.shapes import eased
+from weapon_kit.solids import C, in_mm, solids
 
-WHITE = (.42,.42,.40)
+WHITE = (.42, .42, .40)
+PITCH = picatinny.PITCH * 1000
+BORE = 75
+BOLT_FACE = -105
+CROWN = BOLT_FACE - 368.3                       # a 14.5 inch barrel
+FRONT_PIN, REAR_PIN = (-116, 54.4), (46, 54.4)
+OPTIC_GROOVE, GUARD_GROOVE = -67, -250          # the grooves mounts count from
+TOP_RAIL, BOTTOM_RAIL, SIDE_RAIL = 28.6, 28.55, 28.321    # contact planes from the bore
+GUARD_REAR = -133 + PITCH                       # teeth line up with the guard groove
+GUARD_FRONT = GUARD_REAR - 311.15
+GAS, POCKET = -329, 27                          # the front sight's gas port and its half gap in the top rail
+SIGHT_Y, PEEP_Z, POST_Z = 139.5, 34, GAS - 7
+POST_BASE = 132.642
+MUZZLE_REAR = CROWN + 13                        # the barrel shoulder
+MUZZLE_TIP = MUZZLE_REAR - 66.04
+COVER_HINGE = (17.6, 72, -66)
+RELEASE = (17, 41.2, -35.8)
+TRIGGER = (0, 38.5, -2.5)
+SELECTOR = (25.5, 42.5)                         # (z, y)
+RAIL_SCREWS = (-170, -348)
 
-def detail(d, bore, gas, guard_rear, guard_front):
-    """Everything only the bake sees, in game coordinates. Markings follow photographs of a Colt M4A1 lower
-    and the RIS II FSP rail; the serial is invented."""
+# The A2 grip: (front, back, half width) down its length, each end a (z, y) point.
+GRIP = [((15.8, 28.6), (49.2, 28.6), 11.4), ((14.7, 15), (50.6, 15), 12), ((14.4, 5), (57, 4.4), 13),
+        ((16.6, -3.3), (62.4, -3.6), 13.7), ((22, -13.5), (68.8, -14), 14.3), ((30, -29), (78.4, -29.4), 14.8),
+        ((36.2, -41.4), (86, -41.8), 15), ((42, -53), (91.2, -49.6), 15.3), ((41.2, -58.8), (93.2, -54.4), 15.6),
+        ((40.2, -62), (91.6, -57), 15.4), ((43.4, -66.6), (87, -59.8), 14.2)]
+CHECKERING = [(50, 3.5), (43, 1), (34.4, -5), (34, -10), (40.6, -24), (45.6, -36), (54, -49.5), (57, -54.6), (61.5, -57),
+              (72, -54.8), (81, -50.6), (82, -46.6), (76, -36), (65, -18), (55.4, -2.5), (53, 2)]
+# The magazine by height: (rear, front) points of its curved shell.
+MAGAZINE = [((-45, 57), (-104.4, 57)), ((-45, 2), (-104.6, 8)), ((-47.6, -20), (-106.6, -12)), ((-50.4, -38), (-109, -28)),
+            ((-55, -57), (-113, -46.5)), ((-60.4, -76), (-118.4, -65)), ((-65.4, -92), (-122.6, -79)), ((-68.6, -101), (-124.6, -87))]
+
+
+def both(half):
+    """A whole (x, y) section from its right half, listed from the bottom up."""
+    return half + [(-x, y) for x, y in half[::-1]]
+
+
+def detail(d):
+    """Everything only the bake sees. Markings follow photographs of a Colt M4A1 lower and the
+    RIS II FSP rail; the serial is invented."""
     lower, upper = 'Colt lower forging', 'Colt upper forging'
-    d.roundel(lower,'C',-1,.0200,(-.080,.0400),.0040,color=CUT)
-    for label,y,cap in [('PROPERTY',.0332,.0021),('OF U.S. GOVT.',.0299,.0015),('M4A1 CARBINE',.0271,.0015),('CAL 5.56 MM.',.0243,.0015),('W556182',.0208,.0018)]:
-        d.text(lower,label,-1,.0200,(-.080,y),cap,align='CENTER',color=CUT,depth=-1.6)
-    d.matrix_code(lower,-1,.0199,(-.0525,.0190),.0050,CUT)
-    for label,y in [('COLT DEFENSE',.0545),('HARTFORD, CONN.',.0521),('U.S.A.',.0497)]:
-        d.text(lower,label,-1,.0176,(.0040,y),.0012,align='CENTER',color=CUT,depth=-1.2)
-    # The wall rounds in under the upper here.
-    for word,off,at in [('SAFE',.0142,(.050,.0535)),('SEMI',.0150,(.029,.0535)),('AUTO',.0162,(.0165,.0520))]:
-        d.text(lower,word,-1,off,at,.0015,color=CUT,depth=-1.2)
+    mm, at, line, pin = in_mm(d)
+    def text(name, label, side, off, z, y, cap, **more):
+        d.text(name, label, side, off * .001, at(z, y), cap * .001, **{'color': CUT, 'depth': -1.4, **more})
+
+    d.roundel(lower, 'C', -1, .015, at(-89.3, 50.6), .0062, color=CUT)
+    for label, y, cap in [('PROPERTY', 38.4, 2.5), ('OF U.S. GOVT.', 33.6, 1.9), ('M4A1 CARBINE', 29.4, 1.9), ('CAL 5.56 MM.', 25.2, 1.9), ('W556182', 20.4, 2.3)]:
+        text(lower, label, -1, 15, -89, y, cap, align='CENTER')
+    d.matrix_code(lower, -1, .0146, at(-59.6, 17.5), .0066, CUT)
+    for label, y in [('COLT DEFENSE', 58), ('HARTFORD, CONN.', 54.6), ('U.S.A.', 51.2)]:
+        text(lower, label, -1, 13.4, -8.5, y, 1.7, align='CENTER')
+    for word, z, y in [('SAFE', 8, 48.6), ('SEMI', SELECTOR[0], 51.6), ('AUTO', 38.5, 42.5)]:
+        for side in (-1, 1):
+            text(lower, word, side, 13.4, z, y, 1.9, align='CENTER')
     # The property office's lasered label.
-    for label,y in [('CAGE 13629',.0385),('PART# 12972700',.0362),('SERIAL# W556182',.0339)]:
-        d.text(lower,label,1,.0199,(-.0590,y),.0013,'sans',color=WHITE,depth=-.3)
-    d.matrix_code(lower,1,.0199,(-.0885,.0362),.0056,WHITE)
-    d.text('USGI formed aluminum body','11 14',-1,.0123,(-.079,-.052),.0022,'sans',color=CUT,depth=-1.2)
-    for side in (-1,1):
-        # The well's flared lip and the step the catch sits behind.
-        d.slot(lower,side,.0199,(-.0975,.0178),(-.0400,.0074),.0011,.6,round=.35)
-        if side==-1:d.slot(lower,side,.0199,(-.0610,.0560),(-.0610,.0125),.0010,.5,round=.3)
-        for point in [(.0065,.0405),(-.0125,.0470)]:d.pin(lower,side,.0175,point,2.0)
-        d.pin(lower,side,.0165,(.041,.0335),1.3)
-    # Forge marks and the relieved pocket the dust cover folds into.
-    d.text(upper,'C  AF',1,.0180,(-.103,.066),.0030,depth=1.4)
-    d.wall(upper,1,.0179,[(-.090,.0590),(-.090,.0645),(-.014,.0645),(-.014,.0590)],.5,round=.3)
-    d.rows(lower,(0,.027,-.0992),(0,-.1,-1),(0,1,0),6,3.0,(16,1.5),.7,step=(0,1,-.1))
+    for label, y in [('CAGE 13629', 28.6), ('PART# 12972700', 25.2), ('SERIAL# W556182', 21.8)]:
+        text(lower, label, 1, 15, -57.5, y, 1.9, face='sans', color=WHITE, depth=-.3)
+    d.matrix_code(lower, 1, .015, at(-93.5, 25.2), .0078, WHITE)
+    text('USGI formed aluminum body', '11 14', -1, 11.2, -91, -60, 2.2, face='sans', depth=-1.2)
+    # The well's left wall steps in between its two ribs, and folds into the grip frame.
+    d.wall(lower, -1, .015, mm((-69.4, 60.6), (-53.2, 60.6), (-50.4, 6), (-67.2, 9.2)), .5, round=.3)
+    for z, y, r in ((-22.4, 46, 2), (-2.5, 38.5, 2), (25.6, 57.2, 1.6)):
+        for side in (-1, 1) if y < 50 else (1,):
+            pin(lower, side, 13.4, (z, y), r)
+    for z in (12.5, 38.5):
+        line(lower, -1, 13.4, (z - 2.4, 46.6 if z < 20 else 47), (z + 2.4, 46.6 if z < 20 else 47), 3.6, 1, round=.3)
+    pin('GI guard mounting ear.001', 1, 7, (6.2, .4), 1.4)
+    pin('GI guard mounting ear.001', -1, 7, (6.2, .4), 1.4)
+    # Forge marks, and the raised pad's own forging line.
+    text(upper, 'C  AF', 1, 10.5, 18, 95, 3, depth=1.2)
+    line(upper, -1, 17.6, (-84.6, 80), (-84.6, 87), .5, .3)
+    for side in (-1, 1):
+        line(upper, side, 10.5, (-120, 95.6), (52, 95.6), .5, .3)
+        line(upper, side, 10.5, (37.5, 90.4), (37.5, 93), 4.4, 1.4)
+    for z0, z1 in ((-104, -74.5), (-57.5, -29.5)):
+        d.wall('Dust cover', 1, .0194, mm((z0, 75.5), (z1, 75.5), (z1, 90.5), (z0, 90.5)), .7, round=.8)
+    d.rows(lower, (0, .024, -.1088), (0, 0, -1), (0, 1, 0), 9, 2.6, (18, 1.4), .6, step=(0, 1, 0))
+    d.bands('Forward assist paddle', at(21.6, 76.5, 70), 5.6, .9, .4, count=2, pitch=2.2)
+    neck = {-1: 'RIS II neck', 1: 'RIS II neck.001'}
+    for side, name in neck.items():
+        for i in range(31):
+            z = GUARD_FRONT + (i + .5) * (GUARD_REAR - GUARD_FRONT) / 31
+            if abs(z - GAS) > POCKET + 3:
+                hole = mm(*((z + a, BORE + 20.1 + b) for a, b in circle(2.6, 16)))
+                d.wall(name, side, .0102, hole, 1.5, round=.1)
+                d.wall(name, side, .0102, hole, -.5, raised=True, finish='polymer')    # dark, as if open
     # Every second groove bed carries its slot code; the four rails count together from the receiver.
-    d.slot_numbers('Upper receiver rail web',-.136,.055,-.067,bore+.0286,WHITE,'T',first=0)
-    for name,letter,out,height in [('top','T',(0,1,0),.0286),('bottom','B',(0,-1,0),.02855),('-1','L',(-1,0,0),.028321),('1','R',(1,0,0),.028321)]:
-        d.slot_numbers(f'RIS II {name} web',guard_front,guard_rear,-.250,height,WHITE,letter,
-                       (lambda z:abs(z-gas)<.034) if name=='top' else None,first=16,out=out,centre=(0,bore,0))
-    # Furniture: lightening pockets and a ribbed pad.
-    for side in (-1,1):
-        d.wall('LMT structural web',side,.009,[(.186,.018),(.234,.018),(.234,-.012),(.214,-.002)],1.4,round=.5)
-    d.rows('SOPMOD rubber buttpad',(0,.029,.284),(0,0,1),(0,1,0),25,4.8,(80,2.1),1.5,step=(0,1,0),round=.4)
-    d.rows('LMT adjustment lever',(0,.0005,.2085),(0,-.86,.51),(0,.51,.86),3,1.7,(24,.8),.5,step=(0,.51,.86))
+    guard, m = (GUARD_FRONT * .001, GUARD_REAR * .001), .001
+    d.slot_numbers('Upper receiver rail web', (-136 + PITCH) * m, .055, OPTIC_GROOVE * m, (BORE + TOP_RAIL) * m, WHITE, 'T', first=0)
+    for name, letter, out, height in [('top', 'T', (0, 1, 0), TOP_RAIL), ('bottom', 'B', (0, -1, 0), BOTTOM_RAIL), ('-1', 'L', (-1, 0, 0), SIDE_RAIL), ('1', 'R', (1, 0, 0), SIDE_RAIL)]:
+        d.slot_numbers(f'RIS II {name} web', *guard, GUARD_GROOVE * m, height * m, WHITE, letter,
+                       (lambda z: abs(z * 1000 - GAS) < POCKET + 7) if name == 'top' else None, first=16, out=out, centre=(0, BORE * m, 0))
+    for name, part in d.parts.items():
+        if name.startswith('RIS II rail screw'):
+            x, y, z = sum((C.inverted() @ v.co for v in part.data.vertices), Vector()) / len(part.data.vertices)
+            d.screw(name, (math.copysign(.0281, x), y, z), (math.copysign(1, x), 0, 0), 4.4, 'slot')
+    # Furniture.
+    d.rows('SOPMOD rubber buttpad', at(0, 31, 284.6), (0, 0, 1), (0, 1, 0), 25, 4.6, (80, 2), 1.4, step=(0, 1, 0), round=.4)
+    d.rows('LMT adjustment lever', at(0, 11.5, 189.5), (0, -.73, -.68), (1, 0, 0), 7, 1.9, (.9, 17), .5, step=(0, -.68, .73))
+    for side in (-1, 1):
+        d.rows('LMT adjustment lever', at(side * 11, 15.4, 195), (side, 0, 0), (0, .73, .68), 7, 1.9, (.9, 10), .5, step=(0, -.68, .73))
+    d.text('LMT structural web', 'LMT DEFENSE', -1, .0035, at(205, 25.6), .0022, 'sans', depth=.35)
+    d.rows('A2 sculpted grip', at(0, -22, 74.4), (0, .5, .86), (0, .86, -.5), 5, 2.4, (1, 56), .5, step=(1, 0, 0), round=.4)
     # Turned grooves: labyrinth seals, barrel shoulder, castle nut and carrier.
-    fh=guard_front-.0402
-    d.bands('FH556RC suppressor bearing',(0,bore,fh),11.9,1.0,.6,count=5,pitch=2.4)
-    d.flutes('FH556RC mounting shank',(0,bore,fh+.017),11.4,12,(2.2,9),.7)
-    d.bands('Forward barrel',(0,bore,guard_front-.012),8.3,.8,.35,count=2,pitch=6)
-    d.bands('Bolt carrier',(0,bore,-.030),12.3,1.2,.4,count=3,pitch=9)
-    d.flutes('Buffer extension',(0,bore,.088),14.55,10,(1.4,10),.5)
-    d.rows('Charging T bow',(0,.1000,.0765),(0,.51,.86),(0,1,0),24,2.1,(.9,5),.5)
-    d.rows('MaTech ranging wedge',(.0101,.1165,.017),(1,0,0),(0,1,0),6,2.6,(.5,3.2),.35)
-    d.text('MaTech ranging wedge','3 4 5 6',-1,.0101,(.010,.1165),.0016,color=WHITE,depth=-.4)
-    for side in (-1,1):
-        d.pin('MaTech rail base',side,.0166,(.032,.109),2.6,'slot')
-        d.pin('MaTech rail base',side,.0166,(.012,.109),2.6,'slot')
-    d.rows('Curved trigger',(0,.018,.0004),(0,.1,-1),(0,1,.1),3,1.8,(.6,14),.3)
-    d.screw('A2 gas boss',(0,bore-.0132,gas+.012),(0,-1,0),2.4)
+    muzzle = MUZZLE_REAR - 40.2 + 13
+    d.bands('FH556RC suppressor bearing', at(0, BORE, muzzle), 11.9, 1.0, .6, count=5, pitch=2.4)
+    d.flutes('FH556RC mounting shank', at(0, BORE, muzzle + 17), 11.4, 12, (2.2, 9), .7)
+    d.bands('Forward barrel', at(0, BORE, GUARD_FRONT - 14), 8.3, .8, .35, count=2, pitch=6)
+    d.bands('Bolt carrier', at(0, BORE, -33), 12.3, 1.2, .4, count=3, pitch=9)
+    d.rows('Charging T bow', at(0, 100, 76.5), (0, .51, .86), (0, 1, 0), 24, 2.1, (.9, 5), .5)
+    d.flutes('MaTech windage drum', at(18, 113.6, 38), 8.4, 24, (1, 5), .5, axis=(1, 0, 0))
+    d.rows('MaTech ranging wedge', at(10.1, 116.5, 17), (1, 0, 0), (0, 1, 0), 6, 2.6, (.5, 3.2), .35)
+    text('MaTech ranging wedge', '3 4 5 6', -1, 10.1, 10, 116.5, 1.6, color=WHITE, depth=-.4)
+    for z in (12, 32):
+        d.screw('MaTech clamp.001', at(18, 106.8, z), (1, 0, 0), 2.6, 'hex')
+        pin('MaTech clamp', -1, 18, (z, 106.8), 2.6, 'slot')
+    d.rows('Curved trigger', at(0, 14, -7), (0, .1, -1), (0, 1, .1), 3, 1.8, (.6, 14), .3)
 
 
 def build_geometry(shop, materials):
-    scene=bpy.context.scene
-    asset=bpy.data.collections.new('M4A1 | authored components');scene.collection.children.link(asset)
-    anodized=materials['anodized']
-    fde=materials['fde']
-    polymer=materials['polymer']
-    rubber=materials['rubber']
-    steel=materials['steel']
-    burnished=materials['burnished']
-    magmat=materials['magmat']
-    brass=materials['brass']
-    copper=materials['copper']
-    follower=materials['follower']
-    paint=materials['paint']
-    C=Matrix(((1,0,0),(0,0,-1),(0,1,0)))
-    def xyz(v):return C@Vector(v)
-    def active(o):
-        bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.context.view_layer.objects.active=o
+    asset = bpy.data.collections.new('M4A1 | authored components')
+    bpy.context.scene.collection.children.link(asset)
+    anodized, fde, polymer, rubber, steel, burnished, magmat, brass, copper, follower, paint, sight, checkered = (
+        materials[k] for k in ('anodized', 'fde', 'polymer', 'rubber', 'steel', 'burnished', 'magmat', 'brass', 'copper', 'follower', 'paint', 'sight', 'grip'))
 
-    def empty(name,loc=(0,0,0),parent=None):
-        o=bpy.data.objects.new(name,None);asset.objects.link(o);o.parent=parent;o.location=xyz(loc);o.empty_display_size=.008;return o
-    rig=empty('M4_RIG');body=empty('receiver',parent=rig)
-    guard_root=empty('handguard',parent=body);stock_root=empty('stock',parent=body)
-    irons_root=empty('IRON_sights',parent=body);low_block=empty('IRON_sights_removed',parent=body)
-    mag=empty('magazine',parent=rig);spare=empty('magazine_spare',parent=rig)
-    bolt=empty('bolt',parent=rig);head=empty('bolt_head',(0,.075,-.1015),bolt);handle=empty('charging_handle',parent=rig)
-    trigger=empty('trigger',(0,.0455,-.0055),rig)
-    cover=empty('dust_cover',(.020,.066,-.052),rig)
-    release=empty('mag_release',(.020,.0505,-.0295),rig)
-    case=empty('spent_case',parent=rig)
-    round_live=empty('magazine_round',parent=mag);round_spare=empty('magazine_spare_round',parent=spare)
-    bpy.context.view_layer.update()
-
-    def finish(o,name,mat=anodized,parent=body,bevel=.0006,rounded=False):
-        o.name=name
-        for collection in list(o.users_collection):collection.objects.unlink(o)
+    def empty(name, at=(0, 0, 0), parent=None):
+        o = bpy.data.objects.new(name, None)
         asset.objects.link(o)
-        if mat:o.data.materials.append(mat)
-        if parent:o.parent=parent;o.matrix_parent_inverse=parent.matrix_world.inverted()
-        if bevel:
-            b=o.modifiers.new('Selective edge radius','BEVEL');b.width=bevel;b.segments=4 if rounded else 2
+        o.parent, o.location, o.empty_display_size = parent, C @ Vector(at) * .001, .008
         return o
 
-    def box(name,loc,dims,mat=anodized,parent=body,bevel=.0006):
-        bpy.ops.mesh.primitive_cube_add(size=1,location=xyz(loc));o=bpy.context.object;o.dimensions=(dims[0],dims[2],dims[1]);bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
-        return finish(o,name,mat,parent,bevel)
-    def mesh(name,verts,faces,mat=anodized,parent=body,bevel=.0006,rounded=False):
-        d=bpy.data.meshes.new(name);d.from_pydata([xyz(v) for v in verts],[],faces);d.update();o=bpy.data.objects.new(name,d);asset.objects.link(o)
-        active(o);bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.mesh.normals_make_consistent(inside=False);bpy.ops.object.mode_set(mode='OBJECT')
-        return finish(o,name,mat,parent,bevel,rounded)
-    def loft(name,rings,mat=anodized,parent=body,bevel=.0006,rounded=True):
-        return mesh(name,[v for ring in rings for v in ring],skin(len(rings[0]),len(rings)),mat,parent,bevel,rounded)
-    def profile(name,points,width,mat=anodized,parent=body,bevel=.0006,x=0,rounded=False):
-        return loft(name,[[(x+s*width/2,y,z) for z,y in points] for s in (-1,1)],mat,parent,bevel,rounded)
-    def cyl(name,loc,r,depth,mat=steel,parent=body,axis='X',sides=32,bevel=.00015):
-        bpy.ops.mesh.primitive_cylinder_add(vertices=sides,radius=r,depth=depth,location=xyz(loc));o=bpy.context.object
-        o.rotation_mode='QUATERNION';o.rotation_quaternion=Vector((0,0,1)).rotation_difference(xyz({'X':(1,0,0),'Y':(0,1,0),'Z':(0,0,1)}[axis]))
-        bpy.ops.object.transform_apply(location=False,rotation=True,scale=False)
-        return finish(o,name,mat,parent,bevel)
-    def cut(o,cutter,bake_cutter=False):
-        if bake_cutter:
-            active(cutter)
-            for mod in list(cutter.modifiers):bpy.ops.object.modifier_apply(modifier=mod.name)
-        active(o);m=o.modifiers.new('Authored opening','BOOLEAN');m.object=cutter;m.operation='DIFFERENCE'
-        o.modifiers.move(len(o.modifiers)-1,0)
-        bpy.ops.object.modifier_apply(modifier=m.name);bpy.data.objects.remove(cutter,do_unlink=True)
-    def tube(name,loc,r,inner,depth,mat=steel,parent=body,axis='Z',sides=48):
-        o=cyl(name,loc,r,depth,mat,parent,axis,sides)
-        cut(o,cyl('CUT',loc,inner,depth+.004,None,None,axis,sides,0));return o
+    rig = empty('M4_RIG')
+    body = empty('receiver', parent=rig)
+    guard_root, stock_root, irons, collar = (empty(name, parent=body) for name in ('handguard', 'stock', 'IRON_sights', 'IRON_sights_removed'))
+    mag, spare, bolt = (empty(name, parent=rig) for name in ('magazine', 'magazine_spare', 'bolt'))
+    head = empty('bolt_head', (0, BORE, -101.5), bolt)
+    handle = empty('charging_handle', parent=rig)
+    trigger = empty('trigger', TRIGGER, rig)
+    cover = empty('dust_cover', COVER_HINGE, rig)
+    release = empty('mag_release', RELEASE, rig)
+    case = empty('spent_case', parent=rig)
+    round_live, round_spare = empty('magazine_round', parent=mag), empty('magazine_spare_round', parent=spare)
+    muzzle_device = empty('MUZZLE_device', parent=rig)
+    muzzle_adapter = empty('MUZZLE_device_removed', parent=rig)
+    bpy.context.view_layer.update()
 
-    def forging(name,sections,mat=anodized):
-        rings=[]
-        for z,bottom,top,w in sections:
-            r=min(.005,(top-bottom)/4)
-            xy=[(-w*.48,top),(w*.48,top),(w*.85,top-r*.5),(w,top-r*1.5),(w,bottom+r),(w*.84,bottom),(-w*.84,bottom),(-w,bottom+r),(-w,top-r*1.5),(-w*.85,top-r*.5)]
-            if name=='Colt upper forging':
-                # Rounded upper wall and narrow rail neck seen in Colt end/oblique
-                # views; retain the seam, rail datum and internal moving channels.
-                xy=[(-w*.84,bottom),(w*.84,bottom),(w,bottom+.003),(w,.075)]
-                xy += [(w*math.cos(a),.075+w*math.sin(a)) for a in [i*math.pi/18 for i in range(1,7)]]
-                xy += [(w*.47,top),(-w*.47,top)]
-                xy += [(w*math.cos(a),.075+w*math.sin(a)) for a in [i*math.pi/18 for i in range(12,19)]]
-                xy += [(-w,bottom+.003)]
-            rings.append([(x,y,z) for x,y in xy])
-        return loft(name,rings,mat,bevel=.001)
+    loft, plate, bar, box, turned, cyl, cut, solid, bore, window, notch, _ = solids(asset, body, anodized, steel)
 
-    # Integrated varying-depth forgings, hollow port/barrel channel and lower well.
-    upper=forging('Colt upper forging',[(.063,.0555,.098,.018),(.042,.0555,.098,.018),(.018,.0555,.098,.0176),(-.025,.0555,.098,.0178),(-.090,.0555,.098,.0182),(-.120,.0555,.098,.0178),(-.136,.0555,.096,.017)])
-    cut(upper,cyl('CUT',(0,.075,-.035),.0129,.210,None,None,'Z',48,0))
-    # The gas key/charging channel is not a solid roof intersecting moving parts.
-    cut(upper,box('CUT',(0,.09065,-.035),(.0142,.0103,.212),None,None,0))
-    port=box('CUT',(.018,.078,-.052),(.021,.020,.073),None,None,.001)
-    cut(upper,port,bake_cutter=True)
-    # The lower forging rounds in below the front pin, with an angled well lip.
-    lower=forging('Colt lower forging',[(.073,.049,.0575,.014),(.063,.033,.0575,.0148),(.046,.027,.0575,.016),
-        (.035,.020,.0575,.017),(.008,.014,.0575,.0173),(-.026,.015,.0575,.0175),
-        (-.037,.002,.0575,.0192),(-.049,.005,.0575,.0198),(-.084,.010,.0575,.020),
-        (-.098,.014,.0575,.0195),(-.100,.035,.0575,.018),(-.112,.045,.0575,.018)])
-    well=box('CUT',(0,.022,-.068),(.0262,.090,.061),None,None,.0012)
-    cut(lower,well,bake_cutter=True)
-    # The Colt window has rounded shoulders above the GI guard's straight bar.
-    opening=profile('CUT',[(-.035,-.018),(-.035,.012),(-.034,.017),(-.031,.021),
-        (-.026,.024),(.001,.024),(.008,.022),(.013,.018),(.016,.012),(.015,.004),
-        (.012,-.018)],.080,None,None,.0012,rounded=True)
-    cut(lower,opening,bake_cutter=True)
-    profile('GI trigger guard',[(-.040,.013),(-.039,.002),(-.037,-.003),(-.032,-.008),
-        (.010,-.008),(.016,-.004),(.019,.002),(.020,.011),(.016,.011),(.015,.004),
-        (.012,-.001),(.008,-.005),(-.030,-.005),(-.032,-.003),(-.034,.001),
-        (-.035,.006),(-.037,.013)],.0138,steel,bevel=.00045,rounded=True)
-    for z in (-.041,.018):
-        box('GI guard mounting ear',(0,.014,z),(.030,.009,.006),anodized,bevel=.0008)
-    # The front pin is buried in the receiver; the rear one stands proud of its ear.
-    cyl('GI guard retaining pin',(0,.0115,.018),.0012,.031,steel,axis='X',sides=20)
-    for z in (-.106,.048):cyl('Takedown pin',(0,.049,z),.00315,.040,steel,axis='X',sides=24)
-    # Colt reference: a broad sloped deflector, then an outward/rearward assist.
-    # Cross-sections taper the casting into the upper, not a thin detached plate.
-    loft('Brass deflector',[
-        [(x,y,z) for z,y in points] for x,points in [
-            (.0158,[(-.011,.069),(-.010,.088),(.010,.085),(.014,.066)]),
-            (.0300,[(-.007,.070),(-.007,.083),(.006,.080),(.009,.068)])]],
-        anodized,bevel=.0012,rounded=True)
-    def assist_cylinder(name,start,end,r,mat):
-        a,b=Vector(start),Vector(end);direction=(b-a).normalized()
-        o=cyl(name,(a+b)/2,r,(b-a).length,mat,axis='Z')
-        o.rotation_quaternion=xyz((0,0,1)).rotation_difference(xyz(direction))
-    assist_start=Vector((.012,.079,.011));assist_end=Vector((.029,.079,.046))
-    assist_axis=(assist_end-assist_start).normalized()
-    assist_cylinder('Forward assist housing',assist_start,assist_end,.0063,anodized)
-    assist_cylinder('Forward assist paddle',assist_end,assist_end+assist_axis*.005,.0064,steel)
+    def tube(name, z0, z1, r, inner, mat=steel, parent=body, sides=28, chamfer=.3):
+        o = turned(name, (0, BORE, 0), [(z0, r - chamfer), (z0 + chamfer, r), (z1 - chamfer, r), (z1, r - chamfer)], mat, parent, sides=sides)
+        bore(o, (0, BORE, 0), [(z0 - 2, inner), (z1 + 2, inner)], sides=sides)
+        return o
+
+    def fuse(o, *others, how='UNION'):
+        """Join castings into one skin, or keep only what they share."""
+        mat = o.data.materials[0]
+        for other in others:
+            active(other)
+            for mod in list(other.modifiers):
+                bpy.ops.object.modifier_apply(modifier=mod.name)
+            active(o)
+            mod = o.modifiers.new('Casting', 'BOOLEAN')
+            mod.operation, mod.solver, mod.object = how, 'MANIFOLD', other
+            o.modifiers.move(len(o.modifiers) - 1, 0)
+            bpy.ops.object.modifier_apply(modifier=mod.name)
+            bpy.data.objects.remove(other, do_unlink=True)
+        assert o.data.polygons, (o.name, 'lost its casting')
+        o.data.materials.clear()
+        o.data.materials.append(mat)
+        return o
+
+    def lump(x0, x1, outline, chamfer=1, r=0):
+        """A bare plate to fuse into a casting."""
+        return plate('LUMP', x0, x1, fillet(outline, r, 3) if r else outline, None, body, chamfer, 0)
+
+    # --------------------------------------------------------------- upper receiver
+    # A round bolt tunnel under a narrow neck that carries the rail.
+    tunnel = [(16.3 * math.cos(a), BORE + 16.3 * math.sin(a)) for a in (math.radians(-27 + 77 * i / 9) for i in range(10))]
+    upper = bar('Colt upper forging', -136 + PITCH, 62, both([(12.7, 62.4), (13.5, 63.2), (13.5, 66.4), *tunnel, (10.5, 98)]), bevel=.5)
+    lip = [(46, 62.4), (55, 65), (60.4, 71), (62.6, 80), (62.6, 91)]    # its tail curves up round the bolt
+    window(upper, -30, 30, lip[:4] + [(70, 80), (70, 50), (46, 50)], 0)
+    housing = loft('LUMP', [[(x + a, 76.5 + b, z) for a, b in circle(r, 20)] for z, x, r in ((3, 9, 6), (15, 13.6, 8.2), (60.4, 20.2, 8.2), (61.4, 20.3, 7.4))], None, body, 0)
+    deflector = loft('LUMP', [[(x, y, z) for z, y in points] for x, points in (
+        (9, [(-3, 97), (-3.4, 77), (-27, 76), (-27, 97.6)]), (22.8, [(-6.6, 95.8), (-7.6, 83.6), (-25.8, 80.8), (-26.4, 97)]), (24.4, [(-8, 94.6), (-8.8, 84.8), (-24.6, 82.2), (-25.2, 95.6)]))], None, body, 0)
+    fuse(upper,
+         lump(-17.4, 17.4, lip + [(57.6, 91), (57.6, 81), (55.8, 74.6), (52, 70), (45.6, 67)], 1.2),
+         lump(-15.2, 15.2, [(-113, 62.4), (-31, 62.4), (-31, 68.4), (-113, 68.4)], 1.2),
+         lump(-17.6, -8, [(-98.4, 78.6), (-71.8, 78.6), (-71.8, 94), (-98.4, 94)], 1.8, 3),
+         lump(8, 16.9, [(-110, 66), (-24.6, 66), (-24.6, 96), (-110, 96)], 1.4, 4),
+         housing, deflector)
+    bore(upper, (0, BORE, 0), [(-150, 12.9), (80, 12.9)], sides=48)
+    # The gas key and charging handle run in their own channel above the bolt.
+    notch(upper, -150, 80, -7.1, 7.1, 85.5, 95.8)
+    window(upper, 6, 30, [(-105, 77.4), (-27.8, 77.4), (-27.8, 92.4), (-105, 92.4)], 5)
+    paddle = [Vector((19.6, 76.5, 58)), Vector((21.8, 76.5, 72))]
+    turn = (paddle[1] - paddle[0]).normalized()
+    loft('Forward assist paddle', [[tuple(paddle[0] + turn * s + Vector((a, b, 0))) for a, b in circle(r, 18)] for s, r in ((0, 5), (11, 5), (11.6, 5.8), (14.6, 5.8), (15.6, 5))], steel, body, .15)
+    # The port door folds down on its rod along the opening's lower edge.
+    plate('Dust cover', 17.8, 19.4, fillet(rect(79.6, 20.4, cx=-66.4, cy=82.7), 3, 3), steel, cover, .4)
+    turned('Dust cover hinge', (COVER_HINGE[0], COVER_HINGE[1], 0), [(-119, 1.4), (-107.2, 1.4), (-107.2, 2.1), (-26.6, 2.1), (-26.6, 1.4), (-21.6, 1.4)], steel, sides=14)
+    cyl('Dust cover plunger', (19.4, 83, -66.4), 2.6, 13, burnished, cover, 'Y', 14)
+    box('Dust cover plunger', (18.7, 83, -66.4), (2.6, 15, 9), steel, cover, .5)
+
+    # --------------------------------------------------------------- lower receiver
+    lower = plate('Colt lower forging', -13.4, 13.4, [(-34, 62.9), (-34, 29), (-15, 28.8), (14, 27.9), (49.2, 27.9), (50.4, 31), (53.4, 35), (58.4, 39.3), (65, 42), (74.6, 43.2), (76.6, 46), (76.6, 62.9)], chamfer=1, bevel=.5)
+    tower = bar('LUMP', 62.3, 77, both([(9, 56), (14.4, 62), (17, 69), (17.2, 78), (15.6, 85.6), (12, 90.4), (7.4, 93.2)]), None, body, 1, 0)
+    fuse(lower,
+         # The magazine well with its beaded mouth, the front pin's lug and the raised frame round the buffer.
+         lump(-15, 15, [(-27.4, 62.9), (-27.4, 41), (-29.4, 36.4), (-34, 32.8), (-38.6, 30), (-41, 26), (-41, 9), (-44, 1), (-109.4, 13.4), (-108.8, 19), (-108.4, 40), (-109.2, 45), (-112, 48.4), (-113.6, 62.9)], 1.2),
+         lump(-16.7, 16.7, [(-42.8, 3.4), (-42.8, -1.2), (-45, -2.2), (-110.4, 10.8), (-113.4, 14), (-112.8, 16.6), (-109.6, 17.4)], 1.7),
+         lump(-14, 14, [(-121.8, 57.4), (-121, 52), (-117.4, 48.8), (-112, 47), (-106, 50), (-106, 62.2), (-120.4, 62.2)], 1.4),
+         lump(-16, 16, [(53, 50), (53, 58), (47, 62), (55, 65.2), (60.1, 71.2), (62.3, 80), (62.3, 84), (76.8, 84), (76.8, 50)], 1),
+         tower,
+         # Right: the long ridge under the port, the fence round the release and the rib below it.
+         lump(6, 17.2, [(-112, 50.4), (-28.6, 50.4), (-28.6, 61.6), (-112, 61.6)], 2.2, 3),
+         lump(6, 18.6, [(-45, 29.8), (-28.2, 29.8), (-28.2, 51), (-45, 51)], 1, 3),
+         lump(6, 17, [(-43, 53), (-54, 53), (-52.6, 31), (-49.4, 22.6), (-45.6, 28)], 2),
+         # Left: the bolt catch's boss.
+         lump(-18.4, -6, [(-43.6, 49), (-28.6, 49), (-28.6, 60.6), (-43.6, 60.6)], 1, 3))
+    notch(lower, -105.6, -44.2, -11.8, 11.8, -10, 70)
+    bore(lower, (0, BORE, 0), [(50, 14.6), (90, 14.6)], sides=48)
+    notch(lower, -16, 3, -4.4, 4.4, 20, 36)
+    window(lower, 15.8, 30, [(-42.6, 32.8), (-30.4, 32.8), (-30.4, 49.4), (-42.6, 49.4)], 3)
+    notch(lower, -38.8, -34, -30, -15.6, 45, 64)
+    bore(lower, (0, 37.1, -60.2), [(-30, 6.8), (-13.4, 6.8)], 'X', 24)
+    # The guard hinges between two ears, its opening nearly round.
+    plate('GI guard mounting ear', -7, 7, [(-33, 36), (-34, 29.4), (-34.4, 26.8), (-38, 23), (-40.4, 17.6), (-40.8, 12), (-39.4, 7), (-36.8, 3.8), (-36.2, .4), (-38, -2.2), (-42.6, -2.2), (-43.9, 0), (-43.9, 36)], chamfer=.8)
+    plate('GI guard mounting ear', -7, 7, [(14, 28.4), (14, -2.6), (2.6, -2.6), (-.6, -1.4), (-.6, 1.4), (1.4, 3.2), (4.8, 6.6), (6.7, 12), (7, 16.6), (5.6, 22), (2.8, 26), (-1, 28.4)], chamfer=.8)
+    plate('GI trigger guard', -6, 6, [(1.6, 1.3), (1.6, -1.2), (-38.4, -1.2), (-38.4, 1.3)], steel, chamfer=.6)
+    cyl('GI guard retaining pin', (0, .9, -40.2), 1.5, 14.6, steel, axis='X', sides=16)
+    for z, y in (FRONT_PIN, REAR_PIN):
+        turned('Takedown pin', (0, y, z), [(-14.6, 2.6), (-14.2, 3.2), (13, 3.2), (13, 5), (15, 5), (15.6, 4.4)], steel, axis='X', sides=16)
+    # Stock-side ring: end plate and staked castle nut.
+    end_plate = bar('Receiver end plate', 77.2, 80, both([(8, 55), (13, 58.4), (16.4, 68), (16.6, 78), (15, 85.4), (11.6, 90), (7, 92.4)]), steel, chamfer=.5)
+    bore(end_plate, (0, BORE, 0), [(70, 14.7), (90, 14.7)], sides=40)
+    nut = tube('Castle nut', 80.1, 89, 18, 14.7)
     for i in range(4):
-        o=box('Forward assist traction',assist_end+assist_axis*.0052+Vector((0,(i-1.5)*.0014,0)),(.009,.0006,.0005),steel,bevel=.0001)
-        o.rotation_quaternion=xyz((0,0,1)).rotation_difference(xyz(assist_axis));o.rotation_mode='QUATERNION'
-    profile('Bolt catch paddle',[(-.018,.053),(-.005,.053),(-.003,.043),(-.015,.042)],.0036,steel,x=-.019,bevel=.0005)
-    for y in (.0445,.046,.0475):box('Bolt catch serration',(-.021,y,-.009),(.0004,.0005,.009),steel,bevel=.0001)
-    # The magazine catch's stamped arm lies along the well.
-    profile('Magazine catch arm',[(-.0555,.0445),(-.0570,.0460),(-.0570,.0480),(-.0555,.0494),(-.0530,.0492),(-.0300,.0482),
-        (-.0265,.0496),(-.0235,.0480),(-.0235,.0440),(-.0265,.0424),(-.0300,.0440),(-.0530,.0447)],.0030,steel,x=-.0198,bevel=.0005)
-    box('Magazine release fence',(.018,.0505,-.0295),(.0045,.015,.021),anodized,bevel=.0015)
-    box('Magazine release button',(.0215,.0505,-.0295),(.0038,.011,.014),steel,release,.001)
-    for z in (-.034,-.031,-.028,-.025):box('Magazine button serration',(.0235,.0505,z),(.0003,.007,.0005),burnished,release,.0001)
-    cyl('Selector shaft',(-.0185,.049,.026),.005,.005,steel,axis='X')
-    profile('Selector lever',[(.026,.052),(.040,.049),(.042,.045),(.038,.043),(.023,.046)],.0035,steel,x=-.0215,bevel=.0006,rounded=True)
-    # Thin hinged cover pivots on its LOWER edge, leaving the port genuinely open.
-    box('Dust cover',(.021,.073,-.052),(.0015,.015,.073),steel,cover,.0006)
-    for z in (-.080,-.052,-.024):cyl('Dust cover hinge',(.021,.066,z),.00165,.012,steel,cover,'Z',24)
+        x, y = 18 * math.cos(i * math.pi / 2 + .4), 18 * math.sin(i * math.pi / 2 + .4)
+        notch(nut, 85.6, 92, x - 2.4, x + 2.4, BORE + y - 2.4, BORE + y + 2.4)
 
-    # Colt SOCOM nominal closed-bolt-face to crown: 368.300 mm.
-    BORE=.075;BOLT_FACE=-.105;CROWN=BOLT_FACE-.3683
-    for name,z0,z1,r in [('Chamber extension',-.129,-.105,.0128),('SOCOM heavy barrel',-.285,-.129,.0097),('M203 relief',-.309,-.285,.0085),('Forward barrel',CROWN+.013,-.309,.0083),('Muzzle thread',CROWN,CROWN+.013,.00635)]:
-        tube(name,(0,BORE,(z0+z1)/2),r,.00285,z1-z0,steel)
-    # Receiver extension is hollow and coaxial; the carrier is not oversized.
-    tube('Buffer extension',(0,BORE,.140),.01455,.0128,.166,anodized)
-    tube('Castle nut',(0,BORE,.073),.0192,.0143,.014,steel,axis='Z',sides=48)
+    # --------------------------------------------------------------------- controls
+    z, y = SELECTOR
+    turned('Selector shaft', (0, y, z), [(-16.4, 5), (-15.8, 5.8), (-12, 5.8), (12, 4.8), (14, 4.8), (14.5, 4.2)], steel, axis='X', sides=24)
+    # Set to AUTO: the pointer looks back, the thumb lever forward.
+    plate('Selector lever', -17.2, -13.6, [(z + 9, y), (z + 4.6, y + 4.6), (z - 1, y + 5.6), (z - 6, y + 2.8), (z - 19, y + 2.4), (z - 20.6, y), (z - 19, y - 2.4), (z - 6, y - 2.8), (z - 1, y - 5.6), (z + 4.6, y - 4.6)], steel, chamfer=.6)
+    plate('Selector lever', -20.6, -16.8, fillet(rect(15, 4.4, cx=z - 13, cy=y), 1.6, 2), steel, chamfer=.8)
+    plate('Bolt catch paddle', -20, -16.8, [(-34.4, 46), (-34.4, 61.6), (-31.6, 64), (-30.6, 67.4), (-31.8, 70.8), (-34.4, 73), (-38.4, 73), (-41, 70.8), (-42.2, 67.4), (-41.2, 64), (-38.4, 61.6), (-38.4, 46)], steel, chamfer=.8)
+    cyl('Bolt catch pin', (-16.9, 54.6, -36.1), 1.3, 16.4, steel, axis='Z', sides=10)
+    plate('Magazine catch arm', -17.4, -14.2, [(-66.4, 37.1), (-64.4, 40), (-58, 40.4), (-31.6, 41.6), (-28.9, 38.3), (-31.6, 35), (-58, 33.8), (-64.4, 34.2)], steel, chamfer=1)
+    cyl('Magazine catch rivet', (-17.4, 38.3, -32.6), 1.9, 1.6, steel, axis='X', sides=14)
+    x, y, z = RELEASE
+    plate('Magazine release button', x - 4, x + 2.6, fillet(rect(8.4, 13, cx=z, cy=y), 4, 4), steel, release, .8)
     for i in range(4):
-        a=i*math.tau/4;cut(bpy.data.objects['Castle nut'],box('CUT',(math.cos(a)*.019,BORE+math.sin(a)*.019,.073),(.005,.005,.010),None,None,0))
-    plate=profile('Receiver end plate',[(.058,.091),(.072,.091),(.074,.068),(.069,.055),(.058,.055)],.038,steel,bevel=.001)
-    cut(plate,cyl('CUT',(0,BORE,.066),.0148,.024,None,None,'Z',48,0))
-    # Bolt/carrier and gas key; ports/last-round lockback are visible authored motion.
-    carrier=cyl('Bolt carrier',(0,BORE,-.015),.0123,.156,burnished,bolt,'Z',48)
-    tube('Bolt head',(0,BORE,-.09875),.0069,.0048,.0155,burnished,head)
-    cyl('Recessed bolt face',(0,BORE,-.10425),.00475,.0015,burnished,head,'Z',32,.0001)
-    for i in range(1,8):
-        a=i*math.tau/8
-        loft('Bolt locking lug',[[(math.cos(a+d)*r,BORE+math.sin(a+d)*r,z) for r,d in [(.0065,-.18),(.0098,-.18),(.0098,.18),(.0065,.18)]] for z in (-.1065,-.0985)],burnished,head,.00015,True)
-    # Visual bolt-head seating pocket; internal contours are fit-inferred.
-    cut(bpy.data.objects['Chamber extension'],cyl('CUT',(0,BORE,-.106),.00995,.0046,None,None,'Z',48,0))
-    # Radius stays below the .82 mm roof above the inlet: a blanket 1 mm
-    # bevel folds the thin mouth into self-intersecting/rendered cap triangles.
-    key_mesh=box('Carrier gas key',(0,.089,-.0355),(.009,.007,.048),steel,bolt,.00035)
-    cut(key_mesh,cyl('CUT',(0,.0899,-.050),.00178,.026,None,None,'Z',24,0))
-    for z in (-.0495,-.0195):cyl('Gas key screw',(0,.0932,z),.0023,.0015,steel,bolt,'Y',16)
-    for z in (-.076,-.065,-.054):cut(carrier,cyl('CUT',(.0124,.078,z),.00135,.004,None,None,'X',24,0))
-    # Charging handle clears the extension and MaTech through the complete stroke.
-    stem=box('Charging handle stem',(0,.09475,-.030),(.013,.0015,.190),anodized,handle,.0002)
-    # Inverted-U section wraps, rather than cuts through, the carrier gas key.
-    cut(stem,box('CUT',(0,.0923,-.030),(.010,.005,.194),None,None,0))
-    profile('Charging T bow',[(.063,.0945),(.075,.0945),(.078,.0975),(.075,.1025),(.064,.1025)],.063,anodized,handle,.001,rounded=True)
-    profile('Charging latch',[(.055,.0945),(.074,.0945),(.078,.0975),(.076,.1015),(.066,.1015),(.058,.0985)],.007,steel,handle,.0006,x=-.027,rounded=True)
-    cyl('Charging latch pin',(-.027,.1005,.068),.0014,.004,steel,handle,'Y',20)
-    profile('Curved trigger',[(-.007,.048),(.002,.048),(.007,.030),(.006,.022),
-        (.004,.010),(-.002,.000),(-.005,-.003),(-.003,.004),(.000,.014),(.001,.024),
-        (.000,.033),(-.002,.040)],.0064,steel,trigger,.0007,rounded=True)
+        box('Magazine button serration', (x + 2.6, y + (i - 1.5) * 2.4, z), (.8, 1, 6.4 - abs(i - 1.5)), burnished, release, .2)
+    blade = eased([(-14.6, 36), (-14.4, 28.4), (-9.6, 23), (-6.8, 16), (-7.4, 8.6), (-10.6, 3.6), (-9, 2.4), (-4.4, 8), (-2.2, 15), (-2.2, 21), (-3.6, 28), (-1, 36)], 2)
+    plate('Curved trigger', -3.2, 3.2, blade, steel, trigger, 1)
 
-    # RIS II FSP two-piece body: full envelope targets, supported quad rails,
-    # slotted walls and genuine front-sight cutout. No polymer free-float panels.
-    HG_REAR=-.133;HG_FRONT=HG_REAR-.31115
-    # FSP is the half-length of the rail pocket centred on the front-sight base.
-    GAS=-.329;FSP=.027
-    # Native corner windows avoid the bevel/Boolean explosion of invisible side
-    # slots. The four diagonal rows are actually visible above/below the side rails.
-    outline=[(-.0235,-.009),(-.009,-.0235),(.009,-.0235),(.0235,-.009),(.0235,.009),(.009,.0235),(-.009,.0235),(-.0235,.009)]
-    def vent_panel(name,p0,p1):
-        a,b=Vector(p0),Vector(p1);u=(b-a).normalized();normal=Vector((u.y,-u.x));mid=(a+b)/2;width=(b-a).length
-        verts=[];faces=[];lookup={}
-        def point(uv,z,back=False):
-            p=mid+u*uv-normal*(.0018 if back else 0)
-            key=(round(p.x,12),round(p.y+BORE,12),round(z,12))
-            if key not in lookup:lookup[key]=len(verts);verts.append(key)
-            return lookup[key]
-        count=19;pitch=(HG_REAR-HG_FRONT)/count
-        angles=sorted(set([i*math.tau/16 for i in range(16)]+[math.atan2(y,x)%math.tau for x in (-width/2,width/2) for y in (-pitch/2,pitch/2)]))
+    # ------------------------------------------------- barrel, bolt and charging handle
+    for name, z0, z1, r in [('Chamber extension', -129, BOLT_FACE, 12.8), ('SOCOM heavy barrel', -285, -129, 9.7), ('M203 relief', -309, -285, 8.5),
+                            ('Forward barrel', MUZZLE_REAR, -309, 8.3), ('Muzzle thread', CROWN, MUZZLE_REAR, 6.35)]:
+        tube(name, z0, z1, r, 2.85)
+    bore(bpy.data.objects['Chamber extension'], (0, BORE, 0), [(-108.3, 9.95), (-100, 9.95)], sides=40)    # the bolt head seats here
+    tube('Buffer extension', 64.6, 223, 14.55, 12.8, anodized)
+    plate('Buffer extension keel', -4.8, 4.8, [(81, 61.6), (216, 61.6), (216, 55.6), (81, 55.6)], chamfer=.8)
+    carrier = tube('Bolt carrier', -93, 63, 12.3, 3.4, burnished, bolt)
+    for z in (-76, -65, -54):
+        bore(carrier, (0, 80.4, z), [(8, 1.35), (20, 1.35)], 'X', 12)
+    tube('Bolt head', -106.5, -91, 6.9, 4.8, burnished, head)
+    cyl('Recessed bolt face', (0, BORE, -104.25), 4.75, 1.5, burnished, head, sides=24, chamfer=.1)
+    for i in range(1, 8):
+        a = i * math.tau / 8
+        loft('Bolt locking lug', [[(math.cos(a + t) * r, BORE + math.sin(a + t) * r, z) for r, t in ((6.5, -.18), (9.8, -.18), (9.8, .18), (6.5, .18))] for z in (-106.5, -98.5)], burnished, head, .15)
+    key = box('Carrier gas key', (0, 89, -35.5), (9, 7, 48), steel, bolt, .35)
+    bore(key, (0, 89.9, 0), [(-63, 1.78), (-37, 1.78)], sides=16)
+    for z in (-49.5, -19.5):
+        cyl('Gas key screw', (0, 93.2, z), 2.3, 1.5, steel, bolt, 'Y', 16)
+    # The handle's folded stem wraps, rather than cuts through, the gas key.
+    stem = box('Charging handle stem', (0, 94.75, -30), (13, 1.5, 190), anodized, handle, .2)
+    notch(stem, -130, 70, -5, 5, 90, 94.8)
+    plate('Charging T bow', -31.5, 31.5, [(63, 94.5), (75, 94.5), (78, 97.5), (75, 102.5), (66.4, 102.5), (63, 100.4)], anodized, handle, 1.6)
+    plate('Charging latch', -33.4, -20, [(53, 95.4), (53, 100), (57, 101.4), (66, 101.8), (74.6, 101.8), (77.2, 97.6), (74.4, 95), (60, 95)], steel, handle, .9)
+    cyl('Charging latch pin', (-24.6, 101.6, 68), 1.6, 2.6, steel, handle, 'Y', 14)
+
+    # ------------------------------------------------------------------------ RIS II
+    middle, length = (GUARD_FRONT + GUARD_REAR) / 2, GUARD_REAR - GUARD_FRONT
+    in_pocket = lambda z: abs(z - GAS) < POCKET
+
+    def vents(p0, p1, r, whole=False, count=19, corners=16):
+        """One pierced wall between two (x, y) corners from the bore; `whole` leaves it solid by the front sight."""
+        a, b = Vector(p0), Vector(p1)
+        u, mid, width, pitch = (b - a).normalized(), (a + b) / 2, (b - a).length, length / count
+        normal = Vector((u.y, -u.x))
+        normal *= math.copysign(1.8, normal.dot(mid))    # outwards, one wall thick
+        angles = sorted({i * math.tau / corners for i in range(corners)} | {math.atan2(y, x) % math.tau for x in (-width / 2, width / 2) for y in (-pitch / 2, pitch / 2)})
+        faces, lookup = [], {}
+        def point(across, z, back):
+            p = mid + u * across - normal * back
+            return lookup.setdefault((round(p.x, 6), round(p.y + BORE, 6), round(z, 6)), len(lookup))
         for cell in range(count):
-            z=HG_FRONT+(cell+.5)*pitch
-            if mid.y>0 and abs(z-GAS)<FSP:continue
-            rings=[[],[],[],[]]
-            for angle in angles:
-                cs,sn=math.cos(angle),math.sin(angle);t=min(width/2/max(abs(cs),1e-10),pitch/2/max(abs(sn),1e-10))
-                for row,(radius,back) in enumerate([(t,False),(.0061,False),(t,True),(.0061,True)]):rings[row].append(point(cs*radius,z+sn*radius,back))
+            z = GUARD_FRONT + (cell + .5) * pitch
+            edge = [(c * t, s * t) for c, s in ((math.cos(a), math.sin(a)) for a in angles) for t in [min(width / 2 / max(abs(c), 1e-9), pitch / 2 / max(abs(s), 1e-9))]]
+            front, rear = ([point(x, z + y, back) for x, y in edge] for back in (False, True))
+            blank = whole and in_pocket(z)
+            if blank:
+                faces += [front, rear[::-1]]
+            else:
+                hole, far = ([point(math.cos(a) * r, z + math.sin(a) * r, back) for a in angles] for back in (False, True))
             for i in range(len(angles)):
-                j=(i+1)%len(angles);of,oh,ib,ih=rings
-                faces += [(of[i],of[j],oh[j],oh[i]),(ib[j],ib[i],ih[i],ih[j]),(oh[i],oh[j],ih[j],ih[i])]
-                vi,vj=Vector(verts[of[i]]),Vector(verts[of[j]])
-                # Long side boundaries and only actual row ends, not internal caps.
-                edge=(abs((Vector((vi.x,vi.y-BORE))-mid).dot(u))>width/2-1e-7 and abs((Vector((vj.x,vj.y-BORE))-mid).dot(u))>width/2-1e-7)
-                start=cell==0 or (mid.y>0 and abs(z-pitch-GAS)<FSP)
-                stop=cell==count-1 or (mid.y>0 and abs(z+pitch-GAS)<FSP)
-                end=(start and abs(vi.z-(z-pitch/2))<1e-7 and abs(vj.z-(z-pitch/2))<1e-7) or (stop and abs(vi.z-(z+pitch/2))<1e-7 and abs(vj.z-(z+pitch/2))<1e-7)
-                if edge or end:faces.append((of[j],of[i],ib[i],ib[j]))
-        mesh(name,verts,faces,fde,bevel=0)
-    core=None
-    for i,p0 in enumerate(outline):
-        p1=outline[(i+1)%len(outline)]
-        if i%2==0:vent_panel('RIS II diagonal vents',p0,p1);continue
-        # Cardinal inner faces define the explicit 29.210 mm circular clearance.
-        if abs(p0[0]-p1[0])<1e-8:inner=[(math.copysign(.014605,p0[0]),p0[1]),(math.copysign(.014605,p1[0]),p1[1])]
-        else:inner=[(p0[0],math.copysign(.014605,p0[1])),(p1[0],math.copysign(.014605,p1[1]))]
-        o=loft('RIS II structural web',[[(x,BORE+y,z) for x,y in [p0,p1,inner[1],inner[0]]] for z in (HG_FRONT,HG_REAR)],fde,bevel=.0002,rounded=False)
-        if p0[1]>0 and p1[1]>0:
-            core=o
-            # Separate gas-tube clearance above the circular barrel gauge.
-            cut(core,box('CUT',(0,.091,.5*(HG_FRONT+HG_REAR)),(.0045,.0042,.319),None,None,0))
-    # The mounting flange and barrel nut sit within the nominal rail envelope.
+                j = (i + 1) % len(angles)
+                if not blank:
+                    faces += [(front[i], front[j], hole[j], hole[i]), (rear[j], rear[i], far[i], far[j]), (hole[i], hole[j], far[j], far[i])]
+                rim = all(abs(abs(edge[k][0]) - width / 2) < 1e-6 for k in (i, j))
+                end = {0: -1, count - 1: 1}.get(cell)
+                if rim or end and all(abs(edge[k][1] - end * pitch / 2) < 1e-6 for k in (i, j)):
+                    faces.append((front[j], front[i], rear[i], rear[j]))
+        data = bpy.data.meshes.new('RIS II diagonal vents')
+        data.from_pydata([C @ Vector(v) * .001 for v in lookup], [], faces)
+        o = bpy.data.objects.new(data.name, data)
+        asset.objects.link(o)
+        active(o)
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.mesh.normals_make_consistent(inside=False)
+        bpy.ops.object.mode_set(mode='OBJECT')
+        data.materials.append(fde)
+        o.parent, o.matrix_parent_inverse = body, body.matrix_world.inverted()
+
+    for side in (-1, 1):
+        vents((side * 23.5, 9), (side * 10.2, 17), 6, whole=True)
+        vents((side * 23.5, -7.7), (side * 7.7, -23.5), 6.1)
+        neck = plate('RIS II neck', side * 8.2, side * 10.2, rect(length, 6.4, cx=middle, cy=BORE + 20.2), fde, chamfer=0, bevel=.2)
+        notch(neck, GAS - POCKET, GAS + POCKET, -20, 20, 80, 110)
+        bar('RIS II structural web', GUARD_FRONT, GUARD_REAR, [(side * x, BORE + y) for x, y in ((23.5, -7.7), (23.5, 9), (14.605, 9), (14.605, -7.7))], fde, bevel=.2)
+        for z in RAIL_SCREWS:
+            turned('RIS II rail screw', (0, BORE, z), [(side * 24, 4.6), (side * 27.7, 4.6), (side * 28.1, 4.2)], steel, axis='X', sides=14)
+    bar('RIS II structural web', GUARD_FRONT, GUARD_REAR, [(-7.7, BORE - 23.5), (7.7, BORE - 23.5), (7.7, BORE - 14.605), (-7.7, BORE - 14.605)], fde, bevel=.2)
+    crown = bar('RIS II structural web', GUARD_FRONT, GUARD_REAR, [(-10, BORE + 22.8), (10, BORE + 22.8), (10, BORE + 23.4), (-10, BORE + 23.4)], fde, bevel=.2)
+    notch(crown, GAS - POCKET, GAS + POCKET, -20, 20, 90, 110)
     # Stand just proud of the panel ends: flush faces would black out each other's occlusion.
-    flange=tube('RIS II bolt-up flange',(0,BORE,HG_REAR-.0038),.026,.014605,.0084,fde)
-    cut(flange,box('CUT',(0,.091,HG_REAR-.004),(.0045,.0042,.016),None,None,0))
-    # The flange is also the rail's support at this joint. Relieve its shoulders
-    # below the standard neck so a clamp lip does not cut into the circular rim.
-    for side in (-1,1):
-        cut(flange,box('CUT rail shoulder relief',(side*.017,BORE+.0286-picatinny.NECK_DEPTH-.0002+.005,HG_REAR-.004),
-                      (.019,.010,.010),None,None,0))
-    # Identical rail profile on top/bottom/sides; rotate, never scale its head.
-    guard_groove,bottom_radius=-.250,.02855
-    def rail(name,z0,z1,side='top',mat=fde):
-        angle=0 if side=='top' else math.pi if side=='bottom' else -side*math.pi/2
-        radius=.0286 if side=='top' else bottom_radius if side=='bottom' else .028321
-        origin=-.067 if name=='Upper receiver rail' else guard_groove
-        def rings(outline,a,b):
-            return [[(x*math.cos(angle)-y*math.sin(angle),
-                      BORE+x*math.sin(angle)+y*math.cos(angle),z)
-                     for x,y in outline] for z in (a,b)]
-        pocket=name.startswith('RIS II') and side=='top'
-        for part,outline,a,b in picatinny.rail_parts(name+' web',name+' tooth',z0,z1,origin,radius,radius-.0056):
-            tooth=part.endswith('tooth')
-            if pocket and tooth and abs((a+b)/2-GAS)<FSP:continue
-            o=loft(part,rings(outline,a,b),mat,bevel=0,rounded=False)
-            if pocket and not tooth:cut(o,box('CUT',(0,.102,GAS),(.031,.055,2*FSP),None,None,0))
-    rail('Upper receiver rail',-.136,.055,'top',anodized)
-    for side in ('top','bottom',-1,1):rail('RIS II '+str(side),HG_FRONT,HG_REAR,side)
-    cut(core,box('CUT',(0,.102,GAS),(.031,.055,2*FSP),None,None,.001))
-    # F-marked A2 base, forged yoke, round gas boss and protected front post.
-    before_front=set(asset.objects)
-    tube('A2 gas boss',(0,BORE,GAS),.0132,.00835,.047,steel)
-    # Cast A-frame with a real triangular through-window.
-    tower=profile('A2 tower casting',[(GAS+.022,.065),(GAS+.022,.086),(GAS+.006,.112),(GAS-.007,.135),(GAS-.018,.137),(GAS-.022,.134),(GAS-.022,.065)],.0218,steel,bevel=.0008,rounded=True)
-    window=profile('CUT',[(GAS+.014,.093),(GAS-.009,.126),(GAS-.013,.126),(GAS-.014,.096),(GAS+.009,.092)],.030,None,None,.0015,rounded=True)
-    cut(tower,window,bake_cutter=True)
-    POST_BASE=.132642
-    box('A2 post platform',(0,POST_BASE-.002,GAS-.007),(.018,.004,.016),steel,bevel=.0005)
-    SIGHT_Y=.1395
-    front_post=cyl('Front sight post',(0,(POST_BASE+SIGHT_Y)/2,GAS-.007),.0013,SIGHT_Y-POST_BASE,steel,axis='Y',sides=16)
-    # Original post dimensions/zero; 1.4 mm luminous band. Clear the original
-    # side faces by 10 µm and cap by 1 µm, avoiding coincident paint/metal surfaces.
-    front_tip=cyl('Front sight tip',(0,SIGHT_Y-.0007+.0000005,GAS-.007),.00131,.001401,paint,axis='Y',sides=16,bevel=0)
-    for x in (-.009,.009):
-        profile('A2 protective ear',[(GAS+.003,.128),(GAS-.003,.140),(GAS-.009,.145),(GAS-.015,.146),(GAS-.020,.142),(GAS-.020,.128)],.0043,steel,bevel=.0007,x=x,rounded=True)
-    for z in (GAS-.012,GAS+.013):cyl('A2 taper pin',(0,.068,z),.0018,.031,steel,axis='X',sides=24)
-    # Seat the decorative tube between the receiver and the sight assembly.
-    tube_front, tube_rear = GAS-.010, -.0585
-    tube('Gas tube',(0,.0899,(tube_front+tube_rear)/2),.00165,.0007,tube_rear-tube_front,burnished,sides=24)
-    gas_socket=box('A2 gas-tube socket',(0,.0895,GAS-.005),(.0065,.005,.020),steel,bevel=.00012)
-    cut(gas_socket,cyl('CUT',(0,.0899,GAS-.005),.00180,.026,None,None,'Z',24,0))
-    for obj in set(asset.objects)-before_front:
-        if obj.name!='Gas tube':obj.parent=irons_root;obj.matrix_parent_inverse=irons_root.matrix_world.inverted()
-    # Replacement collar and bored tube seat retain the gas system without the tower.
-    tube('Low-profile gas collar',(0,BORE,GAS),.0125,.00835,.032,steel,low_block)
-    seat=box('Low-profile gas tube seat',(0,.086,GAS-.005),(.013,.014,.020),steel,low_block,.0005)
-    cut(seat,cyl('CUT',(0,BORE,GAS),.00835,.040,None,None,'Z',48,0))
-    cut(seat,cyl('CUT',(0,.0899,GAS-.005),.00180,.026,None,None,'Z',24,0))
-    for obj in low_block.children:obj.hide_render=True
-    # Removable flash hider; the barrel thread stays on the receiver.
-    muzzle_device=empty('MUZZLE_device',parent=rig)
-    before_muzzle=set(asset.objects)
-    # SureFire nominal 66.04 mm; metric catalog conflict is disclosed in README.md.
-    FH_LEN=.06604;FH_REAR=CROWN+.013;FH_TIP=FH_REAR-FH_LEN
-    for name,z0,z1,r in [('FH556RC mounting shank',FH_REAR-.018,FH_REAR,.0114),('FH556RC suppressor bearing',FH_REAR-.034,FH_REAR-.018,.0119)]:
-        o=tube(name,(0,BORE,(z0+z1)/2),r,.003,z1-z0,steel)
-        if name=='FH556RC mounting shank':cut(o,cyl('CUT',(0,BORE,CROWN+.0065),.0064,.0144,None,None,'Z',48,0))
-    # Four open tines, not a closed/slotted fake cylinder at the exit.
+    flange = tube('RIS II bolt-up flange', GUARD_REAR - 8, GUARD_REAR + .4, 26, 14.605, fde, sides=40)
+    notch(flange, GUARD_REAR - 12, GUARD_REAR + 4, -2.25, 2.25, 88.9, 93.1)
+    for side in (-1, 1):
+        # Clear of a clamp's lip where the rail runs over the rim.
+        low = BORE + TOP_RAIL - picatinny.NECK_DEPTH * 1000 - .2
+        notch(flange, GUARD_REAR - 9, GUARD_REAR + 1, *sorted((side * 7.5, side * 26.5)), low, low + 10)
+
+    def rail(name, z0, z1, origin, radius, turns=0, mat=fde, pocket=False):
+        """A Picatinny rail whose contact plane stands `radius` from the bore, `turns` quarter turns from the top."""
+        c, s = round(math.cos(turns * math.pi / 2)), round(math.sin(turns * math.pi / 2))
+        for part, outline, a, b in picatinny.rail_parts(name + ' web', name + ' tooth', *(v * .001 for v in (z0, z1, origin, radius, radius - 5.6))):
+            a, b, tooth = a * 1000, b * 1000, part.endswith('tooth')
+            if pocket and tooth and in_pocket((a + b) / 2):
+                continue
+            o = loft(part, [[(1000 * (x * c - y * s), BORE + 1000 * (x * s + y * c), z) for x, y in outline] for z in (a, b)], mat, body, 0)
+            if pocket and not tooth:
+                notch(o, GAS - POCKET, GAS + POCKET, -20, 20, 70, 130)
+
+    rail('Upper receiver rail', -136 + PITCH, 55, OPTIC_GROOVE, TOP_RAIL, mat=anodized)
+    for name, radius, turns in (('top', TOP_RAIL, 0), ('-1', SIDE_RAIL, 1), ('bottom', BOTTOM_RAIL, 2), ('1', SIDE_RAIL, 3)):
+        rail('RIS II ' + name, GUARD_FRONT, GUARD_REAR, GUARD_GROOVE, radius, turns, pocket=name == 'top')
+
+    # ------------------------------------------------------------- front sight and gas
+    boss = turned('A2 gas boss', (0, BORE, 0), [(-349, 12.4), (-348.4, 12.9), (-338.4, 12.9), (-337.4, 10.4), (-313.8, 10.4), (-312.8, 12.9), (-302.4, 12.9), (-301.8, 12.4)], steel, irons, sides=28)
+    bore(boss, (0, BORE, 0), [(-360, 8.35), (-290, 8.35)], sides=28)
+    tower = plate('A2 tower casting', -9.6, 9.6, [(-301.7, 83), (-302, 96.4), (-304, 101), (-332.6, 137.4), (-336, 140.8), (-340.4, 142), (-345, 139.8), (-347.2, 135.4), (-348.2, 128), (-348.8, 83)], steel, irons, 1.2)
+    window(tower, -20, 20, [(-309.4, 94), (-339.4, 94.4), (-341.8, 97), (-341.8, 107.6), (-339.4, 110.4), (-336.2, 111), (-334.2, 113), (-334, 121.4), (-332, 123.4), (-327.6, 123.4), (-325, 121.6), (-309.6, 99.8), (-308.4, 97)], 0)
+    notch(tower, -360, -318, -5.6, 5.6, 130, 160)    # leaves two ears guarding the post
+    box('A2 post platform', (0, POST_BASE - 2, POST_Z), (12, 4, 16), steel, irons, .4)
+    cyl('Front sight post', (0, (POST_BASE + SIGHT_Y) / 2, POST_Z), 1.3, SIGHT_Y - POST_BASE, steel, irons, 'Y', 16, 0)
+    # A 1.4 mm painted band stands 10 microns proud of the post, so the surfaces never coincide.
+    cyl('Front sight tip', (0, SIGHT_Y - .7 + .0005, POST_Z), 1.31, 1.401, paint, irons, 'Y', 16, 0)
+    for z in (-308, -343.4):
+        cyl('A2 taper pin', (0, 64, z), 1.8, 25, steel, irons, 'X', 14)
+    pipe = turned('Gas tube', (0, 89.9, 0), [(GAS - 10, 1.65), (-58.5, 1.65)], burnished, sides=16, bevel=0)
+    bore(pipe, (0, 89.9, 0), [(GAS - 12, .7), (-56.5, .7)], sides=12)
+    socket = box('A2 gas-tube socket', (0, 89.5, GAS - 5), (6.5, 5, 20), steel, irons, .12)
+    bore(socket, (0, 89.9, GAS - 5), [(-13, 1.8), (13, 1.8)], sides=16)
+    # With an optic fitted, a low collar keeps the gas system without the tower.
+    tube('Low-profile gas collar', GAS - 16, GAS + 16, 12.5, 8.35, steel, collar)
+    seat = box('Low-profile gas tube seat', (0, 86, GAS - 5), (13, 14, 20), steel, collar, .5)
+    bore(seat, (0, BORE, GAS), [(-20, 8.35), (20, 8.35)], sides=40)
+    bore(seat, (0, 89.9, GAS - 5), [(-13, 1.8), (13, 1.8)], sides=16)
+    for o in collar.children:
+        o.hide_render = True
+
+    # ------------------------------------------------------------------ muzzle devices
+    # SureFire's nominal 66.04 mm; the catalog's metric figure disagrees (README.md).
+    shank = tube('FH556RC mounting shank', MUZZLE_REAR - 18, MUZZLE_REAR, 11.4, 3, steel, muzzle_device)
+    bore(shank, (0, BORE, 0), [(CROWN - .7, 6.4), (MUZZLE_REAR + 2, 6.4)], sides=40)
+    tube('FH556RC suppressor bearing', MUZZLE_REAR - 34, MUZZLE_REAR - 18, 11.9, 3, steel, muzzle_device)
     for i in range(4):
-        a=i*math.tau/4+.20;rings=[]
-        for z,r in [(FH_REAR-.030,.0119),(FH_REAR-.043,.0109),(FH_TIP+.001,.0101),(FH_TIP,.0098)]:
-            rings.append([(math.cos(a+d)*radius,BORE+math.sin(a+d)*radius,z) for radius,d in [(r,-.33),(r,.33),(r-.003,.33),(r-.003,-.33)]])
-        loft('FH556RC tine',rings,steel,bevel=.0003,rounded=True)
-    for obj in set(asset.objects)-before_muzzle:
-        obj.parent=muzzle_device;obj.matrix_parent_inverse=muzzle_device.matrix_world.inverted()
-    # Thread adapter: 1/2-28 barrel to the shared can's 5/8-24 rear seat.
-    empty('MOUNT_muzzle',(0,BORE,CROWN+.013),rig)
-    muzzle_adapter=empty('MUZZLE_device_removed',parent=rig)
-    tube('M4 thread adapter',(0,BORE,CROWN+.0065),.0079375,.0064,.013,steel,muzzle_adapter)
-    # A2 grip has varying rounded sections, a backstrap and its characteristic ledge.
-    # Last field rakes the lower sections into the angled heel.
-    rings=[];grip_stations=[(.034,.031,.0155,.022,0),(.019,.035,.016,.021,0),(.005,.039,.016,.021,0),
-        (-.012,.046,.0167,.022,0),(-.027,.054,.0168,.023,0),(-.043,.065,.0168,.024,0),
-        (-.055,.071,.016,.024,.16),(-.0625,.071,.0155,.0235,.23)]
-    for y,z,rx,rz,heel in grip_stations:
-        ring=[]
-        for a in [j*math.tau/32 for j in range(32)]:
-            offset=math.copysign(abs(math.sin(a))**.65,math.sin(a))*rz
-            ring.append((math.copysign(abs(math.cos(a))**.65,math.cos(a))*rx,y+heel*offset,z+offset))
-        rings.append(ring)
-    grip=loft('A2 sculpted grip',rings,materials['grip'],bevel=0)
-    profile('A2 finger ledge',[(.030,-.019),(.025,-.028),(.043,-.031),(.047,-.023)],.032,polymer,bevel=.0015,rounded=True)
-    # SOPMOD storage needs only the shallow recess at each visible cap.
-    cheek=[(-.003,.091),(.003,.091),(.013,.087),(.024,.076),(.0325,.060),(.033,.049),(.029,.040),(.018,.0385),(.009,.048),(-.009,.048),(-.018,.0385),(-.029,.040),(-.033,.049),(-.0325,.060),(-.024,.076),(-.013,.087)]
-    stock_body=loft('LMT SOPMOD body',[[(x,y,z) for x,y in cheek] for z in (.095,.112,.261,.274)],polymer,bevel=.001,rounded=True)
-    cut(stock_body,cyl('CUT',(0,BORE,.174),.01475,.185,None,None,'Z',48,0))
-    for side in (-1,1):
-        cut(stock_body,cyl('CUT',(side*.023,.052,.096),.0089,.011,None,None,'Z',40,0))
-        cyl('LMT storage cap',(side*.023,.052,.098),.0088,.005,polymer,axis='Z',sides=40)
-        profile('LMT cap turn tab',[(.094,.049),(.094,.055),(.096,.057),(.102,.055),(.102,.049)],.0038,polymer,x=side*.023,bevel=.0004,rounded=True)
-    # LMT side reference: pad square to the buffer axis, not raked.
-    web=profile('LMT structural web',[(.113,.056),(.274,.056),(.274,-.032),(.265,-.030),(.170,.008),(.142,.026),(.120,.025)],.018,polymer,bevel=.0012,rounded=True)
-    slot=profile('CUT',[(.204,.028),(.254,.028),(.254,.034),(.204,.034)],.030,None,None,.002,rounded=True)
-    cut(web,slot,bake_cutter=True)
-    cut(web,box('CUT',(0,.007,.263),(.030,.035,.0045),None,None,.001))
-    profile('LMT rear brace',[(.266,.056),(.276,.056),(.276,-.032),(.269,-.032)],.021,polymer,bevel=.0012,rounded=True)
-    for side in (-1,1):
-        tube('LMT QD socket',(side*.0115,.012,.242),.0063,.0047,.005,steel,axis='X',sides=32)
-        cut(web,cyl('CUT',(side*.0115,.012,.242),.0047,.012,None,None,'X',32,0))
-    profile('LMT adjustment lever',[(.131,.034),(.165,.034),(.207,.013),(.211,.002),(.206,-.001),(.172,.021),(.131,.023)],.029,polymer,bevel=.001,rounded=True)
-    cyl('LMT adjustment pin',(0,.017,.164),.0038,.009,steel,axis='Y',sides=24)
-    pad=[(-.029,.090),(.029,.090),(.032,.066),(.027,.040),(.014,.027),(.013,-.034),(-.013,-.034),(-.014,.027),(-.027,.040),(-.032,.066)]
-    loft('SOPMOD rubber buttpad',[[(x,y,z) for x,y in pad] for z in (.274,.284)],rubber,bevel=.0018,rounded=True)
+        a = i * math.tau / 4 + .2
+        loft('FH556RC tine', [[(math.cos(a + t) * reach, BORE + math.sin(a + t) * reach, z) for reach, t in ((r, -.33), (r, 0), (r, .33), (r - 3, .33), (r - 3, 0), (r - 3, -.33))]
+                              for z, r in ((MUZZLE_REAR - 30, 11.9), (MUZZLE_REAR - 43, 10.9), (MUZZLE_TIP + 1, 10.1), (MUZZLE_TIP, 9.8))], steel, muzzle_device, .3)
+    # 1/2-28 barrel to the shared can's 5/8-24 rear seat.
+    tube('M4 thread adapter', CROWN, MUZZLE_REAR, 7.9375, 6.4, steel, muzzle_adapter)
 
-    # MaTech: seated steel base, range wedge, windage drum, open peep and stalk.
-    before_rear=set(asset.objects)
-    box('MaTech rail base',(0,.109,.023),(.033,.011,.050),steel,bevel=.0008)
-    for x in (-.015,.015):box('MaTech clamp',(x,.1065,.023),(.006,.007,.044),steel,bevel=.0006)
-    profile('MaTech ranging wedge',[(-.002,.111),(.035,.111),(.033,.126),(.025,.128),(.016,.120),(-.002,.118)],.020,steel,bevel=.0007)
-    cyl('MaTech pivot',(0,.121,.028),.0038,.028,steel,axis='X')
-    stalk=profile('MaTech aperture stalk',[(.029,.119),(.033,.119),(.038,.137),(.031,.139)],.0045,materials['sight'],bevel=.0004,rounded=True)
-    # Original 2.2 mm bore, unchanged center and 7.6 mm outer cup.
-    peep=[(-.0017,.0035),(0,.0038),(.0017,.0036),(.0020,.0032),(.0019,.0028),(0,.0011),(-.0017,.0011)]
-    verts=[(math.cos(a)*r,SIGHT_Y+math.sin(a)*r,.034+z) for z,r in peep for a in [i*math.tau/48 for i in range(48)]]
-    faces=[(j*48+i,j*48+(i+1)%48,((j+1)%len(peep))*48+(i+1)%48,((j+1)%len(peep))*48+i) for j in range(len(peep)) for i in range(48)]
-    mesh('MaTech open aperture',verts,faces,materials['sight'],bevel=0,rounded=True)
-    cyl('MaTech windage drum',(.018,.121,.028),.0044,.0055,steel,axis='X',sides=32)
-    for y in (.112,.114,.116):box('MaTech thumb traction',(-.012,y,.002),(.008,.0005,.011),steel,bevel=.0001)
-    for obj in set(asset.objects)-before_rear:
-        obj.parent=irons_root;obj.matrix_parent_inverse=irons_root.matrix_world.inverted()
+    # --------------------------------------------------------------------------- grip
+    turnings = [math.copysign(abs(v) ** .68, v) for v in (f(math.tau * i / 32) for i in range(32) for f in (math.cos, math.sin))]
+    def grip_rings(out=0):
+        rows = []
+        for front, back, half in GRIP:
+            f, b = Vector(front), Vector(back)
+            middle, run = (f + b) / 2, (f - b) / 2
+            rows.append([(turnings[2 * i + 1] * (half + out), *(middle + run * turnings[2 * i])[::-1]) for i in range(32)])
+        return rows
+    loft('A2 sculpted grip', grip_rings(), polymer, body, 0)
+    for side in (-1, 1):
+        panel = loft('A2 grip checkering', grip_rings(.35), checkered, body, 0)
+        fuse(panel, plate('CUT', side * 2, side * 30, CHECKERING, None, body, 0, 0), how='INTERSECT')
+    plate('A2 finger ledge', -10.4, 10.4, [(23.4, -11), (20.4, -19.4), (19.2, -23.6), (20.6, -26.6), (28, -27.2), (31, -29.4), (37, -24), (30, -10)], polymer, chamfer=2.6)
 
-    # Standard USGI metal magazine; complete shape is photo-informed, not PMAG-sized.
-    mag_stations=[(.054,-.0685,.0295),(.022,-.068,.0295),(-.010,-.067,.029),
-        (-.035,-.0695,.029),(-.060,-.076,.0295),(-.078,-.082,.0295),(-.092,-.0865,.029)]
-    def magazine_rings(width,inside=False):
-        rings=[]
-        offsets=sorted([-.030,.030]+[center+d for center in (-.020,-.006,.009,.022) for d in (-.002,-.0012,-.0007,0,.0007,.0012,.002)])
-        for y,z,depth in mag_stations:
-            ring=[]
-            for side in (-1,1):
-                for d in (offsets if side==-1 else offsets[::-1]):
-                    dent=max(.0005*max(0,1-abs(d-center)/.0015) for center in (-.020,-.006,.009,.022))
-                    # The stamped floor end follows the lower curve: it is not a
-                    # horizontal chop through both walls of a curved magazine.
-                    slope=max(0,min(1,(-y-.060)/.032))*.25
-                    ring.append((side*(width-dent),y-d*slope,z+d*(depth-(.0007 if inside else 0))/.030))
-            rings.append(ring)
-        return rings
-    outer,inner=magazine_rings(.01235),magazine_rings(.01165,True)
-    n=len(outer[0]);k=len(outer);verts=[v for rings in (outer,inner) for ring in rings for v in ring];faces=[]
-    for row in range(k-1):
-        for i in range(n):
-            j=(i+1)%n;a=row*n+i;b=row*n+j;c=(row+1)*n+j;d=(row+1)*n+i
-            faces += [(a,b,c,d),(a+k*n,d+k*n,c+k*n,b+k*n)]
-    for row in (0,k-1):
-        for i in range(n):
-            a=row*n+i;b=row*n+(i+1)%n;faces.append((a,b,b+k*n,a+k*n))
-    mesh('USGI formed aluminum body',verts,faces,magmat,mag,.0001)
-    for side in (-1,1):
-        profile('USGI feed lip',[(-.094,.052),(-.090,.056),(-.050,.056),(-.039,.052),(-.042,.048),(-.090,.048)],.0015,magmat,mag,.0004,x=side*.0108)
-    profile('USGI floorplate',[(-.116,-.083),(-.116,-.085),(-.0565,-.101),(-.0565,-.099)],.0265,magmat,mag,.0006,rounded=True)
-    box('USGI follower',(0,.046,-.068),(.021,.004,.051),follower,mag,.0007)
-    # Visible top cartridges use the same parent for loaded/empty state.
-    case_profile=[(0,.00478),(-.00115,.00478),(-.00115,.0043),(-.0025,.0043),(-.0025,.0047),(-.030,.0044),(-.037,.0042),(-.040,.00285),(-.0447,.00285)]
-    def cartridge_part(name,loc,section,mat,parent):
-        x,y,z=loc
-        return loft(name,[[(x+math.cos(a)*r,y+math.sin(a)*r,z+dz) for a in [i*math.tau/24 for i in range(24)]] for dz,r in section],mat,parent,0,True)
-    for x,y in [(-.0045,.054),(.0045,.049)]:
-        # Stagger vertically; do not shove an oversized bullet through the front
-        # wall. 44.7 mm case + 12.7 mm exposed ogive fits the 59 mm feed envelope.
-        cartridge_part('Magazine cartridge',(x,y,-.0398),case_profile,brass,round_live)
-        cartridge_part('Magazine projectile',(x,y,-.0845),[(0,.00285),(-.003,.0028),(-.0075,.0019),(-.0115,.0008),(-.0127,.0001)],copper,round_live)
-    cartridge_part('Review fired case',(0,0,.02235),case_profile,brass,case)
+    # -------------------------------------------------------------------------- stock
+    # The cheek rolls over the buffer tube and down round two storage tubes.
+    pod = (22.6, 53)
+    round_pod = [(pod[0] + 10.6 * math.cos(a), pod[1] + 10.6 * math.sin(a)) for a in (math.radians(-100 + 140 * i / 9) for i in range(10))]
+    cheek = both([(9.4, 47.4), (12, 44.4), *round_pod, (25.6, 68.4), (18, 81.6), (13.6, 87.6), (8, 91.4)])
+    stock = bar('LMT SOPMOD body', 106, 273, cheek, polymer)
+    window(stock, -50, 50, [(90, 100), (107.4, 100), (108.6, 88), (111.4, 75), (118, 62), (124.4, 43.6), (125, 30), (90, 30)], 0)
+    bore(stock, (0, BORE, 0), [(90, 14.8), (262, 14.8)], sides=40)
+    for side in (-1, 1):
+        bore(stock, (side * pod[0], pod[1], 0), [(90, 9.3), (131, 9.3)], sides=24)
+        cyl('LMT storage cap', (side * pod[0], pod[1], 122), 8.8, 18, polymer, sides=18)
+        plate('LMT cap turn tab', side * pod[0] - 1.7, side * pod[0] + 1.7, [(114, 47), (111.4, 49), (111.4, 57), (114, 59)], polymer, chamfer=.6)
+        # Behind, the wall is cut away round the tube's other end.
+        window(stock, *sorted((side * 17, side * 50)), [(262, 73), (269.6, 73), (269.6, 41), (262, 40), (259, 44), (257, 50), (258, 55.6)], 0)
+        cyl('LMT storage tube', (side * pod[0], pod[1], 262), 9, 15, polymer, sides=18)
+    web = plate('LMT structural web', -3.5, 3.5, [(121, 50), (269, 50), (269, -24), (257, -23), (208, 11), (170, 34), (124, 31)], polymer)
+    window(web, -10, 10, [(202.6, 31.4), (246.4, 31.4), (246.4, 36.8), (202.6, 36.8)], 2.6)
+    window(web, -10, 10, [(249.4, -5.6), (254.6, -5.6), (254.6, 28), (249.4, 28)], 2.5)
+    plate('LMT lower flange', -11.4, 11.4, [(272, -26.4), (254.6, -23.6), (205.6, 10.4), (208.6, 14), (257, -18.6), (272, -20.4)], polymer)
+    block = plate('LMT front block', -8.4, 8.4, [(122.6, 49), (118.2, 32.4), (122, 30), (145, 30), (145, 49)], polymer)
+    bore(block, (0, 37.4, 129.6), [(-20, 2), (20, 2)], 'X', 14)
+    bar('LMT rear brace', 267.6, 273.2, both([(6, -27.4), (11.6, -25), (14.6, -17), (15.8, 8), (17, 28), (20, 44)]), polymer)
+    box('LMT pad latch', (0, 3.6, 263), (15, 12, 7), polymer)
+    for side in (-1, 1):
+        socket = turned('LMT QD socket', (0, 15.6, 235), [(side * 2, 7.4), (side * 8.6, 7.4), (side * 9.4, 6.6)], steel, axis='X', sides=18)
+        bore(socket, (0, 15.6, 235), [(side * 1, 4.7), (side * 12, 4.7)], 'X', 18)
+        for (z0, y0), (z1, y1) in (((239.6, 20.4), (261, 43)), ((231, 10.6), (221, 1.6))):
+            across = Vector((z1 - z0, y1 - y0)).normalized().orthogonal() * 1.1
+            plate('LMT web rib', *sorted((side * 3, side * 8)), [(z0 + across.x, y0 + across.y), (z1 + across.x, y1 + across.y), (z1 - across.x, y1 - across.y), (z0 - across.x, y0 - across.y)], polymer, chamfer=.4)
+    lever = [(136.6, 28), (138.4, 33.4), (142, 38), (147.6, 40.8), (176, 41), (184, 38), (195, 28), (206.4, 19.4), (206, 9), (203.6, 5), (199.6, 4.2), (194.4, 6.6), (181, 19), (171, 25.6), (142, 25.6)]
+    plate('LMT adjustment lever', -11, 11, lever, polymer, chamfer=1.2)
+    cyl('LMT adjustment pin', (0, 22, 158.6), 4.7, 9, steel, axis='Y', sides=20)
+    pad = both([(8, -28.2), (13.4, -25.6), (16.2, -18), (17.2, 8), (18.6, 28), (24.6, 40), (30.6, 52), (31.6, 66), (28, 80), (20, 88), (9, 91.6)])
+    bar('SOPMOD rubber buttpad', 272.6, 284.6, pad, rubber, chamfer=3)
 
-    detail(Detail(shop,asset,xyz,(1,0,0),(0,0,1),(0,1,0)),BORE,GAS,HG_REAR,HG_FRONT)
-    for name,pos in [('MOUNT_optic',(0,BORE+.0286,-.067)),('SOCKET_muzzle',(0,BORE,FH_TIP)),('SOCKET_ejection',(.023,.081,-.052)),('SOCKET_sight',(0,SIGHT_Y,.034)),('SOCKET_front_post',(0,SIGHT_Y,GAS-.007)),('SOCKET_bolt_face',(0,BORE,BOLT_FACE)),('SOCKET_barrel_crown',(0,BORE,CROWN))]:empty(name,pos,rig)
-    # Explicit static components retain exported envelopes/clearance evidence
-    # rather than hiding them in a receiver primitive.
+    # -------------------------------------------------------------------- rear sight
+    box('MaTech rail base', (0, 109, 23), (33, 11, 50), steel, irons, .8)
+    for side in (-1, 1):
+        box('MaTech clamp', (side * 15, 106.5, 23), (6, 7, 44), steel, irons, .8)
+    plate('MaTech ranging wedge', -10, 10, [(-2, 111), (35, 111), (33, 126), (25, 128), (16, 120), (-2, 118)], steel, irons, .7)
+    cyl('MaTech pivot', (0, 121, 28), 3.8, 28, steel, irons, 'X')
+    stalk = plate('MaTech aperture stalk', -2.25, 2.25, [(29, 119), (33, 119), (38, 137), (31, 139)], sight, irons, .4, 0)
+    # A cupped 2.2 mm peep.
+    peep = [(-1.7, 3.5), (0, 3.8), (1.7, 3.6), (2, 3.2), (1.9, 2.8), (0, 1.1), (-1.7, 1.1)]
+    data = bpy.data.meshes.new('MaTech open aperture')
+    data.from_pydata([C @ Vector((x, SIGHT_Y + y, PEEP_Z + z)) * .001 for z, r in peep for x, y in circle(r, 48)], [],
+                     [(j * 48 + i, j * 48 + (i + 1) % 48, (j + 1) % 7 * 48 + (i + 1) % 48, (j + 1) % 7 * 48 + i) for j in range(7) for i in range(48)])
+    aperture = bpy.data.objects.new('MaTech open aperture', data)
+    asset.objects.link(aperture)
+    data.materials.append(sight)
+    aperture.parent, aperture.matrix_parent_inverse = irons, irons.matrix_world.inverted()
+    turned('MaTech windage drum', (0, 113.6, 38), [(13, 4), (14, 4), (14, 7.8), (14.6, 8.4), (20.8, 8.4), (22.4, 6.4)], steel, irons, 'X', 28)
+    for y in (112, 114, 116):
+        box('MaTech thumb traction', (-12, y, 2), (8, .5, 11), steel, irons, .1)
+    # The stalk stops .1 mm below the open bore.
+    low, high = (pick(v.co.z for v in stalk.data.vertices) for pick in (min, max))
+    for v in stalk.data.vertices:
+        v.co.z = low + (v.co.z - low) * ((SIGHT_Y - 1.2) * .001 - low) / (high - low)
+
+    # ---------------------------------------------------------------------- magazine
+    ribs = [(.15, 0), (.165, .55), (.205, .55), (.22, 0), (.385, 0), (.4, .55), (.44, .55), (.455, 0), (.64, 0), (.665, .7), (.765, .7), (.79, 0)]
+    wall = [(0, 2.4), (.012, .7), (.04, 0), *ribs, (.96, 0), (.988, .7), (1, 2.4)]    # (rear to front, set in)
+    rings = []
+    for rear, front in MAGAZINE:
+        r, f = Vector(rear), Vector(front)
+        side = [(11.2 - inward, *(r + (f - r) * t)[::-1]) for t, inward in wall]
+        rings.append(side + [(-x, y, z) for x, y, z in side[::-1]])
+    shell = loft('USGI formed aluminum body', rings, magmat, mag, .1)
+    notch(shell, -103.4, -46.4, -10.3, 10.3, 46, 60)
+    for side in (-1, 1):
+        plate('USGI feed lip', side * 8.6, side * 10.2, [(-98, 55), (-94, 60.6), (-58, 60.6), (-47, 55), (-49, 50), (-96, 50)], magmat, mag, .3)
+    plate('USGI floorplate', -12.2, 12.2, [(-67.4, -99.8), (-68.6, -104), (-72.4, -105.2), (-125.6, -91.8), (-126.6, -88.2), (-125.4, -85.8)], magmat, mag, .7)
+    plate('USGI floorplate', -7, 7, [(-82, -101.8), (-82.6, -104.6), (-91, -102.4), (-90.4, -99.6)], magmat, mag, .4)
+    box('USGI follower', (0, 48, -75), (20.4, 4, 55), follower, mag, .7)
+    shape = [(0, 4.78), (-1.15, 4.78), (-1.15, 4.3), (-2.5, 4.3), (-2.5, 4.7), (-30, 4.4), (-37, 4.2), (-40, 2.85), (-44.7, 2.85)]
+    ogive = [(-44.7, 2.85), (-47.7, 2.8), (-52.2, 1.9), (-56.2, .8), (-57.4, .1)]
+    for x, y in ((-4.5, 57.4), (4.5, 52.4)):
+        turned('Magazine cartridge', (x, y, -46.6), shape, brass, round_live, sides=20, bevel=0)
+        turned('Magazine projectile', (x, y, -46.6), ogive, copper, round_live, sides=20, bevel=0)
+    turned('Review fired case', (0, 0, 22.35), shape, brass, case, sides=20, bevel=0)
+
+    detail(Detail(shop, asset, lambda v: C @ v, (1, 0, 0), (0, 0, 1), (0, 1, 0)))
     for o in asset.objects:
-        if o.type!='MESH' or o.parent!=body:continue
-        parent=guard_root if o.name.startswith('RIS II') else stock_root if o.name.startswith(('LMT ','SOPMOD ')) else None
-        if parent:o.parent=parent;o.matrix_parent_inverse=parent.matrix_world.inverted()
-    # The peep's stalk stops .1 mm below its open 2.2 mm bore.
-    active(stalk);bpy.ops.object.convert(target='MESH')
-    base=min(v.co.z for v in stalk.data.vertices);top=max(v.co.z for v in stalk.data.vertices)
-    scale=(SIGHT_Y-.0011-.0001-base)/(top-base)
-    for v in stalk.data.vertices:v.co.z=base+(v.co.z-base)*scale
-    # The fresh magazine is the same mesh.
-    spares(asset,{mag:spare,round_live:round_spare})
-    # Right RIS II seat: TOR Mini sits outboard, ahead of the support hand and FSP.
-    rail_mount=empty('MOUNT_rail',(.028321,BORE,guard_groove-16*picatinny.PITCH),guard_root)
-    rail_mount.rotation_euler.y=-math.pi/2
-    empty('MOUNT_foregrip',(0,BORE-bottom_radius,guard_groove),guard_root)
-    parts=[rig,bolt,head,handle,trigger,cover,release,mag,spare,case,round_live,round_spare]
-    parents=[body,muzzle_device,muzzle_adapter,guard_root,stock_root,irons_root,low_block,bolt,head,handle,trigger,cover,release,mag,spare,case,round_live,round_spare]
-    return asset,parts,parents
+        if o.type == 'MESH' and o.parent == body:
+            parent = guard_root if o.name.startswith('RIS II') else stock_root if o.name.startswith(('LMT ', 'SOPMOD ')) else body
+            o.parent, o.matrix_parent_inverse = parent, parent.matrix_world.inverted()
+    spares(asset, {mag: spare, round_live: round_spare})
+
+    for name, at in [('MOUNT_optic', (0, BORE + TOP_RAIL, OPTIC_GROOVE)), ('MOUNT_muzzle', (0, BORE, MUZZLE_REAR)), ('SOCKET_muzzle', (0, BORE, MUZZLE_TIP)),
+                     ('SOCKET_ejection', (23, 85, -66)), ('SOCKET_sight', (0, SIGHT_Y, PEEP_Z)), ('SOCKET_front_post', (0, SIGHT_Y, POST_Z)),
+                     ('SOCKET_bolt_face', (0, BORE, BOLT_FACE)), ('SOCKET_barrel_crown', (0, BORE, CROWN))]:
+        empty(name, at, rig)
+    # The right rail's seat: the TOR Mini sits outboard, ahead of the support hand and front sight.
+    empty('MOUNT_rail', (SIDE_RAIL, BORE, GUARD_GROOVE - 16 * PITCH), guard_root).rotation_euler.y = -math.pi / 2
+    empty('MOUNT_foregrip', (0, BORE - BOTTOM_RAIL, GUARD_GROOVE), guard_root)
+    parts = [rig, bolt, head, handle, trigger, cover, release, mag, spare, case, round_live, round_spare]
+    parents = [body, muzzle_device, muzzle_adapter, guard_root, stock_root, irons, collar, *parts[1:]]
+    return asset, parts, parents

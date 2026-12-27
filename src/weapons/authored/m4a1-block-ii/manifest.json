@@ -147,14 +147,14 @@
     }
   },
   "stats": {
-    "triangles": 31344,
+    "triangles": 32292,
     "primitives": 18,
     "materials": 1,
     "images": 3,
-    "bytes": 15122060
+    "bytes": 15303204
   },
   "textureResolution": 2048,
-  "source": "tools/blender/m4/build.py + tools/blender/m4/ + tools/blender/m4/hand-reference.ts",
+  "source": "tools/blender/m4/build.py + tools/blender/m4/ + hand-reference.json",
   "notes": [
     "Generated from Python; blend, GLB, maps and manifest are products.",
     "Visual reconstruction, not manufacturing geometry or a scan.",

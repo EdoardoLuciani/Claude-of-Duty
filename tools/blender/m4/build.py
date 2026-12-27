@@ -21,8 +21,9 @@ from weapon_kit.bake import Workshop
 ROOT = Path(__file__).resolve().parents[3]
 
 
-TEXELS = {'Colt': 1.35, 'MaTech open': 3, 'MaTech aperture stalk': 2.5, 'MaTech': 1.5, 'Upper receiver': 1.3, 'Charging': 1.3, 'Selector': 1.4, 'RIS II': .9,
-          'USGI': .8, 'FH556RC': .8, 'Forward barrel': .6, 'SOCOM': .4, 'M203': .4, 'SOPMOD rubber': .7}
+TEXELS = {'Colt lower': 1.9, 'Colt upper': 1.2, 'MaTech open': 3, 'MaTech aperture stalk': 2.5, 'MaTech': 1.5, 'Upper receiver': 1.2, 'Charging handle stem': .4,
+          'Charging': 1.3, 'Selector': 1.4, 'RIS II structural': .35, 'RIS II': .9, 'USGI': .8, 'FH556RC': .8, 'Forward barrel': .6, 'SOCOM': .4, 'M203': .4,
+          'SOPMOD rubber': .7, 'Buffer extension': .4, 'Bolt carrier': .7, 'Chamber': .6, 'Low-profile': .7, 'LMT rear brace': .6}
 
 
 def build(output, render=False, quick=False):
@@ -73,7 +74,7 @@ def build(output, render=False, quick=False):
     manifest = {
         'asset': 'M4A1 Block II | RIS II FSP / MaTech / FH556RC / LMT SOPMOD',
         'units': 'metres', 'clips': clips, 'stats': stats, 'textureResolution': 2048,
-        'source': 'tools/blender/m4/build.py + tools/blender/m4/ + tools/blender/m4/hand-reference.ts',
+        'source': 'tools/blender/m4/build.py + tools/blender/m4/ + hand-reference.json',
         'notes': [
             'Generated from Python; blend, GLB, maps and manifest are products.',
             'Visual reconstruction, not manufacturing geometry or a scan.',
