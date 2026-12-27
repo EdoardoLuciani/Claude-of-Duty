@@ -21,7 +21,7 @@ from mpx.actions import author_actions
 from mpx.animations import prepare_export_actions
 from weapon_kit.bake import Workshop, join, spares
 from weapon_kit.detail import Detail
-from weapon_kit.shapes import skin
+from weapon_kit.shapes import eased, skin, squircle
 from weapon_kit.finishes import BLACK, CUT, NYLON, bright, cartridge, coated, copper as jacket, moulded, phosphate, rubber as rubbered, sight as matte, smoked, stippled
 
 SMOKE = (.022, .022, .0225)
@@ -300,9 +300,10 @@ def build(output, render=False, quick=False):
     opening(well,(.069,0,-.086),(.050,.031,.045),.003)
     traced('Magazine well lower rim',[(758,338),(813,336),(834,326),(838,328),
         (838,338),(815,345),(760,349)],.049,bevel=.001)
-    guard = traced('Curved trigger guard',[(681,292),(759,292),(771,314),(765,329),
-        (750,340),(726,345),(700,343),(682,337),(672,327),(670,313)],.015,bevel=.002)
-    opening(guard,(.0072,0,-.0672),(.059,.033,.034),.013)
+    guard = profile('Curved trigger guard', eased([(.0394,-.0440),(.0478,-.0560),(.0484,-.0680),(.0440,-.0782),(.0322,-.0862),
+        (.0130,-.0904),(-.0080,-.0898),(-.0225,-.0848),(-.0306,-.0765),(-.0320,-.0640),(-.0233,-.0440)], 2), .015, bevel=.002)
+    cut(guard, profile('CUT', eased([(.0367,-.0590),(.0330,-.0522),(.0240,-.0500),(-.0110,-.0500),(-.0190,-.0530),(-.0223,-.0610),
+        (-.0215,-.0720),(-.0150,-.0800),(-.0010,-.0838),(.0160,-.0842),(.0300,-.0785),(.0362,-.0690)], 2, True), .033, None, None, bevel=0))
     # Root penetrates its receiver pocket; the first candidate floated below it.
     trigger_shape = trace([(701,276),(709,276),(709,290),(705,300),(699,313),(700,319),
                            (706,326),(704,329),(697,324),(692,317),(693,309),(698,296)])
@@ -320,31 +321,25 @@ def build(output, render=False, quick=False):
     box('Left bolt-release paddle', (.033,.027,-.035), (.010,.005,.015), steel, release, .0015)
     box('Bolt-release lower lever', (.033,.026,-.050), (.004,.004,.018), steel, release, .001)
 
-    # Grip stations: smooth palm swell and rounded heel, not an extruded rectangle.
-    grip_outline = trace([(670,296),(663,309),(653,323),(646,340),(629,376),
-                          (612,405),(615,415),(647,427),(658,420),(675,384),(689,354),(700,325)])
-    grip_rings=[]
-    for z,back,front,w in [(-.054,-.0675,-.030,.012),(-.066,-.068,-.030,.014),
-        (-.078,-.076,-.036,.016),(-.092,-.085,-.043,.017),
-        (-.112,-.097,-.053,.017),(-.121,-.102,-.058,.017),(-.144,-.108,-.065,.016)]:
-        heel=z==-.144
-        ring=[]
-        r=.0045
-        for cx,cy,start in [(front-r,w-r,0),(back+r,w-r,90),
-                            (back+r,-w+r,180),(front-r,-w+r,270)]:
-            for angle in np.linspace(start,start+90,6):
-                a=math.radians(angle)
-                px=cx+r*math.cos(a)
-                pz=z-.45*(px-(back+front)/2) if heel else z
-                ring.append((px,cy+r*math.sin(a),pz))
-        grip_rings.append(ring)
-    grip=loft('Palm-swelled ergonomic grip',grip_rings,polymer,bevel=.0008)
-    for side in (-1,1):
-        traced('Grip traction inset',[(630,332),(663,335),(646,377),(626,412),(587,396),(608,357)],
-               .0014,stipple,y=side*.0169,bevel=.0006)
+    # Grip stations (z, back, front, half width): a narrow web swells into a rounded palm section.
+    stations = eased([(-.046,-.0665,-.028,.0125),(-.056,-.0670,-.0292,.0132),(-.067,-.0688,-.0305,.0145),(-.079,-.0757,-.0360,.0160),
+        (-.092,-.0845,-.0428,.0169),(-.106,-.0932,-.0498,.0172),(-.121,-.1015,-.0578,.0172),(-.135,-.1065,-.0628,.0168),(-.144,-.1080,-.0650,.0162)], 2)
+
+    def palm(station, degrees, out=0):
+        z, back, front, half = station
+        c, s = squircle(degrees)
+        along = ((front-back)/2+out)*c
+        # The heel leans; ease into it so the last sections never cross.
+        lean = .45*min(1, max(0, (-.116-z)/.028))
+        return ((back+front)/2+along, (half+out)*s, z-lean*along)
+    loft('Palm-swelled ergonomic grip', [[palm(at, i*15) for i in range(24)] for at in stations], polymer, bevel=.0005)
+    arc = range(38, 143, 13)
+    for side in (-1, 1):
+        loft('Grip traction inset', [[palm(at, side*a, .0006) for a in arc] + [palm(at, side*a, -.0015) for a in reversed(arc)]
+                                     for at in stations if -.134 < at[0] < -.075], stipple, bevel=0)
     for i in range(2):
         x=-.046-i*.0031; z=-.097-i*.0054
-        box('Grip front traction rib',(x,0,z),(.0015,.027,.0010),rubber,bevel=.0004)
+        box('Grip front traction rib',(x,0,z),(.0015,.016,.0010),rubber,bevel=.0004)
 
     # Hollow 8-inch shell. Slots and angled vents are actual through openings.
     hg_start, hg_end = .096, .300
