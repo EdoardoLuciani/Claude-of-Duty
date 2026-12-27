@@ -7,10 +7,6 @@ import handReference from './authored/fn-evolys-762/hand-reference.json' with { 
 import manifest from './authored/fn-evolys-762/manifest.json' with { type: 'json' };
 import type { WeaponAnimation } from './runtime-types.ts';
 
-/** When the fresh pouch seats and its rounds are counted; both reloads share the swap. */
-const SEATED =
-  manifest.clips.Reload_Tactical.events.find(({ event }): boolean => event === 'magin')?.time ?? 0;
-
 export const EVOLYS: AuthoredWeaponSpec<'lmg'> = {
   id: 'lmg',
   url: 'models/weapons/fn-evolys-762.runtime.glb',
@@ -65,8 +61,8 @@ export function createEvolysAnimation(model: AuthoredWeapon<'lmg'>): WeaponAnima
       lastRounds = remainingRounds;
       const gesture = sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty);
       const firing = !gesture && this.fireTime < manifest.clips.Fire.duration;
-      // A belt comes and goes with its pouch; a fresh one is full until it is counted.
-      const rounds = sparePouch.visible && clipTime < SEATED ? bones.length : remainingRounds;
+      // A belt comes and goes with its pouch; the fresh one shows full until the reload ends.
+      const rounds = sparePouch.visible ? bones.length : remainingRounds;
       this._beltVisibility(rounds, firing, pouch.visible || sparePouch.visible);
     },
   };
