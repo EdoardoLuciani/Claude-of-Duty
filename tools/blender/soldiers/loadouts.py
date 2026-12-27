@@ -25,7 +25,7 @@ LOOKS = {
         glove=(.045, .043, .032), palm=(.060, .040, .022), boot=(.095, .060, .034), sole=(.03, .024, .018),
         scarf=(.38, .35, .29), weave=(.045, .05, .035), wrap=(.060, .062, .036), lens=(.008, .008, .010)),
     'breacher': dict(
-        SKIN, bulk=1.06, bloused=True, scale=1.1, dust=.2, beard=.5, helmet='paint', weapon='carbine', heavy=True, sling=.034,
+        SKIN, bulk=1.06, bloused=True, scale=1.1, dust=.2, beard=.5, helmet='paint', weapon='carbine', heavy=True, sling=.032,
         trousers=[(.095, .100, .108), (.070, .075, .083), (.036, .039, .045), (.140, .146, .155), (.022, .024, .028), (.012, .013, .016), (.21, .215, .225)],
         patch_field=(.04, .042, .046), badge='diamond', badge_color=(.32, .05, .035), gear=(.060, .063, .068), hard=(.030, .031, .034),
         glove=(.028, .029, .032), palm=(.016, .016, .017), boot=(.024, .024, .026), sole=(.014, .014, .014),

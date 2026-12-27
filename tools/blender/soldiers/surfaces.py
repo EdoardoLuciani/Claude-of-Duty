@@ -125,6 +125,8 @@ class Dress:
         coarse = getattr(self.s, 'coarse', None)
         source = Surface(self.s.v, self.s.f) if coarse is None else Surface(self.s.v[:int(coarse.max()) + 1], coarse)
         v = source.v
+        # Average out weave relief so it cannot attract triangles.
+        source = Surface(source.smooth(v, 1, .5), source.f)
         return Part(name, Surface(self.s.v, self.s.f), np.clip(self.color, 0, 1).astype(np.float32),
                     np.clip(self.rough, .05, 1).astype(np.float32), np.clip(self.metal, 0, 1).astype(np.float32), source,
                     weights(v).astype(np.float32), pieces and np.asarray(pieces(v)).astype(np.int32), hide and hide(v),
