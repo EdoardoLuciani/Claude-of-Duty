@@ -133,16 +133,8 @@ for (const [name, side, g, pose, target, pads] of [
   arm.hand.quaternion.copy(basis(g.finger, g.back));
   arm.setPose(pose);
   pads.forEach((pad, i): void => fitFinger(arm, i, pad, `EVOLYS ${name}`));
-  arm.fitGrip(
-    name,
-    pads.length
-      ? {
-          ...target,
-          fingers: snapshotFingers(arm).fingers,
-          spread: snapshotFingers(arm).fingerSpread,
-        }
-      : target
-  );
+  const { fingers, fingerSpread: spread } = snapshotFingers(arm);
+  arm.fitGrip(name, { ...target, fingers, spread });
   contacts[name] = {
     pos: g.pos,
     quaternion: arm.hand.quaternion.toArray(),

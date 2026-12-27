@@ -68,9 +68,22 @@
           "event": "end"
         }
       ],
-      "beltClearTime": 1.28,
-      "beltInsertTime": 1.38,
-      "beltSeatedTime": 1.86
+      "contactWindows": [
+        [
+          0.98,
+          1.28,
+          "pouch",
+          "pouch",
+          "left"
+        ],
+        [
+          1.38,
+          1.94,
+          "pouch_spare",
+          "pouch",
+          "left"
+        ]
+      ]
     },
     "Reload_Empty": {
       "frames": [
@@ -104,9 +117,29 @@
           "event": "end"
         }
       ],
-      "beltClearTime": 1.28,
-      "beltInsertTime": 1.38,
-      "beltSeatedTime": 1.86
+      "contactWindows": [
+        [
+          0.98,
+          1.28,
+          "pouch",
+          "pouch",
+          "left"
+        ],
+        [
+          1.38,
+          1.94,
+          "pouch_spare",
+          "pouch",
+          "left"
+        ],
+        [
+          3.66,
+          3.94,
+          "charging_handle",
+          "charging",
+          "right"
+        ]
+      ]
     },
     "Inspect": {
       "frames": [
@@ -153,7 +186,7 @@
     "primitives": 12,
     "materials": 1,
     "images": 3,
-    "bytes": 15680560
+    "bytes": 15680708
   },
   "textureResolution": 2048,
   "belt": {

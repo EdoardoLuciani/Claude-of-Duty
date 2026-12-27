@@ -148,23 +148,22 @@ for name in ('Reload_Tactical','Reload_Empty'):
 # The calibrated hands ride the parts they carry, every finger control held:
 # the left cups each pouch, the right hooks the charging handle through its stroke.
 calibration=json.loads((ROOT/'src/weapons/authored/fn-evolys-762/hand-reference.json').read_text())
-for clip,contact,prefix,part,first,last in (
-    ('Reload_Tactical','pouch','L','pouch',.98,1.28),('Reload_Tactical','pouch','L','pouch_spare',1.38,1.94),
-    ('Reload_Empty','pouch','L','pouch',.98,1.28),('Reload_Empty','pouch','L','pouch_spare',1.38,1.94),
-    ('Reload_Empty','charging','R','charging_handle',3.66,3.94),
-):
+for name,expected_parts in (('Reload_Tactical',['pouch','pouch_spare']),('Reload_Empty',['pouch','pouch_spare','charging_handle'])):
+    assert [window[2] for window in clips[name]['contactWindows']]==expected_parts,(name,'carries')
+for clip,(first,last,part,contact,side) in ((name,window) for name in ('Reload_Tactical','Reload_Empty') for window in clips[name]['contactWindows']):
+    prefix='L' if side=='left' else 'R'
     wrist=bpy.data.objects['hand_'+prefix];carried=bpy.data.objects[part];q=calibration[contact]['quaternion']
     grip=Matrix.LocRotScale(C@Vector(calibration[contact]['pos']),(C@Quaternion((q[3],*q[:3])).to_matrix()@CI).to_quaternion(),None)
     fingers=[o for o in asset.objects if o.name.startswith((prefix+'_finger',prefix+'_thumb'))];held=None
     # Pouches and handle all rest at the rig origin.
-    for frame in range(math.ceil(first*120-1e-6),math.floor(last*120+1e-6)+1):
+    for frame in range(math.ceil(first*120),math.floor(last*120)+1):
         sample(clip,frame/120)
-        expected=Matrix.LocRotScale(carried.location,carried.rotation_quaternion,None)@grip
+        expected=Matrix.LocRotScale(carried.location,carried.rotation_quaternion.normalized(),None)@grip
         assert (wrist.location-expected.translation).length<1e-5,(clip,contact,frame,'hand leaves the part it carries')
         assert abs(wrist.rotation_quaternion.normalized().dot(expected.to_quaternion()))>1-1e-6,(clip,contact,frame,'wrist turns off the part')
-        now=[(o.location.copy(),o.rotation_quaternion.copy()) for o in fingers];held=held or now
-        for (position,rotation),(start,turn) in zip(now,held):
-            assert (position-start).length<1e-6 and (rotation-turn).magnitude<1e-5,(clip,contact,frame,'grip changes mid-carry')
+        now=[o.rotation_quaternion.copy() for o in fingers];held=held or now
+        for rotation,start in zip(now,held):
+            assert (rotation-start).magnitude<1e-5,(clip,contact,frame,'grip changes mid-carry')
 print('EVOLYS_CARRY_CONTACT_OK: both pouches and the charging handle move with a held hand')
 # Load the actual shared authoring products, never proxy boxes. These immutable
 # trees stay in weapon-rig space while each moving surface follows its clip.

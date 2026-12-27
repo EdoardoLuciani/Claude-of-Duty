@@ -6,7 +6,7 @@ import json
 import math
 import bpy
 from mathutils import Vector, Quaternion, Matrix
-from common import fcurves
+from common import ease, fcurves
 from review_hands import author_review_hands
 
 C=Matrix(((1,0,0),(0,0,-1),(0,1,0)));CI=C.inverted();FPS=120
@@ -95,16 +95,19 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
     clear_guard=index_pose((.273,.113,.388),.270)
     def turned(name):
         q=ref[name]['quaternion'];return Quaternion((q[3],*q[:3]))
-    def contact(name,time,pos=None,q=None,side='left'):
-        data=ref[name];pose(side,time,pos or data['pos'],q or turned(name),data['pose'])
-    def frames(first,last):return [f/FPS for f in range(math.ceil(first*FPS-1e-6),math.floor(last*FPS+1e-6)+1)]
+    def contact(name,time,pos,q=None,side='left'):
+        data=ref[name];pose(side,time,pos,q or turned(name),data['pose'])
+    def frames(first,last):return [f/FPS for f in range(math.ceil(first*FPS),math.floor(last*FPS)+1)]
     def moved(part,time):
         """The part's motion from rest at a frame, in game space."""
-        scene.frame_set(round(time*FPS));now,start=(Matrix.LocRotScale(*pose,None) for pose in ((part.location,part.rotation_quaternion),rest[part.name]))
+        # Keys blend by component, so an evaluated rotation is not yet a unit quaternion.
+        scene.frame_set(round(time*FPS));now,start=(Matrix.LocRotScale(*pose,None) for pose in ((part.location,part.rotation_quaternion.normalized()),rest[part.name]))
         return CI.to_4x4()@now@start.inverted()@C.to_4x4()
+    carried=[]  # the clip's rigid carries: first, last, part, contact, side
     def ride(name,part,first,last,side='left',base=None,q=None,grip=None,turn=1):
         """Follow the evaluated part every frame: interpolated endpoints let the glove slide off it.
         `grip` stays on the part while the wrist takes only `turn` of its rotation."""
+        if turn==1:carried.append([first,last,part.name,name,side])
         base=Vector(base or ref[name]['pos']);grip=Vector(grip or base);q=q or turned(name)
         for time in frames(first,last):
             m=moved(part,time);wrist=Quaternion().slerp(m.to_quaternion(),turn)
@@ -129,7 +132,7 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
     # The belt's free end stands this many rounds down the feed path in a fresh pouch.
     TAB=3.5
     for name,d,empty in [('Reload_Tactical',3.4,False),('Reload_Empty',4.8,True)]:
-        begin(name,d)
+        begin(name,d);carried.clear()
         # Both reloads swing the side cover open, swap the pouch with its belt, lay the fresh
         # belt in the tray and push the cover shut; only the empty one then racks the handle.
         # Raise and turn the feed side to the eye, and let every contact knock the gun.
@@ -138,35 +141,32 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
               (1.82,(-.030,.055,-.100),(11,22,-10)),(1.89,(-.028,.069,-.102),(14,21,-8)),(2.08,(-.030,.056,-.100),(11,23,-11)),(2.36,(-.027,.053,-.101),(10,21,-9)),
               (2.62,(-.030,.055,-.100),(11,22,-10)),(2.76,(-.019,.049,-.104),(8,18,-5)),(2.90,(-.028,.050,-.098),(9,19,-9))]
         for time,loc,rot in work:key(rig,time,loc,rot)
-        emptied,fresh,seated,laid,shut=1.28,1.38,1.86,2.32,2.74
-        for time,a in [(0,0),(.46,0),(.70,-96),(.78,-104),(.88,-99),(1.00,-100),(1.06,-103),(1.16,-100),(1.84,-100),(1.90,-97),(2.00,-100),(2.50,-100),(shut,0),(d,0)]:key(cover,time,rot=(0,a,0))
+        emptied,fresh,seated,laid=1.28,1.38,1.86,2.32
+        for time,a in [(.46,0),(.70,-96),(.78,-104),(.88,-99),(1.00,-100),(1.06,-103),(1.16,-100),(1.84,-100),(1.90,-97),(2.00,-100),(2.50,-100),(2.74,0)]:key(cover,time,rot=(0,a,0))
         away=(-.08,-.34,.06)
-        for time,loc,rot,s in [(0,(0,0,0),0,1),(.98,(0,0,0),0,1),(1.04,(-.004,-.022,.002),-2,1),(emptied,away,-16,0),(d-.02,(0,0,0),0,0),(d,(0,0,0),0,1)]:key(pouch,time,loc,(0,0,rot),s)
-        for time,loc,rot,s in [(0,away,-16,0),(fresh,away,-16,1),(1.66,(-.010,-.060,.006),-5,1),(1.78,(-.002,-.020,0),0,1),(seated,(0,.002,0),0,1),(1.91,(0,0,0),0,1),(d-.02,(0,0,0),0,1),(d,(0,0,0),0,0)]:key(spare,time,loc,(0,0,rot),s)
+        for time,loc,rot,s in [(.98,(0,0,0),0,1),(1.04,(-.004,-.022,.002),-2,1),(emptied,away,-16,0)]:key(pouch,time,loc,(0,0,rot),s)
+        for time,loc,rot,s in [(fresh,away,-16,1),(1.66,(-.010,-.060,.006),-5,1),(1.78,(-.002,-.020,0),0,1),(seated,(0,.002,0),0,1),(1.91,(0,0,0),0,1)]:key(spare,time,loc,(0,0,rot),s)
         # The old belt slides out of the tray behind its pouch; the fresh one is drawn up into it.
-        def ease(time,first,last):
-            t=min(1,max(0,(time-first)/(last-first)));return t*t*(3-2*t)
-        def slack(time):return TAB*(ease(time,1.00,1.12) if time<fresh else 1-ease(time,2.12,laid))
+        def slack(time):return TAB*(ease((time-1.00)/.12) if time<fresh else 1-ease((time-2.12)/(laid-2.12)))
         for time in frames(.98,laid):
-            bone_pose(time,-slack(time),0 if emptied<=time<fresh or (empty and time<fresh) else 1,moved(pouch if time<fresh else spare,time).translation)
+            bone_pose(time,-slack(time),int(time>=fresh or not empty and time<emptied),moved(pouch if time<fresh else spare,time).translation)
         if empty:bone_pose(0,load=0)
         # Left hand: off the handguard, unlatch and fling the cover open.
         leave=lambda pos,time,q=edge:pose('left',time,pos,q=q,p=relaxed('left'))
         pose('left',.03);pose('left',.12,release)
         leave([-.205,-.010,-.140],.24);leave([-.210,.050,-.060],.31)
         # Pinch the latch with the wrist dropped in line with the forearm.
-        rise=Quaternion((0,0,1),math.radians(24));pinch=Vector((-.045,.052,-.115));latch=Vector((-.045,.088,-.040))
-        reach=latch+rise@(Vector(ref['feed']['pos'])-pinch);unlatch=rise@turned('feed')
+        feed=Vector(ref['feed']['pos']);rise=Quaternion((0,0,1),math.radians(24));pinch=Vector((-.045,.052,-.115));latch=Vector((-.045,.088,-.040))
+        reach=latch+rise@(feed-pinch);unlatch=rise@turned('feed')
         contact('feed',.38,reach,unlatch)
         ride('feed',cover,.44,.63,base=reach,q=unlatch,grip=latch,turn=.45)
         # Drop under the pouch, strip it away and come back with the next one.
         leave([-.235,-.050,-.110],.78)
-        cup=Vector(ref['pouch']['pos']);contact('pouch',.92,cup+Vector((-.012,-.014,0)))
+        contact('pouch',.92,Vector(ref['pouch']['pos'])+Vector((-.012,-.014,0)))
         ride('pouch',pouch,.98,emptied);ride('pouch',spare,fresh,1.94)
         # Up the pouch's outer face to the belt tab, and draw it across the tray.
         leave([-.190,-.075,-.095],2.02)
-        feed=Vector(ref['feed']['pos']);tab=lambda time:feed+Vector(belt_pos(2+slack(time)))-Vector(belt_pos(2))
-        for time in frames(2.12,laid+.04):contact('feed',time,tab(time))
+        for time in frames(2.12,laid+.04):contact('feed',time,feed+Vector(belt_pos(2+slack(time)))-Vector(belt_pos(2)))
         # Back out from under the optic, round the open cover, and push it shut.
         leave([-.180,.082,-.080],2.41,turned('feed'));leave([-.215,.090,-.120],2.47)
         ride('cover',cover,2.54,2.80,grip=(-.0485,.090,-.122),turn=.5)
@@ -191,9 +191,8 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
             pose('right',4.39,p=indexed)
         else:
             for time,loc,rot in [(3.18,(-.010,.012,-.034),(2,7,-2)),(3.32,(0,-.003,-.003),(-.5,0,.5)),(3.38,(0,0,0),(0,0,0))]:key(rig,time,loc,rot)
-            pose('right',3.0,p=indexed)
         pose('right',.94*d,p=indexed);pose('right',.97*d,p=clear_guard)
-        clips[name]['beltClearTime']=emptied;clips[name]['beltInsertTime']=fresh;clips[name]['beltSeatedTime']=seated
+        clips[name]['contactWindows']=list(carried)
         clips[name]['events']=[{'time':.02*d,'event':'start'},{'time':1.00,'event':'magout'},{'time':seated,'event':'magin'}]
         if empty:clips[name]['events'] += [{'time':3.72,'event':'charge'},{'time':4.00,'event':'boltrelease'}]
         clips[name]['events'].append({'time':.995*d,'event':'end'});finish(name)

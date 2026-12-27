@@ -1,6 +1,5 @@
 import type * as THREE from 'three';
 
-import { hasOwn } from '../core/guards.ts';
 import { sampleAuthoredFire } from './authored-actions.ts';
 import { createAuthoredRig } from './authored-rig.ts';
 import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
@@ -8,12 +7,9 @@ import handReference from './authored/fn-evolys-762/hand-reference.json' with { 
 import manifest from './authored/fn-evolys-762/manifest.json' with { type: 'json' };
 import type { WeaponAnimation } from './runtime-types.ts';
 
-/** The spent belt leaves with its pouch at the clear beat; the fresh one arrives full with the
- * next pouch at the insert beat, and follows the ammunition count once that pouch is seated. */
-const BELT_RELOADS = {
-  Reload_Tactical: manifest.clips.Reload_Tactical,
-  Reload_Empty: manifest.clips.Reload_Empty,
-};
+/** When the fresh pouch seats and its rounds are counted; both reloads share the swap. */
+const SEATED =
+  manifest.clips.Reload_Tactical.events.find(({ event }): boolean => event === 'magin')?.time ?? 0;
 
 export const EVOLYS: AuthoredWeaponSpec<'lmg'> = {
   id: 'lmg',
@@ -35,6 +31,8 @@ export function createEvolysAnimation(model: AuthoredWeapon<'lmg'>): WeaponAnima
   });
   const { node } = rig;
   const belt = node('belt_mesh');
+  const pouch = node('pouch');
+  const sparePouch = node('pouch_spare');
   const bones = Array.from({ length: manifest.belt.rounds }, (_, i): THREE.Object3D =>
     node(`belt_${i}`)
   );
@@ -67,10 +65,9 @@ export function createEvolysAnimation(model: AuthoredWeapon<'lmg'>): WeaponAnima
       lastRounds = remainingRounds;
       const gesture = sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty);
       const firing = !gesture && this.fireTime < manifest.clips.Fire.duration;
-      const belt = gesture && hasOwn(BELT_RELOADS, gesture) ? BELT_RELOADS[gesture] : undefined;
-      const loaded = !belt || clipTime < belt.beltClearTime || clipTime >= belt.beltInsertTime;
-      const fresh = belt && clipTime >= belt.beltInsertTime && clipTime < belt.beltSeatedTime;
-      this._beltVisibility(fresh ? bones.length : remainingRounds, firing, loaded);
+      // A belt comes and goes with its pouch; a fresh one is full until it is counted.
+      const rounds = sparePouch.visible && clipTime < SEATED ? bones.length : remainingRounds;
+      this._beltVisibility(rounds, firing, pouch.visible || sparePouch.visible);
     },
   };
   return animation;
