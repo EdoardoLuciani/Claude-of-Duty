@@ -23,7 +23,7 @@ def charging_contact_reference(action,duration):
     reference=action.copy()
     curve=next(c for layer in reference.layers for strip in layer.strips for bag in strip.channelbags for c in bag.fcurves if c.data_path=='location' and c.array_index==1)
     curve.keyframe_points.clear()
-    for fraction,z in ((.77,-.16),(.80,-.075),(.82,-.068),(.88,-.003),(.93,-.003)):
+    for fraction,z in ((.77,-.257),(.80,-.172),(.82,-.165),(.88,-.100),(.93,-.100)):
         point=curve.keyframe_points.insert(fraction*duration*FPS,-z)
         point.interpolation='BEZIER';point.handle_left_type='AUTO_CLAMPED';point.handle_right_type='AUTO_CLAMPED'
     curve.update()
@@ -96,7 +96,7 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
         p=copy.deepcopy(ref['sides'][side]['grip']);p['fingers']=[[.15,.25,.18],[.20,.30,.20],[.25,.32,.24],[.32,.36,.27]];p['thumb']=[.12,.20];return p
     def index_pose(angles,spread):
         p=copy.deepcopy(ref['sides']['right']['grip']);p['fingers'][0]=angles;p['fingerSpread'][0]=spread;return p
-    indexed=index_pose((.205,.08,.12),.03)
+    indexed=index_pose((.235,.08,.12),.03)
     # Retract past the guard before extending the index alongside the receiver.
     clear_guard=index_pose((.273,.113,.388),.270)
     def contact(name,time,pos=None):
@@ -113,7 +113,7 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
         bone_pose(0,0);bone_pose(.008,0);bone_pose(.050,1);bone_pose(duration,1)
         # Follow the moving trigger with the pad, not a uniform curl that
         # drives the whole index knuckle into the grip.
-        p=index_pose((.394,.225,.567),.463)
+        p=index_pose((.404,.225,.587),.463)
         pose('right',.010,p=p);pose('right',.040,p=p);pose('right',.075)
         clips[name]['events']=[{'time':.014,'event':'review_ignition'},{'time':.042,'event':'review_feed'}];finish(name)
     for name,d,empty in [('Reload_Tactical',3.4,False),('Reload_Empty',4.8,True)]:
@@ -133,32 +133,34 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
         # Keep the fingers curled until below and outboard of the lower rail.
         pose('left',.025*d,release)
         pose('left',.05*d,outboard)
-        pose('left',.08*d,[-.26,.035,-.230],p=relaxed('left'))
-        contact('feed',.16*d);contact('feed',.23*d,[-.15,.083,-.19])
-        pose('left',.245*d,[-.175,-.06,-.12],p=relaxed('left'))
-        contact('pouch',.265*d,[-.17,-.215,-.10])
+        pose('left',.08*d,[-.26,.035,-.190],p=relaxed('left'))
+        contact('feed',.16*d);contact('feed',.23*d,[-.15,.083,-.15])
+        pose('left',.245*d,[-.175,-.06,-.078],p=relaxed('left'))
+        contact('pouch',.265*d,[-.17,-.215,-.058])
         removed=Vector(ref['pouch']['pos'])+Vector((-.08,-.25,.06))
         contact('pouch',.28*d);contact('pouch',.38*d,removed);contact('pouch',.40*d,removed);contact('pouch',.57*d)
         # Retract outboard before lifting from the pouch to the feed mouth;
         # a direct interpolated lift sweeps the sleeve through the pouch.
-        pose('left',.595*d,[-.165,-.14,-.12],p=relaxed('left'))
-        pose('left',.62*d,[-.175,.035,-.13],p=relaxed('left'))
+        pose('left',.595*d,[-.165,-.14,-.078],p=relaxed('left'))
+        pose('left',.62*d,[-.175,.035,-.0675],p=relaxed('left'))
         # Follow the evaluated pouch path at authoring frequency, not merely
         # an endpoint interpolation that lets the glove detach mid-stroke.
         for first,last,part in [(.27,.375,pouch),(.40,.57,spare)]:
             for f in range(math.ceil(first*d*FPS),math.floor(last*d*FPS)+1):
                 scene.frame_set(f);pm=Matrix.LocRotScale(part.location,part.rotation_quaternion,Vector((1,1,1)))
                 gm=CI.to_4x4()@pm@C.to_4x4();contact('pouch',f/FPS,gm@Vector(ref['pouch']['pos']))
-        contact('feed',.64*d);contact('feed',.70*d);contact('feed',.77*d,[-.145,.095,-.16])
+        contact('feed',.64*d);contact('feed',.70*d);contact('feed',.760*d,[-.145,.095,-.1175])
         if empty:
             for k,z in [(0,.050),(.80,.050),(.88,.065),(.93,.050),(1,.050)]:key(bolt,k*d,(0,0,z))
             for k,z in [(0,0),(.82,0),(.88,.065),(.93,0),(1,0)]:key(charging,k*d,(0,0,z))
             # Carry the released hand behind the optic, palm vertical and
             # fingers down, instead of stretching above the sight/shoulder line.
             passage=Quaternion((0,0,math.sqrt(.5),math.sqrt(.5)))
-            pose('left',.785*d,[-.20,.02,.14],q=passage,p=relaxed('left'))
-            pose('left',.805*d,[.20,.02,.14],q=passage,p=relaxed('left'))
-            contact('charging',.82*d);contact('charging',.88*d,[.123,.135,-.003])
+            pose('left',.773*d,[-.20,.02,.14],q=passage,p=relaxed('left'))
+            pose('left',.791*d,[.20,.02,.14],q=passage,p=relaxed('left'))
+            # Reach the knob from outboard, clear of the receiver.
+            contact('charging',.809*d,[0.215,0.019,-.170])
+            contact('charging',.82*d);contact('charging',.88*d,[0.160,0.019,-.100])
             pose('left',.91*d,[.20,.02,.14],q=passage,p=relaxed('left'))
             pose('left',.94*d,[-.26,.02,.14],q=passage,p=relaxed('left'))
         else:

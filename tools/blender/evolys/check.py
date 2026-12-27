@@ -10,6 +10,7 @@ from mathutils import Matrix, Vector, Quaternion
 ROOT=Path(__file__).resolve().parents[3];OUT=ROOT/'.cache/blender/weapons/fn-evolys-762'
 sys.path.insert(0,str(ROOT/'tools/blender'))
 import attachment_source
+from evolys.geometry import LOWER_RAIL, RAIL_TOP
 manifest=json.loads((OUT/'manifest.json').read_text());scene=bpy.context.scene
 C=Matrix(((1,0,0),(0,0,-1),(0,1,0)));CI=C.inverted()
 asset=bpy.data.collections['EVOLYS | authored components']
@@ -51,17 +52,15 @@ assert abs(manifest['dimensions']['barrelFace']-manifest['dimensions']['barrelCr
 # Cross-sections expose actual full-depth triangular vents; no dark decals.
 import picatinny
 bvh=game_tree(hg)
-for px,py in [(1316,168),(1365,180),(1412,168),(1461,180),(1507,168),(1558,180)]:
-    s=.948/(1956-57);z=(805-px)*s;y=.075+(219-py)*s
-    hit=bvh.ray_cast(Vector((-.06,y,z)),Vector((1,0,0)),.12);assert hit[0] is None,('closed handguard opening',px)
+for z,y in [(-354,102),(-306,102),(-258,102),(-379,98),(-331,98),(-282,98)]:
+    hit=bvh.ray_cast(Vector((-.06,y*.001,z*.001)),Vector((1,0,0)),.12);assert hit[0] is None,('closed handguard opening',z)
 # Receiver stays below the rail; the separately removable irons own the axis.
-rail_top=.075+(219-123)*(.948/(1956-57))+.002+.0055
+rail_top=RAIL_TOP*.001
 assert max(p.y for p in points(parts('receiver')))<=rail_top+1e-6,'receiver intrudes above the rail contact plane'
 # The rear carrier/tube closes the upper pad joint and cheek-to-web seam.
 stock_bvh=game_tree(parts('stock'))
-for px,py in [(92,206),(105,238),(190,253),(220,253),(300,256),(380,246)]:
-    s=.948/(1956-57)
-    assert stock_bvh.ray_cast(Vector((-.06,.075+(219-py)*s,(805-px)*s)),Vector((1,0,0)),.12)[0] is not None,('daylight gap in stock carrier',px,py)
+for z,y in [(355.7,81.5),(348.7,65),(306.7,58.5),(291.7,58.5),(251.7,56),(232,62)]:
+    assert stock_bvh.ray_cast(Vector((-.06,y*.001,z*.001)),Vector((1,0,0)),.12)[0] is not None,('daylight gap in stock carrier',z,y)
 # The aim datum is the real rear bore and front post.
 sight=CI@bpy.data.objects['SOCKET_sight'].matrix_world.translation
 front=CI@bpy.data.objects['SOCKET_front_post'].matrix_world.translation
@@ -100,7 +99,7 @@ foregrip=bpy.data.objects['MOUNT_foregrip']
 assert rail.parent==foregrip.parent==bpy.data.objects['handguard']
 normal=CI@rail.matrix_world.to_3x3()@Vector((0,0,1))
 assert (normal-Vector((-1,0,0))).length<1e-6,'side rail must face inward from the right'
-lower_y=.075+(219-336)*(.948/1899)
+lower_y=LOWER_RAIL*.001
 assert (CI@rail.matrix_world.translation).x>0,'rail modules must sit to the right'
 assert (CI@foregrip.matrix_world.translation-Vector((0,lower_y,-.363725))).length<1e-6
 normal=CI@foregrip.matrix_world.to_3x3()@Vector((0,0,1))
