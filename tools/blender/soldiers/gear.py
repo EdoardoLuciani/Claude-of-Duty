@@ -342,5 +342,5 @@ def sling(look, form, seed):
     corners = [points + across * (.0125 * a) + out * (.0020 * b) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     ids = np.arange(4 * len(points)).reshape(-1, 4)
     turn = np.roll(ids, -1, 1)
-    strap = Surface(np.stack(corners, 1).reshape(-1, 3), np.stack([ids[:-1], turn[:-1], turn[1:], ids[1:]], -1).reshape(-1, 4))
+    strap = Surface(np.stack(corners, 1).reshape(-1, 3), np.stack([ids[1:], turn[1:], turn[:-1], ids[:-1]], -1).reshape(-1, 4))
     return [d.part('Sling', spine, 2 * len(strap.f), source=strap)]
