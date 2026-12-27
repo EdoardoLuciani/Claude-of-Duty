@@ -161,6 +161,7 @@ class Workshop(Asset):
         for kind, ((other, shape), finish, radius) in self.twins.get(obj.data.name, ()):
             if kind == 'cut':
                 verts, faces = difference((verts, faces), (other, shape))
+                assert faces, (obj.name, 'a recess removed the whole part')
             else:
                 layers.append((plain(other, shape, radius, coord), finish))
         return [(plain(verts, faces, self.radius(obj), coord), obj.data.materials[0].name), *layers]
@@ -184,6 +185,11 @@ class Workshop(Asset):
             owners.append((part, users[name]))
             sources.append((name, first, verts, faces))
         self.hide(owners)
+        buried = {first.name: volume(part.mesh) for part, (first, *_) in owners if all(self.unseen[id(part)])}
+        inverted = [name for name, size in buried.items() if size < 0]
+        assert not inverted, (self.name, inverted, 'inside out, so no face shows: does an outline cross itself?')
+        if buried:
+            self.report(f'never seen, so not exported: {", ".join(buried)}')
         kinds = {}
         for part, (name, first, verts, faces) in zip(self.parts, sources):
             shape = verts - verts.mean(0)
@@ -405,6 +411,11 @@ def grain(verts, faces):
     return middle, np.eye(3)[order]
 
 
+def volume(mesh):
+    """Signed: negative when the faces of a closed mesh point inwards."""
+    return sum(np.dot(mesh.verts[a], np.cross(mesh.verts[b], mesh.verts[c])) for f in mesh.faces for a, b, c in triangulate(mesh.verts, f)) / 6
+
+
 def difference(solid, cutter):
     objects = []
     for verts, faces in (solid, cutter):
@@ -421,7 +432,6 @@ def difference(solid, cutter):
     evaluated.to_mesh_clear()
     for obj in objects:
         bpy.data.meshes.remove(obj.data)
-    assert faces, 'a recess removed its whole part'
     return verts, faces
 
 

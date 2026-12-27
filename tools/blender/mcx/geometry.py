@@ -13,7 +13,7 @@ import picatinny
 from weapon_kit.bake import spares
 from weapon_kit.detail import Detail
 from weapon_kit.finishes import CUT
-from weapon_kit.shapes import eased
+from weapon_kit.shapes import eased, squircle
 
 # Engraving on the grey coating, and a cartridge seen through the magazine wall.
 SHADE, INSIDE = (.026, .028, .030), (.011, .008, .007)
@@ -166,7 +166,6 @@ def build_geometry(shop, materials):
         cut(upper, profile('CUT', [(.0450,-.0200),(.0450,-.0050),(.0709,.0288),(.0773,.0335),(.0773,.0500),(.1000,.0500),(.1000,-.0200)],
                            .080, None, None, 0))
         opening(upper, (-.006,-.022,.013), (.085,.024,.020), .0035)
-        box('Port interior shadow', (-.006,.001,.013), (.089,.008,.021), rubber)
         # Steel carrier, dust cover and rear deflector on the ejection side only.
         cylinder('Bolt carrier visible through port', (-.005,-.010,.013), .0105, .099, materials['burnished'], parent=bolt, vertices=32)
         box('Carrier extraction recess', (.004,-.021,.015), (.018,.001,.009), steel, bolt, .001)
@@ -251,12 +250,11 @@ def build_geometry(shop, materials):
             (-.130,-.1680,-.1160,.0172),(-.139,-.1690,-.1185,.0170)], 2)
         def palm(station, degrees, out=0):
             z, back, front, w = station
-            c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
-            reach = (abs(c)**3.6 + abs(s)**3.6)**(1/3.6)
-            along = ((front-back)/2+out)*c/reach
+            c, s = squircle(degrees)
+            along = ((front-back)/2+out)*c
             # The base leans; ease into it so the last sections never cross.
             lean = .36*min(1, max(0, (-.112-z)/.027))
-            return ((back+front)/2+along, (w+out)*s/reach, z-lean*along)
+            return ((back+front)/2+along, (w+out)*s, z-lean*along)
         rings = [[palm(at, i*15) for i in range(24)] for at in stations]
         loft('Ergonomic pistol grip', rings, polymer, bevel=.0005)
         loft('Grip floor plate', [[(-.144+(x+.144)*grow,y*grow,z-drop) for x,y,z in rings[-1]] for grow,drop in [(1.03,-.0010),(1.03,.0022),(.98,.0030)]],
