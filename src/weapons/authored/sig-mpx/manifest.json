@@ -9,7 +9,7 @@
     "primitives": 16,
     "materials": 1,
     "images": 3,
-    "bytes": 12000836
+    "bytes": 12033472
   },
   "clips": {
     "Idle": {
@@ -49,36 +49,36 @@
     "Reload_Tactical": {
       "frames": [
         0,
-        264.0
+        288.0
       ],
-      "duration": 2.2,
+      "duration": 2.4,
       "events": [
         {
-          "time": 0.044000000000000004,
+          "time": 0.048,
           "event": "start"
         },
         {
-          "time": 0.5,
+          "time": 0.6,
           "event": "magout"
         },
         {
-          "time": 1.71,
+          "time": 1.86,
           "event": "magin"
         },
         {
-          "time": 2.1999,
+          "time": 2.3998999999999997,
           "event": "end"
         }
       ],
       "contactWindows": [
         [
-          0.36,
-          0.78,
+          0.39,
+          0.89,
           "magazine"
         ],
         [
-          0.98,
-          1.76,
+          1.1,
+          1.9100000000000001,
           "magazine_spare"
         ]
       ]
@@ -86,39 +86,39 @@
     "Reload_Empty": {
       "frames": [
         0,
-        348.0
+        384.0
       ],
-      "duration": 2.9,
+      "duration": 3.2,
       "events": [
         {
-          "time": 0.057999999999999996,
+          "time": 0.064,
           "event": "start"
         },
         {
-          "time": 0.44,
+          "time": 0.53,
           "event": "magout"
         },
         {
-          "time": 0.79,
+          "time": 0.88,
           "event": "magdrop"
         },
         {
-          "time": 1.95,
+          "time": 2.13,
           "event": "magin"
         },
         {
-          "time": 2.4625,
+          "time": 2.8,
           "event": "boltrelease"
         },
         {
-          "time": 2.8998999999999997,
+          "time": 3.1999,
           "event": "end"
         }
       ],
       "contactWindows": [
         [
-          0.95,
-          2.0,
+          1.12,
+          2.1799999999999997,
           "magazine_spare"
         ]
       ]

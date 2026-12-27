@@ -7,6 +7,7 @@ import json
 import math
 import bpy
 from mathutils import Vector, Quaternion, Matrix
+from common import ease
 from reload_motion import free_fall, steady_wrists
 from review_hands import author_review_hands
 
@@ -62,14 +63,12 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
         return p
     def contact(name, time, pos=None):
         data = ref[name]; pose('left', time, pos if pos is not None else data['pos'], Quaternion((data['quaternion'][3], *data['quaternion'][:3])), data['pose'])
-    def magazine_pose(time, out):
-        """The carrying grip, its thumb on the catch until the magazine moves."""
-        p = copy.deepcopy(ref['magazine']['pose'])
-        a = max(0, min(1, (time-(out-.09))/.03)) if time < out else max(0, 1-(time-out)/.065)
-        a = a*a*(3-2*a)
-        other = ref['magazineRelease']['pose']
-        p['thumbQuaternion'] = eq(p['thumbBase']).slerp(eq(other['thumbBase']), a)
-        p['thumb'] = [(1-a)*x+a*y for x,y in zip(p['thumb'],other['thumb'])]
+    def catch_thumb(p, press, wrap=0):
+        """Thumb raised over the magazine catch, pressed onto it, then wrapped around the magazine."""
+        over, held = ref['magazineRelease']['pose'], ref['magazine']['pose']
+        p = copy.deepcopy(p)
+        p['thumbQuaternion'] = eq(over['thumbBase']).slerp(eq(held['thumbBase']), wrap)
+        p['thumb'] = [(1-wrap)*x+wrap*y for x,y in zip((-.35*(1-press), over['thumb'][1]), held['thumb'])]
         return p
     def free_left_path(keys):
         # Body-space release/approach, not a hand sliding with the weapon rig.
@@ -130,19 +129,19 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
     def turned(name): return Quaternion((ref[name]['quaternion'][3], *ref[name]['quaternion'][:3]))
     # The well leans forward; a magazine leaves and enters along it.
     WELL = Vector((0, -1, -.25)).normalized()
-    for name, d, empty in [('Reload_Tactical', 2.2, False), ('Reload_Empty', 2.9, True)]:
+    for name, d, empty in [('Reload_Tactical', 2.4, False), ('Reload_Empty', 3.2, True)]:
         begin(name, d)
         # Muzzle up and the well turned to the support hand, the stock staying low by the
         # shoulder. The gun drifts between contacts and every contact knocks it.
         if empty:
-            work = [(.12,(.004,.020,-.026),(3,4,-2)),(.35,(-.022,.098,-.112),(27,20,-24)),(.45,(-.034,.088,-.104),(23,24,-38)),(.62,(-.022,.097,-.112),(26,19,-27)),
-                    (1.09,(-.018,.090,-.108),(23,18,-24)),(1.56,(-.022,.099,-.112),(27,21,-30)),(1.86,(-.021,.092,-.110),(25,20,-28)),(1.96,(-.017,.113,-.108),(31,18,-25)),
-                    (2.13,(-.023,.094,-.110),(24,20,-23)),(2.38,(-.026,.097,-.112),(25,23,-20)),(2.47,(-.020,.088,-.098),(29,20,-24)),(2.59,(-.017,.074,-.088),(20,15,-15)),
-                    (2.80,(.001,-.005,.002),(-1.4,-.6,1))]
+            work = [(.12,(.004,.020,-.026),(3,4,-2)),(.36,(-.022,.098,-.112),(27,20,-24)),(.54,(-.034,.088,-.104),(23,24,-38)),(.72,(-.022,.097,-.112),(26,19,-27)),
+                    (1.26,(-.018,.090,-.108),(23,18,-24)),(1.74,(-.022,.099,-.112),(27,21,-30)),(2.04,(-.021,.092,-.110),(25,20,-28)),(2.14,(-.017,.113,-.108),(31,18,-25)),
+                    (2.33,(-.023,.094,-.110),(24,20,-23)),(2.66,(-.026,.097,-.112),(25,23,-20)),(2.81,(-.020,.088,-.098),(29,20,-24)),(2.93,(-.017,.074,-.088),(20,15,-15)),
+                    (3.11,(.001,-.005,.002),(-1.4,-.6,1))]
         else:
-            work = [(.11,(.004,.020,-.026),(3,4,-2)),(.34,(-.022,.096,-.112),(26,20,-27)),(.47,(-.021,.099,-.112),(27,20,-26)),(.55,(-.028,.082,-.106),(21,21,-33)),
-                    (.73,(-.021,.097,-.111),(27,19,-25)),(1.05,(-.018,.090,-.108),(24,18,-24)),(1.38,(-.022,.099,-.112),(27,21,-30)),(1.64,(-.021,.092,-.110),(25,20,-28)),
-                    (1.72,(-.017,.112,-.108),(31,18,-24)),(1.83,(-.019,.086,-.102),(23,18,-22)),(2.09,(.001,-.005,.002),(-1.4,-.6,1))]
+            work = [(.12,(.004,.020,-.026),(3,4,-2)),(.36,(-.022,.096,-.112),(26,20,-27)),(.56,(-.021,.099,-.112),(27,20,-26)),(.65,(-.028,.082,-.106),(21,21,-33)),
+                    (.84,(-.021,.097,-.111),(27,19,-25)),(1.17,(-.018,.090,-.108),(24,18,-24)),(1.52,(-.022,.099,-.112),(27,21,-30)),(1.79,(-.021,.092,-.110),(25,20,-28)),
+                    (1.87,(-.017,.112,-.108),(31,18,-24)),(1.99,(-.019,.086,-.102),(23,18,-22)),(2.28,(.001,-.005,.002),(-1.4,-.6,1))]
         for time, loc, rot in work: key(rig, time, loc, rot)
         def aside(time, offset):
             """An offset seen by the eye, in the raised gun's space."""
@@ -150,7 +149,7 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
             return CI @ rig.matrix_basis.to_3x3().inverted() @ C @ Vector(offset)
         # Released, below the view, back from the pouch, at the well's mouth and home.
         # The dropped prop replaces an empty at `clear`, so it must be out of the wider world view too.
-        out, clear, fetched, mouth, insert = (.44, .79, .95, 1.70, 1.95) if empty else (.50, .78, .98, 1.47, 1.71)
+        out, clear, fetched, mouth, insert = (.53, .88, 1.12, 1.88, 2.13) if empty else (.60, .89, 1.10, 1.61, 1.86)
         pouch = (-.13, -.33, .08)
         if empty:
             for f, m in free_fall(rig, xyz(WELL), .062, xyz((0, -.13, -.10)), 5, round(out*FPS), round(clear*FPS)):
@@ -164,7 +163,7 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
                                   (mouth, WELL*.068+Vector((-.003,0,.003)), (3,0,-3), 1), (insert-.09, WELL*.048, (0,0,0), 1),
                                   (insert, -.0015*WELL, (0,0,0), 1), (insert+.05, (0,0,0), (0,0,0), 1), (d-1/FPS, (0,0,0), (0,0,0), 1)]: key(spare, time, loc, rot, s)
         for k in (.06, .30, .60, .94): pose('right', k*d, p=indexed)
-        for time, s in [(out-.07,0), (out-.02,1), (out+.02,1), (out+.08,0)]: key(mag_catch, time, (.0015*s,0,0))
+        for time, s in [(out-.13,0), (out-.04,1), (out+.04,1), (out+.14,0)]: key(mag_catch, time, (.0015*s,0,0))
         if empty: key(rounds, 0, scale=0)
         # The left hand drops off the handguard, then straight to the magazine or the pouch.
         aimed = turned('magazine'); held = ref['magazine']['pose']
@@ -179,32 +178,37 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
         # Drop clear of the rail adapter before turning toward the magazine.
         pose('left', .065, support + Vector((0,-.034,0))); pose('left', .125, support + Vector((-.022,-.074,.012)))
         if empty:
-            pose('left', .25, support + Vector((-.055,-.110,.050)), half, cupped)
-            pose('left', .50, Vector(ref['magazine']['pos']) + aside(.50, pouch), aimed, relaxed('left'))
+            # The thumb presses the catch on the hand's way to the pouch, and the empty drops.
+            press = Vector(ref['boltRelease']['pos']) + Vector(ref['magazineRelease']['thumb']) - Vector(ref['boltRelease']['thumb'])
+            pose('left', .23, [-.130,-.122,-.030], half, cupped)
+            contact('boltRelease', out-.19, press + Vector((-.030,-.006,.008)))
+            for time, sunk in [(out-.13,0), (out-.04,.0015), (out+.04,.0015)]: contact('boltRelease', time, press + Vector((sunk,0,0)))
+            contact('boltRelease', out+.13, press + Vector((-.050,-.050,.030)))
+            pose('left', out+.32, Vector(ref['magazine']['pos']) + aside(out+.32, pouch), aimed, relaxed('left'))
         else:
-            pose('left', .24, [-.108,-.128,-.060], half, cupped)
-            ride(mag, .36, clear, lambda time: magazine_pose(time, out))
+            pose('left', .26, [-.108,-.128,-.060], half, catch_thumb(cupped, 0))
+            ride(mag, .39, clear, lambda time: catch_thumb(held, ease((time-out+.15)/.10), ease((time-out-.11)/.17)))
         ride(spare, fetched, insert+.05)
         pose('left', insert+.13, [-.092,-.140,-.010], aimed, relaxed('left'))
         if empty:
-            for time, z in [(0,.038), (2.415,.038), (2.4625,0), (d,0)]: key(bolt, time, (0,0,z))
-            for time, angle in [(0,0), (2.36,0), (2.415,-9), (2.50,0)]: key(release, time, rot=(0,0,angle))
-            pose('left', 2.23, [-.100,-.128,.012], turned('boltRelease'), relaxed('left'))
+            for time, z in [(0,.038), (2.755,.038), (2.80,0), (d,0)]: key(bolt, time, (0,0,z))
+            for time, angle in [(0,0), (2.64,0), (2.74,-9), (2.90,0)]: key(release, time, rot=(0,0,angle))
+            pose('left', 2.46, [-.100,-.128,.012], turned('boltRelease'), relaxed('left'))
             rm = Matrix.LocRotScale(rest[release][0], rest[release][1], Vector((1,1,1)))
             pad = xyz(ref['boltRelease']['thumb'])
-            for f in range(math.ceil(2.34*FPS), math.floor(2.4625*FPS)+1):
+            for f in range(math.ceil(2.58*FPS), math.floor(2.80*FPS)+1):
                 scene.frame_set(f)
                 delta = release.matrix_local @ rm.inverted()
                 contact('boltRelease', f/FPS, Vector(ref['boltRelease']['pos']) + CI @ (delta @ pad-pad))
-            pose('left', 2.55, [-.112,-.128,-.050], half)
+            pose('left', 2.90, [-.112,-.128,-.050], half)
         else:
-            pose('left', 1.90, [-.110,-.132,-.075], half)
+            pose('left', 2.07, [-.110,-.132,-.075], half)
         pose('left', d-.20, support + Vector((-.022,-.074,.012)))
         pose('left', d-.13, support + Vector((0,-.040,0)))
         pose('left', d-.065)
         clips[name]['contactWindows'] = carried
         clips[name]['events'] = [{'time': .02*d, 'event': 'start'}, {'time': out, 'event': 'magout'}, {'time': insert, 'event': 'magin'}, {'time': d-.0001, 'event': 'end'}]
-        if empty: clips[name]['events'] += [{'time': clear, 'event': 'magdrop'}, {'time': 2.4625, 'event': 'boltrelease'}]
+        if empty: clips[name]['events'] += [{'time': clear, 'event': 'magdrop'}, {'time': 2.80, 'event': 'boltrelease'}]
         clips[name]['events'].sort(key=lambda e: e['time']); finish(name)
     d = 4
     begin('Inspect', d)
