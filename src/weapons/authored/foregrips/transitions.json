@@ -28,8 +28,8 @@
         "openFingers": 0.55,
         "bow": [-0.11, -0.031, -0.09],
         "clips": {
-          "Reload_Tactical": [0.01, 0.3, 3.16, 3.36],
-          "Reload_Empty": [0.02, 0.38, 4.55, 4.76]
+          "Reload_Tactical": [0.01, 0.24, 2.93, 3.18],
+          "Reload_Empty": [0.01, 0.24, 2.93, 3.18]
         }
       },
       "mcx": {
@@ -88,8 +88,8 @@
         "peelPhase": 0.42,
         "bow": [-0.148, -0.103, -0.08],
         "clips": {
-          "Reload_Tactical": [0.01, 0.3, 3.144, 3.371],
-          "Reload_Empty": [0.014, 0.38, 4.591, 4.768]
+          "Reload_Tactical": [0.01, 0.24, 2.93, 3.18],
+          "Reload_Empty": [0.01, 0.24, 2.93, 3.18]
         }
       },
       "mcx": {

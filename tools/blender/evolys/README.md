@@ -26,8 +26,10 @@ Sources: `geometry.py` (every shape, in millimetres on the bore), `build.py` (fi
   shown with it.
 - `MOUNT_rail` (right side) takes the TOR Mini or TLR; `MOUNT_foregrip` (underside) takes
   either grip independently.
-- The left hand charges from outboard, two fingers hooked ahead of the knob: the knob stands
-  beside the optics, so a hand over the rail would pass through them.
+- Both reloads swap the pouch with its belt attached: the old belt slides out behind its pouch, and
+  the hand lifts the fresh one into the tray. Whatever a hand carries, it follows every frame.
+- The right hand racks the right-side handle while the left holds the gun up. It hooks the knob
+  from outboard and below: a hand over the rail would pass through the optics.
 
 References: [FN America's side and three-quarter renders](https://fnamerica.com/products/machine-guns/fn-evolys-7-62/)
 (all datums, at one uniform scale), [FN's 7.62 studio photo and bench photos](https://sadefensejournal.com/visiting-fnh-u-k-and-getting-hands-on-with-the-ultralight-evolys-machine-gun/),

@@ -6,7 +6,7 @@ import json
 import math
 import bpy
 from mathutils import Vector, Quaternion, Matrix
-from common import fcurves
+from common import ease, fcurves
 from review_hands import author_review_hands
 
 C=Matrix(((1,0,0),(0,0,-1),(0,1,0)));CI=C.inverted();FPS=120
@@ -47,14 +47,14 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
         o=cs['thumb_base'];o.rotation_quaternion=quat(eq(p['thumbBase']));o.rotation_quaternion.make_compatible(quat(eq(data['grip']['thumbBase'])));o.keyframe_insert('rotation_quaternion',frame=f)
         for j in range(2):
             o=cs[f'thumb_{j}'];o.rotation_quaternion=quat(eq((-p['thumb'][j],0,0)));o.keyframe_insert('rotation_quaternion',frame=f)
-    def bone_pose(time,phase=0,load=1):
+    def bone_pose(time,phase=0,load=1,carry=Matrix()):
         for i,pb in enumerate(belt.pose.bones):
-            delta=xyz(Vector(belt_pos(i-phase))-Vector(belt_pos(i)))
+            delta=xyz(carry@Vector(belt_pos(i-phase))-Vector(belt_pos(i)))
             pb.location=pb.bone.matrix_local.to_3x3().inverted()@delta
             before=Vector(belt_pos(i+.01))-Vector(belt_pos(i));after=Vector(belt_pos(i-phase+.01))-Vector(belt_pos(i-phase))
             angle=math.atan2(after.y,after.x)-math.atan2(before.y,before.x)
             basis=pb.bone.matrix_local.to_3x3();pb.rotation_mode='QUATERNION'
-            pb.rotation_quaternion=(basis.inverted()@C@Matrix.Rotation(angle,3,'Z')@CI@basis).to_quaternion()
+            pb.rotation_quaternion=(basis.inverted()@C@carry.to_3x3()@Matrix.Rotation(angle,3,'Z')@CI@basis).to_quaternion()
             pb.scale=(load,)*3
             for prop in ('location','rotation_quaternion','scale'):pb.keyframe_insert(prop,frame=time*FPS,group=pb.name)
     def begin(name,duration):
@@ -93,10 +93,26 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
     indexed=index_pose((.235,.03,.12),.03)
     # Retract past the guard before extending the index alongside the receiver.
     clear_guard=index_pose((.273,.113,.388),.270)
-    def contact(name,time,pos=None):
-        data=ref[name];pose('left',time,pos or data['pos'],Quaternion((data['quaternion'][3],*data['quaternion'][:3])),data['pose'])
+    def turned(name):
+        q=ref[name]['quaternion'];return Quaternion((q[3],*q[:3]))
+    def contact(name,time,pos,q=None,side='left'):
+        data=ref[name];pose(side,time,pos,q or turned(name),data['pose'])
+    def frames(first,last):return [f/FPS for f in range(math.ceil(first*FPS),math.floor(last*FPS)+1)]
+    def moved(part,time):
+        """The part's motion from rest at a frame, in game space."""
+        # Keys blend by component, so an evaluated rotation is not yet a unit quaternion.
+        scene.frame_set(round(time*FPS));now,start=(Matrix.LocRotScale(*pose,None) for pose in ((part.location,part.rotation_quaternion.normalized()),rest[part.name]))
+        return CI.to_4x4()@now@start.inverted()@C.to_4x4()
+    carried=[]  # the clip's rigid carries: first, last, part, contact, side
+    def ride(name,part,first,last,side='left',base=None,q=None,grip=None,turn=1):
+        """Follow the evaluated part every frame: interpolated endpoints let the glove slide off it.
+        `grip` stays on the part while the wrist takes only `turn` of its rotation."""
+        if turn==1:carried.append([first,last,part.name,name,side])
+        base=Vector(base or ref[name]['pos']);grip=Vector(grip or base);q=q or turned(name)
+        for time in frames(first,last):
+            m=moved(part,time);wrist=Quaternion().slerp(m.to_quaternion(),turn)
+            contact(name,time,m@grip+wrist@(base-grip),wrist@q,side)
     release=Vector(ref['grips']['left']['pos'])+Vector((0,-.065,0))
-    outboard=[-.26,release.y,release.z]
     begin('Idle',0);key(bolt,0,(0,0,.050));finish('Idle')  # single rest pose
     duration=60/700
     for name in ('Fire','Last_Shot'):
@@ -110,69 +126,75 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
         p=index_pose((.370,.462,.613),.340)
         pose('right',.010,p=p);pose('right',.040,p=p);pose('right',.075)
         clips[name]['events']=[{'time':.014,'event':'review_ignition'},{'time':.042,'event':'review_feed'}];finish(name)
+    # Knuckles forward and thumb up: the forearm passes through here between palm-up and palm-down.
+    z=-Vector((.8,.25,-.55)).normalized();y=Vector((-.45,.1,-.88));y=(y-z*y.dot(z)).normalized()
+    edge=Matrix((y.cross(z),y,z)).transposed().to_quaternion()
+    # The belt's free end stands this many rounds down the feed path in a fresh pouch.
+    TAB=3.5
     for name,d,empty in [('Reload_Tactical',3.4,False),('Reload_Empty',4.8,True)]:
-        begin(name,d)
-        # Both reloads open the SIDE cover, replace the pouch, seat the short
-        # starter belt and close the cover; only empty reload racks the handle.
-        # Push the whole gun/hand rig forward before rolling the feed side up.
-        # The old +25 mm pullback swung the buttpad into the player's head.
-        for k,loc,rot in [(.12,(.04,-.015,-.14),(-8,8,18)),(.70,(.04,-.015,-.14),(-8,8,18)),(.95,(0,0,0),(0,0,0))]:key(rig,k*d,loc,rot)
-        out=.28;insert=.70
-        for k,a in [(0,0),(.16,0),(.23,-100),(.66,-100),(.77,0),(1,0)]:key(cover,k*d,rot=(0,a,0))
-        for k,loc,s in [(0,(0,0,0),1),(.25,(0,0,0),1),(.28,(-.04,-.035,0),1),(.38,(-.08,-.25,.06),0),(.995,(0,0,0),0),(1,(0,0,0),1)]:key(pouch,k*d,loc,scale=s)
-        for k,loc,s in [(0,(-.08,-.25,.06),0),(.40,(-.08,-.25,.06),1),(.49,(-.045,-.12,.02),1),(.57,(0,0,0),1),(.995,(0,0,0),1),(1,(0,0,0),0)]:key(spare,k*d,loc,scale=s)
-        for k,load in [(0,0 if empty else 1),(.23,0),(.69,0),(.70,1),(1,1)]:bone_pose(k*d,load=load)
-        for k in (.04,.97):pose('right',k*d,p=clear_guard)
-        for k in (.08,.40,.75,.94):pose('right',k*d,p=indexed)
-        # Keep the fingers curled until below and outboard of the lower rail.
-        pose('left',.025*d,release)
-        pose('left',.05*d,outboard)
-        pose('left',.08*d,[-.26,.035,-.190],p=relaxed('left'))
-        contact('feed',.16*d);contact('feed',.23*d,[-.15,.083,-.15])
-        pose('left',.245*d,[-.175,-.06,-.078],p=relaxed('left'))
-        contact('pouch',.265*d,[-.17,-.215,-.058])
-        removed=Vector(ref['pouch']['pos'])+Vector((-.08,-.25,.06))
-        contact('pouch',.28*d);contact('pouch',.38*d,removed);contact('pouch',.40*d,removed);contact('pouch',.57*d)
-        # Retract outboard before lifting from the pouch to the feed mouth;
-        # a direct interpolated lift sweeps the sleeve through the pouch.
-        pose('left',.595*d,[-.165,-.14,-.078],p=relaxed('left'))
-        pose('left',.62*d,[-.175,.035,-.0675],p=relaxed('left'))
-        # Follow the evaluated pouch path at authoring frequency, not merely
-        # an endpoint interpolation that lets the glove detach mid-stroke.
-        for first,last,part in [(.27,.375,pouch),(.40,.57,spare)]:
-            for f in range(math.ceil(first*d*FPS),math.floor(last*d*FPS)+1):
-                scene.frame_set(f);pm=Matrix.LocRotScale(part.location,part.rotation_quaternion,Vector((1,1,1)))
-                gm=CI.to_4x4()@pm@C.to_4x4();contact('pouch',f/FPS,gm@Vector(ref['pouch']['pos']))
-        contact('feed',.64*d);contact('feed',.70*d);contact('feed',.760*d,[-.145,.095,-.1175])
+        begin(name,d);carried.clear()
+        # Both reloads swing the side cover open, swap the pouch with its belt, lay the fresh
+        # belt in the tray and push the cover shut; only the empty one then racks the handle.
+        # Raise and turn the feed side to the eye, and let every contact knock the gun.
+        work=[(.34,(-.030,.052,-.100),(9,21,-9)),(.50,(-.030,.054,-.098),(10,22,-10)),(.57,(-.026,.052,-.100),(10,20,-8)),(.74,(-.030,.056,-.098),(11,23,-11)),
+              (.98,(-.030,.058,-.098),(12,23,-11)),(1.06,(-.034,.044,-.096),(9,24,-13)),(1.22,(-.028,.060,-.100),(13,22,-9)),(1.42,(-.027,.049,-.102),(9,20,-6)),(1.64,(-.031,.057,-.099),(12,23,-11)),
+              (1.82,(-.030,.055,-.100),(11,22,-10)),(1.89,(-.028,.069,-.102),(14,21,-8)),(2.08,(-.030,.056,-.100),(11,23,-11)),(2.36,(-.027,.053,-.101),(10,21,-9)),
+              (2.62,(-.030,.055,-.100),(11,22,-10)),(2.76,(-.019,.049,-.104),(8,18,-5)),(2.90,(-.028,.050,-.098),(9,19,-9))]
+        for time,loc,rot in work:key(rig,time,loc,rot)
+        emptied,fresh,seated,laid=1.28,1.38,1.86,2.32
+        for time,a in [(.46,0),(.70,-96),(.78,-104),(.88,-99),(1.00,-100),(1.06,-103),(1.16,-100),(1.84,-100),(1.90,-97),(2.00,-100),(2.57,-100),(2.76,0)]:key(cover,time,rot=(0,a,0))
+        away=(-.08,-.34,.06)
+        for time,loc,rot,s in [(.98,(0,0,0),0,1),(1.04,(-.004,-.022,.002),-2,1),(emptied,away,-16,0)]:key(pouch,time,loc,(0,0,rot),s)
+        for time,loc,rot,s in [(fresh,away,-16,1),(1.66,(-.010,-.060,.006),-5,1),(1.78,(-.002,-.020,0),0,1),(seated,(0,.002,0),0,1),(1.91,(0,0,0),0,1)]:key(spare,time,loc,(0,0,rot),s)
+        # The old belt slides out of the tray behind its pouch; the fresh one is drawn up into it.
+        def slack(time):return TAB*(ease((time-1.00)/.12) if time<fresh else 1-ease((time-2.12)/(laid-2.12)))
+        for time in frames(.98,laid):
+            bone_pose(time,-slack(time),int(time>=fresh or not empty and time<emptied),moved(pouch if time<fresh else spare,time))
+        if empty:bone_pose(0,load=0)
+        # Left hand: off the handguard, unlatch and fling the cover open.
+        leave=lambda pos,time,q=edge:pose('left',time,pos,q=q,p=relaxed('left'))
+        pose('left',.03);pose('left',.12,release)
+        leave([-.205,-.010,-.140],.24);leave([-.210,.050,-.060],.31)
+        # Pinch the latch with the wrist dropped in line with the forearm.
+        feed=Vector(ref['feed']['pos']);rise=Quaternion((0,0,1),math.radians(24));pinch=Vector((-.045,.052,-.115));latch=Vector((-.045,.088,-.040))
+        reach=latch+rise@(feed-pinch);unlatch=rise@turned('feed')
+        contact('feed',.38,reach,unlatch)
+        ride('feed',cover,.44,.63,base=reach,q=unlatch,grip=latch,turn=.45)
+        # Drop under the pouch, strip it away and come back with the next one.
+        leave([-.235,-.050,-.110],.78)
+        contact('pouch',.92,Vector(ref['pouch']['pos'])+Vector((-.012,-.014,0)))
+        ride('pouch',pouch,.98,emptied);ride('pouch',spare,fresh,1.94)
+        # Up the pouch's outer face to the belt tab, and draw it across the tray.
+        leave([-.190,-.075,-.095],2.02)
+        for time in frames(2.12,laid+.04):contact('feed',time,feed+Vector(belt_pos(2+slack(time)))-Vector(belt_pos(2)))
+        # Back out from under the optic, duck under the open cover, and push it shut.
+        leave([-.235,.040,-.070],2.41);leave([-.290,-.010,-.140],2.47);leave([-.290,.040,-.205],2.53)
+        ride('cover',cover,2.59,2.82,grip=(-.0485,.090,-.122),turn=.5)
+        leave([-.205,.010,-.140],2.92);leave([-.205,-.045,-.200],2.99)
+        pose('right',.04*d,p=clear_guard);pose('right',.08*d,p=indexed)
+        key(bolt,0,(0,0,.050));key(bolt,d,(0,0,.050))
+        pose('left',3.07,release);pose('left',3.16)
         if empty:
-            for k,z in [(0,.050),(.80,.050),(.88,.065),(.93,.050),(1,.050)]:key(bolt,k*d,(0,0,z))
-            for k,z in [(0,0),(.82,0),(.88,.065),(.93,0),(1,0)]:key(charging,k*d,(0,0,z))
-            # Carry the released hand behind the optic, palm vertical and
-            # fingers down, instead of stretching above the sight/shoulder line.
-            passage=Quaternion((0,0,math.sqrt(.5),math.sqrt(.5)))
-            pose('left',.773*d,[-.20,.02,.14],q=passage,p=relaxed('left'))
-            pose('left',.791*d,[.20,.02,.14],q=passage,p=relaxed('left'))
-            # Reach the knob from outboard, clear of the receiver.
-            contact('charging',.809*d,[0.215,0.019,-.170])
-            wrist=Vector(ref['charging']['pos']);contact('charging',.82*d)
-            # Follow the evaluated handle stroke, as with the pouch.
-            for f in range(math.ceil(.82*d*FPS),math.floor(.88*d*FPS)+1):
-                scene.frame_set(f);contact('charging',f/FPS,wrist+CI@charging.location)
-            contact('charging',.88*d,wrist+Vector((0,0,.065)))
-            pose('left',.91*d,[.20,.02,.14],q=passage,p=relaxed('left'))
-            pose('left',.94*d,[-.26,.02,.14],q=passage,p=relaxed('left'))
+            # The handle is on the right: the left hand holds the gun up while the firing
+            # hand reaches over, racks it and comes back to the grip.
+            for time,loc,rot in [(3.28,(-.020,.030,-.090),(3,8,14)),(3.56,(-.030,.034,-.092),(1,4,24)),(3.70,(-.030,.034,-.092),(1,4,24)),(3.90,(-.032,.026,-.066),(5,2,26)),(4.04,(-.030,.034,-.096),(0,5,23)),(4.28,(-.020,.022,-.070),(1,3,12)),(4.60,(0,-.003,-.004),(-.6,0,-1)),(4.76,(0,0,0),(0,0,0))]:key(rig,time,loc,rot)
+            for time,z in [(3.68,0),(3.88,.065),(3.95,.065),(4.01,0)]:key(charging,time,(0,0,z))
+            for time,z in [(3.68,.050),(3.88,.065),(4.01,.050)]:key(bolt,time,(0,0,z))
+            hooked=Vector(ref['charging']['pos']);open_hand=relaxed('right');approach=turned('charging')
+            pose('right',3.10,p=indexed)
+            pose('right',3.24,[.085,-.070,.130],p=open_hand)
+            pose('right',3.42,hooked+Vector((.045,-.050,.075)),q=approach,p=open_hand)
+            contact('charging',3.57,hooked+Vector((.004,.022,-.004)),side='right')
+            ride('charging',charging,3.66,3.94,'right')
+            pose('right',4.08,hooked+Vector((.045,-.020,.110)),q=approach,p=open_hand)
+            pose('right',4.26,[.085,-.070,.130],p=open_hand)
+            pose('right',4.39,p=indexed)
         else:
-            key(bolt,0,(0,0,.050));key(bolt,d,(0,0,.050))
-            # Retract fully outboard before returning alongside a long optic.
-            pose('left',.81*d,[-.24,.095,-.16],p=relaxed('left'))
-            pose('left',.90*d,[-.24,.085,-.35],p=relaxed('left'))
-        pose('left',(.955 if empty else .94)*d,outboard,p=relaxed('left'))
-        pose('left',.97*d,outboard)
-        pose('left',.98*d,release)
-        pose('left',.985*d)
-        clips[name]['beltClearTime']=.23*d;clips[name]['beltInsertTime']=insert*d
-        clips[name]['events']=[{'time':.02*d,'event':'start'},{'time':out*d,'event':'magout'},{'time':insert*d,'event':'magin'}]
-        if empty:clips[name]['events'] += [{'time':.88*d,'event':'charge'},{'time':.93*d,'event':'boltrelease'}]
+            for time,loc,rot in [(3.18,(-.010,.012,-.034),(2,7,-2)),(3.32,(0,-.003,-.003),(-.5,0,.5)),(3.38,(0,0,0),(0,0,0))]:key(rig,time,loc,rot)
+        pose('right',.94*d,p=indexed);pose('right',.97*d,p=clear_guard)
+        clips[name]['contactWindows']=list(carried)
+        clips[name]['events']=[{'time':.02*d,'event':'start'},{'time':1.00,'event':'magout'},{'time':seated,'event':'magin'}]
+        if empty:clips[name]['events'] += [{'time':3.72,'event':'charge'},{'time':4.00,'event':'boltrelease'}]
         clips[name]['events'].append({'time':.995*d,'event':'end'});finish(name)
 
     # Let the feed side settle before rolling the supported receiver over.

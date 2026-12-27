@@ -1,18 +1,11 @@
 import type * as THREE from 'three';
 
-import { hasOwn } from '../core/guards.ts';
 import { sampleAuthoredFire } from './authored-actions.ts';
 import { createAuthoredRig } from './authored-rig.ts';
 import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
 import handReference from './authored/fn-evolys-762/hand-reference.json' with { type: 'json' };
 import manifest from './authored/fn-evolys-762/manifest.json' with { type: 'json' };
 import type { WeaponAnimation } from './runtime-types.ts';
-
-/** Reload clips hide the belt between their clear and insert beats. */
-const BELT_RELOADS = {
-  Reload_Tactical: manifest.clips.Reload_Tactical,
-  Reload_Empty: manifest.clips.Reload_Empty,
-};
 
 export const EVOLYS: AuthoredWeaponSpec<'lmg'> = {
   id: 'lmg',
@@ -34,6 +27,8 @@ export function createEvolysAnimation(model: AuthoredWeapon<'lmg'>): WeaponAnima
   });
   const { node } = rig;
   const belt = node('belt_mesh');
+  const pouch = node('pouch');
+  const sparePouch = node('pouch_spare');
   const bones = Array.from({ length: manifest.belt.rounds }, (_, i): THREE.Object3D =>
     node(`belt_${i}`)
   );
@@ -66,9 +61,9 @@ export function createEvolysAnimation(model: AuthoredWeapon<'lmg'>): WeaponAnima
       lastRounds = remainingRounds;
       const gesture = sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty);
       const firing = !gesture && this.fireTime < manifest.clips.Fire.duration;
-      const belt = gesture && hasOwn(BELT_RELOADS, gesture) ? BELT_RELOADS[gesture] : undefined;
-      const loaded = !belt || clipTime < belt.beltClearTime || clipTime >= belt.beltInsertTime;
-      this._beltVisibility(remainingRounds, firing, loaded);
+      // A belt comes and goes with its pouch; the fresh one shows full until the reload ends.
+      const rounds = sparePouch.visible ? bones.length : remainingRounds;
+      this._beltVisibility(rounds, firing, pouch.visible || sparePouch.visible);
     },
   };
   return animation;

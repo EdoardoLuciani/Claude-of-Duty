@@ -56,11 +56,11 @@
           "event": "start"
         },
         {
-          "time": 0.9520000000000001,
+          "time": 1.0,
           "event": "magout"
         },
         {
-          "time": 2.38,
+          "time": 1.86,
           "event": "magin"
         },
         {
@@ -68,8 +68,22 @@
           "event": "end"
         }
       ],
-      "beltClearTime": 0.782,
-      "beltInsertTime": 2.38
+      "contactWindows": [
+        [
+          0.98,
+          1.28,
+          "pouch",
+          "pouch",
+          "left"
+        ],
+        [
+          1.38,
+          1.94,
+          "pouch_spare",
+          "pouch",
+          "left"
+        ]
+      ]
     },
     "Reload_Empty": {
       "frames": [
@@ -83,19 +97,19 @@
           "event": "start"
         },
         {
-          "time": 1.344,
+          "time": 1.0,
           "event": "magout"
         },
         {
-          "time": 3.36,
+          "time": 1.86,
           "event": "magin"
         },
         {
-          "time": 4.224,
+          "time": 3.72,
           "event": "charge"
         },
         {
-          "time": 4.464,
+          "time": 4.0,
           "event": "boltrelease"
         },
         {
@@ -103,8 +117,29 @@
           "event": "end"
         }
       ],
-      "beltClearTime": 1.104,
-      "beltInsertTime": 3.36
+      "contactWindows": [
+        [
+          0.98,
+          1.28,
+          "pouch",
+          "pouch",
+          "left"
+        ],
+        [
+          1.38,
+          1.94,
+          "pouch_spare",
+          "pouch",
+          "left"
+        ],
+        [
+          3.66,
+          3.94,
+          "charging_handle",
+          "charging",
+          "right"
+        ]
+      ]
     },
     "Inspect": {
       "frames": [
@@ -151,7 +186,7 @@
     "primitives": 12,
     "materials": 1,
     "images": 3,
-    "bytes": 15274720
+    "bytes": 15727880
   },
   "textureResolution": 2048,
   "belt": {
