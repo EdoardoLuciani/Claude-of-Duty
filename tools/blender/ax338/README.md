@@ -30,7 +30,7 @@ but holds its own copy of the other surfaces the hands touch, so change both whe
 
 `contact.py` measures how deep the gloves sink into the rifle. The left hand stays within its 1 mm
 allowance in every clip, and the right hand at rest, firing and inspecting.
-**Known failure:** the right hand exceeds it on the bolt knob and while entering or leaving the
+**Known failure:** the right hand exceeds it on the bolt handle and while entering or leaving the
 trigger guard. Reproduce with:
 
 ```sh

@@ -116,7 +116,7 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,trigger):
     for k,loc,rot in [(0,(0,0,0),(0,0,0)),(.12,(0,0,0),(0,0,0)),(.16,(0,0,0),(0,0,60)),(.22,(0,0,pull),(0,0,60)),(.40,(0,0,pull),(0,0,60)),(.52,(0,0,0),(0,0,60)),(.74,(0,0,0),(0,0,0)),(1,(0,0,0),(0,0,0))]:
         key(bolt,k*d,loc,rot)
     release_right(.055,.07*d);grasp_right(.032,.07*d)
-    pose('right',.095*d,beside,p=opened);reach_bolt(.105*d,off_closed)
+    pose('right',.085*d,beside,p=opened);reach_bolt(.107*d,off_closed)
     reach_bolt(.12*d,ref['bolt']['pos'])
     follow_bolt(.12*d,.76*d)
     reach_bolt(.79*d,off_closed)
@@ -159,7 +159,7 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,trigger):
             pose('right',.025*d,beside,p=opened)
             reach_bolt(.040*d,off_closed)
             follow_bolt(.05*d,.13*d)
-            reach_bolt(.15*d,off_open)
+            reach_bolt(.142*d,off_open)
             pose('right',.155*d,beside,p=opened);pose('right',.17*d,p=opened)
             grasp_right(.17*d,.24*d,True);grasp_right(.74*d,.78*d)
             # Stay seated until unwrap begins; otherwise the next lateral

@@ -17,7 +17,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import glb
 from review_hands import without_review_hands
 from ax338.actions import author_actions
-from ax338.geometry import BORE, CROWN, GRIP_ROWS, GRIP_Z, HINGE, KNOB, LIGHT_Z, LOWER_RAIL, MUZZLE, PAD_BACK, RAIL_TOP, REAR_SIGHT, SIDE_RAIL, SIGHT_Y, SLOT_ONE, TRIGGER, build_geometry, cover_belly
+from ax338.geometry import BORE, CROWN, GRIP_ROWS, GRIP_Z, HINGE, KNOB, LIGHT_Z, LOWER_RAIL, MUZZLE, PAD_BACK, RAIL_TOP, REAR_SIGHT, SIDE_RAIL, SIGHT_Y, SLOT_ONE, TRIGGER, build_geometry, cover_belly, grip_at
 from prop_kit.shapes import circle
 from sampled_actions import prepare_export_actions
 from reflectance import STEEL
@@ -54,11 +54,11 @@ def detail(d):
     drive_heads(d, {'Chassis screw': (2.4, 'hex'), 'Grip screw': (2.4, 'hex'), 'Cheek lock': (2.6, 'hex')})
     d.screw('Cheek lock', at(23.6, 48.5, 225), (1, 0, 0), 10, 'slot')
     for side in (-1, 1):
-        start = -148 if side < 0 else -176
+        start = -128 if side < 0 else -146    # each reads clear of the pins and the forend's seam
         d.text(action, 'ACCURACY INTERNATIONAL', side, .0205, at(start, 79), .0021, 'sans', color=CUT, depth=-1.5)
         d.text(action, 'AX338  .338 LM', side, .0205, at(start, 74.6), .0021, 'sans', color=CUT, depth=-1.5)
         pin(action, side, 20.5, (-134, 80), 1.6)
-        pin(action, side, 20.5, (-188, 63), 2, 'hex')
+        pin(action, side, 20.5, (-188, 68.5), 2, 'hex')
         # Moulded blanks, the stock's hand channel, and the parting line of its foot.
         for z, r in ((248.5, 4), (202, 5)):
             d.stamp(stock, at(side * 21, 43, z), (side, 0, 0), (0, 1, 0), circle(r, 32), .5, raised=True, round=.3)
@@ -67,9 +67,9 @@ def detail(d):
         line(stock, side, 21, (284, -55.6), (330, -55.6), .8, .5)
         # Slits that let the grip insert flex.
         for y, z in ((-4, 96), (-19, 104.5), (-34, 113), (-50, 120)):
-            line(insert, side, 17, (z - 13, y - 1), (z + 6, y + 1.2), 1.7, 1.5, round=.5)
+            line(insert, side, grip_at(y)[2] + .7, (z - 13, y - 1), (z + 6, y + 1.2), 1.7, 2.2, round=.5)
         # Magazine: one pressed rib up each wall, and the cheekpiece's two halves.
-        line('Magazine steel body', side, 17, (-94.5, 40), (-94.5, -28), 4.4, 1.2, round=.5)
+        line('Magazine steel body', side, 17, (-94.5, 40), (-94.5, -28), 4.4, .7, round=.5)
         line('Cheekpiece', side, 21.6, (179, 82), (318, 82), .8, .6)
         line('Tube carrier', side, 22, (-152, 57.4), (-277, 57.4), .7, .35)
     d.bands('Bolt head', at(0, BORE, -119.5), 11, 1.2, .6, count=2, pitch=3.6)

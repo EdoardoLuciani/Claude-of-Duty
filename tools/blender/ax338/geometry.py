@@ -85,15 +85,15 @@ def build_geometry(asset, rigid, mats):
     # ------------------------------------------------ grip housing and trigger
     housing = plate('Grip housing', -19.6, 19.6, [(108, 59.6), (54, 60.2), (-21, 60), (-26, 50.6), (-29.6, 37), (-27.6, 25), (-25.4, 14), (-14, 20.6), (47, 20.6), (56, 16), (90.4, 16), (93.6, 21), (98, 24.8),
                                                   (103, 26), (108, 26.2)], tan, body, 3.6)
-    notch(housing, -5, 6, 14, 40, 56, 70)
+    notch(housing, -5, 6, 14.2, 40, 56, 70)
     # The guard bow flares forwards into the housing, as wide as the chassis it butts against.
     shoulder = [(26, 19.6, -29, -7), (18, 19.4, -26.6, -8.4), (8, 17.4, -24.2, -9), (0, 14.8, -22.6, -8.8), (-6, 12.4, -20.6, -7), (-11, 10.8, -17.4, -3), (-15, 10, -12.4, 4), (-17.3, 8.6, -6, 10)]
     front_post = loft('Guard shoulder', [[(half * squircle(a)[0], y, (front + back) / 2 + (back - front) / 2 * squircle(a)[1]) for a in range(0, 360, 15)] for y, half, front, back in shoulder], tan, body, 0)
     bow = eased([(-14, -13.5), (-8, -17.4), (28, -17.4), (37, -16), (45.4, -11.4), (51, -8), (56, -7), (61, -9)], 2) + [(61, 21), (-14, 21)]
     ring = plate('Tan trigger guard', -10.2, 10.2, bow, tan, body, 2.4)
-    inner = fillet([(-9, -13.5), (46, -13.5), (46, 20), (-9, 20)], [11, 15, 11, 11], 5)
-    for part in (ring, front_post):
-        window(part, -40, 40, inner, 0)
+    # The shoulder's opening stands back a hair, so its wall never lies flush with the bow's.
+    for part, k in ((ring, 0), (front_post, .2)):
+        window(part, -40, 40, fillet([(-9 - k, -13.5 - k), (46 + k, -13.5 - k), (46 + k, 20 + k), (-9 - k, 20 + k)], [11 + k, 15 + k, 11 + k, 11 + k], 5), 0)
 
     turn = [360 * i / 28 for i in range(28)]
     loft('Pistol grip spine', [[(half * squircle(a)[1], y, (back + front) / 2 + (back - front) / 2 * squircle(a)[0]) for a in turn] for y, back, front, half in GRIP_ROWS], tan, body, .3)
@@ -140,7 +140,7 @@ def build_geometry(asset, rigid, mats):
     for i, (y0, y1) in enumerate(((26.4, 36), (36.4, 49), (49.4, 59))):
         x, _, z = HINGE
         cyl('Hinge knuckle', (x, (y0 + y1) / 2, z), 5.4, y1 - y0, black, body if i == 1 else stock, 'Y', 20, .8)
-        box('Hinge strap', (x + 3.4, (y0 + y1) / 2, z + (3.1 if i != 1 else -2.1)), (6, y1 - y0, 7), black, body if i == 1 else stock, .8)
+        box('Hinge strap', (x + 3.4, (y0 + y1) / 2, z + (3.1 if i != 1 else -2.1)), (6, y1 - y0 - .4, 7), black, body if i == 1 else stock, .8)
     turned('Hinge release button', (0, 43, 125), [(14, 4.6), (20.4, 4.6), (21.6, 3.6)], steel, stock, 'X', 20)
 
     side_view = [(138.9, 60.4), (309.6, 61), (309.6, 14.6), (305.4, 13), (301.8, 9.4), (300.2, 4), (301.6, -1.4), (305.4, -5.4), (309.6, -7.4), (309.6, -40.4),
