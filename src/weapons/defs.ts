@@ -293,7 +293,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
       optic: {
         ...OPTIC_FITS,
         // MOUNT_optic is the rearmost seat; each body sits whole grooves forward (rail-slots.json),
-        // clear of the charging-hand sweep and the late empty-reload glove return.
+        // clear of both hands through the reloads.
         railway: { eyeRelief: 0.245 },
         exps3: { eyeRelief: 0.16 },
       },

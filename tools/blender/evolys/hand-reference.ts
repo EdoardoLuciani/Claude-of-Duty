@@ -5,12 +5,14 @@ import { writeFileSync } from 'node:fs';
 import { Arm } from '../../../src/weapons/hands.ts';
 import {
   basis,
+  fitFinger,
   type GripFrame,
   type GripOptions,
   type HandContact,
   handPose,
   type HandSideReference,
   type Side,
+  snapshotFingers,
 } from '../hand-reference.ts';
 
 const grips: Record<Side, GripFrame> = {
@@ -22,7 +24,7 @@ const grips: Record<Side, GripFrame> = {
   left: { pos: [-0.089, 0.006, -0.269], finger: [0.98, -0.1, -0.15], back: [-0.14, -0.985, 0.001] },
 };
 const sides: Partial<Record<Side, HandSideReference>> = {};
-const contacts: Partial<Record<'pouch' | 'feed' | 'charging', HandContact>> = {};
+const contacts: Partial<Record<'pouch' | 'feed' | 'cover' | 'charging', HandContact>> = {};
 const result = { grips, sides };
 for (const side of ['right', 'left'] as const) {
   const g = grips[side];
@@ -67,40 +69,80 @@ for (const side of ['right', 'left'] as const) {
     grip: structuredClone(handPose(arm, 'evolys')),
   };
 }
-for (const [name, g, pose, target] of [
+for (const [name, side, g, pose, target, pads] of [
   [
+    // Cupped under the pouch from outboard, as the hand holds the handguard.
     'pouch',
-    { pos: [-0.094, -0.195, -0.058], finger: [0.1, 0.98, -0.15], back: [-1, 0, 0] },
-    'wrap',
-    { thumb: [-0.075, -0.099, -0.073], thumbPole: [0, 0, 1] },
+    'left',
+    { pos: [-0.108, -0.13, -0.104], finger: [0.99, 0.08, 0], back: [0.08, -0.99, 0] },
+    'open',
+    { thumb: [-0.086, -0.072, -0.128], thumbPole: [0, 0, -1] },
+    [
+      [0.06, -0.1045, -0.137],
+      [0.068, -0.1045, -0.115],
+      [0.062, -0.1045, -0.093],
+      [0.045, -0.1045, -0.071],
+    ],
   ],
   [
     'feed',
+    'left',
     { pos: [-0.132, 0.086, -0.0675], finger: [0.9, 0, -0.436], back: [0, 1, 0] },
     'pinch',
     { index: [-0.043, 0.058, -0.1125], thumb: [-0.047, 0.046, -0.1175], thumbPole: [-1, 0, 0] },
+    [],
   ],
   [
-    'charging',
-    // From outboard, two fingers hooked ahead of the knob: a hand over the top would reach through the optic.
-    { pos: [0.16, 0.019, -0.165], finger: [-0.8, 0.5, -0.36], back: [-0.25, 0.17, -0.95] },
-    'pinch',
-    {
-      fingers: [
-        [0.8, 1.5, 0.9],
-        [0.4, 1.5, 0.9],
-        [0.45, 1.5, 0.9],
-        [0.6, 1.4, 0.9],
-      ],
-      thumb: [0.085, 0.07, -0.15],
-    },
+    // Finger pads flat on the closed cover's outer face.
+    'cover',
+    'left',
+    { pos: [-0.15, 0.08, 0.01], finger: [0.55, 0.08, -0.83], back: [-0.83, 0.05, -0.55] },
+    'open',
+    { thumb: [-0.075, 0.125, -0.055], thumbPole: [0, 1, 0] },
+    [
+      [-0.0485, 0.102, -0.118],
+      [-0.0485, 0.09, -0.126],
+      [-0.0485, 0.078, -0.118],
+      [-0.0485, 0.068, -0.1],
+    ],
   ],
-] satisfies Array<['pouch' | 'feed' | 'charging', GripFrame, string, GripOptions]>) {
-  const arm = new Arm(-1, { scale: 0.97 });
+  [
+    // Two fingers hooked over the knob from outboard, clear of the optics.
+    'charging',
+    'right',
+    { pos: [0.088, 0.082, -0.04], finger: [-0.1, 0.32, -0.94], back: [0.3, 0.9, 0.25] },
+    'pinch',
+    { thumb: [0.05, 0.075, -0.155], thumbPole: [0, -1, 0] },
+    [
+      [0.041, 0.083, -0.1815],
+      [0.058, 0.083, -0.1815],
+    ],
+  ],
+] satisfies Array<
+  [
+    'pouch' | 'feed' | 'cover' | 'charging',
+    Side,
+    GripFrame,
+    string,
+    GripOptions,
+    GripFrame['pos'][],
+  ]
+>) {
+  const arm = new Arm(side === 'left' ? -1 : 1, { scale: side === 'left' ? 0.97 : 1 });
   arm.hand.position.fromArray(g.pos);
   arm.hand.quaternion.copy(basis(g.finger, g.back));
   arm.setPose(pose);
-  arm.fitGrip(name, target);
+  pads.forEach((pad, i): void => fitFinger(arm, i, pad, `EVOLYS ${name}`));
+  arm.fitGrip(
+    name,
+    pads.length
+      ? {
+          ...target,
+          fingers: snapshotFingers(arm).fingers,
+          spread: snapshotFingers(arm).fingerSpread,
+        }
+      : target
+  );
   contacts[name] = {
     pos: g.pos,
     quaternion: arm.hand.quaternion.toArray(),

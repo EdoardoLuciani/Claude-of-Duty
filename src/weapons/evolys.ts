@@ -8,7 +8,8 @@ import handReference from './authored/fn-evolys-762/hand-reference.json' with { 
 import manifest from './authored/fn-evolys-762/manifest.json' with { type: 'json' };
 import type { WeaponAnimation } from './runtime-types.ts';
 
-/** Reload clips hide the belt between their clear and insert beats. */
+/** The spent belt leaves with its pouch at the clear beat; the fresh one arrives full with the
+ * next pouch at the insert beat, and follows the ammunition count once that pouch is seated. */
 const BELT_RELOADS = {
   Reload_Tactical: manifest.clips.Reload_Tactical,
   Reload_Empty: manifest.clips.Reload_Empty,
@@ -68,7 +69,8 @@ export function createEvolysAnimation(model: AuthoredWeapon<'lmg'>): WeaponAnima
       const firing = !gesture && this.fireTime < manifest.clips.Fire.duration;
       const belt = gesture && hasOwn(BELT_RELOADS, gesture) ? BELT_RELOADS[gesture] : undefined;
       const loaded = !belt || clipTime < belt.beltClearTime || clipTime >= belt.beltInsertTime;
-      this._beltVisibility(remainingRounds, firing, loaded);
+      const fresh = belt && clipTime >= belt.beltInsertTime && clipTime < belt.beltSeatedTime;
+      this._beltVisibility(fresh ? bones.length : remainingRounds, firing, loaded);
     },
   };
   return animation;
