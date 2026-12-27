@@ -16,7 +16,6 @@ export const MPX: AuthoredWeaponSpec<'smg'> = {
   hands: handReference,
   ejectDir: [0.82, 0.52, 0.24],
   shell: { caseLen: 0.0192, rimR: 0.00478 },
-  magSize: { len: 0.192 },
   // Source remains +X-forward for reproducible photo/DCC review.
   origin: [0, 0, 0],
 };
@@ -32,7 +31,6 @@ export function createMPXAnimation(model: AuthoredWeapon<'smg'>): WeaponAnimatio
 
   const animation = {
     ...rig,
-    magazineBody: rig.node('magazine_mesh'),
     ejectDelay: EJECT_DELAY,
 
     reset(): void {

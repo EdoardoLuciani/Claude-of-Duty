@@ -1,5 +1,5 @@
 """MPX native mechanisms and shared wrist/finger controls at 120 Hz.
-Game recoil remains reactive. Tactical magazines are retained; only empties drop.
+Game recoil remains reactive. Tactical magazines are retained; the hand lets go of empties out of view.
 Source stays +X forward. Runtime normalizes the GLB basis once, including curves.
 """
 import copy
@@ -137,7 +137,7 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
         contact('magazine', (out-.05)*d)
         removed = Vector(ref['magazine']['pos']) + Vector((-.01, -.29, .06))
         # Tactical: glove carries the partial magazine down into the pouch.
-        # Empty: release the empty at the drop beat, then fetch a fresh one.
+        # Empty: let go of the empty once it is clear, then fetch a fresh one.
         pose('left', clear*d, removed, p=relaxed('left') if empty else ref['magazine']['pose'], q=Quaternion((ref['magazine']['quaternion'][3], *ref['magazine']['quaternion'][:3])))
         contact('magazine', appear*d, removed); contact('magazine', (insert+.025)*d)
         for first, last, part in [(out-.05, clear-.016, mag), (appear, insert+.025, spare)]:
@@ -168,7 +168,6 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
         clips[name]['magazineClearTime'] = clear*d; clips[name]['magazineInsertTime'] = insert*d
         clips[name]['contactWindows'] = [[(out-.05)*d, (clear-.016)*d, 'magazine'], [appear*d, (insert+.025)*d, 'magazine_spare']]
         clips[name]['events'] += [{'time': .02*d, 'event': 'start'}, {'time': out*d, 'event': 'magout'}, {'time': insert*d, 'event': 'magin'}, {'time': d-.0001, 'event': 'end'}]
-        if empty: clips[name]['events'].append({'time': clear*d, 'event': 'magdrop'})
         clips[name]['events'].sort(key=lambda e: e['time']); finish(name)
     d = 4
     begin('Inspect', d)

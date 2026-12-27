@@ -20,7 +20,6 @@ Scratch review: `build.py -- --output DIR`, then `bun build/models.ts mcx DIR`.
   optics (the PM II needs them folded).
 - `MUZZLE_device` holds the three-prong device, hidden under the can. `MOUNT_rail` is a canted
   upper-right adapter; `MOUNT_foregrip` is a baked-in underside adapter.
-- World magazine drops are unavailable because the adapter lacks `magazineBody`.
 
 To review a clip in Blender's Python console:
 

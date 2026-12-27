@@ -9,7 +9,7 @@
     "primitives": 16,
     "materials": 1,
     "images": 3,
-    "bytes": 11935892
+    "bytes": 11935852
   },
   "clips": {
     "Idle": {
@@ -103,10 +103,6 @@
         {
           "time": 0.5,
           "event": "magout"
-        },
-        {
-          "time": 0.8,
-          "event": "magdrop"
         },
         {
           "time": 1.7000000000000002,

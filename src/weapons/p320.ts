@@ -20,7 +20,6 @@ export const P320: AuthoredWeaponSpec<'pistol'> = {
   hands: handReference,
   ejectDir: [0.82, 0.52, 0.24],
   shell: { caseLen: 0.0192, rimR: 0.00478 },
-  magSize: { len: 0.09 },
   finishes: (material): void => {
     // Proxy luminance from NISTIR 4399, tritium exit-sign photometry.
     material.emissiveIntensity *= 0.9 / SCENE_LUX;

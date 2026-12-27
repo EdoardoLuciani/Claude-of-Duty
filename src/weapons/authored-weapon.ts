@@ -25,7 +25,6 @@ export interface AuthoredWeaponSpec<Id extends WeaponId> {
   hands: { sides: { left: Grip; right: Grip } };
   ejectDir: number[];
   shell: { caseLen: number; rimR: number };
-  magSize: { len: number };
   /** Rebase a +X-forward source onto this runtime origin. */
   origin?: readonly number[];
   /** Shell FX class when it differs from the weapon class. */
@@ -48,7 +47,6 @@ export interface AuthoredWeapon<Id extends WeaponId> extends WeaponSceneMaterial
   clips(): Record<string, Clip>;
   nodes: { sight: [number, number, number]; ejectDir: number[] };
   shell: { caseLen: number; rimR: number };
-  magSize: { len: number };
   handPoses: { left: HandPoseData; right: HandPoseData };
   fxClass: string | null;
 }
@@ -77,7 +75,6 @@ export function makeAuthoredWeapon<Id extends WeaponId>(
     clips: (): Record<string, Clip> => build(aliases, spec.clips),
     nodes: { sight: point('SOCKET_sight'), ejectDir: spec.ejectDir },
     shell: spec.shell,
-    magSize: spec.magSize,
     handPoses: { left: spec.hands.sides.left.grip, right: spec.hands.sides.right.grip },
     fxClass: spec.fxClass ?? null,
     ...converted,

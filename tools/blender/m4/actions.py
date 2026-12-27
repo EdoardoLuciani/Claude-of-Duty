@@ -148,7 +148,7 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,head,handle,trigger,cover
         else:pose('left',.94*d,below,p=opened(support))
         pose('left',.983*d)
         for k in (0,1):key(cover,k*d,rot=(0,0,-165))
-        clips[name]['events']=[{'time':.02*d,'event':'start'},{'time':out*d,'event':'magout'},{'time':drop*d,'event':'magdrop'},{'time':insert*d,'event':'magin'}]
+        clips[name]['events']=[{'time':.02*d,'event':'start'},{'time':out*d,'event':'magout'},{'time':insert*d,'event':'magin'}]
         clips[name]['events'] += ([{'time':.90*d,'event':'charge'},{'time':.917*d,'event':'boltrelease'}] if empty_reload else [{'time':.88*d,'event':'slap'}])
         clips[name]['events'].append({'time':.995*d,'event':'end'});finish(name)
     inspect_end=6

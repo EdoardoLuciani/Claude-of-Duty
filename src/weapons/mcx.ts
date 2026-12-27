@@ -18,7 +18,6 @@ export const MCX: AuthoredWeaponSpec<'mcx'> = {
   hands: handReference,
   ejectDir: [1, 0.35, 0.35],
   shell: { caseLen: 0.0348, rimR: 0.0048 },
-  magSize: { len: 0.18 },
   // Source +X forward; the game origin is the shooting-hand web, not the chamber.
   origin: manifest.runtime_origin,
 };

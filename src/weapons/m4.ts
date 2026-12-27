@@ -15,7 +15,6 @@ export const M4: AuthoredWeaponSpec<'rifle'> = {
   hands: handReference,
   ejectDir: [0.86, 0.44, 0.26],
   shell: { caseLen: 0.0447, rimR: 0.00478 },
-  magSize: { len: 0.16 },
 };
 
 export function createM4Animation(model: AuthoredWeapon<'rifle'>): WeaponAnimation {
@@ -48,7 +47,6 @@ export function createM4Animation(model: AuthoredWeapon<'rifle'>): WeaponAnimati
   let coverOpen = false;
   const animation = {
     ...rig,
-    magazineBody: node('magazine_mesh'),
 
     fire(): void {
       wasOpen = coverOpen;

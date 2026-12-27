@@ -52,7 +52,6 @@ export interface WeaponEntry {
   def: BuiltWeaponDef;
   model: WeaponModelRecord;
   group: THREE.Object3D;
-  parts: Record<string, THREE.Object3D | undefined>;
   meshes: THREE.Mesh[];
   tris: number;
   animation: WeaponAnimation;
@@ -61,7 +60,6 @@ export interface WeaponEntry {
   /** ADS eye distance for the mounted optic, else the authored iron-sight value. */
   eyeRelief: number;
   ejectDir: THREE.Vector3;
-  magLen: number;
   shell?: { caseLen: number; rimR: number };
   lhandPose: string;
   rhandPose: string;
@@ -82,7 +80,6 @@ export interface WeaponAnimation {
   ): void;
   fire(): void;
   dispose(): void;
-  magazineBody?: THREE.Object3D;
   /** Seconds from a shot until its case leaves the port; else the shot cadence decides. */
   ejectDelay?: number;
   poseQ: THREE.Quaternion;

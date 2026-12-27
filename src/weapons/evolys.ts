@@ -15,7 +15,6 @@ export const EVOLYS: AuthoredWeaponSpec<'lmg'> = {
   hands: handReference,
   ejectDir: [0.86, 0.44, 0.26],
   shell: { caseLen: 0.051, rimR: 0.005975 },
-  magSize: { len: 0.125 },
 };
 
 /** Native Blender mechanism/belt/hand tracks, under shared ADS/sway/recoil.

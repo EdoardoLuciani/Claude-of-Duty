@@ -1165,43 +1165,6 @@ export class PhysicsSystem {
     this.bodies.remove(b);
   }
 
-  /** Convenience for fx: a tumbling chunk with sensible defaults. */
-  spawnDebris(
-    position: Vector3Like,
-    velocity: Vector3Like,
-    opts: {
-      size?: number;
-      surface?: SurfaceName;
-      shape?: 'box' | 'sphere' | 'capsule';
-      mass?: number;
-      restitution?: number;
-      friction?: number;
-      lifetime?: number;
-      object3D?: THREE.Object3D | null;
-      onImpact?: RigidBody['onImpact'];
-    } = {}
-  ): RigidBody {
-    const s = opts.size ?? 0.08;
-    const si = surfaceIndex(opts.surface === undefined ? 'concrete' : opts.surface);
-    const b = this.addRigidBody({
-      shape: opts.shape ?? 'box',
-      halfExtents: { x: s, y: s * 0.7, z: s * 0.85 },
-      radius: s,
-      mass: opts.mass ?? Math.max(0.01, s * s * s * 4 * (SURFACE_PROPS[si]?.density ?? 2000)),
-      position,
-      velocity,
-      restitution: opts.restitution ?? SURFACE_PROPS[si].restitution,
-      friction: opts.friction ?? SURFACE_PROPS[si].friction,
-      lifetime: opts.lifetime ?? 20,
-      surface: si,
-      object3D: opts.object3D ?? null,
-      onImpact: opts.onImpact ?? null,
-    });
-    const r = this.rng;
-    b.angularVelocity.set(r.signed() * 14, r.signed() * 14, r.signed() * 14);
-    return b;
-  }
-
   createRagdoll(
     opts: ConstructorParameters<typeof Ragdoll>[1] & {
       velocity?: Vector3Like;

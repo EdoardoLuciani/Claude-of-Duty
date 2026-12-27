@@ -221,8 +221,6 @@ export class Viewmodel {
       const index = node.geometry.getIndex();
       tris += (index ? index.count : node.geometry.getAttribute('position').count) / 3;
     });
-    // Adapters expose only detachable, cartridge-free magazine shells here.
-    const parts = { magazine: animation.magazineBody };
     // Before fitting a muzzle device: its exit shares this name under MOUNT_muzzle.
     const muzzleSocket = requiredNode(model.root, 'SOCKET_muzzle');
 
@@ -245,7 +243,6 @@ export class Viewmodel {
       def,
       model,
       group,
-      parts,
       meshes,
       tris,
       animation,
@@ -254,7 +251,6 @@ export class Viewmodel {
       sight: new THREE.Vector3().fromArray(model.nodes.sight),
       eyeRelief: def.eyeRelief,
       ejectDir: new THREE.Vector3().fromArray(model.nodes.ejectDir).normalize(),
-      magLen: model.magSize.len,
       shell: model.shell,
       lhandPose: `support:${model.id}`,
       rhandPose: `grip:${model.id}`,
@@ -278,7 +274,6 @@ export class Viewmodel {
     w.animation.reset();
     w.group.visible = !this.holdingAccessory;
     this.recoil.reset();
-    if (w.parts.magazine) w.parts.magazine.visible = true;
     this.armR.setPose(w.rhandPose);
     this.armL.setPose(w.lhandPose);
     return w;

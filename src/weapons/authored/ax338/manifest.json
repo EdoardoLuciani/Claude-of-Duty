@@ -67,10 +67,6 @@
           "event": "magout"
         },
         {
-          "time": 0.952,
-          "event": "magdrop"
-        },
-        {
           "time": 2.268,
           "event": "magin"
         },
@@ -98,10 +94,6 @@
         {
           "time": 0.5760000000000001,
           "event": "magout"
-        },
-        {
-          "time": 1.08,
-          "event": "magdrop"
         },
         {
           "time": 2.556,
@@ -166,7 +158,7 @@
     "primitives": 12,
     "materials": 1,
     "images": 3,
-    "bytes": 13677672
+    "bytes": 13677588
   },
   "textureResolution": 2048,
   "contactGeometry": {
@@ -388,9 +380,6 @@
         0.01975
       ]
     ]
-  },
-  "dimensions": {
-    "magazineHeight": 0.0998
   },
   "source": "tools/blender/ax338/build.py + tools/blender/ax338/geometry.py + tools/blender/ax338/actions.py; calibration stage: tools/blender/ax338/hand-reference.ts"
 }
