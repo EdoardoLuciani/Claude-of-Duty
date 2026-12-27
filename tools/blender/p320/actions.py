@@ -7,6 +7,7 @@ import json
 import math
 import bpy
 from mathutils import Vector, Quaternion, Matrix
+from reload_motion import free_fall, steady_wrists
 from review_hands import author_review_hands, eq
 
 C=Matrix(((1,0,0),(0,0,-1),(0,1,0)))
@@ -63,6 +64,7 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
             key(o,0,scale=0 if o==spare else 1);key(o,end,scale=0 if o==spare else 1)
         for side in ('left','right'):pose(side,0);pose(side,end)
     def finish(name,end):
+        steady_wrists(cs['wrist'] for cs in hand_controls.values())
         for o in all_parts:
             ad=o.animation_data;action=ad.action
             for layer in action.layers:
@@ -83,6 +85,7 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
         return p
     # Trigger finger is visibly indexed during handling rather than welded to blade.
     indexed,curled=ref['sides']['right']['indexed'],ref['sides']['right']['curled']
+    loose=relaxed('left')
     def near_grip(*offset):return Vector(ref['grips']['left']['pos'])+Vector(offset)
     begin('Idle',0)  # single rest pose; procedural sway owns idle motion
     finish('Idle',0)
@@ -98,18 +101,54 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
         pose('right',1,p=p);pose('right',4,p=p);pose('right',8)
         clips[name]['events']=[{'time':0,'event':'shot'},{'time':2/60,'event':'casing_eject'}]
         finish(name,12)
+    def turned(q):return Quaternion((q[3],*q[:3]))
+    def facing(finger,back):
+        z=-Vector(finger).normalized();y=Vector(back);y=(y-z*y.dot(z)).normalized()
+        return Matrix((y.cross(z),y,z)).transposed().to_quaternion()
+    # A magazine leaves and enters along the raked grip.
+    WELL=xyz((0,-1,.243)).normalized()
+    # The magazine is carried in a wrapped hand, which rolls under the floorplate at the
+    # well: the cupped palm catches and seats it clear of the firing hand.
+    grab=(Vector(ref['magazine']['pos']),turned(ref['magazine']['quaternion']),ref['magazine']['pose'])
+    cupped=relaxed('left');cupped['fingers']=[[.35,.55,.35],[.42,.62,.40],[.50,.66,.42],[.58,.70,.45]]
+    finger=Vector((.32,.60,-.73)).normalized();back=Vector((-.70,-.68,-.24));back=(back-finger*back.dot(finger)).normalized()
+    push=(Vector((0,-.085,.022))-finger*.084+back*.030,facing(finger,back),cupped)
+    def mixed(a,b,t):
+        if isinstance(a,dict):return {k:mixed(a[k],b[k],t) for k in b if k in a}
+        if isinstance(a,(list,tuple)):return [mixed(x,y,t) for x,y in zip(a,b)]
+        return a+(b-a)*t
     # Hand paths, magazines and finger changes are synchronized in the DCC.
-    # At the below-frame handoff both magazines remain discrete objects.
+    # Below the view both magazines remain discrete objects.
     for name,end,empty_reload in [('Reload_Tactical',144,False),('Reload_Empty',162,True)]:
         begin(name,end)
-        for f,loc,rot in [(15,(.008,-.016,.003),(10,-18,5)),(32,(.014,-.024,.009),(12,-22,7)),(75,(.012,-.023,.008),(12,-22,7)),(108,(.010,-.017,.003),(8,-15,5)),(end-12,(0,0,0),(0,0,0))]:key(rig,f,loc,rot)
-        # Seated -> departing -> offscreen old magazine. Empty falls, tactical held.
-        for f,loc,rot,s in [(18,(0,0,0),(0,0,0),1),(28,(0,-.005,-.022),(0,0,0),1),
-                            (43,(-.012,-.030,-.16),(10,0,-8),1),(58,(-.03,-.055,-.31),(18,0,-16),1),
-                            (60,(-.03,-.055,-.34),(18,0,-16),0),(end-1,(0,0,0),(0,0,0),0)]:key(mag,f,loc,rot,s)
-        for f,loc,rot,s in [(58,(-.03,-.04,-.32),(-10,0,-10),0),(60,(-.03,-.04,-.29),(-10,0,-10),1),
-                            (78,(-.016,-.025,-.16),(-8,0,-7),1),(94,(-.005,-.011,-.045),(-4,0,-2),1),
-                            (103,(0,.0005,.003),(0,0,0),1),(107,(0,0,0),(0,0,0),1),(end-1,(0,0,0),(0,0,0),1)]:key(spare,f,loc,rot,s)
+        # The pistol comes up with its well turned to the support hand, drifts between
+        # contacts and is knocked by every one of them.
+        if empty_reload:
+            work=[(6,(.004,.004,.012),(4,-3,2)),(15,(-.036,-.030,.104),(27,25,16)),(21,(-.048,-.024,.090),(22,43,19)),(31,(-.038,-.030,.103),(28,31,17)),
+                  (55,(-.034,-.028,.095),(24,28,15)),(82,(-.040,-.031,.104),(28,34,18)),(98,(-.038,-.029,.097),(26,32,17)),(104,(-.034,-.032,.120),(33,29,15)),
+                  (111,(-.040,-.028,.097),(25,27,19)),(125,(-.043,-.030,.102),(26,22,23)),(130,(-.038,-.040,.094),(33,20,21)),(137,(-.028,-.022,.070),(20,14,14)),
+                  (153,(.001,.002,-.004),(-1.4,-1,-.6))]
+        else:
+            work=[(6,(.004,.004,.012),(4,-3,2)),(16,(-.038,-.030,.104),(28,30,17)),(22,(-.036,-.030,.108),(29,28,16)),(27,(-.044,-.025,.088),(22,37,19)),
+                  (36,(-.037,-.030,.103),(28,30,17)),(58,(-.034,-.028,.096),(25,28,15)),(83,(-.040,-.031,.104),(28,34,18)),(98,(-.038,-.029,.097),(26,32,17)),
+                  (104,(-.034,-.032,.119),(33,29,15)),(112,(-.035,-.026,.090),(23,24,15)),(134,(.001,.002,-.004),(-1.4,-1,-.6))]
+        for f,loc,rot in work:key(rig,f,loc,rot)
+        def aside(f,offset):
+            """An offset seen by the eye, in the raised pistol's space."""
+            scene.frame_set(f)
+            return rig.matrix_basis.to_3x3().inverted()@xyz(offset)
+        # Released, below the view, back from the pouch, at the well's mouth and home.
+        out,clear,fetched,mouth,home=(17,38,52,84,103) if empty_reload else (22,42,54,82,103)
+        pouch=(-.13,-.27,.06)
+        if empty_reload:
+            for f,m in free_fall(rig,WELL,.105,xyz((0,-.035,.01)),-6,out,clear):
+                loc,q,_=m.decompose();mag.location=loc;mag.rotation_euler=q.to_euler('XYZ',mag.rotation_euler);mag.scale=(float(f<clear),)*3
+                for prop in ('location','rotation_euler','scale'):mag.keyframe_insert(prop,frame=f,group=mag.name)
+        else:
+            for f,loc,rot,s in [(out-2,(0,0,0),(0,0,0),1),(out+2,WELL*.030,(0,0,0),1),(out+9,WELL*.118,(4,-3,0),1),(clear,aside(clear,pouch),(26,-22,0),0)]:key(mag,f,loc,rot,s)
+        key(mag,end-1,scale=0)
+        for f,loc,rot,s in [(fetched,aside(fetched,pouch),(-8,-26,0),1),(69,aside(69,(-.050,-.120,.02)),(6,-14,-6),1),(mouth,WELL*.112+Vector((-.003,0,0)),(3,-3,0),1),
+                            (91,WELL*.062,(0,0,0),1),(98,WELL*.034,(0,0,0),1),(home,WELL*-.0015,(0,0,0),1),(home+3,(0,0,0),(0,0,0),1),(end-1,(0,0,0),(0,0,0),1)]:key(spare,f,loc,rot,s)
         # Final frame atomically exchanges meshes; end-1 is not double visible.
         key(spare,end,scale=0);key(mag,end)
         # Keep the right thumb in its normal grip for the entire reload.
@@ -117,49 +156,39 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
         # Lift the still-curled index before extending it above the rearward pad.
         for f in [4,end-10]:pose('right',f,p=curled)
         for f in [10,20,27,38,65,100,end-20]:pose('right',f,p=indexed)
-        # Support wrist wraps the magazine below its base, with fingers curling
-        # around its body instead of an open hand following a floating magazine.
-        magpose=copy.deepcopy(ref['magazine']['pose'])
-        # Wrist rotations are genuine keyframed quaternions, not runtime offsets.
-        mq=Quaternion((ref['magazine']['quaternion'][3],*ref['magazine']['quaternion'][:3]))
-        # Peel away outboard before opening the fingers beside the compact laser seat.
-        sequence=[(4,near_grip(-.030,-.015,0),None,ref['sides']['left']['grip']),
-                  (10,near_grip(-.044,-.056,0),None,relaxed('left')),
-                  (14,[-.085,-.130,.055],mq,relaxed('left')),
-                  (19,[-.046,-.104,.042],mq,magpose),
-                  (28,[-.046,-.126,.047],mq,magpose),
-                  (43,[-.058,-.254,.072],mq,magpose),
-                  (58,[-.076,-.40,.10],mq,magpose),
-                  (61,[-.076,-.382,.087],mq,magpose),
-                  (78,[-.062,-.254,.067],mq,magpose),
-                  (94,[-.051,-.139,.053],mq,magpose),
-                  (103,[-.046,-.091,.042],mq,magpose),
-                  (109,[-.048,-.102,.048],mq,magpose),
-                  (114 if empty_reload else end-18,near_grip(-.038,-.045,0),None,ref['sides']['left']['grip']),
-                  (end-12,ref['grips']['left']['pos'],None,ref['sides']['left']['grip'])]
-        if empty_reload:
-            key(round_live,0,scale=0);key(round_live,end-1,scale=0);key(round_live,end)
-            # Old mag falls without the support hand; hand retrieves the fresh one.
-            sequence=[k for k in sequence if k[0] not in (14,19,28)]
-            sequence += [(19,[-.090,-.16,.13],None,relaxed('left')),
-                         (28,[-.090,-.27,.14],mq,relaxed('left')),
-                         (120,ref['grips']['left']['pos'],None,ref['sides']['left']['release']),
-                         (128,ref['grips']['left']['pos'],None,ref['sides']['left']['release']),
-                         (138,ref['grips']['left']['pos'],None,ref['sides']['left']['grip'])]
-            for f,y in [(0,-.027),(126,-.027),(129,0),(end,0)]:key(slide,f,(0,y,0))
-            for f,y,a in [(0,-.004,3.5),(126,-.004,3.5),(129,0,0),(end,0,0)]:key(barrel,f,(0,y,0),(a,0,0))
-            key(catch,125,rot=(0,0,0));key(catch,127,rot=(0,-8,0));key(catch,133)
-        for f,pos,q,p in sorted(sequence,key=lambda t:t[0]):pose('left',f,pos,q,p)
-        # Bake the retained/fresh magazine contact from the SAME authored part
-        # transforms. Dense sampling preserves contact through curved wrist motion.
-        for first,last,part in ([] if empty_reload else [(19,58,mag)])+[(61,109,spare)]:
+        carried=[]
+        def ride(part,first,last,wrapped):
+            """Follow the evaluated part every frame, `wrapped` going from the flat palm (0) to the carry (1)."""
+            held=[f for f in range(first,last+1) if wrapped(f)==1];carried.append([held[0]/60,held[-1]/60,part.name])
             for f in range(first,last+1):
                 scene.frame_set(f)
-                pm=Matrix.LocRotScale(part.location,part.rotation_euler.to_quaternion(),Vector((1,1,1)))
-                gm=CI.to_4x4()@pm@C.to_4x4()
-                pos=gm@Vector(ref['magazine']['pos']);q=gm.to_quaternion()@mq
-                pose('left',f,pos,q,magpose)
-        clips[name]['events']=[{'time':28/60,'event':'magazine_out'},{'time':103/60,'event':'magazine_in'}]
+                m=CI.to_4x4()@Matrix.LocRotScale(part.location,part.rotation_euler.to_quaternion(),None)@C.to_4x4()
+                t=wrapped(f);pose('left',f,m@push[0].lerp(grab[0],t),m.to_quaternion()@push[1].slerp(grab[1],t),mixed(push[2],grab[2],t))
+        def blend(first,last):return lambda f:(lambda u:u*u*(3-2*u))(max(0,min(1,(f-first)/(last-first))))
+        grip=turned(ref['sides']['left']['quaternion']);below=grip.slerp(push[1],.6)
+        # Peel away outboard before opening the fingers beside the compact laser seat.
+        pose('left',2);pose('left',6,near_grip(-.030,-.022,.004))
+        if empty_reload:
+            pose('left',14,near_grip(-.070,-.120,.040),below,cupped)
+            pose('left',30,CI@(WELL*.10+aside(30,pouch))+grab[0],grab[1],loose)
+        else:
+            pose('left',13,near_grip(-.045,-.095,.020),below,cupped)
+            pose('left',17,push[0]+Vector((0,-.036,.009)),push[1],cupped)
+            ride(mag,out,clear,blend(out+3,out+12))
+        ride(spare,fetched,home+4,lambda f:1-blend(85,99)(f))
+        pose('left',home+8,push[0]+Vector((-.020,-.036,.010)),push[1],cupped)
+        back=home+20 if empty_reload else end-14
+        pose('left',back-8,near_grip(-.045,-.060,.012),below,cupped)
+        if empty_reload:
+            key(round_live,0,scale=0);key(round_live,end-1,scale=0);key(round_live,end)
+            for f in (back,128):pose('left',f,p=ref['sides']['left']['release'])
+            pose('left',138)
+            for f,y in [(0,-.027),(126,-.027),(129,0),(end,0)]:key(slide,f,(0,y,0))
+            for f,y,a in [(0,-.004,3.5),(126,-.004,3.5),(129,0,0),(end,0,0)]:key(barrel,f,(0,y,0),(a,0,0))
+            key(catch,125);key(catch,127,rot=(0,-8,0));key(catch,133)
+        else:pose('left',back)
+        clips[name]['contactWindows']=carried
+        clips[name]['events']=[{'time':out/60,'event':'magazine_out'},{'time':home/60,'event':'magazine_in'}]
         if empty_reload:clips[name]['events'].append({'time':129/60,'event':'bolt_forward'})
         finish(name,end)
     begin('Inspect',372)
@@ -185,7 +214,6 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
     left=ref['sides']['left']
     lq=Quaternion((left['quaternion'][3],*left['quaternion'][:3]))
     C4,CI4=C.to_4x4(),CI.to_4x4()
-    loose=relaxed('left')
     pose('left',5,near_grip(-.023,-.009,.007))
     for f,pos,p in [
         (12,near_grip(-.068,-.042,.025),left['grip']),

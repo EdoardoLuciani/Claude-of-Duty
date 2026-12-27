@@ -9,6 +9,9 @@ import bpy
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reload_motion import check_carries
+
 scene = bpy.context.scene
 assert scene.unit_settings.system == 'METRIC'
 assert scene.render.engine == 'BLENDER_EEVEE'
@@ -27,6 +30,9 @@ assert clips['Reload_Tactical']['duration'] == 1.85 and clips['Reload_Empty']['d
 assert clips['Inspect']['duration'] == 4 and clips['Draw']['duration'] == .52 and clips['Holster']['duration'] == .34
 assert not any(e['event'] == 'magdrop' for e in clips['Reload_Tactical']['events'])
 assert sum(e['event'] == 'magdrop' for e in clips['Reload_Empty']['events']) == 1
+for name, carried in (('Reload_Tactical', ['magazine', 'magazine_spare']), ('Reload_Empty', ['magazine_spare'])):
+    assert [window[2] for window in clips[name]['contactWindows']] == carried, (name, 'carries')
+    check_carries(name, clips[name]['contactWindows'])
 scene.frame_set(0)
 bpy.context.view_layer.update()
 
@@ -152,7 +158,6 @@ for o in scene.objects:
 print('MPX saved source: maps/datums/slots/seams/port, mounted trigger, reference-mag silhouette, open crown/removable deployed irons, eight native control/shared-review-arm clips and retained/empty reload events verified; human animation/gameplay approval pending')
 
 # Actual shared rail attachment, independent of the optic catalog.
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from rail_modules import check_rail_modules
 check_rail_modules('mpx')
 

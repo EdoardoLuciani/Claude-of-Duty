@@ -59,6 +59,8 @@ Fit checks sample finite poses; they don't replace in-engine review.
   product is rebuilt again on the next run. `--quick` only lowers preview quality.
 - Weapon exports sample actions on a 120 Hz lattice (`sampled_actions.py`). Preserve each
   weapon's clips, events, sockets, STEP visibility, explicit TRS resets and ammo accounting.
+- `reload_motion.py` drops empty magazines, keeps wrist curves on the short way round and
+  checks that the hand holds what it carries (`contactWindows` in the clip manifest).
 - `world_props` and `world_architecture` also feed the world export, which runs Blender
   itself when either recipe changes.
 - Review arms (`review_hands.py`) and hand calibration are read-only inputs. Wrap glTF

@@ -9,7 +9,7 @@
     "primitives": 16,
     "materials": 1,
     "images": 3,
-    "bytes": 11935892
+    "bytes": 11952092
   },
   "clips": {
     "Idle": {
@@ -58,7 +58,7 @@
           "event": "start"
         },
         {
-          "time": 0.37000000000000005,
+          "time": 0.37,
           "event": "magout"
         },
         {
@@ -70,21 +70,15 @@
           "event": "end"
         }
       ],
-      "magazineReleaseWindow": [
-        0.32375000000000004,
-        0.37000000000000005
-      ],
-      "magazineClearTime": 0.8325,
-      "magazineInsertTime": 1.443,
       "contactWindows": [
         [
-          0.2775000000000001,
-          0.8029000000000001,
+          0.27,
+          0.6,
           "magazine"
         ],
         [
-          0.9435000000000001,
-          1.4892500000000002,
+          0.78,
+          1.493,
           "magazine_spare"
         ]
       ]
@@ -101,15 +95,15 @@
           "event": "start"
         },
         {
-          "time": 0.5,
+          "time": 0.35,
           "event": "magout"
         },
         {
-          "time": 0.8,
+          "time": 0.7,
           "event": "magdrop"
         },
         {
-          "time": 1.7000000000000002,
+          "time": 1.7,
           "event": "magin"
         },
         {
@@ -121,25 +115,10 @@
           "event": "end"
         }
       ],
-      "magazineReleaseWindow": [
-        0.43750000000000006,
-        0.5
-      ],
-      "boltContactWindow": [
-        2.0416666666666665,
-        2.158333333333333
-      ],
-      "magazineClearTime": 0.8,
-      "magazineInsertTime": 1.7000000000000002,
       "contactWindows": [
         [
-          0.37500000000000006,
-          0.76,
-          "magazine"
-        ],
-        [
-          1.1,
-          1.7625000000000002,
+          0.8,
+          1.75,
           "magazine_spare"
         ]
       ]

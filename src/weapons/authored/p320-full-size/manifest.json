@@ -54,13 +54,25 @@
       "duration": 2.4,
       "events": [
         {
-          "time": 0.4666666666666667,
+          "time": 0.36666666666666664,
           "event": "magazine_out"
         },
         {
           "time": 1.7166666666666666,
           "event": "magazine_in"
         }
+      ],
+      "contactWindows": [
+        [
+          0.5666666666666667,
+          0.7,
+          "magazine"
+        ],
+        [
+          0.9,
+          1.4166666666666667,
+          "magazine_spare"
+        ]
       ]
     },
     "Reload_Empty": {
@@ -71,7 +83,7 @@
       "duration": 2.7,
       "events": [
         {
-          "time": 0.4666666666666667,
+          "time": 0.2833333333333333,
           "event": "magazine_out"
         },
         {
@@ -82,6 +94,13 @@
           "time": 2.15,
           "event": "bolt_forward"
         }
+      ],
+      "contactWindows": [
+        [
+          0.8666666666666667,
+          1.4166666666666667,
+          "magazine_spare"
+        ]
       ]
     },
     "Inspect": {
@@ -114,7 +133,7 @@
     "primitives": 3,
     "materials": 1,
     "images": 4,
-    "bytes": 12164020
+    "bytes": 12164216
   },
   "textureResolution": 2048,
   "geometry": "One rigidly weighted mechanical skin; lettering, grip texture and small edges exist only in the bake",
