@@ -51,6 +51,16 @@ blender -b -t 2 --python-exit-code 1 --python tools/blender/check_picatinny.py
 
 Fit checks sample finite poses; they don't replace in-engine review.
 
+## Glove contact
+
+`contact.py` measures how deep a gun's posed gloves sink into it through every clip, and fails past
+1 mm. Run it on any weapon's `.blend`, once per hand, after changing a grip or anything it touches:
+
+```sh
+blender -b -t 2 .cache/blender/weapons/ax338/ax338.blend --python-exit-code 1 \
+  --python tools/blender/contact.py -- --side right --out /tmp/contact.json
+```
+
 ## Rebuild discipline
 
 - Publish canonical products with `bun tools/build-assets.ts`: it rebuilds only stale steps
