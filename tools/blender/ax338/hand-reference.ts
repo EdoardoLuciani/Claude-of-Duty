@@ -18,11 +18,11 @@ import {
   handPose,
   type HandSideReference,
   type Side,
+  snapshotFingers,
 } from '../hand-reference.ts';
 type Pose = HandPose & {
   fingerSpread: number[];
   thumbBase: THREE.Vector3Tuple;
-  fingerRoll?: number[];
 };
 type FingerPose = Pick<Pose, 'fingers' | 'fingerSpread'>;
 interface TimedPose {
@@ -45,14 +45,6 @@ interface Reference {
     grasp?: TimedPose[];
   };
   bolt?: { pos: THREE.Vector3Tuple; quaternion: THREE.QuaternionTuple; pose: Pose };
-}
-interface HoldingReference {
-  grips: { right: { pos: THREE.Vector3Tuple } };
-  sides: { right: { grip: Pose; quaternion: THREE.QuaternionTuple } };
-  rightIndexed: Pose;
-  rightOpen: Pose;
-  rightUnwrap: TimedPose[];
-  rightRelease: Array<{ t: number; pose: FingerPose }>;
 }
 interface SkinSamples {
   mesh: THREE.SkinnedMesh;
@@ -88,8 +80,7 @@ function validatePose(value: unknown): asserts value is Pose {
       'thumbBase' in value &&
       numbers(value.thumbBase) &&
       value.thumbBase.length === 3 &&
-      value.fingerSpread.length === 4 &&
-      (!('fingerRoll' in value) || value.fingerRoll === undefined || numbers(value.fingerRoll)),
+      value.fingerSpread.length === 4,
     'complete hand pose'
   );
 }
@@ -97,36 +88,6 @@ function fittedPose(arm: Arm, name: string): Pose {
   const pose = handPose(arm, name);
   validatePose(pose);
   return pose;
-}
-function validateHoldingReference(value: unknown): asserts value is HoldingReference {
-  assert(
-    isRecord(value) &&
-      isRecord(value.grips) &&
-      isRecord(value.grips.right) &&
-      numbers(value.grips.right.pos) &&
-      value.grips.right.pos.length === 3,
-    'holding wrist'
-  );
-  assert(
-    isRecord(value.sides) &&
-      isRecord(value.sides.right) &&
-      numbers(value.sides.right.quaternion) &&
-      value.sides.right.quaternion.length === 4,
-    'holding orientation'
-  );
-  validatePose(value.sides.right.grip);
-  validatePose(value.rightIndexed);
-  validatePose(value.rightOpen);
-  assert(Array.isArray(value.rightUnwrap) && value.rightUnwrap.length > 0, 'holding unwrap');
-  value.rightUnwrap.forEach((row: unknown): void => {
-    assert(isRecord(row) && typeof row.t === 'number' && Number.isFinite(row.t), 'unwrap station');
-    validatePose(row.pose);
-  });
-  assert(Array.isArray(value.rightRelease), 'index release');
-  value.rightRelease.forEach((row: unknown): void => {
-    assert(isRecord(row) && typeof row.t === 'number' && Number.isFinite(row.t), 'release station');
-    validateFingerPose(row.pose);
-  });
 }
 const loader = new GLTFLoader().register((): GLTFLoaderPlugin => ({
   name: 'OFFLINE_TEXTURE',
@@ -238,8 +199,7 @@ function refineFingers(
   contact = true,
   first = 0,
   last = 4,
-  contactGap = signedGap,
-  minimumCurl = -1.95
+  contactGap = signedGap
 ): void {
   for (let i = first; i < last; i++) {
     const groups = skinSamples(arm, `finger_${i}_`),
@@ -256,7 +216,7 @@ function refineFingers(
         for (let step = 0; step <= 20; step++) {
           const angle = THREE.MathUtils.clamp(
             center + (step / 10 - 1) * radius,
-            j === 3 ? -0.6 : minimumCurl,
+            j === 3 ? -0.6 : -1.95,
             j === 3 ? 0.6 : -0.025
           );
           rotation[axis] = angle;
@@ -311,30 +271,47 @@ function refineThumb(
   pose.thumbBase = [root.x, root.y, root.z];
   pose.thumb = joints.map((j): number => -j.rotation.x);
 }
+function boxGap(p: THREE.Vector3, low: THREE.Vector3Tuple, high: THREE.Vector3Tuple): number {
+  return Math.max(
+    low[0] - p.x,
+    p.x - high[0],
+    low[1] - p.y,
+    p.y - high[1],
+    low[2] - p.z,
+    p.z - high[2]
+  );
+}
 function foreendGap(p: THREE.Vector3): number {
   const x = Math.abs(p.x),
-    y = Math.abs(p.y - 0.075);
-  let gap = Math.max(x - 0.027, y - 0.026, (x + y - 0.04) / Math.SQRT2);
-  // Conservative real panel/rib/screw envelopes, separate on the two sides.
-  // Do not fill the free space below the tube between the grip panels.
-  for (const side of [-1, 1])
-    gap = Math.min(
-      gap,
-      Math.max(
-        Math.abs(p.x - side * 0.02675) - 0.00475,
-        Math.abs(p.y - 0.043) - 0.015,
-        Math.abs(p.z + 0.242) - 0.073
-      )
-    );
-  // Underside foregrip adapter, with a millimetre of clearance.
+    y = p.y - 0.075;
+  const tube = Math.max(
+    x - 0.0205,
+    -0.0205 - y,
+    y - 0.022,
+    (x + Math.abs(y) - 0.0315) / Math.SQRT2
+  );
+  // The tan cover: upright sides over sloped finger faces, its belly rising forwards.
+  const bottom = 0.016 + 0.0114 * THREE.MathUtils.clamp((-p.z - 0.145) / 0.137, 0, 1);
+  const cover = Math.max(
+    x - 0.0229,
+    bottom - p.y,
+    p.y - 0.0468,
+    0.8536 * (x - 0.0146) - 0.5209 * (p.y - bottom - 0.0024),
+    p.z + 0.141,
+    -0.286 - p.z
+  );
   return Math.min(
-    gap,
-    Math.max(Math.abs(p.x) - 0.0116, Math.abs(p.y - 0.0486) - 0.0056, Math.abs(p.z + 0.369) - 0.089)
+    tube,
+    cover,
+    boxGap(p, [-0.022, 0.0468, -0.286], [0.022, 0.065, -0.143]),
+    // The magazine housing behind the palm, and the foregrip adapter with a millimetre to spare.
+    boxGap(p, [-0.0224, 0.012, -0.143], [0.0224, 0.057, -0.02]),
+    boxGap(p, [-0.0116, 0.043, -0.492], [0.0116, 0.056, -0.314])
   );
 }
 
 // Generated from the actual curved mesh samples. Export geometry before this
-// offline solve after changing grip-profile.json; runtime never evaluates it.
+// offline solve after changing the grip; runtime never evaluates it.
 const manifest: unknown = JSON.parse(
   readFileSync(
     new URL('../../../.cache/blender/weapons/ax338/manifest.json', import.meta.url),
@@ -362,8 +339,11 @@ function pistolGap(p: THREE.Vector3): number {
     w = THREE.MathUtils.lerp(a[2], b[2], t),
     d = THREE.MathUtils.lerp(a[3], b[3], t);
   const wrap = p.z > z ? 0.0007 : 0;
+  // The same soft-cornered section geometry.py lofts.
+  const across = Math.abs(p.x) / (w + wrap),
+    along = Math.abs(p.z - z) / (d + wrap);
   return Math.max(
-    (Math.hypot(p.x / (w + wrap), (p.z - z) / (d + wrap)) - 1) * Math.min(w, d),
+    ((across ** 3.6 + along ** 3.6) ** (1 / 3.6) - 1) * Math.min(w, d),
     p.y - pistolSections[0][0],
     pistolSections[pistolSections.length - 1][0] - p.y
   );
@@ -400,168 +380,170 @@ function roundedGap(
   return Math.hypot(Math.max(x, 0), Math.max(y, 0)) + Math.min(Math.max(x, y), 0) - r;
 }
 const housingProfile = [
-  [-0.0157, 0.06],
-  [0.098, 0.06],
-  [0.119, 0.054],
-  [0.117, 0.037],
-  [0.079, 0.025],
-  [-0.0157, 0.025],
+  [-0.0296, 0.037],
+  [-0.021, 0.06],
+  [0.1386, 0.06],
+  [0.1386, 0.0256],
+  [0.098, 0.0248],
+  [0.0904, 0.016],
+  [0.056, 0.016],
+  [0.047, 0.0206],
+  [-0.0254, 0.0206],
 ];
-const mountProfile = [
-  [0.06, 0.068],
-  [0.094, 0.068],
-  [0.12, 0.058],
-  [0.12, 0.035],
-  [0.096, 0.035],
-  [0.073, 0.038],
-  [0.06, 0.043],
+const guardProfile = [
+  [-0.022, 0.021],
+  [-0.02, -0.006],
+  [-0.008, -0.0174],
+  [0.028, -0.0174],
+  [0.0454, -0.0114],
+  [0.056, -0.007],
+  [0.061, -0.009],
+  [0.061, 0.021],
 ];
 const triggerProfile = [
-  [0.022, 0.044],
-  [0.028, 0.044],
-  [0.027, 0.024],
-  [0.027, 0.013],
-  [0.023, 0.001],
-  [0.015, -0.006],
-  [0.008, -0.007],
-  [0.008, -0.003],
-  [0.013, -0.001],
-  [0.019, 0.006],
-  [0.021, 0.016],
-  [0.021, 0.026],
+  [0.0126, 0.023],
+  [0.0126, 0.017],
+  [0.0174, 0.005],
+  [0.0172, 0],
+  [0.0138, -0.0078],
+  [0.015, -0.0089],
+  [0.0214, -0.0034],
+  [0.0242, 0.008],
+  [0.0274, 0.023],
 ];
+function guardGap(p: THREE.Vector3): number {
+  return Math.max(
+    polygonGap(p, guardProfile, 0.0204),
+    -roundedGap(p, -0.009, 0.046, -0.0135, 0.02, 0.012)
+  );
+}
+const triggerGap = (p: THREE.Vector3): number => polygonGap(p, triggerProfile, 0.0036);
 function firingClearance(p: THREE.Vector3): number {
   // Conservative broad phase: all of these obstacles fit inside these bounds.
   // Most distal samples are below the guard or lateral to the entire rifle.
   if (Math.abs(p.x) > 0.025) return 0.1;
-  if (p.y < -0.015) return pistolGap(p);
-  const ring = Math.max(
-    roundedGap(p, -0.0157, 0.0522, -0.0148, 0.0293, 0.01),
-    -roundedGap(p, -0.0091, 0.0469, -0.0091, 0.0218, 0.008),
-    Math.abs(p.x) - 0.0155
-  );
-  const passage = Math.max(Math.hypot(p.x, p.y - 0.075) - 0.013, Math.abs(p.z - 0.083) - 0.033);
-  const mount = Math.max(polygonGap(p, mountProfile, 0.027), -passage);
+  if (p.y < -0.018) return pistolGap(p);
+  // The bolt shroud between its rails, above the housing.
+  const shroud = boxGap(p, [-0.0165, 0.059, 0.0068], [0.0165, 0.0886, 0.058]);
   return Math.min(
     pistolGap(p),
-    ring,
-    polygonGap(p, housingProfile, 0.031),
-    mount,
-    polygonGap(p, triggerProfile, 0.005) - 0.0015
+    guardGap(p),
+    polygonGap(p, housingProfile, 0.0392),
+    shroud,
+    polygonGap(p, triggerProfile, 0.0072) - 0.001
   );
 }
 const grips: Record<Side, GripFrame> = {
-  right: { pos: [0.044, -0.021, 0.114], finger: [0.06, 0.04, -0.997], back: [1, 0.03, 0.04] },
-  // Seat the palm under the moulded panel, with the thumb along its upper edge.
-  left: { pos: [-0.065, 0.01, -0.197], finger: [0.7, -0.1, -0.71], back: [-0.13, -0.985, 0.001] },
+  right: { pos: [0.053, -0.022, 0.129], finger: [0.04, -0.15, -0.997], back: [1, 0.03, 0.04] },
+  // Palm under the moulded cover, fingertips up its far side, thumb along its near one.
+  left: {
+    pos: [-0.063, 0.001, -0.152],
+    finger: [0.91, -0.05, -0.41],
+    back: [0, -0.985, 0.05],
+  },
 };
-// Authored holding pose, checked against saved glove skins and neighbouring
-// fingers. Preserve approved wrist/index/thumb; no runtime fitting is added.
-function fitHoldingHand(result: HoldingReference): void {
-  const held = result.sides.right.grip;
-  held.fingers.splice(1, 3, [2.271, 0.158, 0.119], [2.111, 0.645, 0.029], [2.45, 0.1, 0.3]);
-  held.fingerSpread.splice(1, 3, -0.204, -0.454, -0.25);
-  held.fingerRoll = [0, -0.34, -0.142, -0.12];
-  result.rightIndexed.fingerRoll = held.fingerRoll.slice();
-  for (let i = 1; i < 4; i++) {
-    result.rightIndexed.fingers[i] = held.fingers[i].slice();
-    result.rightIndexed.fingerSpread[i] = held.fingerSpread[i];
-  }
-  const open = structuredClone(result.rightOpen),
-    arm = new Arm(1);
-  arm.attachAsset({ meshes });
-  arm.hand.position.fromArray(result.grips.right.pos);
-  arm.hand.quaternion.fromArray(result.sides.right.quaternion);
-  // Unhook MCP before unfolding distal joints; reverse for the regrip.
-  for (const row of result.rightUnwrap) {
-    const t = row.t,
-      root = Math.min(1, t * 2),
-      distal = Math.max(0, t * 2 - 1);
-    row.pose.fingerRoll = [0, 0, 0, 0];
-    for (let i = 1; i < 4; i++) {
-      for (let j = 0; j < 3; j++)
-        row.pose.fingers[i][j] = THREE.MathUtils.lerp(
-          held.fingers[i][j],
-          open.fingers[i][j],
-          j === 0 ? root : distal
-        );
-      row.pose.fingerSpread[i] = THREE.MathUtils.lerp(
-        held.fingerSpread[i],
-        open.fingerSpread[i],
-        t
-      );
-      row.pose.fingerRoll[i] =
-        THREE.MathUtils.lerp(held.fingerRoll[i], 0, distal) -
-        (i === 1 ? 0.35 * Math.sin(Math.PI * t) : 0);
+/** Close each finger in its natural curl until the glove touches, choosing the knuckle bend that
+ * lays the fingertip pad flattest on the surface. */
+function closeFingers(arm: Arm, contactGap: Gap, clearance: Gap, first = 0): void {
+  const pad = new THREE.Vector3();
+  arm.fingers.forEach((finger, i): void => {
+    if (i < first) return;
+    const groups = skinSamples(arm, `finger_${i}_`);
+    const bend = (knuckle: number, curl: number): void =>
+      [knuckle, curl, curl * 0.62].forEach((angle, j): void => {
+        finger.joints[j].rotation.x = -angle;
+      });
+    // The webbing at the knuckle may already press on the surface with the hand open.
+    bend(0, 0);
+    const open = skinCost(arm, groups, clearance, false);
+    const free = (): boolean => skinCost(arm, groups, clearance, false) < open + 1e-3;
+    let best = [0.4, 0.4],
+      minimum = Infinity;
+    for (let knuckle = 0; knuckle <= 1.75; knuckle += 0.08) {
+      let curl = 0.1;
+      bend(knuckle, curl);
+      while (curl < 2 && free()) bend(knuckle, (curl += 0.06));
+      bend(knuckle, (curl -= 0.06));
+      finger.joints[2].updateWorldMatrix(true, false);
+      pad.set(0, -arm._segRadius[i][3] * 1.05, -arm._segLength[i][2] * 0.5);
+      const cost =
+        Math.abs(contactGap(pad.applyMatrix4(finger.joints[2].matrixWorld))) +
+        0.004 * Math.abs(knuckle - 0.5);
+      if (curl > 0.1 && cost < minimum) {
+        minimum = cost;
+        best = [knuckle, curl];
+      }
     }
-    if (t > 0 && t < 1) {
-      arm.poses.releaseHolding = row.pose;
-      arm.setPose('releaseHolding');
-      for (let i = 1; i < 4; i++) arm.fingers[i].root.rotation.z = row.pose.fingerRoll[i];
-      const clearance = (p: THREE.Vector3): number =>
-        Math.min(
-          firingClearance(p),
-          pistolGap(p) - 0.0025,
-          Math.max(
-            roundedGap(p, -0.0157, 0.0522, -0.0148, 0.0293, 0.01),
-            -roundedGap(p, -0.0091, 0.0469, -0.0091, 0.0218, 0.008),
-            Math.abs(p.x) - 0.0155
-          ) - 0.0015
-        );
-      refineFingers(arm, row.pose, clearance, false, 1, 4, clearance, -2.6);
-    }
-  }
-  const finalUnwrap = result.rightUnwrap.at(-1);
-  assert(finalUnwrap);
-  result.rightOpen = structuredClone(finalUnwrap.pose);
+    bend(best[0], best[1]);
+  });
 }
-const out = new URL('../../../src/weapons/authored/ax338/', import.meta.url);
-function writeReference(result: HoldingReference): void {
-  // release_right() keys only the index. Other controls are unused payload;
-  // rightIndexed/rightOpen retain the complete poses needed by full pose keys.
-  for (const row of result.rightRelease)
-    row.pose = { fingers: [row.pose.fingers[0]], fingerSpread: [row.pose.fingerSpread[0]] };
-  writeFileSync(new URL('hand-reference.json', out), JSON.stringify(result, null, 2) + '\n');
+/** Lay the index pad on the trigger. It enters the guard from the side, so a pose only has to end
+ * clear rather than close clear. */
+function fitTrigger(arm: Arm): void {
+  const [index] = arm.fingers,
+    groups = skinSamples(arm, 'finger_0_'),
+    pad = new THREE.Vector3();
+  const set = (spread: number, knuckle: number, curl: number): void => {
+    index.root.rotation.y = spread;
+    [knuckle, curl, curl * 0.62].forEach((angle, j): void => {
+      index.joints[j].rotation.x = -angle;
+    });
+  };
+  let best = [0, 0.8, 0.8],
+    minimum = Infinity;
+  for (let spread = -0.4; spread <= 0.41; spread += 0.1)
+    for (let knuckle = 0; knuckle <= 1.4; knuckle += 0.1)
+      for (let curl = 0.1; curl <= 1.7; curl += 0.1) {
+        set(spread, knuckle, curl);
+        index.joints[2].updateWorldMatrix(true, false);
+        pad.set(0, -arm._segRadius[0][3] * 1.05, -arm._segLength[0][2] * 0.5);
+        const reach = Math.abs(triggerGap(pad.applyMatrix4(index.joints[2].matrixWorld)));
+        if (reach + 0.004 * Math.abs(spread) >= minimum) continue;
+        const cost =
+          reach + 0.004 * Math.abs(spread) + 0.3 * skinCost(arm, groups, firingClearance, false);
+        if (cost < minimum) {
+          minimum = cost;
+          best = [spread, knuckle, curl];
+        }
+      }
+  set(best[0], best[1], best[2]);
 }
-if (process.argv.includes('--holding-only')) {
-  const result: unknown = JSON.parse(readFileSync(new URL('hand-reference.json', out), 'utf8'));
-  validateHoldingReference(result);
-  fitHoldingHand(result);
-  writeReference(result);
-  console.log(
-    'Updated middle/ring/little fingers only; approved index, thumb and wrists preserved.'
-  );
-  process.exit(0);
+/** Cradle a bar from below: fingers up its far wall, the thumb along the near one. */
+function cradle(
+  arm: Arm,
+  name: string,
+  g: GripFrame,
+  thumb: THREE.Vector3Tuple,
+  contactGap: Gap,
+  clearance = contactGap
+): void {
+  arm.hand.position.fromArray(g.pos);
+  arm.hand.quaternion.copy(basis(g.finger, g.back));
+  arm.setPose('clamp');
+  arm.fitGrip(name, { thumb, thumbPole: [-0.7, 0.25, -0.67] });
+  arm.setPose(name);
+  closeFingers(arm, contactGap, clearance);
+  const pose = Object.assign(fittedPose(arm, name), snapshotFingers(arm));
+  refineThumb(arm, pose, clearance, true, contactGap);
 }
 const result: Reference = { grips, sides: {} };
 for (const side of ['right', 'left'] as const) {
   const g = grips[side];
   const arm = new Arm(side === 'left' ? -1 : 1, { scale: side === 'left' ? 0.97 : 1 });
   arm.attachAsset({ meshes });
-  arm.hand.position.fromArray(g.pos);
-  arm.hand.quaternion.copy(basis(g.finger, g.back));
-  arm.setPose(side === 'right' ? 'gripRifle' : 'clamp');
-  if (side === 'left')
-    arm.fitToCylinder(arm.hand.position, arm.hand.quaternion, [0, 0.075, 0], [0, 0, 1], 0.03, {
-      clearance: 0.0015,
-      poseName: 'ax338',
-    });
-  arm.fitGrip(
-    'ax338',
-    side === 'right'
-      ? { thumb: [-0.02, 0.002, 0.078], index: [0.015, 0.012, 0.03], spread: [0, 0.6, 0.62, 0.64] }
-      : { thumb: [-0.034, 0.071, -0.286], thumbPole: [-0.7, 0.25, -0.67] }
-  );
-  arm.setPose('ax338');
-  if (side === 'left') {
-    refineFingers(arm, fittedPose(arm, 'ax338'), foreendGap);
-    refineThumb(arm, fittedPose(arm, 'ax338'), foreendGap);
-  }
+  if (side === 'left') cradle(arm, 'ax338', g, [-0.024, 0.052, -0.235], foreendGap);
   if (side === 'right') {
-    // Fit the index around the aperture, the holding fingers against the grip,
-    // and the thumb around the new housing; account for actual padded skins.
-    refineFingers(arm, fittedPose(arm, 'ax338'), firingClearance, false, 0, 1);
-    refineFingers(arm, fittedPose(arm, 'ax338'), firingClearance, true, 1, 4, pistolGap);
+    arm.hand.position.fromArray(g.pos);
+    arm.hand.quaternion.copy(basis(g.finger, g.back));
+    arm.setPose('gripRifle');
+    arm.fitGrip('ax338', {
+      thumb: [-0.02, 0.002, 0.078],
+      spread: [0, 0, 0, 0],
+    });
+    arm.setPose('ax338');
+    fitTrigger(arm);
+    closeFingers(arm, pistolGap, firingClearance, 1);
+    Object.assign(fittedPose(arm, 'ax338'), snapshotFingers(arm));
     refineThumb(arm, fittedPose(arm, 'ax338'), firingClearance, true, pistolGap, -1);
   }
   result.sides[side] = {
@@ -673,105 +655,33 @@ function contact(
     pose: structuredClone(fittedPose(arm, name)),
   };
 }
-// Four fingers wrap the exposed lower body; the thumb lies up its near side. The
-// old wrist put finger roots at the receiver, above the grip.
-const magPos: THREE.Vector3Tuple = [-0.039, -0.05, 0.026];
-const magQ = basis([0, -0.04, -1], [-1, -0.25, 0]);
+// The magazine is caught from below like the forend, so the hand pulls it out and pushes it home.
+const magGrip: GripFrame = {
+  pos: [-0.078, -0.064, -0.05],
+  finger: [0.95, -0.05, -0.31],
+  back: [0, -0.985, 0.05],
+};
 const magArm = new Arm(-1, { scale: 0.97 });
 magArm.attachAsset({ meshes });
-magArm.hand.position.fromArray(magPos);
-magArm.hand.quaternion.copy(magQ);
-magArm.setPose('wrap');
-const envelope = new THREE.Box3(
-  new THREE.Vector3(-0.017, -0.0385, -0.127),
-  new THREE.Vector3(0.017, 0.0665, -0.023)
-);
-const point = new THREE.Vector3(),
-  near = new THREE.Vector3();
-function gap(joint: THREE.Object3D, local: number[]): number {
-  joint.updateWorldMatrix(true, false);
-  point.fromArray(local).applyMatrix4(joint.matrixWorld);
-  envelope.clampPoint(point, near);
-  return envelope.containsPoint(point)
-    ? -Math.min(
-        point.x + 0.017,
-        0.017 - point.x,
-        point.y + 0.0385,
-        0.0665 - point.y,
-        point.z + 0.127,
-        -0.023 - point.z
-      )
-    : point.distanceTo(near);
-}
-const curls = [];
-for (let i = 0; i < 4; i++) {
-  const f = magArm.fingers[i],
-    lengths = magArm._segLength[i],
-    radii = magArm._segRadius[i];
-  const curl = [];
-  for (let j = 0; j < 3; j++) {
-    let best = 0,
-      cost = Infinity;
-    const local = j < 2 ? [0, 0, -lengths[j]] : [0, -radii[3], -lengths[2] * 0.5];
-    const clearance = j < 2 ? radii[j + 1] + 0.002 : 0.002;
-    for (let step = 0; step <= 100; step++) {
-      const angle = -0.05 - (step * 1.8) / 100;
-      f.joints[j].rotation.x = angle;
-      const g = gap(f.joints[j], local);
-      const middle = gap(f.joints[j], [0, 0, -lengths[j] * 0.5]);
-      const c =
-        Math.abs(g - clearance) +
-        Math.max(0, -g) * 12 +
-        Math.max(0, radii[j] - 0.001 - middle) * 15;
-      if (c < cost) {
-        cost = c;
-        best = angle;
-      }
-    }
-    f.joints[j].rotation.x = best;
-    curl.push(-best);
-  }
-  curls.push(curl);
-}
-magArm.fitGrip('magazine', {
-  fingers: curls,
-  thumb: [-0.026, 0.024, -0.071],
-  thumbPole: [-0.5, 0.8, 0.4],
-});
-magArm.setPose('magazine');
-const floor = new THREE.Box3(
-  new THREE.Vector3(-0.019, -0.0435, -0.1285),
-  new THREE.Vector3(0.019, -0.0385, -0.0215)
-);
-function boxGap(box: THREE.Box3, p: THREE.Vector3): number {
-  box.clampPoint(p, near);
-  return box.containsPoint(p)
-    ? -Math.min(
-        p.x - box.min.x,
-        box.max.x - p.x,
-        p.y - box.min.y,
-        box.max.y - p.y,
-        p.z - box.min.z,
-        box.max.z - p.z
-      )
-    : p.distanceTo(near);
-}
-const magGap = (p: THREE.Vector3): number => Math.min(boxGap(envelope, p), boxGap(floor, p));
-refineFingers(magArm, fittedPose(magArm, 'magazine'), magGap);
-const rear = new THREE.Box3(
-  new THREE.Vector3(-0.023, -0.008, -0.023),
-  new THREE.Vector3(0.023, 0.062, 0.022)
-);
-const guard = new THREE.Box3(
-  new THREE.Vector3(-0.016, -0.025, -0.012),
-  new THREE.Vector3(0.016, 0.06, 0.077)
-);
+const magGap = (p: THREE.Vector3): number =>
+  Math.min(
+    boxGap(p, [-0.017, -0.034, -0.128], [0.017, 0.0614, -0.03]),
+    boxGap(p, [-0.018, -0.0384, -0.129], [0.018, -0.034, -0.029])
+  );
+// The magazine housing, whose belly rises forwards, and the grip housing behind it.
 const magClearance = (p: THREE.Vector3): number =>
-  Math.min(magGap(p), boxGap(rear, p), boxGap(guard, p));
-refineThumb(magArm, fittedPose(magArm, 'magazine'), magClearance, true, magGap, -1);
+  Math.min(
+    magGap(p),
+    Math.max(
+      boxGap(p, [-0.0224, -0.002, -0.1434], [0.0224, 0.057, -0.02]),
+      -0.0015 - 0.1473 * (p.z + 0.0232) - p.y
+    ),
+    boxGap(p, [-0.0196, -0.0174, -0.0225], [0.0196, 0.06, 0.061])
+  );
+cradle(magArm, 'magazine', magGrip, [-0.018, -0.008, -0.112], magGap, magClearance);
 result.magazine = {
-  pos: magPos,
-  quaternion: magQ.toArray(),
+  pos: magGrip.pos,
+  quaternion: magArm.hand.quaternion.toArray(),
   pose: structuredClone(fittedPose(magArm, 'magazine')),
 };
 magArm.setPose('magazine');
@@ -782,11 +692,11 @@ magArm.fitGrip('magazineOpen', {
     [0.08, 0.12, 0.15],
     [0.12, 0.16, 0.18],
   ],
-  thumb: [-0.045, 0.026, -0.066],
-  thumbPole: [-0.5, 0.8, 0.4],
+  thumb: [-0.045, -0.008, -0.112],
+  thumbPole: [-0.7, 0.25, -0.67],
 });
 magArm.setPose('magazineOpen');
-refineFingers(magArm, fittedPose(magArm, 'magazineOpen'), magGap, false);
+refineFingers(magArm, fittedPose(magArm, 'magazineOpen'), magClearance, false);
 refineThumb(magArm, fittedPose(magArm, 'magazineOpen'), magClearance, false);
 result.magazine.open = structuredClone(fittedPose(magArm, 'magazineOpen'));
 result.magazine.grasp = [];
@@ -806,19 +716,23 @@ for (let step = 0; step <= 16; step++) {
     pose.thumb[j] = THREE.MathUtils.lerp(open.thumb[j], closed.thumb[j], t);
   magArm.poses.squeeze = pose;
   magArm.setPose('squeeze');
-  refineFingers(magArm, pose, magGap, false);
+  refineFingers(magArm, pose, magClearance, false);
   refineThumb(magArm, pose, magClearance, false);
   result.magazine.grasp.push({ t, pose });
 }
 result.bolt = contact(
   'right',
-  [0.1365, 0.0175, 0.089],
+  [0.1315, 0.004, 0.067],
   [-0.3, 0.5, -0.81],
   [0.9, 0.25, -0.18],
-  { index: [0.069, 0.049, 0.057], thumb: [0.055, 0.06, 0.056] },
+  { index: [0.06, 0.0355, 0.035], thumb: [0.046, 0.0465, 0.034] },
   'bolt'
 );
-validateHoldingReference(result);
-fitHoldingHand(result);
-writeReference(result);
+// release_right() keys only the index finger.
+for (const row of result.rightRelease ?? [])
+  row.pose = { fingers: [row.pose.fingers[0]], fingerSpread: [row.pose.fingerSpread[0]] };
+writeFileSync(
+  new URL('../../../src/weapons/authored/ax338/hand-reference.json', import.meta.url),
+  JSON.stringify(result, null, 2) + '\n'
+);
 console.log('AX338 hand reference written; regenerate Blender actions after changes.');

@@ -48,6 +48,7 @@
         }
       },
       "ax338": {
+        "openFingers": 0.35,
         "clips": {
           "Reload_Tactical": [0.01, 0.18, 2.57, 2.775],
           "Reload_Empty": [0.01, 0.18, 3.32, 3.565]

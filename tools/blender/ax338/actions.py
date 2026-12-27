@@ -38,7 +38,7 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,trigger):
             wrist.keyframe_insert('location',frame=f);wrist.keyframe_insert('rotation_quaternion',frame=f)
         for i in range(4):
             if (holding_only and i==0) or (index_only and i!=0):continue
-            o=cs[f'finger_{i}_root'];o.rotation_quaternion=quat(eq((0,p['fingerSpread'][i],p.get('fingerRoll',[0]*4)[i])));o.keyframe_insert('rotation_quaternion',frame=f)
+            o=cs[f'finger_{i}_root'];o.rotation_quaternion=quat(eq((0,p['fingerSpread'][i],0)));o.keyframe_insert('rotation_quaternion',frame=f)
             for j in range(3):
                 o=cs[f'finger_{i}_{j}'];o.rotation_quaternion=quat(eq((-p['fingers'][i][j],0,0)));o.keyframe_insert('rotation_quaternion',frame=f)
         if index_only:return

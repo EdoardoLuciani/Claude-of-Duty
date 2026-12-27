@@ -414,15 +414,15 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     maxRange: 900,
     spreadAds: 0.01,
     cartridge: { projectile: 0.0162, charge: 0.00583, diameter: 0.0086, cd: 0.27, gasSpeed: 1320 }, // .338 LM 250 gr (kg, m, Cd, m/s)
-    boreHeight: 0.08, // measured: bore axis above the butt plate's centre (m)
-    handSpan: 0.311, // measured: axial hand_R to hand_L (m)
-    foregripSpan: 0.5, // measured: axial hand_R to MOUNT_foregrip (m)
-    slotBack: { optic: 0.78, rail: 0.41, foregrip: 0.48 }, // measured: back from SOCKET_muzzle (m)
+    boreHeight: 0.071, // measured: bore axis above the butt plate's centre (m)
+    handSpan: 0.281, // measured: axial hand_R to hand_L (m)
+    foregripSpan: 0.515, // measured: axial hand_R to MOUNT_foregrip (m)
+    slotBack: { optic: 0.81, rail: 0.443, foregrip: 0.512 }, // measured: back from SOCKET_muzzle (m)
     viewFov: 0.72,
     hipPos: [0.124, -0.2, -0.34],
     hipRot: [0.002, 0, -0.13],
     adsCant: [0, 0, 0],
-    eyeRelief: 0.07,
+    eyeRelief: 0.03,
     fits: {
       foregrip: foregripFits(FIT_MODELS.sniper),
       optic: OPTIC_FITS,
