@@ -177,7 +177,9 @@ def check_rail_modules(weapon):
                         track.mute = track.name != 'Idle'
             scene.frame_set(0)
             inverse = mount.matrix_world.inverted()
-            pivot = Vector((-.0225, -.1125, .0425))
+            from ax338.geometry import HINGE
+            from weapon_kit.solids import C
+            pivot = C @ Vector(HINGE) * .001
             for angle in range(181):
                 rotation = Matrix.Translation(pivot) @ Matrix.Rotation(-math.radians(angle), 4, 'Z') @ Matrix.Translation(-pivot)
                 for obj in bpy.data.objects['stock'].children_recursive:

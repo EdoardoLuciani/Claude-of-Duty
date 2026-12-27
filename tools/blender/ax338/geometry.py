@@ -22,9 +22,11 @@ REAR_SIGHT, FRONT_SIGHT = (SLOT_ONE + k * picatinny.PITCH * 1000 for k in (9, -4
 SIGHT_Y = RAIL_TOP + SIGHT_HEIGHT
 TUBE = (-606, -194.5)
 SIDE_RAIL, LOWER_RAIL = 31, 44                  # contact planes of the light and foregrip adapters
+LIGHT_Z, GRIP_Z = -455, -386                    # and where their mounts sit
+GRIP_RAIL = (-104, 70)                          # the foregrip rail's ends, forward of its mount
 KNOB = (53, 40.5, 28)
 TRIGGER = (0, 14.5, 20)
-HINGE = (-22.5, 42.5, 111)                      # the stock folds left about this pin
+HINGE = (-22.5, 42.5, 112.5)                    # the stock folds left about this pin
 MAGAZINE = [(-30, 60), (-30, -36.5), (-128, -27.5), (-128, 60)]    # its shell's outline, 34 mm thick
 
 PAD_BACK = [(346, 50), (344.4, 32), (343.4, 12), (344, -10), (346, -30), (349.2, -46), (BUTT, -57)]    # the pad's hollow, for the shoulder
@@ -46,28 +48,33 @@ def grip_at(y):
     return tuple(float(np.interp(-y, [-r[0] for r in GRIP_ROWS], [r[k] for r in GRIP_ROWS])) for k in (1, 2, 3))
 
 
+def cover_belly(z):
+    """The tan forend cover's underside height, rising forwards."""
+    return 16 + 11.4 * (-z - 145) / 137
+
+
 def build_geometry(asset, rigid, mats):
     """Author every part under the `rigid` pivots, by name."""
     tan, black, polymer, steel, magazine, sight, bright, rubber, brass = (
         mats[k] for k in ('earth', 'black', 'polymer', 'steel', 'magazine', 'sight', 'bright', 'rubber', 'brass'))
     body, guard, stock, bolt = (rigid[k] for k in ('receiver', 'handguard', 'stock', 'bolt'))
-    loft, plate, bar, box, turned, cyl, cut, solid, bore, window, notch, screw, rail_irons = solids(asset, body, black, steel)
+    loft, plate, bar, box, turned, cyl, cut, solid, bore, window, notch, rail_irons = solids(asset, body, black, steel)
 
     def both(points):
         """A closed section from its right half."""
         return [(-x, y) for x, y in points] + points[::-1]
 
-    def bolt_head(side, off, z, y, parent=body, r=5.5):
-        """A flush chassis screw in its black washer."""
-        turned('Chassis screw', (0, y, z), [(side * (off - 3), r), (side * (off + .3), r), (side * (off + .7), r - .4)], steel, parent, 'X', 20, 0)
+    def bolt_head(side, off, z, y, parent=body):
+        """A flush chassis screw."""
+        turned('Chassis screw', (0, y, z), [(side * (off - 3), 5.5), (side * (off + .7), 5.5)], steel, parent, 'X', 20, .4)
 
     # ------------------------------------------------------ action and chassis
     action = bar('Steel flat-bottom action', TUBE[1] + .3, 17, both(OCTAGON[:2] + [(20.5, 57.5)]), black)
     bore(action, (0, BORE, 0), [(-128, 11.8), (20, 11.8)], sides=28)
     window(action, 4, 40, [(-127, 69), (-34, 69), (-34, 87), (-127, 87)], 3)
-    window(action, -14, 14, [(-126, 50), (-32, 50), (-32, 74), (-126, 74)], 0)
+    notch(action, -126, -32, -14, 14, 50, 74)
     # The handle's raceway, open to the rear.
-    window(action, 6, 40, [(-5.8, 50), (30, 50), (30, 90), (-5.8, 90)], 0)
+    notch(action, -5.8, 30, 6, 40, 50, 90)
     chassis = plate('Bonded chassis', -22.4, 22.4, [(-19, 57.2), (-25.2, 51), (-29, 37), (-27, 25), (-23.2, -1.5), (-60, 3), (-100, 9), (-128, 13.5), (-143.4, 16.2), (-139.4, 36),
                                                     (-141.5, 43), (-146, 46.8), (-152, 48.4), (-150, 57.2)], black, body, 1.2)
     window(chassis, -17.4, 17.4, [(-28.6, -20), (-28.6, 70), (-129.4, 70), (-129.4, -20)], 0)
@@ -78,7 +85,7 @@ def build_geometry(asset, rigid, mats):
     # ------------------------------------------------ grip housing and trigger
     housing = plate('Grip housing', -19.6, 19.6, [(108, 59.6), (54, 60.2), (-21, 60), (-26, 50.6), (-29.6, 37), (-27.6, 25), (-25.4, 14), (-14, 20.6), (47, 20.6), (56, 16), (90.4, 16), (93.6, 21), (98, 24.8),
                                                   (103, 26), (108, 26.2)], tan, body, 3.6)
-    window(housing, 14, 40, [(-5, 56), (6, 56), (6, 70), (-5, 70)], 0)
+    notch(housing, -5, 6, 14, 40, 56, 70)
     # The guard bow flares forwards into the housing, as wide as the chassis it butts against.
     shoulder = [(26, 19.6, -29, -7), (18, 19.4, -26.6, -8.4), (8, 17.4, -24.2, -9), (0, 14.8, -22.6, -8.8), (-6, 12.4, -20.6, -7), (-11, 10.8, -17.4, -3), (-15, 10, -12.4, 4), (-17.3, 8.6, -6, 10)]
     front_post = loft('Guard shoulder', [[(half * squircle(a)[0], y, (front + back) / 2 + (back - front) / 2 * squircle(a)[1]) for a in range(0, 360, 15)] for y, half, front, back in shoulder], tan, body, 0)
@@ -97,8 +104,8 @@ def build_geometry(asset, rigid, mats):
         back, front, half = grip_at(y)
         seam = float(np.interp(-y, [-p[0] for p in INSERT], [p[1] for p in INSERT]))
         middle, deep = (back + front) / 2, (back - front) / 2
-        # squircle's long side: the angle at which the section crosses the seam.
-        edge = math.degrees(min((abs((middle + deep * squircle(a)[0]) - seam), math.radians(a)) for a in np.linspace(0, 180, 721))[1])
+        # The angle at which the section crosses the seam.
+        edge = min(np.linspace(0, 180, 721), key=lambda a: abs(middle + deep * squircle(a)[0] - seam))
         arc = [((half + .7) * squircle(a)[1], y, middle + (deep + .7) * squircle(a)[0]) for a in np.linspace(-edge, edge, 19)]
         shell.append(arc + [(arc[-1][0] - 3, y, seam + .4), (arc[0][0] + 3, y, seam + .4)])
     loft('Grip rubber insert', shell, polymer, body, .3)
@@ -130,11 +137,11 @@ def build_geometry(asset, rigid, mats):
 
     # ------------------------------------------- folding stock and its fittings
     plate('Hinge receiver leaf', -18.4, 18.4, [(108.4, 26), (113, 26), (113, 59.4), (108.4, 59.4)], black, body, 1)
-    block = plate('Stock hinge', -18.4, 18.4, fillet([(113.5, 25.6), (138.6, 25.6), (138.6, 59.4), (113.5, 59.4)], [2, 0, 0, 2], 2), black, stock, 2)
+    plate('Stock hinge', -18.4, 18.4, fillet([(113.5, 25.6), (138.6, 25.6), (138.6, 59.4), (113.5, 59.4)], [2, 0, 0, 2], 2), black, stock, 2)
     for i, (y0, y1) in enumerate(((26.4, 36), (36.4, 49), (49.4, 59))):
         x, _, z = HINGE
-        cyl('Hinge knuckle', (x, (y0 + y1) / 2, z + 1.5), 5.4, y1 - y0, black, body if i == 1 else stock, 'Y', 20, .8)
-        box('Hinge strap', (x + 3.4, (y0 + y1) / 2, z + (4.6 if i != 1 else -.6)), (6, y1 - y0, 7), black, body if i == 1 else stock, .8)
+        cyl('Hinge knuckle', (x, (y0 + y1) / 2, z), 5.4, y1 - y0, black, body if i == 1 else stock, 'Y', 20, .8)
+        box('Hinge strap', (x + 3.4, (y0 + y1) / 2, z + (3.1 if i != 1 else -2.1)), (6, y1 - y0, 7), black, body if i == 1 else stock, .8)
     turned('Hinge release button', (0, 43, 125), [(14, 4.6), (20.4, 4.6), (21.6, 3.6)], steel, stock, 'X', 20)
 
     side_view = [(138.9, 60.4), (309.6, 61), (309.6, 14.6), (305.4, 13), (301.8, 9.4), (300.2, 4), (301.6, -1.4), (305.4, -5.4), (309.6, -7.4), (309.6, -40.4),
@@ -208,7 +215,7 @@ def build_geometry(asset, rigid, mats):
     at = lambda rows, y: float(np.interp(y, *zip(*rows)))
     cover = []
     for t, k in ((0, .94), (.02, 1), (.9, 1), (.97, .86), (1, .74)):
-        bottom = 16 + 11.4 * t
+        bottom = cover_belly(-145 - 137 * t)
         ring = both([(20.4, 46.8), (22.6, 44.8), (22.9, 41), (22.9, bottom + 16), (14.6, bottom + 2.4), (10.6, bottom)])
         cover.append([(x * k, y, at(rear, y) * (1 - t) + at(front, y) * t) for x, y in ring])
     cover = loft('Tan forend cover', cover, tan, guard, .6)
@@ -217,19 +224,18 @@ def build_geometry(asset, rigid, mats):
     for side in (-1, 1):
         for i in range(4):
             z = -178.5 - i * 25.2
-            bottom = 16 + 11.4 * (-z - 145) / 137
             up = Vector((side * 8.3, 13.6, 0)).normalized()
             out = Vector((up.y * side, -up.x * side, 0))
             shape = fillet([(-7.6, -3), (7.6, -3), (7.6, 14.6), (-7.6, 14.6)], [0, 0, 4, 4], 3)
-            foot = Vector((side * 14.6, bottom + 2.4, z))
+            foot = Vector((side * 14.6, cover_belly(z) + 2.4, z))
             cut(cover, solid([[tuple(foot + up * b + Vector((0, 0, a)) + out * d) for a, b in shape] for d in (-1.1, 6)]))
 
     # -------------------------------------------------------------- rails
     for name, outline, a, b in picatinny.rail_parts('Continuous top rail', 'Rail tooth', -.587, .017, SLOT_ONE * .001, RAIL_TOP * .001, .0965):
         bar(name, a * 1000, b * 1000, [(x * 1000, y * 1000) for x, y in outline], black, guard, bevel=0)
-    bar('Laser rail adapter web', -488, -422, fillet([(SIDE_RAIL - 4.2, 82), (SIDE_RAIL - 4.2, 68), (19, 66), (19, 84)], 1, 1), black, guard, .8, .3)
-    bar('Foregrip rail adapter backing', -491, -281 - 34, [(-10, LOWER_RAIL + 4.6), (10, LOWER_RAIL + 4.6), (10, 56), (-10, 56)], black, guard, 1, .3)
-    for name, mount, a, b, bottom in (('Foregrip rail adapter', 'MOUNT_foregrip', -.104, .070, -.005), ('Laser rail adapter', 'MOUNT_rail', -.0326, .0326, -.0045)):
+    bar('Laser rail adapter web', LIGHT_Z - 33, LIGHT_Z + 33, fillet([(SIDE_RAIL - 4.2, 82), (SIDE_RAIL - 4.2, 68), (19, 66), (19, 84)], 1, 1), black, guard, .8, .3)
+    bar('Foregrip rail adapter backing', GRIP_Z - GRIP_RAIL[1] - 1, GRIP_Z - GRIP_RAIL[0] + 1, [(-10, LOWER_RAIL + 4.6), (10, LOWER_RAIL + 4.6), (10, 56), (-10, 56)], black, guard, 1, .3)
+    for name, mount, a, b, bottom in (('Foregrip rail adapter', 'MOUNT_foregrip', *(v * .001 for v in GRIP_RAIL), -.005), ('Laser rail adapter', 'MOUNT_rail', -.0326, .0326, -.0045)):
         picatinny.build_rail(name, rigid[mount].matrix_world @ Matrix.Rotation(math.pi, 4, 'Y'), a, b, black, guard, asset, bottom)
 
     # ------------------------------------------------------ barrel and muzzle

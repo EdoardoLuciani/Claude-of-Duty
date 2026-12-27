@@ -22,11 +22,12 @@ from reflectance import STEEL
 from review_hands import without_review_hands
 from evolys.actions import author_actions
 from evolys.export import prepare_export_actions
-from evolys.geometry import BORE, C, CROWN, FACE, FEED, FRONT_SIGHT, HINGE, KNOB, LOWER_RAIL, MUZZLE, RAIL_TOP, REAR_SIGHT, SIGHT_Y, SLOT_ONE, STOCK, build_geometry
+from evolys.geometry import BORE, CROWN, FACE, FEED, FRONT_SIGHT, HINGE, KNOB, LOWER_RAIL, MUZZLE, RAIL_TOP, REAR_SIGHT, SIGHT_Y, SLOT_ONE, STOCK, build_geometry
 from weapon_kit.bake import Workshop, join, spares
 from weapon_kit.detail import Detail
 from weapon_kit.shapes import eased
 from weapon_kit.finishes import NYLON, bright as polished, cartridge, coated, copper as jacket, moulded, phosphate, rubber as rubbered, sight as matte
+from weapon_kit.solids import C, drive_heads, in_mm
 
 # FN's own studio photograph is paler than show-floor ones; this sits between them.
 TAN, EARTH, CANVAS = (.248, .179, .098), (.165, .118, .070), (.170, .122, .064)
@@ -56,20 +57,12 @@ TEXELS = {'Rear aperture': 2.6, 'Rear plate': 1.9, 'Receiver body': 1.25, 'Feed 
 
 def detail(d):
     """What only the bake sees; millimetres like the shapes."""
-    mm = lambda *points: [tuple(v * .001 for v in p) for p in points]
-    receiver, web = 'Receiver body', 'Stock frame'
-    line = lambda name, side, off, a, b, width, depth, **more: d.slot(name, side, off * .001, *mm(a, b), width * .001, depth, **more)
+    mm, at, line, pin = in_mm(d)
     wall = lambda name, side, off, points, depth, **more: d.wall(name, side, off * .001, mm(*points), depth, **more)
-    pin = lambda name, side, off, point, r, kind, **more: d.pin(name, side, off * .001, mm(point)[0], r, kind, **more)
-    at = lambda *point: mm(point)[0]
-    # Drive recesses, centred on each head's own outer face.
+    receiver, web = 'Receiver body', 'Stock frame'
     drives = {'Cross bolt': (1.9, 'torx'), 'Hinge lug screw': (1.9, 'torx'), 'Hinge lug bolt': (1.9, 'torx'), 'Window screw': (1.9, 'torx'),
               'Rail screw': (1.9, 'torx'), 'Side mount screw': (1.9, 'torx'), 'Selector drum': (2.2, 'pin'), 'Iron hinge drum': (3, 'hex')}
-    for name, part in d.parts.items():
-        if drive := drives.get(name.split('.')[0]):
-            low, high = (Vector(pick(axis) for axis in zip(*(C.inverted() @ v.co for v in part.data.vertices))) for pick in (min, max))
-            side, middle = 1 if high.x > 0 else -1, (low + high) / 2
-            d.screw(name, (high.x if side > 0 else low.x, middle.y, middle.z), (side, 0, 0), *drive)
+    drive_heads(d, drives)
     for z in (-28, -42):
         pin('Case deflector', 1, 31.5, (z, 62.6), 2.4, 'torx')
     # Receiver: the blind disc, the parting lines of the side plate and the maker's marks.

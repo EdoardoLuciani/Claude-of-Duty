@@ -1,7 +1,7 @@
 """Early AX338 game art from Python; Blender 5.3.1.
 blender -b -t 4 --python-exit-code 1 --python tools/blender/ax338/build.py
 Optional: -- --output /absolute/directory --render --quick
-Declared read-only calibration/review inputs and edit map: asset README.md.
+Sources and datums: asset README.md.
 """
 import argparse
 import json
@@ -10,20 +10,21 @@ import sys
 from pathlib import Path
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 ROOT=Path(__file__).resolve().parents[3]
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import glb
 from review_hands import without_review_hands
 from ax338.actions import author_actions
-from ax338.geometry import BORE, BUTT, CROWN, FACE, FRONT_SIGHT, GRIP_ROWS, KNOB, LOWER_RAIL, MUZZLE, PAD_BACK, RAIL_TOP, REAR_SIGHT, SIDE_RAIL, SIGHT_Y, SLOT_ONE, TRIGGER, build_geometry
+from ax338.geometry import BORE, CROWN, GRIP_ROWS, GRIP_Z, KNOB, LIGHT_Z, LOWER_RAIL, MUZZLE, PAD_BACK, RAIL_TOP, REAR_SIGHT, SIDE_RAIL, SIGHT_Y, SLOT_ONE, TRIGGER, build_geometry, cover_belly
+from prop_kit.shapes import circle
 from sampled_actions import prepare_export_actions
 from reflectance import STEEL
 from weapon_kit.bake import Workshop, join, spares
 from weapon_kit.detail import Detail
 from weapon_kit.finishes import BLACK, CUT, NYLON, bright as polished, cartridge, coated, moulded, rubber as rubbered, sight as matte
-from weapon_kit.solids import C
+from weapon_kit.solids import C, drive_heads, in_mm
 
 EARTH = (.195, .125, .042)
 PORT, CROWN_GAS = (22, 80, 78), (0, 866, 75)    # soot sources in asset millimetres
@@ -48,33 +49,24 @@ TEXELS = {'Rear aperture': 2.4, 'Front sight': .8, 'Steel flat': 1.35, 'Bolt ': 
 
 def detail(d):
     """What only the bake sees; millimetres like the shapes."""
-    mm = lambda *points: [tuple(v * .001 for v in p) for p in points]
-    at = lambda *point: mm(point)[0]
-    line = lambda name, side, off, a, b, width, depth, **more: d.slot(name, side, off * .001, *mm(a, b), width * .001, depth, **more)
-    pin = lambda name, side, off, point, r, kind='pin', **more: d.pin(name, side, off * .001, at(*point), r, kind, **more)
+    _, at, line, pin = in_mm(d)
     action, stock, housing, insert = 'Steel flat-bottom action', 'Dark Earth stockside', 'Grip housing', 'Grip rubber insert'
-    # Drive recesses, centred on each head's own outer face.
-    drives = {'Chassis screw': (2.4, 'hex'), 'Grip screw': (2.4, 'hex'), 'Cheek lock': (2.6, 'hex')}
-    for name, part in d.parts.items():
-        if drive := drives.get(name.split('.')[0]):
-            low, high = (Vector(pick(axis) for axis in zip(*(C.inverted() @ (part.matrix_world @ v.co) for v in part.data.vertices))) for pick in (min, max))
-            side, middle = 1 if high.x > 0 else -1, (low + high) / 2
-            d.screw(name, (high.x if side > 0 else low.x, middle.y, middle.z), (side, 0, 0), *drive)
+    drive_heads(d, {'Chassis screw': (2.4, 'hex'), 'Grip screw': (2.4, 'hex'), 'Cheek lock': (2.6, 'hex')})
     d.screw('Cheek lock', at(23.6, 48.5, 225), (1, 0, 0), 10, 'slot')
     for side in (-1, 1):
-        start = -152 if side < 0 else -140
-        d.text(action, 'ACCURACY INTERNATIONAL', side, .0205, at(start - 40 * (side > 0) + 4, 79), .0021, 'sans', color=CUT, depth=-1.5)
-        d.text(action, 'AX338  .338 LM', side, .0205, at(start - 40 * (side > 0) + 4, 74.6), .0021, 'sans', color=CUT, depth=-1.5)
+        start = -148 if side < 0 else -176
+        d.text(action, 'ACCURACY INTERNATIONAL', side, .0205, at(start, 79), .0021, 'sans', color=CUT, depth=-1.5)
+        d.text(action, 'AX338  .338 LM', side, .0205, at(start, 74.6), .0021, 'sans', color=CUT, depth=-1.5)
         pin(action, side, 20.5, (-134, 80), 1.6)
         pin(action, side, 20.5, (-188, 63), 2, 'hex')
         # Moulded blanks, the stock's hand channel, and the parting line of its foot.
         for z, r in ((248.5, 4), (202, 5)):
-            d.stamp(stock, at(side * 21, 43, z), (side, 0, 0), (0, 1, 0), [(r * math.cos(a * math.tau / 32), r * math.sin(a * math.tau / 32)) for a in range(32)], .5, raised=True, round=.3)
-        d.stamp(housing, at(side * 19.6, 43, 80), (side, 0, 0), (0, 1, 0), [(5 * math.cos(a * math.tau / 32), 5 * math.sin(a * math.tau / 32)) for a in range(32)], .5, raised=True, round=.3)
+            d.stamp(stock, at(side * 21, 43, z), (side, 0, 0), (0, 1, 0), circle(r, 32), .5, raised=True, round=.3)
+        d.stamp(housing, at(side * 19.6, 43, 80), (side, 0, 0), (0, 1, 0), circle(5, 32), .5, raised=True, round=.3)
         line(stock, side, 21, (201, 20.5), (264, 20.5), 20, 1.3, round=.95)
         line(stock, side, 21, (284, -55.6), (330, -55.6), .8, .5)
         # Slits that let the grip insert flex.
-        for i, (y, z) in enumerate(((-4, 96), (-19, 104.5), (-34, 113), (-50, 120))):
+        for y, z in ((-4, 96), (-19, 104.5), (-34, 113), (-50, 120)):
             line(insert, side, 17, (z - 13, y - 1), (z + 6, y + 1.2), 1.7, 1.5, round=.5)
         # Magazine: one pressed rib up each wall, and the cheekpiece's two halves.
         line('Magazine steel body', side, 17, (-94.5, 40), (-94.5, -28), 4.4, 1.2, round=.5)
@@ -96,7 +88,7 @@ def detail(d):
         d.rows('Rubber butt pad', at(0, y, z), (0, 0, 1), (0, 1, 0), 1, 0, (38, 2.2), 1.4, round=.5)
     d.rows('Magazine latch', at(0, -12, -16.6), (0, .27, 1), (0, 1, -.27), 7, 2.0, (8, .9), .5, step=(0, 1, -.27))
     for z in (-171, -263):
-        d.screw('Tan forend cover', at(0, 16 + 11.4 * (-z - 145) / 137, z), (0, -1, 0), 4.6, 'hex')
+        d.screw('Tan forend cover', at(0, cover_belly(z), z), (0, -1, 0), 4.6, 'hex')
 
 
 def build(output,render=False,quick=False):
@@ -112,11 +104,11 @@ def build(output,render=False,quick=False):
     rig=empty('AX338_RIG')
     pivots={'bolt':(0,BORE,0),'trigger':TRIGGER}
     rigid={name:empty(name,pivots.get(name,(0,0,0)),rig) for name in ('receiver','handguard','stock','IRON_sights','MUZZLE_device','MUZZLE_device_removed','bolt','trigger','magazine','magazine_spare')}
-    body,hg,stock,irons,muzzle_device,muzzle_adapter,bolt,trigger,mag,spare=rigid.values()
+    bolt,trigger,mag,spare=(rigid[name] for name in ('bolt','trigger','magazine','magazine_spare'))
     mag_rounds=empty('magazine_round',parent=mag);spare_rounds=empty('magazine_spare_round',parent=spare)
     shop=Workshop('AX338',OUT/'textures',apart=('magazine','magazine_spare','magazine_round','magazine_spare_round','bolt','IRON_sights','MUZZLE_device','MUZZLE_device_removed'),density=TEXELS)
     mats={name:shop.finish(name,make) for name,make in FINISHES.items()}
-    mounts={'MOUNT_foregrip':empty('MOUNT_foregrip',(0,LOWER_RAIL,-386),hg),'MOUNT_rail':empty('MOUNT_rail',(SIDE_RAIL,BORE,-455),rig)}
+    mounts={'MOUNT_foregrip':empty('MOUNT_foregrip',(0,LOWER_RAIL,GRIP_Z),rigid['handguard']),'MOUNT_rail':empty('MOUNT_rail',(SIDE_RAIL,BORE,LIGHT_Z),rig)}
     # The laser hangs below its seat: +Z points into this side rail.
     mounts['MOUNT_rail'].rotation_euler.y=-math.pi/2;bpy.context.view_layer.update()
     build_geometry(asset,{**rigid,**mounts,'magazine_round':mag_rounds},mats)
@@ -145,7 +137,7 @@ def build(output,render=False,quick=False):
     scene.render.engine='BLENDER_EEVEE';scene.eevee.taa_render_samples=12 if quick else 48;scene.eevee.use_raytracing=False
     scene.render.resolution_x=800 if quick else 1600;scene.render.resolution_y=450 if quick else 900;scene.render.resolution_percentage=100;scene.render.film_transparent=True;scene.view_settings.view_transform='AgX'
     scene['clips']=json.dumps(clips)
-    bpy.data.texts.new('START HERE').write('EARLY AX338 / REMOVABLE RAIL IRONS / GENERATED REVIEW PREVIEW\nEdit tools/blender/ax338/, not this product.\nNot a scan or manufacturer CAD. Read-only inputs, edit map and fidelity limits: asset README.md.\nNine weapon/wrist/finger NLA clips; shared review skins are not exported.\nSelect matching NLA tracks on all controls and review arms. 120 fps.\nGeometry remains separate editable components; runtime export joins copies.\nRegeneration overwrites manual edits; no saved-weapon input or automatic hand refit.\n')
+    bpy.data.texts.new('START HERE').write('EARLY AX338 / REMOVABLE RAIL IRONS / GENERATED REVIEW PREVIEW\nEdit tools/blender/ax338/, not this product.\nNot a scan or manufacturer CAD. Sources and datums: asset README.md.\nNine weapon/wrist/finger NLA clips; shared review skins are not exported.\nSelect matching NLA tracks on all controls and review arms. 120 fps.\nGeometry remains separate editable components; runtime export joins copies.\nRegeneration overwrites manual edits; no saved-weapon input or automatic hand refit.\n')
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'ax338.blend'),compress=True)
     if render:
         (OUT/'renders').mkdir(exist_ok=True)
@@ -163,7 +155,7 @@ def build(output,render=False,quick=False):
         points=[C.inverted()@(inverse@(o.matrix_world@v.co)) for v in o.data.vertices]
         contact_boxes.append({'part':o.name,'min':[round(min(p[i] for p in points),8) for i in range(3)],'max':[round(max(p[i] for p in points),8) for i in range(3)]})
     # Consolidation operates after source save and only on runtime geometry.
-    for parent in (body,hg,stock,irons,muzzle_device,muzzle_adapter,bolt,trigger,mag,spare,mag_rounds,spare_rounds):
+    for parent in (*rigid.values(),mag_rounds,spare_rounds):
         join([o for o in asset.objects if o.type=='MESH' and o.parent==parent],parent.name+'_mesh')
     prepare_export_actions([rig,bolt,trigger,mag,spare]+controls,clips,step_constant=True)
     # Retain ordinary per-parent meshes: only bolt/trigger move independently.
@@ -175,7 +167,7 @@ def build(output,render=False,quick=False):
         bpy.ops.export_scene.gltf(filepath=str(OUT/'ax338.glb'),export_format='GLB',use_selection=True,export_animations=True,export_animation_mode='ACTIONS',export_merge_animation='NLA_TRACK',export_frame_range=False,export_force_sampling=False,export_optimize_animation_keep_anim_object=True,export_sampling_interpolation_fallback='LINEAR',export_tangents=True,export_extras=True,export_yup=True,export_cameras=False,export_lights=False)
     doc,binary=glb.read(OUT/'ax338.glb');glb.check_clips(doc,binary,clips)
     stats=glb.summary(OUT/'ax338.glb',doc)
-    manifest={'asset':'Early AX338 / Dark Earth furniture / factory brake / removable rail irons / no optional attachments','units':'metres','clips':clips,'stats':stats,'textureResolution':shop.size[0],'contactGeometry':{'magazine':contact_boxes,'pistolGripSections':[[round(v*.001,6) for v in (y,(back+front)/2,half,(back-front)/2)] for y,back,front,half in GRIP_ROWS]},'dimensions':{'barrel':.6858,'overall':1.250,'barrelFace':FACE*.001,'barrelCrown':CROWN*.001,'muzzle':MUZZLE*.001,'butt':BUTT*.001,'ironSightRadius':(REAR_SIGHT-FRONT_SIGHT)*.001,'ironSightHeight':SIGHT_Y*.001,'magazineHeight':.0998},'source':'tools/blender/ax338/build.py + tools/blender/ax338/geometry.py + tools/blender/ax338/actions.py; calibration stage: tools/blender/ax338/hand-reference.ts'}
+    manifest={'asset':'Early AX338 / Dark Earth furniture / factory brake / removable rail irons / no optional attachments','units':'metres','clips':clips,'stats':stats,'textureResolution':shop.size[0],'contactGeometry':{'magazine':contact_boxes,'pistolGripSections':[[round(v*.001,6) for v in (y,(back+front)/2,half,(back-front)/2)] for y,back,front,half in GRIP_ROWS]},'dimensions':{'magazineHeight':round(max(box['max'][1] for box in contact_boxes)-min(box['min'][1] for box in contact_boxes),6)},'source':'tools/blender/ax338/build.py + tools/blender/ax338/geometry.py + tools/blender/ax338/actions.py; calibration stage: tools/blender/ax338/hand-reference.ts'}
     (OUT/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     assert stats['triangles']<40000 and stats['primitives']==12 and stats['materials']==1 and stats['images']==3,stats
     print('AX338 export:',json.dumps(stats))

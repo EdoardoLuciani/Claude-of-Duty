@@ -25,7 +25,7 @@ touch, so change both when a grip surface moves.
 | `MOUNT_rail`     | Right-side adapter ahead of the support hand; local +Y inward  |
 | `MOUNT_foregrip` | Fixed underside adapter, part of the base forend               |
 
-`MUZZLE_device` holds the brake and lock nut. `check.py` (and
+`MUZZLE_device` holds the brake and its clamp. `check.py` (and
 `muzzle.py`) check optic seating, iron clearance, hands and the can across all clips.
 
 `contact.py` measures how deep the gloves sink into the rifle. The left hand stays within its 1 mm

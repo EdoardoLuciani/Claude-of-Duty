@@ -12,6 +12,24 @@ C = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))
 SIGHT_HEIGHT = 26    # the folding irons' aim line above their rail
 
 
+def in_mm(d):
+    """`Detail` calls in millimetres: point lists, one point, a slot and a pin."""
+    mm = lambda *points: [tuple(v * .001 for v in p) for p in points]
+    at = lambda *point: mm(point)[0]
+    line = lambda name, side, off, a, b, width, depth, **more: d.slot(name, side, off * .001, *mm(a, b), width * .001, depth, **more)
+    pin = lambda name, side, off, point, r, kind='pin': d.pin(name, side, off * .001, at(*point), r, kind)
+    return mm, at, line, pin
+
+
+def drive_heads(d, drives):
+    """Sink each named screw's drive recess, centred on that head's own outer face."""
+    for name, part in d.parts.items():
+        if drive := drives.get(name.split('.')[0]):
+            low, high = (Vector(pick(axis) for axis in zip(*(C.inverted() @ v.co for v in part.data.vertices))) for pick in (min, max))
+            side, middle = 1 if high.x > 0 else -1, (low + high) / 2
+            d.screw(name, (high.x if side > 0 else low.x, middle.y, middle.z), (side, 0, 0), *drive)
+
+
 def solids(asset, body, black, steel):
     """The part builders of one recipe; parts default to its `body` pivot and two materials."""
     def loft(name, rings, mat=black, parent=body, bevel=.4):
@@ -82,9 +100,6 @@ def solids(asset, body, black, steel):
     def notch(o, z0, z1, x0, x1, y0, y1):
         window(o, x0, x1, [(z0, y0), (z1, y0), (z1, y1), (z0, y1)], 0)
 
-    def screw(name, side, off, z, y, r=3.4, mat=steel):
-        cyl(name, (side * off, y, z), r, 4, mat, body, 'X', 16, .5)
-
     def rail_irons(parent, sight, top, rear, front):
         """Folding aperture and hooded post, clamped to a rail of contact height `top`."""
         for z, end in ((rear, 1), (front, -1)):
@@ -94,12 +109,12 @@ def solids(asset, body, black, steel):
                 plate('Iron rail clamp', side * 9.4, side * 13.2, [(z - 8, top - 5.4), (z + 8, top - 5.4), (z + 8, top + 4), (z - 8, top + 4)], black, parent, 1.4)
                 turned('Iron hinge drum', (0, top + 8.4, z + end * 2.4), [(side * 4.4, 7.2), (side * 10, 7.2), (side * 11, 6.2)], black, parent, 'X', 20)
             cyl('Iron cross bolt', (0, top + 2.4, z - end * 6.4), 1.9, 28, steel, parent, 'X', 12)
-        leaf = [(-4.2, 7), (-3, 11), (-2.6, 17)] + [(-4 * math.sin(a), 26 - 4 * math.cos(a)) for a in (math.radians(42 + 276 * i / 26) for i in range(27))] + [(2.6, 17), (3, 11), (4.2, 7)]
+        leaf = [(-4.2, 7), (-3, 11), (-2.6, 17)] + [(-4 * math.sin(a), SIGHT_HEIGHT - 4 * math.cos(a)) for a in (math.radians(42 + 276 * i / 26) for i in range(27))] + [(2.6, 17), (3, 11), (4.2, 7)]
         aperture = bar('Rear aperture', rear - 1.6, rear + 1.6, [(x, top + y) for x, y in leaf], sight, parent, .5, .2)
         bore(aperture, (0, top + SIGHT_HEIGHT, rear), [(-9, 1.2), (9, 1.2)], sides=24)
-        hood = [(-4.4, 7), (-3.4, 12), (-3.6, 17)] + [(-9 * math.sin(a), 26 - 9 * math.cos(a)) for a in (math.radians(22 + 316 * i / 18) for i in range(19))] + [(3.6, 17), (3.4, 12), (4.4, 7)]
+        hood = [(-4.4, 7), (-3.4, 12), (-3.6, 17)] + [(-9 * math.sin(a), SIGHT_HEIGHT - 9 * math.cos(a)) for a in (math.radians(22 + 316 * i / 18) for i in range(19))] + [(3.6, 17), (3.4, 12), (4.4, 7)]
         ears = bar('Front sight hood', front - 2.6, front + 2.6, [(x, top + y) for x, y in hood], black, parent, .7)
         bore(ears, (0, top + SIGHT_HEIGHT, front), [(-9, 7.2), (9, 7.2)], sides=28)
         box('Front sight post', (0, top + SIGHT_HEIGHT - 4.6, front), (1.8, 9.2, 2), steel, parent, 0)
 
-    return loft, plate, bar, box, turned, cyl, cut, solid, bore, window, notch, screw, rail_irons
+    return loft, plate, bar, box, turned, cyl, cut, solid, bore, window, notch, rail_irons

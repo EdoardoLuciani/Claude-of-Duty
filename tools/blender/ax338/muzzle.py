@@ -26,6 +26,7 @@ def check_muzzle():
     assert brake.parent == adapter.parent == mount.parent == rig
     assert brake.children and adapter.children
     assert (mount.location-Vector((0, .8238, .075))).length < 1e-6
+    crown = mount.location.y
     assert mount.rotation_euler.to_quaternion().angle < 1e-7
     assert (mount.scale-Vector((1, 1, 1))).length < 1e-7
 
@@ -62,13 +63,13 @@ def check_muzzle():
     adapter_points = [inverse @ obj.matrix_world @ v.co for obj in adapter_meshes for v in obj.data.vertices]
     barrel = bpy.data.objects['27 inch barrel']
     barrel_points = [inverse @ barrel.matrix_world @ v.co for v in barrel.data.vertices]
-    assert min(v.y for v in adapter_points) >= .8238-1e-6
-    assert max(v.y for v in barrel_points) <= .8238+1e-6
+    assert min(v.y for v in adapter_points) >= crown-1e-6
+    assert max(v.y for v in barrel_points) <= crown+1e-6
     assert abs(min(v.y for v in adapter_points)-max(v.y for v in barrel_points)) < 1e-6, 'adapter not seated on crown'
     # Actual adapter bore must pass the same 10.6 mm gauge as the new can.
     for i in range(48):
         angle = i*math.tau/48
-        origin = Vector((.0053*math.cos(angle), .8228, .075+.0053*math.sin(angle)))
+        origin = Vector((.0053*math.cos(angle), crown-.001, .075+.0053*math.sin(angle)))
         assert adapter_tree.ray_cast(origin, Vector((0, 1, 0)), .022)[0] is None, 'adapter bore blocked'
     body = [obj for obj in bpy.data.collections['AX338 | authored components'].objects
             if obj.type == 'MESH' and obj not in brake.children_recursive and obj not in adapter_meshes]

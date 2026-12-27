@@ -54,8 +54,8 @@ for a,b in [('Chassis spine','Steel flat-bottom action'),('Bonded chassis','Chas
 def gap(a,b):
     return min(p.z for p in points(a))-max(p.z for p in points(b))
 # Butt parts stack along the gun; the bake needs a hair of light between their faces.
-for a,b in [('Stock hinge','Hinge receiver leaf'),('Dark Earth stockside','Stock hinge'),('Butt spacer','Dark Earth stockside'),('Butt spacer plate','Butt spacer'),('Rubber butt pad','Butt spacer plate')]:
-    if (a,b)!=('Butt spacer','Dark Earth stockside'):assert 0<gap(a,b)<.001,(a,b,gap(a,b))
+for a,b in [('Stock hinge','Hinge receiver leaf'),('Dark Earth stockside','Stock hinge'),('Butt spacer plate','Butt spacer'),('Rubber butt pad','Butt spacer plate')]:
+    assert 0<gap(a,b)<.001,(a,b,gap(a,b))
 # Inspect actual saved-mesh cross-sections, not only the author's control data.
 def edges(y):
     o=bpy.data.objects['Pistol grip spine'];p=points(o.name);hits=[]
@@ -183,6 +183,8 @@ fixed_tree=surface([o for o in body_meshes if not o.name.startswith('Rail tooth'
 mounted={}
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import attachment_source
+from ax338.geometry import HINGE
+from weapon_kit.solids import C
 for optic_id in attachment_source.OPTICS:
     objects,base=attachment_source.load(optic_id)
     meshes=[o for o in objects if o.type=='MESH']
@@ -214,7 +216,7 @@ for name,info in manifest['clips'].items():
 select('Idle')
 # The rifle has no authored fold clip: separately sweep the stock's actual left
 # hinge through 180 degrees at 1-degree intervals, without inventing an action.
-pivot=Vector((-.0225,-.1125,.0425))
+pivot=C@Vector(HINGE)*.001
 for angle in range(181):
     transform=Matrix.Translation(pivot)@Matrix.Rotation(-math.radians(angle),4,'Z')@Matrix.Translation(-pivot)
     moving=surface(stock_parts,transform)

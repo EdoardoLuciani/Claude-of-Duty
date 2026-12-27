@@ -4,13 +4,12 @@ Side outlines are (z, y) pairs read off FN America's side renders at one uniform
 side comes from the rear three-quarter render, squared up on the features both sides share."""
 import math
 
-import bpy
 from mathutils import Matrix, Vector
 
 import picatinny
 from prop_kit.shapes import circle, fillet, rect
 from weapon_kit.shapes import eased, squircle
-from weapon_kit.solids import C, SIGHT_HEIGHT, solids
+from weapon_kit.solids import SIGHT_HEIGHT, solids
 
 BORE = 75
 FACE, CROWN = -106.7, -512.7                    # the 406 mm barrel's two ends
@@ -48,7 +47,10 @@ def build_geometry(asset, rigid, mats):
         mats[k] for k in ('tan', 'black', 'steel', 'sight', 'bright', 'rubber', 'canvas', 'webbing', 'brass', 'copper', 'nickel', 'earth'))
     body, guard, stock, irons = (rigid[k] for k in ('receiver', 'handguard', 'stock', 'IRON_sights'))
 
-    loft, plate, bar, box, turned, cyl, cut, solid, bore, window, notch, screw, rail_irons = solids(asset, body, black, steel)
+    loft, plate, bar, box, turned, cyl, cut, solid, bore, window, notch, rail_irons = solids(asset, body, black, steel)
+
+    def screw(name, side, off, z, y, r=3.4, mat=steel):
+        cyl(name, (side * off, y, z), r, 4, mat, body, 'X', 16, .5)
 
     def belt_mouth():
         """The 45-degree path of the belt, a hand's breadth wider than its rounds."""

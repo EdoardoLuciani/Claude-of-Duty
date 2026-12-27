@@ -162,11 +162,11 @@
     }
   },
   "stats": {
-    "triangles": 24509,
+    "triangles": 24091,
     "primitives": 12,
     "materials": 1,
     "images": 3,
-    "bytes": 13715940
+    "bytes": 13697784
   },
   "textureResolution": 2048,
   "contactGeometry": {
@@ -390,14 +390,6 @@
     ]
   },
   "dimensions": {
-    "barrel": 0.6858,
-    "overall": 1.25,
-    "barrelFace": -0.138,
-    "barrelCrown": -0.8238,
-    "muzzle": -0.898,
-    "butt": 0.352,
-    "ironSightRadius": 0.5704332000000001,
-    "ironSightHeight": 0.134,
     "magazineHeight": 0.0998
   },
   "source": "tools/blender/ax338/build.py + tools/blender/ax338/geometry.py + tools/blender/ax338/actions.py; calibration stage: tools/blender/ax338/hand-reference.ts"
