@@ -91,6 +91,7 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,trigger):
         p=copy.deepcopy(ref['sides']['right']['grip']);p['fingers'][0]=[a+.002 for a in p['fingers'][0]]
         pose('right',.012,p=p);pose('right',.055,p=p);pose('right',.10)
         finish(name)
+    beside=[.180,*ref['grips']['right']['pos'][1:]]  # straight out from the grip, clear of it
     def follow_bolt(first,last):
         data=ref['bolt'];q=Quaternion((data['quaternion'][3],*data['quaternion'][:3]));wrist=Vector(data['pos'])
         # Normalize Blender's component-interpolated quaternion before composing
@@ -111,11 +112,11 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,trigger):
     for k,loc,rot in [(0,(0,0,0),(0,0,0)),(.12,(0,0,0),(0,0,0)),(.16,(0,0,0),(0,0,60)),(.22,(0,0,.100),(0,0,60)),(.40,(0,0,.100),(0,0,60)),(.52,(0,0,0),(0,0,60)),(.74,(0,0,0),(0,0,0)),(1,(0,0,0),(0,0,0))]:
         key(bolt,k*d,loc,rot)
     release_right(.055,.07*d);grasp_right(.032,.07*d)
-    pose('right',.095*d,[.180,-.035,.114],p=ref['rightOpen']);pose('right',.105*d,[.180,.020,.085],Quaternion((ref['bolt']['quaternion'][3],*ref['bolt']['quaternion'][:3])),ref['bolt']['pose'])
+    pose('right',.095*d,beside,p=ref['rightOpen']);pose('right',.105*d,[.180,.020,.085],Quaternion((ref['bolt']['quaternion'][3],*ref['bolt']['quaternion'][:3])),ref['bolt']['pose'])
     pose('right',.12*d,ref['bolt']['pos'],Quaternion((ref['bolt']['quaternion'][3],*ref['bolt']['quaternion'][:3])),ref['bolt']['pose'])
     follow_bolt(.12*d,.76*d)
     pose('right',.79*d,[.180,.020,.085],Quaternion((ref['bolt']['quaternion'][3],*ref['bolt']['quaternion'][:3])),ref['bolt']['pose'])
-    pose('right',.82*d,[.180,-.035,.114],p=ref['rightOpen']);pose('right',.88*d,p=ref['rightOpen'])
+    pose('right',.82*d,beside,p=ref['rightOpen']);pose('right',.88*d,p=ref['rightOpen'])
     grasp_right(.88*d,.96*d,True);release_right(.96*d,d,True)
     clips['Bolt_Cycle']['events']=[{'time':.22*d,'event':'bolt:open'},{'time':.52*d,'event':'chamber'},{'time':.74*d,'event':'bolt:close'},{'time':.995*d,'event':'end'}]
     finish('Bolt_Cycle')
@@ -151,11 +152,11 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,trigger):
             # timing is a retained gameplay simplification, not real mechanics.
             for k,z,angle in [(0,0,0),(.05,0,0),(.08,0,60),(.12,.100,60),(.86,.100,60),(.90,0,60),(.917,0,0),(1,0,0)]:key(bolt,k*d,(0,0,z),(0,0,angle))
             release_right(0,.012*d);grasp_right(0,.012*d)
-            pose('right',.025*d,[.180,-.035,.114],p=ref['rightOpen'])
+            pose('right',.025*d,beside,p=ref['rightOpen'])
             pose('right',.040*d,[.180,.020,.085],Quaternion((ref['bolt']['quaternion'][3],*ref['bolt']['quaternion'][:3])),ref['bolt']['pose'])
             follow_bolt(.05*d,.13*d)
-            pose('right',.15*d,[.180,.020,.085],Quaternion((ref['bolt']['quaternion'][3],*ref['bolt']['quaternion'][:3])),ref['bolt']['pose'])
-            pose('right',.155*d,[.180,-.035,.114],p=ref['rightOpen']);pose('right',.17*d,p=ref['rightOpen'])
+            pose('right',.15*d,[.180,.090,.165],Quaternion((ref['bolt']['quaternion'][3],*ref['bolt']['quaternion'][:3])),ref['bolt']['pose'])
+            pose('right',.155*d,beside,p=ref['rightOpen']);pose('right',.17*d,p=ref['rightOpen'])
             grasp_right(.17*d,.24*d,True);grasp_right(.74*d,.78*d)
             # Stay seated until unwrap begins; otherwise the next lateral
             # waypoint's Bezier curve drags wrapped fingers through the grip.
@@ -163,11 +164,11 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,trigger):
             wrist.rotation_quaternion=quat(Quaternion((ref['sides']['right']['quaternion'][3],*ref['sides']['right']['quaternion'][:3])))
             for k in (.74,.78):
                 wrist.keyframe_insert('location',frame=k*d*FPS);wrist.keyframe_insert('rotation_quaternion',frame=k*d*FPS)
-            pose('right',.79*d,[.18,-.035,.114],p=ref['rightOpen'])
+            pose('right',.79*d,beside,p=ref['rightOpen'])
             follow_bolt(.83*d,.925*d)
             # Clear the housing laterally before rotating/unfolding the hand.
             pose('right',.935*d,[.180,.020,.085],Quaternion((ref['bolt']['quaternion'][3],*ref['bolt']['quaternion'][:3])),ref['bolt']['pose'])
-            pose('right',.95*d,[.180,-.035,.114],p=ref['rightOpen']);pose('right',.97*d,p=ref['rightOpen'])
+            pose('right',.95*d,beside,p=ref['rightOpen']);pose('right',.97*d,p=ref['rightOpen'])
             grasp_right(.97*d,.985*d,True);release_right(.985*d,d,True)
         for row in ref['release']:pose('left',(.94+.04*(1-row['t']))*d,row['pos'],p=row['pose'])
         clips[name]['events']=[{'time':.02*d,'event':'start'},{'time':out*d,'event':'magout'},{'time':drop*d,'event':'magdrop'},{'time':insert*d,'event':'magin'}]
