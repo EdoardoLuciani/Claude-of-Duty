@@ -9,7 +9,7 @@
     "primitives": 16,
     "materials": 1,
     "images": 3,
-    "bytes": 11952092
+    "bytes": 12000836
   },
   "clips": {
     "Idle": {
@@ -49,36 +49,36 @@
     "Reload_Tactical": {
       "frames": [
         0,
-        222.0
+        264.0
       ],
-      "duration": 1.85,
+      "duration": 2.2,
       "events": [
         {
-          "time": 0.037000000000000005,
+          "time": 0.044000000000000004,
           "event": "start"
         },
         {
-          "time": 0.37,
+          "time": 0.5,
           "event": "magout"
         },
         {
-          "time": 1.443,
+          "time": 1.71,
           "event": "magin"
         },
         {
-          "time": 1.8499,
+          "time": 2.1999,
           "event": "end"
         }
       ],
       "contactWindows": [
         [
-          0.27,
-          0.6,
+          0.36,
+          0.78,
           "magazine"
         ],
         [
-          0.78,
-          1.493,
+          0.98,
+          1.76,
           "magazine_spare"
         ]
       ]
@@ -86,39 +86,39 @@
     "Reload_Empty": {
       "frames": [
         0,
-        300.0
+        348.0
       ],
-      "duration": 2.5,
+      "duration": 2.9,
       "events": [
         {
-          "time": 0.05,
+          "time": 0.057999999999999996,
           "event": "start"
         },
         {
-          "time": 0.35,
+          "time": 0.44,
           "event": "magout"
         },
         {
-          "time": 0.7,
+          "time": 0.79,
           "event": "magdrop"
         },
         {
-          "time": 1.7,
+          "time": 1.95,
           "event": "magin"
         },
         {
-          "time": 2.1625,
+          "time": 2.4625,
           "event": "boltrelease"
         },
         {
-          "time": 2.4999,
+          "time": 2.8998999999999997,
           "event": "end"
         }
       ],
       "contactWindows": [
         [
-          0.8,
-          1.75,
+          0.95,
+          2.0,
           "magazine_spare"
         ]
       ]

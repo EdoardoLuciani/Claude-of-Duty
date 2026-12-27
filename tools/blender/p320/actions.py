@@ -119,43 +119,43 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
         return a+(b-a)*t
     # Hand paths, magazines and finger changes are synchronized in the DCC.
     # Below the view both magazines remain discrete objects.
-    for name,end,empty_reload in [('Reload_Tactical',144,False),('Reload_Empty',162,True)]:
+    for name,end,empty_reload in [('Reload_Tactical',156,False),('Reload_Empty',180,True)]:
         begin(name,end)
         # The pistol comes up with its well turned to the support hand, drifts between
         # contacts and is knocked by every one of them.
         if empty_reload:
-            work=[(6,(.004,.004,.012),(4,-3,2)),(15,(-.036,-.030,.104),(27,25,16)),(21,(-.048,-.024,.090),(22,43,19)),(31,(-.038,-.030,.103),(28,31,17)),
-                  (55,(-.034,-.028,.095),(24,28,15)),(82,(-.040,-.031,.104),(28,34,18)),(98,(-.038,-.029,.097),(26,32,17)),(104,(-.034,-.032,.120),(33,29,15)),
-                  (111,(-.040,-.028,.097),(25,27,19)),(125,(-.043,-.030,.102),(26,22,23)),(130,(-.038,-.040,.094),(33,20,21)),(137,(-.028,-.022,.070),(20,14,14)),
-                  (153,(.001,.002,-.004),(-1.4,-1,-.6))]
+            work=[(8,(.004,.004,.012),(4,-3,2)),(19,(-.036,-.030,.104),(27,25,16)),(25,(-.048,-.024,.090),(22,43,19)),(36,(-.038,-.030,.103),(28,31,17)),
+                  (63,(-.034,-.028,.095),(24,28,15)),(93,(-.040,-.031,.104),(28,34,18)),(110,(-.038,-.029,.097),(26,32,17)),(116,(-.034,-.032,.120),(33,29,15)),
+                  (124,(-.040,-.028,.097),(25,27,19)),(140,(-.043,-.030,.102),(26,22,23)),(146,(-.038,-.040,.094),(33,20,21)),(153,(-.028,-.022,.070),(20,14,14)),
+                  (171,(.001,.002,-.004),(-1.4,-1,-.6))]
         else:
-            work=[(6,(.004,.004,.012),(4,-3,2)),(16,(-.038,-.030,.104),(28,30,17)),(22,(-.036,-.030,.108),(29,28,16)),(27,(-.044,-.025,.088),(22,37,19)),
-                  (36,(-.037,-.030,.103),(28,30,17)),(58,(-.034,-.028,.096),(25,28,15)),(83,(-.040,-.031,.104),(28,34,18)),(98,(-.038,-.029,.097),(26,32,17)),
-                  (104,(-.034,-.032,.119),(33,29,15)),(112,(-.035,-.026,.090),(23,24,15)),(134,(.001,.002,-.004),(-1.4,-1,-.6))]
+            work=[(8,(.004,.004,.012),(4,-3,2)),(20,(-.038,-.030,.104),(28,30,17)),(27,(-.036,-.030,.108),(29,28,16)),(32,(-.044,-.025,.088),(22,37,19)),
+                  (43,(-.037,-.030,.103),(28,30,17)),(67,(-.034,-.028,.096),(25,28,15)),(94,(-.040,-.031,.104),(28,34,18)),(109,(-.038,-.029,.097),(26,32,17)),
+                  (115,(-.034,-.032,.119),(33,29,15)),(123,(-.035,-.026,.090),(23,24,15)),(146,(.001,.002,-.004),(-1.4,-1,-.6))]
         for f,loc,rot in work:key(rig,f,loc,rot)
         def aside(f,offset):
             """An offset seen by the eye, in the raised pistol's space."""
             scene.frame_set(f)
             return rig.matrix_basis.to_3x3().inverted()@xyz(offset)
         # Released, below the view, back from the pouch, at the well's mouth and home.
-        out,clear,fetched,mouth,home=(17,38,52,84,103) if empty_reload else (22,42,54,82,103)
+        out,clear,fetched,mouth,home=(21,42,60,95,115) if empty_reload else (27,50,63,93,114)
         pouch=(-.13,-.27,.06)
         if empty_reload:
             for f,m in free_fall(rig,WELL,.105,xyz((0,-.035,.01)),-6,out,clear):
                 loc,q,_=m.decompose();mag.location=loc;mag.rotation_euler=q.to_euler('XYZ',mag.rotation_euler);mag.scale=(float(f<clear),)*3
                 for prop in ('location','rotation_euler','scale'):mag.keyframe_insert(prop,frame=f,group=mag.name)
         else:
-            for f,loc,rot,s in [(out-2,(0,0,0),(0,0,0),1),(out+2,WELL*.030,(0,0,0),1),(out+9,WELL*.118,(4,-3,0),1),(clear,aside(clear,pouch),(26,-22,0),0)]:key(mag,f,loc,rot,s)
+            for f,loc,rot,s in [(out-2,(0,0,0),(0,0,0),1),(out+3,WELL*.030,(0,0,0),1),(out+11,WELL*.118,(4,-3,0),1),(clear,aside(clear,pouch),(26,-22,0),0)]:key(mag,f,loc,rot,s)
         key(mag,end-1,scale=0)
-        for f,loc,rot,s in [(fetched,aside(fetched,pouch),(-8,-26,0),1),(69,aside(69,(-.050,-.120,.02)),(6,-14,-6),1),(mouth,WELL*.112+Vector((-.003,0,0)),(3,-3,0),1),
-                            (91,WELL*.062,(0,0,0),1),(98,WELL*.034,(0,0,0),1),(home,WELL*-.0015,(0,0,0),1),(home+3,(0,0,0),(0,0,0),1),(end-1,(0,0,0),(0,0,0),1)]:key(spare,f,loc,rot,s)
+        for f,loc,rot,s in [(fetched,aside(fetched,pouch),(-8,-26,0),1),((fetched+mouth)//2,aside((fetched+mouth)//2,(-.050,-.120,.02)),(6,-14,-6),1),(mouth,WELL*.112+Vector((-.003,0,0)),(3,-3,0),1),
+                            (home-13,WELL*.062,(0,0,0),1),(home-5,WELL*.034,(0,0,0),1),(home,WELL*-.0015,(0,0,0),1),(home+3,(0,0,0),(0,0,0),1),(end-1,(0,0,0),(0,0,0),1)]:key(spare,f,loc,rot,s)
         # Final frame atomically exchanges meshes; end-1 is not double visible.
         key(spare,end,scale=0);key(mag,end)
         # Keep the right thumb in its normal grip for the entire reload.
         # Only the trigger finger changes pose; no magazine-release gesture.
         # Lift the still-curled index before extending it above the rearward pad.
         for f in [4,end-10]:pose('right',f,p=curled)
-        for f in [10,20,27,38,65,100,end-20]:pose('right',f,p=indexed)
+        for f in [12,40,80,120,end-20]:pose('right',f,p=indexed)
         carried=[]
         def ride(part,first,last,wrapped):
             """Follow the evaluated part every frame, `wrapped` going from the flat palm (0) to the carry (1)."""
@@ -167,29 +167,29 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
         def blend(first,last):return lambda f:(lambda u:u*u*(3-2*u))(max(0,min(1,(f-first)/(last-first))))
         grip=turned(ref['sides']['left']['quaternion']);below=grip.slerp(push[1],.6)
         # Peel away outboard before opening the fingers beside the compact laser seat.
-        pose('left',2);pose('left',6,near_grip(-.030,-.022,.004))
+        pose('left',2);pose('left',7,near_grip(-.030,-.022,.004))
         if empty_reload:
-            pose('left',14,near_grip(-.070,-.120,.040),below,cupped)
-            pose('left',30,CI@(WELL*.10+aside(30,pouch))+grab[0],grab[1],loose)
+            pose('left',17,near_grip(-.070,-.120,.040),below,cupped)
+            pose('left',36,CI@(WELL*.10+aside(36,pouch))+grab[0],grab[1],loose)
         else:
-            pose('left',13,near_grip(-.045,-.095,.020),below,cupped)
-            pose('left',17,push[0]+Vector((0,-.036,.009)),push[1],cupped)
-            ride(mag,out,clear,blend(out+3,out+12))
-        ride(spare,fetched,home+4,lambda f:1-blend(85,99)(f))
-        pose('left',home+8,push[0]+Vector((-.020,-.036,.010)),push[1],cupped)
-        back=home+20 if empty_reload else end-14
-        pose('left',back-8,near_grip(-.045,-.060,.012),below,cupped)
+            pose('left',16,near_grip(-.045,-.095,.020),below,cupped)
+            pose('left',21,push[0]+Vector((0,-.036,.009)),push[1],cupped)
+            ride(mag,out,clear,blend(out+4,out+14))
+        ride(spare,fetched,home+4,lambda f:1-blend(home-20,home-4)(f))
+        pose('left',home+9,push[0]+Vector((-.020,-.036,.010)),push[1],cupped)
+        back=home+22 if empty_reload else end-13
+        pose('left',back-9,near_grip(-.045,-.060,.012),below,cupped)
         if empty_reload:
             key(round_live,0,scale=0);key(round_live,end-1,scale=0);key(round_live,end)
-            for f in (back,128):pose('left',f,p=ref['sides']['left']['release'])
-            pose('left',138)
-            for f,y in [(0,-.027),(126,-.027),(129,0),(end,0)]:key(slide,f,(0,y,0))
-            for f,y,a in [(0,-.004,3.5),(126,-.004,3.5),(129,0,0),(end,0,0)]:key(barrel,f,(0,y,0),(a,0,0))
-            key(catch,125);key(catch,127,rot=(0,-8,0));key(catch,133)
+            for f in (back,144):pose('left',f,p=ref['sides']['left']['release'])
+            pose('left',156)
+            for f,y in [(0,-.027),(142,-.027),(145,0),(end,0)]:key(slide,f,(0,y,0))
+            for f,y,a in [(0,-.004,3.5),(142,-.004,3.5),(145,0,0),(end,0,0)]:key(barrel,f,(0,y,0),(a,0,0))
+            key(catch,141);key(catch,143,rot=(0,-8,0));key(catch,149)
         else:pose('left',back)
         clips[name]['contactWindows']=carried
         clips[name]['events']=[{'time':out/60,'event':'magazine_out'},{'time':home/60,'event':'magazine_in'}]
-        if empty_reload:clips[name]['events'].append({'time':129/60,'event':'bolt_forward'})
+        if empty_reload:clips[name]['events'].append({'time':145/60,'event':'bolt_forward'})
         finish(name,end)
     begin('Inspect',372)
     for f,loc,rot in [

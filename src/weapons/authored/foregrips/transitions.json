@@ -43,8 +43,8 @@
       "mpx": {
         "returnLead": { "Reload_Tactical": 32, "Reload_Empty": 32 },
         "clips": {
-          "Reload_Tactical": [0, 0.205, 1.552, 1.82],
-          "Reload_Empty": [0, 0.268, 2.228, 2.477]
+          "Reload_Tactical": [0, 0.265, 1.835, 2.165],
+          "Reload_Empty": [0, 0.34, 2.548, 2.873]
         }
       },
       "ax338": {
@@ -106,8 +106,8 @@
         "bow": [-0.13, -0.118, -0.013],
         "returnLead": { "Reload_Tactical": 12, "Reload_Empty": 34 },
         "clips": {
-          "Reload_Tactical": [0, 0.205, 1.539, 1.825],
-          "Reload_Empty": [0, 0.276, 2.213, 2.477]
+          "Reload_Tactical": [0, 0.265, 1.82, 2.17],
+          "Reload_Empty": [0, 0.35, 2.532, 2.873]
         }
       },
       "ax338": {
