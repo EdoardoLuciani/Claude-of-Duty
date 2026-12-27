@@ -129,7 +129,7 @@ def build_geometry(shop, materials):
             active(cutter)
             for mod in list(cutter.modifiers):bpy.ops.object.modifier_apply(modifier=mod.name)
         active(o);m=o.modifiers.new('Authored opening','BOOLEAN');m.object=cutter;m.operation='DIFFERENCE'
-        while list(o.modifiers).index(m)>0:bpy.ops.object.modifier_move_up(modifier=m.name)
+        o.modifiers.move(len(o.modifiers)-1,0)
         bpy.ops.object.modifier_apply(modifier=m.name);bpy.data.objects.remove(cutter,do_unlink=True)
     def tube(name,loc,r,inner,depth,mat=steel,parent=body,axis='Z',sides=48):
         o=cyl(name,loc,r,depth,mat,parent,axis,sides)
