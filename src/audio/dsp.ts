@@ -9,8 +9,9 @@ interface AudioRandom {
   signed(): number;
   range(min: number, max: number): number;
 }
-interface OffsetBufferSource extends AudioBufferSourceNode {
-  _offset: number;
+interface NoiseSource {
+  node: AudioBufferSourceNode;
+  offset: number;
 }
 interface ResonatorPartial {
   f: number;
@@ -77,18 +78,18 @@ export class NoiseBank {
   }
 
   /** A one-shot source reading from a random offset. Caller starts/stops it. */
-  source(kind: NoiseKind, rng: AudioRandom | null, rate = 1, loop = false): OffsetBufferSource {
-    const src = this.actx.createBufferSource();
+  source(kind: NoiseKind, rng: AudioRandom | null, rate = 1, loop = false): NoiseSource {
+    const node = this.actx.createBufferSource();
     const buf = this.buffers[kind] ?? this.buffers.white;
     if (!buf) throw new Error('[audio] noise bank is disposed');
-    src.buffer = buf;
-    src.playbackRate.value = rate;
-    src.loop = loop;
+    node.buffer = buf;
+    node.playbackRate.value = rate;
+    node.loop = loop;
     if (loop) {
-      src.loopStart = 0;
-      src.loopEnd = buf.duration;
+      node.loopStart = 0;
+      node.loopEnd = buf.duration;
     }
-    return Object.assign(src, { _offset: rng ? rng.range(0, buf.duration * 0.7) : 0 });
+    return { node, offset: rng ? rng.range(0, buf.duration * 0.7) : 0 };
   }
 
   dispose(): void {
@@ -190,7 +191,7 @@ export function struckResonator(
   exciteKind: NoiseKind = 'white'
 ): GainNode {
   const out = gain(actx, 1);
-  const src = bank.source(exciteKind, rng, rng.range(0.85, 1.2));
+  const { node: src, offset } = bank.source(exciteKind, rng, rng.range(0.85, 1.2));
   const exc = gain(actx, 0);
   hit(exc.gain, t0, 1, exciteDur);
   src.connect(exc);
@@ -206,7 +207,7 @@ export function struckResonator(
     bp.connect(vg);
     vg.connect(out);
   }
-  src.start(t0, src._offset, exciteDur + 0.02);
+  src.start(t0, offset, exciteDur + 0.02);
   return out;
 }
 

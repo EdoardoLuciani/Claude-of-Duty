@@ -485,11 +485,8 @@ export class WeaponSampleBank {
     const when = o.when ?? actx.currentTime;
     const out = gain(actx, o.level ?? 1);
     let end = when;
-    for (const [buffer, weight] of [
-      [fromBuffer, 1 - mix],
-      [toBuffer, mix],
-    ] as const) {
-      if (!buffer) continue;
+    const playLayer = (buffer: AudioBuffer | null, weight: number): void => {
+      if (!buffer) return;
       const src = actx.createBufferSource();
       src.buffer = buffer;
       // Linear complementary weights avoid a level boost during a perspective blend.
@@ -498,7 +495,9 @@ export class WeaponSampleBank {
       layer.connect(out);
       src.start(when);
       end = Math.max(end, when + buffer.duration);
-    }
+    };
+    playLayer(fromBuffer, 1 - mix);
+    playLayer(toBuffer, mix);
     return { node: out, end: end + 0.02, send: EXPLOSION_MIX.send };
   }
 

@@ -89,19 +89,10 @@ function eventField(key: string, value: unknown): unknown {
   return ENTITY_FIELDS.has(key) ? entityId(value) : undefined;
 }
 
-const PANEL_STYLE = {
-  position: 'fixed',
-  left: '50%',
-  zIndex: '100000',
-  transform: 'translateX(-50%)',
-  padding: '6px 9px',
-  color: '#d7f7ff',
-  background: 'rgba(2,8,12,.85)',
-  border: '1px solid rgba(90,210,255,.55)',
-  borderRadius: '3px',
-  font: '600 10px/1.2 ui-monospace,monospace',
-  letterSpacing: '.08em',
-};
+const PANEL_CSS =
+  'position:fixed;left:50%;z-index:100000;transform:translateX(-50%);padding:6px 9px;' +
+  'color:#d7f7ff;background:rgba(2,8,12,.85);border:1px solid rgba(90,210,255,.55);' +
+  'border-radius:3px;font:600 10px/1.2 ui-monospace,monospace;letter-spacing:.08em;';
 
 /**
  * Opt-in local gameplay recorder, loaded only for `?telemetry=1` and started after
@@ -452,7 +443,7 @@ export class TelemetrySystem {
         lastKnownAge: n3(a.lastKnownAge),
         visualAge: n3(a.visualAge),
         combatAction: a.combatAction ?? null,
-        contactKind: a.lastKnownKind ?? null,
+        contactKind: a.lastKnownKind,
         targetSample: a.targetSample,
         observationSearch: a.search.observing,
         coverFailure: a.combat.coverFailure ?? null,
@@ -585,26 +576,16 @@ export class TelemetrySystem {
   _buildUi(): void {
     this.badge = document.createElement('div');
     this.badge.textContent = 'TELEMETRY ARMED';
-    Object.assign(this.badge.style, PANEL_STYLE, {
-      bottom: '8px',
-      pointerEvents: 'none',
-      userSelect: 'none',
-    });
+    this.badge.style.cssText = `${PANEL_CSS}bottom:8px;pointer-events:none;user-select:none;`;
     this._noteInput = document.createElement('input');
     this._noteInput.maxLength = 160;
     this._noteInput.autocomplete = 'off';
     this._noteInput.spellcheck = false;
     this._noteInput.placeholder = 'note · enter save';
-    Object.assign(this._noteInput.style, {
-      width: '320px',
-      border: '0',
-      outline: 'none',
-      background: 'transparent',
-      color: 'inherit',
-      font: 'inherit',
-    });
+    this._noteInput.style.cssText =
+      'width:320px;border:0;outline:none;background:transparent;color:inherit;font:inherit;';
     this._note = document.createElement('div');
-    Object.assign(this._note.style, PANEL_STYLE, { bottom: '36px', display: 'none' });
+    this._note.style.cssText = `${PANEL_CSS}bottom:36px;display:none;`;
     this._note.append(this._noteInput);
     document.body.append(this.badge, this._note);
   }

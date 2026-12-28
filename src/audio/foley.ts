@@ -117,14 +117,14 @@ export function uiSound(
     }
     case 'market_open': {
       // Radio click, then a short fifth — the tent set coming on.
-      const src = bank.source('white', rng, 0.9);
+      const { node: src, offset } = bank.source('white', rng, 0.9);
       const bp = biquad(actx, 'bandpass', 1800, 0.85);
       const g = gain(actx, 0);
       src.connect(bp);
       bp.connect(g);
       g.connect(out);
       ad(g.gain, t0, 0.42 * lvl, 0.005, 0.14);
-      src.start(t0, src._offset, 0.35);
+      src.start(t0, offset, 0.35);
       tone({
         wave: 'triangle',
         hz: 294,
@@ -151,14 +151,14 @@ export function uiSound(
     }
     case 'market_close': {
       // Squelch: noise burst plus a falling tone as the set cuts out.
-      const src = bank.source('white', rng, 1.05);
+      const { node: src, offset } = bank.source('white', rng, 1.05);
       const bp = biquad(actx, 'bandpass', 1600, 0.8);
       const g = gain(actx, 0);
       src.connect(bp);
       bp.connect(g);
       g.connect(out);
       ad(g.gain, t0, 0.38 * lvl, 0.004, 0.12);
-      src.start(t0, src._offset, 0.3);
+      src.start(t0, offset, 0.3);
       const o = osc(actx, 'square', 520);
       const og = gain(actx, 0);
       const lp = biquad(actx, 'lowpass', 1800, 0.7);
@@ -280,13 +280,13 @@ export function uiSound(
     }
     case 'bandage': {
       // Soft filtered swell when a bandage completes. Deliberately unpitched.
-      const src = bank.source('pink', rng, 0.9);
+      const { node: src, offset } = bank.source('pink', rng, 0.9);
       const bp = biquad(actx, 'bandpass', 700, 1.1);
       const g = gain(actx, 0);
       series(src, bp, g).connect(out);
       sweep(bp.frequency, t0, 500, 1900, 0.5);
       ad(g.gain, t0, 0.3 * lvl, 0.15, 0.45);
-      src.start(t0, src._offset, 0.9);
+      src.start(t0, offset, 0.9);
       const o1 = osc(actx, 'sine', 420);
       const og = gain(actx, 0);
       o1.connect(og);

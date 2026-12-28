@@ -44,12 +44,12 @@ export interface IntentState {
   plantAge?: number;
 }
 export function clusterPeekDeaths(
-  deaths: readonly DeathPoint[] | null | undefined,
+  deaths: readonly DeathPoint[],
   now: number,
   maxAge = CLUSTER_MAX_AGE,
   radius = CLUSTER_RADIUS
 ): CoverCluster | null {
-  if (!deaths || deaths.length < PEEK_DEATHS_NEEDED) return null;
+  if (deaths.length < PEEK_DEATHS_NEEDED) return null;
   const live = [];
   for (let i = 0; i < deaths.length; i++) {
     if (now - deaths[i].t <= maxAge) live.push(deaths[i]);
@@ -75,11 +75,11 @@ export function clusterPeekDeaths(
 }
 
 export function isBannedCover(
-  cover: { x: number; z: number } | null | undefined,
-  banned: { x: number; z: number; r?: number } | null | undefined
+  cover: { x: number; z: number } | null,
+  banned: CoverCluster | null
 ): boolean {
   if (!cover || !banned) return false;
-  return Math.hypot(cover.x - banned.x, cover.z - banned.z) <= (banned.r ?? CLUSTER_RADIUS);
+  return Math.hypot(cover.x - banned.x, cover.z - banned.z) <= banned.r;
 }
 
 export function decideIntent(s: IntentState): {

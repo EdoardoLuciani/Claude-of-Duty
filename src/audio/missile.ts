@@ -44,7 +44,7 @@ export class MissileVoice {
     this.emitter = emitter;
     this.startTime = when;
     this.node = gain(actx, 0);
-    const source = bank.source('pink', rng, 1, true);
+    const { node: source, offset } = bank.source('pink', rng, 1, true);
     this.source = source;
     this.tone = biquad(actx, 'lowpass', MISSILE_MIX.cutoff, 0.5);
     series(source, this.tone, this.node);
@@ -53,7 +53,7 @@ export class MissileVoice {
     this.node.gain.setValueAtTime(0, when);
     this.node.gain.linearRampToValueAtTime(1, when + MISSILE_MIX.fadeIn);
     try {
-      source.start(when, source._offset);
+      source.start(when, offset);
     } catch (error) {
       this.dispose();
       throw error;
