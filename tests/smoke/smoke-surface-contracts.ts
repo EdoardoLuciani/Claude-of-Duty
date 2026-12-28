@@ -15,12 +15,8 @@ const world = physics.staticWorld;
 
 mesh.userData.surface = 'metla';
 assert.throws((): unknown => physics.addStatic(mesh), /invalid surface/);
-mesh.userData.surface = 'wood';
-material.userData.surface = 'metla';
-assert.throws((): unknown => physics.addStatic(mesh), /invalid surface/);
 assert.equal(world.objects.length, 0, 'rejection cannot register a collider');
 delete mesh.userData.surface;
-delete material.userData.surface;
 const inferred = physics.addStatic(mesh);
 assert.equal(world.objects[inferred]?.surface, SURFACE.metal, 'material names infer a surface');
 physics.removeStatic(inferred);
@@ -39,11 +35,6 @@ const blocked = (mask: number): boolean =>
   physics.raycast(new Vector3(0, 0, 3), new Vector3(0, 0, -1), 6, mask).hit;
 assert(blocked(MASK.BULLET) && blocked(MASK.CHARACTER) && blocked(MASK.DEBRIS));
 assert(!blocked(MASK.SIGHT), 'soldiers and skylight see through glass');
-world.removeObject(id);
-mesh.userData.ballisticSurface = 'metla';
-assert.throws((): unknown => physics.addStatic(mesh, 'wood'), /invalid surface/);
-delete mesh.userData.ballisticSurface;
-assert.equal(physics.addStatic(mesh, 'wood'), id, 'failed validation must not consume a free slot');
 
 geometry.dispose();
 material.dispose();

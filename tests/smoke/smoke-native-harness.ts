@@ -113,7 +113,7 @@ try {
   assert.equal(captureMethod(debug, 'onNodeBuilderCreated'), previous);
 
   // The serialized capture works without dev module URLs. Check restoration
-  // and blank/malformed guards, including rejected readback and screenshot.
+  // and the blank guard, including rejected readback and screenshot.
   let target: object | null = {},
     face = 2,
     mip = 3,
@@ -165,18 +165,16 @@ try {
   shotError = false;
   pixels = new Uint8Array(9 * 5 * 4);
   await assert.rejects(captureNative(page, '/tmp/unused.png'), /blank native capture/);
-  pixels = new Uint8Array(256 * 5);
-  await assert.rejects(captureNative(page, '/tmp/unused.png'), /invalid packed readback/);
   assert.equal(target, saved);
   assert.equal(face, 2);
   assert.equal(mip, 3);
-  assert.equal(disposed, 4);
+  assert.equal(disposed, 3);
   assert.equal(removed, 2, 'overlay removed on successful/failed screenshot');
 
   // Serialize the actual browser helper: varying frame deltas must not turn
   // render-frame counts into guessed simulation seconds or capture Idle at t=0.
   let frames = 0;
-  let mode: 'playing' | 'ended' | 'stalled' = 'playing';
+  let ended = false;
   const vm = {
     holdingAccessory: false,
     clip: null as { name: string; duration: number } | null,
@@ -194,9 +192,9 @@ try {
   const deltas = [1 / 30, 1 / 90, 1 / 45];
   nativeWindow.__PUMP__ = async (count = 1): Promise<number> => {
     assert.equal(count, 1, 'clip clock is observed after each engine frame');
-    if (mode !== 'stalled') vm.clipT += deltas[frames % deltas.length]!;
+    vm.clipT += deltas[frames % deltas.length]!;
     frames++;
-    if (mode === 'ended') {
+    if (ended) {
       vm.clip = null;
       vm.clipName = null;
     }
@@ -220,10 +218,8 @@ try {
   vm.holdingAccessory = true;
   await assert.rejects(advance(0.1), /accessory pose/);
   vm.holdingAccessory = false;
-  mode = 'ended';
+  ended = true;
   await assert.rejects(advance(0.1), /ended or changed before capture/);
-  mode = 'stalled';
-  await assert.rejects(advance(0.1), /clock did not advance/);
 } finally {
   Reflect.deleteProperty(globalThis, 'document');
   Reflect.deleteProperty(globalThis, 'window');

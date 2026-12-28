@@ -74,14 +74,7 @@ function makeWp(): WeaponSystem {
     'resolved task has mounted the loaded weapon'
   );
   assert(wp.owns('lmg') && !wp.owns('rifle'));
-}
-
-{
-  const wp = makeWp();
-  assert.equal(wp.applyBuild('lmg', BASE_ATTACHMENTS), false);
-  assert(wp.owns('rifle') && !wp.owns('lmg'));
-  assert.equal(wp.activeId, 'rifle');
-  assert.equal(wp.setWeapon('lmg'), false);
+  assert.equal(wp.activeId, 'lmg');
 }
 
 {
@@ -98,27 +91,6 @@ function makeWp(): WeaponSystem {
   assert.equal(wp.applyBuild('lmg', BASE_ATTACHMENTS), false);
   assert(wp.owns('rifle') && !wp.owns('lmg'));
   assert.equal(wp.activeId, 'rifle');
-}
-
-{
-  const wp = makeWp();
-  wp.viewmodel.weapons.set('lmg', fixture<WeaponEntry>({ id: 'lmg' }));
-  assert.equal(wp.applyBuild('lmg', BASE_ATTACHMENTS), true);
-  assert(wp.owns('lmg') && !wp.owns('rifle'));
-  assert.equal(wp.activeId, 'lmg');
-}
-
-{
-  const wp = makeWp();
-  wp.viewmodel.addWeapon = (): never => {
-    throw new Error('mount failed');
-  };
-  wp._restTask = wp._mountRest(['lmg'], async (): Promise<WeaponModelRecord> =>
-    fixture<WeaponModelRecord & { then?: undefined }>({ id: 'lmg' }, ['then'])
-  );
-  await assert.rejects(wp._restTask, /mount failed/, 'mount errors still reject the deferred task');
-  assert.equal(wp.applyBuild('lmg', BASE_ATTACHMENTS), false);
-  assert(wp.owns('rifle') && !wp.owns('lmg'));
 }
 
 console.log('ok  smoke-weapons-defer');

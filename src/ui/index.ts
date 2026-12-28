@@ -531,20 +531,17 @@ export class UiSystem {
   }
 
   dispose(): void {
-    // Clear ownership first; a GPU cleanup failure must not skip native controls.
+    this.startGate?.dispose();
+    for (const off of this._unsubs) off();
+    this._unsubs.length = 0;
+    this.menu.dispose();
+    this.gameOver.dispose();
+    this.shop.dispose();
+    this.root.remove();
+    removeStyles();
+    // Last: a GPU cleanup failure must not skip native controls.
     const pixi = this.pixiHud;
     this.pixiHud = null;
-    try {
-      pixi?.dispose();
-    } finally {
-      this.startGate?.dispose();
-      for (const off of this._unsubs) off();
-      this._unsubs.length = 0;
-      this.menu.dispose();
-      this.gameOver.dispose();
-      this.shop.dispose();
-      this.root.remove();
-      removeStyles();
-    }
+    pixi?.dispose();
   }
 }

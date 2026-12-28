@@ -44,7 +44,6 @@ export class PixiHud {
   private armourText = text('ARMOUR', 14, 88, HUD_TYPE.label, 0x79d2ff);
   private restoreAdapter: () => void = (): void => {};
   private readonly glyphs: BitmapFont[] = [];
-  private disposed = false;
   private dirty = true;
   private enabled = false;
   private viewportWidth = 1;
@@ -121,7 +120,6 @@ export class PixiHud {
   }
 
   resize(w: number, h: number, k: number): void {
-    if (this.disposed) return;
     this.viewportWidth = w;
     this.viewportHeight = h;
     this.renderer.resize(Math.max(1, w), Math.max(1, h), Math.min(devicePixelRatio || 1, 2));
@@ -158,7 +156,6 @@ export class PixiHud {
     opacity: number,
     models: CombatModels & FeedbackModels
   ): void {
-    if (this.disposed) return;
     if (!this.enabled) return;
     // Moving between monitors can change DPR without a window resize event.
     // Reuse logical inputs, not renderer.screen dimensions rounded through physical pixels.
@@ -223,25 +220,11 @@ export class PixiHud {
   }
 
   dispose(): void {
-    if (this.disposed) return;
-    this.disposed = true;
-    try {
-      try {
-        this.injury.dispose();
-      } finally {
-        try {
-          this.stage.destroy({ children: true, texture: true, textureSource: true });
-        } finally {
-          for (const font of this.glyphs) font.destroy();
-        }
-      }
-    } finally {
-      try {
-        this.renderer.destroy();
-      } finally {
-        this.restoreAdapter();
-        this.canvas.remove();
-      }
-    }
+    this.injury.dispose();
+    this.stage.destroy({ children: true, texture: true, textureSource: true });
+    for (const font of this.glyphs) font.destroy();
+    this.renderer.destroy();
+    this.restoreAdapter();
+    this.canvas.remove();
   }
 }

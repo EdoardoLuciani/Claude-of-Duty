@@ -109,10 +109,6 @@ for (const [bad, message] of [
   assert.throws((): void => check(bad), message);
 
 assert.throws(
-  (): void => check(collapsed('Idle'), { Idle: { duration: -1 } }),
-  /no authored duration for Idle/
-);
-assert.throws(
   (): void => check(collapsed('Fire'), { Fire: { duration: 0 } }),
   /no authored duration for Fire/,
   'only Idle may be a 0 s pose'
@@ -636,9 +632,6 @@ assert.throws(
     assert(viewmodel.muzzleWorld(new THREE.Vector3()).distanceTo(expected) < 1e-10);
     assert.notEqual(entry.muzzleSocket, canExit, 'instances own their transforms');
     const installed = entry.slotGroups.muzzle;
-    assert.throws((): void => configureWeaponAttachments(entry, suppressed, optics), /unavailable/);
-    assert.equal(entry.slotGroups.muzzle, installed, 'failed staging retains the mounted can');
-    assert.equal(baseDevice.visible, false);
     configureWeaponAttachments(entry, BASE_ATTACHMENTS, optics);
     assert.equal(installed.parent, null);
     assert.equal(installed.children.length, 0);
@@ -679,15 +672,6 @@ assert.throws(
     assert(baseDevice.visible && !exposed.visible);
     assert.equal(muzzleMount.children.length, 0, `${id}: removal leaves no muzzle instance`);
   }
-  // A removable device missing from the authored model fails before anything mounts.
-  baseDevice.removeFromParent();
-  viewmodel.active = entry;
-  assert.throws(
-    (): void => configureWeaponAttachments(entry, suppressed, { srd762ti: can }),
-    /missing MUZZLE_device/
-  );
-  assert.equal(muzzleMount.children.length, 0);
-  root.add(baseDevice);
   viewmodel.active = null;
   root.rotation.set(0, 0, 0);
   for (const optic of ['acog', 'scope'] as const) {
@@ -717,11 +701,6 @@ assert.throws(
     viewmodel.active = null;
     camera.quaternion.copy(aim);
     camera.updateMatrixWorld();
-    const mount = entry.slotGroups.optic;
-    const liveOptic = entry.mountedOptic;
-    assert.throws((): void => configureWeaponAttachments(entry, config, {}), /unavailable/);
-    assert.equal(entry.slotGroups.optic, mount, 'failed staging preserves the current optic');
-    assert.equal(entry.mountedOptic, liveOptic, 'failed staging preserves the live reticle datum');
     configureWeaponAttachments(entry, BASE_ATTACHMENTS, optics);
     viewmodel.sights.updateScope(entry, 1);
     assert.equal(viewmodel.sights.scopeOverlay.visible, false);

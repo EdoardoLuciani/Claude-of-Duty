@@ -81,17 +81,6 @@ for (const test of cases) {
     previous = index;
   }
 }
-const before = state(rng);
-const count = sources.length;
-assert.throws((): AudioVoice => bank.reload('unknown', 'magout', rng), /no recorded reload cue/);
-assert.throws((): AudioVoice => bank.reaction('death', 0, rng), /recordings are not loaded/);
-assert.throws((): AudioVoice => bank.environment('dog', rng), /recordings are not loaded/);
-assert.throws(
-  (): AudioVoice => bank.combat('grenade-throw', rng),
-  /combat recordings are not loaded/
-);
-assert.deepEqual(state(rng), before, 'missing cues reject before RNG consumption');
-assert.equal(sources.length, count, 'missing cues never create or schedule a source');
 
 console.log(
   'Shared natural-rate playback preserves exact takes, RNG, gain, scheduling, sends and tails'

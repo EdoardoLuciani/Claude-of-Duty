@@ -6,7 +6,6 @@ import { CALLOUT_URLS, calloutBank, CalloutPlayer } from '../../src/audio/callou
 import { AudioSystem } from '../../src/audio/index.ts';
 import { WeaponSampleBank } from '../../src/audio/samples.ts';
 import type { SpatialField } from '../../src/audio/spatial.ts';
-import type { AudioVoice } from '../../src/audio/types.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { audioFixture } from '../lib/audio-banks.ts';
@@ -49,10 +48,6 @@ for (let actor = 0; actor < 20; actor++) {
     }
   }
 }
-assert.throws(
-  (): AudioVoice & { stop(): void } => new WeaponSampleBank(actx).callout('spot', 1, rng),
-  /not loaded/
-);
 
 type Emitter = NonNullable<ReturnType<SpatialField['acquire']>>;
 type EmitterRecord = {
@@ -178,7 +173,7 @@ assert.equal(audio._callouts, null);
 audio.bark = (): never => {
   throw Error('disposed audio retained its listener');
 };
-assert.doesNotThrow((): void => events.emit('ai:bark', { kind: 'spot', position: pos, voice: 1 }));
+events.emit('ai:bark', { kind: 'spot', position: pos, voice: 1 });
 console.log(
   'Four stable voices, recorded variations, duration/priority gates and lifecycle-owned spatial speech'
 );

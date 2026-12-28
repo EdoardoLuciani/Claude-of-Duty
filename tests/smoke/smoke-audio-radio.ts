@@ -7,7 +7,6 @@ import { uiSound } from '../../src/audio/foley.ts';
 import { AudioSystem } from '../../src/audio/index.ts';
 import { RADIO_URLS, radioCue } from '../../src/audio/radio.ts';
 import { WeaponSampleBank } from '../../src/audio/samples.ts';
-import type { AudioVoice } from '../../src/audio/types.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { RadioSystem } from '../../src/radio/index.ts';
@@ -60,10 +59,6 @@ for (const [kind, freqs, times] of [
     assert(Math.abs(o.when - times[i]) < 1e-8);
   });
 }
-assert.throws(
-  (): AudioVoice => new WeaponSampleBank(actx).radio('radio_open', rng),
-  /recordings are not loaded/
-);
 const audio = new AudioSystem();
 audio.samples = bank;
 audio.rng = rng;

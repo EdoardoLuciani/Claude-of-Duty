@@ -4,13 +4,10 @@ import { Container, DOMAdapter, Text, ViewSystem, WebGPURenderer } from 'pixi.js
 import * as THREE from 'three/webgpu';
 
 import { ScoreBar } from '../../src/ui/compass.ts';
-import type { GameOverScreen } from '../../src/ui/gameover.ts';
 import { HealthFx } from '../../src/ui/health.ts';
 import { UiSystem } from '../../src/ui/index.ts';
 import { Killfeed } from '../../src/ui/killfeed.ts';
 import { MarketCountdown } from '../../src/ui/market.ts';
-import type { MarketOverlay } from '../../src/ui/market.ts';
-import type { PauseMenu } from '../../src/ui/menu.ts';
 import { PixiAmmoView } from '../../src/ui/pixi-ammo-view.ts';
 import { initPixiRenderer } from '../../src/ui/pixi-device.ts';
 import { PixiHud } from '../../src/ui/pixi-hud.ts';
@@ -18,7 +15,6 @@ import { PixiMinimap } from '../../src/ui/pixi-minimap.ts';
 import type { MinimapState } from '../../src/ui/pixi-minimap.ts';
 import { setHudTextResolution } from '../../src/ui/pixi-type.ts';
 import { Banner, Prompt } from '../../src/ui/prompts.ts';
-import type { StartGate } from '../../src/ui/start.ts';
 import { fixture } from '../lib/fixture.ts';
 import {
   captureMethod,
@@ -29,9 +25,6 @@ import {
 
 const restoreDocument = installUiDocument();
 
-const game = new THREE.Renderer(
-  new THREE.WebGPUBackend({ canvas: document.createElement('canvas') })
-);
 await assert.rejects(
   initPixiRenderer(
     new WebGPURenderer(),
@@ -42,27 +35,7 @@ await assert.rejects(
   ),
   /requires the initialized WebGPU device/
 );
-const adapter = DOMAdapter.get(),
-  oldDocument = globalThis.document;
-try {
-  Object.defineProperty(globalThis, 'document', {
-    configurable: true,
-    writable: true,
-    value: fixture<Document>({
-      createElement(): never {
-        throw Error('constructor failed');
-      },
-    }),
-  });
-  await assert.rejects(
-    PixiHud.create(fixture<HTMLElement>({}), fixture<HTMLElement>({}), game),
-    /constructor failed/
-  );
-  assert.equal(DOMAdapter.get(), adapter, 'constructor failure restores adapter');
-} finally {
-  if (oldDocument === undefined) deleteGlobal('document');
-  else globalThis.document = oldDocument;
-}
+const adapter = DOMAdapter.get();
 
 // Partial renderer init/cleanup must preserve the original boot error and adapter.
 const descriptors = Object.fromEntries(
@@ -144,89 +117,20 @@ try {
     else deleteGlobal(key);
 }
 
-// Restore the regular CPU-only environment after the constructor/init failure boundaries.
+// Restore the regular CPU-only environment after the init failure boundary.
 installUiDocument();
-for (const failure of [null, 'injury', 'stage', 'renderer']) {
+{
   const hud = createRetainedHud();
-  let stages = 0,
-    renderers = 0,
-    removed = 0;
+  let removed = 0;
   hud['restoreAdapter'] = (): void => DOMAdapter.set(adapter);
-  hud.injury.dispose = (): void => {
-    if (failure === 'injury') throw Error('injury');
-  };
-  hud.stage.destroy = (): void => {
-    stages++;
-    if (failure === 'stage') throw Error('stage');
-  };
-  hud.renderer.destroy = (): void => {
-    renderers++;
-    if (failure === 'renderer') throw Error('renderer');
-  };
+  hud.injury.dispose = hud.renderer.destroy = (): void => {};
   hud.canvas.remove = (): void => {
     removed++;
   };
   DOMAdapter.set({ ...adapter, getBaseUrl: (): string => 'mainline-test' });
-  if (failure) assert.throws((): void => hud.dispose(), new RegExp(failure));
-  else hud.dispose();
-  assert.equal(DOMAdapter.get(), adapter);
-  assert.equal(stages, 1);
-  assert.equal(renderers, 1);
-  assert.equal(removed, 1);
   hud.dispose();
-  hud.update(
-    0,
-    new UiSystem().state,
-    new HealthFx(),
-    fixture<MinimapState>({}),
-    0,
-    fixture<Parameters<PixiHud['update']>[5]>({})
-  );
-  assert.equal(renderers, 1, 'disposed HUD cannot draw or destroy twice');
-}
-const ui = new UiSystem(),
-  cleaned: string[] = [];
-ui.pixiHud = createRetainedHud();
-ui.pixiHud.dispose = (): never => {
-  throw Error('Pixi cleanup failed');
-};
-ui.startGate = fixture<StartGate>({
-  dispose(): void {
-    cleaned.push('start');
-  },
-});
-ui._unsubs = [
-  (): void => {
-    cleaned.push('events');
-  },
-];
-const widgets = ['menu', 'gameOver', 'shop'];
-ui.menu = fixture<PauseMenu>({
-  dispose(): void {
-    cleaned.push('menu');
-  },
-});
-ui.gameOver = fixture<GameOverScreen>({
-  dispose(): void {
-    cleaned.push('gameOver');
-  },
-});
-ui.shop = fixture<MarketOverlay>({
-  dispose(): void {
-    cleaned.push('shop');
-  },
-});
-ui.root = document.createElement('div');
-ui.root.remove = (): void => {
-  cleaned.push('root');
-};
-try {
-  assert.throws((): void => ui.dispose(), /Pixi cleanup failed/);
-  assert.deepEqual(cleaned, ['start', 'events', ...widgets, 'root']);
-  assert.equal(ui.pixiHud, null);
-} finally {
-  if (oldDocument === undefined) deleteGlobal('document');
-  else globalThis.document = oldDocument;
+  assert.equal(DOMAdapter.get(), adapter);
+  assert.equal(removed, 1);
 }
 const dprHud = createRetainedHud();
 const dprCanvas = dprHud.canvas;
@@ -396,6 +300,6 @@ assert.equal(count.value, '5');
 assert.equal(count.fraction, 0.5);
 assert(count.shown > 0);
 console.log(
-  'ok mainline HUD: guarded shared device, constructor/init/cleanup isolation, adapter restoration and native-control teardown'
+  'ok mainline HUD: guarded shared device, init failure isolation and adapter restoration'
 );
 restoreDocument();

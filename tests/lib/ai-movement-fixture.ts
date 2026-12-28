@@ -1,5 +1,4 @@
 import type { ClientMessage, WorkerMessage } from '../../src/ai/attachment-types.ts';
-import type { LadderDescriptor } from '../../src/ai/ladder.ts';
 
 /** Browser-compatible transport with explicit lifecycle and delivery controls. */
 export class MovementWorker extends EventTarget implements Worker {
@@ -31,31 +30,4 @@ export class MovementWorker extends EventTarget implements Worker {
   terminate(): void {
     this.terminated = true;
   }
-}
-
-export interface MutableLadderDescriptor {
-  id: number;
-  volumeIndex: number;
-  normal: { x: number; y: number; z: number };
-  radius: number;
-  points: [
-    { x: number; y: number; z: number },
-    { x: number; y: number; z: number },
-    { x: number; y: number; z: number },
-    { x: number; y: number; z: number },
-  ];
-}
-
-/** Owned, mutable copy for perturbing ladder descriptors. */
-export function mutableLadder(descriptor: LadderDescriptor): MutableLadderDescriptor {
-  return {
-    ...descriptor,
-    normal: { ...descriptor.normal },
-    points: [
-      { ...descriptor.points[0] },
-      { ...descriptor.points[1] },
-      { ...descriptor.points[2] },
-      { ...descriptor.points[3] },
-    ],
-  };
 }

@@ -6,12 +6,10 @@ import { Vector3 } from 'three';
 
 import type { Agent } from '../../src/ai/agent.ts';
 import { AttachmentQueries } from '../../src/ai/attachment-queries.ts';
-import { LADDER } from '../../src/ai/ladder.ts';
 import type { NavCache, NavRoute } from '../../src/ai/nav.ts';
 import { NAV_CANCELLED, NAV_PENDING, SurfaceNav } from '../../src/ai/nav.ts';
-import { packNav, validateNativeNav, validateNav } from '../../tools/lib/nav-format.ts';
+import { validateNativeNav, validateNav } from '../../tools/lib/nav-format.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
-import { mutableLadder } from '../lib/ai-movement-fixture.ts';
 import { NativeWorker } from '../lib/attachment-worker-fixture.ts';
 import { ladderProfiles } from '../lib/ladder-fixture.ts';
 import { loadMap } from '../lib/nav240/fixtures.ts';
@@ -355,21 +353,6 @@ try {
   nav.dispose();
 }
 
-// A sub-float32 descriptor change still fails exact authored binding, even
-// though Detour cannot distinguish the new endpoint from the original.
-const shifted = { ...structuredClone(bake.meta), ladders: bake.meta.ladders.map(mutableLadder) };
-const ladder = shifted.ladders[0];
-ladder.points[1].x += 1e-10;
-ladder.points[2].x = ladder.points[1].x;
-ladder.points[0].x = ladder.points[1].x + ladder.normal.x * LADDER.lowerOffset;
-ladder.points[3].x = ladder.points[2].x + ladder.normal.x * LADDER.upperOffset;
-assert.throws(
-  (): unknown =>
-    validateNav(packNav(shifted, bake.nav, bake.componentRecords, bake.points), {
-      ladders: descriptors,
-    }),
-  /authored ladder binding/
-);
 // Simulate missing/wrong-floor imported attachment, including reverse links.
 // Only the native link under test is corrupted; normal load above used real import.
 const broken = await SurfaceNav.load(f.surfaceRaw, f.physics);

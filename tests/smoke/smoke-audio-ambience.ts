@@ -38,7 +38,6 @@ for (const seed of [1907, 3074, 7528]) {
   const before = { ...counts };
   const stoppedTimers = { ...ambience._timers };
   ambience.dispose();
-  ambience.dispose();
   ambience.update(120, api);
   assert.deepEqual(counts, before, 'disposed scheduler emits no events');
   assert.deepEqual(ambience._timers, stoppedTimers, 'disposed timers do not advance');

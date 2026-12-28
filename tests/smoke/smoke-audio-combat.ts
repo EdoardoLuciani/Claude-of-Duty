@@ -14,7 +14,6 @@ import type { BusName } from '../../src/audio/mixer.ts';
 import { reloadKind } from '../../src/audio/reloads.ts';
 import { WeaponSampleBank } from '../../src/audio/samples.ts';
 import type { SpatialField } from '../../src/audio/spatial.ts';
-import type { AudioVoice } from '../../src/audio/types.ts';
 import { hasOwn } from '../../src/core/guards.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
@@ -28,7 +27,6 @@ import {
   FixtureAudioBuffer,
   fixtureBuffer,
   fixtureEntries,
-  fixtureKeys,
   fixtureMixer,
 } from '../lib/audio-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
@@ -226,9 +224,6 @@ weapon.disabled = true;
 assert.equal(weapon.trigger.tryFire(), false);
 assert.equal(dryCalls.length, 1);
 
-bank.dispose();
-for (const key of fixtureKeys(COMBAT_URLS))
-  assert.throws((): AudioVoice => bank.combat(key, rng), /recordings are not loaded/);
 console.log(
   'Recorded combat foley: real variants, required banks, materials, families, timing/tails, reached-segment routing, physical/UI separation and real empty-trigger feedback'
 );

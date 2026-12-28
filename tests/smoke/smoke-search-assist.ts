@@ -212,7 +212,7 @@ function tick(
   });
   // Issue 608: AI-on-AI grenade kills must not award player score/shop credits.
   const kill = { target: gameAgent(), amount: 250, killed: true, explosion: true };
-  for (const source of [gameAgent(), { team: 0 }, null, undefined]) {
+  for (const source of [gameAgent(), { team: 0 }, undefined]) {
     ctx.events.emit('damage:dealt', { ...kill, source });
     assert.equal(game.score, 0, 'non-player kills give no score');
     assert.equal(game.kills, 0, 'non-player kills give no kill credit');

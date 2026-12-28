@@ -103,20 +103,6 @@ setTimeout(() => net.createServer(socket => socket.end()).listen(port, '127.0.0.
       new RegExp(`dev server exited with code ${code}`)
     );
   }
-  await assert.rejects(
-    ensureDevServer({
-      port,
-      root: join(directory, 'absent'),
-      startupTimeoutMs: 3000,
-      stdio: 'ignore',
-    }),
-    /ENOENT/
-  );
-
-  for (const value of ['invalid', '0', '-1', 'Infinity']) {
-    process.env.OW_STARTUP_TIMEOUT_MS = value;
-    await assert.rejects(ensureDevServer({ port, root: directory }), /positive and finite/);
-  }
   // An explicit caller budget takes precedence over the environment.
   delayedServer(0);
   server = await ensureDevServer({

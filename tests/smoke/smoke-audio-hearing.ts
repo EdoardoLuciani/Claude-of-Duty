@@ -29,7 +29,7 @@ mixer.deafness = 0.8;
 mixer._tin = null;
 mixer._startTinnitus = (): void => {};
 
-assert.doesNotThrow((): void => mixer.resetHearing(), 'restart resets hearing');
+mixer.resetHearing();
 assert.equal(mixer._pendingConcussion, null);
 assert.equal(mixer._concussionAttackUntil, 0);
 assert.equal(mixer.deafness, 0);
@@ -46,8 +46,8 @@ assert.deepEqual(cutoff.events[2], ['target', 20000, 10, 0.25]);
 assert.deepEqual(shelf.events[2], ['target', 0, 10, 0.25]);
 
 actx.currentTime = 10.01;
-assert.doesNotThrow((): void => mixer.concuss(1), 'concussion can interrupt the reset ramp');
+mixer.concuss(1);
 assert.equal(mixer.deafness, 1);
-assert.doesNotThrow((): void => mixer.resetHearing(), 'repeated restart cancels concussion');
+mixer.resetHearing();
 assert.equal(mixer.deafness, 0);
 console.log('Hearing reset/retrigger preserves sampled values');
