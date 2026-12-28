@@ -468,7 +468,6 @@ export class ParticleLayer {
   cursor: number = 0;
   highWater: number = 0;
   expireAt: number = -1;
-  spawned: number = 0;
   _dirtyLo: number = Infinity;
   _dirtyHi: number = -Infinity;
   _wrapped: boolean = false;
@@ -596,7 +595,6 @@ export class ParticleLayer {
     if (i > this._dirtyHi) this._dirtyHi = i;
     const end = birth + life;
     if (end > this.expireAt) this.expireAt = end;
-    this.spawned++;
     return i;
   }
 

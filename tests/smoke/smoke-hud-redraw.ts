@@ -14,11 +14,10 @@ import type { PixiHud } from '../../src/ui/pixi-hud.ts';
 import { Banner, Prompt } from '../../src/ui/prompts.ts';
 import { createRetainedHud, deleteGlobal, installUiDocument } from '../lib/ui-fixture.ts';
 
-const documentDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'document');
+const restoreDocument = installUiDocument();
 const dprDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'devicePixelRatio');
 let hud: PixiHud | undefined;
 try {
-  installUiDocument();
   Object.defineProperty(globalThis, 'devicePixelRatio', { value: 1, configurable: true });
   const activeHud = createRetainedHud();
   hud = activeHud;
@@ -222,8 +221,7 @@ try {
   // No GPU was initialized in this fixture.
   hud?.injury.dispose();
   hud?.stage.destroy({ children: true });
-  if (documentDescriptor) Object.defineProperty(globalThis, 'document', documentDescriptor);
-  else deleteGlobal('document');
+  restoreDocument();
   if (dprDescriptor) Object.defineProperty(globalThis, 'devicePixelRatio', dprDescriptor);
   else deleteGlobal('devicePixelRatio');
 }

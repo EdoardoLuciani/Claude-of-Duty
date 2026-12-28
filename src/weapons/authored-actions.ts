@@ -26,11 +26,7 @@ export function sampleAuthoredAction(state: AuthoredActionState, name: string, t
   const action = state.actions[name];
   if (!action) throw new Error(`[weapons] missing authored action '${name}'`);
   if (name !== state.name) {
-    if (state.name) {
-      const previous = state.actions[state.name];
-      if (!previous) throw new Error(`[weapons] missing authored action '${state.name}'`);
-      previous.stop();
-    }
+    if (state.name) state.actions[state.name]?.stop();
     action.reset().play();
     state.name = name;
   }

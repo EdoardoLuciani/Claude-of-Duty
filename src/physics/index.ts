@@ -8,7 +8,7 @@ import * as THREE from 'three';
 
 import { UNITS } from '../core/config.ts';
 import type { EngineContext, EngineTime, SystemId } from '../core/context.ts';
-import type { BulletSegmentEvent } from '../core/events.ts';
+import type { BulletSegmentEvent, EngineEventMap } from '../core/events.ts';
 import { StaticWorld } from './bvh.ts';
 import { CharacterController } from './character.ts';
 import {
@@ -77,12 +77,6 @@ interface StaticOptions {
   ballisticSurface?: SurfaceName | number;
   sheetThickness?: number;
   userData?: unknown;
-}
-interface ExplosionEvent {
-  position: THREE.Vector3;
-  radius?: number;
-  damage?: number;
-  impulse?: number;
 }
 
 function makePublicHit(): PhysicsHit {
@@ -246,12 +240,7 @@ export class PhysicsSystem {
   declare bodies: RigidBodyWorld;
   declare ballistics: Ballistics;
   declare ctx: PhysicsContext;
-  _onExplosion: (event: {
-    position: THREE.Vector3;
-    radius: number;
-    damage: number;
-    impulse?: number;
-  }) => void = (e): void => this.explode(e);
+  _onExplosion = (e: EngineEventMap['explosion']): void => this.explode(e);
 
   static readonly id = 'physics';
   static readonly deps: SystemId[] = [];
@@ -744,7 +733,7 @@ export class PhysicsSystem {
         out.ballisticSurfaceIndex = out.surfaceIndex;
         out.sheetThickness = 0;
         out.ragdollBone = i;
-        out.part = rd.spec[i].name;
+        out.part = rd.boneNames[i];
       }
     }
     return best;
@@ -1043,10 +1032,10 @@ export class PhysicsSystem {
    * Radial blast: shoves rigid bodies and ragdolls, occluded by the world so a
    * grenade behind a wall doesn't throw the crate in front of it.
    */
-  explode(e: ExplosionEvent): void {
+  explode(e: EngineEventMap['explosion']): void {
     const pos = e.position;
-    const radius = e.radius ?? 5;
-    const strength = e.impulse ?? (e.damage ?? 100) * 0.9;
+    const radius = e.radius;
+    const strength = e.damage * 0.9;
     this.bodies.applyRadialImpulse(pos.x, pos.y, pos.z, radius, strength * 0.06);
     for (const rd of this.ragdolls) {
       const cx = (rd.aabb.minx + rd.aabb.maxx) * 0.5;
@@ -1095,28 +1084,24 @@ export class PhysicsSystem {
       iterations: number;
       velocity: Vector3Like;
     }
-  ): Ragdoll | null {
+  ): Ragdoll {
     const { spec, boneMap } = specFromSkeleton(skinnedMesh.skeleton, opts);
-    if (!spec.length) return null;
-    while (this.ragdolls.length >= this.maxRagdolls) {
-      this.ragdolls.shift()?.dispose();
-    }
+    while (this.ragdolls.length >= this.maxRagdolls) this.ragdolls.shift();
     const rd = new Ragdoll(this.staticWorld, {
       gravity: this.gravity,
       iterations: opts.iterations,
       actor: opts.actor,
-      bones: spec,
+      spec,
+      boneMap,
     });
     rd.setVelocity(opts.velocity.x, opts.velocity.y, opts.velocity.z);
     this.ragdolls.push(rd);
-    rd.adoptSkeleton(boneMap);
     return rd;
   }
 
   removeRagdoll(rd: Ragdoll): void {
     const i = this.ragdolls.indexOf(rd);
     if (i >= 0) this.ragdolls.splice(i, 1);
-    rd.dispose();
   }
 
   addCollider(opts: ColliderOptions = {}): Collider {
@@ -1181,7 +1166,6 @@ export class PhysicsSystem {
   dispose(): void {
     this.ctx?.events.off('explosion', this._onExplosion);
     this.bodies.clear();
-    for (const rd of this.ragdolls) rd.dispose();
     this.ragdolls.length = 0;
     this.characters.length = 0;
     this.colliders.length = 0;

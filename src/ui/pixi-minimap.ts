@@ -1,6 +1,6 @@
 import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 
-import { clamp01 } from '../core/math.ts';
+import { clamp01, DEG } from '../core/math.ts';
 import type { WorldManifest, WorldMinimap } from '../core/model-metadata.ts';
 
 export interface MapBlip {
@@ -153,7 +153,7 @@ export class PixiMinimap {
       const angle = (fov * Math.PI) / 360;
       this.cone.scale.set(Math.sin(angle) * SIZE * 0.42, Math.cos(angle) * SIZE * 0.42);
     }
-    const heading = (s.heading * Math.PI) / 180;
+    const heading = s.heading * DEG;
     if (this.player.rotation !== heading) changed = true;
     this.cone.rotation = this.player.rotation = heading;
     // Turning in place cannot change a north-up label's distance from the viewport edge.

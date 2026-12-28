@@ -127,13 +127,13 @@ export interface EngineEventMap {
     armour: number;
     plateBreak: boolean;
   };
-  'actor:death': { actor: unknown; point: Vector3; impulse: Vector3; headshot?: boolean };
+  'actor:death': { actor: unknown; point: Vector3; impulse: Vector3 };
   'wave:start': { wave: number; enemies: number; squads: number; perSquad: number };
   'wave:complete': { wave: number; nextWave: number; delay: number };
   'score:change': { score: number; delta: number; reason: string; kills: number };
   'market:open': { wave: number };
   'market:close': Record<string, never>;
-  'player:land': { velocity: number; surface: SurfaceName; position?: Vector3 };
+  'player:land': { velocity: number; surface: SurfaceName; position: Vector3 };
   'player:footstep': {
     position: Vector3;
     surface: SurfaceName;
@@ -146,9 +146,6 @@ export interface EngineEventMap {
     position: Vector3;
     surface: SurfaceName;
     gait: Gait;
-    actor?: unknown;
-    left?: boolean;
-    speed?: number;
   };
   /** position is the actor's retained position; voice is its immutable, sequential ID. */
   'ai:bark': { kind: AiCalloutKind; position: Vector3; voice: number };
@@ -213,7 +210,6 @@ export interface EngineEventMap {
     position: Vector3;
     radius: number;
     damage: number;
-    impulse?: number;
     source?: unknown;
   };
   'engine:error': EngineError;

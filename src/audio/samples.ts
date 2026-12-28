@@ -88,12 +88,6 @@ const CONTACT_URLS = {
   ...EXPLOSION_URLS,
 };
 type ContactKind = keyof typeof CONTACT_URLS;
-/** Round-robin indices are kept modulo the bank size; a miss means an unloaded slot. */
-function loaded(buffers: readonly AudioBuffer[], index: number, label: string): AudioBuffer {
-  const buffer = buffers.at(index);
-  if (!buffer) throw new RangeError(`[audio] ${label} recording ${index} is not loaded`);
-  return buffer;
-}
 
 export class WeaponSampleBank {
   actx: BaseAudioContext;
@@ -167,21 +161,17 @@ export class WeaponSampleBank {
     kind: K,
     buffers: Partial<Record<K, AudioBuffer[]>>,
     indices: Partial<Record<K, number>>,
-    rng: Rng,
-    family = ''
+    rng: Rng
   ): AudioBuffer {
     const choices = buffers[kind];
-    if (!choices?.length) {
-      const label = family ? `${kind} ${family}` : kind;
-      throw new Error(`[audio] ${label} recordings are not loaded`);
-    }
+    if (!choices) throw new Error(`[audio] ${kind} recordings are not loaded`);
     const previous = indices[kind] ?? -1;
     const index =
       previous < 0
         ? rng.u32() % choices.length
         : (previous + 1 + (rng.u32() % Math.max(1, choices.length - 1))) % choices.length;
     indices[kind] = index;
-    return loaded(choices, index, kind);
+    return choices[index];
   }
 
   /** Natural-rate finite cues share scheduling, but callers retain take/RNG policy. */
@@ -210,7 +200,7 @@ export class WeaponSampleBank {
   ): AudioVoice {
     const kind = reloadKind(weapon, phase);
     if (!kind) throw new Error(`[audio] no recorded reload cue for ${weapon}/${phase}`);
-    const buffer = this._nextTake(kind, this.reloadBuffers, this.reloadIndices, rng, 'reload');
+    const buffer = this._nextTake(kind, this.reloadBuffers, this.reloadIndices, rng);
     // Preserve authored attack timing and action duration; vary takes, not pitch.
     return this._playRecording(
       buffer,
@@ -305,7 +295,7 @@ export class WeaponSampleBank {
     rng: Rng,
     o: { when?: number | undefined; level?: number | undefined } = {}
   ): AudioVoice {
-    const buffer = this._nextTake(kind, this.hitBuffers, this.hitIndices, rng, 'contact');
+    const buffer = this._nextTake(kind, this.hitBuffers, this.hitIndices, rng);
     const src = this.actx.createBufferSource();
     src.buffer = buffer;
     const rate = rng.range(HIT_MIX.rateMin, HIT_MIX.rateMax);
@@ -413,10 +403,10 @@ export class WeaponSampleBank {
     const kind = mix === 1 ? profile.distantSample : profile.sample;
     if (!kind) throw new Error('[audio] profile has no recording');
     const choices = this.buffers[kind];
-    if (!choices?.length) throw new Error(`[audio] ${kind} recordings are not loaded`);
+    if (!choices) throw new Error(`[audio] ${kind} recordings are not loaded`);
     const index = this.indices[kind] ?? 0;
     this.indices[kind] = (index + 1) % choices.length;
-    const buffer = loaded(choices, index, kind);
+    const buffer = choices[index];
     const actx = this.actx;
     const t0 = o.when ?? actx.currentTime;
     const src = actx.createBufferSource();
@@ -432,11 +422,11 @@ export class WeaponSampleBank {
     if (mix > 0 && mix < 1) {
       const farKind = profile.distantSample!;
       const farChoices = this.buffers[farKind];
-      if (!farChoices?.length) throw new Error(`[audio] ${farKind} recordings are not loaded`);
+      if (!farChoices) throw new Error(`[audio] ${farKind} recordings are not loaded`);
       const farIndex = this.indices[farKind] ?? 0;
       this.indices[farKind] = (farIndex + 1) % farChoices.length;
       const far = actx.createBufferSource();
-      far.buffer = loaded(farChoices, farIndex, farKind);
+      far.buffer = farChoices[farIndex];
       far.playbackRate.value = 1;
       const closeWeight = Math.cos((mix * Math.PI) / 2);
       const farWeight = Math.sin((mix * Math.PI) / 2) * (REPORT_DISTANT_MATCH[farKind] ?? 1);
@@ -463,7 +453,7 @@ export class WeaponSampleBank {
       send?: number | undefined;
     } = {}
   ): AudioVoice {
-    const buffer = this._nextTake(kind, this.hitBuffers, this.hitIndices, rng, 'combat');
+    const buffer = this._nextTake(kind, this.hitBuffers, this.hitIndices, rng);
     return this._playRecording(buffer, o.level ?? 1, o.when, o.send ?? 0, o.delay ?? 0);
   }
 
@@ -478,9 +468,8 @@ export class WeaponSampleBank {
     const toKey: ExplosionBank = `${kind}-${to}`;
     // Validate/select all required layers before creating or scheduling any nodes.
     const fromBuffer =
-      mix < 1 ? this._nextTake(fromKey, this.hitBuffers, this.hitIndices, rng, 'explosion') : null;
-    const toBuffer =
-      mix > 0 ? this._nextTake(toKey, this.hitBuffers, this.hitIndices, rng, 'explosion') : null;
+      mix < 1 ? this._nextTake(fromKey, this.hitBuffers, this.hitIndices, rng) : null;
+    const toBuffer = mix > 0 ? this._nextTake(toKey, this.hitBuffers, this.hitIndices, rng) : null;
     const actx = this.actx;
     const when = o.when ?? actx.currentTime;
     const out = gain(actx, o.level ?? 1);

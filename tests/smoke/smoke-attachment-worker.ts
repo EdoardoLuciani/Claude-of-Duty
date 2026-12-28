@@ -14,7 +14,7 @@ import { StaticWorld } from '../../src/physics/bvh.ts';
 import { CharacterController } from '../../src/physics/character.ts';
 import type { PhysicsSystem } from '../../src/physics/index.ts';
 import { LAYER, MASK } from '../../src/physics/surfaces.ts';
-import { MovementWorker } from '../lib/ai-movement-fixture.ts';
+import { MovementWorker } from '../lib/attachment-worker-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 import { addTriangles, FLOOR } from '../lib/static-world.ts';
 

@@ -53,8 +53,6 @@ export async function ensureDevServer({
   noHmr = true,
   preview = false,
 }: DevServerOptions = {}): Promise<ChildProcess | null> {
-  if (!Number.isFinite(startupTimeoutMs) || startupTimeoutMs <= 0)
-    throw new RangeError('startupTimeoutMs / OW_STARTUP_TIMEOUT_MS must be positive and finite');
   if (await portOpen(port)) return null;
 
   const server = spawn(

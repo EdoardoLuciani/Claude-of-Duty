@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { Container, DOMAdapter, Text, ViewSystem, WebGPURenderer } from 'pixi.js';
+import { Container, Text, ViewSystem, WebGPURenderer } from 'pixi.js';
 import * as THREE from 'three/webgpu';
 
 import { ScoreBar } from '../../src/ui/compass.ts';
@@ -35,20 +35,17 @@ await assert.rejects(
   ),
   /requires the initialized WebGPU device/
 );
-const adapter = DOMAdapter.get();
 
-// Partial renderer init/cleanup must preserve the original boot error and adapter.
+// The HUD borrows the game's device instead of requesting its own.
 const descriptors = Object.fromEntries(
-  ['navigator', 'GPUDevice', 'devicePixelRatio', 'document'].map(
+  ['navigator', 'GPUDevice', 'devicePixelRatio'].map(
     (k): [string, PropertyDescriptor | undefined] => [
       k,
       Object.getOwnPropertyDescriptor(globalThis, k),
     ]
   )
 );
-const init = captureMethod(WebGPURenderer.prototype, 'init'),
-  destroy = captureMethod(WebGPURenderer.prototype, 'destroy'),
-  warn = console.warn;
+const init = captureMethod(WebGPURenderer.prototype, 'init');
 try {
   const device = fixture<GPUDevice>({ adapterInfo: fixture<GPUAdapterInfo>({ vendor: 'test' }) });
   class Device {
@@ -59,8 +56,7 @@ try {
   class InitializedBackend extends THREE.WebGPUBackend {
     override device = device;
   }
-  const backend = new InitializedBackend({ canvas: document.createElement('canvas') });
-  const initializedGame = new THREE.Renderer(backend);
+  const canvas = document.createElement('canvas');
   for (const [key, value] of Object.entries({
     GPUDevice: Device,
     devicePixelRatio: 1,
@@ -71,67 +67,27 @@ try {
         }),
       },
     },
-    document: {
-      createElement: (): {
-        style: Record<string, unknown>;
-        getContext(): null;
-        setAttribute(): void;
-        remove(): void;
-      } => ({
-        style: {},
-        getContext(): null {
-          return null;
-        },
-        setAttribute(): void {},
-        remove(): void {},
-      }),
-    },
   }))
     Object.defineProperty(globalThis, key, { value, configurable: true });
-  WebGPURenderer.prototype.init = async function (options): Promise<never> {
-    assert.equal(options?.gpu?.device, device);
-    throw Error('HUD init failed');
+  let borrowed: unknown;
+  WebGPURenderer.prototype.init = async function (options): Promise<void> {
+    borrowed = options?.gpu?.device;
   };
-  let cleaned = 0;
-  WebGPURenderer.prototype.destroy = function (): never {
-    cleaned++;
-    throw Error('cleanup failed');
-  };
-  console.warn = (): void => {};
-  await assert.rejects(
-    PixiHud.create(
-      fixture<HTMLElement>({ clientWidth: 1, clientHeight: 1 }),
-      fixture<HTMLElement>({}),
-      initializedGame
-    ),
-    /HUD init failed/
+  await initPixiRenderer(
+    new WebGPURenderer(),
+    new THREE.Renderer(new InitializedBackend({ canvas })),
+    canvas,
+    1,
+    1
   );
-  assert.equal(cleaned, 1);
-  assert.equal(DOMAdapter.get(), adapter);
+  assert.equal(borrowed, device);
 } finally {
   WebGPURenderer.prototype.init = init;
-  WebGPURenderer.prototype.destroy = destroy;
-  console.warn = warn;
   for (const [key, descriptor] of Object.entries(descriptors))
     if (descriptor) Object.defineProperty(globalThis, key, descriptor);
     else deleteGlobal(key);
 }
 
-// Restore the regular CPU-only environment after the init failure boundary.
-installUiDocument();
-{
-  const hud = createRetainedHud();
-  let removed = 0;
-  hud['restoreAdapter'] = (): void => DOMAdapter.set(adapter);
-  hud.injury.dispose = hud.renderer.destroy = (): void => {};
-  hud.canvas.remove = (): void => {
-    removed++;
-  };
-  DOMAdapter.set({ ...adapter, getBaseUrl: (): string => 'mainline-test' });
-  hud.dispose();
-  assert.equal(DOMAdapter.get(), adapter);
-  assert.equal(removed, 1);
-}
 const dprHud = createRetainedHud();
 const dprCanvas = dprHud.canvas;
 dprCanvas.width = 1918;
@@ -299,7 +255,5 @@ count.update(0.1, 5);
 assert.equal(count.value, '5');
 assert.equal(count.fraction, 0.5);
 assert(count.shown > 0);
-console.log(
-  'ok mainline HUD: guarded shared device, init failure isolation and adapter restoration'
-);
+console.log('ok mainline HUD: guarded shared device, layout, text density and presenters');
 restoreDocument();

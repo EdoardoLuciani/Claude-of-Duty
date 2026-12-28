@@ -56,7 +56,6 @@ const HUD_DEFAULTS = {
   score: 0,
   wave: 0,
   enemiesRemaining: 0,
-  waveTotal: 0,
   waveIncoming: false,
   nextWaveIn: 0,
   time: 0,
@@ -422,7 +421,6 @@ export class UiSystem {
       s.score = gameState.score;
       s.wave = gameState.wave;
       s.enemiesRemaining = gameState.enemiesRemaining;
-      s.waveTotal = gameState.waveTotal;
       s.waveIncoming = gameState.waveIncoming;
       s.nextWaveIn = gameState.nextWaveIn;
     }
@@ -540,8 +538,7 @@ export class UiSystem {
     this.root.remove();
     removeStyles();
     // Last: a GPU cleanup failure must not skip native controls.
-    const pixi = this.pixiHud;
+    this.pixiHud?.dispose();
     this.pixiHud = null;
-    pixi?.dispose();
   }
 }

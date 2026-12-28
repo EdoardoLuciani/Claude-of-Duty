@@ -164,9 +164,9 @@ class Emitter {
 }
 
 export class SpatialField {
-  actx!: BaseAudioContext;
-  mixer!: Mixer;
-  ctx!: SpatialContext;
+  actx: BaseAudioContext;
+  mixer: Mixer;
+  ctx: SpatialContext;
   emitters: Emitter[] = [];
   // Preallocated scratch — update() must never allocate.
   _lp: Point3 = { x: 0, y: 1.6, z: 0 };

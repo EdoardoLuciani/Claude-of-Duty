@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import type { SpawnSyncReturns } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -41,37 +40,11 @@ try {
   assert.equal(badTransfer.status, 1);
   assert.match(badTransfer.stderr, /sky transfer is invalid/);
 
-  const moved = parseWorldManifest(baseline).transform.slice();
-  moved[12] += 1;
-  const staleBinding = run({ ...baseline, transform: moved });
-  assert.equal(staleBinding.status, 1);
-  assert.match(
-    staleBinding.stderr,
-    /sky transfer is invalid: invalid sky transfer transform mismatch/
-  );
-
-  const badMinimap = run({ ...baseline, assets: { ...assets, minimap: assets.visual } });
-  assert.equal(badMinimap.status, 1);
-  assert.match(badMinimap.stderr, /minimap filename does not match its content hash/);
-  assert.match(badMinimap.stderr, /minimap PNG is invalid/);
-
-  // Schema errors come from the manifest parser; cross-record errors are aggregated.
   const malformed = run({ ...baseline, transform: [1, 2] });
   assert.equal(malformed.status, 1);
   assert.match(malformed.stderr, /does not match the manifest schema.*world transform matrix/);
-  const spawn = { id: 'duplicate', tag: 'a', position: [0, 0, 0], forward: [0, 0, 1], yaw: 0 };
-  const broken = run({
-    ...baseline,
-    bounds: { min: [2, 0, 0], max: [1, 1, 1] },
-    spawns: [spawn, spawn],
-  });
-  assert.equal(broken.status, 1);
-  for (const message of [
-    'manifest bounds are inverted on axis 0',
-    'duplicate spawn id "duplicate"',
-  ])
-    assert(broken.stderr.includes(message), message);
 
+  // Every error past the schema is reported in one run.
   const json = Buffer.from(
     JSON.stringify({
       nodes: [
@@ -94,16 +67,31 @@ try {
   glb.writeUInt32LE(padded.length, 12);
   glb.writeUInt32LE(0x4e4f534a, 16);
   padded.copy(glb, 20);
-  const compressed = gzipSync(glb);
-  const hash = createHash('sha256').update(compressed).digest('hex').slice(0, 12);
-  const visual = `invalid-visual.${hash}.glb.gz`;
-  writeFileSync(join(directory, visual), compressed);
-  const invalidGeometry = run({ ...baseline, assets: { ...assets, visual } });
-  assert.equal(invalidGeometry.status, 1);
-  assert.match(invalidGeometry.stderr, /unknown or missing palette/);
-  assert.match(invalidGeometry.stderr, /invalid owLodDist/);
-  assert.match(invalidGeometry.stderr, /not divisible by three/);
-  assert.match(invalidGeometry.stderr, /inconsistent GPU instance accessor counts/);
+  const visual = 'invalid-visual.glb.gz';
+  writeFileSync(join(directory, visual), gzipSync(glb));
+  const moved = parseWorldManifest(baseline).transform.slice();
+  moved[12] += 1;
+  const spawn = { id: 'duplicate', tag: 'a', position: [0, 0, 0], forward: [0, 0, 1], yaw: 0 };
+  const broken = run({
+    ...baseline,
+    transform: moved,
+    assets: { ...assets, visual, minimap: assets.visual },
+    bounds: { min: [2, 0, 0], max: [1, 1, 1] },
+    spawns: [spawn, spawn],
+  });
+  assert.equal(broken.status, 1);
+  for (const message of [
+    'sky transfer is invalid: invalid sky transfer transform mismatch',
+    'minimap filename does not match its content hash',
+    'minimap PNG is invalid',
+    'manifest bounds are inverted on axis 0',
+    'duplicate spawn id "duplicate"',
+    'unknown or missing palette',
+    'invalid owLodDist',
+    'not divisible by three',
+    'inconsistent GPU instance accessor counts',
+  ])
+    assert(broken.stderr.includes(message), message);
 } finally {
   rmSync(directory, { recursive: true, force: true });
 }

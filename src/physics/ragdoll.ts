@@ -6,10 +6,10 @@
 
 import * as THREE from 'three';
 
+import { DEG } from '../core/math.ts';
 import { closestPtSegSeg, makeClosest } from './math.ts';
 import { MASK, SURFACE_PROPS } from './surfaces.ts';
 
-const DEG = Math.PI / 180;
 type XYZ = readonly [number, number, number];
 interface BoneSpec {
   name: string;
@@ -27,7 +27,9 @@ interface RagdollOptions {
   /** Gauss-Seidel iterations per fixed step */
   iterations: number;
   actor: unknown;
-  bones: BoneSpec[];
+  spec: BoneSpec[];
+  /** The skeleton bone each spec entry drives. */
+  boneMap: THREE.Bone[];
 }
 interface RagdollWorld {
   triCount: number;
@@ -71,25 +73,21 @@ const MAX_PARTICLE_STEP = 0.35; // metres per fixed step, anti-explosion clamp
 const SLEEP_MOTION = 0.0022;
 const SLEEP_TIME = 0.6;
 
-let _nextRagdollId = 1;
-
 const vertexKey = (x: number, y: number, z: number): string =>
   `${Math.round(x * 1000)},${Math.round(y * 1000)},${Math.round(z * 1000)}`;
 
 export class Ragdoll {
-  id: number = _nextRagdollId++;
   declare world: RagdollWorld;
   declare gravity: number;
   declare iterations: number;
   declare actor: unknown;
-  declare spec: ReadonlyArray<Pick<BoneSpec, 'name'>>;
+  declare boneNames: readonly string[];
   declare boneCount: number;
   declare particleCount: number;
   declare boneHead: Int32Array;
   declare boneTail: Int32Array;
   declare boneLen: Float32Array;
   declare boneRadius: Float32Array;
-  declare boneMass: Float32Array;
   declare boneParent: Int32Array;
   declare boneCone: Float32Array;
   declare boneTwist: Float32Array;
@@ -105,14 +103,11 @@ export class Ragdoll {
   declare boneRestDirection: Float64Array;
   declare boneRestOffset: Float64Array;
   declare attachmentBones: Int32Array;
-  declare selfPairs: Uint16Array | Int32Array;
+  declare selfPairs: Int32Array;
   declare _sleepWritten: boolean;
-  alive: boolean = true;
   sleeping: boolean = false;
   sleepTimer: number = 0;
-  age: number = 0;
-  // skeleton binding (filled by adoptSkeleton)
-  bones3D: THREE.Bone[] | null = null;
+  declare bones3D: THREE.Bone[];
   _m4: THREE.Matrix4 = new THREE.Matrix4();
   _m4b: THREE.Matrix4 = new THREE.Matrix4();
   _q: THREE.Quaternion = new THREE.Quaternion();
@@ -128,8 +123,8 @@ export class Ragdoll {
     this.iterations = opts.iterations;
     this.actor = opts.actor;
 
-    const spec = opts.bones;
-    this.spec = spec;
+    const { spec } = opts;
+    this.boneNames = spec.map((s): string => s.name);
     const nb = spec.length;
     this.boneCount = nb;
 
@@ -139,25 +134,18 @@ export class Ragdoll {
       pz: number[] = [],
       pm: number[] = [];
     const map = new Map<string, number>();
-    const _v = new THREE.Vector3();
-    const storePoint = (): number => {
-      const index = px.length;
-      px.push(_v.x);
-      py.push(_v.y);
-      pz.push(_v.z);
-      pm.push(0);
-      return index;
-    };
-    const addPoint = (arr: XYZ): number => {
-      _v.set(arr[0], arr[1], arr[2]);
-      return map.getOrInsertComputed(vertexKey(_v.x, _v.y, _v.z), storePoint);
-    };
+    const addPoint = ([x, y, z]: XYZ): number =>
+      map.getOrInsertComputed(vertexKey(x, y, z), (): number => {
+        px.push(x);
+        py.push(y);
+        pz.push(z);
+        return pm.push(0) - 1;
+      });
 
     this.boneHead = new Int32Array(nb);
     this.boneTail = new Int32Array(nb);
     this.boneLen = new Float32Array(nb);
     this.boneRadius = new Float32Array(nb);
-    this.boneMass = new Float32Array(nb);
     this.boneParent = new Int32Array(nb);
     this.boneCone = new Float32Array(nb);
     this.boneTwist = new Float32Array(nb);
@@ -171,12 +159,11 @@ export class Ragdoll {
       this.boneHead[i] = a;
       this.boneTail[i] = c;
       this.boneRadius[i] = s.radius;
-      this.boneMass[i] = s.mass;
       this.boneParent[i] = s.parent;
       this.boneCone[i] = s.cone;
       this.boneTwist[i] = s.twist;
-      pm[a] += this.boneMass[i] * 0.5;
-      pm[c] += this.boneMass[i] * 0.5;
+      pm[a] += s.mass * 0.5;
+      pm[c] += s.mass * 0.5;
       this.boneUp[i * 3] = 0;
       this.boneUp[i * 3 + 1] = 0;
       this.boneUp[i * 3 + 2] = 1;
@@ -231,6 +218,7 @@ export class Ragdoll {
     this._updateAabb();
 
     this.selfPairs = this._buildSelfPairs();
+    this._adoptSkeleton(opts.boneMap);
   }
 
   _closestBones(i: number, j: number): number {
@@ -353,8 +341,7 @@ export class Ragdoll {
   }
 
   step(dt: number): void {
-    if (!this.alive || this.sleeping) return;
-    this.age += dt;
+    if (this.sleeping) return;
     const n = this.particleCount;
     const g = this.gravity * dt * dt;
     const damp = LINEAR_DAMPING;
@@ -851,8 +838,7 @@ export class Ragdoll {
    * Take ownership of a THREE.Skeleton. `boneMap` maps each ragdoll bone index
    * to its THREE.Bone. After this, writeToSkeleton() drives the mesh.
    */
-  adoptSkeleton(boneMap: THREE.Bone[]): this {
-    const bones = boneMap.slice(0, this.boneCount);
+  private _adoptSkeleton(bones: THREE.Bone[]): void {
     this.bones3D = bones;
     this.boneLocalOffset = new Float64Array(this.boneCount * 3);
     for (let i = 0; i < this.boneCount; i++) {
@@ -866,12 +852,10 @@ export class Ragdoll {
         .divide(this._v3b)
         .toArray(this.boneLocalOffset, i * 3);
     }
-    return this;
   }
 
   /** Push the simulated transforms into the adopted skeleton. */
   writeToSkeleton(): void {
-    if (!this.bones3D) return;
     // A settled corpse re-derives 25 bone transforms per frame from particle
     // positions that `step()` has already stopped touching (it early-returns on
     // `sleeping`), so every one of those writes is the same value it wrote last
@@ -903,19 +887,14 @@ export class Ragdoll {
       }
       bone.updateMatrix();
     }
-    this.bones3D[0]?.updateMatrixWorld(true);
-  }
-
-  dispose(): void {
-    this.alive = false;
-    this.bones3D = null;
+    this.bones3D[0].updateMatrixWorld(true);
   }
 }
 
 /**
  * Build a bone spec from an existing THREE.Skeleton by walking parent/child
  * links. Bones with no children get a short stub along their local +Y.
- * Returns { spec, boneMap } ready for `new Ragdoll(...).adoptSkeleton(...)`.
+ * Returns { spec, boneMap } ready for `new Ragdoll(...)`.
  */
 export function specFromSkeleton(
   skeleton: THREE.Skeleton,

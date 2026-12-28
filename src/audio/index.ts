@@ -1006,14 +1006,13 @@ export class AudioSystem {
 
   _onLand(p: EngineEventMap['player:land']): void {
     if (!this.running) return;
-    const lp = this.field!.listenerPos;
     const pos = p.position;
     const v = Math.abs(p.velocity);
     this._playAt(
       'step',
-      pos?.x ?? lp.x,
-      pos?.y ?? lp.y - 1.6,
-      pos?.z ?? lp.z,
+      pos.x,
+      pos.y,
+      pos.z,
       {
         surface: p.surface,
         gait: 'land',

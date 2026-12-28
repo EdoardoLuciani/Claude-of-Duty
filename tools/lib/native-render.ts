@@ -1,7 +1,6 @@
 import type { Page } from 'playwright';
 
 import { trackNodeBuilders } from './native-builds.ts';
-import { packedReadback } from './native-readback.ts';
 
 interface NativePage {
   evaluate(expression: string | (() => unknown)): Promise<unknown>;
@@ -130,7 +129,6 @@ export async function captureNative(
   options: NonNullable<Parameters<Page['screenshot']>[0]> = {}
 ): Promise<void> {
   await page.evaluate(`(async () => {
-    const packedReadback = ${packedReadback.toString()};
     const r = window.__ENGINE__.ctx.get('render');
     // Use the running renderer's target class; also works in the minified build
     // where development fixture/module URLs do not exist.
@@ -143,7 +141,7 @@ export async function captureNative(
       r.renderer.setRenderTarget(target); r._graph.render();
       pixels = await r.renderer.readRenderTargetPixelsAsync(target, 0, 0, w, h);
     } finally { r.renderer.setRenderTarget(previous, face, mip); target.dispose(); }
-    const packed = new Uint8ClampedArray(packedReadback(pixels, w, h));
+    const packed = new Uint8ClampedArray(pixels);
     let lit = 0;
     for (let i = 0; i < packed.length; i += 4) if (Math.max(packed[i], packed[i + 1], packed[i + 2]) > 0) lit++;
     if (lit < 32) throw new Error('blank native capture');

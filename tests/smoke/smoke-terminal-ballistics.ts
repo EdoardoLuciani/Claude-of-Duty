@@ -277,7 +277,7 @@ for (const overlap of ['none', 'masonry', 'bone']) {
       py: new Float64Array([0.3, 1.5, 0.3, 1.5]),
       pz: new Float64Array([0, 0, 0, 0]),
       aabb: { minx: 1.9, maxx: 2.1, miny: 0.2, maxy: 1.6, minz: -0.1, maxz: 0.1 },
-      spec: [{ name: 'torso' }, { name: 'arm' }],
+      boneNames: ['torso', 'arm'],
       applyImpulse(): void {},
     })
   );

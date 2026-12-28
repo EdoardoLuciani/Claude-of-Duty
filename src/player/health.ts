@@ -7,21 +7,14 @@ import * as THREE from 'three';
 
 import type { EngineEventMap } from '../core/events.ts';
 import { clamp01, DEG, lerp } from '../core/math.ts';
+import type { EventBus } from '../core/registry.ts';
 import { approach } from './springs.ts';
 import { HEALTH } from './tuning.ts';
 
 interface HealthContext {
   time: { elapsed: number };
   camera: { position: THREE.Vector3; rotation: { y: number } };
-  events: {
-    emit(type: 'damage:taken', payload: EngineEventMap['damage:taken']): void;
-    emit(
-      type: 'player:death',
-      payload: { position: THREE.Vector3; from: THREE.Vector3 | null; amount: number }
-    ): void;
-    emit(type: 'player:health', payload: EngineEventMap['player:health']): void;
-    emit(type: 'player:heartbeat', payload: { strength: number; fraction: number }): void;
-  };
+  events: Pick<EventBus, 'emit'>;
 }
 
 interface DamageRig {

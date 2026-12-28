@@ -14,7 +14,6 @@ interface HudState {
   kills: number;
   wave: number;
   enemiesRemaining: number;
-  waveTotal: number;
   waveIncoming: boolean;
   nextWaveIn: number;
 }
@@ -37,7 +36,6 @@ export class GameSystem {
     kills: 0,
     wave: 0,
     enemiesRemaining: 0,
-    waveTotal: 0,
     waveIncoming: false,
     nextWaveIn: 0,
   };
@@ -135,7 +133,6 @@ export class GameSystem {
     out.kills = this.kills;
     out.wave = wave.number;
     out.enemiesRemaining = wave.remaining;
-    out.waveTotal = wave.total;
     out.waveIncoming = wave.incoming;
     out.nextWaveIn = wave.nextIn;
     return out;

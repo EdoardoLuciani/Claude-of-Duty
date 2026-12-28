@@ -46,7 +46,6 @@ interface NavMeta {
   bounds?: { min: number[]; max: number[] };
 }
 interface NavStats {
-  polygons: number;
   queries: number;
 }
 export interface NavCache {
@@ -192,7 +191,6 @@ export class SurfaceNav {
     this.bindLadders();
     this.components = mergeLadderComponents(componentRecords, walkingComponents, this.ladderLinks);
     this.stats = {
-      polygons: this.components.size,
       queries: 0,
     };
     // Reuse one real controller for short attachment checks, never a per-request
@@ -676,9 +674,9 @@ export class SurfaceNav {
 
 /** Live scoring/claims are retained; every baked point owns a surface/component. */
 export class CoverMap {
-  grid!: SurfaceNav;
-  physics!: NavPhysics;
-  points!: NavCoverPoint[];
+  grid: SurfaceNav;
+  physics: NavPhysics;
+  points: NavCoverPoint[];
   _candidates: (NavCoverPoint | null)[] = new Array<NavCoverPoint | null>(
     TACTICS.coverCandidates
   ).fill(null);

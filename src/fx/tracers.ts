@@ -1,5 +1,6 @@
 import type { Vector3Like as Vec3Like } from 'three';
 
+import { clamp } from '../core/math.ts';
 import { P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
 import { resetSpawn, setSpawnColorRamp, setSpawnPosition, setSpawnVelocity } from './particles.ts';
@@ -26,7 +27,7 @@ export function spawnTracer(fx: TracerEmitter, from: Vec3Like, to: Vec3Like, spe
   // Start a little out of the bore so the tracer is not born inside the flash,
   // but subtract that offset from its lifetime so it still expires at `to`.
   const muzzleOffset = 0.25;
-  const v = Math.min(MAX_SPEED, Math.max(MIN_SPEED, speed));
+  const v = clamp(speed, MIN_SPEED, MAX_SPEED);
   const life = (dist - muzzleOffset) / v;
   const ox = from.x + dx * muzzleOffset;
   const oy = from.y + dy * muzzleOffset;

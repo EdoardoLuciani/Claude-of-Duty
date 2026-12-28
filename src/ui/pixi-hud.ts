@@ -8,7 +8,7 @@ import { AMMO_HEIGHT, AMMO_WIDTH, PixiAmmoView } from './pixi-ammo-view.ts';
 import { PixiCombat } from './pixi-combat.ts';
 import type { CombatModels } from './pixi-combat.ts';
 import { PixiCompass } from './pixi-compass.ts';
-import { initPixiRenderer, restrictPixiCanvases } from './pixi-device.ts';
+import { initPixiRenderer } from './pixi-device.ts';
 import { PixiFeedback } from './pixi-feedback.ts';
 import type { FeedbackModels } from './pixi-feedback.ts';
 import { PixiInjury } from './pixi-injury.ts';
@@ -42,7 +42,6 @@ export class PixiHud {
   private armour = new Container();
   private armourFill = new Graphics().rect(0, 0, 168, 4).fill(0x79d2ff);
   private armourText = text('ARMOUR', 14, 88, HUD_TYPE.label, 0x79d2ff);
-  private restoreAdapter: () => void = (): void => {};
   private readonly glyphs: BitmapFont[] = [];
   private dirty = true;
   private enabled = false;
@@ -53,33 +52,17 @@ export class PixiHud {
   draws = 0;
 
   static async create(parent: HTMLElement, before: HTMLElement, game: Renderer): Promise<PixiHud> {
-    const restore = restrictPixiCanvases();
-    let hud: PixiHud | null = null;
-    try {
-      // Construct only after recording the restoration boundary: even field
-      // initializer / text / graphics failures must restore the global adapter.
-      hud = new PixiHud();
-      hud.restoreAdapter = restore;
-      await initPixiRenderer(
-        hud.renderer,
-        game,
-        hud.canvas,
-        parent.clientWidth || innerWidth,
-        parent.clientHeight || innerHeight
-      );
-      prepareHudGlyphs(hud.renderer, hud.glyphs);
-      parent.insertBefore(hud.canvas, before);
-      return hud;
-    } catch (error) {
-      try {
-        hud?.dispose();
-      } catch (cleanupError) {
-        console.warn('[ui] HUD initialization cleanup failed', cleanupError);
-      } finally {
-        restore();
-      }
-      throw error;
-    }
+    const hud = new PixiHud();
+    await initPixiRenderer(
+      hud.renderer,
+      game,
+      hud.canvas,
+      parent.clientWidth || innerWidth,
+      parent.clientHeight || innerHeight
+    );
+    prepareHudGlyphs(hud.renderer, hud.glyphs);
+    parent.insertBefore(hud.canvas, before);
+    return hud;
   }
 
   private constructor() {
@@ -224,7 +207,6 @@ export class PixiHud {
     this.stage.destroy({ children: true, texture: true, textureSource: true });
     for (const font of this.glyphs) font.destroy();
     this.renderer.destroy();
-    this.restoreAdapter();
     this.canvas.remove();
   }
 }

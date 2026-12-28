@@ -118,7 +118,7 @@ export class PlayerSystem {
     speed: 0,
     health: HEALTH.max,
   };
-  _landPayload: PlayerEventsMap['player:land'] & { position: THREE.Vector3 } = {
+  _landPayload: PlayerEventsMap['player:land'] = {
     velocity: 0,
     surface: 'concrete',
     position: new THREE.Vector3(),

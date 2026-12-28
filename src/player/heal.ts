@@ -6,6 +6,7 @@
 import type { EngineSystems } from '../core/context.ts';
 import type { EngineEventMap } from '../core/events.ts';
 import type { Input } from '../core/input.ts';
+import type { EventBus } from '../core/registry.ts';
 import type { Health } from './health.ts';
 import { HEALING } from './tuning.ts';
 
@@ -20,7 +21,7 @@ interface HealContext {
   input: HealInput;
   get(id: 'weapons'): Pick<EngineSystems['weapons'], 'beginHeal' | 'endHeal' | 'setHealProgress'>;
   get(id: 'audio'): Pick<EngineSystems['audio'], 'playUi'>;
-  events: { emit(type: 'player:heal', payload: HealPayload): void };
+  events: Pick<EventBus, 'emit'>;
 }
 
 interface HealPlayer {

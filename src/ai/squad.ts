@@ -316,17 +316,16 @@ export class Squad {
       if (m.grenade.held) hasGrenade = true;
       if (m.targetVisible && m.hasTarget) anyVisual = true;
     }
+    // Recorded in time order: forget the expired ones off the front.
+    while (this.peekDeaths.length && this.time - this.peekDeaths[0].t > CLUSTER_MAX_AGE)
+      this.peekDeaths.shift();
     const cluster = clusterPeekDeaths(this.peekDeaths, this.time);
-    let peekDeathCount = 0;
-    for (let i = 0; i < this.peekDeaths.length; i++) {
-      if (this.time - this.peekDeaths[i].t <= CLUSTER_MAX_AGE) peekDeathCount++;
-    }
     const next = decideIntent({
       planted: this.planted,
       plantAge: this.plantAge,
       lastKnownAge: known,
       cluster,
-      peekDeathCount,
+      peekDeathCount: this.peekDeaths.length,
       hasGrenade,
       anyVisual,
       flushFails: this.flushFails,

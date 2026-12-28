@@ -752,14 +752,12 @@ export class Agent {
 
     // Own the hand-off: build the capsule spec from the *live* animated pose,
     // hand it to the solver and let it drive the skeleton from here.
-    const rd = this._makeRagdoll(impulse, hitPoint);
-    if (rd) this.ragdoll = rd;
+    this.ragdoll = this._makeRagdoll(impulse, hitPoint);
     if (!this.silentDeath) {
       this.ctx.events.emit('actor:death', {
         actor: this,
         point: hitPoint,
         impulse,
-        headshot: false,
       });
     }
     this.deadTime = 0;
@@ -769,12 +767,12 @@ export class Agent {
    * Hand the live pose to the ragdoll solver. `physics` derives the capsule
    * chain from the skeleton itself, so the doll starts exactly in the pose the
    * animator left — the death has no pop. `radiusRatio` fattens the capsules
-   * (its default is thin enough that a settled body reads as a pancake).
+   * so a settled body does not read as a pancake.
    */
   private _makeRagdoll(
     impulse: THREE.Vector3,
     point: THREE.Vector3
-  ): import('../physics/ragdoll.ts').Ragdoll | null {
+  ): NonNullable<Agent['ragdoll']> {
     const phys = this.phys;
     // Fat capsules that start half-buried in the floor tunnel straight through
     // it: the contact normal flips once a bone's axis is on the far side. Lift
@@ -794,7 +792,6 @@ export class Agent {
     });
     this.group.position.y -= lift;
     this.group.updateMatrixWorld(true);
-    if (!rd) return null;
     // wide radius: a tight one dumps all of it into whichever light bone is
     // nearest and whips the limb across the street
     rd.applyImpulse(point.x, point.y, point.z, impulse.x, impulse.y, impulse.z, 0.85);

@@ -181,13 +181,12 @@ function tick(
     lastKnown: { x: 9, y: 0, z: 9 },
     lastKnownAge: 12,
   });
-  const wave = { number: 3, remaining: 6, total: 8, incoming: true, nextIn: 10 };
+  const wave = { number: 3, remaining: 6, incoming: true, nextIn: 10 };
   const ai = makeAi();
   ai.agents = Array.from({ length: 6 }, (): Agent => gameAgent());
   ai.getWaveState = (): {
     number: number;
     remaining: number;
-    total: number;
     incoming: boolean;
     nextIn: number;
   } => wave;
@@ -206,7 +205,6 @@ function tick(
     kills: 0,
     wave: wave.number,
     enemiesRemaining: wave.remaining,
-    waveTotal: wave.total,
     waveIncoming: wave.incoming,
     nextWaveIn: wave.nextIn,
   });

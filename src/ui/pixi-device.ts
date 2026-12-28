@@ -2,24 +2,21 @@ import { DOMAdapter } from 'pixi.js';
 import type { WebGPURenderer } from 'pixi.js';
 import type { Renderer } from 'three/webgpu';
 
-/** The gameplay HUD uses one Pixi instance. Restore even if its constructor fails. */
-export function restrictPixiCanvases(): () => void {
-  const adapter = DOMAdapter.get();
-  DOMAdapter.set({
-    ...adapter,
-    createCanvas: (...size): ReturnType<typeof adapter.createCanvas> => {
-      const canvas = adapter.createCanvas(...size);
-      canvas.getContext = new Proxy(canvas.getContext.bind(canvas), {
-        apply(target, context, args): unknown {
-          if (typeof args[0] === 'string' && /^(experimental-)?webgl/.test(args[0])) return null;
-          return Reflect.apply(target, context, args);
-        },
-      });
-      return canvas;
-    },
-  });
-  return (): void => DOMAdapter.set(adapter);
-}
+// Pixi probes for WebGL on spare canvases; the HUD only ever draws with the shared WebGPU device.
+const adapter = DOMAdapter.get();
+DOMAdapter.set({
+  ...adapter,
+  createCanvas: (...size): ReturnType<typeof adapter.createCanvas> => {
+    const canvas = adapter.createCanvas(...size);
+    canvas.getContext = new Proxy(canvas.getContext.bind(canvas), {
+      apply(target, context, args): unknown {
+        if (typeof args[0] === 'string' && /^(experimental-)?webgl/.test(args[0])) return null;
+        return Reflect.apply(target, context, args);
+      },
+    });
+    return canvas;
+  },
+});
 
 export async function initPixiRenderer(
   renderer: WebGPURenderer,

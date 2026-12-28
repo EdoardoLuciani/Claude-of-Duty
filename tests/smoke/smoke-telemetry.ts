@@ -102,7 +102,6 @@ function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
   ai.getWaveState = (): ReturnType<AiSystem['getWaveState']> => ({
     number: 0,
     remaining: 0,
-    total: 0,
     incoming: false,
     nextIn: 0,
   });

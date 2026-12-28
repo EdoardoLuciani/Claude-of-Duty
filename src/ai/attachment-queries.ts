@@ -271,8 +271,6 @@ export class AttachmentQueries {
         });
     }
     scope.waiting = false;
-    scope.started = performance.now();
-    scope.frame = this.frame;
     return value;
   }
   request(

@@ -96,16 +96,7 @@ const MUZZLE_PROFILES = {
   suppressed: { scale: 0.34, lobes: 2, jet: 0.4, light: 36, smoke: 1.6, temp: 1.1, sparks: 2 },
 } satisfies Record<string, MuzzleProfile>;
 /** Substring-match order (declaration order), hoisted so per-shot lookup allocates nothing. */
-const PROFILE_ENTRIES: ReadonlyArray<{ key: string; profile: MuzzleProfile }> = [
-  { key: 'rifle', profile: MUZZLE_PROFILES.rifle },
-  { key: 'carbine', profile: MUZZLE_PROFILES.carbine },
-  { key: 'smg', profile: MUZZLE_PROFILES.smg },
-  { key: 'pistol', profile: MUZZLE_PROFILES.pistol },
-  { key: 'shotgun', profile: MUZZLE_PROFILES.shotgun },
-  { key: 'sniper', profile: MUZZLE_PROFILES.sniper },
-  { key: 'lmg', profile: MUZZLE_PROFILES.lmg },
-  { key: 'suppressed', profile: MUZZLE_PROFILES.suppressed },
-];
+const PROFILE_ENTRIES = Object.entries<MuzzleProfile>(MUZZLE_PROFILES);
 
 // The measured rifle pulse in Pemčák et al. (2024), Fig. 6, is nearly gone by 6 ms.
 // https://doi.org/10.3849/aimt.01843
@@ -194,7 +185,7 @@ function profileFor(weapon?: string | MuzzleWeapon): MuzzleProfile {
   const key = typeof weapon === 'string' ? weapon : (weapon.class ?? weapon.id);
   if (!key) return MUZZLE_PROFILES.rifle;
   const k = key.toLowerCase();
-  for (const entry of PROFILE_ENTRIES) if (k.includes(entry.key)) return entry.profile;
+  for (const entry of PROFILE_ENTRIES) if (k.includes(entry[0])) return entry[1];
   return MUZZLE_PROFILES.rifle;
 }
 

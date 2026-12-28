@@ -126,20 +126,17 @@ export class AiSystem {
   cover: CoverMap | null = null;
 
   _wave: number = 0;
-  _waveTotal: number = 0;
   _waveRemaining: number = 0;
   _wavePending: boolean = false;
   _nextWaveAt: number = 0;
   _waveState: {
     number: number;
     remaining: number;
-    total: number;
     incoming: boolean;
     nextIn: number;
   } = {
     number: 0,
     remaining: 0,
-    total: 0,
     incoming: false,
     nextIn: 0,
   };
@@ -432,7 +429,7 @@ export class AiSystem {
     this.grid = nav;
     this.cover = new CoverMap(nav, phys);
     console.info(
-      `[ai] nav ${nav.stats.polygons} polygons · ${this.cover.points.length} cover points · ${(performance.now() - t0).toFixed(0)}ms`
+      `[ai] nav ${nav.components.size} polygons · ${this.cover.points.length} cover points · ${(performance.now() - t0).toFixed(0)}ms`
     );
   }
 
@@ -648,7 +645,6 @@ export class AiSystem {
     const made = this.populate(config);
     if (made <= 0) return 0;
     this._wave = number;
-    this._waveTotal = made;
     this._waveRemaining = made;
     this._wavePending = false;
     this._nextWaveAt = 0;
@@ -742,14 +738,12 @@ export class AiSystem {
   getWaveState(): {
     number: number;
     remaining: number;
-    total: number;
     incoming: boolean;
     nextIn: number;
   } {
     const s = this._waveState;
     s.number = this._wave;
     s.remaining = this._waveRemaining;
-    s.total = this._waveTotal;
     s.incoming = this._wavePending;
     s.nextIn = this._wavePending
       ? Math.max(0, Math.ceil(this._nextWaveAt - this.ctx.time.elapsed))
@@ -774,7 +768,6 @@ export class AiSystem {
     clearGrenades(this._grenades, this.phys);
     this._dust.length = 0;
     this._wave = 0;
-    this._waveTotal = 0;
     this._waveRemaining = 0;
     this._wavePending = false;
     this._nextWaveAt = 0;

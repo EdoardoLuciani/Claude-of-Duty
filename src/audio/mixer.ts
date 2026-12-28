@@ -8,7 +8,7 @@ import { hasOwn } from '../core/guards.ts';
 import { clamp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { biquad, gain, osc } from './dsp.ts';
-import { generateIR, IR_SPECS, type SpaceName } from './ir.ts';
+import { generateIR, IR_SPECS, type SpaceName, type SpaceWeights } from './ir.ts';
 export type BusName = keyof typeof BUS_DEFS;
 interface MixerBus {
   input: AudioNode;
@@ -122,7 +122,7 @@ export class Mixer {
    */
   spaces: Partial<Record<SpaceName, ReverbSpace>> = {};
   _irReady: boolean = false;
-  spaceWeights: Record<SpaceName, number> = {
+  spaceWeights: SpaceWeights = {
     tight: 0,
     room: 0,
     street: 0.35,
