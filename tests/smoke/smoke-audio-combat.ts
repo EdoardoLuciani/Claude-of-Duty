@@ -187,6 +187,14 @@ audio._onBulletSegment({
   to: new Vector3(10, 1.6, -6),
 });
 assert.equal(nearCalls.length, 1, 'out-of-range rounds are culled');
+// An enemy reload is heard at the enemy; the player's own stays head-locked.
+const dryBefore = calls.length;
+audio._onReload({ weapon: 'ai_rifle', phase: 'start', position: new Vector3(4, 0, -9) });
+assert.deepEqual(at(nearCalls, -1).slice(0, 4), ['reload', 4, 0, -9]);
+assert.equal(calls.length, dryBefore);
+audio._onReload({ weapon: 'rifle', phase: 'magout' });
+assert.equal(at(calls, -1)[0], 'reload');
+assert.equal(nearCalls.length, 2);
 
 // Real empty-trigger producer: click only, cooldown respected, no shot side effects.
 const weapon = new WeaponSystem(),

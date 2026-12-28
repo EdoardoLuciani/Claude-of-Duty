@@ -884,8 +884,14 @@ export class AiSystem {
   }
 
   emitReload(agent: Agent): void {
-    this.ctx.events.emit('weapon:reload', { weapon: 'ai_rifle', phase: 'start', actor: agent });
-    this.ctx.events.emit('ai:bark', { kind: 'reload', position: agent.position, voice: agent.id });
+    const { position } = agent;
+    this.ctx.events.emit('weapon:reload', {
+      weapon: 'ai_rifle',
+      phase: 'start',
+      actor: agent,
+      position,
+    });
+    this.ctx.events.emit('ai:bark', { kind: 'reload', position, voice: agent.id });
   }
 
   _grenadeLob(from: THREE.Vector3, target: THREE.Vector3): GrenadeArc {

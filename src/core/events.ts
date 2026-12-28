@@ -90,6 +90,7 @@ export interface EngineEventMap {
     weapon: EventWeapon;
     phase: ReloadPhase;
     actor?: unknown;
+    /** Where an enemy reloads; the player's own reload is in their hands. */
     position?: Vector3;
   };
   'weapon:shell': {
