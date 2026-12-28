@@ -57,7 +57,7 @@ def measure(path):
     back /= np.linalg.norm(back)
     points = np.concatenate(points)
     along = points @ back
-    butt = points[along > along.max() - .015, 1]    # deep enough to span a raked pad
+    butt = points[along > along.max() - .02, 1]    # deep enough to span a raked pad
     names = {'handR': 'hand_R', 'handL': 'hand_L', 'optic': 'MOUNT_optic', 'rail': 'MOUNT_rail', 'foregrip': 'MOUNT_foregrip'}
     return {'boreHeight': round(float(muzzle[1] - (butt.min() + butt.max()) / 2), 4),
             'behindMuzzle': {key: round(float((at[name] - muzzle) @ back), 4) for key, name in names.items() if name in at}}
