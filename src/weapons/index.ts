@@ -25,7 +25,6 @@ import {
 import { ProjectileSim } from './ballistics.ts';
 import { isWeaponId, SWAY_MODS, WEAPON_DEFS, WEAPON_IDS } from './defs.ts';
 import type { WeaponId, WeaponMode } from './defs.ts';
-import { DroppedMagazines } from './dropped-magazines.ts';
 import { WeaponFlashlight } from './flashlight.ts';
 import { GrenadeHand, GRENADES_PER_LIFE } from './grenade-hand.ts';
 import { HandEquipment } from './hand-equipment.ts';
@@ -155,7 +154,6 @@ export class WeaponSystem {
   readonly trigger: Trigger = new Trigger(this);
   readonly shells: ShellEjector = new ShellEjector(this);
   readonly reloader: Reloader = new Reloader(this);
-  readonly droppedMags: DroppedMagazines = new DroppedMagazines(this);
   readonly grenade: GrenadeHand = new GrenadeHand(this);
   readonly radio: StrikeRadio = new StrikeRadio(this);
   declare radioSys: EngineSystems['radio'];
@@ -527,13 +525,6 @@ export class WeaponSystem {
       reveal(group);
       render.patchMaterials(group);
     }
-    // Discarded magazines need world depth/lighting/shadow variants, not the
-    // view shader. Pool creation consumes no body, item ID or gameplay RNG.
-    for (const weapon of this.viewmodel.weapons.values()) {
-      if (weapon.parts.magazine && !this.droppedMags.pools.has(weapon.id))
-        this.droppedMags.proxy(weapon);
-    }
-    for (const { group } of this.droppedMags.all) reveal(group);
     // A held instance alone misses the world depth and lighting shader variants.
     for (const object of [
       this._pickups?._makeVisual(),
@@ -765,7 +756,6 @@ export class WeaponSystem {
     this.radio.strikes = STRIKES_PER_LIFE;
     this.ui.clearPrompt();
     this.grenade.clear();
-    this.droppedMags.clear();
     this.owned = new Set(['pistol']);
     this.activeId = 'pistol';
     this.player.clearFireVibe();
@@ -1111,7 +1101,6 @@ export class WeaponSystem {
         def.maxRange
       );
     }
-    this.droppedMags.retire(ctx.time.elapsed);
   }
 
   /**
@@ -1214,7 +1203,6 @@ export class WeaponSystem {
     for (const off of this._off ?? []) off();
     this._sim?.clear();
     this.grenade.clear();
-    this.droppedMags.dispose();
     this._pickups?.dispose();
     this._pickups = null;
     this._viewmodel?.dispose();

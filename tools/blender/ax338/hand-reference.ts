@@ -27,10 +27,15 @@ interface TimedPose {
   t: number;
   pose: Pose;
 }
+/** The index finger alone. */
+interface TimedIndex {
+  t: number;
+  pose: Pick<Pose, 'fingers' | 'fingerSpread'>;
+}
 interface Reference {
   grips: Record<Side, GripFrame>;
   sides: Partial<Record<Side, Omit<HandSideReference, 'grip'> & { grip: Pose }>>;
-  rightRelease?: Array<{ t: number; pose: Pick<Pose, 'fingers' | 'fingerSpread'> }>;
+  rightRelease?: TimedIndex[];
   rightUnwrap?: TimedPose[];
   release?: Array<TimedPose & { pos: number[] }>;
   magazine?: {
@@ -40,7 +45,12 @@ interface Reference {
     open?: Pose;
     grasp?: TimedPose[];
   };
-  bolt?: { pos: THREE.Vector3Tuple; quaternion: THREE.QuaternionTuple; pose: Pose };
+  bolt?: {
+    pos: THREE.Vector3Tuple;
+    quaternion: THREE.QuaternionTuple;
+    pose: Pose;
+    open: Pose;
+  };
 }
 interface SkinSamples {
   mesh: THREE.SkinnedMesh;
@@ -168,35 +178,29 @@ function skinCost(arm: Arm, groups: SkinSamples[], signedGap: Gap, contactGap?: 
   }
   return error + (contactGap ? Math.max(0, nearest - 0.001) ** 2 * 10 : 0);
 }
-function refineFingers(arm: Arm, pose: Pose, signedGap: Gap, index = false): void {
-  for (let i = 0; i < (index ? 1 : 4); i++) {
+function refineFingers(arm: Arm, pose: Pose, signedGap: Gap): void {
+  for (let i = 0; i < 4; i++) {
     const groups = skinSamples(arm, `finger_${i}_`),
       joints = arm.fingers[i].joints;
     const cost = (): number => skinCost(arm, groups, signedGap);
-    for (let pass = 0; pass < (index ? 8 : 6); pass++)
-      for (let j = 0; j < (index ? 4 : 3); j++) {
-        const rotation = j === 3 ? arm.fingers[i].root.rotation : joints[j].rotation,
-          axis = j === 3 ? 'y' : 'x';
-        const center = rotation[axis],
+    for (let pass = 0; pass < 6; pass++)
+      for (let j = 0; j < 3; j++) {
+        const rotation = joints[j].rotation;
+        const center = rotation.x,
           radius = pass < 3 ? 0.3 : 0.08;
         let best = center,
           minimum = cost();
         for (let step = 0; step <= 20 && minimum > 0; step++) {
-          const angle = THREE.MathUtils.clamp(
-            center + (step / 10 - 1) * radius,
-            j === 3 ? -0.6 : -1.95,
-            j === 3 ? 0.6 : -0.025
-          );
-          rotation[axis] = angle;
+          const angle = THREE.MathUtils.clamp(center + (step / 10 - 1) * radius, -1.95, -0.025);
+          rotation.x = angle;
           const value = cost();
           if (value < minimum) {
             minimum = value;
             best = angle;
           }
         }
-        rotation[axis] = best;
-        if (j === 3) pose.fingerSpread[i] = best;
-        else pose.fingers[i][j] = -best;
+        rotation.x = best;
+        pose.fingers[i][j] = -best;
       }
   }
 }
@@ -510,31 +514,18 @@ const result: Reference = { grips, sides: {} };
   closeFingers(arm, pistolGap, firingClearance, 1);
   const start = Object.assign(fittedPose(arm, 'ax338'), snapshotFingers(arm));
   result.sides.right = { quaternion: arm.hand.quaternion.toArray(), grip: start };
-  // Swing sideways out of the guard first, then unfold the distal joints. Independent
-  // linear blends sweep the fingertip through the shallow guard's front wall.
-  result.rightRelease = [];
-  const indexSamples = skinSamples(arm, 'finger_0_');
-  let held = start;
-  for (let step = 0; step <= 20; step++) {
-    const t = step / 20,
-      pose = structuredClone(start),
-      first = THREE.MathUtils.clamp(t * 2, 0, 1),
-      second = THREE.MathUtils.clamp(t * 2 - 1, 0, 1);
-    pose.fingers[0][0] = THREE.MathUtils.lerp(start.fingers[0][0], 0.025, first);
-    for (let j = 1; j < 3; j++)
-      pose.fingers[0][j] = THREE.MathUtils.lerp(start.fingers[0][j], j === 1 ? 0.1 : 0.15, second);
-    pose.fingerSpread[0] = THREE.MathUtils.lerp(start.fingerSpread[0], 0.22, first);
-    arm.poses.indexRelease = pose;
-    arm.setPose('indexRelease');
-    if (step > 0 && skinCost(arm, indexSamples, firingClearance) > 1e-8)
-      refineFingers(arm, pose, firingClearance, true);
-    // release_right() keys only the index finger.
-    result.rightRelease.push({
-      t,
-      pose: { fingers: [pose.fingers[0]], fingerSpread: [pose.fingerSpread[0]] },
-    });
-    held = pose;
-  }
+  // Lift the knuckle outwards before straightening the finger: uncurling inside the guard sweeps
+  // the fingertip through its front. release_right() keys only the index finger.
+  const lifted = structuredClone(start),
+    held = structuredClone(start);
+  lifted.fingers[0] = [-0.25, 0.85, 0.55];
+  lifted.fingerSpread[0] = -0.1;
+  held.fingers[0] = [0.025, 0.1, 0.15];
+  held.fingerSpread[0] = 0.22;
+  result.rightRelease = [start, lifted, held].map(({ fingers, fingerSpread }, i): TimedIndex => ({
+    t: i / 2,
+    pose: { fingers: [fingers[0]], fingerSpread: [fingerSpread[0]] },
+  }));
   result.rightUnwrap = [];
   // Straight across behind the grip, the thumb leaves with the hand's sideways move.
   arm.fitGrip('thumbOpen', { thumb: [-0.045, 0.004, 0.124] });
@@ -653,17 +644,29 @@ for (let step = 0; step <= 16; step++) {
   refineThumb(magArm, pose, magClearance);
   result.magazine.grasp.push({ t, pose });
 }
-const boltGrip: GripFrame = {
-  pos: [0.1315, 0.004, 0.067],
-  finger: [-0.3, 0.5, -0.81],
-  back: [0.9, 0.25, -0.18],
+// Index and thumb pinch the knob with the middle finger behind it. Solved against the glove, the
+// bolt and the rifle's side through the whole lift and pull, so refit it if any of them moves.
+const pinch: Pose = {
+  fingers: [
+    [1.521, 0.7947, 0.5337],
+    [0.8, 1.2594, 0.4253],
+    [1.1421, 1.1479, 0.6943],
+    [1.2582, 1.151, 0.6761],
+  ],
+  fingerSpread: [-0.35, 0.1023, 0.0634, 0.0655],
+  thumb: [0.0217, 0.6479],
+  thumbBase: [-1.4546, -0.0003, -2.2671],
 };
-const boltArm = armAt('right', boltGrip);
-boltArm.fitGrip('bolt', { index: [0.06, 0.0355, 0.035], thumb: [0.046, 0.0465, 0.034] });
 result.bolt = {
-  pos: boltGrip.pos,
-  quaternion: boltArm.hand.quaternion.toArray(),
-  pose: fittedPose(boltArm, 'bolt'),
+  pos: [0.131, 0.015, 0.0625],
+  quaternion: [0.083583, 0.272097, -0.603832, 0.744556],
+  pose: pinch,
+  // Spread to pass over the knob on the way in and out.
+  open: {
+    ...pinch,
+    fingers: [[1, 0.5, 0.3], [0.5, 0.8, 0.4], ...pinch.fingers.slice(2)],
+    thumb: [-0.1, 0.1],
+  },
 };
 writeFileSync(
   new URL('../../../src/weapons/authored/ax338/hand-reference.json', import.meta.url),

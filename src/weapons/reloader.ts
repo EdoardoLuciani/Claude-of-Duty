@@ -44,7 +44,6 @@ export class Reloader {
 
   /** Act on a beat only the reload clips have; `empty` for the reload from a dry gun. */
   onBeat(name: string, empty: boolean): void {
-    const { weapons } = this;
     switch (name) {
       case 'start':
         this.magazineOut = false;
@@ -53,9 +52,6 @@ export class Reloader {
       case 'magout':
         this.magazineOut = true;
         this.emit('magout');
-        break;
-      case 'magdrop':
-        if (weapons.state?.mag === 0) weapons.droppedMags.drop();
         break;
       case 'magin':
         this.magazineOut = false;

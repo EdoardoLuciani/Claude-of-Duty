@@ -9,7 +9,6 @@ import * as THREE from 'three';
 import { UNITS } from '../core/config.ts';
 import type { EngineContext, EngineTime, SystemId } from '../core/context.ts';
 import type { BulletSegmentEvent } from '../core/events.ts';
-import type { Rng } from '../core/rng.ts';
 import { StaticWorld } from './bvh.ts';
 import { CharacterController } from './character.ts';
 import {
@@ -260,7 +259,6 @@ export class PhysicsSystem {
   declare bodies: RigidBodyWorld;
   declare ballistics: Ballistics;
   declare ctx: PhysicsContext;
-  declare rng: Rng;
   _onExplosion: (event: {
     position: THREE.Vector3;
     radius: number;
@@ -342,8 +340,7 @@ export class PhysicsSystem {
 
   async init(ctx: PhysicsContext): Promise<void> {
     this.ctx = ctx;
-    this.rng = ctx.rng.fork();
-    this.ballistics.rng = this.rng;
+    this.ballistics.rng = ctx.rng.fork();
 
     ctx.events.on('explosion', this._onExplosion);
   }
@@ -1163,43 +1160,6 @@ export class PhysicsSystem {
 
   removeRigidBody(b: RigidBody): void {
     this.bodies.remove(b);
-  }
-
-  /** Convenience for fx: a tumbling chunk with sensible defaults. */
-  spawnDebris(
-    position: Vector3Like,
-    velocity: Vector3Like,
-    opts: {
-      size?: number;
-      surface?: SurfaceName;
-      shape?: 'box' | 'sphere' | 'capsule';
-      mass?: number;
-      restitution?: number;
-      friction?: number;
-      lifetime?: number;
-      object3D?: THREE.Object3D | null;
-      onImpact?: RigidBody['onImpact'];
-    } = {}
-  ): RigidBody {
-    const s = opts.size ?? 0.08;
-    const si = surfaceIndex(opts.surface === undefined ? 'concrete' : opts.surface);
-    const b = this.addRigidBody({
-      shape: opts.shape ?? 'box',
-      halfExtents: { x: s, y: s * 0.7, z: s * 0.85 },
-      radius: s,
-      mass: opts.mass ?? Math.max(0.01, s * s * s * 4 * (SURFACE_PROPS[si]?.density ?? 2000)),
-      position,
-      velocity,
-      restitution: opts.restitution ?? SURFACE_PROPS[si].restitution,
-      friction: opts.friction ?? SURFACE_PROPS[si].friction,
-      lifetime: opts.lifetime ?? 20,
-      surface: si,
-      object3D: opts.object3D ?? null,
-      onImpact: opts.onImpact ?? null,
-    });
-    const r = this.rng;
-    b.angularVelocity.set(r.signed() * 14, r.signed() * 14, r.signed() * 14);
-    return b;
   }
 
   createRagdoll(

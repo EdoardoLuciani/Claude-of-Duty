@@ -28,15 +28,9 @@ but holds its own copy of the other surfaces the hands touch, so change both whe
 `MUZZLE_device` holds the brake and its clamp. `check.py` (and
 `muzzle.py`) check optic seating, iron clearance, hands and the can across all clips.
 
-`contact.py` measures how deep the gloves sink into the rifle. The left hand stays within its 1 mm
-allowance in every clip, and the right hand at rest, firing and inspecting.
-**Known failure:** the right hand exceeds it on the bolt handle and while entering or leaving the
-trigger guard. Reproduce with:
-
-```sh
-blender -b -t 2 .cache/blender/weapons/ax338/ax338.blend --python-exit-code 1 \
-  --python tools/blender/ax338/contact.py -- --side right --out /tmp/ax338-right.json
-```
+The gloves stay within the 1 mm allowance of [`contact.py`](../README.md#glove-contact) in every clip.
+The bolt grip in `hand-reference.ts` is solved for this knob, handle and receiver, so refit it if
+any of them moves.
 
 References: [Accuracy International brochure](https://lembahsembilan.com.my/wp-content/uploads/2022/07/ACCURACY-INTERNATIONAL_AX338.pdf)
 (side view, all datums), [RifleShooter's AICS-AX photos](https://rifleshooter.com/2013/12/accuracy-international-aics-ax-2-0-chassis-system-review-initial-thoughts/)

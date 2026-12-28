@@ -7,7 +7,7 @@ import numpy as np
 
 import picatinny
 from common import active, ease
-from weapon_kit.shapes import chamfered, eased, skin
+from weapon_kit.shapes import chamfered, eased, mirrored, oval, skin
 
 BORE, SPRING = .037, .0192          # axes of the barrel and of the recoil spring below it
 REAR, NOSE = -.0325, .150           # slide roof; the rear face rakes back toward the frame
@@ -42,17 +42,6 @@ def slide_side(y, z):
     """Half width of the finished slide at a height on its side."""
     low = facet(y)
     return SIDE - LEAN * max(0, (z - low) / (LEAN_TOP - low))
-
-
-def oval(rx, ry, power, count):
-    """Points around a superellipse; a `power` below 1 squares it off."""
-    turn = np.linspace(0, math.tau, count, endpoint=False)
-    return np.stack([np.copysign(np.abs(v) ** power, v) * r for v, r in ((np.cos(turn), rx), (np.sin(turn), ry))], 1)
-
-
-def mirrored(half):
-    """A closed (x, z) section from its right half."""
-    return half + [(-x, z) for x, z in reversed(half)]
 
 
 def trough(r, top):

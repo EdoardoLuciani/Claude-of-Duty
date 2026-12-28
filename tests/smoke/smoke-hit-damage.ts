@@ -29,8 +29,7 @@ const events = new EventBus();
 const rng = new Rng(0x5eed1234);
 const phys = new PhysicsSystem();
 phys.ctx = createTestContext({ events, rng });
-phys.rng = rng.fork();
-phys.ballistics.rng = phys.rng;
+phys.ballistics.rng = rng.fork();
 
 const actor = { id: 'enemy' };
 for (const [part, ax, ay, az, bx, by, bz, r, dmg] of HITBOXES) {

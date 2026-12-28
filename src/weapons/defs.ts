@@ -177,9 +177,9 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     /* --- accuracy (degrees) --- */
     spreadAds: 0.025,
     cartridge: { projectile: 0.004, charge: 0.00168, diameter: 0.00556, cd: 0.32, gasSpeed: 1320 }, // 5.56 M855 (kg, m, Cd, m/s)
-    boreHeight: 0.047, // measured: bore axis above the butt plate's centre (m)
-    handSpan: 0.312, // measured: axial hand_R to hand_L (m)
-    foregripSpan: 0.369, // measured: axial hand_R to MOUNT_foregrip (m)
+    boreHeight: 0.043, // measured: bore axis above the butt plate's centre (m)
+    handSpan: 0.33, // measured: axial hand_R to hand_L (m)
+    foregripSpan: 0.394, // measured: axial hand_R to MOUNT_foregrip (m)
     slotBack: { optic: 0.46, rail: 0.12, foregrip: 0.28 }, // measured: back from SOCKET_muzzle (m)
     /* --- handling (seconds) --- */
     viewFov: 0.7, // 42° weapon FOV; keep the front post readable without extra world zoom.

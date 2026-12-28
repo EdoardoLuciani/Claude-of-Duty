@@ -15,7 +15,6 @@ export const M4: AuthoredWeaponSpec<'rifle'> = {
   hands: handReference,
   ejectDir: [0.86, 0.44, 0.26],
   shell: { caseLen: 0.0447, rimR: 0.00478 },
-  magSize: { len: 0.16 },
 };
 
 export function createM4Animation(model: AuthoredWeapon<'rifle'>): WeaponAnimation {
@@ -30,12 +29,13 @@ export function createM4Animation(model: AuthoredWeapon<'rifle'>): WeaponAnimati
     .clone()
     .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 8));
   const cover = node('dust_cover');
-  const openCover = cover.quaternion
+  const closedCover = cover.quaternion.clone();
+  const openCover = closedCover
     .clone()
     .multiply(
       new THREE.Quaternion().setFromAxisAngle(
         new THREE.Vector3(0, 0, 1),
-        THREE.MathUtils.degToRad(-115)
+        THREE.MathUtils.degToRad(-165)
       )
     );
   const spare = node('magazine_spare');
@@ -48,7 +48,6 @@ export function createM4Animation(model: AuthoredWeapon<'rifle'>): WeaponAnimati
   let coverOpen = false;
   const animation = {
     ...rig,
-    magazineBody: node('magazine_mesh'),
 
     fire(): void {
       wasOpen = coverOpen;
@@ -73,6 +72,8 @@ export function createM4Animation(model: AuthoredWeapon<'rifle'>): WeaponAnimati
       // every automatic cycle, inspect or weapon switch.
       if (coverOpen && (gesture || wasOpen || this.fireTime >= 0.018))
         cover.quaternion.copy(openCover);
+      // The reload clips assume a fired rifle; topping up a fresh one leaves its cover shut.
+      else if (!coverOpen && gesture === 'Reload_Tactical') cover.quaternion.copy(closedCover);
       magazineRound.visible = magazineLoaded;
       spareRound.visible = spare.visible;
     },

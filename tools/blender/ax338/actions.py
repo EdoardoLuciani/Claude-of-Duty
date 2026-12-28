@@ -3,13 +3,12 @@ import copy
 import json
 import math
 import bpy
-from mathutils import Vector, Quaternion, Matrix
-from review_hands import author_review_hands, eq
+from mathutils import Vector, Matrix
+from review_hands import author_review_hands, eq, turn
 
 C=Matrix(((1,0,0),(0,0,-1),(0,1,0)));CI=C.inverted();FPS=120
 def xyz(v):return C@Vector(v)
 def quat(q):return (C@q.to_matrix()@CI).to_quaternion()
-def turn(data):x,y,z,w=data['quaternion'];return Quaternion((w,x,y,z))
 
 def author_actions(root,asset,rig,parts,mag,spare,bolt,trigger):
     scene=bpy.context.scene
@@ -95,31 +94,41 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,trigger):
         finish(name)
     beside=[.180,*ref['grips']['right']['pos'][1:]]  # straight out from the grip, clear of it
     pull=.100  # how far the bolt draws back
-    off_closed,off_open=[.180,.020,.085],[.180,.090,ref['bolt']['pos'][2]+pull]  # the hand beside the bolt
-    def reach_bolt(time,pos):pose('right',time,pos,turn(ref['bolt']),ref['bolt']['pose'])
-    def follow_bolt(first,last):
-        data=ref['bolt'];q=turn(data);wrist=Vector(data['pos'])
+    off_closed,off_open=[.180,.020,.085],[.170,.110,ref['bolt']['pos'][2]+pull]  # the hand beside the bolt
+    def mostly(a,b):return [mostly(x,y) for x,y in zip(a,b)] if isinstance(a,list) else a+(b-a)*.75
+    def let_go(first,indexed_at,last):
+        """The index leaves the guard, then the grip unwraps; the wrist waits until that is half done."""
+        half=ref['rightUnwrap'][len(ref['rightUnwrap'])//2]
+        pose('right',first);pose('right',indexed_at+(last-indexed_at)*half['t'],p=half['pose'])
+        release_right(first,indexed_at);grasp_right(indexed_at,last)
+    def work_bolt(enter,first,last,leave,approach,retreat):
+        """Open the pinch over the knob, ride the bolt from `first` to `last`, then open and leave."""
+        data=ref['bolt'];q=turn(data);wrist=Vector(data['pos']);right_ranges.append((enter,leave))
+        for time,pos in ((enter,approach),(leave,retreat)):pose('right',time,pos,q,data['open'])
         # Normalize Blender's component-interpolated quaternion before composing
         # the rigid transform, matching the exported glTF/Three rotation. A raw
         # quaternion matrix otherwise moves contacts by several millimetres.
         # Native evaluated hinge/pull transforms include rotation around bore.
         rest_matrix=Matrix.LocRotScale(rest[bolt.name][0],rest[bolt.name][1],Vector((1,1,1)))
-        for f in range(math.ceil(first*FPS),math.floor(last*FPS)+1):
-            scene.frame_set(f);pm=Matrix.LocRotScale(bolt.location,bolt.rotation_quaternion.normalized(),Vector((1,1,1)))
+        def ride(f,at=wrist):
+            scene.frame_set(math.floor(f),subframe=f%1);pm=Matrix.LocRotScale(bolt.location,bolt.rotation_quaternion.normalized(),Vector((1,1,1)))
             gm=CI.to_4x4()@pm@rest_matrix.inverted()@C.to_4x4()
-            pose('right',f/FPS,gm@wrist,gm.to_quaternion()@q,data['pose'])
+            return gm@at,gm.to_quaternion()@q
+        # Close most of the way just off the knob: fingers still spread there sweep through it.
+        closing={k:[mostly(a,b) for a,b in zip(data['open'][k],data['pose'][k])] for k in data['pose']}
+        pose('right',enter+(first-enter)*.6,*ride(first*FPS,wrist+Vector((.006,.006,.003))),closing)
+        for f in sorted({*range(math.ceil(first*FPS),math.floor(last*FPS)+1),first*FPS,last*FPS}):
+            pose('right',f/FPS,*ride(f),data['pose'])
     begin('Bolt_Cycle',1.1);d=1.1
     # Gameplay schedules the cycle immediately on discharge, so this action
     # must include the initial trigger beat; Fire cannot play underneath it.
-    key(trigger,.012,rot=(-8,0,0));key(trigger,.055,rot=(-8,0,0));key(trigger,.10)
-    pose('right',.012,p=firing);pose('right',.032,p=firing);pose('right',.055)
+    key(trigger,.012,rot=(-8,0,0));key(trigger,.022,rot=(-8,0,0));key(trigger,.045)
+    pose('right',.012,p=firing);pose('right',.022,p=firing)
     for k,loc,rot in [(0,(0,0,0),(0,0,0)),(.12,(0,0,0),(0,0,0)),(.16,(0,0,0),(0,0,60)),(.22,(0,0,pull),(0,0,60)),(.40,(0,0,pull),(0,0,60)),(.52,(0,0,0),(0,0,60)),(.74,(0,0,0),(0,0,0)),(1,(0,0,0),(0,0,0))]:
         key(bolt,k*d,loc,rot)
-    release_right(.055,.07*d);grasp_right(.032,.07*d)
-    pose('right',.085*d,beside,p=opened);reach_bolt(.107*d,off_closed)
-    reach_bolt(.12*d,ref['bolt']['pos'])
-    follow_bolt(.12*d,.76*d)
-    reach_bolt(.79*d,off_closed)
+    let_go(.030,.046,.072)
+    pose('right',.085*d,beside,p=opened)
+    work_bolt(.107*d,.12*d,.76*d,.79*d,off_closed,off_closed)
     pose('right',.82*d,beside,p=opened);pose('right',.88*d,p=opened)
     grasp_right(.88*d,.96*d,True);release_right(.96*d,d,True)
     clips['Bolt_Cycle']['events']=[{'time':.22*d,'event':'bolt:open'},{'time':.52*d,'event':'chamber'},{'time':.74*d,'event':'bolt:close'},{'time':.995*d,'event':'end'}]
@@ -155,24 +164,21 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,trigger):
             # Open without a second case event; the original last-shot ejection
             # timing is a retained gameplay simplification, not real mechanics.
             for k,z,angle in [(0,0,0),(.05,0,0),(.08,0,60),(.12,pull,60),(.86,pull,60),(.90,0,60),(.917,0,0),(1,0,0)]:key(bolt,k*d,(0,0,z),(0,0,angle))
-            release_right(0,.012*d);grasp_right(0,.012*d)
-            pose('right',.025*d,beside,p=opened)
-            reach_bolt(.040*d,off_closed)
-            follow_bolt(.05*d,.13*d)
-            reach_bolt(.142*d,off_open)
+            let_go(0,.007*d,.015*d)
+            pose('right',.026*d,beside,p=opened)
+            work_bolt(.040*d,.05*d,.13*d,.142*d,off_closed,off_open)
             pose('right',.155*d,beside,p=opened);pose('right',.17*d,p=opened)
             grasp_right(.17*d,.24*d,True);grasp_right(.74*d,.78*d)
             # Stay seated until unwrap begins; otherwise the next lateral
             # waypoint's Bezier curve drags wrapped fingers through the grip.
             pose('right',.74*d,p=indexed);pose('right',.78*d,p=opened)
             pose('right',.79*d,beside,p=opened)
-            follow_bolt(.83*d,.925*d)
             # Clear the housing laterally before rotating/unfolding the hand.
-            reach_bolt(.935*d,off_closed)
+            work_bolt(.815*d,.83*d,.925*d,.935*d,off_open,off_closed)
             pose('right',.95*d,beside,p=opened);pose('right',.97*d,p=opened)
             grasp_right(.97*d,.985*d,True);release_right(.985*d,d,True)
         for row in ref['release']:pose('left',(.94+.04*(1-row['t']))*d,row['pos'],p=row['pose'])
-        clips[name]['events']=[{'time':.02*d,'event':'start'},{'time':out*d,'event':'magout'},{'time':drop*d,'event':'magdrop'},{'time':insert*d,'event':'magin'}]
+        clips[name]['events']=[{'time':.02*d,'event':'start'},{'time':out*d,'event':'magout'},{'time':insert*d,'event':'magin'}]
         clips[name]['events']+=([{'time':.90*d,'event':'charge'},{'time':.917*d,'event':'boltrelease'}] if empty_reload else [{'time':.88*d,'event':'slap'}])
         clips[name]['events'].append({'time':.995*d,'event':'end'})
         finish(name,[(0,.025*d),((out-.055)*d,(out-.04)*d),((insert+.03)*d,(insert+.055)*d),(.94*d,.98*d)])

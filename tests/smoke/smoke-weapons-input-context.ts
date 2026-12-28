@@ -485,7 +485,6 @@ for (const [primary, first, second] of [
       fixture<WeaponEntry>({
         id,
         group: new THREE.Group(),
-        parts: {},
         foregripMotion: null,
         rhandPose: 'wrap',
         lhandPose: 'wrap',
@@ -602,7 +601,6 @@ function shotgunViewmodel(
       id,
       def: state.def,
       group: new THREE.Group(),
-      parts: {},
       foregripMotion: null,
       clips: {
         draw: new Clip('draw', 0.6, []),

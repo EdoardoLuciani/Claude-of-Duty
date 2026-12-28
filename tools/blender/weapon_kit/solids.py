@@ -32,10 +32,10 @@ def drive_heads(d, drives):
 
 def solids(asset, body, black, steel):
     """The part builders of one recipe; parts default to its `body` pivot and two materials."""
-    def loft(name, rings, mat=black, parent=body, bevel=.4):
-        """Skin equal rings of (x, y, z) points."""
+    def mesh(name, points, faces, mat=black, parent=body, bevel=.4):
+        """A closed part from (x, y, z) points and its faces, turned to face outwards."""
         data = bpy.data.meshes.new(name)
-        data.from_pydata([C @ Vector(p) * .001 for ring in rings for p in ring], [], skin(len(rings[0]), len(rings)))
+        data.from_pydata([C @ Vector(p) * .001 for p in points], [], faces)
         o = bpy.data.objects.new(name, data)
         asset.objects.link(o)
         active(o)
@@ -51,6 +51,10 @@ def solids(asset, body, black, steel):
         if bevel:
             o.modifiers.new('Machined edge radius', 'BEVEL').width = bevel * .001
         return o
+
+    def loft(name, rings, mat=black, parent=body, bevel=.4):
+        """Skin equal rings of (x, y, z) points."""
+        return mesh(name, [p for ring in rings for p in ring], skin(len(rings[0]), len(rings)), mat, parent, bevel)
 
     def plate(name, x0, x1, outline, mat=black, parent=body, chamfer=.8, bevel=.4):
         """A side outline cut from stock between two depths, its rim broken at 45 degrees."""
@@ -76,11 +80,11 @@ def solids(asset, body, black, steel):
         half = length / 2
         return turned(name, at, [(-half, r - chamfer), (chamfer - half, r), (half - chamfer, r), (half, r - chamfer)], mat, parent, axis, sides)
 
-    def cut(o, cutter):
-        """Subtract ahead of the edge bevel, so an opening's rim catches light too."""
+    def cut(o, cutter, how='DIFFERENCE', solver='EXACT'):
+        """Subtract, or combine `how`, ahead of the edge bevel, so an opening's rim catches light too."""
         active(o)
         mod = o.modifiers.new('Opening', 'BOOLEAN')
-        mod.operation, mod.solver, mod.object = 'DIFFERENCE', 'EXACT', cutter
+        mod.operation, mod.solver, mod.object = how, solver, cutter
         o.modifiers.move(len(o.modifiers) - 1, 0)
         bpy.ops.object.modifier_apply(modifier=mod.name)
         bpy.data.objects.remove(cutter, do_unlink=True)
@@ -117,4 +121,4 @@ def solids(asset, body, black, steel):
         bore(ears, (0, top + SIGHT_HEIGHT, front), [(-9, 7.2), (9, 7.2)], sides=28)
         box('Front sight post', (0, top + SIGHT_HEIGHT - 4.6, front), (1.8, 9.2, 2), steel, parent, 0)
 
-    return loft, plate, bar, box, turned, cyl, cut, solid, bore, window, notch, rail_irons
+    return mesh, loft, plate, bar, box, turned, cyl, cut, solid, bore, window, notch, rail_irons

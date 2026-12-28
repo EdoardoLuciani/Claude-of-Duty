@@ -88,13 +88,7 @@ interface ShotOptions {
 }
 type BallisticsPhysics = Pick<
   PhysicsSystem,
-  | 'colliders'
-  | 'staticWorld'
-  | 'nextShotId'
-  | 'raycast'
-  | 'emitImpact'
-  | 'emitBulletSegment'
-  | 'rng'
+  'colliders' | 'staticWorld' | 'nextShotId' | 'raycast' | 'emitImpact' | 'emitBulletSegment'
 >;
 interface ThicknessResult {
   distance: number;
