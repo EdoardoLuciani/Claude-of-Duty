@@ -20,14 +20,18 @@ import { createPathCompletion, type PathResult } from '../../src/ai/path-result.
 import { Squad } from '../../src/ai/squad.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
-import { type AgentPatch, makeAgent, makeAi as fixtureAi } from '../lib/agent-fixture.ts';
+import {
+  type AgentPatch,
+  emptyCover,
+  makeAgent,
+  makeAi as fixtureAi,
+} from '../lib/agent-fixture.ts';
 import {
   brainAi,
   brainAnimator,
   brainPhysics,
   BrainPlayer,
   coverPoint,
-  emptyCover,
   makeCombatAgent,
   midpointRng,
 } from '../lib/ai-brain-fixture.ts';

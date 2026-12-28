@@ -160,7 +160,6 @@ function stageSlot(
  */
 export function stageFirefight(ai: AiSystem): void {
   const grid = ai.grid;
-  if (!grid) throw new Error('[ai] navigation is not ready');
 
   const cam = ai.ctx.camera;
   // A firefight the critic can actually see: drop the sun low enough to rake

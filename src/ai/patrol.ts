@@ -90,7 +90,6 @@ export class Patrol {
   localPoint(out: THREE.Vector3): THREE.Vector3 | null {
     const { agent } = this;
     const grid = agent.ai.grid;
-    if (!grid) return null;
     const origin = _v,
       ref = grid.project(agent.position, origin);
     if (!ref) return null;

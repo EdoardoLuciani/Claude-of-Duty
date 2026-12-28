@@ -226,7 +226,6 @@ export class Squad {
     }
     if (
       this._elevatedWait > 0 ||
-      !this.ai.cover ||
       !this.hasContact ||
       this.contactAge > TACTICS.elevatedContactAge ||
       this.alive < 2 ||
@@ -444,7 +443,6 @@ export class Squad {
   pickWrapDest(from: THREE.Vector3, threat: THREE.Vector3): boolean {
     const { grid } = this.ai;
     this.hasWrapDest = false;
-    if (!grid) return false;
     const fromRef = grid.project(from, this.wrapDest);
     if (!fromRef) return false;
     const component = grid.components.get(fromRef);
@@ -488,7 +486,7 @@ export class Squad {
   }
 
   _pickOffAxisRally(
-    grid: NonNullable<SquadAI['grid']>,
+    grid: SquadAI['grid'],
     component: number | undefined,
     from: THREE.Vector3,
     threat: THREE.Vector3,

@@ -22,7 +22,7 @@ import type { AiSystem } from './index.ts';
 import { LadderClimb } from './ladder-climb.ts';
 import { Locomotion } from './locomotion.ts';
 import type { BakedCoverPoint } from './nav-format.ts';
-import type { CoverMap, NavCache } from './nav.ts';
+import type { NavCache } from './nav.ts';
 import { Patrol } from './patrol.ts';
 import { StuckRecovery } from './recovery.ts';
 import { Reposition } from './reposition.ts';
@@ -283,12 +283,6 @@ export class Agent {
     this.grenade = new GrenadeThrow(this);
   }
 
-  get coverMap(): CoverMap {
-    const cover = this.ai.cover;
-    if (!cover) throw new Error('[ai] cover used before navigation readiness');
-    return cover;
-  }
-
   get eye(): THREE.Vector3 {
     return this._eye.set(this.position.x, this.position.y + this.eyeHeight, this.position.z);
   }
@@ -475,7 +469,7 @@ export class Agent {
 
   /** Give up the claimed cover point, so another soldier can take it. */
   releaseCover(): void {
-    this.ai.cover?.release(this.id);
+    this.ai.cover.release(this.id);
     this.cover = null;
   }
 
@@ -584,7 +578,7 @@ export class Agent {
       case STATE.SUPPRESSED: {
         this.wantFire = false;
         const height = INFANTRY.crouchHeight * this.scale;
-        if (!this.cover || !this.coverMap.protects(this.coverPos, this.lastKnown, height)) {
+        if (!this.cover || !this.ai.cover.protects(this.coverPos, this.lastKnown, height)) {
           this.releaseCover();
           this.setState(STATE.COMBAT);
           this.combat.update(dt);
@@ -592,7 +586,7 @@ export class Agent {
         }
         const safe =
           this.position.distanceTo(this.coverPos) < COVER_ARRIVE &&
-          this.coverMap.protects(this.position, this.lastKnown, height);
+          this.ai.cover.protects(this.position, this.lastKnown, height);
         this.crouch = safe;
         this.aimWeight = safe ? 0.55 : 1;
         this.combatAction = safe ? 'suppressed-hide' : 'suppressed-move';
@@ -734,7 +728,7 @@ export class Agent {
     this.state = STATE.DEAD;
     this.wantFire = false;
     this.animator.enabled = false;
-    this.ai.cover?.release(this.id);
+    this.ai.cover.release(this.id);
     if (this.controller) this.phys.removeCharacter(this.controller);
     this.controller = null;
     for (const c of this.colliders) this.phys.removeCollider(c);

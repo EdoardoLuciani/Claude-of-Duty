@@ -36,7 +36,7 @@ const disconnected = await testNav([
 
 function makeAgent(over: AgentPatch = {}): Agent {
   const rng = over.rng ?? makeRng();
-  const ai = over.ai ?? makeAi(null);
+  const ai = over.ai ?? makeAi();
   const a = initializedAgent(
     {
       viewRange: 80,

@@ -296,18 +296,18 @@ try {
   await drive((): boolean => arrived(descend, retarget));
   assert.equal(ai.ladderClaims.size, 0);
 
-  // A replaced navigator freezes the climb; the original one resumes it from the shaft.
+  // Stale collision freezes the climb; it resumes from the shaft once that is rebuilt.
   const resumed = climber(at(d.points[0], 2, -1));
   resumed.travel.goTo(goal);
   await drive((): boolean => onShaft(resumed));
   const frozen = resumed.position.clone(),
     travel = resumed.animator.climbTravel;
-  ai.grid = null;
+  f.physics.staticWorld.dirty = true;
   for (let i = 0; i < 30; i++) resumed.locomotion.update(1 / 60);
-  assert.ok(resumed.position.equals(frozen), 'no shaft motion without its navigator');
+  assert.ok(resumed.position.equals(frozen), 'no shaft motion on stale collision');
   assert.equal(resumed.animator.climbTravel, travel);
   assert.equal(ai.ladderClaims.get(d.id), resumed, 'a frozen climber keeps the shaft');
-  ai.grid = nav;
+  f.physics.staticWorld.dirty = false;
   await drive((): boolean => arrived(resumed, goal));
   assert.equal(ai.ladderClaims.size, 0);
 

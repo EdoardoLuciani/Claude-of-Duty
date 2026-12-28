@@ -122,8 +122,9 @@ export class AiSystem {
   _variants: Map<VariantName, SoldierModel> = new Map();
   agents: AiActor[] = [];
   squads: Squad[] = [];
-  grid: SurfaceNav | null = null;
-  cover: CoverMap | null = null;
+  /** Assigned once by init(); missing or incompatible navigation fails boot. */
+  declare grid: SurfaceNav;
+  declare cover: CoverMap;
 
   _wave: number = 0;
   _waveRemaining: number = 0;
@@ -535,7 +536,7 @@ export class AiSystem {
    */
   populate(opts: Partial<WaveConfig> = {}): number {
     const spawns = this.ctx.get('world').spawnPoints;
-    if (!spawns.length || !this.grid) return 0;
+    if (!spawns.length) return 0;
     const player = this.playerPosition(this._v3).clone();
     const ranked = spawns
       .map((s, i): { s: { position: THREE.Vector3; yaw: number }; i: number; d: number } => ({
@@ -597,7 +598,7 @@ export class AiSystem {
     cache: Map<THREE.Vector3, number> | null
   ): THREE.Vector3[] {
     const nav = this.grid;
-    if (!nav || !route?.length) return [];
+    if (!route?.length) return [];
     const ref = nav.project(from, this._v);
     if (!ref) return [];
     const component = nav.components.get(ref),
@@ -619,7 +620,6 @@ export class AiSystem {
     cache: Map<THREE.Vector3, number> | null = null
   ): THREE.Vector3 | null {
     const grid = this.grid;
-    if (!grid) return null;
     const p = new THREE.Vector3();
     const refY = anchor.position.y;
     const place = (x: number, z: number): boolean => {
@@ -759,7 +759,7 @@ export class AiSystem {
 
   /** Remove the previous run and rearm the opening countdown. */
   resetForNewGame(): void {
-    this.grid?.worker?.clear();
+    this.grid.worker?.clear();
     for (const a of this.agents) a.dispose();
     this.agents.length = 0;
     this.ladderClaims.clear();
@@ -772,8 +772,8 @@ export class AiSystem {
     this._wavePending = false;
     this._nextWaveAt = 0;
     this._lastHeardPing = -Infinity;
-    this.cover?.releaseAll();
-    if (!this.ctx.config.deterministic && this.grid) this._queueOpeningWave();
+    this.cover.releaseAll();
+    if (!this.ctx.config.deterministic) this._queueOpeningWave();
   }
 
   private _queueOpeningWave(): void {
@@ -983,9 +983,10 @@ export class AiSystem {
   update(dt: number, ctx: EngineContext): void {
     this._planningAlive.clear();
     for (const a of this.agents) if (a.alive && !a.staged) this._planningAlive.add(a.id);
-    if (this.grid?.worker) {
-      this.grid.worker.paused = dt <= 0;
-      this.grid.worker.update(ctx.time.frame, this._planningAlive);
+    const { worker } = this.grid;
+    if (worker) {
+      worker.paused = dt <= 0;
+      worker.update(ctx.time.frame, this._planningAlive);
     }
     // Deferred actors get round-robin service before fresh behaviour requests.
     this._pathBudget = this.pathsPerFrame;
@@ -1084,15 +1085,7 @@ export class AiSystem {
     completion: PathCompletion,
     actor: Agent | null = null
   ): PathResult {
-    const grid = this.grid;
-    if (!grid) {
-      completion.outcome = 'invalid';
-      completion.reason = 'nav-unavailable';
-      completion.count = 0;
-      completion.resolvedFloor = NaN;
-      completion.startSurface = completion.goalSurface = 0;
-      return completion;
-    }
+    const { grid } = this;
     if (this._pathBudget <= 0) {
       this.stats.pathsDeferred++;
       return PATH_DEFERRED.budget;
@@ -1117,7 +1110,7 @@ export class AiSystem {
   }
 
   _servePendingPaths(): void {
-    if (this.grid?.worker?.paused) return;
+    if (this.grid.worker?.paused) return;
     const count = this.agents.length,
       start = this._pathCursor % Math.max(1, count);
     for (let i = 0; i < count && this._pathBudget > 0; i++) {
@@ -1358,8 +1351,6 @@ export class AiSystem {
     clearGrenades(this._grenades, this.phys);
     this.ground?.dispose();
     this.grid?.dispose();
-    this.grid = null;
-    this.cover = null;
     this._variants.clear();
     this.root.parent?.remove(this.root);
   }

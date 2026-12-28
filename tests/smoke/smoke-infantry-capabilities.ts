@@ -9,7 +9,7 @@ import { SurfaceNav } from '../../src/ai/nav.ts';
 import { type SoldierModel, VARIANT_NAMES, VARIANTS } from '../../src/ai/soldier.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
-import { testSoldier } from '../lib/agent-fixture.ts';
+import { emptyCover, emptyNav, testSoldier } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { addAccessCases, loadMap, synthetic } from '../lib/nav240/fixtures.ts';
@@ -21,8 +21,8 @@ const ai = fixture<AiSystem>({
   root: new THREE.Group(),
   rng: new Rng(305),
   agents: [],
-  grid: null,
-  cover: null,
+  grid: emptyNav(),
+  cover: emptyCover(f.physics),
 });
 for (const name of VARIANT_NAMES) {
   const scale = VARIANTS[name];

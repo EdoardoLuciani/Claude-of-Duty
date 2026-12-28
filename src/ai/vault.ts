@@ -23,13 +23,7 @@ export class Vault {
 
   tryStart(): void {
     const { agent } = this;
-    if (
-      !agent.travel.hasMoveTarget ||
-      agent.travel.pathPending ||
-      !agent.ai.grid ||
-      !agent.controller
-    )
-      return;
+    if (!agent.travel.hasMoveTarget || agent.travel.pathPending || !agent.controller) return;
     this.cooldown = 2.5;
     this.outcome = 'rejected';
     const phys = agent.phys;

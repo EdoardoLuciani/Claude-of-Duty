@@ -6,7 +6,6 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 import type { LadderDescriptor } from '../../../src/ai/ladder.ts';
-import type { SurfaceNav } from '../../../src/ai/nav.ts';
 import { PhysicsSystem } from '../../../src/physics/index.ts';
 import { parseSurfaceName } from '../../../src/physics/surfaces.ts';
 import { checkedLadderDescriptors } from '../../../tools/lib/nav-format.ts';
@@ -25,7 +24,6 @@ export interface NavigationFixture {
   physics: PhysicsSystem;
   bounds: THREE.Box3;
   cases: NavigationCase[];
-  grid: SurfaceNav | null;
 }
 export interface MapFixture extends NavigationFixture {
   meta: NavigationMetadata;
@@ -149,7 +147,7 @@ export async function loadMap(): Promise<MapFixture> {
     }
   }
   const ladders = checkedLadderDescriptors(meta.volumes ?? []);
-  return { name: 'map', physics, bounds, cases, meta, surfaceRaw, ladders, grid: null };
+  return { name: 'map', physics, bounds, cases, meta, surfaceRaw, ladders };
 }
 // September 26 capture: exact world-space upstairs objectives plus the occupied
 // W2 setback terrace. Testing only the stair landing missed its facade barrier.
@@ -296,7 +294,7 @@ export function synthetic(): NavigationFixture {
   }));
   const bounds = new THREE.Box3(vec([-10, -1, -7]), vec([20, 7, 7]));
   const physics = physicsFor(scene);
-  return { name: 'synthetic', physics, bounds, cases, grid: null };
+  return { name: 'synthetic', physics, bounds, cases };
 }
 
 function requiredCase(fixture: NavigationFixture, name: string): NavigationCase {

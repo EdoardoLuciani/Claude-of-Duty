@@ -11,12 +11,10 @@ import {
   isBannedCover,
   pickSquadAnchors,
 } from '../../src/ai/intent.ts';
-import type { SurfaceNav } from '../../src/ai/nav.ts';
 import { Squad } from '../../src/ai/squad.ts';
 import { WorldSystem } from '../../src/world/index.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
-import { fixture } from '../lib/fixture.ts';
 
 /** No deaths, no failed flushes, nobody watching. */
 const QUIET = { peekDeathCount: 0, flushFails: 0, anyVisual: false };
@@ -250,7 +248,7 @@ const member = (id: number): Agent =>
     peek: { active: false },
     travel: { repathTimer: 0 },
   });
-const squad = new Squad({ grid: null, cover: null, ctx: createTestContext() }, squadRng);
+const squad = new Squad(makeAi(), squadRng);
 squad.intent = INTENT.WRAP;
 squad.why = 'unseen-deaths';
 squad.members = [member(1), member(2)];
@@ -264,7 +262,7 @@ assert.equal(squad.peekTokens, 1, 'last wrapper can still peek');
 
 const world = new WorldSystem();
 world.spawnPoints = [{ position: new THREE.Vector3(0, 0, 30), yaw: 0, tag: 'test' }];
-const emptySpawn = makeAi(fixture<SurfaceNav>({}));
+const emptySpawn = makeAi();
 emptySpawn.ctx = createTestContext({ providers: { world } });
 emptySpawn._v3 = new THREE.Vector3();
 emptySpawn.playerPosition = (out): THREE.Vector3 => out.set(0, 0, 0);

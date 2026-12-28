@@ -3,13 +3,14 @@ import * as THREE from 'three';
 import { Agent } from '../../src/ai/agent.ts';
 import { Animator } from '../../src/ai/animator.ts';
 import { AiSystem } from '../../src/ai/index.ts';
-import type { SurfaceNav } from '../../src/ai/nav.ts';
+import { CoverMap, type SurfaceNav } from '../../src/ai/nav.ts';
 import { RIG } from '../../src/ai/rig.ts';
 import type { SoldierModel } from '../../src/ai/soldier.ts';
 import { applyDefinedPatch } from '../../src/core/patch.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { createTestContext } from './context.ts';
+import { fixture } from './fixture.ts';
 import { initializePlayer } from './player-fixture.ts';
 
 // Exercise the real constructor, not a second, incomplete copy of Agent state.
@@ -91,18 +92,43 @@ export class FixtureAi extends AiSystem {
   deferred = 0;
 }
 
-export function makeAi(grid: SurfaceNav | null = null): FixtureAi {
+/** Navigation over no ground at all: every projection misses and every route is unreachable. */
+export const emptyNav = (): SurfaceNav =>
+  fixture<SurfaceNav>({
+    worker: null,
+    coverPoints: [],
+    ladders: [],
+    components: new Map(),
+    walkingComponents: new Map(),
+    lastOutcome: 'unreachable',
+    lastReason: null,
+    resolvedFloor: NaN,
+    startSurface: 0,
+    goalSurface: 0,
+    project: (): number => 0,
+    sampleGround: (): number => 0,
+    canStand: (): boolean => false,
+    findPath: (): number => 0,
+    findRoute: (): number => 0,
+    dispose(): void {},
+  });
+
+/** A map without cover points, whatever its navigation holds. */
+export const emptyCover = (phys: PhysicsSystem): CoverMap => new CoverMap(emptyNav(), phys);
+
+export function makeAi(grid = emptyNav()): FixtureAi {
   const ai = new FixtureAi();
   // The player has no body, so it blocks no path, and stands out of everyone's sight;
   // tests place it with `playerPosition`.
   const player = initializePlayer(createTestContext());
   player.position.set(1e4, 0, 1e4);
-  ai.ctx = createTestContext({ providers: { physics: new PhysicsSystem(), player } });
+  const physics = new PhysicsSystem();
+  ai.ctx = createTestContext({ providers: { physics, player } });
   ai.rng = new Rng(1);
   ai.root = new THREE.Group();
   ai.variant = (): SoldierModel => model;
   ai.grid = grid;
-  ai.cover = null;
+  ai.cover = emptyCover(physics);
   ai.agents = [];
   ai.pathsPerFrame = 2;
   ai._pathBudget = 2;

@@ -405,13 +405,11 @@ export class TelemetrySystem {
       let navFloor = null,
         navSurface = null,
         navComponent = null;
-      if (grid) {
-        const surface = grid.inspect(a.position);
-        if (surface.success && surface.nearestRef) {
-          navFloor = n3(surface.nearestPoint.y);
-          navSurface = surface.nearestRef;
-          navComponent = grid.components.get(navSurface) ?? null;
-        }
+      const surface = grid.inspect(a.position);
+      if (surface.success && surface.nearestRef) {
+        navFloor = n3(surface.nearestPoint.y);
+        navSurface = surface.nearestRef;
+        navComponent = grid.components.get(navSurface) ?? null;
       }
       rows.push({
         id: a.id,

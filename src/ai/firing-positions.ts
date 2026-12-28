@@ -57,7 +57,7 @@ export class FiringPositions {
     const { agent } = this;
     const grid = agent.ai.grid;
     const from = local ? (agent.reposition.plan?.center ?? agent.position) : agent.position;
-    return grid?.worker
+    return grid.worker
       ? grid.worker.run(agent.id, 'observation', (): void => this.scan(target, local, from), from)
       : this.scan(target, local, from);
   }
@@ -67,7 +67,6 @@ export class FiringPositions {
     this.count = 0;
     this.scores.fill(Infinity);
     const grid = agent.ai.grid;
-    if (!grid) return;
     const start = grid.project(from, _v2);
     if (!start) return;
     const component = grid.components.get(start);

@@ -12,7 +12,6 @@ export function combatLane(
   physics: PhysicsSystem,
   slots: readonly (readonly [number, number])[]
 ): { positions: Vector3[]; fx: number; fz: number } {
-  if (!ai.grid) throw new Error('combat lane requires navigation');
   const eye = world.spawnPoints[0].position.clone(),
     target = eye.clone();
   for (const anchor of world.spawnPoints)

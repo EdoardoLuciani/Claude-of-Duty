@@ -263,9 +263,8 @@ export class LadderClimb {
     agent.combatAction = 'ladder';
     agent.yaw = agent.targetYaw = Math.atan2(-l.descriptor.normal.x, -l.descriptor.normal.z);
     this.pose(l);
-    // A replacement navigator cannot authorize this retained route/descriptor.
+    // A rebuilt collision scene cannot authorize this retained route/descriptor.
     if (
-      agent.ai.grid !== l.nav ||
       c.world !== l.nav.physics.staticWorld ||
       c.world.dirty ||
       !c.world.nodeCount ||

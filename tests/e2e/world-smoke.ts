@@ -181,7 +181,7 @@ try {
       });
       return { spec: { id: value.spec.id }, traversable };
     }
-    if (!world.buildings || !ai.grid) throw Error('world not ready');
+    if (!world.buildings) throw Error('world not ready');
     const doorTraversal: TraversalResult[] = [];
     const aiOpenings: SmokeResult['aiOpenings'] = [];
     for (const candidate of world.buildings) {

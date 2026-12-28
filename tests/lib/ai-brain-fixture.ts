@@ -5,7 +5,7 @@ import type { Agent } from '../../src/ai/agent.ts';
 import { Animator } from '../../src/ai/animator.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
-import { CoverMap, type SurfaceNav } from '../../src/ai/nav.ts';
+import type { CoverMap } from '../../src/ai/nav.ts';
 import { RIG } from '../../src/ai/rig.ts';
 import type { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
@@ -14,9 +14,8 @@ import { PhysicsSystem } from '../../src/physics/index.ts';
 import { Health } from '../../src/player/health.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
 import { Movement } from '../../src/player/movement.ts';
-import { type AgentPatch, makeAgent, makeAi } from './agent-fixture.ts';
+import { type AgentPatch, emptyCover, emptyNav, makeAgent, makeAi } from './agent-fixture.ts';
 import { createTestContext } from './context.ts';
-import { fixture } from './fixture.ts';
 
 /** Presentation is inert in brain tests, but retains the actual animator state contract. */
 export function brainAnimator(
@@ -37,9 +36,6 @@ export function brainPhysics(sight = true): PhysicsSystem {
   physics.lineOfSight = (): boolean => sight;
   return physics;
 }
-
-export const emptyCover = (phys: PhysicsSystem): CoverMap =>
-  new CoverMap(fixture<SurfaceNav>({ coverPoints: [], worker: null }), phys);
 
 export function makeCombatAgent(
   defaults: AgentPatch,
@@ -150,6 +146,8 @@ export function brainAi(
   });
   ai.ctx.time.dt = 1 / 60;
   ai.phys = physics;
+  ai.grid = emptyNav();
+  ai.cover = emptyCover(physics);
   return ai;
 }
 

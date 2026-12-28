@@ -18,11 +18,10 @@ import { createPathCompletion, PATH_DEFERRED, type PathResult } from '../../src/
 import { Squad } from '../../src/ai/squad.ts';
 import { COMBAT } from '../../src/ai/tuning.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
-import { type AgentPatch, makeAgent, makeAi } from '../lib/agent-fixture.ts';
+import { type AgentPatch, emptyCover, makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import {
   brainAnimator,
   coverPoint,
-  emptyCover,
   makeCombatAgent,
   midpointRng,
 } from '../lib/ai-brain-fixture.ts';

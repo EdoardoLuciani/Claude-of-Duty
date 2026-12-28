@@ -122,7 +122,7 @@ export class Combat {
     if (this.coverCheck <= 0) {
       this.coverCheck = 0.35;
       if (
-        !agent.coverMap.protects(
+        !agent.ai.cover.protects(
           agent.coverPos,
           target,
           agent.cover.high ? agent.height : INFANTRY.crouchHeight * agent.scale
@@ -204,11 +204,11 @@ export class Combat {
     const exposed =
       agent.cover &&
       this.coverCheck <= 0 &&
-      (!agent.coverMap.protects(agent.coverPos, target, height) ||
+      (!agent.ai.cover.protects(agent.coverPos, target, height) ||
         (!agent.peek.active &&
           !agent.peek.returning &&
           agent.position.distanceTo(agent.coverPos) < COVER_ARRIVE &&
-          !agent.coverMap.protects(agent.position, target, height)));
+          !agent.ai.cover.protects(agent.position, target, height)));
     if (this.coverCheck <= 0) this.coverCheck = 0.35;
     // A claim/normal does not establish protection from the current 3D threat.
     if (exposed || (sq && isBannedCover(agent.cover, sq.banned))) this.rejectCover('exposed');
@@ -222,7 +222,7 @@ export class Combat {
         .normalize()
         .multiplyScalar(9)
         .add(agent.position);
-      if (agent.ai.grid?.sampleGround(away.x, away.z, away.y, away) && agent.travel.goTo(away)) {
+      if (agent.ai.grid.sampleGround(away.x, away.z, away.y, away) && agent.travel.goTo(away)) {
         agent.setState(STATE.RETREAT);
         return;
       }
@@ -237,7 +237,7 @@ export class Combat {
       !agent.peek.returning
     ) {
       const maxTravel = agent.cover ? TACTICS.coverReplaceTravel : TACTICS.coverTravel;
-      const pick = agent.ai.cover?.pick(agent.position, target, {
+      const pick = agent.ai.cover.pick(agent.position, target, {
         id: agent.id,
         squad: sq?.members ?? [],
         minRange: 7,
