@@ -23,7 +23,7 @@ function makeWp(): WeaponSystem {
     anchor: fixture<Viewmodel['anchor']>({ visible: true }),
     weapons,
     addWeapon(record): WeaponEntry {
-      const entry = fixture<WeaponEntry>({ id: record.id, tris: 12 });
+      const entry = fixture<WeaponEntry>({ id: record.id });
       weapons.set(record.id, entry);
       return entry;
     },

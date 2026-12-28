@@ -192,24 +192,6 @@ export function uiSound(
       });
       break;
     }
-    case 'grenade_warn': {
-      // Three rising beeps — reads as "danger", not as a notification.
-      for (let i = 0; i < 3; i++) {
-        const bt = t0 + i * 0.14;
-        tone({
-          wave: 'square',
-          hz: 1150 * Math.pow(1.19, i),
-          at: bt,
-          dur: 0.16,
-          level: 0.3,
-          attack: 0.004,
-          decay: 0.07,
-          lp: 4200,
-          q: 0.8,
-        });
-      }
-      break;
-    }
     case 'radio_open': {
       // Physical switch/static are required recordings; retain the functional tone.
       tone({

@@ -173,7 +173,6 @@ export class SpatialField {
   _occOrigin: Point3 = { x: 0, y: 0, z: 0 };
   _occDir: Point3 = { x: 0, y: 0, z: 0 };
   _trackCursor: number = 0;
-  occlusionEnabled: boolean = true;
 
   constructor(actx: BaseAudioContext, mixer: Mixer, ctx: SpatialContext) {
     this.actx = actx;
@@ -238,7 +237,6 @@ export class SpatialField {
    * one — so a low crate does not fully mute a source behind it.
    */
   occlusionAt(x: number, y: number, z: number): number {
-    if (!this.occlusionEnabled) return 0;
     const phys = this.ctx.get('physics');
     const l = this._lp;
     const dx = x - l.x,

@@ -37,9 +37,9 @@ interface PeekDeath {
 
 export class Squad {
   id: number = _nextSquad++;
-  rng!: SquadRng;
+  rng: SquadRng;
   members: SquadAgent[] = [];
-  ai!: SquadAI;
+  ai: SquadAI;
   peekTokens: number = 1;
   peekHolders: Set<number> = new Set();
   grenadeCooldown: number = 6;
@@ -74,7 +74,8 @@ export class Squad {
   elevatedSince: number = 0;
   elevationStatus: string | null = 'waiting';
 
-  constructor(rng: SquadRng) {
+  constructor(ai: SquadAI, rng: SquadRng) {
+    this.ai = ai;
     this.rng = rng;
   }
 

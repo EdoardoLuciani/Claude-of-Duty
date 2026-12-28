@@ -112,7 +112,6 @@ const BUS_FOR: Partial<Record<string, BusName>> = {
   market_close: 'ui',
   market_hover: 'ui',
   market_deny: 'ui',
-  grenade_warn: 'ui',
   grenade_throw: 'foley',
   radio_open: 'ui',
   radio_denied: 'ui',
@@ -146,7 +145,6 @@ export class AudioSystem {
   samples: WeaponSampleBank | null = null;
   _starting: Promise<boolean> | null = null;
   private _disposed = false;
-  deafness: number = 0;
   /* preallocated scratch — update() allocates nothing */
   _probeDirs: Vec3Like[] = [];
   _probeHits: Float64Array = new Float64Array(PROBE_RAYS);
@@ -156,8 +154,6 @@ export class AudioSystem {
     street: 0.35,
     tunnel: 0,
     open: 0.65,
-    enclosure: 0,
-    meanFree: PROBE_DIST,
   };
   _probeTimer: number = 0;
   _lastProbe: Vec3Like = { x: 1e9, y: 0, z: 0 };
@@ -350,7 +346,6 @@ export class AudioSystem {
     this._callouts?.update();
     this.field!.update();
     for (const voice of this._missiles) if (voice.ended) this._missiles.delete(voice);
-    this.deafness = this.mixer!.deafness;
     if (!this._ambienceApi) {
       this._ambienceApi = {
         distantVolley: (): void => this._distantVolley(),
@@ -774,7 +769,6 @@ export class AudioSystem {
       this._calloutBlocks &= CALLOUT_BLOCK.pause | CALLOUT_BLOCK.error;
       this._stopMissiles();
       this.mixer?.resetHearing();
-      this.deafness = 0;
     });
     on('player:death', (): void => {
       stopIntel();

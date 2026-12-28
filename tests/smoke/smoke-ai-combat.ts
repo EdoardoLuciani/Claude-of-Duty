@@ -27,12 +27,12 @@ import {
   brainPhysics,
   BrainPlayer,
   coverPoint,
+  emptyCover,
   makeCombatAgent,
   midpointRng,
 } from '../lib/ai-brain-fixture.ts';
 import { NativeWorker } from '../lib/attachment-worker-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
-import { fixture as partialFixture } from '../lib/fixture.ts';
 import { synthetic } from '../lib/nav240/fixtures.ts';
 
 const events = new EventBus();
@@ -227,9 +227,8 @@ for (const s of [
 
 /* 4. peek tokens bound to actual exposure */
 {
-  const sq = new Squad(rng);
+  const sq = new Squad(fixtureAi(), rng);
   sq.peekTokens = 1;
-  sq.ai = fixtureAi();
   const a1 = stubAgent({ id: 1 });
   const a2 = stubAgent({ id: 2 });
   const a3 = stubAgent({ id: 3 });
@@ -251,9 +250,8 @@ for (const s of [
 
   const ready = stubAgent({ id: 10 });
   const traveler = stubAgent({ id: 11, position: new THREE.Vector3(15, 0, 0) });
-  const sq2 = new Squad(rng);
+  const sq2 = new Squad(fixtureAi(), rng);
   sq2.peekTokens = 1;
-  sq2.ai = fixtureAi();
   sq2.members = [ready, traveler];
   sq2.time = 10;
   assert.equal(sq2.requestPeek(ready), true);
@@ -263,9 +261,8 @@ for (const s of [
 
   const A = stubAgent({ id: 21, squad: null });
   const B = stubAgent({ id: 22 });
-  const sq3 = new Squad(rng);
+  const sq3 = new Squad(fixtureAi(), rng);
   sq3.peekTokens = 1;
-  sq3.ai = fixtureAi();
   sq3.add(A);
   sq3.add(B);
   A.squad = sq3;
@@ -369,7 +366,7 @@ for (const s of [
 
 /* 6. cover reservations on dispose / reset */
 {
-  const cover = new CoverMap(partialFixture<SurfaceNav>({ coverPoints: [], worker: null }), phys);
+  const cover = emptyCover(phys);
   cover.points = [
     coverPoint({ x: 0, y: 0, z: 0, dx: 0, dz: 1, high: true, claimed: 7 }),
     coverPoint({ x: 4, y: 0, z: 0, dx: 1, dz: 0, high: false, claimed: 8 }),
@@ -389,8 +386,7 @@ for (const s of [
 
 /* 7. flush fallback when the throw cannot execute */
 {
-  const sq = new Squad(rng);
-  sq.ai = fixtureAi();
+  const sq = new Squad(fixtureAi(), rng);
   const a = stubAgent({
     lastKnown: new THREE.Vector3(0, 0, 15),
     lastKnownAge: 0.2,
@@ -428,8 +424,7 @@ for (const s of [
     didThrow++;
     g.grenade.held = false;
   };
-  const sq2 = new Squad(rng);
-  sq2.ai = fixtureAi();
+  const sq2 = new Squad(fixtureAi(), rng);
   sq2.wantFlush = true;
   g.squad = sq2;
   sq2.add(g);

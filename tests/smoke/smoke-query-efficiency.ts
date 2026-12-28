@@ -28,18 +28,12 @@ physics.staticWorld = world;
 physics.gravity = -20;
 physics.checkCapsule = (a, b, r, m): boolean =>
   world.overlapCapsule(a.x, a.y, a.z, b.x, b.y, b.z, r, m ?? physics.MASK.CHARACTER, 0) === 0;
-const stats: SurfaceNav['stats'] & AttachmentOracle['stats'] = {
-  endpointChecks: 0,
-  polygons: 0,
-  queries: 0,
-};
 const nav = fixture<SurfaceNav>({
   physics,
   _probe: new CharacterController(world),
   _p0: new THREE.Vector3(),
   _p1: new THREE.Vector3(),
   canStand,
-  stats,
 });
 const a = new THREE.Vector3(0, 0.008, 0),
   b = new THREE.Vector3(1.5, 0.008, 0);
@@ -58,7 +52,6 @@ moves = 0;
 assert.equal(checkAttachment.call(nav, a, b, 0.32, 1.78, 80), original);
 assert.equal(original, false);
 assert(moves < originalMoves);
-assert.equal(originalMoves - moves, stats.savedMoves);
 for (const variant of ['tiny-progress', 'falling', 'velocity-change']) {
   let count = 0;
   const c = new CharacterController(world);
@@ -75,7 +68,6 @@ for (const variant of ['tiny-progress', 'falling', 'velocity-change']) {
     _p0: new THREE.Vector3(),
     _p1: new THREE.Vector3(),
     _probe: c,
-    stats: { endpointChecks: 0 },
     canStand: (): boolean => true,
   };
   assert.equal(
@@ -102,7 +94,6 @@ assert.equal(
       _p0: new THREE.Vector3(),
       _p1: new THREE.Vector3(),
       _probe: cycle,
-      stats: { endpointChecks: 0 },
       canStand: (): boolean => true,
     },
     { x: 0, y: 0, z: 0 },
@@ -129,7 +120,6 @@ assert.equal(
       _p0: new THREE.Vector3(),
       _p1: new THREE.Vector3(),
       _probe: c,
-      stats: { endpointChecks: 0 },
       canStand: (): boolean => false,
     },
     { x: 0, y: 0, z: 0 },

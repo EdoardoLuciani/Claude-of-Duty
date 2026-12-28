@@ -9,11 +9,7 @@ interface KillfeedEvent {
   headshot: boolean;
   mine: boolean;
 }
-interface KillfeedRow {
-  attacker: string;
-  victim: string;
-  headshot: boolean;
-  mine: boolean;
+interface KillfeedRow extends KillfeedEvent {
   sequence: number;
   x: number;
   alpha: number;

@@ -589,6 +589,7 @@ step(1);
 step(0.1, (): void =>
   ctx.events.emit('damage:taken', {
     amount: 0,
+    direction: 0,
     armourAbsorbed: 12,
     from: new THREE.Vector3(),
     health: 100,

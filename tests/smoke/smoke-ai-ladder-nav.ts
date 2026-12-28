@@ -257,8 +257,7 @@ try {
         a.locomotion.update(1 / 60);
       }
       each?.();
-      if (service.stats.pending)
-        await new Promise((resolve): NodeJS.Timeout => setTimeout(resolve, 1));
+      if (service.jobs.size) await new Promise((resolve): NodeJS.Timeout => setTimeout(resolve, 1));
     }
   };
   const arrived = (a: Agent, goal: Vector3): boolean =>

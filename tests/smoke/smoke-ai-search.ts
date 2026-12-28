@@ -97,8 +97,7 @@ const hidden = new THREE.Vector3(10, 0, 1);
 /* ---- reports preserve age and cannot renew ------------------------------- */
 {
   const rng = makeRng(0.4);
-  const sq = new Squad(rng);
-  sq.ai = makeAi();
+  const sq = new Squad(makeAi(), rng);
   const seer = makeSearchAgent({
     hasTarget: true,
     targetVisible: true,

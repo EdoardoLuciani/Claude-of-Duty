@@ -102,7 +102,6 @@ export class FxSystem {
   _off: Array<() => void> = [];
   /** Capture staging installed by `src/dev/`; null in normal play. */
   _debugTick: ((dt: number) => void) | null = null;
-  declare stats: { spawned: number; decals: number; live: number };
   declare _sunFactor: number;
   declare _suppressDecals: boolean;
   _warmScene: THREE.Scene | null = null;
@@ -245,8 +244,6 @@ export class FxSystem {
 
     this._debugTick = null;
 
-    this.stats = { spawned: 0, decals: 0, live: 0 };
-
     // Attach stable view light identities before native graph prewarm to avoid
     // rebuilding first-person lighting on the first shot. Pooled lights start dark.
     // Without a viewmodel, defer attachment until first use: adding children here
@@ -363,7 +360,6 @@ export class FxSystem {
     if (e.exit) energy *= 0.75;
     const spawn = e.exit ? spawnExit : spawnImpact;
     spawn(this, e.point, e.normal, e.incident, e.surface, energy);
-    this.stats.spawned++;
   }
 
   /** `weapon:fire` — set `e.fx === false` to suppress and drive FX yourself. */
@@ -513,9 +509,7 @@ export class FxSystem {
     o.depth = opts.depth ?? Math.max(0.04, o.size * 0.32);
     o.flip = opts.flip ?? this.rng.float() < 0.5;
     o.now = this.now;
-    const ok = this.decals.add(o);
-    if (ok) this.stats.decals++;
-    return ok;
+    return this.decals.add(o);
   }
 
   /** Soot ring under an explosion. */
@@ -743,7 +737,6 @@ export class FxSystem {
     }
     this.decals.flush(this.now);
     this.hazeSys.update(this.now, depth);
-    this.stats.live = this.add.spawned + this.lit.spawned;
   }
 
   _syncLighting(ctx: FxContext): void {

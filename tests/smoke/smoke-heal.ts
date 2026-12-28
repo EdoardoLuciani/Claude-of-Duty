@@ -41,6 +41,7 @@ import {
   presentationViewmodel,
   setPlayerMotion,
 } from '../lib/player-fixture.ts';
+import { installUiDocument } from '../lib/ui-fixture.ts';
 
 let failures = 0;
 const check = (name: string, cond: boolean): void => {
@@ -444,10 +445,7 @@ for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] 
         n++;
       },
     });
-  Object.defineProperty(globalThis, 'document', {
-    configurable: true,
-    value: fixture<Document>({ pointerLockElement: null }),
-  });
+  const restoreDocument = installUiDocument();
   input.pointerLocked = false;
   input._gameplayFocus = false;
   n = 0;
@@ -457,7 +455,7 @@ for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] 
   n = 0;
   input._preventBrowserShortcut(ev('Space'));
   check('gameplay Space is swallowed', n === 1);
-  Reflect.deleteProperty(globalThis, 'document');
+  restoreDocument();
 }
 
 // Prompt ownership across heal release, completion, and grenade handoff.

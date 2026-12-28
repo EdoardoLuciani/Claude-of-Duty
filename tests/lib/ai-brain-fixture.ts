@@ -38,13 +38,16 @@ export function brainPhysics(sight = true): PhysicsSystem {
   return physics;
 }
 
+export const emptyCover = (phys: PhysicsSystem): CoverMap =>
+  new CoverMap(fixture<SurfaceNav>({ coverPoints: [], worker: null }), phys);
+
 export function makeCombatAgent(
   defaults: AgentPatch,
   ...overrides: AgentPatch[]
 ): { agent: Agent; cover: CoverMap } {
   const ai = makeAi();
   const phys = brainPhysics();
-  const cover = new CoverMap(fixture<SurfaceNav>({ coverPoints: [], worker: null }), phys);
+  const cover = emptyCover(phys);
   ai.cover = cover;
   const agent = makeAgent(
     {

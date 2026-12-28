@@ -329,7 +329,7 @@ export class TelemetrySystem {
       yaw: n3(p.yaw),
       pitch: n3(ctx.camera.rotation.x),
       fov: n3(ctx.camera.fov),
-      state: p.state ?? null,
+      state: p.state,
       stance: p.stance,
       grounded: p.grounded,
       sprinting: p.sprinting,

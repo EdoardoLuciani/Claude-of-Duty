@@ -302,16 +302,7 @@ textProbe.onViewUpdate = (): void => {
 };
 setHudTextResolution(textStage, mapView.textResolution);
 assert.equal(textUpdates, 0, 'unchanged density does not invalidate text');
-const mapState = {
-  x: 0,
-  z: 0,
-  heading: 0,
-  fov: 80,
-  blips: [],
-  pulses: [{ x: 0, y: 5, z: 0, radius: 12 }],
-  pulseTime: 0,
-  playerY: 0,
-};
+const mapState = { ...new UiSystem()._mmState, pulses: [{ x: 0, y: 5, z: 0, radius: 12 }] };
 mapView.update(mapState);
 assert.equal(mapView['pulses'][0].text.resolution, 8 / 3, 'late labels inherit HUD density');
 mapView.textResolution = 2;

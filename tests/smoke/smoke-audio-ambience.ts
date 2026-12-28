@@ -53,7 +53,7 @@ for (const seed of [1907, 3074, 7528]) {
 
 // Space classification excludes the ceiling from the horizon median.
 {
-  const weights = { tight: 0, room: 0, street: 0, tunnel: 0, open: 0, enclosure: 0, meanFree: 0 };
+  const weights = { tight: 0, room: 0, street: 0, tunnel: 0, open: 0 };
   const hits = new Float64Array(17).fill(2);
   hits.fill(16, 8, 16);
   classifySpace(hits, 40, weights);
@@ -66,8 +66,6 @@ for (const seed of [1907, 3074, 7528]) {
     street: 0,
     tunnel: 0,
     open: 1,
-    enclosure: 0,
-    meanFree: 40,
   });
 }
 console.log('PASS: quiet ambience scheduler, sparse events, start/stop/restart');

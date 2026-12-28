@@ -51,20 +51,10 @@ export class AttachmentQueries {
     completed: 0,
     cancelled: 0,
     stale: 0,
-    pending: 0,
     maxPending: 0,
-    workerMs: 0,
-    motorMoves: 0,
-    proofHits: 0,
-    immediateChecks: 0,
     superseded: 0,
     droppedSamples: 0,
-    snapshotBytes: 0,
-    repeatedStates: 0,
-    savedMoves: 0,
     decisions: 0,
-    maxDecisionMs: 0,
-    maxDecisionFrames: 0,
   };
   constructor(
     nav: SurfaceNav,
@@ -114,7 +104,6 @@ export class AttachmentQueries {
         world.version === version;
       const data = await querySnapshot(world, current);
       if (!data || !current()) return;
-      this.stats.snapshotBytes = data.bytes;
       const controller = {
         radius: c.radius,
         height: c.height,
@@ -261,7 +250,6 @@ export class AttachmentQueries {
       }
     if (obsolete.length) this.send({ type: 'cancel', ids: obsolete });
     this.stats.cancelled += obsolete.length;
-    this.stats.pending = this.jobs.size;
     if (scope.unsent.length) this.send({ type: 'queries', jobs: scope.unsent });
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- requests made during the await
     if (scope.pending) {
@@ -269,19 +257,15 @@ export class AttachmentQueries {
       return NAV_PENDING;
     }
     if (scope.waiting) {
-      const ms = performance.now() - scope.started,
-        frames = this.frame - scope.frame;
       this.stats.decisions++;
-      this.stats.maxDecisionMs = Math.max(this.stats.maxDecisionMs, ms);
-      this.stats.maxDecisionFrames = Math.max(this.stats.maxDecisionFrames, frames);
       if (this.collectSamples)
         this.record({
           type: 'decision',
           actor,
           kind,
           frame: this.frame,
-          ms,
-          frames,
+          ms: performance.now() - scope.started,
+          frames: this.frame - scope.frame,
           attempts: scope.attempts,
           gapFrames: scope.gapFrames,
         });
@@ -368,12 +352,8 @@ export class AttachmentQueries {
     const identity = queryIdentity(key),
       known = this.proofs.get(identity),
       proof = scope.proofs.get(identity);
-    if (known !== undefined) {
-      this.stats.proofHits++;
-      return known;
-    }
+    if (known !== undefined) return known;
     if (!proof && immediate) {
-      this.stats.immediateChecks++;
       const value = immediate();
       if (value !== null) {
         this.remember(identity, value);
@@ -405,17 +385,12 @@ export class AttachmentQueries {
     scope.used.add(id);
     scope.unsent.push({ id, key, actor: scope.actor });
     this.stats.submitted++;
-    this.stats.pending = this.jobs.size;
     this.stats.maxPending = Math.max(this.stats.maxPending, this.jobs.size);
     return false;
   }
   receive(message: Extract<WorkerMessage, { type: 'result' }>): void {
     if (this.disposed || this.error) return;
     const job = this.jobs.get(message.id);
-    this.stats.workerMs += message.ms;
-    this.stats.motorMoves += message.moves;
-    this.stats.repeatedStates += message.repeatedStates ?? 0;
-    this.stats.savedMoves += message.savedMoves ?? 0;
     this.costs = message.costs ?? this.costs;
     if (this.collectSamples)
       this.record({
@@ -437,7 +412,6 @@ export class AttachmentQueries {
     job.scope.proofs.delete(job.identity);
     this.remember(job.identity, message.value);
     this.stats.completed++;
-    this.stats.pending = this.jobs.size;
   }
   remember(key: string, value: boolean): void {
     if (this.proofs.size === MAX_PROOFS && !this.proofs.has(key)) {
@@ -464,7 +438,6 @@ export class AttachmentQueries {
       }
     if (ids.length && this.connection) this.send({ type: 'cancel', ids });
     this.stats.cancelled += ids.length;
-    this.stats.pending = this.jobs.size;
     this.scopes.delete(key);
   }
   failure(error: unknown): Error {

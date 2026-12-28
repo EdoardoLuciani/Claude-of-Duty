@@ -85,8 +85,6 @@ channel.port1.onmessage = (): void => {
     const k = job.key;
     const start = performance.now(),
       before = costs.move.calls;
-    const repeated = nav.stats.repeatedStates ?? 0,
-      saved = nav.stats.savedMoves ?? 0;
     const value = Array.isArray(k)
       ? checkAttachment.call(
           nav,
@@ -104,8 +102,6 @@ channel.port1.onmessage = (): void => {
       id: job.id,
       value,
       ms: ended - start,
-      repeatedStates: (nav.stats.repeatedStates ?? 0) - repeated,
-      savedMoves: (nav.stats.savedMoves ?? 0) - saved,
       moves: costs.move.calls - before,
       queueMs: start - job.queuedAt,
       costs: profiling ? costs : null,
@@ -135,7 +131,6 @@ self.onmessage = ({ data }: MessageEvent<ClientMessage>): void => {
         physics,
         repeatState: data.repeatState,
         _probe: controller,
-        stats: { endpointChecks: 0 },
         _p0: new THREE.Vector3(),
         _p1: new THREE.Vector3(),
         canStand,

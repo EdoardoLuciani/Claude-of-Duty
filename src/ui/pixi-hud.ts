@@ -1,7 +1,7 @@
 import { type BitmapFont, Container, Graphics, WebGPURenderer } from 'pixi.js';
 import type { Renderer } from 'three/webgpu';
 
-import { clamp01 } from '../core/math.ts';
+import { clamp, clamp01 } from '../core/math.ts';
 import type { AmmoState } from './ammo.ts';
 import type { HealthFx, HealthState } from './health.ts';
 import { AMMO_HEIGHT, AMMO_WIDTH, PixiAmmoView } from './pixi-ammo-view.ts';
@@ -178,7 +178,7 @@ export class PixiHud {
     this.dirty = this.compass.update(models.compass) || this.dirty;
     this.ammo.update(dt, s);
     const max = s.maxHealth,
-      hp = Math.round(Math.max(0, Math.min(max, s.health)));
+      hp = Math.round(clamp(s.health, 0, max));
     if (hp !== this.lastHp) {
       this.lastHp = hp;
       this.dirty = writeHudText(this.hp, String(hp), 80) || this.dirty;

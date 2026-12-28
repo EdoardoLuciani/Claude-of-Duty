@@ -36,7 +36,6 @@ const BODY_REACH = 1.5;
 const BULLET_DRAG = buildDef('rifle', BASE_ATTACHMENTS).dragK;
 
 export interface AiStats {
-  friendlyHolds: number;
   pathsDeferred: number;
 }
 interface GroundProbe {
@@ -152,7 +151,6 @@ export class AiSystem {
   /** Seconds a corpse stays before it despawns (shrinks and is removed). */
   corpseTtl: number = 30;
   stats: AiStats = {
-    friendlyHolds: 0,
     pathsDeferred: 0,
   };
   /* scratch */
@@ -760,8 +758,7 @@ export class AiSystem {
   }
 
   createSquad(): Squad {
-    const s = new Squad(this.rng.fork());
-    s.ai = this;
+    const s = new Squad(this, this.rng.fork());
     this.squads.push(s);
     return s;
   }

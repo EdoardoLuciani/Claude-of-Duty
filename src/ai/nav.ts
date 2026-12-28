@@ -48,7 +48,6 @@ interface NavMeta {
 interface NavStats {
   polygons: number;
   queries: number;
-  endpointChecks: number;
 }
 export interface NavCache {
   nav: SurfaceNav | null;
@@ -195,7 +194,6 @@ export class SurfaceNav {
     this.stats = {
       polygons: this.components.size,
       queries: 0,
-      endpointChecks: 0,
     };
     // Reuse one real controller for short attachment checks, never a per-request
     // character allocation or a simulation of the entire route. Not a game actor.

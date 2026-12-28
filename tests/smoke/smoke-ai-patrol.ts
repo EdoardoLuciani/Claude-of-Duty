@@ -363,7 +363,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
     ai.agents.push(a);
     return a;
   };
-  ai.createSquad = (): Squad => new Squad(makeRng());
+  ai.createSquad = (): Squad => new Squad(ai, makeRng());
   const made = AiSystem.prototype.populate.call(ai, { squads: 1, perSquad: 2 });
   assert.equal(made, 0, 'disconnected capsule spawn must not count as a patrol route');
 

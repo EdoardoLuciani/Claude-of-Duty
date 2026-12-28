@@ -1084,51 +1084,32 @@ export class PhysicsSystem {
     this.bodies.remove(b);
   }
 
-  createRagdoll(
-    opts: ConstructorParameters<typeof Ragdoll>[1] & {
-      velocity?: Vector3Like;
-      impulse?: Vector3Like;
-      point?: Vector3Like;
-      actor?: unknown;
-    } = {}
-  ): Ragdoll {
-    while (this.ragdolls.length >= this.maxRagdolls) {
-      this.ragdolls.shift()?.dispose();
-    }
-    const rd = new Ragdoll(this.staticWorld, { gravity: this.gravity, ...opts });
-    if (opts.velocity) rd.setVelocity(opts.velocity.x, opts.velocity.y, opts.velocity.z);
-    if (opts.impulse && opts.point) {
-      rd.applyImpulse(
-        opts.point.x,
-        opts.point.y,
-        opts.point.z,
-        opts.impulse.x,
-        opts.impulse.y,
-        opts.impulse.z,
-        0.45
-      );
-    }
-    this.ragdolls.push(rd);
-    return rd;
-  }
-
   /**
    * Take over a SkinnedMesh's skeleton. `ai` calls this on death and stops
    * driving the animation; from then on we write bone transforms every frame.
    */
   createRagdollFromSkeleton(
     skinnedMesh: THREE.SkinnedMesh,
-    opts: ConstructorParameters<typeof Ragdoll>[1] &
-      Parameters<typeof specFromSkeleton>[1] & { actor?: unknown; velocity?: THREE.Vector3 } = {}
+    opts: Parameters<typeof specFromSkeleton>[1] & {
+      actor: unknown;
+      iterations: number;
+      velocity: Vector3Like;
+    }
   ): Ragdoll | null {
-    const skeleton = skinnedMesh.skeleton;
-    if (!skeleton.bones.length) return null;
-    const { spec, boneMap } = specFromSkeleton(skeleton, opts);
+    const { spec, boneMap } = specFromSkeleton(skinnedMesh.skeleton, opts);
     if (!spec.length) return null;
-    const { transform, ...options } = opts;
-    const rd = this.createRagdoll({ ...options, bones: spec });
+    while (this.ragdolls.length >= this.maxRagdolls) {
+      this.ragdolls.shift()?.dispose();
+    }
+    const rd = new Ragdoll(this.staticWorld, {
+      gravity: this.gravity,
+      iterations: opts.iterations,
+      actor: opts.actor,
+      bones: spec,
+    });
+    rd.setVelocity(opts.velocity.x, opts.velocity.y, opts.velocity.z);
+    this.ragdolls.push(rd);
     rd.adoptSkeleton(boneMap);
-    rd.actor = opts.actor ?? skinnedMesh;
     return rd;
   }
 

@@ -4,6 +4,7 @@
  */
 
 import type { EngineSystems } from '../core/context.ts';
+import type { EngineEventMap } from '../core/events.ts';
 import type { Input } from '../core/input.ts';
 import type { Health } from './health.ts';
 import { HEALING } from './tuning.ts';
@@ -13,13 +14,7 @@ type HealInput = Pick<
   'frozen' | 'enabled' | 'fire' | 'firePressed' | 'ads' | 'wheel' | 'action' | 'actionPressed'
 >;
 
-interface HealPayload {
-  phase: 'start' | 'cancel' | 'complete';
-  amount: number;
-  health: number;
-  bandages: number;
-  reason: string;
-}
+type HealPayload = EngineEventMap['player:heal'];
 
 interface HealContext {
   input: HealInput;

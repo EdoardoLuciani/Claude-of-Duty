@@ -277,10 +277,7 @@ for (const overlap of ['none', 'masonry', 'bone']) {
       py: new Float64Array([0.3, 1.5, 0.3, 1.5]),
       pz: new Float64Array([0, 0, 0, 0]),
       aabb: { minx: 1.9, maxx: 2.1, miny: 0.2, maxy: 1.6, minz: -0.1, maxz: 0.1 },
-      spec: [
-        { name: 'torso', head: [2, 0.3, 0], tail: [2, 1.5, 0] },
-        { name: 'arm', head: [2, 0.3, 0], tail: [2, 1.5, 0] },
-      ],
+      spec: [{ name: 'torso' }, { name: 'arm' }],
       applyImpulse(): void {},
     })
   );
@@ -964,7 +961,6 @@ for (const friendly of [true, false]) {
   applyDefinedPatch(ai, {
     phys: f.phys,
     agents: [],
-    stats: checkedFixture<AiSystem['stats']>({ friendlyHolds: 0 }),
     _fireEvent: {
       actor: null,
       weapon: 'ai_rifle',
@@ -1038,7 +1034,7 @@ for (const friendly of [true, false]) {
   assert.equal(a.rifle.ammo, friendly ? 10 : 9);
   assert.equal(a.rifle.burstLeft, friendly ? 3 : 2);
   assert.equal(a.rifle.fireCooldown > 0, !friendly);
-  assert.equal(ai.stats.friendlyHolds, friendly ? 1 : 0);
+  assert.equal(a.rifle.friendlyBlock > 0, friendly);
 }
 
 // Near-miss audio and suppression use clipped segments, not infinite muzzle rays.
@@ -1097,7 +1093,6 @@ for (const friendly of [true, false]) {
     rng: new Rng(123),
     physics: new PhysicsSystem(),
     pScale: 1,
-    stats: { spawned: 0, decals: 0, live: 0 },
     emitLit: (s): number => particles.push({ ...s }),
     decals: checkedFixture<NonNullable<FxSystem['decals']>>({
       add: (): never => {

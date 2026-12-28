@@ -6,7 +6,6 @@ import * as THREE from 'three';
 import { querySnapshot, restoreSnapshot } from '#query-snapshot';
 
 import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from '../../src/ai/attachment-queries.ts';
-import type { AttachmentOracle } from '../../src/ai/attachment-types.ts';
 import { canStand, checkAttachment } from '../../src/ai/attachment.ts';
 import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
 import type { NavCache } from '../../src/ai/nav.ts';
@@ -200,7 +199,7 @@ const cancellation = messages[beforePruning];
 assert(cancellation.type === 'cancel');
 assert.deepEqual(cancellation.ids, [firstId, thirdId], 'cancel in submission order');
 assert.equal(pruning.stats.cancelled, 2);
-assert.equal(pruning.stats.pending, 3);
+assert.equal(pruning.jobs.size, 3);
 pruning.receive({ type: 'result', id: keptId, value: true, ms: 0, moves: 0 });
 const proofCount = pruning.proofs.size;
 pruning.cancel('7:path');
@@ -208,13 +207,13 @@ assert.deepEqual(messages.at(-1), { type: 'cancel', ids: [newId] });
 assert.deepEqual([...pruning.jobs.keys()], [otherId], 'unrelated actor work survives');
 assert.equal(pruning.scopes.has('7:path'), false);
 assert.equal(pruning.stats.cancelled, 3);
-assert.equal(pruning.stats.pending, 1);
+assert.equal(pruning.jobs.size, 1);
 assert.equal(pruning.proofs.size, proofCount, 'scope cancellation retains completed static proofs');
 pruning.receive({ type: 'result', id: newId, value: true, ms: 0, moves: 0 });
 assert.equal(pruning.proofs.size, proofCount, 'cancelled results cannot enter the proof cache');
 assert.equal(pruning.stats.stale, 1);
 pruning.dispose();
-assert.equal(pruning.stats.pending, 0);
+assert.equal(pruning.jobs.size, 0);
 
 // A ready lower-ranked candidate cannot leapfrog an unresolved better one,
 // and a pending attempt cannot release or acquire live cover claims.
@@ -311,10 +310,6 @@ assert(worker.terminated);
     meta: { ladders: [] },
     components: new Map([[1, 1]]),
     walkingComponents: new Map([[1, 1]]),
-    stats: fixture<SurfaceNav['stats'] & AttachmentOracle['stats']>({ endpointChecks: 0 }, [
-      'repeatedStates',
-      'savedMoves',
-    ]),
     query: fixture<SurfaceNav['query']>({
       findNearestPoly: (): ReturnType<SurfaceNav['query']['findNearestPoly']> => ({
         success: true,
@@ -409,10 +404,6 @@ const probe = fixture<SurfaceNav>({
   _p1: new THREE.Vector3(),
   canStand,
   repeatState: true,
-  stats: fixture<SurfaceNav['stats'] & AttachmentOracle['stats']>({ endpointChecks: 0 }, [
-    'repeatedStates',
-    'savedMoves',
-  ]),
   canAttach(...args): ReturnType<SurfaceNav['canAttach']> {
     return SurfaceNav.prototype.canAttach.apply(this, args);
   },

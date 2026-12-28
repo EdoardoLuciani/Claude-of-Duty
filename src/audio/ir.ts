@@ -19,10 +19,7 @@ export interface IRSpec {
   slapTime: number;
 }
 export type SpaceName = keyof typeof IR_SPECS;
-export interface SpaceWeights extends Record<SpaceName, number> {
-  enclosure: number;
-  meanFree: number;
-}
+export type SpaceWeights = Record<SpaceName, number>;
 
 /** IR controls: seconds/predelay/taps/slapTime are seconds; rt60 is the diffuse -60 dB time.
  * hfDamp controls high-frequency decay, bright spectral tilt, diffusion tap-to-wash density,
@@ -228,18 +225,15 @@ export function classifySpace(hits: ArrayLike<number>, maxDist: number, w: Space
   const horiz = hits.length - 1;
   if (!Number.isInteger(horiz) || horiz < 1 || horiz > SORT.length)
     throw new RangeError('[audio] space probes require 1–16 horizontal distances and one ceiling');
-  let sum = 0,
-    close = 0,
+  let close = 0,
     minD = maxDist,
     maxD = 0;
   for (let i = 0; i < horiz; i++) {
     const d = Math.min(hits[i], maxDist);
-    sum += d;
     if (d < 12) close++;
     minD = Math.min(minD, d);
     maxD = Math.max(maxD, d);
   }
-  const mean = sum / horiz;
   const ceil = Math.min(hits[horiz], maxDist);
   const closeSides = close / horiz;
 
@@ -281,8 +275,6 @@ export function classifySpace(hits: ArrayLike<number>, maxDist: number, w: Space
   w.street = outdoor * clamp(closeSides * 2.2, 0, 1);
   w.open = outdoor * clamp(1 - closeSides * 1.8, 0.06, 1);
 
-  // Normalise over the space weights ONLY — the output is reused across frames and
-  // also carries the enclosure/meanFree readouts.
   let tot = 0;
   for (const k of SPACE_KEYS) tot += w[k];
   if (tot < 1e-4) {
@@ -290,7 +282,4 @@ export function classifySpace(hits: ArrayLike<number>, maxDist: number, w: Space
     tot = 1;
   }
   for (const k of SPACE_KEYS) w[k] /= tot;
-  // Readouts for the ambience bed and the debug overlay.
-  w.enclosure = clamp(roofed * (0.45 + 0.55 * closeSides), 0, 1);
-  w.meanFree = mean;
 }

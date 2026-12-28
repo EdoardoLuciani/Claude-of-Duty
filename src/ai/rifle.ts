@@ -215,7 +215,6 @@ export class Rifle {
     const dir = _muzzleDir.copy(an.muzzleDir);
     applySpread(dir, agent.rng, this.spread * (1 + agent.suppression * COMBAT.suppressSpread));
     if (this.blockedByFriend(origin, dir) || !agent.ai.onAgentFire(agent, origin, dir)) {
-      agent.ai.stats.friendlyHolds++;
       this.friendlyBlock += dt;
       if (this.friendlyBlock >= FRIENDLY_HOLD) agent.combat.breakFriendlyPeek();
       return false;

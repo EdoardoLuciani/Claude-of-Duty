@@ -107,7 +107,6 @@ export function makeAi(grid: SurfaceNav | null = null): FixtureAi {
   ai.pathsPerFrame = 2;
   ai._pathBudget = 2;
   ai._pathCursor = 0;
-  ai.stats = { friendlyHolds: 0, pathsDeferred: 0 };
   return ai;
 }
 

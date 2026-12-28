@@ -18,6 +18,9 @@ import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
+/** No deaths, no failed flushes, nobody watching. */
+const QUIET = { peekDeathCount: 0, flushFails: 0, anyVisual: false };
+
 // ---- clustering -----------------------------------------------------------
 assert.equal(clusterPeekDeaths([], 10), null);
 assert.equal(clusterPeekDeaths([{ x: 0, z: 0, t: 1 }], 2), null);
@@ -52,6 +55,7 @@ const far = clusterPeekDeaths(
 assert.equal(far, null, 'deaths on different rocks must not cluster');
 
 const lane = decideIntent({
+  ...QUIET,
   planted: true,
   plantAge: 0.2,
   lastKnownAge: 0.3,
@@ -69,6 +73,7 @@ assert.equal(isBannedCover({ x: two.x + 10, z: two.z }, two), false);
 
 // ---- decideIntent ---------------------------------------------------------
 const pin = decideIntent({
+  ...QUIET,
   planted: false,
   plantAge: 0,
   lastKnownAge: 10,
@@ -79,6 +84,7 @@ assert.equal(pin.intent, INTENT.PIN);
 assert.equal(pin.wantFlush, false);
 
 const flush = decideIntent({
+  ...QUIET,
   planted: true,
   plantAge: 0.5,
   lastKnownAge: 0.2,
@@ -90,6 +96,7 @@ assert.equal(flush.why, 'planted');
 assert.equal(flush.wantFlush, true);
 
 const noNade = decideIntent({
+  ...QUIET,
   planted: true,
   plantAge: 0.5,
   lastKnownAge: 0.2,
@@ -99,6 +106,7 @@ const noNade = decideIntent({
 assert.equal(noNade.intent, INTENT.PIN, 'no grenade and no wrap-age yet → still pin');
 
 const flushBlocked = decideIntent({
+  ...QUIET,
   planted: true,
   plantAge: 0.5,
   lastKnownAge: 0.2,
@@ -111,6 +119,7 @@ assert.equal(flushBlocked.why, 'flush-blocked');
 assert.equal(flushBlocked.wantFlush, false);
 
 const flushRetry = decideIntent({
+  ...QUIET,
   planted: true,
   plantAge: 0.5,
   lastKnownAge: 0.2,
@@ -121,6 +130,7 @@ const flushRetry = decideIntent({
 assert.equal(flushRetry.intent, INTENT.FLUSH, 'under the fail cap a clear throw still flushes');
 
 const staleKnown = decideIntent({
+  ...QUIET,
   planted: true,
   plantAge: 0.5,
   lastKnownAge: 4,
@@ -130,6 +140,7 @@ const staleKnown = decideIntent({
 assert.equal(staleKnown.intent, INTENT.PIN, 'stale last-known must not flush (that would cheat)');
 
 const plantWrap = decideIntent({
+  ...QUIET,
   planted: true,
   plantAge: 5,
   lastKnownAge: 4,
@@ -140,6 +151,7 @@ assert.equal(plantWrap.intent, INTENT.WRAP);
 assert.equal(plantWrap.why, 'planted');
 
 const flushTimeout = decideIntent({
+  ...QUIET,
   planted: true,
   plantAge: 5,
   lastKnownAge: 0.2,
@@ -150,6 +162,7 @@ assert.equal(flushTimeout.intent, INTENT.WRAP, 'an unused grenade must not block
 assert.equal(flushTimeout.why, 'planted');
 
 const deaths = decideIntent({
+  ...QUIET,
   planted: true,
   plantAge: 0,
   lastKnownAge: 0.4,
@@ -162,6 +175,7 @@ assert.equal(deaths.wantFlush, true);
 assert.equal(deaths.banned, two);
 
 const deathsNoNade = decideIntent({
+  ...QUIET,
   planted: false,
   plantAge: 0,
   lastKnownAge: 0.4,
@@ -172,6 +186,7 @@ assert.equal(deathsNoNade.intent, INTENT.WRAP);
 assert.equal(deathsNoNade.wantFlush, false);
 
 const deathsStale = decideIntent({
+  ...QUIET,
   planted: true,
   plantAge: 1,
   lastKnownAge: 8,
@@ -182,19 +197,20 @@ assert.equal(deathsStale.intent, INTENT.WRAP);
 assert.equal(deathsStale.wantFlush, false, 'must not nade a last-known that went cold');
 
 const unseen = decideIntent({
+  ...QUIET,
   planted: false,
   plantAge: 0,
   lastKnownAge: 8,
   cluster: null,
   peekDeathCount: 2,
   hasGrenade: true,
-  anyVisual: false,
 });
 assert.equal(unseen.intent, INTENT.WRAP, 'unseen deaths on a bearing wrap');
 assert.equal(unseen.why, 'unseen-deaths');
 assert.equal(unseen.wantFlush, false, 'no nade without eyes');
 
 const seen = decideIntent({
+  ...QUIET,
   planted: false,
   plantAge: 0,
   lastKnownAge: 8,
@@ -234,8 +250,7 @@ const member = (id: number): Agent =>
     peek: { active: false },
     travel: { repathTimer: 0 },
   });
-const squad = new Squad(squadRng);
-squad.ai = { grid: null, cover: null, ctx: createTestContext() };
+const squad = new Squad({ grid: null, cover: null, ctx: createTestContext() }, squadRng);
 squad.intent = INTENT.WRAP;
 squad.why = 'unseen-deaths';
 squad.members = [member(1), member(2)];

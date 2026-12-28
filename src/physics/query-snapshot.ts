@@ -22,7 +22,7 @@ export type QuerySnapshot = Pick<
 export async function querySnapshot(
   world: StaticWorld,
   current: () => boolean = (): boolean => true
-): Promise<{ snapshot: QuerySnapshot; transfer: ArrayBuffer[]; bytes: number } | null> {
+): Promise<{ snapshot: QuerySnapshot; transfer: ArrayBuffer[] } | null> {
   const { version, nodeCount, triCount } = world;
   const valid = (): boolean =>
     current() &&
@@ -31,7 +31,6 @@ export async function querySnapshot(
     world.nodeCount === nodeCount &&
     world.triCount === triCount;
   const transfer: ArrayBuffer[] = [];
-  let bytes = 0;
   // Cooperative target, not a hard bound on allocation/GC or one copy chunk.
   let yieldAt = performance.now() + 2;
   async function copyArray<
@@ -41,7 +40,13 @@ export async function querySnapshot(
       | Uint16Array<ArrayBuffer>
       | Int32Array<ArrayBuffer>
       | Uint32Array<ArrayBuffer>,
-  >(source: { subarray(start: number, end: number): ArrayLike<number> }, copy: T): Promise<T> {
+  >(
+    source: { subarray(start: number, end: number): ArrayLike<number> },
+    ArrayType: new (length: number) => T,
+    length: number
+  ): Promise<T> {
+    // Once stale, the remaining arrays are never used: do not allocate them.
+    const copy = new ArrayType(valid() ? length : 0);
     for (let offset = 0; offset < copy.length; offset += 65536) {
       if (!valid()) break;
       copy.set(source.subarray(offset, Math.min(copy.length, offset + 65536)), offset);
@@ -51,19 +56,18 @@ export async function querySnapshot(
       }
     }
     transfer.push(copy.buffer);
-    bytes += copy.byteLength;
     return copy;
   }
 
-  const pos = await copyArray(world.pos, new Float32Array(triCount * 9));
-  const nrm = await copyArray(world.nrm, new Float32Array(triCount * 3));
-  const surface = await copyArray(world.surface, new Uint8Array(triCount));
-  const mask = await copyArray(world.mask, new Uint16Array(triCount));
-  const object = await copyArray(world.object, new Int32Array(triCount));
-  const triIndex = await copyArray(world.triIndex, new Uint32Array(triCount));
-  const nodeBounds = await copyArray(world.nodeBounds, new Float32Array(nodeCount * 6));
-  const nodeMeta = await copyArray(world.nodeMeta, new Int32Array(nodeCount * 2));
-  const triBounds = await copyArray(world.triBounds, new Float32Array(triCount * 6));
+  const pos = await copyArray(world.pos, Float32Array, triCount * 9);
+  const nrm = await copyArray(world.nrm, Float32Array, triCount * 3);
+  const surface = await copyArray(world.surface, Uint8Array, triCount);
+  const mask = await copyArray(world.mask, Uint16Array, triCount);
+  const object = await copyArray(world.object, Int32Array, triCount);
+  const triIndex = await copyArray(world.triIndex, Uint32Array, triCount);
+  const nodeBounds = await copyArray(world.nodeBounds, Float32Array, nodeCount * 6);
+  const nodeMeta = await copyArray(world.nodeMeta, Int32Array, nodeCount * 2);
+  const triBounds = await copyArray(world.triBounds, Float32Array, triCount * 6);
   // A stale world never becomes valid again, so this also covers copies cut short above.
   if (!valid()) return null;
 
@@ -85,7 +89,6 @@ export async function querySnapshot(
       triBounds,
     },
     transfer,
-    bytes,
   };
 }
 

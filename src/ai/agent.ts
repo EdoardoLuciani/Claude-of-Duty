@@ -78,7 +78,7 @@ export class Agent {
   declare ai: AiSystem;
   declare ctx: EngineContext;
   id: number = _nextId++;
-  declare ragdoll: ReturnType<PhysicsSystem['createRagdoll']> | null;
+  declare ragdoll: ReturnType<PhysicsSystem['createRagdollFromSkeleton']> | null;
   declare deadTime: number | undefined;
   declare rng: Rng;
   declare variantName: VariantName;

@@ -37,17 +37,7 @@ try {
     Object.defineProperty(slot.node, 'width', { get: (): number => 40 });
   hud.setVisible(true);
   const health = new HealthFx();
-  const { state } = new UiSystem();
-  const mapState = {
-    x: 0,
-    z: 0,
-    heading: 0,
-    fov: 80,
-    blips: [],
-    pulses: null,
-    pulseTime: 0,
-    playerY: 0,
-  };
+  const { state, _mmState: mapState } = new UiSystem();
   const models = {
     hit: new Hitmarkers(),
     arcs: new DamageArcs(),

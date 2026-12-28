@@ -5,39 +5,21 @@
 
 import * as THREE from 'three';
 
+import type { EngineEventMap } from '../core/events.ts';
 import { clamp01, DEG, lerp } from '../core/math.ts';
 import { approach } from './springs.ts';
 import { HEALTH } from './tuning.ts';
-
-interface DamageTakenPayload {
-  amount: number;
-  from: THREE.Vector3;
-  health: number;
-  direction: number;
-  armourAbsorbed: number;
-  armour: number;
-  plateBreak: boolean;
-}
-
-interface HealthStatePayload {
-  health: number;
-  fraction: number;
-  low: boolean;
-  suppression: number;
-  dead: boolean;
-  effect: number;
-}
 
 interface HealthContext {
   time: { elapsed: number };
   camera: { position: THREE.Vector3; rotation: { y: number } };
   events: {
-    emit(type: 'damage:taken', payload: DamageTakenPayload): void;
+    emit(type: 'damage:taken', payload: EngineEventMap['damage:taken']): void;
     emit(
       type: 'player:death',
       payload: { position: THREE.Vector3; from: THREE.Vector3 | null; amount: number }
     ): void;
-    emit(type: 'player:health', payload: HealthStatePayload): void;
+    emit(type: 'player:health', payload: EngineEventMap['player:health']): void;
     emit(type: 'player:heartbeat', payload: { strength: number; fraction: number }): void;
   };
 }
@@ -69,7 +51,7 @@ export class Health {
   beatAge: number = 1; // silence until the first recorded beat
   pulse: number = 0;
   effect: number = 0; // 0..1 overall low-health treatment weight
-  _payload: DamageTakenPayload = {
+  _payload: EngineEventMap['damage:taken'] = {
     amount: 0,
     from: new THREE.Vector3(),
     health: 0,
@@ -78,7 +60,7 @@ export class Health {
     armour: 0,
     plateBreak: false,
   };
-  _statePayload: HealthStatePayload = {
+  _statePayload: EngineEventMap['player:health'] = {
     health: HEALTH.max,
     fraction: 1,
     low: false,

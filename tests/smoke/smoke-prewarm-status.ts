@@ -52,7 +52,7 @@ for (const failure of [null, 'thrown', 'graph']) {
     viewScene: engine.viewScene,
     providers: { render },
   });
-  registry.add('world', new WorldSystem());
+  registry.addConstructor(WorldSystem);
   for (const dep of WorldSystem.deps) addLifecycle(registry, dep, {});
   addLifecycle(registry, 'early', {
     prewarmMaterials(): () => void {

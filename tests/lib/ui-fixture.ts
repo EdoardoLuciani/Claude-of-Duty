@@ -182,6 +182,7 @@ export function installUiDocument(): () => void {
   }
   const documentFixture: Document = fixture<Document>({
     createElement,
+    pointerLockElement: null,
     exitPointerLock(): void {},
     getElementById: (): null => null,
     addEventListener(): void {},

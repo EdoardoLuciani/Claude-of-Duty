@@ -13,7 +13,6 @@ export interface AttachmentOracle {
   _p0: Vector3;
   _p1: Vector3;
   _probe: CharacterController | null;
-  stats: { endpointChecks: number; repeatedStates?: number; savedMoves?: number };
   repeatState?: boolean;
   canStand(p: Vector3Like, radius?: number, height?: number): boolean;
 }
@@ -148,8 +147,6 @@ export type WorkerMessage =
       value: boolean;
       ms: number;
       moves: number;
-      repeatedStates?: number | undefined;
-      savedMoves?: number | undefined;
       queueMs?: number | undefined;
       costs?: QueryCosts | null;
     };

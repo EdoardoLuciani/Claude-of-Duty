@@ -210,7 +210,6 @@ for (const key of [moon, sun, moon]) {
     _sphere: new THREE.Sphere(),
     _sweep: new THREE.Sphere(),
     _sun: new THREE.Vector3(),
-    stats: fixture<AiSystem['stats']>({}),
   });
   const originalSun = celestial.sun.clone();
   skyLights.keyDirection.copy(originalSun); // negative control: former astronomical direction

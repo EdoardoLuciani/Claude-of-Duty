@@ -109,6 +109,7 @@ export class PlayerSystem {
     sprinting: false,
     sliding: false,
     ads: false,
+    adsProgress: 0,
     state: 'stand',
     grounded: true,
     airborne: false,
@@ -149,8 +150,9 @@ export class PlayerSystem {
   };
   _tmp: THREE.Vector3 = new THREE.Vector3();
   /** Last emitted discrete state, compared field-wise so no string is built. */
-  _prev: { state: PlayerState | null; stance: Movement['stance'] | null } & Required<
-    Pick<PlayerEventsMap['player:state'], 'sprinting' | 'sliding' | 'grounded' | 'ads' | 'mantling'>
+  _prev: { state: PlayerState | null; stance: Movement['stance'] | null } & Pick<
+    PlayerEventsMap['player:state'],
+    'sprinting' | 'sliding' | 'grounded' | 'ads' | 'mantling'
   > = {
     state: null,
     stance: null,
@@ -221,14 +223,12 @@ export class PlayerSystem {
   }
 
   _resolveSpawn(): { feet: THREE.Vector3; yaw: number } {
-    const out = { feet: new THREE.Vector3(0, 0.2, 0), yaw: 0 };
-    const sp = this.ctx.get('world').spawnPoints[0];
-    out.feet.copy(sp.position);
-    out.yaw = sp.yaw;
+    const { position, yaw } = this.ctx.get('world').spawnPoints[0];
+    const feet = position.clone();
     // Physics owns the exact floor; drop onto it so we never start embedded.
-    const gy = this.physics.groundHeight(out.feet.x, out.feet.z, out.feet.y + 6);
-    out.feet.y = Number.isFinite(gy) ? gy + 0.03 : out.feet.y + 0.2;
-    return out;
+    const gy = this.physics.groundHeight(feet.x, feet.z, feet.y + 6);
+    feet.y = Number.isFinite(gy) ? gy + 0.03 : feet.y + 0.2;
+    return { feet, yaw };
   }
 
   /**
@@ -643,7 +643,7 @@ export class PlayerSystem {
   get character(): import('../physics/character.ts').CharacterController | null {
     return this.movement.character;
   }
-  get state(): PlayerState | undefined {
+  get state(): PlayerState {
     return this._statePayload.state;
   }
   get stance(): 'stand' | 'crouch' | 'prone' {
@@ -783,15 +783,13 @@ export class PlayerSystem {
   }
 
   respawn(): void {
-    const sp = this.ctx.get('world').spawnPoints[0];
+    const { feet, yaw } = this._resolveSpawn();
     this.health.reset(true);
     this.health.addArmour(HEALTH.plateSize);
     this.healCtrl.reset();
-    const gy = this.physics.groundHeight(sp.position.x, sp.position.z, sp.position.y + 6);
-    const feetY = Number.isFinite(gy) ? gy + 0.03 : sp.position.y;
-    this.movement.yaw = sp.yaw;
+    this.movement.yaw = yaw;
     this.movement.pitch = 0;
-    this.movement.teleport(sp.position.x, feetY, sp.position.z);
+    this.movement.teleport(feet.x, feet.y, feet.z);
     this.rig.reset(STANCE.stand.eye);
     // Restart observers and AI placement run before the next player update.
     this._syncHitbox();

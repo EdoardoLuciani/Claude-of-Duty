@@ -34,7 +34,6 @@ export class HealthFx {
     this.armourFlash = Math.min(1, (plateBreak ? 0.85 : 0.3) + absorbed / 70);
   }
 
-  /** @param {object} s { health, maxHealth, armour, maxArmour, hurt, pulse } */
   update(dt: number, s: HealthState): void {
     const h = clamp01(s.health / s.maxHealth);
     this.hurt = damp(this.hurt, clamp01(s.hurt), 7, dt);
