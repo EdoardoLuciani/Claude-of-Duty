@@ -5,7 +5,7 @@
 
 import type { EngineContext, SystemId } from '../core/context.ts';
 import type { EngineEventMap, EngineEventName, ReloadPhase } from '../core/events.ts';
-import { isPlayerActor } from '../core/guards.ts';
+import { isPlayerActor, isRecord } from '../core/guards.ts';
 import { clamp, SPEED_OF_SOUND } from '../core/math.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { Rng } from '../core/rng.ts';
@@ -122,21 +122,6 @@ declare global {
   }
 }
 
-/** Names other subsystems already use, mapped onto our voices. */
-const UI_ALIAS: Record<string, string> = {
-  hit_flesh: 'hitmarker',
-  hit: 'hitmarker',
-  hit_head: 'headshot',
-  headshot: 'headshot',
-  hit_kill: 'kill',
-  hit_armour: 'armour',
-  player_hurt: 'damage',
-  hurt: 'damage',
-  weapon_fire_dry: 'dryfire',
-  dry: 'dryfire',
-  low_health: 'lowhealth',
-};
-
 /** Default bus per voice kind, so callers do not have to know the mix layout. */
 const BUS_FOR: Partial<Record<string, BusName>> = {
   shot: 'weapons',
@@ -146,8 +131,6 @@ const BUS_FOR: Partial<Record<string, BusName>> = {
   kill: 'ui',
   armour: 'ui',
   damage: 'ui',
-  armour_hit: 'ui',
-  armour_break: 'ui',
   market_buy: 'ui',
   market_equip: 'ui',
   market_open: 'ui',
@@ -162,30 +145,12 @@ const BUS_FOR: Partial<Record<string, BusName>> = {
   intel_beep: 'ui',
   intel_call: 'ui',
   bandage: 'ui',
-  lowhealth: 'ui',
   bark: 'voice',
   ambient: 'ambience',
 };
 
-/** Finite Vector3-ish check — one NaN from any subsystem must not throw. */
-function isVec(p: unknown): p is Vec3Like {
-  if (!p || typeof p !== 'object') return false;
-  return (
-    'x' in p &&
-    typeof p.x === 'number' &&
-    Number.isFinite(p.x) &&
-    'y' in p &&
-    typeof p.y === 'number' &&
-    Number.isFinite(p.y) &&
-    'z' in p &&
-    typeof p.z === 'number' &&
-    Number.isFinite(p.z)
-  );
-}
-
 function actorVoice(actor: unknown): number {
-  if (typeof actor !== 'object' || actor === null || !('id' in actor)) return 0;
-  return typeof actor.id === 'number' || typeof actor.id === 'string' ? Number(actor.id) | 0 : 0;
+  return isRecord(actor) && typeof actor.id === 'number' ? actor.id | 0 : 0;
 }
 
 export class AudioSystem {
@@ -277,7 +242,7 @@ export class AudioSystem {
     // silence and stay byte-identical.
     const kick = (): void => {
       this._disarmGesture();
-      this.start().catch((): void => {});
+      void this.start();
     };
     this._gestureHandler = kick;
     if (typeof addEventListener === 'function') {
@@ -356,7 +321,7 @@ export class AudioSystem {
       this.stats.started = true;
       // The shop may have opened while the graph was loading.
       if (this.ctx.get('market').open) {
-        void tentRadio.start().catch((): void => {});
+        void tentRadio.start();
         mixer.setShopMix(true);
       }
       this.stats.contextState = actx.state;
@@ -377,17 +342,13 @@ export class AudioSystem {
     this._callouts?.reset();
     this._callouts = null;
     this._stopMissiles(true);
-    try {
-      this.tentRadio?.dispose();
-      this.ambience?.dispose();
-      this.field?.dispose();
-      this.mixer?.dispose();
-      this.samples?.dispose();
-      this.bank?.dispose();
-      if (this.actx && this.actx.state !== 'closed') void this.actx.close();
-    } catch {
-      /* nothing useful to do */
-    }
+    this.tentRadio?.dispose();
+    this.ambience?.dispose();
+    this.field?.dispose();
+    this.mixer?.dispose();
+    this.samples?.dispose();
+    this.bank?.dispose();
+    if (this.actx && this.actx.state !== 'closed') void this.actx.close();
     this.tentRadio = this.ambience = this.field = this.mixer = this.samples = this.bank = null;
     this.actx = null;
     this.running = false;
@@ -404,105 +365,90 @@ export class AudioSystem {
 
   update(dt: number, ctx: AudioRuntimeContext): void {
     if (!this.running) return;
-    try {
-      const actx = this.actx!;
-      if (actx.state === 'suspended') return; // tab hidden, or resume pending
-      if (this._intelOperating && !this._intelAlarm) this._onIntelOperation({ active: true });
+    const actx = this.actx!;
+    if (actx.state === 'suspended') return; // tab hidden, or resume pending
+    if (this._intelOperating && !this._intelAlarm) this._onIntelOperation({ active: true });
 
-      /* ---- listener from the render camera ----------------------- */
-      const cam = ctx.camera;
-      cam.updateMatrixWorld();
-      const e = cam.matrixWorld.elements;
-      this.field!.setListener(e[12], e[13], e[14], -e[8], -e[9], -e[10], e[4], e[5], e[6]);
+    /* ---- listener from the render camera ----------------------- */
+    const cam = ctx.camera;
+    cam.updateMatrixWorld();
+    const e = cam.matrixWorld.elements;
+    this.field!.setListener(e[12], e[13], e[14], -e[8], -e[9], -e[10], e[4], e[5], e[6]);
 
-      /* ---- space probe ------------------------------------------- */
-      this._probeTimer -= dt;
-      const moved =
-        Math.abs(e[12] - this._lastProbe.x) +
-        Math.abs(e[13] - this._lastProbe.y) +
-        Math.abs(e[14] - this._lastProbe.z);
-      if (this._probeTimer <= 0 || moved > 1.6) {
-        this._probeTimer = 0.45;
-        this._lastProbe.x = e[12];
-        this._lastProbe.y = e[13];
-        this._lastProbe.z = e[14];
-        this._probeSpace(ctx, e[12], e[13], e[14]);
-      }
-
-      /* ---- subsystems -------------------------------------------- */
-      this.mixer!.update(dt);
-      this._callouts?.update();
-      this.field!.update();
-      for (const voice of this._missiles) if (voice.ended) this._missiles.delete(voice);
-      this.deafness = this.mixer!.deafness;
-      if (!this._ambienceApi) {
-        this._ambienceApi = {
-          distantVolley: (): void => this._distantVolley(),
-          distantBoom: (): void => this._distantBoom(),
-          oneShot: (): void => this._ambientOneShot(),
-        };
-      }
-      this.ambience!.update(dt, this._ambienceApi);
-
-      /* ---- head-locked voice teardown ---------------------------- */
-      const now = actx.currentTime;
-      for (const d of this._dry) {
-        if (!d.node || now < d.end) continue;
-        d.node.disconnect();
-        d.send?.disconnect();
-        d.node = null;
-        d.send = null;
-      }
-
-      /* ---- reset per-frame budgets ------------------------------- */
-      const b = this._budget;
-      b.impact = 0;
-      b.step = 0;
-      b.aiStep = 0;
-      b.shell = 0;
-      b.whizz = 0;
-
-      const s = this.stats;
-      s.voices = this.field!.stats.active;
-      s.dropped = this.field!.stats.dropped;
-      s.stolen = this.field!.stats.stolen;
-      s.rays = this.field!.stats.occlusionRays;
-      s.deafness = this.deafness;
-      s.contextState = actx.state;
-    } catch (err) {
-      this._error(err);
+    /* ---- space probe ------------------------------------------- */
+    this._probeTimer -= dt;
+    const moved =
+      Math.abs(e[12] - this._lastProbe.x) +
+      Math.abs(e[13] - this._lastProbe.y) +
+      Math.abs(e[14] - this._lastProbe.z);
+    if (this._probeTimer <= 0 || moved > 1.6) {
+      this._probeTimer = 0.45;
+      this._lastProbe.x = e[12];
+      this._lastProbe.y = e[13];
+      this._lastProbe.z = e[14];
+      this._probeSpace(ctx, e[12], e[13], e[14]);
     }
-  }
 
-  _error(err: unknown): void {
-    this.stats.errors++;
-    if (this.stats.errors < 6) console.error('[audio]', err);
-    if (this.stats.errors === 40) {
-      console.error('[audio] too many errors — disabling audio');
-      this.failed = true;
-      this._teardown();
+    /* ---- subsystems -------------------------------------------- */
+    this.mixer!.update(dt);
+    this._callouts?.update();
+    this.field!.update();
+    for (const voice of this._missiles) if (voice.ended) this._missiles.delete(voice);
+    this.deafness = this.mixer!.deafness;
+    if (!this._ambienceApi) {
+      this._ambienceApi = {
+        distantVolley: (): void => this._distantVolley(),
+        distantBoom: (): void => this._distantBoom(),
+        oneShot: (): void => this._ambientOneShot(),
+      };
     }
+    this.ambience!.update(dt, this._ambienceApi);
+
+    /* ---- head-locked voice teardown ---------------------------- */
+    const now = actx.currentTime;
+    for (const d of this._dry) {
+      if (!d.node || now < d.end) continue;
+      d.node.disconnect();
+      d.send?.disconnect();
+      d.node = null;
+      d.send = null;
+    }
+
+    /* ---- reset per-frame budgets ------------------------------- */
+    const b = this._budget;
+    b.impact = 0;
+    b.step = 0;
+    b.aiStep = 0;
+    b.shell = 0;
+    b.whizz = 0;
+
+    const s = this.stats;
+    s.voices = this.field!.stats.active;
+    s.dropped = this.field!.stats.dropped;
+    s.stolen = this.field!.stats.stolen;
+    s.rays = this.field!.stats.occlusionRays;
+    s.deafness = this.deafness;
+    s.contextState = actx.state;
   }
 
   /** Start one missile motor in the existing tracked pool. */
   startMissile(position: MissilePosition): MissileVoice | null {
-    if (!this.running || this.actx?.state !== 'running' || !isVec(position)) return null;
+    if (!this.running || this.actx?.state !== 'running') return null;
     const field = this.field!;
-    let emitter;
+    const dist = field.distanceTo(position.x, position.y, position.z);
+    const emitter = field.acquire({
+      x: position.x,
+      y: position.y,
+      z: position.z,
+      bus: 'explosions',
+      tracked: true,
+      priority: MISSILE_MIX.priority,
+      gain: MISSILE_MIX.gain,
+      send: MISSILE_MIX.send,
+      endTime: Infinity,
+    });
+    if (!emitter) return null;
     try {
-      const dist = field.distanceTo(position.x, position.y, position.z);
-      emitter = field.acquire({
-        x: position.x,
-        y: position.y,
-        z: position.z,
-        bus: 'explosions',
-        tracked: true,
-        priority: MISSILE_MIX.priority,
-        gain: MISSILE_MIX.gain,
-        send: MISSILE_MIX.send,
-        endTime: Infinity,
-      });
-      if (!emitter) return null;
       const voice = new MissileVoice(
         this.actx,
         field,
@@ -515,9 +461,8 @@ export class AudioSystem {
       this.stats.events++;
       return voice;
     } catch (error) {
-      emitter?.detach();
-      this._error(error);
-      return null;
+      emitter.detach();
+      throw error;
     }
   }
 
@@ -610,12 +555,6 @@ export class AudioSystem {
           plateBreak: o.plateBreak ?? false,
           level: o.level,
         });
-      case 'armour_hit':
-      case 'armour_break':
-        return this.samples!.hit(kind === 'armour_break' ? 'break' : 'armour', rng, {
-          when,
-          level: o.level,
-        });
       case 'impact':
         if (o.surface === 'flesh')
           return this.samples!.hit('flesh', rng, { when, level: o.energy });
@@ -700,46 +639,40 @@ export class AudioSystem {
     if (!this.running || this.actx!.state === 'suspended') return false;
     const actx = this.actx!,
       field = this.field!;
-    if (!Number.isFinite(x + y + z)) return this._playDry(kind, o, bus, o.send ?? 0.15);
-    try {
-      const dist = field.distanceTo(x, y, z);
-      if (dist > (o.maxDist ?? 320)) return false;
-      const delay = o.noDelay ? 0 : dist / SPEED_OF_SOUND;
-      const when = actx.currentTime + delay + (o.extraDelay ?? 0);
-      const voice = this._build(kind, when, dist, o);
-      const em = field.acquire({
-        x,
-        y,
-        z,
-        when,
-        dist,
-        bus,
-        priority,
-        // Selected presentation reference + fixed digital-bank energy matching.
-        // The sample selector and correction share the same perspective rule.
-        atten:
-          kind === 'shot'
-            ? reportDistanceGain(dist, o.profile ?? WEAPON_PROFILES.rifle, o.firstPerson)
-            : kind === 'grenade' || kind === 'bomb'
-              ? explosionDistanceGain(dist, kind)
-              : undefined,
-        send: o.send ?? voice.send,
-        gain: o.gain ?? 1,
-        endTime: voice.end,
-        occlusion: o.occlusion,
-        tracked: o.tracked,
-      });
-      if (!em) {
-        voice.node.disconnect();
-        return false;
-      }
-      field.hold(em, voice.node, voice.end);
-      this.stats.events++;
-      return true;
-    } catch (err) {
-      this._error(err);
+    const dist = field.distanceTo(x, y, z);
+    if (dist > (o.maxDist ?? 320)) return false;
+    const delay = o.noDelay ? 0 : dist / SPEED_OF_SOUND;
+    const when = actx.currentTime + delay + (o.extraDelay ?? 0);
+    const voice = this._build(kind, when, dist, o);
+    const em = field.acquire({
+      x,
+      y,
+      z,
+      when,
+      dist,
+      bus,
+      priority,
+      // Selected presentation reference + fixed digital-bank energy matching.
+      // The sample selector and correction share the same perspective rule.
+      atten:
+        kind === 'shot'
+          ? reportDistanceGain(dist, o.profile ?? WEAPON_PROFILES.rifle, o.firstPerson)
+          : kind === 'grenade' || kind === 'bomb'
+            ? explosionDistanceGain(dist, kind)
+            : undefined,
+      send: o.send ?? voice.send,
+      gain: o.gain ?? 1,
+      endTime: voice.end,
+      occlusion: o.occlusion,
+      tracked: o.tracked,
+    });
+    if (!em) {
+      voice.node.disconnect();
       return false;
     }
+    field.hold(em, voice.node, voice.end);
+    this.stats.events++;
+    return true;
   }
 
   /** Head-locked one-shot: own weapon, UI, player grunts, heartbeat. */
@@ -747,91 +680,63 @@ export class AudioSystem {
     if (!this.running || this.actx!.state === 'suspended') return false;
     const actx = this.actx!,
       mixer = this.mixer!;
-    try {
-      const when = actx.currentTime + (o.extraDelay ?? 0);
-      const voice = this._build(kind, when, o.dist ?? 0, o);
-      // Reuse the voice output at unity; it remains the teardown/steal handle.
-      const level = o.gain ?? 1;
-      const g = level === 1 ? voice.node : mkGain(actx, level);
-      if (g !== voice.node) voice.node.connect(g);
-      g.connect(mixer.bus(bus));
-      let sendNode = null;
-      const sendLevel = (o.send ?? send) * voice.send;
-      if (sendLevel > 0.001) {
-        sendNode = mkGain(actx, sendLevel);
-        g.connect(sendNode);
-        sendNode.connect(mixer.sendBus(bus));
-      }
-      // Claim a bookkeeping slot; steal the oldest if all are busy.
-      let slot = null;
-      for (let i = 0; i < this._dry.length; i++) {
-        const idx = (this._dryCursor + i) % this._dry.length;
-        if (!this._dry[idx].node) {
-          slot = this._dry[idx];
-          this._dryCursor = (idx + 1) % this._dry.length;
-          break;
-        }
-      }
-      if (!slot) {
-        slot = this._dry[this._dryCursor];
-        slot.node!.disconnect();
-        slot.send?.disconnect();
-        this._dryCursor = (this._dryCursor + 1) % this._dry.length;
-      }
-      slot.node = g;
-      slot.send = sendNode;
-      slot.end = voice.end + 0.05;
-      this.stats.events++;
-      return true;
-    } catch (err) {
-      this._error(err);
-      return false;
+    const when = actx.currentTime + (o.extraDelay ?? 0);
+    const voice = this._build(kind, when, o.dist ?? 0, o);
+    // Reuse the voice output at unity; it remains the teardown/steal handle.
+    const level = o.gain ?? 1;
+    const g = level === 1 ? voice.node : mkGain(actx, level);
+    if (g !== voice.node) voice.node.connect(g);
+    g.connect(mixer.bus(bus));
+    let sendNode = null;
+    const sendLevel = (o.send ?? send) * voice.send;
+    if (sendLevel > 0.001) {
+      sendNode = mkGain(actx, sendLevel);
+      g.connect(sendNode);
+      sendNode.connect(mixer.sendBus(bus));
     }
+    // Claim a bookkeeping slot; steal the oldest if all are busy.
+    let slot = null;
+    for (let i = 0; i < this._dry.length; i++) {
+      const idx = (this._dryCursor + i) % this._dry.length;
+      if (!this._dry[idx].node) {
+        slot = this._dry[idx];
+        this._dryCursor = (idx + 1) % this._dry.length;
+        break;
+      }
+    }
+    if (!slot) {
+      slot = this._dry[this._dryCursor];
+      slot.node!.disconnect();
+      slot.send?.disconnect();
+      this._dryCursor = (this._dryCursor + 1) % this._dry.length;
+    }
+    slot.node = g;
+    slot.send = sendNode;
+    slot.end = voice.end + 0.05;
+    this.stats.events++;
+    return true;
   }
 
-  /**
-   * Fire a one-shot. Tolerant on purpose: other subsystems call this with
-   * several different conventions and audio must never be the thing that throws.
-   *   play('impact', vec3, { surface })   play('hit_flesh', { gain: 0.7 })
-   *   play('shell', vec3, 0.8)
-   */
-  play(
-    kind: string,
-    position: Vec3Like | AudioOptions | number | null = null,
-    opts?: AudioOptions | number
-  ): boolean {
+  play(kind: string, position: Vec3Like | null = null, opts: AudioOptions = {}): boolean {
     // Rejected pin donor: silence until a convincing replacement is approved.
     if (kind === 'grenade_pin') return false;
-    if (typeof opts === 'number') opts = { gain: opts };
-    if (typeof position === 'number') {
-      opts = { gain: position };
-      position = null;
-    }
-    // A caller may have passed an options bag where a position goes.
-    if (position && !isVec(position)) {
-      opts = opts ?? position;
-      position = null;
-    }
-    opts = opts ?? {};
-    const k = UI_ALIAS[kind] ?? kind;
     if (position) {
       return this._playAt(
-        k,
+        kind,
         position.x,
         position.y,
         position.z,
         opts,
-        opts.bus ?? BUS_FOR[k] ?? 'foley',
+        opts.bus ?? BUS_FOR[kind] ?? 'foley',
         opts.priority ?? 0.5
       );
     }
-    return this._playDry(k, opts, opts.bus ?? BUS_FOR[k] ?? 'foley', opts.send ?? 0.15);
+    return this._playDry(kind, opts, opts.bus ?? BUS_FOR[kind] ?? 'foley', opts.send ?? 0.15);
   }
 
   ui(kind: string, level = 1): boolean {
     if (kind === 'grenade_pin') return false;
-    const k = UI_ALIAS[kind] ?? kind;
-    return this._playDry(k, { level }, BUS_FOR[k] ?? 'ui', k === 'heartbeat' ? 0.1 : 0);
+    return this._playDry(kind, { level }, BUS_FOR[kind] ?? 'ui', 0);
   }
 
   /** Adapter the `ui` subsystem probes for: playUi(id, gain). */
@@ -840,8 +745,7 @@ export class AudioSystem {
   }
 
   /** Adapter the `fx` subsystem probes for: playShell(position, gain). */
-  playShell(position: unknown, gain = 1): boolean {
-    if (!isVec(position)) return false;
+  playShell(position: Vec3Like, gain = 1): boolean {
     return this._playAt(
       'shell',
       position.x,
@@ -859,14 +763,9 @@ export class AudioSystem {
     const reaction = reactionKind(kind);
     if (!reaction) {
       if (this._calloutBlocks || !position || opts.radio || !isCalloutKind(kind)) return false;
-      try {
-        const played = this._callouts?.play(kind, position, opts.voice ?? 0, opts.level) ?? false;
-        if (played) this.stats.events++;
-        return played;
-      } catch (error) {
-        this._error(error);
-        return false;
-      }
+      const played = this._callouts?.play(kind, position, opts.voice ?? 0, opts.level) ?? false;
+      if (played) this.stats.events++;
+      return played;
     }
     const now = this.actx!.currentTime;
     if (!opts.force && (now - this._lastBarkTime < 0.42 || now < this._lastReactionEnd))
@@ -908,13 +807,9 @@ export class AudioSystem {
     }
     const actx = this.actx!;
     if (this._intelAlarm || !this.running || actx.state === 'suspended') return;
-    try {
-      this._intelAlarm = intelSiren(actx);
-      // Work is within arm's reach; keep the warning above gunfire/foley ducking.
-      this._intelAlarm.node.connect(this.mixer!.bus('ui'));
-    } catch (error) {
-      this._error(error);
-    }
+    this._intelAlarm = intelSiren(actx);
+    // Work is within arm's reach; keep the warning above gunfire/foley ducking.
+    this._intelAlarm.node.connect(this.mixer!.bus('ui'));
   }
 
   _wireEvents(ctx: AudioRuntimeContext): void {
@@ -978,7 +873,7 @@ export class AudioSystem {
       stopIntel();
       this._pauseMissiles();
       if (!this.running) return;
-      this.tentRadio?.start().catch((): void => {});
+      void this.tentRadio?.start();
       this.mixer?.setShopMix(true);
     });
     on('market:close', (): void => {
@@ -995,12 +890,7 @@ export class AudioSystem {
     const w = p.weapon;
     const name = typeof w === 'string' ? w : (w?.audio ?? w?.id);
     if (p.empty) {
-      this._playDry(
-        'dryfire',
-        { dryWeapon: typeof w === 'string' ? w : (w?.id ?? name) },
-        'weapons',
-        0.15
-      );
+      this._playDry('dryfire', { dryWeapon: typeof w === 'string' ? w : w?.id }, 'weapons', 0.15);
       return;
     }
 
@@ -1235,8 +1125,7 @@ export class AudioSystem {
     // player, and a hitmarker tick for being shot at is backwards. Incoming
     // damage is handled by _onDamageTaken.
     if (isPlayerActor(p.target)) return;
-    const armoured = p.part === 'armour' || ('armour' in p && p.armour === true);
-    this.ui(p.headshot ? 'headshot' : armoured ? 'armour' : 'hitmarker', 1);
+    this.ui(p.headshot ? 'headshot' : 'hitmarker', 1);
     if (p.killed) this.ui('kill', 1);
     else if (p.point && p.target && this.rng.float() < 0.3) {
       this.bark('hurt', p.point, { level: 0.85, voice: actorVoice(p.target) });
@@ -1245,8 +1134,8 @@ export class AudioSystem {
 
   _onDamageTaken(p: EngineEventMap['damage:taken']): void {
     if (!this.running) return;
-    const amount = Number.isFinite(p.amount) ? Math.max(0, p.amount) : 0;
-    const armourAbsorbed = Number.isFinite(p.armourAbsorbed) ? Math.max(0, p.armourAbsorbed) : 0;
+    const amount = Math.max(0, p.amount);
+    const armourAbsorbed = Math.max(0, p.armourAbsorbed);
     if (amount === 0 && armourAbsorbed === 0) return;
     // Subjective bodily damage (also explosions), not another literal gunshot.
     // UI is deliberately unducked/unmuffled; one composite has no propagation

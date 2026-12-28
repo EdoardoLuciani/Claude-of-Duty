@@ -12,7 +12,7 @@ interface RunSummary {
   wave?: number;
 }
 export class GameOverScreen {
-  declare onRestart: (() => void) | null;
+  declare onRestart: () => void;
   declare root: HTMLDialogElement;
   declare title: HTMLElement;
   declare summary: HTMLElement;
@@ -26,7 +26,7 @@ export class GameOverScreen {
   constructor(
     parent: HTMLElement,
     private readonly input: Input,
-    onRestart: (() => void) | null
+    onRestart: () => void
   ) {
     this.onRestart = onRestart;
     this.root = el('dialog', 'ow-gameover ow-dialog', parent);
@@ -74,7 +74,7 @@ export class GameOverScreen {
   restart(): void {
     if (!this.active || this.elapsed < this.delay) return;
     this.hide();
-    this.onRestart?.();
+    this.onRestart();
   }
 
   update(rawDt: number): void {

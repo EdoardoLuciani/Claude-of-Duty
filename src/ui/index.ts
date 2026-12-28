@@ -154,21 +154,12 @@ export class UiSystem {
       // Only player-sourced damage to other actors earns hit/kill feedback.
       // AI-on-AI damage and damage to the player must not draw a "YOU killed" row.
       if (isPlayerActor(e.target) || !isPlayerActor(e.source)) return;
-      const armoured = ('armour' in e && e.armour === true) || e.part === 'armour';
-      const kind = e.killed ? 'kill' : e.headshot ? 'head' : armoured ? 'armour' : 'hit';
+      const kind = e.killed ? 'kill' : e.headshot ? 'head' : 'hit';
       this.hitmarker(kind);
       if (e.killed) {
         this.killfeed.push({
           attacker: 'YOU',
-          victim:
-            e.target &&
-            typeof e.target === 'object' &&
-            'name' in e.target &&
-            typeof e.target.name === 'string'
-              ? e.target.name
-              : 'name' in e && typeof e.name === 'string'
-                ? e.name
-                : 'ENEMY',
+          victim: 'ENEMY',
           headshot: !!e.headshot,
           mine: true,
         });

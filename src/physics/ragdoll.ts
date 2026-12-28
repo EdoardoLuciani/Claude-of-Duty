@@ -147,7 +147,7 @@ const vertexKey = (x: number, y: number, z: number): string =>
 
 export class Ragdoll {
   id: number = _nextRagdollId++;
-  declare world: RagdollWorld | null;
+  declare world: RagdollWorld;
   declare gravity: number;
   declare iterations: number;
   declare mask: number;
@@ -194,7 +194,7 @@ export class Ragdoll {
   sleepTimer: number = 0;
   age: number = 0;
   // skeleton binding (filled by adoptSkeleton)
-  bones3D: Array<THREE.Bone | null> | null = null;
+  bones3D: THREE.Bone[] | null = null;
   _m4: THREE.Matrix4 = new THREE.Matrix4();
   _m4b: THREE.Matrix4 = new THREE.Matrix4();
   _q: THREE.Quaternion = new THREE.Quaternion();
@@ -204,7 +204,7 @@ export class Ragdoll {
   aabb: RagdollBounds = { minx: 0, miny: 0, minz: 0, maxx: 0, maxy: 0, maxz: 0 };
   _ss: ReturnType<typeof makeClosest> = makeClosest();
 
-  constructor(world: RagdollWorld | null, opts: RagdollOptions = {}) {
+  constructor(world: RagdollWorld, opts: RagdollOptions = {}) {
     this.world = world;
     this.gravity = opts.gravity ?? -20.6;
     this.iterations = opts.iterations ?? 6;
@@ -658,7 +658,7 @@ export class Ragdoll {
   /** Capsule bones vs the static world, with friction against the previous position. */
   _solveContacts(applyFriction: boolean): void {
     const w = this.world;
-    if (!w || w.triCount === 0) return;
+    if (w.triCount === 0) return;
     for (let i = 0; i < this.boneCount; i++) {
       const a = this.boneHead[i],
         c = this.boneTail[i];
@@ -699,8 +699,7 @@ export class Ragdoll {
         }
         param += cts.s[k] * d;
         wsum += d;
-        const sp = SURFACE_PROPS.at(w.surface[cts.tri[k]]);
-        if (sp) fric = sp.friction;
+        fric = SURFACE_PROPS[w.surface[cts.tri[k]]].friction;
       }
       const pl = Math.hypot(pushx, pushy, pushz);
       if (pl < 1e-6) continue;
@@ -937,28 +936,18 @@ export class Ragdoll {
   }
 
   /**
-   * Take ownership of a THREE.Skeleton. `boneMap` maps our bone index to a
-   * THREE.Bone (or a name). After this, writeToSkeleton() drives the mesh.
+   * Take ownership of a THREE.Skeleton. `boneMap` maps each ragdoll bone index
+   * to its THREE.Bone. After this, writeToSkeleton() drives the mesh.
    */
-  adoptSkeleton(
-    skeleton: THREE.Skeleton,
-    boneMap: Array<THREE.Bone | string | null> | Record<string, THREE.Bone | string | null>
-  ): this {
-    const bones = new Array<THREE.Bone | null>(this.boneCount).fill(null);
-    for (let i = 0; i < this.boneCount; i++) {
-      const entry = Array.isArray(boneMap)
-        ? (boneMap[i] ?? null)
-        : (boneMap[i] ?? boneMap[this.spec[i].name] ?? null);
-      if (!entry) continue;
-      bones[i] = typeof entry === 'string' ? (skeleton.getBoneByName(entry) ?? null) : entry;
-    }
+  adoptSkeleton(skeleton: THREE.Skeleton, boneMap: THREE.Bone[]): this {
+    const bones = boneMap.slice(0, this.boneCount);
     this.bones3D = bones;
     this.boneLocalOffset = new Float64Array(this.boneCount * 3);
     for (let i = 0; i < this.boneCount; i++) {
       const bone = bones[i],
         p = this.boneParent[i];
-      const parent = bone?.parent;
-      if (!bone || p < 0 || !parent || parent !== bones[p]) continue;
+      const parent = bone.parent;
+      if (p < 0 || !parent || parent !== bones[p]) continue;
       parent.getWorldScale(this._v3b);
       this._v3
         .fromArray(this.boneRestOffset, i * 3)
@@ -986,7 +975,6 @@ export class Ragdoll {
     const quat = this._q;
     for (let i = 0; i < this.boneCount; i++) {
       const bone = this.bones3D[i];
-      if (!bone) continue;
       this.getBoneTransform(i, pos, quat);
       this._m4b.compose(pos, quat, this._scale);
       if (bone.parent) {
@@ -1022,16 +1010,13 @@ export class Ragdoll {
 export function specFromSkeleton(
   skeleton: THREE.Skeleton,
   opts: SkeletonSpecOptions = {}
-): { spec: BoneSpec[]; boneMap: Array<THREE.Bone | undefined> } {
+): { spec: BoneSpec[]; boneMap: THREE.Bone[] } {
   const bones = skeleton.bones;
   const spec: Array<BoneSpec & { radius: number; mass: number }> = [];
-  const boneMap: Array<THREE.Bone | undefined> = [];
-  const indexOf = new Map<THREE.Bone, number>();
+  const boneMap: THREE.Bone[] = [];
   const v = new THREE.Vector3();
   const v2 = new THREE.Vector3();
   const totalMass = opts.mass ?? 82;
-
-  for (let i = 0; i < bones.length; i++) indexOf.set(bones[i], i);
 
   const specIndexOfBone = new Map<THREE.Bone, number>();
   for (let i = 0; i < bones.length; i++) {

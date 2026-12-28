@@ -84,9 +84,7 @@ export class GameSystem {
     });
 
     on('wave:complete', (e): void => {
-      const wave = Math.max(1, e.wave | 0);
-      const points = wave * SCORE.wave;
-      this.addScore(points, 'wave');
+      this.addScore(e.wave * SCORE.wave, 'wave');
     });
 
     on('player:death', (): void => resetSearchState(this._search));

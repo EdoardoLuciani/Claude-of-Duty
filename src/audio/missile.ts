@@ -61,8 +61,7 @@ export class MissileVoice {
   }
 
   move(position: MissilePosition, paused = false): void {
-    if (this.stopping || this.ended || !Number.isFinite(position.x + position.y + position.z))
-      return;
+    if (this.stopping || this.ended) return;
     this.emitter.moveTo(position.x, position.y, position.z, MISSILE_MIX.positionSmooth);
     this.setPaused(paused);
   }

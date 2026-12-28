@@ -104,9 +104,9 @@ function makeHarness(): WeaponHarness {
   // `sim.stats.fired` back into `wp.stats.fired` every frame.
   const shots = { live: 0, fired: 0, impacts: 0 };
   wp.sim = fixture<ProjectileSim>({
-    spawn(): null {
+    spawn(): ReturnType<ProjectileSim['spawn']> {
       shots.fired++;
-      return null;
+      return fixture({});
     },
     clear(): void {},
     stats: shots,
@@ -1558,9 +1558,9 @@ for (const [name, gate] of INTERRUPTIONS) {
   const dirs: THREE.Vector3[] = [];
   h.wp.sim = fixture<ProjectileSim>({
     clear(): void {},
-    spawn(o): null {
+    spawn(o): ReturnType<ProjectileSim['spawn']> {
       dirs.push(o.dir.clone());
-      return null;
+      return fixture({});
     },
   });
   h.wp.viewmodel.syncToCamera = (): void => {};

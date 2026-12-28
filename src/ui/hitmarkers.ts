@@ -57,7 +57,7 @@ export class Hitmarkers {
     it.a = k.s;
     it.b = k.ring;
     it.c = k.spin;
-    this.visuals[it.i].kind = kind in KINDS ? kind : 'hit';
+    this.visuals[it.i].kind = kind;
     return it;
   }
 

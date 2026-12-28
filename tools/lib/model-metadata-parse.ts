@@ -214,8 +214,8 @@ export function parseWorldManifest(value: unknown): WorldManifest {
           y0: number(volume.y0),
           y1: number(volume.y1),
           radius: number(volume.radius),
-          nx: optional(volume.nx, number),
-          nz: optional(volume.nz, number),
+          nx: number(volume.nx),
+          nz: number(volume.nz),
         };
       })
     ),

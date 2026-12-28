@@ -289,7 +289,7 @@ export class WeaponSystem {
     this._off.push(
       ctx.events.on('player:respawn', (): void => {
         this._resetHandEquipment();
-        this._viewmodel?.recoil.reset();
+        this.viewmodel.recoil.reset();
         this.radio.strikes = STRIKES_PER_LIFE;
         this.grenade.count = GRENADES_PER_LIFE;
         this.ui.clearPrompt();
@@ -305,7 +305,7 @@ export class WeaponSystem {
     // The shop suspends lateUpdate; shots already fired must not play with a later weapon.
     this._off.push(
       ctx.events.on('market:open', (): void => {
-        if (this._viewmodel) this.trigger.emitPending(this._viewmodel);
+        this.trigger.emitPending(this.viewmodel);
       })
     );
 
@@ -462,21 +462,12 @@ export class WeaponSystem {
     load: (id: WeaponId) => Promise<WeaponModelRecord>
   ): Promise<void> {
     const records = await Promise.all(
-      ids.map(async (id: WeaponId): Promise<WeaponModelRecord | null> => {
-        try {
-          return await load(id);
-        } catch (err: unknown) {
-          console.error(`[weapons] deferred load failed for ${id}`, err);
-          return null;
-        }
-      })
+      ids.map((id: WeaponId): Promise<WeaponModelRecord> => load(id))
     );
     let tris = 0;
     for (let i = 0; i < ids.length; i++) {
-      const record = records[i];
-      if (!record) continue;
       tris += this.viewmodel.addWeapon(
-        record,
+        records[i],
         this._requireState(ids[i]).def,
         this._requireState(ids[i]).attachments,
         this._attachments
@@ -1216,7 +1207,7 @@ export class WeaponSystem {
     this._flashlight = null;
     for (const asset of Object.values(this._attachments)) asset.dispose();
     this._attachments = {};
-    this.mats?.dispose();
+    this.mats.dispose();
   }
   /* oxlint-enable typescript/no-unnecessary-condition */
 }

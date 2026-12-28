@@ -346,7 +346,6 @@ export class AttachmentQueries {
     const scope = this.current;
     if (!scope) throw new Error('[ai worker] query outside planning scope');
     const key = [from.x, from.y, from.z, to.x, to.y, to.z, radius, height, maxSteps];
-    if (!key.every(Number.isFinite)) return false;
     return this.submit(key, from === scope.origin, immediate);
   }
   // Static full ladder proof; no immediate/main-thread motor fallback.
@@ -434,7 +433,7 @@ export class AttachmentQueries {
       scope.used.add(proof.id);
       return false;
     }
-    if (!this.ready || this.jobs.size >= MAX_JOBS) return false;
+    if (this.jobs.size >= MAX_JOBS) return false;
     const id = ++this.nextId,
       job = {
         id,

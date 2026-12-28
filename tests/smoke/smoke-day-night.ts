@@ -256,7 +256,6 @@ const fx = fixture<FxSystem>({
   _ambTop: new THREE.Vector3(),
   _ambBot: new THREE.Vector3(),
   _upView: new THREE.Vector3(),
-  _fog: new THREE.Vector4(),
 });
 const fxCtx = createTestContext({ camera: ctx.camera, providers });
 keyProxy.intensity = 4.3;

@@ -72,9 +72,9 @@ function makeRifle(seed: number): ArmedWeaponSystem {
 function fireRifle(wp: ArmedWeaponSystem): Array<boolean | undefined> {
   const spawned: Array<boolean | undefined> = [];
   wp.sim = fixture<ProjectileSim>({
-    spawn(o): null {
+    spawn(o): ReturnType<ProjectileSim['spawn']> {
       spawned.push(o.tracer);
-      return null;
+      return fixture({});
     },
   });
   for (let i = 0; i < 9; i++) {

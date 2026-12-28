@@ -1172,7 +1172,7 @@ export function spawnExit(
   }
 }
 
-/** Dispatch on surface name; unknown runtime surfaces fall back to concrete. */
+/** Dispatch on surface name. */
 export function spawnImpact(
   fx: ImpactFx,
   point: Vec3Like,
@@ -1181,12 +1181,5 @@ export function spawnImpact(
   surface: SurfaceName,
   energy: number
 ): void {
-  // Unknown runtime surfaces (untagged meshes) read as concrete.
-  (Object.hasOwn(IMPACTS, surface) ? IMPACTS[surface] : IMPACTS.concrete)(
-    fx,
-    point,
-    normal,
-    incident,
-    energy
-  );
+  IMPACTS[surface](fx, point, normal, incident, energy);
 }

@@ -4,7 +4,7 @@ import { BufferGeometry, Group, Mesh, MeshBasicMaterial, SkinnedMesh, Texture } 
 import { texture as textureNode, vec3, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 
-import { hasOwn, isClosable, isImageBitmap, isRecord } from '../../src/core/guards.ts';
+import { hasOwn, isClosable, isRecord } from '../../src/core/guards.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import {
   isGroup,
@@ -17,38 +17,15 @@ import { SURFACE, SURFACE_NAMES } from '../../src/physics/surfaces.ts';
 import { createFogCompute } from '../../src/render/fog-compute-webgpu.ts';
 import { setClass, setStyle } from '../../src/ui/util.ts';
 import { fixture } from '../lib/fixture.ts';
-import { FixtureImageBitmap, installImageBitmapFixture } from '../lib/image-bitmap.ts';
 
 for (const value of [null, undefined, 1, 'value', [], (): void => {}]) {
   assert.equal(isRecord(value), false);
-  assert.equal(isImageBitmap(value), false);
   assert.equal(isClosable(value), false);
 }
 assert.equal(isRecord({ value: 1 }), true);
 assert.equal(hasOwn({ value: 1 }, 'value'), true);
 assert.equal(hasOwn({ value: 1 }, 'constructor'), false);
 assert.equal(hasOwn({ value: 1 }, '__proto__'), false);
-const previousBitmap = Object.getOwnPropertyDescriptor(globalThis, 'ImageBitmap');
-try {
-  Reflect.deleteProperty(globalThis, 'ImageBitmap');
-  assert.equal(isImageBitmap({ width: 2, height: 2, close(): void {} }), false);
-} finally {
-  if (previousBitmap) Object.defineProperty(globalThis, 'ImageBitmap', previousBitmap);
-}
-const restoreImageBitmap = installImageBitmapFixture();
-try {
-  const image = new FixtureImageBitmap({ width: 2, height: 2 });
-  assert.equal(isImageBitmap(image), true);
-  assert.equal(
-    isImageBitmap({ width: 2, height: 2, close(): void {} }),
-    false,
-    'a native canvas rejects plain lookalikes'
-  );
-  assert.equal(isImageBitmap(Object.assign({}, image, { width: '2' })), false);
-  assert.equal(isImageBitmap(Object.assign({}, image, { close: true })), false);
-} finally {
-  restoreImageBitmap();
-}
 assert.equal(isClosable({ close(): void {} }), true);
 
 const geometry = new BufferGeometry();

@@ -91,7 +91,11 @@ function makeWp(): WeaponSystem {
   wp._restTask = wp._mountRest(['lmg'], async (): Promise<WeaponModelRecord> => {
     throw new Error('nope');
   });
-  await wp._restTask; // Load failure still resolves the task; it must not sell a ghost.
+  await assert.rejects(
+    wp._restTask,
+    /nope/,
+    'deferred weapon load failures must fail boot rather than leave a weapon permanently missing'
+  );
   assert.equal(wp.viewmodel.weapons.has('lmg'), false);
   assert.equal(wp.stats.tris, 0);
   assert.equal(wp.applyBuild('lmg', BASE_ATTACHMENTS), false);

@@ -18,30 +18,17 @@ export interface Subsystem {
 type PrewarmCleanup = (() => void) | void;
 export type FrameHook = 'fixedUpdate' | 'update' | 'lateUpdate';
 export type LifecycleHook = keyof Subsystem;
-export interface SystemDescriptor {
-  id: string;
-  name: string;
-  deps: string[];
-}
+type HookedSubsystem<K extends LifecycleHook> = Subsystem & {
+  [P in K]: NonNullable<Subsystem[P]>;
+};
 
-/** Validate static metadata at registration, including plain test/mock instances. */
-export function describeSystem(system: object): SystemDescriptor {
+function readDeps(system: object): readonly string[] {
   const ctor: unknown = system.constructor;
-  if ((typeof ctor !== 'function' && typeof ctor !== 'object') || ctor === null) {
-    throw new Error('subsystem is missing a constructor');
-  }
-  const name = 'name' in ctor && typeof ctor.name === 'string' ? ctor.name : 'Subsystem';
-  if (!('id' in ctor) || typeof ctor.id !== 'string' || !ctor.id) {
-    throw new Error(`${name} is missing a static id`);
-  }
+  if (typeof ctor !== 'function' && (typeof ctor !== 'object' || ctor === null)) return [];
   const deps: unknown = 'deps' in ctor ? ctor.deps : undefined;
-  if (
-    deps !== undefined &&
-    (!Array.isArray(deps) || !deps.every((dep: unknown): dep is string => typeof dep === 'string'))
-  ) {
-    throw new Error(`${name} has invalid static deps`);
-  }
-  return { id: ctor.id, name, deps: deps === undefined ? [] : deps };
+  return Array.isArray(deps)
+    ? deps.filter((dep: unknown): dep is string => typeof dep === 'string')
+    : [];
 }
 
 /** A constructor's literal ID determines its instance contract, not a union of providers. */
@@ -64,31 +51,40 @@ export class Registry<
 > {
   #providers: { [K in keyof Systems]?: Systems[K] } = {};
   #systems = new Map<string, Subsystem>();
+  #ids = new WeakMap<Subsystem, string>();
+  #deps = new WeakMap<Subsystem, readonly string[]>();
   #order: Subsystem[] = [];
   #cache = new Map<LifecycleHook, Subsystem[]>();
 
   add(...[id, system]: Registration<Systems>): this {
-    return this.#insert(id, system);
+    return this.#insert(id, system, readDeps(system));
   }
 
   addConstructor<Args extends unknown[]>(
     SystemClass: SystemConstructor<Systems, Args>,
     ...args: Args
   ): this {
-    return this.#insert(SystemClass.id, new SystemClass(...args));
+    return this.#insert(SystemClass.id, new SystemClass(...args), SystemClass.deps ?? []);
   }
 
-  #insert<K extends keyof Systems & string>(id: K, system: Systems[K]): this {
-    const descriptor = describeSystem(system);
-    if (descriptor.id !== id)
-      throw new Error(`subsystem id "${descriptor.id}" does not match registration "${id}"`);
+  #insert<K extends keyof Systems & string>(
+    id: K,
+    system: Systems[K],
+    deps: readonly string[]
+  ): this {
     if (this.#systems.has(id)) throw new Error(`duplicate subsystem id "${id}"`);
     // defineProperty also handles IDs such as "__proto__" as ordinary own keys.
     Object.defineProperty(this.#providers, id, { value: system, configurable: true });
     this.#systems.set(id, system);
+    this.#ids.set(system, id);
+    this.#deps.set(system, deps);
     this.#order = [];
     this.invalidate();
     return this;
+  }
+
+  idOf(system: Subsystem): string {
+    return this.#ids.get(system) ?? 'unknown';
   }
 
   get<K extends keyof Systems & string>(id: K): Systems[K] {
@@ -116,7 +112,7 @@ export class Registry<
       const sys = this.#systems.get(id);
       if (!sys) throw new Error(`"${from}" depends on unregistered subsystem "${id}"`);
       seen.set(id, 0);
-      for (const dep of describeSystem(sys).deps) visit(dep, id);
+      for (const dep of this.#deps.get(sys) ?? []) visit(dep, id);
       seen.set(id, 1);
       out.push(sys);
     };
@@ -132,8 +128,9 @@ export class Registry<
   #systemsWith = (method: LifecycleHook): Subsystem[] =>
     this.ordered.filter((system): boolean => typeof system[method] === 'function');
 
-  with(method: LifecycleHook): Subsystem[] {
-    return this.#cache.getOrInsertComputed(method, this.#systemsWith);
+  with<K extends LifecycleHook>(method: K): HookedSubsystem<K>[] {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- #systemsWith filters to systems implementing `method`.
+    return this.#cache.getOrInsertComputed(method, this.#systemsWith) as HookedSubsystem<K>[];
   }
 
   invalidate(): void {

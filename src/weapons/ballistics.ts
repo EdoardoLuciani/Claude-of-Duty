@@ -109,8 +109,8 @@ export class ProjectileSim {
    * @param {object} o origin, dir (unit), speed, damage, penetration, dragK,
    *                   maxRange, weapon, tracer
    */
-  spawn(o: SpawnOptions): Projectile | null {
-    let p = null;
+  spawn(o: SpawnOptions): Projectile {
+    let p: Projectile | null = null;
     for (let i = 0; i < this.pool.length; i++) {
       if (!this.pool[i].alive) {
         p = this.pool[i];
@@ -119,11 +119,9 @@ export class ProjectileSim {
     }
     if (!p) {
       // Oldest round yields its slot rather than dropping the shot.
-      p = this.live.at(0);
-      if (!p) return null;
+      p = this.live.shift()!;
       this._emitResolved(p, p.pos, 'recycled');
       this._retire(p);
-      this.live.shift();
     }
     p.alive = true;
     p.pos.copy(o.origin);

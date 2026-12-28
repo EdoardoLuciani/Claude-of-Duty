@@ -75,7 +75,7 @@ export abstract class SettingsMenu {
   pages: HTMLElement[] = [];
 
   abstract get prefs(): Preferences;
-  abstract volumeControl(): VolumeControl | null;
+  abstract volumeControl(): VolumeControl;
 
   constructor(parent: HTMLElement, options: SettingsOptions) {
     const { id } = options;
@@ -207,7 +207,6 @@ export abstract class SettingsMenu {
     // ---- audio -------------------------------------------------------------
     const audio = this._page('Audio', (): void => {
       const control = this.volumeControl();
-      if (!control) return;
       const defaults = defaultVolumes();
       for (const key of VOLUME_KEYS) control.setVolume(key, defaults[key]);
       forgetPreferences(['volumes']);
@@ -229,10 +228,10 @@ export abstract class SettingsMenu {
         100,
         1,
         (v): string => {
-          this.volumeControl()?.setVolume(key, v);
+          this.volumeControl().setVolume(key, v);
           return v <= 0 ? 'MUTED' : `${v}%`;
         },
-        { detail, save: (): void => this.volumeControl()?.saveVolume(key) }
+        { detail, save: (): void => this.volumeControl().saveVolume(key) }
       );
       this.volumes.set(key, slider);
     }
@@ -368,7 +367,7 @@ export abstract class SettingsMenu {
     this.shake.set(prefs.firingShake);
     this.worldScale.set(prefs.worldScale * 100);
     const volumes = this.volumeControl();
-    if (volumes) for (const [key, slider] of this.volumes) slider.set(volumes.volumes[key]);
+    for (const [key, slider] of this.volumes) slider.set(volumes.volumes[key]);
   }
 
   dispose(): void {

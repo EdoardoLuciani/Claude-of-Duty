@@ -110,7 +110,7 @@ export class LedgeProbe {
     const hi = feetY + Math.min(m.maxHeight + 0.1, standHeight - 0.12);
     if (hi <= lo) return LEDGE_NONE;
     this._p0.set(c.position.x, lo, c.position.z);
-    this._p1.set(c.position.x, Math.max(lo, hi), c.position.z);
+    this._p1.set(c.position.x, hi, c.position.z);
     this._dir.set(fx, 0, fz);
 
     const wall = phys.capsuleCast(this._p0, this._p1, radius * 0.86, this._dir, m.reach, mask);
@@ -262,7 +262,7 @@ export class MantleMotion {
     this.surface = ledge.surface;
     this.fx = fx;
     this.fz = fz;
-    this.side = side || 1;
+    this.side = side;
 
     if (ledge.kind === LEDGE_VAULT) {
       this.duration = ledge.fast ? m.vaultTime : m.vaultTime * 1.45;
@@ -289,7 +289,7 @@ export class MantleMotion {
   }
 
   get progress(): number {
-    return this.duration > 0 ? clamp01(this.t / this.duration) : 1;
+    return clamp01(this.t / this.duration);
   }
 
   /** Advance and write the curve outputs. Returns true while still climbing. */
@@ -325,9 +325,9 @@ export class MantleMotion {
     // Camera: dip as the arms load, ride up with a shoulder roll, tiny settle.
     const load = Math.sin(clamp01(u / 0.34) * Math.PI) * (1 - smoothstep(0.5, 1, u));
     this.camY = -0.075 * load + 0.03 * Math.sin(clamp01((u - 0.55) / 0.45) * Math.PI);
-    this.camForward = 0.05 * Math.sin(clamp01(u) * Math.PI);
+    this.camForward = 0.05 * Math.sin(u * Math.PI);
     this.camPitch = -5.2 * DEG * load + 2.1 * DEG * smoothstep(0.6, 1, u);
-    this.camRoll = this.side * 3.2 * DEG * Math.sin(clamp01(u) * Math.PI);
+    this.camRoll = this.side * 3.2 * DEG * Math.sin(u * Math.PI);
   }
 
   /** A single low arc that carries momentum through — a hurdle, not a climb. */
@@ -342,7 +342,7 @@ export class MantleMotion {
       (clearance - this.startY) * smootherstep(0, 0.42, u) +
       (this.landY - clearance) * smootherstep(0.42, 1, u);
 
-    const arc = Math.sin(clamp01(u) * Math.PI);
+    const arc = Math.sin(u * Math.PI);
     this.camY = -0.045 * arc;
     this.camForward = 0.04 * arc;
     this.camPitch = -3.1 * DEG * arc;

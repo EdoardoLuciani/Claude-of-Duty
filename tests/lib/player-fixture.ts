@@ -92,7 +92,7 @@ export function initializeWeaponStates(
 /** A sim that never spawns, so its physics is never queried. */
 export function inertProjectileSim(): ProjectileSim {
   const sim = new ProjectileSim(createTestContext({ providers: { physics: new PhysicsSystem() } }));
-  sim.spawn = (): null => null;
+  sim.spawn = (): ReturnType<ProjectileSim['spawn']> => fixture({});
   sim.clear = (): void => {};
   return sim;
 }

@@ -22,8 +22,3 @@ export function hasOwn<T extends object>(object: T, key: PropertyKey): key is ke
 export function isClosable(value: unknown): value is { close(): void } {
   return isRecord(value) && typeof value.close === 'function';
 }
-
-/** Canvas requires a native image instance, not a structurally similar object. */
-export function isImageBitmap(value: unknown): value is ImageBitmap {
-  return typeof ImageBitmap !== 'undefined' && value instanceof ImageBitmap;
-}

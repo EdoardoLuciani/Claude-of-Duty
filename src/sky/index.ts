@@ -122,7 +122,7 @@ export class SkySystem {
   declare luts: SkyLuts;
   declare raymarchSky: ReturnType<typeof createRaymarchSky>;
   declare skyScreen: ReturnType<typeof createSkySample>;
-  declare dome: THREE.Mesh;
+  declare dome: ReturnType<typeof createSkyDome>;
   declare envPass: BakePass;
   // ---- lights -----------------------------------------------------------
   // Celestial sources are data; render owns the actual directional light.
@@ -179,12 +179,6 @@ export class SkySystem {
     const r = ctx.get('render');
     this.render = r;
     this.renderer = r.renderer;
-    if (!isStrictWebGpu(this.renderer)) {
-      throw new Error(
-        '[sky] the TSL sky requires the strict WebGPU renderer from ' +
-          'src/render/webgpu-device.ts. No WebGL fallback is provided.'
-      );
-    }
     const q = ctx.config.q;
     const { fixedClock } = SESSION_MODE_POLICY[ctx.config.mode];
     const clockRate = ctx.config.deterministic || fixedClock ? 0 : CLOCK.hoursPerSecond;
@@ -543,9 +537,7 @@ export class SkySystem {
     this._offRestart?.();
     this.luts.dispose();
     this.ctx.scene.remove(this.dome);
-    if (Array.isArray(this.dome.material))
-      for (const material of this.dome.material) material.dispose();
-    else this.dome.material.dispose();
+    this.dome.material.dispose();
     this.envPass.dispose();
     this.envEquirect.dispose();
     // The sky owns this environment; leave another owner's replacement alone.
@@ -555,10 +547,4 @@ export class SkySystem {
     this._pmremTarget?.dispose();
     this.pmrem.dispose();
   }
-}
-
-/** True only for the strict device built by `src/render/webgpu-device.ts`. */
-function isStrictWebGpu(renderer: Renderer | null | undefined): boolean {
-  const backend = renderer?.backend;
-  return backend !== undefined && 'isWebGPUBackend' in backend && backend.isWebGPUBackend === true;
 }

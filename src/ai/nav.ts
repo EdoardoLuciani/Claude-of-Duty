@@ -434,7 +434,6 @@ export class SurfaceNav {
 
   /** Convert a sampled/evidence height to feet, then use the same attachment rule. */
   sampleGround(x: number, z: number, y: number, out: THREE.Vector3): number {
-    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return 0;
     const floor = this.physics.groundHeight(x, z, y + INFANTRY.stepHeight);
     if (
       !Number.isFinite(floor) ||
@@ -730,20 +729,26 @@ export class CoverMap {
     threat: THREE.Vector3,
     opts: CoverPickOptions = {}
   ): NavCoverPoint | null | typeof NAV_PENDING | typeof NAV_CANCELLED {
-    if (!this.grid) return null;
-    const result = this.grid.worker
-      ? this.grid.worker.run(
+    const grid = this.grid;
+    if (!grid) return null;
+    const result = grid.worker
+      ? grid.worker.run(
           opts.id ?? -1,
           opts.elevated ? 'elevation' : 'cover',
-          (): BakedCoverPoint | null => this._pick(pos, threat, opts),
+          (): BakedCoverPoint | null => this._pick(grid, pos, threat, opts),
           pos
         )
-      : this._pick(pos, threat, opts);
+      : this._pick(grid, pos, threat, opts);
     if (result === NAV_PENDING) this.lastReject = 'pending';
     if (result === NAV_CANCELLED) this.lastReject = 'superseded';
     return result;
   }
-  _pick(pos: THREE.Vector3, threat: THREE.Vector3, opts: CoverPickOptions): NavCoverPoint | null {
+  _pick(
+    grid: SurfaceNav,
+    pos: THREE.Vector3,
+    threat: THREE.Vector3,
+    opts: CoverPickOptions
+  ): NavCoverPoint | null {
     const wantMin = opts.minRange ?? 6,
       wantMax = opts.maxRange ?? 26;
     const claimId = opts.id ?? -1,
@@ -751,12 +756,11 @@ export class CoverMap {
       maxTravel = opts.maxTravel ?? 22;
     const yRef = opts.elevated ? null : (opts.yRef ?? pos.y),
       yTol = 1.6;
-    if (!this.grid) return null;
-    const ref = this.grid.project(pos, this._v3),
-      component = this.grid.walkingComponents.get(ref);
+    const ref = grid.project(pos, this._v3),
+      component = grid.walkingComponents.get(ref);
     if (component === undefined) return null;
     const points = this.byComponent.get(component);
-    if (!ref || !points) return null;
+    if (!points) return null;
     this._candidates.fill(null);
     this._scores.fill(-Infinity);
     this.lastReject = 'no-candidate';
@@ -842,8 +846,8 @@ export class CoverMap {
         continue;
       }
       this._v.set(p.x, p.y, p.z);
-      const goal = this.grid.project(this._v, this._v3, null, true);
-      if (!goal || this.grid.walkingComponents.get(goal) !== component) {
+      const goal = grid.project(this._v, this._v3, null, true);
+      if (!goal || grid.walkingComponents.get(goal) !== component) {
         this.lastReject = 'attachment';
         continue;
       }
@@ -851,7 +855,7 @@ export class CoverMap {
         this.lastReject = 'no-firing-peek';
         continue;
       }
-      if (this.grid.worker?.pending) return null;
+      if (grid.worker?.pending) return null;
       if (claimId >= 0) {
         this.release(claimId);
         p.claimed = claimId;

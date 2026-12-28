@@ -24,25 +24,24 @@ class IndirectEnvironmentNode extends EnvironmentNode {
     if (!isLightingContext(context)) throw new Error('[render] missing native lighting context');
     const coat = context.lightingModel.clearcoatRadiance;
     const transfer = f.transfer;
-    if (transfer) {
-      const n = negateOnBackSide(normalWorldGeometry);
-      // Skeletons distinguish shader variants in Three's cache; owStatic does not.
-      const field = (
-        this.view || builder.object instanceof SkinnedMesh
-          ? transfer.local.sample(
-              positionWorld,
-              n,
-              context.irradiance,
-              this.view ? 'view' : undefined
-            )
-          : transfer.sample(positionWorld, n, context.irradiance)
-      ).toVar();
-      context.irradiance.assign(field.rgb);
-      const access = field.a,
-        local = field.rgb.mul(1 / Math.PI);
-      context.radiance.assign(mix(local, context.radiance, access));
-      if (coat) coat.assign(mix(local, coat, access));
-    }
+    if (!transfer) throw new Error('[render] missing sky transfer');
+    const n = negateOnBackSide(normalWorldGeometry);
+    // Skeletons distinguish shader variants in Three's cache; owStatic does not.
+    const field = (
+      this.view || builder.object instanceof SkinnedMesh
+        ? transfer.local.sample(
+            positionWorld,
+            n,
+            context.irradiance,
+            this.view ? 'view' : undefined
+          )
+        : transfer.sample(positionWorld, n, context.irradiance)
+    ).toVar();
+    context.irradiance.assign(field.rgb);
+    const access = field.a,
+      local = field.rgb.mul(1 / Math.PI);
+    context.radiance.assign(mix(local, context.radiance, access));
+    if (coat) coat.assign(mix(local, coat, access));
     return;
   }
 }
@@ -67,7 +66,7 @@ export class IndirectLighting {
     private readonly ctx: Pick<EngineContext, 'viewCamera'>,
     private readonly renderer: Renderer
   ) {}
-  patch(material: Material | null | undefined): void {
+  patch(material: Material): void {
     if (!(material instanceof MeshStandardNodeMaterial) || this._patches.has(material)) return;
     // oxlint-disable-next-line typescript/unbound-method -- preserve hook identity; call with its original receiver below.
     const original = material.setupEnvironment;
@@ -92,7 +91,7 @@ export class IndirectLighting {
       if (builder.renderer !== renderer) return env;
       // Shared library materials can appear in BOTH passes. Viewmodel prewarm
       // compiles them in a temporary scene, but always with the view camera.
-      return env instanceof EnvironmentNode && env.envNode !== null
+      return env && env.envNode !== null
         ? wrapEnvironment(env.envNode, builder.camera === viewCamera)
         : env;
     };

@@ -115,18 +115,10 @@ for (const field of ['x', 'z', 'y0', 'y1', 'nx', 'nz']) {
   for (const bad of [undefined, 'invalid', NaN, Infinity, -Infinity]) {
     const ladder: Record<string, unknown> = { ...authored, [field]: bad };
     if (bad === undefined) delete ladder[field];
-    // Deliberately enter as an untyped caller: WorldQueries must reject malformed ladders.
-    const malformedWorld: unknown = Reflect.construct(WorldQueries, [
-      { ...manifest, volumes: [ladder] },
-    ]);
-    assert.ok(malformedWorld instanceof WorldQueries);
-    const f = fixture(null, malformedWorld),
-      before = snapshot(f);
-    assert.equal(f.movement._tryClimb(1), false, `reject malformed ${field}: ${String(bad)}`);
-    assert.deepEqual(
-      snapshot(f),
-      before,
-      'malformed boundary cannot commit climb or character state'
+    assert.throws(
+      (): unknown => parseWorldManifest({ ...manifest, volumes: [ladder] }),
+      /\[models\]/,
+      `reject malformed ${field}: ${String(bad)} at the manifest boundary`
     );
   }
 }

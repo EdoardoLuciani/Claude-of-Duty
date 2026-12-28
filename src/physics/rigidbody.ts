@@ -18,9 +18,6 @@ interface HalfExtents {
   x?: number;
   y?: number;
   z?: number;
-  0?: number;
-  1?: number;
-  2?: number;
 }
 export interface RigidBodyOptions {
   shape?: BodyShape;
@@ -112,9 +109,9 @@ export class RigidBody {
   constructor(opts: RigidBodyOptions = {}) {
     this.shape = opts.shape ?? 'box';
 
-    const hx = opts.halfExtents?.x ?? opts.halfExtents?.[0] ?? 0.1;
-    const hy = opts.halfExtents?.y ?? opts.halfExtents?.[1] ?? 0.1;
-    const hz = opts.halfExtents?.z ?? opts.halfExtents?.[2] ?? 0.1;
+    const hx = opts.halfExtents?.x ?? 0.1;
+    const hy = opts.halfExtents?.y ?? 0.1;
+    const hz = opts.halfExtents?.z ?? 0.1;
     this.hx = hx;
     this.hy = hy;
     this.hz = hz;
@@ -442,7 +439,7 @@ export class RigidBodyWorld {
         b.position.z += dz * adv;
         // Reflect with restitution + tangential friction, and convert some of
         // the tangential slide into spin so it tumbles instead of skating.
-        const sp = SURFACE_PROPS[this.world.surface[hit.tri]] ?? SURFACE_PROPS[0];
+        const sp = SURFACE_PROPS[this.world.surface[hit.tri]];
         const e = Math.sqrt(Math.max(0, b.restitution * sp.restitution));
         const mu = Math.sqrt(Math.max(0, b.friction * sp.friction));
         const vn =
@@ -658,7 +655,7 @@ export class RigidBodyWorld {
         this._cp[k * 3 + 1] = dpy;
         this._cp[k * 3 + 2] = dpz;
         this._cd[k] = deepest;
-        const sp = SURFACE_PROPS[w.surface[dtri]] ?? SURFACE_PROPS[0];
+        const sp = SURFACE_PROPS[w.surface[dtri]];
         this._cf[k] = Math.sqrt(Math.max(0, b.friction * sp.friction));
         this._ce[k] = Math.sqrt(Math.max(0, b.restitution * sp.restitution));
         this._cs[k] = w.surface[dtri];

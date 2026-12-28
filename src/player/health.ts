@@ -233,7 +233,7 @@ export class Health {
     const f = this.fraction;
     const wound = Math.sqrt(clamp01((H.lowThreshold - f) / H.lowThreshold));
     const since = this.ctx.time.elapsed - this.lastDamageTime;
-    const fresh = 1 - clamp01((since - 0.4) / Math.max(0.01, H.effect.woundSettle));
+    const fresh = 1 - clamp01((since - 0.4) / H.effect.woundSettle);
     const target = wound * lerp(H.effect.persistScale, 1, fresh);
     this.effect = approach(this.effect, this.dead ? 0 : target, 0.25, dt);
 

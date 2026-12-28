@@ -83,7 +83,7 @@ try {
     }
   }
   class InitializedBackend extends THREE.WebGPUBackend {
-    device = device;
+    override device = device;
   }
   const backend = new InitializedBackend({ canvas: document.createElement('canvas') });
   const initializedGame = new THREE.Renderer(backend);

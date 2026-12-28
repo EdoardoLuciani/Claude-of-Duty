@@ -8,14 +8,14 @@ import type { Health } from './health.ts';
 import { HEALING } from './tuning.ts';
 
 interface HealInput {
-  frozen?: boolean;
-  enabled?: boolean;
-  fire?: boolean;
-  firePressed?: boolean;
-  ads?: boolean;
-  wheel?: number;
+  frozen: boolean;
+  enabled: boolean;
+  fire: boolean;
+  firePressed: boolean;
+  ads: boolean;
+  wheel: number;
   action(name: string): boolean;
-  actionPressed?(name: string): boolean;
+  actionPressed(name: string): boolean;
 }
 
 interface HealPayload {
@@ -27,7 +27,7 @@ interface HealPayload {
 }
 
 interface HealContext {
-  input?: HealInput | null;
+  input: HealInput;
   get(id: 'weapons'): Pick<EngineSystems['weapons'], 'beginHeal' | 'endHeal' | 'setHealProgress'>;
   get(id: 'audio'): Pick<EngineSystems['audio'], 'playUi'>;
   events: { emit(type: 'player:heal', payload: HealPayload): void };
@@ -37,11 +37,11 @@ interface HealPlayer {
   health: Health;
   controlEnabled: boolean;
   ctx: HealContext;
-  sprinting?: boolean;
-  sliding?: boolean;
-  mantling?: boolean;
-  airborne?: boolean;
-  movement?: { jumped?: boolean };
+  sprinting: boolean;
+  sliding: boolean;
+  mantling: boolean;
+  airborne: boolean;
+  movement: { jumped: boolean };
 }
 
 interface HealHudState {
@@ -140,12 +140,7 @@ export class HealController {
   update(dt: number): void {
     const p = this.player;
     const input = p.ctx.input;
-    const live =
-      p.controlEnabled &&
-      !p.health.dead &&
-      input != null &&
-      !input.frozen &&
-      input.enabled !== false;
+    const live = p.controlEnabled && !p.health.dead && !input.frozen && input.enabled;
 
     if (this.active) {
       if (!live) {
@@ -170,7 +165,7 @@ export class HealController {
       return;
     }
 
-    if (live && input.actionPressed?.('heal')) this.tryStart();
+    if (live && input.actionPressed('heal')) this.tryStart();
   }
 
   _stop(): void {
@@ -181,23 +176,23 @@ export class HealController {
 
   _motionCancel(): boolean {
     const p = this.player;
-    return !!(p.sprinting || p.sliding || p.mantling || p.airborne || p.movement?.jumped);
+    return p.sprinting || p.sliding || p.mantling || p.airborne || p.movement.jumped;
   }
 
   /** Combat/pause requests on this frame — player.update runs before weapons/ui. */
   _busyInput(input: HealInput): boolean {
-    return !!(
+    return (
       input.fire ||
       input.firePressed ||
       input.ads ||
-      input.actionPressed?.('reload') ||
-      input.actionPressed?.('grenade') ||
-      input.actionPressed?.('radio') ||
-      input.actionPressed?.('pause') ||
-      input.actionPressed?.('inspect') ||
-      input.actionPressed?.('slot1') ||
-      input.actionPressed?.('slot2') ||
-      input.wheel
+      input.actionPressed('reload') ||
+      input.actionPressed('grenade') ||
+      input.actionPressed('radio') ||
+      input.actionPressed('pause') ||
+      input.actionPressed('inspect') ||
+      input.actionPressed('slot1') ||
+      input.actionPressed('slot2') ||
+      input.wheel !== 0
     );
   }
 

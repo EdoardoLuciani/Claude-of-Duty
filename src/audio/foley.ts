@@ -329,10 +329,6 @@ export function uiSound(
       }
       break;
     }
-    case 'lowhealth': {
-      tone({ wave: 'sine', hz: 92, at: t0, dur: 0.9, level: 0.45, attack: 0.05, decay: 0.55 });
-      break;
-    }
     default: {
       tone({ wave: 'sine', hz: 1200, at: t0, dur: 0.08, level: 0.26, decay: 0.03 });
     }

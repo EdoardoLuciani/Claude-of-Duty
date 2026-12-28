@@ -35,8 +35,6 @@ interface MuzzleWeapon {
   id?: string;
   muzzleGas?: MuzzleGas;
   class?: string;
-  kind?: string;
-  name?: string;
 }
 type MuzzleFx = Pick<
   FxSystem,
@@ -193,8 +191,7 @@ function profileFor(weapon?: string | MuzzleWeapon): MuzzleProfile {
   if (!weapon) return MUZZLE_PROFILES.rifle;
   if (typeof weapon !== 'string' && weapon.muzzleGas === 'trapped')
     return MUZZLE_PROFILES.suppressed;
-  const key =
-    typeof weapon === 'string' ? weapon : (weapon.class ?? weapon.id ?? weapon.kind ?? weapon.name);
+  const key = typeof weapon === 'string' ? weapon : (weapon.class ?? weapon.id);
   if (!key) return MUZZLE_PROFILES.rifle;
   const k = key.toLowerCase();
   for (const [name, profile] of PROFILE_ENTRIES) if (k.includes(name)) return profile;
@@ -230,7 +227,7 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   // Approximate averaging a brief pulse over the frame. At low FPS, the
   // displayed frame persists longer, so show less glare rather than more.
   const shutter = fx.ctx.time.dt;
-  const ported = typeof o.weapon === 'object' && o.weapon.muzzleGas === 'ported';
+  const ported = typeof o.weapon !== 'string' && o.weapon?.muzzleGas === 'ported';
   const device = ported ? PORTED.flash : FLASH_HIDER;
   const classCd = (prof.light / MUZZLE_PROFILES.rifle.light) * FLASH_PEAK_CD * device;
   const pulse =

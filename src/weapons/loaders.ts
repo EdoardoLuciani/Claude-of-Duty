@@ -4,7 +4,7 @@ import { loadGLTF } from '../core/gltf-loader.ts';
 import { requiredNode } from './authored-model.ts';
 import { type AuthoredWeaponSpec, makeAuthoredWeapon } from './authored-weapon.ts';
 import { AX338 } from './ax338.ts';
-import { isWeaponId, WEAPON_DEFS } from './defs.ts';
+import { WEAPON_DEFS } from './defs.ts';
 import type { WeaponId } from './defs.ts';
 import { EVOLYS } from './evolys.ts';
 import { M4 } from './m4.ts';
@@ -28,10 +28,9 @@ export const WEAPON_URLS = Object.values(SPECS).map((spec): string => spec.url);
 
 /** Gameplay and preview mount the same required authored assets. */
 export async function loadWeapon(
-  id: string,
+  id: WeaponId,
   renderer: Pick<Renderer, 'hasFeature'>
 ): Promise<WeaponModelRecord> {
-  if (!isWeaponId(id)) throw new Error(`[weapons] unknown weapon ${id}`);
   const spec = SPECS[id];
   const model = makeAuthoredWeapon(await loadGLTF(renderer, spec.url), spec);
   // Fail this weapon's load, not the batch it is mounted with.

@@ -800,7 +800,7 @@ export class PhysicsSystem {
         out.ballisticSurfaceIndex = out.surfaceIndex;
         out.sheetThickness = 0;
         out.ragdollBone = i;
-        out.part = rd.spec[i]?.name ?? null;
+        out.part = rd.spec[i].name;
       }
     }
     return best;
@@ -1051,8 +1051,8 @@ export class PhysicsSystem {
     e.from.copy(from);
     e.to.copy(to);
     e.shot = shot.shot;
-    e.shooter = shot.shooter ?? null;
-    e.weapon = shot.weapon ?? null;
+    e.shooter = shot.shooter;
+    e.weapon = shot.weapon;
     e.speed = shot.speed;
     e.tracer = shot.tracer;
     this.ctx.events.emit('bullet:segment', e);
@@ -1206,10 +1206,7 @@ export class PhysicsSystem {
     if (!spec.length) return null;
     const { transform, ...options } = opts;
     const rd = this.createRagdoll({ ...options, bones: spec });
-    rd.adoptSkeleton(
-      skeleton,
-      boneMap.map((bone): THREE.Bone | null => bone ?? null)
-    );
+    rd.adoptSkeleton(skeleton, boneMap);
     rd.actor = opts.actor ?? skinnedMesh;
     return rd;
   }
@@ -1268,10 +1265,7 @@ export class PhysicsSystem {
   }
 
   lateUpdate(): void {
-    for (let i = 0; i < this.ragdolls.length; i++) {
-      const rd = this.ragdolls[i];
-      if (rd.bones3D) rd.writeToSkeleton();
-    }
+    for (let i = 0; i < this.ragdolls.length; i++) this.ragdolls[i].writeToSkeleton();
     this.stats.bodies = this.bodies.bodies.length;
     this.stats.ragdolls = this.ragdolls.length;
     this.stats.characters = this.characters.length;
@@ -1283,7 +1277,7 @@ export class PhysicsSystem {
     this.stats.nodes = this.staticWorld.nodeCount;
     this.stats.buildMs = this.staticWorld.buildMs;
     let n = 0;
-    for (const o of this.staticWorld.objects) if (o && o.alive) n++;
+    for (const o of this.staticWorld.objects) if (o) n++;
     this.stats.objects = n;
     // One line per meaningful rebuild so other agents can see, in the capture
     // log, whether their geometry actually reached the collision world.

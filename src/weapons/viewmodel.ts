@@ -331,7 +331,7 @@ export class Viewmodel {
     // animation stack backwards (a negative step snaps ADS straight to 1).
     dt = dt > 0 ? (dt < 0.1 ? dt : 0.1) : 0;
     // Resolve clip callbacks before resolving pose/FOV; holster can activate another gun.
-    if (this.clip) this.advanceClip(this.clip, dt);
+    if (this.clip) this.advanceClip(this.clip, this.active, dt);
 
     const w = this.active;
     this.armR.updatePose(dt);
@@ -364,9 +364,7 @@ export class Viewmodel {
   }
 
   /** Play `c` forward, firing the events it passes. */
-  private advanceClip(c: Clip, dt: number): void {
-    const w = this.active;
-    if (!w) return;
+  private advanceClip(c: Clip, w: WeaponEntry, dt: number): void {
     // The arms swing the gun out of and into the holster: a heavier build moves slower.
     const swing = c.name === 'draw' || c.name === 'holster';
     this.clipT += swing ? dt * w.def.clipRate : dt;

@@ -225,7 +225,7 @@ export class PlayerSystem {
   _resolveSpawn(): { feet: THREE.Vector3; yaw: number } {
     const out = { feet: new THREE.Vector3(0, 0.2, 0), yaw: 0 };
     const sp = this.ctx.get('world').spawn(0);
-    if (sp?.position) {
+    if (sp) {
       out.feet.copy(sp.position);
       out.yaw = sp.yaw;
     }
@@ -553,15 +553,7 @@ export class PlayerSystem {
     // Direction indicators need the *shooter*, not the impact point: `ai` sets
     // `point` to where the round landed (which is the player), and `from` to the
     // muzzle. Using `point` pinned every arc to dead ahead.
-    const source = e.source;
-    const sourcePosition =
-      typeof source === 'object' &&
-      source !== null &&
-      'position' in source &&
-      source.position instanceof THREE.Vector3
-        ? source.position
-        : null;
-    const from = e.from ?? sourcePosition ?? e.point ?? null;
+    const from = e.from ?? e.point ?? null;
     this.applyDamage(e.amount, from, { type: 'bullet' });
   }
 
@@ -731,7 +723,7 @@ export class PlayerSystem {
     from: THREE.Vector3 | null,
     opts: { yaw?: number; type?: string } = {}
   ): number {
-    const dealt = this.health.damage(amount, from ?? null, { yaw: this.movement.yaw, ...opts });
+    const dealt = this.health.damage(amount, from, { yaw: this.movement.yaw, ...opts });
     if (dealt > 0) this.healCtrl.cancel('damage');
     return dealt;
   }
@@ -801,7 +793,7 @@ export class PlayerSystem {
     this.health.reset(true);
     this.health.addArmour(HEALTH.plateSize);
     this.healCtrl.reset();
-    if (sp?.position) {
+    if (sp) {
       const gy = this.physics.groundHeight(sp.position.x, sp.position.z, sp.position.y + 6);
       const feetY = Number.isFinite(gy) ? gy + 0.03 : sp.position.y;
       this.movement.yaw = sp.yaw;
@@ -902,7 +894,7 @@ export class PlayerSystem {
   // Engine teardown disposes every system, even one whose init never ran or failed.
   /* oxlint-disable typescript/no-unnecessary-condition */
   dispose(): void {
-    for (const off of this._offEvents) off?.();
+    for (const off of this._offEvents) off();
     this._offEvents.length = 0;
     if (this.hitbox) {
       this.physics?.removeCollider(this.hitbox);

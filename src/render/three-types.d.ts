@@ -33,9 +33,10 @@ declare module 'three/src/nodes/core/Node.js' {
 // creation and receives its always-resolving promise.
 declare module 'three/src/renderers/common/Backend.js' {
   export default interface Backend {
+    device: GPUDevice;
     createRenderPipeline(renderObject: unknown, promises: Array<Promise<void>> | null): void;
     // DataMap: the backend's per-resource record, e.g. a texture's GPUTexture.
-    get(object: object): { texture?: unknown; buffer?: unknown };
+    get(object: object): { texture?: GPUTexture; buffer?: GPUBuffer | null };
   }
 }
 

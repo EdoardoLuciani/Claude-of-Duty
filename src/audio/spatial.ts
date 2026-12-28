@@ -136,19 +136,11 @@ class Emitter {
     holdEmitterParam(this.distGain.gain, t);
     holdEmitterParam(this.sendGain.gain, t);
     if (this._connected) {
-      try {
-        this.panner.disconnect(this._connected);
-      } catch {
-        /* noop */
-      }
+      this.panner.disconnect();
       this._connected = false;
     }
     if (this._sendConnected) {
-      try {
-        this.sendGain.disconnect(this._sendConnected);
-      } catch {
-        /* noop */
-      }
+      this.sendGain.disconnect();
       this._sendConnected = false;
     }
     if (this.attached) {
@@ -174,12 +166,7 @@ class Emitter {
 export class SpatialField {
   actx!: BaseAudioContext;
   mixer!: Mixer;
-  ctx!: SpatialContext | null;
-  /**
-   * @param {BaseAudioContext} actx
-   * @param {import('./mixer.ts').Mixer} mixer
-   * @param {object} ctx engine context (for physics raycasts); may be null
-   */
+  ctx!: SpatialContext;
   emitters: Emitter[] = [];
   // Preallocated scratch — update() must never allocate.
   _lp: Point3 = { x: 0, y: 1.6, z: 0 };
@@ -194,7 +181,7 @@ export class SpatialField {
   };
   occlusionEnabled: boolean = true;
 
-  constructor(actx: BaseAudioContext, mixer: Mixer, ctx: SpatialContext | null) {
+  constructor(actx: BaseAudioContext, mixer: Mixer, ctx: SpatialContext) {
     this.actx = actx;
     this.mixer = mixer;
     this.ctx = ctx;
@@ -213,29 +200,22 @@ export class SpatialField {
     uy: number,
     uz: number
   ): void {
-    // Firefox still has no AudioParam listener position; it uses setPosition().
-    const l = this.actx.listener as Omit<AudioListener, 'positionX'> &
-      Partial<Pick<AudioListener, 'positionX'>>;
+    const l = this.actx.listener;
     const t = this.actx.currentTime;
     this._lp.x = px;
     this._lp.y = py;
     this._lp.z = pz;
-    if (l.positionX) {
-      // setTargetAtTime rather than a hard set: the doppler-free smoothing kills
-      // the zipper noise you otherwise get from a 60 Hz position update.
-      l.positionX.setTargetAtTime(px, t, 0.02);
-      l.positionY.setTargetAtTime(py, t, 0.02);
-      l.positionZ.setTargetAtTime(pz, t, 0.02);
-      l.forwardX.setTargetAtTime(fx, t, 0.02);
-      l.forwardY.setTargetAtTime(fy, t, 0.02);
-      l.forwardZ.setTargetAtTime(fz, t, 0.02);
-      l.upX.setTargetAtTime(ux, t, 0.05);
-      l.upY.setTargetAtTime(uy, t, 0.05);
-      l.upZ.setTargetAtTime(uz, t, 0.05);
-    } else {
-      l.setPosition(px, py, pz);
-      l.setOrientation(fx, fy, fz, ux, uy, uz);
-    }
+    // setTargetAtTime rather than a hard set: the doppler-free smoothing kills
+    // the zipper noise you otherwise get from a 60 Hz position update.
+    l.positionX.setTargetAtTime(px, t, 0.02);
+    l.positionY.setTargetAtTime(py, t, 0.02);
+    l.positionZ.setTargetAtTime(pz, t, 0.02);
+    l.forwardX.setTargetAtTime(fx, t, 0.02);
+    l.forwardY.setTargetAtTime(fy, t, 0.02);
+    l.forwardZ.setTargetAtTime(fz, t, 0.02);
+    l.upX.setTargetAtTime(ux, t, 0.05);
+    l.upY.setTargetAtTime(uy, t, 0.05);
+    l.upZ.setTargetAtTime(uz, t, 0.05);
   }
 
   get listenerPos(): Point3 {
@@ -265,8 +245,7 @@ export class SpatialField {
    */
   occlusionAt(x: number, y: number, z: number): number {
     if (!this.occlusionEnabled) return 0;
-    const phys = this.ctx?.get('physics');
-    if (!phys) return 0;
+    const phys = this.ctx.get('physics');
     const l = this._lp;
     const dx = x - l.x,
       dy = y - l.y,
@@ -401,14 +380,12 @@ export class SpatialField {
     // Re-evaluate one tracked emitter per frame: 40 emitters at 60 fps is a
     // 1.5 Hz refresh worst case, which is plenty for beds and walking NPCs and
     // costs at most two raycasts a frame.
-    if (this.emitters.length) {
-      for (let n = 0; n < this.emitters.length; n++) {
-        this._trackCursor = (this._trackCursor + 1) % this.emitters.length;
-        const e = this.emitters[this._trackCursor];
-        if (!e.free && e.tracked) {
-          this.refresh(e);
-          break;
-        }
+    for (let n = 0; n < this.emitters.length; n++) {
+      this._trackCursor = (this._trackCursor + 1) % this.emitters.length;
+      const e = this.emitters[this._trackCursor];
+      if (!e.free && e.tracked) {
+        this.refresh(e);
+        break;
       }
     }
   }

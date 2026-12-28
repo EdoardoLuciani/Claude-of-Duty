@@ -250,7 +250,7 @@ export class Sights {
     const viewTan = Math.tan((vm.ctx.viewCamera.fov * Math.PI) / 360);
     const ringRadius = (s * viewTan * Math.tan((optic.ringMoa ?? 0) * MOA_HALF)) / worldTan;
     // Below pixel resolution, use the optic's explicit small readability floor.
-    const height = vm.ctx.get('render')?.screenSize.height ?? vm.ctx.canvas.height;
+    const height = vm.ctx.get('render').screenSize.height;
     const dotRadius =
       s *
       viewTan *
@@ -282,9 +282,6 @@ export class Sights {
   updateScope(w: WeaponEntry, ads: number): void {
     const { vm } = this;
     this.ads = ads;
-    // Holster 'end' calls setActive() earlier in this same update(). Always
-    // drive visibility from the live weapon so we don't undig the one we hid.
-    if (vm.active) w = vm.active;
     const optic = w.mountedOptic?.optic;
     const scoped = optic?.kind === 'scope';
     const accessory = vm.holdingAccessory;

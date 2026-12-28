@@ -61,7 +61,7 @@ export class Vault {
     const lx = agent.position.x + fwd.x * INFANTRY.vaultDistance;
     const lz = agent.position.z + fwd.z * INFANTRY.vaultDistance;
     const y = agent.ai.groundAt(lx, lz, agent.position.y + 2.2);
-    if (!Number.isFinite(y) || Math.abs(y - agent.position.y) > 1.3) return;
+    if (Math.abs(y - agent.position.y) > 1.3) return;
     _v2.set(lx, y, lz);
     if (!agent.ai.grid.canVault(agent.position, _v2, agent.travel.path[agent.travel.pathIndex]))
       return;

@@ -34,10 +34,10 @@ function buildTexture(size = 64, power = 3.4): THREE.DataTexture {
 
 interface GroundedAgent {
   position: THREE.Vector3;
-  scale?: number;
-  crouch?: boolean;
+  scale: number;
+  crouch: boolean;
   yaw: number;
-  animator?: { bonePos(name: string, out: THREE.Vector3): void };
+  animator: { bonePos(name: string, out: THREE.Vector3): void };
 }
 
 const contactShadowMaterial = (tex: THREE.DataTexture, opacity: number): THREE.MeshBasicMaterial =>
@@ -159,8 +159,7 @@ export class GroundShadows {
    */
   addActor(agent: GroundedAgent): void {
     const p = agent.position;
-    if (!Number.isFinite(p.y)) return;
-    const scale = agent.scale ?? 1;
+    const scale = agent.scale;
     const crouch = agent.crouch ? 0.86 : 1;
     if (this._nBody < this.capacity) {
       this._place(
@@ -175,11 +174,9 @@ export class GroundShadows {
       );
     }
     const an = agent.animator;
-    if (!an?.bonePos) return;
     for (const name of FEET) {
       if (this._nFeet >= this.feet.instanceMatrix.count) break;
       an.bonePos(name, this._foot);
-      if (!Number.isFinite(this._foot.y)) continue;
       // A boot 6 cm off the floor still darkens it; at 35 cm it does not. The
       // contact shrinks rather than fading, which is what a real one does.
       const h = this._foot.y - p.y;

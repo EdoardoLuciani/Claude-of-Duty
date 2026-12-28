@@ -4,6 +4,7 @@ import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import type GTAONode from 'three/addons/tsl/display/GTAONode.js';
 import { lut3D } from 'three/addons/tsl/display/Lut3DNode.js';
+import type ClusteredLightsNode from 'three/addons/tsl/lighting/ClusteredLightsNode.js';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
 import {
   builtinAOContext,
@@ -61,10 +62,6 @@ import { createGlare } from './glare-webgpu.ts';
 import type { createGradeLut } from './lut.ts';
 import { HALF_FLOAT_MAX, packHdr, preGain } from './pre-gain.ts';
 import { TemporalResolve } from './temporal-resolve.ts';
-
-function hasClusterSize(node: object): node is { setSize(width: number, height: number): void } {
-  return 'setSize' in node && typeof node.setSize === 'function';
-}
 
 export interface PostPass {
   order?: number;
@@ -162,9 +159,8 @@ export function createWorldViewPipeline(
   prePass.contextNode = context(guides);
   worldPass.contextNode = context({ ...guides, getOutput: packHdr });
   worldPass.lighting = new ClusteredLighting();
-  const worldLights = worldPass.lighting.getNode(scene);
-  if (!hasClusterSize(worldLights))
-    throw new Error('[render] clustered lighting node lacks setSize');
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ClusteredLighting.getNode() always returns ClusteredLightsNode in Three r188.
+  const worldLights = worldPass.lighting.getNode(scene) as ClusteredLightsNode;
   const clusterSize = new Vector2();
   const viewPass = pass(viewScene, viewCamera, { samples: 0 });
   // Environment hooks specialize by camera. Give the view pass an explicit
@@ -181,17 +177,16 @@ export function createWorldViewPipeline(
   const callViewHook = (hook: unknown, r: Renderer, s: Scene, c: Camera, target: unknown): void => {
     if (typeof hook === 'function') Reflect.apply(hook, viewScene, [r, s, c, target]);
   };
-  const beforeRender: ViewRenderHook = (r, s, c, target): void => {
-    if (oldBefore) callViewHook(oldBefore, r, s, c, target);
+  const beforeView: ViewRenderHook = (r, s, c, target): void => {
+    callViewHook(oldBefore, r, s, c, target);
     if (target !== viewPass.renderTarget) return;
     r.getClearColor(savedColor);
     savedAlpha = r.getClearAlpha();
     r.setClearColor(0, 0);
   };
-  const beforeView = beforeRender;
   const afterView: ViewRenderHook = (r, s, c, target): void => {
     if (target === viewPass.renderTarget) r.setClearColor(savedColor, savedAlpha);
-    if (oldAfter) callViewHook(oldAfter, r, s, c, target);
+    callViewHook(oldAfter, r, s, c, target);
   };
   // The pinned WebGPU Scene hooks differ from Object3D's WebGL signatures.
   Reflect.set(viewScene, 'onBeforeRender', beforeView);

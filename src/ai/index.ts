@@ -225,7 +225,7 @@ export class AiSystem {
   _sun: THREE.Vector3 = new THREE.Vector3(0, 1, 0);
   _lodStats: { irrelevant: number } = { irrelevant: 0 };
   declare _off: Array<() => void>;
-  declare _planningAlive?: Set<number>;
+  private readonly _planningAlive = new Set<number>();
   declare phys: PhysicsSystem;
 
   static readonly id = 'ai';
@@ -380,7 +380,6 @@ export class AiSystem {
     });
 
     on('intel:noise', (e): void => {
-      if (!Number.isFinite(e.loudness) || e.loudness <= 0) return;
       for (const a of this.agents) if (a.alive) a.hear(e.position, e.loudness);
     });
 
@@ -453,7 +452,6 @@ export class AiSystem {
       nav.dispose();
       throw error;
     }
-    this.grid?.dispose();
     this.grid = nav;
     this.cover = new CoverMap(nav, phys);
     this.stats.navMs = performance.now() - t0;
@@ -650,7 +648,7 @@ export class AiSystem {
     const refY = anchor.position.y;
     const place = (x: number, z: number): boolean => {
       if (!grid.sampleGround(x, z, refY, p)) return false;
-      if (!Number.isFinite(p.x + p.y + p.z) || Math.abs(p.y - refY) > 1.4) return false;
+      if (Math.abs(p.y - refY) > 1.4) return false;
       if (route?.length && !this._usablePatrol(p, route, cache).length) return false;
       return true;
     };
@@ -1008,7 +1006,6 @@ export class AiSystem {
   }
 
   update(dt: number, ctx: EngineContext): void {
-    this._planningAlive ??= new Set();
     this._planningAlive.clear();
     for (const a of this.agents) if (a.alive && !a.staged) this._planningAlive.add(a.id);
     if (this.grid?.worker) {
@@ -1333,12 +1330,7 @@ export class AiSystem {
 
   /** Unit vector toward the rendered key light (moon at night). */
   _sunDirection(): THREE.Vector3 {
-    const sky = this.ctx.get('sky');
-    const d = sky.keyDirection;
-    if (Number.isFinite(d.x)) this._sun.copy(d);
-    else this._sun.set(0.3, 0.8, 0.4);
-    if (this._sun.lengthSq() < 1e-8) this._sun.set(0, 1, 0);
-    return this._sun.normalize();
+    return this._sun.copy(this.ctx.get('sky').keyDirection).normalize();
   }
 
   /** An actor is pixel-irrelevant only if both its inflated sphere (+4 m slack) and its
@@ -1393,8 +1385,8 @@ export class AiSystem {
     for (const off of this._off ?? []) off();
     for (const a of this.agents) a.dispose();
     this.agents.length = 0;
-    this.ladderClaims?.clear();
-    this._ladderQueue?.clear();
+    this.ladderClaims.clear();
+    this._ladderQueue.clear();
     this.squads.length = 0;
     clearGrenades(this._grenades, this.phys);
     this.ground?.dispose();

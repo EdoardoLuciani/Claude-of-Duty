@@ -98,18 +98,8 @@ export class NoiseBank {
 
 const FLOOR = 1e-4;
 
-/**
- * Guard: eleven subsystems can reach audio, and one NaN position turns into a
- * non-finite schedule time that throws inside Web Audio. Envelopes refuse
- * garbage instead of taking the whole frame down with them.
- */
-function ok(t0: number, peak: number): boolean {
-  return Number.isFinite(t0) && Number.isFinite(peak) && t0 >= 0;
-}
-
 /** Instant-attack exponential decay — the workhorse for transients. */
 export function hit(param: AudioParam, t0: number, peak: number, decay: number): number {
-  if (!ok(t0, peak)) return t0;
   const p = Math.max(peak, FLOOR * 4);
   param.setValueAtTime(p, t0);
   param.exponentialRampToValueAtTime(FLOOR, t0 + decay);
@@ -125,7 +115,6 @@ export function ad(
   attack: number,
   decay: number
 ): number {
-  if (!ok(t0, peak)) return t0;
   const p = Math.max(peak, FLOOR * 4);
   param.setValueAtTime(FLOOR, t0);
   if (attack > 0.0008) param.exponentialRampToValueAtTime(p, t0 + attack);
@@ -143,7 +132,6 @@ export function sweep(
   to: number,
   dur: number
 ): number {
-  if (!ok(t0, from) || !Number.isFinite(to) || !Number.isFinite(dur)) return t0;
   param.setValueAtTime(Math.max(from, 1e-3), t0);
   param.exponentialRampToValueAtTime(Math.max(to, 1e-3), t0 + Math.max(dur, 0.001));
   return t0 + dur;

@@ -265,7 +265,7 @@ export class Ballistics {
 
       travelled += hit.distance;
       remaining -= hit.distance;
-      const props = SURFACE_PROPS[hit.ballisticSurfaceIndex] ?? SURFACE_PROPS[0];
+      const props = SURFACE_PROPS[hit.ballisticSurfaceIndex];
       this._push(hit.point, hit.normal, dx, dy, dz, false, damage, travelled, hit);
       if (hit.actor) this._hitActors.push(hit.actor);
 

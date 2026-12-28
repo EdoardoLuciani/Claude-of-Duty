@@ -155,7 +155,10 @@ facadeWall(
 // Runtime merging draws every kind of prop in a map cell once, transformed as it was placed.
 const material = new THREE.MeshStandardMaterial();
 const geometry = fillMasks(new THREE.BoxGeometry(2, 2, 2), 0.25, 0.5, 0.75);
-const placed = (castShadow: boolean, ...matrices: THREE.Matrix4[]): THREE.InstancedMesh => {
+const placed = (
+  castShadow: boolean,
+  ...matrices: THREE.Matrix4[]
+): THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> => {
   const prop = new THREE.InstancedMesh(geometry, material, matrices.length);
   for (const [i, matrix] of matrices.entries()) prop.setMatrixAt(i, matrix);
   Object.assign(prop.userData, { palette: 'prop', castShadow });

@@ -8,6 +8,7 @@ import type { EngineContext } from '../core/context.ts';
 import { disposeMaterials } from '../core/dispose-materials.ts';
 import type { EngineEventMap } from '../core/events.ts';
 import { loadGLTF } from '../core/gltf-loader.ts';
+import { isRecord } from '../core/guards.ts';
 import { adoptSurface } from '../core/packed-surface.ts';
 import type { Rng } from '../core/rng.ts';
 import { isMesh, isSingleMaterialMesh, isTexture } from '../core/three-guards.ts';
@@ -218,19 +219,13 @@ export class AmmoPickups {
 
   onActorDeath(e: EngineEventMap['actor:death']): AmmoPickup | null {
     const actor = e.actor;
-    const actorObject =
-      (typeof actor === 'object' || typeof actor === 'function') && actor !== null ? actor : null;
-    if (
-      !actor ||
-      (actorObject &&
-        (('friendly' in actorObject && actorObject.friendly) ||
-          ('isPlayerCorpse' in actorObject && actorObject.isPlayerCorpse)))
-    )
+    const actorObject = isRecord(actor) ? actor : null;
+    if (!actor || (actorObject && (actorObject.friendly || actorObject.isPlayerCorpse)))
       return null;
     const ammo = this.owner.ammo;
     const low = ammo.total <= ammo.magSize * 1.25;
     if (!low && this.rng.float() >= 0.38) return null;
-    const position = actorObject && 'position' in actorObject ? actorObject.position : null;
+    const position = actorObject ? actorObject.position : null;
     return this.spawn(isPosition(position) ? position : e.point);
   }
 

@@ -247,7 +247,7 @@ const SKY_UV = positionGeometry.xy.mul(0.5).add(0.5).toVarying('vSkyUv');
  * and velocity independently of the triangle transform. Writes no depth, so it
  * stays out of the opaque prepass; excluded from native shadow casting.
  */
-export function createSkyDome(skyScreen: SkyNodeFn): Mesh {
+export function createSkyDome(skyScreen: SkyNodeFn): Mesh<BufferGeometry, MeshBasicNodeMaterial> {
   const material = new MeshBasicNodeMaterial({
     name: 'sky-dome',
     depthWrite: false,

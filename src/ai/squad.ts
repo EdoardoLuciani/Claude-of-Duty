@@ -441,16 +441,21 @@ export class Squad {
    * nav grid. Falls back to a lateral offset if no cell sits behind.
    */
   pickWrapDest(from: THREE.Vector3, threat: THREE.Vector3): boolean {
-    const grid = this.ai?.grid;
+    const ai = this.ai;
+    const grid = ai?.grid;
     this.hasWrapDest = false;
-    if (!grid) return false;
+    if (!ai || !grid) return false;
     const fromRef = grid.project(from, this.wrapDest);
     if (!fromRef) return false;
     const component = grid.components.get(fromRef);
     const lx = threat.x - from.x;
     const lz = threat.z - from.z;
     const len = Math.hypot(lx, lz) || 1;
-    if (len > LONG_RANGE && this._pickOffAxisRally(from, threat, lx / len, lz / len)) return true;
+    if (
+      len > LONG_RANGE &&
+      this._pickOffAxisRally(ai, grid, component, from, threat, lx / len, lz / len)
+    )
+      return true;
     const fx = lx / len,
       fz = lz / len;
     const rx = -fz,
@@ -482,11 +487,17 @@ export class Squad {
     return false;
   }
 
-  _pickOffAxisRally(from: THREE.Vector3, threat: THREE.Vector3, bx: number, bz: number): boolean {
-    if (!this.ai) return false;
-    const spawns = this.ai.ctx.get('world').spawnPoints;
-    const grid = this.ai.grid;
-    if (!spawns.length || !grid) return false;
+  _pickOffAxisRally(
+    ai: SquadAI,
+    grid: NonNullable<SquadAI['grid']>,
+    component: number | undefined,
+    from: THREE.Vector3,
+    threat: THREE.Vector3,
+    bx: number,
+    bz: number
+  ): boolean {
+    const spawns = ai.ctx.get('world').spawnPoints;
+    if (!spawns.length) return false;
     let best = null,
       bestScore = -Infinity;
     for (let i = 0; i < spawns.length; i++) {
@@ -506,10 +517,8 @@ export class Squad {
       }
     }
     if (!best) return false;
-    const fromRef = grid.project(from, this.wrapDest);
-    if (!fromRef) return false;
     const ref = grid.project(best, this.wrapDest, null, true);
-    if (!ref || grid.components.get(ref) !== grid.components.get(fromRef)) return false;
+    if (!ref || grid.components.get(ref) !== component) return false;
     this.hasWrapDest = true;
     return true;
   }

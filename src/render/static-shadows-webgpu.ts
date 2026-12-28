@@ -78,8 +78,7 @@ function packed(
     attribute.normalized
   )
     return null;
-  const buffer = renderer.backend.get(attribute).buffer;
-  return buffer instanceof GPUBuffer ? buffer : null;
+  return renderer.backend.get(attribute).buffer ?? null;
 }
 
 /**
@@ -103,8 +102,6 @@ export class StaticShadowPass {
 
   constructor(renderer: Renderer, csm: CSMShadowNode, casters: readonly StaticShadowCaster[]) {
     const backend = renderer.backend;
-    if (!('device' in backend) || !(backend.device instanceof GPUDevice))
-      throw new Error('[render] static shadows require the WebGPU device');
     const device = (this.device = backend.device);
     this.renderer = renderer;
     this.cascadeBindings = device.createBindGroupLayout({
@@ -130,14 +127,14 @@ export class StaticShadowPass {
       const instances = isInstancedMesh(mesh) ? mesh.count : 1;
       const position = packed(renderer, geometry.getAttribute('position'), 3);
       const uv = cutout ? packed(renderer, geometry.getAttribute('uv'), 2) : null;
-      const index = indices ? backend.get(indices).buffer : null;
+      const index = indices ? (backend.get(indices).buffer ?? null) : null;
       if (
         material.transparent ||
         !indices ||
         count <= 0 ||
         instances <= 0 ||
         !position ||
-        !(index instanceof GPUBuffer) ||
+        !index ||
         (cutout && !uv)
       )
         continue;
@@ -233,8 +230,7 @@ export class StaticShadowPass {
   }
 
   _gpuTexture(texture: object): GPUTexture | null {
-    const gpu = this.renderer.backend.get(texture).texture;
-    return gpu instanceof GPUTexture ? gpu : null;
+    return this.renderer.backend.get(texture).texture ?? null;
   }
 
   _cutout({ texture, scale, threshold }: ShadowCutout): Cutout | null {

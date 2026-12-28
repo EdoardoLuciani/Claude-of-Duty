@@ -36,7 +36,6 @@ const texel = (r: number, g: number, b: number, a: number): DataTexture => {
 /** World surface materials over the baked surface library. Requires an initialized strict
  * WebGPU renderer, which also bakes the shared detail and macro map. */
 export class MaterialSystem {
-  private readonly injectedRenderer: Renderer | undefined;
   declare renderer: Renderer;
   declare private ctx: MaterialContext;
   private readonly surfaces = new WeakMap<Material, { params: SurfaceParams; maps: SurfaceMaps }>();
@@ -48,16 +47,9 @@ export class MaterialSystem {
   static readonly id = 'materials';
   static readonly deps: SystemId[] = ['render'];
 
-  constructor({ renderer }: { renderer?: Renderer } = {}) {
-    this.injectedRenderer = renderer;
-  }
-
   async init(ctx: MaterialContext): Promise<void> {
     this.ctx = ctx;
-    const renderer = this.injectedRenderer ?? ctx.get('render').renderer;
-    const { backend } = renderer;
-    if (!('isWebGPUBackend' in backend) || backend.isWebGPUBackend !== true)
-      throw new Error('[materials] WebGPU renderer required');
+    const renderer = ctx.get('render').renderer;
     this.renderer = renderer;
     const { quality } = ctx.config;
     const shared = bakeShared(renderer, quality === 'low' ? 512 : 1024);

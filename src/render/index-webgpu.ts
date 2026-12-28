@@ -26,11 +26,10 @@ import {
   RenderTarget,
   SpotLight,
   StorageInstancedBufferAttribute,
-  UniformNode,
   Vector2,
   Vector3,
 } from 'three/webgpu';
-import type { Node, Renderer, TextureNode } from 'three/webgpu';
+import type { Node, Renderer, TextureNode, UniformNode } from 'three/webgpu';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
 import { clamp01 } from '../core/math.ts';
@@ -58,7 +57,6 @@ const DARK_ADAPT_EV_S = 2;
 const LIGHT_ADAPT_EV_S = 4;
 
 type RenderGraph = ReturnType<typeof createWorldViewPipeline>;
-type GroupedPositionNode = UniformNode<unknown, unknown>;
 
 /** Layer 1 membership: the prepass and the sun's shadow casters. */
 function writesOpaqueDepth(material: Material): boolean {
@@ -80,7 +78,7 @@ export class RenderSystem {
     0,
     'render'
   );
-  _lightUniformGroups: Map<GroupedPositionNode, import('three/webgpu').UniformGroupNode> =
+  _lightUniformGroups: Map<UniformNode<'vec3'>, import('three/webgpu').UniformGroupNode> =
     new Map();
   grade: ReturnType<typeof createGradeLut> = createGradeLut('default');
   _exposure: number = 1;
@@ -95,6 +93,7 @@ export class RenderSystem {
   _size: Vector2 = new Vector2();
   // A single stable light carries the sky key across the sun/moon handoff.
   _key: DirectionalLight = new DirectionalLight(0xffffff, 0);
+  declare _csm: StableCSMShadowNode;
   declare indirect: IndirectLighting;
   declare sunDir: Vector3;
   viewSun: DirectionalLight = new DirectionalLight(0xffffff, 0);
@@ -167,6 +166,7 @@ export class RenderSystem {
       maxFar: this.q.shadowDistance,
       lightMargin: 50,
     });
+    this._csm = csm;
     light.shadow.shadowNode = csm;
     this._cascadeReceiver = createCascadeReceiver(csm, this.ctx.camera);
   }
@@ -217,13 +217,10 @@ export class RenderSystem {
     return this._graph;
   }
 
-  _shareLightPosition(node: Node): void {
-    if (!(node instanceof UniformNode))
-      throw new Error('[render] light position must be a uniform node');
-    const grouped = node;
-    if (this._lightUniformGroups.has(grouped)) return;
-    this._lightUniformGroups.set(grouped, grouped.groupNode);
-    grouped.setGroup(this._lightPositionGroup);
+  _shareLightPosition(node: UniformNode<'vec3'>): void {
+    if (this._lightUniformGroups.has(node)) return;
+    this._lightUniformGroups.set(node, node.groupNode);
+    node.setGroup(this._lightPositionGroup);
   }
 
   _tagLight(light: Light): void {
@@ -300,8 +297,7 @@ export class RenderSystem {
   render(ctx: EngineContext): void {
     ctx.scene.traverseVisible(this._tagPrepassMesh);
     this._syncSun(ctx);
-    const shadowNode = this._key.shadow.shadowNode;
-    if (shadowNode instanceof StableCSMShadowNode) shadowNode.prepareCascades();
+    this._csm.prepareCascades();
     updateViewLighting(this, ctx);
     ctx.viewScene.traverseVisible(this._tagViewMesh);
     const graph = this._getGraph();
@@ -388,8 +384,8 @@ export class RenderSystem {
     this.ctx.scene.environment = texture;
     this.ctx.viewScene.environment = texture;
   }
-  patchMaterials(root: Object3D | null): void {
-    root?.traverseVisible(root === this.ctx.viewScene ? this._tagViewMesh : this._tagPrepassMesh);
+  patchMaterials(root: Object3D): void {
+    root.traverseVisible(root === this.ctx.viewScene ? this._tagViewMesh : this._tagPrepassMesh);
   }
   _releaseGraph(): void {
     const meter = this._meterPass,
@@ -407,8 +403,6 @@ export class RenderSystem {
     else dispose();
   }
   registerPass(pass: PostPass): () => void {
-    if (typeof pass.asNode !== 'function')
-      throw new Error('[render] post pass must expose asNode() for the WebGPU graph');
     this.passes.push(pass);
     this.passes.sort((a, b): number => (a.order ?? 0) - (b.order ?? 0));
     pass.resize?.(this.screenSize.width, this.screenSize.height);
@@ -568,9 +562,8 @@ export class RenderSystem {
     }
     // The warm drew every caster, so Three's geometry buffers and the cascade
     // targets exist; capture the casters with their draw ranges restored.
-    const csm = this._key.shadow.shadowNode;
-    if (!this._staticShadows && this._staticCasters.length && csm instanceof StableCSMShadowNode) {
-      const pass = new StaticShadowPass(this.renderer, csm, this._staticCasters);
+    if (!this._staticShadows && this._staticCasters.length) {
+      const pass = new StaticShadowPass(this.renderer, this._csm, this._staticCasters);
       await pass.install();
       this._staticShadows = pass;
     }
@@ -590,9 +583,7 @@ export class RenderSystem {
     this._resolveIndirect();
     updateViewLighting(this, this.ctx);
     this._getGraph();
-    const meter = this._meterPass;
-    if (!meter) throw new Error('[render] HDR meter was not created');
-    meter.warm();
+    this._meterPass!.warm();
     // Direct scene compiles use a different context from the production passes.
     // prewarm() then covers world/view, CSM, MRT and post with one graph warm.
   }
@@ -617,7 +608,7 @@ export class RenderSystem {
     }
     this._staticShadows?.dispose();
     this._staticShadows = null;
-    this._key.shadow.shadowNode?.dispose();
+    this._csm.dispose();
     this._key.shadow.dispose();
     this.ctx.scene.remove(this._key, this._key.target);
     try {

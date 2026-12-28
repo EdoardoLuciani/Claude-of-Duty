@@ -13,12 +13,12 @@ import {
 } from './particles.ts';
 import { cone, discOn, V, V2 } from './util.ts';
 
-type ExplosionOptions = {
+interface ExplosionOptions {
   kind: 'grenade' | 'bomb';
+  position: Vec3Like;
   radius?: number;
-  up?: Vec3Like;
-  position?: Vec3Like;
-} & ({ x: number; y: number; z: number } | { position: Vec3Like });
+}
+const WORLD_UP: Vec3Like = { x: 0, y: 1, z: 0 };
 type ExplosionFx = Pick<
   FxSystem,
   | 'rng'
@@ -52,12 +52,12 @@ const FIREBALL_DISPLAY_LIMIT = 6;
  *            has gone out, which is what makes the aftermath read
  */
 
-export function explode(fx: ExplosionFx, o: ExplosionOptions): boolean {
+export function explode(fx: ExplosionFx, o: ExplosionOptions): void {
   const rng = fx.rng;
   const q = fx.pScale;
-  const p = 'x' in o ? o : o.position;
+  const p = o.position;
   const R = Math.max(0.6, o.radius ?? 5);
-  const up = o.up ?? { x: 0, y: 1, z: 0 };
+  const up = WORLD_UP;
   const px = p.x;
   const py = p.y;
   const pz = p.z;
@@ -259,5 +259,4 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): boolean {
   const flashCd = (100_000 * R) / 4;
   fx.lights.flash(px, py + R * 0.15, pz, 1, 0.72, 0.4, flashCd / SCENE_LUX, 0.45, 8, R * 8, 4);
   fx.scorch(px, py, pz, R);
-  return true;
 }

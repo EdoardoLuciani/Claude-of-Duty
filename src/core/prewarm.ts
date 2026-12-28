@@ -46,7 +46,7 @@ export async function prewarm(
     camera.fov = fov;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld(true);
-    renderer.setRenderTarget(target ?? null);
+    renderer.setRenderTarget(target);
     scratch.dispose();
   }
 }

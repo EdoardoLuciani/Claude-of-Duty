@@ -26,7 +26,7 @@ export function spawnTracer(fx: TracerEmitter, from: Vec3Like, to: Vec3Like, spe
   // Start a little out of the bore so the tracer is not born inside the flash,
   // but subtract that offset from its lifetime so it still expires at `to`.
   const muzzleOffset = 0.25;
-  const v = Math.min(MAX_SPEED, Math.max(MIN_SPEED, speed || 260));
+  const v = Math.min(MAX_SPEED, Math.max(MIN_SPEED, speed));
   const life = (dist - muzzleOffset) / v;
   const ox = from.x + dx * muzzleOffset;
   const oy = from.y + dy * muzzleOffset;

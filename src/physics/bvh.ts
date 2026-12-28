@@ -7,7 +7,6 @@
 import * as THREE from 'three';
 
 import { validateTriangleGeometry } from '../core/geometry-validation.ts';
-import { isRecord } from '../core/guards.ts';
 import {
   EPS,
   makeClosest,
@@ -32,16 +31,15 @@ const _m4 = new THREE.Matrix4();
 interface StaticObject {
   id: number;
   name: string;
-  mesh: THREE.Mesh | THREE.InstancedMesh | null;
+  mesh: THREE.Mesh | THREE.InstancedMesh;
   surface: number;
-  surfaces: Uint8Array | null;
+  surfaces: Uint8Array;
   mask: number;
-  tris: Float32Array | null;
+  tris: Float32Array;
   triCount: number;
-  solids?: Int32Array | null;
-  ballisticSurface?: number | null;
-  sheetThickness?: number;
-  alive: boolean;
+  solids: Int32Array;
+  ballisticSurface: number | null;
+  sheetThickness: number;
   userData: unknown;
 }
 interface BakedMesh {
@@ -84,7 +82,7 @@ interface ContactBuffer {
 }
 
 export class StaticWorld {
-  objects: Array<StaticObject | null> = []; // { id, name, mesh, surface, mask, tris, triCount, alive, aabb }
+  objects: Array<StaticObject | null> = []; // { id, name, mesh, surface, mask, tris, triCount }
   _freeIds: number[] = [];
   triCount: number = 0;
   pos: Float32Array = new Float32Array(0);
@@ -140,15 +138,13 @@ export class StaticWorld {
   ): number {
     const baked = bakeMesh(mesh, surface);
     if (!baked || baked.count === 0) return -1;
-    const rawMetadata: unknown = mesh.userData;
-    const metadata: Record<string, unknown> = isRecord(rawMetadata) ? rawMetadata : {};
-    const ballisticSurface =
-      opts.ballisticSurface === undefined ? metadata.ballisticSurface : opts.ballisticSurface;
-    const sheetThickness = opts.sheetThickness ?? metadata.sheetThickness;
+    const ballisticSurface: unknown =
+      opts.ballisticSurface === undefined ? mesh.userData.ballisticSurface : opts.ballisticSurface;
+    const sheetThickness: unknown = opts.sheetThickness ?? mesh.userData.sheetThickness;
     const ballisticIndex = ballisticSurface === undefined ? null : surfaceIndex(ballisticSurface);
 
     const id = this._freeIds.length ? this._freeIds.pop()! : this.objects.length;
-    const obj = {
+    const obj: StaticObject = {
       id,
       name: mesh.name || mesh.type,
       mesh,
@@ -160,7 +156,6 @@ export class StaticWorld {
       solids: baked.solids,
       ballisticSurface: ballisticIndex,
       sheetThickness: typeof sheetThickness === 'number' ? sheetThickness : 0,
-      alive: true,
       userData: opts.userData ?? null,
     };
     this.objects[id] = obj;
@@ -169,11 +164,7 @@ export class StaticWorld {
   }
 
   removeObject(id: number): boolean {
-    const o = this.objects[id];
-    if (!o || !o.alive) return false;
-    o.alive = false;
-    o.tris = null;
-    o.surfaces = null;
+    if (!this.objects[id]) return false;
     this.objects[id] = null;
     this._freeIds.push(id);
     this.dirty = true;
@@ -183,7 +174,7 @@ export class StaticWorld {
   findByMesh(mesh: THREE.Object3D): number {
     for (let i = 0; i < this.objects.length; i++) {
       const o = this.objects[i];
-      if (o && o.alive && o.mesh === mesh) return i;
+      if (o && o.mesh === mesh) return i;
     }
     return -1;
   }
@@ -191,7 +182,7 @@ export class StaticWorld {
   build(): void {
     const t0 = performance.now();
     let total = 0;
-    for (const o of this.objects) if (o && o.alive) total += o.triCount;
+    for (const o of this.objects) if (o) total += o.triCount;
 
     if (total === 0) {
       this.triCount = 0;
@@ -219,13 +210,13 @@ export class StaticWorld {
     const pos = this.pos;
     let w = 0;
     for (const o of this.objects) {
-      if (!o || !o.alive) continue;
-      pos.set(o.tris!.subarray(0, o.triCount * 9), w * 9);
+      if (!o) continue;
+      pos.set(o.tris.subarray(0, o.triCount * 9), w * 9);
       for (let i = 0; i < o.triCount; i++) {
-        this.surface[w + i] = o.surfaces ? o.surfaces[i] : o.surface;
+        this.surface[w + i] = o.surfaces[i];
         this.mask[w + i] = o.mask;
         this.object[w + i] = o.id;
-        this.solid[w + i] = o.solids ? o.solids[i] : -1;
+        this.solid[w + i] = o.solids[i];
       }
       w += o.triCount;
     }
