@@ -142,7 +142,7 @@ export interface EngineEventMap {
   'ai:footstep': {
     position: Vector3;
     surface: SurfaceName;
-    gait: string;
+    gait: 'walk' | 'run' | 'sprint' | 'crouch' | 'land';
     actor?: unknown;
     left?: boolean;
     speed?: number;

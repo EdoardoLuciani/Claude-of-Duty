@@ -34,7 +34,6 @@ export class Combat {
   // executor. Hysteresis keeps a nearby visible opponent from toggling run/aim.
   engageClose(dt: number): boolean {
     const { agent } = this;
-    if (agent.climb.live) return false;
     this.engageCooldown = Math.max(0, this.engageCooldown - dt);
     this.engageHold = Math.max(0, this.engageHold - dt);
     const eligible =
@@ -180,7 +179,6 @@ export class Combat {
 
   update(dt: number): void {
     const { agent } = this;
-    if (agent.climb.live) return;
     const target =
       agent.hasTarget || (agent.lastKnownAge < 5 && agent.lastKnownKind === EVIDENCE.VISUAL)
         ? agent.lastKnown

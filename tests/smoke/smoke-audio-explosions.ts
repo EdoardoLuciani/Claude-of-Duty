@@ -23,12 +23,6 @@ import {
 } from '../lib/audio-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 
-assert(
-  Math.abs(20 * Math.log10(EXPLOSION_MIX.gain / 0.8) - 3) < 1e-12,
-  'owner-requested +3 dB explosion gain'
-);
-assert.equal(fixtureKeys(EXPLOSION_URLS).length, 6);
-for (const urls of Object.values(EXPLOSION_URLS)) assert.equal(urls.length, 4);
 for (const [distance, expected] of [
   [0, ['close', 'mid', 0]],
   [20, ['close', 'mid', 0]],

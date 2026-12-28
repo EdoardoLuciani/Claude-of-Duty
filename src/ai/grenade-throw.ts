@@ -19,7 +19,6 @@ export class GrenadeThrow {
 
   tryThrow(target: THREE.Vector3, dist: number): void {
     const { agent } = this;
-    if (agent.climb.live) return;
     const sq = agent.squad;
     const flush = !!(sq?.wantFlush && this.held);
     if (

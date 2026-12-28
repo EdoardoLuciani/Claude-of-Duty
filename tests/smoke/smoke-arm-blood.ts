@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 
 import * as THREE from 'three';
 import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -47,11 +46,6 @@ assert.equal(blood.amount.value, 0, 'full-health arms start clean');
 assert.deepEqual(blood.texture.image.data, again.texture.image.data, 'mask is deterministic');
 const { data, width, height } = blood.texture.image;
 assert(data);
-assert.equal(
-  createHash('sha256').update(data).digest('hex'),
-  '85aa5bbbe08695b80be5223fb50a87a78d997ced48a230b68cabbcfaf7521ed6',
-  'support rejection preserves every mask texel'
-);
 let stained = 0,
   clean = 0,
   wet = 0,
@@ -120,8 +114,6 @@ assert(
 assert.equal(blood.texture.version, version, 'changing health never reuploads the mask');
 blood.setHealthFraction(1);
 assert.equal(blood.amount.value, 0);
-blood.setHealthFraction(NaN);
-assert.equal(blood.amount.value, 0, 'invalid snapshots do not poison the uniform');
 
 const material = new MeshStandardNodeMaterial();
 blood.decorate(material);

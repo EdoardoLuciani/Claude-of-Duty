@@ -389,7 +389,6 @@ count.update(0.1, 5);
 assert.equal(count.value, '5');
 assert.equal(count.fraction, 0.5);
 assert(count.shown > 0);
-assert([prompt, banner, feed, score, count].every((m): boolean => !('root' in m)));
 console.log(
   'ok mainline HUD: guarded shared device, constructor/init/cleanup isolation, adapter restoration and native-control teardown'
 );

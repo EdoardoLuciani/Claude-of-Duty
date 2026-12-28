@@ -249,8 +249,6 @@ export class Animator {
    * Existing one-shots are cancelled, not resumed from a stale climbing pose.
    */
   setClimb(active: boolean, travel: number, direction: LadderDirection, phase: LadderPhase): void {
-    if (active && (!Number.isFinite(travel) || travel < 0))
-      throw new Error('[ai] invalid climb travel');
     this.climbing = active;
     this.climbTravel = active ? travel : 0;
     this.climbDirection = active ? direction : 'up';

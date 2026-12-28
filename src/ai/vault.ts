@@ -23,7 +23,6 @@ export class Vault {
 
   tryStart(): void {
     const { agent } = this;
-    if (agent.climb.live) return;
     if (
       !agent.travel.hasMoveTarget ||
       agent.travel.pathPending ||

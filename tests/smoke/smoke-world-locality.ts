@@ -180,3 +180,29 @@ assert.deepEqual(cell.geometry.getAttribute('color').array.slice(masks.length), 
 const facing = new THREE.Vector3().fromBufferAttribute(cell.geometry.getAttribute('normal'), 0);
 assert(facing.distanceTo(new THREE.Vector3(0, 0, -1)) < 1e-3, 'normals turn with the prop');
 material.dispose();
+
+// Decorative pieces and prototypes with visualOnly stay out of the collision bake.
+{
+  const materials = {
+    get: (name: string): THREE.Material => new THREE.MeshBasicMaterial({ name }),
+  };
+  const assembler = new Assembler({ materials });
+  const unit = new THREE.BoxGeometry();
+  const offset = new THREE.Matrix4().makeTranslation(3, 0, 0);
+  assembler.add('plaster_sand', unit);
+  assembler.add('plaster_sand', unit, offset, { visualOnly: true });
+  assembler.proto('detail', { key: 'plaster_sand', geo: unit.clone(), visualOnly: true });
+  assembler.place('detail', new THREE.Matrix4().makeTranslation(6, 0, 0));
+  const visible = new THREE.Group();
+  const physical = new THREE.Group();
+  assembler.finalize(visible, physical);
+  visible.updateMatrixWorld(true);
+  physical.updateMatrixWorld(true);
+  for (const x of [0, 3, 6]) {
+    const ray = new THREE.Raycaster(new THREE.Vector3(x, 2, 0), new THREE.Vector3(0, -1, 0));
+    assert(ray.intersectObject(visible).length, 'every piece renders');
+    assert.equal(ray.intersectObject(physical).length > 0, x === 0, 'only the wall collides');
+  }
+  unit.dispose();
+  assembler.dispose();
+}

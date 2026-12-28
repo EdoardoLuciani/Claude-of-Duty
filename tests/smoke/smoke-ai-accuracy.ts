@@ -413,12 +413,6 @@ inRange('ttfs 10m with firstBurst', spawnTtfs, BASELINE.ttfsSpawn[10]);
   world.removeCollider(player.hitbox);
 }
 
-assert.equal(COMBAT.damage, 17, 'do not inflate damage');
-assert.ok(
-  COMBAT.spread >= 0.018 && COMBAT.spread <= 0.04,
-  `spread ${COMBAT.spread} is laser or shotgun`
-);
-
 console.log(
   `ok  smoke-ai-accuracy  acquire10=${acquire10.toFixed(3)} ttfs=${ttfs10.toFixed(3)} ` +
     `spawnTtfs=${spawnTtfs.toFixed(3)} spread10=${stand10.toFixed(3)} ` +

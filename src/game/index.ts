@@ -92,12 +92,11 @@ export class GameSystem {
   }
 
   addScore(points: number, reason = 'bonus'): number {
-    const delta = Math.max(0, Math.round(points || 0));
-    if (!delta) return this.score;
-    this.score += delta;
+    if (points <= 0) return this.score;
+    this.score += points;
     this.ctx.events.emit('score:change', {
       score: this.score,
-      delta,
+      delta: points,
       reason,
       kills: this.kills,
     });

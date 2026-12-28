@@ -23,7 +23,7 @@ import {
   slotVisuals,
 } from './attachments.ts';
 import { ProjectileSim } from './ballistics.ts';
-import { isWeaponId, SWAY_MODS, WEAPON_DEFS, WEAPON_IDS } from './defs.ts';
+import { SWAY_MODS, WEAPON_DEFS, WEAPON_IDS } from './defs.ts';
 import type { WeaponId, WeaponMode } from './defs.ts';
 import { WeaponFlashlight } from './flashlight.ts';
 import { GrenadeHand, GRENADES_PER_LIFE } from './grenade-hand.ts';
@@ -576,9 +576,7 @@ export class WeaponSystem {
   }
 
   get ammo(): AmmoSnapshot {
-    const s = this.state;
-    if (!s)
-      return { mag: 0, inMag: 0, chambered: false, reserve: 0, magSize: 0, total: 0, empty: true };
+    const s = this._requireState(this.activeId);
     const mag = s.mag;
     const ch = s.chambered ? 1 : 0;
     const reserve = s.reserve;
@@ -761,8 +759,8 @@ export class WeaponSystem {
     }
   }
 
-  setWeapon(id: string): boolean {
-    if (!isWeaponId(id) || this.disabled || !this.owned.has(id) || this._switchTo) return false;
+  setWeapon(id: WeaponId): boolean {
+    if (this.disabled || !this.owned.has(id) || this._switchTo) return false;
     if (id === this.activeId) {
       // Selecting the active weapon draws it back from a held grenade or radio.
       if (!this.grenade.stow() && !this.radio.stow()) return false;
@@ -1140,8 +1138,8 @@ export class WeaponSystem {
   }
 
   /** Swap without the draw animation: market purchases, harness and debug. */
-  setWeaponImmediate(id: string): boolean {
-    if (!isWeaponId(id) || !this.states.has(id)) return false;
+  setWeaponImmediate(id: WeaponId): boolean {
+    if (!this.states.has(id)) return false;
     if (!this._hasMesh(id)) return false;
     // Finish a bolt cycle cut short by the swap; stopClip() below drops its chamber event.
     this.reloader.chamber(true);

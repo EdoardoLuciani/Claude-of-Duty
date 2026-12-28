@@ -13,6 +13,6 @@ export function reactionKind(kind: string | undefined): ReactionKind | null {
   return kind === 'death' || kind === 'hurt' ? kind : null;
 }
 export function reactionBank(voice: number, kind: ReactionKind): ReactionBank {
-  const actor = Number.isFinite(voice) ? Math.abs(Math.trunc(voice)) % 2 : 0;
+  const actor = Math.abs(Math.trunc(voice)) % 2;
   return `reaction-${actor === 0 ? 0 : 1}-${kind}`;
 }

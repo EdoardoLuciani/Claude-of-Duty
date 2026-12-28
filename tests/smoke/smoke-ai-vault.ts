@@ -28,9 +28,8 @@ assert.equal(
   false,
   'ordinary endpoint probes retain their short budget'
 );
-// Missing continuation is an intentionally incomplete caller input.
 assert.equal(
-  Reflect.apply(nav.canVault.bind(nav), nav, [from, to]),
+  nav.canVault(from, to, null),
   false,
   'a clear landing alone does not establish continuation'
 );

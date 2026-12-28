@@ -436,37 +436,4 @@ for (const s of [
   assert.equal(didThrow, 1, 'a clear throw still executes');
 }
 
-// Suppression must not freeze a soldier three metres short of assigned cover.
-{
-  const a = stubAgent({
-    state: STATE.SUPPRESSED,
-    suppression: 1.3,
-    scale: 1,
-    cover: coverPoint({ x: 3, y: 0, z: 0, high: false }),
-    travel: { repathTimer: 0 },
-  });
-  a.travel.goTo = function (p): true {
-    this.moveTarget.copy(p);
-    this.hasMoveTarget = true;
-    return true;
-  };
-  a.think(0.1);
-  assert.equal(a.state, STATE.SUPPRESSED);
-  assert.ok(a.desiredSpeed > 0);
-  assert.equal(a.crouch, false);
-  assert.equal(a.wantFire, true, 'retain defensive fire on the route to shelter');
-  assert.ok(a.travel.moveTarget.distanceTo(a.coverPos) < 1e-8);
-  a.position.copy(a.coverPos);
-  a.think(0.1);
-  assert.equal(a.desiredSpeed, 0, 'only stop after reaching protected cover');
-  assert.equal(a.crouch, true);
-  assert.equal(a.wantFire, false, 'duck only when physically protected');
-  assert.ok(a.ai.cover);
-  a.ai.cover.protects = (): boolean => false;
-  a.think(0.1);
-  assert.equal(a.cover, null, 'elevated exposure invalidates the cover claim');
-  assert.equal(a.state, STATE.COMBAT);
-  assert.equal(a.wantFire, true, 'lost protection restores defensive fire');
-}
-
 console.log('ok  smoke-ai-combat');

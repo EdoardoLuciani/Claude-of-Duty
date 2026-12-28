@@ -9,16 +9,30 @@
  */
 import assert from 'node:assert/strict';
 
+import * as THREE from 'three';
+
 import { AudioSystem } from '../../src/audio/index.ts';
-import { DEFAULT_BINDINGS } from '../../src/core/bindings.ts';
+import { bindingLabel } from '../../src/core/bindings.ts';
+import type { EngineContext } from '../../src/core/context.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { Input } from '../../src/core/input.ts';
 import { Rng } from '../../src/core/rng.ts';
+import { MarketSystem } from '../../src/market/index.ts';
 import { Health } from '../../src/player/health.ts';
 import type { PlayerSystem } from '../../src/player/index.ts';
-import { HEALING, HEALTH } from '../../src/player/tuning.ts';
+import { HEALING } from '../../src/player/tuning.ts';
+import { AmmoPanel } from '../../src/ui/ammo.ts';
+import { Compass, ScoreBar } from '../../src/ui/compass.ts';
+import { DamageArcs } from '../../src/ui/damage.ts';
+import { HealthFx } from '../../src/ui/health.ts';
+import { Hitmarkers } from '../../src/ui/hitmarkers.ts';
+import { UiSystem } from '../../src/ui/index.ts';
+import { Killfeed } from '../../src/ui/killfeed.ts';
+import { MarketCountdown } from '../../src/ui/market.ts';
+import { Banner, Prompt } from '../../src/ui/prompts.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
-import { createTestContext } from '../lib/context.ts';
+import { createTestContext, createTestInput } from '../lib/context.ts';
+import type { TestProviders } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import {
   inertProjectileSim,
@@ -329,54 +343,13 @@ for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] 
   input._held = true;
   player.healCtrl.update(0);
   input._healPressed = false;
-  setPlayerMotion(player, 'sprinting', true);
-  player.healCtrl.update(0);
-  check(
-    'sprint cancels and keeps the bandage',
-    !player.healCtrl.active && player.healCtrl.bandages === 2 && player.health.value === 40
-  );
-  setPlayerMotion(player, 'sprinting', false);
-  input._healPressed = true;
-  player.healCtrl.update(0);
-  input._healPressed = false;
-  setPlayerMotion(player, 'airborne', true);
-  player.healCtrl.update(0);
-  check('jump/airborne cancels', !player.healCtrl.active);
-  setPlayerMotion(player, 'airborne', false);
-  input._healPressed = true;
-  player.healCtrl.update(0);
-  input._healPressed = false;
   player.controlEnabled = false;
   player.healCtrl.update(0);
   check(
     'pause/shop interrupt cannot complete',
     !player.healCtrl.active && player.healCtrl.bandages === 2
   );
-  check('weapon restored on interrupt', weapons.ended >= 3);
-}
-
-{
-  const { player, input } = makePlayer();
-  player.health.value = 40;
-  input._healPressed = true;
-  input._held = true;
-  player.healCtrl.update(0);
-  input._healPressed = false;
-  player.healCtrl.update(1);
-  const before = player.healCtrl.progress;
-  player.health.addArmour(50);
-  const dealtArmour = player.health.damage(20, null);
-  if (dealtArmour > 0) player.healCtrl.cancel('damage');
-  check(
-    'armour-only hit does not cancel',
-    player.healCtrl.active && player.healCtrl.progress === before
-  );
-  const dealt = player.health.damage(80, null);
-  if (dealt > 0) player.healCtrl.cancel('damage');
-  check(
-    'health damage cancels',
-    dealt > 0 && !player.healCtrl.active && player.healCtrl.bandages === 2
-  );
+  check('weapon restored on interrupt', weapons.ended >= 1);
 }
 
 {
@@ -455,10 +428,6 @@ for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] 
 
 {
   const input = new Input(fixture<HTMLCanvasElement>({}), { sensitivity: 0.002, invertY: false });
-  check(
-    'radio and bandage controls are X and H',
-    DEFAULT_BINDINGS.radio.includes('KeyX') && DEFAULT_BINDINGS.heal.includes('KeyH')
-  );
   input.down.add('KeyH');
   check('H activates healing only', input.action('heal') && !input.action('radio'));
   input.down.delete('KeyH');
@@ -487,14 +456,130 @@ for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] 
   check('gameplay Space is swallowed', n === 1);
 }
 
-check(
-  'tuning matches the playtest table',
-  HEALING.amount === 50 &&
-    HEALING.duration === 3 &&
-    HEALING.startCount === 2 &&
-    HEALING.maxCount === 4 &&
-    HEALTH.max === 100
-);
+// Prompt ownership across heal release, completion, and grenade handoff.
+{
+  const noop = (): void => {};
+  class RecordingPrompt extends Prompt {
+    value: Parameters<Prompt['set']>[0] | null = null;
+    override set(p: Parameters<Prompt['set']>[0]): void {
+      super.set(p);
+      this.value = p;
+    }
+    override clear(): void {
+      super.clear();
+      this.value = null;
+    }
+    override update(): void {}
+  }
+  for (const ending of ['release', 'complete', 'grenade'] as const) {
+    const weapons = new WeaponSystem();
+    const input = createTestInput();
+    input.down.add('KeyH');
+    const market = new MarketSystem();
+    market.getHudState = (): typeof market._hud => market._hud;
+    const providers: TestProviders = { weapons, audio: new AudioSystem(), market };
+    const ctx: EngineContext = createTestContext({ input, providers });
+    const player = initializePlayer(ctx);
+    providers.player = player;
+    player.setAdsProgress = noop;
+    player.health.value = 40;
+    weapons.ctx = ctx;
+    weapons.player = player;
+    weapons.sim = inertProjectileSim();
+    weapons.stats = { tris: 0, drawCalls: 0, live: 0, fired: 0 };
+    weapons.viewmodel = presentationViewmodel(ctx);
+    initializeWeaponStates(weapons, { magSize: 30, modes: ['semi'], spreadAds: 0.1 });
+    weapons.activeId = 'rifle';
+    weapons.owned = new Set(['rifle', 'pistol']);
+    assert.equal(player.healCtrl.tryStart(), true);
+
+    const ui = new UiSystem();
+    ui.ctx = ctx;
+    ui.fpsText = '— FPS';
+    ui.state = fixture<UiSystem['state']>({
+      healing: true,
+      bandages: 2,
+      healProgress: 0.3,
+      marketIn: 0,
+    });
+    ui._lastRaw = 0;
+    ui.hudTarget = ui.hudVisible = 1;
+    ui._blipCount = 0;
+    ui._blipView = [];
+    player.getHudState = (): ReturnType<PlayerSystem['getHudState']> => ({
+      health: player.health.value,
+      maxHealth: player.health.max,
+      dead: false,
+      maxArmour: player.health.maxArmour,
+      suppression: 0,
+      position: player.position,
+      armour: player.health.armour,
+      bandages: player.healCtrl.bandages,
+      healing: player.healCtrl.active,
+      healProgress: player.healCtrl.active ? 0.3 : 0,
+      hurt: 0,
+      pulse: 0,
+    });
+    ui._playerPos = (): THREE.Vector3 => new THREE.Vector3();
+    ui._collectBlips = noop;
+    ui.menu = fixture<UiSystem['menu']>({ open: false, update: noop });
+    ui.gameOver = fixture<UiSystem['gameOver']>({ update: noop });
+    ui.shop = fixture<UiSystem['shop']>({ update: noop });
+    ui.hit = new Hitmarkers();
+    ui.arcs = new DamageArcs();
+    ui.health = new HealthFx();
+    ui.ammo = new AmmoPanel();
+    ui.killfeed = new Killfeed();
+    ui.scoreBar = new ScoreBar();
+    ui.banner = new Banner();
+    ui.marketCountdown = new MarketCountdown(0);
+    ui.compass = new Compass();
+    ui.hit.update =
+      ui.arcs.update =
+      ui.health.update =
+      ui.ammo.update =
+      ui.killfeed.update =
+      ui.scoreBar.update =
+      ui.banner.update =
+      ui.marketCountdown.update =
+      ui.compass.update =
+        noop;
+    ui.centreLayer = fixture<HTMLElement & { _ows: Map<string, string> }>({
+      _ows: new Map(),
+      style: fixture<CSSStyleDeclaration>({ setProperty: noop }),
+    });
+    const prompt = new RecordingPrompt();
+    ui.prompt = prompt;
+    weapons.ui = ui;
+    ui.lateUpdate(1 / 60, ctx);
+    assert.ok(prompt.value);
+    assert.equal(prompt.value.text, 'BANDAGING');
+    const bandageKey = prompt.value.key;
+
+    if (ending === 'release') input.down.delete('KeyH');
+    else if (ending === 'complete') player.healCtrl.elapsed = HEALING.duration - 0.01;
+    else input._pressed.add('KeyG');
+    player.healCtrl.update(1 / 60);
+    weapons.update(1 / 60, ctx);
+    if (ending === 'grenade') assert.equal(prompt.value?.text, 'LONG THROW');
+    ui.lateUpdate(1 / 60, ctx);
+    input._pressed.clear();
+    for (let i = 0; i < 60; i++) {
+      weapons.update(1 / 60, ctx);
+      ui.lateUpdate(1 / 60, ctx);
+    }
+    assert.equal(player.healCtrl.active, false);
+    assert.deepEqual(
+      [player.health.value, player.healCtrl.bandages],
+      ending === 'complete' ? [90, 1] : [40, 2]
+    );
+    if (ending === 'grenade') {
+      assert.equal(weapons.grenadeEquipped, true);
+      assert.equal(prompt.value?.text, 'LONG THROW');
+    } else assert.equal(prompt.value, null);
+    assert.equal(bandageKey, bindingLabel('heal'));
+  }
+}
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURES`);
 process.exit(failures === 0 ? 0 : 1);

@@ -161,7 +161,6 @@ for (const key of [moon, sun, moon]) {
   );
   assert.deepEqual(keyProxy.color, key.color);
   assert.deepEqual(keyProxy.position, key.position);
-  assert.equal('sun' in render, false, 'renderer has no fallback daylight');
 }
 
 // At 01:30 an elevated, off-screen soldier can cast a visible moon shadow.

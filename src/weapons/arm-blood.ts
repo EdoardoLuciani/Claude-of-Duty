@@ -145,7 +145,7 @@ export function createArmBlood(): ArmBlood {
     texture,
     amount,
     setHealthFraction(fraction: number): void {
-      if (Number.isFinite(fraction)) amount.value = 1 - Math.max(0, Math.min(1, fraction));
+      amount.value = 1 - Math.max(0, Math.min(1, fraction));
     },
     decorate(
       material: MeshStandardNodeMaterial,

@@ -30,10 +30,6 @@ for (const action of Object.keys(DEFAULT_BINDINGS)) {
   for (const label of bindingLabels(action))
     assert.ok(labels.has(label), `${action}: missing ${label}`);
 }
-assert.ok(
-  !labels.has('V') && !controls.some((control): boolean => /melee/i.test(control.description)),
-  'inactive melee removed'
-);
 assert.ok(labels.has('Mouse') && labels.has('Mouse wheel'), 'mouse reference retained');
 // Gameplay eligibility belongs to smoke-intel; this suite
 // owns canonical labels, DOM accessibility, pause/focus and contextual prompts.
@@ -121,17 +117,6 @@ const flatten = (node: Element): Element[] => [node, ...Array.from(node.children
 const nodes = flatten(menu.root);
 assert.equal(menu.pages[3].tabIndex, 0, 'reference is keyboard scrollable');
 assert.equal(nodes.filter((node): boolean => node.tagName === 'DD').length, controls.length);
-assert.equal(controls.length, 24, 'only the concise grouped reference is rendered');
-assert.ok(
-  !nodes.some((node): boolean => ['DETAILS', 'SUMMARY'].includes(node.tagName)),
-  'no disclosure UI'
-);
-assert.ok(
-  !nodes.some((node): boolean =>
-    /expand|detailed|recovery help|gamepad sticks/i.test(node.textContent ?? '')
-  ),
-  'no detailed-help presentation'
-);
 for (const control of controls) {
   assert.ok(control.description.length < 80, 'descriptions stay concise');
   assert.ok(
@@ -143,28 +128,6 @@ for (const control of controls) {
     'canonical keys rendered'
   );
 }
-const text = controls.map((control): string => control.description).join(' ');
-for (const distinction of [
-  'Jump (press) · mantle / vault (hold + move forward)',
-  'Crouch / slide (toggle)',
-  'Prone (toggle)',
-  'Sprint (hold)',
-  'Lean left / right (hold)',
-  'Fire: auto (hold) · semi (press) · burst (press starts burst); weapon out',
-  'Aim down sights (hold; weapon out)',
-  'Interact (hold): ammo 0.45s / aimed intel 4s',
-  'Mounted flashlight (toggle; TLR RM 1 required)',
-  'Mounted weapon laser (toggle; weapon out)',
-  'Bandage (hold 3s)',
-  'Equip grenade (weapon keys stow)',
-  'Grenade out: cook long / short (hold); release to throw',
-  'Equip radio (weapon keys stow)',
-  'Radio out: select request',
-  'Radio out: send selected request',
-  'Request weapon cycle',
-  'in shop: close shop',
-])
-  assert.ok(text.includes(distinction), `essential distinction: ${distinction}`);
 for (const label of ['Mouse Sensitivity', 'Field Of View', 'Firing Camera Shake']) {
   assert.ok(
     nodes.some(

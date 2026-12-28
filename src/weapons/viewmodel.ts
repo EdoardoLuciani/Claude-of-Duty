@@ -327,9 +327,6 @@ export class Viewmodel {
 
   update(dt: number, s: ViewState): void {
     if (!this.active) return;
-    // Defensive: a non-positive or absurd dt would integrate the whole
-    // animation stack backwards (a negative step snaps ADS straight to 1).
-    dt = dt > 0 ? (dt < 0.1 ? dt : 0.1) : 0;
     // Resolve clip callbacks before resolving pose/FOV; holster can activate another gun.
     if (this.clip) this.advanceClip(this.clip, this.active, dt);
 

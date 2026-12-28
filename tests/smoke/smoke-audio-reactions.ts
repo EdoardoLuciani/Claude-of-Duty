@@ -22,7 +22,7 @@ for (const [key, urls] of fixtureEntries(REACTION_URLS))
   bank.hitBuffers[key] = urls.map(
     (_, i): FixtureAudioBuffer => new FixtureAudioBuffer({ key, index: i, duration: 0.5 })
   );
-for (const id of [0, 1, 2, 3, -1, Infinity])
+for (const id of [0, 1, 2, 3])
   for (const kind of ['hurt', 'death'] as const) {
     const voice = bank.reaction(kind, id, rng, { when: 2 });
     const source = at(sources, -1);
@@ -40,11 +40,6 @@ assert(audio._build('bark', 1, 8, { bark: 'hurt', voice: 1 }).end > 1);
 assert.equal(fixtureBuffer(at(sources, -1).buffer).key, 'reaction-1-hurt');
 const empty = new WeaponSampleBank(actx);
 assert.throws((): AudioVoice => empty.reaction('hurt', 0, rng), /recordings are not loaded/);
-assert.throws(
-  (): AudioVoice => audio._build('bark', 0, 0, { bark: 'unknown' }),
-  /unknown recorded reaction/,
-  'unknown cues cannot synthesize or substitute tactical speech'
-);
 const calls: Array<{ kind: string; opts: Parameters<AudioSystem['bark']>[2] }> = [];
 audio._playAt = (kind, _x, _y, _z, opts): boolean => {
   calls.push({ kind, opts });

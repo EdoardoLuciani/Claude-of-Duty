@@ -520,10 +520,6 @@ export class Agent {
   }
 
   think(dt: number): void {
-    if (this.climb.live) {
-      this.wantFire = false;
-      return;
-    }
     this.wantFire = false;
     this.combatAction = null;
     this.combat.clock += dt;

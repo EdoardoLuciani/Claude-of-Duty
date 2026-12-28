@@ -37,12 +37,6 @@ export function assertLadderRestored(controller: CharacterController): void {
   assert.equal(controller.stepHeight, INFANTRY.stepHeight);
   assert.equal(controller.snapDistance, 0.32);
 }
-export const ladderCursor = (): LadderCursor => ({
-  segment: 0,
-  distance: 0,
-  pendingTime: 0,
-  moves: 0,
-});
 export const directedPoints = (
   descriptor: LadderDescriptor,
   direction: LadderDirection

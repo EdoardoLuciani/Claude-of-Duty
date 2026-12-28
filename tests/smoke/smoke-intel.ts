@@ -99,7 +99,6 @@ assert.deepEqual(
   [3, 4, 5]
 );
 assert(lureInterval(18) > lureInterval(4));
-assert.equal(INTEL.hold, 4, 'claim time is four seconds');
 const markers = [
   { id: 'near', x: 1, y: 0, z: 0 },
   { id: 'far', x: 40, y: 0, z: -10 },

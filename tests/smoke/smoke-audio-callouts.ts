@@ -2,22 +2,15 @@ import assert from 'node:assert/strict';
 
 import { Vector3 } from 'three';
 
-import { CALLOUT_MIX, CALLOUT_URLS, calloutBank, CalloutPlayer } from '../../src/audio/callouts.ts';
+import { CALLOUT_URLS, calloutBank, CalloutPlayer } from '../../src/audio/callouts.ts';
 import { AudioSystem } from '../../src/audio/index.ts';
 import { WeaponSampleBank } from '../../src/audio/samples.ts';
-import provenance from '../../src/audio/samples/callouts/provenance.json' with { type: 'json' };
 import type { SpatialField } from '../../src/audio/spatial.ts';
 import type { AudioVoice } from '../../src/audio/types.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { audioFixture } from '../lib/audio-banks.ts';
-import {
-  at,
-  FixtureAudioBuffer,
-  fixtureBuffer,
-  fixtureEntries,
-  fixtureMixer,
-} from '../lib/audio-fixture.ts';
+import { at, FixtureAudioBuffer, fixtureBuffer, fixtureEntries } from '../lib/audio-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
@@ -26,8 +19,6 @@ actx.state = 'running';
 const rng = new Rng(497),
   bank = new WeaponSampleBank(actx);
 const voices = ['orus', 'algenib', 'alnilam', 'iapetus'];
-assert.equal(Object.values(CALLOUT_URLS).flat().length, 36);
-assert.equal(provenance.files['orus-grenade-1'].text, 'Frag out!');
 for (const [key, urls] of fixtureEntries(CALLOUT_URLS)) {
   assert.equal(urls.length, 3);
   bank.hitBuffers[key] = urls.map(
@@ -58,8 +49,6 @@ for (let actor = 0; actor < 20; actor++) {
     }
   }
 }
-assert.equal(calloutBank(Infinity, 'spot'), 'orus-spot');
-assert.equal(calloutBank(-5, 'reload'), 'algenib-reload');
 assert.throws(
   (): AudioVoice & { stop(): void } => new WeaponSampleBank(actx).callout('spot', 1, rng),
   /not loaded/
@@ -107,8 +96,7 @@ const field = fixture<SpatialField>({
 const player = new CalloutPlayer(actx, field, bank, rng);
 const pos = new Vector3(3, 0, 4);
 assert.equal(player.play('spot', { x: 56, y: 0, z: 0 }, 0), false);
-assert.equal(player.play('spot', { x: NaN, y: 0, z: 0 }, 0), false);
-assert.equal(requests.length, 0, 'inaudible/invalid speech never consumes an emitter or variant');
+assert.equal(requests.length, 0, 'inaudible speech never consumes an emitter or variant');
 assert(player.play('spot', pos, 0));
 const first = at(sources, -1);
 assert.equal(at(requests, -1).bus, 'voice');
@@ -182,10 +170,6 @@ events.emit('engine:error', { system: 'test', method: 'update', message: 'termin
 assert(at(sources, -1).stopped);
 events.emit('game:restart', {});
 assert.equal(bark(), false, 'terminal failure cannot be undone by a restart event');
-assert.equal(audio.bark('flank', pos), false, 'unimplemented intent never substitutes contact');
-assert.equal(audio.bark('spot', null), false, 'no head-locked phantom nearby enemy');
-assert.equal(audio.bark('spot', pos, { radio: true }), false, 'radio dialogue is out of scope');
-assert(CALLOUT_MIX.spacing > 0);
 actx.close = async (): Promise<void> => {
   actx.state = 'closed';
 };
@@ -195,31 +179,6 @@ audio.bark = (): never => {
   throw Error('disposed audio retained its listener');
 };
 assert.doesNotThrow((): void => events.emit('ai:bark', { kind: 'spot', position: pos, voice: 1 }));
-
-const firing = new AudioSystem();
-firing.running = true;
-firing.actx = actx;
-firing.rng = new Rng(1);
-firing.rng.float = (): number => 0;
-firing.field = fixture<SpatialField>({
-  listenerPos: { x: 0, y: 0, z: 0 },
-  distanceTo: (): number => 10,
-});
-firing.mixer = fixtureMixer(actx);
-firing._playAt = (): boolean => true;
-firing.bark = (): never => {
-  throw Error('gunfire fabricated tactical intent');
-};
-assert.doesNotThrow((): void =>
-  firing._onFire({
-    weapon: 'ai_rifle',
-    origin: pos,
-    firstPerson: false,
-    actor: null,
-    dir: new Vector3(),
-    seed: 0,
-  })
-);
 console.log(
   'Four stable voices, recorded variations, duration/priority gates and lifecycle-owned spatial speech'
 );

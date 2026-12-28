@@ -1,7 +1,5 @@
 import type { Vector3, Vector3Like } from 'three';
 
-import type { StaticWorld } from '../physics/bvh.ts';
-import type { CharacterController } from '../physics/character.ts';
 import { querySnapshot } from '../physics/query-snapshot.ts';
 import { ATTACHMENT_DEADLINE_MS, AttachmentConnection } from './attachment-connection.ts';
 import { queryIdentity } from './attachment-types.ts';
@@ -34,13 +32,10 @@ export class AttachmentQueries {
   current: PlanningScope | null = null;
   private connection: AttachmentConnection | null = null;
   error: Error | null = null;
-  world: StaticWorld | null = null;
-  private sourceTriCount = 0;
-  probe: CharacterController | null = null;
+  private worldVersion = -1;
   samples: QuerySample[] = [];
   costs: QueryCosts | null = null;
   rebuilding = false;
-  config: string | null = null;
   nav: SurfaceNav;
   workerFactory: () => Worker;
   profile: boolean;
@@ -95,34 +90,8 @@ export class AttachmentQueries {
     return this.current?.pending === true;
   }
   get valid(): boolean {
-    const p = this.nav.physics,
-      c = this.nav._probe;
-    return (
-      this.ready &&
-      !p.staticWorld.dirty &&
-      p.staticWorld === this.world &&
-      c === this.probe &&
-      c?.world === this.world &&
-      this.config === this.signature()
-    );
-  }
-  signature(): string {
-    const p = this.nav.physics,
-      c = this.nav._probe;
-    if (!c) throw new Error('[ai worker] missing controller');
-    return [
-      p.staticWorld.version,
-      p.staticWorld.nodeCount,
-      p.staticWorld.triCount,
-      p.gravity,
-      p.MASK.CHARACTER,
-      c.stepHeight,
-      c.slopeLimit,
-      c.snapDistance,
-      c.maxIterations,
-      c.mask,
-      c.enabled,
-    ].join(',');
+    const world = this.nav.physics.staticWorld;
+    return this.ready && !world.dirty && world.version === this.worldVersion;
   }
   async start(): Promise<void> {
     if (this.error) throw this.error;
@@ -135,18 +104,14 @@ export class AttachmentQueries {
     try {
       if (!c || c.world !== world)
         throw new Error('[ai worker] controller collision world mismatch');
-      this.world = world;
-      this.sourceTriCount = world.triCount;
-      this.probe = c;
-      this.config = this.signature();
+      const version = world.version;
+      this.worldVersion = version;
       const current = (): boolean =>
         !this.disposed &&
         !this.error &&
         generation === this.generation &&
-        this.nav.physics.staticWorld === world &&
-        this.nav._probe === c &&
-        c.world === world &&
-        this.config === this.signature();
+        !world.dirty &&
+        world.version === version;
       const data = await querySnapshot(world, current);
       if (!data || !current()) return;
       this.stats.snapshotBytes = data.bytes;
@@ -229,15 +194,6 @@ export class AttachmentQueries {
     if (this.error) throw this.error;
     if (this.current) throw new Error('[ai worker] nested planning scope');
     if (this.paused) return NAV_PENDING;
-    if (
-      this.ready &&
-      this.world === this.nav.physics.staticWorld &&
-      this.sourceTriCount > 0 &&
-      this.world.triCount === 0
-    ) {
-      this.invalidateCurrent();
-      return NAV_CANCELLED;
-    }
     if (!this.valid) return NAV_PENDING;
     const key = `${actor}:${kind}`;
     let scope = this.scopes.get(key);

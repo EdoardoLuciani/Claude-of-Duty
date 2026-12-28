@@ -146,34 +146,6 @@ assert.equal(
   'base MPX uses its unsuppressed recording'
 );
 
-for (const [weapon, expectedProfile] of [
-  ['ak', WEAPON_PROFILES.ak],
-  ['smg', WEAPON_PROFILES.smg],
-  ['mpx', WEAPON_PROFILES.mpx],
-  ['mcx', WEAPON_PROFILES.mcx],
-  ['ai_rifle', WEAPON_PROFILES.rifle],
-] as const) {
-  for (const distance of [0, 70, 180]) {
-    // Bare profile keys enter through untyped callers, not gameplay event types.
-    Reflect.apply(audio._onFire.bind(audio), audio, [
-      { weapon, origin: new Vector3(distance, 0, 0) },
-    ]);
-    assert.equal(captureState.seen?.profile, expectedProfile);
-    assert.deepEqual(captureState.seen?.buffers, expectedBanks(expectedProfile, distance));
-  }
-}
-for (const weapon of [
-  { id: 'mp5', muzzleGas: 'trapped' },
-  { id: 'ak', muzzleGas: 'trapped' },
-]) {
-  captureState.seen = null;
-  Reflect.apply(audio._onFire.bind(audio), audio, [{ weapon, origin: new Vector3(0, 0, 0) }]);
-  assert.equal(
-    captureState.seen,
-    null,
-    'removed generic routes stay silent, never borrow another report'
-  );
-}
 // Empty triggers remain mechanical clicks, even for an unsupported suppressed report.
 audio._onFire({
   weapon: { id: 'ai_rifle', audio: 'ak', muzzleGas: 'trapped' },

@@ -50,10 +50,15 @@ export const FALL_BANK: Record<SurfaceName, FoleyKind> = {
   flesh: 'fall-soft',
   water: 'fall-water',
 };
-/** Per-gait mix; unknown gaits fall back to the always-present walk level. */
-type GaitMix = { walk: number; [gait: string]: number | undefined };
-const GAIT_LEVEL: GaitMix = { walk: 0.62, run: 1, sprint: 1.25, crouch: 0.42, land: 1.3 };
-const GEAR_LEVEL: GaitMix = { walk: 0.25, run: 0.7, sprint: 1, crouch: 0.08, land: 1 };
+export type Gait = 'walk' | 'run' | 'sprint' | 'crouch' | 'land';
+const GAIT_LEVEL: Record<Gait, number> = {
+  walk: 0.62,
+  run: 1,
+  sprint: 1.25,
+  crouch: 0.42,
+  land: 1.3,
+};
+const GEAR_LEVEL: Record<Gait, number> = { walk: 0.25, run: 0.7, sprint: 1, crouch: 0.08, land: 1 };
 export const FOLEY_MIX = {
   impact: 1,
   impactLevel: { plaster: 0.8, sand: 2 } as Partial<Record<SurfaceName, number>>,
@@ -89,7 +94,7 @@ export const FOLEY_MIX = {
 export interface FoleyOptions {
   when?: number | undefined;
   surface?: SurfaceName | undefined;
-  gait?: string | undefined;
+  gait?: Gait | undefined;
   level?: number | undefined;
   gear?: number | undefined;
 }

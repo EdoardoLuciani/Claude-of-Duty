@@ -41,7 +41,6 @@ export interface LadderQuery extends ControllerSettings {
   foot: Vector3Like;
 }
 export type QueryKey = number[] | LadderQuery;
-const signed = (n: number): string => (Object.is(n, -0) ? '-0' : String(n));
 /** Proof cache key: every field that affects the result, independent of object field order. */
 export function queryIdentity(key: QueryKey): string {
   if (Array.isArray(key)) return key.join(',');
@@ -55,7 +54,7 @@ export function queryIdentity(key: QueryKey): string {
     key.radius, key.height, key.stepHeight, key.snapDistance,
     key.slopeLimit, key.maxIterations, key.mask,
   ];
-  return `${key.direction},${String(key.enabled)},${values.map(signed).join(',')}`;
+  return `${key.direction},${String(key.enabled)},${values.join(',')}`;
 }
 interface QueryRequest {
   id: number;

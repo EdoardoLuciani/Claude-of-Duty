@@ -362,7 +362,7 @@ export class WeaponSampleBank {
     const gait = o.gait ?? 'walk';
     const pair = STEP_BANK[o.surface ?? 'concrete'];
     const fast = gait === 'run' || gait === 'sprint' || gait === 'land';
-    const level = (o.level ?? 1) * (FOLEY_MIX.gait[gait] ?? FOLEY_MIX.gait.walk) * FOLEY_MIX.step;
+    const level = (o.level ?? 1) * FOLEY_MIX.gait[gait] * FOLEY_MIX.step;
     const out = gain(this.actx, level);
     const kind = fast ? pair.run : pair.walk;
     const boot = this.hit(kind, rng, { when, level: FOLEY_MIX.stepLevel[kind] ?? 1 });
@@ -374,7 +374,7 @@ export class WeaponSampleBank {
       end = Math.max(end, splash.end);
     }
     const gearLevel = o.gear ?? FOLEY_MIX.gear[gait];
-    if (gearLevel !== undefined && gearLevel > 0) {
+    if (gearLevel > 0) {
       const gear = this.hit('gear', rng, { when, level: gearLevel * FOLEY_MIX.gearLevel });
       gear.node.connect(out);
       end = Math.max(end, gear.end);
@@ -464,13 +464,7 @@ export class WeaponSampleBank {
     } = {}
   ): AudioVoice {
     const buffer = this._nextTake(kind, this.hitBuffers, this.hitIndices, rng, 'combat');
-    return this._playRecording(
-      buffer,
-      o.level ?? 1,
-      o.when,
-      o.send ?? 0,
-      Math.max(0, o.delay ?? 0)
-    );
+    return this._playRecording(buffer, o.level ?? 1, o.when, o.send ?? 0, o.delay ?? 0);
   }
 
   /** Required recorded blast at every distance, with no synthetic reinforcement. */

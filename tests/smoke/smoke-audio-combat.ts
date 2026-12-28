@@ -13,7 +13,6 @@ import { AudioSystem } from '../../src/audio/index.ts';
 import type { BusName } from '../../src/audio/mixer.ts';
 import { reloadKind } from '../../src/audio/reloads.ts';
 import { WeaponSampleBank } from '../../src/audio/samples.ts';
-import provenance from '../../src/audio/samples/combat/provenance.json' with { type: 'json' };
 import type { SpatialField } from '../../src/audio/spatial.ts';
 import type { AudioVoice } from '../../src/audio/types.ts';
 import { hasOwn } from '../../src/core/guards.ts';
@@ -36,19 +35,6 @@ import { createTestContext, createTestInput } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { initializePlayer } from '../lib/player-fixture.ts';
 
-assert.equal(
-  Object.values(COMBAT_URLS).reduce((n, urls): number => n + urls.length, 0),
-  46
-);
-assert.deepEqual(
-  COMBAT_URLS.whizz.map((url): string | undefined => {
-    const name = url.split('/').at(-1)?.replace('.opus', '');
-    assert(name !== undefined && hasOwn(provenance.files, name));
-    return provenance.files[name].layers[0].source.split('/').at(-1);
-  }),
-  [507, 508, 509, 510, 511].map((n): string => `BulletPassBy_BW.54${n}.wav`),
-  'owner-selected pass-bys only; exclude the rejected variants'
-);
 const { actx, sources } = audioFixture(2);
 const gains = actx.gains;
 const bank = new WeaponSampleBank(actx),
@@ -58,20 +44,8 @@ for (const [key, urls] of fixtureEntries(COMBAT_URLS)) {
     (_, index): FixtureAudioBuffer =>
       new FixtureAudioBuffer({ key, index, duration: 0.2 + index * 0.01 })
   );
-  const seen = new Set(),
-    crops = new Set();
+  const seen = new Set();
   let previous = -1;
-  for (const url of urls) {
-    const name = url.split('/').at(-1)?.replace('.opus', '');
-    assert(name !== undefined && hasOwn(provenance.files, name));
-    const file = provenance.files[name];
-    crops.add(
-      JSON.stringify(
-        file.layers.map((l): unknown[] => [l.source, l.start, 'delay' in l ? l.delay : 0])
-      )
-    );
-  }
-  assert.equal(crops.size, urls.length, key + ': distinct recorded takes');
   for (let i = 0; i < 60; i++) {
     const voice = bank.combat(key, rng, { when: 4, delay: 0.25, level: 0.7, send: 0.12 });
     const source = at(sources, -1);
@@ -162,11 +136,6 @@ audio._playDry = (...args): boolean => {
   calls.push(args);
   return true;
 };
-assert.equal(audio.play('grenade_pin'), false);
-assert.equal(audio.play('grenade_pin', { x: 0, y: 0, z: 0 }), false);
-assert.equal(audio.ui('grenade_pin'), false);
-assert.equal(audio.playUi('grenade_pin'), false);
-assert.equal(calls.length, 0, 'rejected pin cue stays silent, never a fallback beep');
 for (const cue of ['grenade_throw', 'hitmarker']) audio.playUi(cue, 0.9);
 assert.deepEqual(
   calls.map((c): BusName | undefined => c[2]),

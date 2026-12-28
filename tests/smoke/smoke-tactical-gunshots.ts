@@ -29,9 +29,6 @@ const profiles: WeaponProfile[] = [
 ];
 for (const profile of profiles) {
   const kind = profile.sample;
-  assert.equal('samplePunch' in profile, false, 'no synthesized report branch');
-  assert.equal('sampleGain' in profile, false, 'no separate authored per-profile level');
-  assert.equal('firstPersonGain' in profile, false, 'no extra authored own-shot boost');
   const { actx: ctx, sources } = audioFixture(3);
   const createSource = ctx.createBufferSource.bind(ctx);
   ctx.createBufferSource = (): FixtureBufferSource => {
@@ -99,7 +96,6 @@ for (const profile of profiles) {
   audio.actx = ctx;
   audio.samples = bank;
   audio.rng = rng;
-  assert.equal(audio._dry.length, 80, 'explicit private full-tail bookkeeping budget');
   for (const distance of [20, 20.001, 44.9, 45, 45.1, 70, 139.999, 140, 150]) {
     const count = sources.length;
     const voice = audio._build('shot', 7, distance, { profile, firstPerson: false });

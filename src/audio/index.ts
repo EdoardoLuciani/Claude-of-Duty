@@ -21,7 +21,7 @@ import { classifySpace, SPACE_KEYS, type SpaceWeights } from './ir.ts';
 import { MISSILE_MIX, type MissilePosition, MissileVoice } from './missile.ts';
 import { BUS_NAMES, type BusName, Mixer } from './mixer.ts';
 import { TentRadio } from './music.ts';
-import { FOLEY_MIX } from './physical.ts';
+import { FOLEY_MIX, type Gait } from './physical.ts';
 import { radioCue } from './radio.ts';
 import { reactionKind } from './reactions.ts';
 import { WeaponSampleBank } from './samples.ts';
@@ -64,7 +64,7 @@ interface AudioOptions {
   amount?: number | undefined;
   armourAbsorbed?: number | undefined;
   plateBreak?: boolean | undefined;
-  gait?: string | undefined;
+  gait?: Gait | undefined;
   level?: number | undefined;
   gear?: number | undefined;
   flight?: number | undefined;
@@ -72,7 +72,6 @@ interface AudioOptions {
   reloadWeapon?: string | undefined;
   dryWeapon?: string | undefined;
   bark?: string | undefined;
-  radio?: boolean | undefined;
   which?: string | undefined;
   send?: number | undefined;
   maxDist?: number | undefined;
@@ -718,8 +717,6 @@ export class AudioSystem {
   }
 
   play(kind: string, position: Vec3Like | null = null, opts: AudioOptions = {}): boolean {
-    // Rejected pin donor: silence until a convincing replacement is approved.
-    if (kind === 'grenade_pin') return false;
     if (position) {
       return this._playAt(
         kind,
@@ -735,7 +732,6 @@ export class AudioSystem {
   }
 
   ui(kind: string, level = 1): boolean {
-    if (kind === 'grenade_pin') return false;
     return this._playDry(kind, { level }, BUS_FOR[kind] ?? 'ui', 0);
   }
 
@@ -762,7 +758,7 @@ export class AudioSystem {
     if (!this.running || this.actx!.state === 'suspended') return false;
     const reaction = reactionKind(kind);
     if (!reaction) {
-      if (this._calloutBlocks || !position || opts.radio || !isCalloutKind(kind)) return false;
+      if (this._calloutBlocks || !position || !isCalloutKind(kind)) return false;
       const played = this._callouts?.play(kind, position, opts.voice ?? 0, opts.level) ?? false;
       if (played) this.stats.events++;
       return played;

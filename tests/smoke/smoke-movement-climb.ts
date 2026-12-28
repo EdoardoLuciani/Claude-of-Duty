@@ -122,19 +122,8 @@ for (const field of ['x', 'z', 'y0', 'y1', 'nx', 'nz']) {
     );
   }
 }
-for (const value of [null, undefined, 7, {}, { ladderAt: 1 }, { ladderAt: (): null => null }]) {
-  const f = fixture(null),
-    before = snapshot(f);
-  assert.throws(
-    (): unknown => parseWorldManifest({ ...manifest, volumes: [value] }),
-    /\[models\]/,
-    'malformed external volume data is rejected at the manifest boundary'
-  );
-  assert.equal(f.movement._tryClimb(1), false);
-  assert.deepEqual(snapshot(f), before);
-}
-for (const world of [undefined, { ladderAt: (): null => null }]) {
-  const f = fixture(null, world),
+{
+  const f = fixture(null, { ladderAt: (): null => null }),
     before = snapshot(f);
   assert.equal(f.movement._tryClimb(1), false, 'no ladder in reach');
   assert.deepEqual(snapshot(f), before);

@@ -1120,11 +1120,10 @@ export class PhysicsSystem {
    * Radial blast: shoves rigid bodies and ragdolls, occluded by the world so a
    * grenade behind a wall doesn't throw the crate in front of it.
    */
-  explode(e: ExplosionEvent | THREE.Vector3): void {
-    const event = 'position' in e ? e : null;
-    const pos = 'position' in e ? e.position : e;
-    const radius = event?.radius ?? 5;
-    const strength = event ? (event.impulse ?? (event.damage ?? 100) * 0.9) : 90;
+  explode(e: ExplosionEvent): void {
+    const pos = e.position;
+    const radius = e.radius ?? 5;
+    const strength = e.impulse ?? (e.damage ?? 100) * 0.9;
     this.bodies.applyRadialImpulse(pos.x, pos.y, pos.z, radius, strength * 0.06);
     for (const rd of this.ragdolls) {
       const cx = (rd.aabb.minx + rd.aabb.maxx) * 0.5;
