@@ -13,7 +13,7 @@ import { AudioSystem } from '../../src/audio/index.ts';
 import type { BusName } from '../../src/audio/mixer.ts';
 import { reloadKind } from '../../src/audio/reloads.ts';
 import { WeaponSampleBank } from '../../src/audio/samples.ts';
-import type { SpatialField } from '../../src/audio/spatial.ts';
+import { SpatialField } from '../../src/audio/spatial.ts';
 import { hasOwn } from '../../src/core/guards.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
@@ -140,6 +140,25 @@ assert.deepEqual(
   ['foley', 'ui']
 );
 assert(calls.every((c): boolean => c[1]?.level === 0.9));
+// Firefox has no AudioParam listener pose; the deprecated setters must carry it.
+const listenerPose: number[][] = [];
+SpatialField.prototype.setListener.call(
+  {
+    _lp: { x: 0, y: 0, z: 0 },
+    actx: {
+      currentTime: 0,
+      listener: {
+        setPosition: (...position: number[]): void => void listenerPose.push(position),
+        setOrientation: (...orientation: number[]): void => void listenerPose.push(orientation),
+      },
+    },
+  },
+  ...([1, 2, 3, 0, 0, -1, 0, 1, 0] as const)
+);
+assert.deepEqual(listenerPose, [
+  [1, 2, 3],
+  [0, 0, -1, 0, 1, 0],
+]);
 audio.running = true;
 audio.field = fixture<SpatialField>({});
 const dryMixer = fixtureMixer(actx);

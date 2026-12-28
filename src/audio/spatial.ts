@@ -193,22 +193,29 @@ export class SpatialField {
     uy: number,
     uz: number
   ): void {
-    const l = this.actx.listener;
+    // Firefox still has no AudioParam listener position; it uses setPosition().
+    const l = this.actx.listener as Omit<AudioListener, 'positionX'> &
+      Partial<Pick<AudioListener, 'positionX'>>;
     const t = this.actx.currentTime;
     this._lp.x = px;
     this._lp.y = py;
     this._lp.z = pz;
-    // setTargetAtTime rather than a hard set: the doppler-free smoothing kills
-    // the zipper noise you otherwise get from a 60 Hz position update.
-    l.positionX.setTargetAtTime(px, t, 0.02);
-    l.positionY.setTargetAtTime(py, t, 0.02);
-    l.positionZ.setTargetAtTime(pz, t, 0.02);
-    l.forwardX.setTargetAtTime(fx, t, 0.02);
-    l.forwardY.setTargetAtTime(fy, t, 0.02);
-    l.forwardZ.setTargetAtTime(fz, t, 0.02);
-    l.upX.setTargetAtTime(ux, t, 0.05);
-    l.upY.setTargetAtTime(uy, t, 0.05);
-    l.upZ.setTargetAtTime(uz, t, 0.05);
+    if (l.positionX) {
+      // setTargetAtTime rather than a hard set: the doppler-free smoothing kills
+      // the zipper noise you otherwise get from a 60 Hz position update.
+      l.positionX.setTargetAtTime(px, t, 0.02);
+      l.positionY.setTargetAtTime(py, t, 0.02);
+      l.positionZ.setTargetAtTime(pz, t, 0.02);
+      l.forwardX.setTargetAtTime(fx, t, 0.02);
+      l.forwardY.setTargetAtTime(fy, t, 0.02);
+      l.forwardZ.setTargetAtTime(fz, t, 0.02);
+      l.upX.setTargetAtTime(ux, t, 0.05);
+      l.upY.setTargetAtTime(uy, t, 0.05);
+      l.upZ.setTargetAtTime(uz, t, 0.05);
+    } else {
+      l.setPosition(px, py, pz);
+      l.setOrientation(fx, fy, fz, ux, uy, uz);
+    }
   }
 
   get listenerPos(): Point3 {
