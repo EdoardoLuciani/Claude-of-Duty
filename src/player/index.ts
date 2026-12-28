@@ -347,7 +347,7 @@ export class PlayerSystem {
 
     // Do not crane through an interior ceiling. Stop just below the first world
     // surface above the body, provided there is enough room for a useful shot.
-    const ceiling = this.physics.raycast(
+    const ceiling = this.physics.raycastCoords(
       d.target.x,
       d.target.y + 0.35,
       d.target.z,

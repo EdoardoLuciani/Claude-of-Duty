@@ -67,7 +67,7 @@ export interface PhysicsHit {
   frontFace: boolean;
 }
 /** Only identity fields participate in excluding a prior ray contact. */
-export type RaycastIgnore = Partial<
+type RaycastIgnore = Partial<
   Pick<PhysicsHit, 'staticObject' | 'solid' | 'collider' | 'body' | 'ragdoll' | 'ragdollBone'>
 >;
 
@@ -402,76 +402,48 @@ export class PhysicsSystem {
   }
 
   /**
-   * Closest-hit ray. Accepts vectors or raw scalars:
-   *   raycast(origin, dir, maxDist, mask)
-   *   raycast(ox, oy, oz, dx, dy, dz, maxDist, mask)
+   * Closest-hit ray from vector origin and direction.
    * Always returns a Hit record — test `.hit`. Optional ignoreHit excludes
    * only that collider/body/bone or authored static solid, not its whole mesh.
    */
   raycast(
     origin: Vector3Like,
     direction: Vector3Like,
-    maxDist?: number,
-    mask?: number,
-    ignoreOwner?: unknown,
-    ignoreActors?: unknown[] | null,
-    ignoreHit?: RaycastIgnore | null
-  ): PhysicsHit;
-  raycast(
+    maxDist = 1000,
+    mask = MASK.ALL,
+    ignoreOwner: unknown = null,
+    ignoreActors: unknown[] | null = null,
+    ignoreHit: RaycastIgnore | null = null
+  ): PhysicsHit {
+    return this.raycastCoords(
+      origin.x,
+      origin.y,
+      origin.z,
+      direction.x,
+      direction.y,
+      direction.z,
+      maxDist,
+      mask,
+      ignoreOwner,
+      ignoreActors,
+      ignoreHit
+    );
+  }
+
+  /** Closest-hit ray from raw scalar coordinates (allocation-free hot path). */
+  raycastCoords(
     ox: number,
     oy: number,
     oz: number,
     dx: number,
     dy: number,
     dz: number,
-    maxDist?: number,
-    mask?: number,
-    ignoreOwner?: unknown,
-    ignoreActors?: unknown[] | null,
-    ignoreHit?: RaycastIgnore | null
-  ): PhysicsHit;
-  raycast(
-    a: number | Vector3Like,
-    b: number | Vector3Like,
-    c?: number,
-    d?: number,
-    e?: unknown,
-    f?: number | unknown[] | null,
-    g?: number | RaycastIgnore | null,
-    h?: number,
+    maxDist = 1000,
+    mask = MASK.ALL,
     ignoreOwner: unknown = null,
     ignoreActors: unknown[] | null = null,
     ignoreHit: RaycastIgnore | null = null
   ): PhysicsHit {
-    let ox: number, oy: number, oz: number, dx: number, dy: number, dz: number;
-    let maxDist: number, mask: number;
-    if (typeof a === 'number') {
-      if (typeof b !== 'number') throw new Error('[physics] numeric ray requires numeric y');
-      oy = b;
-      oz = c ?? 0;
-      dx = d ?? 0;
-      dy = typeof e === 'number' ? e : 0;
-      dz = typeof f === 'number' ? f : 0;
-      ox = a;
-      maxDist = typeof g === 'number' ? g : 1000;
-      mask = h ?? MASK.ALL;
-    } else {
-      if (typeof b === 'number')
-        throw new Error('[physics] vector ray requires a vector direction');
-      const origin = a,
-        direction = b;
-      ox = origin.x;
-      oy = origin.y;
-      oz = origin.z;
-      dx = direction.x;
-      dy = direction.y;
-      dz = direction.z;
-      maxDist = c ?? 1000;
-      mask = d ?? MASK.ALL;
-      ignoreOwner = e ?? null;
-      ignoreActors = Array.isArray(f) ? f : null;
-      ignoreHit = typeof g === 'object' ? g : null;
-    }
     const out = this._nextHit();
     const l = Math.hypot(dx, dy, dz);
     if (l < 1e-9) {
@@ -807,53 +779,35 @@ export class PhysicsSystem {
   }
 
   /** Cheap occlusion test — statics only, no ordering, no record. */
-  raycastAny(origin: Vector3Like, direction: Vector3Like, maxDist?: number, mask?: number): boolean;
   raycastAny(
+    origin: Vector3Like,
+    direction: Vector3Like,
+    maxDist = 1000,
+    mask = MASK.SIGHT
+  ): boolean {
+    return this.raycastAnyCoords(
+      origin.x,
+      origin.y,
+      origin.z,
+      direction.x,
+      direction.y,
+      direction.z,
+      maxDist,
+      mask
+    );
+  }
+
+  /** Cheap occlusion test from raw scalar coordinates — statics only. */
+  raycastAnyCoords(
     ox: number,
     oy: number,
     oz: number,
     dx: number,
     dy: number,
     dz: number,
-    maxDist?: number,
-    mask?: number
-  ): boolean;
-  raycastAny(
-    a: number | Vector3Like,
-    b: number | Vector3Like,
-    c?: number,
-    d?: number,
-    e?: number,
-    f?: number,
-    g?: number,
-    h?: number
+    maxDist = 1000,
+    mask = MASK.SIGHT
   ): boolean {
-    let ox: number, oy: number, oz: number, dx: number, dy: number, dz: number;
-    let maxDist: number, mask: number;
-    if (typeof a === 'number') {
-      if (typeof b !== 'number') throw new Error('[physics] numeric ray requires numeric y');
-      ox = a;
-      oy = b;
-      oz = c ?? 0;
-      dx = d ?? 0;
-      dy = e ?? 0;
-      dz = f ?? 0;
-      maxDist = g ?? 1000;
-      mask = h ?? MASK.SIGHT;
-    } else {
-      if (typeof b === 'number')
-        throw new Error('[physics] vector ray requires a vector direction');
-      const origin = a,
-        direction = b;
-      ox = origin.x;
-      oy = origin.y;
-      oz = origin.z;
-      dx = direction.x;
-      dy = direction.y;
-      dz = direction.z;
-      maxDist = c ?? 1000;
-      mask = d ?? MASK.SIGHT;
-    }
     const l = Math.hypot(dx, dy, dz);
     if (l < 1e-9) return false;
     this._rayCount++;
@@ -1003,7 +957,7 @@ export class PhysicsSystem {
 
   /** Floor height under (x, z). Returns -Infinity if there is no floor. */
   groundHeight(x: number, z: number, fromY = 200, mask = MASK.WORLD): number {
-    const h = this.raycast(x, fromY, z, 0, -1, 0, 1000, mask);
+    const h = this.raycastCoords(x, fromY, z, 0, -1, 0, 1000, mask);
     return h.hit ? h.point.y : -Infinity;
   }
 

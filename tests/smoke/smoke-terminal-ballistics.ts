@@ -15,7 +15,7 @@ import { applyDefinedPatch } from '../../src/core/patch.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { FxSystem } from '../../src/fx/index.ts';
-import { PhysicsSystem, type RaycastIgnore } from '../../src/physics/index.ts';
+import { PhysicsSystem } from '../../src/physics/index.ts';
 import type { Ragdoll } from '../../src/physics/ragdoll.ts';
 import type { SurfaceName } from '../../src/physics/surfaces.ts';
 import { Health } from '../../src/player/health.ts';
@@ -955,30 +955,10 @@ for (const friendly of [true, false]) {
     recoil = 0,
     fires = 0;
   f.phys.ballistics.rng = { gauss: (): number => (++draws % 2 ? 50 : 0) };
-  const cast = f.phys.raycast.bind(f.phys);
-  f.phys.raycast = (
-    a: number | THREE.Vector3Like,
-    b: number | THREE.Vector3Like,
-    c?: number,
-    d?: number,
-    e?: unknown,
-    f?: number | unknown[] | null,
-    g?: number | RaycastIgnore | null,
-    h?: number,
-    owner?: unknown,
-    actors?: unknown[] | null,
-    hit?: RaycastIgnore | null
-  ): ReturnType<PhysicsSystem['raycast']> => {
+  const cast = f.phys.raycastCoords.bind(f.phys);
+  f.phys.raycastCoords = (...args): ReturnType<PhysicsSystem['raycastCoords']> => {
     traces++;
-    if (typeof a === 'number') {
-      assert(typeof b === 'number' && typeof e === 'number' && typeof f === 'number');
-      assert(typeof g === 'number' || g === undefined);
-      return cast(a, b, c ?? 0, d ?? 0, e, f, g, h, owner, actors, hit);
-    }
-    assert(typeof b !== 'number');
-    assert(typeof f !== 'number');
-    assert(typeof g !== 'number');
-    return cast(a, b, c, d, e, f, g);
+    return cast(...args);
   };
   const ai = new AiSystem();
   applyDefinedPatch(ai, {

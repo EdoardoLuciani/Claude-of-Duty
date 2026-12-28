@@ -76,10 +76,19 @@ function bakeCover(nav: SurfaceNav, phys: PhysicsSystem): (BakedCoverPoint & { s
             const len = Math.hypot(x, z),
               dx = x / len,
               dz = z / len;
-            const low = phys.raycast(out.x, out.y + 0.55, out.z, dx, 0, dz, 1.3, phys.MASK.WORLD);
+            const low = phys.raycastCoords(
+              out.x,
+              out.y + 0.55,
+              out.z,
+              dx,
+              0,
+              dz,
+              1.3,
+              phys.MASK.WORLD
+            );
             if (!low.hit) continue;
             const distance = low.distance;
-            const high = phys.raycastAny(
+            const high = phys.raycastAnyCoords(
               out.x,
               out.y + 1.32,
               out.z,

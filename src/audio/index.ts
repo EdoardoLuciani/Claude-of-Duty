@@ -937,7 +937,7 @@ export class AudioSystem {
     // Find what it will land on, so brass on sand does not ring like concrete.
     let surface: SurfaceName = 'concrete';
     const phys = this.ctx.get('physics');
-    const h = phys.raycast(x, y + 0.2, z, 0, -1, 0, 6, phys.MASK.WORLD);
+    const h = phys.raycastCoords(x, y + 0.2, z, 0, -1, 0, 6, phys.MASK.WORLD);
     if (h.hit) surface = h.surface;
     this._playAt(
       'shell',
@@ -1145,7 +1145,7 @@ export class AudioSystem {
     const pt = p.point;
     this.bark('death', pt, { level: 1, force: true, voice: actorVoice(p.actor) });
     const phys = this.ctx.get('physics');
-    const ground = phys.raycast(pt.x, pt.y + 0.5, pt.z, 0, -1, 0, 4, phys.MASK.WORLD);
+    const ground = phys.raycastCoords(pt.x, pt.y + 0.5, pt.z, 0, -1, 0, 4, phys.MASK.WORLD);
     this._playAt(
       'bodyfall',
       pt.x,

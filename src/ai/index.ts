@@ -465,7 +465,7 @@ export class AiSystem {
   /** Floor probe used by foot IK and spawning. */
   probeGround(x: number, z: number, fromY: number, out: GroundProbe): boolean {
     const phys = this.phys;
-    const h = phys.raycast(x, fromY, z, 0, -1, 0, 3.2, phys.MASK.WORLD);
+    const h = phys.raycastCoords(x, fromY, z, 0, -1, 0, 3.2, phys.MASK.WORLD);
     if (!h.hit) return false;
     out.y = h.point.y;
     out.nx = h.normal.x;
@@ -477,7 +477,7 @@ export class AiSystem {
 
   groundAt(x: number, z: number, fromY = 40): number {
     const phys = this.phys;
-    const h = phys.raycast(x, fromY, z, 0, -1, 0, 80, phys.MASK.WORLD);
+    const h = phys.raycastCoords(x, fromY, z, 0, -1, 0, 80, phys.MASK.WORLD);
     if (h.hit) return h.point.y;
     return this.ctx.get('world').groundHeight(x, z);
   }

@@ -65,13 +65,13 @@ for (const [x, z] of [
   [0, 0],
   [5, 1],
 ] as const) {
-  const hit = physics.raycast(x, 2, z, 0, -1, 0, 2, physics.MASK.WORLD);
+  const hit = physics.raycastCoords(x, 2, z, 0, -1, 0, 2, physics.MASK.WORLD);
   assert(hit.hit && hit.surface === 'concrete' && hit.normal.y > 0.99);
   close(hit.point.y, 0.78, 'cooked walkable top');
 }
 
 assert(
-  !physics.raycast(0.65, 0.04, 1, 0, 0, -1, 2, physics.MASK.WORLD).hit,
+  !physics.raycastCoords(0.65, 0.04, 1, 0, 0, -1, 2, physics.MASK.WORLD).hit,
   'barrier fork pocket stays open after simplification'
 );
 

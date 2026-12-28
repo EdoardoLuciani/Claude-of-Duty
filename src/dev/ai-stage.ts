@@ -126,7 +126,7 @@ function stageSlot(
       for (let k = 0; k < 8; k++) {
         const angle = (k * Math.PI) / 4;
         if (
-          ai.phys.raycastAny(
+          ai.phys.raycastAnyCoords(
             x,
             fy + 1.2,
             z,

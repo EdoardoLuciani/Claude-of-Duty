@@ -291,11 +291,7 @@ export class Mixer {
         this.sendLP.connect(s.conv);
       } else {
         // Its gain is already ~0, so cutting the input is inaudible.
-        try {
-          this.sendLP.disconnect(s.conv);
-        } catch {
-          /* not connected */
-        }
+        this.sendLP.disconnect(s.conv);
       }
       s.live = want;
     }

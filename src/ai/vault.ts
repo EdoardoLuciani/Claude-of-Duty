@@ -34,7 +34,7 @@ export class Vault {
     this.outcome = 'rejected';
     const phys = agent.phys;
     const fwd = _v.set(Math.sin(agent.yaw), 0, Math.cos(agent.yaw));
-    const low = phys.raycast(
+    const low = phys.raycastCoords(
       agent.position.x,
       agent.position.y + 0.35,
       agent.position.z,
@@ -45,7 +45,7 @@ export class Vault {
       phys.MASK.WORLD
     );
     if (!low.hit) return;
-    const high = phys.raycastAny(
+    const high = phys.raycastAnyCoords(
       agent.position.x,
       agent.position.y + 1.25,
       agent.position.z,

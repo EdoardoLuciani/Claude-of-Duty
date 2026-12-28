@@ -265,16 +265,7 @@ export class Rifle {
       }
     }
     if (!blocked) return false;
-    const wall = phys.raycast(
-      origin.x,
-      origin.y,
-      origin.z,
-      dir.x,
-      dir.y,
-      dir.z,
-      bestT - 0.08,
-      phys.MASK.WORLD
-    );
+    const wall = phys.raycast(origin, dir, bestT - 0.08, phys.MASK.WORLD);
     return !wall.hit;
   }
 }

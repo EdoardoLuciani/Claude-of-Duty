@@ -88,7 +88,7 @@ interface ShotOptions {
 }
 type BallisticsPhysics = Pick<
   PhysicsSystem,
-  'colliders' | 'staticWorld' | 'nextShotId' | 'raycast' | 'emitImpact' | 'emitBulletSegment'
+  'colliders' | 'staticWorld' | 'nextShotId' | 'raycastCoords' | 'emitImpact' | 'emitBulletSegment'
 >;
 interface ThicknessResult {
   distance: number;
@@ -229,7 +229,7 @@ export class Ballistics {
 
     const maxLayers = Math.max(0, MAX_BULLET_LAYERS - Math.max(0, o.layers ?? 0));
     for (let layer = 0; layer < maxLayers && remaining > EPS; layer++) {
-      const hit = phys.raycast(
+      const hit = phys.raycastCoords(
         ox,
         oy,
         oz,
@@ -287,7 +287,7 @@ export class Ballistics {
       // it. Overlapping volumes are ambiguous; stop rather than invent layering.
       if (
         thick.distance > EPS &&
-        phys.raycast(
+        phys.raycastCoords(
           hit.point.x + dx * EPS,
           hit.point.y + dy * EPS,
           hit.point.z + dz * EPS,
@@ -506,7 +506,7 @@ export class Ballistics {
   }
 
   _measureThickness(
-    entry: ReturnType<BallisticsPhysics['raycast']>,
+    entry: ReturnType<BallisticsPhysics['raycastCoords']>,
     dx: number,
     dy: number,
     dz: number,
@@ -637,7 +637,7 @@ export class Ballistics {
     exit: boolean,
     damage: number,
     distance: number,
-    hit: ReturnType<BallisticsPhysics['raycast']>
+    hit: ReturnType<BallisticsPhysics['raycastCoords']>
   ): void {
     const result = this.result.impacts;
     const r = this._impacts[result.length];
