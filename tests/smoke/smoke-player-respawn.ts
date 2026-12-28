@@ -4,7 +4,6 @@ import * as THREE from 'three';
 
 import { AiSystem } from '../../src/ai/index.ts';
 /** Respawn must publish the reset damage capsule before nested restart consumers run. */
-import type { SurfaceNav } from '../../src/ai/nav.ts';
 import { OPENING_WAVE_DELAY } from '../../src/ai/tuning.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
@@ -18,8 +17,8 @@ import { Movement } from '../../src/player/movement.ts';
 import type { PlayerStance } from '../../src/player/tuning.ts';
 import { HEALING, HEALTH, STANCE } from '../../src/player/tuning.ts';
 import { WorldSystem } from '../../src/world/index.ts';
+import { emptyCover, emptyNav } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
-import { fixture as partialFixture } from '../lib/fixture.ts';
 
 interface RespawnFixture {
   player: PlayerSystem;
@@ -71,8 +70,6 @@ function fixture(dead: boolean, stance: PlayerStance): RespawnFixture {
 
   const ai = new AiSystem();
   ai.ctx = ctx;
-  // Native navigation is never queried when perSquad is zero; only readiness is used.
-  ai.grid = partialFixture<SurfaceNav>({});
   ai._v3 = new THREE.Vector3();
   const placementOrigins: THREE.Vector3[] = [];
   ai.playerPosition = function (out, sample): THREE.Vector3 {
@@ -137,7 +134,8 @@ for (const dead of [true, false]) {
   const ai = new AiSystem();
   const ctx = createTestContext();
   ai.ctx = ctx;
-  ai.grid = partialFixture<SurfaceNav>({ worker: null });
+  ai.grid = emptyNav();
+  ai.cover = emptyCover(new PhysicsSystem());
   ai.populate = (): number => 6;
   ctx.config.deterministic = false;
   ctx.time.elapsed = 60;

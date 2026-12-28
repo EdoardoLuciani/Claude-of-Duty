@@ -7,7 +7,7 @@
  */
 
 import type { Rng } from '../core/rng.ts';
-import { ad, biquad, gain, hit, osc, series, struckResonator, sweep } from './dsp.ts';
+import { ad, biquad, gain, hit, osc, series, sweep } from './dsp.ts';
 import type { NoiseBank } from './dsp.ts';
 import type { AudioVoice } from './types.ts';
 interface VoiceOptions {
@@ -99,32 +99,16 @@ export function uiSound(
       }
       break;
     }
-    case 'armour': {
-      // Ceramic plate strike: brighter and harder than a flesh hitmarker.
-      const r = struckResonator(
-        actx,
-        bank,
-        rng,
-        t0,
-        [
-          { f: 3900, q: 30, g: 0.09 * lvl, decay: 0.045 },
-          { f: 6400, q: 22, g: 0.05 * lvl, decay: 0.025 },
-        ],
-        0.0015
-      );
-      r.connect(out);
-      break;
-    }
     case 'market_open': {
       // Radio click, then a short fifth — the tent set coming on.
-      const src = bank.source('white', rng, 0.9);
+      const { node: src, offset } = bank.source('white', rng, 0.9);
       const bp = biquad(actx, 'bandpass', 1800, 0.85);
       const g = gain(actx, 0);
       src.connect(bp);
       bp.connect(g);
       g.connect(out);
       ad(g.gain, t0, 0.42 * lvl, 0.005, 0.14);
-      src.start(t0, src._offset, 0.35);
+      src.start(t0, offset, 0.35);
       tone({
         wave: 'triangle',
         hz: 294,
@@ -151,14 +135,14 @@ export function uiSound(
     }
     case 'market_close': {
       // Squelch: noise burst plus a falling tone as the set cuts out.
-      const src = bank.source('white', rng, 1.05);
+      const { node: src, offset } = bank.source('white', rng, 1.05);
       const bp = biquad(actx, 'bandpass', 1600, 0.8);
       const g = gain(actx, 0);
       src.connect(bp);
       bp.connect(g);
       g.connect(out);
       ad(g.gain, t0, 0.38 * lvl, 0.004, 0.12);
-      src.start(t0, src._offset, 0.3);
+      src.start(t0, offset, 0.3);
       const o = osc(actx, 'square', 520);
       const og = gain(actx, 0);
       const lp = biquad(actx, 'lowpass', 1800, 0.7);
@@ -206,24 +190,6 @@ export function uiSound(
         attack: 0.005,
         decay: 0.12,
       });
-      break;
-    }
-    case 'grenade_warn': {
-      // Three rising beeps — reads as "danger", not as a notification.
-      for (let i = 0; i < 3; i++) {
-        const bt = t0 + i * 0.14;
-        tone({
-          wave: 'square',
-          hz: 1150 * Math.pow(1.19, i),
-          at: bt,
-          dur: 0.16,
-          level: 0.3,
-          attack: 0.004,
-          decay: 0.07,
-          lp: 4200,
-          q: 0.8,
-        });
-      }
       break;
     }
     case 'radio_open': {
@@ -280,13 +246,13 @@ export function uiSound(
     }
     case 'bandage': {
       // Soft filtered swell when a bandage completes. Deliberately unpitched.
-      const src = bank.source('pink', rng, 0.9);
+      const { node: src, offset } = bank.source('pink', rng, 0.9);
       const bp = biquad(actx, 'bandpass', 700, 1.1);
       const g = gain(actx, 0);
       series(src, bp, g).connect(out);
       sweep(bp.frequency, t0, 500, 1900, 0.5);
       ad(g.gain, t0, 0.3 * lvl, 0.15, 0.45);
-      src.start(t0, src._offset, 0.9);
+      src.start(t0, offset, 0.9);
       const o1 = osc(actx, 'sine', 420);
       const og = gain(actx, 0);
       o1.connect(og);
@@ -327,10 +293,6 @@ export function uiSound(
           decay: 0.1,
         });
       }
-      break;
-    }
-    case 'lowhealth': {
-      tone({ wave: 'sine', hz: 92, at: t0, dur: 0.9, level: 0.45, attack: 0.05, decay: 0.55 });
       break;
     }
     default: {

@@ -14,12 +14,11 @@ import { STATE } from '../../src/ai/agent-state.ts';
 import type { Agent } from '../../src/ai/agent.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
-import { CoverMap } from '../../src/ai/nav.ts';
 import { createPathCompletion, PATH_DEFERRED, type PathResult } from '../../src/ai/path-result.ts';
 import { Squad } from '../../src/ai/squad.ts';
 import { COMBAT } from '../../src/ai/tuning.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
-import { type AgentPatch, makeAgent, makeAi } from '../lib/agent-fixture.ts';
+import { type AgentPatch, emptyCover, makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import {
   brainAnimator,
   coverPoint,
@@ -447,8 +446,7 @@ for (const reason of [
 
 /* 9. wrap pending path gives up instead of mute-looping */
 {
-  const sq = new Squad(rng);
-  sq.ai = makeAi();
+  const sq = new Squad(makeAi(), rng);
   const a = stubAgent({
     role: 'wrap',
     squad: sq,
@@ -469,8 +467,7 @@ for (const reason of [
 {
   const cover = coverPoint({ x: 0, y: 0, z: 10, dx: 0, dz: -1, high: true });
   const a = stubAgent({ cover, peek: { timer: 0.4 }, travel: { repathTimer: 9 } });
-  const sq = new Squad(rng);
-  sq.ai = makeAi();
+  const sq = new Squad(makeAi(), rng);
   sq.add(a);
   sq.requestPeek = (): boolean => false;
   const shots = attachShots(a);
@@ -491,8 +488,7 @@ for (const reason of [
   );
 
   const waiter = stubAgent({ id: 3, cover, peek: { timer: 0.4 }, travel: { repathTimer: 9 } });
-  const sq2 = new Squad(rng);
-  sq2.ai = makeAi();
+  const sq2 = new Squad(makeAi(), rng);
   sq2.peekHolders.add(99);
   waiter.squad = sq2;
   sq2.members = [waiter];
@@ -504,8 +500,7 @@ for (const reason of [
 
 /* 11. one leftover path slot must not cancel a successful wrap retry */
 {
-  const sq = new Squad(rng);
-  sq.ai = makeAi();
+  const sq = new Squad(makeAi(), rng);
   const a = stubAgent({
     role: 'wrap',
     squad: sq,
@@ -533,7 +528,7 @@ for (const reason of [
   const point = farCover();
   const a = stubAgent({ cover: point, travel: { repathTimer: 9 } });
   wirePath(a);
-  const cover = new CoverMap(null, a.phys);
+  const cover = emptyCover(a.phys);
   cover.pick = (): BakedCoverPoint => point;
   cover.protects = (): boolean => true;
   cover.release = (): void => {};
@@ -583,8 +578,7 @@ for (const reason of [
       combat: { wrapWait: 0, wrapDone: false },
     });
     ai.agents = [a];
-    const sq = new Squad(a.rng);
-    sq.ai = ai;
+    const sq = new Squad(ai, a.rng);
     sq.add(a);
     a.role = 'wrap';
     sq.hasWrapDest = true;

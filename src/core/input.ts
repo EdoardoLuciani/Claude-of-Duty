@@ -203,9 +203,7 @@ export class Input {
   _gameplayInputActive(): boolean {
     // Check the DOM as well as the cached flag. pointerlockchange is delivered
     // asynchronously, so the cache can briefly lag the browser's state.
-    const locked =
-      this.pointerLocked ||
-      (typeof document !== 'undefined' && document.pointerLockElement === this.canvas);
+    const locked = this.pointerLocked || document.pointerLockElement === this.canvas;
     return locked || this._gameplayFocus;
   }
 

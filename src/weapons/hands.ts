@@ -128,7 +128,7 @@ export class Arm {
   _poseDuration!: number;
   bodyUp: THREE.Vector3 = new THREE.Vector3(0, 1, 0);
   bodyRight: THREE.Vector3 = new THREE.Vector3(1, 0, 0);
-  poses: Partial<Record<string, HandPoseData>> = {};
+  poses: Map<string, HandPoseData> = new Map();
 
   constructor(side: number, opts: ArmOptions = {}) {
     this.side = side;
@@ -295,7 +295,7 @@ export class Arm {
     gapAt(this.thumb.joints[1], tLocal[0], tLocal[1], tLocal[2], tp);
     contacts.push(tp);
 
-    this.poses[poseName] = { fingers, thumb: [-a0, -a1], thumbBase };
+    this.poses.set(poseName, { fingers, thumb: [-a0, -a1], thumbBase });
     this.pose = poseName;
     return contacts;
   }
@@ -313,7 +313,7 @@ export class Arm {
       fingers: (fingers ?? base.fingers).map((a): number[] => a.slice()),
       fingerSpread: (spread ?? base.fingerSpread ?? this.fingerSpread).slice(),
     };
-    this.poses[name] = pose;
+    this.poses.set(name, pose);
     this.setPose(name);
     this.root.updateWorldMatrix(true, true);
     const local = new THREE.Matrix4()
@@ -391,7 +391,7 @@ export class Arm {
   }
 
   _lookupPose(name: string): HandPoseData | undefined {
-    return this.poses[name] ?? POSES[name];
+    return this.poses.get(name) ?? POSES[name];
   }
 
   /** Immediate for build-time fitting; eased for live animation transitions. */

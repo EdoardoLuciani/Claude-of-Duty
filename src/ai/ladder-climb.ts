@@ -72,9 +72,7 @@ export class LadderClimb {
 
   /** Never infer a resume from a failed motor's stale cursor. */
   private resumeCursor(l: LiveLadder): boolean {
-    const { agent } = this;
-    const c = agent.controller;
-    if (!c) return false;
+    const c = this.agent.controller!;
     for (let segment = 0; segment < 3; segment++) {
       const a = ladderTraversalPoint(l.descriptor, l.step.direction, segment),
         b = ladderTraversalPoint(l.descriptor, l.step.direction, segment + 1);
@@ -104,9 +102,7 @@ export class LadderClimb {
     y = this.agent.controller!.position.y,
     z = this.agent.controller!.position.z
   ): boolean {
-    const { agent } = this;
-    const c = agent.controller;
-    if (!c) return false;
+    const c = this.agent.controller!;
     return (
       c.world.overlapCapsule(
         x,
@@ -267,9 +263,8 @@ export class LadderClimb {
     agent.combatAction = 'ladder';
     agent.yaw = agent.targetYaw = Math.atan2(-l.descriptor.normal.x, -l.descriptor.normal.z);
     this.pose(l);
-    // A replacement navigator cannot authorize this retained route/descriptor.
+    // A rebuilt collision scene cannot authorize this retained route/descriptor.
     if (
-      agent.ai.grid !== l.nav ||
       c.world !== l.nav.physics.staticWorld ||
       c.world.dirty ||
       !c.world.nodeCount ||

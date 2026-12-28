@@ -53,7 +53,7 @@ export class PauseMenu extends SettingsMenu {
     return this.ctx.config;
   }
 
-  volumeControl(): VolumeControl | null {
+  volumeControl(): VolumeControl {
     return this.ctx.get('audio');
   }
 

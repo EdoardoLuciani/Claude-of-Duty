@@ -1,14 +1,14 @@
 import { type BitmapFont, Container, Graphics, WebGPURenderer } from 'pixi.js';
 import type { Renderer } from 'three/webgpu';
 
-import { clamp01 } from '../core/math.ts';
+import { clamp, clamp01 } from '../core/math.ts';
 import type { AmmoState } from './ammo.ts';
 import type { HealthFx, HealthState } from './health.ts';
 import { AMMO_HEIGHT, AMMO_WIDTH, PixiAmmoView } from './pixi-ammo-view.ts';
 import { PixiCombat } from './pixi-combat.ts';
 import type { CombatModels } from './pixi-combat.ts';
 import { PixiCompass } from './pixi-compass.ts';
-import { initPixiRenderer, restrictPixiCanvases } from './pixi-device.ts';
+import { initPixiRenderer } from './pixi-device.ts';
 import { PixiFeedback } from './pixi-feedback.ts';
 import type { FeedbackModels } from './pixi-feedback.ts';
 import { PixiInjury } from './pixi-injury.ts';
@@ -42,9 +42,7 @@ export class PixiHud {
   private armour = new Container();
   private armourFill = new Graphics().rect(0, 0, 168, 4).fill(0x79d2ff);
   private armourText = text('ARMOUR', 14, 88, HUD_TYPE.label, 0x79d2ff);
-  private restoreAdapter: () => void = (): void => {};
   private readonly glyphs: BitmapFont[] = [];
-  private disposed = false;
   private dirty = true;
   private enabled = false;
   private viewportWidth = 1;
@@ -54,33 +52,17 @@ export class PixiHud {
   draws = 0;
 
   static async create(parent: HTMLElement, before: HTMLElement, game: Renderer): Promise<PixiHud> {
-    const restore = restrictPixiCanvases();
-    let hud: PixiHud | null = null;
-    try {
-      // Construct only after recording the restoration boundary: even field
-      // initializer / text / graphics failures must restore the global adapter.
-      hud = new PixiHud();
-      hud.restoreAdapter = restore;
-      await initPixiRenderer(
-        hud.renderer,
-        game,
-        hud.canvas,
-        parent.clientWidth || innerWidth,
-        parent.clientHeight || innerHeight
-      );
-      prepareHudGlyphs(hud.renderer, hud.glyphs);
-      parent.insertBefore(hud.canvas, before);
-      return hud;
-    } catch (error) {
-      try {
-        hud?.dispose();
-      } catch (cleanupError) {
-        console.warn('[ui] HUD initialization cleanup failed', cleanupError);
-      } finally {
-        restore();
-      }
-      throw error;
-    }
+    const hud = new PixiHud();
+    await initPixiRenderer(
+      hud.renderer,
+      game,
+      hud.canvas,
+      parent.clientWidth || innerWidth,
+      parent.clientHeight || innerHeight
+    );
+    prepareHudGlyphs(hud.renderer, hud.glyphs);
+    parent.insertBefore(hud.canvas, before);
+    return hud;
   }
 
   private constructor() {
@@ -121,7 +103,6 @@ export class PixiHud {
   }
 
   resize(w: number, h: number, k: number): void {
-    if (this.disposed) return;
     this.viewportWidth = w;
     this.viewportHeight = h;
     this.renderer.resize(Math.max(1, w), Math.max(1, h), Math.min(devicePixelRatio || 1, 2));
@@ -158,7 +139,6 @@ export class PixiHud {
     opacity: number,
     models: CombatModels & FeedbackModels
   ): void {
-    if (this.disposed) return;
     if (!this.enabled) return;
     // Moving between monitors can change DPR without a window resize event.
     // Reuse logical inputs, not renderer.screen dimensions rounded through physical pixels.
@@ -177,8 +157,8 @@ export class PixiHud {
     this.dirty = this.feedback.update(models) || this.dirty;
     this.dirty = this.compass.update(models.compass) || this.dirty;
     this.ammo.update(dt, s);
-    const max = s.maxHealth || 100,
-      hp = Math.round(Math.max(0, Math.min(max, s.health ?? max)));
+    const max = s.maxHealth,
+      hp = Math.round(clamp(s.health, 0, max));
     if (hp !== this.lastHp) {
       this.lastHp = hp;
       this.dirty = writeHudText(this.hp, String(hp), 80) || this.dirty;
@@ -188,7 +168,7 @@ export class PixiHud {
       this.lastMaxHp = maxHp;
       this.dirty = writeHudText(this.maxHp, '/' + maxHp) || this.dirty;
     }
-    const fraction = clamp01((s.health ?? max) / max),
+    const fraction = clamp01(s.health / max),
       tint = fraction <= 0.28 ? 0xff5145 : fraction < 0.5 ? 0xffb02a : 0xe7f2ef;
     // Quantize rendered poses, not controller state: exponential easing must
     // eventually settle rather than invalidating for invisible floating-point tails.
@@ -199,7 +179,7 @@ export class PixiHud {
     const plateTint = health.armourFlash > 0.01 ? 0xc9efff : 0xffffff,
       armourAlpha = Math.round(health.armourShown * 1000) / 1000,
       armourVisible = health.armourShown >= 0.01,
-      armourFill = clamp01((s.armour ?? 0) / (s.maxArmour || 150));
+      armourFill = clamp01(s.armour / s.maxArmour);
     if (
       this.armour.visible !== armourVisible ||
       (armourVisible &&
@@ -223,25 +203,10 @@ export class PixiHud {
   }
 
   dispose(): void {
-    if (this.disposed) return;
-    this.disposed = true;
-    try {
-      try {
-        this.injury.dispose();
-      } finally {
-        try {
-          this.stage.destroy({ children: true, texture: true, textureSource: true });
-        } finally {
-          for (const font of this.glyphs) font.destroy();
-        }
-      }
-    } finally {
-      try {
-        this.renderer.destroy();
-      } finally {
-        this.restoreAdapter();
-        this.canvas.remove();
-      }
-    }
+    this.injury.dispose();
+    this.stage.destroy({ children: true, texture: true, textureSource: true });
+    for (const font of this.glyphs) font.destroy();
+    this.renderer.destroy();
+    this.canvas.remove();
   }
 }

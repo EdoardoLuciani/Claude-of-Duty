@@ -1,14 +1,12 @@
 // Shared by offline/worker proofs and live execution; never a walking shortcut.
 import type { CharacterController } from '../physics/character.ts';
 import { makeHitRecord } from '../physics/math.ts';
-import { MASK } from '../physics/surfaces.ts';
 
 export const LADDER_MOTOR_VERSION = 1;
 export const LADDER = Object.freeze({
   speed: 2.2,
   step: 1 / 60,
   maxSubsteps: 8,
-  maxFrameTime: 0.25,
   footClearance: 0.008,
   lowerOffset: 0.605,
   upperOffset: 1.1,
@@ -34,7 +32,7 @@ export interface LadderCursor {
 }
 export type LadderStatus = 'active' | 'complete' | 'failed' | 'cancelled';
 export type LadderFailure =
-  'entry' | 'overlap' | 'support' | 'trajectory' | 'budget' | 'time' | 'controller';
+  'entry' | 'overlap' | 'support' | 'trajectory' | 'budget' | 'controller';
 
 function length(a: Point, b: Point): number {
   return Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
@@ -85,12 +83,7 @@ export class LadderMotor {
   verticalTravel = 0;
   private readonly stepHeight: number;
   private readonly snapDistance: number;
-  private readonly radius: number;
-  private readonly height: number;
   private readonly revision: number;
-  private readonly world: CharacterController['world'];
-  private readonly slopeLimit: number;
-  private readonly maxIterations: number;
   private readonly hit = makeHitRecord();
 
   constructor(
@@ -106,12 +99,7 @@ export class LadderMotor {
     const c = controller;
     this.stepHeight = c.stepHeight;
     this.snapDistance = c.snapDistance;
-    this.radius = c.radius;
-    this.height = c.height;
-    this.world = c.world;
     this.revision = c.world.version;
-    this.slopeLimit = c.slopeLimit;
-    this.maxIterations = c.maxIterations;
     this.state = cursor ? { ...cursor } : { segment: 0, distance: 0, pendingTime: 0, moves: 0 };
     if (!this.validController()) {
       this.finish('failed', 'controller');
@@ -141,21 +129,11 @@ export class LadderMotor {
   private get target(): Point {
     return ladderTraversalPoint(this.descriptor, this.direction, this.cursor.segment + 1);
   }
-  /** What can change between frames: the world and controller options. */
+  /** World revision must stay intact while the climb is active. */
   private validController(): boolean {
     const c = this.controller;
     return (
-      c.world === this.world &&
-      c.world.nodeCount > 0 &&
-      c.world.triCount > 0 &&
-      c.enabled &&
-      !c.world.dirty &&
-      c.world.version === this.revision &&
-      c.mask === MASK.CHARACTER &&
-      c.radius === this.radius &&
-      c.height === this.height &&
-      c.slopeLimit === this.slopeLimit &&
-      c.maxIterations === this.maxIterations
+      c.enabled && !c.world.dirty && c.world.version === this.revision && c.world.nodeCount > 0
     );
   }
   private fits(): boolean {
@@ -207,69 +185,59 @@ export class LadderMotor {
     if (this.status === 'active') this.finish('cancelled');
   }
 
-  /** Fixed native quanta; long frames carry time, at most eight moves per call.
-   * dt<=0 freezes even an existing backlog. Frames above .25s fail, not clamp.
-   */
+  /** Fixed native quanta; long frames carry time, at most eight moves per call. */
   advance(dt: number): LadderStatus {
     if (this.status !== 'active') return this.status;
-    try {
-      const c = this.controller,
-        s = this.state;
-      if (!this.validController() || c.stepHeight !== 0 || c.snapDistance !== 0)
-        return this.finish('failed', 'controller');
-      if (!Number.isFinite(dt) || dt > LADDER.maxFrameTime) return this.finish('failed', 'time');
-      if (dt <= 0) return this.status;
-      s.pendingTime += dt;
-      // Three forward-only phases bound empty boundary transitions separately
-      // from the eight native moves. Transitions spend neither time nor moves.
-      for (let i = 0, moves = 0; i < LADDER.maxSubsteps + 3; i++) {
-        // The foot must be on the trajectory at entry and at every segment boundary.
-        if (!(this.pathError() <= EPS)) return this.finish('failed', 'trajectory');
-        const p = c.position,
-          a = this.start,
-          b = this.target,
-          span = length(a, b);
-        const remaining = span - s.distance;
-        if (remaining > 0) {
-          if (moves >= LADDER.maxSubsteps || s.pendingTime + EPS < LADDER.step) break;
-          if (s.moves >= this.maxMoves) return this.finish('failed', 'budget');
-        }
-        if (!this.fits()) return this.finish('failed', 'overlap');
-        if (remaining > 0) {
-          const travel = Math.min(remaining, LADDER.speed * LADDER.step);
-          const dx = ((b.x - a.x) / span) * travel,
-            dy = ((b.y - a.y) / span) * travel,
-            dz = ((b.z - a.z) / span) * travel;
-          const x = p.x,
-            y = p.y,
-            z = p.z;
-          c.move(dx, dy, dz);
-          moves++;
-          s.moves++;
-          s.pendingTime = Math.max(0, s.pendingTime - LADDER.step);
-          if (!(Math.hypot(p.x - x - dx, p.y - y - dy, p.z - z - dz) <= EPS))
-            return this.finish('failed', 'trajectory');
-          // Record actual swept progress, never a timer-interpolated position.
-          this.verticalTravel += Math.abs(p.y - y);
-          s.distance +=
-            ((p.x - x) * (b.x - a.x) + (p.y - y) * (b.y - a.y) + (p.z - z) * (b.z - a.z)) / span;
-          if (!(this.pathError() <= EPS) || !this.fits())
-            return this.finish('failed', 'trajectory');
-          if (remaining - travel > EPS) continue;
-        }
-        if (s.segment === 2) {
-          if (!this.supported()) return this.finish('failed', 'support');
-          c.probeGround();
-          return this.finish('complete');
-        }
-        s.segment++;
-        s.distance = 0;
-        if (s.pendingTime + EPS < LADDER.step) break;
+    const c = this.controller,
+      s = this.state;
+    if (!this.validController()) return this.finish('failed', 'controller');
+    if (dt <= 0) return this.status;
+    s.pendingTime += dt;
+    // Three forward-only phases bound empty boundary transitions separately
+    // from the eight native moves. Transitions spend neither time nor moves.
+    for (let i = 0, moves = 0; i < LADDER.maxSubsteps + 3; i++) {
+      // The foot must be on the trajectory at entry and at every segment boundary.
+      if (!(this.pathError() <= EPS)) return this.finish('failed', 'trajectory');
+      const p = c.position,
+        a = this.start,
+        b = this.target,
+        span = length(a, b);
+      const remaining = span - s.distance;
+      if (remaining > 0) {
+        if (moves >= LADDER.maxSubsteps || s.pendingTime + EPS < LADDER.step) break;
+        if (s.moves >= this.maxMoves) return this.finish('failed', 'budget');
       }
-      return this.status;
-    } catch (error) {
-      this.finish('failed', 'controller');
-      throw error;
+      if (!this.fits()) return this.finish('failed', 'overlap');
+      if (remaining > 0) {
+        const travel = Math.min(remaining, LADDER.speed * LADDER.step);
+        const dx = ((b.x - a.x) / span) * travel,
+          dy = ((b.y - a.y) / span) * travel,
+          dz = ((b.z - a.z) / span) * travel;
+        const x = p.x,
+          y = p.y,
+          z = p.z;
+        c.move(dx, dy, dz);
+        moves++;
+        s.moves++;
+        s.pendingTime = Math.max(0, s.pendingTime - LADDER.step);
+        if (!(Math.hypot(p.x - x - dx, p.y - y - dy, p.z - z - dz) <= EPS))
+          return this.finish('failed', 'trajectory');
+        // Record actual swept progress, never a timer-interpolated position.
+        this.verticalTravel += Math.abs(p.y - y);
+        s.distance +=
+          ((p.x - x) * (b.x - a.x) + (p.y - y) * (b.y - a.y) + (p.z - z) * (b.z - a.z)) / span;
+        if (!(this.pathError() <= EPS) || !this.fits()) return this.finish('failed', 'trajectory');
+        if (remaining - travel > EPS) continue;
+      }
+      if (s.segment === 2) {
+        if (!this.supported()) return this.finish('failed', 'support');
+        c.probeGround();
+        return this.finish('complete');
+      }
+      s.segment++;
+      s.distance = 0;
+      if (s.pendingTime + EPS < LADDER.step) break;
     }
+    return this.status;
   }
 }

@@ -23,8 +23,8 @@ export interface WorldLadder {
   y0: number;
   y1: number;
   radius: number;
-  nx?: number | undefined;
-  nz?: number | undefined;
+  nx: number;
+  nz: number;
 }
 export interface WorldIntelMarker {
   id: string;
@@ -120,7 +120,7 @@ export interface WorldPrefetch {
   meta: WorldManifest;
   visual: Group;
   collision: Group;
-  skyBytes?: ArrayBuffer;
+  skyBytes: ArrayBuffer | undefined;
   navBytes: ArrayBuffer | undefined;
   minimapPng: Promise<Blob>;
 }

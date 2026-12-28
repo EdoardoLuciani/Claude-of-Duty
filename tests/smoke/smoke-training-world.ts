@@ -66,7 +66,7 @@ assert.equal(
   0,
   'the actual spawn ray reaches the apron, not the roof'
 );
-assert(physics.raycast(1, 2, 8, 0, 1, 0, 3).hit, 'canopy uses the visible roof geometry');
+assert(physics.raycastCoords(1, 2, 8, 0, 1, 0, 3).hit, 'canopy uses the visible roof geometry');
 assert(player.checkCapsule(1, 0.02, 8, UNITS.playerHeight), 'standing space under the canopy');
 
 for (const [px, pz, surface] of [
@@ -75,7 +75,7 @@ for (const [px, pz, surface] of [
   [33, 4.5, 'concrete'],
   [33, -7.5, 'dirt'],
 ] as const) {
-  const hit = physics.raycast(px, 1, pz, 0, -1, 0, 2);
+  const hit = physics.raycastCoords(px, 1, pz, 0, -1, 0, 2);
   assert(
     hit.hit && hit.surface === surface,
     `ground finish at ${px},${pz} must cook into collision`
@@ -102,7 +102,7 @@ for (const target of targets) {
   for (const sx of [-0.46, 0.46])
     for (const sy of [-0.46, 0.46]) points.push([sx * target.width, sy * target.height]);
   for (const [dx, dy] of points) {
-    const hit = physics.raycast(target.x + dx, target.y + dy, target.z + 1, 0, 0, -1, 2);
+    const hit = physics.raycastCoords(target.x + dx, target.y + dy, target.z + 1, 0, 0, -1, 2);
     assert(
       hit.hit && Math.abs(hit.point.z - target.z) < 0.001 && hit.normal.z > 0.99,
       `target at ${target.x},${target.z} (${dx},${dy}): ${hit.hit ? hit.point.toArray().join(',') : 'miss'}`
@@ -113,7 +113,7 @@ for (const target of targets) {
 
 for (const [i, metres] of [10, 25, 40, 80, 160].entries()) {
   const face: (typeof targets)[number] = targets[i];
-  const hit: ReturnType<PhysicsSystem['raycast']> = physics.raycast(
+  const hit: ReturnType<PhysicsSystem['raycast']> = physics.raycastCoords(
     face.x,
     face.y,
     z,
@@ -184,7 +184,10 @@ for (const pz of [-23.1, -25, -26.9]) {
   assert(player.checkCapsule(-15.5, deck + 0.01, pz, UNITS.playerCrouchHeight));
   assert(!player.checkCapsule(-15.5, deck + 0.01, pz, UNITS.playerHeight));
 }
-assert(physics.raycast(33, 0.45, -4, 0, 0, -1, 5).hit, 'bay divider participates in world physics');
+assert(
+  physics.raycastCoords(33, 0.45, -4, 0, 0, -1, 5).hit,
+  'bay divider participates in world physics'
+);
 // The eastern perimeter offers no step up and over.
 assert(player.checkCapsule(38.48, 0.03, -11.3, UNITS.playerHeight));
 player.setPosition(38.94, 0, -11.3);

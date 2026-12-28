@@ -50,6 +50,7 @@ a.ctx.events.on('weapon:reload', (p): number => reloads.push(p));
 a.ai.emitReload(a);
 assert.equal(reloads.length, 1);
 assert.equal(reloads[0].actor, a);
+assert.equal(reloads[0].position, a.position, 'an enemy reload is heard at the enemy');
 assert.equal(lastBark().kind, 'reload');
 assert.equal(lastBark().voice, a.id, 'reload preserves the contact speaker');
 

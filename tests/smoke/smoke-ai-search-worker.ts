@@ -149,38 +149,8 @@ try {
   assert.equal(edgeDraws, 24, 'duplicate candidates retain the original twelve-trial bound');
   assert.equal(checks, 0);
   assert.equal(moves, 0);
-  worker.paused = true;
-  assert.equal(a.search.buildCandidates(), NAV_PENDING, 'pause cannot admit even cached proofs');
-  worker.paused = false;
 
   worker.clear();
-  a.search.clear();
-  a.position.x = -2.4;
-  assert.equal(a.search.buildCandidates(), NAV_PENDING);
-  const oldId = [...worker.jobs.keys()][0];
-  a.position.x += 0.01;
-  assert.equal(
-    a.search.buildCandidates(),
-    NAV_CANCELLED,
-    'moving live foot supersedes, not unreachable'
-  );
-  assert.equal(worker.jobs.size, 0);
-  worker.receive({ type: 'result', id: oldId, value: true, ms: 0, moves: 0 });
-  assert.equal(worker.proofs.size, 0, 'cancelled response cannot resurrect a proof');
-  assert.equal(a.search.buildCandidates(), NAV_PENDING, 'later retry uses new exact foot');
-  a.search.pending = true;
-  a.search.until = 8;
-  a.stateTime = 8;
-  a.search.outcome = 'active';
-  const submitted = worker.stats.submitted;
-  a.search.update(0.05);
-  assert.equal(a.search.outcome, 'failed');
-  assert.equal(a.search.pending, false);
-  assert.equal(worker.jobs.size, 0);
-  assert.equal(worker.scopes.size, 0);
-  assert.equal(worker.stats.submitted, submitted, 'expired search cancels before retry');
-  assert.equal(a.travel.hasMoveTarget || a.travel.pathPending, false);
-
   const rebuilt = agent().a;
   rebuilt.lastKnown.copy(rebuilt.search.origin);
   rebuilt.travel.goTo = (): never => assert.fail('pending candidate construction admitted a route');

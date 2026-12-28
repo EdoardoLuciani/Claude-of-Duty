@@ -124,8 +124,7 @@ export class HazeSystem {
 
   update(now: number, depthTexture: THREE.Texture | null): void {
     this.layer.setDepth(depthTexture);
-    (this.layer.uniforms as { uSoftEnable: { value: THREE.Vector2 } }).uSoftEnable.value.x =
-      depthTexture ? 1 : 0;
+    this.layer.uniforms.uSoftEnable.value.x = depthTexture ? 1 : 0;
     this.layer.flush(now);
     const live = this.layer.mesh.visible;
     this.layer.mesh.visible = true; // culling is by instanceCount, not visibility
@@ -141,7 +140,7 @@ export class HazeSystem {
    */
   render(renderer: Renderer, camera: THREE.Camera): boolean {
     if (!this._live || !this.rt) return false;
-    const prevTarget = renderer.getRenderTarget() ?? null;
+    const prevTarget = renderer.getRenderTarget();
     const prev = renderer.getClearColor(_col);
     const prevAlpha = renderer.getClearAlpha();
     try {

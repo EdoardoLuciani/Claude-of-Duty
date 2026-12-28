@@ -60,9 +60,6 @@ export class ModelSystem {
       throw new Error(`[models] failed to load ${url}: HTTP ${response.status}`);
     }
     const alreadyDecoded = response.headers.get('content-encoding')?.includes('gzip');
-    if (!alreadyDecoded && typeof DecompressionStream === 'undefined') {
-      throw new Error('[models] this browser cannot decompress world assets');
-    }
     return alreadyDecoded
       ? await response.arrayBuffer()
       : await new Response(

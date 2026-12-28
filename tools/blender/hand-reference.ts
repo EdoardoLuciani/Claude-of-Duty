@@ -9,10 +9,10 @@ import {
   type Vector3Tuple,
 } from 'three';
 
-import type { Arm } from '../../src/weapons/hands.ts';
+import type { Arm, HandPoseData } from '../../src/weapons/hands.ts';
 
 export type Side = 'right' | 'left';
-export type HandPose = NonNullable<Arm['poses'][string]>;
+export type HandPose = HandPoseData;
 export type GripOptions = NonNullable<Parameters<Arm['fitGrip']>[1]>;
 export interface GripFrame {
   pos: Vector3Tuple;
@@ -36,7 +36,7 @@ export function basis(finger: Vector3Tuple, back: Vector3Tuple): Quaternion {
   );
 }
 export function handPose(arm: Arm, name: string): HandPose {
-  const pose = arm.poses[name];
+  const pose = arm.poses.get(name);
   assert(pose, `missing fitted hand pose ${name}`);
   return pose;
 }

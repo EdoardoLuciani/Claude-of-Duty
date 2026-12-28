@@ -180,7 +180,7 @@ try {
         throw new Error('native GPU device unavailable');
       const device = backend.device;
       const ai = engine.ctx.get('ai');
-      if (!ai.grid?.worker) throw new Error('navigation worker unavailable');
+      if (!ai.grid.worker) throw new Error('navigation worker unavailable');
       ai.grid.worker.collectSamples = true;
       const api = window.__PROFILE__,
         captureStep = Object.getOwnPropertyDescriptor(engine, 'step');
@@ -403,7 +403,7 @@ try {
         failure,
         worker: ((): unknown => {
           const ai = engine.ctx.get('ai'),
-            w = ai.grid?.worker;
+            w = ai.grid.worker;
           return w
             ? {
                 stats: { ...w.stats },

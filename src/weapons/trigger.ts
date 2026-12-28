@@ -185,7 +185,6 @@ export class Trigger {
     p.addPunch(this.shotRecoil.push * RECOIL.punch);
     p.addFireVibe(def.fireVibeAmp);
     this.sinceShot = 0;
-    weapons.stats.fired++;
     this.shotSeeds[this.pendingShots++] = seed;
 
     this.cooldown = shotInterval(def);

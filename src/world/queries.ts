@@ -10,21 +10,6 @@ import type {
 } from '../core/model-metadata.ts';
 
 type WorldQueryMetadata = Pick<WorldManifest, 'query' | 'volumes' | 'WORLD'>;
-type ClimbLadder = WorldLadder & { nx: number; nz: number };
-
-// Manifest data may lack exit normals; never publish an invalid climb.
-function isClimbLadder(ladder: WorldLadder): ladder is ClimbLadder {
-  return (
-    Number.isFinite(ladder.x) &&
-    Number.isFinite(ladder.z) &&
-    Number.isFinite(ladder.y0) &&
-    Number.isFinite(ladder.y1) &&
-    typeof ladder.nx === 'number' &&
-    Number.isFinite(ladder.nx) &&
-    typeof ladder.nz === 'number' &&
-    Number.isFinite(ladder.nz)
-  );
-}
 
 export class WorldQueries {
   declare street: NonNullable<WorldManifest['query']>['street'];
@@ -56,9 +41,8 @@ export class WorldQueries {
   }
 
   /** Ladder whose catch cylinder contains the world-space point, or null. */
-  ladderAt(x: number, y: number, z: number): ClimbLadder | null {
+  ladderAt(x: number, y: number, z: number): WorldLadder | null {
     for (const ladder of this.ladders) {
-      if (!isClimbLadder(ladder)) continue;
       const dx = x - ladder.x;
       const dz = z - ladder.z;
       const r = ladder.radius;

@@ -9,14 +9,9 @@ interface AudioRandom {
   signed(): number;
   range(min: number, max: number): number;
 }
-interface OffsetBufferSource extends AudioBufferSourceNode {
-  _offset: number;
-}
-interface ResonatorPartial {
-  f: number;
-  q?: number;
-  g?: number;
-  decay?: number;
+interface NoiseSource {
+  node: AudioBufferSourceNode;
+  offset: number;
 }
 
 /**
@@ -77,18 +72,18 @@ export class NoiseBank {
   }
 
   /** A one-shot source reading from a random offset. Caller starts/stops it. */
-  source(kind: NoiseKind, rng: AudioRandom | null, rate = 1, loop = false): OffsetBufferSource {
-    const src = this.actx.createBufferSource();
+  source(kind: NoiseKind, rng: AudioRandom | null, rate = 1, loop = false): NoiseSource {
+    const node = this.actx.createBufferSource();
     const buf = this.buffers[kind] ?? this.buffers.white;
     if (!buf) throw new Error('[audio] noise bank is disposed');
-    src.buffer = buf;
-    src.playbackRate.value = rate;
-    src.loop = loop;
+    node.buffer = buf;
+    node.playbackRate.value = rate;
+    node.loop = loop;
     if (loop) {
-      src.loopStart = 0;
-      src.loopEnd = buf.duration;
+      node.loopStart = 0;
+      node.loopEnd = buf.duration;
     }
-    return Object.assign(src, { _offset: rng ? rng.range(0, buf.duration * 0.7) : 0 });
+    return { node, offset: rng ? rng.range(0, buf.duration * 0.7) : 0 };
   }
 
   dispose(): void {
@@ -98,18 +93,8 @@ export class NoiseBank {
 
 const FLOOR = 1e-4;
 
-/**
- * Guard: eleven subsystems can reach audio, and one NaN position turns into a
- * non-finite schedule time that throws inside Web Audio. Envelopes refuse
- * garbage instead of taking the whole frame down with them.
- */
-function ok(t0: number, peak: number): boolean {
-  return Number.isFinite(t0) && Number.isFinite(peak) && t0 >= 0;
-}
-
 /** Instant-attack exponential decay — the workhorse for transients. */
 export function hit(param: AudioParam, t0: number, peak: number, decay: number): number {
-  if (!ok(t0, peak)) return t0;
   const p = Math.max(peak, FLOOR * 4);
   param.setValueAtTime(p, t0);
   param.exponentialRampToValueAtTime(FLOOR, t0 + decay);
@@ -125,7 +110,6 @@ export function ad(
   attack: number,
   decay: number
 ): number {
-  if (!ok(t0, peak)) return t0;
   const p = Math.max(peak, FLOOR * 4);
   param.setValueAtTime(FLOOR, t0);
   if (attack > 0.0008) param.exponentialRampToValueAtTime(p, t0 + attack);
@@ -143,7 +127,6 @@ export function sweep(
   to: number,
   dur: number
 ): number {
-  if (!ok(t0, from) || !Number.isFinite(to) || !Number.isFinite(dur)) return t0;
   param.setValueAtTime(Math.max(from, 1e-3), t0);
   param.exponentialRampToValueAtTime(Math.max(to, 1e-3), t0 + Math.max(dur, 0.001));
   return t0 + dur;
@@ -185,41 +168,6 @@ const chain = (prev: AudioNode, node: AudioNode): AudioNode => {
 /** Connect a list of nodes head-to-tail; returns the last one. */
 export function series(...nodes: [AudioNode, ...AudioNode[]]): AudioNode {
   return nodes.reduce(chain);
-}
-
-/**
- * Excite a bank of high-Q bandpasses with a short noise burst: the cheapest
- * convincing model of a struck metal/glass/wood object. Returns the sum node.
- * `partials` = [{ f, q, g, decay }]
- */
-export function struckResonator(
-  actx: BaseAudioContext,
-  bank: NoiseBank,
-  rng: AudioRandom,
-  t0: number,
-  partials: ResonatorPartial[],
-  exciteDur = 0.004,
-  exciteKind: NoiseKind = 'white'
-): GainNode {
-  const out = gain(actx, 1);
-  const src = bank.source(exciteKind, rng, rng.range(0.85, 1.2));
-  const exc = gain(actx, 0);
-  hit(exc.gain, t0, 1, exciteDur);
-  src.connect(exc);
-  for (const p of partials) {
-    const q = p.q ?? 22;
-    const bp = biquad(actx, 'bandpass', p.f, q);
-    const vg = gain(actx, 0);
-    // A bandpass only passes f/Q of the excitation's bandwidth, so a high-Q
-    // partial fed a 2 ms noise burst is ~20 dB quieter than a low-Q one. Without
-    // this makeup every metallic sound in the game sits inaudibly low in the mix.
-    hit(vg.gain, t0, (p.g ?? 0.5) * Math.sqrt(q) * 0.85, p.decay ?? 0.12);
-    exc.connect(bp);
-    bp.connect(vg);
-    vg.connect(out);
-  }
-  src.start(t0, src._offset, exciteDur + 0.02);
-  return out;
 }
 
 /** Air absorption: how much high end survives `dist` metres of atmosphere. */

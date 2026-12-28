@@ -6,8 +6,8 @@ import type { EngineContext, EngineSystems, EngineTime, SystemId } from './conte
 import type { EngineError } from './events.ts';
 import { errorMessage } from './guards.ts';
 import { Input } from './input.ts';
-import { describeSystem, EventBus, Registry } from './registry.ts';
-import type { FrameHook, Subsystem, SystemConstructor } from './registry.ts';
+import { EventBus, Registry } from './registry.ts';
+import type { FrameHook, HookedSubsystem, SystemConstructor } from './registry.ts';
 import { Rng } from './rng.ts';
 
 /**
@@ -109,7 +109,7 @@ export class Engine {
   async init(): Promise<this> {
     const order = this.registry.resolve();
     for (const sys of order) {
-      const { id } = describeSystem(sys);
+      const id = this.registry.idOf(sys);
       const t0 = performance.now();
       this.onSystemInit?.(id);
       await sys.init?.(this.ctx);
@@ -138,8 +138,8 @@ export class Engine {
     let system = 'events';
     try {
       for (const sys of this.registry.with('resize')) {
-        system = describeSystem(sys).id;
-        sys.resize?.(w, h, this.ctx);
+        system = this.registry.idOf(sys);
+        sys.resize(w, h, this.ctx);
         if (this.hasError()) return;
       }
       system = 'events';
@@ -238,16 +238,16 @@ export class Engine {
     this.input.endFrame();
   }
 
-  _invoke(sys: Subsystem, method: FrameHook, arg: number): void {
+  _invoke<K extends FrameHook>(sys: HookedSubsystem<K>, method: K, arg: number): void {
     if (this.error) return;
     // UI owns raw-time menu/HUD animation in lateUpdate. Do not run even a
     // zero-dt gameplay hook: several hooks publish damage/spawns without dt.
-    if (this._gameplaySuspended && !(method === 'lateUpdate' && describeSystem(sys).id === 'ui'))
+    if (this._gameplaySuspended && !(method === 'lateUpdate' && this.registry.idOf(sys) === 'ui'))
       return;
     try {
-      sys[method]?.(arg, this.ctx);
+      sys[method](arg, this.ctx);
     } catch (err) {
-      this.fail(describeSystem(sys).id, method, err);
+      this.fail(this.registry.idOf(sys), method, err);
     }
   }
 

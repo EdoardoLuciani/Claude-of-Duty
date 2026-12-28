@@ -23,7 +23,7 @@ import {
   slotVisuals,
 } from './attachments.ts';
 import { ProjectileSim } from './ballistics.ts';
-import { isWeaponId, SWAY_MODS, WEAPON_DEFS, WEAPON_IDS } from './defs.ts';
+import { SWAY_MODS, WEAPON_DEFS, WEAPON_IDS } from './defs.ts';
 import type { WeaponId, WeaponMode } from './defs.ts';
 import { WeaponFlashlight } from './flashlight.ts';
 import { GrenadeHand, GRENADES_PER_LIFE } from './grenade-hand.ts';
@@ -81,13 +81,6 @@ interface WeaponHudState {
   flashlight: boolean | null;
   laser: boolean | null;
 }
-interface WeaponStats {
-  tris: number;
-  drawCalls: number;
-  live: number;
-  fired: number;
-}
-
 /** Boot-only: start every asset weapon init and its deferred mounts load (claimed in init). */
 export function prefetchWeaponAssets(): void {
   prefetchGLTFs([
@@ -146,8 +139,7 @@ export class WeaponSystem {
   declare physics: EngineSystems['physics'];
   declare audio: EngineSystems['audio'];
   declare ui: EngineSystems['ui'];
-  declare _off: Array<() => void>;
-  declare stats: WeaponStats;
+  _off: Array<() => void> = [];
   _debugFrame: number = 0;
   declare _scriptFrames: number[] | null;
   // Each action owns its state; what they share is in this class.
@@ -274,7 +266,6 @@ export class WeaponSystem {
     this.audio = ctx.get('audio');
     this.ui = ctx.get('ui');
     this.radioSys = ctx.get('radio');
-    this._off = [];
     const armBlood = this.viewmodel.armAsset.blood;
     armBlood.setHealthFraction(this.player.health.fraction);
     // Health snapshots already account for armour absorption and actual healing.
@@ -289,7 +280,7 @@ export class WeaponSystem {
     this._off.push(
       ctx.events.on('player:respawn', (): void => {
         this._resetHandEquipment();
-        this._viewmodel?.recoil.reset();
+        this.viewmodel.recoil.reset();
         this.radio.strikes = STRIKES_PER_LIFE;
         this.grenade.count = GRENADES_PER_LIFE;
         this.ui.clearPrompt();
@@ -305,11 +296,10 @@ export class WeaponSystem {
     // The shop suspends lateUpdate; shots already fired must not play with a later weapon.
     this._off.push(
       ctx.events.on('market:open', (): void => {
-        if (this._viewmodel) this.trigger.emitPending(this._viewmodel);
+        this.trigger.emitPending(this.viewmodel);
       })
     );
 
-    this.stats = { tris, drawCalls: 0, live: 0, fired: 0 };
     console.info(
       `[weapons] ${spawn.length} spawn · ${rest.length} deferred · ${(tris / 1000).toFixed(1)}k tris viewmodel · ` +
         `loaded in ${(performance.now() - t0).toFixed(0)}ms`
@@ -462,27 +452,16 @@ export class WeaponSystem {
     load: (id: WeaponId) => Promise<WeaponModelRecord>
   ): Promise<void> {
     const records = await Promise.all(
-      ids.map(async (id: WeaponId): Promise<WeaponModelRecord | null> => {
-        try {
-          return await load(id);
-        } catch (err: unknown) {
-          console.error(`[weapons] deferred load failed for ${id}`, err);
-          return null;
-        }
-      })
+      ids.map((id: WeaponId): Promise<WeaponModelRecord> => load(id))
     );
-    let tris = 0;
     for (let i = 0; i < ids.length; i++) {
-      const record = records[i];
-      if (!record) continue;
-      tris += this.viewmodel.addWeapon(
-        record,
+      this.viewmodel.addWeapon(
+        records[i],
         this._requireState(ids[i]).def,
         this._requireState(ids[i]).attachments,
         this._attachments
-      ).tris;
+      );
     }
-    this.stats.tris += tris;
   }
 
   /** Boot-only: stage hidden equipment variants for the shared graph warm. */
@@ -585,9 +564,7 @@ export class WeaponSystem {
   }
 
   get ammo(): AmmoSnapshot {
-    const s = this.state;
-    if (!s)
-      return { mag: 0, inMag: 0, chambered: false, reserve: 0, magSize: 0, total: 0, empty: true };
+    const s = this._requireState(this.activeId);
     const mag = s.mag;
     const ch = s.chambered ? 1 : 0;
     const reserve = s.reserve;
@@ -770,8 +747,8 @@ export class WeaponSystem {
     }
   }
 
-  setWeapon(id: string): boolean {
-    if (!isWeaponId(id) || this.disabled || !this.owned.has(id) || this._switchTo) return false;
+  setWeapon(id: WeaponId): boolean {
+    if (this.disabled || !this.owned.has(id) || this._switchTo) return false;
     if (id === this.activeId) {
       // Selecting the active weapon draws it back from a held grenade or radio.
       if (!this.grenade.stow() && !this.radio.stow()) return false;
@@ -1053,9 +1030,6 @@ export class WeaponSystem {
     this.grenade.update(dt, input, live);
     this.radio.update(input, live);
     this._pickups?.update(dt);
-
-    this.stats.live = this.sim.stats.live;
-    this.stats.fired = this.sim.stats.fired;
   }
 
   /** How much moving, standing still or being airborne unsettles the gun. */
@@ -1149,8 +1123,8 @@ export class WeaponSystem {
   }
 
   /** Swap without the draw animation: market purchases, harness and debug. */
-  setWeaponImmediate(id: string): boolean {
-    if (!isWeaponId(id) || !this.states.has(id)) return false;
+  setWeaponImmediate(id: WeaponId): boolean {
+    if (!this.states.has(id)) return false;
     if (!this._hasMesh(id)) return false;
     // Finish a bolt cycle cut short by the swap; stopClip() below drops its chamber event.
     this.reloader.chamber(true);
@@ -1200,7 +1174,7 @@ export class WeaponSystem {
     if (renderer) await disposeGLTFLoader(renderer);
     // Deferred mounts must finish before their viewmodel is destroyed (HMR/init failure).
     await this._restTask?.catch((): void => {});
-    for (const off of this._off ?? []) off();
+    for (const off of this._off) off();
     this._sim?.clear();
     this.grenade.clear();
     this._pickups?.dispose();
@@ -1216,7 +1190,7 @@ export class WeaponSystem {
     this._flashlight = null;
     for (const asset of Object.values(this._attachments)) asset.dispose();
     this._attachments = {};
-    this.mats?.dispose();
+    this.mats.dispose();
   }
   /* oxlint-enable typescript/no-unnecessary-condition */
 }

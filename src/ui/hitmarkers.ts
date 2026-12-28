@@ -5,7 +5,7 @@ import { ease, Pool } from './util.ts';
 export const R_IN = 13; // inner radius of the hit marker ticks, around screen centre
 export const R_OUT = 28.5;
 
-export type HitmarkerKind = 'hit' | 'armour' | 'head' | 'kill';
+export type HitmarkerKind = 'hit' | 'head' | 'kill';
 
 interface HitmarkerStyle {
   c: string;
@@ -17,7 +17,6 @@ interface HitmarkerStyle {
 
 export const KINDS: Record<HitmarkerKind, HitmarkerStyle> = {
   hit: { c: '#f6fafc', s: 1.0, life: 0.26, ring: 0, spin: 0 },
-  armour: { c: '#8fdcff', s: 1.03, life: 0.28, ring: 0.5, spin: 0 },
   head: { c: '#ffc247', s: 1.08, life: 0.32, ring: 0.3, spin: 0 },
   kill: { c: '#ff4433', s: 1.18, life: 0.42, ring: 1, spin: 9 },
 };
@@ -57,7 +56,7 @@ export class Hitmarkers {
     it.a = k.s;
     it.b = k.ring;
     it.c = k.spin;
-    this.visuals[it.i].kind = kind in KINDS ? kind : 'hit';
+    this.visuals[it.i].kind = kind;
     return it;
   }
 

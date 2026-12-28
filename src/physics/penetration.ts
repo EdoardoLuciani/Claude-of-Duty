@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 
 import type { EventWeapon } from '../core/events.ts';
-import type { PhysicsSystem } from './index.ts';
+import type { PhysicsHit, PhysicsSystem } from './index.ts';
 import { makeHitRecord, rayCapsule, rayCapsuleFar, rayObbFar } from './math.ts';
 import type { SurfaceName } from './surfaces.ts';
 import { MASK, SURFACE_PROPS, surfaceName } from './surfaces.ts';
@@ -88,7 +88,7 @@ interface ShotOptions {
 }
 type BallisticsPhysics = Pick<
   PhysicsSystem,
-  'colliders' | 'staticWorld' | 'nextShotId' | 'raycast' | 'emitImpact' | 'emitBulletSegment'
+  'colliders' | 'staticWorld' | 'nextShotId' | 'raycastCoords' | 'emitImpact' | 'emitBulletSegment'
 >;
 interface ThicknessResult {
   distance: number;
@@ -229,7 +229,7 @@ export class Ballistics {
 
     const maxLayers = Math.max(0, MAX_BULLET_LAYERS - Math.max(0, o.layers ?? 0));
     for (let layer = 0; layer < maxLayers && remaining > EPS; layer++) {
-      const hit = phys.raycast(
+      const hit = phys.raycastCoords(
         ox,
         oy,
         oz,
@@ -265,7 +265,7 @@ export class Ballistics {
 
       travelled += hit.distance;
       remaining -= hit.distance;
-      const props = SURFACE_PROPS[hit.ballisticSurfaceIndex] ?? SURFACE_PROPS[0];
+      const props = SURFACE_PROPS[hit.ballisticSurfaceIndex];
       this._push(hit.point, hit.normal, dx, dy, dz, false, damage, travelled, hit);
       if (hit.actor) this._hitActors.push(hit.actor);
 
@@ -287,7 +287,7 @@ export class Ballistics {
       // it. Overlapping volumes are ambiguous; stop rather than invent layering.
       if (
         thick.distance > EPS &&
-        phys.raycast(
+        phys.raycastCoords(
           hit.point.x + dx * EPS,
           hit.point.y + dy * EPS,
           hit.point.z + dz * EPS,
@@ -506,7 +506,7 @@ export class Ballistics {
   }
 
   _measureThickness(
-    entry: ReturnType<BallisticsPhysics['raycast']>,
+    entry: PhysicsHit,
     dx: number,
     dy: number,
     dz: number,
@@ -637,7 +637,7 @@ export class Ballistics {
     exit: boolean,
     damage: number,
     distance: number,
-    hit: ReturnType<BallisticsPhysics['raycast']>
+    hit: PhysicsHit
   ): void {
     const result = this.result.impacts;
     const r = this._impacts[result.length];

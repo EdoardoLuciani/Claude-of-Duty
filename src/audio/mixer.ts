@@ -8,7 +8,7 @@ import { hasOwn } from '../core/guards.ts';
 import { clamp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { biquad, gain, osc } from './dsp.ts';
-import { generateIR, IR_SPECS, type SpaceName } from './ir.ts';
+import { generateIR, IR_SPECS, type SpaceName, type SpaceWeights } from './ir.ts';
 export type BusName = keyof typeof BUS_DEFS;
 interface MixerBus {
   input: AudioNode;
@@ -28,12 +28,16 @@ interface ReverbSpace {
   gain: GainNode;
   live: boolean;
 }
-type TinnitusNode = AudioNode & { stop?: (when?: number) => void };
 interface TinnitusVoice {
   g: GainNode;
-  /** The first node is the source whose `ended` event owns cleanup. */
-  nodes: [TinnitusNode, ...TinnitusNode[]];
+  sources: [OscillatorNode, ...OscillatorNode[]];
+  gains: GainNode[];
   until: number;
+}
+function disconnectTinnitus(tin: TinnitusVoice): void {
+  for (const source of tin.sources) source.disconnect();
+  for (const node of tin.gains) node.disconnect();
+  tin.g.disconnect();
 }
 interface PendingConcussion {
   level: number;
@@ -118,7 +122,7 @@ export class Mixer {
    */
   spaces: Partial<Record<SpaceName, ReverbSpace>> = {};
   _irReady: boolean = false;
-  spaceWeights: Record<SpaceName, number> = {
+  spaceWeights: SpaceWeights = {
     tight: 0,
     room: 0,
     street: 0.35,
@@ -259,12 +263,7 @@ export class Mixer {
     for (const name of this.spaceNames) {
       const conv = actx.createConvolver();
       conv.normalize = false;
-      try {
-        conv.buffer = generateIR(actx, this.rng.fork(), IR_SPECS[name]);
-      } catch (err) {
-        console.warn('[audio] IR generation failed for', name, err);
-        continue;
-      }
+      conv.buffer = generateIR(actx, this.rng.fork(), IR_SPECS[name]);
       const g = gain(actx, this.spaceWeights[name]);
       const live = this.spaceWeights[name] > 0.012;
       if (live) this.sendLP.connect(conv);
@@ -297,11 +296,7 @@ export class Mixer {
         this.sendLP.connect(s.conv);
       } else {
         // Its gain is already ~0, so cutting the input is inaudible.
-        try {
-          this.sendLP.disconnect(s.conv);
-        } catch {
-          /* not connected */
-        }
+        this.sendLP.disconnect(s.conv);
       }
       s.live = want;
     }
@@ -412,13 +407,18 @@ export class Mixer {
     lfo.connect(lfoG);
     lfoG.connect(o2.frequency);
     // Blast ringing belongs to Explosions, post-muffle on purpose.
-    g.connect(this.buses.explosions.direct ?? this.masterSum);
+    g.connect(this.buses.explosions.direct!);
     o1.start(t);
     o2.start(t);
     o3.start(t);
     lfo.start(t);
     g.gain.setTargetAtTime(TINNITUS_GAIN * level, t, attack);
-    this._tin = { g, nodes: [o1, o2, o3, lfo, g1, g2, g3, lfoG], until: t + 4 + 7 * level };
+    this._tin = {
+      g,
+      sources: [o1, o2, o3, lfo],
+      gains: [g1, g2, g3, lfoG],
+      until: t + 4 + 7 * level,
+    };
   }
 
   /** New runs must settle hearing even while Start suspends gameplay updates. */
@@ -441,15 +441,14 @@ export class Mixer {
     holdHearingParam(tin.g.gain, t);
     tin.g.gain.linearRampToValueAtTime(0, end);
     // Native time and source completion, not a future gameplay frame, own cleanup.
-    tin.nodes[0].addEventListener(
+    tin.sources[0].addEventListener(
       'ended',
       (): void => {
-        for (const node of tin.nodes) node.disconnect();
-        tin.g.disconnect();
+        disconnectTinnitus(tin);
       },
       { once: true }
     );
-    for (const node of tin.nodes) node.stop?.(end);
+    for (const source of tin.sources) source.stop(end);
   }
 
   /** Per-frame housekeeping: duck recovery, deafening recovery, tinnitus teardown. */
@@ -499,11 +498,8 @@ export class Mixer {
     if (this._tin) {
       if (t > this._tin.until - 3.5) this._tin.g.gain.setTargetAtTime(0, t, 1.1);
       if (t > this._tin.until) {
-        for (const n of this._tin.nodes) {
-          n.stop?.(t);
-          n.disconnect();
-        }
-        this._tin.g.disconnect();
+        for (const source of this._tin.sources) source.stop(t);
+        disconnectTinnitus(this._tin);
         this._tin = null;
       }
     }
@@ -516,7 +512,6 @@ export class Mixer {
 
   /** Linear user gain for one category, including voices already playing. */
   setBusVolume(name: BusName, v: number): void {
-    if (!hasOwn(this.buses, name)) return;
     const b = this.buses[name];
     b.volume = clamp(v, 0, 1);
     this._setBusLevel(b, 0.05);
@@ -545,11 +540,8 @@ export class Mixer {
   dispose(): void {
     this._pendingConcussion = null;
     if (this._tin) {
-      for (const n of this._tin.nodes) {
-        n.stop?.();
-        n.disconnect();
-      }
-      this._tin.g.disconnect();
+      for (const source of this._tin.sources) source.stop();
+      disconnectTinnitus(this._tin);
       this._tin = null;
     }
     for (const space of Object.values(this.spaces)) {

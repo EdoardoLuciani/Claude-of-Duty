@@ -14,17 +14,9 @@ const _m3b = new THREE.Matrix3();
 
 let _nextId = 1;
 type BodyShape = 'box' | 'sphere' | 'capsule';
-interface HalfExtents {
-  x?: number;
-  y?: number;
-  z?: number;
-  0?: number;
-  1?: number;
-  2?: number;
-}
 export interface RigidBodyOptions {
   shape?: BodyShape;
-  halfExtents?: HalfExtents;
+  halfExtents?: Partial<THREE.Vector3Like>;
   radius?: number;
   halfHeight?: number;
   mass?: number;
@@ -112,9 +104,9 @@ export class RigidBody {
   constructor(opts: RigidBodyOptions = {}) {
     this.shape = opts.shape ?? 'box';
 
-    const hx = opts.halfExtents?.x ?? opts.halfExtents?.[0] ?? 0.1;
-    const hy = opts.halfExtents?.y ?? opts.halfExtents?.[1] ?? 0.1;
-    const hz = opts.halfExtents?.z ?? opts.halfExtents?.[2] ?? 0.1;
+    const hx = opts.halfExtents?.x ?? 0.1;
+    const hy = opts.halfExtents?.y ?? 0.1;
+    const hz = opts.halfExtents?.z ?? 0.1;
     this.hx = hx;
     this.hy = hy;
     this.hz = hz;
@@ -315,7 +307,6 @@ export class RigidBodyWorld {
   _ce: Float32Array = new Float32Array(MAX_CONTACTS); // restitution
   _cs: Int32Array = new Int32Array(MAX_CONTACTS); // surface index
   _hit: ReturnType<typeof makeHitRecord> = makeHitRecord();
-  _awake: number = 0;
 
   constructor(staticWorld: StaticCollisionWorld, gravity = -20.6) {
     this.world = staticWorld;
@@ -378,7 +369,6 @@ export class RigidBodyWorld {
 
   step(dt: number): void {
     const bodies = this.bodies;
-    this._awake = 0;
     for (let i = bodies.length - 1; i >= 0; i--) {
       const b = bodies[i];
       b.age += dt;
@@ -387,7 +377,6 @@ export class RigidBodyWorld {
         continue;
       }
       if (b.sleeping) continue;
-      this._awake++;
       this._stepBody(b, dt);
     }
   }
@@ -442,7 +431,7 @@ export class RigidBodyWorld {
         b.position.z += dz * adv;
         // Reflect with restitution + tangential friction, and convert some of
         // the tangential slide into spin so it tumbles instead of skating.
-        const sp = SURFACE_PROPS[this.world.surface[hit.tri]] ?? SURFACE_PROPS[0];
+        const sp = SURFACE_PROPS[this.world.surface[hit.tri]];
         const e = Math.sqrt(Math.max(0, b.restitution * sp.restitution));
         const mu = Math.sqrt(Math.max(0, b.friction * sp.friction));
         const vn =
@@ -658,7 +647,7 @@ export class RigidBodyWorld {
         this._cp[k * 3 + 1] = dpy;
         this._cp[k * 3 + 2] = dpz;
         this._cd[k] = deepest;
-        const sp = SURFACE_PROPS[w.surface[dtri]] ?? SURFACE_PROPS[0];
+        const sp = SURFACE_PROPS[w.surface[dtri]];
         this._cf[k] = Math.sqrt(Math.max(0, b.friction * sp.friction));
         this._ce[k] = Math.sqrt(Math.max(0, b.restitution * sp.restitution));
         this._cs[k] = w.surface[dtri];
@@ -791,10 +780,6 @@ export class RigidBodyWorld {
         this._cs[impactIdx]
       );
     }
-  }
-
-  get awakeCount(): number {
-    return this._awake;
   }
 }
 

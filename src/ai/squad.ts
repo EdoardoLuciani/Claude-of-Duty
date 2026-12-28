@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 
+import { EVIDENCE } from './agent-state.ts';
 import type { Agent } from './agent.ts';
 import { NAV_CANCELLED, NAV_PENDING } from './attachment-queries.ts';
 import type { AiSystem } from './index.ts';
@@ -36,9 +37,9 @@ interface PeekDeath {
 
 export class Squad {
   id: number = _nextSquad++;
-  rng!: SquadRng;
+  rng: SquadRng;
   members: SquadAgent[] = [];
-  ai: SquadAI | null = null;
+  ai: SquadAI;
   peekTokens: number = 1;
   peekHolders: Set<number> = new Set();
   grenadeCooldown: number = 6;
@@ -50,7 +51,7 @@ export class Squad {
   intent: SquadIntent = INTENT.PIN;
   why: string = 'default';
   wantFlush: boolean = false;
-  banned: CoverCluster | null | undefined = null;
+  banned: CoverCluster | null = null;
   planted: boolean = false;
   plantAge: number = 0;
   plantHold: number = 0;
@@ -73,7 +74,8 @@ export class Squad {
   elevatedSince: number = 0;
   elevationStatus: string | null = 'waiting';
 
-  constructor(rng: SquadRng) {
+  constructor(ai: SquadAI, rng: SquadRng) {
+    this.ai = ai;
     this.rng = rng;
   }
 
@@ -134,7 +136,7 @@ export class Squad {
       for (const m of this.members) {
         if (!m.alive || m.hasTarget) continue;
         // a call-out only gives a direction to check, never a free kill
-        if (m.noteEvidence(this.contact, 'report', this.contactAge)) {
+        if (m.noteEvidence(this.contact, EVIDENCE.REPORT, this.contactAge)) {
           m.alertness = 1;
           if (m.state === 'idle' || m.state === 'patrol') m.setState('alert');
         }
@@ -224,7 +226,6 @@ export class Squad {
     }
     if (
       this._elevatedWait > 0 ||
-      !this.ai?.cover ||
       !this.hasContact ||
       this.contactAge > TACTICS.elevatedContactAge ||
       this.alive < 2 ||
@@ -314,17 +315,16 @@ export class Squad {
       if (m.grenade.held) hasGrenade = true;
       if (m.targetVisible && m.hasTarget) anyVisual = true;
     }
+    // Recorded in time order: forget the expired ones off the front.
+    while (this.peekDeaths.length && this.time - this.peekDeaths[0].t > CLUSTER_MAX_AGE)
+      this.peekDeaths.shift();
     const cluster = clusterPeekDeaths(this.peekDeaths, this.time);
-    let peekDeathCount = 0;
-    for (let i = 0; i < this.peekDeaths.length; i++) {
-      if (this.time - this.peekDeaths[i].t <= CLUSTER_MAX_AGE) peekDeathCount++;
-    }
     const next = decideIntent({
       planted: this.planted,
       plantAge: this.plantAge,
       lastKnownAge: known,
       cluster,
-      peekDeathCount,
+      peekDeathCount: this.peekDeaths.length,
       hasGrenade,
       anyVisual,
       flushFails: this.flushFails,
@@ -441,16 +441,19 @@ export class Squad {
    * nav grid. Falls back to a lateral offset if no cell sits behind.
    */
   pickWrapDest(from: THREE.Vector3, threat: THREE.Vector3): boolean {
-    const grid = this.ai?.grid;
+    const { grid } = this.ai;
     this.hasWrapDest = false;
-    if (!grid) return false;
     const fromRef = grid.project(from, this.wrapDest);
     if (!fromRef) return false;
     const component = grid.components.get(fromRef);
     const lx = threat.x - from.x;
     const lz = threat.z - from.z;
     const len = Math.hypot(lx, lz) || 1;
-    if (len > LONG_RANGE && this._pickOffAxisRally(from, threat, lx / len, lz / len)) return true;
+    if (
+      len > LONG_RANGE &&
+      this._pickOffAxisRally(grid, component, from, threat, lx / len, lz / len)
+    )
+      return true;
     const fx = lx / len,
       fz = lz / len;
     const rx = -fz,
@@ -482,11 +485,16 @@ export class Squad {
     return false;
   }
 
-  _pickOffAxisRally(from: THREE.Vector3, threat: THREE.Vector3, bx: number, bz: number): boolean {
-    if (!this.ai) return false;
+  _pickOffAxisRally(
+    grid: SquadAI['grid'],
+    component: number | undefined,
+    from: THREE.Vector3,
+    threat: THREE.Vector3,
+    bx: number,
+    bz: number
+  ): boolean {
     const spawns = this.ai.ctx.get('world').spawnPoints;
-    const grid = this.ai.grid;
-    if (!spawns.length || !grid) return false;
+    if (!spawns.length) return false;
     let best = null,
       bestScore = -Infinity;
     for (let i = 0; i < spawns.length; i++) {
@@ -506,10 +514,8 @@ export class Squad {
       }
     }
     if (!best) return false;
-    const fromRef = grid.project(from, this.wrapDest);
-    if (!fromRef) return false;
     const ref = grid.project(best, this.wrapDest, null, true);
-    if (!ref || grid.components.get(ref) !== grid.components.get(fromRef)) return false;
+    if (!ref || grid.components.get(ref) !== component) return false;
     this.hasWrapDest = true;
     return true;
   }

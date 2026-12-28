@@ -34,22 +34,22 @@ export interface CoverCluster {
   count: number;
 }
 export interface IntentState {
-  peekDeathCount?: number;
+  peekDeathCount: number;
   lastKnownAge: number;
-  flushFails?: number;
-  hasGrenade?: boolean;
-  cluster?: CoverCluster | null;
-  planted?: boolean;
-  anyVisual?: boolean;
-  plantAge?: number;
+  flushFails: number;
+  hasGrenade: boolean;
+  cluster: CoverCluster | null;
+  planted: boolean;
+  anyVisual: boolean;
+  plantAge: number;
 }
 export function clusterPeekDeaths(
-  deaths: readonly DeathPoint[] | null | undefined,
+  deaths: readonly DeathPoint[],
   now: number,
   maxAge = CLUSTER_MAX_AGE,
   radius = CLUSTER_RADIUS
 ): CoverCluster | null {
-  if (!deaths || deaths.length < PEEK_DEATHS_NEEDED) return null;
+  if (deaths.length < PEEK_DEATHS_NEEDED) return null;
   const live = [];
   for (let i = 0; i < deaths.length; i++) {
     if (now - deaths[i].t <= maxAge) live.push(deaths[i]);
@@ -75,36 +75,37 @@ export function clusterPeekDeaths(
 }
 
 export function isBannedCover(
-  cover: { x: number; z: number } | null | undefined,
-  banned: { x: number; z: number; r?: number } | null | undefined
+  cover: { x: number; z: number } | null,
+  banned: CoverCluster | null
 ): boolean {
   if (!cover || !banned) return false;
-  return Math.hypot(cover.x - banned.x, cover.z - banned.z) <= (banned.r ?? CLUSTER_RADIUS);
+  return Math.hypot(cover.x - banned.x, cover.z - banned.z) <= banned.r;
 }
 
 export function decideIntent(s: IntentState): {
   intent: IntentName;
   why: string;
-  banned: CoverCluster | null | undefined;
+  banned: CoverCluster | null;
   wantFlush: boolean;
 } {
-  const deaths = (s.peekDeathCount ?? 0) >= PEEK_DEATHS_NEEDED;
+  const { cluster: banned, plantAge } = s;
+  const deaths = s.peekDeathCount >= PEEK_DEATHS_NEEDED;
   const known = s.lastKnownAge < FLUSH_KNOWN;
-  const flushBlocked = (s.flushFails ?? 0) >= FLUSH_MAX_FAILS;
-  const canFlush = !!s.hasGrenade && known && !flushBlocked;
-  if ((s.cluster && s.cluster.count >= PEEK_DEATHS_NEEDED) || (s.planted && deaths)) {
-    return { intent: INTENT.WRAP, why: 'peek-deaths', banned: s.cluster, wantFlush: canFlush };
+  const flushBlocked = s.flushFails >= FLUSH_MAX_FAILS;
+  const canFlush = s.hasGrenade && known && !flushBlocked;
+  if ((banned && banned.count >= PEEK_DEATHS_NEEDED) || (s.planted && deaths)) {
+    return { intent: INTENT.WRAP, why: 'peek-deaths', banned, wantFlush: canFlush };
   }
   if (!s.anyVisual && deaths) {
-    return { intent: INTENT.WRAP, why: 'unseen-deaths', banned: s.cluster, wantFlush: false };
+    return { intent: INTENT.WRAP, why: 'unseen-deaths', banned, wantFlush: false };
   }
-  if (s.planted && canFlush && (s.plantAge ?? 0) < PLANT_WRAP_AGE) {
+  if (s.planted && canFlush && plantAge < PLANT_WRAP_AGE) {
     return { intent: INTENT.FLUSH, why: 'planted', banned: null, wantFlush: true };
   }
   if (s.planted && flushBlocked) {
     return { intent: INTENT.WRAP, why: 'flush-blocked', banned: null, wantFlush: false };
   }
-  if (s.planted && s.plantAge! >= PLANT_WRAP_AGE) {
+  if (s.planted && plantAge >= PLANT_WRAP_AGE) {
     return { intent: INTENT.WRAP, why: 'planted', banned: null, wantFlush: canFlush };
   }
   return { intent: INTENT.PIN, why: 'default', banned: null, wantFlush: false };

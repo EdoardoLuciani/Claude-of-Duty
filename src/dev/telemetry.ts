@@ -10,7 +10,6 @@ import { n3, numberField, stringField, vec } from './diagnostic-values.ts';
 import { probeMap } from './map-probe.ts';
 import { rendererCounters } from './render-info.ts';
 
-const SCHEMA = 7;
 const PLAYER_HZ = 10;
 const ENEMY_HZ = 5;
 const ACTIONS = Object.keys(DEFAULT_BINDINGS).filter((name): name is ActionId =>
@@ -49,8 +48,14 @@ const EVENTS = [
 
 /** One exported JSON row. Rows are written, never read back, so their fields stay untyped. */
 type Row = Record<string, unknown>;
-interface TelemetryEvent extends Row {
+interface TelemetryStamp {
+  t: number | null;
+  raw: number | null;
+  frame: number;
+}
+interface TelemetryEvent extends TelemetryStamp {
   type: string;
+  data: Row;
 }
 interface TelemetryMark extends Row {
   label: string;
@@ -84,19 +89,10 @@ function eventField(key: string, value: unknown): unknown {
   return ENTITY_FIELDS.has(key) ? entityId(value) : undefined;
 }
 
-const PANEL_STYLE = {
-  position: 'fixed',
-  left: '50%',
-  zIndex: '100000',
-  transform: 'translateX(-50%)',
-  padding: '6px 9px',
-  color: '#d7f7ff',
-  background: 'rgba(2,8,12,.85)',
-  border: '1px solid rgba(90,210,255,.55)',
-  borderRadius: '3px',
-  font: '600 10px/1.2 ui-monospace,monospace',
-  letterSpacing: '.08em',
-};
+const PANEL_CSS =
+  'position:fixed;left:50%;z-index:100000;transform:translateX(-50%);padding:6px 9px;' +
+  'color:#d7f7ff;background:rgba(2,8,12,.85);border:1px solid rgba(90,210,255,.55);' +
+  'border-radius:3px;font:600 10px/1.2 ui-monospace,monospace;letter-spacing:.08em;';
 
 /**
  * Opt-in local gameplay recorder, loaded only for `?telemetry=1` and started after
@@ -222,7 +218,6 @@ export class TelemetrySystem {
     this._nextEnemyRaw = 0;
     const startedAt = new Date().toISOString();
     this.meta = {
-      schema: SCHEMA,
       startedAt,
       quality: config.quality,
       deterministic: config.deterministic,
@@ -285,7 +280,7 @@ export class TelemetrySystem {
     return n3((this._stopRaw ?? this.ctx.time.raw) - this._startRaw);
   }
 
-  _stamp(): Row {
+  _stamp(): TelemetryStamp {
     return { t: this._time(), raw: this._rawTime(), frame: this.ctx.time.frame };
   }
 
@@ -298,7 +293,7 @@ export class TelemetrySystem {
   }
 
   _push(type: string, data: Row): void {
-    if (this.recording) this.events.push({ ...this._stamp(), type, ...data });
+    if (this.recording) this.events.push({ ...this._stamp(), type, data });
   }
 
   _recordEvent(type: EngineEventName, payload: object): void {
@@ -334,7 +329,7 @@ export class TelemetrySystem {
       yaw: n3(p.yaw),
       pitch: n3(ctx.camera.rotation.x),
       fov: n3(ctx.camera.fov),
-      state: p.state ?? null,
+      state: p.state,
       stance: p.stance,
       grounded: p.grounded,
       sprinting: p.sprinting,
@@ -410,13 +405,11 @@ export class TelemetrySystem {
       let navFloor = null,
         navSurface = null,
         navComponent = null;
-      if (grid) {
-        const surface = grid.inspect(a.position);
-        if (surface.success && surface.nearestRef) {
-          navFloor = n3(surface.nearestPoint.y);
-          navSurface = surface.nearestRef;
-          navComponent = grid.components.get(navSurface) ?? null;
-        }
+      const surface = grid.inspect(a.position);
+      if (surface.success && surface.nearestRef) {
+        navFloor = n3(surface.nearestPoint.y);
+        navSurface = surface.nearestRef;
+        navComponent = grid.components.get(navSurface) ?? null;
       }
       rows.push({
         id: a.id,
@@ -440,7 +433,7 @@ export class TelemetrySystem {
         lastKnownAge: n3(a.lastKnownAge),
         visualAge: n3(a.visualAge),
         combatAction: a.combatAction ?? null,
-        contactKind: a.lastKnownKind ?? null,
+        contactKind: a.lastKnownKind,
         targetSample: a.targetSample,
         observationSearch: a.search.observing,
         coverFailure: a.combat.coverFailure ?? null,
@@ -522,7 +515,6 @@ export class TelemetrySystem {
 
   snapshot(): Row {
     return {
-      schema: SCHEMA,
       meta: this.meta,
       summary: this.summary(),
       playerSamples: this.playerSamples,
@@ -574,26 +566,16 @@ export class TelemetrySystem {
   _buildUi(): void {
     this.badge = document.createElement('div');
     this.badge.textContent = 'TELEMETRY ARMED';
-    Object.assign(this.badge.style, PANEL_STYLE, {
-      bottom: '8px',
-      pointerEvents: 'none',
-      userSelect: 'none',
-    });
+    this.badge.style.cssText = `${PANEL_CSS}bottom:8px;pointer-events:none;user-select:none;`;
     this._noteInput = document.createElement('input');
     this._noteInput.maxLength = 160;
     this._noteInput.autocomplete = 'off';
     this._noteInput.spellcheck = false;
     this._noteInput.placeholder = 'note · enter save';
-    Object.assign(this._noteInput.style, {
-      width: '320px',
-      border: '0',
-      outline: 'none',
-      background: 'transparent',
-      color: 'inherit',
-      font: 'inherit',
-    });
+    this._noteInput.style.cssText =
+      'width:320px;border:0;outline:none;background:transparent;color:inherit;font:inherit;';
     this._note = document.createElement('div');
-    Object.assign(this._note.style, PANEL_STYLE, { bottom: '36px', display: 'none' });
+    this._note.style.cssText = `${PANEL_CSS}bottom:36px;display:none;`;
     this._note.append(this._noteInput);
     document.body.append(this.badge, this._note);
   }

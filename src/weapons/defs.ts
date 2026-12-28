@@ -35,7 +35,6 @@ export interface WeaponDef {
   label: string;
   slot: WeaponSlot;
   class: WeaponClass;
-  caliber: string;
   audio?: string;
   rpm: number;
   modes: [WeaponMode, ...WeaponMode[]];
@@ -125,7 +124,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     label: 'MCX VIRTUS',
     slot: 'primary',
     class: 'carbine',
-    caliber: '.300 BLK',
     audio: 'mcx',
     rpm: 800,
     modes: ['auto', 'semi'],
@@ -162,7 +160,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     label: 'M4A1',
     slot: 'primary',
     class: 'carbine',
-    caliber: '5.56x45',
     /* --- fire control --- */
     rpm: 800,
     modes: ['auto', 'burst', 'semi'],
@@ -218,7 +215,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     slot: 'secondary',
     class: 'smg',
     audio: 'mpx',
-    caliber: '9x19',
     rpm: 950,
     modes: ['auto', 'semi'],
     magSize: 30,
@@ -257,7 +253,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     label: 'EVOLYS-7.62',
     slot: 'primary',
     class: 'lmg',
-    caliber: '7.62x51',
     // Official EVOLYS 7.62 cyclic rate; selectable semi-auto for deliberate
     // single shots, full-auto still the default (`cycleFireMode`).
     rpm: 700,
@@ -309,7 +304,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     slot: 'secondary',
     class: 'pistol',
     audio: 'pistol',
-    caliber: '9x19',
     rpm: 460,
     modes: ['semi'],
     magSize: 15,
@@ -350,7 +344,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     label: 'M-590',
     slot: 'secondary',
     class: 'shotgun',
-    caliber: '12g',
     rpm: 120,
     modes: ['semi'],
     magSize: 6,
@@ -393,7 +386,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     label: 'AX-338',
     slot: 'primary',
     class: 'sniper',
-    caliber: '8.6x70',
     rpm: 48,
     modes: ['semi'],
     boltAction: true,

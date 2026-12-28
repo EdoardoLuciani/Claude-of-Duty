@@ -6,7 +6,7 @@ import { hasOwn } from '../core/guards.ts';
 import { luminance } from '../core/math.ts';
 import type { WorldManifest } from '../core/model-metadata.ts';
 import type { Rng } from '../core/rng.ts';
-import { isInstancedMesh, isSingleMaterialMesh } from '../core/three-guards.ts';
+import { isInstancedMesh, isMesh } from '../core/three-guards.ts';
 import { SURFACES_URL } from '../materials/index.ts';
 import type { MaterialOptions } from '../materials/index.ts';
 import type { SurfaceMaps } from '../materials/shader-tsl.ts';
@@ -26,14 +26,11 @@ export function prefetchWorldTextures(): void {
 
 type WorldMaterial = ReturnType<EngineSystems['materials']['get']>;
 
-type WorldMesh = THREE.Mesh & {
+type WorldMesh = THREE.Mesh<THREE.BufferGeometry, THREE.Material> & {
   userData: THREE.Mesh['userData'] & {
     owLodDist?: number;
   };
 };
-function isWorldMesh(object: THREE.Object3D): object is WorldMesh {
-  return object instanceof THREE.Mesh;
-}
 
 /** Runtime world loading uses committed visual/collision GLBs and manifest metadata.
  * Author map content in tools/worldgen; tools/export-world.ts owns export/collision cooking.
@@ -46,9 +43,9 @@ export class WorldSystem {
   declare materials: EngineSystems['materials'];
   declare renderSystem: EngineSystems['render'];
   _mats: Map<keyof typeof PALETTE, WorldMaterial> = new Map();
-  meshes: WorldMesh[] | null = [];
-  collisionMeshes: WorldMesh[] | null = [];
-  lodGroups: WorldMesh[] | null = [];
+  meshes: WorldMesh[] = [];
+  collisionMeshes: WorldMesh[] = [];
+  lodGroups: WorldMesh[] = [];
   _v: THREE.Vector3 = new THREE.Vector3();
   declare root: THREE.Group;
   declare collisionRoot: THREE.Group;
@@ -66,7 +63,7 @@ export class WorldSystem {
   declare _offRestart: (() => void) | null;
   readonly practicals: { light: THREE.PointLight; day: number; night: number; street: boolean }[] =
     [];
-  declare lampLens: WorldMaterial | null;
+  declare lampLens: WorldMaterial;
   declare _lampMix: number;
   declare _lampPower: number;
 
@@ -127,33 +124,35 @@ export class WorldSystem {
     ctx.scene.add(this.root);
     this.root.updateWorldMatrix(true, true);
     const placeholders = new Set<THREE.Material>();
+    const shadowCasters: StaticShadowCaster[] = [];
     const adopt = (mesh: WorldMesh): void => {
       mesh.castShadow = mesh.userData.castShadow !== false;
       mesh.receiveShadow = mesh.userData.receiveShadow !== false;
       mesh.userData.collision = false;
       mesh.matrixAutoUpdate = false; // GLB does not persist the assembler's flag
       mesh.userData.owStatic = true;
-      this.meshes!.push(mesh);
+      this.meshes.push(mesh);
+      shadowCasters.push({ mesh, cutout: this.materials.shadowCutout(mesh.material) });
     };
-    const props: THREE.InstancedMesh[] = [];
+    const props: THREE.InstancedMesh<THREE.BufferGeometry, WorldMaterial>[] = [];
     this.root.traverse((object): void => {
-      if (!isWorldMesh(object)) return;
+      if (!isMesh(object)) return;
       const palette: unknown = object.userData.palette;
       if (typeof palette !== 'string' || !hasOwn(PALETTE, palette))
         throw new Error(`[world] unknown palette on ${object.name}`);
       if (Array.isArray(object.material))
         object.material.forEach((m): Set<THREE.Material> => placeholders.add(m));
       else placeholders.add(object.material);
-      object.material = this._material(palette);
-      if (isInstancedMesh(object)) props.push(object);
-      else adopt(object);
+      const mesh = Object.assign(object, { material: this._material(palette) });
+      if (isInstancedMesh(mesh)) props.push(mesh);
+      else adopt(mesh);
     });
     for (const mesh of mergeProps(props)) {
       adopt(mesh);
       this.root.add(mesh);
       const box = mesh.geometry.boundingBox!; // props are already placed in world space
       mesh.intersectsFrustum = (frustum): boolean => frustum.intersectsBox(box);
-      if (mesh.userData.owLodDist) this.lodGroups!.push(mesh);
+      if (mesh.userData.owLodDist) this.lodGroups.push(mesh);
     }
     for (const mesh of props) {
       mesh.removeFromParent();
@@ -162,13 +161,7 @@ export class WorldSystem {
     props.length = 0; // the closures above share this scope and would keep every source prop
     for (const material of placeholders) material.dispose();
     this.root.matrixAutoUpdate = false;
-    this.renderSystem.setStaticShadowCasters(
-      this.meshes!.flatMap((mesh): StaticShadowCaster[] => {
-        if (!isSingleMaterialMesh(mesh)) return [];
-        const cutout = this.materials.shadowCutout(mesh.material);
-        return cutout === undefined ? [] : [{ mesh, cutout }];
-      })
-    );
+    this.renderSystem.setStaticShadowCasters(shadowCasters);
 
     this.collisionRoot = collision;
     this.collisionRoot.name = 'world_collision';
@@ -178,21 +171,21 @@ export class WorldSystem {
     const collisionPlaceholders = new Set<THREE.Material>();
     const physics = ctx.get('physics');
     this.collisionRoot.traverse((object): void => {
-      if (!isWorldMesh(object)) return;
+      if (!isMesh(object)) return;
       const surface = parseSurfaceName(object.userData.surface);
       if (Array.isArray(object.material))
         object.material.forEach((m): Set<THREE.Material> => collisionPlaceholders.add(m));
       else collisionPlaceholders.add(object.material);
-      object.material = this._collisionMaterial;
       object.visible = false;
       object.matrixAutoUpdate = false;
-      this.collisionMeshes!.push(object);
-      physics.addStatic(object, surface);
+      const collider: WorldMesh = Object.assign(object, { material: this._collisionMaterial });
+      this.collisionMeshes.push(collider);
+      physics.addStatic(collider, surface);
     });
     for (const material of collisionPlaceholders) material.dispose();
     physics.rebuildStatic();
     this.renderSystem.setSkyTransfer(assets.skyBytes!, this._inv);
-    delete assets.skyBytes;
+    assets.skyBytes = undefined;
 
     this._addLights(meta.lights);
     this._outage = { elapsed: -1 };
@@ -255,10 +248,10 @@ export class WorldSystem {
   // ---------------------------------------------------------------- runtime --
   update(dt: number, ctx: EngineContext): void {
     // Distance LOD for the scatter clouds: one bounding-sphere test per batch.
-    for (const mesh of this.lodGroups!) {
+    for (const mesh of this.lodGroups) {
       const { center, radius } = mesh.geometry.boundingSphere!;
       const distance = center.distanceTo(ctx.camera.position) - radius;
-      mesh.visible = distance < (mesh.userData.owLodDist ?? 0);
+      mesh.visible = distance < mesh.userData.owLodDist!;
     }
 
     const sky = ctx.get('sky');
@@ -281,19 +274,12 @@ export class WorldSystem {
     for (const { light, day, night, street } of this.practicals) {
       light.intensity = (day + (night - day) * mix) * (street ? this._streetlightPower : 1);
     }
-    if (this.lampLens)
-      this.lampLens.emissiveIntensity = (900 / SCENE_LUX) * mix * this._streetlightPower;
+    this.lampLens.emissiveIntensity = (900 / SCENE_LUX) * mix * this._streetlightPower;
     this._lampMix = mix;
     this._lampPower = this._streetlightPower;
   }
 
   // ---------------------------------------------------------------- queries --
-  /** Wraps `i` over the authored spawns; undefined when the manifest has none. */
-  spawn(i = 0): WorldSystem['spawnPoints'][number] | undefined {
-    const n = this.spawnPoints.length;
-    return n ? this.spawnPoints[((i % n) + n) % n] : undefined;
-  }
-
   levelToWorld(x: number, y: number, z: number, out = new THREE.Vector3()): THREE.Vector3 {
     return out.set(x, y, z).applyMatrix4(this._xform);
   }
@@ -319,15 +305,15 @@ export class WorldSystem {
     this._offRestart?.();
     this.renderSystem?.setStaticShadowCasters([]);
     const geometries = new Set<THREE.BufferGeometry>();
-    for (const mesh of this.meshes ?? []) geometries.add(mesh.geometry);
-    for (const mesh of this.collisionMeshes ?? []) geometries.add(mesh.geometry);
-    for (const geometry of geometries) geometry?.dispose();
-    this.root?.parent?.remove(this.root);
+    for (const mesh of this.meshes) geometries.add(mesh.geometry);
+    for (const mesh of this.collisionMeshes) geometries.add(mesh.geometry);
+    for (const geometry of geometries) geometry.dispose();
+    this.root?.removeFromParent();
     this._collisionMaterial?.dispose();
     this.practicals.length = 0;
-    this.meshes = null;
-    this.collisionMeshes = null;
-    this.lodGroups = null;
+    this.meshes.length = 0;
+    this.collisionMeshes.length = 0;
+    this.lodGroups.length = 0;
   }
   /* oxlint-enable typescript/no-unnecessary-condition */
 }

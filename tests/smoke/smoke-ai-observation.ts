@@ -92,7 +92,7 @@ for (const height of [1.78, 1.12, 0.7]) {
   assert.equal(a.hasTarget, true);
   const dir = a.lastKnown.clone().sub(a.eye).normalize(),
     eye = a.eye;
-  const hit = phys.raycast(eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, 20, phys.LAYER.PLAYER);
+  const hit = phys.raycast(eye, dir, 20, phys.LAYER.PLAYER);
   assert.equal(hit.actor, player, 'exposed sample must be damageable, not a cosmetic camera point');
   a.yaw = Math.PI;
   a.hasTarget = false;
@@ -182,10 +182,7 @@ for (const height of [1.78, 1.12, 0.7]) {
   assert.equal(a.targetVisible, true, 'a leaning exposed head can be seen');
   const eye = a.eye,
     dir = a.lastKnown.clone().sub(eye).normalize();
-  assert.equal(
-    phys.raycast(eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, 20, phys.LAYER.PLAYER).actor,
-    player
-  );
+  assert.equal(phys.raycast(eye, dir, 20, phys.LAYER.PLAYER).actor, player);
   f.dispose();
 }
 // Impact spam cannot relocate or refresh a suspect, nor stack penetration exits.
@@ -436,7 +433,7 @@ const map = await loadMap(),
     entryIndex: 0,
     exitIndex: 1,
   });
-  const squad = new Squad(a.rng);
+  const squad = new Squad(a.ai, a.rng);
   squad.add(a);
   squad.update(0);
   assert.equal(squad.hasContact, true, 'initial personal sighting is shared');

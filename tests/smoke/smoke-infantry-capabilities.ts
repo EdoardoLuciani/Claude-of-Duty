@@ -5,12 +5,11 @@ import * as THREE from 'three';
 import { Agent } from '../../src/ai/agent.ts';
 import { INFANTRY } from '../../src/ai/capabilities.ts';
 import { AiSystem } from '../../src/ai/index.ts';
-import { NAV_PROFILE } from '../../src/ai/nav-format.ts';
 import { SurfaceNav } from '../../src/ai/nav.ts';
-import { type SoldierModel, VARIANTS } from '../../src/ai/soldier.ts';
+import { type SoldierModel, VARIANT_NAMES, VARIANTS } from '../../src/ai/soldier.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
-import { testSoldier } from '../lib/agent-fixture.ts';
+import { emptyCover, emptyNav, testSoldier } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { addAccessCases, loadMap, synthetic } from '../lib/nav240/fixtures.ts';
@@ -22,10 +21,11 @@ const ai = fixture<AiSystem>({
   root: new THREE.Group(),
   rng: new Rng(305),
   agents: [],
-  grid: null,
-  cover: null,
+  grid: emptyNav(),
+  cover: emptyCover(f.physics),
 });
-for (const [name, scale] of Object.entries(VARIANTS)) {
+for (const name of VARIANT_NAMES) {
+  const scale = VARIANTS[name];
   ai.variant = (): SoldierModel => testSoldier(scale);
   const a = new Agent(ai, { variant: name, position: new THREE.Vector3(-6, 0, -2) });
   const c = a.controller;
@@ -58,12 +58,8 @@ for (const [name, scale] of Object.entries(VARIANTS)) {
   a.dispose();
   a.mesh.skeleton.dispose();
 }
-assert.equal(NAV_PROFILE.height, INFANTRY.height * INFANTRY.maxScale);
-assert.equal(NAV_PROFILE.crouchHeight, INFANTRY.crouchHeight * INFANTRY.maxScale);
-assert.equal(NAV_PROFILE.step, INFANTRY.stepHeight);
 
-// Four independent combinations: neither a size change nor the units fix gets
-// silently credited for the other. The real controller traverses authored stairs.
+// The real controller traverses authored stairs at base and max scale.
 const source = await loadMap();
 addAccessCases(source);
 const map = {

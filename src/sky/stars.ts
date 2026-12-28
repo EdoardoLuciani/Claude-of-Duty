@@ -181,7 +181,7 @@ export function createNightSkyNodes(
     const band = exp(pow(abs(mw).div(0.16), 1.4).negate()).toVar();
 
     const col = milky(eq, uStarParams.w).toVar();
-    if (points && layers) {
+    if (layers) {
       const tw = uStarParams.y.mul(clamp(am.sub(1).mul(0.16), 0, 0.85)).toVar();
       col.addAssign(layers[0](eq, tw, band));
       col.addAssign(layers[1](eq, tw, band));

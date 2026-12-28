@@ -172,6 +172,42 @@ try {
   assert.deepEqual(failures, [boot.error]);
   assert(boot.error);
   assert.equal(boot.error.message, 'lost during init');
+
+  // onFirstRender completes only on a successful gameplay render, not on update/render/missing failure.
+  for (const failure of [null, 'update', 'render', 'missing'] as const) {
+    const { engine, registry } = createCoreFixture();
+    engine.input.beginFrame = (): void => {};
+    let completed = 0,
+      renders = 0;
+    engine.onFirstRender = (): void => {
+      completed++;
+    };
+    addLifecycle(registry, 'game', {
+      update(): void {
+        if (failure === 'update') engine.fail('game', 'update', Error('controlled update failure'));
+      },
+    });
+    addLifecycle(
+      registry,
+      'render',
+      failure === 'missing'
+        ? {}
+        : {
+            render(): void {
+              renders++;
+              assert.equal(completed, 0, 'completion cannot precede render returning');
+              if (failure === 'render') throw Error('controlled render failure');
+            },
+          }
+    );
+    engine.step(0);
+    assert.equal(completed, failure ? 0 : 1);
+    if (!failure) {
+      engine.step(0);
+      assert.equal(completed, 1, 'one-shot completion');
+      assert.equal(renders, 2, 'one gameplay render per step');
+    }
+  }
 } finally {
   console.error = log;
 }

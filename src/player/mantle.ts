@@ -43,7 +43,7 @@ interface LedgePhysics {
     maxDistance: number,
     mask: number
   ): LedgeHit;
-  raycast(
+  raycastCoords(
     x: number,
     y: number,
     z: number,
@@ -110,7 +110,7 @@ export class LedgeProbe {
     const hi = feetY + Math.min(m.maxHeight + 0.1, standHeight - 0.12);
     if (hi <= lo) return LEDGE_NONE;
     this._p0.set(c.position.x, lo, c.position.z);
-    this._p1.set(c.position.x, Math.max(lo, hi), c.position.z);
+    this._p1.set(c.position.x, hi, c.position.z);
     this._dir.set(fx, 0, fz);
 
     const wall = phys.capsuleCast(this._p0, this._p1, radius * 0.86, this._dir, m.reach, mask);
@@ -128,7 +128,7 @@ export class LedgeProbe {
     const lipX = c.position.x + fx * (wallDist + radius * 0.86 + 0.06);
     const lipZ = c.position.z + fz * (wallDist + radius * 0.86 + 0.06);
     const above = feetY + m.maxHeight + 0.35;
-    const top = phys.raycast(lipX, above, lipZ, 0, -1, 0, m.maxHeight + 1.4, phys.MASK.WORLD);
+    const top = phys.raycastCoords(lipX, above, lipZ, 0, -1, 0, m.maxHeight + 1.4, phys.MASK.WORLD);
     if (!top.hit || top.normal.y < 0.62) return LEDGE_NONE;
 
     const topY = top.point.y;
@@ -141,7 +141,7 @@ export class LedgeProbe {
     // is vaulted clean over; a deep one is mantled onto.
     const deepX = lipX + fx * m.landDepth;
     const deepZ = lipZ + fz * m.landDepth;
-    const deep = phys.raycast(deepX, topY + 0.35, deepZ, 0, -1, 0, 2.6, phys.MASK.WORLD);
+    const deep = phys.raycastCoords(deepX, topY + 0.35, deepZ, 0, -1, 0, 2.6, phys.MASK.WORLD);
     const deepSupported = deep.hit && deep.point.y > topY - 0.14 && deep.normal.y > 0.6;
 
     const stand = standHeight;
@@ -167,7 +167,7 @@ export class LedgeProbe {
       // Thin obstacle: hop the far side. Find the floor beyond it.
       const overX = lipX + fx * (m.landDepth + 0.28);
       const overZ = lipZ + fz * (m.landDepth + 0.28);
-      const floor = phys.raycast(overX, topY + 0.3, overZ, 0, -1, 0, 3.2, phys.MASK.WORLD);
+      const floor = phys.raycastCoords(overX, topY + 0.3, overZ, 0, -1, 0, 3.2, phys.MASK.WORLD);
       if (floor.hit && floor.normal.y > 0.55 && topY - floor.point.y < 2.4) {
         const ly = floor.point.y;
         if (c.checkCapsule(overX, ly + 0.02, overZ, stand)) {
@@ -262,7 +262,7 @@ export class MantleMotion {
     this.surface = ledge.surface;
     this.fx = fx;
     this.fz = fz;
-    this.side = side || 1;
+    this.side = side;
 
     if (ledge.kind === LEDGE_VAULT) {
       this.duration = ledge.fast ? m.vaultTime : m.vaultTime * 1.45;
@@ -289,7 +289,7 @@ export class MantleMotion {
   }
 
   get progress(): number {
-    return this.duration > 0 ? clamp01(this.t / this.duration) : 1;
+    return clamp01(this.t / this.duration);
   }
 
   /** Advance and write the curve outputs. Returns true while still climbing. */
@@ -325,9 +325,9 @@ export class MantleMotion {
     // Camera: dip as the arms load, ride up with a shoulder roll, tiny settle.
     const load = Math.sin(clamp01(u / 0.34) * Math.PI) * (1 - smoothstep(0.5, 1, u));
     this.camY = -0.075 * load + 0.03 * Math.sin(clamp01((u - 0.55) / 0.45) * Math.PI);
-    this.camForward = 0.05 * Math.sin(clamp01(u) * Math.PI);
+    this.camForward = 0.05 * Math.sin(u * Math.PI);
     this.camPitch = -5.2 * DEG * load + 2.1 * DEG * smoothstep(0.6, 1, u);
-    this.camRoll = this.side * 3.2 * DEG * Math.sin(clamp01(u) * Math.PI);
+    this.camRoll = this.side * 3.2 * DEG * Math.sin(u * Math.PI);
   }
 
   /** A single low arc that carries momentum through — a hurdle, not a climb. */
@@ -342,7 +342,7 @@ export class MantleMotion {
       (clearance - this.startY) * smootherstep(0, 0.42, u) +
       (this.landY - clearance) * smootherstep(0.42, 1, u);
 
-    const arc = Math.sin(clamp01(u) * Math.PI);
+    const arc = Math.sin(u * Math.PI);
     this.camY = -0.045 * arc;
     this.camForward = 0.04 * arc;
     this.camPitch = -3.1 * DEG * arc;

@@ -1,7 +1,5 @@
 import type { Vector3, Vector3Like } from 'three';
 
-import type { StaticWorld } from '../physics/bvh.ts';
-import type { CharacterController } from '../physics/character.ts';
 import { querySnapshot } from '../physics/query-snapshot.ts';
 import { ATTACHMENT_DEADLINE_MS, AttachmentConnection } from './attachment-connection.ts';
 import { queryIdentity } from './attachment-types.ts';
@@ -34,13 +32,10 @@ export class AttachmentQueries {
   current: PlanningScope | null = null;
   private connection: AttachmentConnection | null = null;
   error: Error | null = null;
-  world: StaticWorld | null = null;
-  private sourceTriCount = 0;
-  probe: CharacterController | null = null;
+  private worldVersion = -1;
   samples: QuerySample[] = [];
   costs: QueryCosts | null = null;
   rebuilding = false;
-  config: string | null = null;
   nav: SurfaceNav;
   workerFactory: () => Worker;
   profile: boolean;
@@ -56,20 +51,10 @@ export class AttachmentQueries {
     completed: 0,
     cancelled: 0,
     stale: 0,
-    pending: 0,
     maxPending: 0,
-    workerMs: 0,
-    motorMoves: 0,
-    proofHits: 0,
-    immediateChecks: 0,
     superseded: 0,
     droppedSamples: 0,
-    snapshotBytes: 0,
-    repeatedStates: 0,
-    savedMoves: 0,
     decisions: 0,
-    maxDecisionMs: 0,
-    maxDecisionFrames: 0,
   };
   constructor(
     nav: SurfaceNav,
@@ -95,34 +80,8 @@ export class AttachmentQueries {
     return this.current?.pending === true;
   }
   get valid(): boolean {
-    const p = this.nav.physics,
-      c = this.nav._probe;
-    return (
-      this.ready &&
-      !p.staticWorld.dirty &&
-      p.staticWorld === this.world &&
-      c === this.probe &&
-      c?.world === this.world &&
-      this.config === this.signature()
-    );
-  }
-  signature(): string {
-    const p = this.nav.physics,
-      c = this.nav._probe;
-    if (!c) throw new Error('[ai worker] missing controller');
-    return [
-      p.staticWorld.version,
-      p.staticWorld.nodeCount,
-      p.staticWorld.triCount,
-      p.gravity,
-      p.MASK.CHARACTER,
-      c.stepHeight,
-      c.slopeLimit,
-      c.snapDistance,
-      c.maxIterations,
-      c.mask,
-      c.enabled,
-    ].join(',');
+    const world = this.nav.physics.staticWorld;
+    return this.ready && !world.dirty && world.version === this.worldVersion;
   }
   async start(): Promise<void> {
     if (this.error) throw this.error;
@@ -135,21 +94,16 @@ export class AttachmentQueries {
     try {
       if (!c || c.world !== world)
         throw new Error('[ai worker] controller collision world mismatch');
-      this.world = world;
-      this.sourceTriCount = world.triCount;
-      this.probe = c;
-      this.config = this.signature();
+      const version = world.version;
+      this.worldVersion = version;
       const current = (): boolean =>
         !this.disposed &&
         !this.error &&
         generation === this.generation &&
-        this.nav.physics.staticWorld === world &&
-        this.nav._probe === c &&
-        c.world === world &&
-        this.config === this.signature();
+        !world.dirty &&
+        world.version === version;
       const data = await querySnapshot(world, current);
       if (!data || !current()) return;
-      this.stats.snapshotBytes = data.bytes;
       const controller = {
         radius: c.radius,
         height: c.height,
@@ -229,15 +183,6 @@ export class AttachmentQueries {
     if (this.error) throw this.error;
     if (this.current) throw new Error('[ai worker] nested planning scope');
     if (this.paused) return NAV_PENDING;
-    if (
-      this.ready &&
-      this.world === this.nav.physics.staticWorld &&
-      this.sourceTriCount > 0 &&
-      this.world.triCount === 0
-    ) {
-      this.invalidateCurrent();
-      return NAV_CANCELLED;
-    }
     if (!this.valid) return NAV_PENDING;
     const key = `${actor}:${kind}`;
     let scope = this.scopes.get(key);
@@ -305,7 +250,6 @@ export class AttachmentQueries {
       }
     if (obsolete.length) this.send({ type: 'cancel', ids: obsolete });
     this.stats.cancelled += obsolete.length;
-    this.stats.pending = this.jobs.size;
     if (scope.unsent.length) this.send({ type: 'queries', jobs: scope.unsent });
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- requests made during the await
     if (scope.pending) {
@@ -313,26 +257,20 @@ export class AttachmentQueries {
       return NAV_PENDING;
     }
     if (scope.waiting) {
-      const ms = performance.now() - scope.started,
-        frames = this.frame - scope.frame;
       this.stats.decisions++;
-      this.stats.maxDecisionMs = Math.max(this.stats.maxDecisionMs, ms);
-      this.stats.maxDecisionFrames = Math.max(this.stats.maxDecisionFrames, frames);
       if (this.collectSamples)
         this.record({
           type: 'decision',
           actor,
           kind,
           frame: this.frame,
-          ms,
-          frames,
+          ms: performance.now() - scope.started,
+          frames: this.frame - scope.frame,
           attempts: scope.attempts,
           gapFrames: scope.gapFrames,
         });
     }
     scope.waiting = false;
-    scope.started = performance.now();
-    scope.frame = this.frame;
     return value;
   }
   request(
@@ -346,7 +284,6 @@ export class AttachmentQueries {
     const scope = this.current;
     if (!scope) throw new Error('[ai worker] query outside planning scope');
     const key = [from.x, from.y, from.z, to.x, to.y, to.z, radius, height, maxSteps];
-    if (!key.every(Number.isFinite)) return false;
     return this.submit(key, from === scope.origin, immediate);
   }
   // Static full ladder proof; no immediate/main-thread motor fallback.
@@ -413,12 +350,8 @@ export class AttachmentQueries {
     const identity = queryIdentity(key),
       known = this.proofs.get(identity),
       proof = scope.proofs.get(identity);
-    if (known !== undefined) {
-      this.stats.proofHits++;
-      return known;
-    }
+    if (known !== undefined) return known;
     if (!proof && immediate) {
-      this.stats.immediateChecks++;
       const value = immediate();
       if (value !== null) {
         this.remember(identity, value);
@@ -434,7 +367,7 @@ export class AttachmentQueries {
       scope.used.add(proof.id);
       return false;
     }
-    if (!this.ready || this.jobs.size >= MAX_JOBS) return false;
+    if (this.jobs.size >= MAX_JOBS) return false;
     const id = ++this.nextId,
       job = {
         id,
@@ -450,17 +383,12 @@ export class AttachmentQueries {
     scope.used.add(id);
     scope.unsent.push({ id, key, actor: scope.actor });
     this.stats.submitted++;
-    this.stats.pending = this.jobs.size;
     this.stats.maxPending = Math.max(this.stats.maxPending, this.jobs.size);
     return false;
   }
   receive(message: Extract<WorkerMessage, { type: 'result' }>): void {
     if (this.disposed || this.error) return;
     const job = this.jobs.get(message.id);
-    this.stats.workerMs += message.ms;
-    this.stats.motorMoves += message.moves;
-    this.stats.repeatedStates += message.repeatedStates ?? 0;
-    this.stats.savedMoves += message.savedMoves ?? 0;
     this.costs = message.costs ?? this.costs;
     if (this.collectSamples)
       this.record({
@@ -482,7 +410,6 @@ export class AttachmentQueries {
     job.scope.proofs.delete(job.identity);
     this.remember(job.identity, message.value);
     this.stats.completed++;
-    this.stats.pending = this.jobs.size;
   }
   remember(key: string, value: boolean): void {
     if (this.proofs.size === MAX_PROOFS && !this.proofs.has(key)) {
@@ -509,7 +436,6 @@ export class AttachmentQueries {
       }
     if (ids.length && this.connection) this.send({ type: 'cancel', ids });
     this.stats.cancelled += ids.length;
-    this.stats.pending = this.jobs.size;
     this.scopes.delete(key);
   }
   failure(error: unknown): Error {

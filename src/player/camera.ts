@@ -144,7 +144,7 @@ export class CameraRig {
     // Perceptual curve: a 3 m/s landing should still be felt a little.
     const mag = Math.pow(t, 0.72);
     this.dip.impulse(-L.dipImpulse * mag);
-    this.addKick(L.pitch * mag, 0, L.roll * mag * (this.slideSide || 1));
+    this.addKick(L.pitch * mag, 0, L.roll * mag * this.slideSide);
     this.addTrauma(L.trauma * mag * mag);
     return mag;
   }
@@ -158,7 +158,7 @@ export class CameraRig {
   }
 
   onSlideStart(side: number): void {
-    this.slideSide = side || 1;
+    this.slideSide = side;
     this.dip.impulse(-0.9);
     this.addTrauma(0.12);
   }
@@ -234,7 +234,7 @@ export class CameraRig {
     this.shakeTime += dt * S.freq;
     // Decay here so pause (dt = 0) freezes; not composed into this.rotation.
     if (this.fireVibe > 0 && dt > 0) {
-      this.fireVibe = Math.max(0, this.fireVibe - dt / Math.max(1e-4, C.fireVibe.duration));
+      this.fireVibe = Math.max(0, this.fireVibe - dt / C.fireVibe.duration);
     }
     this.fireVibeTime += dt * C.fireVibe.freq;
     let shakePitch = 0,

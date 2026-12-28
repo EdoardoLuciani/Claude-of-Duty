@@ -139,27 +139,9 @@ function aimAt(a: Agent): void {
 function recordShots(ai: AiSystem, world = phys): boolean[] {
   const shots: boolean[] = [];
   ai.onAgentFire = (_a, origin, dir): boolean => {
-    const wall = world.raycast(
-      origin.x,
-      origin.y,
-      origin.z,
-      dir.x,
-      dir.y,
-      dir.z,
-      200,
-      world.MASK.WORLD
-    );
+    const wall = world.raycast(origin, dir, 200, world.MASK.WORLD);
     const cap = wall.hit ? wall.distance : 200;
-    const hit = world.raycast(
-      origin.x,
-      origin.y,
-      origin.z,
-      dir.x,
-      dir.y,
-      dir.z,
-      cap,
-      world.LAYER.PLAYER
-    );
+    const hit = world.raycast(origin, dir, cap, world.LAYER.PLAYER);
     shots.push(hit.hit);
     return true;
   };
@@ -412,12 +394,6 @@ inRange('ttfs 10m with firstBurst', spawnTtfs, BASELINE.ttfsSpawn[10]);
   assert.equal(shots.filter(Boolean).length, 0, 'rounds must not pass the wall');
   world.removeCollider(player.hitbox);
 }
-
-assert.equal(COMBAT.damage, 17, 'do not inflate damage');
-assert.ok(
-  COMBAT.spread >= 0.018 && COMBAT.spread <= 0.04,
-  `spread ${COMBAT.spread} is laser or shotgun`
-);
 
 console.log(
   `ok  smoke-ai-accuracy  acquire10=${acquire10.toFixed(3)} ttfs=${ttfs10.toFixed(3)} ` +

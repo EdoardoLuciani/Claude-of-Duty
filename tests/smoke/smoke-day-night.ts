@@ -161,7 +161,6 @@ for (const key of [moon, sun, moon]) {
   );
   assert.deepEqual(keyProxy.color, key.color);
   assert.deepEqual(keyProxy.position, key.position);
-  assert.equal('sun' in render, false, 'renderer has no fallback daylight');
 }
 
 // At 01:30 an elevated, off-screen soldier can cast a visible moon shadow.
@@ -211,8 +210,6 @@ for (const key of [moon, sun, moon]) {
     _sphere: new THREE.Sphere(),
     _sweep: new THREE.Sphere(),
     _sun: new THREE.Vector3(),
-    _lodStats: fixture<AiSystem['_lodStats']>({}),
-    stats: fixture<AiSystem['stats']>({}),
   });
   const originalSun = celestial.sun.clone();
   skyLights.keyDirection.copy(originalSun); // negative control: former astronomical direction
@@ -256,7 +253,6 @@ const fx = fixture<FxSystem>({
   _ambTop: new THREE.Vector3(),
   _ambBot: new THREE.Vector3(),
   _upView: new THREE.Vector3(),
-  _fog: new THREE.Vector4(),
 });
 const fxCtx = createTestContext({ camera: ctx.camera, providers });
 keyProxy.intensity = 4.3;

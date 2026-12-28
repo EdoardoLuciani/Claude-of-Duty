@@ -461,7 +461,7 @@ export class MarketOverlay {
       return;
     }
     this._pulse = 1;
-    if (weapon) this.ctx.get('audio').play('market_equip', { reloadWeapon: id, gain: 0.45 });
+    if (weapon) this.ctx.get('audio').play('market_equip', null, { reloadWeapon: id, gain: 0.45 });
     else this.ctx.get('ui').sfx('market_buy', 0.45);
   }
 

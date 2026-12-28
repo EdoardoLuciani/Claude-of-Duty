@@ -39,7 +39,7 @@ state.fireTime = 0;
 sample(0.02, null, 0);
 assert.deepEqual(samples.pop(), ['Fire', 0.02]);
 state.fireTime = Infinity;
-sample(2.25, 'unknown', 0.5);
+sample(2.25, null, 0.5);
 assert.deepEqual(samples.pop(), ['Idle', 0], 'Idle is a single pose');
 assert.equal(sample(0, 'draw', 0.3), 'Draw');
 assert.equal(sample(0, 'holster', 0.4), 'Holster');
@@ -74,11 +74,6 @@ assert.equal(native.time, 1);
 assert.equal(root.position.x, 2);
 assert.equal(fireAction.time, 1);
 assert.equal(mixer.time, 0);
-assert.throws(
-  (): void => sampleAuthoredAction(native, 'Reload_Empty', 0),
-  /missing authored action 'Reload_Empty'/
-);
-assert.equal(native.name, 'Fire', 'missing gestures do not interrupt the current action');
 assert.equal(fireAction.isScheduled(), true);
 sampleAuthoredAction(native, 'Idle', 0.25);
 assert.equal(native.time, 0.25);

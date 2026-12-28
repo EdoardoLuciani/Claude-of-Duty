@@ -46,16 +46,7 @@ interface NavMeta {
   bounds?: { min: number[]; max: number[] };
 }
 interface NavStats {
-  polygons: number;
   queries: number;
-  queryMs: number;
-  endpointChecks: number;
-  cacheHits: number;
-  decodeMs?: number;
-  initMs?: number;
-  importMs?: number;
-  wasmBytes?: number;
-  payloadBytes?: number;
 }
 export interface NavCache {
   nav: SurfaceNav | null;
@@ -149,12 +140,9 @@ export class SurfaceNav {
     buffer: ArrayBuffer | ArrayBufferView,
     physics: NavPhysics
   ): Promise<SurfaceNav> {
-    const start = performance.now();
-    const bake = unpackNav(buffer),
-      decoded = performance.now();
+    const bake = unpackNav(buffer);
     await this.ready();
-    const ready = performance.now(),
-      { navMesh } = importNavMesh(bake.nav);
+    const { navMesh } = importNavMesh(bake.nav);
     try {
       const nav = new SurfaceNav(
         physics,
@@ -164,11 +152,6 @@ export class SurfaceNav {
         bake.meta
       );
       nav.coverPoints = bake.points;
-      nav.stats.decodeMs = decoded - start;
-      nav.stats.initMs = ready - decoded;
-      nav.stats.importMs = performance.now() - ready;
-      nav.stats.wasmBytes = Raw.Module.HEAPU8.byteLength;
-      nav.stats.payloadBytes = bake.nav.byteLength;
       return nav;
     } catch (error) {
       navMesh.destroy();
@@ -208,11 +191,7 @@ export class SurfaceNav {
     this.bindLadders();
     this.components = mergeLadderComponents(componentRecords, walkingComponents, this.ladderLinks);
     this.stats = {
-      polygons: this.components.size,
       queries: 0,
-      queryMs: 0,
-      endpointChecks: 0,
-      cacheHits: 0,
     };
     // Reuse one real controller for short attachment checks, never a per-request
     // character allocation or a simulation of the entire route. Not a game actor.
@@ -387,7 +366,6 @@ export class SurfaceNav {
       cache.goal === goal &&
       cache.position.distanceToSquared(p) < 1e-10
     ) {
-      this.stats.cacheHits++;
       out.set(cache.point.x, cache.point.y, cache.point.z);
       return cache.ref;
     }
@@ -434,7 +412,6 @@ export class SurfaceNav {
 
   /** Convert a sampled/evidence height to feet, then use the same attachment rule. */
   sampleGround(x: number, z: number, y: number, out: THREE.Vector3): number {
-    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return 0;
     const floor = this.physics.groundHeight(x, z, y + INFANTRY.stepHeight);
     if (
       !Number.isFinite(floor) ||
@@ -473,7 +450,6 @@ export class SurfaceNav {
     steps: NavLadderStep[] | null,
     actor: NavActor | null
   ): number {
-    const started = performance.now();
     this.stats.queries++;
     this.lastOutcome = 'invalid';
     this.lastReason = 'start-attachment';
@@ -481,7 +457,6 @@ export class SurfaceNav {
     if (this.physics.staticWorld.dirty) {
       this.startSurface = this.goalSurface = 0;
       this.lastReason = 'collision-pending';
-      this.stats.queryMs = performance.now() - started;
       return 0;
     }
     this.startSurface = this.project(from, this._a, actor?.navStart);
@@ -663,7 +638,6 @@ export class SurfaceNav {
     // An unfinished endpoint proof has not spent a path solve. Preserve the
     // two completed-attempts/frame contract used by callers and diagnostics.
     if (this.worker?.pending) this.stats.queries--;
-    this.stats.queryMs = performance.now() - started;
     return n;
   }
 
@@ -700,9 +674,9 @@ export class SurfaceNav {
 
 /** Live scoring/claims are retained; every baked point owns a surface/component. */
 export class CoverMap {
-  grid!: SurfaceNav | null;
-  physics!: NavPhysics;
-  points!: NavCoverPoint[];
+  grid: SurfaceNav;
+  physics: NavPhysics;
+  points: NavCoverPoint[];
   _candidates: (NavCoverPoint | null)[] = new Array<NavCoverPoint | null>(
     TACTICS.coverCandidates
   ).fill(null);
@@ -713,11 +687,10 @@ export class CoverMap {
   _scores: Float64Array = new Float64Array(TACTICS.coverCandidates);
   lastReject: string | null = null;
 
-  constructor(nav: SurfaceNav | null, physics: NavPhysics) {
+  constructor(nav: SurfaceNav, physics: NavPhysics) {
     this.grid = nav;
     this.physics = physics;
-    this.points = nav?.coverPoints ?? [];
-    if (!nav) return;
+    this.points = nav.coverPoints;
     for (const p of this.points) {
       const component = nav.walkingComponents.get(p.surface)!;
       let list = this.byComponent.get(component);
@@ -730,9 +703,9 @@ export class CoverMap {
     threat: THREE.Vector3,
     opts: CoverPickOptions = {}
   ): NavCoverPoint | null | typeof NAV_PENDING | typeof NAV_CANCELLED {
-    if (!this.grid) return null;
-    const result = this.grid.worker
-      ? this.grid.worker.run(
+    const { worker } = this.grid;
+    const result = worker
+      ? worker.run(
           opts.id ?? -1,
           opts.elevated ? 'elevation' : 'cover',
           (): BakedCoverPoint | null => this._pick(pos, threat, opts),
@@ -744,6 +717,7 @@ export class CoverMap {
     return result;
   }
   _pick(pos: THREE.Vector3, threat: THREE.Vector3, opts: CoverPickOptions): NavCoverPoint | null {
+    const { grid } = this;
     const wantMin = opts.minRange ?? 6,
       wantMax = opts.maxRange ?? 26;
     const claimId = opts.id ?? -1,
@@ -751,12 +725,11 @@ export class CoverMap {
       maxTravel = opts.maxTravel ?? 22;
     const yRef = opts.elevated ? null : (opts.yRef ?? pos.y),
       yTol = 1.6;
-    if (!this.grid) return null;
-    const ref = this.grid.project(pos, this._v3),
-      component = this.grid.walkingComponents.get(ref);
+    const ref = grid.project(pos, this._v3),
+      component = grid.walkingComponents.get(ref);
     if (component === undefined) return null;
     const points = this.byComponent.get(component);
-    if (!ref || !points) return null;
+    if (!points) return null;
     this._candidates.fill(null);
     this._scores.fill(-Infinity);
     this.lastReject = 'no-candidate';
@@ -842,8 +815,8 @@ export class CoverMap {
         continue;
       }
       this._v.set(p.x, p.y, p.z);
-      const goal = this.grid.project(this._v, this._v3, null, true);
-      if (!goal || this.grid.walkingComponents.get(goal) !== component) {
+      const goal = grid.project(this._v, this._v3, null, true);
+      if (!goal || grid.walkingComponents.get(goal) !== component) {
         this.lastReject = 'attachment';
         continue;
       }
@@ -851,7 +824,7 @@ export class CoverMap {
         this.lastReject = 'no-firing-peek';
         continue;
       }
-      if (this.grid.worker?.pending) return null;
+      if (grid.worker?.pending) return null;
       if (claimId >= 0) {
         this.release(claimId);
         p.claimed = claimId;
@@ -889,15 +862,14 @@ export class CoverMap {
     out: THREE.Vector3,
     actor?: number
   ): number | null | typeof NAV_PENDING | typeof NAV_CANCELLED {
-    const grid = this.grid;
-    if (actor !== undefined && grid?.worker)
+    const { grid } = this;
+    if (actor !== undefined && grid.worker)
       return grid.worker.run(
         actor,
         'peek',
         (): number | typeof NAV_PENDING | typeof NAV_CANCELLED | null =>
           this.peekOffset(cover, threat, eyeH, out)
       );
-    if (!grid) return null;
     // Low cover may expose by standing; high cover must be physically rounded.
     // Zero is a valid standing peek, null means there is no executable shot.
     for (let i = cover.high ? 1 : 0; i <= 4; i++) {

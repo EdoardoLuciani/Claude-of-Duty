@@ -69,7 +69,7 @@ interface ShotDefinition {
 
 function shotGround(e: Engine, x: number, y: number, z: number): THREE.Vector3 {
   const physics = e.ctx.get('physics');
-  const hit = physics.raycast(x, y, z, 0, -1, 0, 4, physics.MASK.WORLD);
+  const hit = physics.raycastCoords(x, y, z, 0, -1, 0, 4, physics.MASK.WORLD);
   if (!hit.hit) throw new Error('No floor for shot');
   return hit.point;
 }

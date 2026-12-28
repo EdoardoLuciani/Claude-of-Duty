@@ -6,12 +6,10 @@ import { Vector3 } from 'three';
 
 import type { Agent } from '../../src/ai/agent.ts';
 import { AttachmentQueries } from '../../src/ai/attachment-queries.ts';
-import { LADDER } from '../../src/ai/ladder.ts';
 import type { NavCache, NavRoute } from '../../src/ai/nav.ts';
 import { NAV_CANCELLED, NAV_PENDING, SurfaceNav } from '../../src/ai/nav.ts';
-import { packNav, validateNativeNav, validateNav } from '../../tools/lib/nav-format.ts';
+import { validateNativeNav, validateNav } from '../../tools/lib/nav-format.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
-import { mutableLadder } from '../lib/ai-movement-fixture.ts';
 import { NativeWorker } from '../lib/attachment-worker-fixture.ts';
 import { ladderProfiles } from '../lib/ladder-fixture.ts';
 import { loadMap } from '../lib/nav240/fixtures.ts';
@@ -257,8 +255,7 @@ try {
         a.locomotion.update(1 / 60);
       }
       each?.();
-      if (service.stats.pending)
-        await new Promise((resolve): NodeJS.Timeout => setTimeout(resolve, 1));
+      if (service.jobs.size) await new Promise((resolve): NodeJS.Timeout => setTimeout(resolve, 1));
     }
   };
   const arrived = (a: Agent, goal: Vector3): boolean =>
@@ -299,18 +296,18 @@ try {
   await drive((): boolean => arrived(descend, retarget));
   assert.equal(ai.ladderClaims.size, 0);
 
-  // A replaced navigator freezes the climb; the original one resumes it from the shaft.
+  // Stale collision freezes the climb; it resumes from the shaft once that is rebuilt.
   const resumed = climber(at(d.points[0], 2, -1));
   resumed.travel.goTo(goal);
   await drive((): boolean => onShaft(resumed));
   const frozen = resumed.position.clone(),
     travel = resumed.animator.climbTravel;
-  ai.grid = null;
+  f.physics.staticWorld.dirty = true;
   for (let i = 0; i < 30; i++) resumed.locomotion.update(1 / 60);
-  assert.ok(resumed.position.equals(frozen), 'no shaft motion without its navigator');
+  assert.ok(resumed.position.equals(frozen), 'no shaft motion on stale collision');
   assert.equal(resumed.animator.climbTravel, travel);
   assert.equal(ai.ladderClaims.get(d.id), resumed, 'a frozen climber keeps the shaft');
-  ai.grid = nav;
+  f.physics.staticWorld.dirty = false;
   await drive((): boolean => arrived(resumed, goal));
   assert.equal(ai.ladderClaims.size, 0);
 
@@ -356,21 +353,6 @@ try {
   nav.dispose();
 }
 
-// A sub-float32 descriptor change still fails exact authored binding, even
-// though Detour cannot distinguish the new endpoint from the original.
-const shifted = { ...structuredClone(bake.meta), ladders: bake.meta.ladders.map(mutableLadder) };
-const ladder = shifted.ladders[0];
-ladder.points[1].x += 1e-10;
-ladder.points[2].x = ladder.points[1].x;
-ladder.points[0].x = ladder.points[1].x + ladder.normal.x * LADDER.lowerOffset;
-ladder.points[3].x = ladder.points[2].x + ladder.normal.x * LADDER.upperOffset;
-assert.throws(
-  (): unknown =>
-    validateNav(packNav(shifted, bake.nav, bake.componentRecords, bake.points), {
-      ladders: descriptors,
-    }),
-  /authored ladder binding/
-);
 // Simulate missing/wrong-floor imported attachment, including reverse links.
 // Only the native link under test is corrupted; normal load above used real import.
 const broken = await SurfaceNav.load(f.surfaceRaw, f.physics);

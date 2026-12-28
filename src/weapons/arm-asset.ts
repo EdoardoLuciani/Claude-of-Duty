@@ -100,24 +100,14 @@ export async function loadArmAsset(renderer: Parameters<typeof loadGLTF>[0]): Pr
     meshes,
     blood,
     dispose(): void {
-      const geometries = new Set<THREE.BufferGeometry>();
-      const materials = new Set<THREE.Material>();
       const textures = new Set<THREE.Texture>();
-      const skeletons = new Set<THREE.Skeleton>();
-      for (const mesh of meshes) {
-        geometries.add(mesh.geometry);
-        skeletons.add(mesh.skeleton);
-        for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-          materials.add(mat);
-          for (const value of Object.values(mat as object)) {
-            if (isTexture(value)) textures.add(value);
-          }
-        }
+      for (const value of Object.values(material as object)) {
+        if (isTexture(value)) textures.add(value);
       }
       blood.texture.dispose();
-      for (const g of geometries) g.dispose();
-      for (const s of skeletons) s.dispose();
-      disposeMaterials({ materials, textures });
+      merged.geometry.dispose();
+      merged.skeleton.dispose();
+      disposeMaterials({ materials: new Set<THREE.Material>([material]), textures });
       meshes.length = 0;
     },
   };

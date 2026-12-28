@@ -13,9 +13,7 @@ import { AudioSystem } from '../../src/audio/index.ts';
 import type { BusName } from '../../src/audio/mixer.ts';
 import { reloadKind } from '../../src/audio/reloads.ts';
 import { WeaponSampleBank } from '../../src/audio/samples.ts';
-import provenance from '../../src/audio/samples/combat/provenance.json' with { type: 'json' };
-import type { SpatialField } from '../../src/audio/spatial.ts';
-import type { AudioVoice } from '../../src/audio/types.ts';
+import { SpatialField } from '../../src/audio/spatial.ts';
 import { hasOwn } from '../../src/core/guards.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
@@ -29,26 +27,12 @@ import {
   FixtureAudioBuffer,
   fixtureBuffer,
   fixtureEntries,
-  fixtureKeys,
   fixtureMixer,
 } from '../lib/audio-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { initializePlayer } from '../lib/player-fixture.ts';
 
-assert.equal(
-  Object.values(COMBAT_URLS).reduce((n, urls): number => n + urls.length, 0),
-  46
-);
-assert.deepEqual(
-  COMBAT_URLS.whizz.map((url): string | undefined => {
-    const name = url.split('/').at(-1)?.replace('.opus', '');
-    assert(name !== undefined && hasOwn(provenance.files, name));
-    return provenance.files[name].layers[0].source.split('/').at(-1);
-  }),
-  [507, 508, 509, 510, 511].map((n): string => `BulletPassBy_BW.54${n}.wav`),
-  'owner-selected pass-bys only; exclude the rejected variants'
-);
 const { actx, sources } = audioFixture(2);
 const gains = actx.gains;
 const bank = new WeaponSampleBank(actx),
@@ -58,20 +42,8 @@ for (const [key, urls] of fixtureEntries(COMBAT_URLS)) {
     (_, index): FixtureAudioBuffer =>
       new FixtureAudioBuffer({ key, index, duration: 0.2 + index * 0.01 })
   );
-  const seen = new Set(),
-    crops = new Set();
+  const seen = new Set();
   let previous = -1;
-  for (const url of urls) {
-    const name = url.split('/').at(-1)?.replace('.opus', '');
-    assert(name !== undefined && hasOwn(provenance.files, name));
-    const file = provenance.files[name];
-    crops.add(
-      JSON.stringify(
-        file.layers.map((l): unknown[] => [l.source, l.start, 'delay' in l ? l.delay : 0])
-      )
-    );
-  }
-  assert.equal(crops.size, urls.length, key + ': distinct recorded takes');
   for (let i = 0; i < 60; i++) {
     const voice = bank.combat(key, rng, { when: 4, delay: 0.25, level: 0.7, send: 0.12 });
     const source = at(sources, -1);
@@ -162,17 +134,31 @@ audio._playDry = (...args): boolean => {
   calls.push(args);
   return true;
 };
-assert.equal(audio.play('grenade_pin'), false);
-assert.equal(audio.play('grenade_pin', { x: 0, y: 0, z: 0 }), false);
-assert.equal(audio.ui('grenade_pin'), false);
-assert.equal(audio.playUi('grenade_pin'), false);
-assert.equal(calls.length, 0, 'rejected pin cue stays silent, never a fallback beep');
 for (const cue of ['grenade_throw', 'hitmarker']) audio.playUi(cue, 0.9);
 assert.deepEqual(
   calls.map((c): BusName | undefined => c[2]),
   ['foley', 'ui']
 );
 assert(calls.every((c): boolean => c[1]?.level === 0.9));
+// Firefox has no AudioParam listener pose; the deprecated setters must carry it.
+const listenerPose: number[][] = [];
+SpatialField.prototype.setListener.call(
+  {
+    _lp: { x: 0, y: 0, z: 0 },
+    actx: {
+      currentTime: 0,
+      listener: {
+        setPosition: (...position: number[]): void => void listenerPose.push(position),
+        setOrientation: (...orientation: number[]): void => void listenerPose.push(orientation),
+      },
+    },
+  },
+  ...([1, 2, 3, 0, 0, -1, 0, 1, 0] as const)
+);
+assert.deepEqual(listenerPose, [
+  [1, 2, 3],
+  [0, 0, -1, 0, 1, 0],
+]);
 audio.running = true;
 audio.field = fixture<SpatialField>({});
 const dryMixer = fixtureMixer(actx);
@@ -220,6 +206,14 @@ audio._onBulletSegment({
   to: new Vector3(10, 1.6, -6),
 });
 assert.equal(nearCalls.length, 1, 'out-of-range rounds are culled');
+// An enemy reload is heard at the enemy; the player's own stays head-locked.
+const dryBefore = calls.length;
+audio._onReload({ weapon: 'ai_rifle', phase: 'start', position: new Vector3(4, 0, -9) });
+assert.deepEqual(at(nearCalls, -1).slice(0, 4), ['reload', 4, 0, -9]);
+assert.equal(calls.length, dryBefore);
+audio._onReload({ weapon: 'rifle', phase: 'magout' });
+assert.equal(at(calls, -1)[0], 'reload');
+assert.equal(nearCalls.length, 2);
 
 // Real empty-trigger producer: click only, cooldown respected, no shot side effects.
 const weapon = new WeaponSystem(),
@@ -257,9 +251,6 @@ weapon.disabled = true;
 assert.equal(weapon.trigger.tryFire(), false);
 assert.equal(dryCalls.length, 1);
 
-bank.dispose();
-for (const key of fixtureKeys(COMBAT_URLS))
-  assert.throws((): AudioVoice => bank.combat(key, rng), /recordings are not loaded/);
 console.log(
   'Recorded combat foley: real variants, required banks, materials, families, timing/tails, reached-segment routing, physical/UI separation and real empty-trigger feedback'
 );

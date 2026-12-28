@@ -57,7 +57,7 @@ interface MovementContext {
 }
 type MovementPhysics = Pick<
   EngineSystems['physics'],
-  'MASK' | 'createCharacter' | 'removeCharacter' | 'checkCapsule' | 'raycast' | 'capsuleCast'
+  'MASK' | 'createCharacter' | 'removeCharacter' | 'checkCapsule' | 'raycastCoords' | 'capsuleCast'
 >;
 
 export class Movement {
@@ -983,7 +983,7 @@ export class Movement {
     let y = c.position.y;
     let surface = c.groundSurfaceName;
     if (phys) {
-      const hit = phys.raycast(
+      const hit = phys.raycastCoords(
         fx,
         c.position.y + 0.35,
         fz,

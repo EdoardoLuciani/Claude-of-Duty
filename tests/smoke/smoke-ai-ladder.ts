@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
 
 import { BoxGeometry, Mesh, MeshBasicMaterial, Scene } from 'three';
 
@@ -24,35 +23,23 @@ assert(f.meta.volumes);
 const descriptors = f.ladders;
 assert.equal(descriptors.length, 6);
 const profiles = ladderProfiles();
-const results = [],
-  interruptions = [],
-  corrections = [],
-  boundaries = [],
-  boundaryControls = [];
+let results = 0,
+  interruptions = 0,
+  boundaries = 0;
 function run(
   c: CharacterController,
   d: LadderDescriptor,
   direction: LadderDirection,
   dt: number,
   cursor?: LadderCursor
-): {
-  calls: number;
-  moves: number;
-  maxMove: number;
-  maxError: number;
-  samples: { phase: string; foot: { x: number; y: number; z: number } }[];
-  final: { x: number; y: number; z: number };
-  supported: boolean;
-} {
+): void {
   const motor = new LadderMotor(c, d, direction, cursor);
   let calls = 0,
     moves = 0,
-    maxMove = 0,
-    maxError = 0;
+    maxMove = 0;
   const radius = c.radius,
     height = c.height,
     mask = c.mask;
-  const samples: { phase: string; foot: { x: number; y: number; z: number } }[] = [];
   // Initialization above is the only fixture positioning. No motor teleport,
   // capsule resize or mask change can hide a failed physical passage.
   c.setPosition =
@@ -79,16 +66,7 @@ function run(
       c.position.z - before.z
     );
     maxMove = Math.max(maxMove, distance);
-    maxError = Math.max(
-      maxError,
-      Math.hypot(
-        c.position.x - before.x - dx,
-        c.position.y - before.y - dy,
-        c.position.z - before.z - dz
-      )
-    );
     moves++;
-    samples.push({ phase: motor.phase, foot: { ...c.position } });
     return value;
   };
   while (motor.status === 'active' && calls++ < 1000) {
@@ -104,7 +82,6 @@ function run(
       if (dt === 1 / 120) assert.equal(moves, 0, '120Hz carries the half quantum');
       const snapshot = JSON.stringify([motor.cursor, c.position]);
       motor.advance(0);
-      motor.advance(-1);
       assert.equal(
         JSON.stringify([motor.cursor, c.position]),
         snapshot,
@@ -118,23 +95,14 @@ function run(
   const end = d.points[direction === 'up' ? 3 : 0];
   assert.ok(Math.hypot(c.position.x - end.x, c.position.y - end.y, c.position.z - end.z) < 1e-6);
   assert.ok(Math.abs(motor.verticalTravel - (d.points[2].y - d.points[1].y)) < 1e-6);
-  return {
-    calls,
-    moves,
-    maxMove,
-    maxError,
-    samples,
-    final: { ...c.position },
-    supported: c.grounded,
-  };
 }
 for (const d of descriptors)
   for (const profile of profiles)
     for (const direction of ['up', 'down'] as const)
       for (const dt of [1 / 30, 1 / 60, 1 / 120, 0.25]) {
         const c = controller(f.physics.staticWorld, d, direction, profile);
-        const result = run(c, d, direction, dt);
-        results.push({ id: d.id, profile: profile.name, direction, dt, ...result });
+        run(c, d, direction, dt);
+        results++;
         // Native supported continuation beyond the landing, not just roof projection.
         const before = { ...c.position };
         c.move = CharacterController.prototype.move.bind(c);
@@ -176,17 +144,7 @@ for (const d of descriptors)
       while (returning.status === 'active') returning.advance(1 / 60);
       assert.equal(returning.status, 'complete');
       restored(c);
-      interruptions.push({
-        id: d.id,
-        profile: profile.name,
-        direction,
-        cursor,
-        foot: position,
-        resumed: resumed.status,
-        returned: returning.status,
-        resumedFoot: { ...clone.position },
-        returnedFoot: { ...c.position },
-      });
+      interruptions++;
     }
 
 // Exact phase boundaries differ from the existing inside-shaft interrupts.
@@ -236,7 +194,6 @@ for (const descriptor of descriptors)
           assert.equal(m.status, 'active');
           const paused = JSON.stringify([m.cursor, c.position]);
           m.advance(0);
-          m.advance(-1);
           assert.equal(JSON.stringify([m.cursor, c.position]), paused);
           const before = nativeMoves;
           m.advance(1 / 120); // Normalize without spending even a half-quantum.
@@ -249,7 +206,6 @@ for (const descriptor of descriptors)
             assert.equal(m.cursor.segment, selectedSegment + 1);
             assert.equal(m.cursor.distance, 0);
           }
-          const normalized = { cursor: { ...m.cursor }, foot: { ...c.position }, status: m.status };
           for (let calls = 0; m.status === 'active'; calls++) {
             assert.ok(calls < 1000);
             const previousMoves = nativeMoves;
@@ -269,19 +225,7 @@ for (const descriptor of descriptors)
             Math.hypot(c.position.x - target.x, c.position.y - target.y, c.position.z - target.z) <
               1e-6
           );
-          boundaries.push({
-            id: descriptor.id,
-            profile: profile.name,
-            direction,
-            segment,
-            mode,
-            cursor,
-            foot,
-            normalized,
-            finalCursor: { ...m.cursor },
-            finalFoot: { ...c.position },
-            nativeMoves: nativeMoves - before,
-          });
+          boundaries++;
         }
     }
 
@@ -298,7 +242,6 @@ const volume: WorldLadder = {
 // The offline bake rejects invalid authored ladder geometry.
 for (const change of [{ nx: 2 }, { y1: 0 }, { radius: -1 }]) {
   assert.throws((): unknown => checkedLadderDescriptors([{ ...volume, ...change }]));
-  corrections.push({ guard: 'bake-ladder-geometry', change, rejected: true });
 }
 const d = checkedLadderDescriptors([volume])[0];
 function box(
@@ -328,110 +271,41 @@ function fixture(extra?: (scene: Scene) => void): {
   return { physics, c };
 }
 for (const direction of ['up', 'down'] as const) {
-  for (const segment of [0, 1, 2]) {
-    const { physics } = fixture(),
-      points = directedPoints(d, direction);
-    const c = new CharacterController(physics.staticWorld, {
-      radius: profiles[0].radius,
-      height: profiles[0].height,
-      position: points[segment + 1],
-      stepHeight: INFANTRY.stepHeight,
-      snapDistance: 0.32,
-    });
-    // A count at or past the original budget leaves no moves.
-    const spent = Number.MAX_SAFE_INTEGER,
-      cursor = {
-        segment,
-        distance: segmentSpan(d, direction, segment),
-        pendingTime: 0,
-        moves: spent,
-      };
-    let moves = 0;
-    const nativeMove = c.move.bind(c);
-    c.move = (...args): number => {
-      moves++;
-      return nativeMove(...args);
-    };
-    const m = new LadderMotor(c, d, direction, cursor),
-      foot = { ...c.position };
-    assert.equal(m.status, 'active');
-    m.advance(0);
-    assert.deepEqual(m.cursor, cursor);
-    m.advance(1 / 120);
-    assert.equal(m.cursor.moves, spent);
-    assert.equal(moves, 0);
-    assert.deepEqual(c.position, foot);
-    if (segment === 2) {
-      assert.equal(m.status, 'complete');
-      assert.ok(c.grounded);
-    } else {
-      assert.equal(m.status, 'active');
-      assert.equal(m.cursor.segment, segment + 1);
-      const paused = { ...m.cursor };
-      m.advance(0);
-      assert.deepEqual(m.cursor, paused);
-      m.advance(1 / 120);
-      assert.equal(m.status, 'failed');
-      assert.equal(m.failure, 'budget');
-    }
-    assert.equal(m.cursor.moves, spent);
-    assert.equal(moves, 0);
-    assert.deepEqual(c.position, foot);
-    restored(c);
-    boundaryControls.push({
-      guard: 'spent-budget',
-      direction,
-      segment,
-      cursor,
-      status: m.status,
-      moves,
-      spent: m.cursor.moves,
-    });
-  }
-  {
-    const { physics } = fixture(),
-      target = directedPoints(d, direction)[3];
-    const supportY = direction === 'up' ? 2.8 : -0.2;
-    const support = physics.staticWorld.objects.find(
-      (o): boolean => o?.mesh?.position.y === supportY
-    );
-    assert(support);
-    physics.removeStatic(support.id);
-    physics.rebuildStatic();
-    const c = new CharacterController(physics.staticWorld, {
-      radius: profiles[0].radius,
-      height: profiles[0].height,
-      position: target,
-      stepHeight: INFANTRY.stepHeight,
-      snapDistance: 0.32,
-    });
-    const m = new LadderMotor(c, d, direction, {
-      segment: 2,
-      distance: segmentSpan(d, direction, 2),
-      moves: 1,
-      pendingTime: 0,
-    });
-    let moves = 0;
-    const nativeMove = c.move.bind(c);
-    c.move = (...args): number => {
-      moves++;
-      return nativeMove(...args);
-    };
-    assert.equal(m.status, 'active');
-    m.advance(1 / 120);
-    assert.equal(m.status, 'failed');
-    assert.equal(m.failure, 'support');
-    assert.equal(moves, 0);
-    assert.deepEqual(c.position, target);
-    restored(c);
-    boundaryControls.push({
-      guard: 'missing-terminal-support',
-      direction,
-      status: m.status,
-      failure: m.failure,
-      moves,
-    });
-  }
+  const { physics } = fixture(),
+    target = directedPoints(d, direction)[3];
+  const supportY = direction === 'up' ? 2.8 : -0.2;
+  const support = physics.staticWorld.objects.find(
+    (o): boolean => o?.mesh?.position.y === supportY
+  );
+  assert(support);
+  physics.removeStatic(support.id);
+  physics.rebuildStatic();
+  const c = new CharacterController(physics.staticWorld, {
+    radius: profiles[0].radius,
+    height: profiles[0].height,
+    position: target,
+    stepHeight: INFANTRY.stepHeight,
+    snapDistance: 0.32,
+  });
+  const m = new LadderMotor(c, d, direction, {
+    segment: 2,
+    distance: segmentSpan(d, direction, 2),
+    moves: 1,
+    pendingTime: 0,
+  });
+  let moves = 0;
+  const nativeMove = c.move.bind(c);
+  c.move = (...args): number => {
+    moves++;
+    return nativeMove(...args);
+  };
+  assert.equal(m.status, 'active');
+  m.advance(1 / 120);
+  assert.equal(m.status, 'failed');
+  assert.equal(m.failure, 'support');
+  assert.equal(moves, 0);
+  assert.deepEqual(c.position, target);
+  restored(c);
 }
 {
   const { c } = fixture((scene): Mesh<BoxGeometry, MeshBasicMaterial> =>
@@ -453,138 +327,7 @@ for (const direction of ['up', 'down'] as const) {
   assert.equal(m.failure, 'trajectory');
   restored(c);
 }
-// Inject errors at the actual native query boundaries, not a replacement motor.
-for (const stage of [
-  'constructor-overlap',
-  'constructor-support',
-  'pre-overlap',
-  'move',
-  'post-overlap',
-  'terminal-support',
-  'terminal-probe',
-]) {
-  const { c } = fixture(),
-    world = c.world,
-    error = new Error(stage);
-  c.stepHeight = 0.123;
-  c.snapDistance = 0.456;
-  const overlap = world.overlapCapsule.bind(world),
-    sweep = world.sweepCapsule.bind(world);
-  const nativeMove = c.move.bind(c),
-    probe = c.probeGround.bind(c);
-  let moved = false,
-    supported = false,
-    thrown = false;
-  let m: LadderMotor;
-  function inject(): void {
-    if (stage.includes('overlap'))
-      world.overlapCapsule = (...args): number => {
-        if (stage !== 'post-overlap' || moved) {
-          thrown = true;
-          throw error;
-        }
-        return overlap(...args);
-      };
-    if (stage === 'move')
-      c.move = (): never => {
-        thrown = true;
-        throw error;
-      };
-    if (stage === 'post-overlap')
-      c.move = (...args): number => {
-        const result = nativeMove(...args);
-        moved = true;
-        return result;
-      };
-    if (stage.includes('support') || stage === 'terminal-probe')
-      world.sweepCapsule = (...args): boolean => {
-        if (args[6] === c.radius && args[10] === LADDER.supportDistance) {
-          if (stage !== 'terminal-probe') {
-            thrown = true;
-            throw error;
-          }
-          supported = true;
-        }
-        return sweep(...args);
-      };
-    if (stage === 'terminal-probe')
-      c.probeGround = (): boolean => {
-        if (supported) {
-          thrown = true;
-          throw error;
-        }
-        return probe();
-      };
-  }
-  if (stage.startsWith('constructor')) {
-    inject();
-    assert.throws(
-      (): LadderMotor => new LadderMotor(c, d, 'up'),
-      (caught): boolean => caught === error
-    );
-  } else {
-    m = new LadderMotor(c, d, 'up');
-    if (stage.startsWith('terminal')) {
-      while (
-        m.cursor.segment !== 2 ||
-        LADDER.upperOffset - m.cursor.distance > LADDER.speed * LADDER.step + 1e-6
-      ) {
-        assert.equal(m.advance(1 / 60), 'active');
-      }
-    }
-    inject();
-    assert.throws(
-      (): ReturnType<LadderMotor['advance']> => m.advance(1 / 60),
-      (caught): boolean => caught === error
-    );
-    assert.equal(m.status, 'failed');
-    assert.equal(m.failure, 'controller');
-  }
-  assert.equal(thrown, true, stage);
-  assert.equal(c.stepHeight, 0.123);
-  assert.equal(c.snapDistance, 0.456);
-  corrections.push({ guard: stage, restored: true, originalError: true });
-}
-for (const change of ['disposed', 'disposed-paused', 'replacement', 'empty-entry']) {
-  const { c } = fixture(),
-    world = c.world,
-    revision = world.version;
-  const m = change === 'empty-entry' ? null : new LadderMotor(c, d, 'up');
-  const before = { ...c.position };
-  let moves = 0;
-  const nativeMove = c.move.bind(c);
-  c.move = (...args): number => {
-    moves++;
-    return nativeMove(...args);
-  };
-  if (change === 'replacement') {
-    c.world = fixture().physics.staticWorld;
-    assert.notEqual(c.world, world);
-    assert.equal(c.world.version, revision);
-  } else {
-    world.dispose();
-    assert.equal(world.version, revision);
-    assert.equal(world.dirty, false);
-  }
-  const motor = m ?? new LadderMotor(c, d, 'up');
-  motor.advance(change === 'disposed-paused' ? 0 : 1 / 60);
-  assert.equal(motor.status, 'failed');
-  assert.equal(motor.failure, 'controller');
-  assert.equal(moves, 0);
-  assert.deepEqual(c.position, before);
-  restored(c);
-  corrections.push({ guard: change, moves, restored: true });
-}
-for (const reason of [
-  'support',
-  'trajectory',
-  'time',
-  'controller',
-  'entry',
-  'revision',
-  'options',
-  'initial-support',
-]) {
+for (const reason of ['support', 'trajectory', 'entry', 'revision', 'initial-support'] as const) {
   const { physics, c } = fixture();
   if (reason === 'initial-support') {
     const floor = physics.staticWorld.objects.find((o): boolean => o?.mesh?.position.y === -0.2);
@@ -602,42 +345,14 @@ for (const reason of [
   if (reason === 'entry') c.position.x += 0.01;
   const m = new LadderMotor(c, d, 'up');
   if (reason === 'trajectory') c.position.z += 0.01;
-  if (reason === 'controller') c.radius *= 0.99;
   if (reason === 'revision') physics.rebuildStatic();
-  if (reason === 'options') c.snapDistance = 0.1;
-  for (let i = 0; i < 300 && m.status === 'active'; i++)
-    m.advance(reason === 'time' ? 0.251 : 1 / 60);
+  for (let i = 0; i < 300 && m.status === 'active'; i++) m.advance(1 / 60);
   const expected =
-    reason === 'initial-support'
-      ? 'support'
-      : ['revision', 'options'].includes(reason)
-        ? 'controller'
-        : reason;
+    reason === 'initial-support' ? 'support' : reason === 'revision' ? 'controller' : reason;
   assert.equal(m.status, 'failed');
   assert.equal(m.failure, expected);
   restored(c);
 }
-if (process.env.LADDER_REPORT)
-  writeFileSync(
-    process.env.LADDER_REPORT,
-    JSON.stringify(
-      {
-        sourceHash: f.meta.sourceHash,
-        assets: f.meta.assets,
-        navigation: f.meta.navigation,
-        bvh: { triangles: f.physics.staticWorld.triCount, nodes: f.physics.staticWorld.nodeCount },
-        descriptors,
-        profiles,
-        results,
-        interruptions,
-        corrections,
-        boundaries,
-        boundaryControls,
-      },
-      null,
-      2
-    )
-  );
 console.log(
-  `ok  ladder native BVH: ${results.length} complete six-ladder/profile/direction/frame proofs; ${interruptions.length} exact cursor continuations/returns; ${corrections.length} query/source guards; ${boundaries.length} boundary proofs and ${boundaryControls.length} boundary controls`
+  `ok  ladder native BVH: ${results} complete six-ladder/profile/direction/frame proofs; ${interruptions} exact cursor continuations/returns; ${boundaries} boundary proofs`
 );

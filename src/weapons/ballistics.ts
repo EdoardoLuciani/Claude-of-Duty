@@ -97,7 +97,6 @@ export class ProjectileSim {
   pool: Projectile[] = [];
   live: Projectile[] = [];
   _hitDir: THREE.Vector3 = new THREE.Vector3();
-  stats: { fired: number; impacts: number; live: number } = { fired: 0, impacts: 0, live: 0 };
 
   constructor(ctx: ProjectileContext) {
     this.ctx = ctx;
@@ -109,8 +108,8 @@ export class ProjectileSim {
    * @param {object} o origin, dir (unit), speed, damage, penetration, dragK,
    *                   maxRange, weapon, tracer
    */
-  spawn(o: SpawnOptions): Projectile | null {
-    let p = null;
+  spawn(o: SpawnOptions): Projectile {
+    let p: Projectile | null = null;
     for (let i = 0; i < this.pool.length; i++) {
       if (!this.pool[i].alive) {
         p = this.pool[i];
@@ -119,11 +118,9 @@ export class ProjectileSim {
     }
     if (!p) {
       // Oldest round yields its slot rather than dropping the shot.
-      p = this.live.at(0);
-      if (!p) return null;
+      p = this.live.shift()!;
       this._emitResolved(p, p.pos, 'recycled');
       this._retire(p);
-      this.live.shift();
     }
     p.alive = true;
     p.pos.copy(o.origin);
@@ -152,7 +149,6 @@ export class ProjectileSim {
     p.impact.actor = p.impact.part = null;
     p.impact.amount = 0;
     this.live.push(p);
-    this.stats.fired++;
 
     return p;
   }
@@ -223,7 +219,6 @@ export class ProjectileSim {
           }
           phys.publishBullet(shot);
           p.layers++;
-          this.stats.impacts++;
           const next = shot.continuation;
           if (next) {
             // Interiors resolve atomically, but their transit time is charged:
@@ -269,7 +264,6 @@ export class ProjectileSim {
       }
       if (!p.alive) this.live.splice(i, 1);
     }
-    this.stats.live = this.live.length;
   }
 
   /** Copy only damage/region data; resolver and event vectors are pooled. */

@@ -1,24 +1,23 @@
 import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 
-import { clamp01 } from '../core/math.ts';
+import { clamp01, DEG } from '../core/math.ts';
 import type { WorldManifest, WorldMinimap } from '../core/model-metadata.ts';
 
 export interface MapBlip {
   x: number;
   z: number;
   kind: 'friend' | 'enemy';
-  heading?: number;
-  fade?: number;
+  fade: number;
 }
 export interface MinimapState {
-  x?: number;
-  z?: number;
-  heading?: number;
-  fov?: number;
-  blips?: MapBlip[];
-  pulses?: { x: number; z: number; y?: number; radius?: number }[] | null;
-  pulseTime?: number;
-  playerY?: number;
+  x: number;
+  z: number;
+  heading: number;
+  fov: number;
+  blips: MapBlip[];
+  pulses: { x: number; y: number; z: number; radius: number }[] | null;
+  pulseTime: number;
+  playerY: number;
 }
 
 const SIZE = 178,
@@ -140,21 +139,21 @@ export class PixiMinimap {
 
   update(s: MinimapState): boolean {
     let changed = this.terrainChanged;
-    const x = s.x ?? 0,
-      z = s.z ?? 0;
+    const x = s.x,
+      z = s.z;
     const ox = HALF - x * ppm,
       oy = HALF - z * ppm;
     const panned = move(this.terrain, ox, oy);
     changed = panned || changed;
     move(this.pan, ox, oy);
-    const fov = Math.round((s.fov ?? 80) * 10) / 10;
+    const fov = Math.round(s.fov * 10) / 10;
     if (fov !== this.fov) {
       changed = true;
       this.fov = fov;
       const angle = (fov * Math.PI) / 360;
       this.cone.scale.set(Math.sin(angle) * SIZE * 0.42, Math.cos(angle) * SIZE * 0.42);
     }
-    const heading = ((s.heading ?? 0) * Math.PI) / 180;
+    const heading = s.heading * DEG;
     if (this.player.rotation !== heading) changed = true;
     this.cone.rotation = this.player.rotation = heading;
     // Turning in place cannot change a north-up label's distance from the viewport edge.
@@ -169,23 +168,21 @@ export class PixiMinimap {
         l.node.visible = l.fits && l.node.alpha > 0.02;
       }
     this.terrainChanged = false;
-    const count = Math.min(s.blips?.length ?? 0, this.contacts.length);
+    const count = Math.min(s.blips.length, this.contacts.length);
     for (let i = 0; i < Math.max(count, this.contactCount); i++) {
       const node = this.contacts[i],
-        b = i < count ? s.blips?.[i] : undefined;
+        b = i < count ? s.blips[i] : undefined;
       const dx = b ? (b.x - x) * ppm + HALF : 0,
         dy = b ? (b.z - z) * ppm + HALF : 0;
       const visible =
-        !!b && dx >= 9 && dx <= SIZE - 9 && dy >= 9 && dy <= SIZE - 9 && (b.fade ?? 1) > 0.01;
+        !!b && dx >= 9 && dx <= SIZE - 9 && dy >= 9 && dy <= SIZE - 9 && b.fade > 0.01;
       if (node.visible !== visible) changed = true;
       node.visible = visible;
       if (!b || !visible) continue;
       changed = move(node, dx, dy) || changed;
-      const rotation = ((b.heading ?? 0) * Math.PI) / 180,
-        tint = b.kind === 'friend' ? 0x7ec4ff : 0xff4a3a,
-        alpha = clamp01(b.fade ?? 1);
-      if (node.rotation !== rotation || node.tint !== tint || node.alpha !== alpha) changed = true;
-      node.rotation = rotation;
+      const tint = b.kind === 'friend' ? 0x7ec4ff : 0xff4a3a,
+        alpha = clamp01(b.fade);
+      if (node.tint !== tint || node.alpha !== alpha) changed = true;
       node.tint = tint;
       node.alpha = alpha;
     }
@@ -210,9 +207,9 @@ export class PixiMinimap {
       if (entry.node.visible !== !!pulse) changed = true;
       entry.node.visible = !!pulse;
       if (!pulse) continue;
-      const radius = (pulse.radius ?? 12) * ppm;
+      const radius = pulse.radius * ppm;
       changed = move(entry.node, (pulse.x - x) * ppm + HALF, (pulse.z - z) * ppm + HALF) || changed;
-      const alpha = 0.62 + 0.38 * Math.sin((s.pulseTime ?? 0) * 3.4);
+      const alpha = 0.62 + 0.38 * Math.sin(s.pulseTime * 3.4);
       if (entry.node.alpha !== alpha) changed = true;
       entry.node.alpha = alpha;
       if (entry.radius !== radius) {
@@ -221,7 +218,7 @@ export class PixiMinimap {
         entry.ring.scale.set(radius);
         entry.text.y = -radius - 8;
       }
-      const height = (pulse.y ?? 0) - (s.playerY ?? 0),
+      const height = pulse.y - s.playerY,
         text = Math.abs(height) > 2 ? (height > 0 ? '↑' : '↓') : '';
       if (entry.text.text !== text) {
         entry.text.text = text;

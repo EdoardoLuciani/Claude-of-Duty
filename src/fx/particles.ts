@@ -221,7 +221,6 @@ function buildParticleMaterial(o: ParticleOptions): {
     uAmbTop: UniformNode<'vec3', THREE.Vector3>;
     uAmbBot: UniformNode<'vec3', THREE.Vector3>;
     uUpView: UniformNode<'vec3', THREE.Vector3>;
-    uFog: UniformNode<'vec4', THREE.Vector4>;
   };
 } {
   const additive = o.mode === 'additive';
@@ -238,7 +237,6 @@ function buildParticleMaterial(o: ParticleOptions): {
     uAmbTop: uniform(new THREE.Vector3(0.35, 0.42, 0.55)),
     uAmbBot: uniform(new THREE.Vector3(0.16, 0.14, 0.12)),
     uUpView: uniform(new THREE.Vector3(0, 1, 0)),
-    uFog: uniform(new THREE.Vector4(0.6, 0.65, 0.72, 0.0)),
   };
 
   // Per-instance simulation slots.
@@ -427,12 +425,10 @@ function buildParticleMaterial(o: ParticleOptions): {
     // never let a sprite smear across the lens
     a = a.mul(clamp(vViewZ.sub(0.05).div(0.2), 0.0, 1.0));
 
-    const fogAmt = float(1.0).sub(exp(uniforms.uFog.w.mul(vViewZ).negate()));
     if (additive) {
-      c = c.mul(float(1.0).sub(fogAmt)).mul(ADDITIVE_LUMINANCE_UNIT / SCENE_LUX);
+      c = c.mul(ADDITIVE_LUMINANCE_UNIT / SCENE_LUX);
       return packHdr(vec4(c.mul(a), a));
     }
-    c = mix(c, uniforms.uFog.xyz, fogAmt);
     return packHdr(vec4(c, a));
   })();
 
@@ -472,7 +468,6 @@ export class ParticleLayer {
   cursor: number = 0;
   highWater: number = 0;
   expireAt: number = -1;
-  spawned: number = 0;
   _dirtyLo: number = Infinity;
   _dirtyHi: number = -Infinity;
   _wrapped: boolean = false;
@@ -600,7 +595,6 @@ export class ParticleLayer {
     if (i > this._dirtyHi) this._dirtyHi = i;
     const end = birth + life;
     if (end > this.expireAt) this.expireAt = end;
-    this.spawned++;
     return i;
   }
 

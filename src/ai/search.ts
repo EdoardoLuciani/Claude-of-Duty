@@ -44,7 +44,7 @@ export class Search {
   clear(): void {
     const { agent } = this;
     if (agent.climb.live) return;
-    if (this.pending) agent.ai.grid?.worker?.cancel(`${agent.id}:observation`);
+    if (this.pending) agent.ai.grid.worker?.cancel(`${agent.id}:observation`);
     this.pending = false;
     this.geometryCount = 0;
     this.observing = false;
@@ -86,7 +86,7 @@ export class Search {
   rebuild(): void {
     const { agent } = this;
     if (agent.climb.live) return;
-    agent.ai.grid?.worker?.cancel(`${agent.id}:observation`);
+    agent.ai.grid.worker?.cancel(`${agent.id}:observation`);
     this.travelUntil = 0;
     this.reached = false;
     this.origin.copy(agent.lastKnown);
@@ -100,7 +100,7 @@ export class Search {
 
   buildCandidates(): typeof NAV_PENDING | typeof NAV_CANCELLED | undefined {
     const { agent } = this;
-    const worker = agent.ai.grid?.worker;
+    const { worker } = agent.ai.grid;
     return worker
       ? worker.run(
           agent.id,
@@ -116,21 +116,20 @@ export class Search {
     agent.positions.count = 0;
     const origin = this.origin;
     const grid = agent.ai.grid;
-    const start = grid?.project(agent.position, _v2);
-    const direct = grid?.sampleGround(origin.x, origin.z, origin.y, _v);
-    if (grid?.worker?.pending) return;
+    const start = grid.project(agent.position, _v2);
+    const direct = grid.sampleGround(origin.x, origin.z, origin.y, _v);
+    if (grid.worker?.pending) return;
     this.observing = !!(
-      grid &&
       start &&
       (!direct || grid.components.get(direct) !== grid.components.get(start))
     );
     if (this.observing) {
       // Candidate construction already owns the observation scope.
-      const result = grid?.worker?.active
+      const result = grid.worker?.active
         ? agent.positions.scan(origin, false, agent.position)
         : agent.positions.pick(origin, false);
       if (result === NAV_PENDING || result === NAV_CANCELLED) return result;
-      if (grid?.worker?.pending) return;
+      if (grid.worker?.pending) return;
       // No useful route: at least turn and inspect the cue for one bounded
       // dwell, rather than instantly going idle with our back to the gunfire.
       if (!agent.positions.count) {
@@ -141,25 +140,23 @@ export class Search {
     }
     const push = (x: number, y: number, z: number): void => {
       if (agent.positions.count >= SEARCH_CANDIDATES) return;
-      if (grid) {
-        const goal = grid.sampleGround(x, z, y, _v);
-        if (!goal || (start && grid.components.get(goal) !== grid.components.get(start))) return;
-        x = _v.x;
-        y = _v.y;
-        z = _v.z;
-      }
+      const goal = grid.sampleGround(x, z, y, _v);
+      if (!goal || (start && grid.components.get(goal) !== grid.components.get(start))) return;
       for (let k = 0; k < agent.positions.count; k++) {
         if (
-          Math.hypot(agent.positions.candidates[k].x - x, agent.positions.candidates[k].z - z) < 1.6
+          Math.hypot(
+            agent.positions.candidates[k].x - _v.x,
+            agent.positions.candidates[k].z - _v.z
+          ) < 1.6
         )
           return;
       }
-      agent.positions.candidates[agent.positions.count].set(x, y, z);
+      agent.positions.candidates[agent.positions.count].copy(_v);
       agent.positions.count++;
     };
     push(origin.x, origin.y, origin.z);
     for (let i = 0; agent.positions.count < SEARCH_CANDIDATES && i < 12; i++) {
-      if (grid?.worker?.pending) return;
+      if (grid.worker?.pending) return;
       // Draw lazily, in the original order; a retry reuses this intent's draws
       // instead of rerolling its geometry or consuming extra seeded RNG.
       if (i === this.geometryCount) {

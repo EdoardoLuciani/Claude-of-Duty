@@ -580,7 +580,7 @@ export class CharacterController {
 
   /** Friction coefficient of whatever we are standing on. */
   get groundFriction(): number {
-    return SURFACE_PROPS[this.groundSurface]?.friction ?? 0.9;
+    return SURFACE_PROPS[this.groundSurface].friction;
   }
 
   get groundSurfaceName(): import('./surfaces.ts').SurfaceName {

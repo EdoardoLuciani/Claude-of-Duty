@@ -144,8 +144,6 @@ for (let i = 0; i < 30; i++) {
 }
 a.reload();
 assert.equal(a.reloading, true, 'normal triggers work again');
-for (const bad of [NaN, Infinity, -1])
-  assert.throws((): void => a.setClimb(true, bad, 'up', 'shaft'), /climb travel/);
 console.log(
   '  ok  travel-driven ladder bones, frozen pause, exclusive climb, reset and normal animation'
 );

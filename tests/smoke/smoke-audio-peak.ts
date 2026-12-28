@@ -7,7 +7,6 @@ import { LookaheadPeakGain } from '../../src/audio/peak.ts';
 const CEILING = 0.99;
 const RELEASE_MS = 80;
 
-assert.throws((): LookaheadPeakGain => new LookaheadPeakGain(48000, 0), RangeError);
 for (const rate of [44100, 48000, 96000]) {
   const delay = Math.round(rate * 0.005);
   const length = rate * 3;

@@ -4,6 +4,7 @@ import { STATE } from '../ai/agent-state.ts';
 import type { Agent } from '../ai/agent.ts';
 import type { AiSystem } from '../ai/index.ts';
 import type { SurfaceNav } from '../ai/nav.ts';
+import type { VariantName } from '../ai/soldier.ts';
 
 // Own scratch: staged agents run inside AiSystem.update, which uses its own.
 const _player = new THREE.Vector3();
@@ -126,7 +127,7 @@ function stageSlot(
       for (let k = 0; k < 8; k++) {
         const angle = (k * Math.PI) / 4;
         if (
-          ai.phys.raycastAny(
+          ai.phys.raycastAnyCoords(
             x,
             fy + 1.2,
             z,
@@ -159,7 +160,6 @@ function stageSlot(
  */
 export function stageFirefight(ai: AiSystem): void {
   const grid = ai.grid;
-  if (!grid) throw new Error('[ai] navigation is not ready');
 
   const cam = ai.ctx.camera;
   // A firefight the critic can actually see: drop the sun low enough to rake
@@ -173,7 +173,7 @@ export function stageFirefight(ai: AiSystem): void {
   const squad = ai.createSquad();
 
   /** [variant, ndcX, depth, crouch, speed, fire, reloadEvery] */
-  const LAYOUT: Array<[string, number, number, boolean, number, boolean, number]> = [
+  const LAYOUT: Array<[VariantName, number, number, boolean, number, boolean, number]> = [
     // hero: up and firing, left of frame, close enough to read the kit
     ['vanguard', -0.44, 8.0, false, 0, true, 0],
     // second man crouched in cover, right of frame

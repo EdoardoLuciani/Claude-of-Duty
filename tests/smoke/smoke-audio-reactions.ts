@@ -7,7 +7,6 @@ import { AudioSystem } from '../../src/audio/index.ts';
 import { REACTION_URLS, reactionBank } from '../../src/audio/reactions.ts';
 import { WeaponSampleBank } from '../../src/audio/samples.ts';
 import type { SpatialField } from '../../src/audio/spatial.ts';
-import type { AudioVoice } from '../../src/audio/types.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { audioFixture } from '../lib/audio-banks.ts';
@@ -22,7 +21,7 @@ for (const [key, urls] of fixtureEntries(REACTION_URLS))
   bank.hitBuffers[key] = urls.map(
     (_, i): FixtureAudioBuffer => new FixtureAudioBuffer({ key, index: i, duration: 0.5 })
   );
-for (const id of [0, 1, 2, 3, -1, Infinity])
+for (const id of [0, 1, 2, 3])
   for (const kind of ['hurt', 'death'] as const) {
     const voice = bank.reaction(kind, id, rng, { when: 2 });
     const source = at(sources, -1);
@@ -38,13 +37,6 @@ audio.samples = bank;
 audio.rng = rng;
 assert(audio._build('bark', 1, 8, { bark: 'hurt', voice: 1 }).end > 1);
 assert.equal(fixtureBuffer(at(sources, -1).buffer).key, 'reaction-1-hurt');
-const empty = new WeaponSampleBank(actx);
-assert.throws((): AudioVoice => empty.reaction('hurt', 0, rng), /recordings are not loaded/);
-assert.throws(
-  (): AudioVoice => audio._build('bark', 0, 0, { bark: 'unknown' }),
-  /unknown recorded reaction/,
-  'unknown cues cannot synthesize or substitute tactical speech'
-);
 const calls: Array<{ kind: string; opts: Parameters<AudioSystem['bark']>[2] }> = [];
 audio._playAt = (kind, _x, _y, _z, opts): boolean => {
   calls.push({ kind, opts });

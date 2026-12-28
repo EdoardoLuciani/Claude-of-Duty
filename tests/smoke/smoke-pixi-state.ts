@@ -8,6 +8,7 @@ import { Compass, STRIP_W } from '../../src/ui/compass.ts';
 import { DamageArcs } from '../../src/ui/damage.ts';
 import { Hitmarkers, KINDS } from '../../src/ui/hitmarkers.ts';
 import type { HitmarkerKind } from '../../src/ui/hitmarkers.ts';
+import { UiSystem } from '../../src/ui/index.ts';
 import { Killfeed } from '../../src/ui/killfeed.ts';
 import { PixiAmmoView } from '../../src/ui/pixi-ammo-view.ts';
 import { PixiCombat } from '../../src/ui/pixi-combat.ts';
@@ -77,7 +78,7 @@ for (let i = 0; i < 20; i++) {
   hit.spawn('kill');
   arcs.spawn(0, -1);
   compass.ping(i * 20);
-  feed.push({ attacker: `actor ${i}`, victim: 'enemy' });
+  feed.push({ attacker: `actor ${i}`, victim: 'enemy', headshot: false, mine: false });
 }
 for (const [retained, capacity] of [
   [hit.pool, 10],
@@ -134,6 +135,7 @@ assert.equal(label.scale.x, 0.8, 'shorter replacement is fitted independently of
 
 const ammoView = new PixiAmmoView();
 const ammoState: AmmoState = {
+  ...new UiSystem().state,
   magSize: 30,
   loadedRounds: 30,
   spares: [30, 30],

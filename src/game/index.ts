@@ -14,7 +14,6 @@ interface HudState {
   kills: number;
   wave: number;
   enemiesRemaining: number;
-  waveTotal: number;
   waveIncoming: boolean;
   nextWaveIn: number;
 }
@@ -37,7 +36,6 @@ export class GameSystem {
     kills: 0,
     wave: 0,
     enemiesRemaining: 0,
-    waveTotal: 0,
     waveIncoming: false,
     nextWaveIn: 0,
   };
@@ -84,9 +82,7 @@ export class GameSystem {
     });
 
     on('wave:complete', (e): void => {
-      const wave = Math.max(1, e.wave | 0);
-      const points = wave * SCORE.wave;
-      this.addScore(points, 'wave');
+      this.addScore(e.wave * SCORE.wave, 'wave');
     });
 
     on('player:death', (): void => resetSearchState(this._search));
@@ -94,12 +90,11 @@ export class GameSystem {
   }
 
   addScore(points: number, reason = 'bonus'): number {
-    const delta = Math.max(0, Math.round(points || 0));
-    if (!delta) return this.score;
-    this.score += delta;
+    if (points <= 0) return this.score;
+    this.score += points;
     this.ctx.events.emit('score:change', {
       score: this.score,
-      delta,
+      delta: points,
       reason,
       kills: this.kills,
     });
@@ -138,7 +133,6 @@ export class GameSystem {
     out.kills = this.kills;
     out.wave = wave.number;
     out.enemiesRemaining = wave.remaining;
-    out.waveTotal = wave.total;
     out.waveIncoming = wave.incoming;
     out.nextWaveIn = wave.nextIn;
     return out;

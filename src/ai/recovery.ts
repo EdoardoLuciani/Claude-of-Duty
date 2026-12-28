@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { STATE } from './agent-state.ts';
 import type { Agent } from './agent.ts';
 import { INFANTRY } from './capabilities.ts';
-import type { SurfaceNav } from './nav.ts';
 
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -23,7 +22,6 @@ export class StuckRecovery {
   count: number = 0;
   readonly origin: THREE.Vector3;
   readonly safePosition: THREE.Vector3;
-  private safeNav: SurfaceNav | null = null;
   safeSurface: number = 0;
   private safeVersion: number = -1;
   relocations: number = 0;
@@ -39,7 +37,6 @@ export class StuckRecovery {
   sidestep(out: THREE.Vector3): THREE.Vector3 | null {
     const { agent } = this;
     const grid = agent.ai.grid;
-    if (!grid) return null;
     const start = grid.project(agent.position, _v2);
     const heading =
       agent.locomotion.steer.lengthSq() > 0.01
@@ -65,7 +62,7 @@ export class StuckRecovery {
     const { agent } = this;
     if (agent.climb.live) return;
     const grid = agent.ai.grid;
-    if (!grid || !agent.grounded || this.count > 0 || this.active || agent.vault.active) return;
+    if (!agent.grounded || this.count > 0 || this.active || agent.vault.active) return;
     if (
       this.safeSurface &&
       agent.position.distanceToSquared(this.safePosition) < (INFANTRY.recoveryDistance * 2) ** 2
@@ -75,27 +72,21 @@ export class StuckRecovery {
     const ref = grid.project(agent.position, _v2);
     if (
       !ref ||
-      (this.safeSurface &&
-        (this.safeNav !== grid ||
-          grid.components.get(ref) !== grid.components.get(this.safeSurface)))
+      (this.safeSurface && grid.components.get(ref) !== grid.components.get(this.safeSurface))
     )
       return;
     this.safePosition.copy(agent.position);
     this.safeSurface = ref;
-    this.safeNav = grid;
     this.safeVersion = grid.physics.staticWorld.version;
   }
 
   private rollback(): boolean {
     const { agent } = this;
-    if (agent.climb.live) return false;
     const grid = agent.ai.grid;
     // A rebuilt collision scene invalidates the checkpoint. Surface overlap
     // alone cannot prove a capsule isn't wholly enclosed by a new solid.
     if (
-      !grid ||
       !this.safeSurface ||
-      this.safeNav !== grid ||
       !agent.controller ||
       this.safeVersion !== grid.physics.staticWorld.version ||
       agent.position.distanceToSquared(this.safePosition) < 0.25 ||
@@ -131,7 +122,6 @@ export class StuckRecovery {
   /** Watch from the current position afresh, on whatever surface it now stands. */
   restart(): void {
     this.safeSurface = 0;
-    this.safeNav = null;
     this.progressPos.copy(this.agent.position);
     this.noProgressTime = this.noRouteTime = this.stuckTimer = this.stuckHits = 0;
     this.clearFailures();

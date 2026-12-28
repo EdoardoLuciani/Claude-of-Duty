@@ -22,8 +22,6 @@ export class LookaheadPeakGain {
   private sumError = 0;
 
   constructor(sampleRate: number, lookaheadSamples: number) {
-    if (!Number.isInteger(lookaheadSamples) || lookaheadSamples < 1)
-      throw new RangeError('Peak lookahead must be a positive sample count');
     this.lookaheadSamples = lookaheadSamples;
     this.peaks = new Float64Array(lookaheadSamples + 2);
     this.frames = new Float64Array(lookaheadSamples + 2);

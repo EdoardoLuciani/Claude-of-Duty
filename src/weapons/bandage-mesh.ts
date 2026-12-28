@@ -28,7 +28,6 @@ export async function loadBandage(): Promise<{
   const body = gltf.scene.getObjectByName('Bandage_roll');
   if (
     !isSingleMaterialMesh(wrap) ||
-    Array.isArray(wrap.material) ||
     !isSingleMaterialMesh(body) ||
     body.material !== wrap.material ||
     wrap.geometry.index?.count !== BANDAGE_SEGMENTS * BANDAGE_SEGMENT_INDICES

@@ -23,19 +23,12 @@ export class Vault {
 
   tryStart(): void {
     const { agent } = this;
-    if (agent.climb.live) return;
-    if (
-      !agent.travel.hasMoveTarget ||
-      agent.travel.pathPending ||
-      !agent.ai.grid ||
-      !agent.controller
-    )
-      return;
+    if (!agent.travel.hasMoveTarget || agent.travel.pathPending || !agent.controller) return;
     this.cooldown = 2.5;
     this.outcome = 'rejected';
     const phys = agent.phys;
     const fwd = _v.set(Math.sin(agent.yaw), 0, Math.cos(agent.yaw));
-    const low = phys.raycast(
+    const low = phys.raycastCoords(
       agent.position.x,
       agent.position.y + 0.35,
       agent.position.z,
@@ -46,7 +39,7 @@ export class Vault {
       phys.MASK.WORLD
     );
     if (!low.hit) return;
-    const high = phys.raycastAny(
+    const high = phys.raycastAnyCoords(
       agent.position.x,
       agent.position.y + 1.25,
       agent.position.z,
@@ -61,7 +54,7 @@ export class Vault {
     const lx = agent.position.x + fwd.x * INFANTRY.vaultDistance;
     const lz = agent.position.z + fwd.z * INFANTRY.vaultDistance;
     const y = agent.ai.groundAt(lx, lz, agent.position.y + 2.2);
-    if (!Number.isFinite(y) || Math.abs(y - agent.position.y) > 1.3) return;
+    if (Math.abs(y - agent.position.y) > 1.3) return;
     _v2.set(lx, y, lz);
     if (!agent.ai.grid.canVault(agent.position, _v2, agent.travel.path[agent.travel.pathIndex]))
       return;

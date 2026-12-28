@@ -19,7 +19,7 @@ import type { NavigationCase } from './fixtures.ts';
 
 export interface WalkerFixture {
   physics: PhysicsSystem;
-  grid: SurfaceNav | null;
+  grid: SurfaceNav;
 }
 export interface PathCandidate {
   query(

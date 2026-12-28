@@ -3,23 +3,21 @@ import assert from 'node:assert/strict';
 import { BitmapText, Container } from 'pixi.js';
 
 import { AmmoPanel } from '../../src/ui/ammo.ts';
-import type { AmmoState } from '../../src/ui/ammo.ts';
 import { Compass, ScoreBar } from '../../src/ui/compass.ts';
 import { DamageArcs } from '../../src/ui/damage.ts';
 import { HealthFx } from '../../src/ui/health.ts';
-import type { HealthState } from '../../src/ui/health.ts';
 import { Hitmarkers } from '../../src/ui/hitmarkers.ts';
+import { UiSystem } from '../../src/ui/index.ts';
 import { Killfeed } from '../../src/ui/killfeed.ts';
 import { MarketCountdown } from '../../src/ui/market.ts';
 import type { PixiHud } from '../../src/ui/pixi-hud.ts';
 import { Banner, Prompt } from '../../src/ui/prompts.ts';
 import { createRetainedHud, deleteGlobal, installUiDocument } from '../lib/ui-fixture.ts';
 
-const documentDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'document');
+const restoreDocument = installUiDocument();
 const dprDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'devicePixelRatio');
 let hud: PixiHud | undefined;
 try {
-  installUiDocument();
   Object.defineProperty(globalThis, 'devicePixelRatio', { value: 1, configurable: true });
   const activeHud = createRetainedHud();
   hud = activeHud;
@@ -38,16 +36,7 @@ try {
     Object.defineProperty(slot.node, 'width', { get: (): number => 40 });
   hud.setVisible(true);
   const health = new HealthFx();
-  const state: AmmoState & HealthState & { time: number } = {
-    health: 100,
-    maxHealth: 100,
-    armour: 0,
-    loadedRounds: 30,
-    spares: [30, 30],
-    magSize: 30,
-    time: 0,
-  };
-  const mapState = { x: 0, z: 0, heading: 0, fov: 80 };
+  const { state, _mmState: mapState } = new UiSystem();
   const models = {
     hit: new Hitmarkers(),
     arcs: new DamageArcs(),
@@ -232,8 +221,7 @@ try {
   // No GPU was initialized in this fixture.
   hud?.injury.dispose();
   hud?.stage.destroy({ children: true });
-  if (documentDescriptor) Object.defineProperty(globalThis, 'document', documentDescriptor);
-  else deleteGlobal('document');
+  restoreDocument();
   if (dprDescriptor) Object.defineProperty(globalThis, 'devicePixelRatio', dprDescriptor);
   else deleteGlobal('devicePixelRatio');
 }

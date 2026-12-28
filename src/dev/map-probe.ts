@@ -96,7 +96,7 @@ interface AimVisual {
 function aimVisual(world: World, origin: THREE.Vector3, dir: THREE.Vector3): AimVisual | null {
   raycaster.far = AIM_RANGE;
   raycaster.set(origin, dir);
-  const hit = raycaster.intersectObjects(world.meshes ?? [], false).at(0);
+  const hit = raycaster.intersectObjects(world.meshes, false).at(0);
   if (!hit) return null;
   const mesh = hit.object;
   const instanced = isInstancedMesh(mesh);
@@ -171,7 +171,7 @@ const instanceGroup = (mesh: THREE.InstancedMesh): unknown =>
 /** The closest props to a point, nearest first. */
 function nearbyInstances(world: World, from: THREE.Vector3): Array<Record<string, unknown>> {
   const near: Array<{ mesh: THREE.InstancedMesh; index: number; distance: number }> = [];
-  for (const mesh of world.meshes ?? []) {
+  for (const mesh of world.meshes) {
     if (!isInstancedMesh(mesh)) continue;
     for (let index = 0; index < mesh.count; index++) {
       mesh.getMatrixAt(index, matrix);

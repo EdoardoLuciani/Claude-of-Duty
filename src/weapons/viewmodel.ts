@@ -255,8 +255,8 @@ export class Viewmodel {
       lhandPose: `support:${model.id}`,
       rhandPose: `grip:${model.id}`,
     };
-    this.armR.poses[entry.rhandPose] = model.handPoses.right;
-    this.armL.poses[entry.lhandPose] = model.handPoses.left;
+    this.armR.poses.set(entry.rhandPose, model.handPoses.right);
+    this.armL.poses.set(entry.lhandPose, model.handPoses.left);
     configureWeaponAttachments(entry, config, assets);
     this.weapons.set(model.id, entry);
     return entry;
@@ -321,17 +321,16 @@ export class Viewmodel {
     this.armAsset = arms;
     this.armR.attachAsset(this.armAsset);
     this.armL.attachAsset(this.armAsset);
-    Object.assign(this.armR.poses, BANDAGE_POSES);
-    Object.assign(this.armL.poses, BANDAGE_POSES);
+    for (const [name, pose] of Object.entries(BANDAGE_POSES)) {
+      this.armR.poses.set(name, pose);
+      this.armL.poses.set(name, pose);
+    }
   }
 
   update(dt: number, s: ViewState): void {
     if (!this.active) return;
-    // Defensive: a non-positive or absurd dt would integrate the whole
-    // animation stack backwards (a negative step snaps ADS straight to 1).
-    dt = dt > 0 ? (dt < 0.1 ? dt : 0.1) : 0;
     // Resolve clip callbacks before resolving pose/FOV; holster can activate another gun.
-    if (this.clip) this.advanceClip(this.clip, dt);
+    if (this.clip) this.advanceClip(this.clip, this.active, dt);
 
     const w = this.active;
     this.armR.updatePose(dt);
@@ -364,9 +363,7 @@ export class Viewmodel {
   }
 
   /** Play `c` forward, firing the events it passes. */
-  private advanceClip(c: Clip, dt: number): void {
-    const w = this.active;
-    if (!w) return;
+  private advanceClip(c: Clip, w: WeaponEntry, dt: number): void {
     // The arms swing the gun out of and into the holster: a heavier build moves slower.
     const swing = c.name === 'draw' || c.name === 'holster';
     this.clipT += swing ? dt * w.def.clipRate : dt;

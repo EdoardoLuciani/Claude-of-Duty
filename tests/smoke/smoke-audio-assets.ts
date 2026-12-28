@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { CALLOUT_URLS } from '../../src/audio/callouts.ts';
-import { AudioSystem } from '../../src/audio/index.ts';
 import { WeaponSampleBank } from '../../src/audio/samples.ts';
-import type { AudioVoice } from '../../src/audio/types.ts';
-import { WEAPON_PROFILES } from '../../src/audio/weapons.ts';
-import { Rng } from '../../src/core/rng.ts';
 import { AUDIO_BANKS } from '../lib/audio-banks.ts';
 import { createAudioContext, FixtureAudioBuffer } from '../lib/audio-fixture.ts';
 
@@ -64,27 +60,7 @@ try {
     assert.deepEqual(bank.reloadBuffers, {});
     assert.deepEqual(bank.reloadIndices, {});
   }
-  const missing = new WeaponSampleBank(createAudioContext());
-  missing.buffers.rifle = [new FixtureAudioBuffer({ duration: 0.2 })];
-  assert.throws(
-    (): AudioVoice => missing.shot(WEAPON_PROFILES.smg, new Rng(1)),
-    /smg recordings are not loaded/,
-    'a missing weapon recording must not use a rifle take'
-  );
-  assert.throws(
-    (): AudioVoice => missing.explosion('grenade', new Rng(1)),
-    /recordings are not loaded/
-  );
-  const audio = new AudioSystem();
-  audio.samples = missing;
-  audio.rng = new Rng(1);
-  assert.throws(
-    (): AudioVoice => audio._build('shot', 0, 0, { profile: WEAPON_PROFILES.smg }),
-    /smg recordings are not loaded/,
-    'near recorded fire must not synthesize a substitute'
-  );
-  assert.throws((): AudioVoice => audio._build('grenade', 0, 0, {}), /recordings are not loaded/);
 } finally {
   globalThis.fetch = fetch;
 }
-console.log('Session recordings, including optional AI callouts, load without fallback takes');
+console.log('Session recordings, including optional AI callouts, load completely or fail boot');

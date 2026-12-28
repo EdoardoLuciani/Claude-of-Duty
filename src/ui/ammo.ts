@@ -4,22 +4,22 @@ export interface AmmoState {
   magSize: number;
   /** Borrowed spare inventory, fullest first. */
   spares: readonly number[];
-  nextSpare?: number;
+  nextSpare: number;
   /** Includes a lone chambered round; zero means empty. */
   loadedRounds: number;
-  weaponName?: string;
-  fireMode?: WeaponMode;
-  reloading?: boolean;
-  magazineOut?: boolean;
-  reloadProgress?: number;
-  time?: number;
-  bandages?: number;
-  healing?: boolean;
-  lethalCount?: number;
-  cooking?: boolean;
-  grenadeEquipped?: boolean;
-  flashlight?: boolean | null;
-  laser?: boolean | null;
+  weaponName: string;
+  fireMode: WeaponMode;
+  reloading: boolean;
+  magazineOut: boolean;
+  reloadProgress: number;
+  time: number;
+  bandages: number;
+  healing: boolean;
+  lethalCount: number;
+  cooking: boolean;
+  grenadeEquipped: boolean;
+  flashlight: boolean | null;
+  laser: boolean | null;
 }
 
 export interface EquipmentSlot {
@@ -50,7 +50,7 @@ export class AmmoPanel {
     alpha: 0.34,
   }));
   update(s: AmmoState, rawDt: number): void {
-    updateSlot(this.equipment[0], s.bandages ?? 0, !!s.healing, rawDt);
-    updateSlot(this.equipment[1], s.lethalCount ?? 0, !!s.cooking || !!s.grenadeEquipped, rawDt);
+    updateSlot(this.equipment[0], s.bandages, s.healing, rawDt);
+    updateSlot(this.equipment[1], s.lethalCount, s.cooking || s.grenadeEquipped, rawDt);
   }
 }

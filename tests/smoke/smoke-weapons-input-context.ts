@@ -57,7 +57,7 @@ interface WeaponHarness {
   cancellations: string[];
   bodies: Array<PhysicsRigidBodyOptions | undefined>;
   player: PlayerSystem;
-  shots: { live: number; fired: number; impacts: number };
+  shots: { fired: number };
 }
 function makeHarness(): WeaponHarness {
   const input = new Input(fixture<HTMLCanvasElement>({}), { sensitivity: 1, invertY: false });
@@ -100,18 +100,15 @@ function makeHarness(): WeaponHarness {
   });
   wp.rng = new Rng(372);
   // A projectile spawn is the only per-pellet side effect of an accepted shot,
-  // so counting them measures real trigger output. `update()` copies
-  // `sim.stats.fired` back into `wp.stats.fired` every frame.
-  const shots = { live: 0, fired: 0, impacts: 0 };
+  // so counting them measures real trigger output.
+  const shots = { fired: 0 };
   wp.sim = fixture<ProjectileSim>({
-    spawn(): null {
+    spawn(): ReturnType<ProjectileSim['spawn']> {
       shots.fired++;
-      return null;
+      return fixture({});
     },
     clear(): void {},
-    stats: shots,
   });
-  wp.stats = { tris: 0, drawCalls: 0, live: 0, fired: 0 };
   wp.physics = new PhysicsSystem();
   const addRigidBody = wp.physics.addRigidBody.bind(wp.physics);
   wp.physics.addRigidBody = (options): ReturnType<PhysicsSystem['addRigidBody']> => {
@@ -1558,9 +1555,9 @@ for (const [name, gate] of INTERRUPTIONS) {
   const dirs: THREE.Vector3[] = [];
   h.wp.sim = fixture<ProjectileSim>({
     clear(): void {},
-    spawn(o): null {
+    spawn(o): ReturnType<ProjectileSim['spawn']> {
       dirs.push(o.dir.clone());
-      return null;
+      return fixture({});
     },
   });
   h.wp.viewmodel.syncToCamera = (): void => {};

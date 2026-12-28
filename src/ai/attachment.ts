@@ -36,7 +36,6 @@ export function checkAttachment(
     Math.abs(to.y - from.y) <= INFANTRY.arrivalHeight
   )
     return true;
-  this.stats.endpointChecks++;
   const c = this._probe;
   if (!c) return false;
   c.radius = radius;
@@ -87,11 +86,8 @@ export function checkAttachment(
         Object.is(c.velocity.x, vx) &&
         Object.is(c.velocity.y, velocityY) &&
         Object.is(c.velocity.z, vz)
-      ) {
-        this.stats.repeatedStates = (this.stats.repeatedStates ?? 0) + 1;
-        this.stats.savedMoves = (this.stats.savedMoves ?? 0) + maxSteps - i;
+      )
         return false;
-      }
       // Brent-style checkpoints also catch exact multi-step oscillation.
       // One comparison per step, constant storage, no epsilon or history map.
       if (++span === power) {

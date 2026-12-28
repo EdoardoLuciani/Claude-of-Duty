@@ -91,7 +91,6 @@ export class FxSystem {
   declare _sunCol: THREE.Vector3;
   declare _sunView: THREE.Vector3;
   declare _upView: THREE.Vector3;
-  declare _fog: THREE.Vector4;
   declare _p: THREE.Vector3;
   declare _n: THREE.Vector3;
   declare _p2: THREE.Vector3;
@@ -100,10 +99,9 @@ export class FxSystem {
   declare _tmpB: THREE.Vector3;
   declare _camPos: THREE.Vector3;
   declare _decalOpts: DecalOptions;
-  declare _off: Array<() => void>;
+  _off: Array<() => void> = [];
   /** Capture staging installed by `src/dev/`; null in normal play. */
   _debugTick: ((dt: number) => void) | null = null;
-  declare stats: { spawned: number; decals: number; live: number };
   declare _sunFactor: number;
   declare _suppressDecals: boolean;
   _warmScene: THREE.Scene | null = null;
@@ -200,7 +198,6 @@ export class FxSystem {
     this._sunCol = new THREE.Vector3(1, 0.93, 0.82);
     this._sunView = new THREE.Vector3(0, 1, 0);
     this._upView = new THREE.Vector3(0, 1, 0);
-    this._fog = new THREE.Vector4(0.62, 0.66, 0.72, 0);
 
     // scratch
     this._p = new THREE.Vector3();
@@ -232,7 +229,6 @@ export class FxSystem {
       const off = ctx.events.on(type, fn);
       this._off.push(off);
     };
-    this._off = [];
     on('bullet:impact', (e): void => this.onImpact(e));
     on('intel:secured', (e): void => this.onIntelSpark(e));
     on('intel:spark', (e): void => this.onIntelSpark(e));
@@ -247,8 +243,6 @@ export class FxSystem {
     on('player:footstep', (e): void => this.onFootstep(e));
 
     this._debugTick = null;
-
-    this.stats = { spawned: 0, decals: 0, live: 0 };
 
     // Attach stable view light identities before native graph prewarm to avoid
     // rebuilding first-person lighting on the first shot. Pooled lights start dark.
@@ -315,13 +309,9 @@ export class FxSystem {
     if (!this._viewAttached && this._viewmodelPresent()) this._attachView();
 
     const scratch = (this._warmScene ??= new THREE.Scene());
-    const compile = async (
-      meshes: Array<THREE.Object3D | null | undefined>,
-      camera: THREE.Camera
-    ): Promise<void> => {
+    const compile = async (meshes: THREE.Object3D[], camera: THREE.Camera): Promise<void> => {
       scratch.children.length = 0;
-      for (const m of meshes) if (m) scratch.children.push(m);
-      if (!scratch.children.length) return;
+      for (const m of meshes) scratch.children.push(m);
       try {
         await renderer.compileAsync(scratch, camera);
       } finally {
@@ -370,7 +360,6 @@ export class FxSystem {
     if (e.exit) energy *= 0.75;
     const spawn = e.exit ? spawnExit : spawnImpact;
     spawn(this, e.point, e.normal, e.incident, e.surface, energy);
-    this.stats.spawned++;
   }
 
   /** `weapon:fire` — set `e.fx === false` to suppress and drive FX yourself. */
@@ -465,9 +454,9 @@ export class FxSystem {
   }
 
   /** A travelling tracer round. */
-  tracer(from: THREE.Vector3, to: THREE.Vector3, speed: number | undefined): void {
+  tracer(from: THREE.Vector3, to: THREE.Vector3, speed: number): void {
     this.now = this.ctx.time.elapsed;
-    spawnTracer(this, from, to, speed ?? 0);
+    spawnTracer(this, from, to, speed);
   }
 
   /** Full explosion: fireball, shockwave, debris, smoke column, light, scorch. */
@@ -520,9 +509,7 @@ export class FxSystem {
     o.depth = opts.depth ?? Math.max(0.04, o.size * 0.32);
     o.flip = opts.flip ?? this.rng.float() < 0.5;
     o.now = this.now;
-    const ok = this.decals.add(o);
-    if (ok) this.stats.decals++;
-    return ok;
+    return this.decals.add(o);
   }
 
   /** Soot ring under an explosion. */
@@ -750,7 +737,6 @@ export class FxSystem {
     }
     this.decals.flush(this.now);
     this.hazeSys.update(this.now, depth);
-    this.stats.live = this.add.spawned + this.lit.spawned;
   }
 
   _syncLighting(ctx: FxContext): void {
@@ -766,18 +752,6 @@ export class FxSystem {
     this._ambTop.set(a * 0.78, a * 0.92, a * 1.25);
     this._ambBot.set(a * 0.5, a * 0.44, a * 0.38);
     this._upView.set(0, 1, 0).transformDirection(ctx.camera.matrixWorldInverse).normalize();
-
-    const fog = ctx.scene.fog;
-    if (fog) {
-      this._fog.set(
-        fog.color.r,
-        fog.color.g,
-        fog.color.b,
-        fog instanceof THREE.FogExp2 ? fog.density : 1 / Math.max(1, fog.far)
-      );
-    } else {
-      this._fog.w = 0;
-    }
 
     for (const l of this.layers) this._pushLighting(l);
     if (this._viewAttached) {
@@ -803,33 +777,32 @@ export class FxSystem {
     l.uniforms.uAmbTop.value.copy(this._ambTop);
     l.uniforms.uAmbBot.value.copy(this._ambBot);
     l.uniforms.uUpView.value.copy(this._upView);
-    l.uniforms.uFog.value.copy(this._fog);
   }
 
   // Engine teardown disposes every system, even one whose init never ran or failed.
   /* oxlint-disable typescript/no-unnecessary-condition */
   dispose(): void {
-    for (const off of this._off ?? []) off();
-    this._off = [];
+    for (const off of this._off.splice(0)) off();
     for (const l of [this.lit, this.add, this.motes, this.viewAdd, this.viewLit]) {
-      l.mesh.parent?.remove(l.mesh);
+      if (!l) continue;
+      l.mesh.removeFromParent();
       l.dispose();
     }
-    this.decals.mesh.parent?.remove(this.decals.mesh);
-    this.decals.dispose();
+    this.decals?.mesh.removeFromParent();
+    this.decals?.dispose();
     if (this.shells) {
-      this.shells.mesh.parent?.remove(this.shells.mesh);
-      this.shells.hullMesh.parent?.remove(this.shells.hullMesh);
+      this.shells.mesh.removeFromParent();
+      this.shells.hullMesh.removeFromParent();
       this.shells.dispose();
     }
-    this.hazeSys.dispose();
-    this.lights.dispose();
+    this.hazeSys?.dispose();
+    this.lights?.dispose();
     this.viewLights?.dispose();
     this.viewLights = null;
-    this._atlas.texture.dispose();
-    this._decalAtlas.albedo.dispose();
-    this._decalAtlas.normal.dispose();
-    this._decalAtlas.orm.dispose();
+    this._atlas?.texture.dispose();
+    this._decalAtlas?.albedo.dispose();
+    this._decalAtlas?.normal.dispose();
+    this._decalAtlas?.orm.dispose();
     disposeQuadSource();
   }
   /* oxlint-enable typescript/no-unnecessary-condition */

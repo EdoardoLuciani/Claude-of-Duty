@@ -103,11 +103,8 @@ export class Travel {
     this.pathGoalSurface = result.goalSurface;
     this.pathPending = false;
     const coverPathMax = this.coverPathMax;
-    // Unavailable navigation did not attempt the route or consume its cost limit.
-    if (reason !== 'nav-unavailable') {
-      this.waitingNav = false;
-      this.coverPathMax = Infinity;
-    }
+    this.waitingNav = false;
+    this.coverPathMax = Infinity;
     if (n > 0 && Number.isFinite(coverPathMax)) {
       if (this.routeLength(n) > coverPathMax) {
         agent.combat.rejectCover('cover-route-cost');
@@ -153,6 +150,6 @@ export class Travel {
 
   cancelProof(): void {
     const { agent } = this;
-    agent.ai.grid?.worker?.cancel(`${agent.id}:path`);
+    agent.ai.grid.worker?.cancel(`${agent.id}:path`);
   }
 }

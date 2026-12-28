@@ -10,13 +10,9 @@ export type ReactionBank = keyof typeof REACTION_URLS;
 export type ReactionKind = 'hurt' | 'death';
 export const REACTION_MIX = { gain: 1, send: 0.45 } as const;
 export function reactionKind(kind: string | undefined): ReactionKind | null {
-  return kind === 'death'
-    ? 'death'
-    : kind === 'hurt' || kind === 'pain' || kind === 'hit'
-      ? 'hurt'
-      : null;
+  return kind === 'death' || kind === 'hurt' ? kind : null;
 }
 export function reactionBank(voice: number, kind: ReactionKind): ReactionBank {
-  const actor = Number.isFinite(voice) ? Math.abs(Math.trunc(voice)) % 2 : 0;
+  const actor = Math.abs(Math.trunc(voice)) % 2;
   return `reaction-${actor === 0 ? 0 : 1}-${kind}`;
 }

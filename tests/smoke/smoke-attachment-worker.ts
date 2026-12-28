@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { mock } from 'node:test';
 
 import * as THREE from 'three';
 
+import { querySnapshot, restoreSnapshot } from '#query-snapshot';
+
 import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from '../../src/ai/attachment-queries.ts';
-import type { AttachmentOracle } from '../../src/ai/attachment-types.ts';
 import { canStand, checkAttachment } from '../../src/ai/attachment.ts';
 import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
 import type { NavCache } from '../../src/ai/nav.ts';
@@ -11,8 +13,8 @@ import { CoverMap, SurfaceNav } from '../../src/ai/nav.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
 import { CharacterController } from '../../src/physics/character.ts';
 import type { PhysicsSystem } from '../../src/physics/index.ts';
-import { MASK } from '../../src/physics/surfaces.ts';
-import { MovementWorker } from '../lib/ai-movement-fixture.ts';
+import { LAYER, MASK } from '../../src/physics/surfaces.ts';
+import { MovementWorker } from '../lib/attachment-worker-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 import { addTriangles, FLOOR } from '../lib/static-world.ts';
 
@@ -119,36 +121,28 @@ assert.equal(service.jobs.size, 0);
 assert.equal(run(), NAV_PENDING, 'late old-generation responses cannot populate proofs');
 result([...service.jobs.keys()][0], true);
 assert.equal(run(), true);
-for (const field of [
-  'stepHeight',
-  'slopeLimit',
-  'snapDistance',
-  'maxIterations',
-  'mask',
-] as const) {
-  controller[field] += 1;
-  assert.equal(run(), NAV_PENDING, `${field} invalidates`);
-  await service.start();
-  assert.equal(run(), NAV_PENDING);
-  result([...service.jobs.keys()][0], true);
-  assert.equal(run(), true);
-}
-controller.enabled = false;
-assert.equal(run(), NAV_PENDING);
-await service.start();
-nav.physics.gravity--;
-assert.equal(run(), NAV_PENDING);
-await service.start();
-nav.physics.MASK.CHARACTER++;
-assert.equal(run(), NAV_PENDING);
-await service.start();
 world.dirty = true;
 assert.equal(run(), NAV_PENDING);
 world.dirty = false;
+service.clear();
 assert.equal(run(), NAV_PENDING);
 service.update(1, new Set());
 assert.equal(service.jobs.size, 0, 'dead actors cancel work');
 assert(worker.messages.some((m): boolean => m.type === 'cancel'));
+// Queue and proof caches remain bounded per generation.
+service.clear();
+service.run(1, 'limits', (): void => {
+  for (let i = 0; i < 300; i++)
+    service.request(new THREE.Vector3(i * 1e-4, 0, 0), b, 0.36, 1.8, 80);
+});
+assert.equal(service.jobs.size, 256);
+assert.equal(service.stats.maxPending, 256);
+service.clear();
+for (let i = 0; i < 600; i++) service.remember(`bounded-${i}`, true);
+assert.equal(service.proofs.size, 512);
+assert.equal(service.proofs.has('bounded-0'), false);
+await service.start();
+assert.equal(service.proofs.size, 0, 'cache bound is per generation');
 assert.throws(
   (): unknown =>
     service.run(1, 'throw', (): never => {
@@ -205,7 +199,7 @@ const cancellation = messages[beforePruning];
 assert(cancellation.type === 'cancel');
 assert.deepEqual(cancellation.ids, [firstId, thirdId], 'cancel in submission order');
 assert.equal(pruning.stats.cancelled, 2);
-assert.equal(pruning.stats.pending, 3);
+assert.equal(pruning.jobs.size, 3);
 pruning.receive({ type: 'result', id: keptId, value: true, ms: 0, moves: 0 });
 const proofCount = pruning.proofs.size;
 pruning.cancel('7:path');
@@ -213,13 +207,13 @@ assert.deepEqual(messages.at(-1), { type: 'cancel', ids: [newId] });
 assert.deepEqual([...pruning.jobs.keys()], [otherId], 'unrelated actor work survives');
 assert.equal(pruning.scopes.has('7:path'), false);
 assert.equal(pruning.stats.cancelled, 3);
-assert.equal(pruning.stats.pending, 1);
+assert.equal(pruning.jobs.size, 1);
 assert.equal(pruning.proofs.size, proofCount, 'scope cancellation retains completed static proofs');
 pruning.receive({ type: 'result', id: newId, value: true, ms: 0, moves: 0 });
 assert.equal(pruning.proofs.size, proofCount, 'cancelled results cannot enter the proof cache');
 assert.equal(pruning.stats.stale, 1);
 pruning.dispose();
-assert.equal(pruning.stats.pending, 0);
+assert.equal(pruning.jobs.size, 0);
 
 // A ready lower-ranked candidate cannot leapfrog an unresolved better one,
 // and a pending attempt cannot release or acquire live cover claims.
@@ -266,22 +260,12 @@ service.dispose();
 assert(worker.terminated);
 
 // Endpoint caches must share the worker generation, including cached failures.
-const endpointResults = [];
-for (const change of ['controller-config', 'world-identity']) {
-  const makeWorld = (wall: boolean): StaticWorld => {
-    const w = new StaticWorld();
-    addTriangles(w, FLOOR, 'concrete');
-    if (wall)
-      addTriangles(
-        w,
-        [0.25, 0, -2, 0.25, 0, 2, 0.25, 3, 2, 0.25, 3, 2, 0.25, 3, -2, 0.25, 0, -2],
-        'concrete'
-      );
-    w.build();
-    return w;
-  };
+{
+  const w = new StaticWorld();
+  addTriangles(w, FLOOR, 'concrete');
+  w.build();
   const physics = fixture<PhysicsSystem>({
-    staticWorld: makeWorld(false),
+    staticWorld: w,
     gravity: -20,
     MASK: { ...MASK, CHARACTER: 259 },
     checkCapsule(a, b, r, m): boolean {
@@ -326,10 +310,6 @@ for (const change of ['controller-config', 'world-identity']) {
     meta: { ladders: [] },
     components: new Map([[1, 1]]),
     walkingComponents: new Map([[1, 1]]),
-    stats: fixture<SurfaceNav['stats'] & AttachmentOracle['stats']>(
-      { endpointChecks: 0, cacheHits: 0 },
-      ['repeatedStates', 'savedMoves']
-    ),
     query: fixture<SurfaceNav['query']>({
       findNearestPoly: (): ReturnType<SurfaceNav['query']['findNearestPoly']> => ({
         success: true,
@@ -358,37 +338,21 @@ for (const change of ['controller-config', 'world-identity']) {
     ref: 0,
   };
   assert.equal(grid.project(source, output, cache), 1);
-  assert(grid._probe);
-  if (change === 'controller-config') grid._probe.enabled = false;
-  else {
-    const replacement = makeWorld(true);
-    assert.equal(
-      replacement.version,
-      physics.staticWorld.version,
-      'replacement deliberately has the same numeric version'
-    );
-    physics.staticWorld = replacement;
-    grid._probe.world = replacement;
-  }
-  assert.equal(
-    grid.project(source, output, cache),
-    0,
-    `${change}: invalidate at use before service restart`
+  // Adding a wall bumps version and invalidates cached endpoint proofs before restart.
+  const wallId = addTriangles(
+    w,
+    [0.25, 0, -2, 0.25, 0, 2, 0.25, 3, 2, 0.25, 3, 2, 0.25, 3, -2, 0.25, 0, -2],
+    'concrete'
   );
+  w.build();
+  assert.equal(grid.project(source, output, cache), 0, 'revision invalidates before restart');
   await grid.worker.start();
   assert.equal(grid._checkAttachment(source, endpoint, 0.36, 1.8245, 80), false);
-  endpointResults.push([change, grid.project(source, output, cache)]);
-  if (change === 'controller-config') grid._probe.enabled = true;
-  else {
-    physics.staticWorld = makeWorld(false);
-    grid._probe.world = physics.staticWorld;
-  }
+  assert.equal(grid.project(source, output, cache), 0);
+  w.removeObject(wallId);
+  w.build();
   await grid.worker.start();
-  assert.equal(
-    grid.project(source, output, cache),
-    1,
-    `${change}: cached failure must also invalidate`
-  );
+  assert.equal(grid.project(source, output, cache), 1, 'cached failure invalidates after rebuild');
   const attach = grid.canAttach.bind(grid);
   let checks = 0,
     endpoints: [THREE.Vector3, THREE.Vector3] | undefined;
@@ -411,15 +375,6 @@ for (const change of ['controller-config', 'world-identity']) {
   assert(endpoints[0].equals(endpoint) && endpoints[1].equals(source));
   grid.worker.dispose();
 }
-
-assert.deepEqual(
-  endpointResults,
-  [
-    ['controller-config', 0],
-    ['world-identity', 0],
-  ],
-  'cached endpoints cannot bypass the new physical proof'
-);
 
 // Teardown while init waits must settle without leaving the deadline timer.
 const stalled = new AttachmentQueries(nav, {
@@ -449,10 +404,6 @@ const probe = fixture<SurfaceNav>({
   _p1: new THREE.Vector3(),
   canStand,
   repeatState: true,
-  stats: fixture<SurfaceNav['stats'] & AttachmentOracle['stats']>({ endpointChecks: 0 }, [
-    'repeatedStates',
-    'savedMoves',
-  ]),
   canAttach(...args): ReturnType<SurfaceNav['canAttach']> {
     return SurfaceNav.prototype.canAttach.apply(this, args);
   },
@@ -494,6 +445,116 @@ for (const x of [0, 0.0001, 0.1199999, 0.12, 0.1200001, 0.2, 1])
       }
     }
 assert(unknown > 0 && fast > 0);
+
+// Startup timeout, worker restart ignoring stale ready, and used-length snapshot BVH parity.
+{
+  const turn = (): Promise<void> =>
+    new Promise((resolve): NodeJS.Timeout => setTimeout(resolve, 0));
+  const until = async (ready: () => boolean): Promise<void> => {
+    while (!ready()) await turn();
+  };
+  const realSet = globalThis.setTimeout,
+    realClear = globalThis.clearTimeout;
+  const deadlines = new Map<unknown, () => void>();
+  const timeoutMock = mock.method(
+    globalThis,
+    'setTimeout',
+    (
+      fn: (...args: unknown[]) => void,
+      delay?: number,
+      ...args: unknown[]
+    ): ReturnType<typeof setTimeout> => {
+      const token = realSet(fn, delay, ...args);
+      if (delay === 10000) {
+        realClear(token);
+        deadlines.set(token, (): void => fn(...args));
+      }
+      return token;
+    }
+  );
+  globalThis.clearTimeout = (timer): void => {
+    if (!deadlines.delete(timer))
+      realClear(typeof timer === 'object' && timer !== null ? Number(timer) : timer);
+  };
+  try {
+    const timedOut = new AttachmentQueries(nav, {
+      workerFactory: (): MovementWorker => new MovementWorker({ silent: true }),
+    });
+    const started = timedOut.start();
+    await until((): boolean => deadlines.size > 0);
+    [...deadlines.values()][0]();
+    await assert.rejects(started, /deadline/);
+    assert(timedOut.error);
+    assert.equal(deadlines.size, 0);
+    timedOut.dispose();
+
+    const workers: MovementWorker[] = [];
+    const restarted = new AttachmentQueries(nav, {
+      workerFactory: (): MovementWorker => {
+        const w = new MovementWorker({ silent: true });
+        workers.push(w);
+        return w;
+      },
+    });
+    const first = restarted.start();
+    await until((): boolean => workers.length === 1);
+    const lateFirst = workers[0].onmessage;
+    const second = restarted.start();
+    await until((): boolean => workers.length === 2);
+    await first;
+    lateFirst?.call(workers[0], new MessageEvent('message', { data: { type: 'ready' } }));
+    assert.equal(restarted.ready, false, 'old ready cannot finish new initialization');
+    workers[1].deliver({ type: 'ready' });
+    await second;
+    assert(restarted.ready);
+    restarted.dispose();
+    assert.equal(deadlines.size, 0);
+  } finally {
+    timeoutMock.mock.restore();
+    globalThis.clearTimeout = realClear;
+  }
+
+  const snapWorld = new StaticWorld();
+  addTriangles(snapWorld, FLOOR, 'concrete');
+  snapWorld.addMesh(new THREE.Mesh(new THREE.PlaneGeometry(8, 8, 32, 32)), 'metal', LAYER.DEBRIS);
+  snapWorld.build();
+  const copy = await querySnapshot(snapWorld);
+  assert(copy);
+  assert(copy.snapshot.nodeBounds.length < snapWorld.nodeBounds.length);
+  const restored = restoreSnapshot(structuredClone(copy.snapshot, { transfer: copy.transfer }));
+  assert(copy.transfer.every((buf): boolean => buf.byteLength === 0));
+  assert(snapWorld.pos.byteLength > 0);
+  const boxes: Parameters<StaticWorld['queryAabb']>[] = [
+    [-0.3, -0.3, 0.01, 0.3, 0.3, 1, MASK.ALL],
+    [-0.2, -0.2, 0, 0.4, 0.4, 1, LAYER.STATIC],
+    [-4, -4, -1, 4, 4, 1, MASK.ALL],
+    [8, 0, 0, 9, 1, 1, MASK.ALL],
+  ];
+  for (const box of boxes) {
+    const expected = snapWorld.queryAabb(...box);
+    const actual = restored.queryAabb(...box);
+    assert.deepEqual(restored.candidates.slice(0, actual), snapWorld.candidates.slice(0, expected));
+  }
+  let clock = 0;
+  const clockMock = mock.method(performance, 'now', (): number => (clock += 3));
+  try {
+    for (const change of ['version', 'dirty', 'dispose', 'cancel'] as const) {
+      const w = new StaticWorld();
+      addTriangles(w, FLOOR, 'concrete');
+      w.build();
+      let current = true;
+      const pending = querySnapshot(w, (): boolean => current);
+      if (change === 'version') w.version++;
+      else if (change === 'dirty') w.dirty = true;
+      else if (change === 'dispose') w.dispose();
+      else current = false;
+      assert.equal(await pending, null, `${change} during copy aborts`);
+    }
+  } finally {
+    clockMock.mock.restore();
+  }
+}
+
 console.log(
-  'attachment worker: pending/claims, exact identity, revision/config, cancellation, errors, teardown and 84 prefix/zero-move cases'
+  'attachment worker: pending/claims, exact identity, revision, cancellation, errors, snapshots, teardown and 84 prefix/zero-move cases'
 );

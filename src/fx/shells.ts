@@ -161,11 +161,7 @@ export class ShellSystem {
     }
   }
 
-  spawn(
-    position: THREE.Vector3,
-    velocity?: Partial<Pick<THREE.Vector3, 'x' | 'y' | 'z'>> | null,
-    opts: ShellOptions = {}
-  ): ShellSlot {
+  spawn(position: THREE.Vector3, velocity: THREE.Vector3, opts: ShellOptions = {}): ShellSlot {
     const fx = this.fx;
     const rng = fx.rng;
     const index = this.cursor;
@@ -189,7 +185,7 @@ export class ShellSystem {
     // fatter.
     setCaseScale(slot, opts.caseLen, opts.caseRadius);
     slot.fade = 1;
-    const vel = this._vel.set(velocity?.x ?? 2.4, velocity?.y ?? 1.6, velocity?.z ?? 0);
+    const vel = this._vel.copy(velocity);
     // Real ejection is violent and always tumbling end over end. `weapons` may
     // publish the ejector-imparted spin rate; otherwise roll one.
     const spin = opts.spin !== undefined && opts.spin > 0 ? opts.spin : 0;

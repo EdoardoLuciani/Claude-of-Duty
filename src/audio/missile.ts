@@ -44,7 +44,7 @@ export class MissileVoice {
     this.emitter = emitter;
     this.startTime = when;
     this.node = gain(actx, 0);
-    const source = bank.source('pink', rng, 1, true);
+    const { node: source, offset } = bank.source('pink', rng, 1, true);
     this.source = source;
     this.tone = biquad(actx, 'lowpass', MISSILE_MIX.cutoff, 0.5);
     series(source, this.tone, this.node);
@@ -52,17 +52,11 @@ export class MissileVoice {
     this.source.onended = (): void => this._finish();
     this.node.gain.setValueAtTime(0, when);
     this.node.gain.linearRampToValueAtTime(1, when + MISSILE_MIX.fadeIn);
-    try {
-      source.start(when, source._offset);
-    } catch (error) {
-      this.dispose();
-      throw error;
-    }
+    source.start(when, offset);
   }
 
   move(position: MissilePosition, paused = false): void {
-    if (this.stopping || this.ended || !Number.isFinite(position.x + position.y + position.z))
-      return;
+    if (this.stopping || this.ended) return;
     this.emitter.moveTo(position.x, position.y, position.z, MISSILE_MIX.positionSmooth);
     this.setPaused(paused);
   }
@@ -107,11 +101,7 @@ export class MissileVoice {
   /** Immediate shutdown for graph disposal/terminal errors, even during a fade. */
   dispose(): void {
     if (this.ended) return;
-    try {
-      this.source.stop();
-    } catch {
-      /* source may not have started */
-    }
+    this.source.stop();
     this._finish();
   }
 }

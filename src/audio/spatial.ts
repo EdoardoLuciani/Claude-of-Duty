@@ -59,8 +59,8 @@ class Emitter {
   attached: AudioNode | null = null;
   tracked: boolean = false;
   pos: Point3 = { x: 0, y: 0, z: 0 };
-  _connected: AudioNode | false = false;
-  _sendConnected: AudioNode | false = false;
+  _connected: boolean = false;
+  _sendConnected: boolean = false;
 
   constructor(actx: BaseAudioContext, mixer: Mixer) {
     this.actx = actx;
@@ -114,11 +114,11 @@ class Emitter {
   connectOut(busNode: AudioNode, sendNode?: AudioNode | null): void {
     if (!this._connected) {
       this.panner.connect(busNode);
-      this._connected = busNode;
+      this._connected = true;
     }
     if (!this._sendConnected && sendNode) {
       this.sendGain.connect(sendNode);
-      this._sendConnected = sendNode;
+      this._sendConnected = true;
     }
   }
 
@@ -136,19 +136,11 @@ class Emitter {
     holdEmitterParam(this.distGain.gain, t);
     holdEmitterParam(this.sendGain.gain, t);
     if (this._connected) {
-      try {
-        this.panner.disconnect(this._connected);
-      } catch {
-        /* noop */
-      }
+      this.panner.disconnect();
       this._connected = false;
     }
     if (this._sendConnected) {
-      try {
-        this.sendGain.disconnect(this._sendConnected);
-      } catch {
-        /* noop */
-      }
+      this.sendGain.disconnect();
       this._sendConnected = false;
     }
     if (this.attached) {
@@ -172,29 +164,17 @@ class Emitter {
 }
 
 export class SpatialField {
-  actx!: BaseAudioContext;
-  mixer!: Mixer;
-  ctx!: SpatialContext | null;
-  /**
-   * @param {BaseAudioContext} actx
-   * @param {import('./mixer.ts').Mixer} mixer
-   * @param {object} ctx engine context (for physics raycasts); may be null
-   */
+  actx: BaseAudioContext;
+  mixer: Mixer;
+  ctx: SpatialContext;
   emitters: Emitter[] = [];
   // Preallocated scratch — update() must never allocate.
   _lp: Point3 = { x: 0, y: 1.6, z: 0 };
   _occOrigin: Point3 = { x: 0, y: 0, z: 0 };
   _occDir: Point3 = { x: 0, y: 0, z: 0 };
   _trackCursor: number = 0;
-  stats: { active: number; stolen: number; dropped: number; occlusionRays: number } = {
-    active: 0,
-    stolen: 0,
-    dropped: 0,
-    occlusionRays: 0,
-  };
-  occlusionEnabled: boolean = true;
 
-  constructor(actx: BaseAudioContext, mixer: Mixer, ctx: SpatialContext | null) {
+  constructor(actx: BaseAudioContext, mixer: Mixer, ctx: SpatialContext) {
     this.actx = actx;
     this.mixer = mixer;
     this.ctx = ctx;
@@ -264,9 +244,7 @@ export class SpatialField {
    * one — so a low crate does not fully mute a source behind it.
    */
   occlusionAt(x: number, y: number, z: number): number {
-    if (!this.occlusionEnabled) return 0;
-    const phys = this.ctx?.get('physics');
-    if (!phys) return 0;
+    const phys = this.ctx.get('physics');
     const l = this._lp;
     const dx = x - l.x,
       dy = y - l.y,
@@ -287,7 +265,6 @@ export class SpatialField {
       dir.z = z - o.z;
       const len = Math.hypot(dir.x, dir.y, dir.z);
       if (len < 1e-4) continue;
-      this.stats.occlusionRays++;
       const hit = phys.raycast(o, dir, len - 0.25, mask);
       if (hit.hit) {
         // A thin partition muffles less than a bunker wall: use how far past the
@@ -326,12 +303,8 @@ export class SpatialField {
           worst = e;
         }
       }
-      if (!worst || worst.priority > pri + 0.25) {
-        this.stats.dropped++;
-        return null;
-      }
+      if (!worst || worst.priority > pri + 0.25) return null;
       worst.detach();
-      this.stats.stolen++;
       em = worst;
     }
 
@@ -387,28 +360,17 @@ export class SpatialField {
 
   update(): void {
     const now = this.actx.currentTime;
-    let active = 0;
-    for (const e of this.emitters) {
-      if (e.free) continue;
-      if (!e.tracked && now > e.endTime) {
-        e.detach();
-        continue;
-      }
-      active++;
-    }
-    this.stats.active = active;
+    for (const e of this.emitters) if (!e.free && !e.tracked && now > e.endTime) e.detach();
 
     // Re-evaluate one tracked emitter per frame: 40 emitters at 60 fps is a
     // 1.5 Hz refresh worst case, which is plenty for beds and walking NPCs and
     // costs at most two raycasts a frame.
-    if (this.emitters.length) {
-      for (let n = 0; n < this.emitters.length; n++) {
-        this._trackCursor = (this._trackCursor + 1) % this.emitters.length;
-        const e = this.emitters[this._trackCursor];
-        if (!e.free && e.tracked) {
-          this.refresh(e);
-          break;
-        }
+    for (let n = 0; n < this.emitters.length; n++) {
+      this._trackCursor = (this._trackCursor + 1) % this.emitters.length;
+      const e = this.emitters[this._trackCursor];
+      if (!e.free && e.tracked) {
+        this.refresh(e);
+        break;
       }
     }
   }

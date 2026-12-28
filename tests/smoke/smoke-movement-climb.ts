@@ -111,38 +111,8 @@ for (const ladder of [authored, { ...authored, nx: 0, nz: -1 }]) {
   assert.equal(m._tryClimb(1), true);
   assert.deepEqual([m.climbMotion.nx, m.climbMotion.nz], [0, -1]);
 }
-for (const field of ['x', 'z', 'y0', 'y1', 'nx', 'nz']) {
-  for (const bad of [undefined, 'invalid', NaN, Infinity, -Infinity]) {
-    const ladder: Record<string, unknown> = { ...authored, [field]: bad };
-    if (bad === undefined) delete ladder[field];
-    // Deliberately enter as an untyped caller: WorldQueries must reject malformed ladders.
-    const malformedWorld: unknown = Reflect.construct(WorldQueries, [
-      { ...manifest, volumes: [ladder] },
-    ]);
-    assert.ok(malformedWorld instanceof WorldQueries);
-    const f = fixture(null, malformedWorld),
-      before = snapshot(f);
-    assert.equal(f.movement._tryClimb(1), false, `reject malformed ${field}: ${String(bad)}`);
-    assert.deepEqual(
-      snapshot(f),
-      before,
-      'malformed boundary cannot commit climb or character state'
-    );
-  }
-}
-for (const value of [null, undefined, 7, {}, { ladderAt: 1 }, { ladderAt: (): null => null }]) {
-  const f = fixture(null),
-    before = snapshot(f);
-  assert.throws(
-    (): unknown => parseWorldManifest({ ...manifest, volumes: [value] }),
-    /\[models\]/,
-    'malformed external volume data is rejected at the manifest boundary'
-  );
-  assert.equal(f.movement._tryClimb(1), false);
-  assert.deepEqual(snapshot(f), before);
-}
-for (const world of [undefined, { ladderAt: (): null => null }]) {
-  const f = fixture(null, world),
+{
+  const f = fixture(null, { ladderAt: (): null => null }),
     before = snapshot(f);
   assert.equal(f.movement._tryClimb(1), false, 'no ladder in reach');
   assert.deepEqual(snapshot(f), before);
@@ -153,5 +123,5 @@ assert.equal(
   'typed lookup borrows the validated ladder without hot-path allocations'
 );
 console.log(
-  'movement-climb: authored/alternate normals drive jump/top/bottom exits; malformed manifest/ladder data and absent ladders do not mutate state'
+  'movement-climb: authored/alternate normals drive jump/top/bottom exits; absent ladders do not mutate state'
 );

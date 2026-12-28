@@ -181,13 +181,12 @@ function tick(
     lastKnown: { x: 9, y: 0, z: 9 },
     lastKnownAge: 12,
   });
-  const wave = { number: 3, remaining: 6, total: 8, incoming: true, nextIn: 10 };
+  const wave = { number: 3, remaining: 6, incoming: true, nextIn: 10 };
   const ai = makeAi();
   ai.agents = Array.from({ length: 6 }, (): Agent => gameAgent());
   ai.getWaveState = (): {
     number: number;
     remaining: number;
-    total: number;
     incoming: boolean;
     nextIn: number;
   } => wave;
@@ -206,13 +205,12 @@ function tick(
     kills: 0,
     wave: wave.number,
     enemiesRemaining: wave.remaining,
-    waveTotal: wave.total,
     waveIncoming: wave.incoming,
     nextWaveIn: wave.nextIn,
   });
   // Issue 608: AI-on-AI grenade kills must not award player score/shop credits.
   const kill = { target: gameAgent(), amount: 250, killed: true, explosion: true };
-  for (const source of [gameAgent(), { team: 0 }, null, undefined]) {
+  for (const source of [gameAgent(), { team: 0 }, undefined]) {
     ctx.events.emit('damage:dealt', { ...kill, source });
     assert.equal(game.score, 0, 'non-player kills give no score');
     assert.equal(game.kills, 0, 'non-player kills give no kill credit');

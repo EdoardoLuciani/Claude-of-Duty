@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import type { SpawnSyncReturns } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -13,9 +12,8 @@ import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 const root = resolve(import.meta.dirname, '../..');
 const world = join(root, 'public/models/world');
 const baseline: unknown = JSON.parse(readFileSync(join(world, 'level.json'), 'utf8'));
-assert(isRecord(baseline) && isRecord(baseline.assets) && isRecord(baseline.stats));
+assert(isRecord(baseline) && isRecord(baseline.assets));
 const assets = baseline.assets;
-const stats = baseline.stats;
 const directory = mkdtempSync(join(tmpdir(), 'cod-world-validator-'));
 try {
   for (const kind of ['visual', 'collision', 'minimap', 'nav', 'sky']) {
@@ -42,129 +40,59 @@ try {
   assert.equal(badTransfer.status, 1);
   assert.match(badTransfer.stderr, /sky transfer is invalid/);
 
-  const moved = parseWorldManifest(baseline).transform.slice();
-  moved[12] += 1;
-  const staleBinding = run({ ...baseline, transform: moved });
-  assert.equal(staleBinding.status, 1);
-  assert.match(
-    staleBinding.stderr,
-    /sky transfer is invalid: invalid sky transfer transform mismatch/
-  );
-
-  const badMinimap = run({ ...baseline, assets: { ...assets, minimap: assets.visual } });
-  assert.equal(badMinimap.status, 1);
-  assert.match(badMinimap.stderr, /minimap filename does not match its content hash/);
-  assert.match(badMinimap.stderr, /minimap PNG is invalid/);
-
-  // Schema errors come from the manifest parser; cross-record errors are aggregated.
   const malformed = run({ ...baseline, transform: [1, 2] });
   assert.equal(malformed.status, 1);
   assert.match(malformed.stderr, /does not match the manifest schema.*world transform matrix/);
+
+  // Every error past the schema is reported in one run.
+  const json = Buffer.from(
+    JSON.stringify({
+      nodes: [
+        {
+          mesh: 0,
+          extras: { palette: 'missing', collision: false, owLodDist: -1 },
+          extensions: { EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: 0, SCALE: 1 } } },
+        },
+      ],
+      meshes: [{ primitives: [{ indices: 2 }] }],
+      accessors: [{ count: 2 }, { count: 3 }, { count: 5 }],
+    })
+  );
+  const padded = Buffer.alloc(Math.ceil(json.length / 4) * 4, 0x20);
+  json.copy(padded);
+  const glb = Buffer.alloc(20 + padded.length);
+  glb.write('glTF', 0, 'ascii');
+  glb.writeUInt32LE(2, 4);
+  glb.writeUInt32LE(glb.length, 8);
+  glb.writeUInt32LE(padded.length, 12);
+  glb.writeUInt32LE(0x4e4f534a, 16);
+  padded.copy(glb, 20);
+  const visual = 'invalid-visual.glb.gz';
+  writeFileSync(join(directory, visual), gzipSync(glb));
+  const moved = parseWorldManifest(baseline).transform.slice();
+  moved[12] += 1;
   const spawn = { id: 'duplicate', tag: 'a', position: [0, 0, 0], forward: [0, 0, 1], yaw: 0 };
   const broken = run({
     ...baseline,
+    transform: moved,
+    assets: { ...assets, visual, minimap: assets.visual },
     bounds: { min: [2, 0, 0], max: [1, 1, 1] },
     spawns: [spawn, spawn],
   });
   assert.equal(broken.status, 1);
   for (const message of [
+    'sky transfer is invalid: invalid sky transfer transform mismatch',
+    'minimap filename does not match its content hash',
+    'minimap PNG is invalid',
     'manifest bounds are inverted on axis 0',
     'duplicate spawn id "duplicate"',
+    'unknown or missing palette',
+    'invalid owLodDist',
+    'not divisible by three',
+    'inconsistent GPU instance accessor counts',
   ])
     assert(broken.stderr.includes(message), message);
-
-  for (const input of [null, []]) {
-    const invalidRoot = run(input);
-    assert.equal(invalidRoot.status, 1);
-    assert.match(invalidRoot.stderr, /expected a manifest object/);
-  }
-
-  const withGlb = (
-    kind: 'visual' | 'collision',
-    json: unknown,
-    assetStats: unknown = stats
-  ): SpawnSyncReturns<string> => {
-    const text = Buffer.from(JSON.stringify(json));
-    const padded = Buffer.alloc(Math.ceil(text.length / 4) * 4, 0x20);
-    text.copy(padded);
-    const glb = Buffer.alloc(20 + padded.length);
-    glb.write('glTF', 0, 'ascii');
-    glb.writeUInt32LE(2, 4);
-    glb.writeUInt32LE(glb.length, 8);
-    glb.writeUInt32LE(padded.length, 12);
-    glb.writeUInt32LE(0x4e4f534a, 16);
-    padded.copy(glb, 20);
-    const compressed = gzipSync(glb);
-    const hash = createHash('sha256').update(compressed).digest('hex').slice(0, 12);
-    const name = `invalid-${kind}.${hash}.glb.gz`;
-    writeFileSync(join(directory, name), compressed);
-    return run({ ...baseline, assets: { ...assets, [kind]: name }, stats: assetStats });
-  };
-  const invalidGlbRoot = withGlb('visual', null);
-  assert.equal(invalidGlbRoot.status, 1);
-  assert.match(invalidGlbRoot.stderr, /expected a glTF object/);
-
-  const invalidGeometry = withGlb('visual', {
-    nodes: [
-      {
-        mesh: 0,
-        extras: { palette: 'missing', collision: false, owLodDist: -1 },
-        extensions: { EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: 0, SCALE: 1 } } },
-      },
-    ],
-    meshes: [{ primitives: [{ indices: 2 }] }],
-    accessors: [{ count: 2 }, { count: 3 }, { count: 5 }],
-  });
-  assert.equal(invalidGeometry.status, 1);
-  assert.match(invalidGeometry.stderr, /unknown or missing palette/);
-  assert.match(invalidGeometry.stderr, /invalid owLodDist/);
-  assert.match(invalidGeometry.stderr, /not divisible by three/);
-  assert.match(invalidGeometry.stderr, /inconsistent GPU instance accessor counts/);
-
-  const invalidRecords = withGlb('visual', {
-    nodes: [null, { mesh: 0 }],
-    meshes: [{ primitives: [null] }],
-  });
-  assert.equal(invalidRecords.status, 1);
-  assert.match(invalidRecords.stderr, /invalid glTF node 0/);
-  assert.match(invalidRecords.stderr, /primitive 0 is invalid/);
-  assert.doesNotMatch(invalidRecords.stderr, /TypeError/);
-
-  for (const kind of ['visual', 'collision'] as const) {
-    const mesh: { primitives: unknown } = { primitives: [] };
-    const fixture = {
-      asset: { version: '2.0' },
-      nodes: [
-        {
-          mesh: 0,
-          extras: {
-            palette: 'concrete',
-            collision: false,
-            surface: 'concrete',
-            ballisticSurface: 'concrete',
-            sheetThickness: 0,
-          },
-        },
-      ],
-      meshes: [mesh],
-    };
-    const assetStats =
-      kind === 'visual'
-        ? { ...stats, drawCalls: 1, staticTris: 0, instTris: 0, instances: 0 }
-        : { ...stats, collideTris: 0 };
-    if (kind === 'visual') {
-      const emptyPrimitives = withGlb(kind, fixture, assetStats);
-      assert.equal(emptyPrimitives.status, 0, emptyPrimitives.stdout + emptyPrimitives.stderr);
-    }
-    mesh.primitives = 'corrupt';
-    const invalidPrimitives = withGlb(kind, fixture, assetStats);
-    assert.equal(invalidPrimitives.status, 1, invalidPrimitives.stdout + invalidPrimitives.stderr);
-    assert(invalidPrimitives.stderr.includes(`${kind} node 0 primitives must be an array`));
-    if (kind === 'visual') assert.doesNotMatch(invalidPrimitives.stderr, /manifest stats\./);
-  }
 } finally {
   rmSync(directory, { recursive: true, force: true });
 }
-console.log(
-  'world validator: valid products, aggregated diagnostics and malformed JSON/GLB rejection'
-);
+console.log('world validator: valid products and aggregated diagnostics');

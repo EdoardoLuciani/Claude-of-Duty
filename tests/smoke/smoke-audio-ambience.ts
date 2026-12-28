@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { Ambience } from '../../src/audio/ambience.ts';
+import { classifySpace } from '../../src/audio/ir.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { fixtureEntries } from '../lib/audio-fixture.ts';
 
@@ -8,12 +9,11 @@ import { fixtureEntries } from '../lib/audio-fixture.ts';
 // create a continuous noise source. Native mix tests also assert exact silence.
 for (const seed of [1907, 3074, 7528]) {
   const ambience = new Ambience(new Rng(seed));
-  const counts = { volley: 0, boom: 0, oneshot: 0, chatter: 0 };
+  const counts = { volley: 0, boom: 0, oneshot: 0 };
   const api = {
     distantVolley: (): number => counts.volley++,
     distantBoom: (): number => counts.boom++,
     oneShot: (): number => counts.oneshot++,
-    distantChatter: (): number => counts.chatter++,
   };
   ambience.update(120, api);
   assert(
@@ -28,7 +28,6 @@ for (const seed of [1907, 3074, 7528]) {
     oneshot: [5, 17],
   }))
     assert(timers[name] >= min && timers[name] < max, `${name}: initial timing retained`);
-  assert(!('chatter' in timers), 'no phantom tactical-voice timer');
   ambience.start();
   assert.deepEqual(ambience._timers, timers, 'start remains idempotent');
   for (let frame = 0; frame < 7200; frame++) ambience.update(1 / 60, api);
@@ -39,7 +38,6 @@ for (const seed of [1907, 3074, 7528]) {
   const before = { ...counts };
   const stoppedTimers = { ...ambience._timers };
   ambience.dispose();
-  ambience.dispose();
   ambience.update(120, api);
   assert.deepEqual(counts, before, 'disposed scheduler emits no events');
   assert.deepEqual(ambience._timers, stoppedTimers, 'disposed timers do not advance');
@@ -49,7 +47,24 @@ for (const seed of [1907, 3074, 7528]) {
     (['volley', 'boom', 'oneshot'] as const).every((name): boolean => counts[name] > before[name]),
     'sparse events resume after restarting'
   );
-  assert.equal(counts.chatter, 0, 'ambient events never fabricate tactical callouts');
   ambience.dispose();
+}
+
+// Space classification excludes the ceiling from the horizon median.
+{
+  const weights = { tight: 0, room: 0, street: 0, tunnel: 0, open: 0 };
+  const hits = new Float64Array(17).fill(2);
+  hits.fill(16, 8, 16);
+  classifySpace(hits, 40, weights);
+  assert.equal(weights.tight, 0);
+  assert.ok(weights.room > 0);
+  classifySpace(new Float64Array(9).fill(40), 40, weights);
+  assert.deepEqual(weights, {
+    tight: 0,
+    room: 0,
+    street: 0,
+    tunnel: 0,
+    open: 1,
+  });
 }
 console.log('PASS: quiet ambience scheduler, sparse events, start/stop/restart');

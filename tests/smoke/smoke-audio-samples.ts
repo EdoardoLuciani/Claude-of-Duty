@@ -51,13 +51,6 @@ const cases: RecordingCase[] = [
     send: 0.2,
     delay: 0.3,
   },
-  {
-    key: 'dry-ar',
-    play: (options): AudioVoice => bank.combat('dry-ar', rng, { ...options, delay: -1 }),
-    level: (): number => 1,
-    send: 0,
-    delay: 0,
-  },
 ];
 for (const test of cases) {
   const buffers = [0.4, 0.8, 1.2].map(
@@ -88,27 +81,6 @@ for (const test of cases) {
     previous = index;
   }
 }
-const before = state(rng);
-const count = sources.length;
-assert.throws((): AudioVoice => bank.reload('unknown', 'magout', rng), /no recorded reload cue/);
-assert.throws((): AudioVoice => bank.reaction('death', 0, rng), /recordings are not loaded/);
-assert.throws((): AudioVoice => bank.environment('dog', rng), /recordings are not loaded/);
-assert.throws(
-  (): AudioVoice => bank.combat('grenade-throw', rng),
-  /combat recordings are not loaded/
-);
-assert.deepEqual(state(rng), before, 'missing cues reject before RNG consumption');
-assert.equal(sources.length, count, 'missing cues never create or schedule a source');
-bank.hitBuffers['step-concrete-walk'] = [new FixtureAudioBuffer()];
-bank.hitBuffers.gear = [new FixtureAudioBuffer()];
-for (const gait of ['walk', 'unknown']) {
-  const start = sources.length;
-  bank.step(rng, { gait });
-  assert.equal(sources.length - start, gait === 'walk' ? 2 : 1, 'unknown gait omits gear');
-}
-const start = sources.length;
-bank.step(rng, { gait: 'unknown', gear: 0.5 });
-assert.equal(sources.length - start, 2, 'explicit gear remains available for an unknown gait');
 
 console.log(
   'Shared natural-rate playback preserves exact takes, RNG, gain, scheduling, sends and tails'

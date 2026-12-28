@@ -135,14 +135,14 @@ export const worley = Fn<[Node<'vec2'>, Node<'vec2'>, Node<'float'>], Node<'vec4
 export const scratches = (
   p: Node<'vec2'>,
   period: Node<'vec2'>,
-  stretch: Node<'float'> | number,
-  slope: Node<'float'> | number,
-  thin: Node<'float'> | number
+  stretch: number,
+  slope: number,
+  thin: number
 ): Node<'float'> => {
   const q = vec2(p.x.add(p.y.mul(slope)), p.y.mul(stretch));
   const tile = vec2(period.x, period.y.mul(stretch));
   const n = fbm01(fbm4(q, tile, 0.5));
-  const edge = typeof thin === 'number' ? float(thin) : thin;
+  const edge = float(thin);
   return smoothstep(edge, edge.add(0.06), n).mul(
     smoothstep(edge.add(0.06), edge.add(0.2), n).oneMinus()
   );

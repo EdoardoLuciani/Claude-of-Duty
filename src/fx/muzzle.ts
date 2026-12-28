@@ -35,8 +35,6 @@ interface MuzzleWeapon {
   id?: string;
   muzzleGas?: MuzzleGas;
   class?: string;
-  kind?: string;
-  name?: string;
 }
 type MuzzleFx = Pick<
   FxSystem,
@@ -98,16 +96,7 @@ const MUZZLE_PROFILES = {
   suppressed: { scale: 0.34, lobes: 2, jet: 0.4, light: 36, smoke: 1.6, temp: 1.1, sparks: 2 },
 } satisfies Record<string, MuzzleProfile>;
 /** Substring-match order (declaration order), hoisted so per-shot lookup allocates nothing. */
-const PROFILE_ENTRIES: ReadonlyArray<readonly [string, MuzzleProfile]> = [
-  ['rifle', MUZZLE_PROFILES.rifle],
-  ['carbine', MUZZLE_PROFILES.carbine],
-  ['smg', MUZZLE_PROFILES.smg],
-  ['pistol', MUZZLE_PROFILES.pistol],
-  ['shotgun', MUZZLE_PROFILES.shotgun],
-  ['sniper', MUZZLE_PROFILES.sniper],
-  ['lmg', MUZZLE_PROFILES.lmg],
-  ['suppressed', MUZZLE_PROFILES.suppressed],
-];
+const PROFILE_ENTRIES = Object.entries<MuzzleProfile>(MUZZLE_PROFILES);
 
 // The measured rifle pulse in Pemčák et al. (2024), Fig. 6, is nearly gone by 6 ms.
 // https://doi.org/10.3849/aimt.01843
@@ -193,11 +182,10 @@ function profileFor(weapon?: string | MuzzleWeapon): MuzzleProfile {
   if (!weapon) return MUZZLE_PROFILES.rifle;
   if (typeof weapon !== 'string' && weapon.muzzleGas === 'trapped')
     return MUZZLE_PROFILES.suppressed;
-  const key =
-    typeof weapon === 'string' ? weapon : (weapon.class ?? weapon.id ?? weapon.kind ?? weapon.name);
+  const key = typeof weapon === 'string' ? weapon : (weapon.class ?? weapon.id);
   if (!key) return MUZZLE_PROFILES.rifle;
   const k = key.toLowerCase();
-  for (const [name, profile] of PROFILE_ENTRIES) if (k.includes(name)) return profile;
+  for (const entry of PROFILE_ENTRIES) if (k.includes(entry[0])) return entry[1];
   return MUZZLE_PROFILES.rifle;
 }
 
@@ -230,7 +218,7 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   // Approximate averaging a brief pulse over the frame. At low FPS, the
   // displayed frame persists longer, so show less glare rather than more.
   const shutter = fx.ctx.time.dt;
-  const ported = typeof o.weapon === 'object' && o.weapon.muzzleGas === 'ported';
+  const ported = typeof o.weapon !== 'string' && o.weapon?.muzzleGas === 'ported';
   const device = ported ? PORTED.flash : FLASH_HIDER;
   const classCd = (prof.light / MUZZLE_PROFILES.rifle.light) * FLASH_PEAK_CD * device;
   const pulse =

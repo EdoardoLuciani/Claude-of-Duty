@@ -52,7 +52,7 @@ for (const failure of [null, 'thrown', 'graph']) {
     viewScene: engine.viewScene,
     providers: { render },
   });
-  registry.add('world', new WorldSystem());
+  registry.addConstructor(WorldSystem);
   for (const dep of WorldSystem.deps) addLifecycle(registry, dep, {});
   addLifecycle(registry, 'early', {
     prewarmMaterials(): () => void {
@@ -105,17 +105,14 @@ for (const failure of [null, 'thrown', 'graph']) {
   originalTarget.dispose();
 }
 
-for (const renderer of [
-  fixture<Renderer>({}),
-  fixture<Renderer>({
+{
+  const fx = new FxSystem();
+  const render = new RenderSystem();
+  render.renderer = fixture<Renderer>({
     async compileAsync(): Promise<void> {
       throw Error('native compile rejection');
     },
-  }),
-]) {
-  const fx = new FxSystem();
-  const render = new RenderSystem();
-  render.renderer = renderer;
+  });
   fx.render = render;
   fx.ctx = createTestContext();
   fx._viewAttached = true;
@@ -129,7 +126,7 @@ for (const renderer of [
   });
   await assert.rejects(
     (): ReturnType<FxSystem['prewarmMaterials']> => fx.prewarmMaterials(),
-    /compileAsync|native compile rejection/
+    /native compile rejection/
   );
   assert.equal(fx._warmScene?.children.length, 0, 'failed FX compile detaches borrowed meshes');
 }

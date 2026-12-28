@@ -19,4 +19,6 @@ export const EVIDENCE = {
   FIRE: 'fire',
   REPORT: 'report',
   CRACK: 'crack', // a point on a round's path, not a contact: the weakest evidence
-};
+} as const;
+
+export type EvidenceKind = (typeof EVIDENCE)[keyof typeof EVIDENCE];

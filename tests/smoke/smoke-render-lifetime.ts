@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
-import { screenUV, texture } from 'three/tsl';
+import { Texture } from 'three';
+import { screenUV, texture, vec3, vec4 } from 'three/tsl';
 import {
   type Node,
   PerspectiveCamera,
@@ -13,6 +14,7 @@ import {
   TextureNode,
 } from 'three/webgpu';
 
+import { createFogCompute } from '../../src/render/fog-compute-webgpu.ts';
 import { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { createWorldViewPipeline } from '../../src/render/webgpu-pipeline.ts';
 import { fixture } from '../lib/fixture.ts';
@@ -118,6 +120,20 @@ assert.equal(
   activeHook,
   'old readback completion must not detach the new graph'
 );
+
+// Exercise the pinned compute API on fog compute nodes.
+const fogDepth = new Texture();
+const fog = createFogCompute((): Node<'vec3'> => vec3(0), {
+  color: vec4(0),
+  depth: texture(fogDepth),
+});
+for (const node of fog.computeNodes) {
+  assert.deepEqual(node.workgroupSize, [8, 8, 1]);
+  assert.deepEqual(node.dispatchSize, [1, 1, 1]);
+  assert.equal(node.count, null);
+}
+fog.dispose();
+fogDepth.dispose();
 next.dispose();
 assert.equal(captureMethod(view, 'onBeforeRender'), original);
 console.log('frame graph owns converted RTTs, not borrowed textures or replacement callbacks');

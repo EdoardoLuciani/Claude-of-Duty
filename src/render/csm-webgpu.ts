@@ -1,5 +1,6 @@
 import { CSMFrustum } from 'three/addons/csm/CSMFrustum.js';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
+import type { CSMShadowNodeData } from 'three/addons/csm/CSMShadowNode.js';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
 import type { FnNode } from 'three/src/nodes/tsl/TSLCore.js';
 import {
@@ -24,7 +25,6 @@ import {
 } from 'three/tsl';
 import {
   DepthTexture,
-  DirectionalLight,
   LessEqualCompare,
   LinearFilter,
   Matrix4,
@@ -33,6 +33,7 @@ import {
 } from 'three/webgpu';
 import type {
   ConstNode,
+  DirectionalLight,
   DirectionalLightShadow,
   Node,
   PerspectiveCamera,
@@ -78,12 +79,17 @@ const _slice = new CSMFrustum();
 const _corners = [_slice.vertices.near, _slice.vertices.far];
 const _sun = new Vector3();
 export class StableCSMShadowNode extends CSMShadowNode {
+  declare light: DirectionalLight;
   declare _stableOutput: ReturnType<CSMShadowNode['setup']>;
   declare _stableFade: boolean;
   declare _stableCascades: number;
   _cameraProjection = new Matrix4();
   _lastSun = new Vector3();
   _nextFar = 0;
+
+  constructor(light: DirectionalLight, data?: CSMShadowNodeData) {
+    super(light, data);
+  }
 
   override updateFrustums(): void {
     super.updateFrustums();
@@ -95,8 +101,7 @@ export class StableCSMShadowNode extends CSMShadowNode {
   // The first real frame redraws every map; warm frames drew them empty.
   prepareCascades(): void {
     const { camera, light } = this;
-    // Cold setup draws all maps with Three's defaults; setup() requires a sun.
-    if (!camera || !(light instanceof DirectionalLight)) return;
+    if (!camera) return;
     const refit = !this._cameraProjection.equals(camera.projectionMatrix);
     if (refit) this.updateFrustums();
     _sun.subVectors(light.target.position, light.position).normalize();
@@ -151,8 +156,6 @@ export class StableCSMShadowNode extends CSMShadowNode {
     for (const light of this.lights) {
       const shadow = light.shadow;
       if (!shadow) continue;
-      if (!(this.light instanceof DirectionalLight))
-        throw new Error('[render] CSM requires a directional light');
       shadow.biasNode ??= cascadeBias(shadow, this.light);
     }
     return this._stableOutput;

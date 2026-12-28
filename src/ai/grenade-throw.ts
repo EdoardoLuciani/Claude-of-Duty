@@ -19,7 +19,6 @@ export class GrenadeThrow {
 
   tryThrow(target: THREE.Vector3, dist: number): void {
     const { agent } = this;
-    if (agent.climb.live) return;
     const sq = agent.squad;
     const flush = !!(sq?.wantFlush && this.held);
     if (
@@ -32,7 +31,6 @@ export class GrenadeThrow {
       agent.lastKnownAge < 1.5
     ) {
       if (this.unsafe(target)) {
-        agent.ai.stats.grenadeHolds++;
         this.cooldown = 0.45;
         if (flush) sq.flushFails++;
       } else if (!sq || sq.requestGrenade()) {

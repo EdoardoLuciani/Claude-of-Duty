@@ -6,33 +6,30 @@
 
 import * as THREE from 'three';
 
+import { DEG } from '../core/math.ts';
 import { closestPtSegSeg, makeClosest } from './math.ts';
 import { MASK, SURFACE_PROPS } from './surfaces.ts';
 
-const DEG = Math.PI / 180;
 type XYZ = readonly [number, number, number];
 interface BoneSpec {
   name: string;
   head: XYZ;
   tail: XYZ;
-  radius?: number;
-  mass?: number;
-  parent?: number;
-  cone?: number;
-  twist?: number;
+  radius: number;
+  mass: number;
+  parent: number;
+  cone: number;
+  twist: number;
 }
 interface RagdollOptions {
-  gravity?: number;
-  iterations?: number;
-  mask?: number;
-  damping?: number;
-  friction?: number;
-  userData?: unknown;
-  actor?: unknown;
-  bones?: BoneSpec[];
-  height?: number;
-  mass?: number;
-  transform?: THREE.Matrix4;
+  /** m/s^2 (negative) */
+  gravity: number;
+  /** Gauss-Seidel iterations per fixed step */
+  iterations: number;
+  actor: unknown;
+  spec: BoneSpec[];
+  /** The skeleton bone each spec entry drives. */
+  boneMap: THREE.Bone[];
 }
 interface RagdollWorld {
   triCount: number;
@@ -61,108 +58,36 @@ interface RagdollBounds {
   maxz: number;
 }
 interface SkeletonSpecOptions {
-  mass?: number;
-  stubLength?: number;
-  radiusRatio?: number;
-  cone?: number;
-  twist?: number;
+  mass: number;
+  radiusRatio: number;
+  cone: number;
+  twist: number;
 }
 function isBone(object: THREE.Object3D | null): object is THREE.Bone {
   return object instanceof THREE.Bone;
 }
 
-/**
- * A 15-capsule humanoid sized from a total height, in the actor's local frame
- * (feet at y = 0, +Z forward). Proportions are the standard 7.5-head figure.
- */
-function humanoidSpec(height = 1.8, scaleMass = 82): BoneSpec[] {
-  const h = height;
-  const M = scaleMass;
-  const y = (f: number): number => h * f;
-  const b = (
-    name: string,
-    hx: number,
-    hy: number,
-    hz: number,
-    tx: number,
-    ty: number,
-    tz: number,
-    r: number,
-    m: number,
-    parent: number,
-    cone: number,
-    twist: number
-  ): BoneSpec => ({
-    name,
-    head: [hx, hy, hz],
-    tail: [tx, ty, tz],
-    radius: r * h,
-    mass: m * M,
-    parent,
-    cone: cone * DEG,
-    twist: twist * DEG,
-  });
-  const sh = h * 0.105; // half shoulder width
-  const hip = h * 0.055;
-  const spec = [
-    /* 0 */ b('pelvis', 0, y(0.53), 0, 0, y(0.63), 0, 0.085, 0.14, -1, 0, 0),
-    /* 1 */ b('spine', 0, y(0.63), 0, 0, y(0.74), 0, 0.082, 0.12, 0, 22, 18),
-    /* 2 */ b('chest', 0, y(0.74), 0, 0, y(0.83), 0, 0.088, 0.19, 1, 20, 15),
-    /* 3 */ b('neck', 0, y(0.83), 0, 0, y(0.875), 0, 0.042, 0.02, 2, 30, 25),
-    /* 4 */ b('head', 0, y(0.875), 0, 0, y(0.97), 0.01, 0.062, 0.07, 3, 42, 30),
-  ];
-  for (let side = -1; side <= 1; side += 2) {
-    const suffix = side < 0 ? 'L' : 'R';
-    const shoulder = side * sh;
-    const elbow = shoulder + side * h * 0.015;
-    const wrist = shoulder + side * h * 0.02;
-    const parent = spec.length;
-    spec.push(
-      b(`upperArm${suffix}`, shoulder, y(0.815), 0, elbow, y(0.65), 0, 0.045, 0.027, 2, 85, 60),
-      b(`forearm${suffix}`, elbow, y(0.65), 0, wrist, y(0.5), 0, 0.037, 0.018, parent, 80, 45),
-      b(`hand${suffix}`, wrist, y(0.5), 0, wrist, y(0.44), 0, 0.032, 0.006, parent + 1, 55, 40)
-    );
-  }
-  for (let side = -1; side <= 1; side += 2) {
-    const suffix = side < 0 ? 'L' : 'R';
-    const thigh = side * hip;
-    const shin = thigh * 1.05;
-    const parent = spec.length;
-    spec.push(
-      b(`thigh${suffix}`, thigh, y(0.53), 0, shin, y(0.29), 0, 0.062, 0.1, 0, 75, 35),
-      b(`shin${suffix}`, shin, y(0.29), 0, shin, y(0.055), 0, 0.048, 0.045, parent, 70, 20)
-    );
-  }
-  return spec;
-}
-
+const LINEAR_DAMPING = 0.985;
+const FRICTION = 0.72;
 const MAX_PARTICLE_STEP = 0.35; // metres per fixed step, anti-explosion clamp
 const SLEEP_MOTION = 0.0022;
 const SLEEP_TIME = 0.6;
-
-let _nextRagdollId = 1;
 
 const vertexKey = (x: number, y: number, z: number): string =>
   `${Math.round(x * 1000)},${Math.round(y * 1000)},${Math.round(z * 1000)}`;
 
 export class Ragdoll {
-  id: number = _nextRagdollId++;
-  declare world: RagdollWorld | null;
+  declare world: RagdollWorld;
   declare gravity: number;
   declare iterations: number;
-  declare mask: number;
-  declare linearDamping: number;
-  declare friction: number;
-  declare userData: unknown;
   declare actor: unknown;
-  declare spec: BoneSpec[];
+  declare boneNames: readonly string[];
   declare boneCount: number;
   declare particleCount: number;
   declare boneHead: Int32Array;
   declare boneTail: Int32Array;
   declare boneLen: Float32Array;
   declare boneRadius: Float32Array;
-  declare boneMass: Float32Array;
   declare boneParent: Int32Array;
   declare boneCone: Float32Array;
   declare boneTwist: Float32Array;
@@ -174,27 +99,15 @@ export class Ragdoll {
   declare qy: Float64Array;
   declare qz: Float64Array;
   declare invMass: Float64Array;
-  declare skeleton: THREE.Skeleton | null;
   declare boneLocalOffset: Float64Array;
   declare boneRestDirection: Float64Array;
   declare boneRestOffset: Float64Array;
   declare attachmentBones: Int32Array;
-  declare selfPairs: Uint16Array | Int32Array;
+  declare selfPairs: Int32Array;
   declare _sleepWritten: boolean;
-  /**
-   * @param {StaticWorld} world
-   * @param {object} opts
-   *   bones      bone spec array (see humanoidSpec)
-   *   transform  THREE.Matrix4 placing the spec into world space
-   *   gravity    m/s^2 (negative)
-   *   iterations Gauss-Seidel iterations per fixed step
-   */
-  alive: boolean = true;
   sleeping: boolean = false;
   sleepTimer: number = 0;
-  age: number = 0;
-  // skeleton binding (filled by adoptSkeleton)
-  bones3D: Array<THREE.Bone | null> | null = null;
+  declare bones3D: THREE.Bone[];
   _m4: THREE.Matrix4 = new THREE.Matrix4();
   _m4b: THREE.Matrix4 = new THREE.Matrix4();
   _q: THREE.Quaternion = new THREE.Quaternion();
@@ -204,18 +117,14 @@ export class Ragdoll {
   aabb: RagdollBounds = { minx: 0, miny: 0, minz: 0, maxx: 0, maxy: 0, maxz: 0 };
   _ss: ReturnType<typeof makeClosest> = makeClosest();
 
-  constructor(world: RagdollWorld | null, opts: RagdollOptions = {}) {
+  constructor(world: RagdollWorld, opts: RagdollOptions) {
     this.world = world;
-    this.gravity = opts.gravity ?? -20.6;
-    this.iterations = opts.iterations ?? 6;
-    this.mask = opts.mask ?? MASK.DEBRIS;
-    this.linearDamping = opts.damping ?? 0.985;
-    this.friction = opts.friction ?? 0.72;
-    this.userData = opts.userData ?? null;
-    this.actor = opts.actor ?? null;
+    this.gravity = opts.gravity;
+    this.iterations = opts.iterations;
+    this.actor = opts.actor;
 
-    const spec = opts.bones ?? humanoidSpec(opts.height ?? 1.8, opts.mass ?? 82);
-    this.spec = spec;
+    const { spec } = opts;
+    this.boneNames = spec.map((s): string => s.name);
     const nb = spec.length;
     this.boneCount = nb;
 
@@ -225,27 +134,18 @@ export class Ragdoll {
       pz: number[] = [],
       pm: number[] = [];
     const map = new Map<string, number>();
-    const mat = opts.transform ?? null;
-    const _v = new THREE.Vector3();
-    const storePoint = (): number => {
-      const index = px.length;
-      px.push(_v.x);
-      py.push(_v.y);
-      pz.push(_v.z);
-      pm.push(0);
-      return index;
-    };
-    const addPoint = (arr: XYZ): number => {
-      _v.set(arr[0], arr[1], arr[2]);
-      if (mat) _v.applyMatrix4(mat);
-      return map.getOrInsertComputed(vertexKey(_v.x, _v.y, _v.z), storePoint);
-    };
+    const addPoint = ([x, y, z]: XYZ): number =>
+      map.getOrInsertComputed(vertexKey(x, y, z), (): number => {
+        px.push(x);
+        py.push(y);
+        pz.push(z);
+        return pm.push(0) - 1;
+      });
 
     this.boneHead = new Int32Array(nb);
     this.boneTail = new Int32Array(nb);
     this.boneLen = new Float32Array(nb);
     this.boneRadius = new Float32Array(nb);
-    this.boneMass = new Float32Array(nb);
     this.boneParent = new Int32Array(nb);
     this.boneCone = new Float32Array(nb);
     this.boneTwist = new Float32Array(nb);
@@ -258,13 +158,12 @@ export class Ragdoll {
       const c = addPoint(s.tail);
       this.boneHead[i] = a;
       this.boneTail[i] = c;
-      this.boneRadius[i] = s.radius ?? 0.06;
-      this.boneMass[i] = s.mass ?? 4;
-      this.boneParent[i] = s.parent ?? -1;
-      this.boneCone[i] = s.cone ?? 70 * DEG;
-      this.boneTwist[i] = s.twist ?? 40 * DEG;
-      pm[a] += this.boneMass[i] * 0.5;
-      pm[c] += this.boneMass[i] * 0.5;
+      this.boneRadius[i] = s.radius;
+      this.boneParent[i] = s.parent;
+      this.boneCone[i] = s.cone;
+      this.boneTwist[i] = s.twist;
+      pm[a] += s.mass * 0.5;
+      pm[c] += s.mass * 0.5;
       this.boneUp[i * 3] = 0;
       this.boneUp[i * 3 + 1] = 0;
       this.boneUp[i * 3 + 2] = 1;
@@ -319,6 +218,7 @@ export class Ragdoll {
     this._updateAabb();
 
     this.selfPairs = this._buildSelfPairs();
+    this._adoptSkeleton(opts.boneMap);
   }
 
   _closestBones(i: number, j: number): number {
@@ -441,11 +341,10 @@ export class Ragdoll {
   }
 
   step(dt: number): void {
-    if (!this.alive || this.sleeping) return;
-    this.age += dt;
+    if (this.sleeping) return;
     const n = this.particleCount;
     const g = this.gravity * dt * dt;
-    const damp = this.linearDamping;
+    const damp = LINEAR_DAMPING;
     let motion = 0;
 
     // --- Verlet integration ---
@@ -658,7 +557,7 @@ export class Ragdoll {
   /** Capsule bones vs the static world, with friction against the previous position. */
   _solveContacts(applyFriction: boolean): void {
     const w = this.world;
-    if (!w || w.triCount === 0) return;
+    if (w.triCount === 0) return;
     for (let i = 0; i < this.boneCount; i++) {
       const a = this.boneHead[i],
         c = this.boneTail[i];
@@ -671,7 +570,7 @@ export class Ragdoll {
         this.py[c],
         this.pz[c],
         r,
-        this.mask,
+        MASK.DEBRIS,
         0
       );
       if (n === 0) continue;
@@ -699,8 +598,7 @@ export class Ragdoll {
         }
         param += cts.s[k] * d;
         wsum += d;
-        const sp = SURFACE_PROPS.at(w.surface[cts.tri[k]]);
-        if (sp) fric = sp.friction;
+        fric = SURFACE_PROPS[w.surface[cts.tri[k]]].friction;
       }
       const pl = Math.hypot(pushx, pushy, pushz);
       if (pl < 1e-6) continue;
@@ -730,7 +628,7 @@ export class Ragdoll {
       this.pz[c] += pushz * k1;
 
       if (applyFriction) {
-        const mu = Math.min(1, this.friction * fric);
+        const mu = Math.min(1, FRICTION * fric);
         this._frictionAt(a, pushx, pushy, pushz, mu);
         this._frictionAt(c, pushx, pushy, pushz, mu);
       }
@@ -937,41 +835,27 @@ export class Ragdoll {
   }
 
   /**
-   * Take ownership of a THREE.Skeleton. `boneMap` maps our bone index to a
-   * THREE.Bone (or a name). After this, writeToSkeleton() drives the mesh.
+   * Take ownership of a THREE.Skeleton. `boneMap` maps each ragdoll bone index
+   * to its THREE.Bone. After this, writeToSkeleton() drives the mesh.
    */
-  adoptSkeleton(
-    skeleton: THREE.Skeleton,
-    boneMap: Array<THREE.Bone | string | null> | Record<string, THREE.Bone | string | null>
-  ): this {
-    const bones = new Array<THREE.Bone | null>(this.boneCount).fill(null);
-    for (let i = 0; i < this.boneCount; i++) {
-      const entry = Array.isArray(boneMap)
-        ? (boneMap[i] ?? null)
-        : (boneMap[i] ?? boneMap[this.spec[i].name] ?? null);
-      if (!entry) continue;
-      bones[i] = typeof entry === 'string' ? (skeleton.getBoneByName(entry) ?? null) : entry;
-    }
+  private _adoptSkeleton(bones: THREE.Bone[]): void {
     this.bones3D = bones;
     this.boneLocalOffset = new Float64Array(this.boneCount * 3);
     for (let i = 0; i < this.boneCount; i++) {
       const bone = bones[i],
         p = this.boneParent[i];
-      const parent = bone?.parent;
-      if (!bone || p < 0 || !parent || parent !== bones[p]) continue;
+      const parent = bone.parent;
+      if (p < 0 || !parent || parent !== bones[p]) continue;
       parent.getWorldScale(this._v3b);
       this._v3
         .fromArray(this.boneRestOffset, i * 3)
         .divide(this._v3b)
         .toArray(this.boneLocalOffset, i * 3);
     }
-    this.skeleton = skeleton;
-    return this;
   }
 
   /** Push the simulated transforms into the adopted skeleton. */
   writeToSkeleton(): void {
-    if (!this.bones3D) return;
     // A settled corpse re-derives 25 bone transforms per frame from particle
     // positions that `step()` has already stopped touching (it early-returns on
     // `sleeping`), so every one of those writes is the same value it wrote last
@@ -986,7 +870,6 @@ export class Ragdoll {
     const quat = this._q;
     for (let i = 0; i < this.boneCount; i++) {
       const bone = this.bones3D[i];
-      if (!bone) continue;
       this.getBoneTransform(i, pos, quat);
       this._m4b.compose(pos, quat, this._scale);
       if (bone.parent) {
@@ -1004,34 +887,24 @@ export class Ragdoll {
       }
       bone.updateMatrix();
     }
-    this.bones3D[0]?.updateMatrixWorld(true);
-  }
-
-  dispose(): void {
-    this.alive = false;
-    this.bones3D = null;
-    this.skeleton = null;
+    this.bones3D[0].updateMatrixWorld(true);
   }
 }
 
 /**
  * Build a bone spec from an existing THREE.Skeleton by walking parent/child
  * links. Bones with no children get a short stub along their local +Y.
- * Returns { spec, boneMap } ready for `new Ragdoll(...).adoptSkeleton(...)`.
+ * Returns { spec, boneMap } ready for `new Ragdoll(...)`.
  */
 export function specFromSkeleton(
   skeleton: THREE.Skeleton,
-  opts: SkeletonSpecOptions = {}
-): { spec: BoneSpec[]; boneMap: Array<THREE.Bone | undefined> } {
+  opts: SkeletonSpecOptions
+): { spec: BoneSpec[]; boneMap: THREE.Bone[] } {
   const bones = skeleton.bones;
-  const spec: Array<BoneSpec & { radius: number; mass: number }> = [];
-  const boneMap: Array<THREE.Bone | undefined> = [];
-  const indexOf = new Map<THREE.Bone, number>();
+  const spec: BoneSpec[] = [];
+  const boneMap: THREE.Bone[] = [];
   const v = new THREE.Vector3();
   const v2 = new THREE.Vector3();
-  const totalMass = opts.mass ?? 82;
-
-  for (let i = 0; i < bones.length; i++) indexOf.set(bones[i], i);
 
   const specIndexOfBone = new Map<THREE.Bone, number>();
   for (let i = 0; i < bones.length; i++) {
@@ -1045,7 +918,7 @@ export function specFromSkeleton(
     } else {
       v2.copy(v).addScaledVector(
         new THREE.Vector3(0, 1, 0).applyQuaternion(bone.getWorldQuaternion(new THREE.Quaternion())),
-        opts.stubLength ?? 0.08
+        0.08
       );
     }
     const len = v.distanceTo(v2);
@@ -1057,11 +930,11 @@ export function specFromSkeleton(
       name: bone.name || `bone${i}`,
       head: [v.x, v.y, v.z] as const,
       tail: [v2.x, v2.y, v2.z] as const,
-      radius: Math.max(0.025, len * (opts.radiusRatio ?? 0.32)),
+      radius: Math.max(0.025, len * opts.radiusRatio),
       mass: 1,
       parent: parentSpec,
-      cone: (opts.cone ?? 70) * DEG,
-      twist: (opts.twist ?? 35) * DEG,
+      cone: opts.cone * DEG,
+      twist: opts.twist * DEG,
     });
     boneMap[si] = bone;
   }
@@ -1072,7 +945,7 @@ export function specFromSkeleton(
     s.mass = Math.PI * s.radius * s.radius * l;
     vol += s.mass;
   }
-  if (vol > 0) for (const s of spec) s.mass = Math.max(0.4, (s.mass / vol) * totalMass);
+  if (vol > 0) for (const s of spec) s.mass = Math.max(0.4, (s.mass / vol) * opts.mass);
 
   return { spec, boneMap };
 }

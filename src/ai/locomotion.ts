@@ -30,8 +30,8 @@ export class Locomotion {
     if (step) {
       if (agent.travel.pathPending || dt <= 0) return;
       const nav = agent.ai.grid,
-        descriptor = nav?.ladders[step.ladderId - 1];
-      if (!nav || !descriptor || !agent.controller) {
+        descriptor = nav.ladders[step.ladderId - 1];
+      if (!agent.controller) {
         agent.travel.hasMoveTarget = false;
         return;
       }

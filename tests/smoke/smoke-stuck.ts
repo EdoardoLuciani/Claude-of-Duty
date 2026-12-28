@@ -112,12 +112,6 @@ assert.equal(a.recovery.outcome, 'failed', 'exhausted recovery fails closed inst
 assert.equal(a.travel.pathReason, 'execution-blocked');
 assert.equal(a.travel.hasMoveTarget, false);
 assert.ok(a.position.distanceTo(stalledAt) < 1e-6);
-a.ai.grid = null;
-assert.equal(
-  a.recovery.sidestep(new Vector3()),
-  null,
-  'missing navigation cannot authorize a step'
-);
 
 a.travel.hasMoveTarget = true;
 a.speed = 1.5;

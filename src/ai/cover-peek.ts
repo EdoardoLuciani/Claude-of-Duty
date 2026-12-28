@@ -122,21 +122,19 @@ export class CoverPeek {
     }
 
     if (this.timer > 0 || !recent) return;
-    if (agent.ai.cover) {
-      if (!agent.cover) throw new Error('[ai] peek requires a claimed cover point');
-      const peek = agent.ai.cover.peekOffset(
-        agent.cover,
-        target,
-        agent.eyeHeight,
-        this.firePos,
-        agent.id
-      );
-      if (peek === NAV_PENDING || peek === NAV_CANCELLED) return;
-      if (peek === null) {
-        agent.combat.rejectCover('no-firing-peek');
-        return;
-      }
-    } else this.firePos.copy(agent.coverPos);
+    if (!agent.cover) throw new Error('[ai] peek requires a claimed cover point');
+    const peek = agent.ai.cover.peekOffset(
+      agent.cover,
+      target,
+      agent.eyeHeight,
+      this.firePos,
+      agent.id
+    );
+    if (peek === NAV_PENDING || peek === NAV_CANCELLED) return;
+    if (peek === null) {
+      agent.combat.rejectCover('no-firing-peek');
+      return;
+    }
     // Pending proof must not consume a token or start the squad's peek cooldown.
     const allowed = !sq || sq.requestPeek(agent);
     if (!allowed) {

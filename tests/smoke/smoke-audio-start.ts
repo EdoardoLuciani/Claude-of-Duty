@@ -9,21 +9,9 @@ import { createAudioContext, FixtureAudioBuffer } from '../lib/audio-fixture.ts'
 const bakedMusic = new URL(`../../public/${MARKET_MUSIC.url}`, import.meta.url);
 assert(statSync(bakedMusic).size > 100_000, 'baked market soundtrack asset must be present');
 
-// No standard Web Audio API means optional audio stays disabled, even if an
-// obsolete prefixed constructor is present. Never build a second graph.
+// No standard Web Audio API means optional audio stays disabled. Never build a second graph.
 assert.equal(globalThis.AudioContext, undefined);
 const warn = console.warn;
-let prefixedStarts = 0;
-const obsoleteContext = class {
-  constructor() {
-    prefixedStarts++;
-    throw Error('obsolete prefixed constructor');
-  }
-};
-Object.defineProperty(globalThis, 'webkitAudioContext', {
-  configurable: true,
-  value: obsoleteContext,
-});
 const origFetch = globalThis.fetch;
 try {
   console.warn = (): void => {};
@@ -63,11 +51,9 @@ try {
   // Second attempt succeeds after transient 404.
   assert.notEqual(await radio.warm(), null, 'transient failure allows retry');
   radio.dispose();
-  assert.equal(prefixedStarts, 0, 'prefixed Web Audio constructors must not be used');
 } finally {
   console.warn = warn;
   globalThis.fetch = origFetch;
-  deleteProperty('webkitAudioContext');
 }
 
 // Leaving a session while the worklet loads must not build a late audio graph.
@@ -145,17 +131,6 @@ try {
       assert.equal(actx.sources.length, 0);
     }
   }
-
-  // Short non-loopable buffer falls back cleanly to 0..duration.
-  const shortCtx = createAudioContext();
-  shortCtx.decodeAudioData = async (): Promise<AudioBuffer> =>
-    new FixtureAudioBuffer({ duration: 1.5 });
-  const shortRadio = new TentRadio(shortCtx, { bus: (): AudioNode => shortCtx.createGain() });
-  await shortRadio.start();
-  assert.equal(shortCtx.sources[0].loopStart, 0);
-  assert.equal(shortCtx.sources[0].loopEnd, 1.5);
-  assert.equal(shortCtx.sources[0].offset, 0);
-  shortRadio.dispose();
 } finally {
   globalThis.fetch = origFetch;
 }

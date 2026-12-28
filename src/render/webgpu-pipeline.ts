@@ -62,10 +62,6 @@ import type { createGradeLut } from './lut.ts';
 import { HALF_FLOAT_MAX, packHdr, preGain } from './pre-gain.ts';
 import { TemporalResolve } from './temporal-resolve.ts';
 
-function hasClusterSize(node: object): node is { setSize(width: number, height: number): void } {
-  return 'setSize' in node && typeof node.setSize === 'function';
-}
-
 export interface PostPass {
   order?: number;
   asNode(color: Node): Node<'vec4'>;
@@ -161,10 +157,9 @@ export function createWorldViewPipeline(
   const guides = taa ? { invariant: true, worldFootprint } : { invariant: true };
   prePass.contextNode = context(guides);
   worldPass.contextNode = context({ ...guides, getOutput: packHdr });
-  worldPass.lighting = new ClusteredLighting();
-  const worldLights = worldPass.lighting.getNode(scene);
-  if (!hasClusterSize(worldLights))
-    throw new Error('[render] clustered lighting node lacks setSize');
+  const lighting = new ClusteredLighting();
+  worldPass.lighting = lighting;
+  const worldLights = lighting.getNode(scene);
   const clusterSize = new Vector2();
   const viewPass = pass(viewScene, viewCamera, { samples: 0 });
   // Environment hooks specialize by camera. Give the view pass an explicit
@@ -181,17 +176,16 @@ export function createWorldViewPipeline(
   const callViewHook = (hook: unknown, r: Renderer, s: Scene, c: Camera, target: unknown): void => {
     if (typeof hook === 'function') Reflect.apply(hook, viewScene, [r, s, c, target]);
   };
-  const beforeRender: ViewRenderHook = (r, s, c, target): void => {
-    if (oldBefore) callViewHook(oldBefore, r, s, c, target);
+  const beforeView: ViewRenderHook = (r, s, c, target): void => {
+    callViewHook(oldBefore, r, s, c, target);
     if (target !== viewPass.renderTarget) return;
     r.getClearColor(savedColor);
     savedAlpha = r.getClearAlpha();
     r.setClearColor(0, 0);
   };
-  const beforeView = beforeRender;
   const afterView: ViewRenderHook = (r, s, c, target): void => {
     if (target === viewPass.renderTarget) r.setClearColor(savedColor, savedAlpha);
-    if (oldAfter) callViewHook(oldAfter, r, s, c, target);
+    callViewHook(oldAfter, r, s, c, target);
   };
   // The pinned WebGPU Scene hooks differ from Object3D's WebGL signatures.
   Reflect.set(viewScene, 'onBeforeRender', beforeView);

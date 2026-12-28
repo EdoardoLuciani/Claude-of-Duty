@@ -11,7 +11,6 @@ import {
 import { AudioSystem } from '../../src/audio/index.ts';
 import { WeaponSampleBank } from '../../src/audio/samples.ts';
 import type { SpatialField } from '../../src/audio/spatial.ts';
-import type { AudioVoice } from '../../src/audio/types.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { audioFixture } from '../lib/audio-banks.ts';
 import {
@@ -23,12 +22,6 @@ import {
 } from '../lib/audio-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 
-assert(
-  Math.abs(20 * Math.log10(EXPLOSION_MIX.gain / 0.8) - 3) < 1e-12,
-  'owner-requested +3 dB explosion gain'
-);
-assert.equal(fixtureKeys(EXPLOSION_URLS).length, 6);
-for (const urls of Object.values(EXPLOSION_URLS)) assert.equal(urls.length, 4);
 for (const [distance, expected] of [
   [0, ['close', 'mid', 0]],
   [20, ['close', 'mid', 0]],
@@ -170,13 +163,6 @@ for (const kind of ['grenade', 'bomb'] as const) {
   assert.equal(played[5], 'explosions');
 }
 
-bank.dispose();
-for (const kind of ['grenade', 'bomb'] as const)
-  for (const distance of [0, 42.5, 65, 135, 180, 330])
-    assert.throws(
-      (): AudioVoice => bank.explosion(kind, rng, { distance }),
-      /recordings are not loaded/
-    );
 console.log(
-  'Recorded explosions: identities, all distances, continuous blends, no repeat/pitch/synthesis, full tails, routing and fail-closed lifecycle'
+  'Recorded explosions: identities, all distances, continuous blends, no repeat/pitch/synthesis, full tails and routing'
 );

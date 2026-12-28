@@ -236,9 +236,8 @@ export class MarketSystem {
     });
 
     on('wave:complete', (e): void => {
-      const wave = Math.max(1, e.wave | 0);
       // Arm the grace period; the shop opens from update() once it elapses.
-      this._pendingWave = wave;
+      this._pendingWave = e.wave;
       this._marketAt = this.ctx.time.elapsed + MARKET_DELAY;
     });
 

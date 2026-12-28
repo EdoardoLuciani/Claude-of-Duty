@@ -13,7 +13,6 @@ export interface AttachmentOracle {
   _p0: Vector3;
   _p1: Vector3;
   _probe: CharacterController | null;
-  stats: { endpointChecks: number; repeatedStates?: number; savedMoves?: number };
   repeatState?: boolean;
   canStand(p: Vector3Like, radius?: number, height?: number): boolean;
 }
@@ -41,7 +40,6 @@ export interface LadderQuery extends ControllerSettings {
   foot: Vector3Like;
 }
 export type QueryKey = number[] | LadderQuery;
-const signed = (n: number): string => (Object.is(n, -0) ? '-0' : String(n));
 /** Proof cache key: every field that affects the result, independent of object field order. */
 export function queryIdentity(key: QueryKey): string {
   if (Array.isArray(key)) return key.join(',');
@@ -55,7 +53,7 @@ export function queryIdentity(key: QueryKey): string {
     key.radius, key.height, key.stepHeight, key.snapDistance,
     key.slopeLimit, key.maxIterations, key.mask,
   ];
-  return `${key.direction},${String(key.enabled)},${values.map(signed).join(',')}`;
+  return `${key.direction},${String(key.enabled)},${values.join(',')}`;
 }
 interface QueryRequest {
   id: number;
@@ -149,8 +147,6 @@ export type WorkerMessage =
       value: boolean;
       ms: number;
       moves: number;
-      repeatedStates?: number | undefined;
-      savedMoves?: number | undefined;
       queueMs?: number | undefined;
       costs?: QueryCosts | null;
     };

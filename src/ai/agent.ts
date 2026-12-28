@@ -11,7 +11,7 @@ import type { EngineEventMap } from '../core/events.ts';
 import type { Rng } from '../core/rng.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 import { EVIDENCE, STATE } from './agent-state.ts';
-import type { AiState } from './agent-state.ts';
+import type { AiState, EvidenceKind } from './agent-state.ts';
 import { Animator } from './animator.ts';
 import { INFANTRY } from './capabilities.ts';
 import { Combat, RELOCATE_GIVE_UP } from './combat.ts';
@@ -22,14 +22,14 @@ import type { AiSystem } from './index.ts';
 import { LadderClimb } from './ladder-climb.ts';
 import { Locomotion } from './locomotion.ts';
 import type { BakedCoverPoint } from './nav-format.ts';
-import type { CoverMap, NavCache } from './nav.ts';
+import type { NavCache } from './nav.ts';
 import { Patrol } from './patrol.ts';
 import { StuckRecovery } from './recovery.ts';
 import { Reposition } from './reposition.ts';
 import { Rifle } from './rifle.ts';
 import { RIG } from './rig.ts';
 import { EVIDENCE_TTL, Search, SEARCH_DURATION, SEARCH_RADIUS } from './search.ts';
-import type { SoldierModel } from './soldier.ts';
+import type { SoldierModel, VariantName } from './soldier.ts';
 import type { Squad } from './squad.ts';
 import { Travel } from './travel.ts';
 import { acquireSeconds, COMBAT, COVER_ARRIVE, TACTICS } from './tuning.ts';
@@ -63,7 +63,7 @@ export interface StagedAgent {
   update(agent: Agent, dt: number): void;
 }
 export interface AgentOptions {
-  variant?: string;
+  variant?: VariantName;
   position?: THREE.Vector3;
   yaw?: number;
   silentDeath?: boolean;
@@ -78,10 +78,10 @@ export class Agent {
   declare ai: AiSystem;
   declare ctx: EngineContext;
   id: number = _nextId++;
-  declare ragdoll: ReturnType<PhysicsSystem['createRagdoll']> | null;
+  declare ragdoll: ReturnType<PhysicsSystem['createRagdollFromSkeleton']> | null;
   declare deadTime: number | undefined;
   declare rng: Rng;
-  declare variantName: string;
+  declare variantName: VariantName;
   declare def: SoldierModel;
   declare scale: number;
   declare bones: ReturnType<typeof RIG.createSkeleton>['bones'];
@@ -116,7 +116,7 @@ export class Agent {
   targetSample: number = -1; // 0 chest, 1 head, 2 upper body; diagnostic only
   lastKnown: THREE.Vector3 = new THREE.Vector3();
   lastKnownAge: number = Infinity;
-  lastKnownKind: string | null = null;
+  lastKnownKind: EvidenceKind | null = null;
   visualAge: number = Infinity; // independent of hearing, reports and HUD sightings
   lastSeen: number = -Infinity;
   lastFired: number = -Infinity;
@@ -283,12 +283,6 @@ export class Agent {
     this.grenade = new GrenadeThrow(this);
   }
 
-  get coverMap(): CoverMap {
-    const cover = this.ai.cover;
-    if (!cover) throw new Error('[ai] cover used before navigation readiness');
-    return cover;
-  }
-
   get eye(): THREE.Vector3 {
     return this._eye.set(this.position.x, this.position.y + this.eyeHeight, this.position.z);
   }
@@ -396,7 +390,7 @@ export class Agent {
   }
 
   /** A gunshot or footstep heard from `pos` with a given loudness (metres). */
-  hear(pos: THREE.Vector3, loudness: number, kind = EVIDENCE.SOUND): void {
+  hear(pos: THREE.Vector3, loudness: number, kind: EvidenceKind = EVIDENCE.SOUND): void {
     if (!this.alive) return;
     const d = this.position.distanceTo(pos);
     if (d > loudness) return;
@@ -424,7 +418,7 @@ export class Agent {
   }
 
   /** Record a contact. Reports never rejuvenate an unexpired clock. */
-  noteEvidence(pos: THREE.Vector3, kind: string, age: number): boolean {
+  noteEvidence(pos: THREE.Vector3, kind: EvidenceKind, age: number): boolean {
     const had = this.lastKnownAge < 1e6;
     // A crack never blocks better evidence, such as the direction of the hit that follows it.
     const located = had && this.lastKnownKind !== EVIDENCE.CRACK;
@@ -475,7 +469,7 @@ export class Agent {
 
   /** Give up the claimed cover point, so another soldier can take it. */
   releaseCover(): void {
-    this.ai.cover?.release(this.id);
+    this.ai.cover.release(this.id);
     this.cover = null;
   }
 
@@ -520,10 +514,6 @@ export class Agent {
   }
 
   think(dt: number): void {
-    if (this.climb.live) {
-      this.wantFire = false;
-      return;
-    }
     this.wantFire = false;
     this.combatAction = null;
     this.combat.clock += dt;
@@ -588,7 +578,7 @@ export class Agent {
       case STATE.SUPPRESSED: {
         this.wantFire = false;
         const height = INFANTRY.crouchHeight * this.scale;
-        if (!this.cover || !this.coverMap.protects(this.coverPos, this.lastKnown, height)) {
+        if (!this.cover || !this.ai.cover.protects(this.coverPos, this.lastKnown, height)) {
           this.releaseCover();
           this.setState(STATE.COMBAT);
           this.combat.update(dt);
@@ -596,7 +586,7 @@ export class Agent {
         }
         const safe =
           this.position.distanceTo(this.coverPos) < COVER_ARRIVE &&
-          this.coverMap.protects(this.position, this.lastKnown, height);
+          this.ai.cover.protects(this.position, this.lastKnown, height);
         this.crouch = safe;
         this.aimWeight = safe ? 0.55 : 1;
         this.combatAction = safe ? 'suppressed-hide' : 'suppressed-move';
@@ -738,7 +728,7 @@ export class Agent {
     this.state = STATE.DEAD;
     this.wantFire = false;
     this.animator.enabled = false;
-    this.ai.cover?.release(this.id);
+    this.ai.cover.release(this.id);
     if (this.controller) this.phys.removeCharacter(this.controller);
     this.controller = null;
     for (const c of this.colliders) this.phys.removeCollider(c);
@@ -756,14 +746,12 @@ export class Agent {
 
     // Own the hand-off: build the capsule spec from the *live* animated pose,
     // hand it to the solver and let it drive the skeleton from here.
-    const rd = this._makeRagdoll(impulse, hitPoint);
-    if (rd) this.ragdoll = rd;
+    this.ragdoll = this._makeRagdoll(impulse, hitPoint);
     if (!this.silentDeath) {
       this.ctx.events.emit('actor:death', {
         actor: this,
         point: hitPoint,
         impulse,
-        headshot: false,
       });
     }
     this.deadTime = 0;
@@ -773,12 +761,12 @@ export class Agent {
    * Hand the live pose to the ragdoll solver. `physics` derives the capsule
    * chain from the skeleton itself, so the doll starts exactly in the pose the
    * animator left — the death has no pop. `radiusRatio` fattens the capsules
-   * (its default is thin enough that a settled body reads as a pancake).
+   * so a settled body does not read as a pancake.
    */
   private _makeRagdoll(
     impulse: THREE.Vector3,
     point: THREE.Vector3
-  ): import('../physics/ragdoll.ts').Ragdoll | null {
+  ): NonNullable<Agent['ragdoll']> {
     const phys = this.phys;
     // Fat capsules that start half-buried in the floor tunnel straight through
     // it: the contact normal flips once a bone's axis is on the far side. Lift
@@ -798,7 +786,6 @@ export class Agent {
     });
     this.group.position.y -= lift;
     this.group.updateMatrixWorld(true);
-    if (!rd) return null;
     // wide radius: a tight one dumps all of it into whichever light bone is
     // nearest and whips the limb across the street
     rd.applyImpulse(point.x, point.y, point.z, impulse.x, impulse.y, impulse.z, 0.85);

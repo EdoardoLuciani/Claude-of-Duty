@@ -36,8 +36,7 @@ export function isCalloutKind(kind: string): kind is AiCalloutKind {
 
 /** Sequential, immutable enemy IDs distribute each four spawns evenly across the cast. */
 export function calloutBank(voice: number, kind: AiCalloutKind): CalloutBank {
-  const identity = Number.isFinite(voice) ? Math.abs(Math.trunc(voice)) : 0;
-  const actor = CALLOUT_CAST[identity % CALLOUT_CAST.length];
+  const actor = CALLOUT_CAST[Math.abs(Math.trunc(voice)) % CALLOUT_CAST.length];
   return `${actor}-${kind}`;
 }
 
@@ -73,8 +72,7 @@ export class CalloutPlayer {
   }
 
   play(kind: AiCalloutKind, position: Position, actor: number, level = 1): boolean {
-    if (this.actx.state === 'suspended' || !Number.isFinite(position.x + position.y + position.z))
-      return false;
+    if (this.actx.state === 'suspended') return false;
     const dist = this.field.distanceTo(position.x, position.y, position.z);
     if (dist > CALLOUT_MIX.maxDistance) return false;
     this.update();
@@ -100,19 +98,12 @@ export class CalloutPlayer {
       tracked: true,
     });
     if (!emitter) return false;
-    let voice: ReturnType<WeaponSampleBank['callout']> | undefined;
-    try {
-      voice = this.samples.callout(kind, actor, this.rng, { when, level });
-      this.field.hold(emitter, voice.node, voice.end);
-      this.active = { actor, kind, position, emitter, voice };
-      this.nextAt = voice.end + CALLOUT_MIX.spacing;
-      this.actorTimes.set(actor, now + CALLOUT_MIX.actorCooldown);
-      return true;
-    } catch (error) {
-      voice?.stop();
-      emitter.detach();
-      throw error;
-    }
+    const voice = this.samples.callout(kind, actor, this.rng, { when, level });
+    this.field.hold(emitter, voice.node, voice.end);
+    this.active = { actor, kind, position, emitter, voice };
+    this.nextAt = voice.end + CALLOUT_MIX.spacing;
+    this.actorTimes.set(actor, now + CALLOUT_MIX.actorCooldown);
+    return true;
   }
 
   update(): void {

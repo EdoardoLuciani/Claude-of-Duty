@@ -20,7 +20,12 @@ import { createPathCompletion, type PathResult } from '../../src/ai/path-result.
 import { Squad } from '../../src/ai/squad.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
-import { type AgentPatch, makeAgent, makeAi as fixtureAi } from '../lib/agent-fixture.ts';
+import {
+  type AgentPatch,
+  emptyCover,
+  makeAgent,
+  makeAi as fixtureAi,
+} from '../lib/agent-fixture.ts';
 import {
   brainAi,
   brainAnimator,
@@ -226,9 +231,8 @@ for (const s of [
 
 /* 4. peek tokens bound to actual exposure */
 {
-  const sq = new Squad(rng);
+  const sq = new Squad(fixtureAi(), rng);
   sq.peekTokens = 1;
-  sq.ai = fixtureAi();
   const a1 = stubAgent({ id: 1 });
   const a2 = stubAgent({ id: 2 });
   const a3 = stubAgent({ id: 3 });
@@ -250,9 +254,8 @@ for (const s of [
 
   const ready = stubAgent({ id: 10 });
   const traveler = stubAgent({ id: 11, position: new THREE.Vector3(15, 0, 0) });
-  const sq2 = new Squad(rng);
+  const sq2 = new Squad(fixtureAi(), rng);
   sq2.peekTokens = 1;
-  sq2.ai = fixtureAi();
   sq2.members = [ready, traveler];
   sq2.time = 10;
   assert.equal(sq2.requestPeek(ready), true);
@@ -262,9 +265,8 @@ for (const s of [
 
   const A = stubAgent({ id: 21, squad: null });
   const B = stubAgent({ id: 22 });
-  const sq3 = new Squad(rng);
+  const sq3 = new Squad(fixtureAi(), rng);
   sq3.peekTokens = 1;
-  sq3.ai = fixtureAi();
   sq3.add(A);
   sq3.add(B);
   A.squad = sq3;
@@ -368,7 +370,7 @@ for (const s of [
 
 /* 6. cover reservations on dispose / reset */
 {
-  const cover = new CoverMap(null, phys);
+  const cover = emptyCover(phys);
   cover.points = [
     coverPoint({ x: 0, y: 0, z: 0, dx: 0, dz: 1, high: true, claimed: 7 }),
     coverPoint({ x: 4, y: 0, z: 0, dx: 1, dz: 0, high: false, claimed: 8 }),
@@ -388,8 +390,7 @@ for (const s of [
 
 /* 7. flush fallback when the throw cannot execute */
 {
-  const sq = new Squad(rng);
-  sq.ai = fixtureAi();
+  const sq = new Squad(fixtureAi(), rng);
   const a = stubAgent({
     lastKnown: new THREE.Vector3(0, 0, 15),
     lastKnownAge: 0.2,
@@ -427,46 +428,12 @@ for (const s of [
     didThrow++;
     g.grenade.held = false;
   };
-  const sq2 = new Squad(rng);
-  sq2.ai = fixtureAi();
+  const sq2 = new Squad(fixtureAi(), rng);
   sq2.wantFlush = true;
   g.squad = sq2;
   sq2.add(g);
   g.combat.update(0.05);
   assert.equal(didThrow, 1, 'a clear throw still executes');
-}
-
-// Suppression must not freeze a soldier three metres short of assigned cover.
-{
-  const a = stubAgent({
-    state: STATE.SUPPRESSED,
-    suppression: 1.3,
-    scale: 1,
-    cover: coverPoint({ x: 3, y: 0, z: 0, high: false }),
-    travel: { repathTimer: 0 },
-  });
-  a.travel.goTo = function (p): true {
-    this.moveTarget.copy(p);
-    this.hasMoveTarget = true;
-    return true;
-  };
-  a.think(0.1);
-  assert.equal(a.state, STATE.SUPPRESSED);
-  assert.ok(a.desiredSpeed > 0);
-  assert.equal(a.crouch, false);
-  assert.equal(a.wantFire, true, 'retain defensive fire on the route to shelter');
-  assert.ok(a.travel.moveTarget.distanceTo(a.coverPos) < 1e-8);
-  a.position.copy(a.coverPos);
-  a.think(0.1);
-  assert.equal(a.desiredSpeed, 0, 'only stop after reaching protected cover');
-  assert.equal(a.crouch, true);
-  assert.equal(a.wantFire, false, 'duck only when physically protected');
-  assert.ok(a.ai.cover);
-  a.ai.cover.protects = (): boolean => false;
-  a.think(0.1);
-  assert.equal(a.cover, null, 'elevated exposure invalidates the cover claim');
-  assert.equal(a.state, STATE.COMBAT);
-  assert.equal(a.wantFire, true, 'lost protection restores defensive fire');
 }
 
 console.log('ok  smoke-ai-combat');

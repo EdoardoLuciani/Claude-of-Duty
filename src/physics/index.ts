@@ -8,7 +8,7 @@ import * as THREE from 'three';
 
 import { UNITS } from '../core/config.ts';
 import type { EngineContext, EngineTime, SystemId } from '../core/context.ts';
-import type { BulletSegmentEvent } from '../core/events.ts';
+import type { BulletSegmentEvent, EngineEventMap } from '../core/events.ts';
 import { StaticWorld } from './bvh.ts';
 import { CharacterController } from './character.ts';
 import {
@@ -67,7 +67,7 @@ export interface PhysicsHit {
   frontFace: boolean;
 }
 /** Only identity fields participate in excluding a prior ray contact. */
-export type RaycastIgnore = Partial<
+type RaycastIgnore = Partial<
   Pick<PhysicsHit, 'staticObject' | 'solid' | 'collider' | 'body' | 'ragdoll' | 'ragdollBone'>
 >;
 
@@ -77,12 +77,6 @@ interface StaticOptions {
   ballisticSurface?: SurfaceName | number;
   sheetThickness?: number;
   userData?: unknown;
-}
-interface ExplosionEvent {
-  position: THREE.Vector3;
-  radius?: number;
-  damage?: number;
-  impulse?: number;
 }
 
 function makePublicHit(): PhysicsHit {
@@ -225,19 +219,6 @@ const BLAST_INDIRECT_EXPOSURE = 0.65;
 const BLAST_WAYPOINT_CLEARANCE = 0.08;
 
 type PhysicsContext = Pick<EngineContext, 'rng' | 'events'> & { time: Pick<EngineTime, 'alpha'> };
-interface PhysicsStats {
-  triangles: number;
-  nodes: number;
-  objects: number;
-  buildMs: number;
-  bodies: number;
-  awake: number;
-  ragdolls: number;
-  characters: number;
-  colliders: number;
-  raycasts: number;
-  stepMs: number;
-}
 interface ImpactRecord {
   point: THREE.Vector3;
   normal: THREE.Vector3;
@@ -259,12 +240,7 @@ export class PhysicsSystem {
   declare bodies: RigidBodyWorld;
   declare ballistics: Ballistics;
   declare ctx: PhysicsContext;
-  _onExplosion: (event: {
-    position: THREE.Vector3;
-    radius: number;
-    damage: number;
-    impulse?: number;
-  }) => void = (e): void => this.explode(e);
+  _onExplosion = (e: EngineEventMap['explosion']): void => this.explode(e);
 
   static readonly id = 'physics';
   static readonly deps: SystemId[] = [];
@@ -300,20 +276,6 @@ export class PhysicsSystem {
   _blastWaypoint: THREE.Vector3 = new THREE.Vector3();
   _explicitStatics: number = 0;
   _loggedTris: number = -1;
-  stats: PhysicsStats = {
-    triangles: 0,
-    nodes: 0,
-    objects: 0,
-    buildMs: 0,
-    bodies: 0,
-    awake: 0,
-    ragdolls: 0,
-    characters: 0,
-    colliders: 0,
-    raycasts: 0,
-    stepMs: 0,
-  };
-  _rayCount: number = 0;
 
   constructor() {
     this.bodies = new RigidBodyWorld(this.staticWorld, UNITS.gravity);
@@ -371,7 +333,7 @@ export class PhysicsSystem {
 
   rebuildStatic(): void {
     this.staticWorld.build();
-    this._syncStats();
+    this._logBuild();
   }
 
   get triangleCount(): number {
@@ -402,76 +364,48 @@ export class PhysicsSystem {
   }
 
   /**
-   * Closest-hit ray. Accepts vectors or raw scalars:
-   *   raycast(origin, dir, maxDist, mask)
-   *   raycast(ox, oy, oz, dx, dy, dz, maxDist, mask)
+   * Closest-hit ray from vector origin and direction.
    * Always returns a Hit record — test `.hit`. Optional ignoreHit excludes
    * only that collider/body/bone or authored static solid, not its whole mesh.
    */
   raycast(
     origin: Vector3Like,
     direction: Vector3Like,
-    maxDist?: number,
-    mask?: number,
-    ignoreOwner?: unknown,
-    ignoreActors?: unknown[] | null,
-    ignoreHit?: RaycastIgnore | null
-  ): PhysicsHit;
-  raycast(
+    maxDist = 1000,
+    mask = MASK.ALL,
+    ignoreOwner: unknown = null,
+    ignoreActors: unknown[] | null = null,
+    ignoreHit: RaycastIgnore | null = null
+  ): PhysicsHit {
+    return this.raycastCoords(
+      origin.x,
+      origin.y,
+      origin.z,
+      direction.x,
+      direction.y,
+      direction.z,
+      maxDist,
+      mask,
+      ignoreOwner,
+      ignoreActors,
+      ignoreHit
+    );
+  }
+
+  /** Closest-hit ray from raw scalar coordinates (allocation-free hot path). */
+  raycastCoords(
     ox: number,
     oy: number,
     oz: number,
     dx: number,
     dy: number,
     dz: number,
-    maxDist?: number,
-    mask?: number,
-    ignoreOwner?: unknown,
-    ignoreActors?: unknown[] | null,
-    ignoreHit?: RaycastIgnore | null
-  ): PhysicsHit;
-  raycast(
-    a: number | Vector3Like,
-    b: number | Vector3Like,
-    c?: number,
-    d?: number,
-    e?: unknown,
-    f?: number | unknown[] | null,
-    g?: number | RaycastIgnore | null,
-    h?: number,
+    maxDist = 1000,
+    mask = MASK.ALL,
     ignoreOwner: unknown = null,
     ignoreActors: unknown[] | null = null,
     ignoreHit: RaycastIgnore | null = null
   ): PhysicsHit {
-    let ox: number, oy: number, oz: number, dx: number, dy: number, dz: number;
-    let maxDist: number, mask: number;
-    if (typeof a === 'number') {
-      if (typeof b !== 'number') throw new Error('[physics] numeric ray requires numeric y');
-      oy = b;
-      oz = c ?? 0;
-      dx = d ?? 0;
-      dy = typeof e === 'number' ? e : 0;
-      dz = typeof f === 'number' ? f : 0;
-      ox = a;
-      maxDist = typeof g === 'number' ? g : 1000;
-      mask = h ?? MASK.ALL;
-    } else {
-      if (typeof b === 'number')
-        throw new Error('[physics] vector ray requires a vector direction');
-      const origin = a,
-        direction = b;
-      ox = origin.x;
-      oy = origin.y;
-      oz = origin.z;
-      dx = direction.x;
-      dy = direction.y;
-      dz = direction.z;
-      maxDist = c ?? 1000;
-      mask = d ?? MASK.ALL;
-      ignoreOwner = e ?? null;
-      ignoreActors = Array.isArray(f) ? f : null;
-      ignoreHit = typeof g === 'object' ? g : null;
-    }
     const out = this._nextHit();
     const l = Math.hypot(dx, dy, dz);
     if (l < 1e-9) {
@@ -482,7 +416,6 @@ export class PhysicsSystem {
     dx /= l;
     dy /= l;
     dz /= l;
-    this._rayCount++;
     let best = maxDist;
 
     const raw = this._raw;
@@ -800,63 +733,44 @@ export class PhysicsSystem {
         out.ballisticSurfaceIndex = out.surfaceIndex;
         out.sheetThickness = 0;
         out.ragdollBone = i;
-        out.part = rd.spec[i]?.name ?? null;
+        out.part = rd.boneNames[i];
       }
     }
     return best;
   }
 
   /** Cheap occlusion test — statics only, no ordering, no record. */
-  raycastAny(origin: Vector3Like, direction: Vector3Like, maxDist?: number, mask?: number): boolean;
   raycastAny(
+    origin: Vector3Like,
+    direction: Vector3Like,
+    maxDist = 1000,
+    mask = MASK.SIGHT
+  ): boolean {
+    return this.raycastAnyCoords(
+      origin.x,
+      origin.y,
+      origin.z,
+      direction.x,
+      direction.y,
+      direction.z,
+      maxDist,
+      mask
+    );
+  }
+
+  /** Cheap occlusion test from raw scalar coordinates — statics only. */
+  raycastAnyCoords(
     ox: number,
     oy: number,
     oz: number,
     dx: number,
     dy: number,
     dz: number,
-    maxDist?: number,
-    mask?: number
-  ): boolean;
-  raycastAny(
-    a: number | Vector3Like,
-    b: number | Vector3Like,
-    c?: number,
-    d?: number,
-    e?: number,
-    f?: number,
-    g?: number,
-    h?: number
+    maxDist = 1000,
+    mask = MASK.SIGHT
   ): boolean {
-    let ox: number, oy: number, oz: number, dx: number, dy: number, dz: number;
-    let maxDist: number, mask: number;
-    if (typeof a === 'number') {
-      if (typeof b !== 'number') throw new Error('[physics] numeric ray requires numeric y');
-      ox = a;
-      oy = b;
-      oz = c ?? 0;
-      dx = d ?? 0;
-      dy = e ?? 0;
-      dz = f ?? 0;
-      maxDist = g ?? 1000;
-      mask = h ?? MASK.SIGHT;
-    } else {
-      if (typeof b === 'number')
-        throw new Error('[physics] vector ray requires a vector direction');
-      const origin = a,
-        direction = b;
-      ox = origin.x;
-      oy = origin.y;
-      oz = origin.z;
-      dx = direction.x;
-      dy = direction.y;
-      dz = direction.z;
-      maxDist = c ?? 1000;
-      mask = d ?? MASK.SIGHT;
-    }
     const l = Math.hypot(dx, dy, dz);
     if (l < 1e-9) return false;
-    this._rayCount++;
     return this.staticWorld.raycastAny(ox, oy, oz, dx / l, dy / l, dz / l, maxDist, mask);
   }
 
@@ -881,7 +795,6 @@ export class PhysicsSystem {
       ny = dy / d,
       nz = dz / d;
     const pad = Math.min(0.01, d * 0.25);
-    this._rayCount++;
     const ox = from.x + nx * pad,
       oy = from.y + ny * pad,
       oz = from.z + nz * pad;
@@ -956,7 +869,6 @@ export class PhysicsSystem {
     dx /= l;
     dy /= l;
     dz /= l;
-    this._rayCount++;
     const raw = this._raw2;
     if (
       this.staticWorld.sweepCapsule(
@@ -1003,7 +915,7 @@ export class PhysicsSystem {
 
   /** Floor height under (x, z). Returns -Infinity if there is no floor. */
   groundHeight(x: number, z: number, fromY = 200, mask = MASK.WORLD): number {
-    const h = this.raycast(x, fromY, z, 0, -1, 0, 1000, mask);
+    const h = this.raycastCoords(x, fromY, z, 0, -1, 0, 1000, mask);
     return h.hit ? h.point.y : -Infinity;
   }
 
@@ -1051,8 +963,8 @@ export class PhysicsSystem {
     e.from.copy(from);
     e.to.copy(to);
     e.shot = shot.shot;
-    e.shooter = shot.shooter ?? null;
-    e.weapon = shot.weapon ?? null;
+    e.shooter = shot.shooter;
+    e.weapon = shot.weapon;
     e.speed = shot.speed;
     e.tracer = shot.tracer;
     this.ctx.events.emit('bullet:segment', e);
@@ -1120,11 +1032,10 @@ export class PhysicsSystem {
    * Radial blast: shoves rigid bodies and ragdolls, occluded by the world so a
    * grenade behind a wall doesn't throw the crate in front of it.
    */
-  explode(e: ExplosionEvent | THREE.Vector3): void {
-    const event = 'position' in e ? e : null;
-    const pos = 'position' in e ? e.position : e;
-    const radius = event?.radius ?? 5;
-    const strength = event ? (event.impulse ?? (event.damage ?? 100) * 0.9) : 90;
+  explode(e: EngineEventMap['explosion']): void {
+    const pos = e.position;
+    const radius = e.radius;
+    const strength = e.damage * 0.9;
     this.bodies.applyRadialImpulse(pos.x, pos.y, pos.z, radius, strength * 0.06);
     for (const rd of this.ragdolls) {
       const cx = (rd.aabb.minx + rd.aabb.maxx) * 0.5;
@@ -1162,62 +1073,35 @@ export class PhysicsSystem {
     this.bodies.remove(b);
   }
 
-  createRagdoll(
-    opts: ConstructorParameters<typeof Ragdoll>[1] & {
-      velocity?: Vector3Like;
-      impulse?: Vector3Like;
-      point?: Vector3Like;
-      impulseRadius?: number;
-      actor?: unknown;
-    } = {}
-  ): Ragdoll {
-    while (this.ragdolls.length >= this.maxRagdolls) {
-      this.ragdolls.shift()?.dispose();
-    }
-    const rd = new Ragdoll(this.staticWorld, { gravity: this.gravity, ...opts });
-    if (opts.velocity) rd.setVelocity(opts.velocity.x, opts.velocity.y, opts.velocity.z);
-    if (opts.impulse && opts.point) {
-      rd.applyImpulse(
-        opts.point.x,
-        opts.point.y,
-        opts.point.z,
-        opts.impulse.x,
-        opts.impulse.y,
-        opts.impulse.z,
-        opts.impulseRadius ?? 0.45
-      );
-    }
-    this.ragdolls.push(rd);
-    return rd;
-  }
-
   /**
    * Take over a SkinnedMesh's skeleton. `ai` calls this on death and stops
    * driving the animation; from then on we write bone transforms every frame.
    */
   createRagdollFromSkeleton(
     skinnedMesh: THREE.SkinnedMesh,
-    opts: ConstructorParameters<typeof Ragdoll>[1] &
-      Parameters<typeof specFromSkeleton>[1] & { actor?: unknown; velocity?: THREE.Vector3 } = {}
-  ): Ragdoll | null {
-    const skeleton = skinnedMesh.skeleton;
-    if (!skeleton.bones.length) return null;
-    const { spec, boneMap } = specFromSkeleton(skeleton, opts);
-    if (!spec.length) return null;
-    const { transform, ...options } = opts;
-    const rd = this.createRagdoll({ ...options, bones: spec });
-    rd.adoptSkeleton(
-      skeleton,
-      boneMap.map((bone): THREE.Bone | null => bone ?? null)
-    );
-    rd.actor = opts.actor ?? skinnedMesh;
+    opts: Parameters<typeof specFromSkeleton>[1] & {
+      actor: unknown;
+      iterations: number;
+      velocity: Vector3Like;
+    }
+  ): Ragdoll {
+    const { spec, boneMap } = specFromSkeleton(skinnedMesh.skeleton, opts);
+    while (this.ragdolls.length >= this.maxRagdolls) this.ragdolls.shift();
+    const rd = new Ragdoll(this.staticWorld, {
+      gravity: this.gravity,
+      iterations: opts.iterations,
+      actor: opts.actor,
+      spec,
+      boneMap,
+    });
+    rd.setVelocity(opts.velocity.x, opts.velocity.y, opts.velocity.z);
+    this.ragdolls.push(rd);
     return rd;
   }
 
   removeRagdoll(rd: Ragdoll): void {
     const i = this.ragdolls.indexOf(rd);
     if (i >= 0) this.ragdolls.splice(i, 1);
-    rd.dispose();
   }
 
   addCollider(opts: ColliderOptions = {}): Collider {
@@ -1232,20 +1116,13 @@ export class PhysicsSystem {
   }
 
   fixedUpdate(h: number): void {
-    const t0 = performance.now();
-
     if (this.staticWorld.dirty) {
       this.staticWorld.build();
-      this._syncStats();
+      this._logBuild();
     }
 
     this.bodies.step(h);
     for (let i = 0; i < this.ragdolls.length; i++) this.ragdolls[i].step(h);
-
-    this.stats.stepMs = performance.now() - t0;
-    this.stats.awake = this.bodies.awakeCount;
-    this.stats.raycasts = this._rayCount;
-    this._rayCount = 0;
   }
 
   update(_dt: number, ctx: PhysicsContext): void {
@@ -1268,30 +1145,18 @@ export class PhysicsSystem {
   }
 
   lateUpdate(): void {
-    for (let i = 0; i < this.ragdolls.length; i++) {
-      const rd = this.ragdolls[i];
-      if (rd.bones3D) rd.writeToSkeleton();
-    }
-    this.stats.bodies = this.bodies.bodies.length;
-    this.stats.ragdolls = this.ragdolls.length;
-    this.stats.characters = this.characters.length;
-    this.stats.colliders = this.colliders.length;
+    for (let i = 0; i < this.ragdolls.length; i++) this.ragdolls[i].writeToSkeleton();
   }
 
-  _syncStats(): void {
-    this.stats.triangles = this.staticWorld.triCount;
-    this.stats.nodes = this.staticWorld.nodeCount;
-    this.stats.buildMs = this.staticWorld.buildMs;
-    let n = 0;
-    for (const o of this.staticWorld.objects) if (o && o.alive) n++;
-    this.stats.objects = n;
+  _logBuild(): void {
+    const { triCount, nodeCount, buildMs } = this.staticWorld;
     // One line per meaningful rebuild so other agents can see, in the capture
     // log, whether their geometry actually reached the collision world.
-    if (this.stats.triangles !== this._loggedTris) {
-      this._loggedTris = this.stats.triangles;
+    if (triCount !== this._loggedTris) {
+      this._loggedTris = triCount;
       console.info(
-        `[physics] ${this.stats.triangles} tris / ${this.stats.nodes} nodes · ` +
-          `${this.staticWorld.buildMs.toFixed(1)}ms · ${this._explicitStatics} registered`
+        `[physics] ${triCount} tris / ${nodeCount} nodes · ` +
+          `${buildMs.toFixed(1)}ms · ${this._explicitStatics} registered`
       );
     }
   }
@@ -1301,7 +1166,6 @@ export class PhysicsSystem {
   dispose(): void {
     this.ctx?.events.off('explosion', this._onExplosion);
     this.bodies.clear();
-    for (const rd of this.ragdolls) rd.dispose();
     this.ragdolls.length = 0;
     this.characters.length = 0;
     this.colliders.length = 0;

@@ -21,7 +21,7 @@ interface GradePreset {
   highlightDesat: number;
   toe: number;
   shoulder: number;
-  shoulderSoft?: number;
+  shoulderSoft: number;
 }
 
 const GRADE_PRESETS = {
@@ -57,7 +57,7 @@ export type GradePresetName = keyof typeof GRADE_PRESETS;
  */
 function shoulderParams(g: GradePreset): { k: number; s: number; norm: number } {
   const k = Math.min(0.98, Math.max(0.05, g.shoulder));
-  const s = Math.max(1e-3, g.shoulderSoft ?? 0.55 * (1 - k));
+  const s = Math.max(1e-3, g.shoulderSoft);
   // Largest post-contrast value an in-gamut input (1.0) can produce.
   const cMax = g.pivot * Math.pow(1 / g.pivot, g.contrast);
   const norm = 1 - Math.exp(-Math.max(cMax - k, 1e-3) / s);
@@ -107,7 +107,7 @@ function applyGrade(
     if (c > sh.k) {
       c = sh.k + (1 - sh.k) * ((1 - Math.exp(-(c - sh.k) / sh.s)) / sh.norm);
     }
-    return g.toe + (1 - g.toe) * Math.min(1, Math.max(0, c));
+    return g.toe + (1 - g.toe) * Math.min(1, c);
   };
   return [scurve(r), scurve(gg), scurve(b)];
 }
@@ -126,9 +126,9 @@ export function createGradeLut(preset: GradePresetName = 'default'): {
       for (let x = 0; x < n; x++) {
         const inp: GradeVector = [x / (n - 1), y / (n - 1), z / (n - 1)];
         const out = applyGrade(inp, g, sh);
-        data[p++] = Math.round(Math.min(1, Math.max(0, out[0])) * 255);
-        data[p++] = Math.round(Math.min(1, Math.max(0, out[1])) * 255);
-        data[p++] = Math.round(Math.min(1, Math.max(0, out[2])) * 255);
+        data[p++] = Math.round(out[0] * 255);
+        data[p++] = Math.round(out[1] * 255);
+        data[p++] = Math.round(out[2] * 255);
         data[p++] = 255;
       }
     }

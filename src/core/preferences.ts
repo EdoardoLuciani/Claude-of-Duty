@@ -27,9 +27,8 @@ function loadSaved(): SavedSettings {
     // oxlint-disable-next-line typescript/no-unsafe-assignment -- only savePreference writes this key.
     const saved: SavedSettings = JSON.parse(globalThis.localStorage.getItem(STORAGE_KEY) ?? '{}');
     // A preset removed in a later version would otherwise reach createConfig.
-    if (saved.quality !== undefined && !hasOwn(QUALITY_PRESETS, saved.quality))
-      delete saved.quality;
-    return saved;
+    const { quality, ...rest } = saved;
+    return quality !== undefined && hasOwn(QUALITY_PRESETS, quality) ? saved : rest;
   } catch {
     return {};
   }
@@ -37,8 +36,7 @@ function loadSaved(): SavedSettings {
 
 /** Saved config fields, ready to spread into createConfig. */
 export function loadPreferences(): Partial<Preferences> {
-  const prefs = loadSaved();
-  delete prefs.volumes;
+  const { volumes: _volumes, ...prefs } = loadSaved();
   return prefs;
 }
 
@@ -58,9 +56,10 @@ export function savePreference<K extends keyof SavedSettings>(
 
 /** Resets: forgotten settings follow the defaults, including later default changes. */
 export function forgetPreferences(keys: readonly (keyof SavedSettings)[]): void {
-  const saved = loadSaved();
-  for (const key of keys) delete saved[key];
-  write(saved);
+  const forgotten = new Set<string>(keys);
+  write(
+    Object.fromEntries(Object.entries(loadSaved()).filter(([key]): boolean => !forgotten.has(key)))
+  );
 }
 
 function write(saved: SavedSettings): void {

@@ -182,7 +182,7 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   const holder = fighter(),
     mover = fighter();
   mover.id = 2;
-  const sq = new Squad(holder.rng);
+  const sq = new Squad(holder.ai, holder.rng);
   sq.add(holder);
   sq.add(mover);
   assert.equal(sq.canFlank(mover), false);
@@ -371,10 +371,9 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   climber.id = 2;
   climber.hasTarget = climber.targetVisible = false;
   climber.lastKnownKind = 'report';
-  const sq = new Squad(holder.rng);
+  const sq = new Squad(holder.ai, holder.rng);
   sq.add(holder);
   sq.add(climber);
-  sq.ai = climber.ai;
   const point = coverPoint({ x: 8, y: 3.5, z: 12, high: true });
   let picks = 0;
   sq.ai.cover = fixture<CoverMap>({

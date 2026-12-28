@@ -22,6 +22,9 @@ export type EventWeapon = EventWeaponId | EventWeaponDescriptor | null;
 export type ReloadPhase =
   'start' | 'magout' | 'magin' | 'end' | 'shellin' | 'pump' | 'charge' | 'boltopen' | 'boltclose';
 
+/** Footstep cadence; land is the touchdown after a drop. */
+export type Gait = 'walk' | 'run' | 'sprint' | 'crouch' | 'land';
+
 /** Spoken tactical intents currently backed by local recordings; grenade means our throw. */
 export type AiCalloutKind = 'spot' | 'reload' | 'grenade';
 
@@ -87,6 +90,7 @@ export interface EngineEventMap {
     weapon: EventWeapon;
     phase: ReloadPhase;
     actor?: unknown;
+    /** Where an enemy reloads; the player's own reload is in their hands. */
     position?: Vector3;
   };
   'weapon:shell': {
@@ -119,18 +123,18 @@ export interface EngineEventMap {
     amount: number;
     from: Vector3;
     health: number;
-    direction?: number;
+    direction: number;
     armourAbsorbed: number;
     armour: number;
     plateBreak: boolean;
   };
-  'actor:death': { actor: unknown; point: Vector3; impulse: Vector3; headshot?: boolean };
+  'actor:death': { actor: unknown; point: Vector3; impulse: Vector3 };
   'wave:start': { wave: number; enemies: number; squads: number; perSquad: number };
   'wave:complete': { wave: number; nextWave: number; delay: number };
   'score:change': { score: number; delta: number; reason: string; kills: number };
   'market:open': { wave: number };
   'market:close': Record<string, never>;
-  'player:land': { velocity: number; surface: SurfaceName; position?: Vector3 };
+  'player:land': { velocity: number; surface: SurfaceName; position: Vector3 };
   'player:footstep': {
     position: Vector3;
     surface: SurfaceName;
@@ -142,10 +146,7 @@ export interface EngineEventMap {
   'ai:footstep': {
     position: Vector3;
     surface: SurfaceName;
-    gait: string;
-    actor?: unknown;
-    left?: boolean;
-    speed?: number;
+    gait: Gait;
   };
   /** position is the actor's retained position; voice is its immutable, sequential ID. */
   'ai:bark': { kind: AiCalloutKind; position: Vector3; voice: number };
@@ -154,17 +155,14 @@ export interface EngineEventMap {
     sprinting: boolean;
     sliding: boolean;
     ads: boolean;
-    adsProgress?: number;
-    state?: PlayerState;
-    crouched?: boolean;
-    grounded?: boolean;
-    airborne?: boolean;
-    mantling?: boolean;
-    lean?: number;
-    speed?: number;
-    health?: number;
-    healthFraction?: number;
-    dead?: boolean;
+    adsProgress: number;
+    state: PlayerState;
+    grounded: boolean;
+    airborne: boolean;
+    mantling: boolean;
+    lean: number;
+    speed: number;
+    health: number;
   };
   'player:jump': { position: Vector3 };
   'player:mantle': { kind: string; height: number };
@@ -184,7 +182,6 @@ export interface EngineEventMap {
     suppression: number;
     dead: boolean;
     effect: number;
-    changedLowState?: boolean;
   };
   'player:heartbeat': { strength: number; fraction: number };
   'ammo:pickup': {
@@ -214,7 +211,6 @@ export interface EngineEventMap {
     position: Vector3;
     radius: number;
     damage: number;
-    impulse?: number;
     source?: unknown;
   };
   'engine:error': EngineError;

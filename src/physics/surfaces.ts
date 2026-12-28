@@ -36,8 +36,6 @@ interface SurfaceProps {
   deflect: number;
   friction: number;
   restitution: number;
-  hardness: number;
-  shatters: boolean;
 }
 
 // Seed every required key, then derive indices from the canonical order.
@@ -65,8 +63,6 @@ for (const [i, name] of SURFACE_NAMES.entries()) SURFACE[name] = i;
  * deflect       radians of random yaw/pitch scatter per penDepth traversed.
  * friction      dry kinetic coefficient (rigid bodies, ragdolls, footing).
  * restitution   bounce factor for debris.
- * hardness      0..1 — spark/chip likelihood, drives fx choice.
- * shatters      the surface breaks rather than absorbs (glass).
  */
 export const SURFACE_PROPS: SurfaceProps[] = [
   // concrete
@@ -75,8 +71,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.055,
     friction: 0.92,
     restitution: 0.26,
-    hardness: 0.95,
-    shatters: false,
   },
   // metal (structural steel / vehicle panel)
   {
@@ -84,8 +78,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.075,
     friction: 0.52,
     restitution: 0.44,
-    hardness: 1.0,
-    shatters: false,
   },
   // wood
   {
@@ -93,8 +85,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.03,
     friction: 0.72,
     restitution: 0.3,
-    hardness: 0.4,
-    shatters: false,
   },
   // dirt
   {
@@ -102,8 +92,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.05,
     friction: 0.96,
     restitution: 0.09,
-    hardness: 0.2,
-    shatters: false,
   },
   // sand
   {
@@ -111,8 +99,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.06,
     friction: 1.05,
     restitution: 0.04,
-    hardness: 0.12,
-    shatters: false,
   },
   // glass
   {
@@ -120,8 +106,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.012,
     friction: 0.32,
     restitution: 0.2,
-    hardness: 0.85,
-    shatters: true,
   },
   // water
   {
@@ -129,8 +113,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.09,
     friction: 0.3,
     restitution: 0.0,
-    hardness: 0.0,
-    shatters: false,
   },
   // foliage
   {
@@ -138,8 +120,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.008,
     friction: 0.62,
     restitution: 0.06,
-    hardness: 0.05,
-    shatters: false,
   },
   // fabric
   {
@@ -147,8 +127,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.01,
     friction: 0.8,
     restitution: 0.05,
-    hardness: 0.02,
-    shatters: false,
   },
   // flesh
   {
@@ -156,8 +134,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.02,
     friction: 0.9,
     restitution: 0.05,
-    hardness: 0.05,
-    shatters: false,
   },
   // rubber
   {
@@ -165,8 +141,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.04,
     friction: 1.25,
     restitution: 0.72,
-    hardness: 0.1,
-    shatters: false,
   },
   // plaster / drywall
   {
@@ -174,8 +148,6 @@ export const SURFACE_PROPS: SurfaceProps[] = [
     deflect: 0.02,
     friction: 0.86,
     restitution: 0.14,
-    hardness: 0.25,
-    shatters: false,
   },
 ];
 

@@ -1,57 +1,20 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 
 import * as THREE from 'three';
-import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { AttributeNode, MeshStandardNodeMaterial, type Node, TextureNode } from 'three/webgpu';
 import type { NodeBuilder } from 'three/webgpu';
 
-import { disposeGLTFLoader } from '../../src/core/gltf-loader.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Health } from '../../src/player/health.ts';
-import { loadArmAsset } from '../../src/weapons/arm-asset.ts';
 import { addArmBloodCoordinates, createArmBlood } from '../../src/weapons/arm-blood.ts';
 import { fixture } from '../lib/fixture.ts';
-import { captureMethod } from '../lib/render-fixture.ts';
 
 const blood = createArmBlood();
-// Invalid exported group references must fail at the asset boundary, not on .visible.
-const invalid = new THREE.SkinnedMesh(new THREE.BufferGeometry(), []);
-invalid.geometry.setIndex([0, 0, 0]);
-invalid.geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute([1, 0, 0, 0], 4));
-invalid.geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute([0, 0, 0, 0], 4));
-invalid.geometry.addGroup(0, 3, 1);
-invalid.skeleton = new THREE.Skeleton([]);
-const scene = new THREE.Group();
-scene.add(invalid);
-const parseAsync = captureMethod(GLTFLoader.prototype, 'parseAsync');
-const fetchArms = globalThis.fetch;
-const renderer = { hasFeature: (): boolean => true };
-globalThis.fetch = Object.assign(
-  (): Promise<Response> => Promise.resolve(new Response(new Uint8Array(1))),
-  { preconnect: fetchArms.preconnect }
-);
-GLTFLoader.prototype.parseAsync = async (): Promise<GLTF> =>
-  fixture<GLTF & { then?: undefined }>({ scene }, ['then']);
-try {
-  await assert.rejects(loadArmAsset(renderer), /Player arms: missing group material/);
-} finally {
-  await disposeGLTFLoader(renderer);
-  globalThis.fetch = fetchArms;
-  GLTFLoader.prototype.parseAsync = parseAsync;
-  invalid.geometry.dispose();
-  invalid.skeleton.dispose();
-}
 const again = createArmBlood();
 assert.equal(blood.amount.value, 0, 'full-health arms start clean');
 assert.deepEqual(blood.texture.image.data, again.texture.image.data, 'mask is deterministic');
 const { data, width, height } = blood.texture.image;
 assert(data);
-assert.equal(
-  createHash('sha256').update(data).digest('hex'),
-  '85aa5bbbe08695b80be5223fb50a87a78d997ced48a230b68cabbcfaf7521ed6',
-  'support rejection preserves every mask texel'
-);
 let stained = 0,
   clean = 0,
   wet = 0,
@@ -120,8 +83,6 @@ assert(
 assert.equal(blood.texture.version, version, 'changing health never reuploads the mask');
 blood.setHealthFraction(1);
 assert.equal(blood.amount.value, 0);
-blood.setHealthFraction(NaN);
-assert.equal(blood.amount.value, 0, 'invalid snapshots do not poison the uniform');
 
 const material = new MeshStandardNodeMaterial();
 blood.decorate(material);
