@@ -3,7 +3,7 @@ import json
 import struct
 
 import numpy as np
-from mathutils import Matrix, Quaternion, Vector
+from mathutils import Matrix, Quaternion
 
 
 def read(path):
@@ -36,28 +36,25 @@ def measure(path):
     """The gun dimensions its handling is derived from, off its resting pose: the bore's height above
     the middle of the butt, and how far behind `SOCKET_muzzle` each hand and mount sits."""
     doc, binary = read(path)
-    nodes, world = doc['nodes'], {}
+    at, points = {}, []
 
     def place(index, parent):
-        node = nodes[index]
+        node = doc['nodes'][index]
         x, y, z, w = node.get('rotation', (0, 0, 0, 1))
-        world[index] = parent @ Matrix.LocRotScale(Vector(node.get('translation', (0, 0, 0))), Quaternion((w, x, y, z)),
-                                                   Vector(node.get('scale', (1, 1, 1))))
+        world = parent @ Matrix.LocRotScale(node.get('translation'), Quaternion((w, x, y, z)), node.get('scale'))
+        at[node['name']] = np.array(world.translation)
+        if 'mesh' in node:
+            turn = np.array(world)
+            points.extend(floats(doc, binary, p['attributes']['POSITION']) @ turn[:3, :3].T + turn[:3, 3]
+                          for p in doc['meshes'][node['mesh']]['primitives'])
         for child in node.get('children', ()):
-            place(child, world[index])
+            place(child, world)
     for root in doc['scenes'][0]['nodes']:
         place(root, Matrix())
-    at = {nodes[index]['name']: np.array(matrix.translation) for index, matrix in world.items()}
     muzzle = at['SOCKET_muzzle']
     # Recipes point their guns along different axes, but the sights always look down the barrel.
     back = (at['SOCKET_sight'] - muzzle) * (1, 0, 1)
     back /= np.linalg.norm(back)
-    points = []
-    for index, matrix in world.items():
-        if 'mesh' in nodes[index]:
-            turn = np.array(matrix)
-            points += [floats(doc, binary, p['attributes']['POSITION']) @ turn[:3, :3].T + turn[:3, 3]
-                       for p in doc['meshes'][nodes[index]['mesh']]['primitives']]
     points = np.concatenate(points)
     along = points @ back
     butt = points[along > along.max() - .015, 1]    # deep enough to span a raked pad

@@ -63,11 +63,11 @@ export interface WeaponDef {
     gasSpeed: number;
   };
   /** Bore axis above the pivot the recoil turns the gun about (m): the butt plate's centre on
-   * a shouldered gun; on a pistol, aimed at eye level, the arm rig's shoulder joints. Each
-   * gun's build measures this and `behindMuzzle` on the model it exports (`glb.measure`). */
+   * a shouldered gun, measured by its build (`glb.measure`); on a pistol, aimed at eye level,
+   * the arm rig's shoulder joints, authored. */
   boreHeight: number;
-  /** Axial distances back from `SOCKET_muzzle` (m) to the hands on the bare gun and to each
-   * `MOUNT_*` it has. */
+  /** Measured axial distances back from `SOCKET_muzzle` (m) to the hands on the bare gun and
+   * to each `MOUNT_*` it has. */
   behindMuzzle: { handR: number; handL: number; optic?: number; rail?: number; foregrip?: number };
   viewFov: number;
   hipPos: TuningVector;
@@ -317,8 +317,8 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     maxRange: 180,
     spreadAds: 0.06,
     cartridge: { projectile: 0.008, charge: 0.00036, diameter: 0.009, cd: 0.36, gasSpeed: 540 }, // 9 mm 124 gr (kg, m, Cd, m/s)
-    ...p320,
-    boreHeight: 0.19, // no butt: bore axis 1.7 cm under the sights, the shoulders 21 cm below the eye (m)
+    behindMuzzle: p320.behindMuzzle,
+    boreHeight: 0.19, // bore axis 1.7 cm under the sights, the shoulders 21 cm below the eye (m)
     viewFov: 0.7, // Larger irons without pulling a two-handed pistol back to the face.
     // Blender clips: magazine/contact beats live in the asset manifest.
     /* A pistol is held out on the arms rather than braced on the shoulder, so

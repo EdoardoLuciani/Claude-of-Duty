@@ -22,6 +22,14 @@ def in_mm(d):
     return mm, at, line, pin
 
 
+def jaw_section(side, top, out, up):
+    """The (x, y) outline of a clamp's jaw beside a rail of contact height `top`: it covers the teeth
+    and hooks under their lower flank, .15 mm clear."""
+    inside, flank = picatinny.HEAD_HALF * 1000 + .15, top - picatinny.LOWER_EDGE * 1000 - .06
+    section = [(inside, up), (inside, flank), (inside - 2.35, flank - 2.35), (inside - 2.35, top - 4.8), (out - 1.6, top - 4.8), (out, top - 3.2), (out, up)]
+    return [(side * x, y) for x, y in section[::side]]
+
+
 def drive_heads(d, drives):
     """Sink each named screw's drive recess, centred on that head's own outer face."""
     for name, part in d.parts.items():
@@ -105,20 +113,13 @@ def solids(asset, body, black, steel):
     def notch(o, z0, z1, x0, x1, y0, y1):
         window(o, x0, x1, [(z0, y0), (z1, y0), (z1, y1), (z0, y1)], 0)
 
-    def rail_jaw(name, side, z0, z1, top, out, up, mat=steel, parent=body):
-        """A clamp's jaw beside a rail of contact height `top`: it covers the teeth and hooks under
-        their lower flank, .15 mm clear."""
-        inside, flank = picatinny.HEAD_HALF * 1000 + .15, top - picatinny.LOWER_EDGE * 1000 - .06
-        section = [(inside, up), (inside, flank), (inside - 2.35, flank - 2.35), (inside - 2.35, top - 4.8), (out - 1.6, top - 4.8), (out, top - 3.2), (out, up)]
-        return bar(name, z0, z1, [(side * x, y) for x, y in section[::side]], mat, parent, chamfer=.5)
-
     def rail_irons(parent, sight, top, rear, front):
         """Folding aperture and hooded post, clamped to a rail of contact height `top`."""
         for z, end in ((rear, 1), (front, -1)):
             foot = [(-10.8, 0), (-10.8, 5), (-7, 8.4), (8, 8.4), (10.8, 5), (10.8, 0)]
             plate('Iron rail foot', -11.6, 11.6, [(z + end * a, top + b) for a, b in foot], black, parent, 1)
             for side in (-1, 1):
-                rail_jaw('Iron rail clamp', side, z - 8, z + 8, top, 13.2, top + 4, black, parent)
+                bar('Iron rail clamp', z - 8, z + 8, jaw_section(side, top, 13.2, top + 4), black, parent, .5)
                 turned('Iron hinge drum', (0, top + 8.4, z + end * 2.4), [(side * 4.4, 7.2), (side * 10, 7.2), (side * 11, 6.2)], black, parent, 'X', 20)
             cyl('Iron cross bolt', (0, top + 2.4, z - end * 6.4), 1.9, 28, steel, parent, 'X', 12)
         leaf = [(-4.2, 7), (-3, 11), (-2.6, 17)] + [(-4 * math.sin(a), SIGHT_HEIGHT - 4 * math.cos(a)) for a in (math.radians(42 + 276 * i / 26) for i in range(27))] + [(2.6, 17), (3, 11), (4.2, 7)]
@@ -129,4 +130,4 @@ def solids(asset, body, black, steel):
         bore(ears, (0, top + SIGHT_HEIGHT, front), [(-9, 7.2), (9, 7.2)], sides=28)
         box('Front sight post', (0, top + SIGHT_HEIGHT - 4.6, front), (1.8, 9.2, 2), steel, parent, 0)
 
-    return mesh, loft, plate, bar, box, turned, cyl, cut, solid, bore, window, notch, rail_jaw, rail_irons
+    return mesh, loft, plate, bar, box, turned, cyl, cut, solid, bore, window, notch, rail_irons

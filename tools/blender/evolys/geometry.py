@@ -47,7 +47,7 @@ def build_geometry(asset, rigid, mats):
         mats[k] for k in ('tan', 'black', 'steel', 'sight', 'bright', 'rubber', 'canvas', 'webbing', 'brass', 'copper', 'nickel', 'earth'))
     body, guard, stock, irons = (rigid[k] for k in ('receiver', 'handguard', 'stock', 'IRON_sights'))
 
-    _, loft, plate, bar, box, turned, cyl, cut, solid, bore, window, notch, _, rail_irons = solids(asset, body, black, steel)
+    _, loft, plate, bar, box, turned, cyl, cut, solid, bore, window, notch, rail_irons = solids(asset, body, black, steel)
 
     def screw(name, side, off, z, y, r=3.4, mat=steel):
         cyl(name, (side * off, y, z), r, 4, mat, body, 'X', 16, .5)

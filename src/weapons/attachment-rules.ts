@@ -385,11 +385,14 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   const model = fittedMuzzleModel(id, config.muzzle);
   const device = model ? MUZZLE_PARTS[model].length : 0;
   if (model) add(MUZZLE_PARTS[model].mass, reach + device / 2);
+  let support = base.behindMuzzle.handL;
   for (const slot of RAIL_SLOTS) {
     const part = config[slot];
     const back = base.behindMuzzle[slot];
     if (part !== null && back !== undefined) {
-      add(PART_MASS[part], reach - back + railOffset(id, part));
+      const seat = back - railOffset(id, part);
+      add(PART_MASS[part], reach - seat);
+      if (slot === 'foregrip') support = seat;
     }
   }
   const shape = {
@@ -415,12 +418,7 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
       else shape[key] *= value;
     }
   }
-  const { handR, handL, foregrip } = base.behindMuzzle;
-  const support =
-    config.foregrip !== null && foregrip !== undefined
-      ? foregrip - railOffset(id, config.foregrip)
-      : handL;
-  const span = handR - support;
+  const span = base.behindMuzzle.handR - support;
   const swingInertia = inertia / REF_INERTIA;
   const swingRate = 1 / Math.sqrt(swingInertia);
   const clipRate = Math.sqrt(bareInertia / inertia);

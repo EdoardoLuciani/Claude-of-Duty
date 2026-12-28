@@ -58,7 +58,7 @@ def build_geometry(asset, rigid, mats):
     tan, black, polymer, steel, magazine, sight, bright, rubber, brass = (
         mats[k] for k in ('earth', 'black', 'polymer', 'steel', 'magazine', 'sight', 'bright', 'rubber', 'brass'))
     body, guard, stock, bolt = (rigid[k] for k in ('receiver', 'handguard', 'stock', 'bolt'))
-    _, loft, plate, bar, box, turned, cyl, cut, solid, bore, window, notch, _, rail_irons = solids(asset, body, black, steel)
+    _, loft, plate, bar, box, turned, cyl, cut, solid, bore, window, notch, rail_irons = solids(asset, body, black, steel)
 
     def both(points):
         """A closed section from its right half."""
