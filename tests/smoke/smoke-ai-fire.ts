@@ -14,7 +14,7 @@ import { STATE } from '../../src/ai/agent-state.ts';
 import type { Agent } from '../../src/ai/agent.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
-import { CoverMap } from '../../src/ai/nav.ts';
+import { CoverMap, type SurfaceNav } from '../../src/ai/nav.ts';
 import { createPathCompletion, PATH_DEFERRED, type PathResult } from '../../src/ai/path-result.ts';
 import { Squad } from '../../src/ai/squad.ts';
 import { COMBAT } from '../../src/ai/tuning.ts';
@@ -27,6 +27,7 @@ import {
   midpointRng,
 } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
+import { fixture } from '../lib/fixture.ts';
 import { FRAME_SOURCES } from '../lib/frame-sources.ts';
 import { testNav } from '../lib/test-nav.ts';
 
@@ -533,7 +534,7 @@ for (const reason of [
   const point = farCover();
   const a = stubAgent({ cover: point, travel: { repathTimer: 9 } });
   wirePath(a);
-  const cover = new CoverMap(null, a.phys);
+  const cover = new CoverMap(fixture<SurfaceNav>({ coverPoints: [], worker: null }), a.phys);
   cover.pick = (): BakedCoverPoint => point;
   cover.protects = (): boolean => true;
   cover.release = (): void => {};

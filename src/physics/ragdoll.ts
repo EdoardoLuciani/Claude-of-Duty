@@ -174,7 +174,6 @@ export class Ragdoll {
   declare qy: Float64Array;
   declare qz: Float64Array;
   declare invMass: Float64Array;
-  declare skeleton: THREE.Skeleton | null;
   declare boneLocalOffset: Float64Array;
   declare boneRestDirection: Float64Array;
   declare boneRestOffset: Float64Array;
@@ -939,7 +938,7 @@ export class Ragdoll {
    * Take ownership of a THREE.Skeleton. `boneMap` maps each ragdoll bone index
    * to its THREE.Bone. After this, writeToSkeleton() drives the mesh.
    */
-  adoptSkeleton(skeleton: THREE.Skeleton, boneMap: THREE.Bone[]): this {
+  adoptSkeleton(boneMap: THREE.Bone[]): this {
     const bones = boneMap.slice(0, this.boneCount);
     this.bones3D = bones;
     this.boneLocalOffset = new Float64Array(this.boneCount * 3);
@@ -954,7 +953,6 @@ export class Ragdoll {
         .divide(this._v3b)
         .toArray(this.boneLocalOffset, i * 3);
     }
-    this.skeleton = skeleton;
     return this;
   }
 
@@ -998,7 +996,6 @@ export class Ragdoll {
   dispose(): void {
     this.alive = false;
     this.bones3D = null;
-    this.skeleton = null;
   }
 }
 

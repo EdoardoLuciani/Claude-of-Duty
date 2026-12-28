@@ -18,6 +18,8 @@ import {
 } from 'three/tsl';
 import type { MeshStandardNodeMaterial, Node } from 'three/webgpu';
 
+import { clamp01 } from '../core/math.ts';
+
 // Cylindrical bind-space stains, in turns around the sleeve and metres from
 // the wrist. Fixed placement keeps captures reproducible without consuming RNG.
 const STAINS = [
@@ -145,7 +147,7 @@ export function createArmBlood(): ArmBlood {
     texture,
     amount,
     setHealthFraction(fraction: number): void {
-      amount.value = 1 - Math.max(0, Math.min(1, fraction));
+      amount.value = 1 - clamp01(fraction);
     },
     decorate(
       material: MeshStandardNodeMaterial,

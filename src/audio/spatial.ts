@@ -59,8 +59,8 @@ class Emitter {
   attached: AudioNode | null = null;
   tracked: boolean = false;
   pos: Point3 = { x: 0, y: 0, z: 0 };
-  _connected: AudioNode | false = false;
-  _sendConnected: AudioNode | false = false;
+  _connected: boolean = false;
+  _sendConnected: boolean = false;
 
   constructor(actx: BaseAudioContext, mixer: Mixer) {
     this.actx = actx;
@@ -114,11 +114,11 @@ class Emitter {
   connectOut(busNode: AudioNode, sendNode?: AudioNode | null): void {
     if (!this._connected) {
       this.panner.connect(busNode);
-      this._connected = busNode;
+      this._connected = true;
     }
     if (!this._sendConnected && sendNode) {
       this.sendGain.connect(sendNode);
-      this._sendConnected = sendNode;
+      this._sendConnected = true;
     }
   }
 

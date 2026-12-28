@@ -22,6 +22,9 @@ export type EventWeapon = EventWeaponId | EventWeaponDescriptor | null;
 export type ReloadPhase =
   'start' | 'magout' | 'magin' | 'end' | 'shellin' | 'pump' | 'charge' | 'boltopen' | 'boltclose';
 
+/** Footstep cadence; land is the touchdown after a drop. */
+export type Gait = 'walk' | 'run' | 'sprint' | 'crouch' | 'land';
+
 /** Spoken tactical intents currently backed by local recordings; grenade means our throw. */
 export type AiCalloutKind = 'spot' | 'reload' | 'grenade';
 
@@ -142,7 +145,7 @@ export interface EngineEventMap {
   'ai:footstep': {
     position: Vector3;
     surface: SurfaceName;
-    gait: 'walk' | 'run' | 'sprint' | 'crouch' | 'land';
+    gait: Gait;
     actor?: unknown;
     left?: boolean;
     speed?: number;

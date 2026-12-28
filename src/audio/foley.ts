@@ -7,7 +7,7 @@
  */
 
 import type { Rng } from '../core/rng.ts';
-import { ad, biquad, gain, hit, osc, series, struckResonator, sweep } from './dsp.ts';
+import { ad, biquad, gain, hit, osc, series, sweep } from './dsp.ts';
 import type { NoiseBank } from './dsp.ts';
 import type { AudioVoice } from './types.ts';
 interface VoiceOptions {
@@ -97,22 +97,6 @@ export function uiSound(
           decay: 0.09,
         });
       }
-      break;
-    }
-    case 'armour': {
-      // Ceramic plate strike: brighter and harder than a flesh hitmarker.
-      const r = struckResonator(
-        actx,
-        bank,
-        rng,
-        t0,
-        [
-          { f: 3900, q: 30, g: 0.09 * lvl, decay: 0.045 },
-          { f: 6400, q: 22, g: 0.05 * lvl, decay: 0.025 },
-        ],
-        0.0015
-      );
-      r.connect(out);
       break;
     }
     case 'market_open': {

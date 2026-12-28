@@ -37,11 +37,11 @@ export interface IntentState {
   peekDeathCount?: number;
   lastKnownAge: number;
   flushFails?: number;
-  hasGrenade?: boolean;
-  cluster?: CoverCluster | null;
-  planted?: boolean;
+  hasGrenade: boolean;
+  cluster: CoverCluster | null;
+  planted: boolean;
   anyVisual?: boolean;
-  plantAge?: number;
+  plantAge: number;
 }
 export function clusterPeekDeaths(
   deaths: readonly DeathPoint[],
@@ -88,12 +88,11 @@ export function decideIntent(s: IntentState): {
   banned: CoverCluster | null;
   wantFlush: boolean;
 } {
-  const banned = s.cluster ?? null;
-  const plantAge = s.plantAge ?? 0;
+  const { cluster: banned, plantAge } = s;
   const deaths = (s.peekDeathCount ?? 0) >= PEEK_DEATHS_NEEDED;
   const known = s.lastKnownAge < FLUSH_KNOWN;
   const flushBlocked = (s.flushFails ?? 0) >= FLUSH_MAX_FAILS;
-  const canFlush = !!s.hasGrenade && known && !flushBlocked;
+  const canFlush = s.hasGrenade && known && !flushBlocked;
   if ((banned && banned.count >= PEEK_DEATHS_NEEDED) || (s.planted && deaths)) {
     return { intent: INTENT.WRAP, why: 'peek-deaths', banned, wantFlush: canFlush };
   }

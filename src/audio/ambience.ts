@@ -7,7 +7,7 @@ interface AmbientTimers {
   boom: number;
   oneshot: number;
 }
-interface AmbientApi {
+export interface AmbientApi {
   distantVolley(): void;
   distantBoom(): void;
   oneShot(): void;

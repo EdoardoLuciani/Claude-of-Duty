@@ -6,7 +6,7 @@ import { hasOwn } from '../core/guards.ts';
 import { luminance } from '../core/math.ts';
 import type { WorldManifest } from '../core/model-metadata.ts';
 import type { Rng } from '../core/rng.ts';
-import { isInstancedMesh } from '../core/three-guards.ts';
+import { isInstancedMesh, isMesh } from '../core/three-guards.ts';
 import { SURFACES_URL } from '../materials/index.ts';
 import type { MaterialOptions } from '../materials/index.ts';
 import type { SurfaceMaps } from '../materials/shader-tsl.ts';
@@ -31,9 +31,6 @@ type WorldMesh = THREE.Mesh<THREE.BufferGeometry, THREE.Material> & {
     owLodDist?: number;
   };
 };
-function isWorldMesh(object: THREE.Object3D): object is THREE.Mesh {
-  return object instanceof THREE.Mesh;
-}
 
 /** Runtime world loading uses committed visual/collision GLBs and manifest metadata.
  * Author map content in tools/worldgen; tools/export-world.ts owns export/collision cooking.
@@ -128,32 +125,30 @@ export class WorldSystem {
     this.root.updateWorldMatrix(true, true);
     const placeholders = new Set<THREE.Material>();
     const shadowCasters: StaticShadowCaster[] = [];
-    const adopt = (mesh: WorldMesh, material: WorldMaterial): void => {
+    const adopt = (mesh: WorldMesh): void => {
       mesh.castShadow = mesh.userData.castShadow !== false;
       mesh.receiveShadow = mesh.userData.receiveShadow !== false;
       mesh.userData.collision = false;
       mesh.matrixAutoUpdate = false; // GLB does not persist the assembler's flag
       mesh.userData.owStatic = true;
       this.meshes.push(mesh);
-      shadowCasters.push({ mesh, cutout: this.materials.shadowCutout(material) ?? null });
+      shadowCasters.push({ mesh, cutout: this.materials.shadowCutout(mesh.material) });
     };
     const props: THREE.InstancedMesh<THREE.BufferGeometry, WorldMaterial>[] = [];
     this.root.traverse((object): void => {
-      if (!isWorldMesh(object)) return;
+      if (!isMesh(object)) return;
       const palette: unknown = object.userData.palette;
       if (typeof palette !== 'string' || !hasOwn(PALETTE, palette))
         throw new Error(`[world] unknown palette on ${object.name}`);
       if (Array.isArray(object.material))
         object.material.forEach((m): Set<THREE.Material> => placeholders.add(m));
       else placeholders.add(object.material);
-      const material = this._material(palette);
-      object.material = material;
-      const adopted: WorldMesh = Object.assign(object, { material });
-      if (isInstancedMesh(adopted)) props.push(Object.assign(adopted, { material }));
-      else adopt(adopted, material);
+      const mesh = Object.assign(object, { material: this._material(palette) });
+      if (isInstancedMesh(mesh)) props.push(mesh);
+      else adopt(mesh);
     });
     for (const mesh of mergeProps(props)) {
-      adopt(mesh, mesh.material);
+      adopt(mesh);
       this.root.add(mesh);
       const box = mesh.geometry.boundingBox!; // props are already placed in world space
       mesh.intersectsFrustum = (frustum): boolean => frustum.intersectsBox(box);
@@ -176,12 +171,11 @@ export class WorldSystem {
     const collisionPlaceholders = new Set<THREE.Material>();
     const physics = ctx.get('physics');
     this.collisionRoot.traverse((object): void => {
-      if (!isWorldMesh(object)) return;
+      if (!isMesh(object)) return;
       const surface = parseSurfaceName(object.userData.surface);
       if (Array.isArray(object.material))
         object.material.forEach((m): Set<THREE.Material> => collisionPlaceholders.add(m));
       else collisionPlaceholders.add(object.material);
-      object.material = this._collisionMaterial;
       object.visible = false;
       object.matrixAutoUpdate = false;
       const collider: WorldMesh = Object.assign(object, { material: this._collisionMaterial });

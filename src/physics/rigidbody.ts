@@ -14,14 +14,9 @@ const _m3b = new THREE.Matrix3();
 
 let _nextId = 1;
 type BodyShape = 'box' | 'sphere' | 'capsule';
-interface HalfExtents {
-  x?: number;
-  y?: number;
-  z?: number;
-}
 export interface RigidBodyOptions {
   shape?: BodyShape;
-  halfExtents?: HalfExtents;
+  halfExtents?: Partial<THREE.Vector3Like>;
   radius?: number;
   halfHeight?: number;
   mass?: number;

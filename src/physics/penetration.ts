@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 
 import type { EventWeapon } from '../core/events.ts';
-import type { PhysicsSystem } from './index.ts';
+import type { PhysicsHit, PhysicsSystem } from './index.ts';
 import { makeHitRecord, rayCapsule, rayCapsuleFar, rayObbFar } from './math.ts';
 import type { SurfaceName } from './surfaces.ts';
 import { MASK, SURFACE_PROPS, surfaceName } from './surfaces.ts';
@@ -506,7 +506,7 @@ export class Ballistics {
   }
 
   _measureThickness(
-    entry: ReturnType<BallisticsPhysics['raycastCoords']>,
+    entry: PhysicsHit,
     dx: number,
     dy: number,
     dz: number,
@@ -637,7 +637,7 @@ export class Ballistics {
     exit: boolean,
     damage: number,
     distance: number,
-    hit: ReturnType<BallisticsPhysics['raycastCoords']>
+    hit: PhysicsHit
   ): void {
     const result = this.result.impacts;
     const r = this._impacts[result.length];

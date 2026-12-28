@@ -32,7 +32,7 @@ export interface LadderCursor {
 }
 export type LadderStatus = 'active' | 'complete' | 'failed' | 'cancelled';
 export type LadderFailure =
-  'entry' | 'overlap' | 'support' | 'trajectory' | 'budget' | 'time' | 'controller';
+  'entry' | 'overlap' | 'support' | 'trajectory' | 'budget' | 'controller';
 
 function length(a: Point, b: Point): number {
   return Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);

@@ -131,12 +131,10 @@ export class MaterialSystem {
     return mat;
   }
 
-  /** Depth-only caster coverage of a surface material: `null` when solid, a
-   * mesh-UV albedo-alpha cutout, or `undefined` for materials this system doesn't own. */
-  shadowCutout(material: Material): ShadowCutout | null | undefined {
-    const owned = this.surfaces.get(material);
-    if (!owned) return undefined;
-    const { params, maps } = owned;
+  /** Depth-only caster coverage of a material this system created: `null` when
+   * solid, otherwise a mesh-UV albedo-alpha cutout. */
+  shadowCutout(material: Material): ShadowCutout | null {
+    const { params, maps } = this.surfaces.get(material)!;
     if (!params.alphaMask) return null;
     return {
       texture: maps.albedo,

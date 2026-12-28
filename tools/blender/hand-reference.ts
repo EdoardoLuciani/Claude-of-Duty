@@ -9,10 +9,10 @@ import {
   type Vector3Tuple,
 } from 'three';
 
-import type { Arm } from '../../src/weapons/hands.ts';
+import type { Arm, HandPoseData } from '../../src/weapons/hands.ts';
 
 export type Side = 'right' | 'left';
-export type HandPose = NonNullable<ReturnType<Arm['poses']['get']>>;
+export type HandPose = HandPoseData;
 export type GripOptions = NonNullable<Parameters<Arm['fitGrip']>[1]>;
 export interface GripFrame {
   pos: Vector3Tuple;

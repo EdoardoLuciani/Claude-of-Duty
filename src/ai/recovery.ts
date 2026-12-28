@@ -88,7 +88,6 @@ export class StuckRecovery {
 
   private rollback(): boolean {
     const { agent } = this;
-    if (agent.climb.live) return false;
     const grid = agent.ai.grid;
     // A rebuilt collision scene invalidates the checkpoint. Surface overlap
     // alone cannot prove a capsule isn't wholly enclosed by a new solid.

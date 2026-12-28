@@ -4,19 +4,14 @@
  */
 
 import type { EngineSystems } from '../core/context.ts';
+import type { Input } from '../core/input.ts';
 import type { Health } from './health.ts';
 import { HEALING } from './tuning.ts';
 
-interface HealInput {
-  frozen: boolean;
-  enabled: boolean;
-  fire: boolean;
-  firePressed: boolean;
-  ads: boolean;
-  wheel: number;
-  action(name: string): boolean;
-  actionPressed(name: string): boolean;
-}
+type HealInput = Pick<
+  Input,
+  'frozen' | 'enabled' | 'fire' | 'firePressed' | 'ads' | 'wheel' | 'action' | 'actionPressed'
+>;
 
 interface HealPayload {
   phase: 'start' | 'cancel' | 'complete';

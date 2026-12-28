@@ -1159,7 +1159,7 @@ export class PhysicsSystem {
     if (!spec.length) return null;
     const { transform, ...options } = opts;
     const rd = this.createRagdoll({ ...options, bones: spec });
-    rd.adoptSkeleton(skeleton, boneMap);
+    rd.adoptSkeleton(boneMap);
     rd.actor = opts.actor ?? skinnedMesh;
     return rd;
   }

@@ -34,6 +34,11 @@ interface TinnitusVoice {
   gains: GainNode[];
   until: number;
 }
+function disconnectTinnitus(tin: TinnitusVoice): void {
+  for (const source of tin.sources) source.disconnect();
+  for (const node of tin.gains) node.disconnect();
+  tin.g.disconnect();
+}
 interface PendingConcussion {
   level: number;
   at: number;
@@ -439,9 +444,7 @@ export class Mixer {
     tin.sources[0].addEventListener(
       'ended',
       (): void => {
-        for (const source of tin.sources) source.disconnect();
-        for (const node of tin.gains) node.disconnect();
-        tin.g.disconnect();
+        disconnectTinnitus(tin);
       },
       { once: true }
     );
@@ -495,12 +498,8 @@ export class Mixer {
     if (this._tin) {
       if (t > this._tin.until - 3.5) this._tin.g.gain.setTargetAtTime(0, t, 1.1);
       if (t > this._tin.until) {
-        for (const source of this._tin.sources) {
-          source.stop(t);
-          source.disconnect();
-        }
-        for (const node of this._tin.gains) node.disconnect();
-        this._tin.g.disconnect();
+        for (const source of this._tin.sources) source.stop(t);
+        disconnectTinnitus(this._tin);
         this._tin = null;
       }
     }
@@ -541,12 +540,8 @@ export class Mixer {
   dispose(): void {
     this._pendingConcussion = null;
     if (this._tin) {
-      for (const source of this._tin.sources) {
-        source.stop();
-        source.disconnect();
-      }
-      for (const node of this._tin.gains) node.disconnect();
-      this._tin.g.disconnect();
+      for (const source of this._tin.sources) source.stop();
+      disconnectTinnitus(this._tin);
       this._tin = null;
     }
     for (const space of Object.values(this.spaces)) {

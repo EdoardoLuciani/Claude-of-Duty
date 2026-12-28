@@ -4,13 +4,13 @@
  */
 
 import type { EngineContext, SystemId } from '../core/context.ts';
-import type { EngineEventMap, EngineEventName, ReloadPhase } from '../core/events.ts';
+import type { EngineEventMap, EngineEventName, Gait, ReloadPhase } from '../core/events.ts';
 import { isPlayerActor, isRecord } from '../core/guards.ts';
 import { clamp, SPEED_OF_SOUND } from '../core/math.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { Rng } from '../core/rng.ts';
 import type { SurfaceName } from '../physics/surfaces.ts';
-import { Ambience, ONE_SHOTS } from './ambience.ts';
+import { Ambience, type AmbientApi, ONE_SHOTS } from './ambience.ts';
 import { CalloutPlayer, isCalloutKind } from './callouts.ts';
 import { CASING_BANK, COMBAT_MIX, dryBank, nearMissGain } from './combat.ts';
 import { gain as mkGain, NoiseBank } from './dsp.ts';
@@ -21,7 +21,7 @@ import { classifySpace, SPACE_KEYS, type SpaceWeights } from './ir.ts';
 import { MISSILE_MIX, type MissilePosition, MissileVoice } from './missile.ts';
 import { BUS_NAMES, type BusName, Mixer } from './mixer.ts';
 import { TentRadio } from './music.ts';
-import { FOLEY_MIX, type Gait } from './physical.ts';
+import { FOLEY_MIX } from './physical.ts';
 import { radioCue } from './radio.ts';
 import { reactionKind } from './reactions.ts';
 import { WeaponSampleBank } from './samples.ts';
@@ -110,11 +110,6 @@ interface AudioBudget {
   shell: number;
   whizz: number;
 }
-interface AmbienceApi {
-  distantVolley(): void;
-  distantBoom(): void;
-  oneShot(): void;
-}
 declare global {
   interface Window {
     __AUDIO__?: AudioSystem;
@@ -128,7 +123,6 @@ const BUS_FOR: Partial<Record<string, BusName>> = {
   hitmarker: 'ui',
   headshot: 'ui',
   kill: 'ui',
-  armour: 'ui',
   damage: 'ui',
   market_buy: 'ui',
   market_equip: 'ui',
@@ -215,7 +209,7 @@ export class AudioSystem {
   };
   _offs: Array<() => void> = [];
   _gestureHandler: (() => void) | null = null;
-  _ambienceApi: AmbienceApi | null = null;
+  _ambienceApi: AmbientApi | null = null;
   _missiles: Set<MissileVoice> = new Set();
   /** Player percentages; they outlive graph start/teardown, pause and restart. */
   volumes: VolumeSettings = defaultVolumes();

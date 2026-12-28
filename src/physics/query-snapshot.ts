@@ -41,13 +41,9 @@ export async function querySnapshot(
       | Uint16Array<ArrayBuffer>
       | Int32Array<ArrayBuffer>
       | Uint32Array<ArrayBuffer>,
-  >(
-    source: { subarray(start: number, end: number): ArrayLike<number> },
-    copy: T
-  ): Promise<T | null> {
-    if (!valid()) return null;
+  >(source: { subarray(start: number, end: number): ArrayLike<number> }, copy: T): Promise<T> {
     for (let offset = 0; offset < copy.length; offset += 65536) {
-      if (!valid()) return null;
+      if (!valid()) break;
       copy.set(source.subarray(offset, Math.min(copy.length, offset + 65536)), offset);
       if (performance.now() >= yieldAt) {
         await new Promise((resolve): ReturnType<typeof setTimeout> => setTimeout(resolve, 0));
@@ -60,23 +56,16 @@ export async function querySnapshot(
   }
 
   const pos = await copyArray(world.pos, new Float32Array(triCount * 9));
-  if (!pos) return null;
   const nrm = await copyArray(world.nrm, new Float32Array(triCount * 3));
-  if (!nrm) return null;
   const surface = await copyArray(world.surface, new Uint8Array(triCount));
-  if (!surface) return null;
   const mask = await copyArray(world.mask, new Uint16Array(triCount));
-  if (!mask) return null;
   const object = await copyArray(world.object, new Int32Array(triCount));
-  if (!object) return null;
   const triIndex = await copyArray(world.triIndex, new Uint32Array(triCount));
-  if (!triIndex) return null;
   const nodeBounds = await copyArray(world.nodeBounds, new Float32Array(nodeCount * 6));
-  if (!nodeBounds) return null;
   const nodeMeta = await copyArray(world.nodeMeta, new Int32Array(nodeCount * 2));
-  if (!nodeMeta) return null;
   const triBounds = await copyArray(world.triBounds, new Float32Array(triCount * 6));
-  if (!triBounds || !valid()) return null;
+  // A stale world never becomes valid again, so this also covers copies cut short above.
+  if (!valid()) return null;
 
   return {
     snapshot: {

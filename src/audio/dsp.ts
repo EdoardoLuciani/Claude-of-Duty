@@ -13,12 +13,6 @@ interface NoiseSource {
   node: AudioBufferSourceNode;
   offset: number;
 }
-interface ResonatorPartial {
-  f: number;
-  q?: number;
-  g?: number;
-  decay?: number;
-}
 
 /**
  * Fill a Float32Array with one of the classic noise colours.
@@ -174,41 +168,6 @@ const chain = (prev: AudioNode, node: AudioNode): AudioNode => {
 /** Connect a list of nodes head-to-tail; returns the last one. */
 export function series(...nodes: [AudioNode, ...AudioNode[]]): AudioNode {
   return nodes.reduce(chain);
-}
-
-/**
- * Excite a bank of high-Q bandpasses with a short noise burst: the cheapest
- * convincing model of a struck metal/glass/wood object. Returns the sum node.
- * `partials` = [{ f, q, g, decay }]
- */
-export function struckResonator(
-  actx: BaseAudioContext,
-  bank: NoiseBank,
-  rng: AudioRandom,
-  t0: number,
-  partials: ResonatorPartial[],
-  exciteDur = 0.004,
-  exciteKind: NoiseKind = 'white'
-): GainNode {
-  const out = gain(actx, 1);
-  const { node: src, offset } = bank.source(exciteKind, rng, rng.range(0.85, 1.2));
-  const exc = gain(actx, 0);
-  hit(exc.gain, t0, 1, exciteDur);
-  src.connect(exc);
-  for (const p of partials) {
-    const q = p.q ?? 22;
-    const bp = biquad(actx, 'bandpass', p.f, q);
-    const vg = gain(actx, 0);
-    // A bandpass only passes f/Q of the excitation's bandwidth, so a high-Q
-    // partial fed a 2 ms noise burst is ~20 dB quieter than a low-Q one. Without
-    // this makeup every metallic sound in the game sits inaudibly low in the mix.
-    hit(vg.gain, t0, (p.g ?? 0.5) * Math.sqrt(q) * 0.85, p.decay ?? 0.12);
-    exc.connect(bp);
-    bp.connect(vg);
-    vg.connect(out);
-  }
-  src.start(t0, offset, exciteDur + 0.02);
-  return out;
 }
 
 /** Air absorption: how much high end survives `dist` metres of atmosphere. */

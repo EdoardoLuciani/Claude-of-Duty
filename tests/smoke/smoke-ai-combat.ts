@@ -32,6 +32,7 @@ import {
 } from '../lib/ai-brain-fixture.ts';
 import { NativeWorker } from '../lib/attachment-worker-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
+import { fixture as partialFixture } from '../lib/fixture.ts';
 import { synthetic } from '../lib/nav240/fixtures.ts';
 
 const events = new EventBus();
@@ -368,7 +369,7 @@ for (const s of [
 
 /* 6. cover reservations on dispose / reset */
 {
-  const cover = new CoverMap(null, phys);
+  const cover = new CoverMap(partialFixture<SurfaceNav>({ coverPoints: [], worker: null }), phys);
   cover.points = [
     coverPoint({ x: 0, y: 0, z: 0, dx: 0, dz: 1, high: true, claimed: 7 }),
     coverPoint({ x: 4, y: 0, z: 0, dx: 1, dz: 0, high: false, claimed: 8 }),

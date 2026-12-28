@@ -220,12 +220,11 @@ export class AmmoPickups {
   onActorDeath(e: EngineEventMap['actor:death']): AmmoPickup | null {
     const actor = e.actor;
     const actorObject = isRecord(actor) ? actor : null;
-    if (!actor || (actorObject && (actorObject.friendly || actorObject.isPlayerCorpse)))
-      return null;
+    if (!actor || actorObject?.friendly || actorObject?.isPlayerCorpse) return null;
     const ammo = this.owner.ammo;
     const low = ammo.total <= ammo.magSize * 1.25;
     if (!low && this.rng.float() >= 0.38) return null;
-    const position = actorObject ? actorObject.position : null;
+    const position = actorObject?.position;
     return this.spawn(isPosition(position) ? position : e.point);
   }
 

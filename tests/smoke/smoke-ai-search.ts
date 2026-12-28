@@ -98,6 +98,7 @@ const hidden = new THREE.Vector3(10, 0, 1);
 {
   const rng = makeRng(0.4);
   const sq = new Squad(rng);
+  sq.ai = makeAi();
   const seer = makeSearchAgent({
     hasTarget: true,
     targetVisible: true,

@@ -18,18 +18,9 @@ export interface Subsystem {
 type PrewarmCleanup = (() => void) | void;
 export type FrameHook = 'fixedUpdate' | 'update' | 'lateUpdate';
 export type LifecycleHook = keyof Subsystem;
-type HookedSubsystem<K extends LifecycleHook> = Subsystem & {
+export type HookedSubsystem<K extends LifecycleHook> = Subsystem & {
   [P in K]: NonNullable<Subsystem[P]>;
 };
-
-function readDeps(system: object): readonly string[] {
-  const ctor: unknown = system.constructor;
-  if (typeof ctor !== 'function' && (typeof ctor !== 'object' || ctor === null)) return [];
-  const deps: unknown = 'deps' in ctor ? ctor.deps : undefined;
-  return Array.isArray(deps)
-    ? deps.filter((dep: unknown): dep is string => typeof dep === 'string')
-    : [];
-}
 
 /** A constructor's literal ID determines its instance contract, not a union of providers. */
 export type SystemConstructor<Systems, Args extends unknown[]> = {
@@ -42,7 +33,7 @@ export type SystemConstructor<Systems, Args extends unknown[]> = {
 
 // For example: ['player', PlayerSystem] | ['audio', AudioSystem], not independent unions.
 type Registration<Systems> = {
-  [K in keyof Systems & string]: [id: K, system: Systems[K]];
+  [K in keyof Systems & string]: [id: K, system: Systems[K], deps?: readonly string[]];
 }[keyof Systems & string];
 
 /** Registration and lookup share one provider map; untyped registries promise only hooks. */
@@ -50,14 +41,13 @@ export class Registry<
   Systems extends { [K in keyof Systems]: Subsystem } = Record<string, Subsystem>,
 > {
   #providers: { [K in keyof Systems]?: Systems[K] } = {};
-  #systems = new Map<string, Subsystem>();
+  #systems = new Map<string, { system: Subsystem; deps: readonly string[] }>();
   #ids = new WeakMap<Subsystem, string>();
-  #deps = new WeakMap<Subsystem, readonly string[]>();
   #order: Subsystem[] = [];
   #cache = new Map<LifecycleHook, Subsystem[]>();
 
-  add(...[id, system]: Registration<Systems>): this {
-    return this.#insert(id, system, readDeps(system));
+  add(...[id, system, deps = []]: Registration<Systems>): this {
+    return this.#insert(id, system, deps);
   }
 
   addConstructor<Args extends unknown[]>(
@@ -75,16 +65,15 @@ export class Registry<
     if (this.#systems.has(id)) throw new Error(`duplicate subsystem id "${id}"`);
     // defineProperty also handles IDs such as "__proto__" as ordinary own keys.
     Object.defineProperty(this.#providers, id, { value: system, configurable: true });
-    this.#systems.set(id, system);
+    this.#systems.set(id, { system, deps });
     this.#ids.set(system, id);
-    this.#deps.set(system, deps);
     this.#order = [];
     this.invalidate();
     return this;
   }
 
   idOf(system: Subsystem): string {
-    return this.#ids.get(system) ?? 'unknown';
+    return this.#ids.get(system)!;
   }
 
   get<K extends keyof Systems & string>(id: K): Systems[K] {
@@ -109,12 +98,12 @@ export class Registry<
       const state = seen.get(id);
       if (state === 1) return;
       if (state === 0) throw new Error(`dependency cycle at "${id}" (via ${from})`);
-      const sys = this.#systems.get(id);
-      if (!sys) throw new Error(`"${from}" depends on unregistered subsystem "${id}"`);
+      const entry = this.#systems.get(id);
+      if (!entry) throw new Error(`"${from}" depends on unregistered subsystem "${id}"`);
       seen.set(id, 0);
-      for (const dep of this.#deps.get(sys) ?? []) visit(dep, id);
+      for (const dep of entry.deps) visit(dep, id);
       seen.set(id, 1);
-      out.push(sys);
+      out.push(entry.system);
     };
     for (const id of this.#systems.keys()) visit(id, '<root>');
     this.#order = out;

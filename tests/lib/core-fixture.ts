@@ -21,6 +21,5 @@ export function addLifecycle(
   hooks: Subsystem,
   deps: string[] = []
 ): void {
-  const system = { ...hooks, constructor: { id, deps } };
-  registry.add(id, system);
+  registry.add(id, hooks, deps);
 }

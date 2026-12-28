@@ -29,7 +29,7 @@ mixer.deafness = 0.8;
 mixer._tin = null;
 mixer._startTinnitus = (): void => {};
 
-assert.doesNotThrow((): void => mixer.resetHearing(), 'restart works with either AudioParam API');
+assert.doesNotThrow((): void => mixer.resetHearing(), 'restart resets hearing');
 assert.equal(mixer._pendingConcussion, null);
 assert.equal(mixer._concussionAttackUntil, 0);
 assert.equal(mixer.deafness, 0);

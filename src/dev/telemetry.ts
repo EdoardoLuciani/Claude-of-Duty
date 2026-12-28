@@ -293,15 +293,7 @@ export class TelemetrySystem {
   }
 
   _push(type: string, data: Row): void {
-    if (this.recording) {
-      this.events.push({
-        t: this._time(),
-        raw: this._rawTime(),
-        frame: this.ctx.time.frame,
-        type,
-        data,
-      });
-    }
+    if (this.recording) this.events.push({ ...this._stamp(), type, data });
   }
 
   _recordEvent(type: EngineEventName, payload: object): void {

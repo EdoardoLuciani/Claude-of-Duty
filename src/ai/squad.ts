@@ -39,7 +39,7 @@ export class Squad {
   id: number = _nextSquad++;
   rng!: SquadRng;
   members: SquadAgent[] = [];
-  ai: SquadAI | null = null;
+  ai!: SquadAI;
   peekTokens: number = 1;
   peekHolders: Set<number> = new Set();
   grenadeCooldown: number = 6;
@@ -225,7 +225,7 @@ export class Squad {
     }
     if (
       this._elevatedWait > 0 ||
-      !this.ai?.cover ||
+      !this.ai.cover ||
       !this.hasContact ||
       this.contactAge > TACTICS.elevatedContactAge ||
       this.alive < 2 ||
@@ -442,10 +442,9 @@ export class Squad {
    * nav grid. Falls back to a lateral offset if no cell sits behind.
    */
   pickWrapDest(from: THREE.Vector3, threat: THREE.Vector3): boolean {
-    const ai = this.ai;
-    const grid = ai?.grid;
+    const { grid } = this.ai;
     this.hasWrapDest = false;
-    if (!ai || !grid) return false;
+    if (!grid) return false;
     const fromRef = grid.project(from, this.wrapDest);
     if (!fromRef) return false;
     const component = grid.components.get(fromRef);
@@ -454,7 +453,7 @@ export class Squad {
     const len = Math.hypot(lx, lz) || 1;
     if (
       len > LONG_RANGE &&
-      this._pickOffAxisRally(ai, grid, component, from, threat, lx / len, lz / len)
+      this._pickOffAxisRally(grid, component, from, threat, lx / len, lz / len)
     )
       return true;
     const fx = lx / len,
@@ -489,7 +488,6 @@ export class Squad {
   }
 
   _pickOffAxisRally(
-    ai: SquadAI,
     grid: NonNullable<SquadAI['grid']>,
     component: number | undefined,
     from: THREE.Vector3,
@@ -497,7 +495,7 @@ export class Squad {
     bx: number,
     bz: number
   ): boolean {
-    const spawns = ai.ctx.get('world').spawnPoints;
+    const spawns = this.ai.ctx.get('world').spawnPoints;
     if (!spawns.length) return false;
     let best = null,
       bestScore = -Infinity;

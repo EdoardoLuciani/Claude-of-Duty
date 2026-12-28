@@ -1,3 +1,4 @@
+import type { Gait } from '../core/events.ts';
 import type { SurfaceName } from '../physics/surfaces.ts';
 import type { FoleyKind } from './foley-urls.ts';
 
@@ -50,7 +51,6 @@ export const FALL_BANK: Record<SurfaceName, FoleyKind> = {
   flesh: 'fall-soft',
   water: 'fall-water',
 };
-export type Gait = 'walk' | 'run' | 'sprint' | 'crouch' | 'land';
 const GAIT_LEVEL: Record<Gait, number> = {
   walk: 0.62,
   run: 1,

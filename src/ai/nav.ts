@@ -699,7 +699,7 @@ export class SurfaceNav {
 
 /** Live scoring/claims are retained; every baked point owns a surface/component. */
 export class CoverMap {
-  grid!: SurfaceNav | null;
+  grid!: SurfaceNav;
   physics!: NavPhysics;
   points!: NavCoverPoint[];
   _candidates: (NavCoverPoint | null)[] = new Array<NavCoverPoint | null>(
@@ -712,11 +712,10 @@ export class CoverMap {
   _scores: Float64Array = new Float64Array(TACTICS.coverCandidates);
   lastReject: string | null = null;
 
-  constructor(nav: SurfaceNav | null, physics: NavPhysics) {
+  constructor(nav: SurfaceNav, physics: NavPhysics) {
     this.grid = nav;
     this.physics = physics;
-    this.points = nav?.coverPoints ?? [];
-    if (!nav) return;
+    this.points = nav.coverPoints;
     for (const p of this.points) {
       const component = nav.walkingComponents.get(p.surface)!;
       let list = this.byComponent.get(component);
@@ -729,26 +728,21 @@ export class CoverMap {
     threat: THREE.Vector3,
     opts: CoverPickOptions = {}
   ): NavCoverPoint | null | typeof NAV_PENDING | typeof NAV_CANCELLED {
-    const grid = this.grid;
-    if (!grid) return null;
-    const result = grid.worker
-      ? grid.worker.run(
+    const { worker } = this.grid;
+    const result = worker
+      ? worker.run(
           opts.id ?? -1,
           opts.elevated ? 'elevation' : 'cover',
-          (): BakedCoverPoint | null => this._pick(grid, pos, threat, opts),
+          (): BakedCoverPoint | null => this._pick(pos, threat, opts),
           pos
         )
-      : this._pick(grid, pos, threat, opts);
+      : this._pick(pos, threat, opts);
     if (result === NAV_PENDING) this.lastReject = 'pending';
     if (result === NAV_CANCELLED) this.lastReject = 'superseded';
     return result;
   }
-  _pick(
-    grid: SurfaceNav,
-    pos: THREE.Vector3,
-    threat: THREE.Vector3,
-    opts: CoverPickOptions
-  ): NavCoverPoint | null {
+  _pick(pos: THREE.Vector3, threat: THREE.Vector3, opts: CoverPickOptions): NavCoverPoint | null {
+    const { grid } = this;
     const wantMin = opts.minRange ?? 6,
       wantMax = opts.maxRange ?? 26;
     const claimId = opts.id ?? -1,
@@ -893,15 +887,14 @@ export class CoverMap {
     out: THREE.Vector3,
     actor?: number
   ): number | null | typeof NAV_PENDING | typeof NAV_CANCELLED {
-    const grid = this.grid;
-    if (actor !== undefined && grid?.worker)
+    const { grid } = this;
+    if (actor !== undefined && grid.worker)
       return grid.worker.run(
         actor,
         'peek',
         (): number | typeof NAV_PENDING | typeof NAV_CANCELLED | null =>
           this.peekOffset(cover, threat, eyeH, out)
       );
-    if (!grid) return null;
     // Low cover may expose by standing; high cover must be physically rounded.
     // Zero is a valid standing peek, null means there is no executable shot.
     for (let i = cover.high ? 1 : 0; i <= 4; i++) {

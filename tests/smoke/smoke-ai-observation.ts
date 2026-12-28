@@ -434,6 +434,7 @@ const map = await loadMap(),
     exitIndex: 1,
   });
   const squad = new Squad(a.rng);
+  squad.ai = a.ai;
   squad.add(a);
   squad.update(0);
   assert.equal(squad.hasContact, true, 'initial personal sighting is shared');

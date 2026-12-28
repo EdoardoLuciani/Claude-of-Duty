@@ -7,7 +7,7 @@ import type { EngineError } from './events.ts';
 import { errorMessage } from './guards.ts';
 import { Input } from './input.ts';
 import { EventBus, Registry } from './registry.ts';
-import type { FrameHook, Subsystem, SystemConstructor } from './registry.ts';
+import type { FrameHook, HookedSubsystem, SystemConstructor } from './registry.ts';
 import { Rng } from './rng.ts';
 
 /**
@@ -238,11 +238,7 @@ export class Engine {
     this.input.endFrame();
   }
 
-  _invoke<K extends FrameHook>(
-    sys: Subsystem & { [P in K]: NonNullable<Subsystem[P]> },
-    method: K,
-    arg: number
-  ): void {
+  _invoke<K extends FrameHook>(sys: HookedSubsystem<K>, method: K, arg: number): void {
     if (this.error) return;
     // UI owns raw-time menu/HUD animation in lateUpdate. Do not run even a
     // zero-dt gameplay hook: several hooks publish damage/spawns without dt.

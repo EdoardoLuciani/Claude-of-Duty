@@ -13,7 +13,7 @@ import { Compass, ScoreBar } from './compass.ts';
 import { DamageArcs } from './damage.ts';
 import { GameOverScreen } from './gameover.ts';
 import { HealthFx } from './health.ts';
-import { Hitmarkers } from './hitmarkers.ts';
+import { type HitmarkerKind, Hitmarkers } from './hitmarkers.ts';
 import { Killfeed } from './killfeed.ts';
 import { MarketCountdown, MarketOverlay } from './market.ts';
 import { PauseMenu } from './menu.ts';
@@ -303,7 +303,7 @@ export class UiSystem {
     this.ctx.get('audio').playUi(id, gain);
   }
 
-  hitmarker(kind: 'hit' | 'armour' | 'head' | 'kill' = 'hit'): void {
+  hitmarker(kind: HitmarkerKind = 'hit'): void {
     // Audio consumes damage:dealt once; this adapter owns only HUD feedback.
     this.hit.spawn(kind);
   }

@@ -23,33 +23,23 @@ assert(f.meta.volumes);
 const descriptors = f.ladders;
 assert.equal(descriptors.length, 6);
 const profiles = ladderProfiles();
-const results = [],
-  interruptions = [],
-  boundaries = [];
+let results = 0,
+  interruptions = 0,
+  boundaries = 0;
 function run(
   c: CharacterController,
   d: LadderDescriptor,
   direction: LadderDirection,
   dt: number,
   cursor?: LadderCursor
-): {
-  calls: number;
-  moves: number;
-  maxMove: number;
-  maxError: number;
-  samples: { phase: string; foot: { x: number; y: number; z: number } }[];
-  final: { x: number; y: number; z: number };
-  supported: boolean;
-} {
+): void {
   const motor = new LadderMotor(c, d, direction, cursor);
   let calls = 0,
     moves = 0,
-    maxMove = 0,
-    maxError = 0;
+    maxMove = 0;
   const radius = c.radius,
     height = c.height,
     mask = c.mask;
-  const samples: { phase: string; foot: { x: number; y: number; z: number } }[] = [];
   // Initialization above is the only fixture positioning. No motor teleport,
   // capsule resize or mask change can hide a failed physical passage.
   c.setPosition =
@@ -76,16 +66,7 @@ function run(
       c.position.z - before.z
     );
     maxMove = Math.max(maxMove, distance);
-    maxError = Math.max(
-      maxError,
-      Math.hypot(
-        c.position.x - before.x - dx,
-        c.position.y - before.y - dy,
-        c.position.z - before.z - dz
-      )
-    );
     moves++;
-    samples.push({ phase: motor.phase, foot: { ...c.position } });
     return value;
   };
   while (motor.status === 'active' && calls++ < 1000) {
@@ -114,23 +95,14 @@ function run(
   const end = d.points[direction === 'up' ? 3 : 0];
   assert.ok(Math.hypot(c.position.x - end.x, c.position.y - end.y, c.position.z - end.z) < 1e-6);
   assert.ok(Math.abs(motor.verticalTravel - (d.points[2].y - d.points[1].y)) < 1e-6);
-  return {
-    calls,
-    moves,
-    maxMove,
-    maxError,
-    samples,
-    final: { ...c.position },
-    supported: c.grounded,
-  };
 }
 for (const d of descriptors)
   for (const profile of profiles)
     for (const direction of ['up', 'down'] as const)
       for (const dt of [1 / 30, 1 / 60, 1 / 120, 0.25]) {
         const c = controller(f.physics.staticWorld, d, direction, profile);
-        const result = run(c, d, direction, dt);
-        results.push({ id: d.id, profile: profile.name, direction, dt, ...result });
+        run(c, d, direction, dt);
+        results++;
         // Native supported continuation beyond the landing, not just roof projection.
         const before = { ...c.position };
         c.move = CharacterController.prototype.move.bind(c);
@@ -172,17 +144,7 @@ for (const d of descriptors)
       while (returning.status === 'active') returning.advance(1 / 60);
       assert.equal(returning.status, 'complete');
       restored(c);
-      interruptions.push({
-        id: d.id,
-        profile: profile.name,
-        direction,
-        cursor,
-        foot: position,
-        resumed: resumed.status,
-        returned: returning.status,
-        resumedFoot: { ...clone.position },
-        returnedFoot: { ...c.position },
-      });
+      interruptions++;
     }
 
 // Exact phase boundaries differ from the existing inside-shaft interrupts.
@@ -244,7 +206,6 @@ for (const descriptor of descriptors)
             assert.equal(m.cursor.segment, selectedSegment + 1);
             assert.equal(m.cursor.distance, 0);
           }
-          const normalized = { cursor: { ...m.cursor }, foot: { ...c.position }, status: m.status };
           for (let calls = 0; m.status === 'active'; calls++) {
             assert.ok(calls < 1000);
             const previousMoves = nativeMoves;
@@ -264,19 +225,7 @@ for (const descriptor of descriptors)
             Math.hypot(c.position.x - target.x, c.position.y - target.y, c.position.z - target.z) <
               1e-6
           );
-          boundaries.push({
-            id: descriptor.id,
-            profile: profile.name,
-            direction,
-            segment,
-            mode,
-            cursor,
-            foot,
-            normalized,
-            finalCursor: { ...m.cursor },
-            finalFoot: { ...c.position },
-            nativeMoves: nativeMoves - before,
-          });
+          boundaries++;
         }
     }
 
@@ -405,5 +354,5 @@ for (const reason of ['support', 'trajectory', 'entry', 'revision', 'initial-sup
   restored(c);
 }
 console.log(
-  `ok  ladder native BVH: ${results.length} complete six-ladder/profile/direction/frame proofs; ${interruptions.length} exact cursor continuations/returns; ${boundaries.length} boundary proofs`
+  `ok  ladder native BVH: ${results} complete six-ladder/profile/direction/frame proofs; ${interruptions} exact cursor continuations/returns; ${boundaries} boundary proofs`
 );

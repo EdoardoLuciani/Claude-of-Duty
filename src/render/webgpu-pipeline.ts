@@ -4,7 +4,6 @@ import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import type GTAONode from 'three/addons/tsl/display/GTAONode.js';
 import { lut3D } from 'three/addons/tsl/display/Lut3DNode.js';
-import type ClusteredLightsNode from 'three/addons/tsl/lighting/ClusteredLightsNode.js';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
 import {
   builtinAOContext,
@@ -158,9 +157,9 @@ export function createWorldViewPipeline(
   const guides = taa ? { invariant: true, worldFootprint } : { invariant: true };
   prePass.contextNode = context(guides);
   worldPass.contextNode = context({ ...guides, getOutput: packHdr });
-  worldPass.lighting = new ClusteredLighting();
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ClusteredLighting.getNode() always returns ClusteredLightsNode in Three r188.
-  const worldLights = worldPass.lighting.getNode(scene) as ClusteredLightsNode;
+  const lighting = new ClusteredLighting();
+  worldPass.lighting = lighting;
+  const worldLights = lighting.getNode(scene);
   const clusterSize = new Vector2();
   const viewPass = pass(viewScene, viewCamera, { samples: 0 });
   // Environment hooks specialize by camera. Give the view pass an explicit

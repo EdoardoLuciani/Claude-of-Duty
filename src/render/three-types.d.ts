@@ -6,6 +6,7 @@ import 'three/src/nodes/core/Node.js';
 import 'three/src/renderers/common/Backend.js';
 import 'three/src/nodes/lighting/ShadowNode.js';
 import 'three/examples/jsm/csm/CSMShadowNode.js';
+import 'three/examples/jsm/lighting/ClusteredLighting.js';
 
 // src/nodes/core/NodeBuilder.js: shaderStage, hasGeometryAttribute.
 declare module 'three/src/nodes/core/NodeBuilder.js' {
@@ -53,6 +54,15 @@ declare module 'three/src/nodes/lighting/ShadowNode.js' {
 declare module 'three/examples/jsm/csm/CSMShadowNode.js' {
   export interface CSMShadowNode {
     _shadowNodes: Array<import('three/src/nodes/lighting/ShadowNode.js').default>;
+  }
+}
+
+// examples/jsm/lighting/ClusteredLighting.js: getNode() returns what its own createNode() made.
+declare module 'three/examples/jsm/lighting/ClusteredLighting.js' {
+  export interface ClusteredLighting {
+    getNode(
+      scene: import('three').Scene
+    ): import('three/examples/jsm/tsl/lighting/ClusteredLightsNode.js').default;
   }
 }
 
