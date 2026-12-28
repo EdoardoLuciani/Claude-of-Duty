@@ -1,4 +1,4 @@
-"""How deep a gun's posed gloves and sleeves sink into its parts, through every clip.
+"""How deep a gun's posed gloves and sleeves and its parts sink into each other, through every clip.
 
 blender -b -t 2 <weapon>.blend --python-exit-code 1 --python tools/blender/contact.py -- --side right --out report.json
 
@@ -42,25 +42,41 @@ def moved(matrix, vertices):
     return vertices @ matrix[:3, :3].T + matrix[:3, 3]
 
 
+def deepest(vertices, faces, touching, other):
+    """How far the touching faces' corners and centres go into `other`, and where."""
+    touching = list(touching)
+    probes = [Vector(p) for p in (*vertices[np.unique(faces[touching])], *vertices[faces[touching]].mean(1))]
+    return max(((-outside_by(other, p), p) for p in probes), key=lambda d: d[0])
+
+
 def times(info):
-    """30 Hz, plus the exact events."""
-    return sorted({i / 30 for i in range(int(info['duration'] * 30) + 1)}
+    """120 Hz, as the clips are authored, plus the exact events: a finger crosses a thin part in one frame."""
+    return sorted({i / 120 for i in range(int(info['duration'] * 120) + 1)}
                   | {info['duration']} | {e['time'] for e in info['events']})
 
 
-# Rigid parts keep one search tree in their parent's space; only the skins move against them.
-bpy.context.view_layer.update()
-groups = defaultdict(lambda: ([], []))
+groups = defaultdict(list)
 for part in parts:
-    solids, reach = groups[part.parent]
-    if any(m.type == 'ARMATURE' for m in part.modifiers):
-        solids.append((part, None))    # it can be anywhere
-        reach += [(np.inf,) * 3, (-np.inf,) * 3]
-    else:
-        vertices, faces = geometry([part], part.parent.matrix_world.inverted_safe())
-        solids.append((part, tree(vertices, faces)))
-        reach += [vertices.min(0), vertices.max(0)]
+    groups[part.parent].append(part)
 
+
+def solid(parent, space):
+    """The parts under `parent` with their search trees, and the box they fill, in its `space`."""
+    solids, reach = [], []
+    for part in groups[parent]:
+        if any(m.type == 'ARMATURE' for m in part.modifiers):
+            solids.append((part, None, None))    # it can be anywhere
+            reach += [(-np.inf,) * 3, (np.inf,) * 3]
+        else:
+            vertices, faces = geometry([part], space)
+            solids.append((part, (vertices, faces), tree(vertices, faces)))
+            reach += [vertices.min(0), vertices.max(0)]
+    return solids, np.min(reach, 0), np.max(reach, 0)
+
+
+# Rigid parts keep one search tree in their parent's space; only the skins move against them. It is
+# built where they first show: a spare magazine rests scaled to nothing, with no surface to measure.
+built = {}
 samples, maximum, violations = 0, 0, []
 for clip, info in clips.items():
     if args.clip and clip not in args.clip:
@@ -75,31 +91,38 @@ for clip, info in clips.items():
         scene.frame_set(int(frame), subframe=frame - int(frame))
         bpy.context.view_layer.update()
         samples += 1
-        posed = [(skin, geometry([skin], WORLD)) for skin in skins]
-        for parent, (solids, reach) in groups.items():
+        posed = []
+        for skin in skins:
+            vertices, faces = geometry([skin], WORLD)
+            # The right arm is a mirrored left; flip its faces so they look outwards again.
+            posed.append((skin, (vertices, faces[:, ::-1] if skin.matrix_world.determinant() < 0 else faces)))
+        for parent in groups:
             # A part scaled away is hidden at this moment.
             if min(abs(v) for v in parent.matrix_world.to_scale()) <= .5:
                 continue
             space = parent.matrix_world.inverted()
-            low, high = np.min(reach, 0), np.max(reach, 0)
+            if parent not in built:
+                built[parent] = solid(parent, space)
+            solids, low, high = built[parent]
             for skin, (vertices, faces) in posed:
                 vertices = moved(space, vertices)
                 if (vertices.max(0) < low).any() or (vertices.min(0) > high).any():
                     continue
                 glove = tree(vertices, faces)
-                for part, target in solids:
+                for part, shape, target in solids:
                     if target is None:
-                        target = tree(*geometry([part], space))
-                    touching = list({i for i, _ in glove.overlap(target)})
-                    if not touching:
+                        shape = geometry([part], space)
+                        target = tree(*shape)
+                    pairs = glove.overlap(target)
+                    if not pairs:
                         continue
-                    # The entering faces' corners and centres.
-                    probes = [Vector(p) for p in (*vertices[np.unique(faces[touching])], *vertices[faces[touching]].mean(1))]
-                    depth, deepest = max(((-outside_by(target, p), p) for p in probes), key=lambda d: d[0])
+                    # Both ways: a thin edge can enter the glove between the glove's own points.
+                    depth, at = max(deepest(vertices, faces, {i for i, _ in pairs}, target),
+                                    deepest(*shape, {j for _, j in pairs}, glove), key=lambda d: d[0])
                     maximum = max(maximum, depth)
                     if depth > ALLOWED:
                         violations.append({'clip': clip, 'time': round(time, 4), 'skin': skin.name, 'part': part.name,
-                                           'depth_mm': round(depth * 1000, 2), 'at': [round(v, 4) for v in deepest]})
+                                           'depth_mm': round(depth * 1000, 2), 'at': [round(v, 4) for v in at]})
 
 report = {'samples': samples, 'maximum_depth_mm': round(maximum * 1000, 2), 'violations': violations}
 args.out.parent.mkdir(parents=True, exist_ok=True)

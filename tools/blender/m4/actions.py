@@ -93,7 +93,7 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,head,handle,trigger,cover
         for t,a in [(0,0),(.006,22.5),(.035,22.5),(.0465,22.5 if locked else 0),(.075,22.5 if locked else 0)]:key(head,t,rot=(0,0,a))
         for t,a in [(0,0),(.010,-12),(.026,-12),(.0465,0)]:key(trigger,t,rot=(a,0,0))
         key(cover,0,rot=(0,0,0));key(cover,.018,rot=(0,0,-165));key(cover,.075,rot=(0,0,-165))
-        pose('right',.008,p=pulled);pose('right',.024,p=pulled);pose('right',.044)
+        pose('right',.010,p=pulled);pose('right',.024,p=pulled);pose('right',.044)
         key(case,.03375,port,scale=1);key(case,.066,(.16,.12,-.015),rot=(95,25,65));key(case,.075,scale=0)
         clips[name]['events']=[{'time':.03375,'event':'review_casing_eject'}]
         finish(name)
@@ -126,7 +126,7 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,head,handle,trigger,cover
             # Charging handle and carrier share the original release beats.
             for k,z in [(0,.062),(.90,.062),(.917,0),(1,0)]:key(bolt,k*d,(0,0,z))
             for k,a in [(0,22.5),(.90,22.5),(.917,0),(1,0)]:key(head,k*d,rot=(0,0,a))
-            for k,z in [(0,0),(.86,0),(.90,.082),(.917,0),(1,0)]:key(handle,k*d,(0,0,z))
+            for k,z in [(0,0),(.86,0),(.90,.082),(.905,.082),(.917,0),(1,0)]:key(handle,k*d,(0,0,z))
             wrist,cq,cp=held('charging')
             # Free approach/return stay outboard of and behind rail-mounted sights; evenly
             # spaced keys hold the hand below about 3 m/s.
@@ -140,7 +140,7 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,head,handle,trigger,cover
             for f in range(math.ceil(.86*d*FPS),math.floor(.90*d*FPS)+1):
                 scene.frame_set(f);pose('left',f/FPS,wrist+CI@handle.location,cq,cp)
             pose('left',.90*d,wrist+Vector((0,0,.082)),cq,cp)
-            pose('left',.915*d,wrist+lift+Vector((0,0,.082)),cq,free)
+            pose('left',.908*d,wrist+lift+Vector((0,0,.082)),cq,free)
             pose('left',.929*d,[-.20,.11,.085],cq,free)
             pose('left',.945*d,[-.195,.045,-.03],p=free_support)
             pose('left',.967*d,below,p=free_support)
