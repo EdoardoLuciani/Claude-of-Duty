@@ -11,6 +11,16 @@
     "images": 3,
     "bytes": 11935852
   },
+  "measured": {
+    "boreHeight": 0.0387,
+    "behindMuzzle": {
+      "handR": 0.4782,
+      "handL": 0.2032,
+      "optic": 0.2932,
+      "rail": 0.0482,
+      "foregrip": 0.0612
+    }
+  },
   "clips": {
     "Idle": {
       "frames": [

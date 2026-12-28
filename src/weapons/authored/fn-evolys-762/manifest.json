@@ -182,11 +182,21 @@
     }
   },
   "stats": {
-    "triangles": 26352,
+    "triangles": 26448,
     "primitives": 12,
     "materials": 1,
     "images": 3,
-    "bytes": 15727880
+    "bytes": 15745124
+  },
+  "measured": {
+    "boreHeight": 0.0424,
+    "behindMuzzle": {
+      "handR": 0.7006,
+      "handL": 0.3056,
+      "optic": 0.4381,
+      "rail": 0.2009,
+      "foregrip": 0.2109
+    }
   },
   "textureResolution": 2048,
   "belt": {

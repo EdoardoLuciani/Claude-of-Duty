@@ -6,8 +6,6 @@
  * through walls. Accuracy windows are locked by tests/smoke/smoke-ai-accuracy.ts.
  */
 
-import { BASE_ATTACHMENTS, buildDef } from '../weapons/attachment-rules.ts';
-
 export interface Direction3 {
   x: number;
   y: number;
@@ -45,8 +43,6 @@ export const COMBAT = {
   damage: 17,
   penetration: 0.9,
   maxRange: 200,
-  /** The soldiers' M4 round's quadratic air drag (1/m). */
-  dragK: buildDef('rifle', BASE_ATTACHMENTS).dragK,
   muzzleVelocity: 800,
   /** 1-sigma radians: ~0.32 m at 10 m, ~0.80 m at 25 m, ~1.6 m at 50 m. */
   spread: 0.032,

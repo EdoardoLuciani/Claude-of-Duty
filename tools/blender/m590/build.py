@@ -465,7 +465,7 @@ def build(output, render=False, quick=False):
     manifest={'asset':'Mossberg 590A1 Tactical SKU50774 base / 18.5-inch / 6+1 / AIMPRO-style integrated sight rail / fixed synthetic stock / tri-rail',
         'status':'Provisional runtime review prototype; strict 1:1 and final human visual/gameplay approval pending',
         'units':'metres','blenderForward':'+Y','blenderUp':'+Z','runtimeBasis':'-Z forward / +Y up / +X right; no adapter basis transform',
-        'source':'tools/blender/m590/build.py + tools/blender/m590/ + tools/blender/m590/actions.py + tools/blender/m590/hand-reference.ts','stats':stats,'clips':clips,
+        'source':'tools/blender/m590/build.py + tools/blender/m590/ + tools/blender/m590/actions.py + tools/blender/m590/hand-reference.ts','stats':stats,'measured':glb.measure(OUT/'m590.glb'),'clips':clips,
         'aliases':{'pump':'Pump','reloadTac':'Reload_Tactical','reloadEmpty':'Reload_Empty','inspect':'Inspect','draw':'Draw','holster':'Holster'},
         'textures':{'resolution':shop.size[0],'packed':True,'embedded':True,'method':'one baked atlas: base colour, packed occlusion/roughness/metalness and tangent normals; no photographic inputs'},
         'dimensions':{'sourceBounds':bounds,'caseLength':.07,'rimRadius':.01105,'barrelLength':BARREL,'exposedBarrelLength':-.194-muzzle_z,'overallLength':OAL,'lengthOfPull':LOP,'nominalBarrelInches':18.5,

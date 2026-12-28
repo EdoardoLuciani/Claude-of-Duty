@@ -4,6 +4,13 @@
  */
 
 import type { ForegripId, MuzzleId, MuzzleModel, OpticId, RailId } from './attachment-rules.ts';
+import { measured as ax338 } from './authored/ax338/manifest.json' with { type: 'json' };
+import { measured as evolys } from './authored/fn-evolys-762/manifest.json' with { type: 'json' };
+import { measured as m4 } from './authored/m4a1-block-ii/manifest.json' with { type: 'json' };
+import { measured as m590 } from './authored/m590/manifest.json' with { type: 'json' };
+import { measured as mcx } from './authored/mcx-virtus/manifest.json' with { type: 'json' };
+import { measured as p320 } from './authored/p320-full-size/manifest.json' with { type: 'json' };
+import { measured as mpx } from './authored/sig-mpx/manifest.json' with { type: 'json' };
 import { type ForegripFit, foregripFits } from './foregrip-fit.ts';
 import { FIT_MODELS } from './rail-slots.ts';
 
@@ -55,17 +62,13 @@ export interface WeaponDef {
     cd: number;
     gasSpeed: number;
   };
-  /** Bore axis above the pivot the recoil turns the gun about (m), measured on the model:
-   * to the butt plate's centre on a shouldered gun; on a pistol, aimed at eye level, to the
-   * arm rig's shoulder joints. */
+  /** Bore axis above the pivot the recoil turns the gun about (m): the butt plate's centre on
+   * a shouldered gun, measured by its build (`glb.measure`); on a pistol, aimed at eye level,
+   * the arm rig's shoulder joints, authored. */
   boreHeight: number;
-  /** Axial distance between the firing and support hands on the bare gun (m), measured from
-   * `hand_R` and `hand_L` in the model. */
-  handSpan: number;
-  /** Axial distance from `hand_R` to `MOUNT_foregrip` (m) when a foregrip can mount. */
-  foregripSpan?: number;
-  /** Real `MOUNT_*` distances back from `SOCKET_muzzle` (m), measured from each model. */
-  slotBack: { optic?: number; rail?: number; foregrip?: number };
+  /** Measured axial distances back from `SOCKET_muzzle` (m) to the hands on the bare gun and
+   * to each `MOUNT_*` it has. */
+  behindMuzzle: { handR: number; handL: number; optic?: number; rail?: number; foregrip?: number };
   viewFov: number;
   hipPos: TuningVector;
   hipRot: TuningVector;
@@ -133,10 +136,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     maxRange: 260,
     spreadAds: 0.02,
     cartridge: { projectile: 0.01426, charge: 0.00062, diameter: 0.00762, cd: 0.22, gasSpeed: 460 }, // .300 BLK 220 gr subsonic (kg, m, Cd, m/s)
-    boreHeight: 0.033, // measured: bore axis above the butt plate's centre (m)
-    handSpan: 0.326, // measured: axial hand_R to hand_L (m)
-    foregripSpan: 0.435, // measured: axial hand_R to MOUNT_foregrip (m)
-    slotBack: { optic: 0.35, rail: 0.1, foregrip: 0.11 }, // measured: back from SOCKET_muzzle (m)
+    ...mcx,
     viewFov: 0.86,
     hipPos: [0.118, -0.192, -0.3],
     hipRot: [0.004, 0.003, -0.135],
@@ -177,10 +177,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     /* --- accuracy (degrees) --- */
     spreadAds: 0.025,
     cartridge: { projectile: 0.004, charge: 0.00168, diameter: 0.00556, cd: 0.32, gasSpeed: 1320 }, // 5.56 M855 (kg, m, Cd, m/s)
-    boreHeight: 0.043, // measured: bore axis above the butt plate's centre (m)
-    handSpan: 0.33, // measured: axial hand_R to hand_L (m)
-    foregripSpan: 0.394, // measured: axial hand_R to MOUNT_foregrip (m)
-    slotBack: { optic: 0.46, rail: 0.12, foregrip: 0.28 }, // measured: back from SOCKET_muzzle (m)
+    ...m4,
     /* --- handling (seconds) --- */
     viewFov: 0.7, // 42° weapon FOV; keep the front post readable without extra world zoom.
     /* --- pose ---
@@ -229,10 +226,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     maxRange: 240,
     spreadAds: 0.05,
     cartridge: { projectile: 0.008, charge: 0.00042, diameter: 0.009, cd: 0.36, gasSpeed: 600 }, // 9 mm +P 124 gr (kg, m, Cd, m/s)
-    boreHeight: 0.035, // measured: bore axis above the butt plate's centre (m)
-    handSpan: 0.275, // measured: axial hand_R to hand_L (m)
-    foregripSpan: 0.417, // measured: axial hand_R to MOUNT_foregrip (m)
-    slotBack: { optic: 0.29, rail: 0.05, foregrip: 0.06 }, // measured: back from SOCKET_muzzle (m)
+    ...mpx,
     viewFov: 0.7, // Open irons, matching the rifle iron-sight weapon FOV.
     // Reactive hip pose; the base muzzle ends at its thread protector.
     firingShoulderZ: 0.12, // MPX inspection must not stretch a behind-eye arm.
@@ -275,10 +269,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     maxRange: 520,
     spreadAds: 0.04,
     cartridge: { projectile: 0.0095, charge: 0.003, diameter: 0.00762, cd: 0.3, gasSpeed: 1250 }, // 7.62 M80 (kg, m, Cd, m/s)
-    boreHeight: 0.044, // measured: bore axis above the butt plate's centre (m)
-    handSpan: 0.401, // measured: axial hand_R to hand_L (m)
-    foregripSpan: 0.496, // measured: axial hand_R to MOUNT_foregrip (m)
-    slotBack: { optic: 0.44, rail: 0.2, foregrip: 0.21 }, // measured: back from SOCKET_muzzle (m)
+    ...evolys,
     viewFov: 0.7, // Open rear aperture and readable front post, without optic zoom.
     // Forward support grip clears the pouch; a less-bladed shoulder keeps
     // that authored wrist within the shared arm's reach, without sleeve stretch.
@@ -326,9 +317,8 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     maxRange: 180,
     spreadAds: 0.06,
     cartridge: { projectile: 0.008, charge: 0.00036, diameter: 0.009, cd: 0.36, gasSpeed: 540 }, // 9 mm 124 gr (kg, m, Cd, m/s)
-    boreHeight: 0.19, // measured: bore axis 1.7 cm under the sights, the shoulders 21 cm below the eye (m)
-    handSpan: 0.015, // measured: axial hand_R to hand_L (m)
-    slotBack: { rail: 0.05 }, // measured: back from SOCKET_muzzle (m)
+    behindMuzzle: p320.behindMuzzle,
+    boreHeight: 0.19, // bore axis 1.7 cm under the sights, the shoulders 21 cm below the eye (m)
     viewFov: 0.7, // Larger irons without pulling a two-handed pistol back to the face.
     // Blender clips: magazine/contact beats live in the asset manifest.
     /* A pistol is held out on the arms rather than braced on the shoulder, so
@@ -369,10 +359,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     maxRange: 90,
     spreadAds: 1.2,
     cartridge: { projectile: 0.031, charge: 0.0018, diameter: 0.00838, cd: 0.65, gasSpeed: 800 }, // 12 ga: eight 00 pellets and the wad (kg, m, Cd, m/s)
-    boreHeight: 0.114, // measured: bore axis above the butt plate's centre (m)
-    handSpan: 0.455, // measured: axial hand_R to hand_L (m)
-    foregripSpan: 0.463, // measured: axial hand_R to MOUNT_foregrip (m)
-    slotBack: { optic: 0.5, rail: 0.09, foregrip: 0.37 }, // measured: back from SOCKET_muzzle (m)
+    ...m590,
     viewFov: 0.72, // Modest ghost-ring enlargement; a closer eye worsens the prototype wrist.
     action: 'pump',
     reloadStyle: 'tube',
@@ -416,10 +403,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     maxRange: 900,
     spreadAds: 0.01,
     cartridge: { projectile: 0.0162, charge: 0.00583, diameter: 0.0086, cd: 0.27, gasSpeed: 1320 }, // .338 LM 250 gr (kg, m, Cd, m/s)
-    boreHeight: 0.071, // measured: bore axis above the butt plate's centre (m)
-    handSpan: 0.315, // measured: axial hand_R to hand_L (m)
-    foregripSpan: 0.549, // measured: axial hand_R to MOUNT_foregrip (m)
-    slotBack: { optic: 0.81, rail: 0.443, foregrip: 0.512 }, // measured: back from SOCKET_muzzle (m)
+    ...ax338,
     viewFov: 0.72,
     hipPos: [0.124, -0.2, -0.34],
     hipRot: [0.002, 0, -0.13],

@@ -78,7 +78,11 @@ try {
     }
   }
   const before = worldSourceHash(directory);
-  for (const file of ['src/main.ts', 'tools/blender/world_props/mats.py']) {
+  for (const file of [
+    'src/main.ts',
+    'src/weapons/authored/m4a1-block-ii/manifest.json',
+    'tools/blender/world_props/mats.py',
+  ]) {
     appendFileSync(join(directory, file), '\n');
     assert.equal(worldSourceHash(directory), before, `${file} keeps the bake`);
   }

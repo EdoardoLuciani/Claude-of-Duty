@@ -4,6 +4,7 @@ import math
 import bpy
 from mathutils import Matrix, Vector
 
+import picatinny
 from common import active
 from prop_kit.shapes import circle, fillet, rect
 from weapon_kit.shapes import chamfered, skin
@@ -19,6 +20,14 @@ def in_mm(d):
     line = lambda name, side, off, a, b, width, depth, **more: d.slot(name, side, off * .001, *mm(a, b), width * .001, depth, **more)
     pin = lambda name, side, off, point, r, kind='pin': d.pin(name, side, off * .001, at(*point), r, kind)
     return mm, at, line, pin
+
+
+def jaw_section(side, top, out, up):
+    """The (x, y) outline of a clamp's jaw beside a rail of contact height `top`: it covers the teeth
+    and hooks under their lower flank, .15 mm clear."""
+    inside, flank = picatinny.HEAD_HALF * 1000 + .15, top - picatinny.LOWER_EDGE * 1000 - .06
+    section = [(inside, up), (inside, flank), (inside - 2.35, flank - 2.35), (inside - 2.35, top - 4.8), (out - 1.6, top - 4.8), (out, top - 3.2), (out, up)]
+    return [(side * x, y) for x, y in section[::side]]
 
 
 def drive_heads(d, drives):
@@ -110,7 +119,7 @@ def solids(asset, body, black, steel):
             foot = [(-10.8, 0), (-10.8, 5), (-7, 8.4), (8, 8.4), (10.8, 5), (10.8, 0)]
             plate('Iron rail foot', -11.6, 11.6, [(z + end * a, top + b) for a, b in foot], black, parent, 1)
             for side in (-1, 1):
-                plate('Iron rail clamp', side * 9.4, side * 13.2, [(z - 8, top - 5.4), (z + 8, top - 5.4), (z + 8, top + 4), (z - 8, top + 4)], black, parent, 1.4)
+                bar('Iron rail clamp', z - 8, z + 8, jaw_section(side, top, 13.2, top + 4), black, parent, .5)
                 turned('Iron hinge drum', (0, top + 8.4, z + end * 2.4), [(side * 4.4, 7.2), (side * 10, 7.2), (side * 11, 6.2)], black, parent, 'X', 20)
             cyl('Iron cross bolt', (0, top + 2.4, z - end * 6.4), 1.9, 28, steel, parent, 'X', 12)
         leaf = [(-4.2, 7), (-3, 11), (-2.6, 17)] + [(-4 * math.sin(a), SIGHT_HEIGHT - 4 * math.cos(a)) for a in (math.radians(42 + 276 * i / 26) for i in range(27))] + [(2.6, 17), (3, 11), (4.2, 7)]

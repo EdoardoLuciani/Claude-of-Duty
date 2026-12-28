@@ -145,6 +145,16 @@
     "images": 3,
     "bytes": 15331420
   },
+  "measured": {
+    "boreHeight": 0.0433,
+    "behindMuzzle": {
+      "handR": 0.6698,
+      "handL": 0.3399,
+      "optic": 0.4593,
+      "rail": 0.1162,
+      "foregrip": 0.2763
+    }
+  },
   "textureResolution": 2048,
   "source": "tools/blender/m4/build.py + tools/blender/m4/ + hand-reference.json",
   "notes": [

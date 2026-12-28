@@ -627,7 +627,7 @@ def build(output, render=False, quick=False):
     # Stage 7: separate manifest metadata (the GLB remains read-only).
     manifest={'status':'Base conversion candidate — human visual/animation/gameplay review pending',
         'asset':'SIG MPX 8 inch / open 9mm crown and thread protector / 30-round magazine / removable deployed irons',
-        'units':'metres','blenderForward':'+X','blenderUp':'+Z','stats':stats,'clips':clips,
+        'units':'metres','blenderForward':'+X','blenderUp':'+Z','stats':stats,'measured':glb.measure(OUT/'mpx.glb'),'clips':clips,
         'source':'tools/blender/mpx/build.py + tools/blender/mpx/animations.py + tools/blender/mpx/actions.py',
         'runtimeBasis':'GLB +X forward / +Y up / +Z right; adapter rotates basis +90 degrees around Y once',
         'textures':{'resolution':shop.size[0],'packed':True,'embedded':True,'method':'colour, normal and packed occlusion/roughness/metalness baked per texel; no photographic inputs'},

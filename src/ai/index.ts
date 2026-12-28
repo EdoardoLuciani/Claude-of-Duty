@@ -14,6 +14,7 @@ import { SPEED_OF_SOUND } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { STRIKE_DUST } from '../core/strike-dust.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
+import { BASE_ATTACHMENTS, buildDef } from '../weapons/attachment-rules.ts';
 import { isAliveTeammate } from './actor.ts';
 import { Agent } from './agent.ts';
 import type { AgentOptions } from './agent.ts';
@@ -36,6 +37,9 @@ import { COMBAT, GRENADE, OPENING_WAVE_DELAY, SURVIVAL_WAVES } from './tuning.ts
 
 /** Farthest a body reaches from its hips, with an arm and the rifle stretched out (m). */
 const BODY_REACH = 1.5;
+/** The soldiers' M4 round's quadratic air drag (1/m). Kept out of `tuning.ts`, which the world
+ * export loads, so rebuilding a gun does not make the world stale. */
+const BULLET_DRAG = buildDef('rifle', BASE_ATTACHMENTS).dragK;
 
 export interface AiStats {
   agents: number;
@@ -852,7 +856,7 @@ export class AiSystem {
       damage: agent.rifle.damage,
       penetration: COMBAT.penetration,
       maxDist: COMBAT.maxRange,
-      dragK: COMBAT.dragK,
+      dragK: BULLET_DRAG,
       speed: COMBAT.muzzleVelocity,
       mask: agent.staged?.noDamage ? phys.MASK.BULLET & ~phys.LAYER.PLAYER : phys.MASK.BULLET,
       emit: false,

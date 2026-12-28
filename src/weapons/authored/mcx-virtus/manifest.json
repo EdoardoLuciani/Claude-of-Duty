@@ -106,6 +106,16 @@
     "meshes": 17,
     "material_slots": 17
   },
+  "measured": {
+    "boreHeight": 0.0402,
+    "behindMuzzle": {
+      "handR": 0.54,
+      "handL": 0.214,
+      "optic": 0.353,
+      "rail": 0.096,
+      "foregrip": 0.105
+    }
+  },
   "textures": {
     "resolution": 2048,
     "packed_in_blend": true,

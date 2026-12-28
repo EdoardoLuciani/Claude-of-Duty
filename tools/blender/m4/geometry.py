@@ -15,7 +15,7 @@ from weapon_kit.bake import spares
 from weapon_kit.detail import Detail
 from weapon_kit.finishes import CUT
 from weapon_kit.shapes import eased, mirrored, oval, skin
-from weapon_kit.solids import C, drive_heads, in_mm, solids
+from weapon_kit.solids import C, drive_heads, in_mm, jaw_section, solids
 
 WHITE = (.42, .42, .40)
 PITCH = picatinny.PITCH * 1000
@@ -440,11 +440,8 @@ def build_geometry(shop, materials):
 
     # -------------------------------------------------------------------- rear sight
     box('MaTech rail base', (0, 109, 23), (33, 11, 50), steel, irons, .8)
-    # Each jaw covers the teeth and hooks under their lower flank, .15 mm clear.
-    inside, flank = picatinny.HEAD_HALF * 1000 + .15, BORE + TOP_RAIL - picatinny.LOWER_EDGE * 1000 - .06
-    jaw = [(inside, 110), (inside, flank), (inside - 2.35, flank - 2.35), (inside - 2.35, 98.8), (16.4, 98.8), (18, 100.4), (18, 110)]
     for side in (-1, 1):
-        bar(f'MaTech clamp {side}', 1, 45, [(side * x, y) for x, y in jaw[::side]], steel, irons, .5)
+        bar(f'MaTech clamp {side}', 1, 45, jaw_section(side, BORE + TOP_RAIL, 18, 110), steel, irons, .5)
     plate('MaTech ranging wedge', -10, 10, [(-2, 111), (35, 111), (33, 126), (25, 128), (16, 120), (-2, 118)], steel, irons, .7)
     cyl('MaTech pivot', (0, 121, 28), 3.8, 28, steel, irons, 'X')
     # The stalk stops .1 mm below the open bore.
