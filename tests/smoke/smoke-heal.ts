@@ -382,7 +382,6 @@ for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] 
   wp.ctx = ctx;
   wp.rng = new Rng(1);
   wp.sim = inertProjectileSim();
-  wp.stats = { tris: 0, drawCalls: 0, live: 0, fired: 0 };
   const vm = presentationViewmodel(ctx);
   wp.viewmodel = vm;
   wp.player = player;
@@ -445,6 +444,10 @@ for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] 
         n++;
       },
     });
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: fixture<Document>({ pointerLockElement: null }),
+  });
   input.pointerLocked = false;
   input._gameplayFocus = false;
   n = 0;
@@ -454,6 +457,7 @@ for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] 
   n = 0;
   input._preventBrowserShortcut(ev('Space'));
   check('gameplay Space is swallowed', n === 1);
+  Reflect.deleteProperty(globalThis, 'document');
 }
 
 // Prompt ownership across heal release, completion, and grenade handoff.
@@ -486,7 +490,6 @@ for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] 
     weapons.ctx = ctx;
     weapons.player = player;
     weapons.sim = inertProjectileSim();
-    weapons.stats = { tris: 0, drawCalls: 0, live: 0, fired: 0 };
     weapons.viewmodel = presentationViewmodel(ctx);
     initializeWeaponStates(weapons, { magSize: 30, modes: ['semi'], spreadAds: 0.1 });
     weapons.activeId = 'rifle';

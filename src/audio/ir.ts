@@ -30,7 +30,7 @@ export interface SpaceWeights extends Record<SpaceName, number> {
  */
 
 /** The blendable space names, in a fixed order. */
-export const SPACE_KEYS = [
+const SPACE_KEYS = [
   'tight',
   'room',
   'street',

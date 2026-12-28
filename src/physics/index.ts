@@ -225,19 +225,6 @@ const BLAST_INDIRECT_EXPOSURE = 0.65;
 const BLAST_WAYPOINT_CLEARANCE = 0.08;
 
 type PhysicsContext = Pick<EngineContext, 'rng' | 'events'> & { time: Pick<EngineTime, 'alpha'> };
-interface PhysicsStats {
-  triangles: number;
-  nodes: number;
-  objects: number;
-  buildMs: number;
-  bodies: number;
-  awake: number;
-  ragdolls: number;
-  characters: number;
-  colliders: number;
-  raycasts: number;
-  stepMs: number;
-}
 interface ImpactRecord {
   point: THREE.Vector3;
   normal: THREE.Vector3;
@@ -300,20 +287,6 @@ export class PhysicsSystem {
   _blastWaypoint: THREE.Vector3 = new THREE.Vector3();
   _explicitStatics: number = 0;
   _loggedTris: number = -1;
-  stats: PhysicsStats = {
-    triangles: 0,
-    nodes: 0,
-    objects: 0,
-    buildMs: 0,
-    bodies: 0,
-    awake: 0,
-    ragdolls: 0,
-    characters: 0,
-    colliders: 0,
-    raycasts: 0,
-    stepMs: 0,
-  };
-  _rayCount: number = 0;
 
   constructor() {
     this.bodies = new RigidBodyWorld(this.staticWorld, UNITS.gravity);
@@ -371,7 +344,7 @@ export class PhysicsSystem {
 
   rebuildStatic(): void {
     this.staticWorld.build();
-    this._syncStats();
+    this._logBuild();
   }
 
   get triangleCount(): number {
@@ -454,7 +427,6 @@ export class PhysicsSystem {
     dx /= l;
     dy /= l;
     dz /= l;
-    this._rayCount++;
     let best = maxDist;
 
     const raw = this._raw;
@@ -810,7 +782,6 @@ export class PhysicsSystem {
   ): boolean {
     const l = Math.hypot(dx, dy, dz);
     if (l < 1e-9) return false;
-    this._rayCount++;
     return this.staticWorld.raycastAny(ox, oy, oz, dx / l, dy / l, dz / l, maxDist, mask);
   }
 
@@ -835,7 +806,6 @@ export class PhysicsSystem {
       ny = dy / d,
       nz = dz / d;
     const pad = Math.min(0.01, d * 0.25);
-    this._rayCount++;
     const ox = from.x + nx * pad,
       oy = from.y + ny * pad,
       oz = from.z + nz * pad;
@@ -910,7 +880,6 @@ export class PhysicsSystem {
     dx /= l;
     dy /= l;
     dz /= l;
-    this._rayCount++;
     const raw = this._raw2;
     if (
       this.staticWorld.sweepCapsule(
@@ -1120,7 +1089,6 @@ export class PhysicsSystem {
       velocity?: Vector3Like;
       impulse?: Vector3Like;
       point?: Vector3Like;
-      impulseRadius?: number;
       actor?: unknown;
     } = {}
   ): Ragdoll {
@@ -1137,7 +1105,7 @@ export class PhysicsSystem {
         opts.impulse.x,
         opts.impulse.y,
         opts.impulse.z,
-        opts.impulseRadius ?? 0.45
+        0.45
       );
     }
     this.ragdolls.push(rd);
@@ -1182,20 +1150,13 @@ export class PhysicsSystem {
   }
 
   fixedUpdate(h: number): void {
-    const t0 = performance.now();
-
     if (this.staticWorld.dirty) {
       this.staticWorld.build();
-      this._syncStats();
+      this._logBuild();
     }
 
     this.bodies.step(h);
     for (let i = 0; i < this.ragdolls.length; i++) this.ragdolls[i].step(h);
-
-    this.stats.stepMs = performance.now() - t0;
-    this.stats.awake = this.bodies.awakeCount;
-    this.stats.raycasts = this._rayCount;
-    this._rayCount = 0;
   }
 
   update(_dt: number, ctx: PhysicsContext): void {
@@ -1219,26 +1180,17 @@ export class PhysicsSystem {
 
   lateUpdate(): void {
     for (let i = 0; i < this.ragdolls.length; i++) this.ragdolls[i].writeToSkeleton();
-    this.stats.bodies = this.bodies.bodies.length;
-    this.stats.ragdolls = this.ragdolls.length;
-    this.stats.characters = this.characters.length;
-    this.stats.colliders = this.colliders.length;
   }
 
-  _syncStats(): void {
-    this.stats.triangles = this.staticWorld.triCount;
-    this.stats.nodes = this.staticWorld.nodeCount;
-    this.stats.buildMs = this.staticWorld.buildMs;
-    let n = 0;
-    for (const o of this.staticWorld.objects) if (o) n++;
-    this.stats.objects = n;
+  _logBuild(): void {
+    const { triCount, nodeCount, buildMs } = this.staticWorld;
     // One line per meaningful rebuild so other agents can see, in the capture
     // log, whether their geometry actually reached the collision world.
-    if (this.stats.triangles !== this._loggedTris) {
-      this._loggedTris = this.stats.triangles;
+    if (triCount !== this._loggedTris) {
+      this._loggedTris = triCount;
       console.info(
-        `[physics] ${this.stats.triangles} tris / ${this.stats.nodes} nodes · ` +
-          `${this.staticWorld.buildMs.toFixed(1)}ms · ${this._explicitStatics} registered`
+        `[physics] ${triCount} tris / ${nodeCount} nodes · ` +
+          `${buildMs.toFixed(1)}ms · ${this._explicitStatics} registered`
       );
     }
   }

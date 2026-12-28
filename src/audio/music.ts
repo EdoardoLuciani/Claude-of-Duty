@@ -96,15 +96,12 @@ export class TentRadio {
     const g = gain(actx, 0);
     const src = actx.createBufferSource();
     src.buffer = buf;
-    const loopable = buf.duration >= MARKET_MUSIC.loopEndSec;
-    const loopStart = loopable ? MARKET_MUSIC.loopStartSec : 0;
-    const loopEnd = loopable ? MARKET_MUSIC.loopEndSec : buf.duration;
     src.loop = true;
-    src.loopStart = loopStart;
-    src.loopEnd = loopEnd;
+    src.loopStart = MARKET_MUSIC.loopStartSec;
+    src.loopEnd = MARKET_MUSIC.loopEndSec;
     src.connect(g);
     g.connect(this.mixer.bus('music'));
-    src.start(t, loopStart);
+    src.start(t, MARKET_MUSIC.loopStartSec);
     g.gain.setTargetAtTime(1, t, 0.25);
     this._src = src;
     this._gain = g;

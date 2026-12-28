@@ -233,8 +233,8 @@ export class PixiFeedback {
       if (alive && (slot.sequence !== entry.sequence || this.layoutDirty)) {
         writeHudText(slot.attacker, entry.attacker, 140);
         writeHudText(slot.victim, entry.victim, 140);
-        slot.attacker.tint = entry.attackerFriendly ? (entry.mine ? 0xffffff : 0x8fc8ff) : 0xff7a63;
-        slot.victim.tint = entry.attackerFriendly ? 0xff7a63 : 0x8fc8ff;
+        slot.attacker.tint = entry.mine ? 0xffffff : 0x8fc8ff;
+        slot.victim.tint = 0xff7a63;
         slot.skull.visible = entry.headshot;
         slot.skull.position.set(slot.attacker.x + slot.attacker.width + 6, 5);
         slot.rifle.position.set(slot.skull.x + (entry.headshot ? 18 : 0), 5);

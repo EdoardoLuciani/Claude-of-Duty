@@ -8,7 +8,7 @@ import { clamp, clamp01, damp, SPEED_OF_SOUND } from '../core/math.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { PlayableMap } from '../core/playable-maps.ts';
 import type { WeaponMode } from '../weapons/defs.ts';
-import { AmmoPanel, type AmmoState } from './ammo.ts';
+import { AmmoPanel } from './ammo.ts';
 import { Compass, ScoreBar } from './compass.ts';
 import { DamageArcs } from './damage.ts';
 import { GameOverScreen } from './gameover.ts';
@@ -47,8 +47,12 @@ const HUD_DEFAULTS = {
   magazineOut: false,
   reloadProgress: 0,
   weaponName: 'M4A1',
-  fireMode: 'auto' as const,
+  fireMode: 'auto' as WeaponMode,
   lethalCount: 2,
+  cooking: false,
+  grenadeEquipped: false,
+  flashlight: null as boolean | null,
+  laser: null as boolean | null,
   score: 0,
   wave: 0,
   enemiesRemaining: 0,
@@ -57,12 +61,7 @@ const HUD_DEFAULTS = {
   nextWaveIn: 0,
   time: 0,
 };
-type HudState = Omit<typeof HUD_DEFAULTS, 'fireMode'> &
-  Pick<AmmoState, 'flashlight' | 'laser'> & {
-    fireMode: WeaponMode;
-    cooking?: boolean;
-    grenadeEquipped?: boolean;
-  };
+type HudState = typeof HUD_DEFAULTS;
 type UiContext = EngineContext;
 /** Vision blur from a nearby heavy blast. */
 const SHOCK_BLUR = { range: 28, radius: 14, ms: 900 };
@@ -110,7 +109,16 @@ export class UiSystem {
   _blips: MapBlip[] = [];
   _blipCount: number = 0;
   _blipView: MapBlip[] = [];
-  _mmState: MinimapState = {};
+  _mmState: MinimapState = {
+    x: 0,
+    z: 0,
+    heading: 0,
+    fov: 80,
+    blips: [],
+    pulses: null,
+    pulseTime: 0,
+    playerY: 0,
+  };
   _promptOwner?: unknown;
   _unsubs: (() => void)[] = [];
 
@@ -129,7 +137,7 @@ export class UiSystem {
     this.centreLayer = el('div', 'ow-layer', this.root);
 
     const { survivalSystems } = SESSION_MODE_POLICY[ctx.config.mode];
-    for (let i = 0; i < MAX_BLIPS; i++) this._blips.push({ x: 0, z: 0, kind: 'enemy', heading: 0 });
+    for (let i = 0; i < MAX_BLIPS; i++) this._blips.push({ x: 0, z: 0, kind: 'enemy', fade: 1 });
     this.menu = new PauseMenu(this.root, ctx, this.returnToStartMenu);
     this.gameOver = new GameOverScreen(this.root, ctx.input, (): void => {
       if (this.startGate) this.startGate.restart();
@@ -350,26 +358,6 @@ export class UiSystem {
     this.menu.close();
   }
 
-  /* --------------------------------------------------------------- debug -- */
-
-  /** Prepare the market state for integration checks. */
-  debugState(name: string): { state: string } {
-    if (name !== 'market') throw new Error('Unknown UI debug state');
-    this.menu.close();
-    this.killfeed.clear();
-    this.clearPrompt();
-    const weapons = this.ctx.get('weapons');
-    const rifle = weapons.states.get('rifle');
-    if (rifle) weapons.fillSpares(rifle, 1);
-    this.ctx.get('player').health.armour = 50;
-    const m = this.ctx.get('market');
-    m.credits = 1850;
-    if (!m.open) m.openShop(3);
-    this.shop.show(3);
-    this.shop.shown = 1;
-    return { state: 'market' };
-  }
-
   _updateFps(now = performance.now()): void {
     if (this._fpsSince === null) {
       this._fpsSince = now;
@@ -529,7 +517,6 @@ export class UiSystem {
       b.x = a.hudX ?? p.x;
       b.z = a.hudZ ?? p.z;
       b.kind = a.friendly ? 'friend' : 'enemy';
-      b.heading = 0;
       b.fade = a.hudFade ?? 1;
     }
     this._blipCount = n;

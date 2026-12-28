@@ -6,7 +6,7 @@ import { Agent } from '../../src/ai/agent.ts';
 import { INFANTRY } from '../../src/ai/capabilities.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import { SurfaceNav } from '../../src/ai/nav.ts';
-import { type SoldierModel, VARIANTS } from '../../src/ai/soldier.ts';
+import { type SoldierModel, VARIANT_NAMES, VARIANTS } from '../../src/ai/soldier.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
 import { testSoldier } from '../lib/agent-fixture.ts';
@@ -24,7 +24,8 @@ const ai = fixture<AiSystem>({
   grid: null,
   cover: null,
 });
-for (const [name, scale] of Object.entries(VARIANTS)) {
+for (const name of VARIANT_NAMES) {
+  const scale = VARIANTS[name];
   ai.variant = (): SoldierModel => testSoldier(scale);
   const a = new Agent(ai, { variant: name, position: new THREE.Vector3(-6, 0, -2) });
   const c = a.controller;

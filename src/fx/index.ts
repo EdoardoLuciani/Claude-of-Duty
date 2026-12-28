@@ -99,7 +99,7 @@ export class FxSystem {
   declare _tmpB: THREE.Vector3;
   declare _camPos: THREE.Vector3;
   declare _decalOpts: DecalOptions;
-  declare _off: Array<() => void>;
+  _off: Array<() => void> = [];
   /** Capture staging installed by `src/dev/`; null in normal play. */
   _debugTick: ((dt: number) => void) | null = null;
   declare stats: { spawned: number; decals: number; live: number };
@@ -230,7 +230,6 @@ export class FxSystem {
       const off = ctx.events.on(type, fn);
       this._off.push(off);
     };
-    this._off = [];
     on('bullet:impact', (e): void => this.onImpact(e));
     on('intel:secured', (e): void => this.onIntelSpark(e));
     on('intel:spark', (e): void => this.onIntelSpark(e));
@@ -790,8 +789,7 @@ export class FxSystem {
   // Engine teardown disposes every system, even one whose init never ran or failed.
   /* oxlint-disable typescript/no-unnecessary-condition */
   dispose(): void {
-    for (const off of this._off ?? []) off();
-    this._off = [];
+    for (const off of this._off.splice(0)) off();
     for (const l of [this.lit, this.add, this.motes, this.viewAdd, this.viewLit]) {
       if (!l) continue;
       l.mesh.removeFromParent();

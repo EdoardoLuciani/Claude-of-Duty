@@ -116,8 +116,6 @@ export class PlayerSystem {
     lean: 0,
     speed: 0,
     health: HEALTH.max,
-    healthFraction: 1,
-    crouched: false,
   };
   _landPayload: PlayerEventsMap['player:land'] & { position: THREE.Vector3 } = {
     velocity: 0,
@@ -213,7 +211,7 @@ export class PlayerSystem {
     on('explosion', (e): void => this._onExplosion(e));
     on('bullet:segment', (e): void => this._onBulletSegment(e));
     on('player:death', (e): void => this._beginDeath(e));
-    on('game:restart', (): void => this.respawn(0));
+    on('game:restart', (): void => this.respawn());
 
     console.info(
       `[player] spawn ${spawn.feet.x.toFixed(1)}, ${spawn.feet.y.toFixed(2)}, ` +
@@ -224,11 +222,9 @@ export class PlayerSystem {
 
   _resolveSpawn(): { feet: THREE.Vector3; yaw: number } {
     const out = { feet: new THREE.Vector3(0, 0.2, 0), yaw: 0 };
-    const sp = this.ctx.get('world').spawn(0);
-    if (sp) {
-      out.feet.copy(sp.position);
-      out.yaw = sp.yaw;
-    }
+    const sp = this.ctx.get('world').spawnPoints[0];
+    out.feet.copy(sp.position);
+    out.yaw = sp.yaw;
     // Physics owns the exact floor; drop onto it so we never start embedded.
     const gy = this.physics.groundHeight(out.feet.x, out.feet.z, out.feet.y + 6);
     out.feet.y = Number.isFinite(gy) ? gy + 0.03 : out.feet.y + 0.2;
@@ -513,7 +509,6 @@ export class PlayerSystem {
     const state = leaning && (m.state === 'stand' || m.state === 'crouch') ? 'lean' : m.state;
     s.state = state;
     s.stance = m.stance;
-    s.crouched = m.stance !== 'stand';
     s.sprinting = m.sprinting;
     s.sliding = m.sliding;
     s.ads = this.adsAmount > 0.5;
@@ -524,7 +519,6 @@ export class PlayerSystem {
     s.lean = m.leanAmount;
     s.speed = m.horizontalSpeed;
     s.health = this.health.value;
-    s.healthFraction = this.health.fraction;
     // Emit only when something discrete actually changed. Field-wise compare,
     // because building a key string every frame would be a per-frame allocation.
     const q = this._prev;
@@ -788,107 +782,20 @@ export class PlayerSystem {
     this._prev.state = null;
   }
 
-  respawn(index = 0): void {
-    const sp = this.ctx.get('world').spawn(index);
+  respawn(): void {
+    const sp = this.ctx.get('world').spawnPoints[0];
     this.health.reset(true);
     this.health.addArmour(HEALTH.plateSize);
     this.healCtrl.reset();
-    if (sp) {
-      const gy = this.physics.groundHeight(sp.position.x, sp.position.z, sp.position.y + 6);
-      const feetY = Number.isFinite(gy) ? gy + 0.03 : sp.position.y;
-      this.movement.yaw = sp.yaw;
-      this.movement.pitch = 0;
-      this.movement.teleport(sp.position.x, feetY, sp.position.z);
-      this.rig.reset(STANCE.stand.eye);
-    }
+    const gy = this.physics.groundHeight(sp.position.x, sp.position.z, sp.position.y + 6);
+    const feetY = Number.isFinite(gy) ? gy + 0.03 : sp.position.y;
+    this.movement.yaw = sp.yaw;
+    this.movement.pitch = 0;
+    this.movement.teleport(sp.position.x, feetY, sp.position.z);
+    this.rig.reset(STANCE.stand.eye);
     // Restart observers and AI placement run before the next player update.
     this._syncHitbox();
     this._endDeath();
-  }
-
-  /** Named states for dev overlays and future shots. */
-  debugState(name: string): {
-    state: PlayerState | undefined;
-    stance: 'stand' | 'crouch' | 'prone';
-    speed: number;
-    health: number;
-    ads: number;
-  } {
-    const m = this.movement;
-    switch (name) {
-      case 'sprint':
-        m.stanceWant = 'stand';
-        m.sprinting = true;
-        m.velocity.set(-Math.sin(m.yaw), 0, -Math.cos(m.yaw)).multiplyScalar(MOVE.sprintSpeed);
-        break;
-      case 'crouch':
-        m.stanceWant = 'crouch';
-        break;
-      case 'prone':
-        m.stanceWant = 'prone';
-        break;
-      case 'slide':
-        m.velocity.set(-Math.sin(m.yaw), 0, -Math.cos(m.yaw)).multiplyScalar(MOVE.sprintSpeed);
-        m._beginSlide();
-        m.slideStarted = false;
-        this.rig.onSlideStart(1);
-        break;
-      case 'air':
-        m.velocity.y = JUMP_SPEED;
-        m.grounded = false;
-        break;
-      case 'hurt':
-        this.health.setDebugValue(this.health.max * 0.28);
-        this.health.lastDamageTime = this.ctx.time.elapsed;
-        this.health.effect = clamp01((HEALTH.lowThreshold - 0.28) / HEALTH.lowThreshold);
-        break;
-      case 'critical':
-        this.health.setDebugValue(this.health.max * 0.11);
-        this.health.lastDamageTime = this.ctx.time.elapsed;
-        this.health.effect = 1;
-        this.health.hitFlash = 0.6;
-        break;
-      case 'reset':
-        this.health.reset(true);
-        this.health.addArmour(HEALTH.maxArmour);
-        this.health.effect = 0;
-        break;
-      default:
-        break;
-    }
-    return {
-      state: this.state,
-      stance: m.stance,
-      speed: m.horizontalSpeed,
-      health: this.health.value,
-      ads: this.adsAmount,
-    };
-  }
-
-  /** Snapshot for the dev HUD / debugging. */
-  get stats(): {
-    state: PlayerState | undefined;
-    stance: 'stand' | 'crouch' | 'prone';
-    speed: number;
-    vertical: number;
-    grounded: boolean;
-    lean: number;
-    fov: number;
-    health: number;
-    suppression: number;
-  } {
-    const m = this.movement;
-    return {
-      state: this.state,
-      stance: m.stance,
-      speed: m.horizontalSpeed,
-      vertical: m.velocity.y,
-      grounded: m.grounded,
-      lean: m.leanAmount,
-      fov: this.rig.fov,
-      health: this.health.value,
-      suppression: this.health.suppression,
-    };
   }
 
   // Engine teardown disposes every system, even one whose init never ran or failed.

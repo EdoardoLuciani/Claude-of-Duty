@@ -25,13 +25,7 @@ import type { LadderDescriptor } from './ladder.ts';
 import { CoverMap, NAV_CANCELLED, NAV_PENDING, SurfaceNav } from './nav.ts';
 import { PATH_DEFERRED, type PathCompletion, type PathResult } from './path-result.ts';
 import { RIG } from './rig.ts';
-import {
-  resolveVariantName,
-  soldierLevel,
-  type SoldierModel,
-  VARIANT_NAMES,
-  type VariantName,
-} from './soldier.ts';
+import { soldierLevel, type SoldierModel, VARIANT_NAMES, type VariantName } from './soldier.ts';
 import { Squad } from './squad.ts';
 import { COMBAT, GRENADE, OPENING_WAVE_DELAY, SURVIVAL_WAVES } from './tuning.ts';
 
@@ -42,15 +36,8 @@ const BODY_REACH = 1.5;
 const BULLET_DRAG = buildDef('rifle', BASE_ATTACHMENTS).dragK;
 
 export interface AiStats {
-  agents: number;
-  alive: number;
-  navMs: number;
-  coverPts: number;
-  walkable: number;
   friendlyHolds: number;
-  grenadeHolds: number;
   pathsDeferred: number;
-  lodIrrelevant?: number;
 }
 interface GroundProbe {
   y: number;
@@ -165,13 +152,7 @@ export class AiSystem {
   /** Seconds a corpse stays before it despawns (shrinks and is removed). */
   corpseTtl: number = 30;
   stats: AiStats = {
-    agents: 0,
-    alive: 0,
-    navMs: 0,
-    coverPts: 0,
-    walkable: 0,
     friendlyHolds: 0,
-    grenadeHolds: 0,
     pathsDeferred: 0,
   };
   /* scratch */
@@ -223,8 +204,7 @@ export class AiSystem {
   _sphere: THREE.Sphere = new THREE.Sphere();
   _sweep: THREE.Sphere = new THREE.Sphere();
   _sun: THREE.Vector3 = new THREE.Vector3(0, 1, 0);
-  _lodStats: { irrelevant: number } = { irrelevant: 0 };
-  declare _off: Array<() => void>;
+  _off: Array<() => void> = [];
   private readonly _planningAlive = new Set<number>();
   declare phys: PhysicsSystem;
 
@@ -287,7 +267,6 @@ export class AiSystem {
   }
 
   _wireEvents(ctx: EngineContext): void {
-    this._off = [];
     const on = <K extends keyof EngineEventMap>(
       t: K,
       fn: (event: EngineEventMap[K]) => void
@@ -425,8 +404,8 @@ export class AiSystem {
     return Math.hypot(px - dx * t, py - dy * t, pz - dz * t);
   }
 
-  variant(name: string): SoldierModel {
-    const model = this._variants.get(resolveVariantName(name));
+  variant(name: VariantName): SoldierModel {
+    const model = this._variants.get(name);
     if (!model) throw new Error(`[ai] soldier "${name}" is not loaded`);
     return model;
   }
@@ -454,11 +433,8 @@ export class AiSystem {
     }
     this.grid = nav;
     this.cover = new CoverMap(nav, phys);
-    this.stats.navMs = performance.now() - t0;
-    this.stats.coverPts = this.cover.points.length;
-    this.stats.walkable = nav.stats.polygons;
     console.info(
-      `[ai] nav ${nav.stats.polygons} polygons · ${this.cover.points.length} cover points · ${this.stats.navMs.toFixed(0)}ms`
+      `[ai] nav ${nav.stats.polygons} polygons · ${this.cover.points.length} cover points · ${(performance.now() - t0).toFixed(0)}ms`
     );
   }
 
@@ -520,7 +496,12 @@ export class AiSystem {
     return out.set(p.position.x, p.position.y + y, p.position.z);
   }
 
-  spawn(variantName: string, position: THREE.Vector3, yaw = 0, opts: AgentOptions = {}): Agent {
+  spawn(
+    variantName: VariantName,
+    position: THREE.Vector3,
+    yaw = 0,
+    opts: AgentOptions = {}
+  ): Agent {
     const a = new Agent(this, { variant: variantName, position, yaw, ...opts });
     this.agents.push(a);
     return a;
@@ -801,8 +782,6 @@ export class AiSystem {
     this._wavePending = false;
     this._nextWaveAt = 0;
     this._lastHeardPing = -Infinity;
-    this.stats.agents = 0;
-    this.stats.alive = 0;
     this.cover?.releaseAll();
     if (!this.ctx.config.deterministic && this.grid) this._queueOpeningWave();
   }
@@ -1019,14 +998,12 @@ export class AiSystem {
 
     for (const s of this.squads) s.update(dt);
 
-    let alive = 0;
     let waveAlive = 0;
     for (let i = this.agents.length - 1; i >= 0; i--) {
       const a = this.agents[i];
       if (a.alive) {
         if (a.staged) a.staged.update(a, dt);
         else a.update(dt);
-        alive++;
         if (!a.staged && !a.silentDeath && a.team !== 0) waveAlive++;
       } else if (a.deadTime !== undefined) {
         a.deadTime += dt;
@@ -1057,8 +1034,6 @@ export class AiSystem {
     }
     this._updateGrenades(dt);
     this._updateContacts(ctx);
-    this.stats.agents = this.agents.length;
-    this.stats.alive = alive;
     this._waveRemaining = waveAlive;
 
     // Wave director: whenever the field goes quiet, the next wave lands after
@@ -1346,7 +1321,6 @@ export class AiSystem {
     this._frustum.setFromProjectionMatrix(this._mvp);
     const sun = this._sunDirection();
     const pixels = (cam.projectionMatrix.elements[5] * ctx.canvas.height) / 2;
-    let irrelevant = 0;
 
     for (let i = 0; i < this.agents.length; i++) {
       const a = this.agents[i];
@@ -1361,7 +1335,6 @@ export class AiSystem {
       s.radius += 4;
       const visible = sphereReachesView(this._frustum, s, this._sweep, sun);
       a.lodIrrelevant = !visible;
-      if (!visible) irrelevant++;
       a.mesh.castShadow = visible;
       const { levels } = a.def;
       // A body's ragdoll leaves the spot where the actor died, so its culling sphere follows too.
@@ -1375,14 +1348,12 @@ export class AiSystem {
       a.level = soldierLevel((a.height * pixels) / distance, a.level);
       a.mesh.geometry = levels[a.level];
     }
-    this._lodStats.irrelevant = irrelevant;
-    this.stats.lodIrrelevant = irrelevant;
   }
 
   // Engine teardown disposes every system, even one whose init never ran or failed.
   /* oxlint-disable typescript/no-unnecessary-condition */
   dispose(): void {
-    for (const off of this._off ?? []) off();
+    for (const off of this._off) off();
     for (const a of this.agents) a.dispose();
     this.agents.length = 0;
     this.ladderClaims.clear();

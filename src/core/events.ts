@@ -159,14 +159,12 @@ export interface EngineEventMap {
     ads: boolean;
     adsProgress?: number;
     state?: PlayerState;
-    crouched?: boolean;
     grounded?: boolean;
     airborne?: boolean;
     mantling?: boolean;
     lean?: number;
     speed?: number;
     health?: number;
-    healthFraction?: number;
     dead?: boolean;
   };
   'player:jump': { position: Vector3 };
@@ -187,7 +185,6 @@ export interface EngineEventMap {
     suppression: number;
     dead: boolean;
     effect: number;
-    changedLowState?: boolean;
   };
   'player:heartbeat': { strength: number; fraction: number };
   'ammo:pickup': {

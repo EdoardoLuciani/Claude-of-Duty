@@ -15,6 +15,7 @@ import { PixiAmmoView } from '../../src/ui/pixi-ammo-view.ts';
 import { initPixiRenderer } from '../../src/ui/pixi-device.ts';
 import { PixiHud } from '../../src/ui/pixi-hud.ts';
 import { PixiMinimap } from '../../src/ui/pixi-minimap.ts';
+import type { MinimapState } from '../../src/ui/pixi-minimap.ts';
 import { setHudTextResolution } from '../../src/ui/pixi-type.ts';
 import { Banner, Prompt } from '../../src/ui/prompts.ts';
 import type { StartGate } from '../../src/ui/start.ts';
@@ -175,9 +176,9 @@ for (const failure of [null, 'injury', 'stage', 'renderer']) {
   hud.dispose();
   hud.update(
     0,
-    { magSize: 0, loadedRounds: 0, spares: [] },
+    new UiSystem().state,
     new HealthFx(),
-    {},
+    fixture<MinimapState>({}),
     0,
     fixture<Parameters<PixiHud['update']>[5]>({})
   );
@@ -255,9 +256,9 @@ dprHud.setVisible(true);
 const hiddenFrame = (): void =>
   dprHud.update(
     0,
-    { magSize: 0, loadedRounds: 0, spares: [] },
+    new UiSystem().state,
     new HealthFx(),
-    {},
+    fixture<MinimapState>({}),
     0,
     fixture<Parameters<PixiHud['update']>[5]>({})
   );
@@ -301,7 +302,16 @@ textProbe.onViewUpdate = (): void => {
 };
 setHudTextResolution(textStage, mapView.textResolution);
 assert.equal(textUpdates, 0, 'unchanged density does not invalidate text');
-const mapState = { pulses: [{ x: 0, z: 0, y: 5 }] };
+const mapState = {
+  x: 0,
+  z: 0,
+  heading: 0,
+  fov: 80,
+  blips: [],
+  pulses: [{ x: 0, y: 5, z: 0, radius: 12 }],
+  pulseTime: 0,
+  playerY: 0,
+};
 mapView.update(mapState);
 assert.equal(mapView['pulses'][0].text.resolution, 8 / 3, 'late labels inherit HUD density');
 mapView.textResolution = 2;
@@ -312,7 +322,10 @@ assert.equal(
   2,
   'existing late labels follow density changes'
 );
-mapView.update({ pulses: [...mapState.pulses, { x: 1, z: 1, y: -5 }] });
+mapView.update({
+  ...mapState,
+  pulses: [...mapState.pulses, { x: 1, y: -5, z: 1, radius: 12 }],
+});
 assert.equal(mapView['pulses'][1].text.resolution, 2);
 textProbe.onViewUpdate = viewUpdate;
 textStage.destroy({ children: true });
@@ -320,6 +333,7 @@ const ammoView = new PixiAmmoView();
 assert(ammoView['prompt'].y >= 0 && ammoView['prompt'].y + 16 <= ammoView['bar'].y);
 assert(ammoView['bar'].y + 3 < ammoView['mode'].y, 'reload feedback stays above the readout');
 ammoView.update(0, {
+  ...new UiSystem().state,
   magSize: 30,
   loadedRounds: 0,
   spares: [30, 30],
@@ -363,10 +377,10 @@ feed.update(0);
 assert(feed.rows.some((r): boolean => r.headshot && r.alpha === 1));
 feed.update(6);
 assert(feed.pool.items.every((x): boolean => !x.alive));
-feed.push({});
+feed.push({ attacker: 'player', victim: 'enemy', mine: true, headshot: false });
 feed.clear();
 assert(feed.pool.items.every((x): boolean => !x.alive));
-score.update({
+const run = {
   score: 123,
   credits: 45,
   wave: 2,
@@ -374,16 +388,17 @@ score.update({
   waveIncoming: true,
   nextWaveIn: 4.2,
   marketIn: 3,
-});
+};
+score.update(run);
 assert.equal(score.score, '000123');
 assert.equal(score.credits, '000045');
 assert.equal(score.status, 'SUPPLIES IN 3s');
-score.update({ wave: 2, waveIncoming: true, nextWaveIn: 4.2 });
+score.update({ ...run, marketIn: 0 });
 assert.equal(score.status, 'NEXT WAVE 5s');
-score.update({ wave: 0, waveIncoming: true, nextWaveIn: 15 });
+score.update({ ...run, marketIn: 0, wave: 0, nextWaveIn: 15 });
 assert.equal(score.wave, '1');
 assert.equal(score.status, 'WAVE 1 IN 15s');
-score.update({ enemiesRemaining: 1 });
+score.update({ ...run, marketIn: 0, waveIncoming: false });
 assert.equal(score.status, '1 HOSTILE');
 count.update(0.1, 5);
 assert.equal(count.value, '5');

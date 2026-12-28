@@ -280,12 +280,6 @@ export class WorldSystem {
   }
 
   // ---------------------------------------------------------------- queries --
-  /** Wraps `i` over the authored spawns; undefined when the manifest has none. */
-  spawn(i = 0): WorldSystem['spawnPoints'][number] | undefined {
-    const n = this.spawnPoints.length;
-    return n ? this.spawnPoints[((i % n) + n) % n] : undefined;
-  }
-
   levelToWorld(x: number, y: number, z: number, out = new THREE.Vector3()): THREE.Vector3 {
     return out.set(x, y, z).applyMatrix4(this._xform);
   }

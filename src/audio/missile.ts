@@ -52,12 +52,7 @@ export class MissileVoice {
     this.source.onended = (): void => this._finish();
     this.node.gain.setValueAtTime(0, when);
     this.node.gain.linearRampToValueAtTime(1, when + MISSILE_MIX.fadeIn);
-    try {
-      source.start(when, offset);
-    } catch (error) {
-      this.dispose();
-      throw error;
-    }
+    source.start(when, offset);
   }
 
   move(position: MissilePosition, paused = false): void {
@@ -106,11 +101,7 @@ export class MissileVoice {
   /** Immediate shutdown for graph disposal/terminal errors, even during a fade. */
   dispose(): void {
     if (this.ended) return;
-    try {
-      this.source.stop();
-    } catch {
-      /* source may not have started */
-    }
+    this.source.stop();
     this._finish();
   }
 }

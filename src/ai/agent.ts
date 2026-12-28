@@ -29,7 +29,7 @@ import { Reposition } from './reposition.ts';
 import { Rifle } from './rifle.ts';
 import { RIG } from './rig.ts';
 import { EVIDENCE_TTL, Search, SEARCH_DURATION, SEARCH_RADIUS } from './search.ts';
-import type { SoldierModel } from './soldier.ts';
+import type { SoldierModel, VariantName } from './soldier.ts';
 import type { Squad } from './squad.ts';
 import { Travel } from './travel.ts';
 import { acquireSeconds, COMBAT, COVER_ARRIVE, TACTICS } from './tuning.ts';
@@ -63,7 +63,7 @@ export interface StagedAgent {
   update(agent: Agent, dt: number): void;
 }
 export interface AgentOptions {
-  variant?: string;
+  variant?: VariantName;
   position?: THREE.Vector3;
   yaw?: number;
   silentDeath?: boolean;
@@ -81,7 +81,7 @@ export class Agent {
   declare ragdoll: ReturnType<PhysicsSystem['createRagdoll']> | null;
   declare deadTime: number | undefined;
   declare rng: Rng;
-  declare variantName: string;
+  declare variantName: VariantName;
   declare def: SoldierModel;
   declare scale: number;
   declare bones: ReturnType<typeof RIG.createSkeleton>['bones'];

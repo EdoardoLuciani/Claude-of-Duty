@@ -307,7 +307,6 @@ export class RigidBodyWorld {
   _ce: Float32Array = new Float32Array(MAX_CONTACTS); // restitution
   _cs: Int32Array = new Int32Array(MAX_CONTACTS); // surface index
   _hit: ReturnType<typeof makeHitRecord> = makeHitRecord();
-  _awake: number = 0;
 
   constructor(staticWorld: StaticCollisionWorld, gravity = -20.6) {
     this.world = staticWorld;
@@ -370,7 +369,6 @@ export class RigidBodyWorld {
 
   step(dt: number): void {
     const bodies = this.bodies;
-    this._awake = 0;
     for (let i = bodies.length - 1; i >= 0; i--) {
       const b = bodies[i];
       b.age += dt;
@@ -379,7 +377,6 @@ export class RigidBodyWorld {
         continue;
       }
       if (b.sleeping) continue;
-      this._awake++;
       this._stepBody(b, dt);
     }
   }
@@ -783,10 +780,6 @@ export class RigidBodyWorld {
         this._cs[impactIdx]
       );
     }
-  }
-
-  get awakeCount(): number {
-    return this._awake;
   }
 }
 

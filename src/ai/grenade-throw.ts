@@ -31,7 +31,6 @@ export class GrenadeThrow {
       agent.lastKnownAge < 1.5
     ) {
       if (this.unsafe(target)) {
-        agent.ai.stats.grenadeHolds++;
         this.cooldown = 0.45;
         if (flush) sq.flushFails++;
       } else if (!sq || sq.requestGrenade()) {

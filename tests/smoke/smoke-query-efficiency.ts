@@ -32,8 +32,6 @@ const stats: SurfaceNav['stats'] & AttachmentOracle['stats'] = {
   endpointChecks: 0,
   polygons: 0,
   queries: 0,
-  queryMs: 0,
-  cacheHits: 0,
 };
 const nav = fixture<SurfaceNav>({
   physics,

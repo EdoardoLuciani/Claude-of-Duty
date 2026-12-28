@@ -408,7 +408,7 @@ export class WeaponSampleBank {
   }
 
   /** Complete recorded reports at every range; no pitch/level jitter or repair layers. */
-  shot(profile: WeaponProfile, _rng: Rng, o: SampleOptions = {}): AudioVoice {
+  shot(profile: WeaponProfile, o: SampleOptions = {}): AudioVoice {
     const mix = reportDistantMix(o.distance ?? 0, profile, o.firstPerson);
     const kind = mix === 1 ? profile.distantSample : profile.sample;
     if (!kind) throw new Error('[audio] profile has no recording');

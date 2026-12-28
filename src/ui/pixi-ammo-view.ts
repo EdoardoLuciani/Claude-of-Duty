@@ -131,14 +131,14 @@ export class PixiAmmoView {
   }
 
   update(_dt: number, s: AmmoState): void {
-    const mode = s.fireMode ?? 'auto';
+    const mode = s.fireMode;
     const spares = s.spares;
     const empty = s.loadedRounds === 0;
-    this.updateSpares(spares, s.magSize, s.magazineOut ? 0 : s.loadedRounds, s.nextSpare ?? 0);
-    this.label(this.name, s.weaponName ?? 'M4A1', 166);
+    this.updateSpares(spares, s.magSize, s.magazineOut ? 0 : s.loadedRounds, s.nextSpare);
+    this.label(this.name, s.weaponName, 166);
     if (mode !== this.lastMode) this.label(this.mode, (this.lastMode = mode).toUpperCase());
-    const reloading = !!s.reloading,
-      progress = clamp01(s.reloadProgress ?? 0);
+    const reloading = s.reloading,
+      progress = clamp01(s.reloadProgress);
     let prompt = '';
     if (reloading) prompt = 'RELOADING';
     else if (empty) prompt = spares.length ? 'PRESS R TO RELOAD' : 'NO SPARE AMMO';
@@ -150,7 +150,7 @@ export class PixiAmmoView {
     this.label(this.laser, s.laser === true ? 'LASER ON' : s.laser === false ? 'LASER OFF' : '');
     const alpha =
       !reloading && empty
-        ? Math.round((0.55 + 0.45 * Math.abs(Math.sin((s.time ?? 0) * 3.8))) * 1000) / 1000
+        ? Math.round((0.55 + 0.45 * Math.abs(Math.sin(s.time * 3.8))) * 1000) / 1000
         : 1;
     const fill = Math.round(progress * 1000) / 1000;
     if (

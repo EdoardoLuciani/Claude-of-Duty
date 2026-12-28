@@ -40,7 +40,6 @@ function makeWp(): WeaponSystem {
     heldGrenade: fixture<Viewmodel['heldGrenade']>({ end(): void {} }),
     heldRadio: fixture<Viewmodel['heldRadio']>({ end(): void {} }),
   });
-  wp.stats = { tris: 0, drawCalls: 0, live: 0, fired: 0 };
   for (const id of WEAPON_IDS) wp.states.set(id, wp._makeState(id));
   return wp;
 }
@@ -69,7 +68,6 @@ function makeWp(): WeaponSystem {
   resolve(fixture<WeaponModelRecord & { then?: undefined }>({ id: 'lmg' }, ['then']));
   await wp._restTask;
   assert.equal(settled, true);
-  assert.equal(wp.stats.tris, 12);
   assert.equal(
     wp.applyBuild('lmg', BASE_ATTACHMENTS),
     true,
@@ -97,7 +95,6 @@ function makeWp(): WeaponSystem {
     'deferred weapon load failures must fail boot rather than leave a weapon permanently missing'
   );
   assert.equal(wp.viewmodel.weapons.has('lmg'), false);
-  assert.equal(wp.stats.tris, 0);
   assert.equal(wp.applyBuild('lmg', BASE_ATTACHMENTS), false);
   assert(wp.owns('rifle') && !wp.owns('lmg'));
   assert.equal(wp.activeId, 'rifle');

@@ -115,16 +115,11 @@ export class Rig {
   constructor() {
     for (let i = 0; i < BONES.length; i++) {
       const [name, parent] = BONES[i];
+      const pi = parent === null ? -1 : this._map.get(parent)!; // BONES lists parents first
       this.names.push(name);
       this._map.set(name, i);
-      this.parent.push(parent === null ? -1 : -2); // resolved below
+      this.parent.push(pi);
       this.children.push([]);
-    }
-    for (let i = 0; i < BONES.length; i++) {
-      const parent = BONES[i][1];
-      const pi = parent === null ? -1 : this._map.get(parent);
-      if (pi === undefined) throw new Error(`[ai] unknown parent bone "${parent}"`);
-      this.parent[i] = pi;
       if (pi >= 0) this.children[pi].push(i);
     }
 

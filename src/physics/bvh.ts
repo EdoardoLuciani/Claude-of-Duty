@@ -62,11 +62,6 @@ interface WorldAabb {
   maxy: number;
   maxz: number;
 }
-interface WorldStats {
-  rayTests: number;
-  nodeTests: number;
-  triTests: number;
-}
 interface ContactBuffer {
   count: number;
   capacity: number;
@@ -96,7 +91,6 @@ export class StaticWorld {
   triBounds: Float32Array = new Float32Array(0);
   nodeMeta: Int32Array = new Int32Array(0);
   nodeCount: number = 0;
-  maxDepth: number = 0;
   dirty: boolean = false;
   buildMs: number = 0;
   version: number = 0;
@@ -124,7 +118,6 @@ export class StaticWorld {
     tri: new Int32Array(256),
   };
   aabb: WorldAabb = { minx: 0, miny: 0, minz: 0, maxx: 0, maxy: 0, maxz: 0 };
-  stats: WorldStats = { rayTests: 0, nodeTests: 0, triTests: 0 };
 
   /**
    * Bake a mesh (or InstancedMesh) into world-space triangles.
@@ -463,7 +456,6 @@ export class StaticWorld {
       stack[sp++] = count - leftCount;
       stack[sp++] = depth + 1;
     }
-    this.maxDepth = maxDepth;
     const needStack = Math.max(64, maxDepth * 2 + 8);
     if (this._stackNode.length < needStack) {
       this._stackNode = new Int32Array(needStack);

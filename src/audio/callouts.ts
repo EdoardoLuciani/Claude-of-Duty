@@ -98,19 +98,12 @@ export class CalloutPlayer {
       tracked: true,
     });
     if (!emitter) return false;
-    let voice: ReturnType<WeaponSampleBank['callout']> | undefined;
-    try {
-      voice = this.samples.callout(kind, actor, this.rng, { when, level });
-      this.field.hold(emitter, voice.node, voice.end);
-      this.active = { actor, kind, position, emitter, voice };
-      this.nextAt = voice.end + CALLOUT_MIX.spacing;
-      this.actorTimes.set(actor, now + CALLOUT_MIX.actorCooldown);
-      return true;
-    } catch (error) {
-      voice?.stop();
-      emitter.detach();
-      throw error;
-    }
+    const voice = this.samples.callout(kind, actor, this.rng, { when, level });
+    this.field.hold(emitter, voice.node, voice.end);
+    this.active = { actor, kind, position, emitter, voice };
+    this.nextAt = voice.end + CALLOUT_MIX.spacing;
+    this.actorTimes.set(actor, now + CALLOUT_MIX.actorCooldown);
+    return true;
   }
 
   update(): void {

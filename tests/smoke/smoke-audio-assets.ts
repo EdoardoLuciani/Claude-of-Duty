@@ -67,7 +67,7 @@ try {
   const missing = new WeaponSampleBank(createAudioContext());
   missing.buffers.rifle = [new FixtureAudioBuffer({ duration: 0.2 })];
   assert.throws(
-    (): AudioVoice => missing.shot(WEAPON_PROFILES.smg, new Rng(1)),
+    (): AudioVoice => missing.shot(WEAPON_PROFILES.smg),
     /smg recordings are not loaded/,
     'a missing weapon recording must not use a rifle take'
   );

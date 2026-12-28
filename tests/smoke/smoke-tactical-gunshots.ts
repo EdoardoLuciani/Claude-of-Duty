@@ -76,7 +76,7 @@ for (const profile of profiles) {
   rng.range = (a, b): number => (a + b) / 2;
   for (let i = 0; i < variants + 1; i++) {
     const when = 4 + i * 0.075;
-    const voice = bank.shot(profile, rng, { when, firstPerson: true });
+    const voice = bank.shot(profile, { when, firstPerson: true });
     const source = sources[i];
     assert.equal(sources.length, i + 1, 'one source per own shot; no action/body layer');
     assert.equal(source.buffer, buffers[i % variants], 'authored round robin wraps');

@@ -48,14 +48,7 @@ interface NavMeta {
 interface NavStats {
   polygons: number;
   queries: number;
-  queryMs: number;
   endpointChecks: number;
-  cacheHits: number;
-  decodeMs?: number;
-  initMs?: number;
-  importMs?: number;
-  wasmBytes?: number;
-  payloadBytes?: number;
 }
 export interface NavCache {
   nav: SurfaceNav | null;
@@ -149,12 +142,9 @@ export class SurfaceNav {
     buffer: ArrayBuffer | ArrayBufferView,
     physics: NavPhysics
   ): Promise<SurfaceNav> {
-    const start = performance.now();
-    const bake = unpackNav(buffer),
-      decoded = performance.now();
+    const bake = unpackNav(buffer);
     await this.ready();
-    const ready = performance.now(),
-      { navMesh } = importNavMesh(bake.nav);
+    const { navMesh } = importNavMesh(bake.nav);
     try {
       const nav = new SurfaceNav(
         physics,
@@ -164,11 +154,6 @@ export class SurfaceNav {
         bake.meta
       );
       nav.coverPoints = bake.points;
-      nav.stats.decodeMs = decoded - start;
-      nav.stats.initMs = ready - decoded;
-      nav.stats.importMs = performance.now() - ready;
-      nav.stats.wasmBytes = Raw.Module.HEAPU8.byteLength;
-      nav.stats.payloadBytes = bake.nav.byteLength;
       return nav;
     } catch (error) {
       navMesh.destroy();
@@ -210,9 +195,7 @@ export class SurfaceNav {
     this.stats = {
       polygons: this.components.size,
       queries: 0,
-      queryMs: 0,
       endpointChecks: 0,
-      cacheHits: 0,
     };
     // Reuse one real controller for short attachment checks, never a per-request
     // character allocation or a simulation of the entire route. Not a game actor.
@@ -387,7 +370,6 @@ export class SurfaceNav {
       cache.goal === goal &&
       cache.position.distanceToSquared(p) < 1e-10
     ) {
-      this.stats.cacheHits++;
       out.set(cache.point.x, cache.point.y, cache.point.z);
       return cache.ref;
     }
@@ -472,7 +454,6 @@ export class SurfaceNav {
     steps: NavLadderStep[] | null,
     actor: NavActor | null
   ): number {
-    const started = performance.now();
     this.stats.queries++;
     this.lastOutcome = 'invalid';
     this.lastReason = 'start-attachment';
@@ -480,7 +461,6 @@ export class SurfaceNav {
     if (this.physics.staticWorld.dirty) {
       this.startSurface = this.goalSurface = 0;
       this.lastReason = 'collision-pending';
-      this.stats.queryMs = performance.now() - started;
       return 0;
     }
     this.startSurface = this.project(from, this._a, actor?.navStart);
@@ -662,7 +642,6 @@ export class SurfaceNav {
     // An unfinished endpoint proof has not spent a path solve. Preserve the
     // two completed-attempts/frame contract used by callers and diagnostics.
     if (this.worker?.pending) this.stats.queries--;
-    this.stats.queryMs = performance.now() - started;
     return n;
   }
 

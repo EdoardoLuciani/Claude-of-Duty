@@ -62,7 +62,6 @@ interface RagdollBounds {
 }
 interface SkeletonSpecOptions {
   mass?: number;
-  stubLength?: number;
   radiusRatio?: number;
   cone?: number;
   twist?: number;
@@ -1027,7 +1026,7 @@ export function specFromSkeleton(
     } else {
       v2.copy(v).addScaledVector(
         new THREE.Vector3(0, 1, 0).applyQuaternion(bone.getWorldQuaternion(new THREE.Quaternion())),
-        opts.stubLength ?? 0.08
+        0.08
       );
     }
     const len = v.distanceTo(v2);

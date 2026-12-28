@@ -173,12 +173,6 @@ export class SpatialField {
   _occOrigin: Point3 = { x: 0, y: 0, z: 0 };
   _occDir: Point3 = { x: 0, y: 0, z: 0 };
   _trackCursor: number = 0;
-  stats: { active: number; stolen: number; dropped: number; occlusionRays: number } = {
-    active: 0,
-    stolen: 0,
-    dropped: 0,
-    occlusionRays: 0,
-  };
   occlusionEnabled: boolean = true;
 
   constructor(actx: BaseAudioContext, mixer: Mixer, ctx: SpatialContext) {
@@ -266,7 +260,6 @@ export class SpatialField {
       dir.z = z - o.z;
       const len = Math.hypot(dir.x, dir.y, dir.z);
       if (len < 1e-4) continue;
-      this.stats.occlusionRays++;
       const hit = phys.raycast(o, dir, len - 0.25, mask);
       if (hit.hit) {
         // A thin partition muffles less than a bunker wall: use how far past the
@@ -305,12 +298,8 @@ export class SpatialField {
           worst = e;
         }
       }
-      if (!worst || worst.priority > pri + 0.25) {
-        this.stats.dropped++;
-        return null;
-      }
+      if (!worst || worst.priority > pri + 0.25) return null;
       worst.detach();
-      this.stats.stolen++;
       em = worst;
     }
 
@@ -366,16 +355,7 @@ export class SpatialField {
 
   update(): void {
     const now = this.actx.currentTime;
-    let active = 0;
-    for (const e of this.emitters) {
-      if (e.free) continue;
-      if (!e.tracked && now > e.endTime) {
-        e.detach();
-        continue;
-      }
-      active++;
-    }
-    this.stats.active = active;
+    for (const e of this.emitters) if (!e.free && !e.tracked && now > e.endTime) e.detach();
 
     // Re-evaluate one tracked emitter per frame: 40 emitters at 60 fps is a
     // 1.5 Hz refresh worst case, which is plenty for beds and walking NPCs and

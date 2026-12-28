@@ -97,7 +97,6 @@ export class ProjectileSim {
   pool: Projectile[] = [];
   live: Projectile[] = [];
   _hitDir: THREE.Vector3 = new THREE.Vector3();
-  stats: { fired: number; impacts: number; live: number } = { fired: 0, impacts: 0, live: 0 };
 
   constructor(ctx: ProjectileContext) {
     this.ctx = ctx;
@@ -150,7 +149,6 @@ export class ProjectileSim {
     p.impact.actor = p.impact.part = null;
     p.impact.amount = 0;
     this.live.push(p);
-    this.stats.fired++;
 
     return p;
   }
@@ -221,7 +219,6 @@ export class ProjectileSim {
           }
           phys.publishBullet(shot);
           p.layers++;
-          this.stats.impacts++;
           const next = shot.continuation;
           if (next) {
             // Interiors resolve atomically, but their transit time is charged:
@@ -267,7 +264,6 @@ export class ProjectileSim {
       }
       if (!p.alive) this.live.splice(i, 1);
     }
-    this.stats.live = this.live.length;
   }
 
   /** Copy only damage/region data; resolver and event vectors are pooled. */

@@ -81,13 +81,6 @@ interface WeaponHudState {
   flashlight: boolean | null;
   laser: boolean | null;
 }
-interface WeaponStats {
-  tris: number;
-  drawCalls: number;
-  live: number;
-  fired: number;
-}
-
 /** Boot-only: start every asset weapon init and its deferred mounts load (claimed in init). */
 export function prefetchWeaponAssets(): void {
   prefetchGLTFs([
@@ -146,8 +139,7 @@ export class WeaponSystem {
   declare physics: EngineSystems['physics'];
   declare audio: EngineSystems['audio'];
   declare ui: EngineSystems['ui'];
-  declare _off: Array<() => void>;
-  declare stats: WeaponStats;
+  _off: Array<() => void> = [];
   _debugFrame: number = 0;
   declare _scriptFrames: number[] | null;
   // Each action owns its state; what they share is in this class.
@@ -274,7 +266,6 @@ export class WeaponSystem {
     this.audio = ctx.get('audio');
     this.ui = ctx.get('ui');
     this.radioSys = ctx.get('radio');
-    this._off = [];
     const armBlood = this.viewmodel.armAsset.blood;
     armBlood.setHealthFraction(this.player.health.fraction);
     // Health snapshots already account for armour absorption and actual healing.
@@ -309,7 +300,6 @@ export class WeaponSystem {
       })
     );
 
-    this.stats = { tris, drawCalls: 0, live: 0, fired: 0 };
     console.info(
       `[weapons] ${spawn.length} spawn · ${rest.length} deferred · ${(tris / 1000).toFixed(1)}k tris viewmodel · ` +
         `loaded in ${(performance.now() - t0).toFixed(0)}ms`
@@ -464,16 +454,14 @@ export class WeaponSystem {
     const records = await Promise.all(
       ids.map((id: WeaponId): Promise<WeaponModelRecord> => load(id))
     );
-    let tris = 0;
     for (let i = 0; i < ids.length; i++) {
-      tris += this.viewmodel.addWeapon(
+      this.viewmodel.addWeapon(
         records[i],
         this._requireState(ids[i]).def,
         this._requireState(ids[i]).attachments,
         this._attachments
-      ).tris;
+      );
     }
-    this.stats.tris += tris;
   }
 
   /** Boot-only: stage hidden equipment variants for the shared graph warm. */
@@ -1042,9 +1030,6 @@ export class WeaponSystem {
     this.grenade.update(dt, input, live);
     this.radio.update(input, live);
     this._pickups?.update(dt);
-
-    this.stats.live = this.sim.stats.live;
-    this.stats.fired = this.sim.stats.fired;
   }
 
   /** How much moving, standing still or being airborne unsettles the gun. */
@@ -1189,7 +1174,7 @@ export class WeaponSystem {
     if (renderer) await disposeGLTFLoader(renderer);
     // Deferred mounts must finish before their viewmodel is destroyed (HMR/init failure).
     await this._restTask?.catch((): void => {});
-    for (const off of this._off ?? []) off();
+    for (const off of this._off) off();
     this._sim?.clear();
     this.grenade.clear();
     this._pickups?.dispose();

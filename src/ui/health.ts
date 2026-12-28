@@ -2,14 +2,14 @@ import { clamp01, damp } from '../core/math.ts';
 import { ease } from './util.ts';
 
 export interface HealthState {
-  health?: number;
-  maxHealth?: number;
-  armour?: number;
-  maxArmour?: number;
-  hurt?: number;
-  pulse?: number;
-  healing?: boolean;
-  healProgress?: number;
+  health: number;
+  maxHealth: number;
+  armour: number;
+  maxArmour: number;
+  hurt: number;
+  pulse: number;
+  healing: boolean;
+  healProgress: number;
 }
 /** Injury/vitals animation state; the player remains the heartbeat-clock owner. */
 export class HealthFx {
@@ -36,15 +36,14 @@ export class HealthFx {
 
   /** @param {object} s { health, maxHealth, armour, maxArmour, hurt, pulse } */
   update(dt: number, s: HealthState): void {
-    const h = clamp01((s.health ?? 100) / (s.maxHealth || 100));
-    const targetHurt = s.hurt !== undefined ? clamp01(s.hurt) : clamp01((0.78 - h) / 0.78) ** 1.3;
-    this.hurt = damp(this.hurt, targetHurt, 7, dt);
+    const h = clamp01(s.health / s.maxHealth);
+    this.hurt = damp(this.hurt, clamp01(s.hurt), 7, dt);
     const hurt = this.hurt;
 
     // The player owns the heartbeat clock; the HUD only renders its pulse.
-    this.beatEnergy = damp(this.beatEnergy, clamp01(s.pulse ?? 0), 18, dt);
+    this.beatEnergy = damp(this.beatEnergy, clamp01(s.pulse), 18, dt);
 
-    const healPulse = s.healing ? 0.08 * (s.healProgress ?? 0) : 0;
+    const healPulse = s.healing ? 0.08 * s.healProgress : 0;
 
     this.bloodAlpha = clamp01(hurt * 1.4 + this.beatEnergy * 0.16);
     this.bloodScale = 1 + this.beatEnergy * 0.022 + healPulse * 0.12;
@@ -56,7 +55,7 @@ export class HealthFx {
     // the bar chases the value so a burst reads as a slide, not a jump; the
     // numeral is the truth and updates immediately
     this.hpShown = damp(this.hpShown, h, 16, dt);
-    const armour = Math.max(0, s.armour ?? 0);
+    const armour = Math.max(0, s.armour);
     this.armourShown = damp(this.armourShown, armour > 0 ? 1 : 0, 10, dt);
     if (this.armourShown > 0.01) this.armourFlash = Math.max(0, this.armourFlash - dt * 3.2);
   }

@@ -26,7 +26,6 @@ interface HealthStatePayload {
   suppression: number;
   dead: boolean;
   effect: number;
-  changedLowState?: boolean;
 }
 
 interface HealthContext {
@@ -272,14 +271,12 @@ export class Health {
 
   _emitState(): void {
     const s = this._statePayload;
-    const wasLow = s.low;
     s.health = this.value;
     s.fraction = this.fraction;
     s.low = this.low;
     s.effect = this.effect;
     s.suppression = this.suppression;
     s.dead = this.dead;
-    s.changedLowState = wasLow !== s.low;
     this.ctx.events.emit('player:health', s);
   }
 }

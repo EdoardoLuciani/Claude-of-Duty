@@ -210,7 +210,6 @@ for (const key of [moon, sun, moon]) {
     _sphere: new THREE.Sphere(),
     _sweep: new THREE.Sphere(),
     _sun: new THREE.Vector3(),
-    _lodStats: fixture<AiSystem['_lodStats']>({}),
     stats: fixture<AiSystem['stats']>({}),
   });
   const originalSun = celestial.sun.clone();

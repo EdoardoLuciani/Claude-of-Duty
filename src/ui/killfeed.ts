@@ -4,18 +4,16 @@ import { ease, Pool } from './util.ts';
 export const KILLFEED_CAPACITY = 6;
 
 interface KillfeedEvent {
-  attacker?: string;
-  victim?: string;
-  headshot?: boolean;
-  mine?: boolean;
-  attackerFriendly?: boolean;
+  attacker: string;
+  victim: string;
+  headshot: boolean;
+  mine: boolean;
 }
 interface KillfeedRow {
   attacker: string;
   victim: string;
   headshot: boolean;
   mine: boolean;
-  attackerFriendly: boolean;
   sequence: number;
   x: number;
   alpha: number;
@@ -29,7 +27,6 @@ export class Killfeed {
     victim: '',
     headshot: false,
     mine: false,
-    attackerFriendly: true,
     sequence: 0,
     x: 26,
     alpha: 0,
@@ -40,11 +37,10 @@ export class Killfeed {
     const it = this.pool.acquire();
     it.life = this.life;
     const row = this.rows[it.i];
-    row.attacker = (e.attacker ?? 'UNKNOWN').toUpperCase();
-    row.victim = (e.victim ?? 'UNKNOWN').toUpperCase();
-    row.headshot = !!e.headshot;
-    row.mine = !!e.mine;
-    row.attackerFriendly = e.attackerFriendly !== false;
+    row.attacker = e.attacker.toUpperCase();
+    row.victim = e.victim.toUpperCase();
+    row.headshot = e.headshot;
+    row.mine = e.mine;
     row.sequence = ++this.sequence;
     return it;
   }

@@ -42,13 +42,13 @@ export class Compass {
   }
 }
 interface ScoreState {
-  score?: number;
-  wave?: number;
-  credits?: number;
-  marketIn?: number;
-  waveIncoming?: boolean;
-  nextWaveIn?: number;
-  enemiesRemaining?: number;
+  score: number;
+  wave: number;
+  credits: number;
+  marketIn: number;
+  waveIncoming: boolean;
+  nextWaveIn: number;
+  enemiesRemaining: number;
 }
 /** Survival run status: one player score, current wave and enemy count. */
 export class ScoreBar {
@@ -58,17 +58,17 @@ export class ScoreBar {
   credits = '000000';
   status = '6 HOSTILES';
   update(s: ScoreState): void {
-    this.score = String(Math.max(0, Math.round(s.score ?? 0))).padStart(6, '0');
-    const wave = Math.max(0, Math.round(s.wave ?? 0));
+    this.score = String(Math.max(0, Math.round(s.score))).padStart(6, '0');
+    const wave = Math.max(0, Math.round(s.wave));
     const opening = wave === 0 && s.waveIncoming;
     this.wave = opening ? '1' : String(wave);
-    this.credits = String(Math.max(0, Math.round(s.credits ?? 0))).padStart(6, '0');
-    if ((s.marketIn ?? 0) > 0) this.status = `SUPPLIES IN ${s.marketIn}s`;
+    this.credits = String(Math.max(0, Math.round(s.credits))).padStart(6, '0');
+    if (s.marketIn > 0) this.status = `SUPPLIES IN ${s.marketIn}s`;
     else if (s.waveIncoming) {
       const label = opening ? 'WAVE 1 IN' : 'NEXT WAVE';
-      this.status = `${label} ${Math.max(0, Math.ceil(s.nextWaveIn ?? 0))}s`;
+      this.status = `${label} ${Math.max(0, Math.ceil(s.nextWaveIn))}s`;
     } else {
-      const n = Math.max(0, Math.round(s.enemiesRemaining ?? 0));
+      const n = Math.max(0, Math.round(s.enemiesRemaining));
       this.status = `${n} ${n === 1 ? 'HOSTILE' : 'HOSTILES'}`;
     }
   }

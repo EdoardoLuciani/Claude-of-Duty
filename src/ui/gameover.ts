@@ -8,8 +8,8 @@ import { ease, el, setStyle } from './util.ts';
  * the ragdoll and final shot never freeze halfway through.
  */
 interface RunSummary {
-  score?: number;
-  wave?: number;
+  score: number;
+  wave: number;
 }
 export class GameOverScreen {
   declare onRestart: () => void;
@@ -50,8 +50,8 @@ export class GameOverScreen {
   show(run?: RunSummary, credits = 0): void {
     if (this.active) return;
     if (run) {
-      const score = String(Math.max(0, Math.round(run.score ?? 0))).padStart(6, '0');
-      const wave = Math.max(0, Math.round(run.wave ?? 0));
+      const score = String(Math.max(0, Math.round(run.score))).padStart(6, '0');
+      const wave = Math.max(0, Math.round(run.wave));
       const cred = String(Math.max(0, Math.round(credits))).padStart(6, '0');
       this.summary.textContent = `SCORE ${score} · WAVE ${wave} · CREDITS ${cred}`;
     }

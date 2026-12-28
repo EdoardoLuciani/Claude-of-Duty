@@ -12,6 +12,7 @@ import { fireJitter, hudContact } from '../../src/ai/contact.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { UiSystem } from '../../src/ui/index.ts';
+import type { MapBlip } from '../../src/ui/pixi-minimap.ts';
 import { makeAgent } from '../lib/agent-fixture.ts';
 import { brainPhysics, BrainPlayer } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
@@ -223,18 +224,15 @@ for (const flags of [
   ai.agents.push(hudAgent(0, -5, { lastSeen: 14, ...flags }));
 const ui = new UiSystem();
 ui.ctx = createTestContext({ providers: { ai } });
-ui._blips = Array.from(
-  { length: 48 },
-  (): { x: number; z: number; kind: 'enemy'; heading: number } => ({
-    x: 0,
-    z: 0,
-    kind: 'enemy',
-    heading: 0,
-  })
-);
+ui._blips = Array.from({ length: 48 }, (): MapBlip => ({
+  x: 0,
+  z: 0,
+  kind: 'enemy',
+  fade: 1,
+}));
 ui._collectBlips();
 assert.equal(ui._blipCount, 1, 'only the live, visible enemy reaches the UI');
-assert.deepEqual(ui._blips[0], { x: 3, z: -12, kind: 'enemy', heading: 0, fade: 1 });
+assert.deepEqual(ui._blips[0], { x: 3, z: -12, kind: 'enemy', fade: 1 });
 ctx.time.elapsed = 17;
 ui._collectBlips();
 assert.equal(ui._blipCount, 0, 'expired contacts clear the UI snapshot');

@@ -311,10 +311,10 @@ assert(worker.terminated);
     meta: { ladders: [] },
     components: new Map([[1, 1]]),
     walkingComponents: new Map([[1, 1]]),
-    stats: fixture<SurfaceNav['stats'] & AttachmentOracle['stats']>(
-      { endpointChecks: 0, cacheHits: 0 },
-      ['repeatedStates', 'savedMoves']
-    ),
+    stats: fixture<SurfaceNav['stats'] & AttachmentOracle['stats']>({ endpointChecks: 0 }, [
+      'repeatedStates',
+      'savedMoves',
+    ]),
     query: fixture<SurfaceNav['query']>({
       findNearestPoly: (): ReturnType<SurfaceNav['query']['findNearestPoly']> => ({
         success: true,

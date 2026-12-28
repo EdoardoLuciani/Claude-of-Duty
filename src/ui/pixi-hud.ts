@@ -177,8 +177,8 @@ export class PixiHud {
     this.dirty = this.feedback.update(models) || this.dirty;
     this.dirty = this.compass.update(models.compass) || this.dirty;
     this.ammo.update(dt, s);
-    const max = s.maxHealth || 100,
-      hp = Math.round(Math.max(0, Math.min(max, s.health ?? max)));
+    const max = s.maxHealth,
+      hp = Math.round(Math.max(0, Math.min(max, s.health)));
     if (hp !== this.lastHp) {
       this.lastHp = hp;
       this.dirty = writeHudText(this.hp, String(hp), 80) || this.dirty;
@@ -188,7 +188,7 @@ export class PixiHud {
       this.lastMaxHp = maxHp;
       this.dirty = writeHudText(this.maxHp, '/' + maxHp) || this.dirty;
     }
-    const fraction = clamp01((s.health ?? max) / max),
+    const fraction = clamp01(s.health / max),
       tint = fraction <= 0.28 ? 0xff5145 : fraction < 0.5 ? 0xffb02a : 0xe7f2ef;
     // Quantize rendered poses, not controller state: exponential easing must
     // eventually settle rather than invalidating for invisible floating-point tails.
@@ -199,7 +199,7 @@ export class PixiHud {
     const plateTint = health.armourFlash > 0.01 ? 0xc9efff : 0xffffff,
       armourAlpha = Math.round(health.armourShown * 1000) / 1000,
       armourVisible = health.armourShown >= 0.01,
-      armourFill = clamp01((s.armour ?? 0) / (s.maxArmour || 150));
+      armourFill = clamp01(s.armour / s.maxArmour);
     if (
       this.armour.visible !== armourVisible ||
       (armourVisible &&

@@ -3,12 +3,11 @@ import assert from 'node:assert/strict';
 import { BitmapText, Container } from 'pixi.js';
 
 import { AmmoPanel } from '../../src/ui/ammo.ts';
-import type { AmmoState } from '../../src/ui/ammo.ts';
 import { Compass, ScoreBar } from '../../src/ui/compass.ts';
 import { DamageArcs } from '../../src/ui/damage.ts';
 import { HealthFx } from '../../src/ui/health.ts';
-import type { HealthState } from '../../src/ui/health.ts';
 import { Hitmarkers } from '../../src/ui/hitmarkers.ts';
+import { UiSystem } from '../../src/ui/index.ts';
 import { Killfeed } from '../../src/ui/killfeed.ts';
 import { MarketCountdown } from '../../src/ui/market.ts';
 import type { PixiHud } from '../../src/ui/pixi-hud.ts';
@@ -38,16 +37,17 @@ try {
     Object.defineProperty(slot.node, 'width', { get: (): number => 40 });
   hud.setVisible(true);
   const health = new HealthFx();
-  const state: AmmoState & HealthState & { time: number } = {
-    health: 100,
-    maxHealth: 100,
-    armour: 0,
-    loadedRounds: 30,
-    spares: [30, 30],
-    magSize: 30,
-    time: 0,
+  const { state } = new UiSystem();
+  const mapState = {
+    x: 0,
+    z: 0,
+    heading: 0,
+    fov: 80,
+    blips: [],
+    pulses: null,
+    pulseTime: 0,
+    playerY: 0,
   };
-  const mapState = { x: 0, z: 0, heading: 0, fov: 80 };
   const models = {
     hit: new Hitmarkers(),
     arcs: new DamageArcs(),

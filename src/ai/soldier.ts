@@ -19,9 +19,6 @@ export type VariantName = keyof typeof VARIANTS;
 export const VARIANT_NAMES = Object.keys(VARIANTS).filter((name): name is VariantName =>
   hasOwn(VARIANTS, name)
 );
-export function resolveVariantName(name: string): VariantName {
-  return hasOwn(VARIANTS, name) ? name : 'vanguard';
-}
 
 const soldierUrl = (name: VariantName): string => `models/soldiers/${name}.glb`;
 /** Boot-only: start the downloads the soldier system claims in init. */

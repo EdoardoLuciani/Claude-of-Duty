@@ -131,17 +131,6 @@ try {
       assert.equal(actx.sources.length, 0);
     }
   }
-
-  // Short non-loopable buffer falls back cleanly to 0..duration.
-  const shortCtx = createAudioContext();
-  shortCtx.decodeAudioData = async (): Promise<AudioBuffer> =>
-    new FixtureAudioBuffer({ duration: 1.5 });
-  const shortRadio = new TentRadio(shortCtx, { bus: (): AudioNode => shortCtx.createGain() });
-  await shortRadio.start();
-  assert.equal(shortCtx.sources[0].loopStart, 0);
-  assert.equal(shortCtx.sources[0].loopEnd, 1.5);
-  assert.equal(shortCtx.sources[0].offset, 0);
-  shortRadio.dispose();
 } finally {
   globalThis.fetch = origFetch;
 }
