@@ -160,6 +160,16 @@
     "images": 3,
     "bytes": 13694928
   },
+  "measured": {
+    "boreHeight": 0.0713,
+    "behindMuzzle": {
+      "handR": 1.0607,
+      "handL": 0.746,
+      "optic": 0.81,
+      "rail": 0.443,
+      "foregrip": 0.512
+    }
+  },
   "textureResolution": 2048,
   "contactGeometry": {
     "magazine": [

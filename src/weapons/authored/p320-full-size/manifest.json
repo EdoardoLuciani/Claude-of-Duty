@@ -116,6 +116,14 @@
     "images": 4,
     "bytes": 12164020
   },
+  "measured": {
+    "boreHeight": 0.0659,
+    "behindMuzzle": {
+      "handR": 0.2562,
+      "handL": 0.2178,
+      "rail": 0.053
+    }
+  },
   "textureResolution": 2048,
   "geometry": "One rigidly weighted mechanical skin; lettering, grip texture and small edges exist only in the bake",
   "handAnimation": "Blender wrist and finger controls; shared runtime skins and shoulder IK",

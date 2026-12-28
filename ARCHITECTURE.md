@@ -259,8 +259,9 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
 - `buildDef` resolves a build from the authored definition, never a previous build, and
   never changes ballistics. It derives handling, recoil, damage, penetration, drag and
   hearing ranges from mass, hold and cartridge; the model is documented there and at
-  `RECOIL` in `defs.ts`. Attachments sit at each model's measured `MOUNT_*` offsets plus
-  their `rail-slots.json` groove offsets.
+  `RECOIL` in `defs.ts`. The bore height, hands and `MOUNT_*` offsets come from each gun's
+  manifest, measured on the exported model; only the pistol's bore height is authored.
+  Attachments sit at those mounts plus their `rail-slots.json` groove offsets.
 - Recoil has no authored pattern and stays on the weapon rig; the view rotates with it only in
   magnified scope ADS, so the bore stays inside the aperture. Shots follow the bore with fixed
   mechanical dispersion: stance and movement move the barrel, never widen the cone.

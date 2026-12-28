@@ -9,6 +9,7 @@ import sys
 import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import glb
 from p320.animations import select_clip
 from p320.actions import author_actions
 from p320.export import export_asset
@@ -71,7 +72,7 @@ def build(output, render=False, quick=False):
         for name,cam in cameras.items():
             scene.camera=cam;scene.render.filepath=str(output/'renders'/f'{name}.png');bpy.ops.render.render(write_still=True)
     stats = export_asset(asset, clips, output)
-    manifest={'asset':'SIG P320 Nitron Full-Size | visual reconstruction','units':'metres','blender_forward':'+Y','gltf_forward':'-Z','clips':clips,'stats':stats,
+    manifest={'asset':'SIG P320 Nitron Full-Size | visual reconstruction','units':'metres','blender_forward':'+Y','gltf_forward':'-Z','clips':clips,'stats':stats,'measured':glb.measure(output/'p320-full-size.glb'),
      'textureResolution':shop.size[0],'geometry':'One rigidly weighted mechanical skin; lettering, grip texture and small edges exist only in the bake','handAnimation':'Blender wrist and finger controls; shared runtime skins and shoulder IK',
      'source':'tools/blender/p320/build.py + tools/blender/p320/ + tools/blender/p320/actions.py + tools/blender/p320/hand-reference.ts',
      'attachments':{

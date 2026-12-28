@@ -10,6 +10,7 @@ import sys
 import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import glb
 from m4.animations import FPS, build_animations, select_clip
 from sampled_actions import prepare_export_actions
 from m4.export import export_asset
@@ -73,7 +74,7 @@ def build(output, render=False, quick=False):
     stats = export_asset(output, asset, parents, clips)
     manifest = {
         'asset': 'M4A1 Block II | RIS II FSP / MaTech / FH556RC / LMT SOPMOD',
-        'units': 'metres', 'clips': clips, 'stats': stats, 'textureResolution': 2048,
+        'units': 'metres', 'clips': clips, 'stats': stats, 'measured': glb.measure(output / 'm4a1-block-ii.glb'), 'textureResolution': 2048,
         'source': 'tools/blender/m4/build.py + tools/blender/m4/ + hand-reference.json',
         'notes': [
             'Generated from Python; blend, GLB, maps and manifest are products.',

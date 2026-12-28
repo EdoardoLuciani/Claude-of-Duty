@@ -14,6 +14,7 @@ import bpy
 
 # Blender does not add the --python script's directory to Python's import path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import glb
 from mcx.animations import FPS, build_animations, restore_rest, select_clip
 from mcx.export import export_asset
 from mcx.geometry import build_geometry
@@ -83,6 +84,7 @@ def build(output, render=False, quick=False):
         'runtime_origin': RUNTIME_ORIGIN,
         'clips': clips,
         'stats': stats,
+        'measured': glb.measure(output / 'mcx-virtus.glb'),
         'textures': {
             'resolution': shop.size[0],
             'packed_in_blend': True,

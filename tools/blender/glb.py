@@ -3,6 +3,7 @@ import json
 import struct
 
 import numpy as np
+from mathutils import Matrix, Quaternion, Vector
 
 
 def read(path):
@@ -29,6 +30,40 @@ def summary(path, doc):
     return {'triangles': sum(doc['accessors'][p['indices']]['count'] // 3 for p in drawn),
             'primitives': len(drawn), 'materials': len(doc['materials']), 'images': len(doc['images']),
             'bytes': path.stat().st_size}
+
+
+def measure(path):
+    """The gun dimensions its handling is derived from, off its resting pose: the bore's height above
+    the middle of the butt, and how far behind `SOCKET_muzzle` each hand and mount sits."""
+    doc, binary = read(path)
+    nodes, world = doc['nodes'], {}
+
+    def place(index, parent):
+        node = nodes[index]
+        x, y, z, w = node.get('rotation', (0, 0, 0, 1))
+        world[index] = parent @ Matrix.LocRotScale(Vector(node.get('translation', (0, 0, 0))), Quaternion((w, x, y, z)),
+                                                   Vector(node.get('scale', (1, 1, 1))))
+        for child in node.get('children', ()):
+            place(child, world[index])
+    for root in doc['scenes'][0]['nodes']:
+        place(root, Matrix())
+    at = {nodes[index]['name']: np.array(matrix.translation) for index, matrix in world.items()}
+    muzzle = at['SOCKET_muzzle']
+    # Recipes point their guns along different axes, but the sights always look down the barrel.
+    back = (at['SOCKET_sight'] - muzzle) * (1, 0, 1)
+    back /= np.linalg.norm(back)
+    points = []
+    for index, matrix in world.items():
+        if 'mesh' in nodes[index]:
+            turn = np.array(matrix)
+            points += [floats(doc, binary, p['attributes']['POSITION']) @ turn[:3, :3].T + turn[:3, 3]
+                       for p in doc['meshes'][nodes[index]['mesh']]['primitives']]
+    points = np.concatenate(points)
+    along = points @ back
+    butt = points[along > along.max() - .015, 1]    # deep enough to span a raked pad
+    names = {'handR': 'hand_R', 'handL': 'hand_L', 'optic': 'MOUNT_optic', 'rail': 'MOUNT_rail', 'foregrip': 'MOUNT_foregrip'}
+    return {'boreHeight': round(float(muzzle[1] - (butt.min() + butt.max()) / 2), 4),
+            'behindMuzzle': {key: round(float((at[name] - muzzle) @ back), 4) for key, name in names.items() if name in at}}
 
 
 def check_clips(doc, binary, clips):

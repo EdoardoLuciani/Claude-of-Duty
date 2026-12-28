@@ -244,7 +244,7 @@ const mapRange = (v: number, a: number, b: number, lo: number, hi: number): numb
   lo + clamp01((v - a) / (b - a)) * (hi - lo);
 const handTorqueKeep = (span: number, gripStrength: number): number =>
   1 - mapRange(span, 0.05, 0.5, 0.35, 0.75) * HAND_TORQUE_BASE * gripStrength;
-const REF_HAND_TORQUE = handTorqueKeep(REF.handSpan, 1);
+const REF_HAND_TORQUE = handTorqueKeep(REF.behindMuzzle.handR - REF.behindMuzzle.handL, 1);
 const handRotSettle = (span: number): number => 1 + 0.35 * mapRange(span, 0.02, 0.7, 0, 1);
 
 /** What a part does beyond its mass and hand spacing. `gas` scales the vented powder gas
@@ -387,7 +387,7 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
   if (model) add(MUZZLE_PARTS[model].mass, reach + device / 2);
   for (const slot of RAIL_SLOTS) {
     const part = config[slot];
-    const back = base.slotBack[slot];
+    const back = base.behindMuzzle[slot];
     if (part !== null && back !== undefined) {
       add(PART_MASS[part], reach - back + railOffset(id, part));
     }
@@ -415,10 +415,12 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
       else shape[key] *= value;
     }
   }
-  const span =
-    config.foregrip !== null && base.foregripSpan !== undefined
-      ? base.foregripSpan + railOffset(id, config.foregrip)
-      : base.handSpan;
+  const { handR, handL, foregrip } = base.behindMuzzle;
+  const support =
+    config.foregrip !== null && foregrip !== undefined
+      ? foregrip - railOffset(id, config.foregrip)
+      : handL;
+  const span = handR - support;
   const swingInertia = inertia / REF_INERTIA;
   const swingRate = 1 / Math.sqrt(swingInertia);
   const clipRate = Math.sqrt(bareInertia / inertia);
