@@ -120,7 +120,7 @@ export interface WorldPrefetch {
   meta: WorldManifest;
   visual: Group;
   collision: Group;
-  skyBytes?: ArrayBuffer;
+  skyBytes?: ArrayBuffer | undefined;
   navBytes: ArrayBuffer | undefined;
   minimapPng: Promise<Blob>;
 }

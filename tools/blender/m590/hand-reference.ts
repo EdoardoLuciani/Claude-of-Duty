@@ -66,7 +66,7 @@ for (const side of ['right', 'left'] as const) {
   // thumb. Keep roots nearly parallel and distribute thumb flex across hinges.
   // check.py sweeps the deformed shared surfaces, including the web/cuff.
   if (side === 'right') {
-    arm.poses.m590 = {
+    arm.poses.set('m590', {
       fingers: [
         [0.1043, 0.0645, 0.3523],
         [0.338, 1.3744, 1.1108],
@@ -76,7 +76,7 @@ for (const side of ['right', 'left'] as const) {
       fingerSpread: [-0.2452, 0.1948, 0.2719, 0.1261],
       thumbBase: [-1.7552, -0.3453, 2.9701],
       thumb: [0.8344, 0.2961],
-    };
+    });
     arm.setPose('m590');
     result.sides[side] = {
       quaternion: arm.hand.quaternion.toArray(),
@@ -169,11 +169,11 @@ for (const p of [...shell.pads, shell.thumbPad]) {
 // the curled finger chain remains outside the receiver, not inside the hull.
 arm.hand.position.set(-0.0013, -0.147, -0.024);
 arm.hand.quaternion.copy(basis([-0.03, 1, 0], g.back));
-arm.poses.insertion = {
+arm.poses.set('insertion', {
   ...structuredClone(shell.pose),
   fingers: [1.58, 1.5, 1.58, 1.8].map((mcp): number[] => [mcp, 1.45, 1.15]),
   fingerSpread: [0, 0, 0, 0],
-};
+});
 arm.setPose('insertion');
 const rimPad = new THREE.Vector3(0, -0.0386, -0.01475),
   centre = rimPad.clone().add(new THREE.Vector3(0, -0.007, 0.006));

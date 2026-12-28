@@ -544,7 +544,7 @@ const result: Reference = { grips, sides: {} };
         );
     pose.thumb = held.thumb.map((v): number => THREE.MathUtils.lerp(v, 0.05, t));
     pose.thumbBase = slerpEuler(held.thumbBase, thumbOpen, t);
-    arm.poses.unwrap = pose;
+    arm.poses.set('unwrap', pose);
     arm.setPose('unwrap');
     if (step > 0) {
       refineFingers(arm, pose, firingClearance);
@@ -576,7 +576,7 @@ const result: Reference = { grips, sides: {} };
         pose.fingers[i][j] = THREE.MathUtils.lerp(start.fingers[i][j], end.fingers[i][j], t);
     for (let j = 0; j < 2; j++)
       pose.thumb[j] = THREE.MathUtils.lerp(start.thumb[j], end.thumb[j], t);
-    arm.poses.release = pose;
+    arm.poses.set('release', pose);
     arm.setPose('release');
     const pos = grips.left.pos.map((v, i): number => v + (i < 2 ? -0.06 * t : 0));
     arm.hand.position.fromArray(pos);
@@ -638,7 +638,7 @@ for (let step = 0; step <= 16; step++) {
   pose.thumbBase = slerpEuler(open.thumbBase, closed.thumbBase, t);
   for (let j = 0; j < 2; j++)
     pose.thumb[j] = THREE.MathUtils.lerp(open.thumb[j], closed.thumb[j], t);
-  magArm.poses.squeeze = pose;
+  magArm.poses.set('squeeze', pose);
   magArm.setPose('squeeze');
   refineFingers(magArm, pose, magClearance);
   refineThumb(magArm, pose, magClearance);

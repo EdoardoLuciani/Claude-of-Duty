@@ -23,8 +23,8 @@ function worldQuat(object: THREE.Object3D, out: THREE.Quaternion): THREE.Quatern
 
 /** Pose accumulator handed to clip functions. */
 class Poser {
-  rig!: Rig;
-  d3!: Float32Array;
+  readonly rig: Rig;
+  readonly d3: Float32Array;
   hipOff: THREE.Vector3 = new THREE.Vector3();
   w: number = 1;
   // name -> index cache for the clip helpers

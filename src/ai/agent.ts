@@ -11,7 +11,7 @@ import type { EngineEventMap } from '../core/events.ts';
 import type { Rng } from '../core/rng.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 import { EVIDENCE, STATE } from './agent-state.ts';
-import type { AiState } from './agent-state.ts';
+import type { AiState, EvidenceKind } from './agent-state.ts';
 import { Animator } from './animator.ts';
 import { INFANTRY } from './capabilities.ts';
 import { Combat, RELOCATE_GIVE_UP } from './combat.ts';
@@ -116,7 +116,7 @@ export class Agent {
   targetSample: number = -1; // 0 chest, 1 head, 2 upper body; diagnostic only
   lastKnown: THREE.Vector3 = new THREE.Vector3();
   lastKnownAge: number = Infinity;
-  lastKnownKind: string | null = null;
+  lastKnownKind: EvidenceKind | null = null;
   visualAge: number = Infinity; // independent of hearing, reports and HUD sightings
   lastSeen: number = -Infinity;
   lastFired: number = -Infinity;
@@ -396,7 +396,7 @@ export class Agent {
   }
 
   /** A gunshot or footstep heard from `pos` with a given loudness (metres). */
-  hear(pos: THREE.Vector3, loudness: number, kind = EVIDENCE.SOUND): void {
+  hear(pos: THREE.Vector3, loudness: number, kind: EvidenceKind = EVIDENCE.SOUND): void {
     if (!this.alive) return;
     const d = this.position.distanceTo(pos);
     if (d > loudness) return;
@@ -424,7 +424,7 @@ export class Agent {
   }
 
   /** Record a contact. Reports never rejuvenate an unexpired clock. */
-  noteEvidence(pos: THREE.Vector3, kind: string, age: number): boolean {
+  noteEvidence(pos: THREE.Vector3, kind: EvidenceKind, age: number): boolean {
     const had = this.lastKnownAge < 1e6;
     // A crack never blocks better evidence, such as the direction of the hit that follows it.
     const located = had && this.lastKnownKind !== EVIDENCE.CRACK;

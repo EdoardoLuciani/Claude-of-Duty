@@ -50,11 +50,11 @@ export class HeldRadio {
     // Seat the back against the glove while keeping the top controls clear of the fingertips.
     this.group.translateZ(-0.025);
     this.group.rotateX(0.31);
-    vm.armR.poses.radio = {
+    vm.armR.poses.set('radio', {
       ...HAND_POSES.radio,
       thumb: [0.16, 0.28],
       thumbBase: [0.24, 0.25, -0.38],
-    };
+    });
     this.group.visible = false;
     this.designator.position.set(0.014, 0.108, -0.012);
     this.group.add(this.designator);

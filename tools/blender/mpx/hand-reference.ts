@@ -28,7 +28,7 @@ function thumbPose(
   target: THREE.Vector3Tuple,
   pole: THREE.Vector3Tuple = [0, 0, 1]
 ): HandPose {
-  arm.poses[name] = snapshot(arm);
+  arm.poses.set(name, snapshot(arm));
   arm.setPose(name);
   arm.fitGrip(name, { thumb: target, thumbPole: pole });
   arm.root.updateMatrixWorld(true);

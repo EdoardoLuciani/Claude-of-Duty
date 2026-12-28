@@ -141,10 +141,10 @@ function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
       reason: phase,
     });
   assert.deepEqual(
-    recorder.events.map((e): unknown => e.phase),
+    recorder.events.map((e): unknown => e.data.phase),
     ['start', 'cancel', 'complete']
   );
-  assert.equal(recorder.events[2].amount, 50);
+  assert.equal(recorder.events[2].data.amount, 50);
 }
 
 // A crash stops recording samples, not drawing: a pending mark still gets its picture.

@@ -85,26 +85,28 @@ export function isBannedCover(
 export function decideIntent(s: IntentState): {
   intent: IntentName;
   why: string;
-  banned: CoverCluster | null | undefined;
+  banned: CoverCluster | null;
   wantFlush: boolean;
 } {
+  const banned = s.cluster ?? null;
+  const plantAge = s.plantAge ?? 0;
   const deaths = (s.peekDeathCount ?? 0) >= PEEK_DEATHS_NEEDED;
   const known = s.lastKnownAge < FLUSH_KNOWN;
   const flushBlocked = (s.flushFails ?? 0) >= FLUSH_MAX_FAILS;
   const canFlush = !!s.hasGrenade && known && !flushBlocked;
-  if ((s.cluster && s.cluster.count >= PEEK_DEATHS_NEEDED) || (s.planted && deaths)) {
-    return { intent: INTENT.WRAP, why: 'peek-deaths', banned: s.cluster, wantFlush: canFlush };
+  if ((banned && banned.count >= PEEK_DEATHS_NEEDED) || (s.planted && deaths)) {
+    return { intent: INTENT.WRAP, why: 'peek-deaths', banned, wantFlush: canFlush };
   }
   if (!s.anyVisual && deaths) {
-    return { intent: INTENT.WRAP, why: 'unseen-deaths', banned: s.cluster, wantFlush: false };
+    return { intent: INTENT.WRAP, why: 'unseen-deaths', banned, wantFlush: false };
   }
-  if (s.planted && canFlush && (s.plantAge ?? 0) < PLANT_WRAP_AGE) {
+  if (s.planted && canFlush && plantAge < PLANT_WRAP_AGE) {
     return { intent: INTENT.FLUSH, why: 'planted', banned: null, wantFlush: true };
   }
   if (s.planted && flushBlocked) {
     return { intent: INTENT.WRAP, why: 'flush-blocked', banned: null, wantFlush: false };
   }
-  if (s.planted && s.plantAge! >= PLANT_WRAP_AGE) {
+  if (s.planted && plantAge >= PLANT_WRAP_AGE) {
     return { intent: INTENT.WRAP, why: 'planted', banned: null, wantFlush: canFlush };
   }
   return { intent: INTENT.PIN, why: 'default', banned: null, wantFlush: false };

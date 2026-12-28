@@ -191,7 +191,7 @@ export class WorldSystem {
     for (const material of collisionPlaceholders) material.dispose();
     physics.rebuildStatic();
     this.renderSystem.setSkyTransfer(assets.skyBytes!, this._inv);
-    delete assets.skyBytes;
+    assets.skyBytes = undefined;
 
     this._addLights(meta.lights);
     this._outage = { elapsed: -1 };

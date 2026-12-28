@@ -10,7 +10,6 @@ import { n3, numberField, stringField, vec } from './diagnostic-values.ts';
 import { probeMap } from './map-probe.ts';
 import { rendererCounters } from './render-info.ts';
 
-const SCHEMA = 7;
 const PLAYER_HZ = 10;
 const ENEMY_HZ = 5;
 const ACTIONS = Object.keys(DEFAULT_BINDINGS).filter((name): name is ActionId =>
@@ -49,8 +48,14 @@ const EVENTS = [
 
 /** One exported JSON row. Rows are written, never read back, so their fields stay untyped. */
 type Row = Record<string, unknown>;
-interface TelemetryEvent extends Row {
+interface TelemetryStamp {
+  t: number | null;
+  raw: number | null;
+  frame: number;
+}
+interface TelemetryEvent extends TelemetryStamp {
   type: string;
+  data: Row;
 }
 interface TelemetryMark extends Row {
   label: string;
@@ -222,7 +227,6 @@ export class TelemetrySystem {
     this._nextEnemyRaw = 0;
     const startedAt = new Date().toISOString();
     this.meta = {
-      schema: SCHEMA,
       startedAt,
       quality: config.quality,
       deterministic: config.deterministic,
@@ -285,7 +289,7 @@ export class TelemetrySystem {
     return n3((this._stopRaw ?? this.ctx.time.raw) - this._startRaw);
   }
 
-  _stamp(): Row {
+  _stamp(): TelemetryStamp {
     return { t: this._time(), raw: this._rawTime(), frame: this.ctx.time.frame };
   }
 
@@ -298,7 +302,15 @@ export class TelemetrySystem {
   }
 
   _push(type: string, data: Row): void {
-    if (this.recording) this.events.push({ ...this._stamp(), type, ...data });
+    if (this.recording) {
+      this.events.push({
+        t: this._time(),
+        raw: this._rawTime(),
+        frame: this.ctx.time.frame,
+        type,
+        data,
+      });
+    }
   }
 
   _recordEvent(type: EngineEventName, payload: object): void {
@@ -522,7 +534,6 @@ export class TelemetrySystem {
 
   snapshot(): Row {
     return {
-      schema: SCHEMA,
       meta: this.meta,
       summary: this.summary(),
       playerSamples: this.playerSamples,

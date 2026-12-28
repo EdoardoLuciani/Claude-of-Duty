@@ -255,8 +255,8 @@ export class Viewmodel {
       lhandPose: `support:${model.id}`,
       rhandPose: `grip:${model.id}`,
     };
-    this.armR.poses[entry.rhandPose] = model.handPoses.right;
-    this.armL.poses[entry.lhandPose] = model.handPoses.left;
+    this.armR.poses.set(entry.rhandPose, model.handPoses.right);
+    this.armL.poses.set(entry.lhandPose, model.handPoses.left);
     configureWeaponAttachments(entry, config, assets);
     this.weapons.set(model.id, entry);
     return entry;
@@ -321,8 +321,10 @@ export class Viewmodel {
     this.armAsset = arms;
     this.armR.attachAsset(this.armAsset);
     this.armL.attachAsset(this.armAsset);
-    Object.assign(this.armR.poses, BANDAGE_POSES);
-    Object.assign(this.armL.poses, BANDAGE_POSES);
+    for (const [name, pose] of Object.entries(BANDAGE_POSES)) {
+      this.armR.poses.set(name, pose);
+      this.armL.poses.set(name, pose);
+    }
   }
 
   update(dt: number, s: ViewState): void {

@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 
+import { EVIDENCE } from './agent-state.ts';
 import type { Agent } from './agent.ts';
 import { NAV_CANCELLED, NAV_PENDING } from './attachment-queries.ts';
 import type { AiSystem } from './index.ts';
@@ -50,7 +51,7 @@ export class Squad {
   intent: SquadIntent = INTENT.PIN;
   why: string = 'default';
   wantFlush: boolean = false;
-  banned: CoverCluster | null | undefined = null;
+  banned: CoverCluster | null = null;
   planted: boolean = false;
   plantAge: number = 0;
   plantHold: number = 0;
@@ -134,7 +135,7 @@ export class Squad {
       for (const m of this.members) {
         if (!m.alive || m.hasTarget) continue;
         // a call-out only gives a direction to check, never a free kill
-        if (m.noteEvidence(this.contact, 'report', this.contactAge)) {
+        if (m.noteEvidence(this.contact, EVIDENCE.REPORT, this.contactAge)) {
           m.alertness = 1;
           if (m.state === 'idle' || m.state === 'patrol') m.setState('alert');
         }

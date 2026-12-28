@@ -20,16 +20,39 @@ const STORAGE_KEY = 'ow:preferences:v1';
 /** Settings for this page once storage refuses a write. */
 let unsaved: SavedSettings | null = null;
 
+/** Copy only defined, still-valid preference fields without mutating via `delete`. */
+function sanitize(
+  source: SavedSettings,
+  skipVolumes = false,
+  drop: readonly (keyof SavedSettings)[] = []
+): SavedSettings {
+  const out: SavedSettings = {};
+  if (
+    source.quality !== undefined &&
+    !drop.includes('quality') &&
+    hasOwn(QUALITY_PRESETS, source.quality)
+  )
+    out.quality = source.quality;
+  if (source.worldScale !== undefined && !drop.includes('worldScale'))
+    out.worldScale = source.worldScale;
+  if (source.sensitivity !== undefined && !drop.includes('sensitivity'))
+    out.sensitivity = source.sensitivity;
+  if (source.fov !== undefined && !drop.includes('fov')) out.fov = source.fov;
+  if (source.invertY !== undefined && !drop.includes('invertY')) out.invertY = source.invertY;
+  if (source.firingShake !== undefined && !drop.includes('firingShake'))
+    out.firingShake = source.firingShake;
+  if (!skipVolumes && source.volumes !== undefined && !drop.includes('volumes'))
+    out.volumes = source.volumes;
+  return out;
+}
+
 /** Blocked or corrupt storage gives nothing saved, so defaults apply. */
-function loadSaved(): SavedSettings {
-  if (unsaved) return { ...unsaved };
+function loadSaved(skipVolumes = false): SavedSettings {
+  if (unsaved) return sanitize(unsaved, skipVolumes);
   try {
     // oxlint-disable-next-line typescript/no-unsafe-assignment -- only savePreference writes this key.
     const saved: SavedSettings = JSON.parse(globalThis.localStorage.getItem(STORAGE_KEY) ?? '{}');
-    // A preset removed in a later version would otherwise reach createConfig.
-    if (saved.quality !== undefined && !hasOwn(QUALITY_PRESETS, saved.quality))
-      delete saved.quality;
-    return saved;
+    return sanitize(saved, skipVolumes);
   } catch {
     return {};
   }
@@ -37,9 +60,7 @@ function loadSaved(): SavedSettings {
 
 /** Saved config fields, ready to spread into createConfig. */
 export function loadPreferences(): Partial<Preferences> {
-  const prefs = loadSaved();
-  delete prefs.volumes;
-  return prefs;
+  return loadSaved(true);
 }
 
 export function loadSavedVolumes(): Partial<VolumeSettings> {
@@ -58,9 +79,7 @@ export function savePreference<K extends keyof SavedSettings>(
 
 /** Resets: forgotten settings follow the defaults, including later default changes. */
 export function forgetPreferences(keys: readonly (keyof SavedSettings)[]): void {
-  const saved = loadSaved();
-  for (const key of keys) delete saved[key];
-  write(saved);
+  write(sanitize(loadSaved(), false, keys));
 }
 
 function write(saved: SavedSettings): void {
