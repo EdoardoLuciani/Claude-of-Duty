@@ -156,7 +156,7 @@ def build_geometry(shop, materials):
     muzzle_adapter = empty('MUZZLE_device_removed', parent=rig)
     bpy.context.view_layer.update()
 
-    mesh, loft, plate, bar, box, turned, cyl, cut, _, bore, window, notch, _ = solids(asset, body, anodized, steel)
+    mesh, loft, plate, bar, box, turned, cyl, cut, _, bore, window, notch, rail_jaw, _ = solids(asset, body, anodized, steel)
 
     def tube(name, z0, z1, r, inner, mat=steel, parent=body, sides=28):
         o = cyl(name, (0, BORE, (z0 + z1) / 2), r, z1 - z0, mat, parent, sides=sides, chamfer=.3)
@@ -440,11 +440,8 @@ def build_geometry(shop, materials):
 
     # -------------------------------------------------------------------- rear sight
     box('MaTech rail base', (0, 109, 23), (33, 11, 50), steel, irons, .8)
-    # Each jaw covers the teeth and hooks under their lower flank, .15 mm clear.
-    inside, flank = picatinny.HEAD_HALF * 1000 + .15, BORE + TOP_RAIL - picatinny.LOWER_EDGE * 1000 - .06
-    jaw = [(inside, 110), (inside, flank), (inside - 2.35, flank - 2.35), (inside - 2.35, 98.8), (16.4, 98.8), (18, 100.4), (18, 110)]
     for side in (-1, 1):
-        bar(f'MaTech clamp {side}', 1, 45, [(side * x, y) for x, y in jaw[::side]], steel, irons, .5)
+        rail_jaw(f'MaTech clamp {side}', side, 1, 45, BORE + TOP_RAIL, 18, 110, steel, irons)
     plate('MaTech ranging wedge', -10, 10, [(-2, 111), (35, 111), (33, 126), (25, 128), (16, 120), (-2, 118)], steel, irons, .7)
     cyl('MaTech pivot', (0, 121, 28), 3.8, 28, steel, irons, 'X')
     # The stalk stops .1 mm below the open bore.
