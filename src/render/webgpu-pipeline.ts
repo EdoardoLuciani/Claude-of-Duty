@@ -263,7 +263,7 @@ export function createWorldViewPipeline(
   // AO. PassNode deduplicates this dependency: exactly one prepass per frame.
   const output = Fn((): Node<'vec4'> => {
     linearDepth.sample(screenUV).toVar();
-    // Runs between the prepass and the world pass, once per frame.
+    // Updates run in statement order: keep this after the prepass and before the world pass.
     if (afterDepth) OnBeforeFrameUpdate(afterDepth);
     if (aoBlur) aoBlur.textureNode.sample(screenUV).toVar();
     // Both the foreground key and the optional fog march read world CSM depth.

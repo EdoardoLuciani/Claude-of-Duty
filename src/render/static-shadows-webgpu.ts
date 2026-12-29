@@ -4,7 +4,7 @@ import type { BufferGeometry, Material, Mesh, Renderer } from 'three/webgpu';
 
 import type { ShadowCutout } from '../materials/index.ts';
 
-/** A world mesh whose sun-shadow depth is drawn without Three. */
+/** A non-instanced world mesh whose sun-shadow depth is drawn without Three. */
 export interface StaticShadowCaster {
   mesh: Mesh<BufferGeometry, Material>;
   cutout: ShadowCutout | null;
