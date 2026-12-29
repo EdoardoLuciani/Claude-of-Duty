@@ -32,6 +32,7 @@ export type RoomFixture =
       prototype: string,
     ]
   | ['joists', count: number]
+  /** Always lit, and shines through walls and floors: light only the rooms that need it. */
   | ['bulb', x: number, z: number, drop: number]
   | ['ruin', x: number, z: number, radius: number];
 
@@ -71,7 +72,6 @@ export const ROOM_FIXTURES: Partial<Record<string, RoomFixture[]>> = {
     ['shelf', 1, -1.58, 1.084, 1.084, [['box_card_b', -0.024, 0.02, -0.385, 4.422, 0.873], ['can', -0.01, 0.02, 0.16, 0.281, 0.851], ['can', 0.01, 0.02, -0.183, 2.905, 0.638], ['can', -0.032, 0.02, 0.231, 5.139, 0.724]]],
     ['lean', 1, -0.606, 0.136, 1.656, 0.506, 'sheet_tin'],
     ['joists', 8],
-    ['bulb', -0.158, 0.455, 0.912],
   ],
   'W2/0/living': [
     ['shelf', 0, -0.958, 1.111, 1.623, [['bottle', 0.641, 0.02, -0.008, 3.923, 0.629], ['bottle', 0.356, 0.02, -0.019, 0.36, 0.903], ['box_card_b', -0.156, 0.02, 0.042, 1.111, 0.81]]],
@@ -87,7 +87,6 @@ export const ROOM_FIXTURES: Partial<Record<string, RoomFixture[]>> = {
     ['conduit', 3, -1.39, 0.786, 2.74, -1.39, 1.548, false],
     ['lean', 3, 0.175, 0.137, 1.11, 0.62, 'sheet_boards'],
     ['joists', 8],
-    ['bulb', 0.741, -0.023, 0.885],
   ],
   'W2/1/storage': [
     ['conduit', 0, -0.422, 1.02, 2.698, -0.422, 1.487, false],
@@ -95,12 +94,10 @@ export const ROOM_FIXTURES: Partial<Record<string, RoomFixture[]>> = {
     ['conduit', 2, -1.645, 0.45, 2.74, 0.45, 1.176, false],
     ['shelf', 2, 1.405, 1.458, 1.51, [['bucket', -0.139, 0.02, -0.034, 5.272, 0.795], ['can', -0.411, 0.02, 0.003, 1.511, 0.639], ['bottle', -0.508, 0.02, -0.006, 5.882, 0.865], ['can', 0.16, 0.02, -0.033, 4.145, 0.796]]],
     ['joists', 6],
-    ['bulb', -0.614, -0.423, 0.88],
   ],
   'W2/1/living-west': [
     ['shelf', 2, 0.552, 1.3, 1.763, [['box_card_b', 0.72, 0.02, -0.011, 2.348, 0.708], ['bucket', -0.727, 0.02, -0.035, 2.48, 0.922], ['can', -0.337, 0.02, -0.018, 5.081, 0.816], ['bottle', -0.671, 0.02, 0.034, 4.985, 0.659]]],
     ['joists', 12],
-    ['bulb', 0.178, 0.001, 0.392],
   ],
   'W3/0/ruin-east': [
     ['ruin', -0.27, 0.152, 2.1],
@@ -122,7 +119,6 @@ export const ROOM_FIXTURES: Partial<Record<string, RoomFixture[]>> = {
     ['conduit', 3, -0.712, 1.814, 2.848, 1.814, 1.312, false],
     ['shelf', 3, -0.578, 1.055, 1.79, [['can', -0.023, 0.02, 0.286, 1.883, 0.768], ['bottle', 0.032, 0.02, 0.473, 4.092, 0.677], ['can', 0.006, 0.02, -0.615, 2.414, 0.668], ['bottle', 0.04, 0.02, -0.605, 2.19, 0.612]]],
     ['joists', 6],
-    ['bulb', 0.642, 0.713, 0.877],
   ],
   'W3/1/ruin': [
     ['ruin', -0.419, -0.853, 1.5],
@@ -142,7 +138,6 @@ export const ROOM_FIXTURES: Partial<Record<string, RoomFixture[]>> = {
   'W4/0/storage': [
     ['conduit', 1, -0.389, 0.758, 3.036, 0.758, 1.254, true],
     ['conduit', 2, -1.711, 1.853, 2.984, 1.853, 1.482, false],
-    ['bulb', 0.72, -0.166, 0.467],
   ],
   'W4/0/living': [
     ['lean', 0, -1.697, 0.214, 1.434, 0.646, 'sheet_tin'],
@@ -152,20 +147,17 @@ export const ROOM_FIXTURES: Partial<Record<string, RoomFixture[]>> = {
     ['shelf', 2, 2.063, 1.07, 1.582, [['bottle', 0.578, 0.02, -0.027, 0.38, 0.881], ['box_card_b', 0.111, 0.02, -0.053, 4.04, 0.862]]],
     ['lean', 3, 1.942, 0.212, 1.425, 0.853, 'sheet_boards'],
     ['joists', 6],
-    ['bulb', 0.018, -0.53, 0.804],
   ],
   'W4/1/workshop': [
     ['bench', [['bottle', -0.133, 0.015, -0.657, 3.553, 0.893], ['gas_bottle', 0.175, 0.015, 0.439, 0.228, 0.783], ['gas_bottle', -0.106, 0.015, -0.899, 4.771, 0.68], ['gas_bottle', -0.021, 0.015, -0.761, 0.451, 0.798]]],
     ['shelf', 2, -0.746, 1.249, 1.593, [['bottle', 0.534, 0.02, 0.027, 3.456, 0.658], ['can', 0.15, 0.02, -0.033, 3.961, 0.7], ['bucket', 0.221, 0.02, 0, 5.57, 0.69]]],
     ['joists', 13],
-    ['bulb', -0.608, -0.047, 0.605],
   ],
   'W4/1/storage': [
     ['conduit', 0, -0.522, 0.66, 2.722, 0.66, 1.413, true],
     ['conduit', 1, -0.076, 2.795, 2.806, -0.076, 1.528, true],
     ['lean', 2, 1.002, 0.21, 1.773, 0.511, 'sheet_tin'],
     ['joists', 7],
-    ['bulb', -0.222, 0.156, 0.88],
   ],
   'W4/1/living': [
     ['lean', 0, 0.992, 0.15, 1.671, 0.962, 'sheet_ply'],
@@ -174,7 +166,6 @@ export const ROOM_FIXTURES: Partial<Record<string, RoomFixture[]>> = {
     ['shelf', 2, 1.296, 1.356, 1.263, [['bucket', -0.202, 0.02, -0.039, 1.895, 0.68], ['bucket', -0.125, 0.02, -0.022, 2.34, 0.66], ['bottle', 0.136, 0.02, -0.034, 3.734, 0.61]]],
     ['lean', 2, 0.203, 0.184, 1.239, 0.667, 'sheet_tin'],
     ['joists', 6],
-    ['bulb', 0.049, -0.769, 0.85],
   ],
   'E5/0/storage': [
     ['shelf', 0, 1.727, 1.528, 1.553, [['can', -0.296, 0.02, -0.029, 4.116, 0.74], ['box_card_b', -0.514, 0.02, 0.031, 3.913, 0.711]]],
@@ -182,7 +173,6 @@ export const ROOM_FIXTURES: Partial<Record<string, RoomFixture[]>> = {
     ['conduit', 2, -2.019, 1.641, 2.98, -2.019, 1.503, false],
     ['shelf', 2, 0.499, 1.418, 1.146, [['box_card_b', 0.352, 0.02, -0.01, 4.771, 0.696], ['bucket', 0.172, 0.02, 0.016, 3.504, 0.787], ['box_card_b', -0.105, 0.02, -0.036, 0.071, 0.926]]],
     ['joists', 14],
-    ['bulb', 0.002, 0.783, 0.741],
   ],
   'E5/0/living': [
     ['conduit', 0, -1.74, 0.236, 2.914, 0.236, 1.358, false],
@@ -202,7 +192,6 @@ export const ROOM_FIXTURES: Partial<Record<string, RoomFixture[]>> = {
     ['lean', 2, 0.088, 0.216, 1.175, 0.828, 'sheet_tin'],
     ['lean', 3, -1.692, 0.192, 1.201, 0.886, 'sheet_tin'],
     ['joists', 16],
-    ['bulb', 0.616, -0.472, 0.649],
   ],
   'E5/1/living': [
     ['lean', 0, -0.596, 0.219, 1.466, 0.538, 'sheet_boards'],
@@ -210,7 +199,6 @@ export const ROOM_FIXTURES: Partial<Record<string, RoomFixture[]>> = {
     ['shelf', 2, -0.369, 1.08, 1.046, [['box_card_b', 0.25, 0.02, -0.056, 5.114, 0.926], ['bucket', 0.248, 0.02, 0.005, 4.129, 0.835], ['bucket', 0.375, 0.02, -0.006, 5.67, 0.85], ['bottle', -0.258, 0.02, -0.007, 3.781, 0.842]]],
     ['conduit', 3, -3.211, 2.929, 2.684, 2.929, 1.519, true],
     ['joists', 12],
-    ['bulb', -0.462, -0.401, 0.748],
   ],
   'E1/0/shop': [
     ['counter', [8.14, 22.4, 2.05], [['bucket', -0.077, 0.01, 0.72, 2.394, 0.619], ['can', -0.209, 0.01, -0.269, 0.969, 0.651]]],
@@ -223,14 +211,12 @@ export const ROOM_FIXTURES: Partial<Record<string, RoomFixture[]>> = {
   'E1/0/storage': [
     ['conduit', 1, -1.641, 1.021, 2.645, 1.021, 1.367, true],
     ['joists', 12],
-    ['bulb', -0.297, -0.003, 0.693],
   ],
   'E1/1/living': [
     ['conduit', 0, -1.464, 3.569, 2.803, -1.464, 1.344, false],
     ['shelf', 2, -0.92, 1.091, 1.082, [['can', -0.08, 0.02, 0.039, 4.621, 0.843], ['can', -0.229, 0.02, -0.043, 5.157, 0.667], ['bucket', -0.017, 0.02, -0.019, 1.876, 0.694], ['box_card_b', 0.295, 0.02, -0.049, 6.262, 0.901]]],
     ['lean', 3, -0.777, 0.191, 1.487, 0.645, 'sheet_boards'],
     ['joists', 8],
-    ['bulb', -0.605, -0.428, 0.644],
   ],
   'E1/1/ruin': [
     ['ruin', -0.448, 0.377, 1.7],
@@ -270,7 +256,6 @@ export const ROOM_FIXTURES: Partial<Record<string, RoomFixture[]>> = {
   'E2/0/storage': [
     ['conduit', 1, -0.435, 0.684, 3.078, -0.435, 1.473, true],
     ['joists', 17],
-    ['bulb', -0.151, -0.364, 0.698],
   ],
   'E3/0/ruin-east': [
     ['ruin', -0.867, 0.121, 1.4],
@@ -289,13 +274,11 @@ export const ROOM_FIXTURES: Partial<Record<string, RoomFixture[]>> = {
     ['lean', 2, -1.138, 0.198, 1.476, 0.811, 'sheet_tin'],
     ['lean', 3, 0.046, 0.162, 1.738, 0.545, 'sheet_ply'],
     ['joists', 9],
-    ['bulb', 0.074, -0.093, 0.63],
   ],
   'E3/1/ruin': [
     ['ruin', 0.182, -0.835, 1.5],
     ['lean', 1, -4.861, 0.142, 1.527, 0.745, 'sheet_boards'],
     ['joists', 19],
-    ['bulb', 0.028, 0.677, 0.843],
   ],
   'E4/0/storage': [
     ['lean', 0, 0.802, 0.195, 1.527, 0.505, 'sheet_tin'],
@@ -311,7 +294,6 @@ export const ROOM_FIXTURES: Partial<Record<string, RoomFixture[]>> = {
     ['shelf', 1, 3.09, 1.132, 1.195, [['can', -0.047, 0.02, 0.227, 4.161, 0.66], ['bucket', 0.011, 0.02, 0.11, 3.251, 0.823], ['box_card_b', 0.005, 0.02, -0.316, 4.5, 0.721], ['can', -0.033, 0.02, -0.311, 6.103, 0.882]]],
     ['lean', 3, 1.158, 0.188, 1.674, 0.779, 'sheet_tin'],
     ['joists', 13],
-    ['bulb', -0.116, 0.377, 0.765],
   ],
   'E4/2/storage': [
     ['shelf', 1, -4.267, 1.154, 1.227, [['bottle', -0.026, 0.02, 0.083, 4.071, 0.862], ['bottle', 0.015, 0.02, -0.152, 0.439, 0.739], ['bottle', -0.047, 0.02, -0.456, 2.98, 0.873]]],

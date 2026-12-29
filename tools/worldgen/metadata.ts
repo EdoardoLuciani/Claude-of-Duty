@@ -54,9 +54,8 @@ export function worldMetadata(A: Assembler, buildings: BuildingInfo[]): BuildMet
 
   const warm: ModelVec3 = [1, 0.5271151065826416, 0.1946178376674652];
   const amber: ModelVec3 = [1, 0.47353148460388184, 0.13013647496700287];
-  const lights: (WorldManifest['lights'][number] & { id: string })[] = A.interiorLights
-    .slice(0, 20)
-    .map((entry, index): (typeof lights)[number] => ({
+  const lights: (WorldManifest['lights'][number] & { id: string })[] = A.interiorLights.map(
+    (entry, index): (typeof lights)[number] => ({
       id: `interior_${String(index + 1).padStart(2, '0')}`,
       kind: 'interior',
       position: worldPosition(A, entry),
@@ -64,7 +63,8 @@ export function worldMetadata(A: Assembler, buildings: BuildingInfo[]): BuildMet
       range: 13,
       dayCd: 64,
       nightCd: 64,
-    }));
+    })
+  );
   lights.push(
     ...placed('lamp_glass').map((lens, index): (typeof lights)[number] => ({
       id: `street_${String(index + 1).padStart(2, '0')}`,
