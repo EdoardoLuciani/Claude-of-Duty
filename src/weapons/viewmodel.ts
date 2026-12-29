@@ -589,7 +589,6 @@ export class Viewmodel {
   }
 
   // Engine teardown disposes every system, even one whose init never ran or failed.
-  /* oxlint-disable typescript/no-unnecessary-condition */
   dispose(): void {
     for (const w of this.weapons.values()) {
       releaseAttachmentMounts(w);
@@ -607,7 +606,6 @@ export class Viewmodel {
     this.sights.dispose();
     this.anchor.removeFromParent();
   }
-  /* oxlint-enable typescript/no-unnecessary-condition */
 }
 
 export type ViewModel = Viewmodel;

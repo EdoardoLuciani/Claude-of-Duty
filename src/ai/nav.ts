@@ -501,7 +501,7 @@ export class SurfaceNav {
                 };
                 // Pinned Detour may omit offmesh flags when a portal equals the
                 // straight start/end. The complete corridor is authoritative.
-                // oxlint-disable-next-line typescript/no-unnecessary-condition -- cleared by the leg callback
+                // The leg callback may clear `valid`.
                 for (let i = 0; i < path.polys.size && valid; i++) {
                   const ref = path.polys.get(i);
                   if (this.mesh.getTileAndPolyByRef(ref).poly.getType() === 0) continue;

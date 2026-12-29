@@ -151,7 +151,6 @@ export class MarketInspection {
   }
 
   // Each await may race dispose(), a newer selection or a failure; re-read state after it.
-  /* oxlint-disable typescript/no-unnecessary-condition */
   async select(id: MarketItemId, label: string, config?: AttachmentConfig): Promise<void> {
     if (!this.active || this.disposed) return;
     if (isWeaponId(id)) config ??= this.weapons.getAttachments(id);
@@ -257,7 +256,6 @@ export class MarketInspection {
       setText(this.status, 'Preview unavailable. Select another item to inspect.');
     }
   }
-  /* oxlint-enable typescript/no-unnecessary-condition */
 
   reset(): void {
     this.controls.target.set(0, 0, 0);

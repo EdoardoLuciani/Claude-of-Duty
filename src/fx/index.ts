@@ -680,7 +680,6 @@ export class FxSystem {
   }
 
   // Engine teardown disposes every system, even one whose init never ran or failed.
-  /* oxlint-disable typescript/no-unnecessary-condition */
   dispose(): void {
     for (const off of this._off.splice(0)) off();
     for (const l of [this.lit, this.add, this.motes, this.viewAdd, this.viewLit]) {
@@ -704,7 +703,6 @@ export class FxSystem {
     this._decalAtlas?.orm.dispose();
     disposeQuadSource();
   }
-  /* oxlint-enable typescript/no-unnecessary-condition */
 }
 
 const clampI = (v: number, a: number, b: number): number => Math.round(clamp(v, a, b));

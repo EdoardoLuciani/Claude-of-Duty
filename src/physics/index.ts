@@ -1032,7 +1032,6 @@ export class PhysicsSystem {
   }
 
   // Engine teardown disposes every system, even one whose init never ran or failed.
-  /* oxlint-disable typescript/no-unnecessary-condition */
   dispose(): void {
     this.ctx?.events.off('explosion', this._onExplosion);
     this.bodies.clear();
@@ -1041,7 +1040,6 @@ export class PhysicsSystem {
     this.colliders.length = 0;
     this.staticWorld.dispose();
   }
-  /* oxlint-enable typescript/no-unnecessary-condition */
 }
 
 function segmentHitsAabb(

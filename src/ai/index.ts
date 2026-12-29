@@ -312,7 +312,7 @@ export class AiSystem {
         e.point ?? a.position,
         e.incident
       );
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- applyDamage() may kill
+      // applyDamage() may kill.
       if (!a.alive) e.killed = true;
     });
 
@@ -1317,7 +1317,6 @@ export class AiSystem {
   }
 
   // Engine teardown disposes every system, even one whose init never ran or failed.
-  /* oxlint-disable typescript/no-unnecessary-condition */
   dispose(): void {
     for (const off of this._off) off();
     for (const a of this.agents) a.dispose();
@@ -1331,5 +1330,4 @@ export class AiSystem {
     this._variants.clear();
     this.root.parent?.remove(this.root);
   }
-  /* oxlint-enable typescript/no-unnecessary-condition */
 }

@@ -396,7 +396,7 @@ export class Combat {
         this.wrapDone = true;
         agent.role = 'hold';
       }
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- giveUpIfStuck() may clear the path
+      // giveUpIfStuck() may clear the path.
       return agent.travel.pathPending || agent.wantFire;
     }
     // A route already installed by the shared budget is success. Do not solve again.
@@ -414,7 +414,7 @@ export class Combat {
       return true;
     }
     // Created this tick, so the give-up above cannot have elapsed yet.
-    // oxlint-disable-next-line typescript/no-unnecessary-condition -- goOffAxis() may queue a path
+    // goOffAxis() may queue a path.
     if (agent.travel.pathPending) {
       agent.wantFire = false;
       return true;
