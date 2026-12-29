@@ -149,7 +149,7 @@ export function rayAabb(
 }
 
 /** Ericson, Real-Time Collision Detection §5.1.5. Writes out.b* = point on tri. */
-export function closestPtPointTriangle(
+function closestPtPointTriangle(
   px: number,
   py: number,
   pz: number,

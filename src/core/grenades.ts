@@ -8,6 +8,15 @@ import type { EngineContext, EngineSystems } from './context.ts';
 export const GRENADE_FUSE = 3.5;
 export const GRENADE_RADIUS = 10; // m
 export const GRENADE_DAMAGE = 250;
+/** The thrown body, whoever throws it. */
+export const GRENADE_BODY = {
+  radius: 0.05,
+  mass: 0.42,
+  restitution: 0.28,
+  friction: 0.7,
+  rollingResistance: 0.3, // lumpy steel, not a smooth ball
+  surfaceType: 'metal',
+} as const;
 
 export interface LiveGrenade {
   body: RigidBody;

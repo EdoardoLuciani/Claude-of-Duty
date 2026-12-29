@@ -4,6 +4,7 @@ import { bindingLabel } from '../core/bindings.ts';
 import type { EngineContext } from '../core/context.ts';
 import {
   clearGrenades,
+  GRENADE_BODY,
   GRENADE_DAMAGE,
   GRENADE_FUSE,
   GRENADE_RADIUS,
@@ -116,13 +117,19 @@ export class GrenadeHand {
     if (fuse !== null) this.throw(fuse, weapons._hands.throwType);
   }
 
-  /** Eye position pushed a little along the view; the grenade leaves from here. */
-  throwOrigin(): THREE.Vector3 {
-    const { weapons } = this;
-    const player = weapons.player;
-    this.throwPos.copy(player.eyePosition).addScaledVector(player.forward, 0.4);
-    this.throwPos.y -= 0.05;
-    return this.throwPos;
+  /** The grenade in hand, or the near side of a wall the hand reaches through. */
+  private throwOrigin(): THREE.Vector3 {
+    const { physics, player, viewmodel } = this.weapons;
+    const eye = player.eyePosition;
+    const at = viewmodel.heldGrenade.releasePoint(this.throwPos).sub(eye);
+    const { fraction } = physics.sphereCast(
+      eye,
+      at,
+      GRENADE_BODY.radius,
+      at.length(),
+      physics.MASK.DEBRIS
+    );
+    return at.multiplyScalar(fraction).add(eye);
   }
 
   /** Add a live grenade to the world with the shared rigid-body setup. */
@@ -138,14 +145,10 @@ export class GrenadeHand {
     mesh.position.set(position.x, position.y, position.z);
     weapons.ctx.scene.add(mesh);
     const body = weapons.physics.addRigidBody({
-      radius: 0.05,
-      mass: 0.42,
+      ...GRENADE_BODY,
       position,
       velocity,
-      restitution: 0.28,
-      friction: 0.7,
       object3D: mesh,
-      surfaceType: 'metal',
     });
     this.live.push({ body, mesh, fuse, source });
   }
@@ -161,9 +164,8 @@ export class GrenadeHand {
     const long = type === 'long';
     const speed = long ? GRENADE_LONG_SPEED : GRENADE_SPEED;
     const up = long ? GRENADE_LONG_UP : GRENADE_SHORT_UP;
-    const at = weapons.viewmodel.heldGrenade.releasePoint(this.throwPos);
     this.spawn(
-      at,
+      this.throwOrigin(),
       {
         x: fwd.x * speed + vel.x * 0.6,
         y: fwd.y * speed + up,
@@ -181,9 +183,9 @@ export class GrenadeHand {
     const fuse = weapons._hands.dropCooked(GRENADE_FUSE);
     if (fuse === null) return;
     const player = weapons.player;
-    const at = player.feetPosition;
+    const { x, y, z } = player.feetPosition;
     this.spawn(
-      at,
+      { x, y: y + GRENADE_BODY.radius, z },
       {
         x: weapons.rng.signed() * 0.4,
         y: 1,

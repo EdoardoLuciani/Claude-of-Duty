@@ -20,6 +20,8 @@ const LIFETIME = 9.0;
 const FADE = 0.7;
 /** Rebound speed under which a case stops tumbling and lies on its side, m/s. */
 const LAST_BOUNCE = 1.5;
+/** Fastest tumble off a bounce, rad/s. */
+const MAX_SPIN = 40;
 /** Length of the modelled case (5.56x45), in metres — the scale=1 reference. */
 const CASE_LEN = 0.045;
 /** Base radius of the modelled case — the width reference: a 7.62x51 case is
@@ -213,8 +215,7 @@ export class ShellSystem {
       angularVelocity,
       restitution: 0.36,
       friction: 0.42,
-      linearDamping: 0.1,
-      angularDamping: 0.25,
+      rollingResistance: 0,
       surfaceType: 'metal',
       object3D: slot.proxy,
       onImpact: this._onImpact,
@@ -240,6 +241,8 @@ export class ShellSystem {
   ): void => {
     this._normal.set(nx, ny, nz);
     if (ny > 0.5 && body.linearVelocity.dot(this._normal) < LAST_BOUNCE) this._layFlat(body);
+    // Friction spins up a ball this small far faster than a real case tumbles.
+    else body.angularVelocity.clampLength(0, MAX_SPIN);
     const fx = this.fx;
     if (speed < 0.7) return;
     const rng = fx.rng;

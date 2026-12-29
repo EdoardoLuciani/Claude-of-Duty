@@ -7,7 +7,7 @@ import { GRENADE } from '../../src/ai/tuning.ts';
 import { WorldSystem } from '../../src/world/index.ts';
 /** Issue #356: height-aware lob, cooked 3D arc clearance and live launch parity. */
 import type { EngineEventMap } from '../../src/core/events.ts';
-import { GRENADE_FUSE } from '../../src/core/grenades.ts';
+import { GRENADE_BODY, GRENADE_FUSE } from '../../src/core/grenades.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { makeAgent } from '../lib/agent-fixture.ts';
@@ -64,7 +64,10 @@ const from = new THREE.Vector3(0, 1.5, 0),
 const land = new THREE.Vector3();
 const f = fixture();
 assert.equal(f.ai.predictGrenadeLand(from, target, land), 12);
-assert(Math.abs(land.y - GRENADE.radius) < 1e-5, 'aim at the floor, not the remembered eye height');
+assert(
+  Math.abs(land.y - GRENADE_BODY.radius) < 1e-5,
+  'aim at the floor, not the remembered eye height'
+);
 const flat = { ...f.ai._grenadeLob(from, target) };
 function endpoint(arc: AiSystem['_grenadeArc'], origin: THREE.Vector3): void {
   const t = arc.tAir;
@@ -78,7 +81,7 @@ endpoint(flat, from);
 f.addBox(12, 3.9, 0, 4, 0.2, 8);
 const upstairs = new THREE.Vector3(12, 5.2, 0);
 assert.equal(f.ai.predictGrenadeLand(from, upstairs, land), 12);
-assert(Math.abs(land.y - 4 - GRENADE.radius) < 1e-5);
+assert(Math.abs(land.y - 4 - GRENADE_BODY.radius) < 1e-5);
 const raised = { ...f.ai._grenadeLob(from, upstairs) };
 endpoint(raised, from);
 assert(raised.vy > flat.vy, 'an upstairs target changes the vertical launch');
@@ -87,7 +90,7 @@ assert(raised.vy > flat.vy, 'an upstairs target changes the vertical launch');
 const highFrom = new THREE.Vector3(0, 7.5, 0),
   downstairs = new THREE.Vector3(-12, 1.2, 0);
 assert.equal(f.ai.predictGrenadeLand(highFrom, downstairs, land), 12);
-assert(Math.abs(land.y - GRENADE.radius) < 1e-5);
+assert(Math.abs(land.y - GRENADE_BODY.radius) < 1e-5);
 endpoint(f.ai._grenadeLob(highFrom, downstairs), highFrom);
 assert.equal(
   f.ai.predictGrenadeLand(from, new THREE.Vector3(100, 1.2, 0), land),
@@ -131,7 +134,6 @@ const thrower = makeAgent();
 assert(live.ai.throwGrenade(thrower, from, target));
 const { body, mesh } = live.ai._grenades[0];
 assert(mesh.position.equals(from), 'show the launch origin before sync');
-assert.equal(body.linearDamping, 0, 'no unmodelled drag in the live launch');
 assert(Math.abs(body.linearVelocity.y - arc.vy) < 1e-6);
 assert(Math.abs(body.linearVelocity.x - arc.vh) < 1e-6);
 const { closest } = measureFlight(live.phys, body, land, arc.tAir + 0.1);
@@ -148,7 +150,7 @@ assert(!live.phys.bodies.bodies.includes(body) && mesh.parent === null, 'detonat
 for (const gap of [0.06, 0.04]) {
   const side = fixture();
   side.addBox(6, 4, gap + 0.1, 1, 8, 0.2);
-  const blocked = gap < GRENADE.radius;
+  const blocked = gap < GRENADE_BODY.radius;
   assert.equal(side.ai.predictGrenadeLand(from, target, land), blocked ? -1 : 12);
   const agent = makeAgent({
     ai: side.ai,

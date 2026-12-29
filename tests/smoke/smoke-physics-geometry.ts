@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import { UNITS } from '../../src/core/config.ts';
+import { GRENADE_BODY } from '../../src/core/grenades.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { ShellSystem } from '../../src/fx/shells.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
@@ -104,22 +105,12 @@ for (const query of ['raycast', 'raycastAny'] as const) {
   assert.equal(plane[query](0, 0, 0, 1, 0, 0, 1.000001, MASK.ALL, hit), true);
 }
 
-// Broadphase bounds must include large spheres.
-{
-  const contactWorld = new StaticWorld();
-  addTriangles(contactWorld, [0.29, -2, -2, 0.29, 0, 2, 0.29, 2, -2], 'concrete');
-  contactWorld.build();
-  const simulation = new RigidBodyWorld(contactWorld, 0);
-  const body = simulation.add(new RigidBody({ radius: 0.3 }));
-  simulation.step(1 / 120);
-  assert(body.position.x < 0, 'sphere contact must be found without a sweep');
-}
-
 const dt = 1 / 120;
 
 const flight = new RigidBodyWorld(plane, 0);
 const casing = flight.add(
   new RigidBody({
+    ...GRENADE_BODY,
     radius: 0.005,
     position: { x: 0.98, y: 0, z: 0 },
     velocity: { x: 6, y: 0, z: 0 },
@@ -135,13 +126,12 @@ ground.build();
 const parallel = new RigidBodyWorld(ground, 0);
 const spinner = parallel.add(
   new RigidBody({
+    ...GRENADE_BODY,
     radius: 0.0047,
     position: { x: 0, y: 0.04, z: 0 },
     quaternion: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.7),
     velocity: { x: 8, y: 0, z: 0 },
     angularVelocity: { x: 36, y: 5, z: -9 },
-    linearDamping: 0,
-    angularDamping: 0,
   })
 );
 const spin = spinner.angularVelocity.clone();
@@ -152,6 +142,25 @@ parallel.step(dt);
 assert(Math.abs(spinner.position.x - 8 * dt) < 1e-12 && spinner.position.y === 0.04, 'free flight');
 assert(spinner.angularVelocity.equals(spin), 'unreachable floor makes no contact');
 assert(spinner.quaternion.angleTo(expectedRotation) < 1e-7, 'exact world-space rotation');
+
+// Rolling faster than a radius per step touches the floor every step and must not stall there.
+const roll = new RigidBodyWorld(ground, UNITS.gravity);
+const roller = roll.add(
+  new RigidBody({
+    ...GRENADE_BODY,
+    position: { x: -2.5, y: GRENADE_BODY.radius, z: 0 },
+    velocity: { x: 15, y: 0, z: 0 },
+  })
+);
+for (let i = 0; i < 30; i++) {
+  roll.step(dt);
+  const moved = roller.position.x - roller.prevPosition.x;
+  assert(moved > roller.linearVelocity.x * dt * 0.9, 'fast roll keeps moving');
+}
+roller.position.set(0, GRENADE_BODY.radius, 0);
+roller.linearVelocity.set(2, 0, 0);
+for (let i = 0; i < 180; i++) roll.step(dt);
+assert(roller.sleeping && roller.position.x < 2, 'a slow roll comes to rest');
 
 // Every weapon's cases come to rest lying on the floor.
 const range = new PhysicsSystem();
@@ -180,6 +189,10 @@ for (const { id, shell, fxClass } of [P320, MPX, MCX, M4, EVOLYS, AX338, M590]) 
         fxClass: fxClass ?? id,
       }).body!;
     });
+    const [first] = slots;
+    while (first.linearVelocity.y > 0) range.fixedUpdate(dt);
+    while (first.linearVelocity.y < 0) range.fixedUpdate(dt);
+    assert(first.angularVelocity.length() > 1, `${id}: case tumbles off its first bounce`);
     for (let i = 0; i < 600; i++) range.fixedUpdate(dt);
     for (const { sleeping, position, quaternion, radius } of slots) {
       const axis = new THREE.Vector3(0, 1, 0).applyQuaternion(quaternion);
@@ -200,6 +213,7 @@ patch.build();
 const sim = new RigidBodyWorld(patch, UNITS.gravity);
 const resting = sim.add(
   new RigidBody({
+    ...GRENADE_BODY,
     radius: 0.0048,
     position: { x: 0, y: 0.01, z: 0 },
     velocity: { x: 0.1, y: 0, z: 0.05 },

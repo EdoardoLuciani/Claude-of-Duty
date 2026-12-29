@@ -15,7 +15,12 @@ import * as THREE from 'three';
  */
 import { AudioSystem } from '../../src/audio/index.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
-import { GRENADE_DAMAGE, GRENADE_FUSE, GRENADE_RADIUS } from '../../src/core/grenades.ts';
+import {
+  GRENADE_BODY,
+  GRENADE_DAMAGE,
+  GRENADE_FUSE,
+  GRENADE_RADIUS,
+} from '../../src/core/grenades.ts';
 import { Input } from '../../src/core/input.ts';
 import { Rng } from '../../src/core/rng.ts';
 import type { FxSystem } from '../../src/fx/index.ts';
@@ -34,6 +39,7 @@ import {
   initializeWeaponStates,
   presentationViewmodel,
 } from '../lib/player-fixture.ts';
+import { addTriangles } from '../lib/static-world.ts';
 
 // ---- fakes ---------------------------------------------------------------
 
@@ -83,7 +89,6 @@ const physics = new PhysicsSystem();
 const addRigidBody = physics.addRigidBody.bind(physics);
 physics.addRigidBody = (opts): RigidBody => {
   const body = addRigidBody(opts);
-  assert.equal(body.radius, 0.05);
   bodies.push(body);
   return body;
 };
@@ -100,6 +105,7 @@ wp.ctx.events.on('explosion', (payload): void => {
 wp.rng = new Rng(0x1234abcd);
 wp.sim = inertProjectileSim();
 const vm = presentationViewmodel(wp.ctx, calls);
+vm.heldGrenade.releasePoint = (out): THREE.Vector3 => out.copy(player.eyePosition);
 wp.viewmodel = vm;
 wp.physics = physics;
 wp.player = player;
@@ -461,6 +467,10 @@ for (const phase of ['cooking', 'committed', 'released']) {
   assert.equal(wp.disabled, true, 'death disables the weapon system');
   assert.equal(bodies.length, 1, `${phase}: the spent grenade survives death`);
   assert.equal(bodies[0].linearVelocity.y, phase === 'cooking' ? 1 : 2.6);
+  if (phase === 'cooking') {
+    const height = bodies[0].position.y - player.feetPosition.y;
+    assert(height >= GRENADE_BODY.radius, 'dropped clear of the floor');
+  }
   wp._onClipEvent('grenade:release', 'grenadeThrow');
   assert.equal(bodies.length, 1, `${phase}: a late release does not spawn another body`);
   input.down.delete('Mouse0');
@@ -725,5 +735,26 @@ assert.equal(radio.callStrike(aimed, caller), false, 'no approach under solid co
 assert(!radio.airborne);
 radio.dispose();
 assert.equal(radio.missile.parent, null);
+
+// ---- up against a wall the hand reaches through it; the grenade must not ---
+const wallZ = -0.33;
+addTriangles(physics.staticWorld, [-9, -9, wallZ, 9, -9, wallZ, 0, 9, wallZ], 'concrete');
+physics.staticWorld.build();
+vm.heldGrenade.releasePoint = (out): THREE.Vector3 => out.set(0.1, 1.6, -0.45);
+resetLive();
+wp.grenade.count = 2;
+pressG();
+input._rmbPressed = true;
+step();
+input._rmbPressed = false;
+step();
+wp._onClipEvent('grenade:release', 'grenadeThrow');
+wp._onClipEvent('grenade:done', 'grenadeThrow');
+for (let i = 0; i < 30; i++) physics.fixedUpdate(1 / 120);
+assert(bodies[0].position.z > wallZ, 'grenade stays on the near side');
+assert(bodies[0].linearVelocity.z > 0, 'and bounces back');
+resetLive();
+overcook();
+assert(events[0].payload.position.z > wallZ, 'an overcooked grenade blasts the near side');
 
 console.log('Grenade + radio smoke checks passed');

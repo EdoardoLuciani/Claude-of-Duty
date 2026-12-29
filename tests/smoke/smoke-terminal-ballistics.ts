@@ -11,6 +11,7 @@ import type { Rifle } from '../../src/ai/rifle.ts';
 import { AudioSystem } from '../../src/audio/index.ts';
 import type { EngineContext } from '../../src/core/context.ts';
 import type { BulletSegmentEvent, EngineEventMap } from '../../src/core/events.ts';
+import { GRENADE_BODY } from '../../src/core/grenades.ts';
 import { applyDefinedPatch } from '../../src/core/patch.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
@@ -94,6 +95,7 @@ function actor(
 }
 function ball(f: BallisticsFixture, surface: SurfaceName, radius: number): void {
   f.phys.addRigidBody({
+    ...GRENADE_BODY,
     radius,
     position: v(2),
     surfaceType: surface,
