@@ -99,6 +99,8 @@ export class RigidBody {
 }
 
 const REST_THRESHOLD = 0.55; // m/s below which restitution is suppressed
+/** Slope, as rise over run, a body starts rolling down: lumpy steel, not a smooth ball. */
+const ROLLING_RESISTANCE = 0.3;
 const MAX_BOUNCES = 4; // per step
 const SLEEP_SPEED = 0.1; // m/s
 const SLEEP_TIME = 0.45;
@@ -210,7 +212,7 @@ export class RigidBodyWorld {
     b.angularVelocity.set(0, 0, 0);
   }
 
-  /** Restitution and friction at the swept contact in `_hit`. */
+  /** Restitution, friction and rolling resistance at the swept contact in `_hit`. */
   _bounce(b: RigidBody): void {
     const { tri, px, py, pz, nx, ny, nz } = this._hit;
     const { linearVelocity: v, angularVelocity: w, radius: r } = b;
@@ -234,6 +236,8 @@ export class RigidBodyWorld {
     w.x += turn * jt * (ny * tz - nz * ty);
     w.y += turn * jt * (nz * tx - nx * tz);
     w.z += turn * jt * (nx * ty - ny * tx);
+
+    w.setLength(Math.max(0, w.length() - turn * ROLLING_RESISTANCE * jn));
 
     b.onImpact?.(b, px, py, pz, nx, ny, nz, -vn);
   }

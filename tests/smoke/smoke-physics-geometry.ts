@@ -156,6 +156,10 @@ for (let i = 0; i < 30; i++) {
   const moved = roller.position.x - roller.prevPosition.x;
   assert(moved > roller.linearVelocity.x * dt * 0.9, 'fast roll keeps moving');
 }
+roller.position.set(0, GRENADE_BODY.radius, 0);
+roller.linearVelocity.set(2, 0, 0);
+for (let i = 0; i < 180; i++) roll.step(dt);
+assert(roller.sleeping && roller.position.x < 2, 'a slow roll comes to rest');
 
 // Every weapon's cases come to rest lying on the floor.
 const range = new PhysicsSystem();
