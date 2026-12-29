@@ -7,8 +7,12 @@ import { trs } from '../util.ts';
 import { BAY_SHIFT, TRAINING_STATION } from './training-layout.ts';
 
 type Finish = keyof typeof PALETTE;
+type Masks = [number, number, number];
 const matrix = new THREE.Matrix4();
 const BACKWARD = Math.PI;
+/** Wear, grime and occlusion. Worn enamel rusts through, so painted sheet stays nearly clean. */
+const WORN: Masks = [0.72, 0.45, 0.16];
+const PAINTED: Masks = [0, 0.1, 0.16];
 
 function box(
   A: Assembler,
@@ -21,12 +25,10 @@ function box(
   d: number,
   yaw = 0,
   pitch = 0,
-  roll = 0
+  roll = 0,
+  masks = WORN
 ): void {
-  A.add(key, BOX_THIN(A), trs(matrix, x, y, z, yaw, w, h, d, pitch, roll), {
-    // Wear and grime strip enamel to rust; keep the shed's sheet painted.
-    masks: key === 'metal_green' ? [0, 0.1, 0.16] : [0.72, 0.45, 0.16],
-  });
+  A.add(key, BOX_THIN(A), trs(matrix, x, y, z, yaw, w, h, d, pitch, roll), { masks });
 }
 
 function equipmentShed(A: Assembler): void {
@@ -39,7 +41,7 @@ function equipmentShed(A: Assembler): void {
   const back = 15.26;
   const roofWidth = 8.64;
   const roofDepth = 3.46;
-  box(A, 'metal_green', x, roofY, z, roofWidth, 0.055, roofDepth, 0, pitch);
+  box(A, 'metal_green', x, roofY, z, roofWidth, 0.055, roofDepth, 0, pitch, 0, PAINTED);
   for (let i = 0; i <= 24; i++)
     box(
       A,
@@ -51,7 +53,9 @@ function equipmentShed(A: Assembler): void {
       0.025,
       roofDepth,
       0,
-      pitch
+      pitch,
+      0,
+      PAINTED
     );
   for (const eave of [front, back])
     box(A, 'wood_prop_dark', x, roofAt(eave) - 0.12, eave, 8.26, 0.21, 0.16);
@@ -69,7 +73,7 @@ function equipmentShed(A: Assembler): void {
       box(A, 'wood_prop', x + dx + side * 0.235, kneeY, front, 0.68, 0.1, 0.115, 0, 0, side * 0.62);
     }
   }
-  box(A, 'metal_green', x, roofAt(12.13) - 0.071, 12.13, roofWidth, 0.16, 0.056);
+  box(A, 'metal_green', x, roofAt(12.13) - 0.071, 12.13, roofWidth, 0.16, 0.056, 0, 0, 0, PAINTED);
   // Board-and-batten back and short returns leave the front bays legible in shadow.
   box(A, 'wood_prop', x, 1.29, 15.355, 8.18, 2.51, 0.079);
   for (let i = 0; i <= 27; i++)

@@ -89,11 +89,11 @@ const drift = (amount: number, height = 0.9): NonNullable<MaterialOptions['under
   tint: 0xeee4d4,
 });
 
-/** Hills seen from afar: their vertex masks and near-field dust are too coarse to read as dirt. */
+/** Hills seen from afar: broad variation only, as their meshes are too coarse for vertex masks. */
 const DISTANT = {
+  parallax: 0,
   macro: [0.004, 0.14, 0.1, 0.1],
-  weather: [0, 0, 0, 0.1],
-  wear: [0, 0, 0.3, 0],
+  weather: [0, 0, 0, 0],
 } satisfies MaterialOptions;
 
 /** Canonical world finishes; meshes sharing a key can batch together. Tint multiplies the
@@ -271,7 +271,7 @@ export const PALETTE = {
   training_yard_asphalt: {
     name: 'asphalt',
     surface: 'asphalt',
-    opts: { vertexMasks: true, tint: 0xd0dcec, weather: [0.19, 0.04, 0.1, 0.1] },
+    opts: { vertexMasks: true, tint: 0xd0dcec },
   },
   training_hardstand: {
     name: 'slab',
@@ -300,12 +300,12 @@ export const PALETTE = {
   training_foothill: {
     name: 'dirt',
     surface: 'dirt',
-    opts: { vertexMasks: true, tint: 0x9cb19c, scale: 3, parallax: 0, ...DISTANT },
+    opts: { ...DISTANT, tint: 0x9cb19c, scale: 3 },
   },
   training_ridgeline: {
     name: 'dirt',
     surface: 'dirt',
-    opts: { vertexMasks: true, tint: 0x8fabc0, scale: 5, parallax: 0, ...DISTANT },
+    opts: { ...DISTANT, tint: 0x8fabc0, scale: 5 },
   },
   training_roof: {
     name: 'corrugated',

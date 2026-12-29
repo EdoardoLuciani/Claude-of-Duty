@@ -127,7 +127,7 @@ def concrete(m):
     return surface(h, c, .82 + fine * .02, metres=m)
 
 
-@layer(5., 1, 4)
+@layer(5., 2, 4)
 def slab(m):
     """Cast hardstanding: four bays between tooled joints, floated smooth and stained by use."""
     u, v = grid()
@@ -139,8 +139,8 @@ def slab(m):
     float_marks = noise(322, 8, 120, .8)
     h = face * .006 + float_marks * .0005 + fine * .0003
     pits = step(.95, .98, unit(noise(323, 60, 420, .1))) * step(-.4, 1, noise(324, 4, 14, .8))
-    crack = cracks(325, 5, .03, .12) * face
-    h = h - pits * .002 - crack * .002
+    crack = cracks(325, 5, .03, .12)
+    h = h - pits * .002
     wash = noise(326, 3, 60, .8)
     c = tint(unit(wash), (0, '#8f8d88'), (.5, '#a3a19b'), (1, '#b5b3ad'))
     c = c * (per(bay, 327, .93, 1.05) + fine * .05 + float_marks * .03)[..., None]
