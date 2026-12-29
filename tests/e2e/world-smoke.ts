@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { DataUtils, type PointLight } from 'three';
+import { DataUtils, type PointLight, type SpotLight } from 'three';
 
 import buildPlugin from '../../build/bun-plugin.ts';
 import type { StableCSMShadowNode } from '../../src/render/csm-webgpu.ts';
@@ -424,9 +424,9 @@ try {
         engine = window.__ENGINE__;
       if (!engine || !meter || !window.__APPLY_SHOT__) throw Error('lux capture unavailable');
       window.__APPLY_SHOT__('bulbRoom');
-      const lamps = engine.ctx.get('world').practicals.map((p): PointLight => p.light);
+      const lamps = engine.ctx.get('world').practicals.map((p): PointLight | SpotLight => p.light);
       const eye = engine.camera.position;
-      const bulb = lamps.reduce((a, b): PointLight =>
+      const bulb = lamps.reduce((a, b): PointLight | SpotLight =>
         b.position.distanceTo(eye) < a.position.distanceTo(eye) ? b : a
       );
       const saved = lamps.map((l): number => l.intensity);
@@ -678,7 +678,7 @@ try {
   if (!(Math.abs(photometry.distanceRatio / 4 - 1) <= 0.03))
     failures.push('isolated practical does not follow inverse-square attenuation');
   // Keep an exact budget so unrelated placement/batching changes still fail.
-  if (result.stats.drawCalls !== 187 || result.stats.instances !== 6099)
+  if (result.stats.drawCalls !== 187 || result.stats.instances !== 6080)
     failures.push('world draw/instance budget changed');
   if (result.physicsTris < 290000 || result.physicsTris > 315000) {
     failures.push(`physics triangle budget changed: ${result.physicsTris}`);

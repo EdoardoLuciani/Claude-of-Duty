@@ -2,7 +2,10 @@ const OUTAGE = Object.freeze({
   hour: 21,
   flickerSeconds: 2.1,
   flickerCycles: 3,
-  darkSeconds: 180,
+  darkSeconds: 90,
+  /** Lamps warm up at an even rate in stops, slow enough for the camera to follow. */
+  warmUpSeconds: 8,
+  warmUpStops: 10,
 });
 
 // One failure per run; elapsed starts at -1. Caller supplies scaled time.
@@ -21,5 +24,6 @@ export function tickStreetlightOutage(
     const phase = (state.elapsed * OUTAGE.flickerCycles) / OUTAGE.flickerSeconds;
     return phase % 1 < 0.5 ? 1 : 0;
   }
-  return state.elapsed < OUTAGE.flickerSeconds + OUTAGE.darkSeconds ? 0 : 1;
+  const warm = (state.elapsed - OUTAGE.flickerSeconds - OUTAGE.darkSeconds) / OUTAGE.warmUpSeconds;
+  return warm < 0 ? 0 : 2 ** (OUTAGE.warmUpStops * (Math.min(1, warm) - 1));
 }

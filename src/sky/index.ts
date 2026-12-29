@@ -98,7 +98,7 @@ export class SkySystem {
   declare renderer: Renderer;
   celestial: Celestial = new Celestial();
   hour: number = CLOCK.startHour;
-  declare timeRate: number;
+  declare clockRunning: boolean;
   // ---- weather / atmosphere state ---------------------------------------
   weather: SkyWeather = {
     /** Aerosol multiplier. 1 clear, 2-3 hazy, 5 dust storm. */
@@ -181,8 +181,7 @@ export class SkySystem {
     this.renderer = r.renderer;
     const q = ctx.config.q;
     const { fixedClock } = SESSION_MODE_POLICY[ctx.config.mode];
-    const clockRate = ctx.config.deterministic || fixedClock ? 0 : CLOCK.hoursPerSecond;
-    this.timeRate = clockRate;
+    this.clockRunning = !ctx.config.deterministic && !fixedClock;
 
     // ---- shared uniform nodes --------------------------------------------
     // Every pass, the background and the environment material reference these
@@ -284,7 +283,6 @@ export class SkySystem {
     this._applyFog();
     this.setTimeOfDay(this.hour);
     this._offRestart = ctx.events.on('game:restart', (): void => {
-      this.timeRate = clockRate;
       this.setTimeOfDay(fixedClock ? this.hour : CLOCK.startHour);
     });
 
@@ -354,8 +352,9 @@ export class SkySystem {
     this.shared.uCloudParams.value.w = this._cloudTime;
     this.shared.uStarParams.value.z = this._cloudTime;
 
-    if (this.timeRate !== 0 && dt > 0 && !ctx.get('player').dead) {
-      this.hour = (this.hour + this.timeRate * dt) % 24;
+    if (this.clockRunning && dt > 0 && !ctx.get('player').dead) {
+      const rate = this.sunAltitude > 0 ? CLOCK.dayHoursPerSecond : CLOCK.nightHoursPerSecond;
+      this.hour = (this.hour + rate * dt) % 24;
       this._updateCelestial();
     }
 

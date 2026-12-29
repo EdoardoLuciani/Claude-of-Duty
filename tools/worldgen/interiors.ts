@@ -120,12 +120,16 @@ function wallBacking(
   return true;
 }
 
+/** Lit bulbs in the level; past this, holders hang empty rather than glow without lighting. */
+const LIT_BULBS = 15;
+
 /** Bare bulb on a twisted flex — the only light source in most of these rooms. */
 function hangingBulb(A: Assembler, x: number, yCeil: number, z: number, drop: number): void {
   A.putS('bulb_cord', x, yCeil, z, 0, 1, drop, 1);
   A.put('bulb_holder', x, yCeil - drop, z);
+  if (A.interiorLights.length >= LIT_BULBS) return;
   A.put('bulb_glass', x, yCeil - drop - 0.05, z);
-  if (A.interiorLights.length < 15) A.interiorLights.push({ x, y: yCeil - drop - 0.05, z });
+  A.interiorLights.push({ x, y: yCeil - drop - 0.05, z });
 }
 
 /** Lay counters end to end over the footprint; returns the height of the top. */

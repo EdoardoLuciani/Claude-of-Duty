@@ -37,6 +37,8 @@ import { isMesh } from '../core/three-guards.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { createCascadeReceiver, StableCSMShadowNode } from './csm-webgpu.ts';
 import { IndirectLighting } from './indirect-webgpu.ts';
+import { LampShadows } from './lamp-shadows.ts';
+import type { WallDistance } from './lamp-shadows.ts';
 import { createGradeLut } from './lut.ts';
 import { createHdrMeter } from './meter-webgpu.ts';
 import { SkyTransfer } from './sky-transfer.ts';
@@ -98,11 +100,8 @@ export class RenderSystem {
   declare sunDir: Vector3;
   viewSun: DirectionalLight = new DirectionalLight(0xffffff, 0);
   _viewLightPosition: Vector3 = new Vector3();
-  declare viewPracticals: Array<{
-    light: PointLight;
-    source: PointLight | null;
-    score: number;
-  }>;
+  declare viewPracticals: Array<{ light: PointLight; score: number }>;
+  declare lampShadows: LampShadows;
   declare _cascadeReceiver: ReturnType<typeof createCascadeReceiver>;
   declare depthTexture: Texture | null;
   declare hdrRt: RenderTarget;
@@ -141,11 +140,11 @@ export class RenderSystem {
     this.viewSun.shadow.shadowNode = this._cascadeReceiver.visibility(positionWorld);
     this.viewPracticals = Array.from(
       { length: VIEW_PRACTICALS },
-      (): { light: PointLight; source: null; score: number } => {
+      (): { light: PointLight; score: number } => {
         const light = new PointLight(0xffffff, 0);
         light.name = 'ow-view-practical';
         ctx.viewScene.add(light);
-        return { light, source: null, score: 0 };
+        return { light, score: 0 };
       }
     );
     ctx.viewScene.add(this.viewSun, this.viewSun.target);
@@ -379,6 +378,9 @@ export class RenderSystem {
   }
   setSkyTransfer(bytes: ArrayBuffer, inverse: Matrix4): void {
     this.indirect.transfer = new SkyTransfer(bytes, inverse, this.ctx.get('sky'));
+  }
+  setLampShadows(lamps: readonly SpotLight[], wallDistance: WallDistance): void {
+    this.lampShadows = new LampShadows(lamps, wallDistance);
   }
   setEnvMap(texture: Texture): void {
     this.ctx.scene.environment = texture;

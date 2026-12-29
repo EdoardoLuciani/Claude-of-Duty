@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
 import { loadGLTF, prefetchGLTFs } from '../core/gltf-loader.ts';
 import { hasOwn } from '../core/guards.ts';
-import { luminance } from '../core/math.ts';
+import { DEG, luminance } from '../core/math.ts';
 import type { WorldManifest } from '../core/model-metadata.ts';
 import type { Rng } from '../core/rng.ts';
 import { isInstancedMesh, isMesh } from '../core/three-guards.ts';
@@ -61,8 +61,12 @@ export class WorldSystem {
   declare _outage: { elapsed: number };
   declare _streetlightPower: number;
   declare _offRestart: (() => void) | null;
-  readonly practicals: { light: THREE.PointLight; day: number; night: number; street: boolean }[] =
-    [];
+  readonly practicals: {
+    light: THREE.PointLight | THREE.SpotLight;
+    day: number;
+    night: number;
+    street: boolean;
+  }[] = [];
   declare lampLens: WorldMaterial;
   declare _lampMix: number;
   declare _lampPower: number;
@@ -188,6 +192,13 @@ export class WorldSystem {
     assets.skyBytes = undefined;
 
     this._addLights(meta.lights);
+    this.renderSystem.setLampShadows(
+      this.practicals
+        .map((p): THREE.Light => p.light)
+        .filter((light): light is THREE.SpotLight => light instanceof THREE.SpotLight),
+      (origin, direction, far): number =>
+        Math.min(far, physics.raycast(origin, direction, far, physics.MASK.SIGHT).distance)
+    );
     this._outage = { elapsed: -1 };
     this._streetlightPower = 1;
     this._offRestart = ctx.events.on('game:restart', (): void => {
@@ -231,16 +242,21 @@ export class WorldSystem {
       const day = entry.dayCd / SCENE_LUX;
       const night = entry.nightCd / SCENE_LUX;
       const street = entry.kind !== 'interior';
-      const light = new THREE.PointLight(color, day, entry.range, 2);
+      const light = street
+        ? new THREE.SpotLight(color, day, entry.range, 70 * DEG, 0.55, 2)
+        : new THREE.PointLight(color, day, entry.range, 2);
       light.position.fromArray(entry.position);
-      light.castShadow = false;
       this.root.add(light);
+      if (light instanceof THREE.SpotLight) {
+        light.target.position.set(0, -1, 0);
+        light.add(light.target);
+      }
       this.practicals.push({ light, day, night, street });
     }
     this.lampLens = this._material('lamp_lens');
     this._lampMix = -1;
     this._lampPower = -1;
-    // Keep these same PointLight instances visible on WebGPU. TSL hashes light
+    // Keep these same light instances visible on WebGPU. TSL hashes light
     // IDs (not just the count): toggling the old black ballast or distance
     // culling practicals rebuilt every lit material during moving combat.
   }
