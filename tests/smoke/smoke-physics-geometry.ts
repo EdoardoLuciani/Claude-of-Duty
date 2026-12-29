@@ -105,17 +105,6 @@ for (const query of ['raycast', 'raycastAny'] as const) {
   assert.equal(plane[query](0, 0, 0, 1, 0, 0, 1.000001, MASK.ALL, hit), true);
 }
 
-// Broadphase bounds must include large spheres.
-{
-  const contactWorld = new StaticWorld();
-  addTriangles(contactWorld, [0.29, -2, -2, 0.29, 0, 2, 0.29, 2, -2], 'concrete');
-  contactWorld.build();
-  const simulation = new RigidBodyWorld(contactWorld, 0);
-  const body = simulation.add(new RigidBody({ radius: 0.3 }));
-  simulation.step(1 / 120);
-  assert(body.position.x < 0, 'sphere contact must be found without a sweep');
-}
-
 const dt = 1 / 120;
 
 const flight = new RigidBodyWorld(plane, 0);

@@ -1,11 +1,11 @@
 /** Grenades and casings: spheres under semi-implicit Euler, with Coulomb friction,
- * restitution, positional correction and sleep skipping. A sphere touches at one
- * point, so its deepest contact resolves directly.
+ * restitution and sleep skipping. Every move is swept, so a body stops at a surface
+ * and bounces there instead of being pushed back out of it.
  */
 
 import * as THREE from 'three';
 
-import { closestPtPointTriangle, makeClosest, makeHitRecord } from './math.ts';
+import { makeHitRecord } from './math.ts';
 import { MASK, SURFACE_PROPS } from './surfaces.ts';
 
 export interface RigidBodyOptions {
@@ -33,10 +33,7 @@ export interface RigidBodyOptions {
   velocity?: THREE.Vector3Like;
   angularVelocity?: THREE.Vector3Like;
 }
-type StaticCollisionWorld = Pick<
-  import('./bvh.ts').StaticWorld,
-  'surface' | 'candidates' | 'pos' | 'nrm' | 'queryAabb' | 'sweepCapsule'
->;
+type StaticCollisionWorld = Pick<import('./bvh.ts').StaticWorld, 'surface' | 'sweepCapsule'>;
 
 export class RigidBody {
   declare radius: number;
@@ -163,22 +160,19 @@ export class RigidBodyWorld {
     b.prevPosition.copy(b.position);
     b.prevQuaternion.copy(b.quaternion);
 
-    // --- integrate velocity ---
-    b.linearVelocity.y += this.gravity * dt;
-    const ld = Math.exp(-b.linearDamping * dt);
-    b.linearVelocity.multiplyScalar(ld);
-
-    // A thrown grenade or a fresh casing can travel further per step than its own
-    // radius, and would pass through a wall. Sweep it to the hit, bounce, and carry
-    // on with the rest of the step: a grenade rolling fast touches the floor every step.
     const { position: p, linearVelocity: v, radius: r } = b;
+    v.y += this.gravity * dt;
+    v.multiplyScalar(Math.exp(-b.linearDamping * dt));
+
+    // Sweep to the hit, bounce, and carry on with the rest of the step: a body
+    // rolling along the floor touches it every step.
     const hit = this._hit;
     let left = dt;
     for (let i = 0; i < MAX_BOUNCES && left > 0; i++) {
       const speed = v.length();
       const travel = speed * left;
       const blocked =
-        travel > r &&
+        speed > 0 &&
         this.world.sweepCapsule(
           p.x,
           p.y,
@@ -197,10 +191,9 @@ export class RigidBodyWorld {
       const flown = blocked ? Math.max(0, hit.t - 0.002) / speed : left;
       p.addScaledVector(v, flown);
       left -= flown;
-      if (blocked) this._bounce(b, hit.tri, hit.px, hit.py, hit.pz, hit.nx, hit.ny, hit.nz);
+      if (blocked) this._bounce(b);
     }
     integrateQuaternion(b.quaternion, b.angularVelocity, dt);
-    this._contact(b);
     this._sleepCheck(b, dt);
   }
 
@@ -217,89 +210,9 @@ export class RigidBodyWorld {
     b.angularVelocity.set(0, 0, 0);
   }
 
-  /** Resolve the deepest contact at the current pose. */
-  _contact(b: RigidBody): void {
-    const { pos, nrm } = this.world;
-    const { position: c, radius: r } = b;
-    const n = this.world.queryAabb(
-      c.x - r,
-      c.y - r,
-      c.z - r,
-      c.x + r,
-      c.y + r,
-      c.z + r,
-      MASK.DEBRIS
-    );
-    const { candidates } = this.world; // the query may have grown it
-    let depth = 0,
-      tri = -1;
-    let nx = 0,
-      ny = 0,
-      nz = 0,
-      px = 0,
-      py = 0,
-      pz = 0;
-
-    for (let i = 0; i < n; i++) {
-      const t = candidates[i];
-      const p = t * 9;
-      closestPtPointTriangle(
-        c.x,
-        c.y,
-        c.z,
-        pos[p],
-        pos[p + 1],
-        pos[p + 2],
-        pos[p + 3],
-        pos[p + 4],
-        pos[p + 5],
-        pos[p + 6],
-        pos[p + 7],
-        pos[p + 8],
-        _cpt
-      );
-      const ex = c.x - _cpt.bx,
-        ey = c.y - _cpt.by,
-        ez = c.z - _cpt.bz;
-      const d = Math.sqrt(ex * ex + ey * ey + ez * ez);
-      if (r - d <= depth) continue;
-      depth = r - d;
-      tri = t;
-      px = _cpt.bx;
-      py = _cpt.by;
-      pz = _cpt.bz;
-      nx = nrm[t * 3];
-      ny = nrm[t * 3 + 1];
-      nz = nrm[t * 3 + 2];
-      // Edges push along the separation, but never through the back of the triangle.
-      if (d > 1e-6 && ex * nx + ey * ny + ez * nz >= 0.02 * d) {
-        nx = ex / d;
-        ny = ey / d;
-        nz = ez / d;
-      }
-    }
-    if (tri < 0) return;
-
-    // Move out of the surface directly: correcting penetration through velocity
-    // would keep a resting body from ever falling asleep.
-    c.x += nx * depth;
-    c.y += ny * depth;
-    c.z += nz * depth;
-
-    this._bounce(b, tri, px, py, pz, nx, ny, nz);
-  }
-
-  /** Restitution and friction against triangle `tri`, touched at p with normal n. */
-  _bounce(
-    b: RigidBody,
-    tri: number,
-    px: number,
-    py: number,
-    pz: number,
-    nx: number,
-    ny: number,
-    nz: number
-  ): void {
+  /** Restitution and friction at the swept contact in `_hit`. */
+  _bounce(b: RigidBody): void {
+    const { tri, px, py, pz, nx, ny, nz } = this._hit;
     const { linearVelocity: v, angularVelocity: w, radius: r } = b;
     const vn = v.x * nx + v.y * ny + v.z * nz;
     if (vn >= 0) return;
@@ -336,6 +249,3 @@ function integrateQuaternion(q: THREE.Quaternion, w: THREE.Vector3, dt: number):
   _deltaRotation.set(w.x * scale, w.y * scale, w.z * scale, Math.cos(halfAngle));
   q.premultiply(_deltaRotation).normalize();
 }
-
-/** Shared closest-point record; `closestPtPointTriangle` writes b* into it. */
-const _cpt = makeClosest();
