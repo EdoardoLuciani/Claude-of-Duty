@@ -189,6 +189,10 @@ for (const { id, shell, fxClass } of [P320, MPX, MCX, M4, EVOLYS, AX338, M590]) 
         fxClass: fxClass ?? id,
       }).body!;
     });
+    const [first] = slots;
+    while (first.linearVelocity.y > 0) range.fixedUpdate(dt);
+    while (first.linearVelocity.y < 0) range.fixedUpdate(dt);
+    assert(first.angularVelocity.length() > 1, `${id}: case tumbles off its first bounce`);
     for (let i = 0; i < 600; i++) range.fixedUpdate(dt);
     for (const { sleeping, position, quaternion, radius } of slots) {
       const axis = new THREE.Vector3(0, 1, 0).applyQuaternion(quaternion);

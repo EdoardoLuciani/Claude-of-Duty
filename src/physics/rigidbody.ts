@@ -13,6 +13,8 @@ export interface RigidBodyOptions {
   mass: number;
   restitution: number;
   friction: number;
+  /** Slope, as rise over run, the body starts rolling down. */
+  rollingResistance: number;
   object3D?: THREE.Object3D | null;
   /** Called after every contact the body moved into, however gentle. */
   onImpact?:
@@ -39,6 +41,7 @@ export class RigidBody {
   declare mass: number;
   declare restitution: number;
   declare friction: number;
+  declare rollingResistance: number;
   surface: number = 0;
   declare object3D: THREE.Object3D | null;
   declare onImpact: RigidBodyOptions['onImpact'];
@@ -58,6 +61,7 @@ export class RigidBody {
     this.mass = opts.mass;
     this.restitution = opts.restitution;
     this.friction = opts.friction;
+    this.rollingResistance = opts.rollingResistance;
 
     this.object3D = opts.object3D ?? null;
     this.onImpact = opts.onImpact ?? null;
@@ -95,8 +99,6 @@ export class RigidBody {
 }
 
 const REST_THRESHOLD = 0.55; // m/s below which restitution is suppressed
-/** Slope, as rise over run, a body starts rolling down: lumpy steel, not a smooth ball. */
-const ROLLING_RESISTANCE = 0.3;
 const MAX_BOUNCES = 4; // per step
 const SLEEP_SPEED = 0.1; // m/s
 const SLEEP_TIME = 0.45;
@@ -231,7 +233,7 @@ export class RigidBodyWorld {
     w.y += turn * jt * (nz * tx - nx * tz);
     w.z += turn * jt * (nx * ty - ny * tx);
 
-    w.setLength(Math.max(0, w.length() - turn * ROLLING_RESISTANCE * jn));
+    w.setLength(Math.max(0, w.length() - turn * b.rollingResistance * jn));
 
     b.onImpact?.(b, px, py, pz, nx, ny, nz, -vn);
   }

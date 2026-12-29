@@ -14,6 +14,7 @@ export const GRENADE_BODY = {
   mass: 0.42,
   restitution: 0.28,
   friction: 0.7,
+  rollingResistance: 0.3, // lumpy steel, not a smooth ball
   surfaceType: 'metal',
 } as const;
 
