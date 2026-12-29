@@ -552,17 +552,13 @@ export class PhysicsSystem {
       best = t;
       out.point.set(ox + dx * t, oy + dy * t, oz + dz * t);
       this._setDynamicHit(out, t);
-      out.normal.set(
-        out.point.x - b.position.x,
-        out.point.y - b.position.y,
-        out.point.z - b.position.z
-      );
+      out.normal.subVectors(out.point, b.position);
       if (out.normal.lengthSq() < 1e-12) out.normal.set(-dx, -dy, -dz);
       else out.normal.normalize();
       out.surfaceIndex = b.surface;
       out.ballisticSurfaceIndex = b.surface;
       out.sheetThickness = 0;
-      out.object = b.object3D ?? null;
+      out.object = b.object3D;
       out.body = b;
     }
     return best;

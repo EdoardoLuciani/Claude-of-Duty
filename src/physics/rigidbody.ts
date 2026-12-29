@@ -5,11 +5,9 @@
 
 import * as THREE from 'three';
 
-import { overlapsBounds } from './bvh.ts';
 import { closestPtPointTriangle, makeClosest, makeHitRecord } from './math.ts';
 import { MASK, SURFACE_PROPS } from './surfaces.ts';
 
-let _nextId = 1;
 export interface RigidBodyOptions {
   radius: number;
   mass?: number;
@@ -17,9 +15,6 @@ export interface RigidBodyOptions {
   friction?: number;
   linearDamping?: number;
   angularDamping?: number;
-  /** False slides on contact and keeps its own spin, for a shape that is not really a ball. */
-  rolls?: boolean;
-  lifetime?: number;
   object3D?: THREE.Object3D | null;
   /** Called after every contact the body moved into, however gentle. */
   onImpact?:
@@ -41,26 +36,20 @@ export interface RigidBodyOptions {
 }
 type StaticCollisionWorld = Pick<
   import('./bvh.ts').StaticWorld,
-  'triCount' | 'triBounds' | 'surface' | 'candidates' | 'pos' | 'nrm' | 'queryAabb' | 'sweepCapsule'
+  'triCount' | 'surface' | 'candidates' | 'pos' | 'nrm' | 'queryAabb' | 'sweepCapsule'
 >;
 
 export class RigidBody {
-  id: number = _nextId++;
   declare radius: number;
   declare mass: number;
-  declare invMass: number;
   declare restitution: number;
   declare friction: number;
   declare linearDamping: number;
   declare angularDamping: number;
   surface: number = 0;
-  declare lifetime: number;
   declare object3D: THREE.Object3D | null;
   declare onImpact: RigidBodyOptions['onImpact'];
-  /** Zero when contacts cannot turn the body. */
-  declare invInertia: number;
 
-  active: boolean = true;
   position: THREE.Vector3 = new THREE.Vector3();
   quaternion: THREE.Quaternion = new THREE.Quaternion();
   linearVelocity: THREE.Vector3 = new THREE.Vector3();
@@ -69,22 +58,16 @@ export class RigidBody {
   prevQuaternion: THREE.Quaternion = new THREE.Quaternion();
   sleeping: boolean = false;
   sleepTimer: number = 0;
-  age: number = 0;
 
   constructor(opts: RigidBodyOptions) {
     this.radius = opts.radius;
 
     this.mass = opts.mass ?? 1;
-    this.invMass = 1 / this.mass;
-    this.invInertia = opts.rolls === false ? 0 : 2.5 / (this.mass * this.radius * this.radius);
-
     this.restitution = opts.restitution ?? 0.25;
     this.friction = opts.friction ?? 0.6;
     /** Exponential air drag, 1/s. */
     this.linearDamping = opts.linearDamping ?? 0.16;
     this.angularDamping = opts.angularDamping ?? 0.5;
-
-    this.lifetime = opts.lifetime ?? Infinity;
 
     this.object3D = opts.object3D ?? null;
     this.onImpact = opts.onImpact ?? null;
@@ -104,16 +87,17 @@ export class RigidBody {
 
   applyImpulse(ix: number, iy: number, iz: number, px: number, py: number, pz: number): void {
     this.wake();
-    this.linearVelocity.x += ix * this.invMass;
-    this.linearVelocity.y += iy * this.invMass;
-    this.linearVelocity.z += iz * this.invMass;
+    const im = 1 / this.mass;
+    this.linearVelocity.x += ix * im;
+    this.linearVelocity.y += iy * im;
+    this.linearVelocity.z += iz * im;
     const rx = px - this.position.x,
       ry = py - this.position.y,
       rz = pz - this.position.z;
     const tx = ry * iz - rz * iy;
     const ty = rz * ix - rx * iz;
     const tz = rx * iy - ry * ix;
-    const k = this.invInertia;
+    const k = (2.5 * im) / (this.radius * this.radius); // solid sphere
     this.angularVelocity.x += k * tx;
     this.angularVelocity.y += k * ty;
     this.angularVelocity.z += k * tz;
@@ -121,8 +105,7 @@ export class RigidBody {
 }
 
 const REST_THRESHOLD = 0.55; // m/s below which restitution is suppressed
-const SLEEP_LINEAR = 0.035;
-const SLEEP_ANGULAR = 1.83;
+const SLEEP_SPEED = 0.1; // m/s
 const SLEEP_TIME = 0.45;
 
 export class RigidBodyWorld {
@@ -130,7 +113,6 @@ export class RigidBodyWorld {
   declare gravity: number;
 
   bodies: RigidBody[] = [];
-  maxBodies: number = 256;
   _hit: ReturnType<typeof makeHitRecord> = makeHitRecord();
 
   constructor(staticWorld: StaticCollisionWorld, gravity: number) {
@@ -139,29 +121,13 @@ export class RigidBodyWorld {
   }
 
   add(body: RigidBody): RigidBody {
-    if (this.bodies.length >= this.maxBodies) {
-      // Recycle the oldest sleeping body so the budget is never exceeded.
-      let victim = -1;
-      let bestAge = -1;
-      for (let i = 0; i < this.bodies.length; i++) {
-        const b = this.bodies[i];
-        if (b.sleeping && b.age > bestAge) {
-          bestAge = b.age;
-          victim = i;
-        }
-      }
-      if (victim < 0) victim = 0;
-      this.remove(this.bodies[victim]);
-    }
     this.bodies.push(body);
     return body;
   }
 
-  remove(body: RigidBody): RigidBody {
+  remove(body: RigidBody): void {
     const i = this.bodies.indexOf(body);
     if (i >= 0) this.bodies.splice(i, 1);
-    body.active = false;
-    return body;
   }
 
   clear(): void {
@@ -192,17 +158,7 @@ export class RigidBodyWorld {
   }
 
   step(dt: number): void {
-    const bodies = this.bodies;
-    for (let i = bodies.length - 1; i >= 0; i--) {
-      const b = bodies[i];
-      b.age += dt;
-      if (b.age > b.lifetime) {
-        this.remove(b);
-        continue;
-      }
-      if (b.sleeping) continue;
-      this._stepBody(b, dt);
-    }
+    for (const b of this.bodies) if (!b.sleeping) this._stepBody(b, dt);
   }
 
   _stepBody(b: RigidBody, dt: number): void {
@@ -278,76 +234,39 @@ export class RigidBodyWorld {
       }
     }
 
-    // --- Discrete substepping --------------------------------------------
-    const maxStepDist = Math.max(0.004, b.radius * 0.75);
-    let sub = Math.ceil(travel / maxStepDist);
-    if (!(sub >= 1)) sub = 1;
-    if (sub > 12) sub = 12;
-    const h = dt / sub;
-    let candidates = this._queryMotion(b, dt);
-
-    for (let s = 0; s < sub; s++) {
-      // Nothing within reach for the rest of the step: advance it at once.
-      const free = candidates === 0;
-      const step = free ? (sub - s) * h : h;
-      b.position.addScaledVector(b.linearVelocity, step);
-      integrateQuaternion(b.quaternion, b.angularVelocity, step);
-      if (free) break;
-      const remaining = sub - s - 1;
-      if (this._contact(b, candidates) && remaining > 0)
-        candidates = this._queryMotion(b, remaining * h);
-    }
-
+    b.position.addScaledVector(b.linearVelocity, dt);
+    integrateQuaternion(b.quaternion, b.angularVelocity, dt);
+    this._contact(b);
     this._sleepCheck(b, dt);
   }
 
   _sleepCheck(b: RigidBody, dt: number): void {
-    const { linearVelocity: v, angularVelocity: w } = b;
-    // Micro-friction: a body already this slow is being held up by contacts.
-    // Bleed off the rest so it sleeps in a fraction of a second instead of rolling on.
-    if (v.length() < 3 * SLEEP_LINEAR && w.length() < 3 * SLEEP_ANGULAR) {
-      v.multiplyScalar(0.9);
-      w.multiplyScalar(0.85);
-    }
     // Distance covered, not velocity: gravity keeps loading a body wedged in a gap.
-    const moved = b.position.distanceTo(b.prevPosition);
-    if (moved < SLEEP_LINEAR * dt && w.length() < SLEEP_ANGULAR) {
-      b.sleepTimer += dt;
-      if (b.sleepTimer > SLEEP_TIME) {
-        b.sleeping = true;
-        v.set(0, 0, 0);
-        w.set(0, 0, 0);
-      }
-    } else {
+    if (b.position.distanceTo(b.prevPosition) > SLEEP_SPEED * dt) {
       b.sleepTimer = 0;
+      return;
     }
+    b.sleepTimer += dt;
+    if (b.sleepTimer <= SLEEP_TIME) return;
+    b.sleeping = true;
+    b.linearVelocity.set(0, 0, 0);
+    b.angularVelocity.set(0, 0, 0);
   }
 
-  _queryMotion(b: RigidBody, dt: number): number {
-    if (this.world.triCount === 0) return 0;
-    const { x, y, z } = b.position;
-    const v = b.linearVelocity;
-    const endX = x + v.x * dt,
-      endY = y + v.y * dt,
-      endZ = z + v.z * dt;
-    const R = b.radius + 1e-4;
-    // Until a contact, the sweep encloses every pose. Triangles outside a pose can't touch
-    // the sphere, and BVH traversal preserves the first candidate in equal-depth ties.
-    return this.world.queryAabb(
-      Math.min(x, endX) - R,
-      Math.min(y, endY) - R,
-      Math.min(z, endZ) - R,
-      Math.max(x, endX) + R,
-      Math.max(y, endY) + R,
-      Math.max(z, endZ) + R,
+  /** Resolve the deepest contact at the current pose. */
+  _contact(b: RigidBody): void {
+    const { pos, nrm, surface } = this.world;
+    const { position: c, linearVelocity: v, angularVelocity: w, radius: r } = b;
+    const n = this.world.queryAabb(
+      c.x - r,
+      c.y - r,
+      c.z - r,
+      c.x + r,
+      c.y + r,
+      c.z + r,
       MASK.DEBRIS
     );
-  }
-
-  /** Resolve the deepest of `n` candidate contacts. False when none touch. */
-  _contact(b: RigidBody, n: number): boolean {
-    const { triBounds, pos, nrm, candidates, surface } = this.world;
-    const { position: c, linearVelocity: v, angularVelocity: w, radius: r } = b;
+    const { candidates } = this.world; // the query may have grown it
     let depth = 0,
       tri = -1;
     let nx = 0,
@@ -359,8 +278,6 @@ export class RigidBodyWorld {
 
     for (let i = 0; i < n; i++) {
       const t = candidates[i];
-      if (!overlapsBounds(triBounds, t * 6, c.x - r, c.y - r, c.z - r, c.x + r, c.y + r, c.z + r))
-        continue;
       const p = t * 9;
       closestPtPointTriangle(
         c.x,
@@ -397,7 +314,7 @@ export class RigidBodyWorld {
         nz = ez / d;
       }
     }
-    if (tri < 0) return false;
+    if (tri < 0) return;
 
     // Move out of the surface directly: correcting penetration through velocity
     // would keep a resting body from ever falling asleep.
@@ -406,7 +323,7 @@ export class RigidBodyWorld {
     c.z += nz * depth;
 
     const vn = v.x * nx + v.y * ny + v.z * nz;
-    if (vn >= 0) return true;
+    if (vn >= 0) return;
     const sp = SURFACE_PROPS[surface[tri]];
     const bounce = -vn > REST_THRESHOLD ? -vn * Math.sqrt(b.restitution * sp.restitution) : 0;
     const jn = bounce - vn;
@@ -415,12 +332,10 @@ export class RigidBodyWorld {
     const ty = v.y - ny * vn - r * (w.z * nx - w.x * nz);
     const tz = v.z - nz * vn - r * (w.x * ny - w.y * nx);
     const slip = Math.sqrt(tx * tx + ty * ty + tz * tz);
-    // Impulses per unit mass: enough friction to stop the slip, up to the Coulomb limit.
-    const turn = b.invInertia * b.mass * r;
-    const jt =
-      slip > 1e-6
-        ? Math.min(1 / (1 + turn * r), (jn * Math.sqrt(b.friction * sp.friction)) / slip)
-        : 0;
+    // Impulses per unit mass: a solid sphere stops slipping after 2/7 of the slip,
+    // unless the Coulomb limit comes first.
+    const jt = slip > 1e-6 ? Math.min(2 / 7, (jn * Math.sqrt(b.friction * sp.friction)) / slip) : 0;
+    const turn = 2.5 / r;
     v.x += nx * jn - tx * jt;
     v.y += ny * jn - ty * jt;
     v.z += nz * jn - tz * jt;
@@ -429,7 +344,6 @@ export class RigidBodyWorld {
     w.z += turn * jt * (nx * ty - ny * tx);
 
     b.onImpact?.(b, px, py, pz, nx, ny, nz, -vn);
-    return true;
   }
 }
 

@@ -49,7 +49,7 @@ const GRADE: GradePreset = {
 };
 
 /**
- * Shoulder constants for a preset: knee, softness, and the normaliser that
+ * Shoulder constants: knee, softness, and the normaliser that
  * makes the curve land on 1.0 at input 1.0.
  */
 function shoulderParams(g: GradePreset): { k: number; s: number; norm: number } {

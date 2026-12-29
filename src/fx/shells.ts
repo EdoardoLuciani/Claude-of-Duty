@@ -119,7 +119,6 @@ export class ShellSystem {
   _lastCount: number = 0;
   _m: THREE.Matrix4 = new THREE.Matrix4();
   _e: THREE.Euler = new THREE.Euler();
-  _vel: THREE.Vector3 = new THREE.Vector3();
   _spin: THREE.Vector3 = new THREE.Vector3();
   _s: THREE.Vector3 = new THREE.Vector3(1, 1, 1);
   _normal: THREE.Vector3 = new THREE.Vector3();
@@ -192,7 +191,6 @@ export class ShellSystem {
     // fatter.
     setCaseScale(slot, opts.caseLen, opts.caseRadius);
     slot.fade = 1;
-    const vel = this._vel.copy(velocity);
     // Real ejection is violent and always tumbling end over end. `weapons` may
     // publish the ejector-imparted spin rate; otherwise roll one.
     const spin = opts.spin !== undefined && opts.spin > 0 ? opts.spin : 0;
@@ -211,14 +209,12 @@ export class ShellSystem {
       mass: 0.0115 * slot.lengthScale * slot.radiusScale ** 2, // brass volume
       position,
       quaternion: slot.proxy.quaternion,
-      velocity: vel,
+      velocity,
       angularVelocity,
       restitution: 0.36,
       friction: 0.42,
       linearDamping: 0.1,
       angularDamping: 0.25,
-      rolls: false,
-      lifetime: LIFETIME + 1,
       surfaceType: 'metal',
       object3D: slot.proxy,
       onImpact: this._onImpact,

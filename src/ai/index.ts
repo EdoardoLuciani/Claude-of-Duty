@@ -926,14 +926,13 @@ export class AiSystem {
       vz = (arc.dz / arc.dist) * arc.vh;
     let vy = arc.vy;
     const steps = Math.ceil(arc.tAir / h);
-    const radius = Math.fround(GRENADE.radius); // Rigid-body probes use Float32.
     for (let i = 0; i < steps; i++) {
       // Match rigid-body free flight: gravity first, then linear travel at the
       // engine's fixed step. Sweep the same sphere and collision mask as CCD.
       vy += this.phys.gravity * h;
       step.set(vx * h, vy * h, vz * h);
       const length = step.length();
-      const hit = this.phys.sphereCast(p, step, radius, length, this.phys.MASK.DEBRIS);
+      const hit = this.phys.sphereCast(p, step, GRENADE.radius, length, this.phys.MASK.DEBRIS);
       p.addScaledVector(step, hit.hit ? hit.distance / length : 1);
       if (hit.hit) return p.distanceToSquared(out) <= GRENADE.landingTolerance ** 2 ? arc.dist : -1;
     }
@@ -956,7 +955,6 @@ export class AiSystem {
       velocity: { x: (dx / dist) * vh, y: vy, z: (dz / dist) * vh },
       restitution: 0.28,
       friction: 0.7,
-      lifetime: 9,
       object3D: mesh,
       surfaceType: 'metal',
     });

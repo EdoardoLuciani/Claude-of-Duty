@@ -144,7 +144,6 @@ export class GrenadeHand {
       velocity,
       restitution: 0.28,
       friction: 0.7,
-      lifetime: 9,
       object3D: mesh,
       surfaceType: 'metal',
     });
