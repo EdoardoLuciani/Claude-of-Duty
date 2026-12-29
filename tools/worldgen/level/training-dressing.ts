@@ -24,7 +24,8 @@ function box(
   roll = 0
 ): void {
   A.add(key, BOX_THIN(A), trs(matrix, x, y, z, yaw, w, h, d, pitch, roll), {
-    masks: [0.72, 0.45, 0.16],
+    // Wear and grime strip enamel to rust; keep the shed's sheet painted.
+    masks: key === 'metal_green' ? [0, 0.1, 0.16] : [0.72, 0.45, 0.16],
   });
 }
 

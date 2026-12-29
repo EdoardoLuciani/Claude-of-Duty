@@ -127,6 +127,29 @@ def concrete(m):
     return surface(h, c, .82 + fine * .02, metres=m)
 
 
+@layer(5., 1, 4)
+def slab(m):
+    """Cast hardstanding: four bays between tooled joints, floated smooth and stained by use."""
+    u, v = grid()
+    bay = np.floor(v * 2).astype(np.int32) * 2 + np.floor(u * 2).astype(np.int32)
+    fu, fv = u * 2 % 1, v * 2 % 1
+    edge = np.minimum(np.minimum(fu, 1 - fu), np.minimum(fv, 1 - fv)) / 2 * m + noise(320, 8, 200, .7) * .0012
+    face = step(.006, .014, edge)
+    fine = noise(321, 60, 900, .1)
+    float_marks = noise(322, 8, 120, .8)
+    h = face * .006 + float_marks * .0005 + fine * .0003
+    pits = step(.95, .98, unit(noise(323, 60, 420, .1))) * step(-.4, 1, noise(324, 4, 14, .8))
+    crack = cracks(325, 5, .03, .12) * face
+    h = h - pits * .002 - crack * .002
+    wash = noise(326, 3, 60, .8)
+    c = tint(unit(wash), (0, '#8f8d88'), (.5, '#a3a19b'), (1, '#b5b3ad'))
+    c = c * (per(bay, 327, .93, 1.05) + fine * .05 + float_marks * .03)[..., None]
+    stain = step(.62, .95, unit(noise(328, 5, 90, .9)))
+    c = c * (1 - stain * .28 - pits * .3 - crack * .4)[..., None]
+    c = mix(flat('#4c4943'), c, face)
+    return surface(h, c, .85 + fine * .02 - stain * .06, metres=m)
+
+
 # ------------------------------------------------------------------------------ ground
 @layer(2.4)
 def paving(m):

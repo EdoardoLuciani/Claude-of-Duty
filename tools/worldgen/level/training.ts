@@ -132,14 +132,7 @@ function panelRun(
     const x = start + (i + 0.5) * step;
     for (let row = 0; row < 4; row++) {
       const h = (top - toe) / 4;
-      put(
-        row === 1 ? 'wood_pale' : 'wood_dark',
-        x,
-        toe + h * (row + 0.5),
-        step,
-        h,
-        row % 2 ? 0.26 : 0.3
-      );
+      put('training_timber', x, toe + h * (row + 0.5), step, h, row % 2 ? 0.26 : 0.3);
     }
     put('metal_dark', x, top + 0.035, step, 0.07, 0.36);
     put('training_masonry', x - step / 2, top / 2, 0.16, top, 0.51);
@@ -367,17 +360,17 @@ function pavilion(A: Assembler): void {
   // The roof covers the line but stops short of the arrival point at z=12.
   // Player spawn chooses the first surface seen by a raycast from above.
   box(A, 'training_roof', mid, 3.72, roofZ, 15.55 + BAY_SHIFT, 0.11, 5.82, pitch);
-  box(A, 'wood_dark', mid, 3.39, beamZ, 14.95 + BAY_SHIFT, 0.25, 0.21);
-  box(A, 'wood_dark', mid, 3.87, 11.18, 14.95 + BAY_SHIFT, 0.24, 0.22);
+  box(A, 'training_timber', mid, 3.39, beamZ, 14.95 + BAY_SHIFT, 0.25, 0.21);
+  box(A, 'training_timber', mid, 3.87, 11.18, 14.95 + BAY_SHIFT, 0.24, 0.22);
   for (let x = -7.16; x <= 7.16 + BAY_SHIFT; x += 2.45)
-    box(A, 'wood_dark', x, 3.6, roofZ, 0.16, 0.19, 5.73, pitch);
+    box(A, 'training_timber', x, 3.6, roofZ, 0.16, 0.19, 5.73, pitch);
   for (const x of [-7.16, mid, 7.16 + BAY_SHIFT]) {
     for (const [z, h] of [
       [beamZ, 3.42],
       [11.18, 3.86],
     ]) {
       box(A, 'training_masonry', x, 0.22, z, 0.45, 0.44, 0.45);
-      box(A, 'wood_dark', x, (h + 0.44) / 2, z, 0.23, h - 0.44, 0.24);
+      box(A, 'training_timber', x, (h + 0.44) / 2, z, 0.23, h - 0.44, 0.24);
       box(A, 'metal_dark', x, 0.52, z, 0.255, 0.16, 0.28);
     }
   }

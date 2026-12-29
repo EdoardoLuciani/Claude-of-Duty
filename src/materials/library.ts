@@ -33,6 +33,7 @@ export const LIBRARY = {
   brick: { mat: { ...MASONRY, parallax: 1, wearColor: 0xa08678 } },
   ashlar: { mat: { ...MASONRY, parallax: 1, wearColor: 0xc8b890, dustColor: 0x9c8a6c } },
   concrete: { mat: { ...MASONRY, wearColor: 0x9a978f, dustColor: 0x8b7f6a } },
+  slab: { mat: { ...MASONRY, weather: [0.2, 0, 0, 0.1], dustColor: 0x8b7f6a } },
   tiles: { mat: { ...MASONRY, detail: [10, 0.3, 0.2, 10], weather: [0.35, 0, 0, 0.1] } },
   zellige: { mat: { ...MASONRY, detail: [10, 0.15, 0.1, 8], weather: [0.2, 0.3, 0.4, 0.1] } },
   paving: { mat: { ...GROUND, dustColor: 0xa08c68 } },
