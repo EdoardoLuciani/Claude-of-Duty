@@ -257,7 +257,7 @@ export class RigidBodyWorld {
 
   bodies: RigidBody[] = [];
   maxBodies: number = 256;
-  solverIterations: number = 4;
+  solverIterations: number = 8;
   // contact scratch
   _cn: Float32Array = new Float32Array(MAX_CONTACTS * 3);
   _cp: Float32Array = new Float32Array(MAX_CONTACTS * 3);
@@ -265,9 +265,12 @@ export class RigidBodyWorld {
   _cf: Float32Array = new Float32Array(MAX_CONTACTS); // friction coefficient
   _ce: Float32Array = new Float32Array(MAX_CONTACTS); // restitution
   _cs: Int32Array = new Int32Array(MAX_CONTACTS); // surface index
+  _cv: Float32Array = new Float32Array(MAX_CONTACTS); // target separation speed
+  _cj: Float32Array = new Float32Array(MAX_CONTACTS); // accumulated normal impulse
+  _ct: Float32Array = new Float32Array(MAX_CONTACTS * 3); // accumulated friction impulse
   _hit: ReturnType<typeof makeHitRecord> = makeHitRecord();
 
-  constructor(staticWorld: StaticCollisionWorld, gravity = -20.6) {
+  constructor(staticWorld: StaticCollisionWorld, gravity: number) {
     this.world = staticWorld;
     this.gravity = gravity;
   }
@@ -632,11 +635,15 @@ export class RigidBodyWorld {
       const vy = b.linearVelocity.y + (b.angularVelocity.z * rx - b.angularVelocity.x * rz);
       const vz = b.linearVelocity.z + (b.angularVelocity.x * ry - b.angularVelocity.y * rx);
       const vn = vx * nx + vy * ny + vz * nz;
+      this._cv[k] = Math.max(0, -vn) * this._ce[k];
       if (-vn > maxApproach) {
         maxApproach = -vn;
         impactIdx = k;
       }
     }
+    if (maxApproach <= REST_THRESHOLD) this._cv.fill(0, 0, n);
+    this._cj.fill(0, 0, n);
+    this._ct.fill(0, 0, n * 3);
 
     for (let iter = 0; iter < this.solverIterations; iter++) {
       for (let k = 0; k < n; k++) {
@@ -669,10 +676,12 @@ export class RigidBodyWorld {
         // error as velocity leaves a resting body with a permanent residual
         // speed, and it never falls under the sleep threshold. Penetration is
         // taken out positionally after the solve instead, which adds no energy.
-        const e = maxApproach > REST_THRESHOLD ? this._ce[k] : 0;
-        let jn = (-(1 + e) * vn) / kn;
-        if (jn < 0) jn = 0;
-        if (jn > 0) applyImpulse(b, nx * jn, ny * jn, nz * jn, rx, ry, rz, iw);
+        // Clamp the accumulated impulse, not each correction: a corner pushed too
+        // hard early must be able to give it back, or flat bodies rock forever.
+        const total = Math.max(0, this._cj[k] + (this._cv[k] - vn) / kn);
+        const jn = total - this._cj[k];
+        this._cj[k] = total;
+        if (jn !== 0) applyImpulse(b, nx * jn, ny * jn, nz * jn, rx, ry, rz, iw);
 
         // --- friction ---
         vx = b.linearVelocity.x + (b.angularVelocity.y * rz - b.angularVelocity.z * ry);
@@ -697,11 +706,24 @@ export class RigidBodyWorld {
             (jy * rz - jz * ry) * tx + (jz * rx - jx * rz) * ty + (jx * ry - jy * rx) * tz;
           const kt = im + angT;
           if (kt > 1e-9) {
-            let jt = -tl / kt;
-            const maxF = this._cf[k] * jn;
-            if (jt < -maxF) jt = -maxF;
-            if (jt > maxF) jt = maxF;
-            applyImpulse(b, tx * jt, ty * jt, tz * jt, rx, ry, rz, iw);
+            const jt = -tl / kt;
+            const ct = this._ct;
+            const t = k * 3;
+            let fx = ct[t] + tx * jt,
+              fy = ct[t + 1] + ty * jt,
+              fz = ct[t + 2] + tz * jt;
+            const f = Math.hypot(fx, fy, fz);
+            const maxF = this._cf[k] * total;
+            if (f > maxF) {
+              const s = maxF / f;
+              fx *= s;
+              fy *= s;
+              fz *= s;
+            }
+            applyImpulse(b, fx - ct[t], fy - ct[t + 1], fz - ct[t + 2], rx, ry, rz, iw);
+            ct[t] = fx;
+            ct[t + 1] = fy;
+            ct[t + 2] = fz;
           }
         }
       }

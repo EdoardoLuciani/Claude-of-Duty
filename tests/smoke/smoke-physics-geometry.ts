@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
 
+import { UNITS } from '../../src/core/config.ts';
+import { Rng } from '../../src/core/rng.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
 import {
   makeClosest,
@@ -149,7 +151,7 @@ assert(Math.abs(spinner.position.x - 8 * dt) < 1e-12 && spinner.position.y === 0
 assert(spinner.angularVelocity.equals(spin), 'unreachable floor makes no contact');
 assert(spinner.quaternion.angleTo(expectedRotation) < 1e-7, 'exact world-space rotation');
 
-const skim = new RigidBodyWorld(ground);
+const skim = new RigidBodyWorld(ground, UNITS.gravity);
 const box = skim.add(
   new RigidBody({
     halfExtents: { x: 0.01, y: 0.02, z: 0.02 },
@@ -159,8 +161,36 @@ const box = skim.add(
 );
 skim.step(dt);
 assert(box.linearVelocity.y > 0, 'corner contacts turn downward motion upward');
-for (let i = 0; i < 240 && !box.sleeping; i++) skim.step(dt);
-assert(box.sleeping && Math.abs(box.position.y - box.hx) < 0.002, 'box settles on its side');
+
+// Every ejected case must come to rest: pistol, rifle and 12-gauge sizes, spinning as fired.
+const rng = new Rng(1);
+const spread = (n: number): THREE.Vector3Like => ({
+  x: rng.range(-n, n),
+  y: rng.range(-n, n),
+  z: rng.range(-n, n),
+});
+for (const [radius, half] of [
+  [0.0047, 0.0096],
+  [0.0048, 0.0223],
+  [0.0109, 0.0298],
+])
+  for (let k = 0; k < 40; k++) {
+    const sim = new RigidBodyWorld(ground, UNITS.gravity);
+    const shell = sim.add(
+      new RigidBody({
+        halfExtents: { x: radius, y: half, z: radius },
+        position: { x: 0, y: 1.4, z: 0 },
+        velocity: spread(2),
+        angularVelocity: spread(38),
+        restitution: 0.36,
+        friction: 0.42,
+        linearDamping: 0.1,
+        angularDamping: 0.25,
+      })
+    );
+    for (let i = 0; i < 600 && !shell.sleeping; i++) sim.step(dt);
+    assert(shell.sleeping, `case ${radius}x${half} #${k} settles`);
+  }
 
 // Probe-reach queries must settle exactly like testing the whole patch.
 const patch = new StaticWorld();
@@ -172,17 +202,21 @@ for (let x = -6; x < 6; x++)
 addTriangles(patch, tiles, 'concrete');
 patch.build();
 function settlePatch(allTriangles: boolean): number[] {
-  const sim = new RigidBodyWorld(patch, -9.81);
+  const sim = new RigidBodyWorld(patch, UNITS.gravity);
   if (allTriangles)
     sim._queryMotion = (): number => patch.queryAabb(-1, -1, -1, 1, 1, 1, MASK.DEBRIS);
   const resting = sim.add(
     new RigidBody({
-      halfExtents: { x: 0.02, y: 0.02, z: 0.02 },
-      position: { x: 0, y: 0.02, z: 0 },
+      halfExtents: { x: 0.0048, y: 0.0223, z: 0.0048 },
+      position: { x: 0, y: 0.01, z: 0 },
+      quaternion: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2),
     })
   );
   for (let i = 0; i < 180 && !resting.sleeping; i++) sim.step(dt);
-  assert(resting.sleeping && Math.abs(resting.position.y - 0.02) < 0.002, 'box rests on the patch');
+  assert(
+    resting.sleeping && Math.abs(resting.position.y - resting.hx) < 0.001,
+    'case rests on the patch'
+  );
   return [...resting.position.toArray(), ...resting.quaternion.toArray()];
 }
 assert.deepEqual(settlePatch(false), settlePatch(true), 'dense floor preserves contacts and pose');
