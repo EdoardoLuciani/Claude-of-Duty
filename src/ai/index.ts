@@ -934,7 +934,7 @@ export class AiSystem {
     const steps = Math.ceil(arc.tAir / h);
     for (let i = 0; i < steps; i++) {
       // Match rigid-body free flight: gravity first, then linear travel at the
-      // engine's fixed step. Sweep the same sphere and collision mask as CCD.
+      // engine's fixed step. Sweep the same sphere and collision mask as the body.
       vy += this.phys.gravity * h;
       step.set(vx * h, vy * h, vz * h);
       const length = step.length();

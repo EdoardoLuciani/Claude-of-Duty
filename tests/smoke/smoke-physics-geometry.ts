@@ -110,6 +110,7 @@ const dt = 1 / 120;
 const flight = new RigidBodyWorld(plane, 0);
 const casing = flight.add(
   new RigidBody({
+    ...GRENADE_BODY,
     radius: 0.005,
     position: { x: 0.98, y: 0, z: 0 },
     velocity: { x: 6, y: 0, z: 0 },
@@ -125,6 +126,7 @@ ground.build();
 const parallel = new RigidBodyWorld(ground, 0);
 const spinner = parallel.add(
   new RigidBody({
+    ...GRENADE_BODY,
     radius: 0.0047,
     position: { x: 0, y: 0.04, z: 0 },
     quaternion: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.7),
@@ -207,6 +209,7 @@ patch.build();
 const sim = new RigidBodyWorld(patch, UNITS.gravity);
 const resting = sim.add(
   new RigidBody({
+    ...GRENADE_BODY,
     radius: 0.0048,
     position: { x: 0, y: 0.01, z: 0 },
     velocity: { x: 0.1, y: 0, z: 0.05 },

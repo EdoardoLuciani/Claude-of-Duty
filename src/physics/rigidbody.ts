@@ -1,6 +1,6 @@
 /** Grenades and casings: spheres under semi-implicit Euler, with Coulomb friction,
- * restitution and sleep skipping. Every move is swept, so a body stops at a surface
- * and bounces there instead of being pushed back out of it.
+ * rolling resistance, restitution and sleep skipping. Every move is swept, so a body
+ * stops at a surface and bounces there. Nothing pushes out a body that starts inside one.
  */
 
 import * as THREE from 'three';
@@ -10,9 +10,9 @@ import { MASK, SURFACE_PROPS } from './surfaces.ts';
 
 export interface RigidBodyOptions {
   radius: number;
-  mass?: number;
-  restitution?: number;
-  friction?: number;
+  mass: number;
+  restitution: number;
+  friction: number;
   object3D?: THREE.Object3D | null;
   /** Called after every contact the body moved into, however gentle. */
   onImpact?:
@@ -55,9 +55,9 @@ export class RigidBody {
   constructor(opts: RigidBodyOptions) {
     this.radius = opts.radius;
 
-    this.mass = opts.mass ?? 1;
-    this.restitution = opts.restitution ?? 0.25;
-    this.friction = opts.friction ?? 0.6;
+    this.mass = opts.mass;
+    this.restitution = opts.restitution;
+    this.friction = opts.friction;
 
     this.object3D = opts.object3D ?? null;
     this.onImpact = opts.onImpact ?? null;
@@ -212,7 +212,6 @@ export class RigidBodyWorld {
     const { tri, px, py, pz, nx, ny, nz } = this._hit;
     const { linearVelocity: v, angularVelocity: w, radius: r } = b;
     const vn = v.x * nx + v.y * ny + v.z * nz;
-    if (vn >= 0) return;
     const sp = SURFACE_PROPS[this.world.surface[tri]];
     const bounce = -vn > REST_THRESHOLD ? -vn * Math.sqrt(b.restitution * sp.restitution) : 0;
     const jn = bounce - vn;
