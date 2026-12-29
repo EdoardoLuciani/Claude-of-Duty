@@ -167,7 +167,7 @@ fog/haze → first-person pass → low-health effects → exposure → glare →
 
 - First-person depth and history never merge with world depth, history or haze; foreground
   and HUD never enter temporal history. First-person RGB is premultiplied.
-- Layer 1 holds lights and fully opaque depth-writing meshes; it is both the prepass set
+- Layer 1 holds fully opaque depth-writing meshes; it is both the prepass set
   and the sun shadow-caster set. Opt out of shadows with `castShadow = false`. Run the
   prepass exactly once per frame at every quality.
 - On temporal presets, World Resolution scales the world input lattice, not the drawing

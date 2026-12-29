@@ -2,10 +2,9 @@ import type { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { BackSide, DoubleSide, FrontSide, Matrix4 } from 'three/webgpu';
 import type { BufferGeometry, Material, Mesh, Renderer } from 'three/webgpu';
 
-import { isInstancedMesh } from '../core/three-guards.ts';
 import type { ShadowCutout } from '../materials/index.ts';
 
-/** A world mesh whose sun-shadow depth is drawn without Three. */
+/** A non-instanced world mesh whose sun-shadow depth is drawn without Three. */
 export interface StaticShadowCaster {
   mesh: Mesh<BufferGeometry, Material>;
   cutout: ShadowCutout | null;
@@ -30,8 +29,8 @@ interface Draw {
   format: GPUIndexFormat;
   start: number;
   count: number;
-  base: number;
-  instances: number;
+  /** Index into the model matrices. */
+  model: number;
   frontFace: GPUFrontFace;
   cullMode: GPUCullMode;
   shown: boolean;
@@ -118,25 +117,15 @@ export class StaticShadowPass {
       ],
     });
     const cutouts = new Map<string, Cutout>();
-    let instanceCount = 0;
     for (const { mesh, cutout } of casters) {
       const { geometry, material } = mesh;
       const indices = geometry.index;
       const start = geometry.drawRange.start;
       const count = indices ? Math.min(geometry.drawRange.count, indices.count - start) : 0;
-      const instances = isInstancedMesh(mesh) ? mesh.count : 1;
       const position = packed(renderer, geometry.getAttribute('position'), 3);
       const uv = cutout ? packed(renderer, geometry.getAttribute('uv'), 2) : null;
       const index = indices ? (backend.get(indices).buffer ?? null) : null;
-      if (
-        material.transparent ||
-        !indices ||
-        count <= 0 ||
-        instances <= 0 ||
-        !position ||
-        !index ||
-        (cutout && !uv)
-      )
+      if (material.transparent || !indices || count <= 0 || !position || !index || (cutout && !uv))
         continue;
       let cutoutGroup: Cutout | null = null;
       if (cutout) {
@@ -167,13 +156,11 @@ export class StaticShadowPass {
         format: indices.array instanceof Uint32Array ? 'uint32' : 'uint16',
         start,
         count,
-        base: instanceCount,
-        instances,
+        model: this.draws.length,
         frontFace,
         cullMode,
         shown: false,
       });
-      instanceCount += instances;
     }
     // Group state changes: pipeline, then cutout bindings, then geometry.
     const groups = [...cutouts.values()];
@@ -182,17 +169,8 @@ export class StaticShadowPass {
       (a, b): number =>
         a.key.localeCompare(b.key) || order(a) - order(b) || a.mesh.geometry.id - b.mesh.geometry.id
     );
-    const models = new Float32Array(instanceCount * 16);
-    const local = new Matrix4(),
-      world = new Matrix4();
-    for (const { mesh, base, instances } of this.draws)
-      for (let i = 0; i < instances; i++) {
-        if (isInstancedMesh(mesh)) {
-          mesh.getMatrixAt(i, local);
-          world.multiplyMatrices(mesh.matrixWorld, local);
-        } else world.copy(mesh.matrixWorld);
-        world.toArray(models, (base + i) * 16);
-      }
+    const models = new Float32Array(this.draws.length * 16);
+    for (const { mesh, model } of this.draws) mesh.matrixWorld.toArray(models, model * 16);
     const modelBuffer = this._upload(models, GPUBufferUsage.STORAGE);
     for (const node of csm._shadowNodes) {
       const camera = device.createBuffer({
@@ -359,7 +337,7 @@ export class StaticShadowPass {
       if (draw.position !== position) pass.setVertexBuffer(0, (position = draw.position));
       if (draw.uv && draw.uv !== uv) pass.setVertexBuffer(1, (uv = draw.uv));
       if (draw.index !== index) pass.setIndexBuffer((index = draw.index), draw.format);
-      pass.drawIndexed(draw.count, draw.instances, draw.start, 0, draw.base);
+      pass.drawIndexed(draw.count, 1, draw.start, 0, draw.model);
     }
     pass.end();
     this.submit[0] = encoder.finish();

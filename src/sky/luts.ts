@@ -7,7 +7,6 @@ import {
   float,
   Fn,
   If,
-  int,
   Loop,
   max,
   mix,
@@ -61,25 +60,9 @@ interface SkyLutShared {
   uMoonAltitude: Node<'float'>;
   uMoonRelAz: Node<'float'>;
 }
-interface NamedLoopSpec {
-  start: Node<'int'>;
-  end: Node<'int'>;
-  name: string;
-  condition: string;
-}
-// Native Loop construction, preserving its integer counters and custom names.
-const namedLoop = (
-  spec: NamedLoopSpec,
-  callback: (variables: { s: Node<'int'> }) => void
-): void => {
-  new LoopNode(nodeArray([spec, callback])).toStack();
-};
-const nestedLoop = (
-  countI: number,
-  countJ: number,
-  callback: (variables: { i: Node<'int'>; j: Node<'int'> }) => void
-): void => {
-  new LoopNode(nodeArray([int(countI), int(countJ), callback])).toStack();
+// Loop's default counter would shadow the enclosing loop's `i`, and its types omit `name`.
+const namedLoop = (end: number, callback: (variables: { s: Node<'int'> }) => void): void => {
+  new LoopNode(nodeArray([{ end, name: 's' }, callback])).toStack();
 };
 
 /** 256 x 64 transmittance bake. */
@@ -121,7 +104,8 @@ const multiScatterNode = (
     const fmsTotal = vec3(0).toVar();
     const invSamples = 1 / (SQRT_SAMPLES * SQRT_SAMPLES);
 
-    nestedLoop(SQRT_SAMPLES, SQRT_SAMPLES, ({ i, j }): void => {
+    const samples = { start: 0, end: SQRT_SAMPLES };
+    Loop(samples, samples, ({ i, j }): void => {
       // Uniform on the sphere: theta linear, cos(phi) linear.
       const theta = float(SK_PI).mul(i.toFloat().add(0.5)).div(SQRT_SAMPLES);
       const phi = acos(float(1).sub(j.toFloat().add(0.5).mul(2).div(SQRT_SAMPLES)));
@@ -138,27 +122,24 @@ const multiScatterNode = (
         const fms = vec3(0).toVar();
         const trans = vec3(1).toVar();
         const t = float(0).toVar();
-        namedLoop(
-          { start: int(0), end: int(MS_STEPS), name: 's', condition: '<' },
-          ({ s }): void => {
-            const nt = s.toFloat().add(0.5).div(MS_STEPS).mul(tMax).toVar();
-            const dt = nt.sub(t).toVar();
-            t.assign(nt);
-            const p = pos.add(rayDir.mul(t)).toVar();
-            // Scattering media only (no absorption): rs + vec3(ms).
-            const scatter = skRayleighS(p).add(vec3(skMieS(p, uMieScale)));
-            const ext = skExtinction(p, uMieScale);
-            const sampleT = exp(dt.negate().mul(ext)).toVar();
+        namedLoop(MS_STEPS, ({ s }): void => {
+          const nt = s.toFloat().add(0.5).div(MS_STEPS).mul(tMax).toVar();
+          const dt = nt.sub(t).toVar();
+          t.assign(nt);
+          const p = pos.add(rayDir.mul(t)).toVar();
+          // Scattering media only (no absorption): rs + vec3(ms).
+          const scatter = skRayleighS(p).add(vec3(skMieS(p, uMieScale)));
+          const ext = skExtinction(p, uMieScale);
+          const sampleT = exp(dt.negate().mul(ext)).toVar();
 
-            // f_ms: the fraction of light that scatters at least once more.
-            fms.addAssign(trans.mul(scatter.sub(scatter.mul(sampleT))).div(max(ext, vec3(1e-8))));
+          // f_ms: the fraction of light that scatters at least once more.
+          fms.addAssign(trans.mul(scatter.sub(scatter.mul(sampleT))).div(max(ext, vec3(1e-8))));
 
-            const tSun = skTransmittance(p, sunDir);
-            const inS = scatter.mul(ISO_PHASE).mul(tSun);
-            lum.addAssign(trans.mul(inS.sub(inS.mul(sampleT))).div(max(ext, vec3(1e-8))));
-            trans.mulAssign(sampleT);
-          }
-        );
+          const tSun = skTransmittance(p, sunDir);
+          const inS = scatter.mul(ISO_PHASE).mul(tSun);
+          lum.addAssign(trans.mul(inS.sub(inS.mul(sampleT))).div(max(ext, vec3(1e-8))));
+          trans.mulAssign(sampleT);
+        });
 
         If(grnT.greaterThan(0), (): void => {
           const hit = normalize(pos.add(rayDir.mul(grnT))).mul(SK_GROUND_R);

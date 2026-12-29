@@ -1,4 +1,4 @@
-import type { Camera, Object3D, PerspectiveCamera, Scene } from 'three';
+import type { Camera, PerspectiveCamera, Scene } from 'three';
 import { Layers } from 'three';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
@@ -16,6 +16,7 @@ import {
   mrt,
   normalize,
   normalView,
+  OnBeforeFrameUpdate,
   pass,
   positionView,
   positionWorld,
@@ -31,15 +32,7 @@ import {
   vec4,
   velocity,
 } from 'three/tsl';
-import type {
-  Node,
-  NodeFrame,
-  PassNode,
-  Renderer,
-  RTTNode,
-  TextureNode,
-  UniformNode,
-} from 'three/webgpu';
+import type { Node, PassNode, Renderer, RTTNode, TextureNode, UniformNode } from 'three/webgpu';
 import {
   AgXToneMapping,
   Lighting,
@@ -167,20 +160,10 @@ export function createWorldViewPipeline(
   // isolates the prepass render-list/light cache from the lit world pass.
   prePass.lighting = new Lighting();
   prePass.lighting.enabled = false;
-  scene.traverse((object: Object3D): void => {
-    if ((object as Object3D & { isLight?: boolean }).isLight) object.layers.enable(1);
-  });
   const prepassLayers = new Layers();
   prepassLayers.set(1);
   prePass.setLayers(prepassLayers);
   prePass.transparent = false;
-  if (afterDepth) {
-    const updatePrepass = prePass.updateBefore.bind(prePass);
-    prePass.updateBefore = (frame: NodeFrame): undefined => {
-      updatePrepass(frame);
-      afterDepth(); // Consumers now see this frame's opaque depth.
-    };
-  }
   const metres = positionView.z.negate();
   const linearDepth = prePass.getTextureNode();
   const channels: Record<string, Node> = { output: gtao ? vec4(metres, normalView) : metres };
@@ -280,6 +263,8 @@ export function createWorldViewPipeline(
   // AO. PassNode deduplicates this dependency: exactly one prepass per frame.
   const output = Fn((): Node<'vec4'> => {
     linearDepth.sample(screenUV).toVar();
+    // Updates run in statement order: keep this after the prepass and before the world pass.
+    if (afterDepth) OnBeforeFrameUpdate(afterDepth);
     if (aoBlur) aoBlur.textureNode.sample(screenUV).toVar();
     // Both the foreground key and the optional fog march read world CSM depth.
     worldPass.getTextureNode().sample(screenUV).toVar();
