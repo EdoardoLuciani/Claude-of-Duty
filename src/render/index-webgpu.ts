@@ -61,7 +61,7 @@ export class RenderSystem {
   declare renderer: Renderer;
   screenSize: { width: number; height: number } = { width: 1, height: 1 };
   passes: PostPass[] = [];
-  grade: ReturnType<typeof createGradeLut> = createGradeLut('default');
+  grade: ReturnType<typeof createGradeLut> = createGradeLut();
   _exposure: number = 1;
   _exposureTarget: number = 1;
   _metering: boolean = false;

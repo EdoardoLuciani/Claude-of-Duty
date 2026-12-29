@@ -125,8 +125,7 @@ export class CharacterController {
       p1y,
       this.position.z,
       r - 0.01,
-      this.mask,
-      0
+      this.mask
     );
     return n === 0;
   }
@@ -448,8 +447,7 @@ export class CharacterController {
         this.p1y,
         this.position.z,
         this.radius,
-        this.mask,
-        0
+        this.mask
       );
       if (n === 0) break;
       const c = w.contacts;
@@ -594,8 +592,7 @@ export class CharacterController {
         y + height - this.radius,
         z,
         this.radius - 0.005,
-        this.mask,
-        0
+        this.mask
       ) === 0
     );
   }

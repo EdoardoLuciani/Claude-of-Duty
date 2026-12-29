@@ -42,7 +42,7 @@ export function reportDistantMix(
   profile?: WeaponProfile,
   firstPerson = false
 ): number {
-  if (firstPerson || !profile?.distantSample) return 0;
+  if (firstPerson || !profile) return 0;
   return clamp(
     (distance - REPORT_DISTANCE.blendStart) /
       (REPORT_DISTANCE.blendEnd - REPORT_DISTANCE.blendStart),
@@ -57,7 +57,7 @@ export function reportDistanceGain(
   firstPerson = false
 ): number {
   const mix = reportDistantMix(distance, profile, firstPerson);
-  const match = profile?.distantSample ? (REPORT_DISTANT_MATCH[profile.distantSample] ?? 1) : 1;
+  const match = profile ? (REPORT_DISTANT_MATCH[profile.distantSample] ?? 1) : 1;
   // Factor the crossfade's level into the existing distance node so the source
   // mix is convex, its output stays unity, and pure-bank routes stay unchanged.
   const reference =

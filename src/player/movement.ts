@@ -62,7 +62,6 @@ type MovementPhysics = Pick<
 
 export class Movement {
   declare ctx: MovementContext;
-  declare player: unknown;
 
   physics: MovementPhysics | null = null;
   character: CharacterController | null = null;
@@ -178,9 +177,8 @@ export class Movement {
   _p1: THREE.Vector3 = new THREE.Vector3();
   _prevVy: number = 0;
 
-  constructor(ctx: MovementContext, player: unknown) {
+  constructor(ctx: MovementContext) {
     this.ctx = ctx;
-    this.player = player;
   }
 
   init(

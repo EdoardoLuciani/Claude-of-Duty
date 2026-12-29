@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { UNITS } from '../core/config.ts';
 import type { EngineContext, EngineTime, SystemId } from '../core/context.ts';
 import type { BulletSegmentEvent, EngineEventMap } from '../core/events.ts';
-import { StaticWorld } from './bvh.ts';
+import { type StaticMeshOptions, StaticWorld } from './bvh.ts';
 import { CharacterController } from './character.ts';
 import {
   closestPtSegSeg,
@@ -70,11 +70,6 @@ export interface PhysicsHit {
 type RaycastIgnore = Partial<
   Pick<PhysicsHit, 'staticObject' | 'solid' | 'collider' | 'body' | 'ragdoll' | 'ragdollBone'>
 >;
-
-interface StaticOptions {
-  ballisticSurface?: SurfaceName | number;
-  sheetThickness?: number;
-}
 
 function makePublicHit(): PhysicsHit {
   return {
@@ -246,12 +241,12 @@ export class PhysicsSystem {
 
   /**
    * Register a mesh as static collision; call `rebuildStatic` once all are added.
-   * `surfaceType` is one of the names in ARCHITECTURE.md.
+   * `surfaceType` is a `SurfaceName`.
    */
   addStatic(
     mesh: THREE.Mesh | THREE.InstancedMesh,
     surfaceType: SurfaceName | number,
-    opts: StaticOptions = {}
+    opts: StaticMeshOptions = {}
   ): number {
     const glass = surfaceIndex(surfaceType) === SURFACE.glass;
     const layer = glass ? LAYER.GLASS : LAYER.STATIC;
@@ -821,7 +816,7 @@ export class PhysicsSystem {
 
   /** Contact count; details live in `physics.staticWorld.contacts`. */
   overlapCapsule(p0: Vector3Like, p1: Vector3Like, radius: number, mask: number): number {
-    return this.staticWorld.overlapCapsule(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, radius, mask, 0);
+    return this.staticWorld.overlapCapsule(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, radius, mask);
   }
 
   checkCapsule(p0: Vector3Like, p1: Vector3Like, radius: number, mask: number): boolean {

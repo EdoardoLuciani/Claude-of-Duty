@@ -134,7 +134,7 @@ export class LadderMotor {
   private fits(): boolean {
     const c = this.controller,
       p = c.position;
-    return c.world.overlapCapsule(p.x, c.p0y, p.z, p.x, c.p1y, p.z, c.radius, c.mask, 0) === 0;
+    return c.world.overlapCapsule(p.x, c.p0y, p.z, p.x, c.p1y, p.z, c.radius, c.mask) === 0;
   }
   private supported(): boolean {
     const c = this.controller,

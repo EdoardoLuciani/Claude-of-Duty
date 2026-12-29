@@ -130,9 +130,6 @@ export class AttachmentQueries {
   update(frame: number, alive: Set<number>): void {
     this.frame = frame;
     if (this.error) throw this.error;
-    const p = this.nav.physics;
-    if (this.nav._probe?.world !== p.staticWorld)
-      throw new Error('[ai worker] controller collision world mismatch');
     const now = performance.now();
     for (const [key, scope] of this.scopes) {
       if ((scope.actor >= 0 && !alive.has(scope.actor)) || frame - scope.lastFrame > 120)

@@ -26,7 +26,7 @@ try {
   ctx.config.adsSensScale = 0.7;
   ctx.time.dt = 1 / 60;
   player.ctx = ctx;
-  player.movement = new Movement(ctx, player);
+  player.movement = new Movement(ctx);
   const movement = player.movement;
   const neutral = { moveX: 0, moveY: 0, lookX: 0, lookY: 0 };
   const held = { moveX: 1, moveY: -1, lookX: 1, lookY: -1 };

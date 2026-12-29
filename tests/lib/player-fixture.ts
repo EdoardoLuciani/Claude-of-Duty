@@ -100,7 +100,7 @@ export function inertProjectileSim(): ProjectileSim {
 export function initializePlayer(ctx: EngineContext): PlayerSystem {
   const player = new PlayerSystem();
   player.ctx = ctx;
-  player.movement = new Movement(ctx, player);
+  player.movement = new Movement(ctx);
   player.rig = new CameraRig(ctx);
   player.health = new Health(ctx, player.rig);
   player.healCtrl = new HealController(player);

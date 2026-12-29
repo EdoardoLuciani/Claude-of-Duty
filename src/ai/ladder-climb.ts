@@ -112,8 +112,7 @@ export class LadderClimb {
         y + c.height - c.radius,
         z,
         c.radius,
-        c.mask,
-        0
+        c.mask
       ) === 0 &&
       c.world.sweepCapsule(
         x,

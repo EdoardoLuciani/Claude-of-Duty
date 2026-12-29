@@ -29,7 +29,7 @@ import { WeaponSystem } from '../../src/weapons/index.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import { addLifecycle, createCoreFixture } from '../lib/core-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
-import { idleViewmodel } from '../lib/viewmodel-fixture.ts';
+import { presentationViewmodel } from '../lib/player-fixture.ts';
 
 function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
   return { startedAt: '', provenance: { revision, world: 'unknown' } };
@@ -91,7 +91,7 @@ function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
   const ctx = createTestContext({ input });
   const player = new PlayerSystem();
   player.ctx = ctx;
-  player.movement = new Movement(ctx, player);
+  player.movement = new Movement(ctx);
   player.health = new Health(ctx, null);
   player.health.value = 40;
   player.healCtrl = new HealController(player);
@@ -99,7 +99,7 @@ function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
   player.healCtrl.active = true;
   player.healCtrl.progress = 0.5;
   const weapons = new WeaponSystem();
-  weapons.viewmodel = idleViewmodel();
+  weapons.viewmodel = presentationViewmodel(ctx);
   const ai = new AiSystem();
   ai.ctx = ctx;
   ai.getWaveState = (): ReturnType<AiSystem['getWaveState']> => ({

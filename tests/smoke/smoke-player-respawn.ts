@@ -39,7 +39,7 @@ function fixture(dead: boolean, stance: PlayerStance): RespawnFixture {
   player.ctx = ctx;
   player.physics = new PhysicsSystem();
   player.physics.groundHeight = (): number => 2;
-  player.movement = new Movement(ctx, player);
+  player.movement = new Movement(ctx);
   const character = new CharacterController(new StaticWorld());
   character.position = new THREE.Vector3();
   character.grounded = true;

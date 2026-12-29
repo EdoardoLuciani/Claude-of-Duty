@@ -30,10 +30,11 @@ function fixture(
   world: LadderLookup = new WorldQueries({ ...manifest, volumes: ladder ? [ladder] : [] })
 ): ClimbFixture {
   const ctx = createTestContext({ input: createTestInput() });
-  const movement = new Movement(
-    { input: ctx.input, time: ctx.time, get: (): LadderLookup => world },
-    {}
-  );
+  const movement = new Movement({
+    input: ctx.input,
+    time: ctx.time,
+    get: (): LadderLookup => world,
+  });
   movement.position.set(authored.x, authored.y0, authored.z);
   let placements = 0;
   const character = new CharacterController(new StaticWorld(), { height: 1.8, stepHeight: 0.3 });

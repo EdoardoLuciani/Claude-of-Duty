@@ -392,7 +392,7 @@ export class Ballistics {
     this.phys.emitImpact(hit, shot, !shot.deferActorDamage);
     if (hit.exit) return;
     if (hit.body) {
-      const j = 6 * hit.damage * 0.02;
+      const j = 0.12 * hit.damage;
       hit.body.applyImpulse(
         hit.incident.x * j,
         hit.incident.y * j,

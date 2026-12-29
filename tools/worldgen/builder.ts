@@ -167,7 +167,7 @@ export class Assembler {
 
   /** Compose the level transform onto a level-space matrix (shared scratch). */
   _x(matrix: THREE.Matrix4 | null): THREE.Matrix4 | null {
-    if (this._identity) return matrix ?? null;
+    if (this._identity) return matrix;
     if (!matrix) return this.xform;
     return _xm.copy(this.xform).multiply(matrix);
   }

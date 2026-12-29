@@ -82,7 +82,6 @@ function groundLine(
     (z0 + z1) / 2,
     Math.hypot(dx, dz),
     width,
-    true,
     Math.atan2(-dz, dx)
   );
 }
@@ -477,8 +476,7 @@ function trestle(
       top + FLOOR_PAINT,
       z + dz * (depth / 2 - 0.12),
       width - 0.1,
-      0.12,
-      true
+      0.12
     );
 }
 
@@ -569,7 +567,7 @@ function returnFlight(A: Assembler): void {
   box(A, 'training_board_yard', x, 9.49, window + 0.12, 3.02, 0.22, 0.31);
   paintText(A, 'training_letter', 'WINDOW', x, 9.49, window - 0.04, 0.16, false, Math.PI);
   paintText(A, 'training_white', 'SPRINT', x, sill + FLOOR_PAINT, edge - 2.35, 0.27, true, Math.PI);
-  paintPlane(A, 'training_yellow', x, sill + FLOOR_PAINT, edge - 0.12, 1.83, 0.14, true);
+  paintPlane(A, 'training_yellow', x, sill + FLOOR_PAINT, edge - 0.12, 1.83, 0.14);
 
   const lip = edge + gap;
   const top = sill + rise;
@@ -581,7 +579,7 @@ function returnFlight(A: Assembler): void {
     box(A, 'metal_dark', x + side * 2.28, (top - 1.4) / 2, lip + 2.35, 0.16, top - 1.4, 0.18);
     box(A, 'metal_blue', x + side * 0.82, top - 0.74, lip + 1.26, 0.1, 0.13, 2.55, 0.47);
   }
-  paintPlane(A, 'training_yellow', x, top + FLOOR_PAINT, lip + 0.12, 1.73, 0.14, true);
+  paintPlane(A, 'training_yellow', x, top + FLOOR_PAINT, lip + 0.12, 1.73, 0.14);
   paintText(A, 'training_letter', 'FINISH', x, top - 0.52, lip - 0.005, 0.23, false, Math.PI);
 }
 

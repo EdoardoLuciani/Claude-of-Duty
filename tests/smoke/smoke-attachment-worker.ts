@@ -24,7 +24,7 @@ const nav = fixture<SurfaceNav>({
   physics: fixture<PhysicsSystem>({
     staticWorld: world,
     gravity: -20,
-    MASK: { ...MASK, CHARACTER: 259 },
+    MASK,
   }),
   _probe: controller,
   repeatState: true,
@@ -261,7 +261,7 @@ assert(worker.terminated);
   const physics = fixture<PhysicsSystem>({
     staticWorld: w,
     gravity: -20,
-    MASK: { ...MASK, CHARACTER: 259 },
+    MASK,
     checkCapsule(a, b, r, m): boolean {
       return (
         physics.staticWorld.overlapCapsule(
@@ -272,8 +272,7 @@ assert(worker.terminated);
           b.y,
           b.z,
           r,
-          m ?? physics.MASK.CHARACTER,
-          0
+          m ?? physics.MASK.CHARACTER
         ) === 0
       );
     },
@@ -371,9 +370,9 @@ floor.build();
 const physics = fixture<PhysicsSystem>({
   staticWorld: floor,
   gravity: -20,
-  MASK: { ...MASK, CHARACTER: 259 },
+  MASK,
   checkCapsule: (a, b, r, m): boolean =>
-    floor.overlapCapsule(a.x, a.y, a.z, b.x, b.y, b.z, r, m ?? 259, 0) === 0,
+    floor.overlapCapsule(a.x, a.y, a.z, b.x, b.y, b.z, r, m ?? MASK.CHARACTER) === 0,
 });
 const probe = fixture<SurfaceNav>({
   physics,

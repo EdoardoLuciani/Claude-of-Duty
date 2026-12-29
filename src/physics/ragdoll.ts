@@ -570,8 +570,7 @@ export class Ragdoll {
         this.py[c],
         this.pz[c],
         r,
-        MASK.DEBRIS,
-        0
+        MASK.DEBRIS
       );
       if (n === 0) continue;
       const cts = w.contacts;

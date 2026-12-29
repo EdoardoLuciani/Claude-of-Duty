@@ -39,10 +39,9 @@ const profiles: WeaponProfile[] = [
 ];
 for (const profile of profiles) {
   samples.buffers[profile.sample] = [new FixtureAudioBuffer({ duration: 3, kind: profile.sample })];
-  if (profile.distantSample)
-    samples.buffers[profile.distantSample] = [
-      new FixtureAudioBuffer({ duration: 4, kind: profile.distantSample }),
-    ];
+  samples.buffers[profile.distantSample] = [
+    new FixtureAudioBuffer({ duration: 4, kind: profile.distantSample }),
+  ];
 }
 audio.running = true;
 audio.actx = actx;
@@ -94,7 +93,7 @@ const expected = {
   shotgun: 'shotgun',
 } as const;
 function expectedBanks(profile: WeaponProfile, distance: number): string[] {
-  if (!profile.distantSample || distance <= 20) return [profile.sample];
+  if (distance <= 20) return [profile.sample];
   return distance >= 140 ? [profile.distantSample] : [profile.sample, profile.distantSample];
 }
 for (const [id, key] of fixtureEntries(expected)) {

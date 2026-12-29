@@ -169,7 +169,7 @@ export class PlayerSystem {
     this.physics = ctx.get('physics');
     this.rng = ctx.rng.fork();
 
-    this.movement = new Movement(ctx, this);
+    this.movement = new Movement(ctx);
     this.rig = new CameraRig(ctx);
     this.health = new Health(ctx, this.rig);
     this.health.addArmour(HEALTH.plateSize);

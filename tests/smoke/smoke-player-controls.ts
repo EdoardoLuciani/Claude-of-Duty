@@ -74,7 +74,7 @@ function fixture(): PlayerFixture {
     events.push({ name: 'player:heal', ...payload });
   });
   player.ctx = ctx;
-  player.movement = new Movement(ctx, player);
+  player.movement = new Movement(ctx);
   player.rig = new CameraRig(ctx);
   player.health = new Health(ctx, player.rig);
   player.healCtrl = new HealController(player);

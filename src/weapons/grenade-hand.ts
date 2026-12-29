@@ -155,12 +155,12 @@ export class GrenadeHand {
   /** Launch a live grenade from the hand at the release beat. The long throw
    *  is a full-power heave (double today's reach), the short throw a compact
    *  toss that lands about where the old G-throw did. */
-  private throw(fuse: number, type: string): void {
+  private throw(fuse: number, type: 'short' | 'long'): void {
     const { weapons } = this;
     const player = weapons.player;
     const fwd = player.forward;
     const vel = player.velocity;
-    const long = type !== 'short';
+    const long = type === 'long';
     const speed = long ? GRENADE_LONG_SPEED : GRENADE_SPEED;
     const up = long ? GRENADE_LONG_UP : GRENADE_SHORT_UP;
     const at = weapons.viewmodel.heldGrenade.releasePoint(this.throwPos);

@@ -400,7 +400,6 @@ export class WeaponSampleBank {
   shot(profile: WeaponProfile, o: SampleOptions): AudioVoice {
     const mix = reportDistantMix(o.distance ?? 0, profile, o.firstPerson);
     const kind = mix === 1 ? profile.distantSample : profile.sample;
-    if (!kind) throw new Error('[audio] profile has no recording');
     const choices = this.buffers[kind];
     if (!choices) throw new Error(`[audio] ${kind} recordings are not loaded`);
     const index = this.indices[kind] ?? 0;
@@ -419,7 +418,7 @@ export class WeaponSampleBank {
       out.channelCountMode = 'explicit';
     }
     if (mix > 0 && mix < 1) {
-      const farKind = profile.distantSample!;
+      const farKind = profile.distantSample;
       const farChoices = this.buffers[farKind];
       if (!farChoices) throw new Error(`[audio] ${farKind} recordings are not loaded`);
       const farIndex = this.indices[farKind] ?? 0;

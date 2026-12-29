@@ -120,7 +120,7 @@ export class BrainPlayer extends PlayerSystem {
       part: 'torso',
       radius: 0.3,
     });
-    this.movement = new Movement(this.ctx, this);
+    this.movement = new Movement(this.ctx);
     this.health = new Health(this.ctx, null);
   }
 

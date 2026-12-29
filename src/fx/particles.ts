@@ -257,7 +257,7 @@ function buildParticleMaterial(o: ParticleOptions): {
 
   const vertex = Fn((): Node<'vec4'> => {
     const t = uniforms.uTime.sub(aLife.x);
-    const bornVisible = mod(aExtra.w, 8.0).greaterThanEqual(3.5);
+    const bornVisible = aExtra.w.greaterThanEqual(3.5);
     const n = t.mul(aLife.y).add(select(bornVisible, float(BORN_VISIBLE_AGE), float(0)));
     const alive = t.greaterThanEqual(0).and(n.lessThan(1));
 

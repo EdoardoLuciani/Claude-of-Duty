@@ -218,9 +218,7 @@ for (const key of [moon, sun, moon]) {
       camera,
       providers,
     }),
-    phys: fixture<NonNullable<AiSystem['phys']>>({
-      staticWorld: fixture<NonNullable<AiSystem['phys']>['staticWorld']>({}),
-    }),
+    phys: fixture<NonNullable<AiSystem['phys']>>({}),
     _frustum: new THREE.Frustum(),
     _mvp: new THREE.Matrix4(),
     _sphere: new THREE.Sphere(),
