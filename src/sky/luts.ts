@@ -74,13 +74,6 @@ const namedLoop = (
 ): void => {
   new LoopNode(nodeArray([spec, callback])).toStack();
 };
-const nestedLoop = (
-  countI: number,
-  countJ: number,
-  callback: (variables: { i: Node<'int'>; j: Node<'int'> }) => void
-): void => {
-  new LoopNode(nodeArray([int(countI), int(countJ), callback])).toStack();
-};
 
 /** 256 x 64 transmittance bake. */
 const transmittanceNode = (
@@ -121,7 +114,8 @@ const multiScatterNode = (
     const fmsTotal = vec3(0).toVar();
     const invSamples = 1 / (SQRT_SAMPLES * SQRT_SAMPLES);
 
-    nestedLoop(SQRT_SAMPLES, SQRT_SAMPLES, ({ i, j }): void => {
+    const samples = { start: 0, end: SQRT_SAMPLES, type: 'int' } as const;
+    Loop(samples, samples, ({ i, j }): void => {
       // Uniform on the sphere: theta linear, cos(phi) linear.
       const theta = float(SK_PI).mul(i.toFloat().add(0.5)).div(SQRT_SAMPLES);
       const phi = acos(float(1).sub(j.toFloat().add(0.5).mul(2).div(SQRT_SAMPLES)));

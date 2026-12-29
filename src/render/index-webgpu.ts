@@ -10,7 +10,6 @@ import type {
 import { positionWorld, uniform } from 'three/tsl';
 import {
   DirectionalLight,
-  Light,
   PCFShadowMap,
   PointLight,
   RenderTarget,
@@ -198,10 +197,6 @@ export class RenderSystem {
   }
 
   _tagPrepassMesh = (object: Object3D): void => {
-    if (object instanceof Light) {
-      object.layers.enable(1);
-      return;
-    }
     if (!isMesh(object)) return;
     const mesh = object;
     const material = mesh.material;

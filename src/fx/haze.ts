@@ -46,8 +46,7 @@ export class HazeSystem {
   }
 
   /** Stage both transparent sides of the offset sprites for the boot graph
-   * warm (nesting depth is part of Three's render-context key): zero vertices,
-   * no particles. Returns the restore. */
+   * warm: zero vertices, no particles. Returns the restore. */
   stageWarmup(): () => void {
     if (!this.rt) throw new Error('[haze] target not ready');
     const geometry = this.layer.geometry,
