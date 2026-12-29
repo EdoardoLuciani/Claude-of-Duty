@@ -27,6 +27,7 @@ export class GrenadeHand {
   /** Grenades left to throw. */
   count: number = GRENADES_PER_LIFE;
   private throwPos: THREE.Vector3 = new THREE.Vector3();
+  private reach: THREE.Vector3 = new THREE.Vector3();
 
   constructor(private readonly weapons: WeaponSystem) {}
 
@@ -159,6 +160,13 @@ export class GrenadeHand {
     const speed = long ? GRENADE_LONG_SPEED : GRENADE_SPEED;
     const up = long ? GRENADE_LONG_UP : GRENADE_SHORT_UP;
     const at = weapons.viewmodel.heldGrenade.releasePoint(this.throwPos);
+    // Up against a wall the hand reaches through it: let go on the near side.
+    const { physics } = weapons;
+    const eye = player.eyePosition;
+    const reach = this.reach.subVectors(at, eye);
+    const length = reach.length();
+    const hit = physics.sphereCast(eye, reach, GRENADE_BODY.radius, length, physics.MASK.DEBRIS);
+    if (hit.hit) at.copy(eye).addScaledVector(reach, hit.distance / length);
     this.spawn(
       at,
       {

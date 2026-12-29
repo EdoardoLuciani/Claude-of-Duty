@@ -34,6 +34,7 @@ import {
   initializeWeaponStates,
   presentationViewmodel,
 } from '../lib/player-fixture.ts';
+import { addTriangles } from '../lib/static-world.ts';
 
 // ---- fakes ---------------------------------------------------------------
 
@@ -724,5 +725,30 @@ assert.equal(radio.callStrike(aimed, caller), false, 'no approach under solid co
 assert(!radio.airborne);
 radio.dispose();
 assert.equal(radio.missile.parent, null);
+
+// ---- up against a wall the hand reaches through it; the grenade must not ---
+const wallZ = -0.33;
+addTriangles(
+  physics.staticWorld,
+  [-9, -9, wallZ, 9, -9, wallZ, 0, 9, wallZ, 9, -9, wallZ, -9, -9, wallZ, 0, 9, wallZ],
+  'concrete'
+);
+physics.staticWorld.build();
+resetLive();
+for (const reach of [0.3, 0.35, 0.45]) {
+  vm.heldGrenade.releasePoint = (out): THREE.Vector3 => out.set(0.1, 1.6, -reach);
+  wp.grenade.count = 1;
+  pressG();
+  input._rmbPressed = true;
+  step();
+  input._rmbPressed = false;
+  step();
+  wp._onClipEvent('grenade:release', 'grenadeThrow');
+  wp._onClipEvent('grenade:done', 'grenadeThrow');
+  for (let i = 0; i < 30; i++) physics.fixedUpdate(1 / 120);
+  assert(bodies[0].position.z > wallZ, `hand ${reach} m ahead: grenade stays on the near side`);
+  assert(bodies[0].linearVelocity.z > 0, 'and bounces back');
+  resetLive();
+}
 
 console.log('Grenade + radio smoke checks passed');
