@@ -314,7 +314,6 @@ export class WorldSystem {
     return this.queries.ladderAt(x, y, z);
   }
 
-  // Engine teardown disposes every system, even one whose init never ran or failed.
   dispose(): void {
     this._offRestart?.();
     this.renderSystem?.setStaticShadowCasters([]);

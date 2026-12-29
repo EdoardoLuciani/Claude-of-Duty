@@ -1316,7 +1316,6 @@ export class AiSystem {
     }
   }
 
-  // Engine teardown disposes every system, even one whose init never ran or failed.
   dispose(): void {
     for (const off of this._off) off();
     for (const a of this.agents) a.dispose();

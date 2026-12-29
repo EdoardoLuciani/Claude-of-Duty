@@ -786,7 +786,6 @@ export class PlayerSystem {
     this._endDeath();
   }
 
-  // Engine teardown disposes every system, even one whose init never ran or failed.
   dispose(): void {
     for (const off of this._offEvents) off();
     this._offEvents.length = 0;

@@ -84,12 +84,13 @@ export class FxSystem {
   declare viewLights: LightPool;
   declare shells: ShellSystem;
   declare ambience: Ambience;
-  /** Lighting inputs; they follow the renderer's active sun. */
-  _ambTop: THREE.Vector3 = new THREE.Vector3(0.42, 0.5, 0.66);
-  _ambBot: THREE.Vector3 = new THREE.Vector3(0.2, 0.17, 0.14);
-  _sunCol: THREE.Vector3 = new THREE.Vector3(1, 0.93, 0.82);
-  _sunView: THREE.Vector3 = new THREE.Vector3(0, 1, 0);
-  _upView: THREE.Vector3 = new THREE.Vector3(0, 1, 0);
+  // Lighting inputs, set from the active sun by _syncLighting().
+  _ambTop: THREE.Vector3 = new THREE.Vector3();
+  _ambBot: THREE.Vector3 = new THREE.Vector3();
+  _sunCol: THREE.Vector3 = new THREE.Vector3();
+  _sunView: THREE.Vector3 = new THREE.Vector3();
+  _upView: THREE.Vector3 = new THREE.Vector3();
+  // Scratch.
   _p: THREE.Vector3 = new THREE.Vector3();
   _n: THREE.Vector3 = new THREE.Vector3();
   _p2: THREE.Vector3 = new THREE.Vector3();
@@ -101,7 +102,7 @@ export class FxSystem {
   _off: Array<() => void> = [];
   /** Capture staging installed by `src/dev/`; null in normal play. */
   _debugTick: ((dt: number) => void) | null = null;
-  declare _sunFactor: number;
+  _sunFactor: number = 0;
   _suppressDecals: boolean = false;
   static readonly id = 'fx';
   static readonly deps: SystemId[] = ['render', 'materials', 'physics'];
@@ -192,7 +193,6 @@ export class FxSystem {
       motes: mote,
     });
 
-    // scratch
     this._decalOpts = {
       point: this._p,
       normal: this._n,
@@ -224,8 +224,6 @@ export class FxSystem {
     on('actor:death', (e): void => this.onActorDeath(e));
     on('player:land', (e): void => this.onLand(e));
     on('player:footstep', (e): void => this.onFootstep(e));
-
-    this._debugTick = null;
 
     console.info(
       `[fx] atlases ${atlasSize}px in ${bakeMs.toFixed(0)}ms · particles ` +
@@ -679,7 +677,6 @@ export class FxSystem {
     l.uniforms.uUpView.value.copy(this._upView);
   }
 
-  // Engine teardown disposes every system, even one whose init never ran or failed.
   dispose(): void {
     for (const off of this._off.splice(0)) off();
     for (const l of [this.lit, this.add, this.motes, this.viewAdd, this.viewLit]) {

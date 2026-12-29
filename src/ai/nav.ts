@@ -501,8 +501,7 @@ export class SurfaceNav {
                 };
                 // Pinned Detour may omit offmesh flags when a portal equals the
                 // straight start/end. The complete corridor is authoritative.
-                // The leg callback may clear `valid`.
-                for (let i = 0; i < path.polys.size && valid; i++) {
+                for (let i = 0; i < path.polys.size; i++) {
                   const ref = path.polys.get(i);
                   if (this.mesh.getTileAndPolyByRef(ref).poly.getType() === 0) continue;
                   const link = this.ladderLinks.get(ref),

@@ -1031,7 +1031,6 @@ export class PhysicsSystem {
     for (let i = 0; i < this.ragdolls.length; i++) this.ragdolls[i].writeToSkeleton();
   }
 
-  // Engine teardown disposes every system, even one whose init never ran or failed.
   dispose(): void {
     this.ctx?.events.off('explosion', this._onExplosion);
     this.bodies.clear();

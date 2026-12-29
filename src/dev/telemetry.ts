@@ -621,7 +621,6 @@ export class TelemetrySystem {
       : `TELEMETRY ${this.exported ? 'EXPORTED' : 'STOPPED · F8 EXPORT'}`;
   }
 
-  // Engine teardown disposes every system, even one whose init never ran or failed.
   dispose(): void {
     for (const off of this._off.splice(0)) off();
     this.badge?.remove();

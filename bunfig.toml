@@ -22,10 +22,7 @@ denyWarnings = true
 reportUnusedDisableDirectives = "warn"
 
 [lint.rules]
-"typescript/explicit-function-return-type" = [
-  "error",
-  { allowTypedFunctionExpressions = true, allowHigherOrderFunctions = true, allowDirectConstAssertionInArrowFunctions = false },
-]
+"typescript/explicit-function-return-type" = "error"
 "typescript/no-floating-promises" = "error"
 "typescript/no-misused-promises" = "error"
 "typescript/no-unsafe-type-assertion" = "error"
