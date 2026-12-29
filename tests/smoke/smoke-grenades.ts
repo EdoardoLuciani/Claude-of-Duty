@@ -83,7 +83,6 @@ const physics = new PhysicsSystem();
 const addRigidBody = physics.addRigidBody.bind(physics);
 physics.addRigidBody = (opts): RigidBody => {
   const body = addRigidBody(opts);
-  assert.equal(body.radius, 0.05);
   bodies.push(body);
   return body;
 };

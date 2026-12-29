@@ -4,6 +4,7 @@ import { bindingLabel } from '../core/bindings.ts';
 import type { EngineContext } from '../core/context.ts';
 import {
   clearGrenades,
+  GRENADE_BODY,
   GRENADE_DAMAGE,
   GRENADE_FUSE,
   GRENADE_RADIUS,
@@ -138,14 +139,10 @@ export class GrenadeHand {
     mesh.position.set(position.x, position.y, position.z);
     weapons.ctx.scene.add(mesh);
     const body = weapons.physics.addRigidBody({
-      radius: 0.05,
-      mass: 0.42,
+      ...GRENADE_BODY,
       position,
       velocity,
-      restitution: 0.28,
-      friction: 0.7,
       object3D: mesh,
-      surfaceType: 'metal',
     });
     this.live.push({ body, mesh, fuse, source });
   }

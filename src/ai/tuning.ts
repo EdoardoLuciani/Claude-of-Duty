@@ -82,7 +82,6 @@ export const GRENADE = Object.freeze({
   maxSpeed: 24,
   minSpeed: 8,
   rangeMargin: 0.95,
-  radius: 0.05,
   landingTolerance: 0.2,
 });
 

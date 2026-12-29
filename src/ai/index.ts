@@ -8,7 +8,13 @@ import * as THREE from 'three';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
 import type { EngineEventMap } from '../core/events.ts';
-import { clearGrenades, GRENADE_FUSE, type LiveGrenade, updateGrenades } from '../core/grenades.ts';
+import {
+  clearGrenades,
+  GRENADE_BODY,
+  GRENADE_FUSE,
+  type LiveGrenade,
+  updateGrenades,
+} from '../core/grenades.ts';
 import { isPlayerActor } from '../core/guards.ts';
 import { SPEED_OF_SOUND } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
@@ -891,8 +897,8 @@ export class AiSystem {
     arc.dz = target.z - from.z;
     arc.dist = Math.hypot(arc.dx, arc.dz);
     // Probe from the target's elevation, not the thrower's floor/roof.
-    const floor = this.groundAt(target.x, target.z, target.y + GRENADE.radius);
-    arc.y = (Number.isFinite(floor) ? floor : target.y) + GRENADE.radius;
+    const floor = this.groundAt(target.x, target.z, target.y + GRENADE_BODY.radius);
+    arc.y = (Number.isFinite(floor) ? floor : target.y) + GRENADE_BODY.radius;
     const dy = arc.y - from.y;
     const g = Math.abs(this.phys.gravity);
     if (arc.dist < 0.5 || g <= 0) return arc;
@@ -932,7 +938,7 @@ export class AiSystem {
       vy += this.phys.gravity * h;
       step.set(vx * h, vy * h, vz * h);
       const length = step.length();
-      const hit = this.phys.sphereCast(p, step, GRENADE.radius, length, this.phys.MASK.DEBRIS);
+      const hit = this.phys.sphereCast(p, step, GRENADE_BODY.radius, length, this.phys.MASK.DEBRIS);
       p.addScaledVector(step, hit.hit ? hit.distance / length : 1);
       if (hit.hit) return p.distanceToSquared(out) <= GRENADE.landingTolerance ** 2 ? arc.dist : -1;
     }
@@ -947,16 +953,12 @@ export class AiSystem {
     mesh.position.copy(from);
     this.root.add(mesh);
     const body = phys.addRigidBody({
-      radius: GRENADE.radius,
-      mass: 0.42,
+      ...GRENADE_BODY,
       // Keep free-flight drag consistent with the safety prediction.
       linearDamping: 0,
       position: from,
       velocity: { x: (dx / dist) * vh, y: vy, z: (dz / dist) * vh },
-      restitution: 0.28,
-      friction: 0.7,
       object3D: mesh,
-      surfaceType: 'metal',
     });
     this._grenades.push({ body, mesh, fuse: GRENADE_FUSE, source: agent });
     agent.animator.fire(0.35);
