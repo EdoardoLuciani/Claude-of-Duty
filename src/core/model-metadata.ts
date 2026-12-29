@@ -108,6 +108,9 @@ export interface WorldManifest {
   lights: Array<{
     kind: string;
     position: ModelVec3;
+    direction?: ModelVec3 | undefined;
+    angle?: number | undefined;
+    penumbra?: number | undefined;
     color: ModelVec3;
     range: number;
     dayCd: number;

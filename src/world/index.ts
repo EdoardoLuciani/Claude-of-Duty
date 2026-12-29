@@ -62,8 +62,12 @@ export class WorldSystem {
   declare _outage: { elapsed: number };
   declare _streetlightPower: number;
   declare _offRestart: (() => void) | null;
-  readonly practicals: { light: THREE.PointLight; day: number; night: number; street: boolean }[] =
-    [];
+  readonly practicals: {
+    light: THREE.PointLight | THREE.SpotLight;
+    day: number;
+    night: number;
+    street: boolean;
+  }[] = [];
   declare lampLens: WorldMaterial;
   declare _lampMix: number;
   declare _lampPower: number;
@@ -191,7 +195,9 @@ export class WorldSystem {
     this._addLights(meta.lights);
     this.renderSystem.setLampShadows(
       new LampShadows(
-        this.practicals.filter((p): boolean => p.street).map((p): THREE.PointLight => p.light),
+        this.practicals
+          .filter((p): boolean => p.street)
+          .map((p): THREE.PointLight | THREE.SpotLight => p.light),
         (origin, direction, far): number => {
           const hit = physics.raycast(origin, direction, far, physics.MASK.SIGHT);
           return hit.hit ? hit.distance : far;
@@ -241,10 +247,35 @@ export class WorldSystem {
       const day = entry.dayCd / SCENE_LUX;
       const night = entry.nightCd / SCENE_LUX;
       const street = entry.kind !== 'interior';
-      const light = new THREE.PointLight(color, day, entry.range, 2);
-      light.position.fromArray(entry.position);
-      light.castShadow = false;
-      this.root.add(light);
+      let light: THREE.PointLight | THREE.SpotLight;
+      if (entry.direction) {
+        const spot = new THREE.SpotLight(
+          color,
+          day,
+          entry.range,
+          entry.angle ?? (70 * Math.PI) / 180,
+          entry.penumbra ?? 0.55,
+          2
+        );
+        spot.position.fromArray(entry.position);
+        spot.target.position.set(
+          entry.position[0] + entry.direction[0],
+          entry.position[1] + entry.direction[1],
+          entry.position[2] + entry.direction[2]
+        );
+        spot.castShadow = false;
+        this.root.add(spot, spot.target);
+        spot.updateMatrixWorld();
+        spot.target.updateMatrixWorld();
+        light = spot;
+      } else {
+        const point = new THREE.PointLight(color, day, entry.range, 2);
+        point.position.fromArray(entry.position);
+        point.castShadow = false;
+        this.root.add(point);
+        point.updateMatrixWorld();
+        light = point;
+      }
       this.practicals.push({ light, day, night, street });
     }
     this.lampLens = this._material('lamp_lens');

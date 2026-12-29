@@ -636,6 +636,9 @@ export function trainingMetadata(A: Assembler): BuildMetadata {
     lights: WORK_LIGHTS.map(({ x, y, z, range }): WorldManifest['lights'][number] => ({
       kind: 'street',
       position: [x, y - 0.24, z],
+      direction: [0, -1, 0],
+      angle: (72 * Math.PI) / 180,
+      penumbra: 0.5,
       color: [1, 0.65, 0.34],
       range,
       dayCd: 0,

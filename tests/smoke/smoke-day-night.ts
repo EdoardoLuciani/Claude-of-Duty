@@ -295,6 +295,9 @@ WorldSystem.prototype._addLights.call(world, [
     kind: 'street',
     color: [1, 0.5, 0.2],
     position: [0, 3, 0],
+    direction: [0, -1, 0],
+    angle: (70 * Math.PI) / 180,
+    penumbra: 0.55,
     range: 12,
     dayCd: 0,
     nightCd: 250,
@@ -302,6 +305,8 @@ WorldSystem.prototype._addLights.call(world, [
   { kind: 'interior', color: [1, 1, 1], position: [4, 2, 0], range: 8, dayCd: 64, nightCd: 64 },
 ]);
 const [{ light: lamp }, { light: bulb }] = world.practicals;
+assert.ok(lamp instanceof THREE.SpotLight, 'directional street lamp builds a SpotLight');
+assert.ok(bulb instanceof THREE.PointLight, 'bare interior bulb builds a PointLight');
 assert.ok(
   Math.abs(lamp.color.r * 0.2126 + lamp.color.g * 0.7152 + lamp.color.b * 0.0722 - 1) < 1e-12
 );
@@ -319,8 +324,9 @@ assert.equal(lamp.intensity, 250 / SCENE_LUX);
 
 // A wall 5 m along +X stops a street lamp's light behind it and nowhere else.
 {
-  const street = new THREE.PointLight(0xffffff, 1, 22);
+  const street = new THREE.SpotLight(0xffffff, 1, 22, (70 * Math.PI) / 180, 0.55, 2);
   street.position.set(0, 5, 0);
+  street.target.position.set(0, 4, 0);
   const shadows = new LampShadows([street], (origin, direction, far): number => {
     const t = direction.x > 0 ? (5 - origin.x) / direction.x : far;
     const ground = direction.y < 0 ? -origin.y / direction.y : far;

@@ -102,7 +102,7 @@ export class RenderSystem {
   _viewLightPosition: Vector3 = new Vector3();
   declare viewPracticals: Array<{
     light: PointLight;
-    source: PointLight | null;
+    source: PointLight | SpotLight | null;
     score: number;
   }>;
   declare _cascadeReceiver: ReturnType<typeof createCascadeReceiver>;

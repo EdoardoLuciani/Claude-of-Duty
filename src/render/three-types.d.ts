@@ -71,7 +71,7 @@ declare module 'three/examples/jsm/lighting/ClusteredLighting.js' {
 // that src/render/lamp-shadows.ts extends.
 declare module 'three/examples/jsm/tsl/lighting/ClusteredLightsNode.js' {
   export default interface ClusteredLightsNode {
-    _lightsTexture: import('three').DataTexture & { image: { data: Float32Array; width: number } };
+    _lightsTexture: import('three').DataTexture;
     _lightSortOrder: number[];
     _updateLightsTexture(camera: import('three').Camera): void;
     _getLightData(index: Node<'int'>): {

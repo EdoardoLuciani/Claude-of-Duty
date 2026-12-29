@@ -10,16 +10,17 @@ import {
   mix,
   normalWorldGeometry,
   positionWorld,
-  select,
   step,
   storage,
   textureLoad,
   vec2,
 } from 'three/tsl';
 import { StorageBufferAttribute, Vector3 } from 'three/webgpu';
-import type { Camera, Light, Node, PointLight } from 'three/webgpu';
+import type { Camera, Light, Node, PointLight, SpotLight } from 'three/webgpu';
 
-/** Directions per side of a lamp's table; 128 is about 25 cm of wall seen from 10 m. */
+export type ShadowedLamp = PointLight | SpotLight;
+
+/** Directions per side of a lamp's lower-hemisphere table; 128 is ~12 cm of wall at 5 m. */
 const SIZE = 128;
 /** Rays start clear of the lamp's own glass and bracket. */
 const CLEARANCE = 0.6;
@@ -36,24 +37,24 @@ export type WallDistance = (origin: Vector3, direction: Vector3, far: number) =>
 const _direction = new Vector3();
 const _origin = new Vector3();
 
-/** Octahedral map with straight down in the middle, so its seams point at the sky. */
+/** Lower-hemisphere octahedral map: straight down at the center, horizon on the edges. */
 function decode(u: number, v: number, out: Vector3): Vector3 {
-  const x = u * 2 - 1,
-    z = v * 2 - 1,
-    y = Math.abs(x) + Math.abs(z) - 1;
-  const fold = Math.max(y, 0);
-  return out.set(x - Math.sign(x) * fold, y, z - Math.sign(z) * fold).normalize();
+  const s = u * 2 - 1,
+    t = v * 2 - 1;
+  const x = (s + t) * 0.5,
+    z = (s - t) * 0.5;
+  return out.set(x, -(1 - Math.abs(x) - Math.abs(z)), z).normalize();
 }
 
 /**
- * How far each street lamp's light travels before static geometry stops it. The lamps never
- * move, so this is traced once at load; a shadow map per lamp would exceed the texture slots.
+ * How far each street lamp's downward light travels before static geometry stops it. The lamps
+ * never move, so this is traced once at load; a shadow map per lamp would exceed texture slots.
  */
 export class LampShadows {
   readonly reach: Float32Array<ArrayBuffer>;
-  readonly lights: readonly PointLight[];
+  readonly lights: readonly ShadowedLamp[];
 
-  constructor(lights: readonly PointLight[], wallDistance: WallDistance) {
+  constructor(lights: readonly ShadowedLamp[], wallDistance: WallDistance) {
     this.lights = lights;
     this.reach = new Float32Array(Math.max(1, lights.length) * SIZE * SIZE);
     const traced = new Float32Array(SIZE * SIZE);
@@ -76,16 +77,17 @@ export class LampShadows {
   }
 
   /** Share of `light` that reaches `point`: 1 for lights without a table. */
-  visibility(light: PointLight, point: Vector3): number {
+  visibility(light: ShadowedLamp, point: Vector3): number {
     const layer = this.lights.indexOf(light);
     if (layer < 0) return 1;
     const { x, y, z } = _direction.subVectors(point, light.position);
-    const distance = Math.hypot(x, y, z),
-      sum = Math.abs(x) + Math.abs(y) + Math.abs(z);
-    let u = x / sum,
-      v = z / sum;
-    if (y > 0)
-      [u, v] = [(1 - Math.abs(v)) * (u < 0 ? -1 : 1), (1 - Math.abs(u)) * (v < 0 ? -1 : 1)];
+    const distance = Math.hypot(x, y, z);
+    const ry = Math.min(y, 0);
+    const sum = Math.max(Math.abs(x) - ry + Math.abs(z), 1e-6);
+    const px = x / sum,
+      pz = z / sum;
+    const u = px + pz,
+      v = px - pz;
     const s = Math.min(SIZE - 1, Math.max(0, (u * 0.5 + 0.5) * SIZE - 0.5)),
       t = Math.min(SIZE - 1, Math.max(0, (v * 0.5 + 0.5) * SIZE - 0.5));
     const x0 = Math.floor(s),
@@ -102,48 +104,57 @@ export class LampShadows {
   }
 }
 
-/** Rows of Three's light texture. A point light's spot offset may be any value up to -1. */
+/** Position row of Three's clustered light texture. */
 const POSITION_ROW = 0;
-const SPOT_ROW = 2;
 
 class LampLightsNode extends ClusteredLightsNode {
   private readonly lamps: readonly Light[];
   private readonly table: Node<'float'> & { element(index: Node<'int'>): Node<'float'> };
+  private readonly layerData: Int32Array;
+  private readonly layerAttr: StorageBufferAttribute;
+  private readonly layers: Node<'int'> & { element(index: Node<'int'>): Node<'int'> };
 
   constructor(lamps: readonly Light[], table: StorageBufferAttribute) {
     super();
     this.lamps = lamps;
     this.table = storage(table, 'float').toReadOnly();
+    this.layerData = new Int32Array(this.maxLights).fill(-1);
+    this.layerAttr = new StorageBufferAttribute(this.layerData, 1);
+    this.layers = storage(this.layerAttr, 'int').toReadOnly();
   }
 
   override _updateLightsTexture(camera: Camera): void {
     super._updateLightsTexture(camera);
-    const { data, width } = this._lightsTexture.image;
+    let dirty = false;
     for (let i = 0; i < this._lightSortOrder.length; i++) {
       const layer = this.lamps.indexOf(this.clusteredLights[this._lightSortOrder[i]]);
-      if (layer >= 0) data[(SPOT_ROW * width + i) * 4 + 3] = -2 - layer;
+      if (this.layerData[i] !== layer) {
+        this.layerData[i] = layer;
+        dirty = true;
+      }
     }
+    if (dirty) this.layerAttr.needsUpdate = true;
   }
 
   override _getLightData(index: Node<'int'>): ReturnType<ClusteredLightsNode['_getLightData']> {
     const light = super._getLightData(index);
     const position = textureLoad(this._lightsTexture, ivec2(index, POSITION_ROW)).xyz;
-    return { ...light, color: light.color.mul(this.visibility(position, light.spotOffset)) };
+    const layer = this.layers.element(index);
+    return { ...light, color: light.color.mul(this.visibility(position, layer)) };
   }
 
   /** The shader's copy of `LampShadows.visibility`. */
-  private visibility(position: Node<'vec3'>, spotOffset: Node<'float'>): Node<'float'> {
+  private visibility(position: Node<'vec3'>, layer: Node<'int'>): Node<'float'> {
     return Fn((): Node<'float'> => {
       const lit = float(1).toVar();
-      If(spotOffset.lessThan(-1.5), (): void => {
+      If(layer.greaterThanEqual(int(0)), (): void => {
         const ray = positionWorld.add(normalWorldGeometry.mul(NORMAL_OFFSET)).sub(position).toVar();
         const distance = ray.length().sub(BIAS).toVar();
-        const size = abs(ray).toVar();
-        const p = ray.xz.div(size.x.add(size.y).add(size.z)).toVar();
-        const folded = abs(p.yx)
-          .oneMinus()
-          .mul(step(vec2(0), p).mul(2).sub(1));
-        const uv = select(ray.y.greaterThan(0), folded, p).mul(0.5).add(0.5);
+        const ry = ray.y.min(0);
+        const sum = abs(ray.x).add(ry.negate()).add(abs(ray.z)).max(1e-6);
+        const px = ray.x.div(sum),
+          pz = ray.z.div(sum);
+        const uv = vec2(px.add(pz), px.sub(pz)).mul(0.5).add(0.5);
         const texel = uv
           .mul(SIZE)
           .sub(0.5)
@@ -151,9 +162,7 @@ class LampLightsNode extends ClusteredLightsNode {
           .toVar();
         const base = texel.floor().toVar();
         const f = texel.sub(base);
-        const start = int(spotOffset.negate().sub(1.5))
-          .mul(SIZE * SIZE)
-          .toVar();
+        const start = layer.mul(SIZE * SIZE).toVar();
         const at = (dx: number, dy: number): Node<'float'> => {
           const cell = base.add(vec2(dx, dy)).min(SIZE - 1);
           const reach = this.table.element(start.add(int(cell.y).mul(SIZE)).add(int(cell.x)));
