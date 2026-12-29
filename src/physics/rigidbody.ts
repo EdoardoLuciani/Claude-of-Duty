@@ -447,8 +447,7 @@ export class RigidBodyWorld {
       const free = candidates === 0;
       const step = free ? (sub - s) * h : h;
       b.position.addScaledVector(b.linearVelocity, step);
-      if (free) integrateQuaternionExact(b.quaternion, b.angularVelocity, step);
-      else integrateQuaternion(b.quaternion, b.angularVelocity, step);
+      integrateQuaternion(b.quaternion, b.angularVelocity, step);
       b.updateInertiaWorld();
       if (free) break;
       const n = this._collect(b, candidates);
@@ -670,7 +669,6 @@ export class RigidBodyWorld {
         const angTerm =
           (iay * rz - iaz * ry) * nx + (iaz * rx - iax * rz) * ny + (iax * ry - iay * rx) * nz;
         const kn = im + angTerm;
-        if (kn <= 1e-9) continue;
 
         // No Baumgarte velocity bias here on purpose: injecting positional
         // error as velocity leaves a resting body with a permanent residual
@@ -691,7 +689,7 @@ export class RigidBodyWorld {
         let tx = vx - nx * vnn,
           ty = vy - ny * vnn,
           tz = vz - nz * vnn;
-        const tl = Math.hypot(tx, ty, tz);
+        const tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
         if (tl > 1e-6) {
           tx /= tl;
           ty /= tl;
@@ -704,27 +702,24 @@ export class RigidBodyWorld {
           const jz = iw[2] * rtx + iw[5] * rty + iw[8] * rtz;
           const angT =
             (jy * rz - jz * ry) * tx + (jz * rx - jx * rz) * ty + (jx * ry - jy * rx) * tz;
-          const kt = im + angT;
-          if (kt > 1e-9) {
-            const jt = -tl / kt;
-            const ct = this._ct;
-            const t = k * 3;
-            let fx = ct[t] + tx * jt,
-              fy = ct[t + 1] + ty * jt,
-              fz = ct[t + 2] + tz * jt;
-            const f = Math.hypot(fx, fy, fz);
-            const maxF = this._cf[k] * total;
-            if (f > maxF) {
-              const s = maxF / f;
-              fx *= s;
-              fy *= s;
-              fz *= s;
-            }
-            applyImpulse(b, fx - ct[t], fy - ct[t + 1], fz - ct[t + 2], rx, ry, rz, iw);
-            ct[t] = fx;
-            ct[t + 1] = fy;
-            ct[t + 2] = fz;
+          const jt = -tl / (im + angT);
+          const ct = this._ct;
+          const t = k * 3;
+          let fx = ct[t] + tx * jt,
+            fy = ct[t + 1] + ty * jt,
+            fz = ct[t + 2] + tz * jt;
+          const f = Math.sqrt(fx * fx + fy * fy + fz * fz);
+          const maxF = this._cf[k] * total;
+          if (f > maxF) {
+            const s = maxF / f;
+            fx *= s;
+            fy *= s;
+            fz *= s;
           }
+          applyImpulse(b, fx - ct[t], fy - ct[t + 1], fz - ct[t + 2], rx, ry, rz, iw);
+          ct[t] = fx;
+          ct[t + 1] = fy;
+          ct[t + 2] = fz;
         }
       }
     }
@@ -785,42 +780,14 @@ function applyImpulse(
 }
 
 const _deltaRotation = new THREE.Quaternion();
-/**
- * Exact rotation for a constant world-space angular velocity, for free flight.
- * Contact steps keep the first-order integrator below: its slight per-step
- * under-rotation is damping the resting-contact solver relies on to sleep.
- */
-function integrateQuaternionExact(q: THREE.Quaternion, w: THREE.Vector3, dt: number): void {
+/** Exact rotation for a constant world-space angular velocity. */
+function integrateQuaternion(q: THREE.Quaternion, w: THREE.Vector3, dt: number): void {
   const speed = w.length();
   if (speed === 0) return;
   const halfAngle = speed * dt * 0.5;
   const scale = Math.sin(halfAngle) / speed;
   _deltaRotation.set(w.x * scale, w.y * scale, w.z * scale, Math.cos(halfAngle));
   q.premultiply(_deltaRotation).normalize();
-}
-
-function integrateQuaternion(q: THREE.Quaternion, w: THREE.Vector3, dt: number): void {
-  const wx = w.x * dt * 0.5,
-    wy = w.y * dt * 0.5,
-    wz = w.z * dt * 0.5;
-  const x = q.x,
-    y = q.y,
-    z = q.z,
-    s = q.w;
-  q.x = x + (wx * s + wy * z - wz * y);
-  q.y = y + (wy * s + wz * x - wx * z);
-  q.z = z + (wz * s + wx * y - wy * x);
-  q.w = s - (wx * x + wy * y + wz * z);
-  const l = Math.hypot(q.x, q.y, q.z, q.w);
-  if (l > 1e-9) {
-    const i = 1 / l;
-    q.x *= i;
-    q.y *= i;
-    q.z *= i;
-    q.w *= i;
-  } else {
-    q.set(0, 0, 0, 1);
-  }
 }
 
 /* quaternion-rotate a local vector, component at a time (no allocations) */

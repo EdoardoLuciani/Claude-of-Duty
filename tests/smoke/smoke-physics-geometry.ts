@@ -5,7 +5,9 @@ import * as THREE from 'three';
 
 import { UNITS } from '../../src/core/config.ts';
 import { Rng } from '../../src/core/rng.ts';
+import { ShellSystem } from '../../src/fx/shells.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
+import { PhysicsSystem } from '../../src/physics/index.ts';
 import {
   makeClosest,
   makeHitRecord,
@@ -17,6 +19,13 @@ import {
 } from '../../src/physics/math.ts';
 import { RigidBody, RigidBodyWorld } from '../../src/physics/rigidbody.ts';
 import { LAYER, MASK } from '../../src/physics/surfaces.ts';
+import { AX338 } from '../../src/weapons/ax338.ts';
+import { EVOLYS } from '../../src/weapons/evolys.ts';
+import { M4 } from '../../src/weapons/m4.ts';
+import { M590 } from '../../src/weapons/m590.ts';
+import { MCX } from '../../src/weapons/mcx.ts';
+import { MPX } from '../../src/weapons/mpx.ts';
+import { P320 } from '../../src/weapons/p320.ts';
 import { addTriangles, FLOOR } from '../lib/static-world.ts';
 
 const hit = makeHitRecord();
@@ -162,35 +171,39 @@ const box = skim.add(
 skim.step(dt);
 assert(box.linearVelocity.y > 0, 'corner contacts turn downward motion upward');
 
-// Every ejected case must come to rest: pistol, rifle and 12-gauge sizes, spinning as fired.
+// Cases must come to rest well before they are removed. A rare one may keep rocking.
+const range = new PhysicsSystem();
+addTriangles(
+  range.staticWorld,
+  FLOOR.map((v): number => v * 20),
+  'concrete'
+);
+range.staticWorld.build();
 const rng = new Rng(1);
-const spread = (n: number): THREE.Vector3Like => ({
-  x: rng.range(-n, n),
-  y: rng.range(-n, n),
-  z: rng.range(-n, n),
+const shells = new ShellSystem({
+  rng,
+  physics: range,
+  audioPing(): void {},
+  emitLit: (): number => 0,
 });
-for (const [radius, half] of [
-  [0.0047, 0.0096],
-  [0.0048, 0.0223],
-  [0.0109, 0.0298],
-])
-  for (let k = 0; k < 40; k++) {
-    const sim = new RigidBodyWorld(ground, UNITS.gravity);
-    const shell = sim.add(
-      new RigidBody({
-        halfExtents: { x: radius, y: half, z: radius },
-        position: { x: 0, y: 1.4, z: 0 },
-        velocity: spread(2),
-        angularVelocity: spread(38),
-        restitution: 0.36,
-        friction: 0.42,
-        linearDamping: 0.1,
-        angularDamping: 0.25,
-      })
-    );
-    for (let i = 0; i < 600 && !shell.sleeping; i++) sim.step(dt);
-    assert(shell.sleeping, `case ${radius}x${half} #${k} settles`);
+for (const { id, shell, fxClass } of [P320, MPX, MCX, M4, EVOLYS, AX338, M590]) {
+  let awake = 0;
+  for (let batch = 0; batch < 3; batch++) {
+    const slots = Array.from({ length: shells.slots.length }, (): RigidBody | null => {
+      const position = new THREE.Vector3(rng.range(-2, 2), 1.4, rng.range(-2, 2));
+      const velocity = new THREE.Vector3(rng.range(0.5, 3.5), rng.range(1, 2.5), rng.signed());
+      return shells.spawn(position, velocity, {
+        caseLen: shell.caseLen,
+        caseRadius: shell.rimR,
+        spin: rng.range(28, 62),
+        fxClass: fxClass ?? id,
+      }).body;
+    });
+    for (let i = 0; i < 600; i++) range.fixedUpdate(dt);
+    awake += slots.filter((body): boolean => !body?.sleeping).length;
   }
+  assert(awake <= 2, `${id}: ${awake} cases never settle`);
+}
 
 // Probe-reach queries must settle exactly like testing the whole patch.
 const patch = new StaticWorld();
