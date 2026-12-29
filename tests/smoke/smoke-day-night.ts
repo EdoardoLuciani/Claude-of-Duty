@@ -295,9 +295,6 @@ WorldSystem.prototype._addLights.call(world, [
     kind: 'street',
     color: [1, 0.5, 0.2],
     position: [0, 3, 0],
-    direction: [0, -1, 0],
-    angle: (70 * Math.PI) / 180,
-    penumbra: 0.55,
     range: 12,
     dayCd: 0,
     nightCd: 250,
@@ -305,8 +302,8 @@ WorldSystem.prototype._addLights.call(world, [
   { kind: 'interior', color: [1, 1, 1], position: [4, 2, 0], range: 8, dayCd: 64, nightCd: 64 },
 ]);
 const [{ light: lamp }, { light: bulb }] = world.practicals;
-assert.ok(lamp instanceof THREE.SpotLight, 'directional street lamp builds a SpotLight');
-assert.ok(bulb instanceof THREE.PointLight, 'bare interior bulb builds a PointLight');
+assert.ok(lamp instanceof THREE.SpotLight, 'street lamp builds a SpotLight');
+assert.ok(bulb instanceof THREE.PointLight, 'interior bulb builds a PointLight');
 assert.ok(
   Math.abs(lamp.color.r * 0.2126 + lamp.color.g * 0.7152 + lamp.color.b * 0.0722 - 1) < 1e-12
 );
@@ -332,6 +329,9 @@ assert.equal(lamp.intensity, 250 / SCENE_LUX);
     const ground = direction.y < 0 ? -origin.y / direction.y : far;
     return Math.min(far, t, ground);
   });
+  shadows.attach();
+  assert.equal(street.castShadow, true);
+  assert.ok(street.shadow.shadowNode, 'attaches a custom shadow node without a shadow map');
   const at = (x: number, y: number, z: number): number =>
     shadows.visibility(street, new THREE.Vector3(x, y, z));
   assert.equal(at(-9, 4, 2), 1, 'open air is lit');

@@ -190,8 +190,9 @@ fog/haze → first-person pass → low-health effects → exposure → glare →
   clock (`src/sky/tuning.ts`) runs at separate day and night rates and freezes in Training,
   captures, on death and while paused.
 - Street lamps are downward spotlights with no shadow maps. `src/render/lamp-shadows.ts`
-  traces how far each lamp reaches across the lower hemisphere at load and extends Three's
-  clustered lights to read it; interior point lights ignore walls.
+  traces how far each lamp reaches across the lower hemisphere at load and attaches a
+  storage-backed `light.shadow.shadowNode`; interior point lights stay clustered and ignore
+  walls.
 - World diffuse comes from the baked transfer, not PMREM diffuse. Foreground and skinned
   characters sample worker-traced irradiance probes, falling back to baked air irradiance.
 - Lighting is scene-linear in `SCENE_LUX` units (`src/sky/atmosphere.ts`). Practicals are

@@ -58,8 +58,6 @@ import type { VolumetricBuildOptions } from '../sky/volumetrics.ts';
 import { createAoBilateralBlur } from './ao-blur-webgpu.ts';
 import { createFogCompute } from './fog-compute-webgpu.ts';
 import { createGlare } from './glare-webgpu.ts';
-import { LampLighting } from './lamp-shadows.ts';
-import type { LampShadows } from './lamp-shadows.ts';
 import type { createGradeLut } from './lut.ts';
 import { HALF_FLOAT_MAX, packHdr, preGain } from './pre-gain.ts';
 import { TemporalResolve } from './temporal-resolve.ts';
@@ -82,7 +80,6 @@ export interface PipelineOptions {
   warp?: ((node: TextureNode) => Node<'vec4'>) | null;
   postPasses?: PostPass[];
   afterDepth?: (() => void) | null;
-  lampShadows?: LampShadows | null;
 }
 
 /** Previous-frame clip position of a world point, for POM velocity. */
@@ -110,7 +107,6 @@ export function createWorldViewPipeline(
     warp = null,
     postPasses = [],
     afterDepth = null,
-    lampShadows = null,
   }: PipelineOptions = {}
 ): {
   pipeline: RenderPipeline;
@@ -161,7 +157,7 @@ export function createWorldViewPipeline(
   const guides = taa ? { invariant: true, worldFootprint } : { invariant: true };
   prePass.contextNode = context(guides);
   worldPass.contextNode = context({ ...guides, getOutput: packHdr });
-  const lighting = lampShadows ? new LampLighting(lampShadows) : new ClusteredLighting();
+  const lighting = new ClusteredLighting();
   worldPass.lighting = lighting;
   const worldLights = lighting.getNode(scene);
   const clusterSize = new Vector2();

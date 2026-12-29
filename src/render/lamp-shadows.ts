@@ -1,24 +1,19 @@
-import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
-import ClusteredLightsNode from 'three/addons/tsl/lighting/ClusteredLightsNode.js';
 import {
   abs,
   float,
   Fn,
   If,
   int,
-  ivec2,
   mix,
   normalWorldGeometry,
   positionWorld,
   step,
   storage,
-  textureLoad,
   vec2,
+  vec3,
 } from 'three/tsl';
 import { StorageBufferAttribute, Vector3 } from 'three/webgpu';
-import type { Camera, Light, Node, PointLight, SpotLight } from 'three/webgpu';
-
-export type ShadowedLamp = PointLight | SpotLight;
+import type { Node, PointLight, SpotLight } from 'three/webgpu';
 
 /** Directions per side of a lamp's lower-hemisphere table; 128 is ~12 cm of wall at 5 m. */
 const SIZE = 128;
@@ -33,6 +28,7 @@ const BOUNCE = 0.06;
 
 /** Distance from `origin` along `direction` to the first wall, or `far`. */
 export type WallDistance = (origin: Vector3, direction: Vector3, far: number) => number;
+type ShadowedLamp = PointLight | SpotLight;
 
 const _direction = new Vector3();
 const _origin = new Vector3();
@@ -47,8 +43,9 @@ function decode(u: number, v: number, out: Vector3): Vector3 {
 }
 
 /**
- * How far each street lamp's downward light travels before static geometry stops it. The lamps
- * never move, so this is traced once at load; a shadow map per lamp would exceed texture slots.
+ * How far each street lamp's downward light travels before static geometry stops it.
+ * Lamps never move, so this is traced once at load into one storage buffer and attached
+ * via Three's `light.shadow.shadowNode` — no shadow maps, no extra texture slots.
  */
 export class LampShadows {
   readonly reach: Float32Array<ArrayBuffer>;
@@ -73,6 +70,44 @@ export class LampShadows {
               far = Math.max(far, traced[v * SIZE + u]);
           this.reach[(layer * SIZE + y) * SIZE + x] = far;
         }
+    });
+  }
+
+  /** Attach each lamp's shadow node backed by the shared read-only storage buffer. */
+  attach(): void {
+    const table = storage(new StorageBufferAttribute(this.reach, 1), 'float').toReadOnly();
+    this.lights.forEach((light, layer): void => {
+      const origin = vec3(light.position.x, light.position.y, light.position.z);
+      const rangeSq = float(light.distance * light.distance);
+      const start = int(layer * SIZE * SIZE);
+      light.castShadow = true;
+      light.shadow.shadowNode = Fn((): Node<'float'> => {
+        const lit = float(1).toVar();
+        const ray = positionWorld.add(normalWorldGeometry.mul(NORMAL_OFFSET)).sub(origin).toVar();
+        const distSq = ray.dot(ray);
+        If(ray.y.lessThan(0).and(distSq.lessThan(rangeSq)), (): void => {
+          const distance = distSq.sqrt().sub(BIAS).toVar();
+          const sum = abs(ray.x).add(ray.y.negate()).add(abs(ray.z)).max(1e-6);
+          const px = ray.x.div(sum),
+            pz = ray.z.div(sum);
+          const uv = vec2(px.add(pz), px.sub(pz)).mul(0.5).add(0.5);
+          const texel = uv
+            .mul(SIZE)
+            .sub(0.5)
+            .clamp(0, SIZE - 1)
+            .toVar();
+          const base = texel.floor().toVar();
+          const f = texel.sub(base);
+          const at = (dx: number, dy: number): Node<'float'> => {
+            const cell = base.add(vec2(dx, dy)).min(SIZE - 1);
+            const reach = table.element(start.add(int(cell.y).mul(SIZE)).add(int(cell.x)));
+            return step(distance, reach);
+          };
+          const open = mix(mix(at(0, 0), at(1, 0), f.x), mix(at(0, 1), at(1, 1), f.x), f.y);
+          lit.assign(mix(BOUNCE, 1, open));
+        });
+        return lit;
+      })();
     });
   }
 
@@ -101,93 +136,5 @@ export class LampShadows {
         lit += (dx ? s - x0 : 1 - s + x0) * (dy ? t - y0 : 1 - t + y0);
     }
     return BOUNCE + (1 - BOUNCE) * lit;
-  }
-}
-
-/** Position row of Three's clustered light texture. */
-const POSITION_ROW = 0;
-
-class LampLightsNode extends ClusteredLightsNode {
-  private readonly lamps: readonly Light[];
-  private readonly table: Node<'float'> & { element(index: Node<'int'>): Node<'float'> };
-  private readonly layerData: Int32Array;
-  private readonly layerAttr: StorageBufferAttribute;
-  private readonly layers: Node<'int'> & { element(index: Node<'int'>): Node<'int'> };
-
-  constructor(lamps: readonly Light[], table: StorageBufferAttribute) {
-    super();
-    this.lamps = lamps;
-    this.table = storage(table, 'float').toReadOnly();
-    this.layerData = new Int32Array(this.maxLights).fill(-1);
-    this.layerAttr = new StorageBufferAttribute(this.layerData, 1);
-    this.layers = storage(this.layerAttr, 'int').toReadOnly();
-  }
-
-  override _updateLightsTexture(camera: Camera): void {
-    super._updateLightsTexture(camera);
-    let dirty = false;
-    for (let i = 0; i < this._lightSortOrder.length; i++) {
-      const layer = this.lamps.indexOf(this.clusteredLights[this._lightSortOrder[i]]);
-      if (this.layerData[i] !== layer) {
-        this.layerData[i] = layer;
-        dirty = true;
-      }
-    }
-    if (dirty) this.layerAttr.needsUpdate = true;
-  }
-
-  override _getLightData(index: Node<'int'>): ReturnType<ClusteredLightsNode['_getLightData']> {
-    const light = super._getLightData(index);
-    const position = textureLoad(this._lightsTexture, ivec2(index, POSITION_ROW)).xyz;
-    const layer = this.layers.element(index);
-    return { ...light, color: light.color.mul(this.visibility(position, layer)) };
-  }
-
-  /** The shader's copy of `LampShadows.visibility`. */
-  private visibility(position: Node<'vec3'>, layer: Node<'int'>): Node<'float'> {
-    return Fn((): Node<'float'> => {
-      const lit = float(1).toVar();
-      If(layer.greaterThanEqual(int(0)), (): void => {
-        const ray = positionWorld.add(normalWorldGeometry.mul(NORMAL_OFFSET)).sub(position).toVar();
-        const distance = ray.length().sub(BIAS).toVar();
-        const ry = ray.y.min(0);
-        const sum = abs(ray.x).add(ry.negate()).add(abs(ray.z)).max(1e-6);
-        const px = ray.x.div(sum),
-          pz = ray.z.div(sum);
-        const uv = vec2(px.add(pz), px.sub(pz)).mul(0.5).add(0.5);
-        const texel = uv
-          .mul(SIZE)
-          .sub(0.5)
-          .clamp(0, SIZE - 1)
-          .toVar();
-        const base = texel.floor().toVar();
-        const f = texel.sub(base);
-        const start = layer.mul(SIZE * SIZE).toVar();
-        const at = (dx: number, dy: number): Node<'float'> => {
-          const cell = base.add(vec2(dx, dy)).min(SIZE - 1);
-          const reach = this.table.element(start.add(int(cell.y).mul(SIZE)).add(int(cell.x)));
-          return step(distance, reach);
-        };
-        const open = mix(mix(at(0, 0), at(1, 0), f.x), mix(at(0, 1), at(1, 1), f.x), f.y);
-        lit.assign(mix(BOUNCE, 1, open));
-      });
-      return lit;
-    })();
-  }
-}
-
-/** Three's clustered lighting with street lamps stopped by walls. */
-export class LampLighting extends ClusteredLighting {
-  private readonly shadows: LampShadows;
-  private readonly table: StorageBufferAttribute;
-
-  constructor(shadows: LampShadows) {
-    super();
-    this.shadows = shadows;
-    this.table = new StorageBufferAttribute(shadows.reach, 1);
-  }
-
-  override createNode(lights: Light[] = []): ClusteredLightsNode {
-    return new LampLightsNode(this.shadows.lights, this.table).setLights(lights);
   }
 }

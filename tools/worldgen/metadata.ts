@@ -65,15 +65,11 @@ export function worldMetadata(A: Assembler, buildings: BuildingInfo[]): BuildMet
       dayCd: 64,
       nightCd: 64,
     }));
-  const streetAngle = (70 * Math.PI) / 180;
   lights.push(
     ...placed('lamp_glass').map((lens, index): (typeof lights)[number] => ({
       id: `street_${String(index + 1).padStart(2, '0')}`,
       kind: 'street',
       position: worldPosition(A, lensPosition.setFromMatrixPosition(lens), -0.12),
-      direction: [0, -1, 0],
-      angle: streetAngle,
-      penumbra: 0.55,
       color: amber,
       range: 22,
       dayCd: 0,
