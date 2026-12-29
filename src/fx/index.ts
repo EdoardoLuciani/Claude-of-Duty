@@ -84,24 +84,25 @@ export class FxSystem {
   declare viewLights: LightPool;
   declare shells: ShellSystem;
   declare ambience: Ambience;
-  declare _ambTop: THREE.Vector3;
-  declare _ambBot: THREE.Vector3;
-  declare _sunCol: THREE.Vector3;
-  declare _sunView: THREE.Vector3;
-  declare _upView: THREE.Vector3;
-  declare _p: THREE.Vector3;
-  declare _n: THREE.Vector3;
-  declare _p2: THREE.Vector3;
-  declare _d2: THREE.Vector3;
-  declare _tmpA: THREE.Vector3;
-  declare _tmpB: THREE.Vector3;
-  declare _camPos: THREE.Vector3;
+  /** Lighting inputs; they follow the renderer's active sun. */
+  _ambTop: THREE.Vector3 = new THREE.Vector3(0.42, 0.5, 0.66);
+  _ambBot: THREE.Vector3 = new THREE.Vector3(0.2, 0.17, 0.14);
+  _sunCol: THREE.Vector3 = new THREE.Vector3(1, 0.93, 0.82);
+  _sunView: THREE.Vector3 = new THREE.Vector3(0, 1, 0);
+  _upView: THREE.Vector3 = new THREE.Vector3(0, 1, 0);
+  _p: THREE.Vector3 = new THREE.Vector3();
+  _n: THREE.Vector3 = new THREE.Vector3();
+  _p2: THREE.Vector3 = new THREE.Vector3();
+  _d2: THREE.Vector3 = new THREE.Vector3();
+  _tmpA: THREE.Vector3 = new THREE.Vector3();
+  _tmpB: THREE.Vector3 = new THREE.Vector3();
+  _camPos: THREE.Vector3 = new THREE.Vector3();
   declare _decalOpts: DecalOptions;
   _off: Array<() => void> = [];
   /** Capture staging installed by `src/dev/`; null in normal play. */
   _debugTick: ((dt: number) => void) | null = null;
   declare _sunFactor: number;
-  declare _suppressDecals: boolean;
+  _suppressDecals: boolean = false;
   static readonly id = 'fx';
   static readonly deps: SystemId[] = ['render', 'materials', 'physics'];
 
@@ -191,21 +192,7 @@ export class FxSystem {
       motes: mote,
     });
 
-    // lighting inputs (follow the renderer's active sun)
-    this._ambTop = new THREE.Vector3(0.42, 0.5, 0.66);
-    this._ambBot = new THREE.Vector3(0.2, 0.17, 0.14);
-    this._sunCol = new THREE.Vector3(1, 0.93, 0.82);
-    this._sunView = new THREE.Vector3(0, 1, 0);
-    this._upView = new THREE.Vector3(0, 1, 0);
-
     // scratch
-    this._p = new THREE.Vector3();
-    this._n = new THREE.Vector3();
-    this._p2 = new THREE.Vector3();
-    this._d2 = new THREE.Vector3();
-    this._tmpA = new THREE.Vector3();
-    this._tmpB = new THREE.Vector3();
-    this._camPos = new THREE.Vector3();
     this._decalOpts = {
       point: this._p,
       normal: this._n,

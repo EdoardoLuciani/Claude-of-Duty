@@ -151,7 +151,7 @@ export class WeaponSystem {
   declare radioSys: EngineSystems['radio'];
 
   static readonly id = 'weapons';
-  static readonly deps: SystemId[] = ['materials', 'physics', 'models'];
+  static readonly deps: SystemId[] = ['materials', 'physics', 'models', 'player'];
 
   states: Map<WeaponId, WeaponState> = new Map();
   /** One primary plus one secondary; the player starts with the pistol only. */
