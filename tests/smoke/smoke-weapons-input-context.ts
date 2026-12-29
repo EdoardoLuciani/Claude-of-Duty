@@ -153,7 +153,7 @@ function makeHarness(): WeaponHarness {
     },
     heldGrenade: fixture<Viewmodel['heldGrenade']>({
       releasePoint(out): THREE.Vector3 {
-        return out.copy(wp.grenade.throwOrigin());
+        return out.copy(wp.player.eyePosition);
       },
       hold(): void {},
       cook(type): void {
