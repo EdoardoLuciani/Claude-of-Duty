@@ -134,7 +134,6 @@ const thrower = makeAgent();
 assert(live.ai.throwGrenade(thrower, from, target));
 const { body, mesh } = live.ai._grenades[0];
 assert(mesh.position.equals(from), 'show the launch origin before sync');
-assert.equal(body.linearDamping, 0, 'no unmodelled drag in the live launch');
 assert(Math.abs(body.linearVelocity.y - arc.vy) < 1e-6);
 assert(Math.abs(body.linearVelocity.x - arc.vh) < 1e-6);
 const { closest } = measureFlight(live.phys, body, land, arc.tAir + 0.1);

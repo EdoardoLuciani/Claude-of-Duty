@@ -13,7 +13,6 @@ export interface RigidBodyOptions {
   mass?: number;
   restitution?: number;
   friction?: number;
-  linearDamping?: number;
   object3D?: THREE.Object3D | null;
   /** Called after every contact the body moved into, however gentle. */
   onImpact?:
@@ -40,7 +39,6 @@ export class RigidBody {
   declare mass: number;
   declare restitution: number;
   declare friction: number;
-  declare linearDamping: number;
   surface: number = 0;
   declare object3D: THREE.Object3D | null;
   declare onImpact: RigidBodyOptions['onImpact'];
@@ -60,8 +58,6 @@ export class RigidBody {
     this.mass = opts.mass ?? 1;
     this.restitution = opts.restitution ?? 0.25;
     this.friction = opts.friction ?? 0.6;
-    /** Exponential air drag, 1/s. */
-    this.linearDamping = opts.linearDamping ?? 0.16;
 
     this.object3D = opts.object3D ?? null;
     this.onImpact = opts.onImpact ?? null;
@@ -164,7 +160,6 @@ export class RigidBodyWorld {
 
     const { position: p, linearVelocity: v, radius: r } = b;
     v.y += this.gravity * dt;
-    v.multiplyScalar(Math.exp(-b.linearDamping * dt));
 
     // Sweep to the hit, bounce, and carry on with the rest of the step: a body
     // rolling along the floor touches it every step.

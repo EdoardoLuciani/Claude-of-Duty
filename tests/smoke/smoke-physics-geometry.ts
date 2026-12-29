@@ -130,7 +130,6 @@ const spinner = parallel.add(
     quaternion: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.7),
     velocity: { x: 8, y: 0, z: 0 },
     angularVelocity: { x: 36, y: 5, z: -9 },
-    linearDamping: 0,
   })
 );
 const spin = spinner.angularVelocity.clone();

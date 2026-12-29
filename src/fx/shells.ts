@@ -215,7 +215,6 @@ export class ShellSystem {
       angularVelocity,
       restitution: 0.36,
       friction: 0.42,
-      linearDamping: 0.1,
       surfaceType: 'metal',
       object3D: slot.proxy,
       onImpact: this._onImpact,

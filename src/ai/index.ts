@@ -954,8 +954,6 @@ export class AiSystem {
     this.root.add(mesh);
     const body = phys.addRigidBody({
       ...GRENADE_BODY,
-      // Keep free-flight drag consistent with the safety prediction.
-      linearDamping: 0,
       position: from,
       velocity: { x: (dx / dist) * vh, y: vy, z: (dz / dist) * vh },
       object3D: mesh,
